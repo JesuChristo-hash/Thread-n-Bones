@@ -1,4 +1,5 @@
 import { ALL_CARD_LOOKUP, SIGIL_DESCRIPTIONS, type CardDef, type RunStats } from './gameData';
+import { ACHIEVEMENTS, ACHIEVEMENT_MAP, type AchievementDef } from './achievements';
 
 export const ARCHIVE_STORAGE_KEY = 'sacrificial_scales_archive_v1';
 
@@ -20,6 +21,15 @@ export interface PersistentArchive {
   highestRank: string;
   highestRankColor: string;
   highestScoreSeed: string;
+  unlockedAchievements: string[];
+  achievementTimestamps: Record<string, number>;
+  maxVowsCleared: number;
+  hadDuelWin: boolean;
+  hadMycoFuse: boolean;
+  hadCampfireDouble: boolean;
+  hadTotemForged: boolean;
+  hadAnvilForge: boolean;
+  hadOuroboros5: boolean;
 }
 
 const DEFAULT_ARCHIVE: PersistentArchive = {
@@ -40,21 +50,70 @@ const DEFAULT_ARCHIVE: PersistentArchive = {
   highestRank: '—',
   highestRankColor: 'text-stone-400',
   highestScoreSeed: '',
+  unlockedAchievements: [],
+  achievementTimestamps: {},
+  maxVowsCleared: 0,
+  hadDuelWin: false,
+  hadMycoFuse: false,
+  hadCampfireDouble: false,
+  hadTotemForged: false,
+  hadAnvilForge: false,
+  hadOuroboros5: false,
 };
+
+export function evaluateArchiveAchievements(
+  archive: PersistentArchive
+): { next: PersistentArchive; newlyUnlocked: AchievementDef[] } {
+  const existing = new Set(
+    (Array.isArray(archive.unlockedAchievements) ? archive.unlockedAchievements : []).filter((id) =>
+      Boolean(ACHIEVEMENT_MAP[id])
+    )
+  );
+  const newlyUnlocked: AchievementDef[] = [];
+  const nextTimestamps: Record<string, number> = { ...(archive.achievementTimestamps || {}) };
+  const now = Date.now();
+
+  for (const def of ACHIEVEMENTS) {
+    if (!existing.has(def.id) && def.check(archive)) {
+      existing.add(def.id);
+      nextTimestamps[def.id] = now;
+      newlyUnlocked.push(def);
+    }
+  }
+
+  if (newlyUnlocked.length === 0) {
+    return { next: archive, newlyUnlocked: [] };
+  }
+
+  const next: PersistentArchive = {
+    ...archive,
+    unlockedAchievements: Array.from(existing),
+    achievementTimestamps: nextTimestamps,
+  };
+  saveArchive(next);
+  return { next, newlyUnlocked };
+}
 
 export function loadArchive(): PersistentArchive {
   try {
     const raw = localStorage.getItem(ARCHIVE_STORAGE_KEY);
     if (!raw) return { ...DEFAULT_ARCHIVE };
     const parsed = JSON.parse(raw);
-    return {
+    const hydrated: PersistentArchive = {
       ...DEFAULT_ARCHIVE,
       ...parsed,
       seenCards: Array.isArray(parsed.seenCards) ? parsed.seenCards : [],
       seenSigils: Array.isArray(parsed.seenSigils) ? parsed.seenSigils : [],
       defeatedBosses: Array.isArray(parsed.defeatedBosses) ? parsed.defeatedBosses : [],
       clearedLineages: Array.isArray(parsed.clearedLineages) ? parsed.clearedLineages : [],
+      unlockedAchievements: Array.isArray(parsed.unlockedAchievements) ? parsed.unlockedAchievements : [],
+      achievementTimestamps:
+        parsed.achievementTimestamps && typeof parsed.achievementTimestamps === 'object'
+          ? parsed.achievementTimestamps
+          : {},
     };
+    // Retroactively grant achievements already satisfied by existing save stats without spamming toasts on boot
+    return evaluateArchiveAchievements(hydrated).next;
   } catch {
     return { ...DEFAULT_ARCHIVE };
   }
@@ -133,6 +192,41 @@ export function recordBossVictory(
   return next;
 }
 
+export function recordArchiveMilestone(
+  prev: PersistentArchive,
+  patch: Partial<
+    Pick<
+      PersistentArchive,
+      | 'highestOverkill'
+      | 'maxVowsCleared'
+      | 'hadDuelWin'
+      | 'hadMycoFuse'
+      | 'hadCampfireDouble'
+      | 'hadTotemForged'
+      | 'hadAnvilForge'
+      | 'hadOuroboros5'
+      | 'totalSacrifices'
+      | 'totalEnemyKills'
+    >
+  >
+): PersistentArchive {
+  const next: PersistentArchive = {
+    ...prev,
+    highestOverkill: Math.max(prev.highestOverkill || 0, patch.highestOverkill || 0),
+    maxVowsCleared: Math.max(prev.maxVowsCleared || 0, patch.maxVowsCleared || 0),
+    hadDuelWin: prev.hadDuelWin || Boolean(patch.hadDuelWin),
+    hadMycoFuse: prev.hadMycoFuse || Boolean(patch.hadMycoFuse),
+    hadCampfireDouble: prev.hadCampfireDouble || Boolean(patch.hadCampfireDouble),
+    hadTotemForged: prev.hadTotemForged || Boolean(patch.hadTotemForged),
+    hadAnvilForge: prev.hadAnvilForge || Boolean(patch.hadAnvilForge),
+    hadOuroboros5: prev.hadOuroboros5 || Boolean(patch.hadOuroboros5),
+    totalSacrifices: patch.totalSacrifices !== undefined ? Math.max(prev.totalSacrifices, patch.totalSacrifices) : prev.totalSacrifices,
+    totalEnemyKills: patch.totalEnemyKills !== undefined ? Math.max(prev.totalEnemyKills, patch.totalEnemyKills) : prev.totalEnemyKills,
+  };
+  saveArchive(next);
+  return next;
+}
+
 export function recordRunCompletion(
   prev: PersistentArchive,
   stats: RunStats,
@@ -142,7 +236,8 @@ export function recordRunCompletion(
   runScore?: number,
   runRank?: string,
   runRankColor?: string,
-  runSeed?: string | null
+  runSeed?: string | null,
+  activeVowCount = 0
 ): PersistentArchive {
   const lineageSet = new Set(prev.clearedLineages);
   if (won && lineageId) {
@@ -169,6 +264,7 @@ export function recordRunCompletion(
     highestRank: isNewBest && runRank ? runRank : (prev.highestRank || '—'),
     highestRankColor: isNewBest && runRankColor ? runRankColor : (prev.highestRankColor || 'text-stone-400'),
     highestScoreSeed: isNewBest ? (runSeed || '') : (prev.highestScoreSeed || ''),
+    maxVowsCleared: won ? Math.max(prev.maxVowsCleared || 0, activeVowCount || 0) : (prev.maxVowsCleared || 0),
   };
   saveArchive(next);
   return next;
@@ -186,5 +282,7 @@ export function resetArchive(): PersistentArchive {
     seenSigils: [],
     defeatedBosses: [],
     clearedLineages: [],
+    unlockedAchievements: [],
+    achievementTimestamps: {},
   };
 }

@@ -13,6 +13,8 @@ import {
   getCardTribeLabel,
 } from '../data/gameData';
 import { type PersistentArchive } from '../data/archive';
+import { ACHIEVEMENTS, getUnlockedAchievementIds, isAscendedArchive } from '../data/achievements';
+import { renderAchievementIcon } from './AchievementToast';
 import { RitualReliquaryShell } from './BattleFlankUI';
 
 interface ArchiveModalProps {
@@ -34,12 +36,13 @@ const EXCLUDED_COMPENDIUM_CARDS = new Set([
 ]);
 
 const LINEAGE_LIST = [
-  { id: 'randomizer', label: 'Unformed' },
   { id: 'witchcraft', label: 'Taiga' },
   { id: 'infestation', label: 'Colony' },
   { id: 'skeleton', label: 'Scavengers' },
   { id: 'eldritch', label: 'Eldritch' },
   { id: 'paleozoic', label: 'Paleozoic' },
+  { id: 'ossuary', label: 'Ossuary' },
+  { id: 'randomizer', label: 'Unformed' },
 ];
 
 export const ArchiveModal: React.FC<ArchiveModalProps> = ({
@@ -49,9 +52,14 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<'COMPENDIUM' | 'LEDGER'>(initialTab);
   const [subTab, setSubTab] = useState<'CARDS' | 'SIGILS'>('CARDS');
+  const [ledgerSubTab, setLedgerSubTab] = useState<'CHRONICLE' | 'ACHIEVEMENTS'>('CHRONICLE');
   const [tribeFilter, setTribeFilter] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [copiedLedgerSeed, setCopiedLedgerSeed] = useState<boolean>(false);
+
+  const unlockedAchievementIds = useMemo(() => getUnlockedAchievementIds(archive), [archive]);
+  const unlockedAchievementSet = useMemo(() => new Set(unlockedAchievementIds), [unlockedAchievementIds]);
+  const ascendedComplete = useMemo(() => isAscendedArchive(archive), [archive]);
 
   const seenCardSet = useMemo(() => new Set(archive.seenCards), [archive.seenCards]);
   const seenSigilSet = useMemo(() => new Set(archive.seenSigils), [archive.seenSigils]);
@@ -509,8 +517,55 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
             </span>
           );
 
+          const achCount = unlockedAchievementIds.length;
+          const achTotal = ACHIEVEMENTS.length;
+          const achPct = Math.round((achCount / Math.max(1, achTotal)) * 100);
+          const displayLineages = ascendedComplete
+            ? [...LINEAGE_LIST, { id: 'forbidden', label: 'Forbidden' }]
+            : LINEAGE_LIST;
+
           return (
-          <div className="relative z-10 flex-1 min-h-0 overflow-y-auto px-6 sm:px-8 py-3 flex flex-col justify-center">
+          <div className="relative z-10 flex flex-col flex-1 min-h-0 overflow-hidden">
+            {/* Ledger Sub-Navigation: Chronicle | Achievements */}
+            <div className="flex flex-wrap items-center justify-between gap-3 px-6 sm:px-8 py-2.5 bg-[#0b0910]/70 border-b border-[#433c4d]/65 shrink-0">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setLedgerSubTab('CHRONICLE')}
+                  className={`px-3 py-1.5 font-['Cinzel',_serif] text-[10.5px] uppercase tracking-[0.18em] border transition-colors cursor-pointer ${
+                    ledgerSubTab === 'CHRONICLE'
+                      ? 'border-[#b2a8be]/80 bg-[#1f1a29]/90 text-[#f3edf9] font-bold shadow-[inset_0_0_10px_rgba(148,136,178,0.28)]'
+                      : 'border-[#352f3f]/80 bg-[#0d0b12]/70 text-[#9c92a8] hover:text-[#e5dcf0] hover:border-[#695f7a]'
+                  }`}
+                >
+                  Chronicle
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLedgerSubTab('ACHIEVEMENTS')}
+                  className={`px-3 py-1.5 font-['Cinzel',_serif] text-[10.5px] uppercase tracking-[0.18em] border transition-colors cursor-pointer ${
+                    ledgerSubTab === 'ACHIEVEMENTS'
+                      ? ascendedComplete
+                        ? 'border-[#f0c56b]/90 bg-[#2b1a09]/90 text-[#fef0c7] font-bold shadow-[inset_0_0_12px_rgba(245,196,81,0.34)]'
+                        : 'border-[#b2a8be]/80 bg-[#1f1a29]/90 text-[#f3edf9] font-bold shadow-[inset_0_0_10px_rgba(148,136,178,0.28)]'
+                      : 'border-[#352f3f]/80 bg-[#0d0b12]/70 text-[#9c92a8] hover:text-[#e5dcf0] hover:border-[#695f7a]'
+                  }`}
+                >
+                  Achievements ({achCount}/{achTotal})
+                </button>
+              </div>
+
+              <div className="flex items-center gap-2 text-[10px] font-mono uppercase tracking-[0.18em]">
+                {ascendedComplete ? (
+                  <span className="text-[#f5cf76] font-bold">◆ 100% Ascended ◆</span>
+                ) : (
+                  <span className="text-[#9e94ad]">{achPct}% Unsealed</span>
+                )}
+              </div>
+            </div>
+
+            {ledgerSubTab === 'CHRONICLE' ? (
+            <div className="flex-1 min-h-0 overflow-y-auto px-6 sm:px-8 py-3 flex flex-col justify-center">
             <div className="text-center mb-2.5">
               <div className="flex items-center justify-center gap-3 mb-0.5">
                 <div className="h-px w-12 sm:w-20 bg-gradient-to-r from-transparent to-[#9e94ad]/60" />
@@ -683,30 +738,41 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
                   </span>
                   <span className="text-[10.5px] font-bold text-[#e2be7d]">
                     {LINEAGE_LIST.filter((l) => archive.clearedLineages.includes(l.id)).length}
-                    /6
+                    /{LINEAGE_LIST.length}
                   </span>
                 </div>
-                <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
-                  {LINEAGE_LIST.map((lin) => {
+                <div className={`grid grid-cols-4 ${ascendedComplete ? 'sm:grid-cols-8' : 'sm:grid-cols-7'} gap-1.5`}>
+                  {displayLineages.map((lin) => {
                     const proven = archive.clearedLineages.includes(lin.id);
+                    const isForbidden = lin.id === 'forbidden';
                     return (
                       <div
                         key={lin.id}
-                        className={`px-1.5 py-1.5 border text-center transition-colors ${
+                        className={`px-1 py-1.5 border text-center transition-colors ${
                           proven
-                            ? 'bg-[#131d19]/90 border-[#4d8c73]/80 text-[#d8f3e5] shadow-[inset_0_1px_0_rgba(110,231,183,0.18),0_0_10px_rgba(16,185,129,0.12)]'
-                            : 'bg-[#07060a]/90 border-[#2b2633]/80 text-[#605969]'
+                            ? isForbidden
+                              ? 'bg-[#251708]/90 border-[#e5b84b]/85 text-[#fef0c7] shadow-[inset_0_1px_0_rgba(254,240,138,0.22)]'
+                              : 'bg-[#131d19]/90 border-[#4d8c73]/80 text-[#d8f3e5] shadow-[inset_0_1px_0_rgba(110,231,183,0.18)]'
+                            : isForbidden
+                              ? 'bg-[#160d07]/90 border-[#7a5422]/70 text-[#d8b46e]'
+                              : 'bg-[#07060a]/90 border-[#2b2633]/80 text-[#605969]'
                         }`}
                       >
-                        <div className="text-[10px] font-['Cinzel',_serif] font-bold tracking-wide truncate">
+                        <div className="text-[9.5px] font-['Cinzel',_serif] font-bold tracking-wide truncate">
                           {lin.label}
                         </div>
                         <div
-                          className={`text-[8px] uppercase tracking-[0.18em] mt-0.5 ${
-                            proven ? 'text-[#7fd9b3]' : 'text-[#554e5e]'
+                          className={`text-[7.5px] uppercase tracking-[0.14em] mt-0.5 ${
+                            proven
+                              ? isForbidden
+                                ? 'text-[#fde68a]'
+                                : 'text-[#7fd9b3]'
+                              : isForbidden
+                                ? 'text-[#c49a5c]'
+                                : 'text-[#554e5e]'
                           }`}
                         >
-                          {proven ? 'Ascended' : 'Unproven'}
+                          {proven ? 'Ascended' : isForbidden ? 'Unsealed' : 'Unproven'}
                         </div>
                       </div>
                     );
@@ -714,6 +780,108 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
                 </div>
               </div>
             </div>
+            </div>
+            ) : (
+            <div className="flex-1 min-h-0 overflow-y-auto px-5 sm:px-8 py-4">
+              {/* Completion Progress & 100% Secret Seal Banner */}
+              <div
+                className={`relative max-w-3xl mx-auto mb-4 px-4 py-3 border ${
+                  ascendedComplete
+                    ? 'bg-gradient-to-b from-[#241509]/92 to-[#120904]/92 border-[#e5b84b]/85 shadow-[0_8px_24px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,232,163,0.22)]'
+                    : 'bg-[#0b0910]/90 border-[#443d50]/75 shadow-[inset_0_2px_10px_rgba(0,0,0,0.88)]'
+                }`}
+              >
+                {renderCornerTicks(ascendedComplete ? 'border-[#fde68a]/75' : 'border-[#a69cb5]/45')}
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                  <div>
+                    <div
+                      className={`font-['Cinzel',_serif] text-xs sm:text-sm font-bold uppercase tracking-[0.18em] ${
+                        ascendedComplete ? 'text-[#fef0c7]' : 'text-[#ebe3f5]'
+                      }`}
+                    >
+                      {ascendedComplete ? '◆ 100% Ascended · Master of the Loom ◆' : 'Seals of Devotion'}
+                    </div>
+                    <div className={`text-[10px] font-mono mt-0.5 ${ascendedComplete ? 'text-[#e9c881]' : 'text-[#9e94ad]'}`}>
+                      {ascendedComplete
+                        ? 'The Ascended Altar shines on the Title Screen, and the 8th Forbidden Lineage is unsealed.'
+                        : 'Unseal all 18 achievements to ascend the Title Altar and unlock the 8th Forbidden Lineage.'}
+                    </div>
+                  </div>
+                  <div className={`font-mono text-sm font-bold ${ascendedComplete ? 'text-[#fde68a]' : 'text-[#e2be7d]'}`}>
+                    {achCount} / {achTotal}
+                  </div>
+                </div>
+                <div className="w-full h-1.5 bg-[#060508] border border-[#3a3346]/80 overflow-hidden">
+                  <div
+                    className={`h-full transition-all duration-500 ${
+                      ascendedComplete
+                        ? 'bg-gradient-to-r from-[#b45309] via-[#f59e0b] to-[#fef08a]'
+                        : 'bg-gradient-to-r from-[#7f1d1d] via-[#b91c1c] to-[#e2be7d]'
+                    }`}
+                    style={{ width: `${achPct}%` }}
+                  />
+                </div>
+              </div>
+
+              {/* Achievement Plaque Grid */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-w-3xl mx-auto pb-2">
+                {ACHIEVEMENTS.map((ach) => {
+                  const unlocked = unlockedAchievementSet.has(ach.id);
+                  const prog = !unlocked && ach.progress ? ach.progress(archive) : null;
+                  return (
+                    <div
+                      key={ach.id}
+                      data-achievement-card={ach.id}
+                      data-achievement-unlocked={unlocked ? 'true' : 'false'}
+                      className={`relative px-3.5 py-2.5 border flex items-start gap-3 transition-colors ${
+                        unlocked
+                          ? 'bg-[#171117]/92 border-[#c49a5c]/75 shadow-[inset_0_1px_0_rgba(244,215,155,0.16),0_4px_14px_rgba(0,0,0,0.75)]'
+                          : 'bg-[#09080c]/88 border-[#2b2633]/85 opacity-80'
+                      }`}
+                    >
+                      {renderCornerTicks(unlocked ? 'border-[#d4af6a]/55' : 'border-[#4a4357]/35')}
+                      <div
+                        className={`shrink-0 w-9 h-9 mt-0.5 flex items-center justify-center border ${
+                          unlocked
+                            ? 'bg-gradient-to-br from-[#3d1014] to-[#1a0709] border-[#d4af6a]/85 text-[#f6dfb0]'
+                            : 'bg-[#0e0c12] border-[#2e2838] text-[#5e566b]'
+                        }`}
+                      >
+                        {renderAchievementIcon(ach.icon, 'w-4 h-4')}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <div
+                            className={`font-['Cinzel',_serif] text-xs font-bold uppercase tracking-[0.1em] truncate ${
+                              unlocked ? 'text-[#f7ebd4]' : 'text-[#9e94ad]'
+                            }`}
+                          >
+                            {ach.title}
+                          </div>
+                          {unlocked ? (
+                            <span className="shrink-0 text-[8px] font-mono font-bold uppercase tracking-[0.18em] px-1.5 py-0.5 bg-[#2a190c] border border-[#c49a5c]/65 text-[#f3cf80]">
+                              Unsealed
+                            </span>
+                          ) : prog ? (
+                            <span className="shrink-0 text-[9px] font-mono text-[#8e849e]">
+                              {prog.current}/{prog.target}
+                            </span>
+                          ) : (
+                            <span className="shrink-0 text-[8px] font-mono uppercase tracking-[0.16em] text-[#5e566b]">
+                              Sealed
+                            </span>
+                          )}
+                        </div>
+                        <div className={`text-[10.5px] font-mono leading-snug mt-1 ${unlocked ? 'text-[#cbbca6]' : 'text-[#736b80]'}`}>
+                          {ach.description}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+            )}
           </div>
           );
         })()}

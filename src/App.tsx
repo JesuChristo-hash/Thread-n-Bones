@@ -129,7 +129,18 @@ import {
 
 
 import { ChiptuneAudio, playSound, getAudioEngine, type SoundEffectType } from './audio/ChiptuneAudio';
-import { loadArchive, recordBossVictory, recordDiscoveredCards, recordRunCompletion, resetArchive, type PersistentArchive } from './data/archive';
+import {
+  evaluateArchiveAchievements,
+  loadArchive,
+  recordArchiveMilestone,
+  recordBossVictory,
+  recordDiscoveredCards,
+  recordRunCompletion,
+  resetArchive,
+  type PersistentArchive,
+} from './data/archive';
+import { isAscendedArchive } from './data/achievements';
+import AchievementToast, { toToastPayload, type AchievementToastPayload } from './components/AchievementToast';
 import { ArchiveModal } from './components/ArchiveModal';
 const chiptuneAudio = ChiptuneAudio;
 
@@ -1063,6 +1074,121 @@ export default function App() {
   }, [totalOverkillDamage]);
   const [highestOverkill, setHighestOverkill] = useState<number>(0);
 
+  // --- Achievement Pop-Up Toast Queue & Real-Time Evaluator ---
+  const [activeAchievementToast, setActiveAchievementToast] = useState<AchievementToastPayload | null>(null);
+  const achievementToastQueueRef = useRef<AchievementToastPayload[]>([]);
+  const achievementToastTimerRef = useRef<number | null>(null);
+  const prevAscendedRef = useRef<boolean>(isAscendedArchive(archive));
+
+  const pumpAchievementToastQueue = useCallback(() => {
+    if (achievementToastTimerRef.current !== null) return;
+    const next = achievementToastQueueRef.current.shift();
+    if (!next) {
+      setActiveAchievementToast(null);
+      return;
+    }
+    setActiveAchievementToast(next);
+    try {
+      if (next.isAscensionFinale) {
+        playSound('ritual_begin');
+      } else {
+        triggerSfx('victory');
+      }
+    } catch {}
+    achievementToastTimerRef.current = window.setTimeout(() => {
+      achievementToastTimerRef.current = null;
+      setActiveAchievementToast(null);
+      window.setTimeout(() => pumpAchievementToastQueue(), 180);
+    }, 4150);
+  }, []);
+
+  const enqueueAchievementToasts = useCallback(
+    (payloads: AchievementToastPayload[]) => {
+      if (!payloads.length) return;
+      achievementToastQueueRef.current.push(...payloads);
+      pumpAchievementToastQueue();
+    },
+    [pumpAchievementToastQueue]
+  );
+
+  useEffect(() => {
+    return () => {
+      if (achievementToastTimerRef.current !== null) {
+        window.clearTimeout(achievementToastTimerRef.current);
+      }
+    };
+  }, []);
+
+  // Automatically evaluate achievements whenever PersistentArchive changes and fire pop-up toasts
+  useEffect(() => {
+    const { next, newlyUnlocked } = evaluateArchiveAchievements(archive);
+    const nowAscended = isAscendedArchive(next);
+    const becameAscended = !prevAscendedRef.current && nowAscended;
+    prevAscendedRef.current = nowAscended;
+
+    if (newlyUnlocked.length > 0) {
+      setArchive(next);
+      const toasts: AchievementToastPayload[] = newlyUnlocked.map(toToastPayload);
+      if (becameAscended) {
+        toasts.push({
+          id: 'ascended_100_finale',
+          title: 'Ascended Altar & Forbidden Lineage',
+          description: '100% Achievements unsealed! The Title Altar has ascended and the 8th Forbidden Deck awaits.',
+          icon: 'crown',
+          isAscensionFinale: true,
+        });
+      }
+      enqueueAchievementToasts(toasts);
+    } else if (becameAscended) {
+      enqueueAchievementToasts([
+        {
+          id: 'ascended_100_finale',
+          title: 'Ascended Altar & Forbidden Lineage',
+          description: '100% Achievements unsealed! The Title Altar has ascended and the 8th Forbidden Deck awaits.',
+          icon: 'crown',
+          isAscensionFinale: true,
+        },
+      ]);
+    }
+  }, [archive, enqueueAchievementToasts]);
+
+  // Live in-run milestone hooks so achievements pop the moment they are earned
+  useEffect(() => {
+    if (highestOverkill >= 10 && highestOverkill > (archive.highestOverkill || 0)) {
+      setArchive(prev => recordArchiveMilestone(prev, { highestOverkill }));
+    }
+  }, [highestOverkill, archive.highestOverkill]);
+
+  useEffect(() => {
+    if (ouroborosBuffs >= 4 && !archive.hadOuroboros5) {
+      setArchive(prev => recordArchiveMilestone(prev, { hadOuroboros5: true }));
+    }
+  }, [ouroborosBuffs, archive.hadOuroboros5]);
+
+  useEffect(() => {
+    if (activeTotem?.head && activeTotem?.body && !archive.hadTotemForged) {
+      setArchive(prev => recordArchiveMilestone(prev, { hadTotemForged: true }));
+    }
+  }, [activeTotem?.head, activeTotem?.body, archive.hadTotemForged]);
+
+  useEffect(() => {
+    if (mycoAnimPhase === 'woven' && !archive.hadMycoFuse) {
+      setArchive(prev => recordArchiveMilestone(prev, { hadMycoFuse: true }));
+    }
+  }, [mycoAnimPhase, archive.hadMycoFuse]);
+
+  useEffect(() => {
+    if ((anvilStrikeAnim === 'hammer' || anvilStrikeAnim === 'forceps') && !archive.hadAnvilForge) {
+      setArchive(prev => recordArchiveMilestone(prev, { hadAnvilForge: true }));
+    }
+  }, [anvilStrikeAnim, archive.hadAnvilForge]);
+
+  useEffect(() => {
+    if (battleWonAction && !archive.hadDuelWin) {
+      setArchive(prev => recordArchiveMilestone(prev, { hadDuelWin: true }));
+    }
+  }, [battleWonAction, archive.hadDuelWin]);
+
   // Persist newly encountered cards & sigils to Compendium
   useEffect(() => {
     const onBoard = (playerBoard || []).filter((c): c is CardDef => Boolean(c));
@@ -1095,7 +1221,8 @@ export default function App() {
             grade.score,
             grade.letter,
             grade.color,
-            runSeed
+            runSeed,
+            activeVowsRef.current.length
           )
         );
       }
@@ -7001,7 +7128,7 @@ export default function App() {
 
   // Restrict pre-run draft to foundational creatures; sweeps and combo engines are earned later
 
-  const handleSelectLineage = (lineageId: string) => {
+  const handleSelectLineage = (lineageId: string, customStarters?: string[]) => {
     triggerSfx('draw');
     setSelectedLineage(lineageId);
     setStartingBones(0);
@@ -7021,6 +7148,10 @@ export default function App() {
     else if (lineageId === 'randomizer') {
       starters = ["Geck", "Trade Pelt", "Trade Pelt"];
       isRandomizer = true;
+    } else if (lineageId === 'forbidden') {
+      starters = Array.isArray(customStarters) && customStarters.length === 3
+        ? customStarters
+        : ["Wolf", "Black Goat", "Mantis God"];
     }
 
     const ALL_LINEAGE_IDS = ['witchcraft', 'infestation', 'skeleton', 'eldritch', 'paleozoic', 'ossuary', 'randomizer'];
@@ -7407,6 +7538,7 @@ export default function App() {
           setIsEventBusy(false);
         }, 480);
       } else {
+        setArchive(prev => recordArchiveMilestone(prev, { hadCampfireDouble: true }));
         triggerSfx('victory');
         scheduleEventTimer(() => {
           setCampfireAnimState('idle');
@@ -8562,6 +8694,7 @@ export default function App() {
           overflow: 'hidden',
           position: 'relative',
           backgroundColor: '#140e0a',
+          visibility: actCutscene !== null ? 'hidden' : 'visible',
         }}
       >
         <style>{`
@@ -8714,6 +8847,7 @@ export default function App() {
             showContinueModal={showContinueModal}
             showDiscordPrompt={showDiscordPrompt}
             unlockedDiscordUrl={unlockedDiscordUrl}
+            isAscended={isAscendedArchive(archive)}
           />
         </React.Suspense>
       )}
@@ -11534,8 +11668,11 @@ export default function App() {
       );
     })()}
 
-    {/* Full-Viewport Act Transition Cutscene (mounted outside scaled #game-container for crisp mobile rendering) */}
+    {/* Full-Viewport Act Transition Cutscene (portaled to document.body) */}
     {actCutscene !== null && <ActCutscene key={actCutscene} act={actCutscene} onDone={() => setActCutscene(null)} />}
+
+    {/* Achievement Unsealed Pop-Up Notification */}
+    <AchievementToast toast={activeAchievementToast} />
 
     {/* Dramatic Loss Transition Overlay */}
     {isLossSequenceActive && (

@@ -3,6 +3,7 @@ import { ChiptuneAudio } from '../audio/ChiptuneAudio';
 import { ALL_CARD_LOOKUP, CARD_ART_OFFSETS, MAIN_DECK_POOL, SIGIL_DESCRIPTIONS, SIGIL_MAPPING, getCardArtUrl , getCardDisplayName , getCardTribeLabel } from '../data/gameData';
 import type { CardDef, CardInstance } from '../data/gameData';
 import { resetArchive } from '../data/archive';
+import { ACHIEVEMENTS, isAscendedArchive } from '../data/achievements';
 
 export interface DevMenuScreenProps {
   addLog: any;
@@ -539,6 +540,58 @@ export default function DevMenuScreen({
                         }`}
                       >
                         {vowsUnlocked ? 'RE-SEAL RITUAL VOWS' : 'UNLOCK RITUAL VOWS'}
+                      </button>
+                    );
+                  })()}
+
+                  {(() => {
+                    const ascended = isAscendedArchive(archive);
+                    return (
+                      <button
+                        onClick={() => {
+                          if (ascended) {
+                            setArchive((prev: any) => {
+                              const next = {
+                                ...prev,
+                                unlockedAchievements: [],
+                                achievementTimestamps: {},
+                                maxVowsCleared: 0,
+                                hadDuelWin: false,
+                                hadMycoFuse: false,
+                                hadCampfireDouble: false,
+                                hadTotemForged: false,
+                                hadAnvilForge: false,
+                                hadOuroboros5: false,
+                              };
+                              try { localStorage.setItem('sacrificial_scales_archive_v1', JSON.stringify(next)); } catch {}
+                              return next;
+                            });
+                            triggerSfx('sacrifice');
+                            addLog('[DEV] Achievements re-sealed.');
+                          } else {
+                            const now = Date.now();
+                            const allIds = ACHIEVEMENTS.map((a) => a.id);
+                            const allTs = Object.fromEntries(allIds.map((id) => [id, now]));
+                            setArchive((prev: any) => {
+                              const next = {
+                                ...prev,
+                                unlockedAchievements: allIds,
+                                achievementTimestamps: allTs,
+                              };
+                              try { localStorage.setItem('sacrificial_scales_archive_v1', JSON.stringify(next)); } catch {}
+                              return next;
+                            });
+                            triggerSfx('victory');
+                            addLog('[DEV] All 18 Achievements unsealed (100% Ascended).');
+                          }
+                        }}
+                        className={`py-1.5 px-3 border font-mono text-[10px] font-bold uppercase tracking-widest transition cursor-pointer ${
+                          ascended
+                            ? 'bg-[#251708] hover:bg-[#36220c] border-[#e5b84b] text-[#fef0c7]'
+                            : 'bg-[#1a1008] hover:bg-[#2a1a0c] border-amber-700/80 hover:border-[#f0c56b] text-[#f5cf76]'
+                        }`}
+                      >
+                        {ascended ? 'RE-SEAL ACHIEVEMENTS' : 'UNLOCK 100% ACHIEVEMENTS'}
                       </button>
                     );
                   })()}

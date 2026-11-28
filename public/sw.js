@@ -1,4 +1,4 @@
-const CACHE_NAME = 'thread-bones-assets-v4';
+const CACHE_NAME = 'thread-bones-assets-v5';
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => {

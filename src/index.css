@@ -1776,6 +1776,14 @@ html[data-wx-pause="1"] .wx-flash { visibility: hidden; }
 .act-cut-ember-pulse { animation: actCutEmberPulse 3.4s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .act-cut, .act-cut * { animation: none !important; } }
 
+/* --- Achievement Toast Pop-Up --- */
+@keyframes achievementToastSlide {
+  0% { opacity: 0; transform: translate3d(0, -24px, 0) scale(0.95); }
+  10% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  86% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  100% { opacity: 0; transform: translate3d(0, -14px, 0) scale(0.97); }
+}
+
 /* --- Tribe-Specific Card Battle Strike VFX (Dark Gray + Red Accents) --- */
 @keyframes tribeClawSweep {
   0%   { opacity: 0; transform: translateX(-28px) scaleX(0.35); }

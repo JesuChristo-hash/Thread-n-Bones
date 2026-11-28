@@ -1,8 +1,9 @@
 import React from 'react';
-import { Lock, X } from 'lucide-react';
-import { ALL_CARD_LOOKUP, MAIN_DECK_POOL } from '../data/gameData';
+import { Lock, Search, X } from 'lucide-react';
+import { ALL_CARD_LOOKUP, MAIN_DECK_POOL, cardMatchesTribe, getCardDisplayName } from '../data/gameData';
 import { RitualSlateButton, RitualReliquaryShell } from './BattleFlankUI';
 import { getUnlockedVowCount, getRequiredClearsForVow } from '../utils/seededRng';
+import { ACHIEVEMENTS, getUnlockedAchievementIds, isAscendedArchive } from '../data/achievements';
 
 export interface DeckSelectScreenProps {
   normalizeSeed: any;
@@ -38,6 +39,10 @@ export default function DeckSelectScreen({
   openDevMenu,
 }: DeckSelectScreenProps) {
   const [showVowsModal, setShowVowsModal] = React.useState(false);
+  const [showForbiddenModal, setShowForbiddenModal] = React.useState(false);
+  const [forbiddenPicks, setForbiddenPicks] = React.useState<string[]>([]);
+  const [forbiddenSearch, setForbiddenSearch] = React.useState('');
+  const [forbiddenTribe, setForbiddenTribe] = React.useState('ALL');
   const [selectedIdx, setSelectedIdx] = React.useState(0);
   const [slideDir, setSlideDir] = React.useState<'next' | 'prev' | null>(null);
 
@@ -107,11 +112,60 @@ export default function DeckSelectScreen({
       unlockTier: 'final' as const,
       cards: ['Trade Pelt', 'Trade Pelt', 'Geck'],
     },
+    {
+      id: 'forbidden',
+      name: 'Forbidden',
+      desc: 'Omniscient',
+      unlockTier: 'ascended' as const,
+      cards: [] as string[],
+    },
   ];
 
-  const ALL_LINEAGE_IDS = lineages.map((l) => l.id);
+  const ALL_LINEAGE_IDS = ['witchcraft', 'infestation', 'skeleton', 'eldritch', 'paleozoic', 'ossuary', 'randomizer'];
   const clearedCount = ALL_LINEAGE_IDS.filter((id) => (archive.clearedLineages || []).includes(id)).length;
   const seedsUnlocked = clearedCount >= ALL_LINEAGE_IDS.length;
+  const unlockedAchievementCount = getUnlockedAchievementIds(archive).length;
+  const ascendedComplete = isAscendedArchive(archive);
+
+  const FORBIDDEN_EXCLUDED = React.useMemo(
+    () =>
+      new Set([
+        'Void',
+        'BLOOD MOON',
+        'Felled Tree',
+        'Boulder',
+        'Stone Wall',
+        'Gold Nugget',
+        'Flaming Skeleton',
+        'Reaper',
+        'Skeleton Canine',
+        'Squirrel',
+        'Trade Pelt',
+        'Chime',
+        'Dam',
+        'God Dam',
+        'Pelt',
+      ]),
+    []
+  );
+
+  const forbiddenPool = React.useMemo(() => {
+    const q = forbiddenSearch.trim().toLowerCase();
+    return Object.values(ALL_CARD_LOOKUP)
+      .filter((c) => {
+        if (!c || !c.name || FORBIDDEN_EXCLUDED.has(c.name)) return false;
+        if ((c as any).isTerrain) return false;
+        if (forbiddenTribe !== 'ALL' && !cardMatchesTribe(c, forbiddenTribe)) return false;
+        if (!q) return true;
+        return (
+          getCardDisplayName(c.name).toLowerCase().includes(q) ||
+          c.name.toLowerCase().includes(q) ||
+          (c.sigils || []).some((s) => s.toLowerCase().includes(q))
+        );
+      })
+      .sort((a, b) => getCardDisplayName(a.name).localeCompare(getCardDisplayName(b.name)));
+  }, [forbiddenSearch, forbiddenTribe, FORBIDDEN_EXCLUDED]);
+
   const act1BossDefeated =
     (archive.totalBossesDefeated || 0) > 0 ||
     (archive.defeatedBosses || []).length > 0 ||
@@ -126,15 +180,19 @@ export default function DeckSelectScreen({
   const unlockedVowIdSet = new Set(RITUAL_VOWS.slice(0, unlockedVowCount).map((v: any) => v.id));
   const activeUnlockedVows = activeVows.filter((id: string) => unlockedVowIdSet.has(id));
 
-  const isLineageUnlocked = (tier: 'default' | 'act1' | 'final') => {
+  const isLineageUnlocked = (tier: 'default' | 'act1' | 'final' | 'ascended') => {
     if (tier === 'default') return true;
     if (tier === 'act1') return act1BossDefeated;
-    return finalBossDefeated;
+    if (tier === 'final') return finalBossDefeated;
+    return ascendedComplete;
   };
 
-  const getLockHint = (tier: 'default' | 'act1' | 'final') => {
+  const getLockHint = (tier: 'default' | 'act1' | 'final' | 'ascended') => {
     if (tier === 'act1') return 'Defeat an Act I Boss to unseal this lineage.';
     if (tier === 'final') return 'Defeat the Bone Lord to unseal this lineage.';
+    if (tier === 'ascended') {
+      return `Unseal 100% of Achievements in the Ritual Ledger (${unlockedAchievementCount}/${ACHIEVEMENTS.length}).`;
+    }
     return '';
   };
 
@@ -156,6 +214,13 @@ export default function DeckSelectScreen({
 
   React.useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (showForbiddenModal) {
+        if (e.key === 'Escape') {
+          e.stopPropagation();
+          setShowForbiddenModal(false);
+        }
+        return;
+      }
       if (showVowsModal) {
         if (e.key === 'Escape') {
           e.stopPropagation();
@@ -178,7 +243,7 @@ export default function DeckSelectScreen({
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [showVowsModal, lineages.length, triggerSfx]);
+  }, [showVowsModal, showForbiddenModal, lineages.length, triggerSfx]);
 
   const knob =
     'radial-gradient(circle at 46% 42%, #d4af6a 0 1.8px, #876128 2.4px, #36220f 4.4px, #110904 5.4px, transparent 6.5px)';
@@ -492,7 +557,15 @@ export default function DeckSelectScreen({
         </button>
 
         <div
-          onClick={() => activeUnlocked && handleSelectLineage(activeLineage.id)}
+          onClick={() => {
+            if (!activeUnlocked) return;
+            if (activeLineage.id === 'forbidden') {
+              triggerSfx('draw');
+              setShowForbiddenModal(true);
+            } else {
+              handleSelectLineage(activeLineage.id);
+            }
+          }}
           className={`relative w-full max-w-[630px] h-full max-h-[395px] p-[5px] rounded-[2px] group select-none shadow-[0_22px_54px_rgba(0,0,0,0.92)] transition-all duration-300 ${
             activeUnlocked ? 'cursor-pointer' : 'cursor-default'
           }`}
@@ -505,7 +578,9 @@ export default function DeckSelectScreen({
           <div
             className={`pointer-events-none absolute inset-0 rounded-[2px] bg-[#0b0605]/50 border transition-colors duration-300 ${
               activeUnlocked
-                ? 'border-[#331817] group-hover:border-red-700/85'
+                ? activeLineage.id === 'forbidden'
+                  ? 'border-[#8f6626] group-hover:border-[#f5cf76]'
+                  : 'border-[#331817] group-hover:border-red-700/85'
                 : 'border-[#291a19]'
             }`}
           />
@@ -514,12 +589,16 @@ export default function DeckSelectScreen({
           <div
             className={`relative w-full h-full flex flex-col items-center justify-between px-4 pt-3 pb-3.5 rounded-[1px] overflow-hidden border backdrop-blur-[1.5px] transition-colors duration-300 ${
               activeUnlocked
-                ? 'border-[#381416] group-hover:border-red-800/80'
+                ? activeLineage.id === 'forbidden'
+                  ? 'border-[#7a541d] group-hover:border-[#f0c56b]'
+                  : 'border-[#381416] group-hover:border-red-800/80'
                 : 'border-[#2a1717]'
             }`}
             style={{
               background:
-                'radial-gradient(ellipse at 50% 40%, rgba(34,7,9,0.54) 0%, rgba(16,4,5,0.64) 60%, rgba(9,3,4,0.74) 100%)',
+                activeLineage.id === 'forbidden' && activeUnlocked
+                  ? 'radial-gradient(ellipse at 50% 40%, rgba(74,40,12,0.58) 0%, rgba(28,12,6,0.72) 60%, rgba(12,6,4,0.82) 100%)'
+                  : 'radial-gradient(ellipse at 50% 40%, rgba(34,7,9,0.54) 0%, rgba(16,4,5,0.64) 60%, rgba(9,3,4,0.74) 100%)',
             }}
           >
             <div
@@ -539,7 +618,9 @@ export default function DeckSelectScreen({
                 className="pointer-events-none absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300"
                 style={{
                   background:
-                    'radial-gradient(ellipse 62% 54% at 50% 44%, rgba(185,28,28,0.30) 0%, rgba(127,29,29,0.11) 48%, transparent 78%)',
+                    activeLineage.id === 'forbidden'
+                      ? 'radial-gradient(ellipse 62% 54% at 50% 44%, rgba(245,185,66,0.28) 0%, rgba(185,42,24,0.12) 48%, transparent 78%)'
+                      : 'radial-gradient(ellipse 62% 54% at 50% 44%, rgba(185,28,28,0.30) 0%, rgba(127,29,29,0.11) 48%, transparent 78%)',
                 }}
               />
             )}
@@ -558,6 +639,8 @@ export default function DeckSelectScreen({
                 </span>
               ) : !activeUnlocked ? (
                 <span className="font-bold text-amber-500/85">LOCKED</span>
+              ) : activeLineage.id === 'forbidden' ? (
+                <span className="font-bold text-[#fde68a]">◆ 100% SECRET</span>
               ) : (
                 <span className="text-stone-500">UNSEALED</span>
               )}
@@ -580,34 +663,67 @@ export default function DeckSelectScreen({
                   activeUnlocked ? '' : 'grayscale opacity-35 brightness-75'
                 }`}
               >
-                {activeLineage.cards.map((cName, cIdx) => {
-                  const fanTransforms = [
-                    'rotate-[-5deg] -translate-x-[156px] group-hover:-translate-x-[166px] group-hover:rotate-[-6.5deg] z-0',
-                    'rotate-[0deg] -translate-y-1.5 group-hover:-translate-y-2.5 z-10',
-                    'rotate-[5deg] translate-x-[156px] group-hover:translate-x-[166px] group-hover:rotate-[6.5deg] z-20',
-                  ];
-                  const flourishTilts = ['-10deg', '0deg', '10deg'];
-                  return (
-                    <div
-                      key={`${activeLineage.id}-${cName}-${cIdx}`}
-                      className={`absolute transform scale-[1.34] origin-center transition-all duration-300 ease-out ${
-                        activeUnlocked ? 'group-hover:scale-[1.38]' : ''
-                      } drop-shadow-[0_18px_26px_rgba(0,0,0,0.94)] ${fanTransforms[cIdx] || ''}`}
-                    >
+                {activeLineage.id === 'forbidden' ? (
+                  ['I', 'II', 'III'].map((numeral, cIdx) => {
+                    const fanTransforms = [
+                      'rotate-[-6deg] -translate-x-[148px] group-hover:-translate-x-[158px] group-hover:rotate-[-7.5deg] z-0',
+                      'rotate-[0deg] -translate-y-1.5 group-hover:-translate-y-2.5 z-10',
+                      'rotate-[6deg] translate-x-[148px] group-hover:translate-x-[158px] group-hover:rotate-[7.5deg] z-20',
+                    ];
+                    const pickedName = forbiddenPicks[cIdx];
+                    const pickedCard = pickedName ? ALL_CARD_LOOKUP[pickedName] : null;
+                    return (
                       <div
-                        className="animate-card-flourish"
-                        style={
-                          {
-                            animationDelay: `${cIdx * 70}ms`,
-                            '--flourish-tilt': flourishTilts[cIdx] || '0deg',
-                          } as React.CSSProperties
-                        }
+                        key={`forbidden-vessel-${numeral}`}
+                        className={`absolute transition-all duration-300 ease-out drop-shadow-[0_18px_26px_rgba(0,0,0,0.94)] ${fanTransforms[cIdx]}`}
                       >
-                        {renderCard(ALL_CARD_LOOKUP[cName] || MAIN_DECK_POOL[0], { showCost: true })}
+                        {pickedCard && activeUnlocked ? (
+                          <div className="transform scale-[1.34] origin-center">
+                            {renderCard(pickedCard, { showCost: true })}
+                          </div>
+                        ) : (
+                          <div className="w-[140px] h-[200px] bg-gradient-to-b from-[#23140b] via-[#130a07] to-[#080404] border-2 border-[#c49a5c]/80 flex flex-col items-center justify-center p-3 text-center shadow-[inset_0_0_24px_rgba(245,185,66,0.16)]">
+                            <span className="font-['Cinzel',_serif] text-2xl font-black text-[#f5cf76] mb-2">
+                              {numeral}
+                            </span>
+                            <span className="text-[9px] font-mono uppercase tracking-[0.2em] text-[#d6be96]">
+                              {activeUnlocked ? 'Custom Vessel' : 'Forbidden Seal'}
+                            </span>
+                          </div>
+                        )}
                       </div>
-                    </div>
-                  );
-                })}
+                    );
+                  })
+                ) : (
+                  activeLineage.cards.map((cName, cIdx) => {
+                    const fanTransforms = [
+                      'rotate-[-5deg] -translate-x-[156px] group-hover:-translate-x-[166px] group-hover:rotate-[-6.5deg] z-0',
+                      'rotate-[0deg] -translate-y-1.5 group-hover:-translate-y-2.5 z-10',
+                      'rotate-[5deg] translate-x-[156px] group-hover:translate-x-[166px] group-hover:rotate-[6.5deg] z-20',
+                    ];
+                    const flourishTilts = ['-10deg', '0deg', '10deg'];
+                    return (
+                      <div
+                        key={`${activeLineage.id}-${cName}-${cIdx}`}
+                        className={`absolute transform scale-[1.34] origin-center transition-all duration-300 ease-out ${
+                          activeUnlocked ? 'group-hover:scale-[1.38]' : ''
+                        } drop-shadow-[0_18px_26px_rgba(0,0,0,0.94)] ${fanTransforms[cIdx] || ''}`}
+                      >
+                        <div
+                          className="animate-card-flourish"
+                          style={
+                            {
+                              animationDelay: `${cIdx * 70}ms`,
+                              '--flourish-tilt': flourishTilts[cIdx] || '0deg',
+                            } as React.CSSProperties
+                          }
+                        >
+                          {renderCard(ALL_CARD_LOOKUP[cName] || MAIN_DECK_POOL[0], { showCost: true })}
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
 
                 {!activeUnlocked && (
                   <div className="relative z-30 px-4 py-2 rounded-[2px] bg-[#0d0506]/92 border border-[#5c2324] shadow-[0_10px_28px_rgba(0,0,0,0.92)] text-center">
@@ -627,16 +743,16 @@ export default function DeckSelectScreen({
               {/* Lineage Title & Diegetic Prompt */}
               <div className="relative z-10 shrink-0 flex flex-col items-center text-center w-full">
                 <div className="flex items-baseline gap-3">
-                  <h2 className="text-lg sm:text-xl font-['Cinzel',_serif] font-bold text-[#efe5d5] uppercase tracking-[0.24em] group-hover:text-white transition-colors drop-shadow-[0_2px_6px_rgba(0,0,0,0.95)]">
+                  <h2 className={`text-lg sm:text-xl font-['Cinzel',_serif] font-bold uppercase tracking-[0.24em] transition-colors drop-shadow-[0_2px_6px_rgba(0,0,0,0.95)] ${activeLineage.id === 'forbidden' && activeUnlocked ? 'text-[#fef0c7] group-hover:text-white' : 'text-[#efe5d5] group-hover:text-white'}`}>
                     {activeLineage.name}
                   </h2>
-                  <span className="text-[10px] font-mono text-red-400/80 group-hover:text-red-300 tracking-[0.22em] uppercase transition-colors">
+                  <span className={`text-[10px] font-mono tracking-[0.22em] uppercase transition-colors ${activeLineage.id === 'forbidden' && activeUnlocked ? 'text-[#f5cf76]' : 'text-red-400/80 group-hover:text-red-300'}`}>
                     {activeLineage.desc}
                   </span>
                 </div>
                 {activeUnlocked ? (
-                  <div className="mt-1.5 text-[11px] font-mono font-bold uppercase tracking-[0.28em] text-stone-300 group-hover:text-red-400 transition-all duration-200 group-hover:drop-shadow-[0_0_8px_rgba(239,68,68,0.75)]">
-                    [ BEGIN ]
+                  <div className={`mt-1.5 text-[11px] font-mono font-bold uppercase tracking-[0.28em] transition-all duration-200 ${activeLineage.id === 'forbidden' ? 'text-[#f5cf76] group-hover:text-[#fef08a]' : 'text-stone-300 group-hover:text-red-400 group-hover:drop-shadow-[0_0_8px_rgba(239,68,68,0.75)]'}`}>
+                    {activeLineage.id === 'forbidden' ? '[ CHOOSE 3 STARTING VESSELS ]' : '[ BEGIN ]'}
                   </div>
                 ) : (
                   <div className="mt-1.5 text-[10px] font-mono uppercase tracking-[0.22em] text-stone-500">
@@ -662,12 +778,13 @@ export default function DeckSelectScreen({
         </button>
       </div>
 
-      {/* 7-Lineage Bottom Gallery Strip */}
-      <div className="relative z-10 shrink-0 grid grid-cols-7 gap-2 w-full max-w-[1060px] pb-1">
+      {/* 8-Lineage Bottom Gallery Strip */}
+      <div className="relative z-10 shrink-0 grid grid-cols-4 sm:grid-cols-8 gap-1.5 w-full max-w-[1140px] pb-1">
         {lineages.map((d, idx) => {
           const unlocked = isLineageUnlocked(d.unlockTier);
           const cleared = (archive.clearedLineages || []).includes(d.id);
           const isSelected = idx === selectedIdx;
+          const isForbidden = d.id === 'forbidden';
           return (
             <button
               key={d.id}
@@ -677,11 +794,15 @@ export default function DeckSelectScreen({
                 triggerSfx('draw');
                 navigateLineage(idx);
               }}
-              className={`relative flex flex-col items-center justify-center px-2 py-2 rounded-[2px] border transition-all duration-200 cursor-pointer ${
+              className={`relative flex flex-col items-center justify-center px-1.5 py-2 rounded-[2px] border transition-all duration-200 cursor-pointer ${
                 isSelected
-                  ? 'bg-[#26090b]/92 border-red-500/90 shadow-[0_0_18px_rgba(185,28,28,0.35),inset_0_1px_0_rgba(255,220,180,0.1)] -translate-y-0.5'
+                  ? isForbidden && unlocked
+                    ? 'bg-[#2a1709]/95 border-[#f0c56b] shadow-[0_0_18px_rgba(245,196,81,0.35)] -translate-y-0.5'
+                    : 'bg-[#26090b]/92 border-red-500/90 shadow-[0_0_18px_rgba(185,28,28,0.35),inset_0_1px_0_rgba(255,220,180,0.1)] -translate-y-0.5'
                   : unlocked
-                    ? 'bg-[#120607]/78 hover:bg-[#1d090b]/88 border-[#3d191b]/85 hover:border-[#8f3236]'
+                    ? isForbidden
+                      ? 'bg-[#1b0f07]/85 hover:bg-[#29170b]/92 border-[#8c6428]/85 hover:border-[#f0c56b]'
+                      : 'bg-[#120607]/78 hover:bg-[#1d090b]/88 border-[#3d191b]/85 hover:border-[#8f3236]'
                     : 'bg-[#0c0506]/72 hover:bg-[#150809]/82 border-[#291516]/80 opacity-70'
               }`}
             >
@@ -692,11 +813,13 @@ export default function DeckSelectScreen({
                   </span>
                 )}
                 <span
-                  className={`font-['Cinzel',_serif] text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.14em] truncate ${
+                  className={`font-['Cinzel',_serif] text-[10px] sm:text-[10.5px] font-bold uppercase tracking-[0.12em] truncate ${
                     isSelected
                       ? 'text-[#fff1d6]'
                       : unlocked
-                        ? 'text-[#dfd1bc]'
+                        ? isForbidden
+                          ? 'text-[#f5cf76]'
+                          : 'text-[#dfd1bc]'
                         : 'text-stone-500'
                   }`}
                 >
@@ -704,11 +827,13 @@ export default function DeckSelectScreen({
                 </span>
               </div>
               <span
-                className={`mt-0.5 text-[8px] font-mono uppercase tracking-[0.18em] ${
+                className={`mt-0.5 text-[8px] font-mono uppercase tracking-[0.16em] ${
                   cleared
                     ? 'text-red-400/90'
                     : unlocked
-                      ? 'text-stone-400'
+                      ? isForbidden
+                        ? 'text-[#e5b84b]'
+                        : 'text-stone-400'
                       : 'text-stone-600'
                 }`}
               >
@@ -968,6 +1093,178 @@ export default function DeckSelectScreen({
               >
                 Seal Oaths
               </button>
+            </div>
+          </RitualReliquaryShell>
+        </div>
+      )}
+
+      {/* 8th Forbidden Lineage: Custom 3-Card Starter Picker Modal */}
+      {showForbiddenModal && ascendedComplete && (
+        <div
+          data-forbidden-picker="true"
+          onClick={() => setShowForbiddenModal(false)}
+          className="fixed inset-0 z-[130] bg-black/84 flex items-center justify-center p-4 font-mono select-none"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Forge Forbidden Lineage"
+        >
+          <RitualReliquaryShell
+            variant="crimson"
+            onClick={(e) => e.stopPropagation()}
+            className="animate-sigil-modal-in w-full max-w-4xl h-[650px] max-h-[94%] flex flex-col"
+          >
+            {/* Header */}
+            <div className="relative z-10 flex items-center justify-between px-6 sm:px-8 pt-4 pb-3 border-b border-[#8c6428]/75 bg-[#160b07]/75 shrink-0">
+              <div>
+                <div className="text-[9px] font-mono uppercase tracking-[0.28em] text-[#f5cf76]">
+                  ◆ 100% Ascended Secret · 8th Lineage ◆
+                </div>
+                <h2 className="font-['Cinzel',_serif] text-base sm:text-lg font-black uppercase tracking-[0.2em] text-[#fef0c7]">
+                  Forge Your Forbidden Lineage
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowForbiddenModal(false)}
+                aria-label="Close Forbidden Picker"
+                className="w-8 h-8 flex items-center justify-center bg-[#180c08] border border-[#7c5a2a]/85 text-[#e6cfa8] hover:text-white hover:border-[#f5cf76] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Selected 3 Starting Vessels Bar */}
+            <div className="relative z-10 flex flex-wrap items-center justify-between gap-3 px-6 sm:px-8 py-2.5 bg-[#100706]/85 border-b border-[#543a24]/70 shrink-0">
+              <div className="flex items-center gap-2.5">
+                {[0, 1, 2].map((slotIdx) => {
+                  const pickedName = forbiddenPicks[slotIdx];
+                  const pickedCard = pickedName ? ALL_CARD_LOOKUP[pickedName] : null;
+                  return (
+                    <button
+                      key={`forb-slot-${slotIdx}`}
+                      type="button"
+                      disabled={!pickedCard}
+                      onClick={() => {
+                        if (!pickedCard) return;
+                        triggerSfx('draw');
+                        setForbiddenPicks((prev) => prev.filter((_, i) => i !== slotIdx));
+                      }}
+                      title={pickedCard ? `Remove ${getCardDisplayName(pickedCard.name)}` : `Empty Vessel Slot ${slotIdx + 1}`}
+                      className={`px-3 py-1.5 border text-left transition-colors min-w-[120px] ${
+                        pickedCard
+                          ? 'bg-[#25130a]/95 border-[#e5b84b]/85 hover:border-red-400 text-[#fef0c7] cursor-pointer'
+                          : 'bg-[#090606]/85 border-[#3a281d] border-dashed text-[#786555] cursor-default'
+                      }`}
+                    >
+                      <div className="text-[8px] uppercase tracking-[0.2em] text-[#c49a5c]">
+                        Vessel {slotIdx + 1}
+                      </div>
+                      <div className="text-[11px] font-['Cinzel',_serif] font-bold truncate">
+                        {pickedCard ? getCardDisplayName(pickedCard.name) : '— Select —'}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex items-center gap-2">
+                {forbiddenPicks.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerSfx('draw');
+                      setForbiddenPicks([]);
+                    }}
+                    className="px-3 py-1.5 bg-[#160808] hover:bg-[#240c0c] border border-[#5a2420] text-[10px] font-mono uppercase tracking-[0.16em] text-red-300 cursor-pointer"
+                  >
+                    Clear
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={forbiddenPicks.length !== 3}
+                  onClick={() => {
+                    if (forbiddenPicks.length !== 3) return;
+                    setShowForbiddenModal(false);
+                    handleSelectLineage('forbidden', forbiddenPicks);
+                  }}
+                  className="px-5 py-1.5 bg-gradient-to-b from-[#45240b] to-[#261106] hover:from-[#5c300f] hover:to-[#331708] disabled:opacity-35 border border-[#f0c56b] font-['Cinzel',_serif] font-black text-xs uppercase tracking-[0.2em] text-[#fef0c7] cursor-pointer disabled:cursor-not-allowed transition-all"
+                >
+                  Enter Draft ({forbiddenPicks.length}/3)
+                </button>
+              </div>
+            </div>
+
+            {/* Search & Tribe Filter */}
+            <div className="relative z-10 flex flex-wrap items-center justify-between gap-2.5 px-6 sm:px-8 py-2 bg-[#0b0606]/75 border-b border-[#3f2b1e]/70 shrink-0">
+              <div className="text-[10px] font-mono text-[#c5b092] uppercase tracking-[0.16em]">
+                Pick any 3 starting vessels ({forbiddenPool.length} available)
+              </div>
+              <div className="flex items-center gap-2">
+                <select
+                  value={forbiddenTribe}
+                  onChange={(e) => setForbiddenTribe(e.target.value)}
+                  aria-label="Filter forbidden cards by tribe"
+                  className="bg-[#0e0908] border border-[#4a3524]/85 text-[#e6d5bc] text-[11px] px-2.5 py-1 uppercase tracking-wider focus:outline-none focus:border-[#e5b84b] cursor-pointer"
+                >
+                  <option value="ALL">All Tribes</option>
+                  <option value="Canine">Canine</option>
+                  <option value="Avian">Avian</option>
+                  <option value="Reptile">Reptile</option>
+                  <option value="Insect">Insect</option>
+                  <option value="Hooved">Hooved</option>
+                  <option value="Vermin">Vermin</option>
+                  <option value="No Class">No Class</option>
+                </select>
+                <div className="relative w-44 sm:w-52">
+                  <Search className="w-3.5 h-3.5 text-[#9a8670] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={forbiddenSearch}
+                    onChange={(e) => setForbiddenSearch(e.target.value)}
+                    placeholder="Search vessel or crest..."
+                    className="w-full bg-[#0e0908] border border-[#4a3524]/85 pl-8 pr-3 py-1 text-[11px] text-[#f3dfb8] placeholder-[#736252] focus:outline-none focus:border-[#e5b84b]"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Card Picker Grid */}
+            <div className="relative z-10 flex-1 min-h-0 overflow-y-auto px-5 sm:px-7 py-3">
+              <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-3 justify-items-center pb-2">
+                {forbiddenPool.map((card) => {
+                  const countSelected = forbiddenPicks.filter((n) => n === card.name).length;
+                  const canAdd = forbiddenPicks.length < 3;
+                  return (
+                    <button
+                      key={`forb-pick-${card.name}`}
+                      type="button"
+                      data-forbidden-card={card.name}
+                      onClick={() => {
+                        if (!canAdd) return;
+                        triggerSfx('draw');
+                        setForbiddenPicks((prev) => (prev.length < 3 ? [...prev, card.name] : prev));
+                      }}
+                      className={`relative flex flex-col items-center p-1.5 border transition-all ${
+                        countSelected > 0
+                          ? 'bg-[#2b1709]/85 border-[#f0c56b] shadow-[0_0_14px_rgba(245,196,81,0.3)]'
+                          : canAdd
+                            ? 'bg-[#100a09]/80 border-[#38271d]/80 hover:border-[#c49a5c] cursor-pointer'
+                            : 'bg-[#0b0707]/60 border-[#261a14] opacity-55 cursor-not-allowed'
+                      }`}
+                    >
+                      {countSelected > 0 && (
+                        <span className="absolute -top-1.5 -right-1.5 z-20 px-1.5 py-0.5 text-[9px] font-mono font-bold bg-[#b45309] border border-[#fde68a] text-white">
+                          ×{countSelected}
+                        </span>
+                      )}
+                      <div className="pointer-events-none transform scale-[0.86] origin-center -my-2">
+                        {renderCard(card, { showCost: true, isClickable: false, disableHoverScale: true })}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </RitualReliquaryShell>
         </div>

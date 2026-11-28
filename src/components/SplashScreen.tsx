@@ -25,6 +25,7 @@ export interface SplashScreenProps {
   showContinueModal: any;
   showDiscordPrompt: any;
   unlockedDiscordUrl: any;
+  isAscended?: boolean;
 }
 
 export default function SplashScreen({
@@ -48,7 +49,8 @@ export default function SplashScreen({
   setShowDiscordPrompt,
   showContinueModal,
   showDiscordPrompt,
-  unlockedDiscordUrl
+  unlockedDiscordUrl,
+  isAscended = false
 }: SplashScreenProps) {
   const [introPhase, setIntroPhase] = React.useState<'pentagram' | 'title' | 'menu'>('pentagram');
   const [pentagramReady, setPentagramReady] = React.useState(false);
@@ -118,6 +120,7 @@ export default function SplashScreen({
           }
         `}</style>
         <div 
+          data-splash-ascended={isAscended ? 'true' : 'false'}
           onClick={() => {
             if (introPhase === 'title' && !showDiscordPrompt && !showContinueModal) {
               setIntroPhase('menu');
@@ -126,24 +129,33 @@ export default function SplashScreen({
           className={`absolute inset-0 z-50 flex flex-col items-center justify-center p-4 overflow-hidden select-none ${introPhase === 'title' ? 'cursor-pointer' : ''}`}
           style={getScreenBgStyle('splash.jpg')}
         >
-          {/* Blood-Red Tabletop Vignette & Subtle CRT Scanlines */}
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_15%,rgba(14,4,4,0.85)_70%,rgba(0,0,0,0.98)_100%)] pointer-events-none z-10" />
+          {/* Blood-Red / Ascended Gilded Eclipse Vignette & Subtle CRT Scanlines */}
+          <div
+            className="absolute inset-0 pointer-events-none z-10"
+            style={{
+              background: isAscended
+                ? 'radial-gradient(circle at center, rgba(245,196,81,0.12) 0%, rgba(72,26,10,0.42) 38%, rgba(16,6,5,0.86) 72%, rgba(0,0,0,0.98) 100%)'
+                : 'radial-gradient(circle at center, transparent 15%, rgba(14,4,4,0.85) 70%, rgba(0,0,0,0.98) 100%)',
+            }}
+          />
           <div
             className="absolute inset-0 pointer-events-none z-10 opacity-20"
             style={{
               backgroundImage: 'repeating-linear-gradient(0deg, rgba(0,0,0,0.6) 0px, rgba(0,0,0,0.6) 1px, transparent 1px, transparent 3px)',
             }}
           />
-          {/* Eerie Candle/Ritual Backlight Glow (radial-gradient avoids expensive 100px blur filter) */}
+          {/* Eerie Candle/Ritual Backlight Glow (transforms into radiant Gilded Eclipse Aura at 100%) */}
           <div
-            className="absolute w-[640px] h-[420px] rounded-full pointer-events-none z-10 animate-candle-breath"
+            className={`absolute ${isAscended ? 'w-[760px] h-[520px]' : 'w-[640px] h-[420px]'} rounded-full pointer-events-none z-10 animate-candle-breath`}
             style={{
-              background: 'radial-gradient(circle, rgba(127, 29, 29, 0.28) 0%, rgba(127, 29, 29, 0.08) 45%, transparent 72%)',
+              background: isAscended
+                ? 'radial-gradient(circle, rgba(245, 185, 66, 0.34) 0%, rgba(185, 42, 24, 0.2) 42%, transparent 72%)'
+                : 'radial-gradient(circle, rgba(127, 29, 29, 0.28) 0%, rgba(127, 29, 29, 0.08) 45%, transparent 72%)',
               willChange: 'transform, opacity',
             }}
           />
           
-          {/* Splash Ambient Atmosphere: Drifting Ritual Mist & Slow-Rising Embers (GPU-composited, zero full-screen blur filters) */}
+          {/* Splash Ambient Atmosphere: Drifting Ritual Mist & Slow-Rising Embers */}
           <div
             className="pointer-events-none absolute inset-0 z-[12] overflow-hidden"
             style={{ contain: 'strict' }}
@@ -151,8 +163,9 @@ export default function SplashScreen({
             <div
               className="absolute -inset-x-[15%] bottom-[-14%] h-[56%]"
               style={{
-                background:
-                  'radial-gradient(ellipse at 32% 82%, rgba(153,27,27,0.26) 0%, rgba(90,18,18,0.12) 45%, transparent 74%)',
+                background: isAscended
+                  ? 'radial-gradient(ellipse at 32% 82%, rgba(217,145,42,0.28) 0%, rgba(135,34,18,0.14) 45%, transparent 74%)'
+                  : 'radial-gradient(ellipse at 32% 82%, rgba(153,27,27,0.26) 0%, rgba(90,18,18,0.12) 45%, transparent 74%)',
                 willChange: 'transform',
                 animation: 'weatherMistDriftA 24s ease-in-out infinite',
               }}
@@ -160,19 +173,23 @@ export default function SplashScreen({
             <div
               className="absolute -inset-x-[15%] bottom-[-10%] h-[46%]"
               style={{
-                background:
-                  'radial-gradient(ellipse at 70% 85%, rgba(120,45,32,0.2) 0%, rgba(60,20,16,0.09) 48%, transparent 74%)',
+                background: isAscended
+                  ? 'radial-gradient(ellipse at 70% 85%, rgba(245,196,81,0.22) 0%, rgba(120,45,18,0.11) 48%, transparent 74%)'
+                  : 'radial-gradient(ellipse at 70% 85%, rgba(120,45,32,0.2) 0%, rgba(60,20,16,0.09) 48%, transparent 74%)',
                 willChange: 'transform',
                 animation: 'weatherMistDriftB 31s ease-in-out infinite',
               }}
             />
-            {Array.from({ length: 14 }, (_, i) => {
+            {Array.from({ length: isAscended ? 18 : 14 }, (_, i) => {
               const leftPct = (i * 37.9 + 5) % 94;
               const sizePx = 3 + (i % 3) * 1.4;
               const duration = (5.4 + ((i * 11) % 8) * 0.55).toFixed(2);
               const delay = -(((i * 0.83) % 7.2).toFixed(2));
               const drift = (i % 2 === 0 ? 1 : -1) * (14 + (i % 4) * 10);
-              const core = i % 3 === 0 ? '#fca5a5' : i % 2 === 0 ? '#f97316' : '#dc2626';
+              const core = isAscended
+                ? (i % 3 === 0 ? '#fef08a' : i % 2 === 0 ? '#f59e0b' : '#ef4444')
+                : (i % 3 === 0 ? '#fca5a5' : i % 2 === 0 ? '#f97316' : '#dc2626');
+              const halo = isAscended ? 'rgba(245,185,66,0.58)' : 'rgba(239,68,68,0.5)';
               return (
                 <span
                   key={`splash-ember-${i}`}
@@ -181,7 +198,7 @@ export default function SplashScreen({
                     left: `${leftPct}%`,
                     width: `${sizePx * 2.2}px`,
                     height: `${sizePx * 2.2}px`,
-                    background: `radial-gradient(circle, ${core} 0%, rgba(239,68,68,0.5) 45%, transparent 74%)`,
+                    background: `radial-gradient(circle, ${core} 0%, ${halo} 45%, transparent 74%)`,
                     willChange: 'transform, opacity',
                     ['--ember-drift' as any]: `${drift}px`,
                     animation: `weatherEmberRise ${duration}s ease-out ${delay}s infinite`,
@@ -191,16 +208,44 @@ export default function SplashScreen({
             })}
           </div>
 
-          {/* Centered Glowing Stylized SVG Pentagram with Esoteric Runes */}
+          {/* Centered Glowing Stylized Pentagram (+ Gilded Eclipse Halo Ring when 100% Ascended) */}
           <div
             className="absolute inset-0 flex items-center justify-center pointer-events-none z-10"
             style={pentagramReady ? { animation: 'splashPentagramGlowIn 0.95s ease-out forwards' } : { opacity: 0 }}
           >
+            {isAscended && (
+              <svg
+                viewBox="0 0 200 200"
+                aria-hidden="true"
+                className="absolute w-[480px] h-[480px] sm:w-[580px] sm:h-[580px] md:w-[650px] md:h-[650px] opacity-45"
+                style={{ animation: 'actCutSpinRev 72s linear infinite', willChange: 'transform' }}
+              >
+                <circle cx="100" cy="100" r="94" fill="none" stroke="rgba(245,198,92,0.55)" strokeWidth="0.7" strokeDasharray="3 5" />
+                <circle cx="100" cy="100" r="88" fill="none" stroke="rgba(217,119,6,0.45)" strokeWidth="0.5" />
+                <circle cx="100" cy="100" r="76" fill="none" stroke="rgba(254,240,138,0.28)" strokeWidth="0.45" strokeDasharray="1.5 6" />
+                {[0, 45, 90, 135, 180, 225, 270, 315].map((deg) => (
+                  <g key={deg} transform={`rotate(${deg} 100 100)`}>
+                    <polygon points="100,4 102.2,9 100,12 97.8,9" fill="rgba(253,224,71,0.75)" />
+                  </g>
+                ))}
+              </svg>
+            )}
             <div
               className="w-[420px] h-[420px] sm:w-[500px] sm:h-[500px] md:w-[560px] md:h-[560px] splash-pentagram-spin"
               style={{ willChange: 'transform' }}
             >
-              <img src={`${import.meta.env.BASE_URL}assets/text/pentagram.png`} alt="" draggable={false} fetchPriority="high" className="w-full h-full object-contain select-none pointer-events-none" style={{ mixBlendMode: 'screen', opacity: 0.28 }} />
+              <img
+                src={`${import.meta.env.BASE_URL}assets/text/pentagram.png`}
+                alt=""
+                draggable={false}
+                fetchPriority="high"
+                className="w-full h-full object-contain select-none pointer-events-none"
+                style={{
+                  mixBlendMode: 'screen',
+                  opacity: isAscended ? 0.42 : 0.28,
+                  filter: isAscended ? 'sepia(1) saturate(3.2) hue-rotate(-14deg) brightness(1.18)' : undefined,
+                }}
+              />
             </div>
           </div>
 
@@ -237,6 +282,18 @@ export default function SplashScreen({
         : undefined
     }
   >
+  {isAscended && (
+    <div className="mb-1.5 flex items-center justify-center gap-2.5 px-3.5 py-1 border border-[#e5b84b]/65 bg-[#1b0f07]/82 shadow-[0_0_20px_rgba(245,196,81,0.28)]">
+      <span className="w-1.5 h-1.5 rotate-45 bg-[#fde047]" />
+      <span
+        className="font-['Cinzel',_serif] text-[9px] sm:text-[10.5px] font-black uppercase tracking-[0.32em] text-[#fef0c7]"
+        style={{ textShadow: '0 0 10px rgba(251,191,36,0.65), 0 1px 4px rgba(0,0,0,0.95)' }}
+      >
+        Ascended Altar · Master of the Loom
+      </span>
+      <span className="w-1.5 h-1.5 rotate-45 bg-[#fde047]" />
+    </div>
+  )}
   {/* THREAD */}
   <pre 
     style={{ 
@@ -245,9 +302,11 @@ export default function SplashScreen({
       lineHeight: '0.92',
       fontVariantLigatures: 'none',
       WebkitTextSizeAdjust: '100%',
-      textShadow: '0 0 0.12em rgba(239, 68, 68, 0.4), 0 0 0.45em rgba(0, 0, 0, 0.95)'
+      textShadow: isAscended
+        ? '0 0 0.18em rgba(251, 191, 36, 0.72), 0 0 0.45em rgba(185, 28, 28, 0.55), 0 0 0.55em rgba(0, 0, 0, 0.98)'
+        : '0 0 0.12em rgba(239, 68, 68, 0.4), 0 0 0.45em rgba(0, 0, 0, 0.95)'
     }}
-    className="text-red-500 font-bold animate-occult-pulse text-[clamp(4.2px,1.15vw,11px)] whitespace-pre inline-block text-left mx-auto select-none tracking-normal p-3 overflow-visible"
+    className={`${isAscended ? 'text-[#f6d379]' : 'text-red-500'} font-bold animate-occult-pulse text-[clamp(4.2px,1.15vw,11px)] whitespace-pre inline-block text-left mx-auto select-none tracking-normal p-3 overflow-visible`}
   >
 {`    ███        ▄█    █▄       ▄████████    ▄████████    ▄████████ ████████▄  
 ▀█████████▄   ███    ███     ███    ███   ███    ███   ███    ███ ███   ▀███ 
@@ -268,9 +327,11 @@ export default function SplashScreen({
       lineHeight: '0.92',
       fontVariantLigatures: 'none',
       WebkitTextSizeAdjust: '100%',
-      textShadow: '0 0 0.12em rgba(239, 68, 68, 0.4), 0 0 0.45em rgba(0, 0, 0, 0.95)'
+      textShadow: isAscended
+        ? '0 0 0.18em rgba(251, 191, 36, 0.72), 0 0 0.45em rgba(185, 28, 28, 0.55), 0 0 0.55em rgba(0, 0, 0, 0.98)'
+        : '0 0 0.12em rgba(239, 68, 68, 0.4), 0 0 0.45em rgba(0, 0, 0, 0.95)'
     }}
-    className="text-red-500 font-bold animate-occult-pulse text-[clamp(4.2px,1.15vw,11px)] whitespace-pre inline-block text-left mx-auto select-none tracking-normal p-1 overflow-visible my-0.5"
+    className={`${isAscended ? 'text-[#fde68a]' : 'text-red-500'} font-bold animate-occult-pulse text-[clamp(4.2px,1.15vw,11px)] whitespace-pre inline-block text-left mx-auto select-none tracking-normal p-1 overflow-visible my-0.5`}
   >
 {`    ▄▄▄▄     
    ██  ██    
@@ -288,9 +349,11 @@ export default function SplashScreen({
       lineHeight: '0.92',
       fontVariantLigatures: 'none',
       WebkitTextSizeAdjust: '100%',
-      textShadow: '0 0 0.12em rgba(220, 38, 38, 0.4), 0 0 0.45em rgba(0, 0, 0, 0.95)'
+      textShadow: isAscended
+        ? '0 0 0.18em rgba(245, 158, 11, 0.72), 0 0 0.45em rgba(185, 28, 28, 0.55), 0 0 0.55em rgba(0, 0, 0, 0.98)'
+        : '0 0 0.12em rgba(220, 38, 38, 0.4), 0 0 0.45em rgba(0, 0, 0, 0.95)'
     }}
-    className="text-red-600 font-bold animate-occult-pulse text-[clamp(4.2px,1.15vw,11px)] whitespace-pre inline-block text-left mx-auto select-none tracking-normal p-3 overflow-visible"
+    className={`${isAscended ? 'text-[#e5a93c]' : 'text-red-600'} font-bold animate-occult-pulse text-[clamp(4.2px,1.15vw,11px)] whitespace-pre inline-block text-left mx-auto select-none tracking-normal p-3 overflow-visible`}
   >
 {`  ▀█████████▄   ▄██████▄  ███▄▄▄▄      ▄████████    ▄████████ 
     ███    ███ ███    ███ ███▀▀▀██▄   ███    ███   ███    ███ 
