@@ -222,6 +222,7 @@ const MapScreen: React.FC<MapScreenProps> = ({
     }, 130);
   };
   const [isScrolledDown, setIsScrolledDown] = useState(false);
+  const [canScrollDown, setCanScrollDown] = useState(false);
   const [isDraggingSlab, setIsDraggingSlab] = useState(false);
 
   const parchmentHeight = Math.max(880, (mapData.rows || 9) * 114);
@@ -380,13 +381,13 @@ const MapScreen: React.FC<MapScreenProps> = ({
     return { nodes, edges, edgeDepths };
   }, [tracedNodeId, currentNode, futureReachableIds, prevMap, nodeMap]);
 
-  const SLAB_BOUND_PAD = 14;
+  const SLAB_BOUND_PAD = 18;
 
   const getPanBounds = () => {
     const vp = viewportRef.current;
     const vh = vp ? vp.clientHeight : 640;
     const maxPan = SLAB_BOUND_PAD;
-    const minPan = Math.min(maxPan, vh - parchmentHeight - 22);
+    const minPan = Math.min(maxPan, vh - parchmentHeight - 16);
     return { minPan, maxPan, vh };
   };
 
@@ -399,8 +400,11 @@ const MapScreen: React.FC<MapScreenProps> = ({
     if (slabWrapRef.current) {
       slabWrapRef.current.style.transform = `translate3d(0, ${y.toFixed(2)}px, 0)`;
     }
-    const down = y < -24;
+    const { minPan } = getPanBounds();
+    const down = y < -110;
+    const moreBelow = y > minPan + 48;
     setIsScrolledDown(prev => (prev === down ? prev : down));
+    setCanScrollDown(prev => (prev === moreBelow ? prev : moreBelow));
   };
 
   const startPanLoop = () => {
@@ -687,98 +691,242 @@ const MapScreen: React.FC<MapScreenProps> = ({
 
       {/* Main Split: Aged Parchment Scroll + Cartographer's Ledger */}
       <div className="relative z-10 flex flex-col sm:flex-row items-stretch justify-center gap-3 lg:gap-6 w-full max-w-[1120px] flex-1 min-h-0 my-1.5 sm:my-2.5 overflow-visible">
-        {/* CENTERPIECE: Physical Rough-Hewn Basalt Ritual Slab */}
+        {/* CENTERPIECE: Framed Relic Stone Tablet (Carved Basalt Slab inside Riveted Gothic Stone & Iron Frame) */}
         <div className="relative flex flex-col w-full sm:max-w-[576px] flex-1 min-h-0">
-          {/* Shared SVG Defs: Rough-Hewn Slab Silhouette & Figurine Shared Gradients */}
+          {/* Shared SVG Defs: Finely Hand-Chiseled Basalt Tablet Contour & Figurine Gradients */}
           <svg width="0" height="0" className="absolute pointer-events-none" aria-hidden="true">
             <defs>
               <clipPath id="basaltSlabClip" clipPathUnits="objectBoundingBox">
-                <path d="M 0.022,0.010 L 0.105,0.002 L 0.205,0.011 L 0.320,0.003 L 0.450,0.010 L 0.575,0.002 L 0.700,0.011 L 0.825,0.003 L 0.920,0.012 L 0.982,0.008 L 0.996,0.045 L 0.981,0.125 L 0.997,0.215 L 0.979,0.330 L 0.995,0.455 L 0.982,0.575 L 0.998,0.700 L 0.980,0.820 L 0.994,0.925 L 0.978,0.991 L 0.875,0.998 L 0.755,0.989 L 0.630,0.998 L 0.505,0.990 L 0.375,0.998 L 0.250,0.989 L 0.130,0.997 L 0.038,0.990 L 0.014,0.982 L 0.003,0.905 L 0.019,0.785 L 0.003,0.665 L 0.020,0.540 L 0.004,0.415 L 0.018,0.285 L 0.003,0.165 L 0.019,0.062 Z" />
+                <path d="M 0.010,0.0025 L 0.042,0.0012 L 0.088,0.0022 L 0.140,0.0010 L 0.198,0.0020 L 0.260,0.0014 L 0.312,0.0026 L 0.376,0.0012 L 0.445,0.0021 L 0.510,0.0011 L 0.578,0.0023 L 0.642,0.0012 L 0.708,0.0024 L 0.774,0.0013 L 0.838,0.0022 L 0.902,0.0011 L 0.954,0.0024 L 0.990,0.0028 L 0.996,0.018 L 0.992,0.048 L 0.997,0.084 L 0.991,0.126 L 0.996,0.172 L 0.993,0.220 L 0.998,0.268 L 0.991,0.318 L 0.996,0.370 L 0.992,0.422 L 0.997,0.478 L 0.991,0.534 L 0.996,0.588 L 0.992,0.644 L 0.998,0.702 L 0.991,0.758 L 0.996,0.816 L 0.992,0.872 L 0.997,0.928 L 0.993,0.978 L 0.988,0.9972 L 0.946,0.9986 L 0.892,0.9975 L 0.830,0.9988 L 0.764,0.9977 L 0.696,0.9989 L 0.630,0.9976 L 0.562,0.9988 L 0.494,0.9975 L 0.426,0.9987 L 0.358,0.9976 L 0.290,0.9989 L 0.224,0.9977 L 0.158,0.9988 L 0.096,0.9975 L 0.044,0.9986 L 0.011,0.9972 L 0.004,0.976 L 0.008,0.930 L 0.003,0.874 L 0.009,0.818 L 0.004,0.760 L 0.008,0.704 L 0.002,0.646 L 0.009,0.590 L 0.004,0.536 L 0.008,0.480 L 0.003,0.424 L 0.009,0.372 L 0.004,0.320 L 0.008,0.270 L 0.002,0.222 L 0.009,0.174 L 0.004,0.128 L 0.008,0.086 L 0.003,0.048 L 0.007,0.018 Z" />
               </clipPath>
               <MapFigurineSharedDefs />
             </defs>
           </svg>
 
-          {/* Apex Scroll Ribbon (Matches Node Description Ribbon Style; Fades in when panned down) */}
-          <button
-            type="button"
-            onClick={panToApex}
-            tabIndex={isScrolledDown ? 0 : -1}
-            className={`group/apex absolute top-0.5 left-1/2 -translate-x-1/2 z-30 px-4 py-[3px] flex items-center justify-center transition-all duration-300 cursor-pointer select-none ${
-              isScrolledDown
-                ? 'opacity-95 hover:opacity-100 hover:-translate-y-px pointer-events-auto'
-                : 'opacity-0 pointer-events-none'
-            }`}
+          {/* Outer Carved Stone & Forged Iron Relic Tablet Casing */}
+          <div
+            data-relic-tablet-frame="true"
+            className="relative flex flex-col flex-1 min-h-0 rounded-[2px]"
             style={{
               background:
-                'linear-gradient(90deg, rgba(6,3,4,0) 0%, rgba(7,4,5,0.92) 16%, rgba(7,4,5,0.96) 50%, rgba(7,4,5,0.92) 84%, rgba(6,3,4,0) 100%)',
+                'linear-gradient(180deg, #32302d 0%, #1c1b1a 16%, #131212 84%, #262422 100%)',
+              boxShadow:
+                '0 18px 44px rgba(0,0,0,0.94), 0 0 0 2px #080606, inset 0 0 0 1px rgba(154,146,132,0.18)',
             }}
           >
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-x-2 top-0 h-px transition-opacity duration-200 opacity-85 group-hover/apex:opacity-100"
-              style={{
-                background:
-                  'linear-gradient(90deg, transparent 0%, rgba(218,178,108,0.58) 50%, transparent 100%)',
-              }}
-            />
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-x-2 bottom-0 h-px transition-opacity duration-200 opacity-80 group-hover/apex:opacity-100"
-              style={{
-                background:
-                  'linear-gradient(90deg, transparent 0%, rgba(218,178,108,0.42) 50%, transparent 100%)',
-              }}
-            />
-            <span
-              className="font-['Cinzel',_serif] text-[11px] font-extrabold uppercase tracking-[0.18em] text-[#faf0dc] group-hover/apex:text-[#fff8ea] whitespace-nowrap leading-tight"
-              style={{
-                textShadow: '0 1px 2px #000, 0 0 6px #000, 0 2px 10px rgba(0,0,0,0.95)',
-              }}
-            >
-              ▲ Apex
-            </span>
-          </button>
+            {/* 4 Hand-Inked Forged-Iron Corner Clamps (mirrors sacrifice.png / anvil.png bindings) */}
+            {(
+              [
+                { pos: '-top-[3px] -left-[3px]', flip: '' },
+                { pos: '-top-[3px] -right-[3px]', flip: '-scale-x-100' },
+                { pos: '-bottom-[3px] -left-[3px]', flip: '-scale-y-100' },
+                { pos: '-bottom-[3px] -right-[3px]', flip: '-scale-x-100 -scale-y-100' },
+              ] as const
+            ).map((corner, idx) => (
+              <svg
+                key={idx}
+                viewBox="0 0 32 32"
+                aria-hidden="true"
+                className={`pointer-events-none absolute ${corner.pos} w-7 h-7 sm:w-8 sm:h-8 z-40 ${corner.flip}`}
+                style={{ filter: 'drop-shadow(0 2px 3px rgba(0,0,0,0.92))' }}
+              >
+                {/* Heavy hand-inked L-bracket iron corner plate */}
+                <path
+                  d="M 2 2 L 28 2 L 24 9 L 11 9 L 9 11 L 9 24 L 2 28 Z"
+                  fill="#3d3b38"
+                  stroke="#090707"
+                  strokeWidth="2.2"
+                  strokeLinejoin="round"
+                />
+                {/* Beveled steel rim highlight + rust grime */}
+                <path d="M 4 4 H 24 M 4 4 V 24" stroke="#858178" strokeWidth="1.0" opacity="0.52" />
+                <path d="M 11 4 Q 16 6, 15 8 L 10 8 Z" fill="#6b3d1e" opacity="0.72" />
+                {/* Forged domed iron rivets */}
+                <circle cx="6.2" cy="6.2" r="1.9" fill={mapData.act >= 4 ? '#9e2c23' : '#6e6a63'} stroke="#090707" strokeWidth="1.15" />
+                <circle cx="19.5" cy="5.5" r="1.5" fill="#595650" stroke="#090707" strokeWidth="1.05" />
+                <circle cx="5.5" cy="19.5" r="1.5" fill="#595650" stroke="#090707" strokeWidth="1.05" />
+              </svg>
+            ))}
 
-          {/* Physical Table Viewport (Pans Entire Slab via translate3d) */}
-          <div
-            ref={viewportRef}
-            onPointerDown={handleSlabPointerDown}
-            onPointerMove={handleSlabPointerMove}
-            onPointerUp={handleSlabPointerUp}
-            onPointerCancel={handleSlabPointerUp}
-            onClickCapture={e => {
-              if (suppressClickRef.current) {
-                e.stopPropagation();
-                e.preventDefault();
-              }
-            }}
-            className={`relative flex-1 min-h-0 overflow-hidden -mx-12 px-12 -mb-2 touch-none ${
-              isDraggingSlab ? 'cursor-grabbing' : 'cursor-grab'
-            }`}
-            style={{
-              WebkitMaskImage:
-                'linear-gradient(to bottom, transparent 0%, #000 3%, #000 97%, transparent 100%)',
-              maskImage:
-                'linear-gradient(to bottom, transparent 0%, #000 3%, #000 97%, transparent 100%)',
-            }}
-          >
-            {/* Slab Pan Wrapper (GPU-composited transform, zero per-frame parent drop-shadow invalidation) */}
+            {/* TOP FORGED STONE & RIVETED IRON CORNICE LINTEL */}
             <div
-              ref={slabWrapRef}
-              className="relative w-full will-change-transform"
+              aria-hidden="true"
+              className="relative z-30 h-[13px] sm:h-[15px] w-full shrink-0 flex items-center justify-center overflow-hidden border-b-2 border-[#080606]"
               style={{
-                height: `${parchmentHeight}px`,
+                background:
+                  'linear-gradient(180deg, #56534e 0%, #373532 28%, #22201f 74%, #111010 100%)',
+                boxShadow:
+                  'inset 0 1px 0 rgba(212,202,184,0.28), 0 4px 10px rgba(0,0,0,0.88)',
               }}
             >
-              {/* Rough-Hewn Basalt Slab Body */}
+              {/* Subtle weathered rust patches & carved cracks along top lintel */}
               <div
-                className="relative w-full h-full overflow-hidden bg-[#19171a]"
+                className="pointer-events-none absolute inset-0 opacity-65"
                 style={{
-                  clipPath: 'url(#basaltSlabClip)',
-                  WebkitClipPath: 'url(#basaltSlabClip)',
+                  backgroundImage:
+                    'radial-gradient(ellipse 14% 120% at 22% 55%, rgba(118,68,34,0.55) 0%, transparent 72%), radial-gradient(ellipse 12% 110% at 76% 45%, rgba(110,60,28,0.5) 0%, transparent 72%)',
+                }}
+              />
+              {/* Evenly spaced forged iron rivets */}
+              {[16, 28, 40, 60, 72, 84].map(pct => (
+                <span
+                  key={pct}
+                  className="pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-[5px] h-[5px] rounded-full border border-[#080606]"
+                  style={{
+                    left: `${pct}%`,
+                    background: 'radial-gradient(circle at 35% 32%, #8c887f 0%, #3a3835 65%, #161514 100%)',
+                    boxShadow: '0 1px 1px rgba(0,0,0,0.9)',
+                  }}
+                />
+              ))}
+              {/* Central Gothic Relic Keystone Stud */}
+              <span
+                className="pointer-events-none relative w-3 h-3 rotate-45 border-[1.5px] border-[#080606]"
+                style={{
+                  background:
+                    mapData.act >= 4
+                      ? 'radial-gradient(circle, #ff9652 0%, #b91c1c 65%, #3b0807 100%)'
+                      : 'radial-gradient(circle at 35% 35%, #9e2c23 0%, #5c1411 65%, #1f0606 100%)',
+                  boxShadow:
+                    mapData.act >= 4
+                      ? '0 0 8px rgba(239,68,68,0.75)'
+                      : '0 1px 2px rgba(0,0,0,0.95)',
+                }}
+              />
+            </div>
+
+            {/* MIDDLE BODY: Left Iron/Stone Rail + Recessed Viewport + Right Iron/Stone Rail */}
+            <div className="relative flex flex-1 min-h-0">
+              {/* Left Riveted Stone Frame Rail */}
+              <div
+                aria-hidden="true"
+                className="relative z-30 w-[7px] sm:w-[9px] shrink-0 border-r-2 border-[#080606]"
+                style={{
+                  background:
+                    'linear-gradient(90deg, #4b4944 0%, #2c2a28 45%, #171615 100%)',
+                  boxShadow: 'inset 1px 0 0 rgba(206,196,178,0.2)',
                 }}
               >
+                {[18, 38, 58, 78].map(pct => (
+                  <span
+                    key={pct}
+                    className="pointer-events-none absolute left-1/2 -translate-x-1/2 -translate-y-1/2 w-[4px] h-[4px] rounded-full border border-[#080606]"
+                    style={{
+                      top: `${pct}%`,
+                      background: 'radial-gradient(circle at 35% 35%, #848078 0%, #2d2b29 75%)',
+                    }}
+                  />
+                ))}
+              </div>
+
+              {/* Recessed Basalt Tablet Viewport (Slab slides physically under top & bottom stone lintels) */}
+              <div
+                ref={viewportRef}
+                onPointerDown={handleSlabPointerDown}
+                onPointerMove={handleSlabPointerMove}
+                onPointerUp={handleSlabPointerUp}
+                onPointerCancel={handleSlabPointerUp}
+                onClickCapture={e => {
+                  if (suppressClickRef.current) {
+                    e.stopPropagation();
+                    e.preventDefault();
+                  }
+                }}
+                className={`relative flex-1 min-h-0 overflow-hidden bg-[#0a080b] touch-none ${
+                  isDraggingSlab ? 'cursor-grabbing' : 'cursor-grab'
+                }`}
+              >
+                {/* Apex Scroll Ribbon (Matches Node Description Ribbon Style; tucked cleanly beneath top lintel) */}
+                <button
+                  type="button"
+                  onClick={panToApex}
+                  tabIndex={isScrolledDown ? 0 : -1}
+                  className={`group/apex absolute top-2 left-1/2 -translate-x-1/2 z-30 px-4 py-[3px] flex items-center justify-center transition-all duration-300 cursor-pointer select-none ${
+                    isScrolledDown
+                      ? 'opacity-95 hover:opacity-100 hover:-translate-y-px pointer-events-auto'
+                      : 'opacity-0 pointer-events-none'
+                  }`}
+                  style={{
+                    background:
+                      'linear-gradient(90deg, rgba(6,3,4,0) 0%, rgba(7,4,5,0.92) 16%, rgba(7,4,5,0.96) 50%, rgba(7,4,5,0.92) 84%, rgba(6,3,4,0) 100%)',
+                  }}
+                >
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-2 top-0 h-px transition-opacity duration-200 opacity-85 group-hover/apex:opacity-100"
+                    style={{
+                      background:
+                        'linear-gradient(90deg, transparent 0%, rgba(218,178,108,0.58) 50%, transparent 100%)',
+                    }}
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-2 bottom-0 h-px transition-opacity duration-200 opacity-80 group-hover/apex:opacity-100"
+                    style={{
+                      background:
+                        'linear-gradient(90deg, transparent 0%, rgba(218,178,108,0.42) 50%, transparent 100%)',
+                    }}
+                  />
+                  <span
+                    className="font-['Cinzel',_serif] text-[11px] font-extrabold uppercase tracking-[0.18em] text-[#faf0dc] group-hover/apex:text-[#fff8ea] whitespace-nowrap leading-tight"
+                    style={{
+                      textShadow: '0 1px 2px #000, 0 0 6px #000, 0 2px 10px rgba(0,0,0,0.95)',
+                    }}
+                  >
+                    ▲ Apex
+                  </span>
+                </button>
+
+                {/* Recessed Top Lintel Archway Cast Shadow (deepens gently when more map extends upward) */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-0 inset-x-0 h-11 z-20 transition-opacity duration-300"
+                  style={{
+                    opacity: isScrolledDown ? 1 : 0.42,
+                    background:
+                      'linear-gradient(to bottom, rgba(4,3,5,0.94) 0%, rgba(4,3,5,0.58) 38%, rgba(4,3,5,0.16) 74%, transparent 100%)',
+                  }}
+                />
+
+                {/* Recessed Bottom Lintel Archway Cast Shadow (deepens gently when more map extends downward) */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute bottom-0 inset-x-0 h-11 z-20 transition-opacity duration-300"
+                  style={{
+                    opacity: canScrollDown ? 1 : 0.42,
+                    background:
+                      'linear-gradient(to top, rgba(4,3,5,0.94) 0%, rgba(4,3,5,0.58) 38%, rgba(4,3,5,0.16) 74%, transparent 100%)',
+                  }}
+                />
+
+                {/* Subtle Left/Right Recessed Frame Well Shadows */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 z-20"
+                  style={{
+                    boxShadow:
+                      'inset 10px 0 18px rgba(0,0,0,0.72), inset -10px 0 18px rgba(0,0,0,0.72)',
+                  }}
+                />
+
+                {/* Slab Pan Wrapper (GPU-composited transform, zero per-frame parent drop-shadow invalidation) */}
+                <div
+                  ref={slabWrapRef}
+                  className="relative w-full will-change-transform px-[4px]"
+                  style={{
+                    height: `${parchmentHeight}px`,
+                  }}
+                >
+                  {/* Finely Chiseled Basalt Tablet Body */}
+                  <div
+                    className="relative w-full h-full overflow-hidden bg-[#19171a]"
+                    style={{
+                      clipPath: 'url(#basaltSlabClip)',
+                      WebkitClipPath: 'url(#basaltSlabClip)',
+                      boxShadow:
+                        'inset 0 0 0 2px rgba(8,6,6,0.95), inset 0 0 0 4px rgba(132,126,116,0.14)',
+                    }}
+                  >
                 {/* Feathered Mirrored Stone Tiles (overlapped & masked to eliminate row-07 horizontal seam) */}
                 <div className="pointer-events-none absolute inset-0 z-0 overflow-hidden">
                   {Array.from({ length: Math.max(1, Math.ceil(parchmentHeight / 420) + 1) }, (_, tileIdx) => (
@@ -1322,7 +1470,78 @@ const MapScreen: React.FC<MapScreenProps> = ({
                     </div>
                   );
                 })}
+                  </div>
+                </div>
               </div>
+
+              {/* Right Riveted Stone Frame Rail */}
+              <div
+                aria-hidden="true"
+                className="relative z-30 w-[7px] sm:w-[9px] shrink-0 border-l-2 border-[#080606]"
+                style={{
+                  background:
+                    'linear-gradient(270deg, #4b4944 0%, #2c2a28 45%, #171615 100%)',
+                  boxShadow: 'inset -1px 0 0 rgba(206,196,178,0.18)',
+                }}
+              >
+                {[18, 38, 58, 78].map(pct => (
+                  <span
+                    key={pct}
+                    className="pointer-events-none absolute left-1/2 -translate-x-1/2 -translate-y-1/2 w-[4px] h-[4px] rounded-full border border-[#080606]"
+                    style={{
+                      top: `${pct}%`,
+                      background: 'radial-gradient(circle at 35% 35%, #848078 0%, #2d2b29 75%)',
+                    }}
+                  />
+                ))}
+              </div>
+            </div>
+
+            {/* BOTTOM FORGED STONE & RIVETED IRON CORNICE LINTEL */}
+            <div
+              aria-hidden="true"
+              className="relative z-30 h-[13px] sm:h-[15px] w-full shrink-0 flex items-center justify-center overflow-hidden border-t-2 border-[#080606]"
+              style={{
+                background:
+                  'linear-gradient(180deg, #1b1a19 0%, #2d2b28 36%, #3f3d39 76%, #181615 100%)',
+                boxShadow:
+                  'inset 0 -1px 0 rgba(212,202,184,0.22), 0 -4px 10px rgba(0,0,0,0.88)',
+              }}
+            >
+              {/* Subtle weathered rust patches along bottom lintel */}
+              <div
+                className="pointer-events-none absolute inset-0 opacity-65"
+                style={{
+                  backgroundImage:
+                    'radial-gradient(ellipse 14% 120% at 26% 50%, rgba(114,64,30,0.52) 0%, transparent 72%), radial-gradient(ellipse 12% 110% at 74% 55%, rgba(108,58,26,0.48) 0%, transparent 72%)',
+                }}
+              />
+              {/* Evenly spaced forged iron rivets */}
+              {[16, 28, 40, 60, 72, 84].map(pct => (
+                <span
+                  key={pct}
+                  className="pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-[5px] h-[5px] rounded-full border border-[#080606]"
+                  style={{
+                    left: `${pct}%`,
+                    background: 'radial-gradient(circle at 35% 32%, #8c887f 0%, #3a3835 65%, #161514 100%)',
+                    boxShadow: '0 1px 1px rgba(0,0,0,0.9)',
+                  }}
+                />
+              ))}
+              {/* Central Gothic Relic Keystone Stud */}
+              <span
+                className="pointer-events-none relative w-3 h-3 rotate-45 border-[1.5px] border-[#080606]"
+                style={{
+                  background:
+                    mapData.act >= 4
+                      ? 'radial-gradient(circle, #ff9652 0%, #b91c1c 65%, #3b0807 100%)'
+                      : 'radial-gradient(circle at 35% 35%, #9e2c23 0%, #5c1411 65%, #1f0606 100%)',
+                  boxShadow:
+                    mapData.act >= 4
+                      ? '0 0 8px rgba(239,68,68,0.75)'
+                      : '0 1px 2px rgba(0,0,0,0.95)',
+                }}
+              />
             </div>
           </div>
         </div>
