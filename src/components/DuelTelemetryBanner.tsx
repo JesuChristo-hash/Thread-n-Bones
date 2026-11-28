@@ -312,7 +312,7 @@ export const DuelTelemetryBanner: React.FC<DuelTelemetryBannerProps> = ({
                   {item && (
                     <div
                       data-relic-tooltip="true"
-                      className="pointer-events-none opacity-0 -translate-x-1.5 group-hover/relic:opacity-100 group-hover/relic:translate-x-0 group-focus-within/relic:opacity-100 group-focus-within/relic:translate-x-0 transition-all duration-150 absolute left-full ml-3 top-1/2 -translate-y-1/2 z-[95] w-[196px] text-left"
+                      className="pointer-events-none opacity-0 -translate-x-1.5 group-hover/relic:opacity-100 group-hover/relic:translate-x-0 group-focus-within/relic:opacity-100 group-focus-within/relic:translate-x-0 transition-all duration-150 absolute left-full ml-7 top-1/2 -translate-y-1/2 z-[95] w-[184px] text-left"
                       style={{
                         filter: 'drop-shadow(0 0 14px rgba(180,126,56,0.28)) drop-shadow(0 16px 28px rgba(0,0,0,0.96))',
                       }}
