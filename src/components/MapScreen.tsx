@@ -149,8 +149,45 @@ const MapScreen: React.FC<MapScreenProps> = ({
   }, [mapData.visitedNodeIds]);
 
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
+  const [tracedNodeId, setTracedNodeId] = useState<string | null>(null);
   const hoverLeaveTimerRef = useRef<number | null>(null);
+  const traceSwitchTimerRef = useRef<number | null>(null);
+  const tracedNodeIdRef = useRef<string | null>(null);
   const lastTickNodeRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    tracedNodeIdRef.current = tracedNodeId;
+  }, [tracedNodeId]);
+
+  useEffect(() => {
+    return () => {
+      if (hoverLeaveTimerRef.current !== null) window.clearTimeout(hoverLeaveTimerRef.current);
+      if (traceSwitchTimerRef.current !== null) window.clearTimeout(traceSwitchTimerRef.current);
+    };
+  }, []);
+
+  const scheduleTraceTarget = (nextId: string | null) => {
+    if (traceSwitchTimerRef.current !== null) {
+      window.clearTimeout(traceSwitchTimerRef.current);
+      traceSwitchTimerRef.current = null;
+    }
+    if (nextId === null) {
+      setTracedNodeId(null);
+      return;
+    }
+    if (tracedNodeIdRef.current === nextId) return;
+
+    const hadActiveTrace = tracedNodeIdRef.current !== null;
+    if (hadActiveTrace) {
+      // Give the previous path a clean visual breath to dissolve before lighting up the next trail
+      setTracedNodeId(null);
+    }
+    const settleMs = hadActiveTrace ? 120 : 55;
+    traceSwitchTimerRef.current = window.setTimeout(() => {
+      setTracedNodeId(nextId);
+      traceSwitchTimerRef.current = null;
+    }, settleMs);
+  };
 
   const handleHoverNode = (node: MapNode) => {
     if (hoverLeaveTimerRef.current !== null) {
@@ -158,6 +195,7 @@ const MapScreen: React.FC<MapScreenProps> = ({
       hoverLeaveTimerRef.current = null;
     }
     setHoveredNodeId(node.id);
+    scheduleTraceTarget(node.id);
     if (lastTickNodeRef.current !== node.id) {
       lastTickNodeRef.current = node.id;
       const ratio = 0.86 + (node.row / Math.max(1, mapData.rows - 1)) * 0.36 + (node.col - 1) * 0.04;
@@ -170,10 +208,15 @@ const MapScreen: React.FC<MapScreenProps> = ({
     if (hoverLeaveTimerRef.current !== null) {
       window.clearTimeout(hoverLeaveTimerRef.current);
     }
+    if (traceSwitchTimerRef.current !== null) {
+      window.clearTimeout(traceSwitchTimerRef.current);
+      traceSwitchTimerRef.current = null;
+    }
     hoverLeaveTimerRef.current = window.setTimeout(() => {
       setHoveredNodeId(prev => (prev === nodeId ? null : prev));
+      setTracedNodeId(prev => (prev === nodeId ? null : prev));
       hoverLeaveTimerRef.current = null;
-    }, 140);
+    }, 130);
   };
   const [isScrolledDown, setIsScrolledDown] = useState(false);
   const [isDraggingSlab, setIsDraggingSlab] = useState(false);
@@ -304,21 +347,26 @@ const MapScreen: React.FC<MapScreenProps> = ({
   const tracedPath = useMemo(() => {
     const nodes = new Set<string>();
     const edges = new Set<string>();
-    if (!hoveredNodeId || !currentNode || hoveredNodeId === currentNode.id) {
-      return { nodes, edges };
+    const edgeDepths = new Map<string, number>();
+    if (!tracedNodeId || !currentNode || tracedNodeId === currentNode.id) {
+      return { nodes, edges, edgeDepths };
     }
-    if (!futureReachableIds.has(hoveredNodeId)) {
-      return { nodes, edges };
+    if (!futureReachableIds.has(tracedNodeId)) {
+      return { nodes, edges, edgeDepths };
     }
-    const queue: string[] = [hoveredNodeId];
-    nodes.add(hoveredNodeId);
+    const baseRow = currentNode.row;
+    const queue: string[] = [tracedNodeId];
+    nodes.add(tracedNodeId);
     while (queue.length > 0) {
       const id = queue.shift()!;
       if (id === currentNode.id) continue;
       const parents = prevMap.get(id) || [];
       for (const pId of parents) {
         if (futureReachableIds.has(pId)) {
-          edges.add(`${pId}->${id}`);
+          const key = `${pId}->${id}`;
+          edges.add(key);
+          const pNode = nodeMap.get(pId);
+          edgeDepths.set(key, Math.max(0, (pNode?.row ?? baseRow) - baseRow));
           if (!nodes.has(pId)) {
             nodes.add(pId);
             queue.push(pId);
@@ -326,8 +374,8 @@ const MapScreen: React.FC<MapScreenProps> = ({
         }
       }
     }
-    return { nodes, edges };
-  }, [hoveredNodeId, currentNode, futureReachableIds, prevMap]);
+    return { nodes, edges, edgeDepths };
+  }, [tracedNodeId, currentNode, futureReachableIds, prevMap, nodeMap]);
 
   const SLAB_BOUND_PAD = 14;
 
@@ -570,14 +618,6 @@ const MapScreen: React.FC<MapScreenProps> = ({
         @keyframes mapOmenReveal {
           0% { opacity: 0; transform: translateY(3px) scale(0.985); filter: blur(1.5px); }
           100% { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
-        }
-        @keyframes mapCrestSpin {
-          from { transform: rotate(0deg); }
-          to { transform: rotate(360deg); }
-        }
-        @keyframes mapCrestSpinRev {
-          from { transform: rotate(360deg); }
-          to { transform: rotate(0deg); }
         }
       `}</style>
 
@@ -975,46 +1015,92 @@ const MapScreen: React.FC<MapScreenProps> = ({
                           );
                         }
 
+                        const edgeDepth = tracedPath.edgeDepths.get(edgeKey) ?? 0;
+                        const canEverTrace = !isEdgeLockedOut;
+
                         return (
                           <g key={edgeKey}>
-                            {(isActiveChoice || isTraced) && (
-                              <path
-                                d={pathD}
-                                fill="none"
-                                stroke={isTraced ? 'rgba(224, 178, 86, 0.44)' : 'rgba(186, 46, 36, 0.36)'}
-                                strokeWidth={isTraced ? '5.2' : '4.0'}
-                                strokeLinecap="round"
-                                style={{ mixBlendMode: 'screen' }}
-                              />
-                            )}
+                            {/* Base carved trail (stays steady; gently softens when another route is traced) */}
                             <path
                               d={pathD}
                               fill="none"
                               stroke={
-                                isTraced
-                                  ? '#c93a2b'
-                                  : isEdgeLockedOut
-                                    ? 'rgba(175, 165, 148, 0.14)'
-                                    : isActiveChoice
-                                      ? hasActiveTrace
-                                        ? 'rgba(196, 62, 48, 0.55)'
-                                        : 'rgba(204, 62, 48, 0.85)'
-                                      : hasActiveTrace
-                                        ? 'rgba(215, 205, 185, 0.22)'
-                                        : 'rgba(215, 205, 185, 0.32)'
+                                isEdgeLockedOut
+                                  ? 'rgba(175, 165, 148, 0.14)'
+                                  : isActiveChoice
+                                    ? 'rgba(208, 66, 52, 0.82)'
+                                    : 'rgba(218, 208, 188, 0.34)'
                               }
-                              strokeWidth={
+                              strokeOpacity={
                                 isTraced
-                                  ? 2.6
+                                  ? 0.2
                                   : isEdgeLockedOut
-                                    ? 1.15
-                                    : isActiveChoice
-                                      ? 2.2
-                                      : 1.55
+                                    ? 1
+                                    : hasActiveTrace
+                                      ? isActiveChoice
+                                        ? 0.5
+                                        : 0.62
+                                      : 1
                               }
-                              strokeDasharray={isTraced ? undefined : isActiveChoice ? '6 4' : '4 5'}
+                              strokeWidth={isEdgeLockedOut ? 1.15 : isActiveChoice ? 2.1 : 1.55}
+                              strokeDasharray={isActiveChoice ? '6 4' : '4 5'}
                               strokeLinecap="round"
+                              style={{ transition: 'stroke-opacity 240ms ease' }}
                             />
+
+                            {/* Ambient crimson aura on immediately reachable choices */}
+                            {isActiveChoice && (
+                              <path
+                                d={pathD}
+                                fill="none"
+                                stroke="rgba(186, 46, 36, 0.38)"
+                                strokeWidth="4.2"
+                                strokeLinecap="round"
+                                style={{
+                                  mixBlendMode: 'screen',
+                                  opacity: isTraced ? 0 : hasActiveTrace ? 0.35 : 0.9,
+                                  transition: 'opacity 240ms ease',
+                                }}
+                              />
+                            )}
+
+                            {/* Always-mounted Traced Path Highlight Layer (smooth crossfade + upward row stagger, zero DOM snap) */}
+                            {canEverTrace && (
+                              <g
+                                data-traced-edge={edgeKey}
+                                data-traced={isTraced ? 'true' : 'false'}
+                                style={{
+                                  opacity: isTraced ? 1 : 0,
+                                  transitionProperty: 'opacity',
+                                  transitionDuration: isTraced ? '270ms' : '210ms',
+                                  transitionTimingFunction: 'cubic-bezier(0.22, 1, 0.36, 1)',
+                                  transitionDelay: isTraced ? `${Math.min(edgeDepth, 6) * 36}ms` : '0ms',
+                                }}
+                              >
+                                <path
+                                  d={pathD}
+                                  fill="none"
+                                  stroke="rgba(226, 174, 84, 0.46)"
+                                  strokeWidth="5.4"
+                                  strokeLinecap="round"
+                                  style={{ mixBlendMode: 'screen' }}
+                                />
+                                <path
+                                  d={pathD}
+                                  fill="none"
+                                  stroke="#d13d2e"
+                                  strokeWidth="2.7"
+                                  strokeLinecap="round"
+                                />
+                                <path
+                                  d={pathD}
+                                  fill="none"
+                                  stroke="rgba(255, 224, 168, 0.56)"
+                                  strokeWidth="0.95"
+                                  strokeLinecap="round"
+                                />
+                              </g>
+                            )}
                           </g>
                         );
                       })
@@ -1081,8 +1167,14 @@ const MapScreen: React.FC<MapScreenProps> = ({
                       <button
                         type="button"
                         aria-disabled={!isReachable}
-                        onFocus={() => setHoveredNodeId(node.id)}
-                        onBlur={() => setHoveredNodeId(prev => (prev === node.id ? null : prev))}
+                        onFocus={() => {
+                          setHoveredNodeId(node.id);
+                          scheduleTraceTarget(node.id);
+                        }}
+                        onBlur={() => {
+                          setHoveredNodeId(prev => (prev === node.id ? null : prev));
+                          scheduleTraceTarget(null);
+                        }}
                         onClick={() => isReachable && onSelectNode(node)}
                         aria-label={meta.title}
                         className={`relative flex items-center justify-center transition-transform duration-200 ${
@@ -1158,34 +1250,68 @@ const MapScreen: React.FC<MapScreenProps> = ({
                         )}
                       </button>
 
-                      {/* Pure Lit Cinzel Caption (Zero Pill / Box / Cutoff) */}
+                      {/* High-Contrast Feathered Obsidian Etched Nameplate */}
                       {(isCurrent && !isBoss) || isBoss || isReachable || isHovered ? (
-                        <div className="pointer-events-none absolute top-full left-1/2 -translate-x-1/2 mt-1 flex flex-col items-center z-40">
+                        <div
+                          className={`pointer-events-none absolute top-full left-1/2 -translate-x-1/2 mt-0.5 flex flex-col items-center ${
+                            isHovered ? 'z-50' : 'z-40'
+                          }`}
+                        >
                           {isCurrent && !isBoss && (
                             <span
-                              className="font-['Cinzel',_serif] text-[8.5px] font-bold uppercase tracking-[0.32em] text-[#e8a89c]"
+                              className="px-3 py-[1px] font-['Cinzel',_serif] text-[9.5px] font-bold uppercase tracking-[0.26em] text-[#ffd4c9]"
                               style={{
-                                textShadow:
-                                  '0 0 2px #000, 0 0 6px #000, 0 0 12px #000, 0 1px 16px rgba(0,0,0,0.95)',
+                                background:
+                                  'linear-gradient(90deg, rgba(6,3,4,0) 0%, rgba(8,4,5,0.92) 22%, rgba(8,4,5,0.94) 78%, rgba(6,3,4,0) 100%)',
+                                textShadow: '0 1px 2px #000, 0 0 6px #000',
                               }}
                             >
                               You
                             </span>
                           )}
                           {(isBoss || isReachable || isHovered) && (
-                            <span
-                              className={`font-['Cinzel',_serif] font-bold uppercase whitespace-nowrap ${
-                                isBoss
-                                  ? 'text-[11px] tracking-[0.22em] text-[#f5dfb2]'
-                                  : 'text-[10px] tracking-[0.18em] text-[#f2e4cc]'
-                              }`}
+                            <div
+                              className="relative px-2.5 py-[2.5px] flex items-center justify-center"
                               style={{
-                                textShadow:
-                                  '0 0 2px #000, 0 0 7px #000, 0 0 14px #000, 0 2px 18px rgba(0,0,0,0.98)',
+                                background:
+                                  'linear-gradient(90deg, rgba(6,3,4,0) 0%, rgba(7,4,5,0.92) 12%, rgba(7,4,5,0.96) 50%, rgba(7,4,5,0.92) 88%, rgba(6,3,4,0) 100%)',
                               }}
                             >
-                              {meta.title}
-                            </span>
+                              <span
+                                aria-hidden="true"
+                                className="pointer-events-none absolute inset-x-1.5 top-0 h-px"
+                                style={{
+                                  background:
+                                    isBoss || (isReachable && isCombat)
+                                      ? 'linear-gradient(90deg, transparent 0%, rgba(224,84,68,0.62) 50%, transparent 100%)'
+                                      : 'linear-gradient(90deg, transparent 0%, rgba(218,178,108,0.52) 50%, transparent 100%)',
+                                }}
+                              />
+                              <span
+                                aria-hidden="true"
+                                className="pointer-events-none absolute inset-x-1.5 bottom-0 h-px"
+                                style={{
+                                  background:
+                                    isBoss || (isReachable && isCombat)
+                                      ? 'linear-gradient(90deg, transparent 0%, rgba(224,84,68,0.46) 50%, transparent 100%)'
+                                      : 'linear-gradient(90deg, transparent 0%, rgba(218,178,108,0.38) 50%, transparent 100%)',
+                                }}
+                              />
+                              <span
+                                className={`font-['Cinzel',_serif] font-extrabold uppercase whitespace-nowrap leading-tight ${
+                                  isBoss
+                                    ? 'text-[12.5px] tracking-[0.16em] text-[#ffe8bd]'
+                                    : isHovered
+                                      ? 'text-[11px] tracking-[0.12em] text-[#fff8ea]'
+                                      : 'text-[11px] tracking-[0.12em] text-[#faf0dc]'
+                                }`}
+                                style={{
+                                  textShadow: '0 1px 2px #000, 0 0 6px #000, 0 2px 10px rgba(0,0,0,0.95)',
+                                }}
+                              >
+                                {meta.title}
+                              </span>
+                            </div>
                           )}
                         </div>
                       ) : null}
@@ -1337,7 +1463,7 @@ const MapScreen: React.FC<MapScreenProps> = ({
             ) : null;
 
           return (
-        <div className="w-full sm:w-[240px] md:w-[280px] lg:w-[330px] max-h-[38%] sm:max-h-none flex flex-row sm:flex-col justify-between gap-2.5 lg:gap-4 shrink-0 min-h-0 overflow-y-auto sm:overflow-visible">
+        <div className="w-full sm:w-[240px] md:w-[280px] lg:w-[330px] max-h-[38%] sm:max-h-none flex flex-row sm:flex-col justify-between gap-2.5 lg:gap-4 shrink-0 min-h-0 overflow-y-auto sm:overflow-visible [@media(max-height:580px)]:sm:overflow-y-auto [@media(max-height:580px)]:sm:overflow-x-hidden [@media(max-height:580px)]:sm:justify-start [@media(max-height:580px)]:sm:px-2.5 [@media(max-height:580px)]:sm:py-1">
           {/* Hidden SVG Wave Displacement Filter for Map Banners */}
           <svg className="absolute w-0 h-0 pointer-events-none" aria-hidden="true">
             <defs>
@@ -1361,7 +1487,7 @@ const MapScreen: React.FC<MapScreenProps> = ({
           </svg>
 
           {/* Omen / Node Inspector — Hanging Ritual Cloth Banner */}
-          <div className="relative flex-1 flex flex-col min-h-0">
+          <div className="relative flex-1 [@media(max-height:580px)]:flex-none flex flex-col min-h-0">
             {renderOrnateRod()}
 
             <div
@@ -1418,235 +1544,239 @@ const MapScreen: React.FC<MapScreenProps> = ({
               {renderAct4Cinders()}
 
             <div className="relative z-10 flex flex-col h-full min-h-0">
-              {/* Woven Gothic Lancet Archway, Jacquard Damask & Braided Gold Pillars */}
-              <svg
-                className="pointer-events-none absolute -inset-x-2.5 -top-1.5 -bottom-2 w-[calc(100%+20px)] h-[calc(100%+14px)]"
-                viewBox="0 0 260 360"
-                preserveAspectRatio="none"
+              {/* Stitched Cloth Inner Hem (CSS-native so it never warps across viewports) */}
+              <div
                 aria-hidden="true"
-              >
-                <defs>
-                  <linearGradient id="sacredGoldFade" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#e6c27a" stopOpacity="0.72" />
-                    <stop offset="58%" stopColor="#c4944c" stopOpacity="0.48" />
-                    <stop offset="88%" stopColor="#9e6d32" stopOpacity="0.16" />
-                    <stop offset="100%" stopColor="#9e6d32" stopOpacity="0" />
-                  </linearGradient>
-                  <linearGradient id="sacredArchGlow" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#f0ce88" stopOpacity="0.58" />
-                    <stop offset="100%" stopColor="#b07c38" stopOpacity="0.12" />
-                  </linearGradient>
-                </defs>
+                className="pointer-events-none absolute -inset-x-2 -top-1 bottom-0 border border-dashed border-[#d9b26e]/25 rounded-[1px]"
+                style={{
+                  maskImage: 'linear-gradient(to bottom, black 0%, black 68%, transparent 100%)',
+                  WebkitMaskImage: 'linear-gradient(to bottom, black 0%, black 68%, transparent 100%)',
+                  boxShadow: 'inset 0 0 0 1px rgba(0,0,0,0.42)',
+                }}
+              />
+              {/* Top Corner Embroidered Cross-Stitches */}
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute -top-0.5 -left-1 w-2.5 h-2.5 border-t border-l border-[#d8b06c]/55"
+              />
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute -top-0.5 -right-1 w-2.5 h-2.5 border-t border-r border-[#d8b06c]/55"
+              />
 
-                {/* Subtle Jacquard Damask Rose Watermark Woven Into Cloth */}
-                <g opacity="0.11" stroke="#e4be76" fill="none">
-                  <circle cx="130" cy="156" r="96" strokeWidth="0.9" strokeDasharray="3 5" />
-                  <circle cx="130" cy="156" r="76" strokeWidth="0.6" />
-                  <path d="M 130 48 L 130 264 M 22 156 L 238 156 M 54 80 L 206 232 M 206 80 L 54 232" strokeWidth="0.5" />
-                </g>
+              {/* Top Editorial Rubric */}
+              {(() => {
+                const isInspectedCurrent = inspectedNode?.id === mapData.currentNodeId;
+                const isInspectedVisited = Boolean(
+                  inspectedNode && visitedSet.has(inspectedNode.id) && !isInspectedCurrent
+                );
+                const isInspectedLocked = Boolean(
+                  inspectedNode && !isInspectedCurrent && !isInspectedVisited && !futureReachableIds.has(inspectedNode.id)
+                );
+                const isDangerTone = inspectedMeta?.tone === 'boss' || inspectedMeta?.tone === 'combat';
+                const statusLabel = isInspectedReachable
+                  ? 'Reachable'
+                  : isInspectedCurrent
+                    ? 'Current'
+                    : isInspectedVisited
+                      ? 'Cleared'
+                      : isInspectedLocked
+                        ? 'Forsaken'
+                        : 'Ahead';
+                const footerCue = isInspectedReachable
+                  ? 'Select Node to Advance'
+                  : isInspectedCurrent
+                    ? 'Your Pawn Rests Here'
+                    : isInspectedVisited
+                      ? 'Already Traversed'
+                      : isInspectedLocked
+                        ? 'Route Sealed Behind You'
+                        : 'Further Along the Trail';
 
-                {/* Twin Braided Side Pillars */}
-                <line x1="7" y1="42" x2="7" y2="346" stroke="url(#sacredGoldFade)" strokeWidth="1.2" />
-                <line x1="12" y1="48" x2="12" y2="338" stroke="url(#sacredGoldFade)" strokeWidth="0.75" strokeDasharray="2 4" />
-                <line x1="253" y1="42" x2="253" y2="346" stroke="url(#sacredGoldFade)" strokeWidth="1.2" />
-                <line x1="248" y1="48" x2="248" y2="338" stroke="url(#sacredGoldFade)" strokeWidth="0.75" strokeDasharray="2 4" />
-
-                {/* Pointed Gothic Lancet Arch Framing the Sanctum */}
-                <path
-                  d="M 7 44 Q 10 14 48 9 L 92 9 Q 116 9 130 3 Q 144 9 168 9 L 212 9 Q 250 14 253 44"
-                  fill="none"
-                  stroke="url(#sacredArchGlow)"
-                  strokeWidth="1.2"
-                />
-                <path
-                  d="M 12 49 Q 15 20 50 15 L 210 15 Q 245 20 248 49"
-                  fill="none"
-                  stroke="#d9ae66"
-                  strokeOpacity="0.34"
-                  strokeWidth="0.7"
-                  strokeDasharray="2 3"
-                />
-
-                {/* Upper Corner Rosette Knots & Hanging Plumb-Threads */}
-                <g stroke="#dfb66e" strokeOpacity="0.72" fill="none" strokeWidth="0.95">
-                  <polygon points="18,22 23,17 28,22 23,27" />
-                  <line x1="23" y1="27" x2="23" y2="44" strokeOpacity="0.45" strokeDasharray="1.5 2" />
-                  <circle cx="23" cy="46" r="1.4" fill="#dfb66e" fillOpacity="0.7" stroke="none" />
-
-                  <polygon points="242,22 237,17 232,22 237,27" />
-                  <line x1="237" y1="27" x2="237" y2="44" strokeOpacity="0.45" strokeDasharray="1.5 2" />
-                  <circle cx="237" cy="46" r="1.4" fill="#dfb66e" fillOpacity="0.7" stroke="none" />
-                </g>
-              </svg>
-
-              {/* Liturgical Crown Header */}
-              <div className="shrink-0 flex flex-col items-center justify-center gap-0.5 pt-2.5 pb-1 text-center">
-                <span className="text-[10px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.3em] text-[#f5e3c2] drop-shadow-[0_1px_5px_rgba(0,0,0,0.96)]">
-                  {isInspectedReachable ? 'Reachable Omen' : 'Map Survey'}
-                </span>
-                {inspectedMeta && (
-                  <span
-                    key={`tag-${inspectedNode?.id || 'none'}`}
-                    style={{ animation: 'mapOmenReveal 220ms ease-out both' }}
-                    className={`text-[8.5px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.36em] text-center drop-shadow-[0_1px_5px_rgba(0,0,0,0.96)] ${
-                      inspectedMeta.tone === 'boss' || inspectedMeta.tone === 'combat' ? 'text-[#f29b8e]' : 'text-[#e2be7e]'
-                    }`}
-                  >
-                    ✧ {inspectedMeta.tag} ✧
-                  </span>
-                )}
-              </div>
-
-              {inspectedNode && inspectedMeta && (
-                <div
-                  key={inspectedNode.id}
-                  style={{ animation: 'mapOmenReveal 240ms ease-out both' }}
-                  className="flex-1 min-h-0 flex flex-col items-center justify-center text-center px-3 pb-2"
-                >
-                  {/* Gilded Sunburst Mandorla & Counter-Rotating Sacred Rings */}
-                  <div className="relative mb-2.5 shrink-0 w-32 h-32 flex items-center justify-center">
-                    {/* Outer Slow-Rotating Sunburst Glory */}
-                    <svg
-                      viewBox="0 0 140 140"
-                      className="pointer-events-none absolute inset-0 w-full h-full opacity-75 will-change-transform"
-                      style={{ animation: 'mapCrestSpin 78s linear infinite' }}
-                      aria-hidden="true"
-                    >
-                      {Array.from({ length: 24 }, (_, i) => {
-                        const deg = i * 15;
-                        const major = i % 3 === 0;
-                        const mid = i % 2 === 0;
-                        return (
-                          <line
-                            key={deg}
-                            x1="70"
-                            y1={major ? '6' : mid ? '14' : '20'}
-                            x2="70"
-                            y2="34"
-                            stroke={inspectedMeta.tone === 'boss' || inspectedMeta.tone === 'combat' ? '#db6b58' : '#deb46b'}
-                            strokeOpacity={major ? '0.62' : mid ? '0.35' : '0.2'}
-                            strokeWidth={major ? '1.15' : '0.7'}
-                            transform={`rotate(${deg} 70 70)`}
-                          />
-                        );
-                      })}
-                      <circle
-                        cx="70"
-                        cy="70"
-                        r="54"
-                        fill="none"
-                        stroke="#deb46b"
-                        strokeOpacity="0.34"
-                        strokeWidth="0.85"
-                        strokeDasharray="2 5"
-                      />
-                    </svg>
-
-                    {/* Inner Counter-Rotating Alchemical Seal */}
-                    <svg
-                      viewBox="0 0 140 140"
-                      className="pointer-events-none absolute inset-0 w-full h-full opacity-80 will-change-transform"
-                      style={{ animation: 'mapCrestSpinRev 54s linear infinite' }}
-                      aria-hidden="true"
-                    >
-                      <circle
-                        cx="70"
-                        cy="70"
-                        r="41"
-                        fill="none"
-                        stroke={inspectedMeta.tone === 'boss' || inspectedMeta.tone === 'combat' ? '#d95848' : '#d6aa60'}
-                        strokeOpacity="0.46"
-                        strokeWidth="0.9"
-                      />
-                      <polygon
-                        points="70,29 105.5,90.5 34.5,90.5"
-                        fill="none"
-                        stroke="#d6aa60"
-                        strokeOpacity="0.28"
-                        strokeWidth="0.75"
-                      />
-                      <polygon
-                        points="70,111 105.5,49.5 34.5,49.5"
-                        fill="none"
-                        stroke="#d6aa60"
-                        strokeOpacity="0.28"
-                        strokeWidth="0.75"
-                      />
-                    </svg>
-
-                    {/* Static Cardinal Reliquary Points & Velvet Core */}
-                    <svg
-                      viewBox="0 0 140 140"
-                      className="pointer-events-none absolute inset-0 w-full h-full"
-                      aria-hidden="true"
-                    >
-                      <circle cx="70" cy="70" r="26" fill="rgba(22,4,5,0.52)" stroke="#e0b870" strokeOpacity="0.42" strokeWidth="0.85" />
-                      <polygon points="70,15 73.5,22 70,26 66.5,22" fill="#e5be76" fillOpacity="0.88" />
-                      <polygon points="70,125 73.5,118 70,114 66.5,118" fill="#e5be76" fillOpacity="0.88" />
-                      <polygon points="15,70 22,66.5 26,70 22,73.5" fill="#e5be76" fillOpacity="0.88" />
-                      <polygon points="125,70 118,66.5 114,70 118,73.5" fill="#e5be76" fillOpacity="0.88" />
-                    </svg>
-
-                    <div
-                      className={`relative flex items-center justify-center ${
-                        inspectedMeta.tone === 'boss'
-                          ? 'drop-shadow-[0_4px_8px_rgba(0,0,0,0.95)] drop-shadow-[0_0_13px_rgba(210,42,30,0.9)]'
-                          : inspectedMeta.tone === 'combat'
-                            ? 'drop-shadow-[0_4px_8px_rgba(0,0,0,0.95)] drop-shadow-[0_0_11px_rgba(205,46,32,0.82)]'
-                            : 'drop-shadow-[0_4px_8px_rgba(0,0,0,0.95)] drop-shadow-[0_0_10px_rgba(222,190,136,0.72)]'
-                      }`}
-                    >
-                      <MapFigurineToken
-                        kind={
-                          isNodeObscured(inspectedNode)
-                            ? 'obscured'
-                            : inspectedNode.id === mapData.currentNodeId
-                              ? 'player'
-                              : inspectedNode.type
-                        }
-                        className={inspectedNode.type === 'boss' ? 'w-14 h-[70px] -translate-y-0.5' : 'w-12 h-[60px] -translate-y-0.5'}
-                      />
+                return (
+                  <>
+                    <div className="shrink-0 flex items-center justify-center gap-2 pt-1.5 pb-2 px-1">
+                      <span className="h-px flex-1 bg-gradient-to-r from-transparent to-[#c89e5a]/55" />
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span
+                          aria-hidden="true"
+                          className={`w-1.5 h-1.5 rotate-45 ${
+                            isInspectedReachable
+                              ? isDangerTone
+                                ? 'bg-[#e35746] shadow-[0_0_6px_rgba(227,87,70,0.9)]'
+                                : 'bg-[#e8be72] shadow-[0_0_6px_rgba(232,190,114,0.85)]'
+                              : 'bg-[#b79258]/60'
+                          }`}
+                        />
+                        <span className="text-[9px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.26em] text-[#ecd7b2] drop-shadow-[0_1px_4px_rgba(0,0,0,0.96)]">
+                          {statusLabel}
+                        </span>
+                        {inspectedMeta && (
+                          <>
+                            <span className="text-[#9e7740]/70 text-[8px] select-none">|</span>
+                            <span
+                              key={`tag-${inspectedNode?.id || 'none'}`}
+                              style={{ animation: 'mapOmenReveal 200ms ease-out both' }}
+                              className={`text-[9px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.24em] drop-shadow-[0_1px_4px_rgba(0,0,0,0.96)] ${
+                                isDangerTone ? 'text-[#f29b8e]' : 'text-[#d9b26e]'
+                              }`}
+                            >
+                              {inspectedMeta.tag}
+                            </span>
+                          </>
+                        )}
+                      </div>
+                      <span className="h-px flex-1 bg-gradient-to-l from-transparent to-[#c89e5a]/55" />
                     </div>
-                  </div>
 
-                  {/* Gilded Embroidered Title */}
-                  <h2
-                    className="text-lg lg:text-[21px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.22em] text-[#fcf1dc] leading-tight"
-                    style={{
-                      textShadow:
-                        '0 1px 0 rgba(110,68,24,0.85), 0 2px 10px rgba(0,0,0,0.96), 0 0 18px rgba(212,158,76,0.22)',
-                    }}
-                  >
-                    {inspectedMeta.title}
-                  </h2>
+                    {inspectedNode && inspectedMeta && (
+                      <div
+                        key={inspectedNode.id}
+                        style={{ animation: 'mapOmenReveal 220ms ease-out both' }}
+                        className="flex-1 min-h-0 flex flex-col items-center justify-between text-center px-1.5 pt-1 pb-1"
+                      >
+                        {/* Grounded Recessed Velvet Reliquary Medallion for the Figurine */}
+                        <div className="relative my-auto flex flex-col items-center">
+                          <div className="relative mb-3.5 shrink-0 w-[108px] h-[108px] lg:w-[118px] lg:h-[118px] rounded-full flex items-center justify-center">
+                            {/* Concave dark silk niche pressed into the crimson banner */}
+                            <div
+                              aria-hidden="true"
+                              className="pointer-events-none absolute inset-0 rounded-full"
+                              style={{
+                                background: isDangerTone
+                                  ? 'radial-gradient(circle at 50% 42%, rgba(76,14,14,0.62) 0%, rgba(16,4,5,0.86) 68%, rgba(7,2,3,0.94) 100%)'
+                                  : 'radial-gradient(circle at 50% 42%, rgba(56,34,18,0.46) 0%, rgba(14,5,6,0.85) 68%, rgba(7,2,3,0.93) 100%)',
+                                boxShadow: isDangerTone
+                                  ? 'inset 0 4px 16px rgba(0,0,0,0.92), 0 0 0 1px rgba(212,118,96,0.34), 0 0 22px rgba(185,34,26,0.22)'
+                                  : 'inset 0 4px 16px rgba(0,0,0,0.92), 0 0 0 1px rgba(212,174,108,0.34), 0 0 18px rgba(0,0,0,0.45)',
+                              }}
+                            />
+                            {/* Inner recessed stitched brass ring */}
+                            <div
+                              aria-hidden="true"
+                              className="pointer-events-none absolute inset-[5px] rounded-full border border-dashed"
+                              style={{
+                                borderColor: isDangerTone
+                                  ? 'rgba(224,116,96,0.34)'
+                                  : 'rgba(218,178,108,0.32)',
+                              }}
+                            />
+                            {/* Cardinal Stitch Rivets (N / E / S / W) */}
+                            <span
+                              aria-hidden="true"
+                              className="pointer-events-none absolute -top-[2.5px] left-1/2 -translate-x-1/2 w-[5px] h-[5px] rotate-45 bg-[#dfba74]/85 shadow-[0_0_4px_rgba(0,0,0,0.95)]"
+                            />
+                            <span
+                              aria-hidden="true"
+                              className="pointer-events-none absolute -bottom-[2.5px] left-1/2 -translate-x-1/2 w-[5px] h-[5px] rotate-45 bg-[#dfba74]/85 shadow-[0_0_4px_rgba(0,0,0,0.95)]"
+                            />
+                            <span
+                              aria-hidden="true"
+                              className="pointer-events-none absolute top-1/2 -left-[2.5px] -translate-y-1/2 w-[5px] h-[5px] rotate-45 bg-[#dfba74]/75 shadow-[0_0_4px_rgba(0,0,0,0.95)]"
+                            />
+                            <span
+                              aria-hidden="true"
+                              className="pointer-events-none absolute top-1/2 -right-[2.5px] -translate-y-1/2 w-[5px] h-[5px] rotate-45 bg-[#dfba74]/75 shadow-[0_0_4px_rgba(0,0,0,0.95)]"
+                            />
+                            {/* Grounded Plinth Cast Shadow Inside Niche */}
+                            <span
+                              aria-hidden="true"
+                              className="pointer-events-none absolute bottom-[18px] left-1/2 -translate-x-1/2 w-14 h-3 rounded-full bg-black/85 blur-[3px]"
+                            />
 
-                  {/* Sacred Thorn & Eye-Knot Embroidery Rule */}
-                  <svg viewBox="0 0 200 20" className="w-44 h-4.5 my-2 shrink-0 opacity-90" aria-hidden="true">
-                    <path
-                      d="M 6 10 Q 42 10 68 10 M 132 10 Q 158 10 194 10"
-                      stroke="#d4aa64"
-                      strokeOpacity="0.65"
-                      strokeWidth="0.95"
-                      fill="none"
-                    />
-                    <path
-                      d="M 68 10 C 80 3, 90 3, 100 10 C 90 17, 80 17, 68 10 Z M 132 10 C 120 3, 110 3, 100 10 C 110 17, 120 17, 132 10 Z"
-                      fill="none"
-                      stroke="#e2bc76"
-                      strokeOpacity="0.82"
-                      strokeWidth="1"
-                    />
-                    <circle cx="100" cy="10" r="3.2" fill="#3a0809" stroke="#f0ce88" strokeWidth="1" />
-                    <circle cx="100" cy="10" r="1.1" fill="#f0ce88" />
-                    <circle cx="44" cy="10" r="1.3" fill="#d4aa64" fillOpacity="0.7" />
-                    <circle cx="156" cy="10" r="1.3" fill="#d4aa64" fillOpacity="0.7" />
-                  </svg>
+                            {/* Carved Tabletop Figurine Hero */}
+                            <div
+                              className={`relative flex items-center justify-center ${
+                                inspectedMeta.tone === 'boss'
+                                  ? 'drop-shadow-[0_6px_8px_rgba(0,0,0,0.96)] drop-shadow-[0_0_12px_rgba(214,48,36,0.68)]'
+                                  : inspectedMeta.tone === 'combat'
+                                    ? 'drop-shadow-[0_6px_8px_rgba(0,0,0,0.96)] drop-shadow-[0_0_10px_rgba(205,46,32,0.58)]'
+                                    : 'drop-shadow-[0_6px_8px_rgba(0,0,0,0.96)] drop-shadow-[0_0_9px_rgba(226,190,128,0.45)]'
+                              }`}
+                            >
+                              <MapFigurineToken
+                                kind={
+                                  isNodeObscured(inspectedNode)
+                                    ? 'obscured'
+                                    : inspectedNode.id === mapData.currentNodeId
+                                      ? 'player'
+                                      : inspectedNode.type
+                                }
+                                className={
+                                  inspectedNode.type === 'boss'
+                                    ? 'w-[58px] h-[72px] -translate-y-0.5'
+                                    : 'w-[50px] h-[62px] -translate-y-0.5'
+                                }
+                              />
+                            </div>
+                          </div>
 
-                  <p className="w-full text-center text-xs lg:text-[13px] font-['Cinzel',_serif] italic tracking-[0.05em] text-[#f4e5cc] leading-relaxed px-3 drop-shadow-[0_1px_6px_rgba(0,0,0,0.96)]">
-                    {inspectedMeta.desc}
-                  </p>
-                </div>
-              )}
+                          {/* Sculpted Metallic-Parchment Cinzel Title */}
+                          <h2
+                            className={`text-lg lg:text-[21px] font-['Cinzel',_serif] font-black uppercase tracking-[0.16em] leading-tight bg-clip-text text-transparent ${
+                              isDangerTone
+                                ? 'bg-gradient-to-b from-[#fff2ee] via-[#f7c8bd] to-[#c96e5d]'
+                                : 'bg-gradient-to-b from-[#fff7e4] via-[#f2dca8] to-[#bc9252]'
+                            }`}
+                            style={{
+                              filter: 'drop-shadow(0 2px 4px rgba(0,0,0,0.96))',
+                            }}
+                          >
+                            {inspectedMeta.title}
+                          </h2>
+
+                          {/* Minimal Forged-Brass Tapered Divider */}
+                          <div className="flex items-center justify-center gap-2 w-36 my-2.5 shrink-0" aria-hidden="true">
+                            <span
+                              className="h-px flex-1"
+                              style={{
+                                background: isDangerTone
+                                  ? 'linear-gradient(90deg, transparent 0%, rgba(214,96,80,0.72) 100%)'
+                                  : 'linear-gradient(90deg, transparent 0%, rgba(212,172,104,0.7) 100%)',
+                              }}
+                            />
+                            <span
+                              className="w-1.5 h-1.5 rotate-45 shrink-0"
+                              style={{
+                                background: isDangerTone ? '#e06e5c' : '#e0b872',
+                                boxShadow: '0 0 6px rgba(0,0,0,0.9)',
+                              }}
+                            />
+                            <span
+                              className="h-px flex-1"
+                              style={{
+                                background: isDangerTone
+                                  ? 'linear-gradient(270deg, transparent 0%, rgba(214,96,80,0.72) 100%)'
+                                  : 'linear-gradient(270deg, transparent 0%, rgba(212,172,104,0.7) 100%)',
+                              }}
+                            />
+                          </div>
+
+                          {/* Clean Editorial Description */}
+                          <p className="w-full max-w-[244px] text-center text-[12px] lg:text-[13px] font-['Cinzel',_serif] italic tracking-[0.03em] text-[#f3e6cf]/95 leading-[1.6] px-1 drop-shadow-[0_1px_5px_rgba(0,0,0,0.96)]">
+                            {inspectedMeta.desc}
+                          </p>
+                        </div>
+
+                        {/* Engraved Contextual Footer Cue */}
+                        <div className="shrink-0 w-full pt-3 mt-2 border-t border-[#c99e5a]/20 flex items-center justify-center">
+                          <span
+                            className={`text-[9px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.24em] drop-shadow-[0_1px_4px_rgba(0,0,0,0.96)] ${
+                              isInspectedReachable
+                                ? isDangerTone
+                                  ? 'text-[#f7aea1]'
+                                  : 'text-[#f3d499]'
+                                : 'text-[#cbb593]/72'
+                            }`}
+                          >
+                            {footerCue}
+                          </span>
+                        </div>
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
             </div>
             </div>
             </div>
@@ -1710,189 +1840,157 @@ const MapScreen: React.FC<MapScreenProps> = ({
               {renderAct4Cinders()}
 
             <div className="relative z-10">
-              {/* Woven Gothic Tapestry Pillars & Crown Arch */}
-              <svg
-                className="pointer-events-none absolute -inset-x-2.5 -top-1.5 -bottom-2 w-[calc(100%+20px)] h-[calc(100%+14px)]"
-                viewBox="0 0 260 230"
-                preserveAspectRatio="none"
+              {/* Stitched Cloth Inner Hem (CSS-native, never warps) */}
+              <div
                 aria-hidden="true"
-              >
-                <defs>
-                  <linearGradient id="ledgerGoldFade" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#e6c27a" stopOpacity="0.68" />
-                    <stop offset="68%" stopColor="#c4944c" stopOpacity="0.4" />
-                    <stop offset="100%" stopColor="#9e6d32" stopOpacity="0" />
-                  </linearGradient>
-                  <linearGradient id="alcoveDarkFill" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#120405" stopOpacity="0.34" />
-                    <stop offset="70%" stopColor="#120405" stopOpacity="0.22" />
-                    <stop offset="100%" stopColor="#120405" stopOpacity="0" />
-                  </linearGradient>
-                  <linearGradient id="alcoveBloodFill" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#240506" stopOpacity="0.42" />
-                    <stop offset="70%" stopColor="#240506" stopOpacity="0.26" />
-                    <stop offset="100%" stopColor="#240506" stopOpacity="0" />
-                  </linearGradient>
-                  <linearGradient id="alcoveGoldStroke" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#d4aa64" stopOpacity="0.52" />
-                    <stop offset="74%" stopColor="#d4aa64" stopOpacity="0.34" />
-                    <stop offset="100%" stopColor="#d4aa64" stopOpacity="0" />
-                  </linearGradient>
-                  <linearGradient id="alcoveBloodStroke" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#d96b58" stopOpacity="0.6" />
-                    <stop offset="74%" stopColor="#d96b58" stopOpacity="0.38" />
-                    <stop offset="100%" stopColor="#d96b58" stopOpacity="0" />
-                  </linearGradient>
-                </defs>
-                <line x1="7" y1="30" x2="7" y2="220" stroke="url(#ledgerGoldFade)" strokeWidth="1.15" />
-                <line x1="12" y1="35" x2="12" y2="212" stroke="url(#ledgerGoldFade)" strokeWidth="0.7" strokeDasharray="2 4" />
-                <line x1="253" y1="30" x2="253" y2="220" stroke="url(#ledgerGoldFade)" strokeWidth="1.15" />
-                <line x1="248" y1="35" x2="248" y2="212" stroke="url(#ledgerGoldFade)" strokeWidth="0.7" strokeDasharray="2 4" />
-                <path
-                  d="M 7 32 Q 10 10 42 7 L 96 7 Q 118 7 130 2 Q 142 7 164 7 L 218 7 Q 250 10 253 32"
-                  fill="none"
-                  stroke="#e0b870"
-                  strokeOpacity="0.52"
-                  strokeWidth="1.1"
-                />
-              </svg>
+                className="pointer-events-none absolute -inset-x-2 -top-1 bottom-0 border border-dashed border-[#d9b26e]/24 rounded-[1px]"
+                style={{
+                  maskImage: 'linear-gradient(to bottom, black 0%, black 66%, transparent 100%)',
+                  WebkitMaskImage: 'linear-gradient(to bottom, black 0%, black 66%, transparent 100%)',
+                  boxShadow: 'inset 0 0 0 1px rgba(0,0,0,0.42)',
+                }}
+              />
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute -top-0.5 -left-1 w-2.5 h-2.5 border-t border-l border-[#d8b06c]/55"
+              />
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute -top-0.5 -right-1 w-2.5 h-2.5 border-t border-r border-[#d8b06c]/55"
+              />
 
-              {/* Crowned Act Boss Reliquary Crest */}
-              <div className="flex flex-col items-center text-center pt-1.5 pb-2.5 mb-2">
-                <div className="flex items-center justify-center gap-2 w-full mb-0.5 px-3">
-                  <span className="h-[1px] flex-1 bg-gradient-to-r from-transparent to-[#d4aa64]/75" />
-                  <span className="text-[8.5px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.34em] text-[#e2be82] drop-shadow-[0_1px_4px_rgba(0,0,0,0.95)] whitespace-nowrap">
-                    ✧ Act Boss ✧
+              {/* Act Boss Crest */}
+              <div className="flex flex-col items-center text-center pt-1 pb-2.5">
+                <div className="flex items-center justify-center gap-2 w-full mb-1 px-1">
+                  <span className="h-px flex-1 bg-gradient-to-r from-transparent to-[#c89e5a]/55" />
+                  <span className="text-[8.5px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.3em] text-[#dec089] drop-shadow-[0_1px_4px_rgba(0,0,0,0.96)] whitespace-nowrap">
+                    Act Boss
                   </span>
-                  <span className="h-[1px] flex-1 bg-gradient-to-l from-transparent to-[#d4aa64]/75" />
+                  <span className="h-px flex-1 bg-gradient-to-l from-transparent to-[#c89e5a]/55" />
                 </div>
                 <span
-                  className="font-['Cinzel',_serif] font-bold text-base lg:text-[17.5px] text-[#fad6ce] uppercase tracking-[0.2em]"
+                  className="font-['Cinzel',_serif] font-black text-[17px] lg:text-[19px] uppercase tracking-[0.17em] leading-tight bg-gradient-to-b from-[#fff2ee] via-[#f7c8bd] to-[#c96a58] bg-clip-text text-transparent"
                   style={{
-                    textShadow:
-                      '0 1px 0 rgba(88,16,14,0.95), 0 2px 10px rgba(185,28,28,0.85), 0 0 16px rgba(185,28,28,0.45)',
+                    filter: 'drop-shadow(0 2px 4px rgba(0,0,0,0.96)) drop-shadow(0 0 10px rgba(185,28,28,0.42))',
                   }}
                 >
                   {bossMeta.name}
                 </span>
               </div>
 
-              {/* 3 Pointed Gothic Trefoil Alcoves (Deck | Blood | Bones) */}
-              <div className="grid grid-cols-3 gap-1.5 items-stretch text-center mb-2.5 px-1">
-                {/* Alcove 1: Deck */}
-                <div className="relative flex flex-col items-center justify-center pt-3 pb-2 px-1">
-                  <svg
-                    viewBox="0 0 80 76"
-                    preserveAspectRatio="none"
-                    className="pointer-events-none absolute inset-0 w-full h-full"
-                    aria-hidden="true"
+              {/* Recessed 3-Column Carved War-Ledger Strip (Deck | Blood | Bones) */}
+              <div
+                className="relative grid grid-cols-3 items-stretch text-center py-2.5 px-1 mb-2.5 rounded-[2px] border-y border-[#c9a05c]/32"
+                style={{
+                  background:
+                    'linear-gradient(180deg, rgba(11,4,5,0.56) 0%, rgba(16,5,6,0.42) 55%, rgba(8,3,4,0.58) 100%)',
+                  boxShadow: 'inset 0 2px 12px rgba(0,0,0,0.72), 0 1px 0 rgba(0,0,0,0.45)',
+                }}
+              >
+                {/* Vertical etched hairlines between the 3 columns */}
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-2 bottom-2 left-1/3 w-px bg-gradient-to-b from-transparent via-[#c9a05c]/38 to-transparent"
+                />
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-2 bottom-2 left-2/3 w-px bg-gradient-to-b from-transparent via-[#c9a05c]/38 to-transparent"
+                />
+
+                {/* Column 1: Deck (solid fanned woodcut tarot cards) */}
+                <div className="flex flex-col items-center justify-center px-1">
+                  <svg viewBox="0 0 24 24" className="w-4 h-4 text-[#dfc088] mb-1 drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]" aria-hidden="true">
+                    <rect x="4" y="4.5" width="9.5" height="14" rx="1.2" transform="rotate(-11 8.5 11.5)" fill="currentColor" opacity="0.45" />
+                    <rect x="9.5" y="4.5" width="9.5" height="14" rx="1.2" transform="rotate(7 14 11.5)" fill="currentColor" />
+                    <polygon points="14.3,9.2 15.9,11.5 14.3,13.8 12.7,11.5" fill="#2a0a0c" />
+                  </svg>
+                  <span
+                    className="font-['Cinzel',_serif] font-black text-[19px] leading-none bg-gradient-to-b from-[#fff5df] via-[#f0d8a8] to-[#b88f52] bg-clip-text text-transparent"
+                    style={{ filter: 'drop-shadow(0 2px 3px rgba(0,0,0,0.96))' }}
                   >
-                    <path
-                      d="M 4 75 L 4 24 Q 4 10 40 3 Q 76 10 76 24 L 76 75"
-                      fill="url(#alcoveDarkFill)"
-                      stroke="url(#alcoveGoldStroke)"
-                      strokeWidth="1"
-                    />
-                    <circle cx="40" cy="4" r="1.6" fill="#e4be76" fillOpacity="0.8" />
-                  </svg>
-                  <svg viewBox="0 0 20 20" className="relative w-3.5 h-3.5 text-[#dfbe82] opacity-90 mb-0.5" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-                    <rect x="4" y="3" width="8" height="12" rx="1" transform="rotate(-8 8 9)" />
-                    <rect x="8" y="4" width="8" height="12" rx="1" transform="rotate(8 12 10)" />
-                  </svg>
-                  <span className="relative font-['Cinzel',_serif] font-bold text-lg leading-none text-[#fbf0db] drop-shadow-[0_1px_6px_rgba(0,0,0,0.95)]">
                     {deckSize}
                   </span>
-                  <span className="relative mt-1 text-[7.5px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.24em] text-[#cfb690]">
+                  <span className="mt-1 text-[7.5px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.24em] text-[#cbb38d]/90">
                     Deck
                   </span>
                 </div>
 
-                {/* Alcove 2: Overkill Blood */}
-                <div className="relative flex flex-col items-center justify-center pt-3 pb-2 px-1">
-                  <svg
-                    viewBox="0 0 80 76"
-                    preserveAspectRatio="none"
-                    className="pointer-events-none absolute inset-0 w-full h-full"
-                    aria-hidden="true"
-                  >
+                {/* Column 2: Overkill Blood (sculpted crimson drop with glint) */}
+                <div className="flex flex-col items-center justify-center px-1">
+                  <svg viewBox="0 0 24 24" className="w-4 h-4 mb-1 drop-shadow-[0_1px_4px_rgba(185,28,28,0.85)]" aria-hidden="true">
                     <path
-                      d="M 4 75 L 4 24 Q 4 10 40 3 Q 76 10 76 24 L 76 75"
-                      fill="url(#alcoveBloodFill)"
-                      stroke="url(#alcoveBloodStroke)"
-                      strokeWidth="1"
+                      d="M12 2.5C12 2.5 5.6 10 5.6 14.4a6.4 6.4 0 0 0 12.8 0C18.4 10 12 2.5 12 2.5Z"
+                      fill="#dc4b3e"
                     />
-                    <circle cx="40" cy="4" r="1.6" fill="#e87a6a" fillOpacity="0.88" />
+                    <path
+                      d="M9.6 13.6c-.4 1.6.1 3.1 1.2 4.1-.9-.3-1.8-1.4-1.8-3 0-.8.2-1.5.6-2.1Z"
+                      fill="#ffd6ce"
+                      opacity="0.72"
+                    />
                   </svg>
-                  <svg viewBox="0 0 20 20" className="relative w-3.5 h-3.5 text-[#ec7c6c] opacity-95 mb-0.5" fill="currentColor" aria-hidden="true">
-                    <path d="M10 2.5C10 2.5 4.5 9 4.5 12.8a5.5 5.5 0 0 0 11 0C15.5 9 10 2.5 10 2.5Z" />
-                  </svg>
-                  <span className="relative font-['Cinzel',_serif] font-bold text-lg leading-none text-[#f8b0a4] drop-shadow-[0_0_8px_rgba(185,28,28,0.85)]">
+                  <span
+                    className="font-['Cinzel',_serif] font-black text-[19px] leading-none bg-gradient-to-b from-[#ffe9e3] via-[#f6aba0] to-[#c95346] bg-clip-text text-transparent"
+                    style={{ filter: 'drop-shadow(0 2px 3px rgba(0,0,0,0.96))' }}
+                  >
                     {overkillBlood}
-                    <span className="text-[9.5px] ml-0.5 font-semibold tracking-normal">oz</span>
+                    <span className="text-[9.5px] ml-0.5 font-bold tracking-normal">oz</span>
                   </span>
-                  <span className="relative mt-1 text-[7.5px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.24em] text-[#cfb690]">
+                  <span className="mt-1 text-[7.5px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.24em] text-[#cbb38d]/90">
                     Blood
                   </span>
                 </div>
 
-                {/* Alcove 3: Starting Bones */}
-                <div className="relative flex flex-col items-center justify-center pt-3 pb-2 px-1">
-                  <svg
-                    viewBox="0 0 80 76"
-                    preserveAspectRatio="none"
-                    className="pointer-events-none absolute inset-0 w-full h-full"
-                    aria-hidden="true"
+                {/* Column 3: Starting Bones (solid sculpted femur silhouette) */}
+                <div className="flex flex-col items-center justify-center px-1">
+                  <svg viewBox="0 0 24 24" className="w-4 h-4 text-[#ede0c8] mb-1 drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]" fill="currentColor" aria-hidden="true">
+                    <path d="M18.6 5.4a2.35 2.35 0 0 0-3.57 2.02l-7.6 7.6a2.35 2.35 0 1 0-1.99 3.61 2.35 2.35 0 1 0 3.61-1.99l7.6-7.6a2.35 2.35 0 1 0 1.95-3.64Z" />
+                  </svg>
+                  <span
+                    className="font-['Cinzel',_serif] font-black text-[19px] leading-none bg-gradient-to-b from-[#fff5df] via-[#f0d8a8] to-[#b88f52] bg-clip-text text-transparent"
+                    style={{ filter: 'drop-shadow(0 2px 3px rgba(0,0,0,0.96))' }}
                   >
-                    <path
-                      d="M 4 75 L 4 24 Q 4 10 40 3 Q 76 10 76 24 L 76 75"
-                      fill="url(#alcoveDarkFill)"
-                      stroke="url(#alcoveGoldStroke)"
-                      strokeWidth="1"
-                    />
-                    <circle cx="40" cy="4" r="1.6" fill="#e4be76" fillOpacity="0.8" />
-                  </svg>
-                  <svg viewBox="0 0 20 20" className="relative w-3.5 h-3.5 text-[#ead9bc] opacity-90 mb-0.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
-                    <path d="M5.5 14.5L14.5 5.5" />
-                    <circle cx="4.5" cy="13.5" r="1.4" />
-                    <circle cx="6.5" cy="15.5" r="1.4" />
-                    <circle cx="13.5" cy="4.5" r="1.4" />
-                    <circle cx="15.5" cy="6.5" r="1.4" />
-                  </svg>
-                  <span className="relative font-['Cinzel',_serif] font-bold text-lg leading-none text-[#fbf0db] drop-shadow-[0_1px_6px_rgba(0,0,0,0.95)]">
                     {startingBones}
                   </span>
-                  <span className="relative mt-1 text-[7.5px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.24em] text-[#cfb690]">
+                  <span className="mt-1 text-[7.5px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.24em] text-[#cbb38d]/90">
                     Bones
                   </span>
                 </div>
               </div>
 
-              {/* Stitched Phylactery Thread for Woven Effigy */}
+              {/* Woven Effigy Stitched Band */}
               <div className="flex flex-col items-center text-center pt-0.5">
-                <div className="flex items-center justify-center gap-2 w-full px-4 mb-1">
-                  <span className="h-[1px] flex-1 bg-gradient-to-r from-transparent via-[#c99b56]/45 to-[#c99b56]/75" />
-                  <span className="text-[8px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.32em] text-[#d6ba8c] whitespace-nowrap">
-                    Woven Effigy
-                  </span>
-                  <span className="h-[1px] flex-1 bg-gradient-to-l from-transparent via-[#c99b56]/45 to-[#c99b56]/75" />
-                </div>
-                <span className="font-['Cinzel',_serif] font-bold text-xs text-[#f6dba4] tracking-[0.14em] uppercase drop-shadow-[0_1px_6px_rgba(0,0,0,0.96)]">
-                  {activeTotem?.head && activeTotem?.body
-                    ? `${activeTotem.head}  ✧  ${activeTotem.body}`
-                    : 'Unstitched'}
+                <span className="text-[8px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.3em] text-[#cbb188]/85 mb-1">
+                  Woven Effigy
                 </span>
+                {activeTotem?.head && activeTotem?.body ? (
+                  <div className="inline-flex items-center justify-center gap-2 px-3 py-1 rounded-[2px] bg-[#0b0405]/45 border border-[#c9a05c]/24 shadow-[inset_0_1px_6px_rgba(0,0,0,0.65)]">
+                    <span className="font-['Cinzel',_serif] font-bold text-[11.5px] text-[#f8e1b4] tracking-[0.12em] uppercase drop-shadow-[0_1px_4px_rgba(0,0,0,0.96)]">
+                      {activeTotem.head}
+                    </span>
+                    <span className="w-1.5 h-1.5 rotate-45 bg-[#c94a3c] shadow-[0_0_5px_rgba(201,74,60,0.75)] shrink-0" aria-hidden="true" />
+                    <span className="font-['Cinzel',_serif] font-bold text-[11.5px] text-[#f8e1b4] tracking-[0.12em] uppercase drop-shadow-[0_1px_4px_rgba(0,0,0,0.96)]">
+                      {activeTotem.body}
+                    </span>
+                  </div>
+                ) : (
+                  <span className="font-['Cinzel',_serif] italic text-[11.5px] text-[#cbb593]/65 tracking-[0.08em] drop-shadow-[0_1px_4px_rgba(0,0,0,0.95)]">
+                    Unstitched
+                  </span>
+                )}
               </div>
 
               {activeVows.length > 0 && (
-                <div className="mt-2.5 pt-2 border-t border-dotted border-[#c99b56]/35 flex flex-wrap justify-center gap-x-2.5 gap-y-1">
-                  {activeVows.map(vId => (
-                    <span
-                      key={vId}
-                      title={RITUAL_VOW_MAP[vId]?.desc}
-                      className="text-[9px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.16em] text-[#f5b0a4] drop-shadow-[0_0_5px_rgba(0,0,0,0.95)]"
-                    >
-                      ✦ {RITUAL_VOW_MAP[vId]?.shortTag || vId}
-                    </span>
+                <div className="mt-2.5 pt-2 border-t border-dashed border-[#c99b56]/28 flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
+                  {activeVows.map((vId, idx) => (
+                    <React.Fragment key={vId}>
+                      {idx > 0 && <span className="text-[#a87e46]/60 text-[8px] select-none">·</span>}
+                      <span
+                        title={RITUAL_VOW_MAP[vId]?.desc}
+                        className="text-[9px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.15em] text-[#f5b4a8] drop-shadow-[0_1px_4px_rgba(0,0,0,0.96)]"
+                      >
+                        {RITUAL_VOW_MAP[vId]?.shortTag || vId}
+                      </span>
+                    </React.Fragment>
                   ))}
                 </div>
               )}
