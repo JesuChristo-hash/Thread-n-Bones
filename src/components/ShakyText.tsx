@@ -10,7 +10,7 @@ interface ShakyTextProps {
 const hash = (n: number, a: number, b: number, c: number) =>
   Math.abs(Math.sin(n * a + b) * c) % 1;
 
-const AMP = { low: 0.55, mid: 1, high: 1.7 };
+const AMP = { low: 1, mid: 1.8, high: 3 };
 
 interface Glyph {
   ch: string;
@@ -29,9 +29,9 @@ export const ShakyText = React.memo<ShakyTextProps>(({ text, intensity = 'mid', 
         const h2 = hash(i, 93.9898, 67.345, 24634.6345);
         const h3 = hash(i, 41.2317, 19.871, 15731.7431);
         const h4 = hash(i, 7.1311, 3.917, 9371.1129);
-        const moving = mode === 'tremble' || h4 < 0.4;
+        const moving = mode === 'tremble' || h4 < 0.7;
         if (!moving) return { ch };
-        const dur = mode === 'tremble' ? 0.16 + h1 * 0.14 : 2.4 + h1 * 3.6;
+        const dur = mode === 'tremble' ? 0.16 + h1 * 0.14 : 1.8 + h1 * 2.4;
         return {
           ch,
           style: {

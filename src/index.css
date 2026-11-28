@@ -1928,12 +1928,15 @@ html[data-wx-pause="1"] .wx-flash { visibility: hidden; }
 /* --- Shaky horror text --- */
 .shaky-glyph { display: inline-block; }
 @keyframes shakyTwitch {
-  0%, 83%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
-  84% { transform: translate3d(calc(var(--sx, 1) * 1px), calc(var(--sy, 1) * 1px), 0) rotate(calc(var(--sr, 2) * 1deg)); }
-  86% { transform: translate3d(calc(var(--sx, 1) * -1.3px), calc(var(--sy, 1) * -0.7px), 0) rotate(calc(var(--sr, 2) * -1.2deg)); }
-  89% { transform: translate3d(calc(var(--sx, 1) * 0.6px), calc(var(--sy, 1) * -1.1px), 0) rotate(calc(var(--sr, 2) * 0.8deg)); }
-  91% { transform: translate3d(calc(var(--sx, 1) * -0.4px), calc(var(--sy, 1) * 0.9px), 0) rotate(calc(var(--sr, 2) * -0.5deg)); }
-  93% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  0%, 52%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  54% { transform: translate3d(calc(var(--sx, 1) * 1px), calc(var(--sy, 1) * 1px), 0) rotate(calc(var(--sr, 2) * 1deg)); }
+  57% { transform: translate3d(calc(var(--sx, 1) * -1.3px), calc(var(--sy, 1) * -0.7px), 0) rotate(calc(var(--sr, 2) * -1.2deg)); }
+  60% { transform: translate3d(calc(var(--sx, 1) * 0.6px), calc(var(--sy, 1) * -1.1px), 0) rotate(calc(var(--sr, 2) * 0.8deg)); }
+  63% { transform: translate3d(calc(var(--sx, 1) * -1px), calc(var(--sy, 1) * 0.9px), 0) rotate(calc(var(--sr, 2) * -1deg)); }
+  66% { transform: translate3d(calc(var(--sx, 1) * 1.2px), calc(var(--sy, 1) * 0.4px), 0) rotate(calc(var(--sr, 2) * 1.1deg)); }
+  69% { transform: translate3d(calc(var(--sx, 1) * -0.5px), calc(var(--sy, 1) * -1px), 0) rotate(calc(var(--sr, 2) * -0.6deg)); }
+  72% { transform: translate3d(calc(var(--sx, 1) * 0.8px), calc(var(--sy, 1) * 1px), 0) rotate(calc(var(--sr, 2) * 0.5deg)); }
+  75% { transform: translate3d(0, 0, 0) rotate(0deg); }
 }
 @keyframes shakyTremble {
   0%   { transform: translate3d(0, 0, 0) rotate(0deg); }
@@ -2011,3 +2014,6 @@ html[data-wx-pause="1"] .wx-flash { visibility: hidden; }
   58%  { opacity: 1; transform: translate3d(0, 0, 0) scale(1) rotate(0deg); }
   100% { opacity: 0; transform: translate3d(0, -8px, 0) scale(1.08) rotate(0deg); }
 }
+
+/* MORE_JITTER_APPLIED: on touch screens, only every other animated letter moves */
+@media (pointer: coarse) { .shaky-glyph:nth-child(even) { animation: none !important; } }

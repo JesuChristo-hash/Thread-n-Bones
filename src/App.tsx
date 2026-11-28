@@ -11459,7 +11459,7 @@ export default function App() {
     {/* Full-Viewport Act Transition Cutscene (mounted outside scaled #game-container for crisp mobile rendering) */}
     {actCutscene !== null && <ActCutscene key={actCutscene} act={actCutscene} onDone={() => setActCutscene(null)} />}
 
-    {/* Dramatic Loss Transition Overlay */}
+./d    {/* Dramatic Loss Transition Overlay */}
     {isLossSequenceActive && (
       <div className="fixed inset-0 z-[220] pointer-events-auto flex flex-col items-center justify-center overflow-hidden select-none animate-menu-fade-in">
         <div
