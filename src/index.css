@@ -1725,6 +1725,26 @@ html[data-wx-pause="1"] .wx-flash { visibility: hidden; }
 @keyframes actCutIn { from { opacity: 0; } to { opacity: 1; } }
 @keyframes actCutRise { from { opacity: 0; transform: translate3d(0, 14px, 0); } to { opacity: 1; transform: translate3d(0, 0, 0); } }
 @keyframes actCutPush { from { transform: translate3d(0, 0, 0) scale(1); } to { transform: translate3d(0, 0, 0) scale(1.06); } }
+@keyframes actCutBackPush {
+  from { transform: translate3d(0, 0.5%, 0) scale(1.01); }
+  to { transform: translate3d(0, -0.7%, 0) scale(1.07); }
+}
+@keyframes actCutFrontPush {
+  from { transform: translate3d(0, 2.2%, 0) scale(1.02); }
+  to { transform: translate3d(0, -1.2%, 0) scale(1.13); }
+}
+@keyframes actCutBackPushMobile {
+  from { transform: translate3d(0, 0.3%, 0) scale(1.0); }
+  to { transform: translate3d(0, -0.5%, 0) scale(1.045); }
+}
+@keyframes actCutFrontPushMobile {
+  from { transform: translate3d(0, 1.4%, 0) scale(1.015); }
+  to { transform: translate3d(0, -0.8%, 0) scale(1.085); }
+}
+@keyframes actCutCorePulse {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(0.95); opacity: 0.9; }
+  50% { transform: translate3d(0, 0, 0) scale(1.08); opacity: 1; }
+}
 @keyframes actCutMoon { from { opacity: 0; transform: translate3d(0, 32px, 0); } to { opacity: 0.94; transform: translate3d(0, 0, 0); } }
 @keyframes actCutSpin { from { transform: translate3d(0, 0, 0) rotate(0deg); } to { transform: translate3d(0, 0, 0) rotate(360deg); } }
 @keyframes actCutSpinRev { from { transform: translate3d(0, 0, 0) rotate(360deg); } to { transform: translate3d(0, 0, 0) rotate(0deg); } }
@@ -1735,13 +1755,13 @@ html[data-wx-pause="1"] .wx-flash { visibility: hidden; }
 }
 @keyframes actCutLightningGlow {
   0%, 34%, 38%, 74%, 79%, 100% { opacity: 0; }
-  35.5% { opacity: 0.42; }
-  36.5% { opacity: 0.14; }
-  76% { opacity: 0.52; }
-  77.5% { opacity: 0.18; }
+  35.5% { opacity: 0.48; }
+  36.5% { opacity: 0.16; }
+  76% { opacity: 0.62; }
+  77.5% { opacity: 0.2; }
 }
 @keyframes actCutEmberPulse {
-  0%, 100% { opacity: 0.72; }
+  0%, 100% { opacity: 0.65; }
   50% { opacity: 1; }
 }
 .act-cut-gpu {

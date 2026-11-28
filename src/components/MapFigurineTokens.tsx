@@ -4,89 +4,70 @@ import { MapNodeType } from '../data/mapGenerator';
 export type FigurineKind = MapNodeType | 'player' | 'obscured';
 
 /**
- * Shared SVG material gradients for all carved bone/ivory, tarnished-brass,
- * forged-iron, and distinct pigment-accented tabletop map figurines.
+ * Shared SVG material gradients matching the game's hand-inked dark gothic prop aesthetic
+ * (cracked cold ash-stone, blackened wrought iron, rusty ochre grime, weathered ossuary bone,
+ * dried-blood crimson, and smoldering etched occult runes).
  */
 export const MapFigurineSharedDefs: React.FC = () => (
   <>
-    <linearGradient id="figIvory" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stopColor="#faf3e3" />
-      <stop offset="52%" stopColor="#d4c2a5" />
-      <stop offset="100%" stopColor="#6f5d47" />
+    <linearGradient id="figStoneDark" x1="12%" y1="0%" x2="88%" y2="100%">
+      <stop offset="0%" stopColor="#6a6963" />
+      <stop offset="48%" stopColor="#3e3d3a" />
+      <stop offset="100%" stopColor="#1b1a19" />
     </linearGradient>
 
-    <linearGradient id="figBoneAged" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stopColor="#e8dac0" />
-      <stop offset="55%" stopColor="#a99476" />
-      <stop offset="100%" stopColor="#4c3e2f" />
+    <linearGradient id="figStoneLight" x1="15%" y1="0%" x2="85%" y2="100%">
+      <stop offset="0%" stopColor="#8f8c83" />
+      <stop offset="52%" stopColor="#585651" />
+      <stop offset="100%" stopColor="#282725" />
     </linearGradient>
 
-    <linearGradient id="figBrass" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" stopColor="#52381e" />
-      <stop offset="42%" stopColor="#dfba78" />
-      <stop offset="70%" stopColor="#9c733a" />
-      <stop offset="100%" stopColor="#3a2512" />
+    <linearGradient id="figIronForged" x1="10%" y1="0%" x2="90%" y2="100%">
+      <stop offset="0%" stopColor="#7a7873" />
+      <stop offset="46%" stopColor="#42403e" />
+      <stop offset="100%" stopColor="#161515" />
     </linearGradient>
 
-    <linearGradient id="figBrassCombat" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" stopColor="#3c1412" />
-      <stop offset="42%" stopColor="#c95b45" />
-      <stop offset="72%" stopColor="#7a261e" />
-      <stop offset="100%" stopColor="#260a09" />
+    <linearGradient id="figRustPatina" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stopColor="#8f5a33" />
+      <stop offset="55%" stopColor="#5d361b" />
+      <stop offset="100%" stopColor="#29150a" />
     </linearGradient>
 
-    <linearGradient id="figIron" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stopColor="#d9d2c9" />
-      <stop offset="48%" stopColor="#69625c" />
-      <stop offset="100%" stopColor="#26211e" />
+    <linearGradient id="figBoneWeathered" x1="12%" y1="0%" x2="88%" y2="100%">
+      <stop offset="0%" stopColor="#d4c7ac" />
+      <stop offset="52%" stopColor="#978870" />
+      <stop offset="100%" stopColor="#4a4033" />
     </linearGradient>
 
-    <linearGradient id="figObsidian" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stopColor="#4c474c" />
-      <stop offset="52%" stopColor="#262226" />
-      <stop offset="100%" stopColor="#0f0d10" />
+    <linearGradient id="figBonePale" x1="10%" y1="0%" x2="90%" y2="100%">
+      <stop offset="0%" stopColor="#e5dac2" />
+      <stop offset="54%" stopColor="#b2a288" />
+      <stop offset="100%" stopColor="#5c4f3e" />
     </linearGradient>
 
-    <linearGradient id="figCrimson" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stopColor="#ef4444" />
-      <stop offset="52%" stopColor="#991b1b" />
-      <stop offset="100%" stopColor="#450a0a" />
+    <linearGradient id="figWoodCharred" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stopColor="#806142" />
+      <stop offset="52%" stopColor="#4d3723" />
+      <stop offset="100%" stopColor="#21160d" />
     </linearGradient>
 
-    <linearGradient id="figFlame" x1="50%" y1="100%" x2="50%" y2="0%">
-      <stop offset="0%" stopColor="#dc2626" />
-      <stop offset="52%" stopColor="#f97316" />
-      <stop offset="100%" stopColor="#fef08a" />
+    <linearGradient id="figBloodDried" x1="20%" y1="0%" x2="80%" y2="100%">
+      <stop offset="0%" stopColor="#9e2c23" />
+      <stop offset="52%" stopColor="#661813" />
+      <stop offset="100%" stopColor="#310908" />
     </linearGradient>
 
-    <linearGradient id="figEmerald" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stopColor="#5eead4" />
-      <stop offset="52%" stopColor="#0d9488" />
-      <stop offset="100%" stopColor="#064e3b" />
+    <linearGradient id="figEmberRune" x1="50%" y1="100%" x2="50%" y2="0%">
+      <stop offset="0%" stopColor="#8f180e" />
+      <stop offset="48%" stopColor="#dc3f22" />
+      <stop offset="100%" stopColor="#ff9e57" />
     </linearGradient>
 
-    <linearGradient id="figViolet" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stopColor="#d8b4fe" />
-      <stop offset="52%" stopColor="#9333ea" />
-      <stop offset="100%" stopColor="#3b0764" />
-    </linearGradient>
-
-    <linearGradient id="figAmber" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stopColor="#fde68a" />
-      <stop offset="52%" stopColor="#d97706" />
-      <stop offset="100%" stopColor="#78350f" />
-    </linearGradient>
-
-    <linearGradient id="figBurlap" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stopColor="#e6c488" />
-      <stop offset="54%" stopColor="#a87c43" />
-      <stop offset="100%" stopColor="#523718" />
-    </linearGradient>
-
-    <linearGradient id="figStone" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stopColor="#635c56" />
-      <stop offset="55%" stopColor="#36302d" />
-      <stop offset="100%" stopColor="#161312" />
+    <linearGradient id="figWaxMoss" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stopColor="#758464" />
+      <stop offset="52%" stopColor="#424d38" />
+      <stop offset="100%" stopColor="#1b2017" />
     </linearGradient>
   </>
 );
@@ -98,7 +79,9 @@ interface MapFigurineTokenProps {
   glowColor?: string;
 }
 
-const OUTLINE = '#1d140e';
+const INK = '#090707';
+const INK_CRACK = '#100d0c';
+const RIM_CHALK = '#a4a096';
 
 export const MapFigurineToken: React.FC<MapFigurineTokenProps> = ({
   kind,
@@ -107,438 +90,987 @@ export const MapFigurineToken: React.FC<MapFigurineTokenProps> = ({
   glowColor,
 }) => {
   const isHostile = kind === 'combat' || kind === 'elite_combat' || kind === 'boss';
-  const baseFill = glowSilhouette
-    ? glowColor || 'currentColor'
-    : isHostile
-      ? 'url(#figBrassCombat)'
-      : 'url(#figBrass)';
-  const ivoryFill = glowSilhouette ? glowColor || 'currentColor' : 'url(#figIvory)';
-  const agedFill = glowSilhouette ? glowColor || 'currentColor' : 'url(#figBoneAged)';
-  const ironFill = glowSilhouette ? glowColor || 'currentColor' : 'url(#figIron)';
-  const obsidianFill = glowSilhouette ? glowColor || 'currentColor' : 'url(#figObsidian)';
-  const crimsonFill = glowSilhouette ? glowColor || 'currentColor' : 'url(#figCrimson)';
-  const flameFill = glowSilhouette ? glowColor || 'currentColor' : 'url(#figFlame)';
-  const emeraldFill = glowSilhouette ? glowColor || 'currentColor' : 'url(#figEmerald)';
-  const violetFill = glowSilhouette ? glowColor || 'currentColor' : 'url(#figViolet)';
-  const amberFill = glowSilhouette ? glowColor || 'currentColor' : 'url(#figAmber)';
-  const burlapFill = glowSilhouette ? glowColor || 'currentColor' : 'url(#figBurlap)';
-  const stoneFill = glowSilhouette ? glowColor || 'currentColor' : 'url(#figStone)';
-  const strokeCol = glowSilhouette ? glowColor || 'currentColor' : OUTLINE;
+  const g = (url: string) => (glowSilhouette ? glowColor || 'currentColor' : url);
 
-  const renderPedestal = (wide = false) => (
-    <g>
-      <ellipse
-        cx="16"
-        cy="35.6"
-        rx={wide ? 11 : 9.4}
-        ry={wide ? 3.2 : 2.8}
-        fill={baseFill}
-        stroke={strokeCol}
-        strokeWidth="1.15"
-      />
-      {!glowSilhouette && (
-        <ellipse
-          cx="16"
-          cy="34.1"
-          rx={wide ? 8.6 : 7.2}
-          ry="1.5"
-          fill="none"
-          stroke={isHostile ? '#f4a997' : '#f7dfb0'}
-          strokeWidth="0.65"
-          opacity="0.58"
+  const stoneDark = g('url(#figStoneDark)');
+  const stoneLight = g('url(#figStoneLight)');
+  const iron = g('url(#figIronForged)');
+  const rust = g('url(#figRustPatina)');
+  const bone = g('url(#figBoneWeathered)');
+  const bonePale = g('url(#figBonePale)');
+  const wood = g('url(#figWoodCharred)');
+  const blood = g('url(#figBloodDried)');
+  const ember = g('url(#figEmberRune)');
+  const moss = g('url(#figWaxMoss)');
+  const strokeInk = glowSilhouette ? glowColor || 'currentColor' : INK;
+
+  /**
+   * Stepped cracked stone & rust-patinated circular plinth matching campfire.png's base.
+   */
+  const renderStoneBase = (wide = false) => {
+    const rx1 = wide ? 14.5 : 12.2;
+    const rx2 = wide ? 11.4 : 9.4;
+    return (
+      <g>
+        {/* Lower heavy stone slab */}
+        <path
+          d={`M ${20 - rx1} 41.2 L ${20 - rx1} 43.2 C ${20 - rx1} 45.8, ${20 + rx1} 45.8, ${20 + rx1} 43.2 L ${20 + rx1} 41.2 Z`}
+          fill={stoneDark}
+          stroke={strokeInk}
+          strokeWidth="1.75"
+          strokeLinejoin="round"
         />
-      )}
-    </g>
-  );
+        <ellipse
+          cx="20"
+          cy="41.2"
+          rx={rx1}
+          ry={wide ? 3.5 : 3.1}
+          fill={stoneLight}
+          stroke={strokeInk}
+          strokeWidth="1.75"
+        />
+        {/* Upper stepped tier */}
+        <ellipse
+          cx="20"
+          cy="39.2"
+          rx={rx2}
+          ry={wide ? 2.5 : 2.2}
+          fill={stoneDark}
+          stroke={strokeInk}
+          strokeWidth="1.5"
+        />
+        {!glowSilhouette && (
+          <>
+            {/* Mottled rust/mud grime blotches */}
+            <path
+              d={`M ${20 - rx1 + 2.2} 41.2 Q ${20 - rx1 + 5.5} 40.2, ${20 - rx1 + 7.2} 42.2 Q ${20 - rx1 + 4.5} 43.6, ${20 - rx1 + 2} 42.4 Z`}
+              fill={rust}
+              opacity="0.72"
+            />
+            <path
+              d={`M ${20 + rx1 - 6.8} 41.5 Q ${20 + rx1 - 3.6} 40.3, ${20 + rx1 - 1.8} 42.1 Q ${20 + rx1 - 4.2} 43.4, ${20 + rx1 - 6.8} 42.4 Z`}
+              fill={isHostile ? blood : rust}
+              opacity="0.65"
+            />
+            {/* Chipped upper rim highlight + jagged stone cracks */}
+            <path
+              d={`M ${20 - rx1 + 3.2} 39.2 A ${rx1 - 2.6} 2.2 0 0 1 ${20 + rx1 - 3.2} 39.2`}
+              fill="none"
+              stroke={RIM_CHALK}
+              strokeWidth="0.65"
+              opacity="0.4"
+            />
+            <path
+              d={`M ${20 - 5.2} 41.4 L ${20 - 4.1} 42.8 L ${20 - 4.8} 44.3 M ${20 + 6.4} 40.8 L ${20 + 5.3} 42.6 L ${20 + 6.2} 44.1`}
+              fill="none"
+              stroke={INK_CRACK}
+              strokeWidth="0.85"
+              strokeLinecap="round"
+            />
+          </>
+        )}
+      </g>
+    );
+  };
 
   const renderBody = () => {
     switch (kind) {
-      case 'player':
-        return (
-          <g>
-            {renderPedestal(false)}
-            <path
-              d="M 8.8 34.4 C 10 26.8, 11.8 21, 13 17.2 L 19 17.2 C 20.2 21, 22 26.8, 23.2 34.4 Z"
-              fill={ivoryFill}
-              stroke={strokeCol}
-              strokeWidth="1.15"
-              strokeLinejoin="round"
-            />
-            <ellipse cx="16" cy="17" rx="4.9" ry="1.6" fill={glowSilhouette ? ivoryFill : '#e6d6b8'} stroke={strokeCol} strokeWidth="1" />
-            <circle cx="16" cy="10.2" r="5.5" fill={ivoryFill} stroke={strokeCol} strokeWidth="1.15" />
-            {!glowSilhouette && (
-              <>
-                <path d="M 13 7.6 A 3.6 3.6 0 0 1 16.5 6.1" fill="none" stroke="#fffaf0" strokeWidth="1.2" strokeLinecap="round" opacity="0.78" />
-                <circle cx="16" cy="26.8" r="2.2" fill={crimsonFill} stroke="#2d0708" strokeWidth="0.7" />
-              </>
-            )}
-          </g>
-        );
-
-      case 'start':
-        return (
-          <g>
-            {renderPedestal(false)}
-            <path
-              d="M 10 34.4 L 11.8 14.5 L 16 8.2 L 20.2 14.5 L 22 34.4 Z"
-              fill={ivoryFill}
-              stroke={strokeCol}
-              strokeWidth="1.15"
-              strokeLinejoin="round"
-            />
-            <polygon
-              points="16,2.2 17.9,6.8 22.5,8.5 17.9,10.2 16,14.8 14.1,10.2 9.5,8.5 14.1,6.8"
-              fill={amberFill}
-              stroke={strokeCol}
-              strokeWidth="0.95"
-              strokeLinejoin="round"
-            />
-            {!glowSilhouette && (
-              <circle cx="16" cy="25" r="2.1" fill={crimsonFill} stroke="#2a0607" strokeWidth="0.65" />
-            )}
-          </g>
-        );
-
-      case 'combat':
-        return (
-          <g>
-            {renderPedestal(false)}
-            {/* Bold Crossed Iron Broadswords */}
-            <path d="M 5.6 5.8 L 9.2 4.4 L 24.4 26.2 L 21.2 28 Z" fill={ironFill} stroke={strokeCol} strokeWidth="1.05" strokeLinejoin="round" />
-            <path d="M 26.4 5.8 L 22.8 4.4 L 7.6 26.2 L 10.8 28 Z" fill={ironFill} stroke={strokeCol} strokeWidth="1.05" strokeLinejoin="round" />
-            <line x1="4.8" y1="9.6" x2="10.8" y2="12.6" stroke={baseFill} strokeWidth="2.4" strokeLinecap="round" />
-            <line x1="27.2" y1="9.6" x2="21.2" y2="12.6" stroke={baseFill} strokeWidth="2.4" strokeLinecap="round" />
-            {/* Bold Heraldic Crimson & Ivory Buckler */}
-            <path
-              d="M 9 13.8 L 23 13.8 L 23 23.2 C 23 28.8, 19.6 32.2, 16 34.4 C 12.4 32.2, 9 28.8, 9 23.2 Z"
-              fill={ivoryFill}
-              stroke={strokeCol}
-              strokeWidth="1.15"
-              strokeLinejoin="round"
-            />
-            {!glowSilhouette && (
-              <polygon points="16,17.2 19.8,22.4 16,27.8 12.2,22.4" fill={crimsonFill} stroke="#2c0507" strokeWidth="0.8" />
-            )}
-          </g>
-        );
-
-      case 'elite_combat':
-        return (
-          <g>
-            {renderPedestal(true)}
-            {/* Wide Sweeping War Horns */}
-            <path d="M 10.2 15.2 C 4.4 13.4, 2.8 7.8, 5.2 2.8 C 6.6 6.8, 8.8 9.6, 12.2 10.8 Z" fill={ivoryFill} stroke={strokeCol} strokeWidth="1.05" strokeLinejoin="round" />
-            <path d="M 21.8 15.2 C 27.6 13.4, 29.2 7.8, 26.8 2.8 C 25.4 6.8, 23.2 9.6, 19.8 10.8 Z" fill={ivoryFill} stroke={strokeCol} strokeWidth="1.05" strokeLinejoin="round" />
-            {/* Dark Iron Armored Bust */}
-            <path d="M 8 34.2 C 9.2 26.8, 10.4 22.2, 11.6 19.2 L 20.4 19.2 C 21.6 22.2, 22.8 26.8, 24 34.2 Z" fill={obsidianFill} stroke={strokeCol} strokeWidth="1.1" strokeLinejoin="round" />
-            {/* Bone War-Skull Helm */}
-            <path d="M 10.2 13.6 C 10.2 9.2, 12.8 7, 16 7 C 19.2 7, 21.8 9.2, 21.8 13.6 C 21.8 16.8, 20 18.8, 18.8 20 L 13.2 20 C 12 18.8, 10.2 16.8, 10.2 13.6 Z" fill={ivoryFill} stroke={strokeCol} strokeWidth="1.15" strokeLinejoin="round" />
-            {/* Spiked Crown */}
-            <path d="M 11 8.8 L 12.4 4 L 14.6 7.4 L 16 2.8 L 17.4 7.4 L 19.6 4 L 21 8.8 Z" fill={crimsonFill} stroke={strokeCol} strokeWidth="0.95" strokeLinejoin="round" />
-            {!glowSilhouette && (
-              <>
-                <circle cx="13.5" cy="14" r="1.6" fill="#ef4444" />
-                <circle cx="18.5" cy="14" r="1.6" fill="#ef4444" />
-                <polygon points="16,23.2 19.2,26.8 16,30.4 12.8,26.8" fill={crimsonFill} stroke="#f5c2a8" strokeWidth="0.7" />
-              </>
-            )}
-          </g>
-        );
-
-      case 'boss':
-        return (
-          <g>
-            <ellipse cx="16" cy="36.4" rx="12.6" ry="3.3" fill={baseFill} stroke={strokeCol} strokeWidth="1.15" />
-            <ellipse cx="16" cy="33.8" rx="9.8" ry="2.2" fill={obsidianFill} stroke={strokeCol} strokeWidth="1" />
-            <path d="M 9.6 16.2 C 3.2 14, 1.6 7.2, 4.8 1.6 C 6 6.8, 8.6 10, 12.4 11.4 Z" fill={agedFill} stroke={strokeCol} strokeWidth="1.1" strokeLinejoin="round" />
-            <path d="M 22.4 16.2 C 28.8 14, 30.4 7.2, 27.2 1.6 C 26 6.8, 23.4 10, 19.6 11.4 Z" fill={agedFill} stroke={strokeCol} strokeWidth="1.1" strokeLinejoin="round" />
-            <path d="M 7.8 33.4 C 9 26.6, 10.4 22.2, 11.6 19.4 L 20.4 19.4 C 21.6 22.2, 23 26.6, 24.2 33.4 Z" fill={obsidianFill} stroke={strokeCol} strokeWidth="1.15" strokeLinejoin="round" />
-            <path d="M 9.4 13.6 C 9.4 8.6, 12.4 6, 16 6 C 19.6 6, 22.6 8.6, 22.6 13.6 C 22.6 16.8, 20.8 18.8, 19.4 20.4 L 12.6 20.4 C 11.2 18.8, 9.4 16.8, 9.4 13.6 Z" fill={ivoryFill} stroke={strokeCol} strokeWidth="1.15" strokeLinejoin="round" />
-            <path d="M 11.2 7.2 L 12.8 2.6 L 14.8 6.2 L 16 1.2 L 17.2 6.2 L 19.2 2.6 L 20.8 7.2 Z" fill={crimsonFill} stroke={strokeCol} strokeWidth="0.95" strokeLinejoin="round" />
-            {!glowSilhouette && (
-              <>
-                <circle cx="13.2" cy="13.6" r="1.9" fill="#ef4444" stroke="#280405" strokeWidth="0.6" />
-                <circle cx="18.8" cy="13.6" r="1.9" fill="#ef4444" stroke="#280405" strokeWidth="0.6" />
-                <circle cx="13.2" cy="13.4" r="0.7" fill="#fee2e2" />
-                <circle cx="18.8" cy="13.4" r="0.7" fill="#fee2e2" />
-                <polygon points="16,23.6 19.4,27.4 16,31.2 12.6,27.4" fill={crimsonFill} stroke="#f3d8a3" strokeWidth="0.8" />
-              </>
-            )}
-          </g>
-        );
-
+      /* =====================================================================
+         CAMPFIRE — Directly mirrors campfire.png (cracked stone baptismal
+         brazier chalice, twin iron side sconces, dried-blood cross, ember fire)
+         ===================================================================== */
       case 'campfire':
         return (
           <g>
-            {renderPedestal(false)}
-            {/* Sculpted Chalice Base */}
-            <path d="M 11 34.4 L 13.2 23.8 L 18.8 23.8 L 21 34.4 Z" fill={ivoryFill} stroke={strokeCol} strokeWidth="1.1" strokeLinejoin="round" />
-            {/* Large Unmistakable Roaring Flame Plume */}
+            {renderStoneBase(false)}
+            {/* Fluted cracked stone chalice stem */}
             <path
-              d="M 16 2.8 C 21.4 9.2, 24.4 13.6, 23.4 19.2 C 22.8 22, 19.8 23.6, 16 23.6 C 12.2 23.6, 9.2 22, 8.6 19.2 C 7.8 14.2, 10.2 10.8, 12.4 8.2 C 12.8 11, 14 12, 14.8 11.2 C 14.8 8.2, 15.2 5.4, 16 2.8 Z"
-              fill={flameFill}
-              stroke={strokeCol}
-              strokeWidth="1.1"
+              d="M 13.8 39.2 L 15.6 28.6 L 14.8 26.8 L 16.2 22.8 L 23.8 22.8 L 25.2 26.8 L 24.4 28.6 L 26.2 39.2 Z"
+              fill={stoneDark}
+              stroke={strokeInk}
+              strokeWidth="1.7"
               strokeLinejoin="round"
             />
-            {!glowSilhouette && (
-              <path
-                d="M 16 10.5 C 18.4 13.8, 19.4 16.6, 18.6 19.4 C 17.8 21.2, 14.2 21.2, 13.4 19.4 C 12.8 17.2, 14 13.8, 16 10.5 Z"
-                fill="#fef08a"
-                opacity="0.92"
-              />
-            )}
-            {/* Wide Iron Firebowl */}
-            <path d="M 7.2 19.6 L 24.8 19.6 L 22 25.2 L 10 25.2 Z" fill={ironFill} stroke={strokeCol} strokeWidth="1.1" strokeLinejoin="round" />
-          </g>
-        );
-
-      case 'altar':
-        return (
-          <g>
-            {renderPedestal(true)}
-            {/* Wide Stone Altar Slab */}
-            <path d="M 6.8 19.8 L 25.2 19.8 L 24 24.4 L 22 24.4 L 23 34.2 L 9 34.2 L 10 24.4 L 8 24.4 Z" fill={ivoryFill} stroke={strokeCol} strokeWidth="1.15" strokeLinejoin="round" />
-            {/* Prominent Upright Ritual Dagger */}
-            <path d="M 16 3.2 L 19 13 L 16 19.8 L 13 13 Z" fill={ironFill} stroke={strokeCol} strokeWidth="1.05" strokeLinejoin="round" />
-            <line x1="11.2" y1="13.2" x2="20.8" y2="13.2" stroke={amberFill} strokeWidth="2.6" strokeLinecap="round" />
-            {!glowSilhouette && (
-              /* Bold Crimson Sacrificial Runner */
-              <path d="M 12.4 20 L 19.6 20 L 19 31.8 L 16 29.2 L 13 31.8 Z" fill={crimsonFill} stroke="#2a0506" strokeWidth="0.75" />
-            )}
-          </g>
-        );
-
-      case 'carving':
-        return (
-          <g>
-            {renderPedestal(false)}
-            {/* Hanging Stitched Tribal Banner Patch on Upright Pole */}
-            <line x1="6.4" y1="7.8" x2="25.6" y2="7.8" stroke={amberFill} strokeWidth="2.4" strokeLinecap="round" />
+            {/* Twin wrought-iron side candle sconces */}
             <path
-              d="M 8.6 8.2 L 23.4 8.2 L 23.4 26.8 L 16 33.4 L 8.6 26.8 Z"
-              fill={burlapFill}
-              stroke={strokeCol}
-              strokeWidth="1.15"
+              d="M 9.6 15.4 C 7.6 15.4, 6.2 16.8, 5.4 18.8 M 30.4 15.4 C 32.4 15.4, 33.8 16.8, 34.6 18.8"
+              fill="none"
+              stroke={strokeInk}
+              strokeWidth="2.3"
+              strokeLinecap="round"
+            />
+            <path
+              d="M 2.6 12.6 L 8.2 12.6 L 7.2 18.6 L 3.6 18.6 Z"
+              fill={iron}
+              stroke={strokeInk}
+              strokeWidth="1.5"
+              strokeLinejoin="round"
+            />
+            <path
+              d="M 31.8 12.6 L 37.4 12.6 L 36.4 18.6 L 32.8 18.6 Z"
+              fill={iron}
+              stroke={strokeInk}
+              strokeWidth="1.5"
+              strokeLinejoin="round"
+            />
+            {/* Wide weathered stone chalice bowl */}
+            <path
+              d="M 8.6 13.0 C 9.4 21.0, 13.4 24.6, 20 24.6 C 26.6 24.6, 30.6 21.0, 31.4 13.0 Z"
+              fill={stoneDark}
+              stroke={strokeInk}
+              strokeWidth="1.75"
+              strokeLinejoin="round"
+            />
+            {/* Stone rim ellipse */}
+            <ellipse
+              cx="20"
+              cy="12.8"
+              rx="11.6"
+              ry="3.0"
+              fill={stoneLight}
+              stroke={strokeInk}
+              strokeWidth="1.65"
+            />
+            {!glowSilhouette && (
+              <ellipse cx="20" cy="12.8" rx="8.8" ry="1.7" fill="#171211" stroke={INK_CRACK} strokeWidth="0.9" />
+            )}
+            {/* Smoldering blood-ember fire rising clearly out of the basin */}
+            <path
+              d="M 20 1.4 C 24.4 5.8, 26.2 9.4, 24.6 12.8 C 23.0 13.8, 17.0 13.8, 15.4 12.8 C 13.8 9.2, 15.8 6.4, 17.4 4.8 C 17.6 7.0, 18.5 7.4, 19.0 6.4 C 19.2 4.6, 19.4 3.0, 20 1.4 Z"
+              fill={ember}
+              stroke={strokeInk}
+              strokeWidth="1.5"
               strokeLinejoin="round"
             />
             {!glowSilhouette && (
               <>
-                <path d="M 10.8 10.6 L 21.2 10.6 L 21.2 25.4 L 16 30.2 L 10.8 25.4 Z" fill="none" stroke="#fde68a" strokeWidth="0.9" strokeDasharray="2.2 1.8" opacity="0.85" />
-                {/* Bold Bright Amber Tribal Diamond Crest */}
-                <polygon points="16,13.6 20,19.4 16,25.2 12,19.4" fill={amberFill} stroke="#2a1506" strokeWidth="0.85" />
+                <path
+                  d="M 20 5.6 C 21.8 8.0, 22.5 10.4, 21.6 12.4 L 18.4 12.4 C 17.6 10.4, 18.4 8.0, 20 5.6 Z"
+                  fill="#ffd28c"
+                  opacity="0.86"
+                />
+                {/* Rust blotches & cracks on bowl and stem */}
+                <path d="M 10.8 17.8 Q 14.2 19.6, 13.6 22.8 Q 10.6 21.0, 10.8 17.8 Z" fill={rust} opacity="0.72" />
+                <path d="M 25.2 19.8 Q 28.4 18.2, 28.8 21.0 Q 26.6 23.2, 24.4 22.8 Z" fill={rust} opacity="0.74" />
+                <path d="M 16.4 31.4 Q 18.4 33.8, 17.6 37.8 L 15.2 37.8 Z" fill={rust} opacity="0.62" />
+                <path
+                  d="M 14.4 27.6 L 25.6 27.6 M 24.2 15.2 L 23.0 18.2 L 25.4 20.2 M 16.4 31.0 L 18.6 33.4 L 17.4 36.8"
+                  fill="none"
+                  stroke={INK_CRACK}
+                  strokeWidth="0.85"
+                  strokeLinecap="round"
+                />
+                {/* Signature dried-blood crimson cross on chalice front */}
+                <path
+                  d="M 19.0 16.4 H 21.0 V 18.4 H 23.0 V 20.0 H 21.0 V 23.4 H 19.0 V 20.0 H 17.0 V 18.4 H 19.0 Z"
+                  fill={blood}
+                  stroke={INK}
+                  strokeWidth="0.95"
+                  strokeLinejoin="round"
+                />
               </>
             )}
           </g>
         );
 
-      case 'cost':
-        return (
-          <g>
-            {renderPedestal(false)}
-            <path d="M 13 34.2 L 14.4 24.2 L 17.6 24.2 L 19 34.2 Z" fill={ivoryFill} stroke={strokeCol} strokeWidth="1.1" />
-            {/* Oversized Vivid Ruby-Crimson Blood Drop */}
-            <path
-              d="M 16 3.6 C 16 3.6, 24.4 12.6, 24.4 18.4 C 24.4 23.2, 20.6 26, 16 26 C 11.4 26, 7.6 23.2, 7.6 18.4 C 7.6 12.6, 16 3.6, 16 3.6 Z"
-              fill={crimsonFill}
-              stroke={strokeCol}
-              strokeWidth="1.15"
-              strokeLinejoin="round"
-            />
-            {!glowSilhouette && (
-              <ellipse cx="12.8" cy="17.8" rx="1.6" ry="3.4" transform="rotate(-14 12.8 17.8)" fill="#fecaca" opacity="0.72" />
-            )}
-          </g>
-        );
-
+      /* =====================================================================
+         BONELORD — Mirrors bonelordaltar.png (stepped dark crypt shrine,
+         curved bone horns, central ossuary skull in spiked iron medallion)
+         ===================================================================== */
       case 'bonelord':
         return (
           <g>
-            {renderPedestal(false)}
-            {/* Wide Sweeping Ivory Bull Horns */}
-            <path d="M 11.2 13.6 C 4.6 12.8, 2.8 7.2, 5.8 2.6 C 6.8 6.8, 9 9.4, 12.6 10.2 Z" fill={ivoryFill} stroke={strokeCol} strokeWidth="1.05" strokeLinejoin="round" />
-            <path d="M 20.8 13.6 C 27.4 12.8, 29.2 7.2, 26.2 2.6 C 25.2 6.8, 23 9.4, 19.4 10.2 Z" fill={ivoryFill} stroke={strokeCol} strokeWidth="1.05" strokeLinejoin="round" />
-            <path d="M 11.2 34.2 L 13 22.4 L 19 22.4 L 20.8 34.2 Z" fill={obsidianFill} stroke={strokeCol} strokeWidth="1.1" />
-            {/* Bold Bleached Skull */}
-            <path d="M 10.2 11.6 C 10.2 7.8, 12.8 6.2, 16 6.2 C 19.2 6.2, 21.8 7.8, 21.8 11.6 L 19.8 24 L 12.2 24 Z" fill={ivoryFill} stroke={strokeCol} strokeWidth="1.15" strokeLinejoin="round" />
+            {renderStoneBase(true)}
+            {/* Sweeping weathered bone horns flanking shrine */}
+            <path
+              d="M 11.4 17.8 C 4.8 15.2, 3.0 8.8, 6.2 3.2 C 7.4 8.2, 9.8 11.4, 13.6 13.0 Z"
+              fill={bone}
+              stroke={strokeInk}
+              strokeWidth="1.65"
+              strokeLinejoin="round"
+            />
+            <path
+              d="M 28.6 17.8 C 35.2 15.2, 37.0 8.8, 33.8 3.2 C 32.6 8.2, 30.2 11.4, 26.4 13.0 Z"
+              fill={bone}
+              stroke={strokeInk}
+              strokeWidth="1.65"
+              strokeLinejoin="round"
+            />
+            {/* Cracked stepped dark stone shrine monolith */}
+            <path
+              d="M 9.6 39.2 L 10.6 13.4 L 13.2 10.4 L 26.8 10.4 L 29.4 13.4 L 30.4 39.2 Z"
+              fill={stoneDark}
+              stroke={strokeInk}
+              strokeWidth="1.75"
+              strokeLinejoin="round"
+            />
+            {/* Spiked iron medallion frame */}
+            <circle cx="20" cy="24.2" r="8.0" fill={iron} stroke={strokeInk} strokeWidth="1.6" />
+            {/* Grimy weathered ossuary skull */}
+            <path
+              d="M 14.8 22.4 C 14.8 18.6, 17.0 17.0, 20 17.0 C 23.0 17.0, 25.2 18.6, 25.2 22.4 C 25.2 24.8, 23.8 26.2, 23.0 27.2 L 22.6 30.2 L 17.4 30.2 L 17.0 27.2 C 16.2 26.2, 14.8 24.8, 14.8 22.4 Z"
+              fill={bone}
+              stroke={strokeInk}
+              strokeWidth="1.55"
+              strokeLinejoin="round"
+            />
             {!glowSilhouette && (
               <>
-                <circle cx="13.4" cy="14.6" r="1.8" fill="#120906" />
-                <circle cx="18.6" cy="14.6" r="1.8" fill="#120906" />
-                <polygon points="16,18 17.3,21 14.7,21" fill="#120906" />
+                <circle cx="17.7" cy="23.2" r="1.7" fill={INK} />
+                <circle cx="22.3" cy="23.2" r="1.7" fill={INK} />
+                <polygon points="20,25.2 21.1,27.2 18.9,27.2" fill={INK} />
+                <path d="M 18.5 28.4 V 30.0 M 20 28.4 V 30.0 M 21.5 28.4 V 30.0" stroke={INK} strokeWidth="0.9" />
+                {/* Etched glowing occult ember runes on side columns & top */}
+                <path d="M 13.2 12.2 H 26.8" stroke={ember} strokeWidth="1.35" strokeLinecap="round" opacity="0.88" />
+                <path d="M 12.2 33.4 V 36.2 M 27.8 33.4 V 36.2" stroke={ember} strokeWidth="1.15" strokeLinecap="round" opacity="0.8" />
+                <path d="M 11.4 16.2 L 13.0 18.6 M 28.4 30.4 L 26.8 32.8" stroke={INK_CRACK} strokeWidth="0.85" />
               </>
             )}
           </g>
         );
 
+      /* =====================================================================
+         ANVIL — Mirrors anvil.png (heavy horned forged iron anvil atop
+         riveted gothic stone block, glowing red summoning rune on top)
+         ===================================================================== */
+      case 'anvil':
+        return (
+          <g>
+            {renderStoneBase(true)}
+            {/* Riveted dark gothic stone pedestal block */}
+            <path
+              d="M 11.4 39.2 L 12.4 25.4 L 27.6 25.4 L 28.6 39.2 Z"
+              fill={stoneDark}
+              stroke={strokeInk}
+              strokeWidth="1.7"
+              strokeLinejoin="round"
+            />
+            {/* Heavy horned forged-iron anvil body */}
+            <path
+              d="M 2.8 14.4 L 30.6 14.4 L 36.4 16.2 L 33.2 20.4 L 28.0 21.6 L 26.6 26.2 L 13.4 26.2 L 12.4 21.4 C 8.4 21.2, 5.0 18.8, 2.8 14.4 Z"
+              fill={iron}
+              stroke={strokeInk}
+              strokeWidth="1.75"
+              strokeLinejoin="round"
+            />
+            {!glowSilhouette && (
+              <>
+                {/* Glowing crimson summoning rune ring on top face */}
+                <ellipse
+                  cx="20.6"
+                  cy="13.2"
+                  rx="6.2"
+                  ry="2.2"
+                  fill="none"
+                  stroke={ember}
+                  strokeWidth="1.5"
+                />
+                <circle cx="20.6" cy="13.2" r="1.4" fill="#ff9e57" />
+                {/* Chipped iron bevel + rust grime + carved cross */}
+                <path d="M 5.4 15.6 H 29.6" stroke={RIM_CHALK} strokeWidth="0.75" opacity="0.45" />
+                <path d="M 6.8 16.6 Q 10.6 17.8, 11.2 19.6 L 8.2 19.2 Z" fill={rust} opacity="0.7" />
+                <path d="M 20 27.4 V 35.6 M 17.2 30.4 H 22.8" stroke={blood} strokeWidth="1.7" strokeLinecap="round" />
+                <path d="M 13.8 27.4 L 15.2 30.0 L 14.2 32.8 M 26.2 33.0 L 24.4 35.4" stroke={INK_CRACK} strokeWidth="0.85" />
+                {/* Glowing side runes */}
+                <path d="M 15.2 20.6 L 16.6 23.4 M 24.8 20.6 L 23.4 23.4" stroke={ember} strokeWidth="1.15" strokeLinecap="round" />
+              </>
+            )}
+          </g>
+        );
+
+      /* =====================================================================
+         ALTAR — Mirrors sacrifice.png (wide riveted stone sacrificial slab,
+         twin corner candles, glowing circle-cross sigil, iron ritual blade)
+         ===================================================================== */
+      case 'altar':
+        return (
+          <g>
+            {renderStoneBase(true)}
+            {/* Wide stone sacrificial altar table */}
+            <path
+              d="M 5.4 20.4 L 34.6 20.4 L 33.2 25.0 L 30.6 25.0 L 31.6 39.2 L 8.4 39.2 L 9.4 25.0 L 6.8 25.0 Z"
+              fill={stoneDark}
+              stroke={strokeInk}
+              strokeWidth="1.75"
+              strokeLinejoin="round"
+            />
+            {/* Twin dripping tallow candles on altar corners */}
+            <rect x="7.0" y="14.2" width="3.4" height="6.4" rx="0.7" fill={bone} stroke={strokeInk} strokeWidth="1.35" />
+            <rect x="29.6" y="14.2" width="3.4" height="6.4" rx="0.7" fill={bone} stroke={strokeInk} strokeWidth="1.35" />
+            {/* Forged blackened-iron ritual dagger plunged into center */}
+            <path
+              d="M 20 3.0 L 23.4 13.2 L 20 20.6 L 16.6 13.2 Z"
+              fill={iron}
+              stroke={strokeInk}
+              strokeWidth="1.65"
+              strokeLinejoin="round"
+            />
+            <path d="M 14.2 12.6 H 25.8" stroke={strokeInk} strokeWidth="3.2" strokeLinecap="round" />
+            <path d="M 14.8 12.6 H 25.2" stroke={rust} strokeWidth="1.4" strokeLinecap="round" />
+            {!glowSilhouette && (
+              <>
+                {/* Candle flames */}
+                <path d="M 8.7 10.6 C 9.8 12.2, 9.8 13.8, 8.7 14.0 C 7.6 13.8, 7.6 12.2, 8.7 10.6 Z" fill={ember} />
+                <path d="M 31.3 10.6 C 32.4 12.2, 32.4 13.8, 31.3 14.0 C 30.2 13.8, 30.2 12.2, 31.3 10.6 Z" fill={ember} />
+                {/* Blood pool on altar lip */}
+                <path d="M 12.6 20.6 H 27.4 L 25.8 23.0 H 14.2 Z" fill={blood} opacity="0.88" />
+                {/* Central circle-cross sigil directly from sacrifice.png */}
+                <circle cx="20" cy="31.4" r="5.2" fill="#171312" stroke={strokeInk} strokeWidth="1.4" />
+                <circle cx="20" cy="31.4" r="3.6" fill="none" stroke={ember} strokeWidth="1.3" />
+                <path d="M 20 26.8 V 36.0 M 15.4 31.4 H 24.6" stroke={ember} strokeWidth="1.25" strokeLinecap="round" />
+                <path d="M 10.2 27.6 L 12.0 30.4 M 29.8 33.4 L 27.8 35.8" stroke={INK_CRACK} strokeWidth="0.85" />
+              </>
+            )}
+          </g>
+        );
+
+      /* =====================================================================
+         FLOCK — Zealot Black Ram bust with coiled weathered bone horns & cross
+         ===================================================================== */
+      case 'flock':
+        return (
+          <g>
+            {renderStoneBase(false)}
+            {/* Cloaked dark shoulders */}
+            <path
+              d="M 10.4 39.2 C 11.4 30.8, 12.8 25.4, 14.0 22.6 L 26.0 22.6 C 27.2 25.4, 28.6 30.8, 29.6 39.2 Z"
+              fill={stoneDark}
+              stroke={strokeInk}
+              strokeWidth="1.75"
+              strokeLinejoin="round"
+            />
+            {/* Heavy coiled weathered bone ram horns */}
+            <path
+              d="M 13.6 13.2 C 5.8 11.2, 3.8 19.6, 10.2 22.4 C 12.2 23.2, 13.4 20.6, 11.6 19.0 C 9.4 17.4, 10.4 15.4, 13.6 15.8 Z"
+              fill={bone}
+              stroke={strokeInk}
+              strokeWidth="1.65"
+              strokeLinejoin="round"
+            />
+            <path
+              d="M 26.4 13.2 C 34.2 11.2, 36.2 19.6, 29.8 22.4 C 27.8 23.2, 26.6 20.6, 28.4 19.0 C 30.6 17.4, 29.6 15.4, 26.4 15.8 Z"
+              fill={bone}
+              stroke={strokeInk}
+              strokeWidth="1.65"
+              strokeLinejoin="round"
+            />
+            {/* Inked charcoal-obsidian ram skull head */}
+            <path
+              d="M 13.0 14.8 C 13.0 9.0, 16.0 6.8, 20 6.8 C 24.0 6.8, 27.0 9.0, 27.0 14.8 C 27.0 19.8, 24.0 24.8, 20 25.4 C 16.0 24.8, 13.0 19.8, 13.0 14.8 Z"
+              fill={iron}
+              stroke={strokeInk}
+              strokeWidth="1.75"
+              strokeLinejoin="round"
+            />
+            {!glowSilhouette && (
+              <>
+                {/* Horn ridges */}
+                <path d="M 7.8 15.4 L 9.8 16.8 M 7.6 18.8 L 9.8 19.0 M 32.2 15.4 L 30.2 16.8 M 32.4 18.8 L 30.2 19.0" stroke={INK_CRACK} strokeWidth="0.9" />
+                {/* Piercing ember-amber eyes + carved blood cross on brow */}
+                <ellipse cx="16.4" cy="17.2" rx="1.6" ry="1.15" fill="#ffad5c" stroke={INK} strokeWidth="0.7" />
+                <ellipse cx="23.6" cy="17.2" rx="1.6" ry="1.15" fill="#ffad5c" stroke={INK} strokeWidth="0.7" />
+                <path d="M 20 9.6 V 14.4 M 17.8 11.8 H 22.2" stroke={blood} strokeWidth="1.75" strokeLinecap="round" />
+                <path d="M 14.4 28.6 L 16.6 35.4 M 25.6 28.6 L 23.4 35.4" stroke={INK_CRACK} strokeWidth="0.9" />
+              </>
+            )}
+          </g>
+        );
+
+      /* =====================================================================
+         TOTEM — Grim hand-stitched weathered burlap poppet effigy
+         ===================================================================== */
+      case 'totem':
+        return (
+          <g>
+            {renderStoneBase(false)}
+            {/* Stitched burlap poppet body */}
+            <path
+              d="M 14.8 39.2 L 15.8 27.8 L 8.2 22.8 L 10.4 19.0 L 16.0 21.6 L 16.0 17.0 L 24.0 17.0 L 24.0 21.6 L 29.6 19.0 L 31.8 22.8 L 24.2 27.8 L 25.2 39.2 L 21.2 39.2 L 20 32.2 L 18.8 39.2 Z"
+              fill={wood}
+              stroke={strokeInk}
+              strokeWidth="1.7"
+              strokeLinejoin="round"
+            />
+            {/* Stuffed burlap head */}
+            <circle cx="20" cy="11.2" r="6.4" fill={wood} stroke={strokeInk} strokeWidth="1.75" />
+            {!glowSilhouette && (
+              <>
+                {/* Ritual iron pin sticking out of head */}
+                <line x1="24.8" y1="7.4" x2="31.2" y2="3.4" stroke={INK} strokeWidth="1.8" strokeLinecap="round" />
+                <circle cx="31.4" cy="3.2" r="1.5" fill={blood} stroke={INK} strokeWidth="0.9" />
+                {/* Cross-stitched X button eyes & mouth */}
+                <path d="M 16.6 9.8 L 18.6 11.8 M 18.6 9.8 L 16.6 11.8" stroke={INK} strokeWidth="1.35" strokeLinecap="round" />
+                <path d="M 21.4 9.8 L 23.4 11.8 M 23.4 9.8 L 21.4 11.8" stroke={INK} strokeWidth="1.35" strokeLinecap="round" />
+                <path d="M 17.4 14.2 H 22.6 M 18.4 13.4 V 15.0 M 20 13.4 V 15.0 M 21.6 13.4 V 15.0" stroke={INK} strokeWidth="0.95" />
+                {/* Sewn crimson patch heart + torso stitch marks */}
+                <polygon points="20,21.4 23.2,24.8 20,28.2 16.8,24.8" fill={blood} stroke={INK} strokeWidth="1.15" />
+                <path d="M 16.6 31.4 H 18.4 M 21.6 33.4 H 23.4" stroke={INK} strokeWidth="0.95" />
+              </>
+            )}
+          </g>
+        );
+
+      /* =====================================================================
+         CARVING — Iron-hung stitched patchwork tribal banner effigy
+         ===================================================================== */
+      case 'carving':
+        return (
+          <g>
+            {renderStoneBase(false)}
+            {/* Iron banner pole & crossbar */}
+            <line x1="20" y1="3.4" x2="20" y2="39.2" stroke={strokeInk} strokeWidth="2.6" strokeLinecap="round" />
+            <line x1="7.4" y1="8.4" x2="32.6" y2="8.4" stroke={strokeInk} strokeWidth="3.2" strokeLinecap="round" />
+            <line x1="8.0" y1="8.4" x2="32.0" y2="8.4" stroke={iron} strokeWidth="1.3" strokeLinecap="round" />
+            {/* Tattered weathered hide patchwork banner */}
+            <path
+              d="M 10.0 9.0 L 30.0 9.0 L 29.4 29.2 L 24.4 33.6 L 20 37.6 L 15.6 32.8 L 10.6 29.6 Z"
+              fill={wood}
+              stroke={strokeInk}
+              strokeWidth="1.7"
+              strokeLinejoin="round"
+            />
+            {!glowSilhouette && (
+              <>
+                <path d="M 10.6 21.2 Q 14.6 23.0, 14.2 28.4 L 11.0 28.0 Z" fill={rust} opacity="0.65" />
+                {/* Hand-stitched border thread */}
+                <path
+                  d="M 12.6 11.6 H 27.4 V 27.6 L 20 34.4 L 12.6 27.6 Z"
+                  fill="none"
+                  stroke={bone}
+                  strokeWidth="0.95"
+                  strokeDasharray="2.4 1.8"
+                  opacity="0.72"
+                />
+                {/* Carved weathered bone & blood tribal crest */}
+                <polygon points="20,14.2 25.0,21.0 20,27.8 15.0,21.0" fill={bone} stroke={INK} strokeWidth="1.3" />
+                <polygon points="20,17.2 22.4,21.0 20,24.8 17.6,21.0" fill={blood} stroke={INK} strokeWidth="0.85" />
+              </>
+            )}
+          </g>
+        );
+
+      /* =====================================================================
+         GOOBERT — Heavy inked iron & charred-wood wax seal stamp
+         ===================================================================== */
+      case 'goobert':
+        return (
+          <g>
+            {renderStoneBase(true)}
+            {/* Heavy inked iron stamp platen */}
+            <path
+              d="M 9.0 24.6 L 31.0 24.6 L 32.4 38.6 L 7.6 38.6 Z"
+              fill={iron}
+              stroke={strokeInk}
+              strokeWidth="1.75"
+              strokeLinejoin="round"
+            />
+            {/* Turned wood & iron stamp knob handle */}
+            <path
+              d="M 16.0 24.6 C 16.6 19.2, 15.6 15.2, 13.8 11.6 C 13.0 7.6, 15.8 4.4, 20 4.4 C 24.2 4.4, 27.0 7.6, 26.2 11.6 C 24.4 15.2, 23.4 19.2, 24.0 24.6 Z"
+              fill={wood}
+              stroke={strokeInk}
+              strokeWidth="1.75"
+              strokeLinejoin="round"
+            />
+            {/* Iron collar band */}
+            <rect x="14.2" y="21.4" width="11.6" height="3.6" rx="0.8" fill={stoneLight} stroke={strokeInk} strokeWidth="1.5" />
+            {!glowSilhouette && (
+              <>
+                {/* Oozing dark moss-verdigris occult ink cushion + drips */}
+                <path
+                  d="M 8.6 32.6 H 31.4 L 32.0 38.4 H 8.0 Z"
+                  fill={moss}
+                  stroke={INK}
+                  strokeWidth="1.2"
+                />
+                <path
+                  d="M 11.4 38.2 C 11.4 40.6, 13.4 40.6, 13.4 38.2 M 26.2 38.2 C 26.2 41.2, 28.4 41.2, 28.4 38.2"
+                  fill={moss}
+                  stroke={INK}
+                  strokeWidth="1.15"
+                />
+                {/* Ink woodgrain + iron cracks */}
+                <path d="M 18.2 7.8 C 17.6 11.2, 18.6 14.6, 18.2 19.2 M 21.8 8.4 C 22.4 12.2, 21.4 15.2, 21.8 19.0" stroke={INK_CRACK} strokeWidth="0.85" />
+                <path d="M 11.4 26.8 L 13.4 29.8 M 28.6 26.4 L 26.6 29.4" stroke={INK_CRACK} strokeWidth="0.85" />
+                <circle cx="20" cy="28.6" r="1.6" fill={blood} stroke={INK} strokeWidth="0.8" />
+              </>
+            )}
+          </g>
+        );
+
+      /* =====================================================================
+         MYCOLOGIST — Conjoined stitched twin weathered ossuary skulls
+         ===================================================================== */
       case 'mycologist':
         return (
           <g>
-            {renderPedestal(true)}
-            {/* Conjoined Twin Bust */}
-            <path d="M 7.8 34.2 C 8.8 27, 10.2 22, 11 18.2 L 21 18.2 C 21.8 22, 23.2 27, 24.2 34.2 Z" fill={ivoryFill} stroke={strokeCol} strokeWidth="1.15" strokeLinejoin="round" />
-            <circle cx="12" cy="11.8" r="5" fill={ivoryFill} stroke={strokeCol} strokeWidth="1.1" />
-            <circle cx="20" cy="11.8" r="5" fill={violetFill} stroke={strokeCol} strokeWidth="1.1" />
+            {renderStoneBase(true)}
+            {/* Ragged dark stitched mantle */}
+            <path
+              d="M 9.6 39.2 C 10.8 31.2, 12.2 25.8, 13.4 22.4 L 26.6 22.4 C 27.8 25.8, 29.2 31.2, 30.4 39.2 Z"
+              fill={stoneDark}
+              stroke={strokeInk}
+              strokeWidth="1.75"
+              strokeLinejoin="round"
+            />
+            {/* Left sculpted weathered ossuary skull */}
+            <path
+              d="M 7.6 13.2 C 7.6 8.2, 10.6 5.8, 14.4 5.8 C 17.8 5.8, 20.0 7.8, 20.0 11.4 L 20.0 21.8 L 11.4 21.8 L 10.8 18.8 C 9.2 17.8, 7.6 16.0, 7.6 13.2 Z"
+              fill={bone}
+              stroke={strokeInk}
+              strokeWidth="1.65"
+              strokeLinejoin="round"
+            />
+            {/* Right sculpted shadow-stone twin skull */}
+            <path
+              d="M 32.4 13.2 C 32.4 8.2, 29.4 5.8, 25.6 5.8 C 22.2 5.8, 20.0 7.8, 20.0 11.4 L 20.0 21.8 L 28.6 21.8 L 29.2 18.8 C 30.8 17.8, 32.4 16.0, 32.4 13.2 Z"
+              fill={stoneLight}
+              stroke={strokeInk}
+              strokeWidth="1.65"
+              strokeLinejoin="round"
+            />
             {!glowSilhouette && (
               <>
-                {/* Vivid Arterial/Violet Suture Seam */}
-                <line x1="16" y1="7.2" x2="16" y2="32.4" stroke="#3b0764" strokeWidth="1.8" />
-                {[11.5, 17, 22.5, 28].map(y => (
-                  <line key={y} x1="13" y1={y} x2="19" y2={y} stroke="#f43f5e" strokeWidth="1.4" strokeLinecap="round" />
+                {/* Paired dark eye sockets & tooth ridges on both twin skulls */}
+                <ellipse cx="11.6" cy="13.4" rx="1.65" ry="1.8" fill={INK} />
+                <ellipse cx="16.4" cy="13.4" rx="1.35" ry="1.6" fill={INK} />
+                <ellipse cx="23.6" cy="13.4" rx="1.35" ry="1.6" fill={INK} />
+                <ellipse cx="28.4" cy="13.4" rx="1.65" ry="1.8" fill={INK} />
+                <path d="M 13.2 19.2 V 21.6 M 15.8 19.2 V 21.6 M 24.2 19.2 V 21.6 M 26.8 19.2 V 21.6" stroke={INK} strokeWidth="0.95" />
+                {/* Heavy vertical surgical suture seam + crimson cross stitches */}
+                <line x1="20" y1="6.8" x2="20" y2="37.4" stroke={INK} strokeWidth="2.0" />
+                {[10.2, 14.8, 19.2, 25.4, 30.4, 35.0].map((y) => (
+                  <line
+                    key={y}
+                    x1="16.8"
+                    y1={y}
+                    x2="23.2"
+                    y2={y}
+                    stroke={blood}
+                    strokeWidth="1.55"
+                    strokeLinecap="round"
+                  />
                 ))}
               </>
             )}
           </g>
         );
 
-      case 'goobert':
+      /* =====================================================================
+         COST — Cracked iron reliquary spire cradling a heavy blood-drop relic
+         ===================================================================== */
+      case 'cost':
         return (
           <g>
-            {renderPedestal(true)}
-            {/* Heavy Stamp Platen with Glowing Emerald Ink Cushion */}
-            <path d="M 7.8 22.4 L 24.2 22.4 L 25.4 33.8 L 6.6 33.8 Z" fill={ironFill} stroke={strokeCol} strokeWidth="1.15" strokeLinejoin="round" />
+            {renderStoneBase(false)}
+            {/* Spiked iron reliquary cradle & stem */}
+            <path
+              d="M 15.2 39.2 L 16.8 27.4 L 23.2 27.4 L 24.8 39.2 Z"
+              fill={stoneDark}
+              stroke={strokeInk}
+              strokeWidth="1.7"
+              strokeLinejoin="round"
+            />
+            <path
+              d="M 9.6 22.0 L 13.8 28.4 L 26.2 28.4 L 30.4 22.0 L 27.4 24.8 L 12.6 24.8 Z"
+              fill={iron}
+              stroke={strokeInk}
+              strokeWidth="1.55"
+              strokeLinejoin="round"
+            />
+            {/* Heavy inked dried-blood offering drop */}
+            <path
+              d="M 20 3.6 C 20 3.6, 29.4 14.0, 29.4 20.6 C 29.4 26.2, 25.2 29.4, 20 29.4 C 14.8 29.4, 10.6 26.2, 10.6 20.6 C 10.6 14.0, 20 3.6, 20 3.6 Z"
+              fill={blood}
+              stroke={strokeInk}
+              strokeWidth="1.75"
+              strokeLinejoin="round"
+            />
             {!glowSilhouette && (
-              <rect x="7.8" y="28.4" width="16.4" height="5" rx="0.8" fill={emeraldFill} stroke="#064e3b" strokeWidth="0.7" />
+              <>
+                {/* Inked facet shading + subtle crimson rim highlight */}
+                <path d="M 15.8 18.8 C 15.4 16.2, 16.8 13.2, 18.4 10.8" fill="none" stroke="#d95c4e" strokeWidth="1.35" strokeLinecap="round" opacity="0.72" />
+                <path d="M 24.6 18.4 C 25.4 21.8, 24.0 25.4, 21.0 26.8" fill="none" stroke={INK} strokeWidth="1.15" strokeLinecap="round" opacity="0.65" />
+                <path d="M 20 29.4 V 35.6" stroke={blood} strokeWidth="1.6" strokeLinecap="round" />
+              </>
             )}
-            {/* Turned Stamp Knob Handle */}
-            <path d="M 13 22.4 C 13.5 17.8, 12.8 14.2, 11.4 11 C 10.8 7.8, 13 5.2, 16 5.2 C 19 5.2, 21.2 7.8, 20.6 11 C 19.2 14.2, 18.5 17.8, 19 22.4 Z" fill={ivoryFill} stroke={strokeCol} strokeWidth="1.15" strokeLinejoin="round" />
-            <rect x="11.8" y="20.2" width="8.4" height="2.8" rx="0.8" fill={emeraldFill} stroke={strokeCol} strokeWidth="0.85" />
           </g>
         );
 
+      /* =====================================================================
+         CAVE — Cracked gothic stone trial barrow archway + watching occult eye
+         ===================================================================== */
       case 'cave':
         return (
           <g>
-            {renderPedestal(true)}
-            {/* Carved Monolith Barrow Archway */}
-            <path d="M 7 34.2 L 7.8 18.4 C 8.6 10.2, 12 6.6, 16 6.6 C 20 6.6, 23.4 10.2, 24.2 18.4 L 25 34.2 Z" fill={stoneFill} stroke={strokeCol} strokeWidth="1.15" strokeLinejoin="round" />
+            {renderStoneBase(true)}
+            {/* Pointed gothic stone barrow monolith */}
+            <path
+              d="M 7.8 39.2 L 8.8 19.6 C 9.8 10.8, 14.4 6.2, 20 5.4 C 25.6 6.2, 30.2 10.8, 31.2 19.6 L 32.2 39.2 Z"
+              fill={stoneDark}
+              stroke={strokeInk}
+              strokeWidth="1.8"
+              strokeLinejoin="round"
+            />
             {!glowSilhouette && (
               <>
-                <path d="M 10.8 34.2 L 11.2 21.2 C 11.6 15.2, 13.6 12.6, 16 12.6 C 18.4 12.6, 20.4 15.2, 20.8 21.2 L 21.2 34.2 Z" fill="#070506" stroke="#2c221b" strokeWidth="0.9" />
-                {/* Large Luminous Golden Eye Inside Dark Cave */}
-                <path d="M 11.4 22.4 Q 16 17.2 20.6 22.4 Q 16 27.6 11.4 22.4 Z" fill={amberFill} />
-                <circle cx="16" cy="22.4" r="2.1" fill="#120705" />
+                {/* Rust blotches & masonry cracks */}
+                <path d="M 9.2 28.4 Q 12.2 29.6, 12.6 35.4 L 9.0 35.8 Z" fill={rust} opacity="0.65" />
+                <path d="M 11.4 14.8 L 14.6 16.2 M 28.6 16.0 L 25.4 17.6 M 20 6.0 V 10.8" stroke={INK_CRACK} strokeWidth="0.95" />
+                {/* Abyssal pointed crypt doorway */}
+                <path
+                  d="M 13.0 39.2 L 13.6 22.8 C 14.0 16.4, 16.8 13.2, 20 12.6 C 23.2 13.2, 26.0 16.4, 26.4 22.8 L 27.0 39.2 Z"
+                  fill="#060506"
+                  stroke={INK}
+                  strokeWidth="1.4"
+                />
+                {/* Watching occult eye in the abyss */}
+                <path d="M 14.2 24.4 Q 20 18.8, 25.8 24.4 Q 20 30.0, 14.2 24.4 Z" fill={bonePale} stroke={INK} strokeWidth="1.05" />
+                <circle cx="20" cy="24.4" r="2.6" fill={ember} stroke={INK} strokeWidth="0.8" />
+                <ellipse cx="20" cy="24.4" rx="0.85" ry="2.2" fill={INK} />
               </>
             )}
           </g>
         );
 
+      /* =====================================================================
+         CHOICE — Three fanned tattered parchment occult cards in iron clasp
+         ===================================================================== */
       case 'choice':
         return (
           <g>
-            {renderPedestal(true)}
-            {/* Distinct Wide Fan of 3 Cards */}
-            <g transform="rotate(-22 16 30)">
-              <rect x="10.4" y="8.8" width="10.8" height="21" rx="1.4" fill={agedFill} stroke={strokeCol} strokeWidth="1.05" />
+            {renderStoneBase(true)}
+            <g transform="rotate(-22 20 34)">
+              <rect x="13.2" y="8.4" width="13.2" height="25.2" rx="1.2" fill={bone} stroke={strokeInk} strokeWidth="1.6" />
             </g>
-            <g transform="rotate(22 16 30)">
-              <rect x="10.4" y="8.8" width="10.8" height="21" rx="1.4" fill={agedFill} stroke={strokeCol} strokeWidth="1.05" />
+            <g transform="rotate(22 20 34)">
+              <rect x="13.2" y="8.4" width="13.2" height="25.2" rx="1.2" fill={bone} stroke={strokeInk} strokeWidth="1.6" />
             </g>
-            <rect x="10.4" y="6.8" width="11.2" height="23.4" rx="1.4" fill={ivoryFill} stroke={strokeCol} strokeWidth="1.15" />
-            <rect x="11" y="29" width="10" height="5" rx="0.9" fill={amberFill} stroke={strokeCol} strokeWidth="0.9" />
-            {!glowSilhouette && (
-              <polygon points="16,12.6 19.4,18 16,23.4 12.6,18" fill={crimsonFill} stroke="#2c0608" strokeWidth="0.7" />
-            )}
-          </g>
-        );
-
-      case 'totem':
-        return (
-          <g>
-            {renderPedestal(false)}
-            {/* Unmistakable Stitched Poppet Doll Silhouette */}
-            <path
-              d="M 12.2 34.2 L 13 24.6 L 7 20.4 L 8.8 17.4 L 13 19.6 L 13 15.2 L 19 15.2 L 19 19.6 L 23.2 17.4 L 25 20.4 L 19 24.6 L 19.8 34.2 L 16.8 34.2 L 16 28.4 L 15.2 34.2 Z"
-              fill={burlapFill}
-              stroke={strokeCol}
-              strokeWidth="1.1"
-              strokeLinejoin="round"
-            />
-            <circle cx="16" cy="10.2" r="5.2" fill={burlapFill} stroke={strokeCol} strokeWidth="1.15" />
+            <rect x="13.0" y="6.0" width="14.0" height="27.8" rx="1.2" fill={bonePale} stroke={strokeInk} strokeWidth="1.75" />
+            {/* Forged iron card clamp at base */}
+            <rect x="13.6" y="33.0" width="12.8" height="6.0" rx="0.8" fill={iron} stroke={strokeInk} strokeWidth="1.5" />
             {!glowSilhouette && (
               <>
-                {/* Button Eyes & Glowing Torso Crest */}
-                <path d="M 13.4 9.2 L 15 10.8 M 15 9.2 L 13.4 10.8" stroke="#1d120a" strokeWidth="1.1" strokeLinecap="round" />
-                <path d="M 17 9.2 L 18.6 10.8 M 18.6 9.2 L 17 10.8" stroke="#1d120a" strokeWidth="1.1" strokeLinecap="round" />
-                <circle cx="16" cy="22.4" r="2.6" fill={amberFill} stroke="#2a1606" strokeWidth="0.75" />
+                <rect x="15.0" y="8.2" width="10.0" height="22.8" fill="none" stroke={INK_CRACK} strokeWidth="0.75" opacity="0.65" />
+                <polygon points="20,13.0 23.8,19.2 20,25.4 16.2,19.2" fill={blood} stroke={INK} strokeWidth="1.05" />
+                <path d="M 13.8 11.4 L 16.0 12.6 M 26.2 25.8 L 24.0 27.0" stroke={INK_CRACK} strokeWidth="0.8" />
               </>
             )}
           </g>
         );
 
+      /* =====================================================================
+         ITEMS — Heavy iron-strapped charred gothic reliquary chest
+         ===================================================================== */
       case 'items':
         return (
           <g>
-            {renderPedestal(true)}
-            {/* Arched Golden Handle */}
-            <path d="M 11.4 15.4 C 11.4 9, 20.6 9, 20.6 15.4" fill="none" stroke={amberFill} strokeWidth="2.6" strokeLinecap="round" />
-            {/* Bold Brass-Strapped Relic Chest */}
-            <path d="M 7.4 15.8 L 24.6 15.8 L 25.4 33.8 L 6.6 33.8 Z" fill={burlapFill} stroke={strokeCol} strokeWidth="1.15" strokeLinejoin="round" />
+            {renderStoneBase(true)}
+            {/* Forged iron ring handle */}
+            <path d="M 14.2 16.4 C 14.2 9.4, 25.8 9.4, 25.8 16.4" fill="none" stroke={strokeInk} strokeWidth="3.4" strokeLinecap="round" />
+            <path d="M 14.2 16.4 C 14.2 9.4, 25.8 9.4, 25.8 16.4" fill="none" stroke={iron} strokeWidth="1.4" strokeLinecap="round" />
+            {/* Arched gothic reliquary coffer */}
+            <path
+              d="M 8.2 17.6 C 12.0 14.6, 28.0 14.6, 31.8 17.6 L 32.6 38.6 L 7.4 38.6 Z"
+              fill={wood}
+              stroke={strokeInk}
+              strokeWidth="1.75"
+              strokeLinejoin="round"
+            />
             {!glowSilhouette && (
               <>
-                <line x1="7" y1="22" x2="25" y2="22" stroke="#24160c" strokeWidth="1.4" />
-                <rect x="10.4" y="15.8" width="2.4" height="17.8" fill={amberFill} />
-                <rect x="19.2" y="15.8" width="2.4" height="17.8" fill={amberFill} />
-                <circle cx="16" cy="22" r="2.8" fill={emeraldFill} stroke="#fde68a" strokeWidth="0.9" />
+                {/* Heavy riveted blackened-iron bands */}
+                <rect x="11.4" y="16.2" width="3.2" height="22.2" fill={iron} stroke={INK} strokeWidth="1.15" />
+                <rect x="25.4" y="16.2" width="3.2" height="22.2" fill={iron} stroke={INK} strokeWidth="1.15" />
+                <line x1="8.0" y1="24.2" x2="32.0" y2="24.2" stroke={INK} strokeWidth="2.0" />
+                {/* Iron lockplate + ember keyhole */}
+                <path d="M 16.6 21.4 H 23.4 V 28.4 L 20 30.8 L 16.6 28.4 Z" fill={stoneLight} stroke={INK} strokeWidth="1.25" />
+                <circle cx="20" cy="24.8" r="1.4" fill={ember} />
+                <path d="M 20 25.4 L 19.2 28.4 H 20.8 Z" fill={ember} />
+                <path d="M 8.6 31.6 Q 11.4 33.4, 11.2 37.2 L 8.2 37.6 Z" fill={rust} opacity="0.62" />
               </>
             )}
           </g>
         );
 
-      case 'anvil':
+      /* =====================================================================
+         COMBAT — Crossed chipped forged blades behind scarred iron shield
+         ===================================================================== */
+      case 'combat':
         return (
           <g>
-            {renderPedestal(true)}
-            <path d="M 9.8 34.2 L 11.8 23.4 L 20.2 23.4 L 22.2 34.2 Z" fill={ironFill} stroke={strokeCol} strokeWidth="1.1" strokeLinejoin="round" />
-            {/* Wide Horned Iron Anvil */}
-            <path d="M 3.6 15.4 L 23.4 15.4 L 28.8 19.2 L 22.8 23.8 L 10.6 23.8 C 7.4 23.8, 4.8 20.8, 3.6 15.4 Z" fill={ironFill} stroke={strokeCol} strokeWidth="1.15" strokeLinejoin="round" />
+            {renderStoneBase(false)}
+            {/* Sharp pointed crossed forged-iron broadswords */}
+            <path
+              d="M 5.6 3.4 L 11.4 6.0 L 31.2 31.0 L 28.0 33.4 L 8.2 8.4 Z"
+              fill={iron}
+              stroke={strokeInk}
+              strokeWidth="1.6"
+              strokeLinejoin="round"
+            />
+            <path
+              d="M 34.4 3.4 L 28.6 6.0 L 8.8 31.0 L 12.0 33.4 L 31.8 8.4 Z"
+              fill={iron}
+              stroke={strokeInk}
+              strokeWidth="1.6"
+              strokeLinejoin="round"
+            />
+            {/* Forged crossguards & pommels at lower flanks */}
+            <line x1="6.2" y1="27.8" x2="13.4" y2="33.4" stroke={strokeInk} strokeWidth="3.2" strokeLinecap="round" />
+            <line x1="33.8" y1="27.8" x2="26.6" y2="33.4" stroke={strokeInk} strokeWidth="3.2" strokeLinecap="round" />
+            <line x1="6.8" y1="28.3" x2="12.8" y2="32.9" stroke={rust} strokeWidth="1.2" strokeLinecap="round" />
+            <line x1="33.2" y1="28.3" x2="27.2" y2="32.9" stroke={rust} strokeWidth="1.2" strokeLinecap="round" />
+            {/* Riveted cracked gothic steel heater shield */}
+            <path
+              d="M 10.6 14.6 L 29.4 14.6 L 29.4 25.8 C 29.4 32.6, 24.8 36.8, 20 39.2 C 15.2 36.8, 10.6 32.6, 10.6 25.8 Z"
+              fill={stoneLight}
+              stroke={strokeInk}
+              strokeWidth="1.8"
+              strokeLinejoin="round"
+            />
             {!glowSilhouette && (
               <>
-                <line x1="6" y1="17.2" x2="22.8" y2="17.2" stroke="#f0ebe4" strokeWidth="1.1" opacity="0.7" />
-                {/* Glowing Hot Forge Rune on Anvil */}
-                <circle cx="16" cy="12" r="2.5" fill={flameFill} stroke="#450a0a" strokeWidth="0.7" />
+                <path d="M 11.8 24.6 Q 15.4 26.6, 15.2 32.6 L 12.2 30.2 Z" fill={rust} opacity="0.58" />
+                {/* Dried-blood cross on shield */}
+                <path
+                  d="M 18.4 17.8 H 21.6 V 22.6 H 26.2 V 25.8 H 21.6 V 34.4 H 18.4 V 25.8 H 13.8 V 22.6 H 18.4 Z"
+                  fill={blood}
+                  stroke={INK}
+                  strokeWidth="1.1"
+                  strokeLinejoin="round"
+                />
+                {/* Battle notch crack */}
+                <path d="M 27.8 17.8 L 24.4 20.0 L 25.6 21.6" fill="none" stroke={INK_CRACK} strokeWidth="1.0" />
               </>
             )}
           </g>
         );
 
-      case 'flock':
+      /* =====================================================================
+         ELITE COMBAT — Brutal spiked horned iron war-helm with glowing visor
+         ===================================================================== */
+      case 'elite_combat':
         return (
           <g>
-            {renderPedestal(false)}
-            {/* Distinct Obsidian Black Ram Bust with Pale Curled Horns */}
-            <path d="M 9 34.2 C 10 27, 11.2 22.2, 12.2 19.2 L 19.8 19.2 C 20.8 22.2, 22 27, 23 34.2 Z" fill={obsidianFill} stroke={strokeCol} strokeWidth="1.15" strokeLinejoin="round" />
-            <path d="M 10.8 11.2 C 5.2 10.6, 4.4 17.6, 10 18.4" fill="none" stroke={ivoryFill} strokeWidth="3.2" strokeLinecap="round" />
-            <path d="M 21.2 11.2 C 26.8 10.6, 27.6 17.6, 22 18.4" fill="none" stroke={ivoryFill} strokeWidth="3.2" strokeLinecap="round" />
-            <path d="M 10.8 13 C 10.8 8.4, 13.2 6.4, 16 6.4 C 18.8 6.4, 21.2 8.4, 21.2 13 C 21.2 17, 19 20.8, 16 20.8 C 13 20.8, 10.8 17, 10.8 13 Z" fill={obsidianFill} stroke={strokeCol} strokeWidth="1.15" strokeLinejoin="round" />
+            {renderStoneBase(true)}
+            {/* Sweeping weathered bone war-horns */}
+            <path
+              d="M 12.4 17.6 C 5.0 15.6, 3.0 8.6, 6.2 2.4 C 7.8 7.4, 10.4 10.8, 14.8 12.2 Z"
+              fill={bone}
+              stroke={strokeInk}
+              strokeWidth="1.7"
+              strokeLinejoin="round"
+            />
+            <path
+              d="M 27.6 17.6 C 35.0 15.6, 37.0 8.6, 33.8 2.4 C 32.2 7.4, 29.6 10.8, 25.2 12.2 Z"
+              fill={bone}
+              stroke={strokeInk}
+              strokeWidth="1.7"
+              strokeLinejoin="round"
+            />
+            {/* Armored iron pauldrons / bust */}
+            <path
+              d="M 9.2 39.2 C 10.6 30.4, 12.2 25.6, 13.8 22.6 L 26.2 22.6 C 27.8 25.6, 29.4 30.4, 30.8 39.2 Z"
+              fill={stoneDark}
+              stroke={strokeInk}
+              strokeWidth="1.75"
+              strokeLinejoin="round"
+            />
+            {/* Jagged iron spiked war-crown */}
+            <path
+              d="M 12.8 10.6 L 14.8 4.4 L 17.8 8.8 L 20 2.6 L 22.2 8.8 L 25.2 4.4 L 27.2 10.6 Z"
+              fill={blood}
+              stroke={strokeInk}
+              strokeWidth="1.5"
+              strokeLinejoin="round"
+            />
+            {/* Blackened-steel great-helm */}
+            <path
+              d="M 12.0 15.2 C 12.0 10.2, 15.4 7.8, 20 7.8 C 24.6 7.8, 28.0 10.2, 28.0 15.2 L 26.4 24.2 L 20 26.6 L 13.6 24.2 Z"
+              fill={iron}
+              stroke={strokeInk}
+              strokeWidth="1.8"
+              strokeLinejoin="round"
+            />
             {!glowSilhouette && (
               <>
-                <circle cx="13.4" cy="14.2" r="1.4" fill="#fde68a" />
-                <circle cx="18.6" cy="14.2" r="1.4" fill="#fde68a" />
-                <path d="M 16 8.4 L 16 12.2 M 14.2 10.3 L 17.8 10.3" stroke="#ef4444" strokeWidth="1.3" strokeLinecap="round" />
+                {/* Dark visor T-slit with glowing ember eyes */}
+                <path d="M 14.2 16.4 H 25.8 L 25.0 18.6 H 21.2 V 24.0 H 18.8 V 18.6 H 15.0 Z" fill={INK} />
+                <circle cx="16.8" cy="17.5" r="1.25" fill={ember} />
+                <circle cx="23.2" cy="17.5" r="1.25" fill={ember} />
+                {/* Chest blood sigil + armor cracks */}
+                <polygon points="20,28.2 23.6,32.4 20,36.6 16.4,32.4" fill={blood} stroke={INK} strokeWidth="1.05" />
+                <path d="M 14.0 11.8 L 16.6 14.0 M 26.0 11.8 L 23.8 13.8" stroke={INK_CRACK} strokeWidth="0.9" />
               </>
             )}
           </g>
         );
 
+      /* =====================================================================
+         BOSS — Monumental crowned ossuary sovereign skull on cracked crypt base
+         ===================================================================== */
+      case 'boss':
+        return (
+          <g>
+            {renderStoneBase(true)}
+            {/* Huge sweeping weathered bone horns */}
+            <path
+              d="M 11.4 18.8 C 3.4 16.2, 1.4 7.8, 5.4 1.2 C 7.0 7.4, 10.2 11.4, 15.0 13.2 Z"
+              fill={bone}
+              stroke={strokeInk}
+              strokeWidth="1.8"
+              strokeLinejoin="round"
+            />
+            <path
+              d="M 28.6 18.8 C 36.6 16.2, 38.6 7.8, 34.6 1.2 C 33.0 7.4, 29.8 11.4, 25.0 13.2 Z"
+              fill={bone}
+              stroke={strokeInk}
+              strokeWidth="1.8"
+              strokeLinejoin="round"
+            />
+            {/* Heavy dark iron & stone mantle */}
+            <path
+              d="M 8.6 39.0 C 10.2 30.6, 12.0 25.6, 13.8 22.8 L 26.2 22.8 C 28.0 25.6, 29.8 30.6, 31.4 39.0 Z"
+              fill={iron}
+              stroke={strokeInk}
+              strokeWidth="1.8"
+              strokeLinejoin="round"
+            />
+            {/* Jagged iron thorn crown */}
+            <path
+              d="M 12.8 8.8 L 14.8 3.2 L 17.6 7.4 L 20 1.4 L 22.4 7.4 L 25.2 3.2 L 27.2 8.8 Z"
+              fill={blood}
+              stroke={strokeInk}
+              strokeWidth="1.55"
+              strokeLinejoin="round"
+            />
+            {/* Monumental cracked ossuary skull */}
+            <path
+              d="M 11.4 16.2 C 11.4 10.2, 15.2 7.4, 20 7.4 C 24.8 7.4, 28.6 10.2, 28.6 16.2 C 28.6 20.0, 26.4 22.4, 24.8 24.0 L 24.2 27.4 L 15.8 27.4 L 15.2 24.0 C 13.6 22.4, 11.4 20.0, 11.4 16.2 Z"
+              fill={bonePale}
+              stroke={strokeInk}
+              strokeWidth="1.8"
+              strokeLinejoin="round"
+            />
+            {!glowSilhouette && (
+              <>
+                {/* Deep inked eye hollows with smoldering crimson-ember pupils */}
+                <ellipse cx="16.4" cy="16.8" rx="2.5" ry="2.2" fill={INK} />
+                <ellipse cx="23.6" cy="16.8" rx="2.5" ry="2.2" fill={INK} />
+                <circle cx="16.4" cy="16.8" r="1.25" fill={ember} />
+                <circle cx="23.6" cy="16.8" r="1.25" fill={ember} />
+                <polygon points="20,19.2 21.4,22.0 18.6,22.0" fill={INK} />
+                <path d="M 17.4 24.4 V 27.0 M 19.1 24.4 V 27.0 M 20.9 24.4 V 27.0 M 22.6 24.4 V 27.0" stroke={INK} strokeWidth="1.05" />
+                {/* Skull brow crack + glowing mantle sigil */}
+                <path d="M 18.6 8.2 L 20.2 11.2 L 19.2 13.2" fill="none" stroke={INK_CRACK} strokeWidth="0.95" />
+                <polygon points="20,29.6 24.0,33.8 20,38.0 16.0,33.8" fill={blood} stroke={INK} strokeWidth="1.15" />
+                <circle cx="20" cy="33.8" r="1.25" fill={ember} />
+              </>
+            )}
+          </g>
+        );
+
+      /* =====================================================================
+         PLAYER — Cloaked weathered-bone Pilgrim pawn (high contrast vs stone)
+         ===================================================================== */
+      case 'player':
+        return (
+          <g>
+            {renderStoneBase(false)}
+            {/* Cloaked weathered-bone wanderer body */}
+            <path
+              d="M 11.2 39.2 C 12.6 30.2, 14.4 23.6, 15.8 19.6 L 24.2 19.6 C 25.6 23.6, 27.4 30.2, 28.8 39.2 Z"
+              fill={bonePale}
+              stroke={strokeInk}
+              strokeWidth="1.75"
+              strokeLinejoin="round"
+            />
+            {/* Iron shoulder cowl collar */}
+            <ellipse cx="20" cy="19.6" rx="6.0" ry="2.1" fill={iron} stroke={strokeInk} strokeWidth="1.5" />
+            {/* Hooded bone finial head */}
+            <path
+              d="M 13.4 13.4 C 13.4 7.6, 16.8 4.6, 20 4.2 C 23.2 4.6, 26.6 7.6, 26.6 13.4 C 26.6 16.8, 24.0 19.0, 20 19.0 C 16.0 19.0, 13.4 16.8, 13.4 13.4 Z"
+              fill={bonePale}
+              stroke={strokeInk}
+              strokeWidth="1.75"
+              strokeLinejoin="round"
+            />
+            {!glowSilhouette && (
+              <>
+                {/* Deep shadowed hood opening + twin pale eye pinpoints */}
+                <path d="M 16.2 12.8 C 16.2 9.4, 18.0 7.8, 20 7.8 C 22.0 7.8, 23.8 9.4, 23.8 12.8 C 23.8 15.2, 22.0 16.8, 20 16.8 C 18.0 16.8, 16.2 15.2, 16.2 12.8 Z" fill={INK} />
+                <circle cx="18.3" cy="12.6" r="0.95" fill="#ffd9a0" />
+                <circle cx="21.7" cy="12.6" r="0.95" fill="#ffd9a0" />
+                {/* Inked robe drapery folds + crimson cloak brooch */}
+                <path d="M 16.4 23.4 L 15.0 36.8 M 23.6 23.4 L 25.0 36.8" stroke={INK_CRACK} strokeWidth="0.95" />
+                <polygon points="20,24.6 23.0,28.2 20,31.8 17.0,28.2" fill={blood} stroke={INK} strokeWidth="1.05" />
+                <circle cx="20" cy="28.2" r="1.0" fill="#ffad5c" />
+              </>
+            )}
+          </g>
+        );
+
+      /* =====================================================================
+         START — Cracked Gothic Waystone Obelisk with etched compass-cross
+         ===================================================================== */
+      case 'start':
+        return (
+          <g>
+            {renderStoneBase(false)}
+            <path
+              d="M 12.4 39.2 L 14.4 13.8 L 20 5.4 L 25.6 13.8 L 27.6 39.2 Z"
+              fill={stoneLight}
+              stroke={strokeInk}
+              strokeWidth="1.75"
+              strokeLinejoin="round"
+            />
+            {!glowSilhouette && (
+              <>
+                <path d="M 13.6 30.4 Q 17.0 31.8, 16.6 37.8 L 13.2 38.0 Z" fill={rust} opacity="0.65" />
+                <path d="M 24.4 20.6 L 21.8 23.2 L 23.4 25.4 M 15.2 17.4 L 17.8 19.6" fill="none" stroke={INK_CRACK} strokeWidth="0.9" />
+                {/* Carved compass-cross waymarker */}
+                <path d="M 20 12.8 V 25.0 M 15.4 18.2 H 24.6" stroke={INK} strokeWidth="2.2" strokeLinecap="round" />
+                <path d="M 20 13.6 V 24.2 M 16.2 18.2 H 23.8" stroke={blood} strokeWidth="1.15" strokeLinecap="round" />
+                <circle cx="20" cy="18.2" r="1.5" fill={ember} stroke={INK} strokeWidth="0.7" />
+              </>
+            )}
+          </g>
+        );
+
+      /* =====================================================================
+         OBSCURED — Chained cracked obsidian monolith with carved ? glyph
+         ===================================================================== */
       case 'obscured':
       default:
         return (
           <g>
-            {renderPedestal(false)}
-            <path d="M 9.2 34.4 L 10.8 12.8 L 16 7.4 L 21.2 12.8 L 22.8 34.4 Z" fill={stoneFill} stroke={strokeCol} strokeWidth="1.15" strokeLinejoin="round" />
+            {renderStoneBase(false)}
+            <path
+              d="M 11.4 39.2 L 13.2 14.0 L 20 7.6 L 26.8 14.0 L 28.6 39.2 Z"
+              fill={stoneDark}
+              stroke={strokeInk}
+              strokeWidth="1.75"
+              strokeLinejoin="round"
+            />
             {!glowSilhouette && (
-              <text
-                x="16"
-                y="25.5"
-                textAnchor="middle"
-                fontSize="12"
-                fontFamily="Cinzel, serif"
-                fontWeight="800"
-                fill="#e2d1b5"
-              >
-                ?
-              </text>
+              <>
+                {/* Crossed iron chains */}
+                <path d="M 12.4 17.8 L 27.6 34.4 M 27.6 17.8 L 12.4 34.4" stroke={INK} strokeWidth="2.4" strokeDasharray="3.2 1.8" opacity="0.72" />
+                <text
+                  x="20"
+                  y="29.4"
+                  textAnchor="middle"
+                  fontSize="14.5"
+                  fontFamily="Cinzel, serif"
+                  fontWeight="800"
+                  fill={bonePale}
+                  stroke={INK}
+                  strokeWidth="0.9"
+                  paintOrder="stroke"
+                >
+                  ?
+                </text>
+              </>
             )}
           </g>
         );
@@ -547,7 +1079,7 @@ export const MapFigurineToken: React.FC<MapFigurineTokenProps> = ({
 
   return (
     <svg
-      viewBox="0 0 32 40"
+      viewBox="0 0 40 48"
       className={`${className} overflow-visible`}
       aria-hidden="true"
     >
