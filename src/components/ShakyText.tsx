@@ -11,7 +11,7 @@ interface ShakyTextProps {
 const hash = (n: number, a: number, b: number, c: number) =>
   Math.abs(Math.sin(n * a + b) * c) % 1;
 
-const AMP = { low: 1, mid: 1.8, high: 3 };
+const AMP = { low: 0.5, mid: 0.9, high: 1.5 };
 
 interface Glyph {
   ch: string;
@@ -33,16 +33,16 @@ export const ShakyText = React.memo<ShakyTextProps>(
           const h4 = hash(i, 7.1311, 3.917, 9371.1129);
           const moving = mode === 'tremble' || h4 < density;
           if (!moving) return { ch };
-          const dur = mode === 'tremble' ? 0.16 + h1 * 0.14 : 1.6 + h1 * 1.8;
+          const dur = mode === 'tremble' ? 0.22 + h1 * 0.2 : 1.2 + h1 * 1.4;
           return {
             ch,
             style: {
               ['--sx' as any]: ((h2 - 0.5) * 2.6 * amp).toFixed(2),
               ['--sy' as any]: ((h3 - 0.5) * 2.6 * amp).toFixed(2),
-              ['--sr' as any]: ((h1 - 0.5) * 9 * amp).toFixed(2),
+              ['--sr' as any]: ((h1 - 0.5) * 5 * amp).toFixed(2),
               animation:
                 (mode === 'tremble' ? 'shakyTremble ' : 'shakyTwitch ') +
-                dur.toFixed(2) + 's steps(1, end) ' + (-(h2 * dur)).toFixed(2) + 's infinite',
+                dur.toFixed(2) + 's ease-in-out ' + (-(h2 * dur)).toFixed(2) + 's infinite',
             } as React.CSSProperties,
           };
         });
