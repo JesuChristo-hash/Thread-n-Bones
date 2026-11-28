@@ -1886,4 +1886,11 @@ html[data-wx-pause="1"] .wx-flash { visibility: hidden; }
   animation: cardHoldBarFill 850ms linear forwards;
 }
 
-
+/* --- Custom display font: registered as Cinzel so every existing call site switches over --- */
+@font-face {
+  font-family: 'Cinzel';
+  src: url("/assets/fonts/Thread-Bone-Serif.ttf") format('truetype');
+  font-weight: 400 900;
+  font-style: normal;
+  font-display: swap;
+}
