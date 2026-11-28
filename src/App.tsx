@@ -8265,18 +8265,35 @@ export default function App() {
 
   // --- Dev Console Actions ---
   const handleDevForce = (type: string) => {
+    let devDeckOverride: CardDef[] | undefined;
+    if (masterDeck.length === 0) {
+      const fromDraft = draftPlayerDeck.filter(c => c.name !== 'Trade Pelt');
+      const seeded = fromDraft.length > 0
+        ? fromDraft.map(c => cloneCard(c, ouroborosBuffs))
+        : [
+            cloneCard(ALL_CARD_LOOKUP['Stoat']),
+            cloneCard(ALL_CARD_LOOKUP['Bullfrog']),
+            cloneCard(ALL_CARD_LOOKUP['Wolf']),
+            cloneCard(ALL_CARD_LOOKUP['Cat']),
+            cloneCard(ALL_CARD_LOOKUP['Warren']),
+          ];
+      setMasterDeck(seeded);
+      masterDeckRef.current = seeded;
+      devDeckOverride = seeded;
+    }
+
     setScreen('DUEL');
     addLog(`[DEV] Overriding sequence -> ${type.toUpperCase()}`);
     if (type === 'combat') {
-      startNextDuel(false);
+      startNextDuel(false, devDeckOverride);
     } else if (type === 'boss' || type === 'boss-zealot') {
-      startNextDuel('Zealot', undefined, undefined, { isDevSandboxBoss: true });
+      startNextDuel('Zealot', devDeckOverride, undefined, { isDevSandboxBoss: true });
     } else if (type === 'boss-goobert') {
-      startNextDuel('The Begotten', undefined, undefined, { isDevSandboxBoss: true });
+      startNextDuel('The Begotten', devDeckOverride, undefined, { isDevSandboxBoss: true });
     } else if (type === 'boss-bonelord') {
-      startNextDuel('BoneLord', undefined, undefined, { isDevSandboxBoss: true });
+      startNextDuel('BoneLord', devDeckOverride, undefined, { isDevSandboxBoss: true });
     } else if (type === 'boss-woodcarver') {
-      startNextDuel('The Weaver', undefined, undefined, { isDevSandboxBoss: true });
+      startNextDuel('The Weaver', devDeckOverride, undefined, { isDevSandboxBoss: true });
     }
     else if (type === 'items') startItemEvent();
     else if (type === 'campfire') initCampfire();
@@ -8586,6 +8603,8 @@ export default function App() {
             setRunSeedInput={setRunSeedInput}
             toggleRitualVow={toggleRitualVow}
             triggerSfx={triggerSfx}
+            showDevTools={showDevTools}
+            openDevMenu={openDevMenu}
           />
         </React.Suspense>
       )}

@@ -1,5 +1,6 @@
 import React from 'react';
 import { ALL_CARD_LOOKUP, MAIN_DECK_POOL } from '../data/gameData';
+import { RitualSlateButton } from './BattleFlankUI';
 
 export interface DeckSelectScreenProps {
   normalizeSeed: any;
@@ -14,6 +15,8 @@ export interface DeckSelectScreenProps {
   setRunSeedInput: any;
   toggleRitualVow: any;
   triggerSfx: any;
+  showDevTools?: boolean;
+  openDevMenu?: () => void;
 }
 
 export default function DeckSelectScreen({
@@ -29,6 +32,8 @@ export default function DeckSelectScreen({
   setRunSeedInput,
   toggleRitualVow,
   triggerSfx,
+  showDevTools,
+  openDevMenu,
 }: DeckSelectScreenProps) {
   const [showVowsModal, setShowVowsModal] = React.useState(false);
   const [selectedIdx, setSelectedIdx] = React.useState(0);
@@ -329,6 +334,13 @@ export default function DeckSelectScreen({
       {/* Measured Vignette — preserves deck-selection.jpg atmosphere around the central altar */}
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(12,3,4,0.06)_0%,rgba(6,2,3,0.48)_100%)] pointer-events-none z-0" />
       <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_0%,rgba(127,29,29,0.16)_0%,transparent_54%)] pointer-events-none z-0" />
+
+      {/* Hidden 5-Tap Dev Menu Button on Starter Deck Selection */}
+      {showDevTools && openDevMenu && (
+        <div className="fixed top-2 right-2.5 sm:top-3 sm:right-4 z-[60] flex items-center select-none scale-[0.82] sm:scale-100 origin-top-right">
+          <RitualSlateButton onClick={openDevMenu} label="DEV TOOLS" title="Development Tools" variant="dev" />
+        </div>
+      )}
 
       {/* Engraved Ritual Header */}
       <div className="relative z-10 flex flex-col items-center text-center shrink-0 w-full max-w-[1160px]">

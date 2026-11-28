@@ -751,13 +751,15 @@ export default function EventScreens({ ctx }: { ctx: {
         </div>
       )}
 
-      {/* Floating persistent Dev Tools & Deck access during all events */}
-      {screen.startsWith('EVENT_') && (
+      {/* Floating persistent Dev Tools & Deck access during all events and Draft */}
+      {(screen.startsWith('EVENT_') || (screen === 'DRAFT' && showDevTools)) && (
         <div className="fixed top-2 right-2.5 sm:top-3 sm:right-4 z-[60] flex items-center gap-2 sm:gap-3 select-none scale-[0.82] sm:scale-100 origin-top-right">
-          <RitualSlateButton onClick={openViewDeck} icon={<RbLayers className="w-4 h-4" />} label={`DECK (${masterDeck.length})`} />
+          {screen.startsWith('EVENT_') && (
+            <RitualSlateButton onClick={openViewDeck} icon={<RbLayers className="w-4 h-4" />} label={`DECK (${masterDeck.length})`} />
+          )}
           {showDevTools && (
-              <RitualSlateButton onClick={openDevMenu} label="DEV TOOLS" title="Development Tools" variant="dev" />
-            )}
+            <RitualSlateButton onClick={openDevMenu} label="DEV TOOLS" title="Development Tools" variant="dev" />
+          )}
         </div>
       )}
 
