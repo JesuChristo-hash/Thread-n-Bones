@@ -1894,3 +1894,21 @@ html[data-wx-pause="1"] .wx-flash { visibility: hidden; }
   font-style: normal;
   font-display: swap;
 }
+
+/* --- Shaky horror text --- */
+.shaky-glyph { display: inline-block; }
+@keyframes shakyTwitch {
+  0%, 83%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  84% { transform: translate3d(calc(var(--sx, 1) * 1px), calc(var(--sy, 1) * 1px), 0) rotate(calc(var(--sr, 2) * 1deg)); }
+  86% { transform: translate3d(calc(var(--sx, 1) * -1.3px), calc(var(--sy, 1) * -0.7px), 0) rotate(calc(var(--sr, 2) * -1.2deg)); }
+  89% { transform: translate3d(calc(var(--sx, 1) * 0.6px), calc(var(--sy, 1) * -1.1px), 0) rotate(calc(var(--sr, 2) * 0.8deg)); }
+  91% { transform: translate3d(calc(var(--sx, 1) * -0.4px), calc(var(--sy, 1) * 0.9px), 0) rotate(calc(var(--sr, 2) * -0.5deg)); }
+  93% { transform: translate3d(0, 0, 0) rotate(0deg); }
+}
+@keyframes shakyTremble {
+  0%   { transform: translate3d(0, 0, 0) rotate(0deg); }
+  25%  { transform: translate3d(calc(var(--sx, 1) * 1px), calc(var(--sy, 1) * -1px), 0) rotate(calc(var(--sr, 2) * 1deg)); }
+  50%  { transform: translate3d(calc(var(--sx, 1) * -0.7px), calc(var(--sy, 1) * 1px), 0) rotate(calc(var(--sr, 2) * -1deg)); }
+  75%  { transform: translate3d(calc(var(--sx, 1) * 0.5px), calc(var(--sy, 1) * 0.6px), 0) rotate(calc(var(--sr, 2) * 0.5deg)); }
+}
+@media (prefers-reduced-motion: reduce) { .shaky-glyph { animation: none !important; } }
