@@ -1,7 +1,27 @@
 import React from 'react';
-import { MapNodeType } from '../data/mapGenerator';
+import { ActBossType, MapNodeType } from '../data/mapGenerator';
 
-export type FigurineKind = MapNodeType | 'player' | 'obscured';
+export type BossFigurineKind =
+  | 'boss_weaver'
+  | 'boss_zealot'
+  | 'boss_begotten'
+  | 'boss_bonelord';
+
+export type FigurineKind = MapNodeType | BossFigurineKind | 'player' | 'obscured';
+
+export const resolveBossFigurineKind = (bossType?: ActBossType): BossFigurineKind => {
+  switch (bossType) {
+    case 'The Weaver':
+      return 'boss_weaver';
+    case 'Zealot':
+      return 'boss_zealot';
+    case 'The Begotten':
+      return 'boss_begotten';
+    case 'BoneLord':
+    default:
+      return 'boss_bonelord';
+  }
+};
 
 /**
  * Shared SVG material gradients matching the game's hand-inked dark gothic prop aesthetic
@@ -89,7 +109,8 @@ export const MapFigurineToken: React.FC<MapFigurineTokenProps> = ({
   glowSilhouette = false,
   glowColor,
 }) => {
-  const isHostile = kind === 'combat' || kind === 'elite_combat' || kind === 'boss';
+  const isHostile =
+    kind === 'combat' || kind === 'elite_combat' || kind === 'boss' || kind.startsWith('boss_');
   const g = (url: string) => (glowSilhouette ? glowColor || 'currentColor' : url);
 
   const stoneDark = g('url(#figStoneDark)');
@@ -907,64 +928,400 @@ export const MapFigurineToken: React.FC<MapFigurineTokenProps> = ({
         );
 
       /* =====================================================================
-         BOSS — Monumental crowned ossuary sovereign skull on cracked crypt base
+         BOSS 1: THE WEAVER — Hooded arachnid seamstress with shears, spindle,
+         multiple spindly weaving arms & cobweb silk threads (mirrors weaver.png)
          ===================================================================== */
+      case 'boss_weaver':
+        return (
+          <g>
+            {renderStoneBase(true)}
+            {/* Spindly arachnid limbs & shoulder spikes fanning from the cloak */}
+            <path
+              d="M 13.8 17.4 L 7.4 12.0 L 10.6 5.2 M 26.2 17.4 L 32.6 12.4 L 30.8 6.4"
+              fill="none"
+              stroke={strokeInk}
+              strokeWidth="2.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            {!glowSilhouette && (
+              <path
+                d="M 13.8 17.4 L 7.4 12.0 L 10.6 5.2 M 26.2 17.4 L 32.6 12.4 L 30.8 6.4"
+                fill="none"
+                stroke={stoneLight}
+                strokeWidth="0.95"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            )}
+            {/* Mid-left arm holding pointed wooden thread spindle */}
+            <path
+              d="M 13.2 21.8 L 6.0 19.2"
+              fill="none"
+              stroke={strokeInk}
+              strokeWidth="2.6"
+              strokeLinecap="round"
+            />
+            {!glowSilhouette && (
+              <path d="M 13.2 21.8 L 6.0 19.2" fill="none" stroke={stoneLight} strokeWidth="0.85" strokeLinecap="round" />
+            )}
+            <path
+              d="M 1.8 14.0 L 7.6 18.8 L 9.8 24.4 L 5.4 20.6 Z"
+              fill={wood}
+              stroke={strokeInk}
+              strokeWidth="1.35"
+              strokeLinejoin="round"
+            />
+            {/* Mid-right arm wielding open forged-iron tailor shears */}
+            <path
+              d="M 26.8 21.8 L 32.4 18.8"
+              fill="none"
+              stroke={strokeInk}
+              strokeWidth="2.6"
+              strokeLinecap="round"
+            />
+            {!glowSilhouette && (
+              <path d="M 26.8 21.8 L 32.4 18.8" fill="none" stroke={stoneLight} strokeWidth="0.85" strokeLinecap="round" />
+            )}
+            <path
+              d="M 32.2 18.8 L 36.2 11.4 L 34.0 18.2 L 39.0 15.0 L 33.4 19.8 Z"
+              fill={bonePale}
+              stroke={strokeInk}
+              strokeWidth="1.25"
+              strokeLinejoin="round"
+            />
+            {/* Lower jagged spider-leg cloak claws gripping plinth */}
+            <path
+              d="M 12.2 33.4 L 7.6 35.6 L 6.8 40.4 M 27.8 33.4 L 32.4 35.6 L 33.2 40.4"
+              fill="none"
+              stroke={strokeInk}
+              strokeWidth="2.6"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            {!glowSilhouette && (
+              <path
+                d="M 12.2 33.4 L 7.6 35.6 L 6.8 40.4 M 27.8 33.4 L 32.4 35.6 L 33.2 40.4"
+                fill="none"
+                stroke={stoneLight}
+                strokeWidth="0.85"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            )}
+            {/* Tattered hooded cloak silhouette */}
+            <path
+              d="M 10.6 39.2 L 12.6 25.0 L 11.6 17.6 C 12.4 12.8, 15.2 9.4, 20 8.0 C 24.8 9.4, 27.6 12.8, 28.4 17.6 L 27.4 25.0 L 29.4 39.2 L 24.8 36.4 L 22.0 39.4 L 20 35.8 L 18.0 39.4 L 15.2 36.4 Z"
+              fill={stoneDark}
+              stroke={strokeInk}
+              strokeWidth="1.75"
+              strokeLinejoin="round"
+            />
+            {!glowSilhouette && (
+              <>
+                {/* Delicate pale cobweb strands across upper limbs */}
+                <path
+                  d="M 10.4 8.0 Q 14.4 10.8, 16.4 11.4 M 30.8 8.4 Q 26.2 11.4, 24.0 11.6 M 6.4 18.8 Q 10.4 24.6, 12.2 28.4"
+                  fill="none"
+                  stroke={bonePale}
+                  strokeWidth="0.8"
+                  opacity="0.72"
+                />
+                {/* Deep hollow cowl with 4 glowing crimson spider-loom eyes */}
+                <path
+                  d="M 15.6 15.2 C 15.6 11.0, 17.4 9.6, 20 9.6 C 22.6 9.6, 24.4 11.0, 24.4 15.2 C 24.4 18.2, 22.4 20.6, 20 21.0 C 17.6 20.6, 15.6 18.2, 15.6 15.2 Z"
+                  fill={INK}
+                />
+                <circle cx="18.2" cy="14.6" r="1.15" fill={ember} />
+                <circle cx="21.8" cy="14.6" r="1.15" fill={ember} />
+                <circle cx="17.2" cy="16.8" r="0.8" fill={blood} />
+                <circle cx="22.8" cy="16.8" r="0.8" fill={blood} />
+                {/* Crimson thread wound on spindle & draped web collar */}
+                <path d="M 4.4 16.8 L 7.6 19.6" stroke={blood} strokeWidth="1.8" strokeLinecap="round" />
+                <path d="M 15.4 21.6 Q 20 25.0, 24.6 21.6 M 16.4 24.6 Q 20 27.6, 23.6 24.6" fill="none" stroke={RIM_CHALK} strokeWidth="0.75" opacity="0.58" />
+                <polygon points="20,26.8 22.8,30.2 20,33.6 17.2,30.2" fill={blood} stroke={INK} strokeWidth="1.0" />
+              </>
+            )}
+          </g>
+        );
+
+      /* =====================================================================
+         BOSS 2: THE ZEALOT — Tall pointed inquisitor miter, barbed iron
+         thorn-halo, crooked cross-staff with tattered crimson banner & censer
+         (mirrors zealot.png)
+         ===================================================================== */
+      case 'boss_zealot':
+        return (
+          <g>
+            {renderStoneBase(true)}
+            {/* Barbed iron thorn-halo behind the mitre */}
+            <circle cx="20.6" cy="10.8" r="7.4" fill="none" stroke={strokeInk} strokeWidth="2.4" />
+            <path
+              d="M 20.6 1.6 V 4.2 M 13.8 5.2 L 15.6 6.8 M 27.4 5.2 L 25.6 6.8 M 11.4 10.8 H 13.6 M 27.6 10.8 H 29.8"
+              stroke={strokeInk}
+              strokeWidth="2.0"
+              strokeLinecap="round"
+            />
+            {!glowSilhouette && (
+              <>
+                <circle cx="20.6" cy="10.8" r="7.4" fill="none" stroke={stoneLight} strokeWidth="0.95" />
+                <path
+                  d="M 20.6 1.8 V 4.2 M 14.0 5.4 L 15.6 6.8 M 27.2 5.4 L 25.6 6.8 M 11.6 10.8 H 13.6 M 27.6 10.8 H 29.6"
+                  stroke={stoneLight}
+                  strokeWidth="0.75"
+                  strokeLinecap="round"
+                />
+              </>
+            )}
+            {/* Spiked iron shoulder reliquary prongs */}
+            <path
+              d="M 14.6 19.6 L 11.4 14.6 M 26.4 19.6 L 30.2 14.0 M 28.4 20.2 L 32.6 16.2"
+              stroke={strokeInk}
+              strokeWidth="2.2"
+              strokeLinecap="round"
+            />
+            {!glowSilhouette && (
+              <path
+                d="M 14.6 19.6 L 11.4 14.6 M 26.4 19.6 L 30.2 14.0 M 28.4 20.2 L 32.6 16.2"
+                stroke={stoneLight}
+                strokeWidth="0.75"
+                strokeLinecap="round"
+              />
+            )}
+            {/* Tall pulpit cassock & ragged clerical cloak */}
+            <path
+              d="M 11.2 39.2 L 12.8 22.4 L 15.2 18.8 L 26.0 18.8 L 28.8 22.6 L 30.0 39.2 Z"
+              fill={stoneDark}
+              stroke={strokeInk}
+              strokeWidth="1.75"
+              strokeLinejoin="round"
+            />
+            {/* Tall pointed gothic inquisitor miter */}
+            <path
+              d="M 15.6 14.8 L 16.2 7.2 L 20.6 2.6 L 25.0 7.2 L 25.6 14.8 Z"
+              fill={stoneLight}
+              stroke={strokeInk}
+              strokeWidth="1.7"
+              strokeLinejoin="round"
+            />
+            {/* Crooked wooden & iron cross-staff on left side */}
+            <path
+              d="M 7.2 3.2 L 9.8 39.4 M 3.0 8.2 L 12.6 7.4"
+              stroke={strokeInk}
+              strokeWidth="2.9"
+              strokeLinecap="round"
+            />
+            {!glowSilhouette && (
+              <path
+                d="M 7.2 3.4 L 9.8 39.2 M 3.2 8.2 L 12.4 7.4"
+                stroke={wood}
+                strokeWidth="1.15"
+                strokeLinecap="round"
+              />
+            )}
+            <path
+              d="M 4.4 8.2 L 11.2 7.6 L 10.4 18.4 L 7.6 15.6 L 5.0 19.4 Z"
+              fill={blood}
+              stroke={strokeInk}
+              strokeWidth="1.35"
+              strokeLinejoin="round"
+            />
+            {/* Swinging chained iron censer on right */}
+            <path d="M 29.4 23.6 L 33.8 22.2 L 33.8 30.0" fill="none" stroke={strokeInk} strokeWidth="2.0" strokeLinecap="round" />
+            {!glowSilhouette && (
+              <path d="M 29.4 23.6 L 33.8 22.2 L 33.8 30.0" fill="none" stroke={RIM_CHALK} strokeWidth="0.7" strokeDasharray="1.8 1.2" strokeLinecap="round" />
+            )}
+            <path
+              d="M 30.8 30.2 H 36.8 L 35.6 34.8 L 33.8 36.2 L 32.0 34.8 Z"
+              fill={iron}
+              stroke={strokeInk}
+              strokeWidth="1.45"
+              strokeLinejoin="round"
+            />
+            {!glowSilhouette && (
+              <>
+                {/* Dried-blood cross etched on mitre brow */}
+                <path d="M 20.6 5.4 V 11.6 M 18.4 8.2 H 22.8" stroke={blood} strokeWidth="1.55" strokeLinecap="round" />
+                {/* Abyssal hood shadow under mitre with piercing ember fanatic eyes */}
+                <path
+                  d="M 16.2 15.2 C 16.2 13.8, 17.8 13.0, 20.6 13.0 C 23.4 13.0, 25.0 13.8, 25.0 15.2 C 25.0 18.2, 23.2 20.4, 20.6 20.8 C 18.0 20.4, 16.2 18.2, 16.2 15.2 Z"
+                  fill={INK}
+                />
+                <circle cx="18.8" cy="16.4" r="1.15" fill={ember} />
+                <circle cx="22.4" cy="16.4" r="1.15" fill={ember} />
+                {/* Crimson clerical stole & glowing censer coal */}
+                <path d="M 16.4 21.8 L 15.4 37.2 M 24.8 21.8 L 25.8 37.2" stroke={blood} strokeWidth="2.1" strokeLinecap="round" />
+                <path d="M 20.6 23.0 V 29.2 M 18.6 25.4 H 22.6" stroke={bonePale} strokeWidth="1.15" strokeLinecap="round" />
+                <circle cx="33.8" cy="32.4" r="1.15" fill={ember} />
+              </>
+            )}
+          </g>
+        );
+
+      /* =====================================================================
+         BOSS 3: THE BEGOTTEN — Cocked tattered Victorian top-hat sprouting
+         gnarled thorny dead-tree branches & Victorian frock-coat
+         (mirrors begotten.png)
+         ===================================================================== */
+      case 'boss_begotten':
+        return (
+          <g>
+            {renderStoneBase(true)}
+            {/* Gnarled thorny dead-tree branches erupting from hat & shoulders */}
+            <path
+              d="M 13.0 11.4 L 6.4 7.4 L 3.4 8.4 M 6.4 7.4 L 5.6 3.6 M 17.8 6.4 L 16.6 1.8 M 22.4 8.6 L 26.8 4.4 L 28.4 2.0 M 12.2 22.8 L 5.2 20.0 L 2.8 16.8 M 27.6 22.2 L 34.4 17.8 L 36.6 14.0 M 34.4 17.8 L 37.2 19.6"
+              fill="none"
+              stroke={strokeInk}
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            {!glowSilhouette && (
+              <path
+                d="M 13.0 11.4 L 6.4 7.4 L 3.4 8.4 M 6.4 7.4 L 5.6 3.6 M 17.8 6.4 L 16.6 1.8 M 22.4 8.6 L 26.8 4.4 L 28.4 2.0 M 12.2 22.8 L 5.2 20.0 L 2.8 16.8 M 27.6 22.2 L 34.4 17.8 L 36.6 14.0 M 34.4 17.8 L 37.2 19.6"
+                fill="none"
+                stroke={wood}
+                strokeWidth="0.95"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            )}
+            {/* Tattered Victorian frock-coat & wide coattails */}
+            <path
+              d="M 9.8 39.2 L 12.4 25.4 L 13.2 20.6 L 26.8 20.6 L 28.2 25.8 L 31.2 39.2 L 24.4 37.0 L 20 39.2 L 15.6 37.0 Z"
+              fill={stoneDark}
+              stroke={strokeInk}
+              strokeWidth="1.75"
+              strokeLinejoin="round"
+            />
+            {/* Shadowed hollow child head beneath tilted top-hat */}
+            <circle cx="20.4" cy="16.2" r="5.4" fill={INK} stroke={strokeInk} strokeWidth="1.65" />
+            {/* Iconic tilted Victorian top-hat */}
+            <g transform="rotate(-18 18.6 10.6)">
+              <path
+                d="M 11.4 12.4 L 13.0 3.2 L 24.4 3.2 L 25.8 12.4 Z"
+                fill={iron}
+                stroke={strokeInk}
+                strokeWidth="1.7"
+                strokeLinejoin="round"
+              />
+              <ellipse cx="18.6" cy="12.6" rx="10.2" ry="2.2" fill={stoneLight} stroke={strokeInk} strokeWidth="1.65" />
+              {!glowSilhouette && (
+                <>
+                  {/* Dried-blood ribbon hatband */}
+                  <path d="M 11.8 10.4 H 25.4" stroke={blood} strokeWidth="2.1" />
+                  <path d="M 14.2 5.2 L 15.8 8.2" stroke={RIM_CHALK} strokeWidth="0.7" opacity="0.45" />
+                </>
+              )}
+            </g>
+            {!glowSilhouette && (
+              <>
+                {/* Eerie hollow child eyes beneath the brim */}
+                <circle cx="18.6" cy="16.6" r="1.2" fill={ember} />
+                <circle cx="22.8" cy="16.2" r="1.2" fill={ember} />
+                {/* Pale tattered Victorian ruffled cravat & brass/rust coat buttons */}
+                <path
+                  d="M 17.6 21.4 L 22.8 21.4 L 21.6 26.8 L 20 28.2 L 18.4 26.8 Z"
+                  fill={bone}
+                  stroke={INK}
+                  strokeWidth="1.0"
+                  strokeLinejoin="round"
+                />
+                <circle cx="20" cy="30.6" r="1.05" fill={rust} stroke={INK} strokeWidth="0.65" />
+                <circle cx="20" cy="34.2" r="1.05" fill={rust} stroke={INK} strokeWidth="0.65" />
+                {/* Thorny bramble accent curling over lapel */}
+                <path d="M 12.4 26.8 Q 16.0 29.0, 14.8 33.4 M 27.8 27.0 Q 24.6 30.2, 26.2 34.4" fill="none" stroke={INK_CRACK} strokeWidth="0.95" />
+              </>
+            )}
+          </g>
+        );
+
+      /* =====================================================================
+         BOSS 4: THE BONE LORD — Towering hooded ossuary sovereign crowned with
+         massive branching bone antlers, rib-like shoulder prongs & heavy chains
+         (mirrors bonelord.png; also default fallback for generic 'boss')
+         ===================================================================== */
+      case 'boss_bonelord':
       case 'boss':
         return (
           <g>
             {renderStoneBase(true)}
-            {/* Huge sweeping weathered bone horns */}
+            {/* Massive multi-tined branching weathered-bone stag antlers */}
             <path
-              d="M 11.4 18.8 C 3.4 16.2, 1.4 7.8, 5.4 1.2 C 7.0 7.4, 10.2 11.4, 15.0 13.2 Z"
-              fill={bone}
+              d="M 15.4 13.0 C 9.2 12.2, 4.4 8.2, 4.2 2.4 C 6.2 6.0, 9.2 8.2, 13.6 9.4 M 9.0 9.6 L 9.8 3.6 M 12.2 10.6 L 13.8 5.2"
+              fill="none"
               stroke={strokeInk}
-              strokeWidth="1.8"
+              strokeWidth="2.8"
+              strokeLinecap="round"
               strokeLinejoin="round"
             />
             <path
-              d="M 28.6 18.8 C 36.6 16.2, 38.6 7.8, 34.6 1.2 C 33.0 7.4, 29.8 11.4, 25.0 13.2 Z"
-              fill={bone}
+              d="M 15.4 13.0 C 9.2 12.2, 4.4 8.2, 4.2 2.4 M 9.0 9.6 L 9.8 3.6 M 12.2 10.6 L 13.8 5.2"
+              fill="none"
+              stroke={bonePale}
+              strokeWidth="1.2"
+              strokeLinecap="round"
+            />
+            <path
+              d="M 24.6 13.0 C 30.8 12.2, 35.6 8.2, 35.8 2.4 C 33.8 6.0, 30.8 8.2, 26.4 9.4 M 31.0 9.6 L 30.2 3.6 M 27.8 10.6 L 26.2 5.2"
+              fill="none"
               stroke={strokeInk}
-              strokeWidth="1.8"
+              strokeWidth="2.8"
+              strokeLinecap="round"
               strokeLinejoin="round"
             />
-            {/* Heavy dark iron & stone mantle */}
             <path
-              d="M 8.6 39.0 C 10.2 30.6, 12.0 25.6, 13.8 22.8 L 26.2 22.8 C 28.0 25.6, 29.8 30.6, 31.4 39.0 Z"
+              d="M 24.6 13.0 C 30.8 12.2, 35.6 8.2, 35.8 2.4 M 31.0 9.6 L 30.2 3.6 M 27.8 10.6 L 26.2 5.2"
+              fill="none"
+              stroke={bonePale}
+              strokeWidth="1.2"
+              strokeLinecap="round"
+            />
+            {/* Curved bone rib-like shoulder prongs */}
+            <path
+              d="M 11.4 22.4 C 6.8 20.6, 4.6 17.6, 3.8 14.4 C 6.6 16.4, 9.4 18.0, 12.8 18.8 Z"
+              fill={bone}
+              stroke={strokeInk}
+              strokeWidth="1.5"
+              strokeLinejoin="round"
+            />
+            <path
+              d="M 28.6 22.4 C 33.2 20.6, 35.4 17.6, 36.2 14.4 C 33.4 16.4, 30.6 18.0, 27.2 18.8 Z"
+              fill={bone}
+              stroke={strokeInk}
+              strokeWidth="1.5"
+              strokeLinejoin="round"
+            />
+            {/* Towering hooded dark ossuary robes */}
+            <path
+              d="M 8.8 39.2 L 10.6 24.2 C 11.4 20.4, 13.0 18.2, 14.2 16.8 C 14.2 11.2, 16.8 7.6, 20 6.8 C 23.2 7.6, 25.8 11.2, 25.8 16.8 C 27.0 18.2, 28.6 20.4, 29.4 24.2 L 31.2 39.2 Z"
               fill={iron}
-              stroke={strokeInk}
-              strokeWidth="1.8"
-              strokeLinejoin="round"
-            />
-            {/* Jagged iron thorn crown */}
-            <path
-              d="M 12.8 8.8 L 14.8 3.2 L 17.6 7.4 L 20 1.4 L 22.4 7.4 L 25.2 3.2 L 27.2 8.8 Z"
-              fill={blood}
-              stroke={strokeInk}
-              strokeWidth="1.55"
-              strokeLinejoin="round"
-            />
-            {/* Monumental cracked ossuary skull */}
-            <path
-              d="M 11.4 16.2 C 11.4 10.2, 15.2 7.4, 20 7.4 C 24.8 7.4, 28.6 10.2, 28.6 16.2 C 28.6 20.0, 26.4 22.4, 24.8 24.0 L 24.2 27.4 L 15.8 27.4 L 15.2 24.0 C 13.6 22.4, 11.4 20.0, 11.4 16.2 Z"
-              fill={bonePale}
               stroke={strokeInk}
               strokeWidth="1.8"
               strokeLinejoin="round"
             />
             {!glowSilhouette && (
               <>
-                {/* Deep inked eye hollows with smoldering crimson-ember pupils */}
-                <ellipse cx="16.4" cy="16.8" rx="2.5" ry="2.2" fill={INK} />
-                <ellipse cx="23.6" cy="16.8" rx="2.5" ry="2.2" fill={INK} />
-                <circle cx="16.4" cy="16.8" r="1.25" fill={ember} />
-                <circle cx="23.6" cy="16.8" r="1.25" fill={ember} />
-                <polygon points="20,19.2 21.4,22.0 18.6,22.0" fill={INK} />
-                <path d="M 17.4 24.4 V 27.0 M 19.1 24.4 V 27.0 M 20.9 24.4 V 27.0 M 22.6 24.4 V 27.0" stroke={INK} strokeWidth="1.05" />
-                {/* Skull brow crack + glowing mantle sigil */}
-                <path d="M 18.6 8.2 L 20.2 11.2 L 19.2 13.2" fill="none" stroke={INK_CRACK} strokeWidth="0.95" />
-                <polygon points="20,29.6 24.0,33.8 20,38.0 16.0,33.8" fill={blood} stroke={INK} strokeWidth="1.15" />
-                <circle cx="20" cy="33.8" r="1.25" fill={ember} />
+                {/* Pitch-black abyssal cowl opening & smoldering crimson-ember eyes */}
+                <path
+                  d="M 15.6 15.6 C 15.6 11.4, 17.4 9.6, 20 9.6 C 22.6 9.6, 24.4 11.4, 24.4 15.6 C 24.4 18.6, 22.6 21.2, 20 21.8 C 17.4 21.2, 15.6 18.6, 15.6 15.6 Z"
+                  fill={INK}
+                />
+                <circle cx="18.0" cy="15.8" r="1.4" fill={ember} />
+                <circle cx="22.0" cy="15.8" r="1.4" fill={ember} />
+                <circle cx="18.0" cy="15.6" r="0.55" fill="#fff0c8" />
+                <circle cx="22.0" cy="15.6" r="0.55" fill="#fff0c8" />
+                {/* Heavy draped iron chains & bone ossuary clasp */}
+                <path
+                  d="M 11.4 27.6 Q 20 31.4, 28.6 27.6 M 10.6 33.4 Q 20 36.8, 29.4 33.4"
+                  fill="none"
+                  stroke={RIM_CHALK}
+                  strokeWidth="1.25"
+                  strokeDasharray="2.4 1.6"
+                  opacity="0.72"
+                />
+                <circle cx="20" cy="27.4" r="2.8" fill={bone} stroke={INK} strokeWidth="1.2" />
+                <circle cx="20" cy="27.4" r="1.15" fill={blood} />
               </>
             )}
           </g>

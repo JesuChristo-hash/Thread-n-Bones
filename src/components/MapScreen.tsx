@@ -11,6 +11,7 @@ import {
 import {
   MapFigurineSharedDefs,
   MapFigurineToken,
+  resolveBossFigurineKind,
   type FigurineKind,
 } from './MapFigurineTokens';
 
@@ -698,20 +699,45 @@ const MapScreen: React.FC<MapScreenProps> = ({
             </defs>
           </svg>
 
-          {/* Faint Unboxed Apex Sigil (Fades in only when panned down) */}
+          {/* Apex Scroll Ribbon (Matches Node Description Ribbon Style; Fades in when panned down) */}
           <button
             type="button"
             onClick={panToApex}
             tabIndex={isScrolledDown ? 0 : -1}
-            className={`absolute -top-0.5 left-1/2 -translate-x-1/2 z-30 px-2 py-0.5 font-['Cinzel',_serif] text-[9.5px] font-bold uppercase tracking-[0.34em] text-[#e6d5b8] hover:text-[#fff2da] transition-opacity duration-300 cursor-pointer select-none ${
-              isScrolledDown ? 'opacity-85 hover:opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+            className={`group/apex absolute top-0.5 left-1/2 -translate-x-1/2 z-30 px-4 py-[3px] flex items-center justify-center transition-all duration-300 cursor-pointer select-none ${
+              isScrolledDown
+                ? 'opacity-95 hover:opacity-100 hover:-translate-y-px pointer-events-auto'
+                : 'opacity-0 pointer-events-none'
             }`}
             style={{
-              textShadow:
-                '0 0 2px #000, 0 0 8px rgba(0,0,0,0.98), 0 0 14px rgba(180,68,48,0.55)',
+              background:
+                'linear-gradient(90deg, rgba(6,3,4,0) 0%, rgba(7,4,5,0.92) 16%, rgba(7,4,5,0.96) 50%, rgba(7,4,5,0.92) 84%, rgba(6,3,4,0) 100%)',
             }}
           >
-            ▲ APEX
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-2 top-0 h-px transition-opacity duration-200 opacity-85 group-hover/apex:opacity-100"
+              style={{
+                background:
+                  'linear-gradient(90deg, transparent 0%, rgba(218,178,108,0.58) 50%, transparent 100%)',
+              }}
+            />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-2 bottom-0 h-px transition-opacity duration-200 opacity-80 group-hover/apex:opacity-100"
+              style={{
+                background:
+                  'linear-gradient(90deg, transparent 0%, rgba(218,178,108,0.42) 50%, transparent 100%)',
+              }}
+            />
+            <span
+              className="font-['Cinzel',_serif] text-[11px] font-extrabold uppercase tracking-[0.18em] text-[#faf0dc] group-hover/apex:text-[#fff8ea] whitespace-nowrap leading-tight"
+              style={{
+                textShadow: '0 1px 2px #000, 0 0 6px #000, 0 2px 10px rgba(0,0,0,0.95)',
+              }}
+            >
+              ▲ Apex
+            </span>
           </button>
 
           {/* Physical Table Viewport (Pans Entire Slab via translate3d) */}
@@ -1114,7 +1140,9 @@ const MapScreen: React.FC<MapScreenProps> = ({
                     ? 'player'
                     : obscured
                       ? 'obscured'
-                      : node.type;
+                      : isBoss
+                        ? resolveBossFigurineKind(node.bossType ?? mapData.bossType)
+                        : node.type;
 
                   const figurineSizeClass =
                     isBoss && !isCurrent
@@ -1688,7 +1716,9 @@ const MapScreen: React.FC<MapScreenProps> = ({
                                     ? 'obscured'
                                     : inspectedNode.id === mapData.currentNodeId
                                       ? 'player'
-                                      : inspectedNode.type
+                                      : inspectedNode.type === 'boss'
+                                        ? resolveBossFigurineKind(inspectedNode.bossType ?? mapData.bossType)
+                                        : inspectedNode.type
                                 }
                                 className={
                                   inspectedNode.type === 'boss'
