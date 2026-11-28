@@ -3897,7 +3897,7 @@ export default function App() {
   };
 
   const renderActWeather = (posClass: string, keyPrefix: string) => (
-    <ActWeather act={actMap?.act ?? displayStage} posClass={posClass} keyPrefix={keyPrefix} boss={keyPrefix === 'duel' && isBossMatch} />
+    <ActWeather act={actMap?.act ?? displayStage} posClass={posClass} keyPrefix={keyPrefix} boss={keyPrefix === 'duel' && isBossMatch} lite />
   );
 
 
@@ -4180,7 +4180,7 @@ export default function App() {
 
       pCard.hasAttackedThisTurn = true;
 
-      const pAtk = getCardAttack(pCard, lane, true, currPBoard, currEBoard);
+      let pAtk = getCardAttack(pCard, lane, true, currPBoard, currEBoard);
       if (pAtk <= 0) {
         // Cards with 0 power apply a shake animation in place of an attack, as they can not deal damage
         await animateZeroPowerAttack(true, lane);
@@ -4222,6 +4222,17 @@ export default function App() {
             setEnemyBoard([...currEBoard]);
             await sleep(150);
           }
+        }
+
+        // Re-evaluate effective attack after Burrower / board shifts (e.g. Stinky + Burrower dropping attack to 0)
+        pAtk = getCardAttack(pCard, lane, true, currPBoard, currEBoard);
+        if (pAtk <= 0) {
+          await animateZeroPowerAttack(true, lane);
+          if (eCard?.sigils.includes('Stinky')) {
+            addLog(`${getCardDisplayName(pCard.name)}'s attack was reduced to 0 by ${getCardDisplayName(eCard.name)}'s Stinky!`);
+          }
+          await sleep(150);
+          break;
         }
 
         const blocksAirborne = eCard && eCard.sigils.includes('Mighty Leap');
@@ -5053,7 +5064,7 @@ export default function App() {
       const eCard = currEBoard[lane];
       if (!eCard) continue;
 
-      const eAtk = getCardAttack(eCard, lane, false, currPBoard, currEBoard);
+      let eAtk = getCardAttack(eCard, lane, false, currPBoard, currEBoard);
       if (eAtk <= 0) {
         // Cards with 0 power apply a shake animation in place of an attack, as they can not deal damage
         await animateZeroPowerAttack(false, lane);
@@ -5092,6 +5103,17 @@ export default function App() {
             setPlayerBoard([...currPBoard]);
             await sleep(150);
           }
+        }
+
+        // Re-evaluate effective attack after Burrower / board shifts (e.g. Stinky + Burrower dropping attack to 0)
+        eAtk = getCardAttack(eCard, lane, false, currPBoard, currEBoard);
+        if (eAtk <= 0) {
+          await animateZeroPowerAttack(false, lane);
+          if (pCard?.sigils.includes('Stinky')) {
+            addLog(`Enemy ${getCardDisplayName(eCard.name)}'s attack was reduced to 0 by ${getCardDisplayName(pCard.name)}'s Stinky!`);
+          }
+          await sleep(150);
+          break;
         }
 
         const blocksAirborne = pCard && pCard.sigils.includes('Mighty Leap');
@@ -8544,6 +8566,7 @@ export default function App() {
         {/* Active Stage Screen Container */}
         <div
           ref={screenStageRef}
+          data-archive-open={archiveModalTab ? 'true' : undefined}
           style={{
             position: 'relative',
             width: '100%',
@@ -9086,45 +9109,52 @@ export default function App() {
             }}
           />
 
-          {/* Ambient Candlelight Flickering Overlays (Upper-Left & Upper-Right Corners) */}
-          <div className="absolute -top-16 -left-16 w-84 h-84 rounded-full bg-[radial-gradient(circle,rgba(245,158,11,0.22)_0%,rgba(180,83,9,0.08)_45%,transparent_70%)] pointer-events-none animate-[pulse_5s_infinite_ease-in-out] blur-2xl z-0" />
-          <div
-            className="absolute -top-16 -right-16 w-84 h-84 rounded-full bg-[radial-gradient(circle,rgba(251,191,36,0.2)_0%,rgba(217,119,6,0.07)_45%,transparent_70%)] pointer-events-none animate-[pulse_5s_infinite_ease-in-out] blur-2xl z-0"
-            style={{ animationDelay: '2.5s' }}
-          />
+          {/* Ambient Candlelight Pools (radial gradient is already soft — no blur-2xl or pulsing repaint cost) */}
+          <div className="absolute -top-16 -left-16 w-84 h-84 rounded-full bg-[radial-gradient(circle,rgba(245,158,11,0.22)_0%,rgba(180,83,9,0.08)_45%,transparent_70%)] pointer-events-none z-0" />
+          <div className="absolute -top-16 -right-16 w-84 h-84 rounded-full bg-[radial-gradient(circle,rgba(251,191,36,0.2)_0%,rgba(217,119,6,0.07)_45%,transparent_70%)] pointer-events-none z-0" />
 
           {/* Battle Arena Weather Layer (z-[5]: above arena backdrop, strictly behind cards & HUD) */}
           {renderActWeather('pointer-events-none absolute inset-0 z-[5] overflow-hidden select-none', 'duel')}
 
-          {/* Sparse Slow-Rising Ambient Fire Embers */}
-          <div className="absolute inset-0 pointer-events-none overflow-hidden z-0">
-            {[
-              { left: '12%', bottom: '6%', delay: '0s', duration: '7s', size: 'w-1.5 h-1.5' },
-              { left: '26%', bottom: '3%', delay: '2.4s', duration: '8.5s', size: 'w-1 h-1' },
-              { left: '48%', bottom: '10%', delay: '4.8s', duration: '6.5s', size: 'w-1.5 h-1.5' },
-              { left: '68%', bottom: '5%', delay: '1.2s', duration: '9s', size: 'w-1 h-1' },
-              { left: '84%', bottom: '8%', delay: '3.6s', duration: '7.8s', size: 'w-1.5 h-1.5' },
-              { left: '92%', bottom: '4%', delay: '5.2s', duration: '8s', size: 'w-1 h-1' },
-            ].map((ember, i) => (
-              <div
-                key={`ember-${i}`}
-                className={`absolute rounded-full bg-amber-400/65 shadow-[0_0_6px_rgba(245,158,11,0.85)] animate-ember pointer-events-none ${ember.size}`}
-                style={{
-                  left: ember.left,
-                  bottom: ember.bottom,
-                  animationDelay: ember.delay,
-                  animationDuration: ember.duration,
-                }}
-              />
-            ))}
-          </div>
+          {/* Sparse Slow-Rising Ambient Fire Embers (skipped in Act 4 where ActWeather renders 16 rising embers) */}
+          {(actMap?.act ?? displayStage) < 4 && (
+            <div className="absolute inset-0 pointer-events-none overflow-hidden z-0" style={{ contain: 'strict' }}>
+              {[
+                { left: '12%', bottom: '6%', delay: '0s', duration: '7s', size: 10 },
+                { left: '26%', bottom: '3%', delay: '2.4s', duration: '8.5s', size: 7 },
+                { left: '48%', bottom: '10%', delay: '4.8s', duration: '6.5s', size: 10 },
+                { left: '68%', bottom: '5%', delay: '1.2s', duration: '9s', size: 7 },
+                { left: '84%', bottom: '8%', delay: '3.6s', duration: '7.8s', size: 10 },
+                { left: '92%', bottom: '4%', delay: '5.2s', duration: '8s', size: 7 },
+              ].map((ember, i) => (
+                <div
+                  key={`ember-${i}`}
+                  className="absolute rounded-full animate-ember pointer-events-none"
+                  style={{
+                    left: ember.left,
+                    bottom: ember.bottom,
+                    width: ember.size,
+                    height: ember.size,
+                    background:
+                      'radial-gradient(circle, rgba(253,230,138,0.95) 0%, rgba(245,158,11,0.7) 40%, transparent 72%)',
+                    willChange: 'transform, opacity',
+                    animationDelay: ember.delay,
+                    animationDuration: ember.duration,
+                  }}
+                />
+              ))}
+            </div>
+          )}
 
           {/* Animated Abyssal Backdrop for The Bone Lord (Phase 1 / 2 / 3 Escalation) */}
           {isBossMatch && bossState.type === 'BoneLord' && (
-            <div className="absolute inset-0 pointer-events-none overflow-hidden z-0 transition-all duration-1000">
+            <div
+              className="absolute inset-0 pointer-events-none overflow-hidden z-0 transition-all duration-1000"
+              style={{ contain: 'strict' }}
+            >
               {/* Outer Counter-Rotating Miasma */}
               <div
-                className="absolute -inset-[100%] animate-spin transition-opacity duration-1000"
+                className="absolute -inset-[100%] animate-spin transition-opacity duration-1000 will-change-transform"
                 style={{
                   animationDuration: bossPhase === 3 ? '34s' : bossPhase === 2 ? '48s' : '65s',
                   animationDirection: 'reverse',
@@ -9137,7 +9167,7 @@ export default function App() {
               />
               {/* Core Spinning Vortex */}
               <div
-                className="absolute -inset-[60%] animate-spin opacity-90"
+                className="absolute -inset-[60%] animate-spin opacity-90 will-change-transform"
                 style={{
                   animationDuration: bossPhase === 3 ? '20s' : '32s',
                   background:
@@ -9149,24 +9179,25 @@ export default function App() {
               {/* Phase 2: Shadow Inversion Rim */}
               {bossPhase === 2 && (
                 <div
-                  className="absolute inset-0 animate-pulse"
+                  className="absolute inset-0 opacity-85"
                   style={{
-                    animationDuration: '4s',
                     background:
                       'radial-gradient(ellipse at center, transparent 34%, rgba(15,5,24,0.72) 78%, rgba(5,2,10,0.94) 100%)',
                   }}
                 />
               )}
-              {/* Phase 3: Blood Moon Eclipse Halo */}
+              {/* Phase 3: Blood Moon Eclipse Halo (radial-gradient glow instead of 120px box-shadow blur) */}
               {bossPhase === 3 && (
                 <>
                   <div
-                    className="absolute left-1/2 top-[22%] -translate-x-1/2 -translate-y-1/2 w-[520px] h-[520px] rounded-full border border-red-500/35 shadow-[0_0_120px_rgba(220,38,38,0.55),inset_0_0_80px_rgba(185,28,28,0.45)] animate-pulse"
-                    style={{ animationDuration: '2.8s' }}
+                    className="absolute left-1/2 top-[22%] -translate-x-1/2 -translate-y-1/2 w-[520px] h-[520px] rounded-full border border-red-500/35"
+                    style={{
+                      background:
+                        'radial-gradient(circle, rgba(185,28,28,0.12) 0%, rgba(185,28,28,0.28) 54%, rgba(220,38,38,0.38) 68%, transparent 72%)',
+                    }}
                   />
                   <div
-                    className="absolute inset-0 bg-[radial-gradient(circle_at_50%_24%,rgba(220,38,38,0.38)_0%,rgba(127,29,29,0.18)_42%,transparent_76%)] animate-pulse"
-                    style={{ animationDuration: '2.4s' }}
+                    className="absolute inset-0 bg-[radial-gradient(circle_at_50%_24%,rgba(220,38,38,0.38)_0%,rgba(127,29,29,0.18)_42%,transparent_76%)] opacity-85"
                   />
                 </>
               )}

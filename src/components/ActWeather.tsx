@@ -227,26 +227,45 @@ const renderLayer = (l: Layer, key: string) => (
   <div key={key} className={'wx ' + (l.desk ? 'wx-desk ' : '') + l.cls} style={{ background: l.bg, animation: l.anim }} />
 );
 
+const RAIN_ACT_3_LITE = RAIN_ACT_3.filter((_, idx) => idx % 3 !== 2);
+
+const renderStaticLayer = (l: Layer, key: string, opacity = 0.72) => (
+  <div key={key} className={(l.desk ? 'wx-desk ' : '') + l.cls} style={{ background: l.bg, opacity }} />
+);
+
 export const ActWeather = React.memo<ActWeatherProps>(({ act, posClass, keyPrefix, boss, lite = false }) => {
   const weatherAct = Math.min(4, Math.max(1, act));
-  const rainDrops = weatherAct === 3 ? RAIN_ACT_3 : weatherAct === 2 ? RAIN_ACT_2 : null;
+  const rainDrops =
+    weatherAct === 3
+      ? (lite ? RAIN_ACT_3_LITE : RAIN_ACT_3)
+      : weatherAct === 2
+        ? RAIN_ACT_2
+        : null;
   const rainWind = weatherAct === 3 ? RAIN_WIND[3] : RAIN_WIND[2];
   const bossAct1 = weatherAct === 1 && !!boss;
   const cloudBanks = weatherAct === 3 ? CLOUD_BANKS[3] : weatherAct === 2 || bossAct1 ? CLOUD_BANKS[2] : null;
   const hasLightning = weatherAct === 3;
   const hasFire = weatherAct === 4;
   const fireSmokeLayers = lite ? FIRE_SMOKE.slice(0, 1) : FIRE_SMOKE;
-  const emberList = lite ? EMBERS.slice(0, 10) : EMBERS;
+  const emberList = lite ? EMBERS.slice(0, 16) : EMBERS;
 
   return (
     <div
       className={'pointer-events-none ' + posClass + ' overflow-hidden select-none'}
       style={{ contain: 'strict' }}
     >
-      {weatherAct === 1 && (bossAct1 ? MIST_ACT_1_BOSS : MIST_ACT_1).map((l, n) => renderLayer(l, 'mist-' + n))}
+      {weatherAct === 1 &&
+        (bossAct1 ? MIST_ACT_1_BOSS : MIST_ACT_1).map((l, n) =>
+          lite ? renderStaticLayer(l, 'mist-' + n, 0.75) : renderLayer(l, 'mist-' + n)
+        )}
 
-      {cloudBanks && cloudBanks.map((l, n) => renderLayer(l, 'cloud-' + n))}
-      {cloudBanks && !bossAct1 && renderLayer(GROUND_HAZE, 'haze')}
+      {cloudBanks &&
+        cloudBanks.map((l, n) =>
+          lite ? renderStaticLayer(l, 'cloud-' + n, 0.85) : renderLayer(l, 'cloud-' + n)
+        )}
+      {cloudBanks &&
+        !bossAct1 &&
+        (lite ? renderStaticLayer(GROUND_HAZE, 'haze', 0.8) : renderLayer(GROUND_HAZE, 'haze'))}
 
       {rainDrops && (
         <div
@@ -257,7 +276,7 @@ export const ActWeather = React.memo<ActWeatherProps>(({ act, posClass, keyPrefi
             <span
               key={keyPrefix + '-rain-' + weatherAct + '-' + d.i}
               className="wx wx-particle absolute top-0 rounded-full"
-              style={d.style}
+              style={lite ? { ...d.style, willChange: 'transform' } : d.style}
             />
           ))}
         </div>
@@ -270,19 +289,21 @@ export const ActWeather = React.memo<ActWeatherProps>(({ act, posClass, keyPrefi
             style={{
               background:
                 'radial-gradient(ellipse at 50% 15%, rgba(215,232,255,0.6) 0%, rgba(168,196,238,0.26) 55%, rgba(120,145,190,0.08) 100%)',
-              mixBlendMode: 'screen',
+              mixBlendMode: lite ? 'normal' : 'screen',
               animation: 'weatherLightningFlash 6.8s linear infinite',
             }}
           />
-          <div
-            className="wx wx-flash absolute -inset-x-[10%] top-[-6%] h-[44%]"
-            style={{
-              background:
-                'radial-gradient(ellipse 60% 70% at 50% 40%, rgba(196,218,255,0.62) 0%, rgba(140,168,224,0.22) 50%, transparent 78%)',
-              mixBlendMode: 'screen',
-              animation: 'weatherLightningFlash 6.8s linear infinite',
-            }}
-          />
+          {!lite && (
+            <div
+              className="wx wx-flash absolute -inset-x-[10%] top-[-6%] h-[44%]"
+              style={{
+                background:
+                  'radial-gradient(ellipse 60% 70% at 50% 40%, rgba(196,218,255,0.62) 0%, rgba(140,168,224,0.22) 50%, transparent 78%)',
+                mixBlendMode: 'screen',
+                animation: 'weatherLightningFlash 6.8s linear infinite',
+              }}
+            />
+          )}
           <LightningBolt left="62%" anim="weatherBoltFlashA 6.8s linear infinite" />
           <LightningBolt left="20%" flip anim="weatherBoltFlashB 6.8s linear infinite" />
         </>

@@ -666,7 +666,7 @@ const MapScreen: React.FC<MapScreenProps> = ({
       )}
 
       {/* Act 1-4 Atmospheric Weather Behind Map, Survey & Ledger (z-[4] < z-10) */}
-      <ActWeather act={mapData.act} posClass="absolute inset-0 z-[4]" keyPrefix="map" lite={mapData.act >= 4} />
+      <ActWeather act={mapData.act} posClass="absolute inset-0 z-[4]" keyPrefix="map" lite />
 
       {/* Top Header: Sanctuary (Top-Left) + Engraved Stone Act Title Banner */}
       <div className="relative z-10 w-full flex flex-col items-center justify-center text-center shrink-0 pt-0.5">

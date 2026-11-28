@@ -128,8 +128,15 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
 
   return (
     <div
+      data-archive-modal="true"
       onClick={onClose}
-      className="absolute inset-0 z-[140] bg-black/86 backdrop-blur-[4px] flex items-center justify-center p-4 font-mono select-none"
+      className="absolute inset-0 z-[140] bg-[#050304] flex items-center justify-center p-4 font-mono select-none"
+      style={{
+        contain: 'strict',
+        backgroundImage: isLedger
+          ? 'radial-gradient(ellipse at 50% 30%, rgba(42,36,54,0.34) 0%, #050304 72%)'
+          : 'radial-gradient(ellipse at 50% 30%, rgba(72,14,16,0.34) 0%, #050304 72%)',
+      }}
       role="dialog"
       aria-modal="true"
       aria-label={isLedger ? 'Ritual Ledger' : 'Compendium'}
@@ -254,8 +261,11 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
               </div>
             </div>
 
-            {/* Scrollable Compendium Body */}
-            <div className="flex-1 overflow-y-auto px-6 sm:px-8 py-5">
+            {/* Scrollable Compendium Body — GPU-composited scroll layer with content-visibility culling */}
+            <div
+              className="flex-1 overflow-y-auto overscroll-contain px-6 sm:px-8 py-5"
+              style={{ contain: 'strict', willChange: 'scroll-position' }}
+            >
               {subTab === 'CARDS' ? (
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3.5">
                   {filteredCards.map((card) => {
@@ -263,10 +273,11 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
                     return (
                       <div
                         key={card.name}
-                        className={`relative border p-3 flex flex-col justify-between transition-colors ${
+                        style={{ contain: 'layout style paint' }}
+                        className={`relative border p-3 flex flex-col justify-between ${
                           discovered
-                            ? 'bg-[#0e0a09]/92 border-[#4a3524]/80 shadow-[inset_0_2px_10px_rgba(0,0,0,0.9)]'
-                            : 'bg-[#090707]/80 border-[#28201d]/80 opacity-65'
+                            ? 'bg-[#0e0a09] border-[#4a3524]/85'
+                            : 'bg-[#090707] border-[#28201d]/80 opacity-65'
                         }`}
                       >
                         {discovered && renderCornerTicks('border-[#9f773d]/45')}
@@ -291,26 +302,28 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
                             )}
                           </div>
 
-                          <div className="relative h-16 flex items-center justify-center bg-[#060404]/85 border border-[#32231a]/80 mb-2.5 overflow-hidden shadow-[inset_0_2px_8px_rgba(0,0,0,0.95)]">
-                            {discovered ? (
-                              <>
-                                <div
-                                  aria-hidden="true"
-                                  className="pointer-events-none absolute inset-0"
-                                  style={{
-                                    background:
+                          <div
+                            className="relative h-16 flex items-center justify-center bg-[#070404] border border-[#32231a]/85 mb-2.5 overflow-hidden"
+                            style={
+                              discovered
+                                ? {
+                                    backgroundImage:
                                       'radial-gradient(circle at 50% 50%, rgba(165,28,28,0.16) 0%, transparent 72%)',
-                                  }}
-                                />
-                                <img
-                                  src={getCardArtUrl(card)}
-                                  alt={getCardDisplayName(card.name)}
-                                  className="relative h-14 w-14 object-contain [image-rendering:pixelated]"
-                                  onError={(e) => {
-                                    (e.currentTarget as HTMLImageElement).style.display = 'none';
-                                  }}
-                                />
-                              </>
+                                  }
+                                : undefined
+                            }
+                          >
+                            {discovered ? (
+                              <img
+                                src={getCardArtUrl(card)}
+                                alt={getCardDisplayName(card.name)}
+                                loading="lazy"
+                                decoding="async"
+                                className="relative h-14 w-14 object-contain [image-rendering:pixelated]"
+                                onError={(e) => {
+                                  (e.currentTarget as HTMLImageElement).style.display = 'none';
+                                }}
+                              />
                             ) : (
                               <span className="font-['Cinzel',_serif] text-[#4a3f38] text-lg font-bold">?</span>
                             )}
@@ -356,27 +369,25 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
                     return (
                       <div
                         key={sigil}
+                        style={{ contain: 'layout style paint' }}
                         className={`relative border p-3.5 flex items-start gap-3.5 ${
                           discovered
-                            ? 'bg-[#0e0a09]/92 border-[#4a3524]/80 shadow-[inset_0_2px_10px_rgba(0,0,0,0.9)]'
-                            : 'bg-[#090707]/80 border-[#28201d]/80 opacity-75'
+                            ? 'bg-[#0e0a09] border-[#4a3524]/85'
+                            : 'bg-[#090707] border-[#28201d]/80 opacity-75'
                         }`}
                       >
                         {discovered && renderCornerTicks('border-[#9f773d]/45')}
 
                         {/* Sculpted Circular Brass Sigil Medallion (True Un-Inverted Pixel Art) */}
-                        <div className="w-11 h-11 shrink-0 rounded-full bg-[#150d0a] border border-[#8f6a38]/85 shadow-[inset_0_2px_6px_rgba(0,0,0,0.95),0_2px_6px_rgba(0,0,0,0.8)] flex items-center justify-center overflow-hidden">
+                        <div className="w-11 h-11 shrink-0 rounded-full bg-[#150d0a] border border-[#8f6a38]/85 flex items-center justify-center overflow-hidden">
                           <img
                             src={getSigilArtUrl(sigil)}
                             alt={sigil}
+                            loading="lazy"
+                            decoding="async"
                             className={`w-9 h-9 object-contain [image-rendering:pixelated] ${
                               discovered ? '' : 'opacity-45 grayscale brightness-75'
                             }`}
-                            style={{
-                              filter: discovered
-                                ? 'drop-shadow(0 1px 3px rgba(0,0,0,0.9))'
-                                : undefined,
-                            }}
                             onError={(e) => {
                               const img = e.currentTarget;
                               img.style.display = 'none';

@@ -1,6 +1,7 @@
 import React from 'react';
 import { ChiptuneAudio , playSound } from '../audio/ChiptuneAudio';
 import { RitualReliquaryShell } from './BattleFlankUI';
+import { ShakyText } from './ShakyText';
 
 export interface SplashScreenProps {
   discordGif: any;
@@ -142,14 +143,17 @@ export default function SplashScreen({
             }}
           />
           
-          {/* Splash Ambient Atmosphere: Drifting Ritual Mist & Slow-Rising Embers */}
-          <div className="pointer-events-none absolute inset-0 z-[12] overflow-hidden">
+          {/* Splash Ambient Atmosphere: Drifting Ritual Mist & Slow-Rising Embers (GPU-composited, zero full-screen blur filters) */}
+          <div
+            className="pointer-events-none absolute inset-0 z-[12] overflow-hidden"
+            style={{ contain: 'strict' }}
+          >
             <div
               className="absolute -inset-x-[15%] bottom-[-14%] h-[56%]"
               style={{
                 background:
-                  'radial-gradient(ellipse at 32% 82%, rgba(153,27,27,0.28) 0%, rgba(90,18,18,0.14) 48%, transparent 76%)',
-                filter: 'blur(30px)',
+                  'radial-gradient(ellipse at 32% 82%, rgba(153,27,27,0.26) 0%, rgba(90,18,18,0.12) 45%, transparent 74%)',
+                willChange: 'transform',
                 animation: 'weatherMistDriftA 24s ease-in-out infinite',
               }}
             />
@@ -157,27 +161,28 @@ export default function SplashScreen({
               className="absolute -inset-x-[15%] bottom-[-10%] h-[46%]"
               style={{
                 background:
-                  'radial-gradient(ellipse at 70% 85%, rgba(120,45,32,0.22) 0%, rgba(60,20,16,0.1) 50%, transparent 76%)',
-                filter: 'blur(34px)',
+                  'radial-gradient(ellipse at 70% 85%, rgba(120,45,32,0.2) 0%, rgba(60,20,16,0.09) 48%, transparent 74%)',
+                willChange: 'transform',
                 animation: 'weatherMistDriftB 31s ease-in-out infinite',
               }}
             />
-            {Array.from({ length: 18 }, (_, i) => {
+            {Array.from({ length: 14 }, (_, i) => {
               const leftPct = (i * 37.9 + 5) % 94;
-              const sizePx = 1.8 + (i % 3) * 1.1;
+              const sizePx = 3 + (i % 3) * 1.4;
               const duration = (5.4 + ((i * 11) % 8) * 0.55).toFixed(2);
               const delay = -(((i * 0.83) % 7.2).toFixed(2));
               const drift = (i % 2 === 0 ? 1 : -1) * (14 + (i % 4) * 10);
+              const core = i % 3 === 0 ? '#fca5a5' : i % 2 === 0 ? '#f97316' : '#dc2626';
               return (
                 <span
                   key={`splash-ember-${i}`}
                   className="absolute -bottom-3 rounded-full"
                   style={{
                     left: `${leftPct}%`,
-                    width: `${sizePx}px`,
-                    height: `${sizePx}px`,
-                    backgroundColor: i % 3 === 0 ? '#fca5a5' : i % 2 === 0 ? '#f97316' : '#dc2626',
-                    boxShadow: '0 0 8px rgba(239,68,68,0.75), 0 0 14px rgba(185,28,28,0.45)',
+                    width: `${sizePx * 2.2}px`,
+                    height: `${sizePx * 2.2}px`,
+                    background: `radial-gradient(circle, ${core} 0%, rgba(239,68,68,0.5) 45%, transparent 74%)`,
+                    willChange: 'transform, opacity',
                     ['--ember-drift' as any]: `${drift}px`,
                     animation: `weatherEmberRise ${duration}s ease-out ${delay}s infinite`,
                   }}
@@ -594,7 +599,7 @@ export default function SplashScreen({
               }}
               className="relative w-full py-2.5 px-5 bg-gradient-to-b from-[#23090b] to-[#130506] hover:from-[#360d10] hover:to-[#1d0709] active:translate-y-[1px] border border-[#7f1d1d]/85 hover:border-red-500/90 rounded-[2px] shadow-[0_4px_14px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(248,113,113,0.1)] font-['Cinzel',_serif] font-bold text-[11px] uppercase tracking-[0.18em] text-red-300/95 hover:text-red-100 transition-all cursor-pointer"
             >
-              Sever Thread (New Game)
+              <ShakyText text="Sever Thread (New Game)" />
             </button>
 
             <button

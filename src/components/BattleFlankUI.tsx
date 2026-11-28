@@ -1453,13 +1453,17 @@ export const RitualReliquaryShell: React.FC<RitualReliquaryShellProps> = ({
     <div
       onClick={onClick}
       className={`relative ${className}`}
-      style={{
-        filter: isObsidian
-          ? 'drop-shadow(0 28px 52px rgba(0,0,0,0.97)) drop-shadow(0 0 18px rgba(108,96,128,0.16))'
-          : 'drop-shadow(0 28px 52px rgba(0,0,0,0.97)) drop-shadow(0 0 22px rgba(112,18,22,0.24))',
-      }}
     >
-      {/* 1. CARVED AGED-SLATE OCTAGONAL STONE BODY */}
+      {/* 1. CARVED AGED-SLATE OCTAGONAL STONE BODY (hardware-composited shadow avoids 40px filter:drop-shadow full-box blur) */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-[2px] -z-10 rounded-[16px]"
+        style={{
+          boxShadow: isObsidian
+            ? '0 22px 44px rgba(0,0,0,0.92), 0 0 22px rgba(108,96,128,0.16)'
+            : '0 22px 44px rgba(0,0,0,0.92), 0 0 24px rgba(112,18,22,0.22)',
+        }}
+      />
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 -z-10"
@@ -1473,14 +1477,16 @@ export const RitualReliquaryShell: React.FC<RitualReliquaryShellProps> = ({
         }}
       />
 
-      {/* Subtle recessed inner shadow well */}
+      {/* Subtle recessed inner shadow strips (top & bottom only — avoids a full-modal clipPath overlay over scrollable content) */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 z-20"
-        style={{
-          clipPath: RELIQUARY_SHELL_CLIP,
-          boxShadow: 'inset 0 6px 24px rgba(0,0,0,0.92), inset 0 -6px 24px rgba(0,0,0,0.9)',
-        }}
+        className="pointer-events-none absolute top-[2px] left-[18px] right-[18px] h-5 z-20"
+        style={{ background: 'linear-gradient(to bottom, rgba(0,0,0,0.72), transparent)' }}
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute bottom-[2px] left-[18px] right-[18px] h-5 z-20"
+        style={{ background: 'linear-gradient(to top, rgba(0,0,0,0.72), transparent)' }}
       />
 
       {/* 2. PERIMETER CHAMFERED BEVEL RAILS & ENGRAVED INNER HAIRLINE (Zero aspect distortion) */}
@@ -1500,11 +1506,8 @@ export const RitualReliquaryShell: React.FC<RitualReliquaryShellProps> = ({
       {renderCornerClamp('bl', 'bottom-0 left-0', 'scaleY(-1)')}
       {renderCornerClamp('br', 'bottom-0 right-0', 'scale(-1, -1)')}
 
-      {/* 4. CONTENT SLOT */}
-      <div
-        className="relative z-10 flex flex-col w-full h-full min-h-0 overflow-hidden"
-        style={{ clipPath: RELIQUARY_SHELL_CLIP }}
-      >
+      {/* 4. CONTENT SLOT (no polygon clipPath so inner scrollers stay on hardware-accelerated compositor layers) */}
+      <div className="relative z-10 flex flex-col w-full h-full min-h-0 overflow-hidden rounded-[12px]">
         {children}
       </div>
     </div>

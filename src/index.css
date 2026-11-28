@@ -1942,3 +1942,12 @@ html[data-wx-pause="1"] .wx-flash { visibility: hidden; }
   75%  { transform: translate3d(calc(var(--sx, 1) * 0.5px), calc(var(--sy, 1) * 0.6px), 0) rotate(calc(var(--sr, 2) * 0.5deg)); }
 }
 @media (prefers-reduced-motion: reduce) { .shaky-glyph { animation: none !important; } }
+
+/* Suspend background screen rendering & infinite animations while Compendium/Ledger modal is open */
+[data-archive-open="true"] > :not([data-archive-modal="true"]):not(style) {
+  content-visibility: hidden !important;
+  visibility: hidden !important;
+}
+[data-archive-open="true"] > :not([data-archive-modal="true"]) * {
+  animation-play-state: paused !important;
+}

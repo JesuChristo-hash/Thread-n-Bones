@@ -1,4 +1,5 @@
 import { RitualSlateButton, RitualReliquaryShell } from './BattleFlankUI';
+import { ShakyText } from './ShakyText';
 import { Layers as RbLayers, Menu as RbMenu } from 'lucide-react';
 import React from 'react';
 import type { CardDef, Tribe } from '../data/gameData';
@@ -849,7 +850,7 @@ export default function EventScreens({ ctx }: { ctx: {
                   Peddler&apos;s Token
                 </h1>
                 <p className="mt-2 font-['Cinzel',_serif] text-sm sm:text-base italic tracking-[0.08em] text-[#e5cfa8]">
-                  A parting gift slides across the wood.
+                  <ShakyText text="The Merchant slides you a card for your troubles." />
                 </p>
 
                 <div className="relative my-6 p-6 rounded-[3px] bg-[#0d0806]/84 border border-[#4a3220]/90 shadow-[0_20px_50px_rgba(0,0,0,0.92)]">
@@ -1358,7 +1359,7 @@ export default function EventScreens({ ctx }: { ctx: {
                         ? 'Offer a creature.'
                         : isCampfireSafe
                           ? 'The chapel stands empty.'
-                          : 'The flock grows hungry.'}
+                          : <ShakyText text="The Flock grows hungry." />}
                     </p>
                   </div>
 
@@ -2350,7 +2351,7 @@ export default function EventScreens({ ctx }: { ctx: {
                             disabled={isEventBusy}
                             className="px-6 py-2 rounded-[2px] bg-gradient-to-b from-[#35120f] to-[#1b0907] hover:from-[#4a1a15] hover:to-[#270d0a] border border-[#b5483b]/90 text-[#f8d1c8] hover:text-white font-['Cinzel',_serif] font-bold text-xs uppercase tracking-[0.2em] cursor-pointer shadow-[0_6px_16px_rgba(0,0,0,0.85)] transition"
                           >
-                            {revealedOption.isGrey ? 'Accept the Grey Fleece' : 'Feed the Creatures'}
+                            {revealedOption.isGrey ? 'Accept the Grey Fleece' : <ShakyText text="FEED YOUR CREATURES" />}
                           </button>
 
                           {canRepick && (
@@ -2955,7 +2956,7 @@ export default function EventScreens({ ctx }: { ctx: {
                         <div className="h-px flex-1 bg-gradient-to-l from-transparent via-[#8a7f70] to-[#c9bea9]" />
                       </div>
                       <p className="font-['Cinzel',_serif] text-[10.5px] lg:text-lg tracking-[0.06em] lg:tracking-[0.1em] text-[#efe5d4] drop-shadow-[0_2px_12px_rgba(0,0,0,0.95)] px-2">
-                        A flooding darkness envelops the chamber.
+                        <ShakyText text="The altar pulsates as your creatures draw near." />
                       </p>
                     </div>
                   </div>
@@ -3122,7 +3123,7 @@ export default function EventScreens({ ctx }: { ctx: {
                     </div>
 
                     <p className="relative z-10 mt-2 font-['Cinzel',_serif] italic text-xs sm:text-base tracking-[0.1em] text-[#e8d9f0] drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
-                      &ldquo;No twins? Take one from the loom.&rdquo;
+                      &ldquo;<ShakyText text="No Twins? Take one from the Loom." />&rdquo;
                     </p>
                   </div>
 
@@ -4360,7 +4361,7 @@ export default function EventScreens({ ctx }: { ctx: {
                 <div className="relative z-20 w-full flex flex-col items-center justify-center pt-1 shrink-0 min-h-[44px]">
                   {!caveSelectedTrial ? (
                     <div className="font-['Cinzel',_serif] text-sm uppercase tracking-[0.22em] text-[#d6be96]">
-                      Swear Your Vow
+                      <ShakyText text="SWEAR YOUR VOW" />
                     </div>
                   ) : !caveVerdictReady ? (
                     <div className="text-[10.5px] font-mono uppercase tracking-[0.26em] text-[#d4b074] animate-pulse">

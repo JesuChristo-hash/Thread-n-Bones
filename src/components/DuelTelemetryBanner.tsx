@@ -308,23 +308,23 @@ export const DuelTelemetryBanner: React.FC<DuelTelemetryBannerProps> = ({
                     )}
                   </button>
 
-                  {/* Carved Slate & Brass-Cornered Relic Hover Plaque (mirrors EffigyInspectionPlaque, anchored left) */}
+                  {/* Carved Slate & Brass-Cornered Relic Hover Plaque (mirrors EffigyInspectionPlaque, anchored right) */}
                   {item && (
                     <div
                       data-relic-tooltip="true"
-                      className="pointer-events-none opacity-0 translate-x-1.5 group-hover/relic:opacity-100 group-hover/relic:translate-x-0 group-focus-within/relic:opacity-100 group-focus-within/relic:translate-x-0 transition-all duration-150 absolute right-full mr-3.5 top-1/2 -translate-y-1/2 z-[95] w-56 text-left"
+                      className="pointer-events-none opacity-0 -translate-x-1.5 group-hover/relic:opacity-100 group-hover/relic:translate-x-0 group-focus-within/relic:opacity-100 group-focus-within/relic:translate-x-0 transition-all duration-150 absolute left-full ml-3 top-1/2 -translate-y-1/2 z-[95] w-[196px] text-left"
                       style={{
                         filter: 'drop-shadow(0 0 14px rgba(180,126,56,0.28)) drop-shadow(0 16px 28px rgba(0,0,0,0.96))',
                       }}
                     >
-                      {/* Right-Pointing Forged Brass Anchor Beak */}
+                      {/* Left-Pointing Forged Brass Anchor Beak */}
                       <svg
                         viewBox="0 0 10 18"
-                        className="pointer-events-none absolute -right-[8px] top-1/2 -translate-y-1/2 w-[10px] h-[18px] z-20 overflow-visible"
+                        className="pointer-events-none absolute -left-[8px] top-1/2 -translate-y-1/2 w-[10px] h-[18px] z-20 overflow-visible"
                         aria-hidden="true"
                       >
-                        <polygon points="10,9 1,1 1,17" fill="#120c0b" stroke="#c89d58" strokeWidth="1.2" />
-                        <circle cx="3.8" cy="9" r="1.2" fill="#e5c17b" />
+                        <polygon points="0,9 9,1 9,17" fill="#120c0b" stroke="#c89d58" strokeWidth="1.2" />
+                        <circle cx="6.2" cy="9" r="1.2" fill="#e5c17b" />
                       </svg>
 
                       <div className="relative px-3.5 py-3">
