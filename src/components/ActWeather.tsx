@@ -5,6 +5,7 @@ interface ActWeatherProps {
   posClass: string;
   keyPrefix: string;
   boss?: boolean;
+  lite?: boolean;
 }
 
 const hash = (n: number, a: number, b: number, c: number) =>
@@ -226,7 +227,7 @@ const renderLayer = (l: Layer, key: string) => (
   <div key={key} className={'wx ' + (l.desk ? 'wx-desk ' : '') + l.cls} style={{ background: l.bg, animation: l.anim }} />
 );
 
-export const ActWeather = React.memo<ActWeatherProps>(({ act, posClass, keyPrefix, boss }) => {
+export const ActWeather = React.memo<ActWeatherProps>(({ act, posClass, keyPrefix, boss, lite = false }) => {
   const weatherAct = Math.min(4, Math.max(1, act));
   const rainDrops = weatherAct === 3 ? RAIN_ACT_3 : weatherAct === 2 ? RAIN_ACT_2 : null;
   const rainWind = weatherAct === 3 ? RAIN_WIND[3] : RAIN_WIND[2];
@@ -234,9 +235,14 @@ export const ActWeather = React.memo<ActWeatherProps>(({ act, posClass, keyPrefi
   const cloudBanks = weatherAct === 3 ? CLOUD_BANKS[3] : weatherAct === 2 || bossAct1 ? CLOUD_BANKS[2] : null;
   const hasLightning = weatherAct === 3;
   const hasFire = weatherAct === 4;
+  const fireSmokeLayers = lite ? FIRE_SMOKE.slice(0, 1) : FIRE_SMOKE;
+  const emberList = lite ? EMBERS.slice(0, 10) : EMBERS;
 
   return (
-    <div className={'pointer-events-none ' + posClass + ' overflow-hidden select-none'}>
+    <div
+      className={'pointer-events-none ' + posClass + ' overflow-hidden select-none'}
+      style={{ contain: 'strict' }}
+    >
       {weatherAct === 1 && (bossAct1 ? MIST_ACT_1_BOSS : MIST_ACT_1).map((l, n) => renderLayer(l, 'mist-' + n))}
 
       {cloudBanks && cloudBanks.map((l, n) => renderLayer(l, 'cloud-' + n))}
@@ -292,27 +298,39 @@ export const ActWeather = React.memo<ActWeatherProps>(({ act, posClass, keyPrefi
             }}
           />
           <div
-            className="wx wx-blend absolute inset-x-0 bottom-0 h-[78%] origin-bottom"
+            className={lite ? 'absolute inset-x-0 bottom-0 h-[78%] opacity-60' : 'wx wx-blend absolute inset-x-0 bottom-0 h-[78%] origin-bottom'}
             style={{
               background:
                 'radial-gradient(ellipse 95% 75% at 50% 100%, rgba(249,115,22,0.56) 0%, rgba(220,38,38,0.34) 38%, rgba(153,27,27,0.12) 64%, transparent 88%)',
-              animation: 'weatherFireGlow 4.8s ease-in-out infinite',
+              animation: lite ? undefined : 'weatherFireGlow 4.8s ease-in-out infinite',
             }}
           />
-          <div
-            className="wx wx-blend absolute inset-x-[10%] bottom-0 h-[46%] origin-bottom"
-            style={{
-              background:
-                'radial-gradient(ellipse 50% 95% at 50% 100%, rgba(253,186,116,0.46) 0%, rgba(249,115,22,0.24) 46%, transparent 82%)',
-              animation: 'weatherFireFlicker 2.7s ease-in-out -0.9s infinite',
-            }}
-          />
-          {FIRE_SMOKE.map((l, n) => renderLayer(l, 'smoke-' + n))}
-          {EMBERS.map((e) => (
+          {!lite && (
+            <div
+              className="wx wx-blend absolute inset-x-[10%] bottom-0 h-[46%] origin-bottom"
+              style={{
+                background:
+                  'radial-gradient(ellipse 50% 95% at 50% 100%, rgba(253,186,116,0.46) 0%, rgba(249,115,22,0.24) 46%, transparent 82%)',
+                animation: 'weatherFireFlicker 2.7s ease-in-out -0.9s infinite',
+              }}
+            />
+          )}
+          {fireSmokeLayers.map((l, n) =>
+            lite ? (
+              <div
+                key={'smoke-' + n}
+                className={l.cls + ' opacity-20'}
+                style={{ background: l.bg }}
+              />
+            ) : (
+              renderLayer(l, 'smoke-' + n)
+            )
+          )}
+          {emberList.map((e) => (
             <span
               key={keyPrefix + '-ember-' + e.i}
               className={'wx wx-particle wx-ember absolute -bottom-3 rounded-full' + (e.i >= 20 ? ' wx-desk' : '')}
-              style={e.style}
+              style={{ ...e.style, willChange: 'transform, opacity' }}
             />
           ))}
         </>

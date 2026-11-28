@@ -467,9 +467,9 @@ export default function App() {
     return () => window.removeEventListener('resize', updateScale);
   }, [updateScale]);
 
-  // Unified Desktop & Mobile 1-Second Hold-to-Drag State for Battle Hand -> Board Lanes
-  const BATTLE_HOLD_TO_DRAG_MS = 1000;
-  const BATTLE_HOLD_CHARGE_SHOW_MS = 150;
+  // Unified Desktop & Mobile Hold-to-Drag State for Battle Hand -> Board Lanes
+  const BATTLE_HOLD_TO_DRAG_MS = 550;
+  const BATTLE_HOLD_CHARGE_SHOW_MS = 120;
   const BATTLE_HOLD_MOVE_TOLERANCE_PX = 14;
   const [battleDrag, setBattleDrag] = useState<{
     cardIndex: number;
@@ -478,6 +478,7 @@ export default function App() {
     y: number;
     isTouch: boolean;
     hoveredLane: number | null;
+    markedLanes: number[];
   } | null>(null);
   const [battleHold, setBattleHold] = useState<{
     cardIndex: number;
@@ -492,6 +493,7 @@ export default function App() {
     y: number;
     isTouch: boolean;
     hoveredLane: number | null;
+    markedLanes: number[];
   } | null>(null);
   const pendingBattleDragRef = useRef<{
     pointerId: number;
@@ -507,6 +509,18 @@ export default function App() {
   } | null>(null);
   const suppressBattleClickRef = useRef<boolean>(false);
   const handlePlayerSlotClickRef = useRef<(laneIndex: number, specificHandIndex?: number) => void>(() => {});
+  const handleBatchDragSacrificeRef = useRef<(cardIndex: number, markedLanes: number[], dropLane: number, summonAfter: boolean) => void>(() => {});
+  const battleDragSnapshotRef = useRef<{
+    playerBoard: (CardDef | null)[];
+    blood: number;
+    bones: number;
+    sacrificedUnkillableCardIds: string[];
+  }>({
+    playerBoard: [null, null, null, null],
+    blood: 0,
+    bones: 0,
+    sacrificedUnkillableCardIds: [],
+  });
 
   const [phase, setPhase] = useState<GamePhase>('DRAW');
   const [turnNumber, setTurnNumber] = useState<number>(1);
@@ -556,6 +570,7 @@ export default function App() {
     return 0.5;
   });
   const [bossPhase, setBossPhase] = useState<number>(1);
+  const [bossPhaseBreaking, setBossPhaseBreaking] = useState<number | null>(null);
   const [bossTotem, setBossTotem] = useState<{ class: Tribe; sigil: string } | null>(null);
   const [hasDefeatedWeaver, setHasDefeatedWeaver] = useState<boolean>(false);
   const [woodcarverClasses, setWoodcarverClasses] = useState<Tribe[]>([]);
@@ -969,6 +984,7 @@ export default function App() {
   const [destroyedCard, setDestroyedCard] = useState<{ isPlayer: boolean; lane: number } | null>(null);
   const [incineratingLane, setIncineratingLane] = useState<number | null>(null);
   const [sacrificingLane, setSacrificingLane] = useState<number | null>(null);
+  const [sacrificingLanes, setSacrificingLanes] = useState<number[]>([]);
   const [hpFlashingCard, setHpFlashingCard] = useState<{ isPlayer: boolean; lane: number } | null>(null);
   const [jitteringCard, setJitteringCard] = useState<{ isPlayer: boolean; lane: number } | null>(null);
   const [droppingQueueLane, setDroppingQueueLane] = useState<number | null>(null);
@@ -2168,7 +2184,7 @@ export default function App() {
       }
 
       // Ensure drag-to-sacrifice also anchors selection & undo backup cleanly
-      if (selectedHandIndex === null) {
+      if (selectedHandIndex !== activeHandIndex) {
         setSelectedHandIndex(activeHandIndex);
       }
       if (!backupState) {
@@ -2525,7 +2541,430 @@ export default function App() {
 
   handlePlayerSlotClickRef.current = handlePlayerSlotClick;
 
-  // --- Unified 1-Second Hold-to-Drag Engine for Battle Hand -> Player Board Slots ---
+  // Keep fresh battle snapshot in ref for synchronous drag hit-testing & marking
+  battleDragSnapshotRef.current = {
+    playerBoard,
+    blood,
+    bones,
+    sacrificedUnkillableCardIds,
+  };
+
+  const isBoardCardSacrificable = useCallback((c: CardDef | null, sacrificedIds: string[]): boolean => {
+    if (!c) return false;
+    const isWorthyToken = (c.name === 'Chime' || c.name === 'Dam') && c.sigils.includes('Worthy Sacrifice');
+    if (c.unsacrificable && !isWorthyToken) return false;
+    const key = c.id || c.name || '';
+    if (key && sacrificedIds.includes(key)) return false;
+    return true;
+  }, []);
+
+  const handleBatchDragSacrificeAndSummon = useCallback(async (
+    cardIndex: number,
+    markedLanes: number[],
+    dropLane: number,
+    summonAfter: boolean
+  ) => {
+    if (phase !== 'PLAY' || sacrificingLane !== null || sacrificingLanes.length > 0) return;
+    const cardToPlay = hand[cardIndex];
+    if (!cardToPlay) return;
+
+    const reqBlood = cardToPlay.cost || 0;
+    const reqBones = cardToPlay.boneCost || 0;
+
+    // Validate marked lanes against current board
+    const validMarked: number[] = [];
+    const seenIds = new Set<string>(sacrificedUnkillableCardIds);
+    for (const l of markedLanes) {
+      const c = playerBoard[l];
+      if (!c) continue;
+      if (!isBoardCardSacrificable(c, Array.from(seenIds))) continue;
+      const key = c.id || c.name || '';
+      if (key) seenIds.add(key);
+      validMarked.push(l);
+    }
+
+    if (validMarked.length === 0) {
+      handlePlayerSlotClickRef.current(dropLane, cardIndex);
+      return;
+    }
+
+    // Anchor selection & undo backup if partial sacrifice only
+    if (!summonAfter) {
+      if (selectedHandIndex !== cardIndex) {
+        setSelectedHandIndex(cardIndex);
+      }
+      if (!backupState) {
+        setBackupState({
+          playerBoard: JSON.parse(JSON.stringify(playerBoard)),
+          blood,
+          bones,
+          hand: JSON.parse(JSON.stringify(hand)),
+          morselStats: { ...morselStats }
+        });
+      }
+    }
+
+    triggerSfx('sacrifice');
+
+    let gainedBlood = 0;
+    let gainedBones = 0;
+    let batchMorselAtk = 0;
+    let batchMorselHp = 0;
+    let batchOuroborosInc = 0;
+    let runningCatSacs = catSacrifices;
+    const nextUnkillableIds = [...sacrificedUnkillableCardIds];
+    const returnedToHand: CardDef[] = [];
+    const returnedToDeck: CardDef[] = [];
+    const vacatingLanes: number[] = [];
+    const updatedBoard = [...playerBoard];
+    const anubisMasterIds: string[] = [];
+
+    for (const laneIdx of validMarked) {
+      const existingCard = updatedBoard[laneIdx];
+      if (!existingCard) continue;
+
+      if (isCardNamed(existingCard.name, 'Ouroboros')) {
+        batchOuroborosInc += 1;
+        addLog("Ouroboros was sacrificed! Its eternal form grows stronger (+1/+1).");
+      }
+
+      if (existingCard.sigils.includes('Morsel')) {
+        batchMorselAtk += existingCard.attack || 0;
+        batchMorselHp += existingCard.health || 0;
+        addLog(`Sacrificed ${getCardDisplayName(existingCard.name)}! Morsel buffs (+${existingCard.attack || 0}/+${existingCard.health || 0}) ready for next creature.`);
+      }
+
+      const bloodYield = existingCard.sigils.includes('Worthy Sacrifice') ? 3 : 1;
+      const boneYield = existingCard.sigils.includes('Bone King') ? 4 : 1;
+      gainedBlood += bloodYield;
+      gainedBones += boneYield;
+      addLog(`Sacrificed ${getCardDisplayName(existingCard.name)}. Gained ${bloodYield} Blood and ${boneYield} Bone(s).`);
+
+      const cardIdentifier = existingCard.id || existingCard.name || '';
+      let catAscended = false;
+      if (isCardNamed(existingCard.name, 'Cat')) {
+        const CAT_ASCENSION_SACRIFICES = 9;
+        runningCatSacs += 1;
+        if (runningCatSacs >= CAT_ASCENSION_SACRIFICES && ALL_CARD_LOOKUP['Anubis']) {
+          catAscended = true;
+          const catBase = ALL_CARD_LOOKUP['Cat'];
+          const anubisBase = ALL_CARD_LOOKUP['Anubis'];
+          const buildAnubis = (src: CardDef): CardDef => {
+            const evolved = cloneCard(anubisBase, ouroborosBuffs + batchOuroborosInc);
+            evolved.id = src.id;
+            if ((src as any).masterId) (evolved as any).masterId = (src as any).masterId;
+            evolved.attack = (anubisBase.attack || 0) + Math.max(0, (src.attack || 0) - (catBase?.attack || 0));
+            evolved.health = (anubisBase.health || 0) + Math.max(0, (src.health || 0) - (catBase?.health || 0));
+            if (src.isGoobertClone) evolved.isGoobertClone = true;
+            if (src.isMycologistCombined) evolved.isMycologistCombined = true;
+            evolved.sigils = Array.from(new Set([...(anubisBase.sigils || []), ...(src.sigils || []), 'Many Lives']));
+            (evolved as any).hasEvolved = true;
+            return evolved;
+          };
+          const targetMasterId = (existingCard as any).masterId || existingCard.id;
+          if (targetMasterId) anubisMasterIds.push(targetMasterId);
+          if (existingCard.sigils.includes('Many Lives')) {
+            if (cardIdentifier) nextUnkillableIds.push(cardIdentifier);
+            updatedBoard[laneIdx] = applyPlayerTotem(buildAnubis(existingCard), activeTotem);
+            spawnSigilBadge(true, laneIdx, 'ANUBIS', 'gold');
+            addLog("Cat's nine lives are spent—it ascends into Anubis and retains Many Lives!");
+            continue;
+          }
+        }
+      }
+
+      if (existingCard.sigils.includes('Many Lives') && !catAscended) {
+        if (cardIdentifier) nextUnkillableIds.push(cardIdentifier);
+        if (isCardNamed(existingCard.name, 'Experiment')) {
+          const nextTransformed = !existingCard.isTransformed;
+          if (nextTransformed) {
+            const hadAirborne = (existingCard.sigils || []).includes('Airborne');
+            updatedBoard[laneIdx] = {
+              ...existingCard,
+              isTransformed: true,
+              attack: (existingCard.attack || 0) + 2,
+              sigils: hadAirborne ? existingCard.sigils : [...(existingCard.sigils || []), 'Airborne'],
+              experimentGrantedAirborne: !hadAirborne,
+            };
+          } else {
+            const nextSigils = existingCard.experimentGrantedAirborne
+              ? (existingCard.sigils || []).filter(s => s !== 'Airborne')
+              : (existingCard.sigils || []);
+            updatedBoard[laneIdx] = {
+              ...existingCard,
+              isTransformed: false,
+              attack: Math.max(0, (existingCard.attack || 0) - 2),
+              sigils: nextSigils,
+              experimentGrantedAirborne: false,
+            };
+          }
+          addLog(
+            nextTransformed
+              ? `${getCardDisplayName(existingCard.name)} convulses under the knife—sprouting wings (+2 ATK, Airborne)!`
+              : `${getCardDisplayName(existingCard.name)} collapses back into its docile form (-2 ATK, lost Airborne).`
+          );
+        } else {
+          addLog(`${getCardDisplayName(existingCard.name)} was sacrificed but remains on the board thanks to Many Lives!`);
+        }
+        continue;
+      }
+
+      vacatingLanes.push(laneIdx);
+      updatedBoard[laneIdx] = null;
+
+      if (existingCard.sigils.includes('Unkillable')) {
+        if (cardIdentifier) nextUnkillableIds.push(cardIdentifier);
+        const masterCard = masterDeck.find(c => c.id === existingCard.id);
+        const returned = cloneCard(masterCard || existingCard, ouroborosBuffs + batchOuroborosInc);
+        if (isCardNamed(existingCard.name, 'Ouroboros')) {
+          returned.attack = (existingCard.attack || 0) + 1;
+          returned.health = (existingCard.health || 0) + 1;
+        }
+        returnedToHand.push(applyPlayerTotem(transformAmorphous(returned), activeTotem));
+        addLog(`${getCardDisplayName(existingCard.name)} returned to hand (Unkillable)!`);
+      } else if (existingCard.sigils.includes('Pack-Animal')) {
+        const masterCard = masterDeck.find(c => c.id === existingCard.id);
+        const returned = cloneCard(masterCard || existingCard, ouroborosBuffs + batchOuroborosInc);
+        returned.attack = Math.max(returned.attack || 0, existingCard.attack || 0);
+        returned.health = Math.max(returned.health || 0, existingCard.health || 0);
+        if (isCardNamed(existingCard.name, 'Ouroboros')) {
+          returned.attack = (existingCard.attack || 0) + 1;
+          returned.health = (existingCard.health || 0) + 1;
+        }
+        const baseSigils = masterCard?.sigils || existingCard.sigils.filter(s => s !== activeTotem?.body);
+        returned.sigils = Array.from(new Set(baseSigils));
+        returnedToDeck.push(transformAmorphous(returned));
+        addLog(`${getCardDisplayName(existingCard.name)} returned to the bottom of your deck (Pack-Animal)!`);
+      }
+    }
+
+    if (batchOuroborosInc > 0) {
+      setOuroborosBuffs(prev => prev + batchOuroborosInc);
+      setMasterDeck(prev => prev.map(c =>
+        isCardNamed(c.name, 'Ouroboros')
+          ? { ...c, attack: (c.attack || 0) + batchOuroborosInc, health: (c.health || 0) + batchOuroborosInc }
+          : c
+      ));
+    }
+    if (runningCatSacs !== catSacrifices) {
+      setCatSacrifices(runningCatSacs);
+    }
+    if (anubisMasterIds.length > 0 && ALL_CARD_LOOKUP['Anubis']) {
+      const catBase = ALL_CARD_LOOKUP['Cat'];
+      const anubisBase = ALL_CARD_LOOKUP['Anubis'];
+      setMasterDeck(prev => prev.map(c => {
+        const mid = (c as any).masterId || c.id;
+        if (mid && anubisMasterIds.includes(mid) && isCardNamed(c.name, 'Cat')) {
+          const evolved = cloneCard(anubisBase, ouroborosBuffs + batchOuroborosInc);
+          evolved.id = c.id;
+          if ((c as any).masterId) (evolved as any).masterId = (c as any).masterId;
+          evolved.attack = (anubisBase.attack || 0) + Math.max(0, (c.attack || 0) - (catBase?.attack || 0));
+          evolved.health = (anubisBase.health || 0) + Math.max(0, (c.health || 0) - (catBase?.health || 0));
+          if (c.isGoobertClone) evolved.isGoobertClone = true;
+          if (c.isMycologistCombined) evolved.isMycologistCombined = true;
+          evolved.sigils = Array.from(new Set([...(anubisBase.sigils || []), ...(c.sigils || []), 'Many Lives']));
+          (evolved as any).hasEvolved = true;
+          return evolved;
+        }
+        return c;
+      }));
+    }
+
+    setRunStats(prev => ({
+      ...prev,
+      cardsSacrificed: prev.cardsSacrificed + validMarked.length,
+    }));
+
+    if (isTutorialDuel && !tutorialSacrificeTriggered) {
+      setTutorialSacrificeTriggered(true);
+      setDialogueTotalSteps(2);
+      setBossState(prev => ({
+        ...prev,
+        activeDialogue: "Bones build up from every one of your creatures felled…",
+      }));
+      setDialogueQueue(["Commit to your actions."]);
+    }
+
+    // Play simultaneous collapse animation on all vacating lanes
+    if (vacatingLanes.length > 0) {
+      setSacrificingLanes(vacatingLanes);
+      await new Promise(res => setTimeout(res, 220));
+      setSacrificingLanes([]);
+    }
+
+    if (returnedToDeck.length > 0) {
+      setDeck(prev => [...returnedToDeck, ...prev]);
+    }
+
+    const totalBloodAfter = blood + gainedBlood;
+    const totalBonesAfter = bones + gainedBones;
+    const canSummonNow = summonAfter && totalBloodAfter >= reqBlood && totalBonesAfter >= reqBones && !updatedBoard[dropLane];
+
+    if (!canSummonNow) {
+      setBlood(totalBloodAfter);
+      setBones(totalBonesAfter);
+      setPlayerBoard(updatedBoard);
+      if (batchMorselAtk > 0 || batchMorselHp > 0) {
+        setMorselStats(prev => ({
+          attack: prev.attack + batchMorselAtk,
+          health: prev.health + batchMorselHp,
+        }));
+      }
+      setSacrificedUnkillableCardIds(nextUnkillableIds);
+      if (returnedToHand.length > 0) {
+        setHand(prev => [...prev, ...returnedToHand]);
+      }
+      return;
+    }
+
+    // Summon immediately into dropLane after completing all marked sacrifices!
+    setBlood(0);
+    setBones(Math.max(0, totalBonesAfter - reqBones));
+    if (reqBones > 0) {
+      triggerBoneShake();
+    }
+
+    const playedCard = cloneCard(cardToPlay, ouroborosBuffs + batchOuroborosInc);
+    if (!playedCard.id) playedCard.id = `card-${Date.now()}-${Math.random()}`;
+    (playedCard as any).masterId = (cardToPlay as any).masterId || cardToPlay.id;
+    triggerSummonWipe(playedCard.id);
+
+    if (playedCard.name.startsWith("Red ")) {
+      playedCard.wasPlayedThisDuel = true;
+      setMasterDeck(prev => prev.map(c =>
+        (c.id === cardToPlay.id || c.name === cardToPlay.name)
+          ? { ...c, wasPlayedThisDuel: true }
+          : c
+      ));
+    }
+
+    const totalMorselAtk = morselStats.attack + batchMorselAtk;
+    const totalMorselHp = morselStats.health + batchMorselHp;
+    if (totalMorselAtk > 0 || totalMorselHp > 0) {
+      playedCard.attack = (playedCard.attack || 0) + totalMorselAtk;
+      playedCard.health = (playedCard.health || 0) + totalMorselHp;
+      spawnSigilBadge(true, dropLane, `MORSEL +${totalMorselAtk}/+${totalMorselHp}`, 'emerald');
+      addLog(`${getCardDisplayName(playedCard.name)} consumed the Morsel, gaining +${totalMorselAtk}/+${totalMorselHp}!`);
+      setMorselStats({ attack: 0, health: 0 });
+    }
+
+    if (activeTotem.head && activeTotem.body && cardMatchesTribe(playedCard, activeTotem.head)) {
+      spawnSigilBadge(true, dropLane, `EFFIGY: ${activeTotem.body.toUpperCase()}`, 'violet');
+    }
+
+    updatedBoard[dropLane] = playedCard;
+
+    // Adjacent token builders (Demon Spawn / Dam Builder)
+    if (playedCard.sigils.includes('Demon Spawn')) {
+      const extraSigils = playedCard.sigils.filter(s => s !== 'Demon Spawn');
+      const createChime = (variant: 1 | 2) => {
+        const chime = cloneCard(TOKEN_CHIME);
+        chime.artUrl = `${import.meta.env.BASE_URL || './'}assets/cardart/chime${variant}.png`;
+        chime.id = `chime-${Date.now()}-${Math.random()}`;
+        extraSigils.forEach(s => { if (!chime.sigils.includes(s)) chime.sigils.push(s); });
+        triggerSummonWipe(chime.id);
+        return applyPlayerTotem(chime, activeTotem);
+      };
+      if (dropLane > 0 && !updatedBoard[dropLane - 1]) updatedBoard[dropLane - 1] = createChime(1);
+      if (dropLane < 3 && !updatedBoard[dropLane + 1]) updatedBoard[dropLane + 1] = createChime(2);
+      addLog(`Chimes sounded, materializing in adjacent spaces!${extraSigils.length > 0 ? ` (Inherited [${extraSigils.join(', ')}])` : ''}`);
+    }
+    if (playedCard.sigils.includes('Dam Builder')) {
+      const extraSigils = playedCard.sigils.filter(s => s !== 'Dam Builder');
+      const createDam = () => {
+        const dam = cloneCard(TOKEN_DAM);
+        dam.id = `dam-${Date.now()}-${Math.random()}`;
+        extraSigils.forEach(s => { if (!dam.sigils.includes(s)) dam.sigils.push(s); });
+        triggerSummonWipe(dam.id);
+        return applyPlayerTotem(dam, activeTotem);
+      };
+      if (dropLane > 0 && !updatedBoard[dropLane - 1]) updatedBoard[dropLane - 1] = createDam();
+      if (dropLane < 3 && !updatedBoard[dropLane + 1]) updatedBoard[dropLane + 1] = createDam();
+      addLog(`Dams constructed in adjacent spaces!${extraSigils.length > 0 ? ` (Inherited [${extraSigils.join(', ')}])` : ''}`);
+    }
+
+    setPlayerBoard(updatedBoard);
+
+    const extraHandAdds: CardDef[] = [...returnedToHand];
+    if (playedCard.sigils.includes('Fecundity')) {
+      const fecundityCopy = cloneCard(playedCard, ouroborosBuffs + batchOuroborosInc);
+      fecundityCopy.sigils = fecundityCopy.sigils.filter(s => s !== 'Fecundity');
+      extraHandAdds.push(applyPlayerTotem(fecundityCopy, activeTotem));
+      addLog(`${getCardDisplayName(playedCard.name)} duplicated into your hand!`);
+    }
+    if (playedCard.sigils.includes('Rabbit Hole')) {
+      const extraSigils = playedCard.sigils.filter(s => s !== 'Rabbit Hole');
+      const rabbit = cloneCard(TOKEN_RABBIT);
+      extraSigils.forEach(s => { if (!rabbit.sigils.includes(s)) rabbit.sigils.push(s); });
+      extraHandAdds.push(applyPlayerTotem(rabbit, activeTotem));
+      addLog(`A Rabbit emerged from the Warren into your hand!${extraSigils.length > 0 ? ` (Inherited [${extraSigils.join(', ')}])` : ''}`);
+    }
+    if (playedCard.sigils.includes('Ant Spawner')) {
+      const ant = cloneCard(ALL_CARD_LOOKUP['Worker Ant']);
+      extraHandAdds.push(applyPlayerTotem(ant, activeTotem));
+      addLog("A Worker Ant scurried into your hand!");
+    }
+
+    setHand(prev => [...prev.filter((_, idx) => idx !== cardIndex), ...extraHandAdds]);
+    setSelectedHandIndex(null);
+    setBackupState(null);
+    setSacrificedUnkillableCardIds([]);
+    triggerSfx('play');
+    addLog(`Played ${getCardDisplayName(playedCard.name)} in lane ${dropLane + 1}.`);
+
+    if (!enemyBoard[dropLane]) {
+      const guardianIdx = enemyBoard.findIndex(c => c?.sigils.includes('Guardian'));
+      if (guardianIdx !== -1) {
+        const gCard = enemyBoard[guardianIdx];
+        if (gCard) {
+          const cardId = gCard.id || `guardian-${guardianIdx}-${Date.now()}`;
+          gCard.id = cardId;
+          await triggerLateralMove(cardId, dropLane - guardianIdx);
+          setEnemyBoard(prev => {
+            const nextBoard = [...prev];
+            nextBoard[dropLane] = gCard;
+            nextBoard[guardianIdx] = null;
+            return nextBoard;
+          });
+          addLog(`Enemy ${getCardDisplayName(gCard.name)} leaped to guard lane ${dropLane + 1}!`);
+        }
+      }
+    }
+    if (playedCard.sigils.includes('Hoarder')) {
+      if (deck.length > 0) {
+        setScreen('EVENT_HOARDER_SEARCH');
+      } else {
+        addLog(`Your deck is empty. ${getCardDisplayName(playedCard.name)} found nothing.`);
+      }
+    }
+  }, [
+    phase,
+    sacrificingLane,
+    sacrificingLanes.length,
+    hand,
+    playerBoard,
+    enemyBoard,
+    blood,
+    bones,
+    deck.length,
+    selectedHandIndex,
+    backupState,
+    sacrificedUnkillableCardIds,
+    ouroborosBuffs,
+    catSacrifices,
+    masterDeck,
+    activeTotem,
+    morselStats,
+    isTutorialDuel,
+    tutorialSacrificeTriggered,
+    isBoardCardSacrificable,
+    addLog,
+    triggerSfx,
+  ]);
+
+  handleBatchDragSacrificeRef.current = handleBatchDragSacrificeAndSummon;
+
+  // --- Unified Hold-to-Drag Engine for Battle Hand -> Player Board Slots (with Multi-Sacrifice Sweep) ---
   const clearPendingBattleDrag = useCallback(() => {
     const pending = pendingBattleDragRef.current;
     if (pending) {
@@ -2536,13 +2975,12 @@ export default function App() {
     setBattleHold(null);
   }, []);
 
-  const findHoveredBattleLane = useCallback((clientX: number, clientY: number): number | null => {
+  const findPointerBattleLane = useCallback((clientX: number, clientY: number): number | null => {
     const nodes = document.querySelectorAll<HTMLElement>('[data-battle-drop-lane]');
     const pad = 22;
     let bestLane: number | null = null;
     let bestDist = Infinity;
     nodes.forEach((el) => {
-      if (el.getAttribute('data-battle-drop-enabled') === 'false') return;
       const laneAttr = el.getAttribute('data-battle-drop-lane');
       if (laneAttr === null) return;
       const laneIdx = Number(laneAttr);
@@ -2567,13 +3005,64 @@ export default function App() {
     return bestLane;
   }, []);
 
+  const evaluateDragOverLane = useCallback((
+    card: CardDef,
+    currentMarked: number[],
+    rawLane: number | null
+  ): { nextMarked: number[]; validHoveredLane: number | null; newlyMarked: boolean } => {
+    const snap = battleDragSnapshotRef.current;
+    const reqBlood = card.cost || 0;
+    const reqBones = card.boneCost || 0;
+    let nextMarked = currentMarked;
+    let newlyMarked = false;
+
+    const calcMarkedBlood = (lanes: number[]) =>
+      lanes.reduce((sum, l) => sum + (snap.playerBoard[l]?.sigils.includes('Worthy Sacrifice') ? 3 : 1), 0);
+
+    let effectiveBlood = snap.blood + calcMarkedBlood(nextMarked);
+
+    // Automatically mark any swept sacrificable creature while still needing blood
+    if (rawLane !== null && reqBlood > 0 && effectiveBlood < reqBlood) {
+      const targetCard = snap.playerBoard[rawLane];
+      if (
+        targetCard &&
+        !nextMarked.includes(rawLane) &&
+        isBoardCardSacrificable(targetCard, snap.sacrificedUnkillableCardIds)
+      ) {
+        nextMarked = [...nextMarked, rawLane];
+        newlyMarked = true;
+        effectiveBlood = snap.blood + calcMarkedBlood(nextMarked);
+      }
+    }
+
+    if (rawLane === null) {
+      return { nextMarked, validHoveredLane: null, newlyMarked };
+    }
+
+    const slotCard = snap.playerBoard[rawLane];
+    if (effectiveBlood >= reqBlood && snap.bones >= reqBones) {
+      // Ready to summon: can drop on any empty lane OR any marked lane that will vacate (!Many Lives)
+      const willVacate = nextMarked.includes(rawLane) && Boolean(slotCard) && !slotCard!.sigils.includes('Many Lives');
+      const canDropHere = !slotCard || willVacate;
+      return { nextMarked, validHoveredLane: canDropHere ? rawLane : null, newlyMarked };
+    }
+
+    if (reqBlood > 0 && effectiveBlood < reqBlood) {
+      // Still gathering blood: dropping on a marked or sacrificable creature performs partial sacrifice
+      const canSacThis = Boolean(slotCard && (nextMarked.includes(rawLane) || isBoardCardSacrificable(slotCard, snap.sacrificedUnkillableCardIds)));
+      return { nextMarked, validHoveredLane: canSacThis ? rawLane : null, newlyMarked };
+    }
+
+    return { nextMarked, validHoveredLane: null, newlyMarked };
+  }, [isBoardCardSacrificable]);
+
   useEffect(() => {
-    if (screen !== 'DUEL' || phase !== 'PLAY' || sacrificingLane !== null) {
+    if (screen !== 'DUEL' || phase !== 'PLAY' || sacrificingLane !== null || sacrificingLanes.length > 0) {
       clearPendingBattleDrag();
       battleDragRef.current = null;
       setBattleDrag(null);
     }
-  }, [screen, phase, sacrificingLane, clearPendingBattleDrag]);
+  }, [screen, phase, sacrificingLane, sacrificingLanes.length, clearPendingBattleDrag]);
 
   useEffect(() => {
     const onPointerMove = (e: PointerEvent) => {
@@ -2583,8 +3072,22 @@ export default function App() {
       if (active) {
         const hitX = e.clientX;
         const hitY = active.isTouch ? e.clientY - 28 : e.clientY;
-        const hoveredLane = findHoveredBattleLane(hitX, hitY);
-        const next = { ...active, x: e.clientX, y: e.clientY, hoveredLane };
+        const rawLane = findPointerBattleLane(hitX, hitY);
+        const { nextMarked, validHoveredLane, newlyMarked } = evaluateDragOverLane(
+          active.card,
+          active.markedLanes,
+          rawLane
+        );
+        if (newlyMarked) {
+          triggerSfx('draw');
+        }
+        const next = {
+          ...active,
+          x: e.clientX,
+          y: e.clientY,
+          hoveredLane: validHoveredLane,
+          markedLanes: nextMarked,
+        };
         battleDragRef.current = next;
         setBattleDrag(next);
         return;
@@ -2611,13 +3114,32 @@ export default function App() {
       if (active) {
         const hitX = e.clientX;
         const hitY = active.isTouch ? e.clientY - 28 : e.clientY;
-        const dropLane = findHoveredBattleLane(hitX, hitY) ?? active.hoveredLane;
+        const rawLane = findPointerBattleLane(hitX, hitY);
+        const { nextMarked, validHoveredLane } = evaluateDragOverLane(
+          active.card,
+          active.markedLanes,
+          rawLane
+        );
+        const dropLane = validHoveredLane ?? active.hoveredLane;
         suppressBattleClickRef.current = true;
         window.setTimeout(() => {
           suppressBattleClickRef.current = false;
         }, 160);
+
         if (dropLane !== null) {
-          handlePlayerSlotClickRef.current(dropLane, active.cardIndex);
+          if (nextMarked.length > 0) {
+            const snap = battleDragSnapshotRef.current;
+            const reqBlood = active.card.cost || 0;
+            const reqBones = active.card.boneCost || 0;
+            const markedBlood = nextMarked.reduce(
+              (sum, l) => sum + (snap.playerBoard[l]?.sigils.includes('Worthy Sacrifice') ? 3 : 1),
+              0
+            );
+            const summonAfter = snap.blood + markedBlood >= reqBlood && snap.bones >= reqBones;
+            handleBatchDragSacrificeRef.current(active.cardIndex, nextMarked, dropLane, summonAfter);
+          } else {
+            handlePlayerSlotClickRef.current(dropLane, active.cardIndex);
+          }
         }
       }
 
@@ -2636,10 +3158,10 @@ export default function App() {
       window.removeEventListener('pointerup', finishBattleDrag);
       window.removeEventListener('pointercancel', finishBattleDrag);
     };
-  }, [findHoveredBattleLane, clearPendingBattleDrag]);
+  }, [findPointerBattleLane, evaluateDragOverLane, clearPendingBattleDrag, triggerSfx]);
 
   const handleHandCardPointerDown = (e: React.PointerEvent, idx: number) => {
-    if (screen !== 'DUEL' || phase !== 'PLAY' || sacrificingLane !== null) return;
+    if (screen !== 'DUEL' || phase !== 'PLAY' || sacrificingLane !== null || sacrificingLanes.length > 0) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     const card = hand[idx];
     if (!card) return;
@@ -2666,14 +3188,16 @@ export default function App() {
       if (!cur || battleDragRef.current) return;
       setBattleHold(null);
       const hitY = cur.isTouch ? cur.lastY - 28 : cur.lastY;
-      const hoveredLane = findHoveredBattleLane(cur.lastX, hitY);
+      const rawLane = findPointerBattleLane(cur.lastX, hitY);
+      const { nextMarked, validHoveredLane } = evaluateDragOverLane(cur.card, [], rawLane);
       const started = {
         cardIndex: cur.cardIndex,
         card: cur.card,
         x: cur.lastX,
         y: cur.lastY,
         isTouch: cur.isTouch,
-        hoveredLane,
+        hoveredLane: validHoveredLane,
+        markedLanes: nextMarked,
       };
       battleDragRef.current = started;
       setBattleDrag(started);
@@ -2831,6 +3355,8 @@ export default function App() {
         triggerSfx('hit');
 
         if (bossPhase === 1) {
+          setBossPhaseBreaking(1);
+          window.setTimeout(() => setBossPhaseBreaking(null), 900);
           addLog("The Bronze Crucifix radiates blinding radiance! Phase 1 is severed.");
           setScale(0);
 
@@ -2895,6 +3421,8 @@ export default function App() {
           addLog("=== THE BONE LORD: PHASE 2 INITIALIZED ===");
           addLog("Shadow envelops your creatures! Power and health inverted!");
         } else if (bossPhase === 2) {
+          setBossPhaseBreaking(2);
+          window.setTimeout(() => setBossPhaseBreaking(null), 900);
           addLog("The Bronze Crucifix radiates blinding radiance! Phase 2 is severed.");
           setScale(0);
 
@@ -4044,6 +4572,14 @@ export default function App() {
 
         if (matchStatus === 'PHASE_SHIFT' || isBoneLordPhase2Shift) {
           const nextPhase = bossPhase + 1;
+          // Visual pre-transition Boss Phase End indicator: shatter the Boss Phase Seal & fracture arena edges before the transition banner appears
+          setBossPhaseBreaking(bossPhase);
+          setIsBoardRumbling(true);
+          triggerSfx('hit');
+          await sleep(920);
+          setBossPhaseBreaking(null);
+          setIsBoardRumbling(false);
+
           setScale(-permanentScaleDebuff - (activeVowsRef.current.includes('heavier_scale_debt') ? 1 : 0));
           setBossPhase(nextPhase);
           setIsPhaseTransition(true);
@@ -8742,6 +9278,20 @@ export default function App() {
             </div>
           )}
 
+          {/* Pre-Transition Boss Phase-End Arena Fracture Pulse (plays before Phase Transition banner) */}
+          {bossPhaseBreaking !== null && isBossMatch && (
+            <div
+              aria-hidden="true"
+              data-boss-phase-breaking-overlay="true"
+              className="pointer-events-none fixed inset-0 z-[56] animate-boss-phase-edge"
+              style={{
+                background:
+                  'radial-gradient(ellipse at center, transparent 42%, rgba(153, 27, 27, 0.34) 76%, rgba(220, 38, 38, 0.72) 100%)',
+                boxShadow: 'inset 0 0 90px rgba(239, 68, 68, 0.65), inset 0 0 28px rgba(254, 202, 202, 0.35)',
+              }}
+            />
+          )}
+
           {/* Cinematic Boss Phase-Shift Banner (Phase II / Phase III) */}
           {isPhaseTransition && isBossMatch && (() => {
             const isBL = bossState.type === 'BoneLord';
@@ -9007,6 +9557,7 @@ export default function App() {
                       isBoss={isBossMatch}
                       isBoneLord={isBossMatch && bossState.type === 'BoneLord'}
                       bossPhase={bossPhase}
+                      breakingPhase={bossPhaseBreaking}
                     />
                   </div>
 
@@ -9061,20 +9612,25 @@ export default function App() {
                               >
                                 <defs>
                                   <filter id={`${uid}-effigyBlur`} x="-30%" y="-30%" width="160%" height="160%">
-                                    <feGaussianBlur stdDeviation="2.4" />
+                                    <feGaussianBlur stdDeviation="2.2" />
                                   </filter>
-                                  <radialGradient id={`${uid}-effigyCollar`} cx="50%" cy="50%" r="50%">
-                                    <stop offset="70%" stopColor="#1a0f07" stopOpacity="0" />
-                                    <stop offset="92%" stopColor="#5a3b1c" stopOpacity="0.32" />
-                                    <stop offset="100%" stopColor="#3a2410" stopOpacity="0.42" />
+                                  <radialGradient id={`${uid}-effigyHeadPatchFill`} cx="42%" cy="34%" r="72%">
+                                    <stop offset="0%" stopColor="#301d13" />
+                                    <stop offset="62%" stopColor="#1b100b" />
+                                    <stop offset="100%" stopColor="#0f0806" />
+                                  </radialGradient>
+                                  <radialGradient id={`${uid}-effigyTorsoPatchFill`} cx="40%" cy="32%" r="74%">
+                                    <stop offset="0%" stopColor="#4c1518" />
+                                    <stop offset="56%" stopColor="#260a0c" />
+                                    <stop offset="100%" stopColor="#120506" />
                                   </radialGradient>
                                   <clipPath id={`${uid}-effigyCrestClip2`}>
-                                    <circle cx="135" cy="189" r="30" />
+                                    <circle cx="131" cy="187" r="33" />
                                   </clipPath>
-                                  <radialGradient id={`${uid}-effigyBulge`} cx="36%" cy="30%" r="78%">
-                                    <stop offset="0%" stopColor="#fff" stopOpacity="0.3" />
-                                    <stop offset="45%" stopColor="#fff" stopOpacity="0" />
-                                    <stop offset="100%" stopColor="#000" stopOpacity="0.6" />
+                                  <radialGradient id={`${uid}-effigyBulge`} cx="34%" cy="28%" r="78%">
+                                    <stop offset="0%" stopColor="#fff4dc" stopOpacity="0.16" />
+                                    <stop offset="48%" stopColor="#fff" stopOpacity="0" />
+                                    <stop offset="100%" stopColor="#000" stopOpacity="0.52" />
                                   </radialGradient>
                                 </defs>
 
@@ -9087,35 +9643,107 @@ export default function App() {
                                   preserveAspectRatio="none"
                                 />
 
+                                {/* HEAD: Hand-Cut Espresso Felt Tribal Patch */}
+                                {tribeName && (
+                                  <g transform="rotate(-9 104 61)">
+                                    <path
+                                      d="M 104 35 C 122 35 130 45 130 61 C 130 76 120 87 104 91 C 88 87 78 76 78 61 C 78 45 86 35 104 35 Z"
+                                      fill="#000"
+                                      opacity="0.58"
+                                      filter={`url(#${uid}-effigyBlur)`}
+                                    />
+                                    <path
+                                      d="M 104 33 C 122 33 130 43 130 59 C 130 74 120 85 104 89 C 88 85 78 74 78 59 C 78 43 86 33 104 33 Z"
+                                      fill={`url(#${uid}-effigyHeadPatchFill)`}
+                                      stroke="#5e3e24"
+                                      strokeWidth="1.2"
+                                    />
+                                    <path
+                                      d="M 104 33 C 122 33 130 43 130 59 C 130 74 120 85 104 89 C 88 85 78 74 78 59 C 78 43 86 33 104 33 Z"
+                                      fill={`url(#${uid}-effigyBulge)`}
+                                    />
+                                    <path
+                                      d="M 104 36.5 C 119 36.5 126.5 45 126.5 59 C 126.5 72 118 81.5 104 85 C 90 81.5 81.5 72 81.5 59 C 81.5 45 89 36.5 104 36.5 Z"
+                                      fill="none"
+                                      stroke="#d9b46e"
+                                      strokeOpacity="0.82"
+                                      strokeWidth="1.25"
+                                      strokeDasharray="3.4 2.6"
+                                      strokeLinecap="round"
+                                    />
+                                    {[
+                                      [104, 33.5],
+                                      [104, 88.5],
+                                      [78.5, 59],
+                                      [129.5, 59],
+                                    ].map(([sx, sy], i) => (
+                                      <g key={`${uid}-hd-x-${i}`} stroke="#e4c27d" strokeWidth="1.35" strokeLinecap="round" opacity="0.9">
+                                        <line x1={sx - 2.6} y1={sy - 2.6} x2={sx + 2.6} y2={sy + 2.6} />
+                                        <line x1={sx + 2.6} y1={sy - 2.6} x2={sx - 2.6} y2={sy + 2.6} />
+                                      </g>
+                                    ))}
+                                  </g>
+                                )}
+
+                                {/* TORSO: Hand-Sewn Crimson Wool Crest Medallion */}
                                 {sigilName && (
                                   <>
-                                    <g transform="translate(5 2) rotate(-14 130 187)">
-                                      <g transform="translate(130 187) scale(0.9 1) translate(-130 -187)">
-                                        <circle cx="130" cy="189" r="37" fill="#000" opacity="0.4" filter={`url(#${uid}-effigyBlur)`} />
-                                        <circle cx="130" cy="187" r="37" fill={`url(#${uid}-effigyCollar)`} />
+                                    <g transform="translate(3 2) rotate(-11 131 187)">
+                                      <g transform="translate(131 187) scale(0.92 1) translate(-131 -187)">
+                                        <circle cx="131" cy="189.5" r="34" fill="#000" opacity="0.56" filter={`url(#${uid}-effigyBlur)`} />
+                                        <circle
+                                          cx="131"
+                                          cy="187"
+                                          r="33.5"
+                                          fill={`url(#${uid}-effigyTorsoPatchFill)`}
+                                          stroke="#6e2a26"
+                                          strokeWidth="1.3"
+                                        />
+                                        <circle
+                                          cx="131"
+                                          cy="187"
+                                          r="25"
+                                          fill="#120607"
+                                          fillOpacity="0.65"
+                                          stroke="#b88c4c"
+                                          strokeOpacity="0.38"
+                                          strokeWidth="0.85"
+                                        />
                                         <image
                                           href={getSigilArtUrl(sigilName)}
-                                          x="101"
-                                          y="158"
-                                          width="58"
-                                          height="58"
+                                          x="109"
+                                          y="165"
+                                          width="44"
+                                          height="44"
                                           preserveAspectRatio="xMidYMid meet"
-                                          style={{ imageRendering: 'pixelated' }}
+                                          style={{
+                                            imageRendering: 'pixelated',
+                                            filter: 'brightness(1.16) sepia(0.24) contrast(1.08) drop-shadow(0 1px 2px rgba(0,0,0,0.9))',
+                                          }}
                                         />
-                                        <circle cx="130" cy="187" r="37" fill={`url(#${uid}-effigyBulge)`} />
-                                        <g strokeLinecap="round">
-                                          {Array.from({ length: 22 }, (_, i) => {
-                                            const ang = (i / 22) * Math.PI * 2;
-                                            const c = Math.cos(ang);
-                                            const sn = Math.sin(ang);
-                                            return (
-                                              <g key={`${uid}-crest-st-${i}`}>
-                                                <line x1={130 + 27.5 * c + 0.6} y1={187 + 27.5 * sn + 0.8} x2={130 + 37 * c + 0.6} y2={187 + 37 * sn + 0.8} stroke="#000" strokeOpacity="0.28" strokeWidth="1.4" />
-                                                <line x1={130 + 27.5 * c} y1={187 + 27.5 * sn} x2={130 + 37 * c} y2={187 + 37 * sn} stroke="#d8b46c" strokeOpacity="0.9" strokeWidth="1.05" />
-                                              </g>
-                                            );
-                                          })}
-                                        </g>
+                                        <circle cx="131" cy="187" r="33.5" fill={`url(#${uid}-effigyBulge)`} />
+                                        <circle
+                                          cx="131"
+                                          cy="187"
+                                          r="29.8"
+                                          fill="none"
+                                          stroke="#dfbb74"
+                                          strokeOpacity="0.85"
+                                          strokeWidth="1.3"
+                                          strokeDasharray="3.8 3"
+                                          strokeLinecap="round"
+                                        />
+                                        {[0, 90, 180, 270].map((deg) => {
+                                          const rad = (deg * Math.PI) / 180;
+                                          const tx = 131 + Math.cos(rad) * 33.2;
+                                          const ty = 187 + Math.sin(rad) * 33.2;
+                                          return (
+                                            <g key={`${uid}-torso-x-${deg}`} stroke="#e6c582" strokeWidth="1.35" strokeLinecap="round" opacity="0.92">
+                                              <line x1={tx - 2.6} y1={ty - 2.6} x2={tx + 2.6} y2={ty + 2.6} />
+                                              <line x1={tx + 2.6} y1={ty - 2.6} x2={tx - 2.6} y2={ty + 2.6} />
+                                            </g>
+                                          );
+                                        })}
                                       </g>
                                     </g>
                                     <image
@@ -9126,7 +9754,7 @@ export default function App() {
                                       height="347"
                                       preserveAspectRatio="none"
                                       clipPath={`url(#${uid}-effigyCrestClip2)`}
-                                      opacity="0.5"
+                                      opacity="0.24"
                                       style={{ mixBlendMode: 'multiply' }}
                                     />
                                   </>
@@ -9137,20 +9765,18 @@ export default function App() {
                                 <div
                                   className="absolute pointer-events-none flex items-center justify-center"
                                   style={{
-                                    left: '43%',
-                                    top: '18%',
-                                    transform: 'translate(-50%, -50%)',
-                                    WebkitMaskImage: 'repeating-linear-gradient(32deg, #000 0 1.4px, rgba(0,0,0,0.55) 1.4px 2.6px), radial-gradient(ellipse at 46% 44%, #000 56%, rgba(0,0,0,0.3) 100%)',
-                                    maskImage: 'repeating-linear-gradient(32deg, #000 0 1.4px, rgba(0,0,0,0.55) 1.4px 2.6px), radial-gradient(ellipse at 46% 44%, #000 56%, rgba(0,0,0,0.3) 100%)',
-                                    WebkitMaskComposite: 'source-in',
-                                    maskComposite: 'intersect',
+                                    left: '44.3%',
+                                    top: '17.4%',
+                                    width: '21%',
+                                    aspectRatio: '1 / 1',
+                                    transform: 'translate(-50%, -50%) rotate(-9deg)',
                                   }}
                                 >
                                   <div
-                                    className="[&>*]:scale-[1.2]"
-                                    style={{ filter: 'brightness(0.14) sepia(1) saturate(2.4) drop-shadow(-0.5px -0.5px 0.5px rgba(30,16,4,0.85)) drop-shadow(0.5px 0.5px 0.4px rgba(255,236,190,0.4))' }}
+                                    className="w-full h-full flex items-center justify-center [&>svg]:w-full [&>svg]:h-full [&>svg]:text-[#f5dfa8]"
+                                    style={{ filter: 'drop-shadow(0 1px 1.5px rgba(0,0,0,0.95)) drop-shadow(0 0 2px rgba(240,204,132,0.35))' }}
                                   >
-                                    {TRIBE_EMBROIDERY[tribeName as Tribe] || <span className="text-xs">✦</span>}
+                                    {TRIBE_EMBROIDERY[tribeName as Tribe] || <span className="text-[10px]">✦</span>}
                                   </div>
                                 </div>
                               )}
@@ -9605,14 +10231,13 @@ export default function App() {
                                   return (
                                     <div
                                       key={`moon-sigil-${sIdx}`}
-                                      onClick={() => {
-                                        if (typeof setSigilDetailModal === 'function') {
-                                          const desc = (SIGIL_DESCRIPTIONS as Record<string, string>)[sigilName] || '';
-                                          setSigilDetailModal({ name: sigilName, desc });
-                                        }
-                                      }}
-                                      title={sigilName}
-                                      className="w-1/5 flex items-center justify-center cursor-pointer transition-transform hover:scale-125 active:scale-95 select-none"
+                                        onClick={() => {
+                                          if (typeof setSigilDetailModal === 'function') {
+                                            const desc = (SIGIL_DESCRIPTIONS as Record<string, string>)[sigilName] || '';
+                                            setSigilDetailModal({ name: sigilName, desc });
+                                          }
+                                        }}
+                                        className="w-1/5 flex items-center justify-center cursor-pointer transition-transform hover:scale-125 active:scale-95 select-none"
                                     >
                                       {artUrl ? (
                                         <img
@@ -9921,8 +10546,14 @@ export default function App() {
                         : null;
                     const reqBlood = activeSelectedCard?.cost || 0;
                     const reqBones = activeSelectedCard?.boneCost || 0;
-                    const needsSacrifice = Boolean(activeSelectedCard && reqBlood > 0 && blood < reqBlood);
-                    const readyToPlace = Boolean(activeSelectedCard && blood >= reqBlood && bones >= reqBones);
+                    const dragMarkedLanes = battleDrag?.markedLanes || [];
+                    const markedBlood = dragMarkedLanes.reduce(
+                      (sum, l) => sum + (playerBoard[l]?.sigils.includes('Worthy Sacrifice') ? 3 : 1),
+                      0
+                    );
+                    const effectiveBlood = blood + markedBlood;
+                    const needsSacrifice = Boolean(activeSelectedCard && reqBlood > 0 && effectiveBlood < reqBlood);
+                    const readyToPlace = Boolean(activeSelectedCard && effectiveBlood >= reqBlood && bones >= reqBones);
                     const isCardSacrificable = (c: typeof playerBoard[number]) => {
                       if (!c) return false;
                       const isWorthyToken = (c.name === 'Chime' || c.name === 'Dam') && c.sigils.includes('Worthy Sacrifice');
@@ -9931,15 +10562,16 @@ export default function App() {
                       if (key && sacrificedUnkillableCardIds.includes(key)) return false;
                       return true;
                     };
-                    const availableBoardBlood = needsSacrifice
+                    const availableBoardBlood = reqBlood > 0 && blood < reqBlood
                       ? playerBoard.reduce((sum, c) => sum + (isCardSacrificable(c) ? (c!.sigils.includes('Worthy Sacrifice') ? 3 : 1) : 0), 0)
                       : 0;
                     const shortOnBlood = needsSacrifice && blood + availableBoardBlood < reqBlood;
 
-                    const showPlacePrompt = readyToPlace && !hasCompletedFirstRun && duelsCompleted === 0;
+                    const showPlacePrompt = readyToPlace && ((!hasCompletedFirstRun && duelsCompleted === 0) || dragMarkedLanes.length > 0);
                     const showSelectionBanner = Boolean(
                       activeSelectedCard && (needsSacrifice || showPlacePrompt || !readyToPlace)
                     );
+                    const isSacrificeBusy = sacrificingLane !== null || sacrificingLanes.length > 0;
 
                     return (
                       <div className="relative w-full my-1 overflow-visible z-30">
@@ -9960,7 +10592,7 @@ export default function App() {
                                     <span
                                       key={i}
                                       className={`inline-block w-2 h-2 rounded-full border ${
-                                        i < blood
+                                        i < effectiveBlood
                                           ? 'bg-red-500 border-red-300 shadow-[0_0_6px_rgba(239,68,68,0.9)]'
                                           : 'bg-transparent border-red-400/70'
                                       }`}
@@ -9971,13 +10603,17 @@ export default function App() {
                                   {shortOnBlood
                                     ? `Need ${reqBlood} Blood (Only ${blood + availableBoardBlood} Available)`
                                     : battleDrag
-                                      ? `Drop on Creature to Sacrifice (${blood}/${reqBlood} Blood)`
+                                      ? dragMarkedLanes.length > 0
+                                        ? `Marked ${effectiveBlood}/${reqBlood} Blood — Sweep Another Creature`
+                                        : `Sweep Across Creatures to Sacrifice (${effectiveBlood}/${reqBlood} Blood)`
                                       : `Sacrifice ${blood}/${reqBlood} Blood — Click Creatures`}
                                 </span>
                               </div>
                             ) : showPlacePrompt ? (
                               <span className="text-amber-200">
-                                Place {getCardDisplayName(activeSelectedCard.name)} in an Open Lane
+                                {dragMarkedLanes.length > 0
+                                  ? `Blood Ready (${Math.min(effectiveBlood, reqBlood)}/${reqBlood}) — Release to Sacrifice & Summon`
+                                  : `Place ${getCardDisplayName(activeSelectedCard.name)} in an Open Lane`}
                               </span>
                             ) : (
                               <span className="text-[#cfb794]">
@@ -9996,13 +10632,24 @@ export default function App() {
 
                         <div className="flex justify-center items-center gap-2 sm:gap-4 w-full overflow-visible relative">
                           {playerBoard.map((card, idx) => {
-                            const canSacrificeThis = Boolean(needsSacrifice && isCardSacrificable(card) && sacrificingLane === null);
-                            const canPlaceHere = Boolean(readyToPlace && !card && sacrificingLane === null);
-                            const canAcceptDrop = Boolean(battleDrag && (canPlaceHere || canSacrificeThis));
+                            const markedIdx = dragMarkedLanes.indexOf(idx);
+                            const isMarkedForDragSacrifice = markedIdx !== -1;
+                            const willVacateOnDrop = Boolean(
+                              isMarkedForDragSacrifice && card && !card.sigils.includes('Many Lives')
+                            );
+                            const canSacrificeThis = Boolean(
+                              needsSacrifice && !isMarkedForDragSacrifice && isCardSacrificable(card) && !isSacrificeBusy
+                            );
+                            const canPlaceHere = Boolean(
+                              readyToPlace && (!card || willVacateOnDrop) && !isSacrificeBusy
+                            );
+                            const canAcceptDrop = Boolean(
+                              battleDrag && (canPlaceHere || canSacrificeThis || (needsSacrifice && isMarkedForDragSacrifice))
+                            );
                             const isDropHovered = Boolean(canAcceptDrop && battleDrag?.hoveredLane === idx);
                             const isDimmedTarget = Boolean(
-                              (needsSacrifice && !canSacrificeThis && sacrificingLane !== idx) ||
-                              (readyToPlace && Boolean(card))
+                              (needsSacrifice && !canSacrificeThis && !isMarkedForDragSacrifice && sacrificingLane !== idx && !sacrificingLanes.includes(idx)) ||
+                              (readyToPlace && Boolean(card) && !willVacateOnDrop && !isMarkedForDragSacrifice)
                             );
                             const isAttackingThisLane = activeAttacker?.isPlayer === true && activeAttacker?.lane === idx;
                             const isDamagedThisLane = damagedCard?.isPlayer === true && damagedCard?.lane === idx;
@@ -10013,7 +10660,11 @@ export default function App() {
                             const isZeroPowerThisLane = zeroPowerShakingCard?.isPlayer === true && zeroPowerShakingCard?.lane === idx;
                             const isMovingThisLane = Boolean(card?.id && lateralMovements[card.id] !== undefined);
 
-                            const slotStyle = canSacrificeThis
+                            const slotStyle = isMarkedForDragSacrifice
+                              ? canPlaceHere
+                                ? 'border-amber-300 bg-red-950/55 shadow-[inset_0_2px_14px_rgba(0,0,0,0.75),0_0_20px_rgba(239,68,68,0.68)] cursor-pointer'
+                                : 'border-red-400 bg-red-950/55 shadow-[inset_0_2px_14px_rgba(0,0,0,0.75),0_0_18px_rgba(239,68,68,0.7)] cursor-pointer'
+                              : canSacrificeThis
                               ? 'border-red-500/85 bg-red-950/35 hover:bg-red-900/45 hover:border-red-300 shadow-[inset_0_2px_12px_rgba(0,0,0,0.75),0_0_16px_rgba(220,38,38,0.42)] cursor-pointer'
                               : canPlaceHere
                               ? 'border-amber-400/80 bg-amber-950/25 hover:bg-amber-900/35 hover:border-amber-200 shadow-[inset_0_2px_12px_rgba(0,0,0,0.75),0_0_14px_rgba(217,119,6,0.34)] cursor-pointer'
@@ -10032,6 +10683,7 @@ export default function App() {
                                 key={`p-slot-${idx}`}
                                 data-battle-drop-lane={idx}
                                 data-battle-drop-enabled={canAcceptDrop ? 'true' : 'false'}
+                                data-battle-sacrifice-marked={isMarkedForDragSacrifice ? 'true' : 'false'}
                                 onClick={() => handlePlayerSlotClick(idx)}
                                 className={`w-24 sm:w-28 h-36 sm:h-40 shrink-0 rounded-[2px] flex items-center justify-center relative box-border border transition-all duration-150 overflow-visible ${slotStyle} ${dragSlotHighlight} ${
                                   isAttackingThisLane ? 'z-50' : isMovingThisLane ? (card?.sigils?.includes('Hefty') ? 'z-[45]' : 'z-40') : card ? 'z-20' : 'z-0'
@@ -10064,7 +10716,7 @@ export default function App() {
                                 {card ? (
                                   renderCard(card, {
                                     laneIndex: idx,
-                                    isSacrificing: sacrificingLane === idx,
+                                    isSacrificing: sacrificingLane === idx || sacrificingLanes.includes(idx),
                                     isClickable: !isDimmedTarget,
                                     disableHoverScale: true,
                                     isAttacking: isAttackingThisLane,
@@ -10080,7 +10732,16 @@ export default function App() {
                                     isZeroPowerShaking: isZeroPowerThisLane,
                                   })
                                 ) : null}
-                                {canSacrificeThis && card && (
+                                {isMarkedForDragSacrifice && card && (
+                                  <>
+                                    <div className="pointer-events-none absolute inset-0 z-30 rounded-[2px] bg-red-950/45 border-2 border-red-400/90 flex items-center justify-center">
+                                      <span className="px-1.5 py-0.5 rounded-[2px] bg-[#2a0505]/95 border border-red-400/90 text-[#fecaca] font-mono text-[9px] font-bold tracking-[0.15em] uppercase shadow-[0_0_12px_rgba(239,68,68,0.9)]">
+                                        {isDropHovered && willVacateOnDrop ? '† SUMMON HERE' : `† MARKED ${markedIdx + 1}`}
+                                      </span>
+                                    </div>
+                                  </>
+                                )}
+                                {canSacrificeThis && card && !isMarkedForDragSacrifice && (
                                   <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 z-30 pointer-events-none px-1.5 py-0.5 rounded-[2px] bg-[#240606]/95 border border-red-400/80 text-red-100 font-mono text-[8px] sm:text-[9px] tracking-[0.14em] uppercase whitespace-nowrap shadow-[0_2px_8px_rgba(0,0,0,0.85)]">
                                     {card.sigils.includes('Worthy Sacrifice') ? '† +3 BLOOD' : '† SACRIFICE'}
                                   </div>
@@ -10604,24 +11265,58 @@ export default function App() {
     )}
 
     {/* Floating Lifted Ghost Card for Battle Hand -> Board Lane Dragging */}
-    {battleDrag && (
-      <div
-        aria-hidden="true"
-        data-battle-drag-ghost="true"
-        className="fixed z-[230] pointer-events-none select-none will-change-transform"
-        style={{
-          left: `${battleDrag.x}px`,
-          top: `${battleDrag.isTouch ? battleDrag.y - 38 : battleDrag.y}px`,
-          transform: `translate(-50%, -50%) rotate(${battleDrag.hoveredLane !== null ? '0deg' : '-3deg'}) scale(${(Math.max(0.58, Math.min(1.06, currentScaleRef.current || 1))) * (battleDrag.hoveredLane !== null ? 1.03 : 0.96)})`,
-          transition: 'transform 120ms cubic-bezier(0.16, 1, 0.3, 1)',
-          filter: battleDrag.hoveredLane !== null
-            ? 'drop-shadow(0 18px 28px rgba(0,0,0,0.95)) drop-shadow(0 0 22px rgba(244,215,139,0.78))'
-            : 'drop-shadow(0 20px 30px rgba(0,0,0,0.95)) drop-shadow(0 0 14px rgba(220,38,38,0.45))',
-        }}
-      >
-        {renderCard(battleDrag.card, { isClickable: false, disableHoverScale: true })}
-      </div>
-    )}
+    {battleDrag && (() => {
+      const reqBlood = battleDrag.card.cost || 0;
+      const markedBlood = battleDrag.markedLanes.reduce(
+        (sum, l) => sum + (playerBoard[l]?.sigils.includes('Worthy Sacrifice') ? 3 : 1),
+        0
+      );
+      const effBlood = blood + markedBlood;
+      const bloodSatisfied = reqBlood > 0 && effBlood >= reqBlood;
+      return (
+        <div
+          aria-hidden="true"
+          data-battle-drag-ghost="true"
+          className="fixed z-[230] pointer-events-none select-none will-change-transform flex flex-col items-center"
+          style={{
+            left: `${battleDrag.x}px`,
+            top: `${battleDrag.isTouch ? battleDrag.y - 38 : battleDrag.y}px`,
+            transform: `translate(-50%, -50%) rotate(${battleDrag.hoveredLane !== null ? '0deg' : '-3deg'}) scale(${(Math.max(0.58, Math.min(1.06, currentScaleRef.current || 1))) * (battleDrag.hoveredLane !== null ? 1.03 : 0.96)})`,
+            transition: 'transform 120ms cubic-bezier(0.16, 1, 0.3, 1)',
+            filter: battleDrag.hoveredLane !== null
+              ? 'drop-shadow(0 18px 28px rgba(0,0,0,0.95)) drop-shadow(0 0 22px rgba(244,215,139,0.78))'
+              : 'drop-shadow(0 20px 30px rgba(0,0,0,0.95)) drop-shadow(0 0 14px rgba(220,38,38,0.45))',
+          }}
+        >
+          {reqBlood > 0 && (
+            <div
+              className={`mb-1.5 px-2 py-0.5 rounded-[2px] border font-mono text-[9px] font-bold uppercase tracking-[0.14em] whitespace-nowrap flex items-center gap-1.5 shadow-[0_4px_12px_rgba(0,0,0,0.95)] ${
+                bloodSatisfied
+                  ? 'bg-[#1a1308]/95 border-amber-400/90 text-amber-200'
+                  : 'bg-[#200708]/95 border-red-500/85 text-red-200'
+              }`}
+            >
+              <span className="flex items-center gap-1">
+                {Array.from({ length: reqBlood }).map((_, i) => (
+                  <span
+                    key={i}
+                    className={`inline-block w-1.5 h-1.5 rounded-full border ${
+                      i < effBlood
+                        ? bloodSatisfied
+                          ? 'bg-amber-300 border-amber-100 shadow-[0_0_5px_rgba(251,191,36,0.9)]'
+                          : 'bg-red-500 border-red-200 shadow-[0_0_5px_rgba(239,68,68,0.9)]'
+                        : 'bg-transparent border-red-400/75'
+                    }`}
+                  />
+                ))}
+              </span>
+              <span>{bloodSatisfied ? 'READY' : `${effBlood}/${reqBlood} BLOOD`}</span>
+            </div>
+          )}
+          {renderCard(battleDrag.card, { isClickable: false, disableHoverScale: true })}
+        </div>
+      );
+    })()}
 
     {/* Full-Viewport Act Transition Cutscene (mounted outside scaled #game-container for crisp mobile rendering) */}
     {actCutscene !== null && <ActCutscene key={actCutscene} act={actCutscene} onDone={() => setActCutscene(null)} />}

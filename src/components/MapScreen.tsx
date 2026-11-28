@@ -591,6 +591,7 @@ const MapScreen: React.FC<MapScreenProps> = ({
 
   return (
     <div
+      data-map-screen="true"
       className="absolute inset-0 bg-[#09080a] z-50 flex flex-col items-center justify-between px-3 sm:px-5 py-2 sm:py-3 overflow-hidden font-mono select-none animate-fade-up"
       style={bgStyle}
     >
@@ -621,50 +622,51 @@ const MapScreen: React.FC<MapScreenProps> = ({
         }
       `}</style>
 
-      {/* Breathing Lantern / Candlelight Pool */}
+      {/* Breathing Lantern / Candlelight Pool (static in Act 4 where ActWeather drives live firelight) */}
       <div
-        className="pointer-events-none absolute -top-24 -left-20 w-[62vw] h-[62vw] max-w-[780px] max-h-[780px] rounded-full blur-3xl z-[1]"
+        className="pointer-events-none absolute -top-24 -left-20 w-[62vw] h-[62vw] max-w-[780px] max-h-[780px] rounded-full will-change-transform z-[1]"
         style={{
-          background: `radial-gradient(circle, ${ambientPalette.candle} 0%, transparent 68%)`,
-          animation: 'mapCandleBreathe 7.5s ease-in-out infinite',
+          background: `radial-gradient(circle, ${ambientPalette.candle} 0%, transparent 66%)`,
+          animation: mapData.act >= 4 ? undefined : 'mapCandleBreathe 7.5s ease-in-out infinite',
         }}
       />
 
-      {/* Low Incense / Table Mist Wisps */}
+      {/* Low Incense / Table Mist Wisps (static in Act 4 where ActWeather drives live smoke) */}
       <div
-        className="pointer-events-none absolute -bottom-28 -right-24 w-[65vw] h-[42vh] rounded-full blur-3xl z-[1]"
+        className="pointer-events-none absolute -bottom-28 -right-24 w-[65vw] h-[42vh] rounded-full will-change-transform z-[1]"
         style={{
-          background: `radial-gradient(ellipse at center, ${ambientPalette.wisp} 0%, transparent 72%)`,
-          animation: 'mapWispDrift 16s ease-in-out infinite',
+          background: `radial-gradient(ellipse at center, ${ambientPalette.wisp} 0%, transparent 70%)`,
+          animation: mapData.act >= 4 ? undefined : 'mapWispDrift 16s ease-in-out infinite',
         }}
       />
 
-      {/* Slow-Drifting Dust Motes in the Lamp Beam */}
-      <div className="pointer-events-none absolute inset-0 overflow-hidden z-[2]">
-        {dustMotes.map(m => (
-          <span
-            key={m.id}
-            className="absolute rounded-full"
-            style={
-              {
-                left: m.left,
-                top: m.top,
-                width: `${m.size}px`,
-                height: `${m.size}px`,
-                backgroundColor: ambientPalette.mote,
-                boxShadow: `0 0 ${m.size * 3}px ${ambientPalette.mote}`,
-                '--drift-x': m.driftX,
-                '--drift-y': m.driftY,
-                '--mote-op': m.opacity,
-                animation: `mapMoteFloat ${m.duration} ease-in-out ${m.delay} infinite`,
-              } as React.CSSProperties
-            }
-          />
-        ))}
-      </div>
+      {/* Slow-Drifting Dust Motes (skipped in Act 4 where ActWeather embers fill the air) */}
+      {mapData.act < 4 && (
+        <div className="pointer-events-none absolute inset-0 overflow-hidden z-[2]">
+          {dustMotes.map(m => (
+            <span
+              key={m.id}
+              className="absolute rounded-full will-change-transform"
+              style={
+                {
+                  left: m.left,
+                  top: m.top,
+                  width: `${m.size * 2.5}px`,
+                  height: `${m.size * 2.5}px`,
+                  background: `radial-gradient(circle, ${ambientPalette.mote} 0%, transparent 70%)`,
+                  '--drift-x': m.driftX,
+                  '--drift-y': m.driftY,
+                  '--mote-op': m.opacity,
+                  animation: `mapMoteFloat ${m.duration} ease-in-out ${m.delay} infinite`,
+                } as React.CSSProperties
+              }
+            />
+          ))}
+        </div>
+      )}
 
       {/* Act 1-4 Atmospheric Weather Behind Map, Survey & Ledger (z-[4] < z-10) */}
-      <ActWeather act={mapData.act} posClass="absolute inset-0 z-[4]" keyPrefix="map" />
+      <ActWeather act={mapData.act} posClass="absolute inset-0 z-[4]" keyPrefix="map" lite={mapData.act >= 4} />
 
       {/* Top Header: Sanctuary (Top-Left) + Engraved Stone Act Title Banner */}
       <div className="relative z-10 w-full flex flex-col items-center justify-center text-center shrink-0 pt-0.5">
@@ -684,27 +686,12 @@ const MapScreen: React.FC<MapScreenProps> = ({
       <div className="relative z-10 flex flex-col sm:flex-row items-stretch justify-center gap-3 lg:gap-6 w-full max-w-[1120px] flex-1 min-h-0 my-1.5 sm:my-2.5 overflow-visible">
         {/* CENTERPIECE: Physical Rough-Hewn Basalt Ritual Slab */}
         <div className="relative flex flex-col w-full sm:max-w-[576px] flex-1 min-h-0">
-          {/* Shared SVG Defs: Rough-Hewn Slab Silhouette, Chiseled Path Filter, Basalt Grime */}
+          {/* Shared SVG Defs: Rough-Hewn Slab Silhouette & Figurine Shared Gradients */}
           <svg width="0" height="0" className="absolute pointer-events-none" aria-hidden="true">
             <defs>
               <clipPath id="basaltSlabClip" clipPathUnits="objectBoundingBox">
                 <path d="M 0.022,0.010 L 0.105,0.002 L 0.205,0.011 L 0.320,0.003 L 0.450,0.010 L 0.575,0.002 L 0.700,0.011 L 0.825,0.003 L 0.920,0.012 L 0.982,0.008 L 0.996,0.045 L 0.981,0.125 L 0.997,0.215 L 0.979,0.330 L 0.995,0.455 L 0.982,0.575 L 0.998,0.700 L 0.980,0.820 L 0.994,0.925 L 0.978,0.991 L 0.875,0.998 L 0.755,0.989 L 0.630,0.998 L 0.505,0.990 L 0.375,0.998 L 0.250,0.989 L 0.130,0.997 L 0.038,0.990 L 0.014,0.982 L 0.003,0.905 L 0.019,0.785 L 0.003,0.665 L 0.020,0.540 L 0.004,0.415 L 0.018,0.285 L 0.003,0.165 L 0.019,0.062 Z" />
               </clipPath>
-              <filter id="slabPathRoughen" x="-8%" y="-8%" width="116%" height="116%">
-                <feTurbulence type="fractalNoise" baseFrequency="0.045" numOctaves="3" seed="17" result="noise" />
-                <feDisplacementMap in="SourceGraphic" in2="noise" scale="2.6" xChannelSelector="R" yChannelSelector="G" />
-              </filter>
-              <filter id="bloodSlashRough" x="-15%" y="-15%" width="130%" height="130%">
-                <feTurbulence type="fractalNoise" baseFrequency="0.09" numOctaves="3" seed="7" result="n" />
-                <feDisplacementMap in="SourceGraphic" in2="n" scale="2.2" xChannelSelector="R" yChannelSelector="G" />
-              </filter>
-              <filter id="basaltGrimeStrata" x="0%" y="0%" width="100%" height="100%">
-                <feTurbulence type="fractalNoise" baseFrequency="0.012 0.028" numOctaves="4" seed="41" result="strata" />
-                <feColorMatrix
-                  type="matrix"
-                  values="0.18 0 0 0 0.03  0 0.16 0 0 0.025  0 0 0.15 0 0.025  0 0 0 0.42 0"
-                />
-              </filter>
               <MapFigurineSharedDefs />
             </defs>
           </svg>
@@ -743,21 +730,17 @@ const MapScreen: React.FC<MapScreenProps> = ({
             }`}
             style={{
               WebkitMaskImage:
-                'linear-gradient(to bottom, transparent 0%, #000 3%, #000 97%, transparent 100%), radial-gradient(ellipse 64% 64% at 50% 50%, #000 86%, rgba(0,0,0,0.28) 99%)',
-              WebkitMaskComposite: 'source-in',
+                'linear-gradient(to bottom, transparent 0%, #000 3%, #000 97%, transparent 100%)',
               maskImage:
-                'linear-gradient(to bottom, transparent 0%, #000 3%, #000 97%, transparent 100%), radial-gradient(ellipse 64% 64% at 50% 50%, #000 86%, rgba(0,0,0,0.28) 99%)',
-              maskComposite: 'intersect',
+                'linear-gradient(to bottom, transparent 0%, #000 3%, #000 97%, transparent 100%)',
             }}
           >
-            {/* Cast-Shadow Wrapper (unclipped so heavy shadow follows the chipped stone silhouette) */}
+            {/* Slab Pan Wrapper (GPU-composited transform, zero per-frame parent drop-shadow invalidation) */}
             <div
               ref={slabWrapRef}
               className="relative w-full will-change-transform"
               style={{
                 height: `${parchmentHeight}px`,
-                filter:
-                  'drop-shadow(0 18px 20px rgba(0,0,0,0.92)) drop-shadow(0 6px 10px rgba(0,0,0,0.86))',
               }}
             >
               {/* Rough-Hewn Basalt Slab Body */}
@@ -793,14 +776,14 @@ const MapScreen: React.FC<MapScreenProps> = ({
                     />
                   ))}
 
-                  {/* Non-Repeating Procedural Basalt Grime & Fracture Strata */}
-                  <svg
-                    className="absolute inset-0 w-full h-full opacity-55"
-                    preserveAspectRatio="none"
-                    style={{ mixBlendMode: 'multiply' }}
-                  >
-                    <rect width="100%" height="100%" filter="url(#basaltGrimeStrata)" />
-                  </svg>
+                  {/* Lightweight CSS Basalt Strata & Grime Overlay */}
+                  <div
+                    className="absolute inset-0 opacity-45"
+                    style={{
+                      backgroundImage:
+                        'repeating-linear-gradient(172deg, rgba(12,9,10,0.22) 0px, rgba(12,9,10,0.04) 28px, transparent 64px, rgba(28,22,20,0.14) 98px, transparent 140px)',
+                    }}
+                  />
 
                   {/* Full-Slab Directional Candlelight Wash (warmer near current row, deep basalt vignette at edges) */}
                   <div
@@ -963,7 +946,7 @@ const MapScreen: React.FC<MapScreenProps> = ({
                   preserveAspectRatio="none"
                   className="absolute inset-0 w-full h-full pointer-events-none z-0"
                 >
-                  <g filter="url(#slabPathRoughen)">
+                  <g>
                     {mapData.nodes.map(node =>
                       node.nextIds.map(targetId => {
                         const target = nodeMap.get(targetId);
@@ -1195,27 +1178,18 @@ const MapScreen: React.FC<MapScreenProps> = ({
                           }`}
                         />
 
-                        {/* Screen-Blended Silhouette Ember Glow for Reachable Choices */}
+                        {/* Lightweight Radial Ember Halo for Reachable Choices (no blur/drop-shadow/screen blend) */}
                         {isReachable && !isCurrent && (
                           <span
                             aria-hidden="true"
-                            className="pointer-events-none absolute inset-0 flex items-center justify-center animate-pulse [animation-duration:2.8s]"
+                            className="pointer-events-none absolute -inset-2 rounded-full animate-pulse [animation-duration:2.8s]"
                             style={{
-                              mixBlendMode: 'screen',
-                              filter:
+                              background:
                                 isBoss || isCombat
-                                  ? 'blur(5px) drop-shadow(0 0 10px rgba(217,56,41,0.95))'
-                                  : 'blur(5px) drop-shadow(0 0 10px rgba(226,174,88,0.9))',
-                              opacity: 0.84,
+                                  ? 'radial-gradient(circle, rgba(220,52,38,0.55) 0%, rgba(185,28,28,0.22) 52%, transparent 74%)'
+                                  : 'radial-gradient(circle, rgba(236,188,96,0.52) 0%, rgba(196,142,56,0.2) 52%, transparent 74%)',
                             }}
-                          >
-                            <MapFigurineToken
-                              kind={figurineKind}
-                              className={figurineSizeClass}
-                              glowSilhouette
-                              glowColor={isBoss || isCombat ? '#d93829' : '#dfb05e'}
-                            />
-                          </span>
+                          />
                         )}
 
                         {/* Physical Carved Bone/Ivory & Brass Miniature Game Piece */}
@@ -1236,7 +1210,7 @@ const MapScreen: React.FC<MapScreenProps> = ({
                             style={{ mixBlendMode: 'multiply' }}
                             aria-hidden="true"
                           >
-                            <g filter="url(#bloodSlashRough)" opacity="0.92">
+                            <g opacity="0.92">
                               <path
                                 d="M 6 9 Q 18 19 25 25 T 43 41 L 39 43 Q 27 33 21 27 T 4 12 Z"
                                 fill="#5c0a0d"
@@ -1435,56 +1409,58 @@ const MapScreen: React.FC<MapScreenProps> = ({
                 className="pointer-events-none absolute inset-0"
                 style={{
                   background:
-                    'radial-gradient(ellipse 20% 62% at 7% 100%, rgba(10,4,3,0.9) 0%, rgba(10,4,3,0.41) 55%, transparent 100%), radial-gradient(ellipse 14% 40% at 24% 100%, rgba(10,4,3,0.85) 0%, rgba(10,4,3,0.38) 55%, transparent 100%), radial-gradient(ellipse 24% 70% at 44% 100%, rgba(10,4,3,0.9) 0%, rgba(10,4,3,0.41) 55%, transparent 100%), radial-gradient(ellipse 13% 34% at 63% 100%, rgba(10,4,3,0.85) 0%, rgba(10,4,3,0.38) 55%, transparent 100%), radial-gradient(ellipse 22% 58% at 83% 100%, rgba(10,4,3,0.9) 0%, rgba(10,4,3,0.41) 55%, transparent 100%), radial-gradient(ellipse 14% 44% at 100% 100%, rgba(10,4,3,0.85) 0%, rgba(10,4,3,0.38) 55%, transparent 100%), radial-gradient(ellipse 64% 26% at 50% 100%, rgba(234,88,12,0.38) 0%, transparent 100%), linear-gradient(to top, rgba(12,5,4,0.84) 0%, rgba(12,5,4,0.48) 13%, transparent 26%)',
+                    'radial-gradient(ellipse 72% 30% at 50% 100%, rgba(234,88,12,0.42) 0%, rgba(154,52,18,0.16) 52%, transparent 100%), linear-gradient(to top, rgba(10,4,3,0.92) 0%, rgba(12,5,4,0.68) 14%, rgba(12,5,4,0.22) 28%, transparent 44%)',
                 }}
               />
             ) : null;
           const renderAct4Cinders = () =>
             isAct4Burned ? (
-              <>
-                <div className="pointer-events-none absolute bottom-1 inset-x-4 h-16 overflow-visible">
-                  {[
-                    { left: '26%', delay: '0s', dur: '6.8s', size: 2.5 },
-                    { left: '71%', delay: '3.7s', dur: '7.2s', size: 2.5 },
-                  ].map((cinder, i) => (
-                    <span
-                      key={i}
-                      className="absolute bottom-0 rounded-full bg-orange-500/75 shadow-[0_0_5px_rgba(251,146,60,0.6)]"
-                      style={{
-                        left: cinder.left,
-                        width: cinder.size,
-                        height: cinder.size,
-                        animation: `bannerCinderRise ${cinder.dur} ease-out ${cinder.delay} infinite`,
-                      }}
-                    />
-                  ))}
-                </div>
-              </>
+              <div className="pointer-events-none absolute bottom-1 inset-x-4 h-16 overflow-visible">
+                {[
+                  { left: '26%', delay: '0s', dur: '6.8s', size: 6 },
+                  { left: '71%', delay: '3.7s', dur: '7.2s', size: 6 },
+                ].map((cinder, i) => (
+                  <span
+                    key={i}
+                    className="absolute bottom-0 rounded-full"
+                    style={{
+                      left: cinder.left,
+                      width: cinder.size,
+                      height: cinder.size,
+                      background:
+                        'radial-gradient(circle, rgba(254,215,170,0.95) 0%, rgba(251,146,60,0.75) 45%, transparent 72%)',
+                      animation: `bannerCinderRise ${cinder.dur} ease-out ${cinder.delay} infinite`,
+                    }}
+                  />
+                ))}
+              </div>
             ) : null;
 
           return (
         <div className="w-full sm:w-[240px] md:w-[280px] lg:w-[330px] max-h-[38%] sm:max-h-none flex flex-row sm:flex-col justify-between gap-2.5 lg:gap-4 shrink-0 min-h-0 overflow-y-auto sm:overflow-visible [@media(max-height:580px)]:sm:overflow-y-auto [@media(max-height:580px)]:sm:overflow-x-hidden [@media(max-height:580px)]:sm:justify-start [@media(max-height:580px)]:sm:px-2.5 [@media(max-height:580px)]:sm:py-1">
-          {/* Hidden SVG Wave Displacement Filter for Map Banners */}
-          <svg className="absolute w-0 h-0 pointer-events-none" aria-hidden="true">
-            <defs>
-              <filter id="map-cloth-wave" x="-28%" y="-6%" width="156%" height="116%">
-                <feTurbulence
-                  type="fractalNoise"
-                  baseFrequency="0.0028 0.012"
-                  numOctaves="1"
-                  seed="7"
-                  result="noise"
-                />
-                <feDisplacementMap
-                  in="SourceGraphic"
-                  in2="noise"
-                  scale={mapWaveScale}
-                  xChannelSelector="R"
-                  yChannelSelector="G"
-                />
-              </filter>
-            </defs>
-          </svg>
+          {/* Hidden SVG Wave Displacement Filter for Map Banners (Acts 1-3 only) */}
+          {!isAct4Burned && (
+            <svg className="absolute w-0 h-0 pointer-events-none" aria-hidden="true">
+              <defs>
+                <filter id="map-cloth-wave" x="-28%" y="-6%" width="156%" height="116%">
+                  <feTurbulence
+                    type="fractalNoise"
+                    baseFrequency="0.0028 0.012"
+                    numOctaves="1"
+                    seed="7"
+                    result="noise"
+                  />
+                  <feDisplacementMap
+                    in="SourceGraphic"
+                    in2="noise"
+                    scale={mapWaveScale}
+                    xChannelSelector="R"
+                    yChannelSelector="G"
+                  />
+                </filter>
+              </defs>
+            </svg>
+          )}
 
           {/* Omen / Node Inspector — Hanging Ritual Cloth Banner */}
           <div className="relative flex-1 [@media(max-height:580px)]:flex-none flex flex-col min-h-0">
@@ -1495,15 +1471,16 @@ const MapScreen: React.FC<MapScreenProps> = ({
               style={{
                 transformOrigin: 'top center',
                 animation: mapSwayAnim,
-                filter: 'drop-shadow(0 12px 16px rgba(0,0,0,0.75))',
               }}
             >
             <div className={`relative flex-1 flex flex-col justify-center px-5 pt-3.5 lg:px-6 lg:pt-4 min-h-0 ${isAct4Burned ? 'pb-12 lg:pb-14' : 'pb-7 lg:pb-8'}`}>
-              {/* Wavy Displaced Cloth Backdrop */}
+              {/* Static Cloth Backdrop (GPU-cached layer, zero animated children inside SVG displacement filter) */}
               <div
                 className="pointer-events-none absolute inset-0 shadow-[inset_0_12px_26px_rgba(0,0,0,0.72)] overflow-hidden"
                 style={{
-                  filter: 'url(#map-cloth-wave)',
+                  transform: 'translateZ(0)',
+                  isolation: 'isolate',
+                  filter: isAct4Burned ? undefined : 'url(#map-cloth-wave)',
                   background: bannerBg,
                   clipPath: isAct4Burned ? burnedClipTall : frayedClip,
                 }}
@@ -1517,30 +1494,39 @@ const MapScreen: React.FC<MapScreenProps> = ({
                     backgroundRepeat: 'repeat',
                   }}
                 />
-                {/* Seamless Downward Wind Sheen (GPU-composited translate3d) */}
-                <div
-                  className="pointer-events-none absolute -top-[180px] inset-x-0 bottom-0 will-change-transform"
-                  style={{
-                    opacity: mapRippleOpacity,
-                    backgroundImage:
-                      'repeating-linear-gradient(180deg, transparent 0px, rgba(255,220,185,0.22) 38px, transparent 84px, rgba(0,0,0,0.22) 132px, transparent 180px)',
-                    backgroundSize: '100% 180px',
-                    animation: mapRippleAnim,
-                  }}
-                />
 
-                {/* Detailed Frayed Thread Strands */}
-                <div
-                  className={`pointer-events-none absolute bottom-0 inset-x-0 h-5 opacity-80 banner-hem banner-hem-s${mapStage}`}
-                  style={{
-                    backgroundImage: frayThreadsBg,
-                    maskImage: 'linear-gradient(to bottom, transparent 0%, black 45%, black 100%)',
-                    WebkitMaskImage: 'linear-gradient(to bottom, transparent 0%, black 45%, black 100%)',
-                  }}
-                />
+                {/* Detailed Frayed Thread Strands (Acts 1-3; burned away in Act 4) */}
+                {!isAct4Burned && (
+                  <div
+                    className={`pointer-events-none absolute bottom-0 inset-x-0 h-5 opacity-80 banner-hem banner-hem-s${mapStage}`}
+                    style={{
+                      backgroundImage: frayThreadsBg,
+                      maskImage: 'linear-gradient(to bottom, transparent 0%, black 45%, black 100%)',
+                      WebkitMaskImage: 'linear-gradient(to bottom, transparent 0%, black 45%, black 100%)',
+                    }}
+                  />
+                )}
                 <div className="pointer-events-none absolute bottom-0 inset-x-0 h-9 bg-gradient-to-t from-black/55 via-black/15 to-transparent" />
                 {renderAct4Rim('tall')}{renderAct4Char()}
               </div>
+              {/* Seamless Downward Wind Sheen (Acts 1-3; skipped on charred Act 4 cloth to keep 60fps) */}
+              {!isAct4Burned && (
+                <div
+                  className="pointer-events-none absolute inset-0 overflow-hidden"
+                  style={{ clipPath: frayedClip }}
+                >
+                  <div
+                    className="pointer-events-none absolute -top-[180px] inset-x-0 bottom-0 will-change-transform"
+                    style={{
+                      opacity: mapRippleOpacity,
+                      backgroundImage:
+                        'repeating-linear-gradient(180deg, transparent 0px, rgba(255,220,185,0.22) 38px, transparent 84px, rgba(0,0,0,0.22) 132px, transparent 180px)',
+                      backgroundSize: '100% 180px',
+                      animation: mapRippleAnim,
+                    }}
+                  />
+                </div>
+              )}
               {renderAct4Cinders()}
 
             <div className="relative z-10 flex flex-col h-full min-h-0">
@@ -1792,15 +1778,16 @@ const MapScreen: React.FC<MapScreenProps> = ({
                 transformOrigin: 'top center',
                 animation: mapSwayAnim.replace(' infinite', ' -4.7s infinite'),
                 animationDelay: '-1.8s',
-                filter: 'drop-shadow(0 12px 16px rgba(0,0,0,0.75))',
               }}
             >
             <div className={`relative px-5 pt-4 ${isAct4Burned ? 'pb-12' : 'pb-8'}`}>
-              {/* Wavy Displaced Cloth Backdrop */}
+              {/* Static Cloth Backdrop (GPU-cached layer, zero animated children inside SVG displacement filter) */}
               <div
                 className="pointer-events-none absolute inset-0 shadow-[inset_0_10px_22px_rgba(0,0,0,0.72)] overflow-hidden"
                 style={{
-                  filter: 'url(#map-cloth-wave)',
+                  transform: 'translateZ(0)',
+                  isolation: 'isolate',
+                  filter: isAct4Burned ? undefined : 'url(#map-cloth-wave)',
                   background: bannerBg,
                   clipPath: isAct4Burned ? burnedClipShort : frayedClip,
                 }}
@@ -1813,30 +1800,39 @@ const MapScreen: React.FC<MapScreenProps> = ({
                     backgroundRepeat: 'repeat',
                   }}
                 />
-                {/* Seamless Downward Wind Sheen (GPU-composited translate3d) */}
-                <div
-                  className="pointer-events-none absolute -top-[180px] inset-x-0 bottom-0 will-change-transform"
-                  style={{
-                    opacity: mapRippleOpacity,
-                    backgroundImage:
-                      'repeating-linear-gradient(180deg, transparent 0px, rgba(255,220,185,0.22) 38px, transparent 84px, rgba(0,0,0,0.22) 132px, transparent 180px)',
-                    backgroundSize: '100% 180px',
-                    animation: mapRippleAnim,
-                    animationDelay: '-1.1s',
-                  }}
-                />
 
-                <div
-                  className={`pointer-events-none absolute bottom-0 inset-x-0 h-5 opacity-80 banner-hem banner-hem-s${mapStage}`}
-                  style={{
-                    backgroundImage: frayThreadsBg,
-                    maskImage: 'linear-gradient(to bottom, transparent 0%, black 45%, black 100%)',
-                    WebkitMaskImage: 'linear-gradient(to bottom, transparent 0%, black 45%, black 100%)',
-                  }}
-                />
+                {!isAct4Burned && (
+                  <div
+                    className={`pointer-events-none absolute bottom-0 inset-x-0 h-5 opacity-80 banner-hem banner-hem-s${mapStage}`}
+                    style={{
+                      backgroundImage: frayThreadsBg,
+                      maskImage: 'linear-gradient(to bottom, transparent 0%, black 45%, black 100%)',
+                      WebkitMaskImage: 'linear-gradient(to bottom, transparent 0%, black 45%, black 100%)',
+                    }}
+                  />
+                )}
                 <div className="pointer-events-none absolute bottom-0 inset-x-0 h-9 bg-gradient-to-t from-black/55 via-black/15 to-transparent" />
                 {renderAct4Rim('short')}{renderAct4Char()}
               </div>
+              {/* Seamless Downward Wind Sheen (Acts 1-3; skipped on charred Act 4 cloth) */}
+              {!isAct4Burned && (
+                <div
+                  className="pointer-events-none absolute inset-0 overflow-hidden"
+                  style={{ clipPath: frayedClip }}
+                >
+                  <div
+                    className="pointer-events-none absolute -top-[180px] inset-x-0 bottom-0 will-change-transform"
+                    style={{
+                      opacity: mapRippleOpacity,
+                      backgroundImage:
+                        'repeating-linear-gradient(180deg, transparent 0px, rgba(255,220,185,0.22) 38px, transparent 84px, rgba(0,0,0,0.22) 132px, transparent 180px)',
+                      backgroundSize: '100% 180px',
+                      animation: mapRippleAnim,
+                      animationDelay: '-1.1s',
+                    }}
+                  />
+                </div>
+              )}
               {renderAct4Cinders()}
 
             <div className="relative z-10">

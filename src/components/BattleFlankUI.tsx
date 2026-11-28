@@ -8,6 +8,7 @@ export interface StageDepthPlaqueProps {
   isBoss: boolean;
   isBoneLord: boolean;
   bossPhase?: number;
+  breakingPhase?: number | null;
 }
 
 export const StageDepthPlaque: React.FC<StageDepthPlaqueProps> = ({
@@ -15,10 +16,13 @@ export const StageDepthPlaque: React.FC<StageDepthPlaqueProps> = ({
   isBoss,
   isBoneLord,
   bossPhase = 1,
+  breakingPhase = null,
 }) => {
   const uid = useId().replace(/:/g, '');
   const baseUrl = import.meta.env.BASE_URL || './';
   const parts = label.split('•').map((s) => s.trim()).filter(Boolean);
+  const totalBossPhases = isBoneLord ? 3 : 2;
+  const phaseNumbers = isBoneLord ? [1, 2, 3] : [1, 2];
 
   return (
     <div className="flex flex-col items-center justify-center select-none mt-1">
@@ -150,25 +154,138 @@ export const StageDepthPlaque: React.FC<StageDepthPlaqueProps> = ({
         </span>
       </div>
 
-      {/* Bone Lord 3-Phase Sculpted Ritual Gems */}
-      {isBoneLord && (
-        <div className="mt-2 flex items-center justify-center gap-2.5" title={`Bone Lord Phase ${bossPhase} of 3`}>
-          {[1, 2, 3].map((p) => {
-            const active = p === bossPhase;
-            const past = p < bossPhase;
-            return (
-              <span
-                key={p}
-                className={`relative inline-flex items-center justify-center w-2.5 h-2.5 rotate-45 border transition-all duration-300 ${
-                  past
-                    ? 'bg-[#450a0a] border-[#7f1d1d] opacity-70'
-                    : active
-                      ? 'bg-gradient-to-br from-[#fca5a5] via-[#dc2626] to-[#6b0f12] border-[#f4d78b] shadow-[0_0_10px_rgba(239,68,68,0.95)] scale-115'
-                      : 'bg-[#120708] border-[#5e3828]/80'
-                }`}
-              />
-            );
-          })}
+      {/* Sculpted Boss Phase Seals (All Bosses: 2 Seals, Bone Lord: 3 Seals) */}
+      {isBoss && (
+        <div
+          className="mt-2 flex flex-col items-center"
+          data-boss-phase-seals="true"
+          data-breaking-phase={breakingPhase ?? ''}
+          title={`Boss Phase ${bossPhase} of ${totalBossPhases}`}
+        >
+          <div className="flex items-center justify-center gap-3">
+            {phaseNumbers.map((p) => {
+              const isBreaking = breakingPhase === p;
+              const isSpent = p < bossPhase;
+              const isActive = p === bossPhase && !isBreaking;
+              return (
+                <div
+                  key={p}
+                  data-boss-seal={p}
+                  data-seal-state={isBreaking ? 'breaking' : isSpent ? 'spent' : isActive ? 'active' : 'sealed'}
+                  className={`relative flex items-center justify-center w-[18px] h-[18px] ${
+                    isBreaking ? 'animate-boss-seal-break z-20' : ''
+                  }`}
+                >
+                  {/* Expanding Crimson-Gold Fracture Shockwave Ring */}
+                  {isBreaking && (
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute -inset-1.5 rounded-full border-2 border-[#fca5a5] shadow-[0_0_16px_rgba(248,113,113,0.95)] animate-boss-seal-ring"
+                    />
+                  )}
+
+                  {/* Sculpted Faceted Ritual Wax & Brass Seal */}
+                  <svg
+                    viewBox="0 0 24 24"
+                    className={`w-[18px] h-[18px] overflow-visible transition-all duration-300 ${
+                      isActive ? 'scale-110' : isSpent ? 'opacity-60' : 'opacity-80'
+                    }`}
+                    aria-hidden="true"
+                  >
+                    {/* Outer Forged Brass Socket */}
+                    <polygon
+                      points="12,1.2 21.2,6.6 21.2,17.4 12,22.8 2.8,17.4 2.8,6.6"
+                      fill={
+                        isBreaking
+                          ? '#fef2f2'
+                          : isSpent
+                            ? '#13090a'
+                            : isActive
+                              ? '#2b090b'
+                              : '#170d0b'
+                      }
+                      stroke={
+                        isBreaking
+                          ? '#fef08a'
+                          : isSpent
+                            ? '#52342b'
+                            : isActive
+                              ? '#e8c47a'
+                              : '#785a3a'
+                      }
+                      strokeWidth={isActive || isBreaking ? '1.6' : '1.15'}
+                    />
+
+                    {/* Inner Glowing Crimson Seal Core */}
+                    <polygon
+                      points="12,4.2 18.4,7.9 18.4,16.1 12,19.8 5.6,16.1 5.6,7.9"
+                      fill={
+                        isBreaking
+                          ? '#f87171'
+                          : isSpent
+                            ? '#240b0c'
+                            : isActive
+                              ? '#dc2626'
+                              : '#451215'
+                      }
+                      style={
+                        isActive || isBreaking
+                          ? {
+                              filter: isBreaking
+                                ? 'drop-shadow(0 0 8px rgba(254,202,202,1))'
+                                : 'drop-shadow(0 0 5px rgba(220,38,38,0.9))',
+                            }
+                          : undefined
+                      }
+                    />
+
+                    {/* Specular Facet Glint on Intact Seals */}
+                    {!isSpent && (
+                      <polygon
+                        points="12,5.6 15.8,8.1 12,11.6 8.2,8.1"
+                        fill={isBreaking ? '#ffffff' : isActive ? '#fecaca' : '#a85555'}
+                        opacity={isBreaking ? '0.95' : isActive ? '0.68' : '0.32'}
+                      />
+                    )}
+
+                    {/* Fractured Bolt Crack Across Breaking or Spent Seal */}
+                    {(isBreaking || isSpent) && (
+                      <path
+                        d="M 6.2 5.4 L 11.1 10.7 L 9.5 13.1 L 13.8 14.8 L 17.8 19.2"
+                        fill="none"
+                        stroke={isBreaking ? '#fffbeb' : '#090404'}
+                        strokeWidth={isBreaking ? '2.1' : '1.6'}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        style={
+                          isBreaking
+                            ? { filter: 'drop-shadow(0 0 6px rgba(254,240,138,1))' }
+                            : undefined
+                        }
+                      />
+                    )}
+                    {isBreaking && (
+                      <path
+                        d="M 16.8 6.4 L 12.6 11.4 L 14.6 13.2"
+                        fill="none"
+                        stroke="#fef08a"
+                        strokeWidth="1.35"
+                        strokeLinecap="round"
+                      />
+                    )}
+                  </svg>
+                </div>
+              );
+            })}
+          </div>
+          {breakingPhase !== null && (
+            <span
+              className="mt-1 font-['Cinzel',_serif] text-[8.5px] font-bold uppercase tracking-[0.24em] text-[#fecaca] animate-pulse"
+              style={{ textShadow: '0 0 10px rgba(239,68,68,0.95), 0 1px 2px #000' }}
+            >
+              Seal Shattered
+            </span>
+          )}
         </div>
       )}
 

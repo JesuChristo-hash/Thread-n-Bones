@@ -418,43 +418,61 @@ export const getTutorialDialoguePosition = (message: string | null): string => {
 // --- Weaver's Needlework: Tribal Embroidered Patches ---
 export const TRIBE_EMBROIDERY: Record<string, JSX.Element> = {
   Canine: (
-    <svg className="w-5 h-5 mx-auto text-amber-200" viewBox="0 0 24 24" fill="currentColor">
-      <path d="M4 5l3 4 5-2 5 2 3-4-2 9-3 3-3-1-3 1-3-3L4 5zm5 11l3 3 3-3H9z" />
-      <circle cx="8" cy="11" r="1" fill="#140d08" />
-      <circle cx="16" cy="11" r="1" fill="#140d08" />
+    <svg className="w-5 h-5 mx-auto text-amber-200" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      {/* Fierce carved wolf head with tall pointed ears, angular cheeks & snarling muzzle */}
+      <path d="M5.2 2.4L9.2 6.8C10.1 6.4 11 6.2 12 6.2s1.9.2 2.8.6l4-4.4 1 6.8-2.2 2.2 1.2 2.8-3.4 3.4L12 21.8l-3.4-4.2-3.4-3.4 1.2-2.8L4.2 9.2l1-6.8z" />
+      <path d="M8.3 10.6l2.4 1.2-2.1.7-.3-1.9zm7.4 0l-2.4 1.2 2.1.7.3-1.9z" fill="#140d08" />
+      <path d="M10.4 15.6h3.2L12 17.5l-1.6-1.9z" fill="#140d08" />
+      <path d="M9.6 18.2l1.1 1.4 1.3-.9 1.3.9 1.1-1.4-1.3.3-1.1-.6-1.1.6-1.3-.3z" fill="#140d08" />
     </svg>
   ),
   Avian: (
-    <svg className="w-5 h-5 mx-auto text-amber-200" viewBox="0 0 24 24" fill="currentColor">
-      <path d="M12 3l2 4 6-2-4 6 5 2-7 4-2 4-2-4-7-4 5-2-4-6 6 2 2-4z" />
-      <circle cx="12" cy="10" r="1.5" fill="#140d08" />
+    <svg className="w-5 h-5 mx-auto text-amber-200" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      {/* Swept raven wings with layered pinions & hooked raptor crest */}
+      <path d="M12 3.2c1.2 0 2.2.8 2.5 1.9l1.8.6-1.9 1c-.2.9-.7 1.7-1.4 2.2v1.6c2.6-2.5 5.6-4.2 9.4-4.8-1.4 2.1-3.1 3.5-5.1 4.4l3.5.7c-1.8 1.4-3.8 2.2-6 2.5l2.2 1.4c-1.8.6-3.3.5-4.4-.1l-.6 6.2-1.2-3.2-1.2 3.2-.6-6.2c-1.1.6-2.6.7-4.4.1l2.2-1.4c-2.2-.3-4.2-1.1-6-2.5l3.5-.7C4.7 9.2 3 7.8 1.6 5.7c3.8.6 6.8 2.3 9.4 4.8V8.9c-1.1-.7-1.7-1.9-1.7-3.2 0-1.4 1.2-2.5 2.7-2.5z" />
+      <circle cx="12.4" cy="5.6" r="0.9" fill="#140d08" />
     </svg>
   ),
   Insect: (
-    <svg className="w-5 h-5 mx-auto text-amber-200" viewBox="0 0 24 24" fill="currentColor">
-      <path d="M12 2a3 3 0 00-3 3v1H6l2 3H6l2 3H5l3 3c.5 3 2.5 5 4 6 1.5-1 3.5-3 4-6l3-3h-3l2-3h-2l2-3h-3V5a3 3 0 00-3-3zm-1 6h2v4h-2V8zm0 5h2v4h-2v-4z" />
+    <svg className="w-5 h-5 mx-auto text-amber-200" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      {/* Horned stag beetle / scarab with curved mandibles, segmented elytra & 6 angled legs */}
+      <path d="M8.6 2.2c-.8 1.4-.6 3.1.4 4.2l1.2-1c-.5-.6-.5-1.5-.1-2.2l-.4-.4-1.1-.6zm6.8 0l-1.1.6-.4.4c.4.7.4 1.6-.1 2.2l1.2 1c1-1.1 1.2-2.8.4-4.2z" />
+      <path d="M9.4 6.2h5.2c1.1 0 2 .9 2 2v1.2H7.4V8.2c0-1.1.9-2 2-2z" />
+      <path d="M7.2 10.4h4.2v10.8c-2.5-.8-4.4-3.7-4.4-7.4 0-1.2.1-2.4.2-3.4zm5.4 0h4.2c.1 1 .2 2.2.2 3.4 0 3.7-1.9 6.6-4.4 7.4V10.4z" />
+      <path d="M7.4 9.2L3.5 6.8l-.9 1.2 3.9 2.4.9-1.2zm9.2 0l3.9-2.4.9 1.2-3.9 2.4-.9-1.2zM6.8 13H2.6v1.5h4.2V13zm10.4 0h4.2v1.5h-4.2V13zM7.4 16.4l-3.8 2.8.9 1.2 3.7-2.7-.8-1.3zm9.2 0l3.8 2.8-.9 1.2-3.7-2.7.8-1.3z" />
     </svg>
   ),
   Reptile: (
-    <svg className="w-5 h-5 mx-auto text-amber-200" viewBox="0 0 24 24" fill="currentColor">
-      <path d="M12 5C8.5 5 6.5 7 6.5 10c0 1.8.9 3.2 2.2 4.1L5 17.8l1.8 1.8 3.5-3.5c.5.3 1.1.4 1.7.4s1.2-.1 1.7-.4l3.5 3.5 1.8-1.8-3.7-3.7c1.3-.9 2.2-2.3 2.2-4.1 0-3-2-5-5.5-5z" />
-      <circle cx="9.8" cy="9.6" r="1.1" fill="#140d08" />
-      <circle cx="14.2" cy="9.6" r="1.1" fill="#140d08" />
+    <svg className="w-5 h-5 mx-auto text-amber-200" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      {/* Angular fanged viper head with brow horns, vertical slit eyes & forked tongue */}
+      <path d="M12 2.4l3.8 2.2 3.7 4.4-2.1 5.6-3.2 2.6-2.2 1.2-2.2-1.2-3.2-2.6-2.1-5.6 3.7-4.4L12 2.4z" />
+      <path d="M11.3 18.2h1.4v2.1l1.9 1.8-.9.9-1.7-1.6-1.7 1.6-.9-.9 1.9-1.8v-2.1z" />
+      <path d="M7.6 9.5l3 1.5-2.6 1-.4-2.5zm8.8 0l-3 1.5 2.6 1 .4-2.5z" fill="#140d08" />
+      <path d="M10.3 13.8l.6 2.2.7-1.6-.2-.6h-1.1zm3.4 0l-.6 2.2-.7-1.6.2-.6h1.1z" fill="#140d08" />
     </svg>
   ),
   Hooved: (
-    <svg className="w-5 h-5 mx-auto text-amber-200" viewBox="0 0 24 24" fill="currentColor">
-      <path d="M4 3l4 4-2 3 3-1 2 3h2l2-3 3 1-2-3 4-4-5 1-2-3-2 3-5-1zm6 10l-1 5 3 3 3-3-1-5h-4z" />
+    <svg className="w-5 h-5 mx-auto text-amber-200" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      {/* Antlered stag skull with wide forked crown & narrow bone bridge */}
+      <path d="M3.2 2.4l1.5.5-.4 2.4 2.3 1.8.8-2.2 1.5.6-.9 2.9 2.2 1.7H13.8l2.2-1.7-.9-2.9 1.5-.6.8 2.2 2.3-1.8-.4-2.4 1.5-.5.6 3.7-2.2 2.1 1.6 1.2-1 1.4-2.2-1.2-2.1 1.8.9 2.4-1.5 2.7-1.1 4.4h-3.6l-1.1-4.4-1.5-2.7.9-2.4-2.1-1.8-2.2 1.2-1-1.4 1.6-1.2L2.6 6.1l.6-3.7z" />
+      <ellipse cx="9.6" cy="14.5" rx="1.2" ry="1.6" fill="#140d08" />
+      <ellipse cx="14.4" cy="14.5" rx="1.2" ry="1.6" fill="#140d08" />
+      <path d="M11.4 18.6h1.2v2.4h-1.2v-2.4z" fill="#140d08" />
     </svg>
   ),
   Vermin: (
-    <svg className="w-5 h-5 mx-auto text-amber-200" viewBox="0 0 24 24" fill="currentColor">
-      <circle cx="7" cy="7.5" r="3.2" />
-      <circle cx="17" cy="7.5" r="3.2" />
-      <path d="M6.5 10.5C6.5 8.5 9 7.5 12 7.5s5.5 1 5.5 3c0 3.6-2.5 7.2-5.5 9-3-1.8-5.5-5.4-5.5-9z" />
-      <circle cx="10" cy="12" r="1" fill="#140d08" />
-      <circle cx="14" cy="12" r="1" fill="#140d08" />
-      <path d="M11 16.5h2l-1 1.6-1-1.6z" fill="#140d08" />
+    <svg className="w-5 h-5 mx-auto text-amber-200" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      {/* Sharp rat/rodent skull & head with notched ears, whiskers & twin incisors */}
+      <circle cx="6.2" cy="7.2" r="3.4" />
+      <circle cx="17.8" cy="7.2" r="3.4" />
+      <circle cx="6.2" cy="7.2" r="1.5" fill="#140d08" />
+      <circle cx="17.8" cy="7.2" r="1.5" fill="#140d08" />
+      <path d="M6.4 9.8C7.6 7.8 9.6 7 12 7s4.4.8 5.6 2.8c.5 3.6-1.8 7.4-5.6 9.6-3.8-2.2-6.1-6-5.6-9.6z" />
+      <path d="M10.4 18.4h1.3v3.2h-1.3v-3.2zm1.9 0h1.3v3.2h-1.3v-3.2z" />
+      <path d="M2.2 13.4l4.2.5v1.1l-4.2-.4v-1.2zm.4 2.4l4 .1v1.1l-4 .1v-1.3zm19.2-2.4l-4.2.5v1.1l4.2-.4v-1.2zm-.4 2.4l-4 .1v1.1l4 .1v-1.3z" />
+      <circle cx="9.6" cy="12.2" r="1.15" fill="#140d08" />
+      <circle cx="14.4" cy="12.2" r="1.15" fill="#140d08" />
+      <polygon points="12,16.8 10.9,15.3 13.1,15.3" fill="#140d08" />
     </svg>
   ),
 };

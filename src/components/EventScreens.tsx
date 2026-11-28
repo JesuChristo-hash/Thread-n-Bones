@@ -197,9 +197,9 @@ export default function EventScreens({ ctx }: { ctx: {
     hasDraftFlippedRef.current = true;
   }
 
-  // --- Unified Desktop Mouse & Mobile Touch 1-Second Hold-to-Drag Engine for Event Card Slots ---
-  const HOLD_TO_DRAG_MS = 1000;
-  const HOLD_CHARGE_SHOW_MS = 150;
+  // --- Unified Desktop Mouse & Mobile Touch Hold-to-Drag Engine for Event Card Slots ---
+  const HOLD_TO_DRAG_MS = 550;
+  const HOLD_CHARGE_SHOW_MS = 120;
   const HOLD_MOVE_TOLERANCE_PX = 14;
 
   type EventDragState = {
@@ -4581,7 +4581,7 @@ export default function EventScreens({ ctx }: { ctx: {
                           className="w-full h-full object-contain drop-shadow-[0_18px_28px_rgba(0,0,0,0.96)]"
                         />
 
-                        {/* Sewn-on patches masked cleanly to effigy.png silhouette */}
+                        {/* Sewn-on hand-cut cloth patches masked cleanly to effigy.png silhouette */}
                         <svg
                           viewBox="0 0 235 347"
                           className="absolute inset-0 w-full h-full pointer-events-none"
@@ -4594,21 +4594,29 @@ export default function EventScreens({ ctx }: { ctx: {
                         >
                           <defs>
                             <filter id="effigyBlur" x="-30%" y="-30%" width="160%" height="160%">
-                              <feGaussianBlur stdDeviation="2.4" />
+                              <feGaussianBlur stdDeviation="2.2" />
                             </filter>
-                            <radialGradient id="effigyCollar" cx="50%" cy="50%" r="50%">
-                              <stop offset="70%" stopColor="#1a0f07" stopOpacity="0" />
-                              <stop offset="92%" stopColor="#5a3b1c" stopOpacity="0.32" />
-                              <stop offset="100%" stopColor="#3a2410" stopOpacity="0.42" />
+                            <radialGradient id="effigyHeadPatchFill" cx="42%" cy="34%" r="72%">
+                              <stop offset="0%" stopColor="#301d13" />
+                              <stop offset="62%" stopColor="#1b100b" />
+                              <stop offset="100%" stopColor="#0f0806" />
                             </radialGradient>
-                            <clipPath id="effigyCrestClip2">
-                              <circle cx="135" cy="189" r="30" />
+                            <radialGradient id="effigyTorsoPatchFill" cx="40%" cy="32%" r="74%">
+                              <stop offset="0%" stopColor="#4c1518" />
+                              <stop offset="56%" stopColor="#260a0c" />
+                              <stop offset="100%" stopColor="#120506" />
+                            </radialGradient>
+                            <radialGradient id="effigyBulge" cx="34%" cy="28%" r="78%">
+                              <stop offset="0%" stopColor="#fff4dc" stopOpacity="0.16" />
+                              <stop offset="48%" stopColor="#fff" stopOpacity="0" />
+                              <stop offset="100%" stopColor="#000" stopOpacity="0.52" />
+                            </radialGradient>
+                            <clipPath id="effigyHeadClip">
+                              <path d="M 104 33 C 122 33 130 43 130 59 C 130 74 120 85 104 89 C 88 85 78 74 78 59 C 78 43 86 33 104 33 Z" />
                             </clipPath>
-                            <radialGradient id="effigyBulge" cx="36%" cy="30%" r="78%">
-                              <stop offset="0%" stopColor="#fff" stopOpacity="0.28" />
-                              <stop offset="45%" stopColor="#fff" stopOpacity="0" />
-                              <stop offset="100%" stopColor="#000" stopOpacity="0.58" />
-                            </radialGradient>
+                            <clipPath id="effigyCrestClip2">
+                              <circle cx="131" cy="187" r="33" />
+                            </clipPath>
                           </defs>
 
                           <image
@@ -4620,71 +4628,136 @@ export default function EventScreens({ ctx }: { ctx: {
                             preserveAspectRatio="none"
                           />
 
-                          {/* Empty Head Stitch Target Ring */}
-                          {!previewHead && (
-                            <g opacity="0.85">
-                              <circle
-                                cx="104"
-                                cy="61"
-                                r="25"
+                          {/* HEAD: Hand-Cut Espresso Felt Tribal Patch OR Empty Stitch Target */}
+                          {previewHead ? (
+                            <g opacity={isHoverPreviewHead ? 0.88 : 1}>
+                              <g transform="rotate(-9 104 61)">
+                                {/* Contact shadow cast onto burlap head */}
+                                <path
+                                  d="M 104 35 C 122 35 130 45 130 61 C 130 76 120 87 104 91 C 88 87 78 76 78 61 C 78 45 86 35 104 35 Z"
+                                  fill="#000"
+                                  opacity="0.58"
+                                  filter="url(#effigyBlur)"
+                                />
+                                {/* Dark dyed felt patch body */}
+                                <path
+                                  d="M 104 33 C 122 33 130 43 130 59 C 130 74 120 85 104 89 C 88 85 78 74 78 59 C 78 43 86 33 104 33 Z"
+                                  fill="url(#effigyHeadPatchFill)"
+                                  stroke="#5e3e24"
+                                  strokeWidth="1.2"
+                                />
+                                {/* Subtle stuffed 3D lighting */}
+                                <path
+                                  d="M 104 33 C 122 33 130 43 130 59 C 130 74 120 85 104 89 C 88 85 78 74 78 59 C 78 43 86 33 104 33 Z"
+                                  fill="url(#effigyBulge)"
+                                />
+                                {/* Fine antique-gold running whip-stitch seam */}
+                                <path
+                                  d="M 104 36.5 C 119 36.5 126.5 45 126.5 59 C 126.5 72 118 81.5 104 85 C 90 81.5 81.5 72 81.5 59 C 81.5 45 89 36.5 104 36.5 Z"
+                                  fill="none"
+                                  stroke="#d9b46e"
+                                  strokeOpacity="0.82"
+                                  strokeWidth="1.1"
+                                  strokeDasharray="3.2 2.6"
+                                  strokeLinecap="round"
+                                />
+                                {/* 4 Hand-Tack Cross-Stitches Anchoring Patch to Burlap */}
+                                {[
+                                  [104, 33.5],
+                                  [104, 88.5],
+                                  [78.5, 59],
+                                  [129.5, 59],
+                                ].map(([sx, sy], i) => (
+                                  <g key={`hd-x-${i}`} stroke="#e4c27d" strokeWidth="1.2" strokeLinecap="round" opacity="0.9">
+                                    <line x1={sx - 2.6} y1={sy - 2.6} x2={sx + 2.6} y2={sy + 2.6} />
+                                    <line x1={sx + 2.6} y1={sy - 2.6} x2={sx - 2.6} y2={sy + 2.6} />
+                                  </g>
+                                ))}
+                              </g>
+                            </g>
+                          ) : (
+                            <g opacity="0.82" transform="rotate(-9 104 61)">
+                              <path
+                                d="M 104 35 C 120 35 127 44 127 59 C 127 73 118 83 104 86.5 C 90 83 81 73 81 59 C 81 44 88 35 104 35 Z"
                                 fill="#140c08"
-                                fillOpacity="0.42"
+                                fillOpacity="0.4"
                                 stroke="#c49a5c"
-                                strokeWidth="1.5"
-                                strokeDasharray="4 3"
+                                strokeWidth="1.35"
+                                strokeDasharray="3.5 3"
                               />
-                              <circle cx="104" cy="61" r="3" fill="#c49a5c" fillOpacity="0.55" />
+                              <circle cx="104" cy="60" r="2.6" fill="#c49a5c" fillOpacity="0.55" />
                             </g>
                           )}
 
-                          {/* Torso Crest Sewn Medallion */}
+                          {/* TORSO: Hand-Sewn Crimson Wool Crest Medallion OR Empty Stitch Target */}
                           {previewBody ? (
                             <g opacity={isHoverPreviewBody ? 0.88 : 1}>
-                              <g transform="translate(5 2) rotate(-14 130 187)">
-                                <g transform="translate(130 187) scale(0.9 1) translate(-130 -187)">
-                                  <circle cx="130" cy="189" r="37" fill="#000" opacity="0.42" filter="url(#effigyBlur)" />
-                                  <circle cx="130" cy="187" r="37" fill="url(#effigyCollar)" />
+                              <g transform="translate(3 2) rotate(-11 131 187)">
+                                <g transform="translate(131 187) scale(0.92 1) translate(-131 -187)">
+                                  {/* Soft contact shadow on burlap belly */}
+                                  <circle cx="131" cy="189.5" r="34" fill="#000" opacity="0.56" filter="url(#effigyBlur)" />
+                                  {/* Deep oxblood crimson cloth medallion disc */}
+                                  <circle
+                                    cx="131"
+                                    cy="187"
+                                    r="33.5"
+                                    fill="url(#effigyTorsoPatchFill)"
+                                    stroke="#6e2a26"
+                                    strokeWidth="1.3"
+                                  />
+                                  {/* Recessed dark silk crest well */}
+                                  <circle
+                                    cx="131"
+                                    cy="187"
+                                    r="25"
+                                    fill="#120607"
+                                    fillOpacity="0.65"
+                                    stroke="#b88c4c"
+                                    strokeOpacity="0.38"
+                                    strokeWidth="0.85"
+                                  />
+                                  {/* Pixel-Art Crest Sigil Embroidered Inside Well */}
                                   <image
                                     href={getSigilArtUrl(previewBody)}
-                                    x="101"
-                                    y="158"
-                                    width="58"
-                                    height="58"
+                                    x="109"
+                                    y="165"
+                                    width="44"
+                                    height="44"
                                     preserveAspectRatio="xMidYMid meet"
-                                    style={{ imageRendering: 'pixelated' }}
+                                    style={{
+                                      imageRendering: 'pixelated',
+                                      filter: 'brightness(1.16) sepia(0.24) contrast(1.08) drop-shadow(0 1px 2px rgba(0,0,0,0.9))',
+                                    }}
                                   />
-                                  <circle cx="130" cy="187" r="37" fill="url(#effigyBulge)" />
-                                  <g strokeLinecap="round">
-                                    {Array.from({ length: 22 }, (_, i) => {
-                                      const ang = (i / 22) * Math.PI * 2;
-                                      const c = Math.cos(ang);
-                                      const sn = Math.sin(ang);
-                                      return (
-                                        <g key={'crest-st-' + i}>
-                                          <line
-                                            x1={130 + 27.5 * c + 0.6}
-                                            y1={187 + 27.5 * sn + 0.8}
-                                            x2={130 + 37 * c + 0.6}
-                                            y2={187 + 37 * sn + 0.8}
-                                            stroke="#000"
-                                            strokeOpacity="0.28"
-                                            strokeWidth="1.4"
-                                          />
-                                          <line
-                                            x1={130 + 27.5 * c}
-                                            y1={187 + 27.5 * sn}
-                                            x2={130 + 37 * c}
-                                            y2={187 + 37 * sn}
-                                            stroke="#d8b46c"
-                                            strokeOpacity="0.92"
-                                            strokeWidth="1.1"
-                                          />
-                                        </g>
-                                      );
-                                    })}
-                                  </g>
+                                  {/* Subtle 3D curved stuffed cloth sheen */}
+                                  <circle cx="131" cy="187" r="33.5" fill="url(#effigyBulge)" />
+                                  {/* Clean Running Blanket Stitch Around Medallion */}
+                                  <circle
+                                    cx="131"
+                                    cy="187"
+                                    r="29.8"
+                                    fill="none"
+                                    stroke="#dfbb74"
+                                    strokeOpacity="0.85"
+                                    strokeWidth="1.2"
+                                    strokeDasharray="3.8 3"
+                                    strokeLinecap="round"
+                                  />
+                                  {/* 4 Cardinal Hand-Tack Cross-Stitches Pinning Medallion to Burlap */}
+                                  {[0, 90, 180, 270].map((deg) => {
+                                    const rad = (deg * Math.PI) / 180;
+                                    const tx = 131 + Math.cos(rad) * 33.2;
+                                    const ty = 187 + Math.sin(rad) * 33.2;
+                                    return (
+                                      <g key={`torso-x-${deg}`} stroke="#e6c582" strokeWidth="1.25" strokeLinecap="round" opacity="0.92">
+                                        <line x1={tx - 2.6} y1={ty - 2.6} x2={tx + 2.6} y2={ty + 2.6} />
+                                        <line x1={tx + 2.6} y1={ty - 2.6} x2={tx - 2.6} y2={ty + 2.6} />
+                                      </g>
+                                    );
+                                  })}
                                 </g>
                               </g>
+                              {/* Subtle Burlap Weave Integration */}
                               <image
                                 href={`${poppetBase}assets/text/effigy.png`}
                                 x="0"
@@ -4693,52 +4766,46 @@ export default function EventScreens({ ctx }: { ctx: {
                                 height="347"
                                 preserveAspectRatio="none"
                                 clipPath="url(#effigyCrestClip2)"
-                                opacity="0.48"
+                                opacity="0.24"
                                 style={{ mixBlendMode: 'multiply' }}
                               />
                             </g>
                           ) : (
-                            <g opacity="0.85">
+                            <g opacity="0.82" transform="rotate(-11 131 187)">
                               <circle
                                 cx="131"
                                 cy="187"
                                 r="29"
                                 fill="#140c08"
-                                fillOpacity="0.42"
+                                fillOpacity="0.4"
                                 stroke="#c49a5c"
-                                strokeWidth="1.5"
+                                strokeWidth="1.4"
                                 strokeDasharray="4 3"
                               />
-                              <circle cx="131" cy="187" r="3" fill="#c49a5c" fillOpacity="0.55" />
+                              <circle cx="131" cy="187" r="2.8" fill="#c49a5c" fillOpacity="0.55" />
                             </g>
                           )}
                         </svg>
 
-                        {/* Tribe Embroidery Sewn Onto Poppet Head */}
+                        {/* Bone-Gold Embroidered Tribe Emblem Seated Inside Head Felt Patch */}
                         {previewHead && (
                           <div
                             className={`absolute pointer-events-none flex items-center justify-center transition-opacity duration-200 ${
                               isHoverPreviewHead ? 'opacity-85' : 'opacity-100'
                             }`}
                             style={{
-                              left: '45%',
-                              top: '17%',
-                              width: '40%',
+                              left: '44.3%',
+                              top: '17.4%',
+                              width: '21%',
                               aspectRatio: '1 / 1',
-                              transform: 'translate(-50%, -50%) perspective(30px) rotateZ(-9deg) rotateX(6deg)',
-                              WebkitMaskImage:
-                                'repeating-linear-gradient(32deg, #000 0 1.4px, rgba(0,0,0,0.55) 1.4px 2.6px), radial-gradient(ellipse at 46% 44%, #000 56%, rgba(0,0,0,0.3) 100%)',
-                              maskImage:
-                                'repeating-linear-gradient(32deg, #000 0 1.4px, rgba(0,0,0,0.55) 1.4px 2.6px), radial-gradient(ellipse at 46% 44%, #000 56%, rgba(0,0,0,0.3) 100%)',
-                              WebkitMaskComposite: 'source-in',
-                              maskComposite: 'intersect',
+                              transform: 'translate(-50%, -50%) rotate(-9deg)',
                             }}
                           >
                             <div
-                              className="[&>*]:scale-[2.6] sm:[&>*]:scale-[3.3] lg:[&>*]:scale-[3.8]"
+                              className="w-full h-full flex items-center justify-center [&>svg]:w-full [&>svg]:h-full [&>svg]:text-[#f5dfa8]"
                               style={{
                                 filter:
-                                  'brightness(0.14) sepia(1) saturate(2.4) drop-shadow(-1px -1px 0.7px rgba(30,16,4,0.85)) drop-shadow(1px 1px 0.5px rgba(255,236,190,0.4))',
+                                  'drop-shadow(0 1px 1.5px rgba(0,0,0,0.95)) drop-shadow(0 0 4px rgba(244,215,139,0.28))',
                               }}
                             >
                               {TRIBE_EMBROIDERY[previewHead as Tribe] || <span className="text-lg">✦</span>}
@@ -4928,8 +4995,10 @@ export default function EventScreens({ ctx }: { ctx: {
                                     {tc.type === 'head' ? (
                                       <div className="relative w-[92px] h-[96px] sm:w-[112px] sm:h-[116px] flex items-center justify-center">
                                         {renderHeadCutoutSvg(tc.value, isSelected)}
-                                        <div className="relative z-10 w-10 h-10 sm:w-12 sm:h-12 bg-[#1b120b]/92 border border-[#5a412a] rounded-[2px] flex items-center justify-center shadow-inner [&>*]:scale-[1.45] sm:[&>*]:scale-[1.8]">
-                                          {TRIBE_EMBROIDERY[tc.value as Tribe] || <span className="text-xl">✦</span>}
+                                        <div className="relative z-10 w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-[#160d09]/92 border border-[#8c673b]/85 shadow-[inset_0_2px_6px_rgba(0,0,0,0.95)] flex items-center justify-center">
+                                          <div className="w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center [&>svg]:w-full [&>svg]:h-full [&>svg]:text-[#f5dfa8]">
+                                            {TRIBE_EMBROIDERY[tc.value as Tribe] || <span className="text-xl">✦</span>}
+                                          </div>
                                         </div>
                                       </div>
                                     ) : (
@@ -5085,18 +5154,18 @@ export default function EventScreens({ ctx }: { ctx: {
                     <div className="relative z-10 flex-1 min-h-0 flex flex-col justify-between px-5 sm:px-6 py-4 gap-3">
                       <div className="flex-1 min-h-0 grid grid-rows-2 gap-3">
                         {/* Tribal Patches Shelf */}
-                        <div className="relative p-3.5 bg-[#0e0908]/92 border border-[#4a3423]/85 shadow-[inset_0_2px_10px_rgba(0,0,0,0.92)] flex flex-col min-h-0">
+                        <div className="relative p-3 bg-[#0e0908]/92 border border-[#4a3423]/85 shadow-[inset_0_2px_10px_rgba(0,0,0,0.92)] flex flex-col min-h-0">
                           <span className="pointer-events-none absolute top-0.5 left-0.5 w-2 h-2 border-t border-l border-[#b08749]/45" />
                           <span className="pointer-events-none absolute top-0.5 right-0.5 w-2 h-2 border-t border-r border-[#b08749]/45" />
                           <span className="pointer-events-none absolute bottom-0.5 left-0.5 w-2 h-2 border-b border-l border-[#b08749]/45" />
                           <span className="pointer-events-none absolute bottom-0.5 right-0.5 w-2 h-2 border-b border-r border-[#b08749]/45" />
-                          <div className="flex items-center justify-between border-b border-[#3a271a]/80 pb-1.5 mb-2.5 shrink-0">
+                          <div className="flex items-center justify-between border-b border-[#3a271a]/80 pb-1.5 mb-2 shrink-0 px-0.5">
                             <span className="text-[10px] font-['Cinzel',_serif] font-bold text-[#d9b46e] uppercase tracking-[0.2em]">
                               ◆ Tribal Patches (Head)
                             </span>
                             <span className="text-[9.5px] font-mono text-[#8e785f]">{ownedHeadPieces.length} Owned</span>
                           </div>
-                          <div className="flex-1 min-h-0 overflow-y-auto flex flex-wrap content-start gap-2.5 pr-0.5">
+                          <div className="flex-1 min-h-0 overflow-y-auto flex flex-wrap content-start gap-2.5 p-1">
                             {ownedHeadPieces.map((p) => {
                               const isPicked = assemblyHeadIdx === p.idx;
                               return (
@@ -5108,25 +5177,45 @@ export default function EventScreens({ ctx }: { ctx: {
                                     triggerSfx('draw');
                                     setAssemblyHeadIdx(p.idx);
                                   }}
-                                  className={`relative px-3.5 py-2 border border-dashed rounded-[2px] text-[11px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.14em] transition-all cursor-pointer flex items-center gap-2 ${
+                                  className={`group/swatch relative h-11 px-3 rounded-[3px] border text-[11px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.14em] transition-all duration-150 cursor-pointer flex items-center gap-2.5 select-none ${
                                     isPicked
-                                      ? 'border-[#f4d78b] text-[#fff2d4] shadow-[0_0_16px_rgba(212,175,55,0.34)] -translate-y-0.5'
-                                      : 'border-[#7a5a3c]/70 text-[#cbb697]/90 hover:border-[#c89e4c] hover:text-[#f2dfc0]'
+                                      ? 'border-[#e5c176] text-[#fff4d8] ring-1 ring-[#f4d78b]/40 shadow-[inset_0_0_16px_rgba(212,175,55,0.22),0_4px_10px_rgba(0,0,0,0.85)]'
+                                      : 'border-[#5a412a]/85 text-[#cbb697]/90 hover:border-[#b89052] hover:text-[#f5e3c2] shadow-[inset_0_1px_6px_rgba(0,0,0,0.75)]'
                                   }`}
                                   style={{
-                                    backgroundColor: '#1a130d',
+                                    backgroundColor: '#18110c',
                                     backgroundImage: isPicked
-                                      ? `linear-gradient(to bottom, rgba(58,34,18,0.56), rgba(24,14,8,0.78)), url("${poppetBase}assets/text/patches.jpg")`
-                                      : `linear-gradient(to bottom, rgba(26,18,12,0.62), rgba(14,9,6,0.84)), url("${poppetBase}assets/text/patches.jpg")`,
+                                      ? `linear-gradient(180deg, rgba(72,44,20,0.76) 0%, rgba(30,17,10,0.9) 100%), url("${poppetBase}assets/text/patches.jpg")`
+                                      : `linear-gradient(180deg, rgba(24,16,12,0.78) 0%, rgba(12,8,6,0.92) 100%), url("${poppetBase}assets/text/patches.jpg")`,
                                     backgroundSize: 'cover',
                                     backgroundPosition: 'center',
                                   }}
                                 >
-                                  <div className="w-6 h-6 bg-[#17100a]/90 border border-[#5a412a] flex items-center justify-center shrink-0 [&>*]:scale-[1.2]">
-                                    {TRIBE_EMBROIDERY[p.value as Tribe] || <span>✦</span>}
+                                  {/* Inner dashed running stitch inset (never clips outside button) */}
+                                  <span
+                                    aria-hidden="true"
+                                    className={`pointer-events-none absolute inset-[2.5px] rounded-[2px] border border-dashed transition-colors ${
+                                      isPicked ? 'border-[#f4d78b]/65' : 'border-[#8f6a3c]/30 group-hover/swatch:border-[#c89e56]/45'
+                                    }`}
+                                  />
+                                  <div
+                                    className={`relative z-10 w-7 h-7 rounded-full border flex items-center justify-center shrink-0 transition-colors ${
+                                      isPicked
+                                        ? 'bg-[#21140b] border-[#e5c176]/90 shadow-[inset_0_2px_5px_rgba(0,0,0,0.9)]'
+                                        : 'bg-[#120b08] border-[#664b30]/85 shadow-[inset_0_2px_5px_rgba(0,0,0,0.9)]'
+                                    }`}
+                                  >
+                                    <div className="w-[18px] h-[18px] flex items-center justify-center [&>svg]:w-full [&>svg]:h-full [&>svg]:text-[#f5dfa8]">
+                                      {TRIBE_EMBROIDERY[p.value as Tribe] || <span>✦</span>}
+                                    </div>
                                   </div>
-                                  <span>{p.value}</span>
-                                  {isPicked && <span className="w-1.5 h-1.5 rounded-full bg-[#f4d78b] shadow-[0_0_6px_#f4d78b]" />}
+                                  <span className="relative z-10 pr-0.5">{p.value}</span>
+                                  {isPicked && (
+                                    <span
+                                      aria-hidden="true"
+                                      className="relative z-10 w-1.5 h-1.5 rotate-45 bg-[#f4d78b] shadow-[0_0_5px_rgba(244,215,139,0.9)] shrink-0"
+                                    />
+                                  )}
                                 </button>
                               );
                             })}
@@ -5134,18 +5223,18 @@ export default function EventScreens({ ctx }: { ctx: {
                         </div>
 
                         {/* Threadbound Crests Shelf */}
-                        <div className="relative p-3.5 bg-[#0e0908]/92 border border-[#4a3423]/85 shadow-[inset_0_2px_10px_rgba(0,0,0,0.92)] flex flex-col min-h-0">
+                        <div className="relative p-3 bg-[#0e0908]/92 border border-[#4a3423]/85 shadow-[inset_0_2px_10px_rgba(0,0,0,0.92)] flex flex-col min-h-0">
                           <span className="pointer-events-none absolute top-0.5 left-0.5 w-2 h-2 border-t border-l border-[#a34d47]/50" />
                           <span className="pointer-events-none absolute top-0.5 right-0.5 w-2 h-2 border-t border-r border-[#a34d47]/50" />
                           <span className="pointer-events-none absolute bottom-0.5 left-0.5 w-2 h-2 border-b border-l border-[#a34d47]/50" />
                           <span className="pointer-events-none absolute bottom-0.5 right-0.5 w-2 h-2 border-b border-r border-[#a34d47]/50" />
-                          <div className="flex items-center justify-between border-b border-[#3a271a]/80 pb-1.5 mb-2.5 shrink-0">
+                          <div className="flex items-center justify-between border-b border-[#3a271a]/80 pb-1.5 mb-2 shrink-0 px-0.5">
                             <span className="text-[10px] font-['Cinzel',_serif] font-bold text-[#e5928a] uppercase tracking-[0.2em]">
                               ◆ Threadbound Crests (Torso)
                             </span>
                             <span className="text-[9.5px] font-mono text-[#8e785f]">{ownedBodyPieces.length} Owned</span>
                           </div>
-                          <div className="flex-1 min-h-0 overflow-y-auto flex flex-wrap content-start gap-2.5 pr-0.5">
+                          <div className="flex-1 min-h-0 overflow-y-auto flex flex-wrap content-start gap-2.5 p-1">
                             {ownedBodyPieces.map((p) => {
                               const isPicked = assemblyBodyIdx === p.idx;
                               return (
@@ -5157,29 +5246,47 @@ export default function EventScreens({ ctx }: { ctx: {
                                     triggerSfx('draw');
                                     setAssemblyBodyIdx(p.idx);
                                   }}
-                                  className={`relative px-3.5 py-2 border border-dashed rounded-full text-[11px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.12em] transition-all cursor-pointer flex items-center gap-2 ${
+                                  className={`group/swatch relative h-11 px-3 rounded-[3px] border text-[11px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.13em] transition-all duration-150 cursor-pointer flex items-center gap-2.5 select-none ${
                                     isPicked
-                                      ? 'border-[#f4d78b] text-[#fff2d4] shadow-[0_0_16px_rgba(212,175,55,0.34)] -translate-y-0.5'
-                                      : 'border-[#7a5a3c]/70 text-[#cbb697]/90 hover:border-[#c89e4c] hover:text-[#f2dfc0]'
+                                      ? 'border-[#e5928a] text-[#fff1ec] ring-1 ring-[#e5928a]/40 shadow-[inset_0_0_16px_rgba(185,46,38,0.28),0_4px_10px_rgba(0,0,0,0.85)]'
+                                      : 'border-[#5a3b34]/85 text-[#cbb697]/90 hover:border-[#b86d62] hover:text-[#f5e3dc] shadow-[inset_0_1px_6px_rgba(0,0,0,0.75)]'
                                   }`}
                                   style={{
-                                    backgroundColor: '#1a130d',
+                                    backgroundColor: '#190e0d',
                                     backgroundImage: isPicked
-                                      ? `linear-gradient(to bottom, rgba(58,34,18,0.56), rgba(24,14,8,0.78)), url("${poppetBase}assets/text/patches.jpg")`
-                                      : `linear-gradient(to bottom, rgba(26,18,12,0.62), rgba(14,9,6,0.84)), url("${poppetBase}assets/text/patches.jpg")`,
+                                      ? `linear-gradient(180deg, rgba(78,22,22,0.78) 0%, rgba(28,10,11,0.92) 100%), url("${poppetBase}assets/text/patches.jpg")`
+                                      : `linear-gradient(180deg, rgba(26,15,14,0.8) 0%, rgba(13,8,8,0.94) 100%), url("${poppetBase}assets/text/patches.jpg")`,
                                     backgroundSize: 'cover',
                                     backgroundPosition: 'center',
                                   }}
                                 >
-                                  <div className="w-7 h-7 rounded-full bg-[#140d08] border border-[#7c5b32] flex items-center justify-center shrink-0 overflow-hidden">
+                                  <span
+                                    aria-hidden="true"
+                                    className={`pointer-events-none absolute inset-[2.5px] rounded-[2px] border border-dashed transition-colors ${
+                                      isPicked ? 'border-[#f0a596]/65' : 'border-[#8f4c44]/32 group-hover/swatch:border-[#c97a70]/48'
+                                    }`}
+                                  />
+                                  <div
+                                    className={`relative z-10 w-7 h-7 rounded-full border flex items-center justify-center shrink-0 overflow-hidden transition-colors ${
+                                      isPicked
+                                        ? 'bg-[#240a0c] border-[#e5928a]/90 shadow-[inset_0_2px_5px_rgba(0,0,0,0.92)]'
+                                        : 'bg-[#140b0a] border-[#6b463d]/85 shadow-[inset_0_2px_5px_rgba(0,0,0,0.92)]'
+                                    }`}
+                                  >
                                     <img
                                       src={getSigilArtUrl(p.value)}
                                       alt={p.value}
                                       className="w-5 h-5 object-contain [image-rendering:pixelated]"
+                                      style={{ filter: 'brightness(1.12) sepia(0.2)' }}
                                     />
                                   </div>
-                                  <span>{p.value}</span>
-                                  {isPicked && <span className="w-1.5 h-1.5 rounded-full bg-[#f4d78b] shadow-[0_0_6px_#f4d78b]" />}
+                                  <span className="relative z-10 pr-0.5">{p.value}</span>
+                                  {isPicked && (
+                                    <span
+                                      aria-hidden="true"
+                                      className="relative z-10 w-1.5 h-1.5 rotate-45 bg-[#f2a69c] shadow-[0_0_5px_rgba(242,166,156,0.9)] shrink-0"
+                                    />
+                                  )}
                                 </button>
                               );
                             })}

@@ -1112,12 +1112,12 @@
 @media (max-width: 768px), (pointer: coarse) {
   .wx-particle:nth-child(even) { display: none; }
 }
-/* Desktop-only extras: blend modes, ember halos, extra smoke and embers. */
+/* Desktop-only extras: blend modes and extra smoke/embers (embers already have radial-gradient halos, no box-shadow needed). */
 .wx-desk { display: none; }
 @media (min-width: 769px) and (pointer: fine) {
   .wx-desk { display: block; }
   .wx-blend { mix-blend-mode: screen; }
-  .wx-ember { box-shadow: 0 0 6px rgba(251,146,60,0.55), 0 0 10px rgba(239,68,68,0.3); }
+  [data-map-screen="true"] .wx-blend { mix-blend-mode: normal; opacity: 0.72; }
 }
 
 @keyframes weatherMistDriftA {
@@ -1863,7 +1863,7 @@ html[data-wx-pause="1"] .wx-flash { visibility: hidden; }
   transform: scale(1.04);
 }
 
-/* --- 1-Second Hold-to-Drag Charge Feedback --- */
+/* --- Hold-to-Drag Charge Feedback (matches 550ms hold - 120ms reveal delay = 430ms) --- */
 @keyframes cardHoldChargeGlow {
   0% {
     filter: drop-shadow(0 0 0px rgba(244, 215, 139, 0));
@@ -1879,11 +1879,41 @@ html[data-wx-pause="1"] .wx-flash { visibility: hidden; }
   100% { transform: scaleX(1); opacity: 1; }
 }
 .card-hold-charging {
-  animation: cardHoldChargeGlow 850ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: cardHoldChargeGlow 430ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 .card-hold-bar {
   transform-origin: left center;
-  animation: cardHoldBarFill 850ms linear forwards;
+  animation: cardHoldBarFill 430ms linear forwards;
+}
+
+/* --- Boss Phase Seal Shatter & Pre-Transition Edge Fracture --- */
+@keyframes bossSealBreakShake {
+  0%   { transform: scale(1) rotate(0deg); filter: brightness(1); }
+  18%  { transform: scale(1.38) rotate(-8deg); filter: brightness(2.2) drop-shadow(0 0 14px rgba(255,190,120,1)); }
+  36%  { transform: scale(1.28) rotate(9deg); filter: brightness(2.4) drop-shadow(0 0 18px rgba(239,68,68,1)); }
+  56%  { transform: scale(1.12) rotate(-5deg); filter: brightness(1.6) drop-shadow(0 0 10px rgba(220,38,38,0.85)); }
+  78%  { transform: scale(0.92) rotate(3deg); filter: brightness(0.7); }
+  100% { transform: scale(0.86) rotate(0deg); filter: brightness(0.45) grayscale(0.7); }
+}
+@keyframes bossSealBurstRing {
+  0%   { transform: scale(0.5); opacity: 0.98; }
+  55%  { transform: scale(2.4); opacity: 0.7; }
+  100% { transform: scale(3.2); opacity: 0; }
+}
+@keyframes bossPhaseEdgePulse {
+  0%   { opacity: 0; }
+  22%  { opacity: 0.92; }
+  65%  { opacity: 0.52; }
+  100% { opacity: 0; }
+}
+.animate-boss-seal-break {
+  animation: bossSealBreakShake 920ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.animate-boss-seal-ring {
+  animation: bossSealBurstRing 760ms ease-out forwards;
+}
+.animate-boss-phase-edge {
+  animation: bossPhaseEdgePulse 950ms ease-out forwards;
 }
 
 /* --- Custom display font: registered as Cinzel so every existing call site switches over --- */

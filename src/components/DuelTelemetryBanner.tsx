@@ -260,49 +260,172 @@ export const DuelTelemetryBanner: React.FC<DuelTelemetryBannerProps> = ({
             </span>
             {items.map((item, idx) => {
               const isTargetingThis = itemTargetSourceSlot === idx;
+              const artUrl = item ? getItemArtUrl(item) : undefined;
               return (
-                <button
+                <div
                   key={idx}
-                  onClick={() => onUseItem(idx)}
-                  disabled={phase !== 'PLAY' || !item}
-                  title={item ? `${item.name}: ${item.description}` : 'Empty Slot'}
-                  className={`relative z-10 w-10 h-10 flex items-center justify-center text-2xl bg-transparent border-0 outline-none transition-transform duration-150 ${
-                    item
-                      ? isTargetingThis
-                        ? 'scale-115 animate-pulse cursor-pointer'
-                        : 'hover:scale-115 active:scale-95 cursor-pointer'
-                      : 'cursor-not-allowed opacity-40'
-                  }`}
+                  className="group/relic relative flex items-center justify-center hover:z-[95]"
                 >
-                  {item ? (() => {
-                    const artUrl = getItemArtUrl(item);
-                    return artUrl ? (
-                      <img
-                        src={artUrl}
-                        alt={item.name}
-                        className="w-8 h-8 object-contain select-none pointer-events-none transition-[filter] duration-150"
-                        style={{
-                          filter: isTargetingThis
-                            ? 'brightness(1.12) drop-shadow(0 0 2px #090303) drop-shadow(0 0 8px rgba(251,191,36,0.95))'
-                            : 'drop-shadow(0 2px 3px rgba(0,0,0,0.9)) drop-shadow(0 0 1px #090303)',
-                        }}
-                      />
+                  <button
+                    type="button"
+                    onClick={() => onUseItem(idx)}
+                    disabled={phase !== 'PLAY' || !item}
+                    aria-label={item ? item.name : 'Empty Relic Slot'}
+                    className={`relative z-10 w-10 h-10 flex items-center justify-center text-2xl bg-transparent border-0 outline-none transition-transform duration-150 ${
+                      item
+                        ? isTargetingThis
+                          ? 'scale-115 animate-pulse cursor-pointer'
+                          : 'hover:scale-115 active:scale-95 cursor-pointer'
+                        : 'cursor-not-allowed opacity-40'
+                    }`}
+                  >
+                    {item ? (
+                      artUrl ? (
+                        <img
+                          src={artUrl}
+                          alt={item.name}
+                          className="w-8 h-8 object-contain select-none pointer-events-none transition-[filter] duration-150"
+                          style={{
+                            filter: isTargetingThis
+                              ? 'brightness(1.12) drop-shadow(0 0 2px #090303) drop-shadow(0 0 8px rgba(251,191,36,0.95))'
+                              : 'drop-shadow(0 2px 3px rgba(0,0,0,0.9)) drop-shadow(0 0 1px #090303)',
+                          }}
+                        />
+                      ) : (
+                        <span
+                          className="transition-[filter] duration-150"
+                          style={{
+                            filter: isTargetingThis
+                              ? 'sepia(0.25) saturate(0.95) brightness(1.05) contrast(1.1) drop-shadow(0 0 2px #090303) drop-shadow(0 0 8px rgba(251,191,36,0.9))'
+                              : 'sepia(0.55) saturate(0.52) brightness(0.8) contrast(1.15) drop-shadow(1px 0 0 #090303) drop-shadow(-1px 0 0 #090303) drop-shadow(0 1px 0 #090303) drop-shadow(0 -1px 0 #090303) drop-shadow(0 2px 3px rgba(0,0,0,0.85))',
+                          }}
+                        >
+                          {item.emoji}
+                        </span>
+                      )
                     ) : (
-                      <span
-                        className="transition-[filter] duration-150"
-                        style={{
-                          filter: isTargetingThis
-                            ? 'sepia(0.25) saturate(0.95) brightness(1.05) contrast(1.1) drop-shadow(0 0 2px #090303) drop-shadow(0 0 8px rgba(251,191,36,0.9))'
-                            : 'sepia(0.55) saturate(0.52) brightness(0.8) contrast(1.15) drop-shadow(1px 0 0 #090303) drop-shadow(-1px 0 0 #090303) drop-shadow(0 1px 0 #090303) drop-shadow(0 -1px 0 #090303) drop-shadow(0 2px 3px rgba(0,0,0,0.85))',
-                        }}
+                      <span className="text-[#e5c27a]/45 text-sm font-mono">•</span>
+                    )}
+                  </button>
+
+                  {/* Carved Slate & Brass-Cornered Relic Hover Plaque (mirrors EffigyInspectionPlaque, anchored left) */}
+                  {item && (
+                    <div
+                      data-relic-tooltip="true"
+                      className="pointer-events-none opacity-0 translate-x-1.5 group-hover/relic:opacity-100 group-hover/relic:translate-x-0 group-focus-within/relic:opacity-100 group-focus-within/relic:translate-x-0 transition-all duration-150 absolute right-full mr-3.5 top-1/2 -translate-y-1/2 z-[95] w-56 text-left"
+                      style={{
+                        filter: 'drop-shadow(0 0 14px rgba(180,126,56,0.28)) drop-shadow(0 16px 28px rgba(0,0,0,0.96))',
+                      }}
+                    >
+                      {/* Right-Pointing Forged Brass Anchor Beak */}
+                      <svg
+                        viewBox="0 0 10 18"
+                        className="pointer-events-none absolute -right-[8px] top-1/2 -translate-y-1/2 w-[10px] h-[18px] z-20 overflow-visible"
+                        aria-hidden="true"
                       >
-                        {item.emoji}
-                      </span>
-                    );
-                  })() : (
-                    <span className="text-[#e5c27a]/45 text-sm font-mono">•</span>
+                        <polygon points="10,9 1,1 1,17" fill="#120c0b" stroke="#c89d58" strokeWidth="1.2" />
+                        <circle cx="3.8" cy="9" r="1.2" fill="#e5c17b" />
+                      </svg>
+
+                      <div className="relative px-3.5 py-3">
+                        {/* Chamfered Slate Backing */}
+                        <div
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-0"
+                          style={{
+                            clipPath:
+                              'polygon(8px 1px, calc(100% - 8px) 1px, calc(100% - 1px) 8px, calc(100% - 1px) calc(100% - 8px), calc(100% - 8px) calc(100% - 1px), 8px calc(100% - 1px), 1px calc(100% - 8px), 1px 8px)',
+                            backgroundImage: `linear-gradient(165deg, rgba(28,18,13,0.97) 0%, rgba(15,10,8,0.98) 55%, rgba(9,6,5,0.99) 100%), url("${baseUrl}assets/text/slate.jpg")`,
+                            backgroundSize: 'cover, 130px 130px',
+                          }}
+                        />
+
+                        {/* Forged Outer Border & Dashed Inner Stitch Frame */}
+                        <svg
+                          viewBox="0 0 224 140"
+                          preserveAspectRatio="none"
+                          className="pointer-events-none absolute inset-0 w-full h-full overflow-visible"
+                          aria-hidden="true"
+                        >
+                          <polygon
+                            points="8,1 216,1 223,8 223,132 216,139 8,139 1,132 1,8"
+                            fill="none"
+                            stroke="#060404"
+                            strokeWidth="2.4"
+                            vectorEffect="non-scaling-stroke"
+                          />
+                          <polygon
+                            points="8,1 216,1 223,8 223,132 216,139 8,139 1,132 1,8"
+                            fill="none"
+                            stroke="#c89d58"
+                            strokeWidth="1.2"
+                            vectorEffect="non-scaling-stroke"
+                          />
+                          <polygon
+                            points="11,4 213,4 220,11 220,129 213,136 11,136 4,129 4,11"
+                            fill="none"
+                            stroke="rgba(214,174,104,0.4)"
+                            strokeWidth="0.7"
+                            strokeDasharray="4 3"
+                            vectorEffect="non-scaling-stroke"
+                          />
+                        </svg>
+
+                        {/* Four Corner Brass Rivets */}
+                        {[
+                          'top-1.5 left-1.5',
+                          'top-1.5 right-1.5',
+                          'bottom-1.5 left-1.5',
+                          'bottom-1.5 right-1.5',
+                        ].map((pos, rIdx) => (
+                          <span
+                            key={rIdx}
+                            aria-hidden="true"
+                            className={`pointer-events-none absolute ${pos} w-[4px] h-[4px] rounded-full`}
+                            style={{
+                              background: 'radial-gradient(circle at 35% 35%, #fff0cc 0%, #c89d58 55%, #4a3016 100%)',
+                            }}
+                          />
+                        ))}
+
+                        {/* Header Row with Relic Medallion */}
+                        <div className="relative z-10 flex items-center gap-2.5 pb-2 mb-2 border-b border-[#7a5832]/45">
+                          <div className="w-8 h-8 shrink-0 rounded-full bg-[#1a100c] border border-[#b88f4c]/70 shadow-[inset_0_2px_6px_rgba(0,0,0,0.92)] flex items-center justify-center overflow-hidden">
+                            {artUrl ? (
+                              <img src={artUrl} alt="" className="w-6 h-6 object-contain" />
+                            ) : (
+                              <span className="text-base leading-none">{item.emoji}</span>
+                            )}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="text-[7.5px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.26em] text-[#c79d5a]">
+                              {isTargetingThis ? 'Targeting Active' : 'Relic'}
+                            </div>
+                            <div className="font-['Cinzel',_serif] font-bold text-[12px] uppercase tracking-[0.1em] text-[#faebc8] leading-tight truncate drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
+                              {item.name}
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Relic Description */}
+                        <p className="relative z-10 text-[10.5px] font-['Cinzel',_serif] italic leading-[1.48] text-[#e8dac0]/95">
+                          {item.description}
+                        </p>
+
+                        {/* Action Status Footer */}
+                        <div className="relative z-10 mt-2 pt-1.5 border-t border-[#7a5832]/30 flex items-center justify-between text-[8px] font-mono uppercase tracking-[0.18em]">
+                          <span className={phase === 'PLAY' ? 'text-[#f2c97d]' : 'text-[#8e7a63]'}>
+                            {isTargetingThis
+                              ? 'Select Foe · Click to Cancel'
+                              : phase === 'PLAY'
+                                ? 'Click to Invoke'
+                                : 'Play Phase Only'}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
                   )}
-                </button>
+                </div>
               );
             })}
           </div>

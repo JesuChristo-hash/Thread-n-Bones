@@ -294,7 +294,6 @@ function CardViewInner({
                 return (
                   <div
                     key={`${sigilName}-${idx}`}
-                    title={`${sigilName}: ${SIGIL_DESCRIPTIONS[sigilName] || 'A dark, inscrutable power.'}`}
                     onClick={(e) => {
                       e.stopPropagation();
                       setSigilDetailModal({
@@ -566,7 +565,6 @@ function CardViewInner({
                 return (
                   <div
                     key={`sigil-${s}-${idx}`}
-                    title={armorTitle}
                     style={{ left: slot.left, top: slot.top }}
                     onClick={(e) => {
                       e.stopPropagation();

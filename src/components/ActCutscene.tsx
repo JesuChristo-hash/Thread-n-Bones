@@ -280,10 +280,10 @@ const DesktopOssuaryScene: React.FC = () => (
 
 const DesktopChapelScene: React.FC = () => {
   const windows = [
-    lancet(642, 434, 34, 108),
-    lancet(800, 434, 44, 134),
-    lancet(958, 434, 34, 108),
-    lancet(800, 266, 26, 72),
+    lancet(642, 438, 34, 106),
+    lancet(800, 442, 44, 120),
+    lancet(958, 438, 34, 106),
+    lancet(800, 232, 24, 62),
   ];
   return (
     <>
@@ -318,16 +318,16 @@ const DesktopChapelScene: React.FC = () => {
         <polygon points="738,150 800,26 862,150" fill={GROUND} />
         {/* Iron Spire Cross */}
         <path d="M800 28 V4 M790 14 H810" stroke="#1c2238" strokeWidth="3.5" strokeLinecap="round" />
-        {/* Rose Window */}
+        {/* Rose Window — centered cleanly in the gable arch above the main lancet */}
         <g className="act-cut-window" style={{ animationDelay: '0.35s' }}>
-          <circle cx="800" cy="306" r="24" fill="rgba(245,158,11,0.28)" />
-          <circle cx="800" cy="306" r="17" fill="#f5b145" />
+          <circle cx="800" cy="276" r="22" fill="rgba(245,158,11,0.28)" />
+          <circle cx="800" cy="276" r="16" fill="#f5b145" />
           <g stroke={GROUND} strokeWidth="2.4">
-            <circle cx="800" cy="306" r="17" fill="none" />
-            <line x1="800" y1="289" x2="800" y2="323" />
-            <line x1="783" y1="306" x2="817" y2="306" />
-            <line x1="788" y1="294" x2="812" y2="318" />
-            <line x1="812" y1="294" x2="788" y2="318" />
+            <circle cx="800" cy="276" r="16" fill="none" />
+            <line x1="800" y1="260" x2="800" y2="292" />
+            <line x1="784" y1="276" x2="816" y2="276" />
+            <line x1="789" y1="265" x2="811" y2="287" />
+            <line x1="811" y1="265" x2="789" y2="287" />
           </g>
         </g>
         {/* Flickering Amber Lancet Windows with Stone Mullions */}
@@ -339,9 +339,9 @@ const DesktopChapelScene: React.FC = () => {
         ))}
         {/* Mullion bars */}
         <g stroke={GROUND} strokeWidth="2.2">
-          <line x1="642" y1="330" x2="642" y2="434" />
-          <line x1="800" y1="304" x2="800" y2="434" />
-          <line x1="958" y1="330" x2="958" y2="434" />
+          <line x1="642" y1="334" x2="642" y2="438" />
+          <line x1="800" y1="324" x2="800" y2="442" />
+          <line x1="958" y1="334" x2="958" y2="438" />
         </g>
         <rect x="0" y="472" width="1600" height="48" fill={GROUND} />
       </svg>
@@ -556,16 +556,16 @@ const MobileChapelScene: React.FC<{ portrait: boolean }> = ({ portrait }) =>
         <path d="M210 306 V284 M201 294 H219" stroke="#222b48" strokeWidth="3" strokeLinecap="round" />
         {/* Rose Window */}
         <g className="act-cut-window" style={{ animationDelay: '0.25s' }}>
-          <circle cx="210" cy="534" r="20" fill="rgba(245,158,11,0.28)" />
-          <circle cx="210" cy="534" r="14" fill="#f5b145" />
+          <circle cx="210" cy="528" r="18" fill="rgba(245,158,11,0.28)" />
+          <circle cx="210" cy="528" r="13" fill="#f5b145" />
           <g stroke={GROUND} strokeWidth="2">
-            <circle cx="210" cy="534" r="14" fill="none" />
-            <line x1="210" y1="520" x2="210" y2="548" />
-            <line x1="196" y1="534" x2="224" y2="534" />
+            <circle cx="210" cy="528" r="13" fill="none" />
+            <line x1="210" y1="515" x2="210" y2="541" />
+            <line x1="197" y1="528" x2="223" y2="528" />
           </g>
         </g>
         {/* Flickering Lancets */}
-        {[lancet(134, 672, 26, 84), lancet(210, 672, 34, 102), lancet(286, 672, 26, 84), lancet(210, 494, 20, 54)].map((d, i) => (
+        {[lancet(134, 672, 26, 84), lancet(210, 674, 34, 94), lancet(286, 672, 26, 84), lancet(210, 488, 20, 50)].map((d, i) => (
           <g key={i} className="act-cut-window" style={{ animationDelay: `${i * 0.65}s` }}>
             <path d={d} fill="none" stroke="rgba(245,158,11,0.32)" strokeWidth="7" />
             <path d={d} fill="#f2a83b" />
