@@ -126,6 +126,7 @@ export default function EventScreens({ ctx }: { ctx: {
     isTotemFadingOut,
     itemChoices,
     items,
+    liteMode,
     masterDeck,
     masterDeckRef,
     menuFadingOut,
@@ -199,8 +200,8 @@ export default function EventScreens({ ctx }: { ctx: {
   }
 
   // --- Unified Desktop Mouse & Mobile Touch Hold-to-Drag Engine for Event Card Slots ---
-  const HOLD_TO_DRAG_MS = 550;
-  const HOLD_CHARGE_SHOW_MS = 120;
+  const HOLD_TO_DRAG_MS = 260;
+  const HOLD_CHARGE_SHOW_MS = 75;
   const HOLD_MOVE_TOLERANCE_PX = 14;
 
   type EventDragState = {
@@ -785,6 +786,7 @@ export default function EventScreens({ ctx }: { ctx: {
           activeTotem={activeTotem}
           runSeed={runSeed}
           activeVows={activeVows}
+          liteMode={liteMode}
           onSelectNode={handleSelectMapNode}
         />
       )}
@@ -1408,7 +1410,7 @@ export default function EventScreens({ ctx }: { ctx: {
                       Your Creatures ({masterDeck.length})
                     </div>
                     <span className="text-[8px] lg:text-[8.5px] font-mono uppercase tracking-[0.14em] lg:tracking-[0.16em] text-[#9b7a5e]">
-                      Tap or hold 1s
+                      Tap or hold
                     </span>
                   </div>
 
@@ -1685,7 +1687,7 @@ export default function EventScreens({ ctx }: { ctx: {
                     </div>
                     <div className="flex items-center gap-2">
                       <span className="text-[8.5px] font-mono uppercase tracking-[0.16em] text-[#9c8469]">
-                        Tap or hold 1s
+                        Tap or hold
                       </span>
                       {(altarHostId || altarSacrificeId) && !isAnimating && (
                         <button
@@ -2006,7 +2008,7 @@ export default function EventScreens({ ctx }: { ctx: {
                       Deck ({masterDeck.length})
                     </span>
                     <span className="text-[8.5px] font-mono uppercase tracking-[0.16em] text-[#9b8266]">
-                      Tap or hold 1s
+                      Tap or hold
                     </span>
                   </div>
                   <div className="flex-1 min-h-0 overflow-x-auto overflow-y-hidden lg:overflow-y-auto lg:overflow-x-hidden px-3 py-1.5 lg:p-3">
@@ -2990,7 +2992,7 @@ export default function EventScreens({ ctx }: { ctx: {
                       Your Creatures ({boneLordSelectedIdx !== null ? Math.max(0, masterDeck.length - 1) : masterDeck.length})
                     </div>
                     <span className="text-[8px] lg:text-[8.5px] font-mono uppercase tracking-[0.14em] lg:tracking-[0.16em] text-[#9c9282]">
-                      Tap or hold 1s
+                      Tap or hold
                     </span>
                   </div>
 
@@ -3588,7 +3590,7 @@ export default function EventScreens({ ctx }: { ctx: {
                       </div>
                       <div className="flex items-center gap-2">
                         <span className="text-[8.5px] font-mono uppercase tracking-[0.16em] text-[#9c8469]">
-                          Tap or hold 1s
+                          Tap or hold
                         </span>
                         {mycoSelectedIndices.length > 0 && !isAnimating && (
                           <button
@@ -3883,7 +3885,7 @@ export default function EventScreens({ ctx }: { ctx: {
                       Your Creatures ({masterDeck.length})
                     </div>
                     <span className="text-[8.5px] font-mono uppercase tracking-[0.16em] text-teal-500/75">
-                      Tap or hold 1s
+                      Tap or hold
                     </span>
                   </div>
 

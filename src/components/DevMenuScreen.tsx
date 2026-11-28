@@ -484,7 +484,10 @@ export default function DevMenuScreen({
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   {(() => {
-                    const vowsUnlocked = (archive.runsWon || 0) > 0 || (archive.defeatedBosses || []).includes('BoneLord');
+                    const vowsUnlocked =
+                      (archive.clearedLineages || []).length > 0 ||
+                      (archive.runsWon || 0) > 0 ||
+                      (archive.defeatedBosses || []).includes('BoneLord');
                     return (
                       <button
                         onClick={() => {
@@ -493,6 +496,7 @@ export default function DevMenuScreen({
                               const next = {
                                 ...prev,
                                 runsWon: 0,
+                                clearedLineages: [],
                                 defeatedBosses: (prev.defeatedBosses || []).filter((b: string) => b !== 'BoneLord'),
                               };
                               try { localStorage.setItem('sacrificial_scales_archive_v1', JSON.stringify(next)); } catch {}
@@ -504,16 +508,28 @@ export default function DevMenuScreen({
                           } else {
                             setArchive((prev: any) => {
                               const bosses = Array.from(new Set([...(prev.defeatedBosses || []), 'BoneLord']));
+                              const devCleared = Array.from(
+                                new Set([
+                                  ...(prev.clearedLineages || []),
+                                  'witchcraft',
+                                  'infestation',
+                                  'skeleton',
+                                  'eldritch',
+                                  'paleozoic',
+                                  'ossuary',
+                                ])
+                              );
                               const next = {
                                 ...prev,
-                                runsWon: Math.max(1, prev.runsWon || 0),
+                                runsWon: Math.max(6, prev.runsWon || 0),
+                                clearedLineages: devCleared,
                                 defeatedBosses: bosses,
                               };
                               try { localStorage.setItem('sacrificial_scales_archive_v1', JSON.stringify(next)); } catch {}
                               return next;
                             });
                             triggerSfx('victory');
-                            addLog('[DEV] Ritual Vows unbound.');
+                            addLog('[DEV] All 10 Ritual Vows unbound (6 deck clears seeded).');
                           }
                         }}
                         className={`py-1.5 px-3 border font-mono text-[10px] font-bold uppercase tracking-widest transition cursor-pointer ${

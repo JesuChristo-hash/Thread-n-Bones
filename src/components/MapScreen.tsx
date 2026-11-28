@@ -23,6 +23,7 @@ interface MapScreenProps {
   activeTotem: { head: string | null; body: string | null };
   runSeed?: string;
   activeVows?: VowId[];
+  liteMode?: boolean;
   onSelectNode: (node: MapNode) => void;
 }
 
@@ -98,6 +99,7 @@ const MapScreen: React.FC<MapScreenProps> = ({
   activeTotem,
   runSeed,
   activeVows = [],
+  liteMode = true,
   onSelectNode,
 }) => {
   const [copiedSeed, setCopiedSeed] = useState(false);
@@ -666,7 +668,7 @@ const MapScreen: React.FC<MapScreenProps> = ({
       )}
 
       {/* Act 1-4 Atmospheric Weather Behind Map, Survey & Ledger (z-[4] < z-10) */}
-      <ActWeather act={mapData.act} posClass="absolute inset-0 z-[4]" keyPrefix="map" lite />
+      <ActWeather act={mapData.act} posClass="absolute inset-0 z-[4]" keyPrefix="map" lite={liteMode} />
 
       {/* Top Header: Sanctuary (Top-Left) + Engraved Stone Act Title Banner */}
       <div className="relative z-10 w-full flex flex-col items-center justify-center text-center shrink-0 pt-0.5">

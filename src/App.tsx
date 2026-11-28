@@ -15,6 +15,7 @@ import ActCutscene from './components/ActCutscene';
 import DuelTelemetryBanner, { BloodBankVessel, BoneOssuaryPlaque } from './components/DuelTelemetryBanner';
 import BloodRunnelGauge from './components/BloodRunnelGauge';
 import { TribeAttackVfx, resolveTribeAttackStyle, type TribeStrikeEvent } from './components/TribeAttackVfx';
+import { ItemVfxOverlay, type ItemVfxEvent, type ItemVfxKind } from './components/ItemVfxOverlay';
 import {
   StageDepthPlaque,
   EffigySpecimenTag,
@@ -468,8 +469,8 @@ export default function App() {
   }, [updateScale]);
 
   // Unified Desktop & Mobile Hold-to-Drag State for Battle Hand -> Board Lanes
-  const BATTLE_HOLD_TO_DRAG_MS = 550;
-  const BATTLE_HOLD_CHARGE_SHOW_MS = 120;
+  const BATTLE_HOLD_TO_DRAG_MS = 260;
+  const BATTLE_HOLD_CHARGE_SHOW_MS = 75;
   const BATTLE_HOLD_MOVE_TOLERANCE_PX = 14;
   const [battleDrag, setBattleDrag] = useState<{
     cardIndex: number;
@@ -569,8 +570,35 @@ export default function App() {
     } catch {}
     return 0.5;
   });
+  const [liteMode, setLiteMode] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('thread_bones_lite_mode');
+      if (saved !== null) return saved === 'true';
+    } catch {}
+    return true;
+  });
+  const toggleLiteMode = () => {
+    setLiteMode((prev) => {
+      const next = !prev;
+      try { localStorage.setItem('thread_bones_lite_mode', String(next)); } catch {}
+      return next;
+    });
+  };
   const [bossPhase, setBossPhase] = useState<number>(1);
   const [bossPhaseBreaking, setBossPhaseBreaking] = useState<number | null>(null);
+  const [activeItemVfx, setActiveItemVfx] = useState<ItemVfxEvent | null>(null);
+  const itemVfxTimerRef = useRef<number | null>(null);
+  const triggerItemVfx = useCallback(
+    (kind: ItemVfxKind, opts?: Omit<ItemVfxEvent, 'id' | 'kind'>, durationMs: number = 960) => {
+      if (itemVfxTimerRef.current) window.clearTimeout(itemVfxTimerRef.current);
+      setActiveItemVfx({ id: Date.now() + Math.random(), kind, ...opts });
+      itemVfxTimerRef.current = window.setTimeout(() => {
+        setActiveItemVfx(null);
+        itemVfxTimerRef.current = null;
+      }, durationMs);
+    },
+    []
+  );
   const [bossTotem, setBossTotem] = useState<{ class: Tribe; sigil: string } | null>(null);
   const [hasDefeatedWeaver, setHasDefeatedWeaver] = useState<boolean>(false);
   const [woodcarverClasses, setWoodcarverClasses] = useState<Tribe[]>([]);
@@ -3249,6 +3277,7 @@ export default function App() {
         nextItems[slotIndex] = null;
         triggerSfx('draw');
         if (Math.random() < 0.5) {
+          triggerItemVfx('magical_hat_rabbit', undefined, 860);
           const rab = cloneCard(TOKEN_RABBIT);
           setHand(prev => [...prev, rab]);
           addLog("You reach into the Magical Hat... and pull out a Rabbit!");
@@ -3266,6 +3295,7 @@ export default function App() {
           };
 
           (async () => {
+            triggerItemVfx('magical_hat_stone', { lane }, 820);
             if (existingVictim) {
               triggerSfx('sacrifice');
               await animateCardDestroy(true, lane);
@@ -3296,6 +3326,8 @@ export default function App() {
       case 'bone_lords_horn': {
         nextItems[slotIndex] = null;
         triggerSfx('bone');
+        const occupiedLanes = playerBoard.map((c, idx) => (c ? idx : -1)).filter(idx => idx !== -1);
+        triggerItemVfx('bone_lords_horn', { lanes: occupiedLanes }, 920);
         setIsBoardShaking(true);
         setTimeout(() => setIsBoardShaking(false), 600);
 
@@ -3324,6 +3356,7 @@ export default function App() {
         if (isBossMatch && bossState?.type === 'Zealot' && bossPhase === 2) {
           nextItems[slotIndex] = 'bronze_crucifix';
           triggerSfx('bell');
+          triggerItemVfx('coin_purse_barter', undefined, 940);
           setModalAlert({
             title: 'Render Unto Caesar',
             message: 'The Zealot seizes the pouch of coins with feverish eyes and tosses you an ancient Bronze Crucifix in return.',
@@ -3334,6 +3367,7 @@ export default function App() {
         } else {
           nextItems[slotIndex] = null;
           triggerSfx('bone');
+          triggerItemVfx('coin_purse_bones', undefined, 960);
           setBones(b => b + 4);
           addLog("You untie the Coin Purse, gathering 4 bones.");
         }
@@ -3342,6 +3376,7 @@ export default function App() {
 
       case 'bronze_crucifix': {
         if (!isBossMatch || bossState?.type !== 'BoneLord') {
+          triggerItemVfx('bronze_crucifix_inert', undefined, 720);
           if (crucifixUsedThisDuel) {
             addLog("The Bronze Crucifix lies inert for the remainder of this duel.");
             return;
@@ -3355,6 +3390,7 @@ export default function App() {
         triggerSfx('hit');
 
         if (bossPhase === 1) {
+          triggerItemVfx('bronze_crucifix_sever', undefined, 980);
           setBossPhaseBreaking(1);
           window.setTimeout(() => setBossPhaseBreaking(null), 900);
           addLog("The Bronze Crucifix radiates blinding radiance! Phase 1 is severed.");
@@ -3421,6 +3457,7 @@ export default function App() {
           addLog("=== THE BONE LORD: PHASE 2 INITIALIZED ===");
           addLog("Shadow envelops your creatures! Power and health inverted!");
         } else if (bossPhase === 2) {
+          triggerItemVfx('bronze_crucifix_sever', undefined, 980);
           setBossPhaseBreaking(2);
           window.setTimeout(() => setBossPhaseBreaking(null), 900);
           addLog("The Bronze Crucifix radiates blinding radiance! Phase 2 is severed.");
@@ -3451,6 +3488,7 @@ export default function App() {
           }, 1400);
           addLog("=== THE BONE LORD: PHASE 3 - THE BLOOD MOON DESCENDS ===");
         } else if (bossPhase === 3) {
+          triggerItemVfx('bronze_crucifix_eclipse', undefined, 1020);
           setEnemyBoard([null, null, null, null]);
           setEnemyQueue([null, null, null, null]);
           setBossState(prev => ({ ...prev, isBloodMoonDarkened: true }));
@@ -3472,6 +3510,7 @@ export default function App() {
         nextItems[slotIndex] = null;
         triggerSfx('draw');
         const roll = Math.floor(Math.random() * 6) + 1;
+        triggerItemVfx('loaded_die_roll', { roll }, 960);
         if (roll === 5) {
           setHand(prev => {
             const count = prev.length;
@@ -3481,7 +3520,9 @@ export default function App() {
           });
         } else {
           const drawCount = (roll === 1 || roll === 3) ? 1 : Math.floor(roll / 2);
-          setDieModal({ roll, count: drawCount });
+          window.setTimeout(() => {
+            setDieModal({ roll, count: drawCount });
+          }, 620);
         }
         break;
       }
@@ -3489,6 +3530,7 @@ export default function App() {
       case 'bronze_acorn': {
         nextItems[slotIndex] = null;
         triggerSfx('play');
+        triggerItemVfx('bronze_acorn', undefined, 980);
         setIsAcornActive(true);
 
         const buffCard = (c: CardDef | null) => {
@@ -3541,6 +3583,7 @@ export default function App() {
 
     if (mode === 'joker_stamp') {
       triggerSfx('play');
+      triggerItemVfx('joker_stamp', { lane: laneIndex }, 860);
       setEnemyBoard(prev => {
         const next = [...prev];
         if (next[laneIndex]) {
@@ -3555,12 +3598,15 @@ export default function App() {
       });
       addLog(`The Joker Stamp brands enemy ${getCardDisplayName(targetCard.name)} with Waterborne, reducing it to 0/1.`);
     } else if (mode === 'large_matchbook') {
+      const affectedCols = [laneIndex - 1, laneIndex, laneIndex + 1].filter(c => c >= 0 && c <= 3);
       if (targetCard.name === 'Stone Wall') {
+        triggerItemVfx('large_matchbook', { lane: laneIndex, lanes: affectedCols, variant: 'stone_deflect' }, 860);
         setIsBoardShaking(true);
         setTimeout(() => setIsBoardShaking(false), 500);
         addLog("The Stone Wall remains unscathed by the matchbook's flame!");
       } else if (targetCard.name === 'Skeleton') {
         triggerSfx('hit');
+        triggerItemVfx('large_matchbook', { lane: laneIndex, lanes: affectedCols, variant: 'flaming_skeleton' }, 940);
         setEnemyBoard(prev => {
           const next = [...prev];
           next[laneIndex] = {
@@ -3572,6 +3618,7 @@ export default function App() {
         addLog(`The Skeleton erupts into a Flaming Skeleton!`);
       } else {
         triggerSfx('hit');
+        triggerItemVfx('large_matchbook', { lane: laneIndex, lanes: affectedCols, variant: 'incinerate' }, 960);
         setIncineratingLane(laneIndex);
         addLog(`The Large Matchbook incinerates enemy ${getCardDisplayName(targetCard.name)}!`);
         await new Promise(res => setTimeout(res, 950));
@@ -3586,7 +3633,6 @@ export default function App() {
       // Inflict Burn on player's corresponding and adjacent columns
       setPlayerBoard(prev => {
         const next = [...prev];
-        const affectedCols = [laneIndex - 1, laneIndex, laneIndex + 1].filter(c => c >= 0 && c <= 3);
         affectedCols.forEach(col => {
           const pc = next[col];
           if (pc) {
@@ -3897,7 +3943,7 @@ export default function App() {
   };
 
   const renderActWeather = (posClass: string, keyPrefix: string) => (
-    <ActWeather act={actMap?.act ?? displayStage} posClass={posClass} keyPrefix={keyPrefix} boss={keyPrefix === 'duel' && isBossMatch} lite />
+    <ActWeather act={actMap?.act ?? displayStage} posClass={posClass} keyPrefix={keyPrefix} boss={keyPrefix === 'duel' && isBossMatch} lite={liteMode} />
   );
 
 
@@ -8735,6 +8781,44 @@ export default function App() {
                     }}
                     onPointerUp={() => ChiptuneAudio.playSfxPreview()}
                   />
+
+                  <div className="h-px w-full bg-gradient-to-r from-transparent via-[#5c432c]/60 to-transparent" />
+
+                  {/* Lite Mode (Weather & Ambient FX Density Toggle) */}
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="font-['Cinzel',_serif] text-[10.5px] font-bold uppercase tracking-[0.16em] text-[#e6d2b1]">
+                        Lite Mode
+                      </div>
+                      <div className="text-[9.5px] font-mono text-[#9d8b74] leading-tight mt-0.5">
+                        {liteMode ? 'Reduced weather & ambient FX' : 'Full storm & ember FX'}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={liteMode}
+                      data-pause-lite-toggle="true"
+                      onClick={() => {
+                        triggerSfx('draw');
+                        toggleLiteMode();
+                      }}
+                      className={`shrink-0 flex items-center gap-2 px-2.5 py-1 rounded-[2px] border font-['Cinzel',_serif] text-[9.5px] font-bold uppercase tracking-[0.18em] transition-all cursor-pointer ${
+                        liteMode
+                          ? 'bg-[#25120d] border-[#c99b56]/90 text-[#f5dfb3] shadow-[inset_0_0_10px_rgba(201,155,86,0.2)]'
+                          : 'bg-[#120b0a] border-[#4a372a]/85 text-[#9c8b78] hover:border-[#806342] hover:text-[#dfd0ba]'
+                      }`}
+                    >
+                      <span
+                        className={`w-2 h-2 rotate-45 border transition-colors ${
+                          liteMode
+                            ? 'bg-[#f4d78b] border-[#fff4d6] shadow-[0_0_6px_rgba(244,215,139,0.8)]'
+                            : 'bg-transparent border-[#6e5c4a]'
+                        }`}
+                      />
+                      <span>{liteMode ? 'ON' : 'OFF'}</span>
+                    </button>
+                  </div>
                 </div>
 
                 {/* Compendium & Lifetime Ledger */}
@@ -8938,6 +9022,7 @@ export default function App() {
               isTotemFadingOut,
               itemChoices,
               items,
+              liteMode,
               masterDeck,
               masterDeckRef,
               menuFadingOut,
@@ -9109,15 +9194,15 @@ export default function App() {
             }}
           />
 
-          {/* Ambient Candlelight Pools (radial gradient is already soft — no blur-2xl or pulsing repaint cost) */}
-          <div className="absolute -top-16 -left-16 w-84 h-84 rounded-full bg-[radial-gradient(circle,rgba(245,158,11,0.22)_0%,rgba(180,83,9,0.08)_45%,transparent_70%)] pointer-events-none z-0" />
-          <div className="absolute -top-16 -right-16 w-84 h-84 rounded-full bg-[radial-gradient(circle,rgba(251,191,36,0.2)_0%,rgba(217,119,6,0.07)_45%,transparent_70%)] pointer-events-none z-0" />
+          {/* Ambient Candlelight Pools (static in Lite Mode; gentle candle breath when Full FX enabled) */}
+          <div className={`absolute -top-16 -left-16 w-84 h-84 rounded-full bg-[radial-gradient(circle,rgba(245,158,11,0.22)_0%,rgba(180,83,9,0.08)_45%,transparent_70%)] pointer-events-none z-0 ${liteMode ? '' : 'animate-pulse'}`} />
+          <div className={`absolute -top-16 -right-16 w-84 h-84 rounded-full bg-[radial-gradient(circle,rgba(251,191,36,0.2)_0%,rgba(217,119,6,0.07)_45%,transparent_70%)] pointer-events-none z-0 ${liteMode ? '' : 'animate-pulse'}`} />
 
           {/* Battle Arena Weather Layer (z-[5]: above arena backdrop, strictly behind cards & HUD) */}
           {renderActWeather('pointer-events-none absolute inset-0 z-[5] overflow-hidden select-none', 'duel')}
 
-          {/* Sparse Slow-Rising Ambient Fire Embers (skipped in Act 4 where ActWeather renders 16 rising embers) */}
-          {(actMap?.act ?? displayStage) < 4 && (
+          {/* Sparse Slow-Rising Ambient Fire Embers (skipped in Act 4 Lite Mode where ActWeather renders rising embers) */}
+          {(!liteMode || (actMap?.act ?? displayStage) < 4) && (
             <div className="absolute inset-0 pointer-events-none overflow-hidden z-0" style={{ contain: 'strict' }}>
               {[
                 { left: '12%', bottom: '6%', delay: '0s', duration: '7s', size: 10 },
@@ -9327,6 +9412,9 @@ export default function App() {
               </div>
             </div>
           )}
+
+          {/* Item Activation VFX Overlay (effect-specific GPU-composited feedback for all 8 relics) */}
+          <ItemVfxOverlay vfx={activeItemVfx} />
 
           {/* Pre-Transition Boss Phase-End Arena Fracture Pulse (plays before Phase Transition banner) */}
           {bossPhaseBreaking !== null && isBossMatch && (

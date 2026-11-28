@@ -110,6 +110,27 @@ export const RITUAL_VOW_MAP: Record<VowId, RitualVowDef> = RITUAL_VOWS.reduce(
   {} as Record<VowId, RitualVowDef>
 );
 
+// Progressive unlock schedule across 6 Starter Deck completions:
+// 1st clear: +2 (2 total) | 2nd: +2 (4) | 3rd: +2 (6) | 4th: +1 (7) | 5th: +1 (8) | 6th: remaining 2 (all 10 unlocked)
+export const getUnlockedVowCount = (deckCompletions: number): number => {
+  if (deckCompletions <= 0) return 0;
+  if (deckCompletions === 1) return 2;
+  if (deckCompletions === 2) return 4;
+  if (deckCompletions === 3) return 6;
+  if (deckCompletions === 4) return 7;
+  if (deckCompletions === 5) return 8;
+  return RITUAL_VOWS.length;
+};
+
+export const getRequiredClearsForVow = (index: number): number => {
+  if (index < 2) return 1;
+  if (index < 4) return 2;
+  if (index < 6) return 3;
+  if (index === 6) return 4;
+  if (index === 7) return 5;
+  return 6;
+};
+
 const SEED_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 
 export const normalizeSeed = (raw: string): string => {

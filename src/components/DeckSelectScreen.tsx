@@ -1,6 +1,8 @@
 import React from 'react';
+import { Lock, X } from 'lucide-react';
 import { ALL_CARD_LOOKUP, MAIN_DECK_POOL } from '../data/gameData';
-import { RitualSlateButton } from './BattleFlankUI';
+import { RitualSlateButton, RitualReliquaryShell } from './BattleFlankUI';
+import { getUnlockedVowCount, getRequiredClearsForVow } from '../utils/seededRng';
 
 export interface DeckSelectScreenProps {
   normalizeSeed: any;
@@ -115,8 +117,14 @@ export default function DeckSelectScreen({
     (archive.defeatedBosses || []).length > 0 ||
     (archive.runsWon || 0) > 0;
   const finalBossDefeated =
-    (archive.runsWon || 0) > 0 || (archive.defeatedBosses || []).includes('BoneLord');
-  const vowsUnlocked = finalBossDefeated;
+    clearedCount > 0 ||
+    (archive.runsWon || 0) > 0 ||
+    (archive.defeatedBosses || []).includes('BoneLord');
+  const effectiveDeckClears = Math.max(clearedCount, finalBossDefeated ? 1 : 0);
+  const unlockedVowCount = getUnlockedVowCount(effectiveDeckClears);
+  const vowsUnlocked = unlockedVowCount > 0;
+  const unlockedVowIdSet = new Set(RITUAL_VOWS.slice(0, unlockedVowCount).map((v: any) => v.id));
+  const activeUnlockedVows = activeVows.filter((id: string) => unlockedVowIdSet.has(id));
 
   const isLineageUnlocked = (tier: 'default' | 'act1' | 'final') => {
     if (tier === 'default') return true;
@@ -131,7 +139,7 @@ export default function DeckSelectScreen({
   };
 
   const totalScoreBonus = RITUAL_VOWS.reduce(
-    (sum: number, v: any) => (activeVows.includes(v.id) ? sum + (v.scoreBonus || 0) : sum),
+    (sum: number, v: any) => (activeUnlockedVows.includes(v.id) ? sum + (v.scoreBonus || 0) : sum),
     0
   );
 
@@ -294,6 +302,7 @@ export default function DeckSelectScreen({
 
   return (
     <div
+      data-vows-open={showVowsModal && vowsUnlocked ? 'true' : undefined}
       className="absolute inset-0 z-50 flex flex-col items-center justify-between px-4 sm:px-8 py-4 overflow-hidden animate-fade-up font-mono select-none bg-[#090304]"
       style={getScreenBgStyle('deck-selection.jpg')}
     >
@@ -418,7 +427,7 @@ export default function DeckSelectScreen({
                   setShowVowsModal(true);
                 }}
                 className={`group flex items-center gap-2 px-3 py-0.5 rounded-[2px] border transition-all cursor-pointer ${
-                  activeVows.length > 0
+                  activeUnlockedVows.length > 0
                     ? 'bg-gradient-to-r from-[#2e090c] via-[#410c10] to-[#2e090c] border-[#c99649]/85 hover:border-[#f3d184] text-[#f7e7c8] shadow-[0_0_16px_rgba(220,38,38,0.35)]'
                     : 'bg-[#19090a] hover:bg-[#280d10] border-[#5c2324] hover:border-[#b88b46] text-[#dfd0bc] hover:text-white'
                 }`}
@@ -427,33 +436,36 @@ export default function DeckSelectScreen({
                   Ritual Vows
                 </span>
                 <span className="flex items-center gap-1">
-                  {RITUAL_VOWS.map((v: any) => {
-                    const sworn = activeVows.includes(v.id);
+                  {RITUAL_VOWS.map((v: any, idx: number) => {
+                    const isUnlocked = idx < unlockedVowCount;
+                    const sworn = isUnlocked && activeUnlockedVows.includes(v.id);
                     return (
                       <span
                         key={v.id}
                         className={`w-1.5 h-1.5 rotate-45 border transition-all ${
                           sworn
                             ? 'bg-red-500 border-[#f4d78b] shadow-[0_0_6px_rgba(239,68,68,0.9)]'
-                            : 'bg-transparent border-stone-600/80'
+                            : isUnlocked
+                              ? 'bg-transparent border-[#b8925a]/85'
+                              : 'bg-transparent border-stone-700/45 opacity-45'
                         }`}
                       />
                     );
                   })}
                 </span>
-                {activeVows.length > 0 ? (
+                {activeUnlockedVows.length > 0 ? (
                   <span className="text-[9px] font-mono font-bold uppercase tracking-[0.14em] text-[#f4d78b]">
-                    {activeVows.length}/{RITUAL_VOWS.length} · +{totalScoreBonus} PTS
+                    {activeUnlockedVows.length}/{unlockedVowCount} · +{totalScoreBonus} PTS
                   </span>
                 ) : (
                   <span className="text-[9px] font-mono uppercase tracking-[0.16em] text-stone-400 group-hover:text-[#e5cfa8]">
-                    Unbound
+                    {unlockedVowCount}/{RITUAL_VOWS.length} Unsealed
                   </span>
                 )}
               </button>
             ) : (
               <span
-                title="Defeat the Bone Lord once to unbind optional Ritual Vows."
+                title="Complete a run with any Starter Deck to unseal the Ritual Vows."
                 className="text-[9px] font-mono uppercase tracking-[0.18em] text-stone-400"
               >
                 Vows Sealed
@@ -707,115 +719,158 @@ export default function DeckSelectScreen({
       </div>
 
       {/* =========================================================================
-          DIEGETIC RITUAL VOWS MODAL (CARVED TIMBER, BRASS RIVETS & CRIMSON CLOTH)
+          RITUAL VOWS MODAL — COMPENDIUM-GRADE RELIQUARY SHELL (60 FPS SCROLL)
          ========================================================================= */}
       {showVowsModal && vowsUnlocked && (
         <div
+          data-vows-modal="true"
           onClick={() => setShowVowsModal(false)}
-          className="fixed inset-0 z-[120] flex items-center justify-center bg-black/85 backdrop-blur-sm p-4 sm:p-6 font-mono select-none animate-menu-fade-in"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Ritual Vows"
+          className="absolute inset-0 z-[140] bg-[#050304] flex items-center justify-center p-4 font-mono select-none"
+          style={{
+            contain: 'strict',
+            backgroundImage: 'radial-gradient(ellipse at 50% 30%, rgba(76,14,16,0.36) 0%, #050304 72%)',
+          }}
         >
-          <div
+          <RitualReliquaryShell
+            variant="crimson"
             onClick={(e) => e.stopPropagation()}
-            style={vowModalFrameStyle}
-            className="w-full max-w-5xl max-h-full flex flex-col rounded-[2px] bg-[#180304] relative overflow-hidden"
+            className="animate-sigil-modal-in w-full max-w-4xl h-[676px] max-h-[94%] flex flex-col"
           >
-            {/* Crimson Cloth Weave */}
-            <div
-              className="pointer-events-none absolute inset-0 z-0 opacity-70 mix-blend-multiply"
-              style={{
-                backgroundImage: clothBg,
-                backgroundSize: '170px 170px',
-                backgroundRepeat: 'repeat',
-              }}
-            />
-            {/* Recessed Well Shadow, Stitched Seam & Tarnished-Brass Corner Brackets */}
-            <div
-              className="pointer-events-none absolute inset-0 z-30"
-              style={{
-                boxShadow:
-                  'inset 0 4px 14px rgba(0,0,0,0.92), inset 0 0 0 1px #140705, 0 0 0 1px rgba(184,138,68,0.24)',
-              }}
-            />
-            <div className="pointer-events-none absolute inset-[6px] z-30 border border-dashed border-[#b98d46]/28" />
-            <div className="pointer-events-none absolute top-[5px] left-[5px] w-3.5 h-3.5 z-30 border-t border-l border-[#b8904a]/55" />
-            <div className="pointer-events-none absolute top-[5px] right-[5px] w-3.5 h-3.5 z-30 border-t border-r border-[#b8904a]/55" />
-            <div className="pointer-events-none absolute bottom-[5px] left-[5px] w-3.5 h-3.5 z-30 border-b border-l border-[#b8904a]/55" />
-            <div className="pointer-events-none absolute bottom-[5px] right-[5px] w-3.5 h-3.5 z-30 border-b border-r border-[#b8904a]/55" />
-
-            <div className="relative z-10 flex flex-col px-6 py-5 sm:px-8 sm:py-6 overflow-y-auto">
-              {/* Engraved Header + Live Oath Stakes Plaque */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#5e241c]/85 pb-4 mb-5">
-                <div className="text-left">
-                  <div className="text-[9.5px] font-['Cinzel',_serif] uppercase tracking-[0.28em] text-[#c7a97b]/85">
-                    Covenant of Pain
-                  </div>
-                  <h2 className="text-xl sm:text-2xl font-['Cinzel',_serif] font-bold uppercase tracking-[0.22em] text-[#f3e4c8] drop-shadow-[0_2px_6px_rgba(0,0,0,0.95)]">
+            {/* Top Engraved Header (Fixed — matches Compendium & Ledger) */}
+            <div className="relative z-10 flex items-center justify-between gap-3 px-6 sm:px-8 pt-5 pb-3.5 border-b border-[#543a27]/70 bg-[#110808]/65 shrink-0">
+              <div className="text-left min-w-0">
+                <div className="text-[9px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.28em] text-[#c79d5a]">
+                  ◆ Covenant of Pain ◆
+                </div>
+                <div className="flex items-baseline gap-3 flex-wrap">
+                  <h2 className="text-lg sm:text-xl font-['Cinzel',_serif] font-bold uppercase tracking-[0.2em] text-[#f3dfb8]">
                     Ritual Vows
                   </h2>
-                  <p className="text-[11px] text-[#d6c2a5]/85 mt-0.5">
-                    Bind additional curses to your descent to elevate final ledger judgment.
-                  </p>
+                  <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-[#b89f7e]">
+                    {unlockedVowCount}/{RITUAL_VOWS.length} Unsealed · {effectiveDeckClears}/6 Decks Cleared
+                  </span>
                 </div>
+              </div>
 
-                {/* Live Oath Stakes Readout */}
-                <div className="shrink-0 flex items-center gap-3.5 px-4 py-2.5 rounded-[2px] bg-[#100405]/90 border border-[#6e4626]/80 shadow-[inset_0_2px_10px_rgba(0,0,0,0.9)]">
+              <div className="flex items-center gap-3 shrink-0">
+                {/* Live Oath Stakes Plaque */}
+                <div className="hidden sm:flex items-center gap-3 px-3.5 py-1.5 bg-[#0c0606] border border-[#5a3d26]/80">
                   <div className="text-left">
-                    <div className="text-[8.5px] uppercase tracking-[0.22em] text-stone-400">Oath State</div>
-                    <div className={`font-['Cinzel',_serif] text-xs font-bold uppercase tracking-[0.18em] ${threatRank.cls}`}>
-                      {threatRank.label} ({activeVows.length}/{RITUAL_VOWS.length})
+                    <div className="text-[8px] uppercase tracking-[0.22em] text-[#8d7a66]">Oath State</div>
+                    <div className={`font-['Cinzel',_serif] text-[11px] font-bold uppercase tracking-[0.16em] ${threatRank.cls}`}>
+                      {threatRank.label} ({activeUnlockedVows.length}/{unlockedVowCount})
                     </div>
                   </div>
-                  <div className="h-7 w-px bg-[#4a261b]" />
+                  <div className="h-6 w-px bg-[#3f281c]" />
                   <div className="text-right">
-                    <div className="text-[8.5px] uppercase tracking-[0.22em] text-stone-400">Ledger Stakes</div>
-                    <div className="font-['Cinzel',_serif] text-sm font-black tracking-[0.14em] text-[#f3d184]">
+                    <div className="text-[8px] uppercase tracking-[0.22em] text-[#8d7a66]">Stakes</div>
+                    <div className="font-['Cinzel',_serif] text-xs font-black tracking-[0.12em] text-[#f3d184]">
                       +{totalScoreBonus} PTS
                     </div>
                   </div>
                 </div>
-              </div>
 
-              {/* 2x5 Grid of Carved Vow Tablets */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 mb-5">
-                {RITUAL_VOWS.map((vow: any) => {
-                  const isActive = activeVows.includes(vow.id);
+                <button
+                  type="button"
+                  onClick={() => setShowVowsModal(false)}
+                  aria-label="Close Ritual Vows"
+                  className="relative w-8 h-8 flex items-center justify-center border bg-[#140b09] border-[#5a412d]/85 text-[#cbb698] hover:text-[#fff1d6] hover:border-[#c49a5c] transition-colors cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* Sub-bar: Guidance & Unlock Progression Strip */}
+            <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 px-6 sm:px-8 py-2.5 bg-[#0a0606]/75 border-b border-[#4a3524]/65 shrink-0">
+              <p className="text-[10.5px] font-mono text-[#cbb89e]/88">
+                Bind curses to your descent to elevate final ledger judgment.
+              </p>
+              {unlockedVowCount < RITUAL_VOWS.length ? (
+                <span className="text-[9.5px] font-mono uppercase tracking-[0.16em] text-[#d4ad6a]">
+                  Clear additional Starter Decks to unseal remaining vows
+                </span>
+              ) : (
+                <span className="text-[9.5px] font-mono uppercase tracking-[0.16em] text-emerald-300/90">
+                  ◆ All Ten Vows Unsealed
+                </span>
+              )}
+            </div>
+
+            {/* GPU-Composited Scrollable Vow Grid */}
+            <div
+              className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-6 sm:px-8 py-5"
+              style={{ contain: 'strict', willChange: 'scroll-position' }}
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                {RITUAL_VOWS.map((vow: any, idx: number) => {
+                  const isUnlocked = idx < unlockedVowCount;
+                  const reqClears = getRequiredClearsForVow(idx);
+                  const isActive = isUnlocked && activeUnlockedVows.includes(vow.id);
                   return (
                     <button
                       key={vow.id}
                       type="button"
-                      onClick={() => toggleRitualVow(vow.id)}
-                      className={`group relative flex items-start gap-3.5 p-4 rounded-[2px] border text-left transition-all duration-150 cursor-pointer overflow-hidden ${
-                        isActive
-                          ? 'bg-gradient-to-br from-[#2d090b]/95 via-[#1f0608]/95 to-[#120304]/98 border-[#d4af37]/90 shadow-[0_0_24px_rgba(220,38,38,0.28),inset_0_1px_0_rgba(255,224,178,0.12)] -translate-y-0.5'
-                          : 'bg-[#110506]/88 hover:bg-[#1a0709]/92 border-[#47211d]/85 hover:border-[#9e7740]/85 shadow-[inset_0_2px_10px_rgba(0,0,0,0.85)]'
+                      disabled={!isUnlocked}
+                      data-vow-id={vow.id}
+                      data-vow-unlocked={isUnlocked ? 'true' : 'false'}
+                      onClick={() => {
+                        if (!isUnlocked) return;
+                        toggleRitualVow(vow.id);
+                      }}
+                      style={{ contain: 'layout style paint' }}
+                      className={`group relative flex items-start gap-3.5 p-3.5 border text-left ${
+                        !isUnlocked
+                          ? 'bg-[#090707] border-[#28201d]/80 opacity-60 cursor-not-allowed'
+                          : isActive
+                            ? 'bg-[#1c0809] border-[#d4af37]/90 cursor-pointer'
+                            : 'bg-[#0e0a09] hover:bg-[#170b0a] border-[#4a3524]/85 hover:border-[#9e7740]/85 cursor-pointer'
                       }`}
                     >
-                      <div
-                        className="pointer-events-none absolute inset-0 opacity-20 mix-blend-multiply bg-cover bg-center"
-                        style={{ backgroundImage: slateBg }}
-                      />
+                      {/* Engraved Brass Corner Ticks (matches Compendium tiles) */}
+                      {isUnlocked && (
+                        <>
+                          <span className={`pointer-events-none absolute top-0.5 left-0.5 w-2 h-2 border-t border-l ${isActive ? 'border-[#e5c16b]/85' : 'border-[#9f773d]/45'}`} />
+                          <span className={`pointer-events-none absolute top-0.5 right-0.5 w-2 h-2 border-t border-r ${isActive ? 'border-[#e5c16b]/85' : 'border-[#9f773d]/45'}`} />
+                          <span className={`pointer-events-none absolute bottom-0.5 left-0.5 w-2 h-2 border-b border-l ${isActive ? 'border-[#e5c16b]/85' : 'border-[#9f773d]/45'}`} />
+                          <span className={`pointer-events-none absolute bottom-0.5 right-0.5 w-2 h-2 border-b border-r ${isActive ? 'border-[#e5c16b]/85' : 'border-[#9f773d]/45'}`} />
+                        </>
+                      )}
 
-                      {/* Occult Sigil Medallion */}
+                      {/* Occult Sigil Medallion (or Sealed Lock Emblem) */}
                       <div
-                        className={`relative z-10 shrink-0 w-12 h-12 rounded-[2px] border flex flex-col items-center justify-center transition-colors ${
-                          isActive
-                            ? 'bg-[#26080a] border-[#e5c16b]/85 shadow-[0_0_12px_rgba(212,175,55,0.25)]'
-                            : 'bg-[#0b0405] border-[#3d201c] group-hover:border-[#7d5c34]'
+                        className={`relative z-10 shrink-0 w-11 h-11 rounded-full border flex items-center justify-center ${
+                          !isUnlocked
+                            ? 'bg-[#0b0808] border-[#332722]'
+                            : isActive
+                              ? 'bg-[#2a0a0c] border-[#e5c16b]/90'
+                              : 'bg-[#140c09] border-[#785732]/85 group-hover:border-[#b58a4c]'
                         }`}
                       >
-                        {renderVowSigil(vow.id, isActive)}
+                        {isUnlocked ? (
+                          renderVowSigil(vow.id, isActive)
+                        ) : (
+                          <Lock className="w-4 h-4 text-[#6d5c4e]" />
+                        )}
                       </div>
 
-                      {/* Vow Copy & Score Stake Badge */}
+                      {/* Vow Copy & Stakes */}
                       <div className="relative z-10 flex-1 min-w-0">
                         <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-2 min-w-0">
-                            <span className="text-[9.5px] font-['Cinzel',_serif] font-bold text-[#c79d5a]">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className={`text-[9.5px] font-['Cinzel',_serif] font-bold ${isUnlocked ? 'text-[#c79d5a]' : 'text-[#615247]'}`}>
                               {vow.numeral}.
                             </span>
                             <span
-                              className={`font-['Cinzel',_serif] text-sm font-bold uppercase tracking-[0.15em] truncate ${
-                                isActive ? 'text-[#fff1d0]' : 'text-[#e5d2b5] group-hover:text-white'
+                              className={`font-['Cinzel',_serif] text-xs font-bold uppercase tracking-[0.14em] truncate ${
+                                !isUnlocked
+                                  ? 'text-[#7c6d60]'
+                                  : isActive
+                                    ? 'text-[#fff1d0]'
+                                    : 'text-[#f0ddc0] group-hover:text-white'
                               }`}
                             >
                               {vow.name}
@@ -823,10 +878,12 @@ export default function DeckSelectScreen({
                           </div>
 
                           <span
-                            className={`shrink-0 px-2 py-0.5 rounded-[1px] border text-[9.5px] font-mono font-bold uppercase tracking-[0.14em] ${
-                              isActive
-                                ? 'bg-[#361d09] border-[#e5c16b] text-[#fde68a]'
-                                : 'bg-[#160a08] border-[#4d3320] text-[#c7a56e]'
+                            className={`shrink-0 px-1.5 py-0.5 border text-[9px] font-mono font-bold uppercase tracking-[0.12em] ${
+                              !isUnlocked
+                                ? 'bg-[#100c0b] border-[#2e241f] text-[#6d5e52]'
+                                : isActive
+                                  ? 'bg-[#361d09] border-[#e5c16b] text-[#fde68a]'
+                                  : 'bg-[#160e0b] border-[#543c29]/80 text-[#d8b77e]'
                             }`}
                           >
                             +{vow.scoreBonus} PTS
@@ -834,74 +891,84 @@ export default function DeckSelectScreen({
                         </div>
 
                         <div className="mt-1 flex items-center gap-2">
-                          <span
-                            className={`text-[9px] font-mono font-bold uppercase tracking-[0.18em] ${
-                              isActive ? 'text-red-400' : 'text-red-400/70'
-                            }`}
-                          >
-                            {vow.shortTag}
-                          </span>
-                          <span className="text-stone-600">•</span>
-                          <span
-                            className={`text-[9px] font-mono font-bold uppercase tracking-[0.18em] ${
-                              isActive ? 'text-emerald-300' : 'text-stone-500'
-                            }`}
-                          >
-                            {isActive ? '◆ SWORN' : 'UNSWORN'}
-                          </span>
+                          {isUnlocked ? (
+                            <>
+                              <span
+                                className={`text-[8.5px] font-mono font-bold uppercase tracking-[0.18em] ${
+                                  isActive ? 'text-red-400' : 'text-red-400/75'
+                                }`}
+                              >
+                                {vow.shortTag}
+                              </span>
+                              <span className="text-stone-600">•</span>
+                              <span
+                                className={`text-[8.5px] font-mono font-bold uppercase tracking-[0.18em] ${
+                                  isActive ? 'text-emerald-300' : 'text-[#7e6f60]'
+                                }`}
+                              >
+                                {isActive ? '◆ SWORN' : 'UNSWORN'}
+                              </span>
+                            </>
+                          ) : (
+                            <span className="text-[8.5px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.18em] text-[#8a755c]">
+                              Sealed · Clear {reqClears} {reqClears === 1 ? 'Deck' : 'Decks'}
+                            </span>
+                          )}
                         </div>
 
-                        <p className="mt-1.5 text-[11px] font-mono text-[#cbb89e]/90 leading-relaxed">
-                          {vow.desc}
+                        <p className={`mt-1.5 text-[11px] leading-relaxed ${isUnlocked ? 'text-[#d6c6ae]/88' : 'text-[#736459]'}`}>
+                          {isUnlocked
+                            ? vow.desc
+                            : `Complete a run with ${reqClears} distinct Starter ${reqClears === 1 ? 'Deck' : 'Decks'} to unseal this vow.`}
                         </p>
                       </div>
                     </button>
                   );
                 })}
               </div>
+            </div>
 
-              {/* Footer Controls */}
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#5e241c]/85 pt-4">
-                <div className="flex items-center gap-2.5">
-                  <button
-                    type="button"
-                    disabled={activeVows.length === 0}
-                    onClick={() => {
-                      RITUAL_VOWS.forEach((v: any) => {
-                        if (activeVows.includes(v.id)) toggleRitualVow(v.id);
-                      });
-                    }}
-                    className="px-3.5 py-2 rounded-[2px] bg-[#160708] hover:bg-[#240b0d] disabled:opacity-35 border border-[#4f1d1b] hover:border-red-700/80 text-[10px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.18em] text-red-300/90 cursor-pointer disabled:cursor-not-allowed transition-colors"
-                  >
-                    Sever All
-                  </button>
-                  <button
-                    type="button"
-                    disabled={activeVows.length >= RITUAL_VOWS.length}
-                    onClick={() => {
-                      RITUAL_VOWS.forEach((v: any) => {
-                        if (!activeVows.includes(v.id)) toggleRitualVow(v.id);
-                      });
-                    }}
-                    className="px-3.5 py-2 rounded-[2px] bg-[#1a0d08] hover:bg-[#2a160c] disabled:opacity-35 border border-[#6e4b28] hover:border-[#d4af37] text-[10px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.18em] text-[#e5cfa8] cursor-pointer disabled:cursor-not-allowed transition-colors"
-                  >
-                    Swear All
-                  </button>
-                </div>
-
+            {/* Bottom Fixed Action Bar */}
+            <div className="relative z-10 flex flex-wrap items-center justify-between gap-3 px-6 sm:px-8 py-3.5 border-t border-[#543a27]/70 bg-[#0d0707]/80 shrink-0">
+              <div className="flex items-center gap-2.5">
                 <button
                   type="button"
+                  disabled={activeUnlockedVows.length === 0}
                   onClick={() => {
-                    triggerSfx('draw');
-                    setShowVowsModal(false);
+                    RITUAL_VOWS.slice(0, unlockedVowCount).forEach((v: any) => {
+                      if (activeUnlockedVows.includes(v.id)) toggleRitualVow(v.id);
+                    });
                   }}
-                  className="px-7 py-2 rounded-[2px] bg-[#240b0d] hover:bg-[#331013] active:bg-[#170708] border border-[#9e7736]/90 hover:border-[#e5c16b] rounded-[2px] shadow-[0_2px_0_#090304,inset_0_1px_0_rgba(241,213,143,0.14)] active:translate-y-[1px] font-['Cinzel',_serif] font-bold text-xs uppercase tracking-[0.22em] text-[#f5e3c3] hover:text-white cursor-pointer transition-all"
+                  className="px-3.5 py-1.5 bg-[#160708] hover:bg-[#240b0d] disabled:opacity-35 border border-[#5a2420] hover:border-red-700/85 text-[10px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.18em] text-red-300/90 cursor-pointer disabled:cursor-not-allowed transition-colors"
                 >
-                  Seal Oaths
+                  Sever All
+                </button>
+                <button
+                  type="button"
+                  disabled={activeUnlockedVows.length >= unlockedVowCount}
+                  onClick={() => {
+                    RITUAL_VOWS.slice(0, unlockedVowCount).forEach((v: any) => {
+                      if (!activeUnlockedVows.includes(v.id)) toggleRitualVow(v.id);
+                    });
+                  }}
+                  className="px-3.5 py-1.5 bg-[#1a0d08] hover:bg-[#2a160c] disabled:opacity-35 border border-[#6e4b28] hover:border-[#d4af37] text-[10px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.18em] text-[#e5cfa8] cursor-pointer disabled:cursor-not-allowed transition-colors"
+                >
+                  Swear All Unsealed
                 </button>
               </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  triggerSfx('draw');
+                  setShowVowsModal(false);
+                }}
+                className="px-6 py-1.5 bg-[#240b0d] hover:bg-[#331013] active:translate-y-[1px] border border-[#c49a5c]/90 hover:border-[#f4d78b] font-['Cinzel',_serif] font-bold text-xs uppercase tracking-[0.22em] text-[#f5e3c3] hover:text-white cursor-pointer transition-all"
+              >
+                Seal Oaths
+              </button>
             </div>
-          </div>
+          </RitualReliquaryShell>
         </div>
       )}
     </div>

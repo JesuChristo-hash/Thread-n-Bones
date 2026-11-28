@@ -292,12 +292,41 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
                               {discovered ? getCardDisplayName(card.name) : '???'}
                             </span>
                             {discovered && (
-                              <span className="text-[10px] text-[#e2be7d] shrink-0 font-bold">
-                                {card.boneCost
-                                  ? `${card.boneCost}🦴`
-                                  : card.cost
-                                    ? `${card.cost}🩸`
-                                    : 'FREE'}
+                              <span className="inline-flex items-center gap-1 text-[10px] text-[#e2be7d] shrink-0 font-bold">
+                                {card.boneCost ? (
+                                  <>
+                                    <span>{card.boneCost}</span>
+                                    <svg viewBox="0 0 24 14" className="w-[14px] h-[9px] -rotate-[10deg]" aria-hidden="true">
+                                      <path
+                                        d="M5.2 4.3 C3.4 2.1, 0.9 3.2, 1.5 5.4 C2.0 6.6, 3.1 6.9, 3.1 7.0 C3.1 7.1, 2.0 7.4, 1.5 8.6 C0.9 10.8, 3.4 11.9, 5.2 9.7 C6.1 8.8, 6.8 8.6, 8.2 8.6 L15.8 8.6 C17.2 8.6, 17.9 8.8, 18.8 9.7 C20.6 11.9, 23.1 10.8, 22.5 8.6 C22.0 7.4, 20.9 7.1, 20.9 7.0 C20.9 6.9, 22.0 6.6, 22.5 5.4 C23.1 3.2, 20.6 2.1, 18.8 4.3 C17.9 5.2, 17.2 5.4, 15.8 5.4 L8.2 5.4 C6.8 5.4, 6.1 5.2, 5.2 4.3 Z"
+                                        fill="#efe3c9"
+                                        stroke="#1c1510"
+                                        strokeWidth="1.5"
+                                      />
+                                    </svg>
+                                  </>
+                                ) : card.cost ? (
+                                  <>
+                                    <span>{card.cost}</span>
+                                    <svg viewBox="0 0 14 19" className="w-[9px] h-[12px]" aria-hidden="true">
+                                      <path
+                                        d="M7 1.2 C7 1.2, 12.6 8.3, 12.6 12.2 C12.6 15.5, 10.1 17.8, 7 17.8 C3.9 17.8, 1.4 15.5, 1.4 12.2 C1.4 8.3, 7 1.2, 7 1.2 Z"
+                                        fill="#b91c1c"
+                                        stroke="#1c0506"
+                                        strokeWidth="1.4"
+                                      />
+                                      <path
+                                        d="M5.4 7.4 C4.3 9.2, 3.7 10.9, 4.0 12.5"
+                                        fill="none"
+                                        stroke="#fecaca"
+                                        strokeWidth="1.2"
+                                        strokeLinecap="round"
+                                      />
+                                    </svg>
+                                  </>
+                                ) : (
+                                  'FREE'
+                                )}
                               </span>
                             )}
                           </div>

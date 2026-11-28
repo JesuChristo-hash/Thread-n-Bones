@@ -399,16 +399,46 @@ function CardViewInner({
             }}
           >
           {/* --- TOP HEADER (8% - 18%) --- */}
-          {/* Bone Cost: Top Left (Shifted down to clear header text into the arch shoulder) */}
+          {/* Bone Cost: Top Left — Hand-Inked Ivory Bone Crest + Engraved Dark-Ink Numeral Seal */}
             {options?.showCost !== false && card.boneCost !== undefined && card.boneCost > 0 && (
-              <div className="absolute top-[14.5%] left-[6.5%] flex flex-col items-center justify-center pointer-events-none z-10 leading-none">
-                <span className="text-[10px] leading-none filter brightness-75 select-none">🦴</span>
+              <div
+                data-card-cost-type="bone"
+                className="absolute top-[14.5%] left-[5.2%] flex flex-col items-center justify-center pointer-events-none z-10 leading-none select-none"
+              >
+                <svg
+                  viewBox="0 0 24 14"
+                  className="w-[17px] h-[10.5px] -rotate-[12deg] drop-shadow-[0_1px_1px_rgba(0,0,0,0.45)]"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M5.2 4.3 C3.4 2.1, 0.9 3.2, 1.5 5.4 C2.0 6.6, 3.1 6.9, 3.1 7.0 C3.1 7.1, 2.0 7.4, 1.5 8.6 C0.9 10.8, 3.4 11.9, 5.2 9.7 C6.1 8.8, 6.8 8.6, 8.2 8.6 L15.8 8.6 C17.2 8.6, 17.9 8.8, 18.8 9.7 C20.6 11.9, 23.1 10.8, 22.5 8.6 C22.0 7.4, 20.9 7.1, 20.9 7.0 C20.9 6.9, 22.0 6.6, 22.5 5.4 C23.1 3.2, 20.6 2.1, 18.8 4.3 C17.9 5.2, 17.2 5.4, 15.8 5.4 L8.2 5.4 C6.8 5.4, 6.1 5.2, 5.2 4.3 Z"
+                    fill="#efe3c9"
+                    stroke="#1c1510"
+                    strokeWidth="1.5"
+                    strokeLinejoin="round"
+                  />
+                  {/* Woodcut Bone Shading & Highlight */}
+                  <path
+                    d="M7.6 6.6 L16.4 6.6"
+                    stroke="#fff9ec"
+                    strokeWidth="0.9"
+                    strokeLinecap="round"
+                    opacity="0.75"
+                  />
+                  <path
+                    d="M7.8 7.7 L16.2 7.7"
+                    stroke="#9c896c"
+                    strokeWidth="0.75"
+                    strokeLinecap="round"
+                    opacity="0.85"
+                  />
+                </svg>
                 <span
-                  className="text-[10px] font-black font-mono tracking-tighter leading-none mt-0.5 select-none"
+                  className="-mt-[1px] min-w-[14px] h-[13.5px] px-[2.5px] flex items-center justify-center rounded-[2px] bg-[#1a1410] border border-[#8c7657]/90 font-['Cinzel',_serif] text-[9px] font-black tracking-tight leading-none shadow-[0_1px_2px_rgba(0,0,0,0.65)]"
                   style={{
-                    color: '#0f0e0c',
-                    WebkitTextFillColor: '#0f0e0c',
-                    textShadow: 'none',
+                    color: '#f3e5c8',
+                    WebkitTextFillColor: '#f3e5c8',
+                    textShadow: '0 1px 1px rgba(0,0,0,0.9)',
                   }}
                 >
                   {card.boneCost}
@@ -444,21 +474,74 @@ function CardViewInner({
               </span>
             </div>
 
-          {/* Blood Cost: Vertical Stack Top Right (extra clearance between 2nd & 3rd drops) */}
-          {options?.showCost !== false && card.cost !== undefined && card.cost > 0 && (
-            <div className="absolute top-[8%] right-[7%] flex flex-col items-center pointer-events-none z-10">
-              {Array.from({ length: card.cost }).map((_, i) => (
-                <span
-                  key={i}
-                  className={`text-red-700 text-[10px] leading-[9px] filter drop-shadow-[0_1px_1px_rgba(0,0,0,0.6)] select-none ${
-                    i === 2 ? 'mt-[2px]' : ''
-                  }`}
-                >
-                  🩸
-                </span>
-              ))}
-            </div>
-          )}
+          {/* Blood Cost: Top Right — Hand-Inked Arterial Blood Droplets */}
+          {options?.showCost !== false && card.cost !== undefined && card.cost > 0 && (() => {
+            const dropSize =
+              card.cost >= 4
+                ? 'w-[8.5px] h-[11.5px]'
+                : card.cost === 3
+                  ? 'w-[9.5px] h-[13px]'
+                  : card.cost === 2
+                    ? 'w-[10.5px] h-[14px]'
+                    : 'w-[11px] h-[15px]';
+            const stackGap = card.cost >= 4 ? 'gap-[0.5px]' : card.cost === 3 ? 'gap-[1px]' : 'gap-[1.5px]';
+            const renderDrop = (keyIdx: number) => (
+              <svg
+                key={keyIdx}
+                viewBox="0 0 14 19"
+                className={`${dropSize} drop-shadow-[0_1px_1px_rgba(0,0,0,0.55)]`}
+                aria-hidden="true"
+              >
+                {/* Arterial Blood Droplet Body with Woodcut Ink Outline */}
+                <path
+                  d="M7 1.2 C7 1.2, 12.6 8.3, 12.6 12.2 C12.6 15.5, 10.1 17.8, 7 17.8 C3.9 17.8, 1.4 15.5, 1.4 12.2 C1.4 8.3, 7 1.2, 7 1.2 Z"
+                  fill="#a61318"
+                  stroke="#1c0506"
+                  strokeWidth="1.45"
+                  strokeLinejoin="round"
+                />
+                {/* Deep Arterial Lower Shadow */}
+                <path
+                  d="M2.6 12.4 C2.9 15.1, 4.9 16.7, 7.2 16.7 C9.6 16.7, 11.4 15.0, 11.6 12.1 C10.7 14.2, 8.9 15.2, 6.7 15.1 C4.6 15.0, 3.2 13.8, 2.6 12.4 Z"
+                  fill="#5a080c"
+                  opacity="0.88"
+                />
+                {/* Bright Crimson Core */}
+                <ellipse cx="6.6" cy="11.2" rx="2.7" ry="3.3" fill="#dc2626" opacity="0.65" />
+                {/* Specular Gloss Crescent */}
+                <path
+                  d="M5.4 7.4 C4.3 9.2, 3.7 10.9, 4.0 12.5"
+                  fill="none"
+                  stroke="#fecaca"
+                  strokeWidth="1.15"
+                  strokeLinecap="round"
+                  opacity="0.88"
+                />
+                <circle cx="5.7" cy="6.1" r="0.65" fill="#fff5f5" opacity="0.9" />
+              </svg>
+            );
+
+            return (
+              <div
+                data-card-cost-type="blood"
+                className={`absolute top-[13.5%] right-[5.5%] flex flex-col items-center ${stackGap} pointer-events-none z-10 select-none`}
+              >
+                {card.cost <= 4 ? (
+                  Array.from({ length: card.cost }).map((_, i) => renderDrop(i))
+                ) : (
+                  <>
+                    {renderDrop(0)}
+                    <span
+                      className="min-w-[14px] h-[13px] px-[2px] flex items-center justify-center rounded-[2px] bg-[#2a0608] border border-[#b91c1c]/90 font-['Cinzel',_serif] text-[8.5px] font-black leading-none"
+                      style={{ color: '#fecaca', WebkitTextFillColor: '#fecaca' }}
+                    >
+                      {card.cost}
+                    </span>
+                  </>
+                )}
+              </div>
+            );
+          })()}
 
          {/* --- ARCH WINDOW (Aligned to updated card_base.png stone recess) --- */}
           <div className="absolute top-[21%] left-[19%] w-[62%] h-[46.5%] rounded-t-full flex items-center justify-center overflow-hidden pointer-events-none z-10">
