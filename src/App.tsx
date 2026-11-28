@@ -3276,13 +3276,13 @@ export default function App() {
       case 'magical_hat': {
         nextItems[slotIndex] = null;
         triggerSfx('draw');
-        if (Math.random() < 0.5) {
+        if (duelRngRef.current() < 0.5) {
           triggerItemVfx('magical_hat_rabbit', undefined, 860);
           const rab = cloneCard(TOKEN_RABBIT);
           setHand(prev => [...prev, rab]);
           addLog("You reach into the Magical Hat... and pull out a Rabbit!");
         } else {
-          const lane = Math.floor(Math.random() * 4);
+          const lane = Math.floor(duelRngRef.current() * 4);
           const existingVictim = playerBoard[lane];
           const stoneWallCard = ALL_CARD_LOOKUP['Stone Wall'] || {
             name: 'Stone Wall',
@@ -3509,7 +3509,7 @@ export default function App() {
       case 'loaded_die': {
         nextItems[slotIndex] = null;
         triggerSfx('draw');
-        const roll = Math.floor(Math.random() * 6) + 1;
+        const roll = Math.floor(duelRngRef.current() * 6) + 1;
         triggerItemVfx('loaded_die_roll', { roll }, 960);
         if (roll === 5) {
           setHand(prev => {
@@ -4102,7 +4102,7 @@ export default function App() {
         let evoName: string | undefined;
 
         if (Array.isArray(evoTarget)) {
-          const roll = Math.random() * 100;
+          const roll = duelRngRef.current() * 100;
           let acc = 0;
           for (const opt of evoTarget) {
             acc += opt.chance;
@@ -4681,10 +4681,10 @@ export default function App() {
             const candidateTribes: Tribe[] = ['Canine', 'Avian', 'Insect', 'Hooved', 'Reptile', 'Vermin'];
             const p2Tribe: Tribe = woodcarverClasses[1] && woodcarverClasses[1] !== p1Tribe
               ? woodcarverClasses[1]
-              : (candidateTribes.filter(t => t !== p1Tribe)[Math.floor(Math.random() * (candidateTribes.length - 1))]);
+              : (candidateTribes.filter(t => t !== p1Tribe)[Math.floor(duelRngRef.current() * (candidateTribes.length - 1))]);
 
             const lethalSigilPool = ['Touch of Death', 'Double Strike', 'Bifurcated Strike', 'Sharp Quills', 'Mighty Leap'];
-            const chosenLethalSigil = lethalSigilPool[Math.floor(Math.random() * lethalSigilPool.length)];
+            const chosenLethalSigil = lethalSigilPool[Math.floor(duelRngRef.current() * lethalSigilPool.length)];
             setBossTotem({ class: p2Tribe, sigil: chosenLethalSigil });
 
             // Siphon candidates exclusively from her second tribe
@@ -4694,7 +4694,7 @@ export default function App() {
             const frontPool = lowTier.length > 0 ? lowTier : validPool;
 
             const makeP2Beast = (pool: CardDef[]) => {
-              const beast = cloneCard(pool[Math.floor(Math.random() * pool.length)], 0);
+              const beast = cloneCard(pool[Math.floor(duelRngRef.current() * pool.length)], 0);
               if (cardMatchesTribe(beast, p2Tribe) && !beast.sigils.includes(chosenLethalSigil)) {
                 beast.sigils.push(chosenLethalSigil);
               }
@@ -5473,7 +5473,7 @@ export default function App() {
       const emptySlots = [0, 1, 2, 3].filter(i => !currEQueue[i]);
       if (emptySlots.length > 0) {
         if (isBossMatch) {
-          let maxToSpawn = Math.min(emptySlots.length, 1 + Math.floor(Math.random() * 2));
+          let maxToSpawn = Math.min(emptySlots.length, 1 + Math.floor(duelRngRef.current() * 2));
           if (bossState.type === 'BoneLord' && bossPhase === 1) {
             maxToSpawn = Math.min(maxToSpawn, Math.max(0, 9 - bossState.phase1CardsPlayed));
           }
@@ -5563,7 +5563,7 @@ export default function App() {
                 (c.health || 0) >= 4
               );
               const pick = defensivePool.length > 0 ? defensivePool : ENEMY_MAIN_DECK_POOL;
-              candidate = cloneCard(pick[Math.floor(Math.random() * pick.length)], 0);
+              candidate = cloneCard(pick[Math.floor(duelRngRef.current() * pick.length)], 0);
             } else if (threatProfile?.isLethalAngle) {
               const aggressivePool = ENEMY_MAIN_DECK_POOL.filter(c => 
                 (c.attack || 0) >= 2 || 
@@ -5571,7 +5571,7 @@ export default function App() {
                 c.sigils.includes('Bifurcated Strike')
               );
               const pick = aggressivePool.length > 0 ? aggressivePool : ENEMY_MAIN_DECK_POOL;
-              candidate = cloneCard(pick[Math.floor(Math.random() * pick.length)], 0);
+              candidate = cloneCard(pick[Math.floor(duelRngRef.current() * pick.length)], 0);
             } else {
               candidate = cloneCard(getRandomEnemyCard(), 0);
             }
@@ -5581,7 +5581,7 @@ export default function App() {
               const bonusSigils = ['Airborne', 'Burrower', 'Double Strike', 'Bifurcated Strike', 'Mighty Leap', 'Touch of Death', 'Stinky', 'Sharp Quills'];
               const available = bonusSigils.filter(s => !candidate.sigils.includes(s));
               if (available.length > 0) {
-                candidate.sigils = [...candidate.sigils, available[Math.floor(Math.random() * available.length)]];
+                candidate.sigils = [...candidate.sigils, available[Math.floor(duelRngRef.current() * available.length)]];
               }
             } else if (bossState.type === 'The Begotten' || (bossState.type as any) === 'Goobert') {
               const stamped = applyBegottenStamp(candidate, duelRngRef.current);
@@ -5796,7 +5796,7 @@ export default function App() {
         const reptilePool = MAIN_DECK_POOL.filter(
           c => c.class === 'Reptile' || c.name === 'Amalgam' || isCardNamed(c.name, 'Hodag')
         );
-        const base = reptilePool[Math.floor(Math.random() * reptilePool.length)] || ALL_CARD_LOOKUP['Bullfrog'];
+        const base = reptilePool[Math.floor(duelRngRef.current() * reptilePool.length)] || ALL_CARD_LOOKUP['Bullfrog'];
         const card = cloneCard(base, 0);
 
         if (bossPhase === 1 && card.name !== 'Stone Wall') {
@@ -5806,7 +5806,7 @@ export default function App() {
           ];
           const available = extraSigilOptions.filter(s => !card.sigils.includes(s));
           if (available.length > 0) {
-            const extra = available[Math.floor(Math.random() * available.length)];
+            const extra = available[Math.floor(duelRngRef.current() * available.length)];
             card.sigils = [...card.sigils, extra];
           }
         }
@@ -5816,7 +5816,7 @@ export default function App() {
       if (bossState.type === 'The Begotten' || (bossState.type as any) === 'Goobert') {
         const uniqueCardsMap = new Map<string, CardDef>();
         masterDeck.forEach(c => {
-          if (!uniqueCardsMap.has(c.name) || Math.random() > 0.5) {
+          if (!uniqueCardsMap.has(c.name) || duelRngRef.current() > 0.5) {
             uniqueCardsMap.set(c.name, c);
           }
         });
@@ -5824,10 +5824,10 @@ export default function App() {
         const goobertCardCopies = Array.from(uniqueCardsMap.values()).map(c => {
           const clone = cloneCard(c, 0);
           clone.isGoobertClone = true;
-          if (Math.random() > 0.5) {
-            clone.attack = Math.max(0, clone.attack + (Math.random() > 0.5 ? 1 : -1));
+          if (duelRngRef.current() > 0.5) {
+            clone.attack = Math.max(0, clone.attack + (duelRngRef.current() > 0.5 ? 1 : -1));
           } else {
-            clone.health = Math.max(1, clone.health + (Math.random() > 0.5 ? 1 : -1));
+            clone.health = Math.max(1, clone.health + (duelRngRef.current() > 0.5 ? 1 : -1));
           }
           return clone;
         });
@@ -5838,7 +5838,7 @@ export default function App() {
           ...goobertCardCopies.map(c => transformAmorphous(c))
         ];
 
-        return pool[Math.floor(Math.random() * pool.length)] || transformAmorphous(cloneCard(amoebaCard, 0));
+        return pool[Math.floor(duelRngRef.current() * pool.length)] || transformAmorphous(cloneCard(amoebaCard, 0));
       }
 
       if (bossState.type === 'BoneLord') {
@@ -5853,20 +5853,20 @@ export default function App() {
           'Reaper',
           'Demon Elk',
         ];
-        const chosenName = boneLordPoolNames[Math.floor(Math.random() * boneLordPoolNames.length)];
+        const chosenName = boneLordPoolNames[Math.floor(duelRngRef.current() * boneLordPoolNames.length)];
         const base = ALL_CARD_LOOKUP[chosenName] || ALL_CARD_LOOKUP['Skeleton'];
         return cloneCard(base, 0);
       }
     }
 
     let pool = ENEMY_MAIN_DECK_POOL;
-    if (bossTotem && Math.random() < 0.75) {
+    if (bossTotem && duelRngRef.current() < 0.75) {
       const tribalPool = ENEMY_MAIN_DECK_POOL.filter(
         c => cardMatchesTribe(c, bossTotem.class)
       );
       if (tribalPool.length > 0) pool = tribalPool;
     }
-    const card = cloneCard(pool[Math.floor(Math.random() * pool.length)], 0);
+    const card = cloneCard(pool[Math.floor(duelRngRef.current() * pool.length)], 0);
     if (bossTotem && cardMatchesTribe(card, bossTotem.class)) {
       if (!card.sigils.includes(bossTotem.sigil)) {
         card.sigils.push(bossTotem.sigil);
@@ -6406,7 +6406,7 @@ export default function App() {
 
 
       if (bossType === 'Zealot') {
-        const playerStoneCol = Math.floor(Math.random() * 4);
+        const playerStoneCol = Math.floor(duelRngRef.current() * 4);
         for (let i = 0; i < 4; i++) {
           if (i !== playerStoneCol) {
             initBoard[i] = cloneCard(ALL_CARD_LOOKUP['Stone Wall'], 0);
