@@ -498,8 +498,8 @@ export const MAIN_DECK_POOL: CardDef[] = [
   { name: "Dire Wolf Pup", class: "Canine", attack: 1, health: 1, cost: 2, emoji: "🐶", sigils: ["Fledgling", "Bone Digger"], evolvesInto: "Dire Wolf" },
   { name: "Wild Bull", class: "Hooved", attack: 3, health: 2, cost: 2, emoji: "🐂", sigils: ["Rampager"] },
   { name: "Mud Turtle", class: "Reptile", attack: 2, health: 2, cost: 2, emoji: "🐢", sigils: ["Armored"] },
-  { name: "Hodag", class: "Canine", attack: 1, health: 4, cost: 2, emoji: "👹", sigils: ["Bloodlust"] },
-  { name: "The Daus", class: "Hooved", attack: 2, health: 2, cost: 2, emoji: "🐖", sigils: ["Demon Spawn"] },
+  { name: "Hodag", class: "Reptile", attack: 1, health: 4, cost: 2, emoji: "👹", sigils: ["Bloodlust"] },
+  { name: "The Daus", class: "Canine", attack: 2, health: 2, cost: 2, emoji: "🐖", sigils: ["Demon Spawn"] },
   { name: "Elk", class: "Hooved", attack: 2, health: 4, cost: 2, emoji: "🦌", sigils: ["Sprinter"] },
   { name: "Pronghorn", class: "Hooved", attack: 1, health: 3, cost: 2, emoji: "🦌", sigils: ["Sprinter", "Bifurcated Strike"] },
   { name: "River Snapper", class: "Reptile", attack: 1, health: 6, cost: 2, emoji: "🐢", sigils: ["Scapegoat"] },
@@ -924,12 +924,12 @@ export function cloneCard(def: CardDef, ouroborosBuffs = 0): CardDef {
   return c;
 }
 
-export function transformAmorphous(card: CardDef): CardDef {
+export function transformAmorphous(card: CardDef, rng: () => number = Math.random): CardDef {
   if (!card) return card;
   if (card.sigils && card.sigils.includes('Amorphous')) {
     const pool = Object.keys(SIGIL_MAPPING).filter(s => s !== 'Amorphous');
     card.sigils = card.sigils.filter(s => s !== 'Amorphous');
-    card.sigils.push(pool[Math.floor(Math.random() * pool.length)]);
+    card.sigils.push(pool[Math.floor(rng() * pool.length)]);
   }
   return card;
 }

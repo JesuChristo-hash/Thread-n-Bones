@@ -208,12 +208,22 @@ const shuffle = <T,>(arr: T[], rng: () => number = Math.random): T[] => {
 
 export const getOrInitBossOrder = (seed?: string): StandardBossType[] => {
   const existing = (window as any).__standardBossOrder as StandardBossType[] | undefined;
-  if (Array.isArray(existing) && existing.length === 3) {
+  const existingSeed = (window as any).__standardBossOrderSeed as string | undefined;
+  if (seed) {
+    if (Array.isArray(existing) && existing.length === 3 && existingSeed === seed) {
+      return existing;
+    }
+    const fresh = shuffle<StandardBossType>(['Zealot', 'The Begotten', 'The Weaver'], createSeededRng(`${seed}:boss-order`));
+    (window as any).__standardBossOrder = fresh;
+    (window as any).__standardBossOrderSeed = seed;
+    return fresh;
+  }
+  if (Array.isArray(existing) && existing.length === 3 && !existingSeed) {
     return existing;
   }
-  const rng = seed ? createSeededRng(`${seed}:boss-order`) : Math.random;
-  const fresh = shuffle<StandardBossType>(['Zealot', 'The Begotten', 'The Weaver'], rng);
+  const fresh = shuffle<StandardBossType>(['Zealot', 'The Begotten', 'The Weaver'], Math.random);
   (window as any).__standardBossOrder = fresh;
+  (window as any).__standardBossOrderSeed = undefined;
   return fresh;
 };
 

@@ -6,6 +6,7 @@ import type { CardDef, Tribe } from '../data/gameData';
 import { ALL_ITEMS , getCardDisplayName , getCardTribeLabel , getItemArtUrl } from '../data/gameData';
 import MapScreen from '../components/MapScreen';
 import { generateActMap, getBossForAct } from '../data/mapGenerator';
+import { createSeededRng } from '../utils/seededRng';
 import { ALL_CARD_LOOKUP, SIGIL_DESCRIPTIONS, SIGIL_MAPPING, getSigilArtUrl } from '../data/gameData';
 
 export default function EventScreens({ ctx }: { ctx: {
@@ -5086,7 +5087,8 @@ export default function EventScreens({ ctx }: { ctx: {
 
                                 if (nextPieces.length >= 7) {
                                   const sigils = Object.keys(SIGIL_MAPPING).filter(s => s !== 'Amorphous');
-                                  const randSigil = sigils[Math.floor(Math.random() * sigils.length)];
+                                  const amalgamRng = createSeededRng(`${runSeed || 'TOTEM'}:amalgam:${nextPieces.length}:${masterDeck.length}`);
+                                  const randSigil = sigils[Math.floor(amalgamRng() * sigils.length)];
                                   const amalgam = cloneCard(ALL_CARD_LOOKUP["Amalgam"]);
                                   amalgam.sigils = [randSigil];
                                   const nextDeck = [...masterDeck, amalgam];

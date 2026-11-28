@@ -105,8 +105,9 @@ function readViewportMetrics(): ViewportMetrics {
   if (typeof window === 'undefined') {
     return { w: 1280, h: 720, mode: 'desktop' };
   }
-  const w = Math.max(1, window.innerWidth);
-  const h = Math.max(1, window.innerHeight);
+  const vv = window.visualViewport;
+  const w = Math.max(1, Math.round(vv ? vv.width : window.innerWidth));
+  const h = Math.max(1, Math.round(vv ? vv.height : window.innerHeight));
   const isCoarse = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
   const isMobile = w <= 960 || h <= 540 || isCoarse;
   const mode: ViewportMode = !isMobile ? 'desktop' : h > w ? 'mobile-portrait' : 'mobile-landscape';
@@ -121,7 +122,7 @@ const buildLogVortexRibbon = (
   maxR: number,
   maxHalfWidth: number,
   phase: number,
-  steps = 96
+  steps = 76
 ) => {
   const outer: string[] = [];
   const inner: string[] = [];
@@ -139,7 +140,7 @@ const buildLogVortexRibbon = (
   return `M ${outer[0]} L ${outer.slice(1).join(' L ')} L ${inner.reverse().join(' L ')} Z`;
 };
 
-const buildLogSpiralStroke = (turns: number, startR: number, maxR: number, phase: number, steps = 110) => {
+const buildLogSpiralStroke = (turns: number, startR: number, maxR: number, phase: number, steps = 84) => {
   const ratio = maxR / startR;
   let d = '';
   for (let i = 0; i <= steps; i++) {
@@ -152,18 +153,19 @@ const buildLogSpiralStroke = (turns: number, startR: number, maxR: number, phase
 };
 
 const VORTEX_EMBER_ARMS = [0, 1.28, 2.52, 3.8, 5.04].map((phase, idx) => ({
-  wide: buildLogVortexRibbon(1.38, 4.4, 49.4, idx % 2 === 0 ? 3.2 : 2.35, phase),
-  core: buildLogSpiralStroke(1.38, 4.6, 48.6, phase + 0.04),
+  wide: buildLogVortexRibbon(1.38, 4.4, 49.4, idx % 2 === 0 ? 3.5 : 2.6, phase),
+  mid: buildLogVortexRibbon(1.38, 4.5, 49.0, idx % 2 === 0 ? 1.85 : 1.35, phase + 0.02),
+  core: buildLogSpiralStroke(1.38, 4.8, 48.2, phase + 0.04),
 }));
 
 const VORTEX_ASH_RIFTS = [0.62, 1.9, 3.16, 4.42, 5.66].map((phase, idx) =>
-  buildLogVortexRibbon(1.34, 4.6, 49.2, idx % 2 === 0 ? 3.4 : 2.6, phase)
+  buildLogVortexRibbon(1.34, 4.6, 49.2, idx % 2 === 0 ? 3.6 : 2.8, phase)
 );
 
-const VORTEX_DEBRIS_SPECKS = Array.from({ length: 28 }, (_, i) => {
-  const u = (i + 0.5) / 28;
+const VORTEX_DEBRIS_SPECKS = Array.from({ length: 24 }, (_, i) => {
+  const u = (i + 0.5) / 24;
   const phase = (i * 2.39996) % (Math.PI * 2);
-  const r = 6.5 * Math.pow(47 / 6.5, u);
+  const r = 6.5 * Math.pow(46.5 / 6.5, u);
   const t = phase + u * 1.45 * Math.PI * 2;
   const cx = 50 + Math.cos(t) * r;
   const cy = 50 + Math.sin(t) * r;
@@ -171,7 +173,7 @@ const VORTEX_DEBRIS_SPECKS = Array.from({ length: 28 }, (_, i) => {
   return {
     cx: Number(cx.toFixed(2)),
     cy: Number(cy.toFixed(2)),
-    rx: Number((0.45 + (i % 4) * 0.22).toFixed(2)),
+    rx: Number((0.46 + (i % 4) * 0.2).toFixed(2)),
     ry: Number((0.18 + (i % 3) * 0.08).toFixed(2)),
     rot: Number(rot.toFixed(1)),
     hot: i % 3 !== 0,
@@ -186,6 +188,7 @@ export const ActCutscene: React.FC<ActCutsceneProps> = ({ act, onDone }) => {
   const frontSrc = `${baseUrl}${copy.frontAsset}`;
 
   const [leaving, setLeaving] = useState(false);
+  const [imagesReady, setImagesReady] = useState(false);
   const [revealStage, setRevealStage] = useState<number>(0);
   const [viewport, setViewport] = useState<ViewportMetrics>(() => readViewportMetrics());
   const armedRef = useRef(false);
@@ -198,11 +201,55 @@ export const ActCutscene: React.FC<ActCutsceneProps> = ({ act, onDone }) => {
     const onResize = () => setViewport(readViewportMetrics());
     window.addEventListener('resize', onResize);
     window.addEventListener('orientationchange', onResize);
+    window.visualViewport?.addEventListener('resize', onResize);
     return () => {
       window.removeEventListener('resize', onResize);
       window.removeEventListener('orientationchange', onResize);
+      window.visualViewport?.removeEventListener('resize', onResize);
     };
   }, []);
+
+  // Decode both plates into GPU memory before fading in so mobile never flashes blank/partial tiles
+  useEffect(() => {
+    let cancelled = false;
+    setImagesReady(false);
+    const decodeImg = (src: string) =>
+      new Promise<void>((resolve) => {
+        const img = new Image();
+        img.src = src;
+        const done = () => resolve();
+        if (img.complete) {
+          if (typeof img.decode === 'function') {
+            img.decode().then(done).catch(done);
+          } else {
+            done();
+          }
+          return;
+        }
+        img.onload = () => {
+          if (typeof img.decode === 'function') {
+            img.decode().then(done).catch(done);
+          } else {
+            done();
+          }
+        };
+        img.onerror = done;
+      });
+
+    const safety = window.setTimeout(() => {
+      if (!cancelled) setImagesReady(true);
+    }, 650);
+
+    Promise.all([decodeImg(backSrc), decodeImg(frontSrc)]).then(() => {
+      window.clearTimeout(safety);
+      if (!cancelled) setImagesReady(true);
+    });
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(safety);
+    };
+  }, [backSrc, frontSrc]);
 
   const finish = useCallback(() => {
     if (doneRef.current) return;
@@ -252,8 +299,8 @@ export const ActCutscene: React.FC<ActCutsceneProps> = ({ act, onDone }) => {
   // Exact pixel positions inside the 1376x768 stage frame for Act 4 vortex & Act 1 blood moon
   const vortexCx = stage.width * (VORTEX_CX_PCT / 100);
   const vortexCy = stage.height * (VORTEX_CY_PCT / 100);
-  const outerSpiralSize = stage.width * 1.14;
-  const innerSpiralSize = stage.width * 0.92;
+  const outerSpiralSize = isMobile ? Math.min(stage.width * 1.06, 940) : stage.width * 1.14;
+  const innerSpiralSize = isMobile ? Math.min(stage.width * 0.86, 760) : stage.width * 0.92;
   const coreEyeSize = stage.width * 0.118;
 
   const moonCx = stage.width * (MOON_CX_PCT / 100);
@@ -287,7 +334,10 @@ export const ActCutscene: React.FC<ActCutsceneProps> = ({ act, onDone }) => {
       data-cutscene-act={a}
       className="act-cut fixed inset-0 z-[250] overflow-hidden select-none cursor-pointer pointer-events-auto"
       style={{
+        width: '100vw',
+        height: '100dvh',
         background: '#020103',
+        contain: 'layout paint style',
         opacity: leaving ? 0 : 1,
         transition: `opacity ${FADE_MS}ms ease-in`,
       }}
@@ -295,263 +345,288 @@ export const ActCutscene: React.FC<ActCutsceneProps> = ({ act, onDone }) => {
       {/* Fallback atmospheric gradient while image decodes */}
       <div className="absolute inset-0 z-0" style={{ background: copy.bg }} />
 
-      {/* =====================================================================
-          PLANE 1 (BACK): Hand-illustrated backdrop plate + Act-specific sky FX
-          ===================================================================== */}
+      {/* Decoded Stage Wrapper (fades in smoothly once both plates are ready in GPU memory) */}
       <div
-        className="absolute inset-0 z-[1] overflow-hidden pointer-events-none"
+        className="absolute inset-0 z-[1]"
+        style={{
+          opacity: imagesReady ? 1 : 0,
+          transition: 'opacity 320ms ease-out',
+        }}
       >
-        <div
-          className="absolute act-cut-gpu"
-          style={{
-            left: `${stage.left}px`,
-            top: `${stage.top}px`,
-            width: `${stage.width}px`,
-            height: `${stage.height}px`,
-            transformOrigin: `${copy.focalX}% ${copy.focalY}%`,
-            animation: backAnim,
-            willChange: 'transform',
-          }}
-        >
-          <img
-            src={backSrc}
-            alt=""
-            aria-hidden="true"
-            loading="eager"
-            decoding="sync"
-            draggable={false}
-            className="block w-full h-full object-fill select-none"
-          />
-
-          {/* Act 3: Intermittent storm lightning sheet flashing behind chapel ruins */}
-          {a === 3 && (
-            <div
-              className="absolute inset-0 pointer-events-none act-cut-lightning"
-              style={{
-                background:
-                  'radial-gradient(ellipse 46% 58% at 34% 26%, rgba(214,230,255,0.68) 0%, rgba(124,158,230,0.22) 42%, transparent 72%)',
-                mixBlendMode: 'screen',
-              }}
+        {/* =====================================================================
+            PLANE 1 (BACK): Hand-illustrated backdrop plate + Act-specific sky FX
+            ===================================================================== */}
+        <div className="absolute inset-0 z-[1] overflow-hidden pointer-events-none">
+          <div
+            className="absolute act-cut-gpu"
+            style={{
+              left: `${stage.left}px`,
+              top: `${stage.top}px`,
+              width: `${stage.width}px`,
+              height: `${stage.height}px`,
+              transformOrigin: `${copy.focalX}% ${copy.focalY}%`,
+              animation: imagesReady ? backAnim : undefined,
+              willChange: 'transform',
+            }}
+          >
+            <img
+              src={backSrc}
+              alt=""
+              aria-hidden="true"
+              loading="eager"
+              decoding="async"
+              draggable={false}
+              className="block w-full h-full object-fill select-none"
             />
-          )}
 
-          {/* Act 4: Uzumaki Spiral Rig — pixel-locked inside endback.jpeg's exact 1376x768 coordinate frame */}
-          {a === 4 && (
-            <div
-              data-cutscene-uzumaki="true"
-              className="absolute inset-0 overflow-hidden pointer-events-none"
-            >
-              {/* Layer A: Rotating Dark Ash-Rifts (multiply) so the painted clouds of endback.jpeg physically churn */}
+            {/* Act 3: Intermittent storm lightning sheet flashing behind chapel ruins */}
+            {a === 3 && (
               <div
-                className="absolute act-cut-gpu"
+                className="absolute inset-0 pointer-events-none act-cut-lightning"
                 style={{
-                  left: `${vortexCx - outerSpiralSize / 2}px`,
-                  top: `${vortexCy - outerSpiralSize / 2}px`,
-                  width: `${outerSpiralSize}px`,
-                  height: `${outerSpiralSize}px`,
-                  mixBlendMode: 'multiply',
-                  opacity: 0.56,
-                  WebkitMaskImage:
-                    'radial-gradient(circle, transparent 5.5%, rgba(0,0,0,0.85) 14%, rgba(0,0,0,0.95) 54%, rgba(0,0,0,0.35) 82%, transparent 100%)',
-                  maskImage:
-                    'radial-gradient(circle, transparent 5.5%, rgba(0,0,0,0.85) 14%, rgba(0,0,0,0.95) 54%, rgba(0,0,0,0.35) 82%, transparent 100%)',
-                }}
-              >
-                <div
-                  className="w-full h-full act-cut-gpu"
-                  style={{ animation: 'actCutSpin 42s linear infinite', willChange: 'transform' }}
-                >
-                  <svg viewBox="0 0 100 100" className="w-full h-full" aria-hidden="true">
-                    <defs>
-                      <filter id="uzumaki-ash-blur" x="-15%" y="-15%" width="130%" height="130%">
-                        <feGaussianBlur stdDeviation="1.2" />
-                      </filter>
-                    </defs>
-                    <g filter="url(#uzumaki-ash-blur)">
-                      {VORTEX_ASH_RIFTS.map((d, i) => (
-                        <path key={i} d={d} fill="rgba(14, 4, 4, 0.85)" />
-                      ))}
-                    </g>
-                  </svg>
-                </div>
-              </div>
-
-              {/* Layer B: Sweeping Logarithmic Fiery Maelstrom Arms (screen) matching endback.jpeg's hurricane pitch */}
-              <div
-                className="absolute act-cut-gpu"
-                style={{
-                  left: `${vortexCx - outerSpiralSize / 2}px`,
-                  top: `${vortexCy - outerSpiralSize / 2}px`,
-                  width: `${outerSpiralSize}px`,
-                  height: `${outerSpiralSize}px`,
-                  mixBlendMode: 'screen',
-                  WebkitMaskImage:
-                    'radial-gradient(circle, transparent 4.8%, rgba(0,0,0,0.78) 12%, rgba(0,0,0,0.94) 44%, rgba(0,0,0,0.38) 76%, transparent 100%)',
-                  maskImage:
-                    'radial-gradient(circle, transparent 4.8%, rgba(0,0,0,0.78) 12%, rgba(0,0,0,0.94) 44%, rgba(0,0,0,0.38) 76%, transparent 100%)',
-                }}
-              >
-                <div
-                  className="w-full h-full act-cut-gpu"
-                  style={{ animation: 'actCutSpin 30s linear infinite', willChange: 'transform' }}
-                >
-                  <svg viewBox="0 0 100 100" className="w-full h-full" aria-hidden="true">
-                    <defs>
-                      <filter id="uzumaki-ember-soft" x="-15%" y="-15%" width="130%" height="130%">
-                        <feGaussianBlur stdDeviation="1.05" />
-                      </filter>
-                      <filter id="uzumaki-filament-glow" x="-15%" y="-15%" width="130%" height="130%">
-                        <feGaussianBlur stdDeviation="0.4" />
-                      </filter>
-                    </defs>
-                    <g filter="url(#uzumaki-ember-soft)">
-                      {VORTEX_EMBER_ARMS.map((arm, i) => (
-                        <path key={`w-${i}`} d={arm.wide} fill="rgba(196, 38, 22, 0.42)" />
-                      ))}
-                    </g>
-                    <g filter="url(#uzumaki-filament-glow)">
-                      {VORTEX_EMBER_ARMS.map((arm, i) => (
-                        <path
-                          key={`c-${i}`}
-                          d={arm.core}
-                          fill="none"
-                          stroke="rgba(255, 148, 84, 0.46)"
-                          strokeWidth="0.55"
-                          strokeLinecap="round"
-                        />
-                      ))}
-                    </g>
-                  </svg>
-                </div>
-              </div>
-
-              {/* Layer C: Swirling Ember & Debris Specks pulled along the logarithmic vortex track */}
-              <div
-                className="absolute act-cut-gpu"
-                style={{
-                  left: `${vortexCx - innerSpiralSize / 2}px`,
-                  top: `${vortexCy - innerSpiralSize / 2}px`,
-                  width: `${innerSpiralSize}px`,
-                  height: `${innerSpiralSize}px`,
-                  mixBlendMode: 'screen',
-                  WebkitMaskImage:
-                    'radial-gradient(circle, transparent 10%, rgba(0,0,0,0.9) 24%, rgba(0,0,0,0.6) 76%, transparent 100%)',
-                  maskImage:
-                    'radial-gradient(circle, transparent 10%, rgba(0,0,0,0.9) 24%, rgba(0,0,0,0.6) 76%, transparent 100%)',
-                }}
-              >
-                <div
-                  className="w-full h-full act-cut-gpu"
-                  style={{ animation: 'actCutSpin 22s linear infinite', willChange: 'transform' }}
-                >
-                  <svg viewBox="0 0 100 100" className="w-full h-full" aria-hidden="true">
-                    {VORTEX_DEBRIS_SPECKS.map((sp, i) => (
-                      <ellipse
-                        key={i}
-                        cx={sp.cx}
-                        cy={sp.cy}
-                        rx={sp.rx}
-                        ry={sp.ry}
-                        transform={`rotate(${sp.rot} ${sp.cx} ${sp.cy})`}
-                        fill={sp.hot ? 'rgba(255, 168, 92, 0.72)' : 'rgba(220, 56, 32, 0.56)'}
-                      />
-                    ))}
-                  </svg>
-                </div>
-              </div>
-
-              {/* Breathing Obsidian Abyss Eye Core locked to exact vortex centroid */}
-              <div
-                className="absolute rounded-full act-cut-gpu"
-                style={{
-                  left: `${vortexCx - coreEyeSize / 2}px`,
-                  top: `${vortexCy - coreEyeSize / 2}px`,
-                  width: `${coreEyeSize}px`,
-                  height: `${coreEyeSize}px`,
                   background:
-                    'radial-gradient(circle closest-side, rgba(2,1,2,0.98) 0%, rgba(4,1,2,0.9) 56%, rgba(196,34,22,0.48) 76%, rgba(251,146,60,0.22) 88%, transparent 100%)',
-                  animation: 'actCutCorePulse 4.2s ease-in-out infinite',
-                  willChange: 'transform, opacity',
+                    'radial-gradient(ellipse 46% 58% at 34% 26%, rgba(214,230,255,0.58) 0%, rgba(124,158,230,0.2) 42%, transparent 72%)',
                 }}
               />
-            </div>
-          )}
+            )}
+
+            {/* Act 4: GPU-Native Uzumaki Spiral Rig — ZERO feGaussianBlur / CSS mask-image so mobile locks 60fps */}
+            {a === 4 && (
+              <div
+                data-cutscene-uzumaki="true"
+                className="absolute inset-0 overflow-hidden pointer-events-none"
+              >
+                {/* Layer A (Desktop): Rotating Dark Ash-Rifts using pre-feathered radialGradient (zero SVG blur filter) */}
+                {!isMobile && (
+                  <div
+                    className="absolute act-cut-gpu"
+                    style={{
+                      left: `${vortexCx - outerSpiralSize / 2}px`,
+                      top: `${vortexCy - outerSpiralSize / 2}px`,
+                      width: `${outerSpiralSize}px`,
+                      height: `${outerSpiralSize}px`,
+                      mixBlendMode: 'multiply',
+                      opacity: 0.52,
+                    }}
+                  >
+                    <div
+                      className="w-full h-full act-cut-gpu"
+                      style={{ animation: 'actCutSpin 42s linear infinite', willChange: 'transform' }}
+                    >
+                      <svg viewBox="0 0 100 100" className="w-full h-full" aria-hidden="true">
+                        <defs>
+                          <radialGradient id="uzumaki-ash-grad" cx="50%" cy="50%" r="50%">
+                            <stop offset="0%" stopColor="#0e0404" stopOpacity="0" />
+                            <stop offset="12%" stopColor="#0e0404" stopOpacity="0.72" />
+                            <stop offset="56%" stopColor="#0e0404" stopOpacity="0.82" />
+                            <stop offset="84%" stopColor="#0e0404" stopOpacity="0.28" />
+                            <stop offset="100%" stopColor="#0e0404" stopOpacity="0" />
+                          </radialGradient>
+                        </defs>
+                        {VORTEX_ASH_RIFTS.map((d, i) => (
+                          <path key={i} d={d} fill="url(#uzumaki-ash-grad)" />
+                        ))}
+                      </svg>
+                    </div>
+                  </div>
+                )}
+
+                {/* Layer B: Sweeping Logarithmic Fiery Maelstrom Arms (pure GPU-cached radialGradient SVG) */}
+                <div
+                  className="absolute act-cut-gpu"
+                  style={{
+                    left: `${vortexCx - outerSpiralSize / 2}px`,
+                    top: `${vortexCy - outerSpiralSize / 2}px`,
+                    width: `${outerSpiralSize}px`,
+                    height: `${outerSpiralSize}px`,
+                    mixBlendMode: isMobile ? undefined : 'screen',
+                  }}
+                >
+                  <div
+                    className="w-full h-full act-cut-gpu"
+                    style={{ animation: 'actCutSpin 30s linear infinite', willChange: 'transform' }}
+                  >
+                    <svg viewBox="0 0 100 100" className="w-full h-full" aria-hidden="true">
+                      <defs>
+                        <radialGradient id="uzumaki-ember-wide" cx="50%" cy="50%" r="50%">
+                          <stop offset="0%" stopColor="#c42616" stopOpacity="0" />
+                          <stop offset="11%" stopColor="#c42616" stopOpacity="0.26" />
+                          <stop offset="46%" stopColor="#c42616" stopOpacity="0.34" />
+                          <stop offset="78%" stopColor="#991b1b" stopOpacity="0.14" />
+                          <stop offset="100%" stopColor="#7f1d1d" stopOpacity="0" />
+                        </radialGradient>
+                        <radialGradient id="uzumaki-ember-mid" cx="50%" cy="50%" r="50%">
+                          <stop offset="0%" stopColor="#f97316" stopOpacity="0" />
+                          <stop offset="13%" stopColor="#ea580c" stopOpacity="0.32" />
+                          <stop offset="48%" stopColor="#dc2626" stopOpacity="0.3" />
+                          <stop offset="80%" stopColor="#b91c1c" stopOpacity="0.1" />
+                          <stop offset="100%" stopColor="#7f1d1d" stopOpacity="0" />
+                        </radialGradient>
+                        <radialGradient id="uzumaki-core-stroke" cx="50%" cy="50%" r="50%">
+                          <stop offset="0%" stopColor="#ff9454" stopOpacity="0" />
+                          <stop offset="14%" stopColor="#ff9454" stopOpacity="0.48" />
+                          <stop offset="50%" stopColor="#fb923c" stopOpacity="0.34" />
+                          <stop offset="82%" stopColor="#ef4444" stopOpacity="0.1" />
+                          <stop offset="100%" stopColor="#ef4444" stopOpacity="0" />
+                        </radialGradient>
+                      </defs>
+                      {VORTEX_EMBER_ARMS.map((arm, i) => (
+                        <React.Fragment key={i}>
+                          <path d={arm.wide} fill="url(#uzumaki-ember-wide)" />
+                          <path d={arm.mid} fill="url(#uzumaki-ember-mid)" />
+                          <path
+                            d={arm.core}
+                            fill="none"
+                            stroke="url(#uzumaki-core-stroke)"
+                            strokeWidth="0.52"
+                            strokeLinecap="round"
+                          />
+                        </React.Fragment>
+                      ))}
+                      {/* On mobile, fold debris specks right into this single GPU-rotated SVG layer */}
+                      {isMobile &&
+                        VORTEX_DEBRIS_SPECKS.map((sp, i) => (
+                          <ellipse
+                            key={`m-${i}`}
+                            cx={sp.cx}
+                            cy={sp.cy}
+                            rx={sp.rx}
+                            ry={sp.ry}
+                            transform={`rotate(${sp.rot} ${sp.cx} ${sp.cy})`}
+                            fill={sp.hot ? 'rgba(255, 168, 92, 0.6)' : 'rgba(220, 56, 32, 0.48)'}
+                          />
+                        ))}
+                    </svg>
+                  </div>
+                </div>
+
+                {/* Layer C (Desktop): Faster counter-paced swirling ember & debris specks */}
+                {!isMobile && (
+                  <div
+                    className="absolute act-cut-gpu"
+                    style={{
+                      left: `${vortexCx - innerSpiralSize / 2}px`,
+                      top: `${vortexCy - innerSpiralSize / 2}px`,
+                      width: `${innerSpiralSize}px`,
+                      height: `${innerSpiralSize}px`,
+                      mixBlendMode: 'screen',
+                    }}
+                  >
+                    <div
+                      className="w-full h-full act-cut-gpu"
+                      style={{ animation: 'actCutSpin 22s linear infinite', willChange: 'transform' }}
+                    >
+                      <svg viewBox="0 0 100 100" className="w-full h-full" aria-hidden="true">
+                        {VORTEX_DEBRIS_SPECKS.map((sp, i) => (
+                          <ellipse
+                            key={i}
+                            cx={sp.cx}
+                            cy={sp.cy}
+                            rx={sp.rx}
+                            ry={sp.ry}
+                            transform={`rotate(${sp.rot} ${sp.cx} ${sp.cy})`}
+                            fill={sp.hot ? 'rgba(255, 168, 92, 0.68)' : 'rgba(220, 56, 32, 0.52)'}
+                          />
+                        ))}
+                      </svg>
+                    </div>
+                  </div>
+                )}
+
+                {/* Breathing Obsidian Abyss Eye Core locked to exact vortex centroid */}
+                <div
+                  className="absolute rounded-full act-cut-gpu"
+                  style={{
+                    left: `${vortexCx - coreEyeSize / 2}px`,
+                    top: `${vortexCy - coreEyeSize / 2}px`,
+                    width: `${coreEyeSize}px`,
+                    height: `${coreEyeSize}px`,
+                    background:
+                      'radial-gradient(circle closest-side, rgba(2,1,2,0.98) 0%, rgba(4,1,2,0.9) 56%, rgba(196,34,22,0.46) 76%, rgba(251,146,60,0.2) 88%, transparent 100%)',
+                    animation: 'actCutCorePulse 4.2s ease-in-out infinite',
+                    willChange: 'transform, opacity',
+                  }}
+                />
+              </div>
+            )}
+          </div>
         </div>
-      </div>
 
-      {/* =====================================================================
-          PLANE 2 (MID ATMOSPHERE): Weather sandwiched BETWEEN Back & Front!
-          ===================================================================== */}
-      <ActWeather act={a} posClass="absolute inset-0 z-[2]" keyPrefix="cutscene" lite={isMobile} />
+        {/* =====================================================================
+            PLANE 2 (MID ATMOSPHERE): Sandwiched weather on desktop; single GPU glow on mobile
+            ===================================================================== */}
+        {!isMobile && (
+          <ActWeather act={a} posClass="absolute inset-0 z-[2]" keyPrefix="cutscene" />
+        )}
 
-      {/* Ground-hugging drifting mist layer for depth separation */}
-      <div
-        className="absolute -inset-x-[10%] bottom-0 h-[34%] z-[2] pointer-events-none act-cut-mist act-cut-gpu"
-        style={{
-          background:
-            a === 4
-              ? 'radial-gradient(ellipse 68% 58% at 50% 96%, rgba(212,48,24,0.22) 0%, transparent 74%)'
-              : a === 2
-                ? 'radial-gradient(ellipse 68% 58% at 50% 96%, rgba(138,172,198,0.16) 0%, transparent 74%)'
-                : a === 3
-                  ? 'radial-gradient(ellipse 68% 58% at 50% 96%, rgba(124,148,204,0.14) 0%, transparent 74%)'
-                  : 'radial-gradient(ellipse 72% 58% at 50% 96%, rgba(208,204,196,0.22) 0%, transparent 76%)',
-        }}
-      />
-
-      {/* =====================================================================
-          PLANE 3 (FRONT): Transparent RGBA foreground plate with closer parallax
-          ===================================================================== */}
-      <div className="absolute inset-0 z-[3] overflow-hidden pointer-events-none">
+        {/* Ground-hugging drifting mist layer for depth separation */}
         <div
-          className="absolute act-cut-gpu"
+          className="absolute -inset-x-[10%] bottom-0 h-[34%] z-[2] pointer-events-none act-cut-mist act-cut-gpu"
           style={{
-            left: `${stage.left}px`,
-            top: `${stage.top}px`,
-            width: `${stage.width}px`,
-            height: `${stage.height}px`,
-            transformOrigin: `${copy.focalX}% ${copy.focalY}%`,
-            animation: frontAnim,
-            willChange: 'transform',
+            background:
+              a === 4
+                ? 'radial-gradient(ellipse 68% 58% at 50% 96%, rgba(212,48,24,0.22) 0%, transparent 74%)'
+                : a === 2
+                  ? 'radial-gradient(ellipse 68% 58% at 50% 96%, rgba(138,172,198,0.16) 0%, transparent 74%)'
+                  : a === 3
+                    ? 'radial-gradient(ellipse 68% 58% at 50% 96%, rgba(124,148,204,0.14) 0%, transparent 74%)'
+                    : 'radial-gradient(ellipse 72% 58% at 50% 96%, rgba(208,204,196,0.22) 0%, transparent 76%)',
           }}
-        >
-          {/* Act 1: Soft crimson atmospheric halo centered behind the painted blood-red crescent */}
-          {a === 1 && (
-            <div
-              className="absolute rounded-full pointer-events-none act-cut-ember-pulse"
-              style={{
-                left: `${moonCx - moonGlowSize / 2}px`,
-                top: `${moonCy - moonGlowSize / 2}px`,
-                width: `${moonGlowSize}px`,
-                height: `${moonGlowSize}px`,
-                background:
-                  'radial-gradient(circle, rgba(220,38,38,0.44) 0%, rgba(153,27,27,0.18) 46%, transparent 74%)',
-                mixBlendMode: 'screen',
-              }}
-            />
-          )}
+        />
 
-          <img
-            src={frontSrc}
-            alt=""
-            aria-hidden="true"
-            loading="eager"
-            decoding="sync"
-            draggable={false}
-            className="block w-full h-full object-fill select-none"
-          />
+        {/* =====================================================================
+            PLANE 3 (FRONT): Transparent RGBA foreground plate with closer parallax
+            ===================================================================== */}
+        <div className="absolute inset-0 z-[3] overflow-hidden pointer-events-none">
+          <div
+            className="absolute act-cut-gpu"
+            style={{
+              left: `${stage.left}px`,
+              top: `${stage.top}px`,
+              width: `${stage.width}px`,
+              height: `${stage.height}px`,
+              transformOrigin: `${copy.focalX}% ${copy.focalY}%`,
+              animation: imagesReady ? frontAnim : undefined,
+              willChange: 'transform',
+            }}
+          >
+            {/* Act 1: Soft crimson atmospheric halo centered behind the painted blood-red crescent */}
+            {a === 1 && (
+              <div
+                className="absolute rounded-full pointer-events-none act-cut-ember-pulse"
+                style={{
+                  left: `${moonCx - moonGlowSize / 2}px`,
+                  top: `${moonCy - moonGlowSize / 2}px`,
+                  width: `${moonGlowSize}px`,
+                  height: `${moonGlowSize}px`,
+                  background:
+                    'radial-gradient(circle, rgba(220,38,38,0.42) 0%, rgba(153,27,27,0.16) 46%, transparent 74%)',
+                }}
+              />
+            )}
 
-          {/* Act 4: Subtle breathing firelight & rune warmth over foreground crypt */}
-          {a === 4 && (
-            <div
-              className="absolute inset-x-0 bottom-0 h-[44%] pointer-events-none act-cut-ember-pulse"
-              style={{
-                background:
-                  'radial-gradient(ellipse 62% 52% at 52% 92%, rgba(249,115,22,0.2) 0%, rgba(185,28,28,0.12) 48%, transparent 78%)',
-                mixBlendMode: 'screen',
-              }}
+            <img
+              src={frontSrc}
+              alt=""
+              aria-hidden="true"
+              loading="eager"
+              decoding="async"
+              draggable={false}
+              className="block w-full h-full object-fill select-none"
             />
-          )}
+
+            {/* Act 4: Subtle breathing firelight & rune warmth over foreground crypt */}
+            {a === 4 && !isMobile && (
+              <div
+                className="absolute inset-x-0 bottom-0 h-[44%] pointer-events-none act-cut-ember-pulse"
+                style={{
+                  background:
+                    'radial-gradient(ellipse 62% 52% at 52% 92%, rgba(249,115,22,0.2) 0%, rgba(185,28,28,0.12) 48%, transparent 78%)',
+                  mixBlendMode: 'screen',
+                }}
+              />
+            )}
+          </div>
         </div>
       </div>
 
@@ -564,7 +639,7 @@ export const ActCutscene: React.FC<ActCutsceneProps> = ({ act, onDone }) => {
         }}
       />
 
-      {/* Act Title Banner — explicit high-z-index DOM layers (zero pseudo-element z-index:-1 loss on mobile WebKit) */}
+      {/* Act Title Banner — explicit high-z-index DOM layers */}
       <div
         data-cutscene-banner="true"
         className="absolute inset-x-0 z-[30] pointer-events-none"

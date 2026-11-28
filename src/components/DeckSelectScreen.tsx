@@ -380,7 +380,8 @@ export default function DeckSelectScreen({
                 <input
                   type="text"
                   value={runSeedInput}
-                  onChange={(e) => setRunSeedInput(normalizeSeed(e.target.value))}
+                  onChange={(e) => setRunSeedInput(e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 14))}
+                  onBlur={(e) => setRunSeedInput(normalizeSeed(e.target.value))}
                   placeholder="RANDOM"
                   maxLength={14}
                   aria-label="Run Seed"

@@ -26,11 +26,11 @@ import {
   RitualReliquaryShell,
   RitualBrassSlider,
 } from './components/BattleFlankUI';
-const DevMenuScreen = React.lazy(() => import('./components/DevMenuScreen'));
-const GameOverScreen = React.lazy(() => import('./components/GameOverScreen'));
-const SplashScreen = React.lazy(() => import('./components/SplashScreen'));
-const DeckSelectScreen = React.lazy(() => import('./components/DeckSelectScreen'));
-const EventScreens = React.lazy(() => import('./components/EventScreens'));
+import DevMenuScreen from './components/DevMenuScreen';
+import GameOverScreen from './components/GameOverScreen';
+import SplashScreen from './components/SplashScreen';
+import DeckSelectScreen from './components/DeckSelectScreen';
+import EventScreens from './components/EventScreens';
 import { ActMapData, MapNode, generateActMap, getBossForAct, getOrInitBossOrder } from './data/mapGenerator';
 import {
   RITUAL_VOWS,
@@ -451,8 +451,10 @@ export default function App() {
   const [isBoardShaking, setIsBoardShaking] = useState<boolean>(false);
 
   const updateScale = useCallback(() => {
-    const scaleX = window.innerWidth / 1280;
-    const scaleY = window.innerHeight / 720;
+    const vw = window.visualViewport?.width ?? window.innerWidth;
+    const vh = window.visualViewport?.height ?? window.innerHeight;
+    const scaleX = vw / 1280;
+    const scaleY = vh / 720;
     const scale = Math.min(scaleX, scaleY);
     setCurrentScale(scale);
     currentScaleRef.current = scale;
@@ -465,7 +467,13 @@ export default function App() {
   useEffect(() => {
     updateScale();
     window.addEventListener('resize', updateScale);
-    return () => window.removeEventListener('resize', updateScale);
+    window.addEventListener('orientationchange', updateScale);
+    window.visualViewport?.addEventListener('resize', updateScale);
+    return () => {
+      window.removeEventListener('resize', updateScale);
+      window.removeEventListener('orientationchange', updateScale);
+      window.visualViewport?.removeEventListener('resize', updateScale);
+    };
   }, [updateScale]);
 
   // Unified Desktop & Mobile Hold-to-Drag State for Battle Hand -> Board Lanes
@@ -473,6 +481,7 @@ export default function App() {
   const BATTLE_HOLD_CHARGE_SHOW_MS = 75;
   const BATTLE_HOLD_MOVE_TOLERANCE_PX = 14;
   const [battleDrag, setBattleDrag] = useState<{
+    pointerId: number;
     cardIndex: number;
     card: CardDef;
     x: number;
@@ -488,6 +497,7 @@ export default function App() {
     isTouch: boolean;
   } | null>(null);
   const battleDragRef = useRef<{
+    pointerId: number;
     cardIndex: number;
     card: CardDef;
     x: number;
@@ -759,6 +769,13 @@ export default function App() {
       [copy[i], copy[j]] = [copy[j], copy[i]];
     }
     return copy;
+  };
+
+  const getEventRng = (namespace: string): (() => number) => {
+    const activeSeed = runSeedRef.current || runSeed || 'UNSEEDED';
+    const actId = actMapRef.current?.act ?? stage;
+    const nodeId = actMapRef.current?.currentNodeId ?? `d${duelsCompleted}`;
+    return createSeededRng(`${activeSeed}:evt:${actId}:${nodeId}:${namespace}`);
   };
 
   // Shared Stamp Press imperfection table for The Begotten (same odds as player Stamp event)
@@ -1227,7 +1244,7 @@ export default function App() {
       'loaded_die',
       'bronze_acorn'
     ];
-    const shuffled = [...pool].sort(() => Math.random() - 0.5).slice(0, 3);
+    const shuffled = seededShuffle(pool, getEventRng('items:pool')).slice(0, 3);
     setItemChoices(shuffled);
     setScreen('EVENT_ITEMS');
   };
@@ -1277,8 +1294,9 @@ export default function App() {
              c.name !== 'Trade Pelt'
       );
       const candidates = validPool.length > 0 ? validPool : EVENT_CARD_POOL;
-      const rawChosen = candidates[Math.floor(Math.random() * candidates.length)];
-      const rewardCard = transformAmorphous(cloneCard(rawChosen, 0));
+      const consolationRng = getEventRng('items:consolation');
+      const rawChosen = candidates[Math.floor(consolationRng() * candidates.length)];
+      const rewardCard = transformAmorphous(cloneCard(rawChosen, 0), consolationRng);
 
       triggerSfx('draw');
       setCacheConsolationCard(rewardCard);
@@ -1503,6 +1521,14 @@ export default function App() {
         ...Object.values(ITEM_ART_FILES).map((f) => `${BASE}/assets/text/${f}`),
         `${BASE}/assets/cardart/chime1.png`,
         `${BASE}/assets/cardart/chime2.png`,
+        `${BASE}/assets/props/cemeteryback.jpeg`,
+        `${BASE}/assets/props/cemeteryfront.png`,
+        `${BASE}/assets/props/ossuaryback.jpeg`,
+        `${BASE}/assets/props/ossuaryfront.png`,
+        `${BASE}/assets/props/chapelback.jpeg`,
+        `${BASE}/assets/props/chapelfront.png`,
+        `${BASE}/assets/props/endback.jpeg`,
+        `${BASE}/assets/props/endfront.png`,
         ...Object.values(ALL_CARD_LOOKUP)
           .filter((c) => c.name !== 'BLOOD MOON' && c.name !== 'Chime')
           .map((c) => getCardArtUrl(c)),
@@ -1770,13 +1796,21 @@ export default function App() {
 
   useEffect(() => {
     const updateCanvasSize = () => {
-      const scaleX = window.innerWidth / 1280;
-      const scaleY = window.innerHeight / 720;
+      const vw = window.visualViewport?.width ?? window.innerWidth;
+      const vh = window.visualViewport?.height ?? window.innerHeight;
+      const scaleX = vw / 1280;
+      const scaleY = vh / 720;
       setCanvasScale(Math.min(scaleX, scaleY));
     };
     updateCanvasSize();
     window.addEventListener('resize', updateCanvasSize);
-    return () => window.removeEventListener('resize', updateCanvasSize);
+    window.addEventListener('orientationchange', updateCanvasSize);
+    window.visualViewport?.addEventListener('resize', updateCanvasSize);
+    return () => {
+      window.removeEventListener('resize', updateCanvasSize);
+      window.removeEventListener('orientationchange', updateCanvasSize);
+      window.visualViewport?.removeEventListener('resize', updateCanvasSize);
+    };
   }, []);
   const openViewDeck = () => {
     setShowViewDeck(true);
@@ -2072,7 +2106,7 @@ export default function App() {
         const remaining = [...deck];
         const drawn = remaining.pop()!;
         setDeck(remaining);
-        card = transformAmorphous(applyPlayerTotem(drawn, activeTotem));
+        card = transformAmorphous(applyPlayerTotem(drawn, activeTotem), duelRngRef.current);
         addLog(`Drew ${getCardDisplayName(card.name)}.`);
       }
     }
@@ -2374,7 +2408,7 @@ export default function App() {
               returned.attack = (existingCard.attack || 0) + 1;
               returned.health = (existingCard.health || 0) + 1;
             }
-            setHand(prev => [...prev, applyPlayerTotem(transformAmorphous(returned), activeTotem)]);
+            setHand(prev => [...prev, applyPlayerTotem(transformAmorphous(returned, duelRngRef.current), activeTotem)]);
             addLog(`${getCardDisplayName(existingCard.name)} returned to hand (Unkillable)!`);
           } else if (existingCard.sigils.includes('Pack-Animal')) {
             const masterCard = masterDeck.find(c => c.id === existingCard.id);
@@ -2387,7 +2421,7 @@ export default function App() {
             }
             const baseSigils = masterCard?.sigils || existingCard.sigils.filter(s => s !== activeTotem?.body);
             returned.sigils = Array.from(new Set(baseSigils));
-            setDeck(prev => [transformAmorphous(returned), ...prev]);
+            setDeck(prev => [transformAmorphous(returned, duelRngRef.current), ...prev]);
             addLog(`${getCardDisplayName(existingCard.name)} returned to the bottom of your deck (Pack-Animal)!`);
           }
           return;
@@ -2489,10 +2523,10 @@ export default function App() {
             return applyPlayerTotem(chime, activeTotem);
           };
           if (laneIndex > 0 && !nextBoard[laneIndex - 1]) {
-            nextBoard[laneIndex - 1] = createChime(1);
+            nextBoard[laneIndex - 1] = createChime(2);
           }
           if (laneIndex < 3 && !nextBoard[laneIndex + 1]) {
-            nextBoard[laneIndex + 1] = createChime(2);
+            nextBoard[laneIndex + 1] = createChime(1);
           }
           return nextBoard;
         });
@@ -2748,7 +2782,7 @@ export default function App() {
           returned.attack = (existingCard.attack || 0) + 1;
           returned.health = (existingCard.health || 0) + 1;
         }
-        returnedToHand.push(applyPlayerTotem(transformAmorphous(returned), activeTotem));
+        returnedToHand.push(applyPlayerTotem(transformAmorphous(returned, duelRngRef.current), activeTotem));
         addLog(`${getCardDisplayName(existingCard.name)} returned to hand (Unkillable)!`);
       } else if (existingCard.sigils.includes('Pack-Animal')) {
         const masterCard = masterDeck.find(c => c.id === existingCard.id);
@@ -2761,7 +2795,7 @@ export default function App() {
         }
         const baseSigils = masterCard?.sigils || existingCard.sigils.filter(s => s !== activeTotem?.body);
         returned.sigils = Array.from(new Set(baseSigils));
-        returnedToDeck.push(transformAmorphous(returned));
+        returnedToDeck.push(transformAmorphous(returned, duelRngRef.current));
         addLog(`${getCardDisplayName(existingCard.name)} returned to the bottom of your deck (Pack-Animal)!`);
       }
     }
@@ -2893,8 +2927,8 @@ export default function App() {
         triggerSummonWipe(chime.id);
         return applyPlayerTotem(chime, activeTotem);
       };
-      if (dropLane > 0 && !updatedBoard[dropLane - 1]) updatedBoard[dropLane - 1] = createChime(1);
-      if (dropLane < 3 && !updatedBoard[dropLane + 1]) updatedBoard[dropLane + 1] = createChime(2);
+      if (dropLane > 0 && !updatedBoard[dropLane - 1]) updatedBoard[dropLane - 1] = createChime(2);
+      if (dropLane < 3 && !updatedBoard[dropLane + 1]) updatedBoard[dropLane + 1] = createChime(1);
       addLog(`Chimes sounded, materializing in adjacent spaces!${extraSigils.length > 0 ? ` (Inherited [${extraSigils.join(', ')}])` : ''}`);
     }
     if (playedCard.sigils.includes('Dam Builder')) {
@@ -3003,9 +3037,15 @@ export default function App() {
     setBattleHold(null);
   }, []);
 
+  const getTouchDragLiftPx = useCallback((isTouch: boolean): number => {
+    if (!isTouch) return 0;
+    const scale = currentScaleRef.current || 1;
+    return Math.round(8 * scale);
+  }, []);
+
   const findPointerBattleLane = useCallback((clientX: number, clientY: number): number | null => {
     const nodes = document.querySelectorAll<HTMLElement>('[data-battle-drop-lane]');
-    const pad = 22;
+    const pad = Math.max(8, Math.round(16 * (currentScaleRef.current || 1)));
     let bestLane: number | null = null;
     let bestDist = Infinity;
     nodes.forEach((el) => {
@@ -3093,31 +3133,38 @@ export default function App() {
   }, [screen, phase, sacrificingLane, sacrificingLanes.length, clearPendingBattleDrag]);
 
   useEffect(() => {
+    const updateActiveDragPosition = (clientX: number, clientY: number) => {
+      const active = battleDragRef.current;
+      if (!active) return;
+      const hitX = clientX;
+      const hitY = clientY - getTouchDragLiftPx(active.isTouch);
+      const rawLane = findPointerBattleLane(hitX, hitY);
+      const { nextMarked, validHoveredLane, newlyMarked } = evaluateDragOverLane(
+        active.card,
+        active.markedLanes,
+        rawLane
+      );
+      if (newlyMarked) {
+        triggerSfx('draw');
+      }
+      const next = {
+        ...active,
+        x: clientX,
+        y: clientY,
+        hoveredLane: validHoveredLane,
+        markedLanes: nextMarked,
+      };
+      battleDragRef.current = next;
+      setBattleDrag(next);
+    };
+
     const onPointerMove = (e: PointerEvent) => {
       const active = battleDragRef.current;
       const pending = pendingBattleDragRef.current;
 
       if (active) {
-        const hitX = e.clientX;
-        const hitY = active.isTouch ? e.clientY - 28 : e.clientY;
-        const rawLane = findPointerBattleLane(hitX, hitY);
-        const { nextMarked, validHoveredLane, newlyMarked } = evaluateDragOverLane(
-          active.card,
-          active.markedLanes,
-          rawLane
-        );
-        if (newlyMarked) {
-          triggerSfx('draw');
-        }
-        const next = {
-          ...active,
-          x: e.clientX,
-          y: e.clientY,
-          hoveredLane: validHoveredLane,
-          markedLanes: nextMarked,
-        };
-        battleDragRef.current = next;
-        setBattleDrag(next);
+        if (e.pointerId !== active.pointerId) return;
+        updateActiveDragPosition(e.clientX, e.clientY);
         return;
       }
 
@@ -3131,17 +3178,23 @@ export default function App() {
     };
 
     const onTouchMove = (e: TouchEvent) => {
-      if (battleDragRef.current) {
-        e.preventDefault();
+      const active = battleDragRef.current;
+      if (!active) return;
+      e.preventDefault();
+      if (active.isTouch && e.touches.length > 0) {
+        const t = e.touches[0];
+        updateActiveDragPosition(t.clientX, t.clientY);
       }
     };
 
     const finishBattleDrag = (e: PointerEvent) => {
       const active = battleDragRef.current;
+      const pending = pendingBattleDragRef.current;
 
       if (active) {
+        if (e.pointerId !== active.pointerId) return;
         const hitX = e.clientX;
-        const hitY = active.isTouch ? e.clientY - 28 : e.clientY;
+        const hitY = e.clientY - getTouchDragLiftPx(active.isTouch);
         const rawLane = findPointerBattleLane(hitX, hitY);
         const { nextMarked, validHoveredLane } = evaluateDragOverLane(
           active.card,
@@ -3169,11 +3222,14 @@ export default function App() {
             handlePlayerSlotClickRef.current(dropLane, active.cardIndex);
           }
         }
+        clearPendingBattleDrag();
+        battleDragRef.current = null;
+        setBattleDrag(null);
+        return;
       }
 
+      if (pending && e.pointerId !== pending.pointerId) return;
       clearPendingBattleDrag();
-      battleDragRef.current = null;
-      setBattleDrag(null);
     };
 
     window.addEventListener('pointermove', onPointerMove, { passive: true });
@@ -3186,7 +3242,7 @@ export default function App() {
       window.removeEventListener('pointerup', finishBattleDrag);
       window.removeEventListener('pointercancel', finishBattleDrag);
     };
-  }, [findPointerBattleLane, evaluateDragOverLane, clearPendingBattleDrag, triggerSfx]);
+  }, [findPointerBattleLane, evaluateDragOverLane, clearPendingBattleDrag, triggerSfx, getTouchDragLiftPx]);
 
   const handleHandCardPointerDown = (e: React.PointerEvent, idx: number) => {
     if (screen !== 'DUEL' || phase !== 'PLAY' || sacrificingLane !== null || sacrificingLanes.length > 0) return;
@@ -3215,10 +3271,11 @@ export default function App() {
       const cur = pendingBattleDragRef.current;
       if (!cur || battleDragRef.current) return;
       setBattleHold(null);
-      const hitY = cur.isTouch ? cur.lastY - 28 : cur.lastY;
+      const hitY = cur.lastY - getTouchDragLiftPx(cur.isTouch);
       const rawLane = findPointerBattleLane(cur.lastX, hitY);
       const { nextMarked, validHoveredLane } = evaluateDragOverLane(cur.card, [], rawLane);
       const started = {
+        pointerId: cur.pointerId,
         cardIndex: cur.cardIndex,
         card: cur.card,
         x: cur.lastX,
@@ -4609,7 +4666,7 @@ export default function App() {
             await triggerSigilJitter(true, lane);
             if (currDeck.length > 0) {
               const drawnCard = currDeck.pop()!;
-              const processedCard = transformAmorphous(applyPlayerTotem(drawnCard, activeTotem));
+              const processedCard = transformAmorphous(applyPlayerTotem(drawnCard, activeTotem), duelRngRef.current);
               handAdditions.push(processedCard);
               setDeck([...currDeck]);
               spawnSigilBadge(true, lane, 'FORAGER +1', 'gold');
@@ -5724,7 +5781,7 @@ export default function App() {
                 else if (fallbackTribal.length > 0) poolToUse = fallbackTribal;
               }
 
-              const candidate = transformAmorphous(cloneCard(poolToUse[Math.floor(duelRngRef.current() * poolToUse.length)], 0));
+              const candidate = transformAmorphous(cloneCard(poolToUse[Math.floor(duelRngRef.current() * poolToUse.length)], 0), duelRngRef.current);
               if (
                 bossTotem &&
                 cardMatchesTribe(candidate, bossTotem.class) &&
@@ -5834,11 +5891,11 @@ export default function App() {
 
         const amoebaCard = ALL_CARD_LOOKUP['Amoeba'];
         const pool: CardDef[] = [
-          ...Array(5).fill(null).map(() => transformAmorphous(cloneCard(amoebaCard, 0))),
-          ...goobertCardCopies.map(c => transformAmorphous(c))
+          ...Array(5).fill(null).map(() => transformAmorphous(cloneCard(amoebaCard, 0), duelRngRef.current)),
+          ...goobertCardCopies.map(c => transformAmorphous(c, duelRngRef.current))
         ];
 
-        return pool[Math.floor(duelRngRef.current() * pool.length)] || transformAmorphous(cloneCard(amoebaCard, 0));
+        return pool[Math.floor(duelRngRef.current() * pool.length)] || transformAmorphous(cloneCard(amoebaCard, 0), duelRngRef.current);
       }
 
       if (bossState.type === 'BoneLord') {
@@ -6196,7 +6253,6 @@ export default function App() {
       const restoredVows: VowId[] = Array.isArray(data.activeVows) ? data.activeVows : [];
       setRunSeed(restoredSeed);
       runSeedRef.current = restoredSeed;
-      setRunSeedInput(restoredSeed);
       setActiveVows(restoredVows);
       activeVowsRef.current = restoredVows;
 
@@ -6440,7 +6496,7 @@ export default function App() {
         addLog('=== BOSS BATTLE: The Zealot awakens in the cave! ===');
       } else if (bossType === 'The Begotten') {
         // Lane 0: Shifting Living Slime
-        const primeAmoeba = transformAmorphous(cloneCard(ALL_CARD_LOOKUP['Amoeba'], 0));
+        const primeAmoeba = transformAmorphous(cloneCard(ALL_CARD_LOOKUP['Amoeba'], 0), duelRng);
         primeAmoeba.attack = 1;
         primeAmoeba.health = 3;
         (primeAmoeba as any).isGoobertClone = true;
@@ -6780,7 +6836,7 @@ export default function App() {
             else if (fallbackTribal.length > 0) poolToDraw = fallbackTribal;
           }
 
-          const chosen = transformAmorphous(cloneCard(poolToDraw[Math.floor(duelRng() * poolToDraw.length)], 0));
+          const chosen = transformAmorphous(cloneCard(poolToDraw[Math.floor(duelRng() * poolToDraw.length)], 0), duelRng);
           if (
             activeEncounterTotem &&
             cardMatchesTribe(chosen, activeEncounterTotem.class) &&
@@ -6842,7 +6898,7 @@ export default function App() {
     }
 
     if (starterIdx !== -1) {
-      const drawnStarter = transformAmorphous(shuffledDeck.splice(starterIdx, 1)[0]);
+      const drawnStarter = transformAmorphous(shuffledDeck.splice(starterIdx, 1)[0], duelRng);
       initialHand.push(drawnStarter);
       addLog(`Fair Hand dealt a ${drawnStarter.cost === 1 ? '1-blood' : 'free'} creature.`);
     }
@@ -6852,7 +6908,7 @@ export default function App() {
       4 + (flockExtraSquirrelRef.current ? 1 : 0) - (flockHandPenaltyRef.current ? 1 : 0)
     );
     while (initialHand.length < targetOpeningHandSize && shuffledDeck.length > 0) {
-      initialHand.push(transformAmorphous(shuffledDeck.pop()!));
+      initialHand.push(transformAmorphous(shuffledDeck.pop()!, duelRng));
     }
 
     setHand(initialHand);
@@ -6972,8 +7028,8 @@ export default function App() {
     const resolvedSeed = (seedsUnlocked && normalizeSeed(runSeedInput)) || generateRandomSeed();
     setRunSeed(resolvedSeed);
     runSeedRef.current = resolvedSeed;
-    setRunSeedInput(resolvedSeed);
     delete (window as any).__standardBossOrder;
+    delete (window as any).__standardBossOrderSeed;
 
     const draftRng = createSeededRng(`${resolvedSeed}:draft:${lineageId}`);
     const isThinnerDraft = activeVowsRef.current.includes('thinner_draft');
@@ -7068,8 +7124,9 @@ export default function App() {
           .map((card, i) => (card !== null ? i : -1))
           .filter(i => i !== -1);
 
-        // Randomly roll 4 choices from the survivors
-        const shuffled = [...validIndices].sort(() => Math.random() - 0.5);
+        // Deterministically roll 4 choices from the survivors
+        const flipRng = createSeededRng(`${runSeedRef.current || runSeed || 'DRAFT'}:draftFlip:${remainingTrades}`);
+        const shuffled = seededShuffle(validIndices, flipRng);
         const chosenFour = shuffled.slice(0, 4);
 
         // Randomizer special condition: reroll the 4 flipped cards fresh from the draft pool each time
@@ -7080,7 +7137,7 @@ export default function App() {
           for (const slotIdx of chosenFour) {
             let candidate: CardDef | null = null;
             for (let attempt = 0; attempt < 60; attempt++) {
-              const raw = eligiblePool[Math.floor(Math.random() * eligiblePool.length)];
+              const raw = eligiblePool[Math.floor(flipRng() * eligiblePool.length)];
               if (raw && !pickedNames.has(raw.name)) {
                 candidate = cloneCard(raw);
                 pickedNames.add(raw.name);
@@ -7266,7 +7323,7 @@ export default function App() {
     setCampfireHolding(false);
     setCampfireAnimState('idle');
     setCampfireCardIdx(null);
-    setCampfireBuffType(Math.random() < 0.5 ? 'attack' : 'health');
+    setCampfireBuffType(getEventRng('campfire:type')() < 0.5 ? 'attack' : 'health');
     setCampfireStage(0);
     setScreen('EVENT_CAMPFIRE');
   };
@@ -7294,7 +7351,7 @@ export default function App() {
     const safe = isCampfireSafe;
 
     const devourChance = isPerilousFirstDip ? 0.35 : isSecondDip && !safe ? 0.50 : 0;
-    const willDevour = devourChance > 0 && Math.random() < devourChance;
+    const willDevour = devourChance > 0 && getEventRng(`campfire:devour:${campfireStage}`)() < devourChance;
 
     setCampfireHolding(true);
     setCampfireAnimState(willDevour ? 'drowning' : 'dipping');
@@ -7772,7 +7829,7 @@ export default function App() {
     setCarvingPickedTribe(null);
     setCarvingSummonedCard(null);
     const allTribes: Tribe[] = ["Reptile", "Insect", "Avian", "Canine", "Hooved", "Vermin"];
-    const shuffled = [...allTribes].sort(() => Math.random() - 0.5);
+    const shuffled = seededShuffle(allTribes, getEventRng('carving:tribes'));
     setCarvingTribes(shuffled.slice(0, 3));
     setScreen('EVENT_TOTEM_CARVING');
   };
@@ -7784,7 +7841,8 @@ export default function App() {
     setCarvingSummonedCard(null);
 
     const pool = EVENT_CARD_POOL.filter(c => cardMatchesTribe(c, tribe));
-    const chosen = applyBloodFamineIfActive(cloneCard(pool[Math.floor(Math.random() * pool.length)]));
+    const carvingRng = getEventRng(`carving:pick:${tribe}`);
+    const chosen = applyBloodFamineIfActive(cloneCard(pool[Math.floor(carvingRng() * pool.length)]));
     const nextDeck = [...masterDeck, chosen];
     triggerSfx('needle_stitch');
 
@@ -7823,7 +7881,7 @@ export default function App() {
     setCostBargainPickedType(null);
     setCostBargainRevealedCard(null);
     const allCosts: Array<'1 Blood' | '2 Blood' | '3 Blood' | 'Bones'> = ['1 Blood', '2 Blood', '3 Blood', 'Bones'];
-    const shuffled = [...allCosts].sort(() => Math.random() - 0.5);
+    const shuffled = seededShuffle(allCosts, getEventRng('cost:types'));
     setCostChoices(shuffled.slice(0, 3));
     setScreen('EVENT_COST_BARGAIN');
   };
@@ -7840,7 +7898,8 @@ export default function App() {
     else if (type === '3 Blood') pool = EVENT_CARD_POOL.filter(c => c.cost === 3);
     else if (type === 'Bones') pool = EVENT_CARD_POOL.filter(c => (c.boneCost || 0) > 0);
 
-    const card = applyBloodFamineIfActive(cloneCard(pool[Math.floor(Math.random() * pool.length)]));
+    const costRng = getEventRng(`cost:pick:${type}`);
+    const card = applyBloodFamineIfActive(cloneCard(pool[Math.floor(costRng() * pool.length)]));
     const nextDeck = [...masterDeck, card];
     triggerSfx('draw');
 
@@ -8080,17 +8139,18 @@ export default function App() {
     clone.isGoobertClone = true;
     clone.id = `goobert-${Date.now()}`;
 
-    const mutated = Math.random() < 0.5;
+    const goobertRng = getEventRng(`goobert:stamp:${original.name}`);
+    const mutated = goobertRng() < 0.5;
     let desc = `The Press did indeed Stamp a pristine ${getCardDisplayName(original.name)}!`;
 
     if (mutated) {
-      if (Math.random() < 0.5) {
-        const delta = Math.random() < 0.5 ? 1 : -1;
+      if (goobertRng() < 0.5) {
+        const delta = goobertRng() < 0.5 ? 1 : -1;
         clone.attack = Math.max(0, (clone.attack || 0) + delta);
         desc = `The Begotten slammed the Press shut. The Stamped ${getCardDisplayName(original.name)}'s attack shifted by ${delta > 0 ? '+1' : '-1'}.`;
       } else {
         const pool = Object.keys(SIGIL_MAPPING).filter(s => s !== 'Amorphous');
-        clone.sigils = [pool[Math.floor(Math.random() * pool.length)]];
+        clone.sigils = [pool[Math.floor(goobertRng() * pool.length)]];
         desc = `The Begotten's carelessness cut ${getCardDisplayName(original.name)}'s crest in the Press, he Stamped it with ${clone.sigils[0]} to "compensate!"`;
       }
     }
@@ -8134,7 +8194,7 @@ export default function App() {
       clearEventTimers();
       setIsEventBusy(false);
       const trialTypes = ['Trial of Bones', 'Trial of Blood', 'Trial of Power', 'Trial of Health', 'Trial of Wisdom', 'Trial of Kin'];
-      const chosen = [...trialTypes].sort(() => Math.random() - 0.5).slice(0, 3);
+      const chosen = seededShuffle(trialTypes, getEventRng('cave:trials')).slice(0, 3);
       setCaveTrials(chosen);
       setCaveSelectedTrial(null);
       setCaveDrawnCards([]);
@@ -8206,7 +8266,8 @@ export default function App() {
     clearEventTimers();
     setIsEventBusy(true);
     setCaveSelectedTrial(trialName);
-    const shuffled = [...masterDeck].sort(() => Math.random() - 0.5);
+    const caveRng = getEventRng(`cave:eval:${trialName}`);
+    const shuffled = seededShuffle(masterDeck, caveRng);
     const drawn = shuffled.slice(0, 3);
     setCaveDrawnCards(drawn);
     setCaveRevealCount(0);
@@ -8223,8 +8284,8 @@ export default function App() {
     if (passed) {
       const sigilPool = Object.keys(SIGIL_MAPPING).filter(s => s !== 'Amorphous');
       while (rewards.length < 3) {
-        const base = cloneCard(EVENT_CARD_POOL[Math.floor(Math.random() * EVENT_CARD_POOL.length)]);
-        const extraSigil = sigilPool[Math.floor(Math.random() * sigilPool.length)];
+        const base = cloneCard(EVENT_CARD_POOL[Math.floor(caveRng() * EVENT_CARD_POOL.length)]);
+        const extraSigil = sigilPool[Math.floor(caveRng() * sigilPool.length)];
         if (!base.sigils.includes(extraSigil)) base.sigils.push(extraSigil);
         rewards.push(base);
       }
@@ -8259,10 +8320,11 @@ export default function App() {
   // --- Card Choice Event ---
   const initCardChoice = (isRare: boolean = false) => {
     const pool = isRare && RARE_CARD_POOL.length >= 3 ? RARE_CARD_POOL : EVENT_CARD_POOL;
+    const choiceRng = getEventRng(`choice:${isRare ? 'rare' : 'std'}`);
     const picks: CardDef[] = [];
     const used = new Set<string>();
     while (picks.length < 3) {
-      const c = cloneCard(pool[Math.floor(Math.random() * pool.length)]);
+      const c = cloneCard(pool[Math.floor(choiceRng() * pool.length)]);
       if (!used.has(c.name)) {
         used.add(c.name);
         picks.push(c);
@@ -8280,10 +8342,11 @@ export default function App() {
     if (choiceRerollsLeft <= 0) return;
     setChoiceRerollsLeft(prev => prev - 1);
     const pool = choiceIsRare && RARE_CARD_POOL.length >= 3 ? RARE_CARD_POOL : EVENT_CARD_POOL;
+    const rerollRng = getEventRng(`choice:reroll:${choiceIsRare ? 'rare' : 'std'}:${choiceDealGen}`);
     const picks: CardDef[] = [];
     const used = new Set<string>();
     while (picks.length < 3) {
-      const c = cloneCard(pool[Math.floor(Math.random() * pool.length)]);
+      const c = cloneCard(pool[Math.floor(rerollRng() * pool.length)]);
       if (!used.has(c.name)) {
         used.add(c.name);
         picks.push(c);
@@ -8319,10 +8382,11 @@ export default function App() {
     ]);
     const sigils = Object.keys(SIGIL_MAPPING).filter(s => !BANNED_TOTEM_SIGILS.has(s));
 
+    const totemRng = getEventRng('totem:pieces');
     const choices: Array<{ type: 'head' | 'body'; value: string }> = [];
     while (choices.length < 3) {
-      const isHead = Math.random() < 0.5;
-      const val = isHead ? tribes[Math.floor(Math.random() * tribes.length)] : sigils[Math.floor(Math.random() * sigils.length)];
+      const isHead = totemRng() < 0.5;
+      const val = isHead ? tribes[Math.floor(totemRng() * tribes.length)] : sigils[Math.floor(totemRng() * sigils.length)];
       if (!choices.some(c => c.type === (isHead ? 'head' : 'body') && c.value === val)) {
         choices.push({ type: isHead ? 'head' : 'body', value: val });
       }
@@ -8472,7 +8536,7 @@ export default function App() {
         position: 'fixed',
         inset: 0,
         width: '100vw',
-        height: '100vh',
+        height: '100dvh',
         overflow: 'hidden',
         backgroundColor: '#000',
         display: 'flex',
@@ -10961,18 +11025,19 @@ export default function App() {
                                 if (suppressBattleClickRef.current) return;
                                 selectHandCard(idx);
                               }}
-                              style={{
-                                ...overlapStyle,
-                                transform: `translateY(${fanDipY}px) rotate(${fanAngle}deg)`,
-                                transformOrigin: '50% 120%',
-                                transition: 'transform 240ms cubic-bezier(0.22, 1, 0.36, 1)',
-                                ...(isCinematic
-                                  ? { transformStyle: 'preserve-3d' }
-                                  : { backfaceVisibility: 'hidden' }),
-                              }}
-                              className={`group/handcard relative shrink-0 cursor-pointer select-none hover:!rotate-0 hover:!translate-y-0 before:absolute before:-inset-x-3 before:-top-1 before:-bottom-6 before:z-0 before:content-[''] ${
-                                 isSelected || isHoldingThis ? 'z-40 !rotate-0 !translate-y-0' : 'hover:z-30 z-10'
-                               } ${isDraggingThis ? 'opacity-25 pointer-events-none' : ''}`}
+                                style={{
+                                  ...overlapStyle,
+                                  touchAction: 'none',
+                                  transform: `translateY(${fanDipY}px) rotate(${fanAngle}deg)`,
+                                  transformOrigin: '50% 120%',
+                                  transition: 'transform 240ms cubic-bezier(0.22, 1, 0.36, 1)',
+                                  ...(isCinematic
+                                    ? { transformStyle: 'preserve-3d' }
+                                    : { backfaceVisibility: 'hidden' }),
+                                }}
+                                className={`group/handcard relative shrink-0 cursor-pointer select-none hover:!rotate-0 hover:!translate-y-0 before:absolute before:-inset-x-3 before:-top-1 before:-bottom-6 before:z-0 before:content-[''] ${
+                                   isSelected || isHoldingThis ? 'z-40 !rotate-0 !translate-y-0' : 'hover:z-30 z-10'
+                                 } ${isDraggingThis ? 'opacity-25' : ''}`}
                              >
                                {/* Animated Card Surface: Decoupled from hit target with dampened spring physics */}
                                <div
@@ -11152,7 +11217,7 @@ export default function App() {
                   for (let i = 0; i < count; i++) {
                     if (remainingDeck.length > 0) {
                       const drawn = remainingDeck.pop()!;
-                      drawnCards.push(transformAmorphous(applyPlayerTotem(drawn, activeTotem)));
+                      drawnCards.push(transformAmorphous(applyPlayerTotem(drawn, activeTotem), duelRngRef.current));
                     } else {
                       pitySquirrelCount += 1;
                       const pity = applyPlayerTotem(cloneCard(TOKEN_SQUIRREL, ouroborosBuffs), activeTotem);
@@ -11379,28 +11444,32 @@ export default function App() {
           </div>
         )}
       </div>
-    {/* 1-Second Hold-to-Drag Charge Pill (Battle Hand) */}
-    {battleHold && !battleDrag && (
-      <div
-        aria-hidden="true"
-        data-battle-hold-pill="true"
-        className="fixed z-[225] pointer-events-none select-none flex flex-col items-center gap-1"
-        style={{
-          left: `${battleHold.x}px`,
-          top: `${battleHold.isTouch ? battleHold.y - 48 : battleHold.y - 32}px`,
-          transform: 'translate(-50%, -100%)',
-        }}
-      >
-        <div className="px-2 py-0.5 rounded-[2px] bg-[#140a08]/95 border border-[#c8a363]/75 shadow-[0_6px_18px_rgba(0,0,0,0.92)]">
-          <div className="text-[8px] font-mono uppercase tracking-[0.2em] text-[#f4dfb6] text-center leading-none">
-            Hold to Drag
-          </div>
-          <div className="mt-1 h-[3px] w-16 rounded-full bg-black/80 overflow-hidden border border-[#6e5235]/50">
-            <div className="h-full w-full bg-gradient-to-r from-[#b91c1c] via-[#e5b85c] to-[#fef08a] card-hold-bar" />
+    {/* Hold-to-Drag Charge Pill (Battle Hand) */}
+    {battleHold && !battleDrag && (() => {
+      const holdScale = currentScaleRef.current || canvasScale || 1;
+      const holdOffset = Math.round((battleHold.isTouch ? 30 : 28) * holdScale);
+      return (
+        <div
+          aria-hidden="true"
+          data-battle-hold-pill="true"
+          className="fixed z-[225] pointer-events-none select-none flex flex-col items-center gap-1"
+          style={{
+            left: `${battleHold.x}px`,
+            top: `${battleHold.y - holdOffset}px`,
+            transform: 'translate(-50%, -100%)',
+          }}
+        >
+          <div className="px-2 py-0.5 rounded-[2px] bg-[#140a08]/95 border border-[#c8a363]/75 shadow-[0_6px_18px_rgba(0,0,0,0.92)]">
+            <div className="text-[8px] font-mono uppercase tracking-[0.2em] text-[#f4dfb6] text-center leading-none">
+              Hold to Drag
+            </div>
+            <div className="mt-1 h-[3px] w-16 rounded-full bg-black/80 overflow-hidden border border-[#6e5235]/50">
+              <div className="h-full w-full bg-gradient-to-r from-[#b91c1c] via-[#e5b85c] to-[#fef08a] card-hold-bar" />
+            </div>
           </div>
         </div>
-      </div>
-    )}
+      );
+    })()}
 
     {/* Floating Lifted Ghost Card for Battle Hand -> Board Lane Dragging */}
     {battleDrag && (() => {
@@ -11411,47 +11480,56 @@ export default function App() {
       );
       const effBlood = blood + markedBlood;
       const bloodSatisfied = reqBlood > 0 && effBlood >= reqBlood;
+      const activeScale = Math.max(0.35, Math.min(1.12, currentScaleRef.current || canvasScale || 1));
+      const touchLift = getTouchDragLiftPx(battleDrag.isTouch);
       return (
         <div
           aria-hidden="true"
           data-battle-drag-ghost="true"
-          className="fixed z-[230] pointer-events-none select-none will-change-transform flex flex-col items-center"
+          className="fixed z-[230] pointer-events-none select-none will-change-transform"
           style={{
             left: `${battleDrag.x}px`,
-            top: `${battleDrag.isTouch ? battleDrag.y - 38 : battleDrag.y}px`,
-            transform: `translate(-50%, -50%) rotate(${battleDrag.hoveredLane !== null ? '0deg' : '-3deg'}) scale(${(Math.max(0.58, Math.min(1.06, currentScaleRef.current || 1))) * (battleDrag.hoveredLane !== null ? 1.03 : 0.96)})`,
-            transition: 'transform 120ms cubic-bezier(0.16, 1, 0.3, 1)',
-            filter: battleDrag.hoveredLane !== null
-              ? 'drop-shadow(0 18px 28px rgba(0,0,0,0.95)) drop-shadow(0 0 22px rgba(244,215,139,0.78))'
-              : 'drop-shadow(0 20px 30px rgba(0,0,0,0.95)) drop-shadow(0 0 14px rgba(220,38,38,0.45))',
+            top: `${battleDrag.y - touchLift}px`,
+            transform: 'translate3d(-50%, -50%, 0)',
           }}
         >
-          {reqBlood > 0 && (
-            <div
-              className={`mb-1.5 px-2 py-0.5 rounded-[2px] border font-mono text-[9px] font-bold uppercase tracking-[0.14em] whitespace-nowrap flex items-center gap-1.5 shadow-[0_4px_12px_rgba(0,0,0,0.95)] ${
-                bloodSatisfied
-                  ? 'bg-[#1a1308]/95 border-amber-400/90 text-amber-200'
-                  : 'bg-[#200708]/95 border-red-500/85 text-red-200'
-              }`}
-            >
-              <span className="flex items-center gap-1">
-                {Array.from({ length: reqBlood }).map((_, i) => (
-                  <span
-                    key={i}
-                    className={`inline-block w-1.5 h-1.5 rounded-full border ${
-                      i < effBlood
-                        ? bloodSatisfied
-                          ? 'bg-amber-300 border-amber-100 shadow-[0_0_5px_rgba(251,191,36,0.9)]'
-                          : 'bg-red-500 border-red-200 shadow-[0_0_5px_rgba(239,68,68,0.9)]'
-                        : 'bg-transparent border-red-400/75'
-                    }`}
-                  />
-                ))}
-              </span>
-              <span>{bloodSatisfied ? 'READY' : `${effBlood}/${reqBlood} BLOOD`}</span>
-            </div>
-          )}
-          {renderCard(battleDrag.card, { isClickable: false, disableHoverScale: true })}
+          <div
+            className="flex flex-col items-center"
+            style={{
+              transform: `rotate(${battleDrag.hoveredLane !== null ? '0deg' : '-3deg'}) scale(${activeScale * (battleDrag.hoveredLane !== null ? 1.04 : 0.98)})`,
+              transition: 'transform 110ms cubic-bezier(0.16, 1, 0.3, 1)',
+              filter: battleDrag.hoveredLane !== null
+                ? 'drop-shadow(0 18px 28px rgba(0,0,0,0.95)) drop-shadow(0 0 22px rgba(244,215,139,0.78))'
+                : 'drop-shadow(0 20px 30px rgba(0,0,0,0.95)) drop-shadow(0 0 14px rgba(220,38,38,0.45))',
+            }}
+          >
+            {reqBlood > 0 && (
+              <div
+                className={`mb-1.5 px-2 py-0.5 rounded-[2px] border font-mono text-[9px] font-bold uppercase tracking-[0.14em] whitespace-nowrap flex items-center gap-1.5 shadow-[0_4px_12px_rgba(0,0,0,0.95)] ${
+                  bloodSatisfied
+                    ? 'bg-[#1a1308]/95 border-amber-400/90 text-amber-200'
+                    : 'bg-[#200708]/95 border-red-500/85 text-red-200'
+                }`}
+              >
+                <span className="flex items-center gap-1">
+                  {Array.from({ length: reqBlood }).map((_, i) => (
+                    <span
+                      key={i}
+                      className={`inline-block w-1.5 h-1.5 rounded-full border ${
+                        i < effBlood
+                          ? bloodSatisfied
+                            ? 'bg-amber-300 border-amber-100 shadow-[0_0_5px_rgba(251,191,36,0.9)]'
+                            : 'bg-red-500 border-red-200 shadow-[0_0_5px_rgba(239,68,68,0.9)]'
+                          : 'bg-transparent border-red-400/75'
+                      }`}
+                    />
+                  ))}
+                </span>
+                <span>{bloodSatisfied ? 'READY' : `${effBlood}/${reqBlood} BLOOD`}</span>
+              </div>
+            )}
+            {renderCard(battleDrag.card, { isClickable: false, disableHoverScale: true })}
+          </div>
         </div>
       );
     })()}
@@ -11459,7 +11537,7 @@ export default function App() {
     {/* Full-Viewport Act Transition Cutscene (mounted outside scaled #game-container for crisp mobile rendering) */}
     {actCutscene !== null && <ActCutscene key={actCutscene} act={actCutscene} onDone={() => setActCutscene(null)} />}
 
-./d    {/* Dramatic Loss Transition Overlay */}
+    {/* Dramatic Loss Transition Overlay */}
     {isLossSequenceActive && (
       <div className="fixed inset-0 z-[220] pointer-events-auto flex flex-col items-center justify-center overflow-hidden select-none animate-menu-fade-in">
         <div
