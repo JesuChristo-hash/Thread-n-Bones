@@ -1604,7 +1604,7 @@ export default function App() {
 
   // Dev Console State
   const [devForceSubmenuOpen, setDevForceSubmenuOpen] = useState<boolean>(false);
-  const [devTab, setDevTab] = useState<'ACTIONS' | 'ALTER_DECK' | 'CARDS' | 'SIGILS'>('ACTIONS');
+  const [devTab, setDevTab] = useState<'ACTIONS' | 'ALTER_DECK' | 'CARDS' | 'SIGILS' | 'ARCHIVE'>('ACTIONS');
   const [devCardSearch, setDevCardSearch] = useState<string>('');
   const [devCardsFilter, setDevCardsFilter] = useState<string>('');
   const [ritualReadyProgress, setRitualReadyProgress] = useState<number>(0);
