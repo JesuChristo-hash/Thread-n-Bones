@@ -1,3 +1,13 @@
+import { createPortal } from 'react-dom';
+
+// The game stage is scaled with a CSS transform, so fixed ghosts portaled to <body> apply the stage scale themselves.
+const getStageScale = (): number => {
+  const el = typeof document !== 'undefined' ? document.getElementById('game-container') : null;
+  if (!el) return 1;
+  const w = el.getBoundingClientRect().width;
+  return w > 0 ? w / 1280 : 1;
+};
+
 import { RitualSlateButton, RitualReliquaryShell } from './BattleFlankUI';
 import { ShakyText } from './ShakyText';
 import { Layers as RbLayers, Menu as RbMenu } from 'lucide-react';
@@ -5930,7 +5940,7 @@ export default function EventScreens({ ctx }: { ctx: {
         );
       })()}
       {/* 1-Second Hold-to-Drag Charge Pill */}
-      {eventHold && !eventDrag && (
+      {eventHold && !eventDrag && createPortal(
         <div
           aria-hidden="true"
           className="fixed z-[215] pointer-events-none select-none flex flex-col items-center gap-1"
@@ -5948,10 +5958,11 @@ export default function EventScreens({ ctx }: { ctx: {
               <div className="h-full w-full bg-gradient-to-r from-[#b91c1c] via-[#e5b85c] to-[#fef08a] card-hold-bar" />
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
       {/* Floating Lifted Ghost Card for Event Slot Drag-and-Drop (Desktop & Mobile Touch) */}
-      {eventDrag && (
+      {eventDrag && createPortal(
         <div
           aria-hidden="true"
           data-event-drag-ghost="true"
@@ -5959,7 +5970,7 @@ export default function EventScreens({ ctx }: { ctx: {
           style={{
             left: `${eventDrag.x}px`,
             top: `${eventDrag.isTouch ? eventDrag.y - 44 : eventDrag.y}px`,
-            transform: `translate(-50%, -50%) rotate(${eventDrag.hoveredSlot ? '0deg' : '-3deg'}) scale(${eventDrag.hoveredSlot ? (eventDrag.isTouch ? 0.9 : 1.02) : eventDrag.isTouch ? 0.84 : 0.94})`,
+            transform: `translate(-50%, -50%) rotate(${eventDrag.hoveredSlot ? '0deg' : '-3deg'}) scale(${getStageScale() * (eventDrag.hoveredSlot ? (eventDrag.isTouch ? 0.9 : 1.02) : eventDrag.isTouch ? 0.84 : 0.94)})`,
             transition: 'transform 120ms cubic-bezier(0.16, 1, 0.3, 1)',
             filter: eventDrag.hoveredSlot
               ? 'drop-shadow(0 18px 28px rgba(0,0,0,0.95)) drop-shadow(0 0 20px rgba(244,215,139,0.72))'
@@ -5967,7 +5978,8 @@ export default function EventScreens({ ctx }: { ctx: {
           }}
         >
           {renderCard(eventDrag.card, { isClickable: false, disableHoverScale: true })}
-        </div>
+        </div>,
+        document.body
       )}
     </>
   );
