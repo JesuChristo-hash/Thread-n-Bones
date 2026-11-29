@@ -11,7 +11,7 @@ const TOTAL_MS = 6400;
 const FADE_MS = 700;
 const ARM_MS = 600;
 
-// All 8 hand-illustrated cutscene back/front plates share exact 1376x768 framing.
+// Base backdrop stage framing (1376x768)
 const STAGE_NAT_W = 1376;
 const STAGE_NAT_H = 768;
 const STAGE_AR = STAGE_NAT_W / STAGE_NAT_H;
@@ -20,9 +20,25 @@ const STAGE_AR = STAGE_NAT_W / STAGE_NAT_H;
 const VORTEX_CX_PCT = 52.6;
 const VORTEX_CY_PCT = 39.0;
 
-// Measured centroid of the blood-red crescent moon in public/assets/props/cemeteryfront.png
-const MOON_CX_PCT = 81.1;
-const MOON_CY_PCT = 10.1;
+interface PlateSpec {
+  asset: string;
+  natW: number;
+  natH: number;
+  /** Width as a fraction of stage.width */
+  widthFrac: number;
+  /** Horizontal center as a fraction of stage.width (0.5 = centered) */
+  cxFrac: number;
+  /** Bottom edge as a fraction of stage.height from top */
+  bottomFrac: number;
+}
+
+function computePlateBox(stage: { width: number; height: number }, spec: PlateSpec) {
+  const w = stage.width * spec.widthFrac;
+  const h = w * (spec.natH / spec.natW);
+  const x = stage.width * spec.cxFrac - w * 0.5;
+  const y = stage.height * spec.bottomFrac - h;
+  return { x, y, w, h };
+}
 
 interface ActCopy {
   numeral: string;
@@ -37,7 +53,9 @@ interface ActCopy {
   bgBot: string;
   mistRgba: string;
   backAsset: string;
-  frontAsset: string;
+  moonPlate?: PlateSpec;
+  midPlate: PlateSpec;
+  frontPlate: PlateSpec;
   focalX: number;
   focalY: number;
 }
@@ -57,7 +75,30 @@ const ACT_COPY: Record<number, ActCopy> = {
     bgBot: '#030205',
     mistRgba: 'rgba(208,204,196,0.22)',
     backAsset: 'assets/props/cemeteryback.jpeg',
-    frontAsset: 'assets/props/cemeteryfront.png',
+    moonPlate: {
+      asset: 'assets/props/cemetarymid.png',
+      natW: 573,
+      natH: 578,
+      widthFrac: 0.14,
+      cxFrac: 0.835,
+      bottomFrac: 0.39,
+    },
+    midPlate: {
+      asset: 'assets/props/cemeterymid.png',
+      natW: 1808,
+      natH: 592,
+      widthFrac: 1.06,
+      cxFrac: 0.5,
+      bottomFrac: 0.96,
+    },
+    frontPlate: {
+      asset: 'assets/props/cemeteryfront.png',
+      natW: 1584,
+      natH: 672,
+      widthFrac: 1.05,
+      cxFrac: 0.5,
+      bottomFrac: 1.05,
+    },
     focalX: 50,
     focalY: 54,
   },
@@ -74,7 +115,22 @@ const ACT_COPY: Record<number, ActCopy> = {
     bgBot: '#020305',
     mistRgba: 'rgba(138,172,198,0.16)',
     backAsset: 'assets/props/ossuaryback.jpeg',
-    frontAsset: 'assets/props/ossuaryfront.png',
+    midPlate: {
+      asset: 'assets/props/ossuarymid.png',
+      natW: 1584,
+      natH: 672,
+      widthFrac: 0.98,
+      cxFrac: 0.5,
+      bottomFrac: 0.98,
+    },
+    frontPlate: {
+      asset: 'assets/props/ossuaryfront.png',
+      natW: 1584,
+      natH: 672,
+      widthFrac: 1.04,
+      cxFrac: 0.5,
+      bottomFrac: 1.02,
+    },
     focalX: 50,
     focalY: 52,
   },
@@ -91,7 +147,22 @@ const ACT_COPY: Record<number, ActCopy> = {
     bgBot: '#020206',
     mistRgba: 'rgba(124,148,204,0.14)',
     backAsset: 'assets/props/chapelback.jpeg',
-    frontAsset: 'assets/props/chapelfront.png',
+    midPlate: {
+      asset: 'assets/props/chapelmid.png',
+      natW: 1584,
+      natH: 672,
+      widthFrac: 1.06,
+      cxFrac: 0.5,
+      bottomFrac: 0.97,
+    },
+    frontPlate: {
+      asset: 'assets/props/chapelfront.png',
+      natW: 1584,
+      natH: 672,
+      widthFrac: 1.05,
+      cxFrac: 0.5,
+      bottomFrac: 1.02,
+    },
     focalX: 50,
     focalY: 52,
   },
@@ -108,7 +179,22 @@ const ACT_COPY: Record<number, ActCopy> = {
     bgBot: '#050203',
     mistRgba: 'rgba(212,48,24,0.22)',
     backAsset: 'assets/props/endback.jpeg',
-    frontAsset: 'assets/props/endfront.png',
+    midPlate: {
+      asset: 'assets/props/endmid.png',
+      natW: 1584,
+      natH: 672,
+      widthFrac: 1.06,
+      cxFrac: 0.5,
+      bottomFrac: 0.93,
+    },
+    frontPlate: {
+      asset: 'assets/props/endfront.png',
+      natW: 1376,
+      natH: 768,
+      widthFrac: 1.0,
+      cxFrac: 0.5,
+      bottomFrac: 1.0,
+    },
     focalX: VORTEX_CX_PCT,
     focalY: VORTEX_CY_PCT,
   },
@@ -240,16 +326,18 @@ function easeOutCubic(t: number): number {
 /**
  * Single-surface 2D canvas compositor for mobile devices.
  * Eliminates mobile WebKit/Chrome GPU layer-tree eviction (blank screens, missing plates,
- * elements popping in/out, and stutter) by compositing Back Plate + Sky FX + Front Plate
+ * elements popping in/out, and stutter) by compositing Back + Sky FX + Mid + Front plates
  * onto ONE GPU texture with zero nested CSS transforms or SVG filter layers.
  */
 const MobileCutsceneCanvas: React.FC<{
   act: number;
   copy: ActCopy;
   backSrc: string;
+  midSrc: string;
   frontSrc: string;
+  moonSrc: string | null;
   viewport: ViewportMetrics;
-}> = ({ act, copy, backSrc, frontSrc, viewport }) => {
+}> = ({ act, copy, backSrc, midSrc, frontSrc, moonSrc, viewport }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const viewportRef = useRef(viewport);
   viewportRef.current = viewport;
@@ -258,9 +346,13 @@ const MobileCutsceneCanvas: React.FC<{
     let cancelled = false;
     let rafId = 0;
     let backImg: HTMLImageElement | null = null;
+    let midImg: HTMLImageElement | null = null;
     let frontImg: HTMLImageElement | null = null;
+    let moonImg: HTMLImageElement | null = null;
     let backReadyAt: number | null = null;
+    let midReadyAt: number | null = null;
     let frontReadyAt: number | null = null;
+    let moonReadyAt: number | null = null;
     const startMs = performance.now();
 
     const loadPlate = (src: string, onReady: (img: HTMLImageElement) => void) => {
@@ -280,7 +372,6 @@ const MobileCutsceneCanvas: React.FC<{
         }
       };
       img.onerror = () => {
-        // Retry once bypassing stale cache entry if needed
         if (!cancelled && !src.includes('?r=')) {
           img.src = `${src}?r=${Date.now()}`;
         }
@@ -295,10 +386,20 @@ const MobileCutsceneCanvas: React.FC<{
       backImg = img;
       backReadyAt = performance.now();
     });
+    loadPlate(midSrc, (img) => {
+      midImg = img;
+      midReadyAt = performance.now();
+    });
     loadPlate(frontSrc, (img) => {
       frontImg = img;
       frontReadyAt = performance.now();
     });
+    if (moonSrc) {
+      loadPlate(moonSrc, (img) => {
+        moonImg = img;
+        moonReadyAt = performance.now();
+      });
+    }
 
     const drawFrame = (now: number) => {
       if (cancelled) return;
@@ -334,26 +435,45 @@ const MobileCutsceneCanvas: React.FC<{
       const elapsed = (now - startMs) / 1000;
       const pushProgress = easeOutCubic(elapsed / 7.5);
       const stage = computeStageRect(vw, vh, copy.focalX);
-      const anchorX = stage.left + stage.width * (copy.focalX / 100);
-      const anchorY = stage.top + stage.height * (copy.focalY / 100);
+      const focalOffX = stage.width * (copy.focalX / 100);
+      const focalOffY = stage.height * (copy.focalY / 100);
+      const anchorX = stage.left + focalOffX;
+      const anchorY = stage.top + focalOffY;
 
-      // 1. BACK PLATE (gentle parallax push)
+      // 1. BACK PLATE + SKY FX (gentle parallax push)
       if (backImg && backReadyAt !== null) {
         const alpha = Math.min(1, (now - backReadyAt) / 280);
-        const backScale = 1.0 + 0.042 * pushProgress;
-        const backShiftY = stage.height * (0.003 - 0.008 * pushProgress);
+        const backScale = 1.0 + 0.04 * pushProgress;
+        const backShiftY = stage.height * (0.003 - 0.007 * pushProgress);
 
         ctx.save();
         ctx.globalAlpha = alpha;
         ctx.translate(anchorX, anchorY + backShiftY);
         ctx.scale(backScale, backScale);
-        ctx.drawImage(
-          backImg,
-          -stage.width * (copy.focalX / 100),
-          -stage.height * (copy.focalY / 100),
-          stage.width,
-          stage.height
-        );
+        ctx.drawImage(backImg, -focalOffX, -focalOffY, stage.width, stage.height);
+
+        // Act 1: Blood Moon rising in upper-right sky behind mid/front trees
+        if (act === 1 && copy.moonPlate && moonImg && moonReadyAt !== null) {
+          const mBox = computePlateBox(stage, copy.moonPlate);
+          const moonAlpha = Math.min(1, (now - moonReadyAt) / 300);
+          const moonPulse = 0.72 + 0.28 * (0.5 + 0.5 * Math.sin((elapsed / 3.4) * Math.PI * 2));
+          const mcx = -focalOffX + mBox.x + mBox.w * 0.5;
+          const mcy = -focalOffY + mBox.y + mBox.h * 0.5;
+          const mr = mBox.w * 1.15;
+
+          ctx.save();
+          ctx.globalAlpha = alpha * moonAlpha;
+          const mGrad = ctx.createRadialGradient(mcx, mcy, mBox.w * 0.18, mcx, mcy, mr);
+          mGrad.addColorStop(0, `rgba(220,38,38,${(0.46 * moonPulse).toFixed(3)})`);
+          mGrad.addColorStop(0.5, `rgba(153,27,27,${(0.18 * moonPulse).toFixed(3)})`);
+          mGrad.addColorStop(1, 'rgba(153,27,27,0)');
+          ctx.fillStyle = mGrad;
+          ctx.beginPath();
+          ctx.arc(mcx, mcy, mr, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.drawImage(moonImg, -focalOffX + mBox.x, -focalOffY + mBox.y, mBox.w, mBox.h);
+          ctx.restore();
+        }
 
         // Act 3: Intermittent storm lightning behind chapel ruins
         if (act === 3) {
@@ -362,19 +482,14 @@ const MobileCutsceneCanvas: React.FC<{
           if (cycle > 0.34 && cycle < 0.38) flash = 0.45 * Math.sin(((cycle - 0.34) / 0.04) * Math.PI);
           else if (cycle > 0.74 && cycle < 0.79) flash = 0.58 * Math.sin(((cycle - 0.74) / 0.05) * Math.PI);
           if (flash > 0.01) {
-            const lx = -stage.width * (copy.focalX / 100) + stage.width * 0.34;
-            const ly = -stage.height * (copy.focalY / 100) + stage.height * 0.26;
+            const lx = -focalOffX + stage.width * 0.34;
+            const ly = -focalOffY + stage.height * 0.26;
             const lGrad = ctx.createRadialGradient(lx, ly, 4, lx, ly, stage.width * 0.38);
             lGrad.addColorStop(0, `rgba(214,230,255,${(flash * 0.85).toFixed(3)})`);
             lGrad.addColorStop(0.45, `rgba(124,158,230,${(flash * 0.32).toFixed(3)})`);
             lGrad.addColorStop(1, 'rgba(124,158,230,0)');
             ctx.fillStyle = lGrad;
-            ctx.fillRect(
-              -stage.width * (copy.focalX / 100),
-              -stage.height * (copy.focalY / 100),
-              stage.width,
-              stage.height
-            );
+            ctx.fillRect(-focalOffX, -focalOffY, stage.width, stage.height);
           }
         }
 
@@ -386,7 +501,6 @@ const MobileCutsceneCanvas: React.FC<{
           ctx.save();
           ctx.rotate(spinAngle);
 
-          // Feathered radial gradients so arms melt organically into endback.jpeg at both eye & outer sky
           const wideGrad = ctx.createRadialGradient(0, 0, halfDiam * 0.08, 0, 0, halfDiam);
           wideGrad.addColorStop(0, 'rgba(196, 38, 22, 0)');
           wideGrad.addColorStop(0.18, 'rgba(196, 38, 22, 0.22)');
@@ -408,7 +522,6 @@ const MobileCutsceneCanvas: React.FC<{
           coreGrad.addColorStop(0.86, 'rgba(220, 38, 38, 0.05)');
           coreGrad.addColorStop(1, 'rgba(220, 38, 38, 0)');
 
-          // Fiery outer & core spiral ribbons
           for (let aIdx = 0; aIdx < CANVAS_SPIRAL_ARMS.length; aIdx++) {
             const pts = CANVAS_SPIRAL_ARMS[aIdx];
             ctx.beginPath();
@@ -432,7 +545,6 @@ const MobileCutsceneCanvas: React.FC<{
             ctx.stroke();
           }
 
-          // Swirling ember debris specks
           for (let i = 0; i < VORTEX_DEBRIS_SPECKS.length; i++) {
             const sp = VORTEX_DEBRIS_SPECKS[i];
             const sx = ((sp.cx - 50) / 100) * spiralDiam;
@@ -448,7 +560,6 @@ const MobileCutsceneCanvas: React.FC<{
           }
           ctx.restore();
 
-          // Breathing Obsidian Abyss Eye Core locked to exact vortex centroid
           const pulse = 0.96 + 0.08 * (0.5 + 0.5 * Math.sin((elapsed / 4.2) * Math.PI * 2));
           const coreR = stage.width * 0.062 * pulse;
           const eyeGrad = ctx.createRadialGradient(0, 0, coreR * 0.1, 0, 0, coreR);
@@ -466,7 +577,22 @@ const MobileCutsceneCanvas: React.FC<{
         ctx.restore();
       }
 
-      // 2. MID ATMOSPHERE: Soft drifting ground mist (full-height fill prevents any horizontal clip edge)
+      // 2. MIDGROUND PLATE (intermediate parallax depth between sky and foreground)
+      if (midImg && midReadyAt !== null) {
+        const alpha = Math.min(1, (now - midReadyAt) / 280);
+        const midScale = 1.008 + 0.056 * pushProgress;
+        const midShiftY = stage.height * (0.009 - 0.015 * pushProgress);
+        const midBox = computePlateBox(stage, copy.midPlate);
+
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.translate(anchorX, anchorY + midShiftY);
+        ctx.scale(midScale, midScale);
+        ctx.drawImage(midImg, -focalOffX + midBox.x, -focalOffY + midBox.y, midBox.w, midBox.h);
+        ctx.restore();
+      }
+
+      // 3. MID-TO-FRONT ATMOSPHERE: Soft drifting ground mist separating midground from foreground
       const mistShift = Math.sin((elapsed / 16) * Math.PI * 2) * vw * 0.03;
       const mistRadius = Math.min(vw * 0.58, vh * 0.72);
       const mistGrad = ctx.createRadialGradient(vw * 0.5 + mistShift, vh * 1.02, 8, vw * 0.5 + mistShift, vh * 1.02, mistRadius);
@@ -476,44 +602,22 @@ const MobileCutsceneCanvas: React.FC<{
       ctx.fillStyle = mistGrad;
       ctx.fillRect(0, 0, vw, vh);
 
-      // 3. FRONT PLATE (closer parallax push)
+      // 4. FRONT PLATE (closest parallax push)
       if (frontImg && frontReadyAt !== null) {
         const alpha = Math.min(1, (now - frontReadyAt) / 280);
-        const frontScale = 1.015 + 0.065 * pushProgress;
-        const frontShiftY = stage.height * (0.012 - 0.02 * pushProgress);
+        const frontScale = 1.016 + 0.075 * pushProgress;
+        const frontShiftY = stage.height * (0.015 - 0.023 * pushProgress);
+        const frontBox = computePlateBox(stage, copy.frontPlate);
 
         ctx.save();
         ctx.globalAlpha = alpha;
         ctx.translate(anchorX, anchorY + frontShiftY);
         ctx.scale(frontScale, frontScale);
-
-        // Act 1: Soft crimson atmospheric halo behind painted blood-red crescent
-        if (act === 1) {
-          const moonPulse = 0.72 + 0.28 * (0.5 + 0.5 * Math.sin((elapsed / 3.4) * Math.PI * 2));
-          const mx = -stage.width * (copy.focalX / 100) + stage.width * (MOON_CX_PCT / 100);
-          const my = -stage.height * (copy.focalY / 100) + stage.height * (MOON_CY_PCT / 100);
-          const mr = stage.width * 0.082;
-          const mGrad = ctx.createRadialGradient(mx, my, 2, mx, my, mr);
-          mGrad.addColorStop(0, `rgba(220,38,38,${(0.42 * moonPulse).toFixed(3)})`);
-          mGrad.addColorStop(0.46, `rgba(153,27,27,${(0.16 * moonPulse).toFixed(3)})`);
-          mGrad.addColorStop(1, 'rgba(153,27,27,0)');
-          ctx.fillStyle = mGrad;
-          ctx.beginPath();
-          ctx.arc(mx, my, mr, 0, Math.PI * 2);
-          ctx.fill();
-        }
-
-        ctx.drawImage(
-          frontImg,
-          -stage.width * (copy.focalX / 100),
-          -stage.height * (copy.focalY / 100),
-          stage.width,
-          stage.height
-        );
+        ctx.drawImage(frontImg, -focalOffX + frontBox.x, -focalOffY + frontBox.y, frontBox.w, frontBox.h);
         ctx.restore();
       }
 
-      // 4. CINEMATIC EDGE VIGNETTE
+      // 5. CINEMATIC EDGE VIGNETTE
       const vig = ctx.createRadialGradient(vw * 0.5, vh * 0.5, Math.min(vw, vh) * 0.34, vw * 0.5, vh * 0.5, Math.max(vw, vh) * 0.74);
       vig.addColorStop(0, 'rgba(0,0,0,0)');
       vig.addColorStop(1, 'rgba(0,0,0,0.72)');
@@ -529,7 +633,7 @@ const MobileCutsceneCanvas: React.FC<{
       cancelled = true;
       cancelAnimationFrame(rafId);
     };
-  }, [act, copy, backSrc, frontSrc]);
+  }, [act, copy, backSrc, midSrc, frontSrc, moonSrc]);
 
   return (
     <canvas
@@ -546,7 +650,9 @@ export const ActCutscene: React.FC<ActCutsceneProps> = ({ act, onDone }) => {
   const copy = ACT_COPY[a];
   const baseUrl = import.meta.env.BASE_URL || './';
   const backSrc = `${baseUrl}${copy.backAsset}`;
-  const frontSrc = `${baseUrl}${copy.frontAsset}`;
+  const midSrc = `${baseUrl}${copy.midPlate.asset}`;
+  const frontSrc = `${baseUrl}${copy.frontPlate.asset}`;
+  const moonSrc = copy.moonPlate ? `${baseUrl}${copy.moonPlate.asset}` : null;
 
   const [leaving, setLeaving] = useState(false);
   const [imagesReady, setImagesReady] = useState(false);
@@ -573,7 +679,7 @@ export const ActCutscene: React.FC<ActCutsceneProps> = ({ act, onDone }) => {
     };
   }, []);
 
-  // Desktop: decode both plates into GPU memory before fading in
+  // Desktop: decode all plates into GPU memory before fading in
   useEffect(() => {
     if (isMobile) {
       setImagesReady(true);
@@ -606,9 +712,11 @@ export const ActCutscene: React.FC<ActCutsceneProps> = ({ act, onDone }) => {
 
     const safety = window.setTimeout(() => {
       if (!cancelled) setImagesReady(true);
-    }, 850);
+    }, 950);
 
-    Promise.all([decodeImg(backSrc), decodeImg(frontSrc)]).then(() => {
+    const urls = [backSrc, midSrc, frontSrc];
+    if (moonSrc) urls.push(moonSrc);
+    Promise.all(urls.map(decodeImg)).then(() => {
       window.clearTimeout(safety);
       if (!cancelled) setImagesReady(true);
     });
@@ -617,7 +725,7 @@ export const ActCutscene: React.FC<ActCutsceneProps> = ({ act, onDone }) => {
       cancelled = true;
       window.clearTimeout(safety);
     };
-  }, [backSrc, frontSrc, isMobile]);
+  }, [backSrc, midSrc, frontSrc, moonSrc, isMobile]);
 
   const finish = useCallback(() => {
     if (doneRef.current) return;
@@ -653,16 +761,19 @@ export const ActCutscene: React.FC<ActCutsceneProps> = ({ act, onDone }) => {
     [viewport.w, viewport.h, copy.focalX]
   );
 
-  // Exact pixel positions inside the 1376x768 stage frame for desktop Act 4 vortex & Act 1 blood moon
+  const midBox = useMemo(() => computePlateBox(stage, copy.midPlate), [stage, copy.midPlate]);
+  const frontBox = useMemo(() => computePlateBox(stage, copy.frontPlate), [stage, copy.frontPlate]);
+  const moonBox = useMemo(
+    () => (copy.moonPlate ? computePlateBox(stage, copy.moonPlate) : null),
+    [stage, copy.moonPlate]
+  );
+
+  // Exact pixel positions inside the 1376x768 stage frame for desktop Act 4 vortex
   const vortexCx = stage.width * (VORTEX_CX_PCT / 100);
   const vortexCy = stage.height * (VORTEX_CY_PCT / 100);
   const outerSpiralSize = stage.width * 1.14;
   const innerSpiralSize = stage.width * 0.92;
   const coreEyeSize = stage.width * 0.118;
-
-  const moonCx = stage.width * (MOON_CX_PCT / 100);
-  const moonCy = stage.height * (MOON_CY_PCT / 100);
-  const moonGlowSize = stage.width * 0.16;
 
   const bannerTop =
     a === 4
@@ -696,7 +807,9 @@ export const ActCutscene: React.FC<ActCutsceneProps> = ({ act, onDone }) => {
           act={a}
           copy={copy}
           backSrc={backSrc}
+          midSrc={midSrc}
           frontSrc={frontSrc}
+          moonSrc={moonSrc}
           viewport={viewport}
         />
       ) : (
@@ -704,7 +817,7 @@ export const ActCutscene: React.FC<ActCutsceneProps> = ({ act, onDone }) => {
           {/* Fallback atmospheric gradient while image decodes */}
           <div className="absolute inset-0 z-0" style={{ background: copy.bg }} />
 
-          {/* Decoded Stage Wrapper (Desktop multi-plane DOM rig) */}
+          {/* Decoded Stage Wrapper (Desktop 3-plane parallax DOM rig) */}
           <div
             className="absolute inset-0 z-[1]"
             style={{
@@ -735,6 +848,38 @@ export const ActCutscene: React.FC<ActCutsceneProps> = ({ act, onDone }) => {
                   draggable={false}
                   className="block w-full h-full object-fill select-none"
                 />
+
+                {/* Act 1: Blood Moon rising in upper-right sky behind mausoleums & dead tree */}
+                {a === 1 && moonSrc && moonBox && (
+                  <>
+                    <div
+                      className="absolute rounded-full pointer-events-none act-cut-ember-pulse"
+                      style={{
+                        left: `${moonBox.x + moonBox.w * 0.5 - moonBox.w * 1.15}px`,
+                        top: `${moonBox.y + moonBox.h * 0.5 - moonBox.w * 1.15}px`,
+                        width: `${moonBox.w * 2.3}px`,
+                        height: `${moonBox.w * 2.3}px`,
+                        background:
+                          'radial-gradient(circle, rgba(220,38,38,0.46) 0%, rgba(153,27,27,0.18) 48%, transparent 74%)',
+                      }}
+                    />
+                    <img
+                      src={moonSrc}
+                      alt=""
+                      aria-hidden="true"
+                      loading="eager"
+                      decoding="async"
+                      draggable={false}
+                      className="absolute block select-none pointer-events-none"
+                      style={{
+                        left: `${moonBox.x}px`,
+                        top: `${moonBox.y}px`,
+                        width: `${moonBox.w}px`,
+                        height: `${moonBox.h}px`,
+                      }}
+                    />
+                  </>
+                )}
 
                 {/* Act 3: Intermittent storm lightning sheet flashing behind chapel ruins */}
                 {a === 3 && (
@@ -892,18 +1037,50 @@ export const ActCutscene: React.FC<ActCutsceneProps> = ({ act, onDone }) => {
               </div>
             </div>
 
-            {/* PLANE 2 (MID ATMOSPHERE) */}
-            <ActWeather act={a} posClass="absolute inset-0 z-[2]" keyPrefix="cutscene" />
+            {/* PLANE 2 (MIDGROUND): Transparent RGBA midground plate with intermediate parallax */}
+            <div className="absolute inset-0 z-[2] overflow-hidden pointer-events-none">
+              <div
+                className="absolute act-cut-gpu"
+                style={{
+                  left: `${stage.left}px`,
+                  top: `${stage.top}px`,
+                  width: `${stage.width}px`,
+                  height: `${stage.height}px`,
+                  transformOrigin: `${copy.focalX}% ${copy.focalY}%`,
+                  animation: imagesReady ? 'actCutMidPush 7.8s ease-out both' : undefined,
+                  willChange: 'transform',
+                }}
+              >
+                <img
+                  src={midSrc}
+                  alt=""
+                  aria-hidden="true"
+                  loading="eager"
+                  decoding="async"
+                  draggable={false}
+                  className="absolute block select-none"
+                  style={{
+                    left: `${midBox.x}px`,
+                    top: `${midBox.y}px`,
+                    width: `${midBox.w}px`,
+                    height: `${midBox.h}px`,
+                  }}
+                />
+              </div>
+            </div>
+
+            {/* PLANE 3 (ATMOSPHERE): Weather particles & drifting ground mist separating mid from front */}
+            <ActWeather act={a} posClass="absolute inset-0 z-[3]" keyPrefix="cutscene" />
 
             <div
-              className="absolute -inset-x-[10%] bottom-0 h-[34%] z-[2] pointer-events-none act-cut-mist act-cut-gpu"
+              className="absolute -inset-x-[10%] bottom-0 h-[34%] z-[3] pointer-events-none act-cut-mist act-cut-gpu"
               style={{
                 background: `radial-gradient(ellipse 68% 58% at 50% 96%, ${copy.mistRgba} 0%, transparent 74%)`,
               }}
             />
 
-            {/* PLANE 3 (FRONT): Transparent RGBA foreground plate with closer parallax */}
-            <div className="absolute inset-0 z-[3] overflow-hidden pointer-events-none">
+            {/* PLANE 4 (FRONT): Transparent RGBA foreground plate with closest parallax */}
+            <div className="absolute inset-0 z-[4] overflow-hidden pointer-events-none">
               <div
                 className="absolute act-cut-gpu"
                 style={{
@@ -916,20 +1093,6 @@ export const ActCutscene: React.FC<ActCutsceneProps> = ({ act, onDone }) => {
                   willChange: 'transform',
                 }}
               >
-                {a === 1 && (
-                  <div
-                    className="absolute rounded-full pointer-events-none act-cut-ember-pulse"
-                    style={{
-                      left: `${moonCx - moonGlowSize / 2}px`,
-                      top: `${moonCy - moonGlowSize / 2}px`,
-                      width: `${moonGlowSize}px`,
-                      height: `${moonGlowSize}px`,
-                      background:
-                        'radial-gradient(circle, rgba(220,38,38,0.42) 0%, rgba(153,27,27,0.16) 46%, transparent 74%)',
-                    }}
-                  />
-                )}
-
                 <img
                   src={frontSrc}
                   alt=""
@@ -937,7 +1100,13 @@ export const ActCutscene: React.FC<ActCutsceneProps> = ({ act, onDone }) => {
                   loading="eager"
                   decoding="async"
                   draggable={false}
-                  className="block w-full h-full object-fill select-none"
+                  className="absolute block select-none"
+                  style={{
+                    left: `${frontBox.x}px`,
+                    top: `${frontBox.y}px`,
+                    width: `${frontBox.w}px`,
+                    height: `${frontBox.h}px`,
+                  }}
                 />
 
                 {a === 4 && (

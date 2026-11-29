@@ -927,30 +927,40 @@ const MapScreen: React.FC<MapScreenProps> = ({
                         'inset 0 0 0 2px rgba(8,6,6,0.95), inset 0 0 0 4px rgba(132,126,116,0.14)',
                     }}
                   >
-                {/* Feathered Mirrored Stone Tiles (overlapped & masked to eliminate row-07 horizontal seam) */}
+                {/* Feathered Mirrored Stone Tiles (Act 1: fullbg1, Acts 2-3: fullbg23, Act 4: fullbg4) */}
                 <div className="pointer-events-none absolute inset-0 z-0 overflow-hidden">
-                  {Array.from({ length: Math.max(1, Math.ceil(parchmentHeight / 420) + 1) }, (_, tileIdx) => (
-                    <div
-                      key={tileIdx}
-                      className="absolute left-0 right-0"
-                      style={{
-                        top: `${tileIdx * 420}px`,
-                        height: '540px',
-                        backgroundImage: `url(${import.meta.env.BASE_URL || './'}assets/text/fullmapbg.jpg)`,
-                        backgroundSize: '100% 100%',
-                        backgroundRepeat: 'no-repeat',
-                        transform: tileIdx % 2 === 1 ? 'scaleY(-1)' : undefined,
-                        WebkitMaskImage:
-                          tileIdx === 0
-                            ? undefined
-                            : 'linear-gradient(to bottom, transparent 0%, #000 26%, #000 100%)',
-                        maskImage:
-                          tileIdx === 0
-                            ? undefined
-                            : 'linear-gradient(to bottom, transparent 0%, #000 26%, #000 100%)',
-                      }}
-                    />
-                  ))}
+                  {(() => {
+                    const slabTexture =
+                      mapData.act <= 1
+                        ? 'assets/props/fullbg1.jpeg'
+                        : mapData.act >= 4
+                          ? 'assets/props/fullbg4.jpeg'
+                          : 'assets/props/fullbg23.jpeg';
+                    const stride = 440;
+                    const tileH = 560;
+                    return Array.from({ length: Math.max(1, Math.ceil(parchmentHeight / stride) + 1) }, (_, tileIdx) => (
+                      <div
+                        key={`${slabTexture}-${tileIdx}`}
+                        className="absolute left-0 right-0"
+                        style={{
+                          top: `${tileIdx * stride}px`,
+                          height: `${tileH}px`,
+                          backgroundImage: `url(${import.meta.env.BASE_URL || './'}${slabTexture})`,
+                          backgroundSize: '100% 100%',
+                          backgroundRepeat: 'no-repeat',
+                          transform: tileIdx % 2 === 1 ? 'scaleY(-1)' : undefined,
+                          WebkitMaskImage:
+                            tileIdx === 0
+                              ? undefined
+                              : 'linear-gradient(to bottom, transparent 0%, #000 24%, #000 100%)',
+                          maskImage:
+                            tileIdx === 0
+                              ? undefined
+                              : 'linear-gradient(to bottom, transparent 0%, #000 24%, #000 100%)',
+                        }}
+                      />
+                    ));
+                  })()}
 
                   {/* Lightweight CSS Basalt Strata & Grime Overlay */}
                   <div

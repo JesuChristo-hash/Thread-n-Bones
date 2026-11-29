@@ -1634,7 +1634,9 @@ export default function App() {
       const backgroundUrls = Array.from(new Set<string>([
         `${BASE}/assets/backgrounds/draft.jpg`,
         `${BASE}/assets/backgrounds/battlebg1.jpg`,
-        `${BASE}/assets/text/fullmapbg.jpg`,
+        `${BASE}/assets/props/fullbg1.jpeg`,
+        `${BASE}/assets/props/fullbg23.jpeg`,
+        `${BASE}/assets/props/fullbg4.jpeg`,
         `${BASE}/assets/text/plinth.png`,
         `${BASE}/assets/text/symbols.png`,
         `${BASE}/assets/text/blood01.png`,
