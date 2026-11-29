@@ -5145,15 +5145,16 @@ export default function App() {
         addLog(`${getCardDisplayName(card.name)}'s Bone Digger unearthed 1 Bone.`);
       }
       if (card && card.sigils.includes('Brittle') && card.hasAttackedThisTurn) {
-        currBones += 2;
+        const brittleYield = (card.sigils.includes('Bone King') ? 4 : 1) + 1;
+        currBones += brittleYield;
         currPBoard[c] = null;
-        spawnSigilBadge(true, c, 'BRITTLE +2 BONES', 'bone');
+        spawnSigilBadge(true, c, `BRITTLE +${brittleYield} BONES`, 'bone');
         if (isCardNamed(card.name, 'Arachnid')) {
           const m = masterDeck.find(mc => mc.id === card.id);
           setHand(prev => [...prev, applyPlayerTotem(cloneCard(m || card, ouroborosBuffs), activeTotem)]);
-          addLog(`Your ${getCardDisplayName(card.name)} shed its brittle husk and returned to your hand (+2 Bones)!`);
+          addLog(`Your ${getCardDisplayName(card.name)} shed its brittle husk and returned to your hand (+${brittleYield} Bones)!`);
         } else {
-          addLog(`Your ${getCardDisplayName(card.name)} perished from Brittle (+2 Bones).`);
+          addLog(`Your ${getCardDisplayName(card.name)} perished from Brittle (+${brittleYield} Bones).`);
         }
       } else if (card) {
         card.hasAttackedThisTurn = false;

@@ -326,7 +326,7 @@ export const SIGIL_DESCRIPTIONS: Record<string, string> = {
   'Mighty Leap': "Blocks opposing Airborne creatures.",
   'Rabbit Hole': "When played, a Rabbit (0/1) is added to your hand.",
   'Touch of Death': "Instantly kills any creature it damages.",
-  'Brittle': "Perishes at the end of each turn.",
+  'Brittle': "After attacking, perishes at the end of the turn, yielding an extra Bone.",
   'Waterborne': "Submerges during the opponent's turn, allowing them to attack over this creature directly.",
   'Sprinter': "Moves to an adjacent empty space at the end of the turn.",
   'Fledgling': "Matures into a stronger form after 1 turn on the board.",
