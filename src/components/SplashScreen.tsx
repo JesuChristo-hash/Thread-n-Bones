@@ -282,18 +282,6 @@ export default function SplashScreen({
         : undefined
     }
   >
-  {isAscended && (
-    <div className="mb-1.5 flex items-center justify-center gap-2.5 px-3.5 py-1 border border-[#e5b84b]/65 bg-[#1b0f07]/82 shadow-[0_0_20px_rgba(245,196,81,0.28)]">
-      <span className="w-1.5 h-1.5 rotate-45 bg-[#fde047]" />
-      <span
-        className="font-['Cinzel',_serif] text-[9px] sm:text-[10.5px] font-black uppercase tracking-[0.32em] text-[#fef0c7]"
-        style={{ textShadow: '0 0 10px rgba(251,191,36,0.65), 0 1px 4px rgba(0,0,0,0.95)' }}
-      >
-        Ascended Altar · Master of the Loom
-      </span>
-      <span className="w-1.5 h-1.5 rotate-45 bg-[#fde047]" />
-    </div>
-  )}
   {/* THREAD */}
   <pre 
     style={{ 
@@ -372,7 +360,11 @@ export default function SplashScreen({
      target={unlockedDiscordUrl ? "_blank" : undefined}
      rel={unlockedDiscordUrl ? "noopener noreferrer" : undefined}
      onClick={(e) => { e.stopPropagation(); handleDiscordClick(e); }}
-     className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-50 transition-transform duration-150 hover:scale-110 active:scale-95 drop-shadow-[0_0_10px_rgba(239,68,68,0.6)] cursor-pointer"
+     className={`fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-50 transition-transform duration-150 hover:scale-110 active:scale-95 cursor-pointer ${
+       isAscended
+         ? 'drop-shadow-[0_0_10px_rgba(245,185,66,0.62)]'
+         : 'drop-shadow-[0_0_10px_rgba(239,68,68,0.6)]'
+     }`}
      title={unlockedDiscordUrl ? "[SIDE HUSTLE]" : "[SEALED RITUAL]"}
    >
      <img
@@ -515,9 +507,11 @@ export default function SplashScreen({
                   lineHeight: '0.92',
                   fontVariantLigatures: 'none',
                   WebkitTextSizeAdjust: '100%',
-                  textShadow: '0 0 0.12em rgba(239, 68, 68, 0.4), 0 0 0.45em rgba(0, 0, 0, 0.95)'
+                  textShadow: isAscended
+                    ? '0 0 0.16em rgba(245, 178, 52, 0.68), 0 0 0.42em rgba(180, 83, 9, 0.48), 0 0 0.52em rgba(0, 0, 0, 0.98)'
+                    : '0 0 0.12em rgba(239, 68, 68, 0.4), 0 0 0.45em rgba(0, 0, 0, 0.95)'
                 }} 
-                className="text-red-600 group-hover:text-red-400 font-normal animate-occult-pulse text-[clamp(5.5px,0.9vw,8.5px)] whitespace-pre select-none p-2 overflow-visible"
+                className={`${isAscended ? 'text-[#d99b38] group-hover:text-[#fde68a]' : 'text-red-600 group-hover:text-red-400'} font-normal animate-occult-pulse text-[clamp(5.5px,0.9vw,8.5px)] whitespace-pre select-none p-2 overflow-visible transition-colors duration-200`}
               >
 {`          ▀█████████▄   ▄████████    ▄██████▄   ▄█  ███▄▄▄▄           ▄████████  ▄█     ███     ███    █▄     ▄████████  ▄█       
            ███    ███  ███    ███   ███    ███ ███  ███▀▀▀██▄        ███    ███ ███ ▀█████████▄ ███    ███   ███    ███ ███       
@@ -544,24 +538,42 @@ export default function SplashScreen({
               className="group relative px-1 py-1 bg-transparent border-0 focus:outline-none transition-transform duration-150 active:scale-95"
             >
               <span
-                className="block font-['Cinzel',_serif] text-[12px] sm:text-[14px] font-bold uppercase tracking-[0.4em] text-red-500/70 transition-all duration-300 group-hover:text-red-300"
-                style={{ textShadow: '0 0 0.4em rgba(0,0,0,0.95), 0 0 12px rgba(185,28,28,0.45)' }}
+                className={`block font-['Cinzel',_serif] text-[12px] sm:text-[14px] font-bold uppercase tracking-[0.4em] transition-all duration-300 ${
+                  isAscended
+                    ? 'text-[#d8ac5e]/80 group-hover:text-[#fef0c7]'
+                    : 'text-red-500/70 group-hover:text-red-300'
+                }`}
+                style={{
+                  textShadow: isAscended
+                    ? '0 0 0.4em rgba(0,0,0,0.95), 0 0 12px rgba(217,154,48,0.5)'
+                    : '0 0 0.4em rgba(0,0,0,0.95), 0 0 12px rgba(185,28,28,0.45)',
+                }}
               >
                 Compendium
               </span>
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute left-1/2 -bottom-0.5 h-px w-0 -translate-x-1/2 bg-red-400/80 transition-all duration-300 group-hover:w-full"
-                style={{ boxShadow: '0 0 8px rgba(239,68,68,0.8)' }}
+                className={`pointer-events-none absolute left-1/2 -bottom-0.5 h-px w-0 -translate-x-1/2 transition-all duration-300 group-hover:w-full ${
+                  isAscended ? 'bg-[#f6d379]/85' : 'bg-red-400/80'
+                }`}
+                style={{
+                  boxShadow: isAscended
+                    ? '0 0 8px rgba(245,196,81,0.85)'
+                    : '0 0 8px rgba(239,68,68,0.8)',
+                }}
               />
             </button>
             <span
               aria-hidden="true"
               className="animate-occult-pulse select-none pointer-events-none block w-[7px] h-[12px] sm:w-[8px] sm:h-[14px]"
               style={{
-                background: 'radial-gradient(ellipse at 50% 70%, #ffd9a0 0%, #ef4444 40%, rgba(127,29,29,0.0) 75%)',
+                background: isAscended
+                  ? 'radial-gradient(ellipse at 50% 70%, #fffbeb 0%, #fde047 36%, #d97706 62%, rgba(180,83,9,0.0) 80%)'
+                  : 'radial-gradient(ellipse at 50% 70%, #ffd9a0 0%, #ef4444 40%, rgba(127,29,29,0.0) 75%)',
                 borderRadius: '50% 50% 50% 50% / 65% 65% 35% 35%',
-                filter: 'drop-shadow(0 0 6px rgba(239,68,68,0.9))',
+                filter: isAscended
+                  ? 'drop-shadow(0 0 7px rgba(250,204,21,0.92))'
+                  : 'drop-shadow(0 0 6px rgba(239,68,68,0.9))',
               }}
             />
             <button
@@ -570,15 +582,29 @@ export default function SplashScreen({
               className="group relative px-1 py-1 bg-transparent border-0 focus:outline-none transition-transform duration-150 active:scale-95"
             >
               <span
-                className="block font-['Cinzel',_serif] text-[12px] sm:text-[14px] font-bold uppercase tracking-[0.4em] text-red-500/70 transition-all duration-300 group-hover:text-red-300"
-                style={{ textShadow: '0 0 0.4em rgba(0,0,0,0.95), 0 0 12px rgba(185,28,28,0.45)' }}
+                className={`block font-['Cinzel',_serif] text-[12px] sm:text-[14px] font-bold uppercase tracking-[0.4em] transition-all duration-300 ${
+                  isAscended
+                    ? 'text-[#d8ac5e]/80 group-hover:text-[#fef0c7]'
+                    : 'text-red-500/70 group-hover:text-red-300'
+                }`}
+                style={{
+                  textShadow: isAscended
+                    ? '0 0 0.4em rgba(0,0,0,0.95), 0 0 12px rgba(217,154,48,0.5)'
+                    : '0 0 0.4em rgba(0,0,0,0.95), 0 0 12px rgba(185,28,28,0.45)',
+                }}
               >
                 Ledger
               </span>
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute left-1/2 -bottom-0.5 h-px w-0 -translate-x-1/2 bg-red-400/80 transition-all duration-300 group-hover:w-full"
-                style={{ boxShadow: '0 0 8px rgba(239,68,68,0.8)' }}
+                className={`pointer-events-none absolute left-1/2 -bottom-0.5 h-px w-0 -translate-x-1/2 transition-all duration-300 group-hover:w-full ${
+                  isAscended ? 'bg-[#f6d379]/85' : 'bg-red-400/80'
+                }`}
+                style={{
+                  boxShadow: isAscended
+                    ? '0 0 8px rgba(245,196,81,0.85)'
+                    : '0 0 8px rgba(239,68,68,0.8)',
+                }}
               />
             </button>
           </div>
