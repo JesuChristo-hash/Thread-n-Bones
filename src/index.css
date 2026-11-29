@@ -2,6 +2,8 @@
 
 /* Stage is always 1280 wide internally, so lg: layouts apply on any real viewport. */
 @theme {
+  --breakpoint-sm: 440px;
+  --breakpoint-md: 460px;
   --breakpoint-lg: 480px;
 }
 
