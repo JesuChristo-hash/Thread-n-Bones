@@ -1956,18 +1956,18 @@ html[data-wx-pause="1"] .wx-flash { visibility: hidden; }
 /* --- Shaky horror text --- */
 .shaky-glyph { display: inline-block; }
 @keyframes shakyTwitch {
-  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
-  20% { transform: translate3d(calc(var(--sx, 1) * 1px), calc(var(--sy, 1) * -0.8px), 0) rotate(calc(var(--sr, 2) * 1deg)); }
-  40% { transform: translate3d(calc(var(--sx, 1) * -0.9px), calc(var(--sy, 1) * 0.7px), 0) rotate(calc(var(--sr, 2) * -0.8deg)); }
-  60% { transform: translate3d(calc(var(--sx, 1) * 0.7px), calc(var(--sy, 1) * 0.9px), 0) rotate(calc(var(--sr, 2) * 0.6deg)); }
-  80% { transform: translate3d(calc(var(--sx, 1) * -0.6px), calc(var(--sy, 1) * -0.5px), 0) rotate(calc(var(--sr, 2) * -0.7deg)); }
+  0%, 8%, 96%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  12%, 30% { transform: translate3d(calc(var(--sx, 1) * 0.6px), calc(var(--sy, 1) * -1px), 0) rotate(calc(var(--sr, 2) * 0.8deg)); }
+  34%, 52% { transform: translate3d(calc(var(--sx, 1) * -0.5px), calc(var(--sy, 1) * 0.9px), 0) rotate(calc(var(--sr, 2) * -0.7deg)); }
+  56%, 72% { transform: translate3d(calc(var(--sx, 1) * 0.4px), calc(var(--sy, 1) * 1px), 0) rotate(calc(var(--sr, 2) * 0.5deg)); }
+  76%, 92% { transform: translate3d(calc(var(--sx, 1) * -0.4px), calc(var(--sy, 1) * -0.8px), 0) rotate(calc(var(--sr, 2) * -0.6deg)); }
 }
 
 @keyframes shakyTremble {
   0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
-  25% { transform: translate3d(calc(var(--sx, 1) * 1px), calc(var(--sy, 1) * -1px), 0) rotate(calc(var(--sr, 2) * 1deg)); }
-  50% { transform: translate3d(calc(var(--sx, 1) * -0.7px), calc(var(--sy, 1) * 1px), 0) rotate(calc(var(--sr, 2) * -1deg)); }
-  75% { transform: translate3d(calc(var(--sx, 1) * 0.5px), calc(var(--sy, 1) * 0.6px), 0) rotate(calc(var(--sr, 2) * 0.5deg)); }
+  25% { transform: translate3d(calc(var(--sx, 1) * 0.6px), calc(var(--sy, 1) * -1px), 0) rotate(calc(var(--sr, 2) * 0.8deg)); }
+  50% { transform: translate3d(calc(var(--sx, 1) * -0.4px), calc(var(--sy, 1) * 1px), 0) rotate(calc(var(--sr, 2) * -0.8deg)); }
+  75% { transform: translate3d(calc(var(--sx, 1) * 0.3px), calc(var(--sy, 1) * 0.6px), 0) rotate(calc(var(--sr, 2) * 0.4deg)); }
 }
 @media (prefers-reduced-motion: reduce) { .shaky-glyph { animation: none !important; } }
 
