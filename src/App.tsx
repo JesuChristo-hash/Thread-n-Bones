@@ -9588,16 +9588,60 @@ export default function App() {
                   </div>
 
                   <div className="flex items-center justify-center my-1">
-                    <img
-                      src={bossIntroBanner.img}
-                      alt={bossIntroBanner.type}
-                      draggable={false}
-                      className={`w-auto object-contain mx-auto ${
-                        bossIntroBanner.type === 'BoneLord'
-                          ? 'max-h-24 sm:max-h-32 drop-shadow-[0_0_24px_rgba(220,38,38,0.75)]'
-                          : 'max-h-20 sm:max-h-28 drop-shadow-[0_4px_20px_rgba(0,0,0,0.95)]'
-                      }`}
-                    />
+                    {(() => {
+                      const titleStyle =
+                        bossIntroBanner.accent === 'crimson'
+                          ? {
+                              gradient: 'from-[#fecaca] via-[#ef4444] to-[#7f1d1d]',
+                              glow: 'drop-shadow(0 0 26px rgba(220,38,38,0.85)) drop-shadow(0 4px 14px rgba(0,0,0,0.98))',
+                            }
+                          : bossIntroBanner.accent === 'violet'
+                            ? {
+                                gradient: 'from-[#f3e8ff] via-[#c084fc] to-[#581c87]',
+                                glow: 'drop-shadow(0 0 24px rgba(168,85,247,0.82)) drop-shadow(0 4px 14px rgba(0,0,0,0.98))',
+                              }
+                            : bossIntroBanner.accent === 'emerald'
+                              ? {
+                                  gradient: 'from-[#d1fae5] via-[#34d399] to-[#065f46]',
+                                  glow: 'drop-shadow(0 0 24px rgba(16,185,129,0.78)) drop-shadow(0 4px 14px rgba(0,0,0,0.98))',
+                                }
+                              : {
+                                  gradient: 'from-[#fef3c7] via-[#f59e0b] to-[#92400e]',
+                                  glow: 'drop-shadow(0 0 24px rgba(245,158,11,0.8)) drop-shadow(0 4px 14px rgba(0,0,0,0.98))',
+                                };
+                      return (
+                        <span className="relative inline-block mx-auto" style={{ filter: titleStyle.glow }}>
+                          <span className="relative inline-block" style={{ isolation: 'isolate' }}>
+                            <img
+                              src={bossIntroBanner.img}
+                              alt={bossIntroBanner.type}
+                              draggable={false}
+                              className={`block w-auto object-contain ${
+                                bossIntroBanner.type === 'BoneLord'
+                                  ? 'max-h-24 sm:max-h-32'
+                                  : 'max-h-20 sm:max-h-28'
+                              }`}
+                              style={{ filter: 'brightness(1.12) contrast(1.06)' }}
+                            />
+                            <span
+                              aria-hidden="true"
+                              className={`pointer-events-none absolute inset-0 bg-gradient-to-b ${titleStyle.gradient}`}
+                              style={{
+                                mixBlendMode: 'multiply',
+                                WebkitMaskImage: `url("${bossIntroBanner.img}")`,
+                                maskImage: `url("${bossIntroBanner.img}")`,
+                                WebkitMaskSize: '100% 100%',
+                                maskSize: '100% 100%',
+                                WebkitMaskRepeat: 'no-repeat',
+                                maskRepeat: 'no-repeat',
+                                WebkitMaskPosition: 'center',
+                                maskPosition: 'center',
+                              }}
+                            />
+                          </span>
+                        </span>
+                      );
+                    })()}
                   </div>
 
                   <p className="mt-2.5 font-['Cinzel',_serif] italic text-xs sm:text-sm tracking-[0.1em] text-[#e6d1b0]/90">
@@ -11681,17 +11725,50 @@ export default function App() {
           className="absolute inset-0 transition-opacity duration-700"
           style={{
             background:
-              'radial-gradient(circle at center, rgba(127, 29, 29, 0.38) 0%, rgba(18, 4, 6, 0.92) 62%, rgba(0, 0, 0, 0.98) 100%)',
+              'radial-gradient(circle at center, rgba(48, 8, 10, 0.72) 0%, rgba(16, 3, 5, 0.93) 60%, rgba(0, 0, 0, 0.98) 100%)',
           }}
         />
         <div className="relative z-10 flex flex-col items-center text-center px-6">
-          <img
-            src={`${import.meta.env.BASE_URL || './'}assets/text/gameover.png`}
-            alt="Game Over"
-            className="w-[22rem] sm:w-[36rem] md:w-[44rem] max-w-[92vw] object-contain drop-shadow-[0_0_36px_rgba(220,38,38,0.78)] animate-pulse"
-            draggable={false}
-          />
-          <div className="mt-6 text-base sm:text-xl md:text-2xl font-mono font-bold uppercase tracking-[0.16em] text-red-100 max-w-3xl leading-relaxed drop-shadow-[0_3px_14px_rgba(0,0,0,1)]">
+          {(() => {
+            const gameOverImg = `${import.meta.env.BASE_URL || './'}assets/text/gameover.png`;
+            return (
+              <span
+                className="relative inline-block animate-occult-pulse"
+                style={{
+                  filter: 'drop-shadow(0 0 34px rgba(220,38,38,0.88)) drop-shadow(0 6px 18px rgba(0,0,0,0.98))',
+                }}
+              >
+                <span className="relative inline-block" style={{ isolation: 'isolate' }}>
+                  <img
+                    src={gameOverImg}
+                    alt="Game Over"
+                    className="block w-[22rem] sm:w-[36rem] md:w-[44rem] max-w-[92vw] h-auto object-contain"
+                    style={{ filter: 'brightness(1.12) contrast(1.06)' }}
+                    draggable={false}
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#fca5a5] via-[#dc2626] to-[#6b0f12]"
+                    style={{
+                      mixBlendMode: 'multiply',
+                      WebkitMaskImage: `url("${gameOverImg}")`,
+                      maskImage: `url("${gameOverImg}")`,
+                      WebkitMaskSize: '100% 100%',
+                      maskSize: '100% 100%',
+                      WebkitMaskRepeat: 'no-repeat',
+                      maskRepeat: 'no-repeat',
+                      WebkitMaskPosition: 'center',
+                      maskPosition: 'center',
+                    }}
+                  />
+                </span>
+              </span>
+            );
+          })()}
+          <div
+            className="mt-6 text-base sm:text-xl md:text-2xl font-mono font-bold uppercase tracking-[0.16em] text-transparent bg-clip-text bg-gradient-to-b from-[#fecaca] via-[#f87171] to-[#dc2626] max-w-3xl leading-relaxed"
+            style={{ filter: 'drop-shadow(0 3px 14px rgba(0,0,0,1)) drop-shadow(0 0 12px rgba(220,38,38,0.55))' }}
+          >
             {lossQuote}
           </div>
         </div>
