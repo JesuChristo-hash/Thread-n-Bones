@@ -1,5 +1,13 @@
 @import "tailwindcss";
 
+/* Stage is always 1280 wide internally, so lg: layouts apply on any real viewport. */
+@theme {
+  --breakpoint-lg: 480px;
+}
+
+/* Landscape phones: real viewport under 520px tall. Desktop never matches. */
+@custom-variant short (@media (max-height: 520px));
+
 @layer base {
   html, body, #root {
     margin: 0;
