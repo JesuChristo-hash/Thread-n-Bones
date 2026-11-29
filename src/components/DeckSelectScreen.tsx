@@ -368,7 +368,7 @@ export default function DeckSelectScreen({
   return (
     <div
       data-vows-open={showVowsModal && vowsUnlocked ? 'true' : undefined}
-      className="absolute inset-0 z-50 flex flex-col items-center justify-between px-4 sm:px-8 py-4 short:py-2 overflow-hidden animate-fade-up font-mono select-none bg-[#090304]"
+      className="absolute inset-0 z-50 flex flex-col items-center justify-between px-4 sm:px-8 py-4 overflow-hidden animate-fade-up font-mono select-none bg-[#090304]"
       style={getScreenBgStyle('deck-selection.jpg')}
     >
       <style>{`
@@ -566,7 +566,7 @@ export default function DeckSelectScreen({
               handleSelectLineage(activeLineage.id);
             }
           }}
-          className={`relative w-full max-w-[630px] h-full max-h-[395px] short:max-h-none p-[5px] rounded-[2px] group select-none shadow-[0_22px_54px_rgba(0,0,0,0.92)] transition-all duration-300 ${
+          className={`relative w-full max-w-[630px] h-full max-h-[395px] p-[5px] rounded-[2px] group select-none shadow-[0_22px_54px_rgba(0,0,0,0.92)] transition-all duration-300 ${
             activeUnlocked ? 'cursor-pointer' : 'cursor-default'
           }`}
           style={{
@@ -666,9 +666,9 @@ export default function DeckSelectScreen({
                 {activeLineage.id === 'forbidden' ? (
                   ['I', 'II', 'III'].map((numeral, cIdx) => {
                     const fanTransforms = [
-                      'rotate-[-6deg] -translate-x-[148px] short:-translate-x-[198px] group-hover:-translate-x-[158px] short:group-hover:-translate-x-[212px] group-hover:rotate-[-7.5deg] z-0',
+                      'rotate-[-6deg] -translate-x-[148px] group-hover:-translate-x-[158px] group-hover:rotate-[-7.5deg] z-0',
                       'rotate-[0deg] -translate-y-1.5 group-hover:-translate-y-2.5 z-10',
-                      'rotate-[6deg] translate-x-[148px] short:translate-x-[198px] group-hover:translate-x-[158px] short:group-hover:translate-x-[212px] group-hover:rotate-[7.5deg] z-20',
+                      'rotate-[6deg] translate-x-[148px] group-hover:translate-x-[158px] group-hover:rotate-[7.5deg] z-20',
                     ];
                     const pickedName = forbiddenPicks[cIdx];
                     const pickedCard = pickedName ? ALL_CARD_LOOKUP[pickedName] : null;
@@ -678,7 +678,7 @@ export default function DeckSelectScreen({
                         className={`absolute transition-all duration-300 ease-out drop-shadow-[0_18px_26px_rgba(0,0,0,0.94)] ${fanTransforms[cIdx]}`}
                       >
                         {pickedCard && activeUnlocked ? (
-                          <div className="transform scale-[1.34] short:scale-[1.8] origin-center">
+                          <div className="transform scale-[1.34] origin-center">
                             {renderCard(pickedCard, { showCost: true })}
                           </div>
                         ) : (
@@ -697,16 +697,16 @@ export default function DeckSelectScreen({
                 ) : (
                   activeLineage.cards.map((cName, cIdx) => {
                     const fanTransforms = [
-                      'rotate-[-5deg] -translate-x-[156px] short:-translate-x-[210px] group-hover:-translate-x-[166px] short:group-hover:-translate-x-[222px] group-hover:rotate-[-6.5deg] z-0',
+                      'rotate-[-5deg] -translate-x-[156px] group-hover:-translate-x-[166px] group-hover:rotate-[-6.5deg] z-0',
                       'rotate-[0deg] -translate-y-1.5 group-hover:-translate-y-2.5 z-10',
-                      'rotate-[5deg] translate-x-[156px] short:translate-x-[210px] group-hover:translate-x-[166px] short:group-hover:translate-x-[222px] group-hover:rotate-[6.5deg] z-20',
+                      'rotate-[5deg] translate-x-[156px] group-hover:translate-x-[166px] group-hover:rotate-[6.5deg] z-20',
                     ];
                     const flourishTilts = ['-10deg', '0deg', '10deg'];
                     return (
                       <div
                         key={`${activeLineage.id}-${cName}-${cIdx}`}
-                        className={`absolute transform scale-[1.34] short:scale-[1.8] origin-center transition-all duration-300 ease-out ${
-                          activeUnlocked ? 'group-hover:scale-[1.38] short:group-hover:scale-[1.84]' : ''
+                        className={`absolute transform scale-[1.34] origin-center transition-all duration-300 ease-out ${
+                          activeUnlocked ? 'group-hover:scale-[1.38]' : ''
                         } drop-shadow-[0_18px_26px_rgba(0,0,0,0.94)] ${fanTransforms[cIdx] || ''}`}
                       >
                         <div
@@ -779,7 +779,7 @@ export default function DeckSelectScreen({
       </div>
 
       {/* 8-Lineage Bottom Gallery Strip */}
-      <div className="relative z-10 shrink-0 grid grid-cols-4 sm:grid-cols-8 gap-1.5 w-full max-w-[1140px] pb-1 short:hidden">
+      <div className="relative z-10 shrink-0 grid grid-cols-4 sm:grid-cols-8 gap-1.5 w-full max-w-[1140px] pb-1">
         {lineages.map((d, idx) => {
           const unlocked = isLineageUnlocked(d.unlockTier);
           const cleared = (archive.clearedLineages || []).includes(d.id);
