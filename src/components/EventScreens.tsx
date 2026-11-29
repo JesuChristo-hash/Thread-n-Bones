@@ -473,7 +473,7 @@ export default function EventScreens({ ctx }: { ctx: {
           return (
             <div
               key={c.id || `draft-p-${c.name}-${idx}`}
-              className="relative w-[56px] h-[80px] sm:w-[88px] sm:h-[124px] lg:w-[124px] lg:h-[174px] shrink-0 flex items-center justify-center"
+              className="relative w-[56px] h-[80px] sm:w-[88px] sm:h-[124px] lg:w-[134px] lg:h-[188px] shrink-0 flex items-center justify-center"
             >
               <div
                 onClick={() => {
@@ -488,10 +488,10 @@ export default function EventScreens({ ctx }: { ctx: {
                     : "opacity-75 saturate-[0.82] cursor-default"
                 } ${
                   isSelected
-                    ? "scale-[0.54] sm:scale-[0.82] lg:scale-[1.13] -translate-y-1 lg:-translate-y-2 z-30"
+                    ? "scale-[0.54] sm:scale-[0.82] lg:scale-[1.22] -translate-y-1 lg:-translate-y-2 z-30"
                     : canTradePelt
-                      ? "scale-[0.48] sm:scale-[0.76] lg:scale-[1.06] hover:scale-[0.52] sm:hover:scale-[0.80] lg:hover:scale-[1.11] hover:-translate-y-1 [filter:drop-shadow(0_0_2px_rgba(229,193,107,0.75))_drop-shadow(0_0_8px_rgba(212,175,55,0.32))]"
-                      : "scale-[0.48] sm:scale-[0.76] lg:scale-[1.06]"
+                      ? "scale-[0.48] sm:scale-[0.76] lg:scale-[1.14] hover:scale-[0.52] sm:hover:scale-[0.80] lg:hover:scale-[1.19] hover:-translate-y-1 [filter:drop-shadow(0_0_2px_rgba(229,193,107,0.75))_drop-shadow(0_0_8px_rgba(212,175,55,0.32))]"
+                      : "scale-[0.48] sm:scale-[0.76] lg:scale-[1.14]"
                 }`}
               >
                 {isSelected && (
@@ -510,9 +510,9 @@ export default function EventScreens({ ctx }: { ctx: {
             return (
               <div
                 key={`draft-slot-empty-${idx}`}
-                className="relative w-[56px] h-[80px] sm:w-[88px] sm:h-[124px] lg:w-[124px] lg:h-[174px] shrink-0 flex items-center justify-center select-none pointer-events-none"
+                className="relative w-[56px] h-[80px] sm:w-[88px] sm:h-[124px] lg:w-[134px] lg:h-[188px] shrink-0 flex items-center justify-center select-none pointer-events-none"
               >
-                <div className="w-[52px] h-[74px] sm:w-[82px] sm:h-[116px] lg:w-[114px] lg:h-[162px] rounded-[3px] border border-dashed border-[#4e3b2b]/55 bg-[#080605]/55 shadow-[inset_0_2px_12px_rgba(0,0,0,0.85)] flex flex-col items-center justify-center gap-1">
+                <div className="w-[52px] h-[74px] sm:w-[82px] sm:h-[116px] lg:w-[124px] lg:h-[174px] rounded-[3px] border border-dashed border-[#4e3b2b]/55 bg-[#080605]/55 shadow-[inset_0_2px_12px_rgba(0,0,0,0.85)] flex flex-col items-center justify-center gap-1">
                   <span className="text-[9px] font-['Cinzel',_serif] uppercase tracking-[0.25em] text-[#6e5642]/70">
                     Claimed
                   </span>
@@ -528,10 +528,10 @@ export default function EventScreens({ ctx }: { ctx: {
             return (
               <div
                 key={`draft-back-${idx}`}
-                className="relative w-[56px] h-[80px] sm:w-[88px] sm:h-[124px] lg:w-[124px] lg:h-[174px] shrink-0 flex items-center justify-center select-none pointer-events-none"
+                className="relative w-[56px] h-[80px] sm:w-[88px] sm:h-[124px] lg:w-[134px] lg:h-[188px] shrink-0 flex items-center justify-center select-none pointer-events-none"
               >
                 <div
-                  className={`w-[52px] h-[74px] sm:w-[82px] sm:h-[116px] lg:w-[114px] lg:h-[162px] rounded-[3px] transition-all duration-200 ${
+                  className={`w-[52px] h-[74px] sm:w-[82px] sm:h-[116px] lg:w-[124px] lg:h-[174px] rounded-[3px] transition-all duration-200 ${
                     draftFlippingDown ? 'animate-flip-down' : 'opacity-65 filter brightness-75'
                   }`}
                 >
@@ -550,7 +550,7 @@ export default function EventScreens({ ctx }: { ctx: {
           return (
             <div
               key={c.id || `draft-t-${c.name}-${idx}`}
-              className="relative w-[56px] h-[80px] sm:w-[88px] sm:h-[124px] lg:w-[124px] lg:h-[174px] shrink-0 flex items-center justify-center"
+              className="relative w-[56px] h-[80px] sm:w-[88px] sm:h-[124px] lg:w-[134px] lg:h-[188px] shrink-0 flex items-center justify-center"
               style={
                 !hasDraftFlippedRef.current && !draftFlippingDown && !draftFlippingUp
                   ? { animation: `choiceCardDeal 340ms cubic-bezier(0.22, 1, 0.36, 1) ${idx * 45}ms both` }
@@ -567,8 +567,8 @@ export default function EventScreens({ ctx }: { ctx: {
                   draftFlippingUp ? 'animate-flip-up' : ''
                 } ${
                   isSelected
-                    ? "scale-[0.54] sm:scale-[0.82] lg:scale-[1.13] -translate-y-1 lg:-translate-y-2 z-30 [filter:drop-shadow(0_0_3px_#fca5a5)_drop-shadow(0_0_8px_#dc2626)_drop-shadow(0_0_14px_rgba(185,28,28,0.65))] brightness-105"
-                    : "scale-[0.48] sm:scale-[0.76] lg:scale-[1.06] hover:scale-[0.52] sm:hover:scale-[0.80] lg:hover:scale-[1.11] hover:-translate-y-1"
+                    ? "scale-[0.54] sm:scale-[0.82] lg:scale-[1.22] -translate-y-1 lg:-translate-y-2 z-30 [filter:drop-shadow(0_0_3px_#fca5a5)_drop-shadow(0_0_8px_#dc2626)_drop-shadow(0_0_14px_rgba(185,28,28,0.65))] brightness-105"
+                    : "scale-[0.48] sm:scale-[0.76] lg:scale-[1.14] hover:scale-[0.52] sm:hover:scale-[0.80] lg:hover:scale-[1.19] hover:-translate-y-1"
                 }`}
               >
                 {isSelected && (
@@ -640,7 +640,7 @@ export default function EventScreens({ ctx }: { ctx: {
               >
                 <div className="pointer-events-none absolute inset-0 rounded-[2px] bg-[#0a0505]/55 border border-[#2d1516]" />
                 <div
-                  className="relative h-full flex flex-col items-center px-2 sm:px-3.5 lg:px-5 pt-2 sm:pt-2.5 lg:pt-3 pb-2.5 sm:pb-3 lg:pb-4 rounded-[1px] border border-[#2f1819] backdrop-blur-[1px] overflow-hidden"
+                  className="relative h-full flex flex-col items-center px-2 sm:px-3.5 lg:px-3 pt-2 sm:pt-2.5 lg:pt-3 pb-2.5 sm:pb-3 lg:pb-4 rounded-[1px] border border-[#2f1819] backdrop-blur-[1px] overflow-hidden"
                   style={{
                     background: 'radial-gradient(ellipse at 50% 35%, rgba(20,16,18,0.74) 0%, rgba(11,8,10,0.84) 100%)',
                   }}
@@ -664,10 +664,10 @@ export default function EventScreens({ ctx }: { ctx: {
                   </div>
 
                   <div className="relative z-10 flex flex-col items-center justify-center gap-1 sm:gap-2 lg:gap-3 my-auto">
-                    <div className="flex justify-center items-center gap-1 sm:gap-2 lg:gap-3">
+                    <div className="flex justify-center items-center gap-1 sm:gap-2 lg:gap-2">
                       {draftPlayerDeck.slice(0, 3).map((c, sliceIdx) => renderPlayerDraftSlot(c, sliceIdx))}
                     </div>
-                    <div className="flex justify-center items-center gap-1 sm:gap-2 lg:gap-3">
+                    <div className="flex justify-center items-center gap-1 sm:gap-2 lg:gap-2">
                       {draftPlayerDeck.slice(3).map((c, sliceIdx) => renderPlayerDraftSlot(c, sliceIdx + 3))}
                     </div>
                   </div>
@@ -681,7 +681,7 @@ export default function EventScreens({ ctx }: { ctx: {
               >
                 <div className="pointer-events-none absolute inset-0 rounded-[2px] bg-[#0a0505]/55 border border-[#3a1517]" />
                 <div
-                  className="relative h-full flex flex-col items-center px-2 sm:px-3.5 lg:px-5 pt-2 sm:pt-2.5 lg:pt-3 pb-2.5 sm:pb-3 lg:pb-4 rounded-[1px] border border-[#3d1618] backdrop-blur-[1px] overflow-hidden"
+                  className="relative h-full flex flex-col items-center px-2 sm:px-3.5 lg:px-3 pt-2 sm:pt-2.5 lg:pt-3 pb-2.5 sm:pb-3 lg:pb-4 rounded-[1px] border border-[#3d1618] backdrop-blur-[1px] overflow-hidden"
                   style={{
                     background: 'radial-gradient(ellipse at 50% 35%, rgba(56,9,12,0.72) 0%, rgba(24,5,7,0.82) 58%, rgba(11,3,4,0.88) 100%)',
                   }}
@@ -705,10 +705,10 @@ export default function EventScreens({ ctx }: { ctx: {
                   </div>
 
                   <div className="relative z-10 flex flex-col items-center justify-center gap-1 sm:gap-2 lg:gap-3 my-auto">
-                    <div className="flex justify-center items-center gap-1 sm:gap-2 lg:gap-3">
+                    <div className="flex justify-center items-center gap-1 sm:gap-2 lg:gap-2">
                       {draftTradePool.slice(0, 4).map((c, idx) => renderMerchantDraftSlot(c, idx))}
                     </div>
-                    <div className="flex justify-center items-center gap-1 sm:gap-2 lg:gap-3">
+                    <div className="flex justify-center items-center gap-1 sm:gap-2 lg:gap-2">
                       {draftTradePool.slice(4, 8).map((c, sliceIdx) => renderMerchantDraftSlot(c, sliceIdx + 4))}
                     </div>
                   </div>
@@ -1180,9 +1180,9 @@ export default function EventScreens({ ctx }: { ctx: {
                         { side: 'right', leftPct: '93.6%', delay: '0.28s' },
                       ];
                       return (
-                        <div className="relative z-10 flex flex-col items-center justify-end w-full my-auto pt-[clamp(58px,19vh,142px)]">
+                        <div className="relative z-10 flex flex-col items-center justify-end w-full my-auto pt-[142px]">
                           {/* Aspect-Locked Stone Baptismal Font Stage (845x944), height-clamped so buttons NEVER clip on short phones */}
-                          <div className="relative w-[clamp(108px,32vh,296px)] aspect-[845/944] select-none">
+                          <div className="relative w-[296px] aspect-[845/944] select-none">
                             {/* Base Stone Chalice Prop */}
                             <img
                               src={`${propBase}assets/props/campfire.png`}
@@ -2879,8 +2879,8 @@ export default function EventScreens({ ctx }: { ctx: {
                     <span className="pointer-events-none absolute bottom-1.5 right-1.5 lg:bottom-2 lg:right-2 w-2.5 h-2.5 lg:w-3 lg:h-3 border-b border-r border-[#a89f90]/70" />
 
                     {/* Centerpiece: Offering Card Seated on the Horned Bone Lord Altar Summit (831x1089), height-clamped! */}
-                    <div className="relative z-10 flex flex-col items-center justify-end w-full my-auto pt-[clamp(56px,18vh,136px)]">
-                      <div className="relative w-[clamp(96px,29vh,272px)] aspect-[831/1089] select-none">
+                    <div className="relative z-10 flex flex-col items-center justify-end w-full my-auto pt-[136px]">
+                      <div className="relative w-[272px] aspect-[831/1089] select-none">
                         {/* Rising Bone Tokens Emerging from the Summit Circle */}
                         {boneLordAnimPhase !== 'idle' && (
                           <div className="pointer-events-none absolute left-1/2 bottom-[90%] -translate-x-1/2 z-40 flex items-center justify-center">
