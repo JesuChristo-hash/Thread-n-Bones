@@ -9395,9 +9395,6 @@ export default function App() {
             }}
           />
 
-          {/* Ambient Candlelight Pools (static in Lite Mode; gentle candle breath when Full FX enabled) */}
-          <div className={`absolute -top-16 -left-16 w-84 h-84 rounded-full bg-[radial-gradient(circle,rgba(245,158,11,0.22)_0%,rgba(180,83,9,0.08)_45%,transparent_70%)] pointer-events-none z-0 ${liteMode ? '' : 'animate-pulse'}`} />
-          <div className={`absolute -top-16 -right-16 w-84 h-84 rounded-full bg-[radial-gradient(circle,rgba(251,191,36,0.2)_0%,rgba(217,119,6,0.07)_45%,transparent_70%)] pointer-events-none z-0 ${liteMode ? '' : 'animate-pulse'}`} />
 
           {/* Battle Arena Weather Layer (z-[5]: above arena backdrop, strictly behind cards & HUD) */}
           {renderActWeather('pointer-events-none absolute inset-0 z-[5] overflow-hidden select-none', 'duel')}
