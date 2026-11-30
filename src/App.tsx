@@ -9440,7 +9440,9 @@ export default function App() {
               className="absolute inset-0 pointer-events-none overflow-hidden z-0 transition-all duration-1000"
               style={{ contain: 'strict' }}
             >
-              {/* Outer Counter-Rotating Miasma */}
+              {/* Outer Counter-Rotating Miasma + Core Spinning Vortex (disabled in Lite Mode) */}
+              {!liteMode && (
+                <>
               <div
                 className="absolute -inset-[100%] animate-spin transition-opacity duration-1000 will-change-transform"
                 style={{
@@ -9464,6 +9466,8 @@ export default function App() {
                       : 'radial-gradient(circle at center, rgba(239,68,68,0.28) 0%, rgba(127,29,29,0.22) 42%, transparent 72%)',
                 }}
               />
+                </>
+              )}
               {/* Phase 2: Shadow Inversion Rim */}
               {bossPhase === 2 && (
                 <div
@@ -9499,10 +9503,10 @@ export default function App() {
                       : 'linear-gradient(to top, rgba(95,12,12,0.32), transparent 70%)',
                 }}
               />
-              {/* Vignette Pulse */}
+              {/* Vignette Pulse (static in Lite Mode) */}
               <div
-                className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_28%,rgba(0,0,0,0.88)_95%)] animate-pulse"
-                style={{ animationDuration: '6s' }}
+                className={`absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_28%,rgba(0,0,0,0.88)_95%)] ${liteMode ? '' : 'animate-pulse'}`}
+                style={liteMode ? undefined : { animationDuration: '6s' }}
               />
             </div>
           )}

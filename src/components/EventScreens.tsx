@@ -757,17 +757,17 @@ export default function EventScreens({ ctx }: { ctx: {
           </div>
         );
       })()}
-      {/* Floating persistent Sanctuary button in top-left on the map screen */}
-      {screen === 'EVENT_CROSSROADS' && (
-        <div className="fixed top-3 left-4 z-[60] flex items-center select-none pointer-events-auto">
+      {/* Floating persistent Sanctuary button in top-left on map and all event screens */}
+      {screen.startsWith('EVENT_') && (
+        <div className="fixed top-2 left-2.5 sm:top-3 sm:left-4 z-[60] flex items-center select-none pointer-events-auto scale-[0.82] sm:scale-100 origin-top-left">
           <RitualSlateButton onClick={() => setShowPauseMenu(true)} icon={<RbMenu className="w-4 h-4" />} label="SANCTUARY" title="Sanctuary & Settings" />
         </div>
       )}
 
-      {/* Floating persistent Dev Tools & Deck access during all events and Draft */}
+      {/* Floating persistent Dev Tools & Deck access during events and Draft */}
       {(screen.startsWith('EVENT_') || (screen === 'DRAFT' && showDevTools)) && (
         <div className="fixed top-2 right-2.5 sm:top-3 sm:right-4 z-[60] flex items-center gap-2 sm:gap-3 select-none scale-[0.82] sm:scale-100 origin-top-right">
-          {screen.startsWith('EVENT_') && (
+          {screen.startsWith('EVENT_') && !['EVENT_CAMPFIRE', 'EVENT_ALTAR', 'EVENT_ANVIL', 'EVENT_BONE_LORD', 'EVENT_MYCOLOGIST', 'EVENT_GOOBERT'].includes(screen) && (
             <RitualSlateButton onClick={openViewDeck} icon={<RbLayers className="w-4 h-4" />} label={`DECK (${masterDeck.length})`} />
           )}
           {showDevTools && (
@@ -2082,34 +2082,10 @@ export default function EventScreens({ ctx }: { ctx: {
         const canRepick = !isGreyMode && flockRepicksUsed === 0 && Boolean(selectedSheep);
 
         const flockBase = import.meta.env.BASE_URL || './';
-        const flockKnob = 'radial-gradient(circle at 46% 42%, #d4af6a 0 1.8px, #876128 2.4px, #36220f 4.4px, #110904 5.4px, transparent 6.5px)';
-        const flockFrameStyle: React.CSSProperties = {
-          position: 'relative',
-          borderStyle: 'solid',
-          borderColor: 'transparent',
-          borderWidth: '16px 12px 12px 12px',
-          boxShadow: '0 0 0 1px #190e08, 0 0 0 2px #52361c, 0 26px 64px rgba(0,0,0,0.96), inset 0 1px 0 rgba(224,184,120,0.2)',
-          backgroundColor: '#24160e',
-          backgroundImage: [
-            flockKnob,
-            flockKnob,
-            flockKnob,
-            flockKnob,
-            'radial-gradient(ellipse at 50% 0%, #5e0d10 0%, #3a0709 54%, #180304 100%)',
-            
-            'linear-gradient(to bottom, rgba(56,37,23,0.62), rgba(28,17,11,0.76), rgba(14,8,5,0.9))',
-            `url("${flockBase}assets/text/wood.jpg")`,
-          ].join(', '),
-          backgroundSize: ['24px 16px', '24px 16px', '24px 12px', '24px 12px', 'auto', 'auto', '140px 140px'].join(', '),
-          backgroundPosition: 'left top, right top, left bottom, right bottom, 0 0, 0 0, center',
-          backgroundRepeat: ['no-repeat', 'no-repeat', 'no-repeat', 'no-repeat', 'no-repeat', 'no-repeat', 'repeat'].join(', '),
-          backgroundOrigin: 'border-box, border-box, border-box, border-box, padding-box, border-box, border-box',
-          backgroundClip: 'border-box, border-box, border-box, border-box, padding-box, border-box, border-box',
-        };
 
         return (
           <div
-            className="absolute inset-0 bg-[#080706] z-50 flex flex-col items-center justify-start px-4 py-4 sm:p-6 overflow-y-auto animate-fade-up font-mono select-none"
+            className={`absolute inset-0 bg-[#080706] z-50 flex flex-col items-center justify-start px-4 py-2.5 sm:py-3.5 ${flockPendingRemovals > 0 ? 'overflow-y-auto' : 'overflow-y-auto md:overflow-hidden'} animate-fade-up font-mono select-none`}
             style={getScreenBgStyle('zealotboss.jpg')}
           >
             <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(14,10,9,0.45)_0%,rgba(5,3,3,0.92)_100%)] pointer-events-none" />
@@ -2136,26 +2112,9 @@ export default function EventScreens({ ctx }: { ctx: {
 
               {flockPendingRemovals > 0 ? (
                 /* Deck Culling Phase for Remove-2-Cards Option */
-                <div
-                  style={flockFrameStyle}
-                  className="relative w-full max-w-4xl mt-5 p-5 rounded-[2px] bg-[#180304] overflow-hidden"
-                >
-
-              <div
-                className="pointer-events-none absolute inset-0 z-0 opacity-70 mix-blend-multiply"
-                style={{
-                  backgroundImage: `url("${flockBase}assets/text/cloth.jpg")`,
-                  backgroundSize: '170px 170px',
-                  backgroundRepeat: 'repeat',
-                }}
-              />
-              <div
-                className="pointer-events-none absolute inset-0 z-30"
-                style={{
-                  boxShadow: 'inset 0 4px 14px rgba(0,0,0,0.92), inset 0 0 0 1px #140705, 0 0 0 1px rgba(184,138,68,0.24)',
-                }}
-              />
-              <div className="pointer-events-none absolute inset-[6px] z-30 border border-dashed border-[#b98d46]/28" />
+                <div className="relative w-full max-w-4xl mt-5 p-5 rounded-[2px] bg-[#0d0a08]/92 border border-[#5a422b]/85 shadow-[0_24px_60px_rgba(0,0,0,0.94),inset_0_1px_0_rgba(224,184,120,0.16)] overflow-hidden">
+              <div className="pointer-events-none absolute inset-0 z-0 bg-[radial-gradient(ellipse_at_50%_0%,rgba(196,154,92,0.08)_0%,transparent_65%)]" />
+              <div className="pointer-events-none absolute inset-[5px] z-30 border border-[#7a5832]/30" />
               <div className="pointer-events-none absolute top-[5px] left-[5px] w-3.5 h-3.5 z-30 border-t border-l border-[#b8904a]/55" />
               <div className="pointer-events-none absolute top-[5px] right-[5px] w-3.5 h-3.5 z-30 border-t border-r border-[#b8904a]/55" />
               <div className="pointer-events-none absolute bottom-[5px] left-[5px] w-3.5 h-3.5 z-30 border-b border-l border-[#b8904a]/55" />
@@ -2213,7 +2172,7 @@ export default function EventScreens({ ctx }: { ctx: {
                     const sheepSheetUrl = `${flockBase}assets/props/black%20sheep.png`;
 
                     return (
-                      <div className="relative w-full max-w-[590px] sm:max-w-[640px] aspect-[1376/768] mt-3 mb-3 select-none">
+                      <div className="relative w-full max-w-[700px] aspect-[1376/768] my-1.5 select-none">
                         {/* Illustrated Top-Down Fenced Muddy Pasture Pen */}
                         <img
                           src={`${flockBase}assets/props/flock.png`}
@@ -2241,7 +2200,7 @@ export default function EventScreens({ ctx }: { ctx: {
                                 triggerSfx('sheep_baa');
                                 setFlockSelectedSheepId(sheep.id);
                               }}
-                              className={`absolute -translate-x-1/2 -translate-y-1/2 p-0.5 transition-all duration-300 focus:outline-none ${
+                              className={`absolute -translate-x-1/2 -translate-y-1/2 p-0.5 transition-all duration-300 focus:outline-none ${sheep.isGrey ? 'w-[15%]' : 'w-[10.5%]'} ${
                                 sheep.dismissed
                                   ? 'opacity-15 scale-75 pointer-events-none'
                                   : isPicked
@@ -2274,7 +2233,7 @@ export default function EventScreens({ ctx }: { ctx: {
                               <svg
                                 viewBox={`${vx} ${vy} 160 136`}
                                 className={`relative z-10 overflow-hidden ${
-                                  sheep.isGrey ? 'w-20 h-[68px] sm:w-24 sm:h-20' : 'w-14 h-12 sm:w-16 sm:h-[54px]'
+                                  'w-full h-auto'
                                 }`}
                                 style={{
                                   transform: sheep.flip ? 'scaleX(-1)' : undefined,
@@ -2291,26 +2250,9 @@ export default function EventScreens({ ctx }: { ctx: {
                   })()}
 
                   {/* Revealed Offering Plaque */}
-                  <div
-                    style={flockFrameStyle}
-                    className="relative w-full max-w-3xl min-h-[124px] p-4 sm:p-5 rounded-[2px] bg-[#180304] flex flex-col items-center justify-center overflow-hidden"
-                  >
-
-              <div
-                className="pointer-events-none absolute inset-0 z-0 opacity-70 mix-blend-multiply"
-                style={{
-                  backgroundImage: `url("${flockBase}assets/text/cloth.jpg")`,
-                  backgroundSize: '170px 170px',
-                  backgroundRepeat: 'repeat',
-                }}
-              />
-              <div
-                className="pointer-events-none absolute inset-0 z-30"
-                style={{
-                  boxShadow: 'inset 0 4px 14px rgba(0,0,0,0.92), inset 0 0 0 1px #140705, 0 0 0 1px rgba(184,138,68,0.24)',
-                }}
-              />
-              <div className="pointer-events-none absolute inset-[6px] z-30 border border-dashed border-[#b98d46]/28" />
+                  <div className="relative w-full max-w-3xl min-h-[104px] px-4 py-3 sm:px-5 sm:py-3.5 rounded-[2px] bg-[#0d0a08]/92 border border-[#5a422b]/85 shadow-[0_24px_56px_rgba(0,0,0,0.92),inset_0_1px_0_rgba(224,184,120,0.16)] flex flex-col items-center justify-center overflow-hidden">
+              <div className="pointer-events-none absolute inset-0 z-0 bg-[radial-gradient(ellipse_at_50%_0%,rgba(196,154,92,0.08)_0%,transparent_65%)]" />
+              <div className="pointer-events-none absolute inset-[5px] z-30 border border-[#7a5832]/30" />
               <div className="pointer-events-none absolute top-[5px] left-[5px] w-3.5 h-3.5 z-30 border-t border-l border-[#b8904a]/55" />
               <div className="pointer-events-none absolute top-[5px] right-[5px] w-3.5 h-3.5 z-30 border-t border-r border-[#b8904a]/55" />
               <div className="pointer-events-none absolute bottom-[5px] left-[5px] w-3.5 h-3.5 z-30 border-b border-l border-[#b8904a]/55" />
@@ -5054,7 +4996,7 @@ export default function EventScreens({ ctx }: { ctx: {
                           </div>
 
                           {/* Fixed-Height Inspector Plaque (Always Explains Hovered or Selected Piece) */}
-                          <div className="relative shrink-0 min-h-[64px] px-4 py-2.5 bg-[#0c0807]/90 border border-[#4a3423]/80 shadow-[inset_0_2px_10px_rgba(0,0,0,0.92)] flex flex-col items-center justify-center text-center">
+                          <div className="relative shrink-0 h-[78px] overflow-hidden px-4 py-2 bg-[#0c0807]/90 border border-[#4a3423]/80 shadow-[inset_0_2px_10px_rgba(0,0,0,0.92)] flex flex-col items-center justify-center text-center">
                             {inspectedRewardChoice ? (
                               inspectedRewardChoice.type === 'body' ? (
                                 <>
