@@ -401,7 +401,7 @@ export const DuelTelemetryBanner: React.FC<DuelTelemetryBannerProps> = ({
                             <div className="text-[7.5px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.26em] text-[#c79d5a]">
                               {isTargetingThis ? 'Targeting Active' : 'Relic'}
                             </div>
-                            <div className="font-['Cinzel',_serif] font-bold text-[12px] uppercase tracking-[0.1em] text-[#faebc8] leading-tight truncate drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
+                            <div className="font-['Cinzel',_serif] font-bold text-[12px] uppercase tracking-[0.1em] text-[#faebc8] leading-tight whitespace-normal break-words drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
                               {item.name}
                             </div>
                           </div>

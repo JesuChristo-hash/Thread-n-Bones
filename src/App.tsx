@@ -1626,7 +1626,9 @@ export default function App() {
         `${BASE}/assets/text/cloth.jpg`,
         `${BASE}/assets/text/wood.jpg`,
         `${BASE}/assets/text/slate.jpg`,
-        `${BASE}/assets/cardbases/card_base.png`,
+        `${BASE}/assets/cardbases/card_base_NOCOST.png`,
+        `${BASE}/assets/cardbases/card_base_BLOODCOST.png`,
+        `${BASE}/assets/cardbases/card_base_BONECOST.png`,
         `${BASE}/assets/cardbases/cardbacks.png`,
       ])).filter(Boolean);
 
@@ -1644,9 +1646,12 @@ export default function App() {
         `${BASE}/assets/text/blood03.png`,
         `${BASE}/assets/text/blood04.png`,
         `${BASE}/assets/text/bloodbath.png`,
-        `${BASE}/assets/cardbases/bestowed-card-base.png`,
-        `${BASE}/assets/cardbases/combined-card-base.png`,
-        `${BASE}/assets/cardbases/duplicate-card-base.png`,
+        ...['card_base', 'bestowed_card_base', 'combined_card_base', 'duplicate_card_base'].flatMap((v) =>
+          ['NOCOST', 'BLOODCOST', 'BONECOST'].flatMap((c) => [
+            ...(v === 'card_base' ? [] : [`${BASE}/assets/cardbases/${v}_${c}.png`]),
+            `${BASE}/assets/cardbases/RARE_${v}_${c}.png`,
+          ])
+        ),
         ...Object.values(ITEM_ART_FILES).map((f) => `${BASE}/assets/text/${f}`),
         `${BASE}/assets/cardart/chime1.png`,
         `${BASE}/assets/cardart/chime2.png`,
@@ -10538,7 +10543,7 @@ export default function App() {
               </div> {/* Closes FIXED LEFT FLANK */}
 
               {/* FIXED-WIDTH CENTER BATTLEFIELD: Absolute dead-center in the arena */}
-                    <div className="absolute left-1/2 -translate-x-1/2 -top-10 w-[500px] sm:w-[512px] max-w-full z-10 origin-top scale-[0.96]">
+                    <div className="absolute left-1/2 -translate-x-1/2 -top-[79px] w-[500px] sm:w-[512px] max-w-full z-10 origin-top scale-[1.02]">
                   <div className={`w-full flex flex-col items-center justify-start ${isHeavyRecoil ? 'animate-heavy-recoil' : isBoardRumbling ? 'animate-board-rumble' : ''} ${isHitStop ? 'hitstop-freeze' : ''}`}>
                       {/* Opponent Field: Massive Boss 8-Zone Monolith OR Standard Rows 1 & 2 */}
                     {(() => {
@@ -10679,7 +10684,7 @@ export default function App() {
                       return (
                         <>
                           {/* Row 1: Opponent Queue Row */}
-                           <div className={`relative flex justify-center items-center gap-2 sm:gap-4 my-1 w-full overflow-visible ${droppingQueueLane !== null ? 'z-40' : ''}`}>
+                           <div className={`relative flex justify-center items-center gap-2 sm:gap-2.5 mt-0 mb-1 w-full overflow-visible ${droppingQueueLane !== null ? 'z-40' : ''}`}>
                              {enemyQueue.map((rawCard, idx) => {
                                const card = hideBossCards ? null : rawCard;
                                const isDropping = droppingQueueLane === idx;
@@ -10742,7 +10747,7 @@ export default function App() {
                            </div>
 
                            {/* Row 2: Opponent Active Board Slots */}
-                           <div className="relative flex justify-center items-center gap-2 sm:gap-4 mt-1 mb-0 w-full overflow-visible">
+                           <div className="relative flex justify-center items-center gap-2 sm:gap-2.5 mt-0 mb-0 w-full overflow-visible">
                              {enemyBoard.map((rawCard, idx) => {
                                  const card = hideBossCards ? null : rawCard;
                                  const isAttackingThisLane = activeAttacker?.isPlayer === false && activeAttacker?.lane === idx;
@@ -10954,7 +10959,7 @@ export default function App() {
                     const isSacrificeBusy = sacrificingLane !== null || sacrificingLanes.length > 0;
 
                     return (
-                      <div className="relative w-full my-1 overflow-visible z-30">
+                      <div className="relative w-full mt-0.5 mb-0 overflow-visible z-30">
                         {showSelectionBanner && activeSelectedCard && (
                           <div
                             className={`absolute -top-5 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2 px-2.5 py-0.5 rounded-[2px] border backdrop-blur-sm shadow-[0_4px_14px_rgba(0,0,0,0.75)] whitespace-nowrap font-mono text-[10px] tracking-[0.14em] uppercase ${
@@ -11004,13 +11009,13 @@ export default function App() {
                         )}
 
                         {/* Gothic Ritual-Cloth Battle Seam */}
-                        <div className="pointer-events-none flex items-center justify-center gap-3 w-[94%] mx-auto my-0 -translate-y-[3px] select-none">
+                        <div className="pointer-events-none flex items-center justify-center gap-3 w-[94%] mx-auto mt-0 mb-0.5 select-none">
                           <span className="h-[1px] flex-1 bg-gradient-to-r from-transparent via-[#7a2420]/55 to-[#9c7a4c]/60" />
                           <span className="w-1.5 h-1.5 rotate-45 bg-[#2a0d0d] border border-[#9c7a4c]/75 shadow-[0_0_6px_rgba(122,36,32,0.65)]" />
                           <span className="h-[1px] flex-1 bg-gradient-to-l from-transparent via-[#7a2420]/55 to-[#9c7a4c]/60" />
                         </div>
 
-                        <div className="flex justify-center items-center gap-2 sm:gap-4 w-full overflow-visible relative">
+                        <div className="flex justify-center items-center gap-2 sm:gap-2.5 w-full overflow-visible relative">
                           {playerBoard.map((card, idx) => {
                             const markedIdx = dragMarkedLanes.indexOf(idx);
                             const isMarkedForDragSacrifice = markedIdx !== -1;
@@ -11161,7 +11166,7 @@ export default function App() {
                   })()}
                       {/* Row 4: Player Hand */}
                 <div
-                  className="relative w-full flex items-center justify-center min-h-[148px] sm:min-h-[164px] mt-3 sm:mt-4 pb-1.5 sm:pb-2 px-1 overflow-visible z-30 origin-bottom scale-[1.02] sm:scale-[1.05]"
+                  className="relative w-full flex items-start justify-center min-h-[148px] sm:min-h-[156px] mt-3 pb-0 px-1 overflow-visible z-30 origin-top scale-[1.11] sm:scale-[1.13]"
                 >
                   {hand.map((card, idx) => {
                           // Loosened overlap ladder so cards fan out legibly without choking the art
@@ -11191,7 +11196,7 @@ export default function App() {
                           const mid = (hand.length - 1) / 2;
                           const offsetFromCenter = hand.length > 1 ? idx - mid : 0;
                           const fanAngle = Math.max(-11, Math.min(11, offsetFromCenter * 2.8));
-                          const fanDipY = Math.min(18, Math.pow(Math.abs(offsetFromCenter), 1.65) * 2.4);
+                          const fanDipY = Math.min(8, Math.pow(Math.abs(offsetFromCenter), 1.65) * 1.2);
 
                           return (
                             /* Stationary Slot Container: captures mouse/touch events & maintains layout geometry */
@@ -11231,7 +11236,7 @@ export default function App() {
                                    isHoldingThis
                                      ? 'z-40 card-hold-charging'
                                      : isSelected
-                                       ? 'z-40 -translate-y-1 scale-[1.03]'
+                                       ? 'z-40 -translate-y-1.5 scale-[1.03]'
                                        : 'group-hover/handcard:z-30 group-hover/handcard:-translate-y-2 group-hover/handcard:scale-[1.04]'
                                  }`}
                                >

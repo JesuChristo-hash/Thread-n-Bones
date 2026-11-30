@@ -1967,6 +1967,14 @@ html[data-wx-pause="1"] .wx-flash { visibility: hidden; }
   font-display: swap;
 }
 
+@font-face {
+  font-family: 'CinzelCardTitle';
+  src: url("/assets/fonts/Thread-Bone-Serif.ttf") format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
 /* --- Shaky horror text --- */
 .shaky-glyph { display: inline-block; }
 @keyframes shakyTwitch {

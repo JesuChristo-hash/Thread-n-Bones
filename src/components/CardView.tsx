@@ -1,6 +1,6 @@
 import React, { useRef } from 'react';
 import type { CardDef } from '../data/gameData';
-import { ALL_CARD_LOOKUP, SIGIL_DESCRIPTIONS, SIGIL_MAPPING, CARD_ART_OFFSETS, getCardArtUrl, getSigilArtUrl, toAssetSlug , getCardDisplayName , cardMatchesTribe } from '../data/gameData';
+import { ALL_CARD_LOOKUP, RARE_CARD_NAMES, SIGIL_DESCRIPTIONS, SIGIL_MAPPING, CARD_ART_OFFSETS, getCardArtUrl, getSigilArtUrl, toAssetSlug , getCardDisplayName , cardMatchesTribe } from '../data/gameData';
 
 export type RenderCardOptions = {
 isSelected?: boolean;
@@ -367,14 +367,24 @@ function CardViewInner({
       );
     }
 
-    // Determine the appropriate card base texture
-    const activeCardBase = card.isMycologistCombined
-      ? `${BASE}/assets/cardbases/combined-card-base.png`
+    // Determine the appropriate card base texture (24-variant matrix: Rare x Variant x Cost)
+    const isRareBase = RARE_CARD_NAMES.has(card.name);
+    const baseVariant = card.isMycologistCombined
+      ? 'combined_card_base'
       : card.isGoobertClone
-        ? `${BASE}/assets/cardbases/duplicate-card-base.png`
+        ? 'duplicate_card_base'
         : hasMoreSigilsThanOriginal(card)
-          ? `${BASE}/assets/cardbases/bestowed-card-base.png`
-          : `${BASE}/assets/cardbases/card_base.png`;
+          ? 'bestowed_card_base'
+          : 'card_base';
+    const costSuffix =
+      options?.showCost === false
+        ? 'NOCOST'
+        : (card.cost ?? 0) > 0
+          ? 'BLOODCOST'
+          : (card.boneCost ?? 0) > 0
+            ? 'BONECOST'
+            : 'NOCOST';
+    const activeCardBase = `${BASE}/assets/cardbases/${isRareBase ? 'RARE_' : ''}${baseVariant}_${costSuffix}.png`;
 
     return (
       <div
@@ -399,46 +409,33 @@ function CardViewInner({
             }}
           >
           {/* --- TOP HEADER (8% - 18%) --- */}
-          {/* Bone Cost: Top Left — Hand-Inked Ivory Bone Crest + Engraved Dark-Ink Numeral Seal */}
+          {/* Bone Cost: Left Lanyard Tag — Ivory Bone Crest + Numeral */}
             {options?.showCost !== false && card.boneCost !== undefined && card.boneCost > 0 && (
               <div
                 data-card-cost-type="bone"
-                className="absolute top-[14.5%] left-[5.2%] flex flex-col items-center justify-center pointer-events-none z-10 leading-none select-none"
+                className="absolute top-[11.5%] left-[4.2%] w-[11%] h-[17.5%] flex flex-col items-center justify-center gap-[1.5px] pointer-events-none z-10 leading-none select-none"
               >
                 <svg
                   viewBox="0 0 24 14"
-                  className="w-[17px] h-[10.5px] -rotate-[12deg] drop-shadow-[0_1px_1px_rgba(0,0,0,0.45)]"
+                  className="w-[12.5px] h-[8px] -rotate-[12deg] -translate-x-[0.5px] drop-shadow-[0_1px_1px_rgba(0,0,0,0.65)]"
                   aria-hidden="true"
                 >
                   <path
                     d="M5.2 4.3 C3.4 2.1, 0.9 3.2, 1.5 5.4 C2.0 6.6, 3.1 6.9, 3.1 7.0 C3.1 7.1, 2.0 7.4, 1.5 8.6 C0.9 10.8, 3.4 11.9, 5.2 9.7 C6.1 8.8, 6.8 8.6, 8.2 8.6 L15.8 8.6 C17.2 8.6, 17.9 8.8, 18.8 9.7 C20.6 11.9, 23.1 10.8, 22.5 8.6 C22.0 7.4, 20.9 7.1, 20.9 7.0 C20.9 6.9, 22.0 6.6, 22.5 5.4 C23.1 3.2, 20.6 2.1, 18.8 4.3 C17.9 5.2, 17.2 5.4, 15.8 5.4 L8.2 5.4 C6.8 5.4, 6.1 5.2, 5.2 4.3 Z"
                     fill="#efe3c9"
                     stroke="#1c1510"
-                    strokeWidth="1.5"
+                    strokeWidth="1.6"
                     strokeLinejoin="round"
                   />
-                  {/* Woodcut Bone Shading & Highlight */}
-                  <path
-                    d="M7.6 6.6 L16.4 6.6"
-                    stroke="#fff9ec"
-                    strokeWidth="0.9"
-                    strokeLinecap="round"
-                    opacity="0.75"
-                  />
-                  <path
-                    d="M7.8 7.7 L16.2 7.7"
-                    stroke="#9c896c"
-                    strokeWidth="0.75"
-                    strokeLinecap="round"
-                    opacity="0.85"
-                  />
+                  <path d="M7.6 6.6 L16.4 6.6" stroke="#fff9ec" strokeWidth="0.9" strokeLinecap="round" opacity="0.75" />
+                  <path d="M7.8 7.7 L16.2 7.7" stroke="#9c896c" strokeWidth="0.75" strokeLinecap="round" opacity="0.85" />
                 </svg>
                 <span
-                  className="-mt-[1px] min-w-[14px] h-[13.5px] px-[2.5px] flex items-center justify-center rounded-[2px] bg-[#1a1410] border border-[#8c7657]/90 font-['Cinzel',_serif] text-[9px] font-black tracking-tight leading-none shadow-[0_1px_2px_rgba(0,0,0,0.65)]"
+                  className="font-['Cinzel',_serif] text-[9px] font-black tracking-tight leading-none"
                   style={{
-                    color: '#f3e5c8',
-                    WebkitTextFillColor: '#f3e5c8',
-                    textShadow: '0 1px 1px rgba(0,0,0,0.9)',
+                    color: '#f5e8cc',
+                    WebkitTextFillColor: '#f5e8cc',
+                    textShadow: '0 1px 2px rgba(0,0,0,0.95), 0 0 2px rgba(0,0,0,0.85)',
                   }}
                 >
                   {card.boneCost}
@@ -446,53 +443,51 @@ function CardViewInner({
               </div>
             )}
 
-            {/* Card Name: Center Header (Rich charcoal grey, retaining heavy stroke & depth) */}
-            <div className="absolute top-[6.2%] left-[6.5%] right-[10.5%] h-[20px] flex items-center justify-center overflow-hidden pointer-events-none z-10">
+            {/* Card Name: Centered inside Top Scroll Ribbon */}
+            <div className="absolute top-[5.1%] left-[16.5%] right-[16.5%] h-[17px] flex items-center justify-center overflow-hidden pointer-events-none z-10">
               <span
                 style={{
-                  color: '#262422',
-                  WebkitTextFillColor: '#262422',
-                  WebkitTextStroke: '0.35px #262422',
-                  textShadow: '0 1px 1px rgba(0, 0, 0, 0.3)',
+                  color: '#211f1d',
+                  WebkitTextFillColor: '#211f1d',
+                  textShadow: '0 1px 0 rgba(255, 236, 192, 0.58)',
                   fontWeight: 900,
                 }}
-                className={`font-['Cinzel',_serif] font-black uppercase text-center whitespace-nowrap leading-none pointer-events-none select-none ${
+                className={`font-['CinzelCardTitle',_'Cinzel',_serif] font-black uppercase text-center whitespace-nowrap leading-none pointer-events-none select-none ${
                   getCardDisplayName(card.name).length >= 15
-                    ? 'text-[8px] tracking-[-0.06em]'
+                    ? 'text-[6.8px] tracking-[-0.06em]'
                     : getCardDisplayName(card.name).length >= 13
-                    ? 'text-[9px] tracking-[-0.04em]'
+                    ? 'text-[7.5px] tracking-[-0.05em]'
                     : getCardDisplayName(card.name).length >= 11
-                    ? 'text-[9.5px] tracking-[-0.03em]'
+                    ? 'text-[8.2px] tracking-[-0.03em]'
                     : getCardDisplayName(card.name).length >= 9
-                    ? 'text-[11px] tracking-[-0.01em]'
+                    ? 'text-[9.5px] tracking-[-0.02em]'
                     : getCardDisplayName(card.name).length >= 7
-                    ? 'text-[12px] tracking-normal'
-                    : 'text-[13px] tracking-[0.01em]'
+                    ? 'text-[10.5px] tracking-[-0.01em]'
+                    : 'text-[11.5px] tracking-[0.01em]'
                 }`}
               >
                 {getCardDisplayName(card.name)}
               </span>
             </div>
 
-          {/* Blood Cost: Top Right — Hand-Inked Arterial Blood Droplets */}
+          {/* Blood Cost: Right Lanyard Tag — Arterial Blood Droplets */}
           {options?.showCost !== false && card.cost !== undefined && card.cost > 0 && (() => {
             const dropSize =
               card.cost >= 4
-                ? 'w-[8.5px] h-[11.5px]'
+                ? 'w-[6px] h-[7.5px]'
                 : card.cost === 3
-                  ? 'w-[9.5px] h-[13px]'
+                  ? 'w-[7px] h-[9px]'
                   : card.cost === 2
-                    ? 'w-[10.5px] h-[14px]'
-                    : 'w-[11px] h-[15px]';
-            const stackGap = card.cost >= 4 ? 'gap-[0.5px]' : card.cost === 3 ? 'gap-[1px]' : 'gap-[1.5px]';
+                    ? 'w-[8px] h-[10.5px]'
+                    : 'w-[9.5px] h-[12.5px]';
+            const stackGap = card.cost >= 4 ? '-space-y-[1px]' : card.cost === 3 ? 'gap-0' : 'gap-[1px]';
             const renderDrop = (keyIdx: number) => (
               <svg
                 key={keyIdx}
                 viewBox="0 0 14 19"
-                className={`${dropSize} drop-shadow-[0_1px_1px_rgba(0,0,0,0.55)]`}
+                className={`${dropSize} drop-shadow-[0_1px_1px_rgba(0,0,0,0.65)]`}
                 aria-hidden="true"
               >
-                {/* Arterial Blood Droplet Body with Woodcut Ink Outline */}
                 <path
                   d="M7 1.2 C7 1.2, 12.6 8.3, 12.6 12.2 C12.6 15.5, 10.1 17.8, 7 17.8 C3.9 17.8, 1.4 15.5, 1.4 12.2 C1.4 8.3, 7 1.2, 7 1.2 Z"
                   fill="#a61318"
@@ -500,15 +495,12 @@ function CardViewInner({
                   strokeWidth="1.45"
                   strokeLinejoin="round"
                 />
-                {/* Deep Arterial Lower Shadow */}
                 <path
                   d="M2.6 12.4 C2.9 15.1, 4.9 16.7, 7.2 16.7 C9.6 16.7, 11.4 15.0, 11.6 12.1 C10.7 14.2, 8.9 15.2, 6.7 15.1 C4.6 15.0, 3.2 13.8, 2.6 12.4 Z"
                   fill="#5a080c"
                   opacity="0.88"
                 />
-                {/* Bright Crimson Core */}
                 <ellipse cx="6.6" cy="11.2" rx="2.7" ry="3.3" fill="#dc2626" opacity="0.65" />
-                {/* Specular Gloss Crescent */}
                 <path
                   d="M5.4 7.4 C4.3 9.2, 3.7 10.9, 4.0 12.5"
                   fill="none"
@@ -524,7 +516,7 @@ function CardViewInner({
             return (
               <div
                 data-card-cost-type="blood"
-                className={`absolute top-[13.5%] right-[5.5%] flex flex-col items-center ${stackGap} pointer-events-none z-10 select-none`}
+                className={`absolute top-[11.2%] right-[4.2%] w-[11%] h-[17.8%] translate-x-[0.5px] flex flex-col items-center justify-center ${stackGap} pointer-events-none z-10 select-none`}
               >
                 {card.cost <= 4 ? (
                   Array.from({ length: card.cost }).map((_, i) => renderDrop(i))
@@ -532,8 +524,8 @@ function CardViewInner({
                   <>
                     {renderDrop(0)}
                     <span
-                      className="min-w-[14px] h-[13px] px-[2px] flex items-center justify-center rounded-[2px] bg-[#2a0608] border border-[#b91c1c]/90 font-['Cinzel',_serif] text-[8.5px] font-black leading-none"
-                      style={{ color: '#fecaca', WebkitTextFillColor: '#fecaca' }}
+                      className="font-['Cinzel',_serif] text-[8.5px] font-black leading-none mt-[1px]"
+                      style={{ color: '#fecaca', WebkitTextFillColor: '#fecaca', textShadow: '0 1px 2px rgba(0,0,0,0.95)' }}
                     >
                       {card.cost}
                     </span>
@@ -544,14 +536,20 @@ function CardViewInner({
           })()}
 
          {/* --- ARCH WINDOW (Aligned to updated card_base.png stone recess) --- */}
-          <div className="absolute top-[21%] left-[19%] w-[62%] h-[46.5%] rounded-t-full flex items-center justify-center overflow-hidden pointer-events-none z-10">
+          <div className="absolute top-[19.5%] left-[14%] w-[72%] h-[51.5%] rounded-t-full flex items-center justify-center overflow-hidden pointer-events-none z-10">
+            <div
+              className="pointer-events-none absolute inset-0 mix-blend-screen"
+              style={{
+                background: 'radial-gradient(ellipse 90% 85% at 50% 56%, rgba(238,225,198,0.52) 0%, rgba(208,190,158,0.34) 62%, rgba(175,155,125,0.12) 92%, transparent 100%)',
+              }}
+            />
             <img
               src={getCardArtUrl(card)}
               alt={getCardDisplayName(card.name)}
               loading="eager"
               decoding="async"
               fetchPriority={options?.isOpponent ? 'high' : 'auto'}
-              className={`max-w-[92%] max-h-[92%] w-auto h-auto object-contain pointer-events-none select-none transition-transform ${
+              className={`relative z-10 max-w-[92%] max-h-[92%] w-auto h-auto object-contain pointer-events-none select-none transition-transform drop-shadow-[0_0_1px_rgba(248,236,210,0.9)] drop-shadow-[0_0_4px_rgba(235,216,184,0.45)] ${
                 CARD_ART_OFFSETS[card.name] || ''
               } ${(() => {
                 const hasMovementCrest = Boolean(
@@ -616,14 +614,14 @@ function CardViewInner({
               // 0 -> #1 center lower; 1 -> #2 upper-left; 2 -> #3 upper-right; 3 -> #4 far-left; 4 -> #5 far-right
               const spreadPair = displaySigils.length === 2 || displaySigils.length === 3;
               const crestSlots: Array<{ left: string; top: string; size: string; z: string }> = [
-                { left: '50%', top: displaySigils.length === 1 ? '81%' : '83.5%', size: 'w-[30px] h-[30px]', z: 'z-30' },
-                { left: spreadPair ? '28.5%' : '31%', top: '76%', size: 'w-[19px] h-[19px]', z: 'z-20' },
-                { left: spreadPair ? '71.5%' : '69%', top: '76%', size: 'w-[19px] h-[19px]', z: 'z-20' },
-                { left: '15%', top: '73.5%', size: 'w-[17px] h-[17px]', z: 'z-20' },
-                { left: '85%', top: '73.5%', size: 'w-[17px] h-[17px]', z: 'z-20' },
-                { left: '15%', top: '59.5%', size: 'w-[15px] h-[15px]', z: 'z-20' },
-                { left: '85%', top: '59.5%', size: 'w-[15px] h-[15px]', z: 'z-20' },
-                { left: '50%', top: '67.5%', size: 'w-[15px] h-[15px]', z: 'z-20' },
+                { left: '50%', top: displaySigils.length === 1 ? '82.8%' : '84.8%', size: 'w-[30px] h-[30px]', z: 'z-30' },
+                { left: spreadPair ? '28.5%' : '31%', top: '77.8%', size: 'w-[19px] h-[19px]', z: 'z-20' },
+                { left: spreadPair ? '71.5%' : '69%', top: '77.8%', size: 'w-[19px] h-[19px]', z: 'z-20' },
+                { left: '15%', top: '75%', size: 'w-[17px] h-[17px]', z: 'z-20' },
+                { left: '85%', top: '75%', size: 'w-[17px] h-[17px]', z: 'z-20' },
+                { left: '15%', top: '61.2%', size: 'w-[15px] h-[15px]', z: 'z-20' },
+                { left: '85%', top: '61.2%', size: 'w-[15px] h-[15px]', z: 'z-20' },
+                { left: '50%', top: '69.2%', size: 'w-[15px] h-[15px]', z: 'z-20' },
               ];
               const slot = crestSlots[idx] || crestSlots[crestSlots.length - 1];
               const medallionSizeClass = slot.size;
@@ -643,7 +641,7 @@ function CardViewInner({
                   ? 'border-amber-400/90 bg-[#2b1d11] shadow-[0_0_8px_rgba(251,191,36,0.65),inset_0_1px_2px_rgba(255,255,255,0.25)]'
                   : isArmorBroken
                   ? 'border-stone-800 bg-[#120e0c] opacity-35 grayscale shadow-none'
-                  : 'bg-[#1c1815] border-[#3d271d] shadow-[inset_0_1px_2px_rgba(0,0,0,0.8)]';
+                  : 'bg-transparent border-transparent';
 
                 return (
                   <div
@@ -656,13 +654,13 @@ function CardViewInner({
                         desc: isArmorSigil ? armorTitle : (SIGIL_DESCRIPTIONS[s] || 'A dark, inscrutable power.'),
                       });
                     }}
-                    className={`${medallionSizeClass} ${slot.z} absolute -translate-x-1/2 -translate-y-1/2 shrink-0 rounded-full border flex items-center justify-center overflow-hidden pointer-events-auto cursor-pointer transition-transform duration-150 ease-out hover:scale-135 active:scale-125 hover:z-40 origin-center drop-shadow-[0_2px_3px_rgba(0,0,0,0.85)] touch-manipulation ${medallionBorderClass}`}
+                    className={`${medallionSizeClass} ${slot.z} absolute -translate-x-1/2 -translate-y-1/2 shrink-0 rounded-full border flex items-center justify-center overflow-visible pointer-events-auto cursor-pointer transition-transform duration-150 ease-out hover:scale-135 active:scale-125 hover:z-40 origin-center drop-shadow-[0_2px_3px_rgba(0,0,0,0.85)] touch-manipulation ${medallionBorderClass}`}
                   >
                     <img
                       src={getSigilArtUrl(s)}
                       alt={s}
                       className="w-full h-full object-contain"
-                      style={{ imageRendering: 'pixelated' }}
+                      style={{ imageRendering: 'pixelated', filter: 'drop-shadow(1px 0 0 #22130c) drop-shadow(-1px 0 0 #22130c) drop-shadow(0 1px 0 #22130c) drop-shadow(0 -1px 0 #22130c)' }}
                       onError={(e) => {
                         const target = e.target as HTMLElement;
                         target.style.display = 'none';
@@ -690,7 +688,7 @@ function CardViewInner({
           {!isCardNamed(card.name, 'Trade Pelt') && (
             <>
           {/* Attack (Left Medallion) */}
-          <div className="absolute bottom-[3.5%] left-[4.5%] w-[23%] h-[16%] flex items-center justify-center pointer-events-none z-20">
+          <div className="absolute bottom-[3.2%] left-[4.5%] w-[22.5%] h-[15.5%] flex items-center justify-center pointer-events-none z-20">
             <span
               style={hasShadow ? undefined : { textShadow: '0 2px 3px rgba(0,0,0,1), 0 1px 1px rgba(0,0,0,1), 0 0 5px rgba(0,0,0,0.95)' }}
               className={`font-['Cinzel',_serif] font-black text-sm leading-none pointer-events-none ${
@@ -709,7 +707,7 @@ function CardViewInner({
 
           {/* Health (Right Medallion) - wrapped in a protective gold ring only while Armor is active on the field */}
             <div
-              className={`absolute bottom-[3.5%] right-[4.5%] w-[23%] h-[16%] rounded-full flex items-center justify-center pointer-events-none z-20 transition-all duration-200 ${
+              className={`absolute bottom-[3.2%] right-[4.5%] w-[22.5%] h-[15.5%] rounded-full flex items-center justify-center pointer-events-none z-20 transition-all duration-200 ${
                 options?.laneIndex !== undefined && !options?.isQueue && card.sigils?.includes('Armored') && !card.shieldBroken
                   ? 'ring-2 ring-amber-400/80 shadow-[0_0_8px_rgba(251,191,36,0.55)]'
                   : ''
