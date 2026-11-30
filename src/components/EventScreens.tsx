@@ -2172,13 +2172,13 @@ export default function EventScreens({ ctx }: { ctx: {
                     const sheepSheetUrl = `${flockBase}assets/props/black%20sheep.png`;
 
                     return (
-                      <div className="relative w-full max-w-[700px] aspect-[1376/768] my-1.5 select-none">
+                      <div className="relative w-full max-w-[760px] aspect-[1376/768] my-1 select-none">
                         {/* Illustrated Top-Down Fenced Muddy Pasture Pen */}
                         <img
                           src={`${flockBase}assets/props/flock.png`}
                           alt="The Zealot's Flock Pen"
                           draggable={false}
-                          className="pointer-events-none absolute inset-0 w-full h-full object-contain drop-shadow-[0_20px_42px_rgba(0,0,0,0.94)]"
+                          className="pointer-events-none absolute inset-0 w-full h-full object-contain brightness-[0.72] contrast-[1.06] drop-shadow-[0_20px_42px_rgba(0,0,0,0.94)]"
                         />
 
                         {flockSheepList.map((sheep, sheepIdx) => {
@@ -2200,7 +2200,7 @@ export default function EventScreens({ ctx }: { ctx: {
                                 triggerSfx('sheep_baa');
                                 setFlockSelectedSheepId(sheep.id);
                               }}
-                              className={`absolute -translate-x-1/2 -translate-y-1/2 p-0.5 transition-all duration-300 focus:outline-none ${sheep.isGrey ? 'w-[15%]' : 'w-[10.5%]'} ${
+                              className={`absolute -translate-x-1/2 -translate-y-1/2 p-0.5 transition-all duration-300 focus:outline-none ${sheep.isGrey ? 'w-[16.5%]' : 'w-[11.5%]'} ${
                                 sheep.dismissed
                                   ? 'opacity-15 scale-75 pointer-events-none'
                                   : isPicked
@@ -2217,11 +2217,11 @@ export default function EventScreens({ ctx }: { ctx: {
                                   : `${sheep.wanderAnim} ${sheep.duration}s ease-in-out ${sheep.delay}s infinite`,
                                 filter: isPicked
                                   ? sheep.isGrey
-                                    ? 'drop-shadow(0 0 14px rgba(248,250,252,0.9)) drop-shadow(0 6px 10px rgba(0,0,0,0.95))'
-                                    : 'drop-shadow(0 0 14px rgba(245,158,11,0.92)) drop-shadow(0 6px 10px rgba(0,0,0,0.95))'
+                                    ? 'brightness(1.14) drop-shadow(0 0 14px rgba(248,250,252,0.88)) drop-shadow(0 6px 10px rgba(0,0,0,0.95))'
+                                    : 'brightness(1.2) drop-shadow(0 0 14px rgba(245,158,11,0.9)) drop-shadow(0 6px 10px rgba(0,0,0,0.95))'
                                   : sheep.isGrey
-                                    ? 'drop-shadow(0 0 10px rgba(226,232,240,0.45)) drop-shadow(0 6px 8px rgba(0,0,0,0.9))'
-                                    : 'drop-shadow(0 0 3.5px rgba(214,190,152,0.36)) drop-shadow(0 5px 7px rgba(0,0,0,0.92))',
+                                    ? 'brightness(1.1) drop-shadow(0 6px 8px rgba(0,0,0,0.95))'
+                                    : 'brightness(1.14) contrast(1.06) drop-shadow(0 5px 6px rgba(0,0,0,0.96))',
                               }}
                               title={sheep.isGrey ? 'The Lone Grey Sheep' : 'Select a Sheep'}
                             >
@@ -2250,7 +2250,7 @@ export default function EventScreens({ ctx }: { ctx: {
                   })()}
 
                   {/* Revealed Offering Plaque */}
-                  <div className="relative w-full max-w-3xl min-h-[104px] px-4 py-3 sm:px-5 sm:py-3.5 rounded-[2px] bg-[#0d0a08]/92 border border-[#5a422b]/85 shadow-[0_24px_56px_rgba(0,0,0,0.92),inset_0_1px_0_rgba(224,184,120,0.16)] flex flex-col items-center justify-center overflow-hidden">
+                  <div className="relative w-full max-w-[540px] h-[196px] sm:h-[146px] px-4 py-2 sm:px-5 sm:py-2.5 rounded-[2px] bg-[#0d0a08]/94 border border-[#5a422b]/85 shadow-[0_24px_56px_rgba(0,0,0,0.94),inset_0_1px_0_rgba(224,184,120,0.16)] flex flex-col items-center justify-center overflow-hidden">
               <div className="pointer-events-none absolute inset-0 z-0 bg-[radial-gradient(ellipse_at_50%_0%,rgba(196,154,92,0.08)_0%,transparent_65%)]" />
               <div className="pointer-events-none absolute inset-[5px] z-30 border border-[#7a5832]/30" />
               <div className="pointer-events-none absolute top-[5px] left-[5px] w-3.5 h-3.5 z-30 border-t border-l border-[#b8904a]/55" />
@@ -2277,23 +2277,64 @@ export default function EventScreens({ ctx }: { ctx: {
                         </span>
                       </div>
                     ) : (
-                      <div className="w-full flex flex-col items-center gap-3.5 animate-menu-fade-in">
-                        <div className={`w-full grid grid-cols-1 ${revealedOption.curse ? 'sm:grid-cols-2' : ''} gap-3 text-left`}>
-                          <div className="p-3 rounded-[2px] bg-[#16110a]/90 border border-[#9c7838]/75">
-                            <div className="text-[9.5px] font-mono font-bold uppercase tracking-[0.24em] text-amber-300/90 mb-1">
-                              Blessing
+                      <div className="w-full flex flex-col items-center gap-2 animate-menu-fade-in">
+                        <div className={`relative z-10 w-full grid grid-cols-1 ${revealedOption.curse ? 'sm:grid-cols-2' : ''} text-center`}>
+                          {/* Blessing Half */}
+                          <div className="relative px-4 py-1.5 flex flex-col items-center justify-center overflow-hidden">
+                            <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_0%,rgba(212,175,55,0.14)_0%,transparent_72%)]" />
+                            <svg aria-hidden="true" viewBox="0 0 80 80" className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-20 h-20 text-[#d4af37]/[0.08]">
+                              <circle cx="40" cy="40" r="24" fill="none" stroke="currentColor" strokeWidth="1" strokeDasharray="2 3" />
+                              <path d="M40 6 L44 36 L74 40 L44 44 L40 74 L36 44 L6 40 L36 36 Z" fill="currentColor" />
+                            </svg>
+                            <div className="relative flex items-center justify-center gap-2 mb-1.5 w-full">
+                              <div className="h-px flex-1 max-w-[38px] bg-gradient-to-r from-transparent to-[#c89d54]/65" />
+                              <svg aria-hidden="true" viewBox="0 0 12 12" className="w-2.5 h-2.5 text-[#e6c16c] shrink-0">
+                                <path d="M6 0.5 L7.4 4.6 L11.5 6 L7.4 7.4 L6 11.5 L4.6 7.4 L0.5 6 L4.6 4.6 Z" fill="currentColor" />
+                              </svg>
+                              <span className="font-['Cinzel',_serif] text-[10px] font-bold uppercase tracking-[0.26em] text-[#ebd08c] drop-shadow-[0_1px_5px_rgba(212,175,55,0.3)]">
+                                Blessing
+                              </span>
+                              <svg aria-hidden="true" viewBox="0 0 12 12" className="w-2.5 h-2.5 text-[#e6c16c] shrink-0">
+                                <path d="M6 0.5 L7.4 4.6 L11.5 6 L7.4 7.4 L6 11.5 L4.6 7.4 L0.5 6 L4.6 4.6 Z" fill="currentColor" />
+                              </svg>
+                              <div className="h-px flex-1 max-w-[38px] bg-gradient-to-l from-transparent to-[#c89d54]/65" />
                             </div>
-                            <div className="text-xs font-mono text-[#f6e7c8] leading-relaxed">
+                            <div className="relative font-['Cinzel',_serif] text-[12.5px] text-[#f5e7cc] leading-snug tracking-[0.02em] max-w-[230px] drop-shadow-[0_1px_4px_rgba(0,0,0,0.95)]">
                               {revealedOption.blessing}
                             </div>
                           </div>
 
+                          {/* Central Etched Balance Seam */}
                           {revealedOption.curse && (
-                            <div className="p-3 rounded-[2px] bg-[#1a0b0a]/90 border border-red-800/80">
-                              <div className="text-[9.5px] font-mono font-bold uppercase tracking-[0.24em] text-red-400 mb-1">
-                                Curse
+                            <div aria-hidden="true" className="pointer-events-none hidden sm:flex flex-col items-center justify-center absolute left-1/2 top-2 bottom-2 -translate-x-1/2 z-20">
+                              <div className="w-px flex-1 bg-gradient-to-b from-transparent via-[#8a6534]/55 to-[#8a6534]/75" />
+                              <div className="w-2 h-2 rotate-45 border border-[#b58946]/70 bg-[#1a0a08] my-1 shadow-[0_0_6px_rgba(185,28,28,0.45)]" />
+                              <div className="w-px flex-1 bg-gradient-to-t from-transparent via-[#8b2626]/60 to-[#8b2626]/80" />
+                            </div>
+                          )}
+
+                          {/* Curse Half */}
+                          {revealedOption.curse && (
+                            <div className="relative px-4 py-1.5 pt-2 sm:pt-1.5 border-t sm:border-t-0 border-[#6b1f1f]/45 flex flex-col items-center justify-center overflow-hidden">
+                              <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_0%,rgba(165,24,24,0.22)_0%,transparent_72%)]" />
+                              <svg aria-hidden="true" viewBox="0 0 80 80" className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-20 h-20 text-[#dc2626]/[0.1]">
+                                <path d="M40 12 A28 28 0 1 0 68 40 A21 21 0 1 1 40 12 Z" fill="currentColor" />
+                                <path d="M22 22 L58 58 M58 22 L22 58" stroke="currentColor" strokeWidth="1.2" />
+                              </svg>
+                              <div className="relative flex items-center justify-center gap-2 mb-1.5 w-full">
+                                <div className="h-px flex-1 max-w-[38px] bg-gradient-to-r from-transparent to-[#a33030]/70" />
+                                <svg aria-hidden="true" viewBox="0 0 12 12" className="w-2.5 h-2.5 text-[#d94848] shrink-0">
+                                  <path d="M6 1 L11 6 L6 11 L1 6 Z M6 3.4 L3.4 6 L6 8.6 L8.6 6 Z" fill="currentColor" fillRule="evenodd" />
+                                </svg>
+                                <span className="font-['Cinzel',_serif] text-[10px] font-bold uppercase tracking-[0.26em] text-[#e56b6b] drop-shadow-[0_1px_5px_rgba(185,28,28,0.45)]">
+                                  Curse
+                                </span>
+                                <svg aria-hidden="true" viewBox="0 0 12 12" className="w-2.5 h-2.5 text-[#d94848] shrink-0">
+                                  <path d="M6 1 L11 6 L6 11 L1 6 Z M6 3.4 L3.4 6 L6 8.6 L8.6 6 Z" fill="currentColor" fillRule="evenodd" />
+                                </svg>
+                                <div className="h-px flex-1 max-w-[38px] bg-gradient-to-l from-transparent to-[#a33030]/70" />
                               </div>
-                              <div className="text-xs font-mono text-red-200/95 leading-relaxed">
+                              <div className="relative font-['Cinzel',_serif] text-[12.5px] text-[#f0ccc6] leading-snug tracking-[0.02em] max-w-[230px] drop-shadow-[0_1px_4px_rgba(0,0,0,0.95)]">
                                 {revealedOption.curse}
                               </div>
                             </div>
