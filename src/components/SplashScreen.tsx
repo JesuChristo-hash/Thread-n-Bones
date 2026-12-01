@@ -221,7 +221,7 @@ export default function SplashScreen({
               <svg
                 viewBox="0 0 200 200"
                 aria-hidden="true"
-                className="absolute w-[480px] h-[480px] sm:w-[580px] sm:h-[580px] md:w-[650px] md:h-[650px] opacity-45"
+                className="absolute w-[650px] h-[650px] opacity-45"
                 style={{ animation: 'actCutSpinRev 72s linear infinite', willChange: 'transform' }}
               >
                 <circle cx="100" cy="100" r="94" fill="none" stroke="rgba(245,198,92,0.55)" strokeWidth="0.7" strokeDasharray="3 5" />
@@ -235,7 +235,7 @@ export default function SplashScreen({
               </svg>
             )}
             <div
-              className="w-[420px] h-[420px] sm:w-[500px] sm:h-[500px] md:w-[560px] md:h-[560px] splash-pentagram-spin"
+              className="w-[560px] h-[560px] splash-pentagram-spin"
               style={{ willChange: 'transform' }}
             >
               <img
@@ -307,7 +307,7 @@ export default function SplashScreen({
         ? 'drop-shadow(0 2px 4px rgba(10,4,2,0.85)) drop-shadow(0 0 2px rgba(10,4,2,0.65)) drop-shadow(0 0 10px rgba(245,180,55,0.42)) drop-shadow(0 0 22px rgba(185,28,28,0.28))'
         : 'drop-shadow(0 2px 4px rgba(10,4,2,0.85)) drop-shadow(0 0 2px rgba(10,4,2,0.65)) drop-shadow(0 0 10px rgba(239,68,68,0.38)) drop-shadow(0 0 20px rgba(127,29,29,0.28))'
     }}
-    className={`${isAscended ? 'text-[#f6d379]' : 'text-red-500'} font-normal animate-occult-pulse text-[clamp(4.2px,1.15vw,11px)] whitespace-pre inline-block text-left mx-auto select-none tracking-normal p-3 overflow-visible`}
+    className={`${isAscended ? 'text-[#f6d379]' : 'text-red-500'} font-normal animate-occult-pulse text-[11px] whitespace-pre inline-block text-left mx-auto select-none tracking-normal p-3 overflow-visible`}
   >
 {`    ███        ▄█    █▄       ▄████████    ▄████████    ▄████████ ████████▄  
 ▀█████████▄   ███    ███     ███    ███   ███    ███   ███    ███ ███   ▀███ 
@@ -341,7 +341,7 @@ export default function SplashScreen({
         ? 'drop-shadow(0 2px 4px rgba(10,4,2,0.85)) drop-shadow(0 0 2px rgba(10,4,2,0.65)) drop-shadow(0 0 10px rgba(245,180,55,0.42)) drop-shadow(0 0 22px rgba(185,28,28,0.28))'
         : 'drop-shadow(0 2px 4px rgba(10,4,2,0.85)) drop-shadow(0 0 2px rgba(10,4,2,0.65)) drop-shadow(0 0 10px rgba(239,68,68,0.38)) drop-shadow(0 0 20px rgba(127,29,29,0.28))'
     }}
-    className={`${isAscended ? 'text-[#fde68a]' : 'text-red-500'} font-normal animate-occult-pulse text-[clamp(4.2px,1.15vw,11px)] whitespace-pre inline-block text-left mx-auto select-none tracking-normal p-1 overflow-visible my-0.5`}
+    className={`${isAscended ? 'text-[#fde68a]' : 'text-red-500'} font-normal animate-occult-pulse text-[11px] whitespace-pre inline-block text-left mx-auto select-none tracking-normal p-1 overflow-visible my-0.5`}
   >
 {`    ▄▄▄▄     
    ██  ██    
@@ -372,7 +372,7 @@ export default function SplashScreen({
         ? 'drop-shadow(0 2px 4px rgba(10,4,2,0.85)) drop-shadow(0 0 2px rgba(10,4,2,0.65)) drop-shadow(0 0 10px rgba(245,180,55,0.42)) drop-shadow(0 0 22px rgba(185,28,28,0.28))'
         : 'drop-shadow(0 2px 4px rgba(10,4,2,0.85)) drop-shadow(0 0 2px rgba(10,4,2,0.65)) drop-shadow(0 0 10px rgba(239,68,68,0.38)) drop-shadow(0 0 20px rgba(127,29,29,0.28))'
     }}
-    className={`${isAscended ? 'text-[#e5a93c]' : 'text-red-600'} font-normal animate-occult-pulse text-[clamp(4.2px,1.15vw,11px)] whitespace-pre inline-block text-left mx-auto select-none tracking-normal p-3 overflow-visible`}
+    className={`${isAscended ? 'text-[#e5a93c]' : 'text-red-600'} font-normal animate-occult-pulse text-[11px] whitespace-pre inline-block text-left mx-auto select-none tracking-normal p-3 overflow-visible`}
   >
 {`  ▀█████████▄   ▄██████▄  ███▄▄▄▄      ▄████████    ▄████████ 
     ███    ███ ███    ███ ███▀▀▀██▄   ███    ███   ███    ███ 
@@ -551,7 +551,7 @@ export default function SplashScreen({
                     ? 'drop-shadow(0 1.5px 3px rgba(10,4,2,0.85)) drop-shadow(0 0 1.5px rgba(10,4,2,0.6)) drop-shadow(0 0 7px rgba(245,178,52,0.38))'
                     : 'drop-shadow(0 1.5px 3px rgba(10,4,2,0.85)) drop-shadow(0 0 1.5px rgba(10,4,2,0.6)) drop-shadow(0 0 7px rgba(239,68,68,0.35))'
                 }} 
-                className={`${isAscended ? 'text-[#d99b38] group-hover:text-[#fde68a]' : 'text-red-600 group-hover:text-red-400'} font-normal animate-occult-pulse text-[clamp(5.5px,0.9vw,8.5px)] whitespace-pre select-none p-2 overflow-visible group-hover:brightness-125 transition-[filter] duration-200`}
+                className={`${isAscended ? 'text-[#d99b38] group-hover:text-[#fde68a]' : 'text-red-600 group-hover:text-red-400'} font-normal animate-occult-pulse text-[8.5px] whitespace-pre select-none p-2 overflow-visible group-hover:brightness-125 transition-[filter] duration-200`}
               >
 {`          ▀█████████▄   ▄████████    ▄██████▄   ▄█  ███▄▄▄▄           ▄████████  ▄█     ███     ███    █▄     ▄████████  ▄█       
            ███    ███  ███    ███   ███    ███ ███  ███▀▀▀██▄        ███    ███ ███ ▀█████████▄ ███    ███   ███    ███ ███       
