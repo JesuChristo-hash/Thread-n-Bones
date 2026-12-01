@@ -71,44 +71,40 @@ export const buildStrikeTargets = (lane: number, sigils: string[]): number[] => 
   return baseTargets.filter(t => t >= 0 && t <= 3);
 };
 
-export const LEFT_FACING_CARD_NAMES = new Set([
-    'alpha',
-    'bullfrog',
-    'coyote',
-    'demon elk',
-    'elk',
-    'elk fawn',
-    'moose buck',
-    'mycelium',
-    'ouroboros',
-    'pronghorn',
-    'silkworm',
-    'warren',
-    'wolfcub',
-    'wolf cub',
-    'dromedary',
-    'elephant',
-    'hyena',
-    'iguana',
-    'maritimus',
-    'rhino',
-    'bat',
-    'dire wolf',
-    'direwolf',
-    'field mice',
-    'fieldmice',
-    'hodag',
-    'mole',
-    'lammergeier',
-    'experiment',
-  ]);
+export const RIGHT_FACING_CARD_NAMES = new Set<string>([
+  'alpha',
+  'demon elk',
+  'demonelk',
+  'elk fawn',
+  'elkfawn',
+  'elk',
+  'vertibrae',
+  'pronghorn',
+  'silkworm',
+  'chime',
+  'chime2',
+  'cat',
+  'anubis',
+  'experiment',
+  'amalgam',
+  'moose buck',
+  'moosebuck',
+  'wolverine',
+  'bullfrog',
+]);
+
+export const isRightFacingCard = (name?: string): boolean => {
+  if (!name) return false;
+  const norm = name.trim().toLowerCase().replace(/^elder\s+/, '');
+  const compact = norm.replace(/\s+/g, '');
+  if (norm.includes('experiment')) return true;
+  return RIGHT_FACING_CARD_NAMES.has(norm) || RIGHT_FACING_CARD_NAMES.has(compact);
+};
 
 export const isLeftFacingCard = (name?: string): boolean => {
   if (!name) return false;
-  const norm = name.trim().toLowerCase();
-  return LEFT_FACING_CARD_NAMES.has(norm) || LEFT_FACING_CARD_NAMES.has(norm.replace(/\s+/g, ''));
+  return !isRightFacingCard(name);
 };
-
 export const calculateGrade = (
   stats: RunStats,
   activeVows: VowId[] = []

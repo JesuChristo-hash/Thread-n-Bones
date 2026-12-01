@@ -551,39 +551,34 @@ function CardViewInner({
               fetchPriority={options?.isOpponent ? 'high' : 'auto'}
               className={`relative z-10 max-w-[92%] max-h-[92%] w-auto h-auto object-contain pointer-events-none select-none transition-transform drop-shadow-[0_0_1px_rgba(248,236,210,0.9)] drop-shadow-[0_0_4px_rgba(235,216,184,0.45)] ${
                 CARD_ART_OFFSETS[card.name] || ''
-              } ${(() => {
+              }`}
+              style={(() => {
                 const hasMovementCrest = Boolean(
                   card.sigils?.some(s => s === 'Sprinter' || s === 'Hefty' || s === 'Rampager')
                 );
-                
-                // Never flip in hand, deck inspection, or outside the combat lanes
-                if (!hasMovementCrest || options?.laneIndex === undefined) {
-                  return card.isMycologistCombined ? 'scale-110' : '';
-                }
-
                 const isLeftFacingBase = isLeftFacingCard(card.name);
-
-                // If sprintDir is unset (freshly played), default to natural facing unless dropped on its facing edge
-                const defaultDir = isLeftFacingBase
-                  ? (options.laneIndex === 0 ? 1 : -1)
-                  : (options.laneIndex === 3 ? -1 : 1);
-                const currentDir = card.sprintDir ?? defaultDir;
-
-                // Left-facing art mirrors when moving RIGHT (+1); right-facing art mirrors when moving LEFT (-1)
-                const shouldFlip = isLeftFacingBase ? currentDir === 1 : currentDir === -1;
-
-                if (shouldFlip) {
-                  return card.isMycologistCombined ? '-scale-x-110 scale-y-110' : '-scale-x-100';
+                let shouldFlip = false;
+                if (hasMovementCrest && options?.laneIndex !== undefined) {
+                  const defaultDir = isLeftFacingBase
+                    ? (options.laneIndex === 0 ? 1 : -1)
+                    : (options.laneIndex === 3 ? -1 : 1);
+                  const currentDir = card.sprintDir ?? defaultDir;
+                  shouldFlip = isLeftFacingBase ? currentDir === 1 : currentDir === -1;
                 }
-                return card.isMycologistCombined ? 'scale-110' : '';
-              })()}`}
-              style={{
-                imageRendering: 'pixelated',
-                filter: 'drop-shadow(0 2px 3px rgba(0,0,0,0.5))',
-                scale: isCardNamed(card.name, 'Caiman') && ((card as any).caimanPermHpGained || 0) >= 1
-                  ? String(1 + Math.min((card as any).caimanPermHpGained || 0, 6) * 0.1)
-                  : undefined,
-              }}
+                const baseScale = card.isMycologistCombined ? 1.1 : 1;
+                const caimanScale =
+                  isCardNamed(card.name, 'Caiman') && ((card as any).caimanPermHpGained || 0) >= 1
+                    ? 1 + Math.min((card as any).caimanPermHpGained || 0, 6) * 0.1
+                    : 1;
+                const totalScale = baseScale * caimanScale;
+                const sx = shouldFlip ? -totalScale : totalScale;
+                const sy = totalScale;
+                return {
+                  imageRendering: 'pixelated' as const,
+                  filter: 'drop-shadow(0 2px 3px rgba(0,0,0,0.5))',
+                  transform: sx !== 1 || sy !== 1 ? `scale(${sx}, ${sy})` : undefined,
+                };
+              })()}
               draggable={false}
               onError={(e) => {
                 const img = e.target as HTMLImageElement;
