@@ -11,7 +11,7 @@ const getStageScale = (): number => {
 import { RitualSlateButton, RitualReliquaryShell } from './BattleFlankUI';
 import { ShakyText } from './ShakyText';
 import { Layers as RbLayers, Menu as RbMenu } from 'lucide-react';
-import React from 'react';
+import React, { useState } from 'react';
 import type { CardDef, Tribe } from '../data/gameData';
 import { ALL_ITEMS , getCardDisplayName , getCardTribeLabel , getItemArtUrl } from '../data/gameData';
 import MapScreen from '../components/MapScreen';
@@ -26,6 +26,9 @@ export default function EventScreens({ ctx }: { ctx: {
   itemChoices: any[];
   masterDeck: any[];
   flockSheepList: any[];
+  flockUsedOptions?: string[];
+  flockSquirrelHealthBonus?: number;
+  flockScaleDebtBattles?: number;
   carvingTribes: any[];
   costChoices: any[];
   caveDrawnCards: any[];
@@ -120,6 +123,9 @@ export default function EventScreens({ ctx }: { ctx: {
     flockRepicksUsed,
     flockSelectedSheepId,
     flockSheepList,
+  flockUsedOptions = [],
+  flockSquirrelHealthBonus = 0,
+  flockScaleDebtBattles = 0,
     goobertOriginalSnapshot,
     goobertSelectedIdx,
     goobertStampedCard,
@@ -232,6 +238,7 @@ export default function EventScreens({ ctx }: { ctx: {
   };
   const [eventDrag, setEventDrag] = React.useState<EventDragState | null>(null);
   const [eventHold, setEventHold] = React.useState<EventHoldState | null>(null);
+  const [grimoireTab, setGrimoireTab] = React.useState<'vessels' | 'oaths'>('vessels');
   const eventDragRef = React.useRef<EventDragState | null>(null);
   const suppressNextClickRef = React.useRef<boolean>(false);
   const pendingDragRef = React.useRef<{
@@ -5760,13 +5767,47 @@ export default function EventScreens({ ctx }: { ctx: {
                     </h1>
                   </div>
 
-                  <RitualSlateButton
-                    label="RETURN"
-                    onClick={() => {
-                      setShowViewDeck(false);
-                      if (screen === 'VIEW_DECK') setScreen(previousScreen || 'DUEL');
-                    }}
-                  />
+                  {(() => {
+                    const activePacts = flockUsedOptions
+                      .map((id) => (FLOCK_OPTIONS as Record<string, any>)[id])
+                      .filter(Boolean);
+                    const totalOathCount = activePacts.length + (flockSquirrelHealthBonus > 0 ? 1 : 0);
+                    return (
+                      <div className="flex items-center gap-2.5">
+                        <div className="flex items-center bg-[#090605]/95 border border-[#5c4329]/75 p-0.5 rounded-[2px]">
+                          <button
+                            type="button"
+                            onClick={() => setGrimoireTab('vessels')}
+                            className={`px-3 py-1.5 text-[10px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.2em] rounded-[1px] cursor-pointer transition-colors ${
+                              grimoireTab === 'vessels'
+                                ? 'bg-[#2a1713] text-[#f5dfb6] border border-[#9e743b]/70 shadow-[inset_0_1px_0_rgba(240,206,138,0.18)]'
+                                : 'text-[#9c8463] hover:text-[#dcc295] border border-transparent'
+                            }`}
+                          >
+                            Vessels ({masterDeck.length})
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setGrimoireTab('oaths')}
+                            className={`px-3 py-1.5 text-[10px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.2em] rounded-[1px] cursor-pointer transition-colors ${
+                              grimoireTab === 'oaths'
+                                ? 'bg-[#2a1713] text-[#f5dfb6] border border-[#9e743b]/70 shadow-[inset_0_1px_0_rgba(240,206,138,0.18)]'
+                                : 'text-[#9c8463] hover:text-[#dcc295] border border-transparent'
+                            }`}
+                          >
+                            Oaths ({totalOathCount})
+                          </button>
+                        </div>
+                        <RitualSlateButton
+                          label="RETURN"
+                          onClick={() => {
+                            setShowViewDeck(false);
+                            if (screen === 'VIEW_DECK') setScreen(previousScreen || 'DUEL');
+                          }}
+                        />
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 {/* Engraved Tapered Brass-Crimson Rule */}
@@ -5778,7 +5819,82 @@ export default function EventScreens({ ctx }: { ctx: {
                   <div className="h-[1px] flex-1 bg-gradient-to-l from-[#9f773d]/20 via-[#9f773d]/65 to-[#b91c1c]/80" />
                 </div>
 
-                {/* Two-Column Split: Scrollable Deck Tray Left, Enlarged Specimen & Crests Right */}
+                {grimoireTab === 'oaths' ? (
+                  <div className="relative flex-1 min-h-0 flex flex-col bg-[#080505]/78 border border-[#4a3524]/75 shadow-[inset_0_4px_18px_rgba(0,0,0,0.95)] overflow-hidden">
+                    <span className="pointer-events-none absolute top-1 left-1 w-2.5 h-2.5 border-t border-l border-[#b08749]/60 z-10" />
+                    <span className="pointer-events-none absolute top-1 right-1 w-2.5 h-2.5 border-t border-r border-[#b08749]/60 z-10" />
+                    <span className="pointer-events-none absolute bottom-1 left-1 w-2.5 h-2.5 border-b border-l border-[#b08749]/60 z-10" />
+                    <span className="pointer-events-none absolute bottom-1 right-1 w-2.5 h-2.5 border-b border-r border-[#b08749]/60 z-10" />
+                    {(() => {
+                      const activePacts = flockUsedOptions
+                        .map((id) => (FLOCK_OPTIONS as Record<string, any>)[id])
+                        .filter(Boolean);
+                      const hasEntries = activePacts.length > 0 || flockSquirrelHealthBonus > 0;
+                      if (!hasEntries) {
+                        return (
+                          <div className="flex-1 flex flex-col items-center justify-center gap-1.5 text-center px-6">
+                            <div className="font-['Cinzel',_serif] italic text-sm text-[#9a8062]">
+                              No flock pacts sworn yet.
+                            </div>
+                            <div className="text-[11px] font-mono text-[#73614d]">
+                              Visit The Zealot&apos;s Flock to bind Blessings and Curses to this run.
+                            </div>
+                          </div>
+                        );
+                      }
+                      return (
+                        <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 flex flex-col gap-4">
+                          {flockScaleDebtBattles > 0 && (
+                            <div className="shrink-0 self-center px-3.5 py-1.5 rounded-[2px] bg-[#1a0909]/90 border border-[#8a2828]/70 font-['Cinzel',_serif] text-[10.5px] uppercase tracking-[0.2em] text-[#f0b4ac]">
+                              Active Debt: -2 Blood Gauge for {flockScaleDebtBattles} more {flockScaleDebtBattles === 1 ? 'battle' : 'battles'}
+                            </div>
+                          )}
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                            {flockSquirrelHealthBonus > 0 && (
+                              <div className="relative px-4 py-3 rounded-[2px] bg-[#0d0a07]/92 border border-[#6e532b]/70 flex flex-col items-center justify-center text-center overflow-hidden">
+                                <div className="pointer-events-none absolute inset-x-0 top-0 h-8 bg-[radial-gradient(ellipse_at_50%_0%,rgba(212,175,55,0.14)_0%,transparent_75%)]" />
+                                <div className="font-['Cinzel',_serif] text-[9.5px] font-bold uppercase tracking-[0.25em] text-[#e6c378] mb-1">
+                                  ◆ Lone Grey Sheep ◆
+                                </div>
+                                <div className="font-['Cinzel',_serif] text-xs text-[#f5e7cc] leading-snug">
+                                  +{flockSquirrelHealthBonus} Health to Squirrels
+                                </div>
+                              </div>
+                            )}
+                            {activePacts.map((pact: any, idx: number) => (
+                              <div
+                                key={pact.id || idx}
+                                className="relative grid grid-cols-1 sm:grid-cols-2 rounded-[2px] bg-[#0d0a08]/94 border border-[#5a422b]/80 overflow-hidden text-center"
+                              >
+                                <div className="relative px-3.5 py-2.5 flex flex-col items-center justify-center overflow-hidden">
+                                  <div className="pointer-events-none absolute inset-x-0 top-0 h-8 bg-[radial-gradient(ellipse_at_50%_0%,rgba(212,175,55,0.13)_0%,transparent_75%)]" />
+                                  <div className="font-['Cinzel',_serif] text-[9px] font-bold uppercase tracking-[0.24em] text-[#e6c378] mb-1">
+                                    ✦ Blessing ✦
+                                  </div>
+                                  <div className="font-['Cinzel',_serif] text-[11.5px] text-[#f5e7cc] leading-snug">
+                                    {pact.blessing}
+                                  </div>
+                                </div>
+                                {pact.curse && (
+                                  <div className="relative px-3.5 py-2.5 border-t sm:border-t-0 sm:border-l border-[#6b1f1f]/50 flex flex-col items-center justify-center overflow-hidden">
+                                    <div className="pointer-events-none absolute inset-x-0 top-0 h-8 bg-[radial-gradient(ellipse_at_50%_0%,rgba(165,24,24,0.22)_0%,transparent_75%)]" />
+                                    <div className="font-['Cinzel',_serif] text-[9px] font-bold uppercase tracking-[0.24em] text-[#e56b6b] mb-1">
+                                      ✧ Curse ✧
+                                    </div>
+                                    <div className="font-['Cinzel',_serif] text-[11.5px] text-[#f0ccc6] leading-snug">
+                                      {pact.curse}
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })()}
+                  </div>
+                ) : (
+                /* Two-Column Split: Scrollable Deck Tray Left, Enlarged Specimen & Crests Right */
                 <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
                   {/* Left Column: Recessed Carved-Obsidian Vessel Tray */}
                   <div className="relative lg:col-span-7 min-h-0 flex flex-col bg-[#080505]/78 border border-[#4a3524]/75 shadow-[inset_0_4px_18px_rgba(0,0,0,0.95)] overflow-hidden">
@@ -5917,6 +6033,7 @@ export default function EventScreens({ ctx }: { ctx: {
                     )}
                   </div>
                 </div>
+                )}
               </div>
             </RitualReliquaryShell>
           </div>

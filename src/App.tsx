@@ -856,6 +856,12 @@ export default function App() {
     | 'touch_of_death_brittle'
     | 'two_squirrels_locked_draw'
     | 'blood_gauge_hand_penalty'
+    | 'airborne_waterborne'
+    | 'glass_cannon'
+    | 'goaded_bulk'
+    | 'extra_draw_scale_penalty'
+    | 'unkillable_strip_relics'
+    | 'worthy_squirrels_no_free_squirrel'
     | 'grey_sheep_squirrels';
 
   interface FlockOptionDef {
@@ -896,6 +902,36 @@ export default function App() {
       blessing: 'Start each battle with +2 on the Blood Gauge',
       curse: 'Your starting hand is reduced by 1.',
     },
+    airborne_waterborne: {
+      id: 'airborne_waterborne',
+      blessing: 'All cards in your current deck gain Airborne',
+      curse: 'All cards in your current deck gain Waterborne.',
+    },
+    glass_cannon: {
+      id: 'glass_cannon',
+      blessing: 'All cards in your current deck gain +2 Attack',
+      curse: 'All cards in your current deck lose 2 Health (min 1).',
+    },
+    goaded_bulk: {
+      id: 'goaded_bulk',
+      blessing: 'All cards in your current deck gain +1 Attack and +2 Health',
+      curse: 'Add 2 Trade Pelts to your deck.',
+    },
+    extra_draw_scale_penalty: {
+      id: 'extra_draw_scale_penalty',
+      blessing: 'Start each battle with +1 extra card in hand',
+      curse: 'Start each battle with -2 on the Blood Gauge.',
+    },
+    unkillable_strip_relics: {
+      id: 'unkillable_strip_relics',
+      blessing: '2 random cards in your deck gain Unkillable',
+      curse: 'Destroy all Relics and lose all Overkill Blood.',
+    },
+    worthy_squirrels_no_free_squirrel: {
+      id: 'worthy_squirrels_no_free_squirrel',
+      blessing: 'Your Squirrels gain Worthy Sacrifice',
+      curse: 'Start each battle without a free Squirrel in hand.',
+    },
     grey_sheep_squirrels: {
       id: 'grey_sheep_squirrels',
       blessing: '+3 Health to Squirrels',
@@ -927,6 +963,10 @@ export default function App() {
   const [flockStartingScaleBonus, setFlockStartingScaleBonus] = useState<boolean>(false);
   const [flockHandPenalty, setFlockHandPenalty] = useState<boolean>(false);
   const [flockSquirrelHealthBonus, setFlockSquirrelHealthBonus] = useState<number>(0);
+  const [flockExtraOpeningCard, setFlockExtraOpeningCard] = useState<boolean>(false);
+  const [flockStartingScalePenalty, setFlockStartingScalePenalty] = useState<boolean>(false);
+  const [flockWorthySquirrels, setFlockWorthySquirrels] = useState<boolean>(false);
+  const [flockNoStartingSquirrel, setFlockNoStartingSquirrel] = useState<boolean>(false);
 
   const flockDisappearingRelicsRef = useRef<boolean>(false);
   const flockBoneDrainRef = useRef<boolean>(false);
@@ -936,6 +976,10 @@ export default function App() {
   const flockStartingScaleBonusRef = useRef<boolean>(false);
   const flockHandPenaltyRef = useRef<boolean>(false);
   const flockSquirrelHealthBonusRef = useRef<number>(0);
+  const flockExtraOpeningCardRef = useRef<boolean>(false);
+  const flockStartingScalePenaltyRef = useRef<boolean>(false);
+  const flockWorthySquirrelsRef = useRef<boolean>(false);
+  const flockNoStartingSquirrelRef = useRef<boolean>(false);
 
   useEffect(() => { flockDisappearingRelicsRef.current = flockDisappearingRelics; }, [flockDisappearingRelics]);
   useEffect(() => { flockBoneDrainRef.current = flockBoneDrain; }, [flockBoneDrain]);
@@ -945,6 +989,10 @@ export default function App() {
   useEffect(() => { flockStartingScaleBonusRef.current = flockStartingScaleBonus; }, [flockStartingScaleBonus]);
   useEffect(() => { flockHandPenaltyRef.current = flockHandPenalty; }, [flockHandPenalty]);
   useEffect(() => { flockSquirrelHealthBonusRef.current = flockSquirrelHealthBonus; }, [flockSquirrelHealthBonus]);
+  useEffect(() => { flockExtraOpeningCardRef.current = flockExtraOpeningCard; }, [flockExtraOpeningCard]);
+  useEffect(() => { flockStartingScalePenaltyRef.current = flockStartingScalePenalty; }, [flockStartingScalePenalty]);
+  useEffect(() => { flockWorthySquirrelsRef.current = flockWorthySquirrels; }, [flockWorthySquirrels]);
+  useEffect(() => { flockNoStartingSquirrelRef.current = flockNoStartingSquirrel; }, [flockNoStartingSquirrel]);
 
   const [flockSheepList, setFlockSheepList] = useState<FlockSheepEntity[]>([]);
   const [flockSelectedSheepId, setFlockSelectedSheepId] = useState<number | null>(null);
@@ -1269,6 +1317,10 @@ export default function App() {
     flockStartingScaleBonus?: boolean;
     flockHandPenalty?: boolean;
     flockSquirrelHealthBonus?: number;
+    flockExtraOpeningCard?: boolean;
+    flockStartingScalePenalty?: boolean;
+    flockWorthySquirrels?: boolean;
+    flockNoStartingSquirrel?: boolean;
     savedAt: number;
   }
 
@@ -1333,6 +1385,10 @@ export default function App() {
           flockStartingScaleBonus,
           flockHandPenalty,
           flockSquirrelHealthBonus,
+      flockExtraOpeningCard,
+      flockStartingScalePenalty,
+      flockWorthySquirrels,
+      flockNoStartingSquirrel,
           savedAt: Date.now(),
         };
         localStorage.setItem(RUN_SAVE_KEY, JSON.stringify(payload));
@@ -1341,7 +1397,7 @@ export default function App() {
         console.warn("Auto-save failed:", e);
       }
     }
-  }, [masterDeck, items, totalOverkillDamage, highestOverkill, stage, level, duelsCompleted, totemPieces, activeTotem, currentStageName, startingBones, ouroborosBuffs, catSacrifices, runStats, permanentScaleDebuff, consecutiveOneTurnWins, otkCooldown, actMap, runSeed, activeVows, isCampfireSafe, flockUsedOptions, flockDisappearingRelics, flockBoneDrain, flockScaleDebtBattles, flockExtraSquirrel, flockNoSquirrelTurns, flockStartingScaleBonus, flockHandPenalty, flockSquirrelHealthBonus, screen]);
+  }, [masterDeck, items, totalOverkillDamage, highestOverkill, stage, level, duelsCompleted, totemPieces, activeTotem, currentStageName, startingBones, ouroborosBuffs, catSacrifices, runStats, permanentScaleDebuff, consecutiveOneTurnWins, otkCooldown, actMap, runSeed, activeVows, isCampfireSafe, flockUsedOptions, flockDisappearingRelics, flockBoneDrain, flockScaleDebtBattles, flockExtraSquirrel, flockNoSquirrelTurns, flockStartingScaleBonus, flockHandPenalty, flockSquirrelHealthBonus, flockExtraOpeningCard, flockStartingScalePenalty, flockWorthySquirrels, flockNoStartingSquirrel, screen]);
 
   // --- Item Restock & Blood Bank Pricing ---
   const ITEM_COSTS: Record<ItemId, number> = {
@@ -2024,6 +2080,14 @@ export default function App() {
     flockHandPenaltyRef.current = false;
     setFlockSquirrelHealthBonus(0);
     flockSquirrelHealthBonusRef.current = 0;
+    setFlockExtraOpeningCard(false);
+    flockExtraOpeningCardRef.current = false;
+    setFlockStartingScalePenalty(false);
+    flockStartingScalePenaltyRef.current = false;
+    setFlockWorthySquirrels(false);
+    flockWorthySquirrelsRef.current = false;
+    setFlockNoStartingSquirrel(false);
+    flockNoStartingSquirrelRef.current = false;
     setFlockSheepList([]);
     setFlockSelectedSheepId(null);
     setFlockRepicksUsed(0);
@@ -2219,6 +2283,11 @@ export default function App() {
       if (flockSquirrelHealthBonusRef.current > 0) {
         card.health = (card.health || 1) + flockSquirrelHealthBonusRef.current;
       }
+      if (flockWorthySquirrelsRef.current) {
+        const sigs = [...(card.sigils || [])];
+        if (!sigs.includes('Worthy Sacrifice')) sigs.push('Worthy Sacrifice');
+        card.sigils = sigs;
+      }
       if (isAcornActive) {
         card.attack = (card.attack || 0) + 1;
         card.health = (card.health || 0) + 1;
@@ -2231,6 +2300,11 @@ export default function App() {
         card = applyPlayerTotem(cloneCard(TOKEN_SQUIRREL, ouroborosBuffs), activeTotem);
         if (flockSquirrelHealthBonusRef.current > 0) {
           card.health = (card.health || 1) + flockSquirrelHealthBonusRef.current;
+        }
+        if (flockWorthySquirrelsRef.current) {
+          const sigs = [...(card.sigils || [])];
+          if (!sigs.includes('Worthy Sacrifice')) sigs.push('Worthy Sacrifice');
+          card.sigils = sigs;
         }
         if (isAcornActive) {
           card.attack = (card.attack || 0) + 1;
@@ -6325,6 +6399,14 @@ export default function App() {
       flockHandPenaltyRef.current = Boolean(data.flockHandPenalty);
       setFlockSquirrelHealthBonus(data.flockSquirrelHealthBonus ?? 0);
       flockSquirrelHealthBonusRef.current = data.flockSquirrelHealthBonus ?? 0;
+      setFlockExtraOpeningCard(Boolean(data.flockExtraOpeningCard));
+      flockExtraOpeningCardRef.current = Boolean(data.flockExtraOpeningCard);
+      setFlockStartingScalePenalty(Boolean(data.flockStartingScalePenalty));
+      flockStartingScalePenaltyRef.current = Boolean(data.flockStartingScalePenalty);
+      setFlockWorthySquirrels(Boolean(data.flockWorthySquirrels));
+      flockWorthySquirrelsRef.current = Boolean(data.flockWorthySquirrels);
+      setFlockNoStartingSquirrel(Boolean(data.flockNoStartingSquirrel));
+      flockNoStartingSquirrelRef.current = Boolean(data.flockNoStartingSquirrel);
       const inferredBossesDefeated = data.runStats?.bossesDefeated ?? Math.max(0, restoredStage - 1);
 
       setMasterDeck(data.masterDeck);
@@ -6445,7 +6527,7 @@ export default function App() {
         `The Zealot's debt drags the Blood Gauge down by -2 (${nextDebtBattles} battle${nextDebtBattles === 1 ? '' : 's'} remaining).`
       );
     }
-    const flockBonusThisDuel = flockStartingScaleBonusRef.current ? 2 : 0;
+    const flockBonusThisDuel = (flockStartingScaleBonusRef.current ? 2 : 0) - (flockStartingScalePenaltyRef.current ? 2 : 0);
     setScale(-permanentScaleDebuff - vowScaleDebt - flockDebtThisDuel + flockBonusThisDuel);
     setFlockSquirrelLockDraws(flockNoSquirrelTurnsRef.current ? 2 : 0);
     setBattleWonAction(null);
@@ -7011,9 +7093,14 @@ export default function App() {
       if (flockSquirrelHealthBonusRef.current > 0) {
         sq.health = (sq.health || 1) + flockSquirrelHealthBonusRef.current;
       }
+      if (flockWorthySquirrelsRef.current) {
+        const sigs = [...(sq.sigils || [])];
+        if (!sigs.includes('Worthy Sacrifice')) sigs.push('Worthy Sacrifice');
+        sq.sigils = sigs;
+      }
       return sq;
     };
-    const initialHand: CardDef[] = [makeDuelSquirrel()];
+    const initialHand: CardDef[] = flockNoStartingSquirrelRef.current ? [] : [makeDuelSquirrel()];
     if (flockExtraSquirrelRef.current) {
       initialHand.push(makeDuelSquirrel());
     }
@@ -7040,7 +7127,7 @@ export default function App() {
 
     const targetOpeningHandSize = Math.max(
       1,
-      4 + (flockExtraSquirrelRef.current ? 1 : 0) - (flockHandPenaltyRef.current ? 1 : 0)
+      4 + (flockExtraSquirrelRef.current ? 1 : 0) + (flockExtraOpeningCardRef.current ? 1 : 0) - (flockHandPenaltyRef.current ? 1 : 0) - (flockNoStartingSquirrelRef.current ? 1 : 0)
     );
     while (initialHand.length < targetOpeningHandSize && shuffledDeck.length > 0) {
       initialHand.push(transformAmorphous(shuffledDeck.pop()!, duelRng));
@@ -7770,6 +7857,12 @@ export default function App() {
       'touch_of_death_brittle',
       'two_squirrels_locked_draw',
       'blood_gauge_hand_penalty',
+      'airborne_waterborne',
+      'glass_cannon',
+      'goaded_bulk',
+      'extra_draw_scale_penalty',
+      'unkillable_strip_relics',
+      'worthy_squirrels_no_free_squirrel',
     ];
     const remainingBlack = allBlackIds.filter(id => !flockUsedOptions.includes(id));
     const useGreySheep = isCampfireSafe || remainingBlack.length === 0;
@@ -7923,6 +8016,71 @@ export default function App() {
       flockHandPenaltyRef.current = true;
       setFlockHandPenalty(true);
       msg = 'Each battle begins at +2 on the Blood Gauge, but your starting hand is reduced by 1.';
+    } else if (optId === 'airborne_waterborne') {
+      nextDeck = masterDeck.map(c => {
+        const sigs = [...(c.sigils || [])];
+        if (!sigs.includes('Airborne')) sigs.push('Airborne');
+        if (!sigs.includes('Waterborne')) sigs.push('Waterborne');
+        return { ...c, sigils: sigs };
+      });
+      setMasterDeck(nextDeck);
+      masterDeckRef.current = nextDeck;
+      msg = 'Every creature in your deck takes wing with Airborne—and slips beneath the surface with Waterborne.';
+    } else if (optId === 'glass_cannon') {
+      nextDeck = masterDeck.map(c => ({
+        ...c,
+        attack: (c.attack || 0) + 2,
+        health: Math.max(1, (c.health || 1) - 2),
+      }));
+      setMasterDeck(nextDeck);
+      masterDeckRef.current = nextDeck;
+      msg = 'Every creature in your deck sharpens by +2 Attack, but loses 2 Health (minimum 1).';
+    } else if (optId === 'goaded_bulk') {
+      const peltTemplate = (Object.values(MAIN_DECK_POOL) as CardDef[]).find(c => c.name === 'Trade Pelt');
+      const boosted = masterDeck.map(c => ({
+        ...c,
+        attack: (c.attack || 0) + 1,
+        health: (c.health || 1) + 2,
+      }));
+      const pelts = peltTemplate
+        ? [cloneCard(peltTemplate, ouroborosBuffs), cloneCard(peltTemplate, ouroborosBuffs)]
+        : [];
+      nextDeck = [...boosted, ...pelts];
+      setMasterDeck(nextDeck);
+      masterDeckRef.current = nextDeck;
+      msg = 'Your creatures gain +1 Attack and +2 Health, while 2 Trade Pelts weigh down your deck.';
+    } else if (optId === 'extra_draw_scale_penalty') {
+      flockExtraOpeningCardRef.current = true;
+      setFlockExtraOpeningCard(true);
+      flockStartingScalePenaltyRef.current = true;
+      setFlockStartingScalePenalty(true);
+      msg = 'Each battle begins with +1 extra card in hand, but the Blood Gauge starts at -2.';
+    } else if (optId === 'unkillable_strip_relics') {
+      const eligibleIndices = masterDeck.map((c, idx) => ((c.sigils || []).includes('Unkillable') ? -1 : idx)).filter(idx => idx >= 0);
+      const poolIndices = eligibleIndices.length > 0 ? eligibleIndices : masterDeck.map((_, idx) => idx);
+      const chosen = new Set<number>();
+      const working = [...poolIndices];
+      while (chosen.size < Math.min(2, working.length)) {
+        const pickIdx = Math.floor(Math.random() * working.length);
+        chosen.add(working.splice(pickIdx, 1)[0]);
+      }
+      nextDeck = masterDeck.map((c, idx) => {
+        if (!chosen.has(idx)) return c;
+        const sigs = [...(c.sigils || [])];
+        if (!sigs.includes('Unkillable')) sigs.push('Unkillable');
+        return { ...c, sigils: sigs };
+      });
+      setMasterDeck(nextDeck);
+      masterDeckRef.current = nextDeck;
+      setItems([null, null, null]);
+      setTotalOverkillDamage(0);
+      msg = 'Two creatures in your deck become Unkillable, but your Relics shatter and your Overkill Blood drains dry.';
+    } else if (optId === 'worthy_squirrels_no_free_squirrel') {
+      flockWorthySquirrelsRef.current = true;
+      setFlockWorthySquirrels(true);
+      flockNoStartingSquirrelRef.current = true;
+      setFlockNoStartingSquirrel(true);
+      msg = 'Your Squirrels now bear Worthy Sacrifice, but you no longer start battles with a free Squirrel in hand.';
     }
 
     triggerSfx('sacrifice');
@@ -9207,6 +9365,9 @@ export default function App() {
               executeDraftTrade,
               finalizeDraft,
               flockPendingRemovals,
+              flockUsedOptions,
+              flockSquirrelHealthBonus,
+              flockScaleDebtBattles,
               flockRemovalSelectedIds,
               flockRepicksUsed,
               flockSelectedSheepId,
@@ -11377,6 +11538,11 @@ export default function App() {
                     if (flockSquirrelHealthBonusRef.current > 0) {
                       card.health = (card.health || 1) + flockSquirrelHealthBonusRef.current;
                     }
+                    if (flockWorthySquirrelsRef.current) {
+                      const sigs = [...(card.sigils || [])];
+                      if (!sigs.includes('Worthy Sacrifice')) sigs.push('Worthy Sacrifice');
+                      card.sigils = sigs;
+                    }
                     if (isAcornActive) {
                       card.attack = (card.attack || 0) + 1;
                       card.health = (card.health || 0) + 1;
@@ -11410,6 +11576,11 @@ export default function App() {
                       const pity = applyPlayerTotem(cloneCard(TOKEN_SQUIRREL, ouroborosBuffs), activeTotem);
                       if (flockSquirrelHealthBonusRef.current > 0) {
                         pity.health = (pity.health || 1) + flockSquirrelHealthBonusRef.current;
+                      }
+                      if (flockWorthySquirrelsRef.current) {
+                        const sigs = [...(pity.sigils || [])];
+                        if (!sigs.includes('Worthy Sacrifice')) sigs.push('Worthy Sacrifice');
+                        pity.sigils = sigs;
                       }
                       if (isAcornActive) {
                         pity.attack = (pity.attack || 0) + 1;
