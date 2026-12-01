@@ -878,6 +878,12 @@ export default function App() {
     | 'extra_draw_scale_penalty'
     | 'unkillable_strip_relics'
     | 'worthy_squirrels_no_free_squirrel'
+    | 'mild_starting_bones'
+    | 'mild_hardy_squirrels'
+    | 'mild_sharpen_claws'
+    | 'mild_thick_hide'
+    | 'mild_barbed_pact'
+    | 'mild_digger_tithe'
     | 'grey_sheep_squirrels';
 
   interface FlockOptionDef {
@@ -947,6 +953,36 @@ export default function App() {
       id: 'worthy_squirrels_no_free_squirrel',
       blessing: 'Your Squirrels gain Worthy Sacrifice',
       curse: 'Start each battle without a free Squirrel in hand.',
+    },
+    mild_starting_bones: {
+      id: 'mild_starting_bones',
+      blessing: 'Gain +2 starting Bones',
+      curse: 'Your next battle begins with -2 on the Blood Gauge.',
+    },
+    mild_hardy_squirrels: {
+      id: 'mild_hardy_squirrels',
+      blessing: '+1 Health to Squirrels for the rest of the run',
+      curse: 'Lose all Overkill Blood.',
+    },
+    mild_sharpen_claws: {
+      id: 'mild_sharpen_claws',
+      blessing: '2 random creatures in your deck gain +1 Attack',
+      curse: '2 random creatures in your deck lose 1 Health (min 1).',
+    },
+    mild_thick_hide: {
+      id: 'mild_thick_hide',
+      blessing: '2 random creatures in your deck gain +2 Health',
+      curse: '1 random creature in your deck loses 1 Attack (min 0).',
+    },
+    mild_barbed_pact: {
+      id: 'mild_barbed_pact',
+      blessing: '2 random creatures in your deck gain Barbed Hide',
+      curse: 'Those 2 creatures lose 1 Health (min 1).',
+    },
+    mild_digger_tithe: {
+      id: 'mild_digger_tithe',
+      blessing: '2 random creatures in your deck gain Grave Digger',
+      curse: 'Lose 1 random Relic (if you hold any).',
     },
     grey_sheep_squirrels: {
       id: 'grey_sheep_squirrels',
@@ -1350,6 +1386,35 @@ export default function App() {
       return false;
     }
   });
+
+  const recoverStrandedMap = (
+    map: ActMapData,
+    deckSize: number,
+    mapOpts: { seed?: string; allEliteRow2?: boolean; forcedHand?: boolean }
+  ): ActMapData => {
+    if (map.completedBoss) return map;
+    const currNode = map.nodes.find(n => n.id === map.currentNodeId);
+    if (currNode && currNode.nextIds.length > 0) return map;
+    const preMap = preDuelMapRef.current;
+    if (preMap && preMap.act === map.act) {
+      const preNode = preMap.nodes.find(n => n.id === preMap.currentNodeId);
+      if (preNode && preNode.nextIds.length > 0) return preMap;
+    }
+    const visited = [...(map.visitedNodeIds || [])].reverse();
+    for (const id of visited) {
+      if (id === map.currentNodeId) continue;
+      const candidate = map.nodes.find(n => n.id === id);
+      if (candidate && candidate.nextIds.length > 0) {
+        return {
+          ...map,
+          currentNodeId: candidate.id,
+          visitedNodeIds: (map.visitedNodeIds || []).filter(v => v !== map.currentNodeId),
+        };
+      }
+    }
+    const safeAct = Math.max(1, Math.min(4, map.act || 1));
+    return generateActMap(safeAct, getBossForAct(safeAct, mapOpts.seed), deckSize, mapOpts);
+  };
 
   const clearRunSave = () => {
     preDuelMapRef.current = null;
@@ -2058,6 +2123,9 @@ export default function App() {
     setBossTotem(null);
     setActiveTotem({ head: null, body: null });
     setTotemPieces([]);
+    setActMap(null);
+    actMapRef.current = null;
+    preDuelMapRef.current = null;
     setTurnNumber(1);
     resetArterialShunt();
     setIsLossSequenceActive(false);
@@ -6555,13 +6623,23 @@ export default function App() {
       activeVowsRef.current = restoredVows;
 
       const restoredAct = Math.max(1, Math.min(4, data.stage ?? 1));
-      const restoredMap =
+      const restoredMapOpts = {
+        seed: restoredSeed || undefined,
+        allEliteRow2: restoredVows.includes('all_elite_row2'),
+        forcedHand: restoredVows.includes('forced_hand'),
+      };
+      const rawRestoredMap =
         data.actMap ||
-        generateActMap(restoredAct, getBossForAct(restoredAct, restoredSeed), data.masterDeck?.length, {
-          seed: restoredSeed,
-          allEliteRow2: restoredVows.includes('all_elite_row2'),
-        });
+        generateActMap(restoredAct, getBossForAct(restoredAct, restoredSeed), data.masterDeck?.length, restoredMapOpts);
       preDuelMapRef.current = null;
+      const restoredMap = rawRestoredMap.completedBoss
+        ? generateActMap(
+            Math.min(4, rawRestoredMap.act + 1),
+            getBossForAct(Math.min(4, rawRestoredMap.act + 1), restoredMapOpts.seed),
+            data.masterDeck?.length || 5,
+            restoredMapOpts
+          )
+        : recoverStrandedMap(rawRestoredMap, data.masterDeck?.length || 5, restoredMapOpts);
       setActMap(restoredMap);
       actMapRef.current = restoredMap;
       setCurrentStageName(restoredMap.actTitle);
@@ -7576,6 +7654,12 @@ export default function App() {
       return;
     }
 
+    const safeMap = recoverStrandedMap(currMap, currentDeckSize, mapOpts);
+    if (safeMap !== currMap) {
+      setActMap(safeMap);
+      actMapRef.current = safeMap;
+      setCurrentStageName(safeMap.actTitle);
+    }
     setScreen('EVENT_CROSSROADS');
   };
 
@@ -7966,6 +8050,12 @@ export default function App() {
       'extra_draw_scale_penalty',
       'unkillable_strip_relics',
       'worthy_squirrels_no_free_squirrel',
+      'mild_starting_bones',
+      'mild_hardy_squirrels',
+      'mild_sharpen_claws',
+      'mild_thick_hide',
+      'mild_barbed_pact',
+      'mild_digger_tithe',
     ];
     const remainingBlack = allBlackIds.filter(id => !flockUsedOptions.includes(id));
     const useGreySheep = isCampfireSafe || remainingBlack.length === 0;
@@ -8184,6 +8274,95 @@ export default function App() {
       flockNoStartingSquirrelRef.current = true;
       setFlockNoStartingSquirrel(true);
       msg = 'Your Squirrels now bear Worthy Sacrifice, but you no longer start battles with a free Squirrel in hand.';
+    } else if (optId === 'mild_starting_bones') {
+      const nextBones = (startingBonesRef.current ?? startingBones) + 2;
+      startingBonesRef.current = nextBones;
+      setStartingBones(nextBones);
+      const nextDebt = flockScaleDebtBattlesRef.current + 1;
+      flockScaleDebtBattlesRef.current = nextDebt;
+      setFlockScaleDebtBattles(nextDebt);
+      msg = 'You gain +2 starting Bones, but your next battle begins at -2 on the Blood Gauge.';
+    } else if (optId === 'mild_hardy_squirrels') {
+      const nextBonus = flockSquirrelHealthBonusRef.current + 1;
+      flockSquirrelHealthBonusRef.current = nextBonus;
+      setFlockSquirrelHealthBonus(nextBonus);
+      const lostBlood = totalOverkillDamage || 0;
+      setTotalOverkillDamage(0);
+      msg = `Your Squirrels gain +1 Health for the rest of the run${lostBlood > 0 ? `, draining all ${lostBlood} oz of your Overkill Blood.` : '.'}`;
+    } else if (optId === 'mild_sharpen_claws') {
+      const pickRandomIndices = (count: number) => {
+        const pool = masterDeck.map((_, idx) => idx);
+        const out = new Set<number>();
+        while (out.size < Math.min(count, pool.length)) {
+          out.add(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+        }
+        return out;
+      };
+      const buffed = pickRandomIndices(2);
+      const drained = pickRandomIndices(2);
+      nextDeck = masterDeck.map((c, idx) => ({
+        ...c,
+        attack: (c.attack || 0) + (buffed.has(idx) ? 1 : 0),
+        health: drained.has(idx) ? Math.max(1, (c.health || 1) - 1) : (c.health || 1),
+      }));
+      setMasterDeck(nextDeck);
+      masterDeckRef.current = nextDeck;
+      msg = 'Two creatures in your deck gain +1 Attack, while two lose 1 Health (min 1).';
+    } else if (optId === 'mild_thick_hide') {
+      const poolA = masterDeck.map((_, idx) => idx);
+      const buffed = new Set<number>();
+      while (buffed.size < Math.min(2, poolA.length)) {
+        buffed.add(poolA.splice(Math.floor(Math.random() * poolA.length), 1)[0]);
+      }
+      const attackPool = masterDeck.map((c, idx) => ((c.attack || 0) > 0 ? idx : -1)).filter(idx => idx >= 0);
+      const dulledIdx = attackPool.length > 0 ? attackPool[Math.floor(Math.random() * attackPool.length)] : -1;
+      nextDeck = masterDeck.map((c, idx) => ({
+        ...c,
+        health: (c.health || 1) + (buffed.has(idx) ? 2 : 0),
+        attack: idx === dulledIdx ? Math.max(0, (c.attack || 0) - 1) : (c.attack || 0),
+      }));
+      setMasterDeck(nextDeck);
+      masterDeckRef.current = nextDeck;
+      msg = 'Two creatures in your deck gain +2 Health, while one loses 1 Attack (min 0).';
+    } else if (optId === 'mild_barbed_pact') {
+      const eligible = masterDeck.map((c, idx) => (!(c.sigils || []).includes('Sharp Quills') ? idx : -1)).filter(idx => idx >= 0);
+      const pool = eligible.length > 0 ? [...eligible] : masterDeck.map((_, idx) => idx);
+      const chosen = new Set<number>();
+      while (chosen.size < Math.min(2, pool.length)) {
+        chosen.add(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+      }
+      nextDeck = masterDeck.map((c, idx) => {
+        if (!chosen.has(idx)) return c;
+        const sigs = [...(c.sigils || [])];
+        if (!sigs.includes('Sharp Quills')) sigs.push('Sharp Quills');
+        return { ...c, health: Math.max(1, (c.health || 1) - 1), sigils: sigs };
+      });
+      setMasterDeck(nextDeck);
+      masterDeckRef.current = nextDeck;
+      msg = 'Two creatures in your deck gain Barbed Hide, each paying 1 Health (min 1).';
+    } else if (optId === 'mild_digger_tithe') {
+      const eligible = masterDeck.map((c, idx) => (!(c.sigils || []).includes('Bone Digger') ? idx : -1)).filter(idx => idx >= 0);
+      const pool = eligible.length > 0 ? [...eligible] : masterDeck.map((_, idx) => idx);
+      const chosen = new Set<number>();
+      while (chosen.size < Math.min(2, pool.length)) {
+        chosen.add(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+      }
+      nextDeck = masterDeck.map((c, idx) => {
+        if (!chosen.has(idx)) return c;
+        const sigs = [...(c.sigils || [])];
+        if (!sigs.includes('Bone Digger')) sigs.push('Bone Digger');
+        return { ...c, sigils: sigs };
+      });
+      setMasterDeck(nextDeck);
+      masterDeckRef.current = nextDeck;
+      const heldSlots = items.map((it, idx) => (it ? idx : -1)).filter(idx => idx >= 0);
+      let lostRelic = false;
+      if (heldSlots.length > 0) {
+        const dropSlot = heldSlots[Math.floor(Math.random() * heldSlots.length)];
+        setItems(prev => prev.map((it, idx) => (idx === dropSlot ? null : it)));
+        lostRelic = true;
+      }
+      msg = `Two creatures in your deck gain Grave Digger${lostRelic ? ', and one of your Relics crumbles to dust.' : '.'}`;
     }
 
     triggerSfx('sacrifice');

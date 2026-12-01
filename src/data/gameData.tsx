@@ -139,6 +139,7 @@ const CARD_ART_SLUG_ALIASES: Record<string, string> = {
   pelt: 'pelt',
   harepelt: 'pelt',
   gnu: 'hoovedskeleton',
+  chime: 'chime1',
 };
 
 const ASSET_SESSION_VERSION = Date.now();
