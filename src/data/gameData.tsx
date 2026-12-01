@@ -138,6 +138,7 @@ const CARD_ART_SLUG_ALIASES: Record<string, string> = {
   tradepelt: 'pelt',
   pelt: 'pelt',
   harepelt: 'pelt',
+  gnu: 'hoovedskeleton',
 };
 
 const ASSET_SESSION_VERSION = Date.now();
@@ -613,6 +614,9 @@ export const MAIN_DECK_POOL: CardDef[] = [
   { name: "Maritimus", class: "No Class", attack: 4, health: 3, cost: 3, emoji: "🐻‍❄️", sigils: ["Waterborne", "Bloodlust"] },
   { name: "Elephant", class: "No Class", attack: 4, health: 8, cost: 4, emoji: "🐘", sigils: ["Trample"] },
   { name: "Hyena", class: "Canine", attack: 3, health: 3, boneCost: 6, emoji: "🐕", sigils: ["Scavenger", "Bloodlust"] },
+  { name: "Eagle", class: "Avian", attack: 2, health: 2, cost: 2, emoji: "🦅", sigils: ["Airborne"] },
+  { name: "Swan", class: "Avian", attack: 1, health: 3, cost: 1, emoji: "🦢", sigils: ["Waterborne", "Airborne"] },
+  { name: "Gnu", class: "Hooved", attack: 2, health: 3, boneCost: 5, emoji: "🐃", sigils: ["Hefty", "Bone King"] },
   { name: "Experiment", class: "Avian", extraClasses: ["Vermin"], attack: 0, health: 1, cost: 1, emoji: "🧪", sigils: ["Many Lives"] }
 ];
 

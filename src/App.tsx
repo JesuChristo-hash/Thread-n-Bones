@@ -2455,10 +2455,10 @@ export default function App() {
         return;
       }
 
-      const hasWorthySacrifice = existingCard.sigils.includes('Worthy Sacrifice');
-      const isWorthyToken = (existingCard.name === 'Chime' || existingCard.name === 'Dam') && hasWorthySacrifice;
+      const hasSacrificeOverride =
+        existingCard.sigils.includes('Worthy Sacrifice') || existingCard.sigils.includes('Many Lives');
 
-      if (existingCard.unsacrificable && !isWorthyToken) {
+      if (existingCard.unsacrificable && !hasSacrificeOverride) {
         addLog(`${getCardDisplayName(existingCard.name)} cannot be sacrificed.`);
         return;
       }
@@ -2838,8 +2838,8 @@ export default function App() {
 
   const isBoardCardSacrificable = useCallback((c: CardDef | null, sacrificedIds: string[]): boolean => {
     if (!c) return false;
-    const isWorthyToken = (c.name === 'Chime' || c.name === 'Dam') && c.sigils.includes('Worthy Sacrifice');
-    if (c.unsacrificable && !isWorthyToken) return false;
+    const hasSacrificeOverride = c.sigils.includes('Worthy Sacrifice') || c.sigils.includes('Many Lives');
+    if (c.unsacrificable && !hasSacrificeOverride) return false;
     const key = c.id || c.name || '';
     if (key && sacrificedIds.includes(key)) return false;
     return true;
@@ -11071,7 +11071,11 @@ export default function App() {
                                  const isSigilJitterThisLane = jitteringCard?.isPlayer === false && jitteringCard?.lane === idx;
                                  const isDefendingThisLane = activeDefendingLane?.isPlayer === false && activeDefendingLane?.lane === idx;
                                  const isZeroPowerThisLane = zeroPowerShakingCard?.isPlayer === false && zeroPowerShakingCard?.lane === idx;
-                                 const isMovingThisLane = Boolean(card?.id && lateralMovements[card.id] !== undefined);
+                                 const movingDeltaThisLane = card?.id ? lateralMovements[card.id] : undefined;
+                                 const isMovingThisLane = movingDeltaThisLane !== undefined;
+                                 const movingLaneZ = movingDeltaThisLane !== undefined
+                                   ? (movingDeltaThisLane > 0 ? ['z-[46]', 'z-[44]', 'z-[42]', 'z-[40]'][idx] : ['z-[40]', 'z-[42]', 'z-[44]', 'z-[46]'][idx])
+                                   : '';
                                  return (
                                    <div
                                      key={`e-slot-${idx}`}
@@ -11081,7 +11085,7 @@ export default function App() {
                                        }
                                      }}
                                      className={`w-24 sm:w-28 h-36 sm:h-40 shrink-0 rounded-[2px] flex items-center justify-center relative box-border border border-black/75 bg-[#0d0c0e]/52 shadow-[inset_0_2px_14px_rgba(0,0,0,0.86)] overflow-visible ${
-                                       isAttackingThisLane ? 'z-50' : isMovingThisLane ? 'z-40' : card ? 'z-20' : 'z-0'
+                                       isAttackingThisLane ? 'z-50' : isMovingThisLane ? movingLaneZ : card ? 'z-20' : 'z-0'
                                      } ${
                                        itemTargetMode && card
                                          ? 'ring-2 ring-red-500/80 animate-pulse cursor-crosshair scale-[1.02]'
@@ -11254,8 +11258,8 @@ export default function App() {
                     const readyToPlace = Boolean(activeSelectedCard && effectiveBlood >= reqBlood && bones >= reqBones);
                     const isCardSacrificable = (c: typeof playerBoard[number]) => {
                       if (!c) return false;
-                      const isWorthyToken = (c.name === 'Chime' || c.name === 'Dam') && c.sigils.includes('Worthy Sacrifice');
-                      if (c.unsacrificable && !isWorthyToken) return false;
+                      const hasSacrificeOverride = c.sigils.includes('Worthy Sacrifice') || c.sigils.includes('Many Lives');
+                      if (c.unsacrificable && !hasSacrificeOverride) return false;
                       const key = c.id || c.name || '';
                       if (key && sacrificedUnkillableCardIds.includes(key)) return false;
                       return true;
@@ -11356,7 +11360,11 @@ export default function App() {
                             const isSigilJitterThisLane = jitteringCard?.isPlayer === true && jitteringCard?.lane === idx;
                             const isDefendingThisLane = activeDefendingLane?.isPlayer === true && activeDefendingLane?.lane === idx;
                             const isZeroPowerThisLane = zeroPowerShakingCard?.isPlayer === true && zeroPowerShakingCard?.lane === idx;
-                            const isMovingThisLane = Boolean(card?.id && lateralMovements[card.id] !== undefined);
+                            const movingDeltaThisLane = card?.id ? lateralMovements[card.id] : undefined;
+                            const isMovingThisLane = movingDeltaThisLane !== undefined;
+                            const movingLaneZ = movingDeltaThisLane !== undefined
+                              ? (movingDeltaThisLane > 0 ? ['z-[46]', 'z-[44]', 'z-[42]', 'z-[40]'][idx] : ['z-[40]', 'z-[42]', 'z-[44]', 'z-[46]'][idx])
+                              : '';
 
                             const slotStyle = isMarkedForDragSacrifice
                               ? canPlaceHere
@@ -11384,7 +11392,7 @@ export default function App() {
                                 data-battle-sacrifice-marked={isMarkedForDragSacrifice ? 'true' : 'false'}
                                 onClick={() => handlePlayerSlotClick(idx)}
                                 className={`w-24 sm:w-28 h-36 sm:h-40 shrink-0 rounded-[2px] flex items-center justify-center relative box-border border transition-all duration-150 overflow-visible ${slotStyle} ${dragSlotHighlight} ${
-                                  isAttackingThisLane ? 'z-50' : isMovingThisLane ? (card?.sigils?.includes('Hefty') ? 'z-[45]' : 'z-40') : card ? 'z-20' : 'z-0'
+                                  isAttackingThisLane ? 'z-50' : isMovingThisLane ? movingLaneZ : card ? 'z-20' : 'z-0'
                                 }`}
                               >
                                 <div
@@ -11479,7 +11487,7 @@ export default function App() {
                   })()}
                       {/* Row 4: Player Hand */}
                 <div
-                  className="relative w-full flex items-start justify-center min-h-[148px] sm:min-h-[156px] mt-3 pb-0 px-1 overflow-visible z-30 origin-top scale-[1.11] sm:scale-[1.13]"
+                  className="relative w-full flex items-start justify-center min-h-[148px] sm:min-h-[156px] mt-3 pb-0 px-1 overflow-visible z-40 origin-top scale-[1.11] sm:scale-[1.13]"
                 >
                   {hand.map((card, idx) => {
                           // Loosened overlap ladder so cards fan out legibly without choking the art
@@ -11494,11 +11502,13 @@ export default function App() {
                             } else if (hand.length === 5) {
                               overlapStyle = { marginLeft: '-32px' };
                             } else if (hand.length === 6) {
-                              overlapStyle = { marginLeft: '-42px' };
+                              overlapStyle = { marginLeft: '-48px' };
                             } else if (hand.length === 7) {
-                              overlapStyle = { marginLeft: '-52px' };
+                              overlapStyle = { marginLeft: '-58px' };
+                            } else if (hand.length === 8) {
+                              overlapStyle = { marginLeft: '-66px' };
                             } else {
-                              overlapStyle = { marginLeft: '-60px' };
+                              overlapStyle = { marginLeft: '-74px' };
                             }
                           }
                           const isSelected = selectedHandIndex === idx;

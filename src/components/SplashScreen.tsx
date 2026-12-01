@@ -294,11 +294,20 @@ export default function SplashScreen({
       lineHeight: '0.92',
       fontVariantLigatures: 'none',
       WebkitTextSizeAdjust: '100%',
-      textShadow: isAscended
-        ? '0 0 0.18em rgba(251, 191, 36, 0.72), 0 0 0.45em rgba(185, 28, 28, 0.55), 0 0 0.55em rgba(0, 0, 0, 0.98)'
-        : '0 0 0.12em rgba(239, 68, 68, 0.4), 0 0 0.45em rgba(0, 0, 0, 0.95)'
+      backgroundImage: isAscended
+        ? 'linear-gradient(180deg, #fff6cf 0%, #f6d379 34%, #d99b38 72%, #8a4b14 100%)'
+        : 'linear-gradient(180deg, #ff8585 0%, #ef4444 36%, #b91c1c 74%, #6b0f12 100%)',
+      backgroundOrigin: 'content-box',
+      WebkitBackgroundClip: 'text',
+      backgroundClip: 'text',
+      WebkitTextFillColor: 'transparent',
+      color: 'transparent',
+      textShadow: 'none',
+      filter: isAscended
+        ? 'drop-shadow(0 2px 4px rgba(10,4,2,0.85)) drop-shadow(0 0 2px rgba(10,4,2,0.65)) drop-shadow(0 0 10px rgba(245,180,55,0.42)) drop-shadow(0 0 22px rgba(185,28,28,0.28))'
+        : 'drop-shadow(0 2px 4px rgba(10,4,2,0.85)) drop-shadow(0 0 2px rgba(10,4,2,0.65)) drop-shadow(0 0 10px rgba(239,68,68,0.38)) drop-shadow(0 0 20px rgba(127,29,29,0.28))'
     }}
-    className={`${isAscended ? 'text-[#f6d379]' : 'text-red-500'} font-bold animate-occult-pulse text-[clamp(4.2px,1.15vw,11px)] whitespace-pre inline-block text-left mx-auto select-none tracking-normal p-3 overflow-visible`}
+    className={`${isAscended ? 'text-[#f6d379]' : 'text-red-500'} font-normal animate-occult-pulse text-[clamp(4.2px,1.15vw,11px)] whitespace-pre inline-block text-left mx-auto select-none tracking-normal p-3 overflow-visible`}
   >
 {`    ███        ▄█    █▄       ▄████████    ▄████████    ▄████████ ████████▄  
 ▀█████████▄   ███    ███     ███    ███   ███    ███   ███    ███ ███   ▀███ 
@@ -319,11 +328,20 @@ export default function SplashScreen({
       lineHeight: '0.92',
       fontVariantLigatures: 'none',
       WebkitTextSizeAdjust: '100%',
-      textShadow: isAscended
-        ? '0 0 0.18em rgba(251, 191, 36, 0.72), 0 0 0.45em rgba(185, 28, 28, 0.55), 0 0 0.55em rgba(0, 0, 0, 0.98)'
-        : '0 0 0.12em rgba(239, 68, 68, 0.4), 0 0 0.45em rgba(0, 0, 0, 0.95)'
+      backgroundImage: isAscended
+        ? 'linear-gradient(180deg, #fff6cf 0%, #f6d379 34%, #d99b38 72%, #8a4b14 100%)'
+        : 'linear-gradient(180deg, #ff8585 0%, #ef4444 36%, #b91c1c 74%, #6b0f12 100%)',
+      backgroundOrigin: 'content-box',
+      WebkitBackgroundClip: 'text',
+      backgroundClip: 'text',
+      WebkitTextFillColor: 'transparent',
+      color: 'transparent',
+      textShadow: 'none',
+      filter: isAscended
+        ? 'drop-shadow(0 2px 4px rgba(10,4,2,0.85)) drop-shadow(0 0 2px rgba(10,4,2,0.65)) drop-shadow(0 0 10px rgba(245,180,55,0.42)) drop-shadow(0 0 22px rgba(185,28,28,0.28))'
+        : 'drop-shadow(0 2px 4px rgba(10,4,2,0.85)) drop-shadow(0 0 2px rgba(10,4,2,0.65)) drop-shadow(0 0 10px rgba(239,68,68,0.38)) drop-shadow(0 0 20px rgba(127,29,29,0.28))'
     }}
-    className={`${isAscended ? 'text-[#fde68a]' : 'text-red-500'} font-bold animate-occult-pulse text-[clamp(4.2px,1.15vw,11px)] whitespace-pre inline-block text-left mx-auto select-none tracking-normal p-1 overflow-visible my-0.5`}
+    className={`${isAscended ? 'text-[#fde68a]' : 'text-red-500'} font-normal animate-occult-pulse text-[clamp(4.2px,1.15vw,11px)] whitespace-pre inline-block text-left mx-auto select-none tracking-normal p-1 overflow-visible my-0.5`}
   >
 {`    ▄▄▄▄     
    ██  ██    
@@ -341,11 +359,20 @@ export default function SplashScreen({
       lineHeight: '0.92',
       fontVariantLigatures: 'none',
       WebkitTextSizeAdjust: '100%',
-      textShadow: isAscended
-        ? '0 0 0.18em rgba(245, 158, 11, 0.72), 0 0 0.45em rgba(185, 28, 28, 0.55), 0 0 0.55em rgba(0, 0, 0, 0.98)'
-        : '0 0 0.12em rgba(220, 38, 38, 0.4), 0 0 0.45em rgba(0, 0, 0, 0.95)'
+      backgroundImage: isAscended
+        ? 'linear-gradient(180deg, #fff6cf 0%, #f6d379 34%, #d99b38 72%, #8a4b14 100%)'
+        : 'linear-gradient(180deg, #ff8585 0%, #ef4444 36%, #b91c1c 74%, #6b0f12 100%)',
+      backgroundOrigin: 'content-box',
+      WebkitBackgroundClip: 'text',
+      backgroundClip: 'text',
+      WebkitTextFillColor: 'transparent',
+      color: 'transparent',
+      textShadow: 'none',
+      filter: isAscended
+        ? 'drop-shadow(0 2px 4px rgba(10,4,2,0.85)) drop-shadow(0 0 2px rgba(10,4,2,0.65)) drop-shadow(0 0 10px rgba(245,180,55,0.42)) drop-shadow(0 0 22px rgba(185,28,28,0.28))'
+        : 'drop-shadow(0 2px 4px rgba(10,4,2,0.85)) drop-shadow(0 0 2px rgba(10,4,2,0.65)) drop-shadow(0 0 10px rgba(239,68,68,0.38)) drop-shadow(0 0 20px rgba(127,29,29,0.28))'
     }}
-    className={`${isAscended ? 'text-[#e5a93c]' : 'text-red-600'} font-bold animate-occult-pulse text-[clamp(4.2px,1.15vw,11px)] whitespace-pre inline-block text-left mx-auto select-none tracking-normal p-3 overflow-visible`}
+    className={`${isAscended ? 'text-[#e5a93c]' : 'text-red-600'} font-normal animate-occult-pulse text-[clamp(4.2px,1.15vw,11px)] whitespace-pre inline-block text-left mx-auto select-none tracking-normal p-3 overflow-visible`}
   >
 {`  ▀█████████▄   ▄██████▄  ███▄▄▄▄      ▄████████    ▄████████ 
     ███    ███ ███    ███ ███▀▀▀██▄   ███    ███   ███    ███ 
@@ -511,11 +538,20 @@ export default function SplashScreen({
                   lineHeight: '0.92',
                   fontVariantLigatures: 'none',
                   WebkitTextSizeAdjust: '100%',
-                  textShadow: isAscended
-                    ? '0 0 0.16em rgba(245, 178, 52, 0.68), 0 0 0.42em rgba(180, 83, 9, 0.48), 0 0 0.52em rgba(0, 0, 0, 0.98)'
-                    : '0 0 0.12em rgba(239, 68, 68, 0.4), 0 0 0.45em rgba(0, 0, 0, 0.95)'
+                  backgroundImage: isAscended
+                    ? 'linear-gradient(180deg, #fde68a 0%, #e5a93c 50%, #92400e 100%)'
+                    : 'linear-gradient(180deg, #fca5a5 0%, #dc2626 50%, #7f1d1d 100%)',
+                  backgroundOrigin: 'content-box',
+                  WebkitBackgroundClip: 'text',
+                  backgroundClip: 'text',
+                  WebkitTextFillColor: 'transparent',
+                  color: 'transparent',
+                  textShadow: 'none',
+                  filter: isAscended
+                    ? 'drop-shadow(0 1.5px 3px rgba(10,4,2,0.85)) drop-shadow(0 0 1.5px rgba(10,4,2,0.6)) drop-shadow(0 0 7px rgba(245,178,52,0.38))'
+                    : 'drop-shadow(0 1.5px 3px rgba(10,4,2,0.85)) drop-shadow(0 0 1.5px rgba(10,4,2,0.6)) drop-shadow(0 0 7px rgba(239,68,68,0.35))'
                 }} 
-                className={`${isAscended ? 'text-[#d99b38] group-hover:text-[#fde68a]' : 'text-red-600 group-hover:text-red-400'} font-normal animate-occult-pulse text-[clamp(5.5px,0.9vw,8.5px)] whitespace-pre select-none p-2 overflow-visible transition-colors duration-200`}
+                className={`${isAscended ? 'text-[#d99b38] group-hover:text-[#fde68a]' : 'text-red-600 group-hover:text-red-400'} font-normal animate-occult-pulse text-[clamp(5.5px,0.9vw,8.5px)] whitespace-pre select-none p-2 overflow-visible group-hover:brightness-125 transition-[filter] duration-200`}
               >
 {`          ▀█████████▄   ▄████████    ▄██████▄   ▄█  ███▄▄▄▄           ▄████████  ▄█     ███     ███    █▄     ▄████████  ▄█       
            ███    ███  ███    ███   ███    ███ ███  ███▀▀▀██▄        ███    ███ ███ ▀█████████▄ ███    ███   ███    ███ ███       
