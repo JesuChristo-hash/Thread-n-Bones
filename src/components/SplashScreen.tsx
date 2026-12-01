@@ -20,6 +20,8 @@ export interface SplashScreenProps {
   setDiscordError: any;
   setDiscordInput: any;
   setScreen: any;
+  startTutorialDuel?: () => void;
+  hasCompletedTutorial?: boolean;
   setShowContinueModal: any;
   setShowDiscordPrompt: any;
   showContinueModal: any;
@@ -45,6 +47,8 @@ export default function SplashScreen({
   setDiscordError,
   setDiscordInput,
   setScreen,
+  startTutorialDuel,
+  hasCompletedTutorial = true,
   setShowContinueModal,
   setShowDiscordPrompt,
   showContinueModal,
@@ -491,7 +495,7 @@ export default function SplashScreen({
                 if (savedRunExists) {
                   setShowContinueModal(true);
                 } else {
-                  setScreen('DECK_SELECT');
+                  if (hasCompletedTutorial || !startTutorialDuel) { setScreen('DECK_SELECT'); } else { startTutorialDuel(); }
                 }
               }}
               className={`group mt-3 sm:mt-5 bg-transparent border-0 p-1 focus:outline-none transition-all duration-300 flex flex-col items-center justify-center overflow-visible ${
@@ -684,7 +688,7 @@ export default function SplashScreen({
               onClick={() => {
                 clearRunSave();
                 setShowContinueModal(false);
-                setScreen('DECK_SELECT');
+                if (hasCompletedTutorial || !startTutorialDuel) { setScreen('DECK_SELECT'); } else { startTutorialDuel(); }
               }}
               className="relative w-full py-2.5 px-5 bg-gradient-to-b from-[#23090b] to-[#130506] hover:from-[#360d10] hover:to-[#1d0709] active:translate-y-[1px] border border-[#7f1d1d]/85 hover:border-red-500/90 rounded-[2px] shadow-[0_4px_14px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(248,113,113,0.1)] font-['Cinzel',_serif] font-bold text-[11px] uppercase tracking-[0.18em] text-red-300/95 hover:text-red-100 transition-all cursor-pointer"
             >

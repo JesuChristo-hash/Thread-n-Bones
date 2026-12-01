@@ -1963,13 +1963,22 @@ export default function EventScreens({ ctx }: { ctx: {
                         </div>
                         <div className="flex-1 min-w-0">
                           <div className="font-['Cinzel',_serif] font-bold text-[11px] sm:text-sm uppercase tracking-[0.1em] sm:tracking-[0.15em] text-[#f3dfb6] group-hover:text-white leading-tight">
-                            Blood-to-Bone
+                            Transmute
                           </div>
-                          {selectedCard && !canHammer && (
-                            <div className="mt-0.5 text-[8.5px] sm:text-[9.5px] uppercase tracking-wider text-red-400/85">
-                              Requires Blood
-                            </div>
-                          )}
+                          {selectedCard && (() => {
+                            const b = selectedCard.cost || 0;
+                            const bn = selectedCard.boneCost || 0;
+                            const preview = b > 0
+                              ? `${b} Blood → ${b <= 1 ? 2 : b === 2 ? 4 : b === 3 ? 6 : 7} Bones`
+                              : bn > 0
+                                ? `${bn} Bones → ${bn <= 2 ? 1 : bn <= 6 ? 2 : 3} Blood`
+                                : '0 Cost → 1 Blood (+2/+2)';
+                            return (
+                              <div className="mt-0.5 text-[8.5px] sm:text-[9.5px] font-mono tracking-wide text-amber-300/85 truncate">
+                                {preview}
+                              </div>
+                            );
+                          })()}
                         </div>
                       </button>
 
@@ -1995,11 +2004,23 @@ export default function EventScreens({ ctx }: { ctx: {
                           <div className="font-['Cinzel',_serif] font-bold text-[11px] sm:text-sm uppercase tracking-[0.1em] sm:tracking-[0.15em] text-[#e7dff0] group-hover:text-white leading-tight">
                             Hollowing
                           </div>
-                          {selectedCard && !canForceps && (
-                            <div className="mt-0.5 text-[8.5px] sm:text-[9.5px] uppercase tracking-wider text-amber-400/85">
-                              Cannot Hollow
-                            </div>
-                          )}
+                          {selectedCard && (() => {
+                            const b = selectedCard.cost || 0;
+                            const bn = selectedCard.boneCost || 0;
+                            const hpTax = (selectedCard.health || 1) > 1 ? '½ HP' : 'Brittle';
+                            const preview = b === 0 && bn === 0
+                              ? '+Many Lives & Brittle'
+                              : (b === 1 && bn === 0) || (b === 0 && bn === 1)
+                                ? '→ 0 Cost, 1 HP + Brittle'
+                                : b >= 2
+                                  ? `-1 Blood, ${hpTax}`
+                                  : `-2 Bones, ${hpTax}`;
+                            return (
+                              <div className="mt-0.5 text-[8.5px] sm:text-[9.5px] font-mono tracking-wide text-purple-200/80 truncate">
+                                {preview}
+                              </div>
+                            );
+                          })()}
                         </div>
                       </button>
                     </div>

@@ -443,8 +443,8 @@ const MobileCutsceneCanvas: React.FC<{
       // 1. BACK PLATE + SKY FX (gentle parallax push)
       if (backImg && backReadyAt !== null) {
         const alpha = Math.min(1, (now - backReadyAt) / 280);
-        const backScale = 1.0 + 0.04 * pushProgress;
-        const backShiftY = stage.height * (0.003 - 0.007 * pushProgress);
+        const backScale = 1.0 + 0.035 * pushProgress;
+        const backShiftY = stage.height * (0.003 - 0.006 * pushProgress);
 
         ctx.save();
         ctx.globalAlpha = alpha;
@@ -580,8 +580,8 @@ const MobileCutsceneCanvas: React.FC<{
       // 2. MIDGROUND PLATE (intermediate parallax depth between sky and foreground)
       if (midImg && midReadyAt !== null) {
         const alpha = Math.min(1, (now - midReadyAt) / 280);
-        const midScale = 1.008 + 0.056 * pushProgress;
-        const midShiftY = stage.height * (0.009 - 0.015 * pushProgress);
+        const midScale = 1.015 + 0.095 * pushProgress;
+        const midShiftY = stage.height * (0.014 - 0.028 * pushProgress);
         const midBox = computePlateBox(stage, copy.midPlate);
 
         ctx.save();
@@ -605,8 +605,8 @@ const MobileCutsceneCanvas: React.FC<{
       // 4. FRONT PLATE (closest parallax push)
       if (frontImg && frontReadyAt !== null) {
         const alpha = Math.min(1, (now - frontReadyAt) / 280);
-        const frontScale = 1.016 + 0.075 * pushProgress;
-        const frontShiftY = stage.height * (0.015 - 0.023 * pushProgress);
+        const frontScale = 1.03 + 0.165 * pushProgress;
+        const frontShiftY = stage.height * (0.028 - 0.052 * pushProgress);
         const frontBox = computePlateBox(stage, copy.frontPlate);
 
         ctx.save();

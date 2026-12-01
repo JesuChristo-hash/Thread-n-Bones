@@ -1977,7 +1977,19 @@ export type SoundEffectType =
   | 'overkill'
   | 'glass_shunt'
   | 'weaver_stitch'
-  | 'ritual_begin';
+  | 'ritual_begin'
+  | 'item_hat_rabbit'
+  | 'item_hat_stone'
+  | 'item_bone_horn'
+  | 'item_joker_stamp'
+  | 'item_matchbook_fire'
+  | 'item_matchbook_stone'
+  | 'item_coin_purse'
+  | 'item_crucifix_sever'
+  | 'item_crucifix_eclipse'
+  | 'item_crucifix_inert'
+  | 'item_loaded_die'
+  | 'item_bronze_acorn';
 
 export const playSound = (type: SoundEffectType) => {
   try {
@@ -2637,6 +2649,167 @@ export const playSound = (type: SoundEffectType) => {
       lfo.start(now);
       osc.stop(now + dur + 0.02);
       lfo.stop(now + dur + 0.02);
+    } else if (type === 'item_hat_rabbit') {
+      // Silk whoosh + bright ascending conjuring sparkle
+      crispNoise(0.22, 'bandpass', 900 * jitter, 2800 * jitter, 1.8, 0.28, 0, false, 0.015);
+      [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => {
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.type = 'triangle';
+        const t0 = now + 0.04 + idx * 0.048;
+        o.frequency.setValueAtTime(freq * jitter, t0);
+        g.gain.setValueAtTime(0.0008, t0);
+        g.gain.linearRampToValueAtTime(0.22, t0 + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.24);
+        o.connect(g); g.connect(dest);
+        o.start(t0); o.stop(t0 + 0.26);
+      });
+    } else if (type === 'item_hat_stone') {
+      // Heavy stone drop thud + gravelly crumble
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(145 * jitter, now);
+      o.frequency.exponentialRampToValueAtTime(42, now + 0.24);
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.55, now + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.3);
+      o.connect(g); g.connect(dest);
+      o.start(now); o.stop(now + 0.32);
+      crispNoise(0.26, 'lowpass', 1200, 260, 1.4, 0.42, 0.01, true, 0.005);
+    } else if (type === 'item_bone_horn') {
+      // Hollow bone war-horn blast + dry skeletal rattle tail
+      const o1 = ctx.createOscillator();
+      const o2 = ctx.createOscillator();
+      const filt = ctx.createBiquadFilter();
+      const g = ctx.createGain();
+      o1.type = 'sawtooth'; o2.type = 'triangle';
+      o1.frequency.setValueAtTime(138 * jitter, now);
+      o1.frequency.linearRampToValueAtTime(154 * jitter, now + 0.14);
+      o1.frequency.linearRampToValueAtTime(146 * jitter, now + 0.62);
+      o2.frequency.setValueAtTime(207 * jitter, now);
+      o2.frequency.linearRampToValueAtTime(231 * jitter, now + 0.14);
+      filt.type = 'bandpass'; filt.frequency.setValueAtTime(520, now); filt.Q.setValueAtTime(2.4, now);
+      g.gain.setValueAtTime(0.0008, now);
+      g.gain.linearRampToValueAtTime(0.42, now + 0.06);
+      g.gain.setValueAtTime(0.36, now + 0.42);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.72);
+      o1.connect(filt); o2.connect(filt); filt.connect(g); g.connect(dest);
+      o1.start(now); o2.start(now); o1.stop(now + 0.75); o2.stop(now + 0.75);
+      crispNoise(0.18, 'bandpass', 2200, 1400, 4.0, 0.18, 0.12, false, 0.01);
+    } else if (type === 'item_joker_stamp') {
+      // Heavy stamp thump + mischievous tritone chime
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = 'triangle';
+      o.frequency.setValueAtTime(170 * jitter, now);
+      o.frequency.exponentialRampToValueAtTime(52, now + 0.11);
+      g.gain.setValueAtTime(0.5, now);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
+      o.connect(g); g.connect(dest);
+      o.start(now); o.stop(now + 0.16);
+      crispNoise(0.07, 'bandpass', 1100, 480, 2.0, 0.3, 0.01, false, 0.003);
+      [440, 622.25].forEach((freq, idx) => {
+        const p = ctx.createOscillator();
+        const pg = ctx.createGain();
+        p.type = 'square';
+        const t0 = now + 0.06 + idx * 0.07;
+        p.frequency.setValueAtTime(freq * jitter, t0);
+        pg.gain.setValueAtTime(0.12, t0);
+        pg.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.22);
+        p.connect(pg); pg.connect(dest);
+        p.start(t0); p.stop(t0 + 0.24);
+      });
+    } else if (type === 'item_matchbook_fire') {
+      // Crisp match strike + roaring flame whoosh + ember crackle
+      crispNoise(0.065, 'highpass', 3200, 1800, 1.6, 0.42, 0, false, 0.002);
+      crispNoise(0.55, 'bandpass', 420, 1350, 0.9, 0.52, 0.045, true, 0.04);
+      crispNoise(0.32, 'highpass', 2600, 1100, 2.5, 0.22, 0.16, false, 0.01);
+    } else if (type === 'item_matchbook_stone') {
+      // Match strike + dull stone deflection ping
+      crispNoise(0.055, 'highpass', 3000, 1600, 1.6, 0.32, 0, false, 0.002);
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = 'triangle';
+      o.frequency.setValueAtTime(310 * jitter, now + 0.04);
+      o.frequency.exponentialRampToValueAtTime(195, now + 0.18);
+      g.gain.setValueAtTime(0.32, now + 0.04);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+      o.connect(g); g.connect(dest);
+      o.start(now + 0.04); o.stop(now + 0.24);
+    } else if (type === 'item_coin_purse') {
+      // Cascading metallic coin clinks
+      [2350, 2890, 2120, 3180, 2640].forEach((freq, idx) => {
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.type = 'sine';
+        const t0 = now + idx * 0.048;
+        o.frequency.setValueAtTime(freq * jitter, t0);
+        o.frequency.exponentialRampToValueAtTime(freq * 1.03 * jitter, t0 + 0.12);
+        g.gain.setValueAtTime(0.0008, t0);
+        g.gain.linearRampToValueAtTime(0.2, t0 + 0.004);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.18);
+        o.connect(g); g.connect(dest);
+        o.start(t0); o.stop(t0 + 0.2);
+      });
+    } else if (type === 'item_crucifix_sever') {
+      // Resonant bronze bell toll + sharp sever shimmer
+      [293.66, 440, 880, 1318.5].forEach((freq, idx) => {
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.type = idx < 2 ? 'triangle' : 'sine';
+        o.frequency.setValueAtTime(freq * jitter, now);
+        g.gain.setValueAtTime(0.0008, now);
+        g.gain.linearRampToValueAtTime(idx === 0 ? 0.34 : 0.14, now + 0.008);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.72);
+        o.connect(g); g.connect(dest);
+        o.start(now); o.stop(now + 0.75);
+      });
+      crispNoise(0.16, 'highpass', 3800, 1400, 3.0, 0.26, 0.02, false, 0.004);
+    } else if (type === 'item_crucifix_eclipse') {
+      // Deep ominous sub-swell + dark dissonant bronze toll
+      [110, 155.56, 311.13].forEach((freq, idx) => {
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.type = idx === 0 ? 'sawtooth' : 'triangle';
+        o.frequency.setValueAtTime(freq * jitter, now);
+        o.frequency.exponentialRampToValueAtTime(freq * 0.94, now + 0.85);
+        g.gain.setValueAtTime(0.0008, now);
+        g.gain.linearRampToValueAtTime(idx === 0 ? 0.28 : 0.18, now + 0.06);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.88);
+        o.connect(g); g.connect(dest);
+        o.start(now); o.stop(now + 0.9);
+      });
+    } else if (type === 'item_crucifix_inert') {
+      // Muted bronze clunk
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = 'triangle';
+      o.frequency.setValueAtTime(220 * jitter, now);
+      o.frequency.exponentialRampToValueAtTime(140, now + 0.12);
+      g.gain.setValueAtTime(0.28, now);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
+      o.connect(g); g.connect(dest);
+      o.start(now); o.stop(now + 0.16);
+    } else if (type === 'item_loaded_die') {
+      // Rapid wooden/bone dice tumble clicks settling on a crisp tap
+      [0, 0.065, 0.125, 0.195, 0.285].forEach((delay, idx) => {
+        crispNoise(0.032, 'bandpass', (1500 + idx * 180) * jitter, 750, 3.2, idx === 4 ? 0.42 : 0.26, delay, false, 0.002);
+      });
+    } else if (type === 'item_bronze_acorn') {
+      // Warm resonant bronze chime + woody swell
+      [392, 587.33, 783.99].forEach((freq, idx) => {
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.type = 'sine';
+        const t0 = now + idx * 0.035;
+        o.frequency.setValueAtTime(freq * jitter, t0);
+        g.gain.setValueAtTime(0.0008, t0);
+        g.gain.linearRampToValueAtTime(idx === 0 ? 0.3 : 0.16, t0 + 0.014);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.52);
+        o.connect(g); g.connect(dest);
+        o.start(t0); o.stop(t0 + 0.55);
+      });
     }
   } catch {
     // Audio context may require user gesture

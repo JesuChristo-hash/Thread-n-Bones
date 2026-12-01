@@ -378,7 +378,8 @@ export const getTutorialDialoguePosition = (message: string | null): string => {
   // 1. Above Player Hand
   if (
     message.includes('Squirrels are free') ||
-    message.includes('Sacrifice cards in play')
+    message.includes('Sacrifice cards in play') ||
+    message.includes('Blood is paid')
   ) {
     return 'fixed bottom-40 sm:bottom-48 left-1/2 -translate-x-1/2 w-[90%] sm:w-auto max-w-sm z-50';
   }
@@ -389,12 +390,12 @@ export const getTutorialDialoguePosition = (message: string | null): string => {
   }
 
   // 3. Right Side of Blood Runnel (The Scale)
-  if (message.includes('Take blood from your opponent')) {
+  if (message.includes('Take blood from your opponent') || message.includes('Tip the scale')) {
     return 'fixed top-20 sm:top-28 right-2 sm:right-6 md:right-10 w-[85%] sm:w-auto max-w-xs z-50';
   }
 
   // 4. Above Bones Counter (Lower-right flank)
-  if (message.includes('Bones build up')) {
+  if (message.includes('Bones build up') || message.includes('Bones are spent')) {
     return 'fixed bottom-48 sm:bottom-56 right-4 sm:right-10 md:right-14 w-[85%] sm:w-auto max-w-xs z-50';
   }
 
@@ -884,6 +885,19 @@ export const RARE_CARD_NAMES = new Set<string>([
 
 export const RARE_CARD_POOL: CardDef[] = MAIN_DECK_POOL.filter(c => RARE_CARD_NAMES.has(c.name));
 
+// Cards that render with Rare card frames without being added to the event Rare Card Pool
+export const RARE_FRAME_ONLY_NAMES = new Set<string>([
+  'Arachnid',
+  'Cat',
+  'Anubis',
+  'Black Goat',
+  'Chime',
+  'Chime1',
+  'Chime2',
+  'Vertibrae',
+  'Red Colossus',
+]);
+
 export interface BossDialogueSet {
   greetings: string[];
   dismissals: string[];
@@ -979,6 +993,8 @@ export const CARD_DISPLAY_NAMES: Record<string, string> = {
   'Bat': 'Tadarida',
   'Beaver': 'Woodchuck',
   'Black Goat': 'Judas',
+  'Cat': 'Felis',
+  'Skeleton Canine': 'Bone Hound',
   'Bloodhound': 'Bully',
   'Bullfrog': 'Cane Toad',
   'Cockroach': 'Gokiburi',
@@ -1012,7 +1028,7 @@ export const CARD_DISPLAY_NAMES: Record<string, string> = {
   'Raven': 'Corvus',
   'Rhino': 'Ivory Tusk',
   'River Otter': 'Mustelid',
-  'River Snapper': 'Galápagos',
+  'River Snapper': 'Galapagos',
   'Skink': 'Whiptail',
   'Skunk': 'Polecat',
   'Sparrow': 'Parakeet',

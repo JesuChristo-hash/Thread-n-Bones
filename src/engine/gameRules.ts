@@ -217,22 +217,21 @@ export const hasMoreSigilsThanOriginal = (card: CardDef): boolean => {
 
 export const getBloodToBoneCost = (bloodCost: number): number => {
   if (bloodCost <= 1) return 2;
-  if (bloodCost === 2) return 5;
-  if (bloodCost === 3) return 7;
-  return 8;
+  if (bloodCost === 2) return 4;
+  if (bloodCost === 3) return 6;
+  return 7;
+};
+
+export const getBoneToBloodCost = (boneCost: number): number => {
+  if (boneCost <= 2) return 1;
+  if (boneCost <= 6) return 2;
+  return 3;
 };
 
 export const canAnvilBloodToBone = (card: CardDef | null): boolean => {
-  if (!card) return false;
-  return (card.cost || 0) > 0;
+  return Boolean(card);
 };
 
 export const canAnvilHollow = (card: CardDef | null): boolean => {
-  if (!card) return false;
-  const blood = card.cost || 0;
-  const bone = card.boneCost || 0;
-  if (blood === 0 && bone === 0) return true; // No-cost card gains Unkillable
-  if (blood >= 2) return true;
-  if (blood === 0 && bone >= 2) return true;
-  return false; // Already at minimum 1 Blood or 1 Bone
+  return Boolean(card);
 };

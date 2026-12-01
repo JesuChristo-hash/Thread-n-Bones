@@ -7,7 +7,7 @@ import React, { useState, useEffect, useRef, useCallback, type JSX } from 'react
 
 import MapScreen from './components/MapScreen';
 import { TalismanEye, BattleTransitionOverlay, SmokeTransitionOverlay } from './components/TransitionOverlays';
-import { isCardNamed, getStageBgClass, applyBegottenStamp, buildStrikeTargets, isLeftFacingCard, calculateGrade, isStarterDraftEligible, getBaseSigilCount, hasMoreSigilsThanOriginal, getBloodToBoneCost, canAnvilBloodToBone, canAnvilHollow } from './engine/gameRules';
+import { isCardNamed, getStageBgClass, applyBegottenStamp, buildStrikeTargets, isLeftFacingCard, calculateGrade, isStarterDraftEligible, getBaseSigilCount, hasMoreSigilsThanOriginal, getBloodToBoneCost, getBoneToBloodCost, canAnvilBloodToBone, canAnvilHollow } from './engine/gameRules';
 export { getStageBgClass };
 import CardView, { type RenderCardOptions } from './components/CardView';
 import ActWeather from './components/ActWeather';
@@ -359,6 +359,7 @@ export default function App() {
     }
   });
   const [isTutorialGlitching, setIsTutorialGlitching] = useState<boolean>(false);
+  const [tutorialOutro, setTutorialOutro] = useState<{ won: boolean; tip: string } | null>(null);
   const [isTutorialDuel, setIsTutorialDuel] = useState<boolean>(false);
   const [dialogueQueue, setDialogueQueue] = useState<string[]>([]);
   const [dialogueTotalSteps, setDialogueTotalSteps] = useState<number>(1);
@@ -613,6 +614,21 @@ export default function App() {
     (kind: ItemVfxKind, opts?: Omit<ItemVfxEvent, 'id' | 'kind'>, durationMs: number = 960) => {
       if (itemVfxTimerRef.current) window.clearTimeout(itemVfxTimerRef.current);
       setActiveItemVfx({ id: Date.now() + Math.random(), kind, ...opts });
+      const sfxMap: Record<ItemVfxKind, SoundEffectType> = {
+        magical_hat_rabbit: 'item_hat_rabbit',
+        magical_hat_stone: 'item_hat_stone',
+        bone_lords_horn: 'item_bone_horn',
+        joker_stamp: 'item_joker_stamp',
+        large_matchbook: opts?.variant === 'stone_deflect' ? 'item_matchbook_stone' : 'item_matchbook_fire',
+        coin_purse_bones: 'item_coin_purse',
+        coin_purse_barter: 'item_coin_purse',
+        bronze_crucifix_sever: 'item_crucifix_sever',
+        bronze_crucifix_eclipse: 'item_crucifix_eclipse',
+        bronze_crucifix_inert: 'item_crucifix_inert',
+        loaded_die_roll: 'item_loaded_die',
+        bronze_acorn: 'item_bronze_acorn',
+      };
+      playSound(sfxMap[kind]);
       itemVfxTimerRef.current = window.setTimeout(() => {
         setActiveItemVfx(null);
         itemVfxTimerRef.current = null;
@@ -2508,7 +2524,8 @@ export default function App() {
             ...prev,
             activeDialogue: "Bones build up from every one of your creatures felled…",
           }));
-          setDialogueQueue(["Commit to your actions."]);
+          setDialogueQueue(["Bones are spent on creatures that cost Bones instead of Blood.", "Commit to your actions."]);
+          setDialogueTotalSteps(3);
         }
 
 
@@ -3052,7 +3069,8 @@ export default function App() {
         ...prev,
         activeDialogue: "Bones build up from every one of your creatures felled…",
       }));
-      setDialogueQueue(["Commit to your actions."]);
+      setDialogueQueue(["Bones are spent on creatures that cost Bones instead of Blood.", "Commit to your actions."]);
+          setDialogueTotalSteps(3);
     }
 
     // Play simultaneous collapse animation on all vacating lanes
@@ -6176,7 +6194,55 @@ export default function App() {
     setScreen('GAME_OVER');
   };
 
+  const TUTORIAL_WIN_TIPS = [
+    "Win too fast, too often, and the dark will notice.",
+    "Bones left by the fallen are yours to spend. Do not waste them.",
+    "The road between duels holds more than fights: campfires, altars, stranger things.",
+    "Creatures that survive a duel carry their scars and blessings into the next.",
+    "A boss waits at the end of every stage. Arrive with your best.",
+  ];
+  const TUTORIAL_LOSS_TIPS = [
+    "Squirrels are free only for a while. Draw too many and the price is blood.",
+    "Sacrifice is a tool, not a toll. Do not bleed your board dry for one big creature.",
+    "Open lanes are open to them as well. Guard yours, or lose the scale.",
+    "Watch their back row. What is queued will move in on their turn.",
+    "Here, a loss costs you nothing. Out there, it ends the run.",
+  ];
+  const pickTutorialTip = (pool: string[]) => pool[Math.floor(Math.random() * pool.length)];
+
+  const endTutorialDuel = () => {
+    setTutorialOutro(null);
+    setBossState(prev => ({ ...prev, activeDialogue: null }));
+    setDialogueQueue([]);
+    setIsTutorialGlitching(true);
+    try {
+      localStorage.setItem('sacrificial_scales_tutorial_done', 'true');
+    } catch (_) {}
+    setHasCompletedTutorial(true);
+    setTimeout(() => {
+      setIsTutorialDuel(false);
+      setPlayerBoard([null, null, null, null]);
+      setEnemyBoard([null, null, null, null]);
+      setEnemyQueue([null, null, null, null]);
+      setHand([]);
+      setScreen('SPLASH');
+    }, 550);
+    setTimeout(() => {
+      setIsTutorialGlitching(false);
+    }, 1300);
+  };
+
   const handleWinMatch = () => {
+    if (isTutorialDuel) {
+      setEnemyBoard(prev => prev.map(c => (c ? { ...c, isDying: true } : null)));
+      setEnemyQueue(prev => prev.map(c => (c ? { ...c, isDying: true } : null)));
+      setTimeout(() => {
+        setEnemyBoard([null, null, null, null]);
+        setEnemyQueue([null, null, null, null]);
+        setTutorialOutro({ won: true, tip: pickTutorialTip(TUTORIAL_WIN_TIPS) });
+      }, 450);
+      return;
+    }
     if (isTutorialDuel) {
       setIsTutorialGlitching(true);
       try {
@@ -6357,6 +6423,10 @@ export default function App() {
   };
 
   const handleLossMatch = () => {
+    if (isTutorialDuel) {
+      setTutorialOutro({ won: false, tip: pickTutorialTip(TUTORIAL_LOSS_TIPS) });
+      return;
+    }
     isForcedDevBossRef.current = false;
     clearRunSave();
     setModalAlert(null);
@@ -7202,8 +7272,10 @@ export default function App() {
     const tutorialScript = [
       "Squirrels are free. They exist to bleed.",
       "Sacrifice cards in play to summon greater Creatures.",
+      "Blood is paid by sacrifice. A creature's cost is how many you must offer.",
       "Opposed cards clash. Open lanes strike true.",
-      "Take blood from your opponent... without losing all of yours."
+      "Take blood from your opponent... without losing all of yours.",
+      "Tip the scale far enough your way and the duel is won."
     ];
 
     setTutorialSacrificeTriggered(false);
@@ -7789,33 +7861,53 @@ export default function App() {
     let outcomeMsg = '';
 
     if (mode === 'hammer') {
-      const oldBlood = updated.cost || 1;
-      const newBones = getBloodToBoneCost(oldBlood);
-      updated.cost = 0;
-      updated.boneCost = newBones;
-      outcomeMsg = `The hammer fell. ${getCardDisplayName(updated.name)}'s ${oldBlood} Blood cost shattered into ${newBones} Bones.`;
+      const oldBlood = updated.cost || 0;
+      const oldBones = updated.boneCost || 0;
+      if (oldBlood > 0) {
+        const newBones = getBloodToBoneCost(oldBlood);
+        updated.cost = 0;
+        updated.boneCost = newBones;
+        outcomeMsg = `The hammer fell. ${getCardDisplayName(updated.name)}'s ${oldBlood} Blood cost shattered into ${newBones} Bones.`;
+      } else if (oldBones > 0) {
+        const newBlood = getBoneToBloodCost(oldBones);
+        updated.boneCost = 0;
+        updated.cost = newBlood;
+        outcomeMsg = `The hammer fell. ${getCardDisplayName(updated.name)}'s ${oldBones} Bone cost condensed into ${newBlood} Blood.`;
+      } else {
+        updated.cost = 1;
+        updated.boneCost = 0;
+        updated.attack = (updated.attack || 0) + 2;
+        updated.health = (updated.health || 1) + 2;
+        outcomeMsg = `${getCardDisplayName(updated.name)} was forged in blood: now costs 1 Blood and gained +2 Attack / +2 Health.`;
+      }
     } else {
       const oldBlood = updated.cost || 0;
       const oldBones = updated.boneCost || 0;
       if (oldBlood === 0 && oldBones === 0) {
-        if (!updated.sigils.includes('Unkillable')) {
-          updated.sigils = [...updated.sigils, 'Unkillable'];
-        }
-        outcomeMsg = `The forceps drew nothing from ${getCardDisplayName(updated.name)}'s empty veins—yet it refuses to die. Gained Unkillable.`;
+        if (!updated.sigils.includes('Many Lives')) updated.sigils = [...updated.sigils, 'Many Lives'];
+        if (!updated.sigils.includes('Brittle')) updated.sigils = [...updated.sigils, 'Brittle'];
+        outcomeMsg = `The forceps hollowed ${getCardDisplayName(updated.name)}'s empty frame. Gained Many Lives and Brittle.`;
+      } else if ((oldBlood === 1 && oldBones === 0) || (oldBlood === 0 && oldBones === 1)) {
+        updated.cost = 0;
+        updated.boneCost = 0;
+        updated.health = 1;
+        if (!updated.sigils.includes('Brittle')) updated.sigils = [...updated.sigils, 'Brittle'];
+        outcomeMsg = `${getCardDisplayName(updated.name)} was hollowed to nothing. It now costs 0, reduced to 1 Health and Brittle.`;
       } else {
+        let shavedText = 'its summoning cost fell by 1';
         if (oldBlood >= 2) {
           updated.cost = Math.max(1, oldBlood - 1);
+          shavedText = `its Blood cost fell to ${updated.cost}`;
         } else if (oldBones >= 2) {
-          updated.boneCost = Math.max(1, oldBones - 1);
+          updated.boneCost = Math.max(1, oldBones - 2);
+          shavedText = `its Bone cost fell to ${updated.boneCost}`;
         }
         if ((updated.health || 1) > 1) {
           updated.health = Math.max(1, Math.floor((updated.health || 1) / 2));
-          outcomeMsg = `${getCardDisplayName(updated.name)} was hollowed out. Its summoning cost fell by 1, at the price of half its Health.`;
+          outcomeMsg = `${getCardDisplayName(updated.name)} was hollowed out: ${shavedText}, at the price of half its Health.`;
         } else {
-          if (!updated.sigils.includes('Brittle')) {
-            updated.sigils = [...updated.sigils, 'Brittle'];
-          }
-          outcomeMsg = `${getCardDisplayName(updated.name)} was hollowed to the bone. Its cost fell by 1, leaving it Brittle.`;
+          if (!updated.sigils.includes('Brittle')) updated.sigils = [...updated.sigils, 'Brittle'];
+          outcomeMsg = `${getCardDisplayName(updated.name)} was hollowed to the bone: ${shavedText}, leaving it Brittle.`;
         }
       }
     }
@@ -9013,6 +9105,8 @@ export default function App() {
             showContinueModal={showContinueModal}
             showDiscordPrompt={showDiscordPrompt}
             unlockedDiscordUrl={unlockedDiscordUrl}
+            startTutorialDuel={startTutorialDuel}
+            hasCompletedTutorial={hasCompletedTutorial}
             isAscended={isAscendedArchive(archive)}
           />
         </React.Suspense>
@@ -9913,6 +10007,24 @@ export default function App() {
             </div>
           )}
 
+          {tutorialOutro && (
+            <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 pointer-events-auto select-none animate-menu-fade-in">
+              <div className="w-[92%] max-w-md p-5 rounded-[3px] border border-[#8c6747]/80 bg-[#120c08]/95 shadow-[0_8px_25px_rgba(0,0,0,0.95)] flex flex-col items-center text-center font-mono">
+                <div className="text-[10px] tracking-[0.26em] uppercase mb-2 font-bold text-amber-700/80">
+                  {tutorialOutro.won ? '+-- THE DUEL IS WON --+' : '+-- THE DUEL IS LOST --+'}
+                </div>
+                <p className="text-sm sm:text-base italic font-mono text-amber-100 mb-4 leading-snug">
+                  "{tutorialOutro.tip}"
+                </p>
+                <button
+                  onClick={endTutorialDuel}
+                  className="bg-[#1e1510] hover:bg-[#2b1e17] active:bg-[#140e0a] border border-[#593d25] rounded-sm shadow-[0_2px_0_#0a0807] transition-all font-['Cinzel',_serif] font-bold text-[11px] uppercase tracking-widest text-[#ebd9bf] hover:text-white px-5 py-1 cursor-pointer"
+                >
+                  CONTINUE
+                </button>
+              </div>
+            </div>
+          )}
           {/* Dialogue Popup Overlay (Modal backdrop shields table from input during speech) */}
           {bossState.activeDialogue && (
         <div

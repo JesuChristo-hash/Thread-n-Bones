@@ -1,6 +1,6 @@
 import React, { useRef } from 'react';
 import type { CardDef } from '../data/gameData';
-import { ALL_CARD_LOOKUP, RARE_CARD_NAMES, SIGIL_DESCRIPTIONS, SIGIL_MAPPING, CARD_ART_OFFSETS, getCardArtUrl, getSigilArtUrl, toAssetSlug , getCardDisplayName , cardMatchesTribe } from '../data/gameData';
+import { ALL_CARD_LOOKUP, RARE_CARD_NAMES, RARE_FRAME_ONLY_NAMES, SIGIL_DESCRIPTIONS, SIGIL_MAPPING, CARD_ART_OFFSETS, getCardArtUrl, getSigilArtUrl, toAssetSlug , getCardDisplayName , cardMatchesTribe } from '../data/gameData';
 
 export type RenderCardOptions = {
 isSelected?: boolean;
@@ -368,7 +368,7 @@ function CardViewInner({
     }
 
     // Determine the appropriate card base texture (24-variant matrix: Rare x Variant x Cost)
-    const isRareBase = RARE_CARD_NAMES.has(card.name);
+    const isRareBase = RARE_CARD_NAMES.has(card.name) || RARE_FRAME_ONLY_NAMES.has(card.name);
     const baseVariant = card.isMycologistCombined
       ? 'combined_card_base'
       : card.isGoobertClone
@@ -570,7 +570,7 @@ function CardViewInner({
                 const currentDir = card.sprintDir ?? defaultDir;
 
                 // Left-facing art mirrors when moving RIGHT (+1); right-facing art mirrors when moving LEFT (-1)
-                const shouldFlip = isLeftFacingBase ? currentDir === -1 : currentDir === 1;
+                const shouldFlip = isLeftFacingBase ? currentDir === 1 : currentDir === -1;
 
                 if (shouldFlip) {
                   return card.isMycologistCombined ? '-scale-x-110 scale-y-110' : '-scale-x-100';

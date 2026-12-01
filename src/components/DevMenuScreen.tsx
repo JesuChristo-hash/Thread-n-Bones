@@ -904,10 +904,12 @@ export default function DevMenuScreen({
             {inspectorSubTab === 'CARDS' ? (
               <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
                 {devInspectCard && (
-                  <div className="flex flex-col sm:flex-row items-center justify-between gap-4 bg-[#120e17] border border-[#c49a5c]/65 px-4 py-4 mb-3 shrink-0">
-                    <div className="flex flex-col sm:flex-row items-center gap-5">
-                      <div className="transform scale-105 origin-center my-1.5 mx-2">
-                        {renderCard(devInspectCard, { showCost: true })}
+                  <div className="flex flex-col sm:flex-row items-center justify-between gap-6 bg-[#120e17] border border-[#c49a5c]/65 px-6 py-6 mb-3 shrink-0">
+                    <div className="flex flex-col sm:flex-row items-center gap-8 sm:gap-12">
+                      <div className="flex items-center justify-center min-w-[200px] sm:min-w-[250px] min-h-[260px] sm:min-h-[320px]">
+                        <div className="transform scale-[1.7] sm:scale-[2.05] origin-center">
+                          {renderCard(devInspectCard, { showCost: true })}
+                        </div>
                       </div>
                       <div className="text-left space-y-1">
                         <div className="text-sm font-['Cinzel',_serif] font-bold text-[#f7ebd4] uppercase tracking-wider">
