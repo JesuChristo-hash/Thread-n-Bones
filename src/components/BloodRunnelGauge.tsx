@@ -181,7 +181,7 @@ export const BloodRunnelGauge: React.FC<BloodRunnelGaugeProps> = ({
       {winTarget > 5 && (
         <div
           className="absolute -top-3.5 left-1/2 -translate-x-1/2 z-30 pointer-events-none flex items-center justify-center"
-          title={`Escalated Ritual: +${winTarget} required to tip the scales`}
+          title={`Escalated Ritual: +${winTarget} required to tip the runnel`}
         >
           <div className="relative flex items-center justify-center px-2 py-0.5">
             <svg viewBox="0 0 42 20" className="absolute inset-0 w-full h-full overflow-visible drop-shadow-[0_2px_5px_rgba(0,0,0,0.95)]" aria-hidden="true">

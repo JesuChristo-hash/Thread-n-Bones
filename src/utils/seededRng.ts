@@ -56,7 +56,7 @@ export const RITUAL_VOWS: RitualVowDef[] = [
     id: 'heavier_scale_debt',
     numeral: 'V',
     name: 'Sanguine Debt',
-    shortTag: 'Scale Debt -1',
+    shortTag: 'Runnel Debt -1',
     desc: 'Begin every duel drained of -1 Oz of Blood in the Vial.',
     scoreBonus: 30,
   },

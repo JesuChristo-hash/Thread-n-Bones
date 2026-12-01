@@ -18,6 +18,7 @@ import {
   ALL_CARD_LOOKUP,
   CARD_ART_OFFSETS,
   SIGIL_DESCRIPTIONS,
+  getSigilDisplayName,
   SIGIL_MAPPING,
   getCardArtUrl,
   getCardDisplayName,
@@ -445,11 +446,11 @@ export default function DevMenuScreen({
       .filter(([name]) => {
         if (!term) return true;
         return (
-          name.toLowerCase().includes(term) ||
+          getSigilDisplayName(name).toLowerCase().includes(term) || name.toLowerCase().includes(term) ||
           (SIGIL_DESCRIPTIONS[name] || '').toLowerCase().includes(term)
         );
       })
-      .sort(([a], [b]) => a.localeCompare(b));
+      .sort(([a], [b]) => getSigilDisplayName(a).localeCompare(getSigilDisplayName(b)));
   }, [devCardsFilter]);
 
   const vowsUnlocked =
@@ -589,7 +590,7 @@ export default function DevMenuScreen({
                     className="flex items-center justify-center gap-1.5 py-2 px-2.5 bg-[#19141f] hover:bg-[#251e2e] border border-[#6e5c82]/75 hover:border-[#c49a5c] text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#f3dfb8] transition-colors cursor-pointer"
                   >
                     <Scale className="w-3.5 h-3.5 text-[#e2be7d]" />
-                    <span>Tip Scales</span>
+                    <span>Tip Runnel</span>
                   </button>
                   <button
                     type="button"
@@ -928,7 +929,7 @@ export default function DevMenuScreen({
                         </div>
                         <div className="text-[11px] text-[#b4a9c4]">
                           Tribe: {getCardTribeLabel(devInspectCard)} · ATK/HP: {devInspectCard.attack}/{devInspectCard.health} · Sigils:{' '}
-                          {devInspectCard.sigils?.join(', ') || 'None'}
+                          {devInspectCard.sigils?.map(getSigilDisplayName).join(', ') || 'None'}
                         </div>
                       </div>
                     </div>
@@ -984,7 +985,7 @@ export default function DevMenuScreen({
                     className="p-2.5 bg-[#100d15]/90 hover:bg-[#1c1724] border border-[#322c3c] hover:border-[#c49a5c]/75 text-left transition-colors cursor-pointer flex flex-col gap-1"
                   >
                     <div className="text-[11px] font-bold text-[#f3dfb8] flex items-center justify-between">
-                      <span>{s}</span>
+                      <span>{getSigilDisplayName(s)}{getSigilDisplayName(s) !== s && <span className="ml-1.5 text-[9px] font-mono text-[#7c7388]">({s})</span>}</span>
                       <span>{icon}</span>
                     </div>
                     <div className="text-[10px] text-[#9c92a8] line-clamp-2 leading-snug">

@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useState } from 'react';
+import { getSigilDisplayName } from '../data/gameData';
 
 /* =========================================================================
    1. STAGE / PHASE / DEPTH CARVED SLATE & BRASS RITUAL CARTOUCHE
@@ -457,7 +458,7 @@ export const EffigySpecimenTag: React.FC<EffigySpecimenTagProps> = ({
       >
         <span>{tribeName}</span>
         <br />
-        <span className="opacity-85">{sigilName || '—'}</span>
+        <span className="opacity-85">{sigilName ? getSigilDisplayName(sigilName) : '—'}</span>
       </div>
     </div>
   );
@@ -577,7 +578,7 @@ export const EffigyInspectionPlaque: React.FC<EffigyInspectionPlaqueProps> = ({
             >
               <img
                 src={sigilIconUrl}
-                alt={sigilName}
+                alt={sigilName ? getSigilDisplayName(sigilName) : ''}
                 className="w-7 h-7 object-contain pointer-events-none select-none"
                 style={{
                   imageRendering: 'pixelated',
@@ -603,7 +604,7 @@ export const EffigyInspectionPlaque: React.FC<EffigyInspectionPlaqueProps> = ({
                 textShadow: '0 1px 3px rgba(0,0,0,1)',
               }}
             >
-              {tribeName} <span className="opacity-55">•</span> {sigilName || 'Unmarked'}
+              {tribeName} <span className="opacity-55">•</span> {sigilName ? getSigilDisplayName(sigilName) : 'Unmarked'}
             </div>
           </div>
         </div>
@@ -643,7 +644,7 @@ export const EffigyInspectionPlaque: React.FC<EffigyInspectionPlaqueProps> = ({
                 className="font-bold uppercase tracking-wider"
                 style={{ color: pal.roleColor }}
               >
-                {sigilName}:
+                {sigilName ? getSigilDisplayName(sigilName) : ''}:
               </span>{' '}
               {sigilDesc}
             </p>

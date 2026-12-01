@@ -17,7 +17,7 @@ import { ALL_ITEMS , getCardDisplayName , getCardTribeLabel , getItemArtUrl } fr
 import MapScreen from '../components/MapScreen';
 import { generateActMap, getBossForAct } from '../data/mapGenerator';
 import { createSeededRng } from '../utils/seededRng';
-import { ALL_CARD_LOOKUP, SIGIL_DESCRIPTIONS, SIGIL_MAPPING, getSigilArtUrl } from '../data/gameData';
+import { ALL_CARD_LOOKUP, SIGIL_DESCRIPTIONS, getSigilDisplayName, SIGIL_MAPPING, getSigilArtUrl } from '../data/gameData';
 
 export default function EventScreens({ ctx }: { ctx: {
   draftPlayerDeck: any[];
@@ -2007,11 +2007,11 @@ export default function EventScreens({ ctx }: { ctx: {
                           {selectedCard && (() => {
                             const b = selectedCard.cost || 0;
                             const bn = selectedCard.boneCost || 0;
-                            const hpTax = (selectedCard.health || 1) > 1 ? '½ HP' : 'Brittle';
+                            const hpTax = (selectedCard.health || 1) > 1 ? '½ HP' : getSigilDisplayName('Brittle');
                             const preview = b === 0 && bn === 0
-                              ? '+Many Lives & Brittle'
+                              ? `+${getSigilDisplayName('Many Lives')} & ${getSigilDisplayName('Brittle')}`
                               : (b === 1 && bn === 0) || (b === 0 && bn === 1)
-                                ? '→ 0 Cost, 1 HP + Brittle'
+                                ? `→ 0 Cost, 1 HP + ${getSigilDisplayName('Brittle')}`
                                 : b >= 2
                                   ? `-1 Blood, ${hpTax}`
                                   : `-2 Bones, ${hpTax}`;
@@ -5070,7 +5070,7 @@ export default function EventScreens({ ctx }: { ctx: {
                               inspectedRewardChoice.type === 'body' ? (
                                 <>
                                   <div className="font-['Cinzel',_serif] text-[10.5px] font-bold uppercase tracking-[0.2em] text-[#f4d78b]">
-                                    ◆ {inspectedRewardChoice.value} ◆
+                                    ◆ {getSigilDisplayName(inspectedRewardChoice.value)} ◆
                                   </div>
                                   <p className="text-[11px] text-[#e0cfb4] leading-snug mt-0.5 max-w-lg">
                                     {SIGIL_DESCRIPTIONS[inspectedRewardChoice.value] || 'An inscrutable crest bound in crimson thread.'}
@@ -5331,7 +5331,7 @@ export default function EventScreens({ ctx }: { ctx: {
                         {previewBody ? (
                           <>
                             <div className="font-['Cinzel',_serif] text-[10px] font-bold uppercase tracking-[0.2em] text-[#f2a69c]">
-                              ◆ {previewBody} ◆
+                              ◆ {getSigilDisplayName(previewBody)} ◆
                             </div>
                             <p className="text-[11px] text-[#e0cfb4] leading-snug mt-0.5 max-w-lg">
                               {SIGIL_DESCRIPTIONS[previewBody] || 'An ancient crest bound in bone thread.'}
@@ -6018,7 +6018,7 @@ export default function EventScreens({ ctx }: { ctx: {
                                   <div className="w-9 h-9 shrink-0 rounded-full bg-[#150d0a] border border-[#8f6a38]/80 shadow-[inset_0_2px_6px_rgba(0,0,0,0.95)] flex items-center justify-center overflow-hidden">
                                     <img
                                       src={getSigilArtUrl(s)}
-                                      alt={s}
+                                      alt={getSigilDisplayName(s)}
                                       className="w-6 h-6 object-contain [image-rendering:pixelated]"
                                       onError={(e) => {
                                         const img = e.currentTarget;
@@ -6031,7 +6031,7 @@ export default function EventScreens({ ctx }: { ctx: {
                                   </div>
                                   <div className="min-w-0 flex-1">
                                     <div className="font-['Cinzel',_serif] text-xs font-bold text-[#f3dfb8] uppercase tracking-[0.15em]">
-                                      {s}
+                                      {getSigilDisplayName(s)}
                                     </div>
                                     <div className="text-[11px] text-[#d6c6ae]/88 leading-relaxed font-mono mt-0.5">
                                       {SIGIL_DESCRIPTIONS[s] || 'An ancient mark etched in bone.'}

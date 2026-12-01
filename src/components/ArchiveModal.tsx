@@ -9,6 +9,7 @@ import {
   getSigilArtUrl,
   type Tribe,
   getCardDisplayName,
+  getSigilDisplayName,
   cardMatchesTribe,
   getCardTribeLabel,
 } from '../data/gameData';
@@ -97,7 +98,7 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
   }, [allCards, tribeFilter, searchQuery, seenCardSet]);
 
   const allSigils = useMemo(() => {
-    return Object.keys(SIGIL_DESCRIPTIONS).sort((a, b) => a.localeCompare(b));
+    return Object.keys(SIGIL_DESCRIPTIONS).sort((a, b) => getSigilDisplayName(a).localeCompare(getSigilDisplayName(b)));
   }, []);
 
   const filteredSigils = useMemo(() => {
@@ -105,7 +106,7 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
     if (!q) return allSigils;
     return allSigils.filter(
       (s) =>
-        s.toLowerCase().includes(q) ||
+        getSigilDisplayName(s).toLowerCase().includes(q) || s.toLowerCase().includes(q) ||
         (SIGIL_DESCRIPTIONS[s] || '').toLowerCase().includes(q)
     );
   }, [allSigils, searchQuery]);
@@ -384,7 +385,7 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
                                     title={SIGIL_DESCRIPTIONS[s] || s}
                                     className="text-[9px] px-1.5 py-0.5 bg-[#160e0b] border border-[#543c29]/80 text-[#e6d5bc] truncate"
                                   >
-                                    {s}
+                                    {getSigilDisplayName(s)}
                                   </span>
                                 ))}
                               </div>
@@ -419,7 +420,7 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
                         <div className="w-11 h-11 shrink-0 rounded-full bg-[#150d0a] border border-[#8f6a38]/85 flex items-center justify-center overflow-hidden">
                           <img
                             src={getSigilArtUrl(sigil)}
-                            alt={sigil}
+                            alt={getSigilDisplayName(sigil)}
                             loading="lazy"
                             decoding="async"
                             className={`w-9 h-9 object-contain [image-rendering:pixelated] ${
@@ -440,7 +441,7 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center justify-between gap-2 mb-1">
                             <span className="font-['Cinzel',_serif] text-xs font-bold text-[#f3dfb8] uppercase tracking-[0.14em]">
-                              {sigil}
+                              {getSigilDisplayName(sigil)}
                             </span>
                             <span
                               className={`text-[8.5px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.18em] ${

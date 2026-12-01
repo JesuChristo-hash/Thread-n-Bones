@@ -317,13 +317,13 @@ export const SIGIL_MAPPING: Record<string, string> = {
 };
 
 export const SIGIL_DESCRIPTIONS: Record<string, string> = {
-  'Airborne': "Strikes directly at the opponent's scale, ignoring opposing creatures unless they have Mighty Leap.",
+  'Airborne': "Strikes directly at the opponent's runnel, ignoring opposing creatures unless they have Vaulting.",
   'Fecundity': "When played, a copy of this card is added to your hand.",
   'Unkillable': "When this creature perishes or is sacrificed, a copy returns to your hand.",
   'Worthy Sacrifice': "Counts as 3 Blood when sacrificed.",
   'Bifurcated Strike': "Strikes the opposing spaces to the left and right.",
   'Trifurcated Strike': "Strikes the opposing spaces to the left, center, and right.",
-  'Mighty Leap': "Blocks opposing Airborne creatures.",
+  'Mighty Leap': "Blocks opposing Soaring creatures.",
   'Rabbit Hole': "When played, a Rabbit (0/1) is added to your hand.",
   'Touch of Death': "Instantly kills any creature it damages.",
   'Brittle': "After attacking, perishes at the end of the turn, yielding an extra Bone.",
@@ -348,20 +348,65 @@ export const SIGIL_DESCRIPTIONS: Record<string, string> = {
   'Bone Digger': "Generates 1 Bone at the end of your turn.",
   'Scavenger': "Generates 1 Bone whenever any creature perishes.",
   'Dam Builder': "When played, spawns Dams (0/2) in adjacent empty spaces.",
-  'Bees Within': "When struck, adds an Airborne Bee (1/1) to your hand.",
+  'Bees Within': "When struck, adds a Soaring Honeybee (1/1) to your hand.",
   'Amorphous': "When drawn, morphs into a random sigil.",
   'Stinky': "Reduces the Attack of the opposing creature by 1.",
-  'Made of Stone': "Immune to Touch of Death and Stinky debuffs.",
+  'Made of Stone': "Immune to Fatal Venom and Miasma debuffs.",
   'Tidal Lock': "Pulls celestial gravity; forces all incoming attacks directly into itself.",
   'Shadow': "Stats are inverted under the Bone Lord's eclipse.",
   'Omnistrike': "Attacks all Creatures in zones. Can only attack directly on an empty board.",
-  'Ant Spawner': "When played, a Worker Ant is added to your hand.",
+  'Ant Spawner': "When played, a Drone Ant is added to your hand.",
   'Rampager': "Moves to an adjacent space, swapping positions with whatever stands there.",
   'Scapegoat': "Whenever an adjacent allied creature would take lethal damage, this creature intercepts the blow instead, taking the full hit in its place.",
-  'Forager': "Whenever this creature deals direct scale damage, draw 1 card from your main deck.",
+  'Forager': "Whenever this creature deals direct runnel damage, draw 1 card from your main deck.",
   'Leech': "Whenever this creature kills an opposing creature, it steals that creature's total Health.",
   'Pack-Animal': "When sacrificed, this card is placed on the bottom of your main deck instead of being discarded, retaining any stat buffs and transferred sigils.",
-  'Trample': "Excess combat damage dealt to an opposing creature carries over directly to the opponent's scale.",
+  'Trample': "Excess combat damage dealt to an opposing creature carries over directly to the opponent's runnel.",
+};
+
+export const SIGIL_DISPLAY_NAMES: Record<string, string> = {
+  'Airborne': 'Soaring',
+  'Fecundity': 'Prolific',
+  'Unkillable': 'Undying',
+  'Worthy Sacrifice': 'High Offering',
+  'Bifurcated Strike': 'Split Strike',
+  'Trifurcated Strike': 'Triad Strike',
+  'Mighty Leap': 'Vaulting',
+  'Rabbit Hole': 'Hollow Nest',
+  'Touch of Death': 'Fatal Venom',
+  'Brittle': 'Fragile',
+  'Waterborne': 'Submerged',
+  'Sprinter': 'Strider',
+  'Fledgling': 'Maturing',
+  'Armored': 'Carapace',
+  'Leader': 'Vanguard',
+  'Corpse Eater': 'Carrion Feeder',
+  'Bloodlust': 'Sanguine Thirst',
+  'Double Strike': 'Twin Strike',
+  'Loose Tail': 'Shed Tail',
+  'Guardian': 'Sentinel',
+  'Hefty': 'Juggernaut',
+  'Burrower': 'Tunneler',
+  'Sharp Quills': 'Barbed Hide',
+  'Hoarder': 'Seeker',
+  'Many Lives': 'Ninefold',
+  'Morsel': 'Nourishing',
+  'Bone King': 'Marrow Lord',
+  'Bone Digger': 'Grave Digger',
+  'Scavenger': 'Bonepicker',
+  'Dam Builder': 'Earthworks',
+  'Bees Within': 'Swarm Host',
+  'Amorphous': 'Shapeshifter',
+  'Stinky': 'Miasma',
+  'Made of Stone': 'Petrified',
+  'Tidal Lock': 'Undertow',
+  'Omnistrike': 'All-Strike',
+  'Ant Spawner': 'Colony Call',
+  'Rampager': 'Stampede',
+};
+
+export const getSigilDisplayName = (sigil: string): string => {
+  return SIGIL_DISPLAY_NAMES[sigil] || sigil;
 };
 
 // Base Cards & Tokens
@@ -390,7 +435,7 @@ export const getTutorialDialoguePosition = (message: string | null): string => {
   }
 
   // 3. Right Side of Blood Runnel (The Scale)
-  if (message.includes('Take blood from your opponent') || message.includes('Tip the scale')) {
+  if (message.includes('Take blood from your opponent') || message.includes('Tip the scale') || message.includes('Fill the runnel')) {
     return 'fixed top-20 sm:top-28 right-2 sm:right-6 md:right-10 w-[85%] sm:w-auto max-w-xs z-50';
   }
 
@@ -991,7 +1036,7 @@ export const CARD_DISPLAY_NAMES: Record<string, string> = {
   'Amoeba': 'Protozoan',
   'Ant Queen': 'Queen Ant',
   'Bat': 'Tadarida',
-  'Beaver': 'Woodchuck',
+  'Beaver': 'Muskrat',
   'Black Goat': 'Judas',
   'Cat': 'Felis',
   'Skeleton Canine': 'Bone Hound',

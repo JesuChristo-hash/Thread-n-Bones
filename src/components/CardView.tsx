@@ -1,6 +1,6 @@
 import React, { useRef } from 'react';
 import type { CardDef } from '../data/gameData';
-import { ALL_CARD_LOOKUP, RARE_CARD_NAMES, RARE_FRAME_ONLY_NAMES, SIGIL_DESCRIPTIONS, SIGIL_MAPPING, CARD_ART_OFFSETS, getCardArtUrl, getSigilArtUrl, toAssetSlug , getCardDisplayName , cardMatchesTribe } from '../data/gameData';
+import { ALL_CARD_LOOKUP, RARE_CARD_NAMES, RARE_FRAME_ONLY_NAMES, SIGIL_DESCRIPTIONS, SIGIL_MAPPING, CARD_ART_OFFSETS, getCardArtUrl, getSigilArtUrl, toAssetSlug , getCardDisplayName, getSigilDisplayName , cardMatchesTribe } from '../data/gameData';
 
 export type RenderCardOptions = {
 isSelected?: boolean;
@@ -305,7 +305,7 @@ function CardViewInner({
                   >
                     <img
                       src={iconSrc}
-                      alt={sigilName}
+                      alt={getSigilDisplayName(sigilName)}
                       loading="eager"
                       decoding="async"
                       className="w-[22px] h-[22px] object-contain select-none pointer-events-none"
@@ -627,10 +627,10 @@ function CardViewInner({
                 const isArmorActive = isArmorSigil && !card.shieldBroken && isOnField;
 
                 const armorTitle = isArmorActive
-                  ? "Armored (Active): Negates the next instance of damage taken."
+                  ? `${getSigilDisplayName('Armored')} (Active): Negates the next instance of damage taken.`
                   : isArmorBroken
-                  ? "Armored (Broken): Armor was shattered; absorbs no further damage."
-                  : `${s}: ${SIGIL_DESCRIPTIONS[s] || ''}`;
+                  ? `${getSigilDisplayName('Armored')} (Broken): Armor was shattered; absorbs no further damage.`
+                  : `${getSigilDisplayName(s)}: ${SIGIL_DESCRIPTIONS[s] || ''}`;
 
                 const medallionBorderClass = isArmorActive
                   ? 'border-amber-400/90 bg-[#2b1d11] shadow-[0_0_8px_rgba(251,191,36,0.65),inset_0_1px_2px_rgba(255,255,255,0.25)]'
@@ -653,7 +653,7 @@ function CardViewInner({
                   >
                     <img
                       src={getSigilArtUrl(s)}
-                      alt={s}
+                      alt={getSigilDisplayName(s)}
                       className="w-full h-full object-contain"
                       style={{ imageRendering: 'pixelated', filter: 'drop-shadow(1px 0 0 #22130c) drop-shadow(-1px 0 0 #22130c) drop-shadow(0 1px 0 #22130c) drop-shadow(0 -1px 0 #22130c)' }}
                       onError={(e) => {

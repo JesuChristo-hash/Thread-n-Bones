@@ -123,7 +123,7 @@ import {
   cloneCard,
   transformAmorphous,
   applyPlayerTotem
-, getCardDisplayName , cardMatchesTribe , ITEM_ART_FILES } from './data/gameData';
+, getCardDisplayName, getSigilDisplayName , cardMatchesTribe , ITEM_ART_FILES } from './data/gameData';
 
 // --- Built-in Chiptune Audio Synthesizer ---
 
@@ -669,7 +669,7 @@ export default function App() {
     const metaMap = {
       BoneLord: {
         eyebrow: 'Final Reckoning · Act IV',
-        subtitle: 'Pitch-black eye sockets turn toward the scales.',
+        subtitle: 'Pitch-black eye sockets turn toward the runnel.',
         img: `${base}assets/text/bone-lord-final-boss.png`,
         silhouette: `${base}assets/props/bonelord.png`,
         accent: 'crimson' as const,
@@ -2726,7 +2726,7 @@ export default function App() {
           if (!rabbit.sigils.includes(s)) rabbit.sigils.push(s);
         });
         setHand(prev => [...prev, applyPlayerTotem(rabbit, activeTotem)]);
-        addLog(`A Rabbit emerged from the Warren into your hand!${extraSigils.length > 0 ? ` (Inherited [${extraSigils.join(', ')}])` : ''}`);
+        addLog(`A Rabbit emerged from the Warren into your hand!${extraSigils.length > 0 ? ` (Inherited [${extraSigils.map(getSigilDisplayName).join(', ')}])` : ''}`);
       }
       if (playedCard.sigils.includes('Ant Spawner')) {
         const ant = cloneCard(ALL_CARD_LOOKUP['Worker Ant']);
@@ -2755,7 +2755,7 @@ export default function App() {
           }
           return nextBoard;
         });
-        addLog(`Chimes sounded, materializing in adjacent spaces!${extraSigils.length > 0 ? ` (Inherited [${extraSigils.join(', ')}])` : ''}`);
+        addLog(`Chimes sounded, materializing in adjacent spaces!${extraSigils.length > 0 ? ` (Inherited [${extraSigils.map(getSigilDisplayName).join(', ')}])` : ''}`);
       }
       if (playedCard.sigils.includes('Dam Builder')) {
         const extraSigils = playedCard.sigils.filter(s => s !== 'Dam Builder');
@@ -2778,7 +2778,7 @@ export default function App() {
           }
           return nextBoard;
         });
-        addLog(`Dams constructed in adjacent spaces!${extraSigils.length > 0 ? ` (Inherited [${extraSigils.join(', ')}])` : ''}`);
+        addLog(`Dams constructed in adjacent spaces!${extraSigils.length > 0 ? ` (Inherited [${extraSigils.map(getSigilDisplayName).join(', ')}])` : ''}`);
       }
       if (!enemyBoard[laneIndex]) {
         const guardianIdx = enemyBoard.findIndex(c => c?.sigils.includes('Guardian'));
@@ -3155,7 +3155,7 @@ export default function App() {
       };
       if (dropLane > 0 && !updatedBoard[dropLane - 1]) updatedBoard[dropLane - 1] = createChime(2);
       if (dropLane < 3 && !updatedBoard[dropLane + 1]) updatedBoard[dropLane + 1] = createChime(1);
-      addLog(`Chimes sounded, materializing in adjacent spaces!${extraSigils.length > 0 ? ` (Inherited [${extraSigils.join(', ')}])` : ''}`);
+      addLog(`Chimes sounded, materializing in adjacent spaces!${extraSigils.length > 0 ? ` (Inherited [${extraSigils.map(getSigilDisplayName).join(', ')}])` : ''}`);
     }
     if (playedCard.sigils.includes('Dam Builder')) {
       const extraSigils = playedCard.sigils.filter(s => s !== 'Dam Builder');
@@ -3168,7 +3168,7 @@ export default function App() {
       };
       if (dropLane > 0 && !updatedBoard[dropLane - 1]) updatedBoard[dropLane - 1] = createDam();
       if (dropLane < 3 && !updatedBoard[dropLane + 1]) updatedBoard[dropLane + 1] = createDam();
-      addLog(`Dams constructed in adjacent spaces!${extraSigils.length > 0 ? ` (Inherited [${extraSigils.join(', ')}])` : ''}`);
+      addLog(`Dams constructed in adjacent spaces!${extraSigils.length > 0 ? ` (Inherited [${extraSigils.map(getSigilDisplayName).join(', ')}])` : ''}`);
     }
 
     setPlayerBoard(updatedBoard);
@@ -3185,7 +3185,7 @@ export default function App() {
       const rabbit = cloneCard(TOKEN_RABBIT);
       extraSigils.forEach(s => { if (!rabbit.sigils.includes(s)) rabbit.sigils.push(s); });
       extraHandAdds.push(applyPlayerTotem(rabbit, activeTotem));
-      addLog(`A Rabbit emerged from the Warren into your hand!${extraSigils.length > 0 ? ` (Inherited [${extraSigils.join(', ')}])` : ''}`);
+      addLog(`A Rabbit emerged from the Warren into your hand!${extraSigils.length > 0 ? ` (Inherited [${extraSigils.map(getSigilDisplayName).join(', ')}])` : ''}`);
     }
     if (playedCard.sigils.includes('Ant Spawner')) {
       const ant = cloneCard(ALL_CARD_LOOKUP['Worker Ant']);
@@ -4810,9 +4810,9 @@ export default function App() {
                   }
                   spawnSigilBadge(true, lane, `TRAMPLE +${excess}`, 'gold');
                   if (trampleVented > 0) {
-                    addLog(`${getCardDisplayName(pCard.name)}'s Trample drove ${excess} excess damage into the scale (shunt vented ${trampleVented} oz)!`);
+                    addLog(`${getCardDisplayName(pCard.name)}'s Trample drove ${excess} excess damage into the runnel (shunt vented ${trampleVented} oz)!`);
                   } else {
-                    addLog(`${getCardDisplayName(pCard.name)}'s Trample drove ${excess} excess damage directly into the opponent's scale!`);
+                    addLog(`${getCardDisplayName(pCard.name)}'s Trample drove ${excess} excess damage directly into the opponent's runnel!`);
                   }
                 } else if (backRowCard) {
                   if (backRowCard.sigils.includes('Armored') && !backRowCard.shieldBroken) {
@@ -5643,7 +5643,7 @@ export default function App() {
                   await sleep(80);
                 }
                 setRunStats(s => ({ ...s, scaleDamageTaken: s.scaleDamageTaken + excess }));
-                addLog(`Enemy ${getCardDisplayName(eCard.name)}'s Trample drove ${excess} excess damage directly into your scale!`);
+                addLog(`Enemy ${getCardDisplayName(eCard.name)}'s Trample drove ${excess} excess damage directly into your runnel!`);
               }
             }
           }
@@ -6204,7 +6204,7 @@ export default function App() {
   const TUTORIAL_LOSS_TIPS = [
     "Squirrels are free only for a while. Draw too many and the price is blood.",
     "Sacrifice is a tool, not a toll. Do not bleed your board dry for one big creature.",
-    "Open lanes are open to them as well. Guard yours, or lose the scale.",
+    "Open lanes are open to them as well. Guard yours, or lose the runnel.",
     "Watch their back row. What is queued will move in on their turn.",
     "Here, a loss costs you nothing. Out there, it ends the run.",
   ];
@@ -6356,7 +6356,7 @@ export default function App() {
       setOtkCooldown(2);
       setPermanentScaleDebuff(prev => Math.min(4, prev + 1));
       setGrizzlyWallActiveInDuel(false);
-      addLog("Surviving the Grizzly Wall granted a reprieve. Anti-OTK paused for 2 duels. Scale penalty increased.");
+      addLog("Surviving the Grizzly Wall granted a reprieve. Anti-OTK paused for 2 duels. Runnel penalty increased.");
     } else if (otkCooldown > 0) {
       setOtkCooldown(prev => prev - 1);
       setConsecutiveOneTurnWins(0);
@@ -7149,7 +7149,7 @@ export default function App() {
       setEnemyWavesLeft(2);
       addLog(`Encounter ${encounter} started [Tier ${difficultyTier}] (Enemy card quota: ${maxRegularCards}). Prepare your defenses.`);
       if (activeEncounterTotem) {
-        addLog(`Cursed Battle! The adversary wields a [${activeEncounterTotem.class}] + [${activeEncounterTotem.sigil}] totem.`);
+        addLog(`Cursed Battle! The adversary wields a [${activeEncounterTotem.class}] + [${getSigilDisplayName(activeEncounterTotem.sigil)}] totem.`);
       }
     }
 
@@ -7275,7 +7275,7 @@ export default function App() {
       "Blood is paid by sacrifice. A creature's cost is how many you must offer.",
       "Opposed cards clash. Open lanes strike true.",
       "Take blood from your opponent... without losing all of yours.",
-      "Tip the scale far enough your way and the duel is won."
+      "Fill the runnel far enough your way and the duel is won."
     ];
 
     setTutorialSacrificeTriggered(false);
@@ -7886,13 +7886,13 @@ export default function App() {
       if (oldBlood === 0 && oldBones === 0) {
         if (!updated.sigils.includes('Many Lives')) updated.sigils = [...updated.sigils, 'Many Lives'];
         if (!updated.sigils.includes('Brittle')) updated.sigils = [...updated.sigils, 'Brittle'];
-        outcomeMsg = `The forceps hollowed ${getCardDisplayName(updated.name)}'s empty frame. Gained Many Lives and Brittle.`;
+        outcomeMsg = `The forceps hollowed ${getCardDisplayName(updated.name)}'s empty frame. Gained ${getSigilDisplayName('Many Lives')} and ${getSigilDisplayName('Brittle')}.`;
       } else if ((oldBlood === 1 && oldBones === 0) || (oldBlood === 0 && oldBones === 1)) {
         updated.cost = 0;
         updated.boneCost = 0;
         updated.health = 1;
         if (!updated.sigils.includes('Brittle')) updated.sigils = [...updated.sigils, 'Brittle'];
-        outcomeMsg = `${getCardDisplayName(updated.name)} was hollowed to nothing. It now costs 0, reduced to 1 Health and Brittle.`;
+        outcomeMsg = `${getCardDisplayName(updated.name)} was hollowed to nothing. It now costs 0, reduced to 1 Health and ${getSigilDisplayName('Brittle')}.`;
       } else {
         let shavedText = 'its summoning cost fell by 1';
         if (oldBlood >= 2) {
@@ -7907,7 +7907,7 @@ export default function App() {
           outcomeMsg = `${getCardDisplayName(updated.name)} was hollowed out: ${shavedText}, at the price of half its Health.`;
         } else {
           if (!updated.sigils.includes('Brittle')) updated.sigils = [...updated.sigils, 'Brittle'];
-          outcomeMsg = `${getCardDisplayName(updated.name)} was hollowed to the bone: ${shavedText}, leaving it Brittle.`;
+          outcomeMsg = `${getCardDisplayName(updated.name)} was hollowed to the bone: ${shavedText}, leaving it ${getSigilDisplayName('Brittle')}.`;
         }
       }
     }
@@ -8250,7 +8250,7 @@ export default function App() {
         title: "THREAD WOVEN",
         eyebrow: "◆ Sinew & Spool ◆",
         previewCard: chosen,
-        message: `The stitched ${tribe} crest summoned ${getCardDisplayName(chosen.name)}${chosen.sigils?.length ? ` (${chosen.sigils.join(', ')})` : ''} to join your deck.`,
+        message: `The stitched ${tribe} crest summoned ${getCardDisplayName(chosen.name)}${chosen.sigils?.length ? ` (${chosen.sigils.map(getSigilDisplayName).join(', ')})` : ''} to join your deck.`,
         isWin: true,
         btnText: "Proceed",
         onAction: () => {
@@ -9631,7 +9631,7 @@ export default function App() {
         <div
           ref={duelFieldRef}
           style={{
-            backgroundColor: bossState.bgHex !== '#0b0f19' && bossState.bgHex !== '#18181b' ? bossState.bgHex : '#100c0a',
+            backgroundColor: '#100c0a',
             backgroundImage: `radial-gradient(ellipse at center, rgba(0,0,0,0.1) 0%, rgba(10,7,5,0.55) 90%), url('${
               isBossMatch && bossState.type === 'BoneLord'
                 ? `${import.meta.env.BASE_URL || './'}assets/backgrounds/finalboss.jpg`
@@ -9639,7 +9639,7 @@ export default function App() {
             }')`,
             backgroundSize: 'cover',
             backgroundPosition: 'center',
-            backgroundBlendMode: bossState.bgHex !== '#0b0f19' && bossState.bgHex !== '#18181b' ? 'soft-light' : 'normal',
+            backgroundBlendMode: 'normal',
             transition: bossState.bgTransitionDuration > 0 ? `background-color ${bossState.bgTransitionDuration}s ease-in-out` : 'background-color 1.5s ease-in-out',
           }}
           className={`flex-1 flex flex-col justify-between p-2 sm:p-4 relative overflow-hidden transition-colors duration-700 ${
@@ -9651,7 +9651,7 @@ export default function App() {
           <div
             className="absolute inset-0 pointer-events-none z-0"
             style={{
-              background: 'radial-gradient(ellipse at center, rgba(35,24,18,0.4) 0%, rgba(10,7,5,0.95) 85%)',
+              background: 'radial-gradient(ellipse at center, rgba(16,11,8,0.08) 0%, rgba(12,8,6,0.34) 58%, rgba(8,5,4,0.82) 94%)',
             }}
           />
 
@@ -9689,82 +9689,107 @@ export default function App() {
             </div>
           )}
 
-          {/* Animated Abyssal Backdrop for The Bone Lord (Phase 1 / 2 / 3 Escalation) */}
-          {isBossMatch && bossState.type === 'BoneLord' && (
-            <div
-              className="absolute inset-0 pointer-events-none overflow-hidden z-0 transition-all duration-1000"
-              style={{ contain: 'strict' }}
-            >
-              {/* Outer Counter-Rotating Miasma + Core Spinning Vortex (disabled in Lite Mode) */}
-              {!liteMode && (
-                <>
+          {/* Animated Boss Phase-Reactive Atmosphere (separate from Act Weather, mobile-lightweight & clear center) */}
+          {isBossMatch && (() => {
+            const type = bossState.type;
+            const isBoneLord = type === 'BoneLord';
+            const isZealot = type === 'Zealot';
+            const isBegotten = type === 'The Begotten';
+            const p2 = bossPhase === 2;
+            const p3 = bossPhase >= 3;
+
+            // Single-layer composite backdrop: bottom underglow + perimeter color wash + light overall tint
+            // BoneLord: crimson/violet/bloodmoon | Zealot: gold | Begotten: green | Weaver: purple
+            const compositeBg = isBoneLord
+              ? (p3
+                  ? 'linear-gradient(to top, rgba(185,28,28,0.58) 0%, rgba(127,29,29,0.2) 34%, transparent 62%), radial-gradient(ellipse at 50% 46%, rgba(127,29,29,0.14) 0%, rgba(153,27,27,0.34) 56%, rgba(36,4,6,0.82) 96%)'
+                  : p2
+                    ? 'linear-gradient(to top, rgba(107,33,168,0.54) 0%, rgba(88,28,135,0.18) 34%, transparent 62%), radial-gradient(ellipse at 50% 46%, rgba(88,28,135,0.14) 0%, rgba(76,29,149,0.34) 56%, rgba(16,4,28,0.84) 96%)'
+                    : 'linear-gradient(to top, rgba(140,22,22,0.44) 0%, rgba(69,10,10,0.14) 32%, transparent 60%), radial-gradient(ellipse at 50% 46%, rgba(95,12,12,0.1) 0%, rgba(127,29,29,0.26) 58%, rgba(22,4,5,0.78) 96%)')
+              : isZealot
+                ? (p2
+                    ? 'linear-gradient(to top, rgba(245,158,11,0.48) 0%, rgba(180,83,9,0.22) 34%, transparent 62%), radial-gradient(ellipse at 50% 46%, rgba(217,119,6,0.14) 0%, rgba(180,96,18,0.34) 56%, rgba(40,18,4,0.82) 96%)'
+                    : 'linear-gradient(to top, rgba(217,119,6,0.38) 0%, rgba(120,53,15,0.14) 32%, transparent 60%), radial-gradient(ellipse at 50% 46%, rgba(146,64,14,0.1) 0%, rgba(168,92,28,0.24) 58%, rgba(30,14,6,0.76) 96%)')
+                : isBegotten
+                  ? (p2
+                      ? 'linear-gradient(to top, rgba(34,197,94,0.46) 0%, rgba(21,128,61,0.18) 34%, transparent 62%), radial-gradient(ellipse at 50% 46%, rgba(22,163,74,0.14) 0%, rgba(21,128,61,0.34) 56%, rgba(4,34,16,0.82) 96%)'
+                      : 'linear-gradient(to top, rgba(16,140,74,0.38) 0%, rgba(6,78,59,0.12) 32%, transparent 60%), radial-gradient(ellipse at 50% 46%, rgba(6,95,70,0.1) 0%, rgba(16,110,64,0.24) 58%, rgba(4,24,14,0.76) 96%)')
+                  : (p2
+                      ? 'linear-gradient(to top, rgba(192,38,211,0.44) 0%, rgba(126,34,206,0.2) 34%, transparent 62%), radial-gradient(ellipse at 50% 46%, rgba(147,51,234,0.14) 0%, rgba(134,25,143,0.34) 56%, rgba(28,5,40,0.82) 96%)'
+                      : 'linear-gradient(to top, rgba(109,40,217,0.38) 0%, rgba(59,7,100,0.14) 32%, transparent 60%), radial-gradient(ellipse at 50% 46%, rgba(76,29,149,0.1) 0%, rgba(91,33,182,0.26) 58%, rgba(16,6,30,0.78) 96%)');
+
+            // Upper focal glow / phase halo (bounded element, no blur filter)
+            const showHalo = isBoneLord ? (p2 || p3) : p2;
+            const haloBorder = isBoneLord
+              ? (p3 ? 'border-red-500/45' : 'border-purple-400/35')
+              : isZealot
+                ? 'border-amber-400/40'
+                : isBegotten
+                  ? 'border-emerald-400/40'
+                  : 'border-fuchsia-400/40';
+            const haloBg = isBoneLord
+              ? (p3
+                  ? 'radial-gradient(circle, rgba(220,38,38,0.12) 0%, rgba(185,28,28,0.28) 54%, rgba(239,68,68,0.42) 68%, transparent 74%)'
+                  : 'radial-gradient(circle, rgba(147,51,234,0.1) 0%, rgba(107,33,168,0.24) 54%, rgba(192,132,252,0.32) 68%, transparent 74%)')
+              : isZealot
+                ? 'radial-gradient(circle, rgba(245,158,11,0.1) 0%, rgba(217,119,6,0.24) 54%, rgba(251,191,36,0.36) 68%, transparent 74%)'
+                : isBegotten
+                  ? 'radial-gradient(circle, rgba(34,197,94,0.08) 0%, rgba(22,163,74,0.24) 54%, rgba(74,222,128,0.34) 68%, transparent 74%)'
+                  : 'radial-gradient(circle, rgba(168,85,247,0.1) 0%, rgba(192,38,211,0.24) 54%, rgba(232,121,249,0.34) 68%, transparent 74%)';
+
+            // Bounded swirling miasma (760px instead of 300% viewport so mobile stays fast; skipped in Lite Mode)
+            const swirlBg = isBoneLord
+              ? (p2
+                  ? 'conic-gradient(from 0deg, transparent 0deg, rgba(147,51,234,0.22) 70deg, transparent 150deg, rgba(185,28,28,0.22) 240deg, transparent 360deg)'
+                  : 'conic-gradient(from 0deg, transparent 0deg, rgba(220,38,38,0.26) 75deg, transparent 160deg, rgba(153,27,27,0.22) 250deg, transparent 360deg)')
+              : isZealot
+                ? 'conic-gradient(from 0deg, transparent 0deg, rgba(245,158,11,0.24) 75deg, transparent 165deg, rgba(217,119,6,0.2) 255deg, transparent 360deg)'
+                : isBegotten
+                  ? 'conic-gradient(from 0deg, transparent 0deg, rgba(34,197,94,0.22) 75deg, transparent 165deg, rgba(16,185,129,0.18) 255deg, transparent 360deg)'
+                  : 'conic-gradient(from 0deg, transparent 0deg, rgba(168,85,247,0.24) 75deg, transparent 165deg, rgba(217,70,239,0.2) 255deg, transparent 360deg)';
+
+            const swirlOpacity = isBoneLord ? (p3 ? 0.85 : p2 ? 0.72 : 0.55) : (p2 ? 0.72 : 0.38);
+            const swirlDuration = isBoneLord ? (p3 ? '24s' : p2 ? '34s' : '46s') : (p2 ? '30s' : '50s');
+
+            return (
               <div
-                className="absolute -inset-[100%] animate-spin transition-opacity duration-1000 will-change-transform"
-                style={{
-                  animationDuration: bossPhase === 3 ? '34s' : bossPhase === 2 ? '48s' : '65s',
-                  animationDirection: 'reverse',
-                  opacity: bossPhase === 3 ? 0.92 : 0.78,
-                  background:
-                    bossPhase === 2
-                      ? 'radial-gradient(ellipse at center, rgba(126,34,206,0.22) 0%, rgba(49,10,49,0.34) 36%, transparent 66%)'
-                      : 'radial-gradient(ellipse at center, rgba(185,28,28,0.24) 0%, rgba(69,10,10,0.34) 36%, transparent 66%)',
-                }}
-              />
-              {/* Core Spinning Vortex */}
-              <div
-                className="absolute -inset-[60%] animate-spin opacity-90 will-change-transform"
-                style={{
-                  animationDuration: bossPhase === 3 ? '20s' : '32s',
-                  background:
-                    bossPhase === 2
-                      ? 'radial-gradient(circle at center, rgba(185,28,28,0.22) 0%, rgba(88,28,135,0.22) 42%, transparent 72%)'
-                      : 'radial-gradient(circle at center, rgba(239,68,68,0.28) 0%, rgba(127,29,29,0.22) 42%, transparent 72%)',
-                }}
-              />
-                </>
-              )}
-              {/* Phase 2: Shadow Inversion Rim */}
-              {bossPhase === 2 && (
+                className="absolute inset-0 pointer-events-none overflow-hidden z-0 transition-all duration-1000"
+                style={{ contain: 'strict' }}
+              >
+                {/* Layer 1: Combined phase-reactive color wash, perimeter vignette & underglow (1 static DOM layer) */}
                 <div
-                  className="absolute inset-0 opacity-85"
-                  style={{
-                    background:
-                      'radial-gradient(ellipse at center, transparent 34%, rgba(15,5,24,0.72) 78%, rgba(5,2,10,0.94) 100%)',
-                  }}
+                  className="absolute inset-0 transition-all duration-1000"
+                  style={{ background: compositeBg }}
                 />
-              )}
-              {/* Phase 3: Blood Moon Eclipse Halo (radial-gradient glow instead of 120px box-shadow blur) */}
-              {bossPhase === 3 && (
-                <>
+
+                {/* Layer 2: Bounded rotating miasma ring (skipped in Lite Mode; masked center keeps boss art crisp) */}
+                {!liteMode && (
                   <div
-                    className="absolute left-1/2 top-[22%] -translate-x-1/2 -translate-y-1/2 w-[520px] h-[520px] rounded-full border border-red-500/35"
+                    className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[760px] h-[760px] rounded-full animate-spin transition-opacity duration-1000 will-change-transform"
                     style={{
-                      background:
-                        'radial-gradient(circle, rgba(185,28,28,0.12) 0%, rgba(185,28,28,0.28) 54%, rgba(220,38,38,0.38) 68%, transparent 72%)',
+                      animationDuration: swirlDuration,
+                      animationDirection: 'reverse',
+                      opacity: swirlOpacity,
+                      background: swirlBg,
+                      WebkitMaskImage: 'radial-gradient(circle, transparent 22%, #000 54%, transparent 72%)',
+                      maskImage: 'radial-gradient(circle, transparent 22%, #000 54%, transparent 72%)',
                     }}
                   />
+                )}
+
+                {/* Layer 3: Phase 2 / 3 ritual halo / eclipse corona */}
+                {showHalo && (
                   <div
-                    className="absolute inset-0 bg-[radial-gradient(circle_at_50%_24%,rgba(220,38,38,0.38)_0%,rgba(127,29,29,0.18)_42%,transparent_76%)] opacity-85"
+                    className={`absolute left-1/2 top-[22%] -translate-x-1/2 -translate-y-1/2 ${p3 ? 'w-[500px] h-[500px]' : 'w-[430px] h-[430px]'} rounded-full border ${haloBorder} transition-all duration-1000 ${liteMode ? '' : 'animate-pulse'}`}
+                    style={{
+                      background: haloBg,
+                      animationDuration: p3 ? '4s' : '5.5s',
+                    }}
                   />
-                </>
-              )}
-              {/* Bottom Ossuary Underglow */}
-              <div
-                className="absolute inset-x-0 bottom-0 h-48"
-                style={{
-                  background:
-                    bossPhase === 3
-                      ? 'linear-gradient(to top, rgba(153,27,27,0.42), rgba(69,10,10,0.14) 55%, transparent)'
-                      : 'linear-gradient(to top, rgba(95,12,12,0.32), transparent 70%)',
-                }}
-              />
-              {/* Vignette Pulse (static in Lite Mode) */}
-              <div
-                className={`absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_28%,rgba(0,0,0,0.88)_95%)] ${liteMode ? '' : 'animate-pulse'}`}
-                style={liteMode ? undefined : { animationDuration: '6s' }}
-              />
-            </div>
-          )}
+                )}
+              </div>
+            );
+          })()}
 
           {/* Pre-Fight Boss Ritual Intro Banner */}
           {bossIntroBanner && (
@@ -9776,14 +9801,14 @@ export default function App() {
                 }
                 setBossIntroBanner(null);
               }}
-              className="fixed inset-0 z-[60] flex flex-col items-center justify-center px-0 bg-black/70 backdrop-blur-[2.5px] cursor-pointer select-none animate-menu-fade-in overflow-hidden"
+              className="absolute inset-0 z-[60] flex flex-col items-center justify-center px-0 bg-black/70 backdrop-blur-[2.5px] cursor-pointer select-none animate-menu-fade-in overflow-hidden"
             >
               {/* Dramatic Backlit Boss Silhouette Looming Behind the Banner */}
               <div className="pointer-events-none relative w-full flex flex-col items-center justify-end">
-                <div className="relative flex items-end justify-center w-full -mb-14 sm:-mb-20 z-10">
+                <div className="relative flex items-end justify-center w-full -mb-[72px] z-10">
                   {/* Accent Radial Backlight Halo so dark woodcut edges pop sharply */}
                   <div
-                    className="pointer-events-none absolute left-1/2 bottom-0 -translate-x-1/2 w-[340px] sm:w-[480px] h-[340px] sm:h-[480px] rounded-full blur-[34px] opacity-85"
+                    className="pointer-events-none absolute left-1/2 bottom-0 -translate-x-1/2 w-[440px] h-[440px] rounded-full blur-[34px] opacity-85"
                     style={{
                       background:
                         bossIntroBanner.accent === 'crimson'
@@ -9806,7 +9831,7 @@ export default function App() {
                       src={bossIntroBanner.silhouette}
                       alt={`${bossIntroBanner.type} silhouette`}
                       draggable={false}
-                      className="h-[40vh] sm:h-[48vh] max-h-[430px] w-auto object-contain select-none"
+                      className="h-[340px] max-w-[760px] w-auto object-contain select-none"
                       style={{
                         filter:
                           bossIntroBanner.accent === 'crimson'
@@ -11726,7 +11751,7 @@ export default function App() {
          ========================================================================= */}
       {sigilDetailModal && (
         <SigilInspectionModal
-          name={sigilDetailModal.name}
+          name={getSigilDisplayName(sigilDetailModal.name)}
           desc={sigilDetailModal.desc}
           artUrl={getSigilArtUrl(sigilDetailModal.name)}
           fallbackSymbol={SIGIL_MAPPING[sigilDetailModal.name] || '✦'}
