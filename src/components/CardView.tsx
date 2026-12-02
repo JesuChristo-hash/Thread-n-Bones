@@ -109,9 +109,11 @@ function CardViewInner({
 
     // 3. Attack numbers
     const hasShadow = card.sigils?.includes('Shadow');
-    const displayAttack = !options?.isQueue && laneIndex !== undefined 
-      ? getCardAttack(card, laneIndex, isPlayer) 
-      : getCardAttack(card);
+    const displayAttack = screen !== 'DUEL'
+      ? (card.attack || 0)
+      : !options?.isQueue && laneIndex !== undefined
+        ? getCardAttack(card, laneIndex, isPlayer)
+        : getCardAttack(card);
     const baseStatCompare = card.attack || 0;
     const isBuffed = baseStatCompare < displayAttack;
     const isDebuffed = baseStatCompare > displayAttack;
