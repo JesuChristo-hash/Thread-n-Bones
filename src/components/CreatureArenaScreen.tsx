@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   MAIN_DECK_POOL,
+  BOSS_EXCLUSIVE_CARDS,
+  RARE_CARD_NAMES,
   TRIBE_ICONS,
   SIGIL_MAPPING,
   getCardArtUrl,
@@ -276,12 +278,35 @@ function resolvePassiveAbility(card: CardDef, tribe: Tribe): PassiveAbility {
 // TRIBE-TYPED MOVESETS (DISTINCT FROM PASSIVE ABILITIES)
 // ============================================================================
 type MoveCategory = 'STRIKE' | 'MULTI' | 'DRAIN' | 'BUFF' | 'DEBUFF';
+type DamageClass = 'PHYSICAL' | 'SPECIAL' | 'STATUS';
+
+const DAMAGE_CLASS_META: Record<
+  DamageClass,
+  { label: string; short: string; badgeCls: string }
+> = {
+  PHYSICAL: {
+    label: 'Physical',
+    short: '⚔ PHYS',
+    badgeCls: 'bg-orange-950/90 border-orange-500/80 text-orange-200',
+  },
+  SPECIAL: {
+    label: 'Special',
+    short: '✦ SPEC',
+    badgeCls: 'bg-indigo-950/90 border-indigo-400/80 text-indigo-200',
+  },
+  STATUS: {
+    label: 'Status',
+    short: '◈ STAT',
+    badgeCls: 'bg-stone-900/90 border-stone-500/80 text-stone-300',
+  },
+};
 
 interface ArenaMove {
   id: string;
   name: string;
   moveType: Tribe;
   category: MoveCategory;
+  damageClass: DamageClass;
   power: number; // Level 50 Pokémon Base Power (0 for pure status)
   hits: number;
   priority: boolean;
@@ -298,6 +323,7 @@ const TRIBE_MOVES: Record<
       name: 'Dire Fang',
       moveType: 'Canine',
       category: 'STRIKE',
+      damageClass: 'PHYSICAL',
       power: 75,
       hits: 1,
       priority: false,
@@ -308,6 +334,7 @@ const TRIBE_MOVES: Record<
       name: 'Throat Rip',
       moveType: 'Canine',
       category: 'DRAIN',
+      damageClass: 'PHYSICAL',
       power: 85,
       hits: 1,
       priority: false,
@@ -318,6 +345,7 @@ const TRIBE_MOVES: Record<
       name: 'Blood Howl',
       moveType: 'Canine',
       category: 'BUFF',
+      damageClass: 'STATUS',
       power: 0,
       hits: 0,
       priority: false,
@@ -330,6 +358,7 @@ const TRIBE_MOVES: Record<
       name: 'Plague Gnaw',
       moveType: 'Vermin',
       category: 'STRIKE',
+      damageClass: 'PHYSICAL',
       power: 75,
       hits: 1,
       priority: false,
@@ -340,6 +369,7 @@ const TRIBE_MOVES: Record<
       name: 'Rat King Swarm',
       moveType: 'Vermin',
       category: 'MULTI',
+      damageClass: 'PHYSICAL',
       power: 35,
       hits: 3,
       priority: false,
@@ -350,6 +380,7 @@ const TRIBE_MOVES: Record<
       name: 'Filth Screech',
       moveType: 'Vermin',
       category: 'DEBUFF',
+      damageClass: 'PHYSICAL',
       power: 45,
       hits: 1,
       priority: true,
@@ -362,6 +393,7 @@ const TRIBE_MOVES: Record<
       name: 'Mandible Cleave',
       moveType: 'Insect',
       category: 'STRIKE',
+      damageClass: 'PHYSICAL',
       power: 75,
       hits: 1,
       priority: false,
@@ -372,6 +404,7 @@ const TRIBE_MOVES: Record<
       name: 'Chitin Barrage',
       moveType: 'Insect',
       category: 'MULTI',
+      damageClass: 'PHYSICAL',
       power: 50,
       hits: 2,
       priority: false,
@@ -382,6 +415,7 @@ const TRIBE_MOVES: Record<
       name: 'Harden Carapace',
       moveType: 'Insect',
       category: 'BUFF',
+      damageClass: 'STATUS',
       power: 0,
       hits: 0,
       priority: true,
@@ -394,6 +428,7 @@ const TRIBE_MOVES: Record<
       name: 'Talon Dive',
       moveType: 'Avian',
       category: 'STRIKE',
+      damageClass: 'PHYSICAL',
       power: 75,
       hits: 1,
       priority: false,
@@ -404,6 +439,7 @@ const TRIBE_MOVES: Record<
       name: 'Gale Blitz',
       moveType: 'Avian',
       category: 'STRIKE',
+      damageClass: 'PHYSICAL',
       power: 55,
       hits: 1,
       priority: true,
@@ -414,6 +450,7 @@ const TRIBE_MOVES: Record<
       name: 'Shriek Gust',
       moveType: 'Avian',
       category: 'DEBUFF',
+      damageClass: 'SPECIAL',
       power: 50,
       hits: 1,
       priority: false,
@@ -426,6 +463,7 @@ const TRIBE_MOVES: Record<
       name: 'Viper Snap',
       moveType: 'Reptile',
       category: 'STRIKE',
+      damageClass: 'PHYSICAL',
       power: 75,
       hits: 1,
       priority: false,
@@ -436,6 +474,7 @@ const TRIBE_MOVES: Record<
       name: 'Siphon Coil',
       moveType: 'Reptile',
       category: 'DRAIN',
+      damageClass: 'SPECIAL',
       power: 80,
       hits: 1,
       priority: false,
@@ -446,6 +485,7 @@ const TRIBE_MOVES: Record<
       name: 'Shed Scales',
       moveType: 'Reptile',
       category: 'BUFF',
+      damageClass: 'STATUS',
       power: 0,
       hits: 0,
       priority: true,
@@ -458,6 +498,7 @@ const TRIBE_MOVES: Record<
       name: 'Antler Gore',
       moveType: 'Hooved',
       category: 'STRIKE',
+      damageClass: 'PHYSICAL',
       power: 75,
       hits: 1,
       priority: false,
@@ -468,6 +509,7 @@ const TRIBE_MOVES: Record<
       name: 'Seismic Stampede',
       moveType: 'Hooved',
       category: 'STRIKE',
+      damageClass: 'PHYSICAL',
       power: 95,
       hits: 1,
       priority: false,
@@ -478,6 +520,7 @@ const TRIBE_MOVES: Record<
       name: 'Stag Brace',
       moveType: 'Hooved',
       category: 'BUFF',
+      damageClass: 'STATUS',
       power: 0,
       hits: 0,
       priority: false,
@@ -490,6 +533,7 @@ const TRIBE_MOVES: Record<
       name: 'Ritual Rift',
       moveType: 'ALL Classes',
       category: 'STRIKE',
+      damageClass: 'SPECIAL',
       power: 80,
       hits: 1,
       priority: false,
@@ -500,6 +544,7 @@ const TRIBE_MOVES: Record<
       name: 'Soul Siphon',
       moveType: 'ALL Classes',
       category: 'DRAIN',
+      damageClass: 'SPECIAL',
       power: 75,
       hits: 1,
       priority: false,
@@ -510,6 +555,7 @@ const TRIBE_MOVES: Record<
       name: 'Abyssal Gaze',
       moveType: 'ALL Classes',
       category: 'DEBUFF',
+      damageClass: 'SPECIAL',
       power: 45,
       hits: 1,
       priority: true,
@@ -522,6 +568,7 @@ const TRIBE_MOVES: Record<
       name: 'Primal Rend',
       moveType: 'No Class',
       category: 'STRIKE',
+      damageClass: 'PHYSICAL',
       power: 80,
       hits: 1,
       priority: false,
@@ -532,6 +579,7 @@ const TRIBE_MOVES: Record<
       name: 'Wild Thrash',
       moveType: 'No Class',
       category: 'MULTI',
+      damageClass: 'PHYSICAL',
       power: 45,
       hits: 2,
       priority: false,
@@ -542,6 +590,7 @@ const TRIBE_MOVES: Record<
       name: 'Iron Resolve',
       moveType: 'No Class',
       category: 'BUFF',
+      damageClass: 'STATUS',
       power: 0,
       hits: 0,
       priority: true,
@@ -566,6 +615,7 @@ function buildMovesForCard(card: CardDef, tribe: Tribe): ArenaMove[] {
         name: 'Quick Lunge',
         moveType: 'No Class',
         category: 'STRIKE',
+      damageClass: 'PHYSICAL',
         power: 50,
         hits: 1,
         priority: true,
@@ -578,7 +628,19 @@ function buildMovesForCard(card: CardDef, tribe: Tribe): ArenaMove[] {
 // ============================================================================
 // LEVEL 50 POKÉMON STAT SCALING & COMBATANT FACTORY
 // ============================================================================
+const ARENA_BOSS_LEGENDARY_NAMES = new Set<string>([
+  'Anubis',
+  'Reaper',
+  'Ghast',
+  'Red Colossus',
+]);
+
+function isLegendaryCreature(card: CardDef): boolean {
+  return RARE_CARD_NAMES.has(card.name) || ARENA_BOSS_LEGENDARY_NAMES.has(card.name);
+}
+
 interface ArenaCombatant {
+  isLegendary: boolean;
   uid: string;
   card: CardDef;
   name: string;
@@ -588,9 +650,13 @@ interface ArenaCombatant {
   hp: number;
   atk: number;
   def: number;
+  spAtk: number;
+  spDef: number;
   spd: number;
   atkStage: number; // -2 to +3
   defStage: number; // -2 to +3
+  spAtkStage: number; // -2 to +3
+  spDefStage: number; // -2 to +3
   spdStage: number; // -2 to +3
   poisonTurns: number;
   tenacityUsed: boolean;
@@ -602,27 +668,43 @@ function computeLevel50Stats(card: CardDef, roundBonus = 0): {
   maxHp: number;
   atk: number;
   def: number;
+  spAtk: number;
+  spDef: number;
   spd: number;
 } {
   const rawHp = Math.max(1, Math.min(12, card.health || 1));
   const rawAtk = Math.max(0, Math.min(10, card.attack || 0));
   const cost = Math.max(0, Math.min(4, card.cost || 0));
+  const bonesCost = Math.max(0, Math.min(10, (card as any).bonesCost || 0));
   const sigils = Array.isArray(card.sigils) ? card.sigils : [];
 
   const isArmored = sigils.includes('Armored') || sigils.includes('Made of Stone') || sigils.includes('Burrower');
+  const isMystic =
+    bonesCost > 0 ||
+    sigils.includes('Unkillable') ||
+    sigils.includes('Fecundity') ||
+    sigils.includes('Bone Digger') ||
+    sigils.includes('Trinket Bearer') ||
+    sigils.includes('Hoarder');
   const isFast = sigils.includes('Airborne') || sigils.includes('Sprinter') || sigils.includes('Fledgling');
   const isHeavy = sigils.includes('Hefty') || sigils.includes('Made of Stone');
 
-  // Authentic Level 50 Pokémon stat ranges (~125-265 HP, 85-185 ATK/DEF/SPD)
-  const maxHp = 120 + rawHp * 13 + cost * 6 + roundBonus * 14;
-  const atk = 82 + rawAtk * 15 + cost * 4 + roundBonus * 8;
-  const def = 78 + rawHp * 11 + (isArmored ? 24 : 0) + roundBonus * 8;
+  const legendary = isLegendaryCreature(card);
+  const legStatBonus = legendary ? 16 : 0;
+  const legHpBonus = legendary ? 28 : 0;
+
+  // Authentic Level 50 Pokémon stat ranges (~125-265 HP, ~320-350 for Legendaries)
+  const maxHp = 120 + rawHp * 13 + cost * 6 + legHpBonus + roundBonus * 14;
+  const atk = 82 + rawAtk * 15 + cost * 4 + (isHeavy ? 10 : 0) + legStatBonus + roundBonus * 8;
+  const def = 78 + rawHp * 11 + (isArmored ? 24 : 0) + legStatBonus + roundBonus * 8;
+  const spAtk = 80 + rawAtk * 13 + cost * 5 + (isMystic ? 22 : 0) + legStatBonus + roundBonus * 8;
+  const spDef = 78 + rawHp * 10 + cost * 4 + (isMystic ? 20 : 0) + legStatBonus + roundBonus * 8;
   const spd = Math.max(
     55,
-    80 + rawAtk * 7 + (isFast ? 34 : 0) - (isHeavy ? 18 : 0) + roundBonus * 6
+    80 + rawAtk * 7 + (isFast ? 34 : 0) - (isHeavy ? 18 : 0) + (legendary ? 10 : 0) + roundBonus * 6
   );
 
-  return { maxHp, atk, def, spd };
+  return { maxHp, atk, def, spAtk, spDef, spd };
 }
 
 function createCombatant(card: CardDef, side: 'P' | 'E', idx: number, roundBonus = 0): ArenaCombatant {
@@ -630,6 +712,7 @@ function createCombatant(card: CardDef, side: 'P' | 'E', idx: number, roundBonus
   const stats = computeLevel50Stats(card, roundBonus);
   const ability = resolvePassiveAbility(card, tribe);
   return {
+    isLegendary: isLegendaryCreature(card),
     uid: `${side}-${idx}-${card.name}-${Math.random().toString(36).slice(2, 6)}`,
     card,
     name: getCardDisplayName(card.name),
@@ -639,9 +722,13 @@ function createCombatant(card: CardDef, side: 'P' | 'E', idx: number, roundBonus
     hp: stats.maxHp,
     atk: stats.atk,
     def: stats.def,
+    spAtk: stats.spAtk,
+    spDef: stats.spDef,
     spd: stats.spd,
     atkStage: 0,
     defStage: 0,
+    spAtkStage: 0,
+    spDefStage: 0,
     spdStage: 0,
     poisonTurns: 0,
     tenacityUsed: false,
@@ -656,6 +743,8 @@ function restoreCombatant(unit: ArenaCombatant): ArenaCombatant {
     hp: unit.maxHp,
     atkStage: 0,
     defStage: 0,
+    spAtkStage: 0,
+    spDefStage: 0,
     spdStage: 0,
     poisonTurns: 0,
     tenacityUsed: false,
@@ -663,16 +752,26 @@ function restoreCombatant(unit: ArenaCombatant): ArenaCombatant {
 }
 
 function generateEnemySquadForRound(round: number, pool: CardDef[]): ArenaCombatant[] {
-  const sortedByPower = [...pool].sort(
+  const normals = pool.filter((c) => !isLegendaryCreature(c));
+  const legendaries = pool.filter((c) => isLegendaryCreature(c));
+  const sortedNormals = [...normals].sort(
     (a, b) => (a.attack || 1) + (a.health || 1) - ((b.attack || 1) + (b.health || 1))
   );
   const sliceStart = Math.min(
-    Math.max(0, sortedByPower.length - 14),
-    Math.floor(((round - 1) / 7) * (sortedByPower.length * 0.6))
+    Math.max(0, sortedNormals.length - 14),
+    Math.floor(((round - 1) / 7) * (sortedNormals.length * 0.6))
   );
-  const tierPool = sortedByPower.slice(sliceStart);
-  const picked = [...tierPool].sort(() => Math.random() - 0.5).slice(0, 3);
+  const tierPool = sortedNormals.slice(sliceStart);
   const roundBonus = round === 7 ? 2 : round >= 5 ? 1 : 0;
+
+  if (round >= 4 && legendaries.length > 0) {
+    const legCount = round === 7 ? 2 : round >= 6 ? (Math.random() < 0.75 ? 1 : 0) : Math.random() < 0.45 ? 1 : 0;
+    const pickedLegs = [...legendaries].sort(() => Math.random() - 0.5).slice(0, legCount);
+    const pickedNorms = [...tierPool].sort(() => Math.random() - 0.5).slice(0, 3 - pickedLegs.length);
+    return [...pickedNorms, ...pickedLegs].map((c, i) => createCombatant(c, 'E', i, roundBonus));
+  }
+
+  const picked = [...tierPool].sort(() => Math.random() - 0.5).slice(0, 3);
   return picked.map((c, i) => createCombatant(c, 'E', i, roundBonus));
 }
 
@@ -723,20 +822,33 @@ interface FloatingPop {
 type FactoryPhase = 'RENTAL' | 'BATTLE' | 'SWAP' | 'STREAK_END';
 
 export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps) {
-  const eligiblePool = useMemo(
-    () =>
-      MAIN_DECK_POOL.filter(
-        (c) => c && !(c as any).isTerrain && c.name && (c.health || 0) >= 1
-      ),
-    []
-  );
+  const eligiblePool = useMemo(() => {
+    const seen = new Set<string>();
+    const combined: CardDef[] = [];
+    for (const c of [...MAIN_DECK_POOL, ...BOSS_EXCLUSIVE_CARDS]) {
+      if (!c || (c as any).isTerrain || (c as any).isMassive || c.name === 'BLOOD MOON' || !c.name || (c.health || 0) < 1) continue;
+      if (c.isSacrifice && !isLegendaryCreature(c)) continue;
+      if (seen.has(c.name)) continue;
+      seen.add(c.name);
+      combined.push(c);
+    }
+    return combined;
+  }, []);
 
   const [phase, setPhase] = useState<FactoryPhase>('RENTAL');
   const [round, setRound] = useState<number>(1);
   const [swapsMade, setSwapsMade] = useState<number>(0);
 
+  const rollRentalSelection = useCallback((pool: CardDef[]) => {
+    const normals = pool.filter((c) => !isLegendaryCreature(c)).sort(() => Math.random() - 0.5);
+    const legendaries = pool.filter((c) => isLegendaryCreature(c)).sort(() => Math.random() - 0.5);
+    const featuredLegend = legendaries.slice(0, 1);
+    const fillerNormals = normals.slice(0, 6 - featuredLegend.length);
+    return [...fillerNormals, ...featuredLegend].sort(() => Math.random() - 0.5);
+  }, []);
+
   const [rentalPool, setRentalPool] = useState<CardDef[]>(() =>
-    [...eligiblePool].sort(() => Math.random() - 0.5).slice(0, 6)
+    rollRentalSelection(eligiblePool)
   );
   const [rentalSelected, setRentalSelected] = useState<CardDef[]>([]);
 
@@ -848,7 +960,7 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
   );
 
   const resetFactoryStreak = useCallback(() => {
-    const nextRentals = [...eligiblePool].sort(() => Math.random() - 0.5).slice(0, 6);
+    const nextRentals = rollRentalSelection(eligiblePool);
     const firstEnemy = generateEnemySquadForRound(1, eligiblePool);
     setRound(1);
     setSwapsMade(0);
@@ -978,10 +1090,11 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
         pushLog(`${actor.name} used ${move.name} (+1 ATK, +1 DEF).`);
       } else {
         actor.defStage = Math.min(3, actor.defStage + 1);
+        actor.spDefStage = Math.min(3, actor.spDefStage + 1);
         const healAmt = Math.max(12, Math.round(actor.maxHp * 0.25));
         actor.hp = Math.min(actor.maxHp, actor.hp + healAmt);
-        spawnPop(actorSide, `+${healAmt} HP · +DEF`, '#86efac');
-        pushLog(`${actor.name} used ${move.name} (+1 DEF, +${healAmt} HP).`);
+        spawnPop(actorSide, `+${healAmt} HP · +DEF/SpD`, '#86efac');
+        pushLog(`${actor.name} used ${move.name} (+1 DEF, +1 Sp.DEF, +${healAmt} HP).`);
       }
       try {
         playSound('bone');
@@ -1010,8 +1123,13 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
 
     const targetMitigation = target.ability.id === 'CHITIN_SHELL' ? 0.75 : 1.0;
 
-    const effAtk = actor.atk * stageFactor(actor.atkStage);
-    const effDef = target.def * stageFactor(target.defStage);
+    const isSpecial = move.damageClass === 'SPECIAL';
+    const effAtk = isSpecial
+      ? actor.spAtk * stageFactor(actor.spAtkStage)
+      : actor.atk * stageFactor(actor.atkStage);
+    const effDef = isSpecial
+      ? target.spDef * stageFactor(target.spDefStage)
+      : target.def * stageFactor(target.defStage);
     let totalDamage = 0;
 
     for (let h = 0; h < Math.max(1, move.hits); h++) {
@@ -1072,6 +1190,9 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
       if (move.id === 'mv-vermin-util') {
         target.defStage = Math.max(-2, target.defStage - 1);
         extraNotes.push('-1 foe DEF');
+      } else if (move.id === 'mv-all-util') {
+        target.spAtkStage = Math.max(-2, target.spAtkStage - 1);
+        extraNotes.push('-1 foe Sp.ATK');
       } else {
         target.atkStage = Math.max(-2, target.atkStage - 1);
         extraNotes.push('-1 foe ATK');
@@ -1204,11 +1325,21 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
     setBusy(true);
 
     const smartness = Math.min(0.95, 0.4 + round * 0.08);
+    const scoreMoveForAi = (mv: ArenaMove) => {
+      if (mv.power <= 0) return 1.02;
+      const typeEff = getMoveEffectiveness(mv.moveType, pActive.tribe).mult;
+      const statRatio =
+        mv.damageClass === 'SPECIAL'
+          ? (eActive.spAtk * stageFactor(eActive.spAtkStage)) /
+            Math.max(1, pActive.spDef * stageFactor(pActive.spDefStage))
+          : (eActive.atk * stageFactor(eActive.atkStage)) /
+            Math.max(1, pActive.def * stageFactor(pActive.defStage));
+      return typeEff * Math.min(1.4, Math.max(0.7, statRatio));
+    };
+
     const enemyMove = [...eActive.moves].sort((a, b) => {
-      const ma = a.power > 0 ? getMoveEffectiveness(a.moveType, pActive.tribe).mult : 1.05;
-      const mb = b.power > 0 ? getMoveEffectiveness(b.moveType, pActive.tribe).mult : 1.05;
-      const noise = (Math.random() - 0.5) * (1 - smartness) * 1.3;
-      return mb - ma + noise;
+      const noise = (Math.random() - 0.5) * (1 - smartness) * 1.25;
+      return scoreMoveForAi(b) - scoreMoveForAi(a) + noise;
     })[0];
 
     const playerFirst =
@@ -1422,6 +1553,7 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
               const ability = resolvePassiveAbility(card, tribe);
               const previewMoves = buildMovesForCard(card, tribe);
               const isCounter = omen.recommendedCounter === tribe;
+              const isLeg = isLegendaryCreature(card);
 
               return (
                 <button
@@ -1440,7 +1572,9 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
                   className={`p-3 border text-left transition-all cursor-pointer flex flex-col justify-between ${
                     isChosen
                       ? 'bg-[#281512] border-[#f4d78b] shadow-[0_0_20px_rgba(244,215,139,0.22)]'
-                      : 'bg-[#110a0c]/92 hover:bg-[#1c1013] border-[#4a2b2e]'
+                      : isLeg
+                        ? 'bg-gradient-to-b from-[#21150d] to-[#120a0b] hover:from-[#2c1c11] hover:to-[#1a0e10] border-amber-500/80 shadow-[0_0_16px_rgba(245,158,11,0.16)]'
+                        : 'bg-[#110a0c]/92 hover:bg-[#1c1013] border-[#4a2b2e]'
                   }`}
                 >
                   <div>
@@ -1452,8 +1586,8 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
                       />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-1">
-                          <span className="font-['Cinzel',_serif] text-xs font-black text-[#f5e6c8] truncate">
-                            {getCardDisplayName(card.name)}
+                          <span className={`font-['Cinzel',_serif] text-xs font-black truncate ${isLeg ? 'text-amber-300' : 'text-[#f5e6c8]'}`}>
+                            {isLeg ? '★ ' : ''}{getCardDisplayName(card.name)}
                           </span>
                           <span className="text-[9px] font-bold text-amber-300 shrink-0">
                             {isChosen ? `#${chosenIdx + 1}` : 'Lv.50'}
@@ -1466,6 +1600,11 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
                           >
                             {TRIBE_ICONS[tribe]} {badge.short}
                           </span>
+                          {isLeg && (
+                            <span className="px-1.5 py-0.5 bg-gradient-to-r from-amber-950 to-yellow-950 border border-amber-400 text-[8px] font-black uppercase tracking-wider text-amber-200 shadow-[0_0_8px_rgba(251,191,36,0.3)]">
+                              ★ Legendary
+                            </span>
+                          )}
                           {isCounter && (
                             <span className="px-1.5 py-0.5 bg-amber-950/90 border border-amber-400 text-[8px] font-bold uppercase text-amber-200">
                               1.5x Counter
@@ -1473,8 +1612,8 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
                           )}
                         </div>
 
-                        <div className="mt-1 text-[9.5px] text-[#e5d5bc] font-bold">
-                          HP {stats.maxHp} · ATK {stats.atk} · DEF {stats.def} · SPD {stats.spd}
+                        <div className="mt-1 text-[9px] text-[#e5d5bc] font-bold">
+                          HP {stats.maxHp} · ATK {stats.atk} · DEF {stats.def} · SpA {stats.spAtk} · SpD {stats.spDef} · SPD {stats.spd}
                         </div>
                       </div>
                     </div>
@@ -1494,15 +1633,25 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
                   <div className="mt-2 pt-1.5 border-t border-[#361e20] grid grid-cols-2 gap-1">
                     {previewMoves.map((mv) => {
                       const mvBadge = TRIBE_BADGE_STYLE[mv.moveType];
+                      const clsMeta = DAMAGE_CLASS_META[mv.damageClass];
                       return (
                         <div
                           key={mv.id}
                           className="text-[8.5px] text-[#d8c7ae] truncate px-1.5 py-0.5 bg-[#0a0607]/85 border border-[#2a1719] flex items-center justify-between gap-1"
                         >
                           <span className="truncate">{mv.name}</span>
-                          <span className={`px-1 border text-[7.5px] shrink-0 ${mvBadge.pill}`}>
-                            {mvBadge.short.slice(0, 3)}
-                          </span>
+                          <div className="flex items-center gap-0.5 shrink-0">
+                            <span className={`px-1 border text-[7px] font-bold ${clsMeta.badgeCls}`}>
+                              {mv.damageClass === 'PHYSICAL'
+                                ? 'PHYS'
+                                : mv.damageClass === 'SPECIAL'
+                                  ? 'SPEC'
+                                  : 'STAT'}
+                            </span>
+                            <span className={`px-1 border text-[7px] ${mvBadge.pill}`}>
+                              {mvBadge.short.slice(0, 3)}
+                            </span>
+                          </div>
                         </div>
                       );
                     })}
@@ -1535,10 +1684,15 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
                 <div className="w-[410px] p-3 bg-[#11090a]/92 border border-[#5e2c30]/85 shadow-[0_10px_28px_rgba(0,0,0,0.9)]">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
-                      <span className="font-['Cinzel',_serif] text-sm font-black uppercase tracking-[0.14em] text-[#f5e6c8] truncate">
-                        {round === 7 ? '👑 ' : ''}
+                      <span className={`font-['Cinzel',_serif] text-sm font-black uppercase tracking-[0.14em] truncate ${eActive.isLegendary ? 'text-amber-300' : 'text-[#f5e6c8]'}`}>
+                        {round === 7 ? '👑 ' : eActive.isLegendary ? '★ ' : ''}
                         {eActive.name}
                       </span>
+                      {eActive.isLegendary && (
+                        <span className="px-1.5 py-0.2 bg-amber-950/90 border border-amber-400 text-[8px] font-black uppercase tracking-wider text-amber-200 shrink-0">
+                          ★ Legendary
+                        </span>
+                      )}
                       <span className="text-[10px] font-bold text-red-300 shrink-0">
                         Lv.{eActive.level}
                       </span>
@@ -1607,7 +1761,7 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
                   {/* Stats + Passive Ability + Active Stages */}
                   <div className="mt-1.5 flex items-center justify-between text-[9.5px] text-[#bfa992]">
                     <span>
-                      ATK {eActive.atk} · DEF {eActive.def} · SPD {eActive.spd}
+                      ATK {eActive.atk} · DEF {eActive.def} · SpA {eActive.spAtk} · SpD {eActive.spDef} · SPD {eActive.spd}
                     </span>
                     <span className="text-red-300 font-bold" title={eActive.ability.desc}>
                       ✦ {eActive.ability.name}
@@ -1616,6 +1770,8 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
 
                   {(eActive.atkStage !== 0 ||
                     eActive.defStage !== 0 ||
+                    eActive.spAtkStage !== 0 ||
+                    eActive.spDefStage !== 0 ||
                     eActive.spdStage !== 0 ||
                     eActive.poisonTurns > 0) && (
                     <div className="mt-1.5 flex flex-wrap gap-1 text-[8.5px] uppercase tracking-wider">
@@ -1627,6 +1783,16 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
                       {eActive.defStage !== 0 && (
                         <span className="px-1.5 py-0.5 bg-[#1c1113] border border-sky-700/60 text-sky-300">
                           DEF {eActive.defStage > 0 ? `+${eActive.defStage}` : eActive.defStage}
+                        </span>
+                      )}
+                      {eActive.spAtkStage !== 0 && (
+                        <span className="px-1.5 py-0.5 bg-[#1c1113] border border-indigo-600/70 text-indigo-300">
+                          SpA {eActive.spAtkStage > 0 ? `+${eActive.spAtkStage}` : eActive.spAtkStage}
+                        </span>
+                      )}
+                      {eActive.spDefStage !== 0 && (
+                        <span className="px-1.5 py-0.5 bg-[#1c1113] border border-violet-600/70 text-violet-300">
+                          SpD {eActive.spDefStage > 0 ? `+${eActive.spDefStage}` : eActive.spDefStage}
                         </span>
                       )}
                       {eActive.spdStage !== 0 && (
@@ -1884,9 +2050,14 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
                 <div className="w-[420px] p-3 bg-[#120b0a]/92 border border-[#7c5c3e]/85 shadow-[0_10px_28px_rgba(0,0,0,0.9)]">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
-                      <span className="font-['Cinzel',_serif] text-sm font-black uppercase tracking-[0.14em] text-[#f7ebd4] truncate">
-                        {pActive.name}
+                      <span className={`font-['Cinzel',_serif] text-sm font-black uppercase tracking-[0.14em] truncate ${pActive.isLegendary ? 'text-amber-300' : 'text-[#f7ebd4]'}`}>
+                        {pActive.isLegendary ? '★ ' : ''}{pActive.name}
                       </span>
+                      {pActive.isLegendary && (
+                        <span className="px-1.5 py-0.2 bg-amber-950/90 border border-amber-400 text-[8px] font-black uppercase tracking-wider text-amber-200 shrink-0">
+                          ★ Legendary
+                        </span>
+                      )}
                       <span className="text-[10px] font-bold text-amber-300 shrink-0">
                         Lv.{pActive.level}
                       </span>
@@ -1955,7 +2126,7 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
                   {/* Stats + Passive Ability */}
                   <div className="mt-1.5 flex items-center justify-between text-[9.5px] text-[#d6c2a5]">
                     <span>
-                      ATK {pActive.atk} · DEF {pActive.def} · SPD {pActive.spd}
+                      ATK {pActive.atk} · DEF {pActive.def} · SpA {pActive.spAtk} · SpD {pActive.spDef} · SPD {pActive.spd}
                     </span>
                     <span className="text-[#f4d78b] font-bold" title={pActive.ability.desc}>
                       ✦ {pActive.ability.name}
@@ -1967,6 +2138,8 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
 
                   {(pActive.atkStage !== 0 ||
                     pActive.defStage !== 0 ||
+                    pActive.spAtkStage !== 0 ||
+                    pActive.spDefStage !== 0 ||
                     pActive.spdStage !== 0 ||
                     pActive.poisonTurns > 0) && (
                     <div className="mt-1.5 flex flex-wrap gap-1 text-[8.5px] uppercase tracking-wider">
@@ -1978,6 +2151,16 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
                       {pActive.defStage !== 0 && (
                         <span className="px-1.5 py-0.5 bg-[#1c1310] border border-sky-700/60 text-sky-300">
                           DEF {pActive.defStage > 0 ? `+${pActive.defStage}` : pActive.defStage}
+                        </span>
+                      )}
+                      {pActive.spAtkStage !== 0 && (
+                        <span className="px-1.5 py-0.5 bg-[#1c1310] border border-indigo-600/70 text-indigo-300">
+                          SpA {pActive.spAtkStage > 0 ? `+${pActive.spAtkStage}` : pActive.spAtkStage}
+                        </span>
+                      )}
+                      {pActive.spDefStage !== 0 && (
+                        <span className="px-1.5 py-0.5 bg-[#1c1310] border border-violet-600/70 text-violet-300">
+                          SpD {pActive.spDefStage > 0 ? `+${pActive.spDefStage}` : pActive.spDefStage}
                         </span>
                       )}
                       {pActive.spdStage !== 0 && (
@@ -2006,6 +2189,7 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
                     ? getMoveEffectiveness(mv.moveType, eActive.tribe)
                     : { mult: 1.0, label: 'STATUS' };
                 const typeStyle = TRIBE_BADGE_STYLE[mv.moveType];
+                const classMeta = DAMAGE_CLASS_META[mv.damageClass];
                 const isStab =
                   mv.moveType !== 'No Class' &&
                   (mv.moveType === pActive.tribe || pActive.tribe === 'ALL Classes');
@@ -2022,11 +2206,18 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
                       <span className="font-['Cinzel',_serif] text-xs font-bold uppercase tracking-[0.1em] text-[#f5e6c8] truncate">
                         {mv.name}
                       </span>
-                      <span
-                        className={`px-1.5 py-0.5 border text-[8.5px] font-bold uppercase tracking-wider shrink-0 ${typeStyle.pill}`}
-                      >
-                        {TRIBE_ICONS[mv.moveType]} {typeStyle.short}
-                      </span>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <span
+                          className={`px-1.5 py-0.5 border text-[8px] font-black uppercase tracking-wider ${classMeta.badgeCls}`}
+                        >
+                          {classMeta.short}
+                        </span>
+                        <span
+                          className={`px-1.5 py-0.5 border text-[8px] font-bold uppercase tracking-wider ${typeStyle.pill}`}
+                        >
+                          {TRIBE_ICONS[mv.moveType]} {typeStyle.short}
+                        </span>
+                      </div>
                     </div>
 
                     <div className="mt-1 flex items-center justify-between gap-1.5 text-[9px]">
@@ -2089,7 +2280,7 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
                         <span className={`px-1 border text-[8px] ${bStyle.pill}`}>
                           {TRIBE_ICONS[c.tribe]}
                         </span>
-                        <span className="truncate">{c.name}</span>
+                        <span className={`truncate ${c.isLegendary ? 'text-amber-300 font-bold' : ''}`}>{c.isLegendary ? '★ ' : ''}{c.name}</span>
                       </span>
                       <span className="text-[9px] shrink-0">
                         {c.hp}/{c.maxHp}
@@ -2161,12 +2352,19 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
                       />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-['Cinzel',_serif] text-xs font-bold text-[#f5e6c8] truncate">
-                            {unit.name}
+                          <span className={`font-['Cinzel',_serif] text-xs font-bold truncate ${unit.isLegendary ? 'text-amber-300' : 'text-[#f5e6c8]'}`}>
+                            {unit.isLegendary ? '★ ' : ''}{unit.name}
                           </span>
-                          <span className={`px-1.5 py-0.5 border text-[8.5px] font-bold ${badge.pill}`}>
-                            {TRIBE_ICONS[unit.tribe]} {badge.short}
-                          </span>
+                          <div className="flex items-center gap-1 shrink-0">
+                            {unit.isLegendary && (
+                              <span className="px-1.5 py-0.5 bg-amber-950/90 border border-amber-400 text-[8px] font-black uppercase text-amber-200">
+                                ★ Legendary
+                              </span>
+                            )}
+                            <span className={`px-1.5 py-0.5 border text-[8.5px] font-bold ${badge.pill}`}>
+                              {TRIBE_ICONS[unit.tribe]} {badge.short}
+                            </span>
+                          </div>
                         </div>
                         <div className="text-[10px] text-[#d6c2a5] mt-0.5">
                           HP {unit.maxHp} · ATK {unit.atk} · DEF {unit.def} · SPD {unit.spd}
@@ -2207,12 +2405,19 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
                       />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-['Cinzel',_serif] text-xs font-bold text-[#f5e6c8] truncate">
-                            {unit.name}
+                          <span className={`font-['Cinzel',_serif] text-xs font-bold truncate ${unit.isLegendary ? 'text-amber-300' : 'text-[#f5e6c8]'}`}>
+                            {unit.isLegendary ? '★ ' : ''}{unit.name}
                           </span>
-                          <span className={`px-1.5 py-0.5 border text-[8.5px] font-bold ${badge.pill}`}>
-                            {TRIBE_ICONS[unit.tribe]} {badge.short}
-                          </span>
+                          <div className="flex items-center gap-1 shrink-0">
+                            {unit.isLegendary && (
+                              <span className="px-1.5 py-0.5 bg-amber-950/90 border border-amber-400 text-[8px] font-black uppercase text-amber-200">
+                                ★ Legendary
+                              </span>
+                            )}
+                            <span className={`px-1.5 py-0.5 border text-[8.5px] font-bold ${badge.pill}`}>
+                              {TRIBE_ICONS[unit.tribe]} {badge.short}
+                            </span>
+                          </div>
                         </div>
                         <div className="text-[10px] text-[#d6c2a5] mt-0.5">
                           HP {unit.maxHp} · ATK {unit.atk} · DEF {unit.def} · SPD {unit.spd}
