@@ -4167,7 +4167,7 @@ export default function App() {
         return;
       }
 
-      if ((e.key === 'd' || e.key === 'D') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (e.key === 'Tab' && !e.ctrlKey && !e.metaKey && !e.altKey) {
         if (isTyping || e.repeat) return;
         if (s.showViewDeck) {
           e.preventDefault();
@@ -4180,7 +4180,6 @@ export default function App() {
           s.screen !== 'SPLASH' &&
           s.screen !== 'DECK_SELECT' &&
           s.screen !== 'CREATURE_ARENA' &&
-          s.screen !== 'FIRST_PERSON_TEST' &&
           s.screen !== 'GAME_OVER' &&
           s.screen !== 'DEV_MENU'
         ) {
