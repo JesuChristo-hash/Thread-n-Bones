@@ -780,6 +780,7 @@ type SeatIndex = 0 | 1 | 2 | 3;
 
 interface SeatState {
   seat: SeatIndex;
+  seated: boolean;
   active: boolean;
   name: string;
   isBot: boolean;
@@ -804,7 +805,7 @@ interface TableSnapshot {
 }
 
 interface BroadcastPayload {
-  type: 'SYNC_TABLE' | 'ACTION' | 'DRAW_DONE' | 'REQUEST_NEXT_HAND' | 'REQUEST_SYNC';
+  type: 'SYNC_TABLE' | 'ACTION' | 'DRAW_DONE' | 'REQUEST_NEXT_HAND' | 'REQUEST_REMATCH' | 'REQUEST_SYNC';
   table?: TableSnapshot;
   actorSeat?: SeatIndex;
   action?: 'CHECK' | 'BET' | 'CALL' | 'ALL_IN' | 'FOLD';
@@ -827,6 +828,7 @@ function generateRoomCode(): string {
 function createEmptySeats(): SeatState[] {
   return [0, 1, 2, 3].map((s) => ({
     seat: s as SeatIndex,
+    seated: false,
     active: false,
     name: s === 0 ? 'Host' : `Seat ${s + 1}`,
     isBot: false,
@@ -974,6 +976,7 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
   const [turnSeat, setTurnSeat] = useState<SeatIndex>(0);
   const [currentBet, setCurrentBet] = useState<number>(0);
   const [showdownBanner, setShowdownBanner] = useState<string>('');
+  const [matchOutcome, setMatchOutcome] = useState<'VICTORY' | 'DEFEAT' | null>(null);
 
   // Flip & choreography states
   const [myRevealedCount, setMyRevealedCount] = useState<number>(5);
@@ -1164,6 +1167,7 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
       setMyFreshIndices([]);
       setActingStatusText('');
       setShowdownBanner('');
+      setMatchOutcome(null);
       pushLog(`New hand dealt (${fundedSeats.length} seats) — 5 Bone ante posted.`);
 
       if (broadcastToPeers) {
@@ -1213,10 +1217,55 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
           chips: s.chips + winnings[s.seat],
         }));
         setSeats(awardedSeats);
+
+        const localSeatIdx = latestRef.current.mySeat;
+        const localSeat = awardedSeats[localSeatIdx];
+        const survivors = awardedSeats.filter((s) => s.active && s.chips >= 5);
+
+        if (mode === 'SOLO') {
+          if (localSeat && localSeat.chips < 5) {
+            setPhase('BUSTED');
+            setMatchOutcome('DEFEAT');
+            const defeatMsg = 'Your bone pile is exhausted. The house claims your wager.';
+            setShowdownBanner(defeatMsg);
+            pushLog(defeatMsg);
+            try { playSound('defeat'); } catch {}
+            return;
+          }
+          if (survivors.length <= 1 && survivors[0]?.seat === localSeatIdx) {
+            setPhase('BUSTED');
+            setMatchOutcome('VICTORY');
+            const winMsg = `Parlor Cleared! ${localSeat.name} sweeps the table with ${localSeat.chips} Bones!`;
+            setShowdownBanner(winMsg);
+            pushLog(winMsg);
+            try { playSound('victory'); } catch {}
+            return;
+          }
+        } else if (mode === 'ONLINE') {
+          if (survivors.length <= 1) {
+            const champ = survivors[0];
+            const didIWin = Boolean(champ && champ.seat === localSeatIdx);
+            setPhase('BUSTED');
+            setMatchOutcome(didIWin ? 'VICTORY' : 'DEFEAT');
+            const endMsg = champ
+              ? didIWin
+                ? `Victory! You swept the parlor with ${champ.chips} Bones!`
+                : `Defeat — ${champ.name} claimed the table with ${champ.chips} Bones.`
+              : 'All bone piles exhausted.';
+            setShowdownBanner(endMsg);
+            pushLog(endMsg);
+            try { playSound(didIWin ? 'victory' : 'defeat'); } catch {}
+            return;
+          }
+          if (localSeat && localSeat.chips < 5) {
+            setMatchOutcome('DEFEAT');
+          }
+        }
+
         setShowdownBanner(summary);
         pushLog(summary);
         try {
-          playSound(winnings[latestRef.current.mySeat] > 0 ? 'victory' : 'defeat');
+          playSound(winnings[localSeatIdx] > 0 ? 'victory' : 'defeat');
         } catch {}
       }, 940);
     },
@@ -1576,6 +1625,7 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
         setMyFreshIndices([]);
         setActingStatusText('');
         setShowdownBanner(t.showdownBanner || '');
+        if (t.phase !== 'BUSTED') setMatchOutcome(null);
         if (payload.note) pushLog(payload.note);
         runStaggeredDealFlip(() => setPhase(t.phase === 'DEALING' ? 'BET_1' : t.phase));
       } else if (
@@ -1588,6 +1638,11 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
         applyDraw(payload.actorSeat, payload.discardIndices || []);
       } else if (payload.type === 'REQUEST_NEXT_HAND' && latestRef.current.mySeat === 0) {
         dealNewHand(latestRef.current.seats, true);
+      } else if (payload.type === 'REQUEST_REMATCH' && latestRef.current.mySeat === 0) {
+        const restacked = latestRef.current.seats.map((s) =>
+          s.seated ? { ...s, active: true, chips: 100 } : s
+        );
+        dealNewHand(restacked, true);
       }
     });
 
@@ -1605,6 +1660,7 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
     onlineOccupants.slice(0, 4).forEach((occ, i) => {
       next[i] = {
         ...next[i],
+        seated: true,
         active: true,
         name: occ.name,
         isBot: false,
@@ -1620,6 +1676,7 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
     const next = createEmptySeats();
     next[0] = {
       ...next[0],
+      seated: true,
       active: true,
       name: playerName.trim() || 'You',
       isBot: false,
@@ -1628,6 +1685,7 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
     for (let i = 1; i < seatCount; i++) {
       next[i] = {
         ...next[i],
+        seated: true,
         active: true,
         name: BOT_NAMES[i - 1],
         isBot: true,
@@ -1665,6 +1723,34 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
     } else {
       broadcast({ type: 'REQUEST_NEXT_HAND' });
     }
+  };
+
+  const handleRematch = () => {
+    const restacked = seats.map((s) =>
+      s.seated ? { ...s, active: true, chips: 100 } : s
+    );
+    if (mode === 'SOLO' || mySeat === 0) {
+      dealNewHand(restacked, mode === 'ONLINE');
+    } else {
+      broadcast({ type: 'REQUEST_REMATCH' });
+      pushLog('Rematch requested from Host...');
+    }
+  };
+
+  const returnToParlorLobby = () => {
+    clearScheduledTimers();
+    if (channelRef.current && supabase) {
+      supabase.removeChannel(channelRef.current);
+      channelRef.current = null;
+    }
+    setSeats(createEmptySeats());
+    setOnlineOccupants([]);
+    setPot(0);
+    setCurrentBet(0);
+    setShowdownBanner('');
+    setMatchOutcome(null);
+    setConnStatus('');
+    setMode('LOBBY');
   };
 
   // Relative seat mapping: local player is always bottom; others sit Top, Left, Right
@@ -2266,7 +2352,7 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
                     </button>
                   )}
 
-                {phase === 'SHOWDOWN' && !actingStatusText && (
+                {phase === 'SHOWDOWN' && !actingStatusText && !(mode === 'ONLINE' && myState.chips < 5) && (
                   <button
                     type="button"
                     onClick={handleNextHand}
@@ -2276,19 +2362,54 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
                   </button>
                 )}
 
+                {phase === 'SHOWDOWN' &&
+                  mode === 'ONLINE' &&
+                  myState.chips < 5 &&
+                  !actingStatusText && (
+                    <div className="flex items-center gap-2">
+                      <span className="px-3 py-1.5 bg-red-950/90 border border-red-500 text-xs font-bold text-red-200">
+                        Eliminated (0 Bones)
+                      </span>
+                      <button
+                        type="button"
+                        onClick={returnToParlorLobby}
+                        className="px-4 py-1.5 bg-[#1b1112] hover:bg-[#2a191b] border border-[#c49a5c] font-['Cinzel',_serif] text-xs font-bold uppercase tracking-[0.16em] text-[#fef0c7] cursor-pointer"
+                      >
+                        Parlor Lobby
+                      </button>
+                    </div>
+                  )}
+
                 {phase === 'BUSTED' && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const restacked = seats.map((s) =>
-                        s.name ? { ...s, active: true, chips: 100 } : s
-                      );
-                      dealNewHand(restacked, mode === 'ONLINE');
-                    }}
-                    className="px-5 py-1.5 bg-[#2b1113] hover:bg-[#3d171a] border border-[#c49a5c] font-['Cinzel',_serif] text-xs font-bold uppercase tracking-[0.18em] text-[#fef0c7] cursor-pointer"
-                  >
-                    Restack Table (100 Bones)
-                  </button>
+                  <div className="flex flex-wrap items-center justify-center gap-2.5">
+                    <span
+                      className={`px-3.5 py-1.5 border font-['Cinzel',_serif] text-xs font-black uppercase tracking-[0.2em] ${
+                        matchOutcome === 'VICTORY'
+                          ? 'bg-amber-950/90 border-amber-400 text-amber-200 shadow-[0_0_18px_rgba(251,191,36,0.35)]'
+                          : 'bg-red-950/90 border-red-500 text-red-200 shadow-[0_0_18px_rgba(239,68,68,0.35)]'
+                      }`}
+                    >
+                      {matchOutcome === 'VICTORY' ? '◆ Parlor Victory ◆' : '☠ Defeat — Out of Bones'}
+                    </span>
+
+                    <button
+                      type="button"
+                      onClick={handleRematch}
+                      className="px-5 py-1.5 bg-gradient-to-b from-[#3b1517] to-[#1d090b] hover:from-[#4f1c1f] hover:to-[#290d10] border border-[#f4d78b] font-['Cinzel',_serif] text-xs font-black uppercase tracking-[0.18em] text-[#fef0c7] cursor-pointer"
+                    >
+                      {mode === 'ONLINE' && mySeat !== 0
+                        ? 'Request Rematch (100 Bones)'
+                        : 'Replay Table (100 Bones)'}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={returnToParlorLobby}
+                      className="px-4 py-1.5 bg-[#140d0e] hover:bg-[#221618] border border-stone-500 font-['Cinzel',_serif] text-xs font-bold uppercase tracking-[0.16em] text-stone-200 cursor-pointer"
+                    >
+                      Lobby
+                    </button>
+                  </div>
                 )}
               </div>
             </div>
