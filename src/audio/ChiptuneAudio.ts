@@ -31,6 +31,7 @@ export interface ChiptuneAudioType {
   playFlute: (freq: number, bus: AudioNode, duration?: number, gainLevel?: number, when?: number) => void;
   playAmbient: (fadeTime?: number) => void;
   playCabin: (fadeTime?: number) => void;
+  playParlor: (fadeTime?: number) => void;
   playBattle: (fadeTime?: number) => void;
   playBoss: (fadeTime?: number) => void;
   playTheWeaver: (fadeTime?: number) => void;
@@ -150,6 +151,7 @@ export const ChiptuneAudio: any = {
         this.sampleMusicGain = sampleBus;
         void this.loadSampleBuffer('assets/audio/map_theme.ogg');
         void this.loadSampleBuffer('assets/audio/duel_theme.ogg');
+        void this.loadSampleBuffer('assets/audio/parlor_theme.ogg');
       }
       if (this.ctx && !this.sfxBus) {
         const now = this.ctx.currentTime;
@@ -1135,6 +1137,38 @@ export const ChiptuneAudio: any = {
   // =========================================================================
   playAmbient(fadeTime = 1.8) {
     this.playCabin(fadeTime);
+  },
+
+  playParlor(fadeTime = 1.2) {
+    this.transitionToSample(
+      'parlor',
+      'assets/audio/parlor_theme.ogg',
+      (inst: TrackInstance) => {
+        const echo = this.createEchoBus(inst, 0.44, 0.32, 950);
+        const bassNotes = [110.0, 87.31, 123.47, 82.41];
+        const chords = [
+          [220.0, 261.63, 329.63, 392.0],
+          [174.61, 220.0, 261.63, 329.63],
+          [246.94, 293.66, 349.23, 440.0],
+          [164.81, 207.65, 246.94, 311.13],
+        ];
+        this.scheduleLoop(inst, 0.7, 32, (step: number, when: number) => {
+          const bar = Math.floor(step / 8);
+          const sub = step % 8;
+          if (sub % 2 === 0) {
+            this.playPluck(bassNotes[bar], inst.bus, 0.65, 0.16, when);
+          }
+          if (sub === 0) {
+            this.playSynthPiano(chords[bar], echo, 2.4, 0.14, when);
+          }
+          if (sub === 3 || sub === 6) {
+            const notes = chords[bar];
+            this.playMusicBox(notes[sub % notes.length] * 2, echo, 1.8, 0.08, when);
+          }
+        });
+      },
+      fadeTime
+    );
   },
 
   playCabin(fadeTime = 1.8) {

@@ -1065,9 +1065,6 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
   }, [phase]);
 
   useEffect(() => {
-    try {
-      ChiptuneAudio.playCabin();
-    } catch {}
     return () => {
       clearScheduledTimers();
       try {
@@ -1075,6 +1072,16 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
       } catch {}
     };
   }, [clearScheduledTimers]);
+
+  useEffect(() => {
+    try {
+      if (stealthMode) {
+        ChiptuneAudio.stop(0.15);
+      } else {
+        ChiptuneAudio.playParlor(1.1);
+      }
+    } catch {}
+  }, [stealthMode]);
 
   useEffect(() => {
     const prevTitle = document.title;
