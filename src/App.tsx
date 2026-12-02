@@ -8206,6 +8206,7 @@ export default function App() {
             isRitualReady={isRitualReady}
             ritualReadyProgress={ritualReadyProgress}
             savedRunExists={savedRunExists}
+            archive={archive}
             setArchiveModalTab={setArchiveModalTab}
             setAudioEnabled={setAudioEnabled}
             setDiscordError={setDiscordError}

@@ -25,7 +25,7 @@ import {
   getCardTribeLabel,
 } from '../data/gameData';
 import type { CardDef, CardInstance } from '../data/gameData';
-import { resetArchive } from '../data/archive';
+import { resetArchive, isCompendiumComplete, getAllCompendiumCardNames, getAllCompendiumSigilNames } from '../data/archive';
 import { ACHIEVEMENTS, getUnlockedAchievementIds, isAscendedArchive } from '../data/achievements';
 import { RitualReliquaryShell } from './BattleFlankUI';
 
@@ -459,6 +459,7 @@ export default function DevMenuScreen({
     (archive.defeatedBosses || []).includes('BoneLord');
   const unlockedAchievementCount = getUnlockedAchievementIds(archive).length;
   const ascended = isAscendedArchive(archive);
+  const compendiumComplete = isCompendiumComplete(archive);
   const enemyBoardTotal =
     enemyBoard.filter((c) => c !== null).length + enemyQueue.filter((c) => c !== null).length;
 
@@ -1025,6 +1026,63 @@ export default function DevMenuScreen({
               <div className={sectionLabelCls}>
                 <Sparkles className="w-3.5 h-3.5 text-[#e2be7d]" />
                 <span>Progression &amp; Secret Unlocks</span>
+              </div>
+
+              {/* Compendium 100% & Creature Arena Row */}
+              <div className="flex flex-wrap items-center justify-between gap-3 p-3 bg-[#100d15] border border-[#342e40]">
+                <div>
+                  <div className="text-xs font-['Cinzel',_serif] font-bold uppercase tracking-[0.14em] text-[#f0eaf7]">
+                    Compendium 100% &amp; Creature Arena
+                  </div>
+                  <div className="text-[10.5px] text-[#9c92a8] mt-0.5">
+                    {compendiumComplete
+                      ? 'Complete (100%) — Creature Arena unlocked on Title Screen.'
+                      : `${archive.seenCards?.length || 0}/${getAllCompendiumCardNames().length} beasts · ${archive.seenSigils?.length || 0}/${getAllCompendiumSigilNames().length} crests — Unlocks Arena at 100%.`}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (compendiumComplete) {
+                      setArchive((prev: any) => {
+                        const next = {
+                          ...prev,
+                          seenCards: [],
+                          seenSigils: [],
+                        };
+                        try {
+                          localStorage.setItem('sacrificial_scales_archive_v1', JSON.stringify(next));
+                        } catch {}
+                        return next;
+                      });
+                      triggerSfx('sacrifice');
+                      addLog('[DEV] Compendium cleared — Creature Arena re-sealed.');
+                    } else {
+                      const allCards = getAllCompendiumCardNames();
+                      const allSigils = getAllCompendiumSigilNames();
+                      setArchive((prev: any) => {
+                        const next = {
+                          ...prev,
+                          seenCards: allCards,
+                          seenSigils: allSigils,
+                        };
+                        try {
+                          localStorage.setItem('sacrificial_scales_archive_v1', JSON.stringify(next));
+                        } catch {}
+                        return next;
+                      });
+                      triggerSfx('victory');
+                      addLog('[DEV] Compendium set to 100% — Creature Arena unlocked.');
+                    }
+                  }}
+                  className={`px-3.5 py-1.5 border text-[10px] font-bold uppercase tracking-[0.16em] transition-colors cursor-pointer ${
+                    compendiumComplete
+                      ? 'bg-[#1a140c] hover:bg-[#261d11] border-amber-700/75 text-amber-300'
+                      : 'bg-[#1f0b0d] hover:bg-[#2f1013] border-red-800/80 text-red-200'
+                  }`}
+                >
+                  {compendiumComplete ? 'Re-Seal Arena (Clear Compendium)' : 'Unlock Arena (100% Compendium)'}
+                </button>
               </div>
 
               {/* Ritual Vows Row */}

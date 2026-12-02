@@ -286,3 +286,42 @@ export function resetArchive(): PersistentArchive {
     achievementTimestamps: {},
   };
 }
+
+
+export const EXCLUDED_COMPENDIUM_CARDS = new Set([
+  'Void',
+  'BLOOD MOON',
+  'Felled Tree',
+  'Boulder',
+  'Stone Wall',
+  'Gold Nugget',
+  'Flaming Skeleton',
+  'Reaper',
+  'Skeleton Canine',
+]);
+
+export function getAllCompendiumCardNames(): string[] {
+  const names = Object.values(ALL_CARD_LOOKUP)
+    .filter((c: any) => c && c.name && !EXCLUDED_COMPENDIUM_CARDS.has(c.name))
+    .map((c: any) => c.name as string);
+  if (!names.includes('God Dam')) names.push('God Dam');
+  return Array.from(new Set(names));
+}
+
+export function getAllCompendiumSigilNames(): string[] {
+  return Object.keys(SIGIL_DESCRIPTIONS);
+}
+
+export function isCompendiumComplete(archive: PersistentArchive | any): boolean {
+  if (!archive) return false;
+  const seenCards = new Set<string>(Array.isArray(archive.seenCards) ? archive.seenCards : []);
+  const seenSigils = new Set<string>(Array.isArray(archive.seenSigils) ? archive.seenSigils : []);
+  const allCards = getAllCompendiumCardNames();
+  const allSigils = getAllCompendiumSigilNames();
+  return (
+    allCards.length > 0 &&
+    allSigils.length > 0 &&
+    allCards.every((name) => seenCards.has(name)) &&
+    allSigils.every((sig) => seenSigils.has(sig))
+  );
+}

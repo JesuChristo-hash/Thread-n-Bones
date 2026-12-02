@@ -1,4 +1,5 @@
 import React from 'react';
+import { isCompendiumComplete } from '../data/archive';
 import { ChiptuneAudio , playSound } from '../audio/ChiptuneAudio';
 import { RitualReliquaryShell } from './BattleFlankUI';
 import { ShakyText } from './ShakyText';
@@ -15,6 +16,7 @@ export interface SplashScreenProps {
   isRitualReady: any;
   ritualReadyProgress: any;
   savedRunExists: any;
+  archive?: any;
   setArchiveModalTab: any;
   setAudioEnabled: any;
   setDiscordError: any;
@@ -42,6 +44,7 @@ export default function SplashScreen({
   isRitualReady,
   ritualReadyProgress,
   savedRunExists,
+  archive,
   setArchiveModalTab,
   setAudioEnabled,
   setDiscordError,
@@ -691,41 +694,63 @@ export default function SplashScreen({
                   : 'drop-shadow(0 0 6px rgba(239,68,68,0.9))',
               }}
             />
-            <button
-              type="button"
-              onClick={() => {
-                try { playSound('bone'); } catch {}
-                setAudioEnabled(true);
-                setScreen('CREATURE_ARENA');
-              }}
-              className="group relative px-1 py-1 bg-transparent border-0 focus:outline-none transition-transform duration-150 active:scale-95 cursor-pointer"
-            >
-              <span
-                className={`block font-['Cinzel',_serif] text-[12px] sm:text-[14px] font-bold uppercase tracking-[0.4em] transition-all duration-300 ${
-                  isAscended
-                    ? 'text-[#d8ac5e]/80 group-hover:text-[#fef0c7]'
-                    : 'text-red-500/70 group-hover:text-red-300'
-                }`}
-                style={{
-                  textShadow: isAscended
-                    ? '0 0 0.4em rgba(0,0,0,0.95), 0 0 12px rgba(217,154,48,0.5)'
-                    : '0 0 0.4em rgba(0,0,0,0.95), 0 0 12px rgba(185,28,28,0.45)',
-                }}
-              >
-                Arena
-              </span>
-              <span
-                aria-hidden="true"
-                className={`pointer-events-none absolute left-1/2 -bottom-0.5 h-px w-0 -translate-x-1/2 transition-all duration-300 group-hover:w-full ${
-                  isAscended ? 'bg-[#f6d379]/85' : 'bg-red-400/80'
-                }`}
-                style={{
-                  boxShadow: isAscended
-                    ? '0 0 8px rgba(245,196,81,0.85)'
-                    : '0 0 8px rgba(239,68,68,0.8)',
-                }}
-              />
-            </button>
+            {(() => {
+              const arenaUnlocked = isCompendiumComplete(archive);
+              return (
+                <button
+                  type="button"
+                  disabled={!arenaUnlocked}
+                  title={
+                    arenaUnlocked
+                      ? 'Enter the Creature Arena'
+                      : 'Sealed — Complete 100% of the Compendium to unlock Arena'
+                  }
+                  onClick={() => {
+                    if (!arenaUnlocked) return;
+                    try { playSound('bone'); } catch {}
+                    setAudioEnabled(true);
+                    setScreen('CREATURE_ARENA');
+                  }}
+                  className={`group relative px-1 py-1 bg-transparent border-0 focus:outline-none transition-transform duration-150 ${
+                    arenaUnlocked
+                      ? 'active:scale-95 cursor-pointer'
+                      : 'opacity-40 cursor-not-allowed'
+                  }`}
+                >
+                  <span
+                    className={`block font-['Cinzel',_serif] text-[12px] sm:text-[14px] font-bold uppercase tracking-[0.4em] transition-all duration-300 ${
+                      !arenaUnlocked
+                        ? 'text-stone-500'
+                        : isAscended
+                          ? 'text-[#d8ac5e]/80 group-hover:text-[#fef0c7]'
+                          : 'text-red-500/70 group-hover:text-red-300'
+                    }`}
+                    style={{
+                      textShadow: !arenaUnlocked
+                        ? '0 0 0.4em rgba(0,0,0,0.95)'
+                        : isAscended
+                          ? '0 0 0.4em rgba(0,0,0,0.95), 0 0 12px rgba(217,154,48,0.5)'
+                          : '0 0 0.4em rgba(0,0,0,0.95), 0 0 12px rgba(185,28,28,0.45)',
+                    }}
+                  >
+                    {arenaUnlocked ? 'Arena' : 'Arena 🔒'}
+                  </span>
+                  {arenaUnlocked && (
+                    <span
+                      aria-hidden="true"
+                      className={`pointer-events-none absolute left-1/2 -bottom-0.5 h-px w-0 -translate-x-1/2 transition-all duration-300 group-hover:w-full ${
+                        isAscended ? 'bg-[#f6d379]/85' : 'bg-red-400/80'
+                      }`}
+                      style={{
+                        boxShadow: isAscended
+                          ? '0 0 8px rgba(245,196,81,0.85)'
+                          : '0 0 8px rgba(239,68,68,0.8)',
+                      }}
+                    />
+                  )}
+                </button>
+              );
+            })()}
           </div>
         )}
             </div>
