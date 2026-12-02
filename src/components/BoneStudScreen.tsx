@@ -961,6 +961,7 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
     }
   });
   const [soloSeatCount, setSoloSeatCount] = useState<2 | 4>(4);
+  const [onlineBotCount, setOnlineBotCount] = useState<0 | 1 | 2>(0);
   const [roomCode, setRoomCode] = useState<string>(() => generateRoomCode());
   const [joinInput, setJoinInput] = useState<string>('');
   const [onlineOccupants, setOnlineOccupants] = useState<
@@ -1242,7 +1243,8 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
             return;
           }
         } else if (mode === 'ONLINE') {
-          if (survivors.length <= 1) {
+          const humanSurvivors = survivors.filter((s) => !s.isBot);
+          if (survivors.length <= 1 || humanSurvivors.length === 0) {
             const champ = survivors[0];
             const didIWin = Boolean(champ && champ.seat === localSeatIdx);
             setPhase('BUSTED');
@@ -1474,16 +1476,19 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
   );
 
   // ============================================================================
-  // SOLO AI BOTS (SEATS 1..3) DELIBERATE PACING
+  // AI BOTS (SOLO OR HOST-AUTHORITATIVE IN ONLINE ROOMS)
   // ============================================================================
   useEffect(() => {
-    if (mode !== 'SOLO') return;
+    const canDriveBots = mode === 'SOLO' || (mode === 'ONLINE' && mySeat === 0);
+    if (!canDriveBots) return;
     if (phase === 'DEALING' || phase === 'SHOWDOWN' || phase === 'BUSTED') return;
 
-    // During DRAW, let the human draw first, then bots draw one by one
+    // During DRAW, let all active human seats draw first, then bots draw one by one
     if (phase === 'DRAW') {
-      const human = seats[0];
-      if (!human.folded && !human.drewThisHand) return;
+      const humansPending = seats.some(
+        (s) => s.active && !s.isBot && !s.folded && !s.drewThisHand
+      );
+      if (humansPending) return;
 
       const nextBotToDraw = seats.find(
         (s) => s.active && s.isBot && !s.folded && !s.drewThisHand
@@ -1503,6 +1508,13 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
           }
         });
         applyDraw(nextBotToDraw.seat, discards);
+        if (mode === 'ONLINE') {
+          broadcast({
+            type: 'DRAW_DONE',
+            actorSeat: nextBotToDraw.seat,
+            discardIndices: discards,
+          });
+        }
       }, 850);
       return () => window.clearTimeout(timer);
     }
@@ -1517,25 +1529,39 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
         setActingStatusText('');
         const ev = evaluateHand(actor.hand);
         const toCall = Math.max(0, currentBet - actor.roundCommitted);
+        let chosenAction: 'CHECK' | 'BET' | 'CALL' | 'ALL_IN' | 'FOLD' = 'CHECK';
+        let chosenAmount = 10;
+
         if (toCall > 0) {
           if (ev.tier === 0 && toCall >= 20 && Math.random() < 0.45) {
-            applyBetAction(actor.seat, 'FOLD');
+            chosenAction = 'FOLD';
           } else if (toCall >= actor.chips) {
-            applyBetAction(actor.seat, 'ALL_IN');
+            chosenAction = 'ALL_IN';
           } else {
-            applyBetAction(actor.seat, 'CALL');
+            chosenAction = 'CALL';
           }
         } else if (ev.tier >= 3 && actor.chips <= 25 && Math.random() < 0.5) {
-          applyBetAction(actor.seat, 'ALL_IN');
+          chosenAction = 'ALL_IN';
         } else if (ev.tier >= 1 && actor.chips >= 10 && Math.random() < 0.55) {
-          applyBetAction(actor.seat, 'BET', 10);
+          chosenAction = 'BET';
+          chosenAmount = 10;
         } else {
-          applyBetAction(actor.seat, 'CHECK');
+          chosenAction = 'CHECK';
+        }
+
+        applyBetAction(actor.seat, chosenAction, chosenAmount);
+        if (mode === 'ONLINE') {
+          broadcast({
+            type: 'ACTION',
+            actorSeat: actor.seat,
+            action: chosenAction,
+            amount: chosenAmount,
+          });
         }
       }, 950);
       return () => window.clearTimeout(timer);
     }
-  }, [mode, phase, seats, turnSeat, currentBet, applyBetAction, applyDraw]);
+  }, [mode, mySeat, phase, seats, turnSeat, currentBet, applyBetAction, applyDraw, broadcast]);
 
   // ============================================================================
   // SUPABASE REALTIME 4-SEAT ROOM PAIRING
@@ -1657,7 +1683,8 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
 
   const startOnlineMatchFromLobby = () => {
     const next = createEmptySeats();
-    onlineOccupants.slice(0, 4).forEach((occ, i) => {
+    const humans = onlineOccupants.slice(0, 4);
+    humans.forEach((occ, i) => {
       next[i] = {
         ...next[i],
         seated: true,
@@ -1667,6 +1694,18 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
         chips: 100,
       };
     });
+    const botsToAdd = Math.min(onlineBotCount, 4 - humans.length);
+    for (let b = 0; b < botsToAdd; b++) {
+      const slot = humans.length + b;
+      next[slot] = {
+        ...next[slot],
+        seated: true,
+        active: true,
+        name: BOT_NAMES[b],
+        isBot: true,
+        chips: 100,
+      };
+    }
     dealNewHand(next, true);
   };
 
@@ -1745,6 +1784,7 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
     }
     setSeats(createEmptySeats());
     setOnlineOccupants([]);
+    setOnlineBotCount(0);
     setPot(0);
     setCurrentBet(0);
     setShowdownBanner('');
@@ -2044,47 +2084,103 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
                 />
               </div>
 
-              <div className="mt-3 grid grid-cols-2 gap-2 text-left">
-                {[0, 1, 2, 3].map((slot) => {
-                  const occ = onlineOccupants[slot];
-                  return (
-                    <div
-                      key={slot}
-                      className={`p-2.5 border text-xs flex items-center justify-between ${
-                        occ
-                          ? 'bg-[#170d0e] border-[#b08749] text-[#fef0c7]'
-                          : 'bg-[#0b0607] border-[#332022] text-[#6e5a5c]'
-                      }`}
-                    >
-                      <span>
-                        Seat {slot + 1}: <strong>{occ ? occ.name : 'Open'}</strong>
-                      </span>
-                      {slot === 0 && occ && (
-                        <span className="text-[9px] text-amber-300 uppercase">Host</span>
+              {(() => {
+                const maxAllowedBots = Math.max(0, Math.min(2, 4 - onlineOccupants.length));
+                const effectiveBots = Math.min(onlineBotCount, maxAllowedBots);
+                const totalSeated = onlineOccupants.length + effectiveBots;
+
+                return (
+                  <>
+                    {mySeat === 0 && (
+                      <div className="mt-3 flex items-center justify-center gap-2">
+                        <span className="text-[10px] uppercase tracking-wider text-[#bfa992]">
+                          Fill Empty Seats:
+                        </span>
+                        {([0, 1, 2] as const).map((cnt) => {
+                          const disabled = cnt > maxAllowedBots;
+                          const active = effectiveBots === cnt;
+                          return (
+                            <button
+                              key={cnt}
+                              type="button"
+                              disabled={disabled}
+                              onClick={() => setOnlineBotCount(cnt)}
+                              className={`px-2.5 py-1 border text-[10px] font-['Cinzel',_serif] font-bold uppercase tracking-wider cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed ${
+                                active
+                                  ? 'bg-amber-950/85 border-amber-400 text-amber-200'
+                                  : 'bg-[#0b0607] border-[#4a2b2e] text-[#bfa992] hover:border-[#8c6438]'
+                              }`}
+                            >
+                              {cnt === 0 ? 'No Bots' : `+${cnt} Bot${cnt > 1 ? 's' : ''}`}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    <div className="mt-3 grid grid-cols-2 gap-2 text-left">
+                      {[0, 1, 2, 3].map((slot) => {
+                        const occ = onlineOccupants[slot];
+                        const botIndex = slot - onlineOccupants.length;
+                        const isBotSlot = !occ && botIndex >= 0 && botIndex < effectiveBots;
+                        return (
+                          <div
+                            key={slot}
+                            className={`p-2.5 border text-xs flex items-center justify-between ${
+                              occ
+                                ? 'bg-[#170d0e] border-[#b08749] text-[#fef0c7]'
+                                : isBotSlot
+                                  ? 'bg-[#140c10] border-red-800/80 text-red-200'
+                                  : 'bg-[#0b0607] border-[#332022] text-[#6e5a5c]'
+                            }`}
+                          >
+                            <span>
+                              Seat {slot + 1}:{' '}
+                              <strong>
+                                {occ ? occ.name : isBotSlot ? BOT_NAMES[botIndex] : 'Open'}
+                              </strong>
+                            </span>
+                            {slot === 0 && occ && (
+                              <span className="text-[9px] text-amber-300 uppercase">Host</span>
+                            )}
+                            {isBotSlot && (
+                              <span className="text-[9px] text-red-400 uppercase font-bold">
+                                AI Bot
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    <div className="mt-5">
+                      {mySeat === 0 ? (
+                        <button
+                          type="button"
+                          disabled={totalSeated < 2}
+                          onClick={startOnlineMatchFromLobby}
+                          className="px-6 py-2.5 bg-gradient-to-b from-[#3b1517] to-[#1d090b] hover:from-[#4f1c1f] hover:to-[#290d10] disabled:opacity-40 border border-[#f4d78b] font-['Cinzel',_serif] text-xs font-black uppercase tracking-[0.2em] text-[#fef0c7] cursor-pointer"
+                        >
+                          {totalSeated < 2
+                            ? 'Add a Bot or Wait for 1 Rival...'
+                            : `Deal Hand (${onlineOccupants.length} Player${
+                                onlineOccupants.length === 1 ? '' : 's'
+                              }${
+                                effectiveBots > 0
+                                  ? ` + ${effectiveBots} Bot${effectiveBots > 1 ? 's' : ''}`
+                                  : ''
+                              })`}
+                        </button>
+                      ) : (
+                        <div className="text-xs text-amber-300 animate-pulse">
+                          Waiting for Host ({onlineOccupants[0]?.name || 'Seat 1'}) to deal the first
+                          hand...
+                        </div>
                       )}
                     </div>
-                  );
-                })}
-              </div>
-
-              <div className="mt-5">
-                {mySeat === 0 ? (
-                  <button
-                    type="button"
-                    disabled={onlineOccupants.length < 2}
-                    onClick={startOnlineMatchFromLobby}
-                    className="px-6 py-2.5 bg-gradient-to-b from-[#3b1517] to-[#1d090b] hover:from-[#4f1c1f] hover:to-[#290d10] disabled:opacity-40 border border-[#f4d78b] font-['Cinzel',_serif] text-xs font-black uppercase tracking-[0.2em] text-[#fef0c7] cursor-pointer"
-                  >
-                    {onlineOccupants.length < 2
-                      ? 'Waiting for at least 1 Rival...'
-                      : `Deal Hand (${onlineOccupants.length} Players)`}
-                  </button>
-                ) : (
-                  <div className="text-xs text-amber-300 animate-pulse">
-                    Waiting for Host ({onlineOccupants[0]?.name || 'Seat 1'}) to deal the first hand...
-                  </div>
-                )}
-              </div>
+                  </>
+                );
+              })()}
             </div>
           </RitualReliquaryShell>
         </div>
