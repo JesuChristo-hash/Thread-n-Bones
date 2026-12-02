@@ -20,7 +20,8 @@ export type MapNodeType =
   | 'totem'
   | 'items'
   | 'anvil'
-  | 'flock';
+  | 'flock'
+  | 'dungeon';
 
 export interface MapNode {
   id: string;
@@ -162,6 +163,12 @@ export const MAP_NODE_META: Record<MapNodeType, NodeMeta> = {
     desc: 'Your creatures are ravenous. Choose one wicked spawn',
     tone: 'ritual',
   },
+  dungeon: {
+    title: 'Catacomb Descent',
+    tag: 'Labyrinth',
+    desc: 'Descend into an uncharted stone labyrinth beneath the bog.',
+    tone: 'neutral',
+  },
 };
 
 export const BOSS_DISPLAY_META: Record<ActBossType, { name: string; title: string; desc: string }> = {
@@ -248,6 +255,7 @@ const EARLY_EVENT_WEIGHTS: WeightedEventPool = {
   totem: 11,
   anvil: 11,
   flock: 10,
+  dungeon: 9,
 };
 
 const MID_EVENT_WEIGHTS: WeightedEventPool = {
@@ -264,6 +272,7 @@ const MID_EVENT_WEIGHTS: WeightedEventPool = {
   bonelord: 9,
   anvil: 11,
   flock: 11,
+  dungeon: 9,
 };
 
 const PREP_EVENT_WEIGHTS: WeightedEventPool = {

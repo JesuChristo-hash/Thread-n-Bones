@@ -2,9 +2,21 @@ import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { MAIN_DECK_POOL, getCardArtUrl, getCardDisplayName, getCardTribeLabel } from '../data/gameData';
 import type { CardDef } from '../data/gameData';
 import { ChiptuneAudio, playSound } from '../audio/ChiptuneAudio';
+import {
+  SANDBOX_DUNGEON,
+  getPostBossDungeon,
+  generateProceduralDungeon,
+  type DungeonLayout,
+  type DungeonMode,
+} from '../data/dungeonLayouts';
+import type { ActBossType } from '../data/mapGenerator';
 
 export interface FirstPersonTestScreenProps {
   onExit: () => void;
+  mode?: DungeonMode;
+  bossKey?: ActBossType;
+  seedKey?: string;
+  act?: number;
 }
 
 // 10x10 corridor labyrinth (1 = solid masonry wall, 0 = walkable corridor)
@@ -73,15 +85,16 @@ const DEPTH_SHADES = [
   { wall: '#303030', side: '#242424', trim: '#444444', floor: '#191919', ceil: '#131313' },
 ] as const;
 
-function isWall(x: number, y: number): boolean {
-  if (y < 0 || y >= DUNGEON_GRID.length || x < 0 || x >= DUNGEON_GRID[0].length) return true;
-  return DUNGEON_GRID[y][x] === 1;
+function isGridWall(grid: number[][], x: number, y: number): boolean {
+  if (y < 0 || y >= grid.length || x < 0 || x >= grid[0].length) return true;
+  return grid[y][x] === 1;
 }
 
-function buildRandomEntities(): DungeonEntity[] {
+function buildEntitiesForLayout(layout: DungeonLayout): DungeonEntity[] {
+  if (!layout.entitySlots || layout.entitySlots.length === 0) return [];
   const candidates = MAIN_DECK_POOL.filter((c) => c && !(c as any).isTerrain && c.name);
   const shuffled = [...candidates].sort(() => Math.random() - 0.5);
-  return SPAWN_SLOTS.map((slot, idx) => ({
+  return layout.entitySlots.map((slot, idx) => ({
     id: `fp-ent-${idx}-${Date.now()}`,
     x: slot.x,
     y: slot.y,
@@ -89,16 +102,34 @@ function buildRandomEntities(): DungeonEntity[] {
   }));
 }
 
-export default function FirstPersonTestScreen({ onExit }: FirstPersonTestScreenProps) {
+export default function FirstPersonTestScreen({
+  onExit,
+  mode = 'SANDBOX',
+  bossKey,
+  seedKey,
+  act = 1,
+}: FirstPersonTestScreenProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const spriteCacheRef = useRef(new Map<string, HTMLImageElement>());
 
-  // Start at (1, 5) facing North so a long corridor + creature at (1, 2) are immediately visible
-  const [pos, setPos] = useState<{ x: number; y: number }>({ x: 1, y: 5 });
-  const [dir, setDir] = useState<number>(0);
-  const [entities, setEntities] = useState<DungeonEntity[]>(() => buildRandomEntities());
-  const [visited, setVisited] = useState<Set<string>>(() => new Set(['1,5']));
-  const [statusNote, setStatusNote] = useState<string>('LANTERN LIT — USE WASD / ARROWS TO NAVIGATE');
+  const layout = React.useMemo<DungeonLayout>(() => {
+    if (mode === 'POST_BOSS') return getPostBossDungeon(bossKey || 'Zealot');
+    if (mode === 'NODE_MAZE') return generateProceduralDungeon(seedKey || `act-${act}-maze`, act);
+    return SANDBOX_DUNGEON;
+  }, [mode, bossKey, seedKey, act]);
+
+  const grid = layout.grid;
+  const isWall = useCallback((x: number, y: number) => isGridWall(grid, x, y), [grid]);
+
+  const [pos, setPos] = useState<{ x: number; y: number }>(() => ({ x: layout.start.x, y: layout.start.y }));
+  const [dir, setDir] = useState<number>(() => layout.start.dir);
+  const [entities, setEntities] = useState<DungeonEntity[]>(() => buildEntitiesForLayout(layout));
+  const [visited, setVisited] = useState<Set<string>>(() => new Set([`${layout.start.x},${layout.start.y}`]));
+  const [statusNote, setStatusNote] = useState<string>(
+    mode === 'POST_BOSS'
+      ? 'A QUIET PASSAGE BEYOND THE SANCTUM — WALK FORWARD TO ASCEND'
+      : 'LANTERN LIT — FIND THE THRESHOLD ARCHWAY (WASD / ARROWS)'
+  );
   const [bumpFlash, setBumpFlash] = useState<number>(0);
 
   // Smooth visual interpolation state in refs for 60fps canvas animation
@@ -160,15 +191,30 @@ export default function FirstPersonTestScreen({ onExit }: FirstPersonTestScreenP
         ChiptuneAudio.playWoodTick(0.82 + Math.random() * 0.16);
       } catch {}
 
+      // Stepping onto the Exit Archway completes the dungeon corridor
+      if (nx === layout.exit.x && ny === layout.exit.y) {
+        try {
+          playSound('draw');
+        } catch {}
+        setStatusNote(layout.exit.label);
+        setTimeout(() => onExit(), 220);
+        return;
+      }
+
+      const inscription = layout.inscriptions.find((ins) => ins.x === nx && ins.y === ny);
       const ahead = DIR_VECTORS[dir];
       const frontEnt = entities.find((e) => e.x === nx + ahead.dx && e.y === ny + ahead.dy);
-      if (frontEnt) {
+      if (inscription) {
+        setStatusNote(inscription.text);
+      } else if (nx + ahead.dx === layout.exit.x && ny + ahead.dy === layout.exit.y) {
+        setStatusNote(`${layout.exit.label} — STEP FORWARD TO PASS`);
+      } else if (frontEnt) {
         setStatusNote(`APPARITION AHEAD: ${getCardDisplayName(frontEnt.card.name).toUpperCase()}`);
       } else {
         setStatusNote(`SECTOR (${nx}, ${ny}) · FACING ${DIR_VECTORS[dir].label}`);
       }
     },
-    [dir, pos.x, pos.y, entities]
+    [dir, pos.x, pos.y, entities, isWall, layout, onExit]
   );
 
   const turnBy = useCallback((delta: number) => {
@@ -180,12 +226,12 @@ export default function FirstPersonTestScreen({ onExit }: FirstPersonTestScreenP
   }, []);
 
   const reseedEntities = useCallback(() => {
-    setEntities(buildRandomEntities());
+    setEntities(buildEntitiesForLayout(layout));
     setStatusNote('NEW SPECIMENS CONJURED IN THE CORRIDORS');
     try {
       playSound('draw');
     } catch {}
-  }, []);
+  }, [layout]);
 
   // Keyboard bindings
   useEffect(() => {
@@ -480,6 +526,56 @@ export default function FirstPersonTestScreen({ onExit }: FirstPersonTestScreenP
           }
         }
 
+        // 2b. Render glowing gothic Exit Archway if standing in cell (cellX, cellY) at depth d (d >= 1)
+        if (d >= 1 && cellX === layout.exit.x && cellY === layout.exit.y) {
+          const archW = inner.w * 0.56;
+          const archH = inner.h * 0.84;
+          const archX = inner.x + (inner.w - archW) * 0.5;
+          const archY = inner.y + inner.h - archH;
+          const pulse = 0.72 + Math.sin(t * 3.4) * 0.22;
+
+          ctx.save();
+          // Outer crimson/gold lantern aura
+          const portalGrad = ctx.createRadialGradient(
+            archX + archW * 0.5,
+            archY + archH * 0.55,
+            archW * 0.08,
+            archX + archW * 0.5,
+            archY + archH * 0.55,
+            archW * 0.85
+          );
+          portalGrad.addColorStop(0, mode === 'POST_BOSS' ? `rgba(246, 211, 121, ${(0.75 * pulse).toFixed(2)})` : `rgba(220, 68, 68, ${(0.72 * pulse).toFixed(2)})`);
+          portalGrad.addColorStop(0.55, mode === 'POST_BOSS' ? `rgba(168, 98, 28, ${(0.32 * pulse).toFixed(2)})` : `rgba(128, 20, 24, ${(0.32 * pulse).toFixed(2)})`);
+          portalGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          ctx.fillStyle = portalGrad;
+          ctx.fillRect(inner.x, inner.y, inner.w, inner.h);
+
+          // Pointed gothic doorway frame
+          ctx.beginPath();
+          ctx.moveTo(archX, archY + archH);
+          ctx.lineTo(archX, archY + archH * 0.36);
+          ctx.quadraticCurveTo(archX, archY, archX + archW * 0.5, archY);
+          ctx.quadraticCurveTo(archX + archW, archY, archX + archW, archY + archH * 0.36);
+          ctx.lineTo(archX + archW, archY + archH);
+          ctx.closePath();
+          ctx.fillStyle = mode === 'POST_BOSS' ? '#24180c' : '#1b090b';
+          ctx.fill();
+          ctx.lineWidth = Math.max(1.5, 4 - d * 0.6);
+          ctx.strokeStyle = mode === 'POST_BOSS' ? '#f0c56b' : '#e05252';
+          ctx.stroke();
+
+          // Inner radiant slit
+          ctx.beginPath();
+          ctx.moveTo(archX + archW * 0.22, archY + archH);
+          ctx.lineTo(archX + archW * 0.22, archY + archH * 0.42);
+          ctx.quadraticCurveTo(archX + archW * 0.5, archY + archH * 0.14, archX + archW * 0.78, archY + archH * 0.42);
+          ctx.lineTo(archX + archW * 0.78, archY + archH);
+          ctx.closePath();
+          ctx.fillStyle = mode === 'POST_BOSS' ? `rgba(254, 240, 199, ${(0.55 * pulse).toFixed(2)})` : `rgba(248, 113, 113, ${(0.5 * pulse).toFixed(2)})`;
+          ctx.fill();
+          ctx.restore();
+        }
+
         // 3. Billboard any creature standing in cell (cellX, cellY) at depth d (d >= 1)
         if (d >= 1) {
           const ent = entities.find((e) => e.x === cellX && e.y === cellY);
@@ -564,7 +660,7 @@ export default function FirstPersonTestScreen({ onExit }: FirstPersonTestScreenP
 
     rafId = requestAnimationFrame(renderFrame);
     return () => cancelAnimationFrame(rafId);
-  }, [pos.x, pos.y, dir, entities]);
+  }, [pos.x, pos.y, dir, entities, isWall, layout, mode]);
 
   const aheadVec = DIR_VECTORS[dir];
   const adjacentCreature = entities.find(
@@ -588,7 +684,7 @@ export default function FirstPersonTestScreen({ onExit }: FirstPersonTestScreenP
       <div className="absolute top-4 left-5 z-20 flex items-center gap-3 pointer-events-none">
         <div className="px-3.5 py-2 bg-[#0b0b0b]/90 border border-[#5c5c5c]/80 shadow-[0_6px_20px_rgba(0,0,0,0.9)]">
           <div className="text-[9px] uppercase tracking-[0.26em] text-[#9a9a9a]">
-            1-Bit Corridor Prototype
+            {layout.title} · {layout.subtitle}
           </div>
           <div className="flex items-center gap-3 mt-0.5">
             <span className="font-['Cinzel',_serif] text-base font-black tracking-[0.18em] text-[#E3E3E3]">
@@ -607,12 +703,16 @@ export default function FirstPersonTestScreen({ onExit }: FirstPersonTestScreenP
           className="p-2 bg-[#0a0a0a]/92 border border-[#5c5c5c]/80 shadow-[0_6px_20px_rgba(0,0,0,0.9)]"
           title="Explored Labyrinth Automap"
         >
-          <div className="grid grid-cols-10 gap-[2px]">
-            {DUNGEON_GRID.map((row, rIdx) =>
+          <div
+            className="grid gap-[2px]"
+            style={{ gridTemplateColumns: `repeat(${grid[0].length}, minmax(0, 1fr))` }}
+          >
+            {grid.map((row, rIdx) =>
               row.map((cell, cIdx) => {
                 const isPlayer = pos.x === cIdx && pos.y === rIdx;
+                const isExit = layout.exit.x === cIdx && layout.exit.y === rIdx;
                 const hasCreature = entities.some((e) => e.x === cIdx && e.y === rIdx);
-                const isSeen = visited.has(`${cIdx},${rIdx}`);
+                const isSeen = visited.has(`${cIdx},${rIdx}`) || isExit;
 
                 let tileBg = 'bg-[#121212]';
                 if (isPlayer) tileBg = 'bg-[#E3E3E3]';
@@ -628,6 +728,8 @@ export default function FirstPersonTestScreen({ onExit }: FirstPersonTestScreenP
                       <span className="text-[7px] leading-none text-[#090909] font-black">
                         {DIR_VECTORS[dir].glyph}
                       </span>
+                    ) : isExit ? (
+                      <span className="w-1.5 h-1.5 rotate-45 bg-amber-300 shadow-[0_0_4px_#fcd34d]" />
                     ) : isSeen && hasCreature ? (
                       <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
                     ) : null}
@@ -644,15 +746,17 @@ export default function FirstPersonTestScreen({ onExit }: FirstPersonTestScreenP
             onClick={onExit}
             className="px-3.5 py-2 bg-[#14090a]/95 hover:bg-[#261012] border border-red-900/85 hover:border-red-500 text-[10.5px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.18em] text-red-200 hover:text-white transition-colors cursor-pointer shadow-[0_4px_14px_rgba(0,0,0,0.85)]"
           >
-            Exit Labyrinth [ESC]
+            {mode === 'POST_BOSS' ? 'Skip Passage [ESC]' : mode === 'NODE_MAZE' ? 'Return to Map [ESC]' : 'Exit Labyrinth [ESC]'}
           </button>
-          <button
-            type="button"
-            onClick={reseedEntities}
-            className="px-3.5 py-1.5 bg-[#0e0e0e]/95 hover:bg-[#1c1c1c] border border-[#5c5c5c]/80 hover:border-[#E3E3E3] text-[9.5px] uppercase tracking-[0.16em] text-[#9a9a9a] hover:text-[#E3E3E3] transition-colors cursor-pointer"
-          >
-            Reseed Foes [R]
-          </button>
+          {mode === 'SANDBOX' && (
+            <button
+              type="button"
+              onClick={reseedEntities}
+              className="px-3.5 py-1.5 bg-[#0e0e0e]/95 hover:bg-[#1c1c1c] border border-[#5c5c5c]/80 hover:border-[#E3E3E3] text-[9.5px] uppercase tracking-[0.16em] text-[#9a9a9a] hover:text-[#E3E3E3] transition-colors cursor-pointer"
+            >
+              Reseed Foes [R]
+            </button>
+          )}
         </div>
       </div>
 

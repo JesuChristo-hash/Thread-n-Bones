@@ -721,6 +721,48 @@ export const MapFigurineToken: React.FC<MapFigurineTokenProps> = ({
       /* =====================================================================
          CAVE — Cracked gothic stone trial barrow archway + watching occult eye
          ===================================================================== */
+      /* =====================================================================
+         DUNGEON — Weathered stone catacomb archway with iron portcullis grate
+      ===================================================================== */
+      case 'dungeon':
+        return (
+          <g>
+            {renderStoneBase(false)}
+            {/* Heavy stone archway pillars & lintel */}
+            <path
+              d="M 8.4 39.2 L 8.4 16.5 C 8.4 9.5, 13.5 5.6, 20 5.6 C 26.5 5.6, 31.6 9.5, 31.6 16.5 L 31.6 39.2 Z"
+              fill={stoneDark}
+              stroke={strokeInk}
+              strokeWidth="1.8"
+              strokeLinejoin="round"
+            />
+            {/* Recessed dark tunnel mouth */}
+            <path
+              d="M 13.0 39.0 L 13.0 18.2 C 13.0 13.4, 16.1 10.6, 20 10.6 C 23.9 10.6, 27.0 13.4, 27.0 18.2 L 27.0 39.0 Z"
+              fill={glowSilhouette ? stoneDark : '#0c0a0b'}
+              stroke={strokeInk}
+              strokeWidth="1.4"
+            />
+            {!glowSilhouette && (
+              <>
+                {/* Wrought-iron portcullis bars */}
+                <line x1="16.5" y1="11.6" x2="16.5" y2="33.5" stroke={iron} strokeWidth="1.3" />
+                <line x1="20.0" y1="10.8" x2="20.0" y2="33.5" stroke={iron} strokeWidth="1.3" />
+                <line x1="23.5" y1="11.6" x2="23.5" y2="33.5" stroke={iron} strokeWidth="1.3" />
+                <line x1="13.2" y1="19.5" x2="26.8" y2="19.5" stroke={iron} strokeWidth="1.2" />
+                <line x1="13.2" y1="26.5" x2="26.8" y2="26.5" stroke={iron} strokeWidth="1.2" />
+                {/* Keystone highlight */}
+                <path
+                  d="M 18.2 6.0 L 21.8 6.0 L 21.0 10.2 L 19.0 10.2 Z"
+                  fill={stoneLight}
+                  stroke={strokeInk}
+                  strokeWidth="0.9"
+                />
+              </>
+            )}
+          </g>
+        );
+
       case 'cave':
         return (
           <g>

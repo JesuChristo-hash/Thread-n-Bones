@@ -36,6 +36,7 @@ import DeckSelectScreen from './components/DeckSelectScreen';
 import EventScreens from './components/EventScreens';
 import { useEventHandlers } from './hooks/useEventHandlers';
 import { ActMapData, MapNode, generateActMap, getBossForAct, getOrInitBossOrder } from './data/mapGenerator';
+import type { ActBossType } from './data/mapGenerator';
 import {
   RITUAL_VOWS,
   RITUAL_VOW_MAP,
@@ -245,6 +246,14 @@ export default function App() {
   const [logs, setLogs] = useState<string[]>(['> System initialized. Awaiting lineage selection...']);
   const [showPauseMenu, setShowPauseMenu] = useState<boolean>(false);
   const [actCutscene, setActCutscene] = useState<number | null>(null);
+  const [dungeonSession, setDungeonSession] = useState<{
+    mode: 'POST_BOSS' | 'NODE_MAZE' | 'SANDBOX';
+    bossKey?: ActBossType;
+    seedKey?: string;
+    act?: number;
+    pendingNextAct?: number;
+    pendingNextMap?: ActMapData;
+  } | null>(null);
   const [archive, setArchive] = useState<PersistentArchive>(() => loadArchive());
   const isForcedDevBossRef = useRef<boolean>(false);
   const [devConfirmWipeArchive, setDevConfirmWipeArchive] = useState<boolean>(false);
@@ -7664,6 +7673,17 @@ export default function App() {
     if (currMap.completedBoss) {
       const nextAct = Math.min(4, currMap.act + 1);
       const nextMap = generateActMap(nextAct, getBossForAct(nextAct, mapOpts.seed), currentDeckSize, mapOpts);
+      if (currMap.act < 4 && currMap.bossType !== 'BoneLord') {
+        setDungeonSession({
+          mode: 'POST_BOSS',
+          bossKey: currMap.bossType,
+          act: currMap.act,
+          pendingNextAct: nextAct,
+          pendingNextMap: nextMap,
+        });
+        setScreen('FIRST_PERSON_TEST');
+        return;
+      }
       setActMap(nextMap);
       actMapRef.current = nextMap;
       setCurrentStageName(nextMap.actTitle);
@@ -7726,6 +7746,14 @@ export default function App() {
       else if (node.type === 'cave') initCaveTrial();
       else if (node.type === 'choice') initCardChoice();
       else if (node.type === 'totem') initBuildTotem();
+      else if (node.type === 'dungeon') {
+        setDungeonSession({
+          mode: 'NODE_MAZE',
+          seedKey: `${runSeedRef.current || 'run'}:act${updatedMap.act}:${node.id}`,
+          act: updatedMap.act,
+        });
+        setScreen('FIRST_PERSON_TEST');
+      }
     }
   };
 
@@ -8739,7 +8767,31 @@ export default function App() {
 
       {screen === 'FIRST_PERSON_TEST' && (
         <React.Suspense fallback={null}>
-          <FirstPersonTestScreen onExit={() => setScreen('DEV_MENU')} />
+          <FirstPersonTestScreen
+            mode={dungeonSession?.mode || 'SANDBOX'}
+            bossKey={dungeonSession?.bossKey}
+            seedKey={dungeonSession?.seedKey}
+            act={dungeonSession?.act || actMap?.act || 1}
+            onExit={() => {
+              const activeSession = dungeonSession;
+              setDungeonSession(null);
+              if (activeSession?.mode === 'POST_BOSS' && activeSession.pendingNextMap && activeSession.pendingNextAct) {
+                const nextMap = activeSession.pendingNextMap;
+                setActMap(nextMap);
+                actMapRef.current = nextMap;
+                setCurrentStageName(nextMap.actTitle);
+                triggerSfx('draw');
+                addLog(`Unrolled parchment for ${nextMap.actSubtitle}: ${nextMap.actTitle}.`);
+                setActCutscene(activeSession.pendingNextAct);
+                setScreen('EVENT_CROSSROADS');
+              } else if (activeSession?.mode === 'NODE_MAZE') {
+                preDuelMapRef.current = null;
+                setScreen('EVENT_CROSSROADS');
+              } else {
+                setScreen('DEV_MENU');
+              }
+            }}
+          />
         </React.Suspense>
       )}
 

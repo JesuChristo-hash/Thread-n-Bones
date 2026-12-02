@@ -939,7 +939,7 @@ function computeShowdownPayouts(seats: SeatState[]): {
 
     if (lIdx === 0) {
       if (winners.length === 1) {
-        mainWinnerText = `${winners[0].name} wins ${slicePot} Bones with ${bestEval.name}!`;
+        mainWinnerText = `${winners[0].name} ${winners[0].name === 'You' ? 'win' : 'wins'} ${slicePot} Bones with ${bestEval.name}!`;
       } else {
         mainWinnerText = `Split pot (${bestEval.name}) between ${winners
           .map((w) => w.name)
@@ -1175,9 +1175,12 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
         setPhase('BUSTED');
         setOppRevealedCount(5);
         const champion = fundedSeats[0];
+        setMatchOutcome(
+          champion && champion.seat === latestRef.current.mySeat ? 'VICTORY' : 'DEFEAT'
+        );
         setShowdownBanner(
           champion
-            ? `${champion.name} stands alone with ${champion.chips} Bones!`
+            ? `${champion.name} ${champion.name === 'You' ? 'stand' : 'stands'} alone with ${champion.chips} Bones!`
             : 'Table chips exhausted.'
         );
         return;
@@ -1327,7 +1330,7 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
           if (survivors.length <= 1 && survivors[0]?.seat === localSeatIdx) {
             setPhase('BUSTED');
             setMatchOutcome('VICTORY');
-            const winMsg = `Parlor Cleared! ${localSeat.name} sweeps the table with ${localSeat.chips} Bones!`;
+            const winMsg = `Parlor Cleared! ${localSeat.name} ${localSeat.name === 'You' ? 'sweep' : 'sweeps'} the table with ${localSeat.chips} Bones!`;
             setShowdownBanner(winMsg);
             pushLog(winMsg);
             try { playSound('victory'); } catch {}
@@ -2960,7 +2963,7 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
                 </div>
               </div>
 
-              <div className="xl:w-64 p-2.5 bg-[#0a0506]/95 border border-[#4a282a] text-xs text-[#d8c7ae] space-y-1 rounded-[4px] flex flex-col justify-center">
+              <div className="xl:w-80 p-2.5 bg-[#0a0506]/95 border border-[#4a282a] text-[11.5px] leading-snug text-[#d8c7ae] space-y-1 rounded-[4px] flex flex-col justify-center">
                 <div className="text-[10px] font-['Cinzel',_serif] uppercase tracking-[0.2em] text-red-400 font-bold">
                   Parlor Ledger
                 </div>
@@ -2968,7 +2971,7 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
                   <div
                     key={i}
                     className={
-                      i === 0 ? 'text-[#fef0c7] font-bold truncate' : 'opacity-80 truncate'
+                      i === 0 ? 'text-[#fef0c7] font-bold break-words' : 'opacity-80 break-words'
                     }
                   >
                     › {line}

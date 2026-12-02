@@ -1678,7 +1678,7 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
          ===================================================================== */}
       {phase === 'BATTLE' && (
         <>
-          <div className="relative z-10 flex-1 min-h-0 flex flex-col justify-between px-10 py-4">
+          <div className="relative z-10 flex-1 min-h-0 flex flex-col justify-between px-10 py-2">
             {/* TOP ROW: Opponent Status Box (Left) + Opponent Sprite (Right) */}
             <div className="flex items-start justify-between gap-6">
               {eActive && (
@@ -1953,7 +1953,7 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
             </div>
 
             {/* BOTTOM ROW: Player Sprite (Left) + Player Status Box (Right) */}
-            <div className="flex items-end justify-between gap-6">
+            <div className="flex items-end justify-between gap-6 -mt-10">
               {pActive && (
                 <div className="relative flex flex-col items-center justify-center ml-12 mb-1">
                   {/* Enlarged, Lowered Floating Damage / Status Callouts */}
@@ -2059,19 +2059,19 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
                       src={getCardArtUrl(pActive.card)}
                       alt={pActive.name}
                       draggable={false}
-                      className={`w-56 h-56 object-contain [image-rendering:pixelated] ${playerFacingFlip}`}
+                      className={`w-44 h-44 object-contain [image-rendering:pixelated] ${playerFacingFlip}`}
                       style={{
                         filter:
                           'drop-shadow(0 14px 20px rgba(0,0,0,0.96)) drop-shadow(0 0 8px rgba(226,190,125,0.22))',
                       }}
                     />
                   </div>
-                  <div className="w-64 h-8 -mt-3 rounded-[100%] bg-gradient-to-b from-[#332722] to-[#140e0c] border border-[#755943]/80 shadow-[0_12px_26px_rgba(0,0,0,0.95)]" />
+                  <div className="w-52 h-7 -mt-2 rounded-[100%] bg-gradient-to-b from-[#332722] to-[#140e0c] border border-[#755943]/80 shadow-[0_12px_26px_rgba(0,0,0,0.95)]" />
                 </div>
               )}
 
               {pActive && (
-                <div className="w-[485px] p-4 bg-[#120b0a]/92 border-2 border-[#7c5c3e]/85 shadow-[0_10px_28px_rgba(0,0,0,0.9)]">
+                <div className="w-[485px] px-3.5 py-2.5 mb-1 bg-[#120b0a]/92 border-2 border-[#7c5c3e]/85 shadow-[0_10px_28px_rgba(0,0,0,0.9)]">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
                       <span className={`font-['Cinzel',_serif] text-base font-black uppercase tracking-[0.14em] truncate ${pActive.isLegendary ? 'text-amber-300' : 'text-[#f7ebd4]'}`}>
