@@ -1163,6 +1163,33 @@ export default function DevMenuScreen({
               </div>
             </div>
 
+            {/* Experimental Prototypes */}
+            <div className={panelCls}>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <Eye className="w-4 h-4 text-[#c49a5c] shrink-0" />
+                  <div>
+                    <div className="text-xs font-['Cinzel',_serif] font-bold uppercase tracking-[0.14em] text-[#f3dfb8]">
+                      Experimental Prototypes
+                    </div>
+                    <div className="text-[10.5px] text-[#9c92a8]">
+                      Isolated side-venture testbeds outside the main run loop.
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    addLog('[DEV] Entering 1-Bit Corridor Feel-Test.');
+                    setScreen('FIRST_PERSON_TEST');
+                  }}
+                  className="px-3.5 py-1.5 bg-[#121216] hover:bg-[#1d1c24] border border-[#7c7388]/80 hover:border-[#E3E3E3] text-[10px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.16em] text-[#E3E3E3] transition-colors cursor-pointer"
+                >
+                  1-Bit Corridor Crawler
+                </button>
+              </div>
+            </div>
+
             {/* Danger Zone */}
             <div className="bg-[#130809]/85 border border-red-950/80 p-3.5 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">

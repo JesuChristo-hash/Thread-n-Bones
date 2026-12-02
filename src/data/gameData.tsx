@@ -79,7 +79,10 @@ export type ScreenState =
   | 'EVENT_CAVE_TRIAL'
   | 'EVENT_CARD_CHOICE'
   | 'EVENT_BUILD_TOTEM'
-  | 'EVENT_HOARDER_SEARCH';
+  | 'EVENT_HOARDER_SEARCH'
+  | 'FIRST_PERSON_TEST'
+  | 'CREATURE_ARENA'
+  | 'BONE_STUD';
 
 export interface RunStats {
   bossesDefeated: number;       // x

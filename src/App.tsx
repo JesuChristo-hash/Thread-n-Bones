@@ -27,6 +27,9 @@ import {
   RitualBrassSlider,
 } from './components/BattleFlankUI';
 import DevMenuScreen from './components/DevMenuScreen';
+const FirstPersonTestScreen = React.lazy(() => import('./components/FirstPersonTestScreen'));
+const CreatureArenaScreen = React.lazy(() => import('./components/CreatureArenaScreen'));
+const BoneStudScreen = React.lazy(() => import('./components/BoneStudScreen'));
 import GameOverScreen from './components/GameOverScreen';
 import SplashScreen from './components/SplashScreen';
 import DeckSelectScreen from './components/DeckSelectScreen';
@@ -4139,7 +4142,8 @@ export default function App() {
           s.cancelHandSelection();
           return;
         }
-        if (s.screen !== 'SPLASH' && s.screen !== 'GAME_OVER') {
+        if (s.screen !== 'SPLASH' && s.screen !== 'GAME_OVER' && s.screen !== 'CREATURE_ARENA' && s.screen !== 'FIRST_PERSON_TEST' &&
+          s.screen !== 'BONE_STUD') {
           e.preventDefault();
           s.setShowPauseMenu(true);
         }
@@ -4158,6 +4162,8 @@ export default function App() {
           !s.showAudioSettings &&
           s.screen !== 'SPLASH' &&
           s.screen !== 'DECK_SELECT' &&
+          s.screen !== 'CREATURE_ARENA' &&
+          s.screen !== 'FIRST_PERSON_TEST' &&
           s.screen !== 'GAME_OVER' &&
           s.screen !== 'DEV_MENU'
         ) {
@@ -8719,6 +8725,24 @@ export default function App() {
             triggerSfx={triggerSfx}
             turnNumber={turnNumber}
           />
+        </React.Suspense>
+      )}
+
+      {screen === 'FIRST_PERSON_TEST' && (
+        <React.Suspense fallback={null}>
+          <FirstPersonTestScreen onExit={() => setScreen('DEV_MENU')} />
+        </React.Suspense>
+      )}
+
+      {screen === 'CREATURE_ARENA' && (
+        <React.Suspense fallback={null}>
+          <CreatureArenaScreen onExit={() => setScreen('SPLASH')} />
+        </React.Suspense>
+      )}
+
+      {screen === 'BONE_STUD' && (
+        <React.Suspense fallback={null}>
+          <BoneStudScreen onExit={() => setScreen('SPLASH')} />
         </React.Suspense>
       )}
       {/* =========================================================================

@@ -58,6 +58,23 @@ export default function SplashScreen({
 }: SplashScreenProps) {
   const [introPhase, setIntroPhase] = React.useState<'pentagram' | 'title' | 'menu'>('pentagram');
   const [pentagramReady, setPentagramReady] = React.useState(false);
+  const secretClicksRef = React.useRef<number[]>([]);
+  const triggerSecretBoneStud = React.useCallback(() => {
+    try { playSound('bone'); } catch {}
+    setAudioEnabled(true);
+    setScreen('BONE_STUD');
+  }, [setAudioEnabled, setScreen]);
+
+  React.useEffect(() => {
+    const onSecretShortcut = (e: KeyboardEvent) => {
+      if (e.ctrlKey && e.shiftKey && (e.key === 'P' || e.key === 'p')) {
+        e.preventDefault();
+        triggerSecretBoneStud();
+      }
+    };
+    window.addEventListener('keydown', onSecretShortcut);
+    return () => window.removeEventListener('keydown', onSecretShortcut);
+  }, [triggerSecretBoneStud]);
   React.useEffect(() => {
     const img = new Image();
     (img as any).fetchPriority = 'high';
@@ -320,8 +337,22 @@ export default function SplashScreen({
     ██                       ███    ███                                      `}
   </pre>
 
-  {/* & (Centered) */}
+  {/* & (Centered — Secret 3-Click Bone Stud Entry) */}
   <pre 
+    onClick={(e) => {
+      e.stopPropagation();
+      const now = Date.now();
+      const recent = secretClicksRef.current.filter((t) => now - t < 1800);
+      recent.push(now);
+      secretClicksRef.current = recent;
+      if (recent.length >= 3) {
+        secretClicksRef.current = [];
+        triggerSecretBoneStud();
+      } else if (introPhase === 'title' && !showDiscordPrompt && !showContinueModal) {
+        setIntroPhase('menu');
+      }
+    }}
+    
     style={{ 
       fontFamily: '"ArtMono", "DejaVu Sans Mono", monospace', 
       letterSpacing: '0px', 
@@ -634,6 +665,54 @@ export default function SplashScreen({
                 }}
               >
                 Ledger
+              </span>
+              <span
+                aria-hidden="true"
+                className={`pointer-events-none absolute left-1/2 -bottom-0.5 h-px w-0 -translate-x-1/2 transition-all duration-300 group-hover:w-full ${
+                  isAscended ? 'bg-[#f6d379]/85' : 'bg-red-400/80'
+                }`}
+                style={{
+                  boxShadow: isAscended
+                    ? '0 0 8px rgba(245,196,81,0.85)'
+                    : '0 0 8px rgba(239,68,68,0.8)',
+                }}
+              />
+            </button>
+            <span
+              aria-hidden="true"
+              className="animate-occult-pulse select-none pointer-events-none block w-[7px] h-[12px] sm:w-[8px] sm:h-[14px]"
+              style={{
+                background: isAscended
+                  ? 'radial-gradient(ellipse at 50% 70%, #fffbeb 0%, #fde047 36%, #d97706 62%, rgba(180,83,9,0.0) 80%)'
+                  : 'radial-gradient(ellipse at 50% 70%, #ffd9a0 0%, #ef4444 40%, rgba(127,29,29,0.0) 75%)',
+                borderRadius: '50% 50% 50% 50% / 65% 65% 35% 35%',
+                filter: isAscended
+                  ? 'drop-shadow(0 0 7px rgba(250,204,21,0.92))'
+                  : 'drop-shadow(0 0 6px rgba(239,68,68,0.9))',
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => {
+                try { playSound('bone'); } catch {}
+                setAudioEnabled(true);
+                setScreen('CREATURE_ARENA');
+              }}
+              className="group relative px-1 py-1 bg-transparent border-0 focus:outline-none transition-transform duration-150 active:scale-95 cursor-pointer"
+            >
+              <span
+                className={`block font-['Cinzel',_serif] text-[12px] sm:text-[14px] font-bold uppercase tracking-[0.4em] transition-all duration-300 ${
+                  isAscended
+                    ? 'text-[#d8ac5e]/80 group-hover:text-[#fef0c7]'
+                    : 'text-red-500/70 group-hover:text-red-300'
+                }`}
+                style={{
+                  textShadow: isAscended
+                    ? '0 0 0.4em rgba(0,0,0,0.95), 0 0 12px rgba(217,154,48,0.5)'
+                    : '0 0 0.4em rgba(0,0,0,0.95), 0 0 12px rgba(185,28,28,0.45)',
+                }}
+              >
+                Arena
               </span>
               <span
                 aria-hidden="true"
