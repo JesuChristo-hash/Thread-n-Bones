@@ -580,7 +580,7 @@ function OccultPokerCardView({
   const pips = card && card.rank >= 2 && card.rank <= 10 ? PIP_LAYOUTS[card.rank] : null;
   const dims =
     size === 'lg'
-      ? 'w-[clamp(92px,11.5vw,134px)] h-[clamp(132px,16.5vw,190px)]'
+      ? 'w-[clamp(108px,12.4vw,156px)] h-[clamp(154px,17.6vw,222px)]'
       : size === 'sm'
         ? 'w-[clamp(68px,7.8vw,96px)] h-[clamp(98px,11.2vw,136px)]'
         : 'w-[clamp(54px,6vw,74px)] h-[clamp(78px,8.6vw,106px)]';
@@ -653,14 +653,14 @@ function OccultPokerCardView({
                 <span
                   style={{ fontFamily: "'CinzelCardTitle', 'Cinzel', serif" }}
                   className={`${
-                    size === 'lg' ? 'text-[20px]' : size === 'sm' ? 'text-[14px]' : 'text-[12px]'
+                    size === 'lg' ? 'text-[25px]' : size === 'sm' ? 'text-[14px]' : 'text-[12px]'
                   } font-black ${meta.color}`}
                 >
                   {rankLabel(card.rank)}
                 </span>
                 <SuitGlyph
                   suit={card.suit}
-                  className={size === 'lg' ? 'w-4 h-4' : size === 'sm' ? 'w-3 h-3' : 'w-2.5 h-2.5'}
+                  className={size === 'lg' ? 'w-5 h-5' : size === 'sm' ? 'w-3 h-3' : 'w-2.5 h-2.5'}
                 />
               </div>
 
@@ -994,6 +994,18 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
   const [flippingDownIndices, setFlippingDownIndices] = useState<number[]>([]);
   const [myFreshIndices, setMyFreshIndices] = useState<number[]>([]);
   const [actingStatusText, setActingStatusText] = useState<string>('');
+  const [thinkingSeat, setThinkingSeat] = useState<SeatIndex | null>(null);
+  const [seatActions, setSeatActions] = useState<
+    Partial<
+      Record<
+        SeatIndex,
+        {
+          kind: 'CHECK' | 'CALL' | 'BET' | 'RAISE' | 'ALL_IN' | 'FOLD' | 'DRAW' | 'STAND_PAT';
+          label: string;
+        }
+      >
+    >
+  >({});
   const [selectedDiscards, setSelectedDiscards] = useState<number[]>([]);
   const [tableLog, setTableLog] = useState<string[]>([
     'Four bone piles rest upon the crimson felt.',
@@ -1046,6 +1058,10 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
 
   useEffect(() => {
     setActingStatusText('');
+    setThinkingSeat(null);
+    if (phase === 'DEALING' || phase === 'DRAW' || phase === 'BET_2') {
+      setSeatActions({});
+    }
   }, [phase]);
 
   useEffect(() => {
@@ -1217,6 +1233,8 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
       setDealerSeat(nextDealer);
       setAnteAmount(nextAnte);
       setWinnerSeats([]);
+      setSeatActions({});
+      setThinkingSeat(null);
       setSeats(dealtSeats);
       setPot(nextPot);
       setPhase('DEALING');
@@ -1364,12 +1382,20 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
       if (action === 'FOLD') {
         me.folded = true;
         me.actedThisRound = true;
+        setSeatActions((prev) => ({
+          ...prev,
+          [actorSeat]: { kind: 'FOLD', label: '✕ Folded' },
+        }));
         pushLog(`${me.name} folded.`);
         try {
           playSound('sacrifice');
         } catch {}
       } else if (action === 'CHECK') {
         me.actedThisRound = true;
+        setSeatActions((prev) => ({
+          ...prev,
+          [actorSeat]: { kind: 'CHECK', label: '✓ Check' },
+        }));
         pushLog(`${me.name} checked.`);
       } else if (action === 'CALL') {
         const toCall = Math.max(0, curBet - me.roundCommitted);
@@ -1380,6 +1406,13 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
         me.actedThisRound = true;
         if (me.chips === 0) me.allIn = true;
         nextPot += paid;
+        setSeatActions((prev) => ({
+          ...prev,
+          [actorSeat]:
+            me.allIn && paid < toCall
+              ? { kind: 'ALL_IN', label: `🔥 Call All-In (${paid})` }
+              : { kind: 'CALL', label: `🪙 Call ${paid}` },
+        }));
         pushLog(
           me.allIn && paid < toCall
             ? `${me.name} called ALL-IN for ${paid} Bones!`
@@ -1415,6 +1448,15 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
           });
         }
 
+        setSeatActions((prev) => ({
+          ...prev,
+          [actorSeat]:
+            action === 'ALL_IN' || me.allIn
+              ? { kind: 'ALL_IN', label: `🔥 All-In (+${added})` }
+              : curBet > 0
+                ? { kind: 'RAISE', label: `⬆ Raise to ${me.roundCommitted}` }
+                : { kind: 'BET', label: `⬆ Bet ${added}` },
+        }));
         pushLog(
           action === 'ALL_IN' || me.allIn
             ? `${me.name} shoved ALL-IN (+${added} Bones)!`
@@ -1501,6 +1543,16 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
           schedule(() => setMyFreshIndices([]), 1200);
         }
 
+        setSeatActions((prev) => ({
+          ...prev,
+          [actorSeat]:
+            cleanIdx.length === 0
+              ? { kind: 'STAND_PAT', label: '✋ Stood Pat' }
+              : {
+                  kind: 'DRAW',
+                  label: `↻ Drew ${cleanIdx.length} Card${cleanIdx.length === 1 ? '' : 's'}`,
+                },
+        }));
         pushLog(
           cleanIdx.length === 0
             ? `${actor.name} stood pat.`
@@ -1549,6 +1601,24 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
     if (!canDriveBots) return;
     if (phase === 'DEALING' || phase === 'SHOWDOWN' || phase === 'BUSTED') return;
 
+    const BOT_THINK_FLAVOR: Record<string, string[]> = {
+      'The Dealer': [
+        'The Dealer studies the baize in silence...',
+        'The Dealer calculates the pot odds...',
+        'The Dealer taps a single bone against the rail...',
+      ],
+      'The Zealot': [
+        'The Zealot grins over the rim of their cards...',
+        'The Zealot eyes your stack hungrily...',
+        'The Zealot drums impatient fingers on the felt...',
+      ],
+      'The Hoarder': [
+        'The Hoarder counts their bone pile twice...',
+        'The Hoarder clutches their cards close...',
+        'The Hoarder squints at the wager...',
+      ],
+    };
+
     // During DRAW, let all active human seats draw first, then bots draw one by one
     if (phase === 'DRAW') {
       const humansPending = seats.some(
@@ -1561,8 +1631,11 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
       );
       if (!nextBotToDraw) return;
 
-      setActingStatusText(`${nextBotToDraw.name} is inspecting their cards...`);
+      setThinkingSeat(nextBotToDraw.seat);
+      setActingStatusText(`${nextBotToDraw.name} is inspecting their hand...`);
+      const drawDelay = 1150 + Math.floor(Math.random() * 550);
       const timer = window.setTimeout(() => {
+        setThinkingSeat(null);
         setActingStatusText('');
         const freq = new Map<number, number>();
         for (const c of nextBotToDraw.hand) freq.set(c.rank, (freq.get(c.rank) || 0) + 1);
@@ -1581,20 +1654,32 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
             discardIndices: discards,
           });
         }
-      }, 850);
+      }, drawDelay);
       return () => window.clearTimeout(timer);
     }
 
-    // During BET_1 / BET_2, act when turnSeat is a bot
+    // During BET_1 / BET_2, act when turnSeat is a bot with atmospheric deliberation
     if (phase === 'BET_1' || phase === 'BET_2') {
       const actor = seats[turnSeat];
       if (!actor || !actor.active || !actor.isBot || actor.folded || actor.allIn) return;
 
-      setActingStatusText(`${actor.name} is weighing the pot...`);
+      const ev = evaluateHand(actor.hand);
+      const toCall = Math.max(0, currentBet - actor.roundCommitted);
+      const lines = BOT_THINK_FLAVOR[actor.name] || [`${actor.name} is weighing the pot...`];
+      const tellLine = lines[Math.floor(Math.random() * lines.length)];
+
+      setThinkingSeat(actor.seat);
+      setActingStatusText(tellLine);
+
+      // Longer pause when facing a bet or holding a big hand/bluff
+      const thinkMs =
+        toCall > 0 || ev.tier >= 2
+          ? 1450 + Math.floor(Math.random() * 700)
+          : 1100 + Math.floor(Math.random() * 500);
+
       const timer = window.setTimeout(() => {
+        setThinkingSeat(null);
         setActingStatusText('');
-        const ev = evaluateHand(actor.hand);
-        const toCall = Math.max(0, currentBet - actor.roundCommitted);
         let chosenAction: 'CHECK' | 'BET' | 'CALL' | 'ALL_IN' | 'FOLD' = 'CHECK';
         let chosenAmount = 10;
 
@@ -1624,7 +1709,7 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
             amount: chosenAmount,
           });
         }
-      }, 950);
+      }, thinkMs);
       return () => window.clearTimeout(timer);
     }
   }, [mode, mySeat, phase, seats, turnSeat, currentBet, applyBetAction, applyDraw, broadcast]);
@@ -1882,12 +1967,34 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
     'The Hoarder': 'Miser',
   };
 
+  const ACTION_BADGE_STYLES: Record<
+    'CHECK' | 'CALL' | 'BET' | 'RAISE' | 'ALL_IN' | 'FOLD' | 'DRAW' | 'STAND_PAT',
+    string
+  > = {
+    CHECK: 'bg-stone-900/95 border-stone-400 text-stone-100',
+    CALL: 'bg-amber-950/95 border-amber-400 text-amber-200',
+    BET: 'bg-[#361316]/95 border-amber-300 text-amber-100 shadow-[0_0_12px_rgba(251,191,36,0.3)]',
+    RAISE: 'bg-[#451317]/95 border-amber-300 text-amber-100 shadow-[0_0_14px_rgba(251,191,36,0.4)]',
+    ALL_IN: 'bg-red-950/95 border-red-400 text-red-100 shadow-[0_0_16px_rgba(239,68,68,0.5)]',
+    FOLD: 'bg-stone-950/95 border-stone-600 text-stone-400',
+    DRAW: 'bg-[#1b1224]/95 border-purple-400/80 text-purple-200',
+    STAND_PAT: 'bg-[#121c18]/95 border-emerald-400/80 text-emerald-200',
+  };
+
   const renderOpponentSeat = (seatObj: SeatState, position: 'TOP' | 'LEFT' | 'RIGHT') => {
     if (!seatObj || !seatObj.active) return null;
-    const isTurn = (phase === 'BET_1' || phase === 'BET_2') && turnSeat === seatObj.seat;
+    const isTurn =
+      ((phase === 'BET_1' || phase === 'BET_2') && turnSeat === seatObj.seat) ||
+      (phase === 'DRAW' && !seatObj.folded && !seatObj.drewThisHand && thinkingSeat === seatObj.seat);
+    const isThinking = thinkingSeat === seatObj.seat;
+    const isOnlineWaiting =
+      mode === 'ONLINE' &&
+      !seatObj.isBot &&
+      ((phase === 'BET_1' || phase === 'BET_2') && turnSeat === seatObj.seat);
     const isReveal = (phase === 'SHOWDOWN' || phase === 'BUSTED') && !seatObj.folded;
     const isDealer = dealerSeat === seatObj.seat;
     const isWinner = winnerSeats.includes(seatObj.seat) && (phase === 'SHOWDOWN' || phase === 'BUSTED');
+    const lastAction = seatActions[seatObj.seat];
     const seatEval =
       isReveal && oppRevealedCount >= 5 && seatObj.hand.length === 5
         ? evaluateHand(seatObj.hand)
@@ -1895,8 +2002,8 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
 
     return (
       <div
-        className={`flex flex-col items-center gap-1.5 transition-all ${
-          seatObj.folded ? 'opacity-45' : ''
+        className={`relative flex flex-col items-center gap-1.5 transition-all ${
+          seatObj.folded ? 'opacity-50' : ''
         }`}
       >
         <div
@@ -1947,7 +2054,25 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
           )}
         </div>
 
-        <div className={`flex items-center justify-center ${position === 'TOP' ? 'gap-2' : '-space-x-2.5'}`}>
+        <div className="relative flex flex-col items-center">
+          {(isThinking || isOnlineWaiting || lastAction) && !isReveal && (
+            <div className="mb-1 z-20 flex items-center justify-center">
+              {isThinking || isOnlineWaiting ? (
+                <span className="px-2.5 py-0.5 bg-[#1a0d0e]/95 border border-amber-400 text-[11px] font-['Cinzel',_serif] font-black uppercase tracking-wider text-amber-200 shadow-[0_4px_14px_rgba(0,0,0,0.9)] flex items-center gap-1.5 animate-pulse">
+                  <span>⏳</span>
+                  <span>{isThinking ? 'Thinking…' : 'Acting…'}</span>
+                </span>
+              ) : lastAction ? (
+                <span
+                  className={`px-2.5 py-0.5 border text-[11px] font-['Cinzel',_serif] font-black uppercase tracking-wider shadow-[0_4px_14px_rgba(0,0,0,0.9)] ${ACTION_BADGE_STYLES[lastAction.kind]}`}
+                >
+                  {lastAction.label}
+                </span>
+              ) : null}
+            </div>
+          )}
+
+          <div className={`flex items-center justify-center ${position === 'TOP' ? 'gap-2' : '-space-x-2.5'}`}>
           {seatObj.hand.map((card, i) => (
             <OccultPokerCardView
               key={`seat-${seatObj.seat}-${card.id}-${i}`}
@@ -1959,6 +2084,7 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
               size={position === 'TOP' ? 'sm' : 'xs'}
             />
           ))}
+          </div>
         </div>
       </div>
     );
@@ -2849,14 +2975,66 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
             </div>
           </div>
 
-          {/* BOTTOM: LOCAL PLAYER HAND & LARGE ERGONOMIC ACTION BAR */}
+          {/* BOTTOM: LEFT TELEMETRY FLANK + LARGE 5-CARD HAND + RIGHT ACTION FLANK */}
           {myState && (
-            <div className="relative z-10 flex flex-col items-center gap-2.5 pb-1">
-              <div className="flex items-center justify-center gap-2.5 sm:gap-3.5">
+            <div className="relative z-10 w-full flex flex-col lg:flex-row items-center justify-center gap-3 xl:gap-5 px-2 lg:px-4 pb-1">
+              {/* LEFT FLANK: PLAYER STACK, DEALER BUTTON & LIVE HAND RANK */}
+              <div className="w-full lg:w-[220px] xl:w-[250px] shrink-0 flex flex-row lg:flex-col items-stretch justify-center gap-2">
+                <div
+                  className={`flex-1 px-3.5 py-2.5 bg-[#140c0b]/95 border-2 text-sm xl:text-base font-bold text-[#fef0c7] flex items-center justify-between gap-2 shadow-[0_8px_20px_rgba(0,0,0,0.85)] ${
+                    winnerSeats.includes(mySeat) && (phase === 'SHOWDOWN' || phase === 'BUSTED')
+                      ? 'border-amber-300 ring-2 ring-amber-400/50'
+                      : turnSeat === mySeat && (phase === 'BET_1' || phase === 'BET_2')
+                        ? 'border-amber-400 ring-2 ring-amber-400/35'
+                        : 'border-[#7c5c3e]'
+                  }`}
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    {dealerSeat === mySeat && (
+                      <span
+                        title="Dealer Button (Acts Last)"
+                        className="w-6 h-6 rounded-full bg-amber-300 text-[#140905] font-['Cinzel',_serif] text-xs font-black flex items-center justify-center border border-amber-100 shrink-0"
+                      >
+                        D
+                      </span>
+                    )}
+                    <span className="truncate font-['Cinzel',_serif] font-black tracking-wide">
+                      {myState.name}
+                    </span>
+                  </div>
+                  <span className="text-[#f4d78b] font-black whitespace-nowrap">
+                    🦴 {myState.chips}
+                    {myState.allIn ? ' (ALL-IN)' : ''}
+                  </span>
+                </div>
+
+                {myEval && !myState.folded && (
+                  <div className="flex-1 px-3.5 py-2.5 bg-[#18100d]/95 border-2 border-[#b08749] flex items-center justify-between lg:justify-center gap-2 shadow-[0_8px_20px_rgba(0,0,0,0.85)]">
+                    <span className="text-[10px] uppercase tracking-[0.2em] text-[#bfa992] lg:hidden">
+                      Hand
+                    </span>
+                    <span className="font-['Cinzel',_serif] text-sm xl:text-base font-black uppercase tracking-wider text-amber-300 text-center">
+                      {myEval.name}
+                    </span>
+                  </div>
+                )}
+
+                {phase === 'DRAW' && !myState.folded && !myState.drewThisHand && !actingStatusText && (
+                  <div className="hidden lg:block px-3 py-1.5 bg-[#0f0809]/90 border border-[#593326] text-xs text-[#d8c7ae] text-center">
+                    {selectedDiscards.length === 0
+                      ? 'Click cards to discard (0–3)'
+                      : `Marked ${selectedDiscards.length} of 3 to toss`}
+                  </div>
+                )}
+              </div>
+
+              {/* CENTER: LOCAL 5-CARD HAND */}
+              <div className="flex items-center justify-center gap-2 sm:gap-3 shrink-0">
                 {myState.hand.map((card, idx) => {
                   const isDiscarding = phase === 'DRAW' && selectedDiscards.includes(idx);
                   const isFlippingDown = flippingDownIndices.includes(idx);
-                  const isMyWin = winnerSeats.includes(mySeat) && (phase === 'SHOWDOWN' || phase === 'BUSTED');
+                  const isMyWin =
+                    winnerSeats.includes(mySeat) && (phase === 'SHOWDOWN' || phase === 'BUSTED');
                   const canSelect =
                     phase === 'DRAW' &&
                     !myState.folded &&
@@ -2890,51 +3068,23 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
                 })}
               </div>
 
-              {/* Action Controls */}
-              <div className="flex flex-wrap items-center justify-center gap-2.5 min-h-[42px]">
-                <div
-                  className={`px-3.5 py-2 bg-[#140c0b] border-2 text-sm font-bold text-[#fef0c7] flex items-center gap-2 ${
-                    winnerSeats.includes(mySeat) && (phase === 'SHOWDOWN' || phase === 'BUSTED')
-                      ? 'border-amber-300 ring-2 ring-amber-400/50'
-                      : turnSeat === mySeat && (phase === 'BET_1' || phase === 'BET_2')
-                        ? 'border-amber-400 ring-2 ring-amber-400/35'
-                        : 'border-[#7c5c3e]'
-                  }`}
-                >
-                  {dealerSeat === mySeat && (
-                    <span
-                      title="Dealer Button (Acts Last)"
-                      className="w-5 h-5 rounded-full bg-amber-300 text-[#140905] font-['Cinzel',_serif] text-[11px] font-black flex items-center justify-center border border-amber-100"
-                    >
-                      D
-                    </span>
-                  )}
-                  <span>
-                    {myState.name}: <span className="text-[#f4d78b] font-black">🦴 {myState.chips}</span>
-                    {myState.allIn ? ' (ALL-IN)' : ''}
-                  </span>
-                </div>
-
-                {myEval && !myState.folded && (
-                  <span className="px-3.5 py-2 bg-[#18100d] border-2 border-[#b08749] font-['Cinzel',_serif] text-sm font-black uppercase tracking-wider text-amber-300">
-                    {myEval.name}
-                  </span>
-                )}
-
+              {/* RIGHT FLANK: ERGONOMIC 2-COLUMN ACTION DECK */}
+              <div className="w-full lg:w-[270px] xl:w-[310px] shrink-0 flex flex-col justify-center min-h-[48px]">
                 {(phase === 'BET_1' || phase === 'BET_2') &&
                   turnSeat === mySeat &&
                   !myState.folded &&
                   !myState.allIn &&
-                  !actingStatusText && (() => {
-                    const halfPotAmt = Math.max(10, Math.round((pot / 2) / 5) * 5);
+                  !actingStatusText &&
+                  (() => {
+                    const halfPotAmt = Math.max(10, Math.round(pot / 2 / 5) * 5);
                     const fullPotAmt = Math.max(20, Math.round(pot / 5) * 5);
                     return (
-                      <>
+                      <div className="grid grid-cols-3 lg:grid-cols-2 gap-2">
                         {toCall === 0 ? (
                           <button
                             type="button"
                             onClick={() => handlePlayerBetAction('CHECK')}
-                            className="px-4 py-2 bg-[#191214] hover:bg-[#281d20] border-2 border-stone-400 font-['Cinzel',_serif] text-sm font-bold uppercase tracking-wider text-stone-100 cursor-pointer"
+                            className="px-3 py-2.5 bg-[#191214] hover:bg-[#281d20] border-2 border-stone-400 font-['Cinzel',_serif] text-sm xl:text-base font-black uppercase tracking-wider text-stone-100 cursor-pointer"
                           >
                             Check
                           </button>
@@ -2942,7 +3092,7 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
                           <button
                             type="button"
                             onClick={() => handlePlayerBetAction('CALL')}
-                            className="px-4 py-2 bg-[#261611] hover:bg-[#382018] border-2 border-amber-400 font-['Cinzel',_serif] text-sm font-black uppercase tracking-wider text-amber-200 cursor-pointer"
+                            className="px-3 py-2.5 bg-[#261611] hover:bg-[#382018] border-2 border-amber-400 font-['Cinzel',_serif] text-sm xl:text-base font-black uppercase tracking-wider text-amber-200 cursor-pointer"
                           >
                             Call {Math.min(myState.chips, toCall)}
                           </button>
@@ -2952,7 +3102,7 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
                           <button
                             type="button"
                             onClick={() => handlePlayerBetAction('BET', 10)}
-                            className="px-4 py-2 bg-[#2e1113] hover:bg-[#44181b] border-2 border-[#c49a5c] font-['Cinzel',_serif] text-sm font-bold uppercase tracking-wider text-[#fef0c7] cursor-pointer"
+                            className="px-3 py-2.5 bg-[#2e1113] hover:bg-[#44181b] border-2 border-[#c49a5c] font-['Cinzel',_serif] text-sm xl:text-base font-bold uppercase tracking-wider text-[#fef0c7] cursor-pointer"
                           >
                             {toCall > 0 ? 'Raise +10' : 'Bet +10'}
                           </button>
@@ -2962,7 +3112,7 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
                           <button
                             type="button"
                             onClick={() => handlePlayerBetAction('BET', halfPotAmt)}
-                            className="px-4 py-2 bg-[#2e1113] hover:bg-[#44181b] border-2 border-[#c49a5c] font-['Cinzel',_serif] text-sm font-bold uppercase tracking-wider text-[#fef0c7] cursor-pointer"
+                            className="px-3 py-2.5 bg-[#2e1113] hover:bg-[#44181b] border-2 border-[#c49a5c] font-['Cinzel',_serif] text-sm xl:text-base font-bold uppercase tracking-wider text-[#fef0c7] cursor-pointer"
                           >
                             ½ Pot (+{halfPotAmt})
                           </button>
@@ -2972,7 +3122,7 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
                           <button
                             type="button"
                             onClick={() => handlePlayerBetAction('BET', fullPotAmt)}
-                            className="px-4 py-2 bg-[#361316] hover:bg-[#4d1b1f] border-2 border-amber-300 font-['Cinzel',_serif] text-sm font-bold uppercase tracking-wider text-amber-100 cursor-pointer"
+                            className="px-3 py-2.5 bg-[#361316] hover:bg-[#4d1b1f] border-2 border-amber-300 font-['Cinzel',_serif] text-sm xl:text-base font-bold uppercase tracking-wider text-amber-100 cursor-pointer"
                           >
                             Pot (+{fullPotAmt})
                           </button>
@@ -2982,7 +3132,7 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
                           <button
                             type="button"
                             onClick={() => handlePlayerBetAction('ALL_IN')}
-                            className="px-4 py-2 bg-gradient-to-b from-[#591519] to-[#2b090b] hover:from-[#731c21] hover:to-[#3b0d10] border-2 border-red-400 font-['Cinzel',_serif] text-sm font-black uppercase tracking-wider text-red-100 shadow-[0_0_14px_rgba(239,68,68,0.4)] cursor-pointer"
+                            className="px-3 py-2.5 bg-gradient-to-b from-[#591519] to-[#2b090b] hover:from-[#731c21] hover:to-[#3b0d10] border-2 border-red-400 font-['Cinzel',_serif] text-sm xl:text-base font-black uppercase tracking-wider text-red-100 shadow-[0_0_14px_rgba(239,68,68,0.4)] cursor-pointer"
                           >
                             All-In ({myState.chips})
                           </button>
@@ -2991,11 +3141,11 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
                         <button
                           type="button"
                           onClick={() => handlePlayerBetAction('FOLD')}
-                          className="px-4 py-2 bg-[#16090a] hover:bg-[#260e10] border-2 border-red-700 font-['Cinzel',_serif] text-sm font-bold uppercase tracking-wider text-red-300 cursor-pointer"
+                          className="px-3 py-2.5 bg-[#16090a] hover:bg-[#260e10] border-2 border-red-700 font-['Cinzel',_serif] text-sm xl:text-base font-bold uppercase tracking-wider text-red-300 cursor-pointer"
                         >
                           Fold
                         </button>
-                      </>
+                      </div>
                     );
                   })()}
 
@@ -3006,7 +3156,7 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
                     <button
                       type="button"
                       onClick={handlePlayerConfirmDraw}
-                      className="px-6 py-2 bg-gradient-to-b from-[#3b1517] to-[#1d090b] hover:from-[#4f1c1f] hover:to-[#290d10] border-2 border-[#f4d78b] font-['Cinzel',_serif] text-sm font-black uppercase tracking-[0.18em] text-[#fef0c7] cursor-pointer"
+                      className="w-full px-5 py-3.5 bg-gradient-to-b from-[#3b1517] to-[#1d090b] hover:from-[#4f1c1f] hover:to-[#290d10] border-2 border-[#f4d78b] font-['Cinzel',_serif] text-sm xl:text-base font-black uppercase tracking-[0.16em] text-[#fef0c7] shadow-[0_8px_22px_rgba(0,0,0,0.85)] cursor-pointer"
                     >
                       {selectedDiscards.length === 0
                         ? 'Stand Pat (Keep 5)'
@@ -3014,28 +3164,31 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
                     </button>
                   )}
 
-                {phase === 'SHOWDOWN' && !actingStatusText && !(mode === 'ONLINE' && myState.chips < 1) && (
-                  <button
-                    type="button"
-                    onClick={handleNextHand}
-                    className="px-6 py-2 bg-gradient-to-b from-[#3b1517] to-[#1d090b] hover:from-[#4f1c1f] hover:to-[#290d10] border-2 border-[#f4d78b] font-['Cinzel',_serif] text-sm font-black uppercase tracking-[0.18em] text-[#fef0c7] cursor-pointer"
-                  >
-                    Deal Next Hand (Ante {[5, 10, 15, 25][Math.min(3, Math.floor(handNumber / 4))]})
-                  </button>
-                )}
+                {phase === 'SHOWDOWN' &&
+                  !actingStatusText &&
+                  !(mode === 'ONLINE' && myState.chips < 1) && (
+                    <button
+                      type="button"
+                      onClick={handleNextHand}
+                      className="w-full px-5 py-3.5 bg-gradient-to-b from-[#3b1517] to-[#1d090b] hover:from-[#4f1c1f] hover:to-[#290d10] border-2 border-[#f4d78b] font-['Cinzel',_serif] text-sm xl:text-base font-black uppercase tracking-[0.16em] text-[#fef0c7] shadow-[0_8px_22px_rgba(0,0,0,0.85)] cursor-pointer"
+                    >
+                      Deal Next Hand (Ante{' '}
+                      {[5, 10, 15, 25][Math.min(3, Math.floor(handNumber / 4))]})
+                    </button>
+                  )}
 
                 {phase === 'SHOWDOWN' &&
                   mode === 'ONLINE' &&
                   myState.chips < 1 &&
                   !actingStatusText && (
-                    <div className="flex items-center gap-2">
-                      <span className="px-3.5 py-2 bg-red-950/90 border-2 border-red-500 text-sm font-bold text-red-200">
+                    <div className="flex flex-col gap-2">
+                      <span className="px-3.5 py-2 bg-red-950/90 border-2 border-red-500 text-sm font-bold text-red-200 text-center">
                         Eliminated (0 Bones)
                       </span>
                       <button
                         type="button"
                         onClick={returnToParlorLobby}
-                        className="px-4 py-2 bg-[#1b1112] hover:bg-[#2a191b] border-2 border-[#c49a5c] font-['Cinzel',_serif] text-sm font-bold uppercase tracking-[0.16em] text-[#fef0c7] cursor-pointer"
+                        className="w-full px-4 py-2.5 bg-[#1b1112] hover:bg-[#2a191b] border-2 border-[#c49a5c] font-['Cinzel',_serif] text-sm font-bold uppercase tracking-[0.16em] text-[#fef0c7] cursor-pointer"
                       >
                         Parlor Lobby
                       </button>
@@ -3043,34 +3196,36 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
                   )}
 
                 {phase === 'BUSTED' && (
-                  <div className="flex flex-wrap items-center justify-center gap-2.5">
+                  <div className="flex flex-col gap-2">
                     <span
-                      className={`px-3.5 py-1.5 border font-['Cinzel',_serif] text-xs font-black uppercase tracking-[0.2em] ${
+                      className={`px-3.5 py-2 border-2 font-['Cinzel',_serif] text-xs xl:text-sm font-black uppercase tracking-[0.16em] text-center ${
                         matchOutcome === 'VICTORY'
                           ? 'bg-amber-950/90 border-amber-400 text-amber-200 shadow-[0_0_18px_rgba(251,191,36,0.35)]'
                           : 'bg-red-950/90 border-red-500 text-red-200 shadow-[0_0_18px_rgba(239,68,68,0.35)]'
                       }`}
                     >
-                      {matchOutcome === 'VICTORY' ? '◆ Parlor Victory ◆' : '☠ Defeat — Out of Bones'}
+                      {matchOutcome === 'VICTORY'
+                        ? '◆ Parlor Victory ◆'
+                        : '☠ Defeat — Out of Bones'}
                     </span>
 
-                    <button
-                      type="button"
-                      onClick={handleRematch}
-                      className="px-5 py-1.5 bg-gradient-to-b from-[#3b1517] to-[#1d090b] hover:from-[#4f1c1f] hover:to-[#290d10] border border-[#f4d78b] font-['Cinzel',_serif] text-xs font-black uppercase tracking-[0.18em] text-[#fef0c7] cursor-pointer"
-                    >
-                      {mode === 'ONLINE' && mySeat !== 0
-                        ? 'Request Rematch (100 Bones)'
-                        : 'Replay Table (100 Bones)'}
-                    </button>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={handleRematch}
+                        className="px-3 py-2.5 bg-gradient-to-b from-[#3b1517] to-[#1d090b] hover:from-[#4f1c1f] hover:to-[#290d10] border-2 border-[#f4d78b] font-['Cinzel',_serif] text-xs xl:text-sm font-black uppercase tracking-wider text-[#fef0c7] cursor-pointer"
+                      >
+                        {mode === 'ONLINE' && mySeat !== 0 ? 'Rematch' : 'Replay (100)'}
+                      </button>
 
-                    <button
-                      type="button"
-                      onClick={returnToParlorLobby}
-                      className="px-4 py-1.5 bg-[#140d0e] hover:bg-[#221618] border border-stone-500 font-['Cinzel',_serif] text-xs font-bold uppercase tracking-[0.16em] text-stone-200 cursor-pointer"
-                    >
-                      Lobby
-                    </button>
+                      <button
+                        type="button"
+                        onClick={returnToParlorLobby}
+                        className="px-3 py-2.5 bg-[#140d0e] hover:bg-[#221618] border-2 border-stone-500 font-['Cinzel',_serif] text-xs xl:text-sm font-bold uppercase tracking-wider text-stone-200 cursor-pointer"
+                      >
+                        Lobby
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>
