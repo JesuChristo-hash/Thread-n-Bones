@@ -2012,6 +2012,14 @@ export default function App() {
       } else if (ChiptuneAudio.currentTrack !== 'gameover') {
         ChiptuneAudio.playGameOver?.(2.0);
       }
+    } else if (screen === 'CREATURE_ARENA') {
+      if (ChiptuneAudio.currentTrack !== 'arena') {
+        ChiptuneAudio.playArena?.();
+      }
+    } else if (screen === 'BONE_STUD') {
+      if (ChiptuneAudio.currentTrack !== 'parlor') {
+        ChiptuneAudio.playParlor?.();
+      }
     } else {
       if (ChiptuneAudio.currentTrack !== 'cabin') {
         ChiptuneAudio.playCabin();

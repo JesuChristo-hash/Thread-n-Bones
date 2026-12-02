@@ -835,6 +835,7 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
     return combined;
   }, []);
 
+  const [inspectEnemyAbility, setInspectEnemyAbility] = useState<boolean>(false);
   const [phase, setPhase] = useState<FactoryPhase>('RENTAL');
   const [round, setRound] = useState<number>(1);
   const [swapsMade, setSwapsMade] = useState<number>(0);
@@ -1763,9 +1764,32 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
                     <span>
                       ATK {eActive.atk} · DEF {eActive.def} · SpA {eActive.spAtk} · SpD {eActive.spDef} · SPD {eActive.spd}
                     </span>
-                    <span className="text-red-300 font-bold" title={eActive.ability.desc}>
-                      ✦ {eActive.ability.name}
-                    </span>
+                    <div className="relative inline-block">
+                      <button
+                        type="button"
+                        onClick={() => setInspectEnemyAbility((v) => !v)}
+                        onMouseEnter={() => setInspectEnemyAbility(true)}
+                        onMouseLeave={() => setInspectEnemyAbility(false)}
+                        className="px-1.5 py-0.5 bg-[#1a0d0f] hover:bg-[#2a1316] border border-red-800/75 hover:border-red-400 text-red-300 font-bold cursor-pointer transition-colors"
+                      >
+                        ✦ {eActive.ability.name}
+                      </button>
+                      {inspectEnemyAbility && (
+                        <div className="absolute right-0 top-full mt-1.5 z-50 w-64 p-2.5 bg-[#12090b]/98 border border-[#9e4747] shadow-[0_12px_28px_rgba(0,0,0,0.95)] text-left pointer-events-none">
+                          <div className="flex items-center justify-between text-[10px] font-['Cinzel',_serif] font-black uppercase tracking-wider text-red-300">
+                            <span>✦ {eActive.ability.name}</span>
+                            {eActive.ability.sigilSource && (
+                              <span className="text-[9px] text-[#bfa992] font-mono">
+                                [{eActive.ability.sigilSource}]
+                              </span>
+                            )}
+                          </div>
+                          <div className="mt-1 text-[11px] text-[#f2e8d5] leading-snug">
+                            {eActive.ability.desc}
+                          </div>
+                        </div>
+                      )}
+                    </div>
                   </div>
 
                   {(eActive.atkStage !== 0 ||
