@@ -732,7 +732,102 @@ def build_parlor_theme():
     render_seamless_ogg(mid, os.path.join(OUT_DIR, "parlor_theme.ogg"), loop_beats * (60.0 / bpm), gain="0.88")
 
 
+
+
+def build_arena_theme():
+    # 16 bars of 4/4 @ 112 BPM = exact 34.2857s loop (visceral F# minor / Phrygian pit-fight theme)
+    bpm = 112.0
+    loop_beats = 64.0
+    m = MidiBuilder(bpm)
+
+    t_cello = m.add_track()
+    t_brass = m.add_track()
+    t_cimb = m.add_track()
+    t_lead = m.add_track()
+    t_timp = m.add_track()
+    t_perc = m.add_track()
+
+    # Cello(42), Brass Section(61), Dulcimer/Cimbalom(15), Solo Violin(40), Timpani(47), Perc(9)
+    m.program(t_cello, 0, 42); m.cc(t_cello, 0, 7, 98);  m.cc(t_cello, 0, 91, 88);  m.cc(t_cello, 0, 10, 54)
+    m.program(t_brass, 1, 61); m.cc(t_brass, 1, 7, 90);  m.cc(t_brass, 1, 91, 102); m.cc(t_brass, 1, 10, 72)
+    m.program(t_cimb, 2, 15);  m.cc(t_cimb, 2, 7, 78);   m.cc(t_cimb, 2, 91, 98);  m.cc(t_cimb, 2, 10, 46)
+    m.program(t_lead, 3, 40);  m.cc(t_lead, 3, 7, 94);   m.cc(t_lead, 3, 91, 106); m.cc(t_lead, 3, 10, 64)
+    m.program(t_timp, 4, 47);  m.cc(t_timp, 4, 7, 100);  m.cc(t_timp, 4, 91, 86);  m.cc(t_timp, 4, 10, 60)
+    m.cc(t_perc, 9, 7, 78);    m.cc(t_perc, 9, 91, 72)
+
+    # 8 chords x 2 bars (8 beats each) = 64 beats in F# minor / Phrygian
+    chords = [
+        (42, [54, 61, 66, 69], [54, 61, 66, 69, 66, 61]),  # F#m
+        (43, [55, 62, 67, 71], [55, 62, 67, 71, 67, 62]),  # G (Phrygian tension)
+        (40, [52, 59, 64, 67], [52, 59, 64, 67, 64, 59]),  # Em
+        (37, [49, 56, 61, 65], [49, 56, 61, 65, 61, 56]),  # C#7
+        (42, [54, 61, 66, 69], [54, 61, 69, 73, 69, 61]),  # F#m
+        (45, [57, 61, 64, 69], [57, 61, 64, 69, 64, 61]),  # A
+        (47, [54, 59, 62, 66], [54, 59, 62, 66, 62, 59]),  # Bm
+        (37, [49, 55, 61, 65], [49, 56, 61, 65, 67, 65]),  # C#7b9 turnaround
+    ]
+
+    # Fierce dueling violin melody
+    arena_melody = [
+        (0.0, 66, 1.5, 88), (1.5, 69, 1.0, 84), (2.5, 73, 1.5, 92), (4.0, 74, 2.0, 94), (6.0, 73, 1.5, 86),
+        (8.0, 74, 1.5, 92), (9.5, 71, 1.0, 84), (10.5, 67, 1.5, 86), (12.0, 71, 2.5, 90), (14.5, 69, 1.0, 82),
+        (16.0, 67, 1.5, 88), (17.5, 71, 1.5, 90), (19.0, 74, 2.0, 94), (21.0, 73, 1.0, 86), (22.0, 71, 1.5, 84),
+        (24.0, 73, 2.5, 96), (26.5, 77, 1.5, 98), (28.0, 73, 3.0, 92),
+        (32.0, 78, 1.5, 96), (33.5, 76, 1.0, 88), (34.5, 73, 1.5, 90), (36.0, 74, 2.0, 94), (38.0, 78, 1.5, 96),
+        (40.0, 81, 2.0, 100), (42.0, 78, 1.0, 90), (43.0, 76, 2.5, 92), (46.0, 73, 1.5, 86),
+        (48.0, 74, 2.0, 94), (50.0, 73, 1.0, 88), (51.0, 71, 2.5, 90), (54.0, 69, 1.5, 84),
+        (56.0, 73, 1.5, 96), (57.5, 77, 1.5, 98), (59.0, 79, 2.0, 102), (61.0, 77, 1.5, 94), (62.5, 73, 1.2, 90),
+    ]
+
+    for p in range(2):
+        base = p * loop_beats
+        for idx, (bass, brass, cimb) in enumerate(chords):
+            b0 = base + idx * 8.0
+            # Driving 8th-note cello pit ostinato
+            ost = [bass, bass + 7, bass + 12, bass + 7, bass, bass + 7, bass + 10, bass + 7]
+            for step in range(16):
+                vel = 88 if step % 4 == 0 else (76 if step % 2 == 0 else 64)
+                m.note(t_cello, 0, ost[step % 8], vel, b0 + step * 0.5, 0.38)
+
+            # Punchy brass hits on downbeat & syncopated offbeat
+            for bar in range(2):
+                bb = b0 + bar * 4.0
+                for n in brass:
+                    m.note(t_brass, 1, n, 76 if bar == 0 else 82, bb, 1.4)
+                    m.note(t_brass, 1, n, 68, bb + 2.5, 1.2)
+
+            # Rapid cimbalom arpeggio
+            for step in range(16):
+                pitch = cimb[step % len(cimb)]
+                vel = 66 if step % 4 == 0 else 50
+                m.note(t_cimb, 2, pitch, vel, b0 + step * 0.5, 0.44)
+
+            # Heavy pit war-drums + rim clicks
+            for bar in range(2):
+                bb = b0 + bar * 4.0
+                m.note(t_timp, 4, bass, 96, bb, 0.55)
+                m.note(t_timp, 4, bass, 80, bb + 1.5, 0.45)
+                m.note(t_timp, 4, bass, 88, bb + 2.5, 0.45)
+                if bar == 1:
+                    m.note(t_timp, 4, bass, 84, bb + 3.5, 0.4)
+                m.note(t_perc, 9, 38, 66, bb + 1.0, 0.2)
+                m.note(t_perc, 9, 38, 76, bb + 3.0, 0.2)
+                m.note(t_perc, 9, 77, 56, bb + 0.5, 0.15)
+                m.note(t_perc, 9, 76, 54, bb + 2.0, 0.15)
+                for b in range(4):
+                    m.note(t_perc, 9, 42, 46 if b % 2 == 0 else 36, bb + b, 0.15)
+
+        for beat, pitch, dur, vel in arena_melody:
+            m.note(t_lead, 3, pitch, vel, base + beat, dur)
+
+    m.note(t_cello, 0, 42, 1, loop_beats * 2 + 2.0, 1.0)
+    mid = "/tmp/arena_theme.mid"
+    m.write(mid)
+    render_seamless_ogg(mid, os.path.join(OUT_DIR, "arena_theme.ogg"), loop_beats * (60.0 / bpm), gain="0.84")
+
+
 BUILDERS = {
+    "arena": build_arena_theme,
     "parlor": build_parlor_theme,
     "map": build_map_theme,
     "duel": build_duel_theme,

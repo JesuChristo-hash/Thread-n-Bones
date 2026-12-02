@@ -32,6 +32,7 @@ export interface ChiptuneAudioType {
   playAmbient: (fadeTime?: number) => void;
   playCabin: (fadeTime?: number) => void;
   playParlor: (fadeTime?: number) => void;
+  playArena: (fadeTime?: number) => void;
   playBattle: (fadeTime?: number) => void;
   playBoss: (fadeTime?: number) => void;
   playTheWeaver: (fadeTime?: number) => void;
@@ -152,6 +153,7 @@ export const ChiptuneAudio: any = {
         void this.loadSampleBuffer('assets/audio/map_theme.ogg');
         void this.loadSampleBuffer('assets/audio/duel_theme.ogg');
         void this.loadSampleBuffer('assets/audio/parlor_theme.ogg');
+        void this.loadSampleBuffer('assets/audio/arena_theme.ogg');
       }
       if (this.ctx && !this.sfxBus) {
         const now = this.ctx.currentTime;
@@ -1137,6 +1139,28 @@ export const ChiptuneAudio: any = {
   // =========================================================================
   playAmbient(fadeTime = 1.8) {
     this.playCabin(fadeTime);
+  },
+
+  playArena(fadeTime = 1.0) {
+    this.transitionToSample(
+      'arena',
+      'assets/audio/arena_theme.ogg',
+      (inst: TrackInstance) => {
+        const echo = this.createEchoBus(inst, 0.36, 0.3, 1200);
+        const bassOst = [92.5, 138.59, 185.0, 138.59, 98.0, 146.83, 196.0, 146.83];
+        this.scheduleLoop(inst, 0.27, 32, (step: number, when: number) => {
+          this.playPluck(bassOst[step % bassOst.length], inst.bus, 0.34, 0.16, when);
+          if (step % 8 === 0) {
+            this.playImpact(68, inst.bus, 0.45, 0.24, when);
+            this.playStrings([185.0, 220.0, 277.18], echo, 2.1, 0.1, when);
+          }
+          if (step % 4 === 2) {
+            this.playBoneClick(inst.bus, 0.14, when, 920);
+          }
+        });
+      },
+      fadeTime
+    );
   },
 
   playParlor(fadeTime = 1.2) {

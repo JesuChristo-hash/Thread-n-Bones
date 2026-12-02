@@ -896,7 +896,7 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
 
   useEffect(() => {
     try {
-      ChiptuneAudio.playBattle(0.8);
+      ChiptuneAudio.playArena(0.9);
     } catch {}
     return () => {
       try {
@@ -1453,20 +1453,20 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
       />
 
       {/* Top HUD Bar */}
-      <div className="relative z-20 flex items-center justify-between gap-3 px-5 py-2.5 bg-[#0d0708]/92 border-b border-[#4a2628]/80 shrink-0">
+      <div className="relative z-20 flex items-center justify-between gap-4 px-6 py-3 bg-[#0d0708]/94 border-b border-[#4a2628]/85 shrink-0">
         <div className="flex items-center gap-3">
           <div>
-            <div className="text-[8.5px] uppercase tracking-[0.28em] text-red-400/80">
+            <div className="text-[11px] uppercase tracking-[0.24em] text-red-400/90">
               Battle Factory · Lv.50 Open · Bout {round} / 7 · Trades {swapsMade}
             </div>
-            <h2 className="font-['Cinzel',_serif] text-base font-black uppercase tracking-[0.2em] text-[#f5e6c8]">
+            <h2 className="font-['Cinzel',_serif] text-xl font-black uppercase tracking-[0.2em] text-[#f5e6c8]">
               Sacrificial Pit
             </h2>
           </div>
 
           {/* Always-Visible 6-Tribe Advantage Cycle Strip */}
-          <div className="flex items-center gap-1 px-2.5 py-1 bg-[#140a0b] border border-[#4a282a] text-[9.5px]">
-            <span className="text-[8.5px] uppercase tracking-wider text-[#b89f82] mr-0.5">
+          <div className="flex items-center gap-1.5 px-3 py-1.5 bg-[#140a0b] border border-[#4a282a] text-xs">
+            <span className="text-[11px] uppercase tracking-wider text-[#b89f82] mr-1">
               1.5x:
             </span>
             {WHEEL_ORDER.map((tr, i) => {
@@ -1475,7 +1475,7 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
               return (
                 <React.Fragment key={tr}>
                   <span
-                    className={`px-1.5 py-0.5 border text-[9px] font-bold ${
+                    className={`px-2 py-0.5 border text-[11px] font-bold ${
                       isPlayer
                         ? 'bg-amber-950/90 border-amber-400 text-amber-200'
                         : isEnemy
@@ -1500,21 +1500,21 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
           <button
             type="button"
             onClick={() => setShowTypeChart(true)}
-            className="px-3 py-1.5 bg-[#1b120d] hover:bg-[#2a1c14] border border-[#b08749]/85 hover:border-[#f4d78b] text-[10px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.16em] text-[#f3dfb8] cursor-pointer"
+            className="px-3.5 py-2 bg-[#1b120d] hover:bg-[#2a1c14] border border-[#b08749]/85 hover:border-[#f4d78b] text-xs font-['Cinzel',_serif] font-bold uppercase tracking-[0.16em] text-[#f3dfb8] cursor-pointer"
           >
             Type Wheel
           </button>
           <button
             type="button"
             onClick={resetFactoryStreak}
-            className="px-3 py-1.5 bg-[#190c0e] hover:bg-[#291316] border border-red-900/80 hover:border-red-500 text-[10px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.16em] text-red-200 cursor-pointer"
+            className="px-3.5 py-2 bg-[#190c0e] hover:bg-[#291316] border border-red-900/80 hover:border-red-500 text-xs font-['Cinzel',_serif] font-bold uppercase tracking-[0.16em] text-red-200 cursor-pointer"
           >
             New Rental Run
           </button>
           <button
             type="button"
             onClick={() => (phase === 'STREAK_END' ? onExit() : setConfirmExit(true))}
-            className="px-3 py-1.5 bg-[#110c0e] hover:bg-[#1e1518] border border-stone-700 hover:border-stone-400 text-[10px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.16em] text-stone-300 hover:text-white cursor-pointer"
+            className="px-3.5 py-2 bg-[#110c0e] hover:bg-[#1e1518] border border-stone-700 hover:border-stone-400 text-xs font-['Cinzel',_serif] font-bold uppercase tracking-[0.16em] text-stone-300 hover:text-white cursor-pointer"
           >
             Altar [ESC]
           </button>
@@ -1525,25 +1525,25 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
           PHASE 1: 6-PICK-3 RENTAL DRAFT + PRE-BOUT SCOUTING OMEN
          ===================================================================== */}
       {phase === 'RENTAL' && (
-        <div className="relative z-10 flex-1 min-h-0 flex flex-col items-center justify-center px-8 py-3 gap-3.5">
-          <div className="w-full max-w-5xl px-5 py-2.5 bg-[#12090b]/92 border border-[#7c5c3e]/85 shadow-[0_10px_28px_rgba(0,0,0,0.9)] flex items-center justify-between gap-4">
+        <div className="relative z-10 flex-1 min-h-0 flex flex-col items-center justify-center px-8 py-4 gap-4">
+          <div className="w-full max-w-6xl px-6 py-3.5 bg-[#12090b]/92 border border-[#7c5c3e]/85 shadow-[0_10px_28px_rgba(0,0,0,0.9)] flex items-center justify-between gap-4">
             <div>
-              <div className="text-[9.5px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.26em] text-[#e2be7d]">
+              <div className="text-xs font-['Cinzel',_serif] font-bold uppercase tracking-[0.24em] text-[#e2be7d]">
                 ◆ {omen.headline} ◆
               </div>
-              <div className="text-xs text-[#e5d5bc] mt-0.5">{omen.detail}</div>
+              <div className="text-sm text-[#e5d5bc] mt-1">{omen.detail}</div>
             </div>
             <div className="shrink-0 text-right">
-              <div className="text-[9px] uppercase tracking-[0.22em] text-[#9e8a74]">
+              <div className="text-[11px] uppercase tracking-[0.2em] text-[#9e8a74]">
                 Level 50 Rentals
               </div>
-              <div className="font-['Cinzel',_serif] text-base font-black text-[#fef0c7]">
+              <div className="font-['Cinzel',_serif] text-xl font-black text-[#fef0c7]">
                 {rentalSelected.length} / 3 Chosen
               </div>
             </div>
           </div>
 
-          <div className="w-full max-w-5xl grid grid-cols-3 gap-3">
+          <div className="w-full max-w-6xl grid grid-cols-3 gap-4">
             {rentalPool.map((card, idx) => {
               const chosenIdx = rentalSelected.indexOf(card);
               const isChosen = chosenIdx !== -1;
@@ -1569,7 +1569,7 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
                       setRentalSelected((prev) => [...prev, card]);
                     }
                   }}
-                  className={`p-3 border text-left transition-all cursor-pointer flex flex-col justify-between ${
+                  className={`p-4 border text-left transition-all cursor-pointer flex flex-col justify-between ${
                     isChosen
                       ? 'bg-[#281512] border-[#f4d78b] shadow-[0_0_20px_rgba(244,215,139,0.22)]'
                       : isLeg
@@ -1582,73 +1582,73 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
                       <img
                         src={getCardArtUrl(card)}
                         alt={card.name}
-                        className="w-14 h-14 object-contain [image-rendering:pixelated] shrink-0"
+                        className="w-16 h-16 object-contain [image-rendering:pixelated] shrink-0"
                       />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-1">
-                          <span className={`font-['Cinzel',_serif] text-xs font-black truncate ${isLeg ? 'text-amber-300' : 'text-[#f5e6c8]'}`}>
+                          <span className={`font-['Cinzel',_serif] text-sm font-black truncate ${isLeg ? 'text-amber-300' : 'text-[#f5e6c8]'}`}>
                             {isLeg ? '★ ' : ''}{getCardDisplayName(card.name)}
                           </span>
-                          <span className="text-[9px] font-bold text-amber-300 shrink-0">
+                          <span className="text-xs font-bold text-amber-300 shrink-0">
                             {isChosen ? `#${chosenIdx + 1}` : 'Lv.50'}
                           </span>
                         </div>
 
                         <div className="mt-1 flex flex-wrap items-center gap-1">
                           <span
-                            className={`px-1.5 py-0.5 border text-[8.5px] font-bold uppercase tracking-wider ${badge.pill}`}
+                            className={`px-2 py-0.5 border text-[10.5px] font-bold uppercase tracking-wider ${badge.pill}`}
                           >
                             {TRIBE_ICONS[tribe]} {badge.short}
                           </span>
                           {isLeg && (
-                            <span className="px-1.5 py-0.5 bg-gradient-to-r from-amber-950 to-yellow-950 border border-amber-400 text-[8px] font-black uppercase tracking-wider text-amber-200 shadow-[0_0_8px_rgba(251,191,36,0.3)]">
+                            <span className="px-2 py-0.5 bg-gradient-to-r from-amber-950 to-yellow-950 border border-amber-400 text-[10px] font-black uppercase tracking-wider text-amber-200 shadow-[0_0_8px_rgba(251,191,36,0.3)]">
                               ★ Legendary
                             </span>
                           )}
                           {isCounter && (
-                            <span className="px-1.5 py-0.5 bg-amber-950/90 border border-amber-400 text-[8px] font-bold uppercase text-amber-200">
+                            <span className="px-2 py-0.5 bg-amber-950/90 border border-amber-400 text-[10px] font-bold uppercase text-amber-200">
                               1.5x Counter
                             </span>
                           )}
                         </div>
 
-                        <div className="mt-1 text-[9px] text-[#e5d5bc] font-bold">
+                        <div className="mt-1.5 text-[11px] text-[#e5d5bc] font-bold">
                           HP {stats.maxHp} · ATK {stats.atk} · DEF {stats.def} · SpA {stats.spAtk} · SpD {stats.spDef} · SPD {stats.spd}
                         </div>
                       </div>
                     </div>
 
                     {/* Passive Ability Plaque */}
-                    <div className="mt-2 px-2 py-1 bg-[#180e10] border border-[#543438]/80">
-                      <div className="text-[9px] font-bold uppercase tracking-wider text-[#f4d78b]">
+                    <div className="mt-2.5 px-2.5 py-1.5 bg-[#180e10] border border-[#543438]/80">
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-[#f4d78b]">
                         ✦ Ability: {ability.name}
                       </div>
-                      <div className="text-[8.5px] text-[#bfa992] leading-tight">
+                      <div className="text-[10.5px] text-[#bfa992] leading-snug">
                         {ability.desc}
                       </div>
                     </div>
                   </div>
 
                   {/* 4 Typed Moves Preview */}
-                  <div className="mt-2 pt-1.5 border-t border-[#361e20] grid grid-cols-2 gap-1">
+                  <div className="mt-2.5 pt-2 border-t border-[#361e20] grid grid-cols-2 gap-1.5">
                     {previewMoves.map((mv) => {
                       const mvBadge = TRIBE_BADGE_STYLE[mv.moveType];
                       const clsMeta = DAMAGE_CLASS_META[mv.damageClass];
                       return (
                         <div
                           key={mv.id}
-                          className="text-[8.5px] text-[#d8c7ae] truncate px-1.5 py-0.5 bg-[#0a0607]/85 border border-[#2a1719] flex items-center justify-between gap-1"
+                          className="text-[10.5px] text-[#d8c7ae] truncate px-2 py-1 bg-[#0a0607]/85 border border-[#2a1719] flex items-center justify-between gap-1"
                         >
                           <span className="truncate">{mv.name}</span>
                           <div className="flex items-center gap-0.5 shrink-0">
-                            <span className={`px-1 border text-[7px] font-bold ${clsMeta.badgeCls}`}>
+                            <span className={`px-1.5 border text-[9px] font-bold ${clsMeta.badgeCls}`}>
                               {mv.damageClass === 'PHYSICAL'
                                 ? 'PHYS'
                                 : mv.damageClass === 'SPECIAL'
                                   ? 'SPEC'
                                   : 'STAT'}
                             </span>
-                            <span className={`px-1 border text-[7px] ${mvBadge.pill}`}>
+                            <span className={`px-1.5 border text-[9px] ${mvBadge.pill}`}>
                               {mvBadge.short.slice(0, 3)}
                             </span>
                           </div>
@@ -1665,7 +1665,7 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
             type="button"
             disabled={rentalSelected.length !== 3}
             onClick={confirmRentalSquad}
-            className="px-8 py-2.5 bg-gradient-to-b from-[#3b1517] to-[#1d090b] hover:from-[#4f1c1f] hover:to-[#290d10] disabled:opacity-35 border border-[#c49a5c] font-['Cinzel',_serif] text-xs font-black uppercase tracking-[0.24em] text-[#fef0c7] cursor-pointer shadow-[0_8px_24px_rgba(0,0,0,0.9)]"
+            className="px-10 py-3.5 bg-gradient-to-b from-[#3b1517] to-[#1d090b] hover:from-[#4f1c1f] hover:to-[#290d10] disabled:opacity-35 border-2 border-[#c49a5c] font-['Cinzel',_serif] text-sm font-black uppercase tracking-[0.24em] text-[#fef0c7] cursor-pointer shadow-[0_8px_24px_rgba(0,0,0,0.9)]"
           >
             Enter Bout 1 With Selected Trio
           </button>
@@ -1677,23 +1677,23 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
          ===================================================================== */}
       {phase === 'BATTLE' && (
         <>
-          <div className="relative z-10 flex-1 min-h-0 flex flex-col justify-between px-8 py-3">
+          <div className="relative z-10 flex-1 min-h-0 flex flex-col justify-between px-10 py-4">
             {/* TOP ROW: Opponent Status Box (Left) + Opponent Sprite (Right) */}
             <div className="flex items-start justify-between gap-6">
               {eActive && (
-                <div className="w-[410px] p-3 bg-[#11090a]/92 border border-[#5e2c30]/85 shadow-[0_10px_28px_rgba(0,0,0,0.9)]">
+                <div className="w-[475px] p-4 bg-[#11090a]/92 border-2 border-[#5e2c30]/85 shadow-[0_10px_28px_rgba(0,0,0,0.9)]">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
-                      <span className={`font-['Cinzel',_serif] text-sm font-black uppercase tracking-[0.14em] truncate ${eActive.isLegendary ? 'text-amber-300' : 'text-[#f5e6c8]'}`}>
+                      <span className={`font-['Cinzel',_serif] text-base font-black uppercase tracking-[0.14em] truncate ${eActive.isLegendary ? 'text-amber-300' : 'text-[#f5e6c8]'}`}>
                         {round === 7 ? '👑 ' : eActive.isLegendary ? '★ ' : ''}
                         {eActive.name}
                       </span>
                       {eActive.isLegendary && (
-                        <span className="px-1.5 py-0.2 bg-amber-950/90 border border-amber-400 text-[8px] font-black uppercase tracking-wider text-amber-200 shrink-0">
+                        <span className="px-2 py-0.5 bg-amber-950/90 border border-amber-400 text-[10px] font-black uppercase tracking-wider text-amber-200 shrink-0">
                           ★ Legendary
                         </span>
                       )}
-                      <span className="text-[10px] font-bold text-red-300 shrink-0">
+                      <span className="text-xs font-bold text-red-300 shrink-0">
                         Lv.{eActive.level}
                       </span>
                     </div>
@@ -1716,12 +1716,12 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
                   {/* Enemy Tribe Badge + Matchup Reference */}
                   <div className="mt-1 flex flex-wrap items-center justify-between gap-1.5">
                     <span
-                      className={`px-2 py-0.5 border text-[9.5px] font-bold uppercase tracking-wider ${TRIBE_BADGE_STYLE[eActive.tribe].pill}`}
+                      className={`px-2.5 py-0.5 border text-xs font-bold uppercase tracking-wider ${TRIBE_BADGE_STYLE[eActive.tribe].pill}`}
                     >
                       {TRIBE_ICONS[eActive.tribe]} {TRIBE_BADGE_STYLE[eActive.tribe].short}
                     </span>
 
-                    <div className="flex items-center gap-1.5 text-[9px]">
+                    <div className="flex items-center gap-1.5 text-[11px]">
                       {TRIBE_WEAK_TO[eActive.tribe] && (
                         <span className="px-1.5 py-0.5 bg-amber-950/75 border border-amber-700/70 text-amber-200">
                           Weak to: {TRIBE_ICONS[TRIBE_WEAK_TO[eActive.tribe]!]}{' '}
@@ -1739,7 +1739,7 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
 
                   {/* HP Runnel */}
                   <div className="mt-2 flex items-center gap-2">
-                    <div className="flex-1 h-2.5 bg-[#1a0b0c] border border-[#4a2326] overflow-hidden">
+                    <div className="flex-1 h-3.5 bg-[#1a0b0c] border border-[#4a2326] overflow-hidden">
                       <div
                         className="h-full transition-all duration-300"
                         style={{
@@ -1753,13 +1753,13 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
                         }}
                       />
                     </div>
-                    <span className="text-[10.5px] font-bold text-[#f5e6c8] shrink-0">
+                    <span className="text-xs font-bold text-[#f5e6c8] shrink-0">
                       {eActive.hp} / {eActive.maxHp}
                     </span>
                   </div>
 
                   {/* Stats + Passive Ability + Active Stages */}
-                  <div className="mt-1.5 flex items-center justify-between text-[9.5px] text-[#bfa992]">
+                  <div className="mt-2 flex items-center justify-between text-xs text-[#bfa992]">
                     <span>
                       ATK {eActive.atk} · DEF {eActive.def} · SpA {eActive.spAtk} · SpD {eActive.spDef} · SPD {eActive.spd}
                     </span>
@@ -1916,14 +1916,14 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
                       src={getCardArtUrl(eActive.card)}
                       alt={eActive.name}
                       draggable={false}
-                      className={`w-44 h-44 object-contain [image-rendering:pixelated] ${enemyFacingFlip}`}
+                      className={`w-52 h-52 object-contain [image-rendering:pixelated] ${enemyFacingFlip}`}
                       style={{
                         filter:
                           'drop-shadow(0 12px 18px rgba(0,0,0,0.95)) drop-shadow(0 0 8px rgba(220,38,38,0.28))',
                       }}
                     />
                   </div>
-                  <div className="w-52 h-6 -mt-3 rounded-[100%] bg-gradient-to-b from-[#2b2427] to-[#120e10] border border-[#54464b]/80 shadow-[0_10px_24px_rgba(0,0,0,0.95)]" />
+                  <div className="w-60 h-7 -mt-3 rounded-[100%] bg-gradient-to-b from-[#2b2427] to-[#120e10] border border-[#54464b]/80 shadow-[0_10px_24px_rgba(0,0,0,0.95)]" />
                 </div>
               )}
             </div>
@@ -2035,30 +2035,30 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
                       src={getCardArtUrl(pActive.card)}
                       alt={pActive.name}
                       draggable={false}
-                      className={`w-48 h-48 object-contain [image-rendering:pixelated] ${playerFacingFlip}`}
+                      className={`w-56 h-56 object-contain [image-rendering:pixelated] ${playerFacingFlip}`}
                       style={{
                         filter:
                           'drop-shadow(0 14px 20px rgba(0,0,0,0.96)) drop-shadow(0 0 8px rgba(226,190,125,0.22))',
                       }}
                     />
                   </div>
-                  <div className="w-56 h-7 -mt-3 rounded-[100%] bg-gradient-to-b from-[#332722] to-[#140e0c] border border-[#755943]/80 shadow-[0_12px_26px_rgba(0,0,0,0.95)]" />
+                  <div className="w-64 h-8 -mt-3 rounded-[100%] bg-gradient-to-b from-[#332722] to-[#140e0c] border border-[#755943]/80 shadow-[0_12px_26px_rgba(0,0,0,0.95)]" />
                 </div>
               )}
 
               {pActive && (
-                <div className="w-[420px] p-3 bg-[#120b0a]/92 border border-[#7c5c3e]/85 shadow-[0_10px_28px_rgba(0,0,0,0.9)]">
+                <div className="w-[485px] p-4 bg-[#120b0a]/92 border-2 border-[#7c5c3e]/85 shadow-[0_10px_28px_rgba(0,0,0,0.9)]">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
-                      <span className={`font-['Cinzel',_serif] text-sm font-black uppercase tracking-[0.14em] truncate ${pActive.isLegendary ? 'text-amber-300' : 'text-[#f7ebd4]'}`}>
+                      <span className={`font-['Cinzel',_serif] text-base font-black uppercase tracking-[0.14em] truncate ${pActive.isLegendary ? 'text-amber-300' : 'text-[#f7ebd4]'}`}>
                         {pActive.isLegendary ? '★ ' : ''}{pActive.name}
                       </span>
                       {pActive.isLegendary && (
-                        <span className="px-1.5 py-0.2 bg-amber-950/90 border border-amber-400 text-[8px] font-black uppercase tracking-wider text-amber-200 shrink-0">
+                        <span className="px-2 py-0.5 bg-amber-950/90 border border-amber-400 text-[10px] font-black uppercase tracking-wider text-amber-200 shrink-0">
                           ★ Legendary
                         </span>
                       )}
-                      <span className="text-[10px] font-bold text-amber-300 shrink-0">
+                      <span className="text-xs font-bold text-amber-300 shrink-0">
                         Lv.{pActive.level}
                       </span>
                     </div>
@@ -2081,12 +2081,12 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
                   {/* Player Tribe Badge + Matchup Reference */}
                   <div className="mt-1 flex flex-wrap items-center justify-between gap-1.5">
                     <span
-                      className={`px-2 py-0.5 border text-[9.5px] font-bold uppercase tracking-wider ${TRIBE_BADGE_STYLE[pActive.tribe].pill}`}
+                      className={`px-2.5 py-0.5 border text-xs font-bold uppercase tracking-wider ${TRIBE_BADGE_STYLE[pActive.tribe].pill}`}
                     >
                       {TRIBE_ICONS[pActive.tribe]} {TRIBE_BADGE_STYLE[pActive.tribe].short}
                     </span>
 
-                    <div className="flex items-center gap-1.5 text-[9px]">
+                    <div className="flex items-center gap-1.5 text-[11px]">
                       {TRIBE_BEATS[pActive.tribe] && (
                         <span className="px-1.5 py-0.5 bg-amber-950/75 border border-amber-700/70 text-amber-200">
                           Beats: {TRIBE_ICONS[TRIBE_BEATS[pActive.tribe]!]}{' '}
@@ -2104,7 +2104,7 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
 
                   {/* HP Runnel */}
                   <div className="mt-2 flex items-center gap-2">
-                    <div className="flex-1 h-2.5 bg-[#1a100c] border border-[#59402b] overflow-hidden">
+                    <div className="flex-1 h-3.5 bg-[#1a100c] border border-[#59402b] overflow-hidden">
                       <div
                         className="h-full transition-all duration-300"
                         style={{
@@ -2118,13 +2118,13 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
                         }}
                       />
                     </div>
-                    <span className="text-[10.5px] font-bold text-[#fef0c7] shrink-0">
+                    <span className="text-xs font-bold text-[#fef0c7] shrink-0">
                       {pActive.hp} / {pActive.maxHp}
                     </span>
                   </div>
 
                   {/* Stats + Passive Ability */}
-                  <div className="mt-1.5 flex items-center justify-between text-[9.5px] text-[#d6c2a5]">
+                  <div className="mt-2 flex items-center justify-between text-xs text-[#d6c2a5]">
                     <span>
                       ATK {pActive.atk} · DEF {pActive.def} · SpA {pActive.spAtk} · SpD {pActive.spDef} · SPD {pActive.spd}
                     </span>
@@ -2132,7 +2132,7 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
                       ✦ {pActive.ability.name}
                     </span>
                   </div>
-                  <div className="text-[8.5px] text-[#a8947c] truncate mt-0.5">
+                  <div className="text-[11px] text-[#a8947c] truncate mt-0.5">
                     {pActive.ability.desc}
                   </div>
 
@@ -2181,8 +2181,8 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
           </div>
 
           {/* Bottom Command Deck: 4 Typed Moves + Squad Switcher + Chronicle */}
-          <div className="relative z-20 shrink-0 bg-[#0b0607]/95 border-t border-[#4f282b]/85 px-5 py-2.5 grid grid-cols-12 gap-3">
-            <div className="col-span-6 grid grid-cols-2 gap-2">
+          <div className="relative z-20 shrink-0 bg-[#0b0607]/95 border-t-2 border-[#4f282b]/85 px-6 py-3.5 grid grid-cols-12 gap-4">
+            <div className="col-span-6 grid grid-cols-2 gap-2.5">
               {pActive?.moves.map((mv) => {
                 const eff =
                   mv.power > 0 && eActive
@@ -2200,27 +2200,27 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
                     type="button"
                     disabled={busy || mustSwitch}
                     onClick={() => handlePlayerMove(mv)}
-                    className="text-left px-3 py-2 bg-[#160c0e] hover:bg-[#241215] disabled:opacity-45 border border-[#5e3135]/85 hover:border-[#e2be7d] transition-colors cursor-pointer flex flex-col justify-between"
+                    className="text-left px-3.5 py-2.5 bg-[#160c0e] hover:bg-[#241215] disabled:opacity-45 border-2 border-[#5e3135]/85 hover:border-[#e2be7d] transition-colors cursor-pointer flex flex-col justify-between"
                   >
                     <div className="flex items-center justify-between gap-1.5">
-                      <span className="font-['Cinzel',_serif] text-xs font-bold uppercase tracking-[0.1em] text-[#f5e6c8] truncate">
+                      <span className="font-['Cinzel',_serif] text-sm font-black uppercase tracking-[0.1em] text-[#f5e6c8] truncate">
                         {mv.name}
                       </span>
                       <div className="flex items-center gap-1 shrink-0">
                         <span
-                          className={`px-1.5 py-0.5 border text-[8px] font-black uppercase tracking-wider ${classMeta.badgeCls}`}
+                          className={`px-2 py-0.5 border text-[10px] font-black uppercase tracking-wider ${classMeta.badgeCls}`}
                         >
                           {classMeta.short}
                         </span>
                         <span
-                          className={`px-1.5 py-0.5 border text-[8px] font-bold uppercase tracking-wider ${typeStyle.pill}`}
+                          className={`px-2 py-0.5 border text-[10px] font-bold uppercase tracking-wider ${typeStyle.pill}`}
                         >
                           {TRIBE_ICONS[mv.moveType]} {typeStyle.short}
                         </span>
                       </div>
                     </div>
 
-                    <div className="mt-1 flex items-center justify-between gap-1.5 text-[9px]">
+                    <div className="mt-1.5 flex items-center justify-between gap-1.5 text-xs">
                       <span className="text-[#d6c2a5]">
                         {mv.power > 0
                           ? `PWR ${mv.power}${mv.hits > 1 ? `×${mv.hits}` : ''}${isStab ? ' · STAB' : ''}`
@@ -2244,7 +2244,7 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
                       )}
                     </div>
 
-                    <div className="text-[9px] text-[#a8947c] leading-snug line-clamp-1 mt-0.5">
+                    <div className="text-[11px] text-[#a8947c] leading-snug line-clamp-1 mt-1">
                       {mv.desc}
                     </div>
                   </button>
@@ -2253,8 +2253,8 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
             </div>
 
             {/* Squad Vessels Bench */}
-            <div className="col-span-3 flex flex-col justify-between bg-[#0f0809] border border-[#3d2224] p-2">
-              <div className="text-[9px] font-['Cinzel',_serif] uppercase tracking-[0.2em] text-[#b89f82] mb-1">
+            <div className="col-span-3 flex flex-col justify-between bg-[#0f0809] border border-[#3d2224] p-3">
+              <div className="text-xs font-['Cinzel',_serif] font-bold uppercase tracking-[0.18em] text-[#b89f82] mb-1.5">
                 {mustSwitch ? 'Choose Next Vessel!' : 'Squad Vessels'}
               </div>
               <div className="flex flex-col gap-1">
@@ -2268,7 +2268,7 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
                       type="button"
                       disabled={busy || isCurrent || isDead}
                       onClick={() => handleSwitchCreature(idx)}
-                      className={`px-2 py-1 text-left border text-[10px] flex items-center justify-between gap-1 transition-colors cursor-pointer disabled:cursor-default ${
+                      className={`px-2.5 py-1.5 text-left border text-xs flex items-center justify-between gap-1.5 transition-colors cursor-pointer disabled:cursor-default ${
                         isCurrent
                           ? 'bg-[#241612] border-[#c49a5c] text-[#fef0c7] font-bold'
                           : isDead
@@ -2282,7 +2282,7 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
                         </span>
                         <span className={`truncate ${c.isLegendary ? 'text-amber-300 font-bold' : ''}`}>{c.isLegendary ? '★ ' : ''}{c.name}</span>
                       </span>
-                      <span className="text-[9px] shrink-0">
+                      <span className="text-xs font-bold shrink-0">
                         {c.hp}/{c.maxHp}
                       </span>
                     </button>
@@ -2292,11 +2292,11 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
             </div>
 
             {/* Ritual Chronicle */}
-            <div className="col-span-3 bg-[#090506] border border-[#361e20] p-2.5 flex flex-col justify-between overflow-hidden">
-              <div className="text-[9px] font-['Cinzel',_serif] uppercase tracking-[0.2em] text-red-400/80 mb-1">
+            <div className="col-span-3 bg-[#090506] border border-[#361e20] p-3 flex flex-col justify-between overflow-hidden">
+              <div className="text-xs font-['Cinzel',_serif] font-bold uppercase tracking-[0.18em] text-red-400/90 mb-1.5">
                 Ritual Chronicle
               </div>
-              <div className="space-y-1 overflow-y-auto text-[10px] leading-tight text-[#d8c7ae]">
+              <div className="space-y-1.5 overflow-y-auto text-xs leading-snug text-[#d8c7ae]">
                 {battleLog.map((line, i) => (
                   <div key={i} className={i === 0 ? 'text-[#fef0c7] font-bold' : 'opacity-75'}>
                     › {line}
@@ -2314,20 +2314,20 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
       {phase === 'SWAP' && (
         <div className="relative z-20 flex-1 min-h-0 flex flex-col items-center justify-center px-8 py-4 gap-4">
           <div className="text-center">
-            <div className="text-[10px] font-['Cinzel',_serif] uppercase tracking-[0.3em] text-[#e2be7d]">
+            <div className="text-xs font-['Cinzel',_serif] uppercase tracking-[0.28em] text-[#e2be7d]">
               ◆ Bout {round} Cleared · Spoils of the Pit ◆
             </div>
-            <h3 className="font-['Cinzel',_serif] text-xl font-black uppercase tracking-[0.2em] text-[#f5e6c8] mt-0.5">
+            <h3 className="font-['Cinzel',_serif] text-2xl font-black uppercase tracking-[0.2em] text-[#f5e6c8] mt-1">
               Trade One Vessel or March Forward
             </h3>
-            <p className="text-xs text-[#bfa992] mt-1">
+            <p className="text-sm text-[#bfa992] mt-1">
               Select 1 creature from your squad to surrender and 1 fallen enemy vessel to claim.
             </p>
           </div>
 
-          <div className="w-full max-w-4xl grid grid-cols-2 gap-6">
+          <div className="w-full max-w-5xl grid grid-cols-2 gap-6">
             <div className="p-4 bg-[#110a0b]/92 border border-[#6e5238]/85">
-              <div className="text-[10px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.22em] text-amber-300 mb-2.5">
+              <div className="text-xs font-['Cinzel',_serif] font-bold uppercase tracking-[0.22em] text-amber-300 mb-3">
                 Your Squad (Surrender 1)
               </div>
               <div className="space-y-2">
@@ -2348,11 +2348,11 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
                       <img
                         src={getCardArtUrl(unit.card)}
                         alt={unit.name}
-                        className="w-12 h-12 object-contain [image-rendering:pixelated] shrink-0"
+                        className="w-14 h-14 object-contain [image-rendering:pixelated] shrink-0"
                       />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
-                          <span className={`font-['Cinzel',_serif] text-xs font-bold truncate ${unit.isLegendary ? 'text-amber-300' : 'text-[#f5e6c8]'}`}>
+                          <span className={`font-['Cinzel',_serif] text-sm font-bold truncate ${unit.isLegendary ? 'text-amber-300' : 'text-[#f5e6c8]'}`}>
                             {unit.isLegendary ? '★ ' : ''}{unit.name}
                           </span>
                           <div className="flex items-center gap-1 shrink-0">
@@ -2366,10 +2366,10 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
                             </span>
                           </div>
                         </div>
-                        <div className="text-[10px] text-[#d6c2a5] mt-0.5">
+                        <div className="text-xs text-[#d6c2a5] mt-0.5">
                           HP {unit.maxHp} · ATK {unit.atk} · DEF {unit.def} · SPD {unit.spd}
                         </div>
-                        <div className="text-[9px] text-[#f4d78b] truncate mt-0.5">
+                        <div className="text-[11px] text-[#f4d78b] truncate mt-0.5">
                           ✦ {unit.ability.name}: {unit.ability.desc}
                         </div>
                       </div>
@@ -2380,7 +2380,7 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
             </div>
 
             <div className="p-4 bg-[#110809]/92 border border-red-900/80">
-              <div className="text-[10px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.22em] text-red-400 mb-2.5">
+              <div className="text-xs font-['Cinzel',_serif] font-bold uppercase tracking-[0.22em] text-red-400 mb-3">
                 Vanquished Brood (Claim 1)
               </div>
               <div className="space-y-2">
@@ -2401,11 +2401,11 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
                       <img
                         src={getCardArtUrl(unit.card)}
                         alt={unit.name}
-                        className="w-12 h-12 object-contain [image-rendering:pixelated] shrink-0"
+                        className="w-14 h-14 object-contain [image-rendering:pixelated] shrink-0"
                       />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
-                          <span className={`font-['Cinzel',_serif] text-xs font-bold truncate ${unit.isLegendary ? 'text-amber-300' : 'text-[#f5e6c8]'}`}>
+                          <span className={`font-['Cinzel',_serif] text-sm font-bold truncate ${unit.isLegendary ? 'text-amber-300' : 'text-[#f5e6c8]'}`}>
                             {unit.isLegendary ? '★ ' : ''}{unit.name}
                           </span>
                           <div className="flex items-center gap-1 shrink-0">
@@ -2419,10 +2419,10 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
                             </span>
                           </div>
                         </div>
-                        <div className="text-[10px] text-[#d6c2a5] mt-0.5">
+                        <div className="text-xs text-[#d6c2a5] mt-0.5">
                           HP {unit.maxHp} · ATK {unit.atk} · DEF {unit.def} · SPD {unit.spd}
                         </div>
-                        <div className="text-[9px] text-red-300 truncate mt-0.5">
+                        <div className="text-[11px] text-red-300 truncate mt-0.5">
                           ✦ {unit.ability.name}: {unit.ability.desc}
                         </div>
                       </div>
@@ -2438,14 +2438,14 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
               type="button"
               disabled={swapGiveIdx === null || swapTakeIdx === null}
               onClick={handleConfirmSwap}
-              className="px-6 py-2.5 bg-gradient-to-b from-[#3b1517] to-[#1d090b] hover:from-[#4f1c1f] hover:to-[#290d10] disabled:opacity-35 border border-[#c49a5c] font-['Cinzel',_serif] text-xs font-black uppercase tracking-[0.2em] text-[#fef0c7] cursor-pointer"
+              className="px-7 py-3 bg-gradient-to-b from-[#3b1517] to-[#1d090b] hover:from-[#4f1c1f] hover:to-[#290d10] disabled:opacity-35 border-2 border-[#c49a5c] font-['Cinzel',_serif] text-sm font-black uppercase tracking-[0.2em] text-[#fef0c7] cursor-pointer"
             >
               Confirm Trade &amp; Advance to Bout {round + 1}
             </button>
             <button
               type="button"
               onClick={() => advanceToNextBout(playerSquad)}
-              className="px-5 py-2.5 bg-[#120c0e] hover:bg-[#1e1518] border border-stone-600 hover:border-stone-300 font-['Cinzel',_serif] text-xs font-bold uppercase tracking-[0.18em] text-stone-200 cursor-pointer"
+              className="px-6 py-3 bg-[#120c0e] hover:bg-[#1e1518] border-2 border-stone-600 hover:border-stone-300 font-['Cinzel',_serif] text-sm font-bold uppercase tracking-[0.18em] text-stone-200 cursor-pointer"
             >
               Keep Current Trio → Bout {round + 1}
             </button>
