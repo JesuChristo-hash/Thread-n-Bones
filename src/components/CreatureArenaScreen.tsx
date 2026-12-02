@@ -1453,10 +1453,10 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
       />
 
       {/* Top HUD Bar */}
-      <div className="relative z-20 flex items-center justify-between gap-4 px-6 py-3 bg-[#0d0708]/94 border-b border-[#4a2628]/85 shrink-0">
+      <div className="relative z-20 flex items-center justify-between gap-3 px-5 py-2 bg-[#0d0708]/94 border-b border-[#4a2628]/85 shrink-0">
         <div className="flex items-center gap-3">
           <div>
-            <div className="text-[11px] uppercase tracking-[0.24em] text-red-400/90">
+            <div className="text-[10.5px] uppercase tracking-[0.2em] text-red-400/90 whitespace-nowrap">
               Battle Factory · Lv.50 Open · Bout {round} / 7 · Trades {swapsMade}
             </div>
             <h2 className="font-['Cinzel',_serif] text-xl font-black uppercase tracking-[0.2em] text-[#f5e6c8]">
@@ -1465,7 +1465,7 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
           </div>
 
           {/* Always-Visible 6-Tribe Advantage Cycle Strip */}
-          <div className="flex items-center gap-1.5 px-3 py-1.5 bg-[#140a0b] border border-[#4a282a] text-xs">
+          <div className="flex items-center gap-1 px-2.5 py-1 bg-[#140a0b] border border-[#4a282a] text-[11px] shrink-0">
             <span className="text-[11px] uppercase tracking-wider text-[#b89f82] mr-1">
               1.5x:
             </span>
@@ -1475,7 +1475,7 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
               return (
                 <React.Fragment key={tr}>
                   <span
-                    className={`px-2 py-0.5 border text-[11px] font-bold ${
+                    className={`px-1.5 py-0.5 border text-[10.5px] font-bold whitespace-nowrap ${
                       isPlayer
                         ? 'bg-amber-950/90 border-amber-400 text-amber-200'
                         : isEnemy
@@ -1500,21 +1500,21 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
           <button
             type="button"
             onClick={() => setShowTypeChart(true)}
-            className="px-3.5 py-2 bg-[#1b120d] hover:bg-[#2a1c14] border border-[#b08749]/85 hover:border-[#f4d78b] text-xs font-['Cinzel',_serif] font-bold uppercase tracking-[0.16em] text-[#f3dfb8] cursor-pointer"
+            className="px-3 py-1.5 bg-[#1b120d] hover:bg-[#2a1c14] border border-[#b08749]/85 hover:border-[#f4d78b] text-xs whitespace-nowrap font-['Cinzel',_serif] font-bold uppercase tracking-[0.16em] text-[#f3dfb8] cursor-pointer"
           >
             Type Wheel
           </button>
           <button
             type="button"
             onClick={resetFactoryStreak}
-            className="px-3.5 py-2 bg-[#190c0e] hover:bg-[#291316] border border-red-900/80 hover:border-red-500 text-xs font-['Cinzel',_serif] font-bold uppercase tracking-[0.16em] text-red-200 cursor-pointer"
+            className="px-3 py-1.5 bg-[#190c0e] hover:bg-[#291316] border border-red-900/80 hover:border-red-500 text-xs whitespace-nowrap font-['Cinzel',_serif] font-bold uppercase tracking-[0.16em] text-red-200 cursor-pointer"
           >
             New Rental Run
           </button>
           <button
             type="button"
             onClick={() => (phase === 'STREAK_END' ? onExit() : setConfirmExit(true))}
-            className="px-3.5 py-2 bg-[#110c0e] hover:bg-[#1e1518] border border-stone-700 hover:border-stone-400 text-xs font-['Cinzel',_serif] font-bold uppercase tracking-[0.16em] text-stone-300 hover:text-white cursor-pointer"
+            className="px-3 py-1.5 bg-[#110c0e] hover:bg-[#1e1518] border border-stone-700 hover:border-stone-400 text-xs whitespace-nowrap font-['Cinzel',_serif] font-bold uppercase tracking-[0.16em] text-stone-300 hover:text-white cursor-pointer"
           >
             Altar [ESC]
           </button>
@@ -1525,13 +1525,13 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
           PHASE 1: 6-PICK-3 RENTAL DRAFT + PRE-BOUT SCOUTING OMEN
          ===================================================================== */}
       {phase === 'RENTAL' && (
-        <div className="relative z-10 flex-1 min-h-0 flex flex-col items-center justify-center px-8 py-4 gap-4">
-          <div className="w-full max-w-6xl px-6 py-3.5 bg-[#12090b]/92 border border-[#7c5c3e]/85 shadow-[0_10px_28px_rgba(0,0,0,0.9)] flex items-center justify-between gap-4">
+        <div className="relative z-10 flex-1 min-h-0 overflow-y-auto flex flex-col items-center justify-between px-6 py-2.5 gap-2.5">
+          <div className="w-full max-w-7xl px-5 py-2 bg-[#12090b]/92 border border-[#7c5c3e]/85 shadow-[0_10px_28px_rgba(0,0,0,0.9)] flex items-center justify-between gap-4 shrink-0">
             <div>
               <div className="text-xs font-['Cinzel',_serif] font-bold uppercase tracking-[0.24em] text-[#e2be7d]">
                 ◆ {omen.headline} ◆
               </div>
-              <div className="text-sm text-[#e5d5bc] mt-1">{omen.detail}</div>
+              <div className="text-[13px] text-[#e5d5bc] mt-0.5">{omen.detail}</div>
             </div>
             <div className="shrink-0 text-right">
               <div className="text-[11px] uppercase tracking-[0.2em] text-[#9e8a74]">
@@ -1543,7 +1543,7 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
             </div>
           </div>
 
-          <div className="w-full max-w-6xl grid grid-cols-3 gap-4">
+          <div className="w-full max-w-7xl grid grid-cols-3 gap-3 my-auto">
             {rentalPool.map((card, idx) => {
               const chosenIdx = rentalSelected.indexOf(card);
               const isChosen = chosenIdx !== -1;
@@ -1569,7 +1569,7 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
                       setRentalSelected((prev) => [...prev, card]);
                     }
                   }}
-                  className={`p-4 border text-left transition-all cursor-pointer flex flex-col justify-between ${
+                  className={`p-3 border text-left transition-all cursor-pointer flex flex-col justify-between ${
                     isChosen
                       ? 'bg-[#281512] border-[#f4d78b] shadow-[0_0_20px_rgba(244,215,139,0.22)]'
                       : isLeg
@@ -1582,7 +1582,7 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
                       <img
                         src={getCardArtUrl(card)}
                         alt={card.name}
-                        className="w-16 h-16 object-contain [image-rendering:pixelated] shrink-0"
+                        className="w-14 h-14 object-contain [image-rendering:pixelated] shrink-0"
                       />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-1">
@@ -1619,7 +1619,7 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
                     </div>
 
                     {/* Passive Ability Plaque */}
-                    <div className="mt-2.5 px-2.5 py-1.5 bg-[#180e10] border border-[#543438]/80">
+                    <div className="mt-2 px-2.5 py-1 bg-[#180e10] border border-[#543438]/80">
                       <div className="text-[11px] font-bold uppercase tracking-wider text-[#f4d78b]">
                         ✦ Ability: {ability.name}
                       </div>
@@ -1630,25 +1630,25 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
                   </div>
 
                   {/* 4 Typed Moves Preview */}
-                  <div className="mt-2.5 pt-2 border-t border-[#361e20] grid grid-cols-2 gap-1.5">
+                  <div className="mt-2 pt-1.5 border-t border-[#361e20] grid grid-cols-2 gap-1.5">
                     {previewMoves.map((mv) => {
                       const mvBadge = TRIBE_BADGE_STYLE[mv.moveType];
                       const clsMeta = DAMAGE_CLASS_META[mv.damageClass];
                       return (
                         <div
                           key={mv.id}
-                          className="text-[10.5px] text-[#d8c7ae] truncate px-2 py-1 bg-[#0a0607]/85 border border-[#2a1719] flex items-center justify-between gap-1"
+                          className="text-[11px] font-medium text-[#e6d7c1] px-1.5 py-1 bg-[#0a0607]/85 border border-[#2a1719] flex items-center justify-between gap-1 min-w-0"
                         >
-                          <span className="truncate">{mv.name}</span>
+                          <span className="truncate" title={mv.name}>{mv.name}</span>
                           <div className="flex items-center gap-0.5 shrink-0">
-                            <span className={`px-1.5 border text-[9px] font-bold ${clsMeta.badgeCls}`}>
+                            <span className={`px-1 border text-[8.5px] font-bold tracking-tighter ${clsMeta.badgeCls}`}>
                               {mv.damageClass === 'PHYSICAL'
                                 ? 'PHYS'
                                 : mv.damageClass === 'SPECIAL'
                                   ? 'SPEC'
                                   : 'STAT'}
                             </span>
-                            <span className={`px-1.5 border text-[9px] ${mvBadge.pill}`}>
+                            <span className={`px-1 border text-[8.5px] tracking-tighter ${mvBadge.pill}`}>
                               {mvBadge.short.slice(0, 3)}
                             </span>
                           </div>
@@ -1665,7 +1665,7 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
             type="button"
             disabled={rentalSelected.length !== 3}
             onClick={confirmRentalSquad}
-            className="px-10 py-3.5 bg-gradient-to-b from-[#3b1517] to-[#1d090b] hover:from-[#4f1c1f] hover:to-[#290d10] disabled:opacity-35 border-2 border-[#c49a5c] font-['Cinzel',_serif] text-sm font-black uppercase tracking-[0.24em] text-[#fef0c7] cursor-pointer shadow-[0_8px_24px_rgba(0,0,0,0.9)]"
+            className="px-9 py-2.5 shrink-0 bg-gradient-to-b from-[#3b1517] to-[#1d090b] hover:from-[#4f1c1f] hover:to-[#290d10] disabled:opacity-35 border-2 border-[#c49a5c] font-['Cinzel',_serif] text-sm font-black uppercase tracking-[0.22em] text-[#fef0c7] cursor-pointer shadow-[0_8px_24px_rgba(0,0,0,0.9)]"
           >
             Enter Bout 1 With Selected Trio
           </button>

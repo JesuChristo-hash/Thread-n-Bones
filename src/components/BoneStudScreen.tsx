@@ -580,10 +580,10 @@ function OccultPokerCardView({
   const pips = card && card.rank >= 2 && card.rank <= 10 ? PIP_LAYOUTS[card.rank] : null;
   const dims =
     size === 'lg'
-      ? 'w-[clamp(108px,12.4vw,156px)] h-[clamp(154px,17.6vw,222px)]'
+      ? 'w-[130px] h-[184px]'
       : size === 'sm'
-        ? 'w-[clamp(68px,7.8vw,96px)] h-[clamp(98px,11.2vw,136px)]'
-        : 'w-[clamp(54px,6vw,74px)] h-[clamp(78px,8.6vw,106px)]';
+        ? 'w-[84px] h-[120px]'
+        : 'w-[66px] h-[94px]';
 
   return (
     <button
@@ -2984,9 +2984,9 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
 
           {/* BOTTOM: LEFT TELEMETRY FLANK + LARGE 5-CARD HAND + RIGHT ACTION FLANK */}
           {myState && (
-            <div className="relative z-10 w-full flex flex-col lg:flex-row items-center justify-center gap-3 xl:gap-5 px-2 lg:px-4 pb-1">
+            <div className="relative z-10 w-full flex flex-row items-center justify-between gap-3 px-5 pb-1.5">
               {/* LEFT FLANK: PLAYER STACK, DEALER BUTTON & LIVE HAND RANK */}
-              <div className="w-full lg:w-[220px] xl:w-[250px] shrink-0 flex flex-row lg:flex-col items-stretch justify-center gap-2">
+              <div className="w-[215px] shrink-0 flex flex-col items-stretch justify-center gap-2">
                 <div
                   className={`flex-1 px-3.5 py-2.5 bg-[#140c0b]/95 border-2 text-sm xl:text-base font-bold text-[#fef0c7] flex items-center justify-between gap-2 shadow-[0_8px_20px_rgba(0,0,0,0.85)] ${
                     winnerSeats.includes(mySeat) && (phase === 'SHOWDOWN' || phase === 'BUSTED')
@@ -3020,7 +3020,7 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
                     <span className="text-[10px] uppercase tracking-[0.2em] text-[#bfa992] lg:hidden">
                       Hand
                     </span>
-                    <span className="font-['Cinzel',_serif] text-sm xl:text-base font-black uppercase tracking-wider text-amber-300 text-center">
+                    <span className="font-['Cinzel',_serif] text-xs xl:text-base font-black uppercase tracking-wide xl:tracking-wider whitespace-nowrap text-amber-300 text-center">
                       {myEval.name}
                     </span>
                   </div>
@@ -3036,7 +3036,7 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
               </div>
 
               {/* CENTER: LOCAL 5-CARD HAND */}
-              <div className="flex items-center justify-center gap-2 sm:gap-3 shrink-0">
+              <div className="flex items-center justify-center gap-2 shrink-0">
                 {myState.hand.map((card, idx) => {
                   const isDiscarding = phase === 'DRAW' && selectedDiscards.includes(idx);
                   const isFlippingDown = flippingDownIndices.includes(idx);
@@ -3076,7 +3076,7 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
               </div>
 
               {/* RIGHT FLANK: ERGONOMIC 2-COLUMN ACTION DECK */}
-              <div className="w-full lg:w-[270px] xl:w-[310px] shrink-0 flex flex-col justify-center min-h-[48px]">
+              <div className="w-[275px] shrink-0 flex flex-col justify-center min-h-[48px]">
                 {(phase === 'BET_1' || phase === 'BET_2') &&
                   turnSeat === mySeat &&
                   !myState.folded &&
@@ -3086,12 +3086,12 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
                     const halfPotAmt = Math.max(10, Math.round(pot / 2 / 5) * 5);
                     const fullPotAmt = Math.max(20, Math.round(pot / 5) * 5);
                     return (
-                      <div className="grid grid-cols-3 lg:grid-cols-2 gap-2">
+                      <div className="grid grid-cols-2 gap-2">
                         {toCall === 0 ? (
                           <button
                             type="button"
                             onClick={() => handlePlayerBetAction('CHECK')}
-                            className="px-3 py-2.5 bg-[#191214] hover:bg-[#281d20] border-2 border-stone-400 font-['Cinzel',_serif] text-sm xl:text-base font-black uppercase tracking-wider text-stone-100 cursor-pointer"
+                            className="px-2 xl:px-3 py-2 xl:py-2.5 bg-[#191214] hover:bg-[#281d20] border-2 border-stone-400 font-['Cinzel',_serif] text-xs xl:text-base font-black uppercase tracking-wide xl:tracking-wider whitespace-nowrap text-stone-100 cursor-pointer"
                           >
                             Check
                           </button>
@@ -3099,7 +3099,7 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
                           <button
                             type="button"
                             onClick={() => handlePlayerBetAction('CALL')}
-                            className="px-3 py-2.5 bg-[#261611] hover:bg-[#382018] border-2 border-amber-400 font-['Cinzel',_serif] text-sm xl:text-base font-black uppercase tracking-wider text-amber-200 cursor-pointer"
+                            className="px-2 xl:px-3 py-2 xl:py-2.5 bg-[#261611] hover:bg-[#382018] border-2 border-amber-400 font-['Cinzel',_serif] text-xs xl:text-base font-black uppercase tracking-wide xl:tracking-wider whitespace-nowrap text-amber-200 cursor-pointer"
                           >
                             Call {Math.min(myState.chips, toCall)}
                           </button>
@@ -3109,7 +3109,7 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
                           <button
                             type="button"
                             onClick={() => handlePlayerBetAction('BET', 10)}
-                            className="px-3 py-2.5 bg-[#2e1113] hover:bg-[#44181b] border-2 border-[#c49a5c] font-['Cinzel',_serif] text-sm xl:text-base font-bold uppercase tracking-wider text-[#fef0c7] cursor-pointer"
+                            className="px-2 xl:px-3 py-2 xl:py-2.5 bg-[#2e1113] hover:bg-[#44181b] border-2 border-[#c49a5c] font-['Cinzel',_serif] text-xs xl:text-base font-bold uppercase tracking-wide xl:tracking-wider whitespace-nowrap text-[#fef0c7] cursor-pointer"
                           >
                             {toCall > 0 ? 'Raise +10' : 'Bet +10'}
                           </button>
@@ -3119,7 +3119,7 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
                           <button
                             type="button"
                             onClick={() => handlePlayerBetAction('BET', halfPotAmt)}
-                            className="px-3 py-2.5 bg-[#2e1113] hover:bg-[#44181b] border-2 border-[#c49a5c] font-['Cinzel',_serif] text-sm xl:text-base font-bold uppercase tracking-wider text-[#fef0c7] cursor-pointer"
+                            className="px-2 xl:px-3 py-2 xl:py-2.5 bg-[#2e1113] hover:bg-[#44181b] border-2 border-[#c49a5c] font-['Cinzel',_serif] text-xs xl:text-base font-bold uppercase tracking-wide xl:tracking-wider whitespace-nowrap text-[#fef0c7] cursor-pointer"
                           >
                             ½ Pot (+{halfPotAmt})
                           </button>
@@ -3129,7 +3129,7 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
                           <button
                             type="button"
                             onClick={() => handlePlayerBetAction('BET', fullPotAmt)}
-                            className="px-3 py-2.5 bg-[#361316] hover:bg-[#4d1b1f] border-2 border-amber-300 font-['Cinzel',_serif] text-sm xl:text-base font-bold uppercase tracking-wider text-amber-100 cursor-pointer"
+                            className="px-2 xl:px-3 py-2 xl:py-2.5 bg-[#361316] hover:bg-[#4d1b1f] border-2 border-amber-300 font-['Cinzel',_serif] text-xs xl:text-base font-bold uppercase tracking-wide xl:tracking-wider whitespace-nowrap text-amber-100 cursor-pointer"
                           >
                             Pot (+{fullPotAmt})
                           </button>
@@ -3139,7 +3139,7 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
                           <button
                             type="button"
                             onClick={() => handlePlayerBetAction('ALL_IN')}
-                            className="px-3 py-2.5 bg-gradient-to-b from-[#591519] to-[#2b090b] hover:from-[#731c21] hover:to-[#3b0d10] border-2 border-red-400 font-['Cinzel',_serif] text-sm xl:text-base font-black uppercase tracking-wider text-red-100 shadow-[0_0_14px_rgba(239,68,68,0.4)] cursor-pointer"
+                            className="px-3 py-2.5 bg-gradient-to-b from-[#591519] to-[#2b090b] hover:from-[#731c21] hover:to-[#3b0d10] border-2 border-red-400 font-['Cinzel',_serif] text-xs xl:text-base font-black uppercase tracking-wide xl:tracking-wider whitespace-nowrap text-red-100 shadow-[0_0_14px_rgba(239,68,68,0.4)] cursor-pointer"
                           >
                             All-In ({myState.chips})
                           </button>
@@ -3148,7 +3148,7 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
                         <button
                           type="button"
                           onClick={() => handlePlayerBetAction('FOLD')}
-                          className="px-3 py-2.5 bg-[#16090a] hover:bg-[#260e10] border-2 border-red-700 font-['Cinzel',_serif] text-sm xl:text-base font-bold uppercase tracking-wider text-red-300 cursor-pointer"
+                          className="px-2 xl:px-3 py-2 xl:py-2.5 bg-[#16090a] hover:bg-[#260e10] border-2 border-red-700 font-['Cinzel',_serif] text-xs xl:text-base font-bold uppercase tracking-wide xl:tracking-wider whitespace-nowrap text-red-300 cursor-pointer"
                         >
                           Fold
                         </button>
@@ -3228,7 +3228,7 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
                       <button
                         type="button"
                         onClick={returnToParlorLobby}
-                        className="px-3 py-2.5 bg-[#140d0e] hover:bg-[#221618] border-2 border-stone-500 font-['Cinzel',_serif] text-xs xl:text-sm font-bold uppercase tracking-wider text-stone-200 cursor-pointer"
+                        className="px-2 xl:px-3 py-2 xl:py-2.5 bg-[#140d0e] hover:bg-[#221618] border-2 border-stone-500 font-['Cinzel',_serif] text-xs xl:text-sm font-bold uppercase tracking-wider text-stone-200 cursor-pointer"
                       >
                         Lobby
                       </button>
