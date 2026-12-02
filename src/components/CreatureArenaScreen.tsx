@@ -2268,7 +2268,7 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
                       )}
                     </div>
 
-                    <div className="text-[11px] text-[#a8947c] leading-snug line-clamp-1 mt-1">
+                    <div className="text-[11px] text-[#a8947c] leading-snug line-clamp-2 mt-1">
                       {mv.desc}
                     </div>
                   </button>
