@@ -11224,7 +11224,17 @@ export default function App() {
       )}
 
       {screen === 'FIRST_PERSON_TEST' && (
-        <React.Suspense fallback={null}>
+        <div className="fixed inset-0 z-[50] bg-[#040305] overflow-hidden flex items-center justify-center">
+          <div
+            className="relative shrink-0 overflow-hidden"
+            style={{
+              width: 1280,
+              height: 720,
+              transform: `scale(${canvasScale})`,
+              transformOrigin: 'center center',
+            }}
+          >
+            <React.Suspense fallback={null}>
           <FirstPersonTestScreen
             mode={dungeonSession?.mode || 'SANDBOX'}
             bossKey={dungeonSession?.bossKey}
@@ -11275,6 +11285,8 @@ export default function App() {
             }}
           />
         </React.Suspense>
+          </div>
+        </div>
       )}
 
 

@@ -1304,7 +1304,7 @@ export default function FirstPersonTestScreen({
 
   return (
     <div
-      className="fixed inset-0 w-screen h-[100dvh] bg-[#070707] text-[#E3E3E3] font-mono select-none overflow-hidden touch-manipulation"
+      className="relative w-full h-full bg-[#070707] text-[#E3E3E3] font-mono select-none overflow-hidden touch-manipulation"
       data-bump={bumpFlash}
     >
       <canvas

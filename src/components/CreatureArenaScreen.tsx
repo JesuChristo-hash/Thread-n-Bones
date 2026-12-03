@@ -79,6 +79,18 @@ const TRIBE_BADGE_STYLE: Record<Tribe, { pill: string; short: string }> = {
   },
 };
 
+function resolveArenaTribe(card: CardDef): Tribe {
+  const raw = card?.class as Tribe | undefined;
+  return raw && raw in TRIBE_BADGE_STYLE ? raw : 'No Class';
+}
+
+function getTribeBadge(tribe: string | undefined): { pill: string; short: string } {
+  if (tribe && tribe in TRIBE_BADGE_STYLE) {
+    return getTribeBadge(tribe as Tribe);
+  }
+  return getTribeBadge('No Class');
+}
+
 function getMoveEffectiveness(
   moveType: Tribe,
   defenderTribe: Tribe
@@ -1130,7 +1142,7 @@ function computeLevel50Stats(card: CardDef, roundBonus = 0): {
 }
 
 function createCombatant(card: CardDef, side: 'P' | 'E', idx: number, roundBonus = 0): ArenaCombatant {
-  const tribe = (getCardTribeLabel(card) || 'No Class') as Tribe;
+  const tribe = resolveArenaTribe(card);
   const stats = computeLevel50Stats(card, roundBonus);
   const ability = resolvePassiveAbility(card, tribe);
   return {
@@ -1734,7 +1746,7 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
     }
 
     pushLog(
-      `${actor.name} used ${move.name} [${TRIBE_BADGE_STYLE[move.moveType].short}] → ${totalDamage} dmg${
+      `${actor.name} used ${move.name} [${getTribeBadge(move.moveType).short}] → ${totalDamage} dmg${
         typeMult !== 1 ? ` (${effLabel})` : ''
       }${extraNotes.length ? ` · ${extraNotes.join(', ')}` : ''}`
     );
@@ -2116,8 +2128,8 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
             {rentalPool.map((card, idx) => {
               const chosenIdx = rentalSelected.indexOf(card);
               const isChosen = chosenIdx !== -1;
-              const tribe = (getCardTribeLabel(card) || 'No Class') as Tribe;
-              const badge = TRIBE_BADGE_STYLE[tribe];
+              const tribe = resolveArenaTribe(card);
+              const badge = getTribeBadge(tribe);
               const stats = computeLevel50Stats(card);
               const ability = resolvePassiveAbility(card, tribe);
               const previewMoves = buildMovesForCard(card, tribe);
@@ -2201,7 +2213,7 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
                   {/* 4 Typed Moves Preview */}
                   <div className="mt-2 pt-1.5 border-t border-[#361e20] grid grid-cols-2 gap-1.5">
                     {previewMoves.map((mv) => {
-                      const mvBadge = TRIBE_BADGE_STYLE[mv.moveType];
+                      const mvBadge = getTribeBadge(mv.moveType);
                       const clsMeta = DAMAGE_CLASS_META[mv.damageClass];
                       return (
                         <div
@@ -2285,9 +2297,9 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
                   {/* Enemy Tribe Badge + Matchup Reference */}
                   <div className="mt-1 flex flex-wrap items-center justify-between gap-1.5">
                     <span
-                      className={`px-2.5 py-0.5 border text-xs font-bold uppercase tracking-wider ${TRIBE_BADGE_STYLE[eActive.tribe].pill}`}
+                      className={`px-2.5 py-0.5 border text-xs font-bold uppercase tracking-wider ${getTribeBadge(eActive.tribe).pill}`}
                     >
-                      {TRIBE_ICONS[eActive.tribe]} {TRIBE_BADGE_STYLE[eActive.tribe].short}
+                      {TRIBE_ICONS[eActive.tribe]} {getTribeBadge(eActive.tribe).short}
                     </span>
 
                     <div className="flex items-center gap-1.5 text-[11px]">
@@ -2681,9 +2693,9 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
                   {/* Player Tribe Badge + Matchup Reference */}
                   <div className="mt-1 flex flex-wrap items-center justify-between gap-1.5">
                     <span
-                      className={`px-2.5 py-0.5 border text-xs font-bold uppercase tracking-wider ${TRIBE_BADGE_STYLE[pActive.tribe].pill}`}
+                      className={`px-2.5 py-0.5 border text-xs font-bold uppercase tracking-wider ${getTribeBadge(pActive.tribe).pill}`}
                     >
-                      {TRIBE_ICONS[pActive.tribe]} {TRIBE_BADGE_STYLE[pActive.tribe].short}
+                      {TRIBE_ICONS[pActive.tribe]} {getTribeBadge(pActive.tribe).short}
                     </span>
 
                     <div className="flex items-center gap-1.5 text-[11px]">
@@ -2788,7 +2800,7 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
                   mv.power > 0 && eActive
                     ? getMoveEffectiveness(mv.moveType, eActive.tribe)
                     : { mult: 1.0, label: 'STATUS' };
-                const typeStyle = TRIBE_BADGE_STYLE[mv.moveType];
+                const typeStyle = getTribeBadge(mv.moveType);
                 const classMeta = DAMAGE_CLASS_META[mv.damageClass];
                 const isStab =
                   mv.moveType !== 'No Class' &&
@@ -2871,7 +2883,7 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
                 {playerSquad.map((c, idx) => {
                   const isCurrent = idx === playerIdx;
                   const isDead = c.hp <= 0;
-                  const bStyle = TRIBE_BADGE_STYLE[c.tribe];
+                  const bStyle = getTribeBadge(c.tribe);
                   return (
                     <button
                       key={c.uid}
@@ -2943,7 +2955,7 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
               <div className="space-y-2">
                 {playerSquad.map((unit, idx) => {
                   const selected = swapGiveIdx === idx;
-                  const badge = TRIBE_BADGE_STYLE[unit.tribe];
+                  const badge = getTribeBadge(unit.tribe);
                   return (
                     <button
                       key={unit.uid}
@@ -2996,7 +3008,7 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
               <div className="space-y-2">
                 {enemySquad.map((unit, idx) => {
                   const selected = swapTakeIdx === idx;
-                  const badge = TRIBE_BADGE_STYLE[unit.tribe];
+                  const badge = getTribeBadge(unit.tribe);
                   return (
                     <button
                       key={unit.uid}
