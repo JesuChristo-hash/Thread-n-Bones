@@ -1304,7 +1304,7 @@ export default function FirstPersonTestScreen({
 
   return (
     <div
-      className="relative w-full h-full bg-[#070707] text-[#E3E3E3] font-mono select-none overflow-hidden"
+      className="relative w-full h-full max-h-[100dvh] bg-[#070707] text-[#E3E3E3] font-mono select-none overflow-hidden touch-manipulation"
       data-bump={bumpFlash}
     >
       <canvas
@@ -1622,22 +1622,25 @@ export default function FirstPersonTestScreen({
       )}
 
       {/* Bottom Bar: Status Readout + Tactile Stone D-Pad */}
-      <div className="absolute bottom-4 inset-x-5 z-20 flex items-end justify-between pointer-events-none">
+      <div
+        className="absolute inset-x-3 sm:inset-x-5 z-20 flex items-end justify-between gap-2 sm:gap-4 pointer-events-none"
+        style={{ bottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}
+      >
         <div
-          className="px-3.5 py-2 bg-[#0a0a0a]/92 border text-[10.5px] uppercase tracking-[0.18em] text-[#d6d3d1]"
+          className="min-w-0 max-w-[54%] sm:max-w-[60%] px-2.5 py-1.5 sm:px-3.5 sm:py-2 bg-[#0a0a0a]/92 border text-[9px] sm:text-[10.5px] leading-snug uppercase tracking-[0.12em] sm:tracking-[0.18em] text-[#d6d3d1] break-words"
           style={{ borderColor: theme.accentSoft }}
         >
           {statusNote}
         </div>
 
         <div
-          className="grid grid-cols-3 gap-1.5 pointer-events-auto bg-[#0a0a0a]/92 p-2 border"
+          className="shrink-0 grid grid-cols-3 gap-1.5 sm:gap-1.5 pointer-events-auto bg-[#0a0a0a]/92 p-1.5 sm:p-2 border"
           style={{ borderColor: theme.accentSoft }}
         >
           <button
             type="button"
             onClick={() => turnBy(-1)}
-            className="w-10 h-9 bg-[#141414] hover:bg-[#242424] border border-[#5c5c5c] text-xs font-bold text-[#E3E3E3] cursor-pointer"
+            className="w-12 h-11 sm:w-11 sm:h-10 bg-[#141414] hover:bg-[#242424] active:bg-[#2e2e2e] border border-[#5c5c5c] text-xs font-bold text-[#E3E3E3] cursor-pointer touch-manipulation"
             title="Turn Left (A / Left)"
           >
             ↺ A
@@ -1645,7 +1648,7 @@ export default function FirstPersonTestScreen({
           <button
             type="button"
             onClick={() => moveRelative(1, 0)}
-            className="w-10 h-9 bg-[#141414] hover:bg-[#242424] border border-[#5c5c5c] text-xs font-bold text-[#E3E3E3] cursor-pointer"
+            className="w-12 h-11 sm:w-11 sm:h-10 bg-[#141414] hover:bg-[#242424] active:bg-[#2e2e2e] border border-[#5c5c5c] text-xs font-bold text-[#E3E3E3] cursor-pointer touch-manipulation"
             title="Step Forward (W / Up)"
           >
             ▲ W
@@ -1653,7 +1656,7 @@ export default function FirstPersonTestScreen({
           <button
             type="button"
             onClick={() => turnBy(1)}
-            className="w-10 h-9 bg-[#141414] hover:bg-[#242424] border border-[#5c5c5c] text-xs font-bold text-[#E3E3E3] cursor-pointer"
+            className="w-12 h-11 sm:w-11 sm:h-10 bg-[#141414] hover:bg-[#242424] active:bg-[#2e2e2e] border border-[#5c5c5c] text-xs font-bold text-[#E3E3E3] cursor-pointer touch-manipulation"
             title="Turn Right (D / Right)"
           >
             D ↻
@@ -1661,7 +1664,7 @@ export default function FirstPersonTestScreen({
           <button
             type="button"
             onClick={() => moveRelative(0, -1)}
-            className="w-10 h-9 bg-[#111111] hover:bg-[#202020] border border-[#303030] text-[11px] text-[#9a9a9a] hover:text-[#E3E3E3] cursor-pointer"
+            className="w-12 h-11 sm:w-11 sm:h-10 bg-[#111111] hover:bg-[#202020] active:bg-[#2a2a2a] border border-[#303030] text-[11px] text-[#9a9a9a] hover:text-[#E3E3E3] cursor-pointer touch-manipulation"
             title="Strafe Left (Q)"
           >
             ◀ Q
@@ -1669,7 +1672,7 @@ export default function FirstPersonTestScreen({
           <button
             type="button"
             onClick={() => moveRelative(-1, 0)}
-            className="w-10 h-9 bg-[#141414] hover:bg-[#242424] border border-[#5c5c5c] text-xs font-bold text-[#E3E3E3] cursor-pointer"
+            className="w-12 h-11 sm:w-11 sm:h-10 bg-[#141414] hover:bg-[#242424] active:bg-[#2e2e2e] border border-[#5c5c5c] text-xs font-bold text-[#E3E3E3] cursor-pointer touch-manipulation"
             title="Step Back (S / Down)"
           >
             ▼ S
@@ -1677,7 +1680,7 @@ export default function FirstPersonTestScreen({
           <button
             type="button"
             onClick={() => moveRelative(0, 1)}
-            className="w-10 h-9 bg-[#111111] hover:bg-[#202020] border border-[#303030] text-[11px] text-[#9a9a9a] hover:text-[#E3E3E3] cursor-pointer"
+            className="w-12 h-11 sm:w-11 sm:h-10 bg-[#111111] hover:bg-[#202020] active:bg-[#2a2a2a] border border-[#303030] text-[11px] text-[#9a9a9a] hover:text-[#E3E3E3] cursor-pointer touch-manipulation"
             title="Strafe Right (E)"
           >
             E ▶
