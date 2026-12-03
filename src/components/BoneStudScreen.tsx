@@ -1570,7 +1570,7 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
           new Set([
             ...(actor.revealedCardIndices || []).filter((idx) => !discardSet.has(idx)),
             ...(explicitRevealed || []).filter((idx) => !discardSet.has(idx)),
-            ...(cleanIdx.length === 4 || keptAceIndices.length > 0 ? keptAceIndices : []),
+            ...(cleanIdx.length === 4 ? keptAceIndices : []),
           ])
         );
 
@@ -1706,9 +1706,12 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
           });
         }
 
-        const keptAceIndices = nextBotToDraw.hand
-          .map((c, idx) => (!discards.includes(idx) && c && isAce(c.rank) ? idx : -1))
-          .filter((idx) => idx >= 0);
+        const keptAceIndices =
+          discards.length === 4
+            ? nextBotToDraw.hand
+                .map((c, idx) => (!discards.includes(idx) && c && isAce(c.rank) ? idx : -1))
+                .filter((idx) => idx >= 0)
+            : [];
 
         applyDraw(nextBotToDraw.seat, discards, keptAceIndices);
         if (mode === 'ONLINE') {
