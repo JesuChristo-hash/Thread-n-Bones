@@ -2024,9 +2024,10 @@ export default function App() {
     } else if (screen === 'CREATURE_ARENA') {
       if (
         ChiptuneAudio.currentTrack !== 'arena' &&
-        ChiptuneAudio.currentTrack !== 'arena-intermission'
+        ChiptuneAudio.currentTrack !== 'arena-bout' &&
+        ChiptuneAudio.currentTrack !== 'victory'
       ) {
-        ChiptuneAudio.playArenaIntermission?.(0.9);
+        ChiptuneAudio.playVictory?.(1.0);
       }
     } else if (screen === 'BONE_STUD') {
       if (ChiptuneAudio.currentTrack !== 'parlor') {

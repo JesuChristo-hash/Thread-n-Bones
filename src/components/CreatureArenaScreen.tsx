@@ -108,6 +108,7 @@ type AbilityId =
   | 'VENOMOUS_TOUCH'
   | 'BARBED_HIDE'
   | 'CHITIN_SHELL'
+  | 'SHELL_WARD'
   | 'BLOOD_FRENZY'
   | 'SANGUINE_FANG'
   | 'GALE_STRIDE'
@@ -115,7 +116,12 @@ type AbilityId =
   | 'UNDYING_TENACITY'
   | 'EVASIVE_INSTINCT'
   | 'ALPHA_PRESENCE'
+  | 'ARCANE_SURGE'
   | 'TWIN_FANG'
+  | 'KEEN_EYE'
+  | 'DEADEYE'
+  | 'TECHNICIAN'
+  | 'TOXIC_BOOST'
   | 'FERAL_GRIT';
 
 interface PassiveAbility {
@@ -125,11 +131,57 @@ interface PassiveAbility {
   desc: string;
 }
 
+const CREATURE_ABILITY_OVERRIDES: Record<string, PassiveAbility> = {
+  'Mantis':        { id: 'KEEN_EYE',     name: 'Razor Focus',       desc: '+1 critical hit stage on all attacks (25% base / 50% high-crit).' },
+  'Wolf':          { id: 'KEEN_EYE',     name: 'Predator Eye',      desc: '+1 critical hit stage on all attacks (25% base / 50% high-crit).' },
+  'Eagle':         { id: 'KEEN_EYE',     name: 'Hawk Sight',        desc: '+1 critical hit stage on all attacks (25% base / 50% high-crit).' },
+  'Reaper':        { id: 'DEADEYE',      name: 'Cruel Precision',   desc: 'Critical hits deal 2.0x damage instead of 1.5x.' },
+  'Great White':   { id: 'DEADEYE',      name: 'Apex Jaws',         desc: 'Critical hits deal 2.0x damage instead of 1.5x.' },
+  'Scorpion':      { id: 'TOXIC_BOOST',  name: 'Merciless Venom',   desc: '+30% damage & +1 crit stage against poisoned foes.' },
+  'Adder':         { id: 'TOXIC_BOOST',  name: 'Merciless Venom',   desc: '+30% damage & +1 crit stage against poisoned foes.' },
+  'Rattler':       { id: 'DEADEYE',      name: 'Viper Strike',      desc: 'Critical hits deal 2.0x damage instead of 1.5x.' },
+  'Mud Turtle':    { id: 'SHELL_WARD',   name: 'Aegis Shell',       desc: 'Immune to critical hits; reduces incoming damage by 15%.' },
+  'River Snapper': { id: 'SHELL_WARD',   name: 'Aegis Shell',       desc: 'Immune to critical hits; reduces incoming damage by 15%.' },
+  'Armadillo':     { id: 'SHELL_WARD',   name: 'Iron Carapace',     desc: 'Immune to critical hits; reduces incoming damage by 15%.' },
+  'Rhino':         { id: 'SHELL_WARD',   name: 'Aegis Hide',        desc: 'Immune to critical hits; reduces incoming damage by 15%.' },
+  'Red Colossus':  { id: 'SHELL_WARD',   name: 'Monolith Ward',     desc: 'Immune to critical hits; reduces incoming damage by 15%.' },
+  'Stoat':         { id: 'TECHNICIAN',   name: 'Ruthless Craft',    desc: 'Boosts moves with 60 BP or less (incl. multi-hit & priority) by +35%.' },
+  'Porcupine':     { id: 'TECHNICIAN',   name: 'Quill Mastery',     desc: 'Boosts moves with 60 BP or less (incl. multi-hit & priority) by +35%.' },
+  'Sparrow':       { id: 'TECHNICIAN',   name: 'Darting Craft',     desc: 'Boosts moves with 60 BP or less (incl. multi-hit & priority) by +35%.' },
+  'Cat':           { id: 'TECHNICIAN',   name: 'Deft Claws',        desc: 'Boosts moves with 60 BP or less (incl. multi-hit & priority) by +35%.' },
+  'Ant Queen':     { id: 'TECHNICIAN',   name: 'Swarm Tactics',     desc: 'Boosts moves with 60 BP or less (incl. multi-hit & priority) by +35%.' },
+  'Anubis':        { id: 'ARCANE_SURGE', name: 'Occult Resonance',  desc: 'Raises Sp.ATK (+1 stage) upon entering the pit.' },
+  'Ghast':         { id: 'ARCANE_SURGE', name: 'Spectral Surge',    desc: 'Raises Sp.ATK (+1 stage) upon entering the pit.' },
+  'Geist':         { id: 'ARCANE_SURGE', name: 'Haunting Presence', desc: 'Raises Sp.ATK (+1 stage) upon entering the pit.' },
+  'Kraken':        { id: 'ARCANE_SURGE', name: 'Abyssal Tide',      desc: 'Raises Sp.ATK (+1 stage) upon entering the pit.' },
+  'Swan':          { id: 'ARCANE_SURGE', name: 'Graceful Resonance',desc: 'Raises Sp.ATK (+1 stage) upon entering the pit.' },
+};
+
 function resolvePassiveAbility(card: CardDef, tribe: Tribe): PassiveAbility {
+  if (CREATURE_ABILITY_OVERRIDES[card.name]) {
+    return CREATURE_ABILITY_OVERRIDES[card.name];
+  }
   const sigils = Array.isArray(card.sigils) ? card.sigils.filter(Boolean) : [];
-  const primary = sigils[0];
+  const matchSigil = (list: string[]) => sigils.find((s) => list.includes(s));
+
+  const primary =
+    matchSigil([
+      'Sniper', 'Touch of Death', 'Sharp Quills', 'Made of Stone', 'Armored',
+      'Bloodlust', 'Corpse Eater', 'Leech', 'Airborne', 'Sprinter',
+      'Stinky', 'Shadow', 'Tidal Lock', 'Unkillable', 'Many Lives',
+      'Mighty Leap', 'Burrower', 'Guardian', 'Leader', 'Pack-Animal', 'Rampager',
+      'Double Strike', 'Bifurcated Strike', 'Trifurcated Strike',
+      'Bone Digger', 'Hoarder', 'Ant Spawner', 'Fledgling',
+    ]) || sigils[0];
 
   switch (primary) {
+    case 'Sniper':
+      return {
+        id: 'DEADEYE',
+        name: 'Cruel Precision',
+        sigilSource: primary,
+        desc: 'Critical hits deal 2.0x damage instead of 1.5x.',
+      };
     case 'Touch of Death':
       return {
         id: 'VENOMOUS_TOUCH',
@@ -144,11 +196,17 @@ function resolvePassiveAbility(card: CardDef, tribe: Tribe): PassiveAbility {
         sigilSource: primary,
         desc: 'Reflects 25% of incoming direct attack damage.',
       };
-    case 'Armored':
     case 'Made of Stone':
       return {
+        id: 'SHELL_WARD',
+        name: 'Stone Aegis',
+        sigilSource: primary,
+        desc: 'Immune to critical hits; reduces incoming damage by 15%.',
+      };
+    case 'Armored':
+      return {
         id: 'CHITIN_SHELL',
-        name: primary === 'Made of Stone' ? 'Stone Carapace' : 'Chitin Armor',
+        name: 'Chitin Armor',
         sigilSource: primary,
         desc: 'Reduces incoming direct attack damage by 25%.',
       };
@@ -166,6 +224,29 @@ function resolvePassiveAbility(card: CardDef, tribe: Tribe): PassiveAbility {
         name: 'Sanguine Fang',
         sigilSource: primary,
         desc: 'Drains 25% of damage dealt as HP on every hit.',
+      };
+    case 'Bone Digger':
+    case 'Hoarder':
+      return {
+        id: 'ARCANE_SURGE',
+        name: 'Occult Resonance',
+        sigilSource: primary,
+        desc: 'Raises Sp.ATK (+1 stage) upon entering the pit.',
+      };
+    case 'Ant Spawner':
+    case 'Double Strike':
+      return {
+        id: 'TECHNICIAN',
+        name: 'Ruthless Craft',
+        sigilSource: primary,
+        desc: 'Boosts moves with 60 BP or less (incl. multi-hit & priority) by +35%.',
+      };
+    case 'Fledgling':
+      return {
+        id: 'KEEN_EYE',
+        name: 'Razor Focus',
+        sigilSource: primary,
+        desc: '+1 critical hit stage on all attacks (25% base / 50% high-crit).',
       };
     case 'Airborne':
     case 'Sprinter':
@@ -210,7 +291,6 @@ function resolvePassiveAbility(card: CardDef, tribe: Tribe): PassiveAbility {
         sigilSource: primary,
         desc: 'Raises ATK (+1 stage) upon entering the pit.',
       };
-    case 'Double Strike':
     case 'Bifurcated Strike':
     case 'Trifurcated Strike':
       return {
@@ -228,28 +308,28 @@ function resolvePassiveAbility(card: CardDef, tribe: Tribe): PassiveAbility {
           desc: 'Raises ATK (+1 stage) upon entering the pit.',
         },
         Vermin: {
-          id: 'GALE_STRIDE',
-          name: 'Skitter Reflex',
+          id: 'TECHNICIAN',
+          name: 'Skitter Craft',
           sigilSource: primary,
-          desc: 'Boosts effective Speed by +30% in turn-order checks.',
+          desc: 'Boosts moves with 60 BP or less (incl. multi-hit & priority) by +35%.',
         },
         Insect: {
-          id: 'CHITIN_SHELL',
-          name: 'Exoskeleton',
+          id: 'SHELL_WARD',
+          name: 'Chitin Ward',
           sigilSource: primary,
-          desc: 'Reduces incoming direct attack damage by 25%.',
+          desc: 'Immune to critical hits; reduces incoming damage by 15%.',
         },
         Avian: {
-          id: 'GALE_STRIDE',
-          name: 'Tailwind',
+          id: 'KEEN_EYE',
+          name: 'Raptor Eye',
           sigilSource: primary,
-          desc: 'Boosts effective Speed by +30% in turn-order checks.',
+          desc: '+1 critical hit stage on all attacks (25% base / 50% high-crit).',
         },
         Reptile: {
-          id: 'BARBED_HIDE',
-          name: 'Rough Scales',
+          id: 'TOXIC_BOOST',
+          name: 'Cold-Blooded',
           sigilSource: primary,
-          desc: 'Reflects 25% of incoming direct attack damage.',
+          desc: '+30% damage & +1 crit stage against poisoned foes.',
         },
         Hooved: {
           id: 'EVASIVE_INSTINCT',
@@ -258,16 +338,16 @@ function resolvePassiveAbility(card: CardDef, tribe: Tribe): PassiveAbility {
           desc: 'Raises DEF (+1 stage) upon entering the pit.',
         },
         'ALL Classes': {
-          id: 'TWIN_FANG',
+          id: 'ARCANE_SURGE',
           name: 'Eldritch Surge',
           sigilSource: primary,
-          desc: 'Boosts power of all direct attacks by +20%.',
+          desc: 'Raises Sp.ATK (+1 stage) upon entering the pit.',
         },
         'No Class': {
           id: 'FERAL_GRIT',
           name: 'Feral Grit',
           sigilSource: primary,
-          desc: 'Hardened survivor; gains +10% damage below half HP.',
+          desc: 'Hardened survivor; gains +15% damage below half HP.',
         },
       };
       return tribeDefaults[tribe];
@@ -311,26 +391,50 @@ interface ArenaMove {
   power: number; // Level 50 Pokémon Base Power (0 for pure status)
   hits: number;
   priority: boolean;
+  critStage?: number;
   desc: string;
+  fx?: MoveFx;
 }
 
 // Card text is built from the same fields combat reads, so it cannot drift from the real effects.
+function fxText(fx: MoveFx): string[] {
+  const out: string[] = [];
+  const side = (s: StageFx | undefined, who: string) => {
+    if (!s) return;
+    for (const [k, , label] of STAGE_KEYS) {
+      const v = s[k];
+      if (v) out.push(who + ' ' + label + ' ' + (v > 0 ? '+' : '') + v);
+    }
+  };
+  side(fx.self, 'own');
+  side(fx.foe, 'foe');
+  if (fx.heal) out.push('heals ' + Math.round(fx.heal * 100) + '% Max HP');
+  if (fx.poison) out.push('poisons');
+  if (fx.recoil) out.push(Math.round(fx.recoil * 100) + '% recoil');
+  return out;
+}
+
 function describeMove(mv: ArenaMove): string {
   const parts: string[] = [];
   if (mv.power > 0) {
     const bp = mv.hits > 1 ? mv.power + ' BP x' + mv.hits : mv.power + ' BP';
     parts.push(bp + (mv.damageClass === 'SPECIAL' ? ' Special (Sp.A vs Sp.D)' : ' Physical (ATK vs DEF)'));
   }
+  if (mv.critStage && mv.critStage > 0) parts.push('high crit rate (25%)');
   if (mv.category === 'DRAIN') parts.push('heals 35% of damage');
-  if (mv.category === 'BUFF') {
-    if (mv.id === 'mv-canine-util') parts.push('raises own ATK and SPD by 1');
-    else if (mv.id === 'mv-hooved-util') parts.push('raises own ATK and DEF by 1');
-    else parts.push('raises own DEF and Sp.DEF by 1, heals 25% Max HP');
-  }
-  if (mv.category === 'DEBUFF') {
-    if (mv.id === 'mv-vermin-util') parts.push('lowers foe DEF by 1');
-    else if (mv.id === 'mv-all-util') parts.push('lowers foe Sp.A by 1');
-    else parts.push('lowers foe ATK by 1');
+  if (mv.fx) {
+    parts.push(...fxText(mv.fx));
+  } else {
+    if (mv.category === 'BUFF') {
+      if (mv.id === 'mv-canine-util') parts.push('raises own ATK and SPD by 1');
+      else if (mv.id === 'mv-hooved-util') parts.push('raises own ATK and DEF by 1');
+      else parts.push('raises own DEF and Sp.D by 1, heals 15% Max HP');
+    }
+    if (mv.category === 'DEBUFF') {
+      if (mv.id === 'mv-vermin-util') parts.push('lowers foe DEF by 1');
+      else if (mv.id === 'mv-all-util') parts.push('lowers foe Sp.A by 1');
+      else parts.push('lowers foe ATK by 1');
+    }
   }
   if (mv.priority) parts.push('priority');
   const text = parts.join(', ');
@@ -457,10 +561,11 @@ const TRIBE_MOVES: Record<
       moveType: 'Insect',
       category: 'STRIKE',
       damageClass: 'PHYSICAL',
-      power: 75,
+      power: 70,
       hits: 1,
       priority: false,
-      desc: '75 BP Insect slash. Shreds Avian wings.',
+      critStage: 1,
+      desc: '70 BP high-crit Insect slash. Shreds Avian wings.',
     },
     heavy: {
       id: 'mv-insect-heavy',
@@ -492,10 +597,11 @@ const TRIBE_MOVES: Record<
       moveType: 'Avian',
       category: 'STRIKE',
       damageClass: 'PHYSICAL',
-      power: 75,
+      power: 70,
       hits: 1,
       priority: false,
-      desc: '75 BP Avian stoop. Strikes Reptile scales cleanly.',
+      critStage: 1,
+      desc: '70 BP high-crit Avian stoop. Strikes Reptile scales cleanly.',
     },
     heavy: {
       id: 'mv-avian-heavy',
@@ -632,10 +738,11 @@ const TRIBE_MOVES: Record<
       moveType: 'No Class',
       category: 'STRIKE',
       damageClass: 'PHYSICAL',
-      power: 80,
+      power: 70,
       hits: 1,
       priority: false,
-      desc: '80 BP Neutral slash. Unresisted across the wheel.',
+      critStage: 1,
+      desc: '70 BP high-crit Neutral slash. Unresisted across the wheel.',
     },
     heavy: {
       id: 'mv-none-heavy',
@@ -662,7 +769,241 @@ const TRIBE_MOVES: Record<
   },
 };
 
+// ---- Creature kits: data-driven moves with secondary effects ----
+type StageFx = { atk?: number; def?: number; spAtk?: number; spDef?: number; spd?: number };
+interface MoveFx { self?: StageFx; foe?: StageFx; heal?: number; poison?: boolean; recoil?: number }
+
+const STAGE_KEYS: [keyof StageFx, string, string][] = [
+  ['atk', 'atkStage', 'ATK'],
+  ['def', 'defStage', 'DEF'],
+  ['spAtk', 'spAtkStage', 'Sp.A'],
+  ['spDef', 'spDefStage', 'Sp.D'],
+  ['spd', 'spdStage', 'SPD'],
+];
+
+function applyMoveFx(fx: MoveFx, actor: ArenaCombatant, target: ArenaCombatant, dealt: number): string[] {
+  const notes: string[] = [];
+  const bump = (unit: ArenaCombatant, s: StageFx | undefined, who: string) => {
+    if (!s) return;
+    for (const [k, field, label] of STAGE_KEYS) {
+      const v = s[k];
+      if (!v) continue;
+      const cur = (unit as any)[field] as number;
+      (unit as any)[field] = Math.max(-6, Math.min(6, cur + v));
+      notes.push(who + ' ' + label + ' ' + (v > 0 ? '+' : '') + v);
+    }
+  };
+  bump(actor, fx.self, 'own');
+  if (target.hp > 0) bump(target, fx.foe, 'foe');
+  if (fx.heal) {
+    const amt = Math.max(8, Math.round(actor.maxHp * fx.heal));
+    actor.hp = Math.min(actor.maxHp, actor.hp + amt);
+    notes.push('+' + amt + ' HP');
+  }
+  if (fx.poison && target.hp > 0 && target.poisonTurns === 0) {
+    target.poisonTurns = 3;
+    notes.push('Venom!');
+  }
+  if (fx.recoil && dealt > 0) {
+    const r = Math.max(2, Math.round(dealt * fx.recoil));
+    actor.hp = Math.max(0, actor.hp - r);
+    notes.push('recoil -' + r);
+  }
+  return notes;
+}
+
+const PHY: DamageClass = 'PHYSICAL';
+const SPE: DamageClass = 'SPECIAL';
+
+function strike(id: string, name: string, moveType: Tribe, damageClass: DamageClass, power: number, hits = 1, extra: Partial<ArenaMove> = {}): ArenaMove {
+  return { id: 'mv-x-' + id, name, moveType, category: hits > 1 ? 'MULTI' : 'STRIKE', damageClass, power, hits, priority: false, desc: '', ...extra };
+}
+function status(id: string, name: string, moveType: Tribe, fx: MoveFx): ArenaMove {
+  return { id: 'mv-x-' + id, name, moveType, category: 'BUFF', damageClass: 'STATUS', power: 0, hits: 0, priority: false, desc: '', fx };
+}
+
+const MOVE_LIB: Record<string, ArenaMove> = {
+  twinBite: strike('twin-bite', 'Twin Bite', 'Canine', PHY, 40, 2),
+  hamstring: strike('hamstring', 'Hamstring', 'Canine', PHY, 60, 1, { critStage: 1, fx: { foe: { spd: -1 } } }),
+  savage: strike('savage', 'Savage Lunge', 'Canine', PHY, 90, 1, { fx: { recoil: 0.12 } }),
+  howl: status('howl', 'Rallying Howl', 'Canine', { self: { atk: 1 } }),
+  gnaw: strike('gnaw', 'Gnaw', 'Vermin', PHY, 55, 1, { fx: { foe: { def: -1 } } }),
+  scurry: status('scurry', 'Scurry', 'Vermin', { self: { spd: 2 } }),
+  quills: strike('quills', 'Quill Flurry', 'Vermin', PHY, 22, 4),
+  musk: strike('musk', 'Noxious Musk', 'Vermin', SPE, 45, 1, { fx: { foe: { atk: -1, spAtk: -1 } } }),
+  sting: strike('sting', 'Venom Sting', 'Insect', PHY, 55, 1, { critStage: 1, fx: { poison: true } }),
+  carapace: status('carapace', 'Harden Carapace', 'Insect', { self: { def: 2 } }),
+  swarm: strike('swarm', 'Swarm Strike', 'Insect', PHY, 22, 4),
+  silk: strike('silk', 'Silk Snare', 'Insect', SPE, 40, 1, { fx: { foe: { spd: -2 } } }),
+  gale: strike('gale', 'Wing Gale', 'Avian', SPE, 70, 1, { critStage: 1 }),
+  dive: strike('dive', 'Rending Dive', 'Avian', PHY, 90, 1, { fx: { recoil: 0.12 } }),
+  talons: strike('talons', 'Swift Talons', 'Avian', PHY, 45, 1, { priority: true, critStage: 1 }),
+  feather: status('feather', 'Feather Dance', 'Avian', { foe: { atk: -2 } }),
+  toxfang: strike('toxfang', 'Toxic Fang', 'Reptile', PHY, 60, 1, { critStage: 1, fx: { poison: true } }),
+  shell: status('shell', 'Shell Retreat', 'Reptile', { self: { def: 1, spDef: 1 } }),
+  lash: strike('lash', 'Tail Lash', 'Reptile', PHY, 55, 1, { critStage: 1, fx: { foe: { def: -1 } } }),
+  bask: status('bask', 'Bask', 'Reptile', { heal: 0.2, self: { spd: -1 } }),
+  gore: strike('gore', 'Gore', 'Hooved', PHY, 75, 1, { critStage: 1 }),
+  trample: strike('trample', 'Trample Rush', 'Hooved', PHY, 95, 1, { fx: { recoil: 0.15 } }),
+  bellow: status('bellow', 'Bellow', 'Hooved', { self: { atk: 2, def: -1 } }),
+  headbutt: strike('headbutt', 'Skull Bash', 'Hooved', PHY, 60, 1, { fx: { foe: { spd: -1 } } }),
+  crush: strike('crush', 'Crushing Blow', 'No Class', PHY, 85),
+  surge: strike('surge', 'Tidal Surge', 'No Class', SPE, 80),
+  soul: strike('soul', 'Soul Drain', 'No Class', SPE, 65, 1, { category: 'DRAIN' }),
+  wail: strike('wail', 'Dread Wail', 'No Class', SPE, 60, 1, { critStage: 1, fx: { foe: { spDef: -1 } } }),
+  bonecrunch: strike('bonecrunch', 'Bone Crunch', 'No Class', PHY, 70, 1, { critStage: 1, fx: { foe: { def: -1 } } }),
+  fortify: status('fortify', 'Fortify', 'No Class', { self: { def: 1, spDef: 1 } }),
+  jab: strike('jab', 'Quick Lunge', 'No Class', PHY, 50, 1, { priority: true }),
+};
+
+const CREATURE_KITS: Record<string, string[]> = {
+  'Wolf': ['stab', 'twinBite', 'hamstring', 'cov'],
+  'Wolf Cub': ['twinBite', 'hamstring', 'howl', 'jab'],
+  'Dire Wolf': ['stab', 'savage', 'twinBite', 'howl'],
+  'Dire Wolf Pup': ['twinBite', 'hamstring', 'jab', 'howl'],
+  'Bloodhound': ['stab', 'hamstring', 'fortify', 'cov'],
+  'Coyote': ['stab', 'twinBite', 'hamstring', 'howl'],
+  'Alpha': ['stab', 'howl', 'savage', 'cov'],
+  'Jackal': ['stab', 'twinBite', 'hamstring', 'soul'],
+  'Hyena': ['savage', 'twinBite', 'hamstring', 'cov'],
+  'Red Hound': ['stab', 'savage', 'hamstring', 'cov'],
+  'Red Behemoth': ['savage', 'crush', 'bonecrunch', 'fortify'],
+  'Red Colossus': ['savage', 'crush', 'soul', 'fortify'],
+  'The Daus': ['stab', 'wail', 'hamstring', 'cov'],
+  'Stoat': ['stab', 'gnaw', 'scurry', 'cov'],
+  'Porcupine': ['quills', 'gnaw', 'fortify', 'musk'],
+  'Skunk': ['musk', 'gnaw', 'scurry', 'jab'],
+  'Mole': ['gnaw', 'bonecrunch', 'fortify', 'cov'],
+  'Armadillo': ['quills', 'bonecrunch', 'fortify', 'gnaw'],
+  'Wolverine': ['stab', 'gnaw', 'twinBite', 'scurry'],
+  'Mantis': ['swarm', 'stab', 'silk', 'carapace'],
+  'Scorpion': ['sting', 'stab', 'carapace', 'cov'],
+  'Ant Queen': ['swarm', 'silk', 'carapace', 'jab'],
+  'Cockroach': ['stab', 'carapace', 'sting', 'scurry'],
+  'Raven': ['stab', 'gale', 'feather', 'talons'],
+  'Eagle': ['dive', 'talons', 'gale', 'feather'],
+  'Sparrow': ['talons', 'gale', 'feather', 'jab'],
+  'Turkey Vulture': ['dive', 'stab', 'wail', 'feather'],
+  'Reaper': ['dive', 'wail', 'soul', 'talons'],
+  'Lammergeier': ['gale', 'talons', 'dive', 'feather'],
+  'Swan': ['gale', 'talons', 'surge', 'feather'],
+  'Magpie': ['talons', 'gale', 'feather', 'jab'],
+  'Adder': ['toxfang', 'stab', 'lash', 'shell'],
+  'Rattler': ['toxfang', 'stab', 'lash', 'bask'],
+  'Bullfrog': ['stab', 'lash', 'shell', 'bask'],
+  'Mud Turtle': ['shell', 'lash', 'bonecrunch', 'bask'],
+  'River Snapper': ['stab', 'shell', 'bonecrunch', 'bask'],
+  'Ouroboros': ['toxfang', 'heavy', 'bask', 'shell'],
+  'Wild Bull': ['gore', 'trample', 'bellow', 'headbutt'],
+  'Elk': ['stab', 'headbutt', 'trample', 'cov'],
+  'Moose Buck': ['gore', 'trample', 'bonecrunch', 'bellow'],
+  'Rhino': ['gore', 'trample', 'fortify', 'headbutt'],
+  'Stallion': ['stab', 'headbutt', 'trample', 'bellow'],
+  'Gnu': ['gore', 'headbutt', 'bellow', 'cov'],
+  'Dromedary': ['stab', 'headbutt', 'bask', 'cov'],
+  'Grizzly': ['crush', 'bonecrunch', 'bellow', 'jab'],
+  'Elephant': ['crush', 'trample', 'fortify', 'bonecrunch'],
+  'Great White': ['crush', 'surge', 'bonecrunch', 'jab'],
+  'Killer Whale': ['surge', 'crush', 'wail', 'jab'],
+  'Kraken': ['surge', 'wail', 'crush', 'soul'],
+  'Maritimus': ['surge', 'crush', 'bonecrunch', 'jab'],
+  'Geist': ['wail', 'soul', 'fortify', 'jab'],
+  'Ghast': ['wail', 'soul', 'gale', 'fortify'],
+  'Anubis': ['wail', 'soul', 'bonecrunch', 'fortify'],
+  'Cat': ['jab', 'twinBite', 'scurry', 'fortify'],
+};
+
+const TRIBE_POOL: Record<string, string[]> = {
+  Canine: ['twinBite', 'hamstring', 'savage', 'howl'],
+  Vermin: ['gnaw', 'scurry', 'quills', 'musk'],
+  Insect: ['sting', 'carapace', 'swarm', 'silk'],
+  Avian: ['gale', 'dive', 'talons', 'feather'],
+  Reptile: ['toxfang', 'shell', 'lash', 'bask'],
+  Hooved: ['gore', 'trample', 'headbutt', 'bellow'],
+};
+const GENERIC_POOL = ['crush', 'surge', 'soul', 'wail', 'bonecrunch', 'fortify'];
+const SIGIL_MOVE: Record<string, string> = {
+  'Airborne': 'gale', 'Touch of Death': 'toxfang', 'Sharp Quills': 'quills', 'Armored': 'fortify',
+  'Made of Stone': 'fortify', 'Double Strike': 'twinBite', 'Bifurcated Strike': 'twinBite',
+  'Trifurcated Strike': 'twinBite', 'Leech': 'soul', 'Bloodlust': 'savage', 'Sprinter': 'headbutt',
+};
+
+function fallbackKit(card: CardDef, tribe: Tribe): string[] {
+  const pool = TRIBE_POOL[tribe] || GENERIC_POOL;
+  let h = 0;
+  for (const ch of card.name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const ai = h % pool.length;
+  const bi = (ai + 1 + ((h >>> 3) % (pool.length - 1))) % pool.length;
+  const sigils = Array.isArray(card.sigils) ? card.sigils : [];
+  const sigKey = sigils.find((sg) => SIGIL_MOVE[sg]);
+  return ['stab', pool[ai], sigKey ? SIGIL_MOVE[sigKey] : pool[bi], 'cov'];
+}
+
+const CREATURE_STAT_BIAS: Record<string, { hp?: number; atk?: number; def?: number; spAtk?: number; spDef?: number; spd?: number }> = {
+  'Rhino': { def: 34, spDef: -10, spd: -24 },
+  'Elephant': { hp: 30, atk: 14, def: 16, spd: -30 },
+  'Grizzly': { hp: 16, atk: 14, spd: -12 },
+  'Mole': { def: 22, atk: -10, spd: -20 },
+  'Armadillo': { def: 34, spAtk: -14, spd: -24 },
+  'Mud Turtle': { def: 30, spDef: 12, spd: -34 },
+  'River Snapper': { hp: 10, def: 24, spd: -30 },
+  'Tortoise Shell': { def: 28, spd: -30 },
+  'Sparrow': { hp: -14, def: -14, spd: 30 },
+  'Raven': { spAtk: 10, spd: 22 },
+  'Eagle': { atk: 14, def: -10, spd: 26 },
+  'Swan': { atk: -10, spDef: 14, spd: 14 },
+  'Bat': { def: -18, spd: 28 },
+  'Flying Ant': { def: -14, spd: 16 },
+  'Bee': { def: -14, spd: 16 },
+  'Stoat': { atk: 6, spd: 18 },
+  'Wolf': { atk: 12, def: -10, spd: 16 },
+  'Dire Wolf': { hp: 12, atk: 10 },
+  'Wolf Cub': { hp: -10, spd: 10 },
+  'Coyote': { spd: 14 },
+  'Hyena': { atk: 14, spDef: -12 },
+  'Elk': { hp: 8, spd: 18 },
+  'Stallion': { atk: 10, spd: 26 },
+  'Moose Buck': { hp: 24, atk: 12, spd: -18 },
+  'Wild Bull': { atk: 18, def: -8, spd: 4 },
+  'Gnu': { hp: 14, def: 6 },
+  'Great White': { atk: 22, def: -18, spd: 14 },
+  'Killer Whale': { hp: 10, atk: 16, spd: 10 },
+  'Kraken': { atk: 10, def: -14, spAtk: 20 },
+  'Porcupine': { def: 20, spd: -14 },
+  'Skunk': { atk: -10, spAtk: 14, spDef: 14 },
+  'Scorpion': { atk: 14, def: 10, spd: 6 },
+  'Adder': { hp: -18, atk: 18, def: -14, spd: 20 },
+  'Cockroach': { hp: 8, atk: -14, def: 18, spDef: 18 },
+  'Ghast': { def: -10, spAtk: 20, spDef: 20 },
+  'Geist': { hp: 12, atk: -20, spDef: 24 },
+  'Anubis': { spAtk: 18, spDef: 18, spd: -8 },
+  'Reaper': { hp: -26, atk: 22, def: -22, spd: 22 },
+  'Capybara': { hp: 24, atk: -24, def: 8 },
+  'Cat': { spDef: 10, spd: 16 },
+  'Mantis': { hp: -24, atk: 16, def: -12, spd: 16 },
+  'Red Colossus': { hp: 12, def: 18, spd: -22 },
+  'Ant Queen': { hp: 12, atk: -20, spDef: 12 },
+  'Hodag': { atk: 8, def: 14, spd: -12 },
+};
+
 function buildMovesForCard(card: CardDef, tribe: Tribe): ArenaMove[] {
+  const base = buildMovesLegacy(card, tribe);
+  const tok = (t: string): ArenaMove | undefined =>
+    t === 'stab' ? base[0] : t === 'heavy' ? base[1] : t === 'cov' ? base[2] : t === 'util' ? base[3] : MOVE_LIB[t];
+  const names = CREATURE_KITS[card.name] || fallbackKit(card, tribe);
+  const out: ArenaMove[] = [];
+  for (const n of names) {
+    const m = tok(n);
+    if (m && !out.some((o) => o.id === m.id)) out.push(m);
+  }
+  for (const m of base) {
+    if (out.length >= 4) break;
+    if (!out.some((o) => o.id === m.id)) out.push(m);
+  }
+  return out.slice(0, 4);
+}
+
+function buildMovesLegacy(card: CardDef, tribe: Tribe): ArenaMove[] {
   const kit = TRIBE_MOVES[tribe] || TRIBE_MOVES['No Class'];
   // Give each creature 1 coverage move from the Tribe it beats for strategic depth
   const preyTribe = TRIBE_BEATS[tribe];
@@ -731,7 +1072,8 @@ interface ArenaCombatant {
 function initMovePp(moves: ArenaMove[]): Record<string, number> {
   const pp: Record<string, number> = {};
   for (const m of moves) {
-    pp[m.id] = m.power <= 0 ? 10 : m.power <= 60 ? 20 : 12;
+    const healer = (m.fx && m.fx.heal) || m.id === 'mv-insect-util' || m.id === 'mv-reptile-util' || m.id === 'mv-none-util';
+    pp[m.id] = m.category === 'BUFF' ? (healer ? 3 : 5) : m.power >= 90 ? 8 : m.power <= 60 ? 20 : 12;
   }
   return pp;
 }
@@ -776,7 +1118,15 @@ function computeLevel50Stats(card: CardDef, roundBonus = 0): {
     80 + rawAtk * 7 + (isFast ? 34 : 0) - (isHeavy ? 18 : 0) + (legendary ? 10 : 0) + roundBonus * 6
   );
 
-  return { maxHp, atk, def, spAtk, spDef, spd };
+  const b = CREATURE_STAT_BIAS[card.name] || {};
+  return {
+    maxHp: Math.max(40, maxHp + (b.hp || 0)),
+    atk: Math.max(30, atk + (b.atk || 0)),
+    def: Math.max(30, def + (b.def || 0)),
+    spAtk: Math.max(30, spAtk + (b.spAtk || 0)),
+    spDef: Math.max(30, spDef + (b.spDef || 0)),
+    spd: Math.max(40, spd + (b.spd || 0)),
+  };
 }
 
 function createCombatant(card: CardDef, side: 'P' | 'E', idx: number, roundBonus = 0): ArenaCombatant {
@@ -973,16 +1323,18 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
   useEffect(() => {
     try {
       if (phase === 'BATTLE') {
-        if (ChiptuneAudio.currentTrack !== 'arena') {
-          ChiptuneAudio.playArena(1.0);
+        if (round >= 7) {
+          if (ChiptuneAudio.currentTrack !== 'arena') {
+            ChiptuneAudio.playArena(1.0);
+          }
+        } else if (ChiptuneAudio.currentTrack !== 'arena-bout') {
+          ChiptuneAudio.playArenaBout?.(1.0);
         }
-      } else {
-        if (ChiptuneAudio.currentTrack !== 'arena-intermission') {
-          ChiptuneAudio.playArenaIntermission?.(0.85);
-        }
+      } else if (ChiptuneAudio.currentTrack !== 'victory') {
+        ChiptuneAudio.playVictory?.(1.0);
       }
     } catch {}
-  }, [phase]);
+  }, [phase, round]);
 
   useEffect(() => {
     return () => {
@@ -1022,6 +1374,9 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
       if (pCopy.ability.id === 'ALPHA_PRESENCE' && pCopy.atkStage === 0) {
         pCopy.atkStage = 1;
         notes.push(`${pCopy.name}'s ${pCopy.ability.name} raised ATK!`);
+      } else if (pCopy.ability.id === 'ARCANE_SURGE' && pCopy.spAtkStage === 0) {
+        pCopy.spAtkStage = 1;
+        notes.push(`${pCopy.name}'s ${pCopy.ability.name} raised Sp.ATK!`);
       } else if (pCopy.ability.id === 'EVASIVE_INSTINCT' && pCopy.defStage === 0) {
         pCopy.defStage = 1;
         notes.push(`${pCopy.name}'s ${pCopy.ability.name} raised DEF!`);
@@ -1033,6 +1388,9 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
       if (eCopy.ability.id === 'ALPHA_PRESENCE' && eCopy.atkStage === 0) {
         eCopy.atkStage = 1;
         notes.push(`${eCopy.name}'s ${eCopy.ability.name} raised ATK!`);
+      } else if (eCopy.ability.id === 'ARCANE_SURGE' && eCopy.spAtkStage === 0) {
+        eCopy.spAtkStage = 1;
+        notes.push(`${eCopy.name}'s ${eCopy.ability.name} raised Sp.ATK!`);
       } else if (eCopy.ability.id === 'EVASIVE_INSTINCT' && eCopy.defStage === 0) {
         eCopy.defStage = 1;
         notes.push(`${eCopy.name}'s ${eCopy.ability.name} raised DEF!`);
@@ -1169,6 +1527,18 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
     });
     await new Promise((r) => setTimeout(r, move.category === 'MULTI' ? 260 : 210));
 
+    if (move.category === 'BUFF' && move.fx) {
+      const fxNotes = applyMoveFx(move.fx, actor, target, 0);
+      spawnPop(actorSide, fxNotes.join(' · ') || move.name, '#fde047');
+      pushLog(actor.name + ' used ' + move.name + (fxNotes.length ? ' (' + fxNotes.join(', ') + ')' : '') + '.');
+      try {
+        playSound('bone');
+      } catch {}
+      await new Promise((r) => setTimeout(r, 320));
+      setActiveVfx(null);
+      return { pNext: pArr, eNext: eArr };
+    }
+
     if (move.category === 'BUFF') {
       if (move.id === 'mv-canine-util') {
         actor.atkStage = Math.min(6, actor.atkStage + 1);
@@ -1183,7 +1553,7 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
       } else {
         actor.defStage = Math.min(6, actor.defStage + 1);
         actor.spDefStage = Math.min(6, actor.spDefStage + 1);
-        const healAmt = Math.max(12, Math.round(actor.maxHp * 0.25));
+        const healAmt = Math.max(10, Math.round(actor.maxHp * 0.15));
         actor.hp = Math.min(actor.maxHp, actor.hp + healAmt);
         spawnPop(actorSide, `+${healAmt} HP · +DEF/SpD`, '#86efac');
         pushLog(`${actor.name} used ${move.name} (+1 DEF, +1 Sp.DEF, +${healAmt} HP).`);
@@ -1209,28 +1579,67 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
 
     let abilityPowerMult = 1.0;
     if (actor.ability.id === 'TWIN_FANG') abilityPowerMult *= 1.2;
+    if (actor.ability.id === 'TECHNICIAN' && move.power > 0 && move.power <= 60) {
+      abilityPowerMult *= 1.35;
+    }
+    if (actor.ability.id === 'TOXIC_BOOST' && target.poisonTurns > 0) {
+      abilityPowerMult *= 1.3;
+    }
     if (actor.ability.id === 'FERAL_GRIT' && actor.hp <= actor.maxHp * 0.5) {
       abilityPowerMult *= 1.15;
     }
 
-    const targetMitigation = target.ability.id === 'CHITIN_SHELL' ? 0.75 : 1.0;
+    const targetMitigation =
+      target.ability.id === 'CHITIN_SHELL'
+        ? 0.75
+        : target.ability.id === 'SHELL_WARD'
+          ? 0.85
+          : 1.0;
 
     const isSpecial = move.damageClass === 'SPECIAL';
-    const effAtk = isSpecial
-      ? actor.spAtk * stageFactor(actor.spAtkStage)
-      : actor.atk * stageFactor(actor.atkStage);
-    const effDef = isSpecial
-      ? target.spDef * stageFactor(target.spDefStage)
-      : target.def * stageFactor(target.defStage);
+    const rawAtkStage = isSpecial ? actor.spAtkStage : actor.atkStage;
+    const rawDefStage = isSpecial ? target.spDefStage : target.defStage;
+    const effAtk = (isSpecial ? actor.spAtk : actor.atk) * stageFactor(rawAtkStage);
+    const effDef = (isSpecial ? target.spDef : target.def) * stageFactor(rawDefStage);
+    const critAtk = (isSpecial ? actor.spAtk : actor.atk) * stageFactor(Math.max(0, rawAtkStage));
+    const critDef = (isSpecial ? target.spDef : target.def) * stageFactor(Math.min(0, rawDefStage));
+
+    const critStage =
+      (move.critStage ?? 0) +
+      (actor.ability.id === 'KEEN_EYE' ? 1 : 0) +
+      (actor.ability.id === 'TOXIC_BOOST' && target.poisonTurns > 0 ? 1 : 0);
+    const critChance =
+      target.ability.id === 'SHELL_WARD'
+        ? 0
+        : critStage >= 2
+          ? 0.5
+          : critStage === 1
+            ? 0.25
+            : 0.0625;
+    const critDmgMult = actor.ability.id === 'DEADEYE' ? 2.0 : 1.5;
+
     let totalDamage = 0;
+    let critCount = 0;
 
     for (let h = 0; h < Math.max(1, move.hits); h++) {
+      const isCrit = Math.random() < critChance;
+      if (isCrit) critCount++;
+      const atkVal = isCrit ? critAtk : effAtk;
+      const defVal = isCrit ? critDef : effDef;
       const baseCalc =
-        (((2 * 50) / 5 + 2) * move.power * (effAtk / effDef)) / 50 + 2;
+        (((2 * 50) / 5 + 2) * move.power * (atkVal / defVal)) / 50 + 2;
       const roll = 0.88 + Math.random() * 0.12;
       const dmg = Math.max(
         4,
-        Math.round(baseCalc * stab * typeMult * abilityPowerMult * targetMitigation * roll)
+        Math.round(
+          baseCalc *
+            stab *
+            typeMult *
+            abilityPowerMult *
+            targetMitigation *
+            (isCrit ? critDmgMult : 1.0) *
+            roll
+        )
       );
       totalDamage += dmg;
     }
@@ -1258,18 +1667,27 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
             : 'HIT',
     });
     try {
-      playSound('hit');
+      playSound(critCount > 0 ? 'heavy_hit' : 'hit');
     } catch {}
 
     const popColor =
-      typeMult > 1.1 ? '#fbbf24' : typeMult < 0.9 ? '#94a3b8' : '#f87171';
+      critCount > 0
+        ? '#fde047'
+        : typeMult > 1.1
+          ? '#fbbf24'
+          : typeMult < 0.9
+            ? '#94a3b8'
+            : '#f87171';
     spawnPop(
       targetSide,
-      `-${totalDamage}${typeMult !== 1 ? ` (${effLabel})` : ''}`,
+      `${critCount > 0 ? 'CRIT! ' : ''}-${totalDamage}${typeMult !== 1 ? ` (${effLabel})` : ''}`,
       popColor
     );
 
     const extraNotes: string[] = [];
+    if (critCount > 0) {
+      extraNotes.push(critCount > 1 ? `CRITICAL ×${critCount}!` : 'CRITICAL HIT!');
+    }
 
     if (move.category === 'DRAIN' || actor.ability.id === 'SANGUINE_FANG') {
       const ratio = move.category === 'DRAIN' ? 0.35 : 0.25;
@@ -1289,6 +1707,10 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
         target.atkStage = Math.max(-6, target.atkStage - 1);
         extraNotes.push('-1 foe ATK');
       }
+    }
+
+    if (move.fx) {
+      extraNotes.push(...applyMoveFx(move.fx, actor, target, totalDamage));
     }
 
     if (actor.ability.id === 'VENOMOUS_TOUCH' && target.hp > 0 && target.poisonTurns === 0) {
@@ -2402,10 +2824,17 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
                     </div>
 
                     <div className="mt-0.5 flex items-center justify-between gap-1.5 text-[11px]">
-                      <span className="text-[#d6c2a5]">
-                        {mv.power > 0
-                          ? `PWR ${mv.power}${mv.hits > 1 ? `×${mv.hits}` : ''}${isStab ? ' · STAB' : ''}`
-                          : 'SUPPORT'}
+                      <span className="text-[#d6c2a5] flex items-center gap-1.5">
+                        <span>
+                          {mv.power > 0
+                            ? `PWR ${mv.power}${mv.hits > 1 ? `×${mv.hits}` : ''}${isStab ? ' · STAB' : ''}`
+                            : 'SUPPORT'}
+                        </span>
+                        {mv.critStage && mv.critStage > 0 && (
+                          <span className="px-1 py-0 border border-amber-400/80 bg-amber-950/75 text-amber-300 text-[9px] font-black tracking-wider">
+                            CRIT+
+                          </span>
+                        )}
                       </span>
 
                       {mv.power > 0 ? (
