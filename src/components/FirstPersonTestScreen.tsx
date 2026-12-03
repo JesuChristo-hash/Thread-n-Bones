@@ -1304,7 +1304,7 @@ export default function FirstPersonTestScreen({
 
   return (
     <div
-      className="relative w-full h-full max-h-[100dvh] bg-[#070707] text-[#E3E3E3] font-mono select-none overflow-hidden touch-manipulation"
+      className="fixed inset-0 w-screen h-[100dvh] bg-[#070707] text-[#E3E3E3] font-mono select-none overflow-hidden touch-manipulation"
       data-bump={bumpFlash}
     >
       <canvas
@@ -1315,22 +1315,22 @@ export default function FirstPersonTestScreen({
       />
 
       {/* Top-Left: Diegetic Compass & Biome Header */}
-      <div className="absolute top-4 left-5 z-20 flex items-center gap-3 pointer-events-none">
+      <div className="absolute top-2.5 left-2.5 sm:top-4 sm:left-5 z-20 flex items-center gap-2 sm:gap-3 pointer-events-none max-w-[54vw] sm:max-w-[46vw]">
         <div
-          className="px-3.5 py-2 bg-[#0b0b0b]/92 border shadow-[0_6px_20px_rgba(0,0,0,0.9)]"
+          className="min-w-0 px-2 py-1 sm:px-3.5 sm:py-2 bg-[#0b0b0b]/92 border shadow-[0_6px_20px_rgba(0,0,0,0.9)]"
           style={{ borderColor: theme.accentSoft }}
         >
-          <div className="text-[9px] uppercase tracking-[0.24em]" style={{ color: theme.accentHex }}>
+          <div className="text-[7.5px] sm:text-[9px] uppercase tracking-[0.16em] sm:tracking-[0.24em] truncate" style={{ color: theme.accentHex }}>
             {theme.label}
           </div>
-          <div className="text-[10px] uppercase tracking-[0.2em] text-[#a8a29e] mt-0.5">
+          <div className="text-[8px] sm:text-[10px] uppercase tracking-[0.12em] sm:tracking-[0.2em] text-[#a8a29e] mt-0.5 truncate">
             {layout.title} · {layout.subtitle}
           </div>
-          <div className="flex items-center gap-3 mt-1">
-            <span className="font-['Cinzel',_serif] text-base font-black tracking-[0.18em] text-[#f5f5f4]">
+          <div className="flex items-center gap-2 sm:gap-3 mt-0.5 sm:mt-1">
+            <span className="font-['Cinzel',_serif] text-xs sm:text-base font-black tracking-[0.14em] sm:tracking-[0.18em] text-[#f5f5f4]">
               {DIR_VECTORS[dir].glyph} {DIR_VECTORS[dir].label}
             </span>
-            <span className="text-xs text-[#a8a29e]">
+            <span className="text-[10px] sm:text-xs text-[#a8a29e]">
               [{pos.x}, {pos.y}]
             </span>
           </div>
@@ -1338,14 +1338,14 @@ export default function FirstPersonTestScreen({
       </div>
 
       {/* Top-Right: Explored Automap + Exit / Reseed Controls */}
-      <div className="absolute top-4 right-5 z-20 flex items-start gap-3">
+      <div className="absolute top-2.5 right-2.5 sm:top-4 sm:right-5 z-20 flex items-start gap-2 sm:gap-3">
         <div
-          className="p-2 bg-[#0a0a0a]/92 border shadow-[0_6px_20px_rgba(0,0,0,0.9)]"
+          className="p-1 sm:p-2 bg-[#0a0a0a]/92 border shadow-[0_6px_20px_rgba(0,0,0,0.9)]"
           style={{ borderColor: theme.accentSoft }}
           title="Explored Labyrinth Automap"
         >
           <div
-            className="grid gap-[2px]"
+            className="grid gap-[1px] sm:gap-[2px]"
             style={{ gridTemplateColumns: `repeat(${grid[0].length}, minmax(0, 1fr))` }}
           >
             {grid.map((row, rIdx) =>
@@ -1366,24 +1366,24 @@ export default function FirstPersonTestScreen({
                 return (
                   <div
                     key={`${cIdx}-${rIdx}`}
-                    className={`w-2 h-2 flex items-center justify-center ${tileBg}`}
+                    className={`w-[5px] h-[5px] sm:w-2 sm:h-2 flex items-center justify-center ${tileBg}`}
                   >
                     {isPlayer ? (
-                      <span className="text-[6px] leading-none text-[#090909] font-black">
+                      <span className="text-[4px] sm:text-[6px] leading-none text-[#090909] font-black">
                         {DIR_VECTORS[dir].glyph}
                       </span>
                     ) : isExit ? (
                       <span
-                        className="w-1.5 h-1.5 rotate-45"
+                        className="w-1 h-1 sm:w-1.5 sm:h-1.5 rotate-45"
                         style={{ backgroundColor: theme.accentHex, boxShadow: `0 0 4px ${theme.accentHex}` }}
                       />
                     ) : isSeen && entHere ? (
                       <span
-                        className={`w-1.5 h-1.5 rounded-full ${entHere.featured ? 'bg-amber-400' : 'bg-red-500'}`}
+                        className={`w-1 h-1 sm:w-1.5 sm:h-1.5 rounded-full ${entHere.featured ? 'bg-amber-400' : 'bg-red-500'}`}
                       />
                     ) : isSeen && shrineHere ? (
                       <span
-                        className={`w-1.5 h-1.5 ${shrineHere.kind === 'WAYFINDER_BRAZIER' ? 'bg-sky-400' : 'bg-amber-300'}`}
+                        className={`w-1 h-1 sm:w-1.5 sm:h-1.5 ${shrineHere.kind === 'WAYFINDER_BRAZIER' ? 'bg-sky-400' : 'bg-amber-300'}`}
                       />
                     ) : null}
                   </div>
@@ -1640,7 +1640,7 @@ export default function FirstPersonTestScreen({
           <button
             type="button"
             onClick={() => turnBy(-1)}
-            className="w-12 h-11 sm:w-11 sm:h-10 bg-[#141414] hover:bg-[#242424] active:bg-[#2e2e2e] border border-[#5c5c5c] text-xs font-bold text-[#E3E3E3] cursor-pointer touch-manipulation"
+            className="w-10 h-9 sm:w-11 sm:h-10 bg-[#141414] hover:bg-[#242424] active:bg-[#2e2e2e] border border-[#5c5c5c] text-xs font-bold text-[#E3E3E3] cursor-pointer touch-manipulation"
             title="Turn Left (A / Left)"
           >
             ↺ A
@@ -1648,7 +1648,7 @@ export default function FirstPersonTestScreen({
           <button
             type="button"
             onClick={() => moveRelative(1, 0)}
-            className="w-12 h-11 sm:w-11 sm:h-10 bg-[#141414] hover:bg-[#242424] active:bg-[#2e2e2e] border border-[#5c5c5c] text-xs font-bold text-[#E3E3E3] cursor-pointer touch-manipulation"
+            className="w-10 h-9 sm:w-11 sm:h-10 bg-[#141414] hover:bg-[#242424] active:bg-[#2e2e2e] border border-[#5c5c5c] text-xs font-bold text-[#E3E3E3] cursor-pointer touch-manipulation"
             title="Step Forward (W / Up)"
           >
             ▲ W
@@ -1656,7 +1656,7 @@ export default function FirstPersonTestScreen({
           <button
             type="button"
             onClick={() => turnBy(1)}
-            className="w-12 h-11 sm:w-11 sm:h-10 bg-[#141414] hover:bg-[#242424] active:bg-[#2e2e2e] border border-[#5c5c5c] text-xs font-bold text-[#E3E3E3] cursor-pointer touch-manipulation"
+            className="w-10 h-9 sm:w-11 sm:h-10 bg-[#141414] hover:bg-[#242424] active:bg-[#2e2e2e] border border-[#5c5c5c] text-xs font-bold text-[#E3E3E3] cursor-pointer touch-manipulation"
             title="Turn Right (D / Right)"
           >
             D ↻
@@ -1664,7 +1664,7 @@ export default function FirstPersonTestScreen({
           <button
             type="button"
             onClick={() => moveRelative(0, -1)}
-            className="w-12 h-11 sm:w-11 sm:h-10 bg-[#111111] hover:bg-[#202020] active:bg-[#2a2a2a] border border-[#303030] text-[11px] text-[#9a9a9a] hover:text-[#E3E3E3] cursor-pointer touch-manipulation"
+            className="w-10 h-9 sm:w-11 sm:h-10 bg-[#111111] hover:bg-[#202020] active:bg-[#2a2a2a] border border-[#303030] text-[11px] text-[#9a9a9a] hover:text-[#E3E3E3] cursor-pointer touch-manipulation"
             title="Strafe Left (Q)"
           >
             ◀ Q
@@ -1672,7 +1672,7 @@ export default function FirstPersonTestScreen({
           <button
             type="button"
             onClick={() => moveRelative(-1, 0)}
-            className="w-12 h-11 sm:w-11 sm:h-10 bg-[#141414] hover:bg-[#242424] active:bg-[#2e2e2e] border border-[#5c5c5c] text-xs font-bold text-[#E3E3E3] cursor-pointer touch-manipulation"
+            className="w-10 h-9 sm:w-11 sm:h-10 bg-[#141414] hover:bg-[#242424] active:bg-[#2e2e2e] border border-[#5c5c5c] text-xs font-bold text-[#E3E3E3] cursor-pointer touch-manipulation"
             title="Step Back (S / Down)"
           >
             ▼ S
@@ -1680,7 +1680,7 @@ export default function FirstPersonTestScreen({
           <button
             type="button"
             onClick={() => moveRelative(0, 1)}
-            className="w-12 h-11 sm:w-11 sm:h-10 bg-[#111111] hover:bg-[#202020] active:bg-[#2a2a2a] border border-[#303030] text-[11px] text-[#9a9a9a] hover:text-[#E3E3E3] cursor-pointer touch-manipulation"
+            className="w-10 h-9 sm:w-11 sm:h-10 bg-[#111111] hover:bg-[#202020] active:bg-[#2a2a2a] border border-[#303030] text-[11px] text-[#9a9a9a] hover:text-[#E3E3E3] cursor-pointer touch-manipulation"
             title="Strafe Right (E)"
           >
             E ▶

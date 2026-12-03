@@ -805,6 +805,7 @@ export default function EventScreens({ ctx }: { ctx: {
           runSeed={runSeed}
           activeVows={activeVows}
           liteMode={liteMode}
+          postBossPortal={ctx.postBossPortal || null}
           onSelectNode={handleSelectMapNode}
         />
       )}

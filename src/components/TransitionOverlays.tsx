@@ -577,3 +577,4 @@ export const SmokeTransitionOverlay: React.FC<{ phase: 'IDLE' | 'IN' | 'OUT' }> 
     />
   );
 };
+

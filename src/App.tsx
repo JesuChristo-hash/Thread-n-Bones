@@ -246,6 +246,16 @@ export default function App() {
   const [logs, setLogs] = useState<string[]>(['> System initialized. Awaiting lineage selection...']);
   const [showPauseMenu, setShowPauseMenu] = useState<boolean>(false);
   const [actCutscene, setActCutscene] = useState<number | null>(null);
+  const [postBossReveal, setPostBossReveal] = useState<{
+    bossKey: 'The Weaver' | 'Zealot' | 'The Begotten' | 'BoneLord';
+    mapSnapshot: ActMapData;
+    phase: 'WIPE' | 'GLYPH' | 'SLIDE';
+  } | null>(null);
+  const [mazeTransition, setMazeTransition] = useState<{
+    direction: 'ENTER' | 'EXIT';
+    phase: 'CLOSE' | 'OPEN';
+  } | null>(null);
+  const mazeTransitionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [dungeonSession, setDungeonSession] = useState<{
     mode: 'POST_BOSS' | 'NODE_MAZE' | 'SANDBOX';
     bossKey?: ActBossType;
@@ -337,6 +347,30 @@ export default function App() {
 
   const isMenuScreen = (s: ScreenState) =>
     s === 'VIEW_DECK' || s === 'DEV_MENU' || s === 'EVENT_HOARDER_SEARCH';
+
+  const triggerMazeTransition = useCallback(
+    (direction: 'ENTER' | 'EXIT', targetScreen: ScreenState, onSwap?: () => void) => {
+      if (mazeTransitionTimerRef.current) clearTimeout(mazeTransitionTimerRef.current);
+      if (transitionTimerRef.current) clearTimeout(transitionTimerRef.current);
+      setSmokePhase('IDLE');
+      setMazeTransition({ direction, phase: 'CLOSE' });
+      try {
+        triggerSfx('stone_move');
+      } catch {}
+
+      mazeTransitionTimerRef.current = setTimeout(() => {
+        onSwap?.();
+        prevScreenRef.current = targetScreen;
+        setScreenRaw(targetScreen);
+        setMazeTransition({ direction, phase: 'OPEN' });
+
+        mazeTransitionTimerRef.current = setTimeout(() => {
+          setMazeTransition(null);
+        }, 420);
+      }, 360);
+    },
+    []
+  );
 
   const setScreen = useCallback((next: ScreenState | ((prev: ScreenState) => ScreenState)) => {
     const current = prevScreenRef.current;
@@ -7676,14 +7710,31 @@ export default function App() {
       const nextAct = Math.min(4, currMap.act + 1);
       const nextMap = generateActMap(nextAct, getBossForAct(nextAct, mapOpts.seed), currentDeckSize, mapOpts);
       if (currMap.act < 4 && currMap.bossType !== 'BoneLord') {
+        const portalBoss = currMap.bossType;
         setDungeonSession({
           mode: 'POST_BOSS',
-          bossKey: currMap.bossType,
+          bossKey: portalBoss,
           act: currMap.act,
           pendingNextAct: nextAct,
           pendingNextMap: nextMap,
         });
-        setScreen('FIRST_PERSON_TEST');
+        setSmokePhase('IDLE');
+        setPostBossReveal({
+          bossKey: portalBoss,
+          mapSnapshot: currMap,
+          phase: 'WIPE',
+        });
+        prevScreenRef.current = 'FIRST_PERSON_TEST';
+        setScreenRaw('FIRST_PERSON_TEST');
+        window.setTimeout(() => {
+          setPostBossReveal((prev) => (prev ? { ...prev, phase: 'GLYPH' } : prev));
+        }, 580);
+        window.setTimeout(() => {
+          setPostBossReveal((prev) => (prev ? { ...prev, phase: 'SLIDE' } : prev));
+        }, 2250);
+        window.setTimeout(() => {
+          setPostBossReveal(null);
+        }, 3450);
         return;
       }
       setActMap(nextMap);
@@ -7749,12 +7800,15 @@ export default function App() {
       else if (node.type === 'choice') initCardChoice();
       else if (node.type === 'totem') initBuildTotem();
       else if (node.type === 'dungeon') {
-        setDungeonSession({
-          mode: 'NODE_MAZE',
-          seedKey: `${runSeedRef.current || 'run'}:act${updatedMap.act}:${node.id}`,
-          act: updatedMap.act,
+        const seedKey = `${runSeedRef.current || 'run'}:act${updatedMap.act}:${node.id}`;
+        const targetAct = updatedMap.act;
+        triggerMazeTransition('ENTER', 'FIRST_PERSON_TEST', () => {
+          setDungeonSession({
+            mode: 'NODE_MAZE',
+            seedKey,
+            act: targetAct,
+          });
         });
-        setScreen('FIRST_PERSON_TEST');
       }
     }
   };
@@ -8111,7 +8165,7 @@ export default function App() {
           overflow: 'hidden',
           position: 'relative',
           backgroundColor: '#140e0a',
-          visibility: actCutscene !== null ? 'hidden' : 'visible',
+          visibility: (actCutscene !== null || screen === 'FIRST_PERSON_TEST' || screen === 'CREATURE_ARENA' || screen === 'BONE_STUD') ? 'hidden' : 'visible',
         }}
       >
         <style>{`
@@ -8785,70 +8839,6 @@ export default function App() {
         </React.Suspense>
       )}
 
-      {screen === 'FIRST_PERSON_TEST' && (
-        <React.Suspense fallback={null}>
-          <FirstPersonTestScreen
-            mode={dungeonSession?.mode || 'SANDBOX'}
-            bossKey={dungeonSession?.bossKey}
-            seedKey={dungeonSession?.seedKey}
-            act={dungeonSession?.act || actMap?.act || 1}
-            masterDeck={masterDeck}
-            onSwapDeckCard={(deckIndex, offeredCard) => {
-              const cloned = cloneCard(offeredCard, ouroborosBuffs);
-              setMasterDeck((prev) => {
-                const next = prev.map((c, idx) => (idx === deckIndex ? cloned : c));
-                masterDeckRef.current = next;
-                return next;
-              });
-              addLog(`Traded vessel for ${offeredCard.name} in the subterranean labyrinth.`);
-            }}
-            onGrantStartingBones={(amount) => {
-              setStartingBones((prev) => prev + amount);
-              addLog(`Bone Altar blessed your next duel with +${amount} starting Bones.`);
-            }}
-            onBestowRandomSigil={(deckIndex, sigil) => {
-              setMasterDeck((prev) => {
-                const next = prev.map((c, idx) =>
-                  idx === deckIndex ? { ...c, sigils: Array.from(new Set([...(c.sigils || []), sigil])) } : c
-                );
-                masterDeckRef.current = next;
-                return next;
-              });
-              addLog(`Carved [${sigil}] onto a vessel at the subterranean Bone Altar.`);
-            }}
-            onExit={() => {
-              const activeSession = dungeonSession;
-              if (activeSession?.mode === 'POST_BOSS' && activeSession.pendingNextMap && activeSession.pendingNextAct) {
-                const nextMap = activeSession.pendingNextMap;
-                setActMap(nextMap);
-                actMapRef.current = nextMap;
-                setCurrentStageName(nextMap.actTitle);
-                triggerSfx('draw');
-                addLog(`Unrolled parchment for ${nextMap.actSubtitle}: ${nextMap.actTitle}.`);
-                setActCutscene(activeSession.pendingNextAct);
-                setScreen('EVENT_CROSSROADS');
-              } else if (activeSession?.mode === 'NODE_MAZE') {
-                preDuelMapRef.current = null;
-                setScreen('EVENT_CROSSROADS');
-              } else {
-                setScreen('DEV_MENU');
-              }
-            }}
-          />
-        </React.Suspense>
-      )}
-
-      {screen === 'CREATURE_ARENA' && (
-        <React.Suspense fallback={null}>
-          <CreatureArenaScreen onExit={() => setScreen('SPLASH')} />
-        </React.Suspense>
-      )}
-
-      {screen === 'BONE_STUD' && (
-        <React.Suspense fallback={null}>
-          <BoneStudScreen onExit={() => setScreen('SPLASH')} />
-        </React.Suspense>
-      )}
       {/* =========================================================================
           DUEL BATTLEFIELD SCREEN (WITH AUTHENTIC LAYOUT & BOTTOM CONTROLS)
          ========================================================================= */}
@@ -11329,7 +11319,126 @@ export default function App() {
       </div>
     )}
 
-    {/* Mobile Orientation Blocker */}
+      {postBossReveal && (
+        <div
+          className="fixed inset-0 z-[92] overflow-hidden pointer-events-none transition-all duration-[1150ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
+          style={{
+            opacity: postBossReveal.phase === 'SLIDE' ? 0 : 1,
+            transform: postBossReveal.phase === 'SLIDE' ? 'scale(1.16)' : 'scale(1)',
+            transitionDelay: postBossReveal.phase === 'SLIDE' ? '280ms' : '0ms',
+          }}
+        >
+          <MapScreen
+            mapData={postBossReveal.mapSnapshot}
+            bgStyle={getEventScreenBgStyle('crossroads-select.jpg')}
+            deckSize={masterDeck.length}
+            overkillBlood={totalOverkillDamage}
+            startingBones={startingBones}
+            activeTotem={activeTotem}
+            runSeed={runSeed}
+            activeVows={activeVows}
+            liteMode={liteMode}
+            postBossPortal={{
+              bossKey: postBossReveal.bossKey,
+              phase: postBossReveal.phase,
+            }}
+            onSelectNode={() => {}}
+          />
+        </div>
+      )}
+
+      {mazeTransition && (
+        <div className="fixed inset-0 z-[94] pointer-events-none overflow-hidden">
+          <div
+            className="absolute inset-x-0 top-0 h-1/2 bg-[#060507] border-b border-[#5c4938]/70 shadow-[0_14px_40px_rgba(0,0,0,0.98)] transition-transform duration-[340ms] ease-in-out"
+            style={{
+              transform: mazeTransition.phase === 'CLOSE' ? 'translateY(0%)' : 'translateY(-102%)',
+            }}
+          />
+          <div
+            className="absolute inset-x-0 bottom-0 h-1/2 bg-[#060507] border-t border-[#5c4938]/70 shadow-[0_-14px_40px_rgba(0,0,0,0.98)] transition-transform duration-[340ms] ease-in-out"
+            style={{
+              transform: mazeTransition.phase === 'CLOSE' ? 'translateY(0%)' : 'translateY(102%)',
+            }}
+          />
+          <div
+            className="absolute inset-0 transition-opacity duration-[320ms] ease-out"
+            style={{
+              opacity: mazeTransition.phase === 'CLOSE' ? 1 : 0,
+              background:
+                'radial-gradient(circle at 50% 50%, rgba(18,12,8,0.45) 0%, rgba(4,3,5,0.98) 72%)',
+            }}
+          />
+        </div>
+      )}
+
+      {screen === 'FIRST_PERSON_TEST' && (
+        <React.Suspense fallback={null}>
+          <FirstPersonTestScreen
+            mode={dungeonSession?.mode || 'SANDBOX'}
+            bossKey={dungeonSession?.bossKey}
+            seedKey={dungeonSession?.seedKey}
+            act={dungeonSession?.act || actMap?.act || 1}
+            masterDeck={masterDeck}
+            onSwapDeckCard={(deckIndex, offeredCard) => {
+              const cloned = cloneCard(offeredCard, ouroborosBuffs);
+              setMasterDeck((prev) => {
+                const next = prev.map((c, idx) => (idx === deckIndex ? cloned : c));
+                masterDeckRef.current = next;
+                return next;
+              });
+              addLog(`Traded vessel for ${offeredCard.name} in the subterranean labyrinth.`);
+            }}
+            onGrantStartingBones={(amount) => {
+              setStartingBones((prev) => prev + amount);
+              addLog(`Bone Altar blessed your next duel with +${amount} starting Bones.`);
+            }}
+            onBestowRandomSigil={(deckIndex, sigil) => {
+              setMasterDeck((prev) => {
+                const next = prev.map((c, idx) =>
+                  idx === deckIndex ? { ...c, sigils: Array.from(new Set([...(c.sigils || []), sigil])) } : c
+                );
+                masterDeckRef.current = next;
+                return next;
+              });
+              addLog(`Carved [${sigil}] onto a vessel at the subterranean Bone Altar.`);
+            }}
+            onExit={() => {
+              const activeSession = dungeonSession;
+              if (activeSession?.mode === 'POST_BOSS' && activeSession.pendingNextMap && activeSession.pendingNextAct) {
+                const nextMap = activeSession.pendingNextMap;
+                setActMap(nextMap);
+                actMapRef.current = nextMap;
+                setCurrentStageName(nextMap.actTitle);
+                triggerSfx('draw');
+                addLog(`Unrolled parchment for ${nextMap.actSubtitle}: ${nextMap.actTitle}.`);
+                setActCutscene(activeSession.pendingNextAct);
+                setScreen('EVENT_CROSSROADS');
+              } else if (activeSession?.mode === 'NODE_MAZE') {
+                triggerMazeTransition('EXIT', 'EVENT_CROSSROADS', () => {
+                  preDuelMapRef.current = null;
+                });
+              } else {
+                setScreen('DEV_MENU');
+              }
+            }}
+          />
+        </React.Suspense>
+      )}
+
+      {screen === 'CREATURE_ARENA' && (
+        <React.Suspense fallback={null}>
+          <CreatureArenaScreen onExit={() => setScreen('SPLASH')} />
+        </React.Suspense>
+      )}
+
+      {screen === 'BONE_STUD' && (
+        <React.Suspense fallback={null}>
+          <BoneStudScreen onExit={() => setScreen('SPLASH')} />
+        </React.Suspense>
+      )}
+
+        {/* Mobile Orientation Blocker */}
       <div className="fixed inset-0 z-[9999] bg-[#04060a] flex flex-col items-center justify-center text-amber-100 p-6 text-center portrait:flex landscape:hidden select-none pointer-events-auto">
         <div className="text-4xl mb-4 font-mono animate-pulse">⤹ 📱</div>
         <p className="font-serif text-sm tracking-[0.2em] uppercase text-stone-300 mb-2">
