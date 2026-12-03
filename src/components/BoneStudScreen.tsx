@@ -793,6 +793,9 @@ interface SeatState {
   allIn: boolean;
   actedThisRound: boolean;
   drewThisHand: boolean;
+  discardIndices?: number[];
+  revealedCardIndices?: number[];
+  lastDrawCount?: number;
 }
 
 interface TableSnapshot {
@@ -815,6 +818,7 @@ interface BroadcastPayload {
   action?: 'CHECK' | 'BET' | 'CALL' | 'ALL_IN' | 'FOLD';
   amount?: number;
   discardIndices?: number[];
+  revealedCardIndices?: number[];
   note?: string;
 }
 
@@ -1009,6 +1013,7 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
     >
   >({});
   const [selectedDiscards, setSelectedDiscards] = useState<number[]>([]);
+  const [revealAceForDraw, setRevealAceForDraw] = useState<boolean>(false);
   const [tableLog, setTableLog] = useState<string[]>([
     'Four bone piles rest upon the crimson felt.',
   ]);
@@ -1215,6 +1220,9 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
             allIn: false,
             actedThisRound: true,
             drewThisHand: true,
+            discardIndices: undefined,
+            revealedCardIndices: undefined,
+            lastDrawCount: undefined,
           };
         }
         const hand = freshDeck.slice(cursor, cursor + 5);
@@ -1228,6 +1236,9 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
           chips: remChips,
           hand,
           drawPile,
+          discardIndices: undefined,
+          revealedCardIndices: undefined,
+          lastDrawCount: undefined,
           roundCommitted: 0,
           handCommitted: ante,
           folded: false,
@@ -1253,6 +1264,7 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
       setTurnSeat(firstSeat);
       setCurrentBet(0);
       setSelectedDiscards([]);
+      setRevealAceForDraw(false);
       setFlippingDownIndices([]);
       setMyFreshIndices([]);
       setActingStatusText('');
@@ -1526,10 +1538,15 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
   // APPLY DRAW PHASE (DETERMINISTIC PER-SEAT DRAW PILE)
   // ============================================================================
   const applyDraw = useCallback(
-    (actorSeat: SeatIndex, discardIndices: number[]) => {
+    (actorSeat: SeatIndex, discardIndices: number[], explicitRevealed?: number[]) => {
+      const curActor = latestRef.current.seats[actorSeat];
+      const isAce = (rank: number) => rank === 14 || rank === 1;
+      const hasAce = Boolean(curActor?.hand?.some((c) => c && isAce(c.rank)));
+      const maxDiscard = hasAce ? 4 : 3;
+
       const cleanIdx = Array.from(new Set(discardIndices))
         .filter((i) => i >= 0 && i < 5)
-        .slice(0, 3);
+        .slice(0, maxDiscard);
 
       const finishSwap = () => {
         const curSeats = latestRef.current.seats;
@@ -1537,15 +1554,32 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
         const actor = nextSeats[actorSeat];
         if (!actor || !actor.active || actor.folded || actor.drewThisHand) return;
 
+        const discardSet = new Set(cleanIdx);
         const pile = [...actor.drawPile];
         const hand = [...actor.hand];
         for (const idx of cleanIdx) {
           const drawn = pile.shift();
           if (drawn) hand[idx] = drawn;
         }
+
+        const keptAceIndices = hand
+          .map((c, idx) => (!discardSet.has(idx) && c && isAce(c.rank) ? idx : -1))
+          .filter((idx) => idx >= 0);
+
+        const nextRevealed = Array.from(
+          new Set([
+            ...(actor.revealedCardIndices || []).filter((idx) => !discardSet.has(idx)),
+            ...(explicitRevealed || []).filter((idx) => !discardSet.has(idx)),
+            ...(cleanIdx.length === 4 || keptAceIndices.length > 0 ? keptAceIndices : []),
+          ])
+        );
+
         actor.drawPile = pile;
         actor.hand = hand;
         actor.drewThisHand = true;
+        actor.discardIndices = cleanIdx;
+        actor.lastDrawCount = cleanIdx.length;
+        actor.revealedCardIndices = nextRevealed;
 
         setSeats(nextSeats);
 
@@ -1649,45 +1683,96 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
       const timer = window.setTimeout(() => {
         setThinkingSeat(null);
         setActingStatusText('');
+        const isAce = (rank: number) => rank === 14 || rank === 1;
         const freq = new Map<number, number>();
         for (const c of nextBotToDraw.hand) freq.set(c.rank, (freq.get(c.rank) || 0) + 1);
+
+        const botHasAce = nextBotToDraw.hand.some((c) => c && isAce(c.rank));
+        const maxBotDiscard = botHasAce ? 4 : 3;
         const discards: number[] = [];
+
         nextBotToDraw.hand.forEach((c, idx) => {
           const count = freq.get(c.rank) || 1;
-          if (count === 1 && c.rank < 12 && discards.length < 3) {
+          if (isAce(c.rank) && maxBotDiscard < 4) return;
+          if (count === 1 && c.rank < 12 && discards.length < maxBotDiscard) {
             discards.push(idx);
           }
         });
-        applyDraw(nextBotToDraw.seat, discards);
+        if (botHasAce && discards.length < 4 && evaluateHand(nextBotToDraw.hand).tier === 0) {
+          nextBotToDraw.hand.forEach((c, idx) => {
+            if (!isAce(c.rank) && !discards.includes(idx) && discards.length < 4) {
+              discards.push(idx);
+            }
+          });
+        }
+
+        const keptAceIndices = nextBotToDraw.hand
+          .map((c, idx) => (!discards.includes(idx) && c && isAce(c.rank) ? idx : -1))
+          .filter((idx) => idx >= 0);
+
+        applyDraw(nextBotToDraw.seat, discards, keptAceIndices);
         if (mode === 'ONLINE') {
           broadcast({
             type: 'DRAW_DONE',
             actorSeat: nextBotToDraw.seat,
             discardIndices: discards,
+            revealedCardIndices: keptAceIndices,
           });
         }
       }, drawDelay);
       return () => window.clearTimeout(timer);
     }
 
-    // During BET_1 / BET_2, act when turnSeat is a bot with atmospheric deliberation
+    // During BET_1 / BET_2, act when turnSeat is a bot with bluff detection & public table knowledge
     if (phase === 'BET_1' || phase === 'BET_2') {
       const actor = seats[turnSeat];
       if (!actor || !actor.active || !actor.isBot || actor.folded || actor.allIn) return;
 
+      const isAce = (rank: number) => rank === 14 || rank === 1;
       const ev = evaluateHand(actor.hand);
       const toCall = Math.max(0, currentBet - actor.roundCommitted);
+      const liveOpponents = seats.filter(
+        (s) => s.active && !s.folded && s.seat !== actor.seat
+      );
+
+      const oppRevealedAce = liveOpponents.some((s) =>
+        (s.revealedCardIndices || []).some((rIdx) => {
+          const card = s.hand[rIdx];
+          return card && isAce(card.rank);
+        })
+      );
+      const bigDrawOpponents = liveOpponents.filter((s) => (s.lastDrawCount ?? 0) >= 3).length;
+      const standPatOpponents = liveOpponents.filter((s) => s.drewThisHand && (s.lastDrawCount ?? 0) === 0).length;
+
+      const aggressor = [...liveOpponents].sort(
+        (a, b) => b.roundCommitted - a.roundCommitted
+      )[0];
+      const aggDraw = aggressor?.lastDrawCount ?? 0;
+      const aggRevealedAce = Boolean(
+        aggressor?.revealedCardIndices?.some((rIdx) => {
+          const card = aggressor.hand[rIdx];
+          return card && isAce(card.rank);
+        })
+      );
+
+      let bluffScore = 0.25;
+      if (toCall >= 20) bluffScore += 0.22;
+      if (toCall >= actor.chips * 0.65) bluffScore += 0.14;
+      if (aggDraw >= 3) bluffScore += 0.2;
+      if (phase === 'BET_2' && aggDraw === 0 && !aggRevealedAce) bluffScore -= 0.12;
+      if (aggRevealedAce) bluffScore -= 0.28;
+      bluffScore = Math.max(0, Math.min(1, bluffScore));
+
       const lines = BOT_THINK_FLAVOR[actor.name] || [`${actor.name} is weighing the pot...`];
       const tellLine = lines[Math.floor(Math.random() * lines.length)];
 
       setThinkingSeat(actor.seat);
       setActingStatusText(tellLine);
 
-      // Longer pause when facing a bet or holding a big hand/bluff
       const thinkMs =
-        toCall > 0 || ev.tier >= 2
-          ? 1450 + Math.floor(Math.random() * 700)
-          : 1100 + Math.floor(Math.random() * 500);
+        toCall > 0 || ev.tier >= 2 || oppRevealedAce
+          ? 1500 + Math.floor(Math.random() * 750)
+          : 1150 + Math.floor(Math.random() * 500);
 
       const timer = window.setTimeout(() => {
         setThinkingSeat(null);
@@ -1696,20 +1781,55 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
         let chosenAmount = 10;
 
         if (toCall > 0) {
-          if (ev.tier === 0 && toCall >= 20 && Math.random() < 0.45) {
-            chosenAction = 'FOLD';
-          } else if (toCall >= actor.chips) {
-            chosenAction = 'ALL_IN';
+          const potOddsPressure = toCall / Math.max(10, pot + toCall);
+          if (ev.tier >= 2) {
+            chosenAction = toCall >= actor.chips && ev.tier >= 3 ? 'ALL_IN' : 'CALL';
+          } else if (ev.tier === 1) {
+            if (aggRevealedAce && toCall >= 25 && ev.tier === 1) {
+              chosenAction = Math.random() < 0.65 ? 'FOLD' : 'CALL';
+            } else if (bluffScore >= 0.52 && toCall <= actor.chips * 0.85) {
+              chosenAction = 'CALL';
+            } else if (potOddsPressure > 0.45 && toCall >= 25 && Math.random() < 0.5) {
+              chosenAction = 'FOLD';
+            } else {
+              chosenAction = toCall >= actor.chips ? 'ALL_IN' : 'CALL';
+            }
           } else {
-            chosenAction = 'CALL';
+            if (bluffScore >= 0.64 && toCall <= 15 && Math.random() < 0.42) {
+              chosenAction = 'CALL';
+            } else if (toCall >= 15 || potOddsPressure > 0.25) {
+              chosenAction = 'FOLD';
+            } else {
+              chosenAction = Math.random() < 0.65 ? 'FOLD' : 'CALL';
+            }
           }
-        } else if (ev.tier >= 3 && actor.chips <= 25 && Math.random() < 0.5) {
-          chosenAction = 'ALL_IN';
-        } else if (ev.tier >= 1 && actor.chips >= 10 && Math.random() < 0.55) {
-          chosenAction = 'BET';
-          chosenAmount = 10;
         } else {
-          chosenAction = 'CHECK';
+          const faceDanger = oppRevealedAce || standPatOpponents > 0;
+          if (ev.tier >= 3 && actor.chips <= 25 && Math.random() < 0.55) {
+            chosenAction = 'ALL_IN';
+          } else if (ev.tier >= 2 && actor.chips >= 10) {
+            chosenAction = 'BET';
+            chosenAmount = actor.chips >= 25 && Math.random() < 0.45 ? 20 : 10;
+          } else if (ev.tier === 1 && actor.chips >= 10) {
+            const betChance = faceDanger ? 0.35 : bigDrawOpponents > 0 ? 0.68 : 0.55;
+            if (Math.random() < betChance) {
+              chosenAction = 'BET';
+              chosenAmount = !faceDanger && bigDrawOpponents > 0 && actor.chips >= 25 && Math.random() < 0.35 ? 20 : 10;
+            } else {
+              chosenAction = 'CHECK';
+            }
+          } else if (
+            ev.tier === 0 &&
+            actor.chips >= 20 &&
+            !oppRevealedAce &&
+            bigDrawOpponents >= 1 &&
+            Math.random() < 0.24
+          ) {
+            chosenAction = 'BET';
+            chosenAmount = 10;
+          } else {
+            chosenAction = 'CHECK';
+          }
         }
 
         applyBetAction(actor.seat, chosenAction, chosenAmount);
@@ -1828,7 +1948,11 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
       ) {
         applyBetAction(payload.actorSeat, payload.action, payload.amount || 10);
       } else if (payload.type === 'DRAW_DONE' && typeof payload.actorSeat === 'number') {
-        applyDraw(payload.actorSeat, payload.discardIndices || []);
+        applyDraw(
+          payload.actorSeat,
+          payload.discardIndices || [],
+          payload.revealedCardIndices
+        );
       } else if (payload.type === 'REQUEST_NEXT_HAND' && latestRef.current.mySeat === 0) {
         dealNewHand(latestRef.current.seats, true);
       } else if (payload.type === 'REQUEST_REMATCH' && latestRef.current.mySeat === 0) {
@@ -1915,11 +2039,25 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
   const handlePlayerConfirmDraw = () => {
     const me = seats[mySeat];
     if (phase !== 'DRAW' || !me || me.folded || me.drewThisHand) return;
+    const isAceRank = (r: number) => r === 14 || r === 1;
+    const myAceIndices = me.hand
+      .map((c, i) => (c && isAceRank(c.rank) ? i : -1))
+      .filter((i) => i >= 0);
     const picks = [...selectedDiscards];
+    const revealedPicks =
+      revealAceForDraw || picks.length === 4
+        ? myAceIndices.filter((i) => !picks.includes(i))
+        : [];
     setSelectedDiscards([]);
-    applyDraw(mySeat, picks);
+    setRevealAceForDraw(false);
+    applyDraw(mySeat, picks, revealedPicks);
     if (mode === 'ONLINE') {
-      broadcast({ type: 'DRAW_DONE', actorSeat: mySeat, discardIndices: picks });
+      broadcast({
+        type: 'DRAW_DONE',
+        actorSeat: mySeat,
+        discardIndices: picks,
+        revealedCardIndices: revealedPicks,
+      });
     }
   };
 
@@ -2951,7 +3089,7 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
                     ) : myState?.drewThisHand ? (
                       'Awaiting other seats to draw...'
                     ) : (
-                      'Click up to 3 cards to discard & redraw'
+                      'Click up to 4 cards (Ace reveals face-up) to discard & redraw'
                     )
                   ) : turnSeat === mySeat ? (
                     toCall > 0 ? (
@@ -3031,13 +3169,21 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
                   </div>
                 )}
 
-                {phase === 'DRAW' && !myState.folded && !myState.drewThisHand && !actingStatusText && (
-                  <div className="hidden lg:block px-3 py-1.5 bg-[#0f0809]/90 border border-[#593326] text-xs text-[#d8c7ae] text-center">
-                    {selectedDiscards.length === 0
-                      ? 'Click cards to discard (0–3)'
-                      : `Marked ${selectedDiscards.length} of 3 to toss`}
-                  </div>
-                )}
+                {phase === 'DRAW' && !myState.folded && !myState.drewThisHand && !actingStatusText && (() => {
+                  const hasAceInHand = myState.hand.some(
+                    (c) => c && (c.rank === 14 || c.rank === 1)
+                  );
+                  const maxAllowed = hasAceInHand || revealAceForDraw ? 4 : 3;
+                  return (
+                    <div className="hidden lg:block px-3 py-1.5 bg-[#0f0809]/90 border border-[#593326] text-xs text-[#d8c7ae] text-center">
+                      {selectedDiscards.length === 0
+                        ? hasAceInHand
+                          ? 'Ace held: click up to 4 cards (Ace reveals face-up)'
+                          : 'Click cards to discard (0–3; 0–4 if holding an Ace)'
+                        : `Marked ${selectedDiscards.length} of ${maxAllowed} to toss`}
+                    </div>
+                  );
+                })()}
               </div>
 
               {/* CENTER: LOCAL 5-CARD HAND */}
@@ -3052,30 +3198,50 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
                     !myState.folded &&
                     !myState.drewThisHand &&
                     !actingStatusText;
+                  const isAceCard = Boolean(card && (card.rank === 14 || card.rank === 1));
+                  const isExposedAce =
+                    phase !== 'SHOWDOWN' &&
+                    phase !== 'BUSTED' &&
+                    ((phase === 'DRAW' && isAceCard && (revealAceForDraw || selectedDiscards.length === 4) && !isDiscarding) ||
+                      Boolean(myState.revealedCardIndices?.includes(idx)));
+                  const hasAceInHand = myState.hand.some(
+                    (c) => c && (c.rank === 14 || c.rank === 1)
+                  );
+                  const maxAllowed = hasAceInHand || revealAceForDraw ? 4 : 3;
                   return (
-                    <OccultPokerCardView
-                      key={`my-${card.id}-${idx}`}
-                      card={card}
-                      faceUp={idx < myRevealedCount && !isFlippingDown}
-                      isSelected={isDiscarding}
-                      isFresh={myFreshIndices.includes(idx) || isMyWin}
-                      isFolded={myState.folded}
-                      dealDelayMs={idx * 75}
-                      disabled={!canSelect}
-                      size="lg"
-                      onClick={() => {
-                        try {
-                          playSound('bone');
-                        } catch {}
-                        setSelectedDiscards((prev) =>
-                          prev.includes(idx)
-                            ? prev.filter((i) => i !== idx)
-                            : prev.length < 3
-                              ? [...prev, idx]
-                              : prev
-                        );
-                      }}
-                    />
+                    <div key={`my-${card.id}-${idx}`} className="relative">
+                      {isExposedAce && (
+                        <div className="pointer-events-none absolute -top-2.5 left-1/2 -translate-x-1/2 z-20 px-1.5 py-0.5 bg-amber-950 border border-amber-400 text-[9px] font-black uppercase tracking-wider text-amber-200 whitespace-nowrap shadow">
+                          ACE REVEALED
+                        </div>
+                      )}
+                      <OccultPokerCardView
+                        card={card}
+                        faceUp={idx < myRevealedCount && !isFlippingDown}
+                        isSelected={isDiscarding}
+                        isFresh={myFreshIndices.includes(idx) || isMyWin}
+                        isFolded={myState.folded}
+                        dealDelayMs={idx * 75}
+                        disabled={!canSelect}
+                        size="lg"
+                        onClick={() => {
+                          try {
+                            playSound('bone');
+                          } catch {}
+                          setSelectedDiscards((prev) => {
+                            if (prev.includes(idx)) {
+                              const next = prev.filter((i) => i !== idx);
+                              if (next.length < 4 && !isAceCard) setRevealAceForDraw(false);
+                              return next;
+                            }
+                            if (prev.length >= maxAllowed) return prev;
+                            const next = [...prev, idx];
+                            if (next.length === 4 && hasAceInHand) setRevealAceForDraw(true);
+                            return next;
+                          });
+                        }}
+                      />
+                    </div>
                   );
                 })}
               </div>
@@ -3164,17 +3330,39 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
                 {phase === 'DRAW' &&
                   !myState.folded &&
                   !myState.drewThisHand &&
-                  !actingStatusText && (
-                    <button
-                      type="button"
-                      onClick={handlePlayerConfirmDraw}
-                      className="w-full px-5 py-3.5 bg-gradient-to-b from-[#3b1517] to-[#1d090b] hover:from-[#4f1c1f] hover:to-[#290d10] border-2 border-[#f4d78b] font-['Cinzel',_serif] text-sm xl:text-base font-black uppercase tracking-[0.16em] text-[#fef0c7] shadow-[0_8px_22px_rgba(0,0,0,0.85)] cursor-pointer"
-                    >
-                      {selectedDiscards.length === 0
-                        ? 'Stand Pat (Keep 5)'
-                        : `Discard & Draw ${selectedDiscards.length}`}
-                    </button>
-                  )}
+                  !actingStatusText && (() => {
+                    const hasAceInHand = myState.hand.some(
+                      (c) => c && (c.rank === 14 || c.rank === 1)
+                    );
+                    return (
+                      <div className="flex flex-col gap-1.5">
+                        {hasAceInHand && (
+                          <button
+                            type="button"
+                            onClick={() => setRevealAceForDraw((v) => !v)}
+                            className={`w-full px-3 py-1.5 border font-['Cinzel',_serif] text-[11px] font-black uppercase tracking-[0.14em] cursor-pointer transition-colors ${
+                              revealAceForDraw || selectedDiscards.length === 4
+                                ? 'bg-amber-950/90 border-amber-300 text-amber-200'
+                                : 'bg-[#160d0f] hover:bg-[#241418] border-[#8c6438] text-[#d8c7ae]'
+                            }`}
+                          >
+                            {revealAceForDraw || selectedDiscards.length === 4
+                              ? '✦ Ace Revealed (Draw Up to 4)'
+                              : 'Reveal Ace to Unlock 4-Card Draw'}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={handlePlayerConfirmDraw}
+                          className="w-full px-5 py-3 bg-gradient-to-b from-[#3b1517] to-[#1d090b] hover:from-[#4f1c1f] hover:to-[#290d10] border-2 border-[#f4d78b] font-['Cinzel',_serif] text-sm xl:text-base font-black uppercase tracking-[0.16em] text-[#fef0c7] shadow-[0_8px_22px_rgba(0,0,0,0.85)] cursor-pointer"
+                        >
+                          {selectedDiscards.length === 0
+                            ? 'Stand Pat (Keep 5)'
+                            : `Discard & Draw ${selectedDiscards.length}`}
+                        </button>
+                      </div>
+                    );
+                  })()}
 
                 {phase === 'SHOWDOWN' &&
                   !actingStatusText &&

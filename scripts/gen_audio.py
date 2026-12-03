@@ -647,9 +647,9 @@ def build_boss_bloodmoon():
 
 
 def build_parlor_theme():
-    # 16 bars of 4/4 @ 86 BPM = exact 44.651s loop (smoky backroom occult poker parlor in A minor / Dorian)
+    # 24 bars of 4/4 @ 86 BPM per pass (96 beats = 66.977s) -> 48 bars total seamless loop
     bpm = 86.0
-    loop_beats = 64.0
+    loop_beats = 96.0
     m = MidiBuilder(bpm)
 
     t_bass = m.add_track()
@@ -665,7 +665,7 @@ def build_parlor_theme():
     m.program(t_trumpet, 3, 59); m.cc(t_trumpet, 3, 7, 86); m.cc(t_trumpet, 3, 91, 110); m.cc(t_trumpet, 3, 10, 56)
     m.cc(t_perc, 9, 7, 64);      m.cc(t_perc, 9, 91, 72)
 
-    # 8 chords x 2 bars (8 beats each) = 64 beats in A minor / Dorian noir
+    # 12 chords x 2 bars (8 beats each) = 96 beats in A minor / Dorian noir + midnight bridge
     chords = [
         # (walking_bass_8_beats, rhodes_voicing, vibe_arp)
         ([45, 48, 52, 50, 45, 52, 50, 48], [57, 60, 64, 67], [64, 67, 71, 72]),  # Am9
@@ -676,9 +676,14 @@ def build_parlor_theme():
         ([38, 42, 45, 50, 38, 45, 48, 42], [57, 60, 64, 66], [62, 66, 69, 72]),  # D9
         ([41, 45, 48, 52, 41, 48, 52, 47], [57, 60, 64, 67], [64, 67, 71, 74]),  # Fmaj7#11
         ([40, 44, 47, 50, 40, 47, 44, 40], [56, 59, 62, 65], [62, 65, 68, 71]),  # E7b9 turnaround
+        # Extended midnight bridge (beats 64..96)
+        ([50, 53, 57, 60, 50, 57, 55, 53], [57, 60, 64, 67], [65, 69, 72, 76]),  # Dm9
+        ([43, 47, 50, 53, 43, 50, 49, 47], [55, 59, 62, 65], [64, 67, 71, 74]),  # G13
+        ([48, 52, 55, 59, 48, 55, 54, 52], [55, 59, 62, 66], [66, 69, 72, 76]),  # Cmaj7#11
+        ([40, 44, 47, 50, 40, 47, 44, 40], [56, 59, 62, 65], [62, 65, 68, 71]),  # E7b9 return
     ]
 
-    # Sly, smoky muted-trumpet theme with swing syncopation
+    # Sly, smoky muted-trumpet theme + extended bridge & resolution phrase
     trumpet_melody = [
         (1.5, 69, 1.5, 76), (3.0, 72, 1.0, 80), (4.0, 71, 2.5, 82), (6.5, 69, 1.0, 72),
         (9.5, 67, 1.5, 76), (11.0, 69, 1.0, 78), (12.0, 64, 3.0, 80),
@@ -688,6 +693,11 @@ def build_parlor_theme():
         (41.5, 72, 1.5, 80), (43.0, 69, 1.0, 76), (44.0, 66, 3.0, 82),
         (49.5, 67, 1.5, 78), (51.0, 71, 1.0, 82), (52.0, 72, 2.5, 84), (54.5, 71, 1.0, 76),
         (56.0, 68, 2.5, 84), (59.0, 64, 1.0, 76), (60.0, 69, 3.2, 80),
+        # Extended bridge phrase (beats 64..96)
+        (65.5, 72, 1.5, 76), (67.0, 74, 1.0, 80), (68.0, 76, 2.2, 82), (70.5, 72, 1.2, 74),
+        (73.5, 71, 1.5, 78), (75.0, 69, 1.0, 80), (76.0, 67, 2.8, 82),
+        (81.5, 69, 1.5, 78), (83.0, 71, 1.0, 82), (84.0, 74, 2.4, 84), (86.5, 72, 1.2, 76),
+        (88.0, 68, 2.2, 82), (91.0, 64, 1.0, 76), (92.0, 69, 3.2, 80),
     ]
 
     for p in range(2):
