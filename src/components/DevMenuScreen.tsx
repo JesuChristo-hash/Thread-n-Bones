@@ -31,6 +31,7 @@ import { RitualReliquaryShell } from './BattleFlankUI';
 
 export interface DevMenuScreenProps {
   addLog: any;
+  devTriggerPostBossReveal?: (bossKey: 'The Weaver' | 'Zealot' | 'The Begotten') => void;
   archive: any;
   bossPhase: any;
   bossState: any;
@@ -150,6 +151,7 @@ const ACT_JUMPS = [
 
 export default function DevMenuScreen({
   addLog,
+  devTriggerPostBossReveal,
   archive,
   bossPhase,
   bossState,
@@ -1254,16 +1256,31 @@ export default function DevMenuScreen({
                     </div>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    addLog('[DEV] Entering 1-Bit Corridor Feel-Test.');
-                    setScreen('FIRST_PERSON_TEST');
-                  }}
-                  className="px-3.5 py-1.5 bg-[#121216] hover:bg-[#1d1c24] border border-[#7c7388]/80 hover:border-[#E3E3E3] text-[10px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.16em] text-[#E3E3E3] transition-colors cursor-pointer"
-                >
-                  1-Bit Corridor Crawler
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      addLog('[DEV] Entering 1-Bit Corridor Feel-Test.');
+                      setScreen('FIRST_PERSON_TEST');
+                    }}
+                    className="px-3.5 py-1.5 bg-[#121216] hover:bg-[#1d1c24] border border-[#7c7388]/80 hover:border-[#E3E3E3] text-[10px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.16em] text-[#E3E3E3] transition-colors cursor-pointer"
+                  >
+                    1-Bit Corridor Crawler
+                  </button>
+                  {(['The Weaver', 'Zealot', 'The Begotten'] as const).map((bKey) => (
+                    <button
+                      key={bKey}
+                      type="button"
+                      onClick={() => {
+                        addLog(`[DEV] Testing Post-Boss Slab Gate → ${bKey}.`);
+                        devTriggerPostBossReveal?.(bKey);
+                      }}
+                      className="px-3 py-1.5 bg-[#1a0d10] hover:bg-[#2a1419] border border-[#b08749]/75 hover:border-[#f4d78b] text-[10px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.14em] text-[#f3dfb8] transition-colors cursor-pointer"
+                    >
+                      {bKey === 'The Weaver' ? 'Weaver Gate' : bKey === 'Zealot' ? 'Zealot Gate' : 'Begotten Gate'}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
 

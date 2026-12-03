@@ -249,7 +249,7 @@ export default function App() {
   const [postBossReveal, setPostBossReveal] = useState<{
     bossKey: 'The Weaver' | 'Zealot' | 'The Begotten' | 'BoneLord';
     mapSnapshot: ActMapData;
-    phase: 'WIPE' | 'GLYPH' | 'SLIDE';
+    phase: 'WIPE' | 'GLYPH' | 'SLIDE' | 'ENTER';
   } | null>(null);
   const [mazeTransition, setMazeTransition] = useState<{
     direction: 'ENTER' | 'EXIT';
@@ -371,6 +371,44 @@ export default function App() {
     },
     []
   );
+
+  const devTriggerPostBossReveal = useCallback((bossKey: 'The Weaver' | 'Zealot' | 'The Begotten') => {
+    const targetAct = bossKey === 'The Weaver' ? 1 : bossKey === 'Zealot' ? 2 : 3;
+    const mapOpts = { seed: runSeedRef.current || 'DEV-GATE', activeVows: activeVowsRef.current };
+    const snapshot =
+      actMapRef.current && actMapRef.current.bossType === bossKey
+        ? { ...actMapRef.current, completedBoss: true }
+        : {
+            ...generateActMap(targetAct, bossKey, Math.max(8, masterDeckRef.current.length), mapOpts),
+            completedBoss: true,
+          };
+
+    setDungeonSession({
+      mode: 'POST_BOSS',
+      bossKey,
+      act: targetAct,
+    });
+    setSmokePhase('IDLE');
+    setPostBossReveal({
+      bossKey,
+      mapSnapshot: snapshot,
+      phase: 'WIPE',
+    });
+    prevScreenRef.current = 'FIRST_PERSON_TEST';
+    setScreenRaw('FIRST_PERSON_TEST');
+    window.setTimeout(() => {
+      setPostBossReveal((prev) => (prev ? { ...prev, phase: 'GLYPH' } : prev));
+    }, 520);
+    window.setTimeout(() => {
+      setPostBossReveal((prev) => (prev ? { ...prev, phase: 'SLIDE' } : prev));
+    }, 2050);
+    window.setTimeout(() => {
+      setPostBossReveal((prev) => (prev ? { ...prev, phase: 'ENTER' } : prev));
+    }, 3150);
+    window.setTimeout(() => {
+      setPostBossReveal(null);
+    }, 3980);
+  }, []);
 
   const setScreen = useCallback((next: ScreenState | ((prev: ScreenState) => ScreenState)) => {
     const current = prevScreenRef.current;
@@ -2059,9 +2097,12 @@ export default function App() {
       if (
         ChiptuneAudio.currentTrack !== 'arena' &&
         ChiptuneAudio.currentTrack !== 'arena-bout' &&
-        ChiptuneAudio.currentTrack !== 'victory'
+        ChiptuneAudio.currentTrack !== 'arena-trade' &&
+        ChiptuneAudio.currentTrack !== 'cabin' &&
+        ChiptuneAudio.currentTrack !== 'victory' &&
+        ChiptuneAudio.currentTrack !== 'gameover'
       ) {
-        ChiptuneAudio.playVictory?.(1.0);
+        ChiptuneAudio.playCabin?.(1.0);
       }
     } else if (screen === 'BONE_STUD') {
       if (ChiptuneAudio.currentTrack !== 'parlor') {
@@ -7728,13 +7769,16 @@ export default function App() {
         setScreenRaw('FIRST_PERSON_TEST');
         window.setTimeout(() => {
           setPostBossReveal((prev) => (prev ? { ...prev, phase: 'GLYPH' } : prev));
-        }, 580);
+        }, 520);
         window.setTimeout(() => {
           setPostBossReveal((prev) => (prev ? { ...prev, phase: 'SLIDE' } : prev));
-        }, 2250);
+        }, 2050);
+        window.setTimeout(() => {
+          setPostBossReveal((prev) => (prev ? { ...prev, phase: 'ENTER' } : prev));
+        }, 3150);
         window.setTimeout(() => {
           setPostBossReveal(null);
-        }, 3450);
+        }, 3750);
         return;
       }
       setActMap(nextMap);
@@ -8151,7 +8195,7 @@ export default function App() {
         {/* Secret 5-Tap Trigger */}
         <div
           onClick={handleSecretDevTap}
-          className="fixed top-0 left-0 w-14 h-14 z-[9999] cursor-default select-none pointer-events-auto"
+          className="fixed top-0 left-1/2 -translate-x-1/2 w-24 h-10 z-[9999] cursor-default select-none pointer-events-auto"
         />
         <div
           id="game-container"
@@ -8165,7 +8209,7 @@ export default function App() {
           overflow: 'hidden',
           position: 'relative',
           backgroundColor: '#140e0a',
-          visibility: (actCutscene !== null || screen === 'FIRST_PERSON_TEST' || screen === 'CREATURE_ARENA' || screen === 'BONE_STUD') ? 'hidden' : 'visible',
+          visibility: (actCutscene !== null || screen === 'FIRST_PERSON_TEST') ? 'hidden' : 'visible',
         }}
       >
         <style>{`
@@ -8380,215 +8424,6 @@ export default function App() {
       {/* =========================================================================
           GENERIC PAUSE / SETTINGS MENU MODAL
          ========================================================================= */}
-      {archiveModalTab && (
-        <ArchiveModal
-          initialTab={archiveModalTab}
-          archive={archive}
-          onClose={() => setArchiveModalTab(null)}
-        />
-      )}
-
-      {showPauseMenu && (
-        <div
-          onClick={() => setShowPauseMenu(false)}
-          className="fixed inset-0 bg-black/84 z-[120] flex items-center justify-center p-4 backdrop-blur-[3px] select-none"
-          role="dialog"
-          aria-modal="true"
-          aria-label="The Sanctuary Pause Menu"
-        >
-          <RitualReliquaryShell
-            variant="crimson"
-            onClick={(e) => e.stopPropagation()}
-            className="animate-sigil-modal-in max-w-[392px] w-full text-center"
-          >
-            <div className="px-7 pt-7 pb-6">
-              {/* Engraved Crown Eyebrow & Title */}
-              <div
-                className="text-[9.5px] font-['Cinzel',_serif] font-bold text-[#c49a5c]/90 tracking-[0.3em] uppercase mb-1"
-                style={{ textShadow: '0 1px 3px rgba(0,0,0,0.95)' }}
-              >
-                ◆ Ritual Paused ◆
-              </div>
-              <h2
-                className="text-[21px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.2em] text-[#f3dfb8] leading-tight"
-                style={{ textShadow: '0 2px 6px rgba(0,0,0,1), 0 0 14px rgba(185,28,28,0.34)' }}
-              >
-                The Sanctuary
-              </h2>
-
-              {/* Tapered Engraved Brass-Crimson Rule */}
-              <div className="w-full flex items-center justify-center gap-2 my-3.5" aria-hidden="true">
-                <div className="h-[1px] flex-1 bg-gradient-to-r from-transparent via-[#9f773d]/75 to-[#b91c1c]/85" />
-                <svg viewBox="0 0 10 10" className="w-[9px] h-[9px] shrink-0 overflow-visible">
-                  <polygon points="5,0.6 9.4,5 5,9.4 0.6,5" fill="#991b1b" stroke="#dfba7c" strokeWidth="0.9" />
-                </svg>
-                <div className="h-[1px] flex-1 bg-gradient-to-l from-transparent via-[#9f773d]/75 to-[#b91c1c]/85" />
-              </div>
-
-              <div className="flex flex-col gap-3 w-full">
-                {/* Recessed Carved-Slate Audio Chamber */}
-                <div className="relative w-full py-3.5 px-4 flex flex-col gap-3.5 text-left bg-[#090505]/74 border border-[#4a3524]/70 shadow-[inset_0_3px_12px_rgba(0,0,0,0.92)]">
-                  <span className="pointer-events-none absolute top-0.5 left-0.5 w-2 h-2 border-t border-l border-[#b08749]/55" />
-                  <span className="pointer-events-none absolute top-0.5 right-0.5 w-2 h-2 border-t border-r border-[#b08749]/55" />
-                  <span className="pointer-events-none absolute bottom-0.5 left-0.5 w-2 h-2 border-b border-l border-[#b08749]/55" />
-                  <span className="pointer-events-none absolute bottom-0.5 right-0.5 w-2 h-2 border-b border-r border-[#b08749]/55" />
-
-                  <RitualBrassSlider
-                    label="Music Volume"
-                    value={musicVol}
-                    onChange={(val) => {
-                      setMusicVol(val);
-                      if (!audioEnabled && val > 0) setAudioEnabled(true);
-                      ChiptuneAudio.setMusicVolume(val);
-                    }}
-                  />
-
-                  <RitualBrassSlider
-                    label="Sound FX Volume"
-                    value={sfxVol}
-                    onChange={(val) => {
-                      setSfxVol(val);
-                      if (!audioEnabled && val > 0) setAudioEnabled(true);
-                      ChiptuneAudio.setSfxVolume(val);
-                    }}
-                    onPointerUp={() => ChiptuneAudio.playSfxPreview()}
-                  />
-
-                  <div className="h-px w-full bg-gradient-to-r from-transparent via-[#5c432c]/60 to-transparent" />
-
-                  {/* Lite Mode (Weather & Ambient FX Density Toggle) */}
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="font-['Cinzel',_serif] text-[10.5px] font-bold uppercase tracking-[0.16em] text-[#e6d2b1]">
-                        Lite Mode
-                      </div>
-                      <div className="text-[9.5px] font-mono text-[#9d8b74] leading-tight mt-0.5">
-                        {liteMode ? 'Reduced weather & ambient FX' : 'Full storm & ember FX'}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={liteMode}
-                      data-pause-lite-toggle="true"
-                      onClick={() => {
-                        triggerSfx('draw');
-                        toggleLiteMode();
-                      }}
-                      className={`shrink-0 flex items-center gap-2 px-2.5 py-1 rounded-[2px] border font-['Cinzel',_serif] text-[9.5px] font-bold uppercase tracking-[0.18em] transition-all cursor-pointer ${
-                        liteMode
-                          ? 'bg-[#25120d] border-[#c99b56]/90 text-[#f5dfb3] shadow-[inset_0_0_10px_rgba(201,155,86,0.2)]'
-                          : 'bg-[#120b0a] border-[#4a372a]/85 text-[#9c8b78] hover:border-[#806342] hover:text-[#dfd0ba]'
-                      }`}
-                    >
-                      <span
-                        className={`w-2 h-2 rotate-45 border transition-colors ${
-                          liteMode
-                            ? 'bg-[#f4d78b] border-[#fff4d6] shadow-[0_0_6px_rgba(244,215,139,0.8)]'
-                            : 'bg-transparent border-[#6e5c4a]'
-                        }`}
-                      />
-                      <span>{liteMode ? 'ON' : 'OFF'}</span>
-                    </button>
-                  </div>
-                </div>
-
-                {/* Compendium & Lifetime Ledger */}
-                <div className="grid grid-cols-2 gap-2.5 pt-0.5">
-                  <RitualSlateButton
-                    onClick={() => {
-                      setShowPauseMenu(false);
-                      setArchiveModalTab('COMPENDIUM');
-                    }}
-                    label="Compendium"
-                    block
-                  />
-                  <RitualSlateButton
-                    onClick={() => {
-                      setShowPauseMenu(false);
-                      setArchiveModalTab('LEDGER');
-                    }}
-                    label="Ledger"
-                    block
-                  />
-                </div>
-
-                <div className="h-px w-full my-0.5 bg-gradient-to-r from-transparent via-[#9f773d]/45 to-transparent" />
-
-                {/* Resume Ritual */}
-                <RitualSlateButton onClick={() => setShowPauseMenu(false)} label="Resume Ritual" block />
-
-                {/* Postpone Ritual (Save & Return to Title) */}
-                <RitualSlateButton
-                  onClick={() => {
-                    if (masterDeck && masterDeck.length > 0) {
-                      const isMidDuel = preDuelMapRef.current !== null;
-                      if (!isMidDuel || !localStorage.getItem(RUN_SAVE_KEY)) {
-                        try {
-                          localStorage.setItem(RUN_SAVE_KEY, JSON.stringify({
-                            masterDeck,
-                            items,
-                            totalOverkillDamage,
-                            stage,
-                            level,
-                            duelsCompleted,
-                            totemPieces,
-                            activeTotem,
-                            currentStageName,
-                            startingBones: startingBonesRef.current !== undefined ? startingBonesRef.current : startingBones,
-                            ouroborosBuffs,
-                            runStats,
-                            standardBossOrder: (window as any).__standardBossOrder,
-                            hasDefeatedWeaver,
-                            permanentScaleDebuff,
-                            consecutiveOneTurnWins,
-                            otkCooldown,
-                            actMap: preDuelMapRef.current ?? actMapRef.current,
-                            savedAt: Date.now(),
-                          }));
-                          setSavedRunExists(true);
-                        } catch (e) {
-                          console.warn("Postpone save failed:", e);
-                        }
-                      }
-                    }
-                    preDuelMapRef.current = null;
-                    try {
-                      ChiptuneAudio.playAmbient();
-                    } catch (e) {
-                      console.warn("Audio switch blocked:", e);
-                    }
-                    setShowPauseMenu(false);
-                    setScreen('SPLASH');
-                  }}
-                  label="Postpone Ritual"
-                  block
-                />
-
-                {/* End Ritual (Surrender & Wipe Save) */}
-                <RitualSlateButton
-                  variant="danger"
-                  onClick={() => {
-                    clearRunSave();
-                    setShowPauseMenu(false);
-                    triggerSfx('defeat');
-                    setBossState(prev => ({
-                      ...prev,
-                      isRitualComplete: false,
-                      ritualEndedVoluntarily: false,
-                      ritualSurrendered: true,
-                    }));
-                    setScreen('GAME_OVER');
-                  }}
-                  label="End Ritual"
-                  block
-                />
-              </div>
-            </div>
-          </RitualReliquaryShell>
-        </div>
-      )}
-
       {/* =========================================================================
           DRAFT SCREEN (PELT TRADING)
          ========================================================================= */}
@@ -8835,7 +8670,20 @@ export default function App() {
             transformAmorphous={transformAmorphous}
             triggerSfx={triggerSfx}
             turnNumber={turnNumber}
+            devTriggerPostBossReveal={devTriggerPostBossReveal}
           />
+        </React.Suspense>
+      )}
+
+      {screen === 'CREATURE_ARENA' && (
+        <React.Suspense fallback={null}>
+          <CreatureArenaScreen onExit={() => setScreen('SPLASH')} />
+        </React.Suspense>
+      )}
+
+      {screen === 'BONE_STUD' && (
+        <React.Suspense fallback={null}>
+          <BoneStudScreen onExit={() => setScreen('SPLASH')} />
         </React.Suspense>
       )}
 
@@ -11320,14 +11168,16 @@ export default function App() {
     )}
 
       {postBossReveal && (
-        <div
-          className="fixed inset-0 z-[92] overflow-hidden pointer-events-none transition-all duration-[1150ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
-          style={{
-            opacity: postBossReveal.phase === 'SLIDE' ? 0 : 1,
-            transform: postBossReveal.phase === 'SLIDE' ? 'scale(1.16)' : 'scale(1)',
-            transitionDelay: postBossReveal.phase === 'SLIDE' ? '280ms' : '0ms',
-          }}
-        >
+        <div className="fixed inset-0 z-[92] overflow-hidden pointer-events-none flex items-center justify-center">
+          <div
+            className="relative shrink-0"
+            style={{
+              width: 1280,
+              height: 720,
+              transform: `scale(${canvasScale})`,
+              transformOrigin: 'center center',
+            }}
+          >
           <MapScreen
             mapData={postBossReveal.mapSnapshot}
             bgStyle={getEventScreenBgStyle('crossroads-select.jpg')}
@@ -11344,6 +11194,7 @@ export default function App() {
             }}
             onSelectNode={() => {}}
           />
+          </div>
         </div>
       )}
 
@@ -11426,17 +11277,222 @@ export default function App() {
         </React.Suspense>
       )}
 
-      {screen === 'CREATURE_ARENA' && (
-        <React.Suspense fallback={null}>
-          <CreatureArenaScreen onExit={() => setScreen('SPLASH')} />
-        </React.Suspense>
+
+
+      {archiveModalTab && (
+        <ArchiveModal
+          initialTab={archiveModalTab}
+          archive={archive}
+          onClose={() => setArchiveModalTab(null)}
+        />
       )}
 
-      {screen === 'BONE_STUD' && (
-        <React.Suspense fallback={null}>
-          <BoneStudScreen onExit={() => setScreen('SPLASH')} />
-        </React.Suspense>
+      {showPauseMenu && (
+        <div
+          onClick={() => setShowPauseMenu(false)}
+          className="fixed inset-0 bg-black/84 z-[140] flex items-center justify-center p-4 backdrop-blur-[3px] select-none"
+          role="dialog"
+          aria-modal="true"
+          aria-label="The Sanctuary Pause Menu"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-[392px] flex items-center justify-center"
+            style={{ transform: `scale(${canvasScale})`, transformOrigin: "center center" }}
+          >
+          <RitualReliquaryShell
+            variant="crimson"
+            className="animate-sigil-modal-in w-full text-center"
+          >
+            <div className="px-7 pt-7 pb-6">
+              {/* Engraved Crown Eyebrow & Title */}
+              <div
+                className="text-[9.5px] font-['Cinzel',_serif] font-bold text-[#c49a5c]/90 tracking-[0.3em] uppercase mb-1"
+                style={{ textShadow: '0 1px 3px rgba(0,0,0,0.95)' }}
+              >
+                ◆ Ritual Paused ◆
+              </div>
+              <h2
+                className="text-[21px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.2em] text-[#f3dfb8] leading-tight"
+                style={{ textShadow: '0 2px 6px rgba(0,0,0,1), 0 0 14px rgba(185,28,28,0.34)' }}
+              >
+                The Sanctuary
+              </h2>
+
+              {/* Tapered Engraved Brass-Crimson Rule */}
+              <div className="w-full flex items-center justify-center gap-2 my-3.5" aria-hidden="true">
+                <div className="h-[1px] flex-1 bg-gradient-to-r from-transparent via-[#9f773d]/75 to-[#b91c1c]/85" />
+                <svg viewBox="0 0 10 10" className="w-[9px] h-[9px] shrink-0 overflow-visible">
+                  <polygon points="5,0.6 9.4,5 5,9.4 0.6,5" fill="#991b1b" stroke="#dfba7c" strokeWidth="0.9" />
+                </svg>
+                <div className="h-[1px] flex-1 bg-gradient-to-l from-transparent via-[#9f773d]/75 to-[#b91c1c]/85" />
+              </div>
+
+              <div className="flex flex-col gap-3 w-full">
+                {/* Recessed Carved-Slate Audio Chamber */}
+                <div className="relative w-full py-3.5 px-4 flex flex-col gap-3.5 text-left bg-[#090505]/74 border border-[#4a3524]/70 shadow-[inset_0_3px_12px_rgba(0,0,0,0.92)]">
+                  <span className="pointer-events-none absolute top-0.5 left-0.5 w-2 h-2 border-t border-l border-[#b08749]/55" />
+                  <span className="pointer-events-none absolute top-0.5 right-0.5 w-2 h-2 border-t border-r border-[#b08749]/55" />
+                  <span className="pointer-events-none absolute bottom-0.5 left-0.5 w-2 h-2 border-b border-l border-[#b08749]/55" />
+                  <span className="pointer-events-none absolute bottom-0.5 right-0.5 w-2 h-2 border-b border-r border-[#b08749]/55" />
+
+                  <RitualBrassSlider
+                    label="Music Volume"
+                    value={musicVol}
+                    onChange={(val) => {
+                      setMusicVol(val);
+                      if (!audioEnabled && val > 0) setAudioEnabled(true);
+                      ChiptuneAudio.setMusicVolume(val);
+                    }}
+                  />
+
+                  <RitualBrassSlider
+                    label="Sound FX Volume"
+                    value={sfxVol}
+                    onChange={(val) => {
+                      setSfxVol(val);
+                      if (!audioEnabled && val > 0) setAudioEnabled(true);
+                      ChiptuneAudio.setSfxVolume(val);
+                    }}
+                    onPointerUp={() => ChiptuneAudio.playSfxPreview()}
+                  />
+
+                  <div className="h-px w-full bg-gradient-to-r from-transparent via-[#5c432c]/60 to-transparent" />
+
+                  {/* Lite Mode (Weather & Ambient FX Density Toggle) */}
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="font-['Cinzel',_serif] text-[10.5px] font-bold uppercase tracking-[0.16em] text-[#e6d2b1]">
+                        Lite Mode
+                      </div>
+                      <div className="text-[9.5px] font-mono text-[#9d8b74] leading-tight mt-0.5">
+                        {liteMode ? 'Reduced weather & ambient FX' : 'Full storm & ember FX'}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={liteMode}
+                      data-pause-lite-toggle="true"
+                      onClick={() => {
+                        triggerSfx('draw');
+                        toggleLiteMode();
+                      }}
+                      className={`shrink-0 flex items-center gap-2 px-2.5 py-1 rounded-[2px] border font-['Cinzel',_serif] text-[9.5px] font-bold uppercase tracking-[0.18em] transition-all cursor-pointer ${
+                        liteMode
+                          ? 'bg-[#25120d] border-[#c99b56]/90 text-[#f5dfb3] shadow-[inset_0_0_10px_rgba(201,155,86,0.2)]'
+                          : 'bg-[#120b0a] border-[#4a372a]/85 text-[#9c8b78] hover:border-[#806342] hover:text-[#dfd0ba]'
+                      }`}
+                    >
+                      <span
+                        className={`w-2 h-2 rotate-45 border transition-colors ${
+                          liteMode
+                            ? 'bg-[#f4d78b] border-[#fff4d6] shadow-[0_0_6px_rgba(244,215,139,0.8)]'
+                            : 'bg-transparent border-[#6e5c4a]'
+                        }`}
+                      />
+                      <span>{liteMode ? 'ON' : 'OFF'}</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Compendium & Lifetime Ledger */}
+                <div className="grid grid-cols-2 gap-2.5 pt-0.5">
+                  <RitualSlateButton
+                    onClick={() => {
+                      setShowPauseMenu(false);
+                      setArchiveModalTab('COMPENDIUM');
+                    }}
+                    label="Compendium"
+                    block
+                  />
+                  <RitualSlateButton
+                    onClick={() => {
+                      setShowPauseMenu(false);
+                      setArchiveModalTab('LEDGER');
+                    }}
+                    label="Ledger"
+                    block
+                  />
+                </div>
+
+                <div className="h-px w-full my-0.5 bg-gradient-to-r from-transparent via-[#9f773d]/45 to-transparent" />
+
+                {/* Resume Ritual */}
+                <RitualSlateButton onClick={() => setShowPauseMenu(false)} label="Resume Ritual" block />
+
+                {/* Postpone Ritual (Save & Return to Title) */}
+                <RitualSlateButton
+                  onClick={() => {
+                    if (masterDeck && masterDeck.length > 0) {
+                      const isMidDuel = preDuelMapRef.current !== null;
+                      if (!isMidDuel || !localStorage.getItem(RUN_SAVE_KEY)) {
+                        try {
+                          localStorage.setItem(RUN_SAVE_KEY, JSON.stringify({
+                            masterDeck,
+                            items,
+                            totalOverkillDamage,
+                            stage,
+                            level,
+                            duelsCompleted,
+                            totemPieces,
+                            activeTotem,
+                            currentStageName,
+                            startingBones: startingBonesRef.current !== undefined ? startingBonesRef.current : startingBones,
+                            ouroborosBuffs,
+                            runStats,
+                            standardBossOrder: (window as any).__standardBossOrder,
+                            hasDefeatedWeaver,
+                            permanentScaleDebuff,
+                            consecutiveOneTurnWins,
+                            otkCooldown,
+                            actMap: preDuelMapRef.current ?? actMapRef.current,
+                            savedAt: Date.now(),
+                          }));
+                          setSavedRunExists(true);
+                        } catch (e) {
+                          console.warn("Postpone save failed:", e);
+                        }
+                      }
+                    }
+                    preDuelMapRef.current = null;
+                    try {
+                      ChiptuneAudio.playAmbient();
+                    } catch (e) {
+                      console.warn("Audio switch blocked:", e);
+                    }
+                    setShowPauseMenu(false);
+                    setScreen('SPLASH');
+                  }}
+                  label="Postpone Ritual"
+                  block
+                />
+
+                {/* End Ritual (Surrender & Wipe Save) */}
+                <RitualSlateButton
+                  variant="danger"
+                  onClick={() => {
+                    clearRunSave();
+                    setShowPauseMenu(false);
+                    triggerSfx('defeat');
+                    setBossState(prev => ({
+                      ...prev,
+                      isRitualComplete: false,
+                      ritualEndedVoluntarily: false,
+                      ritualSurrendered: true,
+                    }));
+                    setScreen('GAME_OVER');
+                  }}
+                  label="End Ritual"
+                  block
+                />
+              </div>
+            </div>
+          </RitualReliquaryShell>
+          </div>
+        </div>
       )}
+
 
         {/* Mobile Orientation Blocker */}
       <div className="fixed inset-0 z-[9999] bg-[#04060a] flex flex-col items-center justify-center text-amber-100 p-6 text-center portrait:flex landscape:hidden select-none pointer-events-auto">
