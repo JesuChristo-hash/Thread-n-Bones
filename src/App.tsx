@@ -2022,8 +2022,11 @@ export default function App() {
         ChiptuneAudio.playGameOver?.(2.0);
       }
     } else if (screen === 'CREATURE_ARENA') {
-      if (ChiptuneAudio.currentTrack !== 'arena') {
-        ChiptuneAudio.playArena?.();
+      if (
+        ChiptuneAudio.currentTrack !== 'arena' &&
+        ChiptuneAudio.currentTrack !== 'arena-intermission'
+      ) {
+        ChiptuneAudio.playArenaIntermission?.(0.9);
       }
     } else if (screen === 'BONE_STUD') {
       if (ChiptuneAudio.currentTrack !== 'parlor') {
@@ -4159,8 +4162,7 @@ export default function App() {
           s.cancelHandSelection();
           return;
         }
-        if (s.screen !== 'SPLASH' && s.screen !== 'GAME_OVER' && s.screen !== 'CREATURE_ARENA' && s.screen !== 'FIRST_PERSON_TEST' &&
-          s.screen !== 'BONE_STUD') {
+        if (s.screen !== 'SPLASH' && s.screen !== 'GAME_OVER' && s.screen !== 'CREATURE_ARENA' && s.screen !== 'BONE_STUD') {
           e.preventDefault();
           s.setShowPauseMenu(true);
         }
@@ -7955,6 +7957,24 @@ export default function App() {
     } else if (type === 'boss-woodcarver') {
       startNextDuel('The Weaver', devDeckOverride, undefined, { isDevSandboxBoss: true });
     }
+    else if (type === 'dungeon') {
+      const targetAct = actMap?.act || displayStage || 1;
+      setDungeonSession({
+        mode: 'NODE_MAZE',
+        seedKey: `dev:${Date.now()}:act${targetAct}`,
+        act: targetAct,
+      });
+      setScreen('FIRST_PERSON_TEST');
+    } else if (type === 'dungeon-boss-woodcarver') {
+      setDungeonSession({ mode: 'POST_BOSS', bossKey: 'The Weaver', act: 1 });
+      setScreen('FIRST_PERSON_TEST');
+    } else if (type === 'dungeon-boss-zealot') {
+      setDungeonSession({ mode: 'POST_BOSS', bossKey: 'Zealot', act: 2 });
+      setScreen('FIRST_PERSON_TEST');
+    } else if (type === 'dungeon-boss-goobert') {
+      setDungeonSession({ mode: 'POST_BOSS', bossKey: 'The Begotten', act: 3 });
+      setScreen('FIRST_PERSON_TEST');
+    }
     else if (type === 'items') startItemEvent();
     else if (type === 'campfire') initCampfire();
     else if (type === 'altar') initAltar();
@@ -8771,9 +8791,32 @@ export default function App() {
             bossKey={dungeonSession?.bossKey}
             seedKey={dungeonSession?.seedKey}
             act={dungeonSession?.act || actMap?.act || 1}
+            masterDeck={masterDeck}
+            onSwapDeckCard={(deckIndex, offeredCard) => {
+              const cloned = cloneCard(offeredCard, ouroborosBuffs);
+              setMasterDeck((prev) => {
+                const next = prev.map((c, idx) => (idx === deckIndex ? cloned : c));
+                masterDeckRef.current = next;
+                return next;
+              });
+              addLog(`Traded vessel for ${offeredCard.name} in the subterranean labyrinth.`);
+            }}
+            onGrantStartingBones={(amount) => {
+              setStartingBones((prev) => prev + amount);
+              addLog(`Bone Altar blessed your next duel with +${amount} starting Bones.`);
+            }}
+            onBestowRandomSigil={(deckIndex, sigil) => {
+              setMasterDeck((prev) => {
+                const next = prev.map((c, idx) =>
+                  idx === deckIndex ? { ...c, sigils: Array.from(new Set([...(c.sigils || []), sigil])) } : c
+                );
+                masterDeckRef.current = next;
+                return next;
+              });
+              addLog(`Carved [${sigil}] onto a vessel at the subterranean Bone Altar.`);
+            }}
             onExit={() => {
               const activeSession = dungeonSession;
-              setDungeonSession(null);
               if (activeSession?.mode === 'POST_BOSS' && activeSession.pendingNextMap && activeSession.pendingNextAct) {
                 const nextMap = activeSession.pendingNextMap;
                 setActMap(nextMap);

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
 import { ChiptuneAudio, playSound } from '../audio/ChiptuneAudio';
-import { RitualReliquaryShell } from './BattleFlankUI';
+import { RitualReliquaryShell, RitualBrassSlider } from './BattleFlankUI';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 
 export interface BoneStudScreenProps {
@@ -955,6 +955,8 @@ function computeShowdownPayouts(seats: SeatState[]): {
 }
 
 export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
+  const [musicVol, setMusicVol] = useState<number>(() => (typeof ChiptuneAudio.musicVolume === 'number' ? ChiptuneAudio.musicVolume : 0.3));
+  const [sfxVol, setSfxVol] = useState<number>(() => (typeof ChiptuneAudio.sfxVolume === 'number' ? ChiptuneAudio.sfxVolume : 0.5));
   const [mode, setMode] = useState<ModeKind>('LOBBY');
   const [mySeat, setMySeat] = useState<SeatIndex>(0);
   const [playerName, setPlayerName] = useState<string>(() => {
@@ -1113,7 +1115,7 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
         if (mode === 'LOBBY') {
           onExit();
         } else {
-          setConfirmExit((prev) => !prev);
+          setMusicVol(ChiptuneAudio.musicVolume ?? 0.3); setSfxVol(ChiptuneAudio.sfxVolume ?? 0.5); setConfirmExit((prev) => !prev);
         }
       }
     };
@@ -2561,7 +2563,7 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
           </button>
           <button
             type="button"
-            onClick={() => (mode === 'LOBBY' ? onExit() : setConfirmExit(true))}
+            onClick={() => { if (mode === 'LOBBY') { onExit(); } else { setMusicVol(ChiptuneAudio.musicVolume ?? 0.3); setSfxVol(ChiptuneAudio.sfxVolume ?? 0.5); setConfirmExit(true); } }}
             className="px-3.5 py-1.5 bg-[#110c0e] hover:bg-[#1e1518] border border-stone-600 hover:border-stone-300 text-xs font-['Cinzel',_serif] font-bold uppercase tracking-[0.14em] text-stone-200 hover:text-white cursor-pointer"
           >
             Altar [ESC]
@@ -3265,6 +3267,33 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
               <p className="text-xs text-[#bfa992] mt-2">
                 Your current table session will close and return you to the title altar.
               </p>
+
+              {/* Recessed Carved-Slate Audio Chamber */}
+              <div className="relative w-full mt-4 py-3 px-4 flex flex-col gap-3 text-left bg-[#090505]/80 border border-[#4a3524]/75 shadow-[inset_0_3px_12px_rgba(0,0,0,0.92)]">
+                <span className="pointer-events-none absolute top-0.5 left-0.5 w-2 h-2 border-t border-l border-[#b08749]/55" />
+                <span className="pointer-events-none absolute top-0.5 right-0.5 w-2 h-2 border-t border-r border-[#b08749]/55" />
+                <span className="pointer-events-none absolute bottom-0.5 left-0.5 w-2 h-2 border-b border-l border-[#b08749]/55" />
+                <span className="pointer-events-none absolute bottom-0.5 right-0.5 w-2 h-2 border-b border-r border-[#b08749]/55" />
+
+                <RitualBrassSlider
+                  label="Music Volume"
+                  value={musicVol}
+                  onChange={(val) => {
+                    setMusicVol(val);
+                    ChiptuneAudio.setMusicVolume(val);
+                  }}
+                />
+
+                <RitualBrassSlider
+                  label="Sound FX Volume"
+                  value={sfxVol}
+                  onChange={(val) => {
+                    setSfxVol(val);
+                    ChiptuneAudio.setSfxVolume(val);
+                  }}
+                  onPointerUp={() => ChiptuneAudio.playSfxPreview()}
+                />
+              </div>
               <div className="mt-5 flex items-center justify-center gap-3">
                 <button
                   type="button"

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { getBackgroundUrl } from '../data/gameData';
 import {
   MAIN_DECK_POOL,
   BOSS_EXCLUSIVE_CARDS,
@@ -12,7 +13,7 @@ import {
 import type { CardDef, Tribe } from '../data/gameData';
 import { isLeftFacingCard } from '../engine/gameRules';
 import { ChiptuneAudio, playSound } from '../audio/ChiptuneAudio';
-import { RitualReliquaryShell } from './BattleFlankUI';
+import { RitualReliquaryShell, RitualBrassSlider } from './BattleFlankUI';
 
 export interface CreatureArenaScreenProps {
   onExit: () => void;
@@ -311,6 +312,68 @@ interface ArenaMove {
   hits: number;
   priority: boolean;
   desc: string;
+}
+
+// Card text is built from the same fields combat reads, so it cannot drift from the real effects.
+function describeMove(mv: ArenaMove): string {
+  const parts: string[] = [];
+  if (mv.power > 0) {
+    const bp = mv.hits > 1 ? mv.power + ' BP x' + mv.hits : mv.power + ' BP';
+    parts.push(bp + (mv.damageClass === 'SPECIAL' ? ' Special (Sp.A vs Sp.D)' : ' Physical (ATK vs DEF)'));
+  }
+  if (mv.category === 'DRAIN') parts.push('heals 35% of damage');
+  if (mv.category === 'BUFF') {
+    if (mv.id === 'mv-canine-util') parts.push('raises own ATK and SPD by 1');
+    else if (mv.id === 'mv-hooved-util') parts.push('raises own ATK and DEF by 1');
+    else parts.push('raises own DEF and Sp.DEF by 1, heals 25% Max HP');
+  }
+  if (mv.category === 'DEBUFF') {
+    if (mv.id === 'mv-vermin-util') parts.push('lowers foe DEF by 1');
+    else if (mv.id === 'mv-all-util') parts.push('lowers foe Sp.A by 1');
+    else parts.push('lowers foe ATK by 1');
+  }
+  if (mv.priority) parts.push('priority');
+  const text = parts.join(', ');
+  return text.charAt(0).toUpperCase() + text.slice(1) + '.';
+}
+
+const footGapCache = new Map<string, number>();
+// Sprite PNGs carry transparent padding under the feet. Measure the lowest opaque row once
+// per image and return how many px to push the sprite down so the feet meet the shadow.
+function useFootGap(url: string | undefined, box = 208): number {
+  const [, force] = React.useState(0);
+  React.useEffect(() => {
+    if (!url || footGapCache.has(url)) return;
+    let dead = false;
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const w = img.naturalWidth;
+        const h = img.naturalHeight;
+        const c = document.createElement('canvas');
+        c.width = w;
+        c.height = h;
+        const ctx = c.getContext('2d');
+        if (!ctx) return;
+        ctx.drawImage(img, 0, 0);
+        const data = ctx.getImageData(0, 0, w, h).data;
+        let last = -1;
+        rows: for (let y = h - 1; y >= 0; y--) {
+          for (let x = 0; x < w; x++) {
+            if (data[(y * w + x) * 4 + 3] > 16) { last = y; break rows; }
+          }
+        }
+        if (last < 0) return;
+        const scale = Math.min(box / w, box / h);
+        const px = Math.round((box - h * scale) / 2 + (h - 1 - last) * scale) + 3;
+        footGapCache.set(url, px);
+        if (!dead) force((n) => n + 1);
+      } catch {}
+    };
+    img.src = url;
+    return () => { dead = true; };
+  }, [url, box]);
+  return url ? footGapCache.get(url) ?? 0 : 0;
 }
 
 const TRIBE_MOVES: Record<
@@ -653,15 +716,24 @@ interface ArenaCombatant {
   spAtk: number;
   spDef: number;
   spd: number;
-  atkStage: number; // -2 to +3
-  defStage: number; // -2 to +3
-  spAtkStage: number; // -2 to +3
-  spDefStage: number; // -2 to +3
-  spdStage: number; // -2 to +3
+  atkStage: number; // -6 to +6
+  defStage: number; // -6 to +6
+  spAtkStage: number; // -6 to +6
+  spDefStage: number; // -6 to +6
+  spdStage: number; // -6 to +6
   poisonTurns: number;
   tenacityUsed: boolean;
   ability: PassiveAbility;
   moves: ArenaMove[];
+  movePp: Record<string, number>;
+}
+
+function initMovePp(moves: ArenaMove[]): Record<string, number> {
+  const pp: Record<string, number> = {};
+  for (const m of moves) {
+    pp[m.id] = m.power <= 0 ? 10 : m.power <= 60 ? 20 : 12;
+  }
+  return pp;
 }
 
 function computeLevel50Stats(card: CardDef, roundBonus = 0): {
@@ -734,6 +806,7 @@ function createCombatant(card: CardDef, side: 'P' | 'E', idx: number, roundBonus
     tenacityUsed: false,
     ability,
     moves: buildMovesForCard(card, tribe),
+    movePp: initMovePp(buildMovesForCard(card, tribe)),
   };
 }
 
@@ -748,6 +821,7 @@ function restoreCombatant(unit: ArenaCombatant): ArenaCombatant {
     spdStage: 0,
     poisonTurns: 0,
     tenacityUsed: false,
+    movePp: initMovePp(unit.moves),
   };
 }
 
@@ -808,8 +882,7 @@ function buildScoutingOmen(enemySquad: ArenaCombatant[], round: number): {
 }
 
 function stageFactor(stage: number): number {
-  if (stage >= 0) return 1 + stage * 0.25;
-  return 1 / (1 + Math.abs(stage) * 0.25);
+  return stage >= 0 ? (2 + stage) / 2 : 2 / (2 + Math.abs(stage));
 }
 
 interface FloatingPop {
@@ -822,6 +895,8 @@ interface FloatingPop {
 type FactoryPhase = 'RENTAL' | 'BATTLE' | 'SWAP' | 'STREAK_END';
 
 export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps) {
+  const [musicVol, setMusicVol] = useState<number>(() => (typeof ChiptuneAudio.musicVolume === 'number' ? ChiptuneAudio.musicVolume : 0.3));
+  const [sfxVol, setSfxVol] = useState<number>(() => (typeof ChiptuneAudio.sfxVolume === 'number' ? ChiptuneAudio.sfxVolume : 0.5));
   const eligiblePool = useMemo(() => {
     const seen = new Set<string>();
     const combined: CardDef[] = [];
@@ -897,8 +972,19 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
 
   useEffect(() => {
     try {
-      ChiptuneAudio.playArena(0.9);
+      if (phase === 'BATTLE') {
+        if (ChiptuneAudio.currentTrack !== 'arena') {
+          ChiptuneAudio.playArena(1.0);
+        }
+      } else {
+        if (ChiptuneAudio.currentTrack !== 'arena-intermission') {
+          ChiptuneAudio.playArenaIntermission?.(0.85);
+        }
+      }
     } catch {}
+  }, [phase]);
+
+  useEffect(() => {
     return () => {
       try {
         ChiptuneAudio.playMenu(0.9);
@@ -918,7 +1004,7 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
         } else if (phase === 'STREAK_END') {
           onExit();
         } else {
-          setConfirmExit(true);
+          setMusicVol(ChiptuneAudio.musicVolume ?? 0.3); setSfxVol(ChiptuneAudio.sfxVolume ?? 0.5); setConfirmExit(true);
         }
       }
     };
@@ -940,7 +1026,7 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
         pCopy.defStage = 1;
         notes.push(`${pCopy.name}'s ${pCopy.ability.name} raised DEF!`);
       } else if (pCopy.ability.id === 'NOXIOUS_AURA') {
-        eCopy.atkStage = Math.max(-2, eCopy.atkStage - 1);
+        eCopy.atkStage = Math.max(-6, eCopy.atkStage - 1);
         notes.push(`${pCopy.name}'s ${pCopy.ability.name} lowered ${eCopy.name}'s ATK!`);
       }
 
@@ -951,7 +1037,7 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
         eCopy.defStage = 1;
         notes.push(`${eCopy.name}'s ${eCopy.ability.name} raised DEF!`);
       } else if (eCopy.ability.id === 'NOXIOUS_AURA') {
-        pCopy.atkStage = Math.max(-2, pCopy.atkStage - 1);
+        pCopy.atkStage = Math.max(-6, pCopy.atkStage - 1);
         notes.push(`${eCopy.name}'s ${eCopy.ability.name} lowered ${pCopy.name}'s ATK!`);
       }
 
@@ -1070,6 +1156,11 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
       return { pNext: pArr, eNext: eArr };
     }
 
+    actor.movePp = {
+      ...actor.movePp,
+      [move.id]: Math.max(0, (actor.movePp?.[move.id] ?? 1) - 1),
+    };
+
     setActiveVfx({
       side: actorSide,
       targetSide,
@@ -1080,18 +1171,18 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
 
     if (move.category === 'BUFF') {
       if (move.id === 'mv-canine-util') {
-        actor.atkStage = Math.min(3, actor.atkStage + 1);
-        actor.spdStage = Math.min(3, actor.spdStage + 1);
+        actor.atkStage = Math.min(6, actor.atkStage + 1);
+        actor.spdStage = Math.min(6, actor.spdStage + 1);
         spawnPop(actorSide, '+ATK · +SPD', '#fde047');
         pushLog(`${actor.name} used ${move.name} (+1 ATK, +1 SPD).`);
       } else if (move.id === 'mv-hooved-util') {
-        actor.atkStage = Math.min(3, actor.atkStage + 1);
-        actor.defStage = Math.min(3, actor.defStage + 1);
+        actor.atkStage = Math.min(6, actor.atkStage + 1);
+        actor.defStage = Math.min(6, actor.defStage + 1);
         spawnPop(actorSide, '+ATK · +DEF', '#fde047');
         pushLog(`${actor.name} used ${move.name} (+1 ATK, +1 DEF).`);
       } else {
-        actor.defStage = Math.min(3, actor.defStage + 1);
-        actor.spDefStage = Math.min(3, actor.spDefStage + 1);
+        actor.defStage = Math.min(6, actor.defStage + 1);
+        actor.spDefStage = Math.min(6, actor.spDefStage + 1);
         const healAmt = Math.max(12, Math.round(actor.maxHp * 0.25));
         actor.hp = Math.min(actor.maxHp, actor.hp + healAmt);
         spawnPop(actorSide, `+${healAmt} HP · +DEF/SpD`, '#86efac');
@@ -1189,13 +1280,13 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
 
     if (move.category === 'DEBUFF') {
       if (move.id === 'mv-vermin-util') {
-        target.defStage = Math.max(-2, target.defStage - 1);
+        target.defStage = Math.max(-6, target.defStage - 1);
         extraNotes.push('-1 foe DEF');
       } else if (move.id === 'mv-all-util') {
-        target.spAtkStage = Math.max(-2, target.spAtkStage - 1);
+        target.spAtkStage = Math.max(-6, target.spAtkStage - 1);
         extraNotes.push('-1 foe Sp.ATK');
       } else {
-        target.atkStage = Math.max(-2, target.atkStage - 1);
+        target.atkStage = Math.max(-6, target.atkStage - 1);
         extraNotes.push('-1 foe ATK');
       }
     }
@@ -1216,7 +1307,7 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
     }
 
     if (target.hp <= 0 && actor.ability.id === 'BLOOD_FRENZY') {
-      actor.atkStage = Math.min(3, actor.atkStage + 1);
+      actor.atkStage = Math.min(6, actor.atkStage + 1);
       extraNotes.push(`${actor.ability.name} +1 ATK`);
     }
 
@@ -1239,6 +1330,11 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
     pCur: number,
     eCur: number
   ) => {
+    setPlayerSquad(pState);
+    setEnemySquad(eState);
+    if ((pState[pCur] && pState[pCur].hp <= 0) || (eState[eCur] && eState[eCur].hp <= 0)) {
+      await new Promise((r) => setTimeout(r, 750));
+    }
     const pArr = pState.map((c) => ({ ...c }));
     const eArr = eState.map((c) => ({ ...c }));
 
@@ -1323,6 +1419,7 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
 
   const handlePlayerMove = async (move: ArenaMove) => {
     if (phase !== 'BATTLE' || busy || mustSwitch || !pActive || !eActive) return;
+    if ((pActive.movePp?.[move.id] ?? 1) <= 0) return;
     setBusy(true);
 
     const smartness = Math.min(0.95, 0.4 + round * 0.08);
@@ -1338,7 +1435,8 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
       return typeEff * Math.min(1.4, Math.max(0.7, statRatio));
     };
 
-    const enemyMove = [...eActive.moves].sort((a, b) => {
+    const enemyPool = eActive.moves.filter((m) => (eActive.movePp?.[m.id] ?? 1) > 0);
+    const enemyMove = [...(enemyPool.length ? enemyPool : eActive.moves)].sort((a, b) => {
       const noise = (Math.random() - 0.5) * (1 - smartness) * 1.25;
       return scoreMoveForAi(b) - scoreMoveForAi(a) + noise;
     })[0];
@@ -1378,6 +1476,10 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
 
     const nextPlayerSquad = [...playerSquad];
     const nextEnemySquad = [...enemySquad];
+    const outgoing = nextPlayerSquad[playerIdx];
+    if (outgoing) {
+      nextPlayerSquad[playerIdx] = { ...outgoing, atkStage: 0, defStage: 0, spAtkStage: 0, spDefStage: 0, spdStage: 0 };
+    }
     const { pCopy, eCopy, notes } = applyEntryAbilities(candidate, nextEnemySquad[enemyIdx]);
     nextPlayerSquad[newIdx] = pCopy;
     nextEnemySquad[enemyIdx] = eCopy;
@@ -1397,13 +1499,17 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
     }
 
     setBusy(true);
-    const enemyMove = eCopy.moves[Math.floor(Math.random() * eCopy.moves.length)];
+    const replyPool = eCopy.moves.filter((m) => (eCopy.movePp?.[m.id] ?? 1) > 0);
+    const replySrc = replyPool.length ? replyPool : eCopy.moves;
+    const enemyMove = replySrc[Math.floor(Math.random() * replySrc.length)];
     const state = await executeSingleAction('E', enemyMove, nextPlayerSquad, nextEnemySquad, newIdx, enemyIdx);
     await resolveEndOfRound(state.pNext, state.eNext, newIdx, enemyIdx);
   };
 
   const omen = useMemo(() => buildScoutingOmen(enemySquad, round), [enemySquad, round]);
 
+  const pFootGap = useFootGap(pActive ? getCardArtUrl(pActive.card) : undefined);
+  const eFootGap = useFootGap(eActive ? getCardArtUrl(eActive.card) : undefined);
   const playerFacingFlip = pActive && isLeftFacingCard(pActive.card.name) ? 'scale-x-[-1]' : '';
   const enemyFacingFlip = eActive && !isLeftFacingCard(eActive.card.name) ? 'scale-x-[-1]' : '';
 
@@ -1444,30 +1550,70 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
           0% { opacity: 0.9; transform: scale(0.45); }
           100% { opacity: 0; transform: scale(1.55); }
         }
+        @keyframes arenaSummon {
+          0% { opacity: 0; transform: translateY(-46px) scale(1.18); filter: brightness(2.4); }
+          60% { opacity: 1; transform: translateY(6px) scale(0.98); filter: brightness(1.3); }
+          100% { opacity: 1; transform: translateY(0) scale(1); filter: brightness(1); }
+        }
+        @keyframes arenaFaint {
+          0% { opacity: 1; transform: translateY(0) scale(1); filter: brightness(1); }
+          30% { opacity: 1; filter: brightness(2) grayscale(0.4); }
+          100% { opacity: 0; transform: translateY(28px) scale(0.82); filter: brightness(0.5) grayscale(1); }
+        }
+        @keyframes arenaBanner {
+          0% { opacity: 0; transform: translateX(-70px); letter-spacing: 0.5em; }
+          18% { opacity: 1; transform: translateX(0); letter-spacing: 0.22em; }
+          78% { opacity: 1; transform: translateX(0); }
+          100% { opacity: 0; transform: translateX(70px); }
+        }
+        @keyframes arenaIdle {
+          0%, 100% { transform: scaleY(1); }
+          50% { transform: scaleY(1.03); }
+        }
       `}</style>
       <div
         className="absolute inset-0 pointer-events-none"
         style={{
+          backgroundImage: `url(${getBackgroundUrl(round >= 7 ? 'finalboss' : `battle${((round - 1) % 4) + 1}`)})`,
+          backgroundSize: 'cover',
+          backgroundPosition: 'center',
+        }}
+      />
+      <div
+        className="absolute inset-0 pointer-events-none"
+        style={{
           background:
-            'radial-gradient(ellipse at 50% 42%, rgba(107,15,18,0.38) 0%, rgba(29,4,5,0.85) 55%, #060304 100%)',
+            'radial-gradient(ellipse at 50% 42%, rgba(107,15,18,0.30) 0%, rgba(29,4,5,0.55) 55%, rgba(6,3,4,0.85) 100%)',
         }}
       />
 
+      {phase === 'BATTLE' && (
+        <div
+          key={`bout-${round}`}
+          className="absolute inset-0 z-30 pointer-events-none flex items-center justify-center"
+          style={{ animation: 'arenaBanner 1.6s ease-out forwards' }}
+        >
+          <div className="px-10 py-3 bg-[#0b0607]/85 border-y-2 border-[#b08749]/85 font-['Cinzel',_serif] text-3xl font-black uppercase tracking-[0.22em] text-[#f5e6c8]">
+            Bout {round}
+          </div>
+        </div>
+      )}
+
       {/* Top HUD Bar */}
-      <div className="relative z-20 flex items-center justify-between gap-3 px-5 py-2 bg-[#0d0708]/94 border-b border-[#4a2628]/85 shrink-0">
-        <div className="flex items-center gap-3">
-          <div>
-            <div className="text-[10.5px] uppercase tracking-[0.2em] text-red-400/90 whitespace-nowrap">
-              Battle Factory · Lv.50 Open · Bout {round} / 7 · Trades {swapsMade}
+      <div className="relative z-20 flex items-center justify-between gap-2 px-4 py-1.5 bg-[#0d0708]/94 border-b border-[#4a2628]/85 shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="shrink-0">
+            <div className="text-[10px] uppercase tracking-[0.16em] text-red-400/90 whitespace-nowrap">
+              Battle Factory · Lv.50 · Bout {round}/7 · Trades {swapsMade}
             </div>
-            <h2 className="font-['Cinzel',_serif] text-xl font-black uppercase tracking-[0.2em] text-[#f5e6c8]">
+            <h2 className="font-['Cinzel',_serif] text-lg font-black uppercase tracking-[0.16em] text-[#f5e6c8] leading-tight">
               Sacrificial Pit
             </h2>
           </div>
 
           {/* Always-Visible 6-Tribe Advantage Cycle Strip */}
-          <div className="flex items-center gap-1 px-2.5 py-1 bg-[#140a0b] border border-[#4a282a] text-[11px] shrink-0">
-            <span className="text-[11px] uppercase tracking-wider text-[#b89f82] mr-1">
+          <div className="flex items-center gap-0.5 px-2 py-0.5 bg-[#140a0b] border border-[#4a282a] text-[10px] shrink-0">
+            <span className="text-[10px] uppercase tracking-wider text-[#b89f82] mr-0.5">
               1.5x:
             </span>
             {WHEEL_ORDER.map((tr, i) => {
@@ -1476,7 +1622,7 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
               return (
                 <React.Fragment key={tr}>
                   <span
-                    className={`px-1.5 py-0.5 border text-[10.5px] font-bold whitespace-nowrap ${
+                    className={`px-1 py-0.5 border text-[10px] font-bold whitespace-nowrap ${
                       isPlayer
                         ? 'bg-amber-950/90 border-amber-400 text-amber-200'
                         : isEnemy
@@ -1497,25 +1643,25 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={() => setShowTypeChart(true)}
-            className="px-3 py-1.5 bg-[#1b120d] hover:bg-[#2a1c14] border border-[#b08749]/85 hover:border-[#f4d78b] text-xs whitespace-nowrap font-['Cinzel',_serif] font-bold uppercase tracking-[0.16em] text-[#f3dfb8] cursor-pointer"
+            className="px-2.5 py-1 bg-[#1b120d] hover:bg-[#2a1c14] border border-[#b08749]/85 hover:border-[#f4d78b] text-[11px] whitespace-nowrap font-['Cinzel',_serif] font-bold uppercase tracking-[0.12em] text-[#f3dfb8] cursor-pointer"
           >
             Type Wheel
           </button>
           <button
             type="button"
             onClick={resetFactoryStreak}
-            className="px-3 py-1.5 bg-[#190c0e] hover:bg-[#291316] border border-red-900/80 hover:border-red-500 text-xs whitespace-nowrap font-['Cinzel',_serif] font-bold uppercase tracking-[0.16em] text-red-200 cursor-pointer"
+            className="px-2.5 py-1 bg-[#190c0e] hover:bg-[#291316] border border-red-900/80 hover:border-red-500 text-[11px] whitespace-nowrap font-['Cinzel',_serif] font-bold uppercase tracking-[0.12em] text-red-200 cursor-pointer"
           >
-            New Rental Run
+            New Run
           </button>
           <button
             type="button"
             onClick={() => (phase === 'STREAK_END' ? onExit() : setConfirmExit(true))}
-            className="px-3 py-1.5 bg-[#110c0e] hover:bg-[#1e1518] border border-stone-700 hover:border-stone-400 text-xs whitespace-nowrap font-['Cinzel',_serif] font-bold uppercase tracking-[0.16em] text-stone-300 hover:text-white cursor-pointer"
+            className="px-2.5 py-1 bg-[#110c0e] hover:bg-[#1e1518] border border-stone-700 hover:border-stone-400 text-[11px] whitespace-nowrap font-['Cinzel',_serif] font-bold uppercase tracking-[0.12em] text-stone-300 hover:text-white cursor-pointer"
           >
             Altar [ESC]
           </button>
@@ -1936,7 +2082,9 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
                         : ''
                     }`}
                   >
-                    <img
+                    <div key={eActive.uid} style={{ position: 'relative', top: eFootGap, animation: eActive.hp > 0 ? 'arenaSummon 0.55s ease-out' : 'arenaFaint 0.65s ease-in forwards' }}>
+<div style={{ transformOrigin: '50% 100%', animation: eActive.hp > 0 ? 'arenaIdle 3.7s ease-in-out -1.4s infinite' : undefined }}>
+<img
                       src={getCardArtUrl(eActive.card)}
                       alt={eActive.name}
                       draggable={false}
@@ -1946,6 +2094,8 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
                           'drop-shadow(0 12px 18px rgba(0,0,0,0.95)) drop-shadow(0 0 8px rgba(220,38,38,0.28))',
                       }}
                     />
+</div>
+</div>
                   </div>
                   <div className="w-60 h-7 -mt-3 rounded-[100%] bg-gradient-to-b from-[#2b2427] to-[#120e10] border border-[#54464b]/80 shadow-[0_10px_24px_rgba(0,0,0,0.95)]" />
                 </div>
@@ -1953,7 +2103,7 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
             </div>
 
             {/* BOTTOM ROW: Player Sprite (Left) + Player Status Box (Right) */}
-            <div className="flex items-end justify-between gap-6 -mt-10">
+            <div className="flex items-end justify-between gap-6 -mt-14">
               {pActive && (
                 <div className="relative flex flex-col items-center justify-center ml-12 mb-1">
                   {/* Enlarged, Lowered Floating Damage / Status Callouts */}
@@ -2055,7 +2205,9 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
                         : ''
                     }`}
                   >
-                    <img
+                    <div key={pActive.uid} style={{ position: 'relative', top: pFootGap, animation: pActive.hp > 0 ? 'arenaSummon 0.55s ease-out' : 'arenaFaint 0.65s ease-in forwards' }}>
+<div style={{ transformOrigin: '50% 100%', animation: pActive.hp > 0 ? 'arenaIdle 2.9s ease-in-out infinite' : undefined }}>
+<img
                       src={getCardArtUrl(pActive.card)}
                       alt={pActive.name}
                       draggable={false}
@@ -2065,6 +2217,8 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
                           'drop-shadow(0 14px 20px rgba(0,0,0,0.96)) drop-shadow(0 0 8px rgba(226,190,125,0.22))',
                       }}
                     />
+</div>
+</div>
                   </div>
                   <div className="w-52 h-7 -mt-2 rounded-[100%] bg-gradient-to-b from-[#332722] to-[#140e0c] border border-[#755943]/80 shadow-[0_12px_26px_rgba(0,0,0,0.95)]" />
                 </div>
@@ -2205,8 +2359,8 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
           </div>
 
           {/* Bottom Command Deck: 4 Typed Moves + Squad Switcher + Chronicle */}
-          <div className="relative z-20 shrink-0 bg-[#0b0607]/95 border-t-2 border-[#4f282b]/85 px-6 py-3.5 grid grid-cols-12 gap-4">
-            <div className="col-span-6 grid grid-cols-2 gap-2.5">
+          <div className="relative z-20 h-[222px] shrink-0 overflow-hidden bg-[#0b0607]/95 border-t-2 border-[#4f282b]/85 px-5 py-2.5 grid grid-cols-12 gap-3.5">
+            <div className="col-span-6 grid grid-cols-2 grid-rows-2 gap-2 min-h-0">
               {pActive?.moves.map((mv) => {
                 const eff =
                   mv.power > 0 && eActive
@@ -2222,29 +2376,32 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
                   <button
                     key={mv.id}
                     type="button"
-                    disabled={busy || mustSwitch}
+                    disabled={busy || mustSwitch || (pActive.movePp?.[mv.id] ?? 1) <= 0}
                     onClick={() => handlePlayerMove(mv)}
-                    className="text-left px-3.5 py-2.5 bg-[#160c0e] hover:bg-[#241215] disabled:opacity-45 border-2 border-[#5e3135]/85 hover:border-[#e2be7d] transition-colors cursor-pointer flex flex-col justify-between"
+                    className="text-left px-3 py-1.5 bg-[#160c0e] hover:bg-[#241215] disabled:opacity-45 border-2 border-[#5e3135]/85 hover:border-[#e2be7d] transition-colors cursor-pointer flex flex-col justify-between min-h-0 overflow-hidden"
                   >
                     <div className="flex items-center justify-between gap-1.5">
-                      <span className="font-['Cinzel',_serif] text-sm font-black uppercase tracking-[0.1em] text-[#f5e6c8] truncate">
-                        {mv.name}
-                      </span>
+                      <div className="flex items-baseline gap-1.5 min-w-0">
+                        <span className="font-['Cinzel',_serif] text-[12px] font-black uppercase tracking-[0.03em] text-[#f5e6c8] truncate">{mv.name}</span>
+                        <span className="shrink-0 text-[10px] font-bold tracking-normal text-[#c9a66b]">
+                          {pActive.movePp?.[mv.id] ?? 0}/{initMovePp([mv])[mv.id]}
+                        </span>
+                      </div>
                       <div className="flex items-center gap-1 shrink-0">
                         <span
-                          className={`px-2 py-0.5 border text-[10px] font-black uppercase tracking-wider ${classMeta.badgeCls}`}
+                          className={`px-1.5 py-0.5 border text-[9.5px] font-black uppercase tracking-wider ${classMeta.badgeCls}`}
                         >
                           {classMeta.short}
                         </span>
                         <span
-                          className={`px-2 py-0.5 border text-[10px] font-bold uppercase tracking-wider ${typeStyle.pill}`}
+                          className={`px-1.5 py-0.5 border text-[9.5px] font-bold uppercase tracking-wider ${typeStyle.pill}`}
                         >
                           {TRIBE_ICONS[mv.moveType]} {typeStyle.short}
                         </span>
                       </div>
                     </div>
 
-                    <div className="mt-1.5 flex items-center justify-between gap-1.5 text-xs">
+                    <div className="mt-0.5 flex items-center justify-between gap-1.5 text-[11px]">
                       <span className="text-[#d6c2a5]">
                         {mv.power > 0
                           ? `PWR ${mv.power}${mv.hits > 1 ? `×${mv.hits}` : ''}${isStab ? ' · STAB' : ''}`
@@ -2253,7 +2410,7 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
 
                       {mv.power > 0 ? (
                         <span
-                          className={`font-bold px-1.5 py-0.2 border ${
+                          className={`font-bold px-1.5 border text-[10px] ${
                             eff.mult > 1.1
                               ? 'text-amber-300 border-amber-500/80 bg-amber-950/60'
                               : eff.mult < 0.9
@@ -2268,8 +2425,8 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
                       )}
                     </div>
 
-                    <div className="text-[11px] text-[#a8947c] leading-snug line-clamp-2 mt-1">
-                      {mv.desc}
+                    <div className="text-[10.5px] text-[#a8947c] leading-tight line-clamp-2 mt-0.5">
+                      {describeMove(mv)}
                     </div>
                   </button>
                 );
@@ -2277,7 +2434,7 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
             </div>
 
             {/* Squad Vessels Bench */}
-            <div className="col-span-3 flex flex-col justify-between bg-[#0f0809] border border-[#3d2224] p-3">
+            <div className="col-span-3 min-h-0 h-full flex flex-col justify-between bg-[#0f0809] border border-[#3d2224] p-2.5 overflow-hidden">
               <div className="text-xs font-['Cinzel',_serif] font-bold uppercase tracking-[0.18em] text-[#b89f82] mb-1.5">
                 {mustSwitch ? 'Choose Next Vessel!' : 'Squad Vessels'}
               </div>
@@ -2316,11 +2473,11 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
             </div>
 
             {/* Ritual Chronicle */}
-            <div className="col-span-3 bg-[#090506] border border-[#361e20] p-3 flex flex-col justify-between overflow-hidden">
+            <div className="col-span-3 min-h-0 h-full bg-[#090506] border border-[#361e20] p-2.5 flex flex-col overflow-hidden">
               <div className="text-xs font-['Cinzel',_serif] font-bold uppercase tracking-[0.18em] text-red-400/90 mb-1.5">
                 Ritual Chronicle
               </div>
-              <div className="space-y-1.5 overflow-y-auto text-xs leading-snug text-[#d8c7ae]">
+              <div className="flex-1 min-h-0 pr-1 space-y-1.5 overflow-y-auto text-xs leading-snug text-[#d8c7ae]">
                 {battleLog.map((line, i) => (
                   <div key={i} className={i === 0 ? 'text-[#fef0c7] font-bold' : 'opacity-75'}>
                     › {line}
@@ -2737,6 +2894,33 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
               <p className="text-xs text-[#bfa992] mt-2">
                 Your current Bout {round} / 7 rental trio and trade progress will be forfeit.
               </p>
+
+              {/* Recessed Carved-Slate Audio Chamber */}
+              <div className="relative w-full mt-4 py-3 px-4 flex flex-col gap-3 text-left bg-[#090505]/80 border border-[#4a3524]/75 shadow-[inset_0_3px_12px_rgba(0,0,0,0.92)]">
+                <span className="pointer-events-none absolute top-0.5 left-0.5 w-2 h-2 border-t border-l border-[#b08749]/55" />
+                <span className="pointer-events-none absolute top-0.5 right-0.5 w-2 h-2 border-t border-r border-[#b08749]/55" />
+                <span className="pointer-events-none absolute bottom-0.5 left-0.5 w-2 h-2 border-b border-l border-[#b08749]/55" />
+                <span className="pointer-events-none absolute bottom-0.5 right-0.5 w-2 h-2 border-b border-r border-[#b08749]/55" />
+
+                <RitualBrassSlider
+                  label="Music Volume"
+                  value={musicVol}
+                  onChange={(val) => {
+                    setMusicVol(val);
+                    ChiptuneAudio.setMusicVolume(val);
+                  }}
+                />
+
+                <RitualBrassSlider
+                  label="Sound FX Volume"
+                  value={sfxVol}
+                  onChange={(val) => {
+                    setSfxVol(val);
+                    ChiptuneAudio.setSfxVolume(val);
+                  }}
+                  onPointerUp={() => ChiptuneAudio.playSfxPreview()}
+                />
+              </div>
               <div className="mt-5 flex items-center justify-center gap-3">
                 <button
                   type="button"

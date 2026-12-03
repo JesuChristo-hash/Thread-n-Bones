@@ -33,6 +33,7 @@ export interface ChiptuneAudioType {
   playCabin: (fadeTime?: number) => void;
   playParlor: (fadeTime?: number) => void;
   playArena: (fadeTime?: number) => void;
+  playArenaIntermission: (fadeTime?: number) => void;
   playBattle: (fadeTime?: number) => void;
   playBoss: (fadeTime?: number) => void;
   playTheWeaver: (fadeTime?: number) => void;
@@ -1141,26 +1142,208 @@ export const ChiptuneAudio: any = {
     this.playCabin(fadeTime);
   },
 
-  playArena(fadeTime = 1.0) {
-    this.transitionToSample(
-      'arena',
-      'assets/audio/arena_theme.ogg',
-      (inst: TrackInstance) => {
-        const echo = this.createEchoBus(inst, 0.36, 0.3, 1200);
-        const bassOst = [92.5, 138.59, 185.0, 138.59, 98.0, 146.83, 196.0, 146.83];
-        this.scheduleLoop(inst, 0.27, 32, (step: number, when: number) => {
-          this.playPluck(bassOst[step % bassOst.length], inst.bus, 0.34, 0.16, when);
-          if (step % 8 === 0) {
-            this.playImpact(68, inst.bus, 0.45, 0.24, when);
-            this.playStrings([185.0, 220.0, 277.18], echo, 2.1, 0.1, when);
+  // 4-section 128-step (~28.8s) Battle Factory loop in F# minor / Dorian
+  playArena(fadeTime = 1.1) {
+    this.transitionTo('arena', (inst: TrackInstance) => {
+      if (!this.ctx) return;
+
+      // Carve 780Hz midrange pocket (like duel_theme) so long streaks never fatigue
+      const midNotch = this.ctx.createBiquadFilter();
+      midNotch.type = 'peaking';
+      midNotch.frequency.setValueAtTime(780, this.ctx.currentTime);
+      midNotch.Q.setValueAtTime(1.3, this.ctx.currentTime);
+      midNotch.gain.setValueAtTime(-5.5, this.ctx.currentTime);
+      midNotch.connect(inst.bus);
+      inst.nodes.push(midNotch);
+
+      const pitEcho = this.createEchoBus({ ...inst, bus: midNotch }, 0.36, 0.28, 1050);
+      const pizzL = this.createPanNode(pitEcho, -0.3);
+      const pizzR = this.createPanNode(pitEcho, 0.3);
+      const leadPan = this.createPanNode(pitEcho, -0.18);
+      const chimePan = this.createPanNode(pitEcho, 0.24);
+      const rimPan = this.createPanNode(inst.bus, 0.22);
+
+      // Felt piano harmonic progression across 4 distinct 32-step sections (A, A', B, C)
+      const feltChords: Record<number, number[]> = {
+        // Section A: brooding F#m -> Dmaj7 -> Bm7 -> C#7sus4
+        0:   [185.0, 220.0, 277.18],         // F#m
+        8:   [146.83, 220.0, 277.18],        // Dmaj7
+        16:  [123.47, 185.0, 246.94],        // Bm7
+        24:  [138.59, 185.0, 246.94],        // C#7sus4
+        // Section A': subtle inversion lift
+        32:  [185.0, 220.0, 277.18, 329.63], // F#m7
+        40:  [146.83, 185.0, 220.0, 277.18], // Dmaj7
+        48:  [123.47, 174.61, 220.0, 293.66],// Bm9 color
+        56:  [138.59, 207.65, 246.94],       // C#m7
+        // Section B: open tactical bridge (percussion eases back)
+        64:  [146.83, 220.0, 293.66, 369.99],// Dmaj7
+        72:  [164.81, 207.65, 246.94, 329.63],// E6
+        80:  [185.0, 220.0, 277.18, 329.63], // F#m7
+        88:  [138.59, 164.81, 207.65, 246.94],// C#m7
+        // Section C: taut turnaround back to F#m
+        96:  [123.47, 185.0, 220.0, 293.66], // Bm7
+        104: [103.83, 146.83, 185.0, 246.94],// G#m7b5
+        112: [138.59, 174.61, 207.65, 246.94],// C#7
+        120: [138.59, 185.0, 207.65, 277.18],// C#7sus -> F#m
+      };
+
+      // Deep unhurried sub-pulse roots per 8-step bar
+      const barRoots = [
+        92.5, 73.42, 61.74, 69.3,   // A
+        92.5, 73.42, 61.74, 69.3,   // A'
+        73.42, 82.41, 92.5, 69.3,   // B
+        61.74, 51.91, 69.3, 69.3,   // C
+      ];
+
+      // Dry cello pizzicato counter-figure (sparse, never crowded)
+      const celloPizz: Record<number, number> = {
+        3: 277.18, 6: 220.0, 11: 277.18, 14: 246.94,
+        19: 220.0, 22: 185.0, 27: 207.65, 30: 185.0,
+        35: 329.63, 38: 277.18, 43: 293.66, 46: 220.0,
+        51: 246.94, 54: 220.0, 59: 207.65, 62: 164.81,
+        68: 293.66, 76: 329.63, 84: 277.18, 92: 246.94,
+        99: 246.94, 102: 220.0, 107: 185.0, 110: 146.83,
+        115: 207.65, 118: 174.61, 123: 185.0, 126: 164.81,
+      };
+
+      // Low-register flute motif entering in A' and opening up in B
+      const arenaFlute: Record<number, [number, number]> = {
+        34: [369.99, 1.35], // F#4
+        42: [329.63, 1.1],  // E4
+        46: [293.66, 1.2],  // D4
+        50: [277.18, 1.4],  // C#4
+        58: [329.63, 1.15], // E4
+        66: [440.0, 1.6],   // A4
+        74: [415.3, 1.5],   // G#4
+        82: [369.99, 1.8],  // F#4
+        90: [329.63, 1.4],  // E4
+        98: [293.66, 1.3],  // D4
+        106:[246.94, 1.4],  // B3
+        114:[277.18, 1.8],  // C#4
+      };
+
+      // Subtle harp/music-box glints in Section B & C
+      const bridgeGlint: Record<number, number> = {
+        64: 554.37, 72: 493.88, 80: 440.0, 88: 415.3,
+        96: 369.99, 104: 329.63, 112: 277.18, 120: 369.99,
+      };
+
+      // 66.7 BPM 16th-note grid (0.225s/step * 128 = 28.8s seamless cycle)
+      this.scheduleLoop(inst, 0.225, 128, (step: number, when: number) => {
+        const bar = Math.floor(step / 8);
+        const beatInBar = step % 8;
+        const isBridge = step >= 64 && step < 96;
+        const isTurnaround = step >= 96;
+
+        if (feltChords[step]) {
+          this.playSynthPiano(feltChords[step], pitEcho, 2.35, 0.14, when);
+        }
+
+        // Warm strings swell in B and low organ undertone in C
+        if (step === 64) {
+          this.playStrings([146.83, 220.0, 369.99], pitEcho, 3.6, 0.055, when);
+        } else if (step === 80) {
+          this.playStrings([185.0, 277.18, 329.63], pitEcho, 3.6, 0.052, when);
+        } else if (step === 96) {
+          this.playOrgan([123.47, 185.0, 246.94], midNotch, 3.8, 0.032, when, 950);
+        } else if (step === 112) {
+          this.playOrgan([138.59, 207.65, 246.94], midNotch, 3.8, 0.034, when, 980);
+        }
+
+        // Steady cold sub-pulse (softer & sparser during bridge)
+        const root = barRoots[bar];
+        if (root) {
+          if (beatInBar === 0) {
+            this.playColdPulse(root, inst.bus, 0.42, isBridge ? 0.16 : 0.21, when);
+          } else if (!isBridge && beatInBar === 3) {
+            this.playColdPulse(root, inst.bus, 0.28, 0.13, when);
+          } else if (beatInBar === 6) {
+            this.playColdPulse(root * 1.5, inst.bus, 0.26, isBridge ? 0.1 : 0.14, when);
           }
-          if (step % 4 === 2) {
-            this.playBoneClick(inst.bus, 0.14, when, 920);
+        }
+
+        if (celloPizz[step]) {
+          const pan = step % 16 < 8 ? pizzL : pizzR;
+          this.playPluck(celloPizz[step], pan, 0.72, 0.115, when);
+        }
+
+        if (arenaFlute[step]) {
+          const [freq, dur] = arenaFlute[step];
+          this.playFlute(freq, leadPan, dur, isBridge ? 0.058 : 0.044, when);
+        }
+
+        if (bridgeGlint[step]) {
+          this.playMusicBox(bridgeGlint[step], chimePan, 2.2, 0.03, when);
+        }
+
+        // Gentle tactical pulse � low thump & dry rim ticks, never punchy/fatiguing
+        if (!isBridge) {
+          if (beatInBar === 0) {
+            this.playImpact(54, inst.bus, 0.34, isTurnaround ? 0.24 : 0.2, when);
+          } else if (beatInBar === 5 && (step >= 32)) {
+            this.playImpact(48, inst.bus, 0.22, 0.12, when);
           }
-        });
-      },
-      fadeTime
-    );
+          if (beatInBar === 4) {
+            this.playBoneClick(rimPan, 0.11, when, 1850);
+          } else if (beatInBar === 2 || beatInBar === 7) {
+            this.playBoneClick(rimPan, 0.055, when, 2400);
+          }
+        } else if (beatInBar === 0) {
+          this.playImpact(50, inst.bus, 0.3, 0.12, when);
+        }
+      });
+    }, fadeTime);
+  },
+
+  // Low-key chamber intermission for Arena RENTAL / SWAP menus (adapts playVictory's Dmaj -> Bm palette)
+  playArenaIntermission(fadeTime = 0.9) {
+    this.transitionTo('arena-intermission', (inst: TrackInstance) => {
+      if (!this.ctx) return;
+      const echo = this.createEchoBus(inst, 0.44, 0.32, 1320);
+      const chimePan = this.createPanNode(echo, 0.22);
+      const flutePan = this.createPanNode(echo, -0.2);
+
+      const intermissionChords: Record<number, number[]> = {
+        0:  [146.83, 220.0, 293.66, 369.99], // Dmaj7
+        8:  [138.59, 220.0, 277.18, 329.63], // A/C#
+        16: [123.47, 185.0, 246.94, 293.66], // Bm7
+        24: [98.0, 196.0, 246.94, 369.99],   // Gmaj7
+      };
+
+      const softFlute: Record<number, [number, number]> = {
+        2:  [369.99, 1.9], // F#4
+        6:  [440.0, 1.7],  // A4
+        12: [493.88, 1.6], // B4
+        18: [440.0, 2.0],  // A4
+        24: [329.63, 1.9], // E4
+        28: [293.66, 2.4], // D4
+      };
+
+      const altarArp: Record<number, number> = {
+        0:  587.33, // D5
+        4:  739.99, // F#5
+        8:  659.25, // E5
+        12: 554.37, // C#5
+        16: 587.33, // D5
+        20: 493.88, // B4
+        24: 587.33, // D5
+        28: 659.25, // E5
+      };
+
+      this.scheduleLoop(inst, 0.48, 32, (step: number, when: number) => {
+        if (intermissionChords[step]) {
+          this.playSynthPiano(intermissionChords[step], echo, 3.2, 0.11, when);
+          this.playOrgan(intermissionChords[step], inst.bus, 3.8, 0.03, when, 1180);
+        }
+        if (softFlute[step]) {
+          const [freq, dur] = softFlute[step];
+          this.playFlute(freq, flutePan, dur, 0.044, when);
+        }
+        if (altarArp[step]) {
+          this.playMusicBox(altarArp[step], chimePan, 2.4, 0.032, when);
+        }
+      });
+    }, fadeTime);
   },
 
   playParlor(fadeTime = 1.2) {

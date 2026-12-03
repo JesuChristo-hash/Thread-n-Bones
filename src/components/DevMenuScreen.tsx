@@ -118,6 +118,12 @@ const BOSS_TRIGGERS = [
   { id: 'boss-bonelord', label: 'Bone Lord', accent: 'text-stone-200 border-stone-600/80 hover:border-stone-300' },
 ] as const;
 
+const BOSS_DUNGEON_TRIGGERS = [
+  { id: 'dungeon-boss-woodcarver', label: 'Weaver Passage', accent: 'text-amber-300/90 border-amber-800/60 hover:border-amber-400' },
+  { id: 'dungeon-boss-zealot', label: 'Zealot Cloister', accent: 'text-red-300/90 border-red-900/60 hover:border-red-400' },
+  { id: 'dungeon-boss-goobert', label: 'Begotten Vault', accent: 'text-emerald-300/90 border-emerald-900/60 hover:border-emerald-400' },
+] as const;
+
 const EVENT_TRIGGERS = [
   { id: 'campfire', label: 'Campfire' },
   { id: 'altar', label: 'Sigil Altar' },
@@ -132,6 +138,7 @@ const EVENT_TRIGGERS = [
   { id: 'cave', label: 'Cave Trial' },
   { id: 'totem', label: 'Woodcarver' },
   { id: 'items', label: 'Surplus Cache' },
+  { id: 'dungeon', label: 'FPS Labyrinth' },
 ] as const;
 
 const ACT_JUMPS = [
@@ -662,6 +669,18 @@ export default function DevMenuScreen({
                     className={`py-2 px-2.5 bg-[#120e16] hover:bg-[#1e1724] border text-[10.5px] font-bold uppercase tracking-[0.14em] transition-colors cursor-pointer ${b.accent}`}
                   >
                     {b.label}
+                  </button>
+                ))}
+              </div>
+              <div className="mt-2 pt-2 border-t border-[#2b2434]/80 grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {BOSS_DUNGEON_TRIGGERS.map((d) => (
+                  <button
+                    key={d.id}
+                    type="button"
+                    onClick={() => handleDevForce(d.id)}
+                    className={`py-1.5 px-2.5 bg-[#0e0b12] hover:bg-[#191420] border text-[10px] font-bold uppercase tracking-[0.14em] transition-colors cursor-pointer ${d.accent}`}
+                  >
+                    {d.label} (FPS)
                   </button>
                 ))}
               </div>
