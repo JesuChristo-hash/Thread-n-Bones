@@ -837,219 +837,178 @@ def build_arena_theme():
 
 
 def build_arena_bout_theme():
-    # 32 bars of 4/4 @ 124 BPM = exact 61.9355s loop
-    # Tactical baroque groove (VS. Yorkists bass/harpsichord/drums x Traverse Town Combat strings/harp/horns)
-    bpm = 124.0
+    # 32 bars of 4/4 @ 138 BPM = exact 55.6522s loop
+    # High-stakes occult arena combat (D minor / Phrygian dominant driving battle theme)
+    bpm = 138.0
     loop_beats = 128.0
     m = MidiBuilder(bpm)
 
+    t_cello = m.add_track()
     t_bass = m.add_track()
-    t_harpsi = m.add_track()
-    t_pizz = m.add_track()
-    t_harp = m.add_track()
+    t_brass = m.add_track()
     t_strings = m.add_track()
-    t_horn = m.add_track()
-    t_oboe = m.add_track()
     t_violin = m.add_track()
+    t_timp = m.add_track()
     t_perc = m.add_track()
 
-    # Electric Bass Finger(33), Harpsichord(6), Pizzicato(45), Harp(46), Strings(48), Horn(60), Oboe(68), Violin(40)
-    m.program(t_bass, 0, 33);    m.cc(t_bass, 0, 7, 100);   m.cc(t_bass, 0, 91, 42);  m.cc(t_bass, 0, 10, 62)
-    m.program(t_harpsi, 1, 6);   m.cc(t_harpsi, 1, 7, 74);  m.cc(t_harpsi, 1, 91, 78); m.cc(t_harpsi, 1, 10, 44)
-    m.program(t_pizz, 2, 45);    m.cc(t_pizz, 2, 7, 82);    m.cc(t_pizz, 2, 91, 74);  m.cc(t_pizz, 2, 10, 82)
-    m.program(t_harp, 3, 46);    m.cc(t_harp, 3, 7, 76);    m.cc(t_harp, 3, 91, 96);  m.cc(t_harp, 3, 10, 38)
-    m.program(t_strings, 4, 48); m.cc(t_strings, 4, 7, 76); m.cc(t_strings, 4, 91, 98); m.cc(t_strings, 4, 10, 68)
-    m.program(t_horn, 5, 60);    m.cc(t_horn, 5, 7, 84);    m.cc(t_horn, 5, 91, 94);  m.cc(t_horn, 5, 10, 52)
-    m.program(t_oboe, 6, 68);    m.cc(t_oboe, 6, 7, 86);    m.cc(t_oboe, 6, 91, 92);  m.cc(t_oboe, 6, 10, 60)
-    m.program(t_violin, 7, 40);  m.cc(t_violin, 7, 7, 84);  m.cc(t_violin, 7, 91, 102); m.cc(t_violin, 7, 10, 72)
-    m.cc(t_perc, 9, 7, 76);      m.cc(t_perc, 9, 91, 56)
+    # Cello(42), Contrabass(43), Brass Section(61), String Ensemble(48), Solo Violin(40), Timpani(47), Perc(9)
+    m.program(t_cello, 0, 42);   m.cc(t_cello, 0, 7, 102);  m.cc(t_cello, 0, 91, 78);  m.cc(t_cello, 0, 10, 52)
+    m.program(t_bass, 1, 43);    m.cc(t_bass, 1, 7, 104);   m.cc(t_bass, 1, 91, 72);  m.cc(t_bass, 1, 10, 62)
+    m.program(t_brass, 2, 61);   m.cc(t_brass, 2, 7, 94);   m.cc(t_brass, 2, 91, 96);  m.cc(t_brass, 2, 10, 70)
+    m.program(t_strings, 3, 48); m.cc(t_strings, 3, 7, 84); m.cc(t_strings, 3, 91, 98);  m.cc(t_strings, 3, 10, 44)
+    m.program(t_violin, 4, 40);  m.cc(t_violin, 4, 7, 98);  m.cc(t_violin, 4, 91, 104); m.cc(t_violin, 4, 10, 66)
+    m.program(t_timp, 5, 47);    m.cc(t_timp, 5, 7, 102);   m.cc(t_timp, 5, 91, 88);  m.cc(t_timp, 5, 10, 58)
+    m.cc(t_perc, 9, 7, 86);      m.cc(t_perc, 9, 91, 68)
 
-    # 32 bars (4 beats each): A (0-7), A' (8-15), B nocturnal lift (16-23), C tactical turnaround (24-31)
-    # Each entry: (bass_root, chord_notes, arp_notes)
+    # 32 bars (4 beats each): A (0-7), A' (8-15), B ferocious bridge (16-23), C all-out climax (24-31)
     bars = [
-        # Section A
-        (38, [50, 53, 57, 62], [50, 57, 62, 65, 62, 57]),  # Dm
-        (36, [50, 53, 57, 60], [48, 57, 60, 65, 60, 57]),  # Dm/C
-        (34, [46, 53, 57, 62], [46, 53, 57, 62, 57, 53]),  # Bbmaj7
-        (33, [45, 52, 55, 61], [45, 52, 55, 61, 64, 61]),  # A7
-        (38, [50, 53, 57, 62], [50, 57, 62, 65, 69, 65]),  # Dm
-        (43, [50, 53, 55, 58], [50, 55, 58, 62, 58, 55]),  # Gm7
-        (34, [46, 53, 57, 62], [46, 53, 57, 62, 65, 62]),  # Bbmaj7
-        (33, [45, 52, 55, 61], [45, 52, 57, 61, 64, 61]),  # A7
-        # Section A'
-        (38, [50, 53, 57, 62], [50, 57, 62, 65, 69, 65]),  # Dm
-        (36, [50, 53, 57, 60], [48, 57, 60, 65, 69, 65]),  # Dm/C
-        (34, [46, 53, 57, 62], [46, 53, 57, 62, 65, 62]),  # Bbmaj7
-        (33, [45, 52, 55, 61], [45, 52, 55, 61, 64, 61]),  # A7
-        (38, [50, 53, 57, 62], [50, 57, 62, 65, 69, 65]),  # Dm
-        (43, [50, 53, 55, 58], [50, 55, 58, 62, 67, 62]),  # Gm7
-        (34, [46, 53, 57, 62], [46, 53, 57, 62, 65, 62]),  # Bbmaj7
-        (33, [45, 52, 55, 61], [45, 52, 55, 61, 64, 67]),  # A7
-        # Section B (Traverse Town nocturnal lift)
-        (34, [46, 53, 57, 62], [46, 53, 57, 62, 65, 69]),  # Bbmaj7
-        (36, [48, 52, 55, 60], [48, 55, 60, 64, 67, 64]),  # C
-        (45, [48, 52, 55, 57], [45, 52, 57, 60, 64, 60]),  # Am7
-        (38, [50, 53, 57, 60], [50, 57, 60, 65, 69, 65]),  # Dm7
-        (43, [50, 53, 55, 58], [43, 50, 55, 58, 62, 65]),  # Gm7
-        (36, [48, 52, 55, 58], [48, 52, 58, 60, 64, 60]),  # C7
-        (41, [48, 53, 57, 60], [41, 48, 53, 57, 60, 64]),  # Fmaj7
-        (33, [45, 52, 55, 61], [45, 52, 55, 61, 64, 61]),  # A7
-        # Section C (Tactical baroque turnaround)
-        (43, [50, 53, 55, 58], [50, 55, 58, 62, 58, 55]),  # Gm7
-        (33, [45, 52, 55, 61], [45, 52, 55, 61, 64, 61]),  # A7
-        (38, [50, 53, 57, 62], [50, 57, 62, 65, 62, 57]),  # Dm
-        (34, [46, 53, 57, 62], [46, 53, 57, 62, 57, 53]),  # Bbmaj7
-        (40, [46, 50, 52, 55], [40, 46, 52, 55, 58, 55]),  # Em7b5
-        (33, [45, 52, 55, 61], [45, 52, 55, 61, 64, 61]),  # A7
-        (33, [50, 53, 57, 62], [45, 50, 57, 62, 65, 62]),  # Dm/A
-        (33, [45, 52, 55, 61], [45, 52, 55, 61, 64, 67]),  # A7 turnaround
+        # Section A: Relentless D minor / Phrygian battle drive
+        (38, [50, 57, 62, 65], [50, 57, 62, 65]),  # Dm
+        (38, [50, 57, 62, 65], [50, 57, 62, 65]),  # Dm
+        (39, [51, 58, 63, 67], [51, 58, 63, 67]),  # Eb (Phrygian bite)
+        (33, [45, 52, 57, 61], [45, 52, 57, 61]),  # A
+        (38, [50, 57, 62, 65], [50, 57, 62, 65]),  # Dm
+        (43, [50, 55, 58, 62], [50, 55, 58, 62]),  # Gm
+        (34, [46, 53, 58, 62], [46, 53, 58, 62]),  # Bb
+        (33, [45, 52, 55, 61], [45, 52, 55, 61]),  # A7
+        # Section A': Escalating harmony
+        (38, [50, 57, 62, 65], [50, 57, 62, 65]),  # Dm
+        (36, [48, 55, 60, 64], [48, 55, 60, 64]),  # C
+        (34, [46, 53, 58, 62], [46, 53, 58, 62]),  # Bb
+        (33, [45, 52, 57, 61], [45, 52, 57, 61]),  # A
+        (43, [50, 55, 58, 62], [50, 55, 58, 62]),  # Gm
+        (39, [51, 58, 63, 67], [51, 58, 63, 67]),  # Eb
+        (45, [52, 57, 62, 65], [52, 57, 62, 65]),  # Dm/A
+        (33, [45, 52, 55, 61], [45, 52, 55, 61]),  # A7
+        # Section B: Heavy half-time war-drums & brass threat
+        (34, [46, 53, 58, 65], [58, 62, 65, 70]),  # Bb
+        (34, [46, 53, 58, 65], [58, 62, 65, 70]),  # Bb
+        (36, [48, 55, 60, 67], [60, 64, 67, 72]),  # C
+        (38, [50, 57, 62, 69], [62, 65, 69, 74]),  # Dm
+        (43, [50, 55, 58, 67], [58, 62, 67, 70]),  # Gm
+        (39, [51, 58, 63, 67], [58, 63, 67, 70]),  # Eb
+        (33, [45, 52, 57, 64], [57, 61, 64, 69]),  # Asus4 -> A
+        (33, [45, 52, 55, 61], [57, 61, 64, 69]),  # A7
+        # Section C: Full-throttle arena showdown sprint
+        (38, [50, 57, 62, 69], [62, 65, 69, 74]),  # Dm
+        (39, [51, 58, 63, 67], [63, 67, 70, 75]),  # Eb
+        (43, [50, 55, 58, 67], [62, 67, 70, 74]),  # Gm
+        (33, [45, 52, 55, 61], [61, 64, 69, 73]),  # A7
+        (34, [46, 53, 58, 65], [62, 65, 70, 74]),  # Bb
+        (40, [46, 52, 55, 61], [61, 64, 67, 73]),  # Edim/A
+        (45, [50, 57, 62, 69], [62, 65, 69, 74]),  # Dm/A
+        (33, [45, 52, 55, 61], [61, 64, 69, 73]),  # A7 turnaround
     ]
 
-    # Section A & A' main tactical hook (Oboe)
-    oboe_melody = [
-        # A (beats 0..32)
-        (0.0, 69, 0.75, 82), (0.75, 70, 0.75, 80), (1.5, 69, 0.5, 78), (2.0, 65, 1.5, 84), (3.5, 64, 0.5, 76),
-        (4.0, 62, 1.5, 82), (5.5, 65, 0.5, 78), (6.0, 69, 1.5, 84),
-        (8.0, 70, 1.0, 86), (9.0, 69, 0.5, 80), (9.5, 67, 0.5, 78), (10.0, 65, 1.5, 82), (11.5, 62, 0.5, 76),
-        (12.0, 64, 2.0, 84), (14.0, 61, 1.5, 80),
-        (16.0, 62, 0.75, 84), (16.75, 65, 0.75, 82), (17.5, 69, 0.5, 84), (18.0, 74, 1.5, 88), (19.5, 72, 0.5, 82),
-        (20.0, 70, 1.5, 84), (21.5, 69, 0.5, 80), (22.0, 67, 1.5, 82),
-        (24.0, 65, 1.0, 84), (25.0, 69, 1.0, 86), (26.0, 70, 1.5, 88), (27.5, 69, 0.5, 82),
-        (28.0, 67, 1.0, 84), (29.0, 64, 1.0, 82), (30.0, 61, 1.5, 80),
-        # A' (beats 32..64)
-        (32.0, 74, 0.75, 86), (32.75, 76, 0.75, 84), (33.5, 74, 0.5, 82), (34.0, 72, 1.5, 86), (35.5, 69, 0.5, 80),
-        (36.0, 70, 1.5, 84), (37.5, 69, 0.5, 80), (38.0, 65, 1.5, 82),
-        (40.0, 70, 1.0, 88), (41.0, 74, 1.0, 90), (42.0, 72, 1.0, 86), (43.0, 70, 0.75, 82),
-        (44.0, 69, 2.0, 86), (46.0, 64, 1.5, 82),
-        (48.0, 69, 0.75, 86), (48.75, 70, 0.75, 84), (49.5, 72, 0.5, 86), (50.0, 74, 1.5, 90), (51.5, 76, 0.5, 86),
-        (52.0, 77, 1.5, 90), (53.5, 74, 0.5, 84), (54.0, 70, 1.5, 84),
-        (56.0, 69, 1.0, 86), (57.0, 70, 1.0, 88), (58.0, 74, 1.5, 90), (59.5, 72, 0.5, 84),
-        (60.0, 73, 2.5, 90), (62.5, 69, 1.0, 82),
-        # C (beats 96..128)
-        (96.0, 70, 1.0, 86), (97.0, 74, 1.0, 88), (98.0, 72, 1.5, 86), (99.5, 70, 0.5, 82),
-        (100.0, 69, 1.5, 88), (101.5, 67, 0.5, 82), (102.0, 64, 1.5, 84),
-        (104.0, 65, 1.0, 86), (105.0, 69, 1.0, 88), (106.0, 74, 1.5, 90), (107.5, 72, 0.5, 84),
-        (108.0, 70, 1.5, 86), (109.5, 69, 0.5, 82), (110.0, 65, 1.5, 84),
-        (112.0, 67, 1.0, 86), (113.0, 70, 1.0, 88), (114.0, 73, 1.5, 90), (115.5, 70, 0.5, 84),
-        (116.0, 69, 2.0, 88), (118.0, 64, 1.5, 84),
-        (120.0, 65, 1.0, 86), (121.0, 69, 1.0, 88), (122.0, 74, 1.5, 90), (123.5, 72, 0.5, 84),
-        (124.0, 73, 2.0, 90), (126.0, 69, 1.5, 84),
-    ]
-
-    # Section B sweeping nocturnal violin lead (beats 64..96) + subtle A'/C counterlines
+    # Razor-sharp dueling violin lead (combat hooks, zero parlor phrasing)
     violin_melody = [
+        # A (beats 0..32)
+        (0.0, 62, 0.75, 92), (0.75, 65, 0.75, 90), (1.5, 69, 0.5, 94), (2.0, 74, 1.5, 98), (3.5, 73, 0.5, 90),
+        (4.0, 74, 1.0, 96), (5.0, 70, 1.0, 92), (6.0, 69, 1.5, 94),
+        (8.0, 70, 0.75, 94), (8.75, 74, 0.75, 96), (9.5, 75, 0.5, 94), (10.0, 74, 1.5, 98), (11.5, 70, 0.5, 90),
+        (12.0, 69, 2.0, 96), (14.0, 64, 1.5, 92),
+        (16.0, 65, 0.75, 92), (16.75, 69, 0.75, 94), (17.5, 74, 0.5, 96), (18.0, 77, 1.5, 100), (19.5, 76, 0.5, 94),
+        (20.0, 74, 1.0, 96), (21.0, 70, 1.0, 92), (22.0, 67, 1.5, 94),
+        (24.0, 70, 1.0, 96), (25.0, 74, 1.0, 98), (26.0, 77, 1.5, 100), (27.5, 76, 0.5, 94),
+        (28.0, 73, 2.0, 98), (30.0, 69, 1.5, 92),
+        # A' (beats 32..64)
+        (32.0, 74, 0.75, 96), (32.75, 77, 0.75, 98), (33.5, 81, 0.5, 100), (34.0, 86, 1.5, 104), (35.5, 84, 0.5, 96),
+        (36.0, 82, 1.0, 100), (37.0, 79, 1.0, 96), (38.0, 76, 1.5, 98),
+        (40.0, 77, 0.75, 98), (40.75, 81, 0.75, 100), (41.5, 82, 0.5, 98), (42.0, 81, 1.5, 102), (43.5, 77, 0.5, 94),
+        (44.0, 76, 2.0, 100), (46.0, 73, 1.5, 96),
+        (48.0, 74, 0.75, 96), (48.75, 77, 0.75, 98), (49.5, 79, 0.5, 98), (50.0, 82, 1.5, 102), (51.5, 79, 0.5, 96),
+        (52.0, 75, 1.5, 98), (53.5, 74, 0.5, 94), (54.0, 70, 1.5, 94),
+        (56.0, 74, 1.0, 98), (57.0, 77, 1.0, 100), (58.0, 81, 1.5, 102), (59.5, 79, 0.5, 96),
+        (60.0, 81, 2.5, 104), (62.5, 76, 1.0, 96),
         # B (beats 64..96)
-        (64.0, 74, 1.5, 88), (65.5, 77, 0.5, 84), (66.0, 76, 1.5, 86), (67.5, 74, 0.5, 82),
-        (68.0, 72, 2.0, 88), (70.0, 67, 1.5, 82),
-        (72.0, 72, 1.5, 86), (73.5, 76, 0.5, 84), (74.0, 74, 1.5, 86), (75.5, 72, 0.5, 82),
-        (76.0, 69, 2.5, 88), (78.5, 72, 1.0, 82),
-        (80.0, 74, 1.5, 88), (81.5, 77, 0.5, 86), (82.0, 79, 1.5, 92), (83.5, 77, 0.5, 86),
-        (84.0, 76, 1.5, 88), (85.5, 74, 0.5, 84), (86.0, 72, 1.5, 86),
-        (88.0, 77, 2.0, 90), (90.0, 76, 1.0, 86), (91.0, 74, 1.0, 84),
-        (92.0, 73, 2.5, 90), (94.5, 69, 1.0, 82),
-        # C upper echo
-        (104.0, 77, 1.5, 78), (108.0, 74, 1.5, 76), (112.0, 76, 1.5, 78), (116.0, 73, 2.0, 80),
-        (120.0, 77, 1.5, 80), (124.0, 76, 2.0, 82),
-    ]
-
-    # Warm French Horn calls (Traverse Town nocturnal brass punctuation)
-    horn_calls = [
-        (6.0, 57, 1.5, 74), (14.0, 55, 1.5, 74), (22.0, 58, 1.5, 74), (30.0, 57, 1.5, 76),
-        (38.0, 60, 1.5, 78), (46.0, 57, 1.5, 78), (54.0, 58, 1.5, 78), (62.0, 61, 1.5, 82),
-        (64.0, 58, 2.5, 76), (68.0, 60, 2.5, 76), (72.0, 57, 2.5, 76), (76.0, 62, 2.5, 78),
-        (80.0, 58, 2.5, 78), (84.0, 60, 2.5, 78), (88.0, 60, 2.5, 80), (92.0, 61, 3.0, 82),
-        (98.0, 58, 1.5, 80), (102.0, 57, 1.5, 80), (106.0, 62, 1.5, 82), (110.0, 58, 1.5, 80),
-        (114.0, 58, 1.5, 82), (118.0, 61, 1.5, 82), (122.0, 62, 1.5, 84), (126.0, 61, 1.5, 84),
+        (64.0, 77, 2.5, 98), (66.5, 79, 1.5, 96), (68.0, 82, 3.0, 102),
+        (72.0, 79, 2.5, 98), (74.5, 81, 1.5, 96), (76.0, 86, 3.0, 104),
+        (80.0, 82, 2.0, 100), (82.0, 86, 1.0, 102), (83.0, 84, 1.0, 96),
+        (84.0, 82, 2.0, 98), (86.0, 79, 1.5, 94),
+        (88.0, 81, 2.0, 102), (90.0, 85, 2.0, 104), (92.0, 88, 2.5, 106), (94.5, 85, 1.2, 98),
+        # C (beats 96..128)
+        (96.0, 86, 0.75, 102), (96.75, 84, 0.75, 98), (97.5, 81, 0.5, 98), (98.0, 77, 1.5, 100), (99.5, 74, 0.5, 94),
+        (100.0, 75, 1.0, 98), (101.0, 79, 1.0, 100), (102.0, 82, 1.5, 102),
+        (104.0, 82, 0.75, 100), (104.75, 79, 0.75, 96), (105.5, 77, 0.5, 96), (106.0, 74, 1.5, 98), (107.5, 70, 0.5, 94),
+        (108.0, 73, 1.5, 100), (109.5, 76, 0.5, 98), (110.0, 81, 1.5, 102),
+        (112.0, 82, 0.75, 102), (112.75, 86, 0.75, 104), (113.5, 84, 0.5, 98), (114.0, 82, 1.5, 100), (115.5, 79, 0.5, 96),
+        (116.0, 81, 1.0, 100), (117.0, 85, 1.0, 102), (118.0, 88, 1.5, 104),
+        (120.0, 86, 1.0, 104), (121.0, 82, 1.0, 100), (122.0, 81, 1.0, 100), (123.0, 77, 1.0, 96),
+        (124.0, 76, 2.0, 102), (126.0, 73, 1.5, 98),
     ]
 
     for p in range(2):
         base = p * loop_beats
-        for bar_idx, (bass, chord, arp) in enumerate(bars):
+        for bar_idx, (bass, chord, upper) in enumerate(bars):
             b0 = base + bar_idx * 4.0
             in_b = 16 <= bar_idx < 24
-            in_a2 = 8 <= bar_idx < 16
             in_c = bar_idx >= 24
 
-            # 1. Tactical Yorkists bassline (syncopated 8ths, smoother in B)
-            if not in_b:
-                bass_pat = [
-                    (0.0, bass, 0.7, 94), (0.75, bass + 12, 0.25, 74),
-                    (1.5, bass + 7, 0.45, 82), (2.0, bass, 0.65, 90),
-                    (2.75, bass + 7, 0.25, 76), (3.5, bass + 12, 0.4, 80),
-                ]
-            else:
-                bass_pat = [
-                    (0.0, bass, 1.75, 86), (2.0, bass + 7, 0.9, 78), (3.0, bass + 12, 0.85, 76),
-                ]
-            for off, pitch, dur, vel in bass_pat:
-                m.note(t_bass, 0, pitch, vel, b0 + off, dur)
+            # 1. Driving 16th/8th-note low string chug (galloping pit engine)
+            chug_steps = [
+                (0.0, bass, 0.22, 98), (0.25, bass, 0.2, 78), (0.5, bass + 12, 0.35, 90),
+                (1.0, bass, 0.22, 94), (1.25, bass, 0.2, 76), (1.5, bass + 7, 0.35, 88),
+                (2.0, bass, 0.22, 98), (2.25, bass, 0.2, 78), (2.5, bass + 12, 0.35, 92),
+                (3.0, bass + 7, 0.22, 90), (3.25, bass + 10, 0.2, 82), (3.5, bass + 12, 0.35, 94),
+            ]
+            for off, pitch, dur, vel in chug_steps:
+                m.note(t_cello, 0, pitch, vel, b0 + off, dur)
 
-            # 2. Harpsichord baroque comping (crisp chord stabs + offbeat arps)
+            # Heavy contrabass anchors
+            m.note(t_bass, 1, bass - 12, 98, b0, 1.8)
+            m.note(t_bass, 1, bass - 12, 92, b0 + 2.0, 1.8)
+
+            # 2. Aggressive brass stabs & power-fifth punches
             if not in_b:
                 for n in chord:
-                    m.note(t_harpsi, 1, n, 64, b0, 0.35)
-                    m.note(t_harpsi, 1, n, 56, b0 + 1.5, 0.3)
-                    m.note(t_harpsi, 1, n, 60, b0 + 2.5, 0.35)
-                for step in range(4):
-                    m.note(t_harpsi, 1, arp[step % len(arp)], 52, b0 + 0.5 + step, 0.32)
+                    m.note(t_brass, 2, n, 88 if in_c else 80, b0, 0.45)
+                    m.note(t_brass, 2, n, 76, b0 + 1.5, 0.4)
+                    m.note(t_brass, 2, n, 84, b0 + 2.5, 0.55)
             else:
-                for step in range(8):
-                    m.note(t_harpsi, 1, arp[step % len(arp)], 56 if step % 2 == 0 else 46, b0 + step * 0.5, 0.42)
-
-            # 3. Pizzicato strings driving ostinato
-            for step in range(8):
-                pitch = arp[step % len(arp)]
-                vel = 74 if step % 2 == 0 else 58
-                if in_b and step % 2 == 1:
-                    continue
-                m.note(t_pizz, 2, pitch, vel, b0 + step * 0.5, 0.32)
-
-            # 4. Orchestral Harp nocturnal runs (enters in A', flows in B & C)
-            if in_a2 or in_b or in_c:
-                for step in range(8):
-                    pitch = arp[step % len(arp)] + (12 if step >= 4 else 0)
-                    vel = 62 if in_b else 54
-                    m.note(t_harp, 3, pitch, vel, b0 + step * 0.5, 0.65)
-
-            # 5. Sustained warm strings (lush in B, grounding pads in A' & C)
-            if in_b:
                 for n in chord:
-                    m.note(t_strings, 4, n + 12, 66, b0, 3.85)
-            elif (in_a2 or in_c) and bar_idx % 2 == 0:
-                for n in chord[:3]:
-                    m.note(t_strings, 4, n + 12, 52, b0, 7.6)
+                    m.note(t_brass, 2, n, 90, b0, 2.6)
+                    m.note(t_brass, 2, n, 82, b0 + 3.0, 0.85)
 
-            # 6. Tight tactical drum groove (never booming/fatiguing)
+            # 3. Urgent tremolo/marcato string bed
+            for n in upper:
+                m.note(t_strings, 3, n, 74 if not in_b else 84, b0, 3.85)
+
+            # 4. Pounding battle percussion (timpani + double-kick + cracking snare + ride/crash)
+            if bar_idx in (0, 8, 16, 24, 28):
+                m.note(t_perc, 9, 49, 86, b0, 0.9)
+            m.note(t_timp, 5, bass, 102, b0, 0.45)
+            m.note(t_timp, 5, bass, 88, b0 + 1.5, 0.4)
+            m.note(t_timp, 5, bass, 96, b0 + 2.5, 0.4)
+            if bar_idx % 2 == 1:
+                m.note(t_timp, 5, bass, 92, b0 + 3.5, 0.35)
+
             if not in_b:
-                m.note(t_perc, 9, 36, 84, b0, 0.25)
-                m.note(t_perc, 9, 36, 74, b0 + 2.5, 0.25)
-                if in_c:
-                    m.note(t_perc, 9, 36, 68, b0 + 1.75, 0.2)
-                m.note(t_perc, 9, 38, 72, b0 + 1.0, 0.2)
-                m.note(t_perc, 9, 38, 76, b0 + 3.0, 0.2)
+                # Driving double-time battle beat
+                for k_off, k_vel in [(0.0, 96), (0.75, 76), (1.5, 86), (2.0, 94), (2.75, 78), (3.5, 88)]:
+                    m.note(t_perc, 9, 36, k_vel, b0 + k_off, 0.2)
+                m.note(t_perc, 9, 38, 86, b0 + 1.0, 0.22)
+                m.note(t_perc, 9, 38, 92, b0 + 3.0, 0.22)
+                if bar_idx % 4 == 3:
+                    m.note(t_perc, 9, 38, 78, b0 + 3.5, 0.18)
+                    m.note(t_perc, 9, 38, 84, b0 + 3.75, 0.18)
                 for step in range(8):
-                    hh = 46 if step == 7 and bar_idx % 2 == 1 else 42
-                    m.note(t_perc, 9, hh, 52 if step % 2 == 0 else 38, b0 + step * 0.5, 0.14)
+                    hh = 51 if in_c else 42
+                    m.note(t_perc, 9, hh, 62 if step % 2 == 0 else 48, b0 + step * 0.5, 0.15)
             else:
-                # Lighter nocturnal pulse in B (soft kick, side-stick, ride)
-                m.note(t_perc, 9, 36, 68, b0, 0.25)
-                m.note(t_perc, 9, 37, 58, b0 + 1.0, 0.15)
-                m.note(t_perc, 9, 37, 62, b0 + 3.0, 0.15)
-                for step in range(4):
-                    m.note(t_perc, 9, 51, 48 if step % 2 == 0 else 36, b0 + step, 0.35)
+                # Heavy war-drum half-time slam in B
+                m.note(t_perc, 9, 36, 98, b0, 0.25)
+                m.note(t_perc, 9, 36, 86, b0 + 1.5, 0.22)
+                m.note(t_perc, 9, 38, 96, b0 + 2.0, 0.25)
+                m.note(t_perc, 9, 45, 84, b0 + 3.0, 0.25)
+                m.note(t_perc, 9, 43, 88, b0 + 3.5, 0.25)
 
-        for beat, pitch, dur, vel in oboe_melody:
-            m.note(t_oboe, 6, pitch, vel, base + beat, dur)
         for beat, pitch, dur, vel in violin_melody:
-            m.note(t_violin, 7, pitch, vel, base + beat, dur)
-        for beat, pitch, dur, vel in horn_calls:
-            m.note(t_horn, 5, pitch, vel, base + beat, dur)
+            m.note(t_violin, 4, pitch, vel, base + beat, dur)
 
-    m.note(t_bass, 0, 38, 1, loop_beats * 2 + 2.0, 1.0)
+    m.note(t_cello, 0, 38, 1, loop_beats * 2 + 2.0, 1.0)
     mid = "/tmp/arena_bout_theme.mid"
     m.write(mid)
-    render_seamless_ogg(mid, os.path.join(OUT_DIR, "arena_bout_theme.ogg"), loop_beats * (60.0 / bpm), gain="0.82")
-
+    render_seamless_ogg(mid, os.path.join(OUT_DIR, "arena_bout_theme.ogg"), loop_beats * (60.0 / bpm), gain="0.84")
 
 BUILDERS = {
     "arena": build_arena_theme,
