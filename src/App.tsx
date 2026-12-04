@@ -8217,8 +8217,9 @@ export default function App() {
           flexShrink: 0,
           overflow: 'hidden',
           position: 'relative',
-          backgroundColor: '#140e0a',
-          visibility: (actCutscene !== null || screen === 'FIRST_PERSON_TEST') ? 'hidden' : 'visible',
+          backgroundColor: (screen === 'FIRST_PERSON_TEST' && showViewDeck) ? 'transparent' : '#140e0a',
+          zIndex: (screen === 'FIRST_PERSON_TEST' && showViewDeck) ? 60 : undefined,
+          visibility: (actCutscene !== null || (screen === 'FIRST_PERSON_TEST' && !showViewDeck)) ? 'hidden' : 'visible',
         }}
       >
         <style>{`
@@ -11250,7 +11251,7 @@ export default function App() {
                 type="button"
                 onClick={openDevMenu}
                 title="Open Dev Menu"
-                className="absolute top-3 left-1/2 -translate-x-1/2 z-[65] px-3 py-1 bg-[#14090b]/90 hover:bg-[#2a1014] border border-amber-500/55 text-amber-200/90 hover:text-amber-100 font-mono text-[11px] font-bold uppercase tracking-[0.18em] shadow-[0_4px_16px_rgba(0,0,0,0.85)] transition-colors cursor-pointer"
+                className="absolute top-12 left-1/2 -translate-x-1/2 z-[65] px-3 py-1 bg-[#14090b]/90 hover:bg-[#2a1014] border border-amber-500/55 text-amber-200/90 hover:text-amber-100 font-mono text-[11px] font-bold uppercase tracking-[0.18em] shadow-[0_4px_16px_rgba(0,0,0,0.85)] transition-colors cursor-pointer"
               >
                 DEV MENU
               </button>
