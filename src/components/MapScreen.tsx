@@ -2345,7 +2345,7 @@ const MapScreen: React.FC<MapScreenProps> = ({
 
                           {/* Sculpted Metallic-Parchment Cinzel Title */}
                           <h2
-                            className={`text-lg lg:text-[21px] font-['Cinzel',_serif] font-black uppercase tracking-[0.16em] leading-tight bg-clip-text text-transparent ${
+                            className={`h-[52px] w-full flex items-center justify-center shrink-0 text-lg lg:text-[21px] font-['Cinzel',_serif] font-black uppercase tracking-[0.16em] leading-tight bg-clip-text text-transparent ${
                               isDangerTone
                                 ? 'bg-gradient-to-b from-[#fff2ee] via-[#f7c8bd] to-[#c96e5d]'
                                 : 'bg-gradient-to-b from-[#fff7e4] via-[#f2dca8] to-[#bc9252]'
@@ -2385,7 +2385,7 @@ const MapScreen: React.FC<MapScreenProps> = ({
                           </div>
 
                           {/* Clean Editorial Description */}
-                          <p className="w-full max-w-[244px] h-[68px] overflow-hidden flex items-start justify-center text-center text-[12px] lg:text-[13px] font-['Cinzel',_serif] italic tracking-[0.03em] text-[#f3e6cf]/95 leading-[1.6] px-1 drop-shadow-[0_1px_5px_rgba(0,0,0,0.96)]">
+                          <p className="w-full max-w-[244px] h-[68px] shrink-0 overflow-hidden flex items-start justify-center text-center text-[12px] lg:text-[13px] font-['Cinzel',_serif] italic tracking-[0.03em] text-[#f3e6cf]/95 leading-[1.6] px-1 drop-shadow-[0_1px_5px_rgba(0,0,0,0.96)]">
                             {inspectedMeta.desc}
                           </p>
                         </div>
