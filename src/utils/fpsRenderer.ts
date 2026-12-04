@@ -1400,26 +1400,37 @@ export function renderDungeonFrame({
     const rowOff = y * BUF_W;
     const bayerRow = (y & 3) * 4;
 
+    const baseLr = baseAmbient + lanFalloff * lanR;
+    const baseLg = baseAmbient + lanFalloff * lanG;
+    const baseLb = baseAmbient + lanFalloff * lanB;
+    const doLights = numLights > 0 && fogMix < 0.92;
+    let lr = baseLr;
+    let lg = baseLg;
+    let lb = baseLb;
+
     for (let x = 0; x < BUF_W; x++) {
       const ripple = isFlesh ? Math.sin(t * 2.2 + fx * 3.1 + fy * 2.7) * 0.025 : 0;
       const tx = (((fx + ripple) * TEX_SIZE) | 0) & TEX_MASK;
       const ty = (((fy - ripple) * TEX_SIZE) | 0) & TEX_MASK;
       const tidx = (ty << 6) | tx;
 
-      let lr = baseAmbient + lanFalloff * lanR;
-      let lg = baseAmbient + lanFalloff * lanG;
-      let lb = baseAmbient + lanFalloff * lanB;
-
-      for (let l = 0; l < numLights; l++) {
-        const lt = activeLights[l];
-        const dx = fx - lt.x;
-        const dy = fy - lt.y;
-        const d2 = dx * dx + dy * dy;
-        if (d2 < lt.radius * lt.radius) {
-          const att = (1 - d2 * lt.invRadiusSq) * lt.intensity;
-          lr += lt.r * att;
-          lg += lt.g * att;
-          lb += lt.b * att;
+      if ((x & 3) === 0) {
+        lr = baseLr;
+        lg = baseLg;
+        lb = baseLb;
+        if (doLights) {
+          for (let l = 0; l < numLights; l++) {
+            const lt = activeLights[l];
+            const dx = fx - lt.x;
+            const dy = fy - lt.y;
+            const d2 = dx * dx + dy * dy;
+            if (d2 * lt.invRadiusSq < 1) {
+              const att = (1 - d2 * lt.invRadiusSq) * lt.intensity;
+              lr += lt.r * att;
+              lg += lt.g * att;
+              lb += lt.b * att;
+            }
+          }
         }
       }
 
