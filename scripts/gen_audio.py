@@ -1010,6 +1010,174 @@ def build_arena_bout_theme():
     m.write(mid)
     render_seamless_ogg(mid, os.path.join(OUT_DIR, "arena_bout_theme.ogg"), loop_beats * (60.0 / bpm), gain="0.84")
 
+
+def build_dungeon_theme():
+    """Regular dungeon crawl: 72 BPM D-Dorian/minor torchlit stone corridors."""
+    bpm = 72.0
+    loop_beats = 64.0
+    m = MidiBuilder(bpm)
+
+    t_bass = m.add_track()
+    t_pizz = m.add_track()
+    t_bsn = m.add_track()
+    t_choir = m.add_track()
+    t_timp = m.add_track()
+
+    m.program(t_bass, 0, 43);  m.cc(t_bass, 0, 7, 88);   m.cc(t_bass, 0, 91, 110); m.cc(t_bass, 0, 10, 64)
+    m.program(t_pizz, 1, 45);  m.cc(t_pizz, 1, 7, 84);   m.cc(t_pizz, 1, 91, 108); m.cc(t_pizz, 1, 10, 52)
+    m.program(t_bsn, 2, 70);   m.cc(t_bsn, 2, 7, 86);    m.cc(t_bsn, 2, 91, 114);  m.cc(t_bsn, 2, 10, 74)
+    m.program(t_choir, 3, 52); m.cc(t_choir, 3, 7, 56);  m.cc(t_choir, 3, 91, 124); m.cc(t_choir, 3, 10, 64)
+    m.program(t_timp, 4, 47);  m.cc(t_timp, 4, 7, 72);   m.cc(t_timp, 4, 91, 116); m.cc(t_timp, 4, 10, 60)
+
+    bars = [
+        (38, [50, 57, 53, 57, 52, 57, 53, 55], [62, 65]),
+        (38, [50, 57, 53, 57, 50, 55, 53, 52], [62, 69]),
+        (34, [46, 53, 50, 53, 48, 53, 50, 52], [58, 65]),
+        (33, [45, 52, 48, 52, 45, 55, 52, 48], [57, 64]),
+        (36, [48, 55, 52, 55, 50, 55, 52, 53], [60, 67]),
+        (34, [46, 53, 50, 53, 46, 57, 53, 50], [58, 62]),
+        (31, [43, 50, 46, 50, 45, 50, 46, 48], [58, 67]),
+        (33, [45, 52, 49, 52, 45, 55, 52, 49], [57, 61]),
+    ]
+
+    bsn_melody = [
+        (8.0, 50, 2.5, 68), (10.5, 53, 1.5, 62), (12.0, 52, 3.0, 64),
+        (20.0, 48, 2.0, 64), (22.0, 50, 1.5, 60), (24.0, 45, 3.5, 66),
+        (34.0, 55, 2.5, 70), (36.5, 53, 1.5, 64), (38.0, 52, 2.0, 62), (40.0, 50, 3.5, 66),
+        (50.0, 53, 2.0, 66), (52.0, 50, 2.0, 62), (54.0, 48, 2.0, 60), (56.0, 49, 4.5, 68),
+    ]
+
+    for p in range(2):
+        base = p * loop_beats
+        for idx, (root, pizz, choir) in enumerate(bars):
+            b0 = base + idx * 8.0
+            m.note(t_bass, 0, root, 64, b0, 7.8)
+            for s_idx, pitch in enumerate(pizz):
+                vel = 66 if s_idx % 2 == 0 else 50
+                m.note(t_pizz, 1, pitch, vel, b0 + s_idx * 1.0, 0.45)
+            for cp in choir:
+                m.note(t_choir, 3, cp, 46 if idx < 4 else 56, b0 + 0.5, 7.2)
+            m.note(t_timp, 4, root, 56, b0, 1.2)
+            if idx % 2 == 1:
+                m.note(t_timp, 4, root + 7, 44, b0 + 6.0, 1.0)
+        for beat, pitch, dur, vel in bsn_melody:
+            m.note(t_bsn, 2, pitch, vel, base + beat, dur)
+
+    m.note(t_bass, 0, 38, 1, loop_beats * 2 + 2.0, 1.0)
+    mid = "/tmp/dungeon_theme.mid"
+    m.write(mid)
+    render_seamless_ogg(mid, os.path.join(OUT_DIR, "dungeon_theme.ogg"), loop_beats * (60.0 / bpm), gain="0.82")
+
+
+def build_dungeon_postboss_theme():
+    """Post-boss dungeon: 58 BPM solemn, hollow aftermath with organ, cello, and distant bells."""
+    bpm = 58.0
+    loop_beats = 64.0
+    m = MidiBuilder(bpm)
+
+    t_organ = m.add_track()
+    t_strings = m.add_track()
+    t_cello = m.add_track()
+    t_celesta = m.add_track()
+    t_bell = m.add_track()
+
+    m.program(t_organ, 0, 19);   m.cc(t_organ, 0, 7, 68);   m.cc(t_organ, 0, 91, 122); m.cc(t_organ, 0, 10, 64)
+    m.program(t_strings, 1, 49); m.cc(t_strings, 1, 7, 76); m.cc(t_strings, 1, 91, 120); m.cc(t_strings, 1, 10, 70)
+    m.program(t_cello, 2, 42);   m.cc(t_cello, 2, 7, 86);   m.cc(t_cello, 2, 91, 118); m.cc(t_cello, 2, 10, 58)
+    m.program(t_celesta, 3, 8);  m.cc(t_celesta, 3, 7, 68); m.cc(t_celesta, 3, 91, 124); m.cc(t_celesta, 3, 10, 76)
+    m.program(t_bell, 4, 14);    m.cc(t_bell, 4, 7, 58);    m.cc(t_bell, 4, 91, 126); m.cc(t_bell, 4, 10, 52)
+
+    chords = [
+        (33, [45, 52, 57], [60, 64, 69]),
+        (29, [41, 48, 53], [57, 60, 64]),
+        (36, [48, 55, 60], [64, 67, 71]),
+        (31, [43, 50, 55], [59, 62, 67]),
+        (38, [50, 57, 62], [65, 69, 72]),
+        (33, [45, 52, 57], [60, 64, 69]),
+        (29, [41, 48, 53], [57, 60, 65]),
+        (28, [40, 47, 52], [56, 59, 64]),
+    ]
+
+    cello_melody = [
+        (4.0, 57, 3.5, 66), (8.0, 53, 3.0, 64), (11.0, 55, 1.0, 58), (12.0, 57, 3.5, 64),
+        (20.0, 60, 3.5, 68), (24.0, 59, 3.0, 64), (27.0, 57, 1.0, 58), (28.0, 55, 3.5, 62),
+        (36.0, 62, 3.5, 70), (40.0, 60, 3.0, 66), (43.0, 57, 1.0, 60), (44.0, 52, 3.5, 62),
+        (52.0, 53, 3.0, 64), (55.0, 52, 1.0, 58), (56.0, 52, 6.0, 66),
+    ]
+
+    for p in range(2):
+        base = p * loop_beats
+        for idx, (bass, org, strs) in enumerate(chords):
+            b0 = base + idx * 8.0
+            m.note(t_organ, 0, bass, 54, b0, 7.9)
+            for op in org:
+                m.note(t_organ, 0, op, 46, b0, 7.9)
+            for sp in strs:
+                m.note(t_strings, 1, sp, 54 if idx < 4 else 62, b0 + 0.25, 7.6)
+            m.note(t_celesta, 3, strs[2] + 12, 52, b0 + 2.0, 2.5)
+            m.note(t_celesta, 3, strs[1] + 12, 46, b0 + 5.5, 2.2)
+            if idx in (0, 4):
+                m.note(t_bell, 4, bass + 24, 52, b0, 4.5)
+        for beat, pitch, dur, vel in cello_melody:
+            m.note(t_cello, 2, pitch, vel, base + beat, dur)
+
+    m.note(t_organ, 0, 33, 1, loop_beats * 2 + 2.0, 1.0)
+    mid = "/tmp/dungeon_postboss_theme.mid"
+    m.write(mid)
+    render_seamless_ogg(mid, os.path.join(OUT_DIR, "dungeon_postboss_theme.ogg"), loop_beats * (60.0 / bpm), gain="0.80")
+
+
+def build_dungeon_secret_theme():
+    """Secret area: 54 BPM liminal, eerie bowed-glass drone with dissonant celesta and tremolo swells."""
+    bpm = 54.0
+    loop_beats = 64.0
+    m = MidiBuilder(bpm)
+
+    t_glass = m.add_track()
+    t_trem = m.add_track()
+    t_choir = m.add_track()
+    t_celesta = m.add_track()
+    t_bass = m.add_track()
+
+    m.program(t_glass, 0, 92);   m.cc(t_glass, 0, 7, 78);   m.cc(t_glass, 0, 91, 127); m.cc(t_glass, 0, 10, 64)
+    m.program(t_trem, 1, 44);    m.cc(t_trem, 1, 7, 64);    m.cc(t_trem, 1, 91, 124);  m.cc(t_trem, 1, 10, 46)
+    m.program(t_choir, 2, 53);   m.cc(t_choir, 2, 7, 62);   m.cc(t_choir, 2, 91, 127); m.cc(t_choir, 2, 10, 82)
+    m.program(t_celesta, 3, 8);  m.cc(t_celesta, 3, 7, 72); m.cc(t_celesta, 3, 91, 126); m.cc(t_celesta, 3, 10, 68)
+    m.program(t_bass, 4, 43);    m.cc(t_bass, 4, 7, 76);    m.cc(t_bass, 4, 91, 118);  m.cc(t_bass, 4, 10, 64)
+
+    zones = [
+        (30, [54, 60, 61], [66, 72]),
+        (31, [55, 61, 62], [67, 73]),
+        (30, [54, 57, 63], [66, 69]),
+        (29, [53, 59, 60], [65, 71]),
+    ]
+
+    eerie_notes = [
+        (3.5, 78, 2.5, 52), (7.0, 84, 3.0, 46), (13.0, 79, 2.0, 48),
+        (19.5, 73, 3.0, 50), (25.0, 85, 2.5, 44), (30.0, 78, 3.0, 46),
+        (37.5, 81, 2.5, 52), (42.0, 75, 3.0, 48), (49.0, 83, 2.5, 44),
+        (54.5, 77, 3.0, 50), (59.0, 78, 4.0, 46),
+    ]
+
+    for p in range(2):
+        base = p * loop_beats
+        for idx, (sub, glass, choir) in enumerate(zones):
+            b0 = base + idx * 16.0
+            m.note(t_bass, 4, sub, 58, b0, 15.8)
+            for gp in glass:
+                m.note(t_glass, 0, gp, 50, b0, 15.8)
+            for cp in choir:
+                m.note(t_choir, 2, cp, 46, b0 + 2.0, 12.5)
+            m.note(t_trem, 1, glass[1], 44, b0 + 4.0, 9.5)
+            m.note(t_trem, 1, glass[2], 40, b0 + 6.0, 8.0)
+        for beat, pitch, dur, vel in eerie_notes:
+            m.note(t_celesta, 3, pitch, vel, base + beat, dur)
+
+    m.note(t_glass, 0, 54, 1, loop_beats * 2 + 2.0, 1.0)
+    mid = "/tmp/dungeon_secret_theme.mid"
+    m.write(mid)
+    render_seamless_ogg(mid, os.path.join(OUT_DIR, "dungeon_secret_theme.ogg"), loop_beats * (60.0 / bpm), gain="0.78")
+
 BUILDERS = {
     "arena": build_arena_theme,
     "arena_bout": build_arena_bout_theme,
@@ -1021,6 +1189,9 @@ BUILDERS = {
     "begotten": build_boss_begotten,
     "bonelord": build_boss_bonelord,
     "bloodmoon": build_boss_bloodmoon,
+    "dungeon": build_dungeon_theme,
+    "dungeon_postboss": build_dungeon_postboss_theme,
+    "dungeon_secret": build_dungeon_secret_theme,
 }
 
 if __name__ == "__main__":

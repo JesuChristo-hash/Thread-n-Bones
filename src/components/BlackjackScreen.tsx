@@ -60,7 +60,7 @@ export default function BlackjackScreen({ onExit, onAgentView, CardView, buildDe
   const onlineCfg = cfg.kind === 'ONLINE' ? cfg : null;
   const online = onlineCfg !== null;
   const isHost = !onlineCfg || onlineCfg.role === 'HOST';
-  const botCount = cfg.kind === 'SOLO' ? cfg.bots : 0;
+  const botCount = cfg.kind === 'SOLO' ? cfg.bots : (cfg.role === 'HOST' ? (cfg.bots || 0) : 0);
 
   const clientIdRef = useRef<string>('');
   if (!clientIdRef.current) clientIdRef.current = Math.random().toString(36).slice(2, 10);
@@ -85,6 +85,7 @@ export default function BlackjackScreen({ onExit, onAgentView, CardView, buildDe
   const [hostGone, setHostGone] = useState<boolean>(false);
   const [bet, setBet] = useState<number>(0);
   const [pop, setPop] = useState<{ id: number; text: string; up: boolean } | null>(null);
+  const [autoStand, setAutoStand] = useState<boolean>(false);
 
   const broadcastSnap = (t: BjTable) => {
     if (channelRef.current) {
@@ -510,6 +511,12 @@ export default function BlackjackScreen({ onExit, onAgentView, CardView, buildDe
     return <ActionButton label="Waiting for others..." tone="fold" wide disabled onClick={() => {}} />;
   })();
 
+  useEffect(() => {
+    if (!autoStand || t.phase !== 'PLAYER' || !myTurn || !canAct) return;
+    const id = window.setTimeout(() => send({ type: 'STAND' }), 320);
+    return () => window.clearTimeout(id);
+  }, [autoStand, t.phase, t.turn, myTurn, canAct]);
+
   const bigCards = !!me && me.hands.length === 1 && me.hands[0].cards.length <= 5;
 
   const header = (
@@ -517,7 +524,7 @@ export default function BlackjackScreen({ onExit, onAgentView, CardView, buildDe
       kicker="Secret Parlor · Twenty-One"
       title="Blackjack"
       pill={pill}
-      onAgentView={online ? undefined : onAgentView}
+      onAgentView={onAgentView}
       onExit={onExit}
       exitLabel="Leave Table [ESC]"
     />
@@ -577,6 +584,18 @@ export default function BlackjackScreen({ onExit, onAgentView, CardView, buildDe
           <>
             <StackPlate name="You" chips={me ? me.chips : 0} active={myTurn} />
             <InfoPlate text={totalPlate} />
+            <button
+              type="button"
+              onClick={() => setAutoStand((v) => !v)}
+              className={
+                "w-full py-1.5 px-2.5 border text-[10px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.16em] transition-colors cursor-pointer " +
+                (autoStand
+                  ? 'bg-amber-950/90 border-amber-400 text-amber-200 shadow-[0_0_12px_rgba(251,191,36,0.25)]'
+                  : 'bg-[#120a0b]/90 border-[#5a3c28] text-[#bfa992] hover:border-[#b08749] hover:text-[#f5e6c8]')
+              }
+            >
+              Auto-Stand: {autoStand ? 'ON' : 'OFF'}
+            </button>
           </>
         }
         bottomCenter={

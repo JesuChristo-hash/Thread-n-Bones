@@ -11,6 +11,7 @@ function makeRoomCode(): string {
 
 export default function BlackjackLobby({ onStart }: { onStart: (c: BjConfig) => void }) {
   const [bots, setBots] = useState<0 | 1 | 2>(2);
+  const [onlineBots, setOnlineBots] = useState<0 | 1 | 2>(0);
   const [name, setName] = useState<string>(() => {
     try {
       return localStorage.getItem('bone_stud_alias') || '';
@@ -94,10 +95,25 @@ export default function BlackjackLobby({ onStart }: { onStart: (c: BjConfig) => 
               className="w-full bg-[#090506] border border-[#6e5238] px-2.5 py-1.5 text-xs text-[#fef0c7] placeholder-[#6f5d5f] focus:outline-none focus:border-[#f4d78b]"
             />
           </div>
+          <div className="flex gap-1.5">
+            {([0, 1, 2] as const).map((n) => (
+              <button
+                key={n}
+                type="button"
+                onClick={() => setOnlineBots(n)}
+                className={
+                  "flex-1 py-1 border text-[9.5px] font-['Cinzel',_serif] font-bold uppercase tracking-wider cursor-pointer " +
+                  (onlineBots === n ? 'bg-red-950/80 border-red-400 text-red-100' : 'bg-[#0b0607] border-[#4a2b2e] text-[#bfa992]')
+                }
+              >
+                {n === 0 ? 'No Bots' : n === 1 ? '+1 Bot' : '+2 Bots'}
+              </button>
+            ))}
+          </div>
           <button
             type="button"
             disabled={!isSupabaseConfigured}
-            onClick={() => onStart({ kind: 'ONLINE', role: 'HOST', room: makeRoomCode(), name: who })}
+            onClick={() => onStart({ kind: 'ONLINE', role: 'HOST', room: makeRoomCode(), name: who, bots: onlineBots })}
             className="w-full py-2 bg-[#230e10] hover:bg-[#331417] disabled:opacity-40 border border-red-700/85 font-['Cinzel',_serif] text-[11px] font-bold uppercase tracking-[0.16em] text-red-100 cursor-pointer"
           >
             Host New Room (Up to 3)

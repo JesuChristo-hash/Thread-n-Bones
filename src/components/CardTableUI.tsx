@@ -308,21 +308,21 @@ export function TableLayout({
   bottomRight?: React.ReactNode;
 }) {
   return (
-    <div className="relative z-10 flex-1 min-h-0 flex flex-col justify-between px-6 py-2.5">
+    <div className="relative z-10 flex-1 min-h-0 grid grid-rows-[168px_minmax(0,1fr)_184px] px-6 py-2 overflow-hidden">
       <FeltOval />
-      <div className="relative z-10 flex justify-center min-h-[146px]">{top}</div>
-      <div className="relative z-10 flex items-center justify-between gap-2 lg:gap-4 px-2 lg:px-4 my-auto">
-        <div className="min-w-0 flex-1 basis-0 flex justify-start">{left}</div>
-        <div className="flex-[1.6] max-w-2xl flex flex-col xl:flex-row items-stretch gap-2.5">
+      <div className="relative z-10 h-[168px] flex items-start justify-center overflow-visible">{top}</div>
+      <div className="relative z-10 min-h-0 flex items-center justify-between gap-2 lg:gap-4 px-2 lg:px-4">
+        <div className="w-[260px] shrink-0 flex justify-start items-center">{left}</div>
+        <div className="flex-1 max-w-[600px] h-[164px] flex flex-row items-stretch justify-center gap-2.5 overflow-hidden">
           {center}
           {ledger}
         </div>
-        <div className="min-w-0 flex-1 basis-0 flex justify-end">{right}</div>
+        <div className="w-[260px] shrink-0 flex justify-end items-center">{right}</div>
       </div>
-      <div className="relative z-10 w-full flex flex-row items-center justify-between gap-3 px-5 pb-1.5">
-        <div className="w-[215px] shrink-0 flex flex-col items-stretch justify-center gap-2">{bottomLeft}</div>
-        <div className="flex-1 min-w-0 flex flex-wrap items-center justify-center gap-4">{bottomCenter}</div>
-        <div className="w-[420px] shrink-0 grid grid-cols-2 gap-2">{bottomRight}</div>
+      <div className="relative z-10 h-[184px] w-full flex flex-row items-center justify-between gap-3 px-5 pb-1">
+        <div className="w-[215px] h-full shrink-0 flex flex-col items-stretch justify-center gap-1.5">{bottomLeft}</div>
+        <div className="flex-1 h-full min-w-0 flex items-center justify-center gap-3 overflow-visible">{bottomCenter}</div>
+        <div className="w-[420px] h-full shrink-0 grid grid-cols-2 content-center gap-2">{bottomRight}</div>
       </div>
     </div>
   );

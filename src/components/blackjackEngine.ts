@@ -53,7 +53,7 @@ export type BjAction =
 
 export type BjConfig =
   | { kind: 'SOLO'; bots: 0 | 1 | 2 }
-  | { kind: 'ONLINE'; role: 'HOST' | 'JOIN'; room: string; name: string };
+  | { kind: 'ONLINE'; role: 'HOST' | 'JOIN'; room: string; name: string; bots?: 0 | 1 | 2 };
 
 export interface Shoe {
   cards: BjCard[];

@@ -32,6 +32,9 @@ export interface ChiptuneAudioType {
   playAmbient: (fadeTime?: number) => void;
   playCabin: (fadeTime?: number) => void;
   playParlor: (fadeTime?: number) => void;
+  playDungeon: (fadeTime?: number) => void;
+  playDungeonPostBoss: (fadeTime?: number) => void;
+  playDungeonSecret: (fadeTime?: number) => void;
   playArena: (fadeTime?: number) => void;
   playArenaBout: (fadeTime?: number) => void;
   playBattle: (fadeTime?: number) => void;
@@ -156,6 +159,9 @@ export const ChiptuneAudio: any = {
         void this.loadSampleBuffer('assets/audio/parlor_theme.ogg');
         void this.loadSampleBuffer('assets/audio/arena_theme.ogg');
         void this.loadSampleBuffer('assets/audio/arena_bout_theme.ogg');
+        void this.loadSampleBuffer('assets/audio/dungeon_theme.ogg');
+        void this.loadSampleBuffer('assets/audio/dungeon_postboss_theme.ogg');
+        void this.loadSampleBuffer('assets/audio/dungeon_secret_theme.ogg');
       }
       if (this.ctx && !this.sfxBus) {
         const now = this.ctx.currentTime;
@@ -1185,6 +1191,57 @@ export const ChiptuneAudio: any = {
       fadeTime
     );
   },
+
+  playDungeon(fadeTime = 1.4) {
+    this.transitionToSample(
+      'dungeon',
+      'assets/audio/dungeon_theme.ogg',
+      (inst: TrackInstance) => {
+        const echo = this.createEchoBus(inst, 0.5, 0.36, 850);
+        const roots = [73.42, 73.42, 58.27, 55.0];
+        this.scheduleLoop(inst, 0.85, 16, (step: number, when: number) => {
+          const bar = Math.floor(step / 4);
+          if (step % 4 === 0) this.playStrings([roots[bar], roots[bar] * 1.5], inst.bus, 3.2, 0.14, when);
+          if (step % 2 === 0) this.playPluck(roots[bar] * 2, echo, 0.5, 0.1, when);
+        });
+      },
+      fadeTime
+    );
+  },
+
+  playDungeonPostBoss(fadeTime = 1.6) {
+    this.transitionToSample(
+      'dungeon-postboss',
+      'assets/audio/dungeon_postboss_theme.ogg',
+      (inst: TrackInstance) => {
+        const echo = this.createEchoBus(inst, 0.6, 0.42, 900);
+        const roots = [55.0, 43.65, 65.41, 49.0];
+        this.scheduleLoop(inst, 1.05, 16, (step: number, when: number) => {
+          const bar = Math.floor(step / 4);
+          if (step % 4 === 0) this.playOrgan([roots[bar], roots[bar] * 2, roots[bar] * 2.5], inst.bus, 4.0, 0.12, when);
+          if (step % 4 === 2) this.playBell(roots[bar] * 4, echo, 2.2, 0.08, when);
+        });
+      },
+      fadeTime
+    );
+  },
+
+  playDungeonSecret(fadeTime = 1.8) {
+    this.transitionToSample(
+      'dungeon-secret',
+      'assets/audio/dungeon_secret_theme.ogg',
+      (inst: TrackInstance) => {
+        const echo = this.createEchoBus(inst, 0.72, 0.52, 750);
+        const notes = [369.99, 523.25, 392.0, 554.37];
+        this.scheduleLoop(inst, 1.15, 16, (step: number, when: number) => {
+          if (step % 8 === 0) this.playSwell(92.5, inst.bus, 8.5, 0.12, when);
+          if (step % 4 === 1) this.playMusicBox(notes[(step / 4) | 0], echo, 2.8, 0.09, when);
+        });
+      },
+      fadeTime
+    );
+  },
+
   playParlor(fadeTime = 1.2) {
     this.transitionToSample(
       'parlor',

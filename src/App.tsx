@@ -2113,12 +2113,25 @@ export default function App() {
       if (ChiptuneAudio.currentTrack !== 'parlor') {
         ChiptuneAudio.playParlor?.();
       }
+    } else if (screen === 'FIRST_PERSON_TEST') {
+      const mode = dungeonSession?.mode;
+      if (mode === 'POST_BOSS') {
+        if (ChiptuneAudio.currentTrack !== 'dungeon-postboss') {
+          ChiptuneAudio.playDungeonPostBoss?.(1.6);
+        }
+      } else if ((mode as string) === 'SECRET') {
+        if (ChiptuneAudio.currentTrack !== 'dungeon-secret') {
+          ChiptuneAudio.playDungeonSecret?.(1.8);
+        }
+      } else if (ChiptuneAudio.currentTrack !== 'dungeon') {
+        ChiptuneAudio.playDungeon?.(1.4);
+      }
     } else {
       if (ChiptuneAudio.currentTrack !== 'cabin') {
         ChiptuneAudio.playCabin();
       }
     }
-  }, [screen, audioEnabled, isBossMatch, bossState.type, bossState.ritualEndedVoluntarily, bossPhase, smokePhase, showContinueModal, isLossSequenceActive]);
+  }, [screen, audioEnabled, isBossMatch, bossState.type, bossState.ritualEndedVoluntarily, bossPhase, smokePhase, showContinueModal, isLossSequenceActive, dungeonSession?.mode]);
 
   // Wake suspended AudioContext on first user interaction so Main Menu BGM starts cleanly
   useEffect(() => {
