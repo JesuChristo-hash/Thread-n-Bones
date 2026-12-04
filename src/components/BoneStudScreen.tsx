@@ -3,6 +3,9 @@ import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
 import { ChiptuneAudio, playSound } from '../audio/ChiptuneAudio';
 import { RitualReliquaryShell, RitualBrassSlider } from './BattleFlankUI';
 import type { RealtimeChannel } from '@supabase/supabase-js';
+import BlackjackScreen from './BlackjackScreen';
+import BlackjackLobby from './BlackjackLobby';
+import type { BjConfig } from './blackjackEngine';
 
 export interface BoneStudScreenProps {
   onExit: () => void;
@@ -971,6 +974,9 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
     }
   });
   const [soloSeatCount, setSoloSeatCount] = useState<2 | 4>(4);
+  const [pokerGame, setPokerGame] = useState<'STUD' | 'BLACKJACK'>('STUD');
+  const [bjOpen, setBjOpen] = useState<boolean>(false);
+  const [bjConfig, setBjConfig] = useState<BjConfig | null>(null);
   const [onlineBotCount, setOnlineBotCount] = useState<0 | 1 | 2>(0);
   const [roomCode, setRoomCode] = useState<string>(() => generateRoomCode());
   const [joinInput, setJoinInput] = useState<string>('');
@@ -1107,6 +1113,9 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
         if (tag === 'INPUT' || tag === 'TEXTAREA') return;
         e.preventDefault();
         e.stopPropagation();
+        if ((window as any).__bjOnline) {
+          return;
+        }
         setStealthMode((prev) => !prev);
         return;
       }
@@ -1115,6 +1124,9 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
         e.stopPropagation();
         if (stealthMode) {
           setStealthMode(false);
+          return;
+        }
+        if ((window as any).__bjOpen) {
           return;
         }
         if (mode === 'LOBBY') {
@@ -2715,6 +2727,18 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
       {/* =====================================================================
           LOBBY: SOLO (1v1 OR 4-SEAT) & 4-PLAYER ONLINE ROOM PAIRING
          ===================================================================== */}
+      {bjOpen && (
+        <div className="fixed inset-0 z-[60]">
+          <BlackjackScreen
+            onExit={() => setBjOpen(false)}
+            onAgentView={() => setStealthMode(true)}
+            config={bjConfig}
+            CardView={OccultPokerCardView}
+            buildDeck={buildOccultDeck}
+          />
+        </div>
+      )}
+
       {mode === 'LOBBY' && (
         <div className="relative z-10 flex-1 min-h-0 flex items-center justify-center p-6">
           <RitualReliquaryShell variant="crimson" className="w-full max-w-3xl p-6">
@@ -2726,7 +2750,34 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
                 Wager Your Bones
               </h3>
 
-              <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-4 text-left">
+              <div className="mt-4 flex justify-center gap-2">
+                {([['STUD', 'Bone Stud'], ['BLACKJACK', 'Blackjack']] as const).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setPokerGame(id)}
+                    className={
+                      "px-5 py-1.5 border font-['Cinzel',_serif] text-[11px] font-bold uppercase tracking-[0.18em] cursor-pointer " +
+                      (pokerGame === id
+                        ? 'bg-amber-950/80 border-amber-400 text-amber-200'
+                        : 'bg-[#0b0607] border-[#4a2b2e] text-[#bfa992]')
+                    }
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              {pokerGame === 'BLACKJACK' && (
+                <BlackjackLobby
+                  onStart={(c: BjConfig) => {
+                    setBjConfig(c);
+                    setBjOpen(true);
+                  }}
+                />
+              )}
+
+              <div className={'mt-5 grid grid-cols-1 sm:grid-cols-2 gap-4 text-left ' + (pokerGame === 'BLACKJACK' ? 'hidden' : '')}>
                 {/* Solo Table */}
                 <div className="p-4 bg-[#120a0b]/92 border border-[#6e5238]/85 flex flex-col justify-between">
                   <div>

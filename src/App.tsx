@@ -251,6 +251,7 @@ export default function App() {
     mapSnapshot: ActMapData;
     phase: 'WIPE' | 'GLYPH' | 'SLIDE' | 'ENTER';
   } | null>(null);
+  const postBossTimersRef = useRef<number[]>([]);
   const [mazeTransition, setMazeTransition] = useState<{
     direction: 'ENTER' | 'EXIT';
     phase: 'CLOSE' | 'OPEN';
@@ -389,6 +390,8 @@ export default function App() {
       act: targetAct,
     });
     setSmokePhase('IDLE');
+    postBossTimersRef.current.forEach((id) => window.clearTimeout(id));
+    postBossTimersRef.current = [];
     setPostBossReveal({
       bossKey,
       mapSnapshot: snapshot,
@@ -396,18 +399,20 @@ export default function App() {
     });
     prevScreenRef.current = 'FIRST_PERSON_TEST';
     setScreenRaw('FIRST_PERSON_TEST');
-    window.setTimeout(() => {
-      setPostBossReveal((prev) => (prev ? { ...prev, phase: 'GLYPH' } : prev));
-    }, 520);
-    window.setTimeout(() => {
-      setPostBossReveal((prev) => (prev ? { ...prev, phase: 'SLIDE' } : prev));
-    }, 2050);
-    window.setTimeout(() => {
-      setPostBossReveal((prev) => (prev ? { ...prev, phase: 'ENTER' } : prev));
-    }, 3150);
-    window.setTimeout(() => {
-      setPostBossReveal(null);
-    }, 3980);
+    postBossTimersRef.current = [
+      window.setTimeout(() => {
+        setPostBossReveal((prev) => (prev ? { ...prev, phase: 'GLYPH' } : prev));
+      }, 520),
+      window.setTimeout(() => {
+        setPostBossReveal((prev) => (prev ? { ...prev, phase: 'SLIDE' } : prev));
+      }, 2100),
+      window.setTimeout(() => {
+        setPostBossReveal((prev) => (prev ? { ...prev, phase: 'ENTER' } : prev));
+      }, 4420),
+      window.setTimeout(() => {
+        setPostBossReveal(null);
+      }, 5300),
+    ];
   }, []);
 
   const setScreen = useCallback((next: ScreenState | ((prev: ScreenState) => ScreenState)) => {
@@ -7760,6 +7765,8 @@ export default function App() {
           pendingNextMap: nextMap,
         });
         setSmokePhase('IDLE');
+        postBossTimersRef.current.forEach((id) => window.clearTimeout(id));
+        postBossTimersRef.current = [];
         setPostBossReveal({
           bossKey: portalBoss,
           mapSnapshot: currMap,
@@ -7767,18 +7774,20 @@ export default function App() {
         });
         prevScreenRef.current = 'FIRST_PERSON_TEST';
         setScreenRaw('FIRST_PERSON_TEST');
-        window.setTimeout(() => {
-          setPostBossReveal((prev) => (prev ? { ...prev, phase: 'GLYPH' } : prev));
-        }, 520);
-        window.setTimeout(() => {
-          setPostBossReveal((prev) => (prev ? { ...prev, phase: 'SLIDE' } : prev));
-        }, 2050);
-        window.setTimeout(() => {
-          setPostBossReveal((prev) => (prev ? { ...prev, phase: 'ENTER' } : prev));
-        }, 3150);
-        window.setTimeout(() => {
-          setPostBossReveal(null);
-        }, 3750);
+        postBossTimersRef.current = [
+          window.setTimeout(() => {
+            setPostBossReveal((prev) => (prev ? { ...prev, phase: 'GLYPH' } : prev));
+          }, 520),
+          window.setTimeout(() => {
+            setPostBossReveal((prev) => (prev ? { ...prev, phase: 'SLIDE' } : prev));
+          }, 2100),
+          window.setTimeout(() => {
+            setPostBossReveal((prev) => (prev ? { ...prev, phase: 'ENTER' } : prev));
+          }, 4420),
+          window.setTimeout(() => {
+            setPostBossReveal(null);
+          }, 5300),
+        ];
         return;
       }
       setActMap(nextMap);
@@ -11201,23 +11210,25 @@ export default function App() {
       {mazeTransition && (
         <div className="fixed inset-0 z-[94] pointer-events-none overflow-hidden">
           <div
-            className="absolute inset-x-0 top-0 h-1/2 bg-[#060507] border-b border-[#5c4938]/70 shadow-[0_14px_40px_rgba(0,0,0,0.98)] transition-transform duration-[340ms] ease-in-out"
-            style={{
-              transform: mazeTransition.phase === 'CLOSE' ? 'translateY(0%)' : 'translateY(-102%)',
-            }}
+            key={`maze-top-${mazeTransition.phase}`}
+            className={`absolute inset-x-0 top-0 h-1/2 bg-[#060507] border-b border-[#5c4938]/75 shadow-[0_14px_40px_rgba(0,0,0,0.98)] ${
+              mazeTransition.phase === 'CLOSE' ? 'animate-maze-top-close' : 'animate-maze-top-open'
+            }`}
           />
           <div
-            className="absolute inset-x-0 bottom-0 h-1/2 bg-[#060507] border-t border-[#5c4938]/70 shadow-[0_-14px_40px_rgba(0,0,0,0.98)] transition-transform duration-[340ms] ease-in-out"
-            style={{
-              transform: mazeTransition.phase === 'CLOSE' ? 'translateY(0%)' : 'translateY(102%)',
-            }}
+            key={`maze-bot-${mazeTransition.phase}`}
+            className={`absolute inset-x-0 bottom-0 h-1/2 bg-[#060507] border-t border-[#5c4938]/75 shadow-[0_-14px_40px_rgba(0,0,0,0.98)] ${
+              mazeTransition.phase === 'CLOSE' ? 'animate-maze-bot-close' : 'animate-maze-bot-open'
+            }`}
           />
           <div
-            className="absolute inset-0 transition-opacity duration-[320ms] ease-out"
+            key={`maze-veil-${mazeTransition.phase}`}
+            className={`absolute inset-0 ${
+              mazeTransition.phase === 'CLOSE' ? 'animate-maze-veil-in' : 'animate-maze-veil-out'
+            }`}
             style={{
-              opacity: mazeTransition.phase === 'CLOSE' ? 1 : 0,
               background:
-                'radial-gradient(circle at 50% 50%, rgba(18,12,8,0.45) 0%, rgba(4,3,5,0.98) 72%)',
+                'radial-gradient(circle at 50% 50%, rgba(18,12,8,0.42) 0%, rgba(4,3,5,0.96) 74%)',
             }}
           />
         </div>
@@ -11234,6 +11245,16 @@ export default function App() {
               transformOrigin: 'center center',
             }}
           >
+            {(showDevTools || dungeonSession?.mode === 'SANDBOX') && !postBossReveal && (
+              <button
+                type="button"
+                onClick={openDevMenu}
+                title="Open Dev Menu"
+                className="absolute top-3 left-1/2 -translate-x-1/2 z-[65] px-3 py-1 bg-[#14090b]/90 hover:bg-[#2a1014] border border-amber-500/55 text-amber-200/90 hover:text-amber-100 font-mono text-[11px] font-bold uppercase tracking-[0.18em] shadow-[0_4px_16px_rgba(0,0,0,0.85)] transition-colors cursor-pointer"
+              >
+                DEV MENU
+              </button>
+            )}
             <React.Suspense fallback={null}>
           <FirstPersonTestScreen
             mode={dungeonSession?.mode || 'SANDBOX'}

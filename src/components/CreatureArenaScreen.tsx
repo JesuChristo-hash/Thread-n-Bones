@@ -86,9 +86,9 @@ function resolveArenaTribe(card: CardDef): Tribe {
 
 function getTribeBadge(tribe: string | undefined): { pill: string; short: string } {
   if (tribe && tribe in TRIBE_BADGE_STYLE) {
-    return getTribeBadge(tribe as Tribe);
+    return TRIBE_BADGE_STYLE[tribe as Tribe];
   }
-  return getTribeBadge('No Class');
+  return TRIBE_BADGE_STYLE['No Class'];
 }
 
 function getMoveEffectiveness(

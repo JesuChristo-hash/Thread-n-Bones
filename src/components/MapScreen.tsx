@@ -438,8 +438,8 @@ const MapScreen: React.FC<MapScreenProps> = ({
   const getPanBounds = () => {
     const vp = viewportRef.current;
     const vh = vp ? vp.clientHeight : 640;
-    const maxPan = SLAB_BOUND_PAD;
-    const minPan = Math.min(maxPan, vh - parchmentHeight - 16);
+    const maxPan = postBossPortal ? 0 : SLAB_BOUND_PAD;
+    const minPan = Math.min(maxPan, vh - parchmentHeight - (postBossPortal ? 0 : 16));
     return { minPan, maxPan, vh };
   };
 
@@ -498,8 +498,8 @@ const MapScreen: React.FC<MapScreenProps> = ({
     const vh = vp.clientHeight || 640;
     const nodePxY = (currentNode.y / 100) * parchmentHeight;
     const desired = vh * 0.56 - (nodePxY - 72);
-    setPanTarget(desired);
-  }, [mapData.currentNodeId, mapData.act, currentNode, parchmentHeight]);
+    setPanTarget(desired, Boolean(postBossPortal));
+  }, [mapData.currentNodeId, mapData.act, currentNode, parchmentHeight, Boolean(postBossPortal)]);
 
   // Non-passive wheel panning + resize reclamp + RAF cleanup
   useEffect(() => {
@@ -1119,14 +1119,12 @@ const MapScreen: React.FC<MapScreenProps> = ({
                 {/* Basalt Gate Lift Container: ONLY the basalt slab + its centered boss sigil retract upward under the top lintel */}
                 <div
                   className={`relative w-full h-full ${
-                    postBossPortal ? 'transition-transform duration-[1050ms] ease-[cubic-bezier(0.22,1,0.36,1)]' : ''
+                    postBossPortal ? 'overflow-hidden bg-[#121013]' : ''
+                  } ${
+                    postBossPortal?.phase === 'SLIDE' || postBossPortal?.phase === 'ENTER'
+                      ? 'animate-basalt-gate-lift'
+                      : ''
                   }`}
-                  style={{
-                    transform:
-                      postBossPortal?.phase === 'SLIDE' || postBossPortal?.phase === 'ENTER'
-                        ? 'translate3d(0, -108%, 0)'
-                        : 'translate3d(0, 0, 0)',
-                  }}
                 >
                   {/* Glowing Boss Occult Sigil Crest — Centered Exclusively on the Basalt Slab */}
                   {postBossPortal && (() => {
@@ -1214,17 +1212,17 @@ const MapScreen: React.FC<MapScreenProps> = ({
                   {/* Slab Pan Wrapper (GPU-composited transform, zero per-frame parent drop-shadow invalidation) */}
                   <div
                     ref={slabWrapRef}
-                    className="relative w-full will-change-transform px-[4px]"
+                    className={`relative w-full will-change-transform ${postBossPortal ? 'px-0' : 'px-[4px]'}`}
                     style={{
                       height: `${parchmentHeight}px`,
+                      minHeight: postBossPortal ? '100%' : undefined,
                     }}
                   >
                   {/* Finely Chiseled Basalt Tablet Body */}
                   <div
                     className="relative w-full h-full overflow-hidden bg-[#19171a]"
                     style={{
-                      clipPath: 'url(#basaltSlabClip)',
-                      WebkitClipPath: 'url(#basaltSlabClip)',
+                      ...(postBossPortal ? {} : { clipPath: 'url(#basaltSlabClip)', WebkitClipPath: 'url(#basaltSlabClip)' }),
                       boxShadow:
                         'inset 0 0 0 2px rgba(8,6,6,0.95), inset 0 0 0 4px rgba(132,126,116,0.14)',
                     }}

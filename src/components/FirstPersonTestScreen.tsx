@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, useCallback } from 'react';
+import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import {
   EVENT_CARD_POOL,
   RARE_CARD_POOL,
@@ -19,6 +19,12 @@ import {
   type DungeonShrine,
 } from '../data/dungeonLayouts';
 import type { ActBossType } from '../data/mapGenerator';
+import {
+  computeSolidScenerySet,
+  createFpsRendererState,
+  renderDungeonFrame,
+  type FpsRendererState,
+} from '../utils/fpsRenderer';
 
 export interface FirstPersonTestScreenProps {
   onExit: () => void;
@@ -98,7 +104,7 @@ const BIOME_CONFIGS: Record<Exclude<DungeonBiome, 'SANCTUM'>, BiomeVisualConfig>
     label: 'ACT II · DARK WOODLAND THICKET',
     biome: 'FOREST',
     isBossSanctum: false,
-    wallHeightScale: 1.0,
+    wallHeightScale: 1.75,
     openSky: false,
     voidColor: '#040a07',
     wallRgb: [96, 132, 108],
@@ -307,7 +313,13 @@ export default function FirstPersonTestScreen({
   );
 
   const grid = layout.grid;
-  const isWall = useCallback((x: number, y: number) => isGridWall(grid, x, y), [grid]);
+  const solidScenery = useMemo(() => computeSolidScenerySet(layout), [layout]);
+  const rendererStateRef = useRef<FpsRendererState | null>(null);
+  const lastInputTimeRef = useRef<number>(0);
+  const isWall = useCallback(
+    (x: number, y: number) => isGridWall(grid, x, y) || solidScenery.has(`${x},${y}`),
+    [grid, solidScenery]
+  );
 
   const [pos, setPos] = useState<{ x: number; y: number }>(() => ({ x: layout.start.x, y: layout.start.y }));
   const [dir, setDir] = useState<number>(() => layout.start.dir);
@@ -586,6 +598,7 @@ export default function FirstPersonTestScreen({
       if (offeringEntity || activeShrine) return;
 
       if (k === ' ' || k === 'enter') {
+        if (e.repeat) return;
         if (adjacentCreature) {
           e.preventDefault();
           setOfferingEntity(adjacentCreature);
@@ -601,25 +614,36 @@ export default function FirstPersonTestScreen({
         }
       }
 
-      if (k === 'w' || e.key === 'ArrowUp') {
+      const isMoveKey =
+        k === 'w' || e.key === 'ArrowUp' ||
+        k === 's' || e.key === 'ArrowDown' ||
+        k === 'q' || k === 'e';
+      const isTurnKey =
+        k === 'a' || e.key === 'ArrowLeft' ||
+        k === 'd' || e.key === 'ArrowRight';
+
+      if (isMoveKey || isTurnKey) {
         e.preventDefault();
-        moveRelative(1, 0);
-      } else if (k === 's' || e.key === 'ArrowDown') {
-        e.preventDefault();
-        moveRelative(-1, 0);
-      } else if (k === 'a' || e.key === 'ArrowLeft') {
-        e.preventDefault();
-        turnBy(-1);
-      } else if (k === 'd' || e.key === 'ArrowRight') {
-        e.preventDefault();
-        turnBy(1);
-      } else if (k === 'q') {
-        e.preventDefault();
-        moveRelative(0, -1);
-      } else if (k === 'e') {
-        e.preventDefault();
-        moveRelative(0, 1);
+        const nowMs = performance.now();
+        const minGap = e.repeat ? (isTurnKey ? 235 : 220) : 110;
+        if (nowMs - lastInputTimeRef.current < minGap) return;
+        lastInputTimeRef.current = nowMs;
+
+        if (k === 'w' || e.key === 'ArrowUp') {
+          moveRelative(1, 0);
+        } else if (k === 's' || e.key === 'ArrowDown') {
+          moveRelative(-1, 0);
+        } else if (k === 'a' || e.key === 'ArrowLeft') {
+          turnBy(-1);
+        } else if (k === 'd' || e.key === 'ArrowRight') {
+          turnBy(1);
+        } else if (k === 'q') {
+          moveRelative(0, -1);
+        } else if (k === 'e') {
+          moveRelative(0, 1);
+        }
       } else if (k === 'r' && mode === 'SANDBOX') {
+        if (e.repeat) return;
         e.preventDefault();
         reseedEntities();
       }
@@ -639,8 +663,8 @@ export default function FirstPersonTestScreen({
     mode,
   ]);
 
-  const renderStateRef = useRef({ pos, dir, entities, grid, layout, theme, usedShrineIds });
-  renderStateRef.current = { pos, dir, entities, grid, layout, theme, usedShrineIds };
+  const renderStateRef = useRef({ pos, dir, entities, grid, layout, theme, usedShrineIds, solidScenery });
+  renderStateRef.current = { pos, dir, entities, grid, layout, theme, usedShrineIds, solidScenery };
 
   // Smooth 60fps Biome-Aware 2.5D Raycaster
   useEffect(() => {
@@ -657,6 +681,10 @@ export default function FirstPersonTestScreen({
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
 
+      if (!rendererStateRef.current) {
+        rendererStateRef.current = createFpsRendererState();
+      }
+
       const {
         pos: curPos,
         dir: curDir,
@@ -665,635 +693,24 @@ export default function FirstPersonTestScreen({
         layout: curLayout,
         theme: curTheme,
         usedShrineIds: curUsedShrines,
+        solidScenery: curSolidScenery,
       } = renderStateRef.current;
 
-      const dt = Math.min(0.05, Math.max(0.001, (now - camRef.current.lastTick) / 1000));
-      camRef.current.lastTick = now;
-
-      const targetX = curPos.x + 0.5;
-      const targetY = curPos.y + 0.5;
-      const targetAngle = DIR_VECTORS[curDir].angle;
-      const angleDiff = normalizeAngleDiff(targetAngle, camRef.current.angle);
-
-      const posLerp = Math.abs(angleDiff) > 0.12 ? 1 - Math.pow(0.000001, dt) : 1 - Math.pow(0.00006, dt);
-      const rotLerp = 1 - Math.pow(0.00003, dt);
-
-      camRef.current.x += (targetX - camRef.current.x) * posLerp;
-      camRef.current.y += (targetY - camRef.current.y) * posLerp;
-      camRef.current.angle += angleDiff * rotLerp;
-
-      const pad = 0.36;
-      const cellX = curPos.x;
-      const cellY = curPos.y;
-      if (curGrid[cellY]?.[cellX - 1] === 1 && camRef.current.x < cellX + pad) camRef.current.x = cellX + pad;
-      if (curGrid[cellY]?.[cellX + 1] === 1 && camRef.current.x > cellX + 1 - pad) camRef.current.x = cellX + 1 - pad;
-      if (curGrid[cellY - 1]?.[cellX] === 1 && camRef.current.y < cellY + pad) camRef.current.y = cellY + pad;
-      if (curGrid[cellY + 1]?.[cellX] === 1 && camRef.current.y > cellY + 1 - pad) camRef.current.y = cellY + 1 - pad;
-
-      camRef.current.stepBob *= Math.pow(0.0004, dt);
-      if (camRef.current.stepBob < 0.005) camRef.current.stepBob = 0;
-
-      camRef.current.bumpOffset *= Math.pow(0.0008, dt);
-      if (camRef.current.bumpOffset < 0.005) camRef.current.bumpOffset = 0;
-
-      const bobY = Math.sin(camRef.current.stepBob * Math.PI) * 8;
-      const bumpImpulse = Math.sin(camRef.current.bumpOffset * Math.PI) * 0.14 * camRef.current.bumpOffset;
-      const camX = camRef.current.x + camRef.current.bumpDirX * bumpImpulse;
-      const camY = camRef.current.y + camRef.current.bumpDirY * bumpImpulse;
-      const camAngle = camRef.current.angle;
-
-      const W = 1280;
-      const H = 720;
-      const halfH = H * 0.5 + bobY;
-      const t = now * 0.001;
-
-      // 1. Skybox / Ceiling & Floor
-      const skyGrad = ctx.createLinearGradient(0, 0, 0, halfH);
-      skyGrad.addColorStop(0, curTheme.ceilTop);
-      skyGrad.addColorStop(1, curTheme.ceilBottom);
-      ctx.fillStyle = skyGrad;
-      ctx.fillRect(0, 0, W, Math.max(0, halfH));
-
-      // Open Stormy Night Sky & Directional Moon for Low-Walled Cemetery
-      if (curTheme.openSky) {
-        const moonWorldAngle = -Math.PI * 0.38; // Fixed North-Northeast sky bearing
-        const moonDiff = normalizeAngleDiff(moonWorldAngle, camAngle);
-        const halfFovRad = Math.atan(0.68);
-        if (Math.abs(moonDiff) < halfFovRad * 1.45) {
-          const moonScreenX = W * 0.5 + (Math.tan(moonDiff) / 0.68) * (W * 0.5);
-          const moonScreenY = halfH * 0.32;
-          const moonGlow = ctx.createRadialGradient(moonScreenX, moonScreenY, 8, moonScreenX, moonScreenY, 130);
-          moonGlow.addColorStop(0, 'rgba(226, 232, 240, 0.85)');
-          moonGlow.addColorStop(0.25, 'rgba(148, 163, 184, 0.28)');
-          moonGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
-          ctx.fillStyle = moonGlow;
-          ctx.beginPath();
-          ctx.arc(moonScreenX, moonScreenY, 130, 0, Math.PI * 2);
-          ctx.fill();
-
-          ctx.fillStyle = '#f1f5f9';
-          ctx.beginPath();
-          ctx.arc(moonScreenX, moonScreenY, 22, 0, Math.PI * 2);
-          ctx.fill();
-        }
-
-        // Drifting storm cloud bands anchored to camera azimuth
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.48)';
-        for (let c = 0; c < 4; c++) {
-          const cx = (((t * (10 + c * 3) + c * 340 - camAngle * 420) % (W + 400)) + (W + 400)) % (W + 400) - 200;
-          const cy = halfH * (0.20 + c * 0.14);
-          ctx.fillRect(cx, cy, 240, 14 + c * 3);
-        }
-      }
-
-      const floorGrad = ctx.createLinearGradient(0, halfH, 0, H);
-      floorGrad.addColorStop(0, curTheme.floorTop);
-      floorGrad.addColorStop(1, curTheme.floorBottom);
-      ctx.fillStyle = floorGrad;
-      ctx.fillRect(0, Math.max(0, halfH), W, H - Math.max(0, halfH));
-
-      // 2. 320-Column Biome DDA Raycaster
-      const dirX = Math.cos(camAngle);
-      const dirY = Math.sin(camAngle);
-      const fovScale = 0.68;
-      const planeX = -dirY * fovScale;
-      const planeY = dirX * fovScale;
-
-      const numRays = 320;
-      const stripW = W / numRays;
-      const mapH = curGrid.length;
-      const mapW = curGrid[0].length;
-
-      for (let i = 0; i < numRays; i++) {
-        const cameraX = (2 * i) / numRays - 1;
-        const rayDirX = dirX + planeX * cameraX;
-        const rayDirY = dirY + planeY * cameraX;
-
-        let mapX = Math.floor(camX);
-        let mapY = Math.floor(camY);
-
-        const deltaDistX = Math.abs(rayDirX) < 1e-6 ? 1e6 : Math.abs(1 / rayDirX);
-        const deltaDistY = Math.abs(rayDirY) < 1e-6 ? 1e6 : Math.abs(1 / rayDirY);
-
-        let stepX = 0;
-        let sideDistX = 0;
-        if (rayDirX < 0) {
-          stepX = -1;
-          sideDistX = (camX - mapX) * deltaDistX;
-        } else {
-          stepX = 1;
-          sideDistX = (mapX + 1.0 - camX) * deltaDistX;
-        }
-
-        let stepY = 0;
-        let sideDistY = 0;
-        if (rayDirY < 0) {
-          stepY = -1;
-          sideDistY = (camY - mapY) * deltaDistY;
-        } else {
-          stepY = 1;
-          sideDistY = (mapY + 1.0 - camY) * deltaDistY;
-        }
-
-        interface WallHit {
-          perpDist: number;
-          side: number;
-          mapX: number;
-          mapY: number;
-        }
-        const hits: WallHit[] = [];
-        let guard = 0;
-        const maxHits = curTheme.openSky ? 5 : 1;
-
-        while (hits.length < maxHits && guard < 42) {
-          guard++;
-          let side = 0;
-          if (sideDistX < sideDistY) {
-            sideDistX += deltaDistX;
-            mapX += stepX;
-            side = 0;
-          } else {
-            sideDistY += deltaDistY;
-            mapY += stepY;
-            side = 1;
-          }
-          if (mapY < 0 || mapY >= mapH || mapX < 0 || mapX >= mapW) {
-            const perpDist = Math.max(0.12, side === 0 ? sideDistX - deltaDistX : sideDistY - deltaDistY);
-            hits.push({ perpDist, side, mapX, mapY });
-            break;
-          }
-          if (curGrid[mapY][mapX] === 1) {
-            const perpDist = Math.max(0.12, side === 0 ? sideDistX - deltaDistX : sideDistY - deltaDistY);
-            hits.push({ perpDist, side, mapX, mapY });
-          }
-        }
-
-        const primaryHit = hits[0] || { perpDist: 16, side: 0, mapX, mapY };
-        zBuffer[i] = primaryHit.perpDist;
-
-        // Draw hits back-to-front (single wall for standard dungeons; multi-row layered walls for low-walled cemetery)
-        for (let hIdx = hits.length - 1; hIdx >= 0; hIdx--) {
-          const hitInfo = hits[hIdx];
-          const perpWallDist = hitInfo.perpDist;
-          const side = hitInfo.side;
-          const hitMapX = hitInfo.mapX;
-          const hitMapY = hitInfo.mapY;
-
-        const fullLineHeight = H / perpWallDist;
-        const floorLineY = halfH + fullLineHeight * 0.5;
-
-        // Flesh biome walls breathe subtly in height
-        const fleshPulse =
-          curTheme.biome === 'FLESH'
-            ? 1 + Math.sin(t * 2.8 + (hitMapX + hitMapY) * 0.9) * 0.045
-            : 1;
-        const wallH = fullLineHeight * curTheme.wallHeightScale * fleshPulse;
-        const drawStart = floorLineY - wallH;
-
-        let wallX = side === 0 ? camY + perpWallDist * rayDirY : camX + perpWallDist * rayDirX;
-        wallX -= Math.floor(wallX);
-
-        const shadeDist = Math.max(0.48, perpWallDist);
-        const distFade = Math.max(0.14, Math.min(0.96, 1.12 / (1 + shadeDist * 0.25)));
-        const baseRgb = side === 1 ? curTheme.sideRgb : curTheme.wallRgb;
-        const sx = i * stripW;
-
-        if (curTheme.biome === 'FOREST') {
-          // Dark Forest: world-anchored tree trunks, bark grain, mossy root flare & overhanging boughs
-          const cellSeed = hitMapX * 1.9 + hitMapY * 2.7 + side * 1.1;
-          const trunkWave = Math.sin(wallX * Math.PI * 3 + cellSeed);
-          const isTrunk = trunkWave > -0.25;
-          const barkGrain = 0.72 + 0.28 * Math.sin(wallX * 48 + cellSeed * 4);
-          const mult = distFade * (isTrunk ? barkGrain : 0.28);
-          ctx.fillStyle = `rgb(${Math.round(baseRgb[0] * mult)},${Math.round(baseRgb[1] * mult)},${Math.round(baseRgb[2] * mult)})`;
-          ctx.fillRect(sx, drawStart, stripW + 0.6, wallH);
-
-          // Vertical bark fissures on trunks
-          if (isTrunk && perpWallDist < 9) {
-            const fissure = Math.sin(wallX * 26 + cellSeed * 2);
-            if (fissure > 0.84) {
-              ctx.fillStyle = `rgba(4, 12, 8, ${(0.58 * distFade).toFixed(2)})`;
-              ctx.fillRect(sx, drawStart, stripW + 0.6, wallH);
-            }
-          }
-
-          // Mossy root base along the bottom of tree trunks
-          const rootH = wallH * (0.1 + 0.04 * Math.cos(wallX * Math.PI * 6 + cellSeed));
-          ctx.fillStyle = `rgba(22, 48, 34, ${(0.75 * distFade).toFixed(2)})`;
-          ctx.fillRect(sx, drawStart + wallH - rootH, stripW + 0.6, rootH);
-
-          // World-space overhanging canopy boughs (anchored to wallX + tile coords so turning never drags them)
-          const boughWave =
-            0.16 +
-            0.07 * Math.sin(wallX * Math.PI * 4 + cellSeed) +
-            0.035 * Math.cos(wallX * Math.PI * 9 - cellSeed * 1.5);
-          const canopyDrop = wallH * Math.max(0.06, boughWave);
-          ctx.fillStyle = `rgba(5, 16, 10, ${(0.92 * distFade).toFixed(2)})`;
-          ctx.fillRect(sx, drawStart, stripW + 0.6, canopyDrop);
-
-          // Subtle pale-emerald leaf fringe under the canopy edge
-          ctx.fillStyle = `rgba(74, 138, 104, ${(0.32 * distFade).toFixed(2)})`;
-          ctx.fillRect(sx, drawStart + canopyDrop, stripW + 0.6, Math.max(1.5, wallH * 0.014));
-        } else if (curTheme.biome === 'CEMETERY') {
-          // Low-Walled Cemetery: layered stone wall rows + top coping + wrought-iron fence pickets
-          const isPillar = wallX < 0.1 || wallX > 0.9;
-          const layerDim = hIdx === 0 ? 1.0 : Math.max(0.45, 0.85 - hIdx * 0.14);
-          const mult = distFade * layerDim * (isPillar ? 0.72 : 1.0);
-          ctx.fillStyle = `rgb(${Math.round(baseRgb[0] * mult)},${Math.round(baseRgb[1] * mult)},${Math.round(baseRgb[2] * mult)})`;
-          ctx.fillRect(sx, drawStart, stripW + 0.6, wallH);
-
-          // Dark horizontal mortar line mid-wall
-          ctx.fillStyle = `rgba(10, 14, 22, ${(0.42 * distFade).toFixed(2)})`;
-          ctx.fillRect(sx, drawStart + wallH * 0.52, stripW + 0.6, Math.max(1, wallH * 0.03));
-
-          // Stone coping cap along top of low wall
-          ctx.fillStyle = curTheme.trimHex;
-          ctx.globalAlpha = 0.55 * distFade * layerDim;
-          ctx.fillRect(sx, drawStart, stripW + 0.6, Math.max(2, wallH * 0.09));
-          ctx.globalAlpha = 1;
-
-          // Wrought-iron spike bars rising above the low stone wall (nearest 2 layers only so distant horizon stays clean)
-          if (hIdx <= 1) {
-            const barPhase = (wallX * 6) % 1;
-            if (barPhase < 0.16 || isPillar) {
-              const barH = wallH * 0.34;
-              ctx.fillStyle = `rgba(12, 16, 24, ${(0.88 * distFade * layerDim).toFixed(2)})`;
-              ctx.fillRect(sx, drawStart - barH, stripW + 0.6, barH);
-            }
-          }
-        } else if (curTheme.biome === 'FLESH') {
-          // Fleshy Otherworld: organic pulsing sinew ribs + watching wall eyes
-          const veinWave = Math.sin(wallX * Math.PI * 4 + t * 1.8);
-          const isRib = Math.abs(veinWave) > 0.78;
-          const mult = distFade * (isRib ? 1.18 : 0.84 + 0.16 * veinWave);
-          ctx.fillStyle = `rgb(${Math.min(255, Math.round(baseRgb[0] * mult))},${Math.round(baseRgb[1] * mult)},${Math.round(baseRgb[2] * mult)})`;
-          ctx.fillRect(sx, drawStart, stripW + 0.6, wallH);
-
-          // Watching eye iris centered on every odd wall tile
-          if ((hitMapX + hitMapY) % 2 === 1 && Math.abs(wallX - 0.5) < 0.14 && perpWallDist < 7) {
-            const eyeTop = drawStart + wallH * 0.42;
-            const eyeH = wallH * 0.14;
-            ctx.fillStyle = `rgba(254, 240, 138, ${(0.85 * distFade).toFixed(2)})`;
-            ctx.fillRect(sx, eyeTop, stripW + 0.6, eyeH);
-            if (Math.abs(wallX - 0.5) < 0.04) {
-              ctx.fillStyle = '#090203';
-              ctx.fillRect(sx, eyeTop + eyeH * 0.15, stripW + 0.6, eyeH * 0.7);
-            }
-          }
-        } else {
-          // Crypt & Shared Boss Sanctum: Ashlar masonry + recessed skull niches / temple pilasters
-          const isSeam = wallX < 0.025 || wallX > 0.975 || Math.abs(wallX - 0.5) < 0.015;
-          const isPilaster = curTheme.isBossSanctum && (wallX < 0.11 || wallX > 0.89);
-          let shadeMult = distFade;
-          if (isSeam) shadeMult *= 0.42;
-          else if (isPilaster) shadeMult *= 1.16;
-
-          ctx.fillStyle = `rgb(${Math.min(255, Math.round(baseRgb[0] * shadeMult))},${Math.min(255, Math.round(baseRgb[1] * shadeMult))},${Math.min(255, Math.round(baseRgb[2] * shadeMult))})`;
-          ctx.fillRect(sx, drawStart, stripW + 0.6, wallH);
-
-          if (!isSeam && perpWallDist < 9.5) {
-            ctx.fillStyle = `rgba(0,0,0,${(0.45 * distFade).toFixed(2)})`;
-            ctx.fillRect(sx, drawStart + wallH * 0.33, stripW + 0.6, Math.max(1, wallH * 0.012));
-            ctx.fillRect(sx, drawStart + wallH * 0.67, stripW + 0.6, Math.max(1, wallH * 0.012));
-
-            // Crypt recessed catacomb alcove niche on alternating walls
-            if (!curTheme.isBossSanctum && (hitMapX + hitMapY) % 2 === 0 && wallX > 0.28 && wallX < 0.72) {
-              ctx.fillStyle = `rgba(8, 8, 10, ${(0.62 * distFade).toFixed(2)})`;
-              ctx.fillRect(sx, drawStart + wallH * 0.36, stripW + 0.6, wallH * 0.28);
-            }
-
-            if (curTheme.isBossSanctum) {
-              ctx.fillStyle = curTheme.trimHex;
-              ctx.globalAlpha = 0.34 * distFade;
-              ctx.fillRect(sx, drawStart + wallH * 0.12, stripW + 0.6, Math.max(1.5, wallH * 0.018));
-              ctx.fillRect(sx, drawStart + wallH * 0.86, stripW + 0.6, Math.max(1.5, wallH * 0.018));
-              ctx.globalAlpha = 1;
-            }
-          }
-        }
-        }
-      }
-
-      // 3. Project World Objects (Shrines, Biome Scenery, Lore Markers, Exit Archway & Apparitions)
-      interface RenderBillboard {
-        x: number;
-        y: number;
-        distSq: number;
-        kind: 'LORE' | 'SHRINE' | 'SCENERY' | 'EXIT' | 'ENTITY';
-        entity?: DungeonEntity;
-        shrine?: DungeonShrine;
-        sceneryKind?: string;
-      }
-
-      const billboards: RenderBillboard[] = [];
-
-      for (const ins of curLayout.inscriptions) {
-        const bx = ins.x + 0.5;
-        const by = ins.y + 0.5;
-        billboards.push({ x: bx, y: by, distSq: (bx - camX) ** 2 + (by - camY) ** 2, kind: 'LORE' });
-      }
-      for (const sh of curLayout.shrines || []) {
-        const bx = sh.x + 0.5;
-        const by = sh.y + 0.5;
-        billboards.push({ x: bx, y: by, distSq: (bx - camX) ** 2 + (by - camY) ** 2, kind: 'SHRINE', shrine: sh });
-      }
-      for (const sc of curLayout.scenery || []) {
-        const bx = sc.x + 0.5;
-        const by = sc.y + 0.5;
-        billboards.push({
-          x: bx,
-          y: by,
-          distSq: (bx - camX) ** 2 + (by - camY) ** 2,
-          kind: 'SCENERY',
-          sceneryKind: sc.kind,
-        });
-      }
-      {
-        const bx = curLayout.exit.x + 0.5;
-        const by = curLayout.exit.y + 0.5;
-        billboards.push({ x: bx, y: by, distSq: (bx - camX) ** 2 + (by - camY) ** 2, kind: 'EXIT' });
-      }
-      for (const ent of curEntities) {
-        const bx = ent.x + 0.5;
-        const by = ent.y + 0.5;
-        billboards.push({
-          x: bx,
-          y: by,
-          distSq: (bx - camX) ** 2 + (by - camY) ** 2,
-          kind: 'ENTITY',
-          entity: ent,
-        });
-      }
-
-      billboards.sort((a, b) => b.distSq - a.distSq);
-      const invDet = 1.0 / (planeX * dirY - dirX * planeY);
-
-      for (const item of billboards) {
-        const relX = item.x - camX;
-        const relY = item.y - camY;
-        const transformX = invDet * (dirY * relX - dirX * relY);
-        const transformY = invDet * (-planeY * relX + planeX * relY);
-
-        if (transformY <= 0.18 || transformY > 15) continue;
-
-        const screenX = (W * 0.5) * (1 + transformX / transformY);
-        const spriteSize = Math.abs(H / transformY);
-        const centerRay = Math.floor((screenX / W) * numRays);
-
-        // Strict column-level Z-buffer occlusion: compute exact unoccluded horizontal span
-        const halfWidthPx = spriteSize * 0.48;
-        const leftRay = Math.max(0, Math.floor((screenX - halfWidthPx) / stripW));
-        const rightRay = Math.min(numRays - 1, Math.ceil((screenX + halfWidthPx) / stripW));
-
-        let minOpenRay = numRays;
-        let maxOpenRay = -1;
-        // In Low-Walled Cemetery, only tall scenery (headstones/dead trees) peeks over low walls
-        const peekAllowed = curTheme.openSky && item.kind === 'SCENERY';
-
-        for (let r = leftRay; r <= rightRay; r++) {
-          if (peekAllowed || transformY < zBuffer[r] - 0.03) {
-            if (r < minOpenRay) minOpenRay = r;
-            if (r > maxOpenRay) maxOpenRay = r;
-          }
-        }
-        if (maxOpenRay < minOpenRay) continue;
-
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(minOpenRay * stripW, 0, (maxOpenRay - minOpenRay + 1) * stripW, H);
-        ctx.clip();
-
-        const floorY = halfH + spriteSize * 0.5;
-        const distFade = Math.max(0.25, Math.min(1, 1.25 / (1 + transformY * 0.22)));
-
-        if (item.kind === 'LORE') {
-          // Diegetic Lectern / Cracked Headstone / Mossy Cairn (no floor doormat)
-          const mw = spriteSize * 0.22;
-          const mh = spriteSize * 0.34;
-          const mx = screenX - mw * 0.5;
-          const my = floorY - mh;
-          ctx.save();
-          ctx.globalAlpha = 0.88 * distFade;
-          ctx.fillStyle = '#18181b';
-          ctx.beginPath();
-          ctx.moveTo(mx, floorY);
-          ctx.lineTo(mx, my + mh * 0.28);
-          ctx.quadraticCurveTo(screenX, my, mx + mw, my + mh * 0.28);
-          ctx.lineTo(mx + mw, floorY);
-          ctx.closePath();
-          ctx.fill();
-          ctx.strokeStyle = curTheme.accentSoft;
-          ctx.lineWidth = Math.max(1, 1.8 / transformY);
-          ctx.stroke();
-          ctx.restore();
-        } else if (item.kind === 'SCENERY') {
-          ctx.save();
-          ctx.globalAlpha = distFade;
-          if (item.sceneryKind === 'HEADSTONE') {
-            const hw = spriteSize * 0.3;
-            const hh = spriteSize * 0.56;
-            const hx = screenX - hw * 0.5;
-            const hy = floorY - hh;
-            ctx.fillStyle = '#1e2430';
-            ctx.beginPath();
-            ctx.moveTo(hx, floorY);
-            ctx.lineTo(hx, hy + hh * 0.25);
-            ctx.quadraticCurveTo(screenX, hy - hh * 0.05, hx + hw, hy + hh * 0.25);
-            ctx.lineTo(hx + hw, floorY);
-            ctx.closePath();
-            ctx.fill();
-            ctx.strokeStyle = '#94a3b8';
-            ctx.lineWidth = Math.max(1, 2 / transformY);
-            ctx.stroke();
-          } else if (item.sceneryKind === 'DEAD_TREE') {
-            const tw = spriteSize * 0.14;
-            const th = spriteSize * 0.92;
-            ctx.fillStyle = '#0f1318';
-            ctx.fillRect(screenX - tw * 0.5, floorY - th, tw, th);
-            ctx.strokeStyle = '#475569';
-            ctx.lineWidth = Math.max(1.2, 2.5 / transformY);
-            ctx.beginPath();
-            ctx.moveTo(screenX, floorY - th * 0.62);
-            ctx.lineTo(screenX - tw * 2.2, floorY - th * 0.86);
-            ctx.moveTo(screenX, floorY - th * 0.52);
-            ctx.lineTo(screenX + tw * 2.4, floorY - th * 0.8);
-            ctx.stroke();
-          } else if (item.sceneryKind === 'SARCOPHAGUS') {
-            const sw = spriteSize * 0.46;
-            const sh = spriteSize * 0.3;
-            ctx.fillStyle = '#1c1917';
-            ctx.fillRect(screenX - sw * 0.5, floorY - sh, sw, sh);
-            ctx.strokeStyle = curTheme.accentSoft;
-            ctx.lineWidth = Math.max(1, 2 / transformY);
-            ctx.strokeRect(screenX - sw * 0.5, floorY - sh, sw, sh);
-          } else if (item.sceneryKind === 'BONE_SPIRE') {
-            const bw = spriteSize * 0.22;
-            const bh = spriteSize * 0.72;
-            ctx.fillStyle = '#e7e5e4';
-            ctx.beginPath();
-            ctx.moveTo(screenX - bw * 0.5, floorY);
-            ctx.lineTo(screenX, floorY - bh);
-            ctx.lineTo(screenX + bw * 0.5, floorY);
-            ctx.closePath();
-            ctx.fill();
-          } else {
-            // Temple Pillar
-            const pw = spriteSize * 0.24;
-            const ph = spriteSize * 0.96;
-            ctx.fillStyle = '#181412';
-            ctx.fillRect(screenX - pw * 0.5, floorY - ph, pw, ph);
-            ctx.strokeStyle = curTheme.accentSoft;
-            ctx.lineWidth = Math.max(1, 2 / transformY);
-            ctx.strokeRect(screenX - pw * 0.5, floorY - ph, pw, ph);
-          }
-          ctx.restore();
-        } else if (item.kind === 'SHRINE' && item.shrine) {
-          const isSpent = curUsedShrines.has(item.shrine.id);
-          const sw = spriteSize * 0.34;
-          const sh = spriteSize * 0.48;
-          const sx = screenX - sw * 0.5;
-          const sy = floorY - sh;
-
-          ctx.save();
-          ctx.globalAlpha = distFade;
-          ctx.fillStyle = '#141010';
-          ctx.fillRect(sx + sw * 0.18, sy + sh * 0.3, sw * 0.64, sh * 0.7);
-          ctx.strokeStyle = isSpent ? '#57534e' : item.shrine.kind === 'WAYFINDER_BRAZIER' ? '#38bdf8' : '#fbbf24';
-          ctx.lineWidth = Math.max(1.2, 2.4 / transformY);
-          ctx.strokeRect(sx + sw * 0.18, sy + sh * 0.3, sw * 0.64, sh * 0.7);
-
-          if (!isSpent) {
-            const orbY = sy + sh * 0.2;
-            const orbR = sw * (0.36 + Math.sin(t * 7 + item.x) * 0.06);
-            const orbColor = item.shrine.kind === 'WAYFINDER_BRAZIER' ? '56, 189, 248' : '251, 191, 36';
-            const glow = ctx.createRadialGradient(screenX, orbY, 1, screenX, orbY, orbR * 2.3);
-            glow.addColorStop(0, `rgba(${orbColor}, 0.92)`);
-            glow.addColorStop(1, 'rgba(0,0,0,0)');
-            ctx.fillStyle = glow;
-            ctx.beginPath();
-            ctx.arc(screenX, orbY, orbR * 2.3, 0, Math.PI * 2);
-            ctx.fill();
-          }
-          ctx.restore();
-        } else if (item.kind === 'EXIT') {
-          const archW = spriteSize * 0.64;
-          const archH = spriteSize * 0.88;
-          const archX = screenX - archW * 0.5;
-          const archY = floorY - archH;
-          const pulse = 0.75 + Math.sin(t * 3.4) * 0.2;
-
-          ctx.save();
-          const portalGrad = ctx.createRadialGradient(
-            screenX,
-            archY + archH * 0.55,
-            archW * 0.08,
-            screenX,
-            archY + archH * 0.55,
-            archW * 0.95
-          );
-          portalGrad.addColorStop(0, `rgba(${curTheme.portalGlowRgb}, ${(0.78 * pulse).toFixed(2)})`);
-          portalGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-          ctx.fillStyle = portalGrad;
-          ctx.fillRect(archX - archW * 0.3, archY - archH * 0.15, archW * 1.6, archH * 1.2);
-
-          ctx.beginPath();
-          ctx.moveTo(archX, archY + archH);
-          ctx.lineTo(archX, archY + archH * 0.36);
-          ctx.quadraticCurveTo(archX, archY, archX + archW * 0.5, archY);
-          ctx.quadraticCurveTo(archX + archW, archY, archX + archW, archY + archH * 0.36);
-          ctx.lineTo(archX + archW, archY + archH);
-          ctx.closePath();
-          ctx.fillStyle = curTheme.voidColor;
-          ctx.fill();
-          ctx.lineWidth = Math.max(1.5, 4.2 / transformY);
-          ctx.strokeStyle = curTheme.portalStroke;
-          ctx.stroke();
-
-          ctx.beginPath();
-          ctx.moveTo(archX + archW * 0.22, archY + archH);
-          ctx.lineTo(archX + archW * 0.22, archY + archH * 0.42);
-          ctx.quadraticCurveTo(archX + archW * 0.5, archY + archH * 0.14, archX + archW * 0.78, archY + archH * 0.42);
-          ctx.lineTo(archX + archW * 0.78, archY + archH);
-          ctx.closePath();
-          ctx.fillStyle = curTheme.portalCore;
-          ctx.fill();
-          ctx.restore();
-        } else if (item.kind === 'ENTITY' && item.entity) {
-          const ent = item.entity;
-          const url = getCardArtUrl(ent.card);
-          const img = url ? spriteCacheRef.current.get(url) : undefined;
-          const bob = Math.sin(t * 2.6 + ent.x + ent.y) * (6 / transformY);
-
-          const pedH = spriteSize * 0.11;
-          const pedW = spriteSize * 0.46;
-          const spriteH = spriteSize * 0.72;
-          const spriteW = spriteH;
-          const drawX = screenX - spriteW * 0.5;
-          const drawY = floorY - pedH - spriteH + bob;
-
-          ctx.save();
-          ctx.globalAlpha = distFade;
-          ctx.fillStyle = '#141112';
-          ctx.fillRect(screenX - pedW * 0.5, floorY - pedH, pedW, pedH);
-          ctx.strokeStyle = ent.featured ? '#fbbf24' : curTheme.accentSoft;
-          ctx.lineWidth = Math.max(1, 2.2 / transformY);
-          ctx.strokeRect(screenX - pedW * 0.5, floorY - pedH, pedW, pedH);
-          ctx.restore();
-
-          if (img && img.complete && img.naturalWidth > 0) {
-            ctx.save();
-            ctx.imageSmoothingEnabled = false;
-            ctx.filter = `grayscale(100%) contrast(125%) brightness(${distFade.toFixed(2)})`;
-            ctx.shadowColor = ent.featured ? 'rgba(251, 191, 36, 0.55)' : 'rgba(0, 0, 0, 0.92)';
-            ctx.shadowBlur = Math.max(6, 20 / transformY);
-            ctx.drawImage(img, drawX, drawY, spriteW, spriteH);
-            ctx.restore();
-          } else {
-            ctx.fillStyle = curTheme.accentHex;
-            ctx.fillRect(drawX + spriteW * 0.25, drawY + spriteH * 0.15, spriteW * 0.5, spriteH * 0.75);
-          }
-        }
-        ctx.restore();
-      }
-
-      // Forest floating pale spores / fireflies
-      if (curTheme.biome === 'FOREST') {
-        ctx.fillStyle = 'rgba(167, 243, 208, 0.55)';
-        for (let s = 0; s < 18; s++) {
-          const fx = ((s * 97 + Math.sin(t * 0.9 + s) * 45 - camAngle * 220) % W + W) % W;
-          const fy = ((s * 53 + Math.cos(t * 0.7 + s * 1.3) * 30) % (H * 0.75));
-          ctx.fillRect(fx, fy, 2.5, 2.5);
-        }
-      }
-
-      // 4. Radial lantern vignette & scanlines
-      const flicker =
-        Math.sin(t * 7.3) * 10 +
-        Math.sin(t * 13.1) * 5 -
-        camRef.current.bumpOffset * 26;
-      const innerRadius = (curTheme.openSky ? 235 : 165) + flicker;
-      const outerRadius = (curTheme.openSky ? 760 : 655) + flicker * 1.4;
-
-      const grad = ctx.createRadialGradient(
-        W * 0.5,
-        H * 0.5 + bobY * 0.4,
-        Math.max(60, innerRadius),
-        W * 0.5,
-        H * 0.5,
-        outerRadius
-      );
-      grad.addColorStop(0, 'rgba(0, 0, 0, 0)');
-      grad.addColorStop(0.58, curTheme.openSky ? 'rgba(0, 0, 0, 0.22)' : 'rgba(0, 0, 0, 0.34)');
-      grad.addColorStop(0.86, curTheme.openSky ? 'rgba(0, 0, 0, 0.62)' : 'rgba(0, 0, 0, 0.80)');
-      grad.addColorStop(1, 'rgba(0, 0, 0, 0.94)');
-
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, W, H);
-
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.13)';
-      for (let y = 0; y < H; y += 4) {
-        ctx.fillRect(0, y, W, 1);
-      }
+      renderDungeonFrame({
+        ctx,
+        state: rendererStateRef.current,
+        now,
+        cam: camRef.current,
+        pos: curPos,
+        dirAngle: DIR_VECTORS[curDir].angle,
+        grid: curGrid,
+        layout: curLayout,
+        theme: curTheme,
+        entities: curEntities,
+        usedShrineIds: curUsedShrines,
+        solidScenery: curSolidScenery,
+        spriteCache: spriteCacheRef.current,
+      });
 
       rafId = requestAnimationFrame(renderFrame);
     };
