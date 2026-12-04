@@ -60,7 +60,7 @@ export default function BlackjackScreen({ onExit, onAgentView, CardView, buildDe
   const onlineCfg = cfg.kind === 'ONLINE' ? cfg : null;
   const online = onlineCfg !== null;
   const isHost = !onlineCfg || onlineCfg.role === 'HOST';
-  const botCount = cfg.kind === 'SOLO' ? cfg.bots : (cfg.role === 'HOST' ? (cfg.bots || 0) : 0);
+  const botCount = cfg.kind === 'SOLO' ? cfg.bots : 0;
 
   const clientIdRef = useRef<string>('');
   if (!clientIdRef.current) clientIdRef.current = Math.random().toString(36).slice(2, 10);
@@ -86,10 +86,13 @@ export default function BlackjackScreen({ onExit, onAgentView, CardView, buildDe
   const [bet, setBet] = useState<number>(0);
   const [pop, setPop] = useState<{ id: number; text: string; up: boolean } | null>(null);
   const [autoStand, setAutoStand] = useState<boolean>(false);
+  const [staging, setStaging] = useState<boolean>(online);
+  const stagingRef = useRef<boolean>(online);
+  const [onlineBotCount, setOnlineBotCount] = useState<0 | 1 | 2>(0);
 
   const broadcastSnap = (t: BjTable) => {
     if (channelRef.current) {
-      channelRef.current.send({ type: 'broadcast', event: 'snap', payload: { table: maskTable(t) } });
+      channelRef.current.send({ type: 'broadcast', event: 'snap', payload: { table: maskTable(t), staging: stagingRef.current } });
     }
   };
 
@@ -155,6 +158,10 @@ export default function BlackjackScreen({ onExit, onAgentView, CardView, buildDe
       const idx = tbl.seats.findIndex((s) => s.clientId === clientId);
       setMySeat(idx);
       if (idx >= 0) setConn('');
+      if (typeof payload.staging === 'boolean') {
+        stagingRef.current = payload.staging;
+        setStaging(payload.staging);
+      }
     });
 
     ch.on('broadcast', { event: 'full' }, ({ payload }: any) => {
@@ -540,6 +547,110 @@ export default function BlackjackScreen({ onExit, onAgentView, CardView, buildDe
           </div>
           <div className="w-60">
             <ActionButton label="Leave" tone="fold" wide onClick={onExit} />
+          </div>
+        </div>
+      </TableRoot>
+    );
+  }
+
+  if (online && staging) {
+    const humans = t.seats.filter((q) => q.kind === 'HUMAN');
+    const maxBots = Math.max(0, 3 - humans.length) as 0 | 1 | 2;
+    const effBots = Math.min(onlineBotCount, maxBots) as 0 | 1 | 2;
+    const startOnlineTable = () => {
+      stagingRef.current = false;
+      setStaging(false);
+      commit((x) => {
+        let added = 0;
+        for (let i = 0; i < x.seats.length && added < effBots; i++) {
+          if (x.seats[i].kind === 'EMPTY') {
+            seatBot(x, i, added);
+            added++;
+          }
+        }
+        openBetting(x);
+      });
+    };
+
+    return (
+      <TableRoot>
+        {header}
+        <div className="relative z-10 flex-1 flex items-center justify-center p-6">
+          <div className="w-full max-w-[520px] bg-[#0b0708]/95 border-2 border-[#6e5238] shadow-[0_20px_50px_rgba(0,0,0,0.9)] p-6 flex flex-col items-center gap-4">
+            <div className="text-[10px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.26em] text-[#c49a5c]">
+              ✦ PARLOR STAGING TABLE ({humans.length + effBots} / 3 SEATED) ✦
+            </div>
+            <div className="px-7 py-2.5 bg-[#060405] border border-[#b08749]/80 font-['Cinzel',_serif] text-2xl font-black tracking-[0.28em] text-[#fef0c7]">
+              {onlineCfg?.room}
+            </div>
+
+            {isHost && (
+              <div className="w-full flex items-center justify-center gap-2">
+                <span className="text-[10px] uppercase tracking-[0.2em] text-[#bfa992]">Fill Empty Seats:</span>
+                {([0, 1, 2] as const).map((n) => {
+                  const disabled = n > maxBots;
+                  const active = effBots === n;
+                  return (
+                    <button
+                      key={n}
+                      type="button"
+                      disabled={disabled}
+                      onClick={() => setOnlineBotCount(n)}
+                      className={
+                        "px-2.5 py-1 border text-[10px] font-['Cinzel',_serif] font-bold uppercase tracking-wider cursor-pointer disabled:opacity-35 " +
+                        (active
+                          ? 'bg-amber-950/90 border-amber-400 text-amber-200'
+                          : 'bg-[#0b0607] border-[#4a2b2e] text-[#bfa992] hover:border-[#b08749]')
+                      }
+                    >
+                      {n === 0 ? 'No Bots' : n === 1 ? '+1 Bot' : '+2 Bots'}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            <div className="w-full grid grid-cols-1 gap-2">
+              {t.seats.map((seat, idx) => {
+                const isHuman = seat.kind === 'HUMAN';
+                const openIdx = t.seats.slice(0, idx).filter((q) => q.kind === 'EMPTY').length;
+                const willBeBot = !isHuman && isHost && openIdx < effBots;
+                return (
+                  <div
+                    key={seat.seat}
+                    className={
+                      'px-3.5 py-2.5 border flex items-center justify-between text-xs ' +
+                      (isHuman
+                        ? 'bg-[#170e0c] border-[#b08749] text-[#fef0c7]'
+                        : willBeBot
+                          ? 'bg-[#120b0c] border-[#6e5238]/80 text-[#d6c5ad]'
+                          : 'bg-[#090506]/80 border-[#3a2426] text-[#7a6466]')
+                    }
+                  >
+                    <span className="font-['Cinzel',_serif] font-bold">
+                      Seat {idx + 1}: {isHuman ? seat.name : willBeBot ? 'AI Rival' : 'Open'}
+                    </span>
+                    <span className="text-[9.5px] uppercase tracking-[0.2em] text-[#c49a5c]">
+                      {idx === 0 && isHuman ? 'HOST' : isHuman ? 'READY' : willBeBot ? 'BOT' : ''}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+
+            {isHost ? (
+              <button
+                type="button"
+                onClick={startOnlineTable}
+                className="w-full py-2.5 bg-gradient-to-b from-[#3b1517] to-[#1d090b] hover:from-[#4f1c1f] hover:to-[#290d10] border border-[#c49a5c] font-['Cinzel',_serif] text-xs font-bold uppercase tracking-[0.2em] text-[#fef0c7] cursor-pointer"
+              >
+                Deal &amp; Open Table
+              </button>
+            ) : (
+              <div className="w-full py-2.5 text-center border border-[#4a2b2e] bg-[#0b0607] font-['Cinzel',_serif] text-[11px] uppercase tracking-[0.2em] text-[#bfa992]">
+                Waiting for Host to Deal...
+              </div>
+            )}
           </div>
         </div>
       </TableRoot>

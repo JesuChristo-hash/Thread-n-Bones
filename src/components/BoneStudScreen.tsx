@@ -1113,9 +1113,6 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
         if (tag === 'INPUT' || tag === 'TEXTAREA') return;
         e.preventDefault();
         e.stopPropagation();
-        if ((window as any).__bjOnline) {
-          return;
-        }
         setStealthMode((prev) => !prev);
         return;
       }
