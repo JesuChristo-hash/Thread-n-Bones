@@ -11399,7 +11399,7 @@ export default function App() {
                         Lite Mode
                       </div>
                       <div className="text-[9.5px] font-mono text-[#9d8b74] leading-tight mt-0.5">
-                        {liteMode ? 'Reduced weather & ambient FX' : 'Full storm & ember FX'}
+                        {liteMode ? 'Reduced FX & 320×180 dungeon' : 'Full storm & ember FX'}
                       </div>
                     </div>
                     <button

@@ -971,6 +971,7 @@ export interface RenderDungeonFrameParams {
   usedShrineIds: Set<string>;
   solidScenery: Set<string>;
   spriteCache: Map<string, HTMLImageElement>;
+  liteMode?: boolean;
 }
 
 export function renderDungeonFrame({
@@ -987,7 +988,26 @@ export function renderDungeonFrame({
   usedShrineIds,
   solidScenery,
   spriteCache,
+  liteMode = false,
 }: RenderDungeonFrameParams): void {
+  const targetW = liteMode ? 320 : 480;
+  const targetH = liteMode ? 180 : 270;
+  if (state.bufW !== targetW || state.bufH !== targetH) {
+    state.bufW = targetW;
+    state.bufH = targetH;
+    state.offCanvas.width = targetW;
+    state.offCanvas.height = targetH;
+    state.imgData = state.offCtx.createImageData(targetW, targetH);
+    state.u32 = new Uint32Array(state.imgData.data.buffer);
+    state.zBuffer = new Float32Array(targetW);
+    state.skySinA = new Float32Array(targetW);
+    state.skyCosA = new Float32Array(targetW);
+    state.skySinB = new Float32Array(targetW);
+    state.skyCosB = new Float32Array(targetW);
+    state.skyRidge = new Int16Array(targetW);
+  }
+  const BUF_W = state.bufW;
+  const BUF_H = state.bufH;
   const dt = Math.min(0.05, Math.max(0.001, (now - cam.lastTick) / 1000));
   cam.lastTick = now;
   const t = now * 0.001;

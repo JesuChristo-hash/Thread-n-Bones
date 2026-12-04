@@ -36,6 +36,7 @@ export interface FirstPersonTestScreenProps {
   onSwapDeckCard?: (deckIndex: number, offeredCard: CardDef) => void;
   onGrantStartingBones?: (amount: number) => void;
   onBestowRandomSigil?: (deckIndex: number, sigil: string) => void;
+  liteMode?: boolean;
 }
 
 const DIR_VECTORS = [
@@ -297,6 +298,7 @@ export default function FirstPersonTestScreen({
   onSwapDeckCard,
   onGrantStartingBones,
   onBestowRandomSigil,
+  liteMode = false,
 }: FirstPersonTestScreenProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const spriteCacheRef = useRef(new Map<string, HTMLImageElement>());
@@ -663,8 +665,8 @@ export default function FirstPersonTestScreen({
     mode,
   ]);
 
-  const renderStateRef = useRef({ pos, dir, entities, grid, layout, theme, usedShrineIds, solidScenery });
-  renderStateRef.current = { pos, dir, entities, grid, layout, theme, usedShrineIds, solidScenery };
+  const renderStateRef = useRef({ pos, dir, entities, grid, layout, theme, usedShrineIds, solidScenery, liteMode });
+  renderStateRef.current = { pos, dir, entities, grid, layout, theme, usedShrineIds, solidScenery, liteMode };
 
   // Smooth 60fps Biome-Aware 2.5D Raycaster
   useEffect(() => {
@@ -694,6 +696,7 @@ export default function FirstPersonTestScreen({
         theme: curTheme,
         usedShrineIds: curUsedShrines,
         solidScenery: curSolidScenery,
+        liteMode: curLiteMode,
       } = renderStateRef.current;
 
       renderDungeonFrame({
@@ -710,6 +713,7 @@ export default function FirstPersonTestScreen({
         usedShrineIds: curUsedShrines,
         solidScenery: curSolidScenery,
         spriteCache: spriteCacheRef.current,
+        liteMode: curLiteMode,
       });
 
       rafId = requestAnimationFrame(renderFrame);
