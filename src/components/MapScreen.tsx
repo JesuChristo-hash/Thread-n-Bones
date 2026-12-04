@@ -2385,7 +2385,7 @@ const MapScreen: React.FC<MapScreenProps> = ({
                           </div>
 
                           {/* Clean Editorial Description */}
-                          <p className="w-full max-w-[244px] text-center text-[12px] lg:text-[13px] font-['Cinzel',_serif] italic tracking-[0.03em] text-[#f3e6cf]/95 leading-[1.6] px-1 drop-shadow-[0_1px_5px_rgba(0,0,0,0.96)]">
+                          <p className="w-full max-w-[244px] h-[68px] overflow-hidden flex items-start justify-center text-center text-[12px] lg:text-[13px] font-['Cinzel',_serif] italic tracking-[0.03em] text-[#f3e6cf]/95 leading-[1.6] px-1 drop-shadow-[0_1px_5px_rgba(0,0,0,0.96)]">
                             {inspectedMeta.desc}
                           </p>
                         </div>
