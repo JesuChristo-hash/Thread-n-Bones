@@ -120,6 +120,10 @@ const FOV_SCALE = 0.74;
 const IS_LITTLE_ENDIAN =
   new Uint8Array(new Uint32Array([0x01020304]).buffer)[0] === 0x04;
 
+const SIN_LUT = new Float32Array(256);
+for (let i = 0; i < 256; i++) SIN_LUT[i] = Math.sin((i / 256) * Math.PI * 2);
+const fastSin = (rad: number) => SIN_LUT[((rad * 40.74366543152521) | 0) & 255];
+
 // 4x4 Ordered Bayer matrix centered around 0 (-7.5..+7.5)
 const BAYER_4X4 = new Int8Array([
   -8,  0, -6,  2,
@@ -1344,25 +1348,36 @@ export function renderDungeonFrame({
       const rowOff = y * BUF_W;
       const bayerRow = (y & 3) * 4;
 
+      const baseLr = baseAmbient + lanFalloff * lanR * 0.72;
+      const baseLg = baseAmbient + lanFalloff * lanG * 0.72;
+      const baseLb = baseAmbient + lanFalloff * lanB * 0.72;
+      const doLights = numLights > 0 && fogMix < 0.92;
+      let lr = baseLr;
+      let lg = baseLg;
+      let lb = baseLb;
+
       for (let x = 0; x < BUF_W; x++) {
         const tx = ((cx * TEX_SIZE) | 0) & TEX_MASK;
         const ty = ((cy * TEX_SIZE) | 0) & TEX_MASK;
         const tidx = (ty << 6) | tx;
 
-        let lr = baseAmbient + lanFalloff * lanR * 0.72;
-        let lg = baseAmbient + lanFalloff * lanG * 0.72;
-        let lb = baseAmbient + lanFalloff * lanB * 0.72;
-
-        for (let l = 0; l < numLights; l++) {
-          const lt = activeLights[l];
-          const dx = cx - lt.x;
-          const dy = cy - lt.y;
-          const d2 = dx * dx + dy * dy;
-          if (d2 < lt.radius * lt.radius) {
-            const att = (1 - d2 * lt.invRadiusSq) * lt.intensity * 0.75;
-            lr += lt.r * att;
-            lg += lt.g * att;
-            lb += lt.b * att;
+        if ((x & 3) === 0) {
+          lr = baseLr;
+          lg = baseLg;
+          lb = baseLb;
+          if (doLights) {
+            for (let l = 0; l < numLights; l++) {
+              const lt = activeLights[l];
+              const dx = cx - lt.x;
+              const dy = cy - lt.y;
+              const d2 = dx * dx + dy * dy;
+              if (d2 * lt.invRadiusSq < 1) {
+                const att = (1 - d2 * lt.invRadiusSq) * lt.intensity * 0.75;
+                lr += lt.r * att;
+                lg += lt.g * att;
+                lb += lt.b * att;
+              }
+            }
           }
         }
 
@@ -1409,7 +1424,7 @@ export function renderDungeonFrame({
     let lb = baseLb;
 
     for (let x = 0; x < BUF_W; x++) {
-      const ripple = isFlesh ? Math.sin(t * 2.2 + fx * 3.1 + fy * 2.7) * 0.025 : 0;
+      const ripple = isFlesh ? fastSin(t * 2.2 + fx * 3.1 + fy * 2.7) * 0.025 : 0;
       const tx = (((fx + ripple) * TEX_SIZE) | 0) & TEX_MASK;
       const ty = (((fy - ripple) * TEX_SIZE) | 0) & TEX_MASK;
       const tidx = (ty << 6) | tx;
@@ -1438,7 +1453,7 @@ export function renderDungeonFrame({
       const spec = floorTex.spec[tidx];
       let specBoost = 0;
       if (spec > 100 && rowDist < 7.5) {
-        const shimmer = 0.65 + 0.35 * Math.sin(t * 3.2 + fx * 9 + fy * 7);
+        const shimmer = 0.65 + 0.35 * fastSin(t * 3.2 + fx * 9 + fy * 7);
         specBoost = (spec / 255) * shimmer * (theme.openSky ? 0.55 + state.lightningAlpha * 0.9 : 0.42);
       }
 
