@@ -11317,6 +11317,7 @@ export default function App() {
         <ArchiveModal
           initialTab={archiveModalTab}
           archive={archive}
+          canvasScale={canvasScale}
           onClose={() => setArchiveModalTab(null)}
         />
       )}
@@ -11331,7 +11332,7 @@ export default function App() {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[392px] flex items-center justify-center"
+            className="shrink-0 w-[392px] flex items-center justify-center"
             style={{ transform: `scale(${canvasScale})`, transformOrigin: "center center" }}
           >
           <RitualReliquaryShell

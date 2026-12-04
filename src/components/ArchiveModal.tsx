@@ -22,6 +22,7 @@ interface ArchiveModalProps {
   initialTab: 'COMPENDIUM' | 'LEDGER';
   archive: PersistentArchive;
   onClose: () => void;
+  canvasScale?: number;
 }
 
 const EXCLUDED_COMPENDIUM_CARDS = new Set([
@@ -49,7 +50,7 @@ const LINEAGE_LIST = [
 export const ArchiveModal: React.FC<ArchiveModalProps> = ({
   initialTab,
   archive,
-  onClose,
+  onClose, canvasScale = 1
 }) => {
   const [activeTab, setActiveTab] = useState<'COMPENDIUM' | 'LEDGER'>(initialTab);
   const [subTab, setSubTab] = useState<'CARDS' | 'SIGILS'>('CARDS');
@@ -139,7 +140,7 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
     <div
       data-archive-modal="true"
       onClick={onClose}
-      className="absolute inset-0 z-[140] bg-[#050304] flex items-center justify-center p-4 font-mono select-none"
+      className="fixed inset-0 z-[140] bg-[#050304] flex items-center justify-center overflow-hidden font-mono select-none"
       style={{
         contain: 'strict',
         backgroundImage: isLedger
@@ -150,10 +151,19 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
       aria-modal="true"
       aria-label={isLedger ? 'Ritual Ledger' : 'Compendium'}
     >
+      <div
+        className="relative shrink-0 flex items-center justify-center p-4"
+        style={{
+          width: 1280,
+          height: 720,
+          transform: `scale(${canvasScale})`,
+          transformOrigin: 'center center',
+        }}
+      >
       <RitualReliquaryShell
         variant={isLedger ? 'obsidian' : 'crimson'}
         onClick={(e) => e.stopPropagation()}
-        className="animate-sigil-modal-in w-full max-w-4xl h-[676px] max-h-[94%] flex flex-col"
+        className="animate-sigil-modal-in w-[1080px] h-[660px] flex flex-col"
       >
         {/* Top Engraved Navigation Header */}
         <div
@@ -887,6 +897,7 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
           );
         })()}
       </RitualReliquaryShell>
+      </div>
     </div>
   );
 };
