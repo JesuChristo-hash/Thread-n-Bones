@@ -132,15 +132,17 @@ const BAYER_4X4 = new Int8Array([
    7, -1,  5, -3,
 ]);
 
-function packRgba(r: number, g: number, b: number): number {
-  const cr = r < 0 ? 0 : r > 255 ? 255 : r | 0;
-  const cg = g < 0 ? 0 : g > 255 ? 255 : g | 0;
-  const cb = b < 0 ? 0 : b > 255 ? 255 : b | 0;
-  if (IS_LITTLE_ENDIAN) {
-    return (0xff000000 | (cb << 16) | (cg << 8) | cr) >>> 0;
-  }
-  return ((cr << 24) | (cg << 16) | (cb << 8) | 0xff) >>> 0;
-}
+const packRgba: (r: number, g: number, b: number) => number = IS_LITTLE_ENDIAN
+  ? (r, g, b) =>
+      0xff000000 |
+      ((b < 0 ? 0 : b > 255 ? 255 : b | 0) << 16) |
+      ((g < 0 ? 0 : g > 255 ? 255 : g | 0) << 8) |
+      (r < 0 ? 0 : r > 255 ? 255 : r | 0)
+  : (r, g, b) =>
+      ((r < 0 ? 0 : r > 255 ? 255 : r | 0) << 24) |
+      ((g < 0 ? 0 : g > 255 ? 255 : g | 0) << 16) |
+      ((b < 0 ? 0 : b > 255 ? 255 : b | 0) << 8) |
+      0xff;
 
 function hash2d(x: number, y: number, seed = 0): number {
   let n = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(seed, 1442695041);
@@ -1685,7 +1687,7 @@ export function renderDungeonFrame({
 
         // Organic sinew UV ripple on Flesh walls
         const texX = isFlesh
-          ? (baseTexX + Math.round(Math.sin(t * 2.5 + vClamped * 9 + hitX) * 1.6)) & TEX_MASK
+          ? (baseTexX + Math.round(fastSin(t * 2.5 + vClamped * 9 + hitX) * 1.6)) & TEX_MASK
           : baseTexX;
         const texY = ((vClamped * TEX_SIZE) | 0) & TEX_MASK;
         const tidx = (texY << 6) | texX;
@@ -1702,7 +1704,7 @@ export function renderDungeonFrame({
 
         // Animate Crypt torch flame flicker
         if (em > 0.5 && theme.biome === 'CRYPT') {
-          const fWave = 0.86 + 0.14 * Math.sin(t * 14 + hitX * 2 + y * 0.4);
+          const fWave = 0.86 + 0.14 * fastSin(t * 14 + hitX * 2 + y * 0.4);
           pr = Math.min(255, pr * fWave);
           pg = Math.min(255, pg * fWave);
         }
