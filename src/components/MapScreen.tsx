@@ -2081,7 +2081,7 @@ const MapScreen: React.FC<MapScreenProps> = ({
             ) : null;
 
           return (
-        <div className="w-full sm:w-[240px] md:w-[280px] lg:w-[330px] max-h-[38%] sm:max-h-none flex flex-row sm:flex-col justify-between gap-2.5 lg:gap-4 shrink-0 min-h-0 overflow-y-auto sm:overflow-visible [@media(max-height:580px)]:sm:overflow-y-auto [@media(max-height:580px)]:sm:overflow-x-hidden [@media(max-height:580px)]:sm:justify-start [@media(max-height:580px)]:sm:px-2.5 [@media(max-height:580px)]:sm:py-1">
+        <div className="w-full sm:w-[240px] md:w-[280px] lg:w-[330px] max-h-[38%] sm:max-h-none flex flex-row sm:flex-col justify-between gap-2 lg:gap-2.5 shrink-0 min-h-0 overflow-y-auto sm:overflow-visible [@media(max-height:680px)]:sm:overflow-y-auto [@media(max-height:680px)]:sm:overflow-x-hidden [@media(max-height:680px)]:sm:justify-start [@media(max-height:680px)]:sm:px-2 [@media(max-height:680px)]:sm:py-1">
           {/* Hidden SVG Wave Displacement Filter for Map Banners (Acts 1-3 only) */}
           {!isAct4Burned && (
             <svg className="absolute w-0 h-0 pointer-events-none" aria-hidden="true">
@@ -2107,7 +2107,7 @@ const MapScreen: React.FC<MapScreenProps> = ({
           )}
 
           {/* Omen / Node Inspector — Hanging Ritual Cloth Banner */}
-          <div className="relative flex-1 [@media(max-height:580px)]:flex-none flex flex-col min-h-0">
+          <div className="relative flex-1 [@media(max-height:680px)]:flex-none flex flex-col min-h-0">
             {renderOrnateRod()}
 
             <div
@@ -2117,7 +2117,7 @@ const MapScreen: React.FC<MapScreenProps> = ({
                 animation: mapSwayAnim,
               }}
             >
-            <div className={`relative flex-1 flex flex-col justify-center px-5 pt-3.5 lg:px-6 lg:pt-4 min-h-0 ${isAct4Burned ? 'pb-12 lg:pb-14' : 'pb-7 lg:pb-8'}`}>
+            <div className={`relative flex-1 flex flex-col justify-center px-5 pt-3.5 lg:px-6 lg:pt-4 min-h-0 ${isAct4Burned ? 'pb-9 lg:pb-10' : 'pb-5 lg:pb-6'}`}>
               {/* Static Cloth Backdrop (GPU-cached layer, zero animated children inside SVG displacement filter) */}
               <div
                 className="pointer-events-none absolute inset-0 shadow-[inset_0_12px_26px_rgba(0,0,0,0.72)] overflow-hidden"
@@ -2267,7 +2267,7 @@ const MapScreen: React.FC<MapScreenProps> = ({
                       >
                         {/* Grounded Recessed Velvet Reliquary Medallion for the Figurine */}
                         <div className="relative my-auto flex flex-col items-center">
-                          <div className="relative mb-3.5 shrink-0 w-[108px] h-[108px] lg:w-[118px] lg:h-[118px] rounded-full flex items-center justify-center">
+                          <div className="relative mb-2 shrink-0 w-[90px] h-[90px] lg:w-[100px] lg:h-[100px] rounded-full flex items-center justify-center">
                             {/* Concave dark silk niche pressed into the crimson banner */}
                             <div
                               aria-hidden="true"
@@ -2345,7 +2345,7 @@ const MapScreen: React.FC<MapScreenProps> = ({
 
                           {/* Sculpted Metallic-Parchment Cinzel Title */}
                           <h2
-                            className={`h-[52px] w-full flex items-center justify-center shrink-0 text-lg lg:text-[21px] font-['Cinzel',_serif] font-black uppercase tracking-[0.16em] leading-tight bg-clip-text text-transparent ${
+                            className={`h-[44px] w-full flex items-center justify-center shrink-0 text-base lg:text-[19px] font-['Cinzel',_serif] font-black uppercase tracking-[0.16em] leading-tight bg-clip-text text-transparent ${
                               isDangerTone
                                 ? 'bg-gradient-to-b from-[#fff2ee] via-[#f7c8bd] to-[#c96e5d]'
                                 : 'bg-gradient-to-b from-[#fff7e4] via-[#f2dca8] to-[#bc9252]'
@@ -2358,7 +2358,7 @@ const MapScreen: React.FC<MapScreenProps> = ({
                           </h2>
 
                           {/* Minimal Forged-Brass Tapered Divider */}
-                          <div className="flex items-center justify-center gap-2 w-36 my-2.5 shrink-0" aria-hidden="true">
+                          <div className="flex items-center justify-center gap-2 w-32 my-1.5 shrink-0" aria-hidden="true">
                             <span
                               className="h-px flex-1"
                               style={{
@@ -2385,13 +2385,13 @@ const MapScreen: React.FC<MapScreenProps> = ({
                           </div>
 
                           {/* Clean Editorial Description */}
-                          <p className="w-full max-w-[244px] h-[68px] shrink-0 overflow-hidden flex items-start justify-center text-center text-[12px] lg:text-[13px] font-['Cinzel',_serif] italic tracking-[0.03em] text-[#f3e6cf]/95 leading-[1.6] px-1 drop-shadow-[0_1px_5px_rgba(0,0,0,0.96)]">
+                          <p className="w-full max-w-[244px] h-[54px] shrink-0 overflow-hidden flex items-start justify-center text-center text-[11.5px] lg:text-[12.5px] font-['Cinzel',_serif] italic tracking-[0.03em] text-[#f3e6cf]/95 leading-[1.45] px-1 drop-shadow-[0_1px_5px_rgba(0,0,0,0.96)]">
                             {inspectedMeta.desc}
                           </p>
                         </div>
 
                         {/* Engraved Contextual Footer Cue */}
-                        <div className="shrink-0 w-full pt-3 mt-2 border-t border-[#c99e5a]/20 flex items-center justify-center">
+                        <div className="shrink-0 w-full pt-2 mt-1 border-t border-[#c99e5a]/20 flex items-center justify-center">
                           <span
                             className={`text-[9px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.24em] drop-shadow-[0_1px_4px_rgba(0,0,0,0.96)] ${
                               isInspectedReachable
@@ -2415,7 +2415,7 @@ const MapScreen: React.FC<MapScreenProps> = ({
           </div>
 
           {/* Expedition Status & Act Boss Telemetry — Hanging Ritual Cloth Banner */}
-          <div className="relative flex flex-col">
+          <div className="relative shrink-0 flex flex-col">
             {renderOrnateRod()}
 
             <div
@@ -2426,7 +2426,7 @@ const MapScreen: React.FC<MapScreenProps> = ({
                 animationDelay: '-1.8s',
               }}
             >
-            <div className={`relative px-5 ${isAct4Burned ? 'pt-3 pb-9' : 'pt-4 pb-8'}`}>
+            <div className={`relative px-5 ${isAct4Burned ? 'pt-2.5 pb-7' : 'pt-3 pb-6'}`}>
               {/* Static Cloth Backdrop (GPU-cached layer, zero animated children inside SVG displacement filter) */}
               <div
                 className="pointer-events-none absolute inset-0 shadow-[inset_0_10px_22px_rgba(0,0,0,0.72)] overflow-hidden"
