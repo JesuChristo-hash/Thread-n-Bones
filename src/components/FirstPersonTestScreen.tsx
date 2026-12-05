@@ -65,6 +65,8 @@ interface BiomeVisualConfig {
   isBossSanctum: boolean;
   wallHeightScale: number;
   openSky: boolean;
+  wrapAround?: boolean;
+  megastructure?: boolean;
   voidColor: string;
   wallRgb: [number, number, number];
   sideRgb: [number, number, number];
@@ -241,7 +243,35 @@ const BOSS_SANCTUM_CONFIGS: Record<'The Weaver' | 'Zealot' | 'The Begotten', Bio
   },
 };
 
+const MEGASTRUCTURE_CONFIG: BiomeVisualConfig = {
+  id: 'biome-megastructure',
+  label: 'SECTOR 00 · UNMAPPED EXPANSE',
+  biome: 'CRYPT',
+  isBossSanctum: false,
+  wallHeightScale: 8.5,
+  openSky: true,
+  wrapAround: true,
+  megastructure: true,
+  voidColor: '#1d2228',
+  wallRgb: [116, 122, 130],
+  sideRgb: [78, 84, 92],
+  trimHex: '#6c737d',
+  floorTop: '#161a1f',
+  floorBottom: '#343b44',
+  ceilTop: '#07090c',
+  ceilBottom: '#262d36',
+  accentHex: '#b8c0cc',
+  accentSoft: '#525b66',
+  portalCore: 'rgba(184, 192, 204, 0.5)',
+  portalStroke: '#b8c0cc',
+  portalGlowRgb: '150, 162, 178',
+  flameRgb: '122, 138, 156',
+};
+
 function resolveBiomeConfig(layout: DungeonLayout, bossKey?: ActBossType): BiomeVisualConfig {
+  if (layout.megastructure) {
+    return MEGASTRUCTURE_CONFIG;
+  }
   if (layout.mode === 'POST_BOSS' || layout.biome === 'SANCTUM') {
     const key = bossKey || layout.bossKey;
     if (key === 'Zealot' || key === 'The Begotten' || key === 'The Weaver') {
@@ -252,8 +282,15 @@ function resolveBiomeConfig(layout: DungeonLayout, bossKey?: ActBossType): Biome
   return BIOME_CONFIGS[layout.biome] || BIOME_CONFIGS.CRYPT;
 }
 
-function isGridWall(grid: number[][], x: number, y: number): boolean {
-  if (y < 0 || y >= grid.length || x < 0 || x >= grid[0].length) return true;
+function isGridWall(grid: number[][], x: number, y: number, wrapAround = false): boolean {
+  const h = grid.length;
+  const w = grid[0].length;
+  if (wrapAround) {
+    const wx = ((x % w) + w) % w;
+    const wy = ((y % h) + h) % h;
+    return grid[wy][wx] === 1;
+  }
+  if (y < 0 || y >= h || x < 0 || x >= w) return true;
   return grid[y][x] === 1;
 }
 
@@ -925,7 +962,7 @@ export default function FirstPersonTestScreen({
 
       for (let gy = gy0; gy <= gy1; gy++) {
         for (let gx = gx0; gx <= gx1; gx++) {
-          if (isGridWall(grid, gx, gy)) {
+          if (isGridWall(grid, gx, gy, layout.wrapAround)) {
             if (circleIntersectsBox(cx, cy, PLAYER_RADIUS, gx, gy, gx + 1, gy + 1)) {
               return true;
             }
@@ -1026,6 +1063,14 @@ export default function FirstPersonTestScreen({
         }
 
         const movedDist = Math.hypot(cam.x - prevX, cam.y - prevY);
+        if (layout.wrapAround) {
+          const mapW = grid[0].length;
+          const mapH = grid.length;
+          if (cam.x < 0) cam.x += mapW;
+          else if (cam.x >= mapW) cam.x -= mapW;
+          if (cam.y < 0) cam.y += mapH;
+          else if (cam.y >= mapH) cam.y -= mapH;
+        }
         const speedNow = movedDist / dt;
         cam.moveSpeedNorm = Math.min(1.4, speedNow / WALK_SPEED);
         cam.strafeTilt = -strafeIn * 0.011;

@@ -44,6 +44,8 @@ export interface DungeonLayout {
   entitySlots: DungeonEntitySlot[];
   shrines: DungeonShrine[];
   scenery: DungeonSceneryProp[];
+  wrapAround?: boolean;
+  megastructure?: boolean;
 }
 
 export function getBiomeForAct(act: number): DungeonBiome {
@@ -57,29 +59,39 @@ export function getBiomeForAct(act: number): DungeonBiome {
 // Features a 3x3 entry vestibule, a 6x5 pillared grand hall, 2-wide stone galleries,
 // western brazier chapel, eastern sarcophagus gallery, a 1-wide hidden bypass, and a 3x3 Exit Sanctum.
 export const SANDBOX_DUNGEON: DungeonLayout = (() => {
-  const S = 24;
-  const grid: number[][] = Array.from({ length: S }, (_, y) =>
-    Array.from({ length: S }, (_, x) => (x === 0 || y === 0 || x === S - 1 || y === S - 1 ? 1 : 0))
-  );
+  const S = 32;
+  const grid: number[][] = Array.from({ length: S }, () => Array(S).fill(0));
+  const stampBlock = (x0: number, y0: number, w: number, h: number) => {
+    for (let y = y0; y < y0 + h; y++) {
+      for (let x = x0; x < x0 + w; x++) {
+        grid[((y % S) + S) % S][((x % S) + S) % S] = 1;
+      }
+    }
+  };
+  // Colossal brutalist piers scattered across a boundaryless toroidal floor
+  stampBlock(4, 4, 4, 4);     // NW monolith
+  stampBlock(19, 3, 3, 5);    // NE slab pylon
+  stampBlock(24, 17, 5, 3);   // E buttress
+  stampBlock(6, 20, 4, 4);    // SW monolith
+  stampBlock(13, 12, 2, 2);   // Mid-field foreground scale shaft
+  stampBlock(26, 27, 3, 3);   // SE distant pier
+
   return {
     id: 'sandbox',
-    title: 'Test Chamber 00',
-    subtitle: 'Open Sandbox · Entity & LOS Lab',
+    title: 'Sector 00 · Megastructure',
+    subtitle: 'Unmapped Toroidal Expanse · Scale & LOS Lab',
     mode: 'SANDBOX',
     biome: 'CRYPT',
     act: 1,
     grid,
-    start: { x: 12, y: 20, dir: 0 },
-    exit: { x: 12, y: 1, label: 'EXIT TEST CHAMBER' },
+    wrapAround: true,
+    megastructure: true,
+    start: { x: 16, y: 26, dir: 0 },
+    exit: { x: 1, y: 1, label: 'EXIT EXPANSE' },
     inscriptions: [],
     entitySlots: [],
     shrines: [],
-    scenery: [
-      { x: 8, y: 8, kind: 'PILLAR' },
-      { x: 15, y: 8, kind: 'PILLAR' },
-      { x: 8, y: 15, kind: 'PILLAR' },
-      { x: 15, y: 15, kind: 'PILLAR' },
-    ],
+    scenery: [],
   };
 })();
 

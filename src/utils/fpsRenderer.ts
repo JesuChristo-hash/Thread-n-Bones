@@ -13,6 +13,8 @@ export interface FpsBiomeTheme {
   isBossSanctum: boolean;
   wallHeightScale: number;
   openSky: boolean;
+  wrapAround?: boolean;
+  megastructure?: boolean;
   voidColor: string;
   wallRgb: [number, number, number];
   sideRgb: [number, number, number];
@@ -1626,8 +1628,108 @@ export function renderDungeonFrame({
   const rayDirX1 = dirX + planeX;
   const rayDirY1 = dirY + planeY;
   const invBufW = 1 / BUF_W;
+  if (theme.megastructure) {
+    fogDensity = 0.105;
+  }
 
-  if (theme.openSky) {
+  if (theme.openSky && theme.megastructure) {
+    const [ctR, ctG, ctB] = parseHexRgb(theme.ceilTop);
+    const [cbR, cbG, cbB] = parseHexRgb(theme.ceilBottom);
+    const twoPi = Math.PI * 2;
+    const farTop = new Int16Array(BUF_W);
+    const midPier = new Uint8Array(BUF_W);
+    const trussCut = new Uint8Array(BUF_W);
+    const beaconCol = new Uint8Array(BUF_W);
+
+    for (let x = 0; x < BUF_W; x++) {
+      let az = (camAngle + (x * invBufW - 0.5) * 1.35) % twoPi;
+      if (az < 0) az += twoPi;
+      const u = az / twoPi;
+
+      // Far colossal flat-topped brutalist silhouette (48 angular sectors)
+      const farSec = Math.floor(u * 48);
+      const farH = hash2d(farSec, 17, 911);
+      const farBlock = farH > 0.38 ? 0.24 + farH * 0.52 : 0.08 + farH * 0.18;
+      farTop[x] = Math.max(0, Math.floor(horizonRow - farBlock * BUF_H * 0.62));
+
+      // Towering mid-distance vertical support piers clipping off the top of screen (10 sectors)
+      const pierPhase = (u * 10) % 1;
+      midPier[x] = pierPhase < 0.17 ? (pierPhase < 0.03 || pierPhase > 0.14 ? 2 : 1) : 0;
+
+      // Skybridge girder cutouts & tiny distant warning beacons
+      const trussPhase = (u * 72) % 1;
+      trussCut[x] = trussPhase > 0.28 && trussPhase < 0.72 ? 1 : 0;
+      const bSec = Math.floor(u * 24);
+      const bFrac = (u * 24) - bSec;
+      beaconCol[x] = bSec % 3 === 0 && bFrac > 0.48 && bFrac < 0.52 ? 1 : 0;
+    }
+
+    const b1Top = Math.floor(horizonRow - BUF_H * 0.44);
+    const b1Bot = Math.floor(horizonRow - BUF_H * 0.36);
+    const b2Top = Math.floor(horizonRow - BUF_H * 0.22);
+    const b2Bot = Math.floor(horizonRow - BUF_H * 0.185);
+    const beaconRow = b1Bot - 1;
+    const beaconPulse = 0.55 + 0.45 * Math.sin(t * 1.6);
+
+    for (let y = 0; y < horizonRow; y++) {
+      const skyElev = (horizonRow - y) / Math.max(1, BUF_H * 0.56);
+      const gradT = Math.max(0, Math.min(1, 1 - skyElev));
+      const baseR = ctR + (cbR - ctR) * gradT;
+      const baseG = ctG + (cbG - ctG) * gradT;
+      const baseB = ctB + (cbB - ctB) * gradT;
+      const mistFade = Math.pow(gradT, 2.2);
+      const inB1 = y >= b1Top && y <= b1Bot;
+      const inB1Hole = y > b1Top + 3 && y < b1Bot - 3;
+      const inB2 = y >= b2Top && y <= b2Bot;
+      const isBeaconY = y === beaconRow;
+      const rowOff = y * BUF_W;
+      const bayerRow = (y & 3) * 4;
+
+      for (let x = 0; x < BUF_W; x++) {
+        let r = baseR;
+        let g = baseG;
+        let b = baseB;
+
+        // Layer 1: distant mega-blocks dissolving in haze
+        if (y >= farTop[x]) {
+          const s = 0.76 + mistFade * 0.18;
+          r *= s;
+          g *= s;
+          b *= s;
+        }
+        // Layer 2: lower far skybridge
+        if (inB2) {
+          r = r * 0.68;
+          g = g * 0.69;
+          b = b * 0.71;
+        }
+        // Layer 3: colossal vertical shafts shooting infinitely upward
+        const mp = midPier[x];
+        if (mp > 0) {
+          const ps = mp === 2 ? 0.50 : 0.60;
+          const k = ps + mistFade * (1 - ps) * 0.58;
+          r *= k;
+          g *= k;
+          b *= k;
+        }
+        // Layer 4: upper brutalist viaduct with girder cutouts
+        if (inB1 && !(inB1Hole && trussCut[x])) {
+          r = 10 + mistFade * 14;
+          g = 12 + mistFade * 16;
+          b = 15 + mistFade * 19;
+        }
+        // Tiny distant crimson aviation/ritual slit beacons along upper span
+        if (isBeaconY && beaconCol[x]) {
+          r = 148 * beaconPulse;
+          g = 28 * beaconPulse;
+          b = 30 * beaconPulse;
+        }
+
+        const dither = BAYER_4X4[bayerRow + (x & 3)] * 0.55;
+        u32[rowOff + x] = packRgba(r + dither, g + dither, b + dither);
+      }
+    }
+  } else if (theme.openSky) {
     const [ctR, ctG, ctB] = parseHexRgb(theme.ceilTop);
     const [cbR, cbG, cbB] = parseHexRgb(theme.ceilBottom);
     const flashBoost = state.lightningAlpha * 145;
@@ -1901,7 +2003,8 @@ export function renderDungeonFrame({
   // ==========================================================================
   // PASS 1B: 480-COLUMN TEXTURED DDA RAYCASTER WITH LIGHTING, AO & DETAILS
   // ==========================================================================
-  const maxHits = theme.openSky ? 3 : 1;
+  const maxHits = theme.openSky && !theme.megastructure ? 3 : 1;
+  const maxDdaSteps = theme.megastructure ? 48 : 42;
 
   for (let i = 0; i < BUF_W; i++) {
     const cameraX = (2 * i) * invBufW - 1;
@@ -1937,7 +2040,7 @@ export function renderDungeonFrame({
     const hits: Array<{ perpDist: number; side: number; mapX: number; mapY: number }> = [];
     let guard = 0;
 
-    while (hits.length < maxHits && guard < 42) {
+    while (hits.length < maxHits && guard < maxDdaSteps) {
       guard++;
       let side = 0;
       if (sideDistX < sideDistY) {
@@ -1949,24 +2052,36 @@ export function renderDungeonFrame({
         mapY += stepY;
         side = 1;
       }
-      if (mapY < 0 || mapY >= mapH || mapX < 0 || mapX >= mapW) {
-        const perpDist = Math.max(
-          0.12,
-          side === 0 ? sideDistX - deltaDistX : sideDistY - deltaDistY
-        );
-        hits.push({ perpDist, side, mapX, mapY });
-        break;
-      }
-      if (grid[mapY][mapX] === 1) {
-        const perpDist = Math.max(
-          0.12,
-          side === 0 ? sideDistX - deltaDistX : sideDistY - deltaDistY
-        );
-        hits.push({ perpDist, side, mapX, mapY });
+      if (theme.wrapAround) {
+        const wx = ((mapX % mapW) + mapW) % mapW;
+        const wy = ((mapY % mapH) + mapH) % mapH;
+        if (grid[wy][wx] === 1) {
+          const perpDist = Math.max(
+            0.12,
+            side === 0 ? sideDistX - deltaDistX : sideDistY - deltaDistY
+          );
+          hits.push({ perpDist, side, mapX: wx, mapY: wy });
+        }
+      } else {
+        if (mapY < 0 || mapY >= mapH || mapX < 0 || mapX >= mapW) {
+          const perpDist = Math.max(
+            0.12,
+            side === 0 ? sideDistX - deltaDistX : sideDistY - deltaDistY
+          );
+          hits.push({ perpDist, side, mapX, mapY });
+          break;
+        }
+        if (grid[mapY][mapX] === 1) {
+          const perpDist = Math.max(
+            0.12,
+            side === 0 ? sideDistX - deltaDistX : sideDistY - deltaDistY
+          );
+          hits.push({ perpDist, side, mapX, mapY });
+        }
       }
     }
 
-    const primaryHit = hits[0] || { perpDist: 16, side: 0, mapX, mapY };
+    const primaryHit = hits[0] || { perpDist: theme.megastructure ? 48 : 16, side: 0, mapX, mapY };
     zBuffer[i] = primaryHit.perpDist;
 
     for (let hIdx = hits.length - 1; hIdx >= 0; hIdx--) {
@@ -2009,7 +2124,9 @@ export function renderDungeonFrame({
       let wallTex = texSet.wallA;
       let isWatcherWall = false;
       let isCryptOssuary = false;
-      if (tileCode === 2) {
+      if (theme.megastructure) {
+        wallTex = varHash < 4 ? texSet.wallA : texSet.wallD;
+      } else if (tileCode === 2) {
         wallTex = texSet.wallC;
       } else if (varHash <= 2) {
         wallTex = texSet.wallB;
@@ -2109,13 +2226,23 @@ export function renderDungeonFrame({
         const texX = isFlesh
           ? (baseTexX + Math.round(fastSin(t * 2.5 + vClamped * 9 + hitX) * 2.4)) & TEX_MASK
           : baseTexX;
-        const texY = ((vClamped * TEX_SIZE) | 0) & TEX_MASK;
-        const tidx = (texY << 7) | texX;
-
-        // Floor/ceiling crevice AO for grounded architectural weight
+        let texY: number;
         let vertAo = 1.0;
-        if (vClamped > 0.90) vertAo = 1 - ((vClamped - 0.90) / 0.10) * 0.32;
-        else if (!theme.openSky && vClamped < 0.08) vertAo = 0.74 + (vClamped / 0.08) * 0.26;
+        if (theme.megastructure) {
+          const worldZ = (1 - vClamped) * theme.wallHeightScale;
+          const fracZ = worldZ - Math.floor(worldZ);
+          texY = (((1 - fracZ) * TEX_SIZE) | 0) & TEX_MASK;
+          // Heavy ground contact shadow, concrete pour-seams every story, and cavernous upper falloff
+          if (worldZ < 0.18) vertAo = 0.62 + (worldZ / 0.18) * 0.38;
+          else if (worldZ > 1.4) vertAo = Math.max(0.16, 1 - (worldZ - 1.4) / 7.2);
+          if (fracZ < 0.045) vertAo *= 0.58;
+        } else {
+          texY = ((vClamped * TEX_SIZE) | 0) & TEX_MASK;
+          // Floor/ceiling crevice AO for grounded architectural weight
+          if (vClamped > 0.90) vertAo = 1 - ((vClamped - 0.90) / 0.10) * 0.32;
+          else if (!theme.openSky && vClamped < 0.08) vertAo = 0.74 + (vClamped / 0.08) * 0.26;
+        }
+        const tidx = (texY << 7) | texX;
 
         let pr = wallTex.r[tidx];
         let pg = wallTex.g[tidx];
