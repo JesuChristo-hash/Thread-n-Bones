@@ -41,7 +41,12 @@ export interface FpsCameraState {
   x: number;
   y: number;
   angle: number;
+  pitch: number;
   stepBob: number;
+  bobOffsetY?: number;
+  strafeTilt?: number;
+  moveSpeedNorm?: number;
+  isTouch?: boolean;
   bumpOffset: number;
   bumpDirX: number;
   bumpDirY: number;
@@ -81,6 +86,7 @@ interface BiomeTextureSet {
   wallA: ProceduralTexture;
   wallB: ProceduralTexture;
   wallC: ProceduralTexture;
+  wallD: ProceduralTexture;
   floor: ProceduralTexture;
   ceil: ProceduralTexture;
 }
@@ -111,10 +117,10 @@ export interface FpsRendererState {
   skyStars: Array<{ az: number; yNorm: number; bright: number }>;
 }
 
-const BUF_W = 480;
-const BUF_H = 270;
-const TEX_SIZE = 64;
-const TEX_MASK = 63;
+const BUF_W = 640;
+const BUF_H = 360;
+const TEX_SIZE = 128;
+const TEX_MASK = 127;
 const FOV_SCALE = 0.74;
 
 const IS_LITTLE_ENDIAN =
@@ -149,6 +155,44 @@ function hash2d(x: number, y: number, seed = 0): number {
   n = (n ^ (n >>> 13)) | 0;
   n = Math.imul(n, 1274126177);
   return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+}
+
+function tileValueNoise(x: number, y: number, period: number, seed: number): number {
+  const gx = Math.floor(x);
+  const gy = Math.floor(y);
+  const fx = x - gx;
+  const fy = y - gy;
+  const ux = fx * fx * (3 - 2 * fx);
+  const uy = fy * fy * (3 - 2 * fy);
+  const wrap = (v: number) => ((v % period) + period) % period;
+  const x0 = wrap(gx);
+  const x1 = wrap(gx + 1);
+  const y0 = wrap(gy);
+  const y1 = wrap(gy + 1);
+  const n00 = hash2d(x0, y0, seed);
+  const n10 = hash2d(x1, y0, seed);
+  const n01 = hash2d(x0, y1, seed);
+  const n11 = hash2d(x1, y1, seed);
+  const nx0 = n00 + (n10 - n00) * ux;
+  const nx1 = n01 + (n11 - n01) * ux;
+  return nx0 + (nx1 - nx0) * uy;
+}
+
+function fbmTileNoise(x: number, y: number, baseScale: number, seed: number): number {
+  const f1 = tileValueNoise((x / TEX_SIZE) * baseScale, (y / TEX_SIZE) * baseScale, baseScale, seed);
+  const f2 = tileValueNoise(
+    (x / TEX_SIZE) * baseScale * 2,
+    (y / TEX_SIZE) * baseScale * 2,
+    baseScale * 2,
+    seed + 37
+  );
+  const f3 = tileValueNoise(
+    (x / TEX_SIZE) * baseScale * 4,
+    (y / TEX_SIZE) * baseScale * 4,
+    baseScale * 4,
+    seed + 91
+  );
+  return f1 * 0.56 + f2 * 0.29 + f3 * 0.15;
 }
 
 function parseHexRgb(hex: string): [number, number, number] {
@@ -268,7 +312,7 @@ export function computeSolidScenerySet(layout: DungeonLayout): Set<string> {
 }
 
 // ============================================================================
-// PROCEDURAL 64x64 PIXEL-ART TEXTURE ATLAS
+// PROCEDURAL 128x128 DARK-FANTASY PAINTERLY TEXTURE ATLAS
 // ============================================================================
 function createEmptyTexture(): ProceduralTexture {
   const n = TEX_SIZE * TEX_SIZE;
@@ -299,50 +343,95 @@ function setTexPx(
   tex.spec[idx] = spec < 0 ? 0 : spec > 255 ? 255 : spec | 0;
 }
 
+function addTexLightBounce(
+  tex: ProceduralTexture,
+  cx: number,
+  cy: number,
+  radius: number,
+  lr: number,
+  lg: number,
+  lb: number,
+  strength: number
+) {
+  const minX = Math.max(0, Math.floor(cx - radius));
+  const maxX = Math.min(TEX_MASK, Math.ceil(cx + radius));
+  const minY = Math.max(0, Math.floor(cy - radius));
+  const maxY = Math.min(TEX_MASK, Math.ceil(cy + radius));
+  const invR = 1 / Math.max(1, radius);
+  for (let y = minY; y <= maxY; y++) {
+    for (let x = minX; x <= maxX; x++) {
+      const d = Math.hypot(x - cx, y - cy) * invR;
+      if (d >= 1) continue;
+      const fall = (1 - d) * (1 - d) * strength;
+      const idx = y * TEX_SIZE + x;
+      tex.r[idx] = Math.min(255, tex.r[idx] + lr * fall);
+      tex.g[idx] = Math.min(255, tex.g[idx] + lg * fall);
+      tex.b[idx] = Math.min(255, tex.b[idx] + lb * fall);
+      tex.emissive[idx] = Math.min(255, Math.max(tex.emissive[idx], (fall * 130) | 0));
+    }
+  }
+}
+
 function buildCryptTextures(): BiomeTextureSet {
   const wallA = createEmptyTexture();
   const wallB = createEmptyTexture();
   const wallC = createEmptyTexture();
+  const wallD = createEmptyTexture();
   const floor = createEmptyTexture();
   const ceil = createEmptyTexture();
 
-  // Helper: Ashlar limestone base
+  // Ashlar limestone base (128x128, 6 irregular courses with smooth FBM patina)
   const paintAshlarBase = (tex: ProceduralTexture, seed: number) => {
-    for (let y = 0; y < 64; y++) {
-      const row = y >> 4; // 4 courses of 16px
-      const rowY = y & 15;
-      const xOff = (row & 1) * 16;
-      for (let x = 0; x < 64; x++) {
-        const bx = (x + xOff) & 31;
-        const blockId = ((x + xOff) >> 5) + row * 7;
-        const blockTone = 0.88 + hash2d(blockId, row, seed) * 0.22;
-        const grit = (hash2d(x, y, seed + 11) - 0.5) * 18;
+    const courseStarts = [0, 22, 42, 66, 86, 108, 128];
+    for (let y = 0; y < TEX_SIZE; y++) {
+      let row = 0;
+      while (row < courseStarts.length - 1 && y >= courseStarts[row + 1]) row++;
+      const rowTop = courseStarts[row];
+      const rowBot = courseStarts[row + 1];
+      const rowY = y - rowTop;
+      const rowH = rowBot - rowTop;
+      const blockW = row % 2 === 0 ? 42 : 32;
+      const xOff = (row * 19) & 127;
 
-        const isHJoint = rowY === 0 || rowY === 15;
-        const isVJoint = bx === 0 || bx === 31;
-        let shade = 148 * blockTone + grit;
+      for (let x = 0; x < TEX_SIZE; x++) {
+        const sx = (x + xOff) & 127;
+        const bx = sx % blockW;
+        const blockId = Math.floor(sx / blockW) + row * 11;
+        const blockTone = 0.86 + hash2d(blockId, row, seed) * 0.24;
+        const fbm = fbmTileNoise(x, y, 8, seed * 17);
+        const micro = (hash2d(x, y, seed + 29) - 0.5) * 9;
 
-        // Top-left chiseled bevel highlight / bottom-right bevel shadow
-        if (rowY === 1 || bx === 1) shade += 22;
-        if (rowY === 14 || bx === 30) shade -= 26;
-        if (isHJoint || isVJoint) shade = 34 + grit * 0.3;
+        const isHJoint = rowY === 0 || rowY === rowH - 1;
+        const isVJoint = bx === 0 || bx === blockW - 1;
+        let shade = (128 + (fbm - 0.5) * 44) * blockTone + micro;
 
-        // Vertical dampness streaks near top & floor
-        const dripMask = Math.sin(x * 0.42 + seed) * 0.5 + 0.5;
-        const dampTop = y < 12 + dripMask * 10 ? 0.78 : 1.0;
-        const dampBot = y > 52 - dripMask * 6 ? 0.72 : 1.0;
+        if (rowY === 1 || rowY === 2 || bx === 1) shade += 16;
+        if (rowY === rowH - 2 || bx === blockW - 2) shade -= 18;
+        if (isHJoint || isVJoint) shade = 26 + fbm * 14;
+
+        // Vertical damp soot & moisture stains at ceiling cornice & plinth
+        const dripWave = fbmTileNoise(x * 2, 0, 12, seed + 55);
+        const dampTop = y < 22 + dripWave * 20 ? 0.72 : 1.0;
+        const dampBot = y > 100 - dripWave * 14 ? 0.70 : 1.0;
         shade *= dampTop * dampBot;
 
-        // Subtle stone crack
-        if (Math.abs((x + row * 9) % 29 - (y % 17)) === 0 && hash2d(x, y, 91) > 0.45) {
-          shade *= 0.55;
+        // Hairline stone fractures
+        const crackNoise = Math.abs(fbmTileNoise(x, y, 10, seed + 88) - 0.5);
+        if (crackNoise < 0.014 && !isHJoint && !isVJoint) {
+          shade *= 0.45;
         }
 
-        // Cool-warm aged limestone (slight bone tint in highlights, slate in recesses)
-        const r = shade * 1.02;
-        const g = shade * 0.99;
-        const b = shade * 0.96 + (1 - dampBot) * 10;
-        setTexPx(tex, x, y, r, g, b, 0, y > 54 ? 50 : 0);
+        const mossHint = y > 106 ? Math.max(0, fbm - 0.52) * 35 : 0;
+        setTexPx(
+          tex,
+          x,
+          y,
+          shade * 1.02 - mossHint * 0.3,
+          shade * 0.99 + mossHint * 0.35,
+          shade * 0.95 + (1 - dampBot) * 12,
+          0,
+          y > 108 ? 55 : 0
+        );
       }
     }
   };
@@ -350,291 +439,399 @@ function buildCryptTextures(): BiomeTextureSet {
   paintAshlarBase(wallA, 1);
   paintAshlarBase(wallB, 2);
   paintAshlarBase(wallC, 3);
+  paintAshlarBase(wallD, 4);
 
-  // Wall B: Recessed Ossuary Catacomb Skull Niche with iron grating
-  for (let y = 14; y < 50; y++) {
-    for (let x = 14; x < 50; x++) {
-      const dx = x - 32;
-      const inArch = y >= 24 || dx * dx + (y - 24) * (y - 24) <= 18 * 18;
-      if (!inArch) continue;
+  // Wall B: Gothic Pointed-Arch Ossuary Skull & Bone Niche with Iron Grating
+  for (let y = 20; y < 106; y++) {
+    for (let x = 26; x < 102; x++) {
+      const dx = Math.abs(x - 64);
+      const archLimit = y < 48 ? 38 - Math.pow((48 - y) / 28, 1.35) * 36 : 38;
+      if (dx > archLimit) continue;
 
-      const distRim = y < 24
-        ? 18 - Math.sqrt(dx * dx + (y - 24) * (y - 24))
-        : Math.min(x - 14, 49 - x, 49 - y);
-
-      if (distRim < 2.2) {
-        // Carved arch stone frame
-        setTexPx(wallB, x, y, 165, 160, 152, 0, 0);
+      const distRim = Math.min(archLimit - dx, 105 - y);
+      if (distRim < 4.5) {
+        const bevel = 148 - distRim * 11 + (fbmTileNoise(x, y, 8, 67) - 0.5) * 18;
+        setTexPx(wallB, x, y, bevel * 1.02, bevel * 0.99, bevel * 0.93, 0, 0);
         continue;
       }
 
-      // Deep shadowed recess
-      let r = 18;
-      let g = 18;
-      let b = 22;
+      // Deep tomb alcove interior
+      let r = 14;
+      let g = 14;
+      let b = 18;
 
-      // Stacked pale skulls inside the ossuary niche
-      if (y >= 26 && y <= 46 && x >= 18 && x <= 46) {
-        const sx = ((x - 18) % 9) - 4;
-        const sy = ((y - 26) % 10) - 4;
-        const skullDist = sx * sx * 1.1 + sy * sy;
-        if (skullDist < 13) {
-          const bone = 158 - skullDist * 6 + (hash2d(x, y, 77) - 0.5) * 16;
-          r = bone * 1.04;
-          g = bone * 0.99;
-          b = bone * 0.90;
-          // Eye sockets
-          if (sy === 0 && (sx === -2 || sx === 2)) {
-            r = 16;
-            g = 14;
-            b = 18;
-          }
-          // Jaw teeth lines
-          if (sy === 3 && (sx === -1 || sx === 1)) {
-            r = 38;
-            g = 34;
-            b = 34;
+      // Crossed femurs behind lower skull rows
+      if (y > 54 && y < 100 && x > 32 && x < 96) {
+        const ribBar = Math.abs(((y - 54) % 14) - 7);
+        if (ribBar < 2.2) {
+          r = 68;
+          g = 62;
+          b = 56;
+        }
+      }
+
+      // 3x2 Rows of pale sculpted skulls inside niche
+      if (y >= 48 && y <= 98 && x >= 32 && x <= 96) {
+        const cellX = (x - 32) % 16;
+        const cellY = (y - 48) % 18;
+        const sx = cellX - 8;
+        const sy = cellY - 8;
+        const skullD2 = sx * sx * 1.15 + sy * sy * 0.9;
+        if (skullD2 < 42) {
+          const ao = Math.sqrt(skullD2) / 6.5;
+          const cranium = (178 - ao * 76) + (fbmTileNoise(x, y, 16, 77) - 0.5) * 14;
+          r = cranium * 1.05;
+          g = cranium * 0.98;
+          b = cranium * 0.87;
+          // Eye sockets & nasal cavity
+          if ((sy === -1 || sy === 0) && (Math.abs(sx) === 3 || Math.abs(sx) === 4)) {
+            r = 12;
+            g = 11;
+            b = 15;
+          } else if (sy === 2 && Math.abs(sx) <= 1) {
+            r = 22;
+            g = 19;
+            b = 20;
+          } else if (sy >= 4 && sy <= 6 && (sx & 1) === 0 && Math.abs(sx) <= 4) {
+            r = 36;
+            g = 32;
+            b = 30;
           }
         }
       }
 
-      // Rusted vertical iron cage bars over the niche
-      if (x === 22 || x === 32 || x === 42) {
-        r = 46;
-        g = 42;
-        b = 44;
-      }
-      if (y === 35) {
-        r = 40;
-        g = 36;
-        b = 38;
+      // Rusted wrought-iron cage bars across niche
+      if (x === 44 || x === 45 || x === 63 || x === 64 || x === 83 || x === 84 || y === 70 || y === 71) {
+        const rust = (fbmTileNoise(x, y, 16, 99) - 0.5) * 18;
+        r = 52 + rust;
+        g = 42 + rust * 0.6;
+        b = 40 + rust * 0.4;
       }
 
       setTexPx(wallB, x, y, r, g, b, 0, 0);
     }
   }
 
-  // Wall C: Wrought-Iron Wall Torch Sconce with soot trail & glowing flame cup
-  for (let y = 4; y < 44; y++) {
-    for (let x = 22; x < 42; x++) {
-      const dx = Math.abs(x - 32);
-      // Rising soot stain on stone above flame
-      if (y < 24 && dx < 6 + (24 - y) * 0.18) {
-        const idx = y * 64 + x;
-        const soot = 0.45 + (dx / 10) * 0.45;
-        wallC.r[idx] = (wallC.r[idx] * soot) | 0;
-        wallC.g[idx] = (wallC.g[idx] * soot) | 0;
-        wallC.b[idx] = (wallC.b[idx] * soot) | 0;
+  // Wall C: Wrought-Iron Wall Torch Sconce with Soot Plume & Warm Light Bounce
+  for (let y = 10; y < 86; y++) {
+    for (let x = 44; x < 84; x++) {
+      const dx = Math.abs(x - 64);
+      if (y < 48 && dx < 10 + (48 - y) * 0.28) {
+        const idx = y * TEX_SIZE + x;
+        const plume = fbmTileNoise(x, y, 12, 111);
+        const soot = 0.36 + (dx / 18) * 0.52 + plume * 0.14;
+        wallC.r[idx] = Math.min(255, (wallC.r[idx] * soot) | 0);
+        wallC.g[idx] = Math.min(255, (wallC.g[idx] * soot) | 0);
+        wallC.b[idx] = Math.min(255, (wallC.b[idx] * soot) | 0);
       }
     }
   }
-  // Iron bracket + sconce cup
-  for (let y = 26; y < 44; y++) {
-    for (let x = 27; x <= 37; x++) {
-      const dx = Math.abs(x - 32);
-      const isCup = y >= 26 && y <= 31 && dx <= 4 - ((y - 26) >> 1);
-      const isStem = y > 31 && y <= 41 && dx <= 1;
-      const isPlate = y >= 37 && y <= 43 && dx <= 3;
-      if (isCup || isStem || isPlate) {
-        const hi = x === 31 ? 24 : 0;
-        setTexPx(wallC, x, y, 42 + hi, 38 + hi, 40 + hi, 0, 0);
+  addTexLightBounce(wallC, 64, 46, 44, 110, 56, 18, 0.72);
+  // Iron bracket & sconce basket
+  for (let y = 52; y < 90; y++) {
+    for (let x = 52; x <= 76; x++) {
+      const dx = Math.abs(x - 64);
+      const isBowl = y >= 52 && y <= 63 && dx <= 9 - Math.floor((y - 52) * 0.45);
+      const isStem = y > 63 && y <= 84 && dx <= 2;
+      const isBackplate = y >= 72 && y <= 88 && dx <= 6;
+      if (isBowl || isStem || isBackplate) {
+        const hi = x <= 62 ? 22 : 0;
+        setTexPx(wallC, x, y, 36 + hi, 33 + hi, 35 + hi, 0, 60);
       }
     }
   }
-  // Emissive flame core above sconce cup
-  for (let y = 16; y <= 26; y++) {
-    for (let x = 28; x <= 36; x++) {
-      const dx = (x - 32) / 3.4;
-      const dy = (y - 23.5) / 6.2;
+  // Glowing layered flame core
+  for (let y = 29; y <= 52; y++) {
+    for (let x = 54; x <= 74; x++) {
+      const taper = 1 - Math.max(0, (52 - y) / 24) * 0.55;
+      const dx = (x - (64 + Math.sin(y * 0.32) * 1.4)) / (7.2 * taper);
+      const dy = (y - 45) / 13.5;
       const d = dx * dx + dy * dy;
-      if (d < 1.0 && y <= 26) {
-        if (d < 0.34) {
-          setTexPx(wallC, x, y, 255, 246, 198, 255, 0);
-        } else if (d < 0.68) {
-          setTexPx(wallC, x, y, 252, 184, 72, 235, 0);
+      if (d < 1.0 && y <= 52) {
+        if (d < 0.28) setTexPx(wallC, x, y, 255, 250, 214, 255, 0);
+        else if (d < 0.62) setTexPx(wallC, x, y, 254, 188, 72, 235, 0);
+        else setTexPx(wallC, x, y, 218, 92, 32, 185, 0);
+      }
+    }
+  }
+
+  // Wall D: Fluted Pilasters, Recessed Rune Stele & Hanging Iron Chains
+  for (let y = 0; y < TEX_SIZE; y++) {
+    for (let x = 0; x < TEX_SIZE; x++) {
+      const isPilaster = x < 16 || x >= 112;
+      const isFlute = isPilaster && (x === 5 || x === 10 || x === 117 || x === 122);
+      const isPanel = x >= 28 && x <= 99 && y >= 22 && y <= 104;
+      const isChain =
+        (Math.abs(x - 22) <= 2 || Math.abs(x - 105) <= 2) && y > 16 && y < 114 && ((y >> 2) & 1) === 0;
+      if (isPilaster) {
+        const n = (fbmTileNoise(x, y, 10, 404) - 0.5) * 18;
+        const m = isFlute ? 62 : 122;
+        setTexPx(wallD, x, y, m + n, m * 0.97 + n, m * 0.94 + n, 0, 0);
+      } else if (isChain) {
+        const link = ((y >> 1) & 1) === 0 ? 74 : 38;
+        setTexPx(wallD, x, y, link, link - 4, link - 2, 0, 50);
+      } else if (isPanel) {
+        const border = x <= 31 || x >= 96 || y <= 25 || y >= 101;
+        const md = Math.abs(x - 64) + Math.abs(y - 63);
+        const isCarving =
+          (md >= 16 && md <= 19) ||
+          (Math.abs(x - 64) <= 2 && Math.abs(y - 63) <= 24) ||
+          (Math.abs(y - 63) <= 2 && Math.abs(x - 64) <= 18);
+        if (border) {
+          setTexPx(wallD, x, y, 142, 134, 122, 0, 0);
+        } else if (isCarving) {
+          setTexPx(wallD, x, y, 42, 40, 42, 0, 0);
         } else {
-          setTexPx(wallC, x, y, 214, 96, 36, 185, 0);
+          const idx = y * TEX_SIZE + x;
+          setTexPx(wallD, x, y, wallD.r[idx] * 0.72, wallD.g[idx] * 0.72, wallD.b[idx] * 0.75, 0, 0);
         }
       }
     }
   }
 
-  // Crypt Floor: Cracked flagstones + scattered bone dust + glossy damp puddles
-  for (let y = 0; y < 64; y++) {
-    for (let x = 0; x < 64; x++) {
-      const sx = x & 31;
-      const sy = y & 31;
-      const tileId = (x >> 5) + (y >> 5) * 3;
-      const isGrout = sx === 0 || sy === 0 || sx === 31 || sy === 31;
-      const grit = (hash2d(x, y, 33) - 0.5) * 16;
-      let shade = (84 + hash2d(tileId, 1, 19) * 24) + grit;
-      if (sx === 1 || sy === 1) shade += 12;
-      if (sx === 30 || sy === 30) shade -= 14;
-      if (isGrout) shade = 20 + grit * 0.2;
+  // Crypt Floor: 64x64 offset limestone flagstones, cracks, bone shards & damp puddles
+  for (let y = 0; y < TEX_SIZE; y++) {
+    for (let x = 0; x < TEX_SIZE; x++) {
+      const sy = y & 63;
+      const sx = (x + ((y >> 6) & 1) * 32) & 63;
+      const tileId = ((x + ((y >> 6) & 1) * 32) >> 6) + (y >> 6) * 5;
+      const isGrout = sx <= 1 || sy <= 1 || sx === 63 || sy === 63;
+      const fbm = fbmTileNoise(x, y, 8, 33);
+      let shade = (78 + hash2d(tileId, 1, 19) * 26) + (fbm - 0.5) * 26;
+      if (sx === 2 || sy === 2) shade += 14;
+      if (sx === 62 || sy === 62) shade -= 16;
+      if (isGrout) shade = 18 + fbm * 10;
 
-      // Organic damp puddle in one quadrant of the tile
-      const pdx = (x - 42) / 14;
-      const pdy = (y - 24) / 11;
-      const pDist = pdx * pdx + pdy * pdy + Math.sin(x * 0.3) * 0.14;
-      const isPuddle = !isGrout && pDist < 0.85;
-      let spec = 0;
+      // Wet reflective puddle
+      const pField = fbmTileNoise(x, y, 4, 91) + (Math.sin(x * 0.08) * Math.cos(y * 0.08)) * 0.12;
+      const isPuddle = !isGrout && pField > 0.63;
+      let spec = 20;
       if (isPuddle) {
-        shade *= 0.68;
-        spec = 190;
+        shade *= 0.66;
+        spec = 205;
       }
 
-      // Tiny pale bone fleck
-      if (!isGrout && hash2d(x, y, 404) > 0.992) {
-        shade = 175;
-      }
-
-      setTexPx(floor, x, y, shade * 0.96, shade * 0.98, shade * 1.05 + (isPuddle ? 14 : 0), 0, spec);
+      if (!isGrout && hash2d(x, y, 404) > 0.996) shade = 172;
+      setTexPx(floor, x, y, shade * 0.96, shade * 0.98, shade * 1.05 + (isPuddle ? 16 : 0), 0, spec);
     }
   }
 
-  // Crypt Ceiling: Heavy ribbed stone vaulting
-  for (let y = 0; y < 64; y++) {
-    for (let x = 0; x < 64; x++) {
-      const isRib = x < 6 || x > 57 || y < 6 || y > 57 || (Math.abs(x - 32) < 3);
-      const grit = (hash2d(x, y, 55) - 0.5) * 14;
-      let shade = isRib ? 98 + grit : 48 + grit;
-      if (x === 6 || x === 57 || y === 6 || y === 57) shade = 24;
-      setTexPx(ceil, x, y, shade * 0.94, shade * 0.96, shade * 1.02, 0, 0);
+  // Crypt Ceiling: Heavy diagonal ribbed Gothic vaulting with soot centers
+  for (let y = 0; y < TEX_SIZE; y++) {
+    for (let x = 0; x < TEX_SIZE; x++) {
+      const fbm = fbmTileNoise(x, y, 8, 55);
+      const borderRib = x < 10 || x > 117 || y < 10 || y > 117;
+      const diagRib = Math.abs(Math.abs(x - 64) - Math.abs(y - 64)) < 5;
+      const crossRib = Math.abs(x - 64) < 5 || Math.abs(y - 64) < 5;
+      const isBoss = Math.hypot(x - 64, y - 64) < 10;
+      let shade = 44 + (fbm - 0.5) * 20;
+      if (borderRib || diagRib || crossRib) shade = 88 + (fbm - 0.5) * 22;
+      if (isBoss) shade = 112 + (fbm - 0.5) * 16;
+      setTexPx(ceil, x, y, shade * 0.95, shade * 0.96, shade * 1.03, 0, 0);
     }
   }
 
-  return { wallA, wallB, wallC, floor, ceil };
+  return { wallA, wallB, wallC, wallD, floor, ceil };
 }
 
 function buildForestTextures(): BiomeTextureSet {
   const wallA = createEmptyTexture();
   const wallB = createEmptyTexture();
   const wallC = createEmptyTexture();
+  const wallD = createEmptyTexture();
   const floor = createEmptyTexture();
   const ceil = createEmptyTexture();
 
-  const paintBark = (tex: ProceduralTexture, seed: number, withFungi: boolean) => {
-    for (let y = 0; y < 64; y++) {
-      for (let x = 0; x < 64; x++) {
-        const trunkWave = Math.sin((x / 64) * Math.PI * 4 + seed);
-        const isGap = trunkWave < -0.58;
-        const barkRidge = Math.sin(x * 0.85 + Math.sin(y * 0.16 + seed) * 2.2);
-        const grain = (hash2d(x, y, seed * 17) - 0.5) * 20;
+  const paintBark = (tex: ProceduralTexture, seed: number) => {
+    for (let y = 0; y < TEX_SIZE; y++) {
+      for (let x = 0; x < TEX_SIZE; x++) {
+        const trunkWave = Math.sin((x / TEX_SIZE) * Math.PI * 6 + seed);
+        const isGap = trunkWave < -0.66;
+        const barkGrain = fbmTileNoise(x * 2, y * 0.5, 12, seed * 19);
+        const ridge = Math.sin(x * 0.42 + (barkGrain - 0.5) * 5.2);
 
-        let r = 46 + barkRidge * 18 + grain;
-        let g = 66 + barkRidge * 22 + grain;
-        let b = 52 + barkRidge * 14 + grain;
+        let r = 42 + ridge * 16 + (barkGrain - 0.5) * 24;
+        let g = 60 + ridge * 20 + (barkGrain - 0.5) * 28;
+        let b = 46 + ridge * 14 + (barkGrain - 0.5) * 20;
 
         if (isGap) {
-          r = 10 + grain * 0.2;
-          g = 22 + grain * 0.2;
-          b = 16 + grain * 0.2;
+          r = 9 + barkGrain * 8;
+          g = 19 + barkGrain * 10;
+          b = 14 + barkGrain * 8;
         }
 
-        // Mossy roots at base
-        const mossH = 56 - Math.sin(x * 0.3 + seed) * 3.5;
+        // Mossy root flare at base
+        const mossH = 110 - Math.sin(x * 0.16 + seed) * 8 - barkGrain * 10;
         if (y > mossH && !isGap) {
-          r = 26 + grain * 0.4;
-          g = 74 + barkRidge * 15 + grain * 0.5;
-          b = 46 + grain * 0.4;
+          r = 22 + barkGrain * 14;
+          g = 68 + ridge * 16 + barkGrain * 22;
+          b = 42 + barkGrain * 14;
         }
 
-        // Overhanging dark boughs at top
-        const canopyY = 8 + Math.sin(x * 0.28 + seed * 2) * 3 + Math.cos(x * 0.7) * 1.5;
+        // Overhanging dark thorn boughs at crown
+        const canopyY = 14 + Math.sin(x * 0.14 + seed * 2) * 5 + barkGrain * 8;
         if (y < canopyY) {
-          r = 9;
-          g = 25 + (y > canopyY - 2 ? 24 : 0);
-          b = 16 + (y > canopyY - 2 ? 14 : 0);
+          r = 8;
+          g = 22 + (y > canopyY - 4 ? 18 : 0);
+          b = 14 + (y > canopyY - 4 ? 10 : 0);
         }
 
-        // Subtle organic woodland bracket-fungi clusters on wallB
-        let emissive = 0;
-        if (withFungi && !isGap) {
-          const d1 = ((x - 22) * (x - 22)) / 14 + ((y - 38) * (y - 38)) / 3.2;
-          const d2 = ((x - 26) * (x - 26)) / 9 + ((y - 40) * (y - 40)) / 2.4;
-          const d3 = ((x - 42) * (x - 42)) / 11 + ((y - 44) * (y - 44)) / 2.8;
-          if (d1 < 1 || d2 < 1 || d3 < 1) {
-            const rim = d1 > 0.55 && d2 > 0.55 && d3 > 0.55;
-            r = rim ? 58 : 88;
-            g = rim ? 116 : 162;
-            b = rim ? 92 : 128;
-            emissive = rim ? 30 : 65;
-          }
-        }
-
-        setTexPx(tex, x, y, r, g, b, emissive, 0);
+        setTexPx(tex, x, y, r, g, b, 0, y > 116 ? 40 : 0);
       }
     }
   };
 
-  paintBark(wallA, 1.1, false);
-  paintBark(wallB, 2.7, true);
-  paintBark(wallC, 4.3, false);
+  paintBark(wallA, 1.1);
+  paintBark(wallB, 2.7);
+  paintBark(wallC, 4.3);
+  paintBark(wallD, 5.9);
 
-  // Forest Floor: mossy soil, root tendrils, fallen leaves
-  for (let y = 0; y < 64; y++) {
-    for (let x = 0; x < 64; x++) {
-      const n = hash2d(x, y, 201);
-      const moss = Math.sin(x * 0.18 + y * 0.14) * Math.cos(x * 0.11 - y * 0.19);
-      const isRoot = Math.abs(Math.sin(x * 0.14 + Math.sin(y * 0.12) * 2.5)) < 0.08;
-      let r = 24 + n * 16;
-      let g = 46 + n * 24 + (moss > 0.2 ? 24 : 0);
-      let b = 30 + n * 14;
+  // Wall B: Carved Spirit-Bark Hollow with Glowing Pale Jade Sap Veins & Bone Fetish
+  for (let y = 26; y < 108; y++) {
+    for (let x = 42; x < 86; x++) {
+      const dx = (x - 64) / 14;
+      const dy = (y - 68) / 28;
+      const hol = dx * dx + dy * dy;
+      if (hol < 1.0) {
+        setTexPx(wallB, x, y, 8, 16, 12, 0, 0);
+      }
+      // Carved pale bone talisman hanging inside dark hollow
+      const td = Math.hypot((x - 64) * 1.2, y - 58);
+      if (td < 7 && hol < 0.72) {
+        const shade = 165 - td * 8;
+        setTexPx(wallB, x, y, shade, shade * 0.96, shade * 0.88, 25, 0);
+      }
+    }
+  }
+  for (let y = 18; y < 120; y++) {
+    const vx = 64 + Math.sin(y * 0.14) * 18;
+    for (let dx = -2; dx <= 2; dx++) {
+      const x = Math.round(vx + dx);
+      if (x >= 0 && x < TEX_SIZE && Math.abs(dx) <= 1) {
+        setTexPx(wallB, x, y, 86, 210, 174, 85, 0);
+      }
+    }
+  }
+
+  // Wall C: Bioluminescent Ghost-Mushroom Clusters & Spore Glow Spill
+  addTexLightBounce(wallC, 64, 78, 42, 32, 130, 96, 0.75);
+  const caps: Array<[number, number, number, number]> = [
+    [52, 74, 15, 7],
+    [76, 84, 17, 8],
+    [60, 94, 12, 6],
+    [34, 86, 11, 5],
+  ];
+  for (const [cx, cy, rx, ry] of caps) {
+    for (let y = cy - ry; y <= cy + ry + 6; y++) {
+      for (let x = cx - rx; x <= cx + rx; x++) {
+        if (x < 0 || x >= TEX_SIZE || y < 0 || y >= TEX_SIZE) continue;
+        const d = ((x - cx) * (x - cx)) / (rx * rx) + ((y - cy) * (y - cy)) / (ry * ry);
+        if (d < 1.0) {
+          const rim = d > 0.62;
+          setTexPx(
+            wallC,
+            x,
+            y,
+            rim ? 72 : 138,
+            rim ? 176 : 244,
+            rim ? 142 : 210,
+            rim ? 140 : 225,
+            0
+          );
+        } else if (y > cy && y <= cy + 6 && Math.abs(x - cx) <= 2) {
+          setTexPx(wallC, x, y, 78, 122, 102, 70, 0);
+        }
+      }
+    }
+  }
+
+  // Wall D: Interlocking Briar & Thorn Vine Lattice over Ancient Bark
+  for (let y = 16; y < 122; y++) {
+    for (let x = 0; x < TEX_SIZE; x++) {
+      const vineA = Math.abs((y % 32) - (16 + Math.sin(x * 0.11) * 11));
+      const vineB = Math.abs(((y + 16) % 32) - (16 - Math.cos(x * 0.09) * 11));
+      if (vineA < 2.2 || vineB < 2.2) {
+        setTexPx(wallD, x, y, 24, 52, 32, 0, 0);
+      }
+    }
+  }
+
+  // Forest Floor: mossy forest loam, gnarled roots & wet marsh puddles
+  for (let y = 0; y < TEX_SIZE; y++) {
+    for (let x = 0; x < TEX_SIZE; x++) {
+      const fbm = fbmTileNoise(x, y, 8, 201);
+      const moss = Math.sin(x * 0.09 + y * 0.07) * Math.cos(x * 0.06 - y * 0.1);
+      const isRoot = Math.abs(Math.sin(x * 0.07 + Math.sin(y * 0.06) * 2.5)) < 0.065;
+      let r = 20 + fbm * 18;
+      let g = 42 + fbm * 28 + (moss > 0.15 ? 24 : 0);
+      let b = 26 + fbm * 16;
       if (isRoot) {
-        r = 46;
-        g = 38;
-        b = 28;
+        r = 48 + fbm * 12;
+        g = 36 + fbm * 10;
+        b = 26 + fbm * 8;
       }
-      setTexPx(floor, x, y, r, g, b, 0, moss < -0.35 ? 110 : 0);
+      setTexPx(floor, x, y, r, g, b, 0, !isRoot && moss < -0.34 ? 145 : 0);
     }
   }
 
-  // Forest Ceiling: interlacing dark canopy with misty moon-dappled gaps
-  for (let y = 0; y < 64; y++) {
-    for (let x = 0; x < 64; x++) {
-      const canopy = Math.sin(x * 0.22) * Math.sin(y * 0.22) + (hash2d(x, y, 209) - 0.5) * 0.5;
-      if (canopy > 0.65) {
-        setTexPx(ceil, x, y, 48, 86, 72, 40, 0);
+  // Forest Ceiling: interlocking canopy boughs with twilight gaps
+  for (let y = 0; y < TEX_SIZE; y++) {
+    for (let x = 0; x < TEX_SIZE; x++) {
+      const fbm = fbmTileNoise(x, y, 8, 209);
+      const canopy = Math.sin(x * 0.11) * Math.sin(y * 0.11) + (fbm - 0.5) * 0.9;
+      if (canopy > 0.62) {
+        setTexPx(ceil, x, y, 42, 82, 72, 42, 0);
       } else {
-        setTexPx(ceil, x, y, 10, 22, 16, 0, 0);
+        setTexPx(ceil, x, y, 9 + fbm * 8, 20 + fbm * 14, 15 + fbm * 10, 0, 0);
       }
     }
   }
 
-  return { wallA, wallB, wallC, floor, ceil };
+  return { wallA, wallB, wallC, wallD, floor, ceil };
 }
 
 function buildCemeteryTextures(): BiomeTextureSet {
   const wallA = createEmptyTexture();
   const wallB = createEmptyTexture();
   const wallC = createEmptyTexture();
+  const wallD = createEmptyTexture();
   const floor = createEmptyTexture();
   const ceil = createEmptyTexture();
 
   const paintStoneWall = (tex: ProceduralTexture, seed: number) => {
-    for (let y = 0; y < 64; y++) {
-      const isCoping = y < 8;
-      const row = (y - 8) >> 4;
-      const rowY = (y - 8) & 15;
-      const xOff = (row & 1) * 16;
-      for (let x = 0; x < 64; x++) {
-        const isPost = x < 6 || x > 57;
-        const bx = (x + xOff) & 31;
-        const grit = (hash2d(x, y, seed + 30) - 0.5) * 18;
-        let shade = 128 + grit;
+    for (let y = 0; y < TEX_SIZE; y++) {
+      const isCoping = y < 14;
+      const row = (y - 14) >> 5;
+      const rowY = (y - 14) & 31;
+      const xOff = (row & 1) * 32;
+      for (let x = 0; x < TEX_SIZE; x++) {
+        const isPost = x < 12 || x >= 116;
+        const bx = (x + xOff) & 63;
+        const fbm = fbmTileNoise(x, y, 8, seed * 31);
+        let shade = 112 + (fbm - 0.5) * 36;
         if (isCoping) {
-          shade = 168 - y * 4 + grit * 0.6;
+          shade = 166 - y * 3.2 + (fbm - 0.5) * 18;
         } else if (isPost) {
-          shade = 104 + grit * 0.8;
-          if (x === 5 || x === 58) shade = 48;
+          shade = 96 + (fbm - 0.5) * 26;
+          if (x === 11 || x === 116) shade = 38;
         } else {
-          if (rowY === 0 || bx === 0) shade = 36;
-          else if (rowY === 1 || bx === 1) shade += 18;
-          else if (rowY === 15 || bx === 31) shade -= 22;
+          if (rowY <= 1 || bx <= 1) shade = 28 + fbm * 10;
+          else if (rowY === 2 || bx === 2) shade += 16;
+          else if (rowY === 30 || bx === 62) shade -= 18;
         }
-        // Wet rain-darkened bottom
-        if (y > 50) shade *= 0.78;
-        setTexPx(tex, x, y, shade * 0.90, shade * 0.96, shade * 1.12, 0, y > 52 ? 90 : 0);
+        // Verdigris lichen blotches & rainwater streaks
+        const lichen = fbm > 0.68 ? 16 : 0;
+        if (y > 98) shade *= 0.78;
+        setTexPx(
+          tex,
+          x,
+          y,
+          shade * 0.88 - lichen * 0.4,
+          shade * 0.96 + lichen * 0.6,
+          shade * 1.12 + lichen * 0.2,
+          0,
+          y > 102 ? 105 : 15
+        );
       }
     }
   };
@@ -642,65 +839,146 @@ function buildCemeteryTextures(): BiomeTextureSet {
   paintStoneWall(wallA, 1);
   paintStoneWall(wallB, 2);
   paintStoneWall(wallC, 3);
+  paintStoneWall(wallD, 4);
 
-  // Cemetery Floor: Rain-slicked churchyard cobblestones & wet earth puddles
-  for (let y = 0; y < 64; y++) {
-    for (let x = 0; x < 64; x++) {
-      const cx = (x + ((y >> 3) & 1) * 6) % 12;
-      const cy = y % 8;
-      const isGap = cx === 0 || cy === 0;
-      const grit = (hash2d(x, y, 311) - 0.5) * 18;
-      let shade = isGap ? 22 : 76 + hash2d(x >> 3, y >> 3, 312) * 28 + grit;
-      const puddle = Math.sin(x * 0.16) * Math.cos(y * 0.14) > 0.35;
+  // Wall B: Carved Marble Winged-Skull Mausoleum Crest
+  for (let y = 32; y < 104; y++) {
+    for (let x = 26; x < 102; x++) {
+      const border = x <= 29 || x >= 98 || y <= 35 || y >= 100;
+      if (border) {
+        setTexPx(wallB, x, y, 146, 154, 172, 0, 20);
+        continue;
+      }
+      setTexPx(wallB, x, y, 42, 48, 58, 0, 0);
+      const sdx = x - 64;
+      const sdy = y - 62;
+      const sd = Math.hypot(sdx * 1.05, sdy);
+      const isWing =
+        Math.abs(sdx) >= 10 &&
+        Math.abs(sdx) <= 30 &&
+        Math.abs(sdy + Math.abs(sdx) * 0.16) < 9 - Math.abs(sdx) * 0.14;
+      if (sd < 12) {
+        const bone = 188 - sd * 5;
+        setTexPx(wallB, x, y, bone * 0.96, bone, bone * 1.06, 0, 0);
+        if ((sdy === -2 || sdy === -1) && (Math.abs(sdx) === 4 || Math.abs(sdx) === 5)) {
+          setTexPx(wallB, x, y, 16, 18, 24, 0, 0);
+        }
+      } else if (isWing && ((y + Math.abs(sdx)) & 3) !== 0) {
+        setTexPx(wallB, x, y, 134, 142, 158, 0, 0);
+      } else if (y === 82 || y === 88 || y === 94) {
+        if (Math.abs(sdx) < 24 && (x & 3) !== 0) {
+          setTexPx(wallB, x, y, 118, 126, 142, 0, 0);
+        }
+      }
+    }
+  }
+
+  // Wall C: Gatehouse Iron Storm-Lantern hung on Bracket with Golden Moonlight Spill
+  addTexLightBounce(wallC, 64, 58, 42, 115, 92, 46, 0.72);
+  for (let y = 26; y < 84; y++) {
+    for (let x = 48; x < 80; x++) {
+      const dx = Math.abs(x - 64);
+      const isBracket = y >= 26 && y <= 31 && dx <= 10;
+      const isCap = y >= 32 && y <= 40 && dx <= 4 + (y - 32);
+      const isBase = y >= 72 && y <= 80 && dx <= 10;
+      const isGlass = y > 40 && y < 72 && dx <= 9;
+      if (isBracket || isCap || isBase) {
+        setTexPx(wallC, x, y, 28, 32, 40, 0, 70);
+      } else if (isGlass) {
+        if (dx >= 7 || dx === 0) {
+          setTexPx(wallC, x, y, 22, 26, 34, 0, 60);
+        } else {
+          const glow = 1 - Math.hypot(dx, (y - 56) * 0.5) / 14;
+          setTexPx(
+            wallC,
+            x,
+            y,
+            255,
+            218 + glow * 32,
+            135 + glow * 85,
+            Math.max(170, (glow * 255) | 0),
+            0
+          );
+        }
+      }
+    }
+  }
+
+  // Wall D: Recessed Columbarium Bronze Plaque Plates with Oxidized Verdigris
+  for (let y = 28; y < 104; y++) {
+    for (let x = 22; x < 106; x++) {
+      const px = (x - 22) % 42;
+      const py = (y - 28) % 38;
+      if (px >= 3 && px <= 37 && py >= 3 && py <= 33) {
+        const isRim = px <= 5 || px >= 35 || py <= 5 || py >= 31;
+        const n = (fbmTileNoise(x, y, 16, 420) - 0.5) * 20;
+        if (isRim) {
+          setTexPx(wallD, x, y, 86 + n, 118 + n, 108 + n, 0, 50);
+        } else {
+          setTexPx(wallD, x, y, 52 + n, 76 + n, 70 + n, 0, 30);
+        }
+      }
+    }
+  }
+
+  // Cemetery Floor: Wet moonlit churchyard cobblestones & large rain puddles
+  for (let y = 0; y < TEX_SIZE; y++) {
+    for (let x = 0; x < TEX_SIZE; x++) {
+      const cx = (x + ((y >> 4) & 1) * 12) % 24;
+      const cy = y % 16;
+      const isGap = cx <= 1 || cy <= 1;
+      const fbm = fbmTileNoise(x, y, 8, 311);
+      let shade = isGap ? 18 : 74 + hash2d(x >> 4, y >> 4, 312) * 28 + (fbm - 0.5) * 24;
+      const puddleField = fbmTileNoise(x, y, 4, 319) + Math.sin(x * 0.08) * Math.cos(y * 0.07) * 0.14;
+      const puddle = puddleField > 0.59;
+      if (puddle && !isGap) shade *= 0.85;
       setTexPx(
         floor,
         x,
         y,
         shade * 0.84,
         shade * 0.92,
-        shade * 1.12 + (puddle ? 16 : 0),
+        shade * 1.12 + (puddle ? 20 : 0),
         0,
-        puddle ? 210 : 40
+        puddle ? 225 : 45
       );
     }
   }
 
-  return { wallA, wallB, wallC, floor, ceil };
+  return { wallA, wallB, wallC, wallD, floor, ceil };
 }
 
 function buildFleshTextures(): BiomeTextureSet {
   const wallA = createEmptyTexture();
   const wallB = createEmptyTexture();
   const wallC = createEmptyTexture();
+  const wallD = createEmptyTexture();
   const floor = createEmptyTexture();
   const ceil = createEmptyTexture();
 
   const paintFlesh = (tex: ProceduralTexture, seed: number) => {
-    for (let y = 0; y < 64; y++) {
-      for (let x = 0; x < 64; x++) {
-        const fiber = Math.sin(x * 0.38 + Math.sin(y * 0.18 + seed) * 2.4);
-        const rib = Math.sin(x * 0.196 + seed);
-        const vein = Math.abs(Math.sin(x * 0.3 + y * 0.22 + seed)) < 0.08;
-        const grit = (hash2d(x, y, seed * 41) - 0.5) * 18;
+    for (let y = 0; y < TEX_SIZE; y++) {
+      for (let x = 0; x < TEX_SIZE; x++) {
+        const fbm = fbmTileNoise(x, y, 8, seed * 41);
+        const fiber = Math.sin(x * 0.22 + (fbm - 0.5) * 5.2 + Math.sin(y * 0.09 + seed) * 2.2);
+        const rib = Math.sin(x * 0.098 + seed);
+        const vein = Math.abs(Math.sin(x * 0.16 + y * 0.12 + fbm * 3.1 + seed)) < 0.06;
 
-        let r = 132 + fiber * 28 + grit;
-        let g = 42 + fiber * 12 + grit * 0.4;
-        let b = 50 + fiber * 14 + grit * 0.4;
+        let r = 128 + fiber * 28 + (fbm - 0.5) * 32;
+        let g = 38 + fiber * 11 + (fbm - 0.5) * 14;
+        let b = 46 + fiber * 13 + (fbm - 0.5) * 16;
 
-        // Pale cartilage rib ridge
-        if (Math.abs(rib) > 0.86) {
-          r += 42;
-          g += 34;
-          b += 30;
+        if (Math.abs(rib) > 0.88) {
+          r += 46;
+          g += 38;
+          b += 34;
         }
-        // Dark throbbing arterial veins
         if (vein) {
-          r *= 0.48;
-          g *= 0.35;
-          b *= 0.45;
+          r *= 0.45;
+          g *= 0.34;
+          b *= 0.44;
         }
-        // Wet specular sheen
-        const wet = fiber > 0.72 ? 150 : 40;
+        const wet = fiber > 0.68 ? 165 : 55;
         setTexPx(tex, x, y, r, g, b, 0, wet);
       }
     }
@@ -709,55 +987,114 @@ function buildFleshTextures(): BiomeTextureSet {
   paintFlesh(wallA, 1);
   paintFlesh(wallB, 2);
   paintFlesh(wallC, 3);
+  paintFlesh(wallD, 4);
 
-  // Flesh Floor: wet visceral sinew & bone marrow lattices
-  for (let y = 0; y < 64; y++) {
-    for (let x = 0; x < 64; x++) {
-      const wave = Math.sin(x * 0.22 + Math.cos(y * 0.22) * 2);
-      const grit = (hash2d(x, y, 419) - 0.5) * 14;
-      const r = 82 + wave * 24 + grit;
-      const g = 22 + wave * 8 + grit * 0.3;
-      const b = 28 + wave * 10 + grit * 0.3;
-      setTexPx(floor, x, y, r, g, b, 0, wave > 0.35 ? 185 : 50);
+  // Wall B: Curved Pale Chitin Ribcage Frame bracketing the Watcher niche
+  for (let y = 20; y < 112; y++) {
+    for (let x = 14; x < 114; x++) {
+      const dx = Math.abs(x - 64);
+      const dy = y - 64;
+      const archDist = Math.abs(Math.hypot(dx * 0.78, dy * 0.92) - 36);
+      if (archDist < 5.5 && Math.abs(dx) > 16) {
+        const bone = 192 - archDist * 14;
+        setTexPx(wallB, x, y, bone, bone * 0.88, bone * 0.82, 0, 80);
+      }
+    }
+  }
+
+  // Wall C: Bioluminescent Amber-Crimson Ichor Pustule Cluster
+  addTexLightBounce(wallC, 64, 62, 46, 130, 62, 42, 0.78);
+  const sacs: Array<[number, number, number]> = [
+    [64, 62, 16],
+    [45, 76, 10],
+    [82, 72, 11],
+    [54, 44, 9],
+  ];
+  for (const [cx, cy, rad] of sacs) {
+    for (let y = cy - rad; y <= cy + rad; y++) {
+      for (let x = cx - rad; x <= cx + rad; x++) {
+        if (x < 0 || x >= TEX_SIZE || y < 0 || y >= TEX_SIZE) continue;
+        const d = Math.hypot(x - cx, y - cy) / rad;
+        if (d < 1.0) {
+          const rim = d > 0.72;
+          setTexPx(
+            wallC,
+            x,
+            y,
+            rim ? 168 : 252,
+            rim ? 46 : 162 - d * 55,
+            rim ? 42 : 76 - d * 24,
+            rim ? 95 : Math.round((1 - d) * 245),
+            190
+          );
+        }
+      }
+    }
+  }
+
+  // Wall D: Calcified Central Vertebrae Spine Column & Tendon Webs
+  for (let y = 4; y < 124; y++) {
+    const vertMod = (y % 18) - 9;
+    const width = 12 - Math.abs(vertMod) * 0.45 + (Math.abs(vertMod) < 3 ? 8 : 0);
+    for (let x = Math.round(64 - width); x <= Math.round(64 + width); x++) {
+      const dx = Math.abs(x - 64) / width;
+      const bone = 182 - dx * 52 - Math.abs(vertMod) * 3;
+      setTexPx(wallD, x, y, bone, bone * 0.88, bone * 0.80, 0, 95);
+    }
+  }
+
+  // Flesh Floor: wet visceral sinew & cartilage veins
+  for (let y = 0; y < TEX_SIZE; y++) {
+    for (let x = 0; x < TEX_SIZE; x++) {
+      const fbm = fbmTileNoise(x, y, 8, 419);
+      const wave = Math.sin(x * 0.12 + Math.cos(y * 0.12) * 2.2 + fbm * 2.4);
+      const r = 78 + wave * 24 + (fbm - 0.5) * 20;
+      const g = 21 + wave * 8 + (fbm - 0.5) * 8;
+      const b = 27 + wave * 9 + (fbm - 0.5) * 9;
+      setTexPx(floor, x, y, r, g, b, 0, wave > 0.32 ? 205 : 65);
     }
   }
 
   // Flesh Ceiling: ribbed thoracic vault
-  for (let y = 0; y < 64; y++) {
-    for (let x = 0; x < 64; x++) {
-      const rib = Math.sin(x * 0.295);
-      const r = 68 + rib * 24;
-      const g = 22 + rib * 10;
-      const b = 28 + rib * 10;
-      setTexPx(ceil, x, y, r, g, b, 0, 40);
+  for (let y = 0; y < TEX_SIZE; y++) {
+    for (let x = 0; x < TEX_SIZE; x++) {
+      const fbm = fbmTileNoise(x, y, 8, 421);
+      const rib = Math.sin(x * 0.15 + (fbm - 0.5) * 1.4);
+      const r = 64 + rib * 24 + (fbm - 0.5) * 14;
+      const g = 20 + rib * 10;
+      const b = 26 + rib * 10;
+      setTexPx(ceil, x, y, r, g, b, 0, 50);
     }
   }
 
-  return { wallA, wallB, wallC, floor, ceil };
+  return { wallA, wallB, wallC, wallD, floor, ceil };
 }
 
 function buildSanctumTextures(theme: FpsBiomeTheme): BiomeTextureSet {
   const wallA = createEmptyTexture();
   const wallB = createEmptyTexture();
   const wallC = createEmptyTexture();
+  const wallD = createEmptyTexture();
   const floor = createEmptyTexture();
   const ceil = createEmptyTexture();
 
   const [tr, tg, tb] = parseHexRgb(theme.trimHex);
   const [wr, wg, wb] = theme.wallRgb;
+  const [fr, fg, fb] = parseCsvRgb(theme.flameRgb, [tr, tg, tb]);
 
-  const paintSanctumWall = (tex: ProceduralTexture, seed: number, withSigilNiche: boolean) => {
-    for (let y = 0; y < 64; y++) {
-      for (let x = 0; x < 64; x++) {
-        const isPilaster = x < 9 || x > 54;
-        const isFlute = isPilaster && (x === 3 || x === 6 || x === 57 || x === 60);
-        const isFrieze = (y >= 7 && y <= 10) || (y >= 54 && y <= 57);
-        const isSeam = y === 0 || y === 63 || y === 22 || y === 44;
-        const grit = (hash2d(x, y, seed * 53) - 0.5) * 14;
+  const paintSanctumWall = (tex: ProceduralTexture, seed: number, variant: 'A' | 'B' | 'C' | 'D') => {
+    for (let y = 0; y < TEX_SIZE; y++) {
+      for (let x = 0; x < TEX_SIZE; x++) {
+        const isPilaster = x < 16 || x >= 112;
+        const isFlute = isPilaster && (x === 5 || x === 11 || x === 116 || x === 122);
+        const isFrieze = (y >= 13 && y <= 19) || (y >= 108 && y <= 114);
+        const isSeam = y === 0 || y === 127 || y === 44 || y === 86;
+        const fbm = fbmTileNoise(x, y, 8, seed * 53);
+        const grit = (fbm - 0.5) * 20;
 
         let mult = 0.76;
-        if (isPilaster) mult = isFlute ? 0.58 : 0.96;
-        if (isSeam && !isPilaster) mult = 0.36;
+        if (isPilaster) mult = isFlute ? 0.56 : 0.96;
+        if (isSeam && !isPilaster) mult = 0.34;
 
         let r = wr * mult + grit;
         let g = wg * mult + grit;
@@ -765,68 +1102,126 @@ function buildSanctumTextures(theme: FpsBiomeTheme): BiomeTextureSet {
         let emissive = 0;
 
         if (isFrieze) {
-          const zig = ((x + y) & 3) === 0 ? 1.1 : 0.72;
+          const zig = (((x >> 1) + (y >> 1)) & 3) === 0 ? 1.1 : 0.74;
           r = tr * zig;
           g = tg * zig;
           b = tb * zig;
-          emissive = 45;
+          emissive = 48;
         }
 
-        // Recessed reliquary panel with glowing boss diamond crest
-        if (withSigilNiche && x >= 16 && x <= 47 && y >= 16 && y <= 48) {
-          if (x === 16 || x === 47 || y === 16 || y === 48) {
+        if (variant === 'B' && x >= 30 && x <= 97 && y >= 28 && y <= 98) {
+          if (x <= 32 || x >= 95 || y <= 30 || y >= 96) {
+            r = tr * 0.88;
+            g = tg * 0.88;
+            b = tb * 0.88;
+          } else {
+            r *= 0.38;
+            g *= 0.38;
+            b *= 0.38;
+            const md = Math.abs(x - 64) + Math.abs(y - 63);
+            if (md === 20 || md === 19 || md === 10 || md <= 4) {
+              r = tr;
+              g = tg;
+              b = tb;
+              emissive = 215;
+            }
+          }
+        } else if (variant === 'D' && !isFrieze && x >= 36 && x <= 91 && y >= 20 && y <= 106) {
+          // Woven sacred tapestry banner with metallic border
+          if (x <= 39 || x >= 88) {
             r = tr * 0.85;
             g = tg * 0.85;
             b = tb * 0.85;
           } else {
-            r *= 0.42;
-            g *= 0.42;
-            b *= 0.42;
-            const md = Math.abs(x - 32) + Math.abs(y - 32);
-            if (md === 10 || md === 9 || md <= 2) {
-              r = tr;
-              g = tg;
-              b = tb;
-              emissive = 210;
+            const weave = (((x + y) & 3) === 0 || ((x - y) & 3) === 0) ? 1.0 : 0.65;
+            r = tr * 0.42 * weave;
+            g = tg * 0.36 * weave;
+            b = tb * 0.42 * weave;
+            if (Math.abs(Math.abs(x - 64) - ((y - 20) % 24) * 0.6) < 2.2) {
+              r = tr * 0.92;
+              g = tg * 0.92;
+              b = tb * 0.92;
+              emissive = 55;
             }
           }
         }
 
-        setTexPx(tex, x, y, r, g, b, emissive, 0);
+        setTexPx(tex, x, y, r, g, b, emissive, y > 116 ? 45 : 0);
       }
     }
   };
 
-  paintSanctumWall(wallA, 1, false);
-  paintSanctumWall(wallB, 2, true);
-  paintSanctumWall(wallC, 3, true);
+  paintSanctumWall(wallA, 1, 'A');
+  paintSanctumWall(wallB, 2, 'B');
+  paintSanctumWall(wallC, 3, 'C');
+  paintSanctumWall(wallD, 4, 'D');
 
-  // Sanctum Floor: inlaid marble/basalt nave mosaic
-  for (let y = 0; y < 64; y++) {
-    for (let x = 0; x < 64; x++) {
-      const border = x < 4 || x > 59 || y < 4 || y > 59;
-      const trim = x === 5 || x === 58 || y === 5 || y === 58;
-      const checker = ((x >> 4) + (y >> 4)) & 1;
-      const grit = (hash2d(x, y, 509) - 0.5) * 10;
-      if (trim) {
-        setTexPx(floor, x, y, tr * 0.7, tg * 0.7, tb * 0.7, 35, 110);
-      } else {
-        const m = border ? 0.24 : checker ? 0.34 : 0.44;
-        setTexPx(floor, x, y, wr * m + grit, wg * m + grit, wb * m + grit, 0, 85);
+  // Wall C: Eternal Sanctum Censer Sconce casting boss chromatic light
+  addTexLightBounce(wallC, 64, 54, 48, fr * 0.55, fg * 0.55, fb * 0.55, 0.82);
+  for (let y = 52; y < 94; y++) {
+    for (let x = 50; x <= 78; x++) {
+      const dx = Math.abs(x - 64);
+      const isBowl = y >= 54 && y <= 65 && dx <= 11 - Math.floor((y - 54) * 0.4);
+      const isStem = y > 65 && y <= 90 && dx <= 3;
+      if (isBowl || isStem) {
+        setTexPx(wallC, x, y, tr * 0.65, tg * 0.65, tb * 0.65, 25, 90);
+      }
+    }
+  }
+  for (let y = 30; y <= 55; y++) {
+    for (let x = 54; x <= 74; x++) {
+      const dx = (x - 64) / 7;
+      const dy = (y - 46) / 14;
+      const d = dx * dx + dy * dy;
+      if (d < 1.0 && y <= 55) {
+        setTexPx(
+          wallC,
+          x,
+          y,
+          d < 0.35 ? 255 : fr,
+          d < 0.35 ? 250 : fg,
+          d < 0.35 ? 235 : fb,
+          d < 0.35 ? 255 : 220,
+          0
+        );
       }
     }
   }
 
-  // Sanctum Ceiling: coffered stone vault
-  for (let y = 0; y < 64; y++) {
-    for (let x = 0; x < 64; x++) {
-      const rib = x < 5 || x > 58 || y < 5 || y > 58;
-      const m = rib ? 0.42 : 0.22;
-      setTexPx(ceil, x, y, wr * m, wg * m, wb * m, 0, 0);
+  // Sanctum Floor: inlaid marble/basalt nave mosaic
+  for (let y = 0; y < TEX_SIZE; y++) {
+    for (let x = 0; x < TEX_SIZE; x++) {
+      const border = x < 8 || x >= 120 || y < 8 || y >= 120;
+      const trim = x === 9 || x === 118 || y === 9 || y === 118;
+      const checker = ((x >> 5) + (y >> 5)) & 1;
+      const fbm = fbmTileNoise(x, y, 6, 509);
+      const vein = Math.abs(fbm - 0.5) < 0.03 ? 28 : 0;
+      if (trim) {
+        setTexPx(floor, x, y, tr * 0.72, tg * 0.72, tb * 0.72, 42, 135);
+      } else {
+        const m = border ? 0.24 : checker ? 0.33 : 0.44;
+        const grit = (fbm - 0.5) * 18;
+        setTexPx(floor, x, y, wr * m + grit + vein, wg * m + grit + vein, wb * m + grit + vein, 0, 120);
+      }
     }
   }
 
-  return { wallA, wallB, wallC, floor, ceil };
+  // Sanctum Ceiling: coffered cathedral vaulting with chromatic corner bosses
+  for (let y = 0; y < TEX_SIZE; y++) {
+    for (let x = 0; x < TEX_SIZE; x++) {
+      const rib = x < 10 || x >= 118 || y < 10 || y >= 118 || Math.abs(x - 64) < 4 || Math.abs(y - 64) < 4;
+      const boss = Math.hypot(x - 64, y - 64) < 9;
+      if (boss) {
+        setTexPx(ceil, x, y, tr * 0.75, tg * 0.75, tb * 0.75, 45, 0);
+      } else {
+        const fbm = fbmTileNoise(x, y, 8, 511);
+        const m = rib ? 0.42 : 0.21;
+        setTexPx(ceil, x, y, wr * m + (fbm - 0.5) * 12, wg * m + (fbm - 0.5) * 12, wb * m + (fbm - 0.5) * 12, 0, 0);
+      }
+    }
+  }
+
+  return { wallA, wallB, wallC, wallD, floor, ceil };
 }
 
 const TEXTURE_CACHE = new Map<string, BiomeTextureSet>();
@@ -913,19 +1308,34 @@ function buildStaticWallLights(layout: DungeonLayout, theme: FpsBiomeTheme): Dyn
   const grid = layout.grid;
   const h = grid.length;
   const w = grid[0]?.length || 0;
-  const isCrypt = theme.biome === 'CRYPT';
   const isSanctum = theme.isBossSanctum || theme.biome === 'SANCTUM';
-  if (!isCrypt && !isSanctum) return lights;
 
-  const [fr, fg, fb] = parseCsvRgb(theme.flameRgb, [248, 194, 112]);
+  let [fr, fg, fb] = parseCsvRgb(theme.flameRgb, [248, 194, 112]);
+  let radius = 3.8;
+  let intensity = 0.72;
+  if (isSanctum) {
+    radius = 4.5;
+    intensity = 0.68;
+  } else if (theme.biome === 'FOREST') {
+    [fr, fg, fb] = [78, 224, 165];
+    radius = 3.4;
+    intensity = 0.54;
+  } else if (theme.biome === 'CEMETERY') {
+    [fr, fg, fb] = [244, 210, 145];
+    radius = 3.6;
+    intensity = 0.58;
+  } else if (theme.biome === 'FLESH') {
+    [fr, fg, fb] = [232, 118, 92];
+    radius = 3.5;
+    intensity = 0.56;
+  }
 
   for (let y = 1; y < h - 1; y++) {
     for (let x = 1; x < w - 1; x++) {
       if (grid[y][x] !== 1) continue;
-      // Matches wallC sconce placement rule
+      // Matches wallC luminous fixture placement rule
       if (((x * 3 + y * 5) & 7) !== 2) continue;
 
-      // Project light slightly into the adjacent open corridor cell
       const dirs: Array<[number, number]> = [
         [0, 1],
         [0, -1],
@@ -942,9 +1352,9 @@ function buildStaticWallLights(layout: DungeonLayout, theme: FpsBiomeTheme): Dyn
             r: fr / 255,
             g: fg / 255,
             b: fb / 255,
-            radius: isSanctum ? 4.4 : 3.7,
-            invRadiusSq: 1 / ((isSanctum ? 4.4 : 3.7) ** 2),
-            intensity: isSanctum ? 0.68 : 0.74,
+            radius,
+            invRadiusSq: 1 / (radius * radius),
+            intensity,
           });
           break;
         }
@@ -990,8 +1400,8 @@ export function renderDungeonFrame({
   spriteCache,
   liteMode = false,
 }: RenderDungeonFrameParams): void {
-  const targetW = liteMode ? 320 : 480;
-  const targetH = liteMode ? 180 : 270;
+  const targetW = liteMode ? 320 : 640;
+  const targetH = liteMode ? 180 : 360;
   if (state.bufW !== targetW || state.bufH !== targetH) {
     state.bufW = targetW;
     state.bufH = targetH;
@@ -1020,34 +1430,15 @@ export function renderDungeonFrame({
     state.prevAngle = cam.angle;
   }
 
-  // Smooth camera motion + turn banking roll
-  const targetX = pos.x + 0.5;
-  const targetY = pos.y + 0.5;
-  const angleDiff = normalizeAngleDiff(dirAngle, cam.angle);
-
-  const posLerp =
-    Math.abs(angleDiff) > 0.12
-      ? 1 - Math.pow(0.000001, dt)
-      : 1 - Math.pow(0.00006, dt);
-  const rotLerp = 1 - Math.pow(0.00003, dt);
-
-  const prevX = cam.x;
-  const prevY = cam.y;
-  cam.x += (targetX - cam.x) * posLerp;
-  cam.y += (targetY - cam.y) * posLerp;
-  cam.angle += angleDiff * rotLerp;
-
-  // Pad camera cleanly against walls AND solid scenery monuments
-  const pad = 0.36;
-  const cellX = pos.x;
-  const cellY = pos.y;
-  const isBlocked = (gx: number, gy: number) =>
-    grid[gy]?.[gx] === 1 || solidScenery.has(`${gx},${gy}`);
-
-  if (isBlocked(cellX - 1, cellY) && cam.x < cellX + pad) cam.x = cellX + pad;
-  if (isBlocked(cellX + 1, cellY) && cam.x > cellX + 1 - pad) cam.x = cellX + 1 - pad;
-  if (isBlocked(cellX, cellY - 1) && cam.y < cellY + pad) cam.y = cellY + pad;
-  if (isBlocked(cellX, cellY + 1) && cam.y > cellY + 1 - pad) cam.y = cellY + 1 - pad;
+  // Ensure continuous camera state is finite (fallback only if uninitialized)
+  if (!Number.isFinite(cam.x) || !Number.isFinite(cam.y)) {
+    cam.x = pos.x + 0.5;
+    cam.y = pos.y + 0.5;
+  }
+  if (!Number.isFinite(cam.angle)) {
+    cam.angle = dirAngle;
+  }
+  const pitch = Math.max(-0.36, Math.min(0.36, Number.isFinite(cam.pitch) ? cam.pitch : 0));
 
   cam.stepBob *= Math.pow(0.0004, dt);
   if (cam.stepBob < 0.004) cam.stepBob = 0;
@@ -1055,20 +1446,23 @@ export function renderDungeonFrame({
   cam.bumpOffset *= Math.pow(0.0008, dt);
   if (cam.bumpOffset < 0.004) cam.bumpOffset = 0;
 
-  // Weighted camera bank & lantern inertia
-  const moveDelta = Math.hypot(cam.x - prevX, cam.y - prevY);
-  state.swayPhase += moveDelta * 6.5 + dt * 1.1;
+  // Weighted camera bank & lantern inertia driven by true 60 FPS continuous velocity
+  const speedNorm = cam.moveSpeedNorm ?? 0;
+  state.swayPhase += speedNorm * dt * 6.2 + dt * 0.95;
 
   const angleDelta = normalizeAngleDiff(cam.angle, state.prevAngle);
   state.prevAngle = cam.angle;
   const angleVel = angleDelta / dt;
-  const targetRoll = Math.max(-0.024, Math.min(0.024, -angleVel * 0.0075));
-  state.roll += (targetRoll - state.roll) * (1 - Math.pow(0.0002, dt));
+  const strafeTilt = cam.strafeTilt ?? 0;
+  const targetRoll = Math.max(-0.026, Math.min(0.026, -angleVel * 0.0055 + strafeTilt));
+  state.roll += (targetRoll - state.roll) * (1 - Math.pow(0.00015, dt));
 
-  const targetLagX = Math.max(-28, Math.min(28, -angleVel * 7.5));
-  const targetLagY = Math.sin(cam.stepBob * Math.PI) * 14;
-  state.lanternLagX += (targetLagX - state.lanternLagX) * (1 - Math.pow(0.0008, dt));
-  state.lanternLagY += (targetLagY - state.lanternLagY) * (1 - Math.pow(0.0005, dt));
+  const targetLagX = Math.max(-32, Math.min(32, -angleVel * 7.2 - strafeTilt * 420));
+  const targetLagY =
+    (cam.bobOffsetY !== undefined ? cam.bobOffsetY * 1.15 : Math.sin(cam.stepBob * Math.PI) * 14) +
+    pitch * 26;
+  state.lanternLagX += (targetLagX - state.lanternLagX) * (1 - Math.pow(0.0006, dt));
+  state.lanternLagY += (targetLagY - state.lanternLagY) * (1 - Math.pow(0.0004, dt));
 
   // Cemetery periodic sheet lightning
   if (theme.biome === 'CEMETERY') {
@@ -1083,8 +1477,12 @@ export function renderDungeonFrame({
     state.lightningAlpha = 0;
   }
 
-  const bobYFull = Math.sin(cam.stepBob * Math.PI) * 9.5 + Math.sin(state.swayPhase * 0.9) * 1.1;
+  const bobYFull =
+    (cam.bobOffsetY !== undefined ? cam.bobOffsetY : Math.sin(cam.stepBob * Math.PI) * 9.5) +
+    Math.sin(state.swayPhase * 0.9) * 1.1;
   const bobYBuf = (bobYFull / 720) * BUF_H;
+  const pitchBuf = pitch * BUF_H;
+  const pitchFull = pitch * 720;
   const bumpImpulse = Math.sin(cam.bumpOffset * Math.PI) * 0.14 * cam.bumpOffset;
   const camX = cam.x + cam.bumpDirX * bumpImpulse;
   const camY = cam.y + cam.bumpDirY * bumpImpulse;
@@ -1095,7 +1493,7 @@ export function renderDungeonFrame({
   const planeX = -dirY * FOV_SCALE;
   const planeY = dirX * FOV_SCALE;
 
-  const halfHBuf = BUF_H * 0.5 + bobYBuf;
+  const halfHBuf = BUF_H * 0.5 + bobYBuf + pitchBuf;
   const horizonRow = Math.max(0, Math.min(BUF_H, Math.floor(halfHBuf)));
   const posZ = 0.5 * BUF_H;
 
@@ -1105,7 +1503,7 @@ export function renderDungeonFrame({
   const mapH = grid.length;
   const mapW = grid[0].length;
 
-  // Assemble active nearby point lights (capped to closest 9 for blistering speed)
+  // Assemble active nearby point lights
   const flicker = 1 + Math.sin(t * 7.3) * 0.045 + Math.sin(t * 17.7) * 0.025;
   const allLights: DynamicLight[] = [];
 
@@ -1158,7 +1556,7 @@ export function renderDungeonFrame({
     });
   }
 
-  // Keep closest 8 lights
+  // Keep closest 8 lights (4 in liteMode)
   allLights.sort(
     (a, b) =>
       (a.x - camX) ** 2 + (a.y - camY) ** 2 - ((b.x - camX) ** 2 + (b.y - camY) ** 2)
@@ -1242,6 +1640,7 @@ export function renderDungeonFrame({
     const { skySinA, skyCosA, skySinB, skyCosB, skyRidge, skyStars } = state;
     const tCloudA = t * 0.08;
     const tCloudB = -t * 0.05;
+    const ridgeScale = BUF_H / 270;
     for (let x = 0; x < BUF_W; x++) {
       const az = camAngle + (x * invBufW - 0.5) * 1.35;
       const a1 = az * 4.5 + tCloudA;
@@ -1251,25 +1650,28 @@ export function renderDungeonFrame({
       skySinB[x] = Math.sin(a2);
       skyCosB[x] = Math.cos(a2);
       skyRidge[x] =
-        (8 +
+        ((8 +
           Math.sin(az * 14) * 4 +
           Math.sin(az * 37) * 3 +
-          (Math.sin(az * 7) > 0.82 ? 12 : 0)) |
+          (Math.sin(az * 7) > 0.82 ? 12 : 0)) *
+          ridgeScale) |
         0;
     }
 
     for (let y = 0; y < horizonRow; y++) {
-      const gradT = horizonRow > 0 ? y / horizonRow : 0;
+      const skyElev = (horizonRow - y) / Math.max(1, BUF_H * 0.54);
+      const gradT = Math.max(0, Math.min(1, 1 - skyElev));
       const baseR = ctR + (cbR - ctR) * gradT + flashBoost * (1 - gradT * 0.4);
       const baseG = ctG + (cbG - ctG) * gradT + flashBoost * (1 - gradT * 0.35);
       const baseB = ctB + (cbB - ctB) * gradT + flashBoost * 1.15;
       const rowOff = y * BUF_W;
       const bayerRow = (y & 3) * 4;
-      const allowCloud = y > 12 && y < horizonRow - 12;
-      const sinY1 = Math.sin(y * 0.045);
-      const cosY1 = Math.cos(y * 0.045);
-      const sinY2 = Math.sin(y * 0.09);
-      const cosY2 = Math.cos(y * 0.09);
+      const allowCloud = y < horizonRow - 14;
+      const wy = y - halfHBuf;
+      const sinY1 = Math.sin(wy * 0.036);
+      const cosY1 = Math.cos(wy * 0.036);
+      const sinY2 = Math.sin(wy * 0.072);
+      const cosY2 = Math.cos(wy * 0.072);
 
       for (let x = 0; x < BUF_W; x++) {
         if (y >= horizonRow - skyRidge[x]) {
@@ -1292,27 +1694,27 @@ export function renderDungeonFrame({
       }
     }
 
-    // Fast projected starfield (68 stars instead of per-pixel hashing)
+    // Fast projected starfield anchored to pitch-shifted world horizon
     for (let s = 0; s < skyStars.length; s++) {
       const st = skyStars[s];
       const diff = normalizeAngleDiff(st.az, camAngle);
       if (Math.abs(diff) > 0.68) continue;
       const sx = Math.floor((diff / 1.35 + 0.5) * BUF_W);
-      const sy = Math.floor(st.yNorm * horizonRow);
+      const sy = Math.floor(halfHBuf - (0.08 + st.yNorm * 1.25) * (BUF_H * 0.5));
       if (sx >= 0 && sx < BUF_W && sy >= 0 && sy < horizonRow - skyRidge[sx]) {
         u32[sy * BUF_W + sx] = packRgba(st.bright - 10, st.bright, Math.min(255, st.bright + 18));
       }
     }
 
-    // Pixel-dithered directional pale moon with craters & halo
+    // Directional pale moon with craters & halo (scales cleanly with buffer & pitch)
     const moonWorldAngle = -Math.PI * 0.38;
     const moonDiff = normalizeAngleDiff(moonWorldAngle, camAngle);
     const halfFovRad = Math.atan(FOV_SCALE);
     if (Math.abs(moonDiff) < halfFovRad * 1.45) {
       const moonCx = BUF_W * 0.5 + (Math.tan(moonDiff) / FOV_SCALE) * (BUF_W * 0.5);
-      const moonCy = halfHBuf * 0.31;
-      const haloR = 54;
-      const moonR = 11;
+      const moonCy = halfHBuf - BUF_H * 0.34;
+      const haloR = (54 * BUF_H) / 270;
+      const moonR = (11 * BUF_H) / 270;
       const minX = Math.max(0, Math.floor(moonCx - haloR));
       const maxX = Math.min(BUF_W - 1, Math.ceil(moonCx + haloR));
       const minY = Math.max(0, Math.floor(moonCy - haloR));
@@ -1352,7 +1754,7 @@ export function renderDungeonFrame({
       }
     }
   } else {
-    // Perspective Ceilingcasting for enclosed biomes (dynamically matches wallHeightScale)
+    // Perspective Ceilingcasting for enclosed biomes (dynamically matches wallHeightScale & pitch)
     const ceilTex = texSet.ceil;
     const ceilHeightAboveEye = Math.max(0.25, theme.wallHeightScale - 0.5);
     const ceilPosZ = ceilHeightAboveEye * BUF_H;
@@ -1381,7 +1783,7 @@ export function renderDungeonFrame({
       for (let x = 0; x < BUF_W; x++) {
         const tx = ((cx * TEX_SIZE) | 0) & TEX_MASK;
         const ty = ((cy * TEX_SIZE) | 0) & TEX_MASK;
-        const tidx = (ty << 6) | tx;
+        const tidx = (ty << 7) | tx;
 
         if ((x & 3) === 0) {
           lr = baseLr;
@@ -1449,7 +1851,7 @@ export function renderDungeonFrame({
       const ripple = isFlesh ? fastSin(t * 2.2 + fx * 3.1 + fy * 2.7) * 0.025 : 0;
       const tx = (((fx + ripple) * TEX_SIZE) | 0) & TEX_MASK;
       const ty = (((fy - ripple) * TEX_SIZE) | 0) & TEX_MASK;
-      const tidx = (ty << 6) | tx;
+      const tidx = (ty << 7) | tx;
 
       if ((x & 3) === 0) {
         lr = baseLr;
@@ -1601,24 +2003,22 @@ export function renderDungeonFrame({
       const worldHitX = camX + rayDirX * perpWallDist;
       const worldHitY = camY + rayDirY * perpWallDist;
 
-      // Select wall texture variant deterministically per tile
+      // Select wall texture variant deterministically per tile (wallC locked to tileCode===2 lights)
       const tileCode = (hitX * 3 + hitY * 5) & 7;
+      const varHash = (((hitX * 73856093) ^ (hitY * 19349663)) >>> 8) & 7;
       let wallTex = texSet.wallA;
       let isWatcherWall = false;
       let isCryptOssuary = false;
-      if (theme.biome === 'CRYPT') {
-        if (tileCode === 2) wallTex = texSet.wallC; // Torch sconce wall
-        else if ((hitX + hitY) % 2 === 0) {
-          wallTex = texSet.wallB; // Ossuary skull niche
-          isCryptOssuary = true;
-        }
-      } else if (theme.biome === 'FOREST') {
-        wallTex = (hitX + hitY) % 3 === 0 ? texSet.wallB : texSet.wallA;
-      } else if (theme.biome === 'FLESH') {
-        isWatcherWall = (hitX + hitY) % 2 === 1;
-        wallTex = isWatcherWall ? texSet.wallB : texSet.wallA;
-      } else if (theme.isBossSanctum) {
-        wallTex = (hitX + hitY) % 2 === 0 ? texSet.wallB : texSet.wallA;
+      if (tileCode === 2) {
+        wallTex = texSet.wallC;
+      } else if (varHash <= 2) {
+        wallTex = texSet.wallB;
+        isCryptOssuary = theme.biome === 'CRYPT';
+        isWatcherWall = theme.biome === 'FLESH';
+      } else if (varHash === 3 || varHash === 4) {
+        wallTex = texSet.wallD;
+      } else {
+        wallTex = texSet.wallA;
       }
 
       // Evaluate column lighting (directional side shade + corner AO + lantern + point lights)
@@ -1707,10 +2107,10 @@ export function renderDungeonFrame({
 
         // Organic sinew UV ripple on Flesh walls
         const texX = isFlesh
-          ? (baseTexX + Math.round(fastSin(t * 2.5 + vClamped * 9 + hitX) * 1.6)) & TEX_MASK
+          ? (baseTexX + Math.round(fastSin(t * 2.5 + vClamped * 9 + hitX) * 2.4)) & TEX_MASK
           : baseTexX;
         const texY = ((vClamped * TEX_SIZE) | 0) & TEX_MASK;
-        const tidx = (texY << 6) | texX;
+        const tidx = (texY << 7) | texX;
 
         // Floor/ceiling crevice AO for grounded architectural weight
         let vertAo = 1.0;
@@ -1722,11 +2122,12 @@ export function renderDungeonFrame({
         let pb = wallTex.b[tidx];
         let em = wallTex.emissive[tidx] * (1 / 255);
 
-        // Animate Crypt torch flame flicker
-        if (em > 0.5 && theme.biome === 'CRYPT') {
-          const fWave = 0.86 + 0.14 * fastSin(t * 14 + hitX * 2 + y * 0.4);
+        // Animate emissive fixture flicker across sconces, lamps, mushrooms & censers
+        if (em > 0.45) {
+          const fWave = 0.86 + 0.14 * fastSin(t * 11 + hitX * 2.1 + hitY * 1.7 + vClamped * 6);
           pr = Math.min(255, pr * fWave);
           pg = Math.min(255, pg * fWave);
+          pb = Math.min(255, pb * (theme.biome === 'FOREST' || theme.biome === 'SANCTUM' ? fWave : 1));
         }
 
         // Subtle secret ossuary eye glimmer (vanishes when close)
@@ -1826,17 +2227,17 @@ export function renderDungeonFrame({
   // ==========================================================================
   const W = 1280;
   const H = 720;
-  const halfH = H * 0.5 + bobYFull;
+  const halfH = H * 0.5 + bobYFull + pitchFull;
   const stripW = W / BUF_W;
 
   ctx.save();
   ctx.fillStyle = theme.voidColor;
   ctx.fillRect(0, 0, W, H);
 
-  // Apply subtle camera turn roll with overscan so frame edges stay full
+  // Apply subtle camera turn/strafe roll with overscan so frame edges stay full
   ctx.translate(W * 0.5, H * 0.5);
   ctx.rotate(state.roll);
-  ctx.scale(1.032, 1.032);
+  ctx.scale(1.055, 1.055);
   ctx.translate(-W * 0.5, -H * 0.5);
 
   ctx.imageSmoothingEnabled = false;
@@ -2151,7 +2552,7 @@ export function renderDungeonFrame({
           ctx.fill();
 
           // Ribcage serrations along the bone spire
-          ctx.strokeStyle = 'rgba(28, 25, 23, 0.65)';
+          ctx.strokeStyle = 'rgba(28, 25, 23, 0.72)';
           ctx.lineWidth = Math.max(1, 1.8 / transformY);
           for (let k = 1; k <= 4; k++) {
             const ry = floorY - bh * (k * 0.17);
@@ -2161,9 +2562,22 @@ export function renderDungeonFrame({
             ctx.lineTo(screenX + rw, ry);
             ctx.stroke();
           }
+
+          // Crown skull sentinel atop spire
+          const skR = bw * 0.2;
+          const skY = floorY - bh * 0.68;
+          ctx.fillStyle = '#e7e5e4';
+          ctx.beginPath();
+          ctx.arc(screenX, skY, skR, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#1c1917';
+          ctx.beginPath();
+          ctx.arc(screenX - skR * 0.36, skY - skR * 0.1, skR * 0.22, 0, Math.PI * 2);
+          ctx.arc(screenX + skR * 0.36, skY - skR * 0.1, skR * 0.22, 0, Math.PI * 2);
+          ctx.fill();
         } else {
-          // Carved Fluted Stone Pillar with plinth, vertical flutes & capital
-          const pw = spriteSize * 0.28;
+          // Carved Fluted Stone Pillar with stepped plinth, metallic binding ring & Gothic capital
+          const pw = spriteSize * 0.30;
           const ph = spriteSize * 0.98;
           const px = screenX - pw * 0.5;
           const py = floorY - ph;
@@ -2182,10 +2596,19 @@ export function renderDungeonFrame({
           ctx.fillRect(px + pw * 0.46, py + ph * 0.14, pw * 0.08, ph * 0.72);
           ctx.fillRect(px + pw * 0.64, py + ph * 0.14, pw * 0.08, ph * 0.72);
 
-          // Capital & Base Plinth
+          // Mid-shaft bronze binding band
+          ctx.fillStyle = '#292320';
+          ctx.fillRect(px + pw * 0.06, py + ph * 0.46, pw * 0.88, ph * 0.05);
+          ctx.strokeStyle = theme.trimHex;
+          ctx.lineWidth = Math.max(1, 1.3 / transformY);
+          ctx.strokeRect(px + pw * 0.06, py + ph * 0.46, pw * 0.88, ph * 0.05);
+
+          // Capital & Stepped Base Plinth
           ctx.fillStyle = '#47433f';
           ctx.fillRect(px - pw * 0.06, py, pw * 1.12, ph * 0.1);
           ctx.fillRect(px - pw * 0.08, floorY - ph * 0.1, pw * 1.16, ph * 0.1);
+          ctx.fillStyle = '#24211f';
+          ctx.fillRect(px - pw * 0.14, floorY - ph * 0.045, pw * 1.28, ph * 0.045);
           ctx.strokeStyle = theme.accentSoft;
           ctx.lineWidth = Math.max(1, 1.6 / transformY);
           ctx.strokeRect(px - pw * 0.06, py, pw * 1.12, ph * 0.1);
@@ -2214,11 +2637,11 @@ export function renderDungeonFrame({
         ctx.strokeStyle = isWayfinder ? 'rgba(56, 189, 248, 0.55)' : 'rgba(251, 191, 36, 0.55)';
         ctx.lineWidth = Math.max(1, 2 / transformY);
         ctx.beginPath();
-        ctx.ellipse(screenX, floorY, sw * 0.66, Math.max(2, sw * 0.16), 0, 0, Math.PI * 2);
+        ctx.ellipse(screenX, floorY, sw * 0.68, Math.max(2, sw * 0.16), 0, 0, Math.PI * 2);
         ctx.stroke();
       }
 
-      // Stepped stone altar pedestal & basin
+      // Stepped stone altar pedestal & brazier basin with iron handles
       const pedGrad = ctx.createLinearGradient(sx, sy, sx + sw, sy);
       pedGrad.addColorStop(0, '#44403c');
       pedGrad.addColorStop(0.45, '#1f1b1a');
@@ -2226,8 +2649,9 @@ export function renderDungeonFrame({
       ctx.fillStyle = pedGrad;
       ctx.fillRect(sx + sw * 0.1, floorY - sh * 0.14, sw * 0.8, sh * 0.14);
       ctx.fillRect(sx + sw * 0.22, sy + sh * 0.36, sw * 0.56, sh * 0.5);
-      ctx.fillRect(sx + sw * 0.08, sy + sh * 0.26, sw * 0.84, sh * 0.12);
+      ctx.fillRect(sx + sw * 0.06, sy + sh * 0.26, sw * 0.88, sh * 0.12);
 
+      // Etched sigil groove on pedestal center
       ctx.strokeStyle = isSpent
         ? '#57534e'
         : isWayfinder
@@ -2235,9 +2659,16 @@ export function renderDungeonFrame({
           : '#fbbf24';
       ctx.lineWidth = Math.max(1.2, 2.2 / transformY);
       ctx.strokeRect(sx + sw * 0.22, sy + sh * 0.36, sw * 0.56, sh * 0.5);
+      ctx.beginPath();
+      ctx.moveTo(screenX, sy + sh * 0.44);
+      ctx.lineTo(screenX + sw * 0.14, sy + sh * 0.61);
+      ctx.lineTo(screenX, sy + sh * 0.78);
+      ctx.lineTo(screenX - sw * 0.14, sy + sh * 0.61);
+      ctx.closePath();
+      ctx.stroke();
 
       if (!isSpent) {
-        // Layered animated ritual flame + radial halo
+        // Layered animated ritual flame + radial halo + rising embers
         const flameFlicker = 0.88 + 0.16 * Math.sin(t * 11 + item.x * 3);
         const flameR = sw * 0.42 * flameFlicker;
         const fx = screenX;
@@ -2269,23 +2700,41 @@ export function renderDungeonFrame({
         );
         ctx.closePath();
         ctx.fill();
+
+        // Rising altar embers
+        ctx.fillStyle = isWayfinder ? '#bae6fd' : '#fde047';
+        for (let emIdx = 0; emIdx < 4; emIdx++) {
+          const ep = (t * 0.75 + emIdx * 0.25 + item.x) % 1;
+          const ex = fx + Math.sin(t * 4 + emIdx * 2.1) * sw * 0.22;
+          const ey = fy - ep * sh * 0.42;
+          const esz = Math.max(1.5, spriteSize * 0.015);
+          ctx.globalAlpha = (1 - ep) * 0.85 * distFade;
+          ctx.fillRect(ex - esz * 0.5, ey - esz * 0.5, esz, esz);
+        }
       }
       ctx.restore();
     } else if (item.kind === 'EXIT') {
-      const archW = spriteSize * 0.68;
-      const archH = spriteSize * 0.90;
+      const archW = spriteSize * 0.70;
+      const archH = spriteSize * 0.92;
       const ax = screenX - archW * 0.5;
       const ay = floorY - archH;
 
       ctx.save();
       // Floor light spill ahead of portal
-      const spill = ctx.createRadialGradient(screenX, floorY, 2, screenX, floorY, archW * 0.85);
-      spill.addColorStop(0, `rgba(${theme.portalGlowRgb}, ${(0.42 * distFade).toFixed(2)})`);
+      const spill = ctx.createRadialGradient(screenX, floorY, 2, screenX, floorY, archW * 0.92);
+      spill.addColorStop(0, `rgba(${theme.portalGlowRgb}, ${(0.48 * distFade).toFixed(2)})`);
       spill.addColorStop(1, `rgba(${theme.portalGlowRgb}, 0)`);
       ctx.fillStyle = spill;
       ctx.beginPath();
-      ctx.ellipse(screenX, floorY, archW * 0.85, Math.max(4, archW * 0.18), 0, 0, Math.PI * 2);
+      ctx.ellipse(screenX, floorY, archW * 0.92, Math.max(4, archW * 0.2), 0, 0, Math.PI * 2);
       ctx.fill();
+
+      // Stepped threshold stone dais
+      ctx.fillStyle = '#1b181c';
+      ctx.fillRect(ax - archW * 0.09, floorY - archH * 0.05, archW * 1.18, archH * 0.05);
+      ctx.strokeStyle = theme.trimHex;
+      ctx.lineWidth = Math.max(1, 1.5 / transformY);
+      ctx.strokeRect(ax - archW * 0.09, floorY - archH * 0.05, archW * 1.18, archH * 0.05);
 
       // Monumental carved stone archway frame
       ctx.fillStyle = '#141215';
@@ -2298,7 +2747,7 @@ export function renderDungeonFrame({
       ctx.fill();
 
       ctx.strokeStyle = theme.portalStroke;
-      ctx.lineWidth = Math.max(1.8, 3.4 / transformY);
+      ctx.lineWidth = Math.max(1.8, 3.6 / transformY);
       ctx.stroke();
 
       // Swirling occult portal vortex core
@@ -2317,8 +2766,8 @@ export function renderDungeonFrame({
       );
       vortex.addColorStop(0, '#ffffff');
       vortex.addColorStop(0.32, theme.portalCore);
-      vortex.addColorStop(0.75, `rgba(${theme.portalGlowRgb}, 0.26)`);
-      vortex.addColorStop(1, 'rgba(6, 5, 8, 0.92)');
+      vortex.addColorStop(0.75, `rgba(${theme.portalGlowRgb}, 0.28)`);
+      vortex.addColorStop(1, 'rgba(6, 5, 8, 0.94)');
 
       ctx.fillStyle = vortex;
       ctx.beginPath();
@@ -2329,8 +2778,18 @@ export function renderDungeonFrame({
       ctx.closePath();
       ctx.fill();
 
+      // Rotating segmented rune halo inside portal core
+      ctx.strokeStyle = `rgba(255, 250, 235, ${(0.42 * distFade).toFixed(2)})`;
+      ctx.lineWidth = Math.max(1, 2 / transformY);
+      ctx.setLineDash([innerW * 0.16, innerW * 0.1]);
+      ctx.lineDashOffset = -t * 24;
+      ctx.beginPath();
+      ctx.ellipse(screenX, iy + innerH * 0.46, innerW * 0.28, innerH * 0.22, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
       // Pulsing geometric keystone diamond at arch crown
-      const ks = Math.max(3, archW * 0.085);
+      const ks = Math.max(3, archW * 0.088);
       ctx.fillStyle = theme.trimHex;
       ctx.beginPath();
       ctx.moveTo(screenX, ay + archH * 0.02 - ks);
@@ -2342,12 +2801,12 @@ export function renderDungeonFrame({
 
       // Orbiting sparks inside the doorway
       ctx.fillStyle = '#ffffff';
-      for (let k = 0; k < 5; k++) {
-        const ang = t * 2.2 + k * 1.25;
-        const sx2 = screenX + Math.cos(ang) * innerW * 0.28;
+      for (let k = 0; k < 6; k++) {
+        const ang = t * 2.2 + k * 1.05;
+        const sx2 = screenX + Math.cos(ang) * innerW * 0.3;
         const sy2 = iy + innerH * 0.52 + Math.sin(ang * 1.4) * innerH * 0.26;
-        const sz = Math.max(1.5, spriteSize * 0.014);
-        ctx.globalAlpha = 0.78 * distFade;
+        const sz = Math.max(1.5, spriteSize * 0.015);
+        ctx.globalAlpha = 0.8 * distFade;
         ctx.fillRect(sx2 - sz * 0.5, sy2 - sz * 0.5, sz, sz);
       }
       ctx.restore();
@@ -2472,53 +2931,56 @@ export function renderDungeonFrame({
   ctx.restore();
 
   // ==========================================================================
-  // PASS 4B: DIEGETIC FOREGROUND WROUGHT-IRON LANTERN (Clear of Lore & D-Pad)
+  // PASS 4B: DIEGETIC FOREGROUND WROUGHT-IRON RELIQUARY LANTERN
   // ==========================================================================
   {
-    // Positioned at lower right-center (x ≈ 915 on 1280x720) — safely between lore panel and D-pad
-    const baseX = 918 + state.lanternLagX + Math.sin(state.swayPhase * 0.85) * 4.5;
+    const baseX =
+      (cam.isTouch ? 945 : 1090) +
+      state.lanternLagX +
+      Math.sin(state.swayPhase * 0.85) * 4.5;
     const baseY = 674 + state.lanternLagY + Math.abs(Math.cos(state.swayPhase * 0.85)) * 5.5;
-    const swingAngle = (state.lanternLagX * 0.0045) + Math.sin(state.swayPhase * 0.85) * 0.025;
+    const swingAngle = state.lanternLagX * 0.0045 + Math.sin(state.swayPhase * 0.85) * 0.025;
 
     ctx.save();
     ctx.translate(baseX, baseY);
     ctx.rotate(swingAngle);
 
-    // Subtle warm lantern atmospheric bloom
-    const glowR = 148 * flicker;
+    // Warm atmospheric bloom
+    const glowR = 160 * flicker;
     const bloom = ctx.createRadialGradient(0, -24, 6, 0, -24, glowR);
-    bloom.addColorStop(0, `rgba(${theme.flameRgb}, 0.24)`);
-    bloom.addColorStop(0.45, `rgba(${theme.flameRgb}, 0.08)`);
+    bloom.addColorStop(0, `rgba(${theme.flameRgb}, 0.26)`);
+    bloom.addColorStop(0.45, `rgba(${theme.flameRgb}, 0.09)`);
     bloom.addColorStop(1, `rgba(${theme.flameRgb}, 0)`);
     ctx.fillStyle = bloom;
     ctx.beginPath();
     ctx.arc(0, -24, glowR, 0, Math.PI * 2);
     ctx.fill();
 
-    // Wrought-iron top handle & dome cap
+    // Heavy iron suspension ring & finial spire
     ctx.strokeStyle = '#181514';
     ctx.lineWidth = 4;
     ctx.beginPath();
-    ctx.arc(0, -76, 14, Math.PI, Math.PI * 2);
+    ctx.arc(0, -82, 13, Math.PI * 0.85, Math.PI * 2.15);
     ctx.stroke();
 
-    ctx.fillStyle = '#1c1817';
+    ctx.fillStyle = '#191514';
     ctx.beginPath();
-    ctx.moveTo(-26, -54);
-    ctx.lineTo(-14, -70);
-    ctx.lineTo(14, -70);
-    ctx.lineTo(26, -54);
+    ctx.moveTo(-27, -54);
+    ctx.lineTo(-15, -71);
+    ctx.lineTo(0, -79);
+    ctx.lineTo(15, -71);
+    ctx.lineTo(27, -54);
     ctx.closePath();
     ctx.fill();
-    ctx.strokeStyle = '#3f3834';
+    ctx.strokeStyle = '#473e38';
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    // Warm glass chamber
-    const glassGrad = ctx.createRadialGradient(0, -24, 3, 0, -24, 34);
-    glassGrad.addColorStop(0, 'rgba(255, 250, 224, 0.94)');
-    glassGrad.addColorStop(0.42, `rgba(${theme.flameRgb}, 0.68)`);
-    glassGrad.addColorStop(1, 'rgba(28, 16, 12, 0.85)');
+    // Warm etched glass chamber
+    const glassGrad = ctx.createRadialGradient(0, -24, 3, 0, -24, 36);
+    glassGrad.addColorStop(0, 'rgba(255, 251, 232, 0.96)');
+    glassGrad.addColorStop(0.42, `rgba(${theme.flameRgb}, 0.70)`);
+    glassGrad.addColorStop(1, 'rgba(24, 14, 12, 0.88)');
     ctx.fillStyle = glassGrad;
     ctx.beginPath();
     ctx.moveTo(-21, -52);
@@ -2528,16 +2990,26 @@ export function renderDungeonFrame({
     ctx.closePath();
     ctx.fill();
 
-    // Inner flickering candle flame
-    const fH = 18 * flicker;
+    // Subtle diagonal glass reflection highlight
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.beginPath();
+    ctx.moveTo(-15, -48);
+    ctx.lineTo(-8, -48);
+    ctx.lineTo(-10, 6);
+    ctx.lineTo(-14, 6);
+    ctx.closePath();
+    ctx.fill();
+
+    // Inner flickering tallow candle flame
+    const fH = 19 * flicker;
     ctx.fillStyle = '#fffbeb';
     ctx.beginPath();
     ctx.moveTo(-5, -10);
-    ctx.quadraticCurveTo(Math.sin(t * 15) * 2.5, -12 - fH, 5, -10);
+    ctx.quadraticCurveTo(Math.sin(t * 15) * 2.6, -12 - fH, 5, -10);
     ctx.quadraticCurveTo(0, -4, -5, -10);
     ctx.fill();
 
-    // Iron vertical cage bars & bottom base
+    // Iron vertical cage bars, transom ring & base pedestal
     ctx.strokeStyle = '#171413';
     ctx.lineWidth = 3.5;
     ctx.beginPath();
@@ -2547,6 +3019,8 @@ export function renderDungeonFrame({
     ctx.lineTo(17, 10);
     ctx.moveTo(0, -52);
     ctx.lineTo(0, 10);
+    ctx.moveTo(-19, -22);
+    ctx.lineTo(19, -22);
     ctx.stroke();
 
     ctx.fillStyle = '#141110';

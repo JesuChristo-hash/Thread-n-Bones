@@ -53,49 +53,61 @@ export function getBiomeForAct(act: number): DungeonBiome {
   return 'CRYPT';
 }
 
-// Default 12x12 Dev Menu sandbox layout
+// Default 16x16 Multi-Room Subterranean Reliquary (Sandbox)
+// Features a 3x3 entry vestibule, a 6x5 pillared grand hall, 2-wide stone galleries,
+// western brazier chapel, eastern sarcophagus gallery, a 1-wide hidden bypass, and a 3x3 Exit Sanctum.
 export const SANDBOX_DUNGEON: DungeonLayout = {
   id: 'sandbox',
-  title: '1-Bit Corridor Prototype',
-  subtitle: 'Dev Sandbox Labyrinth',
+  title: 'The Subterranean Reliquary',
+  subtitle: 'Threshold Exploration Chamber',
   mode: 'SANDBOX',
   biome: 'CRYPT',
   act: 1,
   grid: [
-    [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
-    [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1],
-    [1, 0, 1, 1, 0, 1, 0, 1, 1, 1, 0, 1],
-    [1, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 1],
-    [1, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 1],
-    [1, 1, 1, 0, 1, 0, 0, 0, 0, 1, 0, 1],
-    [1, 0, 0, 0, 0, 0, 1, 1, 0, 1, 0, 1],
-    [1, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1],
-    [1, 0, 0, 0, 1, 0, 1, 1, 1, 1, 0, 1],
-    [1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1],
-    [1, 0, 0, 0, 1, 1, 0, 1, 0, 0, 0, 1],
-    [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+    [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+    [1, 1, 1, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1],
+    [1, 1, 1, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1],
+    [1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1],
+    [1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 1, 0, 0, 0, 1],
+    [1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 1, 0, 0, 0, 1],
+    [1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1],
+    [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+    [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+    [1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1],
+    [1, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 1, 0, 1, 1],
+    [1, 1, 0, 0, 1, 0, 0, 1, 1, 1, 1, 1, 1, 0, 1, 1],
+    [1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 1, 1],
+    [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1],
+    [1, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+    [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
   ],
-  start: { x: 1, y: 10, dir: 0 },
-  exit: { x: 10, y: 1, label: 'EXIT THRESHOLD' },
+  start: { x: 2, y: 13, dir: 0 },
+  exit: { x: 7, y: 1, label: 'EXIT THRESHOLD' },
   inscriptions: [
-    { x: 3, y: 9, text: 'APPROACH APPARITIONS TO TRADE VESSELS, OR COMMUNE AT SHRINES.' },
+    { x: 2, y: 11, text: 'APPROACH APPARITIONS TO TRADE VESSELS, OR COMMUNE AT THE BRAZIER AND ALTAR.' },
+    { x: 7, y: 8, text: 'PILLARS FRAME THE CENTRAL RELIQUARY; CARVED SEAL ARCHES OPEN NORTHWARD.' },
+    { x: 7, y: 4, text: 'THE THRESHOLD GUARDIAN STIRS BESIDE THE NORTHERN PORTAL.' },
   ],
   entitySlots: [
-    { x: 1, y: 6 },
-    { x: 5, y: 3 },
-    { x: 8, y: 7 },
-    { x: 9, y: 2, featured: true },
+    { x: 1, y: 9 },
+    { x: 14, y: 5 },
+    { x: 10, y: 13 },
+    { x: 8, y: 2, featured: true },
   ],
   shrines: [
-    { id: 'sb-brazier', x: 2, y: 9, kind: 'WAYFINDER_BRAZIER' },
-    { id: 'sb-altar', x: 6, y: 5, kind: 'BONE_ALTAR' },
+    { id: 'sb-brazier', x: 1, y: 6, kind: 'WAYFINDER_BRAZIER' },
+    { id: 'sb-altar', x: 13, y: 4, kind: 'BONE_ALTAR' },
   ],
   scenery: [
-    { x: 9, y: 1, kind: 'SARCOPHAGUS' },
+    { x: 6, y: 7, kind: 'PILLAR' },
+    { x: 9, y: 7, kind: 'PILLAR' },
+    { x: 6, y: 9, kind: 'PILLAR' },
+    { x: 9, y: 9, kind: 'PILLAR' },
+    { x: 14, y: 9, kind: 'SARCOPHAGUS' },
   ],
 };
 
-// Post-Boss Decompression Sanctums (Shared temple architecture tinted by boss signature color)
+// Post-Boss Ceremonial Sanctums (2-3 tile wide promenades & open vaulted halls)
 const POST_BOSS_LAYOUTS: Record<'Zealot' | 'The Begotten' | 'The Weaver', DungeonLayout> = {
   'The Weaver': {
     id: 'post-boss-weaver',
@@ -106,18 +118,18 @@ const POST_BOSS_LAYOUTS: Record<'Zealot' | 'The Begotten' | 'The Weaver', Dungeo
     bossKey: 'The Weaver',
     grid: [
       [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
-      [1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1],
+      [1, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1],
       [1, 1, 1, 0, 0, 0, 0, 0, 1, 1, 1],
-      [1, 1, 0, 0, 1, 0, 1, 0, 0, 1, 1],
       [1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1],
-      [1, 1, 1, 0, 1, 0, 1, 0, 1, 1, 1],
+      [1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1],
+      [1, 1, 0, 0, 1, 0, 1, 0, 0, 1, 1],
       [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
-      [1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1],
       [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
-      [1, 1, 1, 0, 1, 0, 1, 0, 1, 1, 1],
+      [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+      [1, 1, 0, 0, 1, 0, 1, 0, 0, 1, 1],
       [1, 1, 1, 0, 0, 0, 0, 0, 1, 1, 1],
-      [1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1],
-      [1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1],
+      [1, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1],
+      [1, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1],
       [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
     ],
     start: { x: 5, y: 12, dir: 0 },
@@ -149,21 +161,21 @@ const POST_BOSS_LAYOUTS: Record<'Zealot' | 'The Begotten' | 'The Weaver', Dungeo
     bossKey: 'Zealot',
     grid: [
       [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
-      [1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1],
+      [1, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1],
       [1, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1],
       [1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1],
-      [1, 1, 0, 1, 0, 0, 0, 1, 0, 1, 1],
       [1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1],
-      [1, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1],
+      [1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1],
+      [1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1],
       [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
-      [1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1],
       [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+      [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+      [1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1],
+      [1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1],
+      [1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1],
+      [1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1],
       [1, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1],
-      [1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1],
-      [1, 1, 0, 1, 0, 0, 0, 1, 0, 1, 1],
-      [1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1],
-      [1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1],
-      [1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1],
+      [1, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1],
       [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
     ],
     start: { x: 5, y: 15, dir: 0 },
@@ -180,10 +192,10 @@ const POST_BOSS_LAYOUTS: Record<'Zealot' | 'The Begotten' | 'The Weaver', Dungeo
       { id: 'zealot-altar', x: 4, y: 2, kind: 'BONE_ALTAR' },
     ],
     scenery: [
-      { x: 4, y: 13, kind: 'PILLAR' },
-      { x: 6, y: 13, kind: 'PILLAR' },
-      { x: 4, y: 6, kind: 'PILLAR' },
-      { x: 6, y: 6, kind: 'PILLAR' },
+      { x: 3, y: 12, kind: 'PILLAR' },
+      { x: 7, y: 12, kind: 'PILLAR' },
+      { x: 3, y: 6, kind: 'PILLAR' },
+      { x: 7, y: 6, kind: 'PILLAR' },
       { x: 6, y: 2, kind: 'PILLAR' },
       { x: 2, y: 8, kind: 'SARCOPHAGUS' },
       { x: 8, y: 8, kind: 'SARCOPHAGUS' },
@@ -198,19 +210,19 @@ const POST_BOSS_LAYOUTS: Record<'Zealot' | 'The Begotten' | 'The Weaver', Dungeo
     bossKey: 'The Begotten',
     grid: [
       [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
-      [1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1],
+      [1, 1, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1],
       [1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1],
       [1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1],
-      [1, 1, 0, 0, 1, 1, 0, 1, 1, 0, 0, 1, 1],
-      [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1],
+      [1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1],
+      [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
       [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1],
-      [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1],
-      [1, 1, 0, 0, 1, 1, 0, 1, 1, 0, 0, 1, 1],
+      [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+      [1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1],
       [1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1],
       [1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1],
       [1, 1, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1],
-      [1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1],
-      [1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1],
+      [1, 1, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1],
+      [1, 1, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1],
       [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
     ],
     start: { x: 6, y: 13, dir: 0 },
@@ -226,11 +238,13 @@ const POST_BOSS_LAYOUTS: Record<'Zealot' | 'The Begotten' | 'The Weaver', Dungeo
       { id: 'begotten-altar', x: 5, y: 2, kind: 'BONE_ALTAR' },
     ],
     scenery: [
-      { x: 5, y: 11, kind: 'PILLAR' },
-      { x: 7, y: 11, kind: 'PILLAR' },
+      { x: 4, y: 9, kind: 'PILLAR' },
+      { x: 8, y: 9, kind: 'PILLAR' },
+      { x: 4, y: 4, kind: 'PILLAR' },
+      { x: 8, y: 4, kind: 'PILLAR' },
       { x: 7, y: 2, kind: 'PILLAR' },
-      { x: 5, y: 6, kind: 'SARCOPHAGUS' },
-      { x: 7, y: 6, kind: 'SARCOPHAGUS' },
+      { x: 4, y: 6, kind: 'SARCOPHAGUS' },
+      { x: 8, y: 6, kind: 'SARCOPHAGUS' },
     ],
   },
 };
@@ -280,80 +294,239 @@ const BIOME_TITLES: Record<DungeonBiome, string[]> = {
   SANCTUM: ['The Quiet Threshold'],
 };
 
+interface GenRoom {
+  id: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  cx: number;
+  cy: number;
+}
+
+/**
+ * Generates an open, architectural 19x19 Room-and-Hallway dungeon:
+ * - 7 distinct chambers including a Grand Central Courtyard (5x4 or 4x5)
+ * - Primary connections are 2 tiles wide (smooth Doom strafing & sweeping sightlines)
+ * - 1-2 secondary 1-wide secret shortcuts / alcoves for architectural contrast
+ * - Verified BFS critical path so no prop or apparition ever chokes navigation
+ */
 export function generateProceduralDungeon(seedKey: string, act = 1): DungeonLayout {
   const rng = createSeededRng(`dungeon:${seedKey}`);
   const biome = getBiomeForAct(act);
-  const W = 15;
-  const H = 15;
+  const W = 19;
+  const H = 19;
   const grid: number[][] = Array.from({ length: H }, () => Array(W).fill(1));
+  const rooms: GenRoom[] = [];
+  const roomIdAt = Array.from({ length: H }, () => Array(W).fill(-1));
 
-  // Recursive backtracker on odd coordinates
-  const startX = 1;
-  const startY = H - 2; // (1, 13)
-  const stack: Array<{ x: number; y: number }> = [{ x: startX, y: startY }];
-  grid[startY][startX] = 0;
+  const carveRoom = (x: number, y: number, w: number, h: number): GenRoom => {
+    const clampedX = Math.max(1, Math.min(W - 1 - w, x));
+    const clampedY = Math.max(1, Math.min(H - 1 - h, y));
+    const id = rooms.length;
+    for (let ry = clampedY; ry < clampedY + h; ry++) {
+      for (let rx = clampedX; rx < clampedX + w; rx++) {
+        grid[ry][rx] = 0;
+        roomIdAt[ry][rx] = id;
+      }
+    }
+    const room: GenRoom = {
+      id,
+      x: clampedX,
+      y: clampedY,
+      w,
+      h,
+      cx: clampedX + Math.floor(w / 2),
+      cy: clampedY + Math.floor(h / 2),
+    };
+    rooms.push(room);
+    return room;
+  };
 
-  const dirs = [
-    { dx: 0, dy: -2 },
-    { dx: 2, dy: 0 },
-    { dx: 0, dy: 2 },
-    { dx: -2, dy: 0 },
+  // 1. Carve Start Vestibule (3x3 near bottom-left / south-center)
+  const startRoom = carveRoom(
+    2 + Math.floor(rng() * 3),
+    H - 4,
+    3,
+    3
+  );
+
+  // 2. Carve Grand Central Chamber (5x4 or 4x5)
+  const grandW = rng() < 0.5 ? 5 : 4;
+  const grandH = grandW === 5 ? 4 : 5;
+  const grandRoom = carveRoom(
+    6 + Math.floor(rng() * 2),
+    6 + Math.floor(rng() * 2),
+    grandW,
+    grandH
+  );
+
+  // 3. Sector-based satellite chambers (guarantees well-spaced rooms with zero overlap)
+  const sectors: Array<{ minX: number; maxX: number; minY: number; maxY: number }> = [
+    { minX: 1, maxX: 3, minY: 1, maxY: 3 },    // NW corner
+    { minX: 7, maxX: 9, minY: 1, maxY: 3 },    // N center
+    { minX: 13, maxX: 14, minY: 1, maxY: 3 },  // NE corner
+    { minX: 1, maxX: 3, minY: 6, maxY: 9 },    // W wing
+    { minX: 13, maxX: 14, minY: 6, maxY: 9 },  // E wing
+    { minX: 11, maxX: 14, minY: 13, maxY: 15 }, // SE corner
   ];
 
-  while (stack.length > 0) {
-    const curr = stack[stack.length - 1];
-    const neighbors = dirs
-      .map((d) => ({ nx: curr.x + d.dx, ny: curr.y + d.dy, mx: curr.x + d.dx / 2, my: curr.y + d.dy / 2 }))
-      .filter((n) => n.nx > 0 && n.nx < W - 1 && n.ny > 0 && n.ny < H - 1 && grid[n.ny][n.nx] === 1);
+  // Shuffle sectors lightly so dungeon layouts vary dynamically per seed
+  const shuffledSectors = [...sectors];
+  for (let i = shuffledSectors.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [shuffledSectors[i], shuffledSectors[j]] = [shuffledSectors[j], shuffledSectors[i]];
+  }
 
-    if (neighbors.length === 0) {
-      stack.pop();
+  for (let i = 0; i < 5; i++) {
+    const sec = shuffledSectors[i];
+    const rw = rng() < 0.45 ? 4 : 3;
+    const rh = rng() < 0.45 ? 4 : 3;
+    const rx = sec.minX + Math.floor(rng() * Math.max(1, sec.maxX - sec.minX + 1));
+    const ry = sec.minY + Math.floor(rng() * Math.max(1, sec.maxY - sec.minY + 1));
+    const cx0 = Math.max(1, Math.min(W - 1 - rw, rx));
+    const cy0 = Math.max(1, Math.min(H - 1 - rh, ry));
+
+    // Check 1-tile padding from existing rooms
+    let overlaps = false;
+    for (const r of rooms) {
+      if (
+        cx0 - 1 < r.x + r.w &&
+        cx0 + rw + 1 > r.x &&
+        cy0 - 1 < r.y + r.h &&
+        cy0 + rh + 1 > r.y
+      ) {
+        overlaps = true;
+        break;
+      }
+    }
+    if (!overlaps) {
+      carveRoom(cx0, cy0, rw, rh);
     } else {
-      const pick = neighbors[Math.floor(rng() * neighbors.length)];
-      grid[pick.my][pick.mx] = 0;
-      grid[pick.ny][pick.nx] = 0;
-      stack.push({ x: pick.nx, y: pick.ny });
+      // Fall back to compact 3x3 guaranteed inside sector if 4x4 nudged an edge
+      const fx = Math.max(1, Math.min(W - 4, sec.minX));
+      const fy = Math.max(1, Math.min(H - 4, sec.minY));
+      let fallbackOverlap = false;
+      for (const r of rooms) {
+        if (fx - 1 < r.x + r.w && fx + 4 > r.x && fy - 1 < r.y + r.h && fy + 4 > r.y) {
+          fallbackOverlap = true;
+          break;
+        }
+      }
+      if (!fallbackOverlap) {
+        carveRoom(fx, fy, 3, 3);
+      }
     }
   }
 
-  // Open 11 interior walls so exploration stays breezy and interconnected
-  let cuts = 0;
-  for (let attempts = 0; attempts < 95 && cuts < 11; attempts++) {
-    const rx = 2 + Math.floor(rng() * (W - 4));
-    const ry = 2 + Math.floor(rng() * (H - 4));
-    if (grid[ry][rx] !== 1) continue;
-    const horizOpen = grid[ry][rx - 1] === 0 && grid[ry][rx + 1] === 0 && grid[ry - 1][rx] === 1 && grid[ry + 1][rx] === 1;
-    const vertOpen = grid[ry - 1][rx] === 0 && grid[ry + 1][rx] === 0 && grid[ry][rx - 1] === 1 && grid[ry][rx + 1] === 1;
-    if (horizOpen || vertOpen) {
-      grid[ry][rx] = 0;
-      cuts++;
+  // Carve an open 1- or 2-wide L-hallway between two centers
+  const carveTile = (x: number, y: number) => {
+    if (x > 0 && x < W - 1 && y > 0 && y < H - 1) {
+      grid[y][x] = 0;
+    }
+  };
+
+  const carveHall = (x0: number, y0: number, x1: number, y1: number, wide: boolean) => {
+    const horizFirst = rng() < 0.5;
+    const dx = x1 >= x0 ? 1 : -1;
+    const dy = y1 >= y0 ? 1 : -1;
+    const sideY = y0 + 1 < H - 1 ? 1 : -1;
+    const sideX = x1 + 1 < W - 1 ? 1 : -1;
+
+    if (horizFirst) {
+      for (let x = x0; x !== x1 + dx; x += dx) {
+        carveTile(x, y0);
+        if (wide) carveTile(x, y0 + sideY);
+      }
+      for (let y = y0; y !== y1 + dy; y += dy) {
+        carveTile(x1, y);
+        if (wide) carveTile(x1 + sideX, y);
+      }
+      if (wide) {
+        carveTile(x1 + sideX, y0 + sideY);
+      }
+    } else {
+      const startSideX = x0 + 1 < W - 1 ? 1 : -1;
+      const endSideY = y1 + 1 < H - 1 ? 1 : -1;
+      for (let y = y0; y !== y1 + dy; y += dy) {
+        carveTile(x0, y);
+        if (wide) carveTile(x0 + startSideX, y);
+      }
+      for (let x = x0; x !== x1 + dx; x += dx) {
+        carveTile(x, y1);
+        if (wide) carveTile(x, y1 + endSideY);
+      }
+      if (wide) {
+        carveTile(x0 + startSideX, y1 + endSideY);
+      }
+    }
+  };
+
+  // 4. Connect all rooms via Prim's MST with 2-wide hallways
+  const connected = new Set<number>([0]);
+  const edges = new Set<string>();
+  while (connected.size < rooms.length) {
+    let bestU = -1;
+    let bestV = -1;
+    let bestDist = Infinity;
+    for (const u of connected) {
+      for (let v = 0; v < rooms.length; v++) {
+        if (connected.has(v)) continue;
+        const d = Math.abs(rooms[u].cx - rooms[v].cx) + Math.abs(rooms[u].cy - rooms[v].cy);
+        if (d < bestDist) {
+          bestDist = d;
+          bestU = u;
+          bestV = v;
+        }
+      }
+    }
+    if (bestU === -1 || bestV === -1) break;
+    connected.add(bestV);
+    const key = bestU < bestV ? `${bestU}-${bestV}` : `${bestV}-${bestU}`;
+    edges.add(key);
+    carveHall(rooms[bestU].cx, rooms[bestU].cy, rooms[bestV].cx, rooms[bestV].cy, true);
+  }
+
+  // Add 2 extra loop passages (1 wide gallery, 1 narrow 1-tile contrast passage)
+  let loopsAdded = 0;
+  for (let attempt = 0; attempt < 24 && loopsAdded < 2; attempt++) {
+    const a = Math.floor(rng() * rooms.length);
+    const b = Math.floor(rng() * rooms.length);
+    if (a === b) continue;
+    const key = a < b ? `${a}-${b}` : `${b}-${a}`;
+    if (edges.has(key)) continue;
+    const d = Math.abs(rooms[a].cx - rooms[b].cx) + Math.abs(rooms[a].cy - rooms[b].cy);
+    if (d <= 12) {
+      edges.add(key);
+      carveHall(rooms[a].cx, rooms[a].cy, rooms[b].cx, rooms[b].cy, loopsAdded === 0);
+      loopsAdded++;
     }
   }
 
-  // Carve 2 small 2x2 chamber clearings for wider sightlines
-  for (let c = 0; c < 2; c++) {
-    const cx = 3 + Math.floor(rng() * (W - 7));
-    const cy = 3 + Math.floor(rng() * (H - 7));
-    grid[cy][cx] = 0;
-    grid[cy][cx + 1] = 0;
-    grid[cy + 1][cx] = 0;
-    grid[cy + 1][cx + 1] = 0;
-  }
-
-  // BFS from start to place exit at the farthest reachable floor cell AND record parent pointers
+  // 5. BFS from start to locate farthest Exit Room + critical path
+  const startX = startRoom.cx;
+  const startY = startRoom.cy;
   const dist = new Map<string, number>();
   const parent = new Map<string, string>();
   const queue: Array<{ x: number; y: number }> = [{ x: startX, y: startY }];
   dist.set(`${startX},${startY}`, 0);
-  let farthest = { x: startX, y: startY, d: 0 };
+
+  let farthestRoom = rooms[rooms.length - 1] || startRoom;
+  let maxRoomDist = -1;
   const floorCells: Array<{ x: number; y: number; d: number }> = [];
 
   while (queue.length > 0) {
     const c = queue.shift()!;
     const cKey = `${c.x},${c.y}`;
     const cd = dist.get(cKey) || 0;
-    if (cd > farthest.d) farthest = { x: c.x, y: c.y, d: cd };
     if (cd >= 3) floorCells.push({ x: c.x, y: c.y, d: cd });
+
+    const rId = roomIdAt[c.y]?.[c.x] ?? -1;
+    if (rId > 0 && c.x === rooms[rId].cx && c.y === rooms[rId].cy && cd > maxRoomDist) {
+      maxRoomDist = cd;
+      farthestRoom = rooms[rId];
+    }
+
     for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
       const nx = c.x + dx;
       const ny = c.y + dy;
@@ -366,120 +539,193 @@ export function generateProceduralDungeon(seedKey: string, act = 1): DungeonLayo
     }
   }
 
-  // Carve a widened 2x2 Exit Antechamber so the featured Exit Guardian can be sidestepped
-  const antechamberCells: Array<{ x: number; y: number }> = [];
-  const offX = farthest.x > 1 ? -1 : 1;
-  const offY = farthest.y > 1 ? -1 : 1;
-  for (const [ax, ay] of [
-    [farthest.x + offX, farthest.y],
-    [farthest.x, farthest.y + offY],
-    [farthest.x + offX, farthest.y + offY],
-  ]) {
-    if (ax > 0 && ax < W - 1 && ay > 0 && ay < H - 1) {
-      grid[ay][ax] = 0;
-      antechamberCells.push({ x: ax, y: ay });
+  const exitX = farthestRoom.cx;
+  const exitY = farthestRoom.cy;
+
+  // Choose natural initial facing direction looking out into open floor/hallway
+  let startDir = 0;
+  let bestOpenRay = -1;
+  const cardDirs: Array<[number, number, number]> = [
+    [0, -1, 0],
+    [1, 0, 1],
+    [0, 1, 2],
+    [-1, 0, 3],
+  ];
+  for (const [dx, dy, dirIdx] of cardDirs) {
+    let steps = 0;
+    while (grid[startY + dy * (steps + 1)]?.[startX + dx * (steps + 1)] === 0 && steps < 8) {
+      steps++;
+    }
+    if (steps > bestOpenRay) {
+      bestOpenRay = steps;
+      startDir = dirIdx;
     }
   }
 
-  // Reconstruct the critical path from start to exit so apparitions & shrines NEVER choke a 1-wide corridor
+  // Reconstruct critical path
   const criticalPath = new Set<string>();
-  let trace: string | undefined = `${farthest.x},${farthest.y}`;
+  let trace: string | undefined = `${exitX},${exitY}`;
   while (trace) {
     criticalPath.add(trace);
     trace = parent.get(trace);
   }
   criticalPath.add(`${startX},${startY}`);
 
-  let startDir = 0;
-  if (grid[startY - 1][startX] === 0) startDir = 0;
-  else if (grid[startY][startX + 1] === 0) startDir = 1;
-  else if (grid[startY + 1][startX] === 0) startDir = 2;
-  else if (grid[startY][startX - 1] === 0) startDir = 3;
+  const occupied = new Set<string>([`${startX},${startY}`, `${exitX},${exitY}`]);
 
-  const featuredSlotCell =
-    antechamberCells.find((c) => !criticalPath.has(`${c.x},${c.y}`)) ||
-    antechamberCells[0];
-
-  const openDegree = (x: number, y: number) => {
-    let deg = 0;
-    for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
-      if (grid[y + dy]?.[x + dx] === 0) deg++;
+  // Featured Exit Guardian off-center inside Exit Chamber
+  const exitRoomCells: Array<{ x: number; y: number }> = [];
+  for (let ry = farthestRoom.y; ry < farthestRoom.y + farthestRoom.h; ry++) {
+    for (let rx = farthestRoom.x; rx < farthestRoom.x + farthestRoom.w; rx++) {
+      if ((rx !== exitX || ry !== exitY) && grid[ry][rx] === 0) {
+        exitRoomCells.push({ x: rx, y: ry });
+      }
     }
-    return deg;
-  };
+  }
+  const featuredSlotCell =
+    exitRoomCells.find((c) => !criticalPath.has(`${c.x},${c.y}`) && (Math.abs(c.x - exitX) + Math.abs(c.y - exitY) === 1)) ||
+    exitRoomCells.find((c) => !criticalPath.has(`${c.x},${c.y}`)) ||
+    exitRoomCells[0];
 
-  const occupied = new Set<string>([
-    `${startX},${startY}`,
-    `${farthest.x},${farthest.y}`,
-  ]);
   if (featuredSlotCell) occupied.add(`${featuredSlotCell.x},${featuredSlotCell.y}`);
 
-  const offPathCandidates = floorCells.filter((c) => {
+  // Helper: check if cell is inside a room interior (not in startRoom/exitRoom unless wanted) and count adjacent open cells
+  const openAdj = (x: number, y: number) => {
+    let n = 0;
+    for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
+      if (grid[y + dy]?.[x + dx] === 0) n++;
+    }
+    return n;
+  };
+
+  // Pool of room cells outside startRoom & off criticalPath
+  const satelliteRoomCells = floorCells.filter((c) => {
+    const rId = roomIdAt[c.y]?.[c.x] ?? -1;
     const k = `${c.x},${c.y}`;
-    return !criticalPath.has(k) && !occupied.has(k);
+    return rId > 0 && rId !== farthestRoom.id && !criticalPath.has(k) && !occupied.has(k);
   });
 
-  for (let i = offPathCandidates.length - 1; i > 0; i--) {
+  for (let i = satelliteRoomCells.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1));
-    [offPathCandidates[i], offPathCandidates[j]] = [offPathCandidates[j], offPathCandidates[i]];
+    [satelliteRoomCells[i], satelliteRoomCells[j]] = [satelliteRoomCells[j], satelliteRoomCells[i]];
   }
-  offPathCandidates.sort((a, b) => openDegree(a.x, a.y) - openDegree(b.x, b.y));
 
-  // 1. Place 3 optional side-alcove apparitions + 1 featured exit guardian
-  const entitySlots: DungeonEntitySlot[] = offPathCandidates
-    .slice(0, 3)
-    .map((c) => {
-      occupied.add(`${c.x},${c.y}`);
-      return { x: c.x, y: c.y, featured: false };
-    });
-
+  // 6. Place 3 Optional Apparitions across different rooms
+  const entitySlots: DungeonEntitySlot[] = [];
+  const usedEntityRooms = new Set<number>();
+  for (const c of satelliteRoomCells) {
+    if (entitySlots.length >= 3) break;
+    const rId = roomIdAt[c.y][c.x];
+    if (usedEntityRooms.has(rId)) continue;
+    const tooClose = entitySlots.some((e) => Math.abs(e.x - c.x) + Math.abs(e.y - c.y) < 3);
+    if (tooClose) continue;
+    usedEntityRooms.add(rId);
+    occupied.add(`${c.x},${c.y}`);
+    entitySlots.push({ x: c.x, y: c.y, featured: false });
+  }
   if (featuredSlotCell) {
     entitySlots.push({ x: featuredSlotCell.x, y: featuredSlotCell.y, featured: true });
   }
 
-  // 2. Place 2 Purposeful Interactive Shrines (1 Wayfinder Brazier + 1 Bone Altar) off the critical path
-  const shrinePool = offPathCandidates.filter((c) => !occupied.has(`${c.x},${c.y}`));
+  // 7. Place 2 Shrines (Wayfinder Brazier & Bone Altar) in distinct chambers
   const shrines: DungeonShrine[] = [];
-  if (shrinePool[0]) {
-    occupied.add(`${shrinePool[0].x},${shrinePool[0].y}`);
-    shrines.push({ id: `shrine-brazier-${seedKey}`, x: shrinePool[0].x, y: shrinePool[0].y, kind: 'WAYFINDER_BRAZIER' });
+  const shrineRoomsUsed = new Set<number>();
+  const shrineCandidates = satelliteRoomCells.filter((c) => !occupied.has(`${c.x},${c.y}`));
+  const pickShrineCell = () => {
+    const c = shrineCandidates.find((cand) => {
+      const k = `${cand.x},${cand.y}`;
+      const rId = roomIdAt[cand.y][cand.x];
+      return !occupied.has(k) && !shrineRoomsUsed.has(rId);
+    }) || shrineCandidates.find((cand) => !occupied.has(`${cand.x},${cand.y}`));
+    if (c) {
+      occupied.add(`${c.x},${c.y}`);
+      shrineRoomsUsed.add(roomIdAt[c.y][c.x]);
+    }
+    return c;
+  };
+  const brazierCell = pickShrineCell();
+  if (brazierCell) {
+    shrines.push({ id: `shrine-brazier-${seedKey}`, x: brazierCell.x, y: brazierCell.y, kind: 'WAYFINDER_BRAZIER' });
   }
-  if (shrinePool[1]) {
-    occupied.add(`${shrinePool[1].x},${shrinePool[1].y}`);
-    shrines.push({ id: `shrine-altar-${seedKey}`, x: shrinePool[1].x, y: shrinePool[1].y, kind: 'BONE_ALTAR' });
+  const altarCell = pickShrineCell();
+  if (altarCell) {
+    shrines.push({ id: `shrine-altar-${seedKey}`, x: altarCell.x, y: altarCell.y, kind: 'BONE_ALTAR' });
   }
 
-  // 3. Place Biome Scenery Props (Headstones/Dead Trees in Cemetery, Sarcophagi in Crypt, Bone Spires in Flesh)
-  const sceneryPool = offPathCandidates.filter((c) => !occupied.has(`${c.x},${c.y}`));
+  // 8. Place Room-Interior Scenery Props (only where all 8 surrounding tiles are walkable so nothing ever chokes!)
   const sceneryKindMap: Record<DungeonBiome, DungeonSceneryProp['kind'][]> = {
-    CRYPT: ['SARCOPHAGUS', 'PILLAR'],
+    CRYPT: ['PILLAR', 'SARCOPHAGUS'],
     FOREST: ['DEAD_TREE'],
     CEMETERY: ['HEADSTONE', 'DEAD_TREE'],
     FLESH: ['BONE_SPIRE'],
     SANCTUM: ['PILLAR'],
   };
   const biomeKinds = sceneryKindMap[biome];
-  const scenery: DungeonSceneryProp[] = sceneryPool.slice(0, 5).map((c, idx) => {
+  const scenery: DungeonSceneryProp[] = [];
+  const hasAll8Open = (x: number, y: number) => {
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        if (dx === 0 && dy === 0) continue;
+        if (grid[y + dy]?.[x + dx] !== 0) return false;
+      }
+    }
+    return true;
+  };
+
+  // Prefer symmetrical interior spots inside Grand Courtyard first
+  const interiorPropCandidates: Array<{ x: number; y: number }> = [];
+  for (const r of rooms) {
+    if (r.id === startRoom.id || r.id === farthestRoom.id) continue;
+    for (let ry = r.y + 1; ry < r.y + r.h - 1; ry++) {
+      for (let rx = r.x + 1; rx < r.x + r.w - 1; rx++) {
+        const k = `${rx},${ry}`;
+        if (!occupied.has(k) && hasAll8Open(rx, ry)) {
+          interiorPropCandidates.push({ x: rx, y: ry });
+        }
+      }
+    }
+  }
+  // Also allow room-corner decorative props with >= 3 open cardinal sides
+  for (const c of satelliteRoomCells) {
+    const k = `${c.x},${c.y}`;
+    if (!occupied.has(k) && openAdj(c.x, c.y) >= 3) {
+      interiorPropCandidates.push({ x: c.x, y: c.y });
+    }
+  }
+
+  for (const cand of interiorPropCandidates) {
+    if (scenery.length >= 7) break;
+    const k = `${cand.x},${cand.y}`;
+    if (occupied.has(k)) continue;
+    const adjToEntityOrShrine =
+      scenery.some((s) => Math.abs(s.x - cand.x) <= 1 && Math.abs(s.y - cand.y) <= 1) ||
+      shrines.some((s) => Math.abs(s.x - cand.x) + Math.abs(s.y - cand.y) <= 1);
+    if (adjToEntityOrShrine) continue;
+    occupied.add(k);
+    scenery.push({
+      x: cand.x,
+      y: cand.y,
+      kind: biomeKinds[scenery.length % biomeKinds.length],
+    });
+  }
+
+  // 9. Place 3 Walkable Lore Inscription Seals
+  const inscriptionPool = [
+    { x: grandRoom.cx, y: grandRoom.cy },
+    ...floorCells.filter((c) => !occupied.has(`${c.x},${c.y}`)),
+  ].filter((c) => !occupied.has(`${c.x},${c.y}`));
+  const shuffledTexts = [...BIOME_INSCRIPTION_POOL[biome]].sort(() => rng() - 0.5);
+  const inscriptions: DungeonInscription[] = [];
+  for (const c of inscriptionPool) {
+    if (inscriptions.length >= 3) break;
+    if (inscriptions.some((ins) => Math.abs(ins.x - c.x) + Math.abs(ins.y - c.y) < 4)) continue;
     occupied.add(`${c.x},${c.y}`);
-    return {
+    inscriptions.push({
       x: c.x,
       y: c.y,
-      kind: biomeKinds[idx % biomeKinds.length],
-    };
-  });
-
-  // 4. Place Lore Inscription Markers (walk-over / nearby plaques)
-  const inscriptionPoolCells = floorCells.filter((c) => !occupied.has(`${c.x},${c.y}`));
-  for (let i = inscriptionPoolCells.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    [inscriptionPoolCells[i], inscriptionPoolCells[j]] = [inscriptionPoolCells[j], inscriptionPoolCells[i]];
+      text: shuffledTexts[inscriptions.length % shuffledTexts.length],
+    });
   }
-  const shuffledTexts = [...BIOME_INSCRIPTION_POOL[biome]].sort(() => rng() - 0.5);
-  const inscriptions: DungeonInscription[] = inscriptionPoolCells.slice(0, 3).map((c, idx) => ({
-    x: c.x,
-    y: c.y,
-    text: shuffledTexts[idx % shuffledTexts.length],
-  }));
 
   const pool = BIOME_TITLES[biome];
   const title = pool[Math.floor(rng() * pool.length)];
@@ -493,7 +739,7 @@ export function generateProceduralDungeon(seedKey: string, act = 1): DungeonLayo
     act,
     grid,
     start: { x: startX, y: startY, dir: startDir },
-    exit: { x: farthest.x, y: farthest.y, label: 'ASCEND TO SURFACE' },
+    exit: { x: exitX, y: exitY, label: 'ASCEND TO SURFACE' },
     inscriptions,
     entitySlots,
     shrines,

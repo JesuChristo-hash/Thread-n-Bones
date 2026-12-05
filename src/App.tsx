@@ -4209,6 +4209,14 @@ export default function App() {
   };
 
   useEffect(() => {
+    let lastPointerLockExit = 0;
+    const onPointerLockChange = () => {
+      if (!document.pointerLockElement) {
+        lastPointerLockExit = performance.now();
+      }
+    };
+    document.addEventListener('pointerlockchange', onPointerLockChange);
+
     const isInsideScrollable = (el: HTMLElement | null): boolean => {
       let node = el;
       while (node && node !== document.body) {
@@ -4254,6 +4262,10 @@ export default function App() {
         if (s.screen === 'DUEL' && s.phase === 'PLAY' && s.selectedHandIndex !== null) {
           e.preventDefault();
           s.cancelHandSelection();
+          return;
+        }
+        if (s.screen === 'FIRST_PERSON_TEST' && performance.now() - lastPointerLockExit < 220) {
+          e.preventDefault();
           return;
         }
         if (s.screen !== 'SPLASH' && s.screen !== 'GAME_OVER' && s.screen !== 'CREATURE_ARENA' && s.screen !== 'BONE_STUD') {
@@ -4391,6 +4403,7 @@ export default function App() {
     window.addEventListener('wheel', onWheel, { passive: false });
     window.addEventListener('contextmenu', onContextMenu);
     return () => {
+      document.removeEventListener('pointerlockchange', onPointerLockChange);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('wheel', onWheel);
       window.removeEventListener('contextmenu', onContextMenu);
@@ -11261,14 +11274,18 @@ export default function App() {
             }}
           >
             {(showDevTools || dungeonSession?.mode === 'SANDBOX') && !postBossReveal && (
-              <button
-                type="button"
-                onClick={openDevMenu}
-                title="Open Dev Menu"
-                className="absolute top-12 left-1/2 -translate-x-1/2 z-[65] px-3 py-1 bg-[#14090b]/90 hover:bg-[#2a1014] border border-amber-500/55 text-amber-200/90 hover:text-amber-100 font-mono text-[11px] font-bold uppercase tracking-[0.18em] shadow-[0_4px_16px_rgba(0,0,0,0.85)] transition-colors cursor-pointer"
+              <div
+                className="absolute top-[160px] right-4 z-[65]"
+                onPointerDown={(e) => e.stopPropagation()}
               >
-                DEV MENU
-              </button>
+                <RitualSlateButton
+                  onClick={openDevMenu}
+                  label="DEV MENU"
+                  title="Open Dev Menu"
+                  variant="dev"
+                  compact={true}
+                />
+              </div>
             )}
             <React.Suspense fallback={null}>
           <FirstPersonTestScreen
@@ -11277,6 +11294,8 @@ export default function App() {
             seedKey={dungeonSession?.seedKey}
             act={dungeonSession?.act || actMap?.act || 1}
             masterDeck={masterDeck}
+            liteMode={liteMode}
+            isPaused={showPauseMenu || showViewDeck || showAudioSettings}
             onSwapDeckCard={(deckIndex, offeredCard) => {
               const cloned = cloneCard(offeredCard, ouroborosBuffs);
               setMasterDeck((prev) => {

@@ -14,6 +14,7 @@ import {
   getPostBossDungeon,
   generateProceduralDungeon,
   type DungeonBiome,
+  type DungeonInscription,
   type DungeonLayout,
   type DungeonMode,
   type DungeonShrine,
@@ -23,8 +24,10 @@ import {
   computeSolidScenerySet,
   createFpsRendererState,
   renderDungeonFrame,
+  type FpsCameraState,
   type FpsRendererState,
 } from '../utils/fpsRenderer';
+import { RitualReliquaryShell } from './BattleFlankUI';
 
 export interface FirstPersonTestScreenProps {
   onExit: () => void;
@@ -37,13 +40,14 @@ export interface FirstPersonTestScreenProps {
   onGrantStartingBones?: (amount: number) => void;
   onBestowRandomSigil?: (deckIndex: number, sigil: string) => void;
   liteMode?: boolean;
+  isPaused?: boolean;
 }
 
 const DIR_VECTORS = [
-  { dx: 0, dy: -1, angle: -Math.PI / 2, label: 'N', glyph: '▲' },
-  { dx: 1, dy: 0, angle: 0, label: 'E', glyph: '▶' },
-  { dx: 0, dy: 1, angle: Math.PI / 2, label: 'S', glyph: '▼' },
-  { dx: -1, dy: 0, angle: Math.PI, label: 'W', glyph: '◀' },
+  { dx: 0, dy: -1, angle: -Math.PI / 2, label: 'N' },
+  { dx: 1, dy: 0, angle: 0, label: 'E' },
+  { dx: 0, dy: 1, angle: Math.PI / 2, label: 'S' },
+  { dx: -1, dy: 0, angle: Math.PI, label: 'W' },
 ] as const;
 
 interface DungeonEntity {
@@ -59,7 +63,7 @@ interface BiomeVisualConfig {
   label: string;
   biome: DungeonBiome;
   isBossSanctum: boolean;
-  wallHeightScale: number; // 1.0 = full ceiling-to-floor walls; 0.46 = low cemetery walls under open sky
+  wallHeightScale: number;
   openSky: boolean;
   voidColor: string;
   wallRgb: [number, number, number];
@@ -284,6 +288,47 @@ function normalizeAngleDiff(target: number, current: number): number {
   return diff;
 }
 
+function circleIntersectsBox(
+  cx: number,
+  cy: number,
+  r: number,
+  bx0: number,
+  by0: number,
+  bx1: number,
+  by1: number
+): boolean {
+  const closestX = Math.max(bx0, Math.min(cx, bx1));
+  const closestY = Math.max(by0, Math.min(cy, by1));
+  const dx = cx - closestX;
+  const dy = cy - closestY;
+  return dx * dx + dy * dy < r * r;
+}
+
+const PLAYER_RADIUS = 0.24;
+const WALK_SPEED = 2.95;
+const SPRINT_SPEED = 4.25;
+const KEY_TURN_SPEED = 2.35;
+const MAX_PITCH = 0.30;
+
+type InteractTarget =
+  | { kind: 'ENTITY'; id: string; title: string; subtitle: string; verb: string; featured?: boolean; entity: DungeonEntity }
+  | { kind: 'SHRINE'; id: string; title: string; subtitle: string; verb: string; shrine: DungeonShrine }
+  | { kind: 'EXIT'; id: string; title: string; subtitle: string; verb: string }
+  | { kind: 'LORE'; id: string; title: string; subtitle: string; verb: string; inscription: DungeonInscription };
+
+const COMPASS_LABELS = [
+  { deg: 0, label: 'N', major: true },
+  { deg: 45, label: 'NE', major: false },
+  { deg: 90, label: 'E', major: true },
+  { deg: 135, label: 'SE', major: false },
+  { deg: 180, label: 'S', major: true },
+  { deg: 225, label: 'SW', major: false },
+  { deg: 270, label: 'W', major: true },
+  { deg: 315, label: 'NW', major: false },
+];
+const COMPASS_PX_PER_RAD = 148 / (Math.PI * 0.5);
+const COMPASS_CYCLE_PX = 148 * 4;
+
 const BESTOWABLE_SIGILS = Object.keys(SIGIL_MAPPING).filter(
   (s) => s !== 'Amorphous' && s !== 'Demon Spawn'
 );
@@ -299,75 +344,180 @@ export default function FirstPersonTestScreen({
   onGrantStartingBones,
   onBestowRandomSigil,
   liteMode = false,
+  isPaused = false,
 }: FirstPersonTestScreenProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const minimapCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const expandedMapCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const compassTrackRef = useRef<HTMLDivElement | null>(null);
+  const compassBeaconRef = useRef<HTMLDivElement | null>(null);
   const spriteCacheRef = useRef(new Map<string, HTMLImageElement>());
 
-  const layout = React.useMemo<DungeonLayout>(() => {
+  const layout = useMemo<DungeonLayout>(() => {
     if (mode === 'POST_BOSS') return getPostBossDungeon(bossKey || 'Zealot');
     if (mode === 'NODE_MAZE') return generateProceduralDungeon(seedKey || `act-${act}-maze`, act);
     return SANDBOX_DUNGEON;
   }, [mode, bossKey, seedKey, act]);
 
-  const theme = React.useMemo(
-    () => resolveBiomeConfig(layout, bossKey),
-    [layout, bossKey]
-  );
-
+  const theme = useMemo(() => resolveBiomeConfig(layout, bossKey), [layout, bossKey]);
   const grid = layout.grid;
   const solidScenery = useMemo(() => computeSolidScenerySet(layout), [layout]);
   const rendererStateRef = useRef<FpsRendererState | null>(null);
-  const lastInputTimeRef = useRef<number>(0);
-  const isWall = useCallback(
-    (x: number, y: number) => isGridWall(grid, x, y) || solidScenery.has(`${x},${y}`),
-    [grid, solidScenery]
-  );
 
-  const [pos, setPos] = useState<{ x: number; y: number }>(() => ({ x: layout.start.x, y: layout.start.y }));
-  const [dir, setDir] = useState<number>(() => layout.start.dir);
   const [entities, setEntities] = useState<DungeonEntity[]>(() => buildEntitiesForLayout(layout, layout.act || act));
   const [usedShrineIds, setUsedShrineIds] = useState<Set<string>>(() => new Set());
-  const [visited, setVisited] = useState<Set<string>>(() => new Set([`${layout.start.x},${layout.start.y}`]));
   const [offeringEntity, setOfferingEntity] = useState<DungeonEntity | null>(null);
   const [activeShrine, setActiveShrine] = useState<DungeonShrine | null>(null);
-  const [statusNote, setStatusNote] = useState<string>(
-    mode === 'POST_BOSS'
-      ? 'A QUIET SANCTUM BEYOND THE HORROR — WALK FORWARD TO ASCEND'
-      : 'LANTERN LIT — EXPLORE ALCOVES & SHRINES OR ASCEND AT THE THRESHOLD'
+  const [mapExpanded, setMapExpanded] = useState<boolean>(false);
+  const [wayfinderLit, setWayfinderLit] = useState<boolean>(false);
+  const [interactTarget, setInteractTarget] = useState<InteractTarget | null>(null);
+  const [whisperText, setWhisperText] = useState<string>('');
+  const [hasMovedOnce, setHasMovedOnce] = useState<boolean>(false);
+  const [isTouchMode, setIsTouchMode] = useState<boolean>(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(pointer: coarse)').matches
+      : false
   );
-  const [bumpFlash, setBumpFlash] = useState<number>(0);
+  const [isPointerLocked, setIsPointerLocked] = useState<boolean>(false);
+  const [stickKnob, setStickKnob] = useState<{ x: number; y: number; active: boolean }>({
+    x: 0,
+    y: 0,
+    active: false,
+  });
 
-  const camRef = useRef({
+  // 60 FPS continuous simulation state (no React re-render per frame!)
+  const startAngle = DIR_VECTORS[layout.start.dir]?.angle ?? -Math.PI / 2;
+  const camRef = useRef<FpsCameraState>({
     x: layout.start.x + 0.5,
     y: layout.start.y + 0.5,
-    angle: DIR_VECTORS[layout.start.dir].angle,
+    angle: startAngle,
+    pitch: 0,
     stepBob: 0,
+    bobOffsetY: 0,
+    strafeTilt: 0,
+    moveSpeedNorm: 0,
+    isTouch: isTouchMode,
     bumpOffset: 0,
     bumpDirX: 0,
     bumpDirY: 0,
     lastTick: performance.now(),
   });
 
+  const simRef = useRef({
+    velX: 0,
+    velY: 0,
+    stridePhase: 0,
+    stepIndex: 0,
+    exited: false,
+    lastPromptKey: '',
+    lastFloorLoreKey: '',
+  });
+
+  const keysRef = useRef(new Set<string>());
+  const joyVecRef = useRef({ x: 0, y: 0, touchId: null as number | null, originX: 0, originY: 0 });
+  const touchLookRef = useRef({ touchId: null as number | null, lastX: 0, lastY: 0 });
+  const dragLookRef = useRef({ active: false, lastX: 0, lastY: 0, totalDist: 0, wasLocked: false });
+  const visitedRef = useRef<Set<string>>(new Set());
+  const whisperTimerRef = useRef<number | null>(null);
+  const hasMovedRef = useRef(false);
+
+  // Latest state mirrors for the 60 FPS RAF loop
+  const entitiesRef = useRef(entities);
+  entitiesRef.current = entities;
+  const usedShrinesRef = useRef(usedShrineIds);
+  usedShrinesRef.current = usedShrineIds;
+  const wayfinderRef = useRef(wayfinderLit);
+  wayfinderRef.current = wayfinderLit;
+  const modalPausedRef = useRef(false);
+  modalPausedRef.current = Boolean(offeringEntity || activeShrine || mapExpanded || isPaused);
+  const interactTargetRef = useRef<InteractTarget | null>(interactTarget);
+  interactTargetRef.current = interactTarget;
+
+  const showWhisper = useCallback((text: string, durationMs = 5200) => {
+    setWhisperText(text);
+    if (whisperTimerRef.current) {
+      window.clearTimeout(whisperTimerRef.current);
+    }
+    if (text) {
+      whisperTimerRef.current = window.setTimeout(() => {
+        setWhisperText((cur) => (cur === text ? '' : cur));
+      }, durationMs);
+    }
+  }, []);
+
   useEffect(() => {
-    setPos({ x: layout.start.x, y: layout.start.y });
-    setDir(layout.start.dir);
-    setEntities(buildEntitiesForLayout(layout, layout.act || act));
+    return () => {
+      if (whisperTimerRef.current) window.clearTimeout(whisperTimerRef.current);
+      if (document.pointerLockElement === canvasRef.current) {
+        try {
+          document.exitPointerLock?.();
+        } catch {}
+      }
+    };
+  }, []);
+
+  // Initialize / reset layout state when entering a new floor or seed
+  useEffect(() => {
+    const initialVisited = new Set<string>();
+    const sx = layout.start.x;
+    const sy = layout.start.y;
+    for (let dy = -2; dy <= 2; dy++) {
+      for (let dx = -2; dx <= 2; dx++) {
+        if (dx * dx + dy * dy <= 5) initialVisited.add(`${sx + dx},${sy + dy}`);
+      }
+    }
+    visitedRef.current = initialVisited;
+
+    const ents = buildEntitiesForLayout(layout, layout.act || act);
+    setEntities(ents);
     setUsedShrineIds(new Set());
-    setVisited(new Set([`${layout.start.x},${layout.start.y}`]));
     setOfferingEntity(null);
     setActiveShrine(null);
-    camRef.current.x = layout.start.x + 0.5;
-    camRef.current.y = layout.start.y + 0.5;
-    camRef.current.angle = DIR_VECTORS[layout.start.dir].angle;
-    camRef.current.stepBob = 0;
-    camRef.current.bumpOffset = 0;
-    setStatusNote(
-      mode === 'POST_BOSS'
-        ? 'A QUIET SANCTUM BEYOND THE HORROR — WALK FORWARD TO ASCEND'
-        : 'LANTERN LIT — EXPLORE ALCOVES & SHRINES OR ASCEND AT THE THRESHOLD'
-    );
-  }, [layout, mode, act]);
+    setMapExpanded(false);
+    setWayfinderLit(false);
+    setInteractTarget(null);
+    hasMovedRef.current = false;
+    setHasMovedOnce(false);
 
+    const ang = DIR_VECTORS[layout.start.dir]?.angle ?? -Math.PI / 2;
+    camRef.current = {
+      x: sx + 0.5,
+      y: sy + 0.5,
+      angle: ang,
+      pitch: 0,
+      stepBob: 0,
+      bobOffsetY: 0,
+      strafeTilt: 0,
+      moveSpeedNorm: 0,
+      isTouch: isTouchMode,
+      bumpOffset: 0,
+      bumpDirX: 0,
+      bumpDirY: 0,
+      lastTick: performance.now(),
+    };
+    simRef.current = {
+      velX: 0,
+      velY: 0,
+      stridePhase: 0,
+      stepIndex: 0,
+      exited: false,
+      lastPromptKey: '',
+      lastFloorLoreKey: '',
+    };
+
+    showWhisper(
+      mode === 'POST_BOSS'
+        ? 'The boss falls silent behind the iron doors. Ascend through the sanctum.'
+        : 'Raise the lantern. Seek shrines, apparitions, and the far threshold.',
+      5500
+    );
+  }, [layout, mode, act, showWhisper]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    camRef.current.isTouch = isTouchMode;
+  }, [isTouchMode]);
+
+  // Preload creature sprite textures
   useEffect(() => {
     for (const ent of entities) {
       const url = getCardArtUrl(ent.card);
@@ -379,162 +529,104 @@ export default function FirstPersonTestScreen({
     }
   }, [entities]);
 
-  const markVisited = useCallback((x: number, y: number) => {
-    setVisited((prev) => {
-      const next = new Set(prev);
-      next.add(`${x},${y}`);
-      for (let dy = -1; dy <= 1; dy++) {
-        for (let dx = -1; dx <= 1; dx++) {
-          next.add(`${x + dx},${y + dy}`);
-        }
+  // Exit pointer lock & clear stuck keys whenever modals or pause menu open
+  useEffect(() => {
+    if (offeringEntity || activeShrine || mapExpanded || isPaused) {
+      keysRef.current.clear();
+      dragLookRef.current.active = false;
+      joyVecRef.current.x = 0;
+      joyVecRef.current.y = 0;
+      joyVecRef.current.touchId = null;
+      setStickKnob({ x: 0, y: 0, active: false });
+      if (document.pointerLockElement === canvasRef.current) {
+        try {
+          document.exitPointerLock?.();
+        } catch {}
       }
-      return next;
-    });
+    }
+  }, [offeringEntity, activeShrine, mapExpanded, isPaused]);
+
+  // Pointer lock state listener
+  useEffect(() => {
+    const onLockChange = () => {
+      setIsPointerLocked(document.pointerLockElement === canvasRef.current);
+    };
+    document.addEventListener('pointerlockchange', onLockChange);
+    return () => document.removeEventListener('pointerlockchange', onLockChange);
   }, []);
 
-  useEffect(() => {
-    markVisited(pos.x, pos.y);
-  }, [pos.x, pos.y, markVisited]);
+  const triggerSafeExit = useCallback(() => {
+    if (simRef.current.exited) return;
+    simRef.current.exited = true;
+    if (document.pointerLockElement === canvasRef.current) {
+      try {
+        document.exitPointerLock?.();
+      } catch {}
+    }
+    try {
+      playSound('draw');
+    } catch {}
+    showWhisper(layout.exit.label, 2000);
+    window.setTimeout(() => onExit(), 220);
+  }, [layout.exit.label, onExit, showWhisper]);
 
   const activateShrine = useCallback(
     (shrine: DungeonShrine) => {
-      if (usedShrineIds.has(shrine.id)) {
-        setStatusNote('THIS SHRINE HAS ALREADY BEEN SPENT.');
+      if (usedShrinesRef.current.has(shrine.id)) {
+        showWhisper('This shrine has already surrendered its blessing.');
         return;
       }
       if (shrine.kind === 'WAYFINDER_BRAZIER') {
-        // Reveal the entire dungeon automap
         const allCells = new Set<string>();
         for (let y = 0; y < grid.length; y++) {
           for (let x = 0; x < grid[0].length; x++) {
             allCells.add(`${x},${y}`);
           }
         }
-        setVisited(allCells);
+        visitedRef.current = allCells;
         setUsedShrineIds((prev) => new Set(prev).add(shrine.id));
-        setStatusNote('WAYFINDER BRAZIER LIT — ENTIRE THRESHOLD REVEALED ON AUTOMAP');
+        setWayfinderLit(true);
+        showWhisper('Wayfinder Brazier ignited — all chambers revealed on your chart.');
         try {
           playSound('victory');
         } catch {}
       } else {
         setActiveShrine(shrine);
-        setStatusNote('BONE ALTAR — CHOOSE A BLESSING');
         try {
           playSound('draw');
         } catch {}
       }
     },
-    [grid, usedShrineIds]
+    [grid, showWhisper]
   );
 
-  const moveRelative = useCallback(
-    (forwardDelta: number, strafeDelta: number) => {
-      if (offeringEntity || activeShrine) return;
-      const fwd = DIR_VECTORS[dir];
-      const right = DIR_VECTORS[(dir + 1) % 4];
-      const stepDx = fwd.dx * forwardDelta + right.dx * strafeDelta;
-      const stepDy = fwd.dy * forwardDelta + right.dy * strafeDelta;
-      const nx = pos.x + stepDx;
-      const ny = pos.y + stepDy;
-
-      if (isWall(nx, ny)) {
-        camRef.current.bumpOffset = 1;
-        camRef.current.bumpDirX = stepDx;
-        camRef.current.bumpDirY = stepDy;
-        setBumpFlash((n) => n + 1);
-        setStatusNote('BLOCKED BY PERIMETER');
-        try {
-          playSound('hit');
-        } catch {}
-        return;
-      }
-
-      const steppedEnt = entities.find((e) => e.x === nx && e.y === ny);
-      if (steppedEnt) {
-        camRef.current.bumpOffset = 0.55;
-        camRef.current.bumpDirX = stepDx;
-        camRef.current.bumpDirY = stepDy;
-        setOfferingEntity(steppedEnt);
-        setStatusNote(`VESSEL OFFERING: ${getCardDisplayName(steppedEnt.card.name).toUpperCase()}`);
-        try {
-          playSound('draw');
-        } catch {}
-        return;
-      }
-
-      const steppedShrine = (layout.shrines || []).find((s) => s.x === nx && s.y === ny);
-      if (steppedShrine && !usedShrineIds.has(steppedShrine.id)) {
-        camRef.current.bumpOffset = 0.45;
-        camRef.current.bumpDirX = stepDx;
-        camRef.current.bumpDirY = stepDy;
-        activateShrine(steppedShrine);
-        return;
-      }
-
-      camRef.current.stepBob = 1;
-      setPos({ x: nx, y: ny });
+  const interactWithCurrentTarget = useCallback(() => {
+    const tgt = interactTargetRef.current;
+    if (!tgt || modalPausedRef.current) return;
+    if (tgt.kind === 'ENTITY') {
+      setOfferingEntity(tgt.entity);
       try {
-        ChiptuneAudio.playWoodTick(0.84 + Math.random() * 0.14);
+        playSound('draw');
       } catch {}
-
-      if (nx === layout.exit.x && ny === layout.exit.y) {
-        try {
-          playSound('draw');
-        } catch {}
-        setStatusNote(layout.exit.label);
-        setTimeout(() => onExit(), 240);
-        return;
-      }
-
-      const inscription = layout.inscriptions.find((ins) => ins.x === nx && ins.y === ny);
-      const ahead = DIR_VECTORS[dir];
-      const frontEnt = entities.find((e) => e.x === nx + ahead.dx && e.y === ny + ahead.dy);
-      const frontShrine = (layout.shrines || []).find((s) => s.x === nx + ahead.dx && s.y === ny + ahead.dy);
-      if (inscription) {
-        setStatusNote(inscription.text);
-      } else if (nx + ahead.dx === layout.exit.x && ny + ahead.dy === layout.exit.y) {
-        setStatusNote(`${layout.exit.label} — STEP FORWARD TO PASS`);
-      } else if (frontEnt) {
-        setStatusNote(`APPARITION AHEAD: ${getCardDisplayName(frontEnt.card.name).toUpperCase()} [SPACE TO COMMUNE]`);
-      } else if (frontShrine && !usedShrineIds.has(frontShrine.id)) {
-        setStatusNote(
-          frontShrine.kind === 'WAYFINDER_BRAZIER'
-            ? 'WAYFINDER BRAZIER AHEAD [SPACE TO IGNITE]'
-            : 'BONE ALTAR AHEAD [SPACE TO COMMUNE]'
-        );
-      } else {
-        setStatusNote(`SECTOR (${nx}, ${ny}) · FACING ${DIR_VECTORS[dir].label}`);
-      }
-    },
-    [dir, pos.x, pos.y, entities, isWall, layout, onExit, offeringEntity, activeShrine, usedShrineIds, activateShrine]
-  );
-
-  const turnBy = useCallback(
-    (delta: number) => {
-      if (offeringEntity || activeShrine) return;
-      setDir((prev) => (prev + delta + 4) % 4);
+    } else if (tgt.kind === 'SHRINE') {
+      activateShrine(tgt.shrine);
+    } else if (tgt.kind === 'LORE') {
+      showWhisper(tgt.inscription.text, 6200);
       try {
-        ChiptuneAudio.playWoodTick(1.1);
+        ChiptuneAudio.playWoodTick(1.12);
       } catch {}
-    },
-    [offeringEntity, activeShrine]
-  );
+    } else if (tgt.kind === 'EXIT') {
+      triggerSafeExit();
+    }
+  }, [activateShrine, showWhisper, triggerSafeExit]);
 
   const reseedEntities = useCallback(() => {
     setEntities(buildEntitiesForLayout(layout, layout.act || act));
-    setStatusNote('NEW SPECIMENS CONJURED IN THE CORRIDORS');
+    showWhisper('New vessel apparitions slip through the stone.');
     try {
       playSound('draw');
     } catch {}
-  }, [layout, act]);
-
-  const aheadVec = DIR_VECTORS[dir];
-  const adjacentCreature = entities.find(
-    (e) => e.x === pos.x + aheadVec.dx && e.y === pos.y + aheadVec.dy
-  );
-  const adjacentShrine = (layout.shrines || []).find(
-    (s) => s.x === pos.x + aheadVec.dx && s.y === pos.y + aheadVec.dy && !usedShrineIds.has(s.id)
-  );
+  }, [layout, act, showWhisper]);
 
   const handleConfirmSwap = (deckIndex: number) => {
     if (!offeringEntity) return;
@@ -543,10 +635,10 @@ export default function FirstPersonTestScreen({
     onSwapDeckCard?.(deckIndex, offered);
     setEntities((prev) => prev.filter((e) => e.id !== offeringEntity.id));
     setOfferingEntity(null);
-    setStatusNote(
+    showWhisper(
       replaced
-        ? `BOUND ${getCardDisplayName(offered.name).toUpperCase()} IN PLACE OF ${getCardDisplayName(replaced.name).toUpperCase()}`
-        : `BOUND ${getCardDisplayName(offered.name).toUpperCase()} TO YOUR DECK`
+        ? `Bound ${getCardDisplayName(offered.name)} in place of ${getCardDisplayName(replaced.name)}.`
+        : `Bound ${getCardDisplayName(offered.name)} to your deck.`
     );
     try {
       playSound('victory');
@@ -558,7 +650,7 @@ export default function FirstPersonTestScreen({
     onGrantStartingBones?.(2);
     setUsedShrineIds((prev) => new Set(prev).add(activeShrine.id));
     setActiveShrine(null);
-    setStatusNote('ALTAR APPEASED — +2 STARTING BONES FOR YOUR NEXT DUEL');
+    showWhisper('Bone Altar appeased — +2 starting Bones for your next duel.');
     try {
       playSound('victory');
     } catch {}
@@ -573,15 +665,17 @@ export default function FirstPersonTestScreen({
     onBestowRandomSigil?.(deckIndex, chosen);
     setUsedShrineIds((prev) => new Set(prev).add(activeShrine.id));
     setActiveShrine(null);
-    setStatusNote(`CARVED [${chosen.toUpperCase()}] ONTO ${getCardDisplayName(target.name).toUpperCase()}`);
+    showWhisper(`Carved [${chosen}] onto ${getCardDisplayName(target.name)}.`);
     try {
       playSound('victory');
     } catch {}
   };
 
+  // Global keyboard input handler (capture Escape for FPS sub-modals)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const k = e.key.toLowerCase();
+
       if (k === 'escape') {
         if (offeringEntity) {
           e.preventDefault();
@@ -595,286 +689,1004 @@ export default function FirstPersonTestScreen({
           setActiveShrine(null);
           return;
         }
+        if (mapExpanded) {
+          e.preventDefault();
+          e.stopPropagation();
+          setMapExpanded(false);
+          return;
+        }
         return;
       }
-      if (offeringEntity || activeShrine) return;
 
-      if (k === ' ' || k === 'enter') {
-        if (e.repeat) return;
-        if (adjacentCreature) {
+      if (isPaused) return;
+
+      if (k === 'm' || k === 'tab') {
+        if (!offeringEntity && !activeShrine) {
           e.preventDefault();
-          setOfferingEntity(adjacentCreature);
-          try {
-            playSound('draw');
-          } catch {}
-          return;
-        }
-        if (adjacentShrine) {
-          e.preventDefault();
-          activateShrine(adjacentShrine);
+          e.stopPropagation();
+          setMapExpanded((prev) => !prev);
           return;
         }
       }
 
-      const isMoveKey =
-        k === 'w' || e.key === 'ArrowUp' ||
-        k === 's' || e.key === 'ArrowDown' ||
-        k === 'q' || k === 'e';
-      const isTurnKey =
-        k === 'a' || e.key === 'ArrowLeft' ||
-        k === 'd' || e.key === 'ArrowRight';
+      if (offeringEntity || activeShrine || mapExpanded) return;
 
-      if (isMoveKey || isTurnKey) {
-        e.preventDefault();
-        const nowMs = performance.now();
-        const minGap = e.repeat ? (isTurnKey ? 235 : 220) : 110;
-        if (nowMs - lastInputTimeRef.current < minGap) return;
-        lastInputTimeRef.current = nowMs;
-
-        if (k === 'w' || e.key === 'ArrowUp') {
-          moveRelative(1, 0);
-        } else if (k === 's' || e.key === 'ArrowDown') {
-          moveRelative(-1, 0);
-        } else if (k === 'a' || e.key === 'ArrowLeft') {
-          turnBy(-1);
-        } else if (k === 'd' || e.key === 'ArrowRight') {
-          turnBy(1);
-        } else if (k === 'q') {
-          moveRelative(0, -1);
-        } else if (k === 'e') {
-          moveRelative(0, 1);
+      if (k === 'e' || k === ' ' || k === 'enter') {
+        if (!e.repeat && interactTargetRef.current) {
+          e.preventDefault();
+          e.stopPropagation();
+          interactWithCurrentTarget();
+          return;
         }
-      } else if (k === 'r' && mode === 'SANDBOX') {
-        if (e.repeat) return;
+      }
+
+      if (k === 'r' && mode === 'SANDBOX' && !e.repeat) {
         e.preventDefault();
         reseedEntities();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown, true);
-    return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [
-    moveRelative,
-    turnBy,
-    reseedEntities,
-    onExit,
-    offeringEntity,
-    activeShrine,
-    adjacentCreature,
-    adjacentShrine,
-    activateShrine,
-    mode,
-  ]);
-
-  const renderStateRef = useRef({ pos, dir, entities, grid, layout, theme, usedShrineIds, solidScenery, liteMode });
-  renderStateRef.current = { pos, dir, entities, grid, layout, theme, usedShrineIds, solidScenery, liteMode };
-
-  // Smooth 60fps Biome-Aware 2.5D Raycaster
-  useEffect(() => {
-    let rafId = 0;
-    const zBuffer = new Float32Array(320);
-    camRef.current.lastTick = performance.now();
-
-    const renderFrame = (now: number) => {
-      const canvas = canvasRef.current;
-      if (!canvas) {
-        rafId = requestAnimationFrame(renderFrame);
         return;
       }
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
 
-      if (!rendererStateRef.current) {
-        rendererStateRef.current = createFpsRendererState();
+      if (
+        k === 'w' ||
+        k === 'a' ||
+        k === 's' ||
+        k === 'd' ||
+        k === 'shift' ||
+        e.key === 'ArrowUp' ||
+        e.key === 'ArrowDown' ||
+        e.key === 'ArrowLeft' ||
+        e.key === 'ArrowRight'
+      ) {
+        e.preventDefault();
+        keysRef.current.add(e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'ArrowRight' ? e.key : k);
       }
-
-      const {
-        pos: curPos,
-        dir: curDir,
-        entities: curEntities,
-        grid: curGrid,
-        layout: curLayout,
-        theme: curTheme,
-        usedShrineIds: curUsedShrines,
-        solidScenery: curSolidScenery,
-        liteMode: curLiteMode,
-      } = renderStateRef.current;
-
-      renderDungeonFrame({
-        ctx,
-        state: rendererStateRef.current,
-        now,
-        cam: camRef.current,
-        pos: curPos,
-        dirAngle: DIR_VECTORS[curDir].angle,
-        grid: curGrid,
-        layout: curLayout,
-        theme: curTheme,
-        entities: curEntities,
-        usedShrineIds: curUsedShrines,
-        solidScenery: curSolidScenery,
-        spriteCache: spriteCacheRef.current,
-        liteMode: curLiteMode,
-      });
-
-      rafId = requestAnimationFrame(renderFrame);
     };
 
-    rafId = requestAnimationFrame(renderFrame);
-    return () => cancelAnimationFrame(rafId);
+    const onKeyUp = (e: KeyboardEvent) => {
+      const k = e.key.toLowerCase();
+      keysRef.current.delete(k);
+      keysRef.current.delete(e.key);
+    };
+
+    const onBlur = () => {
+      keysRef.current.clear();
+      dragLookRef.current.active = false;
+    };
+
+    window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, [offeringEntity, activeShrine, mapExpanded, isPaused, mode, interactWithCurrentTarget, reseedEntities]);
+
+  // Pointer Lock mouse look & global pointerup drag reset
+  useEffect(() => {
+    const onMouseMove = (e: MouseEvent) => {
+      if (modalPausedRef.current) return;
+      if (document.pointerLockElement === canvasRef.current) {
+        const cam = camRef.current;
+        cam.angle += e.movementX * 0.0028;
+        cam.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, cam.pitch - e.movementY * 0.0014));
+      }
+    };
+    const onWindowPointerUp = () => {
+      dragLookRef.current.active = false;
+    };
+    window.addEventListener('mousemove', onMouseMove);
+    window.addEventListener('pointerup', onWindowPointerUp);
+    window.addEventListener('pointercancel', onWindowPointerUp);
+    return () => {
+      window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('pointerup', onWindowPointerUp);
+      window.removeEventListener('pointercancel', onWindowPointerUp);
+    };
   }, []);
+
+  // Draw crisp automap onto a given canvas (reused for corner minimap and expanded modal chart)
+  const drawAutomapCanvas = useCallback(
+    (targetCanvas: HTMLCanvasElement | null, fullMode: boolean) => {
+      if (!targetCanvas) return;
+      const mctx = targetCanvas.getContext('2d');
+      if (!mctx) return;
+
+      const W = targetCanvas.width;
+      const H = targetCanvas.height;
+      const mapH = grid.length;
+      const mapW = grid[0]?.length || 1;
+      const cellPx = Math.min((W - 16) / mapW, (H - 16) / mapH);
+      const offX = (W - mapW * cellPx) * 0.5;
+      const offY = (H - mapH * cellPx) * 0.5;
+
+      mctx.clearRect(0, 0, W, H);
+      mctx.fillStyle = fullMode ? 'rgba(9, 7, 9, 0.94)' : 'rgba(8, 7, 9, 0.86)';
+      mctx.fillRect(0, 0, W, H);
+
+      const vis = visitedRef.current;
+      const showAll = mode === 'POST_BOSS' || wayfinderRef.current;
+
+      for (let y = 0; y < mapH; y++) {
+        for (let x = 0; x < mapW; x++) {
+          const explored = showAll || vis.has(`${x},${y}`);
+          if (!explored) continue;
+          const isW = grid[y][x] === 1;
+          const cx = offX + x * cellPx;
+          const cy = offY + y * cellPx;
+          if (isW) {
+            mctx.fillStyle = 'rgba(28, 25, 28, 0.95)';
+            mctx.fillRect(cx, cy, Math.ceil(cellPx), Math.ceil(cellPx));
+          } else {
+            mctx.fillStyle = theme.isBossSanctum ? 'rgba(88, 72, 62, 0.42)' : 'rgba(72, 66, 60, 0.36)';
+            mctx.fillRect(cx, cy, Math.ceil(cellPx), Math.ceil(cellPx));
+            if (solidScenery.has(`${x},${y}`)) {
+              mctx.fillStyle = 'rgba(130, 122, 114, 0.45)';
+              mctx.fillRect(cx + cellPx * 0.25, cy + cellPx * 0.25, cellPx * 0.5, cellPx * 0.5);
+            }
+          }
+        }
+      }
+
+      // Shrines
+      for (const sh of layout.shrines || []) {
+        const key = `${sh.x},${sh.y}`;
+        if (!showAll && !vis.has(key)) continue;
+        const spent = usedShrinesRef.current.has(sh.id);
+        const cx = offX + (sh.x + 0.5) * cellPx;
+        const cy = offY + (sh.y + 0.5) * cellPx;
+        mctx.fillStyle = spent ? '#57534e' : sh.kind === 'WAYFINDER_BRAZIER' ? '#38bdf8' : '#fbbf24';
+        mctx.beginPath();
+        mctx.arc(cx, cy, Math.max(2, cellPx * 0.26), 0, Math.PI * 2);
+        mctx.fill();
+      }
+
+      // Living entities
+      for (const ent of entitiesRef.current) {
+        const key = `${ent.x},${ent.y}`;
+        if (!showAll && !vis.has(key)) continue;
+        const cx = offX + (ent.x + 0.5) * cellPx;
+        const cy = offY + (ent.y + 0.5) * cellPx;
+        mctx.fillStyle = ent.featured ? '#f59e0b' : '#f43f5e';
+        mctx.beginPath();
+        mctx.arc(cx, cy, Math.max(2, cellPx * 0.28), 0, Math.PI * 2);
+        mctx.fill();
+      }
+
+      // Exit portal icon
+      {
+        const ex = offX + (layout.exit.x + 0.5) * cellPx;
+        const ey = offY + (layout.exit.y + 0.5) * cellPx;
+        const known = showAll || vis.has(`${layout.exit.x},${layout.exit.y}`);
+        if (known) {
+          mctx.fillStyle = theme.portalStroke;
+          mctx.beginPath();
+          mctx.moveTo(ex, ey - cellPx * 0.38);
+          mctx.lineTo(ex + cellPx * 0.34, ey);
+          mctx.lineTo(ex, ey + cellPx * 0.38);
+          mctx.lineTo(ex - cellPx * 0.34, ey);
+          mctx.closePath();
+          mctx.fill();
+        }
+      }
+
+      // Continuous Player Dot + Translucent FOV Cone
+      const px = offX + camRef.current.x * cellPx;
+      const py = offY + camRef.current.y * cellPx;
+      const ang = camRef.current.angle;
+      const fovLen = cellPx * 2.6;
+      const halfFov = 0.62;
+
+      mctx.fillStyle = 'rgba(244, 213, 141, 0.22)';
+      mctx.beginPath();
+      mctx.moveTo(px, py);
+      mctx.arc(px, py, fovLen, ang - halfFov, ang + halfFov);
+      mctx.closePath();
+      mctx.fill();
+
+      // Player triangle chevron
+      mctx.save();
+      mctx.translate(px, py);
+      mctx.rotate(ang);
+      mctx.fillStyle = '#fef3c7';
+      mctx.strokeStyle = '#181412';
+      mctx.lineWidth = 1.2;
+      const r = Math.max(3, cellPx * 0.34);
+      mctx.beginPath();
+      mctx.moveTo(r * 1.15, 0);
+      mctx.lineTo(-r * 0.85, -r * 0.72);
+      mctx.lineTo(-r * 0.45, 0);
+      mctx.lineTo(-r * 0.85, r * 0.72);
+      mctx.closePath();
+      mctx.fill();
+      mctx.stroke();
+      mctx.restore();
+    },
+    [grid, layout, mode, solidScenery, theme.isBossSanctum, theme.portalStroke]
+  );
+
+  // Redraw expanded modal map cleanly when opened or discovered
+  useEffect(() => {
+    if (mapExpanded) {
+      drawAutomapCanvas(expandedMapCanvasRef.current, true);
+    }
+  }, [mapExpanded, drawAutomapCanvas]);
+
+  // Primary 60 FPS Simulation + Raycaster + HUD Canvas Loop
+  useEffect(() => {
+    let rafId = 0;
+
+    const isCircleBlocked = (cx: number, cy: number): boolean => {
+      const gx0 = Math.floor(cx - PLAYER_RADIUS);
+      const gx1 = Math.floor(cx + PLAYER_RADIUS);
+      const gy0 = Math.floor(cy - PLAYER_RADIUS);
+      const gy1 = Math.floor(cy + PLAYER_RADIUS);
+
+      for (let gy = gy0; gy <= gy1; gy++) {
+        for (let gx = gx0; gx <= gx1; gx++) {
+          if (isGridWall(grid, gx, gy)) {
+            if (circleIntersectsBox(cx, cy, PLAYER_RADIUS, gx, gy, gx + 1, gy + 1)) {
+              return true;
+            }
+          } else if (solidScenery.has(`${gx},${gy}`)) {
+            const dx = cx - (gx + 0.5);
+            const dy = cy - (gy + 0.5);
+            const minSep = PLAYER_RADIUS + 0.25;
+            if (dx * dx + dy * dy < minSep * minSep) return true;
+          }
+        }
+      }
+
+      for (const sh of layout.shrines || []) {
+        if (usedShrinesRef.current.has(sh.id)) continue;
+        const dx = cx - (sh.x + 0.5);
+        const dy = cy - (sh.y + 0.5);
+        const minSep = PLAYER_RADIUS + 0.24;
+        if (dx * dx + dy * dy < minSep * minSep) return true;
+      }
+
+      for (const ent of entitiesRef.current) {
+        const dx = cx - (ent.x + 0.5);
+        const dy = cy - (ent.y + 0.5);
+        const minSep = PLAYER_RADIUS + 0.27;
+        if (dx * dx + dy * dy < minSep * minSep) return true;
+      }
+
+      return false;
+    };
+
+    const step = (now: number) => {
+      const cam = camRef.current;
+      const sim = simRef.current;
+      const dt = Math.min(0.05, Math.max(0.001, (now - cam.lastTick) / 1000));
+
+      if (!modalPausedRef.current && !sim.exited) {
+        const keys = keysRef.current;
+        const joy = joyVecRef.current;
+
+        const turnLeft = keys.has('ArrowLeft');
+        const turnRight = keys.has('ArrowRight');
+        if (turnLeft) cam.angle -= KEY_TURN_SPEED * dt;
+        if (turnRight) cam.angle += KEY_TURN_SPEED * dt;
+
+        let forwardIn = (keys.has('w') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('s') || keys.has('ArrowDown') ? 1 : 0);
+        let strafeIn = (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0);
+
+        if (Math.abs(joy.x) > 0.08 || Math.abs(joy.y) > 0.08) {
+          forwardIn -= joy.y;
+          strafeIn += joy.x;
+        }
+
+        const inMag = Math.hypot(forwardIn, strafeIn);
+        if (inMag > 1) {
+          forwardIn /= inMag;
+          strafeIn /= inMag;
+        }
+
+        const isSprinting = keys.has('shift');
+        const maxSpeed = isSprinting ? SPRINT_SPEED : WALK_SPEED;
+
+        const dirX = Math.cos(cam.angle);
+        const dirY = Math.sin(cam.angle);
+        const rightX = -dirY;
+        const rightY = dirX;
+
+        const desiredVx = (dirX * forwardIn + rightX * strafeIn) * maxSpeed;
+        const desiredVy = (dirY * forwardIn + rightY * strafeIn) * maxSpeed;
+
+        const accelLerp = inMag > 0.05 ? 1 - Math.exp(-18 * dt) : 1 - Math.exp(-14 * dt);
+        sim.velX += (desiredVx - sim.velX) * accelLerp;
+        sim.velY += (desiredVy - sim.velY) * accelLerp;
+
+        // Sub-step continuous collision & wall sliding
+        const totalDx = sim.velX * dt;
+        const totalDy = sim.velY * dt;
+        const subSteps = Math.max(1, Math.ceil(Math.hypot(totalDx, totalDy) / 0.06));
+        const subDx = totalDx / subSteps;
+        const subDy = totalDy / subSteps;
+        const prevX = cam.x;
+        const prevY = cam.y;
+
+        for (let s = 0; s < subSteps; s++) {
+          if (Math.abs(subDx) > 1e-6) {
+            if (!isCircleBlocked(cam.x + subDx, cam.y)) {
+              cam.x += subDx;
+            } else {
+              sim.velX = 0;
+            }
+          }
+          if (Math.abs(subDy) > 1e-6) {
+            if (!isCircleBlocked(cam.x, cam.y + subDy)) {
+              cam.y += subDy;
+            } else {
+              sim.velY = 0;
+            }
+          }
+        }
+
+        const movedDist = Math.hypot(cam.x - prevX, cam.y - prevY);
+        const speedNow = movedDist / dt;
+        cam.moveSpeedNorm = Math.min(1.4, speedNow / WALK_SPEED);
+        cam.strafeTilt = -strafeIn * 0.011;
+
+        if (movedDist > 0.002) {
+          if (!hasMovedRef.current && speedNow > 0.4) {
+            hasMovedRef.current = true;
+            setHasMovedOnce(true);
+          }
+          sim.stridePhase += movedDist * 3.85;
+          cam.bobOffsetY = Math.sin(sim.stridePhase) * (isSprinting ? 7.2 : 5.2) * Math.min(1, cam.moveSpeedNorm);
+          const nextStepIdx = Math.floor(sim.stridePhase / Math.PI);
+          if (nextStepIdx !== sim.stepIndex) {
+            sim.stepIndex = nextStepIdx;
+            try {
+              ChiptuneAudio.playWoodTick(0.84 + Math.random() * 0.14);
+            } catch {}
+          }
+        } else {
+          cam.bobOffsetY = (cam.bobOffsetY || 0) * Math.exp(-10 * dt);
+          cam.moveSpeedNorm = 0;
+        }
+
+        // Fog of war discovery around continuous position
+        const gx = Math.floor(cam.x);
+        const gy = Math.floor(cam.y);
+        for (let dy = -2; dy <= 2; dy++) {
+          for (let dx = -2; dx <= 2; dx++) {
+            if (dx * dx + dy * dy <= 5) {
+              visitedRef.current.add(`${gx + dx},${gy + dy}`);
+            }
+          }
+        }
+
+        // Check stepping onto Exit threshold portal
+        const exDist = Math.hypot(cam.x - (layout.exit.x + 0.5), cam.y - (layout.exit.y + 0.5));
+        if (exDist < 0.55) {
+          triggerSafeExit();
+        }
+
+        // Check stepping onto Lore inscription seal
+        const onLore = layout.inscriptions.find(
+          (ins) => Math.hypot(cam.x - (ins.x + 0.5), cam.y - (ins.y + 0.5)) < 0.62
+        );
+        if (onLore) {
+          const lk = `${onLore.x},${onLore.y}`;
+          if (sim.lastFloorLoreKey !== lk) {
+            sim.lastFloorLoreKey = lk;
+            showWhisper(onLore.text, 6000);
+          }
+        } else {
+          sim.lastFloorLoreKey = '';
+        }
+
+        // Compute best nearby interactable target (within ~1.35 tiles & facing forward)
+        let bestTarget: InteractTarget | null = null;
+        let bestScore = Infinity;
+
+        for (const ent of entitiesRef.current) {
+          const dx = ent.x + 0.5 - cam.x;
+          const dy = ent.y + 0.5 - cam.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist < 1.38) {
+            const dot = (dx * dirX + dy * dirY) / Math.max(0.01, dist);
+            if (dot > 0.35 && dist < bestScore) {
+              bestScore = dist;
+              bestTarget = {
+                kind: 'ENTITY',
+                id: ent.id,
+                title: getCardDisplayName(ent.card.name),
+                subtitle: `${ent.featured ? 'Threshold Guardian · ' : ''}${getCardTribeLabel(ent.card)} · ${ent.card.attack} ATK / ${ent.card.health} HP`,
+                verb: 'Offer Vessel Swap',
+                featured: ent.featured,
+                entity: ent,
+              };
+            }
+          }
+        }
+
+        for (const sh of layout.shrines || []) {
+          if (usedShrinesRef.current.has(sh.id)) continue;
+          const dx = sh.x + 0.5 - cam.x;
+          const dy = sh.y + 0.5 - cam.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist < 1.38) {
+            const dot = (dx * dirX + dy * dirY) / Math.max(0.01, dist);
+            if (dot > 0.3 && dist < bestScore) {
+              bestScore = dist;
+              const isWayfinder = sh.kind === 'WAYFINDER_BRAZIER';
+              bestTarget = {
+                kind: 'SHRINE',
+                id: sh.id,
+                title: isWayfinder ? 'Wayfinder Brazier' : 'Altar of Marrow & Sigils',
+                subtitle: isWayfinder ? 'Cartography Brazier' : 'Subterranean Bone Altar',
+                verb: isWayfinder ? 'Ignite Brazier' : 'Commune at Altar',
+                shrine: sh,
+              };
+            }
+          }
+        }
+
+        if (exDist < 1.48) {
+          const dx = layout.exit.x + 0.5 - cam.x;
+          const dy = layout.exit.y + 0.5 - cam.y;
+          const dot = (dx * dirX + dy * dirY) / Math.max(0.01, exDist);
+          if (dot > 0.28 && exDist < bestScore) {
+            bestScore = exDist;
+            bestTarget = {
+              kind: 'EXIT',
+              id: 'exit-portal',
+              title: layout.exit.label,
+              subtitle: 'Threshold Archway',
+              verb: 'Step Through',
+            };
+          }
+        }
+
+        if (!bestTarget && onLore) {
+          bestTarget = {
+            kind: 'LORE',
+            id: `lore-${onLore.x}-${onLore.y}`,
+            title: 'Etched Stone Seal',
+            subtitle: 'Faint whisper beneath your boots',
+            verb: 'Read Inscription',
+            inscription: onLore,
+          };
+        }
+
+        const promptKey = bestTarget ? `${bestTarget.kind}:${bestTarget.id}` : '';
+        if (promptKey !== sim.lastPromptKey) {
+          sim.lastPromptKey = promptKey;
+          setInteractTarget(bestTarget);
+        }
+      }
+
+      // Render 3D scene
+      const canvas = canvasRef.current;
+      if (canvas) {
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          if (!rendererStateRef.current) {
+            rendererStateRef.current = createFpsRendererState();
+          }
+          renderDungeonFrame({
+            ctx,
+            state: rendererStateRef.current,
+            now,
+            cam,
+            pos: { x: Math.floor(cam.x), y: Math.floor(cam.y) },
+            dirAngle: cam.angle,
+            grid,
+            layout,
+            theme,
+            entities: entitiesRef.current,
+            usedShrineIds: usedShrinesRef.current,
+            solidScenery,
+            spriteCache: spriteCacheRef.current,
+            liteMode,
+          });
+        }
+      }
+
+      // Update 60 FPS Sliding Compass DOM directly (zero React re-render)
+      if (compassTrackRef.current) {
+        // North = -PI/2 -> deg 0
+        const degAngle = ((cam.angle + Math.PI * 0.5) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+        const shiftPx = degAngle * COMPASS_PX_PER_RAD;
+        compassTrackRef.current.style.transform = `translate3d(${-(shiftPx + COMPASS_CYCLE_PX)}px, 0, 0)`;
+      }
+      if (compassBeaconRef.current) {
+        const dx = layout.exit.x + 0.5 - cam.x;
+        const dy = layout.exit.y + 0.5 - cam.y;
+        const dist = Math.hypot(dx, dy);
+        const showBeacon = wayfinderRef.current || mode === 'POST_BOSS' || dist < 6.0;
+        if (showBeacon) {
+          const targetAng = Math.atan2(dy, dx);
+          const diff = normalizeAngleDiff(targetAng, cam.angle);
+          const clampedOffset = Math.max(-124, Math.min(124, diff * COMPASS_PX_PER_RAD));
+          compassBeaconRef.current.style.opacity = '1';
+          compassBeaconRef.current.style.transform = `translate3d(${clampedOffset}px, 0, 0)`;
+        } else {
+          compassBeaconRef.current.style.opacity = '0';
+        }
+      }
+
+      // Render compact automap canvas at 60 FPS
+      drawAutomapCanvas(minimapCanvasRef.current, false);
+
+      rafId = requestAnimationFrame(step);
+    };
+
+    rafId = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(rafId);
+  }, [grid, layout, theme, solidScenery, liteMode, mode, showWhisper, triggerSafeExit, drawAutomapCanvas]);
+
+  // Pointer & Mouse drag fallback handlers for the main canvas viewport
+  const handleViewportPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'touch') {
+      if (!isTouchMode) setIsTouchMode(true);
+      return;
+    }
+    if (modalPausedRef.current) return;
+
+    const wasLocked = document.pointerLockElement === canvasRef.current;
+    dragLookRef.current = {
+      active: true,
+      lastX: e.clientX,
+      lastY: e.clientY,
+      totalDist: 0,
+      wasLocked,
+    };
+
+    if (!wasLocked && canvasRef.current?.requestPointerLock) {
+      try {
+        const res = canvasRef.current.requestPointerLock() as unknown as Promise<void> | undefined;
+        if (res && typeof res.catch === 'function') {
+          res.catch(() => {});
+        }
+      } catch {}
+    }
+  };
+
+  const handleViewportPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'touch') return;
+    if (!dragLookRef.current.active || modalPausedRef.current) return;
+    if (document.pointerLockElement === canvasRef.current) return; // Handled by mousemove movementX
+
+    const dx = e.clientX - dragLookRef.current.lastX;
+    const dy = e.clientY - dragLookRef.current.lastY;
+    dragLookRef.current.lastX = e.clientX;
+    dragLookRef.current.lastY = e.clientY;
+    dragLookRef.current.totalDist += Math.hypot(dx, dy);
+
+    camRef.current.angle += dx * 0.0044;
+    camRef.current.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, camRef.current.pitch - dy * 0.0018));
+  };
+
+  const handleViewportPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'touch') return;
+    const { wasLocked, totalDist } = dragLookRef.current;
+    dragLookRef.current.active = false;
+    // If already pointer-locked and user clicked cleanly without dragging, interact with crosshair target!
+    if (wasLocked && totalDist < 6 && interactTargetRef.current && !modalPausedRef.current) {
+      interactWithCurrentTarget();
+    }
+  };
+
+  // Touch handlers: Right-side camera drag look + Left analog thumbstick
+  const handleViewportTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (!isTouchMode) setIsTouchMode(true);
+    if (modalPausedRef.current) return;
+
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      const t = e.changedTouches[i];
+      if (t.identifier === joyVecRef.current.touchId) continue;
+      if (touchLookRef.current.touchId === null) {
+        touchLookRef.current = { touchId: t.identifier, lastX: t.clientX, lastY: t.clientY };
+      }
+    }
+  };
+
+  const handleViewportTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (touchLookRef.current.touchId === null || modalPausedRef.current) return;
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      const t = e.changedTouches[i];
+      if (t.identifier === touchLookRef.current.touchId) {
+        const dx = t.clientX - touchLookRef.current.lastX;
+        const dy = t.clientY - touchLookRef.current.lastY;
+        touchLookRef.current.lastX = t.clientX;
+        touchLookRef.current.lastY = t.clientY;
+        camRef.current.angle += dx * 0.0062;
+        camRef.current.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, camRef.current.pitch - dy * 0.0022));
+      }
+    }
+  };
+
+  const handleViewportTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      const t = e.changedTouches[i];
+      if (t.identifier === touchLookRef.current.touchId) {
+        touchLookRef.current.touchId = null;
+      }
+    }
+  };
+
+  // Virtual Analog Stick Handlers (mobile)
+  const handleStickTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    e.stopPropagation();
+    if (!isTouchMode) setIsTouchMode(true);
+    const t = e.changedTouches[0];
+    if (!t) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const ox = rect.left + rect.width * 0.5;
+    const oy = rect.top + rect.height * 0.5;
+    const dx = t.clientX - ox;
+    const dy = t.clientY - oy;
+    const maxR = 38;
+    const mag = Math.hypot(dx, dy);
+    const clampedR = Math.min(maxR, mag);
+    const ang = Math.atan2(dy, dx);
+    const nx = mag > 0.01 ? (Math.cos(ang) * clampedR) / maxR : 0;
+    const ny = mag > 0.01 ? (Math.sin(ang) * clampedR) / maxR : 0;
+    joyVecRef.current = { x: nx, y: ny, touchId: t.identifier, originX: ox, originY: oy };
+    setStickKnob({ x: nx * maxR, y: ny * maxR, active: true });
+  };
+
+  const handleStickTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    e.stopPropagation();
+    if (joyVecRef.current.touchId === null) return;
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      const t = e.changedTouches[i];
+      if (t.identifier === joyVecRef.current.touchId) {
+        const dx = t.clientX - joyVecRef.current.originX;
+        const dy = t.clientY - joyVecRef.current.originY;
+        const maxR = 38;
+        const mag = Math.hypot(dx, dy);
+        const clampedR = Math.min(maxR, mag);
+        const ang = Math.atan2(dy, dx);
+        const nx = mag > 0.01 ? (Math.cos(ang) * clampedR) / maxR : 0;
+        const ny = mag > 0.01 ? (Math.sin(ang) * clampedR) / maxR : 0;
+        joyVecRef.current.x = nx;
+        joyVecRef.current.y = ny;
+        setStickKnob({ x: nx * maxR, y: ny * maxR, active: true });
+      }
+    }
+  };
+
+  const handleStickTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
+    e.stopPropagation();
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      if (e.changedTouches[i].identifier === joyVecRef.current.touchId) {
+        joyVecRef.current = { x: 0, y: 0, touchId: null, originX: 0, originY: 0 };
+        setStickKnob({ x: 0, y: 0, active: false });
+      }
+    }
+  };
+
+  const interactAccent =
+    interactTarget?.kind === 'ENTITY'
+      ? interactTarget.featured
+        ? '#fbbf24'
+        : theme.accentHex
+      : interactTarget?.kind === 'SHRINE'
+        ? interactTarget.shrine.kind === 'WAYFINDER_BRAZIER'
+          ? '#38bdf8'
+          : '#fbbf24'
+        : interactTarget?.kind === 'EXIT'
+          ? theme.portalStroke
+          : theme.trimHex;
 
   return (
     <div
-      className="relative w-full h-full bg-[#070707] text-[#E3E3E3] font-mono select-none overflow-hidden touch-manipulation"
-      data-bump={bumpFlash}
+      className="relative w-full h-full select-none overflow-hidden text-[#e7decb]"
+      style={{ backgroundColor: theme.voidColor }}
+      onPointerDown={handleViewportPointerDown}
+      onPointerMove={handleViewportPointerMove}
+      onPointerUp={handleViewportPointerUp}
+      onPointerCancel={() => {
+        dragLookRef.current.active = false;
+      }}
+      onTouchStart={handleViewportTouchStart}
+      onTouchMove={handleViewportTouchMove}
+      onTouchEnd={handleViewportTouchEnd}
     >
+      {/* Main 3D Raycasted Viewport */}
       <canvas
         ref={canvasRef}
         width={1280}
         height={720}
-        className="absolute inset-0 w-full h-full block"
+        className="absolute inset-0 w-full h-full block cursor-crosshair [image-rendering:pixelated]"
       />
 
-      {/* Top-Left: Diegetic Compass & Biome Header */}
-      <div className="absolute top-2.5 left-2.5 sm:top-4 sm:left-5 z-20 flex items-center gap-2 sm:gap-3 pointer-events-none max-w-[54vw] sm:max-w-[46vw]">
+      {/* Top-Left: Diegetic Location Plaque (Zero Debug Coordinates / Prototype Clutter) */}
+      <div
+        className="absolute top-3.5 left-4 z-20 pointer-events-none max-w-[330px]"
+        onPointerDown={(e) => e.stopPropagation()}
+      >
         <div
-          className="min-w-0 px-2 py-1 sm:px-3.5 sm:py-2 bg-[#0b0b0b]/92 border shadow-[0_6px_20px_rgba(0,0,0,0.9)]"
-          style={{ borderColor: theme.accentSoft }}
-        >
-          <div className="text-[7.5px] sm:text-[9px] uppercase tracking-[0.16em] sm:tracking-[0.24em] truncate" style={{ color: theme.accentHex }}>
-            {theme.label}
-          </div>
-          <div className="text-[8px] sm:text-[10px] uppercase tracking-[0.12em] sm:tracking-[0.2em] text-[#a8a29e] mt-0.5 truncate">
-            {layout.title} · {layout.subtitle}
-          </div>
-          <div className="flex items-center gap-2 sm:gap-3 mt-0.5 sm:mt-1">
-            <span className="font-['Cinzel',_serif] text-xs sm:text-base font-black tracking-[0.14em] sm:tracking-[0.18em] text-[#f5f5f4]">
-              {DIR_VECTORS[dir].glyph} {DIR_VECTORS[dir].label}
-            </span>
-            <span className="text-[10px] sm:text-xs text-[#a8a29e]">
-              [{pos.x}, {pos.y}]
-            </span>
-          </div>
-        </div>
-      </div>
-
-      {/* Top-Right: Explored Automap + Exit / Reseed Controls */}
-      <div className="absolute top-2.5 right-2.5 sm:top-4 sm:right-5 z-20 flex items-start gap-2 sm:gap-3">
-        <div
-          className="p-1 sm:p-2 bg-[#0a0a0a]/92 border shadow-[0_6px_20px_rgba(0,0,0,0.9)]"
-          style={{ borderColor: theme.accentSoft }}
-          title="Explored Labyrinth Automap"
+          className="px-3.5 py-2 bg-[#090708]/78 backdrop-blur-[2px] border-l-2 shadow-[0_6px_22px_rgba(0,0,0,0.85)]"
+          style={{ borderLeftColor: theme.trimHex }}
         >
           <div
-            className="grid gap-[1px] sm:gap-[2px]"
-            style={{ gridTemplateColumns: `repeat(${grid[0].length}, minmax(0, 1fr))` }}
+            className="text-[9px] uppercase tracking-[0.26em] font-semibold"
+            style={{ color: theme.accentHex }}
           >
-            {grid.map((row, rIdx) =>
-              row.map((cell, cIdx) => {
-                const isPlayer = pos.x === cIdx && pos.y === rIdx;
-                const isExit = layout.exit.x === cIdx && layout.exit.y === rIdx;
-                const entHere = entities.find((e) => e.x === cIdx && e.y === rIdx);
-                const shrineHere = (layout.shrines || []).find(
-                  (s) => s.x === cIdx && s.y === rIdx && !usedShrineIds.has(s.id)
-                );
-                const isSeen = visited.has(`${cIdx},${rIdx}`) || isExit;
+            {theme.label}
+          </div>
+          <h2 className="font-['Cinzel',_serif] text-[13.5px] font-black uppercase tracking-[0.18em] text-[#f5ead4] leading-tight mt-0.5">
+            {layout.title}
+          </h2>
+          {layout.subtitle && (
+            <div className="text-[10.5px] italic text-[#b6a792] tracking-wide mt-0.5">
+              {layout.subtitle}
+            </div>
+          )}
+        </div>
 
-                let tileBg = 'bg-[#121212]';
-                if (isPlayer) tileBg = 'bg-[#f5f5f4]';
-                else if (isSeen && cell === 1) tileBg = 'bg-[#2c2c2c]';
-                else if (isSeen && cell === 0) tileBg = 'bg-[#57534e]/75';
+        {mode === 'SANDBOX' && (
+          <div className="mt-2 flex items-center gap-1.5 pointer-events-auto">
+            <button
+              type="button"
+              onClick={reseedEntities}
+              className="px-2.5 py-1 bg-[#110d0e]/88 hover:bg-[#1e1618] border border-[#6e5a44]/75 hover:border-[#e2be7d] text-[9.5px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.14em] text-[#e2cba6] transition-colors cursor-pointer"
+            >
+              Reseed Vessels [R]
+            </button>
+            <button
+              type="button"
+              onClick={triggerSafeExit}
+              className="px-2.5 py-1 bg-[#110d0e]/88 hover:bg-[#241316] border border-[#5c484b]/75 hover:border-stone-300 text-[9.5px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.14em] text-stone-300 transition-colors cursor-pointer"
+            >
+              Return
+            </button>
+          </div>
+        )}
+      </div>
 
+      {/* Top-Center: Brass & Obsidian 60 FPS Sliding Compass */}
+      <div className="absolute top-3.5 left-1/2 -translate-x-1/2 z-20 pointer-events-none">
+        <div
+          className="relative w-64 sm:w-80 h-8 overflow-hidden bg-[#0a0809]/82 border border-[#5e4c36]/80 shadow-[0_6px_20px_rgba(0,0,0,0.88)]"
+          style={{
+            maskImage: 'linear-gradient(90deg, transparent 0%, black 16%, black 84%, transparent 100%)',
+            WebkitMaskImage: 'linear-gradient(90deg, transparent 0%, black 16%, black 84%, transparent 100%)',
+          }}
+        >
+          {/* Fixed center brass lubber notch */}
+          <div
+            className="absolute top-0 left-1/2 -translate-x-1/2 w-[2px] h-2.5 z-20"
+            style={{ backgroundColor: theme.trimHex }}
+          />
+          <div
+            className="absolute bottom-0 left-1/2 -translate-x-1/2 w-1.5 h-1.5 rotate-45 z-20"
+            style={{ backgroundColor: theme.trimHex }}
+          />
+
+          {/* Sliding Exit Beacon Diamond (when Wayfinder lit or close to Exit) */}
+          <div
+            ref={compassBeaconRef}
+            className="absolute top-[10px] left-1/2 -ml-1.5 w-3 h-3 rotate-45 border z-10 transition-opacity duration-300"
+            style={{
+              opacity: 0,
+              backgroundColor: theme.portalStroke,
+              borderColor: '#ffffff',
+              boxShadow: `0 0 8px rgba(${theme.portalGlowRgb}, 0.9)`,
+            }}
+          />
+
+          {/* Seamless 3-cycle compass tape centered inside 320px track */}
+          <div
+            ref={compassTrackRef}
+            className="absolute top-0 left-1/2 h-full flex items-center will-change-transform"
+          >
+            {[0, 1, 2].map((cycle) =>
+              COMPASS_LABELS.map((tick) => {
+                const offsetPx = cycle * COMPASS_CYCLE_PX + (tick.deg / 360) * COMPASS_CYCLE_PX;
                 return (
                   <div
-                    key={`${cIdx}-${rIdx}`}
-                    className={`w-[5px] h-[5px] sm:w-2 sm:h-2 flex items-center justify-center ${tileBg}`}
+                    key={`${cycle}-${tick.label}`}
+                    className="absolute top-0 bottom-0 -translate-x-1/2 flex flex-col items-center justify-center"
+                    style={{ left: `${offsetPx}px` }}
                   >
-                    {isPlayer ? (
-                      <span className="text-[4px] sm:text-[6px] leading-none text-[#090909] font-black">
-                        {DIR_VECTORS[dir].glyph}
-                      </span>
-                    ) : isExit ? (
-                      <span
-                        className="w-1 h-1 sm:w-1.5 sm:h-1.5 rotate-45"
-                        style={{ backgroundColor: theme.accentHex, boxShadow: `0 0 4px ${theme.accentHex}` }}
-                      />
-                    ) : isSeen && entHere ? (
-                      <span
-                        className={`w-1 h-1 sm:w-1.5 sm:h-1.5 rounded-full ${entHere.featured ? 'bg-amber-400' : 'bg-red-500'}`}
-                      />
-                    ) : isSeen && shrineHere ? (
-                      <span
-                        className={`w-1 h-1 sm:w-1.5 sm:h-1.5 ${shrineHere.kind === 'WAYFINDER_BRAZIER' ? 'bg-sky-400' : 'bg-amber-300'}`}
-                      />
-                    ) : null}
+                    <span
+                      className={
+                        tick.major
+                          ? "font-['Cinzel',_serif] text-[11px] font-black tracking-[0.12em] leading-none"
+                          : "font-['Cinzel',_serif] text-[9px] font-semibold tracking-[0.08em] text-[#8d8170] leading-none"
+                      }
+                      style={
+                        tick.major
+                          ? { color: tick.label === 'N' ? '#fbbf24' : '#eadbc2' }
+                          : undefined
+                      }
+                    >
+                      {tick.label}
+                    </span>
+                    <div className="w-px h-1.5 bg-[#6c5b48]/70 mt-1" />
                   </div>
                 );
               })
             )}
           </div>
         </div>
+      </div>
 
-        {mode === 'SANDBOX' && (
-          <div className="flex flex-col gap-1.5">
-            <button
-              type="button"
-              onClick={reseedEntities}
-              className="px-3.5 py-1.5 bg-[#0e0e0e]/95 hover:bg-[#1c1c1c] border border-[#5c5c5c]/80 hover:border-[#E3E3E3] text-[9.5px] uppercase tracking-[0.16em] text-[#9a9a9a] hover:text-[#E3E3E3] transition-colors cursor-pointer"
+      {/* Top-Right: Diegetic Framed Automap Canvas (Click or Press M for Expanded Chart) */}
+      <div
+        className="absolute top-3.5 right-4 z-20 pointer-events-auto"
+        onPointerDown={(e) => e.stopPropagation()}
+      >
+        <button
+          type="button"
+          onClick={() => setMapExpanded((prev) => !prev)}
+          title="Expand Cartography Chart [M]"
+          className="group relative block p-1 bg-[#0b090a]/88 border border-[#6a563d]/85 hover:border-[#e2be7d] shadow-[0_8px_24px_rgba(0,0,0,0.92)] transition-colors cursor-pointer"
+        >
+          <canvas
+            ref={minimapCanvasRef}
+            width={136}
+            height={136}
+            className="w-[116px] h-[116px] sm:w-[136px] sm:h-[136px] block"
+          />
+          <div className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 bg-[#0d0a09]/90 border border-[#5e4c36]/80 text-[8.5px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.14em] text-[#cbb899] group-hover:text-[#fde68a]">
+            Map [M]
+          </div>
+        </button>
+      </div>
+
+      {/* Center Occult Reticle */}
+      {!offeringEntity && !activeShrine && !mapExpanded && !isPaused && (
+        <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-10 pointer-events-none">
+          <div
+            className="w-2.5 h-2.5 rotate-45 border transition-all duration-150"
+            style={{
+              borderColor: interactTarget ? interactAccent : 'rgba(229, 217, 195, 0.35)',
+              backgroundColor: interactTarget ? 'rgba(255, 248, 225, 0.24)' : 'transparent',
+              transform: interactTarget ? 'scale(1.3)' : 'scale(1)',
+              boxShadow: interactTarget ? `0 0 10px ${interactAccent}` : 'none',
+            }}
+          />
+        </div>
+      )}
+
+      {/* Bottom-Center: Floating Lore Whisper + Contextual Interaction Ribbon */}
+      <div
+        className="absolute inset-x-4 z-20 flex flex-col items-center gap-2 pointer-events-none"
+        style={{ bottom: 'max(1rem, env(safe-area-inset-bottom))' }}
+        onPointerDown={(e) => e.stopPropagation()}
+      >
+        {whisperText && (
+          <div className="max-w-xl px-5 py-1.5 bg-[#090708]/78 border-y border-[#6e5a44]/60 text-center shadow-[0_6px_22px_rgba(0,0,0,0.85)]">
+            <p className="font-['Cinzel',_serif] text-[12px] sm:text-[13px] italic tracking-[0.06em] text-[#e9dec9]">
+              “{whisperText}”
+            </p>
+          </div>
+        )}
+
+        {interactTarget && !offeringEntity && !activeShrine && !mapExpanded && !isPaused && (
+          <button
+            type="button"
+            onClick={interactWithCurrentTarget}
+            className="pointer-events-auto group px-5 py-2 bg-[#0d090a]/92 hover:bg-[#1a1314] border shadow-[0_10px_30px_rgba(0,0,0,0.94)] text-center transition-colors cursor-pointer"
+            style={{ borderColor: interactAccent }}
+          >
+            <div
+              className="text-[9px] uppercase tracking-[0.24em] font-semibold"
+              style={{ color: interactAccent }}
             >
-              Reseed Foes [R]
-            </button>
+              {interactTarget.subtitle}
+            </div>
+            <div className="mt-0.5 flex items-center justify-center gap-2.5">
+              <span className="font-['Cinzel',_serif] text-sm font-black uppercase tracking-[0.16em] text-[#f5ead4]">
+                {interactTarget.title}
+              </span>
+              <span className="px-2 py-0.5 bg-[#1b1513] border border-[#b48f55]/80 text-[9.5px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.16em] text-[#fcecc8]">
+                {isTouchMode ? interactTarget.verb : `[E / Space] ${interactTarget.verb}`}
+              </span>
+            </div>
+          </button>
+        )}
+
+        {/* Quiet auto-fading desktop controls whisper */}
+        {!isTouchMode && (
+          <div
+            className="transition-opacity duration-700 text-[9.5px] font-['Cinzel',_serif] uppercase tracking-[0.2em] text-[#b4a48f]/75 bg-[#090708]/55 px-3 py-0.5 border border-[#4a3c2d]/40"
+            style={{ opacity: hasMovedOnce && isPointerLocked ? 0 : hasMovedOnce ? 0.45 : 0.9 }}
+          >
+            WASD Move · Shift Sprint · {isPointerLocked ? 'Mouse Look (ESC Free)' : 'Click/Drag Look'} · E Interact · M Map
           </div>
         )}
       </div>
 
-      {/* Adjacent Creature Offering Prompt */}
-      {adjacentCreature && !offeringEntity && !activeShrine && (
-        <div
-          className="absolute bottom-24 left-1/2 -translate-x-1/2 z-20 px-5 py-3 bg-[#0a0a0a]/95 border shadow-[0_8px_28px_rgba(0,0,0,0.95)] text-center"
-          style={{ borderColor: adjacentCreature.featured ? '#fbbf24' : theme.accentHex }}
-        >
+      {/* Mobile Touch Controls: Left Translucent Analog Thumbstick & Right Touch Interact */}
+      {isTouchMode && !offeringEntity && !activeShrine && !mapExpanded && !isPaused && (
+        <>
           <div
-            className="text-[9px] uppercase tracking-[0.28em]"
-            style={{ color: adjacentCreature.featured ? '#fbbf24' : theme.accentHex }}
+            onTouchStart={handleStickTouchStart}
+            onTouchMove={handleStickTouchMove}
+            onTouchEnd={handleStickTouchEnd}
+            onTouchCancel={handleStickTouchEnd}
+            className="absolute bottom-5 left-5 z-30 w-28 h-28 rounded-full bg-[#0b090a]/55 border-2 border-[#786144]/70 backdrop-blur-[1px] flex items-center justify-center touch-none"
           >
-            {adjacentCreature.featured ? '◆ THRESHOLD GUARDIAN · ' : ''}
-            {getCardTribeLabel(adjacentCreature.card)} · {adjacentCreature.card.attack} ATK / {adjacentCreature.card.health} HP
+            <div className="w-16 h-16 rounded-full border border-[#5e4c36]/45" />
+            <div
+              className="absolute w-11 h-11 rounded-full bg-[#241c17]/90 border-2 border-[#d4af74]/90 shadow-[0_4px_14px_rgba(0,0,0,0.85)]"
+              style={{
+                transform: `translate3d(${stickKnob.x}px, ${stickKnob.y}px, 0)`,
+              }}
+            />
           </div>
-          <div className="font-['Cinzel',_serif] text-base font-black uppercase tracking-[0.2em] text-[#f5f5f4] mt-0.5">
-            {getCardDisplayName(adjacentCreature.card.name)}
-          </div>
-          <button
-            type="button"
-            onClick={() => setOfferingEntity(adjacentCreature)}
-            className="mt-2 px-3.5 py-1 bg-[#191412] hover:bg-[#29201c] border border-[#c49a5c] text-[10px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.18em] text-[#fef0c7] cursor-pointer"
-          >
-            Offer Vessel Swap [SPACE / WALK IN]
-          </button>
-        </div>
+
+          {interactTarget && (
+            <button
+              type="button"
+              onClick={interactWithCurrentTarget}
+              className="absolute bottom-7 right-5 z-30 px-4 py-3 rounded-full bg-[#17110e]/92 border-2 text-[11px] font-['Cinzel',_serif] font-black uppercase tracking-[0.16em] text-[#fef0c7] shadow-[0_6px_22px_rgba(0,0,0,0.92)] touch-manipulation"
+              style={{ borderColor: interactAccent }}
+            >
+              Act
+            </button>
+          )}
+        </>
       )}
 
-      {/* Adjacent Interactive Shrine Prompt */}
-      {adjacentShrine && !offeringEntity && !activeShrine && (
+      {/* Expanded Cartography Modal */}
+      {mapExpanded && (
         <div
-          className="absolute bottom-24 left-1/2 -translate-x-1/2 z-20 px-5 py-3 bg-[#0a0a0a]/95 border shadow-[0_8px_28px_rgba(0,0,0,0.95)] text-center"
-          style={{ borderColor: adjacentShrine.kind === 'WAYFINDER_BRAZIER' ? '#38bdf8' : '#fbbf24' }}
+          onClick={() => setMapExpanded(false)}
+          onPointerDown={(e) => e.stopPropagation()}
+          className="absolute inset-0 z-40 bg-black/82 backdrop-blur-[3px] flex items-center justify-center p-6"
         >
-          <div
-            className="text-[9px] uppercase tracking-[0.28em]"
-            style={{ color: adjacentShrine.kind === 'WAYFINDER_BRAZIER' ? '#38bdf8' : '#fbbf24' }}
+          <RitualReliquaryShell
+            variant="obsidian"
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg p-6"
           >
-            {adjacentShrine.kind === 'WAYFINDER_BRAZIER' ? '◆ CARTOGRAPHY BRAZIER ◆' : '◆ SUBTERRANEAN BONE ALTAR ◆'}
-          </div>
-          <div className="font-['Cinzel',_serif] text-base font-black uppercase tracking-[0.2em] text-[#f5f5f4] mt-0.5">
-            {adjacentShrine.kind === 'WAYFINDER_BRAZIER' ? 'Wayfinder Brazier' : 'Altar of Marrow & Sigils'}
-          </div>
-          <button
-            type="button"
-            onClick={() => activateShrine(adjacentShrine)}
-            className="mt-2 px-3.5 py-1 bg-[#191412] hover:bg-[#29201c] border border-[#c49a5c] text-[10px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.18em] text-[#fef0c7] cursor-pointer"
-          >
-            {adjacentShrine.kind === 'WAYFINDER_BRAZIER' ? 'Ignite Brazier [SPACE]' : 'Commune at Altar [SPACE]'}
-          </button>
+            <div className="flex items-start justify-between gap-4 border-b border-stone-800 pb-3">
+              <div>
+                <div className="text-[9.5px] uppercase tracking-[0.24em]" style={{ color: theme.accentHex }}>
+                  Cartography Ledger
+                </div>
+                <h3 className="font-['Cinzel',_serif] text-lg font-black uppercase tracking-[0.16em] text-[#f5ead4] mt-0.5">
+                  {layout.title}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMapExpanded(false)}
+                className="px-3 py-1.5 bg-[#161012] hover:bg-[#241a1d] border border-stone-600 text-[10px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.16em] text-stone-200 cursor-pointer"
+              >
+                Close [M]
+              </button>
+            </div>
+
+            <div className="mt-4 flex justify-center">
+              <canvas
+                ref={expandedMapCanvasRef}
+                width={380}
+                height={380}
+                className="w-[300px] h-[300px] sm:w-[360px] sm:h-[360px] border border-[#5e4c36]/80 bg-[#080608]"
+              />
+            </div>
+
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-4 text-[10px] font-['Cinzel',_serif] uppercase tracking-[0.14em] text-[#c2b29b]">
+              <span className="flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 bg-[#fef3c7] inline-block rotate-45" /> Explorer
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-full bg-[#f43f5e] inline-block" /> Vessel ({entities.length})
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-full bg-[#fbbf24] inline-block" /> Bone Altar
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-full bg-[#38bdf8] inline-block" /> Wayfinder
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 inline-block rotate-45" style={{ backgroundColor: theme.portalStroke }} /> Exit Archway
+              </span>
+            </div>
+          </RitualReliquaryShell>
         </div>
       )}
 
@@ -882,11 +1694,13 @@ export default function FirstPersonTestScreen({
       {activeShrine && (
         <div
           onClick={() => setActiveShrine(null)}
+          onPointerDown={(e) => e.stopPropagation()}
           className="absolute inset-0 z-40 bg-black/84 backdrop-blur-[3px] flex items-center justify-center p-6"
         >
-          <div
+          <RitualReliquaryShell
+            variant="crimson"
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-2xl bg-[#0d090a] border-2 border-amber-500/70 p-6 shadow-[0_20px_60px_rgba(0,0,0,0.98)]"
+            className="w-full max-w-2xl p-6"
           >
             <div className="flex items-start justify-between gap-4 border-b border-stone-800 pb-4">
               <div>
@@ -951,7 +1765,7 @@ export default function FirstPersonTestScreen({
                 </button>
               ))}
             </div>
-          </div>
+          </RitualReliquaryShell>
         </div>
       )}
 
@@ -959,12 +1773,13 @@ export default function FirstPersonTestScreen({
       {offeringEntity && (
         <div
           onClick={() => setOfferingEntity(null)}
+          onPointerDown={(e) => e.stopPropagation()}
           className="absolute inset-0 z-40 bg-black/84 backdrop-blur-[3px] flex items-center justify-center p-6"
         >
-          <div
+          <RitualReliquaryShell
+            variant="crimson"
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-2xl bg-[#0d090a] border-2 p-6 shadow-[0_20px_60px_rgba(0,0,0,0.98)]"
-            style={{ borderColor: offeringEntity.featured ? '#fbbf24' : theme.accentSoft }}
+            className="w-full max-w-2xl p-6"
           >
             <div className="flex items-start justify-between gap-4 border-b border-stone-800 pb-4">
               <div className="flex items-center gap-4">
@@ -1038,76 +1853,9 @@ export default function FirstPersonTestScreen({
                 ))}
               </div>
             )}
-          </div>
+          </RitualReliquaryShell>
         </div>
       )}
-
-      {/* Bottom Bar: Status Readout + Tactile Stone D-Pad */}
-      <div
-        className="absolute inset-x-3 sm:inset-x-5 z-20 flex items-end justify-between gap-2 sm:gap-4 pointer-events-none"
-        style={{ bottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}
-      >
-        <div
-          className="min-w-0 max-w-[54%] sm:max-w-[60%] px-2.5 py-1.5 sm:px-3.5 sm:py-2 bg-[#0a0a0a]/92 border text-[9px] sm:text-[10.5px] leading-snug uppercase tracking-[0.12em] sm:tracking-[0.18em] text-[#d6d3d1] break-words"
-          style={{ borderColor: theme.accentSoft }}
-        >
-          {statusNote}
-        </div>
-
-        <div
-          className="shrink-0 grid grid-cols-3 gap-1.5 sm:gap-1.5 pointer-events-auto bg-[#0a0a0a]/92 p-1.5 sm:p-2 border"
-          style={{ borderColor: theme.accentSoft }}
-        >
-          <button
-            type="button"
-            onClick={() => turnBy(-1)}
-            className="w-10 h-9 sm:w-11 sm:h-10 bg-[#141414] hover:bg-[#242424] active:bg-[#2e2e2e] border border-[#5c5c5c] text-xs font-bold text-[#E3E3E3] cursor-pointer touch-manipulation"
-            title="Turn Left (A / Left)"
-          >
-            ↺ A
-          </button>
-          <button
-            type="button"
-            onClick={() => moveRelative(1, 0)}
-            className="w-10 h-9 sm:w-11 sm:h-10 bg-[#141414] hover:bg-[#242424] active:bg-[#2e2e2e] border border-[#5c5c5c] text-xs font-bold text-[#E3E3E3] cursor-pointer touch-manipulation"
-            title="Step Forward (W / Up)"
-          >
-            ▲ W
-          </button>
-          <button
-            type="button"
-            onClick={() => turnBy(1)}
-            className="w-10 h-9 sm:w-11 sm:h-10 bg-[#141414] hover:bg-[#242424] active:bg-[#2e2e2e] border border-[#5c5c5c] text-xs font-bold text-[#E3E3E3] cursor-pointer touch-manipulation"
-            title="Turn Right (D / Right)"
-          >
-            D ↻
-          </button>
-          <button
-            type="button"
-            onClick={() => moveRelative(0, -1)}
-            className="w-10 h-9 sm:w-11 sm:h-10 bg-[#111111] hover:bg-[#202020] active:bg-[#2a2a2a] border border-[#303030] text-[11px] text-[#9a9a9a] hover:text-[#E3E3E3] cursor-pointer touch-manipulation"
-            title="Strafe Left (Q)"
-          >
-            ◀ Q
-          </button>
-          <button
-            type="button"
-            onClick={() => moveRelative(-1, 0)}
-            className="w-10 h-9 sm:w-11 sm:h-10 bg-[#141414] hover:bg-[#242424] active:bg-[#2e2e2e] border border-[#5c5c5c] text-xs font-bold text-[#E3E3E3] cursor-pointer touch-manipulation"
-            title="Step Back (S / Down)"
-          >
-            ▼ S
-          </button>
-          <button
-            type="button"
-            onClick={() => moveRelative(0, 1)}
-            className="w-10 h-9 sm:w-11 sm:h-10 bg-[#111111] hover:bg-[#202020] active:bg-[#2a2a2a] border border-[#303030] text-[11px] text-[#9a9a9a] hover:text-[#E3E3E3] cursor-pointer touch-manipulation"
-            title="Strafe Right (E)"
-          >
-            E ▶
-          </button>
-        </div>
-      </div>
     </div>
   );
 }
