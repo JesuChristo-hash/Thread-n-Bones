@@ -91,6 +91,7 @@ export const RIGHT_FACING_CARD_NAMES = new Set<string>([
   'moosebuck',
   'wolverine',
   'bullfrog',
+  'coyote',
 ]);
 
 export const isRightFacingCard = (name?: string): boolean => {

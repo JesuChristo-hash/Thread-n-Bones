@@ -6,772 +6,33 @@ import type { RealtimeChannel } from '@supabase/supabase-js';
 import BlackjackScreen from './BlackjackScreen';
 import BlackjackLobby from './BlackjackLobby';
 import type { BjConfig } from './blackjackEngine';
+import {
+  TableRoot,
+  TableHeader,
+  TableLayout,
+  SeatPlate,
+  PotPanel,
+  LedgerPanel,
+  ActionButton,
+  StackPlate,
+  InfoPlate,
+  OccultPokerCardView,
+  SuitLegendModal,
+  buildOccultDeck,
+} from './CardTableUI';
+import type { PokerCard, SeatTag } from './CardTableUI';
+import {
+  BOT_TITLES,
+  BOT_BLURBS,
+  evaluateHand,
+  compareHands,
+  decideStudDraw,
+  decideStudBet,
+} from './studPokerAI';
+import type { EvaluatedHand } from './studPokerAI';
 
 export interface BoneStudScreenProps {
   onExit: () => void;
-}
-
-type Suit = 'SKULLS' | 'BLOOD' | 'THREADS' | 'BONES' | 'FOOL';
-
-interface PokerCard {
-  id: string;
-  suit: Suit;
-  rank: number; // 2..14 (14 = Apeiron/Ace), 15 = The Fool (Wild)
-}
-
-const BASE = (import.meta as any).env?.BASE_URL || './';
-
-const SUIT_META: Record<
-  Suit,
-  {
-    label: string;
-    color: string;
-    accentHex: string;
-    border: string;
-    glow: string;
-  }
-> = {
-  SKULLS: {
-    label: 'Skulls',
-    color: 'text-[#e8e2d9]',
-    accentHex: '#b8b0a4',
-    border: 'border-[#78716c]',
-    glow: 'rgba(184,176,164,0.22)',
-  },
-  BLOOD: {
-    label: 'Blood',
-    color: 'text-[#f87171]',
-    accentHex: '#dc2626',
-    border: 'border-[#991b1b]',
-    glow: 'rgba(220,38,38,0.3)',
-  },
-  THREADS: {
-    label: 'Threads',
-    color: 'text-[#fbbf24]',
-    accentHex: '#d97706',
-    border: 'border-[#b45309]',
-    glow: 'rgba(217,119,6,0.26)',
-  },
-  BONES: {
-    label: 'Bones',
-    color: 'text-[#f3dfb8]',
-    accentHex: '#c49a5c',
-    border: 'border-[#9a743c]',
-    glow: 'rgba(196,154,92,0.25)',
-  },
-  FOOL: {
-    label: 'The Fool',
-    color: 'text-[#fda4af]',
-    accentHex: '#f43f5e',
-    border: 'border-[#e11d48]',
-    glow: 'rgba(244,63,94,0.38)',
-  },
-};
-
-function SuitGlyph({ suit, className = 'w-4 h-4' }: { suit: Suit; className?: string }) {
-  switch (suit) {
-    case 'BLOOD':
-      return (
-        <svg viewBox="0 0 24 24" className={className} fill="none" aria-hidden="true">
-          <path
-            d="M12 2.5C12 2.5 5.5 10.2 5.5 15C5.5 18.6 8.4 21.5 12 21.5C15.6 21.5 18.5 18.6 18.5 15C18.5 10.2 12 2.5 12 2.5Z"
-            fill="#991b1b"
-            stroke="#f87171"
-            strokeWidth="1.6"
-          />
-          <path
-            d="M9.2 14.5C9.2 16.4 10.4 17.8 12 18.1"
-            stroke="#fecaca"
-            strokeWidth="1.4"
-            strokeLinecap="round"
-          />
-        </svg>
-      );
-    case 'SKULLS':
-      return (
-        <svg viewBox="0 0 24 24" className={className} fill="none" aria-hidden="true">
-          <path
-            d="M12 3C7.6 3 4.5 6.1 4.5 10.3C4.5 12.8 5.7 14.8 7.5 16V19.5H16.5V16C18.3 14.8 19.5 12.8 19.5 10.3C19.5 6.1 16.4 3 12 3Z"
-            fill="#292524"
-            stroke="#e7e5e4"
-            strokeWidth="1.6"
-            strokeLinejoin="round"
-          />
-          <circle cx="9.2" cy="10.8" r="1.7" fill="#e7e5e4" />
-          <circle cx="14.8" cy="10.8" r="1.7" fill="#e7e5e4" />
-          <path d="M12 13L11 14.8H13L12 13Z" fill="#e7e5e4" />
-          <line x1="10" y1="17.2" x2="10" y2="19.5" stroke="#e7e5e4" strokeWidth="1.3" />
-          <line x1="12" y1="17.2" x2="12" y2="19.5" stroke="#e7e5e4" strokeWidth="1.3" />
-          <line x1="14" y1="17.2" x2="14" y2="19.5" stroke="#e7e5e4" strokeWidth="1.3" />
-        </svg>
-      );
-    case 'THREADS':
-      return (
-        <svg viewBox="0 0 24 24" className={className} fill="none" aria-hidden="true">
-          <path
-            d="M18.5 3.5L5.5 20.5"
-            stroke="#fde68a"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-          />
-          <ellipse
-            cx="17.2"
-            cy="5.2"
-            rx="1.3"
-            ry="2.5"
-            transform="rotate(38 17.2 5.2)"
-            fill="#1c1917"
-            stroke="#fbbf24"
-            strokeWidth="1.3"
-          />
-          <path
-            d="M17.5 5.5C21 9 19 14 13 13.5C7 13 5.5 17 9 20.5"
-            stroke="#f59e0b"
-            strokeWidth="1.4"
-            strokeLinecap="round"
-            strokeDasharray="2.5 2"
-          />
-        </svg>
-      );
-    case 'BONES':
-      return (
-        <svg viewBox="0 0 24 24" className={className} fill="none" aria-hidden="true">
-          <path
-            d="M6.5 4.5C5.1 4.5 4 5.6 4 7C4 7.8 4.4 8.5 5 9L15 19C14.5 19.6 14.5 20.5 15 21.1C15.9 22 17.4 22 18.3 21.1C18.8 20.6 19 19.9 18.9 19.3C19.5 19.4 20.2 19.2 20.7 18.7C21.6 17.8 21.6 16.3 20.7 15.4C20.1 14.8 19.2 14.8 18.6 15.3L8.6 5.3C9.1 4.7 9.1 3.8 8.5 3.2C7.8 2.5 6.7 2.5 6 3.2C5.6 3.6 5.5 4.1 5.6 4.6"
-            fill="#292018"
-            stroke="#f3dfb8"
-            strokeWidth="1.5"
-            strokeLinejoin="round"
-          />
-        </svg>
-      );
-    case 'FOOL':
-    default:
-      return (
-        <svg viewBox="0 0 24 24" className={className} fill="none" aria-hidden="true">
-          <polygon
-            points="12,2 14.8,9.2 22,12 14.8,14.8 12,22 9.2,14.8 2,12 9.2,9.2"
-            fill="#881337"
-            stroke="#fda4af"
-            strokeWidth="1.5"
-          />
-          <circle cx="12" cy="12" r="2.2" fill="#fde047" />
-        </svg>
-      );
-  }
-}
-
-function rankLabel(rank: number): string {
-  if (rank === 15) return '★';
-  if (rank === 14) return 'A';
-  if (rank === 13) return 'K';
-  if (rank === 12) return 'Q';
-  if (rank === 11) return 'J';
-  return String(rank);
-}
-
-function rankTitle(rank: number): string {
-  if (rank === 15) return 'The Fool';
-  if (rank === 14) return 'Apeiron';
-  if (rank === 13) return 'Sovereign';
-  if (rank === 12) return 'Zealot';
-  if (rank === 11) return 'Vessel';
-  return String(rank);
-}
-
-const PIP_LAYOUTS: Record<number, Array<[number, number, boolean?]>> = {
-  2: [
-    [50, 24],
-    [50, 76, true],
-  ],
-  3: [
-    [50, 22],
-    [50, 50],
-    [50, 78, true],
-  ],
-  4: [
-    [33, 24],
-    [67, 24],
-    [33, 76, true],
-    [67, 76, true],
-  ],
-  5: [
-    [33, 24],
-    [67, 24],
-    [50, 50],
-    [33, 76, true],
-    [67, 76, true],
-  ],
-  6: [
-    [33, 22],
-    [67, 22],
-    [33, 50],
-    [67, 50],
-    [33, 78, true],
-    [67, 78, true],
-  ],
-  7: [
-    [33, 22],
-    [67, 22],
-    [50, 36],
-    [33, 50],
-    [67, 50],
-    [33, 78, true],
-    [67, 78, true],
-  ],
-  8: [
-    [33, 22],
-    [67, 22],
-    [50, 36],
-    [33, 50],
-    [67, 50],
-    [50, 64, true],
-    [33, 78, true],
-    [67, 78, true],
-  ],
-  9: [
-    [33, 20],
-    [67, 20],
-    [33, 40],
-    [67, 40],
-    [50, 50],
-    [33, 60, true],
-    [67, 60, true],
-    [33, 80, true],
-    [67, 80, true],
-  ],
-  10: [
-    [33, 20],
-    [67, 20],
-    [50, 30],
-    [33, 40],
-    [67, 40],
-    [33, 60, true],
-    [67, 60, true],
-    [50, 70, true],
-    [33, 80, true],
-    [67, 80, true],
-  ],
-};
-
-type CardSize = 'xs' | 'sm' | 'lg';
-
-function CourtCrestArtwork({
-  rank,
-  suit,
-  accentHex,
-  size,
-}: {
-  rank: number;
-  suit: Suit;
-  accentHex: string;
-  size: CardSize;
-}) {
-  const boxCls =
-    size === 'lg'
-      ? 'w-[80px] h-[90px]'
-      : size === 'sm'
-        ? 'w-[56px] h-[64px]'
-        : 'w-[42px] h-[48px]';
-  const glyphCls = size === 'lg' ? 'w-4 h-4' : size === 'sm' ? 'w-3 h-3' : 'w-2.5 h-2.5';
-
-  if (rank === 15) {
-    return (
-      <div className={`relative ${boxCls} flex items-center justify-center`}>
-        <svg viewBox="0 0 100 116" className="absolute inset-0 w-full h-full">
-          <polygon
-            points="50,4 94,58 50,112 6,58"
-            fill="rgba(24,10,14,0.92)"
-            stroke="#f43f5e"
-            strokeWidth="2.2"
-          />
-          <polygon
-            points="50,12 86,58 50,104 14,58"
-            fill="none"
-            stroke="#fda4af"
-            strokeWidth="1"
-            strokeDasharray="3 2"
-          />
-          <circle cx="50" cy="12" r="2.2" fill="#fde047" />
-          <circle cx="50" cy="104" r="2.2" fill="#fde047" />
-        </svg>
-        <img
-          src={`${BASE}assets/text/jokerstamp.png`}
-          alt="The Fool"
-          draggable={false}
-          className={`relative z-10 ${
-            size === 'lg' ? 'w-11 h-11' : size === 'sm' ? 'w-7 h-7' : 'w-5 h-5'
-          } object-contain [image-rendering:pixelated] drop-shadow-[0_3px_8px_rgba(0,0,0,0.95)]`}
-        />
-      </div>
-    );
-  }
-
-  if (rank === 14) {
-    return (
-      <div className={`relative ${boxCls} flex items-center justify-center`}>
-        <svg viewBox="0 0 100 116" className="absolute inset-0 w-full h-full">
-          <circle cx="50" cy="58" r="40" fill="rgba(14,9,10,0.9)" stroke={accentHex} strokeWidth="2" />
-          <circle cx="50" cy="58" r="33" fill="none" stroke={accentHex} strokeWidth="0.9" strokeDasharray="3 3" opacity="0.8" />
-          <polygon
-            points="50,14 55,48 92,58 55,68 50,102 45,68 8,58 45,48"
-            fill="none"
-            stroke={accentHex}
-            strokeWidth="1.4"
-            opacity="0.85"
-          />
-          <polygon
-            points="50,24 72,82 22,46 78,46 28,82"
-            fill="none"
-            stroke={accentHex}
-            strokeWidth="1.3"
-            opacity="0.7"
-          />
-          <circle cx="50" cy="58" r="15" fill="#120b0c" stroke={accentHex} strokeWidth="1.6" />
-        </svg>
-        <div className="relative z-10 flex items-center justify-center">
-          <SuitGlyph suit={suit} className={size === 'lg' ? 'w-5 h-5' : 'w-3.5 h-3.5'} />
-        </div>
-      </div>
-    );
-  }
-
-  if (rank === 13) {
-    return (
-      <div className={`relative ${boxCls} flex items-center justify-center`}>
-        <svg viewBox="0 0 100 116" className="absolute inset-0 w-full h-full">
-          <rect x="10" y="8" width="80" height="100" rx="4" fill="rgba(16,10,11,0.92)" stroke={accentHex} strokeWidth="1.8" />
-          <line x1="14" y1="58" x2="86" y2="58" stroke={accentHex} strokeWidth="1.2" strokeDasharray="3 2" opacity="0.75" />
-          <g transform="translate(0, 2)">
-            <path d="M 28 42 L 32 22 L 42 32 L 50 16 L 58 32 L 68 22 L 72 42 Z" fill="none" stroke={accentHex} strokeWidth="2.1" strokeLinejoin="round" />
-            <line x1="27" y1="46" x2="73" y2="46" stroke={accentHex} strokeWidth="2.2" />
-            <circle cx="50" cy="14" r="2.2" fill="#fef08a" />
-          </g>
-          <g transform="translate(100, 114) rotate(180)">
-            <path d="M 28 42 L 32 22 L 42 32 L 50 16 L 58 32 L 68 22 L 72 42 Z" fill="none" stroke={accentHex} strokeWidth="2.1" strokeLinejoin="round" />
-            <line x1="27" y1="46" x2="73" y2="46" stroke={accentHex} strokeWidth="2.2" />
-            <circle cx="50" cy="14" r="2.2" fill="#fef08a" />
-          </g>
-          <polygon points="50,45 63,58 50,71 37,58" fill="#120a0b" stroke={accentHex} strokeWidth="1.7" />
-        </svg>
-        <div className="relative z-10 flex items-center justify-center">
-          <SuitGlyph suit={suit} className={glyphCls} />
-        </div>
-      </div>
-    );
-  }
-
-  if (rank === 12) {
-    return (
-      <div className={`relative ${boxCls} flex items-center justify-center`}>
-        <svg viewBox="0 0 100 116" className="absolute inset-0 w-full h-full">
-          <rect x="10" y="8" width="80" height="100" rx="4" fill="rgba(16,10,11,0.92)" stroke={accentHex} strokeWidth="1.8" />
-          <line x1="14" y1="58" x2="86" y2="58" stroke={accentHex} strokeWidth="1.2" strokeDasharray="3 2" opacity="0.75" />
-          <g>
-            <path d="M 32 48 C 32 26, 50 15, 50 15 C 50 15, 68 26, 68 48" fill="none" stroke={accentHex} strokeWidth="2.1" />
-            <line x1="50" y1="28" x2="50" y2="45" stroke="#ef4444" strokeWidth="1.8" />
-            <line x1="44" y1="34" x2="56" y2="34" stroke="#ef4444" strokeWidth="1.8" />
-          </g>
-          <g transform="translate(100, 116) rotate(180)">
-            <path d="M 32 48 C 32 26, 50 15, 50 15 C 50 15, 68 26, 68 48" fill="none" stroke={accentHex} strokeWidth="2.1" />
-            <line x1="50" y1="28" x2="50" y2="45" stroke="#ef4444" strokeWidth="1.8" />
-            <line x1="44" y1="34" x2="56" y2="34" stroke="#ef4444" strokeWidth="1.8" />
-          </g>
-          <circle cx="50" cy="58" r="12" fill="#120a0b" stroke={accentHex} strokeWidth="1.7" />
-        </svg>
-        <div className="relative z-10 flex items-center justify-center">
-          <SuitGlyph suit={suit} className={glyphCls} />
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className={`relative ${boxCls} flex items-center justify-center`}>
-      <svg viewBox="0 0 100 116" className="absolute inset-0 w-full h-full">
-        <rect x="10" y="8" width="80" height="100" rx="4" fill="rgba(16,10,11,0.92)" stroke={accentHex} strokeWidth="1.8" />
-        <line x1="14" y1="58" x2="86" y2="58" stroke={accentHex} strokeWidth="1.2" strokeDasharray="3 2" opacity="0.75" />
-        <g>
-          <path d="M 38 18 L 62 18 L 57 26 L 64 44 L 36 44 L 43 26 Z" fill="none" stroke={accentHex} strokeWidth="2" strokeLinejoin="round" />
-        </g>
-        <g transform="translate(100, 116) rotate(180)">
-          <path d="M 38 18 L 62 18 L 57 26 L 64 44 L 36 44 L 43 26 Z" fill="none" stroke={accentHex} strokeWidth="2" strokeLinejoin="round" />
-        </g>
-        <rect x="39" y="47" width="22" height="22" rx="3" fill="#120a0b" stroke={accentHex} strokeWidth="1.7" />
-      </svg>
-      <div className="relative z-10 flex items-center justify-center">
-        <SuitGlyph suit={suit} className={glyphCls} />
-      </div>
-    </div>
-  );
-}
-
-function buildOccultDeck(): PokerCard[] {
-  const suits: Exclude<Suit, 'FOOL'>[] = ['SKULLS', 'BLOOD', 'THREADS', 'BONES'];
-  const deck: PokerCard[] = [];
-  for (const suit of suits) {
-    for (let rank = 2; rank <= 14; rank++) {
-      deck.push({ id: `${suit}-${rank}`, suit, rank });
-    }
-  }
-  deck.push({ id: 'FOOL-15', suit: 'FOOL', rank: 15 });
-  for (let i = deck.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [deck[i], deck[j]] = [deck[j], deck[i]];
-  }
-  return deck;
-}
-
-// ============================================================================
-// 5-CARD POKER HAND EVALUATOR (WITH WILD FOOL SUPPORT)
-// ============================================================================
-interface EvaluatedHand {
-  tier: number;
-  name: string;
-  tiebreakers: number[];
-}
-
-function evaluateFiveNoWild(cards: PokerCard[]): EvaluatedHand {
-  const ranks = cards.map((c) => c.rank).sort((a, b) => b - a);
-  const suits = cards.map((c) => c.suit);
-  const isFlush = suits.every((s) => s === suits[0]);
-
-  const uniqueRanks = Array.from(new Set(ranks));
-  let isStraight = false;
-  let straightHigh = ranks[0];
-  if (uniqueRanks.length === 5) {
-    if (ranks[0] - ranks[4] === 4) {
-      isStraight = true;
-      straightHigh = ranks[0];
-    } else if (
-      ranks[0] === 14 &&
-      ranks[1] === 5 &&
-      ranks[2] === 4 &&
-      ranks[3] === 3 &&
-      ranks[4] === 2
-    ) {
-      isStraight = true;
-      straightHigh = 5;
-    }
-  }
-
-  const freqMap = new Map<number, number>();
-  for (const r of ranks) freqMap.set(r, (freqMap.get(r) || 0) + 1);
-  const groups = Array.from(freqMap.entries()).sort((a, b) =>
-    b[1] !== a[1] ? b[1] - a[1] : b[0] - a[0]
-  );
-
-  if (groups[0][1] === 5) {
-    return { tier: 9, name: 'Five of a Kind', tiebreakers: [groups[0][0]] };
-  }
-  if (isStraight && isFlush) {
-    return {
-      tier: 8,
-      name: straightHigh === 14 ? 'Sovereign Flush' : 'Straight Flush',
-      tiebreakers: [straightHigh],
-    };
-  }
-  if (groups[0][1] === 4) {
-    return {
-      tier: 7,
-      name: 'Four of a Kind',
-      tiebreakers: [groups[0][0], groups[1][0]],
-    };
-  }
-  if (groups[0][1] === 3 && groups[1][1] === 2) {
-    return {
-      tier: 6,
-      name: 'Full House',
-      tiebreakers: [groups[0][0], groups[1][0]],
-    };
-  }
-  if (isFlush) {
-    return { tier: 5, name: 'Flush', tiebreakers: ranks };
-  }
-  if (isStraight) {
-    return { tier: 4, name: 'Straight', tiebreakers: [straightHigh] };
-  }
-  if (groups[0][1] === 3) {
-    return {
-      tier: 3,
-      name: 'Three of a Kind',
-      tiebreakers: [groups[0][0], ...groups.slice(1).map((g) => g[0])],
-    };
-  }
-  if (groups[0][1] === 2 && groups[1][1] === 2) {
-    return {
-      tier: 2,
-      name: 'Two Pair',
-      tiebreakers: [groups[0][0], groups[1][0], groups[2][0]],
-    };
-  }
-  if (groups[0][1] === 2) {
-    return {
-      tier: 1,
-      name: 'One Pair',
-      tiebreakers: [groups[0][0], ...groups.slice(1).map((g) => g[0])],
-    };
-  }
-  const highTitle =
-    ranks[0] === 14
-      ? 'Apeiron'
-      : ranks[0] === 13
-        ? 'Sovereign'
-        : ranks[0] === 12
-          ? 'Zealot'
-          : ranks[0] === 11
-            ? 'Vessel'
-            : String(ranks[0]);
-  return { tier: 0, name: `High Card (${highTitle})`, tiebreakers: ranks };
-}
-
-function compareHands(a: EvaluatedHand, b: EvaluatedHand): number {
-  if (a.tier !== b.tier) return a.tier - b.tier;
-  const len = Math.max(a.tiebreakers.length, b.tiebreakers.length);
-  for (let i = 0; i < len; i++) {
-    const diff = (a.tiebreakers[i] || 0) - (b.tiebreakers[i] || 0);
-    if (diff !== 0) return diff;
-  }
-  return 0;
-}
-
-function evaluateHand(cards: PokerCard[]): EvaluatedHand {
-  const foolIdx = cards.findIndex((c) => c.suit === 'FOOL');
-  if (foolIdx === -1) return evaluateFiveNoWild(cards);
-
-  const nonWild = cards.filter((_, i) => i !== foolIdx);
-  const suits: Exclude<Suit, 'FOOL'>[] = ['SKULLS', 'BLOOD', 'THREADS', 'BONES'];
-  let best: EvaluatedHand | null = null;
-  for (const suit of suits) {
-    for (let rank = 2; rank <= 14; rank++) {
-      const candidate = [...nonWild, { id: 'sub', suit, rank }];
-      const res = evaluateFiveNoWild(candidate);
-      if (!best || compareHands(res, best) > 0) {
-        best = res;
-      }
-    }
-  }
-  return best!;
-}
-
-// ============================================================================
-// ORNATE OCCULT PLAYING CARD COMPONENT
-// ============================================================================
-function OccultPokerCardView({
-  card,
-  faceUp,
-  isSelected = false,
-  isFresh = false,
-  isFolded = false,
-  dealDelayMs = 0,
-  disabled = false,
-  onClick,
-  size = 'lg',
-}: {
-  card?: PokerCard;
-  faceUp: boolean;
-  isSelected?: boolean;
-  isFresh?: boolean;
-  isFolded?: boolean;
-  dealDelayMs?: number;
-  disabled?: boolean;
-  onClick?: () => void;
-  size?: CardSize;
-}) {
-  const meta = card ? SUIT_META[card.suit] : SUIT_META.BONES;
-  const isCourtOrSpecial = Boolean(card && card.rank >= 11);
-  const pips = card && card.rank >= 2 && card.rank <= 10 ? PIP_LAYOUTS[card.rank] : null;
-  const dims =
-    size === 'lg'
-      ? 'w-[130px] h-[184px]'
-      : size === 'sm'
-        ? 'w-[84px] h-[120px]'
-        : 'w-[66px] h-[94px]';
-
-  return (
-    <button
-      type="button"
-      disabled={disabled || !onClick}
-      onClick={onClick}
-      style={{
-        perspective: '900px',
-        animation: `choiceCardDeal 0.36s cubic-bezier(0.16, 1, 0.3, 1) ${dealDelayMs}ms both`,
-      }}
-      className={`group relative ${dims} bg-transparent border-0 p-0 focus:outline-none transition-all duration-200 ${
-        isFolded ? 'opacity-35 grayscale scale-95' : ''
-      } ${
-        onClick && !disabled ? 'cursor-pointer hover:-translate-y-2' : 'cursor-default'
-      } ${isSelected ? '-translate-y-5 scale-[1.03]' : ''}`}
-    >
-      <div
-        style={{
-          transformStyle: 'preserve-3d',
-          transition: 'transform 0.45s cubic-bezier(0.22, 1, 0.36, 1)',
-          transform: faceUp ? 'rotateY(0deg)' : 'rotateY(180deg)',
-          boxShadow: isSelected
-            ? '0 18px 34px rgba(0,0,0,0.96), 0 0 22px rgba(239,68,68,0.45)'
-            : `0 10px 22px rgba(0,0,0,0.92), 0 0 12px ${faceUp ? meta.glow : 'rgba(0,0,0,0.6)'}`,
-        }}
-        className="relative w-full h-full"
-      >
-        {/* FRONT FACE */}
-        <div
-          style={{
-            backfaceVisibility: 'hidden',
-            backgroundImage: `linear-gradient(180deg, rgba(16,11,12,0.84) 0%, rgba(10,7,8,0.92) 100%), url(${BASE}assets/text/slate.jpg)`,
-            backgroundSize: 'cover',
-            backgroundPosition: 'center',
-          }}
-          className={`absolute inset-0 border-2 rounded-[3px] overflow-hidden flex flex-col justify-between ${
-            size === 'xs' ? 'p-1' : 'p-1.5'
-          } ${isSelected ? 'border-red-400' : meta.border} ${
-            isFresh ? 'ring-2 ring-amber-300/75' : ''
-          }`}
-        >
-          <div
-            className="pointer-events-none absolute inset-[3px] border"
-            style={{ borderColor: `${meta.accentHex}55` }}
-          />
-          <span
-            className="pointer-events-none absolute top-[2px] left-[2px] w-1.5 h-1.5 border-t-2 border-l-2"
-            style={{ borderColor: meta.accentHex }}
-          />
-          <span
-            className="pointer-events-none absolute top-[2px] right-[2px] w-1.5 h-1.5 border-t-2 border-r-2"
-            style={{ borderColor: meta.accentHex }}
-          />
-          <span
-            className="pointer-events-none absolute bottom-[2px] left-[2px] w-1.5 h-1.5 border-b-2 border-l-2"
-            style={{ borderColor: meta.accentHex }}
-          />
-          <span
-            className="pointer-events-none absolute bottom-[2px] right-[2px] w-1.5 h-1.5 border-b-2 border-r-2"
-            style={{ borderColor: meta.accentHex }}
-          />
-
-          {/* Top-Left Index */}
-          {card && (
-            <div className="relative z-10 flex items-start justify-between leading-none">
-              <div className="flex flex-col items-center gap-0.5">
-                <span
-                  style={{ fontFamily: "'CinzelCardTitle', 'Cinzel', serif" }}
-                  className={`${
-                    size === 'lg' ? 'text-[25px]' : size === 'sm' ? 'text-[14px]' : 'text-[12px]'
-                  } font-black ${meta.color}`}
-                >
-                  {rankLabel(card.rank)}
-                </span>
-                <SuitGlyph
-                  suit={card.suit}
-                  className={size === 'lg' ? 'w-5 h-5' : size === 'sm' ? 'w-3 h-3' : 'w-2.5 h-2.5'}
-                />
-              </div>
-
-              {isSelected && (
-                <span className="px-1 py-0.5 bg-red-950/95 border border-red-400 text-[7px] font-black uppercase tracking-wider text-red-200">
-                  TOSS
-                </span>
-              )}
-              {isFresh && !isSelected && (
-                <span className="px-1 py-0.2 bg-amber-950/90 border border-amber-400/80 text-[6.5px] font-bold uppercase text-amber-200">
-                  NEW
-                </span>
-              )}
-            </div>
-          )}
-
-          {/* Center Artwork */}
-          {card && (
-            <div className="relative z-10 flex-1 my-0.5 flex items-center justify-center overflow-hidden">
-              {isCourtOrSpecial ? (
-                <CourtCrestArtwork
-                  rank={card.rank}
-                  suit={card.suit}
-                  accentHex={meta.accentHex}
-                  size={size}
-                />
-              ) : pips ? (
-                <div className="relative w-full h-full">
-                  {pips.map(([px, py, inverted], idx) => (
-                    <div
-                      key={idx}
-                      style={{
-                        left: `${px}%`,
-                        top: `${py}%`,
-                        transform: `translate(-50%, -50%) ${inverted ? 'rotate(180deg)' : ''}`,
-                      }}
-                      className="absolute select-none drop-shadow-[0_2px_3px_rgba(0,0,0,0.95)]"
-                    >
-                      <SuitGlyph
-                        suit={card.suit}
-                        className={
-                          size === 'lg'
-                            ? 'w-[15px] h-[15px]'
-                            : size === 'sm'
-                              ? 'w-[11px] h-[11px]'
-                              : 'w-[8px] h-[8px]'
-                        }
-                      />
-                    </div>
-                  ))}
-                </div>
-              ) : null}
-            </div>
-          )}
-
-          {/* Bottom Strip */}
-          {card && (
-            <div className="relative z-10 flex items-end justify-between leading-none">
-              <span
-                style={{ fontFamily: "'CinzelCardTitle', 'Cinzel', serif" }}
-                className={`${
-                  size === 'xs' ? 'text-[6.5px]' : 'text-[8px]'
-                } font-bold uppercase tracking-[0.12em] text-[#cbb89d] truncate pr-0.5`}
-              >
-                {card.suit === 'FOOL'
-                  ? 'THE FOOL'
-                  : card.rank >= 11
-                    ? rankTitle(card.rank)
-                    : meta.label}
-              </span>
-              <span
-                style={{ fontFamily: "'CinzelCardTitle', 'Cinzel', serif" }}
-                className={`${
-                  size === 'xs' ? 'text-[9px]' : 'text-[11px]'
-                } font-black rotate-180 ${meta.color}`}
-              >
-                {rankLabel(card.rank)}
-              </span>
-            </div>
-          )}
-        </div>
-
-        {/* BACK FACE */}
-        <div
-          style={{
-            backfaceVisibility: 'hidden',
-            transform: 'rotateY(180deg)',
-            backgroundImage: `linear-gradient(180deg, rgba(44,10,13,0.88) 0%, rgba(16,5,6,0.95) 100%), url(${BASE}assets/text/cloth.jpg)`,
-            backgroundSize: 'cover',
-            backgroundPosition: 'center',
-          }}
-          className="absolute inset-0 border-2 border-[#7c5c3e] rounded-[3px] overflow-hidden flex items-center justify-center p-1.5"
-        >
-          <div className="w-full h-full border border-dashed border-[#c49a5c]/65 flex items-center justify-center relative">
-            <img
-              src={`${BASE}assets/text/pentagram.png`}
-              alt=""
-              draggable={false}
-              className={`${
-                size === 'xs' ? 'w-9 h-9' : 'w-14 h-14'
-              } object-contain opacity-55`}
-              style={{ mixBlendMode: 'screen' }}
-            />
-          </div>
-        </div>
-      </div>
-    </button>
-  );
 }
 
 // ============================================================================
@@ -891,7 +152,7 @@ function computeShowdownPayouts(seats: SeatState[]): {
     winnings[sole.seat] = totalPot;
     return {
       winnings,
-      summary: `${sole.name} claims ${totalPot} Bones uncontested!`,
+      summary: `${sole.name} ${sole.name === 'You' ? 'claim' : 'claims'} ${totalPot} Bones uncontested!`,
     };
   }
 
@@ -906,7 +167,9 @@ function computeShowdownPayouts(seats: SeatState[]): {
   ).sort((a, b) => a - b);
 
   let prevLevel = 0;
-  let mainWinnerText = '';
+  const contestedWinnings = [0, 0, 0, 0];
+  let mainWinners: SeatState[] = [];
+  let mainBestEval: EvaluatedHand | null = null;
 
   for (let lIdx = 0; lIdx < levels.length; lIdx++) {
     const lvl = levels[lIdx];
@@ -941,17 +204,29 @@ function computeShowdownPayouts(seats: SeatState[]): {
     const share = Math.floor(slicePot / winners.length);
     const rem = slicePot - share * winners.length;
     winners.forEach((w, idx) => {
-      winnings[w.seat] += share + (idx === 0 ? rem : 0);
+      const amt = share + (idx === 0 ? rem : 0);
+      winnings[w.seat] += amt;
+      if (eligible.length >= 2) {
+        contestedWinnings[w.seat] += amt;
+      }
     });
 
-    if (lIdx === 0) {
-      if (winners.length === 1) {
-        mainWinnerText = `${winners[0].name} ${winners[0].name === 'You' ? 'win' : 'wins'} ${slicePot} Bones with ${bestEval.name}!`;
-      } else {
-        mainWinnerText = `Split pot (${bestEval.name}) between ${winners
-          .map((w) => w.name)
-          .join(' & ')}!`;
-      }
+    if (!mainBestEval && eligible.length >= 2) {
+      mainBestEval = bestEval;
+      mainWinners = winners;
+    }
+  }
+
+  let mainWinnerText = '';
+  if (mainBestEval && mainWinners.length > 0) {
+    if (mainWinners.length === 1) {
+      const w = mainWinners[0];
+      mainWinnerText = `${w.name} ${w.name === 'You' ? 'win' : 'wins'} ${contestedWinnings[w.seat]} Bones with ${mainBestEval.name}!`;
+    } else {
+      const splitTotal = mainWinners.reduce((sum, w) => sum + contestedWinnings[w.seat], 0);
+      mainWinnerText = `Split pot of ${splitTotal} Bones (${mainBestEval.name}) between ${mainWinners
+        .map((w) => w.name)
+        .join(' & ')}!`;
     }
   }
 
@@ -993,12 +268,17 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
   const [turnSeat, setTurnSeat] = useState<SeatIndex>(0);
   const [currentBet, setCurrentBet] = useState<number>(0);
   const [showdownBanner, setShowdownBanner] = useState<string>('');
+  const [showdownSettled, setShowdownSettled] = useState<boolean>(false);
   const [matchOutcome, setMatchOutcome] = useState<'VICTORY' | 'DEFEAT' | null>(null);
   const [handNumber, setHandNumber] = useState<number>(0);
   const [dealerSeat, setDealerSeat] = useState<SeatIndex>(0);
   const [anteAmount, setAnteAmount] = useState<number>(5);
+  const [raisesThisRound, setRaisesThisRound] = useState<number>(0);
   const [winnerSeats, setWinnerSeats] = useState<SeatIndex[]>([]);
   const [stealthMode, setStealthMode] = useState<boolean>(false);
+  const [showLegend, setShowLegend] = useState<boolean>(false);
+  const [spectatingBots, setSpectatingBots] = useState<boolean>(false);
+  const [autoDealSpectator, setAutoDealSpectator] = useState<boolean>(true);
 
   // Flip & choreography states
   const [myRevealedCount, setMyRevealedCount] = useState<number>(5);
@@ -1033,6 +313,8 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
     phase,
     turnSeat,
     currentBet,
+    raisesThisRound,
+    spectatingBots,
     showdownBanner,
     mySeat,
     handNumber,
@@ -1046,6 +328,8 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
     phase,
     turnSeat,
     currentBet,
+    raisesThisRound,
+    spectatingBots,
     showdownBanner,
     mySeat,
     handNumber,
@@ -1070,7 +354,9 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
   }, []);
 
   useEffect(() => {
-    setActingStatusText('');
+    if (phase !== 'SHOWDOWN') {
+      setActingStatusText('');
+    }
     setThinkingSeat(null);
     if (phase === 'DEALING' || phase === 'DRAW' || phase === 'BET_2') {
       setSeatActions({});
@@ -1108,6 +394,11 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === '?' && (e.target as HTMLElement)?.tagName !== 'INPUT' && !(window as any).__bjOpen) {
+        e.preventDefault();
+        setShowLegend((prev) => !prev);
+        return;
+      }
       if (e.key === '`' || e.key === '~') {
         const tag = (e.target as HTMLElement)?.tagName;
         if (tag === 'INPUT' || tag === 'TEXTAREA') return;
@@ -1126,6 +417,10 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
         if ((window as any).__bjOpen) {
           return;
         }
+        if (showLegend) {
+          setShowLegend(false);
+          return;
+        }
         if (mode === 'LOBBY') {
           onExit();
         } else {
@@ -1135,7 +430,7 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [mode, onExit, stealthMode]);
+  }, [mode, onExit, stealthMode, showLegend]);
 
   useEffect(() => {
     return () => {
@@ -1190,6 +485,7 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
       if (fundedSeats.length < 2) {
         setPhase('BUSTED');
         setOppRevealedCount(5);
+        setSpectatingBots(false);
         const champion = fundedSeats[0];
         setMatchOutcome(
           champion && champion.seat === latestRef.current.mySeat ? 'VICTORY' : 'DEFEAT'
@@ -1257,6 +553,11 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
         };
       });
 
+      const activeAfterAnte = dealtSeats.filter((s) => s.active && !s.folded);
+      const canActAfterAnte = activeAfterAnte.filter((s) => !s.allIn);
+      const openingPhase: HandPhase =
+        canActAfterAnte.length <= 1 ? (activeAfterAnte.length >= 2 ? 'DRAW' : 'BET_1') : 'BET_1';
+
       const firstSeat =
         nextEligibleTurnSeat(dealtSeats, nextDealer) ??
         ((dealtSeats.find((s) => s.active && !s.allIn)?.seat ?? 0) as SeatIndex);
@@ -1264,6 +565,7 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
       setHandNumber(nextHandNum);
       setDealerSeat(nextDealer);
       setAnteAmount(nextAnte);
+      setRaisesThisRound(0);
       setWinnerSeats([]);
       setSeatActions({});
       setThinkingSeat(null);
@@ -1278,6 +580,7 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
       setMyFreshIndices([]);
       setActingStatusText('');
       setShowdownBanner('');
+      setShowdownSettled(false);
       setMatchOutcome(null);
       const handNote = `Hand #${nextHandNum} · Dealer: ${dealtSeats[nextDealer]?.name || 'Seat 1'} · ${nextAnte} Bone ante.`;
       pushLog(handNote);
@@ -1288,7 +591,7 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
           table: {
             seats: dealtSeats,
             pot: nextPot,
-            phase: 'BET_1',
+            phase: openingPhase,
             turnSeat: firstSeat,
             currentBet: 0,
             showdownBanner: '',
@@ -1301,11 +604,26 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
         });
       }
 
-      runStaggeredDealFlip(() => {
-        setPhase('BET_1');
-      });
+      const localEliminated = !dealtSeats[latestRef.current.mySeat]?.active;
+      if (latestRef.current.spectatingBots || localEliminated) {
+        setMyRevealedCount(5);
+        setOppRevealedCount(0);
+        schedule(() => {
+          setPhase(openingPhase);
+          if (openingPhase === 'DRAW') {
+            pushLog('Ante forced all-in — straight to Draw Phase.');
+          }
+        }, 280);
+      } else {
+        runStaggeredDealFlip(() => {
+          setPhase(openingPhase);
+          if (openingPhase === 'DRAW') {
+            pushLog('Ante forced all-in — straight to Draw Phase.');
+          }
+        });
+      }
     },
-    [broadcast, clearScheduledTimers, pushLog, runStaggeredDealFlip]
+    [broadcast, clearScheduledTimers, pushLog, runStaggeredDealFlip, schedule]
   );
 
   // ============================================================================
@@ -1313,8 +631,12 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
   // ============================================================================
   const resolveShowdown = useCallback(
     (finalSeats: SeatState[]) => {
+      setShowdownSettled(false);
       setPhase('SHOWDOWN');
       setActingStatusText('Revealing hands...');
+
+      const revealStepMs = latestRef.current.spectatingBots ? 85 : 160;
+      const settleDelayMs = latestRef.current.spectatingBots ? 490 : 940;
 
       for (let i = 1; i <= 5; i++) {
         schedule(() => {
@@ -1322,10 +644,11 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
           try {
             playSound('draw');
           } catch {}
-        }, i * 160);
+        }, i * revealStepMs);
       }
 
       schedule(() => {
+        setShowdownSettled(true);
         setActingStatusText('');
         const { winnings, summary } = computeShowdownPayouts(finalSeats);
         const winList = ([0, 1, 2, 3] as SeatIndex[]).filter((idx) => winnings[idx] > 0);
@@ -1341,6 +664,24 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
         const survivors = awardedSeats.filter((s) => s.active && s.chips >= 1);
 
         if (mode === 'SOLO') {
+          if (latestRef.current.spectatingBots) {
+            if (survivors.length <= 1) {
+              const champ = survivors[0];
+              setPhase('BUSTED');
+              setMatchOutcome('DEFEAT');
+              setSpectatingBots(false);
+              const champMsg = champ
+                ? `Table Champion: ${champ.name} swept the parlor with ${champ.chips} Bones!`
+                : 'All bone piles exhausted.';
+              setShowdownBanner(champMsg);
+              pushLog(champMsg);
+              return;
+            }
+            setShowdownBanner(summary);
+            pushLog(summary);
+            return;
+          }
+
           if (localSeat && localSeat.chips < 1) {
             setPhase('BUSTED');
             setMatchOutcome('DEFEAT');
@@ -1386,9 +727,9 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
         try {
           playSound(winnings[localSeatIdx] > 0 ? 'victory' : 'defeat');
         } catch {}
-      }, 940);
+      }, settleDelayMs);
     },
-    [pushLog, schedule]
+    [mode, pushLog, schedule]
   );
 
   // ============================================================================
@@ -1472,8 +813,10 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
         nextPot += added;
 
         if (me.roundCommitted > nextBet) {
+          if (curBet > 0) {
+            setRaisesThisRound((r) => r + 1);
+          }
           nextBet = me.roundCommitted;
-          // Re-open action for other non-folded, non-all-in seats
           nextSeats.forEach((s) => {
             if (s.seat !== actorSeat && s.active && !s.folded && !s.allIn) {
               s.actedThisRound = false;
@@ -1507,10 +850,9 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
       setCurrentBet(nextBet);
       setActingStatusText('');
 
-      // Check if everyone folded to a single survivor
       const remaining = nextSeats.filter((s) => s.active && !s.folded);
       if (remaining.length <= 1) {
-        schedule(() => resolveShowdown(nextSeats), 380);
+        schedule(() => resolveShowdown(nextSeats), latestRef.current.spectatingBots ? 240 : 380);
         return;
       }
 
@@ -1522,16 +864,17 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
         }));
         setSeats(resetSeats);
         setCurrentBet(0);
+        setRaisesThisRound(0);
 
         if (curPhase === 'BET_1') {
           schedule(() => {
             setPhase('DRAW');
-            pushLog('Draw Phase: each player may discard up to 3 cards.');
-          }, 420);
+            pushLog('Draw Phase: discard up to 3 cards (up to 4 revealing an Ace).');
+          }, latestRef.current.spectatingBots ? 260 : 420);
         } else {
           schedule(() => {
             resolveShowdown(resetSeats);
-          }, 420);
+          }, latestRef.current.spectatingBots ? 260 : 420);
         }
       } else {
         const nextSeat = nextEligibleTurnSeat(nextSeats, actorSeat);
@@ -1625,13 +968,16 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
             if (canStillBet.length <= 1) {
               resolveShowdown(nextSeats);
             } else {
-              const firstBetSeat = canStillBet[0].seat;
+              const firstBetSeat =
+                nextEligibleTurnSeat(nextSeats, latestRef.current.dealerSeat) ??
+                canStillBet[0].seat;
+              setRaisesThisRound(0);
               setPhase('BET_2');
               setTurnSeat(firstBetSeat);
               setCurrentBet(0);
               pushLog('Final Betting Round.');
             }
-          }, 520);
+          }, latestRef.current.spectatingBots ? 260 : 520);
         }
       };
 
@@ -1658,23 +1004,22 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
 
     const BOT_THINK_FLAVOR: Record<string, string[]> = {
       'The Dealer': [
-        'The Dealer studies the baize in silence...',
-        'The Dealer calculates the pot odds...',
+        'The Dealer studies pot odds & draw tells...',
+        'The Dealer calculates the equity quietly...',
         'The Dealer taps a single bone against the rail...',
       ],
       'The Zealot': [
-        'The Zealot grins over the rim of their cards...',
-        'The Zealot eyes your stack hungrily...',
+        'The Zealot grins wildly over their cards...',
+        'The Zealot eyes the pot with reckless hunger...',
         'The Zealot drums impatient fingers on the felt...',
       ],
       'The Hoarder': [
         'The Hoarder counts their bone pile twice...',
-        'The Hoarder clutches their cards close...',
-        'The Hoarder squints at the wager...',
+        'The Hoarder clutches their stack tightly...',
+        'The Hoarder squints distrustfully at the bet...',
       ],
     };
 
-    // During DRAW, let all active human seats draw first, then bots draw one by one
     if (phase === 'DRAW') {
       const humansPending = seats.some(
         (s) => s.active && !s.isBot && !s.folded && !s.drewThisHand
@@ -1687,55 +1032,29 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
       if (!nextBotToDraw) return;
 
       setThinkingSeat(nextBotToDraw.seat);
-      setActingStatusText(`${nextBotToDraw.name} is inspecting their hand...`);
-      const drawDelay = 1150 + Math.floor(Math.random() * 550);
+      setActingStatusText(`${nextBotToDraw.name} is evaluating draws...`);
+      const drawDelay = spectatingBots ? 480 : 1050 + Math.floor(Math.random() * 450);
       const timer = window.setTimeout(() => {
         setThinkingSeat(null);
         setActingStatusText('');
-        const isAce = (rank: number) => rank === 14 || rank === 1;
-        const freq = new Map<number, number>();
-        for (const c of nextBotToDraw.hand) freq.set(c.rank, (freq.get(c.rank) || 0) + 1);
+        const { discardIndices, revealedCardIndices } = decideStudDraw(
+          nextBotToDraw.hand,
+          nextBotToDraw.name
+        );
 
-        const botHasAce = nextBotToDraw.hand.some((c) => c && isAce(c.rank));
-        const maxBotDiscard = botHasAce ? 4 : 3;
-        const discards: number[] = [];
-
-        nextBotToDraw.hand.forEach((c, idx) => {
-          const count = freq.get(c.rank) || 1;
-          if (isAce(c.rank) && maxBotDiscard < 4) return;
-          if (count === 1 && c.rank < 12 && discards.length < maxBotDiscard) {
-            discards.push(idx);
-          }
-        });
-        if (botHasAce && discards.length < 4 && evaluateHand(nextBotToDraw.hand).tier === 0) {
-          nextBotToDraw.hand.forEach((c, idx) => {
-            if (!isAce(c.rank) && !discards.includes(idx) && discards.length < 4) {
-              discards.push(idx);
-            }
-          });
-        }
-
-        const keptAceIndices =
-          discards.length === 4
-            ? nextBotToDraw.hand
-                .map((c, idx) => (!discards.includes(idx) && c && isAce(c.rank) ? idx : -1))
-                .filter((idx) => idx >= 0)
-            : [];
-
-        applyDraw(nextBotToDraw.seat, discards, keptAceIndices);
+        applyDraw(nextBotToDraw.seat, discardIndices, revealedCardIndices);
         if (mode === 'ONLINE') {
           broadcast({
             type: 'DRAW_DONE',
             actorSeat: nextBotToDraw.seat,
-            discardIndices: discards,
-            revealedCardIndices: keptAceIndices,
+            discardIndices,
+            revealedCardIndices,
           });
         }
       }, drawDelay);
       return () => window.clearTimeout(timer);
     }
 
-    // During BET_1 / BET_2, act when turnSeat is a bot with bluff detection & public table knowledge
     if (phase === 'BET_1' || phase === 'BET_2') {
       const actor = seats[turnSeat];
       if (!actor || !actor.active || !actor.isBot || actor.folded || actor.allIn) return;
@@ -1754,7 +1073,9 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
         })
       );
       const bigDrawOpponents = liveOpponents.filter((s) => (s.lastDrawCount ?? 0) >= 3).length;
-      const standPatOpponents = liveOpponents.filter((s) => s.drewThisHand && (s.lastDrawCount ?? 0) === 0).length;
+      const standPatOpponents = liveOpponents.filter(
+        (s) => s.drewThisHand && (s.lastDrawCount ?? 0) === 0
+      ).length;
 
       const aggressor = [...liveOpponents].sort(
         (a, b) => b.roundCommitted - a.roundCommitted
@@ -1767,82 +1088,38 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
         })
       );
 
-      let bluffScore = 0.25;
-      if (toCall >= 20) bluffScore += 0.22;
-      if (toCall >= actor.chips * 0.65) bluffScore += 0.14;
-      if (aggDraw >= 3) bluffScore += 0.2;
-      if (phase === 'BET_2' && aggDraw === 0 && !aggRevealedAce) bluffScore -= 0.12;
-      if (aggRevealedAce) bluffScore -= 0.28;
-      bluffScore = Math.max(0, Math.min(1, bluffScore));
-
-      const lines = BOT_THINK_FLAVOR[actor.name] || [`${actor.name} is weighing the pot...`];
+      const lines = BOT_THINK_FLAVOR[actor.name] || [`${actor.name} weighs the pot...`];
       const tellLine = lines[Math.floor(Math.random() * lines.length)];
 
       setThinkingSeat(actor.seat);
       setActingStatusText(tellLine);
 
-      const thinkMs =
-        toCall > 0 || ev.tier >= 2 || oppRevealedAce
-          ? 1500 + Math.floor(Math.random() * 750)
-          : 1150 + Math.floor(Math.random() * 500);
+      const thinkMs = spectatingBots
+        ? 450 + Math.floor(Math.random() * 200)
+        : toCall > 0 || ev.tier >= 2 || oppRevealedAce
+          ? 1250 + Math.floor(Math.random() * 550)
+          : 950 + Math.floor(Math.random() * 400);
 
       const timer = window.setTimeout(() => {
         setThinkingSeat(null);
         setActingStatusText('');
-        let chosenAction: 'CHECK' | 'BET' | 'CALL' | 'ALL_IN' | 'FOLD' = 'CHECK';
-        let chosenAmount = 10;
-
-        if (toCall > 0) {
-          const potOddsPressure = toCall / Math.max(10, pot + toCall);
-          if (ev.tier >= 2) {
-            chosenAction = toCall >= actor.chips && ev.tier >= 3 ? 'ALL_IN' : 'CALL';
-          } else if (ev.tier === 1) {
-            if (aggRevealedAce && toCall >= 25 && ev.tier === 1) {
-              chosenAction = Math.random() < 0.65 ? 'FOLD' : 'CALL';
-            } else if (bluffScore >= 0.52 && toCall <= actor.chips * 0.85) {
-              chosenAction = 'CALL';
-            } else if (potOddsPressure > 0.45 && toCall >= 25 && Math.random() < 0.5) {
-              chosenAction = 'FOLD';
-            } else {
-              chosenAction = toCall >= actor.chips ? 'ALL_IN' : 'CALL';
-            }
-          } else {
-            if (bluffScore >= 0.64 && toCall <= 15 && Math.random() < 0.42) {
-              chosenAction = 'CALL';
-            } else if (toCall >= 15 || potOddsPressure > 0.25) {
-              chosenAction = 'FOLD';
-            } else {
-              chosenAction = Math.random() < 0.65 ? 'FOLD' : 'CALL';
-            }
-          }
-        } else {
-          const faceDanger = oppRevealedAce || standPatOpponents > 0;
-          if (ev.tier >= 3 && actor.chips <= 25 && Math.random() < 0.55) {
-            chosenAction = 'ALL_IN';
-          } else if (ev.tier >= 2 && actor.chips >= 10) {
-            chosenAction = 'BET';
-            chosenAmount = actor.chips >= 25 && Math.random() < 0.45 ? 20 : 10;
-          } else if (ev.tier === 1 && actor.chips >= 10) {
-            const betChance = faceDanger ? 0.35 : bigDrawOpponents > 0 ? 0.68 : 0.55;
-            if (Math.random() < betChance) {
-              chosenAction = 'BET';
-              chosenAmount = !faceDanger && bigDrawOpponents > 0 && actor.chips >= 25 && Math.random() < 0.35 ? 20 : 10;
-            } else {
-              chosenAction = 'CHECK';
-            }
-          } else if (
-            ev.tier === 0 &&
-            actor.chips >= 20 &&
-            !oppRevealedAce &&
-            bigDrawOpponents >= 1 &&
-            Math.random() < 0.24
-          ) {
-            chosenAction = 'BET';
-            chosenAmount = 10;
-          } else {
-            chosenAction = 'CHECK';
-          }
-        }
+        const { action: chosenAction, amount: chosenAmount } = decideStudBet({
+          actorName: actor.name,
+          chips: actor.chips,
+          roundCommitted: actor.roundCommitted,
+          currentBet,
+          pot,
+          hand: actor.hand,
+          evalHand: ev,
+          phase,
+          standPatOpponents,
+          bigDrawOpponents,
+          oppRevealedAce,
+          aggRevealedAce,
+          aggDraw,
+          raisesThisRound,
+          maxRaisesPerRound: 3,
+        });
 
         applyBetAction(actor.seat, chosenAction, chosenAmount);
         if (mode === 'ONLINE') {
@@ -1856,7 +1133,32 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
       }, thinkMs);
       return () => window.clearTimeout(timer);
     }
-  }, [mode, mySeat, phase, seats, turnSeat, currentBet, applyBetAction, applyDraw, broadcast]);
+  }, [
+    mode,
+    mySeat,
+    phase,
+    seats,
+    turnSeat,
+    currentBet,
+    pot,
+    raisesThisRound,
+    spectatingBots,
+    applyBetAction,
+    applyDraw,
+    broadcast,
+  ]);
+
+  // Spectator Auto-Deal loop when observing bot-only poker after player busts
+  useEffect(() => {
+    if (mode !== 'SOLO' || !spectatingBots || !autoDealSpectator) return;
+    if (phase !== 'SHOWDOWN' || !showdownSettled || actingStatusText) return;
+    const funded = seats.filter((s) => s.active && s.chips >= 1);
+    if (funded.length < 2) return;
+    const timer = window.setTimeout(() => {
+      dealNewHand(seats, false);
+    }, 1850);
+    return () => window.clearTimeout(timer);
+  }, [mode, spectatingBots, autoDealSpectator, phase, showdownSettled, actingStatusText, seats, dealNewHand]);
 
   // ============================================================================
   // SUPABASE REALTIME 4-SEAT ROOM PAIRING
@@ -2015,6 +1317,7 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
   const startSoloTable = (seatCount: 2 | 4) => {
     setMode('SOLO');
     setMySeat(0);
+    setSpectatingBots(false);
     const next = createEmptySeats();
     next[0] = {
       ...next[0],
@@ -2082,6 +1385,7 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
   };
 
   const handleRematch = () => {
+    setSpectatingBots(false);
     const restacked = seats.map((s) =>
       s.seated ? { ...s, active: true, chips: 100 } : s
     );
@@ -2093,18 +1397,35 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
     }
   };
 
+  const handleWatchBots = () => {
+    if (mode !== 'SOLO') return;
+    setSpectatingBots(true);
+    setAutoDealSpectator(true);
+    latestRef.current.spectatingBots = true;
+    const botContinued = seats.map((s) =>
+      s.seat === mySeat
+        ? { ...s, active: false, chips: 0, folded: true }
+        : { ...s, active: s.chips >= 1 }
+    );
+    pushLog('Spectating remaining bots play for the table!');
+    dealNewHand(botContinued, false, false);
+  };
+
   const returnToParlorLobby = () => {
     clearScheduledTimers();
     if (channelRef.current && supabase) {
       supabase.removeChannel(channelRef.current);
       channelRef.current = null;
     }
+    setSpectatingBots(false);
     setSeats(createEmptySeats());
     setOnlineOccupants([]);
     setOnlineBotCount(0);
     setPot(0);
     setCurrentBet(0);
+    setRaisesThisRound(0);
     setShowdownBanner('');
+    setShowdownSettled(false);
     setMatchOutcome(null);
     setConnStatus('');
     setMode('LOBBY');
@@ -2118,16 +1439,13 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
 
   const toCall = myState ? Math.max(0, currentBet - myState.roundCommitted) : 0;
   const myEval =
-    myState && myState.hand.length === 5 && myRevealedCount >= 5
+    myState && myState.active && myState.hand.length === 5 && myRevealedCount >= 5
       ? evaluateHand(myState.hand)
       : null;
-  const activeHandStarted = seats.some((s) => s.active && s.hand.length === 5);
-
-  const BOT_TITLES: Record<string, string> = {
-    'The Dealer': 'Tactician',
-    'The Zealot': 'Maniac',
-    'The Hoarder': 'Miser',
-  };
+  const activeHandStarted =
+    seats.some((s) => s.active && s.hand.length === 5) ||
+    (mode !== 'LOBBY' && (phase === 'BUSTED' || spectatingBots));
+  const fundedBotCount = seats.filter((s) => s.isBot && s.chips >= 1).length;
 
   const ACTION_BADGE_STYLES: Record<
     'CHECK' | 'CALL' | 'BET' | 'RAISE' | 'ALL_IN' | 'FOLD' | 'DRAW' | 'STAND_PAT',
@@ -2144,16 +1462,18 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
   };
 
   const renderOpponentSeat = (seatObj: SeatState, position: 'TOP' | 'LEFT' | 'RIGHT') => {
-    if (!seatObj || !seatObj.active) return null;
+    if (!seatObj || (!seatObj.active && !(spectatingBots && seatObj.seated && seatObj.isBot))) return null;
+    const isOut = !seatObj.active || (seatObj.chips < 1 && !seatObj.allIn && seatObj.hand.length === 0);
     const isTurn =
-      ((phase === 'BET_1' || phase === 'BET_2') && turnSeat === seatObj.seat) ||
-      (phase === 'DRAW' && !seatObj.folded && !seatObj.drewThisHand && thinkingSeat === seatObj.seat);
+      !isOut &&
+      (((phase === 'BET_1' || phase === 'BET_2') && turnSeat === seatObj.seat) ||
+        (phase === 'DRAW' && !seatObj.folded && !seatObj.drewThisHand && thinkingSeat === seatObj.seat));
     const isThinking = thinkingSeat === seatObj.seat;
     const isOnlineWaiting =
       mode === 'ONLINE' &&
       !seatObj.isBot &&
       ((phase === 'BET_1' || phase === 'BET_2') && turnSeat === seatObj.seat);
-    const isReveal = (phase === 'SHOWDOWN' || phase === 'BUSTED') && !seatObj.folded;
+    const isReveal = (phase === 'SHOWDOWN' || phase === 'BUSTED') && !seatObj.folded && seatObj.hand.length === 5;
     const isDealer = dealerSeat === seatObj.seat;
     const isWinner = winnerSeats.includes(seatObj.seat) && (phase === 'SHOWDOWN' || phase === 'BUSTED');
     const lastAction = seatActions[seatObj.seat];
@@ -2162,92 +1482,68 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
         ? evaluateHand(seatObj.hand)
         : null;
 
+    const tags: SeatTag[] = [];
+    if (isOut) tags.push({ label: 'ELIMINATED', tone: 'stone' });
+    else {
+      if (seatObj.roundCommitted > 0 && (phase === 'BET_1' || phase === 'BET_2')) {
+        tags.push({ label: `In: ${seatObj.roundCommitted}`, tone: 'gold' });
+      }
+      if (seatObj.allIn) tags.push({ label: 'ALL-IN', tone: 'red' });
+      if (seatObj.folded) tags.push({ label: 'FOLD', tone: 'stone' });
+      if (seatEval) tags.push({ label: seatEval.name, tone: isWinner ? 'gold' : 'red' });
+    }
+
     return (
       <div
         className={`relative flex flex-col items-center gap-1.5 transition-all ${
-          seatObj.folded ? 'opacity-50' : ''
+          seatObj.folded || isOut ? 'opacity-50' : ''
         }`}
       >
-        <div
-          className={`px-3 py-1.5 bg-[#12090a]/95 border-2 flex flex-wrap items-center justify-center gap-2 text-xs shadow-[0_6px_18px_rgba(0,0,0,0.9)] ${
-            isWinner
-              ? 'border-amber-300 ring-2 ring-amber-400/60 bg-[#26160e] text-amber-100'
-              : isTurn
-                ? 'border-amber-400 ring-2 ring-amber-400/40 text-amber-100'
-                : 'border-[#634330]/85 text-[#e8d8be]'
-          }`}
-        >
-          {isDealer && (
-            <span
-              title="Dealer Button (Acts Last)"
-              className="w-5 h-5 rounded-full bg-amber-300 text-[#140905] font-['Cinzel',_serif] text-[11px] font-black flex items-center justify-center border border-amber-100 shrink-0"
-            >
-              D
-            </span>
-          )}
-          <span className="font-['Cinzel',_serif] font-black uppercase tracking-wider">
-            {seatObj.name}
-          </span>
-          {seatObj.isBot && BOT_TITLES[seatObj.name] && (
-            <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 bg-[#1c1012] border border-[#5e3c2c] text-[#cbb69d]">
-              {BOT_TITLES[seatObj.name]}
-            </span>
-          )}
-          <span className="text-[#f4d78b] font-black text-sm">🦴 {seatObj.chips}</span>
-          {seatObj.roundCommitted > 0 && (phase === 'BET_1' || phase === 'BET_2') && (
-            <span className="px-1.5 py-0.5 bg-amber-950/90 border border-amber-600/80 text-[10px] font-bold text-amber-200">
-              In: {seatObj.roundCommitted}
-            </span>
-          )}
-          {seatObj.allIn && (
-            <span className="px-1.5 py-0.5 bg-red-950 border border-red-400 text-[10px] font-black text-red-200">
-              ALL-IN
-            </span>
-          )}
-          {seatObj.folded && (
-            <span className="px-1.5 py-0.5 bg-stone-900 border border-stone-600 text-[10px] font-bold text-stone-400">
-              FOLD
-            </span>
-          )}
-          {seatEval && (
-            <span className="px-2 py-0.5 bg-red-950/95 border border-amber-400 text-[11px] text-amber-200 font-black">
-              {seatEval.name}
-            </span>
-          )}
-        </div>
+        <SeatPlate
+          name={seatObj.name}
+          title={seatObj.isBot ? BOT_TITLES[seatObj.name] : undefined}
+          chips={seatObj.chips}
+          isDealer={isDealer && !isOut}
+          active={isTurn}
+          winner={isWinner}
+          dim={seatObj.folded || isOut}
+          tags={tags}
+        />
 
-        <div className="relative flex flex-col items-center">
-          {(isThinking || isOnlineWaiting || lastAction) && !isReveal && (
-            <div className="mb-1 z-20 flex items-center justify-center">
-              {isThinking || isOnlineWaiting ? (
-                <span className="px-2.5 py-0.5 bg-[#1a0d0e]/95 border border-amber-400 text-[11px] font-['Cinzel',_serif] font-black uppercase tracking-wider text-amber-200 shadow-[0_4px_14px_rgba(0,0,0,0.9)] flex items-center gap-1.5 animate-pulse">
-                  <span>⏳</span>
-                  <span>{isThinking ? 'Thinking…' : 'Acting…'}</span>
-                </span>
-              ) : lastAction ? (
-                <span
-                  className={`px-2.5 py-0.5 border text-[11px] font-['Cinzel',_serif] font-black uppercase tracking-wider shadow-[0_4px_14px_rgba(0,0,0,0.9)] ${ACTION_BADGE_STYLES[lastAction.kind]}`}
-                >
-                  {lastAction.label}
-                </span>
-              ) : null}
+        {!isOut && (
+          <div className="relative flex flex-col items-center">
+            {(isThinking || isOnlineWaiting || lastAction) && !isReveal && (
+              <div className="mb-1 z-20 flex items-center justify-center">
+                {isThinking || isOnlineWaiting ? (
+                  <span className="px-2.5 py-0.5 bg-[#1a0d0e]/95 border border-amber-400 text-[11px] font-['Cinzel',_serif] font-black uppercase tracking-wider text-amber-200 shadow-[0_4px_14px_rgba(0,0,0,0.9)] flex items-center gap-1.5 animate-pulse">
+                    <span>⏳</span>
+                    <span>{isThinking ? 'Thinking…' : 'Acting…'}</span>
+                  </span>
+                ) : lastAction ? (
+                  <span
+                    className={`px-2.5 py-0.5 border text-[11px] font-['Cinzel',_serif] font-black uppercase tracking-wider shadow-[0_4px_14px_rgba(0,0,0,0.9)] ${ACTION_BADGE_STYLES[lastAction.kind]}`}
+                  >
+                    {lastAction.label}
+                  </span>
+                ) : null}
+              </div>
+            )}
+
+            <div className={`flex items-center justify-center ${position === 'TOP' ? 'gap-2' : '-space-x-2.5'}`}>
+              {seatObj.hand.map((card, i) => (
+                <OccultPokerCardView
+                  key={`seat-${seatObj.seat}-${card.id}-${i}`}
+                  card={card}
+                  faceUp={isReveal && i < oppRevealedCount}
+                  isFresh={isWinner}
+                  isFolded={seatObj.folded}
+                  dealDelayMs={i * 65}
+                  size={position === 'TOP' ? 'sm' : 'xs'}
+                />
+              ))}
             </div>
-          )}
-
-          <div className={`flex items-center justify-center ${position === 'TOP' ? 'gap-2' : '-space-x-2.5'}`}>
-          {seatObj.hand.map((card, i) => (
-            <OccultPokerCardView
-              key={`seat-${seatObj.seat}-${card.id}-${i}`}
-              card={card}
-              faceUp={isReveal && i < oppRevealedCount}
-              isFresh={isWinner}
-              isFolded={seatObj.folded}
-              dealDelayMs={i * 65}
-              size={position === 'TOP' ? 'sm' : 'xs'}
-            />
-          ))}
           </div>
-        </div>
+        )}
       </div>
     );
   };
@@ -2667,63 +1963,252 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
     );
   }
 
+  const tableStatusText =
+    phase === 'DEALING'
+      ? 'Dealing'
+      : phase === 'BET_1'
+        ? 'Opening Wagers'
+        : phase === 'DRAW'
+          ? 'Draw Phase'
+          : phase === 'BET_2'
+            ? 'Final Wagers'
+            : phase === 'BUSTED'
+              ? 'Match Complete'
+              : 'Showdown';
+
+  const centerLine: React.ReactNode = showdownBanner ? (
+    <span className="text-amber-300">{showdownBanner}</span>
+  ) : actingStatusText ? (
+    <span className="text-red-300 animate-pulse">{actingStatusText}</span>
+  ) : phase === 'DEALING' ? (
+    'Dealing cards onto the baize...'
+  ) : spectatingBots ? (
+    `Spectating AI showdown — Hand #${handNumber}`
+  ) : phase === 'DRAW' ? (
+    myState?.folded ? (
+      'You folded this hand.'
+    ) : myState?.drewThisHand ? (
+      'Awaiting other seats to draw...'
+    ) : (
+      'Click up to 4 cards (Ace reveals face-up) to discard & redraw'
+    )
+  ) : turnSeat === mySeat ? (
+    toCall > 0 ? (
+      `Your Turn — ${toCall} Bones to Call`
+    ) : (
+      'Your Turn — Check, Wager, or Shove All-In'
+    )
+  ) : (
+    `Awaiting ${seats[turnSeat]?.name || 'rival'}...`
+  );
+
+  const pokerActions: React.ReactNode = (() => {
+    if (spectatingBots) {
+      return (
+        <>
+          <ActionButton
+            label={phase === 'SHOWDOWN' && showdownSettled ? 'Deal Next Bot Hand' : `Bots Playing (${tableStatusText})`}
+            tone="pot"
+            wide
+            disabled={phase !== 'SHOWDOWN' || !showdownSettled || Boolean(actingStatusText)}
+            onClick={handleNextHand}
+          />
+          <ActionButton
+            label={autoDealSpectator ? 'Auto-Deal: ON' : 'Auto-Deal: OFF'}
+            tone={autoDealSpectator ? 'call' : 'neutral'}
+            compact
+            onClick={() => setAutoDealSpectator((v) => !v)}
+          />
+          <ActionButton label="Replay (100)" tone="bet" compact onClick={handleRematch} />
+          <ActionButton label="Lobby" tone="fold" wide compact onClick={returnToParlorLobby} />
+        </>
+      );
+    }
+
+    if (
+      (phase === 'BET_1' || phase === 'BET_2') &&
+      myState &&
+      turnSeat === mySeat &&
+      !myState.folded &&
+      !myState.allIn &&
+      !actingStatusText
+    ) {
+      const halfPotAmt = Math.max(10, Math.round(pot / 2 / 5) * 5);
+      const fullPotAmt = Math.max(20, Math.round(pot / 5) * 5);
+      return (
+        <>
+          {toCall === 0 ? (
+            <ActionButton label="Check" tone="neutral" onClick={() => handlePlayerBetAction('CHECK')} />
+          ) : (
+            <ActionButton
+              label={`Call ${Math.min(myState.chips, toCall)}`}
+              tone="call"
+              onClick={() => handlePlayerBetAction('CALL')}
+            />
+          )}
+          {myState.chips > toCall + 10 && (
+            <ActionButton
+              label={toCall > 0 ? 'Raise +10' : 'Bet +10'}
+              tone="bet"
+              onClick={() => handlePlayerBetAction('BET', 10)}
+            />
+          )}
+          {halfPotAmt > 10 && myState.chips > toCall + halfPotAmt && (
+            <ActionButton
+              label={`½ Pot (+${halfPotAmt})`}
+              tone="bet"
+              onClick={() => handlePlayerBetAction('BET', halfPotAmt)}
+            />
+          )}
+          {fullPotAmt > halfPotAmt && myState.chips > toCall + fullPotAmt && (
+            <ActionButton
+              label={`Pot (+${fullPotAmt})`}
+              tone="pot"
+              onClick={() => handlePlayerBetAction('BET', fullPotAmt)}
+            />
+          )}
+          {myState.chips > 0 && (
+            <ActionButton
+              label={`All-In (${myState.chips})`}
+              tone="allin"
+              onClick={() => handlePlayerBetAction('ALL_IN')}
+            />
+          )}
+          <ActionButton label="Fold" tone="fold" onClick={() => handlePlayerBetAction('FOLD')} />
+        </>
+      );
+    }
+
+    if (phase === 'DRAW' && myState && !myState.folded && !myState.drewThisHand && !actingStatusText) {
+      const hasAceInHand = myState.hand.some((c) => c && (c.rank === 14 || c.rank === 1));
+      return (
+        <>
+          {hasAceInHand && (
+            <ActionButton
+              label={
+                revealAceForDraw || selectedDiscards.length === 4
+                  ? '✦ Ace Revealed (Draw ≤4)'
+                  : 'Reveal Ace (Unlock 4-Draw)'
+              }
+              tone={revealAceForDraw || selectedDiscards.length === 4 ? 'call' : 'neutral'}
+              wide
+              compact
+              onClick={() => setRevealAceForDraw((v) => !v)}
+            />
+          )}
+          <ActionButton
+            label={
+              selectedDiscards.length === 0
+                ? 'Stand Pat (Keep 5)'
+                : `Discard & Draw ${selectedDiscards.length}`
+            }
+            tone="pot"
+            wide
+            onClick={handlePlayerConfirmDraw}
+          />
+        </>
+      );
+    }
+
+    if (phase === 'SHOWDOWN' && showdownSettled && !actingStatusText && !(mode === 'ONLINE' && myState && myState.chips < 1)) {
+      return (
+        <ActionButton
+          label={`Deal Next Hand (Ante ${[5, 10, 15, 25][Math.min(3, Math.floor(handNumber / 4))]})`}
+          tone="pot"
+          wide
+          onClick={handleNextHand}
+        />
+      );
+    }
+
+    if (phase === 'SHOWDOWN' && showdownSettled && mode === 'ONLINE' && myState && myState.chips < 1 && !actingStatusText) {
+      return (
+        <>
+          <ActionButton label="Eliminated (0 Bones)" tone="fold" wide disabled onClick={() => {}} />
+          <ActionButton label="Parlor Lobby" tone="bet" wide onClick={returnToParlorLobby} />
+        </>
+      );
+    }
+
+    if (phase === 'BUSTED') {
+      return (
+        <>
+          <ActionButton
+            label={
+              matchOutcome === 'VICTORY'
+                ? '◆ Parlor Victory ◆'
+                : fundedBotCount === 1 && !myState?.active
+                  ? '◆ Bot Championship Settled ◆'
+                  : '☠ Out of Bones'
+            }
+            tone={matchOutcome === 'VICTORY' ? 'pot' : 'fold'}
+            wide
+            disabled
+            compact
+            onClick={() => {}}
+          />
+          {mode === 'SOLO' && fundedBotCount >= 2 && (
+            <ActionButton
+              label={`Watch Bots Finish (${fundedBotCount} left)`}
+              tone="call"
+              wide
+              compact
+              onClick={handleWatchBots}
+            />
+          )}
+          <ActionButton
+            label={mode === 'ONLINE' && mySeat !== 0 ? 'Rematch' : 'Replay (100)'}
+            tone="pot"
+            compact
+            onClick={handleRematch}
+          />
+          <ActionButton label="Lobby" tone="neutral" compact onClick={returnToParlorLobby} />
+        </>
+      );
+    }
+
+    return null;
+  })();
+
   return (
-    <div className="relative w-full h-full bg-[#070405] text-[#f2e8d5] font-mono select-none overflow-hidden flex flex-col">
-      {/* Warm Overhead Lantern & Vignette */}
-      <div
-        className="absolute inset-0 pointer-events-none"
-        style={{
-          background:
-            'radial-gradient(ellipse at 50% 44%, rgba(135,28,24,0.34) 0%, rgba(28,8,9,0.88) 58%, #040203 100%)',
+    <TableRoot>
+      <TableHeader
+        kicker="Secret Parlor · 5-Card Draw"
+        title="Bone Stud"
+        pill={
+          mode !== 'LOBBY' && handNumber > 0
+            ? `Hand #${handNumber} · Ante ${anteAmount}`
+            : undefined
+        }
+        extraControls={
+          <>
+            {spectatingBots && (
+              <span className="px-2.5 py-1 bg-red-950/90 border border-red-500/80 text-[11px] font-bold uppercase tracking-wider text-red-200">
+                Spectator Cam
+              </span>
+            )}
+            {mode === 'ONLINE' && (
+              <div className="px-3 py-1 bg-[#160c0e] border border-[#7c5c3e] text-xs text-[#f4d78b]">
+                Room: <span className="font-bold tracking-widest">{roomCode}</span> ·{' '}
+                {onlineOccupants.length}/4 Seated
+              </div>
+            )}
+          </>
+        }
+        onOpenLegend={() => setShowLegend(true)}
+        onAgentView={() => setStealthMode(true)}
+        onExit={() => {
+          if (mode === 'LOBBY') {
+            onExit();
+          } else {
+            setMusicVol(ChiptuneAudio.musicVolume ?? 0.3);
+            setSfxVol(ChiptuneAudio.sfxVolume ?? 0.5);
+            setConfirmExit(true);
+          }
         }}
+        exitLabel="Altar [ESC]"
       />
 
-      {/* Top Bar */}
-      <div className="relative z-20 flex flex-wrap items-center justify-between gap-3 px-5 py-2.5 bg-[#0d0708]/95 border-b border-[#593326]/85 shrink-0">
-        <div className="flex items-center gap-3">
-          <div>
-            <div className="text-[10px] uppercase tracking-[0.24em] text-[#c49a5c]">
-              Secret Parlor · 5-Card Draw
-            </div>
-            <h2 className="font-['Cinzel',_serif] text-lg font-black uppercase tracking-[0.2em] text-[#f5e6c8]">
-              Bone Stud
-            </h2>
-          </div>
-          {mode !== 'LOBBY' && handNumber > 0 && (
-            <div className="px-3 py-1 bg-[#170c0d] border border-[#7c5c3e] text-xs font-bold text-[#f4d78b]">
-              Hand #{handNumber} · Ante {anteAmount}
-            </div>
-          )}
-        </div>
-
-        <div className="flex items-center gap-2.5">
-          {mode === 'ONLINE' && (
-            <div className="px-3 py-1.5 bg-[#160c0e] border border-[#7c5c3e] text-xs text-[#f4d78b]">
-              Room: <span className="font-bold tracking-widest">{roomCode}</span> ·{' '}
-              {onlineOccupants.length}/4 Seated
-            </div>
-          )}
-          <button
-            type="button"
-            onClick={() => setStealthMode(true)}
-            title="Switch to Agent Dashboard (~ key)"
-            className="px-3 py-1.5 bg-[#120d0e] hover:bg-[#1f1618] border border-stone-600 hover:border-amber-400 text-xs font-bold uppercase tracking-wider text-stone-200 cursor-pointer"
-          >
-            Agent View [~]
-          </button>
-          <button
-            type="button"
-            onClick={() => { if (mode === 'LOBBY') { onExit(); } else { setMusicVol(ChiptuneAudio.musicVolume ?? 0.3); setSfxVol(ChiptuneAudio.sfxVolume ?? 0.5); setConfirmExit(true); } }}
-            className="px-3.5 py-1.5 bg-[#110c0e] hover:bg-[#1e1518] border border-stone-600 hover:border-stone-300 text-xs font-['Cinzel',_serif] font-bold uppercase tracking-[0.14em] text-stone-200 hover:text-white cursor-pointer"
-          >
-            Altar [ESC]
-          </button>
-        </div>
-      </div>
-
-      {/* =====================================================================
-          LOBBY: SOLO (1v1 OR 4-SEAT) & 4-PLAYER ONLINE ROOM PAIRING
-         ===================================================================== */}
       {bjOpen && (
         <div className="fixed inset-0 z-[60]">
           <BlackjackScreen
@@ -2737,7 +2222,7 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
       )}
 
       {mode === 'LOBBY' && (
-        <div className="relative z-10 flex-1 min-h-0 flex items-center justify-center p-6">
+        <div className="relative z-10 flex-1 min-h-0 flex items-center justify-center p-6 overflow-y-auto">
           <RitualReliquaryShell variant="crimson" className="w-full max-w-3xl p-6">
             <div className="relative z-10 text-center">
               <div className="text-[10px] font-['Cinzel',_serif] uppercase tracking-[0.3em] text-[#e2be7d]">
@@ -2778,14 +2263,19 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
                 {/* Solo Table */}
                 <div className="p-4 bg-[#120a0b]/92 border border-[#6e5238]/85 flex flex-col justify-between">
                   <div>
-                    <div className="text-[10px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.2em] text-amber-300">
-                      Solo Table
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.2em] text-amber-300">
+                        Solo Table
+                      </span>
+                      <span className="text-[9px] px-1.5 py-0.5 border border-amber-700/80 bg-amber-950/40 text-amber-200 font-bold">
+                        Fool Wild
+                      </span>
                     </div>
                     <div className="font-['Cinzel',_serif] text-sm font-black text-[#f5e6c8] mt-0.5">
                       Face The Parlor House
                     </div>
                     <p className="text-[10.5px] text-[#bfa992] mt-1.5 leading-relaxed">
-                      Play heads-up against The Dealer or sit at a full 4-seat table with AI rivals.
+                      5-Card Draw Stud. Discard up to 3 (or 4 revealing an Ace). Watch bots battle if you bust out!
                     </p>
 
                     <div className="mt-3 flex gap-2">
@@ -2802,6 +2292,18 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
                         >
                           {cnt === 2 ? '1v1 Heads-Up' : '4-Seat Table'}
                         </button>
+                      ))}
+                    </div>
+
+                    <div className="mt-2.5 space-y-1">
+                      {(soloSeatCount === 2 ? BOT_NAMES.slice(0, 1) : BOT_NAMES).map((bn) => (
+                        <div key={bn} className="px-2 py-1 bg-[#0a0607] border border-[#3d2527] text-[10px]">
+                          <div className="flex items-center justify-between text-[#fef0c7] font-bold">
+                            <span className="font-['Cinzel',_serif]">{bn}</span>
+                            <span className="text-[9px] uppercase text-amber-300">{BOT_TITLES[bn]}</span>
+                          </div>
+                          <div className="text-[9px] text-[#a89485]">{BOT_BLURBS[bn]}</div>
+                        </div>
                       ))}
                     </div>
                   </div>
@@ -2898,9 +2400,6 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
         </div>
       )}
 
-      {/* =====================================================================
-          ONLINE WAITING STAGING ROOM (2-4 PLAYERS)
-         ===================================================================== */}
       {mode === 'ONLINE' && !activeHandStarted && (
         <div className="relative z-10 flex-1 min-h-0 flex items-center justify-center p-6">
           <RitualReliquaryShell variant="obsidian" className="w-full max-w-lg p-6 text-center">
@@ -3043,201 +2542,86 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
       )}
 
       {/* =====================================================================
-          4-SEAT OVAL CABIN POKER TABLE
+          4-SEAT OVAL CABIN POKER TABLE (SHARED CARD TABLE UI)
          ===================================================================== */}
       {mode !== 'LOBBY' && activeHandStarted && (
-        <div className="relative z-10 flex-1 min-h-0 flex flex-col justify-between px-6 py-2.5">
-          {/* Recessed Mahogany & High-Density Crimson Baize Oval Table */}
-          <div
-            style={{
-              backgroundImage: `linear-gradient(180deg, rgba(28,15,10,0.74) 0%, rgba(14,7,5,0.88) 100%), url(${BASE}assets/text/wood.jpg)`,
-              backgroundRepeat: 'repeat',
-              backgroundSize: '240px 240px',
-            }}
-            className="pointer-events-none absolute inset-x-10 inset-y-4 rounded-[140px] border-[6px] border-[#523522] shadow-[inset_0_0_55px_rgba(0,0,0,0.96),0_20px_50px_rgba(0,0,0,0.95)]"
-          >
-            {/* Outer Brass Rail Inlay */}
-            <div className="absolute inset-[3px] rounded-[134px] border border-[#d4aa6a]/35" />
-
-            {/* Crisp Tiled Crimson Baize Felt */}
-            <div
-              style={{
-                backgroundImage: `
-                  radial-gradient(ellipse at 50% 48%, rgba(114,18,22,0.58) 0%, rgba(46,8,10,0.86) 64%, rgba(14,3,4,0.97) 100%),
-                  repeating-linear-gradient(45deg, rgba(255,255,255,0.018) 0px, rgba(255,255,255,0.018) 1px, transparent 1px, transparent 4px),
-                  repeating-linear-gradient(-45deg, rgba(0,0,0,0.16) 0px, rgba(0,0,0,0.16) 1px, transparent 1px, transparent 4px),
-                  url(${BASE}assets/text/cloth.jpg)
-                `,
-                backgroundRepeat: 'no-repeat, repeat, repeat, repeat',
-                backgroundSize: '100% 100%, 8px 8px, 8px 8px, 160px 160px',
-              }}
-              className="absolute inset-4 rounded-[124px] border-2 border-[#c49a5c]/75 shadow-[inset_0_0_50px_rgba(0,0,0,0.94)] overflow-hidden flex items-center justify-center"
-            >
-              {/* Inner Double Gold-Leaf Betting Line */}
-              <div className="absolute inset-3 rounded-[112px] border border-[#e2be7d]/30" />
-              <div className="absolute inset-[18px] rounded-[106px] border border-dashed border-[#c49a5c]/25" />
-
-              {/* Subtle Centerpiece Pentagram Watermark */}
-              <img
-                src={`${BASE}assets/text/pentagram.png`}
-                alt=""
-                draggable={false}
-                className="w-72 h-72 object-contain opacity-[0.08]"
-                style={{ mixBlendMode: 'screen' }}
-              />
-            </div>
-          </div>
-
-          {/* TOP OPPONENT SEAT */}
-          <div className="relative z-10 flex justify-center min-h-[146px]">
-            {renderOpponentSeat(topSeat, 'TOP')}
-          </div>
-
-          {/* MIDDLE ROW: FLUID LEFT SEAT + CENTER POT & LEDGER + FLUID RIGHT SEAT */}
-          <div className="relative z-10 flex items-center justify-between gap-2 lg:gap-4 px-2 lg:px-4 my-auto">
-            <div className="min-w-0 flex-1 basis-0 flex justify-start">
-              {renderOpponentSeat(leftSeat, 'LEFT')}
-            </div>
-
-            {/* Center Pot & Telemetry */}
-            <div className="flex-[1.6] max-w-2xl flex flex-col xl:flex-row items-stretch gap-2.5">
-              <div className="flex-1 p-3.5 bg-[#0e0708]/95 border-2 border-[#8c6438] shadow-[0_12px_30px_rgba(0,0,0,0.95)] text-center rounded-[4px] flex flex-col justify-center">
-                <div className="flex items-center justify-center gap-2 text-xs uppercase tracking-[0.22em] text-[#c49a5c] font-bold">
-                  <span>Pot</span>
-                  <span>·</span>
-                  <span className="text-amber-300">
-                    {phase === 'DEALING'
-                      ? 'Dealing'
-                      : phase === 'BET_1'
-                        ? 'Opening Wagers'
-                        : phase === 'DRAW'
-                          ? 'Draw Phase'
-                          : phase === 'BET_2'
-                            ? 'Final Wagers'
-                            : 'Showdown'}
-                  </span>
-                </div>
-
-                <div className="mt-1 flex flex-wrap items-center justify-center gap-2.5 font-['Cinzel',_serif] text-2xl lg:text-3xl font-black text-[#f4d78b]">
-                  <span>🦴 {pot} Bones</span>
-                  {currentBet > 0 && (
-                    <span className="text-sm px-2.5 py-0.5 bg-amber-950/90 border border-amber-500/80 text-amber-200">
-                      To Match: {currentBet}
-                    </span>
-                  )}
-                </div>
-
-                <div className="text-sm text-[#f5e6c8] mt-1.5 font-bold leading-snug">
-                  {showdownBanner ? (
-                    <span className="text-amber-300">{showdownBanner}</span>
-                  ) : actingStatusText ? (
-                    <span className="text-red-300 animate-pulse">{actingStatusText}</span>
-                  ) : phase === 'DEALING' ? (
-                    'Dealing cards onto the baize...'
-                  ) : phase === 'DRAW' ? (
-                    myState?.folded ? (
-                      'You folded this hand.'
-                    ) : myState?.drewThisHand ? (
-                      'Awaiting other seats to draw...'
-                    ) : (
-                      'Click up to 4 cards (Ace reveals face-up) to discard & redraw'
-                    )
-                  ) : turnSeat === mySeat ? (
-                    toCall > 0 ? (
-                      `Your Turn — ${toCall} Bones to Call`
-                    ) : (
-                      'Your Turn — Check, Wager, or Shove All-In'
-                    )
-                  ) : (
-                    `Awaiting ${seats[turnSeat]?.name || 'rival'}...`
-                  )}
-                </div>
-              </div>
-
-              <div className="xl:w-80 p-2.5 bg-[#0a0506]/95 border border-[#4a282a] text-[11.5px] leading-snug text-[#d8c7ae] space-y-1 rounded-[4px] flex flex-col justify-center">
-                <div className="text-[10px] font-['Cinzel',_serif] uppercase tracking-[0.2em] text-red-400 font-bold">
-                  Parlor Ledger
-                </div>
-                {tableLog.slice(0, 3).map((line, i) => (
-                  <div
-                    key={i}
-                    className={
-                      i === 0 ? 'text-[#fef0c7] font-bold break-words' : 'opacity-80 break-words'
-                    }
-                  >
-                    › {line}
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="min-w-0 flex-1 basis-0 flex justify-end">
-              {renderOpponentSeat(rightSeat, 'RIGHT')}
-            </div>
-          </div>
-
-          {/* BOTTOM: LEFT TELEMETRY FLANK + LARGE 5-CARD HAND + RIGHT ACTION FLANK */}
-          {myState && (
-            <div className="relative z-10 w-full flex flex-row items-center justify-between gap-3 px-5 pb-1.5">
-              {/* LEFT FLANK: PLAYER STACK, DEALER BUTTON & LIVE HAND RANK */}
-              <div className="w-[215px] shrink-0 flex flex-col items-stretch justify-center gap-2">
-                <div
-                  className={`flex-1 px-3.5 py-2.5 bg-[#140c0b]/95 border-2 text-sm xl:text-base font-bold text-[#fef0c7] flex items-center justify-between gap-2 shadow-[0_8px_20px_rgba(0,0,0,0.85)] ${
-                    winnerSeats.includes(mySeat) && (phase === 'SHOWDOWN' || phase === 'BUSTED')
-                      ? 'border-amber-300 ring-2 ring-amber-400/50'
-                      : turnSeat === mySeat && (phase === 'BET_1' || phase === 'BET_2')
-                        ? 'border-amber-400 ring-2 ring-amber-400/35'
-                        : 'border-[#7c5c3e]'
-                  }`}
-                >
-                  <div className="flex items-center gap-2 min-w-0">
-                    {dealerSeat === mySeat && (
-                      <span
-                        title="Dealer Button (Acts Last)"
-                        className="w-6 h-6 rounded-full bg-amber-300 text-[#140905] font-['Cinzel',_serif] text-xs font-black flex items-center justify-center border border-amber-100 shrink-0"
-                      >
-                        D
-                      </span>
-                    )}
-                    <span className="truncate font-['Cinzel',_serif] font-black tracking-wide">
-                      {myState.name}
-                    </span>
-                  </div>
-                  <span className="text-[#f4d78b] font-black whitespace-nowrap">
-                    🦴 {myState.chips}
-                    {myState.allIn ? ' (ALL-IN)' : ''}
-                  </span>
-                </div>
-
-                {myEval && !myState.folded && (
-                  <div className="flex-1 px-3.5 py-2.5 bg-[#18100d]/95 border-2 border-[#b08749] flex items-center justify-between lg:justify-center gap-2 shadow-[0_8px_20px_rgba(0,0,0,0.85)]">
-                    <span className="text-[10px] uppercase tracking-[0.2em] text-[#bfa992] lg:hidden">
-                      Hand
-                    </span>
-                    <span className="font-['Cinzel',_serif] text-xs xl:text-base font-black uppercase tracking-wide xl:tracking-wider whitespace-nowrap text-amber-300 text-center">
-                      {myEval.name}
-                    </span>
-                  </div>
-                )}
-
+        <TableLayout
+          watermark={`5-CARD BONE STUD · ANTE ${anteAmount} · THE FOOL IS WILD`}
+          top={renderOpponentSeat(topSeat, 'TOP')}
+          left={renderOpponentSeat(leftSeat, 'LEFT')}
+          right={renderOpponentSeat(rightSeat, 'RIGHT')}
+          center={
+            <PotPanel
+              label="Pot"
+              status={tableStatusText}
+              amount={pot}
+              pill={currentBet > 0 ? `To Match: ${currentBet}` : undefined}
+              discs={Math.min(12, Math.ceil(pot / 5))}
+              pulseKey={pot}
+              line={centerLine}
+            />
+          }
+          ledger={<LedgerPanel lines={tableLog} />}
+          bottomLeft={
+            spectatingBots ? (
+              <>
+                <StackPlate name="Spectating" chips={0} active={false} />
+                <InfoPlate text={`${fundedBotCount} Rivals Left`} />
+              </>
+            ) : myState ? (
+              <>
+                <StackPlate
+                  name={myState.name}
+                  chips={myState.chips}
+                  active={turnSeat === mySeat && (phase === 'BET_1' || phase === 'BET_2')}
+                  isDealer={dealerSeat === mySeat}
+                />
+                {myEval && !myState.folded && <InfoPlate text={myEval.name} />}
                 {phase === 'DRAW' && !myState.folded && !myState.drewThisHand && !actingStatusText && (() => {
                   const hasAceInHand = myState.hand.some(
                     (c) => c && (c.rank === 14 || c.rank === 1)
                   );
                   const maxAllowed = hasAceInHand || revealAceForDraw ? 4 : 3;
                   return (
-                    <div className="hidden lg:block px-3 py-1.5 bg-[#0f0809]/90 border border-[#593326] text-xs text-[#d8c7ae] text-center">
+                    <div className="px-2.5 py-1.5 bg-[#0f0809]/92 border border-[#593326] text-[11px] text-[#d8c7ae] text-center leading-snug">
                       {selectedDiscards.length === 0
                         ? hasAceInHand
-                          ? 'Ace held: click up to 4 cards (Ace reveals face-up)'
-                          : 'Click cards to discard (0–3; 0–4 if holding an Ace)'
+                          ? 'Ace held: select 0–4 cards (reveals Ace)'
+                          : 'Click cards to discard (0–3)'
                         : `Marked ${selectedDiscards.length} of ${maxAllowed} to toss`}
                     </div>
                   );
                 })()}
+              </>
+            ) : null
+          }
+          bottomCenter={
+            spectatingBots ? (
+              <div className="w-full max-w-lg px-5 py-4 bg-[#10090a]/92 border-2 border-[#7c5c3e] text-center shadow-[0_14px_34px_rgba(0,0,0,0.92)]">
+                <div className="text-[10px] font-['Cinzel',_serif] uppercase tracking-[0.26em] text-amber-300 font-bold">
+                  ◆ Spectating Bot Showdown · Hand #{handNumber} ◆
+                </div>
+                <div className="mt-2.5 grid grid-cols-3 gap-2 text-xs">
+                  {seats
+                    .filter((s) => s.isBot && s.seated)
+                    .map((b) => (
+                      <div
+                        key={b.seat}
+                        className={`p-2 border ${
+                          b.chips >= 1
+                            ? 'bg-[#190e10] border-[#8c6438] text-[#fef0c7]'
+                            : 'bg-[#0b0607] border-[#3d2527] text-stone-500'
+                        }`}
+                      >
+                        <div className="font-['Cinzel',_serif] font-bold truncate">{b.name}</div>
+                        <div className="text-amber-300 font-black mt-0.5">
+                          {b.chips >= 1 || b.allIn ? `🦴 ${b.chips}` : 'OUT'}
+                        </div>
+                      </div>
+                    ))}
+                </div>
               </div>
-
-              {/* CENTER: LOCAL 5-CARD HAND */}
+            ) : myState ? (
               <div className="flex items-center justify-center gap-2 shrink-0">
                 {myState.hand.map((card, idx) => {
                   const isDiscarding = phase === 'DRAW' && selectedDiscards.includes(idx);
@@ -3296,194 +2680,13 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
                   );
                 })}
               </div>
-
-              {/* RIGHT FLANK: ERGONOMIC 2-COLUMN ACTION DECK */}
-              <div className="w-[275px] shrink-0 flex flex-col justify-center min-h-[48px]">
-                {(phase === 'BET_1' || phase === 'BET_2') &&
-                  turnSeat === mySeat &&
-                  !myState.folded &&
-                  !myState.allIn &&
-                  !actingStatusText &&
-                  (() => {
-                    const halfPotAmt = Math.max(10, Math.round(pot / 2 / 5) * 5);
-                    const fullPotAmt = Math.max(20, Math.round(pot / 5) * 5);
-                    return (
-                      <div className="grid grid-cols-2 gap-2">
-                        {toCall === 0 ? (
-                          <button
-                            type="button"
-                            onClick={() => handlePlayerBetAction('CHECK')}
-                            className="px-2 xl:px-3 py-2 xl:py-2.5 bg-[#191214] hover:bg-[#281d20] border-2 border-stone-400 font-['Cinzel',_serif] text-xs xl:text-base font-black uppercase tracking-wide xl:tracking-wider whitespace-nowrap text-stone-100 cursor-pointer"
-                          >
-                            Check
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => handlePlayerBetAction('CALL')}
-                            className="px-2 xl:px-3 py-2 xl:py-2.5 bg-[#261611] hover:bg-[#382018] border-2 border-amber-400 font-['Cinzel',_serif] text-xs xl:text-base font-black uppercase tracking-wide xl:tracking-wider whitespace-nowrap text-amber-200 cursor-pointer"
-                          >
-                            Call {Math.min(myState.chips, toCall)}
-                          </button>
-                        )}
-
-                        {myState.chips > toCall + 10 && (
-                          <button
-                            type="button"
-                            onClick={() => handlePlayerBetAction('BET', 10)}
-                            className="px-2 xl:px-3 py-2 xl:py-2.5 bg-[#2e1113] hover:bg-[#44181b] border-2 border-[#c49a5c] font-['Cinzel',_serif] text-xs xl:text-base font-bold uppercase tracking-wide xl:tracking-wider whitespace-nowrap text-[#fef0c7] cursor-pointer"
-                          >
-                            {toCall > 0 ? 'Raise +10' : 'Bet +10'}
-                          </button>
-                        )}
-
-                        {halfPotAmt > 10 && myState.chips > toCall + halfPotAmt && (
-                          <button
-                            type="button"
-                            onClick={() => handlePlayerBetAction('BET', halfPotAmt)}
-                            className="px-2 xl:px-3 py-2 xl:py-2.5 bg-[#2e1113] hover:bg-[#44181b] border-2 border-[#c49a5c] font-['Cinzel',_serif] text-xs xl:text-base font-bold uppercase tracking-wide xl:tracking-wider whitespace-nowrap text-[#fef0c7] cursor-pointer"
-                          >
-                            ½ Pot (+{halfPotAmt})
-                          </button>
-                        )}
-
-                        {fullPotAmt > halfPotAmt && myState.chips > toCall + fullPotAmt && (
-                          <button
-                            type="button"
-                            onClick={() => handlePlayerBetAction('BET', fullPotAmt)}
-                            className="px-2 xl:px-3 py-2 xl:py-2.5 bg-[#361316] hover:bg-[#4d1b1f] border-2 border-amber-300 font-['Cinzel',_serif] text-xs xl:text-base font-bold uppercase tracking-wide xl:tracking-wider whitespace-nowrap text-amber-100 cursor-pointer"
-                          >
-                            Pot (+{fullPotAmt})
-                          </button>
-                        )}
-
-                        {myState.chips > 0 && (
-                          <button
-                            type="button"
-                            onClick={() => handlePlayerBetAction('ALL_IN')}
-                            className="px-3 py-2.5 bg-gradient-to-b from-[#591519] to-[#2b090b] hover:from-[#731c21] hover:to-[#3b0d10] border-2 border-red-400 font-['Cinzel',_serif] text-xs xl:text-base font-black uppercase tracking-wide xl:tracking-wider whitespace-nowrap text-red-100 shadow-[0_0_14px_rgba(239,68,68,0.4)] cursor-pointer"
-                          >
-                            All-In ({myState.chips})
-                          </button>
-                        )}
-
-                        <button
-                          type="button"
-                          onClick={() => handlePlayerBetAction('FOLD')}
-                          className="px-2 xl:px-3 py-2 xl:py-2.5 bg-[#16090a] hover:bg-[#260e10] border-2 border-red-700 font-['Cinzel',_serif] text-xs xl:text-base font-bold uppercase tracking-wide xl:tracking-wider whitespace-nowrap text-red-300 cursor-pointer"
-                        >
-                          Fold
-                        </button>
-                      </div>
-                    );
-                  })()}
-
-                {phase === 'DRAW' &&
-                  !myState.folded &&
-                  !myState.drewThisHand &&
-                  !actingStatusText && (() => {
-                    const hasAceInHand = myState.hand.some(
-                      (c) => c && (c.rank === 14 || c.rank === 1)
-                    );
-                    return (
-                      <div className="flex flex-col gap-1.5">
-                        {hasAceInHand && (
-                          <button
-                            type="button"
-                            onClick={() => setRevealAceForDraw((v) => !v)}
-                            className={`w-full px-3 py-1.5 border font-['Cinzel',_serif] text-[11px] font-black uppercase tracking-[0.14em] cursor-pointer transition-colors ${
-                              revealAceForDraw || selectedDiscards.length === 4
-                                ? 'bg-amber-950/90 border-amber-300 text-amber-200'
-                                : 'bg-[#160d0f] hover:bg-[#241418] border-[#8c6438] text-[#d8c7ae]'
-                            }`}
-                          >
-                            {revealAceForDraw || selectedDiscards.length === 4
-                              ? '✦ Ace Revealed (Draw Up to 4)'
-                              : 'Reveal Ace to Unlock 4-Card Draw'}
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={handlePlayerConfirmDraw}
-                          className="w-full px-5 py-3 bg-gradient-to-b from-[#3b1517] to-[#1d090b] hover:from-[#4f1c1f] hover:to-[#290d10] border-2 border-[#f4d78b] font-['Cinzel',_serif] text-sm xl:text-base font-black uppercase tracking-[0.16em] text-[#fef0c7] shadow-[0_8px_22px_rgba(0,0,0,0.85)] cursor-pointer"
-                        >
-                          {selectedDiscards.length === 0
-                            ? 'Stand Pat (Keep 5)'
-                            : `Discard & Draw ${selectedDiscards.length}`}
-                        </button>
-                      </div>
-                    );
-                  })()}
-
-                {phase === 'SHOWDOWN' &&
-                  !actingStatusText &&
-                  !(mode === 'ONLINE' && myState.chips < 1) && (
-                    <button
-                      type="button"
-                      onClick={handleNextHand}
-                      className="w-full px-5 py-3.5 bg-gradient-to-b from-[#3b1517] to-[#1d090b] hover:from-[#4f1c1f] hover:to-[#290d10] border-2 border-[#f4d78b] font-['Cinzel',_serif] text-sm xl:text-base font-black uppercase tracking-[0.16em] text-[#fef0c7] shadow-[0_8px_22px_rgba(0,0,0,0.85)] cursor-pointer"
-                    >
-                      Deal Next Hand (Ante{' '}
-                      {[5, 10, 15, 25][Math.min(3, Math.floor(handNumber / 4))]})
-                    </button>
-                  )}
-
-                {phase === 'SHOWDOWN' &&
-                  mode === 'ONLINE' &&
-                  myState.chips < 1 &&
-                  !actingStatusText && (
-                    <div className="flex flex-col gap-2">
-                      <span className="px-3.5 py-2 bg-red-950/90 border-2 border-red-500 text-sm font-bold text-red-200 text-center">
-                        Eliminated (0 Bones)
-                      </span>
-                      <button
-                        type="button"
-                        onClick={returnToParlorLobby}
-                        className="w-full px-4 py-2.5 bg-[#1b1112] hover:bg-[#2a191b] border-2 border-[#c49a5c] font-['Cinzel',_serif] text-sm font-bold uppercase tracking-[0.16em] text-[#fef0c7] cursor-pointer"
-                      >
-                        Parlor Lobby
-                      </button>
-                    </div>
-                  )}
-
-                {phase === 'BUSTED' && (
-                  <div className="flex flex-col gap-2">
-                    <span
-                      className={`px-3.5 py-2 border-2 font-['Cinzel',_serif] text-xs xl:text-sm font-black uppercase tracking-[0.16em] text-center ${
-                        matchOutcome === 'VICTORY'
-                          ? 'bg-amber-950/90 border-amber-400 text-amber-200 shadow-[0_0_18px_rgba(251,191,36,0.35)]'
-                          : 'bg-red-950/90 border-red-500 text-red-200 shadow-[0_0_18px_rgba(239,68,68,0.35)]'
-                      }`}
-                    >
-                      {matchOutcome === 'VICTORY'
-                        ? '◆ Parlor Victory ◆'
-                        : '☠ Defeat — Out of Bones'}
-                    </span>
-
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={handleRematch}
-                        className="px-3 py-2.5 bg-gradient-to-b from-[#3b1517] to-[#1d090b] hover:from-[#4f1c1f] hover:to-[#290d10] border-2 border-[#f4d78b] font-['Cinzel',_serif] text-xs xl:text-sm font-black uppercase tracking-wider text-[#fef0c7] cursor-pointer"
-                      >
-                        {mode === 'ONLINE' && mySeat !== 0 ? 'Rematch' : 'Replay (100)'}
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={returnToParlorLobby}
-                        className="px-2 xl:px-3 py-2 xl:py-2.5 bg-[#140d0e] hover:bg-[#221618] border-2 border-stone-500 font-['Cinzel',_serif] text-xs xl:text-sm font-bold uppercase tracking-wider text-stone-200 cursor-pointer"
-                      >
-                        Lobby
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-        </div>
+            ) : null
+          }
+          bottomRight={pokerActions}
+        />
       )}
+
+      <SuitLegendModal open={showLegend} onClose={() => setShowLegend(false)} game="POKER" />
 
       {/* Exit Confirmation Modal */}
       {confirmExit && (
@@ -3556,6 +2759,6 @@ export default function BoneStudScreen({ onExit }: BoneStudScreenProps) {
           </RitualReliquaryShell>
         </div>
       )}
-    </div>
+    </TableRoot>
   );
 }

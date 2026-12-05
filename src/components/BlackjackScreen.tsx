@@ -11,11 +11,11 @@ import {
   PotPanel,
   LedgerPanel,
   ActionButton,
+  SuitLegendModal,
 } from './CardTableUI';
 import type { SeatTag } from './CardTableUI';
 import {
   START_CHIPS,
-  MAX_HANDS,
   SEAT_COUNT,
   applyAction,
   allLocked,
@@ -23,6 +23,9 @@ import {
   botBet,
   botDecide,
   botTitle,
+  canSplitHand,
+  canSurrenderHand,
+  cardValue,
   createTable,
   dealRound,
   dealerCards,
@@ -56,11 +59,12 @@ function tick(name: string) {
 }
 
 export default function BlackjackScreen({ onExit, onAgentView, CardView, buildDeck, config }: BlackjackScreenProps) {
-  const cfg: BjConfig = config || { kind: 'SOLO', bots: 2 };
+  const cfg: BjConfig = config || { kind: 'SOLO', bots: 2, botIndices: [2, 1] };
   const onlineCfg = cfg.kind === 'ONLINE' ? cfg : null;
   const online = onlineCfg !== null;
   const isHost = !onlineCfg || onlineCfg.role === 'HOST';
   const botCount = cfg.kind === 'SOLO' ? cfg.bots : 0;
+  const soloBotIndices = cfg.kind === 'SOLO' && cfg.botIndices?.length ? cfg.botIndices : [2, 1, 0];
 
   const clientIdRef = useRef<string>('');
   if (!clientIdRef.current) clientIdRef.current = Math.random().toString(36).slice(2, 10);
@@ -74,7 +78,7 @@ export default function BlackjackScreen({ onExit, onAgentView, CardView, buildDe
     const t = createTable();
     if (isHost) {
       seatHuman(t, 0, onlineCfg ? onlineCfg.name : 'You', clientId, !online && savedBank >= 1 ? savedBank : START_CHIPS);
-      for (let i = 0; i < botCount; i++) seatBot(t, i + 1, i);
+      for (let i = 0; i < botCount; i++) seatBot(t, i + 1, soloBotIndices[i] ?? i);
       openBetting(t);
     }
     return t;
@@ -86,6 +90,7 @@ export default function BlackjackScreen({ onExit, onAgentView, CardView, buildDe
   const [bet, setBet] = useState<number>(0);
   const [pop, setPop] = useState<{ id: number; text: string; up: boolean } | null>(null);
   const [autoStand, setAutoStand] = useState<boolean>(false);
+  const [showLegend, setShowLegend] = useState<boolean>(false);
   const [staging, setStaging] = useState<boolean>(online);
   const stagingRef = useRef<boolean>(online);
   const [onlineBotCount, setOnlineBotCount] = useState<0 | 1 | 2>(0);
@@ -124,8 +129,17 @@ export default function BlackjackScreen({ onExit, onAgentView, CardView, buildDe
     (window as any).__bjOpen = true;
     (window as any).__bjOnline = online;
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === '?' && (e.target as HTMLElement)?.tagName !== 'INPUT') {
+        e.preventDefault();
+        setShowLegend((v) => !v);
+        return;
+      }
       if (e.key === 'Escape') {
         e.preventDefault();
+        if (showLegend) {
+          setShowLegend(false);
+          return;
+        }
         onExit();
       }
     };
@@ -135,7 +149,7 @@ export default function BlackjackScreen({ onExit, onAgentView, CardView, buildDe
       (window as any).__bjOnline = false;
       window.removeEventListener('keydown', onKey, true);
     };
-  }, [onExit, online]);
+  }, [onExit, online, showLegend]);
 
   // ---------- Relay channel (online only) ----------
   useEffect(() => {
@@ -301,7 +315,7 @@ export default function BlackjackScreen({ onExit, onAgentView, CardView, buildDe
             }),
           1400
         );
-      } else if (t.seats.filter((s) => s.kind === 'HUMAN').every((s) => s.ready || s.chips < 1)) {
+      } else if (t.seats.filter((s) => s.kind === 'HUMAN').every((s) => s.ready || (online && s.chips < 1))) {
         timer = setTimeout(
           () =>
             commit((x) => {
@@ -349,18 +363,11 @@ export default function BlackjackScreen({ onExit, onAgentView, CardView, buildDe
   const myHand = me ? me.hands[me.active] : undefined;
   const canAct = !!(myTurn && myHand && !myHand.done);
   const canDouble = !!(canAct && me && myHand && myHand.cards.length === 2 && me.chips >= myHand.wager);
-  const canSplit = !!(
-    canAct &&
-    me &&
-    myHand &&
-    myHand.cards.length === 2 &&
-    myHand.cards[0].rank === myHand.cards[1].rank &&
-    me.hands.length < MAX_HANDS &&
-    me.chips >= myHand.wager
-  );
+  const canSplit = !!(canAct && canSplitHand(me, myHand));
+  const canSurrender = !!(canAct && canSurrenderHand(me, myHand));
   const holeUp = t.phase === 'DEALER' || t.phase === 'RESULT';
   const dAll = dealerCards(t);
-  const dShown = holeUp ? handTotal(dAll) : handTotal(dAll.slice(0, 1));
+  const dShown = holeUp ? handTotal(dAll) : dAll[0] ? { total: cardValue(dAll[0].rank), soft: dAll[0].rank === 14 } : { total: 0, soft: false };
   const stakeOf = (s?: BjSeat) => (s ? s.hands.reduce((n, h) => n + h.wager, 0) : 0);
 
   const changeBet = (next: number) => {
@@ -468,12 +475,12 @@ export default function BlackjackScreen({ onExit, onAgentView, CardView, buildDe
     if (!me) return null;
     if (t.phase === 'BETTING') {
       if (me.chips < 1 && !me.locked) {
-        return <ActionButton label={'Out of Bones. Rebuy ' + START_CHIPS} tone="pot" wide onClick={() => send({ type: 'REBUY' })} />;
+        return <ActionButton label={'Out of Bones · Rebuy +' + START_CHIPS} tone="pot" wide onClick={() => send({ type: 'REBUY' })} />;
       }
       if (me.locked) {
         return (
-          <>
-            <ActionButton label={'Wager locked: ' + me.bet} tone="fold" wide disabled onClick={() => {}} />
+          <div className="flex flex-col gap-2">
+            <ActionButton label={'Wager locked: ' + me.bet + ' Bones'} tone="fold" wide disabled onClick={() => {}} />
             {online && isHost && awaiting.length > 0 && (
               <ActionButton
                 label="Deal Now"
@@ -486,34 +493,60 @@ export default function BlackjackScreen({ onExit, onAgentView, CardView, buildDe
                 }
               />
             )}
-          </>
+          </div>
         );
       }
       return (
-        <>
-          <ActionButton label="+5" tone="bet" onClick={() => changeBet(bet + 5)} />
-          <ActionButton label="+10" tone="bet" onClick={() => changeBet(bet + 10)} />
-          <ActionButton label="+25" tone="bet" onClick={() => changeBet(bet + 25)} />
-          <ActionButton label="-5" tone="call" onClick={() => changeBet(bet - 5)} />
-          <ActionButton label="Clear" tone="fold" onClick={() => changeBet(0)} />
-          <ActionButton label={'All-In (' + me.chips + ')'} tone="allin" onClick={() => changeBet(me.chips)} />
-          <ActionButton label={online ? 'Lock Wager' : 'Deal'} tone="pot" wide disabled={bet < 1 || bet > me.chips} onClick={() => send({ type: 'BET', amount: bet })} />
-        </>
+        <div className="flex flex-col gap-1.5">
+          <div className="grid grid-cols-3 gap-1.5">
+            <ActionButton label="+5" tone="bet" compact onClick={() => changeBet(bet + 5)} />
+            <ActionButton label="+10" tone="bet" compact onClick={() => changeBet(bet + 10)} />
+            <ActionButton label="+25" tone="bet" compact onClick={() => changeBet(bet + 25)} />
+            <ActionButton label="-5" tone="call" compact onClick={() => changeBet(bet - 5)} />
+            <ActionButton label="Clear" tone="fold" compact onClick={() => changeBet(0)} />
+            <ActionButton label={'All-In (' + me.chips + ')'} tone="allin" compact onClick={() => changeBet(me.chips)} />
+          </div>
+          <ActionButton
+            label={online ? `Lock Wager (${bet} Bones)` : `Deal Hand (${bet} Bones)`}
+            tone="pot"
+            disabled={bet < 1 || bet > me.chips}
+            onClick={() => send({ type: 'BET', amount: bet })}
+          />
+        </div>
       );
     }
     if (t.phase === 'PLAYER') {
       if (!myTurn) return <ActionButton label="Waiting for the table..." tone="fold" wide disabled onClick={() => {}} />;
       return (
-        <>
-          <ActionButton label="Hit" tone="call" disabled={!canAct} onClick={() => send({ type: 'HIT' })} />
-          <ActionButton label="Stand" tone="bet" disabled={!canAct} onClick={() => send({ type: 'STAND' })} />
-          <ActionButton label="Double" tone="pot" disabled={!canDouble} onClick={() => send({ type: 'DOUBLE' })} />
-          <ActionButton label="Split" tone="pot" disabled={!canSplit} onClick={() => send({ type: 'SPLIT' })} />
-        </>
+        <div className="flex flex-col gap-1.5">
+          <div className="grid grid-cols-2 gap-1.5">
+            <ActionButton label="Hit" tone="call" compact disabled={!canAct} onClick={() => send({ type: 'HIT' })} />
+            <ActionButton label="Stand" tone="bet" compact disabled={!canAct} onClick={() => send({ type: 'STAND' })} />
+            <ActionButton label="Double" tone="pot" compact disabled={!canDouble} onClick={() => send({ type: 'DOUBLE' })} />
+            <ActionButton label="Split" tone="pot" compact disabled={!canSplit} onClick={() => send({ type: 'SPLIT' })} />
+          </div>
+          {canSurrender && (
+            <ActionButton
+              label="Surrender (½ Wager Back)"
+              tone="fold"
+              compact
+              onClick={() => send({ type: 'SURRENDER' })}
+            />
+          )}
+        </div>
       );
     }
     if (t.phase === 'DEALER') return <ActionButton label="The Dealer plays..." tone="fold" wide disabled onClick={() => {}} />;
-    if (me.chips < 1) return <ActionButton label={'Out of Bones. Rebuy ' + START_CHIPS} tone="pot" wide onClick={() => send({ type: 'REBUY' })} />;
+    if (me.chips < 1) {
+      return (
+        <ActionButton
+          label={'Out of Bones · Rebuy +' + START_CHIPS}
+          tone="pot"
+          wide
+          onClick={() => send({ type: 'REBUY' })}
+        />
+      );
+    }
     if (!me.ready) return <ActionButton label="Next Hand" tone="pot" wide onClick={() => send({ type: 'READY' })} />;
     return <ActionButton label="Waiting for others..." tone="fold" wide disabled onClick={() => {}} />;
   })();
@@ -531,6 +564,7 @@ export default function BlackjackScreen({ onExit, onAgentView, CardView, buildDe
       kicker="Secret Parlor · Twenty-One"
       title="Blackjack"
       pill={pill}
+      onOpenLegend={() => setShowLegend(true)}
       onAgentView={onAgentView}
       onExit={onExit}
       exitLabel="Leave Table [ESC]"
@@ -661,15 +695,27 @@ export default function BlackjackScreen({ onExit, onAgentView, CardView, buildDe
     <TableRoot>
       {header}
       <TableLayout
+        watermark="BLACKJACK PAYS 3 TO 2 · DEALER STANDS ON ALL 17"
+        bottomRightLayout="stack"
         top={
           <div className="flex flex-col items-center gap-1.5">
             <SeatPlate
               name="The Dealer"
               title="House"
               active={t.phase === 'DEALER'}
-              tags={[{ label: t.dealer.length > 0 ? 'Total ' + dShown.total + (holeUp ? '' : '+') : 'Stands on 17', tone: 'gold' }]}
+              tags={[
+                {
+                  label:
+                    t.dealer.length > 0
+                      ? !holeUp && dShown.soft
+                        ? 'Shows Ace (1/11)'
+                        : 'Total ' + dShown.total + (holeUp ? '' : '+')
+                      : 'Stands on 17',
+                  tone: 'gold',
+                },
+              ]}
             />
-            <div className="flex gap-2 items-center min-h-[130px]">
+            <div className="flex gap-2 items-center min-h-[126px]">
               {t.dealer.map((c, i) => (
                 <CardView key={'d' + i} card={c || undefined} faceUp={!!c && (i === 0 || holeUp)} size="sm" />
               ))}
@@ -760,6 +806,7 @@ export default function BlackjackScreen({ onExit, onAgentView, CardView, buildDe
         }
         bottomRight={actions}
       />
+      <SuitLegendModal open={showLegend} onClose={() => setShowLegend(false)} game="BLACKJACK" />
     </TableRoot>
   );
 }

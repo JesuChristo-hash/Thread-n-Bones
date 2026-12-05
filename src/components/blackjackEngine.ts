@@ -11,6 +11,7 @@ export interface BjHand {
   split: boolean;
   doubled: boolean;
   aceSplit: boolean;
+  surrendered?: boolean;
   result?: string;
   net?: number;
 }
@@ -48,12 +49,13 @@ export type BjAction =
   | { type: 'STAND' }
   | { type: 'DOUBLE' }
   | { type: 'SPLIT' }
+  | { type: 'SURRENDER' }
   | { type: 'READY' }
   | { type: 'REBUY' };
 
 export type BjConfig =
-  | { kind: 'SOLO'; bots: 0 | 1 | 2 }
-  | { kind: 'ONLINE'; role: 'HOST' | 'JOIN'; room: string; name: string; bots?: 0 | 1 | 2 };
+  | { kind: 'SOLO'; bots: 0 | 1 | 2; botIndices?: number[] }
+  | { kind: 'ONLINE'; role: 'HOST' | 'JOIN'; room: string; name: string; bots?: 0 | 1 | 2; botIndices?: number[] };
 
 export interface Shoe {
   cards: BjCard[];
@@ -65,10 +67,25 @@ export const MAX_HANDS = 4;
 export const SEAT_COUNT = 3;
 
 export const BOT_ROSTER = [
-  { name: 'The Hoarder', title: 'Miser', style: 'cautious' },
-  { name: 'The Zealot', title: 'Maniac', style: 'reckless' },
-  { name: 'The Warden', title: 'Tactician', style: 'basic' },
-];
+  {
+    name: 'The Hoarder',
+    title: 'Miser',
+    style: 'cautious',
+    blurb: 'Small bets, tight stands, early surrenders when pressed.',
+  },
+  {
+    name: 'The Zealot',
+    title: 'Maniac',
+    style: 'reckless',
+    blurb: 'Heavy bets, fearless doubles, wild splits & stubborn hits.',
+  },
+  {
+    name: 'The Warden',
+    title: 'Tactician',
+    style: 'basic',
+    blurb: 'Disciplined stakes & full S17 Basic Strategy precision.',
+  },
+] as const;
 
 export function botTitle(name: string): string | undefined {
   return BOT_ROSTER.find((b) => b.name === name)?.title;
@@ -82,6 +99,17 @@ export function cardValue(rank: number): number {
   if (rank === 14) return 11;
   if (rank >= 11) return 10;
   return rank;
+}
+
+export function canSplitHand(s?: BjSeat, h?: BjHand): boolean {
+  if (!s || !h || h.done || h.cards.length !== 2) return false;
+  if (s.hands.length >= MAX_HANDS || s.chips < h.wager) return false;
+  return cardValue(h.cards[0].rank) === cardValue(h.cards[1].rank);
+}
+
+export function canSurrenderHand(s?: BjSeat, h?: BjHand): boolean {
+  if (!s || !h || h.done || h.split || h.cards.length !== 2) return false;
+  return s.hands.length === 1;
 }
 
 export function handTotal(cards: BjCard[]): { total: number; soft: boolean } {
@@ -161,7 +189,8 @@ export function seatHuman(t: BjTable, seat: number, name: string, clientId: stri
 }
 
 export function seatBot(t: BjTable, seat: number, botIdx: number) {
-  const b = BOT_ROSTER[botIdx % BOT_ROSTER.length];
+  const safeIdx = ((botIdx % BOT_ROSTER.length) + BOT_ROSTER.length) % BOT_ROSTER.length;
+  const b = BOT_ROSTER[safeIdx];
   Object.assign(t.seats[seat], {
     kind: 'BOT',
     name: b.name,
@@ -244,7 +273,7 @@ function nextOpen(t: BjTable): boolean {
     for (let hi = start; hi < s.hands.length; hi++) {
       const h = s.hands[hi];
       if (s.kind === 'EMPTY') h.done = true;
-      if (!h.done && handTotal(h.cards).total >= 21) h.done = true;
+      if (!h.done && (h.surrendered || handTotal(h.cards).total >= 21)) h.done = true;
       if (!h.done) {
         t.turn = si;
         s.active = hi;
@@ -261,7 +290,13 @@ function finishTurn(t: BjTable) {
 
 function endPlayers(t: BjTable) {
   const hands = t.seats.flatMap((s) => s.hands);
-  if (hands.length > 0 && hands.every((h) => handTotal(h.cards).total > 21)) {
+  const live = hands.filter((h) => !h.surrendered && handTotal(h.cards).total <= 21);
+  if (live.length === 0) {
+    settleAll(t);
+    return;
+  }
+  // If dealer does not hold a natural 21 (checked on deal) and all remaining hands are natural Blackjacks, settle directly.
+  if (live.every((h) => !h.split && h.cards.length === 2 && handTotal(h.cards).total === 21)) {
     settleAll(t);
     return;
   }
@@ -283,12 +318,17 @@ function settleAll(t: BjTable) {
       const pBJ = !h.split && h.cards.length === 2 && p === 21;
       let payout = 0;
       let result = '';
-      if (p > 21) result = 'Bust';
-      else if (pBJ && !dBJ) {
-        payout = h.wager + Math.floor(h.wager * 1.5);
+      if (h.surrendered) {
+        payout = Math.ceil(h.wager / 2);
+        result = 'Surrender';
+      } else if (p > 21) {
+        result = 'Bust';
+      } else if (pBJ && !dBJ) {
+        payout = h.wager + Math.ceil(h.wager * 1.5);
         result = 'Blackjack';
-      } else if (dBJ && !pBJ) result = 'Lose';
-      else if (pBJ && dBJ) {
+      } else if (dBJ && !pBJ) {
+        result = 'Lose';
+      } else if (pBJ && dBJ) {
         payout = h.wager;
         result = 'Push';
       } else if (d > 21 || p > d) {
@@ -297,7 +337,9 @@ function settleAll(t: BjTable) {
       } else if (p === d) {
         payout = h.wager;
         result = 'Push';
-      } else result = 'Lose';
+      } else {
+        result = 'Lose';
+      }
       h.result = result;
       h.net = payout - h.wager;
       h.done = true;
@@ -402,7 +444,7 @@ export function applyAction(t: BjTable, shoe: Shoe, seat: number, a: BjAction): 
     return true;
   }
   if (a.type === 'SPLIT') {
-    if (h.cards.length !== 2 || h.cards[0].rank !== h.cards[1].rank || s.hands.length >= MAX_HANDS || s.chips < h.wager) return false;
+    if (!canSplitHand(s, h)) return false;
     const [c1, c2] = h.cards;
     const isAce = c1.rank === 14;
     const x = newHand([c1, drawCard(shoe)], h.wager, true, isAce);
@@ -413,50 +455,113 @@ export function applyAction(t: BjTable, shoe: Shoe, seat: number, a: BjAction): 
     finishTurn(t);
     return true;
   }
+  if (a.type === 'SURRENDER') {
+    if (!canSurrenderHand(s, h)) return false;
+    h.surrendered = true;
+    h.done = true;
+    pushLog(t, s.name + ' surrenders (' + Math.ceil(h.wager / 2) + ' returned).');
+    finishTurn(t);
+    return true;
+  }
   return false;
 }
 
 export function botBet(s: BjSeat): number {
   const style = botStyle(s.name);
-  const pct = style === 'reckless' ? 0.2 : style === 'cautious' ? 0.05 : 0.1;
-  const raw = Math.round((s.chips * pct) / 5) * 5;
-  return Math.max(1, Math.min(s.chips, Math.max(5, raw)));
+  if (style === 'cautious') {
+    if (s.chips < 60) return Math.min(s.chips, 5);
+    const raw = Math.round((s.chips * 0.06) / 5) * 5;
+    return Math.max(1, Math.min(s.chips, Math.min(10, Math.max(5, raw))));
+  }
+  if (style === 'reckless') {
+    const pct = s.chips >= 120 ? 0.3 : 0.24;
+    const raw = Math.round((s.chips * pct) / 5) * 5;
+    return Math.max(1, Math.min(s.chips, Math.min(45, Math.max(15, raw))));
+  }
+  const raw = Math.round((s.chips * 0.12) / 5) * 5;
+  return Math.max(1, Math.min(s.chips, Math.min(25, Math.max(10, raw))));
 }
 
-export function botDecide(t: BjTable, seat: number): BjAction {
+export function botDecide(t: BjTable, seat: number, rng: () => number = Math.random): BjAction {
   const s = t.seats[seat];
   const h = s.hands[s.active];
   const style = botStyle(s.name);
   const tot = handTotal(h.cards);
   const first = t.dealer[0];
-  const up = first ? cardValue(first.rank) : 10;
-  const pair = h.cards.length === 2 && h.cards[0].rank === h.cards[1].rank;
+  const up = first ? cardValue(first.rank) : 10; // 2..11 (11 = Ace)
   const canDbl = h.cards.length === 2 && s.chips >= h.wager;
-  const canSpl = pair && s.hands.length < MAX_HANDS && s.chips >= h.wager;
+  const canSpl = canSplitHand(s, h);
+  const canSurr = canSurrenderHand(s, h);
+  const pairVal = canSpl ? cardValue(h.cards[0].rank) : 0;
 
-  if (canSpl && (h.cards[0].rank === 14 || h.cards[0].rank === 8)) return { type: 'SPLIT' };
-
-  if (style === 'reckless') {
-    if (canDbl && !tot.soft && tot.total >= 9 && tot.total <= 11) return { type: 'DOUBLE' };
-    if (tot.total < 17 || (tot.soft && tot.total < 18)) return { type: 'HIT' };
-    return { type: 'STAND' };
-  }
   if (style === 'cautious') {
+    if (canSpl && pairVal === 11) return { type: 'SPLIT' };
+    if (canSurr && !tot.soft && ((tot.total === 16 && up >= 9) || (tot.total === 15 && up >= 10))) {
+      return { type: 'SURRENDER' };
+    }
+    if (canDbl && !tot.soft && tot.total === 11 && up >= 4 && up <= 6) return { type: 'DOUBLE' };
+    if (tot.soft) {
+      if (tot.total >= 18) return { type: 'STAND' };
+      return { type: 'HIT' };
+    }
     if (tot.total >= 17) return { type: 'STAND' };
-    if (tot.total >= 12 && up <= 6 && !tot.soft) return { type: 'STAND' };
+    if (tot.total >= 12 && up <= 6) return { type: 'STAND' };
+    if (tot.total >= 15 && s.chips < 65 && up <= 8) return { type: 'STAND' };
     return { type: 'HIT' };
   }
-  if (canDbl && !tot.soft && (tot.total === 11 || (tot.total === 10 && up <= 9) || (tot.total === 9 && up >= 3 && up <= 6))) {
-    return { type: 'DOUBLE' };
+
+  if (style === 'reckless') {
+    if (canSpl) {
+      if ([11, 9, 8, 7, 6].includes(pairVal)) return { type: 'SPLIT' };
+      if (pairVal === 10 && up >= 5 && up <= 6) return { type: 'SPLIT' };
+    }
+    if (canDbl) {
+      if (!tot.soft && tot.total >= 9 && tot.total <= 11) return { type: 'DOUBLE' };
+      if (tot.soft && tot.total >= 16 && tot.total <= 18 && up <= 7) return { type: 'DOUBLE' };
+    }
+    if (tot.soft) {
+      if (tot.total <= 17) return { type: 'HIT' };
+      if (tot.total === 18 && up >= 7) return { type: 'HIT' };
+      return { type: 'STAND' };
+    }
+    if (tot.total >= 17) return { type: 'STAND' };
+    if (tot.total >= 12 && up <= 6) {
+      return rng() < 0.45 ? { type: 'HIT' } : { type: 'STAND' };
+    }
+    return { type: 'HIT' };
+  }
+
+  // 'basic' -> The Warden: full S17 Basic Strategy
+  if (canSpl) {
+    if (pairVal === 11 || pairVal === 8) return { type: 'SPLIT' };
+    if (pairVal === 9 && up !== 7 && up <= 9) return { type: 'SPLIT' };
+    if (pairVal === 7 && up <= 7) return { type: 'SPLIT' };
+    if (pairVal === 6 && up <= 6) return { type: 'SPLIT' };
+    if (pairVal === 4 && (up === 5 || up === 6)) return { type: 'SPLIT' };
+    if ((pairVal === 2 || pairVal === 3) && up <= 7) return { type: 'SPLIT' };
+  }
+  if (canSurr && !tot.soft) {
+    if (tot.total === 16 && up >= 9) return { type: 'SURRENDER' };
+    if (tot.total === 15 && up === 10) return { type: 'SURRENDER' };
   }
   if (tot.soft) {
-    if (tot.total <= 17) return { type: 'HIT' };
-    if (tot.total === 18 && up >= 9) return { type: 'HIT' };
-    return { type: 'STAND' };
+    if (tot.total >= 19) return { type: 'STAND' };
+    if (tot.total === 18) {
+      if (canDbl && up >= 3 && up <= 6) return { type: 'DOUBLE' };
+      if (up <= 8) return { type: 'STAND' };
+      return { type: 'HIT' };
+    }
+    if (canDbl && ((tot.total === 17 && up >= 3 && up <= 6) || ((tot.total === 15 || tot.total === 16) && up >= 4 && up <= 6) || ((tot.total === 13 || tot.total === 14) && (up === 5 || up === 6)))) {
+      return { type: 'DOUBLE' };
+    }
+    return { type: 'HIT' };
   }
   if (tot.total >= 17) return { type: 'STAND' };
   if (tot.total >= 13 && up <= 6) return { type: 'STAND' };
   if (tot.total === 12 && up >= 4 && up <= 6) return { type: 'STAND' };
+  if (canDbl && (tot.total === 11 || (tot.total === 10 && up <= 9) || (tot.total === 9 && up >= 3 && up <= 6))) {
+    return { type: 'DOUBLE' };
+  }
   return { type: 'HIT' };
 }
 
