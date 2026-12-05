@@ -56,56 +56,32 @@ export function getBiomeForAct(act: number): DungeonBiome {
 // Default 16x16 Multi-Room Subterranean Reliquary (Sandbox)
 // Features a 3x3 entry vestibule, a 6x5 pillared grand hall, 2-wide stone galleries,
 // western brazier chapel, eastern sarcophagus gallery, a 1-wide hidden bypass, and a 3x3 Exit Sanctum.
-export const SANDBOX_DUNGEON: DungeonLayout = {
-  id: 'sandbox',
-  title: 'The Subterranean Reliquary',
-  subtitle: 'Threshold Exploration Chamber',
-  mode: 'SANDBOX',
-  biome: 'CRYPT',
-  act: 1,
-  grid: [
-    [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
-    [1, 1, 1, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1],
-    [1, 1, 1, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1],
-    [1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1],
-    [1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 1, 0, 0, 0, 1],
-    [1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 1, 0, 0, 0, 1],
-    [1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1],
-    [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
-    [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
-    [1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1],
-    [1, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 1, 0, 1, 1],
-    [1, 1, 0, 0, 1, 0, 0, 1, 1, 1, 1, 1, 1, 0, 1, 1],
-    [1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 1, 1],
-    [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1],
-    [1, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
-    [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
-  ],
-  start: { x: 2, y: 13, dir: 0 },
-  exit: { x: 7, y: 1, label: 'EXIT THRESHOLD' },
-  inscriptions: [
-    { x: 2, y: 11, text: 'APPROACH APPARITIONS TO TRADE VESSELS, OR COMMUNE AT THE BRAZIER AND ALTAR.' },
-    { x: 7, y: 8, text: 'PILLARS FRAME THE CENTRAL RELIQUARY; CARVED SEAL ARCHES OPEN NORTHWARD.' },
-    { x: 7, y: 4, text: 'THE THRESHOLD GUARDIAN STIRS BESIDE THE NORTHERN PORTAL.' },
-  ],
-  entitySlots: [
-    { x: 1, y: 9 },
-    { x: 14, y: 5 },
-    { x: 10, y: 13 },
-    { x: 8, y: 2, featured: true },
-  ],
-  shrines: [
-    { id: 'sb-brazier', x: 1, y: 6, kind: 'WAYFINDER_BRAZIER' },
-    { id: 'sb-altar', x: 13, y: 4, kind: 'BONE_ALTAR' },
-  ],
-  scenery: [
-    { x: 6, y: 7, kind: 'PILLAR' },
-    { x: 9, y: 7, kind: 'PILLAR' },
-    { x: 6, y: 9, kind: 'PILLAR' },
-    { x: 9, y: 9, kind: 'PILLAR' },
-    { x: 14, y: 9, kind: 'SARCOPHAGUS' },
-  ],
-};
+export const SANDBOX_DUNGEON: DungeonLayout = (() => {
+  const S = 24;
+  const grid: number[][] = Array.from({ length: S }, (_, y) =>
+    Array.from({ length: S }, (_, x) => (x === 0 || y === 0 || x === S - 1 || y === S - 1 ? 1 : 0))
+  );
+  return {
+    id: 'sandbox',
+    title: 'Test Chamber 00',
+    subtitle: 'Open Sandbox · Entity & LOS Lab',
+    mode: 'SANDBOX',
+    biome: 'CRYPT',
+    act: 1,
+    grid,
+    start: { x: 12, y: 20, dir: 0 },
+    exit: { x: 12, y: 1, label: 'EXIT TEST CHAMBER' },
+    inscriptions: [],
+    entitySlots: [],
+    shrines: [],
+    scenery: [
+      { x: 8, y: 8, kind: 'PILLAR' },
+      { x: 15, y: 8, kind: 'PILLAR' },
+      { x: 8, y: 15, kind: 'PILLAR' },
+      { x: 15, y: 15, kind: 'PILLAR' },
+    ],
+  };
+})();
 
 // Post-Boss Ceremonial Sanctums (2-3 tile wide promenades & open vaulted halls)
 const POST_BOSS_LAYOUTS: Record<'Zealot' | 'The Begotten' | 'The Weaver', DungeonLayout> = {
@@ -314,8 +290,8 @@ interface GenRoom {
 export function generateProceduralDungeon(seedKey: string, act = 1): DungeonLayout {
   const rng = createSeededRng(`dungeon:${seedKey}`);
   const biome = getBiomeForAct(act);
-  const W = 19;
-  const H = 19;
+  const W = 27;
+  const H = 27;
   const grid: number[][] = Array.from({ length: H }, () => Array(W).fill(1));
   const rooms: GenRoom[] = [];
   const roomIdAt = Array.from({ length: H }, () => Array(W).fill(-1));
@@ -343,32 +319,32 @@ export function generateProceduralDungeon(seedKey: string, act = 1): DungeonLayo
     return room;
   };
 
-  // 1. Carve Start Vestibule (3x3 near bottom-left / south-center)
+  // 1. Carve Start Vestibule (4x4 near bottom-left / south-center)
   const startRoom = carveRoom(
-    2 + Math.floor(rng() * 3),
-    H - 4,
-    3,
-    3
+    3 + Math.floor(rng() * 4),
+    H - 6,
+    4,
+    4
   );
 
-  // 2. Carve Grand Central Chamber (5x4 or 4x5)
-  const grandW = rng() < 0.5 ? 5 : 4;
-  const grandH = grandW === 5 ? 4 : 5;
+  // 2. Carve Grand Central Chamber (7x6 or 6x7)
+  const grandW = rng() < 0.5 ? 7 : 6;
+  const grandH = grandW === 7 ? 6 : 7;
   const grandRoom = carveRoom(
-    6 + Math.floor(rng() * 2),
-    6 + Math.floor(rng() * 2),
+    9 + Math.floor(rng() * 3),
+    9 + Math.floor(rng() * 3),
     grandW,
     grandH
   );
 
   // 3. Sector-based satellite chambers (guarantees well-spaced rooms with zero overlap)
   const sectors: Array<{ minX: number; maxX: number; minY: number; maxY: number }> = [
-    { minX: 1, maxX: 3, minY: 1, maxY: 3 },    // NW corner
-    { minX: 7, maxX: 9, minY: 1, maxY: 3 },    // N center
-    { minX: 13, maxX: 14, minY: 1, maxY: 3 },  // NE corner
-    { minX: 1, maxX: 3, minY: 6, maxY: 9 },    // W wing
-    { minX: 13, maxX: 14, minY: 6, maxY: 9 },  // E wing
-    { minX: 11, maxX: 14, minY: 13, maxY: 15 }, // SE corner
+    { minX: 1, maxX: 4, minY: 1, maxY: 4 },     // NW corner
+    { minX: 10, maxX: 13, minY: 1, maxY: 4 },   // N center
+    { minX: 19, maxX: 21, minY: 1, maxY: 4 },   // NE corner
+    { minX: 1, maxX: 4, minY: 10, maxY: 13 },   // W wing
+    { minX: 19, maxX: 21, minY: 10, maxY: 13 }, // E wing
+    { minX: 17, maxX: 20, minY: 19, maxY: 21 }, // SE corner
   ];
 
   // Shuffle sectors lightly so dungeon layouts vary dynamically per seed
@@ -380,8 +356,8 @@ export function generateProceduralDungeon(seedKey: string, act = 1): DungeonLayo
 
   for (let i = 0; i < 5; i++) {
     const sec = shuffledSectors[i];
-    const rw = rng() < 0.45 ? 4 : 3;
-    const rh = rng() < 0.45 ? 4 : 3;
+    const rw = 4 + Math.floor(rng() * 3);
+    const rh = 4 + Math.floor(rng() * 3);
     const rx = sec.minX + Math.floor(rng() * Math.max(1, sec.maxX - sec.minX + 1));
     const ry = sec.minY + Math.floor(rng() * Math.max(1, sec.maxY - sec.minY + 1));
     const cx0 = Math.max(1, Math.min(W - 1 - rw, rx));
