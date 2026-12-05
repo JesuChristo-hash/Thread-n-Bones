@@ -4841,7 +4841,8 @@ export default function App() {
             }
 
             // Leech: Steals the slain target's total health on kill
-            const stolenHealth = Math.max(0, prevEHealth);
+            const eMaxHp = Math.max(prevEHealth, (eCard as any).maxHealth || 0, (ALL_CARD_LOOKUP[String(eCard.name).replace(/^Elder /, '')]?.health) || 0);
+            const stolenHealth = Math.max(0, eMaxHp);
             if (pCard.sigils.includes('Leech') && eCard.health <= 0 && stolenHealth > 0 && pCard.health > 0) {
               await triggerSigilJitter(true, lane);
               pCard.health += stolenHealth;
@@ -4849,7 +4850,7 @@ export default function App() {
               triggerHpFlash(true, lane);
 
               // Caiman hidden ability: permanently gains half of all health drained via Leech
-              if (isCardNamed(pCard.name, 'Caiman')) {
+              if (isCardNamed(pCard.name, 'Caiman') || String(pCard.name).includes('Caiman')) {
                 const prevRem = (pCard as any).caimanLeechRemainder || 0;
                 const totalPool = prevRem + stolenHealth;
                 const permGain = Math.floor(totalPool / 2);
@@ -4860,7 +4861,7 @@ export default function App() {
                   const targetMasterId = (pCard as any).masterId || pCard.id;
                   setMasterDeck(prev => {
                     const next = prev.map(c =>
-                      c.id === targetMasterId
+                      (c.id === targetMasterId || (c as any).masterId === targetMasterId)
                         ? {
                             ...c,
                             health: (c.health || 0) + permGain,
@@ -4877,7 +4878,7 @@ export default function App() {
                   const targetMasterId = (pCard as any).masterId || pCard.id;
                   setMasterDeck(prev => {
                     const next = prev.map(c =>
-                      c.id === targetMasterId ? ({ ...c, caimanLeechRemainder: nextRem } as any) : c
+                      (c.id === targetMasterId || (c as any).masterId === targetMasterId) ? ({ ...c, caimanLeechRemainder: nextRem } as any) : c
                     );
                     masterDeckRef.current = next;
                     return next;

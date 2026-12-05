@@ -1163,7 +1163,7 @@ export function renderDungeonFrame({
     (a, b) =>
       (a.x - camX) ** 2 + (a.y - camY) ** 2 - ((b.x - camX) ** 2 + (b.y - camY) ** 2)
   );
-  const activeLights = allLights.slice(0, 8);
+  const activeLights = allLights.slice(0, liteMode ? 4 : 8);
   const numLights = activeLights.length;
 
   // Lantern tint per biome
@@ -2427,7 +2427,8 @@ export function renderDungeonFrame({
   // PASS 4A: AMBIENT ATMOSPHERIC PARTICLES (Motes / Spores / Storm Rain / Ash)
   // ==========================================================================
   ctx.save();
-  for (let i = 0; i < state.particles.length; i++) {
+  const particleStep = liteMode ? 2 : 1;
+  for (let i = 0; i < state.particles.length; i += particleStep) {
     const p = state.particles[i];
     if (theme.biome === 'CEMETERY') {
       // Slanted nocturnal storm rain streaks
