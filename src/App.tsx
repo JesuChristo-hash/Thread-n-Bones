@@ -373,6 +373,12 @@ export default function App() {
     []
   );
 
+  const devTriggerSandbox = useCallback(() => {
+    setPostBossReveal(null);
+    setDungeonSession({ mode: 'SANDBOX' });
+    setScreen('FIRST_PERSON_TEST');
+  }, []);
+
   const devTriggerPostBossReveal = useCallback((bossKey: 'The Weaver' | 'Zealot' | 'The Begotten') => {
     const targetAct = bossKey === 'The Weaver' ? 1 : bossKey === 'Zealot' ? 2 : 3;
     const mapOpts = { seed: runSeedRef.current || 'DEV-GATE', activeVows: activeVowsRef.current };
@@ -8708,6 +8714,7 @@ export default function App() {
             triggerSfx={triggerSfx}
             turnNumber={turnNumber}
             devTriggerPostBossReveal={devTriggerPostBossReveal}
+            devTriggerSandbox={devTriggerSandbox}
           />
         </React.Suspense>
       )}
