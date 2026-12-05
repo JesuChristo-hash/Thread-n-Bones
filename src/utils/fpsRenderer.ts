@@ -1446,6 +1446,422 @@ function getTextureSet(theme: FpsBiomeTheme): BiomeTextureSet {
   return built;
 }
 
+interface MegaPixelSpriteBank {
+  chainBase: HTMLCanvasElement[];
+  chainLink: HTMLCanvasElement[];
+  conduitBase: HTMLCanvasElement[];
+  conduitSeg: HTMLCanvasElement[];
+  pylonOff: HTMLCanvasElement[];
+  pylonOn: HTMLCanvasElement[];
+  bulkheadA: HTMLCanvasElement[];
+  bulkheadB: HTMLCanvasElement[];
+  workLampOn: HTMLCanvasElement;
+  workLampDim: HTMLCanvasElement;
+}
+
+let MEGA_PIXEL_SPRITES: MegaPixelSpriteBank | null = null;
+
+function getMegaPixelSprites(): MegaPixelSpriteBank {
+  if (MEGA_PIXEL_SPRITES) return MEGA_PIXEL_SPRITES;
+
+  const FOG_TIERS = [0, 0.34, 0.62, 0.84];
+  const FOG_R = 23;
+  const FOG_G = 28;
+  const FOG_B = 34;
+
+  const makeCanvas = (w: number, h: number) => {
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    return c;
+  };
+
+  const bakeFogTiers = (
+    w: number,
+    h: number,
+    draw: (px: (x: number, y: number, r: number, g: number, b: number, a?: number, emissive?: boolean) => void) => void
+  ): HTMLCanvasElement[] => {
+    const rgba = new Uint8ClampedArray(w * h * 4);
+    const emis = new Uint8Array(w * h);
+    const setPx = (x: number, y: number, r: number, g: number, b: number, a = 255, emissive = false) => {
+      const ix = x | 0;
+      const iy = y | 0;
+      if (ix < 0 || ix >= w || iy < 0 || iy >= h) return;
+      const idx = iy * w + ix;
+      const off = idx * 4;
+      rgba[off] = Math.max(0, Math.min(255, r | 0));
+      rgba[off + 1] = Math.max(0, Math.min(255, g | 0));
+      rgba[off + 2] = Math.max(0, Math.min(255, b | 0));
+      rgba[off + 3] = Math.max(0, Math.min(255, a | 0));
+      emis[idx] = emissive ? 1 : 0;
+    };
+    draw(setPx);
+
+    return FOG_TIERS.map((tier) => {
+      const c = makeCanvas(w, h);
+      const cctx = c.getContext('2d')!;
+      const img = cctx.createImageData(w, h);
+      const d = img.data;
+      for (let i = 0; i < w * h; i++) {
+        const off = i * 4;
+        const a = rgba[off + 3];
+        if (a === 0) continue;
+        const mix = emis[i] ? tier * 0.28 : tier;
+        d[off] = (rgba[off] + (FOG_R - rgba[off]) * mix) | 0;
+        d[off + 1] = (rgba[off + 1] + (FOG_G - rgba[off + 1]) * mix) | 0;
+        d[off + 2] = (rgba[off + 2] + (FOG_B - rgba[off + 2]) * mix) | 0;
+        d[off + 3] = a;
+      }
+      cctx.putImageData(img, 0, 0);
+      return c;
+    });
+  };
+
+  const rect = (
+    px: (x: number, y: number, r: number, g: number, b: number, a?: number, em?: boolean) => void,
+    x0: number,
+    y0: number,
+    rw: number,
+    rh: number,
+    r: number,
+    g: number,
+    b: number,
+    em = false
+  ) => {
+    for (let y = y0; y < y0 + rh; y++) {
+      for (let x = x0; x < x0 + rw; x++) px(x, y, r, g, b, 255, em);
+    }
+  };
+
+  // 1. MEGA_CHAIN floor anchor plate (24x12)
+  const chainBase = bakeFogTiers(24, 12, (px) => {
+    // Ground contact shadow + heavy bolted flange plate
+    rect(px, 2, 8, 20, 4, 14, 17, 21);
+    rect(px, 4, 6, 16, 4, 34, 40, 48);
+    rect(px, 5, 6, 14, 1, 74, 84, 96);
+    // Corner anchor bolts
+    px(6, 7, 108, 118, 130);
+    px(17, 7, 108, 118, 130);
+    px(6, 9, 20, 24, 30);
+    px(17, 9, 20, 24, 30);
+    // Center shackle yoke
+    rect(px, 8, 1, 8, 6, 26, 32, 39);
+    rect(px, 9, 2, 6, 4, 52, 60, 70);
+    rect(px, 9, 1, 6, 1, 96, 106, 118);
+    rect(px, 11, 3, 2, 2, 14, 17, 21);
+  });
+
+  // 2. MEGA_CHAIN repeating iron link segment (14x24: one oval link + one edge-on link)
+  const chainLink = bakeFogTiers(14, 24, (px) => {
+    // Upper face-on heavy oval link (y=0..13)
+    const oval = [
+      '....XXXXXX....',
+      '...XXHHHHXX...',
+      '..XXH....HXX..',
+      '..XH......HX..',
+      '..XH......HX..',
+      '..XH......HX..',
+      '..XH......HX..',
+      '..XH......HX..',
+      '..XH......HX..',
+      '..XX......XX..',
+      '...XX....XX...',
+      '....XXXXXX....',
+    ];
+    for (let y = 0; y < oval.length; y++) {
+      for (let x = 0; x < 14; x++) {
+        const ch = oval[y][x];
+        if (ch === '.') continue;
+        const grit = ((x * 7 + y * 13) & 3) === 0 ? -10 : 0;
+        if (ch === 'H') px(x, y, 106 + grit, 116 + grit, 128 + grit);
+        else px(x, y, 42 + grit, 48 + grit, 56 + grit);
+      }
+    }
+    // Lower edge-on interlocking bar (y=10..23)
+    for (let y = 10; y < 24; y++) {
+      const grit = (y % 5 === 0) ? -12 : 0;
+      px(5, y, 22, 26, 32);
+      px(6, y, 96 + grit, 106 + grit, 118 + grit);
+      px(7, y, 56 + grit, 64 + grit, 74 + grit);
+      px(8, y, 24, 28, 34);
+    }
+    // Weld seam notch
+    px(6, 16, 26, 30, 36);
+    px(7, 16, 26, 30, 36);
+  });
+
+  // 3. CONDUIT_STACK floor junction housing (28x24)
+  const conduitBase = bakeFogTiers(28, 24, (px) => {
+    rect(px, 1, 2, 26, 22, 22, 27, 33);
+    rect(px, 2, 3, 24, 20, 44, 51, 60);
+    // Bevel top & left edge
+    rect(px, 2, 2, 24, 1, 88, 98, 110);
+    rect(px, 2, 3, 1, 19, 68, 77, 88);
+    // Recessed inspection panel & louvers
+    rect(px, 5, 6, 18, 13, 26, 31, 38);
+    for (let y = 11; y <= 17; y += 2) {
+      rect(px, 7, y, 14, 1, 14, 18, 23);
+    }
+    // Corner bolts
+    px(3, 4, 102, 112, 124);
+    px(24, 4, 102, 112, 124);
+    px(3, 21, 102, 112, 124);
+    px(24, 21, 102, 112, 124);
+    // Recessed red diagnostic LED slit
+    rect(px, 11, 8, 6, 2, 206, 44, 46, true);
+    rect(px, 12, 8, 4, 1, 248, 124, 118, true);
+    // Floor skirt
+    rect(px, 0, 22, 28, 2, 16, 20, 25);
+  });
+
+  // 4. CONDUIT_STACK repeating 3-pipe steel manifold segment (28x28)
+  const conduitSeg = bakeFogTiers(28, 28, (px) => {
+    const pipes = [4, 11, 18];
+    for (const p0 of pipes) {
+      for (let y = 0; y < 28; y++) {
+        const rust = ((p0 * 3 + y * 5) & 7) === 0 ? -9 : 0;
+        px(p0, y, 20, 24, 30);
+        px(p0 + 1, y, 48 + rust, 56 + rust, 66 + rust);
+        px(p0 + 2, y, 94 + rust, 104 + rust, 116 + rust);
+        px(p0 + 3, y, 66 + rust, 74 + rust, 84 + rust);
+        px(p0 + 4, y, 34 + rust, 40 + rust, 48 + rust);
+        px(p0 + 5, y, 16, 20, 25);
+      }
+    }
+    // Bolted horizontal clamp collar across y=11..15
+    rect(px, 2, 11, 24, 5, 22, 27, 33);
+    rect(px, 3, 12, 22, 3, 56, 64, 74);
+    rect(px, 3, 11, 22, 1, 92, 102, 114);
+    px(4, 13, 122, 132, 144);
+    px(23, 13, 122, 132, 144);
+    px(13, 13, 122, 132, 144);
+  });
+
+  // 5. SIGNAL_PYLON (24x64) — off & pulsing red pixel beacon
+  const buildPylon = (lit: boolean) =>
+    bakeFogTiers(24, 64, (px) => {
+      // Stepped concrete plinth (y=53..63)
+      rect(px, 3, 58, 18, 6, 34, 40, 48);
+      rect(px, 4, 58, 16, 1, 76, 86, 98);
+      rect(px, 5, 53, 14, 5, 44, 51, 60);
+      rect(px, 6, 53, 12, 1, 88, 98, 110);
+      // Tapered steel lattice mast (y=10..52)
+      for (let y = 10; y <= 52; y++) {
+        const tNorm = (y - 10) / 42;
+        const halfW = Math.round(1.5 + tNorm * 3.0);
+        const lx = 11 - halfW;
+        const rx = 12 + halfW;
+        px(lx, y, 22, 27, 34);
+        px(lx + 1, y, 82, 92, 104);
+        px(rx - 1, y, 52, 60, 70);
+        px(rx, y, 18, 22, 28);
+        // Pixel X-bracing & horizontal rungs every 6px
+        const step = (y - 10) % 6;
+        if (step === 0) {
+          for (let x = lx + 1; x <= rx - 1; x++) px(x, y, 42, 49, 58);
+        } else {
+          const diag = Math.round((step / 6) * (rx - lx - 2));
+          px(lx + 1 + diag, y, 54, 62, 72);
+          px(rx - 1 - diag, y, 36, 42, 50);
+        }
+      }
+      // Sensor cross-arm bar at y=18..19
+      rect(px, 4, 18, 16, 2, 34, 40, 48);
+      rect(px, 5, 18, 14, 1, 86, 96, 108);
+      px(5, 17, 74, 84, 96);
+      px(18, 17, 74, 84, 96);
+
+      // Beacon housing cage (y=6..10)
+      rect(px, 9, 8, 6, 3, 28, 33, 40);
+      rect(px, 10, 5, 4, 4, lit ? 196 : 74, lit ? 34 : 24, lit ? 38 : 26, lit);
+      if (lit) {
+        // Hard-pixel stepped beacon core & dithered crimson cross flare
+        rect(px, 11, 6, 2, 2, 255, 206, 198, true);
+        const flare: Array<[number, number, number, number, number]> = [
+          [11, 3, 186, 32, 36], [12, 3, 186, 32, 36],
+          [11, 4, 228, 52, 52], [12, 4, 228, 52, 52],
+          [8, 6, 178, 30, 34], [9, 6, 224, 48, 50],
+          [14, 6, 224, 48, 50], [15, 6, 178, 30, 34],
+          [9, 7, 210, 44, 46], [14, 7, 210, 44, 46],
+          [7, 6, 112, 22, 26], [16, 6, 112, 22, 26],
+          [11, 2, 112, 22, 26], [12, 2, 112, 22, 26],
+        ];
+        for (const [fx, fy, fr, fg, fb] of flare) px(fx, fy, fr, fg, fb, 255, true);
+      }
+    });
+
+  const pylonOff = buildPylon(false);
+  const pylonOn = buildPylon(true);
+
+  // 6. SERVICE BULKHEAD (48x60) — brutalist pixel blast door replacing occult arch
+  const buildBulkhead = (ledOn: boolean) =>
+    bakeFogTiers(48, 60, (px) => {
+      // Poured concrete outer housing
+      for (let y = 2; y < 58; y++) {
+        for (let x = 2; x < 46; x++) {
+          const noise = ((hash2d(x, y, 811) - 0.5) * 14) | 0;
+          const seam = y % 12 === 0 ? -12 : 0;
+          const v = 56 + noise + seam;
+          px(x, y, v * 0.92, v * 0.98, v * 1.06);
+        }
+      }
+      // Concrete frame bevels & dark outer trim
+      rect(px, 2, 2, 44, 1, 98, 108, 120);
+      rect(px, 2, 2, 1, 56, 82, 92, 104);
+      rect(px, 45, 2, 1, 56, 22, 26, 32);
+      rect(px, 1, 57, 46, 3, 28, 34, 41); // Steel sill threshold
+      rect(px, 2, 57, 44, 1, 86, 96, 108);
+
+      // Overhead fluorescent lintel fixture
+      rect(px, 13, 5, 22, 3, 22, 27, 33);
+      rect(px, 14, 6, 20, 1, 218, 236, 252, true);
+      // Red interlock LED on right lintel
+      rect(px, 39, 5, 3, 3, 18, 20, 24);
+      rect(px, 40, 6, 2, 2, ledOn ? 236 : 74, ledOn ? 46 : 16, ledOn ? 48 : 18, ledOn);
+
+      // Deep blast door recess
+      rect(px, 8, 11, 32, 46, 11, 14, 18);
+
+      // Twin armored steel blast-door leaves (left x=9..22, right x=25..38)
+      const drawLeaf = (lx: number) => {
+        for (let y = 12; y < 57; y++) {
+          for (let x = lx; x < lx + 14; x++) {
+            const g = ((hash2d(x, y, 823) - 0.5) * 10) | 0;
+            const v = 46 + g;
+            px(x, y, v * 0.9, v * 0.97, v * 1.06);
+          }
+        }
+        // Highlight inner bevel & shadow outer edge
+        rect(px, lx, 12, 14, 1, 82, 92, 104);
+        rect(px, lx, 12, 1, 45, 74, 84, 96);
+        rect(px, lx + 13, 12, 1, 45, 22, 26, 32);
+        // Upper & lower recessed armor panels
+        rect(px, lx + 2, 16, 10, 16, 28, 34, 42);
+        rect(px, lx + 3, 17, 8, 14, 38, 45, 54);
+        rect(px, lx + 2, 36, 10, 17, 28, 34, 42);
+        rect(px, lx + 3, 37, 8, 15, 38, 45, 54);
+        // Corner rivets
+        px(lx + 1, 14, 104, 114, 126);
+        px(lx + 12, 14, 104, 114, 126);
+        px(lx + 1, 55, 104, 114, 126);
+        px(lx + 12, 55, 104, 114, 126);
+      };
+      drawLeaf(9);
+      drawLeaf(25);
+
+      // Parted 2px central seam bleeding cold crisp pixel light from beyond
+      for (let y = 12; y < 57; y++) {
+        const edgeGlow = (y & 1) === 0;
+        px(23, y, 212, 232, 248, 255, true);
+        px(24, y, 232, 244, 255, 255, true);
+        if (edgeGlow) {
+          px(22, y, 122, 146, 172, 255, true);
+          px(25, y, 122, 146, 172, 255, true);
+        }
+      }
+    });
+
+  const bulkheadA = buildBulkhead(true);
+  const bulkheadB = buildBulkhead(false);
+
+  // 7. Foreground Pixel-Art Industrial Cage Work-Lamp (28x44)
+  const buildLamp = (ledOn: boolean) => {
+    const w = 28;
+    const h = 44;
+    const c = makeCanvas(w, h);
+    const cctx = c.getContext('2d')!;
+    const img = cctx.createImageData(w, h);
+    const d = img.data;
+    const px = (x: number, y: number, r: number, g: number, b: number, a = 255) => {
+      const ix = x | 0;
+      const iy = y | 0;
+      if (ix < 0 || ix >= w || iy < 0 || iy >= h) return;
+      const off = (iy * w + ix) * 4;
+      d[off] = r;
+      d[off + 1] = g;
+      d[off + 2] = b;
+      d[off + 3] = a;
+    };
+    const fill = (x0: number, y0: number, rw: number, rh: number, r: number, g: number, b: number, a = 255) => {
+      for (let y = y0; y < y0 + rh; y++) {
+        for (let x = x0; x < x0 + rw; x++) px(x, y, r, g, b, a);
+      }
+    };
+
+    // Subtle checker-dithered cold pixel aura around bulb
+    for (let y = 6; y < 30; y++) {
+      for (let x = 0; x < w; x++) {
+        const dist = Math.hypot(x - 13.5, y - 17.5);
+        if (dist < 13.5 && ((x + y) & 1) === 0) {
+          const a = dist < 9.5 ? 78 : 34;
+          px(x, y, 152, 184, 218, a);
+        }
+      }
+    }
+
+    // Top wire carry bail
+    fill(10, 2, 8, 1, 76, 88, 102);
+    fill(9, 3, 1, 4, 58, 68, 80);
+    fill(18, 3, 1, 4, 58, 68, 80);
+
+    // Cast aluminum top cap
+    fill(6, 6, 16, 4, 28, 34, 42);
+    fill(7, 6, 14, 1, 88, 98, 112);
+    fill(7, 7, 14, 2, 46, 54, 64);
+
+    // Frosted industrial pixel bulb chamber (x=8..19, y=10..26)
+    fill(8, 10, 12, 17, 124, 156, 188);
+    fill(9, 11, 10, 15, 176, 206, 232);
+    fill(11, 13, 6, 11, 226, 240, 252);
+    fill(12, 15, 4, 6, 248, 252, 255);
+    // Dithered bulb edge shading
+    for (let y = 10; y < 27; y++) {
+      if (y & 1) {
+        px(8, y, 74, 96, 122);
+        px(19, y, 74, 96, 122);
+      }
+    }
+
+    // Protective wire guard cage (crisp 1px dark iron bars)
+    fill(7, 10, 1, 17, 20, 24, 30);
+    fill(20, 10, 1, 17, 20, 24, 30);
+    fill(11, 10, 1, 17, 24, 30, 38);
+    fill(16, 10, 1, 17, 24, 30, 38);
+    fill(7, 15, 14, 1, 20, 24, 30);
+    fill(7, 21, 14, 1, 20, 24, 30);
+
+    // Base collar housing + blinking red power LED
+    fill(6, 27, 16, 6, 26, 32, 40);
+    fill(7, 27, 14, 1, 92, 104, 118);
+    fill(7, 28, 14, 4, 44, 52, 62);
+    fill(17, 29, 2, 2, ledOn ? 236 : 86, ledOn ? 46 : 18, ledOn ? 48 : 20);
+
+    // Rubberized grip handle
+    fill(9, 33, 10, 11, 18, 22, 28);
+    fill(10, 33, 8, 11, 30, 36, 44);
+    fill(10, 35, 8, 1, 18, 22, 28);
+    fill(10, 38, 8, 1, 18, 22, 28);
+    fill(10, 41, 8, 1, 18, 22, 28);
+
+    cctx.putImageData(img, 0, 0);
+    return c;
+  };
+
+  MEGA_PIXEL_SPRITES = {
+    chainBase,
+    chainLink,
+    conduitBase,
+    conduitSeg,
+    pylonOff,
+    pylonOn,
+    bulkheadA,
+    bulkheadB,
+    workLampOn: buildLamp(true),
+    workLampDim: buildLamp(false),
+  };
+  return MEGA_PIXEL_SPRITES;
+}
+
 // ============================================================================
 // RENDERER STATE FACTORY
 // ============================================================================
@@ -2618,7 +3034,7 @@ export function renderDungeonFrame({
     x: number;
     y: number;
     distSq: number;
-    kind: 'LORE' | 'SHRINE' | 'SCENERY' | 'EXIT' | 'ENTITY';
+    kind: 'SHRINE' | 'SCENERY' | 'EXIT' | 'ENTITY';
     entity?: FpsEntity;
     shrine?: DungeonShrine;
     sceneryKind?: string;
@@ -2627,11 +3043,6 @@ export function renderDungeonFrame({
 
   const billboards: RenderBillboard[] = [];
 
-  for (const ins of layout.inscriptions) {
-    const bx = ins.x + 0.5;
-    const by = ins.y + 0.5;
-    billboards.push({ x: bx, y: by, distSq: (bx - camX) ** 2 + (by - camY) ** 2, kind: 'LORE' });
-  }
   for (const sh of layout.shrines || []) {
     const bx = sh.x + 0.5;
     const by = sh.y + 0.5;
@@ -2724,51 +3135,7 @@ export function renderDungeonFrame({
       Math.min(1, (1.22 / (1 + transformY * 0.21)) + state.lightningAlpha * 0.32)
     );
 
-    if (item.kind === 'LORE') {
-      // Flush etched bronze-and-slate floor inscription seal (walkable & diegetic — no upright grey slab!)
-      const rw = spriteSize * 0.44;
-      const rh = spriteSize * 0.12;
-      ctx.save();
-      ctx.globalAlpha = 0.85 * distFade;
-
-      // Outer stone seal shadow
-      ctx.fillStyle = 'rgba(0,0,0,0.65)';
-      ctx.beginPath();
-      ctx.ellipse(screenX, floorY - rh * 0.25, rw * 0.54, rh * 0.58, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Engraved bronze-slate floor plaque
-      ctx.fillStyle = '#1b1817';
-      ctx.strokeStyle = theme.trimHex;
-      ctx.lineWidth = Math.max(1, 2 / transformY);
-      ctx.beginPath();
-      ctx.ellipse(screenX, floorY - rh * 0.35, rw * 0.46, rh * 0.46, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-
-      // Inner glowing occult diamond rune
-      ctx.strokeStyle = theme.accentHex;
-      ctx.globalAlpha = (0.52 + 0.24 * Math.sin(t * 2.8 + item.x)) * distFade;
-      ctx.beginPath();
-      ctx.moveTo(screenX, floorY - rh * 0.68);
-      ctx.lineTo(screenX + rw * 0.22, floorY - rh * 0.35);
-      ctx.lineTo(screenX, floorY - rh * 0.02);
-      ctx.lineTo(screenX - rw * 0.22, floorY - rh * 0.35);
-      ctx.closePath();
-      ctx.stroke();
-
-      // Rising faint sigil dust motes
-      ctx.fillStyle = theme.trimHex;
-      for (let m = 0; m < 3; m++) {
-        const mp = ((t * 0.42 + m * 0.33 + item.x) % 1);
-        const mx = screenX + Math.sin(t * 2 + m * 2.4) * rw * 0.22;
-        const my = floorY - rh * 0.5 - mp * spriteSize * 0.28;
-        ctx.globalAlpha = (1 - mp) * 0.6 * distFade;
-        const ms = Math.max(1.5, spriteSize * 0.014);
-        ctx.fillRect(mx - ms * 0.5, my - ms * 0.5, ms, ms);
-      }
-      ctx.restore();
-    } else if (item.kind === 'SCENERY') {
+    if (item.kind === 'SCENERY') {
       ctx.save();
       ctx.globalAlpha = distFade;
 
@@ -2952,153 +3319,71 @@ export function renderDungeonFrame({
           ctx.arc(screenX + skR * 0.36, skY - skR * 0.1, skR * 0.22, 0, Math.PI * 2);
           ctx.fill();
         } else if (item.sceneryKind === 'MEGA_CHAIN') {
-          // Colossal suspension chain dropping straight from the unseen ceiling into a floor anchor plate
-          const plateW = spriteSize * 0.56;
-          const plateH = Math.max(4, spriteSize * 0.08);
-          ctx.fillStyle = '#1b2026';
-          ctx.beginPath();
-          ctx.ellipse(screenX, floorY, plateW * 0.5, plateH, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.strokeStyle = 'rgba(116, 128, 144, 0.55)';
-          ctx.lineWidth = Math.max(1, 2 / transformY);
-          ctx.stroke();
+          const bank = getMegaPixelSprites();
+          const snap = (v: number) => Math.round(v / stripW) * stripW;
+          const fogT = Math.min(1, 1 - 1 / (1 + transformY * 0.105));
+          const baseTier = fogT < 0.25 ? 0 : fogT < 0.52 ? 1 : fogT < 0.76 ? 2 : 3;
 
-          // Heavy steel floor shackle collar
-          const colW = spriteSize * 0.22;
-          const colH = spriteSize * 0.14;
-          ctx.fillStyle = '#252c34';
-          ctx.fillRect(screenX - colW * 0.5, floorY - colH, colW, colH);
-          ctx.strokeStyle = '#586472';
-          ctx.strokeRect(screenX - colW * 0.5, floorY - colH, colW, colH);
+          ctx.globalAlpha = 1;
+          ctx.imageSmoothingEnabled = false;
 
-          // Repeating chain links rising straight off the top of the screen
-          const linkW = Math.max(3, spriteSize * 0.14);
-          const linkH = Math.max(5, spriteSize * 0.22);
-          const stepY = linkH * 0.72;
-          const thick = Math.max(1.4, linkW * 0.24);
-          let idx = 0;
-          for (let ly = floorY - colH - linkH * 0.35; ly > -linkH; ly -= stepY) {
-            const alt = (idx++ & 1) === 0;
-            // Atmospheric fade as the chain vanishes upward into the mist
-            const elevFade = Math.max(0.18, Math.min(1, (ly + 40) / (H * 0.65)));
-            ctx.save();
-            ctx.globalAlpha = distFade * elevFade;
-            if (alt) {
-              // Face-on oval link
-              ctx.strokeStyle = '#15191f';
-              ctx.lineWidth = thick + 2;
-              ctx.beginPath();
-              ctx.ellipse(screenX, ly, linkW * 0.48, linkH * 0.48, 0, 0, Math.PI * 2);
-              ctx.stroke();
+          // Floor anchor plate
+          const baseW = Math.max(stripW * 3, snap(spriteSize * 0.44));
+          const baseH = Math.max(stripW * 2, snap(baseW * 0.5));
+          const baseX = snap(screenX - baseW * 0.5);
+          const baseY = snap(floorY - baseH * 0.85);
+          ctx.drawImage(bank.chainBase[baseTier], baseX, baseY, baseW, baseH);
 
-              ctx.strokeStyle = '#5c6674';
-              ctx.lineWidth = thick;
-              ctx.beginPath();
-              ctx.ellipse(screenX, ly, linkW * 0.48, linkH * 0.48, 0, 0, Math.PI * 2);
-              ctx.stroke();
-            } else {
-              // Edge-on vertical link bar with specular highlight
-              ctx.fillStyle = '#1c2229';
-              ctx.fillRect(screenX - thick * 0.7, ly - linkH * 0.48, thick * 1.4, linkH * 0.96);
-              ctx.fillStyle = '#7c8896';
-              ctx.fillRect(screenX - thick * 0.35, ly - linkH * 0.44, thick * 0.45, linkH * 0.88);
-            }
-            ctx.restore();
+          // Stacked pixel iron chain climbing straight out of the top of frame
+          const linkW = Math.max(stripW * 2, snap(spriteSize * 0.20));
+          const linkH = Math.max(stripW * 3, snap(linkW * (24 / 14)));
+          const linkX = snap(screenX - linkW * 0.5);
+          let stepIdx = 0;
+          for (let ly = baseY - linkH + stripW; ly > -linkH; ly -= linkH) {
+            const elevBump = stepIdx > 4 ? 2 : stepIdx > 2 ? 1 : 0;
+            const tier = Math.min(3, baseTier + elevBump);
+            ctx.drawImage(bank.chainLink[tier], linkX, snap(ly), linkW, linkH);
+            stepIdx++;
           }
         } else if (item.sceneryKind === 'CONDUIT_STACK') {
-          // Towering bundled coolant/power conduit manifold climbing 4x player height into the mist
-          const baseW = spriteSize * 0.46;
-          const baseH = spriteSize * 0.42;
-          const stackH = spriteSize * 4.2;
-          const topY = Math.max(-20, floorY - stackH);
+          const bank = getMegaPixelSprites();
+          const snap = (v: number) => Math.round(v / stripW) * stripW;
+          const fogT = Math.min(1, 1 - 1 / (1 + transformY * 0.105));
+          const baseTier = fogT < 0.25 ? 0 : fogT < 0.52 ? 1 : fogT < 0.76 ? 2 : 3;
 
-          // Vertical bundled steel pipes
-          const pipeCount = 3;
-          const pipeW = baseW * 0.22;
-          for (let p = 0; p < pipeCount; p++) {
-            const px = screenX + (p - 1) * (pipeW * 1.15) - pipeW * 0.5;
-            const pGrad = ctx.createLinearGradient(px, topY, px + pipeW, topY);
-            pGrad.addColorStop(0, '#1a2026');
-            pGrad.addColorStop(0.32, '#5a6470');
-            pGrad.addColorStop(0.7, '#272f38');
-            pGrad.addColorStop(1, '#111519');
-            ctx.fillStyle = pGrad;
-            ctx.fillRect(px, topY, pipeW, floorY - topY);
+          ctx.globalAlpha = 1;
+          ctx.imageSmoothingEnabled = false;
+
+          const colW = Math.max(stripW * 4, snap(spriteSize * 0.50));
+          const boxH = Math.max(stripW * 3, snap(colW * (24 / 28)));
+          const segH = Math.max(stripW * 4, snap(colW));
+          const colX = snap(screenX - colW * 0.5);
+          const boxY = snap(floorY - boxH);
+          const maxTopY = Math.max(-segH, snap(floorY - spriteSize * 4.5));
+
+          // Repeating multi-story pixel conduit pipe segments
+          let segIdx = 0;
+          for (let sy = boxY - segH; sy > maxTopY; sy -= segH) {
+            const tier = Math.min(3, baseTier + (segIdx > 3 ? 2 : segIdx > 1 ? 1 : 0));
+            ctx.drawImage(bank.conduitSeg[tier], colX, snap(sy), colW, segH);
+            segIdx++;
           }
-
-          // Bolted horizontal clamp collars every ~0.75 stories
-          const collarStep = Math.max(12, spriteSize * 0.72);
-          ctx.fillStyle = '#181e24';
-          ctx.strokeStyle = '#525d6b';
-          ctx.lineWidth = Math.max(1, 1.5 / transformY);
-          for (let cy = floorY - baseH - collarStep * 0.4; cy > topY; cy -= collarStep) {
-            const ch = Math.max(3, spriteSize * 0.06);
-            ctx.fillRect(screenX - baseW * 0.44, cy, baseW * 0.88, ch);
-            ctx.strokeRect(screenX - baseW * 0.44, cy, baseW * 0.88, ch);
-          }
-
-          // Heavy concrete/steel floor junction housing
-          ctx.fillStyle = '#20262e';
-          ctx.fillRect(screenX - baseW * 0.5, floorY - baseH, baseW, baseH);
-          ctx.strokeStyle = '#4e5866';
-          ctx.lineWidth = Math.max(1, 2 / transformY);
-          ctx.strokeRect(screenX - baseW * 0.5, floorY - baseH, baseW, baseH);
-
-          // Tiny amber/crimson diagnostic slit on junction box
-          const blink = Math.sin(t * 2.4 + item.x) > -0.2 ? 0.9 : 0.25;
-          ctx.fillStyle = `rgba(214, 58, 52, ${(blink * distFade).toFixed(2)})`;
-          ctx.fillRect(screenX - baseW * 0.14, floorY - baseH * 0.62, baseW * 0.28, Math.max(2, baseH * 0.08));
+          // Floor junction manifold box
+          ctx.drawImage(bank.conduitBase[baseTier], colX, boxY, colW, boxH);
         } else if (item.sceneryKind === 'SIGNAL_PYLON') {
-          // Brutalist concrete & steel survey pylon with slow-pulsing crimson aviation beacon
-          const baseW = spriteSize * 0.34;
-          const postW = spriteSize * 0.12;
-          const pyH = spriteSize * 2.35;
-          const topY = floorY - pyH;
+          const bank = getMegaPixelSprites();
+          const snap = (v: number) => Math.round(v / stripW) * stripW;
+          const fogT = Math.min(1, 1 - 1 / (1 + transformY * 0.105));
+          const tier = fogT < 0.25 ? 0 : fogT < 0.52 ? 1 : fogT < 0.76 ? 2 : 3;
+          const lit = Math.sin(t * 2.1 + item.x * 1.3 + item.y * 0.7) > -0.15;
+          const spr = lit ? bank.pylonOn[tier] : bank.pylonOff[tier];
 
-          // Concrete stepped plinth
-          ctx.fillStyle = '#252b33';
-          ctx.fillRect(screenX - baseW * 0.5, floorY - spriteSize * 0.28, baseW, spriteSize * 0.28);
-          ctx.strokeStyle = '#525c68';
-          ctx.lineWidth = Math.max(1, 1.6 / transformY);
-          ctx.strokeRect(screenX - baseW * 0.5, floorY - spriteSize * 0.28, baseW, spriteSize * 0.28);
+          ctx.globalAlpha = 1;
+          ctx.imageSmoothingEnabled = false;
 
-          // Tapered steel lattice mast
-          const mGrad = ctx.createLinearGradient(screenX - postW, topY, screenX + postW, topY);
-          mGrad.addColorStop(0, '#161b21');
-          mGrad.addColorStop(0.4, '#5a6472');
-          mGrad.addColorStop(1, '#12161b');
-          ctx.fillStyle = mGrad;
-          ctx.beginPath();
-          ctx.moveTo(screenX - postW * 0.85, floorY - spriteSize * 0.28);
-          ctx.lineTo(screenX - postW * 0.32, topY);
-          ctx.lineTo(screenX + postW * 0.32, topY);
-          ctx.lineTo(screenX + postW * 0.85, floorY - spriteSize * 0.28);
-          ctx.closePath();
-          ctx.fill();
-
-          // Cross-arm sensor bar
-          const armW = spriteSize * 0.42;
-          const armY = topY + pyH * 0.16;
-          ctx.fillStyle = '#2b323b';
-          ctx.fillRect(screenX - armW * 0.5, armY, armW, Math.max(2, spriteSize * 0.035));
-
-          // Slow-pulsing crimson beacon at crown (visible deep into the fog)
-          const pulse = 0.4 + 0.6 * Math.pow(0.5 + 0.5 * Math.sin(t * 1.9 + item.x * 1.3 + item.y * 0.7), 2);
-          const haloR = Math.max(8, spriteSize * 0.34);
-          const bHalo = ctx.createRadialGradient(screenX, topY, 1, screenX, topY, haloR);
-          bHalo.addColorStop(0, `rgba(255, 72, 68, ${(0.9 * pulse).toFixed(2)})`);
-          bHalo.addColorStop(0.35, `rgba(195, 34, 38, ${(0.36 * pulse).toFixed(2)})`);
-          bHalo.addColorStop(1, 'rgba(180, 24, 28, 0)');
-          ctx.fillStyle = bHalo;
-          ctx.beginPath();
-          ctx.arc(screenX, topY, haloR, 0, Math.PI * 2);
-          ctx.fill();
-
-          const coreR = Math.max(2, spriteSize * 0.04);
-          ctx.fillStyle = pulse > 0.7 ? '#ffd2ce' : '#dc2626';
-          ctx.beginPath();
-          ctx.arc(screenX, topY, coreR, 0, Math.PI * 2);
-          ctx.fill();
+          const pyH = Math.max(stripW * 8, snap(spriteSize * 2.45));
+          const pyW = Math.max(stripW * 3, snap(pyH * (24 / 64)));
+          ctx.drawImage(spr, snap(screenX - pyW * 0.5), snap(floorY - pyH), pyW, pyH);
         } else {
           // Carved Fluted Stone Pillar with stepped plinth, metallic binding ring & Gothic capital
           const pw = spriteSize * 0.30;
@@ -3238,82 +3523,29 @@ export function renderDungeonFrame({
       }
       ctx.restore();
     } else if (item.kind === 'EXIT' && theme.megastructure) {
-      // Heavy brutalist steel service bulkhead replacing the medieval rune archway
-      const doorW = spriteSize * 0.88;
-      const doorH = spriteSize * 1.18;
-      const dx = screenX - doorW * 0.5;
-      const dy = floorY - doorH;
+      const bank = getMegaPixelSprites();
+      const snap = (v: number) => Math.round(v / stripW) * stripW;
+      const fogT = Math.min(1, 1 - 1 / (1 + transformY * 0.105));
+      const tier = fogT < 0.25 ? 0 : fogT < 0.52 ? 1 : fogT < 0.76 ? 2 : 3;
+      const ledOn = Math.sin(t * 3.1) > -0.15;
+      const spr = ledOn ? bank.bulkheadA[tier] : bank.bulkheadB[tier];
+
+      const doorH = Math.max(stripW * 8, snap(spriteSize * 1.24));
+      const doorW = Math.max(stripW * 6, snap(doorH * (48 / 60)));
+      const dx = snap(screenX - doorW * 0.5);
+      const dy = snap(floorY - doorH);
 
       ctx.save();
-      // Cold concrete spill light on the deck ahead of bulkhead
-      const spill = ctx.createRadialGradient(screenX, floorY, 2, screenX, floorY, doorW * 0.95);
-      spill.addColorStop(0, `rgba(156, 184, 214, ${(0.32 * distFade).toFixed(2)})`);
-      spill.addColorStop(1, 'rgba(156, 184, 214, 0)');
-      ctx.fillStyle = spill;
-      ctx.beginPath();
-      ctx.ellipse(screenX, floorY, doorW * 0.95, Math.max(4, doorW * 0.18), 0, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.imageSmoothingEnabled = false;
+      // Crisp stepped pixel light spill on concrete deck ahead of parted blast seam
+      const spillW = snap(doorW * 0.52);
+      const spillH = Math.max(stripW, snap(doorH * 0.08));
+      ctx.fillStyle = `rgba(164, 192, 222, ${(0.18 * (1 - fogT * 0.7)).toFixed(2)})`;
+      ctx.fillRect(snap(screenX - spillW * 0.5), snap(floorY - spillH * 0.3), spillW, spillH);
+      ctx.fillStyle = `rgba(206, 226, 246, ${(0.28 * (1 - fogT * 0.7)).toFixed(2)})`;
+      ctx.fillRect(snap(screenX - spillW * 0.22), snap(floorY - spillH * 0.2), snap(spillW * 0.44), Math.max(stripW, snap(spillH * 0.55)));
 
-      // Massive poured concrete bulkhead housing
-      ctx.fillStyle = '#1c2128';
-      ctx.fillRect(dx - doorW * 0.14, dy - doorH * 0.08, doorW * 1.28, doorH * 1.08);
-      ctx.strokeStyle = '#4f5a67';
-      ctx.lineWidth = Math.max(1.5, 3 / transformY);
-      ctx.strokeRect(dx - doorW * 0.14, dy - doorH * 0.08, doorW * 1.28, doorH * 1.08);
-
-      // Recessed blast-door frame
-      const inW = doorW * 0.76;
-      const inH = doorH * 0.84;
-      const ix = screenX - inW * 0.5;
-      const iy = floorY - inH;
-      ctx.fillStyle = '#0c0f13';
-      ctx.fillRect(ix, iy, inW, inH);
-
-      // Twin armored steel leaves slightly parted with cold light bleeding through the seam
-      const leafGap = Math.max(2, inW * 0.045);
-      const leafW = (inW - leafGap) * 0.5;
-      const leafGradL = ctx.createLinearGradient(ix, iy, ix + leafW, iy);
-      leafGradL.addColorStop(0, '#222831');
-      leafGradL.addColorStop(0.85, '#323a46');
-      leafGradL.addColorStop(1, '#151a20');
-      ctx.fillStyle = leafGradL;
-      ctx.fillRect(ix, iy, leafW, inH);
-      ctx.fillRect(ix + leafW + leafGap, iy, leafW, inH);
-
-      // Cross-bracing ribs on blast doors
-      ctx.strokeStyle = 'rgba(104, 118, 136, 0.45)';
-      ctx.lineWidth = Math.max(1, 2 / transformY);
-      ctx.strokeRect(ix + leafW * 0.12, iy + inH * 0.1, leafW * 0.76, inH * 0.36);
-      ctx.strokeRect(ix + leafW * 0.12, iy + inH * 0.54, leafW * 0.76, inH * 0.36);
-      ctx.strokeRect(ix + leafW + leafGap + leafW * 0.12, iy + inH * 0.1, leafW * 0.76, inH * 0.36);
-      ctx.strokeRect(ix + leafW + leafGap + leafW * 0.12, iy + inH * 0.54, leafW * 0.76, inH * 0.36);
-
-      // Cold light bleed down the center seam
-      const seamGlow = ctx.createLinearGradient(screenX - leafGap * 2, iy, screenX + leafGap * 2, iy);
-      seamGlow.addColorStop(0, 'rgba(180, 206, 232, 0)');
-      seamGlow.addColorStop(0.5, `rgba(218, 234, 248, ${(0.82 * distFade).toFixed(2)})`);
-      seamGlow.addColorStop(1, 'rgba(180, 206, 232, 0)');
-      ctx.fillStyle = seamGlow;
-      ctx.fillRect(screenX - leafGap * 2, iy, leafGap * 4, inH);
-
-      // Cold buzzing overhead fluorescent lintel bar
-      const fluo = 0.86 + 0.14 * Math.sin(t * 31.0);
-      const barW = inW * 0.62;
-      const barH = Math.max(2.5, doorH * 0.032);
-      const barY = iy - doorH * 0.085;
-      ctx.fillStyle = `rgba(208, 228, 246, ${(fluo * distFade).toFixed(2)})`;
-      ctx.fillRect(screenX - barW * 0.5, barY, barW, barH);
-
-      // Red interlock status beacon on upper right lintel
-      const ledOn = Math.sin(t * 3.1) > -0.15;
-      ctx.fillStyle = ledOn ? '#ef4444' : '#450a0a';
-      ctx.beginPath();
-      ctx.arc(ix + inW * 0.92, barY + barH * 0.5, Math.max(2, doorW * 0.028), 0, Math.PI * 2);
-      ctx.fill();
-
-      // Worn threshold steel sill plate
-      ctx.fillStyle = '#2a313a';
-      ctx.fillRect(dx - doorW * 0.18, floorY - Math.max(3, doorH * 0.035), doorW * 1.36, Math.max(3, doorH * 0.035));
+      ctx.drawImage(spr, dx, dy, doorW, doorH);
       ctx.restore();
     } else if (item.kind === 'EXIT') {
       const archW = spriteSize * 0.70;
@@ -3538,83 +3770,23 @@ export function renderDungeonFrame({
   // PASS 4B: DIEGETIC FOREGROUND LANTERN / INDUSTRIAL CAGE WORK-LAMP
   // ==========================================================================
   if (theme.megastructure) {
-    const baseX =
-      (cam.isTouch ? 955 : 1105) +
+    const bank = getMegaPixelSprites();
+    const ledOn = Math.sin(t * 2.2) > -0.6;
+    const spr = ledOn ? bank.workLampOn : bank.workLampDim;
+    const pxScale = 4; // Crisp 4x integer pixel scale matching 480x270 software grid
+    const sw = spr.width * pxScale;
+    const sh = spr.height * pxScale;
+    const rawX =
+      (cam.isTouch ? 948 : 1092) +
       state.lanternLagX * 0.75 +
       Math.sin(state.swayPhase * 0.85) * 3.2;
-    const baseY = 682 + state.lanternLagY * 0.75 + Math.abs(Math.cos(state.swayPhase * 0.85)) * 4.2;
-    const tilt = state.lanternLagX * 0.0032;
-    const hum = 0.96 + 0.04 * Math.sin(t * 29.0);
+    const rawY = 708 + state.lanternLagY * 0.75 + Math.abs(Math.cos(state.swayPhase * 0.85)) * 4.2;
+    const snapX = Math.round((rawX - sw * 0.5) / pxScale) * pxScale;
+    const snapY = Math.round((rawY - sh) / pxScale) * pxScale;
 
     ctx.save();
-    ctx.translate(baseX, baseY);
-    ctx.rotate(tilt);
-
-    // Faint cold halogen aura (deliberately undersized against the megastructure)
-    const bloom = ctx.createRadialGradient(0, -28, 4, 0, -28, 108 * hum);
-    bloom.addColorStop(0, 'rgba(176, 206, 236, 0.22)');
-    bloom.addColorStop(0.5, 'rgba(116, 148, 182, 0.06)');
-    bloom.addColorStop(1, 'rgba(116, 148, 182, 0)');
-    ctx.fillStyle = bloom;
-    ctx.beginPath();
-    ctx.arc(0, -28, 108 * hum, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Rubberized grip handle & heavy cast aluminum head
-    ctx.fillStyle = '#15191f';
-    ctx.fillRect(-16, -2, 32, 48);
-    ctx.strokeStyle = '#38414d';
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(-16, -2, 32, 48);
-
-    // Steel top cap & carry bail
-    ctx.strokeStyle = '#3d4754';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(0, -64, 14, Math.PI, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.fillStyle = '#1c222a';
-    ctx.fillRect(-26, -64, 52, 12);
-    ctx.strokeStyle = '#4c5766';
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(-26, -64, 52, 12);
-
-    // Cold frosted industrial glass bulb & emitter core
-    const lens = ctx.createRadialGradient(0, -30, 2, 0, -30, 30);
-    lens.addColorStop(0, `rgba(232, 244, 255, ${(0.95 * hum).toFixed(2)})`);
-    lens.addColorStop(0.42, `rgba(138, 174, 208, ${(0.62 * hum).toFixed(2)})`);
-    lens.addColorStop(1, 'rgba(18, 24, 32, 0.94)');
-    ctx.fillStyle = lens;
-    ctx.fillRect(-20, -52, 40, 48);
-
-    // Protective industrial wire guard cage
-    ctx.strokeStyle = '#12161c';
-    ctx.lineWidth = 2.6;
-    ctx.strokeRect(-21, -52, 42, 48);
-    ctx.beginPath();
-    ctx.moveTo(-7, -52);
-    ctx.lineTo(-7, -4);
-    ctx.moveTo(7, -52);
-    ctx.lineTo(7, -4);
-    ctx.moveTo(-21, -36);
-    ctx.lineTo(21, -36);
-    ctx.moveTo(-21, -20);
-    ctx.lineTo(21, -20);
-    ctx.stroke();
-
-    // Collar housing + blinking red battery/power indicator LED
-    ctx.fillStyle = '#202630';
-    ctx.fillRect(-24, -6, 48, 16);
-    ctx.strokeStyle = '#4c5766';
-    ctx.lineWidth = 1.4;
-    ctx.strokeRect(-24, -6, 48, 16);
-
-    ctx.fillStyle = Math.sin(t * 2.2) > -0.6 ? '#ef4444' : '#450a0a';
-    ctx.beginPath();
-    ctx.arc(14, 2, 2.4, 0, Math.PI * 2);
-    ctx.fill();
-
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(spr, snapX, snapY, sw, sh);
     ctx.restore();
   } else {
     const baseX =

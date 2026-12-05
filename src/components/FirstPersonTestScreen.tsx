@@ -14,7 +14,6 @@ import {
   getPostBossDungeon,
   generateProceduralDungeon,
   type DungeonBiome,
-  type DungeonInscription,
   type DungeonLayout,
   type DungeonMode,
   type DungeonShrine,
@@ -350,8 +349,7 @@ const MAX_PITCH = 0.30;
 type InteractTarget =
   | { kind: 'ENTITY'; id: string; title: string; subtitle: string; verb: string; featured?: boolean; entity: DungeonEntity }
   | { kind: 'SHRINE'; id: string; title: string; subtitle: string; verb: string; shrine: DungeonShrine }
-  | { kind: 'EXIT'; id: string; title: string; subtitle: string; verb: string }
-  | { kind: 'LORE'; id: string; title: string; subtitle: string; verb: string; inscription: DungeonInscription };
+  | { kind: 'EXIT'; id: string; title: string; subtitle: string; verb: string };
 
 const COMPASS_LABELS = [
   { deg: 0, label: 'N', major: true },
@@ -455,6 +453,7 @@ export default function FirstPersonTestScreen({
   const touchLookRef = useRef({ touchId: null as number | null, lastX: 0, lastY: 0 });
   const dragLookRef = useRef({ active: false, lastX: 0, lastY: 0, totalDist: 0, wasLocked: false });
   const visitedRef = useRef<Set<string>>(new Set());
+  const triggeredLoreRef = useRef<Set<string>>(new Set());
   const whisperTimerRef = useRef<number | null>(null);
   const hasMovedRef = useRef(false);
 
@@ -541,6 +540,7 @@ export default function FirstPersonTestScreen({
       lastPromptKey: '',
       lastFloorLoreKey: '',
     };
+    triggeredLoreRef.current = new Set();
 
     showWhisper(
       mode === 'POST_BOSS'
@@ -647,11 +647,6 @@ export default function FirstPersonTestScreen({
       } catch {}
     } else if (tgt.kind === 'SHRINE') {
       activateShrine(tgt.shrine);
-    } else if (tgt.kind === 'LORE') {
-      showWhisper(tgt.inscription.text, 6200);
-      try {
-        ChiptuneAudio.playWoodTick(1.12);
-      } catch {}
     } else if (tgt.kind === 'EXIT') {
       triggerSafeExit();
     }
@@ -1186,18 +1181,26 @@ export default function FirstPersonTestScreen({
           triggerSafeExit();
         }
 
-        // Check stepping onto Lore inscription seal
-        const onLore = layout.inscriptions.find(
-          (ins) => Math.hypot(cam.x - (ins.x + 0.5), cam.y - (ins.y + 0.5)) < 0.62
-        );
-        if (onLore) {
-          const lk = `${onLore.x},${onLore.y}`;
-          if (sim.lastFloorLoreKey !== lk) {
-            sim.lastFloorLoreKey = lk;
-            showWhisper(onLore.text, 6000);
+        // Invisible one-shot floor message triggers (fire once, then deactivate)
+        for (const ins of layout.inscriptions) {
+          const lk = `${ins.x},${ins.y}`;
+          if (triggeredLoreRef.current.has(lk)) continue;
+          let dx = cam.x - (ins.x + 0.5);
+          let dy = cam.y - (ins.y + 0.5);
+          if (layout.wrapAround) {
+            const mw = grid[0].length;
+            const mh = grid.length;
+            if (dx > mw * 0.5) dx -= mw;
+            else if (dx < -mw * 0.5) dx += mw;
+            if (dy > mh * 0.5) dy -= mh;
+            else if (dy < -mh * 0.5) dy += mh;
           }
-        } else {
-          sim.lastFloorLoreKey = '';
+          if (dx * dx + dy * dy < 0.65 * 0.65) {
+            triggeredLoreRef.current.add(lk);
+            sim.lastFloorLoreKey = lk;
+            showWhisper(ins.text, 6000);
+            break;
+          }
         }
 
         // Compute best nearby interactable target (within ~1.35 tiles & facing forward)
@@ -1261,17 +1264,6 @@ export default function FirstPersonTestScreen({
               verb: 'Step Through',
             };
           }
-        }
-
-        if (!bestTarget && onLore) {
-          bestTarget = {
-            kind: 'LORE',
-            id: `lore-${onLore.x}-${onLore.y}`,
-            title: 'Etched Stone Seal',
-            subtitle: 'Faint whisper beneath your boots',
-            verb: 'Read Inscription',
-            inscription: onLore,
-          };
         }
 
         const promptKey = bestTarget ? `${bestTarget.kind}:${bestTarget.id}` : '';
