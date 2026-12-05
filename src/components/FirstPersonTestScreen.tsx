@@ -245,27 +245,27 @@ const BOSS_SANCTUM_CONFIGS: Record<'The Weaver' | 'Zealot' | 'The Begotten', Bio
 
 const MEGASTRUCTURE_CONFIG: BiomeVisualConfig = {
   id: 'biome-megastructure',
-  label: 'SECTOR 00 · UNMAPPED EXPANSE',
+  label: 'SECTOR 00 · SUB-STRUCTURE',
   biome: 'CRYPT',
   isBossSanctum: false,
   wallHeightScale: 8.5,
   openSky: true,
   wrapAround: true,
   megastructure: true,
-  voidColor: '#1d2228',
-  wallRgb: [116, 122, 130],
-  sideRgb: [78, 84, 92],
-  trimHex: '#6c737d',
-  floorTop: '#161a1f',
-  floorBottom: '#343b44',
-  ceilTop: '#07090c',
-  ceilBottom: '#262d36',
-  accentHex: '#b8c0cc',
-  accentSoft: '#525b66',
-  portalCore: 'rgba(184, 192, 204, 0.5)',
-  portalStroke: '#b8c0cc',
-  portalGlowRgb: '150, 162, 178',
-  flameRgb: '122, 138, 156',
+  voidColor: '#171c22',
+  wallRgb: [112, 119, 128],
+  sideRgb: [74, 81, 90],
+  trimHex: '#64707d',
+  floorTop: '#14191f',
+  floorBottom: '#2e353f',
+  ceilTop: '#06080b',
+  ceilBottom: '#232a33',
+  accentHex: '#cbd5e1',
+  accentSoft: '#475569',
+  portalCore: 'rgba(186, 208, 232, 0.55)',
+  portalStroke: '#94a3b8',
+  portalGlowRgb: '148, 176, 206',
+  flameRgb: '146, 174, 204',
 };
 
 function resolveBiomeConfig(layout: DungeonLayout, bossKey?: ActBossType): BiomeVisualConfig {
@@ -842,6 +842,75 @@ export default function FirstPersonTestScreen({
       mctx.fillStyle = fullMode ? 'rgba(9, 7, 9, 0.94)' : 'rgba(8, 7, 9, 0.86)';
       mctx.fillRect(0, 0, W, H);
 
+      if (layout.megastructure) {
+        const tSec = performance.now() * 0.001;
+        mctx.fillStyle = 'rgba(11, 14, 18, 0.94)';
+        mctx.fillRect(0, 0, W, H);
+
+        // Faint uncalibrated coordinate grid
+        mctx.strokeStyle = 'rgba(100, 116, 139, 0.14)';
+        mctx.lineWidth = 1;
+        const step = fullMode ? 28 : 16;
+        for (let gx = (W * 0.5) % step; gx < W; gx += step) {
+          mctx.beginPath();
+          mctx.moveTo(gx, 0);
+          mctx.lineTo(gx, H);
+          mctx.stroke();
+        }
+        for (let gy = (H * 0.5) % step; gy < H; gy += step) {
+          mctx.beginPath();
+          mctx.moveTo(0, gy);
+          mctx.lineTo(W, gy);
+          mctx.stroke();
+        }
+
+        // Slow drifting sonar ring & static interference flecks
+        const cx = W * 0.5;
+        const cy = H * 0.5;
+        const maxR = Math.min(W, H) * 0.44;
+        const sweepR = ((tSec * 0.35) % 1) * maxR;
+        mctx.strokeStyle = `rgba(148, 163, 184, ${(0.32 * (1 - sweepR / maxR)).toFixed(2)})`;
+        mctx.beginPath();
+        mctx.arc(cx, cy, sweepR, 0, Math.PI * 2);
+        mctx.stroke();
+
+        // Interference noise ticks
+        const tickCount = fullMode ? 48 : 18;
+        mctx.fillStyle = 'rgba(148, 163, 184, 0.22)';
+        for (let k = 0; k < tickCount; k++) {
+          const seed = Math.floor(tSec * 9) * 31 + k * 97;
+          const nx = ((Math.sin(seed * 12.9898) * 43758.5453) % 1 + 1) % 1;
+          const ny = ((Math.sin(seed * 78.233) * 43758.5453) % 1 + 1) % 1;
+          mctx.fillRect(nx * W, ny * H, fullMode ? 3 : 2, 1.5);
+        }
+
+        // Centered player chevron (position unanchored to any wall boundary)
+        const ang = camRef.current.angle;
+        mctx.save();
+        mctx.translate(cx, cy);
+        mctx.rotate(ang);
+        mctx.fillStyle = '#cbd5e1';
+        mctx.beginPath();
+        mctx.moveTo(6, 0);
+        mctx.lineTo(-4.5, -3.8);
+        mctx.lineTo(-2.5, 0);
+        mctx.lineTo(-4.5, 3.8);
+        mctx.closePath();
+        mctx.fill();
+        mctx.restore();
+
+        // Subtle scanlines & dead signal header
+        mctx.fillStyle = 'rgba(0, 0, 0, 0.24)';
+        for (let sy = 0; sy < H; sy += 3) {
+          mctx.fillRect(0, sy, W, 1);
+        }
+        mctx.fillStyle = 'rgba(220, 68, 68, 0.72)';
+        mctx.font = fullMode ? 'bold 12px monospace' : 'bold 8px monospace';
+        mctx.textAlign = 'center';
+        mctx.fillText(fullMode ? 'UNMAPPED // NO BOUNDARY SIGNAL' : 'NO SIGNAL', cx, fullMode ? 24 : 12);
+        return;
+      }
+
       const vis = visitedRef.current;
       const showAll = mode === 'POST_BOSS' || wayfinderRef.current;
 
@@ -966,7 +1035,13 @@ export default function FirstPersonTestScreen({
             if (circleIntersectsBox(cx, cy, PLAYER_RADIUS, gx, gy, gx + 1, gy + 1)) {
               return true;
             }
-          } else if (solidScenery.has(`${gx},${gy}`)) {
+          } else if (
+            solidScenery.has(
+              layout.wrapAround
+                ? `${((gx % grid[0].length) + grid[0].length) % grid[0].length},${((gy % grid.length) + grid.length) % grid.length}`
+                : `${gx},${gy}`
+            )
+          ) {
             const dx = cx - (gx + 0.5);
             const dy = cy - (gy + 0.5);
             const minSep = PLAYER_RADIUS + 0.25;
@@ -1235,8 +1310,11 @@ export default function FirstPersonTestScreen({
 
       // Update 60 FPS Sliding Compass DOM directly (zero React re-render)
       if (compassTrackRef.current) {
-        // North = -PI/2 -> deg 0
-        const degAngle = ((cam.angle + Math.PI * 0.5) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+        // North = -PI/2 -> deg 0 (drifts erratically in the unmapped Megastructure)
+        const drift = layout.megastructure
+          ? Math.sin(now * 0.00042) * 1.15 + Math.sin(now * 0.0019) * 0.16
+          : 0;
+        const degAngle = ((cam.angle + Math.PI * 0.5 + drift) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
         const shiftPx = degAngle * COMPASS_PX_PER_RAD;
         compassTrackRef.current.style.transform = `translate3d(${-(shiftPx + COMPASS_CYCLE_PX)}px, 0, 0)`;
       }
@@ -1244,7 +1322,7 @@ export default function FirstPersonTestScreen({
         const dx = layout.exit.x + 0.5 - cam.x;
         const dy = layout.exit.y + 0.5 - cam.y;
         const dist = Math.hypot(dx, dy);
-        const showBeacon = wayfinderRef.current || mode === 'POST_BOSS' || dist < 6.0;
+        const showBeacon = !layout.megastructure && (wayfinderRef.current || mode === 'POST_BOSS' || dist < 6.0);
         if (showBeacon) {
           const targetAng = Math.atan2(dy, dx);
           const diff = normalizeAngleDiff(targetAng, cam.angle);

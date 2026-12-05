@@ -1226,13 +1226,212 @@ function buildSanctumTextures(theme: FpsBiomeTheme): BiomeTextureSet {
   return { wallA, wallB, wallC, wallD, floor, ceil };
 }
 
+function buildMegastructureTextures(): BiomeTextureSet {
+  const wallA = createEmptyTexture(); // Board-formed concrete w/ tie-rod anchor holes
+  const wallB = createEmptyTexture(); // Fluted brutalist concrete + mineral streaks
+  const wallC = createEmptyTexture(); // Industrial ventilation louver + recessed crimson slit
+  const wallD = createEmptyTexture(); // Riveted heavy steel plating + maintenance seam
+  const floor = createEmptyTexture(); // Poured concrete deck slabs + expansion joints + drain grate
+  const ceil = createEmptyTexture();
+
+  const valNoise = (x: number, y: number, scale: number, seed: number) => {
+    const gx = Math.floor(x / scale);
+    const gy = Math.floor(y / scale);
+    const fx = (x / scale) - gx;
+    const fy = (y / scale) - gy;
+    const n00 = hash2d(gx, gy, seed);
+    const n10 = hash2d(gx + 1, gy, seed);
+    const n01 = hash2d(gx, gy + 1, seed);
+    const n11 = hash2d(gx + 1, gy + 1, seed);
+    const nx0 = n00 + (n10 - n00) * fx;
+    const nx1 = n01 + (n11 - n01) * fx;
+    return nx0 + (nx1 - nx0) * fy;
+  };
+
+  for (let y = 0; y < TEX_SIZE; y++) {
+    const plankBand = Math.floor(y / 16);
+    const plankEdge = (y % 16) === 0 || (y % 16) === 15;
+    const plankTone = (hash2d(plankBand, 3, 401) - 0.5) * 14;
+
+    for (let x = 0; x < TEX_SIZE; x++) {
+      const fine = (hash2d(x, y, 409) - 0.5) * 11;
+      const coarse = (valNoise(x, y, 12, 419) - 0.5) * 20;
+      const damp = valNoise(x, y, 24, 431);
+      const grain = (valNoise(x * 0.5, y * 2.2, 6, 443) - 0.5) * 9;
+
+      // --- WALL A: Board-formed concrete with tie-rod anchor recesses & rust drips ---
+      {
+        let v = 92 + plankTone + coarse + grain + fine * 0.65;
+        if (plankEdge) v -= 16;
+        if (x === 0 || x === 64 || x === 127) v -= 14; // Vertical formwork seam
+        // Subtle damp staining near slab base & top
+        if (y > 102) v -= ((y - 102) / 26) * 24 * (0.6 + damp * 0.6);
+
+        let r = v * 0.94;
+        let g = v * 0.98;
+        let b = v * 1.04;
+
+        // 2x2 grid of recessed formwork tie-rod holes at (32,32), (96,32), (32,96), (96,96)
+        const tx = ((x + 32) & 63) - 32;
+        const ty = ((y + 32) & 63) - 32;
+        const d2 = tx * tx + ty * ty;
+        if (d2 <= 10) {
+          const rim = d2 >= 6 ? 1.15 : 0.34;
+          r *= rim;
+          g *= rim;
+          b *= rim;
+        } else if (Math.abs(tx) <= 2 && ty > 3 && ty < 22) {
+          // Faint dark rust/condensation streak dripping below tie-rod hole
+          const drip = (1 - (ty - 3) / 19) * (1 - Math.abs(tx) / 3) * 0.28;
+          r *= 1 - drip * 0.55;
+          g *= 1 - drip * 0.85;
+          b *= 1 - drip;
+        }
+        setTexPx(wallA, x, y, r, g, b, 0, damp > 0.62 ? 22 : 0);
+      }
+
+      // --- WALL B: Vertically fluted monolithic concrete with horizontal tie bands ---
+      {
+        const ribPhase = x % 16;
+        const ribShade =
+          ribPhase < 2 ? -24 : ribPhase < 5 ? 10 : ribPhase < 12 ? 2 : -14;
+        let v = 88 + ribShade + coarse * 0.8 + fine * 0.6;
+        const isTieBand = (y >= 58 && y <= 68) || y <= 3 || y >= 124;
+        if (isTieBand) {
+          v = 62 + fine * 0.5;
+          if (y === 58 || y === 68) v -= 18;
+        }
+        const streak = valNoise(x, y * 0.25, 8, 457);
+        if (streak > 0.64) v -= (streak - 0.64) * 55;
+        setTexPx(wallB, x, y, v * 0.92, v * 0.97, v * 1.04, 0, 0);
+      }
+
+      // --- WALL C: Recessed steel ventilation louver bank + faint red status slit ---
+      {
+        const inHousing = x >= 14 && x <= 113 && y >= 16 && y <= 111;
+        const onFrame =
+          inHousing && (x <= 18 || x >= 109 || y <= 20 || y >= 107);
+        let r = 82 + coarse * 0.7 + fine * 0.6;
+        let g = r * 1.03;
+        let b = r * 1.09;
+        let em = 0;
+
+        if (onFrame) {
+          r = 46 + fine * 0.4;
+          g = 50 + fine * 0.4;
+          b = 56 + fine * 0.4;
+        } else if (inHousing) {
+          const slat = y % 9;
+          const v = slat < 3 ? 20 : slat < 6 ? 44 : 30;
+          r = v + fine * 0.3;
+          g = (v + 3) + fine * 0.3;
+          b = (v + 7) + fine * 0.3;
+          // Center vertical support mullion
+          if (x >= 62 && x <= 65) {
+            r = 40;
+            g = 44;
+            b = 50;
+          }
+        }
+        // Subtle recessed crimson status LED slit above louver housing
+        if (y >= 8 && y <= 10 && x >= 56 && x <= 71) {
+          r = 185;
+          g = 34;
+          b = 38;
+          em = 155;
+        }
+        setTexPx(wallC, x, y, r, g, b, em, 0);
+      }
+
+      // --- WALL D: Heavy bolted steel bulkhead plating ---
+      {
+        const plateX = x & 63;
+        const plateY = y & 63;
+        const plateShade = (hash2d(x >> 6, y >> 6, 479) - 0.5) * 14;
+        let v = 78 + plateShade + coarse * 0.65 + fine * 0.55;
+        if (plateX === 0 || plateY === 0) v -= 28;
+        else if (plateX === 1 || plateY === 1) v += 10;
+        else if (plateX === 63 || plateY === 63) v -= 14;
+
+        // Corner rivets
+        const nearX = plateX === 6 || plateX === 57;
+        const nearY = plateY === 6 || plateY === 57;
+        const midX = plateX === 32;
+        const midY = plateY === 32;
+        if ((nearX && (nearY || midY)) || (midX && nearY)) {
+          v += 24;
+        } else if (((plateX === 7 || plateX === 58) && (nearY || midY)) || (plateX === 33 && nearY)) {
+          v -= 18;
+        }
+
+        // Faint stenciled industrial band across lower mid-plate
+        if (y >= 84 && y <= 88 && x >= 10 && x <= 117 && ((x >> 3) & 1) === 0) {
+          v = v * 0.72;
+        }
+        setTexPx(wallD, x, y, v * 0.90, v * 0.96, v * 1.05, 0, damp > 0.58 ? 35 : 10);
+      }
+
+      // --- FLOOR: Poured industrial concrete deck slabs, expansion joints & drain grating ---
+      {
+        const slabX = x & 63;
+        const slabY = y & 63;
+        const slabTone = (hash2d(x >> 6, y >> 6, 503) - 0.5) * 10;
+        let v = 74 + slabTone + coarse * 0.75 + fine * 0.55;
+
+        // Dark recessed expansion joints between concrete pours
+        const isJoint = slabX === 0 || slabY === 0 || slabX === 63 || slabY === 63;
+        if (isJoint) {
+          v -= 30;
+        } else if (slabX === 1 || slabY === 1) {
+          v += 7;
+        }
+
+        // Recessed iron drainage channel strip along x=116..124
+        if (x >= 116 && x <= 124) {
+          const bar = (y % 6) < 2;
+          v = bar ? 54 + fine * 0.3 : 20;
+        } else if (x === 115 || x === 125) {
+          v = 44;
+        }
+
+        // Subtle wet concrete condensation puddles (cooler, darker slate sheen)
+        const puddle = valNoise(x, y, 18, 521);
+        let spec = 0;
+        if (puddle > 0.66 && !isJoint && x < 115) {
+          v *= 0.80;
+          spec = 42;
+        }
+
+        // Subtle faded caution/grid alignment tick in slab corner
+        let r = v * 0.90;
+        let g = v * 0.96;
+        let b = v * 1.05;
+        if (x >= 4 && x <= 14 && y >= 4 && y <= 6) {
+          r += 16;
+          g += 12;
+          b -= 4;
+        }
+
+        setTexPx(floor, x, y, r, g, b, 0, spec);
+      }
+
+      // --- CEIL: Dead industrial slate void ---
+      setTexPx(ceil, x, y, 16, 19, 24, 0, 0);
+    }
+  }
+
+  return { wallA, wallB, wallC, wallD, floor, ceil };
+}
+
 const TEXTURE_CACHE = new Map<string, BiomeTextureSet>();
 
 function getTextureSet(theme: FpsBiomeTheme): BiomeTextureSet {
   const existing = TEXTURE_CACHE.get(theme.id);
   if (existing) return existing;
   let built: BiomeTextureSet;
-  if (theme.isBossSanctum || theme.biome === 'SANCTUM') {
+  if (theme.megastructure) {
+    built = buildMegastructureTextures();
+  } else if (theme.isBossSanctum || theme.biome === 'SANCTUM') {
     built = buildSanctumTextures(theme);
   } else if (theme.biome === 'FOREST') {
     built = buildForestTextures();
@@ -1509,32 +1708,62 @@ export function renderDungeonFrame({
   const flicker = 1 + Math.sin(t * 7.3) * 0.045 + Math.sin(t * 17.7) * 0.025;
   const allLights: DynamicLight[] = [];
 
-  for (let i = 0; i < state.staticLights.length; i++) {
-    const sl = state.staticLights[i];
-    const d2 = (sl.x - camX) ** 2 + (sl.y - camY) ** 2;
-    if (d2 < 85) {
-      allLights.push({
-        ...sl,
-        intensity: sl.intensity * (0.92 + 0.08 * Math.sin(t * 8.1 + sl.x * 2.3 + sl.y * 1.7)),
-      });
+  const wrapRel = (d: number, size: number) => {
+    if (!theme.wrapAround) return d;
+    let r = d % size;
+    if (r > size * 0.5) r -= size;
+    else if (r < -size * 0.5) r += size;
+    return r;
+  };
+
+  if (!theme.megastructure) {
+    for (let i = 0; i < state.staticLights.length; i++) {
+      const sl = state.staticLights[i];
+      const d2 = (sl.x - camX) ** 2 + (sl.y - camY) ** 2;
+      if (d2 < 85) {
+        allLights.push({
+          ...sl,
+          intensity: sl.intensity * (0.92 + 0.08 * Math.sin(t * 8.1 + sl.x * 2.3 + sl.y * 1.7)),
+        });
+      }
+    }
+  } else {
+    // Faint crimson survey pylon beacons in the Megastructure
+    for (const sc of layout.scenery || []) {
+      if (sc.kind !== 'SIGNAL_PYLON') continue;
+      const dx = wrapRel(sc.x + 0.5 - camX, mapW);
+      const dy = wrapRel(sc.y + 0.5 - camY, mapH);
+      if (dx * dx + dy * dy < 160) {
+        const pulse = 0.45 + 0.55 * Math.pow(0.5 + 0.5 * Math.sin(t * 1.9 + sc.x * 1.3 + sc.y * 0.7), 2);
+        allLights.push({
+          x: camX + dx,
+          y: camY + dy,
+          r: 0.92,
+          g: 0.16,
+          b: 0.18,
+          radius: 4.6,
+          invRadiusSq: 1 / (4.6 * 4.6),
+          intensity: 0.58 * pulse,
+        });
+      }
     }
   }
 
-  // Exit portal beacon light
+  // Exit portal / bulkhead beacon light
   {
     const [pr, pg, pb] = parseCsvRgb(theme.portalGlowRgb, [220, 210, 195]);
-    const ex = layout.exit.x + 0.5;
-    const ey = layout.exit.y + 0.5;
-    if ((ex - camX) ** 2 + (ey - camY) ** 2 < 110) {
+    const edx = wrapRel(layout.exit.x + 0.5 - camX, mapW);
+    const edy = wrapRel(layout.exit.y + 0.5 - camY, mapH);
+    if (edx * edx + edy * edy < (theme.megastructure ? 180 : 110)) {
       allLights.push({
-        x: ex,
-        y: ey,
+        x: camX + edx,
+        y: camY + edy,
         r: pr / 255,
         g: pg / 255,
         b: pb / 255,
-        radius: 4.8,
-        invRadiusSq: 1 / (4.8 * 4.8),
-        intensity: 0.92 * (0.94 + 0.06 * Math.sin(t * 4.2)),
+        radius: theme.megastructure ? 5.6 : 4.8,
+        invRadiusSq: 1 / ((theme.megastructure ? 5.6 : 4.8) ** 2),
+        intensity: (theme.megastructure ? 0.72 : 0.92) * (0.94 + 0.06 * Math.sin(t * 4.2)),
       });
     }
   }
@@ -1603,6 +1832,15 @@ export function renderDungeonFrame({
     fogB = 6;
     baseAmbient = 0.16;
     fogDensity = 0.24;
+  } else if (theme.megastructure) {
+    lanR = 0.74;
+    lanG = 0.83;
+    lanB = 0.94;
+    fogR = 23;
+    fogG = 28;
+    fogB = 34;
+    baseAmbient = 0.21;
+    fogDensity = 0.105;
   } else if (theme.isBossSanctum) {
     const [tr, tg, tb] = parseHexRgb(theme.trimHex);
     lanR = 0.82 + (tr / 255) * 0.32;
@@ -1618,7 +1856,9 @@ export function renderDungeonFrame({
 
   const lanX = camX + dirX * 0.18;
   const lanY = camY + dirY * 0.18;
-  const lanStrength = 1.05 * flicker;
+  const lanStrength = theme.megastructure
+    ? 0.66 * (0.97 + 0.03 * Math.sin(t * 27.3))
+    : 1.05 * flicker;
 
   // ==========================================================================
   // PASS 1A: SKYBOX (OPEN SKY) OR PERSPECTIVE CEILINGCASTING + FLOORCASTING
@@ -2125,7 +2365,10 @@ export function renderDungeonFrame({
       let isWatcherWall = false;
       let isCryptOssuary = false;
       if (theme.megastructure) {
-        wallTex = varHash < 4 ? texSet.wallA : texSet.wallD;
+        if (varHash === 7) wallTex = texSet.wallC;
+        else if (varHash === 5 || varHash === 6) wallTex = texSet.wallD;
+        else if (varHash === 3 || varHash === 4) wallTex = texSet.wallB;
+        else wallTex = texSet.wallA;
       } else if (tileCode === 2) {
         wallTex = texSet.wallC;
       } else if (varHash <= 2) {
@@ -2403,10 +2646,12 @@ export function renderDungeonFrame({
   for (const sc of layout.scenery || []) {
     const bx = sc.x + 0.5;
     const by = sc.y + 0.5;
+    const rx = wrapRel(bx - camX, mapW);
+    const ry = wrapRel(by - camY, mapH);
     billboards.push({
-      x: bx,
-      y: by,
-      distSq: (bx - camX) ** 2 + (by - camY) ** 2,
+      x: camX + rx,
+      y: camY + ry,
+      distSq: rx * rx + ry * ry,
       kind: 'SCENERY',
       sceneryKind: sc.kind,
       isSolidScenery: solidScenery.has(`${sc.x},${sc.y}`),
@@ -2415,15 +2660,19 @@ export function renderDungeonFrame({
   {
     const bx = layout.exit.x + 0.5;
     const by = layout.exit.y + 0.5;
-    billboards.push({ x: bx, y: by, distSq: (bx - camX) ** 2 + (by - camY) ** 2, kind: 'EXIT' });
+    const rx = wrapRel(bx - camX, mapW);
+    const ry = wrapRel(by - camY, mapH);
+    billboards.push({ x: camX + rx, y: camY + ry, distSq: rx * rx + ry * ry, kind: 'EXIT' });
   }
   for (const ent of entities) {
     const bx = ent.x + 0.5;
     const by = ent.y + 0.5;
+    const rx = wrapRel(bx - camX, mapW);
+    const ry = wrapRel(by - camY, mapH);
     billboards.push({
-      x: bx,
-      y: by,
-      distSq: (bx - camX) ** 2 + (by - camY) ** 2,
+      x: camX + rx,
+      y: camY + ry,
+      distSq: rx * rx + ry * ry,
       kind: 'ENTITY',
       entity: ent,
     });
@@ -2702,6 +2951,154 @@ export function renderDungeonFrame({
           ctx.arc(screenX - skR * 0.36, skY - skR * 0.1, skR * 0.22, 0, Math.PI * 2);
           ctx.arc(screenX + skR * 0.36, skY - skR * 0.1, skR * 0.22, 0, Math.PI * 2);
           ctx.fill();
+        } else if (item.sceneryKind === 'MEGA_CHAIN') {
+          // Colossal suspension chain dropping straight from the unseen ceiling into a floor anchor plate
+          const plateW = spriteSize * 0.56;
+          const plateH = Math.max(4, spriteSize * 0.08);
+          ctx.fillStyle = '#1b2026';
+          ctx.beginPath();
+          ctx.ellipse(screenX, floorY, plateW * 0.5, plateH, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(116, 128, 144, 0.55)';
+          ctx.lineWidth = Math.max(1, 2 / transformY);
+          ctx.stroke();
+
+          // Heavy steel floor shackle collar
+          const colW = spriteSize * 0.22;
+          const colH = spriteSize * 0.14;
+          ctx.fillStyle = '#252c34';
+          ctx.fillRect(screenX - colW * 0.5, floorY - colH, colW, colH);
+          ctx.strokeStyle = '#586472';
+          ctx.strokeRect(screenX - colW * 0.5, floorY - colH, colW, colH);
+
+          // Repeating chain links rising straight off the top of the screen
+          const linkW = Math.max(3, spriteSize * 0.14);
+          const linkH = Math.max(5, spriteSize * 0.22);
+          const stepY = linkH * 0.72;
+          const thick = Math.max(1.4, linkW * 0.24);
+          let idx = 0;
+          for (let ly = floorY - colH - linkH * 0.35; ly > -linkH; ly -= stepY) {
+            const alt = (idx++ & 1) === 0;
+            // Atmospheric fade as the chain vanishes upward into the mist
+            const elevFade = Math.max(0.18, Math.min(1, (ly + 40) / (H * 0.65)));
+            ctx.save();
+            ctx.globalAlpha = distFade * elevFade;
+            if (alt) {
+              // Face-on oval link
+              ctx.strokeStyle = '#15191f';
+              ctx.lineWidth = thick + 2;
+              ctx.beginPath();
+              ctx.ellipse(screenX, ly, linkW * 0.48, linkH * 0.48, 0, 0, Math.PI * 2);
+              ctx.stroke();
+
+              ctx.strokeStyle = '#5c6674';
+              ctx.lineWidth = thick;
+              ctx.beginPath();
+              ctx.ellipse(screenX, ly, linkW * 0.48, linkH * 0.48, 0, 0, Math.PI * 2);
+              ctx.stroke();
+            } else {
+              // Edge-on vertical link bar with specular highlight
+              ctx.fillStyle = '#1c2229';
+              ctx.fillRect(screenX - thick * 0.7, ly - linkH * 0.48, thick * 1.4, linkH * 0.96);
+              ctx.fillStyle = '#7c8896';
+              ctx.fillRect(screenX - thick * 0.35, ly - linkH * 0.44, thick * 0.45, linkH * 0.88);
+            }
+            ctx.restore();
+          }
+        } else if (item.sceneryKind === 'CONDUIT_STACK') {
+          // Towering bundled coolant/power conduit manifold climbing 4x player height into the mist
+          const baseW = spriteSize * 0.46;
+          const baseH = spriteSize * 0.42;
+          const stackH = spriteSize * 4.2;
+          const topY = Math.max(-20, floorY - stackH);
+
+          // Vertical bundled steel pipes
+          const pipeCount = 3;
+          const pipeW = baseW * 0.22;
+          for (let p = 0; p < pipeCount; p++) {
+            const px = screenX + (p - 1) * (pipeW * 1.15) - pipeW * 0.5;
+            const pGrad = ctx.createLinearGradient(px, topY, px + pipeW, topY);
+            pGrad.addColorStop(0, '#1a2026');
+            pGrad.addColorStop(0.32, '#5a6470');
+            pGrad.addColorStop(0.7, '#272f38');
+            pGrad.addColorStop(1, '#111519');
+            ctx.fillStyle = pGrad;
+            ctx.fillRect(px, topY, pipeW, floorY - topY);
+          }
+
+          // Bolted horizontal clamp collars every ~0.75 stories
+          const collarStep = Math.max(12, spriteSize * 0.72);
+          ctx.fillStyle = '#181e24';
+          ctx.strokeStyle = '#525d6b';
+          ctx.lineWidth = Math.max(1, 1.5 / transformY);
+          for (let cy = floorY - baseH - collarStep * 0.4; cy > topY; cy -= collarStep) {
+            const ch = Math.max(3, spriteSize * 0.06);
+            ctx.fillRect(screenX - baseW * 0.44, cy, baseW * 0.88, ch);
+            ctx.strokeRect(screenX - baseW * 0.44, cy, baseW * 0.88, ch);
+          }
+
+          // Heavy concrete/steel floor junction housing
+          ctx.fillStyle = '#20262e';
+          ctx.fillRect(screenX - baseW * 0.5, floorY - baseH, baseW, baseH);
+          ctx.strokeStyle = '#4e5866';
+          ctx.lineWidth = Math.max(1, 2 / transformY);
+          ctx.strokeRect(screenX - baseW * 0.5, floorY - baseH, baseW, baseH);
+
+          // Tiny amber/crimson diagnostic slit on junction box
+          const blink = Math.sin(t * 2.4 + item.x) > -0.2 ? 0.9 : 0.25;
+          ctx.fillStyle = `rgba(214, 58, 52, ${(blink * distFade).toFixed(2)})`;
+          ctx.fillRect(screenX - baseW * 0.14, floorY - baseH * 0.62, baseW * 0.28, Math.max(2, baseH * 0.08));
+        } else if (item.sceneryKind === 'SIGNAL_PYLON') {
+          // Brutalist concrete & steel survey pylon with slow-pulsing crimson aviation beacon
+          const baseW = spriteSize * 0.34;
+          const postW = spriteSize * 0.12;
+          const pyH = spriteSize * 2.35;
+          const topY = floorY - pyH;
+
+          // Concrete stepped plinth
+          ctx.fillStyle = '#252b33';
+          ctx.fillRect(screenX - baseW * 0.5, floorY - spriteSize * 0.28, baseW, spriteSize * 0.28);
+          ctx.strokeStyle = '#525c68';
+          ctx.lineWidth = Math.max(1, 1.6 / transformY);
+          ctx.strokeRect(screenX - baseW * 0.5, floorY - spriteSize * 0.28, baseW, spriteSize * 0.28);
+
+          // Tapered steel lattice mast
+          const mGrad = ctx.createLinearGradient(screenX - postW, topY, screenX + postW, topY);
+          mGrad.addColorStop(0, '#161b21');
+          mGrad.addColorStop(0.4, '#5a6472');
+          mGrad.addColorStop(1, '#12161b');
+          ctx.fillStyle = mGrad;
+          ctx.beginPath();
+          ctx.moveTo(screenX - postW * 0.85, floorY - spriteSize * 0.28);
+          ctx.lineTo(screenX - postW * 0.32, topY);
+          ctx.lineTo(screenX + postW * 0.32, topY);
+          ctx.lineTo(screenX + postW * 0.85, floorY - spriteSize * 0.28);
+          ctx.closePath();
+          ctx.fill();
+
+          // Cross-arm sensor bar
+          const armW = spriteSize * 0.42;
+          const armY = topY + pyH * 0.16;
+          ctx.fillStyle = '#2b323b';
+          ctx.fillRect(screenX - armW * 0.5, armY, armW, Math.max(2, spriteSize * 0.035));
+
+          // Slow-pulsing crimson beacon at crown (visible deep into the fog)
+          const pulse = 0.4 + 0.6 * Math.pow(0.5 + 0.5 * Math.sin(t * 1.9 + item.x * 1.3 + item.y * 0.7), 2);
+          const haloR = Math.max(8, spriteSize * 0.34);
+          const bHalo = ctx.createRadialGradient(screenX, topY, 1, screenX, topY, haloR);
+          bHalo.addColorStop(0, `rgba(255, 72, 68, ${(0.9 * pulse).toFixed(2)})`);
+          bHalo.addColorStop(0.35, `rgba(195, 34, 38, ${(0.36 * pulse).toFixed(2)})`);
+          bHalo.addColorStop(1, 'rgba(180, 24, 28, 0)');
+          ctx.fillStyle = bHalo;
+          ctx.beginPath();
+          ctx.arc(screenX, topY, haloR, 0, Math.PI * 2);
+          ctx.fill();
+
+          const coreR = Math.max(2, spriteSize * 0.04);
+          ctx.fillStyle = pulse > 0.7 ? '#ffd2ce' : '#dc2626';
+          ctx.beginPath();
+          ctx.arc(screenX, topY, coreR, 0, Math.PI * 2);
+          ctx.fill();
         } else {
           // Carved Fluted Stone Pillar with stepped plinth, metallic binding ring & Gothic capital
           const pw = spriteSize * 0.30;
@@ -2839,6 +3236,84 @@ export function renderDungeonFrame({
           ctx.fillRect(ex - esz * 0.5, ey - esz * 0.5, esz, esz);
         }
       }
+      ctx.restore();
+    } else if (item.kind === 'EXIT' && theme.megastructure) {
+      // Heavy brutalist steel service bulkhead replacing the medieval rune archway
+      const doorW = spriteSize * 0.88;
+      const doorH = spriteSize * 1.18;
+      const dx = screenX - doorW * 0.5;
+      const dy = floorY - doorH;
+
+      ctx.save();
+      // Cold concrete spill light on the deck ahead of bulkhead
+      const spill = ctx.createRadialGradient(screenX, floorY, 2, screenX, floorY, doorW * 0.95);
+      spill.addColorStop(0, `rgba(156, 184, 214, ${(0.32 * distFade).toFixed(2)})`);
+      spill.addColorStop(1, 'rgba(156, 184, 214, 0)');
+      ctx.fillStyle = spill;
+      ctx.beginPath();
+      ctx.ellipse(screenX, floorY, doorW * 0.95, Math.max(4, doorW * 0.18), 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Massive poured concrete bulkhead housing
+      ctx.fillStyle = '#1c2128';
+      ctx.fillRect(dx - doorW * 0.14, dy - doorH * 0.08, doorW * 1.28, doorH * 1.08);
+      ctx.strokeStyle = '#4f5a67';
+      ctx.lineWidth = Math.max(1.5, 3 / transformY);
+      ctx.strokeRect(dx - doorW * 0.14, dy - doorH * 0.08, doorW * 1.28, doorH * 1.08);
+
+      // Recessed blast-door frame
+      const inW = doorW * 0.76;
+      const inH = doorH * 0.84;
+      const ix = screenX - inW * 0.5;
+      const iy = floorY - inH;
+      ctx.fillStyle = '#0c0f13';
+      ctx.fillRect(ix, iy, inW, inH);
+
+      // Twin armored steel leaves slightly parted with cold light bleeding through the seam
+      const leafGap = Math.max(2, inW * 0.045);
+      const leafW = (inW - leafGap) * 0.5;
+      const leafGradL = ctx.createLinearGradient(ix, iy, ix + leafW, iy);
+      leafGradL.addColorStop(0, '#222831');
+      leafGradL.addColorStop(0.85, '#323a46');
+      leafGradL.addColorStop(1, '#151a20');
+      ctx.fillStyle = leafGradL;
+      ctx.fillRect(ix, iy, leafW, inH);
+      ctx.fillRect(ix + leafW + leafGap, iy, leafW, inH);
+
+      // Cross-bracing ribs on blast doors
+      ctx.strokeStyle = 'rgba(104, 118, 136, 0.45)';
+      ctx.lineWidth = Math.max(1, 2 / transformY);
+      ctx.strokeRect(ix + leafW * 0.12, iy + inH * 0.1, leafW * 0.76, inH * 0.36);
+      ctx.strokeRect(ix + leafW * 0.12, iy + inH * 0.54, leafW * 0.76, inH * 0.36);
+      ctx.strokeRect(ix + leafW + leafGap + leafW * 0.12, iy + inH * 0.1, leafW * 0.76, inH * 0.36);
+      ctx.strokeRect(ix + leafW + leafGap + leafW * 0.12, iy + inH * 0.54, leafW * 0.76, inH * 0.36);
+
+      // Cold light bleed down the center seam
+      const seamGlow = ctx.createLinearGradient(screenX - leafGap * 2, iy, screenX + leafGap * 2, iy);
+      seamGlow.addColorStop(0, 'rgba(180, 206, 232, 0)');
+      seamGlow.addColorStop(0.5, `rgba(218, 234, 248, ${(0.82 * distFade).toFixed(2)})`);
+      seamGlow.addColorStop(1, 'rgba(180, 206, 232, 0)');
+      ctx.fillStyle = seamGlow;
+      ctx.fillRect(screenX - leafGap * 2, iy, leafGap * 4, inH);
+
+      // Cold buzzing overhead fluorescent lintel bar
+      const fluo = 0.86 + 0.14 * Math.sin(t * 31.0);
+      const barW = inW * 0.62;
+      const barH = Math.max(2.5, doorH * 0.032);
+      const barY = iy - doorH * 0.085;
+      ctx.fillStyle = `rgba(208, 228, 246, ${(fluo * distFade).toFixed(2)})`;
+      ctx.fillRect(screenX - barW * 0.5, barY, barW, barH);
+
+      // Red interlock status beacon on upper right lintel
+      const ledOn = Math.sin(t * 3.1) > -0.15;
+      ctx.fillStyle = ledOn ? '#ef4444' : '#450a0a';
+      ctx.beginPath();
+      ctx.arc(ix + inW * 0.92, barY + barH * 0.5, Math.max(2, doorW * 0.028), 0, Math.PI * 2);
+      ctx.fill();
+
+      // Worn threshold steel sill plate
+      ctx.fillStyle = '#2a313a';
+      ctx.fillRect(dx - doorW * 0.18, floorY - Math.max(3, doorH * 0.035), doorW * 1.36, Math.max(3, doorH * 0.035));
       ctx.restore();
     } else if (item.kind === 'EXIT') {
       const archW = spriteSize * 0.70;
@@ -3044,11 +3519,13 @@ export function renderDungeonFrame({
 
       const pulse = 0.55 + 0.45 * Math.sin(t * 2.4 + p.phase);
       ctx.fillStyle =
-        theme.biome === 'FOREST'
-          ? `rgba(110, 231, 183, ${(p.alpha * pulse * 0.72).toFixed(2)})`
-          : theme.biome === 'FLESH'
-            ? `rgba(251, 113, 133, ${(p.alpha * pulse * 0.65).toFixed(2)})`
-            : `rgba(${theme.flameRgb}, ${(p.alpha * pulse * 0.55).toFixed(2)})`;
+        theme.megastructure
+          ? `rgba(164, 178, 196, ${(p.alpha * pulse * 0.38).toFixed(2)})`
+          : theme.biome === 'FOREST'
+            ? `rgba(110, 231, 183, ${(p.alpha * pulse * 0.72).toFixed(2)})`
+            : theme.biome === 'FLESH'
+              ? `rgba(251, 113, 133, ${(p.alpha * pulse * 0.65).toFixed(2)})`
+              : `rgba(${theme.flameRgb}, ${(p.alpha * pulse * 0.55).toFixed(2)})`;
       ctx.fillRect(p.x, p.y, p.size, p.size);
     }
   }
@@ -3058,9 +3535,88 @@ export function renderDungeonFrame({
   ctx.restore();
 
   // ==========================================================================
-  // PASS 4B: DIEGETIC FOREGROUND WROUGHT-IRON RELIQUARY LANTERN
+  // PASS 4B: DIEGETIC FOREGROUND LANTERN / INDUSTRIAL CAGE WORK-LAMP
   // ==========================================================================
-  {
+  if (theme.megastructure) {
+    const baseX =
+      (cam.isTouch ? 955 : 1105) +
+      state.lanternLagX * 0.75 +
+      Math.sin(state.swayPhase * 0.85) * 3.2;
+    const baseY = 682 + state.lanternLagY * 0.75 + Math.abs(Math.cos(state.swayPhase * 0.85)) * 4.2;
+    const tilt = state.lanternLagX * 0.0032;
+    const hum = 0.96 + 0.04 * Math.sin(t * 29.0);
+
+    ctx.save();
+    ctx.translate(baseX, baseY);
+    ctx.rotate(tilt);
+
+    // Faint cold halogen aura (deliberately undersized against the megastructure)
+    const bloom = ctx.createRadialGradient(0, -28, 4, 0, -28, 108 * hum);
+    bloom.addColorStop(0, 'rgba(176, 206, 236, 0.22)');
+    bloom.addColorStop(0.5, 'rgba(116, 148, 182, 0.06)');
+    bloom.addColorStop(1, 'rgba(116, 148, 182, 0)');
+    ctx.fillStyle = bloom;
+    ctx.beginPath();
+    ctx.arc(0, -28, 108 * hum, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Rubberized grip handle & heavy cast aluminum head
+    ctx.fillStyle = '#15191f';
+    ctx.fillRect(-16, -2, 32, 48);
+    ctx.strokeStyle = '#38414d';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(-16, -2, 32, 48);
+
+    // Steel top cap & carry bail
+    ctx.strokeStyle = '#3d4754';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, -64, 14, Math.PI, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.fillStyle = '#1c222a';
+    ctx.fillRect(-26, -64, 52, 12);
+    ctx.strokeStyle = '#4c5766';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(-26, -64, 52, 12);
+
+    // Cold frosted industrial glass bulb & emitter core
+    const lens = ctx.createRadialGradient(0, -30, 2, 0, -30, 30);
+    lens.addColorStop(0, `rgba(232, 244, 255, ${(0.95 * hum).toFixed(2)})`);
+    lens.addColorStop(0.42, `rgba(138, 174, 208, ${(0.62 * hum).toFixed(2)})`);
+    lens.addColorStop(1, 'rgba(18, 24, 32, 0.94)');
+    ctx.fillStyle = lens;
+    ctx.fillRect(-20, -52, 40, 48);
+
+    // Protective industrial wire guard cage
+    ctx.strokeStyle = '#12161c';
+    ctx.lineWidth = 2.6;
+    ctx.strokeRect(-21, -52, 42, 48);
+    ctx.beginPath();
+    ctx.moveTo(-7, -52);
+    ctx.lineTo(-7, -4);
+    ctx.moveTo(7, -52);
+    ctx.lineTo(7, -4);
+    ctx.moveTo(-21, -36);
+    ctx.lineTo(21, -36);
+    ctx.moveTo(-21, -20);
+    ctx.lineTo(21, -20);
+    ctx.stroke();
+
+    // Collar housing + blinking red battery/power indicator LED
+    ctx.fillStyle = '#202630';
+    ctx.fillRect(-24, -6, 48, 16);
+    ctx.strokeStyle = '#4c5766';
+    ctx.lineWidth = 1.4;
+    ctx.strokeRect(-24, -6, 48, 16);
+
+    ctx.fillStyle = Math.sin(t * 2.2) > -0.6 ? '#ef4444' : '#450a0a';
+    ctx.beginPath();
+    ctx.arc(14, 2, 2.4, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  } else {
     const baseX =
       (cam.isTouch ? 945 : 1090) +
       state.lanternLagX +

@@ -26,7 +26,15 @@ export interface DungeonShrine {
 export interface DungeonSceneryProp {
   x: number;
   y: number;
-  kind: 'HEADSTONE' | 'DEAD_TREE' | 'SARCOPHAGUS' | 'PILLAR' | 'BONE_SPIRE';
+  kind:
+    | 'HEADSTONE'
+    | 'DEAD_TREE'
+    | 'SARCOPHAGUS'
+    | 'PILLAR'
+    | 'BONE_SPIRE'
+    | 'MEGA_CHAIN'
+    | 'CONDUIT_STACK'
+    | 'SIGNAL_PYLON';
 }
 
 export interface DungeonLayout {
@@ -70,16 +78,16 @@ export const SANDBOX_DUNGEON: DungeonLayout = (() => {
   };
   // Colossal brutalist piers scattered across a boundaryless toroidal floor
   stampBlock(4, 4, 4, 4);     // NW monolith
-  stampBlock(19, 3, 3, 5);    // NE slab pylon
-  stampBlock(24, 17, 5, 3);   // E buttress
+  stampBlock(19, 3, 3, 6);    // NE sheer bulkhead slab
+  stampBlock(24, 17, 5, 3);   // E buttress wall
   stampBlock(6, 20, 4, 4);    // SW monolith
-  stampBlock(13, 12, 2, 2);   // Mid-field foreground scale shaft
+  stampBlock(12, 13, 2, 2);   // Mid-field foreground scale shaft
   stampBlock(26, 27, 3, 3);   // SE distant pier
 
   return {
     id: 'sandbox',
-    title: 'Sector 00 · Megastructure',
-    subtitle: 'Unmapped Toroidal Expanse · Scale & LOS Lab',
+    title: 'Sector 00 · Sub-Structure',
+    subtitle: 'Unmapped Toroidal Expanse · Depth Unknown',
     mode: 'SANDBOX',
     biome: 'CRYPT',
     act: 1,
@@ -87,11 +95,29 @@ export const SANDBOX_DUNGEON: DungeonLayout = (() => {
     wrapAround: true,
     megastructure: true,
     start: { x: 16, y: 26, dir: 0 },
-    exit: { x: 1, y: 1, label: 'EXIT EXPANSE' },
+    exit: { x: 16, y: 8, label: 'SERVICE BULKHEAD 00-A' },
     inscriptions: [],
     entitySlots: [],
     shrines: [],
-    scenery: [],
+    scenery: [
+      // Tension chains dropping straight out of the upper mist
+      { x: 15, y: 17, kind: 'MEGA_CHAIN' },
+      { x: 20, y: 22, kind: 'MEGA_CHAIN' },
+      { x: 10, y: 17, kind: 'MEGA_CHAIN' },
+      { x: 18, y: 11, kind: 'MEGA_CHAIN' },
+      { x: 3, y: 12, kind: 'MEGA_CHAIN' },
+      { x: 27, y: 9, kind: 'MEGA_CHAIN' },
+      // Multi-story industrial conduit manifolds hugging monolith bases
+      { x: 14, y: 14, kind: 'CONDUIT_STACK' },
+      { x: 18, y: 6, kind: 'CONDUIT_STACK' },
+      { x: 10, y: 22, kind: 'CONDUIT_STACK' },
+      { x: 23, y: 18, kind: 'CONDUIT_STACK' },
+      // Survey pylons with slow-pulsing crimson sector beacons
+      { x: 17, y: 20, kind: 'SIGNAL_PYLON' },
+      { x: 11, y: 9, kind: 'SIGNAL_PYLON' },
+      { x: 22, y: 14, kind: 'SIGNAL_PYLON' },
+      { x: 5, y: 16, kind: 'SIGNAL_PYLON' },
+    ],
   };
 })();
 
