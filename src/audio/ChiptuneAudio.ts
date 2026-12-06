@@ -29,6 +29,9 @@ export interface ChiptuneAudioType {
   playBell: (freq: number, bus: AudioNode, duration?: number, gainLevel?: number, when?: number) => void;
   playFleshGroan: (startFreq: number, endFreq: number, bus: AudioNode, duration?: number, gainLevel?: number, when?: number) => void;
   playFlute: (freq: number, bus: AudioNode, duration?: number, gainLevel?: number, when?: number) => void;
+  playConcreteStep?: (pitchRatio?: number) => void;
+  playStructuralShift?: (pan?: number, intensity?: number) => void;
+  playBulkheadClunk?: () => void;
   playAmbient: (fadeTime?: number) => void;
   playCabin: (fadeTime?: number) => void;
   playParlor: (fadeTime?: number) => void;
@@ -336,6 +339,161 @@ export const ChiptuneAudio: any = {
     gain.connect(dest);
     osc.start(now);
     osc.stop(now + 0.044);
+  },
+
+  playConcreteStep(pitchRatio = 1) {
+    if (this.sfxVolume <= 0.001) return;
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const dest = this.sfxBus || this.ctx.destination;
+    const now = this.ctx.currentTime;
+    const pitch = Math.max(0.75, Math.min(1.25, pitchRatio));
+
+    // Heavy boot heel thud on poured concrete
+    const osc = this.ctx.createOscillator();
+    const lpf = this.ctx.createBiquadFilter();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(102 * pitch, now);
+    osc.frequency.exponentialRampToValueAtTime(38 * pitch, now + 0.065);
+    lpf.type = 'lowpass';
+    lpf.frequency.setValueAtTime(260, now);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(0.24, now + 0.005);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.085);
+    osc.connect(lpf);
+    lpf.connect(gain);
+    gain.connect(dest);
+    osc.start(now);
+    osc.stop(now + 0.095);
+
+    // Grit scuff + distant cavernous slapback echo
+    const bufLen = Math.max(1, Math.floor(this.ctx.sampleRate * 0.055));
+    const nBuf = this.ctx.createBuffer(1, bufLen, this.ctx.sampleRate);
+    const data = nBuf.getChannelData(0);
+    for (let i = 0; i < bufLen; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufLen * 0.35));
+    }
+
+    const playScuff = (startTime: number, level: number, cutoff: number) => {
+      if (!this.ctx) return;
+      const src = this.ctx.createBufferSource();
+      src.buffer = nBuf;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(cutoff * pitch, startTime);
+      bp.Q.setValueAtTime(1.4, startTime);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(level, startTime);
+      g.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.055);
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(dest);
+      src.start(startTime);
+    };
+
+    playScuff(now, 0.13, 860);
+    playScuff(now + 0.115, 0.045, 520);
+  },
+
+  playStructuralShift(pan = 0, intensity = 1) {
+    if (this.sfxVolume <= 0.001) return;
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const baseDest = this.sfxBus || this.ctx.destination;
+    const dest = this.createPanNode(baseDest, pan);
+    const now = this.ctx.currentTime;
+    const dur = 2.6;
+    const vol = Math.min(1.4, Math.max(0.25, intensity));
+
+    // Distant sub-bass monolith settling groan (detuned low oscillators through tight LPF)
+    const lpf = this.ctx.createBiquadFilter();
+    lpf.type = 'lowpass';
+    lpf.frequency.setValueAtTime(165, now);
+    lpf.frequency.exponentialRampToValueAtTime(68, now + dur);
+    lpf.Q.setValueAtTime(3.2, now);
+
+    const master = this.ctx.createGain();
+    master.gain.setValueAtTime(0.0001, now);
+    master.gain.linearRampToValueAtTime(0.19 * vol, now + 0.42);
+    master.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+    lpf.connect(master);
+    master.connect(dest);
+
+    const freqs: Array<[number, number, OscillatorType]> = [
+      [54, 33, 'sawtooth'],
+      [81.5, 49, 'triangle'],
+    ];
+    for (const [f0, f1, type] of freqs) {
+      const o = this.ctx.createOscillator();
+      o.type = type;
+      o.frequency.setValueAtTime(f0, now);
+      o.frequency.exponentialRampToValueAtTime(f1, now + dur);
+      o.connect(lpf);
+      o.start(now);
+      o.stop(now + dur + 0.05);
+    }
+
+    // Muffled concrete-on-concrete drag rumble
+    const bufLen = Math.max(1, Math.floor(this.ctx.sampleRate * 1.4));
+    const nBuf = this.ctx.createBuffer(1, bufLen, this.ctx.sampleRate);
+    const ch = nBuf.getChannelData(0);
+    for (let i = 0; i < bufLen; i++) {
+      ch[i] = Math.random() * 2 - 1;
+    }
+    const nSrc = this.ctx.createBufferSource();
+    nSrc.buffer = nBuf;
+    const nFilt = this.ctx.createBiquadFilter();
+    nFilt.type = 'bandpass';
+    nFilt.frequency.setValueAtTime(140, now);
+    nFilt.Q.setValueAtTime(2.2, now);
+    const nGain = this.ctx.createGain();
+    nGain.gain.setValueAtTime(0.0001, now);
+    nGain.gain.linearRampToValueAtTime(0.11 * vol, now + 0.35);
+    nGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.38);
+    nSrc.connect(nFilt);
+    nFilt.connect(nGain);
+    nGain.connect(dest);
+    nSrc.start(now);
+  },
+
+  playBulkheadClunk() {
+    if (this.sfxVolume <= 0.001) return;
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const dest = this.sfxBus || this.ctx.destination;
+    const now = this.ctx.currentTime;
+
+    // Heavy steel door latch drop
+    const punch = this.ctx.createOscillator();
+    const pGain = this.ctx.createGain();
+    punch.type = 'triangle';
+    punch.frequency.setValueAtTime(138, now);
+    punch.frequency.exponentialRampToValueAtTime(34, now + 0.24);
+    pGain.gain.setValueAtTime(0.0001, now);
+    pGain.gain.linearRampToValueAtTime(0.32, now + 0.008);
+    pGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.28);
+    punch.connect(pGain);
+    pGain.connect(dest);
+    punch.start(now);
+    punch.stop(now + 0.3);
+
+    // Hollow industrial clang
+    const clang = this.ctx.createOscillator();
+    const cFilt = this.ctx.createBiquadFilter();
+    const cGain = this.ctx.createGain();
+    clang.type = 'square';
+    clang.frequency.setValueAtTime(295, now + 0.02);
+    clang.frequency.exponentialRampToValueAtTime(182, now + 0.38);
+    cFilt.type = 'bandpass';
+    cFilt.frequency.setValueAtTime(460, now + 0.02);
+    cFilt.Q.setValueAtTime(4.5, now + 0.02);
+    cGain.gain.setValueAtTime(0.0001, now + 0.02);
+    cGain.gain.linearRampToValueAtTime(0.16, now + 0.028);
+    cGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.42);
+    clang.connect(cFilt);
+    cFilt.connect(cGain);
+    cGain.connect(dest);
+    clang.start(now + 0.02);
+    clang.stop(now + 0.45);
   },
 
   createPanNode(dest: AudioNode, pan = 0): AudioNode {

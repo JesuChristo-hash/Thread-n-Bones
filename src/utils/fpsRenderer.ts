@@ -15,6 +15,7 @@ export interface FpsBiomeTheme {
   openSky: boolean;
   wrapAround?: boolean;
   megastructure?: boolean;
+  megaFogDensity?: number;
   voidColor: string;
   wallRgb: [number, number, number];
   sideRgb: [number, number, number];
@@ -2256,7 +2257,7 @@ export function renderDungeonFrame({
     fogG = 28;
     fogB = 34;
     baseAmbient = 0.21;
-    fogDensity = 0.105;
+    fogDensity = theme.megaFogDensity ?? 0.105;
   } else if (theme.isBossSanctum) {
     const [tr, tg, tb] = parseHexRgb(theme.trimHex);
     lanR = 0.82 + (tr / 255) * 0.32;
@@ -2285,7 +2286,7 @@ export function renderDungeonFrame({
   const rayDirY1 = dirY + planeY;
   const invBufW = 1 / BUF_W;
   if (theme.megastructure) {
-    fogDensity = 0.105;
+    fogDensity = theme.megaFogDensity ?? 0.105;
   }
 
   if (theme.openSky && theme.megastructure) {
@@ -3321,7 +3322,7 @@ export function renderDungeonFrame({
         } else if (item.sceneryKind === 'MEGA_CHAIN') {
           const bank = getMegaPixelSprites();
           const snap = (v: number) => Math.round(v / stripW) * stripW;
-          const fogT = Math.min(1, 1 - 1 / (1 + transformY * 0.105));
+          const fogT = Math.min(1, 1 - 1 / (1 + transformY * (theme.megaFogDensity ?? 0.105)));
           const baseTier = fogT < 0.25 ? 0 : fogT < 0.52 ? 1 : fogT < 0.76 ? 2 : 3;
 
           ctx.globalAlpha = 1;
@@ -3348,7 +3349,7 @@ export function renderDungeonFrame({
         } else if (item.sceneryKind === 'CONDUIT_STACK') {
           const bank = getMegaPixelSprites();
           const snap = (v: number) => Math.round(v / stripW) * stripW;
-          const fogT = Math.min(1, 1 - 1 / (1 + transformY * 0.105));
+          const fogT = Math.min(1, 1 - 1 / (1 + transformY * (theme.megaFogDensity ?? 0.105)));
           const baseTier = fogT < 0.25 ? 0 : fogT < 0.52 ? 1 : fogT < 0.76 ? 2 : 3;
 
           ctx.globalAlpha = 1;
@@ -3373,7 +3374,7 @@ export function renderDungeonFrame({
         } else if (item.sceneryKind === 'SIGNAL_PYLON') {
           const bank = getMegaPixelSprites();
           const snap = (v: number) => Math.round(v / stripW) * stripW;
-          const fogT = Math.min(1, 1 - 1 / (1 + transformY * 0.105));
+          const fogT = Math.min(1, 1 - 1 / (1 + transformY * (theme.megaFogDensity ?? 0.105)));
           const tier = fogT < 0.25 ? 0 : fogT < 0.52 ? 1 : fogT < 0.76 ? 2 : 3;
           const lit = Math.sin(t * 2.1 + item.x * 1.3 + item.y * 0.7) > -0.15;
           const spr = lit ? bank.pylonOn[tier] : bank.pylonOff[tier];
@@ -3525,7 +3526,7 @@ export function renderDungeonFrame({
     } else if (item.kind === 'EXIT' && theme.megastructure) {
       const bank = getMegaPixelSprites();
       const snap = (v: number) => Math.round(v / stripW) * stripW;
-      const fogT = Math.min(1, 1 - 1 / (1 + transformY * 0.105));
+      const fogT = Math.min(1, 1 - 1 / (1 + transformY * (theme.megaFogDensity ?? 0.105)));
       const tier = fogT < 0.25 ? 0 : fogT < 0.52 ? 1 : fogT < 0.76 ? 2 : 3;
       const ledOn = Math.sin(t * 3.1) > -0.15;
       const spr = ledOn ? bank.bulkheadA[tier] : bank.bulkheadB[tier];

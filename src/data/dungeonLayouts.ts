@@ -54,6 +54,8 @@ export interface DungeonLayout {
   scenery: DungeonSceneryProp[];
   wrapAround?: boolean;
   megastructure?: boolean;
+  megaDepth?: number;
+  shiftZones?: Array<{ x: number; y: number; w: number; h: number; active: boolean }>;
 }
 
 export function getBiomeForAct(act: number): DungeonBiome {
@@ -66,8 +68,11 @@ export function getBiomeForAct(act: number): DungeonBiome {
 // Default 16x16 Multi-Room Subterranean Reliquary (Sandbox)
 // Features a 3x3 entry vestibule, a 6x5 pillared grand hall, 2-wide stone galleries,
 // western brazier chapel, eastern sarcophagus gallery, a 1-wide hidden bypass, and a 3x3 Exit Sanctum.
-export const SANDBOX_DUNGEON: DungeonLayout = (() => {
+export const MEGASTRUCTURE_SECTOR_COUNT = 3;
+
+export function getMegastructureSector(depth = 0): DungeonLayout {
   const S = 32;
+  const clamped = Math.max(0, Math.min(MEGASTRUCTURE_SECTOR_COUNT - 1, depth | 0));
   const grid: number[][] = Array.from({ length: S }, () => Array(S).fill(0));
   const stampBlock = (x0: number, y0: number, w: number, h: number) => {
     for (let y = y0; y < y0 + h; y++) {
@@ -76,50 +81,199 @@ export const SANDBOX_DUNGEON: DungeonLayout = (() => {
       }
     }
   };
-  // Colossal brutalist piers scattered across a boundaryless toroidal floor
-  stampBlock(4, 4, 4, 4);     // NW monolith
-  stampBlock(19, 3, 3, 6);    // NE sheer bulkhead slab
-  stampBlock(24, 17, 5, 3);   // E buttress wall
-  stampBlock(6, 20, 4, 4);    // SW monolith
-  stampBlock(12, 13, 2, 2);   // Mid-field foreground scale shaft
-  stampBlock(26, 27, 3, 3);   // SE distant pier
+
+  if (clamped === 0) {
+    // SECTOR 00 · SUB-STRUCTURE — Vast concrete footing directly below the tabletop
+    stampBlock(4, 4, 4, 4);     // NW monolith
+    stampBlock(19, 3, 3, 6);    // NE sheer bulkhead slab
+    stampBlock(24, 17, 5, 3);   // E buttress wall
+    stampBlock(6, 20, 4, 4);    // SW monolith
+    stampBlock(12, 13, 2, 2);   // Foreground scale shaft
+    stampBlock(26, 27, 3, 3);   // SE distant pier
+
+    const shiftZones = [
+      { x: 11, y: 21, w: 2, h: 3, active: true },
+      { x: 20, y: 12, w: 3, h: 2, active: true },
+      { x: 1, y: 14, w: 2, h: 4, active: true },
+      { x: 14, y: 2, w: 3, h: 2, active: false },
+      { x: 22, y: 24, w: 2, h: 3, active: false },
+      { x: 8, y: 9, w: 2, h: 3, active: false },
+    ];
+    for (const z of shiftZones) {
+      if (z.active) stampBlock(z.x, z.y, z.w, z.h);
+    }
+
+    return {
+      id: 'megastructure-00',
+      title: 'Sector 00 · Sub-Structure',
+      subtitle: 'Elevation -01 · Beneath the Board',
+      mode: 'SANDBOX',
+      biome: 'CRYPT',
+      act: 1,
+      grid,
+      wrapAround: true,
+      megastructure: true,
+      megaDepth: 0,
+      shiftZones,
+      start: { x: 16, y: 26, dir: 0 },
+      exit: { x: 16, y: 8, label: 'SERVICE BULKHEAD 00-A' },
+      inscriptions: [
+        { x: 16, y: 23, text: 'The floorboards stopped six stories up. Someone poured concrete over the rest.' },
+        { x: 16, y: 18, text: 'You were supposed to keep looking down at the cards.' },
+        { x: 19, y: 21, text: 'These chains hold the table level. Do not ask what holds the chains.' },
+        { x: 14, y: 15, text: 'The compass still points north. It just forgets where north is.' },
+        { x: 16, y: 10, text: 'The seal upstairs was never meant to keep you out. It was meant to keep you busy.' },
+      ],
+      entitySlots: [],
+      shrines: [],
+      scenery: [
+        { x: 15, y: 17, kind: 'MEGA_CHAIN' },
+        { x: 20, y: 22, kind: 'MEGA_CHAIN' },
+        { x: 10, y: 17, kind: 'MEGA_CHAIN' },
+        { x: 18, y: 11, kind: 'MEGA_CHAIN' },
+        { x: 3, y: 12, kind: 'MEGA_CHAIN' },
+        { x: 27, y: 9, kind: 'MEGA_CHAIN' },
+        { x: 14, y: 14, kind: 'CONDUIT_STACK' },
+        { x: 18, y: 6, kind: 'CONDUIT_STACK' },
+        { x: 10, y: 22, kind: 'CONDUIT_STACK' },
+        { x: 23, y: 18, kind: 'CONDUIT_STACK' },
+        { x: 17, y: 20, kind: 'SIGNAL_PYLON' },
+        { x: 11, y: 9, kind: 'SIGNAL_PYLON' },
+        { x: 22, y: 14, kind: 'SIGNAL_PYLON' },
+        { x: 5, y: 16, kind: 'SIGNAL_PYLON' },
+      ],
+    };
+  }
+
+  if (clamped === 1) {
+    // SECTOR 01 · LOAD-BEARING TRENCH — Tighter canyon slabs & aggressive blind-spot shifts
+    stampBlock(9, 18, 4, 7);    // West canyon wall
+    stampBlock(19, 17, 4, 8);   // East canyon wall
+    stampBlock(3, 5, 5, 4);     // NW heavy core
+    stampBlock(23, 5, 5, 4);    // NE heavy core
+    stampBlock(12, 3, 3, 4);    // North baffle
+    stampBlock(2, 24, 4, 5);    // SW stabilizer
+    stampBlock(26, 24, 4, 5);   // SE stabilizer
+
+    const shiftZones = [
+      { x: 14, y: 15, w: 4, h: 2, active: true },
+      { x: 6, y: 12, w: 3, h: 3, active: true },
+      { x: 22, y: 12, w: 3, h: 3, active: true },
+      { x: 15, y: 21, w: 2, h: 3, active: false },
+      { x: 18, y: 9, w: 3, h: 2, active: false },
+      { x: 10, y: 9, w: 2, h: 3, active: false },
+      { x: 14, y: 27, w: 4, h: 2, active: false },
+    ];
+    for (const z of shiftZones) {
+      if (z.active) stampBlock(z.x, z.y, z.w, z.h);
+    }
+
+    return {
+      id: 'megastructure-01',
+      title: 'Sector 01 · Load-Bearing Trench',
+      subtitle: 'Elevation -02 · Unmapped Structural Core',
+      mode: 'SANDBOX',
+      biome: 'CRYPT',
+      act: 1,
+      grid,
+      wrapAround: true,
+      megastructure: true,
+      megaDepth: 1,
+      shiftZones,
+      start: { x: 16, y: 26, dir: 0 },
+      exit: { x: 16, y: 7, label: 'SERVICE BULKHEAD 01-B' },
+      inscriptions: [
+        { x: 16, y: 23, text: 'The Zealot, the Weaver, the Begotten—caretakers with masks stapled to them.' },
+        { x: 16, y: 19, text: 'Every run you finish drops the counterweight another inch.' },
+        { x: 13, y: 13, text: 'Something settled behind you. Do not check the map. It is not drawing this floor.' },
+        { x: 19, y: 13, text: 'The walls here do not stay where you left them.' },
+        { x: 16, y: 9, text: 'The air past Bulkhead 01-B smells like wet paper and bone ash.' },
+      ],
+      entitySlots: [],
+      shrines: [],
+      scenery: [
+        { x: 14, y: 22, kind: 'CONDUIT_STACK' },
+        { x: 18, y: 22, kind: 'CONDUIT_STACK' },
+        { x: 13, y: 18, kind: 'CONDUIT_STACK' },
+        { x: 18, y: 18, kind: 'CONDUIT_STACK' },
+        { x: 15, y: 11, kind: 'MEGA_CHAIN' },
+        { x: 17, y: 11, kind: 'MEGA_CHAIN' },
+        { x: 11, y: 14, kind: 'MEGA_CHAIN' },
+        { x: 21, y: 14, kind: 'MEGA_CHAIN' },
+        { x: 8, y: 6, kind: 'MEGA_CHAIN' },
+        { x: 22, y: 6, kind: 'MEGA_CHAIN' },
+        { x: 16, y: 20, kind: 'SIGNAL_PYLON' },
+        { x: 12, y: 11, kind: 'SIGNAL_PYLON' },
+        { x: 20, y: 11, kind: 'SIGNAL_PYLON' },
+        { x: 16, y: 4, kind: 'SIGNAL_PYLON' },
+      ],
+    };
+  }
+
+  // SECTOR 02 · COUNTERWEIGHT ABYSS — Colossal ringed vault around Bulkhead 000
+  stampBlock(8, 8, 3, 5);
+  stampBlock(21, 8, 3, 5);
+  stampBlock(8, 19, 3, 5);
+  stampBlock(21, 19, 3, 5);
+  stampBlock(2, 13, 3, 6);
+  stampBlock(27, 13, 3, 6);
+  stampBlock(13, 2, 6, 3);
+
+  const shiftZones = [
+    { x: 12, y: 19, w: 2, h: 3, active: true },
+    { x: 18, y: 19, w: 2, h: 3, active: true },
+    { x: 14, y: 11, w: 4, h: 2, active: false },
+    { x: 6, y: 15, w: 2, h: 3, active: false },
+    { x: 24, y: 15, w: 2, h: 3, active: false },
+    { x: 14, y: 24, w: 4, h: 2, active: false },
+  ];
+  for (const z of shiftZones) {
+    if (z.active) stampBlock(z.x, z.y, z.w, z.h);
+  }
 
   return {
-    id: 'sandbox',
-    title: 'Sector 00 · Sub-Structure',
-    subtitle: 'Unmapped Toroidal Expanse · Depth Unknown',
+    id: 'megastructure-02',
+    title: 'Sector 02 · Counterweight Abyss',
+    subtitle: 'Elevation -03 · No Floor Plans Past This Depth',
     mode: 'SANDBOX',
     biome: 'CRYPT',
     act: 1,
     grid,
     wrapAround: true,
     megastructure: true,
-    start: { x: 16, y: 26, dir: 0 },
-    exit: { x: 16, y: 8, label: 'SERVICE BULKHEAD 00-A' },
-    inscriptions: [],
+    megaDepth: 2,
+    shiftZones,
+    start: { x: 16, y: 28, dir: 0 },
+    exit: { x: 16, y: 15, label: 'CONTAINMENT BULKHEAD 000' },
+    inscriptions: [
+      { x: 16, y: 25, text: 'Elevation -03. There are no floor plans past this depth.' },
+      { x: 16, y: 21, text: 'The deck was never a weapon. It was a metronome.' },
+      { x: 13, y: 16, text: 'It notices when the shuffling stops.' },
+      { x: 19, y: 16, text: 'It notices when the shuffling stops.' },
+      { x: 16, y: 18, text: 'If you open Bulkhead 000, the cabin upstairs will remember what you saw.' },
+    ],
     entitySlots: [],
     shrines: [],
     scenery: [
-      // Tension chains dropping straight out of the upper mist
-      { x: 15, y: 17, kind: 'MEGA_CHAIN' },
-      { x: 20, y: 22, kind: 'MEGA_CHAIN' },
-      { x: 10, y: 17, kind: 'MEGA_CHAIN' },
-      { x: 18, y: 11, kind: 'MEGA_CHAIN' },
-      { x: 3, y: 12, kind: 'MEGA_CHAIN' },
-      { x: 27, y: 9, kind: 'MEGA_CHAIN' },
-      // Multi-story industrial conduit manifolds hugging monolith bases
-      { x: 14, y: 14, kind: 'CONDUIT_STACK' },
-      { x: 18, y: 6, kind: 'CONDUIT_STACK' },
-      { x: 10, y: 22, kind: 'CONDUIT_STACK' },
-      { x: 23, y: 18, kind: 'CONDUIT_STACK' },
-      // Survey pylons with slow-pulsing crimson sector beacons
-      { x: 17, y: 20, kind: 'SIGNAL_PYLON' },
-      { x: 11, y: 9, kind: 'SIGNAL_PYLON' },
-      { x: 22, y: 14, kind: 'SIGNAL_PYLON' },
-      { x: 5, y: 16, kind: 'SIGNAL_PYLON' },
+      { x: 13, y: 13, kind: 'MEGA_CHAIN' },
+      { x: 19, y: 13, kind: 'MEGA_CHAIN' },
+      { x: 13, y: 17, kind: 'MEGA_CHAIN' },
+      { x: 19, y: 17, kind: 'MEGA_CHAIN' },
+      { x: 16, y: 10, kind: 'MEGA_CHAIN' },
+      { x: 16, y: 22, kind: 'MEGA_CHAIN' },
+      { x: 11, y: 11, kind: 'CONDUIT_STACK' },
+      { x: 20, y: 11, kind: 'CONDUIT_STACK' },
+      { x: 11, y: 20, kind: 'CONDUIT_STACK' },
+      { x: 20, y: 20, kind: 'CONDUIT_STACK' },
+      { x: 14, y: 15, kind: 'SIGNAL_PYLON' },
+      { x: 18, y: 15, kind: 'SIGNAL_PYLON' },
+      { x: 16, y: 12, kind: 'SIGNAL_PYLON' },
+      { x: 16, y: 26, kind: 'SIGNAL_PYLON' },
     ],
   };
-})();
+}
+
+export const SANDBOX_DUNGEON: DungeonLayout = getMegastructureSector(0);
 
 // Post-Boss Ceremonial Sanctums (2-3 tile wide promenades & open vaulted halls)
 const POST_BOSS_LAYOUTS: Record<'Zealot' | 'The Begotten' | 'The Weaver', DungeonLayout> = {

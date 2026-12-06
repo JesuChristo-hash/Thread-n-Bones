@@ -11,6 +11,8 @@ import type { CardDef } from '../data/gameData';
 import { ChiptuneAudio, playSound } from '../audio/ChiptuneAudio';
 import {
   SANDBOX_DUNGEON,
+  getMegastructureSector,
+  MEGASTRUCTURE_SECTOR_COUNT,
   getPostBossDungeon,
   generateProceduralDungeon,
   type DungeonBiome,
@@ -66,6 +68,7 @@ interface BiomeVisualConfig {
   openSky: boolean;
   wrapAround?: boolean;
   megastructure?: boolean;
+  megaFogDensity?: number;
   voidColor: string;
   wallRgb: [number, number, number];
   sideRgb: [number, number, number];
@@ -269,7 +272,33 @@ const MEGASTRUCTURE_CONFIG: BiomeVisualConfig = {
 
 function resolveBiomeConfig(layout: DungeonLayout, bossKey?: ActBossType): BiomeVisualConfig {
   if (layout.megastructure) {
-    return MEGASTRUCTURE_CONFIG;
+    const depth = layout.megaDepth ?? 0;
+    if (depth === 1) {
+      return {
+        ...MEGASTRUCTURE_CONFIG,
+        id: 'biome-megastructure-01',
+        label: 'SECTOR 01 · LOAD-BEARING TRENCH',
+        wallHeightScale: 9.5,
+        megaFogDensity: 0.132,
+        ceilTop: '#05070a',
+        ceilBottom: '#1c222b',
+      };
+    }
+    if (depth >= 2) {
+      return {
+        ...MEGASTRUCTURE_CONFIG,
+        id: 'biome-megastructure-02',
+        label: 'SECTOR 02 · COUNTERWEIGHT ABYSS',
+        wallHeightScale: 10.5,
+        megaFogDensity: 0.155,
+        ceilTop: '#050508',
+        ceilBottom: '#1d1c24',
+      };
+    }
+    return {
+      ...MEGASTRUCTURE_CONFIG,
+      megaFogDensity: 0.105,
+    };
   }
   if (layout.mode === 'POST_BOSS' || layout.biome === 'SANCTUM') {
     const key = bossKey || layout.bossKey;
@@ -388,11 +417,17 @@ export default function FirstPersonTestScreen({
   const compassBeaconRef = useRef<HTMLDivElement | null>(null);
   const spriteCacheRef = useRef(new Map<string, HTMLImageElement>());
 
+  const [megaDepth, setMegaDepth] = useState<number>(0);
+
+  useEffect(() => {
+    setMegaDepth(0);
+  }, [mode, bossKey, seedKey]);
+
   const layout = useMemo<DungeonLayout>(() => {
     if (mode === 'POST_BOSS') return getPostBossDungeon(bossKey || 'Zealot');
     if (mode === 'NODE_MAZE') return generateProceduralDungeon(seedKey || `act-${act}-maze`, act);
-    return SANDBOX_DUNGEON;
-  }, [mode, bossKey, seedKey, act]);
+    return getMegastructureSector(megaDepth);
+  }, [mode, bossKey, seedKey, act, megaDepth]);
 
   const theme = useMemo(() => resolveBiomeConfig(layout, bossKey), [layout, bossKey]);
   const grid = layout.grid;
@@ -446,6 +481,10 @@ export default function FirstPersonTestScreen({
     exited: false,
     lastPromptKey: '',
     lastFloorLoreKey: '',
+    shiftWalkAccum: 0,
+    lastShiftTime: performance.now(),
+    nextGroanTime: performance.now() + 14000,
+    shiftStates: (layout.shiftZones || []).map((z) => z.active),
   });
 
   const keysRef = useRef(new Set<string>());
@@ -539,6 +578,10 @@ export default function FirstPersonTestScreen({
       exited: false,
       lastPromptKey: '',
       lastFloorLoreKey: '',
+      shiftWalkAccum: 0,
+      lastShiftTime: performance.now(),
+      nextGroanTime: performance.now() + 14000,
+      shiftStates: (layout.shiftZones || []).map((z) => z.active),
     };
     triggeredLoreRef.current = new Set();
 
@@ -607,6 +650,29 @@ export default function FirstPersonTestScreen({
     window.setTimeout(() => onExit(), 220);
   }, [layout.exit.label, onExit, showWhisper]);
 
+  const triggerBulkheadOrExit = useCallback(() => {
+    if (simRef.current.exited) return;
+    if (layout.megastructure) {
+      const currentDepth = layout.megaDepth ?? 0;
+      if (currentDepth < MEGASTRUCTURE_SECTOR_COUNT - 1) {
+        simRef.current.exited = true;
+        try {
+          ChiptuneAudio.playBulkheadClunk?.();
+        } catch {}
+        const nextDepth = currentDepth + 1;
+        showWhisper(`BULKHEAD UNLOCKED · DESCENDING TO ELEVATION -0${nextDepth + 1}`, 2400);
+        window.setTimeout(() => {
+          setMegaDepth(nextDepth);
+        }, 340);
+        return;
+      }
+      try {
+        ChiptuneAudio.playBulkheadClunk?.();
+      } catch {}
+    }
+    triggerSafeExit();
+  }, [layout.megastructure, layout.megaDepth, showWhisper, triggerSafeExit]);
+
   const activateShrine = useCallback(
     (shrine: DungeonShrine) => {
       if (usedShrinesRef.current.has(shrine.id)) {
@@ -648,9 +714,9 @@ export default function FirstPersonTestScreen({
     } else if (tgt.kind === 'SHRINE') {
       activateShrine(tgt.shrine);
     } else if (tgt.kind === 'EXIT') {
-      triggerSafeExit();
+      triggerBulkheadOrExit();
     }
-  }, [activateShrine, showWhisper, triggerSafeExit]);
+  }, [activateShrine, showWhisper, triggerBulkheadOrExit]);
 
   const reseedEntities = useCallback(() => {
     setEntities(buildEntitiesForLayout(layout, layout.act || act));
@@ -1156,7 +1222,11 @@ export default function FirstPersonTestScreen({
           if (nextStepIdx !== sim.stepIndex) {
             sim.stepIndex = nextStepIdx;
             try {
-              ChiptuneAudio.playWoodTick(0.84 + Math.random() * 0.14);
+              if (layout.megastructure) {
+                ChiptuneAudio.playConcreteStep?.(0.86 + Math.random() * 0.24);
+              } else {
+                ChiptuneAudio.playWoodTick(0.84 + Math.random() * 0.14);
+              }
             } catch {}
           }
         } else {
@@ -1175,10 +1245,106 @@ export default function FirstPersonTestScreen({
           }
         }
 
-        // Check stepping onto Exit threshold portal
-        const exDist = Math.hypot(cam.x - (layout.exit.x + 0.5), cam.y - (layout.exit.y + 0.5));
+        // Non-Euclidean blind-spot architecture mutation & distant structural groans
+        if (layout.megastructure) {
+          const mapW = grid[0].length;
+          const mapH = grid.length;
+          const wrapDelta = (d: number, size: number) => {
+            let r = d % size;
+            if (r > size * 0.5) r -= size;
+            else if (r < -size * 0.5) r += size;
+            return r;
+          };
+
+          // Periodic distant structural hull groan even while standing still
+          if (now >= sim.nextGroanTime) {
+            sim.nextGroanTime = now + 18000 + Math.random() * 14000;
+            try {
+              ChiptuneAudio.playStructuralShift?.((Math.random() - 0.5) * 1.5, 0.45);
+            } catch {}
+          }
+
+          const zones = layout.shiftZones || [];
+          if (zones.length >= 2 && movedDist > 0.002) {
+            sim.shiftWalkAccum += movedDist;
+            const depth = layout.megaDepth ?? 0;
+            const shiftDistThreshold = depth === 0 ? 7.5 : depth === 1 ? 5.2 : 4.2;
+
+            if (sim.shiftWalkAccum >= shiftDistThreshold && now - sim.lastShiftTime > 5500) {
+              const isZoneHiddenBehindPlayer = (z: { x: number; y: number; w: number; h: number }) => {
+                const samples: Array<[number, number]> = [
+                  [z.x + 0.5, z.y + 0.5],
+                  [z.x + z.w - 0.5, z.y + 0.5],
+                  [z.x + 0.5, z.y + z.h - 0.5],
+                  [z.x + z.w - 0.5, z.y + z.h - 0.5],
+                  [z.x + z.w * 0.5, z.y + z.h * 0.5],
+                ];
+                for (const [sx, sy] of samples) {
+                  const dx = wrapDelta(sx - cam.x, mapW);
+                  const dy = wrapDelta(sy - cam.y, mapH);
+                  const d2 = dx * dx + dy * dy;
+                  if (d2 < 4.8 * 4.8) return false;
+                  const dot = (dx * dirX + dy * dirY) / Math.sqrt(d2);
+                  if (dot > -0.18) return false;
+                }
+                return true;
+              };
+
+              const hiddenActive: number[] = [];
+              const hiddenInactive: number[] = [];
+              for (let zi = 0; zi < zones.length; zi++) {
+                if (!isZoneHiddenBehindPlayer(zones[zi])) continue;
+                if (sim.shiftStates[zi]) hiddenActive.push(zi);
+                else hiddenInactive.push(zi);
+              }
+
+              if (hiddenActive.length > 0 && hiddenInactive.length > 0) {
+                const offIdx = hiddenActive[Math.floor(Math.random() * hiddenActive.length)];
+                const onIdx = hiddenInactive[Math.floor(Math.random() * hiddenInactive.length)];
+                const zOff = zones[offIdx];
+                const zOn = zones[onIdx];
+
+                for (let y = zOff.y; y < zOff.y + zOff.h; y++) {
+                  for (let x = zOff.x; x < zOff.x + zOff.w; x++) {
+                    grid[((y % mapH) + mapH) % mapH][((x % mapW) + mapW) % mapW] = 0;
+                  }
+                }
+                for (let y = zOn.y; y < zOn.y + zOn.h; y++) {
+                  for (let x = zOn.x; x < zOn.x + zOn.w; x++) {
+                    grid[((y % mapH) + mapH) % mapH][((x % mapW) + mapW) % mapW] = 1;
+                  }
+                }
+                sim.shiftStates[offIdx] = false;
+                sim.shiftStates[onIdx] = true;
+                sim.shiftWalkAccum = 0;
+                sim.lastShiftTime = now;
+
+                const onDx = wrapDelta(zOn.x + zOn.w * 0.5 - cam.x, mapW);
+                const onDy = wrapDelta(zOn.y + zOn.h * 0.5 - cam.y, mapH);
+                const onDist = Math.max(0.1, Math.hypot(onDx, onDy));
+                const stereoPan = Math.max(-0.85, Math.min(0.85, (onDx * rightX + onDy * rightY) / onDist));
+                try {
+                  ChiptuneAudio.playStructuralShift?.(stereoPan, 0.85 + depth * 0.16);
+                } catch {}
+              }
+            }
+          }
+        }
+
+        // Check stepping onto Exit threshold portal / service bulkhead
+        let exDx = cam.x - (layout.exit.x + 0.5);
+        let exDy = cam.y - (layout.exit.y + 0.5);
+        if (layout.wrapAround) {
+          const mw = grid[0].length;
+          const mh = grid.length;
+          if (exDx > mw * 0.5) exDx -= mw;
+          else if (exDx < -mw * 0.5) exDx += mw;
+          if (exDy > mh * 0.5) exDy -= mh;
+          else if (exDy < -mh * 0.5) exDy += mh;
+        }
+        const exDist = Math.hypot(exDx, exDy);
         if (exDist < 0.55) {
-          triggerSafeExit();
+          triggerBulkheadOrExit();
         }
 
         // Invisible one-shot floor message triggers (fire once, then deactivate)
@@ -1334,7 +1500,7 @@ export default function FirstPersonTestScreen({
 
     rafId = requestAnimationFrame(step);
     return () => cancelAnimationFrame(rafId);
-  }, [grid, layout, theme, solidScenery, liteMode, mode, showWhisper, triggerSafeExit, drawAutomapCanvas]);
+  }, [grid, layout, theme, solidScenery, liteMode, mode, showWhisper, triggerBulkheadOrExit, drawAutomapCanvas]);
 
   // Pointer & Mouse drag fallback handlers for the main canvas viewport
   const handleViewportPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {

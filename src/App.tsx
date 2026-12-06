@@ -2125,7 +2125,7 @@ export default function App() {
         if (ChiptuneAudio.currentTrack !== 'dungeon-postboss') {
           ChiptuneAudio.playDungeonPostBoss?.(1.6);
         }
-      } else if ((mode as string) === 'SECRET') {
+      } else if ((mode as string) === 'SECRET' || mode === 'SANDBOX' || !mode) {
         if (ChiptuneAudio.currentTrack !== 'dungeon-secret') {
           ChiptuneAudio.playDungeonSecret?.(1.8);
         }
