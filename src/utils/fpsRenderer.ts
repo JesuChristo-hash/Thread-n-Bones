@@ -3799,7 +3799,7 @@ export function renderDungeonFrame({
                 wb + (fogB - wb) * horizFog + dither
               );
             }
-            if (nextH > eyeZ - 0.12 && nextDist < zBufferLowDist[i]) {
+            if (nextDist < zBufferLowDist[i]) {
               zBufferLowDist[i] = nextDist;
               zBufferLowY[i] = Math.max(0, yRiserTop);
             }
@@ -4435,7 +4435,7 @@ export function renderDungeonFrame({
         item.sceneryKind === 'SIGNAL_PYLON'
       ) {
         const bank = getMegaPixelSprites();
-        const snap = (v: number) => Math.round(v / stripW) * stripW;
+        const snap = (v: number) => Math.round(v);
         const fogT = Math.min(1, 1 - 1 / (1 + transformY * (theme.megaFogDensity ?? 0.105)));
         const baseTier = fogT < 0.25 ? 0 : fogT < 0.52 ? 1 : fogT < 0.76 ? 2 : 3;
 
@@ -4443,8 +4443,8 @@ export function renderDungeonFrame({
         ctx.imageSmoothingEnabled = false;
 
         if (item.sceneryKind === 'MEGA_CHAIN') {
-          const linkW = Math.max(stripW * 2, snap(spriteSize * 0.20));
-          const linkH = Math.max(stripW * 3, snap(linkW * (24 / 14)));
+          const linkW = Math.max(4, spriteSize * 0.20);
+          const linkH = Math.max(6, linkW * (24 / 14));
           const linkX = snap(screenX - linkW * 0.5);
 
           if (itemFloorH < -5.5) {
@@ -4452,34 +4452,34 @@ export function renderDungeonFrame({
             let stepUp = 0;
             for (let ly = startY - linkH; ly > -linkH; ly -= linkH) {
               const tier = Math.min(3, baseTier + (stepUp > 4 ? 2 : stepUp > 2 ? 1 : 0));
-              ctx.drawImage(bank.chainLink[tier], linkX, snap(ly), linkW, linkH);
+              ctx.drawImage(bank.chainLink[tier], linkX, snap(ly), snap(linkW), snap(linkH));
               stepUp++;
             }
             let stepDn = 0;
             for (let ly = startY; ly < H + linkH; ly += linkH) {
               const tier = Math.min(3, baseTier + (stepDn > 3 ? 2 : stepDn > 1 ? 1 : 0));
-              ctx.drawImage(bank.chainLink[tier], linkX, snap(ly), linkW, linkH);
+              ctx.drawImage(bank.chainLink[tier], linkX, snap(ly), snap(linkW), snap(linkH));
               stepDn++;
             }
           } else {
-            const baseW = Math.max(stripW * 3, snap(spriteSize * 0.44));
-            const baseH = Math.max(stripW * 2, snap(baseW * 0.5));
+            const baseW = Math.max(6, spriteSize * 0.44);
+            const baseH = Math.max(4, baseW * 0.5);
             const baseX = snap(screenX - baseW * 0.5);
             const baseY = snap(floorY - baseH * 0.85);
-            ctx.drawImage(bank.chainBase[baseTier], baseX, baseY, baseW, baseH);
+            ctx.drawImage(bank.chainBase[baseTier], baseX, baseY, snap(baseW), snap(baseH));
 
             let stepIdx = 0;
-            for (let ly = baseY - linkH + stripW; ly > -linkH; ly -= linkH) {
+            for (let ly = baseY - linkH + 1; ly > -linkH; ly -= linkH) {
               const elevBump = stepIdx > 4 ? 2 : stepIdx > 2 ? 1 : 0;
               const tier = Math.min(3, baseTier + elevBump);
-              ctx.drawImage(bank.chainLink[tier], linkX, snap(ly), linkW, linkH);
+              ctx.drawImage(bank.chainLink[tier], linkX, snap(ly), snap(linkW), snap(linkH));
               stepIdx++;
             }
           }
         } else if (item.sceneryKind === 'CONDUIT_STACK') {
-          const colW = Math.max(stripW * 4, snap(spriteSize * 0.50));
-          const boxH = Math.max(stripW * 3, snap(colW * (24 / 28)));
-          const segH = Math.max(stripW * 4, snap(colW));
+          const colW = Math.max(8, spriteSize * 0.50);
+          const boxH = Math.max(6, colW * (24 / 28));
+          const segH = Math.max(8, colW);
           const colX = snap(screenX - colW * 0.5);
           const boxY = snap(floorY - boxH);
           const maxTopY = Math.max(-segH, snap(floorY - spriteSize * 4.5));
@@ -4487,16 +4487,16 @@ export function renderDungeonFrame({
           let segIdx = 0;
           for (let sy = boxY - segH; sy > maxTopY; sy -= segH) {
             const tier = Math.min(3, baseTier + (segIdx > 3 ? 2 : segIdx > 1 ? 1 : 0));
-            ctx.drawImage(bank.conduitSeg[tier], colX, snap(sy), colW, segH);
+            ctx.drawImage(bank.conduitSeg[tier], colX, snap(sy), snap(colW), snap(segH));
             segIdx++;
           }
-          ctx.drawImage(bank.conduitBase[baseTier], colX, boxY, colW, boxH);
+          ctx.drawImage(bank.conduitBase[baseTier], colX, boxY, snap(colW), snap(boxH));
         } else {
           const lit = Math.sin(t * 2.1 + item.x * 1.3 + item.y * 0.7) > -0.15;
           const spr = lit ? bank.pylonOn[baseTier] : bank.pylonOff[baseTier];
-          const pyH = Math.max(stripW * 8, snap(spriteSize * 2.45));
-          const pyW = Math.max(stripW * 3, snap(pyH * (24 / 64)));
-          ctx.drawImage(spr, snap(screenX - pyW * 0.5), snap(floorY - pyH), pyW, pyH);
+          const pyH = Math.max(16, spriteSize * 2.45);
+          const pyW = Math.max(6, pyH * (24 / 64));
+          ctx.drawImage(spr, snap(screenX - pyW * 0.5), snap(floorY - pyH), snap(pyW), snap(pyH));
         }
       } else if (!item.isSolidScenery) {
         // Fallback for any prop sitting in a 1-wide choke point: low walkable scattered rubble stones
@@ -5044,19 +5044,19 @@ export function renderDungeonFrame({
       ctx.restore();
     } else if (item.kind === 'STALKER' && stalker) {
       const bank = getMegaPixelSprites();
-      const snap = (v: number) => Math.round(v / stripW) * stripW;
+      const snap = (v: number) => Math.round(v);
       const fogT = Math.min(1, 1 - 1 / (1 + transformY * (theme.megaFogDensity ?? 0.105)));
       const tier = fogT < 0.22 ? 0 : fogT < 0.48 ? 1 : fogT < 0.74 ? 2 : 3;
       const isAlert = stalker.phase === 'FROZEN' || stalker.phase === 'CHASE';
       const spr = isAlert ? bank.stalkerAlert[tier] : bank.stalkerIdle[tier];
 
-      const stH = Math.max(stripW * 9, snap(spriteSize * 1.92));
-      const stW = Math.max(stripW * 4, snap(stH * (32 / 72)));
+      const stH = Math.max(18, spriteSize * 1.92);
+      const stW = Math.max(8, stH * (32 / 72));
 
       ctx.save();
       ctx.globalAlpha = 1;
       ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(spr, snap(screenX - stW * 0.5), snap(floorY - stH), stW, stH);
+      ctx.drawImage(spr, snap(screenX - stW * 0.5), snap(floorY - stH), snap(stW), snap(stH));
       ctx.restore();
     } else if (item.kind === 'ENTITY' && item.entity) {
       const url = getCardArtUrl(item.entity.card);

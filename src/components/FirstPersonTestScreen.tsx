@@ -1388,6 +1388,17 @@ export default function FirstPersonTestScreen({
             const footZ = eyeZVal - 0.5;
             if (tileH - footZ > 0.48) {
               if (circleIntersectsBox(cx, cy, PLAYER_RADIUS, gx, gy, gx + 1, gy + 1)) {
+                const curX = camRef.current.x;
+                const curY = camRef.current.y;
+                if (circleIntersectsBox(curX, curY, PLAYER_RADIUS, gx, gy, gx + 1, gy + 1)) {
+                  const boxCx = gx + 0.5;
+                  const boxCy = gy + 0.5;
+                  const curDistSq = (curX - boxCx) ** 2 + (curY - boxCy) ** 2;
+                  const nextDistSq = (cx - boxCx) ** 2 + (cy - boxCy) ** 2;
+                  if (nextDistSq >= curDistSq) {
+                    continue;
+                  }
+                }
                 return true;
               }
             }
