@@ -10,9 +10,7 @@ import {
 import type { CardDef } from '../data/gameData';
 import { ChiptuneAudio, playSound } from '../audio/ChiptuneAudio';
 import {
-  SANDBOX_DUNGEON,
   getMegastructureSector,
-  MEGASTRUCTURE_SECTOR_COUNT,
   getPostBossDungeon,
   generateProceduralDungeon,
   isSolidDungeonTile,
@@ -22,11 +20,13 @@ import {
   type DungeonMode,
   type DungeonSceneryProp,
   type DungeonShrine,
+  type MegaBulkhead,
   type MegaDirectionalLoop,
   type MegaPortalSwap,
   type MegaShiftZone,
   type MegaStyle,
   type MegaTerminal,
+  type MegaTurnBackZone,
 } from '../data/dungeonLayouts';
 import type { ActBossType } from '../data/mapGenerator';
 import {
@@ -40,7 +40,7 @@ import {
 import { RitualReliquaryShell } from './BattleFlankUI';
 
 export interface FirstPersonTestScreenProps {
-  onExit: () => void;
+  onExit: (outcome?: 'RETURN' | 'NEXT_ACT') => void;
   mode?: DungeonMode;
   bossKey?: ActBossType;
   seedKey?: string;
@@ -51,6 +51,7 @@ export interface FirstPersonTestScreenProps {
   onBestowRandomSigil?: (deckIndex: number, sigil: string) => void;
   liteMode?: boolean;
   isPaused?: boolean;
+  megaDebugEnabled?: boolean;
 }
 
 const DIR_VECTORS = [
@@ -302,20 +303,44 @@ function resolveBiomeConfig(layout: DungeonLayout, bossKey?: ActBossType): Biome
         id: 'biome-megastructure-02',
         label: 'SECTOR 02 // CALIBRATION GALLERY',
         megaStyle: layout.megaStyle ?? 'GALLERY',
-        wallHeightScale: 7.2,
-        megaFogDensity: 0.112,
+        wallHeightScale: 9.6,
+        megaFogDensity: 0.108,
         ceilTop: '#07090d',
         ceilBottom: '#202630',
       };
     }
-    if (depth >= 3) {
+    if (depth === 3) {
       return {
         ...MEGASTRUCTURE_CONFIG,
         id: 'biome-megastructure-03',
-        label: 'SECTOR 03 // COUNTERWEIGHT ABYSS',
+        label: 'SECTOR 03 // RECURSION CONDUIT',
+        megaStyle: layout.megaStyle ?? 'LABYRINTH',
+        wallHeightScale: 10.5,
+        megaFogDensity: 0.118,
+        ceilTop: '#06080c',
+        ceilBottom: '#1e242e',
+      };
+    }
+    if (depth === 4) {
+      return {
+        ...MEGASTRUCTURE_CONFIG,
+        id: 'biome-megastructure-04',
+        label: 'SECTOR 04 // HELIX SHAFT',
+        megaStyle: layout.megaStyle ?? 'HELIX',
+        wallHeightScale: 12.0,
+        megaFogDensity: 0.115,
+        ceilTop: '#04060a',
+        ceilBottom: '#19202a',
+      };
+    }
+    if (depth >= 5) {
+      return {
+        ...MEGASTRUCTURE_CONFIG,
+        id: 'biome-megastructure-05',
+        label: 'SECTOR 05 // COUNTERWEIGHT ABYSS',
         megaStyle: layout.megaStyle ?? 'ABYSS',
-        wallHeightScale: 11.2,
-        megaFogDensity: 0.148,
+        wallHeightScale: 11.6,
+        megaFogDensity: 0.145,
         ceilTop: '#050508',
         ceilBottom: '#1d1c24',
       };
@@ -405,7 +430,7 @@ type InteractTarget =
   | { kind: 'ENTITY'; id: string; title: string; subtitle: string; verb: string; featured?: boolean; entity: DungeonEntity }
   | { kind: 'SHRINE'; id: string; title: string; subtitle: string; verb: string; shrine: DungeonShrine }
   | { kind: 'TERMINAL'; id: string; title: string; subtitle: string; verb: string; terminal: MegaTerminal }
-  | { kind: 'EXIT'; id: string; title: string; subtitle: string; verb: string };
+  | { kind: 'EXIT'; id: string; title: string; subtitle: string; verb: string; bulkhead?: MegaBulkhead };
 
 const COMPASS_LABELS = [
   { deg: 0, label: 'N', major: true },
@@ -435,10 +460,12 @@ interface LiveGeoState {
   terminals: MegaTerminal[];
   inscriptions: DungeonInscription[];
   exit: { x: number; y: number; label: string };
+  bulkheads: MegaBulkhead[];
   shiftZones: MegaShiftZone[];
   shiftStates: boolean[];
   portalSwaps: MegaPortalSwap[];
   directionalLoops: MegaDirectionalLoop[];
+  turnBackZones: MegaTurnBackZone[];
   wallHeightScaleOverride?: number;
   elevLabelOverride?: string;
   solidScenery: Set<string>;
@@ -464,9 +491,11 @@ function buildLiveGeoForLayer(baseLayout: DungeonLayout, layerId?: string): Live
   const terminals = variant ? variant.terminals : baseLayout.terminals || [];
   const inscriptions = variant ? variant.inscriptions : baseLayout.inscriptions || [];
   const exit = variant ? variant.exit : baseLayout.exit;
+  const bulkheads = (variant ? variant.bulkheads : baseLayout.bulkheads) || [];
   const shiftZones = ((variant ? variant.shiftZones : baseLayout.shiftZones) || []).map((z) => ({ ...z }));
   const portalSwaps = variant ? variant.portalSwaps || [] : baseLayout.portalSwaps || [];
   const directionalLoops = variant ? variant.directionalLoops || [] : baseLayout.directionalLoops || [];
+  const turnBackZones = variant ? variant.turnBackZones || [] : baseLayout.turnBackZones || [];
   const wallHeightScaleOverride = variant?.wallHeightScaleOverride;
   const elevLabelOverride = variant?.elevLabelOverride;
 
@@ -495,10 +524,12 @@ function buildLiveGeoForLayer(baseLayout: DungeonLayout, layerId?: string): Live
     terminals,
     inscriptions,
     exit,
+    bulkheads,
     shiftZones,
     shiftStates: shiftZones.map((z) => z.active),
     portalSwaps,
     directionalLoops,
+    turnBackZones,
     wallHeightScaleOverride,
     elevLabelOverride,
     solidScenery,
@@ -517,6 +548,7 @@ export default function FirstPersonTestScreen({
   onBestowRandomSigil,
   liteMode = false,
   isPaused = false,
+  megaDebugEnabled = false,
 }: FirstPersonTestScreenProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const minimapCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -527,6 +559,16 @@ export default function FirstPersonTestScreen({
   const spriteCacheRef = useRef(new Map<string, HTMLImageElement>());
 
   const [megaDepth, setMegaDepth] = useState<number>(0);
+  const [sectorResetTick, setSectorResetTick] = useState<number>(0);
+  const [floorTransition, setFloorTransition] = useState<{
+    phase: 'ARMING' | 'CLOSING' | 'HOLD' | 'OPENING';
+    label: string;
+    direction: 'ASCEND' | 'DESCEND' | 'SURFACE';
+  } | null>(null);
+  const [megaDebugFlags, setMegaDebugFlags] = useState<{
+    showBoundaries: boolean;
+    highlightStalker: boolean;
+  }>({ showBoundaries: false, highlightStalker: false });
 
   useEffect(() => {
     setMegaDepth(0);
@@ -545,6 +587,26 @@ export default function FirstPersonTestScreen({
   const layerCacheRef = useRef<Map<string, LiveGeoState>>(new Map());
   const liveGeoRef = useRef<LiveGeoState>(buildLiveGeoForLayer(layout, layout.megaLayerId));
   const loopWindingRef = useRef<Map<string, { lastAngle: number; accum: number; triggered: boolean }>>(new Map());
+  const turnBackStateRef = useRef<
+    Map<string, { anchorAngle: number; walkDist: number; reversals: number; triggered: boolean }>
+  >(new Map());
+  const pendingSpawnRef = useRef<{
+    kind: 'START' | 'ASCENT' | 'CUSTOM';
+    custom?: { x: number; y: number; dir: number };
+  } | null>(null);
+  const transitionTimersRef = useRef<number[]>([]);
+  const megaDebugEnabledRef = useRef(megaDebugEnabled);
+  megaDebugEnabledRef.current = megaDebugEnabled;
+  const megaDebugFlagsRef = useRef(megaDebugFlags);
+  megaDebugFlagsRef.current = megaDebugFlags;
+
+  useEffect(() => {
+    if (!megaDebugEnabled) {
+      const reset = { showBoundaries: false, highlightStalker: false };
+      megaDebugFlagsRef.current = reset;
+      setMegaDebugFlags(reset);
+    }
+  }, [megaDebugEnabled]);
 
   const [entities, setEntities] = useState<DungeonEntity[]>(() => buildEntitiesForLayout(layout, layout.act || act));
   const [usedShrineIds, setUsedShrineIds] = useState<Set<string>>(() => new Set());
@@ -578,6 +640,7 @@ export default function FirstPersonTestScreen({
     angle: startAngle,
     pitch: 0,
     eyeZ: (layout.floorH ? layout.floorH[layout.start.y]?.[layout.start.x] ?? 0 : 0) + 0.5,
+    landingRecoil: 0,
     stepBob: 0,
     bobOffsetY: 0,
     strafeTilt: 0,
@@ -628,6 +691,8 @@ export default function FirstPersonTestScreen({
     agitation: 0,
     stareTimer: 0,
     blackoutAlpha: 0,
+    stridePhase: 0,
+    alertMode: 'IDLE',
   });
   const stalkerAuxRef = useRef({
     stepAccum: 0,
@@ -640,6 +705,7 @@ export default function FirstPersonTestScreen({
     perchTimer: 0,
     encounters: 0,
     corneredTimer: 0,
+    retreatElapsed: 0,
   });
   const whisperTimerRef = useRef<number | null>(null);
   const hasMovedRef = useRef(false);
@@ -652,7 +718,16 @@ export default function FirstPersonTestScreen({
   const wayfinderRef = useRef(wayfinderLit);
   wayfinderRef.current = wayfinderLit;
   const modalPausedRef = useRef(false);
-  modalPausedRef.current = Boolean(offeringEntity || activeShrine || activeTerminal || mapExpanded || isPaused);
+  modalPausedRef.current = Boolean(
+    offeringEntity ||
+      activeShrine ||
+      activeTerminal ||
+      mapExpanded ||
+      isPaused ||
+      floorTransition?.phase === 'ARMING' ||
+      floorTransition?.phase === 'CLOSING' ||
+      floorTransition?.phase === 'HOLD'
+  );
   const interactTargetRef = useRef<InteractTarget | null>(interactTarget);
   interactTargetRef.current = interactTarget;
 
@@ -675,6 +750,8 @@ export default function FirstPersonTestScreen({
   useEffect(() => {
     return () => {
       if (whisperTimerRef.current) window.clearTimeout(whisperTimerRef.current);
+      for (const tid of transitionTimersRef.current) window.clearTimeout(tid);
+      transitionTimersRef.current = [];
       if (document.pointerLockElement === canvasRef.current) {
         try {
           document.exitPointerLock?.();
@@ -690,10 +767,22 @@ export default function FirstPersonTestScreen({
     layerCacheRef.current.set(initialGeo.layerId, initialGeo);
     liveGeoRef.current = initialGeo;
     loopWindingRef.current.clear();
+    turnBackStateRef.current.clear();
+
+    let spawnPos = layout.start;
+    const pending = pendingSpawnRef.current;
+    if (pending) {
+      if (pending.kind === 'CUSTOM' && pending.custom) {
+        spawnPos = pending.custom;
+      } else if (pending.kind === 'ASCENT') {
+        spawnPos = layout.ascentStart || layout.start;
+      }
+      pendingSpawnRef.current = null;
+    }
 
     const initialVisited = new Set<string>();
-    const sx = layout.start.x;
-    const sy = layout.start.y;
+    const sx = spawnPos.x;
+    const sy = spawnPos.y;
     for (let dy = -2; dy <= 2; dy++) {
       for (let dx = -2; dx <= 2; dx++) {
         if (dx * dx + dy * dy <= 5) initialVisited.add(`${sx + dx},${sy + dy}`);
@@ -715,13 +804,14 @@ export default function FirstPersonTestScreen({
     setHasMovedOnce(false);
 
     const startGroundH = initialGeo.floorH ? initialGeo.floorH[sy]?.[sx] ?? 0 : 0;
-    const ang = DIR_VECTORS[layout.start.dir]?.angle ?? -Math.PI / 2;
+    const ang = DIR_VECTORS[spawnPos.dir]?.angle ?? -Math.PI / 2;
     camRef.current = {
       x: sx + 0.5,
       y: sy + 0.5,
       angle: ang,
       pitch: 0,
       eyeZ: startGroundH + 0.5,
+      landingRecoil: 0,
       stepBob: 0,
       bobOffsetY: 0,
       strafeTilt: 0,
@@ -762,6 +852,7 @@ export default function FirstPersonTestScreen({
       const mh = initialGeo.grid.length;
       const stX = ((sx + 13) % mw) + 0.5;
       const stY = ((sy - 14 + mh) % mh) + 0.5;
+      const isCatAndMouse = layout.stalkerProfile === 'CAT_AND_MOUSE';
       stalkerRef.current = {
         active: true,
         x: stX,
@@ -770,6 +861,8 @@ export default function FirstPersonTestScreen({
         agitation: 0,
         stareTimer: 0,
         blackoutAlpha: 0,
+        stridePhase: 0,
+        alertMode: 'IDLE',
       };
       stalkerAuxRef.current = {
         stepAccum: 0,
@@ -778,10 +871,11 @@ export default function FirstPersonTestScreen({
         humCooldown: 8,
         orbitDir: Math.random() < 0.5 ? -1 : 1,
         catchCount: 0,
-        dormantTimer: 26 + Math.random() * 18,
+        dormantTimer: isCatAndMouse ? 10 + Math.random() * 8 : 26 + Math.random() * 18,
         perchTimer: 0,
         encounters: 0,
         corneredTimer: 0,
+        retreatElapsed: 0,
       };
     } else {
       stalkerRef.current.active = false;
@@ -792,12 +886,16 @@ export default function FirstPersonTestScreen({
       const depth = layout.megaDepth ?? 0;
       const megaArrival =
         depth === 0
-          ? 'SECTOR 00 // ELEV -01.0M — STRUCTURAL TELEMETRY ONLINE'
+          ? 'SECTOR 00 // ELEV -01.0M — FOUNDATION SUMP'
           : depth === 1
-            ? 'SECTOR 01 // ELEV -02.0M — SHEAR CORE ARRIVAL BALCONY'
+            ? 'SECTOR 01 // ELEV -02.0M — LOAD-BEARING TRENCH'
             : depth === 2
-              ? 'SECTOR 02 // ELEV -03.0M — CALIBRATION GALLERY [SCALE 1:1]'
-              : 'SECTOR 03 // ELEV -04.0M — COUNTERWEIGHT SHAFT UNMAPPED';
+              ? 'SECTOR 02 // ELEV -03.0M — CALIBRATION GALLERY'
+              : depth === 3
+                ? 'SECTOR 03 // ELEV -04.0M — RECURSION CONDUIT'
+                : depth === 4
+                  ? 'SECTOR 04 // ELEV -05.0M — HELIX SHAFT'
+                  : 'SECTOR 05 // ELEV -06.0M — COUNTERWEIGHT ABYSS';
       showWhisper(megaArrival, 4800, 'CRITICAL');
     } else {
       showWhisper(
@@ -807,7 +905,7 @@ export default function FirstPersonTestScreen({
         5500
       );
     }
-  }, [layout, mode, act, showWhisper]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [layout, sectorResetTick, mode, act, showWhisper]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     camRef.current.isTouch = isTouchMode;
@@ -866,41 +964,104 @@ export default function FirstPersonTestScreen({
     window.setTimeout(() => onExit(), 220);
   }, [layout.exit.label, onExit, showWhisper]);
 
-  const triggerBulkheadOrExit = useCallback(() => {
-    if (simRef.current.exited) return;
-    if (layout.megastructure) {
-      const currentDepth = layout.megaDepth ?? 0;
-      if (currentDepth < MEGASTRUCTURE_SECTOR_COUNT - 1) {
-        simRef.current.exited = true;
-        try {
-          ChiptuneAudio.playBulkheadClunk?.();
-        } catch {}
-        const nextDepth = currentDepth + 1;
-        showWhisper(`BULKHEAD UNLOCKED // DESCENDING TO SECTOR 0${nextDepth}`, 2400, 'CRITICAL');
-        window.setTimeout(() => {
-          setMegaDepth(nextDepth);
-        }, 340);
+  const triggerBulkheadOrExit = useCallback(
+    (bh?: MegaBulkhead) => {
+      if (simRef.current.exited) return;
+      if (!layout.megastructure) {
+        triggerSafeExit();
         return;
       }
+
       simRef.current.exited = true;
-      if (stalkerRef.current) {
-        stalkerRef.current.blackoutAlpha = 1.0;
-      }
-      if (document.pointerLockElement === canvasRef.current) {
-        try {
-          document.exitPointerLock?.();
-        } catch {}
-      }
+      for (const tid of transitionTimersRef.current) window.clearTimeout(tid);
+      transitionTimersRef.current = [];
+
       try {
         ChiptuneAudio.playBulkheadClunk?.();
-        ChiptuneAudio.playStructuralShift?.(0, 1.25);
       } catch {}
-      showWhisper('CONTAINMENT BULKHEAD 000 // SEAL DISENGAGED — SIGNAL RETURNING', 3000, 'CRITICAL');
-      window.setTimeout(() => onExit(), 2600);
-      return;
-    }
-    triggerSafeExit();
-  }, [layout.megastructure, layout.megaDepth, onExit, showWhisper, triggerSafeExit]);
+
+      if (!bh || bh.advancesAct || bh.targetDepth === undefined) {
+        const exitLabel = bh?.label || 'CONTAINMENT BULKHEAD // SEAL DISENGAGED';
+        if (stalkerRef.current) {
+          stalkerRef.current.blackoutAlpha = Math.max(stalkerRef.current.blackoutAlpha, 0.35);
+        }
+        if (document.pointerLockElement === canvasRef.current) {
+          try {
+            document.exitPointerLock?.();
+          } catch {}
+        }
+        try {
+          ChiptuneAudio.playStructuralShift?.(0, 1.15);
+        } catch {}
+        setFloorTransition({
+          phase: 'ARMING',
+          label: exitLabel,
+          direction: 'SURFACE',
+        });
+        showWhisper(`${exitLabel} — SIGNAL RETURNING`, 2400, 'CRITICAL');
+        const tClose = window.setTimeout(() => {
+          setFloorTransition((cur) => (cur ? { ...cur, phase: 'CLOSING' } : null));
+        }, 20);
+        const tEnd = window.setTimeout(() => {
+          onExit(bh?.advancesAct ? 'NEXT_ACT' : 'RETURN');
+        }, 720);
+        transitionTimersRef.current.push(tClose, tEnd);
+        return;
+      }
+
+      const targetDepth = bh.targetDepth;
+      const dir: 'ASCEND' | 'DESCEND' = bh.role === 'SURFACE_A' ? 'ASCEND' : 'DESCEND';
+      pendingSpawnRef.current = bh.targetSpawn
+        ? { kind: 'CUSTOM', custom: bh.targetSpawn }
+        : bh.role === 'SURFACE_A'
+          ? { kind: 'ASCENT' }
+          : { kind: 'START' };
+
+      setFloorTransition({
+        phase: 'ARMING',
+        label: bh.label,
+        direction: dir,
+      });
+      showWhisper(
+        dir === 'ASCEND'
+          ? `LIFT LOCKED // ASCENDING TO SECTOR 0${targetDepth}`
+          : `INTERLOCK CYCLED // DESCENDING TO SECTOR 0${targetDepth}`,
+        2200,
+        'CRITICAL'
+      );
+
+      const tClose = window.setTimeout(() => {
+        setFloorTransition((cur) => (cur ? { ...cur, phase: 'CLOSING' } : null));
+      }, 20);
+
+      const tHold = window.setTimeout(() => {
+        setFloorTransition({
+          phase: 'HOLD',
+          label: `SECTOR 0${targetDepth} // SEATING SEALS`,
+          direction: dir,
+        });
+        try {
+          ChiptuneAudio.playStructuralShift?.(0, 0.72);
+        } catch {}
+        if (targetDepth === megaDepth) {
+          setSectorResetTick((v) => v + 1);
+        } else {
+          setMegaDepth(targetDepth);
+        }
+      }, 480);
+
+      const tOpen = window.setTimeout(() => {
+        setFloorTransition((cur) => (cur ? { ...cur, phase: 'OPENING' } : null));
+      }, 720);
+
+      const tDone = window.setTimeout(() => {
+        setFloorTransition(null);
+      }, 1180);
+
+      transitionTimersRef.current.push(tClose, tHold, tOpen, tDone);
+    },
+    [layout.megastructure, megaDepth, onExit, showWhisper, triggerSafeExit]
+  );
 
   const activateShrine = useCallback(
     (shrine: DungeonShrine) => {
@@ -949,7 +1110,7 @@ export default function FirstPersonTestScreen({
         ChiptuneAudio.playTerminalBeep?.('open');
       } catch {}
     } else if (tgt.kind === 'EXIT') {
-      triggerBulkheadOrExit();
+      triggerBulkheadOrExit(tgt.bulkhead);
     }
   }, [activateShrine, triggerBulkheadOrExit]);
 
@@ -1078,6 +1239,32 @@ export default function FirstPersonTestScreen({
 
       if (offeringEntity || activeShrine || mapExpanded) return;
 
+      if (layout.megastructure && megaDebugEnabledRef.current && !e.repeat) {
+        if (k === 'j') {
+          e.preventDefault();
+          const nextVal = !megaDebugFlagsRef.current.showBoundaries;
+          const next = { ...megaDebugFlagsRef.current, showBoundaries: nextVal };
+          megaDebugFlagsRef.current = next;
+          setMegaDebugFlags(next);
+          showWhisper(`DEBUG [J] // BOUNDARIES ${nextVal ? 'ON' : 'OFF'}`, 2000, 'CRITICAL');
+          return;
+        }
+        if (k === 'u') {
+          e.preventDefault();
+          const nextVal = !megaDebugFlagsRef.current.highlightStalker;
+          const next = { ...megaDebugFlagsRef.current, highlightStalker: nextVal };
+          megaDebugFlagsRef.current = next;
+          setMegaDebugFlags(next);
+          showWhisper(`DEBUG [U] // STALKER TRACKING ${nextVal ? 'ON' : 'OFF'}`, 2000, 'CRITICAL');
+          return;
+        }
+        if (k === 'n') {
+          e.preventDefault();
+          showWhisper('DEBUG [N] // RESERVED UNBOUND', 1600, 'CRITICAL');
+          return;
+        }
+      }
+
       if (k === 'e' || k === ' ' || k === 'enter') {
         if (!e.repeat && interactTargetRef.current) {
           e.preventDefault();
@@ -1128,7 +1315,7 @@ export default function FirstPersonTestScreen({
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
     };
-  }, [offeringEntity, activeShrine, activeTerminal, mapExpanded, isPaused, mode, layout.megastructure, interactWithCurrentTarget, reseedEntities]);
+  }, [offeringEntity, activeShrine, activeTerminal, mapExpanded, isPaused, mode, layout.megastructure, interactWithCurrentTarget, reseedEntities, showWhisper]);
 
   // Pointer Lock mouse look & global pointerup drag reset
   useEffect(() => {
@@ -1178,6 +1365,94 @@ export default function FirstPersonTestScreen({
         mctx.imageSmoothingEnabled = false;
         mctx.fillStyle = '#090d12';
         mctx.fillRect(0, 0, W, H);
+
+        const dbg = megaDebugFlagsRef.current;
+        if (megaDebugEnabledRef.current && (dbg.showBoundaries || dbg.highlightStalker)) {
+          const ag = liveGeoRef.current;
+          const fh = ag.floorH;
+          for (let y = 0; y < mapH; y++) {
+            for (let x = 0; x < mapW; x++) {
+              const cell = activeGrid[y][x];
+              const cx = offX + x * cellPx;
+              const cy = offY + y * cellPx;
+              const cw = Math.ceil(cellPx);
+              if (cell === 4) mctx.fillStyle = '#e2e8f0';
+              else if (cell === 9) mctx.fillStyle = '#ef4444';
+              else if (cell === 6) mctx.fillStyle = '#2dd4bf';
+              else if (isSolidDungeonTile(cell)) mctx.fillStyle = '#334155';
+              else if (fh && (fh[y]?.[x] ?? 0) <= -5.5) mctx.fillStyle = '#05070a';
+              else mctx.fillStyle = '#131b24';
+              mctx.fillRect(cx, cy, cw, cw);
+            }
+          }
+          if (dbg.showBoundaries) {
+            for (const swp of ag.portalSwaps) {
+              const x0 = Math.min(swp.x0, swp.x1);
+              const x1 = Math.max(swp.x0, swp.x1) + 1;
+              const y0 = Math.min(swp.y0, swp.y1);
+              const y1 = Math.max(swp.y0, swp.y1) + 1;
+              mctx.strokeStyle = '#22d3ee';
+              mctx.lineWidth = 1.5;
+              mctx.strokeRect(offX + x0 * cellPx, offY + y0 * cellPx, (x1 - x0) * cellPx, (y1 - y0) * cellPx);
+            }
+            for (const lp of ag.directionalLoops) {
+              mctx.strokeStyle = '#f472b6';
+              mctx.lineWidth = 1.2;
+              mctx.beginPath();
+              mctx.arc(offX + lp.centerX * cellPx, offY + lp.centerY * cellPx, lp.maxRadius * cellPx, 0, Math.PI * 2);
+              mctx.stroke();
+            }
+            for (const tb of ag.turnBackZones) {
+              mctx.strokeStyle = '#a78bfa';
+              mctx.lineWidth = 1.2;
+              mctx.beginPath();
+              mctx.arc(offX + tb.centerX * cellPx, offY + tb.centerY * cellPx, tb.maxRadius * cellPx, 0, Math.PI * 2);
+              mctx.stroke();
+            }
+            for (const shz of ag.shiftZones) {
+              mctx.strokeStyle = '#fbbf24';
+              mctx.lineWidth = 1.2;
+              mctx.strokeRect(offX + shz.x * cellPx, offY + shz.y * cellPx, shz.w * cellPx, shz.h * cellPx);
+            }
+          }
+          if (dbg.highlightStalker && stalkerRef.current.active) {
+            const st = stalkerRef.current;
+            const stPx = offX + st.x * cellPx;
+            const stPy = offY + st.y * cellPx;
+            const pulse = 0.65 + 0.35 * Math.sin(tSec * 7);
+            mctx.fillStyle = st.phase === 'DORMANT' ? 'rgba(148, 163, 184, 0.8)' : `rgba(239, 68, 68, ${pulse.toFixed(2)})`;
+            mctx.beginPath();
+            mctx.arc(stPx, stPy, Math.max(3, cellPx * 0.45), 0, Math.PI * 2);
+            mctx.fill();
+            mctx.strokeStyle = '#fef2f2';
+            mctx.lineWidth = 1;
+            mctx.stroke();
+          }
+          // Player arrow
+          const px = offX + camRef.current.x * cellPx;
+          const py = offY + camRef.current.y * cellPx;
+          mctx.save();
+          mctx.translate(px, py);
+          mctx.rotate(camRef.current.angle);
+          mctx.fillStyle = '#ffffff';
+          mctx.beginPath();
+          mctx.moveTo(5, 0);
+          mctx.lineTo(-4, -3.5);
+          mctx.lineTo(-2, 0);
+          mctx.lineTo(-4, 3.5);
+          mctx.closePath();
+          mctx.fill();
+          mctx.restore();
+          mctx.fillStyle = '#67e8f9';
+          mctx.font = fullMode ? 'bold 10px monospace' : 'bold 7.5px monospace';
+          mctx.textAlign = 'left';
+          mctx.fillText(
+            `DBG [${ag.layerId}]${dbg.highlightStalker ? ` // ST:${stalkerRef.current.phase}` : ''}`,
+            6,
+            fullMode ? 14 : 10
+          );
+          return;
+        }
 
         // Crisp uncalibrated coordinate grid & center reticle crosshairs
         const step = fullMode ? 24 : 16;
@@ -1550,7 +1825,7 @@ export default function FirstPersonTestScreen({
           cam.moveSpeedNorm = 0;
         }
 
-        // Seamless non-Euclidean Portal Swap (Bigger-on-the-Inside & Forced Perspective Scale Warping)
+        // Seamless non-Euclidean Portal Swap (Bigger-on-the-Inside, Elevation Warps, Forced Perspective Scaling)
         if (layout.megastructure) {
           if (sim.portalLatchBox) {
             const b = sim.portalLatchBox;
@@ -1566,27 +1841,35 @@ export default function FirstPersonTestScreen({
 
               const nextGeo = getOrLoadLayer(p.targetLayerId);
               if (!nextGeo) continue;
-              const nx = cam.x + (p.offsetX ?? 0);
-              const ny = cam.y + (p.offsetY ?? 0);
               const nMw = nextGeo.grid[0].length;
               const nMh = nextGeo.grid.length;
+              const nx = layout.wrapAround
+                ? wrapCoord(cam.x + (p.offsetX ?? 0), nMw)
+                : cam.x + (p.offsetX ?? 0);
+              const ny = layout.wrapAround
+                ? wrapCoord(cam.y + (p.offsetY ?? 0), nMh)
+                : cam.y + (p.offsetY ?? 0);
               const nGx = ((Math.floor(nx) % nMw) + nMw) % nMw;
               const nGy = ((Math.floor(ny) % nMh) + nMh) % nMh;
               const targetGroundH = nextGeo.floorH ? nextGeo.floorH[nGy]?.[nGx] ?? 0 : 0;
               if (targetGroundH <= -5.5) continue;
-              if (isCircleBlockedOnGeo(nextGeo, nx, ny, cam.eyeZ ?? 0.5)) continue;
+              const nextEyeZ = (cam.eyeZ ?? 0.5) + (p.offsetZ ?? 0);
+              if (isCircleBlockedOnGeo(nextGeo, nx, ny, nextEyeZ)) continue;
 
               liveGeoRef.current = nextGeo;
               activeGeo = nextGeo;
               sim.shiftStates = nextGeo.shiftStates;
               cam.x = nx;
               cam.y = ny;
-              sim.portalLatchBox = {
-                x0: p.x0 - 0.06,
-                y0: p.y0 - 0.06,
-                x1: p.x1 + 0.06,
-                y1: p.y1 + 0.06,
-              };
+              cam.eyeZ = nextEyeZ;
+              sim.velZ = 0;
+              sim.lastSafeX = nx;
+              sim.lastSafeY = ny;
+              sim.lastSafeZ = targetGroundH + 0.5;
+              const hasCoordShift = (p.offsetX ?? 0) !== 0 || (p.offsetY ?? 0) !== 0;
+              sim.portalLatchBox = hasCoordShift
+                ? { x0: nx - 0.35, y0: ny - 0.35, x1: nx + 0.35, y1: ny + 0.35 }
+                : { x0: p.x0 - 0.06, y0: p.y0 - 0.06, x1: p.x1 + 0.06, y1: p.y1 + 0.06 };
               if (!p.silent) {
                 try {
                   ChiptuneAudio.playStructuralShift?.(0, 0.35);
@@ -1694,7 +1977,54 @@ export default function FirstPersonTestScreen({
           }
         }
 
-        // 2.5D Verticality physics (smooth stair climb, ledge gravity drop, abyssal pit recovery)
+        // Antichamber-style Recursion Turn-Back Puzzle (turn around > 130deg repeatedly to break infinite loop)
+        if (layout.megastructure && activeGeo.turnBackZones.length > 0) {
+          const curMw = activeGeo.grid[0].length;
+          const curMh = activeGeo.grid.length;
+          for (const tb of activeGeo.turnBackZones) {
+            let entry = turnBackStateRef.current.get(tb.id);
+            if (!entry) {
+              entry = { anchorAngle: cam.angle, walkDist: 0, reversals: 0, triggered: false };
+              turnBackStateRef.current.set(tb.id, entry);
+            }
+            if (entry.triggered) continue;
+
+            const tdx = wrapDelta(cam.x - tb.centerX, curMw);
+            const tdy = wrapDelta(cam.y - tb.centerY, curMh);
+            const distCenter = Math.hypot(tdx, tdy);
+            if (distCenter < tb.minRadius || distCenter > tb.maxRadius) continue;
+
+            entry.walkDist += movedDist;
+            if (entry.walkDist >= 1.2 && Math.abs(normalizeAngleDiff(cam.angle, entry.anchorAngle)) >= Math.PI * 0.72) {
+              entry.reversals += 1;
+              entry.anchorAngle = cam.angle;
+              entry.walkDist = 0;
+              try {
+                ChiptuneAudio.playBulkheadClunk?.();
+              } catch {}
+            }
+
+            if (entry.reversals >= tb.requiredReversals) {
+              const nextGeo = getOrLoadLayer(tb.targetLayerId);
+              if (!nextGeo) continue;
+              if (isCircleBlockedOnGeo(nextGeo, cam.x, cam.y, cam.eyeZ ?? 0.5)) continue;
+              entry.triggered = true;
+              liveGeoRef.current = nextGeo;
+              activeGeo = nextGeo;
+              sim.shiftStates = nextGeo.shiftStates;
+              try {
+                ChiptuneAudio.playStructuralShift?.(0, 0.55);
+              } catch {}
+              if (tb.hintText) {
+                showWhisper(tb.hintText, 4800, 'CRITICAL');
+              }
+              break;
+            }
+          }
+        }
+
+        // 2.5D Verticality physics (smooth stair climb, ledge gravity drop, landing recoil, pit recovery)
+        cam.landingRecoil = Math.max(0, (cam.landingRecoil ?? 0) - dt * 4.5);
         if (activeGeo.floorH) {
           const mw = activeGeo.grid[0].length;
           const mh = activeGeo.grid.length;
@@ -1719,6 +2049,7 @@ export default function FirstPersonTestScreen({
             if (nextEyeZ <= targetEyeZ && groundH > -5.5) {
               cam.eyeZ = targetEyeZ;
               if (sim.velZ < -2.4) {
+                cam.landingRecoil = Math.min(1.0, Math.abs(sim.velZ) / 6.5);
                 try {
                   ChiptuneAudio.playConcreteStep?.(0.74);
                 } catch {}
@@ -1887,16 +2218,17 @@ export default function FirstPersonTestScreen({
           }
         }
 
-        // Restrained Diegetic Surveyor AI inside the Megastructure
+        // Restrained Diegetic Surveyor AI inside the Megastructure (PASSIVE vs CAT_AND_MOUSE)
         if (layout.megastructure && stalkerRef.current.active) {
           const st = stalkerRef.current;
           const aux = stalkerAuxRef.current;
           const mapW = activeGeo.grid[0].length;
           const mapH = activeGeo.grid.length;
           const depth = layout.megaDepth ?? 0;
+          const isCatAndMouse = layout.stalkerProfile === 'CAT_AND_MOUSE';
 
           if (st.blackoutAlpha > 0) {
-            st.blackoutAlpha = Math.max(0, st.blackoutAlpha - dt * 0.72);
+            st.blackoutAlpha = Math.max(0, st.blackoutAlpha - dt * 0.85);
           }
           if (aux.stareSfxCooldown > 0) {
             aux.stareSfxCooldown = Math.max(0, aux.stareSfxCooldown - dt);
@@ -1931,9 +2263,11 @@ export default function FirstPersonTestScreen({
           };
 
           if (st.phase === 'DORMANT') {
+            st.alertMode = 'IDLE';
             st.agitation = Math.max(0, st.agitation - dt * 0.08);
             st.stareTimer = 0;
             aux.corneredTimer = 0;
+            aux.retreatElapsed = 0;
             aux.dormantTimer -= dt;
 
             if (aux.dormantTimer <= 0) {
@@ -1947,7 +2281,7 @@ export default function FirstPersonTestScreen({
                 const dx = wrapDelta(cx - cam.x, mapW);
                 const dy = wrapDelta(cy - cam.y, mapH);
                 const d = Math.hypot(dx, dy);
-                if (d < 13 || d > 20) continue;
+                if (d < (isCatAndMouse ? 10 : 13) || d > 20) continue;
                 const dotBehind = (dx * dirX + dy * dirY) / Math.max(0.01, d);
                 if (dotBehind > -0.15) continue;
 
@@ -1960,7 +2294,7 @@ export default function FirstPersonTestScreen({
 
               let picked: [number, number] | null = null;
               let wantPerch = false;
-              if (elevatedCandidates.length > 0 && Math.random() < 0.5) {
+              if (elevatedCandidates.length > 0 && Math.random() < 0.45) {
                 picked = elevatedCandidates[Math.floor(Math.random() * elevatedCandidates.length)];
                 wantPerch = true;
               } else if (openCandidates.length > 0) {
@@ -1973,15 +2307,16 @@ export default function FirstPersonTestScreen({
               if (picked) {
                 st.x = picked[0];
                 st.y = picked[1];
-                st.phase = wantPerch ? 'PERCH' : 'STALK';
+                st.phase = wantPerch && !isCatAndMouse ? 'PERCH' : 'STALK';
                 st.agitation = 0;
                 st.stareTimer = 0;
                 aux.corneredTimer = 0;
+                aux.retreatElapsed = 0;
                 aux.hiddenTimer = 0;
                 aux.perchTimer = 14 + Math.random() * 14;
                 aux.encounters += 1;
               } else {
-                aux.dormantTimer = 4.0;
+                aux.dormantTimer = 3.5;
               }
             }
           } else {
@@ -1989,12 +2324,14 @@ export default function FirstPersonTestScreen({
             const toStY = wrapDelta(st.y - cam.y, mapH);
             const dist = Math.max(0.05, Math.hypot(toStX, toStY));
             const dot = (toStX * dirX + toStY * dirY) / dist;
-            const inFov = dot > 0.78 && dist < 19.0 && hasSightLos(cam.x, cam.y, st.x, st.y);
+            const inFov = dot > 0.72 && dist < 19.5 && hasSightLos(cam.x, cam.y, st.x, st.y);
 
             if (st.phase === 'PERCH') {
+              st.alertMode = 'IDLE';
               aux.perchTimer -= dt;
               if (inFov) {
                 st.phase = 'FROZEN';
+                st.alertMode = 'LENS';
                 st.stareTimer = 0;
                 st.agitation = Math.min(1, st.agitation + 0.12);
                 if (aux.stareSfxCooldown <= 0 && dist < 14) {
@@ -2009,20 +2346,22 @@ export default function FirstPersonTestScreen({
                   aux.hiddenTimer = 0;
                 } else {
                   st.phase = 'DORMANT';
-                  aux.dormantTimer = 24 + Math.random() * 16;
+                  aux.dormantTimer = isCatAndMouse ? 14 + Math.random() * 10 : 28 + Math.random() * 16;
                 }
               }
             } else if (st.phase === 'STALK') {
+              st.alertMode = 'IDLE';
               st.agitation = Math.max(0, st.agitation - dt * 0.05);
               if (inFov) {
                 st.phase = 'FROZEN';
+                st.alertMode = 'LENS';
                 st.stareTimer = 0;
                 aux.hiddenTimer = 0;
                 st.agitation = Math.min(1, st.agitation + 0.14);
-                if (aux.stareSfxCooldown <= 0 && dist < 14) {
+                if (aux.stareSfxCooldown <= 0 && dist < 15) {
                   aux.stareSfxCooldown = 5.5;
                   try {
-                    ChiptuneAudio.playStalkerStare?.(0.4 + (1 - dist / 14) * 0.35);
+                    ChiptuneAudio.playStalkerStare?.(0.4 + (1 - dist / 15) * 0.35);
                   } catch {}
                 }
               } else {
@@ -2035,69 +2374,98 @@ export default function FirstPersonTestScreen({
                     ChiptuneAudio.playSurveyorHum?.(pan, prox * 0.6);
                   } catch {}
                 }
-                if (aux.hiddenTimer > 35) {
+                if (aux.hiddenTimer > (isCatAndMouse ? 24 : 35)) {
                   st.phase = 'DORMANT';
-                  aux.dormantTimer = 30 + Math.random() * 18;
+                  aux.dormantTimer = isCatAndMouse ? 12 + Math.random() * 10 : 32 + Math.random() * 18;
                 }
               }
             } else if (st.phase === 'FROZEN') {
               if (inFov) {
                 st.stareTimer += dt;
-                if (dist < 5.2) {
-                  st.agitation = Math.min(1, st.agitation + dt * 0.36);
-                } else if (dist < 9.5) {
-                  st.agitation = Math.min(1, st.agitation + dt * 0.16);
+                if (!isCatAndMouse) {
+                  // Passive floors: brief cold lens stare, then deliberately withdraw and vanish cleanly
+                  st.alertMode = 'LENS';
+                  if (st.stareTimer >= 0.65 || dist < 5.0) {
+                    st.phase = 'RETREAT';
+                    aux.hiddenTimer = 0;
+                    aux.corneredTimer = 0;
+                    aux.retreatElapsed = 0;
+                  }
+                } else {
+                  // Cat-and-mouse lower floors: escalate cleanly to active CHASE on scrutiny or proximity
+                  st.agitation = Math.min(1, st.agitation + dt * (dist < 8.5 ? 0.68 : 0.36));
+                  if ((dist < 8.5 && st.stareTimer >= 0.35) || st.stareTimer >= 0.7 || st.agitation >= 0.72) {
+                    st.phase = 'CHASE';
+                    st.alertMode = 'CHASE';
+                    aux.hiddenTimer = 0;
+                    try {
+                      ChiptuneAudio.playStalkerStare?.(0.95);
+                    } catch {}
+                  } else {
+                    st.alertMode = 'LENS';
+                  }
                 }
-
-                if (
-                  (dist < 5.2 && st.agitation >= 0.85) ||
-                  (st.stareTimer >= 2.6 && dist < 9.5) ||
-                  st.agitation >= 0.88
-                ) {
-                  st.phase = 'CHASE';
-                  aux.hiddenTimer = 0;
-                  try {
-                    ChiptuneAudio.playStalkerStare?.(0.95);
-                  } catch {}
-                } else if (st.stareTimer >= 0.85) {
+              } else {
+                if (!isCatAndMouse) {
                   st.phase = 'RETREAT';
                   aux.hiddenTimer = 0;
                   aux.corneredTimer = 0;
+                  aux.retreatElapsed = 0;
+                } else {
+                  st.phase = 'STALK';
+                  st.alertMode = 'IDLE';
+                  aux.hiddenTimer = 0;
                 }
-              } else {
-                st.phase = 'RETREAT';
-                aux.hiddenTimer = 0;
-                aux.corneredTimer = 0;
               }
             } else if (st.phase === 'RETREAT') {
+              st.alertMode = 'LENS';
+              aux.retreatElapsed += dt;
               if (!inFov) {
                 aux.hiddenTimer += dt;
                 aux.corneredTimer = Math.max(0, aux.corneredTimer - dt);
-                if (aux.hiddenTimer > 1.8 || dist > 19.5) {
+                if (aux.hiddenTimer > 1.2 || dist > 18.0) {
                   st.phase = 'DORMANT';
-                  aux.dormantTimer = 38 + Math.random() * 28;
+                  st.alertMode = 'IDLE';
+                  aux.retreatElapsed = 0;
+                  aux.dormantTimer = 45 + Math.random() * 25;
                   aux.orbitDir = Math.random() < 0.5 ? -1 : 1;
                 }
               } else {
                 aux.hiddenTimer = 0;
+                if (!isCatAndMouse && (aux.retreatElapsed > 3.2 || dist < 4.2)) {
+                  // Terminate passive pursuit via static vanish rather than kiting ahead of sprinting player
+                  st.blackoutAlpha = Math.max(st.blackoutAlpha, 0.42);
+                  st.phase = 'DORMANT';
+                  st.alertMode = 'IDLE';
+                  st.agitation = 0;
+                  st.stareTimer = 0;
+                  aux.retreatElapsed = 0;
+                  aux.dormantTimer = 45 + Math.random() * 25;
+                  aux.orbitDir = Math.random() < 0.5 ? -1 : 1;
+                  try {
+                    ChiptuneAudio.playStructuralShift?.(0, 0.35);
+                  } catch {}
+                }
               }
             } else if (st.phase === 'CHASE') {
+              st.alertMode = 'CHASE';
               if (!inFov) {
                 aux.hiddenTimer += dt;
-                if (aux.hiddenTimer > 2.8 || dist > 12.0) {
+                if (aux.hiddenTimer > 3.0 || dist > 14.0) {
                   st.phase = 'DORMANT';
+                  st.alertMode = 'IDLE';
                   st.agitation = 0.2;
-                  aux.dormantTimer = 45 + Math.random() * 25;
+                  aux.dormantTimer = 14 + Math.random() * 12;
                 }
               } else {
                 aux.hiddenTimer = 0;
               }
             }
 
-            // Movement steering for visible Surveyor phases
+            // Movement steering & heavy lumbering stride kinematics
             let moveX = 0;
             let moveY = 0;
-            let speed = 0;
+            let baseSpeed = 0;
             const nx = toStX / dist;
             const ny = toStY / dist;
             const tangX = -ny * aux.orbitDir;
@@ -2106,27 +2474,37 @@ export default function FirstPersonTestScreen({
             if (st.phase === 'PERCH') {
               moveX = tangX;
               moveY = tangY;
-              speed = 0.28;
+              baseSpeed = 0.24;
             } else if (st.phase === 'STALK') {
-              const desiredDist = 16.0 - Math.min(1.5, depth * 0.45);
-              const radial = dist > desiredDist + 1.5 ? -0.65 : dist < desiredDist - 1.5 ? 0.55 : 0;
+              const desiredDist = isCatAndMouse ? 11.5 : 16.0 - Math.min(1.5, depth * 0.45);
+              const radial = dist > desiredDist + 1.5 ? -0.68 : dist < desiredDist - 1.5 ? 0.52 : 0;
               moveX = nx * radial + tangX;
               moveY = ny * radial + tangY;
-              speed = 0.85 + depth * 0.08;
+              baseSpeed = isCatAndMouse ? 1.45 : 0.95;
             } else if (st.phase === 'RETREAT') {
-              moveX = nx * 0.72 + tangX * 0.85;
-              moveY = ny * 0.72 + tangY * 0.85;
-              speed = 2.95;
+              moveX = nx * 0.78 + tangX * 0.72;
+              moveY = ny * 0.78 + tangY * 0.72;
+              baseSpeed = 2.65;
             } else if (st.phase === 'CHASE') {
               moveX = -nx;
               moveY = -ny;
-              speed = 3.45;
+              baseSpeed = 3.65;
+            }
+
+            const prevStride = st.stridePhase ?? 0;
+            let effectiveSpeed = baseSpeed;
+            if (baseSpeed > 0.35) {
+              const strideRate = st.phase === 'CHASE' ? 4.4 : 2.8;
+              const nextStride = prevStride + dt * strideRate;
+              st.stridePhase = nextStride;
+              const stridePulse = 0.48 + 0.85 * Math.pow(Math.abs(Math.sin(nextStride)), 1.6);
+              effectiveSpeed = baseSpeed * stridePulse;
             }
 
             const mLen = Math.hypot(moveX, moveY);
-            if (speed > 0 && mLen > 0.01) {
-              const vx = (moveX / mLen) * speed * dt;
-              const vy = (moveY / mLen) * speed * dt;
+            if (effectiveSpeed > 0 && mLen > 0.01) {
+              const vx = (moveX / mLen) * effectiveSpeed * dt;
+              const vy = (moveY / mLen) * effectiveSpeed * dt;
               let movedSt = 0;
               if (isWalkableCell(st.x + vx, st.y)) {
                 st.x = wrapCoord(st.x + vx, mapW);
@@ -2137,35 +2515,18 @@ export default function FirstPersonTestScreen({
                 movedSt += Math.abs(vy);
               }
 
-              if (st.phase === 'RETREAT') {
-                if (inFov && dist < 4.5 && movedSt < speed * dt * 0.15) {
-                  aux.corneredTimer += dt;
-                  if (aux.corneredTimer > 1.1) {
-                    st.phase = 'CHASE';
-                    st.agitation = 1.0;
-                    aux.hiddenTimer = 0;
-                    try {
-                      ChiptuneAudio.playStalkerStare?.(1.0);
-                    } catch {}
-                  }
-                } else {
-                  aux.corneredTimer = Math.max(0, aux.corneredTimer - dt);
-                }
-              }
-
-              if (movedSt < speed * dt * 0.15) {
+              if (movedSt < effectiveSpeed * dt * 0.15) {
                 aux.orbitDir *= -1;
-              } else if (dist < 15.5 && st.phase !== 'PERCH') {
-                aux.stepAccum += movedSt;
-                const stepSpan = st.phase === 'CHASE' ? 1.15 : 1.75;
-                if (aux.stepAccum >= stepSpan) {
-                  aux.stepAccum = 0;
-                  const pan = Math.max(-0.92, Math.min(0.92, (toStX * rightX + toStY * rightY) / dist));
-                  const prox = Math.max(0.12, 1 - dist / 16);
-                  try {
-                    ChiptuneAudio.playStalkerStep?.(pan, prox);
-                  } catch {}
-                }
+              } else if (
+                dist < 16.5 &&
+                st.phase !== 'PERCH' &&
+                Math.floor(prevStride / Math.PI) !== Math.floor((st.stridePhase ?? 0) / Math.PI)
+              ) {
+                const pan = Math.max(-0.92, Math.min(0.92, (toStX * rightX + toStY * rightY) / dist));
+                const prox = Math.max(0.14, 1 - dist / 16.5);
+                try {
+                  ChiptuneAudio.playStalkerStep?.(pan, prox);
+                } catch {}
               }
             }
 
@@ -2303,43 +2664,61 @@ export default function FirstPersonTestScreen({
             }
           }
 
-          if (hasValidExit) {
-            let bx = activeGeo.exit.x;
-            let by = activeGeo.exit.y;
-            const dirs: Array<[number, number]> = [
-              [0, -1],
-              [1, 0],
-              [0, 1],
-              [-1, 0],
-            ];
-            for (const [ox, oy] of dirs) {
-              const nx = (((activeGeo.exit.x + ox) % mw) + mw) % mw;
-              const ny = (((activeGeo.exit.y + oy) % mh) + mh) % mh;
-              if (activeGeo.grid[ny]?.[nx] === 4) {
-                bx = nx;
-                by = ny;
-                break;
-              }
-            }
+          const bhList: MegaBulkhead[] =
+            activeGeo.bulkheads.length > 0
+              ? activeGeo.bulkheads
+              : hasValidExit
+                ? (() => {
+                    let bx = activeGeo.exit.x;
+                    let by = activeGeo.exit.y;
+                    const dirs: Array<[number, number]> = [
+                      [0, -1],
+                      [1, 0],
+                      [0, 1],
+                      [-1, 0],
+                    ];
+                    for (const [ox, oy] of dirs) {
+                      const nx = (((activeGeo.exit.x + ox) % mw) + mw) % mw;
+                      const ny = (((activeGeo.exit.y + oy) % mh) + mh) % mh;
+                      if (activeGeo.grid[ny]?.[nx] === 4 || activeGeo.grid[ny]?.[nx] === 9) {
+                        bx = nx;
+                        by = ny;
+                        break;
+                      }
+                    }
+                    return [
+                      {
+                        id: 'exit-portal',
+                        x: activeGeo.exit.x,
+                        y: activeGeo.exit.y,
+                        wallX: bx,
+                        wallY: by,
+                        label: activeGeo.exit.label,
+                        role: 'SURFACE_A' as const,
+                      },
+                    ];
+                  })()
+                : [];
 
-            const exitFloorH = activeGeo.floorH ? activeGeo.floorH[activeGeo.exit.y]?.[activeGeo.exit.x] ?? 0 : 0;
-            const footZ = (cam.eyeZ ?? 0.5) - 0.5;
-            if (Math.abs(footZ - exitFloorH) < 0.8) {
-              const bDx = wrapDelta(bx + 0.5 - cam.x, mw);
-              const bDy = wrapDelta(by + 0.5 - cam.y, mh);
-              const bDist = Math.hypot(bDx, bDy);
-              if (bDist < 1.75) {
-                const dot = (bDx * dirX + bDy * dirY) / Math.max(0.01, bDist);
-                if (dot > 0.35 && bDist < bestScore) {
-                  bestScore = bDist;
-                  bestTarget = {
-                    kind: 'EXIT',
-                    id: 'exit-portal',
-                    title: activeGeo.exit.label,
-                    subtitle: (layout.megaDepth ?? 0) >= 3 ? 'CONTAINMENT SEAL' : 'SERVICE BULKHEAD',
-                    verb: 'DISENGAGE LATCH',
-                  };
-                }
+          const footZ = (cam.eyeZ ?? 0.5) - 0.5;
+          for (const bh of bhList) {
+            const standFloorH = activeGeo.floorH ? activeGeo.floorH[bh.y]?.[bh.x] ?? 0 : 0;
+            if (Math.abs(footZ - standFloorH) >= 0.85) continue;
+            const bDx = wrapDelta(bh.wallX + 0.5 - cam.x, mw);
+            const bDy = wrapDelta(bh.wallY + 0.5 - cam.y, mh);
+            const bDist = Math.hypot(bDx, bDy);
+            if (bDist < 1.85) {
+              const dot = (bDx * dirX + bDy * dirY) / Math.max(0.01, bDist);
+              if (dot > 0.32 && bDist < bestScore) {
+                bestScore = bDist;
+                bestTarget = {
+                  kind: 'EXIT',
+                  id: bh.id,
+                  title: bh.label,
+                  subtitle: bh.role === 'DESCENT_B' ? 'DESCENT INTERLOCK // 0xB' : 'SURFACE BULKHEAD // 0xA',
+                  verb: bh.role === 'DESCENT_B' ? 'CYCLE INTERLOCK' : 'DISENGAGE LATCH',
+                  bulkhead: bh,
+                };
               }
             }
           }
@@ -2432,6 +2811,11 @@ export default function FirstPersonTestScreen({
                 terminals: activeGeo.terminals,
                 inscriptions: activeGeo.inscriptions,
                 exit: activeGeo.exit,
+                bulkheads: activeGeo.bulkheads,
+                portalSwaps: activeGeo.portalSwaps,
+                directionalLoops: activeGeo.directionalLoops,
+                turnBackZones: activeGeo.turnBackZones,
+                shiftZones: activeGeo.shiftZones,
               }
             : layout;
           const renderTheme =
@@ -2454,6 +2838,7 @@ export default function FirstPersonTestScreen({
             spriteCache: spriteCacheRef.current,
             liteMode,
             stalker: layout.megastructure ? stalkerRef.current : null,
+            debugOverlay: layout.megastructure && megaDebugEnabledRef.current ? megaDebugFlagsRef.current : undefined,
           });
         }
       }
@@ -2679,7 +3064,9 @@ export default function FirstPersonTestScreen({
           ? '#6cb896'
           : interactTarget?.kind === 'EXIT'
             ? layout.megastructure
-              ? '#e2e8f0'
+              ? interactTarget.bulkhead?.role === 'DESCENT_B'
+                ? '#f87171'
+                : '#e2e8f0'
               : theme.portalStroke
             : theme.trimHex;
 
@@ -2733,6 +3120,31 @@ export default function FirstPersonTestScreen({
               </div>
             )}
           </div>
+          {megaDebugEnabled && (
+            <div className="mt-1.5 flex items-center gap-1.5 font-mono text-[9px] font-bold uppercase tracking-[0.14em]">
+              <span
+                className={
+                  megaDebugFlags.showBoundaries
+                    ? 'px-1.5 py-0.5 bg-[#082f49]/95 border border-[#22d3ee] text-[#67e8f9]'
+                    : 'px-1.5 py-0.5 bg-[#0a0e13]/85 border border-[#334155] text-[#64748b]'
+                }
+              >
+                [J] BOUNDS
+              </span>
+              <span
+                className={
+                  megaDebugFlags.highlightStalker
+                    ? 'px-1.5 py-0.5 bg-[#450a0a]/95 border border-[#f87171] text-[#fca5a5]'
+                    : 'px-1.5 py-0.5 bg-[#0a0e13]/85 border border-[#334155] text-[#64748b]'
+                }
+              >
+                [U] STALKER
+              </span>
+              <span className="px-1.5 py-0.5 bg-[#0a0e13]/75 border border-[#1e293b] text-[#475569]">
+                [N] UNBOUND
+              </span>
+            </div>
+          )}
         </div>
       ) : (
         <div
@@ -3493,6 +3905,66 @@ export default function FirstPersonTestScreen({
               </div>
             )}
           </RitualReliquaryShell>
+        </div>
+      )}
+
+      {/* Megastructure Animated Blast-Door Sector Transition Shutter */}
+      {floorTransition && (
+        <div
+          className="absolute inset-0 z-50 pointer-events-auto overflow-hidden font-mono select-none"
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          {/* Top heavy armored door leaf */}
+          <div
+            className="absolute inset-x-0 top-0 h-1/2 bg-[#0b1016] border-b-4 border-[#1e293b] transition-transform duration-[440ms] ease-in-out flex flex-col justify-end items-center pb-3"
+            style={{
+              transform:
+                floorTransition.phase === 'ARMING' || floorTransition.phase === 'OPENING'
+                  ? 'translateY(-102%)'
+                  : 'translateY(0%)',
+              backgroundImage:
+                'repeating-linear-gradient(90deg, rgba(255,255,255,0.025) 0px, rgba(255,255,255,0.025) 2px, transparent 2px, transparent 36px)',
+            }}
+          >
+            <div className="w-40 h-1.5 bg-[#334155]" />
+          </div>
+
+          {/* Bottom heavy armored door leaf */}
+          <div
+            className="absolute inset-x-0 bottom-0 h-1/2 bg-[#0b1016] border-t-4 border-[#1e293b] transition-transform duration-[440ms] ease-in-out flex flex-col justify-start items-center pt-3"
+            style={{
+              transform:
+                floorTransition.phase === 'ARMING' || floorTransition.phase === 'OPENING'
+                  ? 'translateY(102%)'
+                  : 'translateY(0%)',
+              backgroundImage:
+                'repeating-linear-gradient(90deg, rgba(255,255,255,0.025) 0px, rgba(255,255,255,0.025) 2px, transparent 2px, transparent 36px)',
+            }}
+          >
+            <div className="w-40 h-1.5 bg-[#334155]" />
+          </div>
+
+          {/* Center seam telemetry readout during hold/seal */}
+          <div
+            className="absolute inset-0 flex flex-col items-center justify-center transition-opacity duration-200"
+            style={{
+              opacity:
+                floorTransition.phase === 'ARMING' || floorTransition.phase === 'OPENING' ? 0 : 1,
+            }}
+          >
+            <div className="px-5 py-2.5 bg-[#06090d]/95 border border-[#475569] border-l-2 border-l-[#dc2626] text-center shadow-[0_0_24px_rgba(0,0,0,0.9)]">
+              <div className="text-[10px] font-bold uppercase tracking-[0.26em] text-[#94a3b8]">
+                {floorTransition.direction === 'ASCEND'
+                  ? '▲ LIFT INTERLOCK // ASCENDING'
+                  : floorTransition.direction === 'DESCEND'
+                    ? '▼ DROP SHAFT // DESCENDING'
+                    : '▲ SURFACE BULKHEAD // DECOMPRESSING'}
+              </div>
+              <div className="text-xs sm:text-sm font-bold uppercase tracking-[0.18em] text-[#e2e8f0] mt-1">
+                {floorTransition.label}
+              </div>
+            </div>
+          </div>
         </div>
       )}
     </div>

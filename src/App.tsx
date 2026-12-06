@@ -284,6 +284,7 @@ export default function App() {
   });
 
   const [showDevTools, setShowDevTools] = useState(false);
+  const [megaDebugEnabled, setMegaDebugEnabled] = useState<boolean>(false);
   const [devTapCount, setDevTapCount] = useState(0);
   const devTapTimerRef = useRef<number | null>(null);
 
@@ -8731,6 +8732,8 @@ export default function App() {
             turnNumber={turnNumber}
             devTriggerPostBossReveal={devTriggerPostBossReveal}
             devTriggerSandbox={devTriggerSandbox}
+            megaDebugEnabled={megaDebugEnabled}
+            setMegaDebugEnabled={setMegaDebugEnabled}
           />
         </React.Suspense>
       )}
@@ -11329,6 +11332,7 @@ export default function App() {
             act={dungeonSession?.act || actMap?.act || 1}
             masterDeck={masterDeck}
             liteMode={liteMode}
+            megaDebugEnabled={megaDebugEnabled}
             isPaused={showPauseMenu || showViewDeck || showAudioSettings}
             onSwapDeckCard={(deckIndex, offeredCard) => {
               const cloned = cloneCard(offeredCard, ouroborosBuffs);
@@ -11353,7 +11357,7 @@ export default function App() {
               });
               addLog(`Carved [${sigil}] onto a vessel at the subterranean Bone Altar.`);
             }}
-            onExit={() => {
+            onExit={(outcome) => {
               const activeSession = dungeonSession;
               if (activeSession?.mode === 'POST_BOSS' && activeSession.pendingNextMap && activeSession.pendingNextAct) {
                 const nextMap = activeSession.pendingNextMap;
@@ -11368,6 +11372,26 @@ export default function App() {
                 triggerMazeTransition('EXIT', 'EVENT_CROSSROADS', () => {
                   preDuelMapRef.current = null;
                 });
+              } else if (activeSession?.mode === 'SANDBOX' && outcome === 'NEXT_ACT' && actMapRef.current) {
+                const curAct = actMapRef.current?.act || actMap?.act || displayStage || 1;
+                const nextAct = Math.min(4, curAct + 1) as 1 | 2 | 3 | 4;
+                const mapOpts = {
+                  seed: runSeedRef.current || undefined,
+                  allEliteRow2: activeVowsRef.current.includes('all_elite_row2'),
+                  forcedHand: activeVowsRef.current.includes('forced_hand'),
+                };
+                const currentDeckSize = Math.max(5, masterDeckRef.current.length || masterDeck.length);
+                const nextMap = generateActMap(nextAct, getBossForAct(nextAct, mapOpts.seed), currentDeckSize, mapOpts);
+                setStage(nextAct);
+                setActMap(nextMap);
+                actMapRef.current = nextMap;
+                setCurrentStageName(nextMap.actTitle);
+                triggerSfx('draw');
+                addLog(`Ascended from subterranean substructure -> Act ${nextAct}: ${nextMap.actTitle}.`);
+                setActCutscene(nextAct);
+                setScreen('EVENT_CROSSROADS');
+              } else if (activeSession?.mode === 'SANDBOX' && actMapRef.current && outcome === 'RETURN') {
+                setScreen('EVENT_CROSSROADS');
               } else {
                 setScreen('DEV_MENU');
               }
@@ -11501,6 +11525,12 @@ export default function App() {
                 {/* Compendium & Lifetime Ledger */}
                 <div className="grid grid-cols-2 gap-2.5 pt-0.5">
                   <RitualSlateButton
+                    disabled={screen === 'FIRST_PERSON_TEST' && dungeonSession?.mode === 'SANDBOX'}
+                    title={
+                      screen === 'FIRST_PERSON_TEST' && dungeonSession?.mode === 'SANDBOX'
+                        ? 'Unavailable inside Megastructure'
+                        : undefined
+                    }
                     onClick={() => {
                       setShowPauseMenu(false);
                       setArchiveModalTab('COMPENDIUM');
@@ -11509,6 +11539,12 @@ export default function App() {
                     block
                   />
                   <RitualSlateButton
+                    disabled={screen === 'FIRST_PERSON_TEST' && dungeonSession?.mode === 'SANDBOX'}
+                    title={
+                      screen === 'FIRST_PERSON_TEST' && dungeonSession?.mode === 'SANDBOX'
+                        ? 'Unavailable inside Megastructure'
+                        : undefined
+                    }
                     onClick={() => {
                       setShowPauseMenu(false);
                       setArchiveModalTab('LEDGER');
@@ -11573,6 +11609,12 @@ export default function App() {
                 {/* End Ritual (Surrender & Wipe Save) */}
                 <RitualSlateButton
                   variant="danger"
+                  disabled={screen === 'FIRST_PERSON_TEST' && dungeonSession?.mode === 'SANDBOX'}
+                  title={
+                    screen === 'FIRST_PERSON_TEST' && dungeonSession?.mode === 'SANDBOX'
+                      ? 'Unavailable inside Megastructure'
+                      : undefined
+                  }
                   onClick={() => {
                     clearRunSave();
                     setShowPauseMenu(false);
