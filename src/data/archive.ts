@@ -289,6 +289,8 @@ export function resetArchive(): PersistentArchive {
 
 
 export const EXCLUDED_COMPENDIUM_CARDS = new Set([
+  'Geist',
+  'Ghast',
   'Void',
   'BLOOD MOON',
   'Felled Tree',

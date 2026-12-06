@@ -4737,8 +4737,13 @@ export default function App() {
         targets = buildStrikeTargets(lane, pCard.sigils);
       }
 
-      for (const tLane of targets) {
+      for (const tLaneRaw of targets) {
         if (!currPBoard[lane] || currPBoard[lane]!.health <= 0) break;
+
+        // Tidal Lock: every strike is forced into the first living bearer on the defending side
+        const tidalLaneP = currEBoard.findIndex(c => !!c && c.health > 0 && !c.isMassive && c.sigils.includes('Tidal Lock'));
+        const tidalRedirected = tidalLaneP !== -1;
+        const tLane = tidalRedirected ? tidalLaneP : tLaneRaw;
 
         // Massive entities (Blood Moon) occupy the entire enemy frontline
         const massiveCardIdx = currEBoard.findIndex(c => c?.isMassive);
@@ -4777,7 +4782,7 @@ export default function App() {
 
         const blocksAirborne = eCard && eCard.sigils.includes('Mighty Leap');
         const isSubmerged = eCard && eCard.sigils.includes('Waterborne');
-        const hitsDirectly = (isAirborne && !blocksAirborne) || isSubmerged || !eCard;
+        const hitsDirectly = !tidalRedirected && ((isAirborne && !blocksAirborne) || isSubmerged || !eCard);
         const isDirectLunge = hitsDirectly && !isAirborne;
         const direction: 'left' | 'right' | 'straight' = tLane < lane ? 'left' : tLane > lane ? 'right' : 'straight';
 
@@ -5548,7 +5553,7 @@ export default function App() {
     await sleep(350);
 
     // Tidal Lock: Purges Squirrels and Rabbits on the player's side
-    const enemyHasTidalLock = [...currEBoard, ...currEQueue].some(c => c?.sigils.includes('Tidal Lock'));
+    const enemyHasTidalLock = [...currEBoard, ...currEQueue].some(c => c?.sigils.includes('Tidal Lock') && c?.isMassive);
     if (enemyHasTidalLock) {
       let tidalPurged = false;
       for (let c = 0; c < 4; c++) {
@@ -5602,9 +5607,15 @@ export default function App() {
     }
 
     // Enemy Frontline Strikes
+    let massiveHasStruck = false;
     for (let lane = 0; lane < 4; lane++) {
       const eCard = currEBoard[lane];
       if (!eCard) continue;
+      // A massive card spans the whole frontline but only gets one attack pass per turn
+      if (eCard.isMassive) {
+        if (massiveHasStruck) continue;
+        massiveHasStruck = true;
+      }
 
       let eAtk = getCardAttack(eCard, lane, false, currPBoard, currEBoard);
       if (eAtk <= 0) {
@@ -5625,8 +5636,13 @@ export default function App() {
         targets = buildStrikeTargets(lane, eCard.sigils);
       }
 
-      for (const tLane of targets) {
+      for (const tLaneRaw of targets) {
         if (!currEBoard[lane] || currEBoard[lane]!.health <= 0) break;
+
+        // Tidal Lock: every strike is forced into the first living bearer on the defending side
+        const tidalLaneE = currPBoard.findIndex(c => !!c && c.health > 0 && !c.isMassive && c.sigils.includes('Tidal Lock'));
+        const tidalRedirected = tidalLaneE !== -1;
+        const tLane = tidalRedirected ? tidalLaneE : tLaneRaw;
 
         let pCard = currPBoard[tLane];
         const isAirborne = eCard.sigils.includes('Airborne');
@@ -5660,7 +5676,7 @@ export default function App() {
 
         const blocksAirborne = pCard && pCard.sigils.includes('Mighty Leap');
         const isSubmerged = pCard && pCard.sigils.includes('Waterborne');
-        const hitsDirectly = (isAirborne && !blocksAirborne) || isSubmerged || !pCard;
+        const hitsDirectly = !tidalRedirected && ((isAirborne && !blocksAirborne) || isSubmerged || !pCard);
         const isDirectLunge = hitsDirectly && !isAirborne;
         const direction: 'left' | 'right' | 'straight' = tLane < lane ? 'left' : tLane > lane ? 'right' : 'straight';
 

@@ -26,6 +26,8 @@ interface ArchiveModalProps {
 }
 
 const EXCLUDED_COMPENDIUM_CARDS = new Set([
+  'Geist',
+  'Ghast',
   'Void',
   'BLOOD MOON',
   'Felled Tree',
