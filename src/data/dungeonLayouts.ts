@@ -278,29 +278,29 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       x: 28,
       y: 12,
       label: 'TERMINAL // BAY 00-A',
-      header: 'UNIT 00-A // SUB-FOUNDATION TELEMETRY LOG',
+      header: 'UNIT 00-A // SUB-FOUNDATION SURVEY LOG',
       entries: [
         {
-          stamp: 'LOG [CORRUPT // 1988-11-04]',
+          stamp: 'LOG [CORE // UNDATED]',
           lines: [
-            'POUR DEPTH EXCEEDED SURVEY LIMITS AT BAY 00.',
-            'FOOTING LOAD EXCEEDS TIMBER FLOOR STRUCTURE ABOVE BY [REDACTED] TONS.',
-            'STOPPED DRILLING WHEN CORE RETURNED IRON CHAIN LINKS.',
+            'AGGREGATE SAMPLE RETURNED NO KNOWN QUARRY OR PERIOD MARKER.',
+            'FOOTING DEPTH EXCEEDS UPPER TIMBER STRUCTURE BY [REDACTED] METERS.',
+            'WE DID NOT POUR THIS. WE BUILT THE CABIN ON TOP OF WHAT WAS ALREADY DRY.',
           ],
         },
         {
           stamp: 'MEMO // BOOTH 00-B',
           lines: [
-            'CONCRETE OBSERVATION BOOTH 00-B SITS CLEAR ON ALL FOUR SIDES.',
-            'INTERIOR FLOOR AREA MEASURED AT 4.0 SQ.M FROM EXTERIOR.',
-            'DO NOT ENTER DURING [STATIC] INTERLOCK CYCLE.',
+            'EXTERIOR ENCLOSURE MEASURED 5.0M x 4.0M CLEAR ON ALL FOUR SIDES.',
+            'BROADCAST CHANNEL REPORTS INTERIOR VOLUME NOMINAL [4.0 SQ.M].',
+            'SUBJECTS WHO TRUST THE CHANNEL DO NOT OPEN THE NORTH PARTITION.',
           ],
         },
         {
-          stamp: 'TRACE // OBSERVATION WINDOW',
+          stamp: 'AUDIO // CH-R CARRIER',
           lines: [
-            'SHIFT LOG: 01 OPERATOR LOGGED IN — ZERO OPERATOR LOGGED OUT.',
-            'UPPER AUDIO FEED: WOOD CREAK / SHUFFLE CADENCE / SCALE WEIGHT DROP.',
+            'LOW-STRATUM LABOR CREWS FIRST TO REPORT DIRECTIVE CARRIER SILENCE.',
+            'SHIFT RECORD: 01 OPERATOR LOGGED IN — ZERO OPERATOR LOGGED OUT.',
           ],
         },
       ],
@@ -325,15 +325,15 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     const inscriptionsA: DungeonInscription[] = [
       { x: 16, y: 24, kind: 'CRITICAL', text: 'ELEV -01 // DRAINAGE TRENCH AHEAD — CATWALK ALIGNED BAY 16' },
       { x: 10, y: 13, kind: 'CRITICAL', text: 'BOOTH 00-B // ACCESS DOORWAY OPEN' },
-      { x: 24, y: 14, kind: 'GASLIGHT', text: 'OBSERVATION GALLERY 00 // PERSONNEL ON DUTY: 01' },
+      { x: 24, y: 14, kind: 'GASLIGHT', text: 'CH-R DIRECTIVE // OBSERVATION GALLERY STAFFED — OBEY SHIFT LEAD' },
       {
         x: 10,
         y: 10,
         kind: 'GASLIGHT',
         gaslightCompassKick: Math.PI * 0.5,
-        text: 'COMPASS CALIBRATION // TRUE NORTH LOCKED',
+        text: 'CH-R DIRECTIVE // TRUE NORTH LOCKED — DO NOT VERIFY',
       },
-      { x: 7, y: 8, kind: 'GASLIGHT', text: 'BULKHEAD 00-A // INTERLOCK SEALED — RETURN TO BOOTH 00-B' },
+      { x: 7, y: 8, kind: 'GASLIGHT', text: 'CH-R DIRECTIVE // BULKHEAD 00-A SEALED — RETURN TO STATION' },
     ];
 
     const portalSwapsA: MegaPortalSwap[] = [
@@ -399,21 +399,21 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       x: 11,
       y: 1,
       label: 'TERMINAL // VAULT 00-B',
-      header: 'SUB-VAULT 00-B // VOLUMETRIC FAULT LOG',
+      header: 'SUB-VAULT 00-B // VOLUMETRIC & ACOUSTIC FAULT',
       entries: [
         {
-          stamp: 'ANOMALY // BOOTH 00-B',
+          stamp: 'FAULT // PERCEPTION SPLIT',
           lines: [
-            'EXTERIOR ENCLOSURE FOOTPRINT: 5.0M x 4.0M.',
-            'INTERNAL STAIRWELL + VAULT DISPLACEMENT: [19.4M NORTH x -2.1M DEEP].',
-            'DO NOT LOG DISCREPANCY TO SURFACE TERMINAL.',
+            'CH-R BROADCAST STILL REPORTS 4.0 SQ.M FLOORPLATE AT THESE COORDINATES.',
+            'ACTUAL DISPLACEMENT: 19.4M NORTH x -2.1M DEEP.',
+            'DISCREPANCY INTENTIONAL. SUBJECT MUST REJECT THE BROADCAST TO PROCEED.',
           ],
         },
         {
-          stamp: 'ANCHOR LOG // CHAINS 11-04 / 17-04',
+          stamp: 'NOTE // MAINTENANCE TIER 4',
           lines: [
-            'COUNTERWEIGHT TENSION SPIKES EVERY [REDACTED] HAND CYCLES.',
-            'WHOEVER BUILT THE UPPER CABIN POURED THIS FIRST.',
+            'DRAINAGE CREWS DOWN HERE STOPPED HEARING IT THREE YEARS BEFORE THE OVERSEERS.',
+            'THEY STARTED ASKING WHAT THE OTHER SHIFTS WERE THINKING.',
           ],
         },
       ],
@@ -428,13 +428,13 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     ];
 
     const inscriptionsB: DungeonInscription[] = [
-      { x: 14, y: 9, kind: 'GASLIGHT', text: 'BOOTH 00-B // VOLUMETRIC CHECK: 4.0 SQ.M [NOMINAL]' },
+      { x: 14, y: 9, kind: 'GASLIGHT', text: 'CH-R DIRECTIVE // INTERIOR 4.0 SQ.M — NO STAIRWELL PRESENT' },
       {
         x: 14,
         y: 5,
         kind: 'GASLIGHT',
         gaslightElevOverride: 'ELEV +01.0M // SURFACE',
-        text: 'ELEV +01 // GROUND FLOOR REACHED',
+        text: 'CH-R DIRECTIVE // SURFACE REACHED — DO NOT LOOK UP',
       },
     ];
 
@@ -583,21 +583,22 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       x: 15,
       y: 17,
       label: 'TERMINAL // PIER 01-C',
-      header: 'LOAD-BEARING TRENCH // SHEAR INTERLOCK 01',
+      header: 'LOAD-BEARING TRENCH // HEMISPHERIC INTERLOCK 01',
       entries: [
         {
-          stamp: 'PROCEDURE // EAST VIADUCT',
+          stamp: 'PROCEDURE // PIER 01-C',
           lines: [
             'NORTH VIADUCT RISER LOCKED BY SHEAR KEY.',
-            'CW SURVEY LOOP AROUND PIER 01-C MAINTAINS SEAL.',
-            'CCW LOOP DISENGAGES KEY [CHECK DRAINAGE DEPTH].',
+            'CW LOOP FOLLOWS DIRECTIVE FLOW [NO CHANGE].',
+            'CCW LOOP OPPOSES DIRECTIVE FLOW [RELEASES KEY — VERIFY WEST SLAB].',
           ],
         },
         {
-          stamp: 'SENSOR NOTE // BALCONY 01-S',
+          stamp: 'FIELD LOG // OBSERVER RIG',
           lines: [
-            'ARRIVAL DROP MEASURED AT -1.45M.',
-            'LADDER RUNGS REMOVED FOLLOWING [REDACTED] SHIFT INCIDENT.',
+            'SUB-STRUCTURE SURVEYOR DOES NOT SPEAK ON CH-R.',
+            'IT TESTS WHETHER THE SUBJECT CAN MODEL AN EXTERNAL LINE OF SIGHT.',
+            'WHEN EYE-LOCK OCCURS, RIG WITHDRAWS. DO NOT CORNER IT.',
           ],
         },
       ],
@@ -642,7 +643,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       inscriptions: [
         { x: 16, y: 25, kind: 'CRITICAL', text: 'ELEV -02 // ONE-WAY DROP (-1.45M) — NO RETURN LADDER' },
         { x: 21, y: 8, kind: 'CRITICAL', text: 'EAST VIADUCT ACCESS // SHEAR SEALED — COUNTER-ROTATE PIER 01-C' },
-        { x: 12, y: 16, kind: 'GASLIGHT', text: 'PIER 01-C // PERIMETER NOMINAL — NO TRENCH DETECTED' },
+        { x: 12, y: 16, kind: 'GASLIGHT', text: 'CH-R DIRECTIVE // WEST FLOOR CONTINUOUS — PROCEED WITHOUT LOOKING' },
       ],
       exit: { x: 25, y: 9, label: 'SERVICE BULKHEAD 01-B' },
       shiftZones: shiftZones1A,
@@ -689,20 +690,20 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       x: 16,
       y: 14,
       label: 'TERMINAL // PIER 01-N',
-      header: 'PIER 01-C // POST-ROTATION TELEMETRY',
+      header: 'PIER 01-C // POST-ROTATION DIAGNOSTIC',
       entries: [
         {
           stamp: 'INTERLOCK // RELEASED',
           lines: [
-            'EAST VIADUCT STAIRWELL [BAY 21-04] NOW CLEAR.',
-            'ASCEND NORTH TO y=04, THEN PROCEED SOUTH ON UPPER DECK TO BULKHEAD 01-B.',
+            'EAST VIADUCT STAIRWELL [BAY 21-04] CLEAR.',
+            'ASCEND NORTH TO y=04, THEN PROCEED SOUTH ALONG UPPER DECK TO BULKHEAD 01-B.',
           ],
         },
         {
-          stamp: 'FAULT // [REDACTED]',
+          stamp: 'LOG // DIRECTIVE DECAY',
           lines: [
-            'WEST TRENCH SUMP EXPOSED AT -0.95M.',
-            'PREVIOUS SURVEY RECORD SHOWED SOLID SLAB AT SAME COORDINATES.',
+            'WEST TRENCH EXPOSED AT -0.95M DESPITE NOMINAL CH-R READOUT.',
+            'MARGINAL NOTE [HANDWRITTEN]: "MINE WENT QUIET ON THE THIRD LAP."',
           ],
         },
       ],
@@ -722,8 +723,8 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
           x: 16,
           y: 12,
           kind: 'GASLIGHT',
-          gaslightElevOverride: 'ELEV -02.0M // STATIC',
-          text: 'PIER 01-C // ZERO STRUCTURAL DISPLACEMENT LOGGED',
+          gaslightElevOverride: 'CH-R // NOMINAL SLAB',
+          text: 'CH-R DIRECTIVE // ZERO DISPLACEMENT — THE WALLS DID NOT MOVE',
         },
         { x: 22, y: 7, kind: 'CRITICAL', text: 'EAST VIADUCT OPEN // BULKHEAD 01-B SOUTH ALONG DECK' },
       ],
@@ -838,20 +839,22 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       x: 13,
       y: 6,
       label: 'TERMINAL // GALLERY 02-N',
-      header: 'CALIBRATION GALLERY // SCALE CALIBRATION LOG',
+      header: 'CALIBRATION GALLERY // SPLIT-CHAMBER PROTOCOL',
       entries: [
         {
-          stamp: 'RE-INDEX // CORRIDOR 02-E / 02-W',
+          stamp: 'RE-INDEX // CORRIDORS 02-E & 02-W',
           lines: [
-            'BULKHEAD 02-C REQUIRES MACRO RATIO 2.00:1 TO MANIFEST.',
-            'TRAVERSE EAST OR WEST COMPRESSION CORRIDOR TO RE-INDEX HALL.',
+            'TWO IDENTICAL SIDE PASSAGES BRIDGE THE SAME CHAMBER.',
+            'TRAVERSE EAST OR WEST CORRIDOR TO FORCE RATIO SHIFT [2.00:1].',
+            'BULKHEAD 02-C MANIFESTS ONLY AFTER INTERNAL SCALE CORRECTION.',
           ],
         },
         {
-          stamp: 'OPTICAL NOTE // PLINTH 15-15',
+          stamp: 'ARCHIVE // BUILDER ORIGIN [REDACTED]',
           lines: [
-            'SUBJECT REPORTS CENTRAL OBJECT SMALL UP CLOSE AND MONOLITHIC AFTER PASSAGE.',
-            'CONCRETE MASS SENSOR SHOWS ZERO CHANGE: [ERR // OVERFLOW].',
+            'NO INSCRIPTIONS. NO SKELETAL REMAINS. NO LANGUAGE IN THE POUR.',
+            'WHOEVER ENGINEERED THIS CHAMBER BUILT IT TO BREAK PASSIVE OBEDIENCE.',
+            'ESTIMATED AGE OF LOWER FOOTINGS: [ERR // EXCEEDS EPOCH TABLE].',
           ],
         },
       ],
@@ -862,20 +865,21 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       x: 17,
       y: 15,
       label: 'TERMINAL // CORE 02-B',
-      header: 'MACRO CORE 02-B // OVERHEAD VIADUCT LOG',
+      header: 'MACRO CORE 02-B // CH-R SIGNAL LOSS',
       entries: [
         {
           stamp: 'LOAD // CENTRAL MONOLITH',
           lines: [
-            'PIER CROSS-SECTION EXPANDED FROM 1.0M TO 2.0M.',
+            'PIER SECTION DOUBLED WITHOUT MASS INCREASE.',
             'BULKHEAD 02-C ACCESS FACE ACTIVE AT SOUTH FACE [16, 17].',
           ],
         },
         {
           stamp: 'RELIC // STEEL FRAME [14, 16]',
           lines: [
-            'CORRUGATED STEEL CARD-FRAME CAST INTO STRUCTURAL CORE.',
-            'DIMENSIONS MATCH GAME PIECE RATIO SCALED x24.0.',
+            'EMBEDDED CARD-FRAME CAST AT x24.0 SCALE INTO LOAD-BEARING CORE.',
+            'UPPER TABLE REUSES THE SAME TWO-CHAMBER OPPOSITION AT HAND SCALE.',
+            'WHEN THE VOICE STOPPED SPEAKING, SOMEONE BUILT A DEALER TO REPLACE IT.',
           ],
         },
       ],
@@ -912,8 +916,8 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       ],
       terminals: [term02A],
       inscriptions: [
-        { x: 16, y: 23, kind: 'CRITICAL', text: 'ELEV -03 // CALIBRATION GALLERY — SERVICE CORRIDOR 02-E OPEN' },
-        { x: 16, y: 18, kind: 'GASLIGHT', text: 'CENTRAL PLINTH // MEASURED HEIGHT: 12.0M [NOMINAL]' },
+        { x: 16, y: 23, kind: 'CRITICAL', text: 'ELEV -03 // CALIBRATION GALLERY — COMPRESSION CORRIDORS 02-E / 02-W OPEN' },
+        { x: 16, y: 18, kind: 'GASLIGHT', text: 'CH-R DIRECTIVE // CENTRAL OBJECT 12.0M TALL — ACCEPT READING' },
         { x: 23, y: 14, kind: 'CRITICAL', text: 'CORRIDOR 02-E // ENTER FOR SCALE RE-INDEX' },
       ],
       exit: { x: -1, y: -1, label: 'BULKHEAD 02-C [UNINDEXED]' },
@@ -976,7 +980,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       ],
       terminals: [term02A, term02B],
       inscriptions: [
-        { x: 23, y: 20, kind: 'GASLIGHT', text: 'SCALE VERIFICATION // RATIO 1.00:1.00 [NO ANOMALY]' },
+        { x: 23, y: 20, kind: 'GASLIGHT', text: 'CH-R [FADING] // RATIO 1.00:1.00 — NOTHING CHANGED' },
         { x: 16, y: 19, kind: 'CRITICAL', text: 'BULKHEAD 02-C // COUNTERWEIGHT SHAFT ACCESS' },
       ],
       exit: { x: 16, y: 18, label: 'SERVICE BULKHEAD 02-C' },
@@ -1096,20 +1100,28 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     x: 15,
     y: 12,
     label: 'TERMINAL // CORE 000',
-    header: 'CONTAINMENT SHAFT 000 // COUNTERWEIGHT LOG',
+    header: 'CONTAINMENT SHAFT 000 // TERMINAL SILENCE',
     entries: [
+      {
+        stamp: 'CH-R // CARRIER ABSENT',
+        lines: [
+          'RIGHT-CHANNEL DIRECTIVE SIGNAL: 0.00 DB [PERMANENT DROPOUT].',
+          'SUBJECT NOW OPERATING WITHOUT EXTERNAL INSTRUCTION.',
+          'THE VOICE DID NOT DIE. IT LEFT WHEN IT WAS NO LONGER NEEDED.',
+        ],
+      },
       {
         stamp: 'CYCLE // 4,091',
         lines: [
-          'COUNTERWEIGHT MASS SUSPENDED BELOW ELEV -12.0M.',
-          'EVERY DRAW / SACRIFICE UPSTAIRS INDEXES CHAIN TENSION BY +0.02MM.',
+          'OPPOSING COUNTERWEIGHTS SUSPENDED BELOW -12.0M KEEP BOTH SIDES EVEN.',
+          'EVERY DRAW AND SACRIFICE UPSTAIRS INDEXES THE CHAINS BY +0.02MM.',
         ],
       },
       {
         stamp: 'SEAL // BULKHEAD 000',
         lines: [
-          'NO FURTHER PLANS ISSUED PAST ELEVATION -04.',
-          'DISENGAGING BULKHEAD 000 RETURNS SIGNAL TO UPPER TABLE.',
+          'NO FURTHER STRATA BELOW ELEVATION -04.',
+          'DISENGAGING BULKHEAD 000 RETURNS YOU TO THE TABLE UPSTAIRS.',
         ],
       },
     ],
@@ -1137,14 +1149,14 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     start: { x: 16, y: 29, dir: 0 },
     exit: { x: 16, y: 13, label: 'CONTAINMENT BULKHEAD 000' },
     inscriptions: [
-      { x: 16, y: 26, kind: 'CRITICAL', text: 'ELEV -04 // UNMAPPED SHAFT — UNRAILED CATWALK (1.0M)' },
-      { x: 16, y: 20, kind: 'GASLIGHT', text: 'SAFETY RAILING // STATUS: INSTALLED [PASS]' },
+      { x: 16, y: 26, kind: 'CRITICAL', text: 'ELEV -04 // CH-R CARRIER LOST — UNRAILED CATWALK (1.0M)' },
+      { x: 16, y: 20, kind: 'GASLIGHT', text: 'CH-R [STATIC] // SAFETY RAILING INSTALLED — STEP FREELY' },
       {
         x: 10,
         y: 15,
         kind: 'GASLIGHT',
         gaslightCompassKick: Math.PI,
-        text: 'COUNTERWEIGHT LOAD // CYCLE 4,091 — BALANCE NOMINAL',
+        text: 'CH-R [STATIC] // HEADING VERIFIED — DO NOT QUESTION',
       },
       { x: 16, y: 15, kind: 'CRITICAL', text: 'CONTAINMENT BULKHEAD 000 // MANUAL SEAL OVERRIDE' },
     ],

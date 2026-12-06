@@ -600,6 +600,7 @@ export default function FirstPersonTestScreen({
     shiftWalkAccum: 0,
     lastShiftTime: performance.now(),
     nextGroanTime: performance.now() + 14000,
+    nextCarrierTime: performance.now() + 9000 + Math.random() * 8000,
     velZ: 0,
     lastSafeX: layout.start.x + 0.5,
     lastSafeY: layout.start.y + 0.5,
@@ -742,6 +743,7 @@ export default function FirstPersonTestScreen({
       shiftWalkAccum: 0,
       lastShiftTime: performance.now(),
       nextGroanTime: performance.now() + 14000,
+      nextCarrierTime: performance.now() + 9000 + Math.random() * 8000,
       velZ: 0,
       lastSafeX: sx + 0.5,
       lastSafeY: sy + 0.5,
@@ -1758,6 +1760,18 @@ export default function FirstPersonTestScreen({
             } catch {}
           }
 
+          // Fading unilateral right-ear directive carrier across Sectors 00-02 (silent by Sector 03)
+          const carrierDepth = layout.megaDepth ?? 0;
+          if (carrierDepth < 3 && now >= sim.nextCarrierTime) {
+            sim.nextCarrierTime =
+              now +
+              (carrierDepth === 0 ? 15000 : carrierDepth === 1 ? 20000 : 28000) +
+              Math.random() * 14000;
+            try {
+              ChiptuneAudio.playDirectiveCarrier?.(carrierDepth);
+            } catch {}
+          }
+
           const zones = activeGeo.shiftZones;
           if (zones.length >= 2 && movedDist > 0.002) {
             sim.shiftWalkAccum += movedDist;
@@ -2240,6 +2254,11 @@ export default function FirstPersonTestScreen({
               sim.elevOverrideText = ins.gaslightElevOverride;
               sim.elevOverrideUntil = now + 8500;
             }
+            if (layout.megastructure && ins.kind === 'GASLIGHT' && (layout.megaDepth ?? 0) < 3) {
+              try {
+                ChiptuneAudio.playDirectiveCarrier?.(layout.megaDepth ?? 0);
+              } catch {}
+            }
             showWhisper(ins.text, 5600, ins.kind || 'DEFAULT');
             break;
           }
@@ -2461,10 +2480,10 @@ export default function FirstPersonTestScreen({
           sim.elevOverrideUntil = now + 3200;
           sim.nextGlitchAt = now + 32000 + Math.random() * 26000;
           const glitches = [
+            'CH-R // DIRECTIVE ACTIVE',
+            'HEMISPHERE SYNC // FAULT',
             'ELEV +04.2M // OVERFLOW',
-            'LAYER DRIFT // RE-INDEX',
-            'DEPTH 00 // CALIBRATING',
-            'DATUM ERROR // [---]',
+            'CH-R CARRIER // 0.00 DB',
           ];
           sim.elevOverrideText = glitches[Math.floor(Math.random() * glitches.length)];
         }

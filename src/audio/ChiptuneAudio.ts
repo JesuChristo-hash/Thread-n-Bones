@@ -36,6 +36,7 @@ export interface ChiptuneAudioType {
   playStalkerStare?: (intensity?: number) => void;
   playTerminalBeep?: (variant?: 'open' | 'scroll' | 'close') => void;
   playSurveyorHum?: (pan?: number, proximity?: number) => void;
+  playDirectiveCarrier?: (depth?: number) => void;
   playAmbient: (fadeTime?: number) => void;
   playCabin: (fadeTime?: number) => void;
   playParlor: (fadeTime?: number) => void;
@@ -691,6 +692,85 @@ export const ChiptuneAudio: any = {
     tickG.connect(dest);
     tick.start(now + 0.02);
     tick.stop(now + 0.05);
+  },
+
+  playDirectiveCarrier(depth = 0) {
+    if (depth >= 3) return;
+    if (this.sfxVolume <= 0.001) return;
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const baseDest = this.sfxBus || this.ctx.destination;
+    const dest = this.createPanNode(baseDest, 0.88);
+    const now = this.ctx.currentTime;
+
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(420, now);
+    bp.Q.setValueAtTime(8.0, now);
+
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, now);
+
+    let dur = 1.15;
+    if (depth <= 0) {
+      dur = 1.15;
+      g.gain.linearRampToValueAtTime(0.026, now + 0.08);
+      g.gain.setValueAtTime(0.026, now + 0.72);
+      g.gain.linearRampToValueAtTime(0.011, now + 0.78);
+      g.gain.linearRampToValueAtTime(0.024, now + 0.84);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    } else if (depth === 1) {
+      dur = 1.05;
+      g.gain.linearRampToValueAtTime(0.02, now + 0.07);
+      g.gain.setValueAtTime(0.02, now + 0.36);
+      g.gain.linearRampToValueAtTime(0.003, now + 0.38);
+      g.gain.linearRampToValueAtTime(0.019, now + 0.43);
+      g.gain.setValueAtTime(0.019, now + 0.70);
+      g.gain.linearRampToValueAtTime(0.002, now + 0.72);
+      g.gain.linearRampToValueAtTime(0.016, now + 0.78);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    } else {
+      dur = 0.9;
+      g.gain.linearRampToValueAtTime(0.014, now + 0.06);
+      g.gain.setValueAtTime(0.014, now + 0.20);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+      g.gain.setValueAtTime(0.0001, now + 0.30);
+      g.gain.linearRampToValueAtTime(0.012, now + 0.34);
+      g.gain.setValueAtTime(0.012, now + 0.48);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.50);
+      g.gain.setValueAtTime(0.0001, now + 0.58);
+      g.gain.linearRampToValueAtTime(0.008, now + 0.62);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    }
+
+    bp.connect(g);
+    g.connect(dest);
+
+    const oscMain = this.ctx.createOscillator();
+    oscMain.type = 'sine';
+    oscMain.frequency.setValueAtTime(418, now);
+    if (depth === 1) {
+      oscMain.frequency.linearRampToValueAtTime(412, now + dur);
+    } else if (depth >= 2) {
+      oscMain.frequency.linearRampToValueAtTime(404, now + dur);
+    }
+    oscMain.connect(bp);
+    oscMain.start(now);
+    oscMain.stop(now + dur + 0.02);
+
+    const oscHarm = this.ctx.createOscillator();
+    const harmG = this.ctx.createGain();
+    oscHarm.type = 'sine';
+    oscHarm.frequency.setValueAtTime(836, now);
+    if (depth === 1) {
+      oscHarm.frequency.linearRampToValueAtTime(824, now + dur);
+    } else if (depth >= 2) {
+      oscHarm.frequency.linearRampToValueAtTime(808, now + dur);
+    }
+    harmG.gain.setValueAtTime(0.3, now);
+    oscHarm.connect(harmG);
+    harmG.connect(bp);
+    oscHarm.start(now);
+    oscHarm.stop(now + dur + 0.02);
   },
 
   createPanNode(dest: AudioNode, pan = 0): AudioNode {
