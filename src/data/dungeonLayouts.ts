@@ -57,6 +57,7 @@ export interface DungeonLayout {
   wrapAround?: boolean;
   megastructure?: boolean;
   megaDepth?: number;
+  floorH?: number[][];
   shiftZones?: Array<{ x: number; y: number; w: number; h: number; active: boolean }>;
 }
 
@@ -76,33 +77,70 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
   const S = 32;
   const clamped = Math.max(0, Math.min(MEGASTRUCTURE_SECTOR_COUNT - 1, depth | 0));
   const grid: number[][] = Array.from({ length: S }, () => Array(S).fill(0));
-  const stampBlock = (x0: number, y0: number, w: number, h: number) => {
+  const floorH: number[][] = Array.from({ length: S }, () => Array(S).fill(0));
+
+  const wrap = (n: number) => ((n % S) + S) % S;
+  const stampWall = (x0: number, y0: number, w: number, h: number, code = 1) => {
     for (let y = y0; y < y0 + h; y++) {
       for (let x = x0; x < x0 + w; x++) {
-        grid[((y % S) + S) % S][((x % S) + S) % S] = 1;
+        grid[wrap(y)][wrap(x)] = code;
+      }
+    }
+  };
+  const stampFloor = (x0: number, y0: number, w: number, h: number, elev: number) => {
+    for (let y = y0; y < y0 + h; y++) {
+      for (let x = x0; x < x0 + w; x++) {
+        floorH[wrap(y)][wrap(x)] = elev;
       }
     }
   };
 
   if (clamped === 0) {
-    // SECTOR 00 · SUB-STRUCTURE — Vast concrete footing directly below the tabletop
-    stampBlock(4, 4, 4, 4);     // NW monolith
-    stampBlock(19, 3, 3, 6);    // NE sheer bulkhead slab
-    stampBlock(24, 17, 5, 3);   // E buttress wall
-    stampBlock(6, 20, 4, 4);    // SW monolith
-    stampBlock(12, 13, 2, 2);   // Foreground scale shaft
-    stampBlock(26, 27, 3, 3);   // SE distant pier
+    // ========================================================================
+    // SECTOR 00 · SUB-STRUCTURE
+    // Sunken drainage trench splitting the expanse, 1-tile steel catwalk,
+    // raised East observation terrace, off-axis NW wall-embedded bulkhead
+    // ========================================================================
+    // Sunken East-West drainage trench across y=18..21 (-1.15 elevation)
+    stampFloor(0, 18, S, 4, -1.15);
+    // Narrow 1-tile catwalk bridging straight across the trench at x=16
+    stampFloor(16, 18, 1, 4, 0.0);
+    // Stepped concrete stairs into/out of the trench on West (x=10..11) and East (x=22..23)
+    stampFloor(10, 22, 2, 1, -0.38);
+    stampFloor(10, 21, 2, 1, -0.76);
+    stampFloor(10, 17, 2, 1, -0.38);
+    stampFloor(10, 18, 2, 1, -0.76);
+    stampFloor(22, 22, 2, 1, -0.38);
+    stampFloor(22, 21, 2, 1, -0.76);
+    stampFloor(22, 17, 2, 1, -0.38);
+    stampFloor(22, 18, 2, 1, -0.76);
+
+    // Raised East Observation Terrace (+0.75) with stairs on South edge
+    stampFloor(22, 9, 6, 6, 0.75);
+    stampFloor(23, 15, 3, 1, 0.38);
+
+    // Monoliths & sightline breakers (no straight shot north to the exit)
+    stampWall(14, 10, 5, 3);    // Central sightline baffle blocking north
+    stampWall(3, 12, 4, 4);     // West heavy pier
+    stampWall(19, 3, 3, 5);     // NE sheer slab
+    stampWall(25, 22, 4, 4);    // SE buttress
+    stampWall(5, 24, 4, 3);     // SW monolith
+    stampWall(12, 23, 2, 2);    // Foreground scale shaft
+
+    // Wall-embedded Service Bulkhead 00-A tucked off-axis in NW pier housing (door at 7,6 facing South)
+    stampWall(6, 5, 3, 2, 1);
+    grid[6][7] = 4; // Embedded blast bulkhead door face
 
     const shiftZones = [
-      { x: 11, y: 21, w: 2, h: 3, active: true },
-      { x: 20, y: 12, w: 3, h: 2, active: true },
-      { x: 1, y: 14, w: 2, h: 4, active: true },
-      { x: 14, y: 2, w: 3, h: 2, active: false },
-      { x: 22, y: 24, w: 2, h: 3, active: false },
-      { x: 8, y: 9, w: 2, h: 3, active: false },
+      { x: 14, y: 23, w: 4, h: 2, active: false }, // Can seal behind you after crossing catwalk
+      { x: 11, y: 13, w: 2, h: 3, active: true },
+      { x: 20, y: 13, w: 2, h: 3, active: true },
+      { x: 1, y: 14, w: 2, h: 3, active: true },
+      { x: 14, y: 4, w: 3, h: 2, active: false },
+      { x: 21, y: 25, w: 2, h: 3, active: false },
     ];
     for (const z of shiftZones) {
-      if (z.active) stampBlock(z.x, z.y, z.w, z.h);
+      if (z.active) stampWall(z.x, z.y, z.w, z.h);
     }
 
     return {
@@ -113,63 +151,85 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       biome: 'CRYPT',
       act: 1,
       grid,
+      floorH,
       wrapAround: true,
       megastructure: true,
       megaDepth: 0,
       shiftZones,
-      start: { x: 16, y: 26, dir: 0 },
-      exit: { x: 16, y: 8, label: 'SERVICE BULKHEAD 00-A' },
+      start: { x: 16, y: 27, dir: 0 },
+      exit: { x: 7, y: 7, label: 'SERVICE BULKHEAD 00-A' },
       inscriptions: [
-        { x: 16, y: 23, text: 'The floorboards stopped six stories up. Someone poured concrete over the rest.' },
-        { x: 16, y: 18, text: 'You were supposed to keep looking down at the cards.' },
-        { x: 19, y: 21, text: 'These chains hold the table level. Do not ask what holds the chains.' },
-        { x: 14, y: 15, text: 'The compass still points north. It just forgets where north is.' },
-        { x: 16, y: 10, text: 'The seal upstairs was never meant to keep you out. It was meant to keep you busy.' },
+        { x: 16, y: 24, text: 'The floorboards stopped six stories up. Someone poured concrete over the rest.' },
+        { x: 16, y: 19, text: 'The drainage channel runs under every room you thought was solid.' },
+        { x: 24, y: 14, text: 'Someone sat behind that tinted glass and logged every hand you played.' },
+        { x: 12, y: 11, text: 'The compass still points north. It just forgets where north is.' },
+        { x: 7, y: 9, text: 'Bulkhead 00-A. The seal upstairs was never meant to keep you out.' },
       ],
       entitySlots: [],
       shrines: [],
       scenery: [
-        { x: 15, y: 17, kind: 'MEGA_CHAIN' },
-        { x: 20, y: 22, kind: 'MEGA_CHAIN' },
-        { x: 10, y: 17, kind: 'MEGA_CHAIN' },
-        { x: 18, y: 11, kind: 'MEGA_CHAIN' },
-        { x: 3, y: 12, kind: 'MEGA_CHAIN' },
-        { x: 27, y: 9, kind: 'MEGA_CHAIN' },
+        { x: 15, y: 19, kind: 'MEGA_CHAIN' },
+        { x: 17, y: 19, kind: 'MEGA_CHAIN' },
+        { x: 10, y: 15, kind: 'MEGA_CHAIN' },
+        { x: 20, y: 23, kind: 'MEGA_CHAIN' },
+        { x: 3, y: 9, kind: 'MEGA_CHAIN' },
+        { x: 27, y: 8, kind: 'MEGA_CHAIN' },
         { x: 14, y: 14, kind: 'CONDUIT_STACK' },
         { x: 18, y: 6, kind: 'CONDUIT_STACK' },
-        { x: 10, y: 22, kind: 'CONDUIT_STACK' },
-        { x: 23, y: 18, kind: 'CONDUIT_STACK' },
-        { x: 17, y: 20, kind: 'SIGNAL_PYLON' },
-        { x: 11, y: 9, kind: 'SIGNAL_PYLON' },
-        { x: 22, y: 14, kind: 'SIGNAL_PYLON' },
-        { x: 5, y: 16, kind: 'SIGNAL_PYLON' },
-        { x: 9, y: 12, kind: 'CARD_MONUMENT' },
-        { x: 24, y: 12, kind: 'OBS_BOOTH' },
+        { x: 9, y: 23, kind: 'CONDUIT_STACK' },
+        { x: 24, y: 19, kind: 'CONDUIT_STACK' },
+        { x: 17, y: 22, kind: 'SIGNAL_PYLON' },
+        { x: 8, y: 11, kind: 'SIGNAL_PYLON' },
+        { x: 21, y: 11, kind: 'SIGNAL_PYLON' },
+        { x: 12, y: 16, kind: 'CARD_MONUMENT' },
+        { x: 25, y: 11, kind: 'OBS_BOOTH' },
       ],
     };
   }
 
   if (clamped === 1) {
-    // SECTOR 01 · LOAD-BEARING TRENCH — Tighter canyon slabs & aggressive blind-spot shifts
-    stampBlock(9, 18, 4, 7);    // West canyon wall
-    stampBlock(19, 17, 4, 8);   // East canyon wall
-    stampBlock(3, 5, 5, 4);     // NW heavy core
-    stampBlock(23, 5, 5, 4);    // NE heavy core
-    stampBlock(12, 3, 3, 4);    // North baffle
-    stampBlock(2, 24, 4, 5);    // SW stabilizer
-    stampBlock(26, 24, 4, 5);   // SE stabilizer
+    // ========================================================================
+    // SECTOR 01 · LOAD-BEARING TRENCH
+    // Elevated starting balcony (+1.45) with a true one-way drop into the
+    // canyon below, flanked by overhead viaducts and tight blind-spot baffles
+    // ========================================================================
+    // Elevated South arrival balcony (+1.45) — step off north edge, can't climb back
+    stampFloor(13, 25, 7, 5, 1.45);
+    // Flanking elevated concrete viaducts (+1.35) along West & East sides
+    stampFloor(8, 8, 3, 16, 1.35);
+    stampFloor(21, 8, 3, 16, 1.35);
+    // Recessed central sump pit (-0.85) in the middle of the canyon
+    stampFloor(13, 12, 6, 6, -0.85);
+    stampFloor(15, 18, 2, 1, -0.42);
+    stampFloor(15, 11, 2, 1, -0.42);
+    // Stairs up to the East viaduct at the far north end (x=21..22, y=5..7)
+    stampFloor(21, 5, 2, 1, 0.45);
+    stampFloor(21, 6, 2, 1, 0.90);
+    stampFloor(21, 7, 2, 1, 1.35);
+
+    // Tight canyon walls & heavy cores
+    stampWall(4, 17, 4, 7);
+    stampWall(24, 17, 4, 7);
+    stampWall(3, 4, 4, 5);
+    stampWall(13, 3, 5, 3);
+    stampWall(2, 26, 4, 4);
+    stampWall(26, 26, 4, 4);
+
+    // Wall-embedded Service Bulkhead 01-B on East viaduct housing (door at 26,9 facing West)
+    stampFloor(24, 8, 2, 3, 1.35);
+    stampWall(26, 8, 2, 3, 1);
+    grid[9][26] = 4;
 
     const shiftZones = [
-      { x: 14, y: 15, w: 4, h: 2, active: true },
-      { x: 6, y: 12, w: 3, h: 3, active: true },
-      { x: 22, y: 12, w: 3, h: 3, active: true },
-      { x: 15, y: 21, w: 2, h: 3, active: false },
-      { x: 18, y: 9, w: 3, h: 2, active: false },
-      { x: 10, y: 9, w: 2, h: 3, active: false },
-      { x: 14, y: 27, w: 4, h: 2, active: false },
+      { x: 14, y: 20, w: 4, h: 2, active: false }, // Seals trench right behind your drop-in
+      { x: 12, y: 8, w: 3, h: 2, active: true },
+      { x: 18, y: 8, w: 3, h: 2, active: true },
+      { x: 11, y: 15, w: 2, h: 3, active: false },
+      { x: 19, y: 15, w: 2, h: 3, active: false },
+      { x: 15, y: 22, w: 2, h: 2, active: true },
     ];
     for (const z of shiftZones) {
-      if (z.active) stampBlock(z.x, z.y, z.w, z.h);
+      if (z.active) stampWall(z.x, z.y, z.w, z.h);
     }
 
     return {
@@ -180,61 +240,89 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       biome: 'CRYPT',
       act: 1,
       grid,
+      floorH,
       wrapAround: true,
       megastructure: true,
       megaDepth: 1,
       shiftZones,
-      start: { x: 16, y: 26, dir: 0 },
-      exit: { x: 16, y: 7, label: 'SERVICE BULKHEAD 01-B' },
+      start: { x: 16, y: 27, dir: 0 },
+      exit: { x: 25, y: 9, label: 'SERVICE BULKHEAD 01-B' },
       inscriptions: [
-        { x: 16, y: 23, text: 'The Zealot, the Weaver, the Begotten—caretakers with masks stapled to them.' },
-        { x: 16, y: 19, text: 'Every run you finish drops the counterweight another inch.' },
-        { x: 13, y: 13, text: 'Something settled behind you. Do not check the map. It is not drawing this floor.' },
-        { x: 19, y: 13, text: 'The walls here do not stay where you left them.' },
-        { x: 16, y: 9, text: 'The air past Bulkhead 01-B smells like wet paper and bone ash.' },
+        { x: 16, y: 25, text: 'No ladder down. Only the lip.' },
+        { x: 16, y: 21, text: 'The Zealot, the Weaver, the Begotten—caretakers with masks stapled to them.' },
+        { x: 16, y: 15, text: 'Look up along the viaducts. Something paces above the trench.' },
+        { x: 21, y: 6, text: 'The walls here do not stay where you left them.' },
+        { x: 24, y: 9, text: 'The air past Bulkhead 01-B smells like wet paper and bone ash.' },
       ],
       entitySlots: [],
       shrines: [],
       scenery: [
-        { x: 14, y: 22, kind: 'CONDUIT_STACK' },
-        { x: 18, y: 22, kind: 'CONDUIT_STACK' },
-        { x: 13, y: 18, kind: 'CONDUIT_STACK' },
-        { x: 18, y: 18, kind: 'CONDUIT_STACK' },
-        { x: 15, y: 11, kind: 'MEGA_CHAIN' },
-        { x: 17, y: 11, kind: 'MEGA_CHAIN' },
-        { x: 11, y: 14, kind: 'MEGA_CHAIN' },
-        { x: 21, y: 14, kind: 'MEGA_CHAIN' },
-        { x: 8, y: 6, kind: 'MEGA_CHAIN' },
-        { x: 22, y: 6, kind: 'MEGA_CHAIN' },
-        { x: 16, y: 20, kind: 'SIGNAL_PYLON' },
-        { x: 12, y: 11, kind: 'SIGNAL_PYLON' },
-        { x: 20, y: 11, kind: 'SIGNAL_PYLON' },
-        { x: 16, y: 4, kind: 'SIGNAL_PYLON' },
-        { x: 7, y: 19, kind: 'OBS_BOOTH' },
-        { x: 24, y: 19, kind: 'CARD_MONUMENT' },
+        { x: 13, y: 23, kind: 'CONDUIT_STACK' },
+        { x: 19, y: 23, kind: 'CONDUIT_STACK' },
+        { x: 13, y: 12, kind: 'CONDUIT_STACK' },
+        { x: 18, y: 12, kind: 'CONDUIT_STACK' },
+        { x: 14, y: 15, kind: 'MEGA_CHAIN' },
+        { x: 17, y: 15, kind: 'MEGA_CHAIN' },
+        { x: 9, y: 12, kind: 'MEGA_CHAIN' },
+        { x: 22, y: 12, kind: 'MEGA_CHAIN' },
+        { x: 9, y: 21, kind: 'SIGNAL_PYLON' },
+        { x: 22, y: 21, kind: 'SIGNAL_PYLON' },
+        { x: 16, y: 7, kind: 'SIGNAL_PYLON' },
+        { x: 9, y: 16, kind: 'OBS_BOOTH' },
+        { x: 22, y: 17, kind: 'CARD_MONUMENT' },
       ],
     };
   }
 
-  // SECTOR 02 · COUNTERWEIGHT ABYSS — Colossal ringed vault around Bulkhead 000
-  stampBlock(8, 8, 3, 5);
-  stampBlock(21, 8, 3, 5);
-  stampBlock(8, 19, 3, 5);
-  stampBlock(21, 19, 3, 5);
-  stampBlock(2, 13, 3, 6);
-  stampBlock(27, 13, 3, 6);
-  stampBlock(13, 2, 6, 3);
+  // ==========================================================================
+  // SECTOR 02 · COUNTERWEIGHT ABYSS
+  // Vast bottomless pit (-12.0) crossed by narrow suspended catwalks, chains
+  // plunging past your feet into the mist, and Containment Bulkhead 000 on a
+  // stepped central dais
+  // ==========================================================================
+  // Carve the abyssal void across the central basin
+  stampFloor(4, 4, 24, 24, -12.0);
+  // Outer perimeter concrete maintenance ring (walkable around edges)
+  stampFloor(0, 0, S, 4, 0.0);
+  stampFloor(0, 28, S, 4, 0.0);
+  stampFloor(0, 0, 4, S, 0.0);
+  stampFloor(28, 0, 4, S, 0.0);
+
+  // Narrow suspended catwalks crossing the abyssal pit
+  stampFloor(15, 22, 3, 6, 0.0);     // South entry bridge (3-wide narrowing to 1-wide)
+  stampFloor(16, 17, 1, 5, 0.0);     // 1-tile tightrope catwalk to center
+  stampFloor(4, 15, 10, 2, 0.0);     // West radial catwalk
+  stampFloor(19, 15, 9, 2, 0.0);     // East radial catwalk
+  stampFloor(15, 4, 3, 6, 0.0);      // North radial catwalk
+  // Ring catwalk around the central abyssal shaft
+  stampFloor(10, 10, 13, 1, 0.0);
+  stampFloor(10, 21, 13, 1, 0.0);
+  stampFloor(10, 10, 1, 12, 0.0);
+  stampFloor(22, 10, 1, 12, 0.0);
+
+  // Stepped central concrete dais (+0.35 -> +0.70) suspended over the pit
+  stampFloor(13, 11, 7, 7, 0.35);
+  stampFloor(14, 12, 5, 5, 0.70);
+
+  // Colossal corner monoliths rising out of the bottomless pit
+  stampWall(6, 6, 3, 3);
+  stampWall(23, 6, 3, 3);
+  stampWall(6, 23, 3, 3);
+  stampWall(23, 23, 3, 3);
+
+  // Wall-embedded Containment Bulkhead 000 at north edge of central dais (door at 16,12 facing South)
+  stampWall(15, 11, 3, 2, 1);
+  grid[12][16] = 4;
 
   const shiftZones = [
-    { x: 12, y: 19, w: 2, h: 3, active: true },
-    { x: 18, y: 19, w: 2, h: 3, active: true },
-    { x: 14, y: 11, w: 4, h: 2, active: false },
-    { x: 6, y: 15, w: 2, h: 3, active: false },
-    { x: 24, y: 15, w: 2, h: 3, active: false },
-    { x: 14, y: 24, w: 4, h: 2, active: false },
+    { x: 10, y: 15, w: 2, h: 2, active: false },
+    { x: 21, y: 15, w: 2, h: 2, active: false },
+    { x: 15, y: 6, w: 3, h: 2, active: true },
+    { x: 2, y: 14, w: 2, h: 3, active: true },
+    { x: 28, y: 14, w: 2, h: 3, active: false },
   ];
   for (const z of shiftZones) {
-    if (z.active) stampBlock(z.x, z.y, z.w, z.h);
+    if (z.active) stampWall(z.x, z.y, z.w, z.h);
   }
 
   return {
@@ -245,38 +333,39 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     biome: 'CRYPT',
     act: 1,
     grid,
+    floorH,
     wrapAround: true,
     megastructure: true,
     megaDepth: 2,
     shiftZones,
-    start: { x: 16, y: 28, dir: 0 },
-    exit: { x: 16, y: 15, label: 'CONTAINMENT BULKHEAD 000' },
+    start: { x: 16, y: 29, dir: 0 },
+    exit: { x: 16, y: 13, label: 'CONTAINMENT BULKHEAD 000' },
     inscriptions: [
-      { x: 16, y: 25, text: 'Elevation -03. There are no floor plans past this depth.' },
-      { x: 16, y: 21, text: 'The deck was never a weapon. It was a metronome.' },
-      { x: 13, y: 16, text: 'It notices when the shuffling stops.' },
-      { x: 19, y: 16, text: 'It notices when the shuffling stops.' },
-      { x: 16, y: 18, text: 'If you open Bulkhead 000, the cabin upstairs will remember what you saw.' },
+      { x: 16, y: 26, text: 'Elevation -03. There are no floor plans past this depth.' },
+      { x: 16, y: 20, text: 'Do not step off the concrete. The counterweight chains go down further than light.' },
+      { x: 10, y: 15, text: 'The deck was never a weapon. It was a metronome.' },
+      { x: 22, y: 15, text: 'It notices when the shuffling stops.' },
+      { x: 16, y: 15, text: 'If you open Bulkhead 000, the cabin upstairs will remember what you saw.' },
     ],
     entitySlots: [],
     shrines: [],
     scenery: [
-      { x: 13, y: 13, kind: 'MEGA_CHAIN' },
-      { x: 19, y: 13, kind: 'MEGA_CHAIN' },
-      { x: 13, y: 17, kind: 'MEGA_CHAIN' },
-      { x: 19, y: 17, kind: 'MEGA_CHAIN' },
-      { x: 16, y: 10, kind: 'MEGA_CHAIN' },
-      { x: 16, y: 22, kind: 'MEGA_CHAIN' },
-      { x: 11, y: 11, kind: 'CONDUIT_STACK' },
-      { x: 20, y: 11, kind: 'CONDUIT_STACK' },
-      { x: 11, y: 20, kind: 'CONDUIT_STACK' },
-      { x: 20, y: 20, kind: 'CONDUIT_STACK' },
-      { x: 14, y: 15, kind: 'SIGNAL_PYLON' },
-      { x: 18, y: 15, kind: 'SIGNAL_PYLON' },
-      { x: 16, y: 12, kind: 'SIGNAL_PYLON' },
-      { x: 16, y: 26, kind: 'SIGNAL_PYLON' },
-        { x: 11, y: 15, kind: 'CARD_MONUMENT' },
-        { x: 21, y: 15, kind: 'OBS_BOOTH' },
+      // Chains suspended directly over the abyssal void (-12.0) plunging downward past your feet
+      { x: 13, y: 19, kind: 'MEGA_CHAIN' },
+      { x: 19, y: 19, kind: 'MEGA_CHAIN' },
+      { x: 13, y: 8, kind: 'MEGA_CHAIN' },
+      { x: 19, y: 8, kind: 'MEGA_CHAIN' },
+      { x: 8, y: 13, kind: 'MEGA_CHAIN' },
+      { x: 24, y: 13, kind: 'MEGA_CHAIN' },
+      { x: 10, y: 10, kind: 'CONDUIT_STACK' },
+      { x: 22, y: 10, kind: 'CONDUIT_STACK' },
+      { x: 10, y: 21, kind: 'CONDUIT_STACK' },
+      { x: 22, y: 21, kind: 'CONDUIT_STACK' },
+      { x: 14, y: 13, kind: 'SIGNAL_PYLON' },
+      { x: 18, y: 13, kind: 'SIGNAL_PYLON' },
+      { x: 16, y: 25, kind: 'SIGNAL_PYLON' },
+      { x: 11, y: 16, kind: 'CARD_MONUMENT' },
+      { x: 21, y: 16, kind: 'OBS_BOOTH' },
     ],
   };
 }

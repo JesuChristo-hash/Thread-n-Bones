@@ -45,6 +45,7 @@ export interface FpsCameraState {
   y: number;
   angle: number;
   pitch: number;
+  eyeZ?: number;
   stepBob: number;
   bobOffsetY?: number;
   strafeTilt?: number;
@@ -90,6 +91,7 @@ interface BiomeTextureSet {
   wallB: ProceduralTexture;
   wallC: ProceduralTexture;
   wallD: ProceduralTexture;
+  bulkhead?: ProceduralTexture;
   floor: ProceduralTexture;
   ceil: ProceduralTexture;
 }
@@ -1421,7 +1423,78 @@ function buildMegastructureTextures(): BiomeTextureSet {
     }
   }
 
-  return { wallA, wallB, wallC, wallD, floor, ceil };
+  // Wall-embedded brutalist steel service bulkhead (tile === 4)
+  const bulkhead = createEmptyTexture();
+  for (let y = 0; y < TEX_SIZE; y++) {
+    for (let x = 0; x < TEX_SIZE; x++) {
+      const idx = (y << 7) | x;
+      const grit = (hash2d(x, y, 761) - 0.5) * 14;
+      let r = 64 + grit;
+      let g = 70 + grit;
+      let b = 78 + grit;
+      let em = 0;
+
+      // Overhead fluorescent lintel (y=12..19, x=32..95)
+      if (y >= 12 && y <= 19 && x >= 32 && x <= 95) {
+        if (y >= 14 && y <= 17 && x >= 35 && x <= 92) {
+          r = 226; g = 240; b = 252; em = 235;
+        } else {
+          r = 22; g = 26; b = 32;
+        }
+      }
+      // Red interlock status LED (x=102..109, y=13..18)
+      if (y >= 13 && y <= 18 && x >= 102 && x <= 109) {
+        if (y >= 14 && y <= 17 && x >= 103 && x <= 108) {
+          r = 232; g = 46; b = 48; em = 225;
+        } else {
+          r = 18; g = 20; b = 24;
+        }
+      }
+      // Recessed steel blast door frame (x=18..109, y=24..127)
+      if (x >= 18 && x <= 109 && y >= 24) {
+        const isFrame = x < 23 || x > 104 || y < 29;
+        if (isFrame) {
+          r = 28 + grit * 0.4; g = 33 + grit * 0.4; b = 40 + grit * 0.4;
+          if (x === 18 || y === 24) { r += 26; g += 28; b += 32; }
+        } else {
+          const isSeam = x >= 62 && x <= 65;
+          if (isSeam) {
+            r = 216; g = 236; b = 252; em = 235;
+          } else {
+            const lx = x < 62 ? x - 23 : x - 66;
+            const leafW = 39;
+            r = 48 + grit * 0.7;
+            g = 55 + grit * 0.7;
+            b = 64 + grit * 0.7;
+            const inUpper = lx >= 5 && lx <= leafW - 6 && y >= 38 && y <= 76;
+            const inLower = lx >= 5 && lx <= leafW - 6 && y >= 84 && y <= 118;
+            if (inUpper || inLower) {
+              const onBorder =
+                lx === 5 || lx === leafW - 6 || y === 38 || y === 76 || y === 84 || y === 118;
+              if (onBorder) {
+                r -= 20; g -= 22; b -= 24;
+              } else {
+                r -= 9; g -= 9; b -= 8;
+              }
+            }
+            if (x === 61 || x === 66) {
+              r = 128; g = 152; b = 178; em = 110;
+            }
+            if ((lx === 2 || lx === leafW - 3) && (y === 33 || y === 123)) {
+              r = 108; g = 118; b = 130;
+            }
+          }
+        }
+      }
+
+      bulkhead.r[idx] = Math.max(0, Math.min(255, r | 0));
+      bulkhead.g[idx] = Math.max(0, Math.min(255, g | 0));
+      bulkhead.b[idx] = Math.max(0, Math.min(255, b | 0));
+      bulkhead.emissive[idx] = em;
+    }
+  }
+
+  return { wallA, wallB, wallC, wallD, bulkhead, floor, ceil };
 }
 
 const TEXTURE_CACHE = new Map<string, BiomeTextureSet>();
@@ -2757,10 +2830,12 @@ export function renderDungeonFrame({
     }
   }
 
-  // Perspective Floorcasting with Dynamic Lights & Glossy Wet Puddle Shimmer
+  // Perspective Floorcasting (skipped when Megastructure 2.5D heightmap DDA handles floor/steps/pits)
   const floorTex = texSet.floor;
   const isFlesh = theme.biome === 'FLESH';
-  for (let y = horizonRow; y < BUF_H; y++) {
+  const floorHGrid = theme.megastructure && layout.floorH ? layout.floorH : null;
+  const eyeZ = cam.eyeZ ?? 0.5;
+  if (!floorHGrid) for (let y = horizonRow; y < BUF_H; y++) {
     const p = y - halfHBuf;
     const rowDist = p > 0.5 ? posZ / p : 16;
     const stepX = (rowDist * (rayDirX1 - rayDirX0)) * invBufW;
@@ -2833,12 +2908,241 @@ export function renderDungeonFrame({
   }
 
   // ==========================================================================
-  // PASS 1B: 480-COLUMN TEXTURED DDA RAYCASTER WITH LIGHTING, AO & DETAILS
+  // PASS 1B: TEXTURED DDA RAYCASTER (WITH 2.5D HEIGHTMAP VERTICALITY FOR MEGASTRUCTURE)
   // ==========================================================================
   const maxHits = theme.openSky && !theme.megastructure ? 3 : 1;
   const maxDdaSteps = theme.megastructure ? 48 : 42;
 
-  for (let i = 0; i < BUF_W; i++) {
+  if (floorHGrid) {
+    const getFloorHAt = (gx: number, gy: number) => {
+      const wx = ((gx % mapW) + mapW) % mapW;
+      const wy = ((gy % mapH) + mapH) % mapH;
+      return floorHGrid[wy][wx];
+    };
+    const pitFogR = (fogR * 0.52) | 0;
+    const pitFogG = (fogG * 0.55) | 0;
+    const pitFogB = (fogB * 0.62) | 0;
+
+    for (let i = 0; i < BUF_W; i++) {
+      const cameraX = (2 * i) * invBufW - 1;
+      const rayDirX = dirX + planeX * cameraX;
+      const rayDirY = dirY + planeY * cameraX;
+
+      let mapX = Math.floor(camX);
+      let mapY = Math.floor(camY);
+
+      const deltaDistX = Math.abs(rayDirX) < 1e-6 ? 1e6 : Math.abs(1 / rayDirX);
+      const deltaDistY = Math.abs(rayDirY) < 1e-6 ? 1e6 : Math.abs(1 / rayDirY);
+
+      let stepX = 0;
+      let sideDistX = 0;
+      if (rayDirX < 0) {
+        stepX = -1;
+        sideDistX = (camX - mapX) * deltaDistX;
+      } else {
+        stepX = 1;
+        sideDistX = (mapX + 1.0 - camX) * deltaDistX;
+      }
+
+      let stepY = 0;
+      let sideDistY = 0;
+      if (rayDirY < 0) {
+        stepY = -1;
+        sideDistY = (camY - mapY) * deltaDistY;
+      } else {
+        stepY = 1;
+        sideDistY = (mapY + 1.0 - camY) * deltaDistY;
+      }
+
+      let yClipBottom = BUF_H - 1;
+      let curH = getFloorHAt(mapX, mapY);
+      let hitWallDist = 48;
+
+      for (let guard = 0; guard < maxDdaSteps && yClipBottom >= 0; guard++) {
+        let side = 0;
+        let nextDist = 0;
+        if (sideDistX < sideDistY) {
+          nextDist = Math.max(0.08, sideDistX);
+          sideDistX += deltaDistX;
+          mapX += stepX;
+          side = 0;
+        } else {
+          nextDist = Math.max(0.08, sideDistY);
+          sideDistY += deltaDistY;
+          mapY += stepY;
+          side = 1;
+        }
+
+        // 1. Draw walkable floor span of the cell we are exiting (curH)
+        if (curH > -5.5 && eyeZ > curH + 0.01) {
+          const yFar = Math.floor(halfHBuf + ((eyeZ - curH) * BUF_H) / nextDist);
+          const yTop = Math.max(Math.ceil(halfHBuf) + 1, yFar);
+          if (yTop <= yClipBottom) {
+            const hDiff = eyeZ - curH;
+            for (let y = yClipBottom; y >= yTop; y--) {
+              const p = y - halfHBuf;
+              const rowDist = p > 0.5 ? (hDiff * BUF_H) / p : 48;
+              const fx = camX + rayDirX * rowDist;
+              const fy = camY + rayDirY * rowDist;
+              const tx = ((fx * TEX_SIZE) | 0) & TEX_MASK;
+              const ty = ((fy * TEX_SIZE) | 0) & TEX_MASK;
+              const tidx = (ty << 7) | tx;
+
+              const fogMix = Math.min(1, 1 - 1 / (1 + rowDist * fogDensity));
+              const lanFalloff = lanStrength / (1 + rowDist * rowDist * 0.16);
+              const elevShade = curH < -0.5 ? 0.84 : curH > 0.5 ? 1.08 : 1.0;
+              const lr = (baseAmbient + lanFalloff * lanR) * elevShade;
+              const lg = (baseAmbient + lanFalloff * lanG) * elevShade;
+              const lb = (baseAmbient + lanFalloff * lanB) * elevShade;
+              const em = floorTex.emissive[tidx] * (1 / 255);
+              const fr = floorTex.r[tidx] * (lr + em);
+              const fg = floorTex.g[tidx] * (lg + em);
+              const fb = floorTex.b[tidx] * (lb + em);
+              const dither = BAYER_4X4[(y & 3) * 4 + (i & 3)] * 0.7;
+
+              u32[y * BUF_W + i] = packRgba(
+                fr + (fogR - fr) * fogMix + dither,
+                fg + (fogG - fg) * fogMix + dither,
+                fb + (fogB - fb) * fogMix + dither
+              );
+            }
+            yClipBottom = yTop - 1;
+          }
+        }
+
+        const wx = ((mapX % mapW) + mapW) % mapW;
+        const wy = ((mapY % mapH) + mapH) % mapH;
+        const cell = grid[wy][wx];
+
+        // 2. Solid wall (1 = monolith, 4 = wall-embedded service bulkhead)
+        if (cell === 1 || cell === 4) {
+          hitWallDist = nextDist;
+          const wallTopH = theme.wallHeightScale;
+          const drawStartF = halfHBuf + ((eyeZ - wallTopH) * BUF_H) / nextDist;
+          const drawStart = Math.max(0, Math.floor(drawStartF));
+          const drawEnd = Math.min(BUF_H - 1, yClipBottom);
+
+          if (drawStart <= drawEnd) {
+            let wallX = side === 0 ? camY + nextDist * rayDirY : camX + nextDist * rayDirX;
+            wallX -= Math.floor(wallX);
+            const texX = Math.min(TEX_MASK, Math.max(0, (wallX * TEX_SIZE) | 0));
+
+            const varHash = (((wx * 73856093) ^ (wy * 19349663)) >>> 8) & 7;
+            let wallTex = texSet.wallA;
+            if (varHash === 7) wallTex = texSet.wallC;
+            else if (varHash === 5 || varHash === 6) wallTex = texSet.wallD;
+            else if (varHash === 3 || varHash === 4) wallTex = texSet.wallB;
+            const bulkheadTex = cell === 4 && texSet.bulkhead ? texSet.bulkhead : null;
+
+            const sideShade = side === 1 ? 0.78 : 1.0;
+            const cornerAo =
+              wallX < 0.075
+                ? 0.76 + (wallX / 0.075) * 0.24
+                : wallX > 0.925
+                  ? 0.76 + ((1 - wallX) / 0.075) * 0.24
+                  : 1.0;
+            const worldHitX = camX + rayDirX * nextDist;
+            const worldHitY = camY + rayDirY * nextDist;
+            const lanDx = worldHitX - lanX;
+            const lanDy = worldHitY - lanY;
+            const lanAtt = lanStrength / (1 + (lanDx * lanDx + lanDy * lanDy) * 0.17);
+            const lr = (baseAmbient + lanAtt * lanR) * sideShade * cornerAo;
+            const lg = (baseAmbient + lanAtt * lanG) * sideShade * cornerAo;
+            const lb = (baseAmbient + lanAtt * lanB) * sideShade * cornerAo;
+            const fogMix = Math.min(1, 1 - 1 / (1 + nextDist * fogDensity));
+
+            const doorBaseH = curH > -5 ? curH : 0;
+            const doorH = 1.38;
+
+            for (let y = drawStart; y <= drawEnd; y++) {
+              const worldZ = eyeZ - ((y - halfHBuf) * nextDist) / BUF_H;
+              let tex = wallTex;
+              let texY = 0;
+              if (bulkheadTex && worldZ >= doorBaseH && worldZ <= doorBaseH + doorH) {
+                tex = bulkheadTex;
+                const vNorm = 1 - (worldZ - doorBaseH) / doorH;
+                texY = Math.min(TEX_MASK, Math.max(0, (vNorm * TEX_SIZE) | 0));
+              } else {
+                const vTile = ((wallTopH - worldZ) * 0.5) * TEX_SIZE;
+                texY = ((vTile | 0) & TEX_MASK);
+              }
+              const tidx = (texY << 7) | texX;
+              const em = tex.emissive[tidx] * (1 / 255);
+              const pitShade = worldZ < -1.5 ? Math.max(0.28, 1 + (worldZ + 1.5) * 0.16) : 1.0;
+              const wr = tex.r[tidx] * (lr * pitShade + em);
+              const wg = tex.g[tidx] * (lg * pitShade + em);
+              const wb = tex.b[tidx] * (lb * pitShade + em);
+              const dither = BAYER_4X4[(y & 3) * 4 + (i & 3)] * 0.7;
+              const effFog = em > 0.5 ? fogMix * 0.35 : fogMix;
+
+              u32[y * BUF_W + i] = packRgba(
+                wr + (fogR - wr) * effFog + dither,
+                wg + (fogG - wg) * effFog + dither,
+                wb + (fogB - wb) * effFog + dither
+              );
+            }
+          }
+          yClipBottom = -1;
+          break;
+        }
+
+        // 3. Open cell — vertical step riser (nextH > curH)
+        const nextH = floorHGrid[wy][wx];
+        if (nextH > curH + 0.01 && nextH > -5.5) {
+          const yRiserTop = Math.floor(halfHBuf + ((eyeZ - nextH) * BUF_H) / nextDist);
+          const drawStart = Math.max(0, yRiserTop);
+          const drawEnd = Math.min(BUF_H - 1, yClipBottom);
+          if (drawStart <= drawEnd) {
+            let wallX = side === 0 ? camY + nextDist * rayDirY : camX + nextDist * rayDirX;
+            wallX -= Math.floor(wallX);
+            const texX = Math.min(TEX_MASK, Math.max(0, (wallX * TEX_SIZE) | 0));
+            const riserTex = texSet.wallA;
+            const sideShade = side === 1 ? 0.72 : 0.92;
+            const lanAtt = lanStrength / (1 + nextDist * nextDist * 0.17);
+            const lr = (baseAmbient + lanAtt * lanR) * sideShade;
+            const lg = (baseAmbient + lanAtt * lanG) * sideShade;
+            const lb = (baseAmbient + lanAtt * lanB) * sideShade;
+            const fogMix = Math.min(1, 1 - 1 / (1 + nextDist * fogDensity));
+
+            for (let y = drawStart; y <= drawEnd; y++) {
+              const worldZ = eyeZ - ((y - halfHBuf) * nextDist) / BUF_H;
+              const isLip = y === drawStart && y === yRiserTop;
+              const texY = (((nextH - worldZ) * TEX_SIZE) | 0) & TEX_MASK;
+              const tidx = (texY << 7) | texX;
+              const lipBoost = isLip ? 1.38 : 1.0;
+              const pitShade = worldZ < -1.5 ? Math.max(0.24, 1 + (worldZ + 1.5) * 0.18) : 1.0;
+              const wr = riserTex.r[tidx] * lr * lipBoost * pitShade;
+              const wg = riserTex.g[tidx] * lg * lipBoost * pitShade;
+              const wb = riserTex.b[tidx] * lb * lipBoost * pitShade;
+              const dither = BAYER_4X4[(y & 3) * 4 + (i & 3)] * 0.7;
+
+              u32[y * BUF_W + i] = packRgba(
+                wr + (fogR - wr) * fogMix + dither,
+                wg + (fogG - wg) * fogMix + dither,
+                wb + (fogB - wb) * fogMix + dither
+              );
+            }
+            yClipBottom = drawStart - 1;
+          }
+        }
+        curH = nextH;
+      }
+
+      // Abyssal pit void below horizon
+      const abyssStart = Math.max(Math.ceil(halfHBuf) + 1, 0);
+      for (let y = yClipBottom; y >= abyssStart; y--) {
+        const depthT = Math.min(1, (y - halfHBuf) / Math.max(1, BUF_H - halfHBuf));
+        const dither = BAYER_4X4[(y & 3) * 4 + (i & 3)] * 0.6;
+        u32[y * BUF_W + i] = packRgba(
+          fogR + (pitFogR - fogR) * depthT + dither,
+          fogG + (pitFogG - fogG) * depthT + dither,
+          fogB + (pitFogB - fogB) * depthT + dither
+        );
+      }
+
+      zBuffer[i] = hitWallDist;
+    }
+  } else for (let i = 0; i < BUF_W; i++) {
     const cameraX = (2 * i) * invBufW - 1;
     const rayDirX = dirX + planeX * cameraX;
     const rayDirY = dirY + planeY * cameraX;
@@ -3244,7 +3548,7 @@ export function renderDungeonFrame({
       isSolidScenery: solidScenery.has(`${sc.x},${sc.y}`),
     });
   }
-  {
+  if (!theme.megastructure) {
     const bx = layout.exit.x + 0.5;
     const by = layout.exit.y + 0.5;
     const rx = wrapRel(bx - camX, mapW);
@@ -3316,7 +3620,14 @@ export function renderDungeonFrame({
     }
     ctx.clip();
 
-    const floorY = halfH + spriteSize * 0.5;
+    let itemFloorH = 0;
+    if (floorHGrid) {
+      const bgx = ((Math.floor(item.x) % mapW) + mapW) % mapW;
+      const bgy = ((Math.floor(item.y) % mapH) + mapH) % mapH;
+      itemFloorH = floorHGrid[bgy][bgx];
+    }
+    const clampedItemH = itemFloorH < -5.5 ? 0 : itemFloorH;
+    const floorY = halfH + (eyeZ - clampedItemH) * spriteSize;
     const distFade = Math.max(
       0.22,
       Math.min(1, (1.22 / (1 + transformY * 0.21)) + state.lightningAlpha * 0.32)
@@ -3514,23 +3825,38 @@ export function renderDungeonFrame({
           ctx.globalAlpha = 1;
           ctx.imageSmoothingEnabled = false;
 
-          // Floor anchor plate
-          const baseW = Math.max(stripW * 3, snap(spriteSize * 0.44));
-          const baseH = Math.max(stripW * 2, snap(baseW * 0.5));
-          const baseX = snap(screenX - baseW * 0.5);
-          const baseY = snap(floorY - baseH * 0.85);
-          ctx.drawImage(bank.chainBase[baseTier], baseX, baseY, baseW, baseH);
-
-          // Stacked pixel iron chain climbing straight out of the top of frame
           const linkW = Math.max(stripW * 2, snap(spriteSize * 0.20));
           const linkH = Math.max(stripW * 3, snap(linkW * (24 / 14)));
           const linkX = snap(screenX - linkW * 0.5);
-          let stepIdx = 0;
-          for (let ly = baseY - linkH + stripW; ly > -linkH; ly -= linkH) {
-            const elevBump = stepIdx > 4 ? 2 : stepIdx > 2 ? 1 : 0;
-            const tier = Math.min(3, baseTier + elevBump);
-            ctx.drawImage(bank.chainLink[tier], linkX, snap(ly), linkW, linkH);
-            stepIdx++;
+
+          if (itemFloorH < -5.5) {
+            const startY = snap(floorY);
+            let stepUp = 0;
+            for (let ly = startY - linkH; ly > -linkH; ly -= linkH) {
+              const tier = Math.min(3, baseTier + (stepUp > 4 ? 2 : stepUp > 2 ? 1 : 0));
+              ctx.drawImage(bank.chainLink[tier], linkX, snap(ly), linkW, linkH);
+              stepUp++;
+            }
+            let stepDn = 0;
+            for (let ly = startY; ly < H + linkH; ly += linkH) {
+              const tier = Math.min(3, baseTier + (stepDn > 3 ? 2 : stepDn > 1 ? 1 : 0));
+              ctx.drawImage(bank.chainLink[tier], linkX, snap(ly), linkW, linkH);
+              stepDn++;
+            }
+          } else {
+            const baseW = Math.max(stripW * 3, snap(spriteSize * 0.44));
+            const baseH = Math.max(stripW * 2, snap(baseW * 0.5));
+            const baseX = snap(screenX - baseW * 0.5);
+            const baseY = snap(floorY - baseH * 0.85);
+            ctx.drawImage(bank.chainBase[baseTier], baseX, baseY, baseW, baseH);
+
+            let stepIdx = 0;
+            for (let ly = baseY - linkH + stripW; ly > -linkH; ly -= linkH) {
+              const elevBump = stepIdx > 4 ? 2 : stepIdx > 2 ? 1 : 0;
+              const tier = Math.min(3, baseTier + elevBump);
+              ctx.drawImage(bank.chainLink[tier], linkX, snap(ly), linkW, linkH);
+              stepIdx++;
+            }
           }
         } else if (item.sceneryKind === 'CONDUIT_STACK') {
           const bank = getMegaPixelSprites();

@@ -317,10 +317,10 @@ function isGridWall(grid: number[][], x: number, y: number, wrapAround = false):
   if (wrapAround) {
     const wx = ((x % w) + w) % w;
     const wy = ((y % h) + h) % h;
-    return grid[wy][wx] === 1;
+    return grid[wy][wx] === 1 || grid[wy][wx] === 4;
   }
   if (y < 0 || y >= h || x < 0 || x >= w) return true;
-  return grid[y][x] === 1;
+  return grid[y][x] === 1 || grid[y][x] === 4;
 }
 
 function buildEntitiesForLayout(layout: DungeonLayout, act = 1): DungeonEntity[] {
@@ -463,6 +463,7 @@ export default function FirstPersonTestScreen({
     y: layout.start.y + 0.5,
     angle: startAngle,
     pitch: 0,
+    eyeZ: (layout.floorH ? layout.floorH[layout.start.y]?.[layout.start.x] ?? 0 : 0) + 0.5,
     stepBob: 0,
     bobOffsetY: 0,
     strafeTilt: 0,
@@ -485,6 +486,10 @@ export default function FirstPersonTestScreen({
     shiftWalkAccum: 0,
     lastShiftTime: performance.now(),
     nextGroanTime: performance.now() + 14000,
+    velZ: 0,
+    lastSafeX: layout.start.x + 0.5,
+    lastSafeY: layout.start.y + 0.5,
+    lastSafeZ: (layout.floorH ? layout.floorH[layout.start.y]?.[layout.start.x] ?? 0 : 0) + 0.5,
     shiftStates: (layout.shiftZones || []).map((z) => z.active),
   });
 
@@ -577,6 +582,7 @@ export default function FirstPersonTestScreen({
       y: sy + 0.5,
       angle: ang,
       pitch: 0,
+      eyeZ: (layout.floorH ? layout.floorH[layout.start.y]?.[layout.start.x] ?? 0 : 0) + 0.5,
       stepBob: 0,
       bobOffsetY: 0,
       strafeTilt: 0,
@@ -598,6 +604,10 @@ export default function FirstPersonTestScreen({
       shiftWalkAccum: 0,
       lastShiftTime: performance.now(),
       nextGroanTime: performance.now() + 14000,
+      velZ: 0,
+      lastSafeX: layout.start.x + 0.5,
+      lastSafeY: layout.start.y + 0.5,
+      lastSafeZ: (layout.floorH ? layout.floorH[layout.start.y]?.[layout.start.x] ?? 0 : 0) + 0.5,
       shiftStates: (layout.shiftZones || []).map((z) => z.active),
     };
     triggeredLoreRef.current = new Set();
@@ -627,12 +637,23 @@ export default function FirstPersonTestScreen({
       stalkerRef.current.blackoutAlpha = 0;
     }
 
-    showWhisper(
-      mode === 'POST_BOSS'
-        ? 'The boss falls silent behind the iron doors. Ascend through the sanctum.'
-        : 'Raise the lantern. Seek shrines, apparitions, and the far threshold.',
-      5500
-    );
+    if (layout.megastructure) {
+      const depth = layout.megaDepth ?? 0;
+      const megaArrival =
+        depth === 0
+          ? 'Elevation -01. The floorboards ended six stories up.'
+          : depth === 1
+            ? 'Elevation -02. One way down into the trench.'
+            : 'Elevation -03. Do not step off the concrete.';
+      showWhisper(megaArrival, 5200);
+    } else {
+      showWhisper(
+        mode === 'POST_BOSS'
+          ? 'The boss falls silent behind the iron doors. Ascend through the sanctum.'
+          : 'Raise the lantern. Seek shrines, apparitions, and the far threshold.',
+        5500
+      );
+    }
   }, [layout, mode, act, showWhisper]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -708,12 +729,25 @@ export default function FirstPersonTestScreen({
         }, 340);
         return;
       }
+      simRef.current.exited = true;
+      if (stalkerRef.current) {
+        stalkerRef.current.blackoutAlpha = 1.0;
+      }
+      if (document.pointerLockElement === canvasRef.current) {
+        try {
+          document.exitPointerLock?.();
+        } catch {}
+      }
       try {
         ChiptuneAudio.playBulkheadClunk?.();
+        ChiptuneAudio.playStructuralShift?.(0, 1.25);
       } catch {}
+      showWhisper('CONTAINMENT BULKHEAD 000 OPENED. THE TABLE UPSTAIRS IS STILL WAITING.', 3200);
+      window.setTimeout(() => onExit(), 2600);
+      return;
     }
     triggerSafeExit();
-  }, [layout.megastructure, layout.megaDepth, showWhisper, triggerSafeExit]);
+  }, [layout.megastructure, layout.megaDepth, onExit, showWhisper, triggerSafeExit]);
 
   const activateShrine = useCallback(
     (shrine: DungeonShrine) => {
@@ -860,7 +894,7 @@ export default function FirstPersonTestScreen({
         }
       }
 
-      if (k === 'r' && mode === 'SANDBOX' && !e.repeat) {
+      if (k === 'r' && mode === 'SANDBOX' && !layout.megastructure && !e.repeat) {
         e.preventDefault();
         reseedEntities();
         return;
@@ -1138,7 +1172,20 @@ export default function FirstPersonTestScreen({
             if (circleIntersectsBox(cx, cy, PLAYER_RADIUS, gx, gy, gx + 1, gy + 1)) {
               return true;
             }
-          } else if (
+          } else if (layout.floorH) {
+            const mw = grid[0].length;
+            const mh = grid.length;
+            const wx = ((gx % mw) + mw) % mw;
+            const wy = ((gy % mh) + mh) % mh;
+            const tileH = layout.floorH[wy][wx];
+            const footZ = (camRef.current.eyeZ ?? 0.5) - 0.5;
+            if (tileH - footZ > 0.48) {
+              if (circleIntersectsBox(cx, cy, PLAYER_RADIUS, gx, gy, gx + 1, gy + 1)) {
+                return true;
+              }
+            }
+          }
+          if (
             solidScenery.has(
               layout.wrapAround
                 ? `${((gx % grid[0].length) + grid[0].length) % grid[0].length},${((gy % grid.length) + grid.length) % grid.length}`
@@ -1276,6 +1323,59 @@ export default function FirstPersonTestScreen({
           cam.moveSpeedNorm = 0;
         }
 
+        // 2.5D Verticality physics (smooth stair climb, ledge gravity drop, abyssal pit recovery)
+        if (layout.floorH) {
+          const mw = grid[0].length;
+          const mh = grid.length;
+          const curGx = ((Math.floor(cam.x) % mw) + mw) % mw;
+          const curGy = ((Math.floor(cam.y) % mh) + mh) % mh;
+          const groundH = layout.floorH[curGy][curGx];
+          const targetEyeZ = groundH + 0.5;
+          const curEyeZ = cam.eyeZ ?? 0.5;
+
+          if (groundH > -5.5 && Math.abs(curEyeZ - targetEyeZ) < 0.25) {
+            sim.lastSafeX = cam.x;
+            sim.lastSafeY = cam.y;
+            sim.lastSafeZ = targetEyeZ;
+          }
+
+          if (curEyeZ < targetEyeZ) {
+            cam.eyeZ = curEyeZ + (targetEyeZ - curEyeZ) * Math.min(1, dt * 15);
+            sim.velZ = 0;
+          } else if (curEyeZ > targetEyeZ + 0.005) {
+            sim.velZ -= 14.5 * dt;
+            const nextEyeZ = curEyeZ + sim.velZ * dt;
+            if (nextEyeZ <= targetEyeZ && groundH > -5.5) {
+              cam.eyeZ = targetEyeZ;
+              if (sim.velZ < -2.4) {
+                try {
+                  ChiptuneAudio.playConcreteStep?.(0.74);
+                } catch {}
+              }
+              sim.velZ = 0;
+            } else {
+              cam.eyeZ = nextEyeZ;
+            }
+          } else {
+            cam.eyeZ = targetEyeZ;
+            sim.velZ = 0;
+          }
+
+          if ((cam.eyeZ ?? 0.5) < -3.8) {
+            cam.x = sim.lastSafeX;
+            cam.y = sim.lastSafeY;
+            cam.eyeZ = sim.lastSafeZ;
+            sim.velZ = 0;
+            if (stalkerRef.current) {
+              stalkerRef.current.blackoutAlpha = 1.0;
+            }
+            try {
+              ChiptuneAudio.playStructuralShift?.(0, 1.05);
+            } catch {}
+            showWhisper('The catwalk ends. The drop does not.', 4200);
+          }
+        }
+
         // Fog of war discovery around continuous position
         const gx = Math.floor(cam.x);
         const gy = Math.floor(cam.y);
@@ -1398,7 +1498,7 @@ export default function FirstPersonTestScreen({
           const isOpenCell = (wx: number, wy: number) => {
             const gx = Math.floor(wrapCoord(wx, mapW));
             const gy = Math.floor(wrapCoord(wy, mapH));
-            return grid[gy][gx] !== 1;
+            return grid[gy][gx] !== 1 && grid[gy][gx] !== 4 && (!layout.floorH || layout.floorH[gy][gx] > -5.5);
           };
           const hasLos = (x0: number, y0: number, x1: number, y1: number) => {
             const dx = wrapDelta(x1 - x0, mapW);
@@ -1678,8 +1778,12 @@ export default function FirstPersonTestScreen({
               kind: 'EXIT',
               id: 'exit-portal',
               title: layout.exit.label,
-              subtitle: 'Threshold Archway',
-              verb: 'Step Through',
+              subtitle: layout.megastructure
+                ? (layout.megaDepth ?? 0) >= 2
+                  ? 'Containment Seal'
+                  : 'Service Bulkhead'
+                : 'Threshold Archway',
+              verb: layout.megastructure ? 'Open Bulkhead' : 'Step Through',
             };
           }
         }
@@ -1945,7 +2049,7 @@ export default function FirstPersonTestScreen({
             className="text-[9px] uppercase tracking-[0.26em] font-semibold"
             style={{ color: theme.accentHex }}
           >
-            {theme.label}
+            {layout.megastructure ? `ELEVATION -0${(layout.megaDepth ?? 0) + 1} · UNMAPPED` : theme.label}
           </div>
           <h2 className="font-['Cinzel',_serif] text-[13.5px] font-black uppercase tracking-[0.18em] text-[#f5ead4] leading-tight mt-0.5">
             {layout.title}
@@ -1957,7 +2061,7 @@ export default function FirstPersonTestScreen({
           )}
         </div>
 
-        {mode === 'SANDBOX' && (
+        {mode === 'SANDBOX' && !layout.megastructure && (
           <div className="mt-2 flex items-center gap-1.5 pointer-events-auto">
             <button
               type="button"
@@ -2122,7 +2226,7 @@ export default function FirstPersonTestScreen({
         )}
 
         {/* Quiet auto-fading desktop controls whisper */}
-        {!isTouchMode && (
+        {!isTouchMode && !(layout.megastructure && (layout.megaDepth ?? 0) > 0) && (
           <div
             className="transition-opacity duration-700 text-[9.5px] font-['Cinzel',_serif] uppercase tracking-[0.2em] text-[#b4a48f]/75 bg-[#090708]/55 px-3 py-0.5 border border-[#4a3c2d]/40"
             style={{ opacity: hasMovedOnce && isPointerLocked ? 0 : hasMovedOnce ? 0.45 : 0.9 }}
