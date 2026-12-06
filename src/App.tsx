@@ -135,6 +135,12 @@ import {
 
 import { ChiptuneAudio, playSound, getAudioEngine, type SoundEffectType } from './audio/ChiptuneAudio';
 import {
+  writeMegastructureLock,
+  readMegastructureLockSync,
+  rehydrateMegastructureLockAsync,
+  clearMegastructureLock,
+} from './utils/megastructureLock';
+import {
   evaluateArchiveAchievements,
   loadArchive,
   recordArchiveMilestone,
@@ -264,6 +270,7 @@ export default function App() {
     act?: number;
     pendingNextAct?: number;
     pendingNextMap?: ActMapData;
+    initialMegaDepth?: number;
   } | null>(null);
   const [archive, setArchive] = useState<PersistentArchive>(() => loadArchive());
   const isForcedDevBossRef = useRef<boolean>(false);
@@ -285,6 +292,20 @@ export default function App() {
 
   const [showDevTools, setShowDevTools] = useState(false);
   const [megaDebugEnabled, setMegaDebugEnabled] = useState<boolean>(false);
+  const [megaLockDepth, setMegaLockDepth] = useState<number | null>(() => readMegastructureLockSync());
+  const megaDepthRef = useRef<number>(megaLockDepth ?? 0);
+
+  useEffect(() => {
+    let active = true;
+    rehydrateMegastructureLockAsync().then((depth) => {
+      if (!active || depth === null) return;
+      megaDepthRef.current = depth;
+      setMegaLockDepth(depth);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
   const [devTapCount, setDevTapCount] = useState(0);
   const devTapTimerRef = useRef<number | null>(null);
 
@@ -374,11 +395,24 @@ export default function App() {
     []
   );
 
-  const devTriggerSandbox = useCallback(() => {
+  const enterMegastructure = useCallback((initialDepth?: number) => {
+    const resolved = writeMegastructureLock(initialDepth ?? megaDepthRef.current ?? 0);
+    megaDepthRef.current = resolved;
+    setMegaLockDepth(resolved);
     setPostBossReveal(null);
-    setDungeonSession({ mode: 'SANDBOX' });
+    setDungeonSession({ mode: 'SANDBOX', initialMegaDepth: resolved });
     setScreen('FIRST_PERSON_TEST');
   }, []);
+
+  const handleClearMegaLock = useCallback(() => {
+    clearMegastructureLock();
+    megaDepthRef.current = 0;
+    setMegaLockDepth(null);
+  }, []);
+
+  const devTriggerSandbox = useCallback(() => {
+    enterMegastructure(0);
+  }, [enterMegastructure]);
 
   const devTriggerPostBossReveal = useCallback((bossKey: 'The Weaver' | 'Zealot' | 'The Begotten') => {
     const targetAct = bossKey === 'The Weaver' ? 1 : bossKey === 'Zealot' ? 2 : 3;
@@ -1472,6 +1506,8 @@ export default function App() {
     flockStartingScalePenalty?: boolean;
     flockWorthySquirrels?: boolean;
     flockNoStartingSquirrel?: boolean;
+    inMegastructure?: boolean;
+    megaDepth?: number;
     savedAt: number;
   }
 
@@ -1569,6 +1605,8 @@ export default function App() {
       flockStartingScalePenalty,
       flockWorthySquirrels,
       flockNoStartingSquirrel,
+          inMegastructure: screen === 'FIRST_PERSON_TEST' && dungeonSession?.mode === 'SANDBOX',
+          megaDepth: megaDepthRef.current,
           savedAt: Date.now(),
         };
         localStorage.setItem(RUN_SAVE_KEY, JSON.stringify(payload));
@@ -1577,7 +1615,7 @@ export default function App() {
         console.warn("Auto-save failed:", e);
       }
     }
-  }, [masterDeck, items, totalOverkillDamage, highestOverkill, stage, level, duelsCompleted, totemPieces, activeTotem, currentStageName, startingBones, ouroborosBuffs, catSacrifices, runStats, permanentScaleDebuff, consecutiveOneTurnWins, otkCooldown, actMap, runSeed, activeVows, isCampfireSafe, flockUsedOptions, flockDisappearingRelics, flockBoneDrain, flockScaleDebtBattles, flockExtraSquirrel, flockNoSquirrelTurns, flockStartingScaleBonus, flockHandPenalty, flockSquirrelHealthBonus, flockExtraOpeningCard, flockStartingScalePenalty, flockWorthySquirrels, flockNoStartingSquirrel, screen]);
+  }, [masterDeck, items, totalOverkillDamage, highestOverkill, stage, level, duelsCompleted, totemPieces, activeTotem, currentStageName, startingBones, ouroborosBuffs, catSacrifices, runStats, permanentScaleDebuff, consecutiveOneTurnWins, otkCooldown, actMap, runSeed, activeVows, isCampfireSafe, flockUsedOptions, flockDisappearingRelics, flockBoneDrain, flockScaleDebtBattles, flockExtraSquirrel, flockNoSquirrelTurns, flockStartingScaleBonus, flockHandPenalty, flockSquirrelHealthBonus, flockExtraOpeningCard, flockStartingScalePenalty, flockWorthySquirrels, flockNoStartingSquirrel, screen, dungeonSession?.mode, megaLockDepth]);
 
   // --- Item Restock & Blood Bank Pricing ---
   const ITEM_COSTS: Record<ItemId, number> = {
@@ -6679,16 +6717,7 @@ export default function App() {
     setScreen('GAME_OVER');
   };
 
-  const handleContinueRun = () => {
-    try {
-      const raw = localStorage.getItem(RUN_SAVE_KEY);
-      if (!raw) {
-        setShowContinueModal(false);
-        setScreen('DECK_SELECT');
-        return;
-      }
-
-      const data: RunSaveData = JSON.parse(raw);
+  const applySavedRunData = (data: RunSaveData) => {
       const restoredDuels = data.duelsCompleted ?? 0;
       const restoredStage = data.stage ?? 1;
       setIsCampfireSafe(Boolean(data.isCampfireSafe));
@@ -6804,6 +6833,31 @@ export default function App() {
       setActMap(restoredMap);
       actMapRef.current = restoredMap;
       setCurrentStageName(restoredMap.actTitle);
+  };
+
+  const handleContinueRun = () => {
+    try {
+      const raw = localStorage.getItem(RUN_SAVE_KEY);
+      if (!raw) {
+        if (megaLockDepth !== null || readMegastructureLockSync() !== null) {
+          setShowContinueModal(false);
+          enterMegastructure(megaLockDepth ?? readMegastructureLockSync() ?? 0);
+          return;
+        }
+        setShowContinueModal(false);
+        setScreen('DECK_SELECT');
+        return;
+      }
+
+      const data: RunSaveData = JSON.parse(raw);
+      applySavedRunData(data);
+
+      if (data.inMegastructure || megaLockDepth !== null || readMegastructureLockSync() !== null) {
+        const targetDepth = megaLockDepth ?? readMegastructureLockSync() ?? data.megaDepth ?? 0;
+        setShowContinueModal(false);
+        enterMegastructure(targetDepth);
+        return;
+      }
 
       setShowContinueModal(false);
       triggerSfx('play');
@@ -6813,9 +6867,32 @@ export default function App() {
       console.error("Failed to load save file:", err);
       clearRunSave();
       setShowContinueModal(false);
+      if (megaLockDepth !== null || readMegastructureLockSync() !== null) {
+        enterMegastructure(megaLockDepth ?? readMegastructureLockSync() ?? 0);
+        return;
+      }
       setScreen('DECK_SELECT');
     }
   };
+
+  const handleResumeMegastructure = useCallback(() => {
+    const locked = megaLockDepth ?? readMegastructureLockSync() ?? 0;
+    let resumeDepth = locked;
+    try {
+      const raw = localStorage.getItem(RUN_SAVE_KEY);
+      if (raw) {
+        const data: RunSaveData = JSON.parse(raw);
+        applySavedRunData(data);
+        if (typeof data.megaDepth === 'number' && megaLockDepth === null) {
+          resumeDepth = data.megaDepth;
+        }
+      }
+    } catch (err) {
+      console.warn('Megastructure saved run rehydration skipped:', err);
+    }
+    setShowContinueModal(false);
+    enterMegastructure(resumeDepth);
+  }, [enterMegastructure, megaLockDepth]);
 
   // --- Duel Initialization ---
   const startNextDuel = async (
@@ -8426,6 +8503,8 @@ export default function App() {
             startTutorialDuel={startTutorialDuel}
             hasCompletedTutorial={hasCompletedTutorial}
             isAscended={isAscendedArchive(archive)}
+            isMegastructureLocked={megaLockDepth !== null}
+            onResumeMegastructure={handleResumeMegastructure}
           />
         </React.Suspense>
       )}
@@ -8734,6 +8813,8 @@ export default function App() {
             devTriggerSandbox={devTriggerSandbox}
             megaDebugEnabled={megaDebugEnabled}
             setMegaDebugEnabled={setMegaDebugEnabled}
+            isMegastructureLocked={megaLockDepth !== null}
+            onClearMegaLock={handleClearMegaLock}
           />
         </React.Suspense>
       )}
@@ -11333,6 +11414,12 @@ export default function App() {
             masterDeck={masterDeck}
             liteMode={liteMode}
             megaDebugEnabled={megaDebugEnabled}
+            initialMegaDepth={dungeonSession?.initialMegaDepth}
+            onMegaDepthChange={(depth) => {
+              const normalized = writeMegastructureLock(depth);
+              megaDepthRef.current = normalized;
+              setMegaLockDepth(normalized);
+            }}
             isPaused={showPauseMenu || showViewDeck || showAudioSettings}
             onSwapDeckCard={(deckIndex, offeredCard) => {
               const cloned = cloneCard(offeredCard, ouroborosBuffs);
@@ -11359,6 +11446,13 @@ export default function App() {
             }}
             onExit={(outcome) => {
               const activeSession = dungeonSession;
+              if (outcome === 'ENTER_MEGASTRUCTURE') {
+                enterMegastructure(0);
+                return;
+              }
+              if (activeSession?.mode === 'SANDBOX' && (outcome === 'RETURN' || outcome === 'NEXT_ACT')) {
+                handleClearMegaLock();
+              }
               if (activeSession?.mode === 'POST_BOSS' && activeSession.pendingNextMap && activeSession.pendingNextAct) {
                 const nextMap = activeSession.pendingNextMap;
                 setActMap(nextMap);
@@ -11372,7 +11466,11 @@ export default function App() {
                 triggerMazeTransition('EXIT', 'EVENT_CROSSROADS', () => {
                   preDuelMapRef.current = null;
                 });
-              } else if (activeSession?.mode === 'SANDBOX' && outcome === 'NEXT_ACT' && actMapRef.current) {
+              } else if (
+                activeSession?.mode === 'SANDBOX' &&
+                actMapRef.current &&
+                (outcome === 'NEXT_ACT' || (outcome === 'RETURN' && actMapRef.current.completedBoss))
+              ) {
                 const curAct = actMapRef.current?.act || actMap?.act || displayStage || 1;
                 const nextAct = Math.min(4, curAct + 1) as 1 | 2 | 3 | 4;
                 const mapOpts = {
@@ -11392,6 +11490,8 @@ export default function App() {
                 setScreen('EVENT_CROSSROADS');
               } else if (activeSession?.mode === 'SANDBOX' && actMapRef.current && outcome === 'RETURN') {
                 setScreen('EVENT_CROSSROADS');
+              } else if (activeSession?.mode === 'SANDBOX' && (outcome === 'RETURN' || outcome === 'NEXT_ACT')) {
+                setScreen(showDevTools ? 'DEV_MENU' : 'SPLASH');
               } else {
                 setScreen('DEV_MENU');
               }
@@ -11562,9 +11662,14 @@ export default function App() {
                 {/* Postpone Ritual (Save & Return to Title) */}
                 <RitualSlateButton
                   onClick={() => {
+                    const inMega = screen === 'FIRST_PERSON_TEST' && dungeonSession?.mode === 'SANDBOX';
+                    if (inMega) {
+                      const locked = writeMegastructureLock(megaDepthRef.current);
+                      setMegaLockDepth(locked);
+                    }
                     if (masterDeck && masterDeck.length > 0) {
                       const isMidDuel = preDuelMapRef.current !== null;
-                      if (!isMidDuel || !localStorage.getItem(RUN_SAVE_KEY)) {
+                      if (!isMidDuel || !localStorage.getItem(RUN_SAVE_KEY) || inMega) {
                         try {
                           localStorage.setItem(RUN_SAVE_KEY, JSON.stringify({
                             masterDeck,
@@ -11585,6 +11690,10 @@ export default function App() {
                             consecutiveOneTurnWins,
                             otkCooldown,
                             actMap: preDuelMapRef.current ?? actMapRef.current,
+                            runSeed: runSeedRef.current,
+                            activeVows: activeVowsRef.current,
+                            inMegastructure: inMega,
+                            megaDepth: megaDepthRef.current,
                             savedAt: Date.now(),
                           }));
                           setSavedRunExists(true);

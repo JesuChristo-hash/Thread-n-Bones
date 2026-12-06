@@ -30,6 +30,8 @@ export interface SplashScreenProps {
   showDiscordPrompt: any;
   unlockedDiscordUrl: any;
   isAscended?: boolean;
+  isMegastructureLocked?: boolean;
+  onResumeMegastructure?: () => void;
 }
 
 export default function SplashScreen({
@@ -57,7 +59,9 @@ export default function SplashScreen({
   showContinueModal,
   showDiscordPrompt,
   unlockedDiscordUrl,
-  isAscended = false
+  isAscended = false,
+  isMegastructureLocked = false,
+  onResumeMegastructure
 }: SplashScreenProps) {
   const [introPhase, setIntroPhase] = React.useState<'pentagram' | 'title' | 'menu'>('pentagram');
   const [pentagramReady, setPentagramReady] = React.useState(false);
@@ -553,6 +557,10 @@ export default function SplashScreen({
                   console.warn("Audio autostart blocked:", e);
                 }
                 setAudioEnabled(true);
+                if (isMegastructureLocked && onResumeMegastructure) {
+                  onResumeMegastructure();
+                  return;
+                }
                 if (savedRunExists) {
                   setShowContinueModal(true);
                 } else {

@@ -1917,6 +1917,15 @@ function buildMegastructureTextures(style: MegaStyle = 'SUMP'): BiomeTextureSet 
 }
 
 const TEXTURE_CACHE = new Map<string, BiomeTextureSet>();
+let SECRET_BULKHEAD_B_CACHE: ProceduralTexture | null = null;
+
+function getSecretBulkheadTexture(): ProceduralTexture {
+  if (SECRET_BULKHEAD_B_CACHE) return SECRET_BULKHEAD_B_CACHE;
+  const sump = TEXTURE_CACHE.get('megastructure-sump') || buildMegastructureTextures('SUMP');
+  const tex = sump.bulkheadB || sump.bulkhead || sump.wallA;
+  SECRET_BULKHEAD_B_CACHE = tex;
+  return tex;
+}
 
 function getTextureSet(theme: FpsBiomeTheme): BiomeTextureSet {
   const existing = TEXTURE_CACHE.get(theme.id);
@@ -2821,6 +2830,20 @@ function buildStaticWallLights(layout: DungeonLayout, theme: FpsBiomeTheme): Dyn
       }
     }
   }
+  if (layout.bulkheads) {
+    for (const bh of layout.bulkheads) {
+      lights.push({
+        x: bh.x + 0.5 + (bh.wallX - bh.x) * 0.28,
+        y: bh.y + 0.5 + (bh.wallY - bh.y) * 0.28,
+        r: 0.92,
+        g: 0.16,
+        b: 0.18,
+        radius: 3.4,
+        invRadiusSq: 1 / (3.4 * 3.4),
+        intensity: 0.72,
+      });
+    }
+  }
   return lights;
 }
 
@@ -2905,7 +2928,7 @@ export function renderDungeonFrame({
   const t = now * 0.001;
 
   // Rebuild static sconce / terminal / bulkhead lights when layout, layer, or theme changes
-  const layoutKey = `${layout.id}|${layout.megaLayerId || ''}|${theme.id}`;
+  const layoutKey = `${layout.id}|${layout.megaLayerId || ''}|${theme.id}|${layout.bulkheads?.length || 0}`;
   if (state.cachedLayoutKey !== layoutKey) {
     state.cachedLayoutKey = layoutKey;
     state.staticLights = buildStaticWallLights(layout, theme);
@@ -4601,7 +4624,7 @@ export function renderDungeonFrame({
       if (theme.wrapAround) {
         const wx = ((mapX % mapW) + mapW) % mapW;
         const wy = ((mapY % mapH) + mapH) % mapH;
-        if (grid[wy][wx] === 1) {
+        if (isSolidDungeonTile(grid[wy][wx])) {
           const perpDist = Math.max(
             0.12,
             side === 0 ? sideDistX - deltaDistX : sideDistY - deltaDistY
@@ -4617,7 +4640,7 @@ export function renderDungeonFrame({
           hits.push({ perpDist, side, mapX, mapY });
           break;
         }
-        if (grid[mapY][mapX] === 1) {
+        if (isSolidDungeonTile(grid[mapY][mapX])) {
           const perpDist = Math.max(
             0.12,
             side === 0 ? sideDistX - deltaDistX : sideDistY - deltaDistY
@@ -4664,13 +4687,17 @@ export function renderDungeonFrame({
       const worldHitX = camX + rayDirX * perpWallDist;
       const worldHitY = camY + rayDirY * perpWallDist;
 
-      // Select wall texture variant deterministically per tile (wallC locked to tileCode===2 lights)
-      const tileCode = (hitX * 3 + hitY * 5) & 7;
-      const varHash = (((hitX * 73856093) ^ (hitY * 19349663)) >>> 8) & 7;
+      // Select wall texture variant deterministically per tile (period-8 seamless repeat inside Zealot infinite east hall)
+      const texHitX = layout.id === 'post-boss-zealot' && hitX >= 11 ? 11 + ((hitX - 11) & 7) : hitX;
+      const tileCode = (texHitX * 3 + hitY * 5) & 7;
+      const varHash = (((texHitX * 73856093) ^ (hitY * 19349663)) >>> 8) & 7;
+      const hitCell = grid[hitY]?.[hitX] ?? 1;
       let wallTex = texSet.wallA;
       let isWatcherWall = false;
       let isCryptOssuary = false;
-      if (theme.megastructure) {
+      if (!theme.megastructure && (hitCell === 9 || hitCell === 4)) {
+        wallTex = getSecretBulkheadTexture();
+      } else if (theme.megastructure) {
         if (varHash === 7) wallTex = texSet.wallC;
         else if (varHash === 5 || varHash === 6) wallTex = texSet.wallD;
         else if (varHash === 3 || varHash === 4) wallTex = texSet.wallB;

@@ -40,7 +40,7 @@ import {
 import { RitualReliquaryShell } from './BattleFlankUI';
 
 export interface FirstPersonTestScreenProps {
-  onExit: (outcome?: 'RETURN' | 'NEXT_ACT') => void;
+  onExit: (outcome?: 'RETURN' | 'NEXT_ACT' | 'ENTER_MEGASTRUCTURE') => void;
   mode?: DungeonMode;
   bossKey?: ActBossType;
   seedKey?: string;
@@ -52,6 +52,23 @@ export interface FirstPersonTestScreenProps {
   liteMode?: boolean;
   isPaused?: boolean;
   megaDebugEnabled?: boolean;
+  initialMegaDepth?: number;
+  onMegaDepthChange?: (depth: number) => void;
+}
+
+export function hasZealotMegastructureTriad(deck?: CardDef[] | null): boolean {
+  if (!deck || deck.length === 0) return false;
+  let hasRedBehemoth = false;
+  let hasDogman = false;
+  let hasWendigo = false;
+  for (const card of deck) {
+    const raw = (card?.name || '').trim().toLowerCase();
+    const disp = getCardDisplayName(card?.name || '').trim().toLowerCase();
+    if (raw === 'red behemoth' || disp === 'red behemoth') hasRedBehemoth = true;
+    if (raw === 'the daus' || raw === 'dogman' || disp === 'dogman') hasDogman = true;
+    if (raw === 'demon elk' || raw === 'wendigo' || disp === 'wendigo') hasWendigo = true;
+  }
+  return hasRedBehemoth && hasDogman && hasWendigo;
 }
 
 const DIR_VECTORS = [
@@ -549,6 +566,8 @@ export default function FirstPersonTestScreen({
   liteMode = false,
   isPaused = false,
   megaDebugEnabled = false,
+  initialMegaDepth,
+  onMegaDepthChange,
 }: FirstPersonTestScreenProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const minimapCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -558,8 +577,11 @@ export default function FirstPersonTestScreen({
   const elevReadoutRef = useRef<HTMLDivElement | null>(null);
   const spriteCacheRef = useRef(new Map<string, HTMLImageElement>());
 
-  const [megaDepth, setMegaDepth] = useState<number>(0);
+  const [megaDepth, setMegaDepth] = useState<number>(() =>
+    Math.max(0, Math.min(5, Math.floor(initialMegaDepth ?? 0)))
+  );
   const [sectorResetTick, setSectorResetTick] = useState<number>(0);
+  const [showDepthSelector, setShowDepthSelector] = useState<boolean>(false);
   const [floorTransition, setFloorTransition] = useState<{
     phase: 'ARMING' | 'CLOSING' | 'HOLD' | 'OPENING';
     label: string;
@@ -571,14 +593,20 @@ export default function FirstPersonTestScreen({
   }>({ showBoundaries: false, highlightStalker: false });
 
   useEffect(() => {
-    setMegaDepth(0);
-  }, [mode, bossKey, seedKey]);
+    setMegaDepth(mode === 'SANDBOX' ? Math.max(0, Math.min(5, Math.floor(initialMegaDepth ?? 0))) : 0);
+  }, [mode, bossKey, seedKey, initialMegaDepth]);
 
   const layout = useMemo<DungeonLayout>(() => {
     if (mode === 'POST_BOSS') return getPostBossDungeon(bossKey || 'Zealot');
     if (mode === 'NODE_MAZE') return generateProceduralDungeon(seedKey || `act-${act}-maze`, act);
     return getMegastructureSector(megaDepth);
   }, [mode, bossKey, seedKey, act, megaDepth]);
+
+  useEffect(() => {
+    if (layout.megastructure) {
+      onMegaDepthChange?.(megaDepth);
+    }
+  }, [layout.megastructure, megaDepth, onMegaDepthChange]);
 
   const theme = useMemo(() => resolveBiomeConfig(layout, bossKey), [layout, bossKey]);
   const grid = layout.grid;
@@ -594,6 +622,11 @@ export default function FirstPersonTestScreen({
     kind: 'START' | 'ASCENT' | 'CUSTOM';
     custom?: { x: number; y: number; dir: number };
   } | null>(null);
+  const jumpQueuedRef = useRef<boolean>(false);
+  const zealotDoorRef = useRef<{ x: number; y: number } | null>(null);
+  const hasZealotTriad = useMemo(() => hasZealotMegastructureTriad(masterDeck), [masterDeck]);
+  const hasZealotTriadRef = useRef<boolean>(hasZealotTriad);
+  hasZealotTriadRef.current = hasZealotTriad;
   const transitionTimersRef = useRef<number[]>([]);
   const megaDebugEnabledRef = useRef(megaDebugEnabled);
   megaDebugEnabledRef.current = megaDebugEnabled;
@@ -605,6 +638,7 @@ export default function FirstPersonTestScreen({
       const reset = { showBoundaries: false, highlightStalker: false };
       megaDebugFlagsRef.current = reset;
       setMegaDebugFlags(reset);
+      setShowDepthSelector(false);
     }
   }, [megaDebugEnabled]);
 
@@ -723,6 +757,7 @@ export default function FirstPersonTestScreen({
       activeShrine ||
       activeTerminal ||
       mapExpanded ||
+      showDepthSelector ||
       isPaused ||
       floorTransition?.phase === 'ARMING' ||
       floorTransition?.phase === 'CLOSING' ||
@@ -798,8 +833,11 @@ export default function FirstPersonTestScreen({
     setActiveTerminal(null);
     setTerminalEntryIdx(0);
     setMapExpanded(false);
+    setShowDepthSelector(false);
     setWayfinderLit(false);
     setInteractTarget(null);
+    zealotDoorRef.current = null;
+    jumpQueuedRef.current = false;
     hasMovedRef.current = false;
     setHasMovedOnce(false);
 
@@ -925,7 +963,7 @@ export default function FirstPersonTestScreen({
 
   // Exit pointer lock & clear stuck keys whenever modals or pause menu open
   useEffect(() => {
-    if (offeringEntity || activeShrine || activeTerminal || mapExpanded || isPaused) {
+    if (offeringEntity || activeShrine || activeTerminal || mapExpanded || showDepthSelector || isPaused) {
       keysRef.current.clear();
       dragLookRef.current.active = false;
       joyVecRef.current.x = 0;
@@ -938,7 +976,7 @@ export default function FirstPersonTestScreen({
         } catch {}
       }
     }
-  }, [offeringEntity, activeShrine, activeTerminal, mapExpanded, isPaused]);
+  }, [offeringEntity, activeShrine, activeTerminal, mapExpanded, showDepthSelector, isPaused]);
 
   // Pointer lock state listener
   useEffect(() => {
@@ -964,9 +1002,62 @@ export default function FirstPersonTestScreen({
     window.setTimeout(() => onExit(), 220);
   }, [layout.exit.label, onExit, showWhisper]);
 
+  const jumpToMegaSector = useCallback(
+    (depth: number, spawnKind: 'START' | 'ASCENT' = 'START') => {
+      const clamped = Math.max(0, Math.min(5, Math.floor(depth)));
+      for (const tid of transitionTimersRef.current) window.clearTimeout(tid);
+      transitionTimersRef.current = [];
+      simRef.current.exited = false;
+      setFloorTransition(null);
+      setShowDepthSelector(false);
+      pendingSpawnRef.current = { kind: spawnKind };
+      try {
+        ChiptuneAudio.playBulkheadClunk?.();
+        ChiptuneAudio.playStructuralShift?.(0, 0.5);
+      } catch {}
+      if (clamped === megaDepth) {
+        setSectorResetTick((v) => v + 1);
+      } else {
+        setMegaDepth(clamped);
+      }
+      showWhisper(`DEBUG [N] // JUMPED TO SECTOR 0${clamped} (${spawnKind})`, 2200, 'CRITICAL');
+    },
+    [megaDepth, showWhisper]
+  );
+
   const triggerBulkheadOrExit = useCallback(
     (bh?: MegaBulkhead) => {
       if (simRef.current.exited) return;
+
+      if (bh?.id === 'zealot-mega-breach') {
+        simRef.current.exited = true;
+        for (const tid of transitionTimersRef.current) window.clearTimeout(tid);
+        transitionTimersRef.current = [];
+        if (document.pointerLockElement === canvasRef.current) {
+          try {
+            document.exitPointerLock?.();
+          } catch {}
+        }
+        try {
+          ChiptuneAudio.playBulkheadClunk?.();
+          ChiptuneAudio.playStructuralShift?.(0, 1.15);
+        } catch {}
+        setFloorTransition({
+          phase: 'ARMING',
+          label: bh.label,
+          direction: 'DESCEND',
+        });
+        showWhisper('BREACH UNSEALED // DESCENDING TO SECTOR 00', 2400, 'CRITICAL');
+        const tClose = window.setTimeout(() => {
+          setFloorTransition((cur) => (cur ? { ...cur, phase: 'CLOSING' } : null));
+        }, 20);
+        const tEnd = window.setTimeout(() => {
+          onExit('ENTER_MEGASTRUCTURE');
+        }, 720);
+        transitionTimersRef.current.push(tClose, tEnd);
+        return;
+      }
+
       if (!layout.megastructure) {
         triggerSafeExit();
         return;
@@ -1171,6 +1262,12 @@ export default function FirstPersonTestScreen({
       const k = e.key.toLowerCase();
 
       if (k === 'escape') {
+        if (showDepthSelector) {
+          e.preventDefault();
+          e.stopPropagation();
+          setShowDepthSelector(false);
+          return;
+        }
         if (activeTerminal) {
           e.preventDefault();
           e.stopPropagation();
@@ -1228,8 +1325,17 @@ export default function FirstPersonTestScreen({
         return;
       }
 
+      if (layout.megastructure && megaDebugEnabledRef.current && !e.repeat && k === 'n') {
+        if (!offeringEntity && !activeShrine && !mapExpanded) {
+          e.preventDefault();
+          e.stopPropagation();
+          setShowDepthSelector((prev) => !prev);
+          return;
+        }
+      }
+
       if (k === 'm' || k === 'tab') {
-        if (!offeringEntity && !activeShrine) {
+        if (!offeringEntity && !activeShrine && !showDepthSelector) {
           e.preventDefault();
           e.stopPropagation();
           setMapExpanded((prev) => !prev);
@@ -1237,7 +1343,7 @@ export default function FirstPersonTestScreen({
         }
       }
 
-      if (offeringEntity || activeShrine || mapExpanded) return;
+      if (offeringEntity || activeShrine || mapExpanded || showDepthSelector) return;
 
       if (layout.megastructure && megaDebugEnabledRef.current && !e.repeat) {
         if (k === 'j') {
@@ -1258,11 +1364,6 @@ export default function FirstPersonTestScreen({
           showWhisper(`DEBUG [U] // STALKER TRACKING ${nextVal ? 'ON' : 'OFF'}`, 2000, 'CRITICAL');
           return;
         }
-        if (k === 'n') {
-          e.preventDefault();
-          showWhisper('DEBUG [N] // RESERVED UNBOUND', 1600, 'CRITICAL');
-          return;
-        }
       }
 
       if (k === 'e' || k === ' ' || k === 'enter') {
@@ -1270,6 +1371,11 @@ export default function FirstPersonTestScreen({
           e.preventDefault();
           e.stopPropagation();
           interactWithCurrentTarget();
+          return;
+        }
+        if (k === ' ' && layout.megastructure && !e.repeat) {
+          e.preventDefault();
+          jumpQueuedRef.current = true;
           return;
         }
       }
@@ -1315,7 +1421,7 @@ export default function FirstPersonTestScreen({
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
     };
-  }, [offeringEntity, activeShrine, activeTerminal, mapExpanded, isPaused, mode, layout.megastructure, interactWithCurrentTarget, reseedEntities, showWhisper]);
+  }, [offeringEntity, activeShrine, activeTerminal, mapExpanded, showDepthSelector, isPaused, mode, layout.megastructure, interactWithCurrentTarget, reseedEntities, showWhisper]);
 
   // Pointer Lock mouse look & global pointerup drag reset
   useEffect(() => {
@@ -1349,11 +1455,30 @@ export default function FirstPersonTestScreen({
 
       const W = targetCanvas.width;
       const H = targetCanvas.height;
+      const vis = visitedRef.current;
       const activeGrid = liveGeoRef.current.grid;
       const mapH = activeGrid.length;
       const mapW = activeGrid[0]?.length || 1;
-      const cellPx = Math.min((W - 16) / mapW, (H - 16) / mapH);
-      const offX = (W - mapW * cellPx) * 0.5;
+      const isZealotMap = !layout.megastructure && layout.id === 'post-boss-zealot';
+      let drawMapW = mapW;
+      if (isZealotMap) {
+        const eastDiscovered = camRef.current.x >= 10.5 || vis.has('11,8');
+        if (!eastDiscovered) {
+          drawMapW = 11;
+        } else {
+          let maxVisitedX = Math.floor(camRef.current.x);
+          for (const key of vis) {
+            const comma = key.indexOf(',');
+            if (comma > 0) {
+              const vx = parseInt(key.slice(0, comma), 10);
+              if (Number.isFinite(vx) && vx > maxVisitedX) maxVisitedX = vx;
+            }
+          }
+          drawMapW = Math.min(mapW, Math.max(11, maxVisitedX + 2));
+        }
+      }
+      const cellPx = Math.min((W - 16) / drawMapW, (H - 16) / mapH);
+      const offX = (W - drawMapW * cellPx) * 0.5;
       const offY = (H - mapH * cellPx) * 0.5;
 
       mctx.clearRect(0, 0, W, H);
@@ -1515,17 +1640,19 @@ export default function FirstPersonTestScreen({
         return;
       }
 
-      const vis = visitedRef.current;
       const showAll = mode === 'POST_BOSS' || wayfinderRef.current;
 
       for (let y = 0; y < mapH; y++) {
-        for (let x = 0; x < mapW; x++) {
-          const explored = showAll || vis.has(`${x},${y}`);
+        for (let x = 0; x < drawMapW; x++) {
+          const explored = isZealotMap && x >= 11 ? vis.has(`${x},${y}`) : showAll || vis.has(`${x},${y}`);
           if (!explored) continue;
-          const isW = activeGrid[y][x] === 1;
+          const cellVal = activeGrid[y][x];
           const cx = offX + x * cellPx;
           const cy = offY + y * cellPx;
-          if (isW) {
+          if (cellVal === 9) {
+            mctx.fillStyle = '#ef4444';
+            mctx.fillRect(cx, cy, Math.ceil(cellPx), Math.ceil(cellPx));
+          } else if (isSolidDungeonTile(cellVal)) {
             mctx.fillStyle = 'rgba(28, 25, 28, 0.95)';
             mctx.fillRect(cx, cy, Math.ceil(cellPx), Math.ceil(cellPx));
           } else {
@@ -1825,8 +1952,8 @@ export default function FirstPersonTestScreen({
           cam.moveSpeedNorm = 0;
         }
 
-        // Seamless non-Euclidean Portal Swap (Bigger-on-the-Inside, Elevation Warps, Forced Perspective Scaling)
-        if (layout.megastructure) {
+        // Seamless non-Euclidean Portal Swap (Bigger-on-the-Inside, Elevation Warps, Forced Perspective Scaling, Zealot Infinite Hall)
+        if (layout.megastructure || activeGeo.portalSwaps.length > 0) {
           if (sim.portalLatchBox) {
             const b = sim.portalLatchBox;
             if (cam.x < b.x0 || cam.x > b.x1 || cam.y < b.y0 || cam.y > b.y1) {
@@ -1839,7 +1966,10 @@ export default function FirstPersonTestScreen({
               if (p.reqDirX !== undefined && (p.reqDirX > 0 ? dirX < p.reqDirX : dirX > p.reqDirX)) continue;
               if (p.reqDirY !== undefined && (p.reqDirY > 0 ? dirY < p.reqDirY : dirY > p.reqDirY)) continue;
 
-              const nextGeo = getOrLoadLayer(p.targetLayerId);
+              const nextGeo =
+                p.targetLayerId === 'zealot-base' || !layout.megaLayers?.[p.targetLayerId]
+                  ? activeGeo
+                  : getOrLoadLayer(p.targetLayerId);
               if (!nextGeo) continue;
               const nMw = nextGeo.grid[0].length;
               const nMh = nextGeo.grid.length;
@@ -1849,8 +1979,8 @@ export default function FirstPersonTestScreen({
               const ny = layout.wrapAround
                 ? wrapCoord(cam.y + (p.offsetY ?? 0), nMh)
                 : cam.y + (p.offsetY ?? 0);
-              const nGx = ((Math.floor(nx) % nMw) + nMw) % nMw;
-              const nGy = ((Math.floor(ny) % nMh) + nMh) % nMh;
+              const nGx = Math.max(0, Math.min(nMw - 1, Math.floor(nx)));
+              const nGy = Math.max(0, Math.min(nMh - 1, Math.floor(ny)));
               const targetGroundH = nextGeo.floorH ? nextGeo.floorH[nGy]?.[nGx] ?? 0 : 0;
               if (targetGroundH <= -5.5) continue;
               const nextEyeZ = (cam.eyeZ ?? 0.5) + (p.offsetZ ?? 0);
@@ -1885,6 +2015,41 @@ export default function FirstPersonTestScreen({
               break;
             }
           }
+        }
+
+        // Zealot Post-Boss Secret Hallway: Standing inside East corridor holding Red Behemoth + Dogman + Wendigo unseals Bulkhead 00
+        if (
+          layout.id === 'post-boss-zealot' &&
+          hasZealotTriadRef.current &&
+          !zealotDoorRef.current &&
+          cam.x >= 11.5 &&
+          cam.y >= 7.5 &&
+          cam.y <= 9.5
+        ) {
+          const doorX = Math.max(14, Math.min(25, Math.round(cam.x) + 2));
+          zealotDoorRef.current = { x: doorX, y: 7 };
+          activeGeo.grid[7][doorX] = 9;
+          activeGeo.bulkheads = [
+            {
+              id: 'zealot-mega-breach',
+              x: doorX,
+              y: 8,
+              wallX: doorX,
+              wallY: 7,
+              label: 'BULKHEAD 00 // UNMAPPED DESCENDANT SHAFT',
+              role: 'DESCENT_B',
+              targetDepth: 0,
+            },
+          ];
+          try {
+            ChiptuneAudio.playBulkheadClunk?.();
+            ChiptuneAudio.playStructuralShift?.(0, 0.55);
+          } catch {}
+          showWhisper(
+            'VESSEL RESONANCE DETECTED [RED BEHEMOTH · DOGMAN · WENDIGO] — BULKHEAD UNSEALED ON NORTH WALL',
+            6000,
+            'CRITICAL'
+          );
         }
 
         // MyHouse-style Directional Winding Loop (Sector 01 CCW Pier Swap)
@@ -2040,13 +2205,36 @@ export default function FirstPersonTestScreen({
             sim.lastSafeZ = targetEyeZ;
           }
 
-          if (curEyeZ < targetEyeZ) {
-            cam.eyeZ = curEyeZ + (targetEyeZ - curEyeZ) * Math.min(1, dt * 15);
+          if (
+            layout.megastructure &&
+            jumpQueuedRef.current &&
+            groundH > -5.5 &&
+            Math.abs(curEyeZ - targetEyeZ) <= 0.06 &&
+            sim.velZ <= 0.1
+          ) {
+            jumpQueuedRef.current = false;
+            sim.velZ = 4.15;
+            cam.eyeZ = targetEyeZ + 0.035;
+            try {
+              ChiptuneAudio.playConcreteStep?.(1.18);
+            } catch {}
+          } else {
+            jumpQueuedRef.current = false;
+          }
+
+          const jumpEyeZ = cam.eyeZ ?? 0.5;
+          if (jumpEyeZ < targetEyeZ && sim.velZ <= 0) {
+            cam.eyeZ = jumpEyeZ + (targetEyeZ - jumpEyeZ) * Math.min(1, dt * 15);
             sim.velZ = 0;
-          } else if (curEyeZ > targetEyeZ + 0.005) {
+          } else if (jumpEyeZ > targetEyeZ + 0.005 || sim.velZ > 0) {
             sim.velZ -= 14.5 * dt;
-            const nextEyeZ = curEyeZ + sim.velZ * dt;
-            if (nextEyeZ <= targetEyeZ && groundH > -5.5) {
+            let nextEyeZ = jumpEyeZ + sim.velZ * dt;
+            const cellCeilH = activeGeo.ceilH ? activeGeo.ceilH[curGy]?.[curGx] ?? 99 : 99;
+            if (cellCeilH < 90 && nextEyeZ > cellCeilH - 0.22) {
+              nextEyeZ = cellCeilH - 0.22;
+              if (sim.velZ > 0) sim.velZ = 0;
+            }
+            if (nextEyeZ <= targetEyeZ && groundH > -5.5 && sim.velZ <= 0) {
               cam.eyeZ = targetEyeZ;
               if (sim.velZ < -2.4) {
                 cam.landingRecoil = Math.min(1.0, Math.abs(sim.velZ) / 6.5);
@@ -2781,6 +2969,26 @@ export default function FirstPersonTestScreen({
               };
             }
           }
+
+          for (const bh of activeGeo.bulkheads) {
+            const bDx = bh.wallX + 0.5 - cam.x;
+            const bDy = bh.wallY + 0.5 - cam.y;
+            const bDist = Math.hypot(bDx, bDy);
+            if (bDist < 1.85) {
+              const dot = (bDx * dirX + bDy * dirY) / Math.max(0.01, bDist);
+              if (dot > 0.30 && bDist < bestScore) {
+                bestScore = bDist;
+                bestTarget = {
+                  kind: 'EXIT',
+                  id: bh.id,
+                  title: bh.label,
+                  subtitle: 'UNMAPPED BREACH // 00',
+                  verb: 'DESCEND INTO SHAFT',
+                  bulkhead: bh,
+                };
+              }
+            }
+          }
         }
 
         const promptKey = bestTarget ? `${bestTarget.kind}:${bestTarget.id}` : '';
@@ -2817,7 +3025,11 @@ export default function FirstPersonTestScreen({
                 turnBackZones: activeGeo.turnBackZones,
                 shiftZones: activeGeo.shiftZones,
               }
-            : layout;
+            : {
+                ...layout,
+                grid: activeGeo.grid,
+                bulkheads: activeGeo.bulkheads,
+              };
           const renderTheme =
             layout.megastructure && activeGeo.wallHeightScaleOverride !== undefined
               ? { ...theme, wallHeightScale: activeGeo.wallHeightScaleOverride }
@@ -2829,7 +3041,7 @@ export default function FirstPersonTestScreen({
             cam,
             pos: { x: Math.floor(cam.x), y: Math.floor(cam.y) },
             dirAngle: cam.angle,
-            grid: layout.megastructure ? activeGeo.grid : grid,
+            grid: activeGeo.grid,
             layout: renderLayout,
             theme: renderTheme,
             entities: entitiesRef.current,
@@ -3140,8 +3352,14 @@ export default function FirstPersonTestScreen({
               >
                 [U] STALKER
               </span>
-              <span className="px-1.5 py-0.5 bg-[#0a0e13]/75 border border-[#1e293b] text-[#475569]">
-                [N] UNBOUND
+              <span
+                className={
+                  showDepthSelector
+                    ? 'px-1.5 py-0.5 bg-[#082f49]/95 border border-[#22d3ee] text-[#67e8f9]'
+                    : 'px-1.5 py-0.5 bg-[#0a0e13]/85 border border-[#334155] text-[#64748b]'
+                }
+              >
+                [N] DEPTHS
               </span>
             </div>
           )}
@@ -3470,7 +3688,7 @@ export default function FirstPersonTestScreen({
               className="transition-opacity duration-700 text-[9.5px] font-mono uppercase tracking-[0.16em] text-[#64748b] bg-[#0a0e13]/75 px-3 py-0.5 border border-[#1e293b]"
               style={{ opacity: hasMovedOnce && isPointerLocked ? 0 : hasMovedOnce ? 0.45 : 0.9 }}
             >
-              WASD MOVE // SHIFT SPRINT // {isPointerLocked ? 'MOUSE LOOK (ESC)' : 'CLICK/DRAG LOOK'} // E INTERACT // M AUX
+              WASD MOVE // SHIFT SPRINT // SPACE JUMP // {isPointerLocked ? 'MOUSE LOOK (ESC)' : 'CLICK/DRAG LOOK'} // E INTERACT // M AUX
             </div>
           ) : (
             <div
@@ -3905,6 +4123,97 @@ export default function FirstPersonTestScreen({
               </div>
             )}
           </RitualReliquaryShell>
+        </div>
+      )}
+
+      {/* Megastructure Dev Depth Selector [N] Modal */}
+      {isMega && megaDebugEnabled && showDepthSelector && (
+        <div
+          onClick={() => setShowDepthSelector(false)}
+          onPointerDown={(e) => e.stopPropagation()}
+          className="absolute inset-0 z-40 bg-black/82 flex items-center justify-center p-4 sm:p-6 font-mono select-none"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-xl bg-[#0a0e13] border border-[#334155] border-l-2 border-l-[#22d3ee] p-5 shadow-[0_0_32px_rgba(0,0,0,0.9)]"
+          >
+            <div className="flex items-start justify-between gap-4 border-b border-[#1e293b] pb-3">
+              <div>
+                <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#22d3ee]">
+                  DEBUG [N] // SUBSURFACE ELEVATOR OVERRIDE
+                </div>
+                <h3 className="text-sm font-bold uppercase tracking-[0.16em] text-[#e2e8f0] mt-1">
+                  MEGASTRUCTURE DEPTH SELECTOR
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowDepthSelector(false)}
+                className="px-3 py-1.5 bg-[#090d12] hover:bg-[#141c26] border border-[#475569] text-[10px] font-bold uppercase tracking-[0.16em] text-[#cbd5e1] cursor-pointer"
+              >
+                [N / ESC] CLOSE
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-2 max-h-[60vh] overflow-y-auto pr-1">
+              {[
+                { depth: 0, elev: '-01', label: 'SECTOR 00 // PRIMARY SUMP INTAKE', style: 'SUMP' },
+                { depth: 1, elev: '-02', label: 'SECTOR 01 // LOAD-BEARING TRENCH', style: 'TRENCH' },
+                { depth: 2, elev: '-03', label: 'SECTOR 02 // CALIBRATION GALLERY', style: 'GALLERY' },
+                { depth: 3, elev: '-04', label: 'SECTOR 03 // RECURSIVE LABYRINTH', style: 'LABYRINTH' },
+                { depth: 4, elev: '-05', label: 'SECTOR 04 // DOUBLE-HELIX WELL', style: 'HELIX' },
+                { depth: 5, elev: '-06', label: 'SECTOR 05 // DEEP COUNTERWEIGHT ABYSS', style: 'ABYSS' },
+              ].map((sec) => {
+                const isActive = sec.depth === megaDepth;
+                return (
+                  <div
+                    key={sec.depth}
+                    className={`flex flex-wrap items-center justify-between gap-2 p-2.5 border ${
+                      isActive
+                        ? 'bg-[#0c1a24] border-[#22d3ee]'
+                        : 'bg-[#090d12] border-[#1e293b] hover:border-[#334155]'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#94a3b8]">
+                          ELEV {sec.elev}
+                        </span>
+                        <span className="text-[9px] px-1.5 py-0.5 bg-[#0f172a] border border-[#334155] text-[#64748b] uppercase">
+                          {sec.style}
+                        </span>
+                        {isActive && (
+                          <span className="text-[9px] px-1.5 py-0.5 bg-[#082f49] border border-[#22d3ee] text-[#67e8f9] uppercase font-bold">
+                            CURRENT
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-xs font-bold uppercase tracking-[0.12em] text-[#e2e8f0] mt-0.5 truncate">
+                        {sec.label}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => jumpToMegaSector(sec.depth, 'START')}
+                        className="px-2.5 py-1.5 bg-[#0f172a] hover:bg-[#164e63] border border-[#334155] hover:border-[#22d3ee] text-[10px] font-bold uppercase tracking-[0.14em] text-[#cbd5e1] cursor-pointer transition-colors"
+                      >
+                        SPAWN: START
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => jumpToMegaSector(sec.depth, 'ASCENT')}
+                        className="px-2.5 py-1.5 bg-[#0f172a] hover:bg-[#3f1d22] border border-[#334155] hover:border-[#f87171] text-[10px] font-bold uppercase tracking-[0.14em] text-[#cbd5e1] cursor-pointer transition-colors"
+                      >
+                        SPAWN: ASCENT
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
         </div>
       )}
 

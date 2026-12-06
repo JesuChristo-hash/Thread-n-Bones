@@ -642,17 +642,19 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       g[14][17] = 8;
       g[16][17] = 7;
 
-      // Flanking canyon bunkers w/ Inter-Building Skybridge Warp passages (y=19..20)
+      // Flanking canyon bunkers w/ Inter-Building Skybridge Warp passages (y=19..20, flush 1.35m deck)
       stampRect(g, 4, 17, 4, 7, 1);
       stampRect(g, 24, 17, 4, 7, 1);
       stampRect(g, 5, 19, 3, 2, 0);
-      stampRect(ch, 5, 19, 3, 2, 1.65);
-      stampRect(cth, 5, 19, 3, 2, 99);
+      stampRect(fh, 5, 19, 3, 2, 1.35);
+      stampRect(ch, 5, 19, 3, 2, 3.15);
+      stampRect(cth, 5, 19, 3, 2, 4.20);
       stampRect(g, 24, 19, 3, 2, 0);
-      stampRect(ch, 24, 19, 3, 2, 1.65);
-      stampRect(cth, 24, 19, 3, 2, 99);
+      stampRect(fh, 24, 19, 3, 2, 1.35);
+      stampRect(ch, 24, 19, 3, 2, 3.15);
+      stampRect(cth, 24, 19, 3, 2, 4.20);
 
-      stampRect(g, 3, 4, 4, 5, 1);
+      stampRect(g, 3, 4, 4, 4, 1);
       // North retaining pier housing well-lit ASCENT Bulkhead 01-A
       stampRect(g, 13, 2, 5, 3, 1);
       g[4][15] = 4;
@@ -661,12 +663,13 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       stampRect(g, 2, 26, 4, 4, 1);
       stampRect(g, 26, 26, 4, 4, 1);
 
-      // East Viaduct hidden DESCENT Bulkhead 01-B (tile === 9)
-      stampRect(fh, 24, 8, 2, 3, 1.35);
-      stampRect(g, 26, 8, 2, 3, 1);
-      g[9][26] = 9;
-      g[8][26] = 5;
-      g[10][26] = 5;
+      // West Viaduct hidden DESCENT Bulkhead 01-B (tile === 9), reachable via East->West Bunker Warp
+      stampRect(g, 6, 8, 2, 3, 0);
+      stampRect(fh, 6, 8, 2, 3, 1.35);
+      stampRect(g, 4, 8, 2, 3, 1);
+      g[9][5] = 9;
+      g[8][5] = 5;
+      g[10][5] = 5;
 
       return { g, fh, ch, cth, wh };
     };
@@ -685,9 +688,9 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
 
     const bh01B: MegaBulkhead = {
       id: 'bh-01b',
-      x: 25,
+      x: 6,
       y: 9,
-      wallX: 26,
+      wallX: 5,
       wallY: 9,
       label: 'BULKHEAD 01-B // LOWER DESCENT',
       role: 'DESCENT_B',
@@ -755,7 +758,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
           lines: [
             'SUB-STRUCTURE SURVEYOR DOES NOT SPEAK ON CH-R.',
             'IT TESTS WHETHER THE SUBJECT CAN MODEL AN EXTERNAL LINE OF SIGHT.',
-            'BULKHEAD 01-A RETURNS NORTH AT FLOOR LEVEL. BULKHEAD 01-B SITS HIGH EAST.',
+            'BULKHEAD 01-A RETURNS NORTH AT FLOOR LEVEL. BULKHEAD 01-B SITS HIGH WEST BEYOND THE BUNKER WARP.',
           ],
         },
       ],
@@ -815,9 +818,11 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     stampRect(tB.fh, 21, 5, 2, 1, 0.90);
     stampRect(tB.fh, 21, 6, 2, 1, 1.35);
 
-    stampRect(tB.fh, 11, 12, 2, 8, -0.95);
-    stampRect(tB.fh, 11, 11, 2, 1, -0.45);
-    stampRect(tB.fh, 11, 20, 2, 1, -0.45);
+    // West trench steps (-0.38m -> -0.76m) remain walkable in every exit direction (max delta 0.38 <= 0.48)
+    stampRect(tB.fh, 11, 12, 1, 8, -0.76);
+    stampRect(tB.fh, 12, 12, 1, 8, -0.38);
+    stampRect(tB.fh, 11, 11, 2, 1, -0.38);
+    stampRect(tB.fh, 11, 20, 2, 1, -0.38);
     tB.g[14][16] = 6;
 
     const shiftZones1B: MegaShiftZone[] = [
@@ -850,13 +855,13 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
           stamp: 'INTERLOCK // RELEASED',
           lines: [
             'EAST VIADUCT STAIRWELL [BAY 21-04] CLEAR.',
-            'ASCEND NORTH TO y=04, THEN PROCEED SOUTH ALONG UPPER DECK TO BULKHEAD 01-B.',
+            'ASCEND EAST VIADUCT TO SOUTH BUNKER PORTAL [y=19] — WARP WEST FOR BULKHEAD 01-B.',
           ],
         },
         {
           stamp: 'LOG // DIRECTIVE DECAY',
           lines: [
-            'WEST TRENCH EXPOSED AT -0.95M DESPITE NOMINAL CH-R READOUT.',
+            'WEST TRENCH EXPOSED AT -0.76M DESPITE NOMINAL CH-R READOUT.',
             'MARGINAL NOTE [HANDWRITTEN]: "MINE WENT QUIET ON THE THIRD LAP."',
           ],
         },
@@ -880,7 +885,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
           gaslightElevOverride: 'CH-R // NOMINAL SLAB',
           text: 'CH-R DIRECTIVE // ZERO DISPLACEMENT — THE WALLS DID NOT MOVE',
         },
-        { x: 22, y: 7, kind: 'CRITICAL', text: 'EAST VIADUCT OPEN // BULKHEAD 01-B SOUTH ALONG DECK' },
+        { x: 22, y: 7, kind: 'CRITICAL', text: 'EAST VIADUCT OPEN // TAKE SOUTH BUNKER WARP WEST FOR BULKHEAD 01-B' },
       ],
       exit: { x: bh01B.x, y: bh01B.y, label: bh01B.label },
       bulkheads: [bh01A, bh01B],
@@ -913,7 +918,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       bulkheads: layer01A.bulkheads,
       stalkerProfile: 'PASSIVE',
       start: { x: 16, y: 27, dir: 0 },
-      ascentStart: { x: 9, y: 14, dir: 1 },
+      ascentStart: { x: 15, y: 21, dir: 0 },
       exit: layer01A.exit,
       inscriptions: layer01A.inscriptions,
       entitySlots: [],
@@ -2028,32 +2033,47 @@ const POST_BOSS_LAYOUTS: Record<'Zealot' | 'The Begotten' | 'The Weaver', Dungeo
     biome: 'SANCTUM',
     bossKey: 'Zealot',
     grid: [
-      [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
-      [1, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1],
-      [1, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1],
-      [1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1],
-      [1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1],
-      [1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1],
-      [1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1],
-      [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
-      [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
-      [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
-      [1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1],
-      [1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1],
-      [1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1],
-      [1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1],
-      [1, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1],
-      [1, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1],
-      [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+      [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+      [1, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+      [1, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+      [1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+      [1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+      [1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+      [1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+      [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+      [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+      [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+      [1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+      [1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+      [1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+      [1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+      [1, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+      [1, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+      [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
     ],
     start: { x: 5, y: 15, dir: 0 },
     exit: { x: 5, y: 1, label: 'ASCEND TO NEXT ACT' },
+    portalSwaps: [
+      {
+        id: 'zealot-east-infinite',
+        x0: 27.0,
+        y0: 8.0,
+        x1: 28.0,
+        y1: 9.0,
+        reqDirX: 0.25,
+        targetLayerId: 'zealot-base',
+        offsetX: -8.0,
+        offsetY: 0,
+        silent: true,
+      },
+    ],
     inscriptions: [
       { x: 5, y: 13, text: 'THE STEEPLE BELL HAS FALLEN SILENT BEHIND YOU.' },
       { x: 2, y: 12, text: 'SCRATCHED INTO THE PEW: "HE COUNTED EVERY DROP."' },
       { x: 8, y: 12, text: 'COLD ASHES OF BLACK WOOL LINE THE ALCOVE.' },
       { x: 1, y: 8, text: 'A CONFESSIONAL GRATE — EMPTY, SAVE FOR DRIED CRIMSON WAX.' },
       { x: 5, y: 4, text: 'THE STAIRS AHEAD SMELL OF RAIN AND WET SLATE.' },
+      { x: 12, y: 8, text: 'AN UNMAPPED CORRIDOR BORED EAST BEHIND THE TRANSEPT. STONE ENDS; CONCRETE REMEMBERS.' },
     ],
     entitySlots: [],
     shrines: [
@@ -2066,7 +2086,7 @@ const POST_BOSS_LAYOUTS: Record<'Zealot' | 'The Begotten' | 'The Weaver', Dungeo
       { x: 7, y: 6, kind: 'PILLAR' },
       { x: 6, y: 2, kind: 'PILLAR' },
       { x: 2, y: 8, kind: 'SARCOPHAGUS' },
-      { x: 8, y: 8, kind: 'SARCOPHAGUS' },
+      { x: 8, y: 9, kind: 'SARCOPHAGUS' },
     ],
   },
   'The Begotten': {

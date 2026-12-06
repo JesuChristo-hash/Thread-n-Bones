@@ -101,8 +101,8 @@ export const MEGASTRUCTURE_NON_EUCLIDEAN_TRACKER: readonly MegaNonEuclideanEntry
     bulkheadB: {
       id: 'bh-01b',
       layerId: '01-B',
-      wallTile: [26, 9],
-      standTile: [25, 9],
+      wallTile: [5, 9],
+      standTile: [6, 9],
       destination: 'Sector 02 (Descent)',
     },
     mechanisms: [
@@ -110,15 +110,15 @@ export const MEGASTRUCTURE_NON_EUCLIDEAN_TRACKER: readonly MegaNonEuclideanEntry
         id: 'skybridge-bunker-warp',
         kind: 'PORTAL_SWAP',
         layers: ['01-A', '01-B'],
-        summary: 'Inter-building warp: West canyon bunker doorway exits out of East canyon bunker across trench.',
-        verifyNote: 'Walk West into (5..6, 19..20); verify seamless arrival at (24..25, 19..20) and smooth return East->West.',
+        summary: 'Inter-building warp (+1.35m deck): East canyon bunker doorway warps westward across the trench out onto West Viaduct & Bulkhead 01-B.',
+        verifyNote: 'Walk East into (26, 19..20) at +1.35m; verify seamless arrival onto West Viaduct (6..7, 19..20) at +1.35m leading North to bh01B (6, 9), and smooth return West->East.',
       },
       {
         id: 'loop-01-ccw',
         kind: 'DIRECTIONAL_LOOP',
         layers: ['01-A', '01-B'],
-        summary: 'Circling Pier 01-C counter-clockwise unlocks East Viaduct stairs & splits West floor (-0.95m).',
-        verifyNote: 'CW loop maintains 01-A seal; CCW loop swaps only when (21.5,5.5) and West trench are occluded/outside FOV.',
+        summary: 'Circling Pier 01-C counter-clockwise unlocks East Viaduct stairs & splits West trench (-0.38m/-0.76m walkable steps).',
+        verifyNote: 'CW loop maintains 01-A seal; CCW loop swaps when (21.5,5.5) and West trench are outside FOV, allowing ascent via East Viaduct -> East Bunker warp -> West Viaduct -> bh01B.',
       },
       {
         id: 'shift-01a-01b',

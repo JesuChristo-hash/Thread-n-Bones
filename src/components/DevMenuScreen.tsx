@@ -35,6 +35,8 @@ export interface DevMenuScreenProps {
   devTriggerSandbox?: () => void;
   megaDebugEnabled?: boolean;
   setMegaDebugEnabled?: React.Dispatch<React.SetStateAction<boolean>>;
+  isMegastructureLocked?: boolean;
+  onClearMegaLock?: () => void;
   archive: any;
   bossPhase: any;
   bossState: any;
@@ -158,6 +160,8 @@ export default function DevMenuScreen({
   devTriggerSandbox,
   megaDebugEnabled,
   setMegaDebugEnabled,
+  isMegastructureLocked,
+  onClearMegaLock,
   archive,
   bossPhase,
   bossState,
@@ -1305,9 +1309,23 @@ export default function DevMenuScreen({
                           ? 'bg-[#0a1820] border-[#22d3ee] text-[#67e8f9]'
                           : 'bg-[#0d1117] border-[#334155] hover:border-[#64748b] text-[#94a3b8]'
                       }`}
-                      title="Toggle [J] Boundaries, [U] Highlight Stalker, [N] Reserved inside FPS Megastructure"
+                      title="Toggle [J] Boundaries, [U] Highlight Stalker, [N] Depth Selector inside FPS Megastructure"
                     >
                       {`Mega Debug [J/U/N]: ${megaDebugEnabled ? 'ON' : 'OFF'}`}
+                    </button>
+                  )}
+                  {onClearMegaLock && (
+                    <button
+                      type="button"
+                      onClick={onClearMegaLock}
+                      className={`px-3 py-1.5 border text-[10px] font-mono font-bold uppercase tracking-[0.14em] transition-colors cursor-pointer ${
+                        isMegastructureLocked
+                          ? 'bg-[#241010] border-red-500/80 hover:border-red-300 text-red-200'
+                          : 'bg-[#0d1117] border-[#334155] hover:border-[#64748b] text-[#64748b]'
+                      }`}
+                      title="Wipes all 6 persistent Megastructure lock layers (localStorage, cookie, window.name, URL hash, IndexedDB, CacheStorage)"
+                    >
+                      {isMegastructureLocked ? 'Clear Mega Lock [ACTIVE]' : 'Mega Lock: Clear'}
                     </button>
                   )}
                 </div>
