@@ -27,6 +27,7 @@ import {
   renderDungeonFrame,
   type FpsCameraState,
   type FpsRendererState,
+  type FpsStalkerState,
 } from '../utils/fpsRenderer';
 import { RitualReliquaryShell } from './BattleFlankUI';
 
@@ -493,6 +494,22 @@ export default function FirstPersonTestScreen({
   const dragLookRef = useRef({ active: false, lastX: 0, lastY: 0, totalDist: 0, wasLocked: false });
   const visitedRef = useRef<Set<string>>(new Set());
   const triggeredLoreRef = useRef<Set<string>>(new Set());
+  const stalkerRef = useRef<FpsStalkerState>({
+    active: false,
+    x: 16.5,
+    y: 12.5,
+    phase: 'STALK',
+    agitation: 0,
+    stareTimer: 0,
+    blackoutAlpha: 0,
+  });
+  const stalkerAuxRef = useRef({
+    stepAccum: 0,
+    hiddenTimer: 0,
+    stareSfxCooldown: 0,
+    orbitDir: 1,
+    catchCount: 0,
+  });
   const whisperTimerRef = useRef<number | null>(null);
   const hasMovedRef = useRef(false);
 
@@ -584,6 +601,31 @@ export default function FirstPersonTestScreen({
       shiftStates: (layout.shiftZones || []).map((z) => z.active),
     };
     triggeredLoreRef.current = new Set();
+    if (layout.megastructure) {
+      const mw = layout.grid[0].length;
+      const mh = layout.grid.length;
+      const sx = ((layout.start.x + 11) % mw) + 0.5;
+      const sy = ((layout.start.y - 12 + mh) % mh) + 0.5;
+      stalkerRef.current = {
+        active: true,
+        x: sx,
+        y: sy,
+        phase: 'STALK',
+        agitation: 0,
+        stareTimer: 0,
+        blackoutAlpha: 0,
+      };
+      stalkerAuxRef.current = {
+        stepAccum: 0,
+        hiddenTimer: 0,
+        stareSfxCooldown: 0,
+        orbitDir: Math.random() < 0.5 ? -1 : 1,
+        catchCount: 0,
+      };
+    } else {
+      stalkerRef.current.active = false;
+      stalkerRef.current.blackoutAlpha = 0;
+    }
 
     showWhisper(
       mode === 'POST_BOSS'
@@ -1331,6 +1373,216 @@ export default function FirstPersonTestScreen({
           }
         }
 
+        // Line-of-sight Stalker AI inside the Megastructure
+        if (layout.megastructure && stalkerRef.current.active) {
+          const st = stalkerRef.current;
+          const aux = stalkerAuxRef.current;
+          const mapW = grid[0].length;
+          const mapH = grid.length;
+          const depth = layout.megaDepth ?? 0;
+
+          if (st.blackoutAlpha > 0) {
+            st.blackoutAlpha = Math.max(0, st.blackoutAlpha - dt * 0.72);
+          }
+          if (aux.stareSfxCooldown > 0) {
+            aux.stareSfxCooldown = Math.max(0, aux.stareSfxCooldown - dt);
+          }
+
+          const wrapCoord = (v: number, size: number) => ((v % size) + size) % size;
+          const wrapDelta = (d: number, size: number) => {
+            let r = d % size;
+            if (r > size * 0.5) r -= size;
+            else if (r < -size * 0.5) r += size;
+            return r;
+          };
+          const isOpenCell = (wx: number, wy: number) => {
+            const gx = Math.floor(wrapCoord(wx, mapW));
+            const gy = Math.floor(wrapCoord(wy, mapH));
+            return grid[gy][gx] !== 1;
+          };
+          const hasLos = (x0: number, y0: number, x1: number, y1: number) => {
+            const dx = wrapDelta(x1 - x0, mapW);
+            const dy = wrapDelta(y1 - y0, mapH);
+            const dist = Math.hypot(dx, dy);
+            const steps = Math.max(1, Math.ceil(dist * 3.5));
+            for (let i = 1; i < steps; i++) {
+              const f = i / steps;
+              if (!isOpenCell(x0 + dx * f, y0 + dy * f)) return false;
+            }
+            return true;
+          };
+
+          const toStX = wrapDelta(st.x - cam.x, mapW);
+          const toStY = wrapDelta(st.y - cam.y, mapH);
+          const dist = Math.max(0.05, Math.hypot(toStX, toStY));
+          const dot = (toStX * dirX + toStY * dirY) / dist;
+          const inFov = dot > 0.72 && dist < 17.5 && hasLos(cam.x, cam.y, st.x, st.y);
+
+          // State transitions
+          if (st.phase === 'STALK') {
+            st.agitation = Math.max(0, st.agitation - dt * 0.04);
+            if (inFov) {
+              st.phase = 'FROZEN';
+              st.stareTimer = 0;
+              st.agitation = Math.min(1, st.agitation + 0.16);
+              if (aux.stareSfxCooldown <= 0 && dist < 14) {
+                aux.stareSfxCooldown = 4.5;
+                try {
+                  ChiptuneAudio.playStalkerStare?.(0.55 + (1 - dist / 16) * 0.45);
+                } catch {}
+              }
+            }
+          } else if (st.phase === 'FROZEN') {
+            if (inFov) {
+              st.stareTimer += dt;
+              st.agitation = Math.min(1, st.agitation + dt * (0.22 + depth * 0.08));
+              if (dist < 5.2 || st.agitation >= 0.82) {
+                st.phase = 'CHASE';
+                aux.hiddenTimer = 0;
+                try {
+                  ChiptuneAudio.playStalkerStare?.(1.0);
+                } catch {}
+              } else if (st.stareTimer > 0.65) {
+                st.phase = 'RETREAT';
+                aux.hiddenTimer = 0;
+              }
+            } else {
+              st.phase = 'RETREAT';
+              aux.hiddenTimer = 0;
+            }
+          } else if (st.phase === 'RETREAT') {
+            if (!inFov) {
+              aux.hiddenTimer += dt;
+              if (aux.hiddenTimer > 1.25 || dist > 16) {
+                st.phase = 'STALK';
+                aux.orbitDir = Math.random() < 0.5 ? -1 : 1;
+              }
+            } else {
+              aux.hiddenTimer = 0;
+              if (dist < 4.5) {
+                st.phase = 'CHASE';
+                st.agitation = 1;
+              }
+            }
+          } else if (st.phase === 'CHASE') {
+            if (!inFov && dist > 6.5) {
+              aux.hiddenTimer += dt;
+              if (aux.hiddenTimer > 3.6) {
+                st.phase = 'STALK';
+                st.agitation = 0.35;
+              }
+            } else {
+              aux.hiddenTimer = 0;
+            }
+          }
+
+          // Movement steering
+          let moveX = 0;
+          let moveY = 0;
+          let speed = 0;
+          const nx = toStX / dist;
+          const ny = toStY / dist;
+
+          if (st.phase === 'STALK') {
+            // Orbit toward player's flank/blind spot while holding 9..13.5 tiles distance
+            const desiredDist = 11.2 - depth * 0.9;
+            const radial = dist > desiredDist + 1.4 ? -0.65 : dist < desiredDist - 1.4 ? 0.55 : 0;
+            const tangX = -ny * aux.orbitDir;
+            const tangY = nx * aux.orbitDir;
+            moveX = nx * radial + tangX;
+            moveY = ny * radial + tangY;
+            speed = 1.35 + depth * 0.24;
+          } else if (st.phase === 'RETREAT') {
+            // Slip sideways & back behind nearest monolith edge
+            const tangX = -ny * aux.orbitDir;
+            const tangY = nx * aux.orbitDir;
+            moveX = nx * 0.72 + tangX * 0.85;
+            moveY = ny * 0.72 + tangY * 0.85;
+            speed = 3.35;
+          } else if (st.phase === 'CHASE') {
+            // Close distance (faster than walk 2.95, slower than sprint 4.25)
+            moveX = -nx;
+            moveY = -ny;
+            speed = 3.72 + depth * 0.14;
+          }
+
+          const mLen = Math.hypot(moveX, moveY);
+          if (speed > 0 && mLen > 0.01) {
+            const vx = (moveX / mLen) * speed * dt;
+            const vy = (moveY / mLen) * speed * dt;
+            let movedSt = 0;
+            if (isOpenCell(st.x + vx, st.y)) {
+              st.x = wrapCoord(st.x + vx, mapW);
+              movedSt += Math.abs(vx);
+            }
+            if (isOpenCell(st.x, st.y + vy)) {
+              st.y = wrapCoord(st.y + vy, mapH);
+              movedSt += Math.abs(vy);
+            }
+            // If stuck on a pier corner while chasing/stalking, flip orbit direction
+            if (movedSt < speed * dt * 0.15) {
+              aux.orbitDir *= -1;
+            } else if (dist < 15.5) {
+              aux.stepAccum += movedSt;
+              const stepSpan = st.phase === 'CHASE' ? 1.05 : 1.55;
+              if (aux.stepAccum >= stepSpan) {
+                aux.stepAccum = 0;
+                const pan = Math.max(-0.92, Math.min(0.92, (toStX * rightX + toStY * rightY) / dist));
+                const prox = Math.max(0.15, 1 - dist / 16);
+                try {
+                  ChiptuneAudio.playStalkerStep?.(pan, prox);
+                } catch {}
+              }
+            }
+          }
+
+          // Catch -> Non-lethal blackout & toroidal relocation
+          if (dist < 0.95 && st.blackoutAlpha < 0.1) {
+            st.blackoutAlpha = 1.0;
+            st.phase = 'STALK';
+            st.agitation = 0.2;
+            st.stareTimer = 0;
+            aux.catchCount += 1;
+
+            // Find an open tile across the expanse away from current spot
+            let destX = wrapCoord(cam.x + 15, mapW);
+            let destY = wrapCoord(cam.y + 13, mapH);
+            for (let tries = 0; tries < 24; tries++) {
+              const cx = Math.floor(Math.random() * mapW) + 0.5;
+              const cy = Math.floor(Math.random() * mapH) + 0.5;
+              const cd = Math.hypot(wrapDelta(cx - cam.x, mapW), wrapDelta(cy - cam.y, mapH));
+              if (cd > 9 && isOpenCell(cx, cy)) {
+                destX = cx;
+                destY = cy;
+                break;
+              }
+            }
+            cam.x = destX;
+            cam.y = destY;
+            cam.angle += Math.PI * (0.75 + Math.random() * 0.5);
+
+            // Respawn stalker back out in the mid-fog
+            st.x = wrapCoord(destX + 12, mapW);
+            st.y = wrapCoord(destY - 11, mapH);
+            if (!isOpenCell(st.x, st.y)) {
+              st.x = wrapCoord(destX - 11, mapW);
+              st.y = wrapCoord(destY + 12, mapH);
+            }
+
+            try {
+              ChiptuneAudio.playStalkerStare?.(1.25);
+              ChiptuneAudio.playStructuralShift?.(0, 1.15);
+            } catch {}
+
+            const catchLines = [
+              'Your lamp flickers back on. You are not where you were standing.',
+              'Something dragged you past three piers while the light was out.',
+              'Do not stare at what lives below the table.',
+            ];
+            showWhisper(catchLines[(aux.catchCount - 1) % catchLines.length], 5200);
+          }
+        }
+
         // Check stepping onto Exit threshold portal / service bulkhead
         let exDx = cam.x - (layout.exit.x + 0.5);
         let exDy = cam.y - (layout.exit.y + 0.5);
@@ -1462,6 +1714,7 @@ export default function FirstPersonTestScreen({
             solidScenery,
             spriteCache: spriteCacheRef.current,
             liteMode,
+            stalker: layout.megastructure ? stalkerRef.current : null,
           });
         }
       }

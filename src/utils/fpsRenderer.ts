@@ -1458,6 +1458,10 @@ interface MegaPixelSpriteBank {
   bulkheadB: HTMLCanvasElement[];
   workLampOn: HTMLCanvasElement;
   workLampDim: HTMLCanvasElement;
+  cardMonument: HTMLCanvasElement[];
+  obsBooth: HTMLCanvasElement[];
+  stalkerIdle: HTMLCanvasElement[];
+  stalkerAlert: HTMLCanvasElement[];
 }
 
 let MEGA_PIXEL_SPRITES: MegaPixelSpriteBank | null = null;
@@ -1848,6 +1852,160 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
     return c;
   };
 
+  // 8. CARD_MONUMENT (40x56) — colossal rusted steel card-border frame jutting out of the fog
+  const cardMonument = bakeFogTiers(40, 56, (px) => {
+    // Heavy poured concrete plinth base (y=50..55)
+    rect(px, 2, 50, 36, 6, 30, 35, 42);
+    rect(px, 3, 50, 34, 1, 72, 82, 94);
+    rect(px, 5, 47, 30, 3, 42, 49, 58);
+
+    // Outer steel card-border frame (hollow center so the fog shows straight through)
+    for (let y = 3; y < 48; y++) {
+      for (let x = 5; x < 35; x++) {
+        const onOuter = x < 9 || x >= 31 || y < 7 || y >= 44;
+        const onInnerLip = !onOuter && (x === 9 || x === 30 || y === 7 || y === 43);
+        // Beveled card corners
+        const corner =
+          (x < 7 && y < 5) ||
+          (x >= 33 && y < 5) ||
+          (x < 7 && y >= 46) ||
+          (x >= 33 && y >= 46);
+        if (corner) continue;
+        if (onOuter) {
+          const rust = hash2d(x, y, 919);
+          const grit = ((rust - 0.5) * 16) | 0;
+          if (rust > 0.78) {
+            px(x, y, 88 + grit, 54 + grit, 44 + grit);
+          } else {
+            const v = 54 + grit;
+            px(x, y, v * 0.92, v * 0.98, v * 1.06);
+          }
+          if (x === 5 || y === 3) px(x, y, 96, 106, 118);
+          if (x === 34 || y === 47) px(x, y, 22, 26, 32);
+        } else if (onInnerLip) {
+          px(x, y, 24, 28, 34);
+        }
+      }
+    }
+    // Exposed steel cross-bar dividing card art window from text box (y=28..30)
+    rect(px, 9, 28, 22, 3, 38, 44, 52);
+    rect(px, 9, 28, 22, 1, 82, 92, 104);
+    // Faint rusted corner rivets & top-right cost socket ring
+    px(7, 5, 112, 122, 134);
+    px(32, 5, 112, 122, 134);
+    px(7, 45, 112, 122, 134);
+    px(32, 45, 112, 122, 134);
+    rect(px, 27, 9, 3, 3, 28, 33, 40);
+    px(28, 10, 142, 42, 44, 255, true);
+  });
+
+  // 9. OBS_BOOTH (44x40) — dark concrete observation booth with tinted glass & faint interior console
+  const obsBooth = bakeFogTiers(44, 40, (px) => {
+    // Lower concrete skirt (y=23..39)
+    for (let y = 23; y < 40; y++) {
+      for (let x = 2; x < 42; x++) {
+        const g = ((hash2d(x, y, 937) - 0.5) * 14) | 0;
+        const seam = y === 31 ? -14 : 0;
+        const v = 52 + g + seam;
+        px(x, y, v * 0.92, v * 0.98, v * 1.06);
+      }
+    }
+    rect(px, 2, 23, 40, 1, 96, 106, 118);
+    rect(px, 1, 38, 42, 2, 22, 26, 32);
+
+    // Heavy overhanging concrete roof slab (y=3..9)
+    rect(px, 0, 3, 44, 7, 44, 50, 58);
+    rect(px, 0, 3, 44, 1, 92, 102, 114);
+    rect(px, 1, 9, 42, 1, 18, 22, 28);
+
+    // Side pillars & window mullions (y=10..22)
+    rect(px, 2, 10, 4, 13, 38, 44, 52);
+    rect(px, 38, 10, 4, 13, 38, 44, 52);
+    rect(px, 15, 10, 2, 13, 28, 33, 40);
+    rect(px, 27, 10, 2, 13, 28, 33, 40);
+
+    // Dark tinted observation glass interior (x=6..37, y=10..22)
+    for (let y = 10; y < 23; y++) {
+      for (let x = 6; x < 38; x++) {
+        if ((x >= 15 && x <= 16) || (x >= 27 && x <= 28)) continue;
+        // Subtle diagonal glass glare
+        const glare = ((x + y) % 11 === 0) ? 12 : 0;
+        px(x, y, 14 + glare, 20 + glare, 26 + glare);
+      }
+    }
+
+    // Faint pale-green CRT telemetry strip along bottom of center pane
+    rect(px, 18, 19, 8, 3, 24, 58, 52, true);
+    rect(px, 19, 20, 6, 1, 74, 148, 128, true);
+    // Single red recording indicator dot on right pane
+    px(34, 12, 206, 44, 46, 255, true);
+
+    // Barely perceptible shadowed head/shoulders silhouette standing behind center glass
+    rect(px, 20, 12, 4, 4, 8, 10, 14);
+    rect(px, 19, 16, 6, 3, 8, 10, 14);
+  });
+
+  // 10. STALKER (28x64) — tall gaunt pixel silhouette that blends into the mist
+  const buildStalker = (alert: boolean) =>
+    bakeFogTiers(28, 64, (px) => {
+      const dark = (x: number, y: number, shade = 0) => {
+        const grit = ((hash2d(x, y, 977) - 0.5) * 8) | 0;
+        const v = Math.max(6, 14 + shade + grit);
+        px(x, y, v * 0.92, v * 0.96, v * 1.08);
+      };
+
+      // Slightly tilted elongated featureless head (y=4..15)
+      for (let y = 4; y <= 15; y++) {
+        const tilt = y < 10 ? -1 : 0;
+        const hw = y < 6 || y > 13 ? 2 : 3;
+        for (let x = 14 + tilt - hw; x <= 14 + tilt + hw; x++) {
+          dark(x, y, x === 14 + tilt - hw ? 8 : 0);
+        }
+      }
+      // Thin crooked neck (y=16..18)
+      for (let y = 16; y <= 18; y++) {
+        dark(13, y, 4);
+        dark(14, y, 0);
+      }
+      // Narrow hunched shoulders & gaunt torso (y=19..38)
+      for (let y = 19; y <= 38; y++) {
+        const hw = y < 23 ? 5 : y < 30 ? 4 : 3;
+        for (let x = 14 - hw; x <= 14 + hw; x++) {
+          const edge = Math.abs(x - 14) === hw;
+          // Dithered ragged edge blending into fog
+          if (edge && ((x + y) & 1) === 1) continue;
+          dark(x, y, x === 14 - hw + 1 ? 7 : 0);
+        }
+      }
+      // Unnaturally long hanging arms reaching past knees (y=21..50)
+      for (let y = 21; y <= 50; y++) {
+        const drift = y > 36 ? 1 : 0;
+        const lx = 8 - drift;
+        const rx = 20 + drift;
+        dark(lx, y, 5);
+        dark(lx + 1, y, 0);
+        dark(rx - 1, y, 0);
+        dark(rx, y, -2);
+      }
+      // Long thin legs (y=39..63)
+      for (let y = 39; y <= 63; y++) {
+        const split = y > 46 ? 1 : 0;
+        dark(11 - split, y, 4);
+        dark(12 - split, y, 0);
+        dark(16 + split, y, 0);
+        dark(17 + split, y, -2);
+      }
+
+      // When stared at / agitated: two dim, pale pinprick reflections — never bright cartoon eyes
+      if (alert) {
+        px(12, 9, 212, 224, 236, 255, true);
+        px(15, 9, 212, 224, 236, 255, true);
+      }
+    });
+
+  const stalkerIdle = buildStalker(false);
+  const stalkerAlert = buildStalker(true);
+
   MEGA_PIXEL_SPRITES = {
     chainBase,
     chainLink,
@@ -1859,6 +2017,10 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
     bulkheadB,
     workLampOn: buildLamp(true),
     workLampDim: buildLamp(false),
+    cardMonument,
+    obsBooth,
+    stalkerIdle,
+    stalkerAlert,
   };
   return MEGA_PIXEL_SPRITES;
 }
@@ -1985,6 +2147,16 @@ function buildStaticWallLights(layout: DungeonLayout, theme: FpsBiomeTheme): Dyn
 // ============================================================================
 // MAIN SOFTWARE + 2D COMPOSITE FRAME RENDERER
 // ============================================================================
+export interface FpsStalkerState {
+  active: boolean;
+  x: number;
+  y: number;
+  phase: 'STALK' | 'FROZEN' | 'RETREAT' | 'CHASE';
+  agitation: number;
+  stareTimer: number;
+  blackoutAlpha: number;
+}
+
 export interface RenderDungeonFrameParams {
   ctx: CanvasRenderingContext2D;
   state: FpsRendererState;
@@ -2000,6 +2172,7 @@ export interface RenderDungeonFrameParams {
   solidScenery: Set<string>;
   spriteCache: Map<string, HTMLImageElement>;
   liteMode?: boolean;
+  stalker?: FpsStalkerState | null;
 }
 
 export function renderDungeonFrame({
@@ -2017,6 +2190,7 @@ export function renderDungeonFrame({
   solidScenery,
   spriteCache,
   liteMode = false,
+  stalker = null,
 }: RenderDungeonFrameParams): void {
   const targetW = liteMode ? 320 : 640;
   const targetH = liteMode ? 180 : 360;
@@ -2273,8 +2447,9 @@ export function renderDungeonFrame({
 
   const lanX = camX + dirX * 0.18;
   const lanY = camY + dirY * 0.18;
+  const stalkerDim = theme.megastructure && stalker?.active ? 1 - Math.min(0.48, stalker.agitation * 0.45) : 1;
   const lanStrength = theme.megastructure
-    ? 0.66 * (0.97 + 0.03 * Math.sin(t * 27.3))
+    ? 0.66 * stalkerDim * (0.97 + 0.03 * Math.sin(t * 27.3))
     : 1.05 * flicker;
 
   // ==========================================================================
@@ -3035,7 +3210,7 @@ export function renderDungeonFrame({
     x: number;
     y: number;
     distSq: number;
-    kind: 'SHRINE' | 'SCENERY' | 'EXIT' | 'ENTITY';
+    kind: 'SHRINE' | 'SCENERY' | 'EXIT' | 'ENTITY' | 'STALKER';
     entity?: FpsEntity;
     shrine?: DungeonShrine;
     sceneryKind?: string;
@@ -3087,6 +3262,17 @@ export function renderDungeonFrame({
       distSq: rx * rx + ry * ry,
       kind: 'ENTITY',
       entity: ent,
+    });
+  }
+
+  if (theme.megastructure && stalker && stalker.active) {
+    const rx = wrapRel(stalker.x - camX, mapW);
+    const ry = wrapRel(stalker.y - camY, mapH);
+    billboards.push({
+      x: camX + rx,
+      y: camY + ry,
+      distSq: rx * rx + ry * ry,
+      kind: 'STALKER',
     });
   }
 
@@ -3385,6 +3571,30 @@ export function renderDungeonFrame({
           const pyH = Math.max(stripW * 8, snap(spriteSize * 2.45));
           const pyW = Math.max(stripW * 3, snap(pyH * (24 / 64)));
           ctx.drawImage(spr, snap(screenX - pyW * 0.5), snap(floorY - pyH), pyW, pyH);
+        } else if (item.sceneryKind === 'CARD_MONUMENT') {
+          const bank = getMegaPixelSprites();
+          const snap = (v: number) => Math.round(v / stripW) * stripW;
+          const fogT = Math.min(1, 1 - 1 / (1 + transformY * (theme.megaFogDensity ?? 0.105)));
+          const tier = fogT < 0.25 ? 0 : fogT < 0.52 ? 1 : fogT < 0.76 ? 2 : 3;
+
+          ctx.globalAlpha = 1;
+          ctx.imageSmoothingEnabled = false;
+
+          const monH = Math.max(stripW * 10, snap(spriteSize * 2.9));
+          const monW = Math.max(stripW * 7, snap(monH * (40 / 56)));
+          ctx.drawImage(bank.cardMonument[tier], snap(screenX - monW * 0.5), snap(floorY - monH), monW, monH);
+        } else if (item.sceneryKind === 'OBS_BOOTH') {
+          const bank = getMegaPixelSprites();
+          const snap = (v: number) => Math.round(v / stripW) * stripW;
+          const fogT = Math.min(1, 1 - 1 / (1 + transformY * (theme.megaFogDensity ?? 0.105)));
+          const tier = fogT < 0.25 ? 0 : fogT < 0.52 ? 1 : fogT < 0.76 ? 2 : 3;
+
+          ctx.globalAlpha = 1;
+          ctx.imageSmoothingEnabled = false;
+
+          const boothH = Math.max(stripW * 8, snap(spriteSize * 1.48));
+          const boothW = Math.max(stripW * 9, snap(boothH * (44 / 40)));
+          ctx.drawImage(bank.obsBooth[tier], snap(screenX - boothW * 0.5), snap(floorY - boothH), boothW, boothH);
         } else {
           // Carved Fluted Stone Pillar with stepped plinth, metallic binding ring & Gothic capital
           const pw = spriteSize * 0.30;
@@ -3645,6 +3855,23 @@ export function renderDungeonFrame({
         ctx.fillRect(sx2 - sz * 0.5, sy2 - sz * 0.5, sz, sz);
       }
       ctx.restore();
+    } else if (item.kind === 'STALKER' && stalker) {
+      const bank = getMegaPixelSprites();
+      const snap = (v: number) => Math.round(v / stripW) * stripW;
+      const fogT = Math.min(1, 1 - 1 / (1 + transformY * (theme.megaFogDensity ?? 0.105)));
+      const tier = fogT < 0.22 ? 0 : fogT < 0.48 ? 1 : fogT < 0.74 ? 2 : 3;
+      const isAlert = stalker.phase === 'FROZEN' || stalker.phase === 'CHASE' || stalker.agitation > 0.45;
+      const spr = isAlert ? bank.stalkerAlert[tier] : bank.stalkerIdle[tier];
+
+      const swayX = stalker.phase === 'FROZEN' ? 0 : Math.sin(t * 5.2) * (spriteSize * 0.015);
+      const stH = Math.max(stripW * 8, snap(spriteSize * 1.56));
+      const stW = Math.max(stripW * 4, snap(stH * (28 / 64)));
+
+      ctx.save();
+      ctx.globalAlpha = 1;
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(spr, snap(screenX - stW * 0.5 + swayX), snap(floorY - stH), stW, stH);
+      ctx.restore();
     } else if (item.kind === 'ENTITY' && item.entity) {
       const url = getCardArtUrl(item.entity.card);
       const img = url ? spriteCache.get(url) : undefined;
@@ -3901,5 +4128,21 @@ export function renderDungeonFrame({
   if (state.lightningAlpha > 0.04) {
     ctx.fillStyle = `rgba(214, 232, 255, ${(state.lightningAlpha * 0.16).toFixed(3)})`;
     ctx.fillRect(0, 0, W, H);
+  }
+
+  if (theme.megastructure && stalker && stalker.blackoutAlpha > 0.01) {
+    const ba = Math.max(0, Math.min(1, stalker.blackoutAlpha));
+    ctx.save();
+    ctx.fillStyle = `rgba(5, 7, 10, ${Math.min(0.98, ba * 1.15).toFixed(3)})`;
+    ctx.fillRect(0, 0, W, H);
+    // Horizontal pixel static tears during blackout recovery
+    ctx.fillStyle = `rgba(164, 178, 196, ${(ba * 0.22).toFixed(3)})`;
+    const bandCount = Math.floor(14 * ba);
+    for (let i = 0; i < bandCount; i++) {
+      const sy = Math.floor(hash2d(i, Math.floor(t * 24), 733) * H);
+      const sh = 2 + (i % 3) * 2;
+      ctx.fillRect(0, sy, W, sh);
+    }
+    ctx.restore();
   }
 }

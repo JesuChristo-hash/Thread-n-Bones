@@ -34,7 +34,9 @@ export interface DungeonSceneryProp {
     | 'BONE_SPIRE'
     | 'MEGA_CHAIN'
     | 'CONDUIT_STACK'
-    | 'SIGNAL_PYLON';
+    | 'SIGNAL_PYLON'
+    | 'CARD_MONUMENT'
+    | 'OBS_BOOTH';
 }
 
 export interface DungeonLayout {
@@ -141,6 +143,8 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
         { x: 11, y: 9, kind: 'SIGNAL_PYLON' },
         { x: 22, y: 14, kind: 'SIGNAL_PYLON' },
         { x: 5, y: 16, kind: 'SIGNAL_PYLON' },
+        { x: 9, y: 12, kind: 'CARD_MONUMENT' },
+        { x: 24, y: 12, kind: 'OBS_BOOTH' },
       ],
     };
   }
@@ -206,6 +210,8 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
         { x: 12, y: 11, kind: 'SIGNAL_PYLON' },
         { x: 20, y: 11, kind: 'SIGNAL_PYLON' },
         { x: 16, y: 4, kind: 'SIGNAL_PYLON' },
+        { x: 7, y: 19, kind: 'OBS_BOOTH' },
+        { x: 24, y: 19, kind: 'CARD_MONUMENT' },
       ],
     };
   }
@@ -269,6 +275,8 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       { x: 18, y: 15, kind: 'SIGNAL_PYLON' },
       { x: 16, y: 12, kind: 'SIGNAL_PYLON' },
       { x: 16, y: 26, kind: 'SIGNAL_PYLON' },
+        { x: 11, y: 15, kind: 'CARD_MONUMENT' },
+        { x: 21, y: 15, kind: 'OBS_BOOTH' },
     ],
   };
 }

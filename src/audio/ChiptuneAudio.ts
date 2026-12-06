@@ -32,6 +32,8 @@ export interface ChiptuneAudioType {
   playConcreteStep?: (pitchRatio?: number) => void;
   playStructuralShift?: (pan?: number, intensity?: number) => void;
   playBulkheadClunk?: () => void;
+  playStalkerStep?: (pan?: number, proximity?: number) => void;
+  playStalkerStare?: (intensity?: number) => void;
   playAmbient: (fadeTime?: number) => void;
   playCabin: (fadeTime?: number) => void;
   playParlor: (fadeTime?: number) => void;
@@ -494,6 +496,88 @@ export const ChiptuneAudio: any = {
     cGain.connect(dest);
     clang.start(now + 0.02);
     clang.stop(now + 0.45);
+  },
+
+  playStalkerStep(pan = 0, proximity = 0.5) {
+    if (this.sfxVolume <= 0.001) return;
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const baseDest = this.sfxBus || this.ctx.destination;
+    const dest = this.createPanNode(baseDest, pan);
+    const now = this.ctx.currentTime;
+    const vol = Math.max(0.08, Math.min(1, proximity));
+
+    // Heavy, slightly wet pacing thud from the dark
+    const osc = this.ctx.createOscillator();
+    const lpf = this.ctx.createBiquadFilter();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(76 + Math.random() * 14, now);
+    osc.frequency.exponentialRampToValueAtTime(29, now + 0.09);
+    lpf.type = 'lowpass';
+    lpf.frequency.setValueAtTime(190 + vol * 160, now);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(0.26 * vol, now + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
+    osc.connect(lpf);
+    lpf.connect(gain);
+    gain.connect(dest);
+    osc.start(now);
+    osc.stop(now + 0.13);
+
+    // Damp slapback drag
+    const bufLen = Math.max(1, Math.floor(this.ctx.sampleRate * 0.07));
+    const nBuf = this.ctx.createBuffer(1, bufLen, this.ctx.sampleRate);
+    const d = nBuf.getChannelData(0);
+    for (let i = 0; i < bufLen; i++) {
+      d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufLen * 0.4));
+    }
+    const src = this.ctx.createBufferSource();
+    src.buffer = nBuf;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(420 + vol * 280, now);
+    bp.Q.setValueAtTime(1.8, now);
+    const ng = this.ctx.createGain();
+    ng.gain.setValueAtTime(0.11 * vol, now);
+    ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.07);
+    src.connect(bp);
+    bp.connect(ng);
+    ng.connect(dest);
+    src.start(now);
+  },
+
+  playStalkerStare(intensity = 0.8) {
+    if (this.sfxVolume <= 0.001) return;
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const dest = this.sfxBus || this.ctx.destination;
+    const now = this.ctx.currentTime;
+    const vol = Math.max(0.2, Math.min(1.3, intensity));
+    const dur = 0.85;
+
+    // Tight dissonant tritone/semitone electrical hum
+    const filt = this.ctx.createBiquadFilter();
+    filt.type = 'bandpass';
+    filt.frequency.setValueAtTime(220, now);
+    filt.frequency.exponentialRampToValueAtTime(460, now + dur * 0.6);
+    filt.Q.setValueAtTime(4.2, now);
+
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.14 * vol, now + 0.08);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+    filt.connect(g);
+    g.connect(dest);
+
+    for (const freq of [110, 116.54, 155.56]) {
+      const o = this.ctx.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(freq, now);
+      o.frequency.linearRampToValueAtTime(freq * 0.94, now + dur);
+      o.connect(filt);
+      o.start(now);
+      o.stop(now + dur + 0.04);
+    }
   },
 
   createPanNode(dest: AudioNode, pan = 0): AudioNode {
