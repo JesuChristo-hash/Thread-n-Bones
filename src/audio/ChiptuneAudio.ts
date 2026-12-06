@@ -34,6 +34,8 @@ export interface ChiptuneAudioType {
   playBulkheadClunk?: () => void;
   playStalkerStep?: (pan?: number, proximity?: number) => void;
   playStalkerStare?: (intensity?: number) => void;
+  playTerminalBeep?: (variant?: 'open' | 'scroll' | 'close') => void;
+  playSurveyorHum?: (pan?: number, proximity?: number) => void;
   playAmbient: (fadeTime?: number) => void;
   playCabin: (fadeTime?: number) => void;
   playParlor: (fadeTime?: number) => void;
@@ -578,6 +580,117 @@ export const ChiptuneAudio: any = {
       o.start(now);
       o.stop(now + dur + 0.04);
     }
+  },
+
+  playTerminalBeep(variant: 'open' | 'scroll' | 'close' = 'open') {
+    if (this.sfxVolume <= 0.001) return;
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const dest = this.sfxBus || this.ctx.destination;
+    const now = this.ctx.currentTime;
+
+    // Short dry clinical CRT relay click
+    const clickBufLen = Math.max(1, Math.floor(this.ctx.sampleRate * 0.012));
+    const clickBuf = this.ctx.createBuffer(1, clickBufLen, this.ctx.sampleRate);
+    const ch = clickBuf.getChannelData(0);
+    for (let i = 0; i < clickBufLen; i++) {
+      ch[i] = (Math.random() * 2 - 1) * Math.exp(-i / (clickBufLen * 0.25));
+    }
+    const clickSrc = this.ctx.createBufferSource();
+    clickSrc.buffer = clickBuf;
+    const clickBp = this.ctx.createBiquadFilter();
+    clickBp.type = 'bandpass';
+    clickBp.frequency.setValueAtTime(1950, now);
+    clickBp.Q.setValueAtTime(2.6, now);
+    const clickGain = this.ctx.createGain();
+    clickGain.gain.setValueAtTime(0.08, now);
+    clickGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.014);
+    clickSrc.connect(clickBp);
+    clickBp.connect(clickGain);
+    clickGain.connect(dest);
+    clickSrc.start(now);
+
+    // Subtle clinical square/triangle beep through tight bandpass
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(variant === 'scroll' ? 620 : 880, now);
+    bp.Q.setValueAtTime(3.2, now);
+
+    const g = this.ctx.createGain();
+    const dur = variant === 'scroll' ? 0.028 : variant === 'close' ? 0.065 : 0.055;
+    const peak = variant === 'scroll' ? 0.08 : 0.12;
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(peak, now + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+    bp.connect(g);
+    g.connect(dest);
+
+    const osc = this.ctx.createOscillator();
+    osc.type = variant === 'scroll' ? 'triangle' : 'square';
+    if (variant === 'open') {
+      osc.frequency.setValueAtTime(640, now);
+      osc.frequency.setValueAtTime(920, now + 0.024);
+    } else if (variant === 'close') {
+      osc.frequency.setValueAtTime(480, now);
+      osc.frequency.exponentialRampToValueAtTime(240, now + dur);
+    } else {
+      osc.frequency.setValueAtTime(520, now);
+    }
+    osc.connect(bp);
+    osc.start(now);
+    osc.stop(now + dur + 0.01);
+  },
+
+  playSurveyorHum(pan = 0, proximity = 0.4) {
+    if (this.sfxVolume <= 0.001) return;
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const baseDest = this.sfxBus || this.ctx.destination;
+    const dest = this.createPanNode(baseDest, pan);
+    const now = this.ctx.currentTime;
+    const vol = Math.max(0.15, Math.min(1, proximity));
+    const dur = 0.55;
+
+    // Restrained mechanical cable tension groan (detuned 62Hz + 93Hz triangle through LPF 240Hz)
+    const lpf = this.ctx.createBiquadFilter();
+    lpf.type = 'lowpass';
+    lpf.frequency.setValueAtTime(240, now);
+    lpf.Q.setValueAtTime(2.0, now);
+
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.09 * vol, now + 0.06);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+    lpf.connect(g);
+    g.connect(dest);
+
+    for (const f of [62, 93]) {
+      const o = this.ctx.createOscillator();
+      o.type = 'triangle';
+      o.frequency.setValueAtTime(f, now);
+      o.frequency.linearRampToValueAtTime(f * 0.96, now + dur);
+      o.connect(lpf);
+      o.start(now);
+      o.stop(now + dur + 0.02);
+    }
+
+    // Tiny crisp high-Q optical servo click
+    const tick = this.ctx.createOscillator();
+    const tickBp = this.ctx.createBiquadFilter();
+    const tickG = this.ctx.createGain();
+    tick.type = 'square';
+    tick.frequency.setValueAtTime(1420, now + 0.02);
+    tickBp.type = 'bandpass';
+    tickBp.frequency.setValueAtTime(1500, now + 0.02);
+    tickBp.Q.setValueAtTime(6.0, now + 0.02);
+    tickG.gain.setValueAtTime(0.0001, now + 0.02);
+    tickG.gain.linearRampToValueAtTime(0.055 * vol, now + 0.023);
+    tickG.gain.exponentialRampToValueAtTime(0.0001, now + 0.045);
+    tick.connect(tickBp);
+    tickBp.connect(tickG);
+    tickG.connect(dest);
+    tick.start(now + 0.02);
+    tick.stop(now + 0.05);
   },
 
   createPanNode(dest: AudioNode, pan = 0): AudioNode {

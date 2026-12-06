@@ -15,10 +15,18 @@ import {
   MEGASTRUCTURE_SECTOR_COUNT,
   getPostBossDungeon,
   generateProceduralDungeon,
+  isSolidDungeonTile,
   type DungeonBiome,
+  type DungeonInscription,
   type DungeonLayout,
   type DungeonMode,
+  type DungeonSceneryProp,
   type DungeonShrine,
+  type MegaDirectionalLoop,
+  type MegaPortalSwap,
+  type MegaShiftZone,
+  type MegaStyle,
+  type MegaTerminal,
 } from '../data/dungeonLayouts';
 import type { ActBossType } from '../data/mapGenerator';
 import {
@@ -69,6 +77,7 @@ interface BiomeVisualConfig {
   openSky: boolean;
   wrapAround?: boolean;
   megastructure?: boolean;
+  megaStyle?: MegaStyle;
   megaFogDensity?: number;
   voidColor: string;
   wallRgb: [number, number, number];
@@ -247,14 +256,15 @@ const BOSS_SANCTUM_CONFIGS: Record<'The Weaver' | 'Zealot' | 'The Begotten', Bio
 };
 
 const MEGASTRUCTURE_CONFIG: BiomeVisualConfig = {
-  id: 'biome-megastructure',
-  label: 'SECTOR 00 · SUB-STRUCTURE',
+  id: 'biome-megastructure-00',
+  label: 'SECTOR 00 // FOUNDATION SUMP',
   biome: 'CRYPT',
   isBossSanctum: false,
-  wallHeightScale: 8.5,
+  wallHeightScale: 8.8,
   openSky: true,
   wrapAround: true,
   megastructure: true,
+  megaStyle: 'SUMP',
   voidColor: '#171c22',
   wallRgb: [112, 119, 128],
   sideRgb: [74, 81, 90],
@@ -278,26 +288,41 @@ function resolveBiomeConfig(layout: DungeonLayout, bossKey?: ActBossType): Biome
       return {
         ...MEGASTRUCTURE_CONFIG,
         id: 'biome-megastructure-01',
-        label: 'SECTOR 01 · LOAD-BEARING TRENCH',
-        wallHeightScale: 9.5,
-        megaFogDensity: 0.132,
+        label: 'SECTOR 01 // LOAD-BEARING TRENCH',
+        megaStyle: layout.megaStyle ?? 'TRENCH',
+        wallHeightScale: 9.6,
+        megaFogDensity: 0.125,
         ceilTop: '#05070a',
         ceilBottom: '#1c222b',
       };
     }
-    if (depth >= 2) {
+    if (depth === 2) {
       return {
         ...MEGASTRUCTURE_CONFIG,
         id: 'biome-megastructure-02',
-        label: 'SECTOR 02 · COUNTERWEIGHT ABYSS',
-        wallHeightScale: 10.5,
-        megaFogDensity: 0.155,
+        label: 'SECTOR 02 // CALIBRATION GALLERY',
+        megaStyle: layout.megaStyle ?? 'GALLERY',
+        wallHeightScale: 7.2,
+        megaFogDensity: 0.112,
+        ceilTop: '#07090d',
+        ceilBottom: '#202630',
+      };
+    }
+    if (depth >= 3) {
+      return {
+        ...MEGASTRUCTURE_CONFIG,
+        id: 'biome-megastructure-03',
+        label: 'SECTOR 03 // COUNTERWEIGHT ABYSS',
+        megaStyle: layout.megaStyle ?? 'ABYSS',
+        wallHeightScale: 11.2,
+        megaFogDensity: 0.148,
         ceilTop: '#050508',
         ceilBottom: '#1d1c24',
       };
     }
     return {
       ...MEGASTRUCTURE_CONFIG,
+      megaStyle: layout.megaStyle ?? 'SUMP',
       megaFogDensity: 0.105,
     };
   }
@@ -317,10 +342,10 @@ function isGridWall(grid: number[][], x: number, y: number, wrapAround = false):
   if (wrapAround) {
     const wx = ((x % w) + w) % w;
     const wy = ((y % h) + h) % h;
-    return grid[wy][wx] === 1 || grid[wy][wx] === 4;
+    return isSolidDungeonTile(grid[wy][wx]);
   }
   if (y < 0 || y >= h || x < 0 || x >= w) return true;
-  return grid[y][x] === 1 || grid[y][x] === 4;
+  return isSolidDungeonTile(grid[y][x]);
 }
 
 function buildEntitiesForLayout(layout: DungeonLayout, act = 1): DungeonEntity[] {
@@ -379,6 +404,7 @@ const MAX_PITCH = 0.30;
 type InteractTarget =
   | { kind: 'ENTITY'; id: string; title: string; subtitle: string; verb: string; featured?: boolean; entity: DungeonEntity }
   | { kind: 'SHRINE'; id: string; title: string; subtitle: string; verb: string; shrine: DungeonShrine }
+  | { kind: 'TERMINAL'; id: string; title: string; subtitle: string; verb: string; terminal: MegaTerminal }
   | { kind: 'EXIT'; id: string; title: string; subtitle: string; verb: string };
 
 const COMPASS_LABELS = [
@@ -398,6 +424,87 @@ const BESTOWABLE_SIGILS = Object.keys(SIGIL_MAPPING).filter(
   (s) => s !== 'Amorphous' && s !== 'Demon Spawn'
 );
 
+interface LiveGeoState {
+  layerId: string;
+  grid: number[][];
+  floorH?: number[][];
+  ceilH?: number[][];
+  ceilTopH?: number[][];
+  wallH?: number[][];
+  scenery: DungeonSceneryProp[];
+  terminals: MegaTerminal[];
+  inscriptions: DungeonInscription[];
+  exit: { x: number; y: number; label: string };
+  shiftZones: MegaShiftZone[];
+  shiftStates: boolean[];
+  portalSwaps: MegaPortalSwap[];
+  directionalLoops: MegaDirectionalLoop[];
+  wallHeightScaleOverride?: number;
+  elevLabelOverride?: string;
+  solidScenery: Set<string>;
+}
+
+function buildLiveGeoForLayer(baseLayout: DungeonLayout, layerId?: string): LiveGeoState {
+  const targetId = layerId || baseLayout.megaLayerId || baseLayout.id;
+  const variant = baseLayout.megaLayers?.[targetId];
+
+  const srcGrid = variant ? variant.grid : baseLayout.grid;
+  const srcFloorH = variant ? variant.floorH : baseLayout.floorH;
+  const srcCeilH = variant ? variant.ceilH : baseLayout.ceilH;
+  const srcCeilTopH = variant ? variant.ceilTopH : baseLayout.ceilTopH;
+  const srcWallH = variant ? variant.wallH : baseLayout.wallH;
+
+  const grid = srcGrid.map((r) => r.slice());
+  const floorH = srcFloorH ? srcFloorH.map((r) => r.slice()) : undefined;
+  const ceilH = srcCeilH ? srcCeilH.map((r) => r.slice()) : undefined;
+  const ceilTopH = srcCeilTopH ? srcCeilTopH.map((r) => r.slice()) : undefined;
+  const wallH = srcWallH ? srcWallH.map((r) => r.slice()) : undefined;
+
+  const scenery = variant ? variant.scenery : baseLayout.scenery || [];
+  const terminals = variant ? variant.terminals : baseLayout.terminals || [];
+  const inscriptions = variant ? variant.inscriptions : baseLayout.inscriptions || [];
+  const exit = variant ? variant.exit : baseLayout.exit;
+  const shiftZones = ((variant ? variant.shiftZones : baseLayout.shiftZones) || []).map((z) => ({ ...z }));
+  const portalSwaps = variant ? variant.portalSwaps || [] : baseLayout.portalSwaps || [];
+  const directionalLoops = variant ? variant.directionalLoops || [] : baseLayout.directionalLoops || [];
+  const wallHeightScaleOverride = variant?.wallHeightScaleOverride;
+  const elevLabelOverride = variant?.elevLabelOverride;
+
+  const solidScenery = computeSolidScenerySet({
+    ...baseLayout,
+    megaLayerId: targetId,
+    grid,
+    floorH,
+    ceilH,
+    ceilTopH,
+    wallH,
+    scenery,
+    terminals,
+    inscriptions,
+    exit,
+  });
+
+  return {
+    layerId: targetId,
+    grid,
+    floorH,
+    ceilH,
+    ceilTopH,
+    wallH,
+    scenery,
+    terminals,
+    inscriptions,
+    exit,
+    shiftZones,
+    shiftStates: shiftZones.map((z) => z.active),
+    portalSwaps,
+    directionalLoops,
+    wallHeightScaleOverride,
+    elevLabelOverride,
+    solidScenery,
+  };
+}
+
 export default function FirstPersonTestScreen({
   onExit,
   mode = 'SANDBOX',
@@ -416,6 +523,7 @@ export default function FirstPersonTestScreen({
   const expandedMapCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const compassTrackRef = useRef<HTMLDivElement | null>(null);
   const compassBeaconRef = useRef<HTMLDivElement | null>(null);
+  const elevReadoutRef = useRef<HTMLDivElement | null>(null);
   const spriteCacheRef = useRef(new Map<string, HTMLImageElement>());
 
   const [megaDepth, setMegaDepth] = useState<number>(0);
@@ -434,15 +542,21 @@ export default function FirstPersonTestScreen({
   const grid = layout.grid;
   const solidScenery = useMemo(() => computeSolidScenerySet(layout), [layout]);
   const rendererStateRef = useRef<FpsRendererState | null>(null);
+  const layerCacheRef = useRef<Map<string, LiveGeoState>>(new Map());
+  const liveGeoRef = useRef<LiveGeoState>(buildLiveGeoForLayer(layout, layout.megaLayerId));
+  const loopWindingRef = useRef<Map<string, { lastAngle: number; accum: number; triggered: boolean }>>(new Map());
 
   const [entities, setEntities] = useState<DungeonEntity[]>(() => buildEntitiesForLayout(layout, layout.act || act));
   const [usedShrineIds, setUsedShrineIds] = useState<Set<string>>(() => new Set());
   const [offeringEntity, setOfferingEntity] = useState<DungeonEntity | null>(null);
   const [activeShrine, setActiveShrine] = useState<DungeonShrine | null>(null);
+  const [activeTerminal, setActiveTerminal] = useState<MegaTerminal | null>(null);
+  const [terminalEntryIdx, setTerminalEntryIdx] = useState<number>(0);
   const [mapExpanded, setMapExpanded] = useState<boolean>(false);
   const [wayfinderLit, setWayfinderLit] = useState<boolean>(false);
   const [interactTarget, setInteractTarget] = useState<InteractTarget | null>(null);
   const [whisperText, setWhisperText] = useState<string>('');
+  const [whisperKind, setWhisperKind] = useState<'DEFAULT' | 'CRITICAL' | 'GASLIGHT'>('DEFAULT');
   const [hasMovedOnce, setHasMovedOnce] = useState<boolean>(false);
   const [isTouchMode, setIsTouchMode] = useState<boolean>(() =>
     typeof window !== 'undefined' && typeof window.matchMedia === 'function'
@@ -491,6 +605,12 @@ export default function FirstPersonTestScreen({
     lastSafeY: layout.start.y + 0.5,
     lastSafeZ: (layout.floorH ? layout.floorH[layout.start.y]?.[layout.start.x] ?? 0 : 0) + 0.5,
     shiftStates: (layout.shiftZones || []).map((z) => z.active),
+    compassBias: 0,
+    elevOverrideText: '',
+    elevOverrideUntil: 0,
+    nextGlitchAt: performance.now() + 26000 + Math.random() * 20000,
+    portalLatchBox: null as { x0: number; y0: number; x1: number; y1: number } | null,
+    lastHudUpdate: 0,
   });
 
   const keysRef = useRef(new Set<string>());
@@ -503,7 +623,7 @@ export default function FirstPersonTestScreen({
     active: false,
     x: 16.5,
     y: 12.5,
-    phase: 'STALK',
+    phase: 'DORMANT',
     agitation: 0,
     stareTimer: 0,
     blackoutAlpha: 0,
@@ -512,8 +632,13 @@ export default function FirstPersonTestScreen({
     stepAccum: 0,
     hiddenTimer: 0,
     stareSfxCooldown: 0,
+    humCooldown: 8,
     orbitDir: 1,
     catchCount: 0,
+    dormantTimer: 32,
+    perchTimer: 0,
+    encounters: 0,
+    corneredTimer: 0,
   });
   const whisperTimerRef = useRef<number | null>(null);
   const hasMovedRef = useRef(false);
@@ -526,21 +651,25 @@ export default function FirstPersonTestScreen({
   const wayfinderRef = useRef(wayfinderLit);
   wayfinderRef.current = wayfinderLit;
   const modalPausedRef = useRef(false);
-  modalPausedRef.current = Boolean(offeringEntity || activeShrine || mapExpanded || isPaused);
+  modalPausedRef.current = Boolean(offeringEntity || activeShrine || activeTerminal || mapExpanded || isPaused);
   const interactTargetRef = useRef<InteractTarget | null>(interactTarget);
   interactTargetRef.current = interactTarget;
 
-  const showWhisper = useCallback((text: string, durationMs = 5200) => {
-    setWhisperText(text);
-    if (whisperTimerRef.current) {
-      window.clearTimeout(whisperTimerRef.current);
-    }
-    if (text) {
-      whisperTimerRef.current = window.setTimeout(() => {
-        setWhisperText((cur) => (cur === text ? '' : cur));
-      }, durationMs);
-    }
-  }, []);
+  const showWhisper = useCallback(
+    (text: string, durationMs = 5200, kind: 'DEFAULT' | 'CRITICAL' | 'GASLIGHT' = 'DEFAULT') => {
+      setWhisperText(text);
+      setWhisperKind(kind);
+      if (whisperTimerRef.current) {
+        window.clearTimeout(whisperTimerRef.current);
+      }
+      if (text) {
+        whisperTimerRef.current = window.setTimeout(() => {
+          setWhisperText((cur) => (cur === text ? '' : cur));
+        }, durationMs);
+      }
+    },
+    []
+  );
 
   useEffect(() => {
     return () => {
@@ -555,6 +684,12 @@ export default function FirstPersonTestScreen({
 
   // Initialize / reset layout state when entering a new floor or seed
   useEffect(() => {
+    const initialGeo = buildLiveGeoForLayer(layout, layout.megaLayerId);
+    layerCacheRef.current.clear();
+    layerCacheRef.current.set(initialGeo.layerId, initialGeo);
+    liveGeoRef.current = initialGeo;
+    loopWindingRef.current.clear();
+
     const initialVisited = new Set<string>();
     const sx = layout.start.x;
     const sy = layout.start.y;
@@ -570,19 +705,22 @@ export default function FirstPersonTestScreen({
     setUsedShrineIds(new Set());
     setOfferingEntity(null);
     setActiveShrine(null);
+    setActiveTerminal(null);
+    setTerminalEntryIdx(0);
     setMapExpanded(false);
     setWayfinderLit(false);
     setInteractTarget(null);
     hasMovedRef.current = false;
     setHasMovedOnce(false);
 
+    const startGroundH = initialGeo.floorH ? initialGeo.floorH[sy]?.[sx] ?? 0 : 0;
     const ang = DIR_VECTORS[layout.start.dir]?.angle ?? -Math.PI / 2;
     camRef.current = {
       x: sx + 0.5,
       y: sy + 0.5,
       angle: ang,
       pitch: 0,
-      eyeZ: (layout.floorH ? layout.floorH[layout.start.y]?.[layout.start.x] ?? 0 : 0) + 0.5,
+      eyeZ: startGroundH + 0.5,
       stepBob: 0,
       bobOffsetY: 0,
       strafeTilt: 0,
@@ -605,22 +743,28 @@ export default function FirstPersonTestScreen({
       lastShiftTime: performance.now(),
       nextGroanTime: performance.now() + 14000,
       velZ: 0,
-      lastSafeX: layout.start.x + 0.5,
-      lastSafeY: layout.start.y + 0.5,
-      lastSafeZ: (layout.floorH ? layout.floorH[layout.start.y]?.[layout.start.x] ?? 0 : 0) + 0.5,
-      shiftStates: (layout.shiftZones || []).map((z) => z.active),
+      lastSafeX: sx + 0.5,
+      lastSafeY: sy + 0.5,
+      lastSafeZ: startGroundH + 0.5,
+      shiftStates: initialGeo.shiftStates,
+      compassBias: 0,
+      elevOverrideText: '',
+      elevOverrideUntil: 0,
+      nextGlitchAt: performance.now() + 26000 + Math.random() * 20000,
+      portalLatchBox: null,
+      lastHudUpdate: 0,
     };
     triggeredLoreRef.current = new Set();
     if (layout.megastructure) {
-      const mw = layout.grid[0].length;
-      const mh = layout.grid.length;
-      const sx = ((layout.start.x + 11) % mw) + 0.5;
-      const sy = ((layout.start.y - 12 + mh) % mh) + 0.5;
+      const mw = initialGeo.grid[0].length;
+      const mh = initialGeo.grid.length;
+      const stX = ((sx + 13) % mw) + 0.5;
+      const stY = ((sy - 14 + mh) % mh) + 0.5;
       stalkerRef.current = {
         active: true,
-        x: sx,
-        y: sy,
-        phase: 'STALK',
+        x: stX,
+        y: stY,
+        phase: 'DORMANT',
         agitation: 0,
         stareTimer: 0,
         blackoutAlpha: 0,
@@ -629,8 +773,13 @@ export default function FirstPersonTestScreen({
         stepAccum: 0,
         hiddenTimer: 0,
         stareSfxCooldown: 0,
+        humCooldown: 8,
         orbitDir: Math.random() < 0.5 ? -1 : 1,
         catchCount: 0,
+        dormantTimer: 26 + Math.random() * 18,
+        perchTimer: 0,
+        encounters: 0,
+        corneredTimer: 0,
       };
     } else {
       stalkerRef.current.active = false;
@@ -641,11 +790,13 @@ export default function FirstPersonTestScreen({
       const depth = layout.megaDepth ?? 0;
       const megaArrival =
         depth === 0
-          ? 'Elevation -01. The floorboards ended six stories up.'
+          ? 'SECTOR 00 // ELEV -01.0M — STRUCTURAL TELEMETRY ONLINE'
           : depth === 1
-            ? 'Elevation -02. One way down into the trench.'
-            : 'Elevation -03. Do not step off the concrete.';
-      showWhisper(megaArrival, 5200);
+            ? 'SECTOR 01 // ELEV -02.0M — SHEAR CORE ARRIVAL BALCONY'
+            : depth === 2
+              ? 'SECTOR 02 // ELEV -03.0M — CALIBRATION GALLERY [SCALE 1:1]'
+              : 'SECTOR 03 // ELEV -04.0M — COUNTERWEIGHT SHAFT UNMAPPED';
+      showWhisper(megaArrival, 4800, 'CRITICAL');
     } else {
       showWhisper(
         mode === 'POST_BOSS'
@@ -674,7 +825,7 @@ export default function FirstPersonTestScreen({
 
   // Exit pointer lock & clear stuck keys whenever modals or pause menu open
   useEffect(() => {
-    if (offeringEntity || activeShrine || mapExpanded || isPaused) {
+    if (offeringEntity || activeShrine || activeTerminal || mapExpanded || isPaused) {
       keysRef.current.clear();
       dragLookRef.current.active = false;
       joyVecRef.current.x = 0;
@@ -687,7 +838,7 @@ export default function FirstPersonTestScreen({
         } catch {}
       }
     }
-  }, [offeringEntity, activeShrine, mapExpanded, isPaused]);
+  }, [offeringEntity, activeShrine, activeTerminal, mapExpanded, isPaused]);
 
   // Pointer lock state listener
   useEffect(() => {
@@ -723,7 +874,7 @@ export default function FirstPersonTestScreen({
           ChiptuneAudio.playBulkheadClunk?.();
         } catch {}
         const nextDepth = currentDepth + 1;
-        showWhisper(`BULKHEAD UNLOCKED · DESCENDING TO ELEVATION -0${nextDepth + 1}`, 2400);
+        showWhisper(`BULKHEAD UNLOCKED // DESCENDING TO SECTOR 0${nextDepth}`, 2400, 'CRITICAL');
         window.setTimeout(() => {
           setMegaDepth(nextDepth);
         }, 340);
@@ -742,7 +893,7 @@ export default function FirstPersonTestScreen({
         ChiptuneAudio.playBulkheadClunk?.();
         ChiptuneAudio.playStructuralShift?.(0, 1.25);
       } catch {}
-      showWhisper('CONTAINMENT BULKHEAD 000 OPENED. THE TABLE UPSTAIRS IS STILL WAITING.', 3200);
+      showWhisper('CONTAINMENT BULKHEAD 000 // SEAL DISENGAGED — SIGNAL RETURNING', 3000, 'CRITICAL');
       window.setTimeout(() => onExit(), 2600);
       return;
     }
@@ -789,10 +940,16 @@ export default function FirstPersonTestScreen({
       } catch {}
     } else if (tgt.kind === 'SHRINE') {
       activateShrine(tgt.shrine);
+    } else if (tgt.kind === 'TERMINAL') {
+      setActiveTerminal(tgt.terminal);
+      setTerminalEntryIdx(0);
+      try {
+        ChiptuneAudio.playTerminalBeep?.('open');
+      } catch {}
     } else if (tgt.kind === 'EXIT') {
       triggerBulkheadOrExit();
     }
-  }, [activateShrine, showWhisper, triggerBulkheadOrExit]);
+  }, [activateShrine, triggerBulkheadOrExit]);
 
   const reseedEntities = useCallback(() => {
     setEntities(buildEntitiesForLayout(layout, layout.act || act));
@@ -851,6 +1008,15 @@ export default function FirstPersonTestScreen({
       const k = e.key.toLowerCase();
 
       if (k === 'escape') {
+        if (activeTerminal) {
+          e.preventDefault();
+          e.stopPropagation();
+          setActiveTerminal(null);
+          try {
+            ChiptuneAudio.playTerminalBeep?.('close');
+          } catch {}
+          return;
+        }
         if (offeringEntity) {
           e.preventDefault();
           e.stopPropagation();
@@ -873,6 +1039,31 @@ export default function FirstPersonTestScreen({
       }
 
       if (isPaused) return;
+
+      if (activeTerminal) {
+        if (e.key === 'ArrowLeft' || k === 'a') {
+          e.preventDefault();
+          e.stopPropagation();
+          const len = activeTerminal.entries.length;
+          if (len > 1) {
+            setTerminalEntryIdx((idx) => (idx - 1 + len) % len);
+            try {
+              ChiptuneAudio.playTerminalBeep?.('scroll');
+            } catch {}
+          }
+        } else if (e.key === 'ArrowRight' || k === 'd') {
+          e.preventDefault();
+          e.stopPropagation();
+          const len = activeTerminal.entries.length;
+          if (len > 1) {
+            setTerminalEntryIdx((idx) => (idx + 1) % len);
+            try {
+              ChiptuneAudio.playTerminalBeep?.('scroll');
+            } catch {}
+          }
+        }
+        return;
+      }
 
       if (k === 'm' || k === 'tab') {
         if (!offeringEntity && !activeShrine) {
@@ -935,7 +1126,7 @@ export default function FirstPersonTestScreen({
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
     };
-  }, [offeringEntity, activeShrine, mapExpanded, isPaused, mode, interactWithCurrentTarget, reseedEntities]);
+  }, [offeringEntity, activeShrine, activeTerminal, mapExpanded, isPaused, mode, layout.megastructure, interactWithCurrentTarget, reseedEntities]);
 
   // Pointer Lock mouse look & global pointerup drag reset
   useEffect(() => {
@@ -969,8 +1160,9 @@ export default function FirstPersonTestScreen({
 
       const W = targetCanvas.width;
       const H = targetCanvas.height;
-      const mapH = grid.length;
-      const mapW = grid[0]?.length || 1;
+      const activeGrid = liveGeoRef.current.grid;
+      const mapH = activeGrid.length;
+      const mapW = activeGrid[0]?.length || 1;
       const cellPx = Math.min((W - 16) / mapW, (H - 16) / mapH);
       const offX = (W - mapW * cellPx) * 0.5;
       const offY = (H - mapH * cellPx) * 0.5;
@@ -981,70 +1173,68 @@ export default function FirstPersonTestScreen({
 
       if (layout.megastructure) {
         const tSec = performance.now() * 0.001;
-        mctx.fillStyle = 'rgba(11, 14, 18, 0.94)';
+        mctx.imageSmoothingEnabled = false;
+        mctx.fillStyle = '#090d12';
         mctx.fillRect(0, 0, W, H);
 
-        // Faint uncalibrated coordinate grid
-        mctx.strokeStyle = 'rgba(100, 116, 139, 0.14)';
-        mctx.lineWidth = 1;
-        const step = fullMode ? 28 : 16;
-        for (let gx = (W * 0.5) % step; gx < W; gx += step) {
-          mctx.beginPath();
-          mctx.moveTo(gx, 0);
-          mctx.lineTo(gx, H);
-          mctx.stroke();
+        // Crisp uncalibrated coordinate grid & center reticle crosshairs
+        const step = fullMode ? 24 : 16;
+        const cx = Math.floor(W * 0.5);
+        const cy = Math.floor(H * 0.5);
+        mctx.fillStyle = 'rgba(100, 116, 139, 0.14)';
+        for (let gx = cx % step; gx < W; gx += step) {
+          mctx.fillRect(Math.floor(gx), 0, 1, H);
         }
-        for (let gy = (H * 0.5) % step; gy < H; gy += step) {
-          mctx.beginPath();
-          mctx.moveTo(0, gy);
-          mctx.lineTo(W, gy);
-          mctx.stroke();
+        for (let gy = cy % step; gy < H; gy += step) {
+          mctx.fillRect(0, Math.floor(gy), W, 1);
         }
 
-        // Slow drifting sonar ring & static interference flecks
-        const cx = W * 0.5;
-        const cy = H * 0.5;
-        const maxR = Math.min(W, H) * 0.44;
-        const sweepR = ((tSec * 0.35) % 1) * maxR;
-        mctx.strokeStyle = `rgba(148, 163, 184, ${(0.32 * (1 - sweepR / maxR)).toFixed(2)})`;
-        mctx.beginPath();
-        mctx.arc(cx, cy, sweepR, 0, Math.PI * 2);
-        mctx.stroke();
+        // Pixel-stepped dead telemetry pulse box + axis ticks
+        const maxHalf = Math.floor(Math.min(W, H) * 0.42);
+        const sweepR = Math.floor(((tSec * 0.35) % 1) * maxHalf);
+        const ringAlpha = (0.30 * (1 - sweepR / Math.max(1, maxHalf))).toFixed(2);
+        mctx.fillStyle = `rgba(148, 163, 184, ${ringAlpha})`;
+        if (sweepR > 2) {
+          mctx.fillRect(cx - sweepR, cy - sweepR, sweepR * 2, 1);
+          mctx.fillRect(cx - sweepR, cy + sweepR, sweepR * 2, 1);
+          mctx.fillRect(cx - sweepR, cy - sweepR, 1, sweepR * 2);
+          mctx.fillRect(cx + sweepR, cy - sweepR, 1, sweepR * 2);
+        }
 
-        // Interference noise ticks
+        // Integer-snapped interference noise ticks
         const tickCount = fullMode ? 48 : 18;
-        mctx.fillStyle = 'rgba(148, 163, 184, 0.22)';
+        mctx.fillStyle = 'rgba(148, 163, 184, 0.24)';
         for (let k = 0; k < tickCount; k++) {
           const seed = Math.floor(tSec * 9) * 31 + k * 97;
           const nx = ((Math.sin(seed * 12.9898) * 43758.5453) % 1 + 1) % 1;
           const ny = ((Math.sin(seed * 78.233) * 43758.5453) % 1 + 1) % 1;
-          mctx.fillRect(nx * W, ny * H, fullMode ? 3 : 2, 1.5);
+          mctx.fillRect(Math.floor(nx * W), Math.floor(ny * H), fullMode ? 3 : 2, 1);
         }
 
-        // Centered player chevron (position unanchored to any wall boundary)
-        const ang = camRef.current.angle;
+        // Centered heading arrow rotated by cam.angle + unreliable compassBias
+        const ang = camRef.current.angle + simRef.current.compassBias;
         mctx.save();
         mctx.translate(cx, cy);
         mctx.rotate(ang);
         mctx.fillStyle = '#cbd5e1';
         mctx.beginPath();
         mctx.moveTo(6, 0);
-        mctx.lineTo(-4.5, -3.8);
-        mctx.lineTo(-2.5, 0);
-        mctx.lineTo(-4.5, 3.8);
+        mctx.lineTo(-4, -4);
+        mctx.lineTo(-2, 0);
+        mctx.lineTo(-4, 4);
         mctx.closePath();
         mctx.fill();
         mctx.restore();
 
-        // Subtle scanlines & dead signal header
-        mctx.fillStyle = 'rgba(0, 0, 0, 0.24)';
+        // Subtle integer scanlines & dead signal header
+        mctx.fillStyle = 'rgba(0, 0, 0, 0.26)';
         for (let sy = 0; sy < H; sy += 3) {
           mctx.fillRect(0, sy, W, 1);
         }
-        mctx.fillStyle = 'rgba(220, 68, 68, 0.72)';
-        mctx.font = fullMode ? 'bold 12px monospace' : 'bold 8px monospace';
+        mctx.fillStyle = 'rgba(220, 38, 38, 0.78)';
+        mctx.font = fullMode ? 'bold 11px monospace' : 'bold 8px monospace';
         mctx.textAlign = 'center';
-        mctx.fillText(fullMode ? 'UNMAPPED // NO BOUNDARY SIGNAL' : 'NO SIGNAL', cx, fullMode ? 24 : 12);
+        mctx.fillText(fullMode ? 'NO CARTOGRAPHY SIGNAL // LAYER DESYNC' : 'SIGNAL // LOST', cx, fullMode ? 22 : 12);
         return;
       }
 
@@ -1055,7 +1245,7 @@ export default function FirstPersonTestScreen({
         for (let x = 0; x < mapW; x++) {
           const explored = showAll || vis.has(`${x},${y}`);
           if (!explored) continue;
-          const isW = grid[y][x] === 1;
+          const isW = activeGrid[y][x] === 1;
           const cx = offX + x * cellPx;
           const cy = offY + y * cellPx;
           if (isW) {
@@ -1160,7 +1350,24 @@ export default function FirstPersonTestScreen({
   useEffect(() => {
     let rafId = 0;
 
-    const isCircleBlocked = (cx: number, cy: number): boolean => {
+    const getOrLoadLayer = (targetLayerId: string): LiveGeoState | null => {
+      const existing = layerCacheRef.current.get(targetLayerId);
+      if (existing) return existing;
+      if (!layout.megaLayers?.[targetLayerId]) return null;
+      const built = buildLiveGeoForLayer(layout, targetLayerId);
+      layerCacheRef.current.set(targetLayerId, built);
+      return built;
+    };
+
+    const isCircleBlockedOnGeo = (
+      geo: LiveGeoState,
+      cx: number,
+      cy: number,
+      eyeZVal: number
+    ): boolean => {
+      const g = geo.grid;
+      const mw = g[0].length;
+      const mh = g.length;
       const gx0 = Math.floor(cx - PLAYER_RADIUS);
       const gx1 = Math.floor(cx + PLAYER_RADIUS);
       const gy0 = Math.floor(cy - PLAYER_RADIUS);
@@ -1168,30 +1375,25 @@ export default function FirstPersonTestScreen({
 
       for (let gy = gy0; gy <= gy1; gy++) {
         for (let gx = gx0; gx <= gx1; gx++) {
-          if (isGridWall(grid, gx, gy, layout.wrapAround)) {
+          if (isGridWall(g, gx, gy, layout.wrapAround)) {
             if (circleIntersectsBox(cx, cy, PLAYER_RADIUS, gx, gy, gx + 1, gy + 1)) {
               return true;
             }
-          } else if (layout.floorH) {
-            const mw = grid[0].length;
-            const mh = grid.length;
+          } else if (geo.floorH) {
             const wx = ((gx % mw) + mw) % mw;
             const wy = ((gy % mh) + mh) % mh;
-            const tileH = layout.floorH[wy][wx];
-            const footZ = (camRef.current.eyeZ ?? 0.5) - 0.5;
+            const tileH = geo.floorH[wy][wx];
+            const footZ = eyeZVal - 0.5;
             if (tileH - footZ > 0.48) {
               if (circleIntersectsBox(cx, cy, PLAYER_RADIUS, gx, gy, gx + 1, gy + 1)) {
                 return true;
               }
             }
           }
-          if (
-            solidScenery.has(
-              layout.wrapAround
-                ? `${((gx % grid[0].length) + grid[0].length) % grid[0].length},${((gy % grid.length) + grid.length) % grid.length}`
-                : `${gx},${gy}`
-            )
-          ) {
+          const scKey = layout.wrapAround
+            ? `${((gx % mw) + mw) % mw},${((gy % mh) + mh) % mh}`
+            : `${gx},${gy}`;
+          if (geo.solidScenery.has(scKey)) {
             const dx = cx - (gx + 0.5);
             const dy = cy - (gy + 0.5);
             const minSep = PLAYER_RADIUS + 0.25;
@@ -1218,10 +1420,22 @@ export default function FirstPersonTestScreen({
       return false;
     };
 
+    const isCircleBlocked = (cx: number, cy: number): boolean =>
+      isCircleBlockedOnGeo(liveGeoRef.current, cx, cy, camRef.current.eyeZ ?? 0.5);
+
     const step = (now: number) => {
       const cam = camRef.current;
       const sim = simRef.current;
+      let activeGeo = liveGeoRef.current;
       const dt = Math.min(0.05, Math.max(0.001, (now - cam.lastTick) / 1000));
+
+      const wrapCoord = (v: number, size: number) => ((v % size) + size) % size;
+      const wrapDelta = (d: number, size: number) => {
+        let r = d % size;
+        if (r > size * 0.5) r -= size;
+        else if (r < -size * 0.5) r += size;
+        return r;
+      };
 
       if (!modalPausedRef.current && !sim.exited) {
         const keys = keysRef.current;
@@ -1289,8 +1503,8 @@ export default function FirstPersonTestScreen({
 
         const movedDist = Math.hypot(cam.x - prevX, cam.y - prevY);
         if (layout.wrapAround) {
-          const mapW = grid[0].length;
-          const mapH = grid.length;
+          const mapW = activeGeo.grid[0].length;
+          const mapH = activeGeo.grid.length;
           if (cam.x < 0) cam.x += mapW;
           else if (cam.x >= mapW) cam.x -= mapW;
           if (cam.y < 0) cam.y += mapH;
@@ -1323,13 +1537,157 @@ export default function FirstPersonTestScreen({
           cam.moveSpeedNorm = 0;
         }
 
+        // Seamless non-Euclidean Portal Swap (Bigger-on-the-Inside & Forced Perspective Scale Warping)
+        if (layout.megastructure) {
+          if (sim.portalLatchBox) {
+            const b = sim.portalLatchBox;
+            if (cam.x < b.x0 || cam.x > b.x1 || cam.y < b.y0 || cam.y > b.y1) {
+              sim.portalLatchBox = null;
+            }
+          }
+          if (!sim.portalLatchBox && activeGeo.portalSwaps.length > 0) {
+            for (const p of activeGeo.portalSwaps) {
+              if (cam.x < p.x0 || cam.x > p.x1 || cam.y < p.y0 || cam.y > p.y1) continue;
+              if (p.reqDirX !== undefined && (p.reqDirX > 0 ? dirX < p.reqDirX : dirX > p.reqDirX)) continue;
+              if (p.reqDirY !== undefined && (p.reqDirY > 0 ? dirY < p.reqDirY : dirY > p.reqDirY)) continue;
+
+              const nextGeo = getOrLoadLayer(p.targetLayerId);
+              if (!nextGeo) continue;
+              const nx = cam.x + (p.offsetX ?? 0);
+              const ny = cam.y + (p.offsetY ?? 0);
+              const nMw = nextGeo.grid[0].length;
+              const nMh = nextGeo.grid.length;
+              const nGx = ((Math.floor(nx) % nMw) + nMw) % nMw;
+              const nGy = ((Math.floor(ny) % nMh) + nMh) % nMh;
+              const targetGroundH = nextGeo.floorH ? nextGeo.floorH[nGy]?.[nGx] ?? 0 : 0;
+              if (targetGroundH <= -5.5) continue;
+              if (isCircleBlockedOnGeo(nextGeo, nx, ny, cam.eyeZ ?? 0.5)) continue;
+
+              liveGeoRef.current = nextGeo;
+              activeGeo = nextGeo;
+              sim.shiftStates = nextGeo.shiftStates;
+              cam.x = nx;
+              cam.y = ny;
+              sim.portalLatchBox = {
+                x0: p.x0 - 0.06,
+                y0: p.y0 - 0.06,
+                x1: p.x1 + 0.06,
+                y1: p.y1 + 0.06,
+              };
+              if (!p.silent) {
+                try {
+                  ChiptuneAudio.playStructuralShift?.(0, 0.35);
+                } catch {}
+              }
+              if (p.telemetryElevOverride) {
+                sim.elevOverrideText = p.telemetryElevOverride;
+                sim.elevOverrideUntil = now + 7000;
+              }
+              if (p.telemetryText) {
+                showWhisper(p.telemetryText, 4800, 'CRITICAL');
+              }
+              break;
+            }
+          }
+        }
+
+        // MyHouse-style Directional Winding Loop (Sector 01 CCW Pier Swap)
+        if (layout.megastructure && activeGeo.directionalLoops.length > 0) {
+          const curMw = activeGeo.grid[0].length;
+          const curMh = activeGeo.grid.length;
+          const isPointInUnoccludedFov = (geo: LiveGeoState, px: number, py: number): boolean => {
+            const gw = geo.grid[0].length;
+            const gh = geo.grid.length;
+            const dx = wrapDelta(px - cam.x, gw);
+            const dy = wrapDelta(py - cam.y, gh);
+            const d = Math.hypot(dx, dy);
+            if (d > 14.5) return false;
+            if (d < 0.05) return true;
+            const dot = (dx * dirX + dy * dirY) / d;
+            if (dot < 0.38) return false;
+            const steps = Math.max(1, Math.ceil(d / 0.3));
+            const camEye = cam.eyeZ ?? 0.5;
+            for (let i = 1; i < steps; i++) {
+              const f = i / steps;
+              const sx = ((Math.floor(cam.x + dx * f) % gw) + gw) % gw;
+              const sy = ((Math.floor(cam.y + dy * f) % gh) + gh) % gh;
+              if (isSolidDungeonTile(geo.grid[sy][sx])) return false;
+              if (geo.floorH && geo.floorH[sy][sx] > camEye + 0.35) return false;
+            }
+            return true;
+          };
+
+          for (const loop of activeGeo.directionalLoops) {
+            let entry = loopWindingRef.current.get(loop.id);
+            if (!entry) {
+              entry = { lastAngle: Number.NaN, accum: 0, triggered: false };
+              loopWindingRef.current.set(loop.id, entry);
+            }
+            if (entry.triggered) continue;
+
+            const ldx = wrapDelta(cam.x - loop.centerX, curMw);
+            const ldy = wrapDelta(cam.y - loop.centerY, curMh);
+            const distCenter = Math.hypot(ldx, ldy);
+            if (distCenter >= loop.minRadius && distCenter <= loop.maxRadius) {
+              const ang = Math.atan2(ldy, ldx);
+              if (!Number.isNaN(entry.lastAngle)) {
+                const dAng = normalizeAngleDiff(ang, entry.lastAngle);
+                if (Math.sign(dAng) === loop.triggerSign) {
+                  entry.accum = Math.min(Math.PI * 1.6, entry.accum + Math.abs(dAng));
+                } else if (Math.abs(dAng) > 0.001) {
+                  entry.accum = Math.max(0, entry.accum - Math.abs(dAng) * 0.85);
+                }
+              }
+              entry.lastAngle = ang;
+            } else {
+              entry.lastAngle = Number.NaN;
+              entry.accum = Math.max(0, entry.accum - dt * 0.15);
+            }
+
+            if (entry.accum >= loop.requiredAngle) {
+              const nextGeo = getOrLoadLayer(loop.targetLayerId);
+              if (!nextGeo) continue;
+              if (isCircleBlockedOnGeo(nextGeo, cam.x, cam.y, cam.eyeZ ?? 0.5)) continue;
+
+              const curGx = ((Math.floor(cam.x) % curMw) + curMw) % curMw;
+              const curGy = ((Math.floor(cam.y) % curMh) + curMh) % curMh;
+              const curTileH = activeGeo.floorH ? activeGeo.floorH[curGy]?.[curGx] ?? 0 : 0;
+              const nextTileH = nextGeo.floorH ? nextGeo.floorH[curGy]?.[curGx] ?? 0 : 0;
+              if (Math.abs(nextTileH - curTileH) > 0.3) continue;
+
+              if (isPointInUnoccludedFov(activeGeo, loop.mutX, loop.mutY)) continue;
+              if (
+                loop.targetLayerId === '01-B' &&
+                (isPointInUnoccludedFov(activeGeo, 11.5, 11.5) ||
+                  isPointInUnoccludedFov(activeGeo, 11.5, 16.0) ||
+                  isPointInUnoccludedFov(activeGeo, 11.5, 20.0))
+              ) {
+                continue;
+              }
+
+              entry.triggered = true;
+              liveGeoRef.current = nextGeo;
+              activeGeo = nextGeo;
+              sim.shiftStates = nextGeo.shiftStates;
+              const mDx = wrapDelta(loop.mutX - cam.x, curMw);
+              const mDy = wrapDelta(loop.mutY - cam.y, curMh);
+              const mDist = Math.max(0.1, Math.hypot(mDx, mDy));
+              const pan = Math.max(-0.85, Math.min(0.85, (mDx * rightX + mDy * rightY) / mDist));
+              try {
+                ChiptuneAudio.playStructuralShift?.(pan, 0.36);
+              } catch {}
+              break;
+            }
+          }
+        }
+
         // 2.5D Verticality physics (smooth stair climb, ledge gravity drop, abyssal pit recovery)
-        if (layout.floorH) {
-          const mw = grid[0].length;
-          const mh = grid.length;
+        if (activeGeo.floorH) {
+          const mw = activeGeo.grid[0].length;
+          const mh = activeGeo.grid.length;
           const curGx = ((Math.floor(cam.x) % mw) + mw) % mw;
           const curGy = ((Math.floor(cam.y) % mh) + mh) % mh;
-          const groundH = layout.floorH[curGy][curGx];
+          const groundH = activeGeo.floorH[curGy][curGx];
           const targetEyeZ = groundH + 0.5;
           const curEyeZ = cam.eyeZ ?? 0.5;
 
@@ -1372,7 +1730,7 @@ export default function FirstPersonTestScreen({
             try {
               ChiptuneAudio.playStructuralShift?.(0, 1.05);
             } catch {}
-            showWhisper('The catwalk ends. The drop does not.', 4200);
+            showWhisper('FALL ARREST // TELEMETRY RESET TO LAST DECK', 3600, 'CRITICAL');
           }
         }
 
@@ -1389,14 +1747,8 @@ export default function FirstPersonTestScreen({
 
         // Non-Euclidean blind-spot architecture mutation & distant structural groans
         if (layout.megastructure) {
-          const mapW = grid[0].length;
-          const mapH = grid.length;
-          const wrapDelta = (d: number, size: number) => {
-            let r = d % size;
-            if (r > size * 0.5) r -= size;
-            else if (r < -size * 0.5) r += size;
-            return r;
-          };
+          const mapW = activeGeo.grid[0].length;
+          const mapH = activeGeo.grid.length;
 
           // Periodic distant structural hull groan even while standing still
           if (now >= sim.nextGroanTime) {
@@ -1406,14 +1758,14 @@ export default function FirstPersonTestScreen({
             } catch {}
           }
 
-          const zones = layout.shiftZones || [];
+          const zones = activeGeo.shiftZones;
           if (zones.length >= 2 && movedDist > 0.002) {
             sim.shiftWalkAccum += movedDist;
             const depth = layout.megaDepth ?? 0;
             const shiftDistThreshold = depth === 0 ? 7.5 : depth === 1 ? 5.2 : 4.2;
 
             if (sim.shiftWalkAccum >= shiftDistThreshold && now - sim.lastShiftTime > 5500) {
-              const isZoneHiddenBehindPlayer = (z: { x: number; y: number; w: number; h: number }) => {
+              const isZoneHiddenBehindPlayer = (z: MegaShiftZone) => {
                 const samples: Array<[number, number]> = [
                   [z.x + 0.5, z.y + 0.5],
                   [z.x + z.w - 0.5, z.y + 0.5],
@@ -1432,12 +1784,29 @@ export default function FirstPersonTestScreen({
                 return true;
               };
 
+              const isSurveyorInsideZone = (z: MegaShiftZone) => {
+                const st = stalkerRef.current;
+                if (!st.active || st.phase === 'DORMANT') return false;
+                const sGx = ((Math.floor(st.x) % mapW) + mapW) % mapW;
+                const sGy = ((Math.floor(st.y) % mapH) + mapH) % mapH;
+                for (let dy = 0; dy < z.h; dy++) {
+                  for (let dx = 0; dx < z.w; dx++) {
+                    if (((z.x + dx) % mapW + mapW) % mapW === sGx && ((z.y + dy) % mapH + mapH) % mapH === sGy) {
+                      return true;
+                    }
+                  }
+                }
+                return false;
+              };
+
               const hiddenActive: number[] = [];
               const hiddenInactive: number[] = [];
               for (let zi = 0; zi < zones.length; zi++) {
                 if (!isZoneHiddenBehindPlayer(zones[zi])) continue;
-                if (sim.shiftStates[zi]) hiddenActive.push(zi);
-                else hiddenInactive.push(zi);
+                if (activeGeo.shiftStates[zi]) hiddenActive.push(zi);
+                else if (zones[zi].kind === 'FLOOR_DROP' || !isSurveyorInsideZone(zones[zi])) {
+                  hiddenInactive.push(zi);
+                }
               }
 
               if (hiddenActive.length > 0 && hiddenInactive.length > 0) {
@@ -1446,18 +1815,38 @@ export default function FirstPersonTestScreen({
                 const zOff = zones[offIdx];
                 const zOn = zones[onIdx];
 
-                for (let y = zOff.y; y < zOff.y + zOff.h; y++) {
-                  for (let x = zOff.x; x < zOff.x + zOff.w; x++) {
-                    grid[((y % mapH) + mapH) % mapH][((x % mapW) + mapW) % mapW] = 0;
+                const applyShiftZone = (z: MegaShiftZone, enable: boolean) => {
+                  if (z.kind === 'FLOOR_DROP') {
+                    if (!activeGeo.floorH) return;
+                    for (let dy = 0; dy < z.h; dy++) {
+                      for (let dx = 0; dx < z.w; dx++) {
+                        const gx = (((z.x + dx) % mapW) + mapW) % mapW;
+                        const gy = (((z.y + dy) % mapH) + mapH) % mapH;
+                        if (enable) {
+                          const val = z.elevMatrix?.[dy]?.[dx] ?? z.shiftedElev ?? -0.42;
+                          activeGeo.floorH[gy][gx] = val;
+                        } else {
+                          activeGeo.floorH[gy][gx] = z.baseElev ?? 0.0;
+                        }
+                      }
+                    }
+                  } else {
+                    const tileVal = enable ? 1 : 0;
+                    for (let dy = 0; dy < z.h; dy++) {
+                      for (let dx = 0; dx < z.w; dx++) {
+                        const gx = (((z.x + dx) % mapW) + mapW) % mapW;
+                        const gy = (((z.y + dy) % mapH) + mapH) % mapH;
+                        activeGeo.grid[gy][gx] = tileVal;
+                      }
+                    }
                   }
-                }
-                for (let y = zOn.y; y < zOn.y + zOn.h; y++) {
-                  for (let x = zOn.x; x < zOn.x + zOn.w; x++) {
-                    grid[((y % mapH) + mapH) % mapH][((x % mapW) + mapW) % mapW] = 1;
-                  }
-                }
-                sim.shiftStates[offIdx] = false;
-                sim.shiftStates[onIdx] = true;
+                };
+
+                applyShiftZone(zOff, false);
+                applyShiftZone(zOn, true);
+                activeGeo.shiftStates[offIdx] = false;
+                activeGeo.shiftStates[onIdx] = true;
+                sim.shiftStates = activeGeo.shiftStates;
                 sim.shiftWalkAccum = 0;
                 sim.lastShiftTime = now;
 
@@ -1466,19 +1855,19 @@ export default function FirstPersonTestScreen({
                 const onDist = Math.max(0.1, Math.hypot(onDx, onDy));
                 const stereoPan = Math.max(-0.85, Math.min(0.85, (onDx * rightX + onDy * rightY) / onDist));
                 try {
-                  ChiptuneAudio.playStructuralShift?.(stereoPan, 0.85 + depth * 0.16);
+                  ChiptuneAudio.playStructuralShift?.(stereoPan, 0.85 + depth * 0.14);
                 } catch {}
               }
             }
           }
         }
 
-        // Line-of-sight Stalker AI inside the Megastructure
+        // Restrained Diegetic Surveyor AI inside the Megastructure
         if (layout.megastructure && stalkerRef.current.active) {
           const st = stalkerRef.current;
           const aux = stalkerAuxRef.current;
-          const mapW = grid[0].length;
-          const mapH = grid.length;
+          const mapW = activeGeo.grid[0].length;
+          const mapH = activeGeo.grid.length;
           const depth = layout.megaDepth ?? 0;
 
           if (st.blackoutAlpha > 0) {
@@ -1487,304 +1876,501 @@ export default function FirstPersonTestScreen({
           if (aux.stareSfxCooldown > 0) {
             aux.stareSfxCooldown = Math.max(0, aux.stareSfxCooldown - dt);
           }
+          if (aux.humCooldown > 0) {
+            aux.humCooldown = Math.max(0, aux.humCooldown - dt);
+          }
 
-          const wrapCoord = (v: number, size: number) => ((v % size) + size) % size;
-          const wrapDelta = (d: number, size: number) => {
-            let r = d % size;
-            if (r > size * 0.5) r -= size;
-            else if (r < -size * 0.5) r += size;
-            return r;
+          const isWalkableCell = (wx: number, wy: number) => {
+            const cGx = Math.floor(wrapCoord(wx, mapW));
+            const cGy = Math.floor(wrapCoord(wy, mapH));
+            return (
+              !isSolidDungeonTile(activeGeo.grid[cGy][cGx]) &&
+              (!activeGeo.floorH || activeGeo.floorH[cGy][cGx] > -5.5)
+            );
           };
-          const isOpenCell = (wx: number, wy: number) => {
-            const gx = Math.floor(wrapCoord(wx, mapW));
-            const gy = Math.floor(wrapCoord(wy, mapH));
-            return grid[gy][gx] !== 1 && grid[gy][gx] !== 4 && (!layout.floorH || layout.floorH[gy][gx] > -5.5);
+          const isSightOpenCell = (wx: number, wy: number) => {
+            const cGx = Math.floor(wrapCoord(wx, mapW));
+            const cGy = Math.floor(wrapCoord(wy, mapH));
+            return !isSolidDungeonTile(activeGeo.grid[cGy][cGx]);
           };
-          const hasLos = (x0: number, y0: number, x1: number, y1: number) => {
+          const hasSightLos = (x0: number, y0: number, x1: number, y1: number) => {
             const dx = wrapDelta(x1 - x0, mapW);
             const dy = wrapDelta(y1 - y0, mapH);
             const dist = Math.hypot(dx, dy);
             const steps = Math.max(1, Math.ceil(dist * 3.5));
             for (let i = 1; i < steps; i++) {
               const f = i / steps;
-              if (!isOpenCell(x0 + dx * f, y0 + dy * f)) return false;
+              if (!isSightOpenCell(x0 + dx * f, y0 + dy * f)) return false;
             }
             return true;
           };
 
-          const toStX = wrapDelta(st.x - cam.x, mapW);
-          const toStY = wrapDelta(st.y - cam.y, mapH);
-          const dist = Math.max(0.05, Math.hypot(toStX, toStY));
-          const dot = (toStX * dirX + toStY * dirY) / dist;
-          const inFov = dot > 0.72 && dist < 17.5 && hasLos(cam.x, cam.y, st.x, st.y);
+          if (st.phase === 'DORMANT') {
+            st.agitation = Math.max(0, st.agitation - dt * 0.08);
+            st.stareTimer = 0;
+            aux.corneredTimer = 0;
+            aux.dormantTimer -= dt;
 
-          // State transitions
-          if (st.phase === 'STALK') {
-            st.agitation = Math.max(0, st.agitation - dt * 0.04);
-            if (inFov) {
-              st.phase = 'FROZEN';
-              st.stareTimer = 0;
-              st.agitation = Math.min(1, st.agitation + 0.16);
-              if (aux.stareSfxCooldown <= 0 && dist < 14) {
-                aux.stareSfxCooldown = 4.5;
-                try {
-                  ChiptuneAudio.playStalkerStare?.(0.55 + (1 - dist / 16) * 0.45);
-                } catch {}
+            if (aux.dormantTimer <= 0) {
+              const elevatedCandidates: Array<[number, number]> = [];
+              const openCandidates: Array<[number, number]> = [];
+
+              for (let tries = 0; tries < 40; tries++) {
+                const cx = Math.floor(Math.random() * mapW) + 0.5;
+                const cy = Math.floor(Math.random() * mapH) + 0.5;
+                if (!isWalkableCell(cx, cy)) continue;
+                const dx = wrapDelta(cx - cam.x, mapW);
+                const dy = wrapDelta(cy - cam.y, mapH);
+                const d = Math.hypot(dx, dy);
+                if (d < 13 || d > 20) continue;
+                const dotBehind = (dx * dirX + dy * dirY) / Math.max(0.01, d);
+                if (dotBehind > -0.15) continue;
+
+                const cGx = Math.floor(cx);
+                const cGy = Math.floor(cy);
+                const fH = activeGeo.floorH ? activeGeo.floorH[cGy]?.[cGx] ?? 0 : 0;
+                if (fH > 0.3) elevatedCandidates.push([cx, cy]);
+                else openCandidates.push([cx, cy]);
+              }
+
+              let picked: [number, number] | null = null;
+              let wantPerch = false;
+              if (elevatedCandidates.length > 0 && Math.random() < 0.5) {
+                picked = elevatedCandidates[Math.floor(Math.random() * elevatedCandidates.length)];
+                wantPerch = true;
+              } else if (openCandidates.length > 0) {
+                picked = openCandidates[Math.floor(Math.random() * openCandidates.length)];
+              } else if (elevatedCandidates.length > 0) {
+                picked = elevatedCandidates[Math.floor(Math.random() * elevatedCandidates.length)];
+                wantPerch = true;
+              }
+
+              if (picked) {
+                st.x = picked[0];
+                st.y = picked[1];
+                st.phase = wantPerch ? 'PERCH' : 'STALK';
+                st.agitation = 0;
+                st.stareTimer = 0;
+                aux.corneredTimer = 0;
+                aux.hiddenTimer = 0;
+                aux.perchTimer = 14 + Math.random() * 14;
+                aux.encounters += 1;
+              } else {
+                aux.dormantTimer = 4.0;
               }
             }
-          } else if (st.phase === 'FROZEN') {
-            if (inFov) {
-              st.stareTimer += dt;
-              st.agitation = Math.min(1, st.agitation + dt * (0.22 + depth * 0.08));
-              if (dist < 5.2 || st.agitation >= 0.82) {
-                st.phase = 'CHASE';
+          } else {
+            const toStX = wrapDelta(st.x - cam.x, mapW);
+            const toStY = wrapDelta(st.y - cam.y, mapH);
+            const dist = Math.max(0.05, Math.hypot(toStX, toStY));
+            const dot = (toStX * dirX + toStY * dirY) / dist;
+            const inFov = dot > 0.78 && dist < 19.0 && hasSightLos(cam.x, cam.y, st.x, st.y);
+
+            if (st.phase === 'PERCH') {
+              aux.perchTimer -= dt;
+              if (inFov) {
+                st.phase = 'FROZEN';
+                st.stareTimer = 0;
+                st.agitation = Math.min(1, st.agitation + 0.12);
+                if (aux.stareSfxCooldown <= 0 && dist < 14) {
+                  aux.stareSfxCooldown = 5.5;
+                  try {
+                    ChiptuneAudio.playStalkerStare?.(0.38 + (1 - dist / 14) * 0.35);
+                  } catch {}
+                }
+              } else if (aux.perchTimer <= 0) {
+                if (Math.random() < 0.5) {
+                  st.phase = 'STALK';
+                  aux.hiddenTimer = 0;
+                } else {
+                  st.phase = 'DORMANT';
+                  aux.dormantTimer = 24 + Math.random() * 16;
+                }
+              }
+            } else if (st.phase === 'STALK') {
+              st.agitation = Math.max(0, st.agitation - dt * 0.05);
+              if (inFov) {
+                st.phase = 'FROZEN';
+                st.stareTimer = 0;
                 aux.hiddenTimer = 0;
-                try {
-                  ChiptuneAudio.playStalkerStare?.(1.0);
-                } catch {}
-              } else if (st.stareTimer > 0.65) {
+                st.agitation = Math.min(1, st.agitation + 0.14);
+                if (aux.stareSfxCooldown <= 0 && dist < 14) {
+                  aux.stareSfxCooldown = 5.5;
+                  try {
+                    ChiptuneAudio.playStalkerStare?.(0.4 + (1 - dist / 14) * 0.35);
+                  } catch {}
+                }
+              } else {
+                aux.hiddenTimer += dt;
+                if (aux.humCooldown <= 0 && dist < 17) {
+                  aux.humCooldown = 9 + Math.random() * 5;
+                  const pan = Math.max(-0.88, Math.min(0.88, (toStX * rightX + toStY * rightY) / dist));
+                  const prox = Math.max(0.1, 1 - dist / 18);
+                  try {
+                    ChiptuneAudio.playSurveyorHum?.(pan, prox * 0.6);
+                  } catch {}
+                }
+                if (aux.hiddenTimer > 35) {
+                  st.phase = 'DORMANT';
+                  aux.dormantTimer = 30 + Math.random() * 18;
+                }
+              }
+            } else if (st.phase === 'FROZEN') {
+              if (inFov) {
+                st.stareTimer += dt;
+                if (dist < 5.2) {
+                  st.agitation = Math.min(1, st.agitation + dt * 0.36);
+                } else if (dist < 9.5) {
+                  st.agitation = Math.min(1, st.agitation + dt * 0.16);
+                }
+
+                if (
+                  (dist < 5.2 && st.agitation >= 0.85) ||
+                  (st.stareTimer >= 2.6 && dist < 9.5) ||
+                  st.agitation >= 0.88
+                ) {
+                  st.phase = 'CHASE';
+                  aux.hiddenTimer = 0;
+                  try {
+                    ChiptuneAudio.playStalkerStare?.(0.95);
+                  } catch {}
+                } else if (st.stareTimer >= 0.85) {
+                  st.phase = 'RETREAT';
+                  aux.hiddenTimer = 0;
+                  aux.corneredTimer = 0;
+                }
+              } else {
                 st.phase = 'RETREAT';
                 aux.hiddenTimer = 0;
+                aux.corneredTimer = 0;
               }
-            } else {
-              st.phase = 'RETREAT';
-              aux.hiddenTimer = 0;
+            } else if (st.phase === 'RETREAT') {
+              if (!inFov) {
+                aux.hiddenTimer += dt;
+                aux.corneredTimer = Math.max(0, aux.corneredTimer - dt);
+                if (aux.hiddenTimer > 1.8 || dist > 19.5) {
+                  st.phase = 'DORMANT';
+                  aux.dormantTimer = 38 + Math.random() * 28;
+                  aux.orbitDir = Math.random() < 0.5 ? -1 : 1;
+                }
+              } else {
+                aux.hiddenTimer = 0;
+              }
+            } else if (st.phase === 'CHASE') {
+              if (!inFov) {
+                aux.hiddenTimer += dt;
+                if (aux.hiddenTimer > 2.8 || dist > 12.0) {
+                  st.phase = 'DORMANT';
+                  st.agitation = 0.2;
+                  aux.dormantTimer = 45 + Math.random() * 25;
+                }
+              } else {
+                aux.hiddenTimer = 0;
+              }
             }
-          } else if (st.phase === 'RETREAT') {
-            if (!inFov) {
-              aux.hiddenTimer += dt;
-              if (aux.hiddenTimer > 1.25 || dist > 16) {
-                st.phase = 'STALK';
-                aux.orbitDir = Math.random() < 0.5 ? -1 : 1;
-              }
-            } else {
-              aux.hiddenTimer = 0;
-              if (dist < 4.5) {
-                st.phase = 'CHASE';
-                st.agitation = 1;
-              }
-            }
-          } else if (st.phase === 'CHASE') {
-            if (!inFov && dist > 6.5) {
-              aux.hiddenTimer += dt;
-              if (aux.hiddenTimer > 3.6) {
-                st.phase = 'STALK';
-                st.agitation = 0.35;
-              }
-            } else {
-              aux.hiddenTimer = 0;
-            }
-          }
 
-          // Movement steering
-          let moveX = 0;
-          let moveY = 0;
-          let speed = 0;
-          const nx = toStX / dist;
-          const ny = toStY / dist;
-
-          if (st.phase === 'STALK') {
-            // Orbit toward player's flank/blind spot while holding 9..13.5 tiles distance
-            const desiredDist = 11.2 - depth * 0.9;
-            const radial = dist > desiredDist + 1.4 ? -0.65 : dist < desiredDist - 1.4 ? 0.55 : 0;
+            // Movement steering for visible Surveyor phases
+            let moveX = 0;
+            let moveY = 0;
+            let speed = 0;
+            const nx = toStX / dist;
+            const ny = toStY / dist;
             const tangX = -ny * aux.orbitDir;
             const tangY = nx * aux.orbitDir;
-            moveX = nx * radial + tangX;
-            moveY = ny * radial + tangY;
-            speed = 1.35 + depth * 0.24;
-          } else if (st.phase === 'RETREAT') {
-            // Slip sideways & back behind nearest monolith edge
-            const tangX = -ny * aux.orbitDir;
-            const tangY = nx * aux.orbitDir;
-            moveX = nx * 0.72 + tangX * 0.85;
-            moveY = ny * 0.72 + tangY * 0.85;
-            speed = 3.35;
-          } else if (st.phase === 'CHASE') {
-            // Close distance (faster than walk 2.95, slower than sprint 4.25)
-            moveX = -nx;
-            moveY = -ny;
-            speed = 3.72 + depth * 0.14;
-          }
 
-          const mLen = Math.hypot(moveX, moveY);
-          if (speed > 0 && mLen > 0.01) {
-            const vx = (moveX / mLen) * speed * dt;
-            const vy = (moveY / mLen) * speed * dt;
-            let movedSt = 0;
-            if (isOpenCell(st.x + vx, st.y)) {
-              st.x = wrapCoord(st.x + vx, mapW);
-              movedSt += Math.abs(vx);
+            if (st.phase === 'PERCH') {
+              moveX = tangX;
+              moveY = tangY;
+              speed = 0.28;
+            } else if (st.phase === 'STALK') {
+              const desiredDist = 16.0 - Math.min(1.5, depth * 0.45);
+              const radial = dist > desiredDist + 1.5 ? -0.65 : dist < desiredDist - 1.5 ? 0.55 : 0;
+              moveX = nx * radial + tangX;
+              moveY = ny * radial + tangY;
+              speed = 0.85 + depth * 0.08;
+            } else if (st.phase === 'RETREAT') {
+              moveX = nx * 0.72 + tangX * 0.85;
+              moveY = ny * 0.72 + tangY * 0.85;
+              speed = 2.95;
+            } else if (st.phase === 'CHASE') {
+              moveX = -nx;
+              moveY = -ny;
+              speed = 3.45;
             }
-            if (isOpenCell(st.x, st.y + vy)) {
-              st.y = wrapCoord(st.y + vy, mapH);
-              movedSt += Math.abs(vy);
-            }
-            // If stuck on a pier corner while chasing/stalking, flip orbit direction
-            if (movedSt < speed * dt * 0.15) {
-              aux.orbitDir *= -1;
-            } else if (dist < 15.5) {
-              aux.stepAccum += movedSt;
-              const stepSpan = st.phase === 'CHASE' ? 1.05 : 1.55;
-              if (aux.stepAccum >= stepSpan) {
-                aux.stepAccum = 0;
-                const pan = Math.max(-0.92, Math.min(0.92, (toStX * rightX + toStY * rightY) / dist));
-                const prox = Math.max(0.15, 1 - dist / 16);
-                try {
-                  ChiptuneAudio.playStalkerStep?.(pan, prox);
-                } catch {}
+
+            const mLen = Math.hypot(moveX, moveY);
+            if (speed > 0 && mLen > 0.01) {
+              const vx = (moveX / mLen) * speed * dt;
+              const vy = (moveY / mLen) * speed * dt;
+              let movedSt = 0;
+              if (isWalkableCell(st.x + vx, st.y)) {
+                st.x = wrapCoord(st.x + vx, mapW);
+                movedSt += Math.abs(vx);
+              }
+              if (isWalkableCell(st.x, st.y + vy)) {
+                st.y = wrapCoord(st.y + vy, mapH);
+                movedSt += Math.abs(vy);
+              }
+
+              if (st.phase === 'RETREAT') {
+                if (inFov && dist < 4.5 && movedSt < speed * dt * 0.15) {
+                  aux.corneredTimer += dt;
+                  if (aux.corneredTimer > 1.1) {
+                    st.phase = 'CHASE';
+                    st.agitation = 1.0;
+                    aux.hiddenTimer = 0;
+                    try {
+                      ChiptuneAudio.playStalkerStare?.(1.0);
+                    } catch {}
+                  }
+                } else {
+                  aux.corneredTimer = Math.max(0, aux.corneredTimer - dt);
+                }
+              }
+
+              if (movedSt < speed * dt * 0.15) {
+                aux.orbitDir *= -1;
+              } else if (dist < 15.5 && st.phase !== 'PERCH') {
+                aux.stepAccum += movedSt;
+                const stepSpan = st.phase === 'CHASE' ? 1.15 : 1.75;
+                if (aux.stepAccum >= stepSpan) {
+                  aux.stepAccum = 0;
+                  const pan = Math.max(-0.92, Math.min(0.92, (toStX * rightX + toStY * rightY) / dist));
+                  const prox = Math.max(0.12, 1 - dist / 16);
+                  try {
+                    ChiptuneAudio.playStalkerStep?.(pan, prox);
+                  } catch {}
+                }
               }
             }
-          }
 
-          // Catch -> Non-lethal blackout & toroidal relocation
-          if (dist < 0.95 && st.blackoutAlpha < 0.1) {
-            st.blackoutAlpha = 1.0;
-            st.phase = 'STALK';
-            st.agitation = 0.2;
-            st.stareTimer = 0;
-            aux.catchCount += 1;
+            // Catch -> Non-lethal blackout & safe-tile relocation (long cooldown prevents chain-catches)
+            if (st.phase !== 'DORMANT' && dist < 0.92 && st.blackoutAlpha < 0.1) {
+              st.blackoutAlpha = 1.0;
+              st.phase = 'DORMANT';
+              st.agitation = 0;
+              st.stareTimer = 0;
+              aux.dormantTimer = 75 + Math.random() * 25;
+              aux.corneredTimer = 0;
+              aux.catchCount += 1;
 
-            // Find an open tile across the expanse away from current spot
-            let destX = wrapCoord(cam.x + 15, mapW);
-            let destY = wrapCoord(cam.y + 13, mapH);
-            for (let tries = 0; tries < 24; tries++) {
-              const cx = Math.floor(Math.random() * mapW) + 0.5;
-              const cy = Math.floor(Math.random() * mapH) + 0.5;
-              const cd = Math.hypot(wrapDelta(cx - cam.x, mapW), wrapDelta(cy - cam.y, mapH));
-              if (cd > 9 && isOpenCell(cx, cy)) {
+              let destX = sim.lastSafeX;
+              let destY = sim.lastSafeY;
+              for (let tries = 0; tries < 40; tries++) {
+                const cx = Math.floor(Math.random() * mapW) + 0.5;
+                const cy = Math.floor(Math.random() * mapH) + 0.5;
+                const cd = Math.hypot(wrapDelta(cx - cam.x, mapW), wrapDelta(cy - cam.y, mapH));
+                if (cd <= 8) continue;
+                const cGx = Math.floor(cx);
+                const cGy = Math.floor(cy);
+                const fH = activeGeo.floorH ? activeGeo.floorH[cGy]?.[cGx] ?? 0 : 0;
+                if (fH <= -5.5) continue;
+                if (isCircleBlockedOnGeo(activeGeo, cx, cy, fH + 0.5)) continue;
                 destX = cx;
                 destY = cy;
                 break;
               }
+
+              const dGx = ((Math.floor(destX) % mapW) + mapW) % mapW;
+              const dGy = ((Math.floor(destY) % mapH) + mapH) % mapH;
+              const destH = activeGeo.floorH ? activeGeo.floorH[dGy]?.[dGx] ?? 0 : 0;
+
+              cam.x = destX;
+              cam.y = destY;
+              cam.eyeZ = destH + 0.5;
+              cam.angle += Math.PI * (0.75 + Math.random() * 0.5);
+              sim.velZ = 0;
+              sim.lastSafeX = destX;
+              sim.lastSafeY = destY;
+              sim.lastSafeZ = destH + 0.5;
+              sim.portalLatchBox = null;
+
+              try {
+                ChiptuneAudio.playStalkerStare?.(1.1);
+                ChiptuneAudio.playStructuralShift?.(0, 1.0);
+              } catch {}
+
+              const catchLines = [
+                'OPTICAL INTERFERENCE // POSITION RE-INDEXED',
+                'SIGNAL DROPOUT // ORIENTATION FAULT',
+                'SURVEYOR CONTACT // TELEMETRY RESET',
+              ];
+              showWhisper(catchLines[(aux.catchCount - 1) % catchLines.length], 4800, 'CRITICAL');
             }
-            cam.x = destX;
-            cam.y = destY;
-            cam.angle += Math.PI * (0.75 + Math.random() * 0.5);
-
-            // Respawn stalker back out in the mid-fog
-            st.x = wrapCoord(destX + 12, mapW);
-            st.y = wrapCoord(destY - 11, mapH);
-            if (!isOpenCell(st.x, st.y)) {
-              st.x = wrapCoord(destX - 11, mapW);
-              st.y = wrapCoord(destY + 12, mapH);
-            }
-
-            try {
-              ChiptuneAudio.playStalkerStare?.(1.25);
-              ChiptuneAudio.playStructuralShift?.(0, 1.15);
-            } catch {}
-
-            const catchLines = [
-              'Your lamp flickers back on. You are not where you were standing.',
-              'Something dragged you past three piers while the light was out.',
-              'Do not stare at what lives below the table.',
-            ];
-            showWhisper(catchLines[(aux.catchCount - 1) % catchLines.length], 5200);
           }
         }
 
         // Check stepping onto Exit threshold portal / service bulkhead
-        let exDx = cam.x - (layout.exit.x + 0.5);
-        let exDy = cam.y - (layout.exit.y + 0.5);
-        if (layout.wrapAround) {
-          const mw = grid[0].length;
-          const mh = grid.length;
-          if (exDx > mw * 0.5) exDx -= mw;
-          else if (exDx < -mw * 0.5) exDx += mw;
-          if (exDy > mh * 0.5) exDy -= mh;
-          else if (exDy < -mh * 0.5) exDy += mh;
-        }
-        const exDist = Math.hypot(exDx, exDy);
-        if (exDist < 0.55) {
-          triggerBulkheadOrExit();
+        const hasValidExit = activeGeo.exit.x >= 0 && activeGeo.exit.y >= 0;
+        let exDist = Infinity;
+        if (hasValidExit) {
+          let exDx = cam.x - (activeGeo.exit.x + 0.5);
+          let exDy = cam.y - (activeGeo.exit.y + 0.5);
+          if (layout.wrapAround) {
+            const mw = activeGeo.grid[0].length;
+            const mh = activeGeo.grid.length;
+            exDx = wrapDelta(exDx, mw);
+            exDy = wrapDelta(exDy, mh);
+          }
+          exDist = Math.hypot(exDx, exDy);
+          if (!layout.megastructure && exDist < 0.55) {
+            triggerBulkheadOrExit();
+          }
         }
 
-        // Invisible one-shot floor message triggers (fire once, then deactivate)
-        for (const ins of layout.inscriptions) {
-          const lk = `${ins.x},${ins.y}`;
+        // Invisible one-shot floor message triggers (fire once per layer coordinate, then deactivate)
+        for (const ins of activeGeo.inscriptions) {
+          const lk = `${activeGeo.layerId}:${ins.x},${ins.y}`;
           if (triggeredLoreRef.current.has(lk)) continue;
           let dx = cam.x - (ins.x + 0.5);
           let dy = cam.y - (ins.y + 0.5);
           if (layout.wrapAround) {
-            const mw = grid[0].length;
-            const mh = grid.length;
-            if (dx > mw * 0.5) dx -= mw;
-            else if (dx < -mw * 0.5) dx += mw;
-            if (dy > mh * 0.5) dy -= mh;
-            else if (dy < -mh * 0.5) dy += mh;
+            const mw = activeGeo.grid[0].length;
+            const mh = activeGeo.grid.length;
+            dx = wrapDelta(dx, mw);
+            dy = wrapDelta(dy, mh);
           }
           if (dx * dx + dy * dy < 0.65 * 0.65) {
             triggeredLoreRef.current.add(lk);
             sim.lastFloorLoreKey = lk;
-            showWhisper(ins.text, 6000);
+            if (ins.gaslightCompassKick) {
+              sim.compassBias += ins.gaslightCompassKick;
+            }
+            if (ins.gaslightElevOverride) {
+              sim.elevOverrideText = ins.gaslightElevOverride;
+              sim.elevOverrideUntil = now + 8500;
+            }
+            showWhisper(ins.text, 5600, ins.kind || 'DEFAULT');
             break;
           }
         }
 
-        // Compute best nearby interactable target (within ~1.35 tiles & facing forward)
+        // Compute best nearby interactable target
         let bestTarget: InteractTarget | null = null;
         let bestScore = Infinity;
 
-        for (const ent of entitiesRef.current) {
-          const dx = ent.x + 0.5 - cam.x;
-          const dy = ent.y + 0.5 - cam.y;
-          const dist = Math.hypot(dx, dy);
-          if (dist < 1.38) {
-            const dot = (dx * dirX + dy * dirY) / Math.max(0.01, dist);
-            if (dot > 0.35 && dist < bestScore) {
-              bestScore = dist;
-              bestTarget = {
-                kind: 'ENTITY',
-                id: ent.id,
-                title: getCardDisplayName(ent.card.name),
-                subtitle: `${ent.featured ? 'Threshold Guardian · ' : ''}${getCardTribeLabel(ent.card)} · ${ent.card.attack} ATK / ${ent.card.health} HP`,
-                verb: 'Offer Vessel Swap',
-                featured: ent.featured,
-                entity: ent,
-              };
+        if (layout.megastructure) {
+          const mw = activeGeo.grid[0].length;
+          const mh = activeGeo.grid.length;
+
+          for (const term of activeGeo.terminals) {
+            const dx = wrapDelta(term.x + 0.5 - cam.x, mw);
+            const dy = wrapDelta(term.y + 0.5 - cam.y, mh);
+            const dist = Math.hypot(dx, dy);
+            if (dist < 1.65) {
+              const dot = (dx * dirX + dy * dirY) / Math.max(0.01, dist);
+              if (dot > 0.35 && dist < bestScore) {
+                bestScore = dist;
+                bestTarget = {
+                  kind: 'TERMINAL',
+                  id: term.id,
+                  title: term.label,
+                  subtitle: 'WALL CONSOLE // CRT',
+                  verb: 'ACCESS LOG',
+                  terminal: term,
+                };
+              }
             }
           }
-        }
 
-        for (const sh of layout.shrines || []) {
-          if (usedShrinesRef.current.has(sh.id)) continue;
-          const dx = sh.x + 0.5 - cam.x;
-          const dy = sh.y + 0.5 - cam.y;
-          const dist = Math.hypot(dx, dy);
-          if (dist < 1.38) {
-            const dot = (dx * dirX + dy * dirY) / Math.max(0.01, dist);
-            if (dot > 0.3 && dist < bestScore) {
-              bestScore = dist;
-              const isWayfinder = sh.kind === 'WAYFINDER_BRAZIER';
-              bestTarget = {
-                kind: 'SHRINE',
-                id: sh.id,
-                title: isWayfinder ? 'Wayfinder Brazier' : 'Altar of Marrow & Sigils',
-                subtitle: isWayfinder ? 'Cartography Brazier' : 'Subterranean Bone Altar',
-                verb: isWayfinder ? 'Ignite Brazier' : 'Commune at Altar',
-                shrine: sh,
-              };
+          if (hasValidExit) {
+            let bx = activeGeo.exit.x;
+            let by = activeGeo.exit.y;
+            const dirs: Array<[number, number]> = [
+              [0, -1],
+              [1, 0],
+              [0, 1],
+              [-1, 0],
+            ];
+            for (const [ox, oy] of dirs) {
+              const nx = (((activeGeo.exit.x + ox) % mw) + mw) % mw;
+              const ny = (((activeGeo.exit.y + oy) % mh) + mh) % mh;
+              if (activeGeo.grid[ny]?.[nx] === 4) {
+                bx = nx;
+                by = ny;
+                break;
+              }
+            }
+
+            const exitFloorH = activeGeo.floorH ? activeGeo.floorH[activeGeo.exit.y]?.[activeGeo.exit.x] ?? 0 : 0;
+            const footZ = (cam.eyeZ ?? 0.5) - 0.5;
+            if (Math.abs(footZ - exitFloorH) < 0.8) {
+              const bDx = wrapDelta(bx + 0.5 - cam.x, mw);
+              const bDy = wrapDelta(by + 0.5 - cam.y, mh);
+              const bDist = Math.hypot(bDx, bDy);
+              if (bDist < 1.75) {
+                const dot = (bDx * dirX + bDy * dirY) / Math.max(0.01, bDist);
+                if (dot > 0.35 && bDist < bestScore) {
+                  bestScore = bDist;
+                  bestTarget = {
+                    kind: 'EXIT',
+                    id: 'exit-portal',
+                    title: activeGeo.exit.label,
+                    subtitle: (layout.megaDepth ?? 0) >= 3 ? 'CONTAINMENT SEAL' : 'SERVICE BULKHEAD',
+                    verb: 'DISENGAGE LATCH',
+                  };
+                }
+              }
             }
           }
-        }
+        } else {
+          for (const ent of entitiesRef.current) {
+            const dx = ent.x + 0.5 - cam.x;
+            const dy = ent.y + 0.5 - cam.y;
+            const dist = Math.hypot(dx, dy);
+            if (dist < 1.38) {
+              const dot = (dx * dirX + dy * dirY) / Math.max(0.01, dist);
+              if (dot > 0.35 && dist < bestScore) {
+                bestScore = dist;
+                bestTarget = {
+                  kind: 'ENTITY',
+                  id: ent.id,
+                  title: getCardDisplayName(ent.card.name),
+                  subtitle: `${ent.featured ? 'Threshold Guardian · ' : ''}${getCardTribeLabel(ent.card)} · ${ent.card.attack} ATK / ${ent.card.health} HP`,
+                  verb: 'Offer Vessel Swap',
+                  featured: ent.featured,
+                  entity: ent,
+                };
+              }
+            }
+          }
 
-        if (exDist < 1.48) {
-          const dx = layout.exit.x + 0.5 - cam.x;
-          const dy = layout.exit.y + 0.5 - cam.y;
-          const dot = (dx * dirX + dy * dirY) / Math.max(0.01, exDist);
-          if (dot > 0.28 && exDist < bestScore) {
-            bestScore = exDist;
-            bestTarget = {
-              kind: 'EXIT',
-              id: 'exit-portal',
-              title: layout.exit.label,
-              subtitle: layout.megastructure
-                ? (layout.megaDepth ?? 0) >= 2
-                  ? 'Containment Seal'
-                  : 'Service Bulkhead'
-                : 'Threshold Archway',
-              verb: layout.megastructure ? 'Open Bulkhead' : 'Step Through',
-            };
+          for (const sh of layout.shrines || []) {
+            if (usedShrinesRef.current.has(sh.id)) continue;
+            const dx = sh.x + 0.5 - cam.x;
+            const dy = sh.y + 0.5 - cam.y;
+            const dist = Math.hypot(dx, dy);
+            if (dist < 1.38) {
+              const dot = (dx * dirX + dy * dirY) / Math.max(0.01, dist);
+              if (dot > 0.3 && dist < bestScore) {
+                bestScore = dist;
+                const isWayfinder = sh.kind === 'WAYFINDER_BRAZIER';
+                bestTarget = {
+                  kind: 'SHRINE',
+                  id: sh.id,
+                  title: isWayfinder ? 'Wayfinder Brazier' : 'Altar of Marrow & Sigils',
+                  subtitle: isWayfinder ? 'Cartography Brazier' : 'Subterranean Bone Altar',
+                  verb: isWayfinder ? 'Ignite Brazier' : 'Commune at Altar',
+                  shrine: sh,
+                };
+              }
+            }
+          }
+
+          if (exDist < 1.48) {
+            const dx = layout.exit.x + 0.5 - cam.x;
+            const dy = layout.exit.y + 0.5 - cam.y;
+            const dot = (dx * dirX + dy * dirY) / Math.max(0.01, exDist);
+            if (dot > 0.28 && exDist < bestScore) {
+              bestScore = exDist;
+              bestTarget = {
+                kind: 'EXIT',
+                id: 'exit-portal',
+                title: layout.exit.label,
+                subtitle: 'Threshold Archway',
+                verb: 'Step Through',
+              };
+            }
           }
         }
 
@@ -1803,6 +2389,25 @@ export default function FirstPersonTestScreen({
           if (!rendererStateRef.current) {
             rendererStateRef.current = createFpsRendererState();
           }
+          const renderLayout = layout.megastructure
+            ? {
+                ...layout,
+                megaLayerId: activeGeo.layerId,
+                grid: activeGeo.grid,
+                floorH: activeGeo.floorH,
+                ceilH: activeGeo.ceilH,
+                ceilTopH: activeGeo.ceilTopH,
+                wallH: activeGeo.wallH,
+                scenery: activeGeo.scenery,
+                terminals: activeGeo.terminals,
+                inscriptions: activeGeo.inscriptions,
+                exit: activeGeo.exit,
+              }
+            : layout;
+          const renderTheme =
+            layout.megastructure && activeGeo.wallHeightScaleOverride !== undefined
+              ? { ...theme, wallHeightScale: activeGeo.wallHeightScaleOverride }
+              : theme;
           renderDungeonFrame({
             ctx,
             state: rendererStateRef.current,
@@ -1810,12 +2415,12 @@ export default function FirstPersonTestScreen({
             cam,
             pos: { x: Math.floor(cam.x), y: Math.floor(cam.y) },
             dirAngle: cam.angle,
-            grid,
-            layout,
-            theme,
+            grid: layout.megastructure ? activeGeo.grid : grid,
+            layout: renderLayout,
+            theme: renderTheme,
             entities: entitiesRef.current,
             usedShrineIds: usedShrinesRef.current,
-            solidScenery,
+            solidScenery: layout.megastructure ? activeGeo.solidScenery : solidScenery,
             spriteCache: spriteCacheRef.current,
             liteMode,
             stalker: layout.megastructure ? stalkerRef.current : null,
@@ -1827,7 +2432,7 @@ export default function FirstPersonTestScreen({
       if (compassTrackRef.current) {
         // North = -PI/2 -> deg 0 (drifts erratically in the unmapped Megastructure)
         const drift = layout.megastructure
-          ? Math.sin(now * 0.00042) * 1.15 + Math.sin(now * 0.0019) * 0.16
+          ? Math.sin(now * 0.00042) * 1.15 + Math.sin(now * 0.0019) * 0.16 + sim.compassBias
           : 0;
         const degAngle = ((cam.angle + Math.PI * 0.5 + drift) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
         const shiftPx = degAngle * COMPASS_PX_PER_RAD;
@@ -1846,6 +2451,36 @@ export default function FirstPersonTestScreen({
           compassBeaconRef.current.style.transform = `translate3d(${clampedOffset}px, 0, 0)`;
         } else {
           compassBeaconRef.current.style.opacity = '0';
+        }
+      }
+
+      // Throttled direct-DOM facility elevation telemetry update
+      if (layout.megastructure && elevReadoutRef.current && now - sim.lastHudUpdate >= 150) {
+        sim.lastHudUpdate = now;
+        if (now >= sim.nextGlitchAt && sim.elevOverrideUntil < now) {
+          sim.elevOverrideUntil = now + 3200;
+          sim.nextGlitchAt = now + 32000 + Math.random() * 26000;
+          const glitches = [
+            'ELEV +04.2M // OVERFLOW',
+            'LAYER DRIFT // RE-INDEX',
+            'DEPTH 00 // CALIBRATING',
+            'DATUM ERROR // [---]',
+          ];
+          sim.elevOverrideText = glitches[Math.floor(Math.random() * glitches.length)];
+        }
+        if (sim.elevOverrideUntil > now && sim.elevOverrideText) {
+          elevReadoutRef.current.textContent = sim.elevOverrideText;
+        } else if (activeGeo.elevLabelOverride) {
+          elevReadoutRef.current.textContent = activeGeo.elevLabelOverride;
+        } else {
+          const depth = layout.megaDepth ?? 0;
+          const mw = activeGeo.grid[0].length;
+          const mh = activeGeo.grid.length;
+          const curGx = ((Math.floor(cam.x) % mw) + mw) % mw;
+          const curGy = ((Math.floor(cam.y) % mh) + mh) % mh;
+          const gH = activeGeo.floorH ? activeGeo.floorH[curGy]?.[curGx] ?? 0 : 0;
+          const relElev = (-1 - depth + gH * 0.35).toFixed(1);
+          elevReadoutRef.current.textContent = `ELEV ${relElev}M // LAYER ${activeGeo.layerId}`;
         }
       }
 
@@ -2010,13 +2645,23 @@ export default function FirstPersonTestScreen({
         ? interactTarget.shrine.kind === 'WAYFINDER_BRAZIER'
           ? '#38bdf8'
           : '#fbbf24'
-        : interactTarget?.kind === 'EXIT'
-          ? theme.portalStroke
-          : theme.trimHex;
+        : interactTarget?.kind === 'TERMINAL'
+          ? '#6cb896'
+          : interactTarget?.kind === 'EXIT'
+            ? layout.megastructure
+              ? '#e2e8f0'
+              : theme.portalStroke
+            : theme.trimHex;
+
+  const isMega = Boolean(layout.megastructure);
 
   return (
     <div
-      className="relative w-full h-full select-none overflow-hidden text-[#e7decb]"
+      className={
+        isMega
+          ? 'relative w-full h-full select-none overflow-hidden text-[#cbd5e1] font-mono'
+          : 'relative w-full h-full select-none overflow-hidden text-[#e7decb]'
+      }
       style={{ backgroundColor: theme.voidColor }}
       onPointerDown={handleViewportPointerDown}
       onPointerMove={handleViewportPointerMove}
@@ -2036,297 +2681,623 @@ export default function FirstPersonTestScreen({
         className="absolute inset-0 w-full h-full block cursor-crosshair [image-rendering:pixelated]"
       />
 
-      {/* Top-Left: Diegetic Location Plaque (Zero Debug Coordinates / Prototype Clutter) */}
-      <div
-        className="absolute top-3.5 left-4 z-20 pointer-events-none max-w-[330px]"
-        onPointerDown={(e) => e.stopPropagation()}
-      >
+      {/* Top-Left: Facility Telemetry Plaque vs Diegetic Location Plaque */}
+      {isMega ? (
         <div
-          className="px-3.5 py-2 bg-[#090708]/78 backdrop-blur-[2px] border-l-2 shadow-[0_6px_22px_rgba(0,0,0,0.85)]"
-          style={{ borderLeftColor: theme.trimHex }}
+          className="absolute top-3.5 left-4 z-20 pointer-events-none max-w-[340px]"
+          onPointerDown={(e) => e.stopPropagation()}
         >
-          <div
-            className="text-[9px] uppercase tracking-[0.26em] font-semibold"
-            style={{ color: theme.accentHex }}
-          >
-            {layout.megastructure ? `ELEVATION -0${(layout.megaDepth ?? 0) + 1} · UNMAPPED` : theme.label}
-          </div>
-          <h2 className="font-['Cinzel',_serif] text-[13.5px] font-black uppercase tracking-[0.18em] text-[#f5ead4] leading-tight mt-0.5">
-            {layout.title}
-          </h2>
-          {layout.subtitle && (
-            <div className="text-[10.5px] italic text-[#b6a792] tracking-wide mt-0.5">
-              {layout.subtitle}
+          <div className="px-3 py-2 bg-[#0a0e13]/90 border border-[#334155] border-l-2 border-l-[#dc2626] font-mono">
+            <div
+              ref={elevReadoutRef}
+              className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#94a3b8]"
+            >
+              {`ELEV -0${(layout.megaDepth ?? 0) + 1}.0M // LAYER ${layout.megaLayerId || '00-A'}`}
             </div>
-          )}
-        </div>
-
-        {mode === 'SANDBOX' && !layout.megastructure && (
-          <div className="mt-2 flex items-center gap-1.5 pointer-events-auto">
-            <button
-              type="button"
-              onClick={reseedEntities}
-              className="px-2.5 py-1 bg-[#110d0e]/88 hover:bg-[#1e1618] border border-[#6e5a44]/75 hover:border-[#e2be7d] text-[9.5px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.14em] text-[#e2cba6] transition-colors cursor-pointer"
-            >
-              Reseed Vessels [R]
-            </button>
-            <button
-              type="button"
-              onClick={triggerSafeExit}
-              className="px-2.5 py-1 bg-[#110d0e]/88 hover:bg-[#241316] border border-[#5c484b]/75 hover:border-stone-300 text-[9.5px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.14em] text-stone-300 transition-colors cursor-pointer"
-            >
-              Return
-            </button>
-          </div>
-        )}
-      </div>
-
-      {/* Top-Center: Brass & Obsidian 60 FPS Sliding Compass */}
-      <div className="absolute top-3.5 left-1/2 -translate-x-1/2 z-20 pointer-events-none">
-        <div
-          className="relative w-64 sm:w-80 h-8 overflow-hidden bg-[#0a0809]/82 border border-[#5e4c36]/80 shadow-[0_6px_20px_rgba(0,0,0,0.88)]"
-          style={{
-            maskImage: 'linear-gradient(90deg, transparent 0%, black 16%, black 84%, transparent 100%)',
-            WebkitMaskImage: 'linear-gradient(90deg, transparent 0%, black 16%, black 84%, transparent 100%)',
-          }}
-        >
-          {/* Fixed center brass lubber notch */}
-          <div
-            className="absolute top-0 left-1/2 -translate-x-1/2 w-[2px] h-2.5 z-20"
-            style={{ backgroundColor: theme.trimHex }}
-          />
-          <div
-            className="absolute bottom-0 left-1/2 -translate-x-1/2 w-1.5 h-1.5 rotate-45 z-20"
-            style={{ backgroundColor: theme.trimHex }}
-          />
-
-          {/* Sliding Exit Beacon Diamond (when Wayfinder lit or close to Exit) */}
-          <div
-            ref={compassBeaconRef}
-            className="absolute top-[10px] left-1/2 -ml-1.5 w-3 h-3 rotate-45 border z-10 transition-opacity duration-300"
-            style={{
-              opacity: 0,
-              backgroundColor: theme.portalStroke,
-              borderColor: '#ffffff',
-              boxShadow: `0 0 8px rgba(${theme.portalGlowRgb}, 0.9)`,
-            }}
-          />
-
-          {/* Seamless 3-cycle compass tape centered inside 320px track */}
-          <div
-            ref={compassTrackRef}
-            className="absolute top-0 left-1/2 h-full flex items-center will-change-transform"
-          >
-            {[0, 1, 2].map((cycle) =>
-              COMPASS_LABELS.map((tick) => {
-                const offsetPx = cycle * COMPASS_CYCLE_PX + (tick.deg / 360) * COMPASS_CYCLE_PX;
-                return (
-                  <div
-                    key={`${cycle}-${tick.label}`}
-                    className="absolute top-0 bottom-0 -translate-x-1/2 flex flex-col items-center justify-center"
-                    style={{ left: `${offsetPx}px` }}
-                  >
-                    <span
-                      className={
-                        tick.major
-                          ? "font-['Cinzel',_serif] text-[11px] font-black tracking-[0.12em] leading-none"
-                          : "font-['Cinzel',_serif] text-[9px] font-semibold tracking-[0.08em] text-[#8d8170] leading-none"
-                      }
-                      style={
-                        tick.major
-                          ? { color: tick.label === 'N' ? '#fbbf24' : '#eadbc2' }
-                          : undefined
-                      }
-                    >
-                      {tick.label}
-                    </span>
-                    <div className="w-px h-1.5 bg-[#6c5b48]/70 mt-1" />
-                  </div>
-                );
-              })
+            <h2 className="text-[12px] font-bold uppercase tracking-[0.16em] text-[#cbd5e1] leading-tight mt-0.5">
+              {layout.title}
+            </h2>
+            {layout.subtitle && (
+              <div className="text-[9.5px] uppercase tracking-[0.14em] text-[#64748b] mt-0.5">
+                {layout.subtitle}
+              </div>
             )}
           </div>
         </div>
-      </div>
-
-      {/* Top-Right: Diegetic Framed Automap Canvas (Click or Press M for Expanded Chart) */}
-      <div
-        className="absolute top-3.5 right-4 z-20 pointer-events-auto"
-        onPointerDown={(e) => e.stopPropagation()}
-      >
-        <button
-          type="button"
-          onClick={() => setMapExpanded((prev) => !prev)}
-          title="Expand Cartography Chart [M]"
-          className="group relative block p-1 bg-[#0b090a]/88 border border-[#6a563d]/85 hover:border-[#e2be7d] shadow-[0_8px_24px_rgba(0,0,0,0.92)] transition-colors cursor-pointer"
+      ) : (
+        <div
+          className="absolute top-3.5 left-4 z-20 pointer-events-none max-w-[330px]"
+          onPointerDown={(e) => e.stopPropagation()}
         >
-          <canvas
-            ref={minimapCanvasRef}
-            width={136}
-            height={136}
-            className="w-[116px] h-[116px] sm:w-[136px] sm:h-[136px] block"
-          />
-          <div className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 bg-[#0d0a09]/90 border border-[#5e4c36]/80 text-[8.5px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.14em] text-[#cbb899] group-hover:text-[#fde68a]">
-            Map [M]
-          </div>
-        </button>
-      </div>
-
-      {/* Center Occult Reticle */}
-      {!offeringEntity && !activeShrine && !mapExpanded && !isPaused && (
-        <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-10 pointer-events-none">
           <div
-            className="w-2.5 h-2.5 rotate-45 border transition-all duration-150"
-            style={{
-              borderColor: interactTarget ? interactAccent : 'rgba(229, 217, 195, 0.35)',
-              backgroundColor: interactTarget ? 'rgba(255, 248, 225, 0.24)' : 'transparent',
-              transform: interactTarget ? 'scale(1.3)' : 'scale(1)',
-              boxShadow: interactTarget ? `0 0 10px ${interactAccent}` : 'none',
-            }}
-          />
+            className="px-3.5 py-2 bg-[#090708]/78 backdrop-blur-[2px] border-l-2 shadow-[0_6px_22px_rgba(0,0,0,0.85)]"
+            style={{ borderLeftColor: theme.trimHex }}
+          >
+            <div
+              className="text-[9px] uppercase tracking-[0.26em] font-semibold"
+              style={{ color: theme.accentHex }}
+            >
+              {theme.label}
+            </div>
+            <h2 className="font-['Cinzel',_serif] text-[13.5px] font-black uppercase tracking-[0.18em] text-[#f5ead4] leading-tight mt-0.5">
+              {layout.title}
+            </h2>
+            {layout.subtitle && (
+              <div className="text-[10.5px] italic text-[#b6a792] tracking-wide mt-0.5">
+                {layout.subtitle}
+              </div>
+            )}
+          </div>
+
+          {mode === 'SANDBOX' && (
+            <div className="mt-2 flex items-center gap-1.5 pointer-events-auto">
+              <button
+                type="button"
+                onClick={reseedEntities}
+                className="px-2.5 py-1 bg-[#110d0e]/88 hover:bg-[#1e1618] border border-[#6e5a44]/75 hover:border-[#e2be7d] text-[9.5px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.14em] text-[#e2cba6] transition-colors cursor-pointer"
+              >
+                Reseed Vessels [R]
+              </button>
+              <button
+                type="button"
+                onClick={triggerSafeExit}
+                className="px-2.5 py-1 bg-[#110d0e]/88 hover:bg-[#241316] border border-[#5c484b]/75 hover:border-stone-300 text-[9.5px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.14em] text-stone-300 transition-colors cursor-pointer"
+              >
+                Return
+              </button>
+            </div>
+          )}
         </div>
       )}
 
-      {/* Bottom-Center: Floating Lore Whisper + Contextual Interaction Ribbon */}
+      {/* Top-Center: Cold Steel Facility Heading Strip vs Brass Sliding Compass */}
+      {isMega ? (
+        <div className="absolute top-3.5 left-1/2 -translate-x-1/2 z-20 pointer-events-none">
+          <div className="relative w-64 sm:w-80 h-7 overflow-hidden bg-[#0a0e13]/90 border border-[#334155] font-mono">
+            <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[1px] h-2 bg-[#dc2626] z-20" />
+            <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-[1px] h-1.5 bg-[#cbd5e1] z-20" />
+            <div ref={compassBeaconRef} className="hidden" />
+            <div
+              ref={compassTrackRef}
+              className="absolute top-0 left-1/2 h-full flex items-center will-change-transform"
+            >
+              {[0, 1, 2].map((cycle) =>
+                COMPASS_LABELS.map((tick) => {
+                  const offsetPx = cycle * COMPASS_CYCLE_PX + (tick.deg / 360) * COMPASS_CYCLE_PX;
+                  return (
+                    <div
+                      key={`${cycle}-${tick.label}`}
+                      className="absolute top-0 bottom-0 -translate-x-1/2 flex flex-col items-center justify-center"
+                      style={{ left: `${offsetPx}px` }}
+                    >
+                      <span
+                        className={
+                          tick.major
+                            ? 'text-[10px] font-bold tracking-[0.1em] leading-none'
+                            : 'text-[9px] font-medium tracking-[0.08em] text-[#64748b] leading-none'
+                        }
+                        style={
+                          tick.major
+                            ? { color: tick.label === 'N' ? '#dc2626' : '#cbd5e1' }
+                            : undefined
+                        }
+                      >
+                        {tick.label}
+                      </span>
+                      <div className="w-px h-1.5 bg-[#334155] mt-0.5" />
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="absolute top-3.5 left-1/2 -translate-x-1/2 z-20 pointer-events-none">
+          <div
+            className="relative w-64 sm:w-80 h-8 overflow-hidden bg-[#0a0809]/82 border border-[#5e4c36]/80 shadow-[0_6px_20px_rgba(0,0,0,0.88)]"
+            style={{
+              maskImage: 'linear-gradient(90deg, transparent 0%, black 16%, black 84%, transparent 100%)',
+              WebkitMaskImage: 'linear-gradient(90deg, transparent 0%, black 16%, black 84%, transparent 100%)',
+            }}
+          >
+            {/* Fixed center brass lubber notch */}
+            <div
+              className="absolute top-0 left-1/2 -translate-x-1/2 w-[2px] h-2.5 z-20"
+              style={{ backgroundColor: theme.trimHex }}
+            />
+            <div
+              className="absolute bottom-0 left-1/2 -translate-x-1/2 w-1.5 h-1.5 rotate-45 z-20"
+              style={{ backgroundColor: theme.trimHex }}
+            />
+
+            {/* Sliding Exit Beacon Diamond (when Wayfinder lit or close to Exit) */}
+            <div
+              ref={compassBeaconRef}
+              className="absolute top-[10px] left-1/2 -ml-1.5 w-3 h-3 rotate-45 border z-10 transition-opacity duration-300"
+              style={{
+                opacity: 0,
+                backgroundColor: theme.portalStroke,
+                borderColor: '#ffffff',
+                boxShadow: `0 0 8px rgba(${theme.portalGlowRgb}, 0.9)`,
+              }}
+            />
+
+            {/* Seamless 3-cycle compass tape centered inside 320px track */}
+            <div
+              ref={compassTrackRef}
+              className="absolute top-0 left-1/2 h-full flex items-center will-change-transform"
+            >
+              {[0, 1, 2].map((cycle) =>
+                COMPASS_LABELS.map((tick) => {
+                  const offsetPx = cycle * COMPASS_CYCLE_PX + (tick.deg / 360) * COMPASS_CYCLE_PX;
+                  return (
+                    <div
+                      key={`${cycle}-${tick.label}`}
+                      className="absolute top-0 bottom-0 -translate-x-1/2 flex flex-col items-center justify-center"
+                      style={{ left: `${offsetPx}px` }}
+                    >
+                      <span
+                        className={
+                          tick.major
+                            ? "font-['Cinzel',_serif] text-[11px] font-black tracking-[0.12em] leading-none"
+                            : "font-['Cinzel',_serif] text-[9px] font-semibold tracking-[0.08em] text-[#8d8170] leading-none"
+                        }
+                        style={
+                          tick.major
+                            ? { color: tick.label === 'N' ? '#fbbf24' : '#eadbc2' }
+                            : undefined
+                        }
+                      >
+                        {tick.label}
+                      </span>
+                      <div className="w-px h-1.5 bg-[#6c5b48]/70 mt-1" />
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Top-Right: Auxiliary Sensor vs Framed Automap Canvas */}
+      {isMega ? (
+        <div
+          className="absolute top-3.5 right-4 z-20 pointer-events-auto font-mono"
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <button
+            type="button"
+            onClick={() => setMapExpanded((prev) => !prev)}
+            title="Expand Auxiliary Sensor [M]"
+            className="group relative block p-1 bg-[#0a0e13]/92 border border-[#334155] hover:border-[#64748b] transition-colors cursor-pointer"
+          >
+            <canvas
+              ref={minimapCanvasRef}
+              width={136}
+              height={136}
+              className="w-[116px] h-[116px] sm:w-[136px] sm:h-[136px] block [image-rendering:pixelated]"
+            />
+            <div className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 bg-[#090d12] border border-[#334155] text-[8.5px] font-bold uppercase tracking-[0.14em] text-[#94a3b8] group-hover:text-[#cbd5e1]">
+              AUX [M]
+            </div>
+          </button>
+        </div>
+      ) : (
+        <div
+          className="absolute top-3.5 right-4 z-20 pointer-events-auto"
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <button
+            type="button"
+            onClick={() => setMapExpanded((prev) => !prev)}
+            title="Expand Cartography Chart [M]"
+            className="group relative block p-1 bg-[#0b090a]/88 border border-[#6a563d]/85 hover:border-[#e2be7d] shadow-[0_8px_24px_rgba(0,0,0,0.92)] transition-colors cursor-pointer"
+          >
+            <canvas
+              ref={minimapCanvasRef}
+              width={136}
+              height={136}
+              className="w-[116px] h-[116px] sm:w-[136px] sm:h-[136px] block"
+            />
+            <div className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 bg-[#0d0a09]/90 border border-[#5e4c36]/80 text-[8.5px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.14em] text-[#cbb899] group-hover:text-[#fde68a]">
+              Map [M]
+            </div>
+          </button>
+        </div>
+      )}
+
+      {/* Center Crosshair / Occult Reticle */}
+      {!offeringEntity && !activeShrine && !activeTerminal && !mapExpanded && !isPaused && (
+        <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-10 pointer-events-none">
+          {isMega ? (
+            <div className="relative w-3 h-3">
+              <div
+                className="absolute left-0 right-0 top-1/2 -translate-y-1/2 h-[1px]"
+                style={{ backgroundColor: interactTarget ? interactAccent : 'rgba(203, 213, 225, 0.45)' }}
+              />
+              <div
+                className="absolute top-0 bottom-0 left-1/2 -translate-x-1/2 w-[1px]"
+                style={{ backgroundColor: interactTarget ? interactAccent : 'rgba(203, 213, 225, 0.45)' }}
+              />
+            </div>
+          ) : (
+            <div
+              className="w-2.5 h-2.5 rotate-45 border transition-all duration-150"
+              style={{
+                borderColor: interactTarget ? interactAccent : 'rgba(229, 217, 195, 0.35)',
+                backgroundColor: interactTarget ? 'rgba(255, 248, 225, 0.24)' : 'transparent',
+                transform: interactTarget ? 'scale(1.3)' : 'scale(1)',
+                boxShadow: interactTarget ? `0 0 10px ${interactAccent}` : 'none',
+              }}
+            />
+          )}
+        </div>
+      )}
+
+      {/* Bottom-Center: Facility Telemetry / Floating Lore Whisper + Interaction Ribbon */}
       <div
         className="absolute inset-x-4 z-20 flex flex-col items-center gap-2 pointer-events-none"
         style={{ bottom: 'max(1rem, env(safe-area-inset-bottom))' }}
         onPointerDown={(e) => e.stopPropagation()}
       >
         {whisperText && (
-          <div className="max-w-xl px-5 py-1.5 bg-[#090708]/78 border-y border-[#6e5a44]/60 text-center shadow-[0_6px_22px_rgba(0,0,0,0.85)]">
-            <p className="font-['Cinzel',_serif] text-[12px] sm:text-[13px] italic tracking-[0.06em] text-[#e9dec9]">
-              “{whisperText}”
-            </p>
-          </div>
-        )}
-
-        {interactTarget && !offeringEntity && !activeShrine && !mapExpanded && !isPaused && (
-          <button
-            type="button"
-            onClick={interactWithCurrentTarget}
-            className="pointer-events-auto group px-5 py-2 bg-[#0d090a]/92 hover:bg-[#1a1314] border shadow-[0_10px_30px_rgba(0,0,0,0.94)] text-center transition-colors cursor-pointer"
-            style={{ borderColor: interactAccent }}
-          >
+          isMega ? (
             <div
-              className="text-[9px] uppercase tracking-[0.24em] font-semibold"
-              style={{ color: interactAccent }}
+              className={
+                whisperKind === 'GASLIGHT'
+                  ? 'max-w-xl px-4 py-1.5 bg-[#0a0e13]/92 border border-[#334155] text-center font-mono'
+                  : 'max-w-xl px-4 py-1.5 bg-[#0a0e13]/92 border border-[#475569] border-l-2 border-l-[#dc2626] text-center font-mono'
+              }
             >
-              {interactTarget.subtitle}
+              <p
+                className={
+                  whisperKind === 'GASLIGHT'
+                    ? 'text-[11px] sm:text-[12px] tracking-[0.1em] uppercase text-[#94a3b8]'
+                    : 'text-[11px] sm:text-[12px] tracking-[0.1em] uppercase text-[#cbd5e1]'
+                }
+              >
+                {whisperText}
+              </p>
             </div>
-            <div className="mt-0.5 flex items-center justify-center gap-2.5">
-              <span className="font-['Cinzel',_serif] text-sm font-black uppercase tracking-[0.16em] text-[#f5ead4]">
-                {interactTarget.title}
-              </span>
-              <span className="px-2 py-0.5 bg-[#1b1513] border border-[#b48f55]/80 text-[9.5px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.16em] text-[#fcecc8]">
-                {isTouchMode ? interactTarget.verb : `[E / Space] ${interactTarget.verb}`}
-              </span>
+          ) : (
+            <div className="max-w-xl px-5 py-1.5 bg-[#090708]/78 border-y border-[#6e5a44]/60 text-center shadow-[0_6px_22px_rgba(0,0,0,0.85)]">
+              <p className="font-['Cinzel',_serif] text-[12px] sm:text-[13px] italic tracking-[0.06em] text-[#e9dec9]">
+                “{whisperText}”
+              </p>
             </div>
-          </button>
+          )
         )}
 
-        {/* Quiet auto-fading desktop controls whisper */}
-        {!isTouchMode && !(layout.megastructure && (layout.megaDepth ?? 0) > 0) && (
-          <div
-            className="transition-opacity duration-700 text-[9.5px] font-['Cinzel',_serif] uppercase tracking-[0.2em] text-[#b4a48f]/75 bg-[#090708]/55 px-3 py-0.5 border border-[#4a3c2d]/40"
-            style={{ opacity: hasMovedOnce && isPointerLocked ? 0 : hasMovedOnce ? 0.45 : 0.9 }}
-          >
-            WASD Move · Shift Sprint · {isPointerLocked ? 'Mouse Look (ESC Free)' : 'Click/Drag Look'} · E Interact · M Map
-          </div>
-        )}
-      </div>
-
-      {/* Mobile Touch Controls: Left Translucent Analog Thumbstick & Right Touch Interact */}
-      {isTouchMode && !offeringEntity && !activeShrine && !mapExpanded && !isPaused && (
-        <>
-          <div
-            onTouchStart={handleStickTouchStart}
-            onTouchMove={handleStickTouchMove}
-            onTouchEnd={handleStickTouchEnd}
-            onTouchCancel={handleStickTouchEnd}
-            className="absolute bottom-5 left-5 z-30 w-28 h-28 rounded-full bg-[#0b090a]/55 border-2 border-[#786144]/70 backdrop-blur-[1px] flex items-center justify-center touch-none"
-          >
-            <div className="w-16 h-16 rounded-full border border-[#5e4c36]/45" />
-            <div
-              className="absolute w-11 h-11 rounded-full bg-[#241c17]/90 border-2 border-[#d4af74]/90 shadow-[0_4px_14px_rgba(0,0,0,0.85)]"
-              style={{
-                transform: `translate3d(${stickKnob.x}px, ${stickKnob.y}px, 0)`,
-              }}
-            />
-          </div>
-
-          {interactTarget && (
+        {interactTarget && !offeringEntity && !activeShrine && !activeTerminal && !mapExpanded && !isPaused && (
+          isMega ? (
             <button
               type="button"
               onClick={interactWithCurrentTarget}
-              className="absolute bottom-7 right-5 z-30 px-4 py-3 rounded-full bg-[#17110e]/92 border-2 text-[11px] font-['Cinzel',_serif] font-black uppercase tracking-[0.16em] text-[#fef0c7] shadow-[0_6px_22px_rgba(0,0,0,0.92)] touch-manipulation"
+              className="pointer-events-auto group px-4 py-2 bg-[#0a0e13]/94 hover:bg-[#111822] border text-center transition-colors cursor-pointer font-mono"
               style={{ borderColor: interactAccent }}
             >
-              Act
-            </button>
-          )}
-        </>
-      )}
-
-      {/* Expanded Cartography Modal */}
-      {mapExpanded && (
-        <div
-          onClick={() => setMapExpanded(false)}
-          onPointerDown={(e) => e.stopPropagation()}
-          className="absolute inset-0 z-40 bg-black/82 backdrop-blur-[3px] flex items-center justify-center p-6"
-        >
-          <RitualReliquaryShell
-            variant="obsidian"
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg p-6"
-          >
-            <div className="flex items-start justify-between gap-4 border-b border-stone-800 pb-3">
-              <div>
-                <div className="text-[9.5px] uppercase tracking-[0.24em]" style={{ color: theme.accentHex }}>
-                  Cartography Ledger
-                </div>
-                <h3 className="font-['Cinzel',_serif] text-lg font-black uppercase tracking-[0.16em] text-[#f5ead4] mt-0.5">
-                  {layout.title}
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setMapExpanded(false)}
-                className="px-3 py-1.5 bg-[#161012] hover:bg-[#241a1d] border border-stone-600 text-[10px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.16em] text-stone-200 cursor-pointer"
+              <div
+                className="text-[9px] uppercase tracking-[0.22em] font-semibold"
+                style={{ color: interactAccent }}
               >
-                Close [M]
-              </button>
-            </div>
+                {interactTarget.subtitle}
+              </div>
+              <div className="mt-0.5 flex items-center justify-center gap-2.5">
+                <span className="text-xs font-bold uppercase tracking-[0.14em] text-[#cbd5e1]">
+                  {interactTarget.title}
+                </span>
+                <span
+                  className="px-2 py-0.5 bg-[#06090d] border text-[9.5px] font-bold uppercase tracking-[0.14em]"
+                  style={{ borderColor: interactAccent, color: interactAccent }}
+                >
+                  {isTouchMode ? interactTarget.verb : `[E] ${interactTarget.verb}`}
+                </span>
+              </div>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={interactWithCurrentTarget}
+              className="pointer-events-auto group px-5 py-2 bg-[#0d090a]/92 hover:bg-[#1a1314] border shadow-[0_10px_30px_rgba(0,0,0,0.94)] text-center transition-colors cursor-pointer"
+              style={{ borderColor: interactAccent }}
+            >
+              <div
+                className="text-[9px] uppercase tracking-[0.24em] font-semibold"
+                style={{ color: interactAccent }}
+              >
+                {interactTarget.subtitle}
+              </div>
+              <div className="mt-0.5 flex items-center justify-center gap-2.5">
+                <span className="font-['Cinzel',_serif] text-sm font-black uppercase tracking-[0.16em] text-[#f5ead4]">
+                  {interactTarget.title}
+                </span>
+                <span className="px-2 py-0.5 bg-[#1b1513] border border-[#b48f55]/80 text-[9.5px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.16em] text-[#fcecc8]">
+                  {isTouchMode ? interactTarget.verb : `[E / Space] ${interactTarget.verb}`}
+                </span>
+              </div>
+            </button>
+          )
+        )}
 
-            <div className="mt-4 flex justify-center">
-              <canvas
-                ref={expandedMapCanvasRef}
-                width={380}
-                height={380}
-                className="w-[300px] h-[300px] sm:w-[360px] sm:h-[360px] border border-[#5e4c36]/80 bg-[#080608]"
+        {/* Quiet auto-fading desktop controls hint */}
+        {!isTouchMode && !(isMega && (layout.megaDepth ?? 0) > 0) && (
+          isMega ? (
+            <div
+              className="transition-opacity duration-700 text-[9.5px] font-mono uppercase tracking-[0.16em] text-[#64748b] bg-[#0a0e13]/75 px-3 py-0.5 border border-[#1e293b]"
+              style={{ opacity: hasMovedOnce && isPointerLocked ? 0 : hasMovedOnce ? 0.45 : 0.9 }}
+            >
+              WASD MOVE // SHIFT SPRINT // {isPointerLocked ? 'MOUSE LOOK (ESC)' : 'CLICK/DRAG LOOK'} // E INTERACT // M AUX
+            </div>
+          ) : (
+            <div
+              className="transition-opacity duration-700 text-[9.5px] font-['Cinzel',_serif] uppercase tracking-[0.2em] text-[#b4a48f]/75 bg-[#090708]/55 px-3 py-0.5 border border-[#4a3c2d]/40"
+              style={{ opacity: hasMovedOnce && isPointerLocked ? 0 : hasMovedOnce ? 0.45 : 0.9 }}
+            >
+              WASD Move · Shift Sprint · {isPointerLocked ? 'Mouse Look (ESC Free)' : 'Click/Drag Look'} · E Interact · M Map
+            </div>
+          )
+        )}
+      </div>
+
+      {/* Mobile Touch Controls */}
+      {isTouchMode && !offeringEntity && !activeShrine && !activeTerminal && !mapExpanded && !isPaused && (
+        isMega ? (
+          <>
+            <div
+              onTouchStart={handleStickTouchStart}
+              onTouchMove={handleStickTouchMove}
+              onTouchEnd={handleStickTouchEnd}
+              onTouchCancel={handleStickTouchEnd}
+              className="absolute bottom-5 left-5 z-30 w-28 h-28 bg-[#0a0e13]/80 border border-[#334155] flex items-center justify-center touch-none"
+            >
+              <div className="w-16 h-16 border border-[#1e293b]" />
+              <div
+                className="absolute w-10 h-10 bg-[#1e293b] border border-[#94a3b8]"
+                style={{
+                  transform: `translate3d(${stickKnob.x}px, ${stickKnob.y}px, 0)`,
+                }}
               />
             </div>
 
-            <div className="mt-4 flex flex-wrap items-center justify-center gap-4 text-[10px] font-['Cinzel',_serif] uppercase tracking-[0.14em] text-[#c2b29b]">
-              <span className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 bg-[#fef3c7] inline-block rotate-45" /> Explorer
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-[#f43f5e] inline-block" /> Vessel ({entities.length})
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-[#fbbf24] inline-block" /> Bone Altar
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-[#38bdf8] inline-block" /> Wayfinder
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 inline-block rotate-45" style={{ backgroundColor: theme.portalStroke }} /> Exit Archway
-              </span>
+            {interactTarget && (
+              <button
+                type="button"
+                onClick={interactWithCurrentTarget}
+                className="absolute bottom-7 right-5 z-30 px-4 py-3 bg-[#0a0e13]/92 border text-[11px] font-mono font-bold uppercase tracking-[0.16em] text-[#cbd5e1] touch-manipulation"
+                style={{ borderColor: interactAccent }}
+              >
+                ACT
+              </button>
+            )}
+          </>
+        ) : (
+          <>
+            <div
+              onTouchStart={handleStickTouchStart}
+              onTouchMove={handleStickTouchMove}
+              onTouchEnd={handleStickTouchEnd}
+              onTouchCancel={handleStickTouchEnd}
+              className="absolute bottom-5 left-5 z-30 w-28 h-28 rounded-full bg-[#0b090a]/55 border-2 border-[#786144]/70 backdrop-blur-[1px] flex items-center justify-center touch-none"
+            >
+              <div className="w-16 h-16 rounded-full border border-[#5e4c36]/45" />
+              <div
+                className="absolute w-11 h-11 rounded-full bg-[#241c17]/90 border-2 border-[#d4af74]/90 shadow-[0_4px_14px_rgba(0,0,0,0.85)]"
+                style={{
+                  transform: `translate3d(${stickKnob.x}px, ${stickKnob.y}px, 0)`,
+                }}
+              />
             </div>
-          </RitualReliquaryShell>
-        </div>
+
+            {interactTarget && (
+              <button
+                type="button"
+                onClick={interactWithCurrentTarget}
+                className="absolute bottom-7 right-5 z-30 px-4 py-3 rounded-full bg-[#17110e]/92 border-2 text-[11px] font-['Cinzel',_serif] font-black uppercase tracking-[0.16em] text-[#fef0c7] shadow-[0_6px_22px_rgba(0,0,0,0.92)] touch-manipulation"
+                style={{ borderColor: interactAccent }}
+              >
+                Act
+              </button>
+            )}
+          </>
+        )
       )}
+
+      {/* Expanded Auxiliary Sensor / Cartography Modal */}
+      {mapExpanded && (
+        isMega ? (
+          <div
+            onClick={() => setMapExpanded(false)}
+            onPointerDown={(e) => e.stopPropagation()}
+            className="absolute inset-0 z-40 bg-black/85 flex items-center justify-center p-6 font-mono"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-lg bg-[#0a0e13] border border-[#334155] p-5"
+            >
+              <div className="flex items-start justify-between gap-4 border-b border-[#1e293b] pb-3">
+                <div>
+                  <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#dc2626]">
+                    AUXILIARY SENSOR // NO CARTOGRAPHY LOCK
+                  </div>
+                  <h3 className="text-sm font-bold uppercase tracking-[0.16em] text-[#cbd5e1] mt-1">
+                    {layout.title}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setMapExpanded(false)}
+                  className="px-3 py-1.5 bg-[#090d12] hover:bg-[#141c26] border border-[#475569] text-[10px] font-bold uppercase tracking-[0.16em] text-[#cbd5e1] cursor-pointer"
+                >
+                  [M / ESC] CLOSE
+                </button>
+              </div>
+
+              <div className="mt-4 flex justify-center">
+                <canvas
+                  ref={expandedMapCanvasRef}
+                  width={380}
+                  height={380}
+                  className="w-[300px] h-[300px] sm:w-[360px] sm:h-[360px] border border-[#334155] bg-[#090d12] [image-rendering:pixelated]"
+                />
+              </div>
+
+              <div className="mt-3 text-center text-[10px] uppercase tracking-[0.14em] text-[#64748b]">
+                STATUS: BOUNDARY ECHO NULL // LAYER DRIFT UNCOMPENSATED
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div
+            onClick={() => setMapExpanded(false)}
+            onPointerDown={(e) => e.stopPropagation()}
+            className="absolute inset-0 z-40 bg-black/82 backdrop-blur-[3px] flex items-center justify-center p-6"
+          >
+            <RitualReliquaryShell
+              variant="obsidian"
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-lg p-6"
+            >
+              <div className="flex items-start justify-between gap-4 border-b border-stone-800 pb-3">
+                <div>
+                  <div className="text-[9.5px] uppercase tracking-[0.24em]" style={{ color: theme.accentHex }}>
+                    Cartography Ledger
+                  </div>
+                  <h3 className="font-['Cinzel',_serif] text-lg font-black uppercase tracking-[0.16em] text-[#f5ead4] mt-0.5">
+                    {layout.title}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setMapExpanded(false)}
+                  className="px-3 py-1.5 bg-[#161012] hover:bg-[#241a1d] border border-stone-600 text-[10px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.16em] text-stone-200 cursor-pointer"
+                >
+                  Close [M]
+                </button>
+              </div>
+
+              <div className="mt-4 flex justify-center">
+                <canvas
+                  ref={expandedMapCanvasRef}
+                  width={380}
+                  height={380}
+                  className="w-[300px] h-[300px] sm:w-[360px] sm:h-[360px] border border-[#5e4c36]/80 bg-[#080608]"
+                />
+              </div>
+
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-4 text-[10px] font-['Cinzel',_serif] uppercase tracking-[0.14em] text-[#c2b29b]">
+                <span className="flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 bg-[#fef3c7] inline-block rotate-45" /> Explorer
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#f43f5e] inline-block" /> Vessel ({entities.length})
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#fbbf24] inline-block" /> Bone Altar
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#38bdf8] inline-block" /> Wayfinder
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 inline-block rotate-45" style={{ backgroundColor: theme.portalStroke }} /> Exit Archway
+                </span>
+              </div>
+            </RitualReliquaryShell>
+          </div>
+        )
+      )}
+
+      {/* Dead-Phosphor CRT Terminal Modal */}
+      {activeTerminal && (() => {
+        const entries = activeTerminal.entries;
+        const safeIdx = entries.length > 0 ? Math.min(entries.length - 1, Math.max(0, terminalEntryIdx)) : 0;
+        const curEntry = entries[safeIdx];
+        const closeTerminal = () => {
+          setActiveTerminal(null);
+          try {
+            ChiptuneAudio.playTerminalBeep?.('close');
+          } catch {}
+        };
+        const stepTerminal = (dir: -1 | 1) => {
+          if (entries.length <= 1) return;
+          setTerminalEntryIdx((prev) => (prev + dir + entries.length) % entries.length);
+          try {
+            ChiptuneAudio.playTerminalBeep?.('scroll');
+          } catch {}
+        };
+        return (
+          <div
+            onClick={closeTerminal}
+            onPointerDown={(e) => e.stopPropagation()}
+            className="absolute inset-0 z-40 bg-black/85 flex items-center justify-center p-6 font-mono"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="relative w-full max-w-2xl bg-[#060b09] border-2 border-[#2d5a47] p-5 text-[#7fd4ad] shadow-[0_0_24px_rgba(6,11,9,0.95)]"
+            >
+              <div
+                className="pointer-events-none absolute inset-0 opacity-20"
+                style={{
+                  backgroundImage:
+                    'repeating-linear-gradient(to bottom, rgba(0,0,0,0) 0px, rgba(0,0,0,0) 2px, rgba(0,0,0,0.8) 3px)',
+                }}
+              />
+              <div className="relative z-10 flex items-start justify-between gap-4 border-b border-[#1d3f31] pb-3">
+                <div>
+                  <div className="text-[10px] uppercase tracking-[0.22em] text-[#4da17c]">
+                    {activeTerminal.label}
+                  </div>
+                  <h3 className="text-sm font-bold uppercase tracking-[0.14em] text-[#9be4c2] mt-0.5">
+                    {activeTerminal.header}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={closeTerminal}
+                  className="px-3 py-1 bg-[#0a1410] hover:bg-[#11241c] border border-[#2d5a47] text-[10px] font-bold uppercase tracking-[0.14em] text-[#7fd4ad] cursor-pointer"
+                >
+                  [ESC] DISCONNECT
+                </button>
+              </div>
+
+              <div className="relative z-10 mt-4 bg-[#040807] border border-[#1d3f31] p-4 min-h-[168px]">
+                <div className="flex items-center justify-between text-[10px] uppercase tracking-[0.16em] text-[#4da17c] border-b border-[#152d23] pb-2">
+                  <span>{curEntry ? curEntry.stamp : 'NO DATA'}</span>
+                  <span>{`ENTRY 0${safeIdx + 1} / 0${Math.max(1, entries.length)}`}</span>
+                </div>
+                <div className="mt-3 space-y-2 text-xs leading-relaxed tracking-[0.06em] text-[#7fd4ad]">
+                  {curEntry?.lines.map((line, li) => (
+                    <div key={li}>{`> ${line}`}</div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="relative z-10 mt-4 flex items-center justify-between gap-2 text-[10px] uppercase tracking-[0.14em]">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={entries.length <= 1}
+                    onClick={() => stepTerminal(-1)}
+                    className="px-3 py-1 bg-[#0a1410] hover:bg-[#11241c] disabled:opacity-40 border border-[#2d5a47] text-[#7fd4ad] cursor-pointer disabled:cursor-default"
+                  >
+                    [PREV]
+                  </button>
+                  <button
+                    type="button"
+                    disabled={entries.length <= 1}
+                    onClick={() => stepTerminal(1)}
+                    className="px-3 py-1 bg-[#0a1410] hover:bg-[#11241c] disabled:opacity-40 border border-[#2d5a47] text-[#7fd4ad] cursor-pointer disabled:cursor-default"
+                  >
+                    [NEXT]
+                  </button>
+                </div>
+                <span className="text-[#4da17c]">PHOSPHOR CRT // READ-ONLY BUFFER</span>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Bone Altar Shrine Modal */}
       {activeShrine && (

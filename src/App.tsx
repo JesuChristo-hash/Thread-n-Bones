@@ -11301,13 +11301,24 @@ export default function App() {
                 className="absolute top-[160px] right-4 z-[65]"
                 onPointerDown={(e) => e.stopPropagation()}
               >
-                <RitualSlateButton
-                  onClick={openDevMenu}
-                  label="DEV MENU"
-                  title="Open Dev Menu"
-                  variant="dev"
-                  compact={true}
-                />
+                {dungeonSession?.mode === 'SANDBOX' ? (
+                  <button
+                    type="button"
+                    onClick={openDevMenu}
+                    title="Open Dev Menu"
+                    className="px-2.5 py-1 bg-[#0a0e13]/90 hover:bg-[#141c26] border border-[#334155] hover:border-[#64748b] text-[10px] font-mono font-bold uppercase tracking-[0.14em] text-[#94a3b8] hover:text-[#cbd5e1] cursor-pointer"
+                  >
+                    SYS // DEV
+                  </button>
+                ) : (
+                  <RitualSlateButton
+                    onClick={openDevMenu}
+                    label="DEV MENU"
+                    title="Open Dev Menu"
+                    variant="dev"
+                    compact={true}
+                  />
+                )}
               </div>
             )}
             <React.Suspense fallback={null}>
