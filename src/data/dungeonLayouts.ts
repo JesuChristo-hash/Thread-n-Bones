@@ -1,5 +1,7 @@
 import { createSeededRng } from '../utils/seededRng';
 import type { ActBossType } from './mapGenerator';
+import type { PortalPlaneSpec } from '../utils/portalMath';
+export type { PortalPlaneSpec };
 
 export type DungeonMode = 'POST_BOSS' | 'NODE_MAZE' | 'SANDBOX';
 export type DungeonBiome = 'CRYPT' | 'FOREST' | 'CEMETERY' | 'FLESH' | 'SANCTUM';
@@ -78,13 +80,8 @@ export interface MegaPortalSwap {
   silent?: boolean;
   telemetryText?: string;
   telemetryElevOverride?: string;
-  visualPlane?: {
-    axis: 'X' | 'Y';
-    coord: number;
-    minSpan: number;
-    maxSpan: number;
-    dir: 1 | -1;
-  };
+  visualPlane?: PortalPlaneSpec;
+  exitPlane?: PortalPlaneSpec;
 }
 
 export interface MegaDirectionalLoop {
@@ -306,17 +303,19 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     bA.fh[7][3] = 0.8; bA.fh[7][4] = 0.8;
     bA.fh[6][3] = 1.2; bA.fh[6][4] = 1.2;
     bA.fh[5][3] = 1.2; bA.fh[5][4] = 1.2;
-    bA.ch[5][3] = 2.65; bA.ch[5][4] = 2.65;
-    bA.cth[5][3] = 4.5; bA.cth[5][4] = 4.5;
+    bA.ch[5][3] = 2.7; bA.ch[5][4] = 2.7;
+    bA.cth[5][3] = 4.1; bA.cth[5][4] = 4.1;
 
     // +3.60m High Overlook Catwalk spanning North air above the sump (x=11..18, y=2..3)
     stampRect(bA.fh, 11, 2, 8, 2, 3.6);
     stampRect(bA.g, 10, 1, 1, 4, 1); // West portal backstop
     bA.g[1][11] = 1;
-    bA.g[3][11] = 1; // Enclose doorway specifically at (11, 2)
-    bA.fh[3][11] = 0.0;
+    bA.g[3][11] = 0;
+    bA.fh[3][11] = 3.6;
     bA.ch[2][11] = 5.1;
+    bA.ch[3][11] = 5.1;
     bA.cth[2][11] = 6.5;
+    bA.cth[3][11] = 6.5;
 
     const shiftZonesA: MegaShiftZone[] = [
       { x: 14, y: 23, w: 4, h: 2, active: false, kind: 'WALL' },
@@ -408,42 +407,38 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     const portalSwapsA: MegaPortalSwap[] = [
       {
         id: 'booth-in',
-        x0: 13.05,
+        x0: 12.8,
         y0: 13.0,
-        x1: 13.45,
+        x1: 13.2,
         y1: 14.0,
-        reqDirX: 0.72,
         targetLayerId: '00-B',
         silent: true,
-        visualPlane: { axis: 'X', coord: 14, minSpan: 13, maxSpan: 14, dir: 1 },
+        visualPlane: { axis: 'X', coord: 13, minSpan: 13, maxSpan: 14, dir: 1, apertureMinZ: 0.0, apertureMaxZ: 1.55 },
+        exitPlane: { axis: 'X', coord: 13, minSpan: 13, maxSpan: 14, dir: 1 },
       },
       {
         id: 'tower-00-up',
-        x0: 3.05,
-        y0: 5.05,
-        x1: 4.95,
-        y1: 5.85,
-        reqDirY: -0.5,
+        x0: 3.0,
+        y0: 5.8,
+        x1: 5.0,
+        y1: 6.2,
         targetLayerId: '00-A',
-        offsetX: 8.8,
-        offsetY: -2.55,
         offsetZ: 2.4,
         silent: true,
-        visualPlane: { axis: 'Y', coord: 5, minSpan: 3, maxSpan: 5, dir: -1 },
+        visualPlane: { axis: 'Y', coord: 6, minSpan: 3, maxSpan: 5, dir: -1, apertureMinZ: 1.2, apertureMaxZ: 2.7 },
+        exitPlane: { axis: 'X', coord: 12, minSpan: 2, maxSpan: 4, dir: 1 },
       },
       {
         id: 'tower-00-dn',
-        x0: 11.05,
-        y0: 2.05,
-        x1: 11.65,
-        y1: 2.95,
-        reqDirX: -0.5,
+        x0: 11.8,
+        y0: 2.0,
+        x1: 12.2,
+        y1: 4.0,
         targetLayerId: '00-A',
-        offsetX: -7.5,
-        offsetY: 4.15,
         offsetZ: -2.4,
         silent: true,
-        visualPlane: { axis: 'X', coord: 11, minSpan: 2, maxSpan: 3, dir: -1 },
+        visualPlane: { axis: 'X', coord: 12, minSpan: 2, maxSpan: 4, dir: -1, apertureMinZ: 3.6, apertureMaxZ: 5.1 },
+        exitPlane: { axis: 'Y', coord: 6, minSpan: 3, maxSpan: 5, dir: 1 },
       },
     ];
 
@@ -547,14 +542,14 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     const portalSwapsB: MegaPortalSwap[] = [
       {
         id: 'booth-out',
-        x0: 12.25,
+        x0: 12.8,
         y0: 13.0,
-        x1: 12.85,
+        x1: 13.2,
         y1: 14.0,
-        reqDirX: -0.72,
         targetLayerId: '00-A',
         silent: true,
-        visualPlane: { axis: 'X', coord: 13, minSpan: 13, maxSpan: 14, dir: -1 },
+        visualPlane: { axis: 'X', coord: 13, minSpan: 13, maxSpan: 14, dir: -1, apertureMinZ: 0.0, apertureMaxZ: 1.55 },
+        exitPlane: { axis: 'X', coord: 13, minSpan: 13, maxSpan: 14, dir: -1 },
       },
     ];
 
@@ -712,29 +707,29 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     const buildBunkerPortals = (layerId: string): MegaPortalSwap[] => [
       {
         id: 'bunker-w-to-e',
-        x0: 5.05,
-        y0: 19.05,
-        x1: 5.95,
-        y1: 20.95,
-        reqDirX: -0.45,
+        x0: 5.8,
+        y0: 19.0,
+        x1: 6.2,
+        y1: 21.0,
         targetLayerId: layerId,
-        offsetX: 19.8,
+        offsetX: 20.0,
         offsetY: 0,
         silent: true,
-        visualPlane: { axis: 'X', coord: 5, minSpan: 19, maxSpan: 21, dir: -1 },
+        visualPlane: { axis: 'X', coord: 6, minSpan: 19, maxSpan: 21, dir: -1, apertureMinZ: 1.35, apertureMaxZ: 3.15 },
+        exitPlane: { axis: 'X', coord: 26, minSpan: 19, maxSpan: 21, dir: -1 },
       },
       {
         id: 'bunker-e-to-w',
-        x0: 26.05,
-        y0: 19.05,
-        x1: 26.95,
-        y1: 20.95,
-        reqDirX: 0.45,
+        x0: 25.8,
+        y0: 19.0,
+        x1: 26.2,
+        y1: 21.0,
         targetLayerId: layerId,
-        offsetX: -19.2,
+        offsetX: -20.0,
         offsetY: 0,
         silent: true,
-        visualPlane: { axis: 'X', coord: 27, minSpan: 19, maxSpan: 21, dir: 1 },
+        visualPlane: { axis: 'X', coord: 26, minSpan: 19, maxSpan: 21, dir: 1, apertureMinZ: 1.35, apertureMaxZ: 3.15 },
+        exitPlane: { axis: 'X', coord: 6, minSpan: 19, maxSpan: 21, dir: 1 },
       },
     ];
 
@@ -1368,16 +1363,16 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       portalSwaps: [
         {
           id: 'loop-forward-stretch',
-          x0: 12.0,
-          y0: 5.05,
-          x1: 13.5,
-          y1: 7.95,
-          reqDirX: -0.45,
+          x0: 11.8,
+          y0: 5.0,
+          x1: 12.2,
+          y1: 8.0,
           targetLayerId: '03-A',
           offsetX: 10.0,
           offsetY: 0,
           silent: true,
-        visualPlane: { axis: 'X', coord: 12, minSpan: 5, maxSpan: 8, dir: -1 },
+          visualPlane: { axis: 'X', coord: 12, minSpan: 5, maxSpan: 8, dir: -1 },
+          exitPlane: { axis: 'X', coord: 22, minSpan: 5, maxSpan: 8, dir: -1 },
         },
       ],
       turnBackZones: [
@@ -1525,10 +1520,10 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       stampRect(cth, 2, 15, 2, 2, 99);
       g[14][3] = 8;
 
-      // North Apex Stairwell (x=15..16, y=1..3, climbs +2.45 -> +2.80 -> +3.20 -> +3.60)
+      // North Apex Stairwell (x=15..16, y=1..3, climbs +2.45 -> +2.90 -> +3.35 -> +3.60)
       stampRect(g, 15, 1, 2, 3, 0);
-      stampRect(fh, 15, 3, 2, 1, 2.80);
-      stampRect(fh, 15, 2, 2, 1, 3.20);
+      stampRect(fh, 15, 3, 2, 1, 2.90);
+      stampRect(fh, 15, 2, 2, 1, 3.35);
       stampRect(fh, 15, 1, 2, 1, 3.60);
       stampRect(ch, 15, 1, 2, 3, 5.25);
       stampRect(cth, 15, 1, 2, 3, 99);
@@ -1588,77 +1583,77 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       const portals: MegaPortalSwap[] = [
         {
           id: 'penrose-spiral-wrap',
-          x0: 8.2,
-          y0: 25.05,
-          x1: 9.8,
-          y1: 27.95,
-          reqDirX: 0.45,
+          x0: 8.8,
+          y0: 25.0,
+          x1: 9.2,
+          y1: 28.0,
           targetLayerId: layerId,
-          offsetX: 6.5,
+          offsetX: 3.0,
           offsetY: 0,
           offsetZ: -2.8,
           silent: true,
-        visualPlane: { axis: 'X', coord: 10, minSpan: 25, maxSpan: 28, dir: 1 },
+          visualPlane: { axis: 'X', coord: 9, minSpan: 25, maxSpan: 28, dir: 1 },
+          exitPlane: { axis: 'X', coord: 12, minSpan: 25, maxSpan: 28, dir: 1 },
         },
         {
           id: 'helix-tower-e-to-w',
-          x0: 28.4,
-          y0: 15.05,
-          x1: 29.8,
-          y1: 16.95,
-          reqDirX: 0.45,
+          x0: 28.8,
+          y0: 15.0,
+          x1: 29.2,
+          y1: 17.0,
           targetLayerId: layerId,
-          offsetX: -25.0,
+          offsetX: -26.0,
           offsetY: 0,
           offsetZ: 1.4,
           silent: true,
-        visualPlane: { axis: 'X', coord: 29, minSpan: 15, maxSpan: 17, dir: 1 },
+          visualPlane: { axis: 'X', coord: 29, minSpan: 15, maxSpan: 17, dir: 1, apertureMinZ: 1.40, apertureMaxZ: 3.05 },
+          exitPlane: { axis: 'X', coord: 3, minSpan: 15, maxSpan: 17, dir: 1 },
         },
         {
           id: 'helix-tower-w-to-e',
-          x0: 2.1,
-          y0: 15.05,
-          x1: 2.95,
-          y1: 16.95,
-          reqDirX: -0.45,
+          x0: 2.8,
+          y0: 15.0,
+          x1: 3.2,
+          y1: 17.0,
           targetLayerId: layerId,
-          offsetX: 24.8,
+          offsetX: 26.0,
           offsetY: 0,
           offsetZ: -1.4,
           silent: true,
-        visualPlane: { axis: 'X', coord: 2, minSpan: 15, maxSpan: 17, dir: -1 },
+          visualPlane: { axis: 'X', coord: 3, minSpan: 15, maxSpan: 17, dir: -1, apertureMinZ: 2.80, apertureMaxZ: 4.45 },
+          exitPlane: { axis: 'X', coord: 29, minSpan: 15, maxSpan: 17, dir: -1 },
         },
       ];
 
       if (layerId === '04-A') {
         portals.push({
           id: 'helix-apex-up',
-          x0: 15.05,
-          y0: 1.05,
-          x1: 16.95,
-          y1: 1.85,
-          reqDirY: -0.45,
+          x0: 15.0,
+          y0: 1.8,
+          x1: 17.0,
+          y1: 2.2,
           targetLayerId: '04-B',
           offsetX: 0,
-          offsetY: 17.5,
+          offsetY: 17.0,
           offsetZ: 0,
           silent: true,
-        visualPlane: { axis: 'Y', coord: 1, minSpan: 15, maxSpan: 17, dir: -1 },
+          visualPlane: { axis: 'Y', coord: 2, minSpan: 15, maxSpan: 17, dir: -1, apertureMinZ: 3.35, apertureMaxZ: 5.25 },
+          exitPlane: { axis: 'Y', coord: 19, minSpan: 15, maxSpan: 17, dir: -1 },
         });
       } else {
         portals.push({
           id: 'helix-apex-dn',
-          x0: 15.05,
-          y0: 18.55,
-          x1: 16.95,
-          y1: 19.85,
-          reqDirY: 0.45,
+          x0: 15.0,
+          y0: 18.8,
+          x1: 17.0,
+          y1: 19.2,
           targetLayerId: '04-A',
           offsetX: 0,
-          offsetY: -16.5,
+          offsetY: -17.0,
           offsetZ: 0,
           silent: true,
-        visualPlane: { axis: 'Y', coord: 20, minSpan: 15, maxSpan: 17, dir: 1 },
+          visualPlane: { axis: 'Y', coord: 19, minSpan: 15, maxSpan: 17, dir: 1, apertureMinZ: 3.35, apertureMaxZ: 5.25 },
+          exitPlane: { axis: 'Y', coord: 2, minSpan: 15, maxSpan: 17, dir: 1 },
         });
       }
       return portals;
@@ -1707,8 +1702,9 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     hB.g[15][16] = 9; // BULKHEAD 04-B facing South onto (16, 16)
     hB.g[15][15] = 8;
     hB.g[15][14] = 7;
-    // Crown Sky-Deck (x=14..17, y=16..19 at +3.60m) + enclosed South Portal Vestibule
+    // Crown Sky-Deck (x=14..17, y=16..19 at +3.60m, y=19 step at +3.35m) + enclosed South Portal Vestibule
     stampRect(hB.fh, 14, 16, 4, 4, 3.60);
+    stampRect(hB.fh, 15, 19, 2, 1, 3.35);
     hB.g[18][14] = 1; hB.g[19][14] = 1;
     hB.g[18][17] = 1; hB.g[19][17] = 1;
     hB.g[20][14] = 1; hB.g[20][15] = 1; hB.g[20][16] = 1; hB.g[20][17] = 1;
@@ -1822,7 +1818,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
   stampRect(grid, 1, 14, 3, 1, 1);
   stampRect(grid, 1, 17, 3, 1, 1);
   stampRect(grid, 1, 14, 1, 4, 1);
-  stampRect(ceilH, 2, 15, 2, 2, 1.85);
+  stampRect(ceilH, 2, 15, 2, 2, 1.70);
   stampRect(ceilTopH, 2, 15, 2, 2, 99);
 
   // +1.40m Elevated North Observation Gantry overlooking central dais -> hidden DESCENT Bulkhead 05-B
@@ -1833,7 +1829,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
   stampRect(floorH, 13, 2, 7, 2, 1.40);
   stampRect(grid, 12, 2, 1, 2, 1);
   stampRect(grid, 20, 2, 1, 2, 1);
-  stampRect(ceilH, 13, 2, 2, 2, 3.05);
+  stampRect(ceilH, 13, 2, 2, 2, 3.10);
   stampRect(ceilTopH, 13, 2, 2, 2, 99);
 
   const shiftZones5: MegaShiftZone[] = [
@@ -1932,31 +1928,27 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     portalSwaps: [
       {
         id: 'abyss-west-north-fold',
-        x0: 2.05,
-        y0: 15.05,
-        x1: 2.95,
-        y1: 16.95,
-        reqDirX: -0.45,
+        x0: 2.8,
+        y0: 15.0,
+        x1: 3.2,
+        y1: 17.0,
         targetLayerId: '05-A',
-        offsetX: 11.5,
-        offsetY: -13.0,
         offsetZ: 1.4,
         silent: true,
-        visualPlane: { axis: 'X', coord: 2, minSpan: 15, maxSpan: 17, dir: -1 },
+        visualPlane: { axis: 'X', coord: 3, minSpan: 15, maxSpan: 17, dir: -1, apertureMinZ: 0.0, apertureMaxZ: 1.70 },
+        exitPlane: { axis: 'X', coord: 14, minSpan: 2, maxSpan: 4, dir: 1 },
       },
       {
         id: 'abyss-north-west-fold',
-        x0: 13.05,
-        y0: 2.05,
-        x1: 13.45,
-        y1: 3.95,
-        reqDirX: -0.45,
+        x0: 13.8,
+        y0: 2.0,
+        x1: 14.2,
+        y1: 4.0,
         targetLayerId: '05-A',
-        offsetX: -10.0,
-        offsetY: 13.0,
         offsetZ: -1.4,
         silent: true,
-        visualPlane: { axis: 'X', coord: 13, minSpan: 2, maxSpan: 4, dir: -1 },
+        visualPlane: { axis: 'X', coord: 14, minSpan: 2, maxSpan: 4, dir: -1, apertureMinZ: 1.40, apertureMaxZ: 3.10 },
+        exitPlane: { axis: 'X', coord: 3, minSpan: 15, maxSpan: 17, dir: 1 },
       },
     ],
     terminals: [term05A],
@@ -2077,29 +2069,29 @@ const POST_BOSS_LAYOUTS: Record<'Zealot' | 'The Begotten' | 'The Weaver', Dungeo
     portalSwaps: [
       {
         id: 'zealot-east-to-west',
-        x0: 20.0,
+        x0: 19.8,
         y0: 8.0,
-        x1: 21.0,
+        x1: 20.2,
         y1: 9.0,
-        reqDirX: 0.1,
         targetLayerId: 'zealot-base',
         offsetX: -16.0,
         offsetY: 0,
         silent: true,
         visualPlane: { axis: 'X', coord: 20, minSpan: 8, maxSpan: 9, dir: 1 },
+        exitPlane: { axis: 'X', coord: 4, minSpan: 8, maxSpan: 9, dir: 1 },
       },
       {
         id: 'zealot-west-to-east',
-        x0: 3.0,
+        x0: 3.8,
         y0: 8.0,
-        x1: 4.0,
+        x1: 4.2,
         y1: 9.0,
-        reqDirX: -0.1,
         targetLayerId: 'zealot-base',
         offsetX: 16.0,
         offsetY: 0,
         silent: true,
         visualPlane: { axis: 'X', coord: 4, minSpan: 8, maxSpan: 9, dir: -1 },
+        exitPlane: { axis: 'X', coord: 20, minSpan: 8, maxSpan: 9, dir: -1 },
       },
     ],
     inscriptions: [

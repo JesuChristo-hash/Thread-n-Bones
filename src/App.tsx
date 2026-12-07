@@ -292,8 +292,10 @@ export default function App() {
 
   const [showDevTools, setShowDevTools] = useState(false);
   const [megaDebugEnabled, setMegaDebugEnabled] = useState<boolean>(false);
+  const [megaStalkerEnabled, setMegaStalkerEnabled] = useState<boolean>(true);
   const [megaLockDepth, setMegaLockDepth] = useState<number | null>(() => readMegastructureLockSync());
   const megaDepthRef = useRef<number>(megaLockDepth ?? 0);
+  const megaExitingRef = useRef<boolean>(false);
 
   useEffect(() => {
     let active = true;
@@ -396,6 +398,9 @@ export default function App() {
   );
 
   const enterMegastructure = useCallback((initialDepth?: number) => {
+    megaExitingRef.current = false;
+    postBossTimersRef.current.forEach((id) => window.clearTimeout(id));
+    postBossTimersRef.current = [];
     const resolved = writeMegastructureLock(initialDepth ?? megaDepthRef.current ?? 0);
     megaDepthRef.current = resolved;
     setMegaLockDepth(resolved);
@@ -408,6 +413,17 @@ export default function App() {
     clearMegastructureLock();
     megaDepthRef.current = 0;
     setMegaLockDepth(null);
+    try {
+      const raw = localStorage.getItem(RUN_SAVE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object' && parsed.inMegastructure) {
+          parsed.inMegastructure = false;
+          delete parsed.megaDepth;
+          localStorage.setItem(RUN_SAVE_KEY, JSON.stringify(parsed));
+        }
+      }
+    } catch {}
   }, []);
 
   const devTriggerSandbox = useCallback(() => {
@@ -1605,7 +1621,7 @@ export default function App() {
       flockStartingScalePenalty,
       flockWorthySquirrels,
       flockNoStartingSquirrel,
-          inMegastructure: screen === 'FIRST_PERSON_TEST' && dungeonSession?.mode === 'SANDBOX',
+          inMegastructure: !megaExitingRef.current && screen === 'FIRST_PERSON_TEST' && dungeonSession?.mode === 'SANDBOX',
           megaDepth: megaDepthRef.current,
           savedAt: Date.now(),
         };
@@ -8813,6 +8829,8 @@ export default function App() {
             devTriggerSandbox={devTriggerSandbox}
             megaDebugEnabled={megaDebugEnabled}
             setMegaDebugEnabled={setMegaDebugEnabled}
+            megaStalkerEnabled={megaStalkerEnabled}
+            setMegaStalkerEnabled={setMegaStalkerEnabled}
             isMegastructureLocked={megaLockDepth !== null}
             onClearMegaLock={handleClearMegaLock}
           />
@@ -11414,8 +11432,10 @@ export default function App() {
             masterDeck={masterDeck}
             liteMode={liteMode}
             megaDebugEnabled={megaDebugEnabled}
+            stalkerEnabled={megaStalkerEnabled}
             initialMegaDepth={dungeonSession?.initialMegaDepth}
             onMegaDepthChange={(depth) => {
+              if (megaExitingRef.current || !dungeonSession || dungeonSession.mode !== 'SANDBOX') return;
               const normalized = writeMegastructureLock(depth);
               megaDepthRef.current = normalized;
               setMegaLockDepth(normalized);
@@ -11451,7 +11471,9 @@ export default function App() {
                 return;
               }
               if (activeSession?.mode === 'SANDBOX' && (outcome === 'RETURN' || outcome === 'NEXT_ACT')) {
+                megaExitingRef.current = true;
                 handleClearMegaLock();
+                setDungeonSession(null);
               }
               if (activeSession?.mode === 'POST_BOSS' && activeSession.pendingNextMap && activeSession.pendingNextAct) {
                 const nextMap = activeSession.pendingNextMap;

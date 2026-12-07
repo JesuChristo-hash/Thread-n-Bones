@@ -35,6 +35,8 @@ export interface DevMenuScreenProps {
   devTriggerSandbox?: () => void;
   megaDebugEnabled?: boolean;
   setMegaDebugEnabled?: React.Dispatch<React.SetStateAction<boolean>>;
+  megaStalkerEnabled?: boolean;
+  setMegaStalkerEnabled?: React.Dispatch<React.SetStateAction<boolean>>;
   isMegastructureLocked?: boolean;
   onClearMegaLock?: () => void;
   archive: any;
@@ -160,6 +162,8 @@ export default function DevMenuScreen({
   devTriggerSandbox,
   megaDebugEnabled,
   setMegaDebugEnabled,
+  megaStalkerEnabled,
+  setMegaStalkerEnabled,
   isMegastructureLocked,
   onClearMegaLock,
   archive,
@@ -1312,6 +1316,26 @@ export default function DevMenuScreen({
                       title="Toggle [J] Boundaries, [U] Highlight Stalker, [N] Depth Selector inside FPS Megastructure"
                     >
                       {`Mega Debug [J/U/N]: ${megaDebugEnabled ? 'ON' : 'OFF'}`}
+                    </button>
+                  )}
+                  {setMegaStalkerEnabled && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMegaStalkerEnabled((prev) => {
+                          const next = !prev;
+                          addLog(`[DEV] Megastructure Stalker AI: ${next ? 'ENABLED' : 'DISABLED'}.`);
+                          return next;
+                        });
+                      }}
+                      className={`px-3 py-1.5 border text-[10px] font-mono font-bold uppercase tracking-[0.14em] transition-colors cursor-pointer ${
+                        megaStalkerEnabled
+                          ? 'bg-[#241010] border-[#f87171] text-[#fca5a5]'
+                          : 'bg-[#0d1117] border-[#334155] hover:border-[#64748b] text-[#94a3b8]'
+                      }`}
+                      title="Enable or completely disable the Surveyor / Stalker AI, cues, and spawn inside FPS Megastructure"
+                    >
+                      {`Mega Stalker: ${megaStalkerEnabled ? 'ON' : 'OFF'}`}
                     </button>
                   )}
                   {onClearMegaLock && (

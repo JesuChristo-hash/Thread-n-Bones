@@ -37,6 +37,15 @@ import {
   type FpsRendererState,
   type FpsStalkerState,
 } from '../utils/fpsRenderer';
+import {
+  applyPortalX,
+  applyPortalY,
+  computePortalTransform,
+  resolveExitPlane,
+  rotateVecX,
+  rotateVecY,
+  testSegmentPlaneCrossing,
+} from '../utils/portalMath';
 import { RitualReliquaryShell } from './BattleFlankUI';
 
 export interface FirstPersonTestScreenProps {
@@ -52,6 +61,7 @@ export interface FirstPersonTestScreenProps {
   liteMode?: boolean;
   isPaused?: boolean;
   megaDebugEnabled?: boolean;
+  stalkerEnabled?: boolean;
   initialMegaDepth?: number;
   onMegaDepthChange?: (depth: number) => void;
 }
@@ -566,6 +576,7 @@ export default function FirstPersonTestScreen({
   liteMode = false,
   isPaused = false,
   megaDebugEnabled = false,
+  stalkerEnabled = true,
   initialMegaDepth,
   onMegaDepthChange,
 }: FirstPersonTestScreenProps) {
@@ -603,7 +614,7 @@ export default function FirstPersonTestScreen({
   }, [mode, bossKey, seedKey, act, megaDepth]);
 
   useEffect(() => {
-    if (layout.megastructure) {
+    if (layout.megastructure && !simRef.current.exited) {
       onMegaDepthChange?.(megaDepth);
     }
   }, [layout.megastructure, megaDepth, onMegaDepthChange]);
@@ -628,10 +639,16 @@ export default function FirstPersonTestScreen({
   const hasZealotTriadRef = useRef<boolean>(hasZealotTriad);
   hasZealotTriadRef.current = hasZealotTriad;
   const transitionTimersRef = useRef<number[]>([]);
+  const stalkerEnabledRef = useRef(stalkerEnabled);
+  stalkerEnabledRef.current = stalkerEnabled;
   const megaDebugEnabledRef = useRef(megaDebugEnabled);
   megaDebugEnabledRef.current = megaDebugEnabled;
   const megaDebugFlagsRef = useRef(megaDebugFlags);
   megaDebugFlagsRef.current = megaDebugFlags;
+  const layoutRef = useRef(layout);
+  layoutRef.current = layout;
+  const floorTransitionPhaseRef = useRef<string | null>(null);
+  floorTransitionPhaseRef.current = floorTransition?.phase ?? null;
 
   useEffect(() => {
     if (!megaDebugEnabled) {
@@ -641,6 +658,139 @@ export default function FirstPersonTestScreen({
       setShowDepthSelector(false);
     }
   }, [megaDebugEnabled]);
+
+  useEffect(() => {
+    if (!megaDebugEnabled) {
+      if ((window as any).__megaDebugHarness) {
+        delete (window as any).__megaDebugHarness;
+      }
+      return;
+    }
+    const harness = {
+      getState: () => ({
+        x: camRef.current.x,
+        y: camRef.current.y,
+        angle: camRef.current.angle,
+        pitch: camRef.current.pitch,
+        eyeZ: camRef.current.eyeZ ?? 0.5,
+        velX: simRef.current.velX,
+        velY: simRef.current.velY,
+        velZ: simRef.current.velZ,
+        layerId: liveGeoRef.current.layerId,
+        layoutId: layoutRef.current.id,
+        megaDepth: layoutRef.current.megaDepth ?? null,
+        megastructure: Boolean(layoutRef.current.megastructure),
+        floorTransitionPhase: floorTransitionPhaseRef.current,
+        hasZealotTriad: hasZealotTriadRef.current,
+        zealotDoor: zealotDoorRef.current,
+        interactTargetId: interactTargetRef.current?.id ?? null,
+        stalkerEnabled: stalkerEnabledRef.current,
+        stalker: {
+          active: stalkerRef.current.active,
+          phase: stalkerRef.current.phase,
+          x: stalkerRef.current.x,
+          y: stalkerRef.current.y,
+          agitation: stalkerRef.current.agitation,
+          stareTimer: stalkerRef.current.stareTimer,
+          alertMode: stalkerRef.current.alertMode,
+        },
+        exited: simRef.current.exited,
+      }),
+      teleport: (x: number, y: number, angle: number, layerId?: string, eyeZ?: number) => {
+        if (!megaDebugEnabledRef.current) return false;
+        if (layerId && layerId !== liveGeoRef.current.layerId) {
+          let nextGeo = layerCacheRef.current.get(layerId);
+          if (!nextGeo && layoutRef.current.megaLayers?.[layerId]) {
+            nextGeo = buildLiveGeoForLayer(layoutRef.current, layerId);
+            layerCacheRef.current.set(layerId, nextGeo);
+          }
+          if (!nextGeo) return false;
+          liveGeoRef.current = nextGeo;
+        }
+        camRef.current.x = x;
+        camRef.current.y = y;
+        camRef.current.angle = angle;
+        camRef.current.pitch = 0;
+        const fh = liveGeoRef.current.floorH;
+        const groundZ = fh ? (fh[Math.floor(y)]?.[Math.floor(x)] ?? 0) : 0;
+        camRef.current.eyeZ = eyeZ !== undefined ? eyeZ : groundZ + 0.5;
+        simRef.current.velX = 0;
+        simRef.current.velY = 0;
+        simRef.current.velZ = 0;
+        if (rendererStateRef.current) {
+          rendererStateRef.current.prevAngle = angle;
+        }
+        return true;
+      },
+    };
+    (window as any).__megaDebugHarness = harness;
+    return () => {
+      if ((window as any).__megaDebugHarness === harness) {
+        delete (window as any).__megaDebugHarness;
+      }
+    };
+  }, [megaDebugEnabled, layout.id]);
+
+  useEffect(() => {
+    if (!stalkerEnabled || !layout.megastructure) {
+      stalkerRef.current = {
+        active: false,
+        x: 16.5,
+        y: 12.5,
+        phase: 'DORMANT',
+        agitation: 0,
+        stareTimer: 0,
+        blackoutAlpha: 0,
+        stridePhase: 0,
+        alertMode: 'IDLE',
+      };
+      stalkerAuxRef.current = {
+        stepAccum: 0,
+        hiddenTimer: 0,
+        stareSfxCooldown: 0,
+        humCooldown: 8,
+        orbitDir: 1,
+        catchCount: 0,
+        dormantTimer: 9999,
+        perchTimer: 0,
+        encounters: 0,
+        corneredTimer: 0,
+        retreatElapsed: 0,
+      };
+    } else {
+      const ag = liveGeoRef.current;
+      const mw = ag.grid[0]?.length || 32;
+      const mh = ag.grid.length || 32;
+      const cam = camRef.current;
+      const stX = ((Math.floor(cam.x) + 13) % mw) + 0.5;
+      const stY = ((Math.floor(cam.y) - 14 + mh) % mh) + 0.5;
+      const isCatAndMouse = layout.stalkerProfile === 'CAT_AND_MOUSE';
+      stalkerRef.current = {
+        active: true,
+        x: stX,
+        y: stY,
+        phase: 'DORMANT',
+        agitation: 0,
+        stareTimer: 0,
+        blackoutAlpha: 0,
+        stridePhase: 0,
+        alertMode: 'IDLE',
+      };
+      stalkerAuxRef.current = {
+        stepAccum: 0,
+        hiddenTimer: 0,
+        stareSfxCooldown: 0,
+        humCooldown: 8,
+        orbitDir: Math.random() < 0.5 ? -1 : 1,
+        catchCount: 0,
+        dormantTimer: isCatAndMouse ? 10 + Math.random() * 8 : 26 + Math.random() * 18,
+        perchTimer: 0,
+        encounters: 0,
+        corneredTimer: 0,
+        retreatElapsed: 0,
+      };
+    }
+  }, [stalkerEnabled, layout.megastructure, layout.stalkerProfile]);
 
   const [entities, setEntities] = useState<DungeonEntity[]>(() => buildEntitiesForLayout(layout, layout.act || act));
   const [usedShrineIds, setUsedShrineIds] = useState<Set<string>>(() => new Set());
@@ -709,6 +859,11 @@ export default function FirstPersonTestScreen({
     nextGlitchAt: performance.now() + 26000 + Math.random() * 20000,
     portalLatchBox: null as { x0: number; y0: number; x1: number; y1: number } | null,
     lastHudUpdate: 0,
+    lastAutomapAt: 0,
+    lastAutomapX: -999,
+    lastAutomapY: -999,
+    lastAutomapAng: -999,
+    lastAutomapLayer: '',
   });
 
   const keysRef = useRef(new Set<string>());
@@ -797,6 +952,9 @@ export default function FirstPersonTestScreen({
 
   // Initialize / reset layout state when entering a new floor or seed
   useEffect(() => {
+    if (transitionTimersRef.current.length === 0) {
+      setFloorTransition((cur) => (cur && cur.phase !== 'OPENING' ? null : cur));
+    }
     const initialGeo = buildLiveGeoForLayer(layout, layout.megaLayerId);
     layerCacheRef.current.clear();
     layerCacheRef.current.set(initialGeo.layerId, initialGeo);
@@ -883,9 +1041,14 @@ export default function FirstPersonTestScreen({
       nextGlitchAt: performance.now() + 26000 + Math.random() * 20000,
       portalLatchBox: null,
       lastHudUpdate: 0,
+      lastAutomapAt: 0,
+      lastAutomapX: -999,
+      lastAutomapY: -999,
+      lastAutomapAng: -999,
+      lastAutomapLayer: '',
     };
     triggeredLoreRef.current = new Set();
-    if (layout.megastructure) {
+    if (layout.megastructure && stalkerEnabledRef.current) {
       const mw = initialGeo.grid[0].length;
       const mh = initialGeo.grid.length;
       const stX = ((sx + 13) % mw) + 0.5;
@@ -917,7 +1080,11 @@ export default function FirstPersonTestScreen({
       };
     } else {
       stalkerRef.current.active = false;
+      stalkerRef.current.phase = 'DORMANT';
+      stalkerRef.current.agitation = 0;
+      stalkerRef.current.stareTimer = 0;
       stalkerRef.current.blackoutAlpha = 0;
+      stalkerRef.current.alertMode = 'IDLE';
     }
 
     if (layout.megastructure) {
@@ -1051,10 +1218,21 @@ export default function FirstPersonTestScreen({
         const tClose = window.setTimeout(() => {
           setFloorTransition((cur) => (cur ? { ...cur, phase: 'CLOSING' } : null));
         }, 20);
-        const tEnd = window.setTimeout(() => {
+        const tHold = window.setTimeout(() => {
+          setFloorTransition({
+            phase: 'HOLD',
+            label: 'SECTOR 00 // SEATING SEALS',
+            direction: 'DESCEND',
+          });
           onExit('ENTER_MEGASTRUCTURE');
+        }, 480);
+        const tOpen = window.setTimeout(() => {
+          setFloorTransition((cur) => (cur ? { ...cur, phase: 'OPENING' } : null));
         }, 720);
-        transitionTimersRef.current.push(tClose, tEnd);
+        const tDone = window.setTimeout(() => {
+          setFloorTransition(null);
+        }, 1180);
+        transitionTimersRef.current.push(tClose, tHold, tOpen, tDone);
         return;
       }
 
@@ -1073,7 +1251,7 @@ export default function FirstPersonTestScreen({
 
       if (!bh || bh.advancesAct || bh.targetDepth === undefined) {
         const exitLabel = bh?.label || 'CONTAINMENT BULKHEAD // SEAL DISENGAGED';
-        if (stalkerRef.current) {
+        if (stalkerEnabledRef.current && stalkerRef.current) {
           stalkerRef.current.blackoutAlpha = Math.max(stalkerRef.current.blackoutAlpha, 0.35);
         }
         if (document.pointerLockElement === canvasRef.current) {
@@ -1540,7 +1718,7 @@ export default function FirstPersonTestScreen({
               mctx.strokeRect(offX + shz.x * cellPx, offY + shz.y * cellPx, shz.w * cellPx, shz.h * cellPx);
             }
           }
-          if (dbg.highlightStalker && stalkerRef.current.active) {
+          if (dbg.highlightStalker && stalkerEnabledRef.current && stalkerRef.current.active) {
             const st = stalkerRef.current;
             const stPx = offX + st.x * cellPx;
             const stPy = offY + st.y * cellPx;
@@ -1572,7 +1750,7 @@ export default function FirstPersonTestScreen({
           mctx.font = fullMode ? 'bold 10px monospace' : 'bold 7.5px monospace';
           mctx.textAlign = 'left';
           mctx.fillText(
-            `DBG [${ag.layerId}]${dbg.highlightStalker ? ` // ST:${stalkerRef.current.phase}` : ''}`,
+            `DBG [${ag.layerId}]${dbg.highlightStalker ? ` // ST:${stalkerEnabledRef.current ? stalkerRef.current.phase : 'OFF'}` : ''}`,
             6,
             fullMode ? 14 : 10
           );
@@ -1878,10 +2056,10 @@ export default function FirstPersonTestScreen({
         const isSprinting = keys.has('shift');
         const maxSpeed = isSprinting ? SPRINT_SPEED : WALK_SPEED;
 
-        const dirX = Math.cos(cam.angle);
-        const dirY = Math.sin(cam.angle);
-        const rightX = -dirY;
-        const rightY = dirX;
+        let dirX = Math.cos(cam.angle);
+        let dirY = Math.sin(cam.angle);
+        let rightX = -dirY;
+        let rightY = dirX;
 
         const desiredVx = (dirX * forwardIn + rightX * strafeIn) * maxSpeed;
         const desiredVy = (dirY * forwardIn + rightY * strafeIn) * maxSpeed;
@@ -1890,33 +2068,192 @@ export default function FirstPersonTestScreen({
         sim.velX += (desiredVx - sim.velX) * accelLerp;
         sim.velY += (desiredVy - sim.velY) * accelLerp;
 
-        // Sub-step continuous collision & wall sliding
+        // Sub-step continuous collision, wall sliding & signed-distance portal crossing
         const totalDx = sim.velX * dt;
         const totalDy = sim.velY * dt;
         const subSteps = Math.max(1, Math.ceil(Math.hypot(totalDx, totalDy) / 0.06));
-        const subDx = totalDx / subSteps;
-        const subDy = totalDy / subSteps;
-        const prevX = cam.x;
-        const prevY = cam.y;
+        let curSubDx = totalDx / subSteps;
+        let curSubDy = totalDy / subSteps;
+        let movedDist = 0;
 
         for (let s = 0; s < subSteps; s++) {
-          if (Math.abs(subDx) > 1e-6) {
-            if (!isCircleBlocked(cam.x + subDx, cam.y)) {
-              cam.x += subDx;
+          const stepPrevX = cam.x;
+          const stepPrevY = cam.y;
+          if (Math.abs(curSubDx) > 1e-6) {
+            if (!isCircleBlocked(cam.x + curSubDx, cam.y)) {
+              cam.x += curSubDx;
             } else {
               sim.velX = 0;
             }
           }
-          if (Math.abs(subDy) > 1e-6) {
-            if (!isCircleBlocked(cam.x, cam.y + subDy)) {
-              cam.y += subDy;
+          if (Math.abs(curSubDy) > 1e-6) {
+            if (!isCircleBlocked(cam.x, cam.y + curSubDy)) {
+              cam.y += curSubDy;
             } else {
               sim.velY = 0;
             }
           }
+          movedDist += Math.hypot(cam.x - stepPrevX, cam.y - stepPrevY);
+
+          if ((layout.megastructure || activeGeo.portalSwaps.length > 0) && activeGeo.portalSwaps.length > 0) {
+            if (sim.portalLatchBox) {
+              const b = sim.portalLatchBox;
+              if (cam.x < b.x0 || cam.x > b.x1 || cam.y < b.y0 || cam.y > b.y1) {
+                sim.portalLatchBox = null;
+              }
+            }
+            for (const p of activeGeo.portalSwaps) {
+              if (p.visualPlane) {
+                const hit = testSegmentPlaneCrossing(stepPrevX, stepPrevY, cam.x, cam.y, p.visualPlane, 0.12);
+                if (!hit.crossed) continue;
+
+                const nextGeo =
+                  p.targetLayerId === 'zealot-base' || !layout.megaLayers?.[p.targetLayerId]
+                    ? activeGeo
+                    : getOrLoadLayer(p.targetLayerId);
+                if (!nextGeo) continue;
+
+                const dst = resolveExitPlane(p.visualPlane, p.exitPlane, p.offsetX ?? 0, p.offsetY ?? 0);
+                const tr = computePortalTransform(p.visualPlane, dst, p.offsetZ ?? 0);
+                let nx = applyPortalX(tr, cam.x, cam.y);
+                let ny = applyPortalY(tr, cam.x, cam.y);
+
+                // Push slightly past destination threshold along dst.dir so float rounding never straddles exit plane
+                if (dst.axis === 'X') {
+                  if ((dst.coord - nx) * dst.dir > -0.006) nx = dst.coord + 0.008 * dst.dir;
+                  if (dst.maxSpan - dst.minSpan >= 0.56) {
+                    ny = Math.max(dst.minSpan + 0.26, Math.min(dst.maxSpan - 0.26, ny));
+                  }
+                } else {
+                  if ((dst.coord - ny) * dst.dir > -0.006) ny = dst.coord + 0.008 * dst.dir;
+                  if (dst.maxSpan - dst.minSpan >= 0.56) {
+                    nx = Math.max(dst.minSpan + 0.26, Math.min(dst.maxSpan - 0.26, nx));
+                  }
+                }
+
+                const nMw = nextGeo.grid[0].length;
+                const nMh = nextGeo.grid.length;
+                if (layout.wrapAround) {
+                  nx = wrapCoord(nx, nMw);
+                  ny = wrapCoord(ny, nMh);
+                }
+                const nextEyeZ = (cam.eyeZ ?? 0.5) + (p.offsetZ ?? 0);
+                if (isCircleBlockedOnGeo(nextGeo, nx, ny, nextEyeZ)) {
+                  const midSpan = (dst.minSpan + dst.maxSpan) * 0.5;
+                  const fbX = dst.axis === 'X' ? dst.coord + 0.28 * dst.dir : midSpan;
+                  const fbY = dst.axis === 'Y' ? dst.coord + 0.28 * dst.dir : midSpan;
+                  if (!isCircleBlockedOnGeo(nextGeo, fbX, fbY, nextEyeZ)) {
+                    nx = fbX;
+                    ny = fbY;
+                  } else {
+                    continue;
+                  }
+                }
+
+                const nGx = Math.max(0, Math.min(nMw - 1, Math.floor(nx)));
+                const nGy = Math.max(0, Math.min(nMh - 1, Math.floor(ny)));
+                const targetGroundH = nextGeo.floorH ? nextGeo.floorH[nGy]?.[nGx] ?? 0 : 0;
+                if (targetGroundH <= -5.5) continue;
+
+                liveGeoRef.current = nextGeo;
+                activeGeo = nextGeo;
+                sim.shiftStates = nextGeo.shiftStates;
+                cam.x = nx;
+                cam.y = ny;
+                cam.eyeZ = nextEyeZ;
+                sim.velZ = 0;
+                sim.lastSafeX = nx;
+                sim.lastSafeY = ny;
+                sim.lastSafeZ = targetGroundH + 0.5;
+                if (tr.rotSteps !== 0) {
+                  const dAngle = tr.rotSteps * (Math.PI * 0.5);
+                  cam.angle += dAngle;
+                  if (rendererStateRef.current) {
+                    rendererStateRef.current.prevAngle += dAngle;
+                  }
+                  const rvx = rotateVecX(sim.velX, sim.velY, tr.rotSteps);
+                  const rvy = rotateVecY(sim.velX, sim.velY, tr.rotSteps);
+                  sim.velX = rvx;
+                  sim.velY = rvy;
+                  const rdx = rotateVecX(curSubDx, curSubDy, tr.rotSteps);
+                  const rdy = rotateVecY(curSubDx, curSubDy, tr.rotSteps);
+                  curSubDx = rdx;
+                  curSubDy = rdy;
+                  dirX = Math.cos(cam.angle);
+                  dirY = Math.sin(cam.angle);
+                  rightX = -dirY;
+                  rightY = dirX;
+                }
+                if (!p.silent) {
+                  try {
+                    ChiptuneAudio.playStructuralShift?.(0, 0.35);
+                  } catch {}
+                }
+                if (p.telemetryElevOverride) {
+                  sim.elevOverrideText = p.telemetryElevOverride;
+                  sim.elevOverrideUntil = now + 7000;
+                }
+                if (p.telemetryText) {
+                  showWhisper(p.telemetryText, 4800, 'CRITICAL');
+                }
+                break;
+              } else {
+                // Non-visual blind-corner box portals (Sector 02 scale corridors) — works any walk/look angle
+                if (sim.portalLatchBox) continue;
+                if (cam.x < p.x0 || cam.x > p.x1 || cam.y < p.y0 || cam.y > p.y1) continue;
+
+                const nextGeo =
+                  p.targetLayerId === 'zealot-base' || !layout.megaLayers?.[p.targetLayerId]
+                    ? activeGeo
+                    : getOrLoadLayer(p.targetLayerId);
+                if (!nextGeo) continue;
+                const nMw = nextGeo.grid[0].length;
+                const nMh = nextGeo.grid.length;
+                const nx = layout.wrapAround
+                  ? wrapCoord(cam.x + (p.offsetX ?? 0), nMw)
+                  : cam.x + (p.offsetX ?? 0);
+                const ny = layout.wrapAround
+                  ? wrapCoord(cam.y + (p.offsetY ?? 0), nMh)
+                  : cam.y + (p.offsetY ?? 0);
+                const nGx = Math.max(0, Math.min(nMw - 1, Math.floor(nx)));
+                const nGy = Math.max(0, Math.min(nMh - 1, Math.floor(ny)));
+                const targetGroundH = nextGeo.floorH ? nextGeo.floorH[nGy]?.[nGx] ?? 0 : 0;
+                if (targetGroundH <= -5.5) continue;
+                const nextEyeZ = (cam.eyeZ ?? 0.5) + (p.offsetZ ?? 0);
+                if (isCircleBlockedOnGeo(nextGeo, nx, ny, nextEyeZ)) continue;
+
+                liveGeoRef.current = nextGeo;
+                activeGeo = nextGeo;
+                sim.shiftStates = nextGeo.shiftStates;
+                cam.x = nx;
+                cam.y = ny;
+                cam.eyeZ = nextEyeZ;
+                sim.velZ = 0;
+                sim.lastSafeX = nx;
+                sim.lastSafeY = ny;
+                sim.lastSafeZ = targetGroundH + 0.5;
+                const hasCoordShift = (p.offsetX ?? 0) !== 0 || (p.offsetY ?? 0) !== 0;
+                sim.portalLatchBox = hasCoordShift
+                  ? { x0: nx - 0.35, y0: ny - 0.35, x1: nx + 0.35, y1: ny + 0.35 }
+                  : { x0: p.x0 - 0.06, y0: p.y0 - 0.06, x1: p.x1 + 0.06, y1: p.y1 + 0.06 };
+                if (!p.silent) {
+                  try {
+                    ChiptuneAudio.playStructuralShift?.(0, 0.35);
+                  } catch {}
+                }
+                if (p.telemetryElevOverride) {
+                  sim.elevOverrideText = p.telemetryElevOverride;
+                  sim.elevOverrideUntil = now + 7000;
+                }
+                if (p.telemetryText) {
+                  showWhisper(p.telemetryText, 4800, 'CRITICAL');
+                }
+                break;
+              }
+            }
+          }
         }
 
-        const movedDist = Math.hypot(cam.x - prevX, cam.y - prevY);
         if (layout.wrapAround) {
           const mapW = activeGeo.grid[0].length;
           const mapH = activeGeo.grid.length;
@@ -1950,71 +2287,6 @@ export default function FirstPersonTestScreen({
         } else {
           cam.bobOffsetY = (cam.bobOffsetY || 0) * Math.exp(-10 * dt);
           cam.moveSpeedNorm = 0;
-        }
-
-        // Seamless non-Euclidean Portal Swap (Bigger-on-the-Inside, Elevation Warps, Forced Perspective Scaling, Zealot Infinite Hall)
-        if (layout.megastructure || activeGeo.portalSwaps.length > 0) {
-          if (sim.portalLatchBox) {
-            const b = sim.portalLatchBox;
-            if (cam.x < b.x0 || cam.x > b.x1 || cam.y < b.y0 || cam.y > b.y1) {
-              sim.portalLatchBox = null;
-            }
-          }
-          if (!sim.portalLatchBox && activeGeo.portalSwaps.length > 0) {
-            for (const p of activeGeo.portalSwaps) {
-              if (cam.x < p.x0 || cam.x > p.x1 || cam.y < p.y0 || cam.y > p.y1) continue;
-              if (p.reqDirX !== undefined && (p.reqDirX > 0 ? dirX < p.reqDirX : dirX > p.reqDirX)) continue;
-              if (p.reqDirY !== undefined && (p.reqDirY > 0 ? dirY < p.reqDirY : dirY > p.reqDirY)) continue;
-
-              const nextGeo =
-                p.targetLayerId === 'zealot-base' || !layout.megaLayers?.[p.targetLayerId]
-                  ? activeGeo
-                  : getOrLoadLayer(p.targetLayerId);
-              if (!nextGeo) continue;
-              const nMw = nextGeo.grid[0].length;
-              const nMh = nextGeo.grid.length;
-              const nx = layout.wrapAround
-                ? wrapCoord(cam.x + (p.offsetX ?? 0), nMw)
-                : cam.x + (p.offsetX ?? 0);
-              const ny = layout.wrapAround
-                ? wrapCoord(cam.y + (p.offsetY ?? 0), nMh)
-                : cam.y + (p.offsetY ?? 0);
-              const nGx = Math.max(0, Math.min(nMw - 1, Math.floor(nx)));
-              const nGy = Math.max(0, Math.min(nMh - 1, Math.floor(ny)));
-              const targetGroundH = nextGeo.floorH ? nextGeo.floorH[nGy]?.[nGx] ?? 0 : 0;
-              if (targetGroundH <= -5.5) continue;
-              const nextEyeZ = (cam.eyeZ ?? 0.5) + (p.offsetZ ?? 0);
-              if (isCircleBlockedOnGeo(nextGeo, nx, ny, nextEyeZ)) continue;
-
-              liveGeoRef.current = nextGeo;
-              activeGeo = nextGeo;
-              sim.shiftStates = nextGeo.shiftStates;
-              cam.x = nx;
-              cam.y = ny;
-              cam.eyeZ = nextEyeZ;
-              sim.velZ = 0;
-              sim.lastSafeX = nx;
-              sim.lastSafeY = ny;
-              sim.lastSafeZ = targetGroundH + 0.5;
-              const hasCoordShift = (p.offsetX ?? 0) !== 0 || (p.offsetY ?? 0) !== 0;
-              sim.portalLatchBox = hasCoordShift
-                ? { x0: nx - 0.35, y0: ny - 0.35, x1: nx + 0.35, y1: ny + 0.35 }
-                : { x0: p.x0 - 0.06, y0: p.y0 - 0.06, x1: p.x1 + 0.06, y1: p.y1 + 0.06 };
-              if (!p.silent) {
-                try {
-                  ChiptuneAudio.playStructuralShift?.(0, 0.35);
-                } catch {}
-              }
-              if (p.telemetryElevOverride) {
-                sim.elevOverrideText = p.telemetryElevOverride;
-                sim.elevOverrideUntil = now + 7000;
-              }
-              if (p.telemetryText) {
-                showWhisper(p.telemetryText, 4800, 'CRITICAL');
-              }
-              break;
-            }
-          }
         }
 
         // Zealot Post-Boss Secret Hallway: Standing inside West or East wing holding Red Behemoth + Dogman + Wendigo unseals Bulkhead 00
@@ -2407,7 +2679,7 @@ export default function FirstPersonTestScreen({
         }
 
         // Restrained Diegetic Surveyor AI inside the Megastructure (PASSIVE vs CAT_AND_MOUSE)
-        if (layout.megastructure && stalkerRef.current.active) {
+        if (layout.megastructure && stalkerEnabledRef.current && stalkerRef.current.active) {
           const st = stalkerRef.current;
           const aux = stalkerAuxRef.current;
           const mapW = activeGeo.grid[0].length;
@@ -2994,6 +3266,7 @@ export default function FirstPersonTestScreen({
         const promptKey = bestTarget ? `${bestTarget.kind}:${bestTarget.id}` : '';
         if (promptKey !== sim.lastPromptKey) {
           sim.lastPromptKey = promptKey;
+          interactTargetRef.current = bestTarget;
           setInteractTarget(bestTarget);
         }
       }
@@ -3050,7 +3323,7 @@ export default function FirstPersonTestScreen({
             solidScenery: layout.megastructure ? activeGeo.solidScenery : solidScenery,
             spriteCache: spriteCacheRef.current,
             liteMode,
-            stalker: layout.megastructure ? stalkerRef.current : null,
+            stalker: layout.megastructure && stalkerEnabledRef.current ? stalkerRef.current : null,
             debugOverlay: layout.megastructure && megaDebugEnabledRef.current ? megaDebugFlagsRef.current : undefined,
           });
         }
@@ -3112,8 +3385,20 @@ export default function FirstPersonTestScreen({
         }
       }
 
-      // Render compact automap canvas at 60 FPS (disabled in POST_BOSS dungeons)
-      if (mode !== 'POST_BOSS') {
+      // Render compact automap canvas throttled to <=20 Hz (disabled in POST_BOSS dungeons)
+      if (
+        mode !== 'POST_BOSS' &&
+        (now - sim.lastAutomapAt >= 50 ||
+          Math.abs(cam.x - sim.lastAutomapX) > 0.08 ||
+          Math.abs(cam.y - sim.lastAutomapY) > 0.08 ||
+          Math.abs(normalizeAngleDiff(cam.angle, sim.lastAutomapAng)) > 0.05 ||
+          activeGeo.layerId !== sim.lastAutomapLayer)
+      ) {
+        sim.lastAutomapAt = now;
+        sim.lastAutomapX = cam.x;
+        sim.lastAutomapY = cam.y;
+        sim.lastAutomapAng = cam.angle;
+        sim.lastAutomapLayer = activeGeo.layerId;
         drawAutomapCanvas(minimapCanvasRef.current, false);
       }
 

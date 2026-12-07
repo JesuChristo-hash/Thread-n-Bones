@@ -5,8 +5,21 @@ import {
   type DungeonBiome,
   type DungeonLayout,
   type DungeonShrine,
+  type MegaLayerVariant,
+  type MegaPortalSwap,
   type MegaStyle,
 } from '../data/dungeonLayouts';
+import {
+  applyPortalX,
+  applyPortalY,
+  computePortalTransform,
+  resolveExitPlane,
+  rotateVecX,
+  rotateVecY,
+  signedDistToPlane,
+  type PortalPlaneSpec,
+  type PortalTransform,
+} from './portalMath';
 
 export interface FpsBiomeTheme {
   id: string;
@@ -106,6 +119,161 @@ interface BiomeTextureSet {
   ceil: ProceduralTexture;
 }
 
+export interface CompiledVisualPortal {
+  swap: MegaPortalSwap;
+  src: PortalPlaneSpec;
+  dst: PortalPlaneSpec;
+  tr: PortalTransform;
+  targetLayerId: string;
+}
+
+export interface CachedLayerData {
+  layerId: string;
+  staticLights: DynamicLight[];
+  compiledPortals: CompiledVisualPortal[];
+  layer: MegaLayerVariant | null;
+}
+
+export interface PortalViewSlot {
+  active: boolean;
+  targetLayerId: string;
+  vCamX: number;
+  vCamY: number;
+  vDirX: number;
+  vDirY: number;
+  vPlaneX: number;
+  vPlaneY: number;
+  vEyeZ: number;
+  exitPlane: PortalPlaneSpec;
+  minCol: number;
+  maxCol: number;
+  colEnterDist: Float32Array;
+  colClipTop: Int16Array;
+  colClipBot: Int16Array;
+}
+
+interface DdaBranch {
+  mapX: number;
+  mapY: number;
+  stepX: number;
+  stepY: number;
+  deltaDistX: number;
+  deltaDistY: number;
+  sideDistX: number;
+  sideDistY: number;
+  curLayerId: string;
+  curGrid: number[][];
+  curFloorHGrid: number[][];
+  curCeilHGrid: number[][] | null;
+  curCeilTopGrid: number[][] | null;
+  curWallHGrid: number[][] | null;
+  curPortals: CompiledVisualPortal[];
+  curLights: DynamicLight[];
+  curCamX: number;
+  curCamY: number;
+  curRayDirX: number;
+  curRayDirY: number;
+  curLanX: number;
+  curLanY: number;
+  curEyeZ: number;
+  curH: number;
+  curCeilH: number;
+  curCeilTop: number;
+  yClipTop: number;
+  yClipBottom: number;
+  portalBounces: number;
+  guard: number;
+  vCamX: number;
+  vCamY: number;
+  vDirX: number;
+  vDirY: number;
+  vPlaneX: number;
+  vPlaneY: number;
+  vEyeZ: number;
+  viewKey: string;
+  drawAbyss: boolean;
+}
+
+interface FlatDdaHit {
+  perpDist: number;
+  side: number;
+  mapX: number;
+  mapY: number;
+  hitCamX: number;
+  hitCamY: number;
+  hitRayDirX: number;
+  hitRayDirY: number;
+}
+
+interface FramePassContext {
+  ctx: CanvasRenderingContext2D;
+  state: FpsRendererState;
+  layout: DungeonLayout;
+  theme: FpsBiomeTheme;
+  grid: number[][];
+  entities: FpsEntity[];
+  usedShrineIds: Set<string>;
+  solidScenery: Set<string>;
+  spriteCache: Map<string, HTMLImageElement>;
+  cam: FpsCameraState;
+  stalker: FpsStalkerState | null;
+  debugOverlay?: {
+    showBoundaries: boolean;
+    highlightStalker: boolean;
+  };
+  liteMode: boolean;
+  t: number;
+  dt: number;
+  angleDelta: number;
+  BUF_W: number;
+  BUF_H: number;
+  invBufW: number;
+  mapW: number;
+  mapH: number;
+  W: number;
+  H: number;
+  halfH: number;
+  camX: number;
+  camY: number;
+  camAngle: number;
+  dirX: number;
+  dirY: number;
+  planeX: number;
+  planeY: number;
+  invDet: number;
+  eyeZ: number;
+  halfHBuf: number;
+  horizonRow: number;
+  posZ: number;
+  rayDirX0: number;
+  rayDirY0: number;
+  rayDirX1: number;
+  rayDirY1: number;
+  texSet: BiomeTextureSet;
+  u32: Uint32Array;
+  zBuffer: Float32Array;
+  floorHGrid: number[][] | null;
+  activeBaseKey: string;
+  baseCompiledPortals: CompiledVisualPortal[];
+  activeLights: DynamicLight[];
+  numLights: number;
+  flicker: number;
+  maxLights: number;
+  maxHits: number;
+  maxDdaSteps: number;
+  lanX: number;
+  lanY: number;
+  lanR: number;
+  lanG: number;
+  lanB: number;
+  lanStrength: number;
+  baseAmbient: number;
+  fogR: number;
+  fogG: number;
+  fogB: number;
+  fogDensity: number;
+}
+
 export interface FpsRendererState {
   bufW: number;
   bufH: number;
@@ -127,12 +295,42 @@ export interface FpsRendererState {
   particles: DustParticle[];
   cachedLayoutKey: string;
   staticLights: DynamicLight[];
+  cachedLayerMap: Map<string, CachedLayerData>;
+  portalViews: PortalViewSlot[];
+  colDirectMaxDist: Float32Array;
+  colDirectPortalTop: Int16Array;
+  colDirectPortalBot: Int16Array;
   skySinA: Float32Array;
   skyCosA: Float32Array;
   skySinB: Float32Array;
   skyCosB: Float32Array;
   skyRidge: Int16Array;
   skyStars: Array<{ az: number; yNorm: number; bright: number }>;
+  acuityFogLut: Float32Array;
+  acuityFlatLut: Float32Array;
+  acuityLutFogDensity: number;
+  vignetteCanvas: HTMLCanvasElement | null;
+  framePortalKeyToSlot: Map<string, PortalViewSlot>;
+  layerLightsCache: Map<string, DynamicLight[]>;
+  megaFarTop: Int16Array;
+  megaMidPier: Uint8Array;
+  megaTrussCut: Uint8Array;
+  megaCableCol: Uint8Array;
+  megaBeaconCol: Uint8Array;
+  beamEnter: Float32Array;
+  beamExit: Float32Array;
+  beamCeilH: Float32Array;
+  beamTopH: Float32Array;
+  beamClipTop: Int16Array;
+  beamClipBot: Int16Array;
+  beamInside: Uint8Array;
+  beamEyeZ: Float32Array;
+  beamCamX: Float32Array;
+  beamCamY: Float32Array;
+  beamDirX: Float32Array;
+  beamDirY: Float32Array;
+  flatHitPool: FlatDdaHit[];
+  branchStack: DdaBranch[];
 }
 
 const BUF_W = 640;
@@ -156,17 +354,255 @@ const BAYER_4X4 = new Int8Array([
    7, -1,  5, -3,
 ]);
 
-const packRgba: (r: number, g: number, b: number) => number = IS_LITTLE_ENDIAN
-  ? (r, g, b) =>
-      0xff000000 |
-      ((b < 0 ? 0 : b > 255 ? 255 : b | 0) << 16) |
-      ((g < 0 ? 0 : g > 255 ? 255 : g | 0) << 8) |
-      (r < 0 ? 0 : r > 255 ? 255 : r | 0)
-  : (r, g, b) =>
-      ((r < 0 ? 0 : r > 255 ? 255 : r | 0) << 24) |
-      ((g < 0 ? 0 : g > 255 ? 255 : g | 0) << 16) |
-      ((b < 0 ? 0 : b > 255 ? 255 : b | 0) << 8) |
-      0xff;
+function packRgba(r: number, g: number, b: number): number {
+  const ri = r <= 0 ? 0 : r >= 255 ? 255 : r | 0;
+  const gi = g <= 0 ? 0 : g >= 255 ? 255 : g | 0;
+  const bi = b <= 0 ? 0 : b >= 255 ? 255 : b | 0;
+  return IS_LITTLE_ENDIAN
+    ? 0xff000000 | (bi << 16) | (gi << 8) | ri
+    : (ri << 24) | (gi << 16) | (bi << 8) | 0xff;
+}
+
+function wrapRel(d: number, size: number, wrapAround?: boolean): number {
+  if (!wrapAround) return d;
+  let r = d % size;
+  if (r > size * 0.5) r -= size;
+  else if (r < -size * 0.5) r += size;
+  return r;
+}
+
+function compilePortalList(swaps?: MegaPortalSwap[]): CompiledVisualPortal[] {
+  const out: CompiledVisualPortal[] = [];
+  if (!swaps) return out;
+  for (let pi = 0; pi < swaps.length; pi++) {
+    const swap = swaps[pi];
+    if (!swap.visualPlane) continue;
+    const src = swap.visualPlane;
+    const dst = resolveExitPlane(src, swap.exitPlane, swap.offsetX ?? 0, swap.offsetY ?? 0);
+    const tr = computePortalTransform(src, dst, swap.offsetZ ?? 0);
+    out.push({ swap, src, dst, tr, targetLayerId: swap.targetLayerId });
+  }
+  return out;
+}
+
+function getCachedLayer(
+  state: FpsRendererState,
+  activeBaseKey: string,
+  lid: string
+): CachedLayerData | undefined {
+  if (!lid || lid === activeBaseKey || lid === 'zealot-base') {
+    const direct = state.cachedLayerMap.get(lid);
+    if (direct && lid === activeBaseKey) return direct;
+    return state.cachedLayerMap.get('__base');
+  }
+  return state.cachedLayerMap.get(lid) || state.cachedLayerMap.get('__base');
+}
+
+function registerPortalViewColumn(
+  state: FpsRendererState,
+  bufW: number,
+  bufH: number,
+  viewKey: string,
+  targetLayerId: string,
+  vCamX: number,
+  vCamY: number,
+  vDirX: number,
+  vDirY: number,
+  vPlaneX: number,
+  vPlaneY: number,
+  vEyeZ: number,
+  exitPlane: PortalPlaneSpec,
+  col: number,
+  enterDist: number,
+  clipTop: number,
+  clipBot: number
+): void {
+  let slot = state.framePortalKeyToSlot.get(viewKey);
+  if (!slot) {
+    for (let k = 0; k < state.portalViews.length; k++) {
+      if (!state.portalViews[k].active) {
+        slot = state.portalViews[k];
+        break;
+      }
+    }
+    if (!slot) return;
+    slot.active = true;
+    slot.targetLayerId = targetLayerId;
+    slot.vCamX = vCamX;
+    slot.vCamY = vCamY;
+    slot.vDirX = vDirX;
+    slot.vDirY = vDirY;
+    slot.vPlaneX = vPlaneX;
+    slot.vPlaneY = vPlaneY;
+    slot.vEyeZ = vEyeZ;
+    slot.exitPlane = exitPlane;
+    slot.minCol = bufW;
+    slot.maxCol = -1;
+    slot.colEnterDist.fill(999);
+    slot.colClipTop.fill(0);
+    slot.colClipBot.fill(bufH - 1);
+    state.framePortalKeyToSlot.set(viewKey, slot);
+  }
+  if (col < slot.minCol) slot.minCol = col;
+  if (col > slot.maxCol) slot.maxCol = col;
+  if (enterDist < slot.colEnterDist[col]) {
+    slot.colEnterDist[col] = enterDist;
+  }
+  slot.colClipTop[col] = clipTop;
+  slot.colClipBot[col] = clipBot;
+}
+
+function getLayerLightsForFrameModule(
+  fc: FramePassContext,
+  lid: string,
+  refX: number,
+  refY: number
+): DynamicLight[] {
+  const { state, activeBaseKey, layout, theme, usedShrineIds, mapW, mapH, t, flicker, maxLights } = fc;
+  const cacheKey = `${lid}|${Math.round(refX * 2)},${Math.round(refY * 2)}`;
+  const cached = state.layerLightsCache.get(cacheKey);
+  if (cached) return cached;
+
+  const entry = getCachedLayer(state, activeBaseKey, lid);
+  const sLights = entry ? entry.staticLights : state.staticLights;
+  const isBase = !lid || lid === activeBaseKey || lid === '__base' || lid === 'zealot-base';
+  const targetLayer = isBase ? null : entry?.layer;
+  const scList = targetLayer ? targetLayer.scenery : layout.scenery || [];
+  const exitObj = targetLayer ? targetLayer.exit : layout.exit;
+  const list: DynamicLight[] = [];
+
+  if (!theme.megastructure) {
+    const rangeSq = layout.id === 'post-boss-zealot' ? 160 : 85;
+    for (let i = 0; i < sLights.length; i++) {
+      const sl = sLights[i];
+      const d2 = (sl.x - refX) ** 2 + (sl.y - refY) ** 2;
+      if (d2 < rangeSq) {
+        list.push({
+          ...sl,
+          intensity: sl.intensity * (0.92 + 0.08 * Math.sin(t * 8.1 + sl.x * 2.3 + sl.y * 1.7)),
+        });
+      }
+    }
+  } else {
+    for (let i = 0; i < sLights.length; i++) {
+      const sl = sLights[i];
+      const dx = isBase ? wrapRel(sl.x - refX, mapW, theme.wrapAround) : sl.x - refX;
+      const dy = isBase ? wrapRel(sl.y - refY, mapH, theme.wrapAround) : sl.y - refY;
+      if (dx * dx + dy * dy < 160) {
+        list.push({
+          ...sl,
+          x: isBase ? refX + dx : sl.x,
+          y: isBase ? refY + dy : sl.y,
+        });
+      }
+    }
+    for (const sc of scList) {
+      if (sc.kind !== 'SIGNAL_PYLON') continue;
+      const dx = isBase ? wrapRel(sc.x + 0.5 - refX, mapW, theme.wrapAround) : sc.x + 0.5 - refX;
+      const dy = isBase ? wrapRel(sc.y + 0.5 - refY, mapH, theme.wrapAround) : sc.y + 0.5 - refY;
+      if (dx * dx + dy * dy < 160) {
+        const pulse = 0.45 + 0.55 * Math.pow(0.5 + 0.5 * Math.sin(t * 1.9 + sc.x * 1.3 + sc.y * 0.7), 2);
+        list.push({
+          x: isBase ? refX + dx : sc.x + 0.5,
+          y: isBase ? refY + dy : sc.y + 0.5,
+          r: 0.92,
+          g: 0.16,
+          b: 0.18,
+          radius: 4.6,
+          invRadiusSq: 1 / (4.6 * 4.6),
+          intensity: 0.58 * pulse,
+        });
+      }
+    }
+  }
+
+  if (exitObj && exitObj.x >= 0 && exitObj.y >= 0) {
+    const [pr, pg, pb] = parseCsvRgb(theme.portalGlowRgb, [220, 210, 195]);
+    const edx = isBase ? wrapRel(exitObj.x + 0.5 - refX, mapW, theme.wrapAround) : exitObj.x + 0.5 - refX;
+    const edy = isBase ? wrapRel(exitObj.y + 0.5 - refY, mapH, theme.wrapAround) : exitObj.y + 0.5 - refY;
+    if (edx * edx + edy * edy < (theme.megastructure ? 180 : 110)) {
+      list.push({
+        x: isBase ? refX + edx : exitObj.x + 0.5,
+        y: isBase ? refY + edy : exitObj.y + 0.5,
+        r: pr / 255,
+        g: pg / 255,
+        b: pb / 255,
+        radius: theme.megastructure ? 5.6 : 4.8,
+        invRadiusSq: 1 / ((theme.megastructure ? 5.6 : 4.8) ** 2),
+        intensity: (theme.megastructure ? 0.72 : 0.92) * (0.94 + 0.06 * Math.sin(t * 4.2)),
+      });
+    }
+  }
+
+  if (isBase) {
+    for (const sh of layout.shrines || []) {
+      if (usedShrineIds.has(sh.id)) continue;
+      const sx = sh.x + 0.5;
+      const sy = sh.y + 0.5;
+      if ((sx - refX) ** 2 + (sy - refY) ** 2 > 90) continue;
+      const isWayfinder = sh.kind === 'WAYFINDER_BRAZIER';
+      list.push({
+        x: sx,
+        y: sy,
+        r: isWayfinder ? 0.32 : 1.0,
+        g: isWayfinder ? 0.78 : 0.76,
+        b: isWayfinder ? 1.0 : 0.28,
+        radius: 4.0,
+        invRadiusSq: 1 / 16,
+        intensity: 0.88 * flicker,
+      });
+    }
+  }
+
+  list.sort(
+    (a, b) =>
+      (a.x - refX) ** 2 + (a.y - refY) ** 2 - ((b.x - refX) ** 2 + (b.y - refY) ** 2)
+  );
+  const trimmed = list.slice(0, maxLights);
+  state.layerLightsCache.set(cacheKey, trimmed);
+  return trimmed;
+}
+
+function ensureAcuityLuts(state: FpsRendererState, fogDensity: number): void {
+  if (state.acuityLutFogDensity === fogDensity) return;
+  state.acuityLutFogDensity = fogDensity;
+  const fogLut = state.acuityFogLut;
+  const flatLut = state.acuityFlatLut;
+  for (let i = 0; i < 768; i++) {
+    const d = i * 0.0625;
+    if (d <= 4.5) {
+      fogLut[i] = (d / 4.5) * 0.14;
+      flatLut[i] = 0;
+    } else if (d <= 13.5) {
+      const mt = (d - 4.5) * (1 / 9.0);
+      fogLut[i] = 0.14 + mt * 0.54;
+      flatLut[i] = mt * 0.68;
+    } else {
+      fogLut[i] = Math.min(1, 0.68 + (1 - Math.exp(-(d - 13.5) * fogDensity * 1.4)) * 0.32);
+      flatLut[i] = 0.68;
+    }
+  }
+}
+
+function getCellFloorH(fhG: number[][], gx: number, gy: number, mapW: number, mapH: number): number {
+  const wx = gx >= 0 && gx < mapW ? gx : ((gx % mapW) + mapW) % mapW;
+  const wy = gy >= 0 && gy < mapH ? gy : ((gy % mapH) + mapH) % mapH;
+  return fhG[wy][wx];
+}
+
+function getCellCeilH(chG: number[][] | null, gx: number, gy: number, mapW: number, mapH: number): number {
+  if (!chG) return 99;
+  const wx = gx >= 0 && gx < mapW ? gx : ((gx % mapW) + mapW) % mapW;
+  const wy = gy >= 0 && gy < mapH ? gy : ((gy % mapH) + mapH) % mapH;
+  return chG[wy][wx];
+}
+
+function getCellCeilTop(cthG: number[][] | null, gx: number, gy: number, mapW: number, mapH: number): number {
+  if (!cthG) return 99;
+  const wx = gx >= 0 && gx < mapW ? gx : ((gx % mapW) + mapW) % mapW;
+  const wy = gy >= 0 && gy < mapH ? gy : ((gy % mapH) + mapH) % mapH;
+  return cthG[wy][wx];
+}
 
 function hash2d(x: number, y: number, seed = 0): number {
   let n = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(seed, 1442695041);
@@ -2672,6 +3108,27 @@ export function createFpsRendererState(): FpsRendererState {
     particles,
     cachedLayoutKey: '',
     staticLights: [],
+    cachedLayerMap: new Map(),
+    portalViews: Array.from({ length: 8 }, () => ({
+      active: false,
+      targetLayerId: '',
+      vCamX: 0,
+      vCamY: 0,
+      vDirX: 1,
+      vDirY: 0,
+      vPlaneX: 0,
+      vPlaneY: FOV_SCALE,
+      vEyeZ: 0.5,
+      exitPlane: { axis: 'X', coord: 0, minSpan: 0, maxSpan: 0, dir: 1 },
+      minCol: 0,
+      maxCol: -1,
+      colEnterDist: new Float32Array(BUF_W).fill(999),
+      colClipTop: new Int16Array(BUF_W),
+      colClipBot: new Int16Array(BUF_W).fill(BUF_H - 1),
+    })),
+    colDirectMaxDist: new Float32Array(BUF_W).fill(999),
+    colDirectPortalTop: new Int16Array(BUF_W),
+    colDirectPortalBot: new Int16Array(BUF_W).fill(BUF_H - 1),
     skySinA: new Float32Array(BUF_W),
     skyCosA: new Float32Array(BUF_W),
     skySinB: new Float32Array(BUF_W),
@@ -2682,12 +3139,50 @@ export function createFpsRendererState(): FpsRendererState {
       yNorm: 0.04 + hash2d(i, 2, 88) * 0.5,
       bright: 175 + Math.floor(hash2d(i, 3, 88) * 70),
     })),
+    acuityFogLut: new Float32Array(768),
+    acuityFlatLut: new Float32Array(768),
+    acuityLutFogDensity: -1,
+    vignetteCanvas: null,
+    framePortalKeyToSlot: new Map(),
+    layerLightsCache: new Map(),
+    megaFarTop: new Int16Array(BUF_W),
+    megaMidPier: new Uint8Array(BUF_W),
+    megaTrussCut: new Uint8Array(BUF_W),
+    megaCableCol: new Uint8Array(BUF_W),
+    megaBeaconCol: new Uint8Array(BUF_W),
+    beamEnter: new Float32Array(4),
+    beamExit: new Float32Array(4),
+    beamCeilH: new Float32Array(4),
+    beamTopH: new Float32Array(4),
+    beamClipTop: new Int16Array(4),
+    beamClipBot: new Int16Array(4),
+    beamInside: new Uint8Array(4),
+    beamEyeZ: new Float32Array(4),
+    beamCamX: new Float32Array(4),
+    beamCamY: new Float32Array(4),
+    beamDirX: new Float32Array(4),
+    beamDirY: new Float32Array(4),
+    flatHitPool: Array.from({ length: 4 }, () => ({
+      perpDist: 0,
+      side: 0,
+      mapX: 0,
+      mapY: 0,
+      hitCamX: 0,
+      hitCamY: 0,
+      hitRayDirX: 0,
+      hitRayDirY: 0,
+    })),
+    branchStack: [],
   };
 }
 
-function buildStaticWallLights(layout: DungeonLayout, theme: FpsBiomeTheme): DynamicLight[] {
+function buildStaticWallLightsFromParts(
+  grid: number[][],
+  scenery: DungeonLayout['scenery'] | undefined,
+  bulkheads: DungeonLayout['bulkheads'] | undefined,
+  theme: FpsBiomeTheme
+): DynamicLight[] {
   const lights: DynamicLight[] = [];
-  const grid = layout.grid;
   const h = grid.length;
   const w = grid[0]?.length || 0;
 
@@ -2758,8 +3253,8 @@ function buildStaticWallLights(layout: DungeonLayout, theme: FpsBiomeTheme): Dyn
         }
       }
     }
-    if (layout.scenery) {
-      for (const sc of layout.scenery) {
+    if (scenery) {
+      for (const sc of scenery) {
         if (sc.kind === 'SIGNAL_PYLON') {
           lights.push({
             x: sc.x + 0.5,
@@ -2830,8 +3325,8 @@ function buildStaticWallLights(layout: DungeonLayout, theme: FpsBiomeTheme): Dyn
       }
     }
   }
-  if (layout.bulkheads) {
-    for (const bh of layout.bulkheads) {
+  if (bulkheads) {
+    for (const bh of bulkheads) {
       lights.push({
         x: bh.x + 0.5 + (bh.wallX - bh.x) * 0.28,
         y: bh.y + 0.5 + (bh.wallY - bh.y) * 0.28,
@@ -2845,6 +3340,10 @@ function buildStaticWallLights(layout: DungeonLayout, theme: FpsBiomeTheme): Dyn
     }
   }
   return lights;
+}
+
+function buildStaticWallLights(layout: DungeonLayout, theme: FpsBiomeTheme): DynamicLight[] {
+  return buildStaticWallLightsFromParts(layout.grid, layout.scenery, layout.bulkheads, theme);
 }
 
 // ============================================================================
@@ -2920,20 +3419,25 @@ export function renderDungeonFrame({
     state.skySinB = new Float32Array(targetW);
     state.skyCosB = new Float32Array(targetW);
     state.skyRidge = new Int16Array(targetW);
+    state.megaFarTop = new Int16Array(targetW);
+    state.megaMidPier = new Uint8Array(targetW);
+    state.megaTrussCut = new Uint8Array(targetW);
+    state.megaCableCol = new Uint8Array(targetW);
+    state.megaBeaconCol = new Uint8Array(targetW);
+    state.colDirectMaxDist = new Float32Array(targetW).fill(999);
+    state.colDirectPortalTop = new Int16Array(targetW);
+    state.colDirectPortalBot = new Int16Array(targetW);
+    for (let pv = 0; pv < state.portalViews.length; pv++) {
+      state.portalViews[pv].colEnterDist = new Float32Array(targetW).fill(999);
+      state.portalViews[pv].colClipTop = new Int16Array(targetW);
+      state.portalViews[pv].colClipBot = new Int16Array(targetW);
+    }
   }
   const BUF_W = state.bufW;
   const BUF_H = state.bufH;
   const dt = Math.min(0.05, Math.max(0.001, (now - cam.lastTick) / 1000));
   cam.lastTick = now;
   const t = now * 0.001;
-
-  // Rebuild static sconce / terminal / bulkhead lights when layout, layer, or theme changes
-  const layoutKey = `${layout.id}|${layout.megaLayerId || ''}|${theme.id}|${layout.bulkheads?.length || 0}`;
-  if (state.cachedLayoutKey !== layoutKey) {
-    state.cachedLayoutKey = layoutKey;
-    state.staticLights = buildStaticWallLights(layout, theme);
-    state.prevAngle = cam.angle;
-  }
 
   // Ensure continuous camera state is finite (fallback only if uninitialized)
   if (!Number.isFinite(cam.x) || !Number.isFinite(cam.y)) {
@@ -3008,109 +3512,59 @@ export function renderDungeonFrame({
   const mapH = grid.length;
   const mapW = grid[0].length;
 
+  // Compile & cache per-layer static lights + rigid portal transforms
+  const layoutKey = `${layout.id}|${theme.id}|${layout.bulkheads?.length || 0}`;
+  const activeBaseKey = layout.megaLayerId || '__base';
+
+  if (state.cachedLayoutKey !== layoutKey) {
+    state.cachedLayoutKey = layoutKey;
+    state.cachedLayerMap.clear();
+    const baseLights = buildStaticWallLights(layout, theme);
+    if (layout.id === 'post-boss-zealot') {
+      const origLen = baseLights.length;
+      for (let li = 0; li < origLen; li++) {
+        const lt = baseLights[li];
+        if (lt.x >= 4 && lt.x <= 16) baseLights.push({ ...lt, x: lt.x + 16 });
+        if (lt.x >= 8 && lt.x <= 20) baseLights.push({ ...lt, x: lt.x - 16 });
+      }
+    }
+    state.staticLights = baseLights;
+    state.cachedLayerMap.set('__base', {
+      layerId: '__base',
+      staticLights: baseLights,
+      compiledPortals: compilePortalList(layout.portalSwaps),
+      layer: null,
+    });
+    if (layout.megaLayers) {
+      for (const [lid, lv] of Object.entries(layout.megaLayers)) {
+        const lLights = buildStaticWallLightsFromParts(
+          lv.grid,
+          lv.scenery,
+          lv.bulkheads || layout.bulkheads,
+          theme
+        );
+        state.cachedLayerMap.set(lid, {
+          layerId: lid,
+          staticLights: lLights,
+          compiledPortals: compilePortalList(lv.portalSwaps),
+          layer: lv,
+        });
+      }
+    }
+    state.prevAngle = cam.angle;
+  }
+
+  // Reset per-frame PortalView slots, direct portal occlusion mask & lookup caches
+  for (let pv = 0; pv < state.portalViews.length; pv++) {
+    state.portalViews[pv].active = false;
+  }
+  state.colDirectMaxDist.fill(999);
+  state.framePortalKeyToSlot.clear();
+  state.layerLightsCache.clear();
+
   // Assemble active nearby point lights
   const flicker = 1 + Math.sin(t * 7.3) * 0.045 + Math.sin(t * 17.7) * 0.025;
-  const allLights: DynamicLight[] = [];
-
-  const wrapRel = (d: number, size: number) => {
-    if (!theme.wrapAround) return d;
-    let r = d % size;
-    if (r > size * 0.5) r -= size;
-    else if (r < -size * 0.5) r += size;
-    return r;
-  };
-
-  if (!theme.megastructure) {
-    for (let i = 0; i < state.staticLights.length; i++) {
-      const sl = state.staticLights[i];
-      const d2 = (sl.x - camX) ** 2 + (sl.y - camY) ** 2;
-      if (d2 < 85) {
-        allLights.push({
-          ...sl,
-          intensity: sl.intensity * (0.92 + 0.08 * Math.sin(t * 8.1 + sl.x * 2.3 + sl.y * 1.7)),
-        });
-      }
-    }
-  } else {
-    // Embedded bulkhead, CRT terminal, and floodlight slit point lights
-    for (let i = 0; i < state.staticLights.length; i++) {
-      const sl = state.staticLights[i];
-      const dx = wrapRel(sl.x - camX, mapW);
-      const dy = wrapRel(sl.y - camY, mapH);
-      if (dx * dx + dy * dy < 140) {
-        allLights.push({
-          ...sl,
-          x: camX + dx,
-          y: camY + dy,
-        });
-      }
-    }
-    // Faint crimson survey pylon beacons in the Megastructure
-    for (const sc of layout.scenery || []) {
-      if (sc.kind !== 'SIGNAL_PYLON') continue;
-      const dx = wrapRel(sc.x + 0.5 - camX, mapW);
-      const dy = wrapRel(sc.y + 0.5 - camY, mapH);
-      if (dx * dx + dy * dy < 160) {
-        const pulse = 0.45 + 0.55 * Math.pow(0.5 + 0.5 * Math.sin(t * 1.9 + sc.x * 1.3 + sc.y * 0.7), 2);
-        allLights.push({
-          x: camX + dx,
-          y: camY + dy,
-          r: 0.92,
-          g: 0.16,
-          b: 0.18,
-          radius: 4.6,
-          invRadiusSq: 1 / (4.6 * 4.6),
-          intensity: 0.58 * pulse,
-        });
-      }
-    }
-  }
-
-  // Exit portal / bulkhead beacon light
-  if (layout.exit.x >= 0 && layout.exit.y >= 0) {
-    const [pr, pg, pb] = parseCsvRgb(theme.portalGlowRgb, [220, 210, 195]);
-    const edx = wrapRel(layout.exit.x + 0.5 - camX, mapW);
-    const edy = wrapRel(layout.exit.y + 0.5 - camY, mapH);
-    if (edx * edx + edy * edy < (theme.megastructure ? 180 : 110)) {
-      allLights.push({
-        x: camX + edx,
-        y: camY + edy,
-        r: pr / 255,
-        g: pg / 255,
-        b: pb / 255,
-        radius: theme.megastructure ? 5.6 : 4.8,
-        invRadiusSq: 1 / ((theme.megastructure ? 5.6 : 4.8) ** 2),
-        intensity: (theme.megastructure ? 0.72 : 0.92) * (0.94 + 0.06 * Math.sin(t * 4.2)),
-      });
-    }
-  }
-
-  // Active shrines
-  for (const sh of layout.shrines || []) {
-    if (usedShrineIds.has(sh.id)) continue;
-    const sx = sh.x + 0.5;
-    const sy = sh.y + 0.5;
-    if ((sx - camX) ** 2 + (sy - camY) ** 2 > 90) continue;
-    const isWayfinder = sh.kind === 'WAYFINDER_BRAZIER';
-    allLights.push({
-      x: sx,
-      y: sy,
-      r: isWayfinder ? 0.32 : 1.0,
-      g: isWayfinder ? 0.78 : 0.76,
-      b: isWayfinder ? 1.0 : 0.28,
-      radius: 4.0,
-      invRadiusSq: 1 / 16,
-      intensity: 0.88 * flicker,
-    });
-  }
-
-  // Keep closest 8 lights (4 in liteMode)
-  allLights.sort(
-    (a, b) =>
-      (a.x - camX) ** 2 + (a.y - camY) ** 2 - ((b.x - camX) ** 2 + (b.y - camY) ** 2)
-  );
-  const activeLights = allLights.slice(0, liteMode ? 4 : 8);
-  const numLights = activeLights.length;
+  const maxLights = liteMode ? 4 : 8;
 
   // Lantern tint per biome
   let lanR = 1.08;
@@ -3173,6 +3627,7 @@ export function renderDungeonFrame({
 
   const lanX = camX + dirX * 0.18;
   const lanY = camY + dirY * 0.18;
+  const invDet = 1.0 / (planeX * dirY - dirX * planeY);
   const stalkerDim =
     theme.megastructure && stalker?.active && stalker.phase === 'CHASE'
       ? 1 - Math.min(0.42, stalker.agitation * 0.38)
@@ -3182,8 +3637,10 @@ export function renderDungeonFrame({
     : 1.05 * flicker;
 
   // ==========================================================================
-  // PASS 1A: SKYBOX (OPEN SKY) OR PERSPECTIVE CEILINGCASTING + FLOORCASTING
+  // PASS DISPATCH: SKY / FLAT CASTING / HEIGHTMAP DDA / BILLBOARDS / OVERLAYS
   // ==========================================================================
+  const floorHGrid = theme.megastructure && layout.floorH ? layout.floorH : null;
+  const eyeZ = cam.eyeZ ?? 0.5;
   const rayDirX0 = dirX - planeX;
   const rayDirY0 = dirY - planeY;
   const rayDirX1 = dirX + planeX;
@@ -3192,17 +3649,124 @@ export function renderDungeonFrame({
   if (theme.megastructure) {
     fogDensity = theme.megaFogDensity ?? 0.105;
   }
+  const maxHits = theme.openSky && !theme.megastructure ? 3 : 1;
+  const maxDdaSteps = theme.megastructure ? 52 : 42;
+  const baseLayerEntry = getCachedLayer(state, activeBaseKey, activeBaseKey);
+  const baseCompiledPortals = baseLayerEntry ? baseLayerEntry.compiledPortals : [];
+  const W = 1280;
+  const H = 720;
+  const halfH = H * 0.5 + bobYFull + pitchFull;
+
+  const fc: FramePassContext = {
+    ctx,
+    state,
+    layout,
+    theme,
+    grid,
+    entities,
+    usedShrineIds,
+    solidScenery,
+    spriteCache,
+    cam,
+    stalker,
+    debugOverlay,
+    liteMode,
+    t,
+    dt,
+    angleDelta,
+    BUF_W,
+    BUF_H,
+    invBufW,
+    mapW,
+    mapH,
+    W,
+    H,
+    halfH,
+    camX,
+    camY,
+    camAngle,
+    dirX,
+    dirY,
+    planeX,
+    planeY,
+    invDet,
+    eyeZ,
+    halfHBuf,
+    horizonRow,
+    posZ,
+    rayDirX0,
+    rayDirY0,
+    rayDirX1,
+    rayDirY1,
+    texSet,
+    u32,
+    zBuffer,
+    floorHGrid,
+    activeBaseKey,
+    baseCompiledPortals,
+    activeLights: [],
+    numLights: 0,
+    flicker,
+    maxLights,
+    maxHits,
+    maxDdaSteps,
+    lanX,
+    lanY,
+    lanR,
+    lanG,
+    lanB,
+    lanStrength,
+    baseAmbient,
+    fogR,
+    fogG,
+    fogB,
+    fogDensity,
+  };
+  fc.activeLights = getLayerLightsForFrameModule(fc, activeBaseKey, camX, camY);
+  fc.numLights = fc.activeLights.length;
+
+  if (theme.openSky) {
+    renderSkyBackdrop(fc);
+  }
+  if (!theme.openSky || !floorHGrid) {
+    renderFlatCeilingAndFloor(fc);
+  }
+  if (floorHGrid) {
+    ensureAcuityLuts(state, fogDensity);
+    renderHeightmapDda(fc);
+    renderMegastructureBufProps(fc);
+  } else {
+    renderFlatWallDda(fc);
+  }
+  state.offCtx.putImageData(state.imgData, 0, 0);
+  renderWorldBillboards(fc);
+  renderForegroundAndDebug(fc);
+}
+
+function renderSkyBackdrop(fc: FramePassContext): void {
+  const {
+    state,
+    theme,
+    u32,
+    BUF_W,
+    BUF_H,
+    invBufW,
+    camAngle,
+    halfHBuf,
+    horizonRow,
+    t,
+  } = fc;
 
   if (theme.openSky && theme.megastructure) {
     const [ctR, ctG, ctB] = parseHexRgb(theme.ceilTop);
     const [cbR, cbG, cbB] = parseHexRgb(theme.ceilBottom);
     const twoPi = Math.PI * 2;
     const mStyle = theme.megaStyle ?? 'SUMP';
-    const farTop = new Int16Array(BUF_W);
-    const midPier = new Uint8Array(BUF_W);
-    const trussCut = new Uint8Array(BUF_W);
-    const cableCol = new Uint8Array(BUF_W);
-    const beaconCol = new Uint8Array(BUF_W);
+    const farTop = state.megaFarTop;
+    const midPier = state.megaMidPier;
+    const trussCut = state.megaTrussCut;
+    const cableCol = state.megaCableCol;
+    const beaconCol = state.megaBeaconCol;
 
     const pierFreq =
       mStyle === 'TRENCH'
@@ -3467,7 +4031,43 @@ export function renderDungeonFrame({
         }
       }
     }
-  } else {
+  }
+}
+
+function renderFlatCeilingAndFloor(fc: FramePassContext): void {
+  const {
+    state,
+    theme,
+    texSet,
+    u32,
+    BUF_W,
+    BUF_H,
+    invBufW,
+    camX,
+    camY,
+    rayDirX0,
+    rayDirY0,
+    rayDirX1,
+    rayDirY1,
+    halfHBuf,
+    horizonRow,
+    posZ,
+    floorHGrid,
+    fogDensity,
+    baseAmbient,
+    lanR,
+    lanG,
+    lanB,
+    lanStrength,
+    fogR,
+    fogG,
+    fogB,
+    activeLights,
+    numLights,
+    t,
+  } = fc;
+
+  if (!theme.openSky) {
     // Perspective Ceilingcasting for enclosed biomes (dynamically matches wallHeightScale & pitch)
     const ceilTex = texSet.ceil;
     const ceilHeightAboveEye = Math.max(0.25, theme.wallHeightScale - 0.5);
@@ -3540,8 +4140,6 @@ export function renderDungeonFrame({
   // Perspective Floorcasting (skipped when Megastructure 2.5D heightmap DDA handles floor/steps/pits)
   const floorTex = texSet.floor;
   const isFlesh = theme.biome === 'FLESH';
-  const floorHGrid = theme.megastructure && layout.floorH ? layout.floorH : null;
-  const eyeZ = cam.eyeZ ?? 0.5;
   if (!floorHGrid) for (let y = horizonRow; y < BUF_H; y++) {
     const p = y - halfHBuf;
     const rowDist = p > 0.5 ? posZ / p : 16;
@@ -3613,113 +4211,148 @@ export function renderDungeonFrame({
       fy += stepY;
     }
   }
+}
 
-  // ==========================================================================
-  // PASS 1B: TEXTURED DDA RAYCASTER (WITH 2.5D HEIGHTMAP VERTICALITY FOR MEGASTRUCTURE)
-  // ==========================================================================
-  const maxHits = theme.openSky && !theme.megastructure ? 3 : 1;
-  const maxDdaSteps = theme.megastructure ? 48 : 42;
-  const visualPortals = (layout.portalSwaps || []).filter((p) => !!p.visualPlane);
+function renderHeightmapDda(fc: FramePassContext): void {
+  const {
+    state,
+    grid,
+    layout,
+    theme,
+    texSet,
+    u32,
+    zBuffer,
+    BUF_W,
+    BUF_H,
+    invBufW,
+    halfHBuf,
+    mapW,
+    mapH,
+    camX,
+    camY,
+    dirX,
+    dirY,
+    planeX,
+    planeY,
+    eyeZ,
+    lanX,
+    lanY,
+    lanR,
+    lanG,
+    lanB,
+    lanStrength,
+    baseAmbient,
+    fogR,
+    fogG,
+    fogB,
+    activeBaseKey,
+    baseCompiledPortals,
+    activeLights,
+    maxDdaSteps,
+    floorHGrid,
+  } = fc;
+  if (!floorHGrid) return;
 
-  if (floorHGrid) {
-    const ceilHGrid = layout.ceilH || null;
-    const ceilTopGrid = layout.ceilTopH || null;
-    const wallHGrid = layout.wallH || null;
-    const soffitTex = texSet.soffit || texSet.wallA;
+  const floorTex = texSet.floor;
+  const ceilHGrid = layout.ceilH || null;
+  const ceilTopGrid = layout.ceilTopH || null;
+  const wallHGrid = layout.wallH || null;
+  const soffitTex = texSet.soffit || texSet.wallA;
+  const baseLayerKey = activeBaseKey;
+  const baseActiveLights = activeLights;
 
-    const getFloorHAt = (gx: number, gy: number) => {
-      const wx = ((gx % mapW) + mapW) % mapW;
-      const wy = ((gy % mapH) + mapH) % mapH;
-      return floorHGrid[wy][wx];
-    };
-    const getCeilHAt = (gx: number, gy: number) => {
-      if (!ceilHGrid) return 99;
-      const wx = ((gx % mapW) + mapW) % mapW;
-      const wy = ((gy % mapH) + mapH) % mapH;
-      return ceilHGrid[wy][wx];
-    };
-    const getCeilTopAt = (gx: number, gy: number) => {
-      if (!ceilTopGrid) return 99;
-      const wx = ((gx % mapW) + mapW) % mapW;
-      const wy = ((gy % mapH) + mapH) % mapH;
-      return ceilTopGrid[wy][wx];
-    };
+  const pitFogR = (fogR * 0.52) | 0;
+  const pitFogG = (fogG * 0.55) | 0;
+  const pitFogB = (fogB * 0.62) | 0;
+  const {
+    zBufferLowDist,
+    zBufferLowY,
+    depthBuf,
+    colDirectMaxDist,
+    colDirectPortalTop,
+    colDirectPortalBot,
+    acuityFogLut,
+    acuityFlatLut,
+    beamEnter,
+    beamExit,
+    beamCeilH,
+    beamTopH,
+    beamClipTop,
+    beamClipBot,
+    beamInside,
+    beamEyeZ,
+    beamCamX,
+    beamCamY,
+    beamDirX,
+    beamDirY,
+    branchStack,
+  } = state;
+  depthBuf.fill(999);
 
-    const pitFogR = (fogR * 0.52) | 0;
-    const pitFogG = (fogG * 0.55) | 0;
-    const pitFogB = (fogB * 0.62) | 0;
-    const zBufferLowDist = state.zBufferLowDist;
-    const zBufferLowY = state.zBufferLowY;
-    const depthBuf = state.depthBuf;
-    depthBuf.fill(999);
+  for (let i = 0; i < BUF_W; i++) {
+    const cameraX = (2 * i) * invBufW - 1;
+    const initRayDirX = dirX + planeX * cameraX;
+    const initRayDirY = dirY + planeY * cameraX;
 
-    // Three-zone visual acuity curve: razor-crisp foreground, flat mid-ground silhouettes, slate far haze
-    const evalAcuity = (d: number) => {
-      if (d <= 4.5) return { horizFog: (d / 4.5) * 0.14, flatMix: 0 };
-      if (d <= 13.5) {
-        const mt = (d - 4.5) * (1 / 9.0);
-        return { horizFog: 0.14 + mt * 0.54, flatMix: mt * 0.68 };
-      }
-      return {
-        horizFog: Math.min(1, 0.68 + (1 - Math.exp(-(d - 13.5) * fogDensity * 1.4)) * 0.32),
-        flatMix: 0.68,
-      };
-    };
+    let mapX = Math.floor(camX);
+    let mapY = Math.floor(camY);
+    let curLayerId = baseLayerKey;
+    let curGrid = grid;
+    let curFloorHGrid = floorHGrid;
+    let curCeilHGrid = ceilHGrid;
+    let curCeilTopGrid = ceilTopGrid;
+    let curWallHGrid = wallHGrid;
+    let curPortals = baseCompiledPortals;
+    let curLights = baseActiveLights;
+    let curCamX = camX;
+    let curCamY = camY;
+    let curRayDirX = initRayDirX;
+    let curRayDirY = initRayDirY;
+    let curLanX = lanX;
+    let curLanY = lanY;
+    let curEyeZ = eyeZ;
+    let portalBounces = 0;
 
-    const beamEnter = new Float32Array(4);
-    const beamExit = new Float32Array(4);
-    const beamCeilH = new Float32Array(4);
-    const beamTopH = new Float32Array(4);
-    const beamClipTop = new Int16Array(4);
-    const beamClipBot = new Int16Array(4);
-    const beamInside = new Uint8Array(4);
+    let vCamX = camX;
+    let vCamY = camY;
+    let vDirX = dirX;
+    let vDirY = dirY;
+    let vPlaneX = planeX;
+    let vPlaneY = planeY;
+    let vEyeZ = eyeZ;
+    let viewKey = '';
 
-    for (let i = 0; i < BUF_W; i++) {
-      const cameraX = (2 * i) * invBufW - 1;
-      const rayDirX = dirX + planeX * cameraX;
-      const rayDirY = dirY + planeY * cameraX;
+    let deltaDistX = Math.abs(curRayDirX) < 1e-6 ? 1e6 : Math.abs(1 / curRayDirX);
+    let deltaDistY = Math.abs(curRayDirY) < 1e-6 ? 1e6 : Math.abs(1 / curRayDirY);
 
-      let mapX = Math.floor(camX);
-      let mapY = Math.floor(camY);
-      let curGrid = grid;
-      let curFloorHGrid = floorHGrid;
-      let curCeilHGrid = ceilHGrid;
-      let curCeilTopGrid = ceilTopGrid;
-      let curWallHGrid = wallHGrid;
-      let curEyeZ = eyeZ;
-      let rayOffX = 0;
-      let rayOffY = 0;
-      let portalBounces = 0;
+    let stepX = 0;
+    let sideDistX = 0;
+    if (curRayDirX < 0) {
+      stepX = -1;
+      sideDistX = (curCamX - mapX) * deltaDistX;
+    } else {
+      stepX = 1;
+      sideDistX = (mapX + 1.0 - curCamX) * deltaDistX;
+    }
 
-      const deltaDistX = Math.abs(rayDirX) < 1e-6 ? 1e6 : Math.abs(1 / rayDirX);
-      const deltaDistY = Math.abs(rayDirY) < 1e-6 ? 1e6 : Math.abs(1 / rayDirY);
+    let stepY = 0;
+    let sideDistY = 0;
+    if (curRayDirY < 0) {
+      stepY = -1;
+      sideDistY = (curCamY - mapY) * deltaDistY;
+    } else {
+      stepY = 1;
+      sideDistY = (mapY + 1.0 - curCamY) * deltaDistY;
+    }
 
-      let stepX = 0;
-      let sideDistX = 0;
-      if (rayDirX < 0) {
-        stepX = -1;
-        sideDistX = (camX - mapX) * deltaDistX;
-      } else {
-        stepX = 1;
-        sideDistX = (mapX + 1.0 - camX) * deltaDistX;
-      }
-
-      let stepY = 0;
-      let sideDistY = 0;
-      if (rayDirY < 0) {
-        stepY = -1;
-        sideDistY = (camY - mapY) * deltaDistY;
-      } else {
-        stepY = 1;
-        sideDistY = (mapY + 1.0 - camY) * deltaDistY;
-      }
-
-      let yClipTop = 0;
-      let yClipBottom = BUF_H - 1;
-      let curH = getFloorHAt(mapX, mapY);
-      let curCeilH = getCeilHAt(mapX, mapY);
-      let curCeilTop = getCeilTopAt(mapX, mapY);
+    let yClipTop = 0;
+    let yClipBottom = BUF_H - 1;
+    let curH = getCellFloorH(curFloorHGrid, mapX, mapY, mapW, mapH);
+    let curCeilH = getCellCeilH(curCeilHGrid, mapX, mapY, mapW, mapH);
+    let curCeilTop = getCellCeilTop(curCeilTopGrid, mapX, mapY, mapW, mapH);
       let hitWallDist = 48;
+      let isPrimaryBranch = true;
+      let drawAbyss = true;
       zBufferLowDist[i] = 999;
       zBufferLowY[i] = BUF_H;
 
@@ -3733,466 +4366,752 @@ export function renderDungeonFrame({
         beamClipTop[0] = 0;
         beamClipBot[0] = BUF_H - 1;
         beamInside[0] = 1;
+        beamEyeZ[0] = curEyeZ;
+        beamCamX[0] = curCamX;
+        beamCamY[0] = curCamY;
+        beamDirX[0] = curRayDirX;
+        beamDirY[0] = curRayDirY;
         beamCount = 1;
         openBeamIdx = 0;
       }
 
-      for (let guard = 0; guard < maxDdaSteps && yClipTop <= yClipBottom; guard++) {
-        let side = 0;
-        let nextDist = 0;
-        if (sideDistX < sideDistY) {
-          nextDist = Math.max(0.08, sideDistX);
-          sideDistX += deltaDistX;
-          mapX += stepX;
-          side = 0;
-        } else {
-          nextDist = Math.max(0.08, sideDistY);
-          sideDistY += deltaDistY;
-          mapY += stepY;
-          side = 1;
-        }
+      branchStack.length = 0;
+      let guard = 0;
 
-        // Visual non-Euclidean portal ray-warp (Megastructure direct-sightline thresholds)
-        if (visualPortals.length > 0 && portalBounces < 4) {
-          const checkAxis = side === 0 ? 'X' : 'Y';
-          const checkDir = side === 0 ? stepX : stepY;
-          const planeCoord = side === 0 ? (stepX > 0 ? mapX : mapX + 1) : (stepY > 0 ? mapY : mapY + 1);
-          const spanCoord = side === 0 ? mapY : mapX;
-          for (let pi = 0; pi < visualPortals.length; pi++) {
-            const vp = visualPortals[pi];
-            const pl = vp.visualPlane!;
-            if (
-              pl.axis === checkAxis &&
-              pl.dir === checkDir &&
-              planeCoord === pl.coord &&
-              spanCoord >= pl.minSpan &&
-              spanCoord < pl.maxSpan
-            ) {
-              const ox = Math.round(vp.offsetX ?? 0);
-              const oy = Math.round(vp.offsetY ?? 0);
-              mapX += ox;
-              mapY += oy;
-              rayOffX += vp.offsetX ?? 0;
-              rayOffY += vp.offsetY ?? 0;
-              curEyeZ += vp.offsetZ ?? 0;
-              const targetLayer = layout.megaLayers?.[vp.targetLayerId];
-              if (targetLayer) {
-                curGrid = targetLayer.grid;
-                curFloorHGrid = targetLayer.floorH || curFloorHGrid;
-                curCeilHGrid = targetLayer.ceilH || null;
-                curCeilTopGrid = targetLayer.ceilTopH || null;
-                curWallHGrid = targetLayer.wallH || null;
+      while (true) {
+        while (guard < maxDdaSteps && yClipTop <= yClipBottom) {
+          guard++;
+          let side = 0;
+          let nextDist = 0;
+          if (sideDistX < sideDistY) {
+            nextDist = Math.max(0.08, sideDistX);
+            sideDistX += deltaDistX;
+            mapX += stepX;
+            side = 0;
+          } else {
+            nextDist = Math.max(0.08, sideDistY);
+            sideDistY += deltaDistY;
+            mapY += stepY;
+            side = 1;
+          }
+
+          // 1. Draw walkable floor span of the cell we are exiting (curH, pre-portal transform!)
+          if (curH > -5.5 && curEyeZ > curH + 0.01) {
+            const yFar = Math.floor(halfHBuf + ((curEyeZ - curH) * BUF_H) / nextDist);
+            const yTop = Math.max(yClipTop, Math.ceil(halfHBuf) + 1, yFar);
+            if (yTop <= yClipBottom) {
+              const hDiff = curEyeZ - curH;
+              const elevShade = curH < -0.5 ? 0.84 : curH > 0.5 ? 1.08 : 1.0;
+              const curNumLights = curLights.length;
+              let lr = 0;
+              let lg = 0;
+              let lb = 0;
+              for (let y = yClipBottom; y >= yTop; y--) {
+                const p = y - halfHBuf;
+                const rowDist = p > 0.5 ? (hDiff * BUF_H) / p : 48;
+                const fx = curCamX + curRayDirX * rowDist;
+                const fy = curCamY + curRayDirY * rowDist;
+                const tx = ((fx * TEX_SIZE) | 0) & TEX_MASK;
+                const ty = ((fy * TEX_SIZE) | 0) & TEX_MASK;
+                const tidx = (ty << 7) | tx;
+
+                const aIdxFloor = rowDist <= 0 ? 0 : rowDist >= 47.9375 ? 767 : (rowDist * 16) | 0;
+                const horizFog = acuityFogLut[aIdxFloor];
+                const flatMix = acuityFlatLut[aIdxFloor];
+                if (((y & 3) === 0) || y === yClipBottom) {
+                  const ldx0 = fx - curLanX;
+                  const ldy0 = fy - curLanY;
+                  const lanFalloff = lanStrength / (1 + (ldx0 * ldx0 + ldy0 * ldy0) * 0.16);
+                  lr = (baseAmbient + lanFalloff * lanR) * elevShade;
+                  lg = (baseAmbient + lanFalloff * lanG) * elevShade;
+                  lb = (baseAmbient + lanFalloff * lanB) * elevShade;
+                  if (curNumLights > 0 && horizFog < 0.90) {
+                    for (let l = 0; l < curNumLights; l++) {
+                      const lt = curLights[l];
+                      const ldx = fx - lt.x;
+                      const ldy = fy - lt.y;
+                      const d2 = ldx * ldx + ldy * ldy;
+                      if (d2 * lt.invRadiusSq < 1) {
+                        const att = (1 - d2 * lt.invRadiusSq) * lt.intensity;
+                        lr += lt.r * att;
+                        lg += lt.g * att;
+                        lb += lt.b * att;
+                      }
+                    }
+                  }
+                }
+
+                const em = floorTex.emissive[tidx] * (1 / 255);
+                let tr = floorTex.r[tidx];
+                let tg = floorTex.g[tidx];
+                let tb = floorTex.b[tidx];
+                if (flatMix > 0 && em < 0.2) {
+                  tr += (74 - tr) * flatMix;
+                  tg += (79 - tg) * flatMix;
+                  tb += (86 - tb) * flatMix;
+                }
+                const fr = tr * (lr + em);
+                const fg = tg * (lg + em);
+                const fb = tb * (lb + em);
+                const dither = BAYER_4X4[(y & 3) * 4 + (i & 3)] * 0.7;
+                const pixIdx = y * BUF_W + i;
+                depthBuf[pixIdx] = rowDist;
+                u32[pixIdx] = packRgba(
+                  fr + (fogR - fr) * horizFog + dither,
+                  fg + (fogG - fg) * horizFog + dither,
+                  fb + (fogB - fb) * horizFog + dither
+                );
               }
-              portalBounces++;
-              break;
+              yClipBottom = yTop - 1;
             }
           }
-        }
 
-        // 1. Draw walkable floor span of the cell we are exiting (curH)
-        if (curH > -5.5 && curEyeZ > curH + 0.01) {
-          const yFar = Math.floor(halfHBuf + ((curEyeZ - curH) * BUF_H) / nextDist);
-          const yTop = Math.max(yClipTop, Math.ceil(halfHBuf) + 1, yFar);
-          if (yTop <= yClipBottom) {
-            const hDiff = curEyeZ - curH;
-            const elevShade = curH < -0.5 ? 0.84 : curH > 0.5 ? 1.08 : 1.0;
-            let lr = 0;
-            let lg = 0;
-            let lb = 0;
-            for (let y = yClipBottom; y >= yTop; y--) {
-              const p = y - halfHBuf;
-              const rowDist = p > 0.5 ? (hDiff * BUF_H) / p : 48;
-              const fx = camX + rayDirX * rowDist;
-              const fy = camY + rayDirY * rowDist;
-              const tx = ((fx * TEX_SIZE) | 0) & TEX_MASK;
-              const ty = ((fy * TEX_SIZE) | 0) & TEX_MASK;
-              const tidx = (ty << 7) | tx;
+          // 2. Draw enclosed ceiling soffit of cell we are exiting (when ceilTopH >= 50)
+          if (curCeilH < 50 && curCeilTop >= 50 && curCeilH > curEyeZ + 0.01 && yClipTop <= yClipBottom) {
+            const yCeilFar = Math.ceil(halfHBuf + ((curEyeZ - curCeilH) * BUF_H) / nextDist);
+            const yCeilBot = Math.min(yClipBottom, Math.floor(halfHBuf) - 1, yCeilFar);
+            if (yClipTop <= yCeilBot) {
+              const cDiff = curCeilH - curEyeZ;
+              const curNumLights = curLights.length;
+              let lr = 0;
+              let lg = 0;
+              let lb = 0;
+              for (let y = yClipTop; y <= yCeilBot; y++) {
+                const p = halfHBuf - y;
+                const rowDist = p > 0.5 ? (cDiff * BUF_H) / p : 48;
+                const cx = curCamX + curRayDirX * rowDist;
+                const cy = curCamY + curRayDirY * rowDist;
+                const tx = ((cx * TEX_SIZE) | 0) & TEX_MASK;
+                const ty = ((cy * TEX_SIZE) | 0) & TEX_MASK;
+                const tidx = (ty << 7) | tx;
 
-              const { horizFog, flatMix } = evalAcuity(rowDist);
-              if (((y & 3) === 0) || y === yClipBottom) {
-                const lanFalloff = lanStrength / (1 + rowDist * rowDist * 0.16);
-                lr = (baseAmbient + lanFalloff * lanR) * elevShade;
-                lg = (baseAmbient + lanFalloff * lanG) * elevShade;
-                lb = (baseAmbient + lanFalloff * lanB) * elevShade;
-                if (numLights > 0 && horizFog < 0.90) {
-                  for (let l = 0; l < numLights; l++) {
-                    const lt = activeLights[l];
-                    const ldx = fx - lt.x;
-                    const ldy = fy - lt.y;
-                    const d2 = ldx * ldx + ldy * ldy;
-                    if (d2 * lt.invRadiusSq < 1) {
-                      const att = (1 - d2 * lt.invRadiusSq) * lt.intensity;
-                      lr += lt.r * att;
-                      lg += lt.g * att;
-                      lb += lt.b * att;
+                const aIdxCeil = rowDist <= 0 ? 0 : rowDist >= 47.9375 ? 767 : (rowDist * 16) | 0;
+                const horizFog = acuityFogLut[aIdxCeil];
+                const flatMix = acuityFlatLut[aIdxCeil];
+                if (((y & 3) === 0) || y === yClipTop) {
+                  const ldx0 = cx - curLanX;
+                  const ldy0 = cy - curLanY;
+                  const lanFalloff = lanStrength / (1 + (ldx0 * ldx0 + ldy0 * ldy0) * 0.18);
+                  lr = baseAmbient * 0.85 + lanFalloff * lanR * 0.72;
+                  lg = baseAmbient * 0.85 + lanFalloff * lanG * 0.72;
+                  lb = baseAmbient * 0.85 + lanFalloff * lanB * 0.72;
+                  if (curNumLights > 0 && horizFog < 0.90) {
+                    for (let l = 0; l < curNumLights; l++) {
+                      const lt = curLights[l];
+                      const ldx = cx - lt.x;
+                      const ldy = cy - lt.y;
+                      const d2 = ldx * ldx + ldy * ldy;
+                      if (d2 * lt.invRadiusSq < 1) {
+                        const att = (1 - d2 * lt.invRadiusSq) * lt.intensity * 0.72;
+                        lr += lt.r * att;
+                        lg += lt.g * att;
+                        lb += lt.b * att;
+                      }
                     }
+                  }
+                }
+
+                let tr = soffitTex.r[tidx];
+                let tg = soffitTex.g[tidx];
+                let tb = soffitTex.b[tidx];
+                if (flatMix > 0) {
+                  tr += (62 - tr) * flatMix;
+                  tg += (67 - tg) * flatMix;
+                  tb += (74 - tb) * flatMix;
+                }
+                const cr = tr * lr;
+                const cg = tg * lg;
+                const cb = tb * lb;
+                const dither = BAYER_4X4[(y & 3) * 4 + (i & 3)] * 0.7;
+                const pixIdx = y * BUF_W + i;
+                depthBuf[pixIdx] = rowDist;
+                u32[pixIdx] = packRgba(
+                  cr + (fogR - cr) * horizFog + dither,
+                  cg + (fogG - cg) * horizFog + dither,
+                  cb + (fogB - cb) * horizFog + dither
+                );
+              }
+              yClipTop = yCeilBot + 1;
+            }
+          }
+
+          if (yClipTop > yClipBottom) break;
+
+          // 3. Visual non-Euclidean rigid portal intercept
+          let portalWarped = false;
+          if (curPortals.length > 0 && portalBounces < 4) {
+            const checkAxis = side === 0 ? 'X' : 'Y';
+            const checkDir = side === 0 ? stepX : stepY;
+            const planeCoord = side === 0 ? (stepX > 0 ? mapX : mapX + 1) : (stepY > 0 ? mapY : mapY + 1);
+            const hitX = curCamX + curRayDirX * nextDist;
+            const hitY = curCamY + curRayDirY * nextDist;
+            const hitSpan = side === 0 ? hitY : hitX;
+            for (let pi = 0; pi < curPortals.length; pi++) {
+              const vp = curPortals[pi];
+              const pl = vp.src;
+              if (
+                pl.axis === checkAxis &&
+                pl.dir === checkDir &&
+                planeCoord === pl.coord &&
+                hitSpan >= pl.minSpan - 1e-4 &&
+                hitSpan <= pl.maxSpan + 1e-4
+              ) {
+                let wTop = yClipTop;
+                let wBot = yClipBottom;
+                if (pl.apertureMaxZ !== undefined) {
+                  const yApTop = Math.floor(halfHBuf + ((curEyeZ - pl.apertureMaxZ) * BUF_H) / nextDist);
+                  if (yApTop > wTop) wTop = yApTop;
+                }
+                if (pl.apertureMinZ !== undefined) {
+                  const yApBot = Math.floor(halfHBuf + ((curEyeZ - pl.apertureMinZ) * BUF_H) / nextDist);
+                  if (yApBot < wBot) wBot = yApBot;
+                }
+                if (wTop > wBot) break;
+
+                // Preserve un-portaled vertical rays (over roof or under elevated doorway) in source world
+                if (branchStack.length < 2) {
+                  const ux = ((mapX % mapW) + mapW) % mapW;
+                  const uy = ((mapY % mapH) + mapH) % mapH;
+                  const uCell = curGrid[uy][ux];
+                  if (!isSolidDungeonTile(uCell)) {
+                    const uH = getCellFloorH(curFloorHGrid, ux, uy, mapW, mapH);
+                    const uCh = getCellCeilH(curCeilHGrid, ux, uy, mapW, mapH);
+                    const uCth = getCellCeilTop(curCeilTopGrid, ux, uy, mapW, mapH);
+                    if (yClipTop < wTop) {
+                      branchStack.push({
+                        mapX,
+                        mapY,
+                        stepX,
+                        stepY,
+                        deltaDistX,
+                        deltaDistY,
+                        sideDistX,
+                        sideDistY,
+                        curLayerId,
+                        curGrid,
+                        curFloorHGrid,
+                        curCeilHGrid,
+                        curCeilTopGrid,
+                        curWallHGrid,
+                        curPortals,
+                        curLights,
+                        curCamX,
+                        curCamY,
+                        curRayDirX,
+                        curRayDirY,
+                        curLanX,
+                        curLanY,
+                        curEyeZ,
+                        curH: uH,
+                        curCeilH: uCh,
+                        curCeilTop: uCth,
+                        yClipTop,
+                        yClipBottom: wTop - 1,
+                        portalBounces,
+                        guard,
+                        vCamX,
+                        vCamY,
+                        vDirX,
+                        vDirY,
+                        vPlaneX,
+                        vPlaneY,
+                        vEyeZ,
+                        viewKey,
+                        drawAbyss: false,
+                      });
+                    }
+                    if (yClipBottom > wBot && branchStack.length < 2) {
+                      branchStack.push({
+                        mapX,
+                        mapY,
+                        stepX,
+                        stepY,
+                        deltaDistX,
+                        deltaDistY,
+                        sideDistX,
+                        sideDistY,
+                        curLayerId,
+                        curGrid,
+                        curFloorHGrid,
+                        curCeilHGrid,
+                        curCeilTopGrid,
+                        curWallHGrid,
+                        curPortals,
+                        curLights,
+                        curCamX,
+                        curCamY,
+                        curRayDirX,
+                        curRayDirY,
+                        curLanX,
+                        curLanY,
+                        curEyeZ,
+                        curH: uH,
+                        curCeilH: uCh,
+                        curCeilTop: uCth,
+                        yClipTop: wBot + 1,
+                        yClipBottom,
+                        portalBounces,
+                        guard,
+                        vCamX,
+                        vCamY,
+                        vDirX,
+                        vDirY,
+                        vPlaneX,
+                        vPlaneY,
+                        vEyeZ,
+                        viewKey,
+                        drawAbyss: false,
+                      });
+                    }
+                  }
+                }
+
+                if (openBeamIdx !== -1) {
+                  beamExit[openBeamIdx] = nextDist;
+                  openBeamIdx = -1;
+                }
+                if (portalBounces === 0 && nextDist < colDirectMaxDist[i]) {
+                  colDirectMaxDist[i] = nextDist;
+                  colDirectPortalTop[i] = wTop;
+                  colDirectPortalBot[i] = wBot;
+                }
+                yClipTop = wTop;
+                yClipBottom = wBot;
+
+                const tr = vp.tr;
+                const nCamX = applyPortalX(tr, curCamX, curCamY);
+                const nCamY = applyPortalY(tr, curCamX, curCamY);
+                const nRayDirX = rotateVecX(curRayDirX, curRayDirY, tr.rotSteps);
+                const nRayDirY = rotateVecY(curRayDirX, curRayDirY, tr.rotSteps);
+                const dstHitX = applyPortalX(tr, hitX, hitY);
+                const dstHitY = applyPortalY(tr, hitX, hitY);
+
+                curCamX = nCamX;
+                curCamY = nCamY;
+                curRayDirX = nRayDirX;
+                curRayDirY = nRayDirY;
+                curLanX = curCamX;
+                curLanY = curCamY;
+                curEyeZ += tr.offsetZ;
+                curH += tr.offsetZ;
+                if (curCeilH < 50) curCeilH += tr.offsetZ;
+                if (curCeilTop < 50) curCeilTop += tr.offsetZ;
+
+                mapX = Math.floor(dstHitX + curRayDirX * 1e-5);
+                mapY = Math.floor(dstHitY + curRayDirY * 1e-5);
+                deltaDistX = Math.abs(curRayDirX) < 1e-6 ? 1e6 : Math.abs(1 / curRayDirX);
+                deltaDistY = Math.abs(curRayDirY) < 1e-6 ? 1e6 : Math.abs(1 / curRayDirY);
+                if (curRayDirX < 0) {
+                  stepX = -1;
+                  sideDistX = (curCamX - mapX) * deltaDistX;
+                } else {
+                  stepX = 1;
+                  sideDistX = (mapX + 1.0 - curCamX) * deltaDistX;
+                }
+                if (curRayDirY < 0) {
+                  stepY = -1;
+                  sideDistY = (curCamY - mapY) * deltaDistY;
+                } else {
+                  stepY = 1;
+                  sideDistY = (mapY + 1.0 - curCamY) * deltaDistY;
+                }
+                if (sideDistX < nextDist + 1e-5) sideDistX = nextDist + 1e-5;
+                if (sideDistY < nextDist + 1e-5) sideDistY = nextDist + 1e-5;
+                side = vp.dst.axis === 'X' ? 0 : 1;
+
+                const tEntry = getCachedLayer(state, activeBaseKey, vp.targetLayerId);
+                if (tEntry) {
+                  curLayerId = tEntry.layerId;
+                  if (tEntry.layerId === activeBaseKey || tEntry.layerId === '__base') {
+                    curGrid = grid;
+                    curFloorHGrid = floorHGrid;
+                    curCeilHGrid = ceilHGrid;
+                    curCeilTopGrid = ceilTopGrid;
+                    curWallHGrid = wallHGrid;
+                  } else if (tEntry.layer) {
+                    curGrid = tEntry.layer.grid;
+                    curFloorHGrid = tEntry.layer.floorH || curFloorHGrid;
+                    curCeilHGrid = tEntry.layer.ceilH || null;
+                    curCeilTopGrid = tEntry.layer.ceilTopH || null;
+                    curWallHGrid = tEntry.layer.wallH || null;
+                  }
+                  curPortals = tEntry.compiledPortals;
+                  curLights = getLayerLightsForFrameModule(fc, tEntry.layerId, curCamX, curCamY);
+                }
+
+                const nvCamX = applyPortalX(tr, vCamX, vCamY);
+                const nvCamY = applyPortalY(tr, vCamX, vCamY);
+                const nvDirX = rotateVecX(vDirX, vDirY, tr.rotSteps);
+                const nvDirY = rotateVecY(vDirX, vDirY, tr.rotSteps);
+                const nvPlaneX = rotateVecX(vPlaneX, vPlaneY, tr.rotSteps);
+                const nvPlaneY = rotateVecY(vPlaneX, vPlaneY, tr.rotSteps);
+                vCamX = nvCamX;
+                vCamY = nvCamY;
+                vDirX = nvDirX;
+                vDirY = nvDirY;
+                vPlaneX = nvPlaneX;
+                vPlaneY = nvPlaneY;
+                vEyeZ += tr.offsetZ;
+                viewKey = viewKey ? `${viewKey}>${vp.swap.id}@${curLayerId}` : `${vp.swap.id}@${curLayerId}`;
+                registerPortalViewColumn(
+                  state,
+                  BUF_W,
+                  BUF_H,
+                  viewKey,
+                  curLayerId,
+                  vCamX,
+                  vCamY,
+                  vDirX,
+                  vDirY,
+                  vPlaneX,
+                  vPlaneY,
+                  vEyeZ,
+                  vp.dst,
+                  i,
+                  nextDist,
+                  wTop,
+                  wBot
+                );
+                portalBounces++;
+                portalWarped = true;
+                break;
+              }
+            }
+          }
+
+          const wx = ((mapX % mapW) + mapW) % mapW;
+          const wy = ((mapY % mapH) + mapH) % mapH;
+          const cell = curGrid[wy][wx];
+
+          // 4. Solid wall (1=monolith, 4=bulkhead, 5=obsWindow, 6=terminal, 7=relic, 8=stencil, 9=descent)
+          if (isSolidDungeonTile(cell)) {
+            if (openBeamIdx !== -1) {
+              beamExit[openBeamIdx] = nextDist;
+              openBeamIdx = -1;
+            }
+            const tileWallH = curWallHGrid && curWallHGrid[wy][wx] > 0 ? curWallHGrid[wy][wx] : theme.wallHeightScale;
+            const isLowWall = tileWallH < theme.wallHeightScale - 0.05;
+
+            if (isLowWall && tileWallH <= curH + 0.01) {
+              curH = tileWallH;
+              continue;
+            }
+
+            const drawStartF = halfHBuf + ((curEyeZ - tileWallH) * BUF_H) / nextDist;
+            const drawStart = Math.max(yClipTop, Math.floor(drawStartF));
+            const drawEnd = Math.min(BUF_H - 1, yClipBottom);
+
+            if (drawStart <= drawEnd) {
+              let wallX = side === 0 ? curCamY + nextDist * curRayDirY : curCamX + nextDist * curRayDirX;
+              wallX -= Math.floor(wallX);
+              const texX = Math.min(TEX_MASK, Math.max(0, (wallX * TEX_SIZE) | 0));
+
+              const varHash = (((wx * 73856093) ^ (wy * 19349663)) >>> 8) & 7;
+              let wallTex = texSet.wallA;
+              if (varHash === 7) wallTex = texSet.wallC;
+              else if (varHash === 5 || varHash === 6) wallTex = texSet.wallD;
+              else if (varHash === 3 || varHash === 4) wallTex = texSet.wallB;
+
+              let featTex: ProceduralTexture | null = null;
+              if (cell === 4) featTex = texSet.bulkhead || null;
+              else if (cell === 5) featTex = texSet.obsWindow || null;
+              else if (cell === 6) featTex = texSet.terminal || null;
+              else if (cell === 7) featTex = texSet.relic || null;
+              else if (cell === 8) featTex = texSet.stencil || null;
+              else if (cell === 9) featTex = texSet.bulkheadB || null;
+
+              const sideShade = side === 1 ? 0.78 : 1.0;
+              const cornerAo =
+                wallX < 0.075
+                  ? 0.76 + (wallX / 0.075) * 0.24
+                  : wallX > 0.925
+                    ? 0.76 + ((1 - wallX) / 0.075) * 0.24
+                    : 1.0;
+              const worldHitX = curCamX + curRayDirX * nextDist;
+              const worldHitY = curCamY + curRayDirY * nextDist;
+              const lanDx = worldHitX - curLanX;
+              const lanDy = worldHitY - curLanY;
+              const lanAtt = lanStrength / (1 + (lanDx * lanDx + lanDy * lanDy) * 0.17);
+              let lr = (baseAmbient + lanAtt * lanR) * sideShade * cornerAo;
+              let lg = (baseAmbient + lanAtt * lanG) * sideShade * cornerAo;
+              let lb = (baseAmbient + lanAtt * lanB) * sideShade * cornerAo;
+
+              const aIdxWall = nextDist <= 0 ? 0 : nextDist >= 47.9375 ? 767 : (nextDist * 16) | 0;
+              const horizFog = acuityFogLut[aIdxWall];
+              const flatMix = acuityFlatLut[aIdxWall];
+              const curNumLights = curLights.length;
+              if (curNumLights > 0 && horizFog < 0.92) {
+                for (let l = 0; l < curNumLights; l++) {
+                  const lt = curLights[l];
+                  const ldx = worldHitX - lt.x;
+                  const ldy = worldHitY - lt.y;
+                  const d2 = ldx * ldx + ldy * ldy;
+                  if (d2 * lt.invRadiusSq < 1) {
+                    const att = (1 - d2 * lt.invRadiusSq) * lt.intensity * sideShade;
+                    lr += lt.r * att;
+                    lg += lt.g * att;
+                    lb += lt.b * att;
                   }
                 }
               }
 
-              const em = floorTex.emissive[tidx] * (1 / 255);
-              let tr = floorTex.r[tidx];
-              let tg = floorTex.g[tidx];
-              let tb = floorTex.b[tidx];
-              if (flatMix > 0 && em < 0.2) {
-                tr += (74 - tr) * flatMix;
-                tg += (79 - tg) * flatMix;
-                tb += (86 - tb) * flatMix;
-              }
-              const fr = tr * (lr + em);
-              const fg = tg * (lg + em);
-              const fb = tb * (lb + em);
-              const dither = BAYER_4X4[(y & 3) * 4 + (i & 3)] * 0.7;
-              const pixIdx = y * BUF_W + i;
-              depthBuf[pixIdx] = rowDist;
-              u32[pixIdx] = packRgba(
-                fr + (fogR - fr) * horizFog + dither,
-                fg + (fogG - fg) * horizFog + dither,
-                fb + (fogB - fb) * horizFog + dither
-              );
-            }
-            yClipBottom = yTop - 1;
-          }
-        }
+              const doorBaseH = curH > -5.5 ? curH : 0.0;
+              const rawFeatH = cell === 4 || cell === 9 ? 1.42 : cell === 7 ? 1.85 : 1.38;
+              const featH = Math.min(rawFeatH, Math.max(0.5, tileWallH - doorBaseH));
 
-        // 2. Draw enclosed ceiling soffit of cell we are exiting (when ceilTopH >= 50)
-        if (curCeilH < 50 && curCeilTop >= 50 && curCeilH > curEyeZ + 0.01 && yClipTop <= yClipBottom) {
-          const yCeilFar = Math.ceil(halfHBuf + ((curEyeZ - curCeilH) * BUF_H) / nextDist);
-          const yCeilBot = Math.min(yClipBottom, Math.floor(halfHBuf) - 1, yCeilFar);
-          if (yClipTop <= yCeilBot) {
-            const cDiff = curCeilH - curEyeZ;
-            let lr = 0;
-            let lg = 0;
-            let lb = 0;
-            for (let y = yClipTop; y <= yCeilBot; y++) {
-              const p = halfHBuf - y;
-              const rowDist = p > 0.5 ? (cDiff * BUF_H) / p : 48;
-              const cx = camX + rayDirX * rowDist;
-              const cy = camY + rayDirY * rowDist;
-              const tx = ((cx * TEX_SIZE) | 0) & TEX_MASK;
-              const ty = ((cy * TEX_SIZE) | 0) & TEX_MASK;
-              const tidx = (ty << 7) | tx;
-
-              const { horizFog, flatMix } = evalAcuity(rowDist);
-              if (((y & 3) === 0) || y === yClipTop) {
-                const lanFalloff = lanStrength / (1 + rowDist * rowDist * 0.18);
-                lr = (baseAmbient * 0.85 + lanFalloff * lanR * 0.72);
-                lg = (baseAmbient * 0.85 + lanFalloff * lanG * 0.72);
-                lb = (baseAmbient * 0.85 + lanFalloff * lanB * 0.72);
-                if (numLights > 0 && horizFog < 0.90) {
-                  for (let l = 0; l < numLights; l++) {
-                    const lt = activeLights[l];
-                    const ldx = cx - lt.x;
-                    const ldy = cy - lt.y;
-                    const d2 = ldx * ldx + ldy * ldy;
-                    if (d2 * lt.invRadiusSq < 1) {
-                      const att = (1 - d2 * lt.invRadiusSq) * lt.intensity * 0.72;
-                      lr += lt.r * att;
-                      lg += lt.g * att;
-                      lb += lt.b * att;
-                    }
-                  }
+              for (let y = drawStart; y <= drawEnd; y++) {
+                const worldZ = curEyeZ - ((y - halfHBuf) * nextDist) / BUF_H;
+                let tex = wallTex;
+                let texY = 0;
+                if (featTex && worldZ >= doorBaseH && worldZ <= doorBaseH + featH) {
+                  tex = featTex;
+                  const vNorm = 1 - (worldZ - doorBaseH) / featH;
+                  texY = Math.min(TEX_MASK, Math.max(0, (vNorm * TEX_SIZE) | 0));
+                } else {
+                  const vTile = ((64.0 - worldZ) * 0.5) * TEX_SIZE;
+                  texY = ((vTile | 0) & TEX_MASK);
                 }
-              }
+                const tidx = (texY << 7) | texX;
+                const em = tex.emissive[tidx] * (1 / 255);
+                let tr = tex.r[tidx];
+                let tg = tex.g[tidx];
+                let tb = tex.b[tidx];
+                if (flatMix > 0 && em < 0.25) {
+                  tr += (76 - tr) * flatMix;
+                  tg += (81 - tg) * flatMix;
+                  tb += (88 - tb) * flatMix;
+                }
+                const pitShade = worldZ < -1.5 ? Math.max(0.28, 1 + (worldZ + 1.5) * 0.16) : 1.0;
+                const wr = tr * (lr * pitShade + em);
+                const wg = tg * (lg * pitShade + em);
+                const wb = tb * (lb * pitShade + em);
+                const dither = BAYER_4X4[(y & 3) * 4 + (i & 3)] * 0.7;
 
-              let tr = soffitTex.r[tidx];
-              let tg = soffitTex.g[tidx];
-              let tb = soffitTex.b[tidx];
-              if (flatMix > 0) {
-                tr += (62 - tr) * flatMix;
-                tg += (67 - tg) * flatMix;
-                tb += (74 - tb) * flatMix;
+                const vertFog =
+                  worldZ > 3.6
+                    ? Math.min(0.84, (worldZ - 3.6) / 8.2)
+                    : worldZ < -2.0
+                      ? Math.min(0.92, (-2.0 - worldZ) / 6.5)
+                      : 0;
+                const rawFog = 1 - (1 - horizFog) * (1 - vertFog);
+                const effFog = em > 0.5 ? rawFog * 0.35 : rawFog;
+
+                const pixIdx = y * BUF_W + i;
+                depthBuf[pixIdx] = nextDist;
+                u32[pixIdx] = packRgba(
+                  wr + (fogR - wr) * effFog + dither,
+                  wg + (fogG - wg) * effFog + dither,
+                  wb + (fogB - wb) * effFog + dither
+                );
               }
-              const cr = tr * lr;
-              const cg = tg * lg;
-              const cb = tb * lb;
-              const dither = BAYER_4X4[(y & 3) * 4 + (i & 3)] * 0.7;
-              const pixIdx = y * BUF_W + i;
-              depthBuf[pixIdx] = rowDist;
-              u32[pixIdx] = packRgba(
-                cr + (fogR - cr) * horizFog + dither,
-                cg + (fogG - cg) * horizFog + dither,
-                cb + (fogB - cb) * horizFog + dither
-              );
             }
-            yClipTop = yCeilBot + 1;
+
+            if (isLowWall) {
+              if (nextDist < zBufferLowDist[i]) {
+                zBufferLowDist[i] = nextDist;
+                zBufferLowY[i] = Math.max(0, Math.floor(drawStartF));
+              }
+              yClipBottom = Math.min(yClipBottom, Math.floor(drawStartF) - 1);
+              curH = tileWallH;
+              curCeilH = 99;
+              curCeilTop = 99;
+              continue;
+            }
+
+            if (isPrimaryBranch) hitWallDist = nextDist;
+            yClipBottom = -1;
+            break;
           }
-        }
 
-        const wx = ((mapX % mapW) + mapW) % mapW;
-        const wy = ((mapY % mapH) + mapH) % mapH;
-        const cell = curGrid[wy][wx];
+          // 5. Open cell — check overhead ceiling transitions & floating viaduct beams
+          const nextCeilH = getCellCeilH(curCeilHGrid, wx, wy, mapW, mapH);
+          const nextCeilTop = getCellCeilTop(curCeilTopGrid, wx, wy, mapW, mapH);
 
-        // 3. Solid wall (1=monolith, 4=bulkhead, 5=obsWindow, 6=terminal, 7=relic, 8=stencil)
-        if (isSolidDungeonTile(cell)) {
-          if (openBeamIdx !== -1) {
+          if (openBeamIdx !== -1 && (nextCeilH >= 50 || Math.abs(nextCeilH - beamCeilH[openBeamIdx]) > 0.05 || Math.abs(nextCeilTop - beamTopH[openBeamIdx]) > 0.05)) {
             beamExit[openBeamIdx] = nextDist;
             openBeamIdx = -1;
           }
-          const tileWallH = wallHGrid && wallHGrid[wy][wx] > 0 ? wallHGrid[wy][wx] : theme.wallHeightScale;
-          const isLowWall = tileWallH < theme.wallHeightScale - 0.05;
 
-          if (isLowWall && tileWallH <= curH + 0.01) {
-            curH = tileWallH;
-            continue;
-          }
+          if (!portalWarped && nextCeilH < 50 && nextCeilTop >= 50 && nextCeilH < curCeilH - 0.01) {
+            const topRefH = curCeilH < 50 ? curCeilH : theme.wallHeightScale;
+            const yDropTop = Math.max(yClipTop, Math.floor(halfHBuf + ((curEyeZ - topRefH) * BUF_H) / nextDist));
+            const yDropBot = Math.min(yClipBottom, Math.floor(halfHBuf + ((curEyeZ - nextCeilH) * BUF_H) / nextDist));
+            if (yDropTop <= yDropBot) {
+              let wallX = side === 0 ? curCamY + nextDist * curRayDirY : curCamX + nextDist * curRayDirX;
+              wallX -= Math.floor(wallX);
+              const texX = Math.min(TEX_MASK, Math.max(0, (wallX * TEX_SIZE) | 0));
+              const sideShade = side === 1 ? 0.76 : 0.96;
+              const lanAtt = lanStrength / (1 + nextDist * nextDist * 0.17);
+              const lr = (baseAmbient + lanAtt * lanR) * sideShade;
+              const lg = (baseAmbient + lanAtt * lanG) * sideShade;
+              const lb = (baseAmbient + lanAtt * lanB) * sideShade;
+              const aIdxDrop = nextDist <= 0 ? 0 : nextDist >= 47.9375 ? 767 : (nextDist * 16) | 0;
+              const horizFog = acuityFogLut[aIdxDrop];
+              const flatMix = acuityFlatLut[aIdxDrop];
+              const hdrTex = texSet.wallA;
 
-          const drawStartF = halfHBuf + ((curEyeZ - tileWallH) * BUF_H) / nextDist;
-          const drawStart = Math.max(yClipTop, Math.floor(drawStartF));
-          const drawEnd = Math.min(BUF_H - 1, yClipBottom);
-
-          if (drawStart <= drawEnd) {
-            let wallX = side === 0 ? camY + nextDist * rayDirY : camX + nextDist * rayDirX;
-            wallX -= Math.floor(wallX);
-            const texX = Math.min(TEX_MASK, Math.max(0, (wallX * TEX_SIZE) | 0));
-
-            const varHash = (((wx * 73856093) ^ (wy * 19349663)) >>> 8) & 7;
-            let wallTex = texSet.wallA;
-            if (varHash === 7) wallTex = texSet.wallC;
-            else if (varHash === 5 || varHash === 6) wallTex = texSet.wallD;
-            else if (varHash === 3 || varHash === 4) wallTex = texSet.wallB;
-
-            let featTex: ProceduralTexture | null = null;
-            if (cell === 4) featTex = texSet.bulkhead || null;
-            else if (cell === 5) featTex = texSet.obsWindow || null;
-            else if (cell === 6) featTex = texSet.terminal || null;
-            else if (cell === 7) featTex = texSet.relic || null;
-            else if (cell === 8) featTex = texSet.stencil || null;
-            else if (cell === 9) featTex = texSet.bulkheadB || null;
-
-            const sideShade = side === 1 ? 0.78 : 1.0;
-            const cornerAo =
-              wallX < 0.075
-                ? 0.76 + (wallX / 0.075) * 0.24
-                : wallX > 0.925
-                  ? 0.76 + ((1 - wallX) / 0.075) * 0.24
-                  : 1.0;
-            const worldHitX = camX + rayDirX * nextDist;
-            const worldHitY = camY + rayDirY * nextDist;
-            const lanDx = worldHitX - lanX;
-            const lanDy = worldHitY - lanY;
-            const lanAtt = lanStrength / (1 + (lanDx * lanDx + lanDy * lanDy) * 0.17);
-            let lr = (baseAmbient + lanAtt * lanR) * sideShade * cornerAo;
-            let lg = (baseAmbient + lanAtt * lanG) * sideShade * cornerAo;
-            let lb = (baseAmbient + lanAtt * lanB) * sideShade * cornerAo;
-
-            const { horizFog, flatMix } = evalAcuity(nextDist);
-            if (numLights > 0 && horizFog < 0.92) {
-              for (let l = 0; l < numLights; l++) {
-                const lt = activeLights[l];
-                const ldx = worldHitX - lt.x;
-                const ldy = worldHitY - lt.y;
-                const d2 = ldx * ldx + ldy * ldy;
-                if (d2 < lt.radius * lt.radius) {
-                  const att = (1 - d2 * lt.invRadiusSq) * lt.intensity * sideShade;
-                  lr += lt.r * att;
-                  lg += lt.g * att;
-                  lb += lt.b * att;
+              for (let y = yDropTop; y <= yDropBot; y++) {
+                const worldZ = curEyeZ - ((y - halfHBuf) * nextDist) / BUF_H;
+                const texY = (((64.0 - worldZ) * 0.5 * TEX_SIZE) | 0) & TEX_MASK;
+                const tidx = (texY << 7) | texX;
+                let tr = hdrTex.r[tidx];
+                let tg = hdrTex.g[tidx];
+                let tb = hdrTex.b[tidx];
+                if (flatMix > 0) {
+                  tr += (74 - tr) * flatMix;
+                  tg += (79 - tg) * flatMix;
+                  tb += (86 - tb) * flatMix;
                 }
+                const wr = tr * lr;
+                const wg = tg * lg;
+                const wb = tb * lb;
+                const dither = BAYER_4X4[(y & 3) * 4 + (i & 3)] * 0.7;
+                const pixIdx = y * BUF_W + i;
+                depthBuf[pixIdx] = nextDist;
+                u32[pixIdx] = packRgba(
+                  wr + (fogR - wr) * horizFog + dither,
+                  wg + (fogG - wg) * horizFog + dither,
+                  wb + (fogB - wb) * horizFog + dither
+                );
               }
+              yClipTop = Math.min(yClipBottom + 1, yDropBot + 1);
             }
-
-            const doorBaseH = curH > -5.5 ? curH : 0.0;
-            const rawFeatH = cell === 4 || cell === 9 ? 1.42 : cell === 7 ? 1.85 : 1.38;
-            const featH = Math.min(rawFeatH, Math.max(0.5, tileWallH - doorBaseH));
-
-            for (let y = drawStart; y <= drawEnd; y++) {
-              const worldZ = curEyeZ - ((y - halfHBuf) * nextDist) / BUF_H;
-              let tex = wallTex;
-              let texY = 0;
-              if (featTex && worldZ >= doorBaseH && worldZ <= doorBaseH + featH) {
-                tex = featTex;
-                const vNorm = 1 - (worldZ - doorBaseH) / featH;
-                texY = Math.min(TEX_MASK, Math.max(0, (vNorm * TEX_SIZE) | 0));
-              } else {
-                const vTile = ((64.0 - worldZ) * 0.5) * TEX_SIZE;
-                texY = ((vTile | 0) & TEX_MASK);
-              }
-              const tidx = (texY << 7) | texX;
-              const em = tex.emissive[tidx] * (1 / 255);
-              let tr = tex.r[tidx];
-              let tg = tex.g[tidx];
-              let tb = tex.b[tidx];
-              if (flatMix > 0 && em < 0.25) {
-                tr += (76 - tr) * flatMix;
-                tg += (81 - tg) * flatMix;
-                tb += (88 - tb) * flatMix;
-              }
-              const pitShade = worldZ < -1.5 ? Math.max(0.28, 1 + (worldZ + 1.5) * 0.16) : 1.0;
-              const wr = tr * (lr * pitShade + em);
-              const wg = tg * (lg * pitShade + em);
-              const wb = tb * (lb * pitShade + em);
-              const dither = BAYER_4X4[(y & 3) * 4 + (i & 3)] * 0.7;
-
-              const vertFog =
-                worldZ > 3.6
-                  ? Math.min(0.84, (worldZ - 3.6) / 8.2)
-                  : worldZ < -2.0
-                    ? Math.min(0.92, (-2.0 - worldZ) / 6.5)
-                    : 0;
-              const rawFog = 1 - (1 - horizFog) * (1 - vertFog);
-              const effFog = em > 0.5 ? rawFog * 0.35 : rawFog;
-
-              const pixIdx = y * BUF_W + i;
-              depthBuf[pixIdx] = nextDist;
-              u32[pixIdx] = packRgba(
-                wr + (fogR - wr) * effFog + dither,
-                wg + (fogG - wg) * effFog + dither,
-                wb + (fogB - wb) * effFog + dither
-              );
-            }
+          } else if (nextCeilH < 50 && nextCeilTop < 50 && openBeamIdx === -1 && beamCount < 4) {
+            beamEnter[beamCount] = nextDist;
+            beamExit[beamCount] = 48;
+            beamCeilH[beamCount] = nextCeilH;
+            beamTopH[beamCount] = nextCeilTop;
+            beamClipTop[beamCount] = yClipTop;
+            beamClipBot[beamCount] = yClipBottom;
+            beamInside[beamCount] = 0;
+            beamEyeZ[beamCount] = curEyeZ;
+            beamCamX[beamCount] = curCamX;
+            beamCamY[beamCount] = curCamY;
+            beamDirX[beamCount] = curRayDirX;
+            beamDirY[beamCount] = curRayDirY;
+            openBeamIdx = beamCount;
+            beamCount++;
           }
 
-          if (isLowWall) {
-            if (nextDist < zBufferLowDist[i]) {
-              zBufferLowDist[i] = nextDist;
-              zBufferLowY[i] = Math.max(0, Math.floor(drawStartF));
-            }
-            yClipBottom = Math.min(yClipBottom, Math.floor(drawStartF) - 1);
-            curH = tileWallH;
-            curCeilH = 99;
-            curCeilTop = 99;
-            continue;
-          }
+          // 6. Open cell — vertical floor step riser (nextH > curH)
+          const nextH = getCellFloorH(curFloorHGrid, wx, wy, mapW, mapH);
+          if (nextH > curH + 0.01 && nextH > -5.5) {
+            const yRiserTop = Math.floor(halfHBuf + ((curEyeZ - nextH) * BUF_H) / nextDist);
+            const drawStart = Math.max(yClipTop, yRiserTop);
+            const drawEnd = Math.min(BUF_H - 1, yClipBottom);
+            if (drawStart <= drawEnd) {
+              let wallX = side === 0 ? curCamY + nextDist * curRayDirY : curCamX + nextDist * curRayDirX;
+              wallX -= Math.floor(wallX);
+              const texX = Math.min(TEX_MASK, Math.max(0, (wallX * TEX_SIZE) | 0));
+              const riserTex = texSet.wallA;
+              const sideShade = side === 1 ? 0.72 : 0.92;
+              const lanAtt = lanStrength / (1 + nextDist * nextDist * 0.17);
+              const lr = (baseAmbient + lanAtt * lanR) * sideShade;
+              const lg = (baseAmbient + lanAtt * lanG) * sideShade;
+              const lb = (baseAmbient + lanAtt * lanB) * sideShade;
+              const aIdxRiser = nextDist <= 0 ? 0 : nextDist >= 47.9375 ? 767 : (nextDist * 16) | 0;
+              const horizFog = acuityFogLut[aIdxRiser];
+              const flatMix = acuityFlatLut[aIdxRiser];
 
-          hitWallDist = nextDist;
-          yClipBottom = -1;
-          break;
-        }
-
-        // 4. Open cell — check overhead ceiling transitions & floating viaduct beams
-        const nextCeilH = getCeilHAt(wx, wy);
-        const nextCeilTop = getCeilTopAt(wx, wy);
-
-        if (openBeamIdx !== -1 && (nextCeilH >= 50 || Math.abs(nextCeilH - beamCeilH[openBeamIdx]) > 0.05 || Math.abs(nextCeilTop - beamTopH[openBeamIdx]) > 0.05)) {
-          beamExit[openBeamIdx] = nextDist;
-          openBeamIdx = -1;
-        }
-
-        if (nextCeilH < 50 && nextCeilTop >= 50 && nextCeilH < curCeilH - 0.01) {
-          const topRefH = curCeilH < 50 ? curCeilH : theme.wallHeightScale;
-          const yDropTop = Math.max(yClipTop, Math.floor(halfHBuf + ((curEyeZ - topRefH) * BUF_H) / nextDist));
-          const yDropBot = Math.min(yClipBottom, Math.floor(halfHBuf + ((curEyeZ - nextCeilH) * BUF_H) / nextDist));
-          if (yDropTop <= yDropBot) {
-            let wallX = side === 0 ? camY + nextDist * rayDirY : camX + nextDist * rayDirX;
-            wallX -= Math.floor(wallX);
-            const texX = Math.min(TEX_MASK, Math.max(0, (wallX * TEX_SIZE) | 0));
-            const sideShade = side === 1 ? 0.76 : 0.96;
-            const lanAtt = lanStrength / (1 + nextDist * nextDist * 0.17);
-            const lr = (baseAmbient + lanAtt * lanR) * sideShade;
-            const lg = (baseAmbient + lanAtt * lanG) * sideShade;
-            const lb = (baseAmbient + lanAtt * lanB) * sideShade;
-            const { horizFog, flatMix } = evalAcuity(nextDist);
-            const hdrTex = texSet.wallA;
-
-            for (let y = yDropTop; y <= yDropBot; y++) {
-              const worldZ = curEyeZ - ((y - halfHBuf) * nextDist) / BUF_H;
-              const texY = (((64.0 - worldZ) * 0.5 * TEX_SIZE) | 0) & TEX_MASK;
-              const tidx = (texY << 7) | texX;
-              let tr = hdrTex.r[tidx];
-              let tg = hdrTex.g[tidx];
-              let tb = hdrTex.b[tidx];
-              if (flatMix > 0) {
-                tr += (74 - tr) * flatMix;
-                tg += (79 - tg) * flatMix;
-                tb += (86 - tb) * flatMix;
+              for (let y = drawStart; y <= drawEnd; y++) {
+                const worldZ = curEyeZ - ((y - halfHBuf) * nextDist) / BUF_H;
+                const isLip = y === drawStart && y === yRiserTop;
+                const texY = (((nextH - worldZ) * TEX_SIZE) | 0) & TEX_MASK;
+                const tidx = (texY << 7) | texX;
+                let tr = riserTex.r[tidx];
+                let tg = riserTex.g[tidx];
+                let tb = riserTex.b[tidx];
+                if (flatMix > 0) {
+                  tr += (74 - tr) * flatMix;
+                  tg += (79 - tg) * flatMix;
+                  tb += (86 - tb) * flatMix;
+                }
+                const lipBoost = isLip ? 1.38 : 1.0;
+                const pitShade = worldZ < -1.5 ? Math.max(0.24, 1 + (worldZ + 1.5) * 0.18) : 1.0;
+                const wr = tr * lr * lipBoost * pitShade;
+                const wg = tg * lg * lipBoost * pitShade;
+                const wb = tb * lb * lipBoost * pitShade;
+                const dither = BAYER_4X4[(y & 3) * 4 + (i & 3)] * 0.7;
+                const pixIdx = y * BUF_W + i;
+                depthBuf[pixIdx] = nextDist;
+                u32[pixIdx] = packRgba(
+                  wr + (fogR - wr) * horizFog + dither,
+                  wg + (fogG - wg) * horizFog + dither,
+                  wb + (fogB - wb) * horizFog + dither
+                );
               }
-              const wr = tr * lr;
-              const wg = tg * lg;
-              const wb = tb * lb;
-              const dither = BAYER_4X4[(y & 3) * 4 + (i & 3)] * 0.7;
-              const pixIdx = y * BUF_W + i;
-              depthBuf[pixIdx] = nextDist;
-              u32[pixIdx] = packRgba(
-                wr + (fogR - wr) * horizFog + dither,
-                wg + (fogG - wg) * horizFog + dither,
-                wb + (fogB - wb) * horizFog + dither
-              );
-            }
-            yClipTop = Math.min(yClipBottom + 1, yDropBot + 1);
-          }
-        } else if (nextCeilH < 50 && nextCeilTop < 50 && openBeamIdx === -1 && beamCount < 4) {
-          beamEnter[beamCount] = nextDist;
-          beamExit[beamCount] = 48;
-          beamCeilH[beamCount] = nextCeilH;
-          beamTopH[beamCount] = nextCeilTop;
-          beamClipTop[beamCount] = yClipTop;
-          beamClipBot[beamCount] = yClipBottom;
-          beamInside[beamCount] = 0;
-          openBeamIdx = beamCount;
-          beamCount++;
-        }
-
-        // 5. Open cell — vertical floor step riser (nextH > curH)
-        const nextH = curFloorHGrid[wy][wx];
-        if (nextH > curH + 0.01 && nextH > -5.5) {
-          const yRiserTop = Math.floor(halfHBuf + ((curEyeZ - nextH) * BUF_H) / nextDist);
-          const drawStart = Math.max(yClipTop, yRiserTop);
-          const drawEnd = Math.min(BUF_H - 1, yClipBottom);
-          if (drawStart <= drawEnd) {
-            let wallX = side === 0 ? camY + nextDist * rayDirY : camX + nextDist * rayDirX;
-            wallX -= Math.floor(wallX);
-            const texX = Math.min(TEX_MASK, Math.max(0, (wallX * TEX_SIZE) | 0));
-            const riserTex = texSet.wallA;
-            const sideShade = side === 1 ? 0.72 : 0.92;
-            const lanAtt = lanStrength / (1 + nextDist * nextDist * 0.17);
-            const lr = (baseAmbient + lanAtt * lanR) * sideShade;
-            const lg = (baseAmbient + lanAtt * lanG) * sideShade;
-            const lb = (baseAmbient + lanAtt * lanB) * sideShade;
-            const { horizFog, flatMix } = evalAcuity(nextDist);
-
-            for (let y = drawStart; y <= drawEnd; y++) {
-              const worldZ = curEyeZ - ((y - halfHBuf) * nextDist) / BUF_H;
-              const isLip = y === drawStart && y === yRiserTop;
-              const texY = (((nextH - worldZ) * TEX_SIZE) | 0) & TEX_MASK;
-              const tidx = (texY << 7) | texX;
-              let tr = riserTex.r[tidx];
-              let tg = riserTex.g[tidx];
-              let tb = riserTex.b[tidx];
-              if (flatMix > 0) {
-                tr += (74 - tr) * flatMix;
-                tg += (79 - tg) * flatMix;
-                tb += (86 - tb) * flatMix;
+              if (nextDist < zBufferLowDist[i]) {
+                zBufferLowDist[i] = nextDist;
+                zBufferLowY[i] = Math.max(0, yRiserTop);
               }
-              const lipBoost = isLip ? 1.38 : 1.0;
-              const pitShade = worldZ < -1.5 ? Math.max(0.24, 1 + (worldZ + 1.5) * 0.18) : 1.0;
-              const wr = tr * lr * lipBoost * pitShade;
-              const wg = tg * lg * lipBoost * pitShade;
-              const wb = tb * lb * lipBoost * pitShade;
-              const dither = BAYER_4X4[(y & 3) * 4 + (i & 3)] * 0.7;
-              const pixIdx = y * BUF_W + i;
-              depthBuf[pixIdx] = nextDist;
-              u32[pixIdx] = packRgba(
-                wr + (fogR - wr) * horizFog + dither,
-                wg + (fogG - wg) * horizFog + dither,
-                wb + (fogB - wb) * horizFog + dither
-              );
+              yClipBottom = drawStart - 1;
             }
-            if (nextDist < zBufferLowDist[i]) {
-              zBufferLowDist[i] = nextDist;
-              zBufferLowY[i] = Math.max(0, yRiserTop);
-            }
-            yClipBottom = drawStart - 1;
+          }
+          curH = nextH;
+          curCeilH = nextCeilH;
+          curCeilTop = nextCeilTop;
+        }
+
+        // Abyssal pit void below horizon for primary slice
+        if (drawAbyss && yClipTop <= yClipBottom) {
+          const abyssStart = Math.max(yClipTop, Math.ceil(halfHBuf) + 1, 0);
+          for (let y = yClipBottom; y >= abyssStart; y--) {
+            const depthT = Math.min(1, (y - halfHBuf) / Math.max(1, BUF_H - halfHBuf));
+            const dither = BAYER_4X4[(y & 3) * 4 + (i & 3)] * 0.6;
+            u32[y * BUF_W + i] = packRgba(
+              fogR + (pitFogR - fogR) * depthT + dither,
+              fogG + (pitFogG - fogG) * depthT + dither,
+              fogB + (pitFogB - fogB) * depthT + dither
+            );
           }
         }
-        curH = nextH;
-        curCeilH = nextCeilH;
-        curCeilTop = nextCeilTop;
+
+        if (branchStack.length === 0) break;
+        const br = branchStack.pop()!;
+        mapX = br.mapX;
+        mapY = br.mapY;
+        stepX = br.stepX;
+        stepY = br.stepY;
+        deltaDistX = br.deltaDistX;
+        deltaDistY = br.deltaDistY;
+        sideDistX = br.sideDistX;
+        sideDistY = br.sideDistY;
+        curLayerId = br.curLayerId;
+        curGrid = br.curGrid;
+        curFloorHGrid = br.curFloorHGrid;
+        curCeilHGrid = br.curCeilHGrid;
+        curCeilTopGrid = br.curCeilTopGrid;
+        curWallHGrid = br.curWallHGrid;
+        curPortals = br.curPortals;
+        curLights = br.curLights;
+        curCamX = br.curCamX;
+        curCamY = br.curCamY;
+        curRayDirX = br.curRayDirX;
+        curRayDirY = br.curRayDirY;
+        curLanX = br.curLanX;
+        curLanY = br.curLanY;
+        curEyeZ = br.curEyeZ;
+        curH = br.curH;
+        curCeilH = br.curCeilH;
+        curCeilTop = br.curCeilTop;
+        yClipTop = br.yClipTop;
+        yClipBottom = br.yClipBottom;
+        portalBounces = br.portalBounces;
+        guard = br.guard;
+        vCamX = br.vCamX;
+        vCamY = br.vCamY;
+        vDirX = br.vDirX;
+        vDirY = br.vDirY;
+        vPlaneX = br.vPlaneX;
+        vPlaneY = br.vPlaneY;
+        vEyeZ = br.vEyeZ;
+        viewKey = br.viewKey;
+        isPrimaryBranch = false;
+        drawAbyss = br.drawAbyss;
+        openBeamIdx = -1;
       }
 
-      // Abyssal pit void below horizon
-      const abyssStart = Math.max(yClipTop, Math.ceil(halfHBuf) + 1, 0);
-      for (let y = yClipBottom; y >= abyssStart; y--) {
-        const depthT = Math.min(1, (y - halfHBuf) / Math.max(1, BUF_H - halfHBuf));
-        const dither = BAYER_4X4[(y & 3) * 4 + (i & 3)] * 0.6;
-        u32[y * BUF_W + i] = packRgba(
-          fogR + (pitFogR - fogR) * depthT + dither,
-          fogG + (pitFogG - fogG) * depthT + dither,
-          fogB + (pitFogB - fogB) * depthT + dither
-        );
-      }
-
-      // 6. Composite floating overhead viaduct beams & booth lintels (back to front)
+      // 6. Composite floating overhead viaduct beams & booth lintels (back to front) using their own beam frame
       for (let b = beamCount - 1; b >= 0; b--) {
         const bTop = beamClipTop[b];
         const bBot = beamClipBot[b];
@@ -4203,27 +5122,34 @@ export function renderDungeonFrame({
         const cH = beamCeilH[b];
         const tH = beamTopH[b];
         const inside = beamInside[b] === 1;
+        const bEyeZ = beamEyeZ[b];
+        const bCamX = beamCamX[b];
+        const bCamY = beamCamY[b];
+        const bDirX = beamDirX[b];
+        const bDirY = beamDirY[b];
 
-        const yEntTop = Math.floor(halfHBuf + ((curEyeZ - tH) * BUF_H) / dEnt);
-        const yEntBot = Math.floor(halfHBuf + ((curEyeZ - cH) * BUF_H) / dEnt);
+        const yEntTop = Math.floor(halfHBuf + ((bEyeZ - tH) * BUF_H) / dEnt);
+        const yEntBot = Math.floor(halfHBuf + ((bEyeZ - cH) * BUF_H) / dEnt);
 
         // Draw underside soffit first when camera eye is below beam soffit
-        if (curEyeZ < cH - 0.02) {
-          const yFarCeil = Math.ceil(halfHBuf + ((curEyeZ - cH) * BUF_H) / dExt);
+        if (bEyeZ < cH - 0.02) {
+          const yFarCeil = Math.ceil(halfHBuf + ((bEyeZ - cH) * BUF_H) / dExt);
           const sStart = Math.max(bTop, inside ? 0 : yEntBot + 1);
           const sEnd = Math.min(bBot, Math.floor(halfHBuf) - 1, yFarCeil);
-          const cDiff = cH - curEyeZ;
+          const cDiff = cH - bEyeZ;
           for (let y = sStart; y <= sEnd; y++) {
             const p = halfHBuf - y;
             const rowDist = p > 0.5 ? (cDiff * BUF_H) / p : 48;
             const pixIdx = y * BUF_W + i;
             if (rowDist >= depthBuf[pixIdx]) continue;
-            const cx = camX + rayDirX * rowDist;
-            const cy = camY + rayDirY * rowDist;
+            const cx = bCamX + bDirX * rowDist;
+            const cy = bCamY + bDirY * rowDist;
             const tx = ((cx * TEX_SIZE) | 0) & TEX_MASK;
             const ty = ((cy * TEX_SIZE) | 0) & TEX_MASK;
             const tidx = (ty << 7) | tx;
-            const { horizFog, flatMix } = evalAcuity(rowDist);
+            const aIdx = rowDist <= 0 ? 0 : rowDist >= 47.9375 ? 767 : (rowDist * 16) | 0;
+            const horizFog = acuityFogLut[aIdx];
+            const flatMix = acuityFlatLut[aIdx];
             const lanFalloff = lanStrength / (1 + rowDist * rowDist * 0.18);
             const lr = baseAmbient * 0.8 + lanFalloff * lanR * 0.65;
             const lg = baseAmbient * 0.8 + lanFalloff * lanG * 0.65;
@@ -4254,19 +5180,21 @@ export function renderDungeonFrame({
           const fStart = Math.max(bTop, yEntTop);
           const fEnd = Math.min(bBot, yEntBot);
           if (fStart <= fEnd) {
-            const hx = camX + rayDirX * dEnt;
-            const hy = camY + rayDirY * dEnt;
+            const hx = bCamX + bDirX * dEnt;
+            const hy = bCamY + bDirY * dEnt;
             const texX = (((hx + hy) * TEX_SIZE) | 0) & TEX_MASK;
             const lanAtt = lanStrength / (1 + dEnt * dEnt * 0.17);
             const lr = (baseAmbient + lanAtt * lanR) * 0.92;
             const lg = (baseAmbient + lanAtt * lanG) * 0.92;
             const lb = (baseAmbient + lanAtt * lanB) * 0.92;
-            const { horizFog, flatMix } = evalAcuity(dEnt);
+            const aIdxEnt = dEnt <= 0 ? 0 : dEnt >= 47.9375 ? 767 : (dEnt * 16) | 0;
+            const horizFog = acuityFogLut[aIdxEnt];
+            const flatMix = acuityFlatLut[aIdxEnt];
             const fasciaTex = texSet.wallB;
             for (let y = fStart; y <= fEnd; y++) {
               const pixIdx = y * BUF_W + i;
               if (dEnt >= depthBuf[pixIdx]) continue;
-              const worldZ = curEyeZ - ((y - halfHBuf) * dEnt) / BUF_H;
+              const worldZ = bEyeZ - ((y - halfHBuf) * dEnt) / BUF_H;
               const texY = (((64.0 - worldZ) * 0.5 * TEX_SIZE) | 0) & TEX_MASK;
               const tidx = (texY << 7) | texX;
               const isEdge = y === fStart || y === fEnd;
@@ -4274,9 +5202,9 @@ export function renderDungeonFrame({
               let tg = fasciaTex.g[tidx];
               let tb = fasciaTex.b[tidx];
               if (flatMix > 0) {
-                tr += (72 - tr) * flatMix;
-                tg += (77 - tg) * flatMix;
-                tb += (84 - tb) * flatMix;
+                tr += (66 - tr) * flatMix;
+                tg += (71 - tg) * flatMix;
+                tb += (78 - tb) * flatMix;
               }
               const edgeMod = isEdge ? 0.74 : 1.0;
               const wr = tr * lr * edgeMod;
@@ -4296,59 +5224,108 @@ export function renderDungeonFrame({
 
       zBuffer[i] = hitWallDist;
     }
+}
 
-    // 7. In-buffer per-pixel depthBuf-tested lit architectural props & Stalker
-    const megaSprites = getMegaPixelSprites();
-    const invDetBuf = 1.0 / (planeX * dirY - dirX * planeY);
-    interface BufPropItem {
-      kind: 'MEGA_CHAIN' | 'CONDUIT_STACK' | 'SIGNAL_PYLON' | 'STALKER';
-      wx: number;
-      wy: number;
-      rx: number;
-      ry: number;
-      tx: number;
-      ty: number;
-      floorZ: number;
-      ceilZ: number;
-      underCeil: boolean;
-    }
-    const bufProps: BufPropItem[] = [];
+function renderMegastructureBufProps(fc: FramePassContext): void {
+  const {
+    state,
+    layout,
+    theme,
+    stalker,
+    BUF_W,
+    BUF_H,
+    mapW,
+    mapH,
+    camX,
+    camY,
+    dirX,
+    dirY,
+    planeX,
+    planeY,
+    eyeZ,
+    halfHBuf,
+    lanX,
+    lanY,
+    lanR,
+    lanG,
+    lanB,
+    lanStrength,
+    baseAmbient,
+    activeLights,
+    t,
+    floorHGrid,
+    activeBaseKey,
+  } = fc;
+  if (!floorHGrid) return;
 
-    for (const sc of layout.scenery || []) {
-      if (sc.kind !== 'MEGA_CHAIN' && sc.kind !== 'CONDUIT_STACK' && sc.kind !== 'SIGNAL_PYLON') continue;
-      const rx = wrapRel(sc.x + 0.5 - camX, mapW);
-      const ry = wrapRel(sc.y + 0.5 - camY, mapH);
-      const ty = invDetBuf * (-planeY * rx + planeX * ry);
-      if (ty <= 0.18 || ty > 44) continue;
+  const ceilHGrid = layout.ceilH || null;
+  const ceilTopGrid = layout.ceilTopH || null;
+
+  // In-buffer per-pixel depthBuf-tested lit architectural props & Stalker (direct + portal-projected)
+  const megaSprites = getMegaPixelSprites();
+  const invDetBuf = 1.0 / (planeX * dirY - dirX * planeY);
+  const activeBaseLayerId = layout.megaLayerId || '__base';
+  interface BufPropItem {
+    kind: 'MEGA_CHAIN' | 'CONDUIT_STACK' | 'SIGNAL_PYLON' | 'STALKER';
+    wx: number;
+    wy: number;
+    rx: number;
+    ry: number;
+    tx: number;
+    ty: number;
+    floorZ: number;
+    ceilZ: number;
+    underCeil: boolean;
+    vEyeZ: number;
+    vLanX: number;
+    vLanY: number;
+    lights: DynamicLight[];
+    portalSlot: PortalViewSlot | null;
+  }
+  const bufProps: BufPropItem[] = [];
+
+  for (const sc of layout.scenery || []) {
+    if (sc.kind !== 'MEGA_CHAIN' && sc.kind !== 'CONDUIT_STACK' && sc.kind !== 'SIGNAL_PYLON') continue;
+    const rx = wrapRel(sc.x + 0.5 - camX, mapW, theme.wrapAround);
+    const ry = wrapRel(sc.y + 0.5 - camY, mapH, theme.wrapAround);
+    const ty = invDetBuf * (-planeY * rx + planeX * ry);
+    if (ty <= 0.18 || ty > 44) continue;
+    const tx = invDetBuf * (dirY * rx - dirX * ry);
+    if (Math.abs(tx) > ty * 1.15 + 1.5) continue;
+    const fh = getCellFloorH(floorHGrid, sc.x, sc.y, mapW, mapH);
+    const ch = getCellCeilH(ceilHGrid, sc.x, sc.y, mapW, mapH);
+    const cth = getCellCeilTop(ceilTopGrid, sc.x, sc.y, mapW, mapH);
+    bufProps.push({
+      kind: sc.kind,
+      wx: camX + rx,
+      wy: camY + ry,
+      rx,
+      ry,
+      tx,
+      ty,
+      floorZ: fh,
+      ceilZ: ch,
+      underCeil: ch < 50 && cth >= 50,
+      vEyeZ: eyeZ,
+      vLanX: lanX,
+      vLanY: lanY,
+      lights: activeLights,
+      portalSlot: null,
+    });
+  }
+
+  if (stalker && stalker.active && stalker.phase !== 'DORMANT') {
+    const rx = wrapRel(stalker.x - camX, mapW, theme.wrapAround);
+    const ry = wrapRel(stalker.y - camY, mapH, theme.wrapAround);
+    const ty = invDetBuf * (-planeY * rx + planeX * ry);
+    if (ty > 0.18 && ty <= 44) {
       const tx = invDetBuf * (dirY * rx - dirX * ry);
-      const fh = getFloorHAt(sc.x, sc.y);
-      const ch = getCeilHAt(sc.x, sc.y);
-      const cth = getCeilTopAt(sc.x, sc.y);
-      bufProps.push({
-        kind: sc.kind,
-        wx: camX + rx,
-        wy: camY + ry,
-        rx,
-        ry,
-        tx,
-        ty,
-        floorZ: fh,
-        ceilZ: ch,
-        underCeil: ch < 50 && cth >= 50,
-      });
-    }
-
-    if (stalker && stalker.active && stalker.phase !== 'DORMANT') {
-      const rx = wrapRel(stalker.x - camX, mapW);
-      const ry = wrapRel(stalker.y - camY, mapH);
-      const ty = invDetBuf * (-planeY * rx + planeX * ry);
-      if (ty > 0.18 && ty <= 44) {
-        const tx = invDetBuf * (dirY * rx - dirX * ry);
+      if (Math.abs(tx) <= ty * 1.15 + 1.5) {
         const sgx = Math.floor(stalker.x);
         const sgy = Math.floor(stalker.y);
-        const fh = getFloorHAt(sgx, sgy);
-        const ch = getCeilHAt(sgx, sgy);
-        const cth = getCeilTopAt(sgx, sgy);
+        const fh = getCellFloorH(floorHGrid, sgx, sgy, mapW, mapH);
+        const ch = getCellCeilH(ceilHGrid, sgx, sgy, mapW, mapH);
+        const cth = getCellCeilTop(ceilTopGrid, sgx, sgy, mapW, mapH);
         bufProps.push({
           kind: 'STALKER',
           wx: camX + rx,
@@ -4360,158 +5337,168 @@ export function renderDungeonFrame({
           floorZ: fh < -5.5 ? 0 : fh,
           ceilZ: ch,
           underCeil: ch < 50 && cth >= 50,
+          vEyeZ: eyeZ,
+          vLanX: lanX,
+          vLanY: lanY,
+          lights: activeLights,
+          portalSlot: null,
         });
       }
     }
+  }
 
-    bufProps.sort((a, b) => b.ty - a.ty);
+  // Portal-projected architectural props & Stalker across visual portals
+  for (let pvIdx = 0; pvIdx < state.portalViews.length; pvIdx++) {
+    const slot = state.portalViews[pvIdx];
+    if (!slot.active || slot.minCol > slot.maxCol) continue;
+    const tEntry = getCachedLayer(state, activeBaseKey, slot.targetLayerId);
+    const isLiveBase = slot.targetLayerId === activeBaseLayerId || slot.targetLayerId === '__base';
+    const tLayer = isLiveBase ? null : tEntry?.layer;
+    const tScenery = tLayer ? tLayer.scenery : layout.scenery || [];
+    const tFhGrid = tLayer?.floorH || floorHGrid;
+    const tChGrid = tLayer ? tLayer.ceilH || null : ceilHGrid;
+    const tCthGrid = tLayer ? tLayer.ceilTopH || null : ceilTopGrid;
+    const tLights = getLayerLightsForFrameModule(fc, slot.targetLayerId, slot.vCamX, slot.vCamY);
+    const sInvDet = 1.0 / (slot.vPlaneX * slot.vDirY - slot.vDirX * slot.vPlaneY);
 
-    const drawWorldPropSprite = (
-      spr: MegaRawSprite,
-      screenXF: number,
-      zBot: number,
-      worldW: number,
-      worldH: number,
-      projScale: number,
-      dist: number,
-      lrIn: number,
-      lgIn: number,
-      lbIn: number,
-      horizFog: number,
-      flatMix: number,
-      contactAO: boolean
-    ) => {
-      const spanW = worldW * projScale;
-      const spanH = worldH * projScale;
-      const x0F = screenXF - spanW * 0.5;
-      const x1F = screenXF + spanW * 0.5;
-      const y1F = halfHBuf + (eyeZ - zBot) * projScale;
-      const y0F = y1F - spanH;
+    for (const sc of tScenery) {
+      if (sc.kind !== 'MEGA_CHAIN' && sc.kind !== 'CONDUIT_STACK' && sc.kind !== 'SIGNAL_PYLON') continue;
+      const px = sc.x + 0.5;
+      const py = sc.y + 0.5;
+      if (signedDistToPlane(px, py, slot.exitPlane) > 0.15) continue;
+      const rx = px - slot.vCamX;
+      const ry = py - slot.vCamY;
+      const ty = sInvDet * (-slot.vPlaneY * rx + slot.vPlaneX * ry);
+      if (ty <= 0.18 || ty > 44) continue;
+      const tx = sInvDet * (slot.vDirY * rx - slot.vDirX * ry);
+      if (Math.abs(tx) > ty * 1.15 + 1.5) continue;
+      const wx = ((sc.x % mapW) + mapW) % mapW;
+      const wy = ((sc.y % mapH) + mapH) % mapH;
+      const fh = tFhGrid[wy][wx];
+      const ch = tChGrid ? tChGrid[wy][wx] : 99;
+      const cth = tCthGrid ? tCthGrid[wy][wx] : 99;
+      bufProps.push({
+        kind: sc.kind,
+        wx: px,
+        wy: py,
+        rx,
+        ry,
+        tx,
+        ty,
+        floorZ: fh,
+        ceilZ: ch,
+        underCeil: ch < 50 && cth >= 50,
+        vEyeZ: slot.vEyeZ,
+        vLanX: slot.vCamX,
+        vLanY: slot.vCamY,
+        lights: tLights,
+        portalSlot: slot,
+      });
+    }
 
-      const x0 = Math.max(0, Math.ceil(x0F - 0.5));
-      const x1 = Math.min(BUF_W - 1, Math.floor(x1F - 0.5));
-      const y0 = Math.max(0, Math.ceil(y0F - 0.5));
-      const y1 = Math.min(BUF_H - 1, Math.floor(y1F - 0.5));
-      if (x0 > x1 || y0 > y1) return;
-
-      const sw = spr.w;
-      const sh = spr.h;
-      const invSpanW = 1 / Math.max(1e-4, spanW);
-      const invSpanH = 1 / Math.max(1e-4, spanH);
-
-      for (let y = y0; y <= y1; y++) {
-        const vNorm = ((y + 0.5) - y0F) * invSpanH;
-        const sy = Math.min(sh - 1, Math.max(0, (vNorm * sh) | 0));
-        const worldZ = zBot + (1 - vNorm) * worldH;
-        const pitShade = worldZ < -1.5 ? Math.max(0.28, 1 + (worldZ + 1.5) * 0.16) : 1.0;
-        const aoFoot = contactAO && vNorm > 0.86 ? 0.72 + ((1 - vNorm) / 0.14) * 0.28 : 1.0;
-        const vertFog =
-          worldZ > 3.6
-            ? Math.min(0.84, (worldZ - 3.6) / 8.2)
-            : worldZ < -2.0
-              ? Math.min(0.92, (-2.0 - worldZ) / 6.5)
-              : 0;
-        const rawFog = 1 - (1 - horizFog) * (1 - vertFog);
-        const rowOff = y * BUF_W;
-        const sprRowOff = sy * sw;
-        const bayerRow = (y & 3) * 4;
-
-        for (let x = x0; x <= x1; x++) {
-          const pixIdx = rowOff + x;
-          if (dist >= depthBuf[pixIdx]) continue;
-
-          const uNorm = ((x + 0.5) - x0F) * invSpanW;
-          const sx = Math.min(sw - 1, Math.max(0, (uNorm * sw) | 0));
-          const sidx = sprRowOff + sx;
-          if (spr.a[sidx] < 128) continue;
-
-          const em = spr.em[sidx] * (1 / 255);
-          let tr = spr.r[sidx];
-          let tg = spr.g[sidx];
-          let tb = spr.b[sidx];
-          if (flatMix > 0 && em < 0.25) {
-            tr += (72 - tr) * flatMix;
-            tg += (78 - tg) * flatMix;
-            tb += (86 - tb) * flatMix;
-          }
-          // Subtle 3D cylindrical form falloff toward horizontal silhouette edges
-          const edgeCyl = em > 0.35 ? 1.0 : 0.86 + (1 - Math.abs(uNorm * 2 - 1)) * 0.18;
-          const shadeMod = pitShade * aoFoot * edgeCyl;
-          const wr = tr * (lrIn * shadeMod + em * 1.15);
-          const wg = tg * (lgIn * shadeMod + em * 1.15);
-          const wb = tb * (lbIn * shadeMod + em * 1.15);
-          const effFog = em > 0.5 ? rawFog * 0.28 : rawFog;
-          const dither = BAYER_4X4[bayerRow + (x & 3)] * 0.65;
-
-          depthBuf[pixIdx] = dist;
-          u32[pixIdx] = packRgba(
-            wr + (fogR - wr) * effFog + dither,
-            wg + (fogG - wg) * effFog + dither,
-            wb + (fogB - wb) * effFog + dither
-          );
-        }
-      }
-    };
-
-    for (const bp of bufProps) {
-      const dist = bp.ty;
-      const projScale = BUF_H / dist;
-      const screenXF = BUF_W * 0.5 * (1 + bp.tx / dist);
-      const { horizFog, flatMix } = evalAcuity(dist);
-
-      const lanDx = bp.wx - lanX;
-      const lanDy = bp.wy - lanY;
-      const lanAtt = lanStrength / (1 + (lanDx * lanDx + lanDy * lanDy) * 0.17);
-      const ceilDim = bp.underCeil ? 0.68 : 1.0;
-      let lr = (baseAmbient * ceilDim + lanAtt * lanR);
-      let lg = (baseAmbient * ceilDim + lanAtt * lanG);
-      let lb = (baseAmbient * ceilDim + lanAtt * lanB);
-      if (numLights > 0 && horizFog < 0.92) {
-        for (let l = 0; l < numLights; l++) {
-          const lt = activeLights[l];
-          const ldx = bp.wx - lt.x;
-          const ldy = bp.wy - lt.y;
-          const d2 = ldx * ldx + ldy * ldy;
-          if (d2 < lt.radius * lt.radius) {
-            const att = (1 - d2 * lt.invRadiusSq) * lt.intensity;
-            lr += lt.r * att;
-            lg += lt.g * att;
-            lb += lt.b * att;
+    if (
+      stalker &&
+      stalker.active &&
+      stalker.phase !== 'DORMANT' &&
+      (slot.targetLayerId === activeBaseLayerId || slot.targetLayerId === '__base')
+    ) {
+      const px = stalker.x;
+      const py = stalker.y;
+      if (signedDistToPlane(px, py, slot.exitPlane) <= 0.15) {
+        const rx = px - slot.vCamX;
+        const ry = py - slot.vCamY;
+        const ty = sInvDet * (-slot.vPlaneY * rx + slot.vPlaneX * ry);
+        if (ty > 0.18 && ty <= 44) {
+          const tx = sInvDet * (slot.vDirY * rx - slot.vDirX * ry);
+          if (Math.abs(tx) <= ty * 1.15 + 1.5) {
+            const sgx = ((Math.floor(px) % mapW) + mapW) % mapW;
+            const sgy = ((Math.floor(py) % mapH) + mapH) % mapH;
+            const fh = tFhGrid[sgy][sgx];
+            const ch = tChGrid ? tChGrid[sgy][sgx] : 99;
+            const cth = tCthGrid ? tCthGrid[sgy][sgx] : 99;
+            bufProps.push({
+              kind: 'STALKER',
+              wx: px,
+              wy: py,
+              rx,
+              ry,
+              tx,
+              ty,
+              floorZ: fh < -5.5 ? 0 : fh,
+              ceilZ: ch,
+              underCeil: ch < 50 && cth >= 50,
+              vEyeZ: slot.vEyeZ,
+              vLanX: slot.vCamX,
+              vLanY: slot.vCamY,
+              lights: tLights,
+              portalSlot: slot,
+            });
           }
         }
       }
+    }
+  }
 
-      if (bp.kind === 'MEGA_CHAIN') {
-        const linkW = 0.56;
-        const linkH = linkW * (megaSprites.chainLinkRaw.h / megaSprites.chainLinkRaw.w);
-        const maxTopZ = bp.ceilZ < 50 ? bp.ceilZ : (bp.floorZ < -5.5 ? 11.5 : bp.floorZ + 12.0);
-        if (bp.floorZ < -5.5) {
-          for (let z0 = -7.0; z0 < maxTopZ; z0 += linkH) {
-            drawWorldPropSprite(
-              megaSprites.chainLinkRaw,
-              screenXF,
-              z0,
-              linkW,
-              linkH,
-              projScale,
-              dist,
-              lr,
-              lg,
-              lb,
-              horizFog,
-              flatMix,
-              false
-            );
-          }
-        } else {
-          const baseW = 1.05;
-          const baseH = baseW * (megaSprites.chainBaseRaw.h / megaSprites.chainBaseRaw.w);
+  bufProps.sort((a, b) => b.ty - a.ty);
+
+  const acuityFogLut = state.acuityFogLut;
+  const acuityFlatLut = state.acuityFlatLut;
+
+  for (let bIdx = 0; bIdx < bufProps.length; bIdx++) {
+    const bp = bufProps[bIdx];
+    const dist = bp.ty;
+    const projScale = BUF_H / dist;
+    const screenXF = BUF_W * 0.5 * (1 + bp.tx / dist);
+    const aIdx = dist <= 0 ? 0 : dist >= 47.9375 ? 767 : (dist * 16) | 0;
+    const horizFog = acuityFogLut[aIdx];
+    const flatMix = acuityFlatLut[aIdx];
+
+    const lanDx = bp.wx - bp.vLanX;
+    const lanDy = bp.wy - bp.vLanY;
+    const lanAtt = lanStrength / (1 + (lanDx * lanDx + lanDy * lanDy) * 0.17);
+    const ceilDim = bp.underCeil ? 0.68 : 1.0;
+    let lr = baseAmbient * ceilDim + lanAtt * lanR;
+    let lg = baseAmbient * ceilDim + lanAtt * lanG;
+    let lb = baseAmbient * ceilDim + lanAtt * lanB;
+    const bpLights = bp.lights;
+    const bpNumLights = bpLights.length;
+    if (bpNumLights > 0 && horizFog < 0.92) {
+      for (let l = 0; l < bpNumLights; l++) {
+        const lt = bpLights[l];
+        const ldx = bp.wx - lt.x;
+        const ldy = bp.wy - lt.y;
+        const d2 = ldx * ldx + ldy * ldy;
+        if (d2 * lt.invRadiusSq < 1) {
+          const att = (1 - d2 * lt.invRadiusSq) * lt.intensity;
+          lr += lt.r * att;
+          lg += lt.g * att;
+          lb += lt.b * att;
+        }
+      }
+    }
+
+    if (bp.kind === 'MEGA_CHAIN') {
+      const linkW = 0.56;
+      const baseW = 1.05;
+      const maxHalfPx = (bp.floorZ < -5.5 ? linkW : baseW) * 0.5 * projScale;
+      const visMinCol = bp.portalSlot ? bp.portalSlot.minCol : 0;
+      const visMaxCol = bp.portalSlot ? bp.portalSlot.maxCol : BUF_W - 1;
+      if (screenXF + maxHalfPx < visMinCol || screenXF - maxHalfPx > visMaxCol) continue;
+
+      const linkH = linkW * (megaSprites.chainLinkRaw.h / megaSprites.chainLinkRaw.w);
+      const maxTopZ = bp.ceilZ < 50 ? bp.ceilZ : bp.floorZ < -5.5 ? 11.5 : bp.floorZ + 12.0;
+      if (bp.floorZ < -5.5) {
+        for (let z0 = -7.0; z0 < maxTopZ; z0 += linkH) {
+          const y1F = halfHBuf + (bp.vEyeZ - z0) * projScale;
+          if (y1F < 0) break;
+          if (y1F - linkH * projScale >= BUF_H) continue;
           drawWorldPropSprite(
-            megaSprites.chainBaseRaw,
+            fc,
+            megaSprites.chainLinkRaw,
             screenXF,
-            bp.floorZ,
-            baseW,
-            baseH,
+            z0,
+            linkW,
+            linkH,
             projScale,
             dist,
             lr,
@@ -4519,36 +5506,19 @@ export function renderDungeonFrame({
             lb,
             horizFog,
             flatMix,
-            true
+            false,
+            bp.vEyeZ,
+            bp.portalSlot
           );
-          for (let z0 = bp.floorZ + baseH * 0.82; z0 < maxTopZ; z0 += linkH) {
-            drawWorldPropSprite(
-              megaSprites.chainLinkRaw,
-              screenXF,
-              z0,
-              linkW,
-              linkH,
-              projScale,
-              dist,
-              lr,
-              lg,
-              lb,
-              horizFog,
-              flatMix,
-              false
-            );
-          }
         }
-      } else if (bp.kind === 'CONDUIT_STACK') {
-        const colW = 0.88;
-        const baseH = colW * (megaSprites.conduitBaseRaw.h / megaSprites.conduitBaseRaw.w);
-        const segH = colW * (megaSprites.conduitSegRaw.h / megaSprites.conduitSegRaw.w);
-        const maxTopZ = bp.ceilZ < 50 ? bp.ceilZ : bp.floorZ + 9.0;
+      } else {
+        const baseH = baseW * (megaSprites.chainBaseRaw.h / megaSprites.chainBaseRaw.w);
         drawWorldPropSprite(
-          megaSprites.conduitBaseRaw,
+          fc,
+          megaSprites.chainBaseRaw,
           screenXF,
           bp.floorZ,
-          colW,
+          baseW,
           baseH,
           projScale,
           dist,
@@ -4557,15 +5527,21 @@ export function renderDungeonFrame({
           lb,
           horizFog,
           flatMix,
-          true
+          true,
+          bp.vEyeZ,
+          bp.portalSlot
         );
-        for (let z0 = bp.floorZ + baseH; z0 < maxTopZ; z0 += segH) {
+        for (let z0 = bp.floorZ + baseH * 0.82; z0 < maxTopZ; z0 += linkH) {
+          const y1F = halfHBuf + (bp.vEyeZ - z0) * projScale;
+          if (y1F < 0) break;
+          if (y1F - linkH * projScale >= BUF_H) continue;
           drawWorldPropSprite(
-            megaSprites.conduitSegRaw,
+            fc,
+            megaSprites.chainLinkRaw,
             screenXF,
             z0,
-            colW,
-            segH,
+            linkW,
+            linkH,
             projScale,
             dist,
             lr,
@@ -4573,18 +5549,51 @@ export function renderDungeonFrame({
             lb,
             horizFog,
             flatMix,
-            false
+            false,
+            bp.vEyeZ,
+            bp.portalSlot
           );
         }
-      } else if (bp.kind === 'SIGNAL_PYLON') {
-        const lit = Math.sin(t * 2.1 + bp.wx * 1.3 + bp.wy * 0.7) > -0.15;
-        const pySpr = lit ? megaSprites.pylonOnRaw : megaSprites.pylonOffRaw;
+      }
+    } else if (bp.kind === 'CONDUIT_STACK') {
+      const colW = 0.88;
+      const halfPxW = colW * 0.5 * projScale;
+      const visMinCol = bp.portalSlot ? bp.portalSlot.minCol : 0;
+      const visMaxCol = bp.portalSlot ? bp.portalSlot.maxCol : BUF_W - 1;
+      if (screenXF + halfPxW < visMinCol || screenXF - halfPxW > visMaxCol) continue;
+
+      const baseH = colW * (megaSprites.conduitBaseRaw.h / megaSprites.conduitBaseRaw.w);
+      const segH = colW * (megaSprites.conduitSegRaw.h / megaSprites.conduitSegRaw.w);
+      const maxTopZ = bp.ceilZ < 50 ? bp.ceilZ : bp.floorZ + 9.0;
+      drawWorldPropSprite(
+        fc,
+        megaSprites.conduitBaseRaw,
+        screenXF,
+        bp.floorZ,
+        colW,
+        baseH,
+        projScale,
+        dist,
+        lr,
+        lg,
+        lb,
+        horizFog,
+        flatMix,
+        true,
+        bp.vEyeZ,
+        bp.portalSlot
+      );
+      for (let z0 = bp.floorZ + baseH; z0 < maxTopZ; z0 += segH) {
+        const y1F = halfHBuf + (bp.vEyeZ - z0) * projScale;
+        if (y1F < 0) break;
+        if (y1F - segH * projScale >= BUF_H) continue;
         drawWorldPropSprite(
-          pySpr,
+          fc,
+          megaSprites.conduitSegRaw,
           screenXF,
-          bp.floorZ,
-          0.96,
-          2.55,
+          z0,
+          colW,
+          segH,
           projScale,
           dist,
           lr,
@@ -4592,100 +5601,432 @@ export function renderDungeonFrame({
           lb,
           horizFog,
           flatMix,
-          true
+          false,
+          bp.vEyeZ,
+          bp.portalSlot
         );
-      } else if (bp.kind === 'STALKER' && stalker) {
-        const sSin = Math.sin(stalker.stridePhase ?? 0);
-        const frameIdx = sSin > 0.35 ? 1 : sSin < -0.35 ? 2 : 0;
-        const bobZ = Math.abs(Math.cos(stalker.stridePhase ?? 0)) * 0.055;
-        const isChase = stalker.alertMode === 'CHASE' || stalker.phase === 'CHASE';
-        const isLens = stalker.alertMode === 'LENS' || stalker.phase === 'FROZEN';
-        const stSpr = isChase
-          ? megaSprites.stalkerChaseRaw[frameIdx]
-          : isLens
-            ? megaSprites.stalkerLensRaw[frameIdx]
-            : megaSprites.stalkerIdleRaw[frameIdx];
-        drawWorldPropSprite(
-          stSpr,
-          screenXF,
-          bp.floorZ + bobZ,
-          1.26,
-          2.85,
-          projScale,
-          dist,
-          lr,
-          lg,
-          lb,
-          horizFog,
-          flatMix,
-          true
+      }
+    } else if (bp.kind === 'SIGNAL_PYLON') {
+      const lit = Math.sin(t * 2.1 + bp.wx * 1.3 + bp.wy * 0.7) > -0.15;
+      const pySpr = lit ? megaSprites.pylonOnRaw : megaSprites.pylonOffRaw;
+      drawWorldPropSprite(
+        fc,
+        pySpr,
+        screenXF,
+        bp.floorZ,
+        0.96,
+        2.55,
+        projScale,
+        dist,
+        lr,
+        lg,
+        lb,
+        horizFog,
+        flatMix,
+        true,
+        bp.vEyeZ,
+        bp.portalSlot
+      );
+    } else if (bp.kind === 'STALKER' && stalker) {
+      const sSin = Math.sin(stalker.stridePhase ?? 0);
+      const frameIdx = sSin > 0.35 ? 1 : sSin < -0.35 ? 2 : 0;
+      const bobZ = Math.abs(Math.cos(stalker.stridePhase ?? 0)) * 0.055;
+      const isChase = stalker.alertMode === 'CHASE' || stalker.phase === 'CHASE';
+      const isLens = stalker.alertMode === 'LENS' || stalker.phase === 'FROZEN';
+      const stSpr = isChase
+        ? megaSprites.stalkerChaseRaw[frameIdx]
+        : isLens
+          ? megaSprites.stalkerLensRaw[frameIdx]
+          : megaSprites.stalkerIdleRaw[frameIdx];
+      drawWorldPropSprite(
+        fc,
+        stSpr,
+        screenXF,
+        bp.floorZ + bobZ,
+        1.26,
+        2.85,
+        projScale,
+        dist,
+        lr,
+        lg,
+        lb,
+        horizFog,
+        flatMix,
+        true,
+        bp.vEyeZ,
+        bp.portalSlot
+      );
+    }
+  }
+}
+
+function drawWorldPropSprite(
+  fc: FramePassContext,
+  spr: MegaRawSprite,
+  screenXF: number,
+  zBot: number,
+  worldW: number,
+  worldH: number,
+  projScale: number,
+  dist: number,
+  lrIn: number,
+  lgIn: number,
+  lbIn: number,
+  horizFog: number,
+  flatMix: number,
+  contactAO: boolean,
+  propEyeZ: number,
+  portalSlot: PortalViewSlot | null
+): void {
+  const { state, halfHBuf, BUF_W, BUF_H, fogR, fogG, fogB, u32 } = fc;
+  const { colDirectMaxDist, colDirectPortalTop, colDirectPortalBot, depthBuf } = state;
+
+  const spanW = worldW * projScale;
+  const spanH = worldH * projScale;
+  const x0F = screenXF - spanW * 0.5;
+  const x1F = screenXF + spanW * 0.5;
+  const y1F = halfHBuf + (propEyeZ - zBot) * projScale;
+  const y0F = y1F - spanH;
+
+  const x0 = Math.max(portalSlot ? portalSlot.minCol : 0, Math.ceil(x0F - 0.5));
+  const x1 = Math.min(portalSlot ? portalSlot.maxCol : BUF_W - 1, Math.floor(x1F - 0.5));
+  const y0 = Math.max(0, Math.ceil(y0F - 0.5));
+  const y1 = Math.min(BUF_H - 1, Math.floor(y1F - 0.5));
+  if (x0 > x1 || y0 > y1) return;
+
+  const sw = spr.w;
+  const sh = spr.h;
+  const invSpanW = 1 / Math.max(1e-4, spanW);
+  const invSpanH = 1 / Math.max(1e-4, spanH);
+  const sprR = spr.r;
+  const sprG = spr.g;
+  const sprB = spr.b;
+  const sprA = spr.a;
+  const sprEm = spr.em;
+
+  if (portalSlot) {
+    const colEnterDist = portalSlot.colEnterDist;
+    const colClipTop = portalSlot.colClipTop;
+    const colClipBot = portalSlot.colClipBot;
+    for (let y = y0; y <= y1; y++) {
+      const vNorm = ((y + 0.5) - y0F) * invSpanH;
+      const sy = Math.min(sh - 1, Math.max(0, (vNorm * sh) | 0));
+      const worldZ = zBot + (1 - vNorm) * worldH;
+      const pitShade = worldZ < -1.5 ? Math.max(0.28, 1 + (worldZ + 1.5) * 0.16) : 1.0;
+      const aoFoot = contactAO && vNorm > 0.86 ? 0.72 + ((1 - vNorm) / 0.14) * 0.28 : 1.0;
+      const vertFog =
+        worldZ > 3.6
+          ? Math.min(0.84, (worldZ - 3.6) / 8.2)
+          : worldZ < -2.0
+            ? Math.min(0.92, (-2.0 - worldZ) / 6.5)
+            : 0;
+      const rawFog = 1 - (1 - horizFog) * (1 - vertFog);
+      const rowOff = y * BUF_W;
+      const sprRowOff = sy * sw;
+      const bayerRow = (y & 3) * 4;
+
+      for (let x = x0; x <= x1; x++) {
+        if (dist < colEnterDist[x] - 0.06 || y < colClipTop[x] || y > colClipBot[x]) {
+          continue;
+        }
+        const pixIdx = rowOff + x;
+        if (dist >= depthBuf[pixIdx]) continue;
+
+        const uNorm = ((x + 0.5) - x0F) * invSpanW;
+        const sx = Math.min(sw - 1, Math.max(0, (uNorm * sw) | 0));
+        const sidx = sprRowOff + sx;
+        if (sprA[sidx] < 128) continue;
+
+        const em = sprEm[sidx] * (1 / 255);
+        let tr = sprR[sidx];
+        let tg = sprG[sidx];
+        let tb = sprB[sidx];
+        if (flatMix > 0 && em < 0.25) {
+          tr += (72 - tr) * flatMix;
+          tg += (78 - tg) * flatMix;
+          tb += (86 - tb) * flatMix;
+        }
+        const edgeCyl = em > 0.35 ? 1.0 : 0.86 + (1 - Math.abs(uNorm * 2 - 1)) * 0.18;
+        const shadeMod = pitShade * aoFoot * edgeCyl;
+        const wr = tr * (lrIn * shadeMod + em * 1.15);
+        const wg = tg * (lgIn * shadeMod + em * 1.15);
+        const wb = tb * (lbIn * shadeMod + em * 1.15);
+        const effFog = em > 0.5 ? rawFog * 0.28 : rawFog;
+        const dither = BAYER_4X4[bayerRow + (x & 3)] * 0.65;
+
+        depthBuf[pixIdx] = dist;
+        u32[pixIdx] = packRgba(
+          wr + (fogR - wr) * effFog + dither,
+          wg + (fogG - wg) * effFog + dither,
+          wb + (fogB - wb) * effFog + dither
         );
       }
     }
-  } else for (let i = 0; i < BUF_W; i++) {
-    const cameraX = (2 * i) * invBufW - 1;
-    const rayDirX = dirX + planeX * cameraX;
-    const rayDirY = dirY + planeY * cameraX;
+  } else {
+    for (let y = y0; y <= y1; y++) {
+      const vNorm = ((y + 0.5) - y0F) * invSpanH;
+      const sy = Math.min(sh - 1, Math.max(0, (vNorm * sh) | 0));
+      const worldZ = zBot + (1 - vNorm) * worldH;
+      const pitShade = worldZ < -1.5 ? Math.max(0.28, 1 + (worldZ + 1.5) * 0.16) : 1.0;
+      const aoFoot = contactAO && vNorm > 0.86 ? 0.72 + ((1 - vNorm) / 0.14) * 0.28 : 1.0;
+      const vertFog =
+        worldZ > 3.6
+          ? Math.min(0.84, (worldZ - 3.6) / 8.2)
+          : worldZ < -2.0
+            ? Math.min(0.92, (-2.0 - worldZ) / 6.5)
+            : 0;
+      const rawFog = 1 - (1 - horizFog) * (1 - vertFog);
+      const rowOff = y * BUF_W;
+      const sprRowOff = sy * sw;
+      const bayerRow = (y & 3) * 4;
 
-    let mapX = Math.floor(camX);
-    let mapY = Math.floor(camY);
+      for (let x = x0; x <= x1; x++) {
+        if (
+          colDirectMaxDist[x] < dist &&
+          y >= colDirectPortalTop[x] &&
+          y <= colDirectPortalBot[x]
+        ) {
+          continue;
+        }
+        const pixIdx = rowOff + x;
+        if (dist >= depthBuf[pixIdx]) continue;
+
+        const uNorm = ((x + 0.5) - x0F) * invSpanW;
+        const sx = Math.min(sw - 1, Math.max(0, (uNorm * sw) | 0));
+        const sidx = sprRowOff + sx;
+        if (sprA[sidx] < 128) continue;
+
+        const em = sprEm[sidx] * (1 / 255);
+        let tr = sprR[sidx];
+        let tg = sprG[sidx];
+        let tb = sprB[sidx];
+        if (flatMix > 0 && em < 0.25) {
+          tr += (72 - tr) * flatMix;
+          tg += (78 - tg) * flatMix;
+          tb += (86 - tb) * flatMix;
+        }
+        const edgeCyl = em > 0.35 ? 1.0 : 0.86 + (1 - Math.abs(uNorm * 2 - 1)) * 0.18;
+        const shadeMod = pitShade * aoFoot * edgeCyl;
+        const wr = tr * (lrIn * shadeMod + em * 1.15);
+        const wg = tg * (lgIn * shadeMod + em * 1.15);
+        const wb = tb * (lbIn * shadeMod + em * 1.15);
+        const effFog = em > 0.5 ? rawFog * 0.28 : rawFog;
+        const dither = BAYER_4X4[bayerRow + (x & 3)] * 0.65;
+
+        depthBuf[pixIdx] = dist;
+        u32[pixIdx] = packRgba(
+          wr + (fogR - wr) * effFog + dither,
+          wg + (fogG - wg) * effFog + dither,
+          wb + (fogB - wb) * effFog + dither
+        );
+      }
+    }
+  }
+}
+
+function renderFlatWallDda(fc: FramePassContext): void {
+  const {
+    state,
+    grid,
+    theme,
+    texSet,
+    u32,
+    zBuffer,
+    BUF_W,
+    BUF_H,
+    invBufW,
+    halfHBuf,
+    mapW,
+    mapH,
+    camX,
+    camY,
+    dirX,
+    dirY,
+    planeX,
+    planeY,
+    eyeZ,
+    t,
+    lanX,
+    lanY,
+    lanR,
+    lanG,
+    lanB,
+    lanStrength,
+    baseAmbient,
+    fogR,
+    fogG,
+    fogB,
+    fogDensity,
+    activeLights,
+    numLights,
+    maxHits,
+    maxDdaSteps,
+    baseCompiledPortals,
+  } = fc;
+  const { colDirectMaxDist, colDirectPortalTop, colDirectPortalBot, flatHitPool } = state;
+  const isFlesh = theme.biome === 'FLESH';
+  const fallbackHit: FlatDdaHit = {
+    perpDist: theme.megastructure ? 48 : 16,
+    side: 0,
+    mapX: 0,
+    mapY: 0,
+    hitCamX: camX,
+    hitCamY: camY,
+    hitRayDirX: dirX,
+    hitRayDirY: dirY,
+  };
+
+  for (let i = 0; i < BUF_W; i++) {
+    const cameraX = (2 * i) * invBufW - 1;
+    let curCamX = camX;
+    let curCamY = camY;
+    let curRayDirX = dirX + planeX * cameraX;
+    let curRayDirY = dirY + planeY * cameraX;
+
+    let vCamX = camX;
+    let vCamY = camY;
+    let vDirX = dirX;
+    let vDirY = dirY;
+    let vPlaneX = planeX;
+    let vPlaneY = planeY;
+    let vEyeZ = eyeZ;
+    let viewKey = '';
+
+    let mapX = Math.floor(curCamX);
+    let mapY = Math.floor(curCamY);
     let portalBounces = 0;
 
-    const deltaDistX = Math.abs(rayDirX) < 1e-6 ? 1e6 : Math.abs(1 / rayDirX);
-    const deltaDistY = Math.abs(rayDirY) < 1e-6 ? 1e6 : Math.abs(1 / rayDirY);
+    let deltaDistX = Math.abs(curRayDirX) < 1e-6 ? 1e6 : Math.abs(1 / curRayDirX);
+    let deltaDistY = Math.abs(curRayDirY) < 1e-6 ? 1e6 : Math.abs(1 / curRayDirY);
 
     let stepX = 0;
     let sideDistX = 0;
-    if (rayDirX < 0) {
+    if (curRayDirX < 0) {
       stepX = -1;
-      sideDistX = (camX - mapX) * deltaDistX;
+      sideDistX = (curCamX - mapX) * deltaDistX;
     } else {
       stepX = 1;
-      sideDistX = (mapX + 1.0 - camX) * deltaDistX;
+      sideDistX = (mapX + 1.0 - curCamX) * deltaDistX;
     }
 
     let stepY = 0;
     let sideDistY = 0;
-    if (rayDirY < 0) {
+    if (curRayDirY < 0) {
       stepY = -1;
-      sideDistY = (camY - mapY) * deltaDistY;
+      sideDistY = (curCamY - mapY) * deltaDistY;
     } else {
       stepY = 1;
-      sideDistY = (mapY + 1.0 - camY) * deltaDistY;
+      sideDistY = (mapY + 1.0 - curCamY) * deltaDistY;
     }
 
-    const hits: Array<{ perpDist: number; side: number; mapX: number; mapY: number }> = [];
+    let hitCount = 0;
     let guard = 0;
 
-    while (hits.length < maxHits && guard < maxDdaSteps) {
+    while (hitCount < maxHits && guard < maxDdaSteps) {
       guard++;
       let side = 0;
+      let nextDist = 0;
       if (sideDistX < sideDistY) {
+        nextDist = Math.max(0.08, sideDistX);
         sideDistX += deltaDistX;
         mapX += stepX;
         side = 0;
       } else {
+        nextDist = Math.max(0.08, sideDistY);
         sideDistY += deltaDistY;
         mapY += stepY;
         side = 1;
       }
-      if (visualPortals.length > 0 && portalBounces < 4) {
+      if (baseCompiledPortals.length > 0 && portalBounces < 4) {
         const checkAxis = side === 0 ? 'X' : 'Y';
         const checkDir = side === 0 ? stepX : stepY;
         const planeCoord = side === 0 ? (stepX > 0 ? mapX : mapX + 1) : (stepY > 0 ? mapY : mapY + 1);
-        const spanCoord = side === 0 ? mapY : mapX;
-        for (let pi = 0; pi < visualPortals.length; pi++) {
-          const vp = visualPortals[pi];
-          const pl = vp.visualPlane!;
+        const hitX = curCamX + curRayDirX * nextDist;
+        const hitY = curCamY + curRayDirY * nextDist;
+        const hitSpan = side === 0 ? hitY : hitX;
+        for (let pi = 0; pi < baseCompiledPortals.length; pi++) {
+          const vp = baseCompiledPortals[pi];
+          const pl = vp.src;
           if (
             pl.axis === checkAxis &&
             pl.dir === checkDir &&
             planeCoord === pl.coord &&
-            spanCoord >= pl.minSpan &&
-            spanCoord < pl.maxSpan
+            hitSpan >= pl.minSpan - 1e-4 &&
+            hitSpan <= pl.maxSpan + 1e-4
           ) {
-            mapX += Math.round(vp.offsetX ?? 0);
-            mapY += Math.round(vp.offsetY ?? 0);
+            if (portalBounces === 0 && nextDist < colDirectMaxDist[i]) {
+              colDirectMaxDist[i] = nextDist;
+              colDirectPortalTop[i] = 0;
+              colDirectPortalBot[i] = BUF_H - 1;
+            }
+            const tr = vp.tr;
+            const nCamX = applyPortalX(tr, curCamX, curCamY);
+            const nCamY = applyPortalY(tr, curCamX, curCamY);
+            const nRayDirX = rotateVecX(curRayDirX, curRayDirY, tr.rotSteps);
+            const nRayDirY = rotateVecY(curRayDirX, curRayDirY, tr.rotSteps);
+            const dstHitX = applyPortalX(tr, hitX, hitY);
+            const dstHitY = applyPortalY(tr, hitX, hitY);
+
+            curCamX = nCamX;
+            curCamY = nCamY;
+            curRayDirX = nRayDirX;
+            curRayDirY = nRayDirY;
+
+            mapX = Math.floor(dstHitX + curRayDirX * 1e-5);
+            mapY = Math.floor(dstHitY + curRayDirY * 1e-5);
+            deltaDistX = Math.abs(curRayDirX) < 1e-6 ? 1e6 : Math.abs(1 / curRayDirX);
+            deltaDistY = Math.abs(curRayDirY) < 1e-6 ? 1e6 : Math.abs(1 / curRayDirY);
+            if (curRayDirX < 0) {
+              stepX = -1;
+              sideDistX = (curCamX - mapX) * deltaDistX;
+            } else {
+              stepX = 1;
+              sideDistX = (mapX + 1.0 - curCamX) * deltaDistX;
+            }
+            if (curRayDirY < 0) {
+              stepY = -1;
+              sideDistY = (curCamY - mapY) * deltaDistY;
+            } else {
+              stepY = 1;
+              sideDistY = (mapY + 1.0 - curCamY) * deltaDistY;
+            }
+            if (sideDistX < nextDist + 1e-5) sideDistX = nextDist + 1e-5;
+            if (sideDistY < nextDist + 1e-5) sideDistY = nextDist + 1e-5;
+            side = vp.dst.axis === 'X' ? 0 : 1;
+
+            const nvCamX = applyPortalX(tr, vCamX, vCamY);
+            const nvCamY = applyPortalY(tr, vCamX, vCamY);
+            const nvDirX = rotateVecX(vDirX, vDirY, tr.rotSteps);
+            const nvDirY = rotateVecY(vDirX, vDirY, tr.rotSteps);
+            const nvPlaneX = rotateVecX(vPlaneX, vPlaneY, tr.rotSteps);
+            const nvPlaneY = rotateVecY(vPlaneX, vPlaneY, tr.rotSteps);
+            vCamX = nvCamX;
+            vCamY = nvCamY;
+            vDirX = nvDirX;
+            vDirY = nvDirY;
+            vPlaneX = nvPlaneX;
+            vPlaneY = nvPlaneY;
+            vEyeZ += tr.offsetZ;
+            viewKey = viewKey ? `${viewKey}>${vp.swap.id}` : vp.swap.id;
+            registerPortalViewColumn(
+              state,
+              BUF_W,
+              BUF_H,
+              viewKey,
+              vp.targetLayerId,
+              vCamX,
+              vCamY,
+              vDirX,
+              vDirY,
+              vPlaneX,
+              vPlaneY,
+              vEyeZ,
+              vp.dst,
+              i,
+              nextDist,
+              0,
+              BUF_H - 1
+            );
             portalBounces++;
             break;
           }
@@ -4695,36 +6036,61 @@ export function renderDungeonFrame({
         const wx = ((mapX % mapW) + mapW) % mapW;
         const wy = ((mapY % mapH) + mapH) % mapH;
         if (isSolidDungeonTile(grid[wy][wx])) {
-          const perpDist = Math.max(
-            0.12,
-            side === 0 ? sideDistX - deltaDistX : sideDistY - deltaDistY
-          );
-          hits.push({ perpDist, side, mapX: wx, mapY: wy });
+          const slotHit = flatHitPool[hitCount++];
+          slotHit.perpDist = Math.max(0.12, nextDist);
+          slotHit.side = side;
+          slotHit.mapX = wx;
+          slotHit.mapY = wy;
+          slotHit.hitCamX = curCamX;
+          slotHit.hitCamY = curCamY;
+          slotHit.hitRayDirX = curRayDirX;
+          slotHit.hitRayDirY = curRayDirY;
         }
       } else {
         if (mapY < 0 || mapY >= mapH || mapX < 0 || mapX >= mapW) {
-          const perpDist = Math.max(
-            0.12,
-            side === 0 ? sideDistX - deltaDistX : sideDistY - deltaDistY
-          );
-          hits.push({ perpDist, side, mapX, mapY });
+          const slotHit = flatHitPool[hitCount++];
+          slotHit.perpDist = Math.max(0.12, nextDist);
+          slotHit.side = side;
+          slotHit.mapX = mapX;
+          slotHit.mapY = mapY;
+          slotHit.hitCamX = curCamX;
+          slotHit.hitCamY = curCamY;
+          slotHit.hitRayDirX = curRayDirX;
+          slotHit.hitRayDirY = curRayDirY;
           break;
         }
         if (isSolidDungeonTile(grid[mapY][mapX])) {
-          const perpDist = Math.max(
-            0.12,
-            side === 0 ? sideDistX - deltaDistX : sideDistY - deltaDistY
-          );
-          hits.push({ perpDist, side, mapX, mapY });
+          const slotHit = flatHitPool[hitCount++];
+          slotHit.perpDist = Math.max(0.12, nextDist);
+          slotHit.side = side;
+          slotHit.mapX = mapX;
+          slotHit.mapY = mapY;
+          slotHit.hitCamX = curCamX;
+          slotHit.hitCamY = curCamY;
+          slotHit.hitRayDirX = curRayDirX;
+          slotHit.hitRayDirY = curRayDirY;
         }
       }
     }
 
-    const primaryHit = hits[0] || { perpDist: theme.megastructure ? 48 : 16, side: 0, mapX, mapY };
+    let primaryHit: FlatDdaHit;
+    if (hitCount > 0) {
+      primaryHit = flatHitPool[0];
+    } else {
+      fallbackHit.perpDist = theme.megastructure ? 48 : 16;
+      fallbackHit.side = 0;
+      fallbackHit.mapX = mapX;
+      fallbackHit.mapY = mapY;
+      fallbackHit.hitCamX = curCamX;
+      fallbackHit.hitCamY = curCamY;
+      fallbackHit.hitRayDirX = curRayDirX;
+      fallbackHit.hitRayDirY = curRayDirY;
+      primaryHit = fallbackHit;
+    }
     zBuffer[i] = primaryHit.perpDist;
 
-    for (let hIdx = hits.length - 1; hIdx >= 0; hIdx--) {
-      const hit = hits[hIdx];
+    for (let hIdx = hitCount - 1; hIdx >= 0; hIdx--) {
+      const hit = flatHitPool[hIdx];
       const perpWallDist = hit.perpDist;
       const side = hit.side;
       const hitX = hit.mapX;
@@ -4744,21 +6110,23 @@ export function renderDungeonFrame({
       const drawStart = Math.max(0, Math.floor(drawStartF));
       let drawEnd = Math.min(BUF_H - 1, Math.ceil(floorLineY));
       if (hIdx > 0) {
-        const closerFullH = BUF_H / hits[hIdx - 1].perpDist;
+        const closerFullH = BUF_H / flatHitPool[hIdx - 1].perpDist;
         const closerTopF = halfHBuf + closerFullH * (0.5 - theme.wallHeightScale);
         drawEnd = Math.min(drawEnd, Math.ceil(closerTopF));
       }
 
       let wallX =
-        side === 0 ? camY + perpWallDist * rayDirY : camX + perpWallDist * rayDirX;
+        side === 0
+          ? hit.hitCamY + perpWallDist * hit.hitRayDirY
+          : hit.hitCamX + perpWallDist * hit.hitRayDirX;
       wallX -= Math.floor(wallX);
 
       // Hit world coordinate for dynamic point light evaluation
-      const worldHitX = camX + rayDirX * perpWallDist;
-      const worldHitY = camY + rayDirY * perpWallDist;
+      const worldHitX = hit.hitCamX + hit.hitRayDirX * perpWallDist;
+      const worldHitY = hit.hitCamY + hit.hitRayDirY * perpWallDist;
 
-      // Select wall texture variant deterministically per tile (period-8 seamless repeat inside Zealot infinite east hall)
-      const texHitX = layout.id === 'post-boss-zealot' && hitX >= 11 ? 11 + ((hitX - 11) & 7) : hitX;
+      // Select wall texture variant deterministically per tile
+      const texHitX = hitX;
       const tileCode = (texHitX * 3 + hitY * 5) & 7;
       const varHash = (((texHitX * 73856093) ^ (hitY * 19349663)) >>> 8) & 7;
       const hitCell = grid[hitY]?.[hitX] ?? 1;
@@ -4838,24 +6206,26 @@ export function renderDungeonFrame({
         let faceCy = hitY + 0.5;
         let alongWall = 0;
         let outFromWall = 0.05;
+        const wCamX = hit.hitCamX;
+        const wCamY = hit.hitCamY;
         if (side === 0) {
-          if (rayDirX > 0) {
+          if (hit.hitRayDirX > 0) {
             faceCx = hitX;
-            alongWall = camY - faceCy;
-            outFromWall = faceCx - camX;
+            alongWall = wCamY - faceCy;
+            outFromWall = faceCx - wCamX;
           } else {
             faceCx = hitX + 1;
-            alongWall = camY - faceCy;
-            outFromWall = camX - faceCx;
+            alongWall = wCamY - faceCy;
+            outFromWall = wCamX - faceCx;
           }
-        } else if (rayDirY > 0) {
+        } else if (hit.hitRayDirY > 0) {
           faceCy = hitY;
-          alongWall = camX - faceCx;
-          outFromWall = faceCy - camY;
+          alongWall = wCamX - faceCx;
+          outFromWall = faceCy - wCamY;
         } else {
           faceCy = hitY + 1;
-          alongWall = camX - faceCx;
-          outFromWall = camY - faceCy;
+          alongWall = wCamX - faceCx;
+          outFromWall = wCamY - faceCy;
         }
         const gazeRatio = alongWall / Math.hypot(alongWall, Math.max(0.05, outFromWall));
         eyePupilU = 0.5 + gazeRatio * 0.068;
@@ -4991,16 +6361,44 @@ export function renderDungeonFrame({
       }
     }
   }
+}
 
-  // Push pixel buffer to offscreen canvas
-  state.offCtx.putImageData(state.imgData, 0, 0);
+function renderWorldBillboards(fc: FramePassContext): void {
+  const {
+    ctx,
+    state,
+    layout,
+    theme,
+    entities,
+    usedShrineIds,
+    solidScenery,
+    spriteCache,
+    stalker,
+    liteMode,
+    t,
+    dt,
+    angleDelta,
+    BUF_W,
+    BUF_H,
+    mapW,
+    mapH,
+    camX,
+    camY,
+    dirX,
+    dirY,
+    planeX,
+    planeY,
+    eyeZ,
+    zBuffer,
+    floorHGrid,
+    W,
+    H,
+    halfH,
+  } = fc;
 
   // ==========================================================================
   // PASS 2 & 3: CRISP UPSCALE + SPLIT-SPAN Z-BUFFERED ARCHITECTURAL BILLBOARDS
   // ==========================================================================
-  const W = 1280;
-  const H = 720;
-  const halfH = H * 0.5 + bobYFull + pitchFull;
   const stripW = W / BUF_W;
 
   ctx.save();
@@ -5009,14 +6407,16 @@ export function renderDungeonFrame({
 
   // Apply subtle camera turn/strafe roll with overscan so frame edges stay full
   ctx.translate(W * 0.5, H * 0.5);
-  ctx.rotate(state.roll);
+  if (Math.abs(state.roll) >= 1e-4) {
+    ctx.rotate(state.roll);
+  }
   ctx.scale(1.055, 1.055);
   ctx.translate(-W * 0.5, -H * 0.5);
 
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(state.offCanvas, 0, 0, BUF_W, BUF_H, 0, 0, W, H);
 
-  // Gather & depth-sort all world billboards
+  // Gather & depth-sort all world billboards (direct + portal-projected)
   interface RenderBillboard {
     x: number;
     y: number;
@@ -5026,6 +6426,14 @@ export function renderDungeonFrame({
     shrine?: DungeonShrine;
     sceneryKind?: string;
     isSolidScenery?: boolean;
+    vCamX: number;
+    vCamY: number;
+    vDirX: number;
+    vDirY: number;
+    vPlaneX: number;
+    vPlaneY: number;
+    vEyeZ: number;
+    portalSlot?: PortalViewSlot | null;
   }
 
   const billboards: RenderBillboard[] = [];
@@ -5039,6 +6447,14 @@ export function renderDungeonFrame({
       distSq: (bx - camX) ** 2 + (by - camY) ** 2,
       kind: 'SHRINE',
       shrine: sh,
+      vCamX: camX,
+      vCamY: camY,
+      vDirX: dirX,
+      vDirY: dirY,
+      vPlaneX: planeX,
+      vPlaneY: planeY,
+      vEyeZ: eyeZ,
+      portalSlot: null,
     });
   }
   const useBufMegaSprites = Boolean(theme.megastructure && floorHGrid);
@@ -5051,8 +6467,8 @@ export function renderDungeonFrame({
     }
     const bx = sc.x + 0.5;
     const by = sc.y + 0.5;
-    const rx = wrapRel(bx - camX, mapW);
-    const ry = wrapRel(by - camY, mapH);
+    const rx = wrapRel(bx - camX, mapW, theme.wrapAround);
+    const ry = wrapRel(by - camY, mapH, theme.wrapAround);
     billboards.push({
       x: camX + rx,
       y: camY + ry,
@@ -5060,63 +6476,203 @@ export function renderDungeonFrame({
       kind: 'SCENERY',
       sceneryKind: sc.kind,
       isSolidScenery: solidScenery.has(`${sc.x},${sc.y}`),
+      vCamX: camX,
+      vCamY: camY,
+      vDirX: dirX,
+      vDirY: dirY,
+      vPlaneX: planeX,
+      vPlaneY: planeY,
+      vEyeZ: eyeZ,
+      portalSlot: null,
     });
   }
   if (!theme.megastructure) {
     const bx = layout.exit.x + 0.5;
     const by = layout.exit.y + 0.5;
-    const rx = wrapRel(bx - camX, mapW);
-    const ry = wrapRel(by - camY, mapH);
-    billboards.push({ x: camX + rx, y: camY + ry, distSq: rx * rx + ry * ry, kind: 'EXIT' });
+    const rx = wrapRel(bx - camX, mapW, theme.wrapAround);
+    const ry = wrapRel(by - camY, mapH, theme.wrapAround);
+    billboards.push({
+      x: camX + rx,
+      y: camY + ry,
+      distSq: rx * rx + ry * ry,
+      kind: 'EXIT',
+      vCamX: camX,
+      vCamY: camY,
+      vDirX: dirX,
+      vDirY: dirY,
+      vPlaneX: planeX,
+      vPlaneY: planeY,
+      vEyeZ: eyeZ,
+      portalSlot: null,
+    });
   }
   for (const ent of entities) {
     const bx = ent.x + 0.5;
     const by = ent.y + 0.5;
-    const rx = wrapRel(bx - camX, mapW);
-    const ry = wrapRel(by - camY, mapH);
+    const rx = wrapRel(bx - camX, mapW, theme.wrapAround);
+    const ry = wrapRel(by - camY, mapH, theme.wrapAround);
     billboards.push({
       x: camX + rx,
       y: camY + ry,
       distSq: rx * rx + ry * ry,
       kind: 'ENTITY',
       entity: ent,
+      vCamX: camX,
+      vCamY: camY,
+      vDirX: dirX,
+      vDirY: dirY,
+      vPlaneX: planeX,
+      vPlaneY: planeY,
+      vEyeZ: eyeZ,
+      portalSlot: null,
     });
   }
-
   if (theme.megastructure && !useBufMegaSprites && stalker && stalker.active && stalker.phase !== 'DORMANT') {
-    const rx = wrapRel(stalker.x - camX, mapW);
-    const ry = wrapRel(stalker.y - camY, mapH);
+    const rx = wrapRel(stalker.x - camX, mapW, theme.wrapAround);
+    const ry = wrapRel(stalker.y - camY, mapH, theme.wrapAround);
     billboards.push({
       x: camX + rx,
       y: camY + ry,
       distSq: rx * rx + ry * ry,
       kind: 'STALKER',
+      vCamX: camX,
+      vCamY: camY,
+      vDirX: dirX,
+      vDirY: dirY,
+      vPlaneX: planeX,
+      vPlaneY: planeY,
+      vEyeZ: eyeZ,
+      portalSlot: null,
     });
   }
 
+  // Portal-projected billboards (for flat DDA modes like Zealot Grand Nave)
+  if (!useBufMegaSprites) {
+    for (let pvIdx = 0; pvIdx < state.portalViews.length; pvIdx++) {
+      const slot = state.portalViews[pvIdx];
+      if (!slot.active || slot.minCol > slot.maxCol) continue;
+      const vcx = slot.vCamX;
+      const vcy = slot.vCamY;
+
+      for (const sh of layout.shrines || []) {
+        const bx = sh.x + 0.5;
+        const by = sh.y + 0.5;
+        if (signedDistToPlane(bx, by, slot.exitPlane) > 0.15) continue;
+        billboards.push({
+          x: bx,
+          y: by,
+          distSq: (bx - vcx) ** 2 + (by - vcy) ** 2,
+          kind: 'SHRINE',
+          shrine: sh,
+          vCamX: vcx,
+          vCamY: vcy,
+          vDirX: slot.vDirX,
+          vDirY: slot.vDirY,
+          vPlaneX: slot.vPlaneX,
+          vPlaneY: slot.vPlaneY,
+          vEyeZ: slot.vEyeZ,
+          portalSlot: slot,
+        });
+      }
+      for (const sc of layout.scenery || []) {
+        const bx = sc.x + 0.5;
+        const by = sc.y + 0.5;
+        if (signedDistToPlane(bx, by, slot.exitPlane) > 0.15) continue;
+        billboards.push({
+          x: bx,
+          y: by,
+          distSq: (bx - vcx) ** 2 + (by - vcy) ** 2,
+          kind: 'SCENERY',
+          sceneryKind: sc.kind,
+          isSolidScenery: solidScenery.has(`${sc.x},${sc.y}`),
+          vCamX: vcx,
+          vCamY: vcy,
+          vDirX: slot.vDirX,
+          vDirY: slot.vDirY,
+          vPlaneX: slot.vPlaneX,
+          vPlaneY: slot.vPlaneY,
+          vEyeZ: slot.vEyeZ,
+          portalSlot: slot,
+        });
+      }
+      if (!theme.megastructure) {
+        const bx = layout.exit.x + 0.5;
+        const by = layout.exit.y + 0.5;
+        if (signedDistToPlane(bx, by, slot.exitPlane) <= 0.15) {
+          billboards.push({
+            x: bx,
+            y: by,
+            distSq: (bx - vcx) ** 2 + (by - vcy) ** 2,
+            kind: 'EXIT',
+            vCamX: vcx,
+            vCamY: vcy,
+            vDirX: slot.vDirX,
+            vDirY: slot.vDirY,
+            vPlaneX: slot.vPlaneX,
+            vPlaneY: slot.vPlaneY,
+            vEyeZ: slot.vEyeZ,
+            portalSlot: slot,
+          });
+        }
+      }
+      for (const ent of entities) {
+        const bx = ent.x + 0.5;
+        const by = ent.y + 0.5;
+        if (signedDistToPlane(bx, by, slot.exitPlane) > 0.15) continue;
+        billboards.push({
+          x: bx,
+          y: by,
+          distSq: (bx - vcx) ** 2 + (by - vcy) ** 2,
+          kind: 'ENTITY',
+          entity: ent,
+          vCamX: vcx,
+          vCamY: vcy,
+          vDirX: slot.vDirX,
+          vDirY: slot.vDirY,
+          vPlaneX: slot.vPlaneX,
+          vPlaneY: slot.vPlaneY,
+          vEyeZ: slot.vEyeZ,
+          portalSlot: slot,
+        });
+      }
+    }
+  }
+
   billboards.sort((a, b) => b.distSq - a.distSq);
-  const invDet = 1.0 / (planeX * dirY - dirX * planeY);
 
   for (const item of billboards) {
-    const relX = item.x - camX;
-    const relY = item.y - camY;
-    const transformX = invDet * (dirY * relX - dirX * relY);
-    const transformY = invDet * (-planeY * relX + planeX * relY);
-    if (transformY <= 0.16) continue;
+    const slot = item.portalSlot;
+    const iInvDet = 1.0 / (item.vPlaneX * item.vDirY - item.vDirX * item.vPlaneY);
+    const relX = item.x - item.vCamX;
+    const relY = item.y - item.vCamY;
+    const transformX = iInvDet * (item.vDirY * relX - item.vDirX * relY);
+    const transformY = iInvDet * (-item.vPlaneY * relX + item.vPlaneX * relY);
+    if (transformY <= 0.16 || transformY > 44) continue;
 
     const screenX = (W * 0.5) * (1 + transformX / transformY);
     const spriteSize = Math.abs(H / transformY);
     const halfWidthPx = item.kind === 'ENTITY' ? spriteSize * 0.62 : spriteSize * 0.54;
-    const startRay = Math.max(0, Math.floor((screenX - halfWidthPx) / stripW));
-    const endRay = Math.min(BUF_W - 1, Math.ceil((screenX + halfWidthPx) / stripW));
+    if (screenX + halfWidthPx < 0 || screenX - halfWidthPx > W) continue;
+    let startRay = Math.max(0, Math.floor((screenX - halfWidthPx) / stripW));
+    let endRay = Math.min(BUF_W - 1, Math.ceil((screenX + halfWidthPx) / stripW));
+    if (slot) {
+      if (slot.minCol > startRay) startRay = slot.minCol;
+      if (slot.maxCol < endRay) endRay = slot.maxCol;
+    }
     if (startRay > endRay) continue;
 
-    // Build exact contiguous visible spans (handles split occlusion around corners & pillars)
+    // Build exact contiguous visible spans (handles split occlusion around corners & portals)
     const spans: Array<[number, number]> = [];
     let spanStart = -1;
     const zTol = item.kind === 'EXIT' ? 0.18 : 0.08;
+    const colDirectMax = state.colDirectMaxDist;
     for (let r = startRay; r <= endRay; r++) {
-      if (transformY < zBuffer[r] + zTol) {
+      const visible = slot
+        ? slot.colEnterDist[r] < 900 &&
+          transformY >= slot.colEnterDist[r] - 0.06 &&
+          transformY < zBuffer[r] + zTol
+        : transformY < zBuffer[r] + zTol && transformY <= colDirectMax[r] + 0.06;
+      if (visible) {
         if (spanStart === -1) spanStart = r;
       } else if (spanStart !== -1) {
         spans.push([spanStart, r - 1]);
@@ -5139,6 +6695,15 @@ export function renderDungeonFrame({
           if (maxY > 0) ctx.rect(r * stripW, 0, stripW + 0.5, maxY);
         }
       }
+    } else if (slot) {
+      for (let s = 0; s < spans.length; s++) {
+        const [r0, r1] = spans[s];
+        for (let r = r0; r <= r1; r++) {
+          const cy0 = (slot.colClipTop[r] / BUF_H) * H;
+          const cy1 = ((slot.colClipBot[r] + 1) / BUF_H) * H;
+          if (cy1 > cy0) ctx.rect(r * stripW, cy0, stripW + 0.5, cy1 - cy0);
+        }
+      }
     } else {
       for (let s = 0; s < spans.length; s++) {
         const [r0, r1] = spans[s];
@@ -5154,7 +6719,7 @@ export function renderDungeonFrame({
       itemFloorH = floorHGrid[bgy][bgx];
     }
     const clampedItemH = itemFloorH < -5.5 ? 0 : itemFloorH;
-    const floorY = halfH + (eyeZ - clampedItemH) * spriteSize;
+    const floorY = halfH + (item.vEyeZ - clampedItemH) * spriteSize;
     const distFade = Math.max(
       0.22,
       Math.min(1, (1.22 / (1 + transformY * 0.21)) + state.lightningAlpha * 0.32)
@@ -5186,14 +6751,18 @@ export function renderDungeonFrame({
             const startY = snap(floorY);
             let stepUp = 0;
             for (let ly = startY - linkH; ly > -linkH; ly -= linkH) {
-              const tier = Math.min(3, baseTier + (stepUp > 4 ? 2 : stepUp > 2 ? 1 : 0));
-              ctx.drawImage(bank.chainLink[tier], linkX, snap(ly), snap(linkW), snap(linkH));
+              if (ly <= H) {
+                const tier = Math.min(3, baseTier + (stepUp > 4 ? 2 : stepUp > 2 ? 1 : 0));
+                ctx.drawImage(bank.chainLink[tier], linkX, snap(ly), snap(linkW), snap(linkH));
+              }
               stepUp++;
             }
             let stepDn = 0;
             for (let ly = startY; ly < H + linkH; ly += linkH) {
-              const tier = Math.min(3, baseTier + (stepDn > 3 ? 2 : stepDn > 1 ? 1 : 0));
-              ctx.drawImage(bank.chainLink[tier], linkX, snap(ly), snap(linkW), snap(linkH));
+              if (ly + linkH >= 0) {
+                const tier = Math.min(3, baseTier + (stepDn > 3 ? 2 : stepDn > 1 ? 1 : 0));
+                ctx.drawImage(bank.chainLink[tier], linkX, snap(ly), snap(linkW), snap(linkH));
+              }
               stepDn++;
             }
           } else {
@@ -5201,13 +6770,17 @@ export function renderDungeonFrame({
             const baseH = Math.max(4, baseW * 0.5);
             const baseX = snap(screenX - baseW * 0.5);
             const baseY = snap(floorY - baseH * 0.85);
-            ctx.drawImage(bank.chainBase[baseTier], baseX, baseY, snap(baseW), snap(baseH));
+            if (baseY < H && baseY + baseH > 0) {
+              ctx.drawImage(bank.chainBase[baseTier], baseX, baseY, snap(baseW), snap(baseH));
+            }
 
             let stepIdx = 0;
             for (let ly = baseY - linkH + 1; ly > -linkH; ly -= linkH) {
-              const elevBump = stepIdx > 4 ? 2 : stepIdx > 2 ? 1 : 0;
-              const tier = Math.min(3, baseTier + elevBump);
-              ctx.drawImage(bank.chainLink[tier], linkX, snap(ly), snap(linkW), snap(linkH));
+              if (ly <= H) {
+                const elevBump = stepIdx > 4 ? 2 : stepIdx > 2 ? 1 : 0;
+                const tier = Math.min(3, baseTier + elevBump);
+                ctx.drawImage(bank.chainLink[tier], linkX, snap(ly), snap(linkW), snap(linkH));
+              }
               stepIdx++;
             }
           }
@@ -5221,11 +6794,15 @@ export function renderDungeonFrame({
 
           let segIdx = 0;
           for (let sy = boxY - segH; sy > maxTopY; sy -= segH) {
-            const tier = Math.min(3, baseTier + (segIdx > 3 ? 2 : segIdx > 1 ? 1 : 0));
-            ctx.drawImage(bank.conduitSeg[tier], colX, snap(sy), snap(colW), snap(segH));
+            if (sy <= H && sy + segH >= 0) {
+              const tier = Math.min(3, baseTier + (segIdx > 3 ? 2 : segIdx > 1 ? 1 : 0));
+              ctx.drawImage(bank.conduitSeg[tier], colX, snap(sy), snap(colW), snap(segH));
+            }
             segIdx++;
           }
-          ctx.drawImage(bank.conduitBase[baseTier], colX, boxY, snap(colW), snap(boxH));
+          if (boxY < H && boxY + boxH > 0) {
+            ctx.drawImage(bank.conduitBase[baseTier], colX, boxY, snap(colW), snap(boxH));
+          }
         } else {
           const lit = Math.sin(t * 2.1 + item.x * 1.3 + item.y * 0.7) > -0.15;
           const spr = lit ? bank.pylonOn[baseTier] : bank.pylonOff[baseTier];
@@ -5870,10 +7447,11 @@ export function renderDungeonFrame({
   // ==========================================================================
   ctx.save();
   const particleStep = liteMode ? 2 : 1;
-  for (let i = 0; i < state.particles.length; i += particleStep) {
-    const p = state.particles[i];
-    if (theme.biome === 'CEMETERY') {
-      // Slanted nocturnal storm rain streaks
+  if (theme.biome === 'CEMETERY') {
+    ctx.strokeStyle = '#bad2f0';
+    ctx.lineWidth = 1.2;
+    for (let i = 0; i < state.particles.length; i += particleStep) {
+      const p = state.particles[i];
       p.x -= dt * 110 + angleDelta * 460;
       p.y += dt * 440;
       if (p.y > H + 20) {
@@ -5883,14 +7461,29 @@ export function renderDungeonFrame({
       if (p.x < -40) p.x += W + 80;
       if (p.x > W + 40) p.x -= W + 80;
 
-      ctx.strokeStyle = `rgba(186, 210, 240, ${(p.alpha * 0.42).toFixed(2)})`;
-      ctx.lineWidth = 1.2;
+      ctx.globalAlpha = p.alpha * 0.42;
       ctx.beginPath();
       ctx.moveTo(p.x, p.y);
       ctx.lineTo(p.x - 5, p.y + 18);
       ctx.stroke();
-    } else {
-      // Drifting dust motes, glowing spores, or embers
+    }
+  } else {
+    ctx.fillStyle = theme.megastructure
+      ? '#a4b2c4'
+      : theme.biome === 'FOREST'
+        ? '#6ee7b7'
+        : theme.biome === 'FLESH'
+          ? '#fb7185'
+          : `rgb(${theme.flameRgb})`;
+    const alphaScale = theme.megastructure
+      ? 0.38
+      : theme.biome === 'FOREST'
+        ? 0.72
+        : theme.biome === 'FLESH'
+          ? 0.65
+          : 0.55;
+    for (let i = 0; i < state.particles.length; i += particleStep) {
+      const p = state.particles[i];
       p.x += (p.vx + Math.sin(t + p.phase) * 10) * dt - angleDelta * 520;
       p.y += p.vy * dt;
       if (p.y < -12) p.y = H + 12;
@@ -5899,14 +7492,7 @@ export function renderDungeonFrame({
       if (p.x > W + 12) p.x -= W + 24;
 
       const pulse = 0.55 + 0.45 * Math.sin(t * 2.4 + p.phase);
-      ctx.fillStyle =
-        theme.megastructure
-          ? `rgba(164, 178, 196, ${(p.alpha * pulse * 0.38).toFixed(2)})`
-          : theme.biome === 'FOREST'
-            ? `rgba(110, 231, 183, ${(p.alpha * pulse * 0.72).toFixed(2)})`
-            : theme.biome === 'FLESH'
-              ? `rgba(251, 113, 133, ${(p.alpha * pulse * 0.65).toFixed(2)})`
-              : `rgba(${theme.flameRgb}, ${(p.alpha * pulse * 0.55).toFixed(2)})`;
+      ctx.globalAlpha = p.alpha * pulse * alphaScale;
       if (theme.megastructure) {
         const pxX = Math.round(p.x / stripW) * stripW;
         const pxY = Math.round(p.y / stripW) * stripW;
@@ -5921,6 +7507,33 @@ export function renderDungeonFrame({
 
   // Close camera roll transform before vignette & diegetic handheld lantern
   ctx.restore();
+}
+
+function renderForegroundAndDebug(fc: FramePassContext): void {
+  const {
+    ctx,
+    state,
+    cam,
+    layout,
+    theme,
+    stalker,
+    debugOverlay,
+    t,
+    flicker,
+    invDet,
+    camX,
+    camY,
+    dirX,
+    dirY,
+    planeX,
+    planeY,
+    halfH,
+    eyeZ,
+    mapW,
+    mapH,
+    W,
+    H,
+  } = fc;
 
   // ==========================================================================
   // PASS 4B: DIEGETIC FOREGROUND LANTERN / GLOVED HAND CAGE WORK-LAMP
@@ -6052,12 +7665,24 @@ export function renderDungeonFrame({
   // PASS 4C: OCCULT VIGNETTE & LIGHTNING SCREEN FLASH
   // ==========================================================================
   if (!theme.megastructure) {
-    const vig = ctx.createRadialGradient(W * 0.5, H * 0.5, H * 0.30, W * 0.5, H * 0.5, W * 0.68);
-    vig.addColorStop(0, 'rgba(0,0,0,0)');
-    vig.addColorStop(0.75, 'rgba(0,0,0,0.24)');
-    vig.addColorStop(1, 'rgba(0,0,0,0.72)');
-    ctx.fillStyle = vig;
-    ctx.fillRect(0, 0, W, H);
+    if (!state.vignetteCanvas && typeof document !== 'undefined') {
+      const vc = document.createElement('canvas');
+      vc.width = W;
+      vc.height = H;
+      const vctx = vc.getContext('2d');
+      if (vctx) {
+        const vig = vctx.createRadialGradient(W * 0.5, H * 0.5, H * 0.30, W * 0.5, H * 0.5, W * 0.68);
+        vig.addColorStop(0, 'rgba(0,0,0,0)');
+        vig.addColorStop(0.75, 'rgba(0,0,0,0.24)');
+        vig.addColorStop(1, 'rgba(0,0,0,0.72)');
+        vctx.fillStyle = vig;
+        vctx.fillRect(0, 0, W, H);
+      }
+      state.vignetteCanvas = vc;
+    }
+    if (state.vignetteCanvas) {
+      ctx.drawImage(state.vignetteCanvas, 0, 0);
+    }
   }
 
   if (state.lightningAlpha > 0.04) {
@@ -6086,8 +7711,8 @@ export function renderDungeonFrame({
   // ==========================================================================
   if (theme.megastructure && debugOverlay && (debugOverlay.showBoundaries || debugOverlay.highlightStalker)) {
     const projectPoint = (wx: number, wy: number, wz: number): { sx: number; sy: number; dist: number } | null => {
-      const rx = wrapRel(wx - camX, mapW);
-      const ry = wrapRel(wy - camY, mapH);
+      const rx = wrapRel(wx - camX, mapW, theme.wrapAround);
+      const ry = wrapRel(wy - camY, mapH, theme.wrapAround);
       const tx = invDet * (dirY * rx - dirX * ry);
       const ty = invDet * (-planeY * rx + planeX * ry);
       if (ty <= 0.15) return null;
@@ -6218,7 +7843,10 @@ export function renderDungeonFrame({
       const syIdx = Math.max(0, Math.min(mapH - 1, Math.floor(stalker.y)));
       const szRaw = fh?.[syIdx]?.[sxIdx] ?? 0;
       const sz = szRaw < -5.5 ? 0 : szRaw;
-      const dist = Math.hypot(wrapRel(stalker.x - camX, mapW), wrapRel(stalker.y - camY, mapH));
+      const dist = Math.hypot(
+        wrapRel(stalker.x - camX, mapW, theme.wrapAround),
+        wrapRel(stalker.y - camY, mapH, theme.wrapAround)
+      );
       drawWorldBox3D(
         stalker.x - 0.55,
         stalker.y - 0.55,
