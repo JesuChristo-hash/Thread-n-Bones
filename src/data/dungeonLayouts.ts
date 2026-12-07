@@ -78,6 +78,13 @@ export interface MegaPortalSwap {
   silent?: boolean;
   telemetryText?: string;
   telemetryElevOverride?: string;
+  visualPlane?: {
+    axis: 'X' | 'Y';
+    coord: number;
+    minSpan: number;
+    maxSpan: number;
+    dir: 1 | -1;
+  };
 }
 
 export interface MegaDirectionalLoop {
@@ -408,6 +415,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
         reqDirX: 0.72,
         targetLayerId: '00-B',
         silent: true,
+        visualPlane: { axis: 'X', coord: 14, minSpan: 13, maxSpan: 14, dir: 1 },
       },
       {
         id: 'tower-00-up',
@@ -421,6 +429,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
         offsetY: -2.55,
         offsetZ: 2.4,
         silent: true,
+        visualPlane: { axis: 'Y', coord: 5, minSpan: 3, maxSpan: 5, dir: -1 },
       },
       {
         id: 'tower-00-dn',
@@ -434,6 +443,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
         offsetY: 4.15,
         offsetZ: -2.4,
         silent: true,
+        visualPlane: { axis: 'X', coord: 11, minSpan: 2, maxSpan: 3, dir: -1 },
       },
     ];
 
@@ -544,6 +554,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
         reqDirX: -0.72,
         targetLayerId: '00-A',
         silent: true,
+        visualPlane: { axis: 'X', coord: 13, minSpan: 13, maxSpan: 14, dir: -1 },
       },
     ];
 
@@ -710,6 +721,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
         offsetX: 19.8,
         offsetY: 0,
         silent: true,
+        visualPlane: { axis: 'X', coord: 5, minSpan: 19, maxSpan: 21, dir: -1 },
       },
       {
         id: 'bunker-e-to-w',
@@ -722,6 +734,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
         offsetX: -19.2,
         offsetY: 0,
         silent: true,
+        visualPlane: { axis: 'X', coord: 27, minSpan: 19, maxSpan: 21, dir: 1 },
       },
     ];
 
@@ -1364,6 +1377,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
           offsetX: 10.0,
           offsetY: 0,
           silent: true,
+        visualPlane: { axis: 'X', coord: 12, minSpan: 5, maxSpan: 8, dir: -1 },
         },
       ],
       turnBackZones: [
@@ -1584,6 +1598,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
           offsetY: 0,
           offsetZ: -2.8,
           silent: true,
+        visualPlane: { axis: 'X', coord: 10, minSpan: 25, maxSpan: 28, dir: 1 },
         },
         {
           id: 'helix-tower-e-to-w',
@@ -1597,6 +1612,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
           offsetY: 0,
           offsetZ: 1.4,
           silent: true,
+        visualPlane: { axis: 'X', coord: 29, minSpan: 15, maxSpan: 17, dir: 1 },
         },
         {
           id: 'helix-tower-w-to-e',
@@ -1610,6 +1626,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
           offsetY: 0,
           offsetZ: -1.4,
           silent: true,
+        visualPlane: { axis: 'X', coord: 2, minSpan: 15, maxSpan: 17, dir: -1 },
         },
       ];
 
@@ -1626,6 +1643,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
           offsetY: 17.5,
           offsetZ: 0,
           silent: true,
+        visualPlane: { axis: 'Y', coord: 1, minSpan: 15, maxSpan: 17, dir: -1 },
         });
       } else {
         portals.push({
@@ -1640,6 +1658,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
           offsetY: -16.5,
           offsetZ: 0,
           silent: true,
+        visualPlane: { axis: 'Y', coord: 20, minSpan: 15, maxSpan: 17, dir: 1 },
         });
       }
       return portals;
@@ -1923,6 +1942,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
         offsetY: -13.0,
         offsetZ: 1.4,
         silent: true,
+        visualPlane: { axis: 'X', coord: 2, minSpan: 15, maxSpan: 17, dir: -1 },
       },
       {
         id: 'abyss-north-west-fold',
@@ -1936,6 +1956,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
         offsetY: 13.0,
         offsetZ: -1.4,
         silent: true,
+        visualPlane: { axis: 'X', coord: 13, minSpan: 2, maxSpan: 4, dir: -1 },
       },
     ],
     terminals: [term05A],
@@ -2033,60 +2054,73 @@ const POST_BOSS_LAYOUTS: Record<'Zealot' | 'The Begotten' | 'The Weaver', Dungeo
     biome: 'SANCTUM',
     bossKey: 'Zealot',
     grid: [
-      [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
-      [1, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
-      [1, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
-      [1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
-      [1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
-      [1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
-      [1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
-      [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
-      [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
-      [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
-      [1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
-      [1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
-      [1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
-      [1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
-      [1, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
-      [1, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
-      [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+      [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+      [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+      [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+      [1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+      [1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+      [1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+      [1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+      [1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1],
+      [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+      [1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1],
+      [1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+      [1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+      [1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+      [1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+      [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+      [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+      [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
     ],
-    start: { x: 5, y: 15, dir: 0 },
-    exit: { x: 5, y: 1, label: 'ASCEND TO NEXT ACT' },
+    start: { x: 12, y: 15, dir: 0 },
+    exit: { x: 12, y: 1, label: 'ASCEND TO NEXT ACT' },
     portalSwaps: [
       {
-        id: 'zealot-east-infinite',
-        x0: 27.0,
+        id: 'zealot-east-to-west',
+        x0: 20.0,
         y0: 8.0,
-        x1: 28.0,
+        x1: 21.0,
         y1: 9.0,
-        reqDirX: 0.25,
+        reqDirX: 0.1,
         targetLayerId: 'zealot-base',
-        offsetX: -8.0,
+        offsetX: -16.0,
         offsetY: 0,
         silent: true,
+        visualPlane: { axis: 'X', coord: 20, minSpan: 8, maxSpan: 9, dir: 1 },
+      },
+      {
+        id: 'zealot-west-to-east',
+        x0: 3.0,
+        y0: 8.0,
+        x1: 4.0,
+        y1: 9.0,
+        reqDirX: -0.1,
+        targetLayerId: 'zealot-base',
+        offsetX: 16.0,
+        offsetY: 0,
+        silent: true,
+        visualPlane: { axis: 'X', coord: 4, minSpan: 8, maxSpan: 9, dir: -1 },
       },
     ],
     inscriptions: [
-      { x: 5, y: 13, text: 'THE STEEPLE BELL HAS FALLEN SILENT BEHIND YOU.' },
-      { x: 2, y: 12, text: 'SCRATCHED INTO THE PEW: "HE COUNTED EVERY DROP."' },
-      { x: 8, y: 12, text: 'COLD ASHES OF BLACK WOOL LINE THE ALCOVE.' },
-      { x: 1, y: 8, text: 'A CONFESSIONAL GRATE — EMPTY, SAVE FOR DRIED CRIMSON WAX.' },
-      { x: 5, y: 4, text: 'THE STAIRS AHEAD SMELL OF RAIN AND WET SLATE.' },
-      { x: 12, y: 8, text: 'AN UNMAPPED CORRIDOR BORED EAST BEHIND THE TRANSEPT. STONE ENDS; CONCRETE REMEMBERS.' },
+      { x: 12, y: 13, text: 'THE STEEPLE BELL HAS FALLEN SILENT BEHIND YOU.' },
+      { x: 9, y: 12, text: 'SCRATCHED INTO THE PEW: "HE COUNTED EVERY DROP."' },
+      { x: 15, y: 12, text: 'COLD ASHES OF BLACK WOOL LINE THE ALCOVE.' },
+      { x: 12, y: 4, text: 'THE STAIRS AHEAD SMELL OF RAIN AND WET SLATE.' },
+      { x: 18, y: 8, text: 'THE TRANSEPT CORRIDOR DOES NOT END. IT FOLDS BACK INTO THE NAVE.' },
+      { x: 6, y: 8, text: 'THE TRANSEPT CORRIDOR DOES NOT END. IT FOLDS BACK INTO THE NAVE.' },
     ],
     entitySlots: [],
     shrines: [
-      { id: 'zealot-altar', x: 4, y: 2, kind: 'BONE_ALTAR' },
+      { id: 'zealot-altar', x: 11, y: 2, kind: 'BONE_ALTAR' },
     ],
     scenery: [
-      { x: 3, y: 12, kind: 'PILLAR' },
-      { x: 7, y: 12, kind: 'PILLAR' },
-      { x: 3, y: 6, kind: 'PILLAR' },
-      { x: 7, y: 6, kind: 'PILLAR' },
-      { x: 6, y: 2, kind: 'PILLAR' },
-      { x: 2, y: 8, kind: 'SARCOPHAGUS' },
-      { x: 8, y: 9, kind: 'SARCOPHAGUS' },
+      { x: 10, y: 12, kind: 'PILLAR' },
+      { x: 14, y: 12, kind: 'PILLAR' },
+      { x: 10, y: 6, kind: 'PILLAR' },
+      { x: 14, y: 6, kind: 'PILLAR' },
+      { x: 13, y: 2, kind: 'PILLAR' },
+      { x: 9, y: 10, kind: 'SARCOPHAGUS' },
     ],
   },
   'The Begotten': {

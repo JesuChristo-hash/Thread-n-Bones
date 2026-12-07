@@ -1334,7 +1334,7 @@ export default function FirstPersonTestScreen({
         }
       }
 
-      if (k === 'm' || k === 'tab') {
+      if ((k === 'm' || k === 'tab') && mode !== 'POST_BOSS') {
         if (!offeringEntity && !activeShrine && !showDepthSelector) {
           e.preventDefault();
           e.stopPropagation();
@@ -2017,16 +2017,16 @@ export default function FirstPersonTestScreen({
           }
         }
 
-        // Zealot Post-Boss Secret Hallway: Standing inside East corridor holding Red Behemoth + Dogman + Wendigo unseals Bulkhead 00
+        // Zealot Post-Boss Secret Hallway: Standing inside West or East wing holding Red Behemoth + Dogman + Wendigo unseals Bulkhead 00
         if (
           layout.id === 'post-boss-zealot' &&
           hasZealotTriadRef.current &&
           !zealotDoorRef.current &&
-          cam.x >= 11.5 &&
-          cam.y >= 7.5 &&
-          cam.y <= 9.5
+          (cam.x <= 7.5 || cam.x >= 17.5) &&
+          cam.y >= 7.8 &&
+          cam.y <= 9.2
         ) {
-          const doorX = Math.max(14, Math.min(25, Math.round(cam.x) + 2));
+          const doorX = cam.x < 12 ? 6 : 18;
           zealotDoorRef.current = { x: doorX, y: 7 };
           activeGeo.grid[7][doorX] = 9;
           activeGeo.bulkheads = [
@@ -3029,6 +3029,7 @@ export default function FirstPersonTestScreen({
                 ...layout,
                 grid: activeGeo.grid,
                 bulkheads: activeGeo.bulkheads,
+                portalSwaps: activeGeo.portalSwaps,
               };
           const renderTheme =
             layout.megastructure && activeGeo.wallHeightScaleOverride !== undefined
@@ -3111,8 +3112,10 @@ export default function FirstPersonTestScreen({
         }
       }
 
-      // Render compact automap canvas at 60 FPS
-      drawAutomapCanvas(minimapCanvasRef.current, false);
+      // Render compact automap canvas at 60 FPS (disabled in POST_BOSS dungeons)
+      if (mode !== 'POST_BOSS') {
+        drawAutomapCanvas(minimapCanvasRef.current, false);
+      }
 
       rafId = requestAnimationFrame(step);
     };
@@ -3521,8 +3524,8 @@ export default function FirstPersonTestScreen({
         </div>
       )}
 
-      {/* Top-Right: Auxiliary Sensor vs Framed Automap Canvas */}
-      {isMega ? (
+      {/* Top-Right: Auxiliary Sensor vs Framed Automap Canvas (disabled in POST_BOSS) */}
+      {mode === 'POST_BOSS' ? null : isMega ? (
         <div
           className="absolute top-3.5 right-4 z-20 pointer-events-auto font-mono"
           onPointerDown={(e) => e.stopPropagation()}

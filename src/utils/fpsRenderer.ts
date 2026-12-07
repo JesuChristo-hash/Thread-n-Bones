@@ -3619,6 +3619,7 @@ export function renderDungeonFrame({
   // ==========================================================================
   const maxHits = theme.openSky && !theme.megastructure ? 3 : 1;
   const maxDdaSteps = theme.megastructure ? 48 : 42;
+  const visualPortals = (layout.portalSwaps || []).filter((p) => !!p.visualPlane);
 
   if (floorHGrid) {
     const ceilHGrid = layout.ceilH || null;
@@ -3680,6 +3681,15 @@ export function renderDungeonFrame({
 
       let mapX = Math.floor(camX);
       let mapY = Math.floor(camY);
+      let curGrid = grid;
+      let curFloorHGrid = floorHGrid;
+      let curCeilHGrid = ceilHGrid;
+      let curCeilTopGrid = ceilTopGrid;
+      let curWallHGrid = wallHGrid;
+      let curEyeZ = eyeZ;
+      let rayOffX = 0;
+      let rayOffY = 0;
+      let portalBounces = 0;
 
       const deltaDistX = Math.abs(rayDirX) < 1e-6 ? 1e6 : Math.abs(1 / rayDirX);
       const deltaDistY = Math.abs(rayDirY) < 1e-6 ? 1e6 : Math.abs(1 / rayDirY);
@@ -3742,12 +3752,49 @@ export function renderDungeonFrame({
           side = 1;
         }
 
+        // Visual non-Euclidean portal ray-warp (Megastructure direct-sightline thresholds)
+        if (visualPortals.length > 0 && portalBounces < 4) {
+          const checkAxis = side === 0 ? 'X' : 'Y';
+          const checkDir = side === 0 ? stepX : stepY;
+          const planeCoord = side === 0 ? (stepX > 0 ? mapX : mapX + 1) : (stepY > 0 ? mapY : mapY + 1);
+          const spanCoord = side === 0 ? mapY : mapX;
+          for (let pi = 0; pi < visualPortals.length; pi++) {
+            const vp = visualPortals[pi];
+            const pl = vp.visualPlane!;
+            if (
+              pl.axis === checkAxis &&
+              pl.dir === checkDir &&
+              planeCoord === pl.coord &&
+              spanCoord >= pl.minSpan &&
+              spanCoord < pl.maxSpan
+            ) {
+              const ox = Math.round(vp.offsetX ?? 0);
+              const oy = Math.round(vp.offsetY ?? 0);
+              mapX += ox;
+              mapY += oy;
+              rayOffX += vp.offsetX ?? 0;
+              rayOffY += vp.offsetY ?? 0;
+              curEyeZ += vp.offsetZ ?? 0;
+              const targetLayer = layout.megaLayers?.[vp.targetLayerId];
+              if (targetLayer) {
+                curGrid = targetLayer.grid;
+                curFloorHGrid = targetLayer.floorH || curFloorHGrid;
+                curCeilHGrid = targetLayer.ceilH || null;
+                curCeilTopGrid = targetLayer.ceilTopH || null;
+                curWallHGrid = targetLayer.wallH || null;
+              }
+              portalBounces++;
+              break;
+            }
+          }
+        }
+
         // 1. Draw walkable floor span of the cell we are exiting (curH)
-        if (curH > -5.5 && eyeZ > curH + 0.01) {
-          const yFar = Math.floor(halfHBuf + ((eyeZ - curH) * BUF_H) / nextDist);
+        if (curH > -5.5 && curEyeZ > curH + 0.01) {
+          const yFar = Math.floor(halfHBuf + ((curEyeZ - curH) * BUF_H) / nextDist);
           const yTop = Math.max(yClipTop, Math.ceil(halfHBuf) + 1, yFar);
           if (yTop <= yClipBottom) {
-            const hDiff = eyeZ - curH;
+            const hDiff = curEyeZ - curH;
             const elevShade = curH < -0.5 ? 0.84 : curH > 0.5 ? 1.08 : 1.0;
             let lr = 0;
             let lg = 0;
@@ -3809,11 +3856,11 @@ export function renderDungeonFrame({
         }
 
         // 2. Draw enclosed ceiling soffit of cell we are exiting (when ceilTopH >= 50)
-        if (curCeilH < 50 && curCeilTop >= 50 && curCeilH > eyeZ + 0.01 && yClipTop <= yClipBottom) {
-          const yCeilFar = Math.ceil(halfHBuf + ((eyeZ - curCeilH) * BUF_H) / nextDist);
+        if (curCeilH < 50 && curCeilTop >= 50 && curCeilH > curEyeZ + 0.01 && yClipTop <= yClipBottom) {
+          const yCeilFar = Math.ceil(halfHBuf + ((curEyeZ - curCeilH) * BUF_H) / nextDist);
           const yCeilBot = Math.min(yClipBottom, Math.floor(halfHBuf) - 1, yCeilFar);
           if (yClipTop <= yCeilBot) {
-            const cDiff = curCeilH - eyeZ;
+            const cDiff = curCeilH - curEyeZ;
             let lr = 0;
             let lg = 0;
             let lb = 0;
@@ -3874,7 +3921,7 @@ export function renderDungeonFrame({
 
         const wx = ((mapX % mapW) + mapW) % mapW;
         const wy = ((mapY % mapH) + mapH) % mapH;
-        const cell = grid[wy][wx];
+        const cell = curGrid[wy][wx];
 
         // 3. Solid wall (1=monolith, 4=bulkhead, 5=obsWindow, 6=terminal, 7=relic, 8=stencil)
         if (isSolidDungeonTile(cell)) {
@@ -3890,7 +3937,7 @@ export function renderDungeonFrame({
             continue;
           }
 
-          const drawStartF = halfHBuf + ((eyeZ - tileWallH) * BUF_H) / nextDist;
+          const drawStartF = halfHBuf + ((curEyeZ - tileWallH) * BUF_H) / nextDist;
           const drawStart = Math.max(yClipTop, Math.floor(drawStartF));
           const drawEnd = Math.min(BUF_H - 1, yClipBottom);
 
@@ -3950,7 +3997,7 @@ export function renderDungeonFrame({
             const featH = Math.min(rawFeatH, Math.max(0.5, tileWallH - doorBaseH));
 
             for (let y = drawStart; y <= drawEnd; y++) {
-              const worldZ = eyeZ - ((y - halfHBuf) * nextDist) / BUF_H;
+              const worldZ = curEyeZ - ((y - halfHBuf) * nextDist) / BUF_H;
               let tex = wallTex;
               let texY = 0;
               if (featTex && worldZ >= doorBaseH && worldZ <= doorBaseH + featH) {
@@ -4024,8 +4071,8 @@ export function renderDungeonFrame({
 
         if (nextCeilH < 50 && nextCeilTop >= 50 && nextCeilH < curCeilH - 0.01) {
           const topRefH = curCeilH < 50 ? curCeilH : theme.wallHeightScale;
-          const yDropTop = Math.max(yClipTop, Math.floor(halfHBuf + ((eyeZ - topRefH) * BUF_H) / nextDist));
-          const yDropBot = Math.min(yClipBottom, Math.floor(halfHBuf + ((eyeZ - nextCeilH) * BUF_H) / nextDist));
+          const yDropTop = Math.max(yClipTop, Math.floor(halfHBuf + ((curEyeZ - topRefH) * BUF_H) / nextDist));
+          const yDropBot = Math.min(yClipBottom, Math.floor(halfHBuf + ((curEyeZ - nextCeilH) * BUF_H) / nextDist));
           if (yDropTop <= yDropBot) {
             let wallX = side === 0 ? camY + nextDist * rayDirY : camX + nextDist * rayDirX;
             wallX -= Math.floor(wallX);
@@ -4039,7 +4086,7 @@ export function renderDungeonFrame({
             const hdrTex = texSet.wallA;
 
             for (let y = yDropTop; y <= yDropBot; y++) {
-              const worldZ = eyeZ - ((y - halfHBuf) * nextDist) / BUF_H;
+              const worldZ = curEyeZ - ((y - halfHBuf) * nextDist) / BUF_H;
               const texY = (((64.0 - worldZ) * 0.5 * TEX_SIZE) | 0) & TEX_MASK;
               const tidx = (texY << 7) | texX;
               let tr = hdrTex.r[tidx];
@@ -4077,9 +4124,9 @@ export function renderDungeonFrame({
         }
 
         // 5. Open cell — vertical floor step riser (nextH > curH)
-        const nextH = floorHGrid[wy][wx];
+        const nextH = curFloorHGrid[wy][wx];
         if (nextH > curH + 0.01 && nextH > -5.5) {
-          const yRiserTop = Math.floor(halfHBuf + ((eyeZ - nextH) * BUF_H) / nextDist);
+          const yRiserTop = Math.floor(halfHBuf + ((curEyeZ - nextH) * BUF_H) / nextDist);
           const drawStart = Math.max(yClipTop, yRiserTop);
           const drawEnd = Math.min(BUF_H - 1, yClipBottom);
           if (drawStart <= drawEnd) {
@@ -4095,7 +4142,7 @@ export function renderDungeonFrame({
             const { horizFog, flatMix } = evalAcuity(nextDist);
 
             for (let y = drawStart; y <= drawEnd; y++) {
-              const worldZ = eyeZ - ((y - halfHBuf) * nextDist) / BUF_H;
+              const worldZ = curEyeZ - ((y - halfHBuf) * nextDist) / BUF_H;
               const isLip = y === drawStart && y === yRiserTop;
               const texY = (((nextH - worldZ) * TEX_SIZE) | 0) & TEX_MASK;
               const tidx = (texY << 7) | texX;
@@ -4157,15 +4204,15 @@ export function renderDungeonFrame({
         const tH = beamTopH[b];
         const inside = beamInside[b] === 1;
 
-        const yEntTop = Math.floor(halfHBuf + ((eyeZ - tH) * BUF_H) / dEnt);
-        const yEntBot = Math.floor(halfHBuf + ((eyeZ - cH) * BUF_H) / dEnt);
+        const yEntTop = Math.floor(halfHBuf + ((curEyeZ - tH) * BUF_H) / dEnt);
+        const yEntBot = Math.floor(halfHBuf + ((curEyeZ - cH) * BUF_H) / dEnt);
 
         // Draw underside soffit first when camera eye is below beam soffit
-        if (eyeZ < cH - 0.02) {
-          const yFarCeil = Math.ceil(halfHBuf + ((eyeZ - cH) * BUF_H) / dExt);
+        if (curEyeZ < cH - 0.02) {
+          const yFarCeil = Math.ceil(halfHBuf + ((curEyeZ - cH) * BUF_H) / dExt);
           const sStart = Math.max(bTop, inside ? 0 : yEntBot + 1);
           const sEnd = Math.min(bBot, Math.floor(halfHBuf) - 1, yFarCeil);
-          const cDiff = cH - eyeZ;
+          const cDiff = cH - curEyeZ;
           for (let y = sStart; y <= sEnd; y++) {
             const p = halfHBuf - y;
             const rowDist = p > 0.5 ? (cDiff * BUF_H) / p : 48;
@@ -4219,7 +4266,7 @@ export function renderDungeonFrame({
             for (let y = fStart; y <= fEnd; y++) {
               const pixIdx = y * BUF_W + i;
               if (dEnt >= depthBuf[pixIdx]) continue;
-              const worldZ = eyeZ - ((y - halfHBuf) * dEnt) / BUF_H;
+              const worldZ = curEyeZ - ((y - halfHBuf) * dEnt) / BUF_H;
               const texY = (((64.0 - worldZ) * 0.5 * TEX_SIZE) | 0) & TEX_MASK;
               const tidx = (texY << 7) | texX;
               const isEdge = y === fStart || y === fEnd;
@@ -4582,6 +4629,7 @@ export function renderDungeonFrame({
 
     let mapX = Math.floor(camX);
     let mapY = Math.floor(camY);
+    let portalBounces = 0;
 
     const deltaDistX = Math.abs(rayDirX) < 1e-6 ? 1e6 : Math.abs(1 / rayDirX);
     const deltaDistY = Math.abs(rayDirY) < 1e-6 ? 1e6 : Math.abs(1 / rayDirY);
@@ -4620,6 +4668,28 @@ export function renderDungeonFrame({
         sideDistY += deltaDistY;
         mapY += stepY;
         side = 1;
+      }
+      if (visualPortals.length > 0 && portalBounces < 4) {
+        const checkAxis = side === 0 ? 'X' : 'Y';
+        const checkDir = side === 0 ? stepX : stepY;
+        const planeCoord = side === 0 ? (stepX > 0 ? mapX : mapX + 1) : (stepY > 0 ? mapY : mapY + 1);
+        const spanCoord = side === 0 ? mapY : mapX;
+        for (let pi = 0; pi < visualPortals.length; pi++) {
+          const vp = visualPortals[pi];
+          const pl = vp.visualPlane!;
+          if (
+            pl.axis === checkAxis &&
+            pl.dir === checkDir &&
+            planeCoord === pl.coord &&
+            spanCoord >= pl.minSpan &&
+            spanCoord < pl.maxSpan
+          ) {
+            mapX += Math.round(vp.offsetX ?? 0);
+            mapY += Math.round(vp.offsetY ?? 0);
+            portalBounces++;
+            break;
+          }
+        }
       }
       if (theme.wrapAround) {
         const wx = ((mapX % mapW) + mapW) % mapW;
