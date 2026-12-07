@@ -3383,6 +3383,13 @@ export interface RenderDungeonFrameParams {
   };
 }
 
+/**
+ * Opt-in timing probe (perf overlay). Zero cost when `enabled` is false.
+ * rayMs = software raycast + props into the pixel buffer; putMs = putImageData upload;
+ * drawMs = scaled blit of the offscreen canvas; overlayMs = billboards + HUD canvas ops.
+ */
+export const fpsPerfProbe = { enabled: false, rayMs: 0, putMs: 0, drawMs: 0, overlayMs: 0 };
+
 export function renderDungeonFrame({
   ctx,
   state,
@@ -3728,6 +3735,8 @@ export function renderDungeonFrame({
   if (theme.openSky) {
     renderSkyBackdrop(fc);
   }
+  const probeOn = fpsPerfProbe.enabled;
+  const pT0 = probeOn ? performance.now() : 0;
   if (!theme.openSky || !floorHGrid) {
     renderFlatCeilingAndFloor(fc);
   }
@@ -3738,9 +3747,18 @@ export function renderDungeonFrame({
   } else {
     renderFlatWallDda(fc);
   }
+  const pT1 = probeOn ? performance.now() : 0;
   state.offCtx.putImageData(state.imgData, 0, 0);
+  const pT2 = probeOn ? performance.now() : 0;
+  fpsPerfProbe.drawMs = 0;
   renderWorldBillboards(fc);
   renderForegroundAndDebug(fc);
+  if (probeOn) {
+    const pT3 = performance.now();
+    fpsPerfProbe.rayMs = pT1 - pT0;
+    fpsPerfProbe.putMs = pT2 - pT1;
+    fpsPerfProbe.overlayMs = Math.max(0, pT3 - pT2 - fpsPerfProbe.drawMs);
+  }
 }
 
 function renderSkyBackdrop(fc: FramePassContext): void {
@@ -4213,6 +4231,633 @@ function renderFlatCeilingAndFloor(fc: FramePassContext): void {
   }
 }
 
+function drawHeightmapFloorSpan(
+  fc: FramePassContext,
+  floorTex: ProceduralTexture,
+  i: number,
+  yTop: number,
+  yClipBottom: number,
+  curH: number,
+  curEyeZ: number,
+  curCamX: number,
+  curCamY: number,
+  curRayDirX: number,
+  curRayDirY: number,
+  curLanX: number,
+  curLanY: number,
+  curLights: DynamicLight[]
+): void {
+  const {
+    state,
+    u32,
+    BUF_W,
+    BUF_H,
+    halfHBuf,
+    lanR,
+    lanG,
+    lanB,
+    lanStrength,
+    baseAmbient,
+    fogR,
+    fogG,
+    fogB,
+  } = fc;
+  const { depthBuf, acuityFogLut, acuityFlatLut } = state;
+  const hDiff = curEyeZ - curH;
+  const elevShade = curH < -0.5 ? 0.84 : curH > 0.5 ? 1.08 : 1.0;
+  const curNumLights = curLights.length;
+  let lr = 0;
+  let lg = 0;
+  let lb = 0;
+  for (let y = yClipBottom; y >= yTop; y--) {
+    const p = y - halfHBuf;
+    const rowDist = p > 0.5 ? (hDiff * BUF_H) / p : 48;
+    const fx = curCamX + curRayDirX * rowDist;
+    const fy = curCamY + curRayDirY * rowDist;
+    const tx = ((fx * TEX_SIZE) | 0) & TEX_MASK;
+    const ty = ((fy * TEX_SIZE) | 0) & TEX_MASK;
+    const tidx = (ty << 7) | tx;
+
+    const aIdxFloor = rowDist <= 0 ? 0 : rowDist >= 47.9375 ? 767 : (rowDist * 16) | 0;
+    const horizFog = acuityFogLut[aIdxFloor];
+    const flatMix = acuityFlatLut[aIdxFloor];
+    if ((y & 3) === 0 || y === yClipBottom) {
+      const ldx0 = fx - curLanX;
+      const ldy0 = fy - curLanY;
+      const lanFalloff = lanStrength / (1 + (ldx0 * ldx0 + ldy0 * ldy0) * 0.16);
+      lr = (baseAmbient + lanFalloff * lanR) * elevShade;
+      lg = (baseAmbient + lanFalloff * lanG) * elevShade;
+      lb = (baseAmbient + lanFalloff * lanB) * elevShade;
+      if (curNumLights > 0 && horizFog < 0.90) {
+        for (let l = 0; l < curNumLights; l++) {
+          const lt = curLights[l];
+          const ldx = fx - lt.x;
+          const ldy = fy - lt.y;
+          const d2 = ldx * ldx + ldy * ldy;
+          if (d2 * lt.invRadiusSq < 1) {
+            const att = (1 - d2 * lt.invRadiusSq) * lt.intensity;
+            lr += lt.r * att;
+            lg += lt.g * att;
+            lb += lt.b * att;
+          }
+        }
+      }
+    }
+
+    const em = floorTex.emissive[tidx] * (1 / 255);
+    let tr = floorTex.r[tidx];
+    let tg = floorTex.g[tidx];
+    let tb = floorTex.b[tidx];
+    if (flatMix > 0 && em < 0.2) {
+      tr += (74 - tr) * flatMix;
+      tg += (79 - tg) * flatMix;
+      tb += (86 - tb) * flatMix;
+    }
+    const fr = tr * (lr + em);
+    const fg = tg * (lg + em);
+    const fb = tb * (lb + em);
+    const dither = BAYER_4X4[(y & 3) * 4 + (i & 3)] * 0.7;
+    const pixIdx = y * BUF_W + i;
+    depthBuf[pixIdx] = rowDist;
+    u32[pixIdx] = packRgba(
+      fr + (fogR - fr) * horizFog + dither,
+      fg + (fogG - fg) * horizFog + dither,
+      fb + (fogB - fb) * horizFog + dither
+    );
+  }
+}
+
+function drawHeightmapCeilSpan(
+  fc: FramePassContext,
+  soffitTex: ProceduralTexture,
+  i: number,
+  yClipTop: number,
+  yCeilBot: number,
+  curCeilH: number,
+  curEyeZ: number,
+  curCamX: number,
+  curCamY: number,
+  curRayDirX: number,
+  curRayDirY: number,
+  curLanX: number,
+  curLanY: number,
+  curLights: DynamicLight[]
+): void {
+  const {
+    state,
+    u32,
+    BUF_W,
+    BUF_H,
+    halfHBuf,
+    lanR,
+    lanG,
+    lanB,
+    lanStrength,
+    baseAmbient,
+    fogR,
+    fogG,
+    fogB,
+  } = fc;
+  const { depthBuf, acuityFogLut, acuityFlatLut } = state;
+  const cDiff = curCeilH - curEyeZ;
+  const curNumLights = curLights.length;
+  let lr = 0;
+  let lg = 0;
+  let lb = 0;
+  for (let y = yClipTop; y <= yCeilBot; y++) {
+    const p = halfHBuf - y;
+    const rowDist = p > 0.5 ? (cDiff * BUF_H) / p : 48;
+    const cx = curCamX + curRayDirX * rowDist;
+    const cy = curCamY + curRayDirY * rowDist;
+    const tx = ((cx * TEX_SIZE) | 0) & TEX_MASK;
+    const ty = ((cy * TEX_SIZE) | 0) & TEX_MASK;
+    const tidx = (ty << 7) | tx;
+
+    const aIdxCeil = rowDist <= 0 ? 0 : rowDist >= 47.9375 ? 767 : (rowDist * 16) | 0;
+    const horizFog = acuityFogLut[aIdxCeil];
+    const flatMix = acuityFlatLut[aIdxCeil];
+    if ((y & 3) === 0 || y === yClipTop) {
+      const ldx0 = cx - curLanX;
+      const ldy0 = cy - curLanY;
+      const lanFalloff = lanStrength / (1 + (ldx0 * ldx0 + ldy0 * ldy0) * 0.18);
+      lr = baseAmbient * 0.85 + lanFalloff * lanR * 0.72;
+      lg = baseAmbient * 0.85 + lanFalloff * lanG * 0.72;
+      lb = baseAmbient * 0.85 + lanFalloff * lanB * 0.72;
+      if (curNumLights > 0 && horizFog < 0.90) {
+        for (let l = 0; l < curNumLights; l++) {
+          const lt = curLights[l];
+          const ldx = cx - lt.x;
+          const ldy = cy - lt.y;
+          const d2 = ldx * ldx + ldy * ldy;
+          if (d2 * lt.invRadiusSq < 1) {
+            const att = (1 - d2 * lt.invRadiusSq) * lt.intensity * 0.72;
+            lr += lt.r * att;
+            lg += lt.g * att;
+            lb += lt.b * att;
+          }
+        }
+      }
+    }
+
+    let tr = soffitTex.r[tidx];
+    let tg = soffitTex.g[tidx];
+    let tb = soffitTex.b[tidx];
+    if (flatMix > 0) {
+      tr += (62 - tr) * flatMix;
+      tg += (67 - tg) * flatMix;
+      tb += (74 - tb) * flatMix;
+    }
+    const cr = tr * lr;
+    const cg = tg * lg;
+    const cb = tb * lb;
+    const dither = BAYER_4X4[(y & 3) * 4 + (i & 3)] * 0.7;
+    const pixIdx = y * BUF_W + i;
+    depthBuf[pixIdx] = rowDist;
+    u32[pixIdx] = packRgba(
+      cr + (fogR - cr) * horizFog + dither,
+      cg + (fogG - cg) * horizFog + dither,
+      cb + (fogB - cb) * horizFog + dither
+    );
+  }
+}
+
+function drawHeightmapWallSpan(
+  fc: FramePassContext,
+  i: number,
+  wx: number,
+  wy: number,
+  cell: number,
+  side: number,
+  nextDist: number,
+  drawStart: number,
+  drawEnd: number,
+  tileWallH: number,
+  curH: number,
+  curEyeZ: number,
+  curCamX: number,
+  curCamY: number,
+  curRayDirX: number,
+  curRayDirY: number,
+  curLanX: number,
+  curLanY: number,
+  curLights: DynamicLight[]
+): void {
+  const {
+    state,
+    texSet,
+    u32,
+    BUF_W,
+    BUF_H,
+    halfHBuf,
+    lanR,
+    lanG,
+    lanB,
+    lanStrength,
+    baseAmbient,
+    fogR,
+    fogG,
+    fogB,
+  } = fc;
+  const { depthBuf, acuityFogLut, acuityFlatLut } = state;
+
+  let wallX = side === 0 ? curCamY + nextDist * curRayDirY : curCamX + nextDist * curRayDirX;
+  wallX -= Math.floor(wallX);
+  const texX = Math.min(TEX_MASK, Math.max(0, (wallX * TEX_SIZE) | 0));
+
+  const varHash = (((wx * 73856093) ^ (wy * 19349663)) >>> 8) & 7;
+  let wallTex = texSet.wallA;
+  if (varHash === 7) wallTex = texSet.wallC;
+  else if (varHash === 5 || varHash === 6) wallTex = texSet.wallD;
+  else if (varHash === 3 || varHash === 4) wallTex = texSet.wallB;
+
+  let featTex: ProceduralTexture | null = null;
+  if (cell === 4) featTex = texSet.bulkhead || null;
+  else if (cell === 5) featTex = texSet.obsWindow || null;
+  else if (cell === 6) featTex = texSet.terminal || null;
+  else if (cell === 7) featTex = texSet.relic || null;
+  else if (cell === 8) featTex = texSet.stencil || null;
+  else if (cell === 9) featTex = texSet.bulkheadB || null;
+
+  const sideShade = side === 1 ? 0.78 : 1.0;
+  const cornerAo =
+    wallX < 0.075
+      ? 0.76 + (wallX / 0.075) * 0.24
+      : wallX > 0.925
+        ? 0.76 + ((1 - wallX) / 0.075) * 0.24
+        : 1.0;
+  const worldHitX = curCamX + curRayDirX * nextDist;
+  const worldHitY = curCamY + curRayDirY * nextDist;
+  const lanDx = worldHitX - curLanX;
+  const lanDy = worldHitY - curLanY;
+  const lanAtt = lanStrength / (1 + (lanDx * lanDx + lanDy * lanDy) * 0.17);
+  let lr = (baseAmbient + lanAtt * lanR) * sideShade * cornerAo;
+  let lg = (baseAmbient + lanAtt * lanG) * sideShade * cornerAo;
+  let lb = (baseAmbient + lanAtt * lanB) * sideShade * cornerAo;
+
+  const aIdxWall = nextDist <= 0 ? 0 : nextDist >= 47.9375 ? 767 : (nextDist * 16) | 0;
+  const horizFog = acuityFogLut[aIdxWall];
+  const flatMix = acuityFlatLut[aIdxWall];
+  const curNumLights = curLights.length;
+  if (curNumLights > 0 && horizFog < 0.92) {
+    for (let l = 0; l < curNumLights; l++) {
+      const lt = curLights[l];
+      const ldx = worldHitX - lt.x;
+      const ldy = worldHitY - lt.y;
+      const d2 = ldx * ldx + ldy * ldy;
+      if (d2 * lt.invRadiusSq < 1) {
+        const att = (1 - d2 * lt.invRadiusSq) * lt.intensity * sideShade;
+        lr += lt.r * att;
+        lg += lt.g * att;
+        lb += lt.b * att;
+      }
+    }
+  }
+
+  const doorBaseH = curH > -5.5 ? curH : 0.0;
+  const rawFeatH = cell === 4 || cell === 9 ? 1.42 : cell === 7 ? 1.85 : 1.38;
+  const featH = Math.min(rawFeatH, Math.max(0.5, tileWallH - doorBaseH));
+
+  for (let y = drawStart; y <= drawEnd; y++) {
+    const worldZ = curEyeZ - ((y - halfHBuf) * nextDist) / BUF_H;
+    let tex = wallTex;
+    let texY = 0;
+    if (featTex && worldZ >= doorBaseH && worldZ <= doorBaseH + featH) {
+      tex = featTex;
+      const vNorm = 1 - (worldZ - doorBaseH) / featH;
+      texY = Math.min(TEX_MASK, Math.max(0, (vNorm * TEX_SIZE) | 0));
+    } else {
+      const vTile = ((64.0 - worldZ) * 0.5) * TEX_SIZE;
+      texY = (vTile | 0) & TEX_MASK;
+    }
+    const tidx = (texY << 7) | texX;
+    const em = tex.emissive[tidx] * (1 / 255);
+    let tr = tex.r[tidx];
+    let tg = tex.g[tidx];
+    let tb = tex.b[tidx];
+    if (flatMix > 0 && em < 0.25) {
+      tr += (76 - tr) * flatMix;
+      tg += (81 - tg) * flatMix;
+      tb += (88 - tb) * flatMix;
+    }
+    const pitShade = worldZ < -1.5 ? Math.max(0.28, 1 + (worldZ + 1.5) * 0.16) : 1.0;
+    const wr = tr * (lr * pitShade + em);
+    const wg = tg * (lg * pitShade + em);
+    const wb = tb * (lb * pitShade + em);
+    const dither = BAYER_4X4[(y & 3) * 4 + (i & 3)] * 0.7;
+
+    const vertFog =
+      worldZ > 3.6
+        ? Math.min(0.84, (worldZ - 3.6) / 8.2)
+        : worldZ < -2.0
+          ? Math.min(0.92, (-2.0 - worldZ) / 6.5)
+          : 0;
+    const rawFog = 1 - (1 - horizFog) * (1 - vertFog);
+    const effFog = em > 0.5 ? rawFog * 0.35 : rawFog;
+
+    const pixIdx = y * BUF_W + i;
+    depthBuf[pixIdx] = nextDist;
+    u32[pixIdx] = packRgba(
+      wr + (fogR - wr) * effFog + dither,
+      wg + (fogG - wg) * effFog + dither,
+      wb + (fogB - wb) * effFog + dither
+    );
+  }
+}
+
+function drawHeightmapCeilDropSpan(
+  fc: FramePassContext,
+  i: number,
+  side: number,
+  nextDist: number,
+  yDropTop: number,
+  yDropBot: number,
+  curEyeZ: number,
+  curCamX: number,
+  curCamY: number,
+  curRayDirX: number,
+  curRayDirY: number
+): void {
+  const {
+    state,
+    texSet,
+    u32,
+    BUF_W,
+    BUF_H,
+    halfHBuf,
+    lanR,
+    lanG,
+    lanB,
+    lanStrength,
+    baseAmbient,
+    fogR,
+    fogG,
+    fogB,
+  } = fc;
+  const { depthBuf, acuityFogLut, acuityFlatLut } = state;
+
+  let wallX = side === 0 ? curCamY + nextDist * curRayDirY : curCamX + nextDist * curRayDirX;
+  wallX -= Math.floor(wallX);
+  const texX = Math.min(TEX_MASK, Math.max(0, (wallX * TEX_SIZE) | 0));
+  const sideShade = side === 1 ? 0.76 : 0.96;
+  const lanAtt = lanStrength / (1 + nextDist * nextDist * 0.17);
+  const lr = (baseAmbient + lanAtt * lanR) * sideShade;
+  const lg = (baseAmbient + lanAtt * lanG) * sideShade;
+  const lb = (baseAmbient + lanAtt * lanB) * sideShade;
+  const aIdxDrop = nextDist <= 0 ? 0 : nextDist >= 47.9375 ? 767 : (nextDist * 16) | 0;
+  const horizFog = acuityFogLut[aIdxDrop];
+  const flatMix = acuityFlatLut[aIdxDrop];
+  const hdrTex = texSet.wallA;
+
+  for (let y = yDropTop; y <= yDropBot; y++) {
+    const worldZ = curEyeZ - ((y - halfHBuf) * nextDist) / BUF_H;
+    const texY = (((64.0 - worldZ) * 0.5 * TEX_SIZE) | 0) & TEX_MASK;
+    const tidx = (texY << 7) | texX;
+    let tr = hdrTex.r[tidx];
+    let tg = hdrTex.g[tidx];
+    let tb = hdrTex.b[tidx];
+    if (flatMix > 0) {
+      tr += (74 - tr) * flatMix;
+      tg += (79 - tg) * flatMix;
+      tb += (86 - tb) * flatMix;
+    }
+    const wr = tr * lr;
+    const wg = tg * lg;
+    const wb = tb * lb;
+    const dither = BAYER_4X4[(y & 3) * 4 + (i & 3)] * 0.7;
+    const pixIdx = y * BUF_W + i;
+    depthBuf[pixIdx] = nextDist;
+    u32[pixIdx] = packRgba(
+      wr + (fogR - wr) * horizFog + dither,
+      wg + (fogG - wg) * horizFog + dither,
+      wb + (fogB - wb) * horizFog + dither
+    );
+  }
+}
+
+function drawHeightmapRiserSpan(
+  fc: FramePassContext,
+  i: number,
+  side: number,
+  nextDist: number,
+  drawStart: number,
+  drawEnd: number,
+  yRiserTop: number,
+  nextH: number,
+  curEyeZ: number,
+  curCamX: number,
+  curCamY: number,
+  curRayDirX: number,
+  curRayDirY: number
+): void {
+  const {
+    state,
+    texSet,
+    u32,
+    BUF_W,
+    BUF_H,
+    halfHBuf,
+    lanR,
+    lanG,
+    lanB,
+    lanStrength,
+    baseAmbient,
+    fogR,
+    fogG,
+    fogB,
+  } = fc;
+  const { depthBuf, acuityFogLut, acuityFlatLut } = state;
+
+  let wallX = side === 0 ? curCamY + nextDist * curRayDirY : curCamX + nextDist * curRayDirX;
+  wallX -= Math.floor(wallX);
+  const texX = Math.min(TEX_MASK, Math.max(0, (wallX * TEX_SIZE) | 0));
+  const riserTex = texSet.wallA;
+  const sideShade = side === 1 ? 0.72 : 0.92;
+  const lanAtt = lanStrength / (1 + nextDist * nextDist * 0.17);
+  const lr = (baseAmbient + lanAtt * lanR) * sideShade;
+  const lg = (baseAmbient + lanAtt * lanG) * sideShade;
+  const lb = (baseAmbient + lanAtt * lanB) * sideShade;
+  const aIdxRiser = nextDist <= 0 ? 0 : nextDist >= 47.9375 ? 767 : (nextDist * 16) | 0;
+  const horizFog = acuityFogLut[aIdxRiser];
+  const flatMix = acuityFlatLut[aIdxRiser];
+
+  for (let y = drawStart; y <= drawEnd; y++) {
+    const worldZ = curEyeZ - ((y - halfHBuf) * nextDist) / BUF_H;
+    const isLip = y === drawStart && y === yRiserTop;
+    const texY = (((nextH - worldZ) * TEX_SIZE) | 0) & TEX_MASK;
+    const tidx = (texY << 7) | texX;
+    let tr = riserTex.r[tidx];
+    let tg = riserTex.g[tidx];
+    let tb = riserTex.b[tidx];
+    if (flatMix > 0) {
+      tr += (74 - tr) * flatMix;
+      tg += (79 - tg) * flatMix;
+      tb += (86 - tb) * flatMix;
+    }
+    const lipBoost = isLip ? 1.38 : 1.0;
+    const pitShade = worldZ < -1.5 ? Math.max(0.24, 1 + (worldZ + 1.5) * 0.18) : 1.0;
+    const wr = tr * lr * lipBoost * pitShade;
+    const wg = tg * lg * lipBoost * pitShade;
+    const wb = tb * lb * lipBoost * pitShade;
+    const dither = BAYER_4X4[(y & 3) * 4 + (i & 3)] * 0.7;
+    const pixIdx = y * BUF_W + i;
+    depthBuf[pixIdx] = nextDist;
+    u32[pixIdx] = packRgba(
+      wr + (fogR - wr) * horizFog + dither,
+      wg + (fogG - wg) * horizFog + dither,
+      wb + (fogB - wb) * horizFog + dither
+    );
+  }
+}
+
+function compositeHeightmapBeams(
+  fc: FramePassContext,
+  soffitTex: ProceduralTexture,
+  i: number,
+  beamCount: number
+): void {
+  const {
+    state,
+    texSet,
+    u32,
+    BUF_W,
+    BUF_H,
+    halfHBuf,
+    lanR,
+    lanG,
+    lanB,
+    lanStrength,
+    baseAmbient,
+    fogR,
+    fogG,
+    fogB,
+  } = fc;
+  const {
+    depthBuf,
+    acuityFogLut,
+    acuityFlatLut,
+    beamEnter,
+    beamExit,
+    beamCeilH,
+    beamTopH,
+    beamClipTop,
+    beamClipBot,
+    beamInside,
+    beamEyeZ,
+    beamCamX,
+    beamCamY,
+    beamDirX,
+    beamDirY,
+  } = state;
+  const fasciaTex = texSet.wallB;
+
+  for (let b = beamCount - 1; b >= 0; b--) {
+    const bTop = beamClipTop[b];
+    const bBot = beamClipBot[b];
+    if (bTop > bBot) continue;
+
+    const dEnt = beamEnter[b];
+    const dExt = beamExit[b];
+    const cH = beamCeilH[b];
+    const tH = beamTopH[b];
+    const inside = beamInside[b] === 1;
+    const bEyeZ = beamEyeZ[b];
+    const bCamX = beamCamX[b];
+    const bCamY = beamCamY[b];
+    const bDirX = beamDirX[b];
+    const bDirY = beamDirY[b];
+
+    const yEntTop = Math.floor(halfHBuf + ((bEyeZ - tH) * BUF_H) / dEnt);
+    const yEntBot = Math.floor(halfHBuf + ((bEyeZ - cH) * BUF_H) / dEnt);
+
+    if (bEyeZ < cH - 0.02) {
+      const yFarCeil = Math.ceil(halfHBuf + ((bEyeZ - cH) * BUF_H) / dExt);
+      const sStart = Math.max(bTop, inside ? 0 : yEntBot + 1);
+      const sEnd = Math.min(bBot, Math.floor(halfHBuf) - 1, yFarCeil);
+      const cDiff = cH - bEyeZ;
+      for (let y = sStart; y <= sEnd; y++) {
+        const p = halfHBuf - y;
+        const rowDist = p > 0.5 ? (cDiff * BUF_H) / p : 48;
+        const pixIdx = y * BUF_W + i;
+        if (rowDist >= depthBuf[pixIdx]) continue;
+        const cx = bCamX + bDirX * rowDist;
+        const cy = bCamY + bDirY * rowDist;
+        const tx = ((cx * TEX_SIZE) | 0) & TEX_MASK;
+        const ty = ((cy * TEX_SIZE) | 0) & TEX_MASK;
+        const tidx = (ty << 7) | tx;
+        const aIdx = rowDist <= 0 ? 0 : rowDist >= 47.9375 ? 767 : (rowDist * 16) | 0;
+        const horizFog = acuityFogLut[aIdx];
+        const flatMix = acuityFlatLut[aIdx];
+        const lanFalloff = lanStrength / (1 + rowDist * rowDist * 0.18);
+        const lr = baseAmbient * 0.8 + lanFalloff * lanR * 0.65;
+        const lg = baseAmbient * 0.8 + lanFalloff * lanG * 0.65;
+        const lb = baseAmbient * 0.8 + lanFalloff * lanB * 0.65;
+        let tr = soffitTex.r[tidx];
+        let tg = soffitTex.g[tidx];
+        let tb = soffitTex.b[tidx];
+        if (flatMix > 0) {
+          tr += (60 - tr) * flatMix;
+          tg += (65 - tg) * flatMix;
+          tb += (72 - tb) * flatMix;
+        }
+        const cr = tr * lr;
+        const cg = tg * lg;
+        const cb = tb * lb;
+        const dither = BAYER_4X4[(y & 3) * 4 + (i & 3)] * 0.7;
+        depthBuf[pixIdx] = rowDist;
+        u32[pixIdx] = packRgba(
+          cr + (fogR - cr) * horizFog + dither,
+          cg + (fogG - cg) * horizFog + dither,
+          cb + (fogB - cb) * horizFog + dither
+        );
+      }
+    }
+
+    if (!inside && tH > cH) {
+      const fStart = Math.max(bTop, yEntTop);
+      const fEnd = Math.min(bBot, yEntBot);
+      if (fStart <= fEnd) {
+        const hx = bCamX + bDirX * dEnt;
+        const hy = bCamY + bDirY * dEnt;
+        const texX = (((hx + hy) * TEX_SIZE) | 0) & TEX_MASK;
+        const lanAtt = lanStrength / (1 + dEnt * dEnt * 0.17);
+        const lr = (baseAmbient + lanAtt * lanR) * 0.92;
+        const lg = (baseAmbient + lanAtt * lanG) * 0.92;
+        const lb = (baseAmbient + lanAtt * lanB) * 0.92;
+        const aIdxEnt = dEnt <= 0 ? 0 : dEnt >= 47.9375 ? 767 : (dEnt * 16) | 0;
+        const horizFog = acuityFogLut[aIdxEnt];
+        const flatMix = acuityFlatLut[aIdxEnt];
+        for (let y = fStart; y <= fEnd; y++) {
+          const pixIdx = y * BUF_W + i;
+          if (dEnt >= depthBuf[pixIdx]) continue;
+          const worldZ = bEyeZ - ((y - halfHBuf) * dEnt) / BUF_H;
+          const texY = (((64.0 - worldZ) * 0.5 * TEX_SIZE) | 0) & TEX_MASK;
+          const tidx = (texY << 7) | texX;
+          const isEdge = y === fStart || y === fEnd;
+          let tr = fasciaTex.r[tidx];
+          let tg = fasciaTex.g[tidx];
+          let tb = fasciaTex.b[tidx];
+          if (flatMix > 0) {
+            tr += (66 - tr) * flatMix;
+            tg += (71 - tg) * flatMix;
+            tb += (78 - tb) * flatMix;
+          }
+          const edgeMod = isEdge ? 0.74 : 1.0;
+          const wr = tr * lr * edgeMod;
+          const wg = tg * lg * edgeMod;
+          const wb = tb * lb * edgeMod;
+          const dither = BAYER_4X4[(y & 3) * 4 + (i & 3)] * 0.7;
+          depthBuf[pixIdx] = dEnt;
+          u32[pixIdx] = packRgba(
+            wr + (fogR - wr) * horizFog + dither,
+            wg + (fogG - wg) * horizFog + dither,
+            wb + (fogB - wb) * horizFog + dither
+          );
+        }
+      }
+    }
+  }
+}
+
 function renderHeightmapDda(fc: FramePassContext): void {
   const {
     state,
@@ -4237,11 +4882,6 @@ function renderHeightmapDda(fc: FramePassContext): void {
     eyeZ,
     lanX,
     lanY,
-    lanR,
-    lanG,
-    lanB,
-    lanStrength,
-    baseAmbient,
     fogR,
     fogG,
     fogB,
@@ -4271,8 +4911,6 @@ function renderHeightmapDda(fc: FramePassContext): void {
     colDirectMaxDist,
     colDirectPortalTop,
     colDirectPortalBot,
-    acuityFogLut,
-    acuityFlatLut,
     beamEnter,
     beamExit,
     beamCeilH,
@@ -4400,68 +5038,22 @@ function renderHeightmapDda(fc: FramePassContext): void {
             const yFar = Math.floor(halfHBuf + ((curEyeZ - curH) * BUF_H) / nextDist);
             const yTop = Math.max(yClipTop, Math.ceil(halfHBuf) + 1, yFar);
             if (yTop <= yClipBottom) {
-              const hDiff = curEyeZ - curH;
-              const elevShade = curH < -0.5 ? 0.84 : curH > 0.5 ? 1.08 : 1.0;
-              const curNumLights = curLights.length;
-              let lr = 0;
-              let lg = 0;
-              let lb = 0;
-              for (let y = yClipBottom; y >= yTop; y--) {
-                const p = y - halfHBuf;
-                const rowDist = p > 0.5 ? (hDiff * BUF_H) / p : 48;
-                const fx = curCamX + curRayDirX * rowDist;
-                const fy = curCamY + curRayDirY * rowDist;
-                const tx = ((fx * TEX_SIZE) | 0) & TEX_MASK;
-                const ty = ((fy * TEX_SIZE) | 0) & TEX_MASK;
-                const tidx = (ty << 7) | tx;
-
-                const aIdxFloor = rowDist <= 0 ? 0 : rowDist >= 47.9375 ? 767 : (rowDist * 16) | 0;
-                const horizFog = acuityFogLut[aIdxFloor];
-                const flatMix = acuityFlatLut[aIdxFloor];
-                if (((y & 3) === 0) || y === yClipBottom) {
-                  const ldx0 = fx - curLanX;
-                  const ldy0 = fy - curLanY;
-                  const lanFalloff = lanStrength / (1 + (ldx0 * ldx0 + ldy0 * ldy0) * 0.16);
-                  lr = (baseAmbient + lanFalloff * lanR) * elevShade;
-                  lg = (baseAmbient + lanFalloff * lanG) * elevShade;
-                  lb = (baseAmbient + lanFalloff * lanB) * elevShade;
-                  if (curNumLights > 0 && horizFog < 0.90) {
-                    for (let l = 0; l < curNumLights; l++) {
-                      const lt = curLights[l];
-                      const ldx = fx - lt.x;
-                      const ldy = fy - lt.y;
-                      const d2 = ldx * ldx + ldy * ldy;
-                      if (d2 * lt.invRadiusSq < 1) {
-                        const att = (1 - d2 * lt.invRadiusSq) * lt.intensity;
-                        lr += lt.r * att;
-                        lg += lt.g * att;
-                        lb += lt.b * att;
-                      }
-                    }
-                  }
-                }
-
-                const em = floorTex.emissive[tidx] * (1 / 255);
-                let tr = floorTex.r[tidx];
-                let tg = floorTex.g[tidx];
-                let tb = floorTex.b[tidx];
-                if (flatMix > 0 && em < 0.2) {
-                  tr += (74 - tr) * flatMix;
-                  tg += (79 - tg) * flatMix;
-                  tb += (86 - tb) * flatMix;
-                }
-                const fr = tr * (lr + em);
-                const fg = tg * (lg + em);
-                const fb = tb * (lb + em);
-                const dither = BAYER_4X4[(y & 3) * 4 + (i & 3)] * 0.7;
-                const pixIdx = y * BUF_W + i;
-                depthBuf[pixIdx] = rowDist;
-                u32[pixIdx] = packRgba(
-                  fr + (fogR - fr) * horizFog + dither,
-                  fg + (fogG - fg) * horizFog + dither,
-                  fb + (fogB - fb) * horizFog + dither
-                );
-              }
+              drawHeightmapFloorSpan(
+                fc,
+                floorTex,
+                i,
+                yTop,
+                yClipBottom,
+                curH,
+                curEyeZ,
+                curCamX,
+                curCamY,
+                curRayDirX,
+                curRayDirY,
+                curLanX,
+                curLanY,
+                curLights
+              );
               yClipBottom = yTop - 1;
             }
           }
@@ -4471,66 +5063,22 @@ function renderHeightmapDda(fc: FramePassContext): void {
             const yCeilFar = Math.ceil(halfHBuf + ((curEyeZ - curCeilH) * BUF_H) / nextDist);
             const yCeilBot = Math.min(yClipBottom, Math.floor(halfHBuf) - 1, yCeilFar);
             if (yClipTop <= yCeilBot) {
-              const cDiff = curCeilH - curEyeZ;
-              const curNumLights = curLights.length;
-              let lr = 0;
-              let lg = 0;
-              let lb = 0;
-              for (let y = yClipTop; y <= yCeilBot; y++) {
-                const p = halfHBuf - y;
-                const rowDist = p > 0.5 ? (cDiff * BUF_H) / p : 48;
-                const cx = curCamX + curRayDirX * rowDist;
-                const cy = curCamY + curRayDirY * rowDist;
-                const tx = ((cx * TEX_SIZE) | 0) & TEX_MASK;
-                const ty = ((cy * TEX_SIZE) | 0) & TEX_MASK;
-                const tidx = (ty << 7) | tx;
-
-                const aIdxCeil = rowDist <= 0 ? 0 : rowDist >= 47.9375 ? 767 : (rowDist * 16) | 0;
-                const horizFog = acuityFogLut[aIdxCeil];
-                const flatMix = acuityFlatLut[aIdxCeil];
-                if (((y & 3) === 0) || y === yClipTop) {
-                  const ldx0 = cx - curLanX;
-                  const ldy0 = cy - curLanY;
-                  const lanFalloff = lanStrength / (1 + (ldx0 * ldx0 + ldy0 * ldy0) * 0.18);
-                  lr = baseAmbient * 0.85 + lanFalloff * lanR * 0.72;
-                  lg = baseAmbient * 0.85 + lanFalloff * lanG * 0.72;
-                  lb = baseAmbient * 0.85 + lanFalloff * lanB * 0.72;
-                  if (curNumLights > 0 && horizFog < 0.90) {
-                    for (let l = 0; l < curNumLights; l++) {
-                      const lt = curLights[l];
-                      const ldx = cx - lt.x;
-                      const ldy = cy - lt.y;
-                      const d2 = ldx * ldx + ldy * ldy;
-                      if (d2 * lt.invRadiusSq < 1) {
-                        const att = (1 - d2 * lt.invRadiusSq) * lt.intensity * 0.72;
-                        lr += lt.r * att;
-                        lg += lt.g * att;
-                        lb += lt.b * att;
-                      }
-                    }
-                  }
-                }
-
-                let tr = soffitTex.r[tidx];
-                let tg = soffitTex.g[tidx];
-                let tb = soffitTex.b[tidx];
-                if (flatMix > 0) {
-                  tr += (62 - tr) * flatMix;
-                  tg += (67 - tg) * flatMix;
-                  tb += (74 - tb) * flatMix;
-                }
-                const cr = tr * lr;
-                const cg = tg * lg;
-                const cb = tb * lb;
-                const dither = BAYER_4X4[(y & 3) * 4 + (i & 3)] * 0.7;
-                const pixIdx = y * BUF_W + i;
-                depthBuf[pixIdx] = rowDist;
-                u32[pixIdx] = packRgba(
-                  cr + (fogR - cr) * horizFog + dither,
-                  cg + (fogG - cg) * horizFog + dither,
-                  cb + (fogB - cb) * horizFog + dither
-                );
-              }
+              drawHeightmapCeilSpan(
+                fc,
+                soffitTex,
+                i,
+                yClipTop,
+                yCeilBot,
+                curCeilH,
+                curEyeZ,
+                curCamX,
+                curCamY,
+                curRayDirX,
+                curRayDirY,
+                curLanX,
+                curLanY,
+                curLights
+              );
               yClipTop = yCeilBot + 1;
             }
           }
@@ -4802,108 +5350,27 @@ function renderHeightmapDda(fc: FramePassContext): void {
             const drawEnd = Math.min(BUF_H - 1, yClipBottom);
 
             if (drawStart <= drawEnd) {
-              let wallX = side === 0 ? curCamY + nextDist * curRayDirY : curCamX + nextDist * curRayDirX;
-              wallX -= Math.floor(wallX);
-              const texX = Math.min(TEX_MASK, Math.max(0, (wallX * TEX_SIZE) | 0));
-
-              const varHash = (((wx * 73856093) ^ (wy * 19349663)) >>> 8) & 7;
-              let wallTex = texSet.wallA;
-              if (varHash === 7) wallTex = texSet.wallC;
-              else if (varHash === 5 || varHash === 6) wallTex = texSet.wallD;
-              else if (varHash === 3 || varHash === 4) wallTex = texSet.wallB;
-
-              let featTex: ProceduralTexture | null = null;
-              if (cell === 4) featTex = texSet.bulkhead || null;
-              else if (cell === 5) featTex = texSet.obsWindow || null;
-              else if (cell === 6) featTex = texSet.terminal || null;
-              else if (cell === 7) featTex = texSet.relic || null;
-              else if (cell === 8) featTex = texSet.stencil || null;
-              else if (cell === 9) featTex = texSet.bulkheadB || null;
-
-              const sideShade = side === 1 ? 0.78 : 1.0;
-              const cornerAo =
-                wallX < 0.075
-                  ? 0.76 + (wallX / 0.075) * 0.24
-                  : wallX > 0.925
-                    ? 0.76 + ((1 - wallX) / 0.075) * 0.24
-                    : 1.0;
-              const worldHitX = curCamX + curRayDirX * nextDist;
-              const worldHitY = curCamY + curRayDirY * nextDist;
-              const lanDx = worldHitX - curLanX;
-              const lanDy = worldHitY - curLanY;
-              const lanAtt = lanStrength / (1 + (lanDx * lanDx + lanDy * lanDy) * 0.17);
-              let lr = (baseAmbient + lanAtt * lanR) * sideShade * cornerAo;
-              let lg = (baseAmbient + lanAtt * lanG) * sideShade * cornerAo;
-              let lb = (baseAmbient + lanAtt * lanB) * sideShade * cornerAo;
-
-              const aIdxWall = nextDist <= 0 ? 0 : nextDist >= 47.9375 ? 767 : (nextDist * 16) | 0;
-              const horizFog = acuityFogLut[aIdxWall];
-              const flatMix = acuityFlatLut[aIdxWall];
-              const curNumLights = curLights.length;
-              if (curNumLights > 0 && horizFog < 0.92) {
-                for (let l = 0; l < curNumLights; l++) {
-                  const lt = curLights[l];
-                  const ldx = worldHitX - lt.x;
-                  const ldy = worldHitY - lt.y;
-                  const d2 = ldx * ldx + ldy * ldy;
-                  if (d2 * lt.invRadiusSq < 1) {
-                    const att = (1 - d2 * lt.invRadiusSq) * lt.intensity * sideShade;
-                    lr += lt.r * att;
-                    lg += lt.g * att;
-                    lb += lt.b * att;
-                  }
-                }
-              }
-
-              const doorBaseH = curH > -5.5 ? curH : 0.0;
-              const rawFeatH = cell === 4 || cell === 9 ? 1.42 : cell === 7 ? 1.85 : 1.38;
-              const featH = Math.min(rawFeatH, Math.max(0.5, tileWallH - doorBaseH));
-
-              for (let y = drawStart; y <= drawEnd; y++) {
-                const worldZ = curEyeZ - ((y - halfHBuf) * nextDist) / BUF_H;
-                let tex = wallTex;
-                let texY = 0;
-                if (featTex && worldZ >= doorBaseH && worldZ <= doorBaseH + featH) {
-                  tex = featTex;
-                  const vNorm = 1 - (worldZ - doorBaseH) / featH;
-                  texY = Math.min(TEX_MASK, Math.max(0, (vNorm * TEX_SIZE) | 0));
-                } else {
-                  const vTile = ((64.0 - worldZ) * 0.5) * TEX_SIZE;
-                  texY = ((vTile | 0) & TEX_MASK);
-                }
-                const tidx = (texY << 7) | texX;
-                const em = tex.emissive[tidx] * (1 / 255);
-                let tr = tex.r[tidx];
-                let tg = tex.g[tidx];
-                let tb = tex.b[tidx];
-                if (flatMix > 0 && em < 0.25) {
-                  tr += (76 - tr) * flatMix;
-                  tg += (81 - tg) * flatMix;
-                  tb += (88 - tb) * flatMix;
-                }
-                const pitShade = worldZ < -1.5 ? Math.max(0.28, 1 + (worldZ + 1.5) * 0.16) : 1.0;
-                const wr = tr * (lr * pitShade + em);
-                const wg = tg * (lg * pitShade + em);
-                const wb = tb * (lb * pitShade + em);
-                const dither = BAYER_4X4[(y & 3) * 4 + (i & 3)] * 0.7;
-
-                const vertFog =
-                  worldZ > 3.6
-                    ? Math.min(0.84, (worldZ - 3.6) / 8.2)
-                    : worldZ < -2.0
-                      ? Math.min(0.92, (-2.0 - worldZ) / 6.5)
-                      : 0;
-                const rawFog = 1 - (1 - horizFog) * (1 - vertFog);
-                const effFog = em > 0.5 ? rawFog * 0.35 : rawFog;
-
-                const pixIdx = y * BUF_W + i;
-                depthBuf[pixIdx] = nextDist;
-                u32[pixIdx] = packRgba(
-                  wr + (fogR - wr) * effFog + dither,
-                  wg + (fogG - wg) * effFog + dither,
-                  wb + (fogB - wb) * effFog + dither
-                );
-              }
+              drawHeightmapWallSpan(
+                fc,
+                i,
+                wx,
+                wy,
+                cell,
+                side,
+                nextDist,
+                drawStart,
+                drawEnd,
+                tileWallH,
+                curH,
+                curEyeZ,
+                curCamX,
+                curCamY,
+                curRayDirX,
+                curRayDirY,
+                curLanX,
+                curLanY,
+                curLights
+              );
             }
 
             if (isLowWall) {
@@ -4937,43 +5404,19 @@ function renderHeightmapDda(fc: FramePassContext): void {
             const yDropTop = Math.max(yClipTop, Math.floor(halfHBuf + ((curEyeZ - topRefH) * BUF_H) / nextDist));
             const yDropBot = Math.min(yClipBottom, Math.floor(halfHBuf + ((curEyeZ - nextCeilH) * BUF_H) / nextDist));
             if (yDropTop <= yDropBot) {
-              let wallX = side === 0 ? curCamY + nextDist * curRayDirY : curCamX + nextDist * curRayDirX;
-              wallX -= Math.floor(wallX);
-              const texX = Math.min(TEX_MASK, Math.max(0, (wallX * TEX_SIZE) | 0));
-              const sideShade = side === 1 ? 0.76 : 0.96;
-              const lanAtt = lanStrength / (1 + nextDist * nextDist * 0.17);
-              const lr = (baseAmbient + lanAtt * lanR) * sideShade;
-              const lg = (baseAmbient + lanAtt * lanG) * sideShade;
-              const lb = (baseAmbient + lanAtt * lanB) * sideShade;
-              const aIdxDrop = nextDist <= 0 ? 0 : nextDist >= 47.9375 ? 767 : (nextDist * 16) | 0;
-              const horizFog = acuityFogLut[aIdxDrop];
-              const flatMix = acuityFlatLut[aIdxDrop];
-              const hdrTex = texSet.wallA;
-
-              for (let y = yDropTop; y <= yDropBot; y++) {
-                const worldZ = curEyeZ - ((y - halfHBuf) * nextDist) / BUF_H;
-                const texY = (((64.0 - worldZ) * 0.5 * TEX_SIZE) | 0) & TEX_MASK;
-                const tidx = (texY << 7) | texX;
-                let tr = hdrTex.r[tidx];
-                let tg = hdrTex.g[tidx];
-                let tb = hdrTex.b[tidx];
-                if (flatMix > 0) {
-                  tr += (74 - tr) * flatMix;
-                  tg += (79 - tg) * flatMix;
-                  tb += (86 - tb) * flatMix;
-                }
-                const wr = tr * lr;
-                const wg = tg * lg;
-                const wb = tb * lb;
-                const dither = BAYER_4X4[(y & 3) * 4 + (i & 3)] * 0.7;
-                const pixIdx = y * BUF_W + i;
-                depthBuf[pixIdx] = nextDist;
-                u32[pixIdx] = packRgba(
-                  wr + (fogR - wr) * horizFog + dither,
-                  wg + (fogG - wg) * horizFog + dither,
-                  wb + (fogB - wb) * horizFog + dither
-                );
-              }
+              drawHeightmapCeilDropSpan(
+                fc,
+                i,
+                side,
+                nextDist,
+                yDropTop,
+                yDropBot,
+                curEyeZ,
+                curCamX,
+                curCamY,
+                curRayDirX,
+                curRayDirY
+              );
               yClipTop = Math.min(yClipBottom + 1, yDropBot + 1);
             }
           } else if (nextCeilH < 50 && nextCeilTop < 50 && openBeamIdx === -1 && beamCount < 4) {
@@ -5000,46 +5443,21 @@ function renderHeightmapDda(fc: FramePassContext): void {
             const drawStart = Math.max(yClipTop, yRiserTop);
             const drawEnd = Math.min(BUF_H - 1, yClipBottom);
             if (drawStart <= drawEnd) {
-              let wallX = side === 0 ? curCamY + nextDist * curRayDirY : curCamX + nextDist * curRayDirX;
-              wallX -= Math.floor(wallX);
-              const texX = Math.min(TEX_MASK, Math.max(0, (wallX * TEX_SIZE) | 0));
-              const riserTex = texSet.wallA;
-              const sideShade = side === 1 ? 0.72 : 0.92;
-              const lanAtt = lanStrength / (1 + nextDist * nextDist * 0.17);
-              const lr = (baseAmbient + lanAtt * lanR) * sideShade;
-              const lg = (baseAmbient + lanAtt * lanG) * sideShade;
-              const lb = (baseAmbient + lanAtt * lanB) * sideShade;
-              const aIdxRiser = nextDist <= 0 ? 0 : nextDist >= 47.9375 ? 767 : (nextDist * 16) | 0;
-              const horizFog = acuityFogLut[aIdxRiser];
-              const flatMix = acuityFlatLut[aIdxRiser];
-
-              for (let y = drawStart; y <= drawEnd; y++) {
-                const worldZ = curEyeZ - ((y - halfHBuf) * nextDist) / BUF_H;
-                const isLip = y === drawStart && y === yRiserTop;
-                const texY = (((nextH - worldZ) * TEX_SIZE) | 0) & TEX_MASK;
-                const tidx = (texY << 7) | texX;
-                let tr = riserTex.r[tidx];
-                let tg = riserTex.g[tidx];
-                let tb = riserTex.b[tidx];
-                if (flatMix > 0) {
-                  tr += (74 - tr) * flatMix;
-                  tg += (79 - tg) * flatMix;
-                  tb += (86 - tb) * flatMix;
-                }
-                const lipBoost = isLip ? 1.38 : 1.0;
-                const pitShade = worldZ < -1.5 ? Math.max(0.24, 1 + (worldZ + 1.5) * 0.18) : 1.0;
-                const wr = tr * lr * lipBoost * pitShade;
-                const wg = tg * lg * lipBoost * pitShade;
-                const wb = tb * lb * lipBoost * pitShade;
-                const dither = BAYER_4X4[(y & 3) * 4 + (i & 3)] * 0.7;
-                const pixIdx = y * BUF_W + i;
-                depthBuf[pixIdx] = nextDist;
-                u32[pixIdx] = packRgba(
-                  wr + (fogR - wr) * horizFog + dither,
-                  wg + (fogG - wg) * horizFog + dither,
-                  wb + (fogB - wb) * horizFog + dither
-                );
-              }
+              drawHeightmapRiserSpan(
+                fc,
+                i,
+                side,
+                nextDist,
+                drawStart,
+                drawEnd,
+                yRiserTop,
+                nextH,
+                curEyeZ,
+                curCamX,
+                curCamY,
+                curRayDirX,
+                curRayDirY
+              );
               if (nextDist < zBufferLowDist[i]) {
                 zBufferLowDist[i] = nextDist;
                 zBufferLowY[i] = Math.max(0, yRiserTop);
@@ -5112,115 +5530,7 @@ function renderHeightmapDda(fc: FramePassContext): void {
       }
 
       // 6. Composite floating overhead viaduct beams & booth lintels (back to front) using their own beam frame
-      for (let b = beamCount - 1; b >= 0; b--) {
-        const bTop = beamClipTop[b];
-        const bBot = beamClipBot[b];
-        if (bTop > bBot) continue;
-
-        const dEnt = beamEnter[b];
-        const dExt = beamExit[b];
-        const cH = beamCeilH[b];
-        const tH = beamTopH[b];
-        const inside = beamInside[b] === 1;
-        const bEyeZ = beamEyeZ[b];
-        const bCamX = beamCamX[b];
-        const bCamY = beamCamY[b];
-        const bDirX = beamDirX[b];
-        const bDirY = beamDirY[b];
-
-        const yEntTop = Math.floor(halfHBuf + ((bEyeZ - tH) * BUF_H) / dEnt);
-        const yEntBot = Math.floor(halfHBuf + ((bEyeZ - cH) * BUF_H) / dEnt);
-
-        // Draw underside soffit first when camera eye is below beam soffit
-        if (bEyeZ < cH - 0.02) {
-          const yFarCeil = Math.ceil(halfHBuf + ((bEyeZ - cH) * BUF_H) / dExt);
-          const sStart = Math.max(bTop, inside ? 0 : yEntBot + 1);
-          const sEnd = Math.min(bBot, Math.floor(halfHBuf) - 1, yFarCeil);
-          const cDiff = cH - bEyeZ;
-          for (let y = sStart; y <= sEnd; y++) {
-            const p = halfHBuf - y;
-            const rowDist = p > 0.5 ? (cDiff * BUF_H) / p : 48;
-            const pixIdx = y * BUF_W + i;
-            if (rowDist >= depthBuf[pixIdx]) continue;
-            const cx = bCamX + bDirX * rowDist;
-            const cy = bCamY + bDirY * rowDist;
-            const tx = ((cx * TEX_SIZE) | 0) & TEX_MASK;
-            const ty = ((cy * TEX_SIZE) | 0) & TEX_MASK;
-            const tidx = (ty << 7) | tx;
-            const aIdx = rowDist <= 0 ? 0 : rowDist >= 47.9375 ? 767 : (rowDist * 16) | 0;
-            const horizFog = acuityFogLut[aIdx];
-            const flatMix = acuityFlatLut[aIdx];
-            const lanFalloff = lanStrength / (1 + rowDist * rowDist * 0.18);
-            const lr = baseAmbient * 0.8 + lanFalloff * lanR * 0.65;
-            const lg = baseAmbient * 0.8 + lanFalloff * lanG * 0.65;
-            const lb = baseAmbient * 0.8 + lanFalloff * lanB * 0.65;
-            let tr = soffitTex.r[tidx];
-            let tg = soffitTex.g[tidx];
-            let tb = soffitTex.b[tidx];
-            if (flatMix > 0) {
-              tr += (60 - tr) * flatMix;
-              tg += (65 - tg) * flatMix;
-              tb += (72 - tb) * flatMix;
-            }
-            const cr = tr * lr;
-            const cg = tg * lg;
-            const cb = tb * lb;
-            const dither = BAYER_4X4[(y & 3) * 4 + (i & 3)] * 0.7;
-            depthBuf[pixIdx] = rowDist;
-            u32[pixIdx] = packRgba(
-              cr + (fogR - cr) * horizFog + dither,
-              cg + (fogG - cg) * horizFog + dither,
-              cb + (fogB - cb) * horizFog + dither
-            );
-          }
-        }
-
-        // Draw front vertical fascia when beam is in front of camera
-        if (!inside && tH > cH) {
-          const fStart = Math.max(bTop, yEntTop);
-          const fEnd = Math.min(bBot, yEntBot);
-          if (fStart <= fEnd) {
-            const hx = bCamX + bDirX * dEnt;
-            const hy = bCamY + bDirY * dEnt;
-            const texX = (((hx + hy) * TEX_SIZE) | 0) & TEX_MASK;
-            const lanAtt = lanStrength / (1 + dEnt * dEnt * 0.17);
-            const lr = (baseAmbient + lanAtt * lanR) * 0.92;
-            const lg = (baseAmbient + lanAtt * lanG) * 0.92;
-            const lb = (baseAmbient + lanAtt * lanB) * 0.92;
-            const aIdxEnt = dEnt <= 0 ? 0 : dEnt >= 47.9375 ? 767 : (dEnt * 16) | 0;
-            const horizFog = acuityFogLut[aIdxEnt];
-            const flatMix = acuityFlatLut[aIdxEnt];
-            const fasciaTex = texSet.wallB;
-            for (let y = fStart; y <= fEnd; y++) {
-              const pixIdx = y * BUF_W + i;
-              if (dEnt >= depthBuf[pixIdx]) continue;
-              const worldZ = bEyeZ - ((y - halfHBuf) * dEnt) / BUF_H;
-              const texY = (((64.0 - worldZ) * 0.5 * TEX_SIZE) | 0) & TEX_MASK;
-              const tidx = (texY << 7) | texX;
-              const isEdge = y === fStart || y === fEnd;
-              let tr = fasciaTex.r[tidx];
-              let tg = fasciaTex.g[tidx];
-              let tb = fasciaTex.b[tidx];
-              if (flatMix > 0) {
-                tr += (66 - tr) * flatMix;
-                tg += (71 - tg) * flatMix;
-                tb += (78 - tb) * flatMix;
-              }
-              const edgeMod = isEdge ? 0.74 : 1.0;
-              const wr = tr * lr * edgeMod;
-              const wg = tg * lg * edgeMod;
-              const wb = tb * lb * edgeMod;
-              const dither = BAYER_4X4[(y & 3) * 4 + (i & 3)] * 0.7;
-              depthBuf[pixIdx] = dEnt;
-              u32[pixIdx] = packRgba(
-                wr + (fogR - wr) * horizFog + dither,
-                wg + (fogG - wg) * horizFog + dither,
-                wb + (fogB - wb) * horizFog + dither
-              );
-            }
-          }
-        }
-      }
+      compositeHeightmapBeams(fc, soffitTex, i, beamCount);
 
       zBuffer[i] = hitWallDist;
     }
@@ -6414,7 +6724,13 @@ function renderWorldBillboards(fc: FramePassContext): void {
   ctx.translate(-W * 0.5, -H * 0.5);
 
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(state.offCanvas, 0, 0, BUF_W, BUF_H, 0, 0, W, H);
+  if (fpsPerfProbe.enabled) {
+    const d0 = performance.now();
+    ctx.drawImage(state.offCanvas, 0, 0, BUF_W, BUF_H, 0, 0, W, H);
+    fpsPerfProbe.drawMs = performance.now() - d0;
+  } else {
+    ctx.drawImage(state.offCanvas, 0, 0, BUF_W, BUF_H, 0, 0, W, H);
+  }
 
   // Gather & depth-sort all world billboards (direct + portal-projected)
   interface RenderBillboard {

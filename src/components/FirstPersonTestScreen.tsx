@@ -29,10 +29,12 @@ import {
   type MegaTurnBackZone,
 } from '../data/dungeonLayouts';
 import type { ActBossType } from '../data/mapGenerator';
+import { isPerfOverlayEnabled } from '../utils/perfOverlay';
 import {
   computeSolidScenerySet,
   createFpsRendererState,
   renderDungeonFrame,
+  fpsPerfProbe,
   type FpsCameraState,
   type FpsRendererState,
   type FpsStalkerState,
@@ -639,6 +641,18 @@ export default function FirstPersonTestScreen({
   const hasZealotTriadRef = useRef<boolean>(hasZealotTriad);
   hasZealotTriadRef.current = hasZealotTriad;
   const transitionTimersRef = useRef<number[]>([]);
+  const perfOverlayRef = useRef<HTMLPreElement | null>(null);
+  const perfAccumRef = useRef({
+    lastRaf: 0,
+    lastPaint: 0,
+    frameMs: [] as number[],
+    jsMs: [] as number[],
+    rayMs: [] as number[],
+    putMs: [] as number[],
+    drawMs: [] as number[],
+    overlayMs: [] as number[],
+    automapMs: [] as number[],
+  });
   const stalkerEnabledRef = useRef(stalkerEnabled);
   stalkerEnabledRef.current = stalkerEnabled;
   const megaDebugEnabledRef = useRef(megaDebugEnabled);
@@ -692,10 +706,19 @@ export default function FirstPersonTestScreen({
           y: stalkerRef.current.y,
           agitation: stalkerRef.current.agitation,
           stareTimer: stalkerRef.current.stareTimer,
+          blackoutAlpha: stalkerRef.current.blackoutAlpha,
           alertMode: stalkerRef.current.alertMode,
         },
         exited: simRef.current.exited,
       }),
+      /** Test-only: expose the audio singleton so E2E can count stalker cue calls. */
+      audio: ChiptuneAudio as unknown,
+      /** Test-only: force stalker state (e.g. mid-chase / blackout) to verify OFF toggling leaves no stuck state. */
+      forceStalker: (patch: Partial<FpsStalkerState>) => {
+        if (!megaDebugEnabledRef.current) return false;
+        Object.assign(stalkerRef.current, patch);
+        return true;
+      },
       teleport: (x: number, y: number, angle: number, layerId?: string, eyeZ?: number) => {
         if (!megaDebugEnabledRef.current) return false;
         if (layerId && layerId !== liveGeoRef.current.layerId) {
@@ -2017,6 +2040,9 @@ export default function FirstPersonTestScreen({
       isCircleBlockedOnGeo(liveGeoRef.current, cx, cy, camRef.current.eyeZ ?? 0.5);
 
     const step = (now: number) => {
+      const perfOn = isPerfOverlayEnabled();
+      fpsPerfProbe.enabled = perfOn;
+      const perfT0 = perfOn ? performance.now() : 0;
       const cam = camRef.current;
       const sim = simRef.current;
       let activeGeo = liveGeoRef.current;
@@ -2528,7 +2554,7 @@ export default function FirstPersonTestScreen({
             cam.y = sim.lastSafeY;
             cam.eyeZ = sim.lastSafeZ;
             sim.velZ = 0;
-            if (stalkerRef.current) {
+            if (stalkerEnabledRef.current && stalkerRef.current) {
               stalkerRef.current.blackoutAlpha = 1.0;
             }
             try {
@@ -3385,21 +3411,60 @@ export default function FirstPersonTestScreen({
         }
       }
 
-      // Render compact automap canvas throttled to <=20 Hz (disabled in POST_BOSS dungeons)
-      if (
-        mode !== 'POST_BOSS' &&
-        (now - sim.lastAutomapAt >= 50 ||
-          Math.abs(cam.x - sim.lastAutomapX) > 0.08 ||
-          Math.abs(cam.y - sim.lastAutomapY) > 0.08 ||
-          Math.abs(normalizeAngleDiff(cam.angle, sim.lastAutomapAng)) > 0.05 ||
-          activeGeo.layerId !== sim.lastAutomapLayer)
-      ) {
-        sim.lastAutomapAt = now;
-        sim.lastAutomapX = cam.x;
-        sim.lastAutomapY = cam.y;
-        sim.lastAutomapAng = cam.angle;
-        sim.lastAutomapLayer = activeGeo.layerId;
-        drawAutomapCanvas(minimapCanvasRef.current, false);
+      // Adaptive automap: redraws every frame while the player is moving or turning (so the
+      // minimap never visibly steps against the 60 Hz viewport) and drops to ~10 Hz when idle.
+      // Disabled in POST_BOSS dungeons.
+      let automapMs = 0;
+      if (mode !== 'POST_BOSS') {
+        const moved =
+          Math.abs(cam.x - sim.lastAutomapX) > 0.002 ||
+          Math.abs(cam.y - sim.lastAutomapY) > 0.002 ||
+          Math.abs(normalizeAngleDiff(cam.angle, sim.lastAutomapAng)) > 0.002;
+        if (moved || now - sim.lastAutomapAt >= 100 || activeGeo.layerId !== sim.lastAutomapLayer) {
+          sim.lastAutomapAt = now;
+          sim.lastAutomapX = cam.x;
+          sim.lastAutomapY = cam.y;
+          sim.lastAutomapAng = cam.angle;
+          sim.lastAutomapLayer = activeGeo.layerId;
+          const aT = perfOn ? performance.now() : 0;
+          drawAutomapCanvas(minimapCanvasRef.current, false);
+          if (perfOn) automapMs = performance.now() - aT;
+        }
+      }
+
+      if (perfOn) {
+        const pf = perfAccumRef.current;
+        const nowP = performance.now();
+        const dtFrame = nowP - pf.lastRaf;
+        pf.lastRaf = nowP;
+        if (!modalPausedRef.current && dtFrame > 0 && dtFrame < 500) {
+          pf.frameMs.push(dtFrame);
+          pf.jsMs.push(nowP - perfT0);
+          pf.rayMs.push(fpsPerfProbe.rayMs);
+          pf.putMs.push(fpsPerfProbe.putMs);
+          pf.drawMs.push(fpsPerfProbe.drawMs);
+          pf.overlayMs.push(fpsPerfProbe.overlayMs);
+          pf.automapMs.push(automapMs);
+        }
+        if (nowP - pf.lastPaint >= 500 && pf.frameMs.length > 0 && perfOverlayRef.current) {
+          pf.lastPaint = nowP;
+          const avg = (a: number[]) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
+          const sorted = [...pf.frameMs].sort((x, y) => x - y);
+          const p95 = sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] : 0;
+          const fm = avg(pf.frameMs);
+          perfOverlayRef.current.textContent =
+            `PERF ${layout.id} ${layout.megastructure ? 'S0' + (layout.megaDepth ?? 0) : ''}\n` +
+            `fps ${fm > 0 ? (1000 / fm).toFixed(1) : '--'}  frame ${fm.toFixed(1)}ms  p95 ${p95.toFixed(1)}ms\n` +
+            `js(total) ${avg(pf.jsMs).toFixed(2)}ms\n` +
+            ` raycast ${avg(pf.rayMs).toFixed(2)}  upload ${avg(pf.putMs).toFixed(2)}\n` +
+            ` blit ${avg(pf.drawMs).toFixed(2)}  overlay ${avg(pf.overlayMs).toFixed(2)}\n` +
+            ` automap ${avg(pf.automapMs).toFixed(2)}\n` +
+            `n=${pf.frameMs.length}`;
+          pf.frameMs.length = 0; pf.jsMs.length = 0; pf.rayMs.length = 0; pf.putMs.length = 0;
+          pf.drawMs.length = 0; pf.overlayMs.length = 0; pf.automapMs.length = 0;
+        }
+      } else if (perfOverlayRef.current && perfOverlayRef.current.textContent) {
+        perfOverlayRef.current.textContent = '';
       }
 
       rafId = requestAnimationFrame(step);
@@ -3596,6 +3661,12 @@ export default function FirstPersonTestScreen({
         width={1280}
         height={720}
         className="absolute inset-0 w-full h-full block cursor-crosshair [image-rendering:pixelated]"
+      />
+
+      <pre
+        ref={perfOverlayRef}
+        data-testid="perf-overlay"
+        className="absolute bottom-3 left-3 z-[60] pointer-events-none m-0 px-2 py-1 bg-black/75 border border-[#4ade80]/60 text-[10px] leading-[1.25] font-mono text-[#86efac] empty:hidden"
       />
 
       {/* Top-Left: Facility Telemetry Plaque vs Diegetic Location Plaque */}

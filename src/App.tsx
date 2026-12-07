@@ -8637,6 +8637,7 @@ export default function App() {
               caveVerdictReady,
               choiceCards,
               choiceDealGen,
+              choiceIsRare,
               choiceRerollsLeft,
               choiceSelectedIdx,
               claimCarvingTribe,

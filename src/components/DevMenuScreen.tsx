@@ -14,6 +14,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { ChiptuneAudio } from '../audio/ChiptuneAudio';
+import { isPerfOverlayEnabled, setPerfOverlayEnabled } from '../utils/perfOverlay';
 import {
   ALL_CARD_LOOKUP,
   CARD_ART_OFFSETS,
@@ -225,6 +226,7 @@ export default function DevMenuScreen({
   triggerSfx,
   turnNumber,
 }: DevMenuScreenProps) {
+  const [perfOverlayUi, setPerfOverlayUi] = React.useState<boolean>(() => isPerfOverlayEnabled());
   const closeConsole = () => setScreen(previousScreen || 'DUEL');
 
   useEffect(() => {
@@ -1318,6 +1320,23 @@ export default function DevMenuScreen({
                       {`Mega Debug [J/U/N]: ${megaDebugEnabled ? 'ON' : 'OFF'}`}
                     </button>
                   )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = !isPerfOverlayEnabled();
+                      setPerfOverlayEnabled(next);
+                      setPerfOverlayUi(next);
+                      addLog(`[DEV] FPS perf overlay: ${next ? 'ENABLED' : 'DISABLED'} (also via ?perf=1).`);
+                    }}
+                    className={`px-3 py-1.5 border text-[10px] font-mono font-bold uppercase tracking-[0.14em] transition-colors cursor-pointer ${
+                      perfOverlayUi
+                        ? 'bg-[#0a2010] border-[#4ade80] text-[#86efac]'
+                        : 'bg-[#0d1117] border-[#334155] hover:border-[#64748b] text-[#94a3b8]'
+                    }`}
+                    title="Show frame / JS / raycast / upload / blit / automap timings on the FPS view"
+                  >
+                    {`Perf Overlay: ${perfOverlayUi ? 'ON' : 'OFF'}`}
+                  </button>
                   {setMegaStalkerEnabled && (
                     <button
                       type="button"
