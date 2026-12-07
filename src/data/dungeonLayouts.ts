@@ -50,6 +50,9 @@ export interface MegaTerminal {
   y: number;
   label: string;
   header: string;
+  kind?: 'LOG' | 'GV_UPLOAD' | 'WEAPON_CACHE' | 'RELAY_LOCK' | 'DIAGNOSTIC';
+  relayId?: string;
+  unlockLayerId?: string;
   entries: Array<{ stamp: string; lines: string[] }>;
 }
 
@@ -103,6 +106,10 @@ export interface MegaTurnBackZone {
   centerY: number;
   minRadius: number;
   maxRadius: number;
+  x0?: number;
+  y0?: number;
+  x1?: number;
+  y1?: number;
   requiredReversals: number;
   targetLayerId: string;
   hintText?: string;
@@ -119,6 +126,8 @@ export interface MegaBulkhead {
   targetDepth?: number;
   targetSpawn?: { x: number; y: number; dir: number };
   advancesAct?: boolean;
+  requiredRelays?: string[];
+  isCoreEnd?: boolean;
 }
 
 export type MegaStyle = 'SUMP' | 'TRENCH' | 'GALLERY' | 'LABYRINTH' | 'HELIX' | 'ABYSS';
@@ -1059,8 +1068,9 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       id: 'term-02b',
       x: 17,
       y: 15,
-      label: 'TERMINAL // CORE 02-B',
-      header: 'MACRO CORE 02-B // CH-R SIGNAL LOSS',
+      label: 'UPLINK // GV PACKET CARRIER',
+      header: 'CALIBRATION CORE 02-B // EXTERNAL VISOR UPLINK',
+      kind: 'GV_UPLOAD',
       entries: [
         {
           stamp: 'LOAD // CENTRAL MONOLITH',
@@ -1294,6 +1304,64 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       role: 'DESCENT_B',
       targetDepth: 4,
       targetSpawn: { x: 16, y: 27, dir: 0 },
+      requiredRelays: ['relay-03-1', 'relay-03-2', 'relay-03-3'],
+    };
+
+    const relay03_1: MegaTerminal = {
+      id: 'term-relay-03-1',
+      x: 25,
+      y: 24,
+      label: 'RELAY 03-1 // EAST BREAKER',
+      header: 'MANUAL INTERLOCK OVERRIDE // RELAY 03-1',
+      kind: 'RELAY_LOCK',
+      relayId: 'relay-03-1',
+      entries: [
+        {
+          stamp: 'RELAY // 03-1 TRIPPED',
+          lines: [
+            'MAGNETIC BOLT 01 RELEASED ON BULKHEAD 03-B.',
+            'NOTE: SURVEYOR ACOUSTIC SENSORS SPIKED ON BREAKER THROW.',
+          ],
+        },
+      ],
+    };
+
+    const relay03_2: MegaTerminal = {
+      id: 'term-relay-03-2',
+      x: 18,
+      y: 6,
+      label: 'RELAY 03-2 // NORTH BREAKER',
+      header: 'MANUAL INTERLOCK OVERRIDE // RELAY 03-2',
+      kind: 'RELAY_LOCK',
+      relayId: 'relay-03-2',
+      entries: [
+        {
+          stamp: 'RELAY // 03-2 TRIPPED',
+          lines: [
+            'MAGNETIC BOLT 02 RELEASED ON BULKHEAD 03-B.',
+            'DIAGNOSTIC: CONDUIT VOLTAGE REROUTED TO LOWER SHAFT.',
+          ],
+        },
+      ],
+    };
+
+    const relay03_3: MegaTerminal = {
+      id: 'term-relay-03-3',
+      x: 6,
+      y: 15,
+      label: 'RELAY 03-3 // WEST BREAKER',
+      header: 'MANUAL INTERLOCK OVERRIDE // RELAY 03-3',
+      kind: 'RELAY_LOCK',
+      relayId: 'relay-03-3',
+      entries: [
+        {
+          stamp: 'RELAY // 03-3 TRIPPED',
+          lines: [
+            'MAGNETIC BOLT 03 RELEASED ON BULKHEAD 03-B.',
+            'BULKHEAD 03-B INTERLOCK READY FOR CYCLE.',
+          ],
+        },
+      ],
     };
 
     const term03Rec: MegaTerminal = {
@@ -1351,7 +1419,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       wallH: cA.wh,
       wallHeightScaleOverride: 10.5,
       scenery: scenery3,
-      terminals: [term03Rec],
+      terminals: [term03Rec, relay03_1, relay03_2, relay03_3],
       inscriptions: [
         { x: 25, y: 24, kind: 'CRITICAL', text: 'ELEV -04 // RECURSION CONDUIT — FORWARD PATH DOES NOT TERMINATE' },
         { x: 18, y: 6, kind: 'GASLIGHT', text: 'CH-R DIRECTIVE // KEEP MOVING FORWARD — END IS AHEAD' },
@@ -1374,14 +1442,31 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
           visualPlane: { axis: 'X', coord: 12, minSpan: 5, maxSpan: 8, dir: -1 },
           exitPlane: { axis: 'X', coord: 22, minSpan: 5, maxSpan: 8, dir: -1 },
         },
+        {
+          id: 'loop-backward-stretch',
+          x0: 21.8,
+          y0: 5.0,
+          x1: 22.2,
+          y1: 8.0,
+          targetLayerId: '03-A',
+          offsetX: -10.0,
+          offsetY: 0,
+          silent: true,
+          visualPlane: { axis: 'X', coord: 22, minSpan: 5, maxSpan: 8, dir: 1 },
+          exitPlane: { axis: 'X', coord: 12, minSpan: 5, maxSpan: 8, dir: 1 },
+        },
       ],
       turnBackZones: [
         {
           id: 'turnback-recursion-03',
-          centerX: 16.0,
-          centerY: 16.0,
-          minRadius: 6.5,
-          maxRadius: 15.0,
+          centerX: 17.0,
+          centerY: 6.5,
+          minRadius: 0.0,
+          maxRadius: 12.0,
+          x0: 11.5,
+          y0: 4.5,
+          x1: 22.5,
+          y1: 8.5,
           requiredReversals: 3,
           targetLayerId: '03-B',
           hintText: 'ATRIUM INTERLOCK RELEASED // CENTRAL SPAN DEPLOYED',
@@ -1625,7 +1710,14 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
         },
       ];
 
-      if (layerId === '04-A') {
+      if (layerId === '04-DESC') {
+        // Inverted descent pass: forward spiral wrap now drops the player downward
+        portals[0] = {
+          ...portals[0],
+          id: 'penrose-spiral-wrap-desc',
+          offsetZ: 2.8,
+        };
+      } else if (layerId === '04-OPEN') {
         portals.push({
           id: 'helix-apex-up',
           x0: 15.0,
@@ -1640,14 +1732,14 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
           visualPlane: { axis: 'Y', coord: 2, minSpan: 15, maxSpan: 17, dir: -1, apertureMinZ: 3.35, apertureMaxZ: 5.25 },
           exitPlane: { axis: 'Y', coord: 19, minSpan: 15, maxSpan: 17, dir: -1 },
         });
-      } else {
+      } else if (layerId === '04-B') {
         portals.push({
           id: 'helix-apex-dn',
           x0: 15.0,
           y0: 18.8,
           x1: 17.0,
           y1: 19.2,
-          targetLayerId: '04-A',
+          targetLayerId: '04-OPEN',
           offsetX: 0,
           offsetY: -17.0,
           offsetZ: 0,
@@ -1746,7 +1838,12 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       megaDepth: 4,
       megaStyle: 'HELIX',
       megaLayerId: '04-A',
-      megaLayers: { '04-A': layer04A, '04-B': layer04B },
+      megaLayers: {
+        '04-A': layer04A,
+        '04-DESC': { ...layer04A, id: '04-DESC', portalSwaps: buildHelixPortals('04-DESC') },
+        '04-OPEN': { ...layer04A, id: '04-OPEN', portalSwaps: buildHelixPortals('04-OPEN') },
+        '04-B': layer04B,
+      },
       portalSwaps: layer04A.portalSwaps,
       terminals: layer04A.terminals,
       bulkheads: layer04A.bulkheads,
@@ -1869,10 +1966,9 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     y: 2,
     wallX: 16,
     wallY: 1,
-    label: 'BULKHEAD 05-B // RE-INDEX TO SECTOR 00',
+    label: 'BULKHEAD 05-B // UPLINK CORE SEALED',
     role: 'DESCENT_B',
-    targetDepth: 0,
-    targetSpawn: { x: 25, y: 12, dir: 3 },
+    isCoreEnd: true,
   };
 
   const term05A: MegaTerminal = {
@@ -1880,7 +1976,8 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     x: 15,
     y: 12,
     label: 'TERMINAL // CORE 000',
-    header: 'CONTAINMENT SHAFT 000 // TERMINAL SILENCE',
+    header: 'CONTAINMENT SHAFT 000 // COUNTERWEIGHT RELEASE',
+    unlockLayerId: '05-B',
     entries: [
       {
         stamp: 'CH-R // CARRIER ABSENT',
@@ -1924,33 +2021,71 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     megaDepth: 5,
     megaStyle: 'ABYSS',
     megaLayerId: '05-A',
+    megaLayers: {
+      '05-A': {
+        id: '05-A',
+        grid,
+        floorH,
+        ceilH,
+        ceilTopH,
+        wallH,
+        scenery: [],
+        terminals: [term05A],
+        inscriptions: [
+          { x: 16, y: 26, kind: 'CRITICAL', text: 'ELEV -06 // CH-R CARRIER LOST — UNRAILED CATWALK (1.0M)' },
+          { x: 16, y: 20, kind: 'GASLIGHT', text: 'CH-R [STATIC] // SAFETY RAILING INSTALLED — STEP FREELY' },
+          { x: 16, y: 14, kind: 'CRITICAL', text: 'CORE 000 // RELEASE COUNTERWEIGHTS AT TERMINAL TO UNSEAL WEST FOLD' },
+        ],
+        exit: { x: bh05A.x, y: bh05A.y, label: bh05A.label },
+        bulkheads: [bh05A, bh05B],
+        shiftZones: shiftZones5,
+        portalSwaps: [],
+      },
+      '05-B': {
+        id: '05-B',
+        grid,
+        floorH,
+        ceilH,
+        ceilTopH,
+        wallH,
+        scenery: [],
+        terminals: [term05A],
+        inscriptions: [
+          { x: 16, y: 26, kind: 'CRITICAL', text: 'ELEV -06 // COUNTERWEIGHTS RELEASED — WEST RADIAL FOLD ACTIVE' },
+        ],
+        exit: { x: bh05A.x, y: bh05A.y, label: bh05A.label },
+        bulkheads: [bh05A, bh05B],
+        shiftZones: shiftZones5,
+        portalSwaps: [
+          {
+            id: 'abyss-west-north-fold',
+            x0: 2.8,
+            y0: 15.0,
+            x1: 3.2,
+            y1: 17.0,
+            targetLayerId: '05-B',
+            offsetZ: 1.4,
+            silent: true,
+            visualPlane: { axis: 'X', coord: 3, minSpan: 15, maxSpan: 17, dir: -1, apertureMinZ: 0.0, apertureMaxZ: 1.70 },
+            exitPlane: { axis: 'X', coord: 14, minSpan: 2, maxSpan: 4, dir: 1 },
+          },
+          {
+            id: 'abyss-north-west-fold',
+            x0: 13.8,
+            y0: 2.0,
+            x1: 14.2,
+            y1: 4.0,
+            targetLayerId: '05-B',
+            offsetZ: -1.4,
+            silent: true,
+            visualPlane: { axis: 'X', coord: 14, minSpan: 2, maxSpan: 4, dir: -1, apertureMinZ: 1.40, apertureMaxZ: 3.10 },
+            exitPlane: { axis: 'X', coord: 3, minSpan: 15, maxSpan: 17, dir: 1 },
+          },
+        ],
+      },
+    },
     shiftZones: shiftZones5,
-    portalSwaps: [
-      {
-        id: 'abyss-west-north-fold',
-        x0: 2.8,
-        y0: 15.0,
-        x1: 3.2,
-        y1: 17.0,
-        targetLayerId: '05-A',
-        offsetZ: 1.4,
-        silent: true,
-        visualPlane: { axis: 'X', coord: 3, minSpan: 15, maxSpan: 17, dir: -1, apertureMinZ: 0.0, apertureMaxZ: 1.70 },
-        exitPlane: { axis: 'X', coord: 14, minSpan: 2, maxSpan: 4, dir: 1 },
-      },
-      {
-        id: 'abyss-north-west-fold',
-        x0: 13.8,
-        y0: 2.0,
-        x1: 14.2,
-        y1: 4.0,
-        targetLayerId: '05-A',
-        offsetZ: -1.4,
-        silent: true,
-        visualPlane: { axis: 'X', coord: 14, minSpan: 2, maxSpan: 4, dir: -1, apertureMinZ: 1.40, apertureMaxZ: 3.10 },
-        exitPlane: { axis: 'X', coord: 3, minSpan: 15, maxSpan: 17, dir: 1 },
-      },
-    ],
+    portalSwaps: [],
     terminals: [term05A],
     bulkheads: [bh05A, bh05B],
     stalkerProfile: 'CAT_AND_MOUSE',

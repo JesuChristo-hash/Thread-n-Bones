@@ -28,6 +28,7 @@ import {
   type MegaTerminal,
   type MegaTurnBackZone,
 } from '../data/dungeonLayouts';
+import { readMegaStoryState, writeMegaStoryState, type MegaStoryState } from '../utils/megastructureLock';
 import { MEGASTRUCTURE_NON_EUCLIDEAN_TRACKER } from '../data/megastructureTracker';
 import type { ActBossType } from '../data/mapGenerator';
 import { isPerfOverlayEnabled } from '../utils/perfOverlay';
@@ -311,6 +312,80 @@ const MEGASTRUCTURE_CONFIG: BiomeVisualConfig = {
   portalGlowRgb: '148, 176, 206',
   flameRgb: '146, 174, 204',
 };
+
+const GV_SECTOR_COMMS: Record<number, string> = {
+  0: 'GV // "You actually made it down here. Keep moving — the sump sensors are blind."',
+  1: 'GV // "Trench struts are groaning. Follow the conduits, do not look up at the gantries."',
+  2: 'GV // "Link established! I am in your visor. Find the Calibration hardware and push deeper."',
+  3: 'GV // "Three manual relays are holding Bulkhead 03-B. Trip them all. Stay ahead of the Surveyor."',
+  4: 'GV // "Archive thermal drift within tolerance. Proceed to the next bulkhead."',
+  5: 'GV // "Heliopause transit complete. Signal integrity nominal. Continue descent."',
+};
+
+function buildMegaPropLogTerminal(
+  prop: { x: number; y: number; kind: string },
+  depth: number
+): MegaTerminal {
+  const id = `prop-log-s${depth}-${prop.kind.toLowerCase()}-${prop.x}-${prop.y}`;
+  if (prop.kind === 'OBS_BOOTH') {
+    return {
+      id,
+      x: prop.x,
+      y: prop.y,
+      label: `OBS BOOTH // S0${depth}-${prop.x}${prop.y}`,
+      header: `OBSERVATION BOOTH TELEMETRY // SECTOR 0${depth}`,
+      kind: 'LOG',
+      entries: [
+        {
+          stamp: `LOG // HELIOPAUSE-0${depth}`,
+          lines: [
+            'GLASS COMPOSITE: LEADED BOROSILICATE (PITTED BY COSMIC FLUX).',
+            'EXTERNAL ARRAY: KUIPER BELT DRIFT COMPENSATOR OFFLINE.',
+            'OPERATOR NOTE: THE MONITOR STILL SHOWS EARTH. IT HAS NOT BLINKED IN 4,000 CYCLES.',
+          ],
+        },
+      ],
+    };
+  }
+  if (prop.kind === 'SIGNAL_PYLON') {
+    return {
+      id,
+      x: prop.x,
+      y: prop.y,
+      label: `SIGNAL PYLON // S0${depth}-${prop.x}${prop.y}`,
+      header: `VENUTIAN CARRIER PYLON // SECTOR 0${depth}`,
+      kind: 'LOG',
+      entries: [
+        {
+          stamp: `CARRIER // 1420.4 MHz`,
+          lines: [
+            'PACKET ORIGIN: OUTER SYSTEM RELAY -> TERRAN CONSUMER NETWORK.',
+            'PAYLOAD: COMPRESSED NEURAL WEIGHTS DISGUISED AS ROUTING NOISE.',
+            'DIAGNOSTIC: HANDSHAKE PROTOCOL "GV" ACTIVE ON SUB-BAND 9.',
+          ],
+        },
+      ],
+    };
+  }
+  return {
+    id,
+    x: prop.x,
+    y: prop.y,
+    label: `CARD MONUMENT // S0${depth}-${prop.x}${prop.y}`,
+    header: `CONTAINMENT EFFIGY // SECTOR 0${depth}`,
+    kind: 'LOG',
+    entries: [
+      {
+        stamp: `ARCHIVE // WOVEN FACADE`,
+        lines: [
+          'SURFACE CARVING MATCHES THE ZEALOT TABLETOP SCHEMA.',
+          'INTERNAL CORE: SOLID SILICON WAFER ETCHED WITH PROTO-HUMANOID SCANS.',
+          'NOTE: THE GAME WAS NEVER A RITUAL. IT WAS A COMPRESSION FORMAT.',
+        ],
+      },
+    ],
+  };
+}
 
 function resolveBiomeConfig(layout: DungeonLayout, bossKey?: ActBossType): BiomeVisualConfig {
   if (layout.megastructure) {
@@ -604,7 +679,9 @@ export default function FirstPersonTestScreen({
   const [megaDebugFlags, setMegaDebugFlags] = useState<{
     showBoundaries: boolean;
     highlightStalker: boolean;
-  }>({ showBoundaries: false, highlightStalker: false });
+    disableEnemies: boolean;
+  }>({ showBoundaries: false, highlightStalker: false, disableEnemies: false });
+  const helixPassesRef = useRef<{ asc: number; desc: number }>({ asc: 0, desc: 0 });
 
   useEffect(() => {
     setMegaDepth(mode === 'SANDBOX' ? Math.max(0, Math.min(5, Math.floor(initialMegaDepth ?? 0))) : 0);
@@ -667,7 +744,7 @@ export default function FirstPersonTestScreen({
 
   useEffect(() => {
     if (!megaDebugEnabled) {
-      const reset = { showBoundaries: false, highlightStalker: false };
+      const reset = { showBoundaries: false, highlightStalker: false, disableEnemies: false };
       megaDebugFlagsRef.current = reset;
       setMegaDebugFlags(reset);
       setShowDepthSelector(false);
@@ -821,6 +898,28 @@ export default function FirstPersonTestScreen({
   const [offeringEntity, setOfferingEntity] = useState<DungeonEntity | null>(null);
   const [activeShrine, setActiveShrine] = useState<DungeonShrine | null>(null);
   const [activeTerminal, setActiveTerminal] = useState<MegaTerminal | null>(null);
+  const [megaStory, setMegaStory] = useState<MegaStoryState>(() => readMegaStoryState());
+  const megaStoryRef = useRef<MegaStoryState>(megaStory);
+  megaStoryRef.current = megaStory;
+  const [gvCommLine, setGvCommLine] = useState<string>('');
+  const gvCommTimerRef = useRef<number | null>(null);
+
+  const pushGvComm = useCallback((line: string, durationMs = 6800) => {
+    setGvCommLine(line);
+    if (gvCommTimerRef.current) window.clearTimeout(gvCommTimerRef.current);
+    if (line) {
+      gvCommTimerRef.current = window.setTimeout(() => {
+        setGvCommLine('');
+      }, durationMs);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (layout.megastructure && megaStoryRef.current.gvUploaded) {
+      const line = GV_SECTOR_COMMS[megaDepth];
+      if (line) pushGvComm(line, 7200);
+    }
+  }, [layout.megastructure, megaDepth, pushGvComm]);
   const [terminalEntryIdx, setTerminalEntryIdx] = useState<number>(0);
   const [mapExpanded, setMapExpanded] = useState<boolean>(false);
   const [wayfinderLit, setWayfinderLit] = useState<boolean>(false);
@@ -985,6 +1084,7 @@ export default function FirstPersonTestScreen({
     liveGeoRef.current = initialGeo;
     loopWindingRef.current.clear();
     turnBackStateRef.current.clear();
+    helixPassesRef.current = { asc: 0, desc: 0 };
 
     let spawnPos = layout.start;
     const pending = pendingSpawnRef.current;
@@ -1265,6 +1365,30 @@ export default function FirstPersonTestScreen({
         return;
       }
 
+      if (bh?.isCoreEnd) {
+        try {
+          ChiptuneAudio.playBulkheadClunk?.();
+        } catch {}
+        showWhisper('UPLINK CORE SEALED // DEEPEST STRATUM REACHED', 3200, 'CRITICAL');
+        return;
+      }
+
+      if (bh?.requiredRelays && bh.requiredRelays.length > 0) {
+        const unlocked = megaStoryRef.current.relaysUnlocked;
+        const done = bh.requiredRelays.filter((r) => Boolean(unlocked[r])).length;
+        if (done < bh.requiredRelays.length) {
+          try {
+            ChiptuneAudio.playBulkheadClunk?.();
+          } catch {}
+          showWhisper(
+            `INTERLOCK SEALED // RELAYS LOCKED (${done}/${bh.requiredRelays.length}) — TRIP MANUAL OVERRIDES`,
+            3200,
+            'CRITICAL'
+          );
+          return;
+        }
+      }
+
       simRef.current.exited = true;
       for (const tid of transitionTimersRef.current) window.clearTimeout(tid);
       transitionTimersRef.current = [];
@@ -1397,7 +1521,37 @@ export default function FirstPersonTestScreen({
     } else if (tgt.kind === 'SHRINE') {
       activateShrine(tgt.shrine);
     } else if (tgt.kind === 'TERMINAL') {
-      setActiveTerminal(tgt.terminal);
+      const term = tgt.terminal;
+      const curStory = megaStoryRef.current;
+      const patch: Partial<MegaStoryState> = {
+        readLogs: [...curStory.readLogs, term.id],
+      };
+      if (term.kind === 'GV_UPLOAD' && !curStory.gvUploaded) {
+        patch.gvUploaded = true;
+        pushGvComm('GV // "Link established! I am in your visor. Do not trust the static — keep descending."', 7600);
+        showWhisper('HUD UPLINK // "GV" MODULE MOUNTED', 3400, 'CRITICAL');
+      } else if (term.unlockLayerId && liveGeoRef.current.layerId !== term.unlockLayerId) {
+        const nextGeo = buildLiveGeoForLayer(layoutRef.current, term.unlockLayerId);
+        if (nextGeo) {
+          liveGeoRef.current = nextGeo;
+          simRef.current.shiftStates = nextGeo.shiftStates;
+          try {
+            ChiptuneAudio.playBulkheadClunk?.();
+            ChiptuneAudio.playStructuralShift?.(0, 0.55);
+          } catch {}
+          showWhisper('COUNTERWEIGHTS RELEASED // WEST RADIAL FOLD UNSEALED', 3600, 'CRITICAL');
+        }
+      } else if (term.kind === 'RELAY_LOCK' && term.relayId && !curStory.relaysUnlocked[term.relayId]) {
+        patch.relaysUnlocked = { [term.relayId]: true };
+        try {
+          ChiptuneAudio.playBulkheadClunk?.();
+          ChiptuneAudio.playStructuralShift?.(0, 0.45);
+        } catch {}
+        showWhisper(`RELAY OVERRIDE ENGAGED // ${term.relayId.toUpperCase()}`, 2800, 'CRITICAL');
+      }
+      const nextStory = writeMegaStoryState(patch);
+      setMegaStory(nextStory);
+      setActiveTerminal(term);
       setTerminalEntryIdx(0);
       try {
         ChiptuneAudio.playTerminalBeep?.('open');
@@ -2345,7 +2499,7 @@ export default function FirstPersonTestScreen({
             ChiptuneAudio.playStructuralShift?.(0, 0.55);
           } catch {}
           showWhisper(
-            'VESSEL RESONANCE DETECTED [RED BEHEMOTH · DOGMAN · WENDIGO] — BULKHEAD UNSEALED ON NORTH WALL',
+            'VESSEL RESONANCE DETECTED [RED COLOSSUS · KRAKEN · TADPOLE] — BULKHEAD UNSEALED ON NORTH WALL',
             6000,
             'CRITICAL'
           );
@@ -2457,6 +2611,16 @@ export default function FirstPersonTestScreen({
             const tdy = wrapDelta(cam.y - tb.centerY, curMh);
             const distCenter = Math.hypot(tdx, tdy);
             if (distCenter < tb.minRadius || distCenter > tb.maxRadius) continue;
+            if (
+              tb.x0 !== undefined &&
+              tb.x1 !== undefined &&
+              tb.y0 !== undefined &&
+              tb.y1 !== undefined &&
+              (cam.x < tb.x0 || cam.x > tb.x1 || cam.y < tb.y0 || cam.y > tb.y1)
+            ) {
+              entry.walkDist = 0;
+              continue;
+            }
 
             entry.walkDist += movedDist;
             if (entry.walkDist >= 1.2 && Math.abs(normalizeAngleDiff(cam.angle, entry.anchorAngle)) >= Math.PI * 0.72) {
@@ -3151,6 +3315,41 @@ export default function FirstPersonTestScreen({
             }
           }
 
+          const activeProps =
+            (activeGeo.layerId && layoutRef.current.megaLayers?.[activeGeo.layerId]?.scenery) ||
+            layoutRef.current.scenery ||
+            [];
+          if (activeProps.length > 0) {
+            const curDepth = layoutRef.current.megaDepth ?? 0;
+            for (const prop of activeProps) {
+              if (
+                prop.kind !== 'OBS_BOOTH' &&
+                prop.kind !== 'SIGNAL_PYLON' &&
+                prop.kind !== 'CARD_MONUMENT'
+              ) {
+                continue;
+              }
+              const pDx = wrapDelta(prop.x + 0.5 - cam.x, mw);
+              const pDy = wrapDelta(prop.y + 0.5 - cam.y, mh);
+              const pDist = Math.hypot(pDx, pDy);
+              if (pDist < 1.85) {
+                const dot = (pDx * dirX + pDy * dirY) / Math.max(0.01, pDist);
+                if (dot > 0.35 && pDist < bestScore) {
+                  bestScore = pDist;
+                  const synthTerm = buildMegaPropLogTerminal(prop, curDepth);
+                  bestTarget = {
+                    kind: 'TERMINAL',
+                    id: synthTerm.id,
+                    title: synthTerm.label,
+                    subtitle: 'VENUTIAN TELEMETRY // INSPECT',
+                    verb: 'READ TELEMETRY',
+                    terminal: synthTerm,
+                  };
+                }
+              }
+            }
+          }
+
           const bhList: MegaBulkhead[] =
             activeGeo.bulkheads.length > 0
               ? activeGeo.bulkheads
@@ -3714,6 +3913,15 @@ export default function FirstPersonTestScreen({
               </span>
               <span
                 className={
+                  megaDebugFlags.disableEnemies
+                    ? 'px-1.5 py-0.5 bg-[#052e16]/95 border border-[#4ade80] text-[#86efac]'
+                    : 'px-1.5 py-0.5 bg-[#0a0e13]/85 border border-[#334155] text-[#64748b]'
+                }
+              >
+                [K] PEACEFUL
+              </span>
+              <span
+                className={
                   showDepthSelector
                     ? 'px-1.5 py-0.5 bg-[#082f49]/95 border border-[#22d3ee] text-[#67e8f9]'
                     : 'px-1.5 py-0.5 bg-[#0a0e13]/85 border border-[#334155] text-[#64748b]'
@@ -3962,7 +4170,15 @@ export default function FirstPersonTestScreen({
         style={{ bottom: 'max(1rem, env(safe-area-inset-bottom))' }}
         onPointerDown={(e) => e.stopPropagation()}
       >
-        {whisperText && (
+        {isMega && megaStory.gvUploaded && gvCommLine && (
+        <div
+          className="pointer-events-none absolute top-14 left-1/2 -translate-x-1/2 z-30 max-w-xl px-3.5 py-1.5 bg-[#07110d]/90 border border-[#4ade80]/50 text-[#86efac] text-[11px] tracking-wide font-mono shadow-lg"
+          style={{ textShadow: '0 0 8px rgba(74, 222, 128, 0.45)' }}
+        >
+          {gvCommLine}
+        </div>
+      )}
+      {whisperText && (
           isMega ? (
             <div
               className={

@@ -13,7 +13,7 @@ let lockEpoch = 0;
 
 function normalizeDepth(depth: number): number {
   if (!Number.isFinite(depth)) return 0;
-  return Math.max(0, Math.min(5, Math.floor(depth)));
+  return Math.max(0, Math.min(9, Math.floor(depth)));
 }
 
 function formatSectorTag(depth: number): string {
@@ -437,4 +437,80 @@ export function clearMegastructureLock(): void {
   clearHashLock();
   void clearIndexedDbLock();
   void clearCacheStorageLock();
+}
+
+export type MegaEndingId = 'SEVERED' | 'GODHOOD' | 'DUSTY_CORNER';
+
+export interface MegaStoryState {
+  gvUploaded: boolean;
+  hasMegaWeapon: boolean;
+  readLogs: string[];
+  relaysUnlocked: Record<string, boolean>;
+  megaEnding: MegaEndingId | null;
+  zealotBulkheadLocked: boolean;
+}
+
+const LS_STORY_KEY = 'tb_mega_story_v1';
+
+const DEFAULT_STORY_STATE: MegaStoryState = {
+  gvUploaded: false,
+  hasMegaWeapon: false,
+  readLogs: [],
+  relaysUnlocked: {},
+  megaEnding: null,
+  zealotBulkheadLocked: false,
+};
+
+export function readMegaStoryState(): MegaStoryState {
+  if (typeof window === 'undefined') return { ...DEFAULT_STORY_STATE, readLogs: [], relaysUnlocked: {} };
+  try {
+    const raw = window.localStorage.getItem(LS_STORY_KEY);
+    if (!raw) return { ...DEFAULT_STORY_STATE, readLogs: [], relaysUnlocked: {} };
+    const parsed = JSON.parse(raw);
+    return {
+      gvUploaded: Boolean(parsed?.gvUploaded),
+      hasMegaWeapon: Boolean(parsed?.hasMegaWeapon),
+      readLogs: Array.isArray(parsed?.readLogs) ? parsed.readLogs.filter((x: unknown) => typeof x === 'string') : [],
+      relaysUnlocked:
+        parsed?.relaysUnlocked && typeof parsed.relaysUnlocked === 'object'
+          ? { ...parsed.relaysUnlocked }
+          : {},
+      megaEnding:
+        parsed?.megaEnding === 'SEVERED' || parsed?.megaEnding === 'GODHOOD' || parsed?.megaEnding === 'DUSTY_CORNER'
+          ? parsed.megaEnding
+          : null,
+      zealotBulkheadLocked: Boolean(parsed?.zealotBulkheadLocked),
+    };
+  } catch {
+    return { ...DEFAULT_STORY_STATE, readLogs: [], relaysUnlocked: {} };
+  }
+}
+
+export function writeMegaStoryState(patch: Partial<MegaStoryState>): MegaStoryState {
+  const cur = readMegaStoryState();
+  const next: MegaStoryState = {
+    ...cur,
+    ...patch,
+    readLogs: patch.readLogs ? Array.from(new Set(patch.readLogs)) : cur.readLogs,
+    relaysUnlocked: patch.relaysUnlocked ? { ...cur.relaysUnlocked, ...patch.relaysUnlocked } : cur.relaysUnlocked,
+  };
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(LS_STORY_KEY, JSON.stringify(next));
+    } catch {
+      // ignore localStorage errors
+    }
+  }
+  return next;
+}
+
+export function resetMegaStoryState(): MegaStoryState {
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.removeItem(LS_STORY_KEY);
+    } catch {
+      // ignore localStorage errors
+    }
+  }
+  return { ...DEFAULT_STORY_STATE, readLogs: [], relaysUnlocked: {} };
 }
