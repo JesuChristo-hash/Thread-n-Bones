@@ -28,6 +28,7 @@ import {
   type MegaTerminal,
   type MegaTurnBackZone,
 } from '../data/dungeonLayouts';
+import { MEGASTRUCTURE_NON_EUCLIDEAN_TRACKER } from '../data/megastructureTracker';
 import type { ActBossType } from '../data/mapGenerator';
 import { isPerfOverlayEnabled } from '../utils/perfOverlay';
 import {
@@ -4494,7 +4495,7 @@ export default function FirstPersonTestScreen({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-xl bg-[#0a0e13] border border-[#334155] border-l-2 border-l-[#22d3ee] p-5 shadow-[0_0_32px_rgba(0,0,0,0.9)]"
+            className="w-full max-w-2xl bg-[#0a0e13] border border-[#334155] border-l-2 border-l-[#22d3ee] p-5 shadow-[0_0_32px_rgba(0,0,0,0.9)]"
           >
             <div className="flex items-start justify-between gap-4 border-b border-[#1e293b] pb-3">
               <div>
@@ -4514,7 +4515,7 @@ export default function FirstPersonTestScreen({
               </button>
             </div>
 
-            <div className="mt-4 space-y-2 max-h-[60vh] overflow-y-auto pr-1">
+            <div className="mt-4 space-y-2 max-h-[72vh] overflow-y-auto pr-1">
               {[
                 { depth: 0, elev: '-01', label: 'SECTOR 00 // PRIMARY SUMP INTAKE', style: 'SUMP' },
                 { depth: 1, elev: '-02', label: 'SECTOR 01 // LOAD-BEARING TRENCH', style: 'TRENCH' },
@@ -4524,6 +4525,7 @@ export default function FirstPersonTestScreen({
                 { depth: 5, elev: '-06', label: 'SECTOR 05 // DEEP COUNTERWEIGHT ABYSS', style: 'ABYSS' },
               ].map((sec) => {
                 const isActive = sec.depth === megaDepth;
+                const tracker = MEGASTRUCTURE_NON_EUCLIDEAN_TRACKER.find((e) => e.depth === sec.depth);
                 return (
                   <div
                     key={sec.depth}
@@ -4568,6 +4570,42 @@ export default function FirstPersonTestScreen({
                         SPAWN: ASCENT
                       </button>
                     </div>
+                    {isActive && tracker && (
+                      <div className="w-full mt-2 pt-2.5 border-t border-[#1e293b]/90 space-y-2 text-[10px] leading-relaxed">
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[#94a3b8]">
+                          <span>
+                            <strong className="text-[#e2e8f0]">STALKER:</strong> {tracker.stalkerProfile}
+                          </span>
+                          <span>
+                            <strong className="text-[#e2e8f0]">BH-A:</strong> [{tracker.bulkheadA.wallTile.join(',')}] → {tracker.bulkheadA.destination}
+                          </span>
+                          <span>
+                            <strong className="text-[#e2e8f0]">BH-B ({tracker.bulkheadB.layerId}):</strong> [{tracker.bulkheadB.wallTile.join(',')}] → {tracker.bulkheadB.destination}
+                          </span>
+                        </div>
+                        <div className="space-y-1.5">
+                          {tracker.mechanisms.map((mech) => (
+                            <div
+                              key={mech.id}
+                              className="p-2 bg-[#070b10] border border-[#1e293b] text-[#cbd5e1]"
+                            >
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="px-1.5 py-0.5 bg-[#082f49] border border-[#0ea5e9]/60 text-[#7dd3fc] text-[9px] font-bold uppercase tracking-[0.12em]">
+                                  {mech.kind}
+                                </span>
+                                <span className="text-[9px] text-[#64748b] uppercase">
+                                  [{mech.layers.join(' / ')}]
+                                </span>
+                              </div>
+                              <div className="mt-1 text-[#e2e8f0]">{mech.summary}</div>
+                              <div className="mt-0.5 text-[#94a3b8]">
+                                <span className="text-[#22d3ee] font-bold">VERIFY:</span> {mech.verifyNote}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 );
               })}

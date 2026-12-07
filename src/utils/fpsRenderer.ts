@@ -2422,6 +2422,300 @@ interface MegaPixelSpriteBank {
 
 let MEGA_PIXEL_SPRITES: MegaPixelSpriteBank | null = null;
 
+interface DungeonPropSpriteBank {
+  pillarBase: MegaRawSprite;
+  pillarShaft: MegaRawSprite;
+  pillarCap: MegaRawSprite;
+  headstone: MegaRawSprite;
+  deadTree: MegaRawSprite;
+  sarcophagus: MegaRawSprite;
+  boneSpire: MegaRawSprite;
+  rubble: MegaRawSprite;
+}
+
+let DUNGEON_PROP_SPRITES: DungeonPropSpriteBank | null = null;
+let PROP_SCRATCH_CANVAS: HTMLCanvasElement | null = null;
+let PROP_SCRATCH_CTX: CanvasRenderingContext2D | null = null;
+let PROP_SCRATCH_IMG: ImageData | null = null;
+let PROP_SCRATCH_U32: Uint32Array | null = null;
+
+function getDungeonPropSprites(): DungeonPropSpriteBank {
+  if (DUNGEON_PROP_SPRITES) return DUNGEON_PROP_SPRITES;
+
+  const bake = (
+    w: number,
+    h: number,
+    draw: (px: (x: number, y: number, r: number, g: number, b: number, a?: number, em?: number) => void) => void
+  ): MegaRawSprite => {
+    const r = new Uint8Array(w * h);
+    const g = new Uint8Array(w * h);
+    const b = new Uint8Array(w * h);
+    const a = new Uint8Array(w * h);
+    const em = new Uint8Array(w * h);
+    const setPx = (x: number, y: number, rv: number, gv: number, bv: number, av = 255, emv = 0) => {
+      const ix = x | 0;
+      const iy = y | 0;
+      if (ix < 0 || ix >= w || iy < 0 || iy >= h) return;
+      const idx = iy * w + ix;
+      r[idx] = Math.max(0, Math.min(255, rv | 0));
+      g[idx] = Math.max(0, Math.min(255, gv | 0));
+      b[idx] = Math.max(0, Math.min(255, bv | 0));
+      a[idx] = Math.max(0, Math.min(255, av | 0));
+      em[idx] = Math.max(0, Math.min(255, emv | 0));
+    };
+    draw(setPx);
+    return { w, h, r, g, b, a, em };
+  };
+
+  const hash = (x: number, y: number) => (((x * 374761393 + y * 668265263) ^ (x * 1274126177)) >>> 0) % 29 - 14;
+
+  // Modular Gothic Stone Pillar: Cap (24x12), Shaft (24x32), Base (24x12)
+  const pillarCap = bake(24, 12, (px) => {
+    for (let y = 0; y < 12; y++) {
+      const pad = y < 4 ? 0 : y < 8 ? 2 : 4;
+      for (let x = pad; x < 24 - pad; x++) {
+        const bevel = x === pad ? 34 : x === 23 - pad ? -36 : 0;
+        const shade = (1 - (x / 23) * 0.45) * 165 + bevel + (y === 0 || y === 4 || y === 8 ? 22 : y === 3 || y === 7 ? -26 : 0);
+        const n = hash(x, y) * 0.6;
+        px(x, y, shade + n, shade - 4 + n, shade - 10 + n);
+      }
+    }
+  });
+
+  const pillarShaft = bake(24, 32, (px) => {
+    for (let y = 0; y < 32; y++) {
+      const isBand = y >= 14 && y <= 17;
+      const pad = isBand ? 3 : 4;
+      for (let x = pad; x < 24 - pad; x++) {
+        const rel = (x - 4) / 15;
+        const cyl = Math.sin(Math.max(0, Math.min(1, rel)) * Math.PI);
+        const flute = !isBand && (x === 7 || x === 11 || x === 12 || x === 16) ? -34 : 0;
+        const seam = y % 8 === 0 ? -24 : 0;
+        const base = isBand ? 118 + (y === 14 ? 26 : y === 17 ? -24 : 0) : 92 + cyl * 72 + flute + seam;
+        const n = hash(x, y) * 0.65;
+        px(x, y, base + n, base - (isBand ? 12 : 4) + n, base - (isBand ? 22 : 10) + n);
+      }
+    }
+  });
+
+  const pillarBase = bake(24, 12, (px) => {
+    for (let y = 0; y < 12; y++) {
+      const pad = y < 4 ? 4 : y < 8 ? 2 : 0;
+      for (let x = pad; x < 24 - pad; x++) {
+        const bevel = x === pad ? 30 : x === 23 - pad ? -34 : 0;
+        const shade = (1 - (x / 23) * 0.45) * 150 + bevel + (y === 0 || y === 4 || y === 8 ? 20 : y === 11 ? -30 : 0);
+        const n = hash(x, y) * 0.6;
+        px(x, y, shade + n, shade - 5 + n, shade - 11 + n);
+      }
+    }
+  });
+
+  // Weathered Headstone (24x34)
+  const headstone = bake(24, 34, (px) => {
+    for (let y = 0; y < 34; y++) {
+      for (let x = 0; x < 24; x++) {
+        if (y >= 29) {
+          // Stepped plinth
+          if (x >= 1 && x <= 22) {
+            const v = 115 - x * 2 + (y === 29 ? 20 : 0) + hash(x, y) * 0.5;
+            px(x, y, v, v, v + 6);
+          }
+          continue;
+        }
+        const dx = (x - 11.5) / 8.5;
+        const archY = y < 9 ? (9 - y) / 9 : 0;
+        if (x < 3 || x > 20 || (y < 9 && dx * dx + archY * archY > 1.05)) continue;
+        // Chipped top-right corner
+        if (x >= 17 && y <= 6 && x - y > 13) continue;
+        const edge = x === 3 ? 28 : x === 20 ? -32 : 0;
+        let v = 148 - (x - 3) * 3.1 + edge + hash(x, y) * 0.7;
+        // Carved cross & epitaph lines
+        const isCross = (x >= 11 && x <= 12 && y >= 8 && y <= 17) || (x >= 8 && x <= 15 && y >= 11 && y <= 12);
+        const isText = (y === 21 || y === 24) && x >= 6 && x <= 17 && (x % 2 === 0);
+        if (isCross || isText) v -= 48;
+        px(x, y, v, v + 2, v + 8);
+      }
+    }
+  });
+
+  // Gnarled Dead Tree (48x56)
+  const deadTree = bake(48, 56, (px) => {
+    const drawSeg = (x0: number, y0: number, x1: number, y1: number, r0: number, r1: number) => {
+      const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) * 2;
+      for (let s = 0; s <= steps; s++) {
+        const u = steps === 0 ? 0 : s / steps;
+        const cx = x0 + (x1 - x0) * u;
+        const cy = y0 + (y1 - y0) * u;
+        const rad = r0 + (r1 - r0) * u;
+        const ir = Math.ceil(rad);
+        for (let oy = -ir; oy <= ir; oy++) {
+          for (let ox = -ir; ox <= ir; ox++) {
+            if (ox * ox + oy * oy <= rad * rad + 0.2) {
+              const tx = Math.round(cx + ox);
+              const ty = Math.round(cy + oy);
+              const shade = ox < 0 ? 118 : ox === 0 ? 84 : 52;
+              const n = hash(tx, ty) * 0.7;
+              px(tx, ty, shade + n, shade - 6 + n, shade - 10 + n);
+            }
+          }
+        }
+      }
+    };
+    // Roots & main trunk
+    drawSeg(17, 55, 22, 46, 2.2, 3.0);
+    drawSeg(31, 55, 26, 46, 2.2, 3.0);
+    drawSeg(24, 55, 23, 24, 4.2, 2.6);
+    drawSeg(23, 24, 25, 14, 2.4, 1.3);
+    // Twisted branches
+    drawSeg(23, 30, 11, 18, 2.0, 1.0);
+    drawSeg(11, 18, 4, 8, 1.0, 0.5);
+    drawSeg(14, 21, 12, 9, 1.0, 0.5);
+    drawSeg(24, 27, 36, 16, 2.0, 1.0);
+    drawSeg(36, 16, 44, 7, 1.0, 0.5);
+    drawSeg(32, 20, 35, 8, 1.0, 0.5);
+    drawSeg(24, 17, 19, 5, 1.1, 0.5);
+  });
+
+  // Carved Stone Sarcophagus (36x22)
+  const sarcophagus = bake(36, 22, (px) => {
+    for (let y = 0; y < 22; y++) {
+      for (let x = 0; x < 36; x++) {
+        if (y >= 18) {
+          const v = 104 - x * 1.1 + (y === 18 ? 18 : 0) + hash(x, y) * 0.5;
+          px(x, y, v, v - 4, v - 8);
+          continue;
+        }
+        if (y < 5) {
+          const pad = 5 - y;
+          if (x < pad || x >= 36 - pad) continue;
+          const v = 162 - x * 1.4 + (y === 0 ? 22 : 0) + hash(x, y) * 0.5;
+          px(x, y, v, v - 5, v - 10);
+          continue;
+        }
+        if (x < 2 || x > 33) continue;
+        let v = 136 - x * 1.5 + (x === 2 ? 24 : x === 33 ? -26 : 0) + hash(x, y) * 0.6;
+        const isFrame = (y === 7 || y === 15) && x >= 5 && x <= 30;
+        const isRib = (x === 5 || x === 30 || x === 17 || x === 18) && y >= 7 && y <= 15;
+        if (isFrame || isRib) v -= 34;
+        px(x, y, v, v - 4, v - 9);
+      }
+    }
+  });
+
+  // Fused Bone Spire (22x44)
+  const boneSpire = bake(22, 44, (px) => {
+    for (let y = 2; y < 44; y++) {
+      const tNorm = (y - 2) / 42;
+      const halfW = 1.2 + tNorm * 8.5;
+      for (let x = 0; x < 22; x++) {
+        const dx = x - 10.5;
+        if (Math.abs(dx) > halfW) continue;
+        let v = 212 - (dx + halfW) * 5.2 + hash(x, y) * 0.6;
+        // Rib serrations
+        if (y > 18 && y % 6 === 0 && Math.abs(dx) > 2) v -= 46;
+        // Embedded skull sentinel around y=12..18
+        if (y >= 11 && y <= 17 && Math.abs(dx) <= 3.2) {
+          v = 228 - Math.abs(dx) * 12;
+          if ((y === 14 || y === 15) && (Math.abs(dx - 1.5) < 0.9 || Math.abs(dx + 1.5) < 0.9)) {
+            v = 24;
+          }
+        }
+        px(x, y, v, v - 4, v - 12);
+      }
+    }
+  });
+
+  // Walkable Scattered Rubble (24x10)
+  const rubble = bake(24, 10, (px) => {
+    const stones = [
+      [3, 4, 8, 9, 130],
+      [9, 6, 15, 9, 108],
+      [14, 3, 21, 9, 144],
+      [6, 2, 11, 6, 120],
+    ];
+    for (const [x0, y0, x1, y1, base] of stones) {
+      for (let y = y0; y <= y1; y++) {
+        for (let x = x0; x <= x1; x++) {
+          if ((x === x0 || x === x1) && y === y0) continue;
+          const v = base - (x - x0) * 6 + (y === y0 ? 22 : 0) + hash(x, y) * 0.7;
+          px(x, y, v, v - 4, v - 8);
+        }
+      }
+    }
+  });
+
+  DUNGEON_PROP_SPRITES = {
+    pillarBase,
+    pillarShaft,
+    pillarCap,
+    headstone,
+    deadTree,
+    sarcophagus,
+    boneSpire,
+    rubble,
+  };
+  return DUNGEON_PROP_SPRITES;
+}
+
+function drawLitPixelSprite(
+  ctx: CanvasRenderingContext2D,
+  spr: MegaRawSprite,
+  dx: number,
+  dy: number,
+  dw: number,
+  dh: number,
+  lr: number,
+  lg: number,
+  lb: number,
+  fogMix: number,
+  fogR: number,
+  fogG: number,
+  fogB: number
+): void {
+  if (dw < 1 || dh < 1) return;
+  if (!PROP_SCRATCH_CANVAS) {
+    PROP_SCRATCH_CANVAS = document.createElement('canvas');
+    PROP_SCRATCH_CANVAS.width = 64;
+    PROP_SCRATCH_CANVAS.height = 64;
+    PROP_SCRATCH_CTX = PROP_SCRATCH_CANVAS.getContext('2d');
+    if (PROP_SCRATCH_CTX) {
+      PROP_SCRATCH_IMG = PROP_SCRATCH_CTX.createImageData(64, 64);
+      PROP_SCRATCH_U32 = new Uint32Array(PROP_SCRATCH_IMG.data.buffer);
+    }
+  }
+  if (!PROP_SCRATCH_CTX || !PROP_SCRATCH_IMG || !PROP_SCRATCH_U32) return;
+
+  const w = spr.w;
+  const h = spr.h;
+  const u32 = PROP_SCRATCH_U32;
+  for (let y = 0; y < h; y++) {
+    const srcOff = y * w;
+    const dstOff = y * 64;
+    const bRow = (y & 3) * 4;
+    for (let x = 0; x < w; x++) {
+      const si = srcOff + x;
+      const alpha = spr.a[si];
+      if (alpha < 128) {
+        u32[dstOff + x] = 0;
+        continue;
+      }
+      const em = spr.em[si] * (1 / 255);
+      const outR = spr.r[si] * (lr + em);
+      const outG = spr.g[si] * (lg + em);
+      const outB = spr.b[si] * (lb + em);
+      const dither = BAYER_4X4[bRow + (x & 3)] * 0.7;
+      u32[dstOff + x] = packRgba(
+        outR + (fogR - outR) * fogMix + dither,
+        outG + (fogG - outG) * fogMix + dither,
+        outB + (fogB - outB) * fogMix + dither
+      );
+    }
+  }
+  PROP_SCRATCH_CTX.putImageData(PROP_SCRATCH_IMG, 0, 0, 0, 0, w, h);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(PROP_SCRATCH_CANVAS, 0, 0, w, h, Math.round(dx), Math.round(dy), Math.round(dw), Math.round(dh));
+}
+
 function getMegaPixelSprites(): MegaPixelSpriteBank {
   if (MEGA_PIXEL_SPRITES) return MEGA_PIXEL_SPRITES;
 
@@ -6704,6 +6998,17 @@ function renderWorldBillboards(fc: FramePassContext): void {
     W,
     H,
     halfH,
+    fogDensity,
+    lanStrength,
+    baseAmbient,
+    lanR,
+    lanG,
+    lanB,
+    numLights,
+    activeLights,
+    fogR,
+    fogG,
+    fogB,
   } = fc;
 
   // ==========================================================================
@@ -7126,328 +7431,111 @@ function renderWorldBillboards(fc: FramePassContext): void {
           const pyW = Math.max(6, pyH * (24 / 64));
           ctx.drawImage(spr, snap(screenX - pyW * 0.5), snap(floorY - pyH), snap(pyW), snap(pyH));
         }
-      } else if (!item.isSolidScenery) {
-        // Fallback for any prop sitting in a 1-wide choke point: low walkable scattered rubble stones
-        const rw = spriteSize * 0.38;
-        const rh = spriteSize * 0.09;
-        ctx.fillStyle = 'rgba(0,0,0,0.5)';
-        ctx.beginPath();
-        ctx.ellipse(screenX, floorY - rh * 0.15, rw * 0.52, rh * 0.45, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#3f3d3c';
-        ctx.fillRect(screenX - rw * 0.32, floorY - rh * 0.7, rw * 0.24, rh * 0.55);
-        ctx.fillStyle = '#57534e';
-        ctx.fillRect(screenX + rw * 0.06, floorY - rh * 0.55, rw * 0.22, rh * 0.45);
       } else {
-        // Grounded floor contact shadow under every solid monument
-        ctx.fillStyle = 'rgba(0,0,0,0.68)';
-        ctx.beginPath();
-        ctx.ellipse(
-          screenX,
-          floorY,
-          spriteSize * 0.28,
-          Math.max(2, spriteSize * 0.055),
-          0,
-          0,
-          Math.PI * 2
-        );
-        ctx.fill();
-
-        if (item.sceneryKind === 'HEADSTONE') {
-          const hw = spriteSize * 0.34;
-          const hh = spriteSize * 0.58;
-          const hx = screenX - hw * 0.5;
-          const hy = floorY - hh;
-
-          // Beveled stone body
-          const grad = ctx.createLinearGradient(hx, hy, hx + hw, hy);
-          grad.addColorStop(0, '#475569');
-          grad.addColorStop(0.25, '#2b3444');
-          grad.addColorStop(0.85, '#19202c');
-          grad.addColorStop(1, '#0f141d');
-          ctx.fillStyle = grad;
-          ctx.beginPath();
-          ctx.moveTo(hx, floorY);
-          ctx.lineTo(hx, hy + hh * 0.24);
-          ctx.quadraticCurveTo(screenX, hy - hh * 0.04, hx + hw, hy + hh * 0.24);
-          ctx.lineTo(hx + hw, floorY);
-          ctx.closePath();
-          ctx.fill();
-
-          // Plinth step & carved cross/epitaph grooves
-          ctx.fillStyle = '#141923';
-          ctx.fillRect(hx - hw * 0.08, floorY - hh * 0.12, hw * 1.16, hh * 0.12);
-          ctx.strokeStyle = 'rgba(203, 213, 225, 0.42)';
-          ctx.lineWidth = Math.max(1, 2 / transformY);
-          ctx.stroke();
-
-          ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
-          ctx.fillRect(screenX - hw * 0.04, hy + hh * 0.2, hw * 0.08, hh * 0.24);
-          ctx.fillRect(screenX - hw * 0.16, hy + hh * 0.28, hw * 0.32, hh * 0.06);
-          ctx.fillRect(screenX - hw * 0.24, hy + hh * 0.54, hw * 0.48, Math.max(1, hh * 0.03));
-          ctx.fillRect(screenX - hw * 0.18, hy + hh * 0.64, hw * 0.36, Math.max(1, hh * 0.03));
-        } else if (item.sceneryKind === 'DEAD_TREE') {
-          const tw = spriteSize * 0.17;
-          const th = spriteSize * 0.96;
-          // Gnarled root flare & trunk
-          const grad = ctx.createLinearGradient(screenX - tw, floorY, screenX + tw, floorY);
-          grad.addColorStop(0, '#334155');
-          grad.addColorStop(0.4, '#141a22');
-          grad.addColorStop(1, '#090c10');
-          ctx.fillStyle = grad;
-          ctx.beginPath();
-          ctx.moveTo(screenX - tw * 0.9, floorY);
-          ctx.quadraticCurveTo(screenX - tw * 0.45, floorY - th * 0.18, screenX - tw * 0.42, floorY - th * 0.72);
-          ctx.lineTo(screenX + tw * 0.36, floorY - th * 0.78);
-          ctx.quadraticCurveTo(screenX + tw * 0.48, floorY - th * 0.18, screenX + tw * 0.95, floorY);
-          ctx.closePath();
-          ctx.fill();
-
-          // Twisted bifurcating limbs
-          ctx.strokeStyle = '#1e293b';
-          ctx.lineWidth = Math.max(1.5, (tw * 0.32));
-          ctx.lineCap = 'round';
-          ctx.beginPath();
-          ctx.moveTo(screenX - tw * 0.1, floorY - th * 0.58);
-          ctx.lineTo(screenX - tw * 1.9, floorY - th * 0.80);
-          ctx.lineTo(screenX - tw * 2.5, floorY - th * 0.95);
-          ctx.moveTo(screenX - tw * 1.2, floorY - th * 0.72);
-          ctx.lineTo(screenX - tw * 1.5, floorY - th * 0.94);
-          ctx.moveTo(screenX + tw * 0.1, floorY - th * 0.52);
-          ctx.lineTo(screenX + tw * 2.1, floorY - th * 0.76);
-          ctx.lineTo(screenX + tw * 2.7, floorY - th * 0.92);
-          ctx.moveTo(screenX + tw * 1.3, floorY - th * 0.67);
-          ctx.lineTo(screenX + tw * 1.7, floorY - th * 0.88);
-          ctx.stroke();
-
-          // Pale moonlight rim along left branch edge
-          ctx.strokeStyle = 'rgba(203, 213, 225, 0.32)';
-          ctx.lineWidth = Math.max(1, 1.5 / transformY);
-          ctx.beginPath();
-          ctx.moveTo(screenX - tw * 0.42, floorY - th * 0.18);
-          ctx.lineTo(screenX - tw * 0.42, floorY - th * 0.72);
-          ctx.stroke();
-        } else if (item.sceneryKind === 'SARCOPHAGUS') {
-          const sw = spriteSize * 0.54;
-          const sh = spriteSize * 0.34;
-          const sx = screenX - sw * 0.5;
-          const sy = floorY - sh;
-
-          // Stepped basalt plinth
-          ctx.fillStyle = '#141212';
-          ctx.fillRect(sx - sw * 0.06, floorY - sh * 0.22, sw * 1.12, sh * 0.22);
-
-          // Main carved tomb chest
-          const bodyGrad = ctx.createLinearGradient(sx, sy, sx + sw, sy);
-          bodyGrad.addColorStop(0, '#57534e');
-          bodyGrad.addColorStop(0.25, '#2e2b29');
-          bodyGrad.addColorStop(0.8, '#1c1917');
-          bodyGrad.addColorStop(1, '#100e0d');
-          ctx.fillStyle = bodyGrad;
-          ctx.fillRect(sx, sy + sh * 0.16, sw, sh * 0.66);
-
-          // Beveled peaked stone lid
-          ctx.fillStyle = '#44403c';
-          ctx.beginPath();
-          ctx.moveTo(sx - sw * 0.04, sy + sh * 0.22);
-          ctx.lineTo(sx + sw * 0.08, sy);
-          ctx.lineTo(sx + sw * 0.92, sy);
-          ctx.lineTo(sx + sw * 1.04, sy + sh * 0.22);
-          ctx.closePath();
-          ctx.fill();
-
-          // Carved stone ribs & occult accent clasps
-          ctx.strokeStyle = theme.trimHex;
-          ctx.lineWidth = Math.max(1, 1.8 / transformY);
-          ctx.strokeRect(sx + sw * 0.08, sy + sh * 0.28, sw * 0.84, sh * 0.42);
-          ctx.fillStyle = theme.accentSoft;
-          ctx.fillRect(screenX - sw * 0.04, sy + sh * 0.28, sw * 0.08, sh * 0.42);
-        } else if (item.sceneryKind === 'BONE_SPIRE') {
-          const bw = spriteSize * 0.28;
-          const bh = spriteSize * 0.78;
-          // Fused pale bone obelisk
-          const grad = ctx.createLinearGradient(screenX - bw * 0.5, floorY, screenX + bw * 0.5, floorY);
-          grad.addColorStop(0, '#f5f5f4');
-          grad.addColorStop(0.45, '#d6d3d1');
-          grad.addColorStop(0.85, '#78716c');
-          grad.addColorStop(1, '#44403c');
-          ctx.fillStyle = grad;
-          ctx.beginPath();
-          ctx.moveTo(screenX - bw * 0.5, floorY);
-          ctx.lineTo(screenX - bw * 0.28, floorY - bh * 0.55);
-          ctx.lineTo(screenX, floorY - bh);
-          ctx.lineTo(screenX + bw * 0.26, floorY - bh * 0.5);
-          ctx.lineTo(screenX + bw * 0.5, floorY);
-          ctx.closePath();
-          ctx.fill();
-
-          // Ribcage serrations along the bone spire
-          ctx.strokeStyle = 'rgba(28, 25, 23, 0.72)';
-          ctx.lineWidth = Math.max(1, 1.8 / transformY);
-          for (let k = 1; k <= 4; k++) {
-            const ry = floorY - bh * (k * 0.17);
-            const rw = bw * (0.45 - k * 0.07);
-            ctx.beginPath();
-            ctx.moveTo(screenX - rw, ry);
-            ctx.lineTo(screenX + rw, ry);
-            ctx.stroke();
+        // Regular & Post-Boss dungeon props: procedural pixel-art sprites lit by exact dungeon ambient, lantern, point lights & fog
+        const props = getDungeonPropSprites();
+        const snap = (v: number) => Math.round(v / stripW) * stripW;
+        const propFogMix = Math.min(1, 1 - 1 / (1 + transformY * fogDensity));
+        const propLanFalloff = lanStrength / (1 + transformY * transformY * 0.16);
+        let pLr = baseAmbient + propLanFalloff * lanR + state.lightningAlpha * 0.45;
+        let pLg = baseAmbient + propLanFalloff * lanG + state.lightningAlpha * 0.48;
+        let pLb = baseAmbient + propLanFalloff * lanB + state.lightningAlpha * 0.55;
+        for (let l = 0; l < numLights; l++) {
+          const lt = activeLights[l];
+          const ldx = item.x - lt.x;
+          const ldy = item.y - lt.y;
+          const d2 = ldx * ldx + ldy * ldy;
+          if (d2 * lt.invRadiusSq < 1) {
+            const att = (1 - d2 * lt.invRadiusSq) * lt.intensity;
+            pLr += lt.r * att;
+            pLg += lt.g * att;
+            pLb += lt.b * att;
           }
+        }
 
-          // Crown skull sentinel atop spire
-          const skR = bw * 0.2;
-          const skY = floorY - bh * 0.68;
-          ctx.fillStyle = '#e7e5e4';
-          ctx.beginPath();
-          ctx.arc(screenX, skY, skR, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = '#1c1917';
-          ctx.beginPath();
-          ctx.arc(screenX - skR * 0.36, skY - skR * 0.1, skR * 0.22, 0, Math.PI * 2);
-          ctx.arc(screenX + skR * 0.36, skY - skR * 0.1, skR * 0.22, 0, Math.PI * 2);
-          ctx.fill();
-        } else if (item.sceneryKind === 'MEGA_CHAIN') {
+        ctx.globalAlpha = 1;
+        ctx.imageSmoothingEnabled = false;
+
+        if (!item.isSolidScenery) {
+          const rw = Math.max(stripW * 3, snap(spriteSize * 0.42));
+          const rh = Math.max(stripW * 2, snap(rw * (10 / 24)));
+          drawLitPixelSprite(
+            ctx, props.rubble,
+            snap(screenX - rw * 0.5), snap(floorY - rh), rw, rh,
+            pLr, pLg, pLb, propFogMix, fogR, fogG, fogB
+          );
+        } else if (item.sceneryKind === 'CARD_MONUMENT' || item.sceneryKind === 'OBS_BOOTH') {
           const bank = getMegaPixelSprites();
-          const snap = (v: number) => Math.round(v / stripW) * stripW;
           const fogT = Math.min(1, 1 - 1 / (1 + transformY * (theme.megaFogDensity ?? 0.105)));
-          const baseTier = fogT < 0.25 ? 0 : fogT < 0.52 ? 1 : fogT < 0.76 ? 2 : 3;
-
-          ctx.globalAlpha = 1;
-          ctx.imageSmoothingEnabled = false;
-
-          const linkW = Math.max(stripW * 2, snap(spriteSize * 0.20));
-          const linkH = Math.max(stripW * 3, snap(linkW * (24 / 14)));
-          const linkX = snap(screenX - linkW * 0.5);
-
-          if (itemFloorH < -5.5) {
-            const startY = snap(floorY);
-            let stepUp = 0;
-            for (let ly = startY - linkH; ly > -linkH; ly -= linkH) {
-              const tier = Math.min(3, baseTier + (stepUp > 4 ? 2 : stepUp > 2 ? 1 : 0));
-              ctx.drawImage(bank.chainLink[tier], linkX, snap(ly), linkW, linkH);
-              stepUp++;
-            }
-            let stepDn = 0;
-            for (let ly = startY; ly < H + linkH; ly += linkH) {
-              const tier = Math.min(3, baseTier + (stepDn > 3 ? 2 : stepDn > 1 ? 1 : 0));
-              ctx.drawImage(bank.chainLink[tier], linkX, snap(ly), linkW, linkH);
-              stepDn++;
-            }
+          const tier = fogT < 0.25 ? 0 : fogT < 0.52 ? 1 : fogT < 0.76 ? 2 : 3;
+          if (item.sceneryKind === 'CARD_MONUMENT') {
+            const monH = Math.max(stripW * 10, snap(spriteSize * 2.9));
+            const monW = Math.max(stripW * 7, snap(monH * (40 / 56)));
+            ctx.drawImage(bank.cardMonument[tier], snap(screenX - monW * 0.5), snap(floorY - monH), monW, monH);
           } else {
-            const baseW = Math.max(stripW * 3, snap(spriteSize * 0.44));
-            const baseH = Math.max(stripW * 2, snap(baseW * 0.5));
-            const baseX = snap(screenX - baseW * 0.5);
-            const baseY = snap(floorY - baseH * 0.85);
-            ctx.drawImage(bank.chainBase[baseTier], baseX, baseY, baseW, baseH);
-
-            let stepIdx = 0;
-            for (let ly = baseY - linkH + stripW; ly > -linkH; ly -= linkH) {
-              const elevBump = stepIdx > 4 ? 2 : stepIdx > 2 ? 1 : 0;
-              const tier = Math.min(3, baseTier + elevBump);
-              ctx.drawImage(bank.chainLink[tier], linkX, snap(ly), linkW, linkH);
-              stepIdx++;
-            }
+            const boothH = Math.max(stripW * 8, snap(spriteSize * 1.48));
+            const boothW = Math.max(stripW * 9, snap(boothH * (44 / 40)));
+            ctx.drawImage(bank.obsBooth[tier], snap(screenX - boothW * 0.5), snap(floorY - boothH), boothW, boothH);
           }
-        } else if (item.sceneryKind === 'CONDUIT_STACK') {
-          const bank = getMegaPixelSprites();
-          const snap = (v: number) => Math.round(v / stripW) * stripW;
-          const fogT = Math.min(1, 1 - 1 / (1 + transformY * (theme.megaFogDensity ?? 0.105)));
-          const baseTier = fogT < 0.25 ? 0 : fogT < 0.52 ? 1 : fogT < 0.76 ? 2 : 3;
-
-          ctx.globalAlpha = 1;
-          ctx.imageSmoothingEnabled = false;
-
-          const colW = Math.max(stripW * 4, snap(spriteSize * 0.50));
-          const boxH = Math.max(stripW * 3, snap(colW * (24 / 28)));
-          const segH = Math.max(stripW * 4, snap(colW));
-          const colX = snap(screenX - colW * 0.5);
-          const boxY = snap(floorY - boxH);
-          const maxTopY = Math.max(-segH, snap(floorY - spriteSize * 4.5));
-
-          // Repeating multi-story pixel conduit pipe segments
-          let segIdx = 0;
-          for (let sy = boxY - segH; sy > maxTopY; sy -= segH) {
-            const tier = Math.min(3, baseTier + (segIdx > 3 ? 2 : segIdx > 1 ? 1 : 0));
-            ctx.drawImage(bank.conduitSeg[tier], colX, snap(sy), colW, segH);
-            segIdx++;
-          }
-          // Floor junction manifold box
-          ctx.drawImage(bank.conduitBase[baseTier], colX, boxY, colW, boxH);
-        } else if (item.sceneryKind === 'SIGNAL_PYLON') {
-          const bank = getMegaPixelSprites();
-          const snap = (v: number) => Math.round(v / stripW) * stripW;
-          const fogT = Math.min(1, 1 - 1 / (1 + transformY * (theme.megaFogDensity ?? 0.105)));
-          const tier = fogT < 0.25 ? 0 : fogT < 0.52 ? 1 : fogT < 0.76 ? 2 : 3;
-          const lit = Math.sin(t * 2.1 + item.x * 1.3 + item.y * 0.7) > -0.15;
-          const spr = lit ? bank.pylonOn[tier] : bank.pylonOff[tier];
-
-          ctx.globalAlpha = 1;
-          ctx.imageSmoothingEnabled = false;
-
-          const pyH = Math.max(stripW * 8, snap(spriteSize * 2.45));
-          const pyW = Math.max(stripW * 3, snap(pyH * (24 / 64)));
-          ctx.drawImage(spr, snap(screenX - pyW * 0.5), snap(floorY - pyH), pyW, pyH);
-        } else if (item.sceneryKind === 'CARD_MONUMENT') {
-          const bank = getMegaPixelSprites();
-          const snap = (v: number) => Math.round(v / stripW) * stripW;
-          const fogT = Math.min(1, 1 - 1 / (1 + transformY * (theme.megaFogDensity ?? 0.105)));
-          const tier = fogT < 0.25 ? 0 : fogT < 0.52 ? 1 : fogT < 0.76 ? 2 : 3;
-
-          ctx.globalAlpha = 1;
-          ctx.imageSmoothingEnabled = false;
-
-          const monH = Math.max(stripW * 10, snap(spriteSize * 2.9));
-          const monW = Math.max(stripW * 7, snap(monH * (40 / 56)));
-          ctx.drawImage(bank.cardMonument[tier], snap(screenX - monW * 0.5), snap(floorY - monH), monW, monH);
-        } else if (item.sceneryKind === 'OBS_BOOTH') {
-          const bank = getMegaPixelSprites();
-          const snap = (v: number) => Math.round(v / stripW) * stripW;
-          const fogT = Math.min(1, 1 - 1 / (1 + transformY * (theme.megaFogDensity ?? 0.105)));
-          const tier = fogT < 0.25 ? 0 : fogT < 0.52 ? 1 : fogT < 0.76 ? 2 : 3;
-
-          ctx.globalAlpha = 1;
-          ctx.imageSmoothingEnabled = false;
-
-          const boothH = Math.max(stripW * 8, snap(spriteSize * 1.48));
-          const boothW = Math.max(stripW * 9, snap(boothH * (44 / 40)));
-          ctx.drawImage(bank.obsBooth[tier], snap(screenX - boothW * 0.5), snap(floorY - boothH), boothW, boothH);
+        } else if (item.sceneryKind === 'HEADSTONE') {
+          const hh = Math.max(stripW * 6, snap(spriteSize * 0.62));
+          const hw = Math.max(stripW * 4, snap(hh * (24 / 34)));
+          drawLitPixelSprite(
+            ctx, props.headstone,
+            snap(screenX - hw * 0.5), snap(floorY - hh), hw, hh,
+            pLr, pLg, pLb, propFogMix, fogR, fogG, fogB
+          );
+        } else if (item.sceneryKind === 'DEAD_TREE') {
+          const th = Math.max(stripW * 10, snap(spriteSize * 1.28));
+          const tw = Math.max(stripW * 8, snap(th * (48 / 56)));
+          drawLitPixelSprite(
+            ctx, props.deadTree,
+            snap(screenX - tw * 0.5), snap(floorY - th), tw, th,
+            pLr, pLg, pLb, propFogMix, fogR, fogG, fogB
+          );
+        } else if (item.sceneryKind === 'SARCOPHAGUS') {
+          const sh = Math.max(stripW * 4, snap(spriteSize * 0.36));
+          const sw = Math.max(stripW * 6, snap(sh * (36 / 22)));
+          drawLitPixelSprite(
+            ctx, props.sarcophagus,
+            snap(screenX - sw * 0.5), snap(floorY - sh), sw, sh,
+            pLr, pLg, pLb, propFogMix, fogR, fogG, fogB
+          );
+        } else if (item.sceneryKind === 'BONE_SPIRE') {
+          const bh = Math.max(stripW * 8, snap(spriteSize * 0.86));
+          const bw = Math.max(stripW * 4, snap(bh * (22 / 44)));
+          drawLitPixelSprite(
+            ctx, props.boneSpire,
+            snap(screenX - bw * 0.5), snap(floorY - bh), bw, bh,
+            pLr, pLg, pLb, propFogMix, fogR, fogG, fogB
+          );
         } else {
-          // Carved Fluted Stone Pillar with stepped plinth, metallic binding ring & Gothic capital
-          const pw = spriteSize * 0.30;
-          const ph = spriteSize * 0.98;
-          const px = screenX - pw * 0.5;
-          const py = floorY - ph;
+          // Modular Fluted Stone Pillar: scales cleanly from floorY all the way up to the dungeon ceiling
+          const ceilScale = theme.openSky ? 1.18 : (theme.wallHeightScale ?? 1.0);
+          const totalH = Math.max(stripW * 8, snap(spriteSize * ceilScale) + stripW);
+          const pw = Math.max(stripW * 4, snap(spriteSize * 0.34));
+          const px = snap(screenX - pw * 0.5);
+          const topY = snap(floorY - totalH);
+          const capH = Math.max(stripW * 2, snap(pw * 0.45));
+          const baseH = capH;
+          const shaftTop = topY + capH;
+          const shaftH = Math.max(stripW, snap(floorY - baseH - shaftTop) + stripW);
 
-          const shaftGrad = ctx.createLinearGradient(px, py, px + pw, py);
-          shaftGrad.addColorStop(0, '#6b6761');
-          shaftGrad.addColorStop(0.22, '#3a3836');
-          shaftGrad.addColorStop(0.65, '#1f1d1c');
-          shaftGrad.addColorStop(1, '#0e0d0c');
-          ctx.fillStyle = shaftGrad;
-          ctx.fillRect(px + pw * 0.1, py + ph * 0.1, pw * 0.8, ph * 0.8);
-
-          // Recessed vertical flutes
-          ctx.fillStyle = 'rgba(0,0,0,0.45)';
-          ctx.fillRect(px + pw * 0.28, py + ph * 0.14, pw * 0.08, ph * 0.72);
-          ctx.fillRect(px + pw * 0.46, py + ph * 0.14, pw * 0.08, ph * 0.72);
-          ctx.fillRect(px + pw * 0.64, py + ph * 0.14, pw * 0.08, ph * 0.72);
-
-          // Mid-shaft bronze binding band
-          ctx.fillStyle = '#292320';
-          ctx.fillRect(px + pw * 0.06, py + ph * 0.46, pw * 0.88, ph * 0.05);
-          ctx.strokeStyle = theme.trimHex;
-          ctx.lineWidth = Math.max(1, 1.3 / transformY);
-          ctx.strokeRect(px + pw * 0.06, py + ph * 0.46, pw * 0.88, ph * 0.05);
-
-          // Capital & Stepped Base Plinth
-          ctx.fillStyle = '#47433f';
-          ctx.fillRect(px - pw * 0.06, py, pw * 1.12, ph * 0.1);
-          ctx.fillRect(px - pw * 0.08, floorY - ph * 0.1, pw * 1.16, ph * 0.1);
-          ctx.fillStyle = '#24211f';
-          ctx.fillRect(px - pw * 0.14, floorY - ph * 0.045, pw * 1.28, ph * 0.045);
-          ctx.strokeStyle = theme.accentSoft;
-          ctx.lineWidth = Math.max(1, 1.6 / transformY);
-          ctx.strokeRect(px - pw * 0.06, py, pw * 1.12, ph * 0.1);
-          ctx.strokeRect(px - pw * 0.08, floorY - ph * 0.1, pw * 1.16, ph * 0.1);
+          drawLitPixelSprite(
+            ctx, props.pillarShaft,
+            px, shaftTop, pw, shaftH,
+            pLr, pLg, pLb, propFogMix, fogR, fogG, fogB
+          );
+          drawLitPixelSprite(
+            ctx, props.pillarCap,
+            px, topY, pw, capH,
+            pLr, pLg, pLb, propFogMix, fogR, fogG, fogB
+          );
+          drawLitPixelSprite(
+            ctx, props.pillarBase,
+            px, snap(floorY - baseH), pw, baseH,
+            pLr, pLg, pLb, propFogMix, fogR, fogG, fogB
+          );
         }
       }
       ctx.restore();
