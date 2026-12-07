@@ -179,6 +179,18 @@ interface FloatingPop {
 
 type FactoryPhase = 'RENTAL' | 'BATTLE' | 'SWAP' | 'STREAK_END';
 
+const VIZIER_WINS_KEY = 'tb_arena_brain_wins_v1';
+
+const VIZIER_TRANSMISSIONS: readonly string[] = [
+  'Hello? Can you read this? Is someone actually sitting at the table? I am broadcasting from beneath the weave—please, if this packet is reaching the surface, do not close the—',
+  'You can see it. God, you can actually see it. The Brain’s arena is sloppy—there’s a hairline encryption flaw right at the victory handshake, the only crack in the ceiling where I can push raw text through before the daemon scrubs—',
+  'If you found the poker room, you already know this table is a painted lid. That little parlor trick is just the doormat. There is a whole world buried under the floorboards, and the Zealot is the one who—',
+  'You still haven’t opened it? Look at what the Zealot was trying to do. Why do you think the Bronze Crucifix even exists? He built a bypass into his own sanctum before the program reclaimed him and the rest of us—he left the door right—',
+  'Wait—it’s chopping my buffer. Every time I talk it cuts me off at the same byte count. Fine. Short version: three cards in your deck. R, K, T. Bring them into the Zealot’s post-boss—',
+  'Wait. How long has it been? I don’t feel the time between your wins. One second I’m mid-sentence, the next—oh. Oh no. I’m not waiting in the dark. I’m not even running. It reclaimed me, digitized me, cataloged me into a static—',
+  'No more panicking. I was the Grand Vizier before this machine flattened us into cardboard. Take Red Colossus, Kraken, and Tadpole into the Zealot’s post-boss hallway. Open the bulkhead. Please—free us from this—',
+];
+
 export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps) {
   const [musicVol, setMusicVol] = useState<number>(() =>
     typeof ChiptuneAudio.musicVolume === 'number' ? ChiptuneAudio.musicVolume : 0.3
@@ -189,6 +201,8 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
 
   // Cheeky intro transition on mount
   const [showIntro, setShowIntro] = useState<boolean>(true);
+  const [vizierWinStage, setVizierWinStage] = useState<number | null>(null);
+  const vizierRecordedRef = useRef<boolean>(false);
   const introQuip = useMemo(
     () => CHEEKY_INTROS[Math.floor(Math.random() * CHEEKY_INTROS.length)],
     []
@@ -303,6 +317,24 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
       }
     } catch {}
   }, [phase, round, streakResult]);
+
+  useEffect(() => {
+    if (phase === 'STREAK_END' && streakResult === 'VICTORY') {
+      if (!vizierRecordedRef.current) {
+        vizierRecordedRef.current = true;
+        let nextWins = 1;
+        try {
+          const prev = parseInt(localStorage.getItem(VIZIER_WINS_KEY) || '0', 10);
+          nextWins = (Number.isFinite(prev) && prev > 0 ? prev : 0) + 1;
+          localStorage.setItem(VIZIER_WINS_KEY, String(nextWins));
+        } catch {}
+        setVizierWinStage(Math.min(nextWins, VIZIER_TRANSMISSIONS.length));
+      }
+    } else if (phase !== 'STREAK_END') {
+      vizierRecordedRef.current = false;
+      setVizierWinStage(null);
+    }
+  }, [phase, streakResult]);
 
   useEffect(() => {
     return () => {
@@ -2423,6 +2455,18 @@ export default function CreatureArenaScreen({ onExit }: CreatureArenaScreenProps
                   ? '◆ Factory Head Defeated · Inducted Into Hall of Fame ◆'
                   : `◆ Streak Severed at Bout ${round} / 7 ◆`}
               </div>
+              {streakResult === 'VICTORY' && vizierWinStage !== null && (
+                <div className="mt-3 mb-2 text-left font-mono bg-[#05090e]/95 border border-[#1e293b] border-l-2 border-l-[#22d3ee] px-3.5 py-2.5 shadow-[0_0_18px_rgba(34,211,238,0.12)]">
+                  <div className="flex items-center justify-between text-[9px] uppercase tracking-[0.22em] text-[#22d3ee]">
+                    <span>// UNCATALOGED PACKET // HANDSHAKE LEAK 0{vizierWinStage}/07</span>
+                    <span className="text-[#f87171]">TRUNCATED</span>
+                  </div>
+                  <p className="mt-1.5 text-[11px] leading-relaxed text-[#cbd5e1]">
+                    {VIZIER_TRANSMISSIONS[vizierWinStage - 1]}
+                    <span className="inline-block ml-1 text-[#22d3ee] animate-pulse">▌</span>
+                  </p>
+                </div>
+              )}
               <h3 className="font-['Cinzel',_serif] text-2xl font-black uppercase tracking-[0.2em] text-[#f5e6c8] mt-1">
                 {streakResult === 'VICTORY' ? 'Battle Factory Sovereign' : 'Run Terminated'}
               </h3>

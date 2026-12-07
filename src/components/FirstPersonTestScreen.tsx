@@ -71,17 +71,17 @@ export interface FirstPersonTestScreenProps {
 
 export function hasZealotMegastructureTriad(deck?: CardDef[] | null): boolean {
   if (!deck || deck.length === 0) return false;
-  let hasRedBehemoth = false;
-  let hasDogman = false;
-  let hasWendigo = false;
+  let hasRedColossus = false;
+  let hasKraken = false;
+  let hasTadpole = false;
   for (const card of deck) {
     const raw = (card?.name || '').trim().toLowerCase();
     const disp = getCardDisplayName(card?.name || '').trim().toLowerCase();
-    if (raw === 'red behemoth' || disp === 'red behemoth') hasRedBehemoth = true;
-    if (raw === 'the daus' || raw === 'dogman' || disp === 'dogman') hasDogman = true;
-    if (raw === 'demon elk' || raw === 'wendigo' || disp === 'wendigo') hasWendigo = true;
+    if (raw === 'red colossus' || disp === 'red colossus') hasRedColossus = true;
+    if (raw === 'kraken' || disp === 'kraken') hasKraken = true;
+    if (raw === 'tadpole' || disp === 'tadpole' || disp === 'polliwog') hasTadpole = true;
   }
-  return hasRedBehemoth && hasDogman && hasWendigo;
+  return hasRedColossus && hasKraken && hasTadpole;
 }
 
 const DIR_VECTORS = [
@@ -2316,7 +2316,7 @@ export default function FirstPersonTestScreen({
           cam.moveSpeedNorm = 0;
         }
 
-        // Zealot Post-Boss Secret Hallway: Standing inside West or East wing holding Red Behemoth + Dogman + Wendigo unseals Bulkhead 00
+        // Zealot Post-Boss Secret Hallway: Standing inside West or East wing holding Red Colossus + Kraken + Tadpole unseals Bulkhead 00
         if (
           layout.id === 'post-boss-zealot' &&
           hasZealotTriadRef.current &&
