@@ -2518,13 +2518,18 @@ interface MegaPixelSpriteBank {
   };
   specimenIdleRaw: MegaRawSprite;
   specimenAlertRaw: MegaRawSprite;
+  specimenAlert2Raw: MegaRawSprite;
+  specimenTelegraphRaw: MegaRawSprite;
   specimenDeadRaw: MegaRawSprite;
   constructIdleRaw: MegaRawSprite;
   constructAlertRaw: MegaRawSprite;
+  constructAlert2Raw: MegaRawSprite;
+  constructTelegraphRaw: MegaRawSprite;
   constructDeadRaw: MegaRawSprite;
   arcBoltRaw: MegaRawSprite;
   arcSparkRaw: MegaRawSprite;
   enemyPulseRaw: MegaRawSprite;
+  specimenBileRaw: MegaRawSprite;
   cardMonument: HTMLCanvasElement[];
   obsBooth: HTMLCanvasElement[];
   stalkerIdle: HTMLCanvasElement[];
@@ -4969,14 +4974,20 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
         return c;
       };
 
-      const makeRaw = (w: number, h: number, drawFn: (g: CanvasRenderingContext2D) => void): MegaRawSprite => {
+      const makeRaw = (
+        w: number,
+        h: number,
+        drawFn: (g: CanvasRenderingContext2D) => void,
+        addOutline = false
+      ): MegaRawSprite => {
         const c = document.createElement('canvas');
         c.width = w;
         c.height = h;
         const g = c.getContext('2d')!;
         g.imageSmoothingEnabled = false;
         drawFn(g);
-        const d = g.getImageData(0, 0, w, h).data;
+        const img = g.getImageData(0, 0, w, h);
+        const d = img.data;
         const n = w * h;
         const r = new Uint8Array(n);
         const gr = new Uint8Array(n);
@@ -4992,74 +5003,440 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
           gr[i] = gv;
           b[i] = bv;
           a[i] = av > 127 ? 255 : 0;
-          // Bright optic/lens colors glow through Megastructure fog
-          if (av > 127 && ((rv > 210 && gv < 100) || (rv > 220 && gv > 140) || (bv > 210 && gv > 160))) {
-            em[i] = 1;
+          if (av > 127) {
+            if (
+              (rv > 235 && gv > 235 && bv > 235) ||
+              (rv > 225 && gv > 215 && bv > 130) ||
+              (rv > 210 && gv < 95 && bv < 95) ||
+              (bv > 205 && gv > 175 && rv < 155)
+            ) {
+              em[i] = 255;
+            } else if (
+              (rv > 215 && gv > 140 && bv < 95) ||
+              (gv > 180 && rv > 110 && bv < 90)
+            ) {
+              em[i] = 228;
+            } else if (
+              (bv > 160 && gv > 90 && rv < 80) ||
+              (rv > 165 && gv < 110 && bv < 65) ||
+              (gv > 115 && bv > 110 && rv < 55)
+            ) {
+              em[i] = 160;
+            }
+          }
+        }
+        if (addOutline) {
+          const origA = new Uint8Array(a);
+          for (let y = 1; y < h - 1; y++) {
+            for (let x = 1; x < w - 1; x++) {
+              const idx = y * w + x;
+              if (origA[idx] !== 0) continue;
+              if (
+                origA[idx - 1] ||
+                origA[idx + 1] ||
+                origA[idx - w] ||
+                origA[idx + w]
+              ) {
+                r[idx] = 10;
+                gr[idx] = 13;
+                b[idx] = 17;
+                a[idx] = 255;
+                em[idx] = 0;
+              }
+            }
           }
         }
         return { w, h, r, g: gr, b, a, em };
       };
 
-      const drawSpecimen = (g: CanvasRenderingContext2D, mode: 'IDLE' | 'ALERT' | 'DEAD') => {
+      type EnemyPose = 'IDLE' | 'ALERT' | 'ALERT2' | 'TELEGRAPH' | 'DEAD';
+
+      // Venusian Vat-Specimen (48x64): Asymmetric sulfuric vat-flesh, crimson sinew, bolted containment collar,
+      // fractured brass pressure-visor with glowing ocelli cluster, bone/chitin scythe & shackled claw
+      const drawSpecimen = (g: CanvasRenderingContext2D, mode: EnemyPose) => {
         if (mode === 'DEAD') {
-          g.fillStyle = '#2b2626';
-          g.fillRect(4, 52, 24, 10);
-          g.fillStyle = '#4a3d3d';
-          g.fillRect(8, 54, 16, 6);
+          // Ruptured bio-husk collapsed in crimson-ochre Venusian ichor
+          g.fillStyle = '#4c0f16';
+          g.fillRect(5, 53, 37, 8);
           g.fillStyle = '#7f1d1d';
-          g.fillRect(12, 56, 8, 4);
+          g.fillRect(9, 55, 29, 5);
+          g.fillStyle = '#4a4036';
+          g.fillRect(10, 46, 26, 10);
+          g.fillStyle = '#746858';
+          g.fillRect(13, 47, 19, 6);
+          // Exposed broken rib ridges & shattered brass collar
+          g.fillStyle = '#bfb49c';
+          g.fillRect(16, 48, 2, 5);
+          g.fillRect(20, 48, 2, 5);
+          g.fillRect(24, 49, 2, 4);
+          g.fillStyle = '#334155';
+          g.fillRect(29, 47, 7, 7);
+          g.fillStyle = '#92400e';
+          g.fillRect(30, 48, 5, 2);
+          // Fallen bone scythe blade
+          g.fillStyle = '#8a7b69';
+          g.fillRect(4, 50, 8, 3);
+          g.fillStyle = '#cfc3ab';
+          g.fillRect(3, 52, 6, 2);
+          // Dim residual sulfur-sac ember
+          g.fillStyle = '#92400e';
+          g.fillRect(11, 44, 5, 4);
+          g.fillStyle = '#b45309';
+          g.fillRect(12, 45, 3, 2);
           return;
         }
-        g.fillStyle = '#2c292b';
-        g.fillRect(10, 40, 4, 22);
-        g.fillRect(18, 40, 4, 22);
-        g.fillStyle = '#473f3d';
-        g.fillRect(9, 18, 14, 22);
-        g.fillStyle = '#6b5e59';
-        g.fillRect(11, 21, 10, 3);
-        g.fillRect(11, 26, 10, 3);
-        g.fillRect(11, 31, 10, 3);
-        g.fillStyle = '#334155';
-        g.fillRect(10, 4, 12, 13);
-        g.fillStyle = '#94a3b8';
-        g.fillRect(8, 8, 16, 2);
-        g.fillStyle = mode === 'ALERT' ? '#ef4444' : '#f59e0b';
-        g.fillRect(12, 9, 8, 3);
-        g.fillStyle = '#3b3432';
-        if (mode === 'ALERT') {
-          g.fillRect(3, 14, 6, 18);
-          g.fillRect(23, 14, 6, 18);
-        } else {
-          g.fillRect(5, 20, 4, 24);
-          g.fillRect(23, 20, 4, 24);
+
+        const isAlert = mode === 'ALERT' || mode === 'ALERT2';
+        const isTele = mode === 'TELEGRAPH';
+        const stride = mode === 'ALERT2' ? 2 : isAlert ? -1 : 0;
+        const hunch = isTele ? -2 : isAlert ? 1 : 0;
+
+        // Dorsal bulging sulfuric spore-sacs behind left shoulder
+        g.fillStyle = '#78350f';
+        g.fillRect(25, 11 + hunch, 10, 11);
+        g.fillStyle = isTele ? '#f59e0b' : '#b45309';
+        g.fillRect(27, 12 + hunch, 7, 8);
+        g.fillStyle = isTele ? '#fef08a' : isAlert ? '#fbbf24' : '#d97706';
+        g.fillRect(29, 13 + hunch, 4, 5);
+        g.fillRect(31, 10 + hunch, 3, 3);
+
+        // Digitigrade splayed-talon legs
+        const lKneeX = 16 + (stride > 0 ? -1 : 0);
+        const rKneeX = 27 + (stride < 0 ? 1 : 0);
+        const lFootY = mode === 'ALERT2' ? 56 : 59;
+        const rFootY = mode === 'ALERT' ? 56 : 59;
+        // Thighs
+        g.fillStyle = '#4a4036';
+        g.fillRect(16, 38 + hunch, 6, 10);
+        g.fillRect(25, 38 + hunch, 6, 10);
+        g.fillStyle = '#746858';
+        g.fillRect(17, 39 + hunch, 4, 7);
+        g.fillRect(26, 39 + hunch, 4, 7);
+        // Crimson tendons behind knees
+        g.fillStyle = '#7f1d1d';
+        g.fillRect(lKneeX + 3, 45, 2, 7);
+        g.fillRect(rKneeX, 45, 2, 7);
+        // Shins
+        g.fillStyle = '#5c5246';
+        g.fillRect(lKneeX, 47, 5, lFootY - 47);
+        g.fillRect(rKneeX, 47, 5, rFootY - 47);
+        // Splayed bony talons
+        g.fillStyle = '#9a8f7a';
+        g.fillRect(lKneeX - 2, lFootY, 7, 3);
+        g.fillRect(rKneeX - 1, rFootY, 7, 3);
+        g.fillStyle = '#cfc3ab';
+        g.fillRect(lKneeX - 2, lFootY + 1, 2, 2);
+        g.fillRect(lKneeX + 3, lFootY + 1, 2, 2);
+        g.fillRect(rKneeX, rFootY + 1, 2, 2);
+        g.fillRect(rKneeX + 4, rFootY + 1, 2, 2);
+
+        // Hunched asymmetrical torso (pale bruised sulfuric vat-flesh + exposed ribs + crimson veins)
+        g.fillStyle = '#4a4036';
+        g.fillRect(15, 19 + hunch, 17, 21);
+        g.fillStyle = '#746858';
+        g.fillRect(16, 20 + hunch, 14, 18);
+        g.fillStyle = '#9a8f7a';
+        g.fillRect(17, 21 + hunch, 10, 13);
+        // Exposed thoracic rib ridges & dark crimson chest fissure
+        g.fillStyle = '#6b1d24';
+        g.fillRect(21, 21 + hunch, 4, 15);
+        g.fillStyle = '#991b1b';
+        g.fillRect(22, 23 + hunch, 2, 11);
+        g.fillStyle = '#cfc3ab';
+        for (const ry of [22, 26, 30]) {
+          g.fillRect(17, ry + hunch, 5, 2);
+          g.fillRect(24, ry + hunch + 1, 5, 2);
         }
+        // Embedded surgical bio-tube running from collar into abdomen
+        g.fillStyle = '#1e293b';
+        g.fillRect(26, 19 + hunch, 3, 14);
+        g.fillStyle = isTele ? '#a3e635' : '#d97706';
+        g.fillRect(27, 21 + hunch, 1, 10);
+
+        // Bolted tarnished-bronze & gunmetal containment collar / shoulder harness
+        g.fillStyle = '#334155';
+        g.fillRect(14, 15 + hunch, 19, 6);
+        g.fillStyle = '#475569';
+        g.fillRect(15, 16 + hunch, 17, 3);
+        g.fillStyle = '#92400e';
+        g.fillRect(13, 16 + hunch, 5, 5);
+        g.fillRect(29, 16 + hunch, 5, 5);
+        g.fillStyle = '#b45309';
+        g.fillRect(14, 17 + hunch, 3, 2);
+        g.fillRect(30, 17 + hunch, 3, 2);
+        g.fillStyle = '#cbd5e1';
+        g.fillRect(16, 17 + hunch, 1, 1);
+        g.fillRect(23, 17 + hunch, 1, 1);
+        g.fillRect(29, 17 + hunch, 1, 1);
+
+        // Elongated split cranium & fractured brass-slate pressure mask
+        const hx = 17;
+        const hy = 5 + hunch;
+        g.fillStyle = '#6b5e50';
+        g.fillRect(hx, hy, 14, 12);
+        g.fillStyle = '#9a8f7a';
+        g.fillRect(hx + 1, hy + 1, 10, 6);
+        // Asymmetric bolted brass half-mask on right temple
+        g.fillStyle = '#334155';
+        g.fillRect(hx + 7, hy + 1, 7, 10);
+        g.fillStyle = '#92400e';
+        g.fillRect(hx + 8, hy + 2, 5, 7);
+        g.fillStyle = '#b45309';
+        g.fillRect(hx + 9, hy + 3, 3, 3);
+        // Compound glowing ocelli cluster (5 asymmetric eyes)
+        const eyeCol = isTele ? '#fef08a' : isAlert ? '#ef4444' : '#f59e0b';
+        const eyeCore = isTele ? '#ffffff' : isAlert ? '#fca5a5' : '#fef08a';
+        g.fillStyle = '#1a090d';
+        g.fillRect(hx + 1, hy + 4, 8, 5);
+        g.fillStyle = eyeCol;
+        g.fillRect(hx + 1, hy + 4, 3, 2);
+        g.fillRect(hx + 5, hy + 4, 2, 2);
+        g.fillRect(hx + 3, hy + 6, 3, 2);
+        g.fillRect(hx + 7, hy + 5, 2, 2);
+        g.fillStyle = eyeCore;
+        g.fillRect(hx + 2, hy + 4, 1, 1);
+        g.fillRect(hx + 4, hy + 6, 1, 1);
+        // Venting split maw (glows sulfur-green / crimson in TELEGRAPH)
+        g.fillStyle = '#24080c';
+        g.fillRect(hx + 2, hy + 9, 6, 3);
+        if (isTele) {
+          g.fillStyle = '#a3e635';
+          g.fillRect(hx + 3, hy + 10, 4, 2);
+          g.fillStyle = '#fef08a';
+          g.fillRect(hx + 4, hy + 10, 2, 1);
+        } else {
+          g.fillStyle = '#cfc3ab';
+          g.fillRect(hx + 2, hy + 9, 1, 2);
+          g.fillRect(hx + 5, hy + 9, 1, 2);
+          g.fillRect(hx + 7, hy + 9, 1, 2);
+        }
+
+        // Right Arm: Mutated Chitin/Bone Scythe-Blade (raises high on TELEGRAPH!)
+        if (isTele) {
+          // Reared high overhead ready to cleave / spit
+          g.fillStyle = '#746858';
+          g.fillRect(8, 12, 7, 8);
+          g.fillStyle = '#991b1b';
+          g.fillRect(9, 14, 3, 5);
+          // Upward-curving bloodied bone scythe blade
+          g.fillStyle = '#8a7b69';
+          g.fillRect(6, 3, 5, 11);
+          g.fillRect(10, 2, 5, 4);
+          g.fillStyle = '#cfc3ab';
+          g.fillRect(5, 4, 2, 9);
+          g.fillRect(9, 2, 4, 2);
+          g.fillStyle = '#dc2626';
+          g.fillRect(4, 5, 2, 7);
+          // Glowing bile drip at blade tip
+          g.fillStyle = '#a3e635';
+          g.fillRect(13, 4, 2, 3);
+        } else if (mode === 'ALERT2') {
+          // Mid-lunge forward slash
+          g.fillStyle = '#746858';
+          g.fillRect(8, 17, 7, 8);
+          g.fillStyle = '#6b1d24';
+          g.fillRect(9, 19, 3, 5);
+          g.fillStyle = '#8a7b69';
+          g.fillRect(3, 21, 7, 13);
+          g.fillStyle = '#cfc3ab';
+          g.fillRect(2, 23, 3, 12);
+          g.fillStyle = '#991b1b';
+          g.fillRect(2, 29, 2, 7);
+        } else if (mode === 'ALERT') {
+          // Raised menacing scythe stance
+          g.fillStyle = '#746858';
+          g.fillRect(9, 17, 6, 9);
+          g.fillStyle = '#6b1d24';
+          g.fillRect(10, 19, 3, 5);
+          g.fillStyle = '#8a7b69';
+          g.fillRect(5, 22, 6, 15);
+          g.fillStyle = '#cfc3ab';
+          g.fillRect(4, 24, 2, 13);
+          g.fillStyle = '#991b1b';
+          g.fillRect(4, 31, 2, 6);
+        } else {
+          // Heavy idle hang
+          g.fillStyle = '#5c5246';
+          g.fillRect(10, 19, 5, 11);
+          g.fillStyle = '#8a7b69';
+          g.fillRect(7, 29, 5, 16);
+          g.fillStyle = '#cfc3ab';
+          g.fillRect(6, 32, 2, 14);
+          g.fillStyle = '#7f1d1d';
+          g.fillRect(6, 40, 2, 6);
+        }
+
+        // Left Arm: Shackled clawed limb + dangling broken containment chain
+        const armY = isTele ? 18 : isAlert ? 20 : 21;
+        g.fillStyle = '#5c5246';
+        g.fillRect(32, armY, 5, 13);
+        g.fillStyle = '#746858';
+        g.fillRect(33, armY + 1, 3, 10);
+        // Iron wrist manacle & swaying broken chain links
+        g.fillStyle = '#475569';
+        g.fillRect(32, armY + 10, 6, 4);
+        g.fillStyle = '#94a3b8';
+        g.fillRect(33, armY + 11, 4, 1);
+        const chainShift = mode === 'ALERT2' ? 2 : isAlert ? -1 : 0;
+        g.fillStyle = '#64748b';
+        g.fillRect(36 + chainShift, armY + 14, 2, 3);
+        g.fillRect(37 + chainShift, armY + 18, 2, 3);
+        g.fillRect(36 + chainShift, armY + 22, 2, 3);
+        // Hooked triple talons
+        g.fillStyle = '#cfc3ab';
+        g.fillRect(31, armY + 14, 2, 5);
+        g.fillRect(34, armY + 14, 2, 6);
+        g.fillRect(37, armY + 14, 2, 4);
+        g.fillStyle = '#991b1b';
+        g.fillRect(34, armY + 18, 2, 2);
       };
 
-      const drawConstruct = (g: CanvasRenderingContext2D, mode: 'IDLE' | 'ALERT' | 'DEAD') => {
+      // Venusian Reliquary Construct (48x56): Hovering bronze/gunmetal containment censer with
+      // pressurized glass bell-jar, floating veined eldritch eye-nucleus, wing-vanes & writhing tendrils
+      const drawConstruct = (g: CanvasRenderingContext2D, mode: EnemyPose) => {
         if (mode === 'DEAD') {
-          g.fillStyle = '#1e293b';
-          g.fillRect(6, 38, 20, 8);
-          g.fillStyle = '#78350f';
-          g.fillRect(10, 40, 12, 4);
+          // Shattered bronze containment dome & spilled bio-fluid
+          g.fillStyle = '#0f3d3e';
+          g.fillRect(7, 42, 33, 6);
+          g.fillStyle = '#2dd4bf';
+          g.fillRect(11, 43, 10, 2);
+          g.fillStyle = '#7f1d1d';
+          g.fillRect(23, 44, 11, 3);
+          g.fillStyle = '#26303d';
+          g.fillRect(10, 34, 27, 10);
+          g.fillStyle = '#92400e';
+          g.fillRect(13, 35, 19, 6);
+          g.fillStyle = '#334155';
+          g.fillRect(15, 29, 4, 6);
+          g.fillStyle = '#475569';
+          g.fillRect(30, 32, 6, 4);
           return;
         }
-        g.fillStyle = '#334155';
-        g.fillRect(8, 8, 16, 22);
-        g.fillStyle = '#92400e';
-        g.fillRect(6, 12, 20, 14);
-        g.fillStyle = '#b45309';
-        g.fillRect(10, 10, 12, 18);
-        g.fillStyle = '#0f172a';
-        g.fillRect(12, 14, 8, 8);
-        g.fillStyle = mode === 'ALERT' ? '#ef4444' : '#38bdf8';
-        g.fillRect(14, 16, 4, 4);
+
+        const isAlert = mode === 'ALERT' || mode === 'ALERT2';
+        const isTele = mode === 'TELEGRAPH';
+        const tendrilPhase = mode === 'ALERT2' ? 1 : -1;
+        const wingFlare = isTele ? 2 : isAlert ? 1 : 0;
+
+        // Upper asymmetrical sensor horns & stabilizer crest
+        g.fillStyle = '#26303d';
+        g.fillRect(15, 4, 4, 7);
+        g.fillRect(29, 3, 4, 8);
         g.fillStyle = '#475569';
-        g.fillRect(10, 30, 3, 10);
-        g.fillRect(19, 30, 3, 10);
-        if (mode === 'ALERT') {
-          g.fillStyle = '#fde047';
-          g.fillRect(15, 17, 2, 2);
+        g.fillRect(16, 5, 2, 5);
+        g.fillRect(30, 4, 2, 6);
+        g.fillStyle = '#b45309';
+        g.fillRect(20, 6, 8, 4);
+        g.fillStyle = isTele ? '#fef08a' : isAlert ? '#ef4444' : '#38bdf8';
+        g.fillRect(23, 4, 2, 2);
+
+        // Articulated left & right magnetic emitter wing-vanes
+        const lx = 5 - wingFlare;
+        const rx = 36 + wingFlare;
+        g.fillStyle = '#26303d';
+        g.fillRect(lx, 12, 8, 18);
+        g.fillRect(rx, 12, 8, 18);
+        g.fillStyle = '#3f4d60';
+        g.fillRect(lx + 1, 13, 6, 15);
+        g.fillRect(rx + 1, 13, 6, 15);
+        // Copper induction bands + glowing prong tips
+        g.fillStyle = '#b45309';
+        g.fillRect(lx + 1, 16, 6, 3);
+        g.fillRect(rx + 1, 16, 6, 3);
+        g.fillRect(lx + 1, 23, 6, 3);
+        g.fillRect(rx + 1, 23, 6, 3);
+        g.fillStyle = isTele ? '#fef08a' : isAlert ? '#f97316' : '#38bdf8';
+        g.fillRect(lx + 1, 11, 2, 3);
+        g.fillRect(rx + 5, 11, 2, 3);
+        // Strut arms connecting wing-vanes to central bell-jar frame
+        g.fillStyle = '#475569';
+        g.fillRect(lx + 7, 19, 7, 3);
+        g.fillRect(34, 19, wingFlare + 3, 3);
+
+        // Tarnished-bronze & gunmetal octagonal containment housing
+        g.fillStyle = '#26303d';
+        g.fillRect(13, 9, 22, 26);
+        g.fillStyle = '#3f4d60';
+        g.fillRect(14, 10, 20, 24);
+        g.fillStyle = '#7c3a14';
+        g.fillRect(14, 11, 20, 4);
+        g.fillRect(14, 29, 20, 4);
+        g.fillStyle = '#b45309';
+        g.fillRect(15, 12, 18, 2);
+        g.fillRect(15, 30, 18, 2);
+        // Heavy bolted side clamps
+        g.fillStyle = '#64748b';
+        g.fillRect(13, 15, 3, 14);
+        g.fillRect(32, 15, 3, 14);
+        g.fillStyle = '#cbd5e1';
+        g.fillRect(14, 16, 1, 1);
+        g.fillRect(14, 27, 1, 1);
+        g.fillRect(33, 16, 1, 1);
+        g.fillRect(33, 27, 1, 1);
+
+        // Pressurized Glass Bell-Jar & Bioluminescent Nutrient Fluid
+        g.fillStyle = '#091118';
+        g.fillRect(16, 14, 16, 16);
+        const fluidOuter = isTele ? '#d97706' : isAlert ? '#7f1d1d' : '#0f3d3e';
+        const fluidInner = isTele ? '#f59e0b' : isAlert ? '#b91c1c' : '#0d9488';
+        g.fillStyle = fluidOuter;
+        g.fillRect(17, 15, 14, 14);
+        g.fillStyle = fluidInner;
+        g.fillRect(18, 16, 12, 12);
+
+        // Veined Floating Eldritch Eye-Nucleus inside the jar
+        g.fillStyle = isTele ? '#fef08a' : isAlert ? '#f97316' : '#2dd4bf';
+        g.fillRect(20, 18, 8, 8);
+        g.fillStyle = isTele ? '#ffffff' : isAlert ? '#ef4444' : '#38bdf8';
+        g.fillRect(21, 19, 6, 6);
+        // Slit pupil / star-core
+        g.fillStyle = isTele ? '#ffffff' : '#090d12';
+        g.fillRect(23, 20, 2, 4);
+        g.fillStyle = isTele ? '#ffffff' : isAlert ? '#fef08a' : '#bae6fd';
+        g.fillRect(23, 21, 2, 2);
+        // Organic vascular filaments anchoring nucleus to jar top/bottom
+        g.fillStyle = isTele ? '#fef08a' : '#7f1d1d';
+        g.fillRect(23, 15, 2, 3);
+        g.fillRect(22, 26, 2, 3);
+        g.fillRect(25, 26, 1, 3);
+        // Curved specular glass highlight streak
+        g.fillStyle = '#e0f2fe';
+        g.fillRect(18, 16, 1, 9);
+        g.fillRect(19, 16, 1, 2);
+
+        // TELEGRAPH crackling plasma discharge arcs bridging wing-vanes to core
+        if (isTele) {
+          g.fillStyle = '#fef08a';
+          g.fillRect(8, 13, 6, 2);
+          g.fillRect(34, 13, 6, 2);
+          g.fillStyle = '#ffffff';
+          g.fillRect(11, 15, 4, 2);
+          g.fillRect(33, 15, 4, 2);
+          g.fillRect(20, 21, 8, 2);
+          g.fillRect(23, 17, 2, 10);
         }
+
+        // Lower brass siphon manifold + thruster wisps
+        g.fillStyle = '#334155';
+        g.fillRect(16, 34, 16, 5);
+        g.fillStyle = '#92400e';
+        g.fillRect(18, 35, 3, 5);
+        g.fillRect(27, 35, 3, 5);
+        g.fillStyle = isTele ? '#fef08a' : isAlert ? '#fb923c' : '#38bdf8';
+        g.fillRect(19, 40, 1, 3);
+        g.fillRect(28, 40, 1, 3);
+
+        // Writhing organic neural tendrils hanging beneath the censer
+        g.fillStyle = '#4c0f16';
+        g.fillRect(17, 39, 2, 7);
+        g.fillRect(22, 39, 3, 9);
+        g.fillRect(26, 39, 2, 8);
+        g.fillRect(30, 39, 2, 6);
+        g.fillStyle = '#7f1d1d';
+        g.fillRect(17 + tendrilPhase, 45, 2, 5);
+        g.fillRect(22 - tendrilPhase, 47, 2, 6);
+        g.fillRect(26 + tendrilPhase, 46, 2, 5);
+        g.fillRect(30 - tendrilPhase, 44, 2, 5);
       };
 
       return {
@@ -5067,12 +5444,16 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
         arcLanceFire: buildArcLance(true),
         arcLanceRearSight: buildArcLanceRearSight(),
         arcLanceMeta,
-        specimenIdleRaw: makeRaw(32, 64, (g) => drawSpecimen(g, 'IDLE')),
-        specimenAlertRaw: makeRaw(32, 64, (g) => drawSpecimen(g, 'ALERT')),
-        specimenDeadRaw: makeRaw(32, 64, (g) => drawSpecimen(g, 'DEAD')),
-        constructIdleRaw: makeRaw(32, 48, (g) => drawConstruct(g, 'IDLE')),
-        constructAlertRaw: makeRaw(32, 48, (g) => drawConstruct(g, 'ALERT')),
-        constructDeadRaw: makeRaw(32, 48, (g) => drawConstruct(g, 'DEAD')),
+        specimenIdleRaw: makeRaw(48, 64, (g) => drawSpecimen(g, 'IDLE'), true),
+        specimenAlertRaw: makeRaw(48, 64, (g) => drawSpecimen(g, 'ALERT'), true),
+        specimenAlert2Raw: makeRaw(48, 64, (g) => drawSpecimen(g, 'ALERT2'), true),
+        specimenTelegraphRaw: makeRaw(48, 64, (g) => drawSpecimen(g, 'TELEGRAPH'), true),
+        specimenDeadRaw: makeRaw(48, 64, (g) => drawSpecimen(g, 'DEAD'), true),
+        constructIdleRaw: makeRaw(48, 56, (g) => drawConstruct(g, 'IDLE'), true),
+        constructAlertRaw: makeRaw(48, 56, (g) => drawConstruct(g, 'ALERT'), true),
+        constructAlert2Raw: makeRaw(48, 56, (g) => drawConstruct(g, 'ALERT2'), true),
+        constructTelegraphRaw: makeRaw(48, 56, (g) => drawConstruct(g, 'TELEGRAPH'), true),
+        constructDeadRaw: makeRaw(48, 56, (g) => drawConstruct(g, 'DEAD'), true),
         arcBoltRaw: makeRaw(32, 32, (g) => {
           // Wide ionized plasma field & jagged electric corona tendrils
           g.fillStyle = '#0369a1';
@@ -5123,13 +5504,39 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
           g.fillStyle = '#ffffff';
           g.fillRect(12, 12, 8, 8);
         }),
-        enemyPulseRaw: makeRaw(16, 16, (g) => {
-          g.fillStyle = '#b91c1c';
-          g.fillRect(3, 3, 10, 10);
+        enemyPulseRaw: makeRaw(24, 24, (g) => {
+          // Construct crackling crimson-orange/gold bio-plasma shock orb
+          g.fillStyle = '#991b1b';
+          g.fillRect(2, 11, 20, 2);
+          g.fillRect(11, 2, 2, 20);
+          g.fillRect(4, 4, 3, 3);
+          g.fillRect(17, 4, 3, 3);
+          g.fillRect(4, 17, 3, 3);
+          g.fillRect(17, 17, 3, 3);
+          g.fillStyle = '#ef4444';
+          g.fillRect(6, 6, 12, 12);
           g.fillStyle = '#f59e0b';
-          g.fillRect(4, 4, 8, 8);
+          g.fillRect(7, 8, 10, 8);
+          g.fillRect(8, 7, 8, 10);
           g.fillStyle = '#fef08a';
-          g.fillRect(6, 6, 4, 4);
+          g.fillRect(9, 9, 6, 6);
+          g.fillStyle = '#ffffff';
+          g.fillRect(10, 11, 4, 2);
+          g.fillRect(11, 10, 2, 4);
+        }),
+        specimenBileRaw: makeRaw(20, 20, (g) => {
+          // Specimen pressurized Venusian sulfur-acid spore glob
+          g.fillStyle = '#3f6212';
+          g.fillRect(2, 8, 3, 3);
+          g.fillRect(15, 9, 3, 3);
+          g.fillRect(8, 2, 3, 3);
+          g.fillRect(5, 5, 10, 10);
+          g.fillStyle = '#65a30d';
+          g.fillRect(6, 6, 8, 8);
+          g.fillStyle = '#eab308';
+          g.fillRect(7, 7, 6, 6);
+          g.fillStyle = '#fef08a';
+          g.fillRect(8, 8, 4, 4);
         }),
       };
     })(),
@@ -5459,11 +5866,18 @@ export interface FpsMegaEnemy {
   state: 'IDLE' | 'ALERT' | 'TELEGRAPH' | 'DEAD';
   hurtFlash: number;
   animPhase: number;
+  telegraphCharge?: number;
+  flinch?: number;
+  hoverOffset?: number;
+  attackMode?: 'MELEE' | 'SPIT';
+  deathDropZ?: number;
 }
 
 export interface FpsMegaProjectile {
   id: string;
   owner: 'PLAYER' | 'ENEMY' | 'SPARK';
+  kind?: 'ARC_BOLT' | 'CONSTRUCT_ORB' | 'SPECIMEN_BILE' | 'SPARK';
+  damage?: number;
   x: number;
   y: number;
   z?: number;
@@ -8219,38 +8633,74 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
       );
     } else if (bp.kind === 'MEGA_ENEMY' && bp.megaEnemy) {
       const en = bp.megaEnemy;
+      if (en.state === 'DEAD' && (en.deathDropZ ?? 0) > 10.5) continue;
       const isConstruct = en.kind === 'CONSTRUCT';
+      const altFrame = Math.sin(en.animPhase * 4.2) >= 0;
       const spr =
         en.state === 'DEAD'
           ? isConstruct
             ? megaSprites.constructDeadRaw
             : megaSprites.specimenDeadRaw
-          : en.state === 'TELEGRAPH' || en.state === 'ALERT'
+          : en.state === 'TELEGRAPH'
             ? isConstruct
-              ? megaSprites.constructAlertRaw
-              : megaSprites.specimenAlertRaw
-            : isConstruct
-              ? megaSprites.constructIdleRaw
-              : megaSprites.specimenIdleRaw;
+              ? megaSprites.constructTelegraphRaw
+              : megaSprites.specimenTelegraphRaw
+            : en.state === 'ALERT'
+              ? isConstruct
+                ? altFrame
+                  ? megaSprites.constructAlertRaw
+                  : megaSprites.constructAlert2Raw
+                : altFrame
+                  ? megaSprites.specimenAlertRaw
+                  : megaSprites.specimenAlert2Raw
+              : isConstruct
+                ? megaSprites.constructIdleRaw
+                : megaSprites.specimenIdleRaw;
       const hoverZ =
         en.state === 'DEAD'
-          ? 0
+          ? -(en.deathDropZ ?? 0)
           : isConstruct
-            ? 0.22 + Math.sin(en.animPhase * 2.4) * 0.05
-            : Math.abs(Math.sin(en.animPhase * 3.1)) * 0.015;
-      const flashBoost = en.hurtFlash > 0 ? 1 + en.hurtFlash * 1.8 : 1;
+            ? (en.hoverOffset ?? 0.28) + Math.sin(en.animPhase * 2.4) * 0.06
+            : Math.abs(Math.sin(en.animPhase * 3.1)) * 0.02;
+      const flinch = Math.max(0, en.flinch ?? 0);
+      const teleCharge =
+        en.state === 'TELEGRAPH' ? Math.max(0, Math.min(1, en.telegraphCharge ?? 0.5)) : 0;
+      const xJitter =
+        flinch > 0
+          ? Math.sin(flinch * 26) * flinch * 0.048 * projScale
+          : teleCharge > 0
+            ? Math.sin(t * 54) * teleCharge * 0.015 * projScale
+            : 0;
+      const baseW = isConstruct ? 0.70 : 0.72;
+      const baseH = isConstruct ? 0.78 : 1.04;
+      const drawW = flinch > 0 ? baseW * (1 + flinch * 0.06) : baseW;
+      const drawH = flinch > 0 ? baseH * (1 - flinch * 0.08) : baseH;
+      const hf = Math.max(en.hurtFlash, flinch);
+      let tintR = lr;
+      let tintG = lg;
+      let tintB = lb;
+      if (hf > 0.01) {
+        tintR = lr * (1 + hf * 0.9) + hf * 0.85;
+        tintG = lg * (1 + hf * 1.45) + hf * 1.35;
+        tintB = lb * (1 + hf * 2.05) + hf * 1.85;
+      } else if (en.state === 'TELEGRAPH') {
+        const tf = 0.25 + teleCharge * 0.65;
+        tintR = lr * (1 + tf * 0.75) + tf * 0.35;
+        tintG = lg * (1 + tf * 0.35) + tf * 0.14;
+        tintB = lb * (1 + tf * 0.05);
+      }
       drawWorldPropSprite(
         fc,
         spr,
-        screenXF,
+        screenXF + xJitter,
         bp.floorZ + hoverZ,
-        isConstruct ? 0.52 : 0.50,
-        isConstruct ? 0.58 : 0.92,
+        drawW,
+        drawH,
         projScale,
         dist,
-        lr * flashBoost,
-        lg * (en.hurtFlash > 0 ? 0.55 : 1),
-        lb * (en.hurtFlash > 0 ? 0.55 : 1),
+        tintR,
+        tintG,
+        tintB,
         horizFog,
         flatMix,
         en.state !== 'DEAD',
@@ -8266,13 +8716,17 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
         ? megaSprites.arcSparkRaw
         : pr.owner === 'PLAYER'
           ? megaSprites.arcBoltRaw
-          : megaSprites.enemyPulseRaw;
+          : pr.kind === 'SPECIMEN_BILE'
+            ? megaSprites.specimenBileRaw
+            : megaSprites.enemyPulseRaw;
       const nearRamp = pr.owner === 'PLAYER' ? Math.min(1, (dist - 0.62) / 0.95) : 1;
       const sparkScale = isSpark
         ? 0.34 + Math.min(1, pr.life / 0.18) * 0.42
         : pr.owner === 'PLAYER'
           ? 0.18 + nearRamp * 0.24
-          : 0.22;
+          : pr.kind === 'SPECIMEN_BILE'
+            ? 0.23
+            : 0.27;
       const zCenter = pr.z !== undefined ? pr.z : bp.floorZ + 0.46;
       const zBot = zCenter - sparkScale * 0.5;
       const glow = isSpark ? 2.1 : 1.75;
