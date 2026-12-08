@@ -6823,6 +6823,15 @@ function renderFlatWallDda(fc: FramePassContext): void {
         }
       }
 
+      // Compress over-bright light (lantern plus stacked sconces) so near walls keep detail instead of clipping flat
+      const lMax = lr > lg ? (lr > lb ? lr : lb) : (lg > lb ? lg : lb);
+      if (lMax > 0.9) {
+        const k = (0.9 + 0.35 * (1 - 1 / (1 + (lMax - 0.9) * 2.2))) / lMax;
+        lr *= k;
+        lg *= k;
+        lb *= k;
+      }
+
       const fogMix = Math.min(1, 1 - 1 / (1 + perpWallDist * fogDensity));
 
       // Subtle atmospheric Crypt secret: rare distant glimmering eyes in an ossuary niche that vanish on approach
