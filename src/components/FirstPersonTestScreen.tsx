@@ -1301,6 +1301,9 @@ export default function FirstPersonTestScreen({
     megaCombatRef.current.hurtDirTimer = 0;
     megaCombatRef.current.stalkerStunTimer = 0;
     megaCombatRef.current.enemyTimers = {};
+    if (stalkerRef.current) {
+      stalkerRef.current.blackoutAlpha = 0;
+    }
     megaWeaponRef.current.charge = 8;
     megaWeaponRef.current.overheated = false;
     megaWeaponRef.current.overheatTimer = 0;
@@ -2112,7 +2115,7 @@ export default function FirstPersonTestScreen({
         break;
       }
       const nearEnemy = megaEnemiesRef.current.some(
-        (en) => en.state !== 'DEAD' && Math.hypot(en.x - testX, en.y - testY) < 0.58
+        (en) => en.state !== 'DEAD' && Math.hypot(en.x - testX, en.y - testY) < 0.38
       );
       if (nearEnemy) {
         spawnDist = Math.max(0.24, testD - 0.12);
@@ -3412,8 +3415,8 @@ export default function FirstPersonTestScreen({
             sim.velY = 0;
             sim.velZ = 0;
             megaCombatRef.current.hurtFlash = Math.max(megaCombatRef.current.hurtFlash, 0.55);
-            if (stalkerEnabledRef.current && stalkerRef.current) {
-              stalkerRef.current.blackoutAlpha = 1.0;
+            if (stalkerRef.current) {
+              stalkerRef.current.blackoutAlpha = 0.65;
             }
             try {
               ChiptuneAudio.playStructuralShift?.(0, 1.05);
@@ -3937,17 +3940,32 @@ export default function FirstPersonTestScreen({
 
             let hit = false;
             if (pr.owner === 'PLAYER') {
+              const segDx = pr.x - prevX;
+              const segDy = pr.y - prevY;
+              const segLenSq = segDx * segDx + segDy * segDy;
               // Check Surveyor stagger
               if (stalkerEnabledRef.current && stalkerRef.current.active && stalkerRef.current.phase !== 'DORMANT') {
                 const st = stalkerRef.current;
-                if (Math.hypot(st.x - pr.x, st.y - pr.y) < 0.7) {
+                const tSt =
+                  segLenSq > 1e-6
+                    ? Math.max(0, Math.min(1, ((st.x - prevX) * segDx + (st.y - prevY) * segDy) / segLenSq))
+                    : 1;
+                const stCx = prevX + segDx * tSt;
+                const stCy = prevY + segDy * tSt;
+                const stCz =
+                  pr.z !== undefined ? (prevZ ?? pr.z) + (pr.z - (prevZ ?? pr.z)) * tSt : undefined;
+                const stFloorZ = curFloorH ? (curFloorH[Math.floor(st.y)]?.[Math.floor(st.x)] ?? 0) : 0;
+                if (
+                  Math.hypot(st.x - stCx, st.y - stCy) < 0.44 &&
+                  (stCz === undefined || (stCz >= stFloorZ && stCz <= stFloorZ + 2.85))
+                ) {
                   c.stalkerStunTimer = 2.5;
                   st.phase = 'FROZEN';
                   st.alertMode = 'LENS';
                   st.agitation = Math.min(1, st.agitation + 0.18);
                   c.hitmarker = 1.0;
                   c.hitmarkerKill = false;
-                  spawnSpark(pr.x, pr.y, pr.z);
+                  spawnSpark(stCx, stCy, stCz);
                   try { ChiptuneAudio.playEnemyHit?.(false); } catch {}
                   showWhisper('SURVEYOR OPTIC STAGGERED // BREAK LINE OF SIGHT', 1800, 'CRITICAL');
                   hit = true;
@@ -3956,20 +3974,33 @@ export default function FirstPersonTestScreen({
               if (!hit) {
                 for (const en of megaEnemiesRef.current) {
                   if (en.state === 'DEAD') continue;
+                  const tEn =
+                    segLenSq > 1e-6
+                      ? Math.max(0, Math.min(1, ((en.x - prevX) * segDx + (en.y - prevY) * segDy) / segLenSq))
+                      : 1;
+                  const closestX = prevX + segDx * tEn;
+                  const closestY = prevY + segDy * tEn;
+                  const closestZ =
+                    pr.z !== undefined ? (prevZ ?? pr.z) + (pr.z - (prevZ ?? pr.z)) * tEn : undefined;
                   const enFh = curFloorH ? (curFloorH[Math.floor(en.y)]?.[Math.floor(en.x)] ?? 0) : 0;
                   const enFloorZ = enFh < -5.5 ? 0 : enFh;
-                  const enCenterZ =
-                    enFloorZ + (en.kind === 'CONSTRUCT' ? 0.55 + (en.hoverOffset ?? 0.32) : 0.45);
+                  const hitRadius = en.kind === 'CONSTRUCT' ? 0.32 : 0.28;
+                  const hoverZ =
+                    en.kind === 'CONSTRUCT'
+                      ? (en.hoverOffset ?? 0.28) + Math.sin(en.animPhase * 2.4) * 0.06
+                      : 0;
+                  const minHitZ = enFloorZ + hoverZ;
+                  const maxHitZ = minHitZ + (en.kind === 'CONSTRUCT' ? 0.78 : 1.02);
                   if (
-                    Math.hypot(en.x - pr.x, en.y - pr.y) < 0.68 &&
-                    (pr.z === undefined || Math.abs(pr.z - enCenterZ) < 0.85)
+                    Math.hypot(en.x - closestX, en.y - closestY) < hitRadius &&
+                    (closestZ === undefined || (closestZ >= minHitZ && closestZ <= maxHitZ))
                   ) {
                     en.hp = Math.max(0, en.hp - 1);
                     en.hurtFlash = 1.0;
                     en.flinch = 1.0;
                     c.hitmarker = 1.0;
                     c.hitmarkerKill = en.hp <= 0;
-                    spawnSpark(pr.x, pr.y, pr.z);
+                    spawnSpark(closestX, closestY, closestZ);
                     // Pit-safe knockback along bolt vector
                     const bLen = Math.hypot(pr.vx, pr.vy) || 1;
                     const kx = en.x + (pr.vx / bLen) * 0.36;
@@ -4334,6 +4365,9 @@ export default function FirstPersonTestScreen({
             sim.lastSafeZ = cam.eyeZ;
             showWhisper('SUIT INTEGRITY CRITICAL // SECTOR REBOOT', 2800, 'CRITICAL');
             seedMegaEnemiesForLayout(layout);
+            if (stalkerRef.current) {
+              stalkerRef.current.blackoutAlpha = 0;
+            }
             c.weaponGraceTimer = 2.5;
           }
 
@@ -4376,6 +4410,11 @@ export default function FirstPersonTestScreen({
           }
         }
 
+        if (layout.megastructure && stalkerRef.current.blackoutAlpha > 0) {
+          stalkerRef.current.blackoutAlpha = Math.max(0, stalkerRef.current.blackoutAlpha - dt * 1.45);
+          if (stalkerRef.current.blackoutAlpha < 0.01) stalkerRef.current.blackoutAlpha = 0;
+        }
+
         if (layout.megastructure && stalkerEnabledRef.current && stalkerRef.current.active && megaCombatRef.current.stalkerStunTimer <= 0) {
           const st = stalkerRef.current;
           const aux = stalkerAuxRef.current;
@@ -4384,9 +4423,6 @@ export default function FirstPersonTestScreen({
           const depth = layout.megaDepth ?? 0;
           const isCatAndMouse = layout.stalkerProfile === 'CAT_AND_MOUSE';
 
-          if (st.blackoutAlpha > 0) {
-            st.blackoutAlpha = Math.max(0, st.blackoutAlpha - dt * 0.85);
-          }
           if (aux.stareSfxCooldown > 0) {
             aux.stareSfxCooldown = Math.max(0, aux.stareSfxCooldown - dt);
           }
