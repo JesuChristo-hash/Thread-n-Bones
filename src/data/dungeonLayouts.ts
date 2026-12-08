@@ -226,7 +226,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     //       vertical warp, and well-lit NW Bulkhead 00-A (surface / next Act).
     // 00-B: Bigger-on-the-Inside Booth 00-B descending vault housing 00-B.
     // ========================================================================
-    const buildSharedBase = () => {
+    const buildSharedBase = (includeBooth = true) => {
       const g = makeGrid(0);
       const fh = makeFloor(0);
       const ch = makeCeil(99);
@@ -270,21 +270,23 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       g[5][7] = 4;
 
       // Freestanding 360-walkable Concrete Observation Booth (x=11..15, y=11..14, wallH=2.25)
-      stampRect(g, 11, 11, 5, 4, 1);
-      stampRect(wh, 11, 11, 5, 4, 2.25);
-      g[11][13] = 8;
-      g[12][11] = 5;
-      g[12][15] = 5;
-      g[14][13] = 5;
-      g[13][11] = 0;
-      g[13][12] = 0;
-      g[13][13] = 0;
-      g[13][14] = 0;
-      g[12][14] = 0;
-      stampRect(ch, 11, 13, 4, 1, 1.55);
-      stampRect(cth, 11, 13, 4, 1, 2.25);
-      ch[12][14] = 1.55;
-      cth[12][14] = 2.25;
+      if (includeBooth) {
+        stampRect(g, 11, 11, 5, 4, 1);
+        stampRect(wh, 11, 11, 5, 4, 2.25);
+        g[11][13] = 8;
+        g[12][11] = 5;
+        g[12][15] = 5;
+        g[14][13] = 5;
+        g[13][11] = 0;
+        g[13][12] = 0;
+        g[13][13] = 0;
+        g[13][14] = 0;
+        g[12][14] = 0;
+        stampRect(ch, 11, 13, 4, 1, 1.55);
+        stampRect(cth, 11, 13, 4, 1, 2.25);
+        ch[12][14] = 1.55;
+        cth[12][14] = 2.25;
+      }
 
       return { g, fh, ch, cth, wh };
     };
@@ -301,7 +303,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     };
 
     // --- Layer 00-A ---
-    const bA = buildSharedBase();
+    const bA = buildSharedBase(false);
 
     // NW Concrete Watchtower stairwell (x=2..5, y=4..9) -> warps vertically up to +3.60m High Overlook
     stampRect(bA.g, 2, 4, 1, 6, 1);
@@ -317,13 +319,15 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     bA.cth[5][3] = 99; bA.cth[5][4] = 99;
 
     // +3.60m High Overlook Catwalk spanning North air above the sump (x=11..18, y=2..3)
-    stampRect(bA.fh, 11, 2, 8, 2, 3.6);
-    stampRect(bA.g, 10, 1, 1, 4, 1); // West portal backstop
+    stampRect(bA.fh, 10, 2, 9, 2, 3.6);
+    stampRect(bA.g, 9, 1, 1, 4, 1); // West portal backstop
+    bA.g[1][10] = 1;
+    bA.g[4][10] = 1;
     bA.g[1][11] = 1;
     bA.g[3][11] = 0;
     bA.fh[3][11] = 3.6;
-    bA.ch[2][11] = 5.1;
-    bA.ch[3][11] = 5.1;
+    bA.ch[2][11] = 99;
+    bA.ch[3][11] = 99;
     bA.cth[2][11] = 99;
     bA.cth[3][11] = 99;
 
@@ -416,17 +420,6 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
 
     const portalSwapsA: MegaPortalSwap[] = [
       {
-        id: 'booth-in',
-        x0: 12.8,
-        y0: 13.0,
-        x1: 13.2,
-        y1: 14.0,
-        targetLayerId: '00-B',
-        silent: true,
-        visualPlane: { axis: 'X', coord: 13, minSpan: 13, maxSpan: 14, dir: 1, apertureMinZ: 0.0, apertureMaxZ: 1.55 },
-        exitPlane: { axis: 'X', coord: 13, minSpan: 13, maxSpan: 14, dir: 1 },
-      },
-      {
         id: 'tower-00-up',
         x0: 3.0,
         y0: 5.8,
@@ -436,18 +429,18 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
         offsetZ: 2.4,
         silent: true,
         visualPlane: { axis: 'Y', coord: 6, minSpan: 3, maxSpan: 5, dir: -1, apertureMinZ: 1.2, apertureMaxZ: 2.7 },
-        exitPlane: { axis: 'X', coord: 12, minSpan: 2, maxSpan: 4, dir: 1 },
+        exitPlane: { axis: 'X', coord: 11, minSpan: 2, maxSpan: 4, dir: 1 },
       },
       {
         id: 'tower-00-dn',
-        x0: 11.8,
+        x0: 10.8,
         y0: 2.0,
-        x1: 12.2,
+        x1: 11.2,
         y1: 4.0,
         targetLayerId: '00-A',
         offsetZ: -2.4,
         silent: true,
-        visualPlane: { axis: 'X', coord: 12, minSpan: 2, maxSpan: 4, dir: -1, apertureMinZ: 3.6, apertureMaxZ: 5.1 },
+        visualPlane: { axis: 'X', coord: 11, minSpan: 2, maxSpan: 4, dir: -1, apertureMinZ: 3.6, apertureMaxZ: 5.1 },
         exitPlane: { axis: 'Y', coord: 6, minSpan: 3, maxSpan: 5, dir: 1 },
       },
     ];
@@ -1066,6 +1059,32 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       ],
     };
 
+    const term02W: MegaTerminal = {
+      id: 'term-02w',
+      x: 13,
+      y: 15,
+      label: 'LOCKER // ARC-LANCE COIL PROBE',
+      header: 'MAINTENANCE CACHE 02-W // HIGH-VOLTAGE CONDUIT DISCHARGER',
+      kind: 'WEAPON_CACHE',
+      entries: [
+        {
+          stamp: 'TOOLING // ARC-LANCE MK-IV',
+          lines: [
+            'INDUSTRIAL CAPACITOR PROBE DESIGNED TO CLEAR SEIZED RELAY ARCS.',
+            '4-CELL AUTO-RECHARGING CAPACITOR. LEFT-CLICK OR [F] TO DISCHARGE.',
+            'WARNING: DIRECT DISCHARGE DISRUPTS BIOLOGICAL & DRONE CHASSIS.',
+          ],
+        },
+        {
+          stamp: 'NOTE // MAINTENANCE CREW 04',
+          lines: [
+            'THE SURVEYOR DOES NOT DIE. A FULL-CHARGE HIT ONLY STAGGERS ITS OPTIC.',
+            'USE THE STAGGER WINDOW TO BREAK LINE OF SIGHT.',
+          ],
+        },
+      ],
+    };
+
     const term02B: MegaTerminal = {
       id: 'term-02b',
       x: 17,
@@ -1151,6 +1170,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     stampRect(gB.wh, 14, 14, 4, 4, 11.8);
     gB.g[17][16] = 9; // Hidden DESCENT Bulkhead 02-B (tile === 9)
     gB.g[15][17] = 6; // TERM-02B
+    gB.g[15][13] = 10; // TERM-02W (WEAPON_CACHE locker)
     gB.g[16][14] = 7;
     gB.g[14][15] = 5;
 
@@ -1182,7 +1202,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
         { x: 13, y: 18, kind: 'SIGNAL_PYLON' },
         { x: 19, y: 18, kind: 'SIGNAL_PYLON' },
       ],
-      terminals: [term02A, term02B],
+      terminals: [term02A, term02B, term02W],
       inscriptions: [
         { x: 23, y: 20, kind: 'GASLIGHT', text: 'CH-R [FADING] // RATIO 1.00:1.00 — NOTHING CHANGED' },
         { x: 16, y: 19, kind: 'CRITICAL', text: 'BULKHEAD 02-B // COUNTERWEIGHT SHAFT ACCESS' },
@@ -1670,9 +1690,10 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     };
 
     const buildHelixPortals = (layerId: string): MegaPortalSwap[] => {
+      const isDesc = layerId === '04-DESC';
       const portals: MegaPortalSwap[] = [
         {
-          id: 'penrose-spiral-wrap',
+          id: isDesc ? 'penrose-spiral-wrap-desc' : 'penrose-spiral-wrap',
           x0: 8.8,
           y0: 25.0,
           x1: 9.2,
@@ -1680,10 +1701,40 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
           targetLayerId: layerId,
           offsetX: 3.0,
           offsetY: 0,
-          offsetZ: -2.8,
+          offsetZ: isDesc ? 2.8 : -2.8,
           silent: true,
-          visualPlane: { axis: 'X', coord: 9, minSpan: 25, maxSpan: 28, dir: 1 },
+          visualPlane: {
+            axis: 'X',
+            coord: 9,
+            minSpan: 25,
+            maxSpan: 28,
+            dir: 1,
+            apertureMinZ: isDesc ? 0.0 : 2.8,
+            apertureMaxZ: isDesc ? 1.85 : 4.65,
+          },
           exitPlane: { axis: 'X', coord: 12, minSpan: 25, maxSpan: 28, dir: 1 },
+        },
+        {
+          id: isDesc ? 'penrose-spiral-wrap-desc-rev' : 'penrose-spiral-wrap-rev',
+          x0: 11.8,
+          y0: 25.0,
+          x1: 12.2,
+          y1: 28.0,
+          targetLayerId: layerId,
+          offsetX: -3.0,
+          offsetY: 0,
+          offsetZ: isDesc ? -2.8 : 2.8,
+          silent: true,
+          visualPlane: {
+            axis: 'X',
+            coord: 12,
+            minSpan: 25,
+            maxSpan: 28,
+            dir: -1,
+            apertureMinZ: isDesc ? 2.8 : 0.0,
+            apertureMaxZ: isDesc ? 4.65 : 1.85,
+          },
+          exitPlane: { axis: 'X', coord: 9, minSpan: 25, maxSpan: 28, dir: -1 },
         },
         {
           id: 'helix-tower-e-to-w',
@@ -1694,7 +1745,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
           targetLayerId: layerId,
           offsetX: -26.0,
           offsetY: 0,
-          offsetZ: 1.4,
+          offsetZ: isDesc ? -1.4 : 1.4,
           silent: true,
           visualPlane: { axis: 'X', coord: 29, minSpan: 15, maxSpan: 17, dir: 1, apertureMinZ: 1.40, apertureMaxZ: 3.05 },
           exitPlane: { axis: 'X', coord: 3, minSpan: 15, maxSpan: 17, dir: 1 },
@@ -1708,20 +1759,23 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
           targetLayerId: layerId,
           offsetX: 26.0,
           offsetY: 0,
-          offsetZ: -1.4,
+          offsetZ: isDesc ? 1.4 : -1.4,
           silent: true,
-          visualPlane: { axis: 'X', coord: 3, minSpan: 15, maxSpan: 17, dir: -1, apertureMinZ: 2.80, apertureMaxZ: 4.45 },
+          visualPlane: {
+            axis: 'X',
+            coord: 3,
+            minSpan: 15,
+            maxSpan: 17,
+            dir: -1,
+            apertureMinZ: isDesc ? 0.0 : 2.80,
+            apertureMaxZ: isDesc ? 1.65 : 4.45,
+          },
           exitPlane: { axis: 'X', coord: 29, minSpan: 15, maxSpan: 17, dir: -1 },
         },
       ];
 
       if (layerId === '04-DESC') {
-        // Inverted descent pass: forward spiral wrap now drops the player downward
-        portals[0] = {
-          ...portals[0],
-          id: 'penrose-spiral-wrap-desc',
-          offsetZ: 2.8,
-        };
+        // Handled inline above
       } else if (layerId === '04-OPEN') {
         portals.push({
           id: 'helix-apex-up',
@@ -1845,7 +1899,26 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       megaLayerId: '04-A',
       megaLayers: {
         '04-A': layer04A,
-        '04-DESC': { ...layer04A, id: '04-DESC', portalSwaps: buildHelixPortals('04-DESC') },
+        '04-DESC': (() => {
+          const invFh = layer04A.floorH.map((row) =>
+            row.map((h) => (h <= -5.5 ? h : Math.max(0, Math.round((2.8 - h) * 100) / 100)))
+          );
+          const invCh = layer04A.ceilH?.map((row, y) =>
+            row.map((c, x) => {
+              if (c >= 50) return c;
+              const oldFh = layer04A.floorH[y][x];
+              const newFh = invFh[y][x];
+              return Math.round((newFh + Math.max(1.55, c - oldFh)) * 100) / 100;
+            })
+          );
+          return {
+            ...layer04A,
+            id: '04-DESC',
+            floorH: invFh,
+            ceilH: invCh,
+            portalSwaps: buildHelixPortals('04-DESC'),
+          };
+        })(),
         '04-OPEN': { ...layer04A, id: '04-OPEN', portalSwaps: buildHelixPortals('04-OPEN') },
         '04-B': layer04B,
       },

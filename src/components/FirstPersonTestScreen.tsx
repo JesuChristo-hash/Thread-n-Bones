@@ -40,6 +40,9 @@ import {
   type FpsCameraState,
   type FpsRendererState,
   type FpsStalkerState,
+  FpsMegaEnemy,
+  FpsMegaProjectile,
+  FpsMegaWeaponState,
 } from '../utils/fpsRenderer';
 import {
   applyPortalX,
@@ -316,7 +319,7 @@ const MEGASTRUCTURE_CONFIG: BiomeVisualConfig = {
 const GV_SECTOR_COMMS: Record<number, string> = {
   0: 'GV // "You actually made it down here. Keep moving — the sump sensors are blind."',
   1: 'GV // "Trench struts are groaning. Follow the conduits, do not look up at the gantries."',
-  2: 'GV // "Link established! I am in your visor. Find the Calibration hardware and push deeper."',
+  2: 'GV // "[STATIC] ...calibration gallery... find the uplink terminal in the scaled core..."',
   3: 'GV // "Three manual relays are holding Bulkhead 03-B. Trip them all. Stay ahead of the Surveyor."',
   4: 'GV // "Archive thermal drift within tolerance. Proceed to the next bulkhead."',
   5: 'GV // "Heliopause transit complete. Signal integrity nominal. Continue descent."',
@@ -529,7 +532,7 @@ const PLAYER_RADIUS = 0.24;
 const WALK_SPEED = 2.95;
 const SPRINT_SPEED = 4.25;
 const KEY_TURN_SPEED = 2.35;
-const MAX_PITCH = 0.30;
+const MAX_PITCH = 0.75;
 
 type InteractTarget =
   | { kind: 'ENTITY'; id: string; title: string; subtitle: string; verb: string; featured?: boolean; entity: DungeonEntity }
@@ -659,6 +662,34 @@ export default function FirstPersonTestScreen({
   onMegaDepthChange,
 }: FirstPersonTestScreenProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  // Default into pointer-lock look mode on entry (with first-keydown fallback for browser gesture rules)
+  useEffect(() => {
+    let autoLockAttempted = false;
+    const tryLock = () => {
+      if (document.pointerLockElement) return;
+      const el = canvasRef.current;
+      if (!el?.requestPointerLock) return;
+      try {
+        const res = el.requestPointerLock() as unknown as Promise<void> | undefined;
+        if (res && typeof res.catch === 'function') res.catch(() => {});
+      } catch {}
+    };
+    const timer = window.setTimeout(() => {
+      autoLockAttempted = true;
+      tryLock();
+    }, 60);
+    const onFirstKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' || e.key === 'Tab') return;
+      if (!document.pointerLockElement) tryLock();
+      if (autoLockAttempted) window.removeEventListener('keydown', onFirstKey);
+    };
+    window.addEventListener('keydown', onFirstKey);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('keydown', onFirstKey);
+    };
+  }, []);
   const minimapCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const expandedMapCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const compassTrackRef = useRef<HTMLDivElement | null>(null);
@@ -923,7 +954,7 @@ export default function FirstPersonTestScreen({
   }, []);
 
   useEffect(() => {
-    if (layout.megastructure && megaStoryRef.current.gvUploaded) {
+    if (layout.megastructure) {
       const line = GV_SECTOR_COMMS[megaDepth];
       if (line) pushGvComm(line, 7200);
     }
@@ -1037,6 +1068,80 @@ export default function FirstPersonTestScreen({
   const dragLookRef = useRef({ active: false, lastX: 0, lastY: 0, totalDist: 0, wasLocked: false });
   const visitedRef = useRef<Set<string>>(new Set());
   const triggeredLoreRef = useRef<Set<string>>(new Set());
+  const megaEnemiesRef = useRef<FpsMegaEnemy[]>([]);
+  const megaProjectilesRef = useRef<FpsMegaProjectile[]>([]);
+  const megaWeaponRef = useRef<FpsMegaWeaponState>({
+    equipped: false,
+    fireFlash: 0,
+    recoil: 0,
+    charge: 4,
+    maxCharge: 4,
+  });
+  const megaCombatRef = useRef({
+    hp: 100,
+    maxHp: 100,
+    hurtFlash: 0,
+    hitmarker: 0,
+    fireCooldown: 0,
+    rechargeAcc: 0,
+    stalkerStunTimer: 0,
+    weaponGraceTimer: 0,
+    enemyTimers: {} as Record<string, number>,
+  });
+  const [megaHudCombat, setMegaHudCombat] = useState({ hp: 100, charge: 4, hurtFlash: 0, hitmarker: 0 });
+  const megaHudSyncRef = useRef(0);
+
+  const seedMegaEnemiesForLayout = useCallback((ly: DungeonLayout) => {
+    if (!ly.megastructure) {
+      megaEnemiesRef.current = [];
+      return;
+    }
+    const depth = ly.megaDepth ?? 0;
+    const list: FpsMegaEnemy[] = [];
+    if (depth === 2) {
+      list.push(
+        { id: 's02-spec-1', kind: 'SPECIMEN', x: 9.5, y: 12.5, hp: 3, maxHp: 3, state: 'IDLE', hurtFlash: 0, animPhase: 0 },
+        { id: 's02-cons-1', kind: 'CONSTRUCT', x: 22.5, y: 18.5, hp: 4, maxHp: 4, state: 'IDLE', hurtFlash: 0, animPhase: 1.4 }
+      );
+    } else if (depth === 3) {
+      list.push(
+        { id: 's03-spec-1', kind: 'SPECIMEN', x: 10.5, y: 10.5, hp: 3, maxHp: 3, state: 'IDLE', hurtFlash: 0, animPhase: 0.2 },
+        { id: 's03-spec-2', kind: 'SPECIMEN', x: 21.5, y: 21.5, hp: 3, maxHp: 3, state: 'IDLE', hurtFlash: 0, animPhase: 1.7 },
+        { id: 's03-cons-1', kind: 'CONSTRUCT', x: 21.5, y: 10.5, hp: 4, maxHp: 4, state: 'IDLE', hurtFlash: 0, animPhase: 0.9 },
+        { id: 's03-cons-2', kind: 'CONSTRUCT', x: 10.5, y: 21.5, hp: 4, maxHp: 4, state: 'IDLE', hurtFlash: 0, animPhase: 2.3 }
+      );
+    }
+    megaEnemiesRef.current = list;
+    megaProjectilesRef.current = [];
+    megaCombatRef.current.hp = 100;
+    megaCombatRef.current.hurtFlash = 0;
+    megaCombatRef.current.hitmarker = 0;
+    megaCombatRef.current.stalkerStunTimer = 0;
+    megaCombatRef.current.enemyTimers = {};
+    megaWeaponRef.current.charge = 4;
+    setMegaHudCombat({ hp: 100, charge: 4, hurtFlash: 0, hitmarker: 0 });
+  }, []);
+
+  const hasLineOfSight = useCallback((x0: number, y0: number, x1: number, y1: number, grid: number[][]) => {
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    const dist = Math.hypot(dx, dy);
+    if (dist < 0.2) return true;
+    const steps = Math.ceil(dist * 5);
+    const mw = grid[0]?.length || 32;
+    const mh = grid.length || 32;
+    for (let i = 1; i < steps; i++) {
+      const t = i / steps;
+      const gx = Math.floor(x0 + dx * t);
+      const gy = Math.floor(y0 + dy * t);
+      if (gx < 0 || gy < 0 || gx >= mw || gy >= mh) return false;
+      const tile = grid[gy]?.[gx] ?? 1;
+      if (tile === 1 || tile === 2 || tile === 6 || tile === 8 || tile === 9 || tile === 10) return false;
+    }
+    return true;
+  }, []);
+
+
   const stalkerRef = useRef<FpsStalkerState>({
     active: false,
     x: 16.5,
@@ -1214,6 +1319,7 @@ export default function FirstPersonTestScreen({
       lastAutomapLayer: '',
     };
     triggeredLoreRef.current = new Set();
+    seedMegaEnemiesForLayout(layout);
     if (layout.megastructure && stalkerEnabledRef.current) {
       const mw = initialGeo.grid[0].length;
       const mh = initialGeo.grid.length;
@@ -1585,6 +1691,16 @@ export default function FirstPersonTestScreen({
         } catch {}
         pushGvComm('GV // "Link established! I am in your visor. Bulkhead 02-B is yours — keep descending."', 7600);
         showWhisper('HUD UPLINK // "GV" MODULE MOUNTED', 3400, 'CRITICAL');
+      } else if (term.kind === 'WEAPON_CACHE' && !curStory.hasMegaWeapon) {
+        patch.hasMegaWeapon = true;
+        megaWeaponRef.current.equipped = true;
+        megaWeaponRef.current.charge = 4;
+        megaCombatRef.current.weaponGraceTimer = 4.5;
+        try {
+          ChiptuneAudio.playWeaponEquip?.();
+        } catch {}
+        pushGvComm('GV // "Good. An arc-lance. Clear any legacy maintenance interference in your path."', 6800);
+        showWhisper('ARC-LANCE MK-IV EQUIPPED // LMB OR [F] TO FIRE', 3600, 'CRITICAL');
       } else if (term.unlockLayerId && liveGeoRef.current.layerId !== term.unlockLayerId) {
         const nextGeo = buildLiveGeoForLayer(layoutRef.current, term.unlockLayerId);
         if (nextGeo) {
@@ -1608,6 +1724,35 @@ export default function FirstPersonTestScreen({
       triggerBulkheadOrExit(tgt.bulkhead);
     }
   }, [activateShrine, triggerBulkheadOrExit]);
+
+  const fireMegaWeapon = useCallback(() => {
+    if (!layoutRef.current.megastructure) return;
+    if (!megaStoryRef.current.hasMegaWeapon) return;
+    const c = megaCombatRef.current;
+    const w = megaWeaponRef.current;
+    if (c.fireCooldown > 0 || w.charge < 1) return;
+
+    w.charge = Math.max(0, w.charge - 1);
+    w.fireFlash = 1.0;
+    w.recoil = 1.0;
+    c.fireCooldown = 0.28;
+    try {
+      ChiptuneAudio.playArcLanceFire?.();
+    } catch {}
+
+    const cam = camRef.current;
+    const dirX = Math.cos(cam.angle);
+    const dirY = Math.sin(cam.angle);
+    megaProjectilesRef.current.push({
+      id: `p-${performance.now()}-${Math.random()}`,
+      owner: 'PLAYER',
+      x: cam.x + dirX * 0.45,
+      y: cam.y + dirY * 0.45,
+      vx: dirX * 16.5,
+      vy: dirY * 16.5,
+      life: 1.4,
+    });
+  }, [hasLineOfSight, showWhisper]);
 
   const reseedEntities = useCallback(() => {
     setEntities(buildEntitiesForLayout(layout, layout.act || act));
@@ -1768,6 +1913,20 @@ export default function FirstPersonTestScreen({
           showWhisper(`DEBUG [U] // STALKER TRACKING ${nextVal ? 'ON' : 'OFF'}`, 2000, 'CRITICAL');
           return;
         }
+        if (k === 'g') {
+          e.preventDefault();
+          const nextStory = writeMegaStoryState({ gvUploaded: false });
+          setMegaStory(nextStory);
+          setGvInstallAnim(false);
+          showWhisper('DEBUG [G] // GV UPLINK RESET', 2200, 'CRITICAL');
+          return;
+        }
+      }
+
+      if (k === 'f' && !e.repeat && layout.megastructure && megaStoryRef.current.hasMegaWeapon && !modalPausedRef.current) {
+        e.preventDefault();
+        fireMegaWeapon();
+        return;
       }
 
       if (k === 'e' || k === ' ' || k === 'enter') {
@@ -1834,7 +1993,7 @@ export default function FirstPersonTestScreen({
       if (document.pointerLockElement === canvasRef.current) {
         const cam = camRef.current;
         cam.angle += e.movementX * 0.0028;
-        cam.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, cam.pitch - e.movementY * 0.0014));
+        cam.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, cam.pitch - e.movementY * 0.0018));
       }
     };
     const onWindowPointerUp = () => {
@@ -1908,6 +2067,7 @@ export default function FirstPersonTestScreen({
               if (cell === 4) mctx.fillStyle = '#e2e8f0';
               else if (cell === 9) mctx.fillStyle = '#ef4444';
               else if (cell === 6) mctx.fillStyle = '#2dd4bf';
+              else if (cell === 10) mctx.fillStyle = '#38bdf8';
               else if (isSolidDungeonTile(cell)) mctx.fillStyle = '#334155';
               else if (fh && (fh[y]?.[x] ?? 0) <= -5.5) mctx.fillStyle = '#05070a';
               else mctx.fillStyle = '#131b24';
@@ -2337,11 +2497,13 @@ export default function FirstPersonTestScreen({
                 if (!hit.crossed) continue;
 
                 let effectiveTargetLayerId = p.targetLayerId;
+                let effectiveOffsetZ = p.offsetZ ?? 0;
                 if (p.id === 'penrose-spiral-wrap') {
                   helixPassCountRef.current += 1;
                   if (helixPassCountRef.current >= 3) {
                     helixPassCountRef.current = 0;
                     effectiveTargetLayerId = '04-DESC';
+                    effectiveOffsetZ = 0;
                     try {
                       ChiptuneAudio.playBulkheadClunk?.();
                       ChiptuneAudio.playStructuralShift?.(0, 0.55);
@@ -2353,6 +2515,7 @@ export default function FirstPersonTestScreen({
                   if (helixPassCountRef.current >= 2) {
                     helixPassCountRef.current = 0;
                     effectiveTargetLayerId = '04-OPEN';
+                    effectiveOffsetZ = 0;
                     try {
                       ChiptuneAudio.playBulkheadClunk?.();
                       ChiptuneAudio.playStructuralShift?.(0, 0.65);
@@ -2368,7 +2531,7 @@ export default function FirstPersonTestScreen({
                 if (!nextGeo) continue;
 
                 const dst = resolveExitPlane(p.visualPlane, p.exitPlane, p.offsetX ?? 0, p.offsetY ?? 0);
-                const tr = computePortalTransform(p.visualPlane, dst, p.offsetZ ?? 0);
+                const tr = computePortalTransform(p.visualPlane, dst, effectiveOffsetZ);
                 let nx = applyPortalX(tr, cam.x, cam.y);
                 let ny = applyPortalY(tr, cam.x, cam.y);
 
@@ -2391,7 +2554,7 @@ export default function FirstPersonTestScreen({
                   nx = wrapCoord(nx, nMw);
                   ny = wrapCoord(ny, nMh);
                 }
-                const nextEyeZ = (cam.eyeZ ?? 0.5) + (p.offsetZ ?? 0);
+                const nextEyeZ = (cam.eyeZ ?? 0.5) + effectiveOffsetZ;
                 if (isCircleBlockedOnGeo(nextGeo, nx, ny, nextEyeZ)) {
                   const midSpan = (dst.minSpan + dst.maxSpan) * 0.5;
                   const fbX = dst.axis === 'X' ? dst.coord + 0.28 * dst.dir : midSpan;
@@ -2883,7 +3046,17 @@ export default function FirstPersonTestScreen({
               const hiddenInactive: number[] = [];
               for (let zi = 0; zi < zones.length; zi++) {
                 if (!isZoneHiddenBehindPlayer(zones[zi])) continue;
-                if (activeGeo.shiftStates[zi]) hiddenActive.push(zi);
+                if (activeGeo.shiftStates[zi]) {
+                  if (
+                    activeGeo.layerId === '00-A' &&
+                    zones[zi].x === 18 &&
+                    zones[zi].y === 13 &&
+                    !isZoneHiddenBehindPlayer({ x: 11, y: 11, w: 5, h: 4, active: false, kind: 'WALL' })
+                  ) {
+                    continue;
+                  }
+                  hiddenActive.push(zi);
+                }
                 else if (zones[zi].kind === 'FLOOR_DROP' || !isSurveyorInsideZone(zones[zi])) {
                   hiddenInactive.push(zi);
                 }
@@ -2926,6 +3099,60 @@ export default function FirstPersonTestScreen({
                 applyShiftZone(zOn, true);
                 activeGeo.shiftStates[offIdx] = false;
                 activeGeo.shiftStates[onIdx] = true;
+
+                // Sector 00: when the x=18,y=13 SHIFT:WALL pillar disappears, materialize Observation Booth 00-B + portal
+                if (activeGeo.layerId === '00-A' && zOff.x === 18 && zOff.y === 13) {
+                  const stampBoothInto = (
+                    g: number[][],
+                    wh?: number[][],
+                    ch?: number[][],
+                    cth?: number[][],
+                    portals?: MegaPortalSwap[]
+                  ) => {
+                    for (let by = 11; by < 15; by++) {
+                      for (let bx = 11; bx < 16; bx++) {
+                        g[by][bx] = 1;
+                        if (wh) wh[by][bx] = 2.25;
+                      }
+                    }
+                    g[11][13] = 8;
+                    g[12][11] = 5;
+                    g[12][15] = 5;
+                    g[14][13] = 5;
+                    g[13][11] = 0;
+                    g[13][12] = 0;
+                    g[13][13] = 0;
+                    g[13][14] = 0;
+                    g[12][14] = 0;
+                    if (ch) {
+                      for (let bx = 11; bx < 15; bx++) ch[13][bx] = 1.55;
+                      ch[12][14] = 1.55;
+                    }
+                    if (cth) {
+                      for (let bx = 11; bx < 15; bx++) cth[13][bx] = 2.25;
+                      cth[12][14] = 2.25;
+                    }
+                    if (portals && !portals.some((p) => p.id === 'booth-in')) {
+                      portals.push({
+                        id: 'booth-in',
+                        x0: 12.8,
+                        y0: 13.0,
+                        x1: 13.2,
+                        y1: 14.0,
+                        targetLayerId: '00-B',
+                        silent: true,
+                        visualPlane: { axis: 'X', coord: 13, minSpan: 13, maxSpan: 14, dir: 1, apertureMinZ: 0.0, apertureMaxZ: 1.55 },
+                        exitPlane: { axis: 'X', coord: 13, minSpan: 13, maxSpan: 14, dir: 1 },
+                      });
+                    }
+                  };
+                  stampBoothInto(activeGeo.grid, activeGeo.wallH, activeGeo.ceilH, activeGeo.ceilTopH, activeGeo.portalSwaps);
+                  const variant00A = layout.megaLayers?.['00-A'];
+                  if (variant00A) {
+                    if (!variant00A.portalSwaps) variant00A.portalSwaps = [];
+                    stampBoothInto(variant00A.grid, variant00A.wallH, variant00A.ceilH, variant00A.ceilTopH, variant00A.portalSwaps);
+                  }
+                }
                 sim.shiftStates = activeGeo.shiftStates;
                 sim.shiftWalkAccum = 0;
                 sim.lastShiftTime = now;
@@ -2943,7 +3170,204 @@ export default function FirstPersonTestScreen({
         }
 
         // Restrained Diegetic Surveyor AI inside the Megastructure (PASSIVE vs CAT_AND_MOUSE)
-        if (layout.megastructure && stalkerEnabledRef.current && stalkerRef.current.active) {
+        if (layout.megastructure) {
+          const c = megaCombatRef.current;
+          const w = megaWeaponRef.current;
+          w.equipped = megaStoryRef.current.hasMegaWeapon;
+          w.fireFlash = Math.max(0, w.fireFlash - dt * 5.5);
+          w.recoil = Math.max(0, w.recoil - dt * 4.8);
+          c.fireCooldown = Math.max(0, c.fireCooldown - dt);
+          c.hurtFlash = Math.max(0, c.hurtFlash - dt * 2.4);
+          c.hitmarker = Math.max(0, c.hitmarker - dt * 4.2);
+          if (w.charge < w.maxCharge) {
+            c.rechargeAcc += dt;
+            if (c.rechargeAcc >= 1.15) {
+              c.rechargeAcc = 0;
+              w.charge = Math.min(w.maxCharge, w.charge + 1);
+            }
+          } else {
+            c.rechargeAcc = 0;
+          }
+
+          if (c.weaponGraceTimer > 0) {
+            c.weaponGraceTimer = Math.max(0, c.weaponGraceTimer - dt);
+          }
+
+          // Projectile simulation & collision
+          const curGrid = liveGeoRef.current.grid;
+          const curFloorH = liveGeoRef.current.floorH;
+          const mw = curGrid[0]?.length || 32;
+          const mh = curGrid.length || 32;
+          const nextProjs: FpsMegaProjectile[] = [];
+          for (const pr of megaProjectilesRef.current) {
+            pr.x += pr.vx * dt;
+            pr.y += pr.vy * dt;
+            pr.life -= dt;
+            if (pr.life <= 0) continue;
+            const gx = Math.floor(pr.x);
+            const gy = Math.floor(pr.y);
+            if (gx < 0 || gy < 0 || gx >= mw || gy >= mh) continue;
+            const tile = curGrid[gy]?.[gx] ?? 1;
+            if (tile !== 0 && tile !== 3) continue;
+
+            let hit = false;
+            if (pr.owner === 'PLAYER') {
+              // Check Surveyor stagger
+              if (stalkerEnabledRef.current && stalkerRef.current.active && stalkerRef.current.phase !== 'DORMANT') {
+                const st = stalkerRef.current;
+                if (Math.hypot(st.x - pr.x, st.y - pr.y) < 0.7) {
+                  c.stalkerStunTimer = 2.5;
+                  st.phase = 'FROZEN';
+                  st.alertMode = 'LENS';
+                  st.agitation = Math.min(1, st.agitation + 0.18);
+                  c.hitmarker = 1.0;
+                  try { ChiptuneAudio.playEnemyHit?.(false); } catch {}
+                  showWhisper('SURVEYOR OPTIC STAGGERED // BREAK LINE OF SIGHT', 1800, 'CRITICAL');
+                  hit = true;
+                }
+              }
+              if (!hit) {
+                for (const en of megaEnemiesRef.current) {
+                  if (en.state === 'DEAD') continue;
+                  if (Math.hypot(en.x - pr.x, en.y - pr.y) < 0.65) {
+                    en.hp = Math.max(0, en.hp - 1);
+                    en.hurtFlash = 1.0;
+                    c.hitmarker = 1.0;
+                    if (en.hp <= 0) {
+                      en.state = 'DEAD';
+                      try { ChiptuneAudio.playEnemyHit?.(true); } catch {}
+                      showWhisper(
+                        en.kind === 'CONSTRUCT' ? 'CONSTRUCT CHASSIS DISCHARGED' : 'SPECIMEN NEUTRALIZED',
+                        1400,
+                        'DEFAULT'
+                      );
+                    } else {
+                      en.state = 'ALERT';
+                      try { ChiptuneAudio.playEnemyHit?.(false); } catch {}
+                    }
+                    hit = true;
+                    break;
+                  }
+                }
+              }
+            } else {
+              // ENEMY shock orb vs player
+              if (Math.hypot(cam.x - pr.x, cam.y - pr.y) < 0.55) {
+                c.hp = Math.max(0, c.hp - 14);
+                c.hurtFlash = 0.9;
+                try { ChiptuneAudio.playPlayerHurt?.(); } catch {}
+                hit = true;
+              }
+            }
+            if (!hit) nextProjs.push(pr);
+          }
+          megaProjectilesRef.current = nextProjs;
+
+          // Enemy AI tick (dormant until player has Arc-Lance + 4.5s grace window)
+          const godhoodActive = megaStoryRef.current.megaEnding === 'GODHOOD';
+          const combatActive = !godhoodActive && megaStoryRef.current.hasMegaWeapon && c.weaponGraceTimer <= 0;
+          for (const en of megaEnemiesRef.current) {
+            en.animPhase += dt * (en.state === 'ALERT' ? 2.4 : 1.0);
+            en.hurtFlash = Math.max(0, en.hurtFlash - dt * 4.5);
+            if (en.state === 'DEAD' || !combatActive) continue;
+
+            const dx = cam.x - en.x;
+            const dy = cam.y - en.y;
+            const dist = Math.hypot(dx, dy);
+            const canSee = dist < 13.5 && hasLineOfSight(en.x, en.y, cam.x, cam.y, curGrid);
+            const timer = (c.enemyTimers[en.id] ?? 0) - dt;
+
+            if (canSee) {
+              if (en.state === 'IDLE') en.state = 'ALERT';
+              if (en.kind === 'SPECIMEN') {
+                if (dist > 1.25) {
+                  const spd = 2.05 * dt;
+                  const nx = en.x + (dx / dist) * spd;
+                  const ny = en.y + (dy / dist) * spd;
+                  const gx = Math.floor(nx);
+                  const gy = Math.floor(ny);
+                  const floorOk = !curFloorH || (curFloorH[gy]?.[gx] ?? 0) > -5.0;
+                  if (gx > 0 && gy > 0 && gx < mw - 1 && gy < mh - 1 && curGrid[gy][gx] === 0 && floorOk) {
+                    en.x = nx;
+                    en.y = ny;
+                  }
+                } else if (timer <= 0) {
+                  c.enemyTimers[en.id] = 1.25;
+                  c.hp = Math.max(0, c.hp - 18);
+                  c.hurtFlash = 1.0;
+                  try {
+                    ChiptuneAudio.playPlayerHurt?.();
+                  } catch {}
+                }
+              } else {
+                // CONSTRUCT: hovers (can cross voids), telegraphs, then fires dodgeable shock orb
+                if (dist > 5.5) {
+                  const spd = 1.25 * dt;
+                  const nx = en.x + (dx / dist) * spd;
+                  const ny = en.y + (dy / dist) * spd;
+                  const gx = Math.floor(nx);
+                  const gy = Math.floor(ny);
+                  if (gx > 0 && gy > 0 && gx < mw - 1 && gy < mh - 1 && curGrid[gy][gx] === 0) {
+                    en.x = nx;
+                    en.y = ny;
+                  }
+                }
+                if (en.state !== 'TELEGRAPH' && timer <= 0 && dist < 10.5) {
+                  en.state = 'TELEGRAPH';
+                  c.enemyTimers[en.id] = 0.75;
+                  try {
+                    ChiptuneAudio.playEnemyTelegraph?.();
+                  } catch {}
+                } else if (en.state === 'TELEGRAPH' && timer <= 0) {
+                  en.state = 'ALERT';
+                  c.enemyTimers[en.id] = 2.2;
+                  if (dist > 0.3) {
+                    megaProjectilesRef.current.push({
+                      id: `e-${performance.now()}-${Math.random()}`,
+                      owner: 'ENEMY',
+                      x: en.x + (dx / dist) * 0.45,
+                      y: en.y + (dy / dist) * 0.45,
+                      vx: (dx / dist) * 7.5,
+                      vy: (dy / dist) * 7.5,
+                      life: 2.2,
+                    });
+                  }
+                }
+              }
+            } else if (en.state === 'TELEGRAPH') {
+              en.state = 'ALERT';
+            }
+            if (timer > 0) c.enemyTimers[en.id] = timer;
+          }
+
+          // Emergency sector reboot at 0% Suit Integrity
+          if (c.hp <= 0) {
+            c.hp = 100;
+            c.hurtFlash = 1.0;
+            cam.x = layout.start.x + 0.5;
+            cam.y = layout.start.y + 0.5;
+            showWhisper('SUIT INTEGRITY CRITICAL // SECTOR REBOOT', 2800, 'CRITICAL');
+            seedMegaEnemiesForLayout(layout);
+          }
+
+          // Throttled HUD sync (~15Hz)
+          megaHudSyncRef.current += dt;
+          if (megaHudSyncRef.current >= 0.065) {
+            megaHudSyncRef.current = 0;
+            setMegaHudCombat({
+              hp: Math.round(c.hp),
+              charge: w.charge,
+              hurtFlash: c.hurtFlash,
+              hitmarker: c.hitmarker,
+            });
+          }
+
+          if (c.stalkerStunTimer > 0) {
+            c.stalkerStunTimer = Math.max(0, c.stalkerStunTimer - dt);
+          }
+        }
+
+        if (layout.megastructure && stalkerEnabledRef.current && stalkerRef.current.active && megaCombatRef.current.stalkerStunTimer <= 0) {
           const st = stalkerRef.current;
           const aux = stalkerAuxRef.current;
           const mapW = activeGeo.grid[0].length;
@@ -3641,6 +4065,9 @@ export default function FirstPersonTestScreen({
             spriteCache: spriteCacheRef.current,
             liteMode,
             stalker: layout.megastructure && stalkerEnabledRef.current ? stalkerRef.current : null,
+            megaEnemies: layout.megastructure ? megaEnemiesRef.current : [],
+            megaProjectiles: layout.megastructure ? megaProjectilesRef.current : [],
+            megaWeapon: layout.megastructure ? { ...megaWeaponRef.current, equipped: megaStoryRef.current.hasMegaWeapon } : null,
             debugOverlay: layout.megastructure && megaDebugEnabledRef.current ? megaDebugFlagsRef.current : undefined,
           });
         }
@@ -3812,8 +4239,12 @@ export default function FirstPersonTestScreen({
     const { wasLocked, totalDist } = dragLookRef.current;
     dragLookRef.current.active = false;
     // If already pointer-locked and user clicked cleanly without dragging, interact with crosshair target!
-    if (wasLocked && totalDist < 6 && interactTargetRef.current && !modalPausedRef.current) {
-      interactWithCurrentTarget();
+    if (wasLocked && totalDist < 6 && !modalPausedRef.current) {
+      if (interactTargetRef.current) {
+        interactWithCurrentTarget();
+      } else if (layout.megastructure && megaStoryRef.current.hasMegaWeapon) {
+        fireMegaWeapon();
+      }
     }
   };
 
@@ -3966,6 +4397,55 @@ export default function FirstPersonTestScreen({
         className="absolute bottom-3 left-3 z-[60] pointer-events-none m-0 px-2 py-1 bg-black/75 border border-[#4ade80]/60 text-[10px] leading-[1.25] font-mono text-[#86efac] empty:hidden"
       />
 
+      {/* Megastructure Combat Vignette & Hitmarker */}
+      {isMega && megaHudCombat.hurtFlash > 0.02 && (
+        <div
+          className="absolute inset-0 z-30 pointer-events-none"
+          style={{
+            boxShadow: `inset 0 0 120px rgba(220, 38, 38, ${Math.min(0.85, megaHudCombat.hurtFlash * 0.75)})`,
+          }}
+        />
+      )}
+      {isMega && megaStory.hasMegaWeapon && (
+        <div className="absolute left-4 bottom-4 z-20 pointer-events-none font-mono bg-[#0a0e13]/90 border border-[#334155] border-l-2 border-l-[#38bdf8] px-3 py-2 min-w-[190px]">
+          <div className="flex items-center justify-between text-[10px] tracking-[0.14em] text-[#94a3b8] mb-1">
+            <span>SUIT INTEGRITY</span>
+            <span className={megaHudCombat.hp <= 30 ? 'text-[#ef4444] font-bold' : 'text-[#e2e8f0]'}>
+              {megaHudCombat.hp}%
+            </span>
+          </div>
+          <div className="w-full h-1.5 bg-[#1e293b] mb-2">
+            <div
+              className="h-full transition-all duration-100"
+              style={{
+                width: `${megaHudCombat.hp}%`,
+                backgroundColor: megaHudCombat.hp <= 30 ? '#ef4444' : '#cbd5e1',
+              }}
+            />
+          </div>
+          <div className="flex items-center justify-between text-[10px] tracking-[0.14em] text-[#94a3b8]">
+            <span>ARC-LANCE</span>
+            <div className="flex gap-1">
+              {[0, 1, 2, 3].map((i) => (
+                <span
+                  key={i}
+                  className={
+                    i < megaHudCombat.charge
+                      ? 'inline-block w-3 h-1.5 bg-[#38bdf8]'
+                      : 'inline-block w-3 h-1.5 bg-[#1e293b]'
+                  }
+                />
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+      {isMega && megaHudCombat.hitmarker > 0.05 && (
+        <div className="absolute inset-0 z-30 pointer-events-none flex items-center justify-center">
+          <div className="w-5 h-5 border-2 border-[#38bdf8] rotate-45 opacity-90" />
+        </div>
+      )}
+
       {/* Top-Left: Facility Telemetry Plaque vs Diegetic Location Plaque */}
       {isMega ? (
         <div
@@ -4025,6 +4505,15 @@ export default function FirstPersonTestScreen({
                 }
               >
                 [N] DEPTHS
+              </span>
+              <span
+                className={
+                  megaStory.gvUploaded
+                    ? 'px-1.5 py-0.5 bg-[#052e16]/95 border border-[#4ade80] text-[#86efac]'
+                    : 'px-1.5 py-0.5 bg-[#0a0e13]/85 border border-[#334155] text-[#64748b]'
+                }
+              >
+                [G] RESET GV
               </span>
             </div>
           )}
@@ -4284,32 +4773,63 @@ export default function FirstPersonTestScreen({
       )}
 
       {/* GV VISOR MODULE */}
+      {isMega && <style>{`
+            @keyframes gvBarIdle {
+              0%, 100% { transform: scaleY(0.35); opacity: 0.65; }
+              50% { transform: scaleY(0.95); opacity: 1; }
+            }
+            @keyframes gvBarTx {
+              0%, 100% { transform: scaleY(0.25); }
+              35% { transform: scaleY(1.0); }
+              70% { transform: scaleY(0.55); }
+            }
+            @keyframes gvGlitch {
+              0%, 92%, 100% { transform: translate(-50%, -50%) skewX(0deg); text-shadow: 0 0 8px rgba(74,222,128,0.55); }
+              94% { transform: translate(calc(-50% + 2px), -50%) skewX(-4deg); text-shadow: -2px 0 rgba(52,211,153,0.9), 2px 0 rgba(248,113,113,0.75); }
+              96% { transform: translate(calc(-50% - 2px), -50%) skewX(3deg); text-shadow: 2px 0 rgba(52,211,153,0.9), -2px 0 rgba(56,189,248,0.75); }
+              98% { transform: translate(-50%, calc(-50% + 1px)) skewX(0deg); text-shadow: 0 0 12px rgba(74,222,128,0.85); }
+            }
+          `}</style>}
       {isMega && megaStory.gvUploaded && (
-        <div className="pointer-events-none fixed top-[196px] right-4 z-30 flex items-center gap-2.5 px-2.5 py-1.5 bg-[#05110c]/92 border border-[#34d399]/65 font-mono shadow-[0_0_16px_rgba(16,185,129,0.28)]">
-          <div className="flex items-end gap-[2px] h-4 w-6">
-            {[0.45, 0.85, 0.6, 1.0, 0.5].map((h, i) => (
-              <div
-                key={i}
-                className={gvCommLine ? 'w-[3px] bg-[#34d399] animate-pulse' : 'w-[3px] bg-[#1f6b4f]'}
-                style={{ height: Math.round((gvCommLine ? h : h * 0.45) * 16) + "px" }}
-              />
-            ))}
-          </div>
-          <div className="leading-tight">
-            <div className="text-[9px] font-bold tracking-[0.22em] text-[#6ee7b7]">GV // UPLINK</div>
-            <div className="text-[8px] tracking-[0.14em] text-[#34d399]/80">
-              {gvCommLine ? 'TX ACTIVE' : 'CARRIER IDLE'}
+        <>
+          <div className="pointer-events-none fixed top-[196px] right-4 z-30 flex items-center gap-2.5 px-2.5 py-1.5 bg-[#05110c]/92 border border-[#34d399]/65 font-mono shadow-[0_0_16px_rgba(16,185,129,0.28)]">
+            <div className="flex items-end gap-[2px] h-4 w-6">
+              {[0.55, 0.9, 0.7, 1.0, 0.6].map((h, i) => (
+                <div
+                  key={i}
+                  className={gvCommLine ? 'w-[3px] bg-[#34d399] origin-bottom' : 'w-[3px] bg-[#2a8562] origin-bottom'}
+                  style={{
+                    height: Math.round(h * 16) + 'px',
+                    animation: gvCommLine
+                      ? `gvBarTx ${0.38 + i * 0.09}s ease-in-out ${i * 0.07}s infinite`
+                      : `gvBarIdle ${1.35 + i * 0.22}s ease-in-out ${i * 0.18}s infinite`,
+                  }}
+                />
+              ))}
+            </div>
+            <div className="leading-tight">
+              <div className="text-[9px] font-bold tracking-[0.22em] text-[#6ee7b7]">GV // UPLINK</div>
+              <div className="text-[8px] tracking-[0.14em] text-[#34d399]/80">
+                {gvCommLine ? 'TX ACTIVE' : 'CARRIER IDLE'}
+              </div>
             </div>
           </div>
-        </div>
+        </>
       )}
 
-      {isMega && megaStory.gvUploaded && gvCommLine && (
+      {isMega && gvCommLine && (
         <div
-          className="pointer-events-none absolute top-14 left-1/2 -translate-x-1/2 z-30 max-w-xl px-3.5 py-1.5 bg-[#07110d]/90 border border-[#4ade80]/50 text-[#86efac] text-[11px] tracking-wide font-mono shadow-lg"
-          style={{ textShadow: '0 0 8px rgba(74, 222, 128, 0.45)' }}
+          className="pointer-events-none fixed top-[32%] left-1/2 z-40 max-w-xl px-5 py-2.5 bg-[#05120d]/92 border-y-2 border-x border-[#34d399]/80 text-[#a7f3d0] text-[12px] tracking-[0.08em] font-mono text-center shadow-[0_0_28px_rgba(16,185,129,0.35)] overflow-hidden"
+          style={{ animation: 'gvGlitch 2.4s steps(2, end) infinite' }}
         >
-          {gvCommLine}
+          <div
+            className="pointer-events-none absolute inset-0 opacity-25"
+            style={{
+              backgroundImage:
+                'repeating-linear-gradient(to bottom, rgba(0,0,0,0) 0px, rgba(0,0,0,0) 2px, rgba(0,0,0,0.9) 3px)',
+            }}
+          />
+          <div className="relative z-10">{gvCommLine}</div>
         </div>
       )}
       {whisperText && (

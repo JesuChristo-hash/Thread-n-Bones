@@ -112,6 +112,7 @@ interface BiomeTextureSet {
   bulkheadB?: ProceduralTexture;
   obsWindow?: ProceduralTexture;
   terminal?: ProceduralTexture;
+  weaponLocker?: ProceduralTexture;
   relic?: ProceduralTexture;
   stencil?: ProceduralTexture;
   soffit?: ProceduralTexture;
@@ -217,6 +218,9 @@ interface FramePassContext {
   spriteCache: Map<string, HTMLImageElement>;
   cam: FpsCameraState;
   stalker: FpsStalkerState | null;
+  megaEnemies: FpsMegaEnemy[];
+  megaProjectiles: FpsMegaProjectile[];
+  megaWeapon: FpsMegaWeaponState | null;
   debugOverlay?: {
     showBoundaries: boolean;
     highlightStalker: boolean;
@@ -2248,6 +2252,48 @@ function buildMegastructureTextures(style: MegaStyle = 'SUMP'): BiomeTextureSet 
     }
   }
 
+  // 3B. WEAPON LOCKER (tile === 10): cyan-lit recessed industrial tooling cabinet with hazard stripes
+  const weaponLocker = cloneWallABase();
+  for (let y = 18; y <= 116; y++) {
+    for (let x = 20; x <= 107; x++) {
+      const inFrame = x <= 26 || x >= 101 || y <= 24 || y >= 110;
+      const isHazard = (y >= 20 && y <= 24) || (y >= 110 && y <= 114);
+      let r = 24;
+      let g = 34;
+      let b = 46;
+      let em = 0;
+      if (isHazard) {
+        const stripe = ((x + y) >> 3) & 1;
+        r = stripe ? 215 : 22;
+        g = stripe ? 160 : 24;
+        b = stripe ? 28 : 28;
+        em = stripe ? 45 : 0;
+      } else if (inFrame) {
+        r = 58; g = 72; b = 88;
+      } else {
+        // Interior recessed bay with cyan backlight
+        r = 16; g = 42; b = 58; em = 35;
+        // Glowing cyan vertical light strips
+        if (x <= 30 || x >= 97) {
+          r = 56; g = 189; b = 248; em = 210;
+        }
+        // Arc-Lance silhouette mounted diagonally in center
+        const dx = x - 64;
+        const dy = y - 66;
+        if (Math.abs(dx - dy * 0.45) < 7 && y >= 40 && y <= 92) {
+          r = 148; g = 163; b = 184; em = 30;
+          if (y >= 42 && y <= 56) {
+            r = 201; g = 118; b = 61; em = 40; // copper coil
+          }
+          if (y >= 38 && y <= 43) {
+            r = 224; g = 242; b = 254; em = 230; // prong tip glow
+          }
+        }
+      }
+      setTexPx(weaponLocker, x, y, r, g, b, em, 0);
+    }
+  }
+
   // 4. RELIC (tile === 7): oversized rusted structural steel card-frame relief bolted into concrete bay
   const relic = cloneWallABase();
   for (let y = 10; y <= 117; y++) {
@@ -2371,6 +2417,7 @@ function buildMegastructureTextures(style: MegaStyle = 'SUMP'): BiomeTextureSet 
     bulkheadB,
     obsWindow,
     terminal,
+    weaponLocker,
     relic,
     stencil,
     soffit,
@@ -2432,6 +2479,16 @@ interface MegaPixelSpriteBank {
   bulkheadB: HTMLCanvasElement[];
   workLampOn: HTMLCanvasElement;
   workLampDim: HTMLCanvasElement;
+  arcLanceIdle: HTMLCanvasElement;
+  arcLanceFire: HTMLCanvasElement;
+  specimenIdleRaw: MegaRawSprite;
+  specimenAlertRaw: MegaRawSprite;
+  specimenDeadRaw: MegaRawSprite;
+  constructIdleRaw: MegaRawSprite;
+  constructAlertRaw: MegaRawSprite;
+  constructDeadRaw: MegaRawSprite;
+  arcBoltRaw: MegaRawSprite;
+  enemyPulseRaw: MegaRawSprite;
   cardMonument: HTMLCanvasElement[];
   obsBooth: HTMLCanvasElement[];
   stalkerIdle: HTMLCanvasElement[];
@@ -3364,6 +3421,177 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
     bulkheadB,
     workLampOn: buildLamp(true),
     workLampDim: buildLamp(false),
+    ...(() => {
+      const buildArcLance = (firing: boolean): HTMLCanvasElement => {
+        const c = document.createElement('canvas');
+        c.width = 88;
+        c.height = 96;
+        const g = c.getContext('2d')!;
+        g.imageSmoothingEnabled = false;
+        g.fillStyle = '#1b2028';
+        g.fillRect(46, 62, 26, 34);
+        g.fillStyle = '#29323d';
+        g.fillRect(48, 64, 18, 30);
+        g.fillStyle = '#14181f';
+        g.fillRect(42, 54, 24, 14);
+        g.fillStyle = '#333d4a';
+        g.fillRect(28, 34, 34, 28);
+        g.fillStyle = '#4b5869';
+        g.fillRect(30, 36, 28, 8);
+        g.fillStyle = '#1e252e';
+        g.fillRect(32, 46, 24, 12);
+        g.fillStyle = '#8c4b27';
+        g.fillRect(14, 20, 22, 16);
+        g.fillStyle = '#c9763d';
+        g.fillRect(16, 22, 4, 12);
+        g.fillRect(23, 22, 4, 12);
+        g.fillRect(30, 22, 4, 12);
+        g.fillStyle = '#64748b';
+        g.fillRect(6, 14, 12, 5);
+        g.fillRect(6, 27, 12, 5);
+        g.fillStyle = '#cbd5e1';
+        g.fillRect(4, 15, 6, 2);
+        g.fillRect(4, 28, 6, 2);
+        g.fillStyle = firing ? '#fef08a' : '#38bdf8';
+        g.fillRect(35, 39, 4, 3);
+        g.fillRect(41, 39, 4, 3);
+        g.fillRect(47, 39, 4, 3);
+        if (firing) {
+          g.fillStyle = 'rgba(56, 189, 248, 0.55)';
+          g.fillRect(0, 6, 24, 32);
+          g.fillStyle = '#e0f2fe';
+          g.fillRect(2, 16, 14, 12);
+          g.fillStyle = '#ffffff';
+          g.fillRect(4, 19, 8, 6);
+        } else {
+          g.fillStyle = '#38bdf8';
+          g.fillRect(8, 21, 4, 4);
+          g.fillStyle = '#e0f2fe';
+          g.fillRect(9, 22, 2, 2);
+        }
+        return c;
+      };
+
+      const makeRaw = (w: number, h: number, drawFn: (g: CanvasRenderingContext2D) => void): MegaRawSprite => {
+        const c = document.createElement('canvas');
+        c.width = w;
+        c.height = h;
+        const g = c.getContext('2d')!;
+        g.imageSmoothingEnabled = false;
+        drawFn(g);
+        const d = g.getImageData(0, 0, w, h).data;
+        const n = w * h;
+        const r = new Uint8Array(n);
+        const gr = new Uint8Array(n);
+        const b = new Uint8Array(n);
+        const a = new Uint8Array(n);
+        const em = new Uint8Array(n);
+        for (let i = 0; i < n; i++) {
+          const rv = d[i * 4];
+          const gv = d[i * 4 + 1];
+          const bv = d[i * 4 + 2];
+          const av = d[i * 4 + 3];
+          r[i] = rv;
+          gr[i] = gv;
+          b[i] = bv;
+          a[i] = av > 127 ? 255 : 0;
+          // Bright optic/lens colors glow through Megastructure fog
+          if (av > 127 && ((rv > 210 && gv < 100) || (rv > 220 && gv > 140) || (bv > 210 && gv > 160))) {
+            em[i] = 1;
+          }
+        }
+        return { w, h, r, g: gr, b, a, em };
+      };
+
+      const drawSpecimen = (g: CanvasRenderingContext2D, mode: 'IDLE' | 'ALERT' | 'DEAD') => {
+        if (mode === 'DEAD') {
+          g.fillStyle = '#2b2626';
+          g.fillRect(4, 52, 24, 10);
+          g.fillStyle = '#4a3d3d';
+          g.fillRect(8, 54, 16, 6);
+          g.fillStyle = '#7f1d1d';
+          g.fillRect(12, 56, 8, 4);
+          return;
+        }
+        g.fillStyle = '#2c292b';
+        g.fillRect(10, 40, 4, 22);
+        g.fillRect(18, 40, 4, 22);
+        g.fillStyle = '#473f3d';
+        g.fillRect(9, 18, 14, 22);
+        g.fillStyle = '#6b5e59';
+        g.fillRect(11, 21, 10, 3);
+        g.fillRect(11, 26, 10, 3);
+        g.fillRect(11, 31, 10, 3);
+        g.fillStyle = '#334155';
+        g.fillRect(10, 4, 12, 13);
+        g.fillStyle = '#94a3b8';
+        g.fillRect(8, 8, 16, 2);
+        g.fillStyle = mode === 'ALERT' ? '#ef4444' : '#f59e0b';
+        g.fillRect(12, 9, 8, 3);
+        g.fillStyle = '#3b3432';
+        if (mode === 'ALERT') {
+          g.fillRect(3, 14, 6, 18);
+          g.fillRect(23, 14, 6, 18);
+        } else {
+          g.fillRect(5, 20, 4, 24);
+          g.fillRect(23, 20, 4, 24);
+        }
+      };
+
+      const drawConstruct = (g: CanvasRenderingContext2D, mode: 'IDLE' | 'ALERT' | 'DEAD') => {
+        if (mode === 'DEAD') {
+          g.fillStyle = '#1e293b';
+          g.fillRect(6, 38, 20, 8);
+          g.fillStyle = '#78350f';
+          g.fillRect(10, 40, 12, 4);
+          return;
+        }
+        g.fillStyle = '#334155';
+        g.fillRect(8, 8, 16, 22);
+        g.fillStyle = '#92400e';
+        g.fillRect(6, 12, 20, 14);
+        g.fillStyle = '#b45309';
+        g.fillRect(10, 10, 12, 18);
+        g.fillStyle = '#0f172a';
+        g.fillRect(12, 14, 8, 8);
+        g.fillStyle = mode === 'ALERT' ? '#ef4444' : '#38bdf8';
+        g.fillRect(14, 16, 4, 4);
+        g.fillStyle = '#475569';
+        g.fillRect(10, 30, 3, 10);
+        g.fillRect(19, 30, 3, 10);
+        if (mode === 'ALERT') {
+          g.fillStyle = '#fde047';
+          g.fillRect(15, 17, 2, 2);
+        }
+      };
+
+      return {
+        arcLanceIdle: buildArcLance(false),
+        arcLanceFire: buildArcLance(true),
+        specimenIdleRaw: makeRaw(32, 64, (g) => drawSpecimen(g, 'IDLE')),
+        specimenAlertRaw: makeRaw(32, 64, (g) => drawSpecimen(g, 'ALERT')),
+        specimenDeadRaw: makeRaw(32, 64, (g) => drawSpecimen(g, 'DEAD')),
+        constructIdleRaw: makeRaw(32, 48, (g) => drawConstruct(g, 'IDLE')),
+        constructAlertRaw: makeRaw(32, 48, (g) => drawConstruct(g, 'ALERT')),
+        constructDeadRaw: makeRaw(32, 48, (g) => drawConstruct(g, 'DEAD')),
+        arcBoltRaw: makeRaw(16, 16, (g) => {
+          g.fillStyle = '#0284c7';
+          g.fillRect(3, 3, 10, 10);
+          g.fillStyle = '#38bdf8';
+          g.fillRect(4, 4, 8, 8);
+          g.fillStyle = '#e0f2fe';
+          g.fillRect(6, 6, 4, 4);
+        }),
+        enemyPulseRaw: makeRaw(16, 16, (g) => {
+          g.fillStyle = '#b91c1c';
+          g.fillRect(3, 3, 10, 10);
+          g.fillStyle = '#f59e0b';
+          g.fillRect(4, 4, 8, 8);
+          g.fillStyle = '#fef08a';
+          g.fillRect(6, 6, 4, 4);
+        }),
+      };
+    })(),
     cardMonument,
     obsBooth,
     stalkerIdle,
@@ -3678,6 +3906,36 @@ function buildStaticWallLights(layout: DungeonLayout, theme: FpsBiomeTheme): Dyn
 // ============================================================================
 // MAIN SOFTWARE + 2D COMPOSITE FRAME RENDERER
 // ============================================================================
+export interface FpsMegaEnemy {
+  id: string;
+  kind: 'SPECIMEN' | 'CONSTRUCT';
+  x: number;
+  y: number;
+  hp: number;
+  maxHp: number;
+  state: 'IDLE' | 'ALERT' | 'TELEGRAPH' | 'DEAD';
+  hurtFlash: number;
+  animPhase: number;
+}
+
+export interface FpsMegaProjectile {
+  id: string;
+  owner: 'PLAYER' | 'ENEMY';
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;
+}
+
+export interface FpsMegaWeaponState {
+  equipped: boolean;
+  fireFlash: number;
+  recoil: number;
+  charge: number;
+  maxCharge: number;
+}
+
 export interface FpsStalkerState {
   active: boolean;
   x: number;
@@ -3706,6 +3964,9 @@ export interface RenderDungeonFrameParams {
   spriteCache: Map<string, HTMLImageElement>;
   liteMode?: boolean;
   stalker?: FpsStalkerState | null;
+  megaEnemies?: FpsMegaEnemy[];
+  megaProjectiles?: FpsMegaProjectile[];
+  megaWeapon?: FpsMegaWeaponState | null;
   debugOverlay?: {
     showBoundaries: boolean;
     highlightStalker: boolean;
@@ -3735,6 +3996,9 @@ export function renderDungeonFrame({
   spriteCache,
   liteMode = false,
   stalker = null,
+  megaEnemies = [],
+  megaProjectiles = [],
+  megaWeapon = null,
   debugOverlay,
 }: RenderDungeonFrameParams): void {
   const targetW = liteMode ? 320 : 640;
@@ -3783,7 +4047,7 @@ export function renderDungeonFrame({
   if (!Number.isFinite(cam.angle)) {
     cam.angle = dirAngle;
   }
-  const pitch = Math.max(-0.36, Math.min(0.36, Number.isFinite(cam.pitch) ? cam.pitch : 0));
+  const pitch = Math.max(-0.75, Math.min(0.75, Number.isFinite(cam.pitch) ? cam.pitch : 0));
 
   cam.stepBob *= Math.pow(0.0004, dt);
   if (cam.stepBob < 0.004) cam.stepBob = 0;
@@ -3849,7 +4113,7 @@ export function renderDungeonFrame({
   const mapW = grid[0].length;
 
   // Compile & cache per-layer static lights + rigid portal transforms
-  const layoutKey = `${layout.id}|${theme.id}|${layout.bulkheads?.length || 0}`;
+  const layoutKey = `${layout.id}|${theme.id}|${layout.bulkheads?.length || 0}|${layout.portalSwaps?.length || 0}`;
   const activeBaseKey = layout.megaLayerId || '__base';
 
   if (state.cachedLayoutKey !== layoutKey) {
@@ -3997,6 +4261,9 @@ export function renderDungeonFrame({
     spriteCache,
     cam,
     stalker,
+    megaEnemies,
+    megaProjectiles,
+    megaWeapon,
     debugOverlay,
     liteMode,
     t,
@@ -4144,11 +4411,16 @@ function renderSkyBackdrop(fc: FramePassContext): void {
                 ? 983
                 : 991;
 
+    const spireTop = new Int16Array(BUF_W);
+    const winMask = new Uint8Array(BUF_W);
+    const gantryRib = new Uint8Array(BUF_W);
+
     for (let x = 0; x < BUF_W; x++) {
       let az = (camAngle + (x * invBufW - 0.5) * 1.35) % twoPi;
       if (az < 0) az += twoPi;
       const u = az / twoPi;
 
+      // Primary mid-far megastructure blocks
       const farSec = Math.floor(u * 48);
       const farH = hash2d(farSec, 17, styleSeed);
       const farBlock =
@@ -4158,6 +4430,20 @@ function renderSkyBackdrop(fc: FramePassContext): void {
             ? 0.24 + farH * 0.52
             : 0.08 + farH * 0.18;
       farTop[x] = Math.max(0, Math.floor(horizonRow - farBlock * BUF_H * 0.62));
+
+      // Deeper, taller monolithic spires behind primary blocks
+      const spireSec = Math.floor(u * 28);
+      const spireH = hash2d(spireSec, 53, styleSeed);
+      const spireFrac = spireH > 0.52 ? 0.42 + spireH * 0.48 : 0.12 + spireH * 0.16;
+      spireTop[x] = Math.max(0, Math.floor(horizonRow - spireFrac * BUF_H * 0.85));
+
+      // Sparse distant lit window slits on primary monolith faces
+      const winSub = (u * 48) - farSec;
+      winMask[x] = farH > 0.46 && winSub > 0.18 && winSub < 0.82 && ((Math.floor(winSub * 12) & 1) === 0) ? 1 : 0;
+
+      // High overhead superstructure gantry ribs (visible when looking up)
+      const ribPhase = (u * 18) % 1;
+      gantryRib[x] = ribPhase < 0.08 ? 1 : 0;
 
       const pierPhase = (u * pierFreq) % 1;
       midPier[x] = pierPhase < pierW ? (pierPhase < 0.03 || pierPhase > pierW - 0.03 ? 2 : 1) : 0;
@@ -4176,6 +4462,7 @@ function renderSkyBackdrop(fc: FramePassContext): void {
     const b1Bot = Math.floor(horizonRow - BUF_H * (mStyle === 'TRENCH' ? 0.39 : mStyle === 'GALLERY' ? 0.37 : 0.36));
     const b2Top = Math.floor(horizonRow - BUF_H * (mStyle === 'TRENCH' ? 0.26 : 0.22));
     const b2Bot = Math.floor(horizonRow - BUF_H * (mStyle === 'TRENCH' ? 0.20 : 0.185));
+    const upperGantryY = Math.floor(horizonRow - BUF_H * 0.74);
     const beaconRow = b1Bot - 1;
     const beaconPulse = 0.55 + 0.45 * Math.sin(t * 1.6);
 
@@ -4189,6 +4476,8 @@ function renderSkyBackdrop(fc: FramePassContext): void {
       const inB1 = y >= b1Top && y <= b1Bot;
       const inB1Hole = y > b1Top + 3 && y < b1Bot - 3;
       const inB2 = y >= b2Top && y <= b2Bot;
+      const inUpperGantry = y < upperGantryY;
+      const isWinRow = ((horizonRow - y) % 9) === 2;
       const isBeaconY = y === beaconRow;
       const rowOff = y * BUF_W;
       const bayerRow = (y & 3) * 4;
@@ -4198,16 +4487,42 @@ function renderSkyBackdrop(fc: FramePassContext): void {
         let g = baseG;
         let b = baseB;
 
+        // Deep background monolith spires
+        if (y >= spireTop[x]) {
+          const s2 = 0.84 + mistFade * 0.12;
+          r *= s2;
+          g *= s2;
+          b *= s2;
+        }
+        // Overhead superstructure ribs when pitching upward
+        if (inUpperGantry && gantryRib[x]) {
+          r *= 0.62;
+          g *= 0.65;
+          b *= 0.70;
+        }
+        // Primary far megastructure blocks
         if (y >= farTop[x]) {
-          const s = 0.76 + mistFade * 0.18;
+          const s = 0.70 + mistFade * 0.20;
           r *= s;
           g *= s;
           b *= s;
+          if (isWinRow && winMask[x] && y > farTop[x] + 4) {
+            const wGlow = (1 - mistFade * 0.75) * 0.55;
+            if (mStyle === 'GALLERY') {
+              r += 42 * wGlow;
+              g += 54 * wGlow;
+              b += 68 * wGlow;
+            } else {
+              r += 58 * wGlow;
+              g += 46 * wGlow;
+              b += 30 * wGlow;
+            }
+          }
         }
         if (inB2) {
-          r *= 0.68;
-          g *= 0.69;
-          b *= 0.71;
+          r *= 0.64;
+          g *= 0.66;
+          b *= 0.69;
         }
         if (cableCol[x]) {
           const ck = 0.44 + mistFade * 0.42;
@@ -4217,7 +4532,7 @@ function renderSkyBackdrop(fc: FramePassContext): void {
         }
         const mp = midPier[x];
         if (mp > 0) {
-          const ps = mp === 2 ? 0.50 : 0.60;
+          const ps = mp === 2 ? 0.46 : 0.58;
           const k = ps + mistFade * (1 - ps) * 0.58;
           r *= k;
           g *= k;
@@ -4798,6 +5113,7 @@ function drawHeightmapWallSpan(
   else if (cell === 7) featTex = texSet.relic || null;
   else if (cell === 8) featTex = texSet.stencil || null;
   else if (cell === 9) featTex = texSet.bulkheadB || null;
+  else if (cell === 10) featTex = texSet.weaponLocker || null;
 
   const sideShade = side === 1 ? 0.78 : 1.0;
   const cornerAo =
@@ -5863,6 +6179,8 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
     layout,
     theme,
     stalker,
+    megaEnemies,
+    megaProjectiles,
     BUF_W,
     BUF_H,
     mapW,
@@ -5897,7 +6215,9 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
   const invDetBuf = 1.0 / (planeX * dirY - dirX * planeY);
   const activeBaseLayerId = layout.megaLayerId || '__base';
   interface BufPropItem {
-    kind: 'MEGA_CHAIN' | 'CONDUIT_STACK' | 'SIGNAL_PYLON' | 'STALKER';
+    kind: 'MEGA_CHAIN' | 'CONDUIT_STACK' | 'SIGNAL_PYLON' | 'STALKER' | 'MEGA_ENEMY' | 'MEGA_PROJ';
+    megaEnemy?: FpsMegaEnemy;
+    megaProj?: FpsMegaProjectile;
     wx: number;
     wy: number;
     rx: number;
@@ -5943,6 +6263,74 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
       lights: activeLights,
       portalSlot: null,
     });
+  }
+
+  for (const en of megaEnemies) {
+    const rx = wrapRel(en.x - camX, mapW, theme.wrapAround);
+    const ry = wrapRel(en.y - camY, mapH, theme.wrapAround);
+    const ty = invDetBuf * (-planeY * rx + planeX * ry);
+    if (ty > 0.25 && ty < 48.0) {
+      const tx = invDetBuf * (dirY * rx - dirX * ry);
+      if (Math.abs(tx) <= ty * 1.15 + 1.5) {
+        const egx = Math.floor(en.x);
+        const egy = Math.floor(en.y);
+        const fh = getCellFloorH(floorHGrid, egx, egy, mapW, mapH);
+        const ch = getCellCeilH(ceilHGrid, egx, egy, mapW, mapH);
+        const cth = getCellCeilTop(ceilTopGrid, egx, egy, mapW, mapH);
+        bufProps.push({
+          kind: 'MEGA_ENEMY',
+          megaEnemy: en,
+          wx: camX + rx,
+          wy: camY + ry,
+          rx,
+          ry,
+          tx,
+          ty,
+          floorZ: fh < -5.5 ? 0 : fh,
+          ceilZ: ch,
+          underCeil: ch < 50 && cth >= 50,
+          vEyeZ: eyeZ,
+          vLanX: lanX,
+          vLanY: lanY,
+          lights: activeLights,
+          portalSlot: null,
+        });
+      }
+    }
+  }
+
+  for (const pr of megaProjectiles) {
+    const rx = wrapRel(pr.x - camX, mapW, theme.wrapAround);
+    const ry = wrapRel(pr.y - camY, mapH, theme.wrapAround);
+    const ty = invDetBuf * (-planeY * rx + planeX * ry);
+    if (ty > 0.18 && ty < 48.0) {
+      const tx = invDetBuf * (dirY * rx - dirX * ry);
+      if (Math.abs(tx) <= ty * 1.15 + 1.2) {
+        const pgx = Math.floor(pr.x);
+        const pgy = Math.floor(pr.y);
+        const fh = getCellFloorH(floorHGrid, pgx, pgy, mapW, mapH);
+        const ch = getCellCeilH(ceilHGrid, pgx, pgy, mapW, mapH);
+        const cth = getCellCeilTop(ceilTopGrid, pgx, pgy, mapW, mapH);
+        bufProps.push({
+          kind: 'MEGA_PROJ',
+          megaProj: pr,
+          wx: camX + rx,
+          wy: camY + ry,
+          rx,
+          ry,
+          tx,
+          ty,
+          floorZ: fh < -5.5 ? 0 : fh,
+          ceilZ: ch,
+          underCeil: ch < 50 && cth >= 50,
+          vEyeZ: eyeZ,
+          vLanX: lanX,
+          vLanY: lanY,
+          lights: activeLights,
+          portalSlot: null,
+        });
+      }
+    }
   }
 
   if (stalker && stalker.active && stalker.phase !== 'DORMANT') {
@@ -6255,6 +6643,67 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
         horizFog,
         flatMix,
         true,
+        bp.vEyeZ,
+        bp.portalSlot
+      );
+    } else if (bp.kind === 'MEGA_ENEMY' && bp.megaEnemy) {
+      const en = bp.megaEnemy;
+      const isConstruct = en.kind === 'CONSTRUCT';
+      const spr =
+        en.state === 'DEAD'
+          ? isConstruct
+            ? megaSprites.constructDeadRaw
+            : megaSprites.specimenDeadRaw
+          : en.state === 'TELEGRAPH' || en.state === 'ALERT'
+            ? isConstruct
+              ? megaSprites.constructAlertRaw
+              : megaSprites.specimenAlertRaw
+            : isConstruct
+              ? megaSprites.constructIdleRaw
+              : megaSprites.specimenIdleRaw;
+      const hoverZ =
+        en.state === 'DEAD'
+          ? 0
+          : isConstruct
+            ? 0.55 + Math.sin(en.animPhase * 2.4) * 0.14
+            : Math.abs(Math.sin(en.animPhase * 3.1)) * 0.04;
+      const flashBoost = en.hurtFlash > 0 ? 1 + en.hurtFlash * 1.8 : 1;
+      drawWorldPropSprite(
+        fc,
+        spr,
+        screenXF,
+        bp.floorZ + hoverZ,
+        isConstruct ? 1.05 : 1.12,
+        isConstruct ? 1.65 : 2.25,
+        projScale,
+        dist,
+        lr * flashBoost,
+        lg * (en.hurtFlash > 0 ? 0.55 : 1),
+        lb * (en.hurtFlash > 0 ? 0.55 : 1),
+        horizFog,
+        flatMix,
+        en.state !== 'DEAD',
+        bp.vEyeZ,
+        bp.portalSlot
+      );
+    } else if (bp.kind === 'MEGA_PROJ' && bp.megaProj) {
+      const pr = bp.megaProj;
+      const spr = pr.owner === 'PLAYER' ? megaSprites.arcBoltRaw : megaSprites.enemyPulseRaw;
+      drawWorldPropSprite(
+        fc,
+        spr,
+        screenXF,
+        bp.floorZ + 1.15,
+        0.42,
+        0.42,
+        projScale,
+        dist,
+        1.6,
+        1.6,
+        1.6,
+        horizFog,
+        0,
+        false,
         bp.vEyeZ,
         bp.portalSlot
       );
@@ -7999,16 +8448,22 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
   // ==========================================================================
   if (theme.megastructure) {
     const bank = getMegaPixelSprites();
+    const mw = fc.megaWeapon;
+    const hasLance = Boolean(mw?.equipped);
     const ledOn = Math.sin(t * 2.2) > -0.6;
-    const spr = ledOn ? bank.workLampOn : bank.workLampDim;
-    const pxScale = 3; // Crisp 3x integer pixel scale for detailed 88x96 forearm+glove+worklamp
+    const spr = hasLance
+      ? (mw!.fireFlash > 0.15 ? bank.arcLanceFire : bank.arcLanceIdle)
+      : (ledOn ? bank.workLampOn : bank.workLampDim);
+    const pxScale = 3;
     const sw = spr.width * pxScale;
     const sh = spr.height * pxScale;
-    const recoilY = (cam.landingRecoil ?? 0) * 22;
+    const recoilKick = hasLance ? (mw!.recoil ?? 0) * 34 : 0;
+    const recoilY = (cam.landingRecoil ?? 0) * 22 + recoilKick;
     const rawX =
       (cam.isTouch ? 928 : 1072) +
       state.lanternLagX * 0.85 +
-      Math.sin(state.swayPhase * 0.85) * 4.2;
+      Math.sin(state.swayPhase * 0.85) * 4.2 +
+      (hasLance ? recoilKick * 0.35 : 0);
     const rawY =
       746 +
       state.lanternLagY * 0.85 +
@@ -8018,6 +8473,16 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
     const snapY = Math.round((rawY - sh) / pxScale) * pxScale;
 
     ctx.save();
+    if (hasLance && mw!.fireFlash > 0.05) {
+      const fx = snapX + 26;
+      const fy = snapY + 62;
+      const grad = ctx.createRadialGradient(fx, fy, 4, fx, fy, 110 * mw!.fireFlash);
+      grad.addColorStop(0, 'rgba(224, 242, 254, 0.85)');
+      grad.addColorStop(0.4, 'rgba(56, 189, 248, 0.35)');
+      grad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(fx - 120, fy - 120, 240, 240);
+    }
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(spr, snapX, snapY, sw, sh);
     ctx.restore();
