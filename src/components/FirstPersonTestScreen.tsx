@@ -816,7 +816,7 @@ export default function FirstPersonTestScreen({
   }, [megaDebugEnabled, combatRangeActive]);
 
   useEffect(() => {
-    if (!megaDebugEnabled) {
+    if (!megaDebugEnabled && !combatRangeActive) {
       if ((window as any).__megaDebugHarness) {
         delete (window as any).__megaDebugHarness;
       }
@@ -919,13 +919,18 @@ export default function FirstPersonTestScreen({
         combatRangeActionsRef.current.fire();
         return true;
       },
+      interact: () => {
+        if (!megaDebugEnabledRef.current) return false;
+        combatRangeActionsRef.current.interact();
+        return true;
+      },
       /** Test-only: force stalker state (e.g. mid-chase / blackout) to verify OFF toggling leaves no stuck state. */
       forceStalker: (patch: Partial<FpsStalkerState>) => {
         if (!megaDebugEnabledRef.current) return false;
         Object.assign(stalkerRef.current, patch);
         return true;
       },
-      teleport: (x: number, y: number, angle: number, layerId?: string, eyeZ?: number) => {
+      teleport: (x: number, y: number, angle: number, layerId?: string, eyeZ?: number, pitch?: number) => {
         if (!megaDebugEnabledRef.current) return false;
         if (layerId && layerId !== liveGeoRef.current.layerId) {
           let nextGeo = layerCacheRef.current.get(layerId);
@@ -939,7 +944,7 @@ export default function FirstPersonTestScreen({
         camRef.current.x = x;
         camRef.current.y = y;
         camRef.current.angle = angle;
-        camRef.current.pitch = 0;
+        camRef.current.pitch = pitch ?? 0;
         const fh = liveGeoRef.current.floorH;
         const groundZ = fh ? (fh[Math.floor(y)]?.[Math.floor(x)] ?? 0) : 0;
         camRef.current.eyeZ = eyeZ !== undefined ? eyeZ : groundZ + 0.5;
@@ -958,7 +963,7 @@ export default function FirstPersonTestScreen({
         delete (window as any).__megaDebugHarness;
       }
     };
-  }, [megaDebugEnabled, layout.id]);
+  }, [megaDebugEnabled, combatRangeActive, layout.id]);
 
   useEffect(() => {
     if (!stalkerEnabled || !layout.megastructure) {
@@ -1169,8 +1174,9 @@ export default function FirstPersonTestScreen({
     enter: (armed?: boolean) => void;
     respawn: () => void;
     fire: () => void;
+    interact: () => void;
     resetStory: (scope?: 'RELAYS' | 'WEAPON' | 'FULL') => void;
-  }>({ enter: () => {}, respawn: () => {}, fire: () => {}, resetStory: () => {} });
+  }>({ enter: () => {}, respawn: () => {}, fire: () => {}, interact: () => {}, resetStory: () => {} });
   const megaEnemiesRef = useRef<FpsMegaEnemy[]>([]);
   const megaProjectilesRef = useRef<FpsMegaProjectile[]>([]);
   const megaWeaponRef = useRef<FpsMegaWeaponState>({
@@ -1891,20 +1897,35 @@ export default function FirstPersonTestScreen({
         showWhisper('HUD UPLINK // "GV" MODULE MOUNTED', 3400, 'CRITICAL');
       } else if (term.id === 'term-range-respawn') {
         seedMegaEnemiesForLayout(layoutRef.current);
-        megaCombatRef.current.weaponGraceTimer = 2.5;
+        megaCombatRef.current.weaponGraceTimer = rangeArmedRef.current ? 2.5 : 0;
+        try {
+          ChiptuneAudio.playTerminalBeep?.('open');
+        } catch {}
         showWhisper('RANGE TARGETS RESPAWNED // SUIT 100%', 2000, 'CRITICAL');
+        return;
       } else if (term.id === 'term-range-lance') {
-        rangeArmedRef.current = true;
-        setRangeArmed(true);
-        megaWeaponRef.current.equipped = true;
+        const nextArmed = !rangeArmedRef.current;
+        rangeArmedRef.current = nextArmed;
+        setRangeArmed(nextArmed);
+        megaWeaponRef.current.equipped = nextArmed;
         megaWeaponRef.current.charge = 8;
         megaWeaponRef.current.overheated = false;
         megaWeaponRef.current.overheatTimer = 0;
-        megaCombatRef.current.weaponGraceTimer = 4.5;
-        try {
-          ChiptuneAudio.playWeaponEquip?.();
-        } catch {}
-        showWhisper('TEST ARC-LANCE EQUIPPED // 4.5s GRACE WINDOW', 2800, 'CRITICAL');
+        if (nextArmed) {
+          megaCombatRef.current.weaponGraceTimer = 4.5;
+          try {
+            ChiptuneAudio.playWeaponEquip?.();
+          } catch {}
+          showWhisper('TEST ARC-LANCE EQUIPPED // 4.5s GRACE WINDOW', 2800, 'CRITICAL');
+        } else {
+          megaCombatRef.current.weaponGraceTimer = 0;
+          megaProjectilesRef.current = [];
+          try {
+            ChiptuneAudio.playBulkheadClunk?.();
+          } catch {}
+          showWhisper('TEST ARC-LANCE STOWED // WORK-LAMP ACTIVE', 2400, 'CRITICAL');
+        }
+        return;
       } else if (term.kind === 'WEAPON_CACHE' && !curStory.hasMegaWeapon) {
         patch.hasMegaWeapon = true;
         megaWeaponRef.current.equipped = true;
@@ -1939,7 +1960,7 @@ export default function FirstPersonTestScreen({
     } else if (tgt.kind === 'EXIT') {
       triggerBulkheadOrExit(tgt.bulkhead);
     }
-  }, [activateShrine, triggerBulkheadOrExit]);
+  }, [activateShrine, seedMegaEnemiesForLayout, showWhisper, triggerBulkheadOrExit]);
 
   const fireMegaWeapon = useCallback(() => {
     if (!layoutRef.current.megastructure) return;
@@ -2053,9 +2074,10 @@ export default function FirstPersonTestScreen({
       enter: enterCombatTestRange,
       respawn: () => seedMegaEnemiesForLayout(layoutRef.current),
       fire: fireMegaWeapon,
+      interact: interactWithCurrentTarget,
       resetStory: resetMegaStoryAction,
     };
-  }, [enterCombatTestRange, seedMegaEnemiesForLayout, fireMegaWeapon, resetMegaStoryAction]);
+  }, [enterCombatTestRange, seedMegaEnemiesForLayout, fireMegaWeapon, interactWithCurrentTarget, resetMegaStoryAction]);
 
   const reseedEntities = useCallback(() => {
     setEntities(buildEntitiesForLayout(layout, layout.act || act));
@@ -3216,22 +3238,27 @@ export default function FirstPersonTestScreen({
           const targetEyeZ = groundH + 0.5;
           const curEyeZ = cam.eyeZ ?? 0.5;
 
+          const sampleSolidDeck = (sx: number, sy: number) => {
+            const gxS = ((Math.floor(sx) % mw) + mw) % mw;
+            const gyS = ((Math.floor(sy) % mh) + mh) % mh;
+            const tileS = activeGeo.grid[gyS]?.[gxS] ?? 1;
+            const fhS = activeGeo.floorH?.[gyS]?.[gxS] ?? -12;
+            return (tileS === 0 || tileS === 3) && fhS > -5.5;
+          };
+
           if (groundH > -5.5 && Math.abs(curEyeZ - targetEyeZ) < 0.25) {
-            // Only record safe deck respawn when a +/-0.40 margin around the player is also solid ground
-            // so fall-arrest never drops the player back onto a 1cm razor lip over the pit
-            const margin = 0.40;
-            const sampleOk = (sx: number, sy: number) => {
-              const gxS = ((Math.floor(sx) % mw) + mw) % mw;
-              const gyS = ((Math.floor(sy) % mh) + mh) % mh;
-              const tileS = activeGeo.grid[gyS]?.[gxS] ?? 1;
-              const fhS = activeGeo.floorH?.[gyS]?.[gxS] ?? -12;
-              return (tileS === 0 || tileS === 3) && fhS > -5.5;
-            };
+            // Only record safe deck respawn when an 8-point +/-0.42 margin around the player is solid ground
+            // so fall-arrest never drops the player back onto a corner or razor lip over the pit
+            const margin = 0.42;
             if (
-              sampleOk(cam.x - margin, cam.y) &&
-              sampleOk(cam.x + margin, cam.y) &&
-              sampleOk(cam.x, cam.y - margin) &&
-              sampleOk(cam.x, cam.y + margin)
+              sampleSolidDeck(cam.x - margin, cam.y) &&
+              sampleSolidDeck(cam.x + margin, cam.y) &&
+              sampleSolidDeck(cam.x, cam.y - margin) &&
+              sampleSolidDeck(cam.x, cam.y + margin) &&
+              sampleSolidDeck(cam.x - margin, cam.y - margin) &&
+              sampleSolidDeck(cam.x + margin, cam.y - margin) &&
+              sampleSolidDeck(cam.x - margin, cam.y + margin) &&
+              sampleSolidDeck(cam.x + margin, cam.y + margin)
             ) {
               sim.lastSafeX = cam.x;
               sim.lastSafeY = cam.y;
@@ -3286,12 +3313,14 @@ export default function FirstPersonTestScreen({
           }
 
           if ((cam.eyeZ ?? 0.5) < -2.8) {
-            // Verify lastSafe is still solid deck; otherwise fall back to sector start bay
-            const lsGx = ((Math.floor(sim.lastSafeX) % mw) + mw) % mw;
-            const lsGy = ((Math.floor(sim.lastSafeY) % mh) + mh) % mh;
-            const lsFloor = activeGeo.floorH?.[lsGy]?.[lsGx] ?? -12;
-            const lsTile = activeGeo.grid[lsGy]?.[lsGx] ?? 1;
-            const safeValid = lsFloor > -5.5 && (lsTile === 0 || lsTile === 3);
+            // Verify lastSafe is still solid deck with a +/-0.35 margin; otherwise fall back to sector start bay
+            const rMargin = 0.35;
+            const safeValid =
+              sampleSolidDeck(sim.lastSafeX, sim.lastSafeY) &&
+              sampleSolidDeck(sim.lastSafeX - rMargin, sim.lastSafeY) &&
+              sampleSolidDeck(sim.lastSafeX + rMargin, sim.lastSafeY) &&
+              sampleSolidDeck(sim.lastSafeX, sim.lastSafeY - rMargin) &&
+              sampleSolidDeck(sim.lastSafeX, sim.lastSafeY + rMargin);
 
             const rstX = safeValid ? sim.lastSafeX : layout.start.x + 0.5;
             const rstY = safeValid ? sim.lastSafeY : layout.start.y + 0.5;
@@ -3788,10 +3817,19 @@ export default function FirstPersonTestScreen({
           if (c.hp <= 0) {
             c.hp = 100;
             c.hurtFlash = 1.0;
+            const rstGroundH = activeGeo.floorH ? (activeGeo.floorH[layout.start.y]?.[layout.start.x] ?? 0) : 0;
             cam.x = layout.start.x + 0.5;
             cam.y = layout.start.y + 0.5;
+            cam.eyeZ = rstGroundH + 0.5;
+            sim.velX = 0;
+            sim.velY = 0;
+            sim.velZ = 0;
+            sim.lastSafeX = cam.x;
+            sim.lastSafeY = cam.y;
+            sim.lastSafeZ = cam.eyeZ;
             showWhisper('SUIT INTEGRITY CRITICAL // SECTOR REBOOT', 2800, 'CRITICAL');
             seedMegaEnemiesForLayout(layout);
+            c.weaponGraceTimer = 2.5;
           }
 
           // Throttled HUD sync (~15Hz)
@@ -4251,25 +4289,35 @@ export default function FirstPersonTestScreen({
                   id: term.id,
                   title: term.label,
                   subtitle:
-                    term.kind === 'GV_UPLOAD'
-                      ? megaStoryRef.current.gvUploaded
-                        ? 'VISOR UPLINK // GV ONLINE'
-                        : 'CRITICAL UPLINK // INSTALL GV'
-                      : term.kind === 'RELAY_LOCK' && term.relayId
-                        ? megaStoryRef.current.relaysUnlocked[term.relayId]
-                          ? 'MANUAL RELAY // OVERRIDDEN'
-                          : 'MANUAL RELAY // CALIBRATION REQUIRED'
-                        : 'WALL CONSOLE // CRT',
+                    term.id === 'term-range-lance'
+                      ? 'WEAPON LOCKER // TEST ISSUE'
+                      : term.id === 'term-range-respawn'
+                        ? 'RANGE CONSOLE // TARGET CONTROLLER'
+                        : term.kind === 'GV_UPLOAD'
+                          ? megaStoryRef.current.gvUploaded
+                            ? 'VISOR UPLINK // GV ONLINE'
+                            : 'CRITICAL UPLINK // INSTALL GV'
+                          : term.kind === 'RELAY_LOCK' && term.relayId
+                            ? megaStoryRef.current.relaysUnlocked[term.relayId]
+                              ? 'MANUAL RELAY // OVERRIDDEN'
+                              : 'MANUAL RELAY // CALIBRATION REQUIRED'
+                            : 'WALL CONSOLE // CRT',
                   verb:
-                    term.kind === 'GV_UPLOAD'
-                      ? megaStoryRef.current.gvUploaded
-                        ? 'INSPECT UPLINK'
-                        : 'MOUNT GV MODULE'
-                      : term.kind === 'RELAY_LOCK' && term.relayId
-                        ? megaStoryRef.current.relaysUnlocked[term.relayId]
-                          ? 'INSPECT RELAY'
-                          : 'CALIBRATE BREAKER'
-                        : 'ACCESS LOG',
+                    term.id === 'term-range-lance'
+                      ? rangeArmedRef.current
+                        ? 'STOW ARC-LANCE'
+                        : 'EQUIP ARC-LANCE'
+                      : term.id === 'term-range-respawn'
+                        ? 'RESET TARGETS'
+                        : term.kind === 'GV_UPLOAD'
+                          ? megaStoryRef.current.gvUploaded
+                            ? 'INSPECT UPLINK'
+                            : 'MOUNT GV MODULE'
+                          : term.kind === 'RELAY_LOCK' && term.relayId
+                            ? megaStoryRef.current.relaysUnlocked[term.relayId]
+                              ? 'INSPECT RELAY'
+                              : 'CALIBRATE BREAKER'
+                            : 'ACCESS LOG',
                   terminal: term,
                 };
               }
@@ -4450,7 +4498,7 @@ export default function FirstPersonTestScreen({
           }
         }
 
-        const promptKey = bestTarget ? `${bestTarget.kind}:${bestTarget.id}` : '';
+        const promptKey = bestTarget ? `${bestTarget.kind}:${bestTarget.id}:${bestTarget.verb}` : '';
         if (promptKey !== sim.lastPromptKey) {
           sim.lastPromptKey = promptKey;
           interactTargetRef.current = bestTarget;
@@ -4940,7 +4988,7 @@ export default function FirstPersonTestScreen({
               </div>
             )}
           </div>
-          {megaDebugEnabled && (
+          {(megaDebugEnabled || combatRangeActive) && (
             <div className="mt-1.5 flex items-center gap-1.5 font-mono text-[9px] font-bold uppercase tracking-[0.14em]">
               <span
                 className={
