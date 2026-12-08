@@ -3856,14 +3856,6 @@ export function renderDungeonFrame({
     state.cachedLayoutKey = layoutKey;
     state.cachedLayerMap.clear();
     const baseLights = buildStaticWallLights(layout, theme);
-    if (layout.id === 'post-boss-zealot') {
-      const origLen = baseLights.length;
-      for (let li = 0; li < origLen; li++) {
-        const lt = baseLights[li];
-        if (lt.x >= 4 && lt.x <= 16) pushUniqueLight(baseLights, { ...lt, x: lt.x + 16 });
-        if (lt.x >= 8 && lt.x <= 20) pushUniqueLight(baseLights, { ...lt, x: lt.x - 16 });
-      }
-    }
     state.staticLights = baseLights;
     state.cachedLayerMap.set('__base', {
       layerId: '__base',
@@ -6515,6 +6507,11 @@ function renderFlatWallDda(fc: FramePassContext): void {
     hitRayDirY: dirY,
   };
 
+  // Per-frame cache of the light list selected around a portal's virtual camera
+  let pRefX = NaN;
+  let pRefY = NaN;
+  let pLights: DynamicLight[] = activeLights;
+
   for (let i = 0; i < BUF_W; i++) {
     const cameraX = (2 * i) * invBufW - 1;
     let curCamX = camX;
@@ -6801,8 +6798,22 @@ function renderFlatWallDda(fc: FramePassContext): void {
             : 1.0;
       const layerDim = hIdx === 0 ? 1.0 : Math.max(0.45, 0.86 - hIdx * 0.14);
 
-      const lanDx = worldHitX - lanX;
-      const lanDy = worldHitY - lanY;
+      // Hits seen through a portal live in the destination frame, so they need that frame's lantern and lights.
+      // Without this the lantern sits ~16 units away and wall light cuts off at the portal plane.
+      const viaPortal = hit.hitCamX !== camX || hit.hitCamY !== camY;
+      let hitLights = activeLights;
+      let hitNumLights = numLights;
+      if (viaPortal) {
+        if (hit.hitCamX !== pRefX || hit.hitCamY !== pRefY) {
+          pRefX = hit.hitCamX;
+          pRefY = hit.hitCamY;
+          pLights = getLayerLightsForFrameModule(fc, fc.activeBaseKey, pRefX, pRefY);
+        }
+        hitLights = pLights;
+        hitNumLights = pLights.length;
+      }
+      const lanDx = worldHitX - (viaPortal ? hit.hitCamX : lanX);
+      const lanDy = worldHitY - (viaPortal ? hit.hitCamY : lanY);
       const lanD2 = lanDx * lanDx + lanDy * lanDy;
       const lanAtt = lanStrength / (1 + lanD2 * 0.17);
 
@@ -6810,8 +6821,8 @@ function renderFlatWallDda(fc: FramePassContext): void {
       let lg = (baseAmbient + lanAtt * lanG) * sideShade * cornerAo * layerDim;
       let lb = (baseAmbient + lanAtt * lanB) * sideShade * cornerAo * layerDim;
 
-      for (let l = 0; l < numLights; l++) {
-        const lt = activeLights[l];
+      for (let l = 0; l < hitNumLights; l++) {
+        const lt = hitLights[l];
         const dx = worldHitX - lt.x;
         const dy = worldHitY - lt.y;
         const d2 = dx * dx + dy * dy;
