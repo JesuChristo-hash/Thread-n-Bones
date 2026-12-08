@@ -9058,6 +9058,39 @@ function renderFlatWallDda(fc: FramePassContext): void {
   }
 }
 
+// Procedural vector props (altars, exits, lantern) are drawn into this layer at the wall buffer's resolution and
+// then scaled up with nearest-neighbour, so their edges share the same chunky pixels as the walls and floor.
+const PIXEL_LAYERS = new WeakMap<object, { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D }>();
+
+function beginPixelLayer(state: FpsRendererState, W: number, H: number): CanvasRenderingContext2D | null {
+  if (typeof document === 'undefined') return null;
+  const bw = state.offCanvas.width;
+  const bh = state.offCanvas.height;
+  let layer = PIXEL_LAYERS.get(state);
+  if (!layer || layer.canvas.width !== bw || layer.canvas.height !== bh) {
+    const canvas = document.createElement('canvas');
+    canvas.width = bw;
+    canvas.height = bh;
+    const lctx = canvas.getContext('2d');
+    if (!lctx) return null;
+    layer = { canvas, ctx: lctx };
+    PIXEL_LAYERS.set(state, layer);
+  }
+  const lctx = layer.ctx;
+  lctx.setTransform(1, 0, 0, 1, 0, 0);
+  lctx.clearRect(0, 0, bw, bh);
+  lctx.setTransform(bw / W, 0, 0, bh / H, 0, 0);
+  lctx.imageSmoothingEnabled = false;
+  return lctx;
+}
+
+function endPixelLayer(target: CanvasRenderingContext2D, state: FpsRendererState, W: number, H: number): void {
+  const layer = PIXEL_LAYERS.get(state);
+  if (!layer) return;
+  target.imageSmoothingEnabled = false;
+  target.drawImage(layer.canvas, 0, 0, layer.canvas.width, layer.canvas.height, 0, 0, W, H);
+}
+
 function renderWorldBillboards(fc: FramePassContext): void {
   const {
     ctx,
@@ -9394,6 +9427,14 @@ function renderWorldBillboards(fc: FramePassContext): void {
     if (spanStart !== -1) spans.push([spanStart, endRay]);
     if (spans.length === 0) continue;
 
+    // Altars and standard exits are vector-drawn: render them at wall-buffer resolution so they read as pixel art
+    const mainCtx = ctx;
+    const pixelLayerCtx =
+      item.kind === 'SHRINE' || (item.kind === 'EXIT' && !theme.megastructure)
+        ? beginPixelLayer(state, W, H)
+        : null;
+    {
+    const ctx = pixelLayerCtx ?? mainCtx;
     ctx.save();
     ctx.beginPath();
     if (theme.megastructure) {
@@ -9947,6 +9988,8 @@ function renderWorldBillboards(fc: FramePassContext): void {
     }
 
     ctx.restore();
+    }
+    if (pixelLayerCtx) endPixelLayer(mainCtx, state, W, H);
   }
 
   // ==========================================================================
@@ -10477,6 +10520,10 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
     const baseY = 674 + state.lanternLagY + Math.abs(Math.cos(state.swayPhase * 0.85)) * 5.5;
     const swingAngle = state.lanternLagX * 0.0045 + Math.sin(state.swayPhase * 0.85) * 0.025;
 
+    const mainCtx = ctx;
+    const lanternLayerCtx = beginPixelLayer(state, W, H);
+    {
+    const ctx = lanternLayerCtx ?? mainCtx;
     ctx.save();
     ctx.translate(baseX, baseY);
     ctx.rotate(swingAngle);
@@ -10566,6 +10613,8 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
     ctx.strokeRect(-25, 8, 50, 16);
 
     ctx.restore();
+    }
+    if (lanternLayerCtx) endPixelLayer(mainCtx, state, W, H);
   }
 
   // ==========================================================================
