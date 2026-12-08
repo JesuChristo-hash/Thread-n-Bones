@@ -340,11 +340,11 @@ const TEX_MASK = 127;
 const FOV_SCALE = 0.74;
 
 // Wall u-coordinate. wallX is the world-space fraction along the wall face, which runs
-// right-to-left on screen for two of the four face orientations (side 0 with rayDirX > 0,
-// side 1 with rayDirY < 0). Flip those so asymmetric art (text, glyphs) reads the same on every face.
+// mirrored on screen for two of the four face orientations (side 0 with rayDirX < 0,
+// side 1 with rayDirY > 0). Flip those so asymmetric art (text, glyphs) reads the same on every face.
 function wallTexU(wallX: number, side: number, rayDirX: number, rayDirY: number): number {
   const u = Math.min(TEX_MASK, Math.max(0, (wallX * TEX_SIZE) | 0));
-  return (side === 0 ? rayDirX > 0 : rayDirY < 0) ? TEX_MASK - u : u;
+  return (side === 0 ? rayDirX < 0 : rayDirY > 0) ? TEX_MASK - u : u;
 }
 
 const IS_LITTLE_ENDIAN =
