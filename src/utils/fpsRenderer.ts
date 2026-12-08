@@ -556,12 +556,14 @@ function getLayerLightsForFrameModule(
       const sy = sh.y + 0.5;
       if ((sx - refX) ** 2 + (sy - refY) ** 2 > 90) continue;
       const isWayfinder = sh.kind === 'WAYFINDER_BRAZIER';
+      const altarFlame = parseCsvRgb(theme.flameRgb, [255, 194, 71]);
+      const themedAltarLight = !isWayfinder && theme.isBossSanctum;
       list.push({
         x: sx,
         y: sy,
-        r: isWayfinder ? 0.32 : 1.0,
-        g: isWayfinder ? 0.78 : 0.76,
-        b: isWayfinder ? 1.0 : 0.28,
+        r: isWayfinder ? 0.32 : themedAltarLight ? altarFlame[0] / 255 : 1.0,
+        g: isWayfinder ? 0.78 : themedAltarLight ? altarFlame[1] / 255 : 0.76,
+        b: isWayfinder ? 1.0 : themedAltarLight ? altarFlame[2] / 255 : 0.28,
         radius: 4.0,
         invRadiusSq: 1 / 16,
         intensity: 0.88 * flicker,
@@ -9631,6 +9633,18 @@ function renderWorldBillboards(fc: FramePassContext): void {
     } else if (item.kind === 'SHRINE' && item.shrine) {
       const isSpent = usedShrineIds.has(item.shrine.id);
       const isWayfinder = item.shrine.kind === 'WAYFINDER_BRAZIER';
+      // Boss-sanctum altars take the room's flame color so they match the wall torches and lantern
+      const themedAltar = !isWayfinder && theme.isBossSanctum;
+      const [alR, alG, alB] = parseCsvRgb(theme.flameRgb, [251, 191, 36]);
+      const alMix = (k: number, a: number) =>
+        `rgba(${Math.round(alR + (255 - alR) * k)}, ${Math.round(alG + (255 - alG) * k)}, ${Math.round(alB + (255 - alB) * k)}, ${a})`;
+      const altarRing = themedAltar ? `rgba(${alR}, ${alG}, ${alB}, 0.55)` : 'rgba(251, 191, 36, 0.55)';
+      const altarStroke = themedAltar ? alMix(0.1, 1) : '#fbbf24';
+      const altarGlow0 = themedAltar ? alMix(0.82, 0.96) : 'rgba(254, 249, 195, 0.96)';
+      const altarGlow1 = themedAltar ? `rgba(${alR}, ${alG}, ${alB}, 0.76)` : 'rgba(245, 158, 11, 0.76)';
+      const altarGlow2 = themedAltar ? `rgba(${alR}, ${alG}, ${alB}, 0)` : 'rgba(220, 38, 38, 0)';
+      const altarTongue = themedAltar ? alMix(0.68, 1) : '#fef08a';
+      const altarEmber = themedAltar ? alMix(0.42, 1) : '#fde047';
       const sw = spriteSize * 0.38;
       const sh = spriteSize * 0.52;
       const sx = screenX - sw * 0.5;
@@ -9646,7 +9660,7 @@ function renderWorldBillboards(fc: FramePassContext): void {
       ctx.fill();
 
       if (!isSpent) {
-        ctx.strokeStyle = isWayfinder ? 'rgba(56, 189, 248, 0.55)' : 'rgba(251, 191, 36, 0.55)';
+        ctx.strokeStyle = isWayfinder ? 'rgba(56, 189, 248, 0.55)' : altarRing;
         ctx.lineWidth = Math.max(1, 2 / transformY);
         ctx.beginPath();
         ctx.ellipse(screenX, floorY, sw * 0.68, Math.max(2, sw * 0.16), 0, 0, Math.PI * 2);
@@ -9668,7 +9682,7 @@ function renderWorldBillboards(fc: FramePassContext): void {
         ? '#57534e'
         : isWayfinder
           ? '#38bdf8'
-          : '#fbbf24';
+          : altarStroke;
       ctx.lineWidth = Math.max(1.2, 2.2 / transformY);
       ctx.strokeRect(sx + sw * 0.22, sy + sh * 0.36, sw * 0.56, sh * 0.5);
       ctx.beginPath();
@@ -9691,9 +9705,9 @@ function renderWorldBillboards(fc: FramePassContext): void {
           glow.addColorStop(0.35, 'rgba(56, 189, 248, 0.72)');
           glow.addColorStop(1, 'rgba(56, 189, 248, 0)');
         } else {
-          glow.addColorStop(0, 'rgba(254, 249, 195, 0.96)');
-          glow.addColorStop(0.35, 'rgba(245, 158, 11, 0.76)');
-          glow.addColorStop(1, 'rgba(220, 38, 38, 0)');
+          glow.addColorStop(0, altarGlow0);
+          glow.addColorStop(0.35, altarGlow1);
+          glow.addColorStop(1, altarGlow2);
         }
         ctx.fillStyle = glow;
         ctx.beginPath();
@@ -9701,7 +9715,7 @@ function renderWorldBillboards(fc: FramePassContext): void {
         ctx.fill();
 
         // Sharp flickering flame tongue
-        ctx.fillStyle = isWayfinder ? '#e0f2fe' : '#fef08a';
+        ctx.fillStyle = isWayfinder ? '#e0f2fe' : altarTongue;
         ctx.beginPath();
         ctx.moveTo(fx - sw * 0.14, sy + sh * 0.26);
         ctx.quadraticCurveTo(
@@ -9714,7 +9728,7 @@ function renderWorldBillboards(fc: FramePassContext): void {
         ctx.fill();
 
         // Rising altar embers
-        ctx.fillStyle = isWayfinder ? '#bae6fd' : '#fde047';
+        ctx.fillStyle = isWayfinder ? '#bae6fd' : altarEmber;
         for (let emIdx = 0; emIdx < 4; emIdx++) {
           const ep = (t * 0.75 + emIdx * 0.25 + item.x) % 1;
           const ex = fx + Math.sin(t * 4 + emIdx * 2.1) * sw * 0.22;
