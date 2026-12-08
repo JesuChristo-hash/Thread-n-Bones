@@ -1234,6 +1234,13 @@ export default function FirstPersonTestScreen({
     overheatTimer: 0,
     hurtFlash: 0,
     hitmarker: 0,
+    hitmarkerKill: false,
+    crosshairBloom: 0,
+    hurtRelAngle: 0,
+    hurtDirAlpha: 0,
+    graceTimer: 0,
+    hostilesAlive: 0,
+    hostilesTotal: 0,
   });
   const megaHudSyncRef = useRef(0);
 
@@ -1298,7 +1305,21 @@ export default function FirstPersonTestScreen({
     megaWeaponRef.current.overheatTimer = 0;
     megaCombatRef.current.rechargeAcc = 0;
     megaCombatRef.current.rechargeDelay = 0;
-    setMegaHudCombat({ hp: 100, charge: 8, overheated: false, overheatTimer: 0, hurtFlash: 0, hitmarker: 0 });
+    setMegaHudCombat({
+      hp: 100,
+      charge: 8,
+      overheated: false,
+      overheatTimer: 0,
+      hurtFlash: 0,
+      hitmarker: 0,
+      hitmarkerKill: false,
+      crosshairBloom: 0,
+      hurtRelAngle: 0,
+      hurtDirAlpha: 0,
+      graceTimer: 0,
+      hostilesAlive: list.length,
+      hostilesTotal: list.length,
+    });
   }, []);
 
   const hasLineOfSight = useCallback((x0: number, y0: number, x1: number, y1: number, grid: number[][]) => {
@@ -1541,17 +1562,19 @@ export default function FirstPersonTestScreen({
     if (layout.megastructure) {
       const depth = layout.megaDepth ?? 0;
       const megaArrival =
-        depth === 0
-          ? 'SECTOR 00 // ELEV -01.0M — FOUNDATION SUMP'
-          : depth === 1
-            ? 'SECTOR 01 // ELEV -02.0M — LOAD-BEARING TRENCH'
-            : depth === 2
-              ? 'SECTOR 02 // ELEV -03.0M — CALIBRATION GALLERY'
-              : depth === 3
-                ? 'SECTOR 03 // ELEV -04.0M — RECURSION CONDUIT'
-                : depth === 4
-                  ? 'SECTOR 04 // ELEV -05.0M — HELIX SHAFT'
-                  : 'SECTOR 05 // ELEV -06.0M — COUNTERWEIGHT ABYSS';
+        layout.id === 'mega-combat-test-range'
+          ? 'DEV // COMBAT TEST RANGE — EQUIP ARC-LANCE AT LOCKER [13,24]'
+          : depth === 0
+            ? 'SECTOR 00 // ELEV -01.0M — FOUNDATION SUMP'
+            : depth === 1
+              ? 'SECTOR 01 // ELEV -02.0M — LOAD-BEARING TRENCH'
+              : depth === 2
+                ? 'SECTOR 02 // ELEV -03.0M — CALIBRATION GALLERY'
+                : depth === 3
+                  ? 'SECTOR 03 // ELEV -04.0M — RECURSION CONDUIT'
+                  : depth === 4
+                    ? 'SECTOR 04 // ELEV -05.0M — HELIX SHAFT'
+                    : 'SECTOR 05 // ELEV -06.0M — COUNTERWEIGHT ABYSS';
       showWhisper(megaArrival, 4800, 'CRITICAL');
     } else {
       showWhisper(
@@ -4301,10 +4324,23 @@ export default function FirstPersonTestScreen({
             c.weaponGraceTimer = 2.5;
           }
 
-          // Throttled HUD sync (~15Hz)
+          // Throttled HUD sync (~30Hz)
           megaHudSyncRef.current += dt;
-          if (megaHudSyncRef.current >= 0.065) {
+          if (megaHudSyncRef.current >= 0.033) {
             megaHudSyncRef.current = 0;
+            let hurtRelAngle = 0;
+            if (c.hurtDirAngle !== null && c.hurtDirTimer > 0.02) {
+              const dAng = Math.atan2(
+                Math.sin(c.hurtDirAngle - cam.angle),
+                Math.cos(c.hurtDirAngle - cam.angle)
+              );
+              hurtRelAngle = (dAng * 180) / Math.PI;
+            }
+            let hostilesAlive = 0;
+            const hostilesTotal = megaEnemiesRef.current.length;
+            for (const en of megaEnemiesRef.current) {
+              if (en.state !== 'DEAD') hostilesAlive += 1;
+            }
             setMegaHudCombat({
               hp: Math.round(c.hp),
               charge: w.charge,
@@ -4312,6 +4348,13 @@ export default function FirstPersonTestScreen({
               overheatTimer: Math.max(0, w.overheatTimer ?? 0),
               hurtFlash: c.hurtFlash,
               hitmarker: c.hitmarker,
+              hitmarkerKill: c.hitmarkerKill,
+              crosshairBloom: c.crosshairBloom,
+              hurtRelAngle,
+              hurtDirAlpha: c.hurtDirTimer,
+              graceTimer: Math.max(0, c.weaponGraceTimer),
+              hostilesAlive,
+              hostilesTotal,
             });
           }
 
@@ -5096,7 +5139,10 @@ export default function FirstPersonTestScreen({
           const curGy = ((Math.floor(cam.y) % mh) + mh) % mh;
           const gH = activeGeo.floorH ? activeGeo.floorH[curGy]?.[curGx] ?? 0 : 0;
           const relElev = (-1 - depth + gH * 0.35).toFixed(1);
-          elevReadoutRef.current.textContent = `ELEV ${relElev}M // LAYER ${activeGeo.layerId}`;
+          elevReadoutRef.current.textContent =
+            layout.id === 'mega-combat-test-range'
+              ? `ELEV ${relElev}M // SANDBOX RANGE-01`
+              : `ELEV ${relElev}M // LAYER ${activeGeo.layerId}`;
         }
       }
 
@@ -5337,6 +5383,16 @@ export default function FirstPersonTestScreen({
             : theme.trimHex;
 
   const isMega = Boolean(layout.megastructure);
+  const isMegaArmed = isMega && (combatRangeActive ? rangeArmed : megaStory.hasMegaWeapon);
+  const megaPanelAccent =
+    megaHudCombat.overheated || megaHudCombat.hp <= 30
+      ? '#ef4444'
+      : isMegaArmed
+        ? '#38bdf8'
+        : '#64748b';
+  const megaIntegrityFilled = Math.max(0, Math.min(10, Math.ceil((megaHudCombat.hp / 100) * 10)));
+  const megaIntegrityColor =
+    megaHudCombat.hp <= 30 ? '#ef4444' : megaHudCombat.hp <= 55 ? '#f59e0b' : '#cbd5e1';
 
   return (
     <div
@@ -5370,7 +5426,7 @@ export default function FirstPersonTestScreen({
         className="absolute bottom-3 left-3 z-[60] pointer-events-none m-0 px-2 py-1 bg-black/75 border border-[#4ade80]/60 text-[10px] leading-[1.25] font-mono text-[#86efac] empty:hidden"
       />
 
-      {/* Megastructure Combat Vignette & Hitmarker */}
+      {/* Megastructure Combat Vignettes & Directional Threat Arc */}
       {isMega && megaHudCombat.hurtFlash > 0.02 && (
         <div
           className="absolute inset-0 z-30 pointer-events-none"
@@ -5379,59 +5435,171 @@ export default function FirstPersonTestScreen({
           }}
         />
       )}
-      {isMega && (combatRangeActive ? rangeArmed : megaStory.hasMegaWeapon) && (
-        <div className="absolute left-4 bottom-4 z-20 pointer-events-none font-mono bg-[#0a0e13]/90 border border-[#334155] border-l-2 border-l-[#38bdf8] px-3 py-2 min-w-[190px]">
+      {isMega && megaHudCombat.hp <= 30 && megaHudCombat.hp > 0 && (
+        <div
+          className="absolute inset-0 z-30 pointer-events-none animate-pulse"
+          style={{
+            boxShadow: 'inset 0 0 90px rgba(185, 28, 28, 0.42)',
+          }}
+        />
+      )}
+      {isMega && megaHudCombat.hurtDirAlpha > 0.04 && (
+        <div
+          className="absolute left-1/2 top-1/2 w-[148px] h-[148px] z-30 pointer-events-none"
+          style={{
+            opacity: Math.min(1, megaHudCombat.hurtDirAlpha),
+            transform: `translate(-50%, -50%) rotate(${megaHudCombat.hurtRelAngle.toFixed(1)}deg)`,
+            filter: 'drop-shadow(0 0 6px rgba(239, 68, 68, 0.9))',
+          }}
+        >
+          <svg viewBox="0 0 148 148" className="w-full h-full">
+            <path
+              d="M 46 14 A 62 62 0 0 1 102 14"
+              fill="none"
+              stroke="#ef4444"
+              strokeWidth="4"
+              strokeLinecap="butt"
+            />
+            <polygon points="74,4 68,12 80,12" fill="#fca5a5" />
+          </svg>
+        </div>
+      )}
+      {isMega && (isMegaArmed || combatRangeActive || megaHudCombat.hp < 100) && (
+        <div
+          className="absolute left-4 bottom-4 z-20 pointer-events-none font-mono bg-[#0a0e13]/92 border border-[#334155] border-l-2 px-3 py-2 min-w-[218px] shadow-[0_8px_24px_rgba(0,0,0,0.85)]"
+          style={{ borderLeftColor: megaPanelAccent }}
+        >
           <div className="flex items-center justify-between text-[10px] tracking-[0.14em] text-[#94a3b8] mb-1">
             <span>SUIT INTEGRITY</span>
-            <span className={megaHudCombat.hp <= 30 ? 'text-[#ef4444] font-bold' : 'text-[#e2e8f0]'}>
+            <span
+              className={
+                megaHudCombat.hp <= 30
+                  ? 'text-[#ef4444] font-bold animate-pulse'
+                  : megaHudCombat.hp <= 55
+                    ? 'text-[#f59e0b] font-bold'
+                    : 'text-[#e2e8f0]'
+              }
+            >
               {megaHudCombat.hp}%
             </span>
           </div>
-          <div className="w-full h-1.5 bg-[#1e293b] mb-2">
-            <div
-              className="h-full transition-all duration-100"
-              style={{
-                width: `${megaHudCombat.hp}%`,
-                backgroundColor: megaHudCombat.hp <= 30 ? '#ef4444' : '#cbd5e1',
-              }}
-            />
+          <div className="flex gap-[2px] h-1.5 mb-2">
+            {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => (
+              <span
+                key={i}
+                className="flex-1 h-full transition-colors duration-100"
+                style={{
+                  backgroundColor: i < megaIntegrityFilled ? megaIntegrityColor : '#1e293b',
+                }}
+              />
+            ))}
           </div>
-          <div className="flex items-center justify-between text-[10px] tracking-[0.14em] text-[#94a3b8]">
-            <span className={megaHudCombat.overheated ? 'text-[#ef4444] font-bold animate-pulse' : ''}>
-              {megaHudCombat.overheated ? `OVERHEAT ${megaHudCombat.overheatTimer.toFixed(1)}s` : 'ARC-LANCE'}
+
+          {isMegaArmed ? (
+            <>
+              <div className="flex items-center justify-between text-[10px] tracking-[0.14em] text-[#94a3b8] mb-1">
+                <span className={megaHudCombat.overheated ? 'text-[#ef4444] font-bold animate-pulse' : ''}>
+                  {megaHudCombat.overheated ? `OVERHEAT ${megaHudCombat.overheatTimer.toFixed(1)}S` : 'ARC-LANCE'}
+                </span>
+                <span
+                  className={
+                    megaHudCombat.overheated
+                      ? 'text-[#fca5a5] font-bold'
+                      : megaHudCombat.charge <= 2
+                        ? 'text-[#ef4444] font-bold animate-pulse'
+                        : megaHudCombat.charge <= 4
+                          ? 'text-[#f59e0b] font-bold'
+                          : 'text-[#38bdf8] font-bold'
+                  }
+                >
+                  {megaHudCombat.overheated ? 'VENTING' : `${megaHudCombat.charge}/8`}
+                </span>
+              </div>
+              {megaHudCombat.overheated ? (
+                <div className="relative w-full h-2.5 bg-[#1e293b] border border-[#7f1d1d]/80 overflow-hidden">
+                  <div
+                    className="h-full bg-[#ef4444] transition-all duration-75"
+                    style={{ width: `${Math.min(100, (megaHudCombat.overheatTimer / 4.0) * 100)}%` }}
+                  />
+                </div>
+              ) : (
+                <div className="flex gap-1">
+                  {[0, 1, 2, 3].map((cellIdx) => {
+                    const litA = megaHudCombat.charge >= cellIdx * 2 + 1;
+                    const litB = megaHudCombat.charge >= cellIdx * 2 + 2;
+                    const cellHex =
+                      megaHudCombat.charge >= 5
+                        ? '#38bdf8'
+                        : megaHudCombat.charge >= 3
+                          ? '#f59e0b'
+                          : '#ef4444';
+                    const cellGlow =
+                      megaHudCombat.charge >= 5
+                        ? '0 0 6px rgba(56, 189, 248, 0.65)'
+                        : megaHudCombat.charge >= 3
+                          ? '0 0 6px rgba(245, 158, 11, 0.55)'
+                          : '0 0 6px rgba(239, 68, 68, 0.65)';
+                    const lowPulse = megaHudCombat.charge <= 2 ? 'animate-pulse' : '';
+                    return (
+                      <div
+                        key={cellIdx}
+                        className="flex-1 p-[2px] bg-[#06090d] border border-[#334155] flex gap-[2px] h-2.5"
+                      >
+                        <span
+                          className={`flex-1 h-full ${litA ? lowPulse : ''}`}
+                          style={{
+                            backgroundColor: litA ? cellHex : '#1e293b',
+                            boxShadow: litA ? cellGlow : 'none',
+                          }}
+                        />
+                        <span
+                          className={`flex-1 h-full ${litB ? lowPulse : ''}`}
+                          style={{
+                            backgroundColor: litB ? cellHex : '#1e293b',
+                            boxShadow: litB ? cellGlow : 'none',
+                          }}
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </>
+          ) : (
+            <div className="flex items-center justify-between gap-3 text-[9.5px] tracking-[0.12em]">
+              <span className="text-[#64748b]">SIDEARM // UNARMED</span>
+              <span className="text-[#94a3b8]">LOCKER [13,24]</span>
+            </div>
+          )}
+
+          <div className="border-t border-[#1e293b] pt-1 mt-1.5 flex items-center justify-between text-[9px] tracking-[0.14em]">
+            <span>
+              {isMegaArmed ? (
+                megaHudCombat.graceTimer > 0.05 ? (
+                  <span className="text-[#fbbf24]">GRACE {megaHudCombat.graceTimer.toFixed(1)}S</span>
+                ) : megaHudCombat.overheated ? (
+                  <span className="text-[#ef4444] font-bold animate-pulse">VENTING</span>
+                ) : megaHudCombat.charge <= 2 ? (
+                  <span className="text-[#f59e0b] font-bold">CAP LOW</span>
+                ) : (
+                  <span className="text-[#38bdf8]">CAP READY</span>
+                )
+              ) : (
+                <span className="text-[#64748b]">STANDBY</span>
+              )}
             </span>
-            {megaHudCombat.overheated ? (
-              <div className="w-16 h-1.5 bg-[#1e293b] overflow-hidden">
-                <div
-                  className="h-full bg-[#ef4444] transition-all duration-75"
-                  style={{ width: `${Math.min(100, (megaHudCombat.overheatTimer / 4.0) * 100)}%` }}
-                />
-              </div>
-            ) : (
-              <div className="flex gap-[3px]">
-                {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => {
-                  const lit = i < megaHudCombat.charge;
-                  const pipColor =
-                    megaHudCombat.charge >= 5
-                      ? 'bg-[#38bdf8]'
-                      : megaHudCombat.charge >= 3
-                        ? 'bg-[#f59e0b]'
-                        : 'bg-[#ef4444] animate-pulse';
-                  return (
-                    <span
-                      key={i}
-                      className={`inline-block w-1.5 h-1.5 ${lit ? pipColor : 'bg-[#1e293b]'}`}
-                    />
-                  );
-                })}
-              </div>
+            {megaHudCombat.hostilesTotal > 0 && (
+              <span>
+                {megaHudCombat.hostilesAlive === 0 ? (
+                  <span className="text-[#4ade80] font-bold">CLEAR</span>
+                ) : (
+                  <span className="text-[#94a3b8]">
+                    HOSTILES <span className="text-[#e2e8f0]">{megaHudCombat.hostilesAlive}/{megaHudCombat.hostilesTotal}</span>
+                  </span>
+                )}
+              </span>
             )}
           </div>
-        </div>
-      )}
-      {isMega && megaHudCombat.hitmarker > 0.05 && (
-        <div className="absolute inset-0 z-30 pointer-events-none flex items-center justify-center">
-          <div className="w-5 h-5 border-2 border-[#38bdf8] rotate-45 opacity-90" />
         </div>
       )}
 
@@ -5441,12 +5609,14 @@ export default function FirstPersonTestScreen({
           className="absolute top-3.5 left-4 z-20 pointer-events-none max-w-[340px]"
           onPointerDown={(e) => e.stopPropagation()}
         >
-          <div className="px-3 py-2 bg-[#0a0e13]/90 border border-[#334155] border-l-2 border-l-[#dc2626] font-mono">
+          <div className="px-3 py-2 bg-[#0a0e13]/92 border border-[#334155] border-l-2 border-l-[#dc2626] font-mono shadow-[0_6px_18px_rgba(0,0,0,0.85)]">
             <div
               ref={elevReadoutRef}
-              className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#94a3b8]"
+              className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#94a3b8] whitespace-nowrap"
             >
-              {`ELEV -0${(layout.megaDepth ?? 0) + 1}.0M // LAYER ${layout.megaLayerId || '00-A'}`}
+              {layout.id === 'mega-combat-test-range'
+                ? 'ELEV 0.0M // SANDBOX RANGE-01'
+                : `ELEV -0${(layout.megaDepth ?? 0) + 1}.0M // LAYER ${layout.megaLayerId || '00-A'}`}
             </div>
             <h2 className="text-[12px] font-bold uppercase tracking-[0.16em] text-[#cbd5e1] leading-tight mt-0.5">
               {layout.title}
@@ -5457,55 +5627,6 @@ export default function FirstPersonTestScreen({
               </div>
             )}
           </div>
-          {(megaDebugEnabled || combatRangeActive) && (
-            <div className="mt-1.5 flex items-center gap-1.5 font-mono text-[9px] font-bold uppercase tracking-[0.14em]">
-              <span
-                className={
-                  megaDebugFlags.showBoundaries
-                    ? 'px-1.5 py-0.5 bg-[#082f49]/95 border border-[#22d3ee] text-[#67e8f9]'
-                    : 'px-1.5 py-0.5 bg-[#0a0e13]/85 border border-[#334155] text-[#64748b]'
-                }
-              >
-                [J] BOUNDS
-              </span>
-              <span
-                className={
-                  megaDebugFlags.highlightStalker
-                    ? 'px-1.5 py-0.5 bg-[#450a0a]/95 border border-[#f87171] text-[#fca5a5]'
-                    : 'px-1.5 py-0.5 bg-[#0a0e13]/85 border border-[#334155] text-[#64748b]'
-                }
-              >
-                [U] STALKER
-              </span>
-              <span
-                className={
-                  megaDebugFlags.disableEnemies
-                    ? 'px-1.5 py-0.5 bg-[#052e16]/95 border border-[#4ade80] text-[#86efac]'
-                    : 'px-1.5 py-0.5 bg-[#0a0e13]/85 border border-[#334155] text-[#64748b]'
-                }
-              >
-                [K] PEACEFUL
-              </span>
-              <span
-                className={
-                  showDepthSelector
-                    ? 'px-1.5 py-0.5 bg-[#082f49]/95 border border-[#22d3ee] text-[#67e8f9]'
-                    : 'px-1.5 py-0.5 bg-[#0a0e13]/85 border border-[#334155] text-[#64748b]'
-                }
-              >
-                [N] DEPTHS
-              </span>
-              <span
-                className={
-                  megaStory.gvUploaded
-                    ? 'px-1.5 py-0.5 bg-[#052e16]/95 border border-[#4ade80] text-[#86efac]'
-                    : 'px-1.5 py-0.5 bg-[#0a0e13]/85 border border-[#334155] text-[#64748b]'
-                }
-              >
-                [G] RESET GV
-              </span>
-            </div>
-          )}
         </div>
       ) : (
         <div
@@ -5664,6 +5785,57 @@ export default function FirstPersonTestScreen({
         </div>
       )}
 
+      {isMega && (megaDebugEnabled || combatRangeActive) && (
+        <div className="absolute top-[48px] left-1/2 -translate-x-1/2 z-20 pointer-events-none flex items-center gap-1 whitespace-nowrap px-2 py-0.5 bg-[#06090d]/82 border border-[#1e293b] font-mono text-[9px] font-bold uppercase tracking-[0.12em]">
+          <span className="text-[#64748b] mr-0.5">DEV //</span>
+          <span
+            className={
+              megaDebugFlags.showBoundaries
+                ? 'px-1.5 py-0.5 bg-[#082f49]/95 border border-[#22d3ee] text-[#67e8f9]'
+                : 'px-1.5 py-0.5 bg-[#0a0e13]/85 border border-[#334155] text-[#64748b]'
+            }
+          >
+            [J] BOUNDS
+          </span>
+          <span
+            className={
+              megaDebugFlags.highlightStalker
+                ? 'px-1.5 py-0.5 bg-[#450a0a]/95 border border-[#f87171] text-[#fca5a5]'
+                : 'px-1.5 py-0.5 bg-[#0a0e13]/85 border border-[#334155] text-[#64748b]'
+            }
+          >
+            [U] STALKER
+          </span>
+          <span
+            className={
+              megaDebugFlags.disableEnemies
+                ? 'px-1.5 py-0.5 bg-[#052e16]/95 border border-[#4ade80] text-[#86efac]'
+                : 'px-1.5 py-0.5 bg-[#0a0e13]/85 border border-[#334155] text-[#64748b]'
+            }
+          >
+            [K] PEACEFUL
+          </span>
+          <span
+            className={
+              showDepthSelector
+                ? 'px-1.5 py-0.5 bg-[#082f49]/95 border border-[#22d3ee] text-[#67e8f9]'
+                : 'px-1.5 py-0.5 bg-[#0a0e13]/85 border border-[#334155] text-[#64748b]'
+            }
+          >
+            [N] DEPTHS
+          </span>
+          <span
+            className={
+              megaStory.gvUploaded
+                ? 'px-1.5 py-0.5 bg-[#052e16]/95 border border-[#4ade80] text-[#86efac]'
+                : 'px-1.5 py-0.5 bg-[#0a0e13]/85 border border-[#334155] text-[#64748b]'
+            }
+          >
+            [G] RESET GV
+          </span>
+        </div>
+      )}
+
       {/* Top-Right: Auxiliary Sensor vs Framed Automap Canvas (disabled in POST_BOSS) */}
       {mode === 'POST_BOSS' ? null : isMega ? (
         <div
@@ -5715,16 +5887,122 @@ export default function FirstPersonTestScreen({
       {!offeringEntity && !activeShrine && !activeTerminal && !mapExpanded && !isPaused && (
         <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-10 pointer-events-none">
           {isMega ? (
-            <div className="relative w-3 h-3">
-              <div
-                className="absolute left-0 right-0 top-1/2 -translate-y-1/2 h-[1px]"
-                style={{ backgroundColor: interactTarget ? interactAccent : 'rgba(203, 213, 225, 0.45)' }}
-              />
-              <div
-                className="absolute top-0 bottom-0 left-1/2 -translate-x-1/2 w-[1px]"
-                style={{ backgroundColor: interactTarget ? interactAccent : 'rgba(203, 213, 225, 0.45)' }}
-              />
-            </div>
+            (() => {
+              const rGap = Math.round(5 + megaHudCombat.crosshairBloom * 10 + (megaHudCombat.overheated ? 4 : 0));
+              const rCol = interactTarget
+                ? interactAccent
+                : !isMegaArmed
+                  ? 'rgba(203, 213, 225, 0.68)'
+                  : megaHudCombat.overheated || megaHudCombat.charge <= 2
+                    ? '#ef4444'
+                    : megaHudCombat.charge <= 4
+                      ? '#f59e0b'
+                      : '#38bdf8';
+              const rShadow = '0 0 2px rgba(0, 0, 0, 0.92)';
+              const showMicroBar = isMegaArmed && (megaHudCombat.overheated || megaHudCombat.charge <= 2);
+              const microPct = megaHudCombat.overheated
+                ? Math.min(100, (megaHudCombat.overheatTimer / 4.0) * 100)
+                : Math.min(100, (megaHudCombat.charge / 8) * 100);
+              const microCol = megaHudCombat.overheated || megaHudCombat.charge <= 1 ? '#ef4444' : '#f59e0b';
+              const showHm = megaHudCombat.hitmarker > 0.04;
+              const hmSpread = 6 + (1 - megaHudCombat.hitmarker) * 4;
+              const hmLen = megaHudCombat.hitmarkerKill ? 10 : 8;
+              const hmCol = megaHudCombat.hitmarkerKill ? '#ef4444' : '#e0f2fe';
+              const hmGlow = megaHudCombat.hitmarkerKill ? '0 0 6px #fbbf24' : '0 0 5px #38bdf8';
+              return (
+                <div className="relative w-0 h-0">
+                  <div
+                    className="absolute"
+                    style={{
+                      left: '-1px',
+                      top: '-1px',
+                      width: '2px',
+                      height: '2px',
+                      backgroundColor: rCol,
+                      boxShadow: rShadow,
+                    }}
+                  />
+                  <div
+                    className="absolute"
+                    style={{
+                      right: `${rGap}px`,
+                      top: '-1px',
+                      width: '7px',
+                      height: '2px',
+                      backgroundColor: rCol,
+                      boxShadow: rShadow,
+                    }}
+                  />
+                  <div
+                    className="absolute"
+                    style={{
+                      left: `${rGap}px`,
+                      top: '-1px',
+                      width: '7px',
+                      height: '2px',
+                      backgroundColor: rCol,
+                      boxShadow: rShadow,
+                    }}
+                  />
+                  <div
+                    className="absolute"
+                    style={{
+                      bottom: `${rGap}px`,
+                      left: '-1px',
+                      width: '2px',
+                      height: '7px',
+                      backgroundColor: rCol,
+                      boxShadow: rShadow,
+                    }}
+                  />
+                  <div
+                    className="absolute"
+                    style={{
+                      top: `${rGap}px`,
+                      left: '-1px',
+                      width: '2px',
+                      height: '7px',
+                      backgroundColor: rCol,
+                      boxShadow: rShadow,
+                    }}
+                  />
+                  {showMicroBar && (
+                    <div
+                      className="absolute bg-[#0a0e13]/90 border border-[#334155]/90 overflow-hidden"
+                      style={{ left: '-18px', top: '22px', width: '36px', height: '3px' }}
+                    >
+                      <div
+                        className="h-full transition-all duration-75"
+                        style={{ width: `${microPct}%`, backgroundColor: microCol }}
+                      />
+                    </div>
+                  )}
+                  {showHm &&
+                    [45, 135, 225, 315].map((deg) => (
+                      <div
+                        key={deg}
+                        className="absolute left-0 top-0"
+                        style={{
+                          transform: `rotate(${deg}deg)`,
+                          opacity: Math.min(1, megaHudCombat.hitmarker),
+                        }}
+                      >
+                        <div
+                          style={{
+                            position: 'absolute',
+                            left: '-1px',
+                            bottom: `${hmSpread}px`,
+                            width: '2px',
+                            height: `${hmLen}px`,
+                            backgroundColor: hmCol,
+                            boxShadow: hmGlow,
+                          }}
+                        />
+                      </div>
+                    ))}
+                </div>
+              );
+            })()
           ) : (
             <div
               className="w-2.5 h-2.5 rotate-45 border transition-all duration-150"
@@ -5826,9 +6104,17 @@ export default function FirstPersonTestScreen({
             <div
               className={
                 whisperKind === 'GASLIGHT'
-                  ? 'max-w-xl px-4 py-1.5 bg-[#0a0e13]/92 border border-[#334155] text-center font-mono'
-                  : 'max-w-xl px-4 py-1.5 bg-[#0a0e13]/92 border border-[#475569] border-l-2 border-l-[#dc2626] text-center font-mono'
+                  ? 'max-w-xl px-4 py-1.5 bg-[#0a0e13]/92 border border-[#334155] border-l-2 text-center font-mono'
+                  : 'max-w-xl px-4 py-1.5 bg-[#0a0e13]/92 border border-[#475569] border-l-2 text-center font-mono'
               }
+              style={{
+                borderLeftColor:
+                  whisperKind === 'CRITICAL'
+                    ? '#ef4444'
+                    : whisperKind === 'GASLIGHT'
+                      ? '#64748b'
+                      : '#38bdf8',
+              }}
             >
               <p
                 className={
@@ -5907,7 +6193,7 @@ export default function FirstPersonTestScreen({
               className="transition-opacity duration-700 text-[9.5px] font-mono uppercase tracking-[0.16em] text-[#64748b] bg-[#0a0e13]/75 px-3 py-0.5 border border-[#1e293b]"
               style={{ opacity: hasMovedOnce && isPointerLocked ? 0 : hasMovedOnce ? 0.45 : 0.9 }}
             >
-              WASD MOVE // SHIFT SPRINT // SPACE JUMP // {isPointerLocked ? 'MOUSE LOOK (ESC)' : 'CLICK/DRAG LOOK'} // E INTERACT // M AUX
+              {isMegaArmed ? 'LMB FIRE // ' : ''}WASD MOVE // SHIFT SPRINT // SPACE JUMP // {isPointerLocked ? 'MOUSE LOOK (ESC)' : 'CLICK/DRAG LOOK'} // E INTERACT // M AUX
             </div>
           ) : (
             <div
