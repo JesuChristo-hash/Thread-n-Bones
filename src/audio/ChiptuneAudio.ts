@@ -40,7 +40,8 @@ export interface ChiptuneAudioType {
   playEnemyHit?: (killed?: boolean) => void;
   playPlayerHurt?: () => void;
   playWeaponEquip?: () => void;
-  playEnemyTelegraph?: () => void;
+  playEnemyTelegraph?: (kind?: 'SPECIMEN' | 'CONSTRUCT') => void;
+  playEnemyFire?: (kind?: 'SPECIMEN' | 'CONSTRUCT') => void;
   playStalkerStep?: (pan?: number, proximity?: number) => void;
   playStalkerStare?: (intensity?: number) => void;
   playTerminalBeep?: (variant?: 'open' | 'scroll' | 'close') => void;
@@ -688,6 +689,36 @@ export const ChiptuneAudio: any = {
     gain.connect(dest);
     osc.start(now);
     osc.stop(now + (killed ? 0.32 : 0.12));
+
+    // Crisp transient electric hit-confirm click
+    const ping = this.ctx.createOscillator();
+    const pGain = this.ctx.createGain();
+    ping.type = 'triangle';
+    ping.frequency.setValueAtTime(killed ? 1560 : 1280, now);
+    ping.frequency.exponentialRampToValueAtTime(killed ? 620 : 860, now + 0.04);
+    pGain.gain.setValueAtTime(0.0001, now);
+    pGain.gain.linearRampToValueAtTime(killed ? 0.16 : 0.12, now + 0.002);
+    pGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.045);
+    ping.connect(pGain);
+    pGain.connect(dest);
+    ping.start(now);
+    ping.stop(now + 0.05);
+
+    if (killed) {
+      // Deep bio-rupture / chassis power-down thud
+      const sub = this.ctx.createOscillator();
+      const sGain = this.ctx.createGain();
+      sub.type = 'sine';
+      sub.frequency.setValueAtTime(102, now);
+      sub.frequency.exponentialRampToValueAtTime(34, now + 0.28);
+      sGain.gain.setValueAtTime(0.0001, now);
+      sGain.gain.linearRampToValueAtTime(0.28, now + 0.006);
+      sGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.3);
+      sub.connect(sGain);
+      sGain.connect(dest);
+      sub.start(now);
+      sub.stop(now + 0.31);
+    }
   },
 
   playPlayerHurt() {
@@ -700,14 +731,50 @@ export const ChiptuneAudio: any = {
     const gain = this.ctx.createGain();
     osc.type = 'sawtooth';
     osc.frequency.setValueAtTime(145, now);
-    osc.frequency.exponentialRampToValueAtTime(48, now + 0.24);
+    osc.frequency.exponentialRampToValueAtTime(46, now + 0.24);
     gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(0.36, now + 0.01);
+    gain.gain.linearRampToValueAtTime(0.34, now + 0.01);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.26);
     osc.connect(gain);
     gain.connect(dest);
     osc.start(now);
     osc.stop(now + 0.28);
+
+    // Deeper suit impact sub-thud
+    const sub = this.ctx.createOscillator();
+    const sGain = this.ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(92, now);
+    sub.frequency.exponentialRampToValueAtTime(30, now + 0.22);
+    sGain.gain.setValueAtTime(0.0001, now);
+    sGain.gain.linearRampToValueAtTime(0.32, now + 0.006);
+    sGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
+    sub.connect(sGain);
+    sGain.connect(dest);
+    sub.start(now);
+    sub.stop(now + 0.25);
+
+    // Brief visor static crackle
+    const nLen = Math.floor(this.ctx.sampleRate * 0.09);
+    const nBuf = this.ctx.createBuffer(1, nLen, this.ctx.sampleRate);
+    const ch = nBuf.getChannelData(0);
+    for (let i = 0; i < nLen; i++) {
+      ch[i] = (Math.random() * 2 - 1) * Math.exp(-i / (nLen * 0.4));
+    }
+    const nSrc = this.ctx.createBufferSource();
+    nSrc.buffer = nBuf;
+    const nFilt = this.ctx.createBiquadFilter();
+    nFilt.type = 'bandpass';
+    nFilt.frequency.setValueAtTime(2200, now);
+    nFilt.Q.setValueAtTime(1.2, now);
+    const nGain = this.ctx.createGain();
+    nGain.gain.setValueAtTime(0.0001, now);
+    nGain.gain.linearRampToValueAtTime(0.18, now + 0.004);
+    nGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.09);
+    nSrc.connect(nFilt);
+    nFilt.connect(nGain);
+    nGain.connect(dest);
+    nSrc.start(now);
   },
 
   playWeaponEquip() {
@@ -730,24 +797,127 @@ export const ChiptuneAudio: any = {
     osc.stop(now + 0.3);
   },
 
-  playEnemyTelegraph() {
+  playEnemyTelegraph(kind: 'SPECIMEN' | 'CONSTRUCT' = 'CONSTRUCT') {
     if (this.sfxVolume <= 0.001) return;
     if (!this.ctx || this.ctx.state !== 'running') return;
     const dest = this.sfxBus || this.ctx.destination;
     const now = this.ctx.currentTime;
 
+    if (kind === 'SPECIMEN') {
+      // Guttural Venusian hiss-growl
+      const growl = this.ctx.createOscillator();
+      const gGain = this.ctx.createGain();
+      growl.type = 'sawtooth';
+      growl.frequency.setValueAtTime(210, now);
+      growl.frequency.exponentialRampToValueAtTime(105, now + 0.26);
+      gGain.gain.setValueAtTime(0.0001, now);
+      gGain.gain.linearRampToValueAtTime(0.16, now + 0.03);
+      gGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.28);
+      growl.connect(gGain);
+      gGain.connect(dest);
+      growl.start(now);
+      growl.stop(now + 0.29);
+
+      const nLen = Math.floor(this.ctx.sampleRate * 0.26);
+      const nBuf = this.ctx.createBuffer(1, nLen, this.ctx.sampleRate);
+      const ch = nBuf.getChannelData(0);
+      for (let i = 0; i < nLen; i++) {
+        const f = i / nLen;
+        ch[i] = (Math.random() * 2 - 1) * Math.sin(Math.min(1, f) * Math.PI);
+      }
+      const nSrc = this.ctx.createBufferSource();
+      nSrc.buffer = nBuf;
+      const nFilt = this.ctx.createBiquadFilter();
+      nFilt.type = 'bandpass';
+      nFilt.frequency.setValueAtTime(900, now);
+      nFilt.frequency.exponentialRampToValueAtTime(2200, now + 0.24);
+      nFilt.Q.setValueAtTime(2.0, now);
+      const nGain = this.ctx.createGain();
+      nGain.gain.setValueAtTime(0.0001, now);
+      nGain.gain.linearRampToValueAtTime(0.14, now + 0.04);
+      nGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.26);
+      nSrc.connect(nFilt);
+      nFilt.connect(nGain);
+      nGain.connect(dest);
+      nSrc.start(now);
+      return;
+    }
+
+    // CONSTRUCT: resonant rising metallic bio-capacitor charge sweep
+    [1.0, 1.03].forEach((det, idx) => {
+      const osc = this.ctx!.createOscillator();
+      const gain = this.ctx!.createGain();
+      osc.type = idx === 0 ? 'sine' : 'triangle';
+      osc.frequency.setValueAtTime(300 * det, now);
+      osc.frequency.exponentialRampToValueAtTime(960 * det, now + 0.32);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(idx === 0 ? 0.14 : 0.08, now + 0.04);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.34);
+      osc.connect(gain);
+      gain.connect(dest);
+      osc.start(now);
+      osc.stop(now + 0.35);
+    });
+  },
+
+  playEnemyFire(kind: 'SPECIMEN' | 'CONSTRUCT' = 'CONSTRUCT') {
+    if (this.sfxVolume <= 0.001) return;
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const dest = this.sfxBus || this.ctx.destination;
+    const now = this.ctx.currentTime;
+
+    if (kind === 'SPECIMEN') {
+      // Pressurized wet bile spit / scythe whip
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(420, now);
+      osc.frequency.exponentialRampToValueAtTime(140, now + 0.14);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(0.18, now + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.15);
+      osc.connect(gain);
+      gain.connect(dest);
+      osc.start(now);
+      osc.stop(now + 0.16);
+
+      const nLen = Math.floor(this.ctx.sampleRate * 0.12);
+      const nBuf = this.ctx.createBuffer(1, nLen, this.ctx.sampleRate);
+      const ch = nBuf.getChannelData(0);
+      for (let i = 0; i < nLen; i++) {
+        ch[i] = (Math.random() * 2 - 1) * Math.exp(-i / (nLen * 0.45));
+      }
+      const nSrc = this.ctx.createBufferSource();
+      nSrc.buffer = nBuf;
+      const nFilt = this.ctx.createBiquadFilter();
+      nFilt.type = 'bandpass';
+      nFilt.frequency.setValueAtTime(1750, now);
+      nFilt.frequency.exponentialRampToValueAtTime(620, now + 0.11);
+      nFilt.Q.setValueAtTime(1.4, now);
+      const nGain = this.ctx.createGain();
+      nGain.gain.setValueAtTime(0.0001, now);
+      nGain.gain.linearRampToValueAtTime(0.15, now + 0.005);
+      nGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
+      nSrc.connect(nFilt);
+      nFilt.connect(nGain);
+      nGain.connect(dest);
+      nSrc.start(now);
+      return;
+    }
+
+    // CONSTRUCT: crisp high-voltage shock zap
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(320, now);
-    osc.frequency.exponentialRampToValueAtTime(780, now + 0.18);
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(720, now);
+    osc.frequency.exponentialRampToValueAtTime(170, now + 0.13);
     gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(0.14, now + 0.02);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.2);
+    gain.gain.linearRampToValueAtTime(0.16, now + 0.004);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
     osc.connect(gain);
     gain.connect(dest);
     osc.start(now);
-    osc.stop(now + 0.22);
+    osc.stop(now + 0.15);
   },
 
   playBulkheadClunk() {

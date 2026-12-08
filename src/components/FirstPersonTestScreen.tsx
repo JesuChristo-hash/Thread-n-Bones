@@ -877,6 +877,9 @@ export default function FirstPersonTestScreen({
             y: e.y,
             hp: e.hp,
             state: e.state,
+            hoverOffset: +(e.hoverOffset ?? 0).toFixed(2),
+            flinch: +(e.flinch ?? 0).toFixed(2),
+            telegraphCharge: +(e.telegraphCharge ?? 0).toFixed(2),
           })),
           projectiles: megaProjectilesRef.current
             .filter((p) => p.owner !== 'SPARK')
@@ -1194,6 +1197,10 @@ export default function FirstPersonTestScreen({
     maxHp: 100,
     hurtFlash: 0,
     hitmarker: 0,
+    hitmarkerKill: false,
+    crosshairBloom: 0,
+    hurtDirAngle: null as number | null,
+    hurtDirTimer: 0,
     fireCooldown: 0,
     rechargeAcc: 0,
     rechargeDelay: 0,
@@ -1202,6 +1209,24 @@ export default function FirstPersonTestScreen({
     recoilPitch: 0,
     enemyTimers: {} as Record<string, number>,
   });
+  const megaEnemyAiRef = useRef<
+    Record<
+      string,
+      {
+        attackCd: number;
+        telegraphTimer: number;
+        telegraphMax: number;
+        strafeDir: number;
+        strafeSwapTimer: number;
+        lastSeenX: number;
+        lastSeenY: number;
+        memoryTimer: number;
+        stuckTimer: number;
+        volleyCount: number;
+        aggroed: boolean;
+      }
+    >
+  >({});
   const [megaHudCombat, setMegaHudCombat] = useState({
     hp: 100,
     charge: 8,
@@ -1215,35 +1240,57 @@ export default function FirstPersonTestScreen({
   const seedMegaEnemiesForLayout = useCallback((ly: DungeonLayout) => {
     if (!ly.megastructure) {
       megaEnemiesRef.current = [];
+      megaEnemyAiRef.current = {};
       return;
     }
     const depth = ly.megaDepth ?? 0;
     const list: FpsMegaEnemy[] = [];
     if (ly.id === 'mega-combat-test-range') {
       list.push(
-        { id: 'rng-spec-cover', kind: 'SPECIMEN', x: 9.5, y: 15.5, hp: 3, maxHp: 3, state: 'IDLE', hurtFlash: 0, animPhase: 0.1 },
-        { id: 'rng-spec-void', kind: 'SPECIMEN', x: 27.5, y: 15.5, hp: 3, maxHp: 3, state: 'IDLE', hurtFlash: 0, animPhase: 1.2 },
-        { id: 'rng-cons-void', kind: 'CONSTRUCT', x: 22.5, y: 13.5, hp: 4, maxHp: 4, state: 'IDLE', hurtFlash: 0, animPhase: 0.7 },
-        { id: 'rng-cons-lane', kind: 'CONSTRUCT', x: 16.5, y: 7.5, hp: 4, maxHp: 4, state: 'IDLE', hurtFlash: 0, animPhase: 2.0 }
+        { id: 'rng-spec-cover', kind: 'SPECIMEN', x: 9.5, y: 15.5, hp: 4, maxHp: 4, state: 'IDLE', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 0.1 },
+        { id: 'rng-spec-void', kind: 'SPECIMEN', x: 27.5, y: 15.5, hp: 4, maxHp: 4, state: 'IDLE', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 1.2 },
+        { id: 'rng-cons-void', kind: 'CONSTRUCT', x: 22.5, y: 13.5, hp: 5, maxHp: 5, state: 'IDLE', hurtFlash: 0, flinch: 0, telegraphCharge: 0, hoverOffset: 0.32, deathDropZ: 0, animPhase: 0.7 },
+        { id: 'rng-cons-lane', kind: 'CONSTRUCT', x: 16.5, y: 7.5, hp: 5, maxHp: 5, state: 'IDLE', hurtFlash: 0, flinch: 0, telegraphCharge: 0, hoverOffset: 0.32, deathDropZ: 0, animPhase: 2.0 }
       );
     } else if (depth === 2) {
       list.push(
-        { id: 's02-spec-1', kind: 'SPECIMEN', x: 9.5, y: 12.5, hp: 3, maxHp: 3, state: 'IDLE', hurtFlash: 0, animPhase: 0 },
-        { id: 's02-cons-1', kind: 'CONSTRUCT', x: 22.5, y: 18.5, hp: 4, maxHp: 4, state: 'IDLE', hurtFlash: 0, animPhase: 1.4 }
+        { id: 's02-spec-1', kind: 'SPECIMEN', x: 9.5, y: 12.5, hp: 4, maxHp: 4, state: 'IDLE', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 0 },
+        { id: 's02-cons-1', kind: 'CONSTRUCT', x: 22.5, y: 18.5, hp: 5, maxHp: 5, state: 'IDLE', hurtFlash: 0, flinch: 0, telegraphCharge: 0, hoverOffset: 0.32, deathDropZ: 0, animPhase: 1.4 }
       );
     } else if (depth === 3) {
       list.push(
-        { id: 's03-spec-1', kind: 'SPECIMEN', x: 10.5, y: 10.5, hp: 3, maxHp: 3, state: 'IDLE', hurtFlash: 0, animPhase: 0.2 },
-        { id: 's03-spec-2', kind: 'SPECIMEN', x: 21.5, y: 21.5, hp: 3, maxHp: 3, state: 'IDLE', hurtFlash: 0, animPhase: 1.7 },
-        { id: 's03-cons-1', kind: 'CONSTRUCT', x: 21.5, y: 10.5, hp: 4, maxHp: 4, state: 'IDLE', hurtFlash: 0, animPhase: 0.9 },
-        { id: 's03-cons-2', kind: 'CONSTRUCT', x: 10.5, y: 21.5, hp: 4, maxHp: 4, state: 'IDLE', hurtFlash: 0, animPhase: 2.3 }
+        { id: 's03-spec-1', kind: 'SPECIMEN', x: 10.5, y: 10.5, hp: 4, maxHp: 4, state: 'IDLE', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 0.2 },
+        { id: 's03-spec-2', kind: 'SPECIMEN', x: 21.5, y: 21.5, hp: 4, maxHp: 4, state: 'IDLE', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 1.7 },
+        { id: 's03-cons-1', kind: 'CONSTRUCT', x: 21.5, y: 10.5, hp: 5, maxHp: 5, state: 'IDLE', hurtFlash: 0, flinch: 0, telegraphCharge: 0, hoverOffset: 0.32, deathDropZ: 0, animPhase: 0.9 },
+        { id: 's03-cons-2', kind: 'CONSTRUCT', x: 10.5, y: 21.5, hp: 5, maxHp: 5, state: 'IDLE', hurtFlash: 0, flinch: 0, telegraphCharge: 0, hoverOffset: 0.32, deathDropZ: 0, animPhase: 2.3 }
       );
     }
     megaEnemiesRef.current = list;
+    const aiMap: typeof megaEnemyAiRef.current = {};
+    list.forEach((en, idx) => {
+      aiMap[en.id] = {
+        attackCd: 0.35 + idx * 0.22,
+        telegraphTimer: 0,
+        telegraphMax: 0.6,
+        strafeDir: idx % 2 === 0 ? 1 : -1,
+        strafeSwapTimer: 1.4 + idx * 0.35,
+        lastSeenX: en.x,
+        lastSeenY: en.y,
+        memoryTimer: 0,
+        stuckTimer: 0,
+        volleyCount: 0,
+        aggroed: false,
+      };
+    });
+    megaEnemyAiRef.current = aiMap;
     megaProjectilesRef.current = [];
     megaCombatRef.current.hp = 100;
     megaCombatRef.current.hurtFlash = 0;
     megaCombatRef.current.hitmarker = 0;
+    megaCombatRef.current.hitmarkerKill = false;
+    megaCombatRef.current.crosshairBloom = 0;
+    megaCombatRef.current.hurtDirAngle = null;
+    megaCombatRef.current.hurtDirTimer = 0;
     megaCombatRef.current.stalkerStunTimer = 0;
     megaCombatRef.current.enemyTimers = {};
     megaWeaponRef.current.charge = 8;
@@ -1986,6 +2033,7 @@ export default function FirstPersonTestScreen({
     w.fireFlash = 1.0;
     w.recoil = 1.0;
     c.fireCooldown = 0.31;
+    c.crosshairBloom = Math.min(1, c.crosshairBloom + 0.72);
     c.rechargeAcc = 0;
     c.rechargeDelay = 0.55;
     try {
@@ -3571,6 +3619,8 @@ export default function FirstPersonTestScreen({
           c.fireCooldown = Math.max(0, c.fireCooldown - dt);
           c.hurtFlash = Math.max(0, c.hurtFlash - dt * 2.4);
           c.hitmarker = Math.max(0, c.hitmarker - dt * 4.2);
+          c.crosshairBloom = Math.max(0, c.crosshairBloom - dt * 5.2);
+          c.hurtDirTimer = Math.max(0, c.hurtDirTimer - dt * 1.25);
           if (w.overheated) {
             c.rechargeAcc = 0;
             c.rechargeDelay = 0;
@@ -3626,6 +3676,198 @@ export default function FirstPersonTestScreen({
               life: 0.16,
             });
           };
+          const isSpecimenStepSafe = (nx: number, ny: number, selfId: string, curX: number, curY: number): boolean => {
+            const m = 0.28;
+            const pts = [
+              [nx, ny],
+              [nx - m, ny - m],
+              [nx + m, ny - m],
+              [nx - m, ny + m],
+              [nx + m, ny + m],
+            ];
+            for (const [px, py] of pts) {
+              const gx = Math.floor(px);
+              const gy = Math.floor(py);
+              if (gx <= 0 || gy <= 0 || gx >= mw - 1 || gy >= mh - 1) return false;
+              if (curGrid[gy]?.[gx] !== 0) return false;
+              if (curFloorH && (curFloorH[gy]?.[gx] ?? 0) <= -5.0) return false;
+            }
+            for (const other of megaEnemiesRef.current) {
+              if (other.id === selfId || other.state === 'DEAD') continue;
+              const nd = Math.hypot(nx - other.x, ny - other.y);
+              if (nd < 0.80 && nd < Math.hypot(curX - other.x, curY - other.y)) return false;
+            }
+            return true;
+          };
+
+          const isConstructStepSafe = (nx: number, ny: number, selfId: string, curX: number, curY: number): boolean => {
+            const m = 0.28;
+            const pts = [
+              [nx, ny],
+              [nx - m, ny - m],
+              [nx + m, ny - m],
+              [nx - m, ny + m],
+              [nx + m, ny + m],
+            ];
+            for (const [px, py] of pts) {
+              const gx = Math.floor(px);
+              const gy = Math.floor(py);
+              if (gx <= 0 || gy <= 0 || gx >= mw - 1 || gy >= mh - 1) return false;
+              if (curGrid[gy]?.[gx] !== 0) return false;
+            }
+            for (const other of megaEnemiesRef.current) {
+              if (other.id === selfId || other.state === 'DEAD') continue;
+              const nd = Math.hypot(nx - other.x, ny - other.y);
+              if (nd < 0.90 && nd < Math.hypot(curX - other.x, curY - other.y)) return false;
+            }
+            return true;
+          };
+
+          const isDirectSegmentClearForSpecimen = (x0: number, y0: number, x1: number, y1: number): boolean => {
+            const dxS = x1 - x0;
+            const dyS = y1 - y0;
+            const distS = Math.hypot(dxS, dyS);
+            if (distS < 0.25) return true;
+            const ux = dxS / distS;
+            const uy = dyS / distS;
+            const px = -uy * 0.26;
+            const py = ux * 0.26;
+            const steps = Math.ceil(distS * 4);
+            for (let i = 1; i <= steps; i++) {
+              const t = i / steps;
+              const cx = x0 + dxS * t;
+              const cy = y0 + dyS * t;
+              for (const sign of [0, -1, 1]) {
+                const sx = Math.floor(cx + px * sign);
+                const sy = Math.floor(cy + py * sign);
+                if (sx <= 0 || sy <= 0 || sx >= mw - 1 || sy >= mh - 1) return false;
+                if (curGrid[sy]?.[sx] !== 0) return false;
+                if (curFloorH && (curFloorH[sy]?.[sx] ?? 0) <= -5.0) return false;
+              }
+            }
+            return true;
+          };
+
+          const findSpecimenNextWaypoint = (sx: number, sy: number, tx: number, ty: number): { x: number; y: number } => {
+            const startGx = Math.max(1, Math.min(mw - 2, Math.floor(sx)));
+            const startGy = Math.max(1, Math.min(mh - 2, Math.floor(sy)));
+            const goalGx = Math.max(1, Math.min(mw - 2, Math.floor(tx)));
+            const goalGy = Math.max(1, Math.min(mh - 2, Math.floor(ty)));
+            if (startGx === goalGx && startGy === goalGy) return { x: tx, y: ty };
+
+            const cellSafe = (gx: number, gy: number) =>
+              gx > 0 &&
+              gy > 0 &&
+              gx < mw - 1 &&
+              gy < mh - 1 &&
+              curGrid[gy]?.[gx] === 0 &&
+              (!curFloorH || (curFloorH[gy]?.[gx] ?? 0) > -5.0);
+
+            const total = mw * mh;
+            const parent = new Int32Array(total).fill(-1);
+            const startIdx = startGy * mw + startGx;
+            const goalIdx = goalGy * mw + goalGx;
+            parent[startIdx] = startIdx;
+            const q: number[] = [startIdx];
+            let head = 0;
+            let bestIdx = startIdx;
+            let bestDist = Math.hypot(startGx - goalGx, startGy - goalGy);
+
+            const cardDirs = [
+              [1, 0],
+              [-1, 0],
+              [0, 1],
+              [0, -1],
+            ];
+            const diagDirs = [
+              [1, 1],
+              [1, -1],
+              [-1, 1],
+              [-1, -1],
+            ];
+
+            while (head < q.length) {
+              const cur = q[head++];
+              if (cur === goalIdx) {
+                bestIdx = cur;
+                break;
+              }
+              const cx = cur % mw;
+              const cy = Math.floor(cur / mw);
+              const dToGoal = Math.hypot(cx - goalGx, cy - goalGy);
+              if (dToGoal < bestDist) {
+                bestDist = dToGoal;
+                bestIdx = cur;
+              }
+              for (let i = 0; i < 4; i++) {
+                const nx = cx + cardDirs[i][0];
+                const ny = cy + cardDirs[i][1];
+                if (!cellSafe(nx, ny)) continue;
+                const nIdx = ny * mw + nx;
+                if (parent[nIdx] !== -1) continue;
+                parent[nIdx] = cur;
+                q.push(nIdx);
+              }
+              for (let i = 0; i < 4; i++) {
+                const dxStep = diagDirs[i][0];
+                const dyStep = diagDirs[i][1];
+                const nx = cx + dxStep;
+                const ny = cy + dyStep;
+                if (!cellSafe(nx, ny)) continue;
+                if (!cellSafe(cx + dxStep, cy) || !cellSafe(cx, cy + dyStep)) continue;
+                const nIdx = ny * mw + nx;
+                if (parent[nIdx] !== -1) continue;
+                parent[nIdx] = cur;
+                q.push(nIdx);
+              }
+            }
+
+            if (bestIdx === startIdx) return { x: tx, y: ty };
+            let step = bestIdx;
+            while (parent[step] !== startIdx && parent[step] !== step && parent[step] !== -1) {
+              step = parent[step];
+            }
+            const wx = (step % mw) + 0.5;
+            const wy = Math.floor(step / mw) + 0.5;
+            if (Math.hypot(wx - sx, wy - sy) < 0.25 && bestIdx !== step) {
+              let next2 = bestIdx;
+              while (parent[next2] !== step && parent[next2] !== next2 && parent[next2] !== -1) {
+                next2 = parent[next2];
+              }
+              return { x: (next2 % mw) + 0.5, y: Math.floor(next2 / mw) + 0.5 };
+            }
+            return { x: wx, y: wy };
+          };
+
+          const steerEnemy = (
+            en: FpsMegaEnemy,
+            dirX: number,
+            dirY: number,
+            stepDist: number,
+            safeFn: (nx: number, ny: number, id: string, cx: number, cy: number) => boolean,
+            biasSign = 1
+          ): boolean => {
+            const len = Math.hypot(dirX, dirY);
+            if (len < 0.0001 || stepDist <= 0) return false;
+            const baseAng = Math.atan2(dirY, dirX);
+            const s = biasSign >= 0 ? 1 : -1;
+            const offsets = [0, 0.34 * s, -0.34 * s, 0.72 * s, -0.72 * s, 1.12 * s, -1.12 * s, 1.50 * s, -1.50 * s];
+            for (const mult of [1, 0.5]) {
+              const d = stepDist * mult;
+              for (const off of offsets) {
+                const a = baseAng + off;
+                const nx = en.x + Math.cos(a) * d;
+                const ny = en.y + Math.sin(a) * d;
+                if (safeFn(nx, ny, en.id, en.x, en.y)) {
+                  en.x = nx;
+                  en.y = ny;
+                  return true;
+                }
+              }
+            }
+            return false;
+          };
+
           for (const pr of megaProjectilesRef.current) {
             pr.life -= dt;
             if (pr.life <= 0) continue;
@@ -3668,6 +3910,7 @@ export default function FirstPersonTestScreen({
                   st.alertMode = 'LENS';
                   st.agitation = Math.min(1, st.agitation + 0.18);
                   c.hitmarker = 1.0;
+                  c.hitmarkerKill = false;
                   spawnSpark(pr.x, pr.y, pr.z);
                   try { ChiptuneAudio.playEnemyHit?.(false); } catch {}
                   showWhisper('SURVEYOR OPTIC STAGGERED // BREAK LINE OF SIGHT', 1800, 'CRITICAL');
@@ -3677,33 +3920,67 @@ export default function FirstPersonTestScreen({
               if (!hit) {
                 for (const en of megaEnemiesRef.current) {
                   if (en.state === 'DEAD') continue;
-                  if (Math.hypot(en.x - pr.x, en.y - pr.y) < 0.65) {
+                  const enFh = curFloorH ? (curFloorH[Math.floor(en.y)]?.[Math.floor(en.x)] ?? 0) : 0;
+                  const enFloorZ = enFh < -5.5 ? 0 : enFh;
+                  const enCenterZ =
+                    enFloorZ + (en.kind === 'CONSTRUCT' ? 0.55 + (en.hoverOffset ?? 0.32) : 0.45);
+                  if (
+                    Math.hypot(en.x - pr.x, en.y - pr.y) < 0.68 &&
+                    (pr.z === undefined || Math.abs(pr.z - enCenterZ) < 0.85)
+                  ) {
                     en.hp = Math.max(0, en.hp - 1);
                     en.hurtFlash = 1.0;
+                    en.flinch = 1.0;
                     c.hitmarker = 1.0;
+                    c.hitmarkerKill = en.hp <= 0;
                     spawnSpark(pr.x, pr.y, pr.z);
-                    // Knockback + brief stagger along bolt vector
+                    // Pit-safe knockback along bolt vector
                     const bLen = Math.hypot(pr.vx, pr.vy) || 1;
-                    const kx = en.x + (pr.vx / bLen) * 0.32;
-                    const ky = en.y + (pr.vy / bLen) * 0.32;
-                    const kgx = Math.floor(kx);
-                    const kgy = Math.floor(ky);
-                    const kFloorOk =
-                      en.kind === 'CONSTRUCT' || !curFloorH || (curFloorH[kgy]?.[kgx] ?? 0) > -5.0;
-                    if (
-                      kgx > 0 &&
-                      kgy > 0 &&
-                      kgx < mw - 1 &&
-                      kgy < mh - 1 &&
-                      curGrid[kgy][kgx] === 0 &&
-                      kFloorOk
-                    ) {
+                    const kx = en.x + (pr.vx / bLen) * 0.36;
+                    const ky = en.y + (pr.vy / bLen) * 0.36;
+                    const kSafe =
+                      en.kind === 'CONSTRUCT'
+                        ? isConstructStepSafe(kx, ky, en.id, en.x, en.y)
+                        : isSpecimenStepSafe(kx, ky, en.id, en.x, en.y);
+                    if (kSafe) {
                       en.x = kx;
                       en.y = ky;
                     }
-                    c.enemyTimers[en.id] = Math.max(c.enemyTimers[en.id] ?? 0, 0.22);
+                    let ai = megaEnemyAiRef.current[en.id];
+                    if (!ai) {
+                      ai = {
+                        attackCd: 0.4,
+                        telegraphTimer: 0,
+                        telegraphMax: 0.6,
+                        strafeDir: 1,
+                        strafeSwapTimer: 1.6,
+                        lastSeenX: cam.x,
+                        lastSeenY: cam.y,
+                        memoryTimer: 5.0,
+                        stuckTimer: 0,
+                        volleyCount: 0,
+                        aggroed: true,
+                      };
+                      megaEnemyAiRef.current[en.id] = ai;
+                    }
+                    ai.aggroed = true;
+                    ai.lastSeenX = cam.x;
+                    ai.lastSeenY = cam.y;
+                    ai.memoryTimer = 5.0;
+                    if (en.state === 'TELEGRAPH') {
+                      en.state = 'ALERT';
+                      en.telegraphCharge = 0;
+                      en.attackMode = undefined;
+                      ai.telegraphTimer = 0;
+                      ai.attackCd = Math.max(ai.attackCd, 0.55);
+                    } else {
+                      ai.attackCd = Math.max(ai.attackCd, 0.25);
+                    }
+                    c.enemyTimers[en.id] = ai.attackCd;
                     if (en.hp <= 0) {
                       en.state = 'DEAD';
+                      en.telegraphCharge = 0;
+                      en.attackMode = undefined;
                       try { ChiptuneAudio.playEnemyHit?.(true); } catch {}
                       showWhisper(
                         en.kind === 'CONSTRUCT' ? 'CONSTRUCT CHASSIS DISCHARGED' : 'SPECIMEN NEUTRALIZED',
@@ -3720,10 +3997,17 @@ export default function FirstPersonTestScreen({
                 }
               }
             } else {
-              // ENEMY shock orb vs player
-              if (Math.hypot(cam.x - pr.x, cam.y - pr.y) < 0.55) {
-                c.hp = Math.max(0, c.hp - 14);
-                c.hurtFlash = 0.9;
+              // ENEMY bile / shock orb vs player
+              if (
+                Math.hypot(cam.x - pr.x, cam.y - pr.y) < 0.56 &&
+                (pr.z === undefined || Math.abs(pr.z - (cam.eyeZ ?? 0.5)) < 1.25)
+              ) {
+                const dmg = pr.damage ?? 14;
+                c.hp = Math.max(0, c.hp - dmg);
+                c.hurtFlash = 0.95;
+                c.hurtDirAngle = Math.atan2(pr.y - cam.y, pr.x - cam.x);
+                c.hurtDirTimer = 1.0;
+                spawnSpark(pr.x, pr.y, pr.z ?? cam.eyeZ);
                 try { ChiptuneAudio.playPlayerHurt?.(); } catch {}
                 hit = true;
               }
@@ -3732,85 +4016,270 @@ export default function FirstPersonTestScreen({
           }
           megaProjectilesRef.current = nextProjs;
 
-          // Enemy AI tick (dormant until player has Arc-Lance + 4.5s grace window)
+          // Enemy AI tick (dormant until player has Arc-Lance + grace window; Peaceful debug freezes AI)
           const godhoodActive = megaStoryRef.current.megaEnding === 'GODHOOD';
           const aiFrozen = Boolean(megaDebugFlagsRef.current.disableEnemies);
           const combatActive = (!godhoodActive || isRange) && hasWeaponNow && c.weaponGraceTimer <= 0 && !aiFrozen;
           for (const en of megaEnemiesRef.current) {
-            en.animPhase += dt * (en.state === 'ALERT' ? 2.4 : 1.0);
+            en.animPhase += dt * (en.state === 'ALERT' || en.state === 'TELEGRAPH' ? 2.6 : 1.0);
             en.hurtFlash = Math.max(0, en.hurtFlash - dt * 4.5);
-            if (en.state === 'DEAD' || !combatActive) {
-              if (aiFrozen && en.state === 'TELEGRAPH') en.state = 'ALERT';
+            en.flinch = Math.max(0, (en.flinch ?? 0) - dt * 5.0);
+
+            if (en.state === 'DEAD') {
+              en.telegraphCharge = 0;
+              en.attackMode = undefined;
+              if (en.kind === 'CONSTRUCT' && curFloorH) {
+                const fh = curFloorH[Math.floor(en.y)]?.[Math.floor(en.x)] ?? 0;
+                if (fh <= -5.5 && (en.deathDropZ ?? 0) < 12) {
+                  en.deathDropZ = Math.min(12, (en.deathDropZ ?? 0) + dt * 9.5);
+                }
+              }
+              continue;
+            }
+
+            let ai = megaEnemyAiRef.current[en.id];
+            if (!ai) {
+              ai = {
+                attackCd: 0.4,
+                telegraphTimer: 0,
+                telegraphMax: 0.6,
+                strafeDir: 1,
+                strafeSwapTimer: 1.6,
+                lastSeenX: en.x,
+                lastSeenY: en.y,
+                memoryTimer: 0,
+                stuckTimer: 0,
+                volleyCount: 0,
+                aggroed: false,
+              };
+              megaEnemyAiRef.current[en.id] = ai;
+            }
+
+            if (!combatActive) {
+              if (aiFrozen && en.state === 'TELEGRAPH') {
+                en.state = 'ALERT';
+                en.telegraphCharge = 0;
+                en.attackMode = undefined;
+                ai.telegraphTimer = 0;
+              }
               continue;
             }
 
             const dx = cam.x - en.x;
             const dy = cam.y - en.y;
             const dist = Math.hypot(dx, dy);
-            const canSee = dist < 13.5 && hasLineOfSight(en.x, en.y, cam.x, cam.y, curGrid);
-            const timer = (c.enemyTimers[en.id] ?? 0) - dt;
+            const sightRange = en.kind === 'CONSTRUCT' ? 18.5 : 16.0;
+            const canSee = dist < sightRange && hasLineOfSight(en.x, en.y, cam.x, cam.y, curGrid);
+
+            ai.attackCd = Math.max(0, ai.attackCd - dt);
+            ai.strafeSwapTimer -= dt;
+            if (ai.strafeSwapTimer <= 0) {
+              ai.strafeDir *= -1;
+              ai.strafeSwapTimer = 1.6 + Math.random() * 1.2;
+            }
 
             if (canSee) {
+              ai.aggroed = true;
+              ai.lastSeenX = cam.x;
+              ai.lastSeenY = cam.y;
+              ai.memoryTimer = en.kind === 'CONSTRUCT' ? 4.5 : 5.0;
               if (en.state === 'IDLE') en.state = 'ALERT';
-              if (en.kind === 'SPECIMEN') {
-                if (dist > 1.25) {
-                  const spd = 2.05 * dt;
-                  const nx = en.x + (dx / dist) * spd;
-                  const ny = en.y + (dy / dist) * spd;
-                  const gx = Math.floor(nx);
-                  const gy = Math.floor(ny);
-                  const floorOk = !curFloorH || (curFloorH[gy]?.[gx] ?? 0) > -5.0;
-                  if (gx > 0 && gy > 0 && gx < mw - 1 && gy < mh - 1 && curGrid[gy][gx] === 0 && floorOk) {
-                    en.x = nx;
-                    en.y = ny;
-                  }
-                } else if (timer <= 0) {
-                  c.enemyTimers[en.id] = 1.25;
-                  c.hp = Math.max(0, c.hp - 18);
-                  c.hurtFlash = 1.0;
-                  try {
-                    ChiptuneAudio.playPlayerHurt?.();
-                  } catch {}
+            } else {
+              ai.memoryTimer = Math.max(0, ai.memoryTimer - dt);
+            }
+
+            const enFh = curFloorH ? (curFloorH[Math.floor(en.y)]?.[Math.floor(en.x)] ?? 0) : 0;
+            const enBaseZ = enFh < -5.5 ? 0 : enFh;
+
+            if (en.kind === 'SPECIMEN') {
+              // Ground stalker: cover flanking, strict -12m pit avoidance, catwalk bridge traversal, MELEE & SPIT telegraphs
+              if (en.state === 'TELEGRAPH') {
+                ai.telegraphTimer -= dt;
+                en.telegraphCharge = Math.min(1, Math.max(0, 1 - ai.telegraphTimer / Math.max(0.1, ai.telegraphMax)));
+                if (en.attackMode === 'MELEE' && dist > 1.05) {
+                  steerEnemy(en, dx, dy, 0.7 * dt, isSpecimenStepSafe, ai.strafeDir);
                 }
-              } else {
-                // CONSTRUCT: hovers (can cross voids), telegraphs, then fires dodgeable shock orb
-                if (dist > 5.5) {
-                  const spd = 1.25 * dt;
-                  const nx = en.x + (dx / dist) * spd;
-                  const ny = en.y + (dy / dist) * spd;
-                  const gx = Math.floor(nx);
-                  const gy = Math.floor(ny);
-                  if (gx > 0 && gy > 0 && gx < mw - 1 && gy < mh - 1 && curGrid[gy][gx] === 0) {
-                    en.x = nx;
-                    en.y = ny;
+                if (ai.telegraphTimer <= 0) {
+                  if (en.attackMode === 'MELEE') {
+                    const lungeDist = Math.min(0.45, Math.max(0, dist - 0.85));
+                    if (lungeDist > 0.05) {
+                      steerEnemy(en, dx, dy, lungeDist, isSpecimenStepSafe, ai.strafeDir);
+                    }
+                    const postDist = Math.hypot(cam.x - en.x, cam.y - en.y);
+                    if (postDist <= 2.15 && hasLineOfSight(en.x, en.y, cam.x, cam.y, curGrid)) {
+                      c.hp = Math.max(0, c.hp - 20);
+                      c.hurtFlash = 1.0;
+                      c.hurtDirAngle = Math.atan2(en.y - cam.y, en.x - cam.x);
+                      c.hurtDirTimer = 1.0;
+                      try { ChiptuneAudio.playPlayerHurt?.(); } catch {}
+                    } else {
+                      try { ChiptuneAudio.playEnemyFire?.('SPECIMEN'); } catch {}
+                    }
+                    ai.attackCd = 1.35;
+                  } else {
+                    // SPIT ranged bile globule
+                    if (dist > 0.35) {
+                      const spdBile = 9.6;
+                      const flightT = Math.max(0.12, dist / spdBile);
+                      const sz = enBaseZ + 0.58;
+                      const vz = (((cam.eyeZ ?? 0.5) - 0.05) - sz) / flightT;
+                      megaProjectilesRef.current.push({
+                        id: `eb-${performance.now()}-${Math.random()}`,
+                        owner: 'ENEMY',
+                        kind: 'SPECIMEN_BILE',
+                        damage: 12,
+                        x: en.x + (dx / dist) * 0.42,
+                        y: en.y + (dy / dist) * 0.42,
+                        z: sz,
+                        vx: (dx / dist) * spdBile,
+                        vy: (dy / dist) * spdBile,
+                        vz,
+                        life: 1.9,
+                      });
+                    }
+                    try { ChiptuneAudio.playEnemyFire?.('SPECIMEN'); } catch {}
+                    ai.attackCd = 2.6;
                   }
-                }
-                if (en.state !== 'TELEGRAPH' && timer <= 0 && dist < 10.5) {
-                  en.state = 'TELEGRAPH';
-                  c.enemyTimers[en.id] = 0.75;
-                  try {
-                    ChiptuneAudio.playEnemyTelegraph?.();
-                  } catch {}
-                } else if (en.state === 'TELEGRAPH' && timer <= 0) {
                   en.state = 'ALERT';
-                  c.enemyTimers[en.id] = 2.2;
-                  if (dist > 0.3) {
-                    megaProjectilesRef.current.push({
-                      id: `e-${performance.now()}-${Math.random()}`,
-                      owner: 'ENEMY',
-                      x: en.x + (dx / dist) * 0.45,
-                      y: en.y + (dy / dist) * 0.45,
-                      vx: (dx / dist) * 7.5,
-                      vy: (dy / dist) * 7.5,
-                      life: 2.2,
-                    });
+                  en.telegraphCharge = 0;
+                  en.attackMode = undefined;
+                }
+              } else if (ai.aggroed && (canSee || ai.memoryTimer > 0)) {
+                const tx = canSee ? cam.x : ai.lastSeenX;
+                const ty = canSee ? cam.y : ai.lastSeenY;
+                const tdx = tx - en.x;
+                const tdy = ty - en.y;
+                const tDist = Math.hypot(tdx, tdy);
+
+                if (!canSee || dist > 1.35) {
+                  let moveDx = tdx;
+                  let moveDy = tdy;
+                  if (tDist > 0.4) {
+                    const directClear = isDirectSegmentClearForSpecimen(en.x, en.y, tx, ty);
+                    if (directClear) {
+                      if (canSee && dist > 4.2) {
+                        const baseAng = Math.atan2(tdy, tdx) + ai.strafeDir * 0.22;
+                        moveDx = Math.cos(baseAng);
+                        moveDy = Math.sin(baseAng);
+                      }
+                    } else {
+                      const wp = findSpecimenNextWaypoint(en.x, en.y, tx, ty);
+                      moveDx = wp.x - en.x;
+                      moveDy = wp.y - en.y;
+                    }
+                    const moved = steerEnemy(en, moveDx, moveDy, 2.35 * dt, isSpecimenStepSafe, ai.strafeDir);
+                    if (!moved) {
+                      ai.stuckTimer += dt;
+                      if (ai.stuckTimer > 0.35) {
+                        ai.strafeDir *= -1;
+                        ai.stuckTimer = 0;
+                      }
+                    } else {
+                      ai.stuckTimer = 0;
+                    }
+                  }
+                }
+
+                if (canSee && ai.attackCd <= 0) {
+                  if (dist <= 1.75) {
+                    en.state = 'TELEGRAPH';
+                    en.attackMode = 'MELEE';
+                    ai.telegraphMax = 0.42;
+                    ai.telegraphTimer = 0.42;
+                    en.telegraphCharge = 0;
+                    try { ChiptuneAudio.playEnemyTelegraph?.('SPECIMEN'); } catch {}
+                  } else if (dist >= 3.2 && dist <= 10.5) {
+                    en.state = 'TELEGRAPH';
+                    en.attackMode = 'SPIT';
+                    ai.telegraphMax = 0.55;
+                    ai.telegraphTimer = 0.55;
+                    en.telegraphCharge = 0;
+                    try { ChiptuneAudio.playEnemyTelegraph?.('SPECIMEN'); } catch {}
                   }
                 }
               }
-            } else if (en.state === 'TELEGRAPH') {
-              en.state = 'ALERT';
+            } else {
+              // CONSTRUCT: chasm hovering, lateral strafing in 5.2..10.5u band, peek re-acquisition, single/twin orb volleys
+              const enOverPit = enFh <= -5.5;
+              const targetHover = enOverPit ? 0.62 : en.state === 'TELEGRAPH' ? 0.46 : 0.30;
+              const curHover = en.hoverOffset ?? 0.32;
+              en.hoverOffset = curHover + (targetHover - curHover) * Math.min(1, dt * 4.5);
+
+              if (canSee && dist > 0.25) {
+                const ux = dx / dist;
+                const uy = dy / dist;
+                const px = -uy * ai.strafeDir;
+                const py = ux * ai.strafeDir;
+                let radWeight = 0;
+                if (dist > 10.5) radWeight = 1.0;
+                else if (dist < 5.2) radWeight = -0.85;
+                else radWeight = dist > 8.2 ? 0.14 : dist < 6.8 ? -0.14 : 0;
+                const strafeWeight = en.state === 'TELEGRAPH' ? 0.45 : dist > 10.5 ? 0.45 : 0.95;
+                const spd = (en.state === 'TELEGRAPH' ? 0.75 : 1.55) * dt;
+                const moved = steerEnemy(
+                  en,
+                  ux * radWeight + px * strafeWeight,
+                  uy * radWeight + py * strafeWeight,
+                  spd,
+                  isConstructStepSafe,
+                  ai.strafeDir
+                );
+                if (!moved) ai.strafeDir *= -1;
+              } else if (ai.aggroed && ai.memoryTimer > 0) {
+                const ldx = ai.lastSeenX - en.x;
+                const ldy = ai.lastSeenY - en.y;
+                if (Math.hypot(ldx, ldy) > 0.6) {
+                  steerEnemy(en, ldx, ldy, 1.65 * dt, isConstructStepSafe, ai.strafeDir);
+                }
+              }
+
+              if (en.state === 'TELEGRAPH') {
+                ai.telegraphTimer -= dt;
+                en.telegraphCharge = Math.min(1, Math.max(0, 1 - ai.telegraphTimer / Math.max(0.1, ai.telegraphMax)));
+                if (ai.telegraphTimer <= 0) {
+                  en.state = 'ALERT';
+                  en.telegraphCharge = 0;
+                  en.attackMode = undefined;
+                  ai.attackCd = 1.85;
+                  ai.volleyCount += 1;
+                  if (dist > 0.3) {
+                    const orbSpd = 10.5;
+                    const baseAimAng = Math.atan2(dy, dx);
+                    const twinSpread = ai.volleyCount % 2 === 0 || en.hp <= 2;
+                    const angles = twinSpread ? [baseAimAng - 0.13, baseAimAng + 0.13] : [baseAimAng];
+                    const sz = enBaseZ + 0.55 + (en.hoverOffset ?? 0.32);
+                    const flightT = Math.max(0.14, dist / orbSpd);
+                    const vz = (((cam.eyeZ ?? 0.5) - 0.05) - sz) / flightT;
+                    for (const fireAng of angles) {
+                      const fx = Math.cos(fireAng);
+                      const fy = Math.sin(fireAng);
+                      megaProjectilesRef.current.push({
+                        id: `eo-${performance.now()}-${Math.random()}`,
+                        owner: 'ENEMY',
+                        kind: 'CONSTRUCT_ORB',
+                        damage: 14,
+                        x: en.x + fx * 0.45,
+                        y: en.y + fy * 0.45,
+                        z: sz,
+                        vx: fx * orbSpd,
+                        vy: fy * orbSpd,
+                        vz,
+                        life: 2.3,
+                      });
+                    }
+                    try { ChiptuneAudio.playEnemyFire?.('CONSTRUCT'); } catch {}
+                  }
+                }
+              } else if (canSee && dist < 17.5 && ai.attackCd <= 0) {
+                en.state = 'TELEGRAPH';
+                en.attackMode = undefined;
+                ai.telegraphMax = 0.65;
+                ai.telegraphTimer = 0.65;
+                en.telegraphCharge = 0;
+                try { ChiptuneAudio.playEnemyTelegraph?.('CONSTRUCT'); } catch {}
+              }
             }
-            if (timer > 0) c.enemyTimers[en.id] = timer;
+            c.enemyTimers[en.id] = ai.attackCd;
           }
 
           // Emergency sector reboot at 0% Suit Integrity
