@@ -339,6 +339,14 @@ const TEX_SIZE = 128;
 const TEX_MASK = 127;
 const FOV_SCALE = 0.74;
 
+// Wall u-coordinate. wallX is the world-space fraction along the wall face, which runs
+// right-to-left on screen for two of the four face orientations (side 0 with rayDirX > 0,
+// side 1 with rayDirY < 0). Flip those so asymmetric art (text, glyphs) reads the same on every face.
+function wallTexU(wallX: number, side: number, rayDirX: number, rayDirY: number): number {
+  const u = Math.min(TEX_MASK, Math.max(0, (wallX * TEX_SIZE) | 0));
+  return (side === 0 ? rayDirX > 0 : rayDirY < 0) ? TEX_MASK - u : u;
+}
+
 const IS_LITTLE_ENDIAN =
   new Uint8Array(new Uint32Array([0x01020304]).buffer)[0] === 0x04;
 
@@ -4756,7 +4764,7 @@ function drawHeightmapWallSpan(
 
   let wallX = side === 0 ? curCamY + nextDist * curRayDirY : curCamX + nextDist * curRayDirX;
   wallX -= Math.floor(wallX);
-  const texX = Math.min(TEX_MASK, Math.max(0, (wallX * TEX_SIZE) | 0));
+  const texX = wallTexU(wallX, side, curRayDirX, curRayDirY);
 
   const varHash = (((wx * 73856093) ^ (wy * 19349663)) >>> 8) & 7;
   let wallTex = texSet.wallA;
@@ -4891,7 +4899,7 @@ function drawHeightmapCeilDropSpan(
 
   let wallX = side === 0 ? curCamY + nextDist * curRayDirY : curCamX + nextDist * curRayDirX;
   wallX -= Math.floor(wallX);
-  const texX = Math.min(TEX_MASK, Math.max(0, (wallX * TEX_SIZE) | 0));
+  const texX = wallTexU(wallX, side, curRayDirX, curRayDirY);
   const sideShade = side === 1 ? 0.76 : 0.96;
   const lanAtt = lanStrength / (1 + nextDist * nextDist * 0.17);
   const lr = (baseAmbient + lanAtt * lanR) * sideShade;
@@ -4963,7 +4971,7 @@ function drawHeightmapRiserSpan(
 
   let wallX = side === 0 ? curCamY + nextDist * curRayDirY : curCamX + nextDist * curRayDirX;
   wallX -= Math.floor(wallX);
-  const texX = Math.min(TEX_MASK, Math.max(0, (wallX * TEX_SIZE) | 0));
+  const texX = wallTexU(wallX, side, curRayDirX, curRayDirY);
   const riserTex = texSet.wallA;
   const sideShade = side === 1 ? 0.72 : 0.92;
   const lanAtt = lanStrength / (1 + nextDist * nextDist * 0.17);
@@ -6835,7 +6843,7 @@ function renderFlatWallDda(fc: FramePassContext): void {
         eyePupilU = 0.5 + gazeRatio * 0.068;
       }
 
-      const baseTexX = ((wallX * TEX_SIZE) | 0) & TEX_MASK;
+      const baseTexX = wallTexU(wallX, side, hit.hitRayDirX, hit.hitRayDirY);
       const invWallH = wallH > 0.001 ? 1 / wallH : 1;
 
       for (let y = drawStart; y <= drawEnd; y++) {
