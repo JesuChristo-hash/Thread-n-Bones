@@ -903,6 +903,7 @@ export default function FirstPersonTestScreen({
   megaStoryRef.current = megaStory;
   const [gvCommLine, setGvCommLine] = useState<string>('');
   const gvCommTimerRef = useRef<number | null>(null);
+  const helixPassCountRef = useRef<number>(0);
   const [gvInstallAnim, setGvInstallAnim] = useState<boolean>(false);
   const [relayGame, setRelayGame] = useState<{
     pos: number;
@@ -2335,10 +2336,35 @@ export default function FirstPersonTestScreen({
                 const hit = testSegmentPlaneCrossing(stepPrevX, stepPrevY, cam.x, cam.y, p.visualPlane, 0.12);
                 if (!hit.crossed) continue;
 
+                let effectiveTargetLayerId = p.targetLayerId;
+                if (p.id === 'penrose-spiral-wrap') {
+                  helixPassCountRef.current += 1;
+                  if (helixPassCountRef.current >= 3) {
+                    helixPassCountRef.current = 0;
+                    effectiveTargetLayerId = '04-DESC';
+                    try {
+                      ChiptuneAudio.playBulkheadClunk?.();
+                      ChiptuneAudio.playStructuralShift?.(0, 0.55);
+                    } catch {}
+                    showWhisper('HELIX INVERSION // SPIRAL REVERSED — KEEP DESCENDING', 3800, 'CRITICAL');
+                  }
+                } else if (p.id === 'penrose-spiral-wrap-desc') {
+                  helixPassCountRef.current += 1;
+                  if (helixPassCountRef.current >= 2) {
+                    helixPassCountRef.current = 0;
+                    effectiveTargetLayerId = '04-OPEN';
+                    try {
+                      ChiptuneAudio.playBulkheadClunk?.();
+                      ChiptuneAudio.playStructuralShift?.(0, 0.65);
+                    } catch {}
+                    showWhisper('APEX CROWN UNSEALED // NORTH STAIRWELL ACTIVE', 4000, 'CRITICAL');
+                  }
+                }
+
                 const nextGeo =
-                  p.targetLayerId === 'zealot-base' || !layout.megaLayers?.[p.targetLayerId]
+                  effectiveTargetLayerId === 'zealot-base' || !layout.megaLayers?.[effectiveTargetLayerId]
                     ? activeGeo
-                    : getOrLoadLayer(p.targetLayerId);
+                    : getOrLoadLayer(effectiveTargetLayerId);
                 if (!nextGeo) continue;
 
                 const dst = resolveExitPlane(p.visualPlane, p.exitPlane, p.offsetX ?? 0, p.offsetY ?? 0);
@@ -4242,7 +4268,7 @@ export default function FirstPersonTestScreen({
         onPointerDown={(e) => e.stopPropagation()}
       >
         {isMega && gvInstallAnim && (
-        <div className="pointer-events-none absolute inset-0 z-50 flex flex-col items-center justify-center bg-[#04140d]/80 font-mono">
+        <div className="pointer-events-none fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#04140d]/80 font-mono">
           <div className="border-2 border-[#34d399] bg-[#061811]/95 px-6 py-4 text-center shadow-[0_0_32px_rgba(52,211,153,0.45)] animate-pulse">
             <div className="text-[10px] tracking-[0.28em] text-[#6ee7b7] uppercase">
               VISOR SUB-MODULE DETECTED // 1420.4 MHz
@@ -4259,7 +4285,7 @@ export default function FirstPersonTestScreen({
 
       {/* GV VISOR MODULE */}
       {isMega && megaStory.gvUploaded && (
-        <div className="pointer-events-none absolute top-4 right-4 z-20 flex items-center gap-2.5 px-2.5 py-1.5 bg-[#05110c]/90 border border-[#34d399]/55 font-mono shadow-[0_0_14px_rgba(16,185,129,0.22)]">
+        <div className="pointer-events-none fixed top-[196px] right-4 z-30 flex items-center gap-2.5 px-2.5 py-1.5 bg-[#05110c]/92 border border-[#34d399]/65 font-mono shadow-[0_0_16px_rgba(16,185,129,0.28)]">
           <div className="flex items-end gap-[2px] h-4 w-6">
             {[0.45, 0.85, 0.6, 1.0, 0.5].map((h, i) => (
               <div
@@ -4606,69 +4632,101 @@ export default function FirstPersonTestScreen({
               </div>
               {activeTerminal.kind === 'RELAY_LOCK' &&
                 activeTerminal.relayId &&
-                !megaStory.relaysUnlocked[activeTerminal.relayId] && (
-                  <div className="relative z-10 mt-3 mb-4 p-3.5 bg-[#09120e] border border-[#fbbf24]/60">
-                    <div className="flex items-center justify-between text-[10px] tracking-[0.18em] uppercase text-[#fcd34d]">
-                      <span>RELAY CALIBRATION MINIGAME // PHASE LOCK ({relayGame.locks}/2)</span>
-                      <span>TARGET: 38–62%</span>
-                    </div>
-                    <div className="relative mt-2.5 h-6 w-full bg-[#040806] border border-[#334155] overflow-hidden">
-                      <div
-                        className="absolute top-0 bottom-0 bg-[#10b981]/35 border-x border-[#34d399]"
-                        style={{ left: '38%', width: '24%' }}
-                      />
-                      <div
-                        className="absolute top-0 bottom-0 w-1.5 -ml-[3px] bg-[#fde047] shadow-[0_0_8px_#fde047]"
-                        style={{ left: relayGame.pos + "%" }}
-                      />
-                    </div>
-                    <div className="mt-3 flex items-center justify-between">
-                      <span className="text-[10px] tracking-[0.12em] text-[#94a3b8]">
-                        {relayGame.flash === 'MISS'
-                          ? 'PHASE MISMATCH — RETRY ALIGNMENT'
-                          : relayGame.flash === 'HIT'
-                            ? 'PHASE LOCKED — ALIGN NEXT HARMONIC'
-                            : 'ENGAGE WHEN NEEDLE CROSSES GREEN BAND'}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const inZone = relayGame.pos >= 38 && relayGame.pos <= 62;
-                          if (inZone) {
-                            const nextLocks = relayGame.locks + 1;
-                            try {
-                              ChiptuneAudio.playBulkheadClunk?.();
-                            } catch {}
-                            if (nextLocks >= 2 && activeTerminal.relayId) {
-                              const nextStory = writeMegaStoryState({
-                                relaysUnlocked: { [activeTerminal.relayId]: true },
-                              });
-                              setMegaStory(nextStory);
-                              try {
-                                ChiptuneAudio.playStructuralShift?.(0, 0.5);
-                              } catch {}
-                              showWhisper(
-                                `RELAY OVERRIDE ENGAGED // ${activeTerminal.relayId.toUpperCase()}`,
-                                2800,
-                                'CRITICAL'
-                              );
-                            } else {
-                              setRelayGame((prev) => ({ ...prev, locks: nextLocks, flash: 'HIT' }));
-                            }
-                          } else {
-                            try {
-                              ChiptuneAudio.playTerminalBeep?.('close');
-                            } catch {}
-                            setRelayGame((prev) => ({ ...prev, locks: 0, flash: 'MISS' }));
+                !megaStory.relaysUnlocked[activeTerminal.relayId] && (() => {
+                  const bands: Record<string, [[number, number], [number, number]]> = {
+                    'relay-03-1': [[36, 60], [52, 74]],
+                    'relay-03-2': [[18, 40], [60, 80]],
+                    'relay-03-3': [[62, 84], [24, 44]],
+                  };
+                  const pair = bands[activeTerminal.relayId] || [[38, 62], [30, 54]];
+                  const [bandMin, bandMax] = pair[Math.min(1, relayGame.locks)];
+                  const inZoneNow = relayGame.pos >= bandMin && relayGame.pos <= bandMax;
+                  const boxBorder =
+                    relayGame.flash === 'HIT'
+                      ? 'border-[#34d399] shadow-[0_0_18px_rgba(52,211,153,0.35)]'
+                      : relayGame.flash === 'MISS'
+                        ? 'border-[#f87171] shadow-[0_0_18px_rgba(248,113,113,0.35)]'
+                        : 'border-[#fbbf24]/60';
+                  return (
+                    <div className={`relative z-10 mt-3 mb-4 p-3.5 bg-[#09120e] border transition-all ${boxBorder}`}>
+                      <div className="flex items-center justify-between text-[10px] tracking-[0.18em] uppercase text-[#fcd34d]">
+                        <span>RELAY CALIBRATION // PHASE LOCK ({relayGame.locks}/2)</span>
+                        <div className="flex items-center gap-2">
+                          <span className={relayGame.locks >= 1 ? 'px-1.5 py-0.5 bg-[#064e3b] border border-[#34d399] text-[#6ee7b7]' : 'px-1.5 py-0.5 bg-[#0f172a] border border-[#334155] text-[#64748b]'}>
+                            P1
+                          </span>
+                          <span className={relayGame.locks >= 2 ? 'px-1.5 py-0.5 bg-[#064e3b] border border-[#34d399] text-[#6ee7b7]' : 'px-1.5 py-0.5 bg-[#0f172a] border border-[#334155] text-[#64748b]'}>
+                            P2
+                          </span>
+                          <span>BAND: {bandMin}–{bandMax}%</span>
+                        </div>
+                      </div>
+                      <div className="relative mt-2.5 h-7 w-full bg-[#040806] border border-[#334155] overflow-hidden">
+                        <div
+                          className={inZoneNow ? 'absolute top-0 bottom-0 bg-[#10b981]/55 border-x-2 border-[#6ee7b7]' : 'absolute top-0 bottom-0 bg-[#10b981]/30 border-x border-[#34d399]'}
+                          style={{ left: bandMin + '%', width: (bandMax - bandMin) + '%' }}
+                        />
+                        <div
+                          className={inZoneNow ? 'absolute top-0 bottom-0 w-2 -ml-[4px] bg-[#6ee7b7] shadow-[0_0_12px_#34d399]' : 'absolute top-0 bottom-0 w-1.5 -ml-[3px] bg-[#fde047] shadow-[0_0_8px_#fde047]'}
+                          style={{ left: relayGame.pos + '%' }}
+                        />
+                      </div>
+                      <div className="mt-3 flex items-center justify-between">
+                        <span
+                          className={
+                            relayGame.flash === 'HIT'
+                              ? 'text-[10px] font-bold tracking-[0.14em] text-[#34d399]'
+                              : relayGame.flash === 'MISS'
+                                ? 'text-[10px] font-bold tracking-[0.14em] text-[#f87171]'
+                                : 'text-[10px] tracking-[0.12em] text-[#94a3b8]'
                           }
-                        }}
-                        className="px-3 py-1 bg-[#78350f]/80 hover:bg-[#92400e] border border-[#fbbf24] text-[#fef08a] text-[10px] font-bold uppercase tracking-[0.18em] cursor-pointer"
-                      >
-                        LOCK PHASE
-                      </button>
+                        >
+                          {relayGame.flash === 'MISS'
+                            ? 'PHASE MISMATCH — SIGNAL RESET'
+                            : relayGame.flash === 'HIT'
+                              ? 'PHASE 01 LOCKED — ALIGN SHIFTED BAND'
+                              : 'ENGAGE WHEN NEEDLE CROSSES GREEN BAND'}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const inZone = relayGame.pos >= bandMin && relayGame.pos <= bandMax;
+                            if (inZone) {
+                              const nextLocks = relayGame.locks + 1;
+                              try {
+                                ChiptuneAudio.playBulkheadClunk?.();
+                              } catch {}
+                              if (nextLocks >= 2 && activeTerminal.relayId) {
+                                const nextStory = writeMegaStoryState({
+                                  relaysUnlocked: { [activeTerminal.relayId]: true },
+                                });
+                                setMegaStory(nextStory);
+                                try {
+                                  ChiptuneAudio.playStructuralShift?.(0, 0.5);
+                                } catch {}
+                                showWhisper(
+                                  `RELAY OVERRIDE ENGAGED // ${activeTerminal.relayId.toUpperCase()}`,
+                                  2800,
+                                  'CRITICAL'
+                                );
+                              } else {
+                                setRelayGame((prev) => ({ ...prev, locks: nextLocks, flash: 'HIT' }));
+                              }
+                            } else {
+                              try {
+                                ChiptuneAudio.playTerminalBeep?.('close');
+                              } catch {}
+                              setRelayGame((prev) => ({ ...prev, locks: 0, flash: 'MISS' }));
+                            }
+                          }}
+                          className="px-3 py-1 bg-[#78350f]/80 hover:bg-[#92400e] border border-[#fbbf24] text-[#fef08a] text-[10px] font-bold uppercase tracking-[0.18em] cursor-pointer"
+                        >
+                          LOCK PHASE
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                )}
+                  );
+                })()}
 
 
 
