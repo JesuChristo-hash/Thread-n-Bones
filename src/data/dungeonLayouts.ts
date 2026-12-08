@@ -314,7 +314,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     bA.fh[6][3] = 1.2; bA.fh[6][4] = 1.2;
     bA.fh[5][3] = 1.2; bA.fh[5][4] = 1.2;
     bA.ch[5][3] = 2.7; bA.ch[5][4] = 2.7;
-    bA.cth[5][3] = 4.1; bA.cth[5][4] = 4.1;
+    bA.cth[5][3] = 99; bA.cth[5][4] = 99;
 
     // +3.60m High Overlook Catwalk spanning North air above the sump (x=11..18, y=2..3)
     stampRect(bA.fh, 11, 2, 8, 2, 3.6);
@@ -324,8 +324,8 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     bA.fh[3][11] = 3.6;
     bA.ch[2][11] = 5.1;
     bA.ch[3][11] = 5.1;
-    bA.cth[2][11] = 6.5;
-    bA.cth[3][11] = 6.5;
+    bA.cth[2][11] = 99;
+    bA.cth[3][11] = 99;
 
     const shiftZonesA: MegaShiftZone[] = [
       { x: 14, y: 23, w: 4, h: 2, active: false, kind: 'WALL' },
@@ -642,7 +642,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       const cth = makeCeil(99);
       const wh = makeWallH(0);
 
-      stampRect(fh, 13, 25, 7, 5, 1.45);
+      stampRect(fh, 15, 26, 3, 4, 1.45);
       stampRect(fh, 8, 7, 3, 17, 1.35);
       stampRect(fh, 21, 7, 3, 17, 1.35);
 
@@ -1391,6 +1391,9 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     };
 
     const scenery3: DungeonSceneryProp[] = [
+      { x: 25, y: 24, kind: 'SIGNAL_PYLON' },
+      { x: 18, y: 6, kind: 'SIGNAL_PYLON' },
+      { x: 6, y: 15, kind: 'SIGNAL_PYLON' },
       { x: 11, y: 11, kind: 'MEGA_CHAIN' },
       { x: 20, y: 11, kind: 'MEGA_CHAIN' },
       { x: 11, y: 20, kind: 'MEGA_CHAIN' },
@@ -1588,7 +1591,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       // Enclosed SW Penrose Loop Vestibule (x=4..9, y=25..27 at +2.80m -> wraps East to 0.0m South Lobby!)
       stampRect(g, 7, 25, 4, 3, 0);
       stampRect(fh, 7, 25, 4, 3, 2.80);
-      stampRect(g, 4, 24, 7, 1, 1);
+      stampRect(g, 7, 24, 4, 1, 1);
       stampRect(g, 10, 24, 1, 5, 1);
       stampRect(ch, 6, 25, 4, 3, 4.35);
       stampRect(cth, 6, 25, 4, 3, 99);
