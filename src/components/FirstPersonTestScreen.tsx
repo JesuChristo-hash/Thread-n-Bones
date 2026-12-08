@@ -778,6 +778,7 @@ export default function FirstPersonTestScreen({
     custom?: { x: number; y: number; dir: number };
   } | null>(null);
   const jumpQueuedRef = useRef<boolean>(false);
+  const touchFireHeldRef = useRef<boolean>(false);
   const zealotDoorRef = useRef<{ x: number; y: number } | null>(null);
   const hasZealotTriad = useMemo(() => hasZealotMegastructureTriad(masterDeck), [masterDeck]);
   const hasZealotTriadRef = useRef<boolean>(hasZealotTriad);
@@ -1467,6 +1468,7 @@ export default function FirstPersonTestScreen({
     setInteractTarget(null);
     zealotDoorRef.current = null;
     jumpQueuedRef.current = false;
+    touchFireHeldRef.current = false;
     hasMovedRef.current = false;
     setHasMovedOnce(false);
 
@@ -1610,6 +1612,7 @@ export default function FirstPersonTestScreen({
       joyVecRef.current.x = 0;
       joyVecRef.current.y = 0;
       joyVecRef.current.touchId = null;
+      touchFireHeldRef.current = false;
       setStickKnob({ x: 0, y: 0, active: false });
       if (document.pointerLockElement === canvasRef.current) {
         try {
@@ -3640,6 +3643,16 @@ export default function FirstPersonTestScreen({
             c.recoilPitch = 0;
           }
           c.fireCooldown = Math.max(0, c.fireCooldown - dt);
+          if (
+            touchFireHeldRef.current &&
+            hasWeaponNow &&
+            !modalPausedRef.current &&
+            c.fireCooldown <= 0 &&
+            !w.overheated &&
+            w.charge >= 1
+          ) {
+            combatRangeActionsRef.current.fire();
+          }
           c.hurtFlash = Math.max(0, c.hurtFlash - dt * 2.4);
           c.hitmarker = Math.max(0, c.hitmarker - dt * 4.2);
           c.crosshairBloom = Math.max(0, c.crosshairBloom - dt * 5.2);
@@ -5466,7 +5479,10 @@ export default function FirstPersonTestScreen({
       )}
       {isMega && (isMegaArmed || combatRangeActive || megaHudCombat.hp < 100) && (
         <div
-          className="absolute left-4 bottom-4 z-20 pointer-events-none font-mono bg-[#0a0e13]/92 border border-[#334155] border-l-2 px-3 py-2 min-w-[218px] shadow-[0_8px_24px_rgba(0,0,0,0.85)]"
+          data-testid="mega-combat-hud"
+          className={`absolute left-4 z-20 pointer-events-none font-mono bg-[#0a0e13]/92 border border-[#334155] border-l-2 shadow-[0_8px_24px_rgba(0,0,0,0.85)] ${
+            isTouchMode ? 'bottom-[140px] px-2.5 py-1.5 min-w-[196px]' : 'bottom-4 px-3 py-2 min-w-[218px]'
+          }`}
           style={{ borderLeftColor: megaPanelAccent }}
         >
           <div className="flex items-center justify-between text-[10px] tracking-[0.14em] text-[#94a3b8] mb-1">
@@ -5786,7 +5802,7 @@ export default function FirstPersonTestScreen({
       )}
 
       {isMega && (megaDebugEnabled || combatRangeActive) && (
-        <div className="absolute top-[48px] left-1/2 -translate-x-1/2 z-20 pointer-events-none flex items-center gap-1 whitespace-nowrap px-2 py-0.5 bg-[#06090d]/82 border border-[#1e293b] font-mono text-[9px] font-bold uppercase tracking-[0.12em]">
+        <div className="absolute top-[48px] left-1/2 -translate-x-1/2 z-20 pointer-events-none flex items-center gap-1 whitespace-nowrap px-2 py-0.5 bg-[#06090d]/82 border border-[#1e293b] font-mono text-[8px] sm:text-[9px] font-bold uppercase tracking-[0.12em]">
           <span className="text-[#64748b] mr-0.5">DEV //</span>
           <span
             className={
@@ -6211,11 +6227,13 @@ export default function FirstPersonTestScreen({
         isMega ? (
           <>
             <div
+              data-testid="touch-stick"
+              onPointerDown={(e) => e.stopPropagation()}
               onTouchStart={handleStickTouchStart}
               onTouchMove={handleStickTouchMove}
               onTouchEnd={handleStickTouchEnd}
               onTouchCancel={handleStickTouchEnd}
-              className="absolute bottom-5 left-5 z-30 w-28 h-28 bg-[#0a0e13]/80 border border-[#334155] flex items-center justify-center touch-none"
+              className="absolute bottom-4 left-4 z-30 w-28 h-28 bg-[#0a0e13]/80 border border-[#334155] flex items-center justify-center touch-none"
             >
               <div className="w-16 h-16 border border-[#1e293b]" />
               <div
@@ -6226,11 +6244,80 @@ export default function FirstPersonTestScreen({
               />
             </div>
 
+            {isMegaArmed && (() => {
+              const fireBorder =
+                megaHudCombat.overheated || megaHudCombat.charge <= 2
+                  ? '#ef4444'
+                  : megaHudCombat.charge <= 4
+                    ? '#f59e0b'
+                    : '#38bdf8';
+              const fireGlow =
+                megaHudCombat.overheated || megaHudCombat.charge <= 2
+                  ? 'rgba(239, 68, 68, 0.28)'
+                  : megaHudCombat.charge <= 4
+                    ? 'rgba(245, 158, 11, 0.24)'
+                    : 'rgba(56, 189, 248, 0.24)';
+              const fireText =
+                megaHudCombat.overheated || megaHudCombat.charge <= 2
+                  ? 'text-[#ef4444] animate-pulse'
+                  : megaHudCombat.charge <= 4
+                    ? 'text-[#f59e0b]'
+                    : 'text-[#38bdf8]';
+              return (
+                <button
+                  type="button"
+                  data-testid="touch-fire-btn"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onTouchStart={(e) => {
+                    e.stopPropagation();
+                    touchFireHeldRef.current = true;
+                    fireMegaWeapon();
+                  }}
+                  onTouchMove={(e) => e.stopPropagation()}
+                  onTouchEnd={(e) => {
+                    e.stopPropagation();
+                    touchFireHeldRef.current = false;
+                  }}
+                  onTouchCancel={(e) => {
+                    e.stopPropagation();
+                    touchFireHeldRef.current = false;
+                  }}
+                  className={`absolute bottom-4 right-4 z-30 w-20 h-20 bg-[#0a0e13]/88 border-2 font-mono flex flex-col items-center justify-center touch-none select-none active:scale-95 transition-transform ${fireText}`}
+                  style={{ borderColor: fireBorder, boxShadow: `0 0 14px ${fireGlow}` }}
+                >
+                  <span className="text-[11px] font-bold uppercase tracking-[0.16em]">
+                    {megaHudCombat.overheated ? 'VENT' : 'FIRE'}
+                  </span>
+                  <span className="text-[9px] font-bold tracking-[0.12em] text-[#cbd5e1] mt-0.5">
+                    {megaHudCombat.overheated ? `${megaHudCombat.overheatTimer.toFixed(1)}S` : `${megaHudCombat.charge}/8`}
+                  </span>
+                </button>
+              );
+            })()}
+
+            <button
+              type="button"
+              data-testid="touch-jump-btn"
+              onPointerDown={(e) => e.stopPropagation()}
+              onTouchStart={(e) => {
+                e.stopPropagation();
+                jumpQueuedRef.current = true;
+              }}
+              onTouchMove={(e) => e.stopPropagation()}
+              onTouchEnd={(e) => e.stopPropagation()}
+              className={`absolute bottom-4 ${isMegaArmed ? 'right-[104px]' : 'right-4'} z-30 w-14 h-14 bg-[#0a0e13]/85 border border-[#475569] font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-[#cbd5e1] flex items-center justify-center touch-none select-none active:bg-[#1e293b]`}
+            >
+              JMP
+            </button>
+
             {interactTarget && (
               <button
                 type="button"
+                data-testid="touch-act-btn"
+                onPointerDown={(e) => e.stopPropagation()}
+                onTouchStart={(e) => e.stopPropagation()}
                 onClick={interactWithCurrentTarget}
-                className="absolute bottom-7 right-5 z-30 px-4 py-3 bg-[#0a0e13]/92 border text-[11px] font-mono font-bold uppercase tracking-[0.16em] text-[#cbd5e1] touch-manipulation"
+                className={`absolute ${isMegaArmed ? 'bottom-[104px]' : 'bottom-[84px]'} right-4 z-30 px-4 py-2.5 bg-[#0a0e13]/92 border text-[11px] font-mono font-bold uppercase tracking-[0.16em] text-[#cbd5e1] touch-manipulation select-none`}
                 style={{ borderColor: interactAccent }}
               >
                 ACT
