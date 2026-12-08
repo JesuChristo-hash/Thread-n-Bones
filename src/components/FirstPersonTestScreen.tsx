@@ -11,6 +11,7 @@ import type { CardDef } from '../data/gameData';
 import { ChiptuneAudio, playSound } from '../audio/ChiptuneAudio';
 import {
   getMegastructureSector,
+  getMegaCombatTestRange,
   getPostBossDungeon,
   generateProceduralDungeon,
   isSolidDungeonTile,
@@ -28,7 +29,13 @@ import {
   type MegaTerminal,
   type MegaTurnBackZone,
 } from '../data/dungeonLayouts';
-import { readMegaStoryState, writeMegaStoryState, type MegaStoryState } from '../utils/megastructureLock';
+import {
+  readMegaStoryState,
+  writeMegaStoryState,
+  clearMegaRelaysState,
+  resetMegaStoryState,
+  type MegaStoryState,
+} from '../utils/megastructureLock';
 import { MEGASTRUCTURE_NON_EUCLIDEAN_TRACKER } from '../data/megastructureTracker';
 import type { ActBossType } from '../data/mapGenerator';
 import { isPerfOverlayEnabled } from '../utils/perfOverlay';
@@ -70,6 +77,7 @@ export interface FirstPersonTestScreenProps {
   megaDebugEnabled?: boolean;
   stalkerEnabled?: boolean;
   initialMegaDepth?: number;
+  initialCombatRange?: boolean;
   onMegaDepthChange?: (depth: number) => void;
 }
 
@@ -114,6 +122,7 @@ interface BiomeVisualConfig {
   megastructure?: boolean;
   megaStyle?: MegaStyle;
   megaFogDensity?: number;
+  baseAmbientOverride?: number;
   voidColor: string;
   wallRgb: [number, number, number];
   sideRgb: [number, number, number];
@@ -392,6 +401,19 @@ function buildMegaPropLogTerminal(
 
 function resolveBiomeConfig(layout: DungeonLayout, bossKey?: ActBossType): BiomeVisualConfig {
   if (layout.megastructure) {
+    if (layout.id === 'mega-combat-test-range') {
+      return {
+        ...MEGASTRUCTURE_CONFIG,
+        id: 'biome-mega-test-range',
+        label: 'DEV // COMBAT TEST RANGE',
+        megaStyle: 'GALLERY',
+        wallHeightScale: 6.4,
+        megaFogDensity: 0.025,
+        baseAmbientOverride: 0.62,
+        ceilTop: '#16202c',
+        ceilBottom: '#3c4c60',
+      };
+    }
     const depth = layout.megaDepth ?? 0;
     if (depth === 1) {
       return {
@@ -659,6 +681,7 @@ export default function FirstPersonTestScreen({
   megaDebugEnabled = false,
   stalkerEnabled = true,
   initialMegaDepth,
+  initialCombatRange = false,
   onMegaDepthChange,
 }: FirstPersonTestScreenProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -702,6 +725,9 @@ export default function FirstPersonTestScreen({
   );
   const [sectorResetTick, setSectorResetTick] = useState<number>(0);
   const [showDepthSelector, setShowDepthSelector] = useState<boolean>(false);
+  const [combatRangeActive, setCombatRangeActive] = useState<boolean>(() => Boolean(initialCombatRange));
+  const [rangeArmed, setRangeArmed] = useState<boolean>(false);
+  const rangeArmedRef = useRef<boolean>(false);
   const [floorTransition, setFloorTransition] = useState<{
     phase: 'ARMING' | 'CLOSING' | 'HOLD' | 'OPENING';
     label: string;
@@ -716,19 +742,26 @@ export default function FirstPersonTestScreen({
 
   useEffect(() => {
     setMegaDepth(mode === 'SANDBOX' ? Math.max(0, Math.min(5, Math.floor(initialMegaDepth ?? 0))) : 0);
-  }, [mode, bossKey, seedKey, initialMegaDepth]);
+    const useRange = mode === 'SANDBOX' && Boolean(initialCombatRange);
+    setCombatRangeActive(useRange);
+    if (useRange) {
+      rangeArmedRef.current = false;
+      setRangeArmed(false);
+    }
+  }, [mode, bossKey, seedKey, initialMegaDepth, initialCombatRange]);
 
   const layout = useMemo<DungeonLayout>(() => {
     if (mode === 'POST_BOSS') return getPostBossDungeon(bossKey || 'Zealot');
     if (mode === 'NODE_MAZE') return generateProceduralDungeon(seedKey || `act-${act}-maze`, act);
+    if (combatRangeActive) return getMegaCombatTestRange();
     return getMegastructureSector(megaDepth);
-  }, [mode, bossKey, seedKey, act, megaDepth]);
+  }, [mode, bossKey, seedKey, act, megaDepth, combatRangeActive]);
 
   useEffect(() => {
-    if (layout.megastructure && !simRef.current.exited) {
+    if (layout.megastructure && !combatRangeActive && !simRef.current.exited) {
       onMegaDepthChange?.(megaDepth);
     }
-  }, [layout.megastructure, megaDepth, onMegaDepthChange]);
+  }, [layout.megastructure, combatRangeActive, megaDepth, onMegaDepthChange]);
 
   const theme = useMemo(() => resolveBiomeConfig(layout, bossKey), [layout, bossKey]);
   const grid = layout.grid;
@@ -765,7 +798,7 @@ export default function FirstPersonTestScreen({
   const stalkerEnabledRef = useRef(stalkerEnabled);
   stalkerEnabledRef.current = stalkerEnabled;
   const megaDebugEnabledRef = useRef(megaDebugEnabled);
-  megaDebugEnabledRef.current = megaDebugEnabled;
+  megaDebugEnabledRef.current = megaDebugEnabled || combatRangeActive;
   const megaDebugFlagsRef = useRef(megaDebugFlags);
   megaDebugFlagsRef.current = megaDebugFlags;
   const layoutRef = useRef(layout);
@@ -774,13 +807,13 @@ export default function FirstPersonTestScreen({
   floorTransitionPhaseRef.current = floorTransition?.phase ?? null;
 
   useEffect(() => {
-    if (!megaDebugEnabled) {
+    if (!megaDebugEnabled && !combatRangeActive) {
       const reset = { showBoundaries: false, highlightStalker: false, disableEnemies: false };
       megaDebugFlagsRef.current = reset;
       setMegaDebugFlags(reset);
       setShowDepthSelector(false);
     }
-  }, [megaDebugEnabled]);
+  }, [megaDebugEnabled, combatRangeActive]);
 
   useEffect(() => {
     if (!megaDebugEnabled) {
@@ -819,9 +852,73 @@ export default function FirstPersonTestScreen({
           alertMode: stalkerRef.current.alertMode,
         },
         exited: simRef.current.exited,
+        combatRangeActive: layoutRef.current.id === 'mega-combat-test-range',
+        story: {
+          gvUploaded: megaStoryRef.current.gvUploaded,
+          hasMegaWeapon: megaStoryRef.current.hasMegaWeapon,
+          relaysCount: Object.values(megaStoryRef.current.relaysUnlocked || {}).filter(Boolean).length,
+          relaysUnlocked: { ...(megaStoryRef.current.relaysUnlocked || {}) },
+          megaEnding: megaStoryRef.current.megaEnding,
+        },
+        combat: {
+          hp: Math.round(megaCombatRef.current.hp),
+          charge: megaWeaponRef.current.charge,
+          overheated: Boolean(megaWeaponRef.current.overheated),
+          overheatTimer: +(megaWeaponRef.current.overheatTimer ?? 0).toFixed(2),
+          weaponEquipped:
+            layoutRef.current.id === 'mega-combat-test-range'
+              ? rangeArmedRef.current
+              : megaStoryRef.current.hasMegaWeapon,
+          graceTimer: megaCombatRef.current.weaponGraceTimer,
+          enemies: megaEnemiesRef.current.map((e) => ({
+            id: e.id,
+            kind: e.kind,
+            x: e.x,
+            y: e.y,
+            hp: e.hp,
+            state: e.state,
+          })),
+          projectiles: megaProjectilesRef.current
+            .filter((p) => p.owner !== 'SPARK')
+            .map((p) => ({
+            id: p.id,
+            owner: p.owner,
+            x: p.x,
+            y: p.y,
+            life: p.life,
+          })),
+        },
       }),
       /** Test-only: expose the audio singleton so E2E can count stalker cue calls. */
       audio: ChiptuneAudio as unknown,
+      enterCombatRange: () => {
+        if (!megaDebugEnabledRef.current) return false;
+        combatRangeActionsRef.current.enter(false);
+        return true;
+      },
+      resetMegaStory: (scope: 'RELAYS' | 'WEAPON' | 'FULL' = 'FULL') => {
+        if (!megaDebugEnabledRef.current) return false;
+        combatRangeActionsRef.current.resetStory(scope);
+        return true;
+      },
+      toggleFreezeEnemies: (force?: boolean) => {
+        if (!megaDebugEnabledRef.current) return false;
+        const nextVal = typeof force === 'boolean' ? force : !megaDebugFlagsRef.current.disableEnemies;
+        const next = { ...megaDebugFlagsRef.current, disableEnemies: nextVal };
+        megaDebugFlagsRef.current = next;
+        setMegaDebugFlags(next);
+        return nextVal;
+      },
+      respawnRangeEnemies: () => {
+        if (!megaDebugEnabledRef.current) return false;
+        combatRangeActionsRef.current.respawn();
+        return true;
+      },
+      fireWeapon: () => {
+        if (!megaDebugEnabledRef.current) return false;
+        combatRangeActionsRef.current.fire();
+        return true;
+      },
       /** Test-only: force stalker state (e.g. mid-chase / blackout) to verify OFF toggling leaves no stuck state. */
       forceStalker: (patch: Partial<FpsStalkerState>) => {
         if (!megaDebugEnabledRef.current) return false;
@@ -954,11 +1051,11 @@ export default function FirstPersonTestScreen({
   }, []);
 
   useEffect(() => {
-    if (layout.megastructure) {
+    if (layout.megastructure && layout.id !== 'mega-combat-test-range') {
       const line = GV_SECTOR_COMMS[megaDepth];
       if (line) pushGvComm(line, 7200);
     }
-  }, [layout.megastructure, megaDepth, pushGvComm]);
+  }, [layout.megastructure, layout.id, megaDepth, pushGvComm]);
 
   useEffect(() => {
     if (
@@ -1068,14 +1165,23 @@ export default function FirstPersonTestScreen({
   const dragLookRef = useRef({ active: false, lastX: 0, lastY: 0, totalDist: 0, wasLocked: false });
   const visitedRef = useRef<Set<string>>(new Set());
   const triggeredLoreRef = useRef<Set<string>>(new Set());
+  const combatRangeActionsRef = useRef<{
+    enter: (armed?: boolean) => void;
+    respawn: () => void;
+    fire: () => void;
+    resetStory: (scope?: 'RELAYS' | 'WEAPON' | 'FULL') => void;
+  }>({ enter: () => {}, respawn: () => {}, fire: () => {}, resetStory: () => {} });
   const megaEnemiesRef = useRef<FpsMegaEnemy[]>([]);
   const megaProjectilesRef = useRef<FpsMegaProjectile[]>([]);
   const megaWeaponRef = useRef<FpsMegaWeaponState>({
     equipped: false,
     fireFlash: 0,
     recoil: 0,
-    charge: 4,
-    maxCharge: 4,
+    charge: 8,
+    maxCharge: 8,
+    overheated: false,
+    overheatTimer: 0,
+    overheatDuration: 4.0,
   });
   const megaCombatRef = useRef({
     hp: 100,
@@ -1084,11 +1190,20 @@ export default function FirstPersonTestScreen({
     hitmarker: 0,
     fireCooldown: 0,
     rechargeAcc: 0,
+    rechargeDelay: 0,
     stalkerStunTimer: 0,
     weaponGraceTimer: 0,
+    recoilPitch: 0,
     enemyTimers: {} as Record<string, number>,
   });
-  const [megaHudCombat, setMegaHudCombat] = useState({ hp: 100, charge: 4, hurtFlash: 0, hitmarker: 0 });
+  const [megaHudCombat, setMegaHudCombat] = useState({
+    hp: 100,
+    charge: 8,
+    overheated: false,
+    overheatTimer: 0,
+    hurtFlash: 0,
+    hitmarker: 0,
+  });
   const megaHudSyncRef = useRef(0);
 
   const seedMegaEnemiesForLayout = useCallback((ly: DungeonLayout) => {
@@ -1098,7 +1213,14 @@ export default function FirstPersonTestScreen({
     }
     const depth = ly.megaDepth ?? 0;
     const list: FpsMegaEnemy[] = [];
-    if (depth === 2) {
+    if (ly.id === 'mega-combat-test-range') {
+      list.push(
+        { id: 'rng-spec-cover', kind: 'SPECIMEN', x: 9.5, y: 15.5, hp: 3, maxHp: 3, state: 'IDLE', hurtFlash: 0, animPhase: 0.1 },
+        { id: 'rng-spec-void', kind: 'SPECIMEN', x: 27.5, y: 15.5, hp: 3, maxHp: 3, state: 'IDLE', hurtFlash: 0, animPhase: 1.2 },
+        { id: 'rng-cons-void', kind: 'CONSTRUCT', x: 22.5, y: 13.5, hp: 4, maxHp: 4, state: 'IDLE', hurtFlash: 0, animPhase: 0.7 },
+        { id: 'rng-cons-lane', kind: 'CONSTRUCT', x: 16.5, y: 7.5, hp: 4, maxHp: 4, state: 'IDLE', hurtFlash: 0, animPhase: 2.0 }
+      );
+    } else if (depth === 2) {
       list.push(
         { id: 's02-spec-1', kind: 'SPECIMEN', x: 9.5, y: 12.5, hp: 3, maxHp: 3, state: 'IDLE', hurtFlash: 0, animPhase: 0 },
         { id: 's02-cons-1', kind: 'CONSTRUCT', x: 22.5, y: 18.5, hp: 4, maxHp: 4, state: 'IDLE', hurtFlash: 0, animPhase: 1.4 }
@@ -1118,8 +1240,12 @@ export default function FirstPersonTestScreen({
     megaCombatRef.current.hitmarker = 0;
     megaCombatRef.current.stalkerStunTimer = 0;
     megaCombatRef.current.enemyTimers = {};
-    megaWeaponRef.current.charge = 4;
-    setMegaHudCombat({ hp: 100, charge: 4, hurtFlash: 0, hitmarker: 0 });
+    megaWeaponRef.current.charge = 8;
+    megaWeaponRef.current.overheated = false;
+    megaWeaponRef.current.overheatTimer = 0;
+    megaCombatRef.current.rechargeAcc = 0;
+    megaCombatRef.current.rechargeDelay = 0;
+    setMegaHudCombat({ hp: 100, charge: 8, overheated: false, overheatTimer: 0, hurtFlash: 0, hitmarker: 0 });
   }, []);
 
   const hasLineOfSight = useCallback((x0: number, y0: number, x1: number, y1: number, grid: number[][]) => {
@@ -1320,7 +1446,7 @@ export default function FirstPersonTestScreen({
     };
     triggeredLoreRef.current = new Set();
     seedMegaEnemiesForLayout(layout);
-    if (layout.megastructure && stalkerEnabledRef.current) {
+    if (layout.megastructure && layout.id !== 'mega-combat-test-range' && stalkerEnabledRef.current) {
       const mw = initialGeo.grid[0].length;
       const mh = initialGeo.grid.length;
       const stX = ((sx + 13) % mw) + 0.5;
@@ -1454,14 +1580,86 @@ export default function FirstPersonTestScreen({
         ChiptuneAudio.playBulkheadClunk?.();
         ChiptuneAudio.playStructuralShift?.(0, 0.5);
       } catch {}
-      if (clamped === megaDepth) {
+      setCombatRangeActive(false);
+      if (clamped === megaDepth && !combatRangeActive) {
         setSectorResetTick((v) => v + 1);
       } else {
         setMegaDepth(clamped);
       }
       showWhisper(`DEBUG [N] // JUMPED TO SECTOR 0${clamped} (${spawnKind})`, 2200, 'CRITICAL');
     },
-    [megaDepth, showWhisper]
+    [megaDepth, combatRangeActive, showWhisper]
+  );
+
+  const enterCombatTestRange = useCallback(
+    (_armed = false) => {
+      for (const tid of transitionTimersRef.current) window.clearTimeout(tid);
+      transitionTimersRef.current = [];
+      simRef.current.exited = false;
+      setFloorTransition(null);
+      setShowDepthSelector(false);
+      pendingSpawnRef.current = { kind: 'START' };
+      rangeArmedRef.current = false;
+      setRangeArmed(false);
+      megaWeaponRef.current.equipped = false;
+      megaWeaponRef.current.charge = 8;
+      megaWeaponRef.current.overheated = false;
+      megaWeaponRef.current.overheatTimer = 0;
+      megaCombatRef.current.weaponGraceTimer = 0;
+      try {
+        ChiptuneAudio.playBulkheadClunk?.();
+      } catch {}
+      if (combatRangeActive) {
+        setSectorResetTick((v) => v + 1);
+      } else {
+        setCombatRangeActive(true);
+      }
+      showWhisper('DEV // COMBAT TEST RANGE — PICK UP ARC-LANCE AT LOCKER', 2800, 'CRITICAL');
+    },
+    [combatRangeActive, showWhisper]
+  );
+
+  const resetMegaStoryAction = useCallback(
+    (scope: 'RELAYS' | 'WEAPON' | 'FULL' = 'FULL') => {
+      if (scope === 'RELAYS') {
+        const next = clearMegaRelaysState();
+        megaStoryRef.current = next;
+        setMegaStory(next);
+        showWhisper('DEBUG // SECTOR 03 INTERLOCK RELAYS RESET', 2200, 'CRITICAL');
+        return;
+      }
+      if (scope === 'WEAPON') {
+        const next = writeMegaStoryState({ hasMegaWeapon: false });
+        megaStoryRef.current = next;
+        setMegaStory(next);
+        rangeArmedRef.current = false;
+        setRangeArmed(false);
+        megaWeaponRef.current.equipped = false;
+        megaWeaponRef.current.charge = 8;
+        megaWeaponRef.current.overheated = false;
+        megaWeaponRef.current.overheatTimer = 0;
+        megaCombatRef.current.hp = 100;
+        megaCombatRef.current.weaponGraceTimer = 0;
+        megaProjectilesRef.current = [];
+        showWhisper('DEBUG // SUIT & ARC-LANCE DROPPED', 2200, 'CRITICAL');
+        return;
+      }
+      const next = resetMegaStoryState();
+      megaStoryRef.current = next;
+      setMegaStory(next);
+      setGvInstallAnim(false);
+      rangeArmedRef.current = false;
+      setRangeArmed(false);
+      megaWeaponRef.current.equipped = false;
+      megaWeaponRef.current.charge = 8;
+      megaWeaponRef.current.overheated = false;
+      megaWeaponRef.current.overheatTimer = 0;
+      megaCombatRef.current.hp = 100;
+      megaCombatRef.current.weaponGraceTimer = 0;
+      megaProjectilesRef.current = [];
+      showWhisper('DEBUG // FULL MEGASTRUCTURE STORY RESET', 2400, 'CRITICAL');
+    },
+    [showWhisper]
   );
 
   const triggerBulkheadOrExit = useCallback(
@@ -1691,10 +1889,28 @@ export default function FirstPersonTestScreen({
         } catch {}
         pushGvComm('GV // "Link established! I am in your visor. Bulkhead 02-B is yours — keep descending."', 7600);
         showWhisper('HUD UPLINK // "GV" MODULE MOUNTED', 3400, 'CRITICAL');
+      } else if (term.id === 'term-range-respawn') {
+        seedMegaEnemiesForLayout(layoutRef.current);
+        megaCombatRef.current.weaponGraceTimer = 2.5;
+        showWhisper('RANGE TARGETS RESPAWNED // SUIT 100%', 2000, 'CRITICAL');
+      } else if (term.id === 'term-range-lance') {
+        rangeArmedRef.current = true;
+        setRangeArmed(true);
+        megaWeaponRef.current.equipped = true;
+        megaWeaponRef.current.charge = 8;
+        megaWeaponRef.current.overheated = false;
+        megaWeaponRef.current.overheatTimer = 0;
+        megaCombatRef.current.weaponGraceTimer = 4.5;
+        try {
+          ChiptuneAudio.playWeaponEquip?.();
+        } catch {}
+        showWhisper('TEST ARC-LANCE EQUIPPED // 4.5s GRACE WINDOW', 2800, 'CRITICAL');
       } else if (term.kind === 'WEAPON_CACHE' && !curStory.hasMegaWeapon) {
         patch.hasMegaWeapon = true;
         megaWeaponRef.current.equipped = true;
-        megaWeaponRef.current.charge = 4;
+        megaWeaponRef.current.charge = 8;
+        megaWeaponRef.current.overheated = false;
+        megaWeaponRef.current.overheatTimer = 0;
         megaCombatRef.current.weaponGraceTimer = 4.5;
         try {
           ChiptuneAudio.playWeaponEquip?.();
@@ -1727,32 +1943,119 @@ export default function FirstPersonTestScreen({
 
   const fireMegaWeapon = useCallback(() => {
     if (!layoutRef.current.megastructure) return;
-    if (!megaStoryRef.current.hasMegaWeapon) return;
+    const isRange = layoutRef.current.id === 'mega-combat-test-range';
+    if (!(isRange ? rangeArmedRef.current : megaStoryRef.current.hasMegaWeapon)) return;
     const c = megaCombatRef.current;
     const w = megaWeaponRef.current;
-    if (c.fireCooldown > 0 || w.charge < 1) return;
+    if (c.fireCooldown > 0) return;
+    if (w.overheated || w.charge < 1) {
+      c.fireCooldown = 0.22;
+      w.recoil = Math.max(w.recoil, 0.14);
+      try {
+        ChiptuneAudio.playArcLanceDryFire?.();
+      } catch {}
+      if (w.overheated) {
+        const rem = Math.max(0.1, w.overheatTimer ?? 0).toFixed(1);
+        showWhisper(`ARC-LANCE OVERHEATED // COOLING (${rem}s)`, 900, 'CRITICAL');
+      }
+      return;
+    }
 
     w.charge = Math.max(0, w.charge - 1);
     w.fireFlash = 1.0;
     w.recoil = 1.0;
-    c.fireCooldown = 0.28;
+    c.fireCooldown = 0.31;
+    c.rechargeAcc = 0;
+    c.rechargeDelay = 0.55;
     try {
       ChiptuneAudio.playArcLanceFire?.();
     } catch {}
 
+    // Firing the final cell (1 -> 0) trips the 4.0s thermal lockout
+    if (w.charge === 0) {
+      w.overheated = true;
+      w.overheatDuration = 4.0;
+      w.overheatTimer = 4.0;
+      try {
+        ChiptuneAudio.playArcLanceOverheat?.();
+      } catch {}
+      showWhisper('THERMAL OVERLOAD // 4.0s VENTING LOCKOUT', 2600, 'CRITICAL');
+    }
+
     const cam = camRef.current;
+    // Lock shot elevation to player's exact crosshair pitch BEFORE applying heavy plasma recoil climb
+    const aimPitch = cam.pitch;
+    const kickPitch = 0.036;
+    cam.pitch = Math.min(0.42, cam.pitch + kickPitch);
+    c.recoilPitch = Math.min(0.088, c.recoilPitch + kickPitch);
+
     const dirX = Math.cos(cam.angle);
     const dirY = Math.sin(cam.angle);
+    simRef.current.velX -= dirX * 0.55;
+    simRef.current.velY -= dirY * 0.55;
+
+    const eyeZ = cam.eyeZ ?? 0.5;
+    const rightX = -dirY;
+    const rightY = dirX;
+    const curGrid = liveGeoRef.current.grid;
+    const mwG = curGrid[0]?.length || 32;
+    const mhG = curGrid.length || 32;
+
+    // Point-blank safety: clamp spawn if flush against a wall or enemy
+    let spawnDist = 0.72;
+    for (let s = 1; s <= 4; s++) {
+      const testD = (0.72 * s) / 4;
+      const frac = testD / 0.72;
+      const testX = cam.x + dirX * testD + rightX * (0.072 * frac);
+      const testY = cam.y + dirY * testD + rightY * (0.072 * frac);
+      const tgx = Math.floor(testX);
+      const tgy = Math.floor(testY);
+      const blocked =
+        tgx < 0 || tgy < 0 || tgx >= mwG || tgy >= mhG || ((curGrid[tgy]?.[tgx] ?? 1) !== 0 && (curGrid[tgy]?.[tgx] ?? 1) !== 3);
+      if (blocked) {
+        spawnDist = Math.max(0.18, testD - 0.14);
+        break;
+      }
+      const nearEnemy = megaEnemiesRef.current.some(
+        (en) => en.state !== 'DEAD' && Math.hypot(en.x - testX, en.y - testY) < 0.58
+      );
+      if (nearEnemy) {
+        spawnDist = Math.max(0.24, testD - 0.12);
+        break;
+      }
+    }
+
+    const dRatio = spawnDist / 0.72;
+    const sx = cam.x + dirX * spawnDist + rightX * (0.072 * dRatio);
+    const sy = cam.y + dirY * spawnDist + rightY * (0.072 * dRatio);
+    const sz = eyeZ + aimPitch * spawnDist - 0.048 * dRatio;
+    const range = 14.0;
+    const tx = cam.x + dirX * range;
+    const ty = cam.y + dirY * range;
+    const tz = eyeZ + aimPitch * range;
+    const hLen = Math.hypot(tx - sx, ty - sy) || 1;
+    const speed = 26.0;
     megaProjectilesRef.current.push({
       id: `p-${performance.now()}-${Math.random()}`,
       owner: 'PLAYER',
-      x: cam.x + dirX * 0.45,
-      y: cam.y + dirY * 0.45,
-      vx: dirX * 16.5,
-      vy: dirY * 16.5,
-      life: 1.4,
+      x: sx,
+      y: sy,
+      z: sz,
+      vx: ((tx - sx) / hLen) * speed,
+      vy: ((ty - sy) / hLen) * speed,
+      vz: ((tz - sz) / hLen) * speed,
+      life: 1.15,
     });
   }, [hasLineOfSight, showWhisper]);
+
+  useEffect(() => {
+    combatRangeActionsRef.current = {
+      enter: enterCombatTestRange,
+      respawn: () => seedMegaEnemiesForLayout(layoutRef.current),
+      fire: fireMegaWeapon,
+      resetStory: resetMegaStoryAction,
+    };
+  }, [enterCombatTestRange, seedMegaEnemiesForLayout, fireMegaWeapon, resetMegaStoryAction]);
 
   const reseedEntities = useCallback(() => {
     setEntities(buildEntitiesForLayout(layout, layout.act || act));
@@ -1913,6 +2216,15 @@ export default function FirstPersonTestScreen({
           showWhisper(`DEBUG [U] // STALKER TRACKING ${nextVal ? 'ON' : 'OFF'}`, 2000, 'CRITICAL');
           return;
         }
+        if (k === 'k') {
+          e.preventDefault();
+          const nextVal = !megaDebugFlagsRef.current.disableEnemies;
+          const next = { ...megaDebugFlagsRef.current, disableEnemies: nextVal };
+          megaDebugFlagsRef.current = next;
+          setMegaDebugFlags(next);
+          showWhisper(`DEBUG [K] // ENEMY AI ${nextVal ? 'FROZEN' : 'ACTIVE'}`, 2000, 'CRITICAL');
+          return;
+        }
         if (k === 'g') {
           e.preventDefault();
           const nextStory = writeMegaStoryState({ gvUploaded: false });
@@ -1923,7 +2235,13 @@ export default function FirstPersonTestScreen({
         }
       }
 
-      if (k === 'f' && !e.repeat && layout.megastructure && megaStoryRef.current.hasMegaWeapon && !modalPausedRef.current) {
+      if (
+        k === 'f' &&
+        !e.repeat &&
+        layout.megastructure &&
+        (layout.id === 'mega-combat-test-range' ? rangeArmedRef.current : megaStoryRef.current.hasMegaWeapon) &&
+        !modalPausedRef.current
+      ) {
         e.preventDefault();
         fireMegaWeapon();
         return;
@@ -2899,9 +3217,26 @@ export default function FirstPersonTestScreen({
           const curEyeZ = cam.eyeZ ?? 0.5;
 
           if (groundH > -5.5 && Math.abs(curEyeZ - targetEyeZ) < 0.25) {
-            sim.lastSafeX = cam.x;
-            sim.lastSafeY = cam.y;
-            sim.lastSafeZ = targetEyeZ;
+            // Only record safe deck respawn when a +/-0.40 margin around the player is also solid ground
+            // so fall-arrest never drops the player back onto a 1cm razor lip over the pit
+            const margin = 0.40;
+            const sampleOk = (sx: number, sy: number) => {
+              const gxS = ((Math.floor(sx) % mw) + mw) % mw;
+              const gyS = ((Math.floor(sy) % mh) + mh) % mh;
+              const tileS = activeGeo.grid[gyS]?.[gxS] ?? 1;
+              const fhS = activeGeo.floorH?.[gyS]?.[gxS] ?? -12;
+              return (tileS === 0 || tileS === 3) && fhS > -5.5;
+            };
+            if (
+              sampleOk(cam.x - margin, cam.y) &&
+              sampleOk(cam.x + margin, cam.y) &&
+              sampleOk(cam.x, cam.y - margin) &&
+              sampleOk(cam.x, cam.y + margin)
+            ) {
+              sim.lastSafeX = cam.x;
+              sim.lastSafeY = cam.y;
+              sim.lastSafeZ = targetEyeZ;
+            }
           }
 
           if (
@@ -2950,11 +3285,30 @@ export default function FirstPersonTestScreen({
             sim.velZ = 0;
           }
 
-          if ((cam.eyeZ ?? 0.5) < -3.8) {
-            cam.x = sim.lastSafeX;
-            cam.y = sim.lastSafeY;
-            cam.eyeZ = sim.lastSafeZ;
+          if ((cam.eyeZ ?? 0.5) < -2.8) {
+            // Verify lastSafe is still solid deck; otherwise fall back to sector start bay
+            const lsGx = ((Math.floor(sim.lastSafeX) % mw) + mw) % mw;
+            const lsGy = ((Math.floor(sim.lastSafeY) % mh) + mh) % mh;
+            const lsFloor = activeGeo.floorH?.[lsGy]?.[lsGx] ?? -12;
+            const lsTile = activeGeo.grid[lsGy]?.[lsGx] ?? 1;
+            const safeValid = lsFloor > -5.5 && (lsTile === 0 || lsTile === 3);
+
+            const rstX = safeValid ? sim.lastSafeX : layout.start.x + 0.5;
+            const rstY = safeValid ? sim.lastSafeY : layout.start.y + 0.5;
+            const rstGx = ((Math.floor(rstX) % mw) + mw) % mw;
+            const rstGy = ((Math.floor(rstY) % mh) + mh) % mh;
+            const rstZ = safeValid
+              ? sim.lastSafeZ
+              : (activeGeo.floorH?.[rstGy]?.[rstGx] ?? 0) + 0.5;
+
+            cam.x = rstX;
+            cam.y = rstY;
+            cam.eyeZ = rstZ;
+            cam.landingRecoil = 0.85;
+            sim.velX = 0;
+            sim.velY = 0;
             sim.velZ = 0;
+            megaCombatRef.current.hurtFlash = Math.max(megaCombatRef.current.hurtFlash, 0.55);
             if (stalkerEnabledRef.current && stalkerRef.current) {
               stalkerRef.current.blackoutAlpha = 1.0;
             }
@@ -3173,42 +3527,106 @@ export default function FirstPersonTestScreen({
         if (layout.megastructure) {
           const c = megaCombatRef.current;
           const w = megaWeaponRef.current;
-          w.equipped = megaStoryRef.current.hasMegaWeapon;
-          w.fireFlash = Math.max(0, w.fireFlash - dt * 5.5);
-          w.recoil = Math.max(0, w.recoil - dt * 4.8);
+          const isRange = layout.id === 'mega-combat-test-range';
+          const hasWeaponNow = isRange ? rangeArmedRef.current : megaStoryRef.current.hasMegaWeapon;
+          w.equipped = hasWeaponNow;
+          w.fireFlash = Math.max(0, w.fireFlash - dt * 5.2);
+          w.recoil = Math.max(0, w.recoil - dt * 2.75);
+          if (c.recoilPitch > 0.0002) {
+            const recover = c.recoilPitch * (1 - Math.pow(0.0004, dt));
+            cam.pitch = Math.max(-0.42, cam.pitch - recover);
+            c.recoilPitch = Math.max(0, c.recoilPitch - recover);
+          } else {
+            c.recoilPitch = 0;
+          }
           c.fireCooldown = Math.max(0, c.fireCooldown - dt);
           c.hurtFlash = Math.max(0, c.hurtFlash - dt * 2.4);
           c.hitmarker = Math.max(0, c.hitmarker - dt * 4.2);
-          if (w.charge < w.maxCharge) {
-            c.rechargeAcc += dt;
-            if (c.rechargeAcc >= 1.15) {
-              c.rechargeAcc = 0;
-              w.charge = Math.min(w.maxCharge, w.charge + 1);
+          if (w.overheated) {
+            c.rechargeAcc = 0;
+            c.rechargeDelay = 0;
+            w.overheatTimer = Math.max(0, (w.overheatTimer ?? 0) - dt);
+            if (w.overheatTimer <= 0) {
+              w.overheated = false;
+              w.overheatTimer = 0;
+              w.charge = w.maxCharge;
+              w.recoil = Math.max(w.recoil, 0.24);
+              try {
+                ChiptuneAudio.playArcLanceCoolComplete?.();
+              } catch {}
+              showWhisper('ARC-LANCE COOLED // CAPACITOR READY', 1600, 'DEFAULT');
+            }
+          } else if (w.charge < w.maxCharge) {
+            if (c.rechargeDelay > 0) {
+              c.rechargeDelay = Math.max(0, c.rechargeDelay - dt);
+            } else {
+              c.rechargeAcc += dt;
+              if (c.rechargeAcc >= 0.56) {
+                c.rechargeAcc = 0;
+                w.charge = Math.min(w.maxCharge, w.charge + 1);
+                try {
+                  ChiptuneAudio.playArcLanceRecharge?.(w.charge, w.maxCharge);
+                } catch {}
+              }
             }
           } else {
             c.rechargeAcc = 0;
+            c.rechargeDelay = 0;
           }
 
           if (c.weaponGraceTimer > 0) {
             c.weaponGraceTimer = Math.max(0, c.weaponGraceTimer - dt);
           }
 
-          // Projectile simulation & collision
+          // Projectile simulation, impact sparks & enemy knockback
           const curGrid = liveGeoRef.current.grid;
           const curFloorH = liveGeoRef.current.floorH;
           const mw = curGrid[0]?.length || 32;
           const mh = curGrid.length || 32;
           const nextProjs: FpsMegaProjectile[] = [];
+          const spawnSpark = (sx: number, sy: number, sz?: number) => {
+            nextProjs.push({
+              id: `sp-${performance.now()}-${Math.random()}`,
+              owner: 'SPARK',
+              x: sx,
+              y: sy,
+              z: sz,
+              vx: 0,
+              vy: 0,
+              vz: 0,
+              life: 0.16,
+            });
+          };
           for (const pr of megaProjectilesRef.current) {
-            pr.x += pr.vx * dt;
-            pr.y += pr.vy * dt;
             pr.life -= dt;
             if (pr.life <= 0) continue;
+            if (pr.owner === 'SPARK') {
+              nextProjs.push(pr);
+              continue;
+            }
+            const prevX = pr.x;
+            const prevY = pr.y;
+            const prevZ = pr.z;
+            pr.x += pr.vx * dt;
+            pr.y += pr.vy * dt;
+            if (pr.z !== undefined || pr.vz !== undefined) {
+              pr.z = (pr.z ?? 0.45) + (pr.vz ?? 0) * dt;
+            }
             const gx = Math.floor(pr.x);
             const gy = Math.floor(pr.y);
             if (gx < 0 || gy < 0 || gx >= mw || gy >= mh) continue;
             const tile = curGrid[gy]?.[gx] ?? 1;
-            if (tile !== 0 && tile !== 3) continue;
+            if (tile !== 0 && tile !== 3) {
+              spawnSpark(prevX, prevY, prevZ);
+              continue;
+            }
+            if (pr.owner === 'PLAYER' && pr.z !== undefined) {
+              const tileFh = curFloorH ? (curFloorH[gy]?.[gx] ?? 0) : 0;
+              if (tileFh > -5.5 && pr.z <= tileFh + 0.03) {
+                spawnSpark(pr.x, pr.y, tileFh + 0.08);
+                continue;
+              }
+            }
 
             let hit = false;
             if (pr.owner === 'PLAYER') {
@@ -3221,6 +3639,7 @@ export default function FirstPersonTestScreen({
                   st.alertMode = 'LENS';
                   st.agitation = Math.min(1, st.agitation + 0.18);
                   c.hitmarker = 1.0;
+                  spawnSpark(pr.x, pr.y, pr.z);
                   try { ChiptuneAudio.playEnemyHit?.(false); } catch {}
                   showWhisper('SURVEYOR OPTIC STAGGERED // BREAK LINE OF SIGHT', 1800, 'CRITICAL');
                   hit = true;
@@ -3233,6 +3652,27 @@ export default function FirstPersonTestScreen({
                     en.hp = Math.max(0, en.hp - 1);
                     en.hurtFlash = 1.0;
                     c.hitmarker = 1.0;
+                    spawnSpark(pr.x, pr.y, pr.z);
+                    // Knockback + brief stagger along bolt vector
+                    const bLen = Math.hypot(pr.vx, pr.vy) || 1;
+                    const kx = en.x + (pr.vx / bLen) * 0.32;
+                    const ky = en.y + (pr.vy / bLen) * 0.32;
+                    const kgx = Math.floor(kx);
+                    const kgy = Math.floor(ky);
+                    const kFloorOk =
+                      en.kind === 'CONSTRUCT' || !curFloorH || (curFloorH[kgy]?.[kgx] ?? 0) > -5.0;
+                    if (
+                      kgx > 0 &&
+                      kgy > 0 &&
+                      kgx < mw - 1 &&
+                      kgy < mh - 1 &&
+                      curGrid[kgy][kgx] === 0 &&
+                      kFloorOk
+                    ) {
+                      en.x = kx;
+                      en.y = ky;
+                    }
+                    c.enemyTimers[en.id] = Math.max(c.enemyTimers[en.id] ?? 0, 0.22);
                     if (en.hp <= 0) {
                       en.state = 'DEAD';
                       try { ChiptuneAudio.playEnemyHit?.(true); } catch {}
@@ -3265,11 +3705,15 @@ export default function FirstPersonTestScreen({
 
           // Enemy AI tick (dormant until player has Arc-Lance + 4.5s grace window)
           const godhoodActive = megaStoryRef.current.megaEnding === 'GODHOOD';
-          const combatActive = !godhoodActive && megaStoryRef.current.hasMegaWeapon && c.weaponGraceTimer <= 0;
+          const aiFrozen = Boolean(megaDebugFlagsRef.current.disableEnemies);
+          const combatActive = (!godhoodActive || isRange) && hasWeaponNow && c.weaponGraceTimer <= 0 && !aiFrozen;
           for (const en of megaEnemiesRef.current) {
             en.animPhase += dt * (en.state === 'ALERT' ? 2.4 : 1.0);
             en.hurtFlash = Math.max(0, en.hurtFlash - dt * 4.5);
-            if (en.state === 'DEAD' || !combatActive) continue;
+            if (en.state === 'DEAD' || !combatActive) {
+              if (aiFrozen && en.state === 'TELEGRAPH') en.state = 'ALERT';
+              continue;
+            }
 
             const dx = cam.x - en.x;
             const dy = cam.y - en.y;
@@ -3357,6 +3801,8 @@ export default function FirstPersonTestScreen({
             setMegaHudCombat({
               hp: Math.round(c.hp),
               charge: w.charge,
+              overheated: Boolean(w.overheated),
+              overheatTimer: Math.max(0, w.overheatTimer ?? 0),
               hurtFlash: c.hurtFlash,
               hitmarker: c.hitmarker,
             });
@@ -4067,7 +4513,15 @@ export default function FirstPersonTestScreen({
             stalker: layout.megastructure && stalkerEnabledRef.current ? stalkerRef.current : null,
             megaEnemies: layout.megastructure ? megaEnemiesRef.current : [],
             megaProjectiles: layout.megastructure ? megaProjectilesRef.current : [],
-            megaWeapon: layout.megastructure ? { ...megaWeaponRef.current, equipped: megaStoryRef.current.hasMegaWeapon } : null,
+            megaWeapon: layout.megastructure
+              ? {
+                  ...megaWeaponRef.current,
+                  equipped:
+                    layout.id === 'mega-combat-test-range'
+                      ? rangeArmedRef.current
+                      : megaStoryRef.current.hasMegaWeapon,
+                }
+              : null,
             debugOverlay: layout.megastructure && megaDebugEnabledRef.current ? megaDebugFlagsRef.current : undefined,
           });
         }
@@ -4209,6 +4663,17 @@ export default function FirstPersonTestScreen({
       wasLocked,
     };
 
+    // Left-click is strictly weapon fire when locked (interaction is [E] only)
+    if (
+      e.button === 0 &&
+      wasLocked &&
+      layout.megastructure &&
+      (layout.id === 'mega-combat-test-range' ? rangeArmedRef.current : megaStoryRef.current.hasMegaWeapon)
+    ) {
+      fireMegaWeapon();
+      return;
+    }
+
     if (!wasLocked && canvasRef.current?.requestPointerLock) {
       try {
         const res = canvasRef.current.requestPointerLock() as unknown as Promise<void> | undefined;
@@ -4236,16 +4701,7 @@ export default function FirstPersonTestScreen({
 
   const handleViewportPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerType === 'touch') return;
-    const { wasLocked, totalDist } = dragLookRef.current;
     dragLookRef.current.active = false;
-    // If already pointer-locked and user clicked cleanly without dragging, interact with crosshair target!
-    if (wasLocked && totalDist < 6 && !modalPausedRef.current) {
-      if (interactTargetRef.current) {
-        interactWithCurrentTarget();
-      } else if (layout.megastructure && megaStoryRef.current.hasMegaWeapon) {
-        fireMegaWeapon();
-      }
-    }
   };
 
   // Touch handlers: Right-side camera drag look + Left analog thumbstick
@@ -4406,7 +4862,7 @@ export default function FirstPersonTestScreen({
           }}
         />
       )}
-      {isMega && megaStory.hasMegaWeapon && (
+      {isMega && (combatRangeActive ? rangeArmed : megaStory.hasMegaWeapon) && (
         <div className="absolute left-4 bottom-4 z-20 pointer-events-none font-mono bg-[#0a0e13]/90 border border-[#334155] border-l-2 border-l-[#38bdf8] px-3 py-2 min-w-[190px]">
           <div className="flex items-center justify-between text-[10px] tracking-[0.14em] text-[#94a3b8] mb-1">
             <span>SUIT INTEGRITY</span>
@@ -4424,19 +4880,35 @@ export default function FirstPersonTestScreen({
             />
           </div>
           <div className="flex items-center justify-between text-[10px] tracking-[0.14em] text-[#94a3b8]">
-            <span>ARC-LANCE</span>
-            <div className="flex gap-1">
-              {[0, 1, 2, 3].map((i) => (
-                <span
-                  key={i}
-                  className={
-                    i < megaHudCombat.charge
-                      ? 'inline-block w-3 h-1.5 bg-[#38bdf8]'
-                      : 'inline-block w-3 h-1.5 bg-[#1e293b]'
-                  }
+            <span className={megaHudCombat.overheated ? 'text-[#ef4444] font-bold animate-pulse' : ''}>
+              {megaHudCombat.overheated ? `OVERHEAT ${megaHudCombat.overheatTimer.toFixed(1)}s` : 'ARC-LANCE'}
+            </span>
+            {megaHudCombat.overheated ? (
+              <div className="w-16 h-1.5 bg-[#1e293b] overflow-hidden">
+                <div
+                  className="h-full bg-[#ef4444] transition-all duration-75"
+                  style={{ width: `${Math.min(100, (megaHudCombat.overheatTimer / 4.0) * 100)}%` }}
                 />
-              ))}
-            </div>
+              </div>
+            ) : (
+              <div className="flex gap-[3px]">
+                {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => {
+                  const lit = i < megaHudCombat.charge;
+                  const pipColor =
+                    megaHudCombat.charge >= 5
+                      ? 'bg-[#38bdf8]'
+                      : megaHudCombat.charge >= 3
+                        ? 'bg-[#f59e0b]'
+                        : 'bg-[#ef4444] animate-pulse';
+                  return (
+                    <span
+                      key={i}
+                      className={`inline-block w-1.5 h-1.5 ${lit ? pipColor : 'bg-[#1e293b]'}`}
+                    />
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -5456,35 +5928,107 @@ export default function FirstPersonTestScreen({
       )}
 
       {/* Megastructure Dev Depth Selector [N] Modal */}
-      {isMega && megaDebugEnabled && showDepthSelector && (
+      {isMega && (megaDebugEnabled || combatRangeActive) && showDepthSelector && (
         <div
           onClick={() => setShowDepthSelector(false)}
           onPointerDown={(e) => e.stopPropagation()}
-          className="absolute inset-0 z-40 bg-black/82 flex items-center justify-center p-4 sm:p-6 font-mono select-none"
+          onWheel={(e) => e.stopPropagation()}
+          className="absolute inset-0 z-40 bg-black/82 flex items-center justify-center p-2 sm:p-4 font-mono select-none overflow-hidden"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-2xl bg-[#0a0e13] border border-[#334155] border-l-2 border-l-[#22d3ee] p-5 shadow-[0_0_32px_rgba(0,0,0,0.9)]"
+            className="w-full max-w-2xl max-h-full flex flex-col bg-[#0a0e13] border border-[#334155] border-l-2 border-l-[#22d3ee] p-3 sm:p-4 shadow-[0_0_32px_rgba(0,0,0,0.9)] overflow-hidden"
           >
-            <div className="flex items-start justify-between gap-4 border-b border-[#1e293b] pb-3">
+            <div className="shrink-0 flex items-start justify-between gap-3 border-b border-[#1e293b] pb-2.5">
               <div>
                 <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#22d3ee]">
                   DEBUG [N] // SUBSURFACE ELEVATOR OVERRIDE
                 </div>
-                <h3 className="text-sm font-bold uppercase tracking-[0.16em] text-[#e2e8f0] mt-1">
+                <h3 className="text-sm font-bold uppercase tracking-[0.16em] text-[#e2e8f0] mt-0.5">
                   MEGASTRUCTURE DEPTH SELECTOR
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setShowDepthSelector(false)}
-                className="px-3 py-1.5 bg-[#090d12] hover:bg-[#141c26] border border-[#475569] text-[10px] font-bold uppercase tracking-[0.16em] text-[#cbd5e1] cursor-pointer"
+                className="px-2.5 py-1.5 bg-[#090d12] hover:bg-[#141c26] border border-[#475569] text-[10px] font-bold uppercase tracking-[0.16em] text-[#cbd5e1] cursor-pointer shrink-0"
               >
                 [N / ESC] CLOSE
               </button>
             </div>
 
-            <div className="mt-4 space-y-2 max-h-[72vh] overflow-y-auto pr-1">
+            <div className="shrink-0 mt-2.5 flex flex-wrap items-center justify-between gap-2 px-2.5 py-2 bg-[#090d12] border border-[#1e293b]">
+              <div className="text-[10px] uppercase tracking-[0.12em] text-[#94a3b8]">
+                STORY STATE // RELAYS:{' '}
+                <span className="text-[#e2e8f0] font-bold">
+                  {Object.values(megaStory.relaysUnlocked || {}).filter(Boolean).length}
+                </span>
+                {' · '}SUIT/LANCE:{' '}
+                <span className={(combatRangeActive ? rangeArmed : megaStory.hasMegaWeapon) ? 'text-[#38bdf8] font-bold' : 'text-[#64748b]'}>
+                  {(combatRangeActive ? rangeArmed : megaStory.hasMegaWeapon) ? 'EQUIPPED' : 'UNARMED'}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => resetMegaStoryAction('RELAYS')}
+                  className="px-2 py-1 bg-[#0f172a] hover:bg-[#1e293b] border border-[#475569] hover:border-[#fbbf24] text-[10px] font-bold uppercase tracking-[0.12em] text-[#fde68a] cursor-pointer transition-colors"
+                >
+                  RESET S03 RELAYS
+                </button>
+                <button
+                  type="button"
+                  onClick={() => resetMegaStoryAction('WEAPON')}
+                  className="px-2 py-1 bg-[#0f172a] hover:bg-[#1e293b] border border-[#475569] hover:border-[#38bdf8] text-[10px] font-bold uppercase tracking-[0.12em] text-[#bae6fd] cursor-pointer transition-colors"
+                >
+                  DROP SUIT &amp; WEAPON
+                </button>
+                <button
+                  type="button"
+                  onClick={() => resetMegaStoryAction('FULL')}
+                  className="px-2 py-1 bg-[#241010] hover:bg-[#3f1d22] border border-[#ef4444]/70 hover:border-[#fca5a5] text-[10px] font-bold uppercase tracking-[0.12em] text-[#fecaca] cursor-pointer transition-colors"
+                >
+                  RESET FULL STORY
+                </button>
+              </div>
+            </div>
+
+            <div className="mt-3 flex-1 min-h-0 space-y-2 overflow-y-auto overscroll-contain pr-1">
+              <div
+                className={`flex flex-wrap items-center justify-between gap-2 p-2.5 border ${
+                  combatRangeActive
+                    ? 'bg-[#0c1a24] border-[#38bdf8]'
+                    : 'bg-[#090d12] border-[#1e293b] hover:border-[#38bdf8]/70'
+                }`}
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#38bdf8]">
+                      DEV SANDBOX
+                    </span>
+                    <span className="text-[9px] px-1.5 py-0.5 bg-[#0f172a] border border-[#334155] text-[#64748b] uppercase">
+                      ISOLATED
+                    </span>
+                    {combatRangeActive && (
+                      <span className="text-[9px] px-1.5 py-0.5 bg-[#082f49] border border-[#38bdf8] text-[#7dd3fc] uppercase font-bold">
+                        ACTIVE
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-xs font-bold uppercase tracking-[0.12em] text-[#e2e8f0] mt-0.5 truncate">
+                    COMBAT TEST RANGE // COVER, VOID & BALLISTICS
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => enterCombatTestRange(false)}
+                    className="px-2.5 py-1.5 bg-[#082f49] hover:bg-[#0369a1] border border-[#38bdf8] text-[10px] font-bold uppercase tracking-[0.14em] text-[#e0f2fe] cursor-pointer transition-colors"
+                  >
+                    ENTER TEST RANGE
+                  </button>
+                </div>
+              </div>
               {[
                 { depth: 0, elev: '-01', label: 'SECTOR 00 // PRIMARY SUMP INTAKE', style: 'SUMP' },
                 { depth: 1, elev: '-02', label: 'SECTOR 01 // LOAD-BEARING TRENCH', style: 'TRENCH' },

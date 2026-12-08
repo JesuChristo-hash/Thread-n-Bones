@@ -139,6 +139,7 @@ import {
   readMegastructureLockSync,
   rehydrateMegastructureLockAsync,
   clearMegastructureLock,
+  resetMegaStoryState,
 } from './utils/megastructureLock';
 import {
   evaluateArchiveAchievements,
@@ -271,6 +272,7 @@ export default function App() {
     pendingNextAct?: number;
     pendingNextMap?: ActMapData;
     initialMegaDepth?: number;
+    initialCombatRange?: boolean;
   } | null>(null);
   const [archive, setArchive] = useState<PersistentArchive>(() => loadArchive());
   const isForcedDevBossRef = useRef<boolean>(false);
@@ -429,6 +431,19 @@ export default function App() {
   const devTriggerSandbox = useCallback(() => {
     enterMegastructure(0);
   }, [enterMegastructure]);
+
+  const handleResetMegaStory = useCallback(() => {
+    resetMegaStoryState();
+  }, []);
+
+  const devTriggerCombatRange = useCallback(() => {
+    setDungeonSession({
+      mode: 'SANDBOX',
+      initialMegaDepth: 0,
+      initialCombatRange: true,
+    });
+    setScreen('FIRST_PERSON_TEST');
+  }, []);
 
   const devTriggerPostBossReveal = useCallback((bossKey: 'The Weaver' | 'Zealot' | 'The Begotten') => {
     const targetAct = bossKey === 'The Weaver' ? 1 : bossKey === 'Zealot' ? 2 : 3;
@@ -8828,12 +8843,14 @@ export default function App() {
             turnNumber={turnNumber}
             devTriggerPostBossReveal={devTriggerPostBossReveal}
             devTriggerSandbox={devTriggerSandbox}
+            devTriggerCombatRange={devTriggerCombatRange}
             megaDebugEnabled={megaDebugEnabled}
             setMegaDebugEnabled={setMegaDebugEnabled}
             megaStalkerEnabled={megaStalkerEnabled}
             setMegaStalkerEnabled={setMegaStalkerEnabled}
             isMegastructureLocked={megaLockDepth !== null}
             onClearMegaLock={handleClearMegaLock}
+            onResetMegaStory={handleResetMegaStory}
           />
         </React.Suspense>
       )}
@@ -11435,6 +11452,7 @@ export default function App() {
             megaDebugEnabled={megaDebugEnabled}
             stalkerEnabled={megaStalkerEnabled}
             initialMegaDepth={dungeonSession?.initialMegaDepth}
+            initialCombatRange={dungeonSession?.initialCombatRange}
             onMegaDepthChange={(depth) => {
               if (megaExitingRef.current || !dungeonSession || dungeonSession.mode !== 'SANDBOX') return;
               const normalized = writeMegastructureLock(depth);

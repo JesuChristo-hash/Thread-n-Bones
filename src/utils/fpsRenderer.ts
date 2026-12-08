@@ -32,6 +32,7 @@ export interface FpsBiomeTheme {
   megastructure?: boolean;
   megaStyle?: MegaStyle;
   megaFogDensity?: number;
+  baseAmbientOverride?: number;
   voidColor: string;
   wallRgb: [number, number, number];
   sideRgb: [number, number, number];
@@ -294,6 +295,8 @@ export interface FpsRendererState {
   swayPhase: number;
   lanternLagX: number;
   lanternLagY: number;
+  weaponLagX: number;
+  weaponLagY: number;
   lightningAlpha: number;
   nextLightningAt: number;
   particles: DustParticle[];
@@ -2479,8 +2482,38 @@ interface MegaPixelSpriteBank {
   bulkheadB: HTMLCanvasElement[];
   workLampOn: HTMLCanvasElement;
   workLampDim: HTMLCanvasElement;
+  workLampMeta: {
+    bulb: [number, number];
+    led: [number, number];
+  };
   arcLanceIdle: HTMLCanvasElement;
   arcLanceFire: HTMLCanvasElement;
+  arcLanceRearSight: HTMLCanvasElement;
+  arcLanceMeta: {
+    muzzle: [number, number];
+    prongL: [number, number];
+    prongR: [number, number];
+    ledQuads: {
+      bezel: [number, number][];
+      full: [number, number][];
+      half: [number, number][];
+      coreFull: [number, number][];
+      coreHalf: [number, number][];
+      center: [number, number];
+    }[];
+    cartridgeQuads: {
+      full: [number, number][];
+      half: [number, number][];
+      coreFull: [number, number][];
+      coreHalf: [number, number][];
+    }[];
+    conduitQuads: {
+      outer: [number, number][];
+      core: [number, number][];
+    }[];
+    ventQuads: [number, number][][];
+    vents: [number, number][];
+  };
   specimenIdleRaw: MegaRawSprite;
   specimenAlertRaw: MegaRawSprite;
   specimenDeadRaw: MegaRawSprite;
@@ -2488,6 +2521,7 @@ interface MegaPixelSpriteBank {
   constructAlertRaw: MegaRawSprite;
   constructDeadRaw: MegaRawSprite;
   arcBoltRaw: MegaRawSprite;
+  arcSparkRaw: MegaRawSprite;
   enemyPulseRaw: MegaRawSprite;
   cardMonument: HTMLCanvasElement[];
   obsBooth: HTMLCanvasElement[];
@@ -3277,122 +3311,765 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
   const bulkheadA = buildBulkhead(true);
   const bulkheadB = buildBulkhead(false);
 
-  // 7. Foreground Anchored Gloved Hand & Industrial Cage Work-Lamp (88x96)
-  // White-Knuckle-inspired dark gloved left/right utility grip + forearm sleeve cuff entering bottom-right edge
-  const buildLamp = (ledOn: boolean) => {
-    const w = 88;
-    const h = 96;
-    const c = makeCanvas(w, h);
-    const cctx = c.getContext('2d')!;
-    const img = cctx.createImageData(w, h);
-    const d = img.data;
-    const px = (x: number, y: number, r: number, g: number, b: number, a = 255) => {
+  // 7. Perspective-Projected Industrial Cage Work-Lamp & Gloved Right Fist (180x156 -> 540x468 @ 3x)
+  // Camera-aligned wire cage (no stacked side struts), terminated pommel handle & solid Arc-Lance-matched glove
+  const WL_W = 180;
+  const WL_H = 156;
+  const WL_VPX = -62;
+  const WL_VPY = -4;
+  const WL_FOCAL = 220;
+  const projWL = (x: number, y: number, z: number): [number, number] => [
+    WL_VPX + (x / z) * WL_FOCAL,
+    WL_VPY - (y / z) * WL_FOCAL,
+  ];
+  const WL_LX = 0.56;
+  const WL_LZ = 1.04;
+  const workLampMeta = {
+    bulb: projWL(WL_LX, -0.236, WL_LZ) as [number, number],
+    led: projWL(WL_LX - 0.022, -0.348, WL_LZ - 0.062) as [number, number],
+  };
+
+  const buildLamp = (ledOn: boolean): HTMLCanvasElement => {
+    const c = makeCanvas(WL_W, WL_H);
+    const g = c.getContext('2d')!;
+    g.imageSmoothingEnabled = false;
+    const img = g.createImageData(WL_W, WL_H);
+    const buf = img.data;
+
+    const hexRgb = (hex: string): [number, number, number] => {
+      const v = parseInt(hex.slice(1), 16);
+      return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
+    };
+    let activeMask: Uint8Array | null = null;
+    const setPx = (x: number, y: number, rgb: [number, number, number]) => {
       const ix = x | 0;
       const iy = y | 0;
-      if (ix < 0 || ix >= w || iy < 0 || iy >= h) return;
-      const off = (iy * w + ix) * 4;
-      d[off] = Math.max(0, Math.min(255, r | 0));
-      d[off + 1] = Math.max(0, Math.min(255, g | 0));
-      d[off + 2] = Math.max(0, Math.min(255, b | 0));
-      d[off + 3] = Math.max(0, Math.min(255, a | 0));
+      if (ix < 0 || ix >= WL_W || iy < 0 || iy >= WL_H) return;
+      const idx = iy * WL_W + ix;
+      const o = idx << 2;
+      buf[o] = rgb[0];
+      buf[o + 1] = rgb[1];
+      buf[o + 2] = rgb[2];
+      buf[o + 3] = 255;
+      if (activeMask) activeMask[idx] = 1;
     };
-    const fill = (x0: number, y0: number, rw: number, rh: number, r: number, g: number, b: number, a = 255) => {
-      for (let y = y0; y < y0 + rh; y++) {
-        for (let x = x0; x < x0 + rw; x++) px(x, y, r, g, b, a);
+    const outlineMask = (mask: Uint8Array, hex = '#0d1117') => {
+      const prev = activeMask;
+      activeMask = null;
+      const rgb = hexRgb(hex);
+      for (let y = 1; y < WL_H - 1; y++) {
+        for (let x = 1; x < WL_W - 1; x++) {
+          const idx = y * WL_W + x;
+          if (mask[idx] !== 0) continue;
+          if (mask[idx - 1] || mask[idx + 1] || mask[idx - WL_W] || mask[idx + WL_W]) {
+            setPx(x, y, rgb);
+          }
+        }
+      }
+      activeMask = prev;
+    };
+    const drawLinePx = (x0: number, y0: number, x1: number, y1: number, hex: string) => {
+      const rgb = hexRgb(hex);
+      let ix0 = Math.round(x0);
+      let iy0 = Math.round(y0);
+      const ix1 = Math.round(x1);
+      const iy1 = Math.round(y1);
+      const dx = Math.abs(ix1 - ix0);
+      const dy = Math.abs(iy1 - iy0);
+      const sx = ix0 < ix1 ? 1 : -1;
+      const sy = iy0 < iy1 ? 1 : -1;
+      let err = dx - dy;
+      for (let guard = 0; guard < 500; guard++) {
+        setPx(ix0, iy0, rgb);
+        if (ix0 === ix1 && iy0 === iy1) break;
+        const e2 = err * 2;
+        if (e2 > -dy) {
+          err -= dy;
+          ix0 += sx;
+        }
+        if (e2 < dx) {
+          err += dx;
+          iy0 += sy;
+        }
+      }
+    };
+    const fillPoly = (pts: [number, number][], hex: string, ditherHex?: string, outlineHex?: string) => {
+      if (pts.length < 3) return;
+      const rgb = hexRgb(hex);
+      const dRgb = ditherHex ? hexRgb(ditherHex) : null;
+      let minY = WL_H;
+      let maxY = 0;
+      for (const [, py] of pts) {
+        if (py < minY) minY = py;
+        if (py > maxY) maxY = py;
+      }
+      const yStart = Math.max(0, Math.floor(minY));
+      const yEnd = Math.min(WL_H - 1, Math.ceil(maxY));
+      const xs: number[] = [];
+      for (let y = yStart; y <= yEnd; y++) {
+        xs.length = 0;
+        const sy = y + 0.5;
+        for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+          const [x1, y1] = pts[i];
+          const [x2, y2] = pts[j];
+          if ((y1 <= sy && y2 > sy) || (y2 <= sy && y1 > sy)) {
+            xs.push(x1 + ((sy - y1) * (x2 - x1)) / (y2 - y1));
+          }
+        }
+        xs.sort((a, b) => a - b);
+        for (let k = 0; k + 1 < xs.length; k += 2) {
+          const xStart = Math.max(0, Math.ceil(xs[k] - 0.5));
+          const xEnd = Math.min(WL_W - 1, Math.floor(xs[k + 1] - 0.5));
+          for (let x = xStart; x <= xEnd; x++) {
+            const useD = dRgb && ((x & 1) ^ (y & 1)) === 0;
+            setPx(x, y, useD ? dRgb! : rgb);
+          }
+        }
+      }
+      if (outlineHex) {
+        for (let i = 0; i < pts.length; i++) {
+          const a = pts[i];
+          const b = pts[(i + 1) % pts.length];
+          drawLinePx(a[0], a[1], b[0], b[1], outlineHex);
+        }
       }
     };
 
-    // Subtle checker-dithered cold phosphor pixel glow around frosted cage bulb
-    for (let y = 4; y < 56; y++) {
-      for (let x = 8; x < 62; x++) {
-        const dist = Math.hypot(x - 35, y - 31);
-        if (dist < 25 && ((x + y) & 1) === 0) {
-          const alpha = dist < 17 ? 88 : 38;
-          px(x, y, 162, 198, 232, alpha);
+    const drawVertCyl = (
+      cx: number,
+      cz: number,
+      yBot: number,
+      yTop: number,
+      rxBot: number,
+      rxTop: number,
+      ramp: string[],
+      segs = 24,
+      topCap?: { hex: string; dither?: string }
+    ) => {
+      const lx = -0.45;
+      const lz = -0.65;
+      const faces: { pts: [number, number][]; depth: number; lum: number }[] = [];
+      for (let i = 0; i < segs; i++) {
+        const a0 = (i / segs) * Math.PI * 2;
+        const a1 = ((i + 1) / segs) * Math.PI * 2;
+        const am = (a0 + a1) * 0.5;
+        const nx = Math.cos(am);
+        const nz = Math.sin(am);
+        const rMid = (rxBot + rxTop) * 0.5;
+        const mx = cx + nx * rMid;
+        const mz = cz + nz * rMid;
+        if (nx * -mx + nz * -mz < -0.06) continue;
+
+        const p0 = projWL(cx + Math.cos(a0) * rxBot, yBot, cz + Math.sin(a0) * rxBot);
+        const p1 = projWL(cx + Math.cos(a1) * rxBot, yBot, cz + Math.sin(a1) * rxBot);
+        const p2 = projWL(cx + Math.cos(a1) * rxTop, yTop, cz + Math.sin(a1) * rxTop);
+        const p3 = projWL(cx + Math.cos(a0) * rxTop, yTop, cz + Math.sin(a0) * rxTop);
+        const lum = Math.max(0, Math.min(1, (nx * lx + nz * lz) * 0.52 + 0.52));
+        faces.push({ pts: [p0, p1, p2, p3], depth: mx * mx + mz * mz, lum });
+      }
+      faces.sort((u, v) => v.depth - u.depth);
+      const maxI = ramp.length - 1;
+      for (const f of faces) {
+        const scaled = f.lum * maxI;
+        const i0 = Math.min(maxI, Math.floor(scaled));
+        const i1 = Math.min(maxI, i0 + 1);
+        const frac = scaled - i0;
+        fillPoly(f.pts, ramp[i0], frac > 0.32 && frac < 0.72 ? ramp[i1] : undefined);
+      }
+      if (topCap) {
+        const capPts: [number, number][] = [];
+        for (let i = 0; i < segs; i++) {
+          const a = (i / segs) * Math.PI * 2;
+          capPts.push(projWL(cx + Math.cos(a) * rxTop, yTop, cz + Math.sin(a) * rxTop));
+        }
+        fillPoly(capPts, topCap.hex, topCap.dither);
+      }
+    };
+
+    const drawArmTube = (
+      a: { cx: number; cy: number; rx: number; ry: number; z: number },
+      b: { cx: number; cy: number; rx: number; ry: number; z: number },
+      ramp: string[],
+      segs = 12
+    ) => {
+      const lx = -0.36;
+      const ly = 0.86;
+      const faces: { pts: [number, number][]; depth: number; lum: number }[] = [];
+      for (let i = 0; i < segs; i++) {
+        const t0 = (i / segs) * Math.PI * 2;
+        const t1 = ((i + 1) / segs) * Math.PI * 2;
+        const tm = (t0 + t1) * 0.5;
+        const nx = Math.cos(tm);
+        const ny = Math.sin(tm);
+        const mx = (a.cx + b.cx) * 0.5 + nx * (a.rx + b.rx) * 0.5;
+        const my = (a.cy + b.cy) * 0.5 + ny * (a.ry + b.ry) * 0.5;
+        const mz = (a.z + b.z) * 0.5;
+        if (nx * -mx + ny * -my < -0.06) continue;
+        const p0 = projWL(a.cx + Math.cos(t0) * a.rx, a.cy + Math.sin(t0) * a.ry, a.z);
+        const p1 = projWL(a.cx + Math.cos(t1) * a.rx, a.cy + Math.sin(t1) * a.ry, a.z);
+        const p2 = projWL(b.cx + Math.cos(t1) * b.rx, b.cy + Math.sin(t1) * b.ry, b.z);
+        const p3 = projWL(b.cx + Math.cos(t0) * b.rx, b.cy + Math.sin(t0) * b.ry, b.z);
+        const lum = Math.max(0, Math.min(1, (nx * lx + ny * ly) * 0.52 + 0.52));
+        faces.push({ pts: [p0, p1, p2, p3], depth: mx * mx + my * my + mz * mz, lum });
+      }
+      faces.sort((u, v) => v.depth - u.depth);
+      const maxI = ramp.length - 1;
+      for (const f of faces) {
+        const scaled = f.lum * maxI;
+        const i0 = Math.min(maxI, Math.floor(scaled));
+        const i1 = Math.min(maxI, i0 + 1);
+        const frac = scaled - i0;
+        fillPoly(f.pts, ramp[i0], frac > 0.32 && frac < 0.72 ? ramp[i1] : undefined);
+      }
+    };
+
+    const drawCageRingArc = (
+      cx: number,
+      cz: number,
+      y: number,
+      r: number,
+      thickY: number,
+      aStart: number,
+      aEnd: number,
+      steps: number,
+      hex: string,
+      hiHex?: string
+    ) => {
+      for (let i = 0; i < steps; i++) {
+        const a0 = aStart + ((aEnd - aStart) * i) / steps;
+        const a1 = aStart + ((aEnd - aStart) * (i + 1)) / steps;
+        const p0 = projWL(cx + Math.cos(a0) * r, y - thickY, cz + Math.sin(a0) * r);
+        const p1 = projWL(cx + Math.cos(a1) * r, y - thickY, cz + Math.sin(a1) * r);
+        const p2 = projWL(cx + Math.cos(a1) * r, y + thickY, cz + Math.sin(a1) * r);
+        const p3 = projWL(cx + Math.cos(a0) * r, y + thickY, cz + Math.sin(a0) * r);
+        fillPoly([p0, p1, p2, p3], hex, hiHex);
+      }
+    };
+
+    const drawCageStrut = (
+      cx: number,
+      cz: number,
+      yBot: number,
+      yTop: number,
+      r: number,
+      angle: number,
+      halfArc: number,
+      hex: string,
+      hiHex?: string
+    ) => {
+      const a0 = angle - halfArc;
+      const a1 = angle + halfArc;
+      const p0 = projWL(cx + Math.cos(a0) * r, yBot, cz + Math.sin(a0) * r);
+      const p1 = projWL(cx + Math.cos(a1) * r, yBot, cz + Math.sin(a1) * r);
+      const p2 = projWL(cx + Math.cos(a1) * r, yTop, cz + Math.sin(a1) * r);
+      const p3 = projWL(cx + Math.cos(a0) * r, yTop, cz + Math.sin(a0) * r);
+      fillPoly([p0, p1, p2, p3], hex, hiHex);
+    };
+
+    const STEEL_RAMP = ['#141a22', '#202936', '#313e4f', '#46566a', '#64768c', '#8fa2b8'];
+    const DARK_STEEL = ['#10151c', '#1a222d', '#283342', '#394759', '#526378'];
+    const COPPER_RAMP = ['#471d0b', '#6d2f12', '#94431a', '#bc5f29', '#dc8243', '#f2b179'];
+    const GLOVE_RAMP = ['#141418', '#1f1e24', '#2c2b33', '#3d3b46', '#514e5c'];
+    const CUFF_RAMP = ['#24201a', '#3d3428', '#5c4b36', '#7d6444', '#a18258'];
+    const BULB_RAMP = ['#5b82ab', '#7da8d4', '#a8cef0', '#d6ecff', '#f2f9ff'];
+
+    const LX = WL_LX;
+    const LZ = WL_LZ;
+    // Exact azimuth from lantern center toward camera at origin so front/rear cage halves split cleanly
+    const camAng = Math.atan2(-LZ, -LX);
+    const CAGE_R = 0.062;
+
+    // 1. MACHINED STEEL HANDLE & POMMEL END-CAP (leaves exposed steel neck below lip + pommel below spread fingers)
+    const HANDLE_STEEL = ['#222c3a', '#324154', '#485c73', '#677e96', '#94a9bf'];
+    drawVertCyl(LX, LZ, -0.604, -0.580, 0.034, 0.037, HANDLE_STEEL, 12);
+    drawVertCyl(LX, LZ, -0.582, -0.376, 0.026, 0.028, HANDLE_STEEL, 12);
+    // Crisp collar rings at battery neck & pommel junction
+    drawVertCyl(LX, LZ, -0.391, -0.382, 0.029, 0.030, DARK_STEEL, 12);
+    drawVertCyl(LX, LZ, -0.583, -0.576, 0.031, 0.031, DARK_STEEL, 12);
+
+    // 2. REAR WIRE CAGE HALF (strictly behind the frosted bulb relative to camAng)
+    drawCageRingArc(LX, LZ, -0.205, CAGE_R, 0.0045, camAng + Math.PI * 0.5, camAng + Math.PI * 1.5, 8, '#1b2430');
+    drawCageRingArc(LX, LZ, -0.266, CAGE_R, 0.0045, camAng + Math.PI * 0.5, camAng + Math.PI * 1.5, 8, '#1b2430');
+
+    // 3. BATTERY BASE HOUSING, COPPER HEATSINK COLLAR & BLINKING STATUS LED
+    // Ambient-occlusion lip shadow band on the steel handle neck right beneath the overhanging battery housing
+    drawVertCyl(LX, LZ, -0.397, -0.382, 0.029, 0.030, ['#0d1117', '#141a22', '#1c2430'], 12);
+    drawVertCyl(LX, LZ, -0.384, -0.324, 0.066, 0.068, STEEL_RAMP, 24, { hex: '#46566a', dither: '#313e4f' });
+    // Crisp #0d1117 bottom-lip outline arc matched strictly to the visible front hemisphere of the housing
+    for (let li = 0; li < 16; li++) {
+      const a0 = camAng - Math.PI * 0.48 + (li / 16) * Math.PI * 0.96;
+      const a1 = camAng - Math.PI * 0.48 + ((li + 1) / 16) * Math.PI * 0.96;
+      const p0 = projWL(LX + Math.cos(a0) * 0.066, -0.384, LZ + Math.sin(a0) * 0.066);
+      const p1 = projWL(LX + Math.cos(a1) * 0.066, -0.384, LZ + Math.sin(a1) * 0.066);
+      drawLinePx(p0[0], p0[1], p1[0], p1[1], '#0d1117');
+      drawLinePx(p0[0], p0[1] + 1, p1[0], p1[1] + 1, '#0d1117');
+    }
+    drawVertCyl(LX, LZ, -0.326, -0.308, 0.070, 0.068, COPPER_RAMP, 24, { hex: '#bc5f29', dither: '#94431a' });
+    const [lu, lv] = workLampMeta.led;
+    const ixL = Math.round(lu);
+    const iyL = Math.round(lv);
+    for (let dy = -2; dy <= 2; dy++) {
+      for (let dx = -2; dx <= 2; dx++) setPx(ixL + dx, iyL + dy, hexRgb('#0c1016'));
+    }
+    const ledCol = hexRgb(ledOn ? '#ef4444' : '#521518');
+    const ledHi = hexRgb(ledOn ? '#fecaca' : '#7f1d1d');
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) setPx(ixL + dx, iyL + dy, ledCol);
+    }
+    setPx(ixL, iyL, ledHi);
+
+    // 4. FROSTED INDUSTRIAL PHOSPHOR GLASS BULB & INNER ARC FILAMENT
+    drawVertCyl(LX, LZ, -0.310, -0.162, 0.054, 0.054, BULB_RAMP, 24);
+    const fx = Math.cos(camAng);
+    const fz = Math.sin(camAng);
+    const rx = -fz;
+    const rz = fx;
+    fillPoly(
+      [
+        projWL(LX + fx * 0.044 - rx * 0.020, -0.292, LZ + fz * 0.044 - rz * 0.020),
+        projWL(LX + fx * 0.044 + rx * 0.020, -0.292, LZ + fz * 0.044 + rz * 0.020),
+        projWL(LX + fx * 0.044 + rx * 0.020, -0.180, LZ + fz * 0.044 + rz * 0.020),
+        projWL(LX + fx * 0.044 - rx * 0.020, -0.180, LZ + fz * 0.044 - rz * 0.020),
+      ],
+      '#e6f4ff',
+      '#ffffff'
+    );
+    fillPoly(
+      [
+        projWL(LX + fx * 0.048 - rx * 0.010, -0.280, LZ + fz * 0.048 - rz * 0.010),
+        projWL(LX + fx * 0.048 + rx * 0.010, -0.280, LZ + fz * 0.048 + rz * 0.010),
+        projWL(LX + fx * 0.048 + rx * 0.010, -0.194, LZ + fz * 0.048 + rz * 0.010),
+        projWL(LX + fx * 0.048 - rx * 0.010, -0.194, LZ + fz * 0.048 - rz * 0.010),
+      ],
+      '#ffffff'
+    );
+
+    // 5. FRONT WIRE GUARD CAGE (symmetrical around camAng — zero stacked black bar on the left!)
+    drawCageRingArc(LX, LZ, -0.205, CAGE_R, 0.0052, camAng - Math.PI * 0.49, camAng + Math.PI * 0.49, 10, '#222c38', '#364556');
+    drawCageRingArc(LX, LZ, -0.266, CAGE_R, 0.0052, camAng - Math.PI * 0.49, camAng + Math.PI * 0.49, 10, '#222c38', '#364556');
+    // Left-edge, two front-framing, and right-edge guard struts hugging the glass cleanly
+    drawCageStrut(LX, LZ, -0.314, -0.158, CAGE_R, camAng - 1.32, 0.065, '#1e2733', '#313e4f');
+    drawCageStrut(LX, LZ, -0.314, -0.158, CAGE_R, camAng - 0.42, 0.070, '#222c38', '#394759');
+    drawCageStrut(LX, LZ, -0.314, -0.158, CAGE_R, camAng + 0.42, 0.070, '#1e2733', '#313e4f');
+    drawCageStrut(LX, LZ, -0.314, -0.158, CAGE_R, camAng + 1.32, 0.065, '#1a222d', '#2b3748');
+
+    // 6. CAST-STEEL RIBBED TOP REFLECTOR CAP & 3D CARRY BAIL
+    drawVertCyl(LX, LZ, -0.166, -0.154, 0.072, 0.070, DARK_STEEL, 24);
+    for (let li = 0; li < 16; li++) {
+      const a0 = camAng - Math.PI * 0.48 + (li / 16) * Math.PI * 0.96;
+      const a1 = camAng - Math.PI * 0.48 + ((li + 1) / 16) * Math.PI * 0.96;
+      const p0 = projWL(LX + Math.cos(a0) * 0.072, -0.166, LZ + Math.sin(a0) * 0.072);
+      const p1 = projWL(LX + Math.cos(a1) * 0.072, -0.166, LZ + Math.sin(a1) * 0.072);
+      drawLinePx(p0[0], p0[1], p1[0], p1[1], '#0d1117');
+    }
+    drawVertCyl(LX, LZ, -0.156, -0.122, 0.069, 0.062, STEEL_RAMP, 24, { hex: '#64768c', dither: '#4f6175' });
+    drawVertCyl(LX, LZ, -0.122, -0.111, 0.044, 0.040, DARK_STEEL, 12, { hex: '#526378', dither: '#394759' });
+    const bailPts: [number, number][] = [];
+    for (let i = 0; i <= 8; i++) {
+      const a = Math.PI - (i / 8) * Math.PI;
+      bailPts.push(projWL(LX + Math.cos(a) * 0.039, -0.116 + Math.sin(a) * 0.042, LZ));
+    }
+    for (let i = 0; i < bailPts.length - 1; i++) {
+      const [x0, y0] = bailPts[i];
+      const [x1, y1] = bailPts[i + 1];
+      drawLinePx(x0, y0, x1, y1, '#64768c');
+      drawLinePx(x0, y0 + 1, x1, y1 + 1, '#313e4f');
+      drawLinePx(x0, y0 - 1, x1, y1 - 1, '#8fa2b8');
+    }
+
+    // 7. BEEFY FOREARM, COMPACT CUFF, PINCHED WRIST, FLARED PALM & KNUCKLE-SCULPTED FIST
+    const HAND_RAMP = ['#141218', '#221f28', '#332f3b', '#464150', '#5e586b'];
+
+    const outlineMaskExcluding = (mask: Uint8Array, exclude: Uint8Array | null, hex = '#0d1117') => {
+      const prev = activeMask;
+      activeMask = null;
+      const rgb = hexRgb(hex);
+      for (let y = 1; y < WL_H - 1; y++) {
+        for (let x = 1; x < WL_W - 1; x++) {
+          const idx = y * WL_W + x;
+          if (mask[idx] !== 0) continue;
+          if (exclude && exclude[idx] !== 0) continue;
+          if (mask[idx - 1] || mask[idx + 1] || mask[idx - WL_W] || mask[idx + WL_W]) {
+            setPx(x, y, rgb);
+          }
+        }
+      }
+      activeMask = prev;
+    };
+
+    // Cylindrical finger arc with raised PIP & DIP knuckle bulges, specular knuckle pads & joint creases
+    const drawWrappedFinger = (
+      yStart: number,
+      ySlope: number,
+      rWrap: number,
+      rRad: number,
+      rY: number,
+      aStart: number,
+      aEnd: number
+    ) => {
+      const arcSteps = 12;
+      const ringSegs = 8;
+      const ldx = -0.38;
+      const ldy = 0.74;
+      const ldz = -0.56;
+      const faces: { pts: [number, number][]; depth: number; lum: number }[] = [];
+
+      const knuckleProfile = (t: number) => {
+        const pip = Math.exp(-Math.pow((t - 0.36) / 0.13, 2));
+        const dip = Math.exp(-Math.pow((t - 0.76) / 0.12, 2));
+        return {
+          radScale: 1 + pip * 0.28 + dip * 0.15,
+          yScale: 1 + pip * 0.14 + dip * 0.08,
+          pip,
+          dip,
+        };
+      };
+
+      const ptOnFinger = (t: number, phi: number): [number, number, number] => {
+        const a = aStart + (aEnd - aStart) * t;
+        const yc = yStart + ySlope * t;
+        const kp = knuckleProfile(t);
+        const radial = rWrap + Math.cos(phi) * (rRad * kp.radScale);
+        return [LX + Math.cos(a) * radial, yc + Math.sin(phi) * (rY * kp.yScale), LZ + Math.sin(a) * radial];
+      };
+
+      for (let si = 0; si < arcSteps; si++) {
+        const t0 = si / arcSteps;
+        const t1 = (si + 1) / arcSteps;
+        const tm = (t0 + t1) * 0.5;
+        const am = aStart + (aEnd - aStart) * tm;
+        const kp = knuckleProfile(tm);
+        for (let ri = 0; ri < ringSegs; ri++) {
+          const phi0 = -Math.PI * 0.62 + (ri / ringSegs) * Math.PI * 1.24;
+          const phi1 = -Math.PI * 0.62 + ((ri + 1) / ringSegs) * Math.PI * 1.24;
+          const phim = (phi0 + phi1) * 0.5;
+
+          const nx = Math.cos(am) * Math.cos(phim);
+          const ny = Math.sin(phim);
+          const nz = Math.sin(am) * Math.cos(phim);
+          const m = ptOnFinger(tm, phim);
+          if (nx * -m[0] + ny * -m[1] + nz * -m[2] < -0.04) continue;
+
+          const p0 = ptOnFinger(t0, phi0);
+          const p1 = ptOnFinger(t1, phi0);
+          const p2 = ptOnFinger(t1, phi1);
+          const p3 = ptOnFinger(t0, phi1);
+          const bumpLight = (kp.pip * 0.22 + kp.dip * 0.12) * Math.max(0, ny * 0.6 + 0.5);
+          const lum = Math.max(0, Math.min(1, (nx * ldx + ny * ldy + nz * ldz) * 0.46 + 0.46 + bumpLight));
+          faces.push({
+            pts: [
+              projWL(p0[0], p0[1], p0[2]),
+              projWL(p1[0], p1[1], p1[2]),
+              projWL(p2[0], p2[1], p2[2]),
+              projWL(p3[0], p3[1], p3[2]),
+            ],
+            depth: m[0] * m[0] + m[1] * m[1] + m[2] * m[2],
+            lum,
+          });
+        }
+      }
+
+      faces.sort((u, v) => v.depth - v.depth);
+      const maxI = HAND_RAMP.length - 1;
+      for (const f of faces) {
+        const scaled = f.lum * maxI;
+        const i0 = Math.min(maxI, Math.floor(scaled));
+        const i1 = Math.min(maxI, i0 + 1);
+        const frac = scaled - i0;
+        fillPoly(f.pts, HAND_RAMP[i0], frac > 0.34 && frac < 0.70 ? HAND_RAMP[i1] : undefined);
+      }
+
+      // Rounded fingertip pad tucking into the palm crease
+      const tipCenter = ptOnFinger(1, 0);
+      const tipPts: [number, number][] = [];
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        tipPts.push(projWL(tipCenter[0] + Math.cos(a) * rRad * 0.62, tipCenter[1] + Math.sin(a) * rY * 0.90, tipCenter[2]));
+      }
+      fillPoly(tipPts, HAND_RAMP[2], HAND_RAMP[1]);
+
+      // Sculpted PIP knuckle highlight cap & crisp vertical joint crease right behind the knuckle
+      const kHi0 = ptOnFinger(0.32, 0.35);
+      const kHi1 = ptOnFinger(0.41, 0.30);
+      const pHi0 = projWL(kHi0[0], kHi0[1], kHi0[2]);
+      const pHi1 = projWL(kHi1[0], kHi1[1], kHi1[2]);
+      drawLinePx(pHi0[0], pHi0[1], pHi1[0], pHi1[1], '#736c82');
+
+      const cTop = ptOnFinger(0.48, 0.36);
+      const cBot = ptOnFinger(0.48, -0.36);
+      const pcTop = projWL(cTop[0], cTop[1], cTop[2]);
+      const pcBot = projWL(cBot[0], cBot[1], cBot[2]);
+      drawLinePx(pcTop[0], pcTop[1], pcBot[0], pcBot[1], '#1b1822');
+
+      // Secondary DIP knuckle accent before the fingertip
+      const dHi = ptOnFinger(0.76, 0.28);
+      const pdHi = projWL(dHi[0], dHi[1], dHi[2]);
+      setPx(Math.round(pdHi[0]), Math.round(pdHi[1]), hexRgb('#686175'));
+    };
+
+    // Smooth 3D curve tube with an optional mid-curve knuckle swell for the articulated thumb
+    const drawCurveTube = (
+      p0: [number, number, number],
+      p1: [number, number, number],
+      p2: [number, number, number],
+      r0: number,
+      r2: number,
+      steps: number,
+      ramp: string[],
+      tipMaskOut?: Uint8Array,
+      tipMaskStartT = 0.22,
+      knuckleT = 0.50,
+      baseMaskOut?: Uint8Array
+    ) => {
+      const samplePos = (t: number): [number, number, number] => {
+        const u = 1 - t;
+        return [
+          u * u * p0[0] + 2 * u * t * p1[0] + t * t * p2[0],
+          u * u * p0[1] + 2 * u * t * p1[1] + t * t * p2[1],
+          u * u * p0[2] + 2 * u * t * p1[2] + t * t * p2[2],
+        ];
+      };
+      const sampleTan = (t: number): [number, number, number] => {
+        const tx = 2 * (1 - t) * (p1[0] - p0[0]) + 2 * t * (p2[0] - p1[0]);
+        const ty = 2 * (1 - t) * (p1[1] - p0[1]) + 2 * t * (p2[1] - p1[1]);
+        const tz = 2 * (1 - t) * (p1[2] - p0[2]) + 2 * t * (p2[2] - p1[2]);
+        const len = Math.hypot(tx, ty, tz) || 1;
+        return [tx / len, ty / len, tz / len];
+      };
+      const ringSegs = 10;
+      const faces: { pts: [number, number][]; depth: number; lum: number; isTip: boolean }[] = [];
+
+      const frameAt = (t: number) => {
+        const c = samplePos(t);
+        const tan = sampleTan(t);
+        let ux = 0, uy = 1, uz = 0;
+        if (Math.abs(tan[1]) > 0.92) {
+          ux = 0; uy = 0; uz = 1;
+        }
+        let bx = tan[1] * uz - tan[2] * uy;
+        let by = tan[2] * ux - tan[0] * uz;
+        let bz = tan[0] * uy - tan[1] * ux;
+        const bLen = Math.hypot(bx, by, bz) || 1;
+        bx /= bLen; by /= bLen; bz /= bLen;
+        const nx = by * tan[2] - bz * tan[1];
+        const ny = bz * tan[0] - bx * tan[2];
+        const nz = bx * tan[1] - by * tan[0];
+        const kSwell = Math.exp(-Math.pow((t - knuckleT) / 0.16, 2)) * 0.0036;
+        const r = r0 + (r2 - r0) * t + kSwell;
+        return { c, b: [bx, by, bz] as [number, number, number], n: [nx, ny, nz] as [number, number, number], r };
+      };
+
+      const rings = Array.from({ length: steps + 1 }, (_, i) => frameAt(i / steps));
+      const ldx = -0.38;
+      const ldy = 0.78;
+      const ldz = -0.50;
+
+      for (let si = 0; si < steps; si++) {
+        const f0 = rings[si];
+        const f1 = rings[si + 1];
+        const tm = (si + 0.5) / steps;
+        const kGlow = Math.exp(-Math.pow((tm - knuckleT) / 0.15, 2)) * 0.16;
+        for (let ri = 0; ri < ringSegs; ri++) {
+          const a0 = (ri / ringSegs) * Math.PI * 2;
+          const a1 = ((ri + 1) / ringSegs) * Math.PI * 2;
+          const am = (a0 + a1) * 0.5;
+          const ca0 = Math.cos(a0), sa0 = Math.sin(a0);
+          const ca1 = Math.cos(a1), sa1 = Math.sin(a1);
+          const cam = Math.cos(am), sam = Math.sin(am);
+
+          const nrmX = f0.b[0] * cam + f0.n[0] * sam;
+          const nrmY = f0.b[1] * cam + f0.n[1] * sam;
+          const nrmZ = f0.b[2] * cam + f0.n[2] * sam;
+          const mx = (f0.c[0] + f1.c[0]) * 0.5 + nrmX * (f0.r + f1.r) * 0.5;
+          const my = (f0.c[1] + f1.c[1]) * 0.5 + nrmY * (f0.r + f1.r) * 0.5;
+          const mz = (f0.c[2] + f1.c[2]) * 0.5 + nrmZ * (f0.r + f1.r) * 0.5;
+          if (nrmX * -mx + nrmY * -my + nrmZ * -mz < -0.05) continue;
+
+          const mk = (f: typeof f0, ca: number, sa: number) =>
+            projWL(
+              f.c[0] + (f.b[0] * ca + f.n[0] * sa) * f.r,
+              f.c[1] + (f.b[1] * ca + f.n[1] * sa) * f.r,
+              f.c[2] + (f.b[2] * ca + f.n[2] * sa) * f.r
+            );
+          const lum = Math.max(0, Math.min(1, (nrmX * ldx + nrmY * ldy + nrmZ * ldz) * 0.48 + 0.46 + kGlow));
+          faces.push({
+            pts: [mk(f0, ca0, sa0), mk(f1, ca0, sa0), mk(f1, ca1, sa1), mk(f0, ca1, sa1)],
+            depth: mx * mx + my * my + mz * mz,
+            lum,
+            isTip: tm >= tipMaskStartT,
+          });
+        }
+      }
+
+      faces.sort((u, v) => v.depth - u.depth);
+      const maxI = ramp.length - 1;
+      for (const f of faces) {
+        activeMask = f.isTip ? (tipMaskOut ?? null) : (baseMaskOut ?? null);
+        const scaled = f.lum * maxI;
+        const i0 = Math.min(maxI, Math.floor(scaled));
+        const i1 = Math.min(maxI, i0 + 1);
+        const frac = scaled - i0;
+        fillPoly(f.pts, ramp[i0], frac > 0.34 && frac < 0.70 ? ramp[i1] : undefined);
+      }
+
+      // Rounded thumb tip pad
+      activeMask = tipMaskOut ?? null;
+      const tipPts: [number, number][] = [];
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        tipPts.push(projWL(p2[0] + Math.cos(a) * r2 * 0.85, p2[1] + Math.sin(a) * r2 * 0.88, p2[2] - r2 * 0.25));
+      }
+      fillPoly(tipPts, ramp[3], ramp[2]);
+
+      // Defined thumb IP knuckle highlight + subtle dark bend crease
+      const kPos = samplePos(knuckleT);
+      const kA = projWL(kPos[0] - 0.005, kPos[1] + 0.009, kPos[2] - 0.014);
+      const kB = projWL(kPos[0] + 0.006, kPos[1] + 0.005, kPos[2] - 0.014);
+      drawLinePx(kA[0], kA[1], kB[0], kB[1], '#736c82');
+      const crA = projWL(kPos[0] + 0.004, kPos[1] + 0.002, kPos[2] - 0.015);
+      const crB = projWL(kPos[0] + 0.009, kPos[1] - 0.008, kPos[2] - 0.015);
+      drawLinePx(crA[0], crA[1], crB[0], crB[1], '#100e14');
+      activeMask = null;
+    };
+
+    // 7A. BEEFY MATTE-CHARCOAL FOREARM & COMPACT ARMORED BRONZE CUFF (clearly visible in lower-right)
+    const forearmCuffMask = new Uint8Array(WL_W * WL_H);
+    activeMask = forearmCuffMask;
+
+    // Thick suit forearm sweeping boldly into frame from bottom-right
+    drawArmTube(
+      { cx: 0.585, cy: -0.402, rx: 0.098, ry: 0.088, z: 0.50 },
+      { cx: 0.628, cy: -0.456, rx: 0.078, ry: 0.068, z: 0.75 },
+      HAND_RAMP,
+      16
+    );
+    // Compact bronze-olive armored cuff ring (z=0.75..0.84) with stepped overhang over the pinched wrist
+    drawArmTube(
+      { cx: 0.628, cy: -0.456, rx: 0.079, ry: 0.070, z: 0.748 },
+      { cx: 0.638, cy: -0.478, rx: 0.065, ry: 0.058, z: 0.842 },
+      CUFF_RAMP,
+      14
+    );
+    // Dark seam between charcoal forearm and bronze cuff + two cuff rib lines
+    for (const f of [0.04, 0.42, 0.76]) {
+      const cz = 0.75 + f * 0.09;
+      const cxC = 0.628 + f * 0.010;
+      const cyC = -0.456 - f * 0.022;
+      const a = projWL(cxC - 0.044, cyC + 0.024, cz - 0.018);
+      const b = projWL(cxC + 0.040, cyC - 0.030, cz - 0.018);
+      drawLinePx(a[0], a[1], b[0], b[1], f < 0.1 ? '#0e0d12' : '#211b13');
+    }
+    outlineMask(forearmCuffMask, '#0d1117');
+
+    // 7B. DISTINCT PINCHED WRIST JOINT + FLARED GLOVED HAND / PALM MASS (breaks the continuous tube!)
+    const wristHandMask = new Uint8Array(WL_W * WL_H);
+    activeMask = wristHandMask;
+
+    // Narrowed wrist emerging from inside the bronze cuff
+    drawArmTube(
+      { cx: 0.638, cy: -0.479, rx: 0.048, ry: 0.043, z: 0.840 },
+      { cx: 0.633, cy: -0.486, rx: 0.041, ry: 0.037, z: 0.902 },
+      HAND_RAMP,
+      12
+    );
+    // Dark articulated wrist-cinch strap right at the narrowest point of the wrist
+    drawArmTube(
+      { cx: 0.636, cy: -0.482, rx: 0.047, ry: 0.042, z: 0.858 },
+      { cx: 0.634, cy: -0.485, rx: 0.044, ry: 0.039, z: 0.884 },
+      ['#0b0b0f', '#141319', '#1e1c25'],
+      12
+    );
+    // Two-stage gloved hand / metacarpal palm raised cleanly to pinky level (no sagging below grip)
+    drawArmTube(
+      { cx: 0.633, cy: -0.482, rx: 0.044, ry: 0.042, z: 0.898 },
+      { cx: 0.619, cy: -0.478, rx: 0.062, ry: 0.063, z: 0.946 },
+      HAND_RAMP,
+      14
+    );
+    drawArmTube(
+      { cx: 0.619, cy: -0.478, rx: 0.062, ry: 0.063, z: 0.945 },
+      { cx: LX + 0.046, cy: -0.476, rx: 0.048, ry: 0.059, z: 1.004 },
+      HAND_RAMP,
+      14
+    );
+    // Crisp dark wrist-flexion crease separating the pinched wrist from the hand
+    const wfA = projWL(0.618, -0.448, 0.896);
+    const wfB = projWL(0.644, -0.510, 0.896);
+    drawLinePx(wfA[0], wfA[1], wfB[0], wfB[1], '#0e0d12');
+    // Armored dorsal metacarpal highlight along the upper back of the glove
+    const dpA = projWL(0.606, -0.436, 0.958);
+    const dpB = projWL(0.624, -0.452, 0.922);
+    drawLinePx(dpA[0], dpA[1], dpB[0], dpB[1], '#665f75');
+
+    outlineMaskExcluding(wristHandMask, forearmCuffMask, '#0d1117');
+
+    // 7B-2. Re-layer lower steel handle & pommel IN FRONT of the palm/heel (and behind the wrapped fingers)
+    const lowerHandleMask = new Uint8Array(WL_W * WL_H);
+    activeMask = lowerHandleMask;
+    drawVertCyl(LX, LZ, -0.604, -0.580, 0.034, 0.037, HANDLE_STEEL, 16);
+    drawVertCyl(LX, LZ, -0.582, -0.445, 0.026, 0.028, HANDLE_STEEL, 16);
+    drawVertCyl(LX, LZ, -0.583, -0.576, 0.031, 0.031, DARK_STEEL, 16);
+    outlineMask(lowerHandleMask, '#0d1117');
+
+    // 7C. FOUR THICKER WRAPPED FINGERS — raised start (+0.013) & gentler slope (+0.006) so they tilt slightly
+    //     downward in perspective while aligning cleanly with the right side of the thicker hand
+    const fingerSpecs = [
+      { yStart: -0.522, ySlope: 0.006, rWrap: 0.0312, rRad: 0.0132, rY: 0.0130, aStart: camAng - 1.64, aEnd: camAng + 0.45 }, // pinky
+      { yStart: -0.493, ySlope: 0.006, rWrap: 0.0326, rRad: 0.0138, rY: 0.0138, aStart: camAng - 1.70, aEnd: camAng + 0.47 }, // ring
+      { yStart: -0.464, ySlope: 0.006, rWrap: 0.0334, rRad: 0.0144, rY: 0.0144, aStart: camAng - 1.74, aEnd: camAng + 0.48 }, // middle
+      { yStart: -0.435, ySlope: 0.006, rWrap: 0.0326, rRad: 0.0140, rY: 0.0138, aStart: camAng - 1.70, aEnd: camAng + 0.46 }, // index
+    ];
+    for (const fs of fingerSpecs) {
+      const fMask = new Uint8Array(WL_W * WL_H);
+      activeMask = fMask;
+      drawWrappedFinger(fs.yStart, fs.ySlope, fs.rWrap, fs.rRad, fs.rY, fs.aStart, fs.aEnd);
+      outlineMask(fMask, '#0d1117');
+    }
+
+    // 7D. FULL-LENGTH ARTICULATED GLOVED THUMB — originates high on the upper radial side of the thicker hand
+    //     and crosses horizontally across the index/middle junction without slicing down into the lower palm
+    const thumbTipMask = new Uint8Array(WL_W * WL_H);
+    const thumbBaseMask = new Uint8Array(WL_W * WL_H);
+    drawCurveTube(
+      [0.624, -0.448, 0.938],
+      [0.588, -0.422, 0.966],
+      [LX - 0.036, -0.432, LZ - 0.052],
+      0.022,
+      0.0132,
+      12,
+      HAND_RAMP,
+      thumbTipMask,
+      0.30,
+      0.50,
+      thumbBaseMask
+    );
+    outlineMaskExcluding(thumbTipMask, thumbBaseMask, '#0d1117');
+    // Subtle upper thumb-web crease seated high on the hand
+    const webA = projWL(0.606, -0.444, 0.954);
+    const webB = projWL(0.618, -0.462, 0.942);
+    drawLinePx(webA[0], webA[1], webB[0], webB[1], '#0e0d12');
+    activeMask = null;
+
+    // 8. CRISP 1PX #0d1117 OUTER SILHOUETTE PASS
+    const alphaCopy = new Uint8Array(WL_W * WL_H);
+    for (let i = 0; i < WL_W * WL_H; i++) alphaCopy[i] = buf[(i << 2) + 3];
+    const outRgb = hexRgb('#0d1117');
+    for (let y = 1; y < WL_H - 1; y++) {
+      for (let x = 1; x < WL_W - 1; x++) {
+        const idx = y * WL_W + x;
+        if (alphaCopy[idx] !== 0) continue;
+        if (
+          alphaCopy[idx - 1] ||
+          alphaCopy[idx + 1] ||
+          alphaCopy[idx - WL_W] ||
+          alphaCopy[idx + WL_W]
+        ) {
+          setPx(x, y, outRgb);
         }
       }
     }
 
-    // Steel top bail hook & carry ring (y=3..11)
-    fill(29, 3, 12, 2, 92, 104, 118);
-    fill(27, 5, 2, 7, 68, 78, 92);
-    fill(41, 5, 2, 7, 54, 62, 74);
-
-    // Cast aluminum ribbed top reflector cap (x=21..48, y=11..18)
-    fill(21, 11, 28, 7, 26, 31, 38);
-    fill(22, 11, 26, 2, 114, 126, 140);
-    fill(22, 13, 26, 4, 52, 60, 72);
-    fill(20, 17, 30, 2, 20, 24, 30);
-
-    // Frosted industrial glass bulb core (x=25..44, y=19..44)
-    fill(25, 19, 20, 25, 128, 164, 198);
-    fill(27, 20, 16, 23, 182, 212, 238);
-    fill(30, 22, 10, 18, 228, 244, 255);
-    fill(32, 25, 6, 11, 248, 252, 255);
-    // Dithered lateral shading inside bulb glass
-    for (let y = 19; y < 44; y++) {
-      if (y & 1) {
-        px(25, y, 82, 108, 136);
-        px(44, y, 76, 100, 126);
-      }
-    }
-
-    // Heavy iron wire guard cage around glass (crisp 2px dark iron bars)
-    fill(22, 19, 2, 25, 18, 22, 28);
-    fill(46, 19, 2, 25, 18, 22, 28);
-    fill(29, 19, 2, 25, 22, 27, 34);
-    fill(39, 19, 2, 25, 22, 27, 34);
-    fill(22, 27, 26, 2, 20, 24, 30);
-    fill(22, 36, 26, 2, 20, 24, 30);
-
-    // Lower die-cast housing collar + blinking red power LED (x=21..48, y=44..54)
-    fill(21, 44, 28, 10, 24, 29, 36);
-    fill(22, 44, 26, 2, 104, 116, 130);
-    fill(22, 46, 26, 7, 46, 54, 64);
-    fill(42, 48, 3, 3, ledOn ? 236 : 86, ledOn ? 46 : 20, ledOn ? 48 : 22);
-    if (ledOn) px(43, 49, 255, 196, 188);
-
-    // Lower rubberized lamp handle grip protruding beneath fist (x=28..41, y=54..80)
-    fill(28, 54, 14, 26, 18, 22, 28);
-    fill(30, 54, 10, 25, 34, 40, 48);
-    fill(31, 76, 8, 4, 24, 28, 34);
-
-    // Heavy Industrial Sleeve & Cuff entering bottom-right edge (x=48..87, y=70..95)
-    for (let y = 70; y < 96; y++) {
-      const startX = Math.max(46, Math.round(52 - (y - 70) * 0.25));
-      for (let x = startX; x < 88; x++) {
-        const edge = x <= startX + 2 || y <= 71;
-        const seam = ((x + y) % 9 === 0) ? -8 : 0;
-        const v = edge ? 58 : 34 + seam;
-        px(x, y, v * 0.92, v * 0.96, v * 1.04);
-      }
-    }
-    // Stitched canvas cuff band (x=42..64, y=68..86)
-    fill(42, 68, 22, 18, 26, 30, 36);
-    fill(43, 69, 20, 2, 68, 76, 86);
-    for (let x = 45; x <= 60; x += 4) px(x, 73, 86, 94, 104);
-
-    // Gloved Dark Leather Utility Hand gripping handle (x=25..56, y=52..76)
-    // Back of hand / wrist bridge
-    fill(40, 57, 16, 18, 24, 27, 32);
-    fill(41, 58, 13, 14, 42, 46, 52);
-    fill(42, 58, 11, 2, 66, 72, 80); // Top rim catchlight from bulb
-    // Thumb curling around top of switch collar (x=36..49, y=50..58)
-    fill(35, 51, 14, 7, 22, 25, 30);
-    fill(36, 52, 11, 5, 48, 54, 62);
-    fill(36, 52, 9, 1, 82, 92, 104);
-    // 4 Wrapped Gloved Fingers wrapping front left of grip (x=25..39, y=55..74)
-    for (let f = 0; f < 4; f++) {
-      const fy = 55 + f * 5;
-      fill(25, fy, 15, 4, 20, 23, 28);
-      fill(26, fy + 1, 12, 2, 50, 56, 64);
-      fill(26, fy, 8, 1, 84, 94, 106); // Knuckle highlight from lamp above
-      // Glove seam highlight & finger knuckle crease
-      px(36, fy + 1, 24, 27, 32);
-      px(36, fy + 2, 24, 27, 32);
-    }
-
-    cctx.putImageData(img, 0, 0);
+    g.putImageData(img, 0, 0);
     return c;
   };
 
@@ -3421,54 +4098,872 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
     bulkheadB,
     workLampOn: buildLamp(true),
     workLampDim: buildLamp(false),
+    workLampMeta,
     ...(() => {
+      // True 1-point perspective pixel-art Arc-Lance (264x160 -> 792x480 at 3x scale)
+      // Cylindrical & chamfered rifle silhouette (HL1/MP40 posture: left support arm only, sleek stock off bottom-right)
+      const AL_W = 264;
+      const AL_H = 160;
+      const AL_VPX = 24;
+      const AL_VPY = 8;
+      const AL_FOCAL = 228;
+      const projAL = (x: number, y: number, z: number): [number, number] => [
+        AL_VPX + (x / z) * AL_FOCAL,
+        AL_VPY - (y / z) * AL_FOCAL,
+      ];
+
+      // Bilinear helper for points lying flush on the slanted left face of the underside magazine
+      const cartPt = (s: number, t: number): [number, number] => {
+        const y = (-0.316 * (1 - s) + -0.310 * s) * (1 - t) + (-0.242 * (1 - s) + -0.236 * s) * t;
+        const z = (0.805 * (1 - s) + 0.885 * s) * (1 - t) + (0.795 * (1 - s) + 0.875 * s) * t;
+        return projAL(0.1815, y, z);
+      };
+
+      // Helper for tapered perspective quads along the flank power conduit between steel clamps
+      const makeConduitQuad = (z0: number, z1: number, rScale: number): [number, number][] => {
+        const sample = (z: number) => {
+          const f = (z - 0.60) / (1.07 - 0.60);
+          return {
+            cx: 0.152 + f * 0.002,
+            cy: -0.168 + f * 0.002,
+            r: (0.009 - f * 0.001) * rScale,
+          };
+        };
+        const a = sample(z0);
+        const b = sample(z1);
+        const k = 0.68;
+        return [
+          projAL(a.cx - a.r * k, a.cy - a.r * k, z0),
+          projAL(b.cx - b.r * k, b.cy - b.r * k, z1),
+          projAL(b.cx + b.r * k, b.cy + b.r * k, z1),
+          projAL(a.cx + a.r * k, a.cy + a.r * k, z0),
+        ];
+      };
+
+      // 4 top bridge LED cells seated cleanly forward of the U-shaped rear iron sights (z=0.668..0.974)
+      const ledSpans: [number, number][] = [
+        [0.910, 0.974],
+        [0.830, 0.894],
+        [0.750, 0.814],
+        [0.668, 0.732],
+      ];
+      const topQuad = (x0: number, x1: number, z0: number, z1: number, y = -0.0725): [number, number][] => [
+        projAL(x0, y, z0),
+        projAL(x0, y, z1),
+        projAL(x1, y, z1),
+        projAL(x1, y, z0),
+      ];
+
+      const arcLanceMeta = {
+        muzzle: projAL(0.22, -0.152, 1.86) as [number, number],
+        prongL: projAL(0.168, -0.152, 1.84) as [number, number],
+        prongR: projAL(0.272, -0.152, 1.84) as [number, number],
+        ledQuads: ledSpans.map(([z0, z1]) => {
+          const zMid = (z0 + z1) * 0.5;
+          return {
+            bezel: topQuad(0.199, 0.241, z0 - 0.007, z1 + 0.007, -0.0732),
+            full: topQuad(0.203, 0.237, z0, z1, -0.0725),
+            half: topQuad(0.203, 0.237, zMid, z1, -0.0725),
+            coreFull: topQuad(0.209, 0.231, z0 + 0.010, z1 - 0.010, -0.0722),
+            coreHalf: topQuad(0.209, 0.231, zMid + 0.005, z1 - 0.008, -0.0722),
+            center: projAL(0.22, -0.0725, zMid) as [number, number],
+          };
+        }),
+        cartridgeQuads: [0, 1, 2, 3].map((ci) => {
+          const t0 = 0.08 + ci * 0.215;
+          const t1 = t0 + 0.165;
+          const tMid = t0 + (t1 - t0) * 0.52;
+          return {
+            full: [cartPt(0.14, t0), cartPt(0.86, t0), cartPt(0.86, t1), cartPt(0.14, t1)],
+            half: [cartPt(0.14, t0), cartPt(0.86, t0), cartPt(0.86, tMid), cartPt(0.14, tMid)],
+            coreFull: [cartPt(0.26, t0 + 0.03), cartPt(0.74, t0 + 0.03), cartPt(0.74, t1 - 0.03), cartPt(0.26, t1 - 0.03)],
+            coreHalf: [cartPt(0.26, t0 + 0.025), cartPt(0.74, t0 + 0.025), cartPt(0.74, tMid - 0.02), cartPt(0.26, tMid - 0.02)],
+          };
+        }),
+        conduitQuads: (
+          [
+            [0.605, 0.706],
+            [0.739, 0.896],
+            [0.929, 1.058],
+          ] as [number, number][]
+        ).map(([z0, z1]) => ({
+          outer: makeConduitQuad(z0, z1, 0.78),
+          core: makeConduitQuad(z0, z1, 0.36),
+        })),
+        ventQuads: [0, 1, 2, 3].map((vi) => {
+          const vz0 = 0.63 + vi * 0.082;
+          const vz1 = vz0 + 0.044;
+          return [
+            projAL(0.162, -0.144, vz0),
+            projAL(0.162, -0.144, vz1),
+            projAL(0.174, -0.124, vz1),
+            projAL(0.174, -0.124, vz0),
+          ];
+        }),
+        vents: [0, 1, 2, 3].map((vi) =>
+          projAL(0.168, -0.134, 0.652 + vi * 0.082) as [number, number]
+        ),
+      };
+
       const buildArcLance = (firing: boolean): HTMLCanvasElement => {
         const c = document.createElement('canvas');
-        c.width = 88;
-        c.height = 96;
+        c.width = AL_W;
+        c.height = AL_H;
         const g = c.getContext('2d')!;
         g.imageSmoothingEnabled = false;
-        g.fillStyle = '#1b2028';
-        g.fillRect(46, 62, 26, 34);
-        g.fillStyle = '#29323d';
-        g.fillRect(48, 64, 18, 30);
-        g.fillStyle = '#14181f';
-        g.fillRect(42, 54, 24, 14);
-        g.fillStyle = '#333d4a';
-        g.fillRect(28, 34, 34, 28);
-        g.fillStyle = '#4b5869';
-        g.fillRect(30, 36, 28, 8);
-        g.fillStyle = '#1e252e';
-        g.fillRect(32, 46, 24, 12);
-        g.fillStyle = '#8c4b27';
-        g.fillRect(14, 20, 22, 16);
-        g.fillStyle = '#c9763d';
-        g.fillRect(16, 22, 4, 12);
-        g.fillRect(23, 22, 4, 12);
-        g.fillRect(30, 22, 4, 12);
-        g.fillStyle = '#64748b';
-        g.fillRect(6, 14, 12, 5);
-        g.fillRect(6, 27, 12, 5);
-        g.fillStyle = '#cbd5e1';
-        g.fillRect(4, 15, 6, 2);
-        g.fillRect(4, 28, 6, 2);
-        g.fillStyle = firing ? '#fef08a' : '#38bdf8';
-        g.fillRect(35, 39, 4, 3);
-        g.fillRect(41, 39, 4, 3);
-        g.fillRect(47, 39, 4, 3);
-        if (firing) {
-          g.fillStyle = 'rgba(56, 189, 248, 0.55)';
-          g.fillRect(0, 6, 24, 32);
-          g.fillStyle = '#e0f2fe';
-          g.fillRect(2, 16, 14, 12);
-          g.fillStyle = '#ffffff';
-          g.fillRect(4, 19, 8, 6);
-        } else {
-          g.fillStyle = '#38bdf8';
-          g.fillRect(8, 21, 4, 4);
-          g.fillStyle = '#e0f2fe';
-          g.fillRect(9, 22, 2, 2);
+        const img = g.createImageData(AL_W, AL_H);
+        const buf = img.data;
+
+        const hexRgb = (hex: string): [number, number, number] => {
+          const v = parseInt(hex.slice(1), 16);
+          return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
+        };
+
+        const setPx = (x: number, y: number, rgb: [number, number, number]) => {
+          const ix = x | 0;
+          const iy = y | 0;
+          if (ix < 0 || ix >= AL_W || iy < 0 || iy >= AL_H) return;
+          const o = (iy * AL_W + ix) << 2;
+          buf[o] = rgb[0];
+          buf[o + 1] = rgb[1];
+          buf[o + 2] = rgb[2];
+          buf[o + 3] = 255;
+        };
+
+        const fillRectPx = (x: number, y: number, w: number, h: number, hex: string) => {
+          const rgb = hexRgb(hex);
+          const x0 = Math.max(0, Math.round(x));
+          const y0 = Math.max(0, Math.round(y));
+          const x1 = Math.min(AL_W, Math.round(x + w));
+          const y1 = Math.min(AL_H, Math.round(y + h));
+          for (let yy = y0; yy < y1; yy++) {
+            for (let xx = x0; xx < x1; xx++) setPx(xx, yy, rgb);
+          }
+        };
+
+        const drawLinePx = (x0: number, y0: number, x1: number, y1: number, hex: string) => {
+          const rgb = hexRgb(hex);
+          let ix0 = Math.round(x0);
+          let iy0 = Math.round(y0);
+          const ix1 = Math.round(x1);
+          const iy1 = Math.round(y1);
+          const dx = Math.abs(ix1 - ix0);
+          const dy = Math.abs(iy1 - iy0);
+          const sx = ix0 < ix1 ? 1 : -1;
+          const sy = iy0 < iy1 ? 1 : -1;
+          let err = dx - dy;
+          for (let guard = 0; guard < 600; guard++) {
+            setPx(ix0, iy0, rgb);
+            if (ix0 === ix1 && iy0 === iy1) break;
+            const e2 = err * 2;
+            if (e2 > -dy) {
+              err -= dy;
+              ix0 += sx;
+            }
+            if (e2 < dx) {
+              err += dx;
+              iy0 += sy;
+            }
+          }
+        };
+
+        const fillPoly = (
+          pts: [number, number][],
+          hex: string,
+          ditherHex?: string,
+          outlineHex?: string
+        ) => {
+          if (pts.length < 3) return;
+          const rgb = hexRgb(hex);
+          const dRgb = ditherHex ? hexRgb(ditherHex) : null;
+          let minY = AL_H;
+          let maxY = 0;
+          for (const [, py] of pts) {
+            if (py < minY) minY = py;
+            if (py > maxY) maxY = py;
+          }
+          const yStart = Math.max(0, Math.floor(minY));
+          const yEnd = Math.min(AL_H - 1, Math.ceil(maxY));
+          const xs: number[] = [];
+          for (let y = yStart; y <= yEnd; y++) {
+            xs.length = 0;
+            const sy = y + 0.5;
+            for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+              const [x1, y1] = pts[i];
+              const [x2, y2] = pts[j];
+              if ((y1 <= sy && y2 > sy) || (y2 <= sy && y1 > sy)) {
+                xs.push(x1 + ((sy - y1) * (x2 - x1)) / (y2 - y1));
+              }
+            }
+            xs.sort((a, b) => a - b);
+            for (let k = 0; k + 1 < xs.length; k += 2) {
+              const xStart = Math.max(0, Math.ceil(xs[k] - 0.5));
+              const xEnd = Math.min(AL_W - 1, Math.floor(xs[k + 1] - 0.5));
+              for (let x = xStart; x <= xEnd; x++) {
+                const useD = dRgb && ((x & 1) ^ (y & 1)) === 0;
+                setPx(x, y, useD ? dRgb! : rgb);
+              }
+            }
+          }
+          if (outlineHex) {
+            for (let i = 0; i < pts.length; i++) {
+              const a = pts[i];
+              const b = pts[(i + 1) % pts.length];
+              drawLinePx(a[0], a[1], b[0], b[1], outlineHex);
+            }
+          }
+        };
+
+        // Smooth cylindrical/elliptical 3D tube with soft directional shading (eliminates boxy edges)
+        const drawTube3D = (
+          a: { cx: number; cy: number; rx: number; ry: number; z: number },
+          b: { cx: number; cy: number; rx: number; ry: number; z: number },
+          ramp: string[],
+          segs = 12,
+          capNear?: string
+        ) => {
+          const lx = -0.32;
+          const ly = 0.88;
+          const lz = -0.35;
+          const faces: { pts: [number, number][]; depth: number; lum: number }[] = [];
+          for (let i = 0; i < segs; i++) {
+            const t0 = (i / segs) * Math.PI * 2;
+            const t1 = ((i + 1) / segs) * Math.PI * 2;
+            const tm = (t0 + t1) * 0.5;
+            const nx = Math.cos(tm);
+            const ny = Math.sin(tm);
+            // Backface cull approximate against camera at origin
+            const mx = (a.cx + b.cx) * 0.5 + nx * (a.rx + b.rx) * 0.5;
+            const my = (a.cy + b.cy) * 0.5 + ny * (a.ry + b.ry) * 0.5;
+            const mz = (a.z + b.z) * 0.5;
+            if (nx * -mx + ny * -my < -0.05) continue;
+
+            const p0 = projAL(a.cx + Math.cos(t0) * a.rx, a.cy + Math.sin(t0) * a.ry, a.z);
+            const p1 = projAL(a.cx + Math.cos(t1) * a.rx, a.cy + Math.sin(t1) * a.ry, a.z);
+            const p2 = projAL(b.cx + Math.cos(t1) * b.rx, b.cy + Math.sin(t1) * b.ry, b.z);
+            const p3 = projAL(b.cx + Math.cos(t0) * b.rx, b.cy + Math.sin(t0) * b.ry, b.z);
+            const lum = Math.max(0, Math.min(1, (nx * lx + ny * ly - 0.1 * lz) * 0.5 + 0.52));
+            faces.push({ pts: [p0, p1, p2, p3], depth: mx * mx + my * my + mz * mz, lum });
+          }
+          faces.sort((u, v) => v.depth - u.depth);
+          const maxI = ramp.length - 1;
+          for (const f of faces) {
+            const scaled = f.lum * maxI;
+            const i0 = Math.min(maxI, Math.floor(scaled));
+            const i1 = Math.min(maxI, i0 + 1);
+            const frac = scaled - i0;
+            fillPoly(f.pts, ramp[i0], frac > 0.32 && frac < 0.72 ? ramp[i1] : undefined);
+          }
+          if (capNear) {
+            const capPts: [number, number][] = [];
+            for (let i = 0; i < segs; i++) {
+              const t0 = (i / segs) * Math.PI * 2;
+              capPts.push(projAL(a.cx + Math.cos(t0) * a.rx, a.cy + Math.sin(t0) * a.ry, a.z));
+            }
+            fillPoly(capPts, capNear);
+          }
+        };
+
+        // Soft-edged 3D beveled box (internal edges stay clean metallic tones, never heavy cartoon borders)
+        const drawBox3D = (
+          x0: number,
+          x1: number,
+          y0: number,
+          y1: number,
+          zNear: number,
+          zFar: number,
+          cols: { top: string; left: string; rear?: string; right?: string; edge?: string; topDither?: string }
+        ) => {
+          const e = cols.edge;
+          const nBL = projAL(x0, y0, zNear);
+          const nBR = projAL(x1, y0, zNear);
+          const nTL = projAL(x0, y1, zNear);
+          const nTR = projAL(x1, y1, zNear);
+          const fBL = projAL(x0, y0, zFar);
+          const fBR = projAL(x1, y0, zFar);
+          const fTL = projAL(x0, y1, zFar);
+          const fTR = projAL(x1, y1, zFar);
+
+          if (cols.right) fillPoly([nBR, fBR, fTR, nTR], cols.right, undefined, e);
+          fillPoly([nBL, fBL, fTL, nTL], cols.left, undefined, e);
+          fillPoly([nTL, fTL, fTR, nTR], cols.top, cols.topDither, e);
+          if (cols.rear) fillPoly([nBL, nBR, nTR, nTL], cols.rear, undefined, e);
+        };
+
+        const drawSeam3D = (
+          x0: number,
+          y0: number,
+          z0: number,
+          x1: number,
+          y1: number,
+          z1: number,
+          dark = '#141c26',
+          hi?: string
+        ) => {
+          const a = projAL(x0, y0, z0);
+          const b = projAL(x1, y1, z1);
+          drawLinePx(a[0], a[1], b[0], b[1], dark);
+          if (hi) drawLinePx(a[0], a[1] + 1, b[0], b[1] + 1, hi);
+        };
+
+        const drawRivet3D = (x: number, y: number, z: number) => {
+          const [rx, ry] = projAL(x, y, z);
+          const ix = Math.round(rx);
+          const iy = Math.round(ry);
+          setPx(ix, iy, hexRgb('#94a3b8'));
+          setPx(ix + 1, iy, hexRgb('#64748b'));
+          setPx(ix, iy + 1, hexRgb('#1e293b'));
+        };
+
+        const STEEL_RAMP = ['#141a22', '#202936', '#313e4f', '#46566a', '#64768c', '#8fa2b8'];
+        const DARK_STEEL = ['#10151c', '#1a222d', '#283342', '#394759', '#526378'];
+        const COPPER_RAMP = firing
+          ? ['#6b2908', '#9a3c0c', '#c75916', '#ea8424', '#fbbf24', '#fef08a']
+          : ['#471d0b', '#6d2f12', '#94431a', '#bc5f29', '#dc8243', '#f2b179'];
+        const GLOVE_RAMP = ['#101013', '#19181c', '#252429', '#343239', '#46434c'];
+        const CUFF_RAMP = ['#24201a', '#3d3428', '#5c4b36', '#7d6444', '#a18258'];
+
+        // Tapered 3D prism helper for angled underside magazine & mechanical housings
+        const drawPrism3D = (
+          a: { x0: number; x1: number; y0: number; y1: number; z: number },
+          b: { x0: number; x1: number; y0: number; y1: number; z: number },
+          cols: { top: string; left: string; rear?: string; right?: string; edge?: string; leftDither?: string }
+        ) => {
+          const e = cols.edge;
+          const aBL = projAL(a.x0, a.y0, a.z);
+          const aBR = projAL(a.x1, a.y0, a.z);
+          const aTL = projAL(a.x0, a.y1, a.z);
+          const aTR = projAL(a.x1, a.y1, a.z);
+          const bBL = projAL(b.x0, b.y0, b.z);
+          const bBR = projAL(b.x1, b.y0, b.z);
+          const bTL = projAL(b.x0, b.y1, b.z);
+          const bTR = projAL(b.x1, b.y1, b.z);
+          if (cols.right) fillPoly([aBR, bBR, bTR, aTR], cols.right, undefined, e);
+          fillPoly([aBL, bBL, bTL, aTL], cols.left, cols.leftDither, e);
+          fillPoly([aTL, bTL, bTR, aTR], cols.top, undefined, e);
+          if (cols.rear) fillPoly([aBL, aBR, aTR, aTL], cols.rear, undefined, e);
+        };
+
+        // ====================================================================
+        // 1. FORWARD STREAMLINED RAIL PRONGS (OPEN FORK GAP z=1.60..1.88)
+        // ====================================================================
+        // Far (right) tapered tungsten rail prong extending cleanly past the bore
+        drawTube3D(
+          { cx: 0.274, cy: -0.152, rx: 0.015, ry: 0.017, z: 1.38 },
+          { cx: 0.274, cy: -0.152, rx: 0.011, ry: 0.012, z: 1.88 },
+          STEEL_RAMP,
+          8
+        );
+        // Inner cyan electrode rail facing the open fork gap on the right prong
+        fillPoly(
+          [
+            projAL(0.260, -0.158, 1.44),
+            projAL(0.260, -0.158, 1.86),
+            projAL(0.260, -0.145, 1.86),
+            projAL(0.260, -0.145, 1.44),
+          ],
+          firing ? '#ffffff' : '#38bdf8'
+        );
+
+        // Cylindrical inner plasma bore stops at z=1.60, leaving a true open fork gap ahead of it
+        drawTube3D(
+          { cx: 0.22, cy: -0.156, rx: 0.026, ry: 0.024, z: 1.38 },
+          { cx: 0.22, cy: -0.156, rx: 0.021, ry: 0.019, z: 1.60 },
+          firing ? ['#0369a1', '#0ea5e9', '#38bdf8', '#bae6fd', '#ffffff'] : DARK_STEEL,
+          10
+        );
+        fillPoly(
+          [
+            projAL(0.205, -0.140, 1.38),
+            projAL(0.205, -0.140, 1.60),
+            projAL(0.235, -0.140, 1.60),
+            projAL(0.235, -0.140, 1.38),
+          ],
+          firing ? '#ffffff' : '#0284c7',
+          firing ? '#bae6fd' : '#38bdf8'
+        );
+
+        // Near (left) tapered tungsten rail prong (naturally occludes behind-sprite spark & flash)
+        drawTube3D(
+          { cx: 0.166, cy: -0.152, rx: 0.015, ry: 0.017, z: 1.38 },
+          { cx: 0.166, cy: -0.152, rx: 0.011, ry: 0.012, z: 1.88 },
+          STEEL_RAMP,
+          8
+        );
+
+        // Tall tapered front sight post seated behind the fork gap on the forward collar (z=1.42..1.49)
+        fillPoly(
+          [
+            projAL(0.212, -0.128, 1.42),
+            projAL(0.228, -0.128, 1.42),
+            projAL(0.224, -0.088, 1.45),
+            projAL(0.216, -0.088, 1.45),
+          ],
+          '#55667a',
+          '#3d4c5e',
+          '#111822'
+        );
+        fillPoly(
+          [
+            projAL(0.212, -0.128, 1.42),
+            projAL(0.216, -0.088, 1.45),
+            projAL(0.216, -0.088, 1.50),
+            projAL(0.212, -0.128, 1.50),
+          ],
+          '#273342'
+        );
+
+        // ====================================================================
+        // 2. CYLINDRICAL RIBBED HANDGUARD & THREE ROUND COPPER INDUCTION COILS
+        // ====================================================================
+        // Lower cylindrical ribbed handguard shroud (where left hand cradles underneath)
+        drawTube3D(
+          { cx: 0.22, cy: -0.184, rx: 0.056, ry: 0.044, z: 0.98 },
+          { cx: 0.22, cy: -0.174, rx: 0.046, ry: 0.036, z: 1.46 },
+          DARK_STEEL,
+          12
+        );
+        // Upper cylindrical barrel jacket underneath the copper coils
+        drawTube3D(
+          { cx: 0.22, cy: -0.154, rx: 0.052, ry: 0.044, z: 0.98 },
+          { cx: 0.22, cy: -0.154, rx: 0.044, ry: 0.038, z: 1.44 },
+          STEEL_RAMP,
+          12
+        );
+
+        // Three genuine ROUND bulging copper induction coils (far to near)
+        const coilRings: [number, number][] = [
+          [1.32, 1.40],
+          [1.19, 1.27],
+          [1.06, 1.14],
+        ];
+        for (const [zn, zf] of coilRings) {
+          // Dark machined cooling collar
+          drawTube3D(
+            { cx: 0.22, cy: -0.154, rx: 0.056, ry: 0.047, z: zn - 0.015 },
+            { cx: 0.22, cy: -0.154, rx: 0.056, ry: 0.047, z: zf + 0.015 },
+            DARK_STEEL,
+            12
+          );
+          // Wound cylindrical copper induction ring
+          drawTube3D(
+            { cx: 0.22, cy: -0.154, rx: 0.068, ry: 0.056, z: zn },
+            { cx: 0.22, cy: -0.154, rx: 0.066, ry: 0.055, z: zf },
+            COPPER_RAMP,
+            14
+          );
+          // Slim top steel tension strap across the crown of each copper ring
+          drawBox3D(0.206, 0.234, -0.100, -0.094, zn, zf, {
+            top: '#64748b',
+            left: '#334155',
+          });
         }
+
+        // ====================================================================
+        // 3. LEFT SUPPORT ARM & GLOVED HAND (diagonally cradling under handguard
+        //    from bottom-center-left — directly matching HL1 M16 / MP40 posture)
+        // ====================================================================
+        // Gloved fingers cupping the far-lower curve of the handguard
+        drawTube3D(
+          { cx: 0.195, cy: -0.228, rx: 0.052, ry: 0.024, z: 1.00 },
+          { cx: 0.205, cy: -0.216, rx: 0.048, ry: 0.022, z: 1.24 },
+          GLOVE_RAMP,
+          10
+        );
+        // Sculpted curved left thumb wrapping naturally up the left side of the handguard
+        drawTube3D(
+          { cx: 0.154, cy: -0.205, rx: 0.018, ry: 0.016, z: 0.99 },
+          { cx: 0.152, cy: -0.172, rx: 0.014, ry: 0.013, z: 1.19 },
+          GLOVE_RAMP,
+          8
+        );
+        // Gloved palm heel bridging wrist into the underside of the foregrip
+        drawTube3D(
+          { cx: 0.148, cy: -0.244, rx: 0.044, ry: 0.032, z: 0.93 },
+          { cx: 0.172, cy: -0.222, rx: 0.046, ry: 0.028, z: 1.06 },
+          GLOVE_RAMP,
+          10
+        );
+        // Ridged bronze-olive industrial wrist cuff (clean contrast separating limb from weapon)
+        drawTube3D(
+          { cx: 0.118, cy: -0.266, rx: 0.052, ry: 0.042, z: 0.80 },
+          { cx: 0.146, cy: -0.244, rx: 0.047, ry: 0.036, z: 0.94 },
+          CUFF_RAMP,
+          12
+        );
+        // Dark ribbed vent slits along the armored wrist cuff (nod to classic suit cuff detail)
+        for (let ci = 0; ci < 3; ci++) {
+          const cz = 0.83 + ci * 0.034;
+          drawSeam3D(0.088 + ci * 0.008, -0.254 + ci * 0.006, cz, 0.132 + ci * 0.008, -0.228 + ci * 0.006, cz, '#181410');
+        }
+        // Tapered heavy suit forearm sweeping smoothly from bottom-center-left up into the cuff
+        drawTube3D(
+          { cx: -0.025, cy: -0.370, rx: 0.072, ry: 0.058, z: 0.34 },
+          { cx: 0.118, cy: -0.266, rx: 0.050, ry: 0.040, z: 0.81 },
+          GLOVE_RAMP,
+          12
+        );
+        // Cuff contour shaded naturally by drawTube3D without protruding edge line
+
+        // ====================================================================
+        // 4A. UNDERSIDE HIGH-VOLTAGE AMMO CARTRIDGE / CAPACITOR MAGAZINE
+        //     Canted forward beneath the receiver behind the left wrist cuff
+        // ====================================================================
+        // Heavy copper/bronze bottom contact baseplate of the cartridge
+        drawPrism3D(
+          { x0: 0.180, x1: 0.260, y0: -0.362, y1: -0.336, z: 0.77 },
+          { x0: 0.180, x1: 0.260, y0: -0.354, y1: -0.328, z: 0.97 },
+          {
+            top: '#a85525',
+            left: '#7c3a18',
+            leftDither: '#96471d',
+            rear: '#8f4820',
+          }
+        );
+        // Main canted gunmetal capacitor cartridge body dropping out of the mag well
+        drawPrism3D(
+          { x0: 0.184, x1: 0.256, y0: -0.338, y1: -0.214, z: 0.75 },
+          { x0: 0.184, x1: 0.256, y0: -0.330, y1: -0.210, z: 0.94 },
+          {
+            top: '#384657',
+            left: '#25303f',
+            leftDither: '#1d2734',
+            rear: '#2e3b4d',
+          }
+        );
+        // Horizontal structural ribs across the cartridge flank
+        for (let mr = 0; mr < 3; mr++) {
+          const my = -0.244 - mr * 0.032;
+          drawSeam3D(0.183, my, 0.76, 0.183, my + 0.006, 0.94, '#111822', '#44556b');
+        }
+        // Recessed glowing cyan charge-cell window along left face of the cartridge
+        fillPoly(
+          [
+            projAL(0.183, -0.316, 0.805),
+            projAL(0.183, -0.310, 0.885),
+            projAL(0.183, -0.236, 0.875),
+            projAL(0.183, -0.242, 0.795),
+          ],
+          '#0c131c'
+        );
+        fillPoly(
+          [
+            projAL(0.182, -0.308, 0.818),
+            projAL(0.182, -0.303, 0.872),
+            projAL(0.182, -0.244, 0.864),
+            projAL(0.182, -0.249, 0.810),
+          ],
+          '#0d1520',
+          '#131f2e'
+        );
+        // Horizontal cell divider bars across the glowing cartridge window
+        for (let cb = 0; cb < 3; cb++) {
+          const cy = -0.258 - cb * 0.017;
+          drawSeam3D(0.181, cy, 0.812, 0.181, cy + 0.004, 0.868, '#0c131c');
+        }
+        // Flared magazine well locking housing bolted under the receiver
+        drawBox3D(0.172, 0.268, -0.238, -0.194, 0.71, 0.96, {
+          top: '#3b4a5c',
+          left: '#1e2733',
+          rear: '#283444',
+        });
+        // Brass mag-release latch tab on the left flank of the mag well
+        drawBox3D(0.165, 0.175, -0.224, -0.204, 0.75, 0.80, {
+          top: '#d97706',
+          left: '#92400e',
+          rear: '#b45309',
+        });
+        // Carved trigger guard & lower grip housing behind the cartridge (z=0.56..0.72)
+        drawBox3D(0.194, 0.246, -0.278, -0.264, 0.56, 0.72, {
+          top: '#2b3644',
+          left: '#161e28',
+          rear: '#1f2834',
+        });
+        drawBox3D(0.194, 0.246, -0.268, -0.214, 0.69, 0.72, {
+          top: '#2b3644',
+          left: '#161e28',
+        });
+        // Rear pistol grip neck descending cleanly below the trigger guard
+        drawPrism3D(
+          { x0: 0.186, x1: 0.254, y0: -0.345, y1: -0.210, z: 0.45 },
+          { x0: 0.188, x1: 0.252, y0: -0.335, y1: -0.210, z: 0.57 },
+          { top: '#1e2733', left: '#141a22', rear: '#1b232e' }
+        );
+
+        // ====================================================================
+        // 4B. SCULPTED RECEIVER CHASSIS & TALL HOLLOW CARRY/CAPACITOR BRIDGE
+        // ====================================================================
+        // Heavy contoured lower receiver body (wider industrial housing above the mag well)
+        drawBox3D(0.160, 0.280, -0.214, -0.172, 0.55, 1.00, {
+          top: '#313e4f',
+          left: '#1b2430',
+          rear: '#25303f',
+        });
+        // Main rounded-octagonal upper receiver hull
+        drawTube3D(
+          { cx: 0.22, cy: -0.156, rx: 0.068, ry: 0.050, z: 0.54 },
+          { cx: 0.22, cy: -0.154, rx: 0.064, ry: 0.048, z: 1.02 },
+          STEEL_RAMP,
+          12
+        );
+
+        // Armored dark-glass power conduit channel along left flank (live emissive core painted in Pass 4B)
+        drawTube3D(
+          { cx: 0.152, cy: -0.168, rx: 0.009, ry: 0.009, z: 0.60 },
+          { cx: 0.154, cy: -0.166, rx: 0.008, ry: 0.008, z: 1.07 },
+          DARK_STEEL,
+          8
+        );
+        for (const cz of [0.71, 0.90]) {
+          drawTube3D(
+            { cx: 0.153, cy: -0.167, rx: 0.013, ry: 0.013, z: cz },
+            { cx: 0.153, cy: -0.167, rx: 0.013, ry: 0.013, z: cz + 0.025 },
+            STEEL_RAMP,
+            8
+          );
+        }
+
+        // Recessed cooling slots along upper-left receiver chamfer
+        for (let vi = 0; vi < 4; vi++) {
+          const vz0 = 0.63 + vi * 0.082;
+          const vz1 = vz0 + 0.044;
+          fillPoly(
+            [
+              projAL(0.162, -0.144, vz0),
+              projAL(0.162, -0.144, vz1),
+              projAL(0.174, -0.124, vz1),
+              projAL(0.174, -0.124, vz0),
+            ],
+            firing ? '#38bdf8' : '#0f1620',
+            firing ? '#e0f2fe' : undefined
+          );
+        }
+
+        // Tall M16-inspired carry/capacitor bridge with genuine open sight gap underneath!
+        // Front sloped bridge strut
+        drawPrism3D(
+          { x0: 0.194, x1: 0.246, y0: -0.114, y1: -0.078, z: 0.94 },
+          { x0: 0.196, x1: 0.244, y0: -0.114, y1: -0.082, z: 1.01 },
+          { top: '#64768c', left: '#2b3748', rear: '#3b4a5e' }
+        );
+        // Rear thicker aperture-sight bridge strut
+        drawPrism3D(
+          { x0: 0.190, x1: 0.250, y0: -0.116, y1: -0.072, z: 0.54 },
+          { x0: 0.194, x1: 0.246, y0: -0.116, y1: -0.076, z: 0.62 },
+          { top: '#64768c', left: '#2b3748', rear: '#3b4a5e' }
+        );
+        // Elevated top capacitor bridge bar spanning front-to-rear pillars
+        drawBox3D(0.192, 0.248, -0.087, -0.074, 0.55, 1.00, {
+          top: '#718399',
+          topDither: '#5b6c82',
+          left: '#2f3d4f',
+          rear: '#445468',
+        });
+        // Pronounced U-shaped rear iron sights flanking the bridge back (also rendered on foreground overlay)
+        drawBox3D(0.188, 0.202, -0.076, -0.060, 0.54, 0.60, {
+          top: '#8fa2b8',
+          left: '#334155',
+          rear: '#475569',
+        });
+        drawBox3D(0.238, 0.252, -0.076, -0.060, 0.54, 0.60, {
+          top: '#8fa2b8',
+          left: '#2b3748',
+          rear: '#475569',
+        });
+        drawBox3D(0.200, 0.240, -0.076, -0.071, 0.54, 0.59, {
+          top: '#64768c',
+          left: '#2b3748',
+          rear: '#3b4a5e',
+        });
+        // Recessed dark bezel channel seated cleanly ahead of the U-sight ears (z=0.64..0.985)
+        fillPoly(
+          [
+            projAL(0.197, -0.073, 0.64),
+            projAL(0.197, -0.073, 0.985),
+            projAL(0.243, -0.073, 0.985),
+            projAL(0.243, -0.073, 0.64),
+          ],
+          '#090d12'
+        );
+
+        // Subtle panel seam & rivets on receiver
+        drawSeam3D(0.162, -0.145, 0.78, 0.168, -0.185, 0.78, '#141c26', '#4b5c70');
+        drawRivet3D(0.182, -0.112, 0.66);
+        drawRivet3D(0.258, -0.112, 0.66);
+        drawRivet3D(0.182, -0.112, 0.92);
+
+        // ====================================================================
+        // 5. SLEEK TUBULAR BUFFER NECK & SHOULDER STOCK (NO RIGHT ARM!)
+        //    Sweeps cleanly off the bottom-right corner like the HL1/MP40 refs
+        // ====================================================================
+        // Machined locking ring collar behind the receiver
+        drawTube3D(
+          { cx: 0.22, cy: -0.158, rx: 0.062, ry: 0.048, z: 0.48 },
+          { cx: 0.22, cy: -0.156, rx: 0.068, ry: 0.050, z: 0.55 },
+          DARK_STEEL,
+          12
+        );
+        // Smooth cylindrical rear stock / buffer tube tapering continuously off bottom-right
+        drawTube3D(
+          { cx: 0.22, cy: -0.166, rx: 0.072, ry: 0.058, z: 0.16 },
+          { cx: 0.22, cy: -0.158, rx: 0.056, ry: 0.044, z: 0.49 },
+          STEEL_RAMP,
+          14
+        );
+        // Slim top cheek-rib running along the rear stock tube
+        drawBox3D(0.204, 0.236, -0.116, -0.106, 0.18, 0.49, {
+          top: '#64768c',
+          topDither: '#4f6075',
+          left: '#2b3644',
+        });
+        // Subtle lower stock swell running cleanly into the bottom-right corner
+        drawTube3D(
+          { cx: 0.22, cy: -0.215, rx: 0.054, ry: 0.048, z: 0.16 },
+          { cx: 0.22, cy: -0.184, rx: 0.044, ry: 0.036, z: 0.46 },
+          DARK_STEEL,
+          10
+        );
+
+        // ====================================================================
+        // 7. CRISP 1PX #0d1117 SILHOUETTE OUTLINE PASS (matches work-lamp craft)
+        // ====================================================================
+        const alphaCopy = new Uint8Array(AL_W * AL_H);
+        for (let i = 0; i < AL_W * AL_H; i++) {
+          alphaCopy[i] = buf[(i << 2) + 3];
+        }
+        const outRgb = hexRgb('#0d1117');
+        for (let y = 1; y < AL_H - 1; y++) {
+          for (let x = 1; x < AL_W - 1; x++) {
+            const idx = y * AL_W + x;
+            if (alphaCopy[idx] !== 0) continue;
+            if (
+              alphaCopy[idx - 1] ||
+              alphaCopy[idx + 1] ||
+              alphaCopy[idx - AL_W] ||
+              alphaCopy[idx + AL_W]
+            ) {
+              setPx(x, y, outRgb);
+            }
+          }
+        }
+
+        // Firing muzzle flash is rendered strictly BEHIND the gun silhouette in Pass 4B
+        // so the tungsten prongs and front sight cleanly frame the blast without occluding the barrel
+
+        g.putImageData(img, 0, 0);
+        return c;
+      };
+
+      // Transparent foreground U-sight overlay so rear iron-sight ears always occlude the LED cells & glow
+      const buildArcLanceRearSight = (): HTMLCanvasElement => {
+        const c = document.createElement('canvas');
+        c.width = AL_W;
+        c.height = AL_H;
+        const g = c.getContext('2d')!;
+        g.imageSmoothingEnabled = false;
+        const img = g.createImageData(AL_W, AL_H);
+        const buf = img.data;
+
+        const hexRgb = (hex: string): [number, number, number] => {
+          const v = parseInt(hex.slice(1), 16);
+          return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
+        };
+        const setPx = (x: number, y: number, rgb: [number, number, number]) => {
+          const ix = x | 0;
+          const iy = y | 0;
+          if (ix < 0 || ix >= AL_W || iy < 0 || iy >= AL_H) return;
+          const o = (iy * AL_W + ix) << 2;
+          buf[o] = rgb[0];
+          buf[o + 1] = rgb[1];
+          buf[o + 2] = rgb[2];
+          buf[o + 3] = 255;
+        };
+        const fillPoly = (pts: [number, number][], hex: string) => {
+          const rgb = hexRgb(hex);
+          let minY = AL_H;
+          let maxY = 0;
+          for (const [, py] of pts) {
+            if (py < minY) minY = py;
+            if (py > maxY) maxY = py;
+          }
+          const yStart = Math.max(0, Math.floor(minY));
+          const yEnd = Math.min(AL_H - 1, Math.ceil(maxY));
+          const xs: number[] = [];
+          for (let y = yStart; y <= yEnd; y++) {
+            xs.length = 0;
+            const sy = y + 0.5;
+            for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+              const [x1, y1] = pts[i];
+              const [x2, y2] = pts[j];
+              if ((y1 <= sy && y2 > sy) || (y2 <= sy && y1 > sy)) {
+                xs.push(x1 + ((sy - y1) * (x2 - x1)) / (y2 - y1));
+              }
+            }
+            xs.sort((a, b) => a - b);
+            for (let k = 0; k + 1 < xs.length; k += 2) {
+              const xStart = Math.max(0, Math.ceil(xs[k] - 0.5));
+              const xEnd = Math.min(AL_W - 1, Math.floor(xs[k + 1] - 0.5));
+              for (let x = xStart; x <= xEnd; x++) setPx(x, y, rgb);
+            }
+          }
+        };
+        const drawSightBox = (
+          x0: number,
+          x1: number,
+          y0: number,
+          y1: number,
+          zNear: number,
+          zFar: number,
+          cols: { top: string; left: string; rear: string }
+        ) => {
+          const nBL = projAL(x0, y0, zNear);
+          const nBR = projAL(x1, y0, zNear);
+          const nTL = projAL(x0, y1, zNear);
+          const nTR = projAL(x1, y1, zNear);
+          const fBL = projAL(x0, y0, zFar);
+          const fTL = projAL(x0, y1, zFar);
+          const fTR = projAL(x1, y1, zFar);
+          fillPoly([nBL, fBL, fTL, nTL], cols.left);
+          fillPoly([nTL, fTL, fTR, nTR], cols.top);
+          fillPoly([nBL, nBR, nTR, nTL], cols.rear);
+        };
+
+        // Far (right) ear, lower U-notch saddle, then near (left) ear
+        drawSightBox(0.238, 0.252, -0.076, -0.060, 0.54, 0.60, {
+          top: '#8fa2b8',
+          left: '#2b3748',
+          rear: '#475569',
+        });
+        drawSightBox(0.200, 0.240, -0.076, -0.071, 0.54, 0.59, {
+          top: '#64768c',
+          left: '#2b3748',
+          rear: '#3b4a5e',
+        });
+        drawSightBox(0.188, 0.202, -0.076, -0.060, 0.54, 0.60, {
+          top: '#8fa2b8',
+          left: '#334155',
+          rear: '#475569',
+        });
+
+        // Crisp 1px #0d1117 outline along top/left/right silhouette of the U-sight ears
+        const alphaCopy = new Uint8Array(AL_W * AL_H);
+        for (let i = 0; i < AL_W * AL_H; i++) alphaCopy[i] = buf[(i << 2) + 3];
+        const outRgb = hexRgb('#0d1117');
+        for (let y = 1; y < AL_H - 1; y++) {
+          for (let x = 1; x < AL_W - 1; x++) {
+            const idx = y * AL_W + x;
+            if (alphaCopy[idx] !== 0) continue;
+            if (
+              alphaCopy[idx - 1] ||
+              alphaCopy[idx + 1] ||
+              alphaCopy[idx + AL_W]
+            ) {
+              setPx(x, y, outRgb);
+            }
+          }
+        }
+
+        g.putImageData(img, 0, 0);
         return c;
       };
 
@@ -3568,19 +5063,63 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
       return {
         arcLanceIdle: buildArcLance(false),
         arcLanceFire: buildArcLance(true),
+        arcLanceRearSight: buildArcLanceRearSight(),
+        arcLanceMeta,
         specimenIdleRaw: makeRaw(32, 64, (g) => drawSpecimen(g, 'IDLE')),
         specimenAlertRaw: makeRaw(32, 64, (g) => drawSpecimen(g, 'ALERT')),
         specimenDeadRaw: makeRaw(32, 64, (g) => drawSpecimen(g, 'DEAD')),
         constructIdleRaw: makeRaw(32, 48, (g) => drawConstruct(g, 'IDLE')),
         constructAlertRaw: makeRaw(32, 48, (g) => drawConstruct(g, 'ALERT')),
         constructDeadRaw: makeRaw(32, 48, (g) => drawConstruct(g, 'DEAD')),
-        arcBoltRaw: makeRaw(16, 16, (g) => {
+        arcBoltRaw: makeRaw(32, 32, (g) => {
+          // Wide ionized plasma field & jagged electric corona tendrils
+          g.fillStyle = '#0369a1';
+          g.fillRect(2, 14, 28, 4);
+          g.fillRect(14, 2, 4, 28);
+          g.fillRect(5, 8, 22, 16);
+          g.fillRect(8, 5, 16, 22);
+          // Crackling diagonal discharge spurs
           g.fillStyle = '#0284c7';
-          g.fillRect(3, 3, 10, 10);
+          g.fillRect(4, 4, 4, 3);
+          g.fillRect(24, 5, 4, 3);
+          g.fillRect(5, 24, 3, 4);
+          g.fillRect(23, 24, 4, 3);
+          g.fillRect(7, 7, 18, 18);
+          // Superheated cyan plasma body
           g.fillStyle = '#38bdf8';
-          g.fillRect(4, 4, 8, 8);
+          g.fillRect(8, 10, 16, 12);
+          g.fillRect(10, 8, 12, 16);
+          g.fillRect(3, 15, 26, 2);
+          g.fillRect(15, 3, 2, 26);
+          // Blinding inner plasma halo
+          g.fillStyle = '#bae6fd';
+          g.fillRect(10, 11, 12, 10);
+          g.fillRect(11, 10, 10, 12);
+          // Incandescent white-hot core
+          g.fillStyle = '#ffffff';
+          g.fillRect(12, 12, 8, 8);
+          g.fillRect(11, 14, 10, 4);
+          g.fillRect(14, 11, 4, 10);
+        }),
+        arcSparkRaw: makeRaw(32, 32, (g) => {
+          // Violent plasma detonation ring & forked electrical arcs
+          g.fillStyle = '#0284c7';
+          g.fillRect(0, 14, 32, 4);
+          g.fillRect(14, 0, 4, 32);
+          g.fillRect(4, 4, 5, 5);
+          g.fillRect(23, 4, 5, 5);
+          g.fillRect(4, 23, 5, 5);
+          g.fillRect(23, 23, 5, 5);
+          g.fillStyle = '#38bdf8';
+          g.fillRect(6, 9, 20, 14);
+          g.fillRect(9, 6, 14, 20);
+          g.fillRect(2, 15, 28, 2);
+          g.fillRect(15, 2, 2, 28);
           g.fillStyle = '#e0f2fe';
-          g.fillRect(6, 6, 4, 4);
+          g.fillRect(9, 10, 14, 12);
+          g.fillRect(10, 9, 12, 14);
+          g.fillStyle = '#ffffff';
+          g.fillRect(12, 12, 8, 8);
         }),
         enemyPulseRaw: makeRaw(16, 16, (g) => {
           g.fillStyle = '#b91c1c';
@@ -3652,6 +5191,8 @@ export function createFpsRendererState(): FpsRendererState {
     swayPhase: 0,
     lanternLagX: 0,
     lanternLagY: 0,
+    weaponLagX: 0,
+    weaponLagY: 0,
     lightningAlpha: 0,
     nextLightningAt: 4.5,
     particles,
@@ -3920,11 +5461,13 @@ export interface FpsMegaEnemy {
 
 export interface FpsMegaProjectile {
   id: string;
-  owner: 'PLAYER' | 'ENEMY';
+  owner: 'PLAYER' | 'ENEMY' | 'SPARK';
   x: number;
   y: number;
+  z?: number;
   vx: number;
   vy: number;
+  vz?: number;
   life: number;
 }
 
@@ -3934,6 +5477,9 @@ export interface FpsMegaWeaponState {
   recoil: number;
   charge: number;
   maxCharge: number;
+  overheated?: boolean;
+  overheatTimer?: number;
+  overheatDuration?: number;
 }
 
 export interface FpsStalkerState {
@@ -4073,6 +5619,13 @@ export function renderDungeonFrame({
   state.lanternLagX += (targetLagX - state.lanternLagX) * (1 - Math.pow(0.0006, dt));
   state.lanternLagY += (targetLagY - state.lanternLagY) * (1 - Math.pow(0.0004, dt));
 
+  const targetWeapLagX = Math.max(-52, Math.min(52, -angleVel * 13.5 - strafeTilt * 760));
+  const targetWeapLagY =
+    (cam.bobOffsetY !== undefined ? cam.bobOffsetY * 1.9 : Math.sin(cam.stepBob * Math.PI) * 20) +
+    pitch * 46;
+  state.weaponLagX += (targetWeapLagX - state.weaponLagX) * (1 - Math.pow(0.018, dt));
+  state.weaponLagY += (targetWeapLagY - state.weaponLagY) * (1 - Math.pow(0.012, dt));
+
   // Cemetery periodic sheet lightning
   if (theme.biome === 'CEMETERY') {
     if (t >= state.nextLightningAt) {
@@ -4196,13 +5749,14 @@ export function renderDungeonFrame({
     baseAmbient = 0.16;
     fogDensity = 0.24;
   } else if (theme.megastructure) {
-    lanR = 0.74;
-    lanG = 0.83;
-    lanB = 0.94;
-    fogR = 23;
-    fogG = 28;
-    fogB = 34;
-    baseAmbient = 0.21;
+    const brightRange = (theme.baseAmbientOverride ?? 0) > 0.4;
+    lanR = brightRange ? 0.96 : 0.74;
+    lanG = brightRange ? 0.98 : 0.83;
+    lanB = brightRange ? 1.0 : 0.94;
+    fogR = brightRange ? 42 : 23;
+    fogG = brightRange ? 48 : 28;
+    fogB = brightRange ? 56 : 34;
+    baseAmbient = theme.baseAmbientOverride ?? 0.21;
     fogDensity = theme.megaFogDensity ?? 0.105;
   } else if (theme.isBossSanctum) {
     const [tr, tg, tb] = parseHexRgb(theme.trimHex);
@@ -4224,8 +5778,23 @@ export function renderDungeonFrame({
     theme.megastructure && stalker?.active && stalker.phase === 'CHASE'
       ? 1 - Math.min(0.42, stalker.agitation * 0.38)
       : 1;
+  const lanceFlash =
+    theme.megastructure && megaWeapon?.equipped && megaWeapon.fireFlash > 0.01
+      ? megaWeapon.fireFlash * megaWeapon.fireFlash
+      : 0;
+  if (lanceFlash > 0) {
+    lanR += lanceFlash * 0.85;
+    lanG += lanceFlash * 1.75;
+    lanB += lanceFlash * 2.25;
+  }
+  if (theme.megastructure && megaWeapon?.equipped && megaWeapon.overheated) {
+    const heatRatio = Math.max(0, Math.min(1, (megaWeapon.overheatTimer ?? 0) / Math.max(0.1, megaWeapon.overheatDuration ?? 4)));
+    const heatPulse = (0.55 + 0.45 * Math.sin(t * 11)) * heatRatio;
+    lanR += heatPulse * 0.42;
+    lanG += heatPulse * 0.10;
+  }
   const lanStrength = theme.megastructure
-    ? 0.68 * stalkerDim * (0.98 + 0.02 * Math.sin(t * 27.3))
+    ? (0.68 + lanceFlash * 1.35) * stalkerDim * (0.98 + 0.02 * Math.sin(t * 27.3))
     : 1.05 * flicker;
 
   // ==========================================================================
@@ -6665,16 +8234,16 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
         en.state === 'DEAD'
           ? 0
           : isConstruct
-            ? 0.55 + Math.sin(en.animPhase * 2.4) * 0.14
-            : Math.abs(Math.sin(en.animPhase * 3.1)) * 0.04;
+            ? 0.22 + Math.sin(en.animPhase * 2.4) * 0.05
+            : Math.abs(Math.sin(en.animPhase * 3.1)) * 0.015;
       const flashBoost = en.hurtFlash > 0 ? 1 + en.hurtFlash * 1.8 : 1;
       drawWorldPropSprite(
         fc,
         spr,
         screenXF,
         bp.floorZ + hoverZ,
-        isConstruct ? 1.05 : 1.12,
-        isConstruct ? 1.65 : 2.25,
+        isConstruct ? 0.52 : 0.50,
+        isConstruct ? 0.58 : 0.92,
         projScale,
         dist,
         lr * flashBoost,
@@ -6688,19 +8257,35 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
       );
     } else if (bp.kind === 'MEGA_PROJ' && bp.megaProj) {
       const pr = bp.megaProj;
-      const spr = pr.owner === 'PLAYER' ? megaSprites.arcBoltRaw : megaSprites.enemyPulseRaw;
+      const isSpark = pr.owner === 'SPARK';
+      // Render big glowing plasma orb right out of the prong mouth (0.62u) with meaty impact bursts
+      if (pr.owner === 'PLAYER' && dist < 0.62) continue;
+      const spr = isSpark
+        ? megaSprites.arcSparkRaw
+        : pr.owner === 'PLAYER'
+          ? megaSprites.arcBoltRaw
+          : megaSprites.enemyPulseRaw;
+      const nearRamp = pr.owner === 'PLAYER' ? Math.min(1, (dist - 0.62) / 0.95) : 1;
+      const sparkScale = isSpark
+        ? 0.34 + Math.min(1, pr.life / 0.18) * 0.42
+        : pr.owner === 'PLAYER'
+          ? 0.18 + nearRamp * 0.24
+          : 0.22;
+      const zCenter = pr.z !== undefined ? pr.z : bp.floorZ + 0.46;
+      const zBot = zCenter - sparkScale * 0.5;
+      const glow = isSpark ? 2.1 : 1.75;
       drawWorldPropSprite(
         fc,
         spr,
         screenXF,
-        bp.floorZ + 1.15,
-        0.42,
-        0.42,
+        zBot,
+        sparkScale,
+        sparkScale,
         projScale,
         dist,
-        1.6,
-        1.6,
-        1.6,
+        glow,
+        glow,
+        glow,
         horizFog,
         0,
         false,
@@ -8450,42 +10035,426 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
     const bank = getMegaPixelSprites();
     const mw = fc.megaWeapon;
     const hasLance = Boolean(mw?.equipped);
-    const ledOn = Math.sin(t * 2.2) > -0.6;
-    const spr = hasLance
-      ? (mw!.fireFlash > 0.15 ? bank.arcLanceFire : bank.arcLanceIdle)
-      : (ledOn ? bank.workLampOn : bank.workLampDim);
     const pxScale = 3;
-    const sw = spr.width * pxScale;
-    const sh = spr.height * pxScale;
-    const recoilKick = hasLance ? (mw!.recoil ?? 0) * 34 : 0;
-    const recoilY = (cam.landingRecoil ?? 0) * 22 + recoilKick;
-    const rawX =
-      (cam.isTouch ? 928 : 1072) +
-      state.lanternLagX * 0.85 +
-      Math.sin(state.swayPhase * 0.85) * 4.2 +
-      (hasLance ? recoilKick * 0.35 : 0);
-    const rawY =
-      746 +
-      state.lanternLagY * 0.85 +
-      Math.abs(Math.cos(state.swayPhase * 0.85)) * 4.8 +
-      recoilY;
-    const snapX = Math.round((rawX - sw * 0.5) / pxScale) * pxScale;
-    const snapY = Math.round((rawY - sh) / pxScale) * pxScale;
 
-    ctx.save();
-    if (hasLance && mw!.fireFlash > 0.05) {
-      const fx = snapX + 26;
-      const fy = snapY + 62;
-      const grad = ctx.createRadialGradient(fx, fy, 4, fx, fy, 110 * mw!.fireFlash);
-      grad.addColorStop(0, 'rgba(224, 242, 254, 0.85)');
-      grad.addColorStop(0.4, 'rgba(56, 189, 248, 0.35)');
-      grad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+    if (hasLance) {
+      const spr = mw!.fireFlash > 0.14 ? bank.arcLanceFire : bank.arcLanceIdle;
+      const meta = bank.arcLanceMeta;
+      const sw = spr.width * pxScale;
+      const sh = spr.height * pxScale;
+      const r = mw!.recoil ?? 0;
+      const isOverheated = Boolean(mw!.overheated);
+      const heatDur = Math.max(0.1, mw!.overheatDuration ?? 4.0);
+      const heatTimer = Math.max(0, mw!.overheatTimer ?? 0);
+      const heatFrac = isOverheated ? Math.max(0, Math.min(1, heatTimer / heatDur)) : 0;
+      const heatElapsed = isOverheated ? Math.max(0, heatDur - heatTimer) : 0;
+
+      const smooth01 = (v: number) => {
+        const cl = Math.max(0, Math.min(1, v));
+        return cl * cl * (3 - 2 * cl);
+      };
+      // Smoothly drop & cant into a distinct non-firing venting hold over 0.28s, then heave back onto target in final 0.34s
+      const ventPose = isOverheated
+        ? smooth01(heatElapsed / 0.28) * smooth01(heatTimer / 0.34)
+        : 0;
+
+      // Once settled into the venting pose, dry-fire pulls rattle the locked breech instead of lifting the muzzle
+      const lockedDryRattle = isOverheated && heatElapsed > 0.32 ? r : 0;
+      const activeRecoil = isOverheated && heatElapsed > 0.32 ? 0 : r;
+
+      // 3-phase heavy plasma-cannon recoil:
+      // 1) Instant violent full-chassis slam straight back-right & up as one solid mass
+      // 2) Brief hydraulic buffer dwell near peak compression (real mechanical weight)
+      // 3) Weighted forward return with a subtle settle dip back onto target
+      const kickRaw = activeRecoil > 0.72
+        ? 0.86 + ((activeRecoil - 0.72) / 0.28) * 0.14
+        : Math.pow(activeRecoil / 0.72, 1.35) * 0.86;
+      const kick = activeRecoil > 0 ? Math.max(0, Math.min(1, kickRaw)) : 0;
+      const settle = activeRecoil > 0 && activeRecoil < 0.55
+        ? Math.sin((activeRecoil / 0.55) * Math.PI)
+        : 0;
+      const blastPeak = activeRecoil > 0.76 ? (activeRecoil - 0.76) / 0.24 : 0;
+      const blastShakeX = blastPeak > 0 ? Math.sin(t * 165) * 6.5 * blastPeak : 0;
+      const blastShakeY = blastPeak > 0 ? Math.cos(t * 142) * 5.2 * blastPeak : 0;
+
+      // Heavy two-handed carry sway & landing weight
+      const strideX = Math.sin(state.swayPhase * 0.88) * 9.0;
+      const strideY = Math.abs(Math.cos(state.swayPhase * 0.88)) * 9.0 + Math.sin(t * 1.85) * 2.0;
+      const landDip = (cam.landingRecoil ?? 0) * 32;
+
+      // Distinct low-ready venting cant + slow venting heave + steam tremor & locked dry-fire rattle
+      const ventShiftX = ventPose * 12;
+      const ventDropY = ventPose * 68 + Math.sin(t * 2.7) * 4.5 * ventPose;
+      const ventJitterX =
+        (isOverheated ? Math.sin(t * 43) * 2.0 * heatFrac : 0) +
+        Math.sin(t * 78) * 5.0 * lockedDryRattle;
+      const ventJitterY =
+        (isOverheated ? Math.cos(t * 37) * 1.6 * heatFrac : 0) +
+        Math.cos(t * 64) * 3.0 * lockedDryRattle;
+
+      // Right edge sits at 1360 (+80px past W=1280) and bottom at 816 (+96px past H=720)
+      const restLeft = cam.isTouch ? 536 : 568;
+      const rawLeft =
+        restLeft +
+        Math.max(-38, Math.min(38, state.weaponLagX * (1 - ventPose * 0.28) * 0.72)) +
+        strideX +
+        kick * 40 -
+        settle * 10 +
+        blastShakeX +
+        ventShiftX +
+        ventJitterX;
+      const rawTop =
+        336 +
+        Math.max(-22, Math.min(34, state.weaponLagY * 0.7)) +
+        strideY +
+        landDip -
+        kick * 34 +
+        settle * 16 +
+        blastShakeY +
+        ventDropY +
+        ventJitterY;
+      const snapX = Math.round(rawLeft / pxScale) * pxScale;
+      const snapY = Math.round(rawTop / pxScale) * pxScale;
+
+      // Brief ambient cyan concussion wash on the opening blast frames
+      if (mw!.fireFlash > 0.35) {
+        const washA = ((mw!.fireFlash - 0.35) / 0.65) * 0.14;
+        ctx.save();
+        ctx.fillStyle = `rgba(125, 211, 252, ${washA.toFixed(3)})`;
+        ctx.fillRect(0, 0, W, H);
+        ctx.restore();
+      }
+
+      ctx.save();
+      // 1. Overheat venting hold pivoted off the rear stock
+      if (ventPose > 0.002 || lockedDryRattle > 0.002) {
+        const vPivotX = snapX + sw * 0.85;
+        const vPivotY = snapY + sh * 0.78;
+        ctx.translate(vPivotX, vPivotY);
+        ctx.rotate(-ventPose * 0.23 + lockedDryRattle * 0.018);
+        const vSc = 1 + ventPose * 0.07;
+        ctx.scale(vSc, vSc);
+        ctx.translate(-vPivotX, -vPivotY);
+      }
+
+      // 2. Heavy full-chassis Z-compression along the barrel's vanishing axis + slight shoulder roll
+      if (kick > 0.002) {
+        const vpX = snapX + 24 * pxScale;
+        const vpY = snapY + 42 * pxScale;
+        const zSc = 1 + kick * 0.24;
+        ctx.translate(vpX, vpY);
+        ctx.scale(zSc, zSc);
+        ctx.translate(-vpX, -vpY);
+
+        const rPivotX = snapX + sw * 0.58;
+        const rPivotY = snapY + sh * 0.66;
+        ctx.translate(rPivotX, rPivotY);
+        ctx.rotate(kick * 0.042);
+        ctx.translate(-rPivotX, -rPivotY);
+      }
+
+      const maxCharge = Math.max(1, Math.floor(mw!.maxCharge ?? 8));
+      const chargeCount = Math.max(0, Math.min(maxCharge, Math.floor(mw!.charge ?? 0)));
+      const flashHot = mw!.fireFlash > 0.14;
+
+      // 1. HEAVY ARC-PLASMA MUZZLE BLAST, SHOCK RING & FORKED LIGHTNING — strictly BEHIND gun silhouette
+      if (mw!.fireFlash > 0.04) {
+        const fx = snapX + Math.round(meta.muzzle[0]) * pxScale;
+        const fy = snapY + Math.round(meta.muzzle[1]) * pxScale;
+        const fAlpha = mw!.fireFlash;
+        const blastR = 235 * Math.pow(fAlpha, 0.65);
+        const grad = ctx.createRadialGradient(fx, fy, 6, fx, fy, blastR);
+        grad.addColorStop(0, 'rgba(255, 255, 255, 0.98)');
+        grad.addColorStop(0.20, 'rgba(224, 242, 254, 0.84)');
+        grad.addColorStop(0.48, 'rgba(56, 189, 248, 0.42)');
+        grad.addColorStop(0.78, 'rgba(2, 132, 199, 0.14)');
+        grad.addColorStop(1, 'rgba(2, 132, 199, 0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(fx - blastR, fy - blastR, blastR * 2, blastR * 2);
+
+        // Expanding ionized shockwave ring around muzzle on discharge
+        const expand = 1 - fAlpha;
+        const ringR = (16 + expand * 54) * pxScale;
+        ctx.save();
+        ctx.strokeStyle = `rgba(186, 230, 253, ${Math.min(0.85, fAlpha * 0.95)})`;
+        ctx.lineWidth = Math.max(2, pxScale * 2 * fAlpha);
+        ctx.beginPath();
+        ctx.ellipse(fx, fy, ringR, ringR * 0.72, -0.25, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+
+        // Big pixel-crisp plasma flare + jagged branching discharge arcs
+        if (flashHot) {
+          const rCore = Math.round((11 + fAlpha * 14) * pxScale);
+          ctx.fillStyle = '#0284c7';
+          ctx.fillRect(fx - rCore, fy - pxScale * 2, rCore * 2, pxScale * 4);
+          ctx.fillRect(fx - pxScale * 2, fy - rCore, pxScale * 4, rCore * 2);
+          ctx.fillStyle = '#38bdf8';
+          const rSub = Math.round(rCore * 0.75);
+          ctx.fillRect(fx - rSub, fy - pxScale * 2, rSub * 2, pxScale * 4);
+          ctx.fillRect(fx - pxScale * 2, fy - rSub, pxScale * 4, rSub * 2);
+          ctx.fillStyle = '#ffffff';
+          const rHot = Math.round(rCore * 0.42);
+          ctx.fillRect(fx - rHot, fy - rHot, rHot * 2, rHot * 2);
+
+          // 5 jagged plasma discharge tendrils lashing out from the prong gap
+          const tick = Math.floor(t * 48);
+          ctx.save();
+          ctx.lineCap = 'square';
+          for (let ai = 0; ai < 5; ai++) {
+            const ang = -2.6 + ai * 0.82 + (((tick * 17 + ai * 31) % 7) - 3) * 0.08;
+            const len = (22 + ((tick * 13 + ai * 19) % 16)) * pxScale * fAlpha;
+            const mx = fx + Math.cos(ang) * len * 0.52 + (((tick + ai * 7) % 5) - 2) * pxScale * 2;
+            const my = fy + Math.sin(ang) * len * 0.52 + (((tick * 3 + ai) % 5) - 2) * pxScale * 2;
+            const ex = fx + Math.cos(ang) * len;
+            const ey = fy + Math.sin(ang) * len;
+            ctx.strokeStyle = '#38bdf8';
+            ctx.lineWidth = pxScale * 2;
+            ctx.beginPath();
+            ctx.moveTo(fx, fy);
+            ctx.lineTo(mx, my);
+            ctx.lineTo(ex, ey);
+            ctx.stroke();
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = pxScale;
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        // Thick plasma blast plume blasting forward toward the crosshair on opening frames
+        if (fAlpha > 0.42) {
+          const streakAlpha = Math.min(1, (fAlpha - 0.42) / 0.50);
+          const tx = fx + (640 - fx) * 0.74;
+          const ty = fy + (360 - fy) * 0.74;
+          ctx.save();
+          ctx.globalAlpha = streakAlpha * 0.88;
+          ctx.strokeStyle = '#0284c7';
+          ctx.lineWidth = 22 * streakAlpha;
+          ctx.beginPath();
+          ctx.moveTo(fx, fy);
+          ctx.lineTo(tx, ty);
+          ctx.stroke();
+          ctx.strokeStyle = '#38bdf8';
+          ctx.lineWidth = 11 * streakAlpha;
+          ctx.stroke();
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 4 * streakAlpha;
+          ctx.beginPath();
+          ctx.moveTo(fx, fy);
+          ctx.lineTo(fx + (640 - fx) * 0.62, fy + (360 - fy) * 0.62);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      // 2. IDLE PRONG ELECTRIC ARC — drawn BEHIND the gun sprite inside the open fork gap
+      //    Off during overheat lockout; warns amber-red when on the final cell (charge === 1)
+      if (!isOverheated && chargeCount > 0 && !flashHot) {
+        const tick = Math.floor(t * 18);
+        const j1 = ((tick * 13 + 5) % 3) - 1;
+        const j2 = ((tick * 29 + 7) % 3) - 1;
+        const xL = snapX + Math.round(meta.prongL[0]) * pxScale;
+        const xR = snapX + Math.round(meta.prongR[0]) * pxScale;
+        const yBase = snapY + Math.round((meta.prongL[1] + meta.prongR[1]) * 0.5) * pxScale;
+        const midX = Math.round((xL + xR) * 0.5);
+        const lowWarn = chargeCount <= 2;
+        ctx.fillStyle = lowWarn ? '#f97316' : '#38bdf8';
+        ctx.fillRect(xL, yBase + j1 * pxScale, Math.max(pxScale, midX - xL), pxScale);
+        ctx.fillRect(midX, yBase + j2 * pxScale, Math.max(pxScale, xR - midX), pxScale);
+        ctx.fillStyle = lowWarn ? '#fef08a' : '#e0f2fe';
+        ctx.fillRect(midX - pxScale, yBase + j1 * pxScale, pxScale * 2, pxScale);
+      }
+
+      // Compute diegetic thermal stage colors BEFORE drawing weapon sprite so ambient LED halos
+      // render strictly BEHIND the solid metal silhouette (zero glow bleed through the sight wall)
+      const redBlink = Math.sin(t * (chargeCount <= 1 ? 22 : 14)) > -0.15;
+      const heatStepsLeft = isOverheated ? Math.max(1, Math.ceil(heatFrac * 8)) : 0;
+      const isCoolBand = chargeCount >= 5;
+      const isWarmBand = chargeCount >= 3 && chargeCount <= 4;
+      const activePool = isOverheated ? heatStepsLeft : chargeCount;
+
+      const stageMain = isOverheated
+        ? (redBlink ? '#ef4444' : '#b91c1c')
+        : flashHot
+          ? '#fef08a'
+          : isCoolBand
+            ? '#38bdf8'
+            : isWarmBand
+              ? '#f59e0b'
+              : (redBlink ? '#ef4444' : '#f97316');
+      const stageCore = isOverheated
+        ? (redBlink ? '#fecaca' : '#f87171')
+        : flashHot
+          ? '#ffffff'
+          : isCoolBand
+            ? '#e0f2fe'
+            : isWarmBand
+              ? '#fef3c7'
+              : '#fde047';
+      const stageGlowRgb = isOverheated
+        ? '239, 68, 68'
+        : isCoolBand
+          ? '56, 189, 248'
+          : isWarmBand
+            ? '245, 158, 11'
+            : '239, 68, 68';
+
+      // 2B. AMBIENT BRIDGE LED HALOS — drawn behind the rifle so the sight block & bridge cleanly mask them
+      for (let i = 0; i < 4; i++) {
+        const cellFill = Math.max(0, Math.min(2, activePool - i * 2));
+        if (cellFill <= 0) continue;
+        const q = meta.ledQuads[i];
+        const isHalf = cellFill === 1;
+        const cx = snapX + q.center[0] * pxScale;
+        const cy = snapY + (q.center[1] - 2) * pxScale;
+        const haloR = (10 + i * 1.5) * pxScale;
+        const haloAlpha = isOverheated ? (isHalf ? 0.30 : 0.48) : (isHalf ? 0.24 : 0.40);
+        const halo = ctx.createRadialGradient(cx, cy, pxScale, cx, cy, haloR);
+        halo.addColorStop(0, `rgba(${stageGlowRgb}, ${haloAlpha})`);
+        halo.addColorStop(0.55, `rgba(${stageGlowRgb}, ${haloAlpha * 0.28})`);
+        halo.addColorStop(1, `rgba(${stageGlowRgb}, 0)`);
+        ctx.fillStyle = halo;
+        ctx.fillRect(cx - haloR, cy - haloR, haloR * 2, haloR * 2);
+      }
+
+      // 3. WEAPON VIEWMODEL SPRITE (cleanly occludes flash, idle arc & downward LED bloom behind solid metal)
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(spr, snapX, snapY, sw, sh);
+
+      const fillQuad = (pts: [number, number][], color: string) => {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(snapX + pts[0][0] * pxScale, snapY + pts[0][1] * pxScale);
+        for (let k = 1; k < pts.length; k++) {
+          ctx.lineTo(snapX + pts[k][0] * pxScale, snapY + pts[k][1] * pxScale);
+        }
+        ctx.closePath();
+        ctx.fill();
+      };
+
+      // 4A. Perspective-Aligned 4-Cell Top Bridge Capacitor Strip (crisp recessed cells, zero side bleed)
+      for (let i = 0; i < 4; i++) {
+        const q = meta.ledQuads[i];
+        const cellFill = Math.max(0, Math.min(2, activePool - i * 2));
+
+        fillQuad(q.bezel, '#070a0f');
+        fillQuad(q.full, '#141d29');
+
+        if (cellFill > 0) {
+          const isHalf = cellFill === 1;
+          fillQuad(isHalf ? q.half : q.full, stageMain);
+          fillQuad(isHalf ? q.coreHalf : q.coreFull, stageCore);
+        }
+      }
+
+      // 4B. Perspective-Aligned Underside Ammo Cartridge Cells (flush inside slanted magazine window)
+      for (let ci = 0; ci < 4; ci++) {
+        const cq = meta.cartridgeQuads[ci];
+        const cellFill = Math.max(0, Math.min(2, activePool - ci * 2));
+        fillQuad(cq.full, '#0d1520');
+        if (cellFill > 0) {
+          const isHalf = cellFill === 1;
+          fillQuad(isHalf ? cq.half : cq.full, stageMain);
+          fillQuad(isHalf ? cq.coreHalf : cq.coreFull, stageCore);
+        }
+      }
+
+      // 4C. Perspective-Aligned Flank Power Conduit (3 clean segments broken behind the steel clamps)
+      for (const seg of meta.conduitQuads) {
+        if (activePool > 0 || isOverheated) {
+          fillQuad(seg.outer, stageMain);
+          fillQuad(seg.core, stageCore);
+        } else {
+          fillQuad(seg.outer, '#121b26');
+        }
+      }
+
+      // 4D. Perspective-Aligned Slanted Cooling Louvers Glow on Redline / Overheat
+      if (isOverheated || chargeCount <= 2) {
+        const ventAlpha = isOverheated ? 0.38 + heatFrac * 0.6 : (redBlink ? 0.52 : 0.20);
+        ctx.save();
+        ctx.globalAlpha = ventAlpha;
+        for (const vq of meta.ventQuads) {
+          fillQuad(vq, isOverheated ? '#f97316' : '#ef4444');
+        }
+        ctx.restore();
+      }
+
+      // 4E. Foreground U-Shaped Rear Iron Sight — always occludes top LED cells & glow halos
+      ctx.drawImage(bank.arcLanceRearSight, snapX, snapY, sw, sh);
+
+      // 4F. Rising Pixel Steam Wisps from Vents & Copper Coils During 4s Overheat Cooldown
+      if (isOverheated && heatFrac > 0.04) {
+        ctx.save();
+        for (let si = 0; si < 7; si++) {
+          const phase = (t * 1.45 + si * 0.173) % 1;
+          const vAnchor = meta.vents[si % meta.vents.length];
+          const sx =
+            snapX +
+            Math.round(vAnchor[0] - 4 + Math.sin(t * 3.2 + si * 2.1) * 7 - phase * 10) * pxScale;
+          const sy = snapY + Math.round(vAnchor[1] - 4 - phase * 42) * pxScale;
+          const pSize = (3 + Math.floor(phase * 4)) * pxScale;
+          const alpha = (1 - phase) * Math.min(1, heatFrac * 1.6) * 0.42;
+          ctx.globalAlpha = alpha;
+          ctx.fillStyle = phase < 0.25 ? '#fed7aa' : '#cbd5e1';
+          ctx.fillRect(sx, sy, pSize, pSize);
+        }
+        ctx.restore();
+      }
+
+      ctx.restore();
+    } else {
+      const ledOn = Math.sin(t * 2.2) > -0.6;
+      const spr = ledOn ? bank.workLampOn : bank.workLampDim;
+      const wMeta = bank.workLampMeta;
+      const sw = spr.width * pxScale;
+      const sh = spr.height * pxScale;
+      const landDip = (cam.landingRecoil ?? 0) * 26;
+      const strideX = Math.sin(state.swayPhase * 0.88) * 7.5;
+      const strideY = Math.abs(Math.cos(state.swayPhase * 0.88)) * 8.0 + Math.sin(t * 1.9) * 1.8;
+      // Grounded cleanly through bottom edge (y=316..784) so steep forearm never detaches on sway/jump
+      const restLeft = cam.isTouch ? 768 : 836;
+      const rawLeft =
+        restLeft +
+        Math.max(-34, Math.min(34, state.lanternLagX * 0.9)) +
+        strideX;
+      const rawTop =
+        316 +
+        Math.max(-22, Math.min(34, state.lanternLagY * 0.82)) +
+        strideY +
+        landDip;
+      const snapX = Math.round(rawLeft / pxScale) * pxScale;
+      const snapY = Math.round(rawTop / pxScale) * pxScale;
+
+      ctx.save();
+      // Subtle pendulum carry tilt on turns & footsteps pivoted off the wrist/forearm
+      const lampTilt = Math.max(-0.045, Math.min(0.045, state.lanternLagX * 0.0012 + strideX * 0.0014));
+      if (Math.abs(lampTilt) > 0.001) {
+        const pivotX = snapX + sw * 0.78;
+        const pivotY = snapY + sh * 0.88;
+        ctx.translate(pivotX, pivotY);
+        ctx.rotate(lampTilt);
+        ctx.translate(-pivotX, -pivotY);
+      }
+
+      // Soft atmospheric cold-phosphor bloom strictly BEHIND the cage & steel housing
+      const bx = snapX + Math.round(wMeta.bulb[0]) * pxScale;
+      const by = snapY + Math.round(wMeta.bulb[1]) * pxScale;
+      const lampPulse = Math.max(0.45, Math.min(1.08, fc.lanStrength / 0.68)) * (0.97 + 0.03 * Math.sin(t * 19.5));
+      const glowR = 135 * lampPulse;
+      const grad = ctx.createRadialGradient(bx, by, 14, bx, by, glowR);
+      grad.addColorStop(0, `rgba(218, 238, 255, ${0.42 * lampPulse})`);
+      grad.addColorStop(0.36, `rgba(147, 197, 253, ${0.22 * lampPulse})`);
+      grad.addColorStop(0.72, `rgba(96, 165, 250, ${0.08 * lampPulse})`);
+      grad.addColorStop(1, 'rgba(96, 165, 250, 0)');
       ctx.fillStyle = grad;
-      ctx.fillRect(fx - 120, fy - 120, 240, 240);
+      ctx.fillRect(bx - glowR, by - glowR, glowR * 2, glowR * 2);
+
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(spr, snapX, snapY, sw, sh);
+      ctx.restore();
     }
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(spr, snapX, snapY, sw, sh);
-    ctx.restore();
   } else {
     const baseX =
       (cam.isTouch ? 945 : 1090) +

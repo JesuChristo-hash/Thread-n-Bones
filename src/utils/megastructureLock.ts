@@ -504,6 +504,22 @@ export function writeMegaStoryState(patch: Partial<MegaStoryState>): MegaStorySt
   return next;
 }
 
+export function clearMegaRelaysState(): MegaStoryState {
+  const cur = readMegaStoryState();
+  const next: MegaStoryState = {
+    ...cur,
+    relaysUnlocked: {},
+  };
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(LS_STORY_KEY, JSON.stringify(next));
+    } catch {
+      // ignore localStorage errors
+    }
+  }
+  return next;
+}
+
 export function resetMegaStoryState(): MegaStoryState {
   if (typeof window !== 'undefined') {
     try {

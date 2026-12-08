@@ -33,6 +33,10 @@ export interface ChiptuneAudioType {
   playStructuralShift?: (pan?: number, intensity?: number) => void;
   playBulkheadClunk?: () => void;
   playArcLanceFire?: () => void;
+  playArcLanceDryFire?: () => void;
+  playArcLanceRecharge?: (pip?: number, maxPip?: number) => void;
+  playArcLanceOverheat?: () => void;
+  playArcLanceCoolComplete?: () => void;
   playEnemyHit?: (killed?: boolean) => void;
   playPlayerHurt?: () => void;
   playWeaponEquip?: () => void;
@@ -472,33 +476,198 @@ export const ChiptuneAudio: any = {
     const dest = this.sfxBus || this.ctx.destination;
     const now = this.ctx.currentTime;
 
-    // High-voltage arc snap
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(920, now);
-    osc.frequency.exponentialRampToValueAtTime(140, now + 0.14);
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(0.28, now + 0.006);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
-    osc.connect(gain);
-    gain.connect(dest);
-    osc.start(now);
-    osc.stop(now + 0.17);
+    // 1. Thunderous arc-plasma air crack & ionized sizzle tail
+    const nLen = Math.floor(this.ctx.sampleRate * 0.22);
+    const nBuf = this.ctx.createBuffer(1, nLen, this.ctx.sampleRate);
+    const ch = nBuf.getChannelData(0);
+    for (let i = 0; i < nLen; i++) {
+      const frac = i / nLen;
+      const crackle = frac > 0.22 && (i % 41 < 5) ? 1.55 : 1.0;
+      ch[i] = (Math.random() * 2 - 1) * Math.exp(-frac * 4.2) * crackle;
+    }
+    const nSrc = this.ctx.createBufferSource();
+    nSrc.buffer = nBuf;
+    const nFilt = this.ctx.createBiquadFilter();
+    nFilt.type = 'bandpass';
+    nFilt.frequency.setValueAtTime(3400, now);
+    nFilt.frequency.exponentialRampToValueAtTime(580, now + 0.20);
+    nFilt.Q.setValueAtTime(0.75, now);
+    const nGain = this.ctx.createGain();
+    nGain.gain.setValueAtTime(0.0001, now);
+    nGain.gain.linearRampToValueAtTime(0.64, now + 0.002);
+    nGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.21);
+    nSrc.connect(nFilt);
+    nFilt.connect(nGain);
+    nGain.connect(dest);
+    nSrc.start(now);
 
-    // Sub-thump coil discharge
+    // 2. Dual detuned high-voltage plasma rail tear
+    [1.0, 1.045].forEach((det, idx) => {
+      const osc = this.ctx!.createOscillator();
+      const oFilt = this.ctx!.createBiquadFilter();
+      const gain = this.ctx!.createGain();
+      osc.type = idx === 0 ? 'sawtooth' : 'square';
+      osc.frequency.setValueAtTime(1950 * det, now);
+      osc.frequency.exponentialRampToValueAtTime(98 * det, now + 0.19);
+      oFilt.type = 'lowpass';
+      oFilt.frequency.setValueAtTime(6200, now);
+      oFilt.frequency.exponentialRampToValueAtTime(420, now + 0.21);
+      oFilt.Q.setValueAtTime(2.2, now);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(idx === 0 ? 0.34 : 0.20, now + 0.003);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.21);
+      osc.connect(oFilt);
+      oFilt.connect(gain);
+      gain.connect(dest);
+      osc.start(now);
+      osc.stop(now + 0.22);
+    });
+
+    // 3. Heavy chest-thumping plasma concussion sub-bass punch
     const sub = this.ctx.createOscillator();
     const sGain = this.ctx.createGain();
-    sub.type = 'triangle';
-    sub.frequency.setValueAtTime(160, now);
-    sub.frequency.exponentialRampToValueAtTime(42, now + 0.18);
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(155, now);
+    sub.frequency.exponentialRampToValueAtTime(34, now + 0.26);
     sGain.gain.setValueAtTime(0.0001, now);
-    sGain.gain.linearRampToValueAtTime(0.32, now + 0.005);
-    sGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.2);
+    sGain.gain.linearRampToValueAtTime(0.68, now + 0.004);
+    sGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.28);
     sub.connect(sGain);
     sGain.connect(dest);
     sub.start(now);
-    sub.stop(now + 0.22);
+    sub.stop(now + 0.29);
+  },
+
+  playArcLanceDryFire() {
+    if (this.sfxVolume <= 0.001) return;
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const dest = this.sfxBus || this.ctx.destination;
+    const now = this.ctx.currentTime;
+
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(1400, now);
+    osc.frequency.exponentialRampToValueAtTime(320, now + 0.028);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(0.11, now + 0.002);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.032);
+    osc.connect(gain);
+    gain.connect(dest);
+    osc.start(now);
+    osc.stop(now + 0.036);
+  },
+
+  playArcLanceRecharge(pip = 1, maxPip = 4) {
+    if (this.sfxVolume <= 0.001) return;
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const dest = this.sfxBus || this.ctx.destination;
+    const now = this.ctx.currentTime;
+
+    // Quiet dry relay tick; subtle metallic lock-in when full
+    const isFull = pip >= maxPip;
+    const osc = this.ctx.createOscillator();
+    const filt = this.ctx.createBiquadFilter();
+    const gain = this.ctx.createGain();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(isFull ? 960 : 620 + pip * 65, now);
+    osc.frequency.exponentialRampToValueAtTime(isFull ? 440 : 280, now + 0.024);
+    filt.type = 'bandpass';
+    filt.frequency.setValueAtTime(isFull ? 1600 : 1100, now);
+    filt.Q.setValueAtTime(2.0, now);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(isFull ? 0.036 : 0.022, now + 0.002);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + (isFull ? 0.045 : 0.026));
+    osc.connect(filt);
+    filt.connect(gain);
+    gain.connect(dest);
+    osc.start(now);
+    osc.stop(now + (isFull ? 0.05 : 0.03));
+  },
+
+  playArcLanceOverheat() {
+    if (this.sfxVolume <= 0.001) return;
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const dest = this.sfxBus || this.ctx.destination;
+    const now = this.ctx.currentTime;
+
+    // 1. Thermal breaker trip clunk + descending warning whine
+    const trip = this.ctx.createOscillator();
+    const tGain = this.ctx.createGain();
+    trip.type = 'sawtooth';
+    trip.frequency.setValueAtTime(520, now);
+    trip.frequency.exponentialRampToValueAtTime(92, now + 0.34);
+    tGain.gain.setValueAtTime(0.0001, now);
+    tGain.gain.linearRampToValueAtTime(0.24, now + 0.008);
+    tGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.36);
+    trip.connect(tGain);
+    tGain.connect(dest);
+    trip.start(now);
+    trip.stop(now + 0.38);
+
+    // 2. Pressurized steam vent hiss (~1.15s)
+    const dur = 1.15;
+    const nLen = Math.floor(this.ctx.sampleRate * dur);
+    const nBuf = this.ctx.createBuffer(1, nLen, this.ctx.sampleRate);
+    const ch = nBuf.getChannelData(0);
+    for (let i = 0; i < nLen; i++) {
+      const env = Math.min(1, i / (nLen * 0.06)) * Math.exp(-i / (nLen * 0.45));
+      ch[i] = (Math.random() * 2 - 1) * env;
+    }
+    const nSrc = this.ctx.createBufferSource();
+    nSrc.buffer = nBuf;
+    const nFilt = this.ctx.createBiquadFilter();
+    nFilt.type = 'bandpass';
+    nFilt.frequency.setValueAtTime(2800, now);
+    nFilt.frequency.exponentialRampToValueAtTime(980, now + dur);
+    nFilt.Q.setValueAtTime(1.1, now);
+    const nGain = this.ctx.createGain();
+    nGain.gain.setValueAtTime(0.0001, now);
+    nGain.gain.linearRampToValueAtTime(0.28, now + 0.03);
+    nGain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    nSrc.connect(nFilt);
+    nFilt.connect(nGain);
+    nGain.connect(dest);
+    nSrc.start(now);
+  },
+
+  playArcLanceCoolComplete() {
+    if (this.sfxVolume <= 0.001) return;
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const dest = this.sfxBus || this.ctx.destination;
+    const now = this.ctx.currentTime;
+
+    // Crisp mechanical relay latch
+    const click = this.ctx.createOscillator();
+    const cGain = this.ctx.createGain();
+    click.type = 'square';
+    click.frequency.setValueAtTime(1100, now);
+    click.frequency.exponentialRampToValueAtTime(360, now + 0.028);
+    cGain.gain.setValueAtTime(0.0001, now);
+    cGain.gain.linearRampToValueAtTime(0.11, now + 0.002);
+    cGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.032);
+    click.connect(cGain);
+    cGain.connect(dest);
+    click.start(now);
+    click.stop(now + 0.036);
+
+    // Clean two-step capacitor online chime
+    const notes = [520, 780];
+    notes.forEach((freq, idx) => {
+      const t0 = now + 0.035 + idx * 0.065;
+      const osc = this.ctx!.createOscillator();
+      const gain = this.ctx!.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, t0);
+      osc.frequency.exponentialRampToValueAtTime(freq * 1.08, t0 + 0.09);
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.linearRampToValueAtTime(0.09, t0 + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.11);
+      osc.connect(gain);
+      gain.connect(dest);
+      osc.start(t0);
+      osc.stop(t0 + 0.12);
+    });
   },
 
   playEnemyHit(killed = false) {

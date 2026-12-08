@@ -34,12 +34,14 @@ export interface DevMenuScreenProps {
   addLog: any;
   devTriggerPostBossReveal?: (bossKey: 'The Weaver' | 'Zealot' | 'The Begotten') => void;
   devTriggerSandbox?: () => void;
+  devTriggerCombatRange?: () => void;
   megaDebugEnabled?: boolean;
   setMegaDebugEnabled?: React.Dispatch<React.SetStateAction<boolean>>;
   megaStalkerEnabled?: boolean;
   setMegaStalkerEnabled?: React.Dispatch<React.SetStateAction<boolean>>;
   isMegastructureLocked?: boolean;
   onClearMegaLock?: () => void;
+  onResetMegaStory?: () => void;
   archive: any;
   bossPhase: any;
   bossState: any;
@@ -161,12 +163,14 @@ export default function DevMenuScreen({
   addLog,
   devTriggerPostBossReveal,
   devTriggerSandbox,
+  devTriggerCombatRange,
   megaDebugEnabled,
   setMegaDebugEnabled,
   megaStalkerEnabled,
   setMegaStalkerEnabled,
   isMegastructureLocked,
   onClearMegaLock,
+  onResetMegaStory,
   archive,
   bossPhase,
   bossState,
@@ -1262,13 +1266,13 @@ export default function DevMenuScreen({
             <div className={panelCls}>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5">
-                  <Eye className="w-4 h-4 text-[#c49a5c] shrink-0" />
+                  <Eye className="w-4 h-4 text-[#38bdf8] shrink-0" />
                   <div>
-                    <div className="text-xs font-['Cinzel',_serif] font-bold uppercase tracking-[0.14em] text-[#f3dfb8]">
-                      Experimental Prototypes
+                    <div className="text-xs font-['Cinzel',_serif] font-bold uppercase tracking-[0.14em] text-[#e0f2fe]">
+                      Megastructure Substructure
                     </div>
-                    <div className="text-[10.5px] text-[#9c92a8]">
-                      Isolated side-venture testbeds outside the main run loop.
+                    <div className="text-[10.5px] text-[#94a3b8]">
+                      FPS sector entry, isolated combat test range, AI toggles, and subsurface lock tools.
                     </div>
                   </div>
                 </div>
@@ -1276,37 +1280,37 @@ export default function DevMenuScreen({
                   <button
                     type="button"
                     onClick={() => {
-                      addLog('[DEV] Entering FPS Dungeon Sandbox (Test Chamber 00).');
+                      addLog('[DEV] Entering Megastructure Substructure (Sector 00).');
                       if (devTriggerSandbox) {
                         devTriggerSandbox();
                       } else {
                         setScreen('FIRST_PERSON_TEST');
                       }
                     }}
-                    className="px-3.5 py-1.5 bg-[#121216] hover:bg-[#1d1c24] border border-[#7c7388]/80 hover:border-[#E3E3E3] text-[10px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.16em] text-[#E3E3E3] transition-colors cursor-pointer"
+                    className="px-3.5 py-1.5 bg-[#121216] hover:bg-[#1d1c24] border border-[#7c7388]/80 hover:border-[#E3E3E3] text-[10px] font-mono font-bold uppercase tracking-[0.14em] text-[#E3E3E3] transition-colors cursor-pointer"
                   >
-                    FPS Dungeon Sandbox
+                    Enter Megastructure (S00)
                   </button>
-                  {(['The Weaver', 'Zealot', 'The Begotten'] as const).map((bKey) => (
+                  {devTriggerCombatRange && (
                     <button
-                      key={bKey}
                       type="button"
                       onClick={() => {
-                        addLog(`[DEV] Testing Post-Boss Slab Gate → ${bKey}.`);
-                        devTriggerPostBossReveal?.(bKey);
+                        addLog('[DEV] Launching isolated Combat Test Range (unarmed, debug binds active).');
+                        devTriggerCombatRange();
                       }}
-                      className="px-3 py-1.5 bg-[#1a0d10] hover:bg-[#2a1419] border border-[#b08749]/75 hover:border-[#f4d78b] text-[10px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.14em] text-[#f3dfb8] transition-colors cursor-pointer"
+                      className="px-3.5 py-1.5 bg-[#082f49] hover:bg-[#0369a1] border border-[#38bdf8] text-[10px] font-mono font-bold uppercase tracking-[0.14em] text-[#e0f2fe] transition-colors cursor-pointer"
+                      title="Launch bright isolated Combat Test Range unarmed (debug keys J/U/K/N auto-enabled)"
                     >
-                      {bKey === 'The Weaver' ? 'Weaver Gate' : bKey === 'Zealot' ? 'Zealot Gate' : 'Begotten Gate'}
+                      Combat Test Range
                     </button>
-                  ))}
+                  )}
                   {setMegaDebugEnabled && (
                     <button
                       type="button"
                       onClick={() => {
                         setMegaDebugEnabled((prev) => {
                           const next = !prev;
-                          addLog(`[DEV] Megastructure Debug Keybinds (J / U / N): ${next ? 'ENABLED' : 'DISABLED'}.`);
+                          addLog(`[DEV] Megastructure Debug Keybinds (J / U / K / N): ${next ? 'ENABLED' : 'DISABLED'}.`);
                           return next;
                         });
                       }}
@@ -1315,28 +1319,11 @@ export default function DevMenuScreen({
                           ? 'bg-[#0a1820] border-[#22d3ee] text-[#67e8f9]'
                           : 'bg-[#0d1117] border-[#334155] hover:border-[#64748b] text-[#94a3b8]'
                       }`}
-                      title="Toggle [J] Boundaries, [U] Highlight Stalker, [N] Depth Selector inside FPS Megastructure"
+                      title="Toggle [J] Boundaries, [U] Highlight Stalker, [K] Freeze AI, [N] Depth Selector"
                     >
-                      {`Mega Debug [J/U/N]: ${megaDebugEnabled ? 'ON' : 'OFF'}`}
+                      {`Mega Debug [J/U/K/N]: ${megaDebugEnabled ? 'ON' : 'OFF'}`}
                     </button>
                   )}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const next = !isPerfOverlayEnabled();
-                      setPerfOverlayEnabled(next);
-                      setPerfOverlayUi(next);
-                      addLog(`[DEV] FPS perf overlay: ${next ? 'ENABLED' : 'DISABLED'} (also via ?perf=1).`);
-                    }}
-                    className={`px-3 py-1.5 border text-[10px] font-mono font-bold uppercase tracking-[0.14em] transition-colors cursor-pointer ${
-                      perfOverlayUi
-                        ? 'bg-[#0a2010] border-[#4ade80] text-[#86efac]'
-                        : 'bg-[#0d1117] border-[#334155] hover:border-[#64748b] text-[#94a3b8]'
-                    }`}
-                    title="Show frame / JS / raycast / upload / blit / automap timings on the FPS view"
-                  >
-                    {`Perf Overlay: ${perfOverlayUi ? 'ON' : 'OFF'}`}
-                  </button>
                   {setMegaStalkerEnabled && (
                     <button
                       type="button"
@@ -1357,6 +1344,19 @@ export default function DevMenuScreen({
                       {`Mega Stalker: ${megaStalkerEnabled ? 'ON' : 'OFF'}`}
                     </button>
                   )}
+                  {onResetMegaStory && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onResetMegaStory();
+                        addLog('[DEV] Megastructure story reset (weapon/suit, Sector 03 relays, GV uplink, endings cleared).');
+                      }}
+                      className="px-3 py-1.5 border text-[10px] font-mono font-bold uppercase tracking-[0.14em] transition-colors cursor-pointer bg-[#1c140a] border-amber-500/70 hover:border-amber-300 text-amber-200"
+                      title="Resets tb_mega_story_v1 (drops Arc-Lance/suit, re-locks Sector 03 relays, clears GV uplink & endings)"
+                    >
+                      Reset Mega Story
+                    </button>
+                  )}
                   {onClearMegaLock && (
                     <button
                       type="button"
@@ -1366,11 +1366,59 @@ export default function DevMenuScreen({
                           ? 'bg-[#241010] border-red-500/80 hover:border-red-300 text-red-200'
                           : 'bg-[#0d1117] border-[#334155] hover:border-[#64748b] text-[#64748b]'
                       }`}
-                      title="Wipes all 6 persistent Megastructure lock layers (localStorage, cookie, window.name, URL hash, IndexedDB, CacheStorage)"
+                      title="Wipes all 6 persistent Megastructure lock layers"
                     >
                       {isMegastructureLocked ? 'Clear Mega Lock [ACTIVE]' : 'Mega Lock: Clear'}
                     </button>
                   )}
+                </div>
+              </div>
+            </div>
+
+         <div className={panelCls}>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <Eye className="w-4 h-4 text-[#c49a5c] shrink-0" />
+                  <div>
+                    <div className="text-xs font-['Cinzel',_serif] font-bold uppercase tracking-[0.14em] text-[#f3dfb8]">
+                      Experimental Prototypes
+                    </div>
+                    <div className="text-[10.5px] text-[#9c92a8]">
+                      Post-boss slab reveals, perf diagnostics, and side-venture testbeds.
+                    </div>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {(['The Weaver', 'Zealot', 'The Begotten'] as const).map((bKey) => (
+                    <button
+                      key={bKey}
+                      type="button"
+                      onClick={() => {
+                        addLog(`[DEV] Testing Post-Boss Slab Gate → ${bKey}.`);
+                        devTriggerPostBossReveal?.(bKey);
+                      }}
+                      className="px-3 py-1.5 bg-[#1a0d10] hover:bg-[#2a1419] border border-[#b08749]/75 hover:border-[#f4d78b] text-[10px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.14em] text-[#f3dfb8] transition-colors cursor-pointer"
+                    >
+                      {bKey === 'The Weaver' ? 'Weaver Gate' : bKey === 'Zealot' ? 'Zealot Gate' : 'Begotten Gate'}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = !isPerfOverlayEnabled();
+                      setPerfOverlayEnabled(next);
+                      setPerfOverlayUi(next);
+                      addLog(`[DEV] FPS perf overlay: ${next ? 'ENABLED' : 'DISABLED'} (also via ?perf=1).`);
+                    }}
+                    className={`px-3 py-1.5 border text-[10px] font-mono font-bold uppercase tracking-[0.14em] transition-colors cursor-pointer ${
+                      perfOverlayUi
+                        ? 'bg-[#0a2010] border-[#4ade80] text-[#86efac]'
+                        : 'bg-[#0d1117] border-[#334155] hover:border-[#64748b] text-[#94a3b8]'
+                    }`}
+                    title="Show frame / JS / raycast / upload / blit / automap timings on the FPS view"
+                  >
+                    {`Perf Overlay: ${perfOverlayUi ? 'ON' : 'OFF'}`}
+                  </button>
                 </div>
               </div>
             </div>

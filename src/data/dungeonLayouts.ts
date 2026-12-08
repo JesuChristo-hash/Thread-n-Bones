@@ -154,7 +154,7 @@ export interface MegaLayerVariant {
 }
 
 export function isSolidDungeonTile(code: number): boolean {
-  return code === 1 || (code >= 4 && code <= 9);
+  return code === 1 || (code >= 4 && code <= 10);
 }
 
 export interface DungeonLayout {
@@ -2871,5 +2871,124 @@ export function generateProceduralDungeon(seedKey: string, act = 1): DungeonLayo
     entitySlots,
     shrines,
     scenery,
+  };
+}
+
+export function getMegaCombatTestRange(): DungeonLayout {
+  const S = 32;
+  const g: number[][] = Array.from({ length: S }, () => Array(S).fill(0));
+  const fH: number[][] = Array.from({ length: S }, () => Array(S).fill(0));
+  const cH: number[][] = Array.from({ length: S }, () => Array(S).fill(99));
+  const wH: number[][] = Array.from({ length: S }, () => Array(S).fill(0));
+
+  // Perimeter containment walls
+  for (let i = 0; i < S; i++) {
+    g[0][i] = 1;
+    g[S - 1][i] = 1;
+    g[i][0] = 1;
+    g[i][S - 1] = 1;
+  }
+
+  // Spawn bay divider baffle (keeps initial sightlines clean until stepping forward)
+  for (let x = 11; x <= 21; x++) {
+    if (x >= 14 && x <= 18) continue;
+    g[24][x] = 1;
+  }
+  // Distinct cyan Arc-Lance Locker (tile 10) & Target Reset Console (tile 6)
+  g[24][13] = 10;
+  g[24][19] = 6;
+
+  // West Cover Lane: staggered pillars for LOS & projectile dodging
+  const pillars: [number, number][] = [
+    [7, 19], [8, 19],
+    [11, 17], [12, 17],
+    [7, 14], [8, 14],
+    [11, 12], [12, 12],
+  ];
+  for (const [px, py] of pillars) {
+    g[py][px] = 1;
+    wH[py][px] = 1.4;
+  }
+
+  // East Void Trench (-12m chasm) with a 2-tile bridge at y=15..16
+  for (let y = 12; y <= 20; y++) {
+    for (let x = 19; x <= 26; x++) {
+      if (y === 15 || y === 16) {
+        fH[y][x] = 0; // Catwalk bridge
+      } else {
+        fH[y][x] = -12; // Void pit (Specimens stop here; Constructs hover across)
+      }
+    }
+  }
+
+  // North Ballistic Lane backstop pillars
+  g[6][10] = 1;
+  g[6][22] = 1;
+
+  return {
+    id: 'mega-combat-test-range',
+    title: 'DEV // COMBAT TEST RANGE',
+    subtitle: 'Isolated Ballistics, Cover & Void-Nav Sandbox',
+    mode: 'SANDBOX',
+    biome: 'CRYPT',
+    grid: g,
+    floorH: fH,
+    ceilH: cH,
+    wallH: wH,
+    start: { x: 16, y: 27, dir: 0 },
+    ascentStart: { x: 16, y: 27, dir: 0 },
+    exit: { x: 16, y: 30, label: 'EXIT COMBAT TEST RANGE' },
+    inscriptions: [],
+    entitySlots: [],
+    shrines: [],
+    scenery: [
+      { x: 10, y: 22, kind: 'SIGNAL_PYLON' },
+      { x: 22, y: 22, kind: 'SIGNAL_PYLON' },
+      { x: 16, y: 11, kind: 'CONDUIT_STACK' },
+    ],
+    wrapAround: false,
+    megastructure: true,
+    megaDepth: -1,
+    megaStyle: 'GALLERY',
+    stalkerProfile: 'PASSIVE',
+    terminals: [
+      {
+        id: 'term-range-lance',
+        x: 13,
+        y: 24,
+        label: 'ARC-LANCE LOCKER // TEST ISSUE',
+        header: 'BALLISTICS RANGE // WEAPON LOCKER',
+        kind: 'WEAPON_CACHE',
+        entries: [
+          {
+            stamp: 'DEV // RANGE-01',
+            lines: [
+              'Arc-Lance Mk-IV issued locally (story save untouched).',
+              'West lane: pillar cover + Specimen melee test.',
+              'East trench: -12m void pit + bridge + hovering Construct.',
+              '4.5s grace window active before targets engage.',
+            ],
+          },
+        ],
+      },
+      {
+        id: 'term-range-respawn',
+        x: 19,
+        y: 24,
+        label: 'RANGE CONSOLE // RESET TARGETS',
+        header: 'BALLISTICS RANGE // TARGET CONTROLLER',
+        kind: 'LOG',
+        entries: [
+          {
+            stamp: 'DEV // RESET',
+            lines: [
+              'All 4 range targets respawned at full HP.',
+              'Suit Integrity restored to 100% and capacitor recharged.',
+            ],
+          },
+        ],
+      },
+    ],
+    bulkheads: [],
   };
 }
