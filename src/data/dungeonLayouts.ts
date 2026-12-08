@@ -127,6 +127,7 @@ export interface MegaBulkhead {
   targetSpawn?: { x: number; y: number; dir: number };
   advancesAct?: boolean;
   requiredRelays?: string[];
+  requiresGvUpload?: boolean;
   isCoreEnd?: boolean;
 }
 
@@ -1035,6 +1036,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       label: 'BULKHEAD 02-B // LOWER DESCENT',
       role: 'DESCENT_B',
       targetDepth: 3,
+      requiresGvUpload: true,
       targetSpawn: { x: 16, y: 24, dir: 1 },
     };
 
@@ -1503,7 +1505,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       wallH: cB.wh,
       wallHeightScaleOverride: 10.5,
       scenery: scenery3,
-      terminals: [term03Rec],
+      terminals: [term03Rec, relay03_1, relay03_2, relay03_3],
       inscriptions: [
         { x: 15, y: 22, kind: 'CRITICAL', text: 'ATRIUM SKYBRIDGE OPEN // PROCEED NORTH ACROSS SHAFT TO BULKHEAD 03-B' },
       ],

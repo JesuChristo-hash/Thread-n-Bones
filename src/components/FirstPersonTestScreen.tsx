@@ -903,6 +903,13 @@ export default function FirstPersonTestScreen({
   megaStoryRef.current = megaStory;
   const [gvCommLine, setGvCommLine] = useState<string>('');
   const gvCommTimerRef = useRef<number | null>(null);
+  const [gvInstallAnim, setGvInstallAnim] = useState<boolean>(false);
+  const [relayGame, setRelayGame] = useState<{
+    pos: number;
+    dir: number;
+    locks: number;
+    flash: 'NONE' | 'HIT' | 'MISS';
+  }>({ pos: 15, dir: 1, locks: 0, flash: 'NONE' });
 
   const pushGvComm = useCallback((line: string, durationMs = 6800) => {
     setGvCommLine(line);
@@ -920,6 +927,40 @@ export default function FirstPersonTestScreen({
       if (line) pushGvComm(line, 7200);
     }
   }, [layout.megastructure, megaDepth, pushGvComm]);
+
+  useEffect(() => {
+    if (
+      !activeTerminal ||
+      activeTerminal.kind !== 'RELAY_LOCK' ||
+      !activeTerminal.relayId ||
+      megaStory.relaysUnlocked[activeTerminal.relayId]
+    ) {
+      return;
+    }
+    setRelayGame({ pos: 12, dir: 1, locks: 0, flash: 'NONE' });
+    let rafId = 0;
+    let last = performance.now();
+    const tick = (now: number) => {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      setRelayGame((prev) => {
+        const speed = 78 + prev.locks * 26;
+        let nextPos = prev.pos + prev.dir * speed * dt;
+        let nextDir = prev.dir;
+        if (nextPos >= 96) {
+          nextPos = 96;
+          nextDir = -1;
+        } else if (nextPos <= 4) {
+          nextPos = 4;
+          nextDir = 1;
+        }
+        return { ...prev, pos: nextPos, dir: nextDir };
+      });
+      rafId = window.requestAnimationFrame(tick);
+    };
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [activeTerminal, megaStory.relaysUnlocked]);
   const [terminalEntryIdx, setTerminalEntryIdx] = useState<number>(0);
   const [mapExpanded, setMapExpanded] = useState<boolean>(false);
   const [wayfinderLit, setWayfinderLit] = useState<boolean>(false);
@@ -1373,6 +1414,14 @@ export default function FirstPersonTestScreen({
         return;
       }
 
+      if (bh?.requiresGvUpload && !megaStoryRef.current.gvUploaded) {
+        try {
+          ChiptuneAudio.playBulkheadClunk?.();
+        } catch {}
+        showWhisper('INTERLOCK SEALED // MOUNT GV UPLINK AT CALIBRATION CORE 02-B', 3600, 'CRITICAL');
+        return;
+      }
+
       if (bh?.requiredRelays && bh.requiredRelays.length > 0) {
         const unlocked = megaStoryRef.current.relaysUnlocked;
         const done = bh.requiredRelays.filter((r) => Boolean(unlocked[r])).length;
@@ -1528,7 +1577,12 @@ export default function FirstPersonTestScreen({
       };
       if (term.kind === 'GV_UPLOAD' && !curStory.gvUploaded) {
         patch.gvUploaded = true;
-        pushGvComm('GV // "Link established! I am in your visor. Do not trust the static — keep descending."', 7600);
+        setGvInstallAnim(true);
+        window.setTimeout(() => setGvInstallAnim(false), 2600);
+        try {
+          ChiptuneAudio.playStructuralShift?.(0, 0.55);
+        } catch {}
+        pushGvComm('GV // "Link established! I am in your visor. Bulkhead 02-B is yours — keep descending."', 7600);
         showWhisper('HUD UPLINK // "GV" MODULE MOUNTED', 3400, 'CRITICAL');
       } else if (term.unlockLayerId && liveGeoRef.current.layerId !== term.unlockLayerId) {
         const nextGeo = buildLiveGeoForLayer(layoutRef.current, term.unlockLayerId);
@@ -1541,13 +1595,6 @@ export default function FirstPersonTestScreen({
           } catch {}
           showWhisper('COUNTERWEIGHTS RELEASED // WEST RADIAL FOLD UNSEALED', 3600, 'CRITICAL');
         }
-      } else if (term.kind === 'RELAY_LOCK' && term.relayId && !curStory.relaysUnlocked[term.relayId]) {
-        patch.relaysUnlocked = { [term.relayId]: true };
-        try {
-          ChiptuneAudio.playBulkheadClunk?.();
-          ChiptuneAudio.playStructuralShift?.(0, 0.45);
-        } catch {}
-        showWhisper(`RELAY OVERRIDE ENGAGED // ${term.relayId.toUpperCase()}`, 2800, 'CRITICAL');
       }
       const nextStory = writeMegaStoryState(patch);
       setMegaStory(nextStory);
@@ -3307,8 +3354,26 @@ export default function FirstPersonTestScreen({
                   kind: 'TERMINAL',
                   id: term.id,
                   title: term.label,
-                  subtitle: 'WALL CONSOLE // CRT',
-                  verb: 'ACCESS LOG',
+                  subtitle:
+                    term.kind === 'GV_UPLOAD'
+                      ? megaStoryRef.current.gvUploaded
+                        ? 'VISOR UPLINK // GV ONLINE'
+                        : 'CRITICAL UPLINK // INSTALL GV'
+                      : term.kind === 'RELAY_LOCK' && term.relayId
+                        ? megaStoryRef.current.relaysUnlocked[term.relayId]
+                          ? 'MANUAL RELAY // OVERRIDDEN'
+                          : 'MANUAL RELAY // CALIBRATION REQUIRED'
+                        : 'WALL CONSOLE // CRT',
+                  verb:
+                    term.kind === 'GV_UPLOAD'
+                      ? megaStoryRef.current.gvUploaded
+                        ? 'INSPECT UPLINK'
+                        : 'MOUNT GV MODULE'
+                      : term.kind === 'RELAY_LOCK' && term.relayId
+                        ? megaStoryRef.current.relaysUnlocked[term.relayId]
+                          ? 'INSPECT RELAY'
+                          : 'CALIBRATE BREAKER'
+                        : 'ACCESS LOG',
                   terminal: term,
                 };
               }
@@ -3826,7 +3891,13 @@ export default function FirstPersonTestScreen({
           ? '#38bdf8'
           : '#fbbf24'
         : interactTarget?.kind === 'TERMINAL'
-          ? '#6cb896'
+          ? interactTarget.terminal.kind === 'GV_UPLOAD'
+            ? '#34d399'
+            : interactTarget.terminal.kind === 'RELAY_LOCK' && interactTarget.terminal.relayId
+              ? megaStory.relaysUnlocked[interactTarget.terminal.relayId]
+                ? '#4ade80'
+                : '#fbbf24'
+              : '#6cb896'
           : interactTarget?.kind === 'EXIT'
             ? layout.megastructure
               ? interactTarget.bulkhead?.role === 'DESCENT_B'
@@ -4170,7 +4241,44 @@ export default function FirstPersonTestScreen({
         style={{ bottom: 'max(1rem, env(safe-area-inset-bottom))' }}
         onPointerDown={(e) => e.stopPropagation()}
       >
-        {isMega && megaStory.gvUploaded && gvCommLine && (
+        {isMega && gvInstallAnim && (
+        <div className="pointer-events-none absolute inset-0 z-50 flex flex-col items-center justify-center bg-[#04140d]/80 font-mono">
+          <div className="border-2 border-[#34d399] bg-[#061811]/95 px-6 py-4 text-center shadow-[0_0_32px_rgba(52,211,153,0.45)] animate-pulse">
+            <div className="text-[10px] tracking-[0.28em] text-[#6ee7b7] uppercase">
+              VISOR SUB-MODULE DETECTED // 1420.4 MHz
+            </div>
+            <div className="mt-1.5 text-base font-bold tracking-[0.2em] text-[#a7f3d0] uppercase">
+              MOUNTING GV CARRIER INTERFACE...
+            </div>
+            <div className="mt-2 h-1.5 w-64 bg-[#0b291d] overflow-hidden mx-auto">
+              <div className="h-full w-full bg-[#34d399] animate-pulse" />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* GV VISOR MODULE */}
+      {isMega && megaStory.gvUploaded && (
+        <div className="pointer-events-none absolute top-4 right-4 z-20 flex items-center gap-2.5 px-2.5 py-1.5 bg-[#05110c]/90 border border-[#34d399]/55 font-mono shadow-[0_0_14px_rgba(16,185,129,0.22)]">
+          <div className="flex items-end gap-[2px] h-4 w-6">
+            {[0.45, 0.85, 0.6, 1.0, 0.5].map((h, i) => (
+              <div
+                key={i}
+                className={gvCommLine ? 'w-[3px] bg-[#34d399] animate-pulse' : 'w-[3px] bg-[#1f6b4f]'}
+                style={{ height: Math.round((gvCommLine ? h : h * 0.45) * 16) + "px" }}
+              />
+            ))}
+          </div>
+          <div className="leading-tight">
+            <div className="text-[9px] font-bold tracking-[0.22em] text-[#6ee7b7]">GV // UPLINK</div>
+            <div className="text-[8px] tracking-[0.14em] text-[#34d399]/80">
+              {gvCommLine ? 'TX ACTIVE' : 'CARRIER IDLE'}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {isMega && megaStory.gvUploaded && gvCommLine && (
         <div
           className="pointer-events-none absolute top-14 left-1/2 -translate-x-1/2 z-30 max-w-xl px-3.5 py-1.5 bg-[#07110d]/90 border border-[#4ade80]/50 text-[#86efac] text-[11px] tracking-wide font-mono shadow-lg"
           style={{ textShadow: '0 0 8px rgba(74, 222, 128, 0.45)' }}
@@ -4496,6 +4604,73 @@ export default function FirstPersonTestScreen({
                   [ESC] DISCONNECT
                 </button>
               </div>
+              {activeTerminal.kind === 'RELAY_LOCK' &&
+                activeTerminal.relayId &&
+                !megaStory.relaysUnlocked[activeTerminal.relayId] && (
+                  <div className="relative z-10 mt-3 mb-4 p-3.5 bg-[#09120e] border border-[#fbbf24]/60">
+                    <div className="flex items-center justify-between text-[10px] tracking-[0.18em] uppercase text-[#fcd34d]">
+                      <span>RELAY CALIBRATION MINIGAME // PHASE LOCK ({relayGame.locks}/2)</span>
+                      <span>TARGET: 38–62%</span>
+                    </div>
+                    <div className="relative mt-2.5 h-6 w-full bg-[#040806] border border-[#334155] overflow-hidden">
+                      <div
+                        className="absolute top-0 bottom-0 bg-[#10b981]/35 border-x border-[#34d399]"
+                        style={{ left: '38%', width: '24%' }}
+                      />
+                      <div
+                        className="absolute top-0 bottom-0 w-1.5 -ml-[3px] bg-[#fde047] shadow-[0_0_8px_#fde047]"
+                        style={{ left: relayGame.pos + "%" }}
+                      />
+                    </div>
+                    <div className="mt-3 flex items-center justify-between">
+                      <span className="text-[10px] tracking-[0.12em] text-[#94a3b8]">
+                        {relayGame.flash === 'MISS'
+                          ? 'PHASE MISMATCH — RETRY ALIGNMENT'
+                          : relayGame.flash === 'HIT'
+                            ? 'PHASE LOCKED — ALIGN NEXT HARMONIC'
+                            : 'ENGAGE WHEN NEEDLE CROSSES GREEN BAND'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const inZone = relayGame.pos >= 38 && relayGame.pos <= 62;
+                          if (inZone) {
+                            const nextLocks = relayGame.locks + 1;
+                            try {
+                              ChiptuneAudio.playBulkheadClunk?.();
+                            } catch {}
+                            if (nextLocks >= 2 && activeTerminal.relayId) {
+                              const nextStory = writeMegaStoryState({
+                                relaysUnlocked: { [activeTerminal.relayId]: true },
+                              });
+                              setMegaStory(nextStory);
+                              try {
+                                ChiptuneAudio.playStructuralShift?.(0, 0.5);
+                              } catch {}
+                              showWhisper(
+                                `RELAY OVERRIDE ENGAGED // ${activeTerminal.relayId.toUpperCase()}`,
+                                2800,
+                                'CRITICAL'
+                              );
+                            } else {
+                              setRelayGame((prev) => ({ ...prev, locks: nextLocks, flash: 'HIT' }));
+                            }
+                          } else {
+                            try {
+                              ChiptuneAudio.playTerminalBeep?.('close');
+                            } catch {}
+                            setRelayGame((prev) => ({ ...prev, locks: 0, flash: 'MISS' }));
+                          }
+                        }}
+                        className="px-3 py-1 bg-[#78350f]/80 hover:bg-[#92400e] border border-[#fbbf24] text-[#fef08a] text-[10px] font-bold uppercase tracking-[0.18em] cursor-pointer"
+                      >
+                        LOCK PHASE
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+
 
               <div className="relative z-10 mt-4 bg-[#040807] border border-[#1d3f31] p-4 min-h-[168px]">
                 <div className="flex items-center justify-between text-[10px] uppercase tracking-[0.16em] text-[#4da17c] border-b border-[#152d23] pb-2">
