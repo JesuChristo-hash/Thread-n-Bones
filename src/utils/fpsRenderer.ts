@@ -778,6 +778,25 @@ export function computeSolidScenerySet(layout: DungeonLayout): Set<string> {
     if (layout.megastructure && sc.kind === 'MEGA_CHAIN' && layout.floorH && layout.floorH[sc.y]?.[sc.x] <= -5.5) {
       continue;
     }
+    if (layout.megastructure) {
+      const baseH = layout.floorH ? layout.floorH[sc.y]?.[sc.x] ?? 0 : 0;
+      let nearObstacle = false;
+      for (let dy = -1; dy <= 1 && !nearObstacle; dy++) {
+        for (let dx = -1; dx <= 1 && !nearObstacle; dx++) {
+          if (dx === 0 && dy === 0) continue;
+          const nx = sc.x + dx;
+          const ny = sc.y + dy;
+          if (nx < 0 || ny < 0 || nx >= w || ny >= h) {
+            nearObstacle = true;
+          } else if (isSolidDungeonTile(grid[ny][nx])) {
+            nearObstacle = true;
+          } else if (layout.floorH && Math.abs((layout.floorH[ny]?.[nx] ?? 0) - baseH) > 0.45) {
+            nearObstacle = true;
+          }
+        }
+      }
+      if (nearObstacle) continue;
+    }
     solid.add(key);
     if (!checkAllReachable(solid)) {
       solid.delete(key);
@@ -3644,6 +3663,14 @@ function buildStaticWallLightsFromParts(
   return lights;
 }
 
+// Add a light unless one already sits at the same spot (the +/-16 wrap copies can land on existing lights)
+function pushUniqueLight(list: DynamicLight[], nl: DynamicLight): void {
+  for (let i = 0; i < list.length; i++) {
+    if (Math.abs(list[i].x - nl.x) < 0.01 && Math.abs(list[i].y - nl.y) < 0.01) return;
+  }
+  list.push(nl);
+}
+
 function buildStaticWallLights(layout: DungeonLayout, theme: FpsBiomeTheme): DynamicLight[] {
   return buildStaticWallLightsFromParts(layout.grid, layout.scenery, layout.bulkheads, theme);
 }
@@ -3833,8 +3860,8 @@ export function renderDungeonFrame({
       const origLen = baseLights.length;
       for (let li = 0; li < origLen; li++) {
         const lt = baseLights[li];
-        if (lt.x >= 4 && lt.x <= 16) baseLights.push({ ...lt, x: lt.x + 16 });
-        if (lt.x >= 8 && lt.x <= 20) baseLights.push({ ...lt, x: lt.x - 16 });
+        if (lt.x >= 4 && lt.x <= 16) pushUniqueLight(baseLights, { ...lt, x: lt.x + 16 });
+        if (lt.x >= 8 && lt.x <= 20) pushUniqueLight(baseLights, { ...lt, x: lt.x - 16 });
       }
     }
     state.staticLights = baseLights;
@@ -6098,9 +6125,9 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
       if (screenXF + maxHalfPx < visMinCol || screenXF - maxHalfPx > visMaxCol) continue;
 
       const linkH = linkW * (megaSprites.chainLinkRaw.h / megaSprites.chainLinkRaw.w);
-      const maxTopZ = bp.ceilZ < 50 ? bp.ceilZ : bp.floorZ < -5.5 ? 11.5 : bp.floorZ + 12.0;
+      const maxTopZ = bp.ceilZ < 50 ? bp.ceilZ : bp.floorZ < -5.5 ? 26.0 : bp.floorZ + 26.0;
       if (bp.floorZ < -5.5) {
-        for (let z0 = -7.0; z0 < maxTopZ; z0 += linkH) {
+        for (let z0 = -14.0; z0 < maxTopZ; z0 += linkH) {
           const y1F = halfHBuf + (bp.vEyeZ - z0) * projScale;
           if (y1F < 0) break;
           if (y1F - linkH * projScale >= BUF_H) continue;
