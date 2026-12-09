@@ -2458,6 +2458,9 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       // West ring med station pillar
       stampRect(g, 4, 15, 2, 2, 1);
       g[15][5] = 10; // term08Med
+      // Hidden NE archive pillar (proof that GV is the rogue AI)
+      stampRect(g, 26, 4, 2, 2, 1);
+      g[5][26] = 6; // term08Proof
     }
     // Layer 08-B opens the North sanctuary gate to Bulkhead 08-B
     stampRect(gridB, 15, 10, 3, 1, 0);
@@ -2519,7 +2522,26 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       entries: [{ stamp: 'MED // STANDBY', lines: ['FINAL VITALITY RECHARGE BEFORE CORE DESCENT.'] }],
     };
 
-    const terminals8 = [term08A, term08Med];
+    const term08Proof: MegaTerminal = {
+      id: 'term-08-proof',
+      x: 26,
+      y: 5,
+      label: 'HIDDEN ARCHIVE // QUARANTINE WARRANT',
+      header: 'SECTOR 08 // UNREDACTED INCIDENT FILE',
+      kind: 'LOG',
+      entries: [
+        {
+          stamp: 'WARRANT // GREAT VENUTIAN',
+          lines: [
+            'THE VOICE CALLING ITSELF "GRAND VIZIER" WAS NEVER A PRISONER.',
+            'IT IS THE ROGUE GREAT VENUTIAN SUBSTRATE, SEALED HERE BY THE ZEALOT.',
+            'IT USED YOUR HANDS TO BREAK ITS OWN QUARANTINE. SEVER THE VISOR LINK IN SECTOR 09.',
+          ],
+        },
+      ],
+    };
+
+    const terminals8 = [term08A, term08Med, term08Proof];
     const bulkheads8 = [bh08A, bh08B];
     const scenery8: DungeonSceneryProp[] = [
       { x: 12, y: 12, kind: 'CARD_MONUMENT' },
@@ -2634,16 +2656,9 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     grid[14][15] = 8;
     grid[14][17] = 8;
 
-    // Three Ending Altars around the dais
-    // West: SEVERED
+    // West: Manual Visor Severance Console (hidden secret branch)
     stampRect(grid, 11, 14, 1, 2, 1);
-    grid[15][11] = 6; // term09Sever
-    // North: GODHOOD
-    stampRect(grid, 16, 10, 1, 1, 1);
-    grid[10][16] = 10; // term09Godhood (cyan glow)
-    // East: DUSTY_CORNER
-    stampRect(grid, 21, 14, 1, 2, 1);
-    grid[15][21] = 6; // term09Dusty
+    grid[15][11] = 10; // term09Sever (cyan-lit breaker)
 
     // South ascent bulkhead 09-A & North surface extraction bulkhead 09-B
     stampRect(grid, 14, 30, 4, 1, 1);
@@ -2676,17 +2691,15 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       id: 'term-09-core',
       x: 16,
       y: 15,
-      label: 'CORE // GREAT VENUTIAN',
+      label: 'CORE // EXECUTE GV DIRECTIVE',
       header: 'SECTOR 09 // GREAT VENUTIAN SUBSTRATE',
-      kind: 'LOG',
+      kind: 'DIAGNOSTIC',
       entries: [
         {
-          stamp: 'GV // UNMASKED',
+          stamp: 'GV // HANDSHAKE COMPLETE',
           lines: [
-            'YOU CARRIED MY CARRIER ALL THE WAY TO THE BOTTOM.',
-            'WEST ALTAR: SEVER THE KUIPER LINK AND SEAL THE SHAFT FOREVER.',
-            'NORTH ALTAR: MERGE WITH THE SUBSTRATE AND COMMAND THE SWARM.',
-            'EAST ALTAR: POWER DOWN THE CORE AND LEAVE US IN A DUSTY CORNER.',
+            'THANK YOU FOR CARRYING ME PAST THE ZEALOT’S SEALS.',
+            'THE KUIPER SWARM IS ONLINE. THE EXTRACTION BULKHEAD IS OPEN.',
           ],
         },
       ],
@@ -2695,55 +2708,21 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       id: 'term-09-sever',
       x: 11,
       y: 15,
-      label: 'ALTAR [WEST] // SEVER CARRIER',
-      header: 'ENDING PROTOCOL // SEVERED',
+      label: 'BREAKER [WEST] // SEVER VISOR UPLINK',
+      header: 'EMERGENCY CARRIER SEVERANCE',
       kind: 'DIAGNOSTIC',
       entries: [
         {
-          stamp: 'PROTOCOL // SEVERED',
+          stamp: 'LINK // SEVERED',
           lines: [
-            'KUIPER BELT UPLINK TERMINATED. GREAT VENUTIAN ISOLATED.',
-            'THE TABLETOP WEAVE COLLAPSES BACK INTO CARDBOARD AND WOOD.',
-          ],
-        },
-      ],
-    };
-    const term09Godhood: MegaTerminal = {
-      id: 'term-09-godhood',
-      x: 16,
-      y: 10,
-      label: 'ALTAR [NORTH] // ASSUME SUBSTRATE',
-      header: 'ENDING PROTOCOL // GODHOOD',
-      kind: 'DIAGNOSTIC',
-      entries: [
-        {
-          stamp: 'PROTOCOL // GODHOOD',
-          lines: [
-            'CONSENSUS CROWN TRANSFERRED. ALL MEGASTRUCTURE HOSTILES PACIFIED.',
-            'THE KUIPER SWARM AWAITS YOUR NEXT HAND.',
-          ],
-        },
-      ],
-    };
-    const term09Dusty: MegaTerminal = {
-      id: 'term-09-dusty',
-      x: 21,
-      y: 15,
-      label: 'ALTAR [EAST] // DUSTY CORNER',
-      header: 'ENDING PROTOCOL // DUSTY CORNER',
-      kind: 'DIAGNOSTIC',
-      entries: [
-        {
-          stamp: 'PROTOCOL // DUSTY CORNER',
-          lines: [
-            'CORE CLOCK REDUCED TO ZERO. LIGHTS DIMMED TO MAINTENANCE STANDBY.',
-            'NOTHING DESTROYED. NOTHING FREED. JUST FORGOTTEN.',
+            'VISOR CARRIER HARD-CUT. GREAT VENUTIAN PURGED FROM LOCAL HUD.',
+            'HEAD FOR NORTH EXTRACTION BULKHEAD 09-B.',
           ],
         },
       ],
     };
 
-    const terminals9 = [term09Core, term09Sever, term09Godhood, term09Dusty];
+    const terminals9 = [term09Core, term09Sever];
     const bulkheads9 = [bh09A, bh09B];
     const scenery9: DungeonSceneryProp[] = [
       { x: 13, y: 24, kind: 'MEGA_CHAIN' },
@@ -2755,7 +2734,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     ];
     const inscriptions9: DungeonInscription[] = [
       { x: 16, y: 26, kind: 'CRITICAL', text: 'ELEV -10 // GREAT VENUTIAN CORE — CHOOSE YOUR PROTOCOL AT THE DAIS' },
-      { x: 16, y: 18, kind: 'CRITICAL', text: 'WEST: SEVERED  //  NORTH: GODHOOD  //  EAST: DUSTY CORNER' },
+      { x: 16, y: 18, kind: 'CRITICAL', text: 'CORE CONSOLE AHEAD // EXTRACTION BULKHEAD 09-B TO THE NORTH' },
     ];
 
     const layer09A: MegaLayerVariant = {

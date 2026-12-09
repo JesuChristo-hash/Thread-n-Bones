@@ -38,6 +38,13 @@ export interface MegaCombatMutable {
   enemyTimers: Record<string, number>;
 }
 
+function wrapRel(d: number, size: number, wrap?: boolean): number {
+  if (!wrap) return d;
+  if (d > size * 0.5) return d - size;
+  if (d < -size * 0.5) return d + size;
+  return d;
+}
+
 export interface MegaCombatGeoLike {
   grid: number[][];
   floorH?: number[][];
@@ -355,8 +362,9 @@ export function stepMegaProjectiles(params: {
   stalkerEnabled: boolean;
   stalker: FpsStalkerState;
   showWhisper: MegaWhisperFn;
+  wrapAround?: boolean;
 }): FpsMegaProjectile[] {
-  const { dt, cam, geo, combat: c, enemies, enemyAi, projectiles, stalkerEnabled, stalker, showWhisper } = params;
+  const { dt, cam, geo, combat: c, enemies, enemyAi, projectiles, stalkerEnabled, stalker, showWhisper, wrapAround } = params;
   const { curGrid, curFloorH, mw, mh, isSpecimenStepSafe, isConstructStepSafe } = makeNavHelpers(geo, enemies);
   const nextProjs: FpsMegaProjectile[] = [];
 
@@ -538,7 +546,7 @@ export function stepMegaProjectiles(params: {
     } else {
       // ENEMY bile / shock orb vs player
       if (
-        Math.hypot(cam.x - pr.x, cam.y - pr.y) < 0.56 &&
+        Math.hypot(wrapRel(cam.x - pr.x, mw, wrapAround), wrapRel(cam.y - pr.y, mh, wrapAround)) < 0.56 &&
         (pr.z === undefined || Math.abs(pr.z - (cam.eyeZ ?? 0.5)) < 1.25)
       ) {
         applyPlayerDamage(c, pr.damage ?? 14, pr.x, pr.y, cam.x, cam.y, 0.95, 0.62);
@@ -560,6 +568,7 @@ export function stepMegaEnemiesAi(params: {
   enemies: FpsMegaEnemy[];
   enemyAi: Record<string, MegaEnemyAiState>;
   projectiles: FpsMegaProjectile[];
+  wrapAround?: boolean;
   isNacht: boolean;
   nachtSession: NachtSessionState;
   combatActive: boolean;
@@ -640,8 +649,8 @@ export function stepMegaEnemiesAi(params: {
       continue;
     }
 
-    const dx = cam.x - en.x;
-    const dy = cam.y - en.y;
+    const dx = wrapRel(cam.x - en.x, mw, params.wrapAround);
+    const dy = wrapRel(cam.y - en.y, mh, params.wrapAround);
     const dist = Math.hypot(dx, dy);
     const sightRange = en.kind === 'CONSTRUCT' ? 18.5 : 16.0;
     const canSee = dist < sightRange && hasLineOfSight(en.x, en.y, cam.x, cam.y, curGrid);

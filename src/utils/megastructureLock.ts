@@ -443,6 +443,8 @@ export type MegaEndingId = 'SEVERED' | 'GODHOOD' | 'DUSTY_CORNER';
 
 export interface MegaStoryState {
   gvUploaded: boolean;
+  gvProofFound: boolean;
+  gvSevered: boolean;
   hasMegaWeapon: boolean;
   readLogs: string[];
   relaysUnlocked: Record<string, boolean>;
@@ -454,6 +456,8 @@ const LS_STORY_KEY = 'tb_mega_story_v1';
 
 const DEFAULT_STORY_STATE: MegaStoryState = {
   gvUploaded: false,
+  gvProofFound: false,
+  gvSevered: false,
   hasMegaWeapon: false,
   readLogs: [],
   relaysUnlocked: {},
@@ -469,6 +473,8 @@ export function readMegaStoryState(): MegaStoryState {
     const parsed = JSON.parse(raw);
     return {
       gvUploaded: Boolean(parsed?.gvUploaded),
+      gvProofFound: Boolean(parsed?.gvProofFound),
+      gvSevered: Boolean(parsed?.gvSevered),
       hasMegaWeapon: Boolean(parsed?.hasMegaWeapon),
       readLogs: Array.isArray(parsed?.readLogs) ? parsed.readLogs.filter((x: unknown) => typeof x === 'string') : [],
       relaysUnlocked:

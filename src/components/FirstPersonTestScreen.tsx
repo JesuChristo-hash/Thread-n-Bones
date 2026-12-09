@@ -827,6 +827,7 @@ export default function FirstPersonTestScreen({
   const [nachtTestActive, setNachtTestActive] = useState<boolean>(false);
   const [mapLabActive, setMapLabActive] = useState<boolean>(false);
   const [showMapEditor, setShowMapEditor] = useState<boolean>(false);
+  const [showGvConfrontation, setShowGvConfrontation] = useState<boolean>(false);
   const [rangeArmed, setRangeArmed] = useState<boolean>(false);
   const rangeArmedRef = useRef<boolean>(false);
   const [floorTransition, setFloorTransition] = useState<{
@@ -1191,7 +1192,20 @@ export default function FirstPersonTestScreen({
   }, []);
 
   useEffect(() => {
-    if (layout.megastructure && layout.id !== 'mega-combat-test-range' && layout.id !== 'mega-nacht-test') {
+    if (
+      layout.megastructure &&
+      layout.id !== 'mega-combat-test-range' &&
+      layout.id !== 'mega-nacht-test' &&
+      layout.id !== 'mega-map-lab'
+    ) {
+      const st = megaStoryRef.current;
+      if (st.gvSevered || st.megaEnding === 'DUSTY_CORNER' || st.megaEnding === 'SEVERED') {
+        return;
+      }
+      if (megaDepth >= 3 && !st.gvUploaded) {
+        pushGvComm('CH-R // [CARRIER STATIC — NO UPLINK MOUNTED]', 4800);
+        return;
+      }
       const line = GV_SECTOR_COMMS[megaDepth];
       if (line) pushGvComm(line, 7200);
     }
@@ -1459,18 +1473,30 @@ export default function FirstPersonTestScreen({
   }, []);
 
   const hasLineOfSight = useCallback((x0: number, y0: number, x1: number, y1: number, grid: number[][]) => {
-    const dx = x1 - x0;
-    const dy = y1 - y0;
+    const mw = grid[0]?.length || 32;
+    const mh = grid.length || 32;
+    const wrap = Boolean(layoutRef.current.wrapAround);
+    let dx = x1 - x0;
+    let dy = y1 - y0;
+    if (wrap) {
+      if (dx > mw * 0.5) dx -= mw;
+      else if (dx < -mw * 0.5) dx += mw;
+      if (dy > mh * 0.5) dy -= mh;
+      else if (dy < -mh * 0.5) dy += mh;
+    }
     const dist = Math.hypot(dx, dy);
     if (dist < 0.2) return true;
     const steps = Math.ceil(dist * 5);
-    const mw = grid[0]?.length || 32;
-    const mh = grid.length || 32;
     for (let i = 1; i < steps; i++) {
       const t = i / steps;
-      const gx = Math.floor(x0 + dx * t);
-      const gy = Math.floor(y0 + dy * t);
-      if (gx < 0 || gy < 0 || gx >= mw || gy >= mh) return false;
+      let gx = Math.floor(x0 + dx * t);
+      let gy = Math.floor(y0 + dy * t);
+      if (wrap) {
+        gx = ((gx % mw) + mw) % mw;
+        gy = ((gy % mh) + mh) % mh;
+      } else if (gx < 0 || gy < 0 || gx >= mw || gy >= mh) {
+        return false;
+      }
       const tile = grid[gy]?.[gx] ?? 1;
       if (tile === 1 || tile === 2 || tile === 6 || tile === 8 || tile === 9 || tile === 10) return false;
     }
@@ -1744,7 +1770,7 @@ export default function FirstPersonTestScreen({
   // Exit pointer lock & clear stuck keys/ADS on modal open; auto-resume pointer lock on close
   useEffect(() => {
     const anyModal = Boolean(
-      offeringEntity || activeShrine || activeTerminal || mapExpanded || showDepthSelector || showMapEditor || isPaused
+      offeringEntity || activeShrine || activeTerminal || mapExpanded || showDepthSelector || showMapEditor || showGvConfrontation || isPaused
     );
     if (anyModal) {
       wasModalOpenRef.current = true;
@@ -1766,7 +1792,7 @@ export default function FirstPersonTestScreen({
       wasModalOpenRef.current = false;
       resumePointerLock();
     }
-  }, [offeringEntity, activeShrine, activeTerminal, mapExpanded, showDepthSelector, showMapEditor, isPaused, resumePointerLock]);
+  }, [offeringEntity, activeShrine, activeTerminal, mapExpanded, showDepthSelector, showMapEditor, showGvConfrontation, isPaused, resumePointerLock]);
 
   // Pointer lock state listener
   useEffect(() => {
@@ -2002,6 +2028,17 @@ export default function FirstPersonTestScreen({
         return;
       }
 
+      if (
+        bh?.id === 'bh-09b' &&
+        megaStoryRef.current.gvProofFound &&
+        megaStoryRef.current.gvSevered &&
+        !megaStoryRef.current.megaEnding
+      ) {
+        try { ChiptuneAudio.playBulkheadClunk?.(); } catch {}
+        setShowGvConfrontation(true);
+        return;
+      }
+
       if (bh?.isCoreEnd) {
         try {
           ChiptuneAudio.playBulkheadClunk?.();
@@ -2177,7 +2214,28 @@ export default function FirstPersonTestScreen({
       const patch: Partial<MegaStoryState> = {
         readLogs: [...curStory.readLogs, term.id],
       };
-      if (term.kind === 'GV_UPLOAD' && !curStory.gvUploaded) {
+      if (term.id === 'term-08-proof' && !curStory.gvProofFound) {
+        patch.gvProofFound = true;
+        showWhisper('ARCHIVE COPIED // PROOF OF GREAT VENUTIAN DECEPTION ACQUIRED', 3800, 'CRITICAL');
+      } else if (term.id === 'term-09-sever') {
+        if (!curStory.gvProofFound) {
+          showWhisper('BREAKER LOCKED // NO AUTHORIZATION WARRANT ON RECORD', 3000, 'CRITICAL');
+          return;
+        }
+        patch.gvSevered = true;
+        patch.gvUploaded = false;
+        try { ChiptuneAudio.playStructuralShift?.(0, 0.65); } catch {}
+        showWhisper('VISOR UPLINK SEVERED // PROCEED TO EXTRACTION BULKHEAD 09-B', 3800, 'CRITICAL');
+      } else if (term.id === 'term-09-core' && !curStory.megaEnding) {
+        if (curStory.gvSevered) {
+          showWhisper('CORE UNRESPONSIVE // VISOR CARRIER HAS BEEN SEVERED', 3000, 'CRITICAL');
+          return;
+        }
+        patch.megaEnding = 'SEVERED';
+        try { ChiptuneAudio.playStructuralShift?.(0, 0.8); } catch {}
+        pushGvComm('GV // "Directive executed. The Kuiper swarm is awake. Go back to your table."', 7600);
+        showWhisper('CORE DIRECTIVE COMPLETE // BULKHEAD 09-B UNLOCKED', 3800, 'CRITICAL');
+      } else if (term.kind === 'GV_UPLOAD' && !curStory.gvUploaded) {
         patch.gvUploaded = true;
         setGvInstallAnim(true);
         window.setTimeout(() => setGvInstallAnim(false), 2600);
@@ -3434,6 +3492,7 @@ export default function FirstPersonTestScreen({
         if (
           layout.id === 'post-boss-zealot' &&
           hasZealotTriadRef.current &&
+          (!megaStoryRef.current.zealotBulkheadLocked || megaDebugEnabledRef.current) &&
           !zealotDoorRef.current &&
           (cam.x <= 7.5 || cam.x >= 17.5) &&
           cam.y >= 7.8 &&
@@ -4060,6 +4119,7 @@ export default function FirstPersonTestScreen({
             stalkerEnabled: stalkerEnabledRef.current,
             stalker: stalkerRef.current,
             showWhisper,
+            wrapAround: Boolean(layout.wrapAround),
           });
 
           // Enemy AI tick (dormant until player has Arc-Lance + grace window; Peaceful debug freezes AI)
@@ -4079,6 +4139,7 @@ export default function FirstPersonTestScreen({
             combatActive,
             aiFrozen,
             hasLineOfSight,
+            wrapAround: Boolean(layout.wrapAround),
           });
           if (aiStepRes.dirtyPrompt) simRef.current.lastPromptKey = '';
 
@@ -6786,6 +6847,67 @@ export default function FirstPersonTestScreen({
               </div>
             )}
           </RitualReliquaryShell>
+        </div>
+      )}
+
+      {/* Sector 09 Secret Branch: GV Extraction Confrontation Modal */}
+      {isMega && showGvConfrontation && (
+        <div
+          onPointerDown={(e) => e.stopPropagation()}
+          onWheel={(e) => e.stopPropagation()}
+          className="absolute inset-0 z-50 bg-black/92 flex items-center justify-center p-4 font-mono select-none"
+        >
+          <div className="w-full max-w-xl bg-[#090c11] border border-[#ef4444]/70 border-l-4 border-l-[#ef4444] p-5 shadow-[0_0_48px_rgba(239,68,68,0.28)]">
+            <div className="text-[10px] font-bold uppercase tracking-[0.24em] text-[#f87171]">
+              BULKHEAD 09-B // OVERRIDE INTERCEPT
+            </div>
+            <h3 className="text-base font-bold uppercase tracking-[0.14em] text-[#f8fafc] mt-1">
+              GREAT VENUTIAN // FINAL ULTIMATUM
+            </h3>
+            <p className="mt-3 text-xs leading-relaxed text-[#cbd5e1]">
+              The extraction seal slams shut. Even with your visor cut, the bulkhead speakers hum with GV’s unmasked voice:
+              you found the Zealot’s warrant and severed the tether. You cannot outrun the shaft.
+            </p>
+            <p className="mt-2 text-xs leading-relaxed text-[#fca5a5]">
+              Surrender the link and walk out as its herald—or refuse, and be sealed in a dusty corner of the substructure forever.
+            </p>
+            <div className="mt-5 flex flex-col sm:flex-row gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  const next = writeMegaStoryState({
+                    megaEnding: 'GODHOOD',
+                    gvUploaded: true,
+                    zealotBulkheadLocked: false,
+                  });
+                  setMegaStory(next);
+                  setShowGvConfrontation(false);
+                  try { ChiptuneAudio.playStructuralShift?.(0, 0.85); } catch {}
+                  showWhisper('ENDING // GODHOOD — SUBSTRATE HOSTILES PACIFIED', 4200, 'CRITICAL');
+                }}
+                className="flex-1 px-3 py-2.5 bg-[#082f49] hover:bg-[#0369a1] border border-[#38bdf8] text-[11px] font-bold uppercase tracking-[0.14em] text-[#e0f2fe] cursor-pointer"
+              >
+                SURRENDER TO GV (GODHOOD)
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const next = writeMegaStoryState({
+                    megaEnding: 'DUSTY_CORNER',
+                    gvUploaded: false,
+                    zealotBulkheadLocked: true,
+                  });
+                  setMegaStory(next);
+                  setShowGvConfrontation(false);
+                  try { ChiptuneAudio.playBulkheadClunk?.(); } catch {}
+                  showWhisper('ENDING // DUSTY CORNER — SEALED IN THE DARK', 4800, 'CRITICAL');
+                }}
+                className="flex-1 px-3 py-2.5 bg-[#450a0a] hover:bg-[#7f1d1d] border border-[#ef4444] text-[11px] font-bold uppercase tracking-[0.14em] text-[#fee2e2] cursor-pointer"
+              >
+                REFUSE &amp; STAY DEFIANT (DUSTY CORNER)
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
