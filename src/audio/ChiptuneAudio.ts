@@ -40,6 +40,9 @@ export interface ChiptuneAudioType {
   playEnemyHit?: (killed?: boolean) => void;
   playPlayerHurt?: () => void;
   playWeaponEquip?: () => void;
+  playShieldRechargeStart?: () => void;
+  playShieldFull?: () => void;
+  playShieldLow?: () => void;
   playEnemyTelegraph?: (kind?: 'SPECIMEN' | 'CONSTRUCT') => void;
   playEnemyFire?: (kind?: 'SPECIMEN' | 'CONSTRUCT') => void;
   playStalkerStep?: (pan?: number, proximity?: number) => void;
@@ -783,18 +786,116 @@ export const ChiptuneAudio: any = {
     const dest = this.sfxBus || this.ctx.destination;
     const now = this.ctx.currentTime;
 
+    // 1. Heavy magnetic locker unlatch clunk
+    const thud = this.ctx.createOscillator();
+    const tGain = this.ctx.createGain();
+    thud.type = 'triangle';
+    thud.frequency.setValueAtTime(140, now);
+    thud.frequency.exponentialRampToValueAtTime(42, now + 0.14);
+    tGain.gain.setValueAtTime(0.0001, now);
+    tGain.gain.linearRampToValueAtTime(0.38, now + 0.008);
+    tGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+    thud.connect(tGain);
+    tGain.connect(dest);
+    thud.start(now);
+    thud.stop(now + 0.18);
+
+    // 2. Suit visor telemetry power-up sweep + capacitor rail spin-up
+    const sweep = this.ctx.createOscillator();
+    const sFilt = this.ctx.createBiquadFilter();
+    const sGain = this.ctx.createGain();
+    sweep.type = 'sawtooth';
+    sweep.frequency.setValueAtTime(190, now + 0.11);
+    sweep.frequency.exponentialRampToValueAtTime(760, now + 0.62);
+    sFilt.type = 'bandpass';
+    sFilt.frequency.setValueAtTime(600, now + 0.11);
+    sFilt.frequency.exponentialRampToValueAtTime(2400, now + 0.62);
+    sFilt.Q.setValueAtTime(2.0, now + 0.11);
+    sGain.gain.setValueAtTime(0.0001, now + 0.11);
+    sGain.gain.linearRampToValueAtTime(0.18, now + 0.24);
+    sGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.72);
+    sweep.connect(sFilt);
+    sFilt.connect(sGain);
+    sGain.connect(dest);
+    sweep.start(now + 0.11);
+    sweep.stop(now + 0.74);
+
+    // 3. Two-note visor online lock chime as barrel settles
+    [587.33, 880].forEach((freq, i) => {
+      const ch = this.ctx!.createOscillator();
+      const cGain = this.ctx!.createGain();
+      const st = now + 0.58 + i * 0.085;
+      ch.type = 'sine';
+      ch.frequency.setValueAtTime(freq, st);
+      cGain.gain.setValueAtTime(0.0001, st);
+      cGain.gain.linearRampToValueAtTime(0.14, st + 0.015);
+      cGain.gain.exponentialRampToValueAtTime(0.0001, st + 0.24);
+      ch.connect(cGain);
+      cGain.connect(dest);
+      ch.start(st);
+      ch.stop(st + 0.26);
+    });
+  },
+
+  playShieldRechargeStart() {
+    if (this.sfxVolume <= 0.001) return;
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const dest = this.sfxBus || this.ctx.destination;
+    const now = this.ctx.currentTime;
+
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(220, now);
-    osc.frequency.exponentialRampToValueAtTime(660, now + 0.22);
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(280, now);
+    osc.frequency.exponentialRampToValueAtTime(540, now + 0.42);
     gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(0.22, now + 0.04);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.28);
+    gain.gain.linearRampToValueAtTime(0.11, now + 0.08);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.46);
     osc.connect(gain);
     gain.connect(dest);
     osc.start(now);
-    osc.stop(now + 0.3);
+    osc.stop(now + 0.48);
+  },
+
+  playShieldFull() {
+    if (this.sfxVolume <= 0.001) return;
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const dest = this.sfxBus || this.ctx.destination;
+    const now = this.ctx.currentTime;
+
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(660, now);
+    osc.frequency.exponentialRampToValueAtTime(990, now + 0.14);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(0.10, now + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+    osc.connect(gain);
+    gain.connect(dest);
+    osc.start(now);
+    osc.stop(now + 0.24);
+  },
+
+  playShieldLow() {
+    if (this.sfxVolume <= 0.001) return;
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const dest = this.sfxBus || this.ctx.destination;
+    const now = this.ctx.currentTime;
+
+    [0, 0.13].forEach((off) => {
+      const osc = this.ctx!.createOscillator();
+      const gain = this.ctx!.createGain();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(920, now + off);
+      gain.gain.setValueAtTime(0.0001, now + off);
+      gain.gain.linearRampToValueAtTime(0.065, now + off + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + off + 0.085);
+      osc.connect(gain);
+      gain.connect(dest);
+      osc.start(now + off);
+      osc.stop(now + off + 0.095);
+    });
   },
 
   playEnemyTelegraph(kind: 'SPECIMEN' | 'CONSTRUCT' = 'CONSTRUCT') {
