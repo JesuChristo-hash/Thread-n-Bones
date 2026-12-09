@@ -13,6 +13,7 @@ import {
   getMegastructureSector,
   getMegaCombatTestRange,
   getMegaNachtTestMap,
+  getMegaMapLab,
   getPostBossDungeon,
   generateProceduralDungeon,
   isSolidDungeonTile,
@@ -30,6 +31,7 @@ import {
   type MegaTerminal,
   type MegaTurnBackZone,
 } from '../data/dungeonLayouts';
+import MegaMapEditorModal from './MegaMapEditorModal';
 import {
   readMegaStoryState,
   writeMegaStoryState,
@@ -348,7 +350,11 @@ const GV_SECTOR_COMMS: Record<number, string> = {
   2: 'GV // "[STATIC] ...calibration gallery... find the uplink terminal in the scaled core..."',
   3: 'GV // "Three manual relays are holding Bulkhead 03-B. Trip them all. Stay ahead of the Surveyor."',
   4: 'GV // "Archive thermal drift within tolerance. Proceed to the next bulkhead."',
-  5: 'GV // "Heliopause transit complete. Signal integrity nominal. Continue descent."',
+  5: 'GV // "Counterweight abyss. Release the core terminal and fold up to Bulkhead 05-B."',
+  6: 'GV // "Coolant reservoir. Trip both basin pump relays — the Surveyor hears every splash down here."',
+  7: 'GV // "Kuiper Relay Array. Sync the three monoliths and reverse your orbit around the dish."',
+  8: 'GV // "The Zealot’s Bronze Ossuary. Read his last log at the plinth — then bring me down to the Core."',
+  9: 'GV // "We are here. The Great Venutian Substrate. Step onto the dais and make your choice."',
 };
 
 function buildMegaPropLogTerminal(
@@ -444,6 +450,19 @@ function resolveBiomeConfig(layout: DungeonLayout, bossKey?: ActBossType): Biome
         ceilBottom: '#1e2733',
       };
     }
+    if (layout.id === 'mega-map-lab') {
+      return {
+        ...MEGASTRUCTURE_CONFIG,
+        id: 'biome-mega-map-lab',
+        label: 'DEV // MAP LAB',
+        megaStyle: 'GALLERY',
+        wallHeightScale: 5.2,
+        megaFogDensity: 0.02,
+        baseAmbientOverride: 0.68,
+        ceilTop: '#16202c',
+        ceilBottom: '#3c4c60',
+      };
+    }
     const depth = layout.megaDepth ?? 0;
     if (depth === 1) {
       return {
@@ -493,7 +512,7 @@ function resolveBiomeConfig(layout: DungeonLayout, bossKey?: ActBossType): Biome
         ceilBottom: '#19202a',
       };
     }
-    if (depth >= 5) {
+    if (depth === 5) {
       return {
         ...MEGASTRUCTURE_CONFIG,
         id: 'biome-megastructure-05',
@@ -503,6 +522,54 @@ function resolveBiomeConfig(layout: DungeonLayout, bossKey?: ActBossType): Biome
         megaFogDensity: 0.145,
         ceilTop: '#050508',
         ceilBottom: '#1d1c24',
+      };
+    }
+    if (depth === 6) {
+      return {
+        ...MEGASTRUCTURE_CONFIG,
+        id: 'biome-megastructure-06',
+        label: 'SECTOR 06 // COOLANT RESERVOIR',
+        megaStyle: layout.megaStyle ?? 'TRENCH',
+        wallHeightScale: 10.2,
+        megaFogDensity: 0.128,
+        ceilTop: '#040a0e',
+        ceilBottom: '#172834',
+      };
+    }
+    if (depth === 7) {
+      return {
+        ...MEGASTRUCTURE_CONFIG,
+        id: 'biome-megastructure-07',
+        label: 'SECTOR 07 // KUIPER RELAY ARRAY',
+        megaStyle: layout.megaStyle ?? 'GALLERY',
+        wallHeightScale: 11.0,
+        megaFogDensity: 0.112,
+        ceilTop: '#05060c',
+        ceilBottom: '#1a2034',
+      };
+    }
+    if (depth === 8) {
+      return {
+        ...MEGASTRUCTURE_CONFIG,
+        id: 'biome-megastructure-08',
+        label: 'SECTOR 08 // BRONZE OSSUARY',
+        megaStyle: layout.megaStyle ?? 'HELIX',
+        wallHeightScale: 11.8,
+        megaFogDensity: 0.122,
+        ceilTop: '#0a0705',
+        ceilBottom: '#281d14',
+      };
+    }
+    if (depth >= 9) {
+      return {
+        ...MEGASTRUCTURE_CONFIG,
+        id: 'biome-megastructure-09',
+        label: 'SECTOR 09 // GREAT VENUTIAN CORE',
+        megaStyle: layout.megaStyle ?? 'ABYSS',
+        wallHeightScale: 13.0,
+        megaFogDensity: 0.095,
+        ceilTop: '#04050a',
+        ceilBottom: '#152232',
       };
     }
     return {
@@ -758,6 +825,8 @@ export default function FirstPersonTestScreen({
   const [showDepthSelector, setShowDepthSelector] = useState<boolean>(false);
   const [combatRangeActive, setCombatRangeActive] = useState<boolean>(() => Boolean(initialCombatRange));
   const [nachtTestActive, setNachtTestActive] = useState<boolean>(false);
+  const [mapLabActive, setMapLabActive] = useState<boolean>(false);
+  const [showMapEditor, setShowMapEditor] = useState<boolean>(false);
   const [rangeArmed, setRangeArmed] = useState<boolean>(false);
   const rangeArmedRef = useRef<boolean>(false);
   const [floorTransition, setFloorTransition] = useState<{
@@ -786,16 +855,17 @@ export default function FirstPersonTestScreen({
   const layout = useMemo<DungeonLayout>(() => {
     if (mode === 'POST_BOSS') return getPostBossDungeon(bossKey || 'Zealot');
     if (mode === 'NODE_MAZE') return generateProceduralDungeon(seedKey || `act-${act}-maze`, act);
+    if (mapLabActive) return getMegaMapLab();
     if (nachtTestActive) return getMegaNachtTestMap();
     if (combatRangeActive) return getMegaCombatTestRange();
     return getMegastructureSector(megaDepth);
-  }, [mode, bossKey, seedKey, act, megaDepth, combatRangeActive, nachtTestActive]);
+  }, [mode, bossKey, seedKey, act, megaDepth, combatRangeActive, nachtTestActive, mapLabActive]);
 
   useEffect(() => {
-    if (layout.megastructure && !combatRangeActive && !nachtTestActive && !simRef.current.exited) {
+    if (layout.megastructure && !combatRangeActive && !nachtTestActive && !mapLabActive && !simRef.current.exited) {
       onMegaDepthChange?.(megaDepth);
     }
-  }, [layout.megastructure, combatRangeActive, nachtTestActive, megaDepth, onMegaDepthChange]);
+  }, [layout.megastructure, combatRangeActive, nachtTestActive, mapLabActive, megaDepth, onMegaDepthChange]);
 
   const theme = useMemo(() => resolveBiomeConfig(layout, bossKey), [layout, bossKey]);
   const grid = layout.grid;
@@ -833,7 +903,7 @@ export default function FirstPersonTestScreen({
   const stalkerEnabledRef = useRef(stalkerEnabled);
   stalkerEnabledRef.current = stalkerEnabled;
   const megaDebugEnabledRef = useRef(megaDebugEnabled);
-  megaDebugEnabledRef.current = megaDebugEnabled || combatRangeActive || nachtTestActive;
+  megaDebugEnabledRef.current = megaDebugEnabled || combatRangeActive || nachtTestActive || mapLabActive;
   const megaDebugFlagsRef = useRef(megaDebugFlags);
   megaDebugFlagsRef.current = megaDebugFlags;
   const layoutRef = useRef(layout);
@@ -1674,7 +1744,7 @@ export default function FirstPersonTestScreen({
   // Exit pointer lock & clear stuck keys/ADS on modal open; auto-resume pointer lock on close
   useEffect(() => {
     const anyModal = Boolean(
-      offeringEntity || activeShrine || activeTerminal || mapExpanded || showDepthSelector || isPaused
+      offeringEntity || activeShrine || activeTerminal || mapExpanded || showDepthSelector || showMapEditor || isPaused
     );
     if (anyModal) {
       wasModalOpenRef.current = true;
@@ -1696,7 +1766,7 @@ export default function FirstPersonTestScreen({
       wasModalOpenRef.current = false;
       resumePointerLock();
     }
-  }, [offeringEntity, activeShrine, activeTerminal, mapExpanded, showDepthSelector, isPaused, resumePointerLock]);
+  }, [offeringEntity, activeShrine, activeTerminal, mapExpanded, showDepthSelector, showMapEditor, isPaused, resumePointerLock]);
 
   // Pointer lock state listener
   useEffect(() => {
@@ -1724,27 +1794,28 @@ export default function FirstPersonTestScreen({
 
   const jumpToMegaSector = useCallback(
     (depth: number, spawnKind: 'START' | 'ASCENT' = 'START') => {
-      const clamped = Math.max(0, Math.min(5, Math.floor(depth)));
+      const clamped = Math.max(0, Math.min(9, Math.floor(depth)));
       for (const tid of transitionTimersRef.current) window.clearTimeout(tid);
       transitionTimersRef.current = [];
       simRef.current.exited = false;
       setFloorTransition(null);
       setShowDepthSelector(false);
       setNachtTestActive(false);
+      setMapLabActive(false);
       pendingSpawnRef.current = { kind: spawnKind };
       try {
         ChiptuneAudio.playBulkheadClunk?.();
         ChiptuneAudio.playStructuralShift?.(0, 0.5);
       } catch {}
       setCombatRangeActive(false);
-      if (clamped === megaDepth && !combatRangeActive && !nachtTestActive) {
+      if (clamped === megaDepth && !combatRangeActive && !nachtTestActive && !mapLabActive) {
         setSectorResetTick((v) => v + 1);
       } else {
         setMegaDepth(clamped);
       }
       showWhisper(`DEBUG [N] // JUMPED TO SECTOR 0${clamped} (${spawnKind})`, 2200, 'CRITICAL');
     },
-    [megaDepth, combatRangeActive, nachtTestActive, showWhisper]
+    [megaDepth, combatRangeActive, nachtTestActive, mapLabActive, showWhisper]
   );
 
   const enterCombatTestRange = useCallback(
@@ -1776,6 +1847,7 @@ export default function FirstPersonTestScreen({
         ChiptuneAudio.playBulkheadClunk?.();
       } catch {}
       setNachtTestActive(false);
+      setMapLabActive(false);
       if (combatRangeActive) {
         setSectorResetTick((v) => v + 1);
       } else {
@@ -1813,12 +1885,28 @@ export default function FirstPersonTestScreen({
       megaCombatRef.current.equipBoot = 0;
       megaCombatRef.current.weaponGraceTimer = 0;
       try { ChiptuneAudio.playBulkheadClunk?.(); } catch {}
+      setMapLabActive(false);
       if (nachtTestActive) setSectorResetTick((v) => v + 1);
       else setNachtTestActive(true);
       showWhisper('DEV // NACHT BUNKER — GRAB ARC-LANCE ON EAST WALL', 2800, 'CRITICAL');
     },
     [nachtTestActive, showWhisper]
   );
+
+  const enterMapLab = useCallback(() => {
+    for (const tid of transitionTimersRef.current) window.clearTimeout(tid);
+    transitionTimersRef.current = [];
+    simRef.current.exited = false;
+    setFloorTransition(null);
+    setShowDepthSelector(false);
+    setCombatRangeActive(false);
+    setNachtTestActive(false);
+    pendingSpawnRef.current = { kind: 'START' };
+    try { ChiptuneAudio.playBulkheadClunk?.(); } catch {}
+    if (mapLabActive) setSectorResetTick((v) => v + 1);
+    else setMapLabActive(true);
+    showWhisper('DEV // MAP LAB — N:ELEV  W:SHIFT  E:PORTAL  SW:LAYERS  S:TILES', 3200, 'CRITICAL');
+  }, [mapLabActive, showWhisper]);
 
   const resetMegaStoryAction = useCallback(
     (scope: 'RELAYS' | 'WEAPON' | 'FULL' = 'FULL') => {
@@ -5641,7 +5729,7 @@ export default function FirstPersonTestScreen({
         </div>
       )}
 
-      {isMega && (megaDebugEnabled || combatRangeActive || nachtTestActive) && (
+      {isMega && (megaDebugEnabled || combatRangeActive || nachtTestActive || mapLabActive) && (
         <div className="absolute top-[48px] left-1/2 -translate-x-1/2 z-20 pointer-events-none flex items-center gap-1 whitespace-nowrap px-2 py-0.5 bg-[#06090d]/82 border border-[#1e293b] font-mono text-[8px] sm:text-[9px] font-bold uppercase tracking-[0.12em]">
           <span className="text-[#64748b] mr-0.5">DEV //</span>
           <span
@@ -6701,8 +6789,68 @@ export default function FirstPersonTestScreen({
         </div>
       )}
 
+      {/* Megastructure Dev 2D Map Editor Modal */}
+      {isMega && showMapEditor && (
+        <MegaMapEditorModal
+          layoutId={layout.id}
+          title={layout.title}
+          playerPos={{ x: camRef.current.x, y: camRef.current.y }}
+          initialData={{
+            grid: liveGeoRef.current.grid,
+            floorH:
+              liveGeoRef.current.floorH ||
+              Array.from({ length: liveGeoRef.current.grid.length }, () =>
+                Array(liveGeoRef.current.grid[0].length).fill(0)
+              ),
+            ceilH:
+              liveGeoRef.current.ceilH ||
+              Array.from({ length: liveGeoRef.current.grid.length }, () =>
+                Array(liveGeoRef.current.grid[0].length).fill(99)
+              ),
+            ceilTopH:
+              liveGeoRef.current.ceilTopH ||
+              Array.from({ length: liveGeoRef.current.grid.length }, () =>
+                Array(liveGeoRef.current.grid[0].length).fill(99)
+              ),
+          }}
+          onApply={(data) => {
+            const prevGrid = liveGeoRef.current.grid;
+            const prevFloor = liveGeoRef.current.floorH;
+            const prevCeil = liveGeoRef.current.ceilH;
+            const prevCeilTop = liveGeoRef.current.ceilTopH;
+            if (layout.megaLayers) {
+              for (const layer of Object.values(layout.megaLayers)) {
+                if (!layer) continue;
+                for (let y = 0; y < data.grid.length; y++) {
+                  for (let x = 0; x < data.grid[y].length; x++) {
+                    if (prevGrid?.[y]?.[x] !== data.grid[y][x] && layer.grid?.[y]) {
+                      layer.grid[y][x] = data.grid[y][x];
+                    }
+                    if ((prevFloor?.[y]?.[x] ?? 0) !== data.floorH[y][x] && layer.floorH?.[y]) {
+                      layer.floorH[y][x] = data.floorH[y][x];
+                    }
+                    if ((prevCeil?.[y]?.[x] ?? 99) !== data.ceilH[y][x] && layer.ceilH?.[y]) {
+                      layer.ceilH[y][x] = data.ceilH[y][x];
+                    }
+                    if ((prevCeilTop?.[y]?.[x] ?? 99) !== data.ceilTopH[y][x] && layer.ceilTopH?.[y]) {
+                      layer.ceilTopH[y][x] = data.ceilTopH[y][x];
+                    }
+                  }
+                }
+              }
+            }
+            liveGeoRef.current.grid = data.grid;
+            liveGeoRef.current.floorH = data.floorH;
+            liveGeoRef.current.ceilH = data.ceilH;
+            liveGeoRef.current.ceilTopH = data.ceilTopH;
+            showWhisper('MAP EDITOR // APPLIED TO ALL SECTOR LAYERS', 2400, 'CRITICAL');
+          }}
+          onClose={() => setShowMapEditor(false)}
+        />
+      )}
+
       {/* Megastructure Dev Depth Selector [N] Modal */}
-      {isMega && (megaDebugEnabled || combatRangeActive || nachtTestActive) && showDepthSelector && (
+      {isMega && (megaDebugEnabled || combatRangeActive || nachtTestActive || mapLabActive) && showDepthSelector && (
         <div
           onClick={() => setShowDepthSelector(false)}
           onPointerDown={(e) => e.stopPropagation()}
@@ -6722,13 +6870,25 @@ export default function FirstPersonTestScreen({
                   MEGASTRUCTURE DEPTH SELECTOR
                 </h3>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowDepthSelector(false)}
-                className="px-2.5 py-1.5 bg-[#090d12] hover:bg-[#141c26] border border-[#475569] text-[10px] font-bold uppercase tracking-[0.16em] text-[#cbd5e1] cursor-pointer shrink-0"
-              >
-                [N / ESC] CLOSE
-              </button>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowDepthSelector(false);
+                    setShowMapEditor(true);
+                  }}
+                  className="px-2.5 py-1.5 bg-[#064e3b] hover:bg-[#047857] border border-[#10b981] text-[10px] font-bold uppercase tracking-[0.16em] text-[#d1fae5] cursor-pointer"
+                >
+                  MAP EDITOR
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowDepthSelector(false)}
+                  className="px-2.5 py-1.5 bg-[#090d12] hover:bg-[#141c26] border border-[#475569] text-[10px] font-bold uppercase tracking-[0.16em] text-[#cbd5e1] cursor-pointer"
+                >
+                  [N / ESC] CLOSE
+                </button>
+              </div>
             </div>
 
             <div className="shrink-0 mt-2.5 flex flex-wrap items-center justify-between gap-2 px-2.5 py-2 bg-[#090d12] border border-[#1e293b]">
@@ -6824,6 +6984,27 @@ export default function FirstPersonTestScreen({
                   </button>
                 </div>
               </div>
+              <div className={`flex items-center justify-between gap-3 px-3 py-2.5 border ${mapLabActive ? 'bg-[#0c1f1a] border-[#10b981]' : 'bg-[#0b1017] border-[#334155]'}`}>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#34d399]">DEV SANDBOX</span>
+                    <span className="text-[9px] px-1.5 py-0.5 bg-[#0f172a] border border-[#334155] text-[#64748b] uppercase">NO ENEMIES // GEOMETRY</span>
+                    {mapLabActive && <span className="text-[9px] px-1.5 py-0.5 bg-[#064e3b] border border-[#10b981] text-[#a7f3d0] uppercase font-bold">ACTIVE</span>}
+                  </div>
+                  <div className="text-xs font-bold uppercase tracking-[0.12em] text-[#e2e8f0] mt-0.5 truncate">
+                    MAP LAB // ELEVATION, SHIFT, PORTAL & LAYER SANDBOX
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={enterMapLab}
+                    className="px-2.5 py-1.5 bg-[#064e3b] hover:bg-[#047857] border border-[#10b981] text-[10px] font-bold uppercase tracking-[0.14em] text-[#d1fae5] cursor-pointer transition-colors"
+                  >
+                    ENTER MAP LAB
+                  </button>
+                </div>
+              </div>
               {[
                 { depth: 0, elev: '-01', label: 'SECTOR 00 // PRIMARY SUMP INTAKE', style: 'SUMP' },
                 { depth: 1, elev: '-02', label: 'SECTOR 01 // LOAD-BEARING TRENCH', style: 'TRENCH' },
@@ -6831,6 +7012,10 @@ export default function FirstPersonTestScreen({
                 { depth: 3, elev: '-04', label: 'SECTOR 03 // RECURSIVE LABYRINTH', style: 'LABYRINTH' },
                 { depth: 4, elev: '-05', label: 'SECTOR 04 // DOUBLE-HELIX WELL', style: 'HELIX' },
                 { depth: 5, elev: '-06', label: 'SECTOR 05 // DEEP COUNTERWEIGHT ABYSS', style: 'ABYSS' },
+                { depth: 6, elev: '-07', label: 'SECTOR 06 // COOLANT RESERVOIR', style: 'TRENCH' },
+                { depth: 7, elev: '-08', label: 'SECTOR 07 // KUIPER RELAY ARRAY', style: 'GALLERY' },
+                { depth: 8, elev: '-09', label: 'SECTOR 08 // BRONZE OSSUARY', style: 'HELIX' },
+                { depth: 9, elev: '-10', label: 'SECTOR 09 // GREAT VENUTIAN CORE', style: 'ABYSS' },
               ].map((sec) => {
                 const isActive = sec.depth === megaDepth;
                 const tracker = MEGASTRUCTURE_NON_EUCLIDEAN_TRACKER.find((e) => e.depth === sec.depth);

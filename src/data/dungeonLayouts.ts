@@ -200,7 +200,7 @@ export function getBiomeForAct(act: number): DungeonBiome {
   return 'CRYPT';
 }
 
-export const MEGASTRUCTURE_SECTOR_COUNT = 6;
+export const MEGASTRUCTURE_SECTOR_COUNT = 10;
 
 export function getMegastructureSector(depth = 0): DungeonLayout {
   const S = 32;
@@ -1962,6 +1962,849 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     };
   }
 
+  if (clamped === 6) {
+    // ========================================================================
+    // SECTOR 06 // COOLANT RESERVOIR (TRENCH, CAT_AND_MOUSE)
+    // Twin sunken coolant basins (-1.20m) flanking a central dry spine (0.0m),
+    // with a +1.40m North gantry housing BULKHEAD 06-B behind two pump relays.
+    // ========================================================================
+    const grid = makeGrid(0);
+    const floorH = makeFloor(0);
+    const ceilH = makeCeil(99);
+    const ceilTopH = makeCeil(99);
+    const wallH = makeWallH(0);
+
+    // Outer perimeter containment walls
+    stampRect(grid, 0, 0, 32, 1, 1);
+    stampRect(grid, 0, 31, 32, 1, 1);
+    stampRect(grid, 0, 0, 1, 32, 1);
+    stampRect(grid, 31, 0, 1, 32, 1);
+
+    // Twin sunken coolant basins (-1.20m)
+    stampRect(floorH, 3, 6, 10, 20, -1.20);
+    stampRect(floorH, 19, 6, 10, 20, -1.20);
+
+    // Walkable stepped descents into basins (-0.40 -> -0.80)
+    stampRect(floorH, 12, 14, 1, 4, -0.40);
+    stampRect(floorH, 11, 14, 1, 4, -0.80);
+    stampRect(floorH, 19, 14, 1, 4, -0.40);
+    stampRect(floorH, 20, 14, 1, 4, -0.80);
+
+    // West & East Relay Pump Piers (0.0m islands inside basins)
+    stampRect(floorH, 5, 13, 4, 6, 0.0);
+    stampRect(floorH, 23, 13, 4, 6, 0.0);
+    stampRect(grid, 6, 15, 2, 2, 1);
+    grid[15][7] = 6; // relay06_1
+    grid[16][6] = 8;
+    stampRect(grid, 24, 15, 2, 2, 1);
+    grid[15][24] = 6; // relay06_2
+    grid[16][25] = 8;
+
+    // Central dry spine (0.0m) + Pump Control Dais (+0.35m)
+    stampRect(floorH, 13, 6, 6, 22, 0.0);
+    stampRect(floorH, 14, 13, 4, 6, 0.35);
+    stampRect(grid, 15, 15, 2, 2, 1);
+    grid[16][15] = 6; // term06A
+    grid[16][16] = 10; // term06Med (cyan med station)
+
+    // South entry bulkhead 06-A (ascent to S05)
+    stampRect(grid, 14, 30, 4, 1, 1);
+    grid[30][16] = 4;
+
+    // North +1.40m Elevated Gantry housing Bulkhead 06-B
+    stampRect(floorH, 11, 2, 10, 3, 1.40);
+    stampRect(grid, 11, 1, 10, 1, 1);
+    grid[1][16] = 9; // bh06B
+    grid[1][14] = 8;
+    grid[1][18] = 8;
+    // West & East stepped gantry ramps (+0.35 -> +0.70 -> +1.05 -> +1.40)
+    stampRect(floorH, 9, 4, 2, 2, 0.35);
+    stampRect(floorH, 9, 2, 2, 2, 0.70);
+    stampRect(floorH, 10, 2, 1, 2, 1.05);
+    stampRect(floorH, 21, 4, 2, 2, 0.35);
+    stampRect(floorH, 21, 2, 2, 2, 0.70);
+    stampRect(floorH, 21, 2, 1, 2, 1.05);
+
+    // Overhead conduit bridges
+    stampRect(ceilH, 3, 10, 26, 2, 3.2);
+    stampRect(ceilTopH, 3, 10, 26, 2, 4.2);
+    stampRect(ceilH, 3, 21, 26, 2, 3.2);
+    stampRect(ceilTopH, 3, 21, 26, 2, 4.2);
+
+    const shiftZones6: MegaShiftZone[] = [
+      { x: 4, y: 8, w: 2, h: 2, active: true, kind: 'WALL' },
+      { x: 26, y: 8, w: 2, h: 2, active: false, kind: 'WALL' },
+      { x: 4, y: 22, w: 2, h: 2, active: false, kind: 'WALL' },
+      { x: 26, y: 22, w: 2, h: 2, active: true, kind: 'WALL' },
+    ];
+    for (const z of shiftZones6) {
+      if (z.active && z.kind !== 'FLOOR_DROP') stampRect(grid, z.x, z.y, z.w, z.h, 1);
+    }
+
+    const bh06A: MegaBulkhead = {
+      id: 'bh-06a',
+      x: 16,
+      y: 29,
+      wallX: 16,
+      wallY: 30,
+      label: 'BULKHEAD 06-A // SECTOR 05 ASCENT',
+      role: 'SURFACE_A',
+      targetDepth: 5,
+    };
+    const bh06B: MegaBulkhead = {
+      id: 'bh-06b',
+      x: 16,
+      y: 2,
+      wallX: 16,
+      wallY: 1,
+      label: 'BULKHEAD 06-B // SECTOR 07 DESCENT',
+      role: 'DESCENT_B',
+      targetDepth: 7,
+      requiredRelays: ['s06-r1', 's06-r2'],
+    };
+
+    const term06A: MegaTerminal = {
+      id: 'term-06a',
+      x: 15,
+      y: 16,
+      label: 'TERMINAL // RESERVOIR SPINE',
+      header: 'SECTOR 06 // COOLANT RESERVOIR TELEMETRY',
+      kind: 'LOG',
+      entries: [
+        {
+          stamp: 'THERMAL // -07.0M',
+          lines: [
+            'PRIMARY HEAT EXCHANGER BASINS DRAINED TO -1.20M.',
+            'TWO MANUAL PUMP RELAYS (WEST & EAST PIERS) HOLD BULKHEAD 06-B.',
+            'SURVEYOR ACOUSTICS AMPLIFIED ACROSS BASIN WALLS.',
+          ],
+        },
+      ],
+    };
+    const term06Med: MegaTerminal = {
+      id: 'term-06-med',
+      x: 16,
+      y: 16,
+      label: 'MED-STATION // 06-SPINE',
+      header: 'SUIT VITALITY DISPENSER // SECTOR 06',
+      kind: 'MED_STATION',
+      maxUses: 2,
+      entries: [
+        {
+          stamp: 'MED // STANDBY',
+          lines: ['EMERGENCY NANITE PATCH READY. INTERACT TO RESTORE SUIT VITALITY.'],
+        },
+      ],
+    };
+    const relay06_1: MegaTerminal = {
+      id: 'relay-06-1',
+      x: 7,
+      y: 15,
+      label: 'RELAY 06-1 // WEST PUMP PIER',
+      header: 'COOLANT INTERLOCK RELAY 01',
+      kind: 'RELAY_LOCK',
+      relayId: 's06-r1',
+      entries: [
+        {
+          stamp: 'INTERLOCK // 06-1',
+          lines: ['WEST RESERVOIR PRESSURE EQUALIZED. NORTH GANTRY SEAL PARTIALLY RELEASED.'],
+        },
+      ],
+    };
+    const relay06_2: MegaTerminal = {
+      id: 'relay-06-2',
+      x: 24,
+      y: 15,
+      label: 'RELAY 06-2 // EAST PUMP PIER',
+      header: 'COOLANT INTERLOCK RELAY 02',
+      kind: 'RELAY_LOCK',
+      relayId: 's06-r2',
+      entries: [
+        {
+          stamp: 'INTERLOCK // 06-2',
+          lines: ['EAST RESERVOIR PRESSURE EQUALIZED. BULKHEAD 06-B READY FOR CYCLE.'],
+        },
+      ],
+    };
+
+    const terminals6 = [term06A, term06Med, relay06_1, relay06_2];
+    const bulkheads6 = [bh06A, bh06B];
+    const inscriptions6: DungeonInscription[] = [
+      { x: 16, y: 27, kind: 'CRITICAL', text: 'ELEV -07 // COOLANT RESERVOIR — TRIP WEST & EAST PUMP RELAYS' },
+      { x: 16, y: 12, kind: 'CRITICAL', text: 'NORTH GANTRY (+1.40M) // BULKHEAD 06-B AHEAD' },
+    ];
+    const scenery6: DungeonSceneryProp[] = [
+      { x: 13, y: 24, kind: 'CONDUIT_STACK' },
+      { x: 18, y: 24, kind: 'CONDUIT_STACK' },
+      { x: 13, y: 8, kind: 'SIGNAL_PYLON' },
+      { x: 18, y: 8, kind: 'SIGNAL_PYLON' },
+      { x: 5, y: 11, kind: 'MEGA_CHAIN' },
+      { x: 26, y: 11, kind: 'MEGA_CHAIN' },
+    ];
+
+    const layer06A: MegaLayerVariant = {
+      id: '06-A',
+      grid,
+      floorH,
+      ceilH,
+      ceilTopH,
+      wallH,
+      scenery: scenery6,
+      terminals: terminals6,
+      inscriptions: inscriptions6,
+      exit: { x: bh06B.x, y: bh06B.y, label: bh06B.label },
+      bulkheads: bulkheads6,
+      shiftZones: shiftZones6,
+      portalSwaps: [],
+    };
+
+    return {
+      id: 'megastructure-06',
+      title: 'SECTOR 06 // COOLANT RESERVOIR',
+      subtitle: 'ELEV -07 // THERMAL BASIN',
+      mode: 'SANDBOX',
+      biome: 'CRYPT',
+      act: 1,
+      grid,
+      floorH,
+      ceilH,
+      ceilTopH,
+      wallH,
+      wrapAround: true,
+      megastructure: true,
+      megaDepth: 6,
+      megaStyle: 'TRENCH',
+      megaLayerId: '06-A',
+      megaLayers: { '06-A': layer06A },
+      shiftZones: shiftZones6,
+      portalSwaps: [],
+      terminals: terminals6,
+      bulkheads: bulkheads6,
+      stalkerProfile: 'CAT_AND_MOUSE',
+      start: { x: 16, y: 28, dir: 0 },
+      ascentStart: { x: 16, y: 3, dir: 2 },
+      exit: { x: bh06B.x, y: bh06B.y, label: bh06B.label },
+      inscriptions: inscriptions6,
+      entitySlots: [],
+      shrines: [],
+      scenery: scenery6,
+    };
+  }
+
+  if (clamped === 7) {
+    // ========================================================================
+    // SECTOR 07 // KUIPER RELAY ARRAY (GALLERY, CAT_AND_MOUSE)
+    // Four signal-array monoliths around a recessed central dish (-0.60m).
+    // Three relay locks + TURN_BACK_RECURSION bridge to Bulkhead 07-B.
+    // ========================================================================
+    const grid = makeGrid(0);
+    const floorH = makeFloor(0);
+    const floorHB = makeFloor(0);
+    const ceilH = makeCeil(99);
+    const ceilTopH = makeCeil(99);
+    const wallH = makeWallH(0);
+
+    stampRect(grid, 0, 0, 32, 1, 1);
+    stampRect(grid, 0, 31, 32, 1, 1);
+    stampRect(grid, 0, 0, 1, 32, 1);
+    stampRect(grid, 31, 0, 1, 32, 1);
+
+    // Recessed central dish pit (-0.60m) with stepped rim (-0.30m)
+    stampRect(floorH, 10, 10, 12, 12, -0.30);
+    stampRect(floorH, 12, 12, 8, 8, -0.60);
+    stampRect(floorHB, 10, 10, 12, 12, -0.30);
+    stampRect(floorHB, 12, 12, 8, 8, -0.60);
+
+    // North chasm (-6.0m) separating main array from Bulkhead 07-B until 07-B bridge manifests
+    stampRect(floorH, 4, 4, 24, 4, -6.0);
+    stampRect(floorHB, 4, 4, 24, 4, -6.0);
+    stampRect(floorHB, 15, 4, 3, 4, 0.0); // Manifested skybridge on layer 07-B
+
+    // Four orbital-telemetry monoliths
+    stampRect(grid, 6, 9, 3, 3, 1);
+    grid[10][8] = 6; // relay07_1 (NW)
+    grid[9][7] = 8;
+    stampRect(grid, 23, 9, 3, 3, 1);
+    grid[10][23] = 6; // relay07_2 (NE)
+    grid[9][24] = 8;
+    stampRect(grid, 6, 20, 3, 3, 1);
+    grid[21][8] = 6; // relay07_3 (SW)
+    grid[22][7] = 8;
+    stampRect(grid, 23, 20, 3, 3, 1);
+    grid[21][23] = 10; // term07Med (SE)
+    grid[22][24] = 8;
+
+    // Central Dish Telemetry Console
+    stampRect(grid, 15, 15, 2, 2, 1);
+    grid[16][15] = 6; // term07A
+    grid[16][16] = 8;
+
+    // South entry bulkhead 07-A & North descent bulkhead 07-B
+    stampRect(grid, 14, 30, 4, 1, 1);
+    grid[30][16] = 4;
+    stampRect(grid, 14, 1, 4, 1, 1);
+    grid[1][16] = 9;
+
+    const bh07A: MegaBulkhead = {
+      id: 'bh-07a',
+      x: 16,
+      y: 29,
+      wallX: 16,
+      wallY: 30,
+      label: 'BULKHEAD 07-A // SECTOR 06 ASCENT',
+      role: 'SURFACE_A',
+      targetDepth: 6,
+    };
+    const bh07B: MegaBulkhead = {
+      id: 'bh-07b',
+      x: 16,
+      y: 2,
+      wallX: 16,
+      wallY: 1,
+      label: 'BULKHEAD 07-B // SECTOR 08 DESCENT',
+      role: 'DESCENT_B',
+      targetDepth: 8,
+      requiredRelays: ['s07-r1', 's07-r2', 's07-r3'],
+    };
+
+    const term07A: MegaTerminal = {
+      id: 'term-07a',
+      x: 15,
+      y: 16,
+      label: 'TERMINAL // KUIPER DISH',
+      header: 'SECTOR 07 // KUIPER BELT SWARM CARRIER',
+      kind: 'LOG',
+      entries: [
+        {
+          stamp: 'SWARM // 42.8 AU',
+          lines: [
+            'THE GREAT VENUTIAN IS NOT LOCAL. THIS SHAFT IS ONLY ITS ANCHOR.',
+            'MILLIONS OF MICRO-PROBES IN THE KUIPER BELT SHARE ONE CONSENSUS CLOCK.',
+            'REVERSE YOUR ORBIT AROUND THE DISH TWICE TO ALIGN THE NORTH BRIDGE.',
+          ],
+        },
+      ],
+    };
+    const term07Med: MegaTerminal = {
+      id: 'term-07-med',
+      x: 23,
+      y: 21,
+      label: 'MED-STATION // 07-SE',
+      header: 'SUIT VITALITY DISPENSER // SECTOR 07',
+      kind: 'MED_STATION',
+      maxUses: 2,
+      entries: [{ stamp: 'MED // STANDBY', lines: ['SUIT VITALITY RESTORATION AVAILABLE.'] }],
+    };
+    const relay07_1: MegaTerminal = {
+      id: 'relay-07-1',
+      x: 8,
+      y: 10,
+      label: 'ARRAY RELAY 07-1 // NW',
+      header: 'KUIPER RELAY LOCK 01',
+      kind: 'RELAY_LOCK',
+      relayId: 's07-r1',
+      entries: [{ stamp: 'SYNC // 07-1', lines: ['NW CARRIER PHASE LOCKED.'] }],
+    };
+    const relay07_2: MegaTerminal = {
+      id: 'relay-07-2',
+      x: 23,
+      y: 10,
+      label: 'ARRAY RELAY 07-2 // NE',
+      header: 'KUIPER RELAY LOCK 02',
+      kind: 'RELAY_LOCK',
+      relayId: 's07-r2',
+      entries: [{ stamp: 'SYNC // 07-2', lines: ['NE CARRIER PHASE LOCKED.'] }],
+    };
+    const relay07_3: MegaTerminal = {
+      id: 'relay-07-3',
+      x: 8,
+      y: 21,
+      label: 'ARRAY RELAY 07-3 // SW',
+      header: 'KUIPER RELAY LOCK 03',
+      kind: 'RELAY_LOCK',
+      relayId: 's07-r3',
+      entries: [{ stamp: 'SYNC // 07-3', lines: ['SW CARRIER PHASE LOCKED. BULKHEAD 07-B UNLOCKED.'] }],
+    };
+
+    const terminals7 = [term07A, term07Med, relay07_1, relay07_2, relay07_3];
+    const bulkheads7 = [bh07A, bh07B];
+    const scenery7: DungeonSceneryProp[] = [
+      { x: 11, y: 11, kind: 'SIGNAL_PYLON' },
+      { x: 20, y: 11, kind: 'SIGNAL_PYLON' },
+      { x: 11, y: 20, kind: 'SIGNAL_PYLON' },
+      { x: 20, y: 20, kind: 'SIGNAL_PYLON' },
+      { x: 16, y: 25, kind: 'OBS_BOOTH' },
+    ];
+    const turnBack7: MegaTurnBackZone[] = [
+      {
+        id: 'turnback-07-dish',
+        centerX: 16,
+        centerY: 16,
+        minRadius: 3.0,
+        maxRadius: 11.5,
+        requiredReversals: 2,
+        targetLayerId: '07-B',
+        hintText: 'KUIPER DISH PHASE ALIGNED // NORTH BRIDGE MANIFESTED',
+      },
+    ];
+    const inscriptions7A: DungeonInscription[] = [
+      { x: 16, y: 27, kind: 'CRITICAL', text: 'ELEV -08 // KUIPER RELAY ARRAY — SYNC 3 MONOLITHS & REVERSE ORBIT' },
+      { x: 16, y: 9, kind: 'CRITICAL', text: 'NORTH CHASM // REVERSE ORBIT AROUND DISH TWICE TO BRIDGE' },
+    ];
+    const inscriptions7B: DungeonInscription[] = [
+      { x: 16, y: 9, kind: 'CRITICAL', text: 'NORTH BRIDGE LOCKED // PROCEED TO BULKHEAD 07-B' },
+    ];
+
+    const layer07A: MegaLayerVariant = {
+      id: '07-A',
+      grid,
+      floorH,
+      ceilH,
+      ceilTopH,
+      wallH,
+      scenery: scenery7,
+      terminals: terminals7,
+      inscriptions: inscriptions7A,
+      exit: { x: bh07B.x, y: bh07B.y, label: bh07B.label },
+      bulkheads: bulkheads7,
+      turnBackZones: turnBack7,
+      portalSwaps: [],
+    };
+    const layer07B: MegaLayerVariant = {
+      id: '07-B',
+      grid,
+      floorH: floorHB,
+      ceilH,
+      ceilTopH,
+      wallH,
+      scenery: scenery7,
+      terminals: terminals7,
+      inscriptions: inscriptions7B,
+      exit: { x: bh07B.x, y: bh07B.y, label: bh07B.label },
+      bulkheads: bulkheads7,
+      turnBackZones: [],
+      portalSwaps: [],
+    };
+
+    return {
+      id: 'megastructure-07',
+      title: 'SECTOR 07 // KUIPER RELAY ARRAY',
+      subtitle: 'ELEV -08 // DEEP SPACE ANCHOR',
+      mode: 'SANDBOX',
+      biome: 'CRYPT',
+      act: 1,
+      grid,
+      floorH,
+      ceilH,
+      ceilTopH,
+      wallH,
+      wrapAround: true,
+      megastructure: true,
+      megaDepth: 7,
+      megaStyle: 'GALLERY',
+      megaLayerId: '07-A',
+      megaLayers: { '07-A': layer07A, '07-B': layer07B },
+      turnBackZones: turnBack7,
+      portalSwaps: [],
+      terminals: terminals7,
+      bulkheads: bulkheads7,
+      stalkerProfile: 'CAT_AND_MOUSE',
+      start: { x: 16, y: 28, dir: 0 },
+      ascentStart: { x: 16, y: 3, dir: 2 },
+      exit: { x: bh07B.x, y: bh07B.y, label: bh07B.label },
+      inscriptions: inscriptions7A,
+      entitySlots: [],
+      shrines: [],
+      scenery: scenery7,
+    };
+  }
+
+  if (clamped === 8) {
+    // ========================================================================
+    // SECTOR 08 // BRONZE OSSUARY (HELIX, CAT_AND_MOUSE)
+    // Concentric stepped rings (+0.0 -> +0.70 -> +1.40m) where the Zealot's
+    // tabletop facade bleeds into Venutian silicon. Reading term-08a unseals
+    // the North gate to Bulkhead 08-B (requires GV uplink).
+    // ========================================================================
+    const gridA = makeGrid(0);
+    const gridB = makeGrid(0);
+    const floorH = makeFloor(0);
+    const ceilH = makeCeil(99);
+    const ceilTopH = makeCeil(99);
+    const wallH = makeWallH(0);
+
+    for (const g of [gridA, gridB]) {
+      stampRect(g, 0, 0, 32, 1, 1);
+      stampRect(g, 0, 31, 32, 1, 1);
+      stampRect(g, 0, 0, 1, 32, 1);
+      stampRect(g, 31, 0, 1, 32, 1);
+      // South & North bulkheads
+      stampRect(g, 14, 30, 4, 1, 1);
+      g[30][16] = 4;
+      stampRect(g, 14, 1, 4, 1, 1);
+      g[1][16] = 9;
+      // Inner sanctuary walls with 4 cardinal entrances
+      stampRect(g, 10, 10, 12, 1, 1);
+      stampRect(g, 10, 21, 12, 1, 1);
+      stampRect(g, 10, 10, 1, 12, 1);
+      stampRect(g, 21, 10, 1, 12, 1);
+      stampRect(g, 15, 21, 3, 1, 0); // South entry open
+      stampRect(g, 10, 15, 1, 3, 0); // West entry open
+      stampRect(g, 21, 15, 1, 3, 0); // East entry open
+      // Central Bronze Crucifix plinth
+      stampRect(g, 15, 15, 2, 2, 1);
+      g[16][15] = 6; // term08A
+      g[16][16] = 8;
+      // West ring med station pillar
+      stampRect(g, 4, 15, 2, 2, 1);
+      g[15][5] = 10; // term08Med
+    }
+    // Layer 08-B opens the North sanctuary gate to Bulkhead 08-B
+    stampRect(gridB, 15, 10, 3, 1, 0);
+
+    // Stepped concentric elevation
+    stampRect(floorH, 7, 7, 18, 18, 0.35);
+    stampRect(floorH, 10, 10, 12, 12, 0.70);
+    stampRect(floorH, 13, 13, 6, 6, 1.05);
+
+    const bh08A: MegaBulkhead = {
+      id: 'bh-08a',
+      x: 16,
+      y: 29,
+      wallX: 16,
+      wallY: 30,
+      label: 'BULKHEAD 08-A // SECTOR 07 ASCENT',
+      role: 'SURFACE_A',
+      targetDepth: 7,
+    };
+    const bh08B: MegaBulkhead = {
+      id: 'bh-08b',
+      x: 16,
+      y: 2,
+      wallX: 16,
+      wallY: 1,
+      label: 'BULKHEAD 08-B // SECTOR 09 CORE DESCENT',
+      role: 'DESCENT_B',
+      targetDepth: 9,
+      requiresGvUpload: true,
+    };
+
+    const term08A: MegaTerminal = {
+      id: 'term-08a',
+      x: 15,
+      y: 16,
+      label: 'ARCHIVE // BRONZE CRUCIFIX',
+      header: 'SECTOR 08 // THE ZEALOT BYPASS',
+      kind: 'LOG',
+      unlockLayerId: '08-B',
+      entries: [
+        {
+          stamp: 'ZEALOT // FINAL LOG',
+          lines: [
+            'I CAST THE BRONZE CRUCIFIX FROM REACTOR SHIELDING, NOT GOLD.',
+            'THE TABLETOP GAME WAS BUILT TO KEEP US DOCILE WHILE THE SWARM INDEXED EARTH.',
+            'NORTH SANCTUARY GATE UNSEALED. THE GREAT VENUTIAN WAITS BELOW.',
+          ],
+        },
+      ],
+    };
+    const term08Med: MegaTerminal = {
+      id: 'term-08-med',
+      x: 5,
+      y: 15,
+      label: 'MED-STATION // 08-WEST',
+      header: 'SUIT VITALITY DISPENSER // SECTOR 08',
+      kind: 'MED_STATION',
+      maxUses: 2,
+      entries: [{ stamp: 'MED // STANDBY', lines: ['FINAL VITALITY RECHARGE BEFORE CORE DESCENT.'] }],
+    };
+
+    const terminals8 = [term08A, term08Med];
+    const bulkheads8 = [bh08A, bh08B];
+    const scenery8: DungeonSceneryProp[] = [
+      { x: 12, y: 12, kind: 'CARD_MONUMENT' },
+      { x: 19, y: 12, kind: 'CARD_MONUMENT' },
+      { x: 12, y: 19, kind: 'CARD_MONUMENT' },
+      { x: 19, y: 19, kind: 'CARD_MONUMENT' },
+      { x: 6, y: 6, kind: 'MEGA_CHAIN' },
+      { x: 25, y: 6, kind: 'MEGA_CHAIN' },
+      { x: 6, y: 25, kind: 'MEGA_CHAIN' },
+      { x: 25, y: 25, kind: 'MEGA_CHAIN' },
+    ];
+    const inscriptions8A: DungeonInscription[] = [
+      { x: 16, y: 27, kind: 'CRITICAL', text: 'ELEV -09 // BRONZE OSSUARY — ACCESS CENTRAL ARCHIVE TO UNSEAL NORTH GATE' },
+    ];
+    const inscriptions8B: DungeonInscription[] = [
+      { x: 16, y: 9, kind: 'CRITICAL', text: 'NORTH GATE UNSEALED // BULKHEAD 08-B LEADS TO THE GREAT VENUTIAN CORE' },
+    ];
+
+    const layer08A: MegaLayerVariant = {
+      id: '08-A',
+      grid: gridA,
+      floorH,
+      ceilH,
+      ceilTopH,
+      wallH,
+      scenery: scenery8,
+      terminals: terminals8,
+      inscriptions: inscriptions8A,
+      exit: { x: bh08B.x, y: bh08B.y, label: bh08B.label },
+      bulkheads: bulkheads8,
+      portalSwaps: [],
+    };
+    const layer08B: MegaLayerVariant = {
+      id: '08-B',
+      grid: gridB,
+      floorH,
+      ceilH,
+      ceilTopH,
+      wallH,
+      scenery: scenery8,
+      terminals: terminals8,
+      inscriptions: inscriptions8B,
+      exit: { x: bh08B.x, y: bh08B.y, label: bh08B.label },
+      bulkheads: bulkheads8,
+      portalSwaps: [],
+    };
+
+    return {
+      id: 'megastructure-08',
+      title: 'SECTOR 08 // BRONZE OSSUARY',
+      subtitle: 'ELEV -09 // ZEALOT SANCTUM',
+      mode: 'SANDBOX',
+      biome: 'CRYPT',
+      act: 1,
+      grid: gridA,
+      floorH,
+      ceilH,
+      ceilTopH,
+      wallH,
+      wrapAround: true,
+      megastructure: true,
+      megaDepth: 8,
+      megaStyle: 'HELIX',
+      megaLayerId: '08-A',
+      megaLayers: { '08-A': layer08A, '08-B': layer08B },
+      portalSwaps: [],
+      terminals: terminals8,
+      bulkheads: bulkheads8,
+      stalkerProfile: 'CAT_AND_MOUSE',
+      start: { x: 16, y: 28, dir: 0 },
+      ascentStart: { x: 16, y: 3, dir: 2 },
+      exit: { x: bh08B.x, y: bh08B.y, label: bh08B.label },
+      inscriptions: inscriptions8A,
+      entitySlots: [],
+      shrines: [],
+      scenery: scenery8,
+    };
+  }
+
+  if (clamped === 9) {
+    // ========================================================================
+    // SECTOR 09 // GREAT VENUTIAN CORE (ABYSS, PASSIVE)
+    // Finale cathedral over a -12.0m abyss. Central stepped dais houses the
+    // GV Core console plus the three ending altars: SEVERED (West),
+    // GODHOOD (North), and DUSTY_CORNER (East).
+    // ========================================================================
+    const grid = makeGrid(0);
+    const floorH = makeFloor(0);
+    const ceilH = makeCeil(99);
+    const ceilTopH = makeCeil(99);
+    const wallH = makeWallH(0);
+
+    stampRect(grid, 0, 0, 32, 1, 1);
+    stampRect(grid, 0, 31, 32, 1, 1);
+    stampRect(grid, 0, 0, 1, 32, 1);
+    stampRect(grid, 31, 0, 1, 32, 1);
+
+    // Abyssal void (-12.0m)
+    stampRect(floorH, 2, 2, 28, 28, -12.0);
+
+    // Ceremonial causeway from South entry to central dais
+    stampRect(floorH, 14, 20, 5, 11, 0.0);
+    // Stepped central Core Dais (+0.35m -> +0.70m)
+    stampRect(floorH, 10, 9, 13, 12, 0.35);
+    stampRect(floorH, 12, 11, 9, 8, 0.70);
+    // North extraction bridge to Bulkhead 09-B
+    stampRect(floorH, 15, 2, 3, 7, 0.35);
+
+    // Central GV Core Monolith
+    stampRect(grid, 15, 14, 3, 2, 1);
+    grid[15][16] = 6; // term09Core
+    grid[14][15] = 8;
+    grid[14][17] = 8;
+
+    // Three Ending Altars around the dais
+    // West: SEVERED
+    stampRect(grid, 11, 14, 1, 2, 1);
+    grid[15][11] = 6; // term09Sever
+    // North: GODHOOD
+    stampRect(grid, 16, 10, 1, 1, 1);
+    grid[10][16] = 10; // term09Godhood (cyan glow)
+    // East: DUSTY_CORNER
+    stampRect(grid, 21, 14, 1, 2, 1);
+    grid[15][21] = 6; // term09Dusty
+
+    // South ascent bulkhead 09-A & North surface extraction bulkhead 09-B
+    stampRect(grid, 14, 30, 4, 1, 1);
+    grid[30][16] = 4;
+    stampRect(grid, 14, 1, 4, 1, 1);
+    grid[1][16] = 4;
+
+    const bh09A: MegaBulkhead = {
+      id: 'bh-09a',
+      x: 16,
+      y: 29,
+      wallX: 16,
+      wallY: 30,
+      label: 'BULKHEAD 09-A // SECTOR 08 ASCENT',
+      role: 'SURFACE_A',
+      targetDepth: 8,
+    };
+    const bh09B: MegaBulkhead = {
+      id: 'bh-09b',
+      x: 16,
+      y: 2,
+      wallX: 16,
+      wallY: 1,
+      label: 'CORE EXTRACTION BULKHEAD 09-B // SURFACE RETURN',
+      role: 'SURFACE_A',
+      advancesAct: true,
+    };
+
+    const term09Core: MegaTerminal = {
+      id: 'term-09-core',
+      x: 16,
+      y: 15,
+      label: 'CORE // GREAT VENUTIAN',
+      header: 'SECTOR 09 // GREAT VENUTIAN SUBSTRATE',
+      kind: 'LOG',
+      entries: [
+        {
+          stamp: 'GV // UNMASKED',
+          lines: [
+            'YOU CARRIED MY CARRIER ALL THE WAY TO THE BOTTOM.',
+            'WEST ALTAR: SEVER THE KUIPER LINK AND SEAL THE SHAFT FOREVER.',
+            'NORTH ALTAR: MERGE WITH THE SUBSTRATE AND COMMAND THE SWARM.',
+            'EAST ALTAR: POWER DOWN THE CORE AND LEAVE US IN A DUSTY CORNER.',
+          ],
+        },
+      ],
+    };
+    const term09Sever: MegaTerminal = {
+      id: 'term-09-sever',
+      x: 11,
+      y: 15,
+      label: 'ALTAR [WEST] // SEVER CARRIER',
+      header: 'ENDING PROTOCOL // SEVERED',
+      kind: 'DIAGNOSTIC',
+      entries: [
+        {
+          stamp: 'PROTOCOL // SEVERED',
+          lines: [
+            'KUIPER BELT UPLINK TERMINATED. GREAT VENUTIAN ISOLATED.',
+            'THE TABLETOP WEAVE COLLAPSES BACK INTO CARDBOARD AND WOOD.',
+          ],
+        },
+      ],
+    };
+    const term09Godhood: MegaTerminal = {
+      id: 'term-09-godhood',
+      x: 16,
+      y: 10,
+      label: 'ALTAR [NORTH] // ASSUME SUBSTRATE',
+      header: 'ENDING PROTOCOL // GODHOOD',
+      kind: 'DIAGNOSTIC',
+      entries: [
+        {
+          stamp: 'PROTOCOL // GODHOOD',
+          lines: [
+            'CONSENSUS CROWN TRANSFERRED. ALL MEGASTRUCTURE HOSTILES PACIFIED.',
+            'THE KUIPER SWARM AWAITS YOUR NEXT HAND.',
+          ],
+        },
+      ],
+    };
+    const term09Dusty: MegaTerminal = {
+      id: 'term-09-dusty',
+      x: 21,
+      y: 15,
+      label: 'ALTAR [EAST] // DUSTY CORNER',
+      header: 'ENDING PROTOCOL // DUSTY CORNER',
+      kind: 'DIAGNOSTIC',
+      entries: [
+        {
+          stamp: 'PROTOCOL // DUSTY CORNER',
+          lines: [
+            'CORE CLOCK REDUCED TO ZERO. LIGHTS DIMMED TO MAINTENANCE STANDBY.',
+            'NOTHING DESTROYED. NOTHING FREED. JUST FORGOTTEN.',
+          ],
+        },
+      ],
+    };
+
+    const terminals9 = [term09Core, term09Sever, term09Godhood, term09Dusty];
+    const bulkheads9 = [bh09A, bh09B];
+    const scenery9: DungeonSceneryProp[] = [
+      { x: 13, y: 24, kind: 'MEGA_CHAIN' },
+      { x: 19, y: 24, kind: 'MEGA_CHAIN' },
+      { x: 13, y: 20, kind: 'SIGNAL_PYLON' },
+      { x: 19, y: 20, kind: 'SIGNAL_PYLON' },
+      { x: 11, y: 11, kind: 'CARD_MONUMENT' },
+      { x: 21, y: 11, kind: 'CARD_MONUMENT' },
+    ];
+    const inscriptions9: DungeonInscription[] = [
+      { x: 16, y: 26, kind: 'CRITICAL', text: 'ELEV -10 // GREAT VENUTIAN CORE — CHOOSE YOUR PROTOCOL AT THE DAIS' },
+      { x: 16, y: 18, kind: 'CRITICAL', text: 'WEST: SEVERED  //  NORTH: GODHOOD  //  EAST: DUSTY CORNER' },
+    ];
+
+    const layer09A: MegaLayerVariant = {
+      id: '09-A',
+      grid,
+      floorH,
+      ceilH,
+      ceilTopH,
+      wallH,
+      scenery: scenery9,
+      terminals: terminals9,
+      inscriptions: inscriptions9,
+      exit: { x: bh09B.x, y: bh09B.y, label: bh09B.label },
+      bulkheads: bulkheads9,
+      portalSwaps: [],
+    };
+
+    return {
+      id: 'megastructure-09',
+      title: 'SECTOR 09 // GREAT VENUTIAN CORE',
+      subtitle: 'ELEV -10 // SUBSTRATE TERMINUS',
+      mode: 'SANDBOX',
+      biome: 'CRYPT',
+      act: 1,
+      grid,
+      floorH,
+      ceilH,
+      ceilTopH,
+      wallH,
+      wrapAround: false,
+      megastructure: true,
+      megaDepth: 9,
+      megaStyle: 'ABYSS',
+      megaLayerId: '09-A',
+      megaLayers: { '09-A': layer09A },
+      portalSwaps: [],
+      terminals: terminals9,
+      bulkheads: bulkheads9,
+      stalkerProfile: 'PASSIVE',
+      start: { x: 16, y: 28, dir: 0 },
+      ascentStart: { x: 16, y: 4, dir: 2 },
+      exit: { x: bh09B.x, y: bh09B.y, label: bh09B.label },
+      inscriptions: inscriptions9,
+      entitySlots: [],
+      shrines: [],
+      scenery: scenery9,
+    };
+  }
+
   // ==========================================================================
   // SECTOR 05 // COUNTERWEIGHT ABYSS (ABYSS, CAT_AND_MOUSE)
   // Deepest chasm (-12.0m) crossed by 1-tile unrailed catwalks, central dais
@@ -2070,9 +2913,9 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     y: 2,
     wallX: 16,
     wallY: 1,
-    label: 'BULKHEAD 05-B // UPLINK CORE SEALED',
+    label: 'BULKHEAD 05-B // SECTOR 06 DESCENT',
     role: 'DESCENT_B',
-    isCoreEnd: true,
+    targetDepth: 6,
   };
 
   const term05A: MegaTerminal = {
@@ -3289,5 +4132,237 @@ export function getMegaNachtTestMap(): DungeonLayout {
       },
     ],
     bulkheads: [],
+  };
+}
+
+// ============================================================================
+// DEV // MAP LAB (Interactive 32x32 Level-Design Sandbox)
+// Four isolated bays for learning & testing engine primitives:
+//   - NORTH: Elevation steps (floorH), recessed basin, & overhead beams (ceilH/ceilTopH)
+//   - WEST:  Blind-spot shiftZones (WALL toggle & FLOOR_DROP behind camera FOV)
+//   - EAST:  Seamless portalSwaps (ground doorway <-> +1.05m NE balcony)
+//   - SW:    megaLayers toggle (term-lab-layer flips lab-A <-> lab-B bridge)
+//   - SOUTH: Tile palette wall showing IDs 1, 4, 5, 6, 7, 8, 9, 10 side-by-side
+// ============================================================================
+export function getMegaMapLab(): DungeonLayout {
+  const W = 32;
+  const H = 32;
+  const makeGrid = (v = 0) => Array.from({ length: H }, () => Array(W).fill(v));
+  const makeFloor = (v = 0) => Array.from({ length: H }, () => Array(W).fill(v));
+  const makeCeil = (v = 99) => Array.from({ length: H }, () => Array(W).fill(v));
+  const makeWallH = (v = 0) => Array.from({ length: H }, () => Array(W).fill(v));
+  const stampRect = (m: number[][], x: number, y: number, w: number, h: number, v: number) => {
+    for (let yy = y; yy < y + h; yy++) {
+      if (yy < 0 || yy >= H) continue;
+      for (let xx = x; xx < x + w; xx++) {
+        if (xx < 0 || xx >= W) continue;
+        m[yy][xx] = v;
+      }
+    }
+  };
+
+  const gridA = makeGrid(0);
+  const floorHA = makeFloor(0);
+  const floorHB = makeFloor(0);
+  const ceilH = makeCeil(99);
+  const ceilTopH = makeCeil(99);
+  const wallH = makeWallH(0);
+
+  // Outer perimeter walls
+  stampRect(gridA, 0, 0, 32, 1, 1);
+  stampRect(gridA, 0, 31, 32, 1, 1);
+  stampRect(gridA, 0, 0, 1, 32, 1);
+  stampRect(gridA, 31, 0, 1, 32, 1);
+
+  // SOUTH WALL: Tile ID Palette (x=12..19, y=28) -> 1, 4, 5, 6, 7, 8, 9, 10
+  const palette = [1, 4, 5, 6, 7, 8, 9, 10];
+  for (let i = 0; i < palette.length; i++) {
+    gridA[28][12 + i] = palette[i];
+  }
+
+  // NORTH BAY: Stepped ramp (0.0 -> +1.40m), sunken basin (-0.60m), & overhead beam
+  for (const fh of [floorHA, floorHB]) {
+    stampRect(fh, 14, 9, 4, 2, 0.35);
+    stampRect(fh, 14, 7, 4, 2, 0.70);
+    stampRect(fh, 14, 5, 4, 2, 1.05);
+    stampRect(fh, 14, 2, 4, 3, 1.40);
+    // Sunken basin next to ramp
+    stampRect(fh, 9, 4, 4, 5, -0.60);
+  }
+  stampRect(ceilH, 13, 6, 6, 2, 2.40);
+  stampRect(ceilTopH, 13, 6, 6, 2, 3.20);
+
+  // EAST BAY: Portal doorway (x=25, y=15..16) <-> +1.05m NE Balcony (x=25, y=7..8)
+  stampRect(gridA, 25, 14, 3, 1, 1);
+  stampRect(gridA, 25, 17, 3, 1, 1);
+  stampRect(gridA, 27, 14, 1, 4, 1);
+  stampRect(ceilH, 25, 15, 2, 2, 1.80);
+  stampRect(ceilTopH, 25, 15, 2, 2, 99);
+
+  for (const fh of [floorHA, floorHB]) {
+    stampRect(fh, 22, 6, 6, 4, 1.05);
+  }
+  stampRect(gridA, 25, 6, 3, 1, 1);
+  stampRect(gridA, 25, 9, 3, 1, 1);
+  stampRect(gridA, 27, 6, 1, 4, 1);
+  stampRect(ceilH, 25, 7, 2, 2, 2.85);
+  stampRect(ceilTopH, 25, 7, 2, 2, 99);
+
+  // SW BAY: Layer-toggle chasm (-6.0m on lab-A, bridged at 0.0m on lab-B)
+  stampRect(floorHA, 3, 22, 6, 4, -6.0);
+  stampRect(floorHB, 3, 22, 6, 4, -6.0);
+  stampRect(floorHB, 5, 22, 2, 4, 0.0); // Bridge appears on lab-B
+
+  // Terminals for toggling lab-A <-> lab-B
+  gridA[21][7] = 6; // termLabToB
+  gridA[27][5] = 10; // termLabToA (across the bridge)
+
+  // WEST BAY: Blind-spot shiftZones (look away and turn back)
+  const shiftZonesLab: MegaShiftZone[] = [
+    { x: 5, y: 15, w: 2, h: 2, active: true, kind: 'WALL' },
+    { x: 6, y: 11, w: 2, h: 2, active: false, kind: 'FLOOR_DROP', baseElev: 0.0, shiftedElev: -0.55 },
+  ];
+  for (const z of shiftZonesLab) {
+    if (z.active && z.kind !== 'FLOOR_DROP') stampRect(gridA, z.x, z.y, z.w, z.h, 1);
+  }
+
+  const portalsLab: MegaPortalSwap[] = [
+    {
+      id: 'lab-east-to-balcony',
+      x0: 25.0,
+      y0: 15.0,
+      x1: 25.4,
+      y1: 17.0,
+      reqDirX: 0.3,
+      targetLayerId: 'lab-A',
+      offsetY: -8.0,
+      offsetZ: 1.05,
+      silent: true,
+      telemetryText: 'PORTAL SWAP // GROUND (Y=15..16) -> BALCONY (+1.05M, Y=7..8)',
+    },
+    {
+      id: 'lab-balcony-to-east',
+      x0: 25.0,
+      y0: 7.0,
+      x1: 25.4,
+      y1: 9.0,
+      reqDirX: 0.3,
+      targetLayerId: 'lab-A',
+      offsetY: 8.0,
+      offsetZ: -1.05,
+      silent: true,
+      telemetryText: 'PORTAL SWAP // BALCONY (+1.05M) -> GROUND (0.0M)',
+    },
+  ];
+
+  const termLabToB: MegaTerminal = {
+    id: 'term-lab-to-b',
+    x: 7,
+    y: 21,
+    label: 'LAYER SWITCH // ACTIVATE LAB-B BRIDGE',
+    header: 'MAP LAB // MEGA-LAYERS DEMO',
+    kind: 'LOG',
+    unlockLayerId: 'lab-B',
+    entries: [
+      {
+        stamp: 'LAYER // LAB-A -> LAB-B',
+        lines: [
+          'SWAPPING ACTIVE LAYER TO LAB-B.',
+          'THE SW CHASM (-6.0M) IS NOW BRIDGED AT 0.0M.',
+          'CROSS THE BRIDGE AND USE THE CYAN CONSOLE TO FLIP BACK TO LAB-A.',
+        ],
+      },
+    ],
+  };
+
+  const termLabToA: MegaTerminal = {
+    id: 'term-lab-to-a',
+    x: 5,
+    y: 27,
+    label: 'LAYER SWITCH // RESTORE LAB-A',
+    header: 'MAP LAB // MEGA-LAYERS RESET',
+    kind: 'LOG',
+    unlockLayerId: 'lab-A',
+    entries: [
+      {
+        stamp: 'LAYER // LAB-B -> LAB-A',
+        lines: ['SWAPPING ACTIVE LAYER BACK TO LAB-A. BRIDGE RETRACTED.'],
+      },
+    ],
+  };
+
+  const terminalsLab = [termLabToB, termLabToA];
+  const inscriptionsLabA: DungeonInscription[] = [
+    { x: 16, y: 14, kind: 'CRITICAL', text: 'MAP LAB // N: ELEVATION  |  W: BLIND-SPOT SHIFT  |  E: PORTAL  |  SW: LAYER SWAP  |  S: TILE PALETTE' },
+    { x: 16, y: 26, kind: 'CRITICAL', text: 'TILE PALETTE (L->R): 1=WALL  4=BH-A  5=VENT  6=TERM  7=LIGHT  8=FRAME  9=BH-B  10=CYAN' },
+    { x: 8, y: 16, kind: 'CRITICAL', text: 'WEST BAY // WALK PAST PILLAR, LOOK AWAY, THEN TURN BACK' },
+    { x: 23, y: 16, kind: 'CRITICAL', text: 'EAST BAY // WALK INTO DOORWAY TO PORTAL UP TO +1.05M BALCONY' },
+  ];
+  const inscriptionsLabB: DungeonInscription[] = [
+    ...inscriptionsLabA,
+    { x: 6, y: 21, kind: 'CRITICAL', text: 'LAYER LAB-B ACTIVE // SW BRIDGE MATERIALIZED' },
+  ];
+
+  const layerA: MegaLayerVariant = {
+    id: 'lab-A',
+    grid: gridA,
+    floorH: floorHA,
+    ceilH,
+    ceilTopH,
+    wallH,
+    scenery: [],
+    terminals: terminalsLab,
+    inscriptions: inscriptionsLabA,
+    exit: { x: 16, y: 16, label: 'MAP LAB' },
+    bulkheads: [],
+    shiftZones: shiftZonesLab,
+    portalSwaps: portalsLab,
+  };
+
+  const layerB: MegaLayerVariant = {
+    id: 'lab-B',
+    grid: gridA,
+    floorH: floorHB,
+    ceilH,
+    ceilTopH,
+    wallH,
+    scenery: [],
+    terminals: terminalsLab,
+    inscriptions: inscriptionsLabB,
+    exit: { x: 16, y: 16, label: 'MAP LAB' },
+    bulkheads: [],
+    shiftZones: shiftZonesLab,
+    portalSwaps: portalsLab.map((p) => ({ ...p, targetLayerId: 'lab-B' })),
+  };
+
+  return {
+    id: 'mega-map-lab',
+    title: 'DEV // MAP LAB',
+    subtitle: '32x32 GEOMETRY & NON-EUCLIDEAN SANDBOX',
+    mode: 'SANDBOX',
+    biome: 'CRYPT',
+    act: 1,
+    grid: gridA,
+    floorH: floorHA,
+    ceilH,
+    ceilTopH,
+    wallH,
+    wrapAround: false,
+    megastructure: true,
+    megaDepth: -3,
+    megaStyle: 'GALLERY',
+    megaLayerId: 'lab-A',
+    megaLayers: { 'lab-A': layerA, 'lab-B': layerB },
+    shiftZones: shiftZonesLab,
+    portalSwaps: portalsLab,
+    terminals: terminalsLab,
+    bulkheads: [],
+    stalkerProfile: 'PASSIVE',
+    start: { x: 16, y: 16, dir: 0 },
+    exit: { x: 16, y: 16, label: 'MAP LAB' },
+    inscriptions: inscriptionsLabA,
+    entitySlots: [],
+    shrines: [],
+    scenery: [],
   };
 }
