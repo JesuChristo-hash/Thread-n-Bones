@@ -50,7 +50,8 @@ export interface MegaTerminal {
   y: number;
   label: string;
   header: string;
-  kind?: 'LOG' | 'GV_UPLOAD' | 'WEAPON_CACHE' | 'RELAY_LOCK' | 'DIAGNOSTIC';
+  kind?: 'LOG' | 'GV_UPLOAD' | 'WEAPON_CACHE' | 'RELAY_LOCK' | 'DIAGNOSTIC' | 'MED_STATION';
+  maxUses?: number;
   relayId?: string;
   unlockLayerId?: string;
   entries: Array<{ stamp: string; lines: string[] }>;
@@ -154,7 +155,7 @@ export interface MegaLayerVariant {
 }
 
 export function isSolidDungeonTile(code: number): boolean {
-  return code === 1 || (code >= 4 && code <= 10);
+  return code === 1 || (code >= 4 && code <= 11);
 }
 
 export interface DungeonLayout {
@@ -1111,8 +1112,20 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       ],
     };
 
+    const term02Med: MegaTerminal = {
+      id: 'term-02-med',
+      x: 19,
+      y: 6,
+      label: 'MED-STATION // GALLERY 02-N',
+      header: 'MED-STATION 02-N // BIO-GEL DISPENSER',
+      kind: 'MED_STATION',
+      maxUses: 2,
+      entries: [],
+    };
+
     // --- Layer 02-A (Nominal Scale: shorter interior piers & waist-high central plinth) ---
     const gA = buildSharedGalleryShell();
+    gA.g[6][19] = 11; // TERM-02-MED
     gA.g[11][11] = 1; gA.wh[11][11] = 4.6;
     gA.g[11][20] = 1; gA.wh[11][20] = 4.6;
     gA.g[20][11] = 1; gA.wh[20][11] = 4.6;
@@ -1140,7 +1153,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
         { x: 11, y: 8, kind: 'SIGNAL_PYLON' },
         { x: 20, y: 8, kind: 'SIGNAL_PYLON' },
       ],
-      terminals: [term02A],
+      terminals: [term02A, term02Med],
       inscriptions: [
         { x: 16, y: 23, kind: 'CRITICAL', text: 'ELEV -03 // CALIBRATION GALLERY — COMPRESSION CORRIDORS 02-E / 02-W OPEN' },
         { x: 16, y: 18, kind: 'GASLIGHT', text: 'CH-R DIRECTIVE // CENTRAL OBJECT 12.0M TALL — ACCEPT READING' },
@@ -1171,6 +1184,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     gB.g[17][16] = 9; // Hidden DESCENT Bulkhead 02-B (tile === 9)
     gB.g[15][17] = 6; // TERM-02B
     gB.g[15][13] = 10; // TERM-02W (WEAPON_CACHE locker)
+    gB.g[6][19] = 11; // TERM-02-MED
     gB.g[16][14] = 7;
     gB.g[14][15] = 5;
 
@@ -1202,7 +1216,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
         { x: 13, y: 18, kind: 'SIGNAL_PYLON' },
         { x: 19, y: 18, kind: 'SIGNAL_PYLON' },
       ],
-      terminals: [term02A, term02B, term02W],
+      terminals: [term02A, term02B, term02W, term02Med],
       inscriptions: [
         { x: 23, y: 20, kind: 'GASLIGHT', text: 'CH-R [FADING] // RATIO 1.00:1.00 — NOTHING CHANGED' },
         { x: 16, y: 19, kind: 'CRITICAL', text: 'BULKHEAD 02-B // COUNTERWEIGHT SHAFT ACCESS' },
@@ -1300,6 +1314,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       // South Lobby: well-lit ASCENT Bulkhead 03-A + CRT Terminal
       g[27][16] = 4;
       g[25][27] = 6; // TERM-03-REC
+      g[27][18] = 11; // TERM-03-MED
 
       return { g, fh, ch, cth, wh };
     };
@@ -1410,6 +1425,17 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       ],
     };
 
+    const term03Med: MegaTerminal = {
+      id: 'term-03-med',
+      x: 18,
+      y: 27,
+      label: 'MED-STATION // LOBBY 03-S',
+      header: 'MED-STATION 03-S // BIO-GEL DISPENSER',
+      kind: 'MED_STATION',
+      maxUses: 2,
+      entries: [],
+    };
+
     const scenery3: DungeonSceneryProp[] = [
       { x: 25, y: 24, kind: 'SIGNAL_PYLON' },
       { x: 18, y: 6, kind: 'SIGNAL_PYLON' },
@@ -1444,7 +1470,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       wallH: cA.wh,
       wallHeightScaleOverride: 10.5,
       scenery: scenery3,
-      terminals: [term03Rec, relay03_1, relay03_2, relay03_3],
+      terminals: [term03Rec, term03Med, relay03_1, relay03_2, relay03_3],
       inscriptions: [
         { x: 25, y: 24, kind: 'CRITICAL', text: 'ELEV -04 // RECURSION CONDUIT — FORWARD PATH DOES NOT TERMINATE' },
         { x: 18, y: 6, kind: 'GASLIGHT', text: 'CH-R DIRECTIVE // KEEP MOVING FORWARD — END IS AHEAD' },
@@ -1528,7 +1554,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       wallH: cB.wh,
       wallHeightScaleOverride: 10.5,
       scenery: scenery3,
-      terminals: [term03Rec, relay03_1, relay03_2, relay03_3],
+      terminals: [term03Rec, term03Med, relay03_1, relay03_2, relay03_3],
       inscriptions: [
         { x: 15, y: 22, kind: 'CRITICAL', text: 'ATRIUM SKYBRIDGE OPEN // PROCEED NORTH ACROSS SHAFT TO BULKHEAD 03-B' },
       ],
@@ -2897,6 +2923,7 @@ export function getMegaCombatTestRange(): DungeonLayout {
   // Distinct cyan Arc-Lance Locker (tile 10) & Target Reset Console (tile 6)
   g[24][13] = 10;
   g[24][19] = 6;
+  g[24][20] = 11;
 
   // West Cover Lane: staggered pillars for LOS & projectile dodging
   const pillars: [number, number][] = [
@@ -2987,6 +3014,16 @@ export function getMegaCombatTestRange(): DungeonLayout {
             ],
           },
         ],
+      },
+      {
+        id: 'term-range-med',
+        x: 20,
+        y: 24,
+        label: 'MED-STATION // BIO-GEL TEST UNIT',
+        header: 'BALLISTICS RANGE // MED-STATION',
+        kind: 'MED_STATION',
+        maxUses: 3,
+        entries: [],
       },
     ],
     bulkheads: [],

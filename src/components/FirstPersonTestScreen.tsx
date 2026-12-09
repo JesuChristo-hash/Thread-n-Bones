@@ -13,7 +13,6 @@ import {
   getMegastructureSector,
   getMegaCombatTestRange,
   getMegaNachtTestMap,
-  NACHT_BARRIER_DEFS,
   getPostBossDungeon,
   generateProceduralDungeon,
   isSolidDungeonTile,
@@ -63,6 +62,22 @@ import {
   testSegmentPlaneCrossing,
 } from '../utils/portalMath';
 import { RitualReliquaryShell } from './BattleFlankUI';
+import {
+  createEmptyNachtSession,
+  findNachtBarrierTarget,
+  getNachtTerminalPrompt,
+  isBlockedByNachtBarrier,
+  repairNachtBarrier,
+  seedNachtSession,
+  type NachtSessionState,
+} from '../utils/nachtMode';
+import {
+  buildMegaSectorEnemies,
+  createMegaEnemyAiMap,
+  stepMegaEnemiesAi,
+  stepMegaProjectiles,
+  type MegaEnemyAiState,
+} from '../utils/megaCombat';
 
 export interface FirstPersonTestScreenProps {
   onExit: (outcome?: 'RETURN' | 'NEXT_ACT' | 'ENTER_MEGASTRUCTURE') => void;
@@ -883,6 +898,8 @@ export default function FirstPersonTestScreen({
         },
         combat: {
           hp: Math.round(megaCombatRef.current.hp),
+          shield: Math.round(megaCombatRef.current.shield),
+          shieldRegenerating: megaCombatRef.current.hpRegenerating,
           hpRegenerating: megaCombatRef.current.hpRegenerating,
           charge: megaWeaponRef.current.charge,
           overheated: Boolean(megaWeaponRef.current.overheated),
@@ -895,7 +912,7 @@ export default function FirstPersonTestScreen({
               ? rangeArmedRef.current
               : megaStoryRef.current.hasMegaWeapon,
           graceTimer: megaCombatRef.current.weaponGraceTimer,
-          barriers: nachtBarriersRef.current.map((b) => ({
+          barriers: nachtSessionRef.current.barriers.map((b) => ({
             id: b.id,
             x: b.x,
             y: b.y,
@@ -1266,6 +1283,8 @@ export default function FirstPersonTestScreen({
   const megaCombatRef = useRef({
     hp: 100,
     maxHp: 100,
+    shield: 100,
+    maxShield: 100,
     hpRegenDelay: 0,
     hpRegenerating: false,
     equipBoot: 0,
@@ -1283,26 +1302,10 @@ export default function FirstPersonTestScreen({
     recoilPitch: 0,
     enemyTimers: {} as Record<string, number>,
   });
-  const megaEnemyAiRef = useRef<
-    Record<
-      string,
-      {
-        attackCd: number;
-        telegraphTimer: number;
-        telegraphMax: number;
-        strafeDir: number;
-        strafeSwapTimer: number;
-        lastSeenX: number;
-        lastSeenY: number;
-        memoryTimer: number;
-        stuckTimer: number;
-        volleyCount: number;
-        aggroed: boolean;
-      }
-    >
-  >({});
+  const megaEnemyAiRef = useRef<Record<string, MegaEnemyAiState>>({});
   const [megaHudCombat, setMegaHudCombat] = useState({
     hp: 100,
+    shield: 100,
     charge: 8,
     overheated: false,
     overheatTimer: 0,
@@ -1321,93 +1324,31 @@ export default function FirstPersonTestScreen({
   });
   const megaHudSyncRef = useRef(0);
 
-  const nachtBarriersRef = useRef<Array<{
-    id: string; label: string; x: number; y: number;
-    outX: number; outY: number; inX: number; inY: number;
-    spawnX: number; spawnY: number; planks: number; maxPlanks: number;
-  }>>([]);
-  const nachtEnemyMetaRef = useRef<Record<string, {
-    barrierIdx: number; phase: 'APPROACH' | 'BREACH' | 'ENTER' | 'CHASE'; swingTimer: number;
-  }>>({});
-
-  const syncNachtBarrierTile = useCallback((b: { x: number; y: number; planks: number; maxPlanks: number }) => {
-    const geo = liveGeoRef.current;
-    if (!geo?.grid?.[b.y]) return;
-    if (b.planks > 0) {
-      geo.grid[b.y][b.x] = 1;
-      if (geo.wallH?.[b.y]) geo.wallH[b.y][b.x] = 0.24 + (b.planks / Math.max(1, b.maxPlanks)) * 0.68;
-    } else {
-      geo.grid[b.y][b.x] = 0;
-      if (geo.wallH?.[b.y]) geo.wallH[b.y][b.x] = 0;
-    }
-  }, []);
+  const nachtSessionRef = useRef<NachtSessionState>(createEmptyNachtSession());
+  const medStationUsesRef = useRef<Record<string, number>>({});
 
   const seedMegaEnemiesForLayout = useCallback((ly: DungeonLayout) => {
+    medStationUsesRef.current = {};
     if (!ly.megastructure) {
       megaEnemiesRef.current = [];
-      nachtBarriersRef.current = [];
-      nachtEnemyMetaRef.current = {};
+      nachtSessionRef.current = createEmptyNachtSession();
       megaEnemyAiRef.current = {};
       return;
     }
-    const depth = ly.megaDepth ?? 0;
-    const list: FpsMegaEnemy[] = [];
-    if (ly.id === 'mega-combat-test-range') {
-      nachtBarriersRef.current = [];
-      nachtEnemyMetaRef.current = {};
-      list.push(
-        { id: 'rng-spec-cover', kind: 'SPECIMEN', x: 9.5, y: 15.5, hp: 4, maxHp: 4, state: 'IDLE', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 0.1 },
-        { id: 'rng-spec-void', kind: 'SPECIMEN', x: 27.5, y: 15.5, hp: 4, maxHp: 4, state: 'IDLE', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 1.2 },
-        { id: 'rng-cons-void', kind: 'CONSTRUCT', x: 22.5, y: 13.5, hp: 5, maxHp: 5, state: 'IDLE', hurtFlash: 0, flinch: 0, telegraphCharge: 0, hoverOffset: 0.32, deathDropZ: 0, animPhase: 0.7 },
-        { id: 'rng-cons-lane', kind: 'CONSTRUCT', x: 16.5, y: 7.5, hp: 5, maxHp: 5, state: 'IDLE', hurtFlash: 0, flinch: 0, telegraphCharge: 0, hoverOffset: 0.32, deathDropZ: 0, animPhase: 2.0 }
-      );
-    } else if (ly.id === 'mega-nacht-test') {
-      const barriers = NACHT_BARRIER_DEFS.map((d) => ({ ...d, planks: d.maxPlanks }));
-      nachtBarriersRef.current = barriers;
-      for (const b of barriers) syncNachtBarrierTile(b);
-      const meta: Record<string, { barrierIdx: number; phase: 'APPROACH' | 'BREACH' | 'ENTER' | 'CHASE'; swingTimer: number }> = {};
-      barriers.forEach((b, bi) => {
-        const eid = `nacht-walker-${bi}`;
-        list.push({
-          id: eid, kind: 'SPECIMEN', x: b.spawnX, y: b.spawnY,
-          hp: 3, maxHp: 3, state: 'IDLE', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: bi * 0.65,
-        });
-        meta[eid] = { barrierIdx: bi, phase: 'APPROACH', swingTimer: 0.8 + bi * 0.2 };
-      });
-      nachtEnemyMetaRef.current = meta;
-    } else if (depth === 2) {
-      list.push(
-        { id: 's02-spec-1', kind: 'SPECIMEN', x: 9.5, y: 12.5, hp: 4, maxHp: 4, state: 'IDLE', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 0 },
-        { id: 's02-cons-1', kind: 'CONSTRUCT', x: 22.5, y: 18.5, hp: 5, maxHp: 5, state: 'IDLE', hurtFlash: 0, flinch: 0, telegraphCharge: 0, hoverOffset: 0.32, deathDropZ: 0, animPhase: 1.4 }
-      );
-    } else if (depth === 3) {
-      list.push(
-        { id: 's03-spec-1', kind: 'SPECIMEN', x: 10.5, y: 10.5, hp: 4, maxHp: 4, state: 'IDLE', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 0.2 },
-        { id: 's03-spec-2', kind: 'SPECIMEN', x: 21.5, y: 21.5, hp: 4, maxHp: 4, state: 'IDLE', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 1.7 },
-        { id: 's03-cons-1', kind: 'CONSTRUCT', x: 21.5, y: 10.5, hp: 5, maxHp: 5, state: 'IDLE', hurtFlash: 0, flinch: 0, telegraphCharge: 0, hoverOffset: 0.32, deathDropZ: 0, animPhase: 0.9 },
-        { id: 's03-cons-2', kind: 'CONSTRUCT', x: 10.5, y: 21.5, hp: 5, maxHp: 5, state: 'IDLE', hurtFlash: 0, flinch: 0, telegraphCharge: 0, hoverOffset: 0.32, deathDropZ: 0, animPhase: 2.3 }
-      );
+    let list: FpsMegaEnemy[] = [];
+    if (ly.id === 'mega-nacht-test') {
+      const seeded = seedNachtSession(liveGeoRef.current);
+      nachtSessionRef.current = seeded.session;
+      list = seeded.enemies;
+    } else {
+      nachtSessionRef.current = createEmptyNachtSession();
+      list = buildMegaSectorEnemies(ly);
     }
     megaEnemiesRef.current = list;
-    const aiMap: typeof megaEnemyAiRef.current = {};
-    list.forEach((en, idx) => {
-      aiMap[en.id] = {
-        attackCd: 0.35 + idx * 0.22,
-        telegraphTimer: 0,
-        telegraphMax: 0.6,
-        strafeDir: idx % 2 === 0 ? 1 : -1,
-        strafeSwapTimer: 1.4 + idx * 0.35,
-        lastSeenX: en.x,
-        lastSeenY: en.y,
-        memoryTimer: 0,
-        stuckTimer: 0,
-        volleyCount: 0,
-        aggroed: false,
-      };
-    });
-    megaEnemyAiRef.current = aiMap;
+    megaEnemyAiRef.current = createMegaEnemyAiMap(list);
     megaProjectilesRef.current = [];
     megaCombatRef.current.hp = 100;
+    megaCombatRef.current.shield = 100;
     megaCombatRef.current.hurtFlash = 0;
     megaCombatRef.current.hitmarker = 0;
     megaCombatRef.current.hitmarkerKill = false;
@@ -1428,6 +1369,7 @@ export default function FirstPersonTestScreen({
     megaCombatRef.current.hpRegenerating = false;
     setMegaHudCombat({
       hp: 100,
+      shield: 100,
       charge: 8,
       overheated: false,
       overheatTimer: 0,
@@ -1825,6 +1767,7 @@ export default function FirstPersonTestScreen({
       megaWeaponRef.current.overheated = false;
       megaWeaponRef.current.overheatTimer = 0;
       megaCombatRef.current.hp = 100;
+      megaCombatRef.current.shield = 100;
       megaCombatRef.current.hpRegenDelay = 0;
       megaCombatRef.current.hpRegenerating = false;
       megaCombatRef.current.equipBoot = 0;
@@ -1864,6 +1807,7 @@ export default function FirstPersonTestScreen({
       megaWeaponRef.current.overheated = false;
       megaWeaponRef.current.overheatTimer = 0;
       megaCombatRef.current.hp = 100;
+      megaCombatRef.current.shield = 100;
       megaCombatRef.current.hpRegenDelay = 0;
       megaCombatRef.current.hpRegenerating = false;
       megaCombatRef.current.equipBoot = 0;
@@ -1896,6 +1840,7 @@ export default function FirstPersonTestScreen({
         megaWeaponRef.current.overheated = false;
         megaWeaponRef.current.overheatTimer = 0;
         megaCombatRef.current.hp = 100;
+        megaCombatRef.current.shield = 100;
         megaCombatRef.current.weaponGraceTimer = 0;
         megaProjectilesRef.current = [];
         showWhisper('DEBUG // SUIT & ARC-LANCE DROPPED', 2200, 'CRITICAL');
@@ -1912,6 +1857,7 @@ export default function FirstPersonTestScreen({
       megaWeaponRef.current.overheated = false;
       megaWeaponRef.current.overheatTimer = 0;
       megaCombatRef.current.hp = 100;
+      megaCombatRef.current.shield = 100;
       megaCombatRef.current.weaponGraceTimer = 0;
       megaProjectilesRef.current = [];
       showWhisper('DEBUG // FULL MEGASTRUCTURE STORY RESET', 2400, 'CRITICAL');
@@ -2132,19 +2078,7 @@ export default function FirstPersonTestScreen({
     } else if (tgt.kind === 'SHRINE') {
       activateShrine(tgt.shrine);
     } else if (tgt.kind === 'BARRIER') {
-      const b = nachtBarriersRef.current[tgt.barrierIdx];
-      if (b && b.planks < b.maxPlanks) {
-        b.planks = Math.min(b.maxPlanks, b.planks + 1);
-        syncNachtBarrierTile(b);
-        for (const en of megaEnemiesRef.current) {
-          if (en.state === 'DEAD') continue;
-          if (Math.hypot(en.x - (b.x + 0.5), en.y - (b.y + 0.5)) < 0.72) {
-            en.x = b.outX;
-            en.y = b.outY;
-            const m = nachtEnemyMetaRef.current[en.id];
-            if (m) { m.phase = 'BREACH'; m.swingTimer = 1.25; }
-          }
-        }
+      if (repairNachtBarrier(nachtSessionRef.current, tgt.barrierIdx, liveGeoRef.current, megaEnemiesRef.current)) {
         simRef.current.lastPromptKey = '';
         try { ChiptuneAudio.playBulkheadClunk?.(); } catch {}
       }
@@ -2202,6 +2136,7 @@ export default function FirstPersonTestScreen({
         megaWeaponRef.current.overheated = false;
         megaWeaponRef.current.overheatTimer = 0;
         megaCombatRef.current.hp = 100;
+        megaCombatRef.current.shield = 100;
         megaCombatRef.current.hpRegenDelay = 0;
         megaCombatRef.current.hpRegenerating = false;
         megaCombatRef.current.equipBoot = 1.25;
@@ -2220,6 +2155,7 @@ export default function FirstPersonTestScreen({
           megaWeaponRef.current.overheated = false;
           megaWeaponRef.current.overheatTimer = 0;
           megaCombatRef.current.hp = 100;
+          megaCombatRef.current.shield = 100;
           megaCombatRef.current.hpRegenDelay = 0;
           megaCombatRef.current.hpRegenerating = false;
           megaCombatRef.current.equipBoot = 1.35;
@@ -2234,6 +2170,27 @@ export default function FirstPersonTestScreen({
             ChiptuneAudio.playBulkheadClunk?.();
           } catch {}
         }
+        return;
+      } else if (term.kind === 'MED_STATION') {
+        const maxUses = term.maxUses ?? 2;
+        const remaining = medStationUsesRef.current[term.id] ?? maxUses;
+        if (remaining <= 0) {
+          try { ChiptuneAudio.playBulkheadClunk?.(); } catch {}
+          showWhisper('MED-STATION DEPLETED // NO CHARGES REMAINING', 2200);
+          return;
+        }
+        const c = megaCombatRef.current;
+        if (c.hp >= c.maxHp) {
+          try { ChiptuneAudio.playTerminalBeep?.('scroll'); } catch {}
+          showWhisper('VITAL INTEGRITY ALREADY AT 100%', 2000);
+          return;
+        }
+        c.hp = c.maxHp;
+        const nextRem = remaining - 1;
+        medStationUsesRef.current[term.id] = nextRem;
+        simRef.current.lastPromptKey = '';
+        try { ChiptuneAudio.playTerminalBeep?.('open'); } catch {}
+        showWhisper(`MED-GEL DISPENSED // VITAL 100% [${nextRem}/${maxUses} LEFT]`, 2600, 'CRITICAL');
         return;
       } else if (term.unlockLayerId && liveGeoRef.current.layerId !== term.unlockLayerId) {
         const nextGeo = buildLiveGeoForLayer(layoutRef.current, term.unlockLayerId);
@@ -3064,10 +3021,8 @@ export default function FirstPersonTestScreen({
         if (dx * dx + dy * dy < minSep * minSep) return true;
       }
 
-      if (layout.id === 'mega-nacht-test') {
-        for (const b of nachtBarriersRef.current) {
-          if (circleIntersectsBox(cx, cy, PLAYER_RADIUS, b.x, b.y, b.x + 1, b.y + 1)) return true;
-        }
+      if (layout.id === 'mega-nacht-test' && isBlockedByNachtBarrier(nachtSessionRef.current, cx, cy, PLAYER_RADIUS, circleIntersectsBox)) {
+        return true;
       }
 
       for (const ent of entitiesRef.current) {
@@ -3909,7 +3864,7 @@ export default function FirstPersonTestScreen({
             w.equipAnim = 0;
           }
           c.equipBoot = Math.max(0, c.equipBoot - dt);
-          if (c.hp > 0 && c.hp < c.maxHp) {
+          if (c.hp > 0 && c.shield < c.maxShield) {
             if (c.hpRegenDelay > 0) {
               c.hpRegenDelay = Math.max(0, c.hpRegenDelay - dt);
               c.hpRegenerating = false;
@@ -3920,9 +3875,9 @@ export default function FirstPersonTestScreen({
                   ChiptuneAudio.playShieldRechargeStart?.();
                 } catch {}
               }
-              c.hp = Math.min(c.maxHp, c.hp + dt * 18.5);
-              if (c.hp >= c.maxHp) {
-                c.hp = c.maxHp;
+              c.shield = Math.min(c.maxShield, c.shield + dt * 20);
+              if (c.shield >= c.maxShield) {
+                c.shield = c.maxShield;
                 c.hpRegenerating = false;
                 try {
                   ChiptuneAudio.playShieldFull?.();
@@ -4006,751 +3961,43 @@ export default function FirstPersonTestScreen({
           }
 
           // Projectile simulation, impact sparks & enemy knockback
-          const curGrid = liveGeoRef.current.grid;
-          const curFloorH = liveGeoRef.current.floorH;
-          const mw = curGrid[0]?.length || 32;
-          const mh = curGrid.length || 32;
-          const nextProjs: FpsMegaProjectile[] = [];
-          const spawnSpark = (sx: number, sy: number, sz?: number) => {
-            nextProjs.push({
-              id: `sp-${performance.now()}-${Math.random()}`,
-              owner: 'SPARK',
-              x: sx,
-              y: sy,
-              z: sz,
-              vx: 0,
-              vy: 0,
-              vz: 0,
-              life: 0.16,
-            });
-          };
-          const isSpecimenStepSafe = (nx: number, ny: number, selfId: string, curX: number, curY: number): boolean => {
-            const m = 0.28;
-            const pts = [
-              [nx, ny],
-              [nx - m, ny - m],
-              [nx + m, ny - m],
-              [nx - m, ny + m],
-              [nx + m, ny + m],
-            ];
-            for (const [px, py] of pts) {
-              const gx = Math.floor(px);
-              const gy = Math.floor(py);
-              if (gx <= 0 || gy <= 0 || gx >= mw - 1 || gy >= mh - 1) return false;
-              if (curGrid[gy]?.[gx] !== 0) return false;
-              if (curFloorH && (curFloorH[gy]?.[gx] ?? 0) <= -5.0) return false;
-            }
-            for (const other of megaEnemiesRef.current) {
-              if (other.id === selfId || other.state === 'DEAD') continue;
-              const nd = Math.hypot(nx - other.x, ny - other.y);
-              if (nd < 0.80 && nd < Math.hypot(curX - other.x, curY - other.y)) return false;
-            }
-            return true;
-          };
-
-          const isConstructStepSafe = (nx: number, ny: number, selfId: string, curX: number, curY: number): boolean => {
-            const m = 0.28;
-            const pts = [
-              [nx, ny],
-              [nx - m, ny - m],
-              [nx + m, ny - m],
-              [nx - m, ny + m],
-              [nx + m, ny + m],
-            ];
-            for (const [px, py] of pts) {
-              const gx = Math.floor(px);
-              const gy = Math.floor(py);
-              if (gx <= 0 || gy <= 0 || gx >= mw - 1 || gy >= mh - 1) return false;
-              if (curGrid[gy]?.[gx] !== 0) return false;
-            }
-            for (const other of megaEnemiesRef.current) {
-              if (other.id === selfId || other.state === 'DEAD') continue;
-              const nd = Math.hypot(nx - other.x, ny - other.y);
-              if (nd < 0.90 && nd < Math.hypot(curX - other.x, curY - other.y)) return false;
-            }
-            return true;
-          };
-
-          const isDirectSegmentClearForSpecimen = (x0: number, y0: number, x1: number, y1: number): boolean => {
-            const dxS = x1 - x0;
-            const dyS = y1 - y0;
-            const distS = Math.hypot(dxS, dyS);
-            if (distS < 0.25) return true;
-            const ux = dxS / distS;
-            const uy = dyS / distS;
-            const px = -uy * 0.26;
-            const py = ux * 0.26;
-            const steps = Math.ceil(distS * 4);
-            for (let i = 1; i <= steps; i++) {
-              const t = i / steps;
-              const cx = x0 + dxS * t;
-              const cy = y0 + dyS * t;
-              for (const sign of [0, -1, 1]) {
-                const sx = Math.floor(cx + px * sign);
-                const sy = Math.floor(cy + py * sign);
-                if (sx <= 0 || sy <= 0 || sx >= mw - 1 || sy >= mh - 1) return false;
-                if (curGrid[sy]?.[sx] !== 0) return false;
-                if (curFloorH && (curFloorH[sy]?.[sx] ?? 0) <= -5.0) return false;
-              }
-            }
-            return true;
-          };
-
-          const findSpecimenNextWaypoint = (sx: number, sy: number, tx: number, ty: number): { x: number; y: number } => {
-            const startGx = Math.max(1, Math.min(mw - 2, Math.floor(sx)));
-            const startGy = Math.max(1, Math.min(mh - 2, Math.floor(sy)));
-            const goalGx = Math.max(1, Math.min(mw - 2, Math.floor(tx)));
-            const goalGy = Math.max(1, Math.min(mh - 2, Math.floor(ty)));
-            if (startGx === goalGx && startGy === goalGy) return { x: tx, y: ty };
-
-            const cellSafe = (gx: number, gy: number) =>
-              gx > 0 &&
-              gy > 0 &&
-              gx < mw - 1 &&
-              gy < mh - 1 &&
-              curGrid[gy]?.[gx] === 0 &&
-              (!curFloorH || (curFloorH[gy]?.[gx] ?? 0) > -5.0);
-
-            const total = mw * mh;
-            const parent = new Int32Array(total).fill(-1);
-            const startIdx = startGy * mw + startGx;
-            const goalIdx = goalGy * mw + goalGx;
-            parent[startIdx] = startIdx;
-            const q: number[] = [startIdx];
-            let head = 0;
-            let bestIdx = startIdx;
-            let bestDist = Math.hypot(startGx - goalGx, startGy - goalGy);
-
-            const cardDirs = [
-              [1, 0],
-              [-1, 0],
-              [0, 1],
-              [0, -1],
-            ];
-            const diagDirs = [
-              [1, 1],
-              [1, -1],
-              [-1, 1],
-              [-1, -1],
-            ];
-
-            while (head < q.length) {
-              const cur = q[head++];
-              if (cur === goalIdx) {
-                bestIdx = cur;
-                break;
-              }
-              const cx = cur % mw;
-              const cy = Math.floor(cur / mw);
-              const dToGoal = Math.hypot(cx - goalGx, cy - goalGy);
-              if (dToGoal < bestDist) {
-                bestDist = dToGoal;
-                bestIdx = cur;
-              }
-              for (let i = 0; i < 4; i++) {
-                const nx = cx + cardDirs[i][0];
-                const ny = cy + cardDirs[i][1];
-                if (!cellSafe(nx, ny)) continue;
-                const nIdx = ny * mw + nx;
-                if (parent[nIdx] !== -1) continue;
-                parent[nIdx] = cur;
-                q.push(nIdx);
-              }
-              for (let i = 0; i < 4; i++) {
-                const dxStep = diagDirs[i][0];
-                const dyStep = diagDirs[i][1];
-                const nx = cx + dxStep;
-                const ny = cy + dyStep;
-                if (!cellSafe(nx, ny)) continue;
-                if (!cellSafe(cx + dxStep, cy) || !cellSafe(cx, cy + dyStep)) continue;
-                const nIdx = ny * mw + nx;
-                if (parent[nIdx] !== -1) continue;
-                parent[nIdx] = cur;
-                q.push(nIdx);
-              }
-            }
-
-            if (bestIdx === startIdx) return { x: tx, y: ty };
-            let step = bestIdx;
-            while (parent[step] !== startIdx && parent[step] !== step && parent[step] !== -1) {
-              step = parent[step];
-            }
-            const wx = (step % mw) + 0.5;
-            const wy = Math.floor(step / mw) + 0.5;
-            if (Math.hypot(wx - sx, wy - sy) < 0.25 && bestIdx !== step) {
-              let next2 = bestIdx;
-              while (parent[next2] !== step && parent[next2] !== next2 && parent[next2] !== -1) {
-                next2 = parent[next2];
-              }
-              return { x: (next2 % mw) + 0.5, y: Math.floor(next2 / mw) + 0.5 };
-            }
-            return { x: wx, y: wy };
-          };
-
-          const steerEnemy = (
-            en: FpsMegaEnemy,
-            dirX: number,
-            dirY: number,
-            stepDist: number,
-            safeFn: (nx: number, ny: number, id: string, cx: number, cy: number) => boolean,
-            biasSign = 1
-          ): boolean => {
-            const len = Math.hypot(dirX, dirY);
-            if (len < 0.0001 || stepDist <= 0) return false;
-            const baseAng = Math.atan2(dirY, dirX);
-            const s = biasSign >= 0 ? 1 : -1;
-            const offsets = [0, 0.34 * s, -0.34 * s, 0.72 * s, -0.72 * s, 1.12 * s, -1.12 * s, 1.50 * s, -1.50 * s];
-            for (const mult of [1, 0.5]) {
-              const d = stepDist * mult;
-              for (const off of offsets) {
-                const a = baseAng + off;
-                const nx = en.x + Math.cos(a) * d;
-                const ny = en.y + Math.sin(a) * d;
-                if (safeFn(nx, ny, en.id, en.x, en.y)) {
-                  en.x = nx;
-                  en.y = ny;
-                  return true;
-                }
-              }
-            }
-            return false;
-          };
-
-          for (const pr of megaProjectilesRef.current) {
-            pr.life -= dt;
-            if (pr.life <= 0) continue;
-            if (pr.owner === 'SPARK') {
-              nextProjs.push(pr);
-              continue;
-            }
-            const prevX = pr.x;
-            const prevY = pr.y;
-            const prevZ = pr.z;
-            pr.x += pr.vx * dt;
-            pr.y += pr.vy * dt;
-            if (pr.z !== undefined || pr.vz !== undefined) {
-              pr.z = (pr.z ?? 0.45) + (pr.vz ?? 0) * dt;
-            }
-            const gx = Math.floor(pr.x);
-            const gy = Math.floor(pr.y);
-            if (gx < 0 || gy < 0 || gx >= mw || gy >= mh) continue;
-            const tile = curGrid[gy]?.[gx] ?? 1;
-            const curWallH = liveGeoRef.current.wallH;
-            const tileLowH = tile === 1 && curWallH ? (curWallH[gy]?.[gx] ?? 0) : 0;
-            const clearsLowBarrier = tileLowH > 0 && tileLowH < 1.15 && (pr.z ?? 0.5) > tileLowH - 0.22;
-            if (tile !== 0 && tile !== 3 && !clearsLowBarrier) {
-              spawnSpark(prevX, prevY, prevZ);
-              continue;
-            }
-            if (pr.owner === 'PLAYER' && pr.z !== undefined) {
-              const tileFh = curFloorH ? (curFloorH[gy]?.[gx] ?? 0) : 0;
-              if (tileFh > -5.5 && pr.z <= tileFh + 0.03) {
-                spawnSpark(pr.x, pr.y, tileFh + 0.08);
-                continue;
-              }
-            }
-
-            let hit = false;
-            if (pr.owner === 'PLAYER') {
-              const segDx = pr.x - prevX;
-              const segDy = pr.y - prevY;
-              const segLenSq = segDx * segDx + segDy * segDy;
-              // Check Surveyor stagger
-              if (stalkerEnabledRef.current && stalkerRef.current.active && stalkerRef.current.phase !== 'DORMANT') {
-                const st = stalkerRef.current;
-                const tSt =
-                  segLenSq > 1e-6
-                    ? Math.max(0, Math.min(1, ((st.x - prevX) * segDx + (st.y - prevY) * segDy) / segLenSq))
-                    : 1;
-                const stCx = prevX + segDx * tSt;
-                const stCy = prevY + segDy * tSt;
-                const stCz =
-                  pr.z !== undefined ? (prevZ ?? pr.z) + (pr.z - (prevZ ?? pr.z)) * tSt : undefined;
-                const stFloorZ = curFloorH ? (curFloorH[Math.floor(st.y)]?.[Math.floor(st.x)] ?? 0) : 0;
-                if (
-                  Math.hypot(st.x - stCx, st.y - stCy) < 0.44 &&
-                  (stCz === undefined || (stCz >= stFloorZ && stCz <= stFloorZ + 2.85))
-                ) {
-                  c.stalkerStunTimer = 2.5;
-                  st.phase = 'FROZEN';
-                  st.alertMode = 'LENS';
-                  st.agitation = Math.min(1, st.agitation + 0.18);
-                  c.hitmarker = 1.0;
-                  c.hitmarkerKill = false;
-                  spawnSpark(stCx, stCy, stCz);
-                  try { ChiptuneAudio.playEnemyHit?.(false); } catch {}
-                  showWhisper('SURVEYOR OPTIC STAGGERED // BREAK LINE OF SIGHT', 1800, 'CRITICAL');
-                  hit = true;
-                }
-              }
-              if (!hit) {
-                for (const en of megaEnemiesRef.current) {
-                  if (en.state === 'DEAD') continue;
-                  const tEn =
-                    segLenSq > 1e-6
-                      ? Math.max(0, Math.min(1, ((en.x - prevX) * segDx + (en.y - prevY) * segDy) / segLenSq))
-                      : 1;
-                  const closestX = prevX + segDx * tEn;
-                  const closestY = prevY + segDy * tEn;
-                  const closestZ =
-                    pr.z !== undefined ? (prevZ ?? pr.z) + (pr.z - (prevZ ?? pr.z)) * tEn : undefined;
-                  const enFh = curFloorH ? (curFloorH[Math.floor(en.y)]?.[Math.floor(en.x)] ?? 0) : 0;
-                  const enFloorZ = enFh < -5.5 ? 0 : enFh;
-                  const hitRadius = en.kind === 'CONSTRUCT' ? 0.32 : 0.28;
-                  const hoverZ =
-                    en.kind === 'CONSTRUCT'
-                      ? (en.hoverOffset ?? 0.28) + Math.sin(en.animPhase * 2.4) * 0.06
-                      : 0;
-                  const minHitZ = enFloorZ + hoverZ;
-                  const maxHitZ = minHitZ + (en.kind === 'CONSTRUCT' ? 0.78 : 1.02);
-                  if (
-                    Math.hypot(en.x - closestX, en.y - closestY) < hitRadius &&
-                    (closestZ === undefined || (closestZ >= minHitZ && closestZ <= maxHitZ))
-                  ) {
-                    en.hp = Math.max(0, en.hp - 1);
-                    en.hurtFlash = 1.0;
-                    en.flinch = 1.0;
-                    c.hitmarker = 1.0;
-                    c.hitmarkerKill = en.hp <= 0;
-                    spawnSpark(closestX, closestY, closestZ);
-                    // Pit-safe knockback along bolt vector
-                    const bLen = Math.hypot(pr.vx, pr.vy) || 1;
-                    const kx = en.x + (pr.vx / bLen) * 0.36;
-                    const ky = en.y + (pr.vy / bLen) * 0.36;
-                    const kSafe =
-                      en.kind === 'CONSTRUCT'
-                        ? isConstructStepSafe(kx, ky, en.id, en.x, en.y)
-                        : isSpecimenStepSafe(kx, ky, en.id, en.x, en.y);
-                    if (kSafe) {
-                      en.x = kx;
-                      en.y = ky;
-                    }
-                    let ai = megaEnemyAiRef.current[en.id];
-                    if (!ai) {
-                      ai = {
-                        attackCd: 0.4,
-                        telegraphTimer: 0,
-                        telegraphMax: 0.6,
-                        strafeDir: 1,
-                        strafeSwapTimer: 1.6,
-                        lastSeenX: cam.x,
-                        lastSeenY: cam.y,
-                        memoryTimer: 5.0,
-                        stuckTimer: 0,
-                        volleyCount: 0,
-                        aggroed: true,
-                      };
-                      megaEnemyAiRef.current[en.id] = ai;
-                    }
-                    ai.aggroed = true;
-                    ai.lastSeenX = cam.x;
-                    ai.lastSeenY = cam.y;
-                    ai.memoryTimer = 5.0;
-                    if (en.state === 'TELEGRAPH') {
-                      en.state = 'ALERT';
-                      en.telegraphCharge = 0;
-                      en.attackMode = undefined;
-                      ai.telegraphTimer = 0;
-                      ai.attackCd = Math.max(ai.attackCd, 0.55);
-                    } else {
-                      ai.attackCd = Math.max(ai.attackCd, 0.25);
-                    }
-                    c.enemyTimers[en.id] = ai.attackCd;
-                    if (en.hp <= 0) {
-                      en.state = 'DEAD';
-                      en.telegraphCharge = 0;
-                      en.attackMode = undefined;
-                      try { ChiptuneAudio.playEnemyHit?.(true); } catch {}
-                      showWhisper(
-                        en.kind === 'CONSTRUCT' ? 'CONSTRUCT CHASSIS DISCHARGED' : 'SPECIMEN NEUTRALIZED',
-                        1400,
-                        'DEFAULT'
-                      );
-                    } else {
-                      en.state = 'ALERT';
-                      try { ChiptuneAudio.playEnemyHit?.(false); } catch {}
-                    }
-                    hit = true;
-                    break;
-                  }
-                }
-              }
-            } else {
-              // ENEMY bile / shock orb vs player
-              if (
-                Math.hypot(cam.x - pr.x, cam.y - pr.y) < 0.56 &&
-                (pr.z === undefined || Math.abs(pr.z - (cam.eyeZ ?? 0.5)) < 1.25)
-              ) {
-                const prevHp = c.hp;
-                const dmg = pr.damage ?? 14;
-                c.hp = Math.max(0, c.hp - dmg);
-                c.hpRegenDelay = 4.2;
-                c.hpRegenerating = false;
-                c.hurtFlash = 0.95;
-                c.hurtDirAngle = Math.atan2(pr.y - cam.y, pr.x - cam.x);
-                c.hurtDirTimer = 1.0;
-                spawnSpark(pr.x, pr.y, pr.z ?? cam.eyeZ);
-                try {
-                  ChiptuneAudio.playPlayerHurt?.();
-                  if (c.hp > 0 && c.hp <= 30 && prevHp > 30) ChiptuneAudio.playShieldLow?.();
-                } catch {}
-                hit = true;
-              }
-            }
-            if (!hit) nextProjs.push(pr);
-          }
-          megaProjectilesRef.current = nextProjs;
+          megaProjectilesRef.current = stepMegaProjectiles({
+            dt,
+            cam,
+            geo: liveGeoRef.current,
+            combat: c,
+            enemies: megaEnemiesRef.current,
+            enemyAi: megaEnemyAiRef.current,
+            projectiles: megaProjectilesRef.current,
+            stalkerEnabled: stalkerEnabledRef.current,
+            stalker: stalkerRef.current,
+            showWhisper,
+          });
 
           // Enemy AI tick (dormant until player has Arc-Lance + grace window; Peaceful debug freezes AI)
           const godhoodActive = megaStoryRef.current.megaEnding === 'GODHOOD';
           const aiFrozen = Boolean(megaDebugFlagsRef.current.disableEnemies);
           const combatActive = (!godhoodActive || isRange) && hasWeaponNow && c.weaponGraceTimer <= 0 && !aiFrozen;
-          for (const en of megaEnemiesRef.current) {
-            en.animPhase += dt * (en.state === 'ALERT' || en.state === 'TELEGRAPH' ? 2.6 : 1.0);
-            en.hurtFlash = Math.max(0, en.hurtFlash - dt * 4.5);
-            en.flinch = Math.max(0, (en.flinch ?? 0) - dt * 5.0);
-
-            if (en.state === 'DEAD') {
-              en.telegraphCharge = 0;
-              en.attackMode = undefined;
-              if (en.kind === 'CONSTRUCT' && curFloorH) {
-                const fh = curFloorH[Math.floor(en.y)]?.[Math.floor(en.x)] ?? 0;
-                if (fh <= -5.5 && (en.deathDropZ ?? 0) < 12) {
-                  en.deathDropZ = Math.min(12, (en.deathDropZ ?? 0) + dt * 9.5);
-                }
-              }
-              continue;
-            }
-
-            let ai = megaEnemyAiRef.current[en.id];
-            if (!ai) {
-              ai = {
-                attackCd: 0.4,
-                telegraphTimer: 0,
-                telegraphMax: 0.6,
-                strafeDir: 1,
-                strafeSwapTimer: 1.6,
-                lastSeenX: en.x,
-                lastSeenY: en.y,
-                memoryTimer: 0,
-                stuckTimer: 0,
-                volleyCount: 0,
-                aggroed: false,
-              };
-              megaEnemyAiRef.current[en.id] = ai;
-            }
-
-            if (!combatActive) {
-              if (aiFrozen && en.state === 'TELEGRAPH') {
-                en.state = 'ALERT';
-                en.telegraphCharge = 0;
-                en.attackMode = undefined;
-                ai.telegraphTimer = 0;
-              }
-              continue;
-            }
-
-            const dx = cam.x - en.x;
-            const dy = cam.y - en.y;
-            const dist = Math.hypot(dx, dy);
-            const sightRange = en.kind === 'CONSTRUCT' ? 18.5 : 16.0;
-            const canSee = dist < sightRange && hasLineOfSight(en.x, en.y, cam.x, cam.y, curGrid);
-
-            ai.attackCd = Math.max(0, ai.attackCd - dt);
-            ai.strafeSwapTimer -= dt;
-            if (ai.strafeSwapTimer <= 0) {
-              ai.strafeDir *= -1;
-              ai.strafeSwapTimer = 1.6 + Math.random() * 1.2;
-            }
-
-            const timer = (c.enemyTimers[en.id] ?? 0) - dt;
-            if (isNacht) {
-              if (en.state === 'IDLE') en.state = 'ALERT';
-              const meta = nachtEnemyMetaRef.current[en.id];
-              const barrier = meta ? nachtBarriersRef.current[meta.barrierIdx] : null;
-              const stepSlide = (tx: number, ty: number, speed: number, door?: { x: number; y: number }) => {
-                const vx = tx - en.x;
-                const vy = ty - en.y;
-                const d = Math.hypot(vx, vy);
-                if (d < 0.02) return;
-                const mx = (vx / d) * speed;
-                const my = (vy / d) * speed;
-                const ok = (px: number, py: number) => {
-                  const gx = Math.floor(px);
-                  const gy = Math.floor(py);
-                  if (gx <= 0 || gy <= 0 || gx >= mw - 1 || gy >= mh - 1) return false;
-                  if (door && gx === door.x && gy === door.y) return true;
-                  return curGrid[gy]?.[gx] === 0;
-                };
-                if (ok(en.x + mx, en.y + my)) { en.x += mx; en.y += my; }
-                else if (ok(en.x + mx, en.y)) { en.x += mx; }
-                else if (ok(en.x, en.y + my)) { en.y += my; }
-              };
-
-              if (meta && barrier && meta.phase !== 'CHASE') {
-                if (meta.phase === 'APPROACH') {
-                  if (Math.hypot(barrier.outX - en.x, barrier.outY - en.y) > 0.34) {
-                    stepSlide(barrier.outX, barrier.outY, 1.48 * dt);
-                  } else {
-                    meta.phase = 'BREACH';
-                    meta.swingTimer = Math.min(meta.swingTimer, 0.75);
-                  }
-                } else if (meta.phase === 'BREACH') {
-                  if (barrier.planks > 0) {
-                    meta.swingTimer -= dt;
-                    if (meta.swingTimer <= 0) {
-                      meta.swingTimer = 1.45;
-                      barrier.planks = Math.max(0, barrier.planks - 1);
-                      syncNachtBarrierTile(barrier);
-                      en.animPhase += 1.4;
-                      simRef.current.lastPromptKey = '';
-                      try { ChiptuneAudio.playBulkheadClunk?.(); } catch {}
-                    }
-                  } else {
-                    meta.phase = 'ENTER';
-                  }
-                } else if (meta.phase === 'ENTER') {
-                  if (barrier.planks > 0) {
-                    meta.phase = 'BREACH';
-                  } else if (Math.hypot(barrier.inX - en.x, barrier.inY - en.y) > 0.32) {
-                    stepSlide(barrier.inX, barrier.inY, 1.65 * dt, { x: barrier.x, y: barrier.y });
-                  } else {
-                    meta.phase = 'CHASE';
-                  }
-                }
-              } else if (dist > 1.24) {
-                stepSlide(cam.x, cam.y, 1.92 * dt);
-              } else if (timer <= 0) {
-                c.enemyTimers[en.id] = 1.25;
-                const prevHp = c.hp;
-                c.hp = Math.max(0, c.hp - 18);
-                c.hpRegenDelay = 4.2;
-                c.hpRegenerating = false;
-                c.hurtFlash = 1.0;
-                c.hurtDirAngle = Math.atan2(en.y - cam.y, en.x - cam.x);
-                c.hurtDirTimer = 1.0;
-                try {
-                  ChiptuneAudio.playPlayerHurt?.();
-                  if (c.hp > 0 && c.hp <= 30 && prevHp > 30) ChiptuneAudio.playShieldLow?.();
-                } catch {}
-              }
-              if (timer > 0) c.enemyTimers[en.id] = timer;
-              continue;
-            }
-
-            if (canSee) {
-              ai.aggroed = true;
-              ai.lastSeenX = cam.x;
-              ai.lastSeenY = cam.y;
-              ai.memoryTimer = en.kind === 'CONSTRUCT' ? 4.5 : 5.0;
-              if (en.state === 'IDLE') en.state = 'ALERT';
-            } else {
-              ai.memoryTimer = Math.max(0, ai.memoryTimer - dt);
-            }
-
-            const enFh = curFloorH ? (curFloorH[Math.floor(en.y)]?.[Math.floor(en.x)] ?? 0) : 0;
-            const enBaseZ = enFh < -5.5 ? 0 : enFh;
-
-            if (en.kind === 'SPECIMEN') {
-              // Ground stalker: cover flanking, strict -12m pit avoidance, catwalk bridge traversal, MELEE & SPIT telegraphs
-              if (en.state === 'TELEGRAPH') {
-                ai.telegraphTimer -= dt;
-                en.telegraphCharge = Math.min(1, Math.max(0, 1 - ai.telegraphTimer / Math.max(0.1, ai.telegraphMax)));
-                if (en.attackMode === 'MELEE' && dist > 1.05) {
-                  steerEnemy(en, dx, dy, 0.7 * dt, isSpecimenStepSafe, ai.strafeDir);
-                }
-                if (ai.telegraphTimer <= 0) {
-                  if (en.attackMode === 'MELEE') {
-                    const lungeDist = Math.min(0.45, Math.max(0, dist - 0.85));
-                    if (lungeDist > 0.05) {
-                      steerEnemy(en, dx, dy, lungeDist, isSpecimenStepSafe, ai.strafeDir);
-                    }
-                    const postDist = Math.hypot(cam.x - en.x, cam.y - en.y);
-                    if (postDist <= 2.15 && hasLineOfSight(en.x, en.y, cam.x, cam.y, curGrid)) {
-                      const prevHp = c.hp;
-                      c.hp = Math.max(0, c.hp - 20);
-                      c.hpRegenDelay = 4.2;
-                      c.hpRegenerating = false;
-                      c.hurtFlash = 1.0;
-                      c.hurtDirAngle = Math.atan2(en.y - cam.y, en.x - cam.x);
-                      c.hurtDirTimer = 1.0;
-                      try {
-                        ChiptuneAudio.playPlayerHurt?.();
-                        if (c.hp > 0 && c.hp <= 30 && prevHp > 30) ChiptuneAudio.playShieldLow?.();
-                      } catch {}
-                    } else {
-                      try { ChiptuneAudio.playEnemyFire?.('SPECIMEN'); } catch {}
-                    }
-                    ai.attackCd = 1.35;
-                  } else {
-                    // SPIT ranged bile globule
-                    if (dist > 0.35) {
-                      const spdBile = 9.6;
-                      const flightT = Math.max(0.12, dist / spdBile);
-                      const sz = enBaseZ + 0.58;
-                      const vz = (((cam.eyeZ ?? 0.5) - 0.05) - sz) / flightT;
-                      megaProjectilesRef.current.push({
-                        id: `eb-${performance.now()}-${Math.random()}`,
-                        owner: 'ENEMY',
-                        kind: 'SPECIMEN_BILE',
-                        damage: 12,
-                        x: en.x + (dx / dist) * 0.42,
-                        y: en.y + (dy / dist) * 0.42,
-                        z: sz,
-                        vx: (dx / dist) * spdBile,
-                        vy: (dy / dist) * spdBile,
-                        vz,
-                        life: 1.9,
-                      });
-                    }
-                    try { ChiptuneAudio.playEnemyFire?.('SPECIMEN'); } catch {}
-                    ai.attackCd = 2.6;
-                  }
-                  en.state = 'ALERT';
-                  en.telegraphCharge = 0;
-                  en.attackMode = undefined;
-                }
-              } else if (ai.aggroed && (canSee || ai.memoryTimer > 0)) {
-                const tx = canSee ? cam.x : ai.lastSeenX;
-                const ty = canSee ? cam.y : ai.lastSeenY;
-                const tdx = tx - en.x;
-                const tdy = ty - en.y;
-                const tDist = Math.hypot(tdx, tdy);
-
-                if (!canSee || dist > 1.35) {
-                  let moveDx = tdx;
-                  let moveDy = tdy;
-                  if (tDist > 0.4) {
-                    const directClear = isDirectSegmentClearForSpecimen(en.x, en.y, tx, ty);
-                    if (directClear) {
-                      if (canSee && dist > 4.2) {
-                        const baseAng = Math.atan2(tdy, tdx) + ai.strafeDir * 0.22;
-                        moveDx = Math.cos(baseAng);
-                        moveDy = Math.sin(baseAng);
-                      }
-                    } else {
-                      const wp = findSpecimenNextWaypoint(en.x, en.y, tx, ty);
-                      moveDx = wp.x - en.x;
-                      moveDy = wp.y - en.y;
-                    }
-                    const moved = steerEnemy(en, moveDx, moveDy, 2.35 * dt, isSpecimenStepSafe, ai.strafeDir);
-                    if (!moved) {
-                      ai.stuckTimer += dt;
-                      if (ai.stuckTimer > 0.35) {
-                        ai.strafeDir *= -1;
-                        ai.stuckTimer = 0;
-                      }
-                    } else {
-                      ai.stuckTimer = 0;
-                    }
-                  }
-                }
-
-                if (canSee && ai.attackCd <= 0) {
-                  if (dist <= 1.75) {
-                    en.state = 'TELEGRAPH';
-                    en.attackMode = 'MELEE';
-                    ai.telegraphMax = 0.42;
-                    ai.telegraphTimer = 0.42;
-                    en.telegraphCharge = 0;
-                    try { ChiptuneAudio.playEnemyTelegraph?.('SPECIMEN'); } catch {}
-                  } else if (dist >= 3.2 && dist <= 10.5) {
-                    en.state = 'TELEGRAPH';
-                    en.attackMode = 'SPIT';
-                    ai.telegraphMax = 0.55;
-                    ai.telegraphTimer = 0.55;
-                    en.telegraphCharge = 0;
-                    try { ChiptuneAudio.playEnemyTelegraph?.('SPECIMEN'); } catch {}
-                  }
-                }
-              }
-            } else {
-              // CONSTRUCT: chasm hovering, lateral strafing in 5.2..10.5u band, peek re-acquisition, single/twin orb volleys
-              const enOverPit = enFh <= -5.5;
-              const targetHover = enOverPit ? 0.62 : en.state === 'TELEGRAPH' ? 0.46 : 0.30;
-              const curHover = en.hoverOffset ?? 0.32;
-              en.hoverOffset = curHover + (targetHover - curHover) * Math.min(1, dt * 4.5);
-
-              if (canSee && dist > 0.25) {
-                const ux = dx / dist;
-                const uy = dy / dist;
-                const px = -uy * ai.strafeDir;
-                const py = ux * ai.strafeDir;
-                let radWeight = 0;
-                if (dist > 10.5) radWeight = 1.0;
-                else if (dist < 5.2) radWeight = -0.85;
-                else radWeight = dist > 8.2 ? 0.14 : dist < 6.8 ? -0.14 : 0;
-                const strafeWeight = en.state === 'TELEGRAPH' ? 0.45 : dist > 10.5 ? 0.45 : 0.95;
-                const spd = (en.state === 'TELEGRAPH' ? 0.75 : 1.55) * dt;
-                const moved = steerEnemy(
-                  en,
-                  ux * radWeight + px * strafeWeight,
-                  uy * radWeight + py * strafeWeight,
-                  spd,
-                  isConstructStepSafe,
-                  ai.strafeDir
-                );
-                if (!moved) ai.strafeDir *= -1;
-              } else if (ai.aggroed && ai.memoryTimer > 0) {
-                const ldx = ai.lastSeenX - en.x;
-                const ldy = ai.lastSeenY - en.y;
-                if (Math.hypot(ldx, ldy) > 0.6) {
-                  steerEnemy(en, ldx, ldy, 1.65 * dt, isConstructStepSafe, ai.strafeDir);
-                }
-              }
-
-              if (en.state === 'TELEGRAPH') {
-                ai.telegraphTimer -= dt;
-                en.telegraphCharge = Math.min(1, Math.max(0, 1 - ai.telegraphTimer / Math.max(0.1, ai.telegraphMax)));
-                if (ai.telegraphTimer <= 0) {
-                  en.state = 'ALERT';
-                  en.telegraphCharge = 0;
-                  en.attackMode = undefined;
-                  ai.attackCd = 1.85;
-                  ai.volleyCount += 1;
-                  if (dist > 0.3) {
-                    const orbSpd = 10.5;
-                    const baseAimAng = Math.atan2(dy, dx);
-                    const twinSpread = ai.volleyCount % 2 === 0 || en.hp <= 2;
-                    const angles = twinSpread ? [baseAimAng - 0.13, baseAimAng + 0.13] : [baseAimAng];
-                    const sz = enBaseZ + 0.55 + (en.hoverOffset ?? 0.32);
-                    const flightT = Math.max(0.14, dist / orbSpd);
-                    const vz = (((cam.eyeZ ?? 0.5) - 0.05) - sz) / flightT;
-                    for (const fireAng of angles) {
-                      const fx = Math.cos(fireAng);
-                      const fy = Math.sin(fireAng);
-                      megaProjectilesRef.current.push({
-                        id: `eo-${performance.now()}-${Math.random()}`,
-                        owner: 'ENEMY',
-                        kind: 'CONSTRUCT_ORB',
-                        damage: 14,
-                        x: en.x + fx * 0.45,
-                        y: en.y + fy * 0.45,
-                        z: sz,
-                        vx: fx * orbSpd,
-                        vy: fy * orbSpd,
-                        vz,
-                        life: 2.3,
-                      });
-                    }
-                    try { ChiptuneAudio.playEnemyFire?.('CONSTRUCT'); } catch {}
-                  }
-                }
-              } else if (canSee && dist < 17.5 && ai.attackCd <= 0) {
-                en.state = 'TELEGRAPH';
-                en.attackMode = undefined;
-                ai.telegraphMax = 0.65;
-                ai.telegraphTimer = 0.65;
-                en.telegraphCharge = 0;
-                try { ChiptuneAudio.playEnemyTelegraph?.('CONSTRUCT'); } catch {}
-              }
-            }
-            c.enemyTimers[en.id] = ai.attackCd;
-          }
+          const aiStepRes = stepMegaEnemiesAi({
+            dt,
+            cam,
+            geo: liveGeoRef.current,
+            combat: c,
+            enemies: megaEnemiesRef.current,
+            enemyAi: megaEnemyAiRef.current,
+            projectiles: megaProjectilesRef.current,
+            isNacht,
+            nachtSession: nachtSessionRef.current,
+            combatActive,
+            aiFrozen,
+            hasLineOfSight,
+          });
+          if (aiStepRes.dirtyPrompt) simRef.current.lastPromptKey = '';
 
           // Emergency sector reboot at 0% Vitality
           if (c.hp <= 0) {
             c.hp = 100;
+            c.shield = 100;
             c.hpRegenDelay = 0;
             c.hpRegenerating = false;
             c.hurtFlash = 1.0;
@@ -4791,6 +4038,7 @@ export default function FirstPersonTestScreen({
             }
             setMegaHudCombat({
               hp: Math.round(c.hp),
+              shield: Math.round(c.shield),
               charge: w.charge,
               overheated: Boolean(w.overheated),
               overheatTimer: Math.max(0, w.overheatTimer ?? 0),
@@ -5249,44 +4497,55 @@ export default function FirstPersonTestScreen({
               const dot = (dx * dirX + dy * dirY) / Math.max(0.01, dist);
               if (dot > 0.35 && dist < bestScore) {
                 bestScore = dist;
+                const nachtPrompt = getNachtTerminalPrompt(term.id, rangeArmedRef.current);
+                const medMax = term.maxUses ?? 2;
+                const medUses = medStationUsesRef.current[term.id] ?? medMax;
                 bestTarget = {
                   kind: 'TERMINAL',
                   id: term.id,
                   title: term.label,
                   subtitle:
-                    term.id === 'term-range-lance'
+                    nachtPrompt?.subtitle ??
+                    (term.id === 'term-range-lance'
                       ? 'WEAPON LOCKER // TEST ISSUE'
-                      : term.id === 'term-nacht-lance'
-                        ? 'WALL MOUNT // ARC-LANCE'
-                        : term.id === 'term-range-respawn'
-                          ? 'RANGE CONSOLE // TARGET CONTROLLER'
-                          : term.id === 'term-nacht-respawn'
-                            ? 'BUNKER CONSOLE // WAVE RESET'
-                            : term.kind === 'GV_UPLOAD'
-                              ? megaStoryRef.current.gvUploaded
-                                ? 'VISOR UPLINK // GV ONLINE'
-                                : 'CRITICAL UPLINK // INSTALL GV'
-                              : term.kind === 'RELAY_LOCK' && term.relayId
-                                ? megaStoryRef.current.relaysUnlocked[term.relayId]
-                                  ? 'MANUAL RELAY // OVERRIDDEN'
-                                  : 'MANUAL RELAY // CALIBRATION REQUIRED'
-                                : 'WALL CONSOLE // CRT',
+                      : term.id === 'term-range-respawn'
+                        ? 'RANGE CONSOLE // TARGET CONTROLLER'
+                        : term.kind === 'MED_STATION'
+                          ? medUses <= 0
+                            ? 'MED-STATION // DEPLETED'
+                            : 'MED-STATION // BIO-GEL DISPENSER'
+                          : term.kind === 'GV_UPLOAD'
+                            ? megaStoryRef.current.gvUploaded
+                              ? 'VISOR UPLINK // GV ONLINE'
+                              : 'CRITICAL UPLINK // INSTALL GV'
+                            : term.kind === 'RELAY_LOCK' && term.relayId
+                              ? megaStoryRef.current.relaysUnlocked[term.relayId]
+                                ? 'MANUAL RELAY // OVERRIDDEN'
+                                : 'MANUAL RELAY // CALIBRATION REQUIRED'
+                              : 'WALL CONSOLE // CRT'),
                   verb:
-                    term.id === 'term-range-lance' || term.id === 'term-nacht-lance'
+                    nachtPrompt?.verb ??
+                    (term.id === 'term-range-lance'
                       ? rangeArmedRef.current
                         ? 'STOW ARC-LANCE'
                         : 'EQUIP ARC-LANCE'
-                      : term.id === 'term-range-respawn' || term.id === 'term-nacht-respawn'
+                      : term.id === 'term-range-respawn'
                         ? 'RESET TARGETS'
-                        : term.kind === 'GV_UPLOAD'
-                          ? megaStoryRef.current.gvUploaded
-                            ? 'INSPECT UPLINK'
-                            : 'MOUNT GV MODULE'
-                          : term.kind === 'RELAY_LOCK' && term.relayId
-                            ? megaStoryRef.current.relaysUnlocked[term.relayId]
-                              ? 'INSPECT RELAY'
-                              : 'CALIBRATE BREAKER'
-                            : 'ACCESS LOG',
+                        : term.kind === 'MED_STATION'
+                          ? medUses <= 0
+                            ? 'DISPENSER DEPLETED'
+                            : megaCombatRef.current.hp >= megaCombatRef.current.maxHp
+                              ? 'VITAL AT 100%'
+                              : `DISPENSE MED-GEL [${medUses}/${medMax}]`
+                          : term.kind === 'GV_UPLOAD'
+                            ? megaStoryRef.current.gvUploaded
+                              ? 'INSPECT UPLINK'
+                              : 'MOUNT GV MODULE'
+                            : term.kind === 'RELAY_LOCK' && term.relayId
+                              ? megaStoryRef.current.relaysUnlocked[term.relayId]
+                                ? 'INSPECT RELAY'
+                                : 'CALIBRATE BREAKER'
+                              : 'ACCESS LOG'),
                   terminal: term,
                 };
               }
@@ -5468,26 +4727,11 @@ export default function FirstPersonTestScreen({
         }
 
         if (layout.id === 'mega-nacht-test') {
-          nachtBarriersRef.current.forEach((b, bi) => {
-            if (b.planks >= b.maxPlanks) return;
-            const bDx = b.x + 0.5 - cam.x;
-            const bDy = b.y + 0.5 - cam.y;
-            const bDist = Math.hypot(bDx, bDy);
-            if (bDist < 2.05) {
-              const dot = (bDx * dirX + bDy * dirY) / Math.max(0.01, bDist);
-              if (dot > 0.28 && bDist < bestScore) {
-                bestScore = bDist;
-                bestTarget = {
-                  kind: 'BARRIER',
-                  id: `${b.id}-${b.planks}`,
-                  title: `${b.label} [${b.planks}/${b.maxPlanks}]`,
-                  subtitle: b.planks === 0 ? 'BREACHED PERIMETER' : 'DAMAGED BARRICADE',
-                  verb: 'REINFORCE BARRIER',
-                  barrierIdx: bi,
-                };
-              }
-            }
-          });
+          const barrierHit = findNachtBarrierTarget(nachtSessionRef.current, cam.x, cam.y, dirX, dirY, bestScore);
+          if (barrierHit) {
+            bestScore = barrierHit.score;
+            bestTarget = barrierHit.target;
+          }
         }
 
         const promptKey = bestTarget ? `${bestTarget.kind}:${bestTarget.id}:${bestTarget.verb}` : '';
@@ -5889,7 +5133,7 @@ export default function FirstPersonTestScreen({
   const isMega = Boolean(layout.megastructure);
   const isMegaArmed = isMega && ((combatRangeActive || nachtTestActive) ? rangeArmed : megaStory.hasMegaWeapon);
   const isMegaRegen = Boolean(megaHudCombat.hpRegenerating);
-  const isMegaCritical = megaHudCombat.hp <= 32;
+  const isMegaCritical = megaHudCombat.hp <= 35;
   const megaPanelAccent =
     megaHudCombat.overheated || isMegaCritical
       ? '#ef4444'
@@ -5927,7 +5171,7 @@ export default function FirstPersonTestScreen({
       <pre
         ref={perfOverlayRef}
         data-testid="perf-overlay"
-        className="absolute bottom-3 left-3 z-[60] pointer-events-none m-0 px-2 py-1 bg-black/75 border border-[#4ade80]/60 text-[10px] leading-[1.25] font-mono text-[#86efac] empty:hidden"
+        className={`absolute left-4 ${isTouchMode ? 'top-[108px]' : 'bottom-[172px]'} z-[60] pointer-events-none m-0 px-2 py-1 bg-black/75 border border-[#4ade80]/60 text-[10px] leading-[1.25] font-mono text-[#86efac] empty:hidden`}
       />
 
       {/* Diegetic Suit/Visor Boot Scanline Sweep (fires on dispenser equip) */}
@@ -5953,22 +5197,22 @@ export default function FirstPersonTestScreen({
         );
       })()}
 
-      {/* Halo/CoD Hybrid Combat Vignette (persistent crimson tunnel while damaged + impact spike + cyan regen shimmer) */}
-      {isMega && (megaHudCombat.hurtFlash > 0.02 || megaHudCombat.hp < 82) && (() => {
-        const missing = Math.max(0, Math.min(1, (82 - megaHudCombat.hp) / 82));
-        const critPulse = megaHudCombat.hp <= 32 ? 0.14 : 0;
-        const redAlpha = Math.min(0.88, Math.max(megaHudCombat.hurtFlash * 0.72, missing * 0.58 + critPulse));
-        const spread = Math.round(95 + missing * 75 + megaHudCombat.hurtFlash * 45);
+      {/* Halo/CoD Hybrid Combat Vignette (persistent crimson tunnel on vital loss + impact spike + cyan shield recharge shimmer) */}
+      {isMega && (megaHudCombat.hurtFlash > 0.02 || megaHudCombat.hp < 100) && (() => {
+        const missing = Math.max(0, Math.min(1, (100 - megaHudCombat.hp) / 100));
+        const critPulse = megaHudCombat.hp <= 35 ? 0.16 : 0;
+        const redAlpha = Math.min(0.88, Math.max(megaHudCombat.hurtFlash * 0.65, missing * 0.62 + critPulse));
+        const spread = Math.round(90 + missing * 80 + megaHudCombat.hurtFlash * 42);
         return (
           <div
-            className={`absolute inset-0 z-30 pointer-events-none ${megaHudCombat.hp <= 32 && !megaHudCombat.hpRegenerating ? 'animate-pulse' : ''}`}
+            className={`absolute inset-0 z-30 pointer-events-none ${megaHudCombat.hp <= 35 ? 'animate-pulse' : ''}`}
             style={{
               boxShadow: `inset 0 0 ${spread}px rgba(185, 28, 28, ${redAlpha.toFixed(3)})`,
             }}
           />
         );
       })()}
-      {isMega && megaHudCombat.hpRegenerating && megaHudCombat.hp < 100 && (
+      {isMega && megaHudCombat.hpRegenerating && megaHudCombat.shield < 100 && (
         <div
           className="absolute inset-0 z-30 pointer-events-none"
           style={{
@@ -5999,20 +5243,26 @@ export default function FirstPersonTestScreen({
           </svg>
         </div>
       )}
-      {isMega && (isMegaArmed || combatRangeActive || nachtTestActive || megaHudCombat.hp < 100) && (() => {
+      {isMega && (isMegaArmed || combatRangeActive || nachtTestActive || megaHudCombat.hp < 100 || megaHudCombat.shield < 100) && (() => {
         const bootFrac =
           isMegaArmed && (megaHudCombat.equipBoot ?? 0) > 0.02
             ? Math.max(0, Math.min(1, 1 - (megaHudCombat.equipBoot ?? 0) / 1.15))
             : 1;
+        const shownShield = Math.round(megaHudCombat.shield * bootFrac);
         const shownHp = Math.round(megaHudCombat.hp * bootFrac);
         const shownCharge = Math.round(megaHudCombat.charge * bootFrac);
-        const barColor = isMegaCritical
+        const isShieldDepleted = megaHudCombat.shield <= 0;
+        const isShieldLow = megaHudCombat.shield > 0 && megaHudCombat.shield <= 25;
+        const shieldColor = isMegaRegen
+          ? '#38bdf8'
+          : isShieldLow
+            ? '#f59e0b'
+            : '#7dd3fc';
+        const vitalColor = isMegaCritical
           ? '#ef4444'
-          : isMegaRegen
-            ? '#38bdf8'
-            : megaHudCombat.hp < 70
-              ? '#f59e0b'
-              : '#bae6fd';
+          : megaHudCombat.hp < 70
+            ? '#f59e0b'
+            : '#4ade80';
         return (
           <div
             data-testid="mega-combat-hud"
@@ -6024,35 +5274,67 @@ export default function FirstPersonTestScreen({
               opacity: isMegaArmed ? 0.25 + bootFrac * 0.75 : 1,
             }}
           >
-            <div className="flex items-center justify-between text-[10px] tracking-[0.14em] text-[#94a3b8] mb-1">
-              <span className={isMegaRegen ? 'text-[#38bdf8]' : isMegaCritical ? 'text-[#ef4444] font-bold animate-pulse' : ''}>
-                {isMegaRegen ? 'RECHARGING' : isMegaCritical ? 'CRITICAL' : 'SHIELD // VITAL'}
+            {/* Regenerating Energy Shield Bar */}
+            <div className="flex items-center justify-between text-[10px] tracking-[0.14em] text-[#94a3b8] mb-0.5">
+              <span className={isMegaRegen ? 'text-[#38bdf8]' : isShieldDepleted ? 'text-[#ef4444] font-bold' : isShieldLow ? 'text-[#f59e0b] font-bold' : ''}>
+                {isMegaRegen ? 'SHIELD // RECHARGING' : isShieldDepleted ? 'SHIELD // DEPLETED' : 'SHIELD'}
+              </span>
+              <span
+                className={
+                  isShieldDepleted
+                    ? 'text-[#ef4444] font-bold'
+                    : isMegaRegen
+                      ? 'text-[#7dd3fc] font-bold'
+                      : isShieldLow
+                        ? 'text-[#f59e0b] font-bold'
+                        : 'text-[#bae6fd]'
+                }
+              >
+                {shownShield}%
+              </span>
+            </div>
+            <div className="relative w-full h-1.5 bg-[#16202c] mb-1.5 overflow-hidden border border-[#1e293b]">
+              <div
+                className="h-full transition-all duration-100"
+                style={{
+                  width: `${shownShield}%`,
+                  backgroundColor: shieldColor,
+                  boxShadow: isMegaRegen ? '0 0 10px rgba(56, 189, 248, 0.75)' : 'none',
+                }}
+              />
+              <div
+                className="absolute inset-0 pointer-events-none"
+                style={{
+                  backgroundImage:
+                    'repeating-linear-gradient(90deg, transparent, transparent 18px, rgba(10,14,19,0.65) 18px, rgba(10,14,19,0.65) 20px)',
+                }}
+              />
+            </div>
+
+            {/* Suit Vital / Health Bar */}
+            <div className="flex items-center justify-between text-[10px] tracking-[0.14em] text-[#94a3b8] mb-0.5">
+              <span className={isMegaCritical ? 'text-[#ef4444] font-bold animate-pulse' : ''}>
+                {isMegaCritical ? 'VITAL // CRITICAL' : 'VITAL'}
               </span>
               <span
                 className={
                   isMegaCritical
                     ? 'text-[#ef4444] font-bold animate-pulse'
-                    : isMegaRegen
-                      ? 'text-[#7dd3fc] font-bold'
-                      : megaHudCombat.hp <= 55
-                        ? 'text-[#f59e0b] font-bold'
-                        : 'text-[#e2e8f0]'
+                    : megaHudCombat.hp < 70
+                      ? 'text-[#f59e0b] font-bold'
+                      : 'text-[#e2e8f0]'
                 }
               >
                 {shownHp}%
               </span>
             </div>
-            <div className="relative w-full h-2 bg-[#16202c] mb-2 overflow-hidden border border-[#1e293b]">
+            <div className="relative w-full h-1.5 bg-[#16202c] mb-2 overflow-hidden border border-[#1e293b]">
               <div
                 className="h-full transition-all duration-100"
                 style={{
                   width: `${shownHp}%`,
-                  backgroundColor: barColor,
-                  boxShadow: isMegaRegen
-                    ? '0 0 10px rgba(56, 189, 248, 0.75)'
-                    : isMegaCritical
-                      ? '0 0 8px rgba(239, 68, 68, 0.65)'
-                      : 'none',
+                  backgroundColor: vitalColor,
+                  boxShadow: isMegaCritical ? '0 0 8px rgba(239, 68, 68, 0.65)' : 'none',
                 }}
               />
               <div
