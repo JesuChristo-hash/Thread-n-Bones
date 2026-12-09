@@ -2933,6 +2933,445 @@ function drawLitPixelSprite(
   ctx.drawImage(PROP_SCRATCH_CANVAS, 0, 0, w, h, Math.round(dx), Math.round(dy), Math.round(dw), Math.round(dh));
 }
 
+// ============================================================================
+// PIXEL-ART SANCTUM PROPS: altar brazier, exit arch, handheld lantern
+// Baked once per theme as raw colour arrays, then drawn through drawLitPixelSprite
+// (scene light + fog + ordered dither + nearest-neighbour scale), exactly like the pillars.
+// ============================================================================
+type SpritePx = (x: number, y: number, r: number, g: number, b: number, a?: number, em?: number) => void;
+type Rgb3 = [number, number, number];
+
+function bakeSanctumSprite(w: number, h: number, draw: (px: SpritePx) => void): MegaRawSprite {
+  const r = new Uint8Array(w * h);
+  const g = new Uint8Array(w * h);
+  const b = new Uint8Array(w * h);
+  const a = new Uint8Array(w * h);
+  const em = new Uint8Array(w * h);
+  const setPx: SpritePx = (x, y, rv, gv, bv, av = 255, emv = 0) => {
+    const ix = x | 0;
+    const iy = y | 0;
+    if (ix < 0 || ix >= w || iy < 0 || iy >= h) return;
+    const idx = iy * w + ix;
+    // drawLitPixelSprite outputs albedo * (light + emissive). For glowing pixels, treat the authored colour as the
+    // target lit colour and divide by a typical (light + emissive) so pale flames and portals do not clip to white.
+    const k = emv > 0 ? 1 / (0.9 + emv / 255) : 1;
+    r[idx] = Math.max(0, Math.min(255, (rv * k) | 0));
+    g[idx] = Math.max(0, Math.min(255, (gv * k) | 0));
+    b[idx] = Math.max(0, Math.min(255, (bv * k) | 0));
+    a[idx] = Math.max(0, Math.min(255, av | 0));
+    em[idx] = Math.max(0, Math.min(255, emv | 0));
+  };
+  draw(setPx);
+  return { w, h, r, g, b, a, em };
+}
+
+const sprHash = (x: number, y: number): number =>
+  ((((x * 374761393 + y * 668265263) ^ (x * 1274126177)) >>> 0) % 29) - 14;
+const SPR_WHITE: Rgb3 = [255, 255, 255];
+const sprMix = (c: Rgb3, d: Rgb3, k: number): Rgb3 => [
+  c[0] + (d[0] - c[0]) * k,
+  c[1] + (d[1] - c[1]) * k,
+  c[2] + (d[2] - c[2]) * k,
+];
+
+// Shaded stone block: left edge lit, right edge in shadow, bevelled top and bottom rows, light grain
+function sprBlock(px: SpritePx, x0: number, x1: number, y0: number, y1: number, base: number): void {
+  for (let y = y0; y <= y1; y++) {
+    for (let x = x0; x <= x1; x++) {
+      const rel = (x - x0) / Math.max(1, x1 - x0);
+      let v = base * (1.14 - rel * 0.46);
+      if (y === y0) v += 30;
+      else if (y === y1) v -= 30;
+      if (x === x0) v += 16;
+      else if (x === x1) v -= 22;
+      v += sprHash(x, y) * 0.55;
+      px(x, y, v, v - 5, v - 9);
+    }
+  }
+}
+
+// Altar brazier 24x40. frame 0..2 = flame animation, spent = cold ash bowl
+function bakeAltarSprite(flame: Rgb3, frame: number, spent: boolean): MegaRawSprite {
+  const W = 24;
+  const H = 40;
+  return bakeSanctumSprite(W, H, (px) => {
+    const lit = (k: number): Rgb3 => sprMix(flame, SPR_WHITE, k);
+    sprBlock(px, 1, 22, 35, 39, 92); // plinth
+    sprBlock(px, 3, 20, 31, 34, 104); // step
+
+    // fluted column with cylinder shading
+    for (let y = 20; y <= 30; y++) {
+      for (let x = 6; x <= 17; x++) {
+        const cyl = Math.sin(((x - 6) / 11) * Math.PI);
+        const v = 62 + cyl * 58 + (y === 20 ? 14 : y === 30 ? -14 : 0) + sprHash(x, y) * 0.55;
+        px(x, y, v, v - 5, v - 9);
+      }
+    }
+
+    // etched diamond sigil
+    const sigil: Array<[number, number[]]> = [
+      [21, [11, 12]],
+      [22, [10, 13]],
+      [23, [9, 14]],
+      [24, [8, 15]],
+      [25, [7, 16]],
+      [26, [8, 15]],
+      [27, [9, 14]],
+      [28, [10, 13]],
+      [29, [11, 12]],
+    ];
+    const sg: Rgb3 = spent ? [92, 88, 88] : flame;
+    for (const [sy, xs] of sigil) for (const sx of xs) px(sx, sy, sg[0], sg[1], sg[2], 255, spent ? 0 : 150);
+    if (!spent) {
+      const c = lit(0.6);
+      for (const [sx, sy] of [[11, 24], [12, 24], [11, 25], [12, 25], [11, 26], [12, 26]] as Array<[number, number]>) {
+        px(sx, sy, c[0], c[1], c[2], 255, 255);
+      }
+    }
+
+    sprBlock(px, 3, 20, 17, 19, 112); // slab
+
+    // iron bowl, flared
+    const hw = [8, 7.2, 6.4, 5.6, 4.8, 4];
+    for (let i = 0; i < hw.length; i++) {
+      const y = 11 + i;
+      const x0 = Math.round(11.5 - hw[i]);
+      const x1 = Math.round(11.5 + hw[i] - 1);
+      for (let x = x0; x <= x1; x++) {
+        const rel = (x - x0) / Math.max(1, x1 - x0);
+        let v = 46 + (1 - rel) * 28 + sprHash(x, y) * 0.4;
+        if (i === 3) v -= 14;
+        if (i === 0) {
+          const rim = spent ? ([84, 80, 82] as Rgb3) : sprMix(flame, [90, 80, 80], 0.45);
+          px(x, y, rim[0], rim[1], rim[2], 255, spent ? 0 : 110);
+        } else {
+          px(x, y, v, v - 3, v - 2);
+        }
+      }
+    }
+
+    // coals
+    for (let x = 7; x <= 16; x++) {
+      if (spent) px(x, 10, 62, 58, 58);
+      else {
+        const c = (x + frame) % 2 === 0 ? sprMix(flame, [20, 10, 8], 0.2) : lit(0.3);
+        px(x, 10, c[0], c[1], c[2], 255, 230);
+      }
+    }
+
+    if (spent) return;
+
+    // layered flame tongue
+    const fh = [9, 10, 8][frame % 3];
+    const sway = [0, 1, -1][frame % 3];
+    for (let dy = 0; dy < fh; dy++) {
+      const y = 9 - dy;
+      const t = dy / fh;
+      const halfW = 4.4 * Math.pow(1 - t, 0.75) + (t < 0.2 ? 0.4 : 0);
+      const cxs = 11.5 + sway * t * 1.6;
+      for (let x = Math.floor(cxs - halfW); x <= Math.ceil(cxs + halfW - 1); x++) {
+        const xr = Math.abs(x + 0.5 - cxs) / Math.max(0.5, halfW);
+        if (xr > 1) continue;
+        const c = xr < 0.35 && t < 0.62 ? lit(0.88) : xr < 0.72 && t < 0.85 ? lit(0.5) : flame;
+        px(x, y, c[0], c[1], c[2], 255, 255);
+      }
+    }
+    // flicking side tongue + rising embers
+    const side: Array<[number, number]> = frame === 1 ? [[7, 7], [7, 6], [6, 6]] : frame === 2 ? [[16, 7], [16, 6], [17, 6]] : [];
+    for (const [sx, sy] of side) px(sx, sy, flame[0], flame[1], flame[2], 255, 255);
+    const embers: Array<Array<[number, number]>> = [
+      [[6, 3], [17, 1]],
+      [[8, 1], [16, 4]],
+      [[7, 5], [15, 2]],
+    ];
+    const ec = lit(0.3);
+    for (const [ex, ey] of embers[frame % 3]) px(ex, ey, ec[0], ec[1], ec[2], 255, 255);
+  });
+}
+
+// Exit arch 44x58. frame 0..3 = swirling portal animation
+function bakeExitSprite(stroke: Rgb3, glow: Rgb3, trim: Rgb3, accent: Rgb3, frame: number): MegaRawSprite {
+  const W = 44;
+  const H = 58;
+  const cx = 22;
+  const cyArch = 24;
+  const R_OUT = 18;
+  const R_IN = 12;
+  const FLOOR_Y = 53;
+  return bakeSanctumSprite(W, H, (px) => {
+    const inShape = (dx: number, dy: number, R: number): boolean =>
+      dy >= 0 ? Math.abs(dx) <= R : dx * dx + dy * dy <= R * R;
+
+    // dais steps
+    for (let y = 53; y < 58; y++) {
+      const x0 = y < 55 ? 3 : 1;
+      const x1 = y < 55 ? 40 : 42;
+      for (let x = x0; x <= x1; x++) {
+        let v = (y < 55 ? 66 : 54) + sprHash(x, y) * 0.5;
+        if (y === 53 || y === 55) v += 26;
+        if (y === 57) v -= 18;
+        if (x === x0) v += 12;
+        if (x === x1) v -= 14;
+        px(x, y, v, v - 4, v - 2);
+        if (y === 55) px(x, y, trim[0], trim[1], trim[2], 255, 40);
+      }
+    }
+
+    for (let y = 0; y < FLOOR_Y; y++) {
+      for (let x = 0; x < W; x++) {
+        const dx = x + 0.5 - cx;
+        const dy = y + 0.5 - cyArch;
+        const outer = inShape(dx, dy, R_OUT);
+        const inner = inShape(dx, dy, R_IN);
+        if (!outer) continue;
+        const rho = Math.sqrt(dx * dx + dy * dy);
+        if (!inner) {
+          // carved stone frame
+          let v = 62 + sprHash(x, y) * 0.5 - (dx > 0 ? 8 : 0);
+          if (dy >= 0) {
+            if (y % 7 === 0) v -= 16; // mortar courses
+            const joint = (Math.floor(y / 7) % 2 === 0 ? 0 : 3) + (dx < 0 ? 5 : 33);
+            if (x === joint) v -= 14;
+          } else {
+            const ang = Math.atan2(dy, dx);
+            const step = Math.PI / 9;
+            const f = (ang / step) - Math.floor(ang / step);
+            if (f < 0.1 && rho > R_IN + 1) v -= 16; // voussoir joints
+          }
+          const rim = dy >= 0 ? Math.abs(dx) > R_OUT - 1.1 : rho > R_OUT - 1.1;
+          const lip = dy >= 0 ? Math.abs(dx) < R_IN + 1.1 : rho < R_IN + 1.1;
+          if (rim) px(x, y, stroke[0], stroke[1], stroke[2], 255, 90);
+          else if (lip) px(x, y, 24, 21, 26);
+          else px(x, y, v, v - 4, v - 1);
+        } else {
+          // portal interior: stepped radial bands + two spiral arms
+          const u = dx / 12;
+          const vv = (y + 0.5 - 32) / 20;
+          const prho = Math.sqrt(u * u + vv * vv);
+          const ang = Math.atan2(vv, u);
+          let c: Rgb3;
+          if (prho < 0.18) c = SPR_WHITE;
+          else if (prho < 0.38) c = sprMix(glow, SPR_WHITE, 0.7);
+          else if (prho < 0.62) c = sprMix(glow, SPR_WHITE, 0.35);
+          else if (prho < 0.85) c = glow;
+          else c = sprMix(glow, [0, 0, 0], 0.5);
+          const s = Math.sin(2 * (ang + prho * 3.2) + (frame * Math.PI) / 2);
+          if (s > 0.55 && prho > 0.2) c = sprMix(c, SPR_WHITE, 0.28);
+          if (((x * 7 + y * 13 + frame * 5) % 41) === 0 && prho > 0.25) c = SPR_WHITE;
+          if (y >= 49) c = sprMix(c, SPR_WHITE, 0.18);
+          px(x, y, c[0], c[1], c[2], 255, prho < 0.62 ? 210 : 175);
+        }
+      }
+    }
+
+    // keystone diamond above the arch + carved runes on the piers
+    for (let y = 0; y < 6; y++) {
+      for (let x = 0; x < W; x++) {
+        if (Math.abs(x + 0.5 - cx) + Math.abs(y + 0.5 - 3) <= 3) px(x, y, accent[0], accent[1], accent[2], 255, 120);
+      }
+    }
+    for (const xc of [6, 37]) {
+      for (let k = 0; k < 3; k++) {
+        const y = 30 + k * 8;
+        px(xc, y, accent[0], accent[1], accent[2], 255, 100);
+        px(xc, y + 1, accent[0], accent[1], accent[2], 255, 100);
+        px(xc, y + 2, accent[0], accent[1], accent[2], 255, 100);
+        if (k !== 1) px(xc - 1, y + 1, accent[0], accent[1], accent[2], 255, 100);
+        else px(xc + 1, y + 1, accent[0], accent[1], accent[2], 255, 100);
+      }
+    }
+  });
+}
+
+// Handheld lantern 26x40 as a pre-lit canvas (it is the light source, so no scene light is applied)
+function bakeLanternRaw(flame: Rgb3, frame: number): MegaRawSprite {
+  const W = 26;
+  const H = 40;
+  return bakeSanctumSprite(W, H, (px) => {
+    const lit = (k: number): Rgb3 => sprMix(flame, SPR_WHITE, k);
+    const iron = (x: number, y: number, base = 34) => {
+      const v = base + sprHash(x, y) * 0.35;
+      return [v, v - 2, v - 3] as Rgb3;
+    };
+    // suspension ring
+    for (let y = 0; y < 8; y++) {
+      for (let x = 0; x < W; x++) {
+        const dx = x + 0.5 - 13;
+        const dy = y + 0.5 - 7;
+        const d = Math.sqrt(dx * dx + dy * dy);
+        if (d <= 6 && d >= 4.2 && dy <= 0.5) {
+          const c = iron(x, y, dx < 0 ? 62 : 30);
+          px(x, y, c[0], c[1], c[2]);
+        }
+      }
+    }
+    // cap
+    for (let y = 8; y <= 11; y++) {
+      const hw = 4 + (y - 8) * 2.4;
+      for (let x = Math.round(13 - hw); x <= Math.round(13 + hw - 1); x++) {
+        const c = iron(x, y, x < 13 ? 54 : 28);
+        px(x, y, y === 8 ? c[0] + 18 : c[0], y === 8 ? c[1] + 16 : c[1], y === 8 ? c[2] + 14 : c[2]);
+      }
+    }
+    for (let x = 2; x <= 23; x++) {
+      const c = iron(x, 12, 30);
+      px(x, 12, c[0], c[1], c[2]);
+      px(x, 13, 22, 20, 20);
+    }
+    // glass chamber
+    for (let y = 14; y <= 32; y++) {
+      const hw = 10.5 - ((y - 14) / 18) * 2.4;
+      const x0 = Math.round(13 - hw);
+      const x1 = Math.round(13 + hw - 1);
+      for (let x = x0; x <= x1; x++) {
+        const dx = (x + 0.5 - 13) / hw;
+        const dy = (y - 23) / 10;
+        const rho = Math.sqrt(dx * dx + dy * dy);
+        let c: Rgb3;
+        if (rho < 0.28) c = lit(0.8);
+        else if (rho < 0.52) c = lit(0.38);
+        else if (rho < 0.82) c = sprMix(flame, [40, 12, 10], 0.18);
+        else c = sprMix(flame, [20, 8, 8], 0.7);
+        px(x, y, c[0], c[1], c[2]);
+      }
+    }
+    // flame tongue
+    const top = [19, 18, 20][frame % 3];
+    const sway = [0, 1, -1][frame % 3];
+    for (let y = top; y <= 29; y++) {
+      const t = (y - top) / (29 - top);
+      const half = 0.8 + t * 2.6;
+      const cxs = 13 + sway * (1 - t) * 1.2;
+      for (let x = Math.floor(cxs - half); x <= Math.ceil(cxs + half - 1); x++) {
+        const c = Math.abs(x + 0.5 - cxs) < half * 0.5 ? lit(0.95) : lit(0.7);
+        px(x, y, c[0], c[1], c[2]);
+      }
+    }
+    px(13, 30, 40, 28, 24);
+    px(12, 30, 40, 28, 24);
+    // cage bars + transom
+    for (let y = 14; y <= 32; y++) {
+      const hw = 10.5 - ((y - 14) / 18) * 2.4;
+      const xl = Math.round(13 - hw);
+      const xr = Math.round(13 + hw - 1);
+      for (const [bx, hl] of [[xl, 1], [xl + 1, 0], [xr, 0], [13, 0]] as Array<[number, number]>) {
+        const c = iron(bx, y, hl ? 74 : 26);
+        px(bx, y, c[0], c[1], c[2]);
+      }
+    }
+    for (let x = 5; x <= 21; x++) px(x, 23, 26, 24, 24);
+    // base
+    for (let y = 33; y <= 38; y++) {
+      const x0 = y < 35 ? 3 : 1;
+      const x1 = y < 35 ? 22 : 24;
+      for (let x = x0; x <= x1; x++) {
+        let v = 30 + sprHash(x, y) * 0.35;
+        if (y === 33) v += 40;
+        if (y === 38) v -= 12;
+        if (x === x0) v += 14;
+        px(x, y, v, v - 2, v - 3);
+      }
+    }
+  });
+}
+
+interface ShrineSpriteBank {
+  frames: MegaRawSprite[];
+  spent: MegaRawSprite;
+}
+const SHRINE_SPRITE_CACHE = new Map<string, ShrineSpriteBank>();
+function getShrineSprites(theme: FpsBiomeTheme, wayfinder: boolean): ShrineSpriteBank {
+  const key = `${theme.id}|${wayfinder ? 'w' : theme.isBossSanctum ? 'b' : 'a'}`;
+  const hit = SHRINE_SPRITE_CACHE.get(key);
+  if (hit) return hit;
+  const flame: Rgb3 = wayfinder
+    ? [56, 189, 248]
+    : theme.isBossSanctum
+      ? parseCsvRgb(theme.flameRgb, [251, 191, 36])
+      : [251, 191, 36];
+  const bank: ShrineSpriteBank = {
+    frames: [0, 1, 2].map((f) => bakeAltarSprite(flame, f, false)),
+    spent: bakeAltarSprite(flame, 0, true),
+  };
+  SHRINE_SPRITE_CACHE.set(key, bank);
+  return bank;
+}
+
+const EXIT_SPRITE_CACHE = new Map<string, MegaRawSprite[]>();
+function getExitSprites(theme: FpsBiomeTheme): MegaRawSprite[] {
+  const hit = EXIT_SPRITE_CACHE.get(theme.id);
+  if (hit) return hit;
+  const stroke = parseHexRgb(theme.portalStroke);
+  const glow = parseCsvRgb(theme.portalGlowRgb, [200, 200, 210]);
+  const trim = parseHexRgb(theme.trimHex);
+  const accent = parseHexRgb(theme.accentHex);
+  const frames = [0, 1, 2, 3].map((f) => bakeExitSprite(stroke, glow, trim, accent, f));
+  EXIT_SPRITE_CACHE.set(theme.id, frames);
+  return frames;
+}
+
+const LANTERN_CANVAS_CACHE = new Map<string, HTMLCanvasElement[]>();
+function getLanternCanvases(theme: FpsBiomeTheme): HTMLCanvasElement[] {
+  const hit = LANTERN_CANVAS_CACHE.get(theme.id);
+  if (hit) return hit;
+  if (typeof document === 'undefined') return [];
+  const flame = parseCsvRgb(theme.flameRgb, [255, 194, 71]);
+  const frames: HTMLCanvasElement[] = [];
+  for (let f = 0; f < 3; f++) {
+    const spr = bakeLanternRaw(flame, f);
+    const c = document.createElement('canvas');
+    c.width = spr.w;
+    c.height = spr.h;
+    const cctx = c.getContext('2d');
+    if (cctx && typeof cctx.createImageData === 'function') {
+      const img = cctx.createImageData(spr.w, spr.h);
+      for (let i = 0; i < spr.w * spr.h; i++) {
+        img.data[i * 4] = spr.r[i];
+        img.data[i * 4 + 1] = spr.g[i];
+        img.data[i * 4 + 2] = spr.b[i];
+        img.data[i * 4 + 3] = spr.a[i] >= 128 ? 255 : 0;
+      }
+      cctx.putImageData(img, 0, 0);
+    }
+    frames.push(c);
+  }
+  LANTERN_CANVAS_CACHE.set(theme.id, frames);
+  return frames;
+}
+
+// Low-res layer used by the megastructure view-model code: draws at the wall buffer's resolution,
+// then scales up with nearest-neighbour so the result shares the walls' pixel grid.
+const PIXEL_LAYERS = new WeakMap<object, { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D }>();
+
+function beginPixelLayer(state: FpsRendererState, W: number, H: number): CanvasRenderingContext2D | null {
+  if (typeof document === 'undefined') return null;
+  const bw = state.offCanvas.width;
+  const bh = state.offCanvas.height;
+  let layer = PIXEL_LAYERS.get(state);
+  if (!layer || layer.canvas.width !== bw || layer.canvas.height !== bh) {
+    const canvas = document.createElement('canvas');
+    canvas.width = bw;
+    canvas.height = bh;
+    const lctx = canvas.getContext('2d');
+    if (!lctx) return null;
+    layer = { canvas, ctx: lctx };
+    PIXEL_LAYERS.set(state, layer);
+  }
+  const lctx = layer.ctx;
+  lctx.setTransform(1, 0, 0, 1, 0, 0);
+  lctx.clearRect(0, 0, bw, bh);
+  lctx.setTransform(bw / W, 0, 0, bh / H, 0, 0);
+  lctx.imageSmoothingEnabled = false;
+  return lctx;
+}
+
+function endPixelLayer(target: CanvasRenderingContext2D, state: FpsRendererState, W: number, H: number): void {
+  const layer = PIXEL_LAYERS.get(state);
+  if (!layer) return;
+  target.imageSmoothingEnabled = false;
+  target.drawImage(layer.canvas, 0, 0, layer.canvas.width, layer.canvas.height, 0, 0, W, H);
+}
+
 function getMegaPixelSprites(): MegaPixelSpriteBank {
   if (MEGA_PIXEL_SPRITES) return MEGA_PIXEL_SPRITES;
 
@@ -10110,39 +10549,6 @@ function renderFlatWallDda(fc: FramePassContext): void {
   }
 }
 
-// Procedural vector props (altars, exits, lantern) are drawn into this layer at the wall buffer's resolution and
-// then scaled up with nearest-neighbour, so their edges share the same chunky pixels as the walls and floor.
-const PIXEL_LAYERS = new WeakMap<object, { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D }>();
-
-function beginPixelLayer(state: FpsRendererState, W: number, H: number): CanvasRenderingContext2D | null {
-  if (typeof document === 'undefined') return null;
-  const bw = state.offCanvas.width;
-  const bh = state.offCanvas.height;
-  let layer = PIXEL_LAYERS.get(state);
-  if (!layer || layer.canvas.width !== bw || layer.canvas.height !== bh) {
-    const canvas = document.createElement('canvas');
-    canvas.width = bw;
-    canvas.height = bh;
-    const lctx = canvas.getContext('2d');
-    if (!lctx) return null;
-    layer = { canvas, ctx: lctx };
-    PIXEL_LAYERS.set(state, layer);
-  }
-  const lctx = layer.ctx;
-  lctx.setTransform(1, 0, 0, 1, 0, 0);
-  lctx.clearRect(0, 0, bw, bh);
-  lctx.setTransform(bw / W, 0, 0, bh / H, 0, 0);
-  lctx.imageSmoothingEnabled = false;
-  return lctx;
-}
-
-function endPixelLayer(target: CanvasRenderingContext2D, state: FpsRendererState, W: number, H: number): void {
-  const layer = PIXEL_LAYERS.get(state);
-  if (!layer) return;
-  target.imageSmoothingEnabled = false;
-  target.drawImage(layer.canvas, 0, 0, layer.canvas.width, layer.canvas.height, 0, 0, W, H);
-}
-
 function renderWorldBillboards(fc: FramePassContext): void {
   const {
     ctx,
@@ -10479,14 +10885,6 @@ function renderWorldBillboards(fc: FramePassContext): void {
     if (spanStart !== -1) spans.push([spanStart, endRay]);
     if (spans.length === 0) continue;
 
-    // Altars and standard exits are vector-drawn: render them at wall-buffer resolution so they read as pixel art
-    const mainCtx = ctx;
-    const pixelLayerCtx =
-      item.kind === 'SHRINE' || (item.kind === 'EXIT' && !theme.megastructure)
-        ? beginPixelLayer(state, W, H)
-        : null;
-    {
-    const ctx = pixelLayerCtx ?? mainCtx;
     ctx.save();
     ctx.beginPath();
     if (theme.megastructure) {
@@ -10724,114 +11122,42 @@ function renderWorldBillboards(fc: FramePassContext): void {
       }
       ctx.restore();
     } else if (item.kind === 'SHRINE' && item.shrine) {
+      // Pixel-art altar brazier: baked sprite lit by the scene, same pipeline as the pillars
       const isSpent = usedShrineIds.has(item.shrine.id);
       const isWayfinder = item.shrine.kind === 'WAYFINDER_BRAZIER';
-      // Boss-sanctum altars take the room's flame color so they match the wall torches and lantern
-      const themedAltar = !isWayfinder && theme.isBossSanctum;
-      const [alR, alG, alB] = parseCsvRgb(theme.flameRgb, [251, 191, 36]);
-      const alMix = (k: number, a: number) =>
-        `rgba(${Math.round(alR + (255 - alR) * k)}, ${Math.round(alG + (255 - alG) * k)}, ${Math.round(alB + (255 - alB) * k)}, ${a})`;
-      const altarRing = themedAltar ? `rgba(${alR}, ${alG}, ${alB}, 0.55)` : 'rgba(251, 191, 36, 0.55)';
-      const altarStroke = themedAltar ? alMix(0.1, 1) : '#fbbf24';
-      const altarGlow0 = themedAltar ? alMix(0.82, 0.96) : 'rgba(254, 249, 195, 0.96)';
-      const altarGlow1 = themedAltar ? `rgba(${alR}, ${alG}, ${alB}, 0.76)` : 'rgba(245, 158, 11, 0.76)';
-      const altarGlow2 = themedAltar ? `rgba(${alR}, ${alG}, ${alB}, 0)` : 'rgba(220, 38, 38, 0)';
-      const altarTongue = themedAltar ? alMix(0.68, 1) : '#fef08a';
-      const altarEmber = themedAltar ? alMix(0.42, 1) : '#fde047';
-      const sw = spriteSize * 0.38;
-      const sh = spriteSize * 0.52;
-      const sx = screenX - sw * 0.5;
-      const sy = floorY - sh;
-
-      ctx.save();
-      ctx.globalAlpha = distFade;
-
-      // Grounded shadow + occult floor sigil ring
-      ctx.fillStyle = 'rgba(0,0,0,0.72)';
-      ctx.beginPath();
-      ctx.ellipse(screenX, floorY, sw * 0.62, Math.max(2, sw * 0.14), 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      if (!isSpent) {
-        ctx.strokeStyle = isWayfinder ? 'rgba(56, 189, 248, 0.55)' : altarRing;
-        ctx.lineWidth = Math.max(1, 2 / transformY);
-        ctx.beginPath();
-        ctx.ellipse(screenX, floorY, sw * 0.68, Math.max(2, sw * 0.16), 0, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-
-      // Stepped stone altar pedestal & brazier basin with iron handles
-      const pedGrad = ctx.createLinearGradient(sx, sy, sx + sw, sy);
-      pedGrad.addColorStop(0, '#44403c');
-      pedGrad.addColorStop(0.45, '#1f1b1a');
-      pedGrad.addColorStop(1, '#0c0a0a');
-      ctx.fillStyle = pedGrad;
-      ctx.fillRect(sx + sw * 0.1, floorY - sh * 0.14, sw * 0.8, sh * 0.14);
-      ctx.fillRect(sx + sw * 0.22, sy + sh * 0.36, sw * 0.56, sh * 0.5);
-      ctx.fillRect(sx + sw * 0.06, sy + sh * 0.26, sw * 0.88, sh * 0.12);
-
-      // Etched sigil groove on pedestal center
-      ctx.strokeStyle = isSpent
-        ? '#57534e'
-        : isWayfinder
-          ? '#38bdf8'
-          : altarStroke;
-      ctx.lineWidth = Math.max(1.2, 2.2 / transformY);
-      ctx.strokeRect(sx + sw * 0.22, sy + sh * 0.36, sw * 0.56, sh * 0.5);
-      ctx.beginPath();
-      ctx.moveTo(screenX, sy + sh * 0.44);
-      ctx.lineTo(screenX + sw * 0.14, sy + sh * 0.61);
-      ctx.lineTo(screenX, sy + sh * 0.78);
-      ctx.lineTo(screenX - sw * 0.14, sy + sh * 0.61);
-      ctx.closePath();
-      ctx.stroke();
-
-      if (!isSpent) {
-        // Layered animated ritual flame + radial halo + rising embers
-        const flameFlicker = 0.88 + 0.16 * Math.sin(t * 11 + item.x * 3);
-        const flameR = sw * 0.42 * flameFlicker;
-        const fx = screenX;
-        const fy = sy + sh * 0.2;
-        const glow = ctx.createRadialGradient(fx, fy, flameR * 0.1, fx, fy, flameR * 1.9);
-        if (isWayfinder) {
-          glow.addColorStop(0, 'rgba(224, 242, 254, 0.96)');
-          glow.addColorStop(0.35, 'rgba(56, 189, 248, 0.72)');
-          glow.addColorStop(1, 'rgba(56, 189, 248, 0)');
-        } else {
-          glow.addColorStop(0, altarGlow0);
-          glow.addColorStop(0.35, altarGlow1);
-          glow.addColorStop(1, altarGlow2);
-        }
-        ctx.fillStyle = glow;
-        ctx.beginPath();
-        ctx.arc(fx, fy, flameR * 1.9, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Sharp flickering flame tongue
-        ctx.fillStyle = isWayfinder ? '#e0f2fe' : altarTongue;
-        ctx.beginPath();
-        ctx.moveTo(fx - sw * 0.14, sy + sh * 0.26);
-        ctx.quadraticCurveTo(
-          fx + Math.sin(t * 14) * sw * 0.08,
-          sy - sh * 0.12 * flameFlicker,
-          fx + sw * 0.14,
-          sy + sh * 0.26
-        );
-        ctx.closePath();
-        ctx.fill();
-
-        // Rising altar embers
-        ctx.fillStyle = isWayfinder ? '#bae6fd' : altarEmber;
-        for (let emIdx = 0; emIdx < 4; emIdx++) {
-          const ep = (t * 0.75 + emIdx * 0.25 + item.x) % 1;
-          const ex = fx + Math.sin(t * 4 + emIdx * 2.1) * sw * 0.22;
-          const ey = fy - ep * sh * 0.42;
-          const esz = Math.max(1.5, spriteSize * 0.015);
-          ctx.globalAlpha = (1 - ep) * 0.85 * distFade;
-          ctx.fillRect(ex - esz * 0.5, ey - esz * 0.5, esz, esz);
+      const snap = (v: number) => Math.round(v / stripW) * stripW;
+      const shrineBank = getShrineSprites(theme, isWayfinder);
+      const shrineFrame = ((Math.floor(t * 7 + item.x * 3.1 + item.y * 1.7) % 3) + 3) % 3;
+      const shrineSpr = isSpent ? shrineBank.spent : shrineBank.frames[shrineFrame];
+      const propFogMix = Math.min(1, 1 - 1 / (1 + transformY * fogDensity));
+      const propLanFalloff = lanStrength / (1 + transformY * transformY * 0.16);
+      let pLr = baseAmbient + propLanFalloff * lanR + state.lightningAlpha * 0.45;
+      let pLg = baseAmbient + propLanFalloff * lanG + state.lightningAlpha * 0.48;
+      let pLb = baseAmbient + propLanFalloff * lanB + state.lightningAlpha * 0.55;
+      for (let l = 0; l < numLights; l++) {
+        const lt = activeLights[l];
+        const ldx = item.x - lt.x;
+        const ldy = item.y - lt.y;
+        const d2 = ldx * ldx + ldy * ldy;
+        if (d2 * lt.invRadiusSq < 1) {
+          const att = (1 - d2 * lt.invRadiusSq) * lt.intensity;
+          pLr += lt.r * att;
+          pLg += lt.g * att;
+          pLb += lt.b * att;
         }
       }
-      ctx.restore();
+      ctx.globalAlpha = 1;
+      ctx.imageSmoothingEnabled = false;
+      const ph = Math.max(stripW * 8, snap(spriteSize * 0.64));
+      const pw = Math.max(stripW * 5, snap(ph * (24 / 40)));
+      // blocky contact shadow
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+      ctx.fillRect(snap(screenX - pw * 0.6), snap(floorY - stripW), snap(pw * 1.2), stripW * 2);
+      drawLitPixelSprite(
+        ctx, shrineSpr,
+        snap(screenX - pw * 0.5), snap(floorY - ph), pw, ph,
+        pLr, pLg, pLb, propFogMix, fogR, fogG, fogB
+      );
     } else if (item.kind === 'EXIT' && theme.megastructure) {
       const bank = getMegaPixelSprites();
       const snap = (v: number) => Math.round(v / stripW) * stripW;
@@ -10858,102 +11184,36 @@ function renderWorldBillboards(fc: FramePassContext): void {
       ctx.drawImage(spr, dx, dy, doorW, doorH);
       ctx.restore();
     } else if (item.kind === 'EXIT') {
-      const archW = spriteSize * 0.70;
-      const archH = spriteSize * 0.92;
-      const ax = screenX - archW * 0.5;
-      const ay = floorY - archH;
-
-      ctx.save();
-      // Floor light spill ahead of portal
-      const spill = ctx.createRadialGradient(screenX, floorY, 2, screenX, floorY, archW * 0.92);
-      spill.addColorStop(0, `rgba(${theme.portalGlowRgb}, ${(0.48 * distFade).toFixed(2)})`);
-      spill.addColorStop(1, `rgba(${theme.portalGlowRgb}, 0)`);
-      ctx.fillStyle = spill;
-      ctx.beginPath();
-      ctx.ellipse(screenX, floorY, archW * 0.92, Math.max(4, archW * 0.2), 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Stepped threshold stone dais
-      ctx.fillStyle = '#1b181c';
-      ctx.fillRect(ax - archW * 0.09, floorY - archH * 0.05, archW * 1.18, archH * 0.05);
-      ctx.strokeStyle = theme.trimHex;
-      ctx.lineWidth = Math.max(1, 1.5 / transformY);
-      ctx.strokeRect(ax - archW * 0.09, floorY - archH * 0.05, archW * 1.18, archH * 0.05);
-
-      // Monumental carved stone archway frame
-      ctx.fillStyle = '#141215';
-      ctx.beginPath();
-      ctx.moveTo(ax, floorY);
-      ctx.lineTo(ax, ay + archH * 0.34);
-      ctx.quadraticCurveTo(screenX, ay - archH * 0.08, ax + archW, ay + archH * 0.34);
-      ctx.lineTo(ax + archW, floorY);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.strokeStyle = theme.portalStroke;
-      ctx.lineWidth = Math.max(1.8, 3.6 / transformY);
-      ctx.stroke();
-
-      // Swirling occult portal vortex core
-      const innerW = archW * 0.68;
-      const innerH = archH * 0.78;
-      const ix = screenX - innerW * 0.5;
-      const iy = floorY - innerH;
-
-      const vortex = ctx.createRadialGradient(
-        screenX,
-        iy + innerH * 0.45,
-        innerW * 0.05,
-        screenX,
-        iy + innerH * 0.45,
-        innerH * 0.65
-      );
-      vortex.addColorStop(0, '#ffffff');
-      vortex.addColorStop(0.32, theme.portalCore);
-      vortex.addColorStop(0.75, `rgba(${theme.portalGlowRgb}, 0.28)`);
-      vortex.addColorStop(1, 'rgba(6, 5, 8, 0.94)');
-
-      ctx.fillStyle = vortex;
-      ctx.beginPath();
-      ctx.moveTo(ix, floorY);
-      ctx.lineTo(ix, iy + innerH * 0.34);
-      ctx.quadraticCurveTo(screenX, iy - innerH * 0.06, ix + innerW, iy + innerH * 0.34);
-      ctx.lineTo(ix + innerW, floorY);
-      ctx.closePath();
-      ctx.fill();
-
-      // Rotating segmented rune halo inside portal core
-      ctx.strokeStyle = `rgba(255, 250, 235, ${(0.42 * distFade).toFixed(2)})`;
-      ctx.lineWidth = Math.max(1, 2 / transformY);
-      ctx.setLineDash([innerW * 0.16, innerW * 0.1]);
-      ctx.lineDashOffset = -t * 24;
-      ctx.beginPath();
-      ctx.ellipse(screenX, iy + innerH * 0.46, innerW * 0.28, innerH * 0.22, 0, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      // Pulsing geometric keystone diamond at arch crown
-      const ks = Math.max(3, archW * 0.088);
-      ctx.fillStyle = theme.trimHex;
-      ctx.beginPath();
-      ctx.moveTo(screenX, ay + archH * 0.02 - ks);
-      ctx.lineTo(screenX + ks, ay + archH * 0.02);
-      ctx.lineTo(screenX, ay + archH * 0.02 + ks);
-      ctx.lineTo(screenX - ks, ay + archH * 0.02);
-      ctx.closePath();
-      ctx.fill();
-
-      // Orbiting sparks inside the doorway
-      ctx.fillStyle = '#ffffff';
-      for (let k = 0; k < 6; k++) {
-        const ang = t * 2.2 + k * 1.05;
-        const sx2 = screenX + Math.cos(ang) * innerW * 0.3;
-        const sy2 = iy + innerH * 0.52 + Math.sin(ang * 1.4) * innerH * 0.26;
-        const sz = Math.max(1.5, spriteSize * 0.015);
-        ctx.globalAlpha = 0.8 * distFade;
-        ctx.fillRect(sx2 - sz * 0.5, sy2 - sz * 0.5, sz, sz);
+      // Pixel-art exit arch with an animated swirling portal, coloured from the room theme
+      const snap = (v: number) => Math.round(v / stripW) * stripW;
+      const exitFrames = getExitSprites(theme);
+      const exitSpr = exitFrames[((Math.floor(t * 5) % 4) + 4) % 4];
+      const propFogMix = Math.min(1, 1 - 1 / (1 + transformY * fogDensity));
+      const propLanFalloff = lanStrength / (1 + transformY * transformY * 0.16);
+      let pLr = baseAmbient + propLanFalloff * lanR + state.lightningAlpha * 0.45;
+      let pLg = baseAmbient + propLanFalloff * lanG + state.lightningAlpha * 0.48;
+      let pLb = baseAmbient + propLanFalloff * lanB + state.lightningAlpha * 0.55;
+      for (let l = 0; l < numLights; l++) {
+        const lt = activeLights[l];
+        const ldx = item.x - lt.x;
+        const ldy = item.y - lt.y;
+        const d2 = ldx * ldx + ldy * ldy;
+        if (d2 * lt.invRadiusSq < 1) {
+          const att = (1 - d2 * lt.invRadiusSq) * lt.intensity;
+          pLr += lt.r * att;
+          pLg += lt.g * att;
+          pLb += lt.b * att;
+        }
       }
-      ctx.restore();
+      ctx.globalAlpha = 1;
+      ctx.imageSmoothingEnabled = false;
+      const ah = Math.max(stripW * 12, snap(spriteSize * 0.98));
+      const aw = Math.max(stripW * 9, snap(ah * (44 / 58)));
+      drawLitPixelSprite(
+        ctx, exitSpr,
+        snap(screenX - aw * 0.5), snap(floorY - ah), aw, ah,
+        pLr, pLg, pLb, propFogMix, fogR, fogG, fogB
+      );
     } else if (item.kind === 'STALKER' && stalker) {
       const bank = getMegaPixelSprites();
       const snap = (v: number) => Math.round(v);
@@ -11040,8 +11300,6 @@ function renderWorldBillboards(fc: FramePassContext): void {
     }
 
     ctx.restore();
-    }
-    if (pixelLayerCtx) endPixelLayer(mainCtx, state, W, H);
   }
 
   // ==========================================================================
@@ -11701,112 +11959,36 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
     const baseY = 674 + state.lanternLagY + Math.abs(Math.cos(state.swayPhase * 0.85)) * 5.5;
     const swingAngle = state.lanternLagX * 0.0045 + Math.sin(state.swayPhase * 0.85) * 0.025;
 
-    const mainCtx = ctx;
-    const lanternLayerCtx = beginPixelLayer(state, W, H);
-    {
-    const ctx = lanternLayerCtx ?? mainCtx;
-    ctx.save();
-    ctx.translate(baseX, baseY);
-    ctx.rotate(swingAngle);
-
-    // Warm atmospheric bloom
-    const glowR = 160 * flicker;
-    if (vmLite) {
-      ctx.fillStyle = `rgba(${theme.flameRgb}, 0.14)`;
+    // Pixel-art handheld lantern (pre-baked, flame animation driven by the existing flicker)
+    const lanternFrames = getLanternCanvases(theme);
+    if (lanternFrames.length > 0) {
+      const lanternImg = lanternFrames[Math.abs(Math.floor(flicker * 9)) % lanternFrames.length];
+      const pxScale = 3;
+      const lw = lanternImg.width * pxScale;
+      const lh = lanternImg.height * pxScale;
+      const swayPx = Math.round((swingAngle * 260) / pxScale) * pxScale;
+      const lx = Math.round((baseX - lw * 0.5) / pxScale) * pxScale + swayPx;
+      const ly = Math.round((baseY + 26 - lh) / pxScale) * pxScale;
+      ctx.save();
+      // stepped glow: flat translucent discs instead of a smooth gradient
+      const gcx = lx + lw * 0.5;
+      const gcy = ly + lh * 0.58;
+      ctx.fillStyle = `rgba(${theme.flameRgb}, 0.05)`;
       ctx.beginPath();
-      ctx.arc(0, -24, glowR * 0.62, 0, Math.PI * 2);
+      ctx.arc(gcx, gcy, 150 * flicker, 0, Math.PI * 2);
       ctx.fill();
-    } else {
-      const bloom = ctx.createRadialGradient(0, -24, 6, 0, -24, glowR);
-      bloom.addColorStop(0, `rgba(${theme.flameRgb}, 0.26)`);
-      bloom.addColorStop(0.45, `rgba(${theme.flameRgb}, 0.09)`);
-      bloom.addColorStop(1, `rgba(${theme.flameRgb}, 0)`);
-      ctx.fillStyle = bloom;
+      ctx.fillStyle = `rgba(${theme.flameRgb}, 0.05)`;
       ctx.beginPath();
-      ctx.arc(0, -24, glowR, 0, Math.PI * 2);
+      ctx.arc(gcx, gcy, 102 * flicker, 0, Math.PI * 2);
       ctx.fill();
+      ctx.fillStyle = `rgba(${theme.flameRgb}, 0.07)`;
+      ctx.beginPath();
+      ctx.arc(gcx, gcy, 62 * flicker, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(lanternImg, lx, ly, lw, lh);
+      ctx.restore();
     }
-
-    // Heavy iron suspension ring & finial spire
-    ctx.strokeStyle = '#181514';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.arc(0, -82, 13, Math.PI * 0.85, Math.PI * 2.15);
-    ctx.stroke();
-
-    ctx.fillStyle = '#191514';
-    ctx.beginPath();
-    ctx.moveTo(-27, -54);
-    ctx.lineTo(-15, -71);
-    ctx.lineTo(0, -79);
-    ctx.lineTo(15, -71);
-    ctx.lineTo(27, -54);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = '#473e38';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-
-    // Warm etched glass chamber
-    if (vmLite) {
-      ctx.fillStyle = `rgba(${theme.flameRgb}, 0.78)`;
-    } else {
-      const glassGrad = ctx.createRadialGradient(0, -24, 3, 0, -24, 36);
-      glassGrad.addColorStop(0, 'rgba(255, 251, 232, 0.96)');
-      glassGrad.addColorStop(0.42, `rgba(${theme.flameRgb}, 0.70)`);
-      glassGrad.addColorStop(1, 'rgba(24, 14, 12, 0.88)');
-      ctx.fillStyle = glassGrad;
-    }
-    ctx.beginPath();
-    ctx.moveTo(-21, -52);
-    ctx.lineTo(21, -52);
-    ctx.lineTo(17, 10);
-    ctx.lineTo(-17, 10);
-    ctx.closePath();
-    ctx.fill();
-
-    // Subtle diagonal glass reflection highlight
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
-    ctx.beginPath();
-    ctx.moveTo(-15, -48);
-    ctx.lineTo(-8, -48);
-    ctx.lineTo(-10, 6);
-    ctx.lineTo(-14, 6);
-    ctx.closePath();
-    ctx.fill();
-
-    // Inner flickering tallow candle flame
-    const fH = 19 * flicker;
-    ctx.fillStyle = '#fffbeb';
-    ctx.beginPath();
-    ctx.moveTo(-5, -10);
-    ctx.quadraticCurveTo(Math.sin(t * 15) * 2.6, -12 - fH, 5, -10);
-    ctx.quadraticCurveTo(0, -4, -5, -10);
-    ctx.fill();
-
-    // Iron vertical cage bars, transom ring & base pedestal
-    ctx.strokeStyle = '#171413';
-    ctx.lineWidth = 3.5;
-    ctx.beginPath();
-    ctx.moveTo(-21, -52);
-    ctx.lineTo(-17, 10);
-    ctx.moveTo(21, -52);
-    ctx.lineTo(17, 10);
-    ctx.moveTo(0, -52);
-    ctx.lineTo(0, 10);
-    ctx.moveTo(-19, -22);
-    ctx.lineTo(19, -22);
-    ctx.stroke();
-
-    ctx.fillStyle = '#141110';
-    ctx.fillRect(-25, 8, 50, 16);
-    ctx.strokeStyle = '#473e38';
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(-25, 8, 50, 16);
-
-    ctx.restore();
-    }
-    if (lanternLayerCtx) endPixelLayer(mainCtx, state, W, H);
   }
 
   // ==========================================================================
