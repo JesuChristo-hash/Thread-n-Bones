@@ -2992,3 +2992,265 @@ export function getMegaCombatTestRange(): DungeonLayout {
     bulkheads: [],
   };
 }
+
+export interface MegaBreachBarrierDef {
+  id: string;
+  label: string;
+  x: number;
+  y: number;
+  outX: number;
+  outY: number;
+  inX: number;
+  inY: number;
+  spawnX: number;
+  spawnY: number;
+  maxPlanks: number;
+}
+
+export const NACHT_BARRIER_DEFS: MegaBreachBarrierDef[] = [
+  {
+    id: 'nacht-win-s',
+    label: 'SOUTH HALL BREACH',
+    x: 21,
+    y: 25,
+    outX: 21.5,
+    outY: 26.35,
+    inX: 21.5,
+    inY: 24.35,
+    spawnX: 21.5,
+    spawnY: 29.2,
+    maxPlanks: 4,
+  },
+  {
+    id: 'nacht-win-e2',
+    label: 'SE FLANK WINDOW',
+    x: 25,
+    y: 21,
+    outX: 26.35,
+    outY: 21.5,
+    inX: 24.35,
+    inY: 21.5,
+    spawnX: 29.2,
+    spawnY: 22.5,
+    maxPlanks: 4,
+  },
+  {
+    id: 'nacht-win-e1',
+    label: 'EAST TRENCH BREACH',
+    x: 25,
+    y: 14,
+    outX: 26.35,
+    outY: 14.5,
+    inX: 24.35,
+    inY: 14.5,
+    spawnX: 29.2,
+    spawnY: 14.5,
+    maxPlanks: 4,
+  },
+  {
+    id: 'nacht-win-w2',
+    label: 'SW COURTYARD WINDOW',
+    x: 17,
+    y: 22,
+    outX: 15.65,
+    outY: 22.5,
+    inX: 17.65,
+    inY: 22.5,
+    spawnX: 12.2,
+    spawnY: 24.5,
+    maxPlanks: 4,
+  },
+  {
+    id: 'nacht-win-w1',
+    label: 'WEST HALL WINDOW',
+    x: 17,
+    y: 17,
+    outX: 15.65,
+    outY: 17.5,
+    inX: 17.65,
+    inY: 17.5,
+    spawnX: 12.2,
+    spawnY: 18.5,
+    maxPlanks: 4,
+  },
+  {
+    id: 'nacht-win-hn',
+    label: 'HELP ROOM NORTH WINDOW',
+    x: 14,
+    y: 6,
+    outX: 14.5,
+    outY: 4.65,
+    inX: 14.5,
+    inY: 6.65,
+    spawnX: 14.5,
+    spawnY: 2.3,
+    maxPlanks: 4,
+  },
+  {
+    id: 'nacht-win-hw',
+    label: 'HELP ROOM WEST WINDOW',
+    x: 4,
+    y: 9,
+    outX: 2.65,
+    outY: 9.5,
+    inX: 4.65,
+    inY: 9.5,
+    spawnX: 1.8,
+    spawnY: 9.5,
+    maxPlanks: 4,
+  },
+];
+
+export function getMegaNachtTestMap(): DungeonLayout {
+  const S = 32;
+  const g: number[][] = Array.from({ length: S }, () => Array(S).fill(0));
+  const fH: number[][] = Array.from({ length: S }, () => Array(S).fill(-0.05));
+  const cH: number[][] = Array.from({ length: S }, () => Array(S).fill(99));
+  const wH: number[][] = Array.from({ length: S }, () => Array(S).fill(0));
+
+  // Outer yard containment perimeter
+  for (let i = 0; i < S; i++) {
+    g[0][i] = 1;
+    g[S - 1][i] = 1;
+    g[i][0] = 1;
+    g[i][S - 1] = 1;
+  }
+
+  // Interior bunker floor level (0.0) — Inverted-L footprint:
+  // East vertical Spawn Hall (x=18..24, y=7..24) + NE stair pocket (x=25..26, y=7..9)
+  for (let y = 7; y <= 24; y++) {
+    for (let x = 18; x <= 24; x++) fH[y][x] = 0;
+  }
+  // West horizontal Help Room (x=5..17, y=7..12)
+  for (let y = 7; y <= 12; y++) {
+    for (let x = 5; x <= 17; x++) fH[y][x] = 0;
+  }
+
+  // Bunker exterior shell walls
+  // North wall spanning Help Room + Spawn Hall + NE stair pocket (y=6, x=4..27)
+  for (let x = 4; x <= 27; x++) g[6][x] = 1;
+  // West wall of Help Room (x=4, y=6..13)
+  for (let y = 6; y <= 13; y++) g[y][4] = 1;
+  // South wall of Help Room (y=13, x=4..17)
+  for (let x = 4; x <= 17; x++) g[13][x] = 1;
+  // West wall of Spawn Hall (x=17, y=13..25)
+  for (let y = 13; y <= 25; y++) g[y][17] = 1;
+  // South wall of Spawn Hall (y=25, x=17..25)
+  for (let x = 17; x <= 25; x++) g[25][x] = 1;
+  // East wall of Spawn Hall (x=25, y=10..25) + NE stair enclosure (x=27, y=6..10 & y=10, x=25..27)
+  for (let y = 10; y <= 25; y++) g[y][25] = 1;
+  for (let y = 6; y <= 10; y++) g[y][27] = 1;
+  g[10][26] = 1;
+  g[10][27] = 1;
+
+  // Interior partition between Spawn Hall & Help Room (x=17, y=7..12) with 2-tile archway at y=9..10
+  g[7][17] = 1;
+  g[8][17] = 1;
+  g[11][17] = 1;
+  g[12][17] = 1;
+
+  // NE stepped concrete stair alcove (accessible elevated firing perch)
+  fH[8][24] = 0.25;
+  fH[8][25] = 0.50;
+  fH[8][26] = 0.75;
+  fH[7][26] = 0.75;
+  fH[7][25] = 0.75;
+  fH[9][25] = 0.25;
+  fH[9][26] = 0.50;
+
+  // SW Help Room stepped stair alcove (south pocket x=9..11, y=12..14)
+  g[13][10] = 0;
+  g[13][11] = 0;
+  g[14][9] = 1;
+  g[14][10] = 1;
+  g[14][11] = 1;
+  g[14][12] = 1;
+  fH[12][10] = 0.20;
+  fH[13][10] = 0.45;
+  fH[13][11] = 0.65;
+
+  // Support pillars matching the floorplan spine & Help Room grid
+  const pillars: [number, number][] = [
+    [21, 11],
+    [21, 16],
+    [21, 21],
+    [12, 8],
+    [15, 8],
+    [12, 11],
+    [15, 11],
+  ];
+  for (const [px, py] of pillars) {
+    g[py][px] = 1;
+  }
+
+  // Low yard cover blocks outside the bunker for silhouette depth in the fog
+  const yardBlocks: [number, number, number][] = [
+    [12, 3, 1.1],
+    [18, 3, 1.1],
+    [9, 20, 1.2],
+    [28, 17, 1.2],
+  ];
+  for (const [bx, by, bh] of yardBlocks) {
+    g[by][bx] = 1;
+    wH[by][bx] = bh;
+  }
+
+  // 7 shoot-over breakable window barricades (start at 4/4 planks -> wallH = 0.92)
+  for (const b of NACHT_BARRIER_DEFS) {
+    g[b.y][b.x] = 1;
+    wH[b.y][b.x] = 0.92;
+  }
+
+  // Arc-Lance Wall Locker on east Spawn Hall wall (tile 10) + Bunker Reset Console on south wall (tile 6)
+  g[19][25] = 10;
+  g[25][23] = 6;
+
+  return {
+    id: 'mega-nacht-test',
+    title: 'DEV // NACHT BUNKER',
+    subtitle: 'Perimeter Breach & Melee Defense Sandbox',
+    mode: 'SANDBOX',
+    biome: 'CRYPT',
+    grid: g,
+    floorH: fH,
+    ceilH: cH,
+    wallH: wH,
+    start: { x: 21, y: 19, dir: 0 },
+    ascentStart: { x: 21, y: 19, dir: 0 },
+    exit: { x: 18, y: 24, label: 'EXIT NACHT BUNKER' },
+    inscriptions: [],
+    entitySlots: [],
+    shrines: [],
+    scenery: [
+      { x: 19, y: 8, kind: 'SIGNAL_PYLON' },
+      { x: 6, y: 8, kind: 'CONDUIT_STACK' },
+      { x: 23, y: 23, kind: 'SIGNAL_PYLON' },
+    ],
+    wrapAround: false,
+    megastructure: true,
+    megaDepth: -2,
+    megaStyle: 'SUMP',
+    stalkerProfile: 'PASSIVE',
+    terminals: [
+      {
+        id: 'term-nacht-lance',
+        x: 25,
+        y: 19,
+        label: 'ARC-LANCE WALL MOUNT',
+        header: 'NACHT BUNKER // WALL MOUNT',
+        kind: 'WEAPON_CACHE',
+        entries: [],
+      },
+      {
+        id: 'term-nacht-respawn',
+        x: 23,
+        y: 25,
+        label: 'BUNKER CONSOLE // RESET BARRIERS & HOSTILES',
+        header: 'NACHT BUNKER // PERIMETER CONTROL',
+        kind: 'LOG',
+        entries: [],
+      },
+    ],
+    bulkheads: [],
+  };
+}

@@ -64,6 +64,7 @@ export interface FpsCameraState {
   pitch: number;
   eyeZ?: number;
   landingRecoil?: number;
+  fovScale?: number;
   stepBob: number;
   bobOffsetY?: number;
   strafeTilt?: number;
@@ -2491,6 +2492,34 @@ interface MegaPixelSpriteBank {
   arcLanceIdle: HTMLCanvasElement;
   arcLanceFire: HTMLCanvasElement;
   arcLanceRearSight: HTMLCanvasElement;
+  arcLanceAdsIdle: HTMLCanvasElement;
+  arcLanceAdsFire: HTMLCanvasElement;
+  arcLanceAdsRearSight: HTMLCanvasElement;
+  arcLanceAdsMeta: {
+    muzzle: [number, number];
+    prongL: [number, number];
+    prongR: [number, number];
+    ledQuads: {
+      bezel: [number, number][];
+      full: [number, number][];
+      half: [number, number][];
+      coreFull: [number, number][];
+      coreHalf: [number, number][];
+      center: [number, number];
+    }[];
+    cartridgeQuads: {
+      full: [number, number][];
+      half: [number, number][];
+      coreFull: [number, number][];
+      coreHalf: [number, number][];
+    }[];
+    conduitQuads: {
+      outer: [number, number][];
+      core: [number, number][];
+    }[];
+    ventQuads: [number, number][][];
+    vents: [number, number][];
+  };
   arcLanceMeta: {
     muzzle: [number, number];
     prongL: [number, number];
@@ -5439,10 +5468,460 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
         g.fillRect(30 - tendrilPhase, 44, 2, 5);
       };
 
+      // Centered 1-point perspective ADS Arc-Lance (220x168 -> 660x504 @ 3x)
+      // Sightline axis (x=0, y=0) projects to (110.33, 28) -> exact screen crosshair (640, 360) at snap=(309, 276)
+      const ADS_W = 220;
+      const ADS_H = 168;
+      const ADS_VPX = 110.33;
+      const ADS_VPY = 28;
+      const ADS_FOCAL = 236;
+      const projADS = (x: number, y: number, z: number): [number, number] => [
+        ADS_VPX + (x / z) * ADS_FOCAL,
+        ADS_VPY - (y / z) * ADS_FOCAL,
+      ];
+
+      const adsTopQuad = (x0: number, x1: number, z0: number, z1: number, y = -0.043): [number, number][] => [
+        projADS(x0, y, z0),
+        projADS(x0, y, z1),
+        projADS(x1, y, z1),
+        projADS(x1, y, z0),
+      ];
+      const makeAdsConduitQuad = (side: -1 | 1, z0: number, z1: number, rScale: number): [number, number][] => {
+        const cx = side * 0.095;
+        const cy = -0.094;
+        const r = 0.0085 * rScale;
+        return [
+          projADS(cx - side * r * 0.4, cy - r, z0),
+          projADS(cx - side * r * 0.4, cy - r, z1),
+          projADS(cx + side * r * 0.6, cy + r, z1),
+          projADS(cx + side * r * 0.6, cy + r, z0),
+        ];
+      };
+
+      const arcLanceAdsMeta = {
+        muzzle: projADS(0, -0.018, 1.84) as [number, number],
+        prongL: projADS(-0.052, -0.012, 1.80) as [number, number],
+        prongR: projADS(0.052, -0.012, 1.80) as [number, number],
+        ledQuads: ledSpans.map(([z0, z1]) => {
+          const zMid = (z0 + z1) * 0.5;
+          return {
+            bezel: adsTopQuad(-0.022, 0.022, z0 - 0.007, z1 + 0.007, -0.0435),
+            full: adsTopQuad(-0.018, 0.018, z0, z1, -0.043),
+            half: adsTopQuad(-0.018, 0.018, zMid, z1, -0.043),
+            coreFull: adsTopQuad(-0.011, 0.011, z0 + 0.009, z1 - 0.009, -0.0428),
+            coreHalf: adsTopQuad(-0.011, 0.011, zMid + 0.005, z1 - 0.008, -0.0428),
+            center: projADS(0, -0.043, zMid) as [number, number],
+          };
+        }),
+        cartridgeQuads: [] as {
+          full: [number, number][];
+          half: [number, number][];
+          coreFull: [number, number][];
+          coreHalf: [number, number][];
+        }[],
+        conduitQuads: ([-1, 1] as (-1 | 1)[]).flatMap((side) =>
+          (
+            [
+              [0.62, 0.72],
+              [0.76, 0.90],
+              [0.94, 1.04],
+            ] as [number, number][]
+          ).map(([z0, z1]) => ({
+            outer: makeAdsConduitQuad(side, z0, z1, 0.78),
+            core: makeAdsConduitQuad(side, z0, z1, 0.36),
+          }))
+        ),
+        ventQuads: ([-1, 1] as (-1 | 1)[]).flatMap((side) =>
+          [0, 1, 2, 3].map((vi) => {
+            const vz0 = 0.64 + vi * 0.082;
+            const vz1 = vz0 + 0.042;
+            return [
+              projADS(side * 0.068, -0.056, vz0),
+              projADS(side * 0.068, -0.056, vz1),
+              projADS(side * 0.086, -0.072, vz1),
+              projADS(side * 0.086, -0.072, vz0),
+            ];
+          })
+        ),
+        vents: ([-1, 1] as (-1 | 1)[]).flatMap((side) =>
+          [0, 1, 2, 3].map((vi) => projADS(side * 0.078, -0.064, 0.66 + vi * 0.082) as [number, number])
+        ),
+      };
+
+      const makeAdsRaster = () => {
+        const c = document.createElement('canvas');
+        c.width = ADS_W;
+        c.height = ADS_H;
+        const g = c.getContext('2d')!;
+        g.imageSmoothingEnabled = false;
+        const img = g.createImageData(ADS_W, ADS_H);
+        const buf = img.data;
+        const hexRgb = (hex: string): [number, number, number] => {
+          const v = parseInt(hex.slice(1), 16);
+          return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
+        };
+        const setPx = (x: number, y: number, rgb: [number, number, number]) => {
+          const ix = x | 0;
+          const iy = y | 0;
+          if (ix < 0 || ix >= ADS_W || iy < 0 || iy >= ADS_H) return;
+          const o = (iy * ADS_W + ix) << 2;
+          buf[o] = rgb[0];
+          buf[o + 1] = rgb[1];
+          buf[o + 2] = rgb[2];
+          buf[o + 3] = 255;
+        };
+        const drawLinePx = (x0: number, y0: number, x1: number, y1: number, hex: string) => {
+          const rgb = hexRgb(hex);
+          let ix0 = Math.round(x0);
+          let iy0 = Math.round(y0);
+          const ix1 = Math.round(x1);
+          const iy1 = Math.round(y1);
+          const dx = Math.abs(ix1 - ix0);
+          const dy = Math.abs(iy1 - iy0);
+          const sx = ix0 < ix1 ? 1 : -1;
+          const sy = iy0 < iy1 ? 1 : -1;
+          let err = dx - dy;
+          for (let guard = 0; guard < 600; guard++) {
+            setPx(ix0, iy0, rgb);
+            if (ix0 === ix1 && iy0 === iy1) break;
+            const e2 = err * 2;
+            if (e2 > -dy) {
+              err -= dy;
+              ix0 += sx;
+            }
+            if (e2 < dx) {
+              err += dx;
+              iy0 += sy;
+            }
+          }
+        };
+        const fillPoly = (pts: [number, number][], hex: string, ditherHex?: string, outlineHex?: string) => {
+          if (pts.length < 3) return;
+          const rgb = hexRgb(hex);
+          const dRgb = ditherHex ? hexRgb(ditherHex) : null;
+          let minY = ADS_H;
+          let maxY = 0;
+          for (const [, py] of pts) {
+            if (py < minY) minY = py;
+            if (py > maxY) maxY = py;
+          }
+          const yStart = Math.max(0, Math.floor(minY));
+          const yEnd = Math.min(ADS_H - 1, Math.ceil(maxY));
+          const xs: number[] = [];
+          for (let y = yStart; y <= yEnd; y++) {
+            xs.length = 0;
+            const sy = y + 0.5;
+            for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+              const [x1, y1] = pts[i];
+              const [x2, y2] = pts[j];
+              if ((y1 <= sy && y2 > sy) || (y2 <= sy && y1 > sy)) {
+                xs.push(x1 + ((sy - y1) * (x2 - x1)) / (y2 - y1));
+              }
+            }
+            xs.sort((a, b) => a - b);
+            for (let k = 0; k + 1 < xs.length; k += 2) {
+              const xStart = Math.max(0, Math.ceil(xs[k] - 0.5));
+              const xEnd = Math.min(ADS_W - 1, Math.floor(xs[k + 1] - 0.5));
+              for (let x = xStart; x <= xEnd; x++) {
+                const useD = dRgb && ((x & 1) ^ (y & 1)) === 0;
+                setPx(x, y, useD ? dRgb! : rgb);
+              }
+            }
+          }
+          if (outlineHex) {
+            for (let i = 0; i < pts.length; i++) {
+              const a = pts[i];
+              const b = pts[(i + 1) % pts.length];
+              drawLinePx(a[0], a[1], b[0], b[1], outlineHex);
+            }
+          }
+        };
+        const drawBox = (
+          x0: number,
+          x1: number,
+          y0: number,
+          y1: number,
+          zNear: number,
+          zFar: number,
+          cols: { top?: [string, string?]; left?: [string, string?]; right?: [string, string?]; front?: [string, string?]; bottom?: [string, string?] }
+        ) => {
+          const nBL = projADS(x0, y0, zNear);
+          const nBR = projADS(x1, y0, zNear);
+          const nTR = projADS(x1, y1, zNear);
+          const nTL = projADS(x0, y1, zNear);
+          const fBL = projADS(x0, y0, zFar);
+          const fBR = projADS(x1, y0, zFar);
+          const fTR = projADS(x1, y1, zFar);
+          const fTL = projADS(x0, y1, zFar);
+          if (cols.bottom) fillPoly([nBL, nBR, fBR, fBL], cols.bottom[0], cols.bottom[1]);
+          if (cols.left && x0 > 0) fillPoly([nBL, fBL, fTL, nTL], cols.left[0], cols.left[1]);
+          if (cols.right && x1 < 0) fillPoly([nBR, fBR, fTR, nTR], cols.right[0], cols.right[1]);
+          if (cols.left && x0 <= 0 && x1 <= 0) fillPoly([nBL, fBL, fTL, nTL], cols.left[0], cols.left[1]);
+          if (cols.right && x0 >= 0 && x1 >= 0) fillPoly([nBR, fBR, fTR, nTR], cols.right[0], cols.right[1]);
+          if (cols.top) fillPoly([nTL, nTR, fTR, fTL], cols.top[0], cols.top[1]);
+          if (cols.front) fillPoly([nBL, nBR, nTR, nTL], cols.front[0], cols.front[1]);
+        };
+        const drawTubeZ = (
+          cx: number,
+          cy: number,
+          rxNear: number,
+          ryNear: number,
+          zNear: number,
+          rxFar: number,
+          ryFar: number,
+          zFar: number,
+          ramp: string[],
+          segs = 18
+        ) => {
+          const faces: { pts: [number, number][]; depth: number; lum: number }[] = [];
+          for (let i = 0; i < segs; i++) {
+            const a0 = (i / segs) * Math.PI * 2;
+            const a1 = ((i + 1) / segs) * Math.PI * 2;
+            const am = (a0 + a1) * 0.5;
+            const nx = Math.cos(am);
+            const ny = Math.sin(am);
+            const mx = cx + nx * (rxNear + rxFar) * 0.5;
+            const my = cy + ny * (ryNear + ryFar) * 0.5;
+            const mz = (zNear + zFar) * 0.5;
+            if (nx * -mx + ny * -my < -0.15) continue;
+            const p0 = projADS(cx + Math.cos(a0) * rxNear, cy + Math.sin(a0) * ryNear, zNear);
+            const p1 = projADS(cx + Math.cos(a1) * rxNear, cy + Math.sin(a1) * ryNear, zNear);
+            const p2 = projADS(cx + Math.cos(a1) * rxFar, cy + Math.sin(a1) * ryFar, zFar);
+            const p3 = projADS(cx + Math.cos(a0) * rxFar, cy + Math.sin(a0) * ryFar, zFar);
+            const lum = Math.max(0, Math.min(1, ny * 0.56 - nx * 0.14 + 0.52));
+            faces.push({ pts: [p0, p1, p2, p3], depth: mx * mx + my * my + mz * mz, lum });
+          }
+          faces.sort((u, v) => v.depth - u.depth);
+          const maxI = ramp.length - 1;
+          for (const f of faces) {
+            const scaled = f.lum * maxI;
+            const i0 = Math.min(maxI, Math.floor(scaled));
+            const i1 = Math.min(maxI, i0 + 1);
+            const frac = scaled - i0;
+            fillPoly(f.pts, ramp[i0], frac > 0.34 && frac < 0.7 ? ramp[i1] : undefined);
+          }
+        };
+        const applyOutline = (hex = '#0d1117') => {
+          const alphaCopy = new Uint8Array(ADS_W * ADS_H);
+          for (let i = 0; i < ADS_W * ADS_H; i++) alphaCopy[i] = buf[(i << 2) + 3];
+          const outRgb = hexRgb(hex);
+          for (let y = 1; y < ADS_H - 1; y++) {
+            for (let x = 1; x < ADS_W - 1; x++) {
+              const idx = y * ADS_W + x;
+              if (alphaCopy[idx] !== 0) continue;
+              if (
+                alphaCopy[idx - 1] ||
+                alphaCopy[idx + 1] ||
+                alphaCopy[idx - ADS_W] ||
+                alphaCopy[idx + ADS_W]
+              ) {
+                setPx(x, y, outRgb);
+              }
+            }
+          }
+        };
+        const finish = () => {
+          g.putImageData(img, 0, 0);
+          return c;
+        };
+        return { fillPoly, drawLinePx, drawBox, drawTubeZ, applyOutline, finish };
+      };
+
+      const buildArcLanceAds = (firing: boolean): HTMLCanvasElement => {
+        const r = makeAdsRaster();
+        const STEEL_RAMP = ['#141a22', '#202936', '#313e4f', '#46566a', '#64768c', '#8fa2b8'];
+        const DARK_STEEL = ['#0d1218', '#17202b', '#253140', '#364557', '#4e6075'];
+        const COPPER_RAMP = ['#471d0b', '#6d2f12', '#94431a', '#bc5f29', '#dc8243', '#f2b179'];
+        const GLOVE_RAMP = ['#141218', '#221f28', '#332f3b', '#464150', '#5e586b'];
+        const CUFF_RAMP = ['#24201a', '#3d3428', '#5c4b36', '#7d6444', '#a18258'];
+
+        // 1. FORWARD TWIN TUNGSTEN PRONGS FRAMING THE SIGHTLINE (z = 1.24..1.84)
+        const railGlow = firing ? '#e0f2fe' : '#38bdf8';
+        const railGlowDim = firing ? '#bae6fd' : '#0284c7';
+        // Lower muzzle collar bridging the two prongs below the open channel
+        r.drawBox(-0.056, 0.056, -0.098, -0.054, 1.24, 1.48, {
+          top: ['#202936', '#141a22'],
+          front: ['#313e4f', '#202936'],
+        });
+        for (const side of [-1, 1] as (-1 | 1)[]) {
+          const xIn = side * 0.041;
+          const xOut = side * 0.068;
+          const x0 = Math.min(xIn, xOut);
+          const x1 = Math.max(xIn, xOut);
+          // Main tungsten prong body
+          r.drawBox(x0, x1, -0.058, 0.008, 1.24, 1.82, {
+            top: ['#64768c', '#46566a'],
+            left: side === 1 ? [railGlow, railGlowDim] : ['#202936', '#141a22'],
+            right: side === -1 ? [railGlow, railGlowDim] : ['#202936', '#141a22'],
+            front: ['#313e4f', '#202936'],
+          });
+          // Raised front sight blade tips framing the center crosshair
+          r.drawBox(x0, x1, 0.004, 0.017, 1.66, 1.82, {
+            top: ['#8fa2b8', '#64768c'],
+            left: side === 1 ? ['#bae6fd', '#38bdf8'] : ['#202936'],
+            right: side === -1 ? ['#bae6fd', '#38bdf8'] : ['#202936'],
+            front: ['#46566a', '#313e4f'],
+          });
+        }
+
+        // 2. CYLINDRICAL BARREL CORE & 4 RIBBED COPPER ACCELERATOR COILS (z = 0.98..1.28)
+        r.drawTubeZ(0, -0.092, 0.044, 0.044, 0.96, 0.042, 0.042, 1.30, DARK_STEEL, 16);
+        for (const cz of [1.22, 1.14, 1.06, 0.99]) {
+          r.drawTubeZ(0, -0.092, 0.062, 0.058, cz - 0.022, 0.062, 0.058, cz + 0.022, COPPER_RAMP, 18);
+        }
+
+        // 3. LEFT SUPPORT HAND & BRONZE CUFF CRADLING LOWER-LEFT FOREND (z = 0.72..0.98)
+        r.drawTubeZ(-0.118, -0.176, 0.056, 0.048, 0.56, 0.044, 0.040, 0.76, CUFF_RAMP, 12);
+        r.drawTubeZ(-0.098, -0.156, 0.046, 0.042, 0.74, 0.042, 0.038, 0.96, GLOVE_RAMP, 12);
+
+        // 4. CHAMFERED SYMMETRICAL MAIN RECEIVER & BEVELED CHEEKS (z = 0.44..1.02)
+        // Lower chassis block
+        r.drawBox(-0.094, 0.094, -0.172, -0.072, 0.44, 1.00, {
+          top: ['#313e4f', '#202936'],
+          front: ['#202936', '#141a22'],
+        });
+        // Left & right angled upper receiver cheeks
+        for (const side of [-1, 1] as (-1 | 1)[]) {
+          const topX = side * 0.050;
+          const midX = side * 0.094;
+          const pN0 = projADS(topX, -0.044, 0.44);
+          const pN1 = projADS(midX, -0.074, 0.44);
+          const pF1 = projADS(midX, -0.074, 1.00);
+          const pF0 = projADS(topX, -0.044, 1.00);
+          r.fillPoly(
+            [pN0, pN1, pF1, pF0],
+            side === -1 ? '#46566a' : '#313e4f',
+            side === -1 ? '#64768c' : '#202936'
+          );
+          // Lower vertical flank skirt
+          const sN0 = projADS(midX, -0.074, 0.44);
+          const sN1 = projADS(side * 0.088, -0.172, 0.44);
+          const sF1 = projADS(side * 0.088, -0.172, 1.00);
+          const sF0 = projADS(midX, -0.074, 1.00);
+          r.fillPoly([sN0, sN1, sF1, sF0], '#202936', '#141a22');
+          // Recessed dark cooling louver slots along both cheeks
+          for (let vi = 0; vi < 4; vi++) {
+            const vz0 = 0.64 + vi * 0.082;
+            const vz1 = vz0 + 0.042;
+            r.fillPoly(
+              [
+                projADS(side * 0.068, -0.056, vz0),
+                projADS(side * 0.068, -0.056, vz1),
+                projADS(side * 0.086, -0.072, vz1),
+                projADS(side * 0.086, -0.072, vz0),
+              ],
+              '#0b0f15'
+            );
+          }
+          // Steel conduit clamp rings along both flanks
+          for (const cz of [0.74, 0.92]) {
+            r.fillPoly(
+              [
+                projADS(side * 0.088, -0.080, cz - 0.015),
+                projADS(side * 0.088, -0.080, cz + 0.015),
+                projADS(side * 0.102, -0.106, cz + 0.015),
+                projADS(side * 0.102, -0.106, cz - 0.015),
+              ],
+              '#46566a',
+              '#313e4f'
+            );
+          }
+        }
+        // Flat top receiver bridge spine & recessed dark capacitor channel
+        r.fillPoly(
+          [
+            projADS(-0.050, -0.044, 0.44),
+            projADS(0.050, -0.044, 0.44),
+            projADS(0.050, -0.044, 1.00),
+            projADS(-0.050, -0.044, 1.00),
+          ],
+          '#64768c',
+          '#46566a'
+        );
+        r.fillPoly(
+          [
+            projADS(-0.024, -0.0435, 0.64),
+            projADS(0.024, -0.0435, 0.64),
+            projADS(0.024, -0.0435, 0.99),
+            projADS(-0.024, -0.0435, 0.99),
+          ],
+          '#0c1118'
+        );
+        // Subtle machined bevel highlight lines along top edges of the bridge
+        for (const side of [-1, 1] as (-1 | 1)[]) {
+          const a = projADS(side * 0.050, -0.044, 0.45);
+          const b = projADS(side * 0.050, -0.044, 1.00);
+          r.drawLinePx(a[0], a[1], b[0], b[1], '#8fa2b8');
+        }
+
+        // 5. REAR RECEIVER BREECH COLLAR & TUBULAR CHEEK-REST STOCK (sweeps past bottom edge v > 168)
+        r.drawTubeZ(0, -0.118, 0.086, 0.072, 0.40, 0.092, 0.078, 0.46, DARK_STEEL, 18);
+        r.drawTubeZ(0, -0.128, 0.098, 0.084, 0.21, 0.080, 0.068, 0.41, STEEL_RAMP, 20);
+        // Centered stock seam & solid bottom-center anchor so recoil never reveals a bottom edge
+        r.fillPoly(
+          [
+            projADS(-0.078, -0.130, 0.28),
+            projADS(0.078, -0.130, 0.28),
+            [ADS_W - 22, ADS_H],
+            [22, ADS_H],
+          ],
+          '#202936',
+          '#313e4f'
+        );
+        // Firing muzzle bounce highlight along top bridge
+        if (firing) {
+          r.fillPoly(
+            [
+              projADS(-0.046, -0.044, 0.86),
+              projADS(0.046, -0.044, 0.86),
+              projADS(0.046, -0.044, 1.00),
+              projADS(-0.046, -0.044, 1.00),
+            ],
+            '#bae6fd',
+            '#7dd3fc'
+          );
+        }
+
+        r.applyOutline('#0d1117');
+        return r.finish();
+      };
+
+      const buildArcLanceAdsRearSight = (): HTMLCanvasElement => {
+        const r = makeAdsRaster();
+        // Low rear crossbar connecting the two sight ears below the open center sight notch
+        r.drawBox(-0.028, 0.028, -0.046, -0.036, 0.54, 0.61, {
+          top: ['#313e4f', '#202936'],
+          front: ['#202936', '#141a22'],
+        });
+        // Symmetrical left & right armored U-sight ears flanking the crosshair (u=100..121 open!)
+        for (const side of [-1, 1] as (-1 | 1)[]) {
+          const xIn = side * 0.025;
+          const xOut = side * 0.056;
+          const x0 = Math.min(xIn, xOut);
+          const x1 = Math.max(xIn, xOut);
+          r.drawBox(x0, x1, -0.045, 0.015, 0.54, 0.61, {
+            top: ['#64768c', '#46566a'],
+            left: side === 1 ? ['#253140', '#17202b'] : ['#313e4f', '#202936'],
+            right: side === -1 ? ['#253140', '#17202b'] : ['#313e4f', '#202936'],
+            front: ['#253140', '#17202b'],
+          });
+          // Subtle pale phosphor alignment dash near top of each rear sight ear
+          const p0 = projADS(side * 0.031, 0.005, 0.538);
+          const p1 = projADS(side * 0.047, 0.005, 0.538);
+          r.drawLinePx(p0[0], p0[1], p1[0], p1[1], '#cbd5e1');
+        }
+        r.applyOutline('#0d1117');
+        return r.finish();
+      };
+
       return {
         arcLanceIdle: buildArcLance(false),
         arcLanceFire: buildArcLance(true),
         arcLanceRearSight: buildArcLanceRearSight(),
+        arcLanceAdsIdle: buildArcLanceAds(false),
+        arcLanceAdsFire: buildArcLanceAds(true),
+        arcLanceAdsRearSight: buildArcLanceAdsRearSight(),
+        arcLanceAdsMeta,
         arcLanceMeta,
         specimenIdleRaw: makeRaw(48, 64, (g) => drawSpecimen(g, 'IDLE'), true),
         specimenAlertRaw: makeRaw(48, 64, (g) => drawSpecimen(g, 'ALERT'), true),
@@ -5896,6 +6375,8 @@ export interface FpsMegaWeaponState {
   overheated?: boolean;
   overheatTimer?: number;
   overheatDuration?: number;
+  ads?: number;
+  equipAnim?: number;
 }
 
 export interface FpsStalkerState {
@@ -6066,10 +6547,11 @@ export function renderDungeonFrame({
   const camY = cam.y + cam.bumpDirY * bumpImpulse;
   const camAngle = cam.angle;
 
+  const activeFov = cam.fovScale ?? FOV_SCALE;
   const dirX = Math.cos(camAngle);
   const dirY = Math.sin(camAngle);
-  const planeX = -dirY * FOV_SCALE;
-  const planeY = dirX * FOV_SCALE;
+  const planeX = -dirY * activeFov;
+  const planeY = dirX * activeFov;
 
   const halfHBuf = BUF_H * 0.5 + bobYBuf + pitchBuf;
   const horizonRow = Math.max(0, Math.min(BUF_H, Math.floor(halfHBuf)));
@@ -10549,10 +11031,6 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
     const pxScale = 3;
 
     if (hasLance) {
-      const spr = mw!.fireFlash > 0.14 ? bank.arcLanceFire : bank.arcLanceIdle;
-      const meta = bank.arcLanceMeta;
-      const sw = spr.width * pxScale;
-      const sh = spr.height * pxScale;
       const r = mw!.recoil ?? 0;
       const isOverheated = Boolean(mw!.overheated);
       const heatDur = Math.max(0.1, mw!.overheatDuration ?? 4.0);
@@ -10569,13 +11047,39 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
         ? smooth01(heatElapsed / 0.28) * smooth01(heatTimer / 0.34)
         : 0;
 
+      // Diegetic dispenser rack-up animation (0 = below frame -> 1 = settled into firing posture)
+      const equipRaw = Math.max(0, Math.min(1, mw!.equipAnim ?? 1));
+      const equipEase = 1 - Math.pow(1 - equipRaw, 3);
+      const equipOvershoot =
+        equipRaw > 0.65 && equipRaw < 1
+          ? Math.sin(((equipRaw - 0.65) / 0.35) * Math.PI) * 14
+          : 0;
+      const equipDropY = (1 - equipEase) * 285 - equipOvershoot;
+      const equipShiftX = (1 - equipEase) * 110;
+      const equipCant = (1 - equipEase) * 0.28;
+
+      // Right-click ADS blend: hip-fire lifts inward over 0..0.48, then swaps to centered down-the-barrel sight model
+      const rawAds = isOverheated || equipRaw < 0.85 ? 0 : Math.max(0, Math.min(1, mw!.ads ?? 0));
+      const eAds = smooth01(rawAds);
+      const inAdsModel = eAds >= 0.48;
+      const hipRaise = inAdsModel ? 1 : smooth01(eAds / 0.48);
+      const adsSettle = inAdsModel ? smooth01((eAds - 0.48) / 0.52) : 0;
+
+      const spr = inAdsModel
+        ? (mw!.fireFlash > 0.14 ? bank.arcLanceAdsFire : bank.arcLanceAdsIdle)
+        : (mw!.fireFlash > 0.14 ? bank.arcLanceFire : bank.arcLanceIdle);
+      const rearSightSpr = inAdsModel ? bank.arcLanceAdsRearSight : bank.arcLanceRearSight;
+      const meta = inAdsModel ? bank.arcLanceAdsMeta : bank.arcLanceMeta;
+      const sw = spr.width * pxScale;
+      const sh = spr.height * pxScale;
+
       // Once settled into the venting pose, dry-fire pulls rattle the locked breech instead of lifting the muzzle
       const lockedDryRattle = isOverheated && heatElapsed > 0.32 ? r : 0;
       const activeRecoil = isOverheated && heatElapsed > 0.32 ? 0 : r;
 
       // 3-phase heavy plasma-cannon recoil:
-      // 1) Instant violent full-chassis slam straight back-right & up as one solid mass
-      // 2) Brief hydraulic buffer dwell near peak compression (real mechanical weight)
+      // 1) Instant violent full-chassis slam straight back into the shoulder
+      // 2) Brief hydraulic buffer dwell near peak compression
       // 3) Weighted forward return with a subtle settle dip back onto target
       const kickRaw = activeRecoil > 0.72
         ? 0.86 + ((activeRecoil - 0.72) / 0.28) * 0.14
@@ -10585,13 +11089,14 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
         ? Math.sin((activeRecoil / 0.55) * Math.PI)
         : 0;
       const blastPeak = activeRecoil > 0.76 ? (activeRecoil - 0.76) / 0.24 : 0;
-      const blastShakeX = blastPeak > 0 ? Math.sin(t * 165) * 6.5 * blastPeak : 0;
-      const blastShakeY = blastPeak > 0 ? Math.cos(t * 142) * 5.2 * blastPeak : 0;
+      const blastShakeX = blastPeak > 0 ? Math.sin(t * 165) * (inAdsModel ? 3.2 : 6.5) * blastPeak : 0;
+      const blastShakeY = blastPeak > 0 ? Math.cos(t * 142) * (inAdsModel ? 3.4 : 5.2) * blastPeak : 0;
 
-      // Heavy two-handed carry sway & landing weight
-      const strideX = Math.sin(state.swayPhase * 0.88) * 9.0;
-      const strideY = Math.abs(Math.cos(state.swayPhase * 0.88)) * 9.0 + Math.sin(t * 1.85) * 2.0;
-      const landDip = (cam.landingRecoil ?? 0) * 32;
+      // Heavy two-handed carry sway & landing weight (tightened when braced in ADS)
+      const swayDamp = inAdsModel ? 1 - adsSettle * 0.72 : 1 - hipRaise * 0.35;
+      const strideX = Math.sin(state.swayPhase * 0.88) * 9.0 * swayDamp;
+      const strideY = (Math.abs(Math.cos(state.swayPhase * 0.88)) * 9.0 + Math.sin(t * 1.85) * 2.0) * swayDamp;
+      const landDip = (cam.landingRecoil ?? 0) * (inAdsModel ? 18 : 32);
 
       // Distinct low-ready venting cant + slow venting heave + steam tremor & locked dry-fire rattle
       const ventShiftX = ventPose * 12;
@@ -10603,27 +11108,51 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
         (isOverheated ? Math.cos(t * 37) * 1.6 * heatFrac : 0) +
         Math.cos(t * 64) * 3.0 * lockedDryRattle;
 
-      // Right edge sits at 1360 (+80px past W=1280) and bottom at 816 (+96px past H=720)
-      const restLeft = cam.isTouch ? 536 : 568;
-      const rawLeft =
-        restLeft +
-        Math.max(-38, Math.min(38, state.weaponLagX * (1 - ventPose * 0.28) * 0.72)) +
-        strideX +
-        kick * 40 -
-        settle * 10 +
-        blastShakeX +
-        ventShiftX +
-        ventJitterX;
-      const rawTop =
-        336 +
-        Math.max(-22, Math.min(34, state.weaponLagY * 0.7)) +
-        strideY +
-        landDip -
-        kick * 34 +
-        settle * 16 +
-        blastShakeY +
-        ventDropY +
-        ventJitterY;
+      let rawLeft: number;
+      let rawTop: number;
+      if (inAdsModel) {
+        // Centered down-the-barrel lock: (309, 276) aligns ADS sightline (110.33, 28) dead-center at (640, 360)
+        const adsRestLeft = Math.round((W - sw) * 0.5) + (1 - adsSettle) * 62;
+        const adsRestTop = 276 + (1 - adsSettle) * 38;
+        rawLeft =
+          adsRestLeft +
+          Math.max(-18, Math.min(18, state.weaponLagX * 0.28)) +
+          strideX +
+          blastShakeX;
+        rawTop =
+          adsRestTop +
+          Math.max(-14, Math.min(18, state.weaponLagY * 0.28)) +
+          strideY +
+          landDip -
+          kick * 16 +
+          settle * 8 +
+          blastShakeY;
+      } else {
+        // Hip-fire rest smoothly lifting inward during first half of ADS raise
+        const restLeft = (cam.isTouch ? 536 : 568) - hipRaise * 188;
+        const restTop = 336 - hipRaise * 38;
+        rawLeft =
+          restLeft +
+          Math.max(-38, Math.min(38, state.weaponLagX * (1 - ventPose * 0.28) * 0.72 * swayDamp)) +
+          strideX +
+          kick * 40 -
+          settle * 10 +
+          blastShakeX +
+          ventShiftX +
+          ventJitterX +
+          equipShiftX;
+        rawTop =
+          restTop +
+          Math.max(-22, Math.min(34, state.weaponLagY * 0.7 * swayDamp)) +
+          strideY +
+          landDip -
+          kick * 34 +
+          settle * 16 +
+          blastShakeY +
+          ventDropY +
+          ventJitterY +
+          equipDropY;
+      }
       const snapX = Math.round(rawLeft / pxScale) * pxScale;
       const snapY = Math.round(rawTop / pxScale) * pxScale;
 
@@ -10637,6 +11166,24 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
       }
 
       ctx.save();
+      // Heavy mechanical tilt while heaving the Arc-Lance up from the dispenser
+      if (equipCant > 0.002) {
+        const ePivotX = snapX + sw * 0.78;
+        const ePivotY = snapY + sh * 0.82;
+        ctx.translate(ePivotX, ePivotY);
+        ctx.rotate(equipCant);
+        ctx.translate(-ePivotX, -ePivotY);
+      }
+
+      // Subtle inward shoulder roll during the hip-to-ADS raise transition
+      if (!inAdsModel && hipRaise > 0.002) {
+        const aPivotX = snapX + sw * 0.55;
+        const aPivotY = snapY + sh * 0.65;
+        ctx.translate(aPivotX, aPivotY);
+        ctx.rotate(-hipRaise * 0.065);
+        ctx.translate(-aPivotX, -aPivotY);
+      }
+
       // 1. Overheat venting hold pivoted off the rear stock
       if (ventPose > 0.002 || lockedDryRattle > 0.002) {
         const vPivotX = snapX + sw * 0.85;
@@ -10648,24 +11195,52 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
         ctx.translate(-vPivotX, -vPivotY);
       }
 
-      // 2. Heavy full-chassis Z-compression along the barrel's vanishing axis + slight shoulder roll
+      // 2. Heavy full-chassis Z-compression along the barrel's vanishing axis
       if (kick > 0.002) {
-        const vpX = snapX + 24 * pxScale;
-        const vpY = snapY + 42 * pxScale;
-        const zSc = 1 + kick * 0.24;
-        ctx.translate(vpX, vpY);
-        ctx.scale(zSc, zSc);
-        ctx.translate(-vpX, -vpY);
+        if (inAdsModel) {
+          // Pure straight-back bore compression into the cheek/shoulder while sighting down the barrel
+          const vpX = snapX + 110.33 * pxScale;
+          const vpY = snapY + 28 * pxScale;
+          const zSc = 1 + kick * 0.22;
+          ctx.translate(vpX, vpY);
+          ctx.scale(zSc, zSc);
+          ctx.translate(-vpX, -vpY);
+        } else {
+          const vpX = snapX + 24 * pxScale;
+          const vpY = snapY + 42 * pxScale;
+          const zSc = 1 + kick * 0.24;
+          ctx.translate(vpX, vpY);
+          ctx.scale(zSc, zSc);
+          ctx.translate(-vpX, -vpY);
 
-        const rPivotX = snapX + sw * 0.58;
-        const rPivotY = snapY + sh * 0.66;
-        ctx.translate(rPivotX, rPivotY);
-        ctx.rotate(kick * 0.042);
-        ctx.translate(-rPivotX, -rPivotY);
+          const rPivotX = snapX + sw * 0.58;
+          const rPivotY = snapY + sh * 0.66;
+          ctx.translate(rPivotX, rPivotY);
+          ctx.rotate(kick * 0.042);
+          ctx.translate(-rPivotX, -rPivotY);
+        }
       }
 
       const maxCharge = Math.max(1, Math.floor(mw!.maxCharge ?? 8));
-      const chargeCount = Math.max(0, Math.min(maxCharge, Math.floor(mw!.charge ?? 0)));
+      const rawChargeCount = Math.max(0, Math.min(maxCharge, Math.floor(mw!.charge ?? 0)));
+      const chargeCount =
+        equipRaw < 0.98
+          ? Math.min(rawChargeCount, Math.floor(Math.max(0, (equipRaw - 0.25) / 0.65) * maxCharge))
+          : rawChargeCount;
+
+      // Subtle cyan rail ignition flash as the Arc-Lance locks into ready posture
+      if (equipRaw > 0.62 && equipRaw < 0.96) {
+        const ign = Math.sin(((equipRaw - 0.62) / 0.34) * Math.PI);
+        const ix = snapX + Math.round(meta.muzzle[0]) * pxScale;
+        const iy = snapY + Math.round(meta.muzzle[1]) * pxScale;
+        const iR = (38 + ign * 52) * pxScale * 0.45;
+        const ig = ctx.createRadialGradient(ix, iy, 2, ix, iy, iR);
+        ig.addColorStop(0, `rgba(224, 242, 254, ${(ign * 0.75).toFixed(3)})`);
+        ig.addColorStop(0.5, `rgba(56, 189, 248, ${(ign * 0.35).toFixed(3)})`);
+        ig.addColorStop(1, 'rgba(56, 189, 248, 0)');
+        ctx.fillStyle = ig;
+        ctx.fillRect(ix - iR, iy - iR, iR * 2, iR * 2);
+      }
       const flashHot = mw!.fireFlash > 0.14;
 
       // 1. HEAVY ARC-PLASMA MUZZLE BLAST, SHOCK RING & FORKED LIGHTNING — strictly BEHIND gun silhouette
@@ -10860,8 +11435,9 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
       }
 
       // 4B. Perspective-Aligned Underside Ammo Cartridge Cells (flush inside slanted magazine window)
-      for (let ci = 0; ci < 4; ci++) {
+      for (let ci = 0; ci < meta.cartridgeQuads.length; ci++) {
         const cq = meta.cartridgeQuads[ci];
+        if (!cq) continue;
         const cellFill = Math.max(0, Math.min(2, activePool - ci * 2));
         fillQuad(cq.full, '#0d1520');
         if (cellFill > 0) {
@@ -10893,7 +11469,7 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
       }
 
       // 4E. Foreground U-Shaped Rear Iron Sight — always occludes top LED cells & glow halos
-      ctx.drawImage(bank.arcLanceRearSight, snapX, snapY, sw, sh);
+      ctx.drawImage(rearSightSpr, snapX, snapY, sw, sh);
 
       // 4F. Rising Pixel Steam Wisps from Vents & Copper Coils During 4s Overheat Cooldown
       if (isOverheated && heatFrac > 0.04) {

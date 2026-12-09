@@ -12,6 +12,8 @@ import { ChiptuneAudio, playSound } from '../audio/ChiptuneAudio';
 import {
   getMegastructureSector,
   getMegaCombatTestRange,
+  getMegaNachtTestMap,
+  NACHT_BARRIER_DEFS,
   getPostBossDungeon,
   generateProceduralDungeon,
   isSolidDungeonTile,
@@ -414,6 +416,19 @@ function resolveBiomeConfig(layout: DungeonLayout, bossKey?: ActBossType): Biome
         ceilBottom: '#3c4c60',
       };
     }
+    if (layout.id === 'mega-nacht-test') {
+      return {
+        ...MEGASTRUCTURE_CONFIG,
+        id: 'biome-mega-nacht-test',
+        label: 'DEV // NACHT BUNKER',
+        megaStyle: 'SUMP',
+        wallHeightScale: 3.4,
+        megaFogDensity: 0.052,
+        baseAmbientOverride: 0.44,
+        ceilTop: '#0b0f14',
+        ceilBottom: '#1e2733',
+      };
+    }
     const depth = layout.megaDepth ?? 0;
     if (depth === 1) {
       return {
@@ -560,6 +575,7 @@ type InteractTarget =
   | { kind: 'ENTITY'; id: string; title: string; subtitle: string; verb: string; featured?: boolean; entity: DungeonEntity }
   | { kind: 'SHRINE'; id: string; title: string; subtitle: string; verb: string; shrine: DungeonShrine }
   | { kind: 'TERMINAL'; id: string; title: string; subtitle: string; verb: string; terminal: MegaTerminal }
+  | { kind: 'BARRIER'; id: string; title: string; subtitle: string; verb: string; barrierIdx: number }
   | { kind: 'EXIT'; id: string; title: string; subtitle: string; verb: string; bulkhead?: MegaBulkhead };
 
 const COMPASS_LABELS = [
@@ -726,6 +742,7 @@ export default function FirstPersonTestScreen({
   const [sectorResetTick, setSectorResetTick] = useState<number>(0);
   const [showDepthSelector, setShowDepthSelector] = useState<boolean>(false);
   const [combatRangeActive, setCombatRangeActive] = useState<boolean>(() => Boolean(initialCombatRange));
+  const [nachtTestActive, setNachtTestActive] = useState<boolean>(false);
   const [rangeArmed, setRangeArmed] = useState<boolean>(false);
   const rangeArmedRef = useRef<boolean>(false);
   const [floorTransition, setFloorTransition] = useState<{
@@ -744,6 +761,7 @@ export default function FirstPersonTestScreen({
     setMegaDepth(mode === 'SANDBOX' ? Math.max(0, Math.min(5, Math.floor(initialMegaDepth ?? 0))) : 0);
     const useRange = mode === 'SANDBOX' && Boolean(initialCombatRange);
     setCombatRangeActive(useRange);
+    setNachtTestActive(false);
     if (useRange) {
       rangeArmedRef.current = false;
       setRangeArmed(false);
@@ -753,15 +771,16 @@ export default function FirstPersonTestScreen({
   const layout = useMemo<DungeonLayout>(() => {
     if (mode === 'POST_BOSS') return getPostBossDungeon(bossKey || 'Zealot');
     if (mode === 'NODE_MAZE') return generateProceduralDungeon(seedKey || `act-${act}-maze`, act);
+    if (nachtTestActive) return getMegaNachtTestMap();
     if (combatRangeActive) return getMegaCombatTestRange();
     return getMegastructureSector(megaDepth);
-  }, [mode, bossKey, seedKey, act, megaDepth, combatRangeActive]);
+  }, [mode, bossKey, seedKey, act, megaDepth, combatRangeActive, nachtTestActive]);
 
   useEffect(() => {
-    if (layout.megastructure && !combatRangeActive && !simRef.current.exited) {
+    if (layout.megastructure && !combatRangeActive && !nachtTestActive && !simRef.current.exited) {
       onMegaDepthChange?.(megaDepth);
     }
-  }, [layout.megastructure, combatRangeActive, megaDepth, onMegaDepthChange]);
+  }, [layout.megastructure, combatRangeActive, nachtTestActive, megaDepth, onMegaDepthChange]);
 
   const theme = useMemo(() => resolveBiomeConfig(layout, bossKey), [layout, bossKey]);
   const grid = layout.grid;
@@ -799,7 +818,7 @@ export default function FirstPersonTestScreen({
   const stalkerEnabledRef = useRef(stalkerEnabled);
   stalkerEnabledRef.current = stalkerEnabled;
   const megaDebugEnabledRef = useRef(megaDebugEnabled);
-  megaDebugEnabledRef.current = megaDebugEnabled || combatRangeActive;
+  megaDebugEnabledRef.current = megaDebugEnabled || combatRangeActive || nachtTestActive;
   const megaDebugFlagsRef = useRef(megaDebugFlags);
   megaDebugFlagsRef.current = megaDebugFlags;
   const layoutRef = useRef(layout);
@@ -808,16 +827,16 @@ export default function FirstPersonTestScreen({
   floorTransitionPhaseRef.current = floorTransition?.phase ?? null;
 
   useEffect(() => {
-    if (!megaDebugEnabled && !combatRangeActive) {
+    if (!megaDebugEnabled && !combatRangeActive && !nachtTestActive) {
       const reset = { showBoundaries: false, highlightStalker: false, disableEnemies: false };
       megaDebugFlagsRef.current = reset;
       setMegaDebugFlags(reset);
       setShowDepthSelector(false);
     }
-  }, [megaDebugEnabled, combatRangeActive]);
+  }, [megaDebugEnabled, combatRangeActive, nachtTestActive]);
 
   useEffect(() => {
-    if (!megaDebugEnabled && !combatRangeActive) {
+    if (!megaDebugEnabled && !combatRangeActive && !nachtTestActive) {
       if ((window as any).__megaDebugHarness) {
         delete (window as any).__megaDebugHarness;
       }
@@ -854,6 +873,7 @@ export default function FirstPersonTestScreen({
         },
         exited: simRef.current.exited,
         combatRangeActive: layoutRef.current.id === 'mega-combat-test-range',
+        nachtTestActive: layoutRef.current.id === 'mega-nacht-test',
         story: {
           gvUploaded: megaStoryRef.current.gvUploaded,
           hasMegaWeapon: megaStoryRef.current.hasMegaWeapon,
@@ -863,14 +883,27 @@ export default function FirstPersonTestScreen({
         },
         combat: {
           hp: Math.round(megaCombatRef.current.hp),
+          hpRegenerating: megaCombatRef.current.hpRegenerating,
           charge: megaWeaponRef.current.charge,
           overheated: Boolean(megaWeaponRef.current.overheated),
           overheatTimer: +(megaWeaponRef.current.overheatTimer ?? 0).toFixed(2),
+          ads: +(megaWeaponRef.current.ads ?? 0).toFixed(2),
+          fovScale: +(camRef.current.fovScale ?? 0.74).toFixed(2),
+          equipAnim: +(megaWeaponRef.current.equipAnim ?? 1).toFixed(2),
           weaponEquipped:
-            layoutRef.current.id === 'mega-combat-test-range'
+            layoutRef.current.id === 'mega-combat-test-range' || layoutRef.current.id === 'mega-nacht-test'
               ? rangeArmedRef.current
               : megaStoryRef.current.hasMegaWeapon,
           graceTimer: megaCombatRef.current.weaponGraceTimer,
+          barriers: nachtBarriersRef.current.map((b) => ({
+            id: b.id,
+            x: b.x,
+            y: b.y,
+            inX: b.inX,
+            inY: b.inY,
+            planks: b.planks,
+            maxPlanks: b.maxPlanks,
+          })),
           enemies: megaEnemiesRef.current.map((e) => ({
             id: e.id,
             kind: e.kind,
@@ -899,6 +932,17 @@ export default function FirstPersonTestScreen({
         if (!megaDebugEnabledRef.current) return false;
         combatRangeActionsRef.current.enter(false);
         return true;
+      },
+      enterNachtTest: () => {
+        if (!megaDebugEnabledRef.current) return false;
+        combatRangeActionsRef.current.enterNacht(false);
+        return true;
+      },
+      setAds: (held: boolean) => {
+        if (!megaDebugEnabledRef.current) return false;
+        adsHeldRef.current = Boolean(held);
+        setIsAds(Boolean(held));
+        return Boolean(held);
       },
       resetMegaStory: (scope: 'RELAYS' | 'WEAPON' | 'FULL' = 'FULL') => {
         if (!megaDebugEnabledRef.current) return false;
@@ -967,7 +1011,7 @@ export default function FirstPersonTestScreen({
         delete (window as any).__megaDebugHarness;
       }
     };
-  }, [megaDebugEnabled, combatRangeActive, layout.id]);
+  }, [megaDebugEnabled, combatRangeActive, nachtTestActive, layout.id]);
 
   useEffect(() => {
     if (!stalkerEnabled || !layout.megastructure) {
@@ -1060,7 +1104,7 @@ export default function FirstPersonTestScreen({
   }, []);
 
   useEffect(() => {
-    if (layout.megastructure && layout.id !== 'mega-combat-test-range') {
+    if (layout.megastructure && layout.id !== 'mega-combat-test-range' && layout.id !== 'mega-nacht-test') {
       const line = GV_SECTOR_COMMS[megaDepth];
       if (line) pushGvComm(line, 7200);
     }
@@ -1176,11 +1220,12 @@ export default function FirstPersonTestScreen({
   const triggeredLoreRef = useRef<Set<string>>(new Set());
   const combatRangeActionsRef = useRef<{
     enter: (armed?: boolean) => void;
+    enterNacht: (armed?: boolean) => void;
     respawn: () => void;
     fire: () => void;
     interact: () => void;
     resetStory: (scope?: 'RELAYS' | 'WEAPON' | 'FULL') => void;
-  }>({ enter: () => {}, respawn: () => {}, fire: () => {}, interact: () => {}, resetStory: () => {} });
+  }>({ enter: () => {}, enterNacht: () => {}, respawn: () => {}, fire: () => {}, interact: () => {}, resetStory: () => {} });
   const megaEnemiesRef = useRef<FpsMegaEnemy[]>([]);
   const megaProjectilesRef = useRef<FpsMegaProjectile[]>([]);
   const megaWeaponRef = useRef<FpsMegaWeaponState>({
@@ -1192,10 +1237,38 @@ export default function FirstPersonTestScreen({
     overheated: false,
     overheatTimer: 0,
     overheatDuration: 4.0,
+    ads: 0,
+    equipAnim: 1,
   });
+  const adsHeldRef = useRef<boolean>(false);
+  const adsBlendRef = useRef<number>(0);
+  const [isAds, setIsAds] = useState<boolean>(false);
+  const wantResumeLockRef = useRef<boolean>(false);
+  const wasModalOpenRef = useRef<boolean>(false);
+
+  const resumePointerLock = useCallback(() => {
+    if (isTouchMode) return;
+    wantResumeLockRef.current = true;
+    const el = canvasRef.current;
+    if (!el?.requestPointerLock || document.pointerLockElement === el) {
+      if (document.pointerLockElement === el) wantResumeLockRef.current = false;
+      return;
+    }
+    try {
+      const res = el.requestPointerLock() as unknown as Promise<void> | undefined;
+      if (res && typeof res.then === 'function') {
+        res.then(() => {
+          wantResumeLockRef.current = false;
+        }).catch(() => {});
+      }
+    } catch {}
+  }, [isTouchMode]);
   const megaCombatRef = useRef({
     hp: 100,
     maxHp: 100,
+    hpRegenDelay: 0,
+    hpRegenerating: false,
+    equipBoot: 0,
     hurtFlash: 0,
     hitmarker: 0,
     hitmarkerKill: false,
@@ -1235,6 +1308,9 @@ export default function FirstPersonTestScreen({
     overheatTimer: 0,
     hurtFlash: 0,
     hitmarker: 0,
+    hpRegenerating: false,
+    hpRegenDelay: 0,
+    equipBoot: 0,
     hitmarkerKill: false,
     crosshairBloom: 0,
     hurtRelAngle: 0,
@@ -1245,21 +1321,60 @@ export default function FirstPersonTestScreen({
   });
   const megaHudSyncRef = useRef(0);
 
+  const nachtBarriersRef = useRef<Array<{
+    id: string; label: string; x: number; y: number;
+    outX: number; outY: number; inX: number; inY: number;
+    spawnX: number; spawnY: number; planks: number; maxPlanks: number;
+  }>>([]);
+  const nachtEnemyMetaRef = useRef<Record<string, {
+    barrierIdx: number; phase: 'APPROACH' | 'BREACH' | 'ENTER' | 'CHASE'; swingTimer: number;
+  }>>({});
+
+  const syncNachtBarrierTile = useCallback((b: { x: number; y: number; planks: number; maxPlanks: number }) => {
+    const geo = liveGeoRef.current;
+    if (!geo?.grid?.[b.y]) return;
+    if (b.planks > 0) {
+      geo.grid[b.y][b.x] = 1;
+      if (geo.wallH?.[b.y]) geo.wallH[b.y][b.x] = 0.24 + (b.planks / Math.max(1, b.maxPlanks)) * 0.68;
+    } else {
+      geo.grid[b.y][b.x] = 0;
+      if (geo.wallH?.[b.y]) geo.wallH[b.y][b.x] = 0;
+    }
+  }, []);
+
   const seedMegaEnemiesForLayout = useCallback((ly: DungeonLayout) => {
     if (!ly.megastructure) {
       megaEnemiesRef.current = [];
+      nachtBarriersRef.current = [];
+      nachtEnemyMetaRef.current = {};
       megaEnemyAiRef.current = {};
       return;
     }
     const depth = ly.megaDepth ?? 0;
     const list: FpsMegaEnemy[] = [];
     if (ly.id === 'mega-combat-test-range') {
+      nachtBarriersRef.current = [];
+      nachtEnemyMetaRef.current = {};
       list.push(
         { id: 'rng-spec-cover', kind: 'SPECIMEN', x: 9.5, y: 15.5, hp: 4, maxHp: 4, state: 'IDLE', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 0.1 },
         { id: 'rng-spec-void', kind: 'SPECIMEN', x: 27.5, y: 15.5, hp: 4, maxHp: 4, state: 'IDLE', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 1.2 },
         { id: 'rng-cons-void', kind: 'CONSTRUCT', x: 22.5, y: 13.5, hp: 5, maxHp: 5, state: 'IDLE', hurtFlash: 0, flinch: 0, telegraphCharge: 0, hoverOffset: 0.32, deathDropZ: 0, animPhase: 0.7 },
         { id: 'rng-cons-lane', kind: 'CONSTRUCT', x: 16.5, y: 7.5, hp: 5, maxHp: 5, state: 'IDLE', hurtFlash: 0, flinch: 0, telegraphCharge: 0, hoverOffset: 0.32, deathDropZ: 0, animPhase: 2.0 }
       );
+    } else if (ly.id === 'mega-nacht-test') {
+      const barriers = NACHT_BARRIER_DEFS.map((d) => ({ ...d, planks: d.maxPlanks }));
+      nachtBarriersRef.current = barriers;
+      for (const b of barriers) syncNachtBarrierTile(b);
+      const meta: Record<string, { barrierIdx: number; phase: 'APPROACH' | 'BREACH' | 'ENTER' | 'CHASE'; swingTimer: number }> = {};
+      barriers.forEach((b, bi) => {
+        const eid = `nacht-walker-${bi}`;
+        list.push({
+          id: eid, kind: 'SPECIMEN', x: b.spawnX, y: b.spawnY,
+          hp: 3, maxHp: 3, state: 'IDLE', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: bi * 0.65,
+        });
+        meta[eid] = { barrierIdx: bi, phase: 'APPROACH', swingTimer: 0.8 + bi * 0.2 };
+      });
+      nachtEnemyMetaRef.current = meta;
     } else if (depth === 2) {
       list.push(
         { id: 's02-spec-1', kind: 'SPECIMEN', x: 9.5, y: 12.5, hp: 4, maxHp: 4, state: 'IDLE', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 0 },
@@ -1309,6 +1424,8 @@ export default function FirstPersonTestScreen({
     megaWeaponRef.current.overheatTimer = 0;
     megaCombatRef.current.rechargeAcc = 0;
     megaCombatRef.current.rechargeDelay = 0;
+    megaCombatRef.current.hpRegenDelay = 0;
+    megaCombatRef.current.hpRegenerating = false;
     setMegaHudCombat({
       hp: 100,
       charge: 8,
@@ -1316,6 +1433,9 @@ export default function FirstPersonTestScreen({
       overheatTimer: 0,
       hurtFlash: 0,
       hitmarker: 0,
+      hpRegenerating: false,
+      hpRegenDelay: 0,
+      equipBoot: megaCombatRef.current.equipBoot,
       hitmarkerKill: false,
       crosshairBloom: 0,
       hurtRelAngle: 0,
@@ -1525,7 +1645,7 @@ export default function FirstPersonTestScreen({
     };
     triggeredLoreRef.current = new Set();
     seedMegaEnemiesForLayout(layout);
-    if (layout.megastructure && layout.id !== 'mega-combat-test-range' && stalkerEnabledRef.current) {
+    if (layout.megastructure && layout.id !== 'mega-combat-test-range' && layout.id !== 'mega-nacht-test' && stalkerEnabledRef.current) {
       const mw = initialGeo.grid[0].length;
       const mh = initialGeo.grid.length;
       const stX = ((sx + 13) % mw) + 0.5;
@@ -1569,7 +1689,9 @@ export default function FirstPersonTestScreen({
       const megaArrival =
         layout.id === 'mega-combat-test-range'
           ? 'DEV // COMBAT TEST RANGE — EQUIP ARC-LANCE AT LOCKER [13,24]'
-          : depth === 0
+          : layout.id === 'mega-nacht-test'
+            ? 'DEV // NACHT BUNKER — GRAB ARC-LANCE ON EAST WALL [25,19]'
+            : depth === 0
             ? 'SECTOR 00 // ELEV -01.0M — FOUNDATION SUMP'
             : depth === 1
               ? 'SECTOR 01 // ELEV -02.0M — LOAD-BEARING TRENCH'
@@ -1607,11 +1729,17 @@ export default function FirstPersonTestScreen({
     }
   }, [entities]);
 
-  // Exit pointer lock & clear stuck keys whenever modals or pause menu open
+  // Exit pointer lock & clear stuck keys/ADS on modal open; auto-resume pointer lock on close
   useEffect(() => {
-    if (offeringEntity || activeShrine || activeTerminal || mapExpanded || showDepthSelector || isPaused) {
+    const anyModal = Boolean(
+      offeringEntity || activeShrine || activeTerminal || mapExpanded || showDepthSelector || isPaused
+    );
+    if (anyModal) {
+      wasModalOpenRef.current = true;
       keysRef.current.clear();
       dragLookRef.current.active = false;
+      adsHeldRef.current = false;
+      setIsAds(false);
       joyVecRef.current.x = 0;
       joyVecRef.current.y = 0;
       joyVecRef.current.touchId = null;
@@ -1622,8 +1750,11 @@ export default function FirstPersonTestScreen({
           document.exitPointerLock?.();
         } catch {}
       }
+    } else if (wasModalOpenRef.current) {
+      wasModalOpenRef.current = false;
+      resumePointerLock();
     }
-  }, [offeringEntity, activeShrine, activeTerminal, mapExpanded, showDepthSelector, isPaused]);
+  }, [offeringEntity, activeShrine, activeTerminal, mapExpanded, showDepthSelector, isPaused, resumePointerLock]);
 
   // Pointer lock state listener
   useEffect(() => {
@@ -1657,20 +1788,21 @@ export default function FirstPersonTestScreen({
       simRef.current.exited = false;
       setFloorTransition(null);
       setShowDepthSelector(false);
+      setNachtTestActive(false);
       pendingSpawnRef.current = { kind: spawnKind };
       try {
         ChiptuneAudio.playBulkheadClunk?.();
         ChiptuneAudio.playStructuralShift?.(0, 0.5);
       } catch {}
       setCombatRangeActive(false);
-      if (clamped === megaDepth && !combatRangeActive) {
+      if (clamped === megaDepth && !combatRangeActive && !nachtTestActive) {
         setSectorResetTick((v) => v + 1);
       } else {
         setMegaDepth(clamped);
       }
       showWhisper(`DEBUG [N] // JUMPED TO SECTOR 0${clamped} (${spawnKind})`, 2200, 'CRITICAL');
     },
-    [megaDepth, combatRangeActive, showWhisper]
+    [megaDepth, combatRangeActive, nachtTestActive, showWhisper]
   );
 
   const enterCombatTestRange = useCallback(
@@ -1683,14 +1815,24 @@ export default function FirstPersonTestScreen({
       pendingSpawnRef.current = { kind: 'START' };
       rangeArmedRef.current = false;
       setRangeArmed(false);
+      adsHeldRef.current = false;
+      adsBlendRef.current = 0;
+      setIsAds(false);
       megaWeaponRef.current.equipped = false;
+      megaWeaponRef.current.equipAnim = 0;
+      megaWeaponRef.current.ads = 0;
       megaWeaponRef.current.charge = 8;
       megaWeaponRef.current.overheated = false;
       megaWeaponRef.current.overheatTimer = 0;
+      megaCombatRef.current.hp = 100;
+      megaCombatRef.current.hpRegenDelay = 0;
+      megaCombatRef.current.hpRegenerating = false;
+      megaCombatRef.current.equipBoot = 0;
       megaCombatRef.current.weaponGraceTimer = 0;
       try {
         ChiptuneAudio.playBulkheadClunk?.();
       } catch {}
+      setNachtTestActive(false);
       if (combatRangeActive) {
         setSectorResetTick((v) => v + 1);
       } else {
@@ -1699,6 +1841,39 @@ export default function FirstPersonTestScreen({
       showWhisper('DEV // COMBAT TEST RANGE — PICK UP ARC-LANCE AT LOCKER', 2800, 'CRITICAL');
     },
     [combatRangeActive, showWhisper]
+  );
+
+  const enterNachtTest = useCallback(
+    (_armed = false) => {
+      for (const tid of transitionTimersRef.current) window.clearTimeout(tid);
+      transitionTimersRef.current = [];
+      simRef.current.exited = false;
+      setFloorTransition(null);
+      setShowDepthSelector(false);
+      setCombatRangeActive(false);
+      pendingSpawnRef.current = { kind: 'START' };
+      rangeArmedRef.current = false;
+      setRangeArmed(false);
+      adsHeldRef.current = false;
+      adsBlendRef.current = 0;
+      setIsAds(false);
+      megaWeaponRef.current.equipped = false;
+      megaWeaponRef.current.equipAnim = 0;
+      megaWeaponRef.current.ads = 0;
+      megaWeaponRef.current.charge = 8;
+      megaWeaponRef.current.overheated = false;
+      megaWeaponRef.current.overheatTimer = 0;
+      megaCombatRef.current.hp = 100;
+      megaCombatRef.current.hpRegenDelay = 0;
+      megaCombatRef.current.hpRegenerating = false;
+      megaCombatRef.current.equipBoot = 0;
+      megaCombatRef.current.weaponGraceTimer = 0;
+      try { ChiptuneAudio.playBulkheadClunk?.(); } catch {}
+      if (nachtTestActive) setSectorResetTick((v) => v + 1);
+      else setNachtTestActive(true);
+      showWhisper('DEV // NACHT BUNKER — GRAB ARC-LANCE ON EAST WALL', 2800, 'CRITICAL');
+    },
+    [nachtTestActive, showWhisper]
   );
 
   const resetMegaStoryAction = useCallback(
@@ -1956,6 +2131,24 @@ export default function FirstPersonTestScreen({
       } catch {}
     } else if (tgt.kind === 'SHRINE') {
       activateShrine(tgt.shrine);
+    } else if (tgt.kind === 'BARRIER') {
+      const b = nachtBarriersRef.current[tgt.barrierIdx];
+      if (b && b.planks < b.maxPlanks) {
+        b.planks = Math.min(b.maxPlanks, b.planks + 1);
+        syncNachtBarrierTile(b);
+        for (const en of megaEnemiesRef.current) {
+          if (en.state === 'DEAD') continue;
+          if (Math.hypot(en.x - (b.x + 0.5), en.y - (b.y + 0.5)) < 0.72) {
+            en.x = b.outX;
+            en.y = b.outY;
+            const m = nachtEnemyMetaRef.current[en.id];
+            if (m) { m.phase = 'BREACH'; m.swingTimer = 1.25; }
+          }
+        }
+        simRef.current.lastPromptKey = '';
+        try { ChiptuneAudio.playBulkheadClunk?.(); } catch {}
+      }
+      return;
     } else if (tgt.kind === 'TERMINAL') {
       const term = tgt.terminal;
       const curStory = megaStoryRef.current;
@@ -1978,42 +2171,70 @@ export default function FirstPersonTestScreen({
           ChiptuneAudio.playTerminalBeep?.('open');
         } catch {}
         showWhisper('RANGE TARGETS RESPAWNED // SUIT 100%', 2000, 'CRITICAL');
+      } else if (term.id === 'term-nacht-respawn') {
+        seedMegaEnemiesForLayout(layoutRef.current);
+        megaCombatRef.current.weaponGraceTimer = 2.5;
+        try { ChiptuneAudio.playBulkheadClunk?.(); } catch {}
+        showWhisper('BARRIERS RESTORED // MELEE BREACHERS RESPAWNED', 2200, 'CRITICAL');
         return;
-      } else if (term.id === 'term-range-lance') {
-        const nextArmed = !rangeArmedRef.current;
-        rangeArmedRef.current = nextArmed;
-        setRangeArmed(nextArmed);
-        megaWeaponRef.current.equipped = nextArmed;
-        megaWeaponRef.current.charge = 8;
-        megaWeaponRef.current.overheated = false;
-        megaWeaponRef.current.overheatTimer = 0;
-        if (nextArmed) {
-          megaCombatRef.current.weaponGraceTimer = 4.5;
-          try {
-            ChiptuneAudio.playWeaponEquip?.();
-          } catch {}
-          showWhisper('TEST ARC-LANCE EQUIPPED // 4.5s GRACE WINDOW', 2800, 'CRITICAL');
-        } else {
+      } else if (term.id === 'term-range-lance' || term.id === 'term-nacht-lance') {
+        if (rangeArmedRef.current) {
+          rangeArmedRef.current = false;
+          setRangeArmed(false);
+          megaWeaponRef.current.equipped = false;
+          megaWeaponRef.current.equipAnim = 0;
+          megaCombatRef.current.equipBoot = 0;
           megaCombatRef.current.weaponGraceTimer = 0;
           megaProjectilesRef.current = [];
+          adsHeldRef.current = false;
+          setIsAds(false);
           try {
             ChiptuneAudio.playBulkheadClunk?.();
           } catch {}
           showWhisper('TEST ARC-LANCE STOWED // WORK-LAMP ACTIVE', 2400, 'CRITICAL');
+          return;
         }
-        return;
-      } else if (term.kind === 'WEAPON_CACHE' && !curStory.hasMegaWeapon) {
-        patch.hasMegaWeapon = true;
+        rangeArmedRef.current = true;
+        setRangeArmed(true);
         megaWeaponRef.current.equipped = true;
+        megaWeaponRef.current.equipAnim = 0.001;
         megaWeaponRef.current.charge = 8;
         megaWeaponRef.current.overheated = false;
         megaWeaponRef.current.overheatTimer = 0;
+        megaCombatRef.current.hp = 100;
+        megaCombatRef.current.hpRegenDelay = 0;
+        megaCombatRef.current.hpRegenerating = false;
+        megaCombatRef.current.equipBoot = 1.25;
         megaCombatRef.current.weaponGraceTimer = 4.5;
         try {
           ChiptuneAudio.playWeaponEquip?.();
         } catch {}
-        pushGvComm('GV // "Good. An arc-lance. Clear any legacy maintenance interference in your path."', 6800);
-        showWhisper('ARC-LANCE MK-IV EQUIPPED // LMB OR [F] TO FIRE', 3600, 'CRITICAL');
+        showWhisper('TEST ARC-LANCE EQUIPPED // 4.5s GRACE WINDOW', 2800, 'CRITICAL');
+        return;
+      } else if (term.kind === 'WEAPON_CACHE') {
+        if (!curStory.hasMegaWeapon) {
+          patch.hasMegaWeapon = true;
+          megaWeaponRef.current.equipped = true;
+          megaWeaponRef.current.equipAnim = 0.001;
+          megaWeaponRef.current.charge = 8;
+          megaWeaponRef.current.overheated = false;
+          megaWeaponRef.current.overheatTimer = 0;
+          megaCombatRef.current.hp = 100;
+          megaCombatRef.current.hpRegenDelay = 0;
+          megaCombatRef.current.hpRegenerating = false;
+          megaCombatRef.current.equipBoot = 1.35;
+          megaCombatRef.current.weaponGraceTimer = 4.5;
+          try {
+            ChiptuneAudio.playWeaponEquip?.();
+          } catch {}
+          pushGvComm('GV // "Good. An arc-lance. Clear any legacy maintenance interference in your path."', 6800);
+          showWhisper('ARC-LANCE MK-IV EQUIPPED // LMB OR [F] TO FIRE', 3600, 'CRITICAL');
+        } else {
+          try {
+            ChiptuneAudio.playBulkheadClunk?.();
+          } catch {}
+        }
+        return;
       } else if (term.unlockLayerId && liveGeoRef.current.layerId !== term.unlockLayerId) {
         const nextGeo = buildLiveGeoForLayer(layoutRef.current, term.unlockLayerId);
         if (nextGeo) {
@@ -2040,10 +2261,11 @@ export default function FirstPersonTestScreen({
 
   const fireMegaWeapon = useCallback(() => {
     if (!layoutRef.current.megastructure) return;
-    const isRange = layoutRef.current.id === 'mega-combat-test-range';
+    const isRange = layoutRef.current.id === 'mega-combat-test-range' || layoutRef.current.id === 'mega-nacht-test';
     if (!(isRange ? rangeArmedRef.current : megaStoryRef.current.hasMegaWeapon)) return;
     const c = megaCombatRef.current;
     const w = megaWeaponRef.current;
+    if ((w.equipAnim ?? 1) < 0.82) return;
     if (c.fireCooldown > 0) return;
     if (w.overheated || w.charge < 1) {
       c.fireCooldown = 0.22;
@@ -2083,7 +2305,7 @@ export default function FirstPersonTestScreen({
     const cam = camRef.current;
     // Lock shot elevation to player's exact crosshair pitch BEFORE applying heavy plasma recoil climb
     const aimPitch = cam.pitch;
-    const kickPitch = 0.036;
+    const kickPitch = adsBlendRef.current > 0.45 ? 0.025 : 0.036;
     cam.pitch = Math.min(0.42, cam.pitch + kickPitch);
     c.recoilPitch = Math.min(0.088, c.recoilPitch + kickPitch);
 
@@ -2149,12 +2371,13 @@ export default function FirstPersonTestScreen({
   useEffect(() => {
     combatRangeActionsRef.current = {
       enter: enterCombatTestRange,
+      enterNacht: enterNachtTest,
       respawn: () => seedMegaEnemiesForLayout(layoutRef.current),
       fire: fireMegaWeapon,
       interact: interactWithCurrentTarget,
       resetStory: resetMegaStoryAction,
     };
-  }, [enterCombatTestRange, seedMegaEnemiesForLayout, fireMegaWeapon, interactWithCurrentTarget, resetMegaStoryAction]);
+  }, [enterCombatTestRange, enterNachtTest, seedMegaEnemiesForLayout, fireMegaWeapon, interactWithCurrentTarget, resetMegaStoryAction]);
 
   const reseedEntities = useCallback(() => {
     setEntities(buildEntitiesForLayout(layout, layout.act || act));
@@ -2217,6 +2440,7 @@ export default function FirstPersonTestScreen({
           e.preventDefault();
           e.stopPropagation();
           setShowDepthSelector(false);
+          resumePointerLock();
           return;
         }
         if (activeTerminal) {
@@ -2226,30 +2450,47 @@ export default function FirstPersonTestScreen({
           try {
             ChiptuneAudio.playTerminalBeep?.('close');
           } catch {}
+          resumePointerLock();
           return;
         }
         if (offeringEntity) {
           e.preventDefault();
           e.stopPropagation();
           setOfferingEntity(null);
+          resumePointerLock();
           return;
         }
         if (activeShrine) {
           e.preventDefault();
           e.stopPropagation();
           setActiveShrine(null);
+          resumePointerLock();
           return;
         }
         if (mapExpanded) {
           e.preventDefault();
           e.stopPropagation();
           setMapExpanded(false);
+          resumePointerLock();
           return;
         }
         return;
       }
 
       if (isPaused) return;
+
+      // If a modal was just closed via Escape (which Chrome suppresses pointer-lock on), re-lock on first movement/action key
+      if (
+        wantResumeLockRef.current &&
+        !activeTerminal &&
+        !offeringEntity &&
+        !activeShrine &&
+        !mapExpanded &&
+        !showDepthSelector &&
+        k !== 'tab'
+      ) {
+        resumePointerLock();
+      }
 
       if (activeTerminal) {
         if (e.key === 'ArrowLeft' || k === 'a') {
@@ -2338,7 +2579,7 @@ export default function FirstPersonTestScreen({
         k === 'f' &&
         !e.repeat &&
         layout.megastructure &&
-        (layout.id === 'mega-combat-test-range' ? rangeArmedRef.current : megaStoryRef.current.hasMegaWeapon) &&
+        ((layout.id === 'mega-combat-test-range' || layout.id === 'mega-nacht-test') ? rangeArmedRef.current : megaStoryRef.current.hasMegaWeapon) &&
         !modalPausedRef.current
       ) {
         e.preventDefault();
@@ -2403,23 +2644,40 @@ export default function FirstPersonTestScreen({
     };
   }, [offeringEntity, activeShrine, activeTerminal, mapExpanded, showDepthSelector, isPaused, mode, layout.megastructure, interactWithCurrentTarget, reseedEntities, showWhisper]);
 
-  // Pointer Lock mouse look & global pointerup drag reset
+  // Pointer Lock mouse look (scaled down during ADS zoom) & global pointerup/blur reset
   useEffect(() => {
     const onMouseMove = (e: MouseEvent) => {
       if (modalPausedRef.current) return;
       if (document.pointerLockElement === canvasRef.current) {
         const cam = camRef.current;
-        cam.angle += e.movementX * 0.0028;
-        cam.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, cam.pitch - e.movementY * 0.0018));
+        const adsSens = 1 - adsBlendRef.current * 0.45;
+        cam.angle += e.movementX * 0.0028 * adsSens;
+        cam.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, cam.pitch - e.movementY * 0.0018 * adsSens));
       }
     };
-    const onWindowPointerUp = () => {
+    const onWindowPointerUp = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') return;
+      if ((e.buttons & 1) === 0) dragLookRef.current.active = false;
+      if (e.button === 2 || (e.buttons & 2) === 0) {
+        if (adsHeldRef.current) {
+          adsHeldRef.current = false;
+          setIsAds(false);
+        }
+      }
+    };
+    const onWindowBlur = () => {
       dragLookRef.current.active = false;
+      if (adsHeldRef.current) {
+        adsHeldRef.current = false;
+        setIsAds(false);
+      }
     };
     window.addEventListener('mousemove', onMouseMove);
     window.addEventListener('pointerup', onWindowPointerUp);
     window.addEventListener('pointercancel', onWindowPointerUp);
+    window.addEventListener('blur', onWindowBlur);
     return () => {
+      window.removeEventListener('blur', onWindowBlur);
       window.removeEventListener('mousemove', onMouseMove);
       window.removeEventListener('pointerup', onWindowPointerUp);
       window.removeEventListener('pointercancel', onWindowPointerUp);
@@ -2804,6 +3062,12 @@ export default function FirstPersonTestScreen({
         const dy = cy - (sh.y + 0.5);
         const minSep = PLAYER_RADIUS + 0.24;
         if (dx * dx + dy * dy < minSep * minSep) return true;
+      }
+
+      if (layout.id === 'mega-nacht-test') {
+        for (const b of nachtBarriersRef.current) {
+          if (circleIntersectsBox(cx, cy, PLAYER_RADIUS, b.x, b.y, b.x + 1, b.y + 1)) return true;
+        }
       }
 
       for (const ent of entitiesRef.current) {
@@ -3633,9 +3897,54 @@ export default function FirstPersonTestScreen({
         if (layout.megastructure) {
           const c = megaCombatRef.current;
           const w = megaWeaponRef.current;
-          const isRange = layout.id === 'mega-combat-test-range';
+          const isNacht = layout.id === 'mega-nacht-test';
+          const isRange = layout.id === 'mega-combat-test-range' || isNacht;
           const hasWeaponNow = isRange ? rangeArmedRef.current : megaStoryRef.current.hasMegaWeapon;
           w.equipped = hasWeaponNow;
+          if (hasWeaponNow) {
+            if ((w.equipAnim ?? 1) < 1) {
+              w.equipAnim = Math.min(1, (w.equipAnim ?? 0) + dt * 1.15);
+            }
+          } else {
+            w.equipAnim = 0;
+          }
+          c.equipBoot = Math.max(0, c.equipBoot - dt);
+          if (c.hp > 0 && c.hp < c.maxHp) {
+            if (c.hpRegenDelay > 0) {
+              c.hpRegenDelay = Math.max(0, c.hpRegenDelay - dt);
+              c.hpRegenerating = false;
+            } else {
+              if (!c.hpRegenerating) {
+                c.hpRegenerating = true;
+                try {
+                  ChiptuneAudio.playShieldRechargeStart?.();
+                } catch {}
+              }
+              c.hp = Math.min(c.maxHp, c.hp + dt * 18.5);
+              if (c.hp >= c.maxHp) {
+                c.hp = c.maxHp;
+                c.hpRegenerating = false;
+                try {
+                  ChiptuneAudio.playShieldFull?.();
+                } catch {}
+              }
+            }
+          } else {
+            c.hpRegenDelay = 0;
+            c.hpRegenerating = false;
+          }
+          const canAdsNow = hasWeaponNow && (w.equipAnim ?? 1) > 0.85 && !w.overheated && !modalPausedRef.current;
+          const targetAds = canAdsNow && adsHeldRef.current ? 1 : 0;
+          if (!canAdsNow && adsHeldRef.current) {
+            adsHeldRef.current = false;
+            setIsAds(false);
+          }
+          const adsRate = targetAds > adsBlendRef.current ? 13.5 : 15.5;
+          adsBlendRef.current += (targetAds - adsBlendRef.current) * Math.min(1, dt * adsRate);
+          if (Math.abs(adsBlendRef.current - targetAds) < 0.002) adsBlendRef.current = targetAds;
+          w.ads = adsBlendRef.current;
+          const sAds = adsBlendRef.current * adsBlendRef.current * (3 - 2 * adsBlendRef.current);
+          cam.fovScale = 0.74 + (0.48 - 0.74) * sAds;
           w.fireFlash = Math.max(0, w.fireFlash - dt * 5.2);
           w.recoil = Math.max(0, w.recoil - dt * 2.75);
           if (c.recoilPitch > 0.0002) {
@@ -3926,7 +4235,10 @@ export default function FirstPersonTestScreen({
             const gy = Math.floor(pr.y);
             if (gx < 0 || gy < 0 || gx >= mw || gy >= mh) continue;
             const tile = curGrid[gy]?.[gx] ?? 1;
-            if (tile !== 0 && tile !== 3) {
+            const curWallH = liveGeoRef.current.wallH;
+            const tileLowH = tile === 1 && curWallH ? (curWallH[gy]?.[gx] ?? 0) : 0;
+            const clearsLowBarrier = tileLowH > 0 && tileLowH < 1.15 && (pr.z ?? 0.5) > tileLowH - 0.22;
+            if (tile !== 0 && tile !== 3 && !clearsLowBarrier) {
               spawnSpark(prevX, prevY, prevZ);
               continue;
             }
@@ -4069,13 +4381,19 @@ export default function FirstPersonTestScreen({
                 Math.hypot(cam.x - pr.x, cam.y - pr.y) < 0.56 &&
                 (pr.z === undefined || Math.abs(pr.z - (cam.eyeZ ?? 0.5)) < 1.25)
               ) {
+                const prevHp = c.hp;
                 const dmg = pr.damage ?? 14;
                 c.hp = Math.max(0, c.hp - dmg);
+                c.hpRegenDelay = 4.2;
+                c.hpRegenerating = false;
                 c.hurtFlash = 0.95;
                 c.hurtDirAngle = Math.atan2(pr.y - cam.y, pr.x - cam.x);
                 c.hurtDirTimer = 1.0;
                 spawnSpark(pr.x, pr.y, pr.z ?? cam.eyeZ);
-                try { ChiptuneAudio.playPlayerHurt?.(); } catch {}
+                try {
+                  ChiptuneAudio.playPlayerHurt?.();
+                  if (c.hp > 0 && c.hp <= 30 && prevHp > 30) ChiptuneAudio.playShieldLow?.();
+                } catch {}
                 hit = true;
               }
             }
@@ -4145,6 +4463,81 @@ export default function FirstPersonTestScreen({
               ai.strafeSwapTimer = 1.6 + Math.random() * 1.2;
             }
 
+            const timer = (c.enemyTimers[en.id] ?? 0) - dt;
+            if (isNacht) {
+              if (en.state === 'IDLE') en.state = 'ALERT';
+              const meta = nachtEnemyMetaRef.current[en.id];
+              const barrier = meta ? nachtBarriersRef.current[meta.barrierIdx] : null;
+              const stepSlide = (tx: number, ty: number, speed: number, door?: { x: number; y: number }) => {
+                const vx = tx - en.x;
+                const vy = ty - en.y;
+                const d = Math.hypot(vx, vy);
+                if (d < 0.02) return;
+                const mx = (vx / d) * speed;
+                const my = (vy / d) * speed;
+                const ok = (px: number, py: number) => {
+                  const gx = Math.floor(px);
+                  const gy = Math.floor(py);
+                  if (gx <= 0 || gy <= 0 || gx >= mw - 1 || gy >= mh - 1) return false;
+                  if (door && gx === door.x && gy === door.y) return true;
+                  return curGrid[gy]?.[gx] === 0;
+                };
+                if (ok(en.x + mx, en.y + my)) { en.x += mx; en.y += my; }
+                else if (ok(en.x + mx, en.y)) { en.x += mx; }
+                else if (ok(en.x, en.y + my)) { en.y += my; }
+              };
+
+              if (meta && barrier && meta.phase !== 'CHASE') {
+                if (meta.phase === 'APPROACH') {
+                  if (Math.hypot(barrier.outX - en.x, barrier.outY - en.y) > 0.34) {
+                    stepSlide(barrier.outX, barrier.outY, 1.48 * dt);
+                  } else {
+                    meta.phase = 'BREACH';
+                    meta.swingTimer = Math.min(meta.swingTimer, 0.75);
+                  }
+                } else if (meta.phase === 'BREACH') {
+                  if (barrier.planks > 0) {
+                    meta.swingTimer -= dt;
+                    if (meta.swingTimer <= 0) {
+                      meta.swingTimer = 1.45;
+                      barrier.planks = Math.max(0, barrier.planks - 1);
+                      syncNachtBarrierTile(barrier);
+                      en.animPhase += 1.4;
+                      simRef.current.lastPromptKey = '';
+                      try { ChiptuneAudio.playBulkheadClunk?.(); } catch {}
+                    }
+                  } else {
+                    meta.phase = 'ENTER';
+                  }
+                } else if (meta.phase === 'ENTER') {
+                  if (barrier.planks > 0) {
+                    meta.phase = 'BREACH';
+                  } else if (Math.hypot(barrier.inX - en.x, barrier.inY - en.y) > 0.32) {
+                    stepSlide(barrier.inX, barrier.inY, 1.65 * dt, { x: barrier.x, y: barrier.y });
+                  } else {
+                    meta.phase = 'CHASE';
+                  }
+                }
+              } else if (dist > 1.24) {
+                stepSlide(cam.x, cam.y, 1.92 * dt);
+              } else if (timer <= 0) {
+                c.enemyTimers[en.id] = 1.25;
+                const prevHp = c.hp;
+                c.hp = Math.max(0, c.hp - 18);
+                c.hpRegenDelay = 4.2;
+                c.hpRegenerating = false;
+                c.hurtFlash = 1.0;
+                c.hurtDirAngle = Math.atan2(en.y - cam.y, en.x - cam.x);
+                c.hurtDirTimer = 1.0;
+                try {
+                  ChiptuneAudio.playPlayerHurt?.();
+                  if (c.hp > 0 && c.hp <= 30 && prevHp > 30) ChiptuneAudio.playShieldLow?.();
+                } catch {}
+              }
+              if (timer > 0) c.enemyTimers[en.id] = timer;
+              continue;
+            }
+
             if (canSee) {
               ai.aggroed = true;
               ai.lastSeenX = cam.x;
@@ -4174,11 +4567,17 @@ export default function FirstPersonTestScreen({
                     }
                     const postDist = Math.hypot(cam.x - en.x, cam.y - en.y);
                     if (postDist <= 2.15 && hasLineOfSight(en.x, en.y, cam.x, cam.y, curGrid)) {
+                      const prevHp = c.hp;
                       c.hp = Math.max(0, c.hp - 20);
+                      c.hpRegenDelay = 4.2;
+                      c.hpRegenerating = false;
                       c.hurtFlash = 1.0;
                       c.hurtDirAngle = Math.atan2(en.y - cam.y, en.x - cam.x);
                       c.hurtDirTimer = 1.0;
-                      try { ChiptuneAudio.playPlayerHurt?.(); } catch {}
+                      try {
+                        ChiptuneAudio.playPlayerHurt?.();
+                        if (c.hp > 0 && c.hp <= 30 && prevHp > 30) ChiptuneAudio.playShieldLow?.();
+                      } catch {}
                     } else {
                       try { ChiptuneAudio.playEnemyFire?.('SPECIMEN'); } catch {}
                     }
@@ -4349,9 +4748,11 @@ export default function FirstPersonTestScreen({
             c.enemyTimers[en.id] = ai.attackCd;
           }
 
-          // Emergency sector reboot at 0% Suit Integrity
+          // Emergency sector reboot at 0% Vitality
           if (c.hp <= 0) {
             c.hp = 100;
+            c.hpRegenDelay = 0;
+            c.hpRegenerating = false;
             c.hurtFlash = 1.0;
             const rstGroundH = activeGeo.floorH ? (activeGeo.floorH[layout.start.y]?.[layout.start.x] ?? 0) : 0;
             cam.x = layout.start.x + 0.5;
@@ -4395,6 +4796,9 @@ export default function FirstPersonTestScreen({
               overheatTimer: Math.max(0, w.overheatTimer ?? 0),
               hurtFlash: c.hurtFlash,
               hitmarker: c.hitmarker,
+              hpRegenerating: c.hpRegenerating,
+              hpRegenDelay: c.hpRegenDelay,
+              equipBoot: c.equipBoot,
               hitmarkerKill: c.hitmarkerKill,
               crosshairBloom: c.crosshairBloom,
               hurtRelAngle,
@@ -4852,23 +5256,27 @@ export default function FirstPersonTestScreen({
                   subtitle:
                     term.id === 'term-range-lance'
                       ? 'WEAPON LOCKER // TEST ISSUE'
-                      : term.id === 'term-range-respawn'
-                        ? 'RANGE CONSOLE // TARGET CONTROLLER'
-                        : term.kind === 'GV_UPLOAD'
-                          ? megaStoryRef.current.gvUploaded
-                            ? 'VISOR UPLINK // GV ONLINE'
-                            : 'CRITICAL UPLINK // INSTALL GV'
-                          : term.kind === 'RELAY_LOCK' && term.relayId
-                            ? megaStoryRef.current.relaysUnlocked[term.relayId]
-                              ? 'MANUAL RELAY // OVERRIDDEN'
-                              : 'MANUAL RELAY // CALIBRATION REQUIRED'
-                            : 'WALL CONSOLE // CRT',
+                      : term.id === 'term-nacht-lance'
+                        ? 'WALL MOUNT // ARC-LANCE'
+                        : term.id === 'term-range-respawn'
+                          ? 'RANGE CONSOLE // TARGET CONTROLLER'
+                          : term.id === 'term-nacht-respawn'
+                            ? 'BUNKER CONSOLE // WAVE RESET'
+                            : term.kind === 'GV_UPLOAD'
+                              ? megaStoryRef.current.gvUploaded
+                                ? 'VISOR UPLINK // GV ONLINE'
+                                : 'CRITICAL UPLINK // INSTALL GV'
+                              : term.kind === 'RELAY_LOCK' && term.relayId
+                                ? megaStoryRef.current.relaysUnlocked[term.relayId]
+                                  ? 'MANUAL RELAY // OVERRIDDEN'
+                                  : 'MANUAL RELAY // CALIBRATION REQUIRED'
+                                : 'WALL CONSOLE // CRT',
                   verb:
-                    term.id === 'term-range-lance'
+                    term.id === 'term-range-lance' || term.id === 'term-nacht-lance'
                       ? rangeArmedRef.current
                         ? 'STOW ARC-LANCE'
                         : 'EQUIP ARC-LANCE'
-                      : term.id === 'term-range-respawn'
+                      : term.id === 'term-range-respawn' || term.id === 'term-nacht-respawn'
                         ? 'RESET TARGETS'
                         : term.kind === 'GV_UPLOAD'
                           ? megaStoryRef.current.gvUploaded
@@ -5059,6 +5467,29 @@ export default function FirstPersonTestScreen({
           }
         }
 
+        if (layout.id === 'mega-nacht-test') {
+          nachtBarriersRef.current.forEach((b, bi) => {
+            if (b.planks >= b.maxPlanks) return;
+            const bDx = b.x + 0.5 - cam.x;
+            const bDy = b.y + 0.5 - cam.y;
+            const bDist = Math.hypot(bDx, bDy);
+            if (bDist < 2.05) {
+              const dot = (bDx * dirX + bDy * dirY) / Math.max(0.01, bDist);
+              if (dot > 0.28 && bDist < bestScore) {
+                bestScore = bDist;
+                bestTarget = {
+                  kind: 'BARRIER',
+                  id: `${b.id}-${b.planks}`,
+                  title: `${b.label} [${b.planks}/${b.maxPlanks}]`,
+                  subtitle: b.planks === 0 ? 'BREACHED PERIMETER' : 'DAMAGED BARRICADE',
+                  verb: 'REINFORCE BARRIER',
+                  barrierIdx: bi,
+                };
+              }
+            }
+          });
+        }
+
         const promptKey = bestTarget ? `${bestTarget.kind}:${bestTarget.id}:${bestTarget.verb}` : '';
         if (promptKey !== sim.lastPromptKey) {
           sim.lastPromptKey = promptKey;
@@ -5126,7 +5557,7 @@ export default function FirstPersonTestScreen({
               ? {
                   ...megaWeaponRef.current,
                   equipped:
-                    layout.id === 'mega-combat-test-range'
+                    layout.id === 'mega-combat-test-range' || layout.id === 'mega-nacht-test'
                       ? rangeArmedRef.current
                       : megaStoryRef.current.hasMegaWeapon,
                 }
@@ -5191,7 +5622,9 @@ export default function FirstPersonTestScreen({
           elevReadoutRef.current.textContent =
             layout.id === 'mega-combat-test-range'
               ? `ELEV ${relElev}M // SANDBOX RANGE-01`
-              : `ELEV ${relElev}M // LAYER ${activeGeo.layerId}`;
+              : layout.id === 'mega-nacht-test'
+                ? `ELEV ${relElev}M // SANDBOX NACHT-01`
+                : `ELEV ${relElev}M // LAYER ${activeGeo.layerId}`;
         }
       }
 
@@ -5275,13 +5708,28 @@ export default function FirstPersonTestScreen({
       wasLocked,
     };
 
-    // Left-click is strictly weapon fire when locked (interaction is [E] only)
-    if (
-      e.button === 0 &&
-      wasLocked &&
+    const hasMegaLance =
       layout.megastructure &&
-      (layout.id === 'mega-combat-test-range' ? rangeArmedRef.current : megaStoryRef.current.hasMegaWeapon)
-    ) {
+      ((layout.id === 'mega-combat-test-range' || layout.id === 'mega-nacht-test') ? rangeArmedRef.current : megaStoryRef.current.hasMegaWeapon);
+
+    // Right-click engages Arc-Lance down-the-barrel ADS zoom
+    if (e.button === 2) {
+      e.preventDefault();
+      if (hasMegaLance && !megaWeaponRef.current.overheated) {
+        adsHeldRef.current = true;
+        setIsAds(true);
+      }
+      if (!wasLocked && canvasRef.current?.requestPointerLock) {
+        try {
+          const res = canvasRef.current.requestPointerLock() as unknown as Promise<void> | undefined;
+          if (res && typeof res.catch === 'function') res.catch(() => {});
+        } catch {}
+      }
+      return;
+    }
+
+    // Left-click is strictly weapon fire when locked (interaction is [E] only)
+    if (e.button === 0 && wasLocked && hasMegaLance) {
       fireMegaWeapon();
       return;
     }
@@ -5307,13 +5755,18 @@ export default function FirstPersonTestScreen({
     dragLookRef.current.lastY = e.clientY;
     dragLookRef.current.totalDist += Math.hypot(dx, dy);
 
-    camRef.current.angle += dx * 0.0044;
-    camRef.current.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, camRef.current.pitch - dy * 0.0018));
+    const adsSens = 1 - adsBlendRef.current * 0.45;
+    camRef.current.angle += dx * 0.0044 * adsSens;
+    camRef.current.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, camRef.current.pitch - dy * 0.0018 * adsSens));
   };
 
   const handleViewportPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerType === 'touch') return;
-    dragLookRef.current.active = false;
+    if ((e.buttons & 1) === 0) dragLookRef.current.active = false;
+    if (e.button === 2) {
+      adsHeldRef.current = false;
+      setIsAds(false);
+    }
   };
 
   // Touch handlers: Right-side camera drag look + Left analog thumbstick
@@ -5415,7 +5868,9 @@ export default function FirstPersonTestScreen({
         ? interactTarget.shrine.kind === 'WAYFINDER_BRAZIER'
           ? '#38bdf8'
           : '#fbbf24'
-        : interactTarget?.kind === 'TERMINAL'
+        : interactTarget?.kind === 'BARRIER'
+          ? '#fbbf24'
+          : interactTarget?.kind === 'TERMINAL'
           ? interactTarget.terminal.kind === 'GV_UPLOAD'
             ? '#34d399'
             : interactTarget.terminal.kind === 'RELAY_LOCK' && interactTarget.terminal.relayId
@@ -5432,16 +5887,15 @@ export default function FirstPersonTestScreen({
             : theme.trimHex;
 
   const isMega = Boolean(layout.megastructure);
-  const isMegaArmed = isMega && (combatRangeActive ? rangeArmed : megaStory.hasMegaWeapon);
+  const isMegaArmed = isMega && ((combatRangeActive || nachtTestActive) ? rangeArmed : megaStory.hasMegaWeapon);
+  const isMegaRegen = Boolean(megaHudCombat.hpRegenerating);
+  const isMegaCritical = megaHudCombat.hp <= 32;
   const megaPanelAccent =
-    megaHudCombat.overheated || megaHudCombat.hp <= 30
+    megaHudCombat.overheated || isMegaCritical
       ? '#ef4444'
-      : isMegaArmed
+      : isMegaRegen || isMegaArmed
         ? '#38bdf8'
         : '#64748b';
-  const megaIntegrityFilled = Math.max(0, Math.min(10, Math.ceil((megaHudCombat.hp / 100) * 10)));
-  const megaIntegrityColor =
-    megaHudCombat.hp <= 30 ? '#ef4444' : megaHudCombat.hp <= 55 ? '#f59e0b' : '#cbd5e1';
 
   return (
     <div
@@ -5451,6 +5905,7 @@ export default function FirstPersonTestScreen({
           : 'relative w-full h-full select-none overflow-hidden text-[#e7decb]'
       }
       style={{ backgroundColor: theme.voidColor }}
+      onContextMenu={(e) => e.preventDefault()}
       onPointerDown={handleViewportPointerDown}
       onPointerMove={handleViewportPointerMove}
       onPointerUp={handleViewportPointerUp}
@@ -5475,23 +5930,54 @@ export default function FirstPersonTestScreen({
         className="absolute bottom-3 left-3 z-[60] pointer-events-none m-0 px-2 py-1 bg-black/75 border border-[#4ade80]/60 text-[10px] leading-[1.25] font-mono text-[#86efac] empty:hidden"
       />
 
-      {/* Megastructure Combat Vignettes & Directional Threat Arc */}
-      {isMega && megaHudCombat.hurtFlash > 0.02 && (
+      {/* Diegetic Suit/Visor Boot Scanline Sweep (fires on dispenser equip) */}
+      {isMega && (megaHudCombat.equipBoot ?? 0) > 0.02 && (() => {
+        const bootT = 1 - Math.max(0, Math.min(1, (megaHudCombat.equipBoot ?? 0) / 1.25));
+        const edgeAlpha = Math.sin(bootT * Math.PI) * 0.42;
+        return (
+          <div
+            className="absolute inset-0 z-30 pointer-events-none overflow-hidden"
+            style={{
+              boxShadow: `inset 0 0 95px rgba(56, 189, 248, ${edgeAlpha.toFixed(3)})`,
+            }}
+          >
+            <div
+              className="absolute left-0 right-0 h-[2px] bg-[#7dd3fc]/80"
+              style={{
+                top: `${(bootT * 110 - 5).toFixed(1)}%`,
+                boxShadow: '0 0 18px rgba(56, 189, 248, 0.85)',
+                opacity: Math.max(0, 1 - Math.abs(bootT - 0.5) * 1.85),
+              }}
+            />
+          </div>
+        );
+      })()}
+
+      {/* Halo/CoD Hybrid Combat Vignette (persistent crimson tunnel while damaged + impact spike + cyan regen shimmer) */}
+      {isMega && (megaHudCombat.hurtFlash > 0.02 || megaHudCombat.hp < 82) && (() => {
+        const missing = Math.max(0, Math.min(1, (82 - megaHudCombat.hp) / 82));
+        const critPulse = megaHudCombat.hp <= 32 ? 0.14 : 0;
+        const redAlpha = Math.min(0.88, Math.max(megaHudCombat.hurtFlash * 0.72, missing * 0.58 + critPulse));
+        const spread = Math.round(95 + missing * 75 + megaHudCombat.hurtFlash * 45);
+        return (
+          <div
+            className={`absolute inset-0 z-30 pointer-events-none ${megaHudCombat.hp <= 32 && !megaHudCombat.hpRegenerating ? 'animate-pulse' : ''}`}
+            style={{
+              boxShadow: `inset 0 0 ${spread}px rgba(185, 28, 28, ${redAlpha.toFixed(3)})`,
+            }}
+          />
+        );
+      })()}
+      {isMega && megaHudCombat.hpRegenerating && megaHudCombat.hp < 100 && (
         <div
           className="absolute inset-0 z-30 pointer-events-none"
           style={{
-            boxShadow: `inset 0 0 120px rgba(220, 38, 38, ${Math.min(0.85, megaHudCombat.hurtFlash * 0.75)})`,
+            boxShadow: 'inset 0 0 70px rgba(56, 189, 248, 0.16)',
           }}
         />
       )}
-      {isMega && megaHudCombat.hp <= 30 && megaHudCombat.hp > 0 && (
-        <div
-          className="absolute inset-0 z-30 pointer-events-none animate-pulse"
-          style={{
-            boxShadow: 'inset 0 0 90px rgba(185, 28, 28, 0.42)',
-          }}
-        />
-      )}
+
+      {/* Megastructure Directional Threat Arc & Unified Combat HUD */}
       {isMega && megaHudCombat.hurtDirAlpha > 0.04 && (
         <div
           className="absolute left-1/2 top-1/2 w-[148px] h-[148px] z-30 pointer-events-none"
@@ -5513,147 +5999,181 @@ export default function FirstPersonTestScreen({
           </svg>
         </div>
       )}
-      {isMega && (isMegaArmed || combatRangeActive || megaHudCombat.hp < 100) && (
-        <div
-          data-testid="mega-combat-hud"
-          className={`absolute left-4 z-20 pointer-events-none font-mono bg-[#0a0e13]/92 border border-[#334155] border-l-2 shadow-[0_8px_24px_rgba(0,0,0,0.85)] ${
-            isTouchMode ? 'bottom-[140px] px-2.5 py-1.5 min-w-[196px]' : 'bottom-4 px-3 py-2 min-w-[218px]'
-          }`}
-          style={{ borderLeftColor: megaPanelAccent }}
-        >
-          <div className="flex items-center justify-between text-[10px] tracking-[0.14em] text-[#94a3b8] mb-1">
-            <span>SUIT INTEGRITY</span>
-            <span
-              className={
-                megaHudCombat.hp <= 30
-                  ? 'text-[#ef4444] font-bold animate-pulse'
-                  : megaHudCombat.hp <= 55
-                    ? 'text-[#f59e0b] font-bold'
-                    : 'text-[#e2e8f0]'
-              }
-            >
-              {megaHudCombat.hp}%
-            </span>
-          </div>
-          <div className="flex gap-[2px] h-1.5 mb-2">
-            {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => (
+      {isMega && (isMegaArmed || combatRangeActive || nachtTestActive || megaHudCombat.hp < 100) && (() => {
+        const bootFrac =
+          isMegaArmed && (megaHudCombat.equipBoot ?? 0) > 0.02
+            ? Math.max(0, Math.min(1, 1 - (megaHudCombat.equipBoot ?? 0) / 1.15))
+            : 1;
+        const shownHp = Math.round(megaHudCombat.hp * bootFrac);
+        const shownCharge = Math.round(megaHudCombat.charge * bootFrac);
+        const barColor = isMegaCritical
+          ? '#ef4444'
+          : isMegaRegen
+            ? '#38bdf8'
+            : megaHudCombat.hp < 70
+              ? '#f59e0b'
+              : '#bae6fd';
+        return (
+          <div
+            data-testid="mega-combat-hud"
+            className={`absolute left-4 z-20 pointer-events-none font-mono bg-[#0a0e13]/92 border border-[#334155] border-l-2 shadow-[0_8px_24px_rgba(0,0,0,0.85)] transition-opacity duration-200 ${
+              isTouchMode ? 'bottom-[140px] px-2.5 py-1.5 min-w-[196px]' : 'bottom-4 px-3 py-2 min-w-[218px]'
+            }`}
+            style={{
+              borderLeftColor: megaPanelAccent,
+              opacity: isMegaArmed ? 0.25 + bootFrac * 0.75 : 1,
+            }}
+          >
+            <div className="flex items-center justify-between text-[10px] tracking-[0.14em] text-[#94a3b8] mb-1">
+              <span className={isMegaRegen ? 'text-[#38bdf8]' : isMegaCritical ? 'text-[#ef4444] font-bold animate-pulse' : ''}>
+                {isMegaRegen ? 'RECHARGING' : isMegaCritical ? 'CRITICAL' : 'SHIELD // VITAL'}
+              </span>
               <span
-                key={i}
-                className="flex-1 h-full transition-colors duration-100"
+                className={
+                  isMegaCritical
+                    ? 'text-[#ef4444] font-bold animate-pulse'
+                    : isMegaRegen
+                      ? 'text-[#7dd3fc] font-bold'
+                      : megaHudCombat.hp <= 55
+                        ? 'text-[#f59e0b] font-bold'
+                        : 'text-[#e2e8f0]'
+                }
+              >
+                {shownHp}%
+              </span>
+            </div>
+            <div className="relative w-full h-2 bg-[#16202c] mb-2 overflow-hidden border border-[#1e293b]">
+              <div
+                className="h-full transition-all duration-100"
                 style={{
-                  backgroundColor: i < megaIntegrityFilled ? megaIntegrityColor : '#1e293b',
+                  width: `${shownHp}%`,
+                  backgroundColor: barColor,
+                  boxShadow: isMegaRegen
+                    ? '0 0 10px rgba(56, 189, 248, 0.75)'
+                    : isMegaCritical
+                      ? '0 0 8px rgba(239, 68, 68, 0.65)'
+                      : 'none',
                 }}
               />
-            ))}
-          </div>
+              <div
+                className="absolute inset-0 pointer-events-none"
+                style={{
+                  backgroundImage:
+                    'repeating-linear-gradient(90deg, transparent, transparent 18px, rgba(10,14,19,0.65) 18px, rgba(10,14,19,0.65) 20px)',
+                }}
+              />
+            </div>
 
-          {isMegaArmed ? (
-            <>
-              <div className="flex items-center justify-between text-[10px] tracking-[0.14em] text-[#94a3b8] mb-1">
-                <span className={megaHudCombat.overheated ? 'text-[#ef4444] font-bold animate-pulse' : ''}>
-                  {megaHudCombat.overheated ? `OVERHEAT ${megaHudCombat.overheatTimer.toFixed(1)}S` : 'ARC-LANCE'}
-                </span>
-                <span
-                  className={
-                    megaHudCombat.overheated
-                      ? 'text-[#fca5a5] font-bold'
-                      : megaHudCombat.charge <= 2
-                        ? 'text-[#ef4444] font-bold animate-pulse'
-                        : megaHudCombat.charge <= 4
-                          ? 'text-[#f59e0b] font-bold'
-                          : 'text-[#38bdf8] font-bold'
-                  }
-                >
-                  {megaHudCombat.overheated ? 'VENTING' : `${megaHudCombat.charge}/8`}
+            {isMegaArmed ? (
+              <>
+                <div className="flex items-center justify-between text-[10px] tracking-[0.14em] text-[#94a3b8] mb-1">
+                  <span className={megaHudCombat.overheated ? 'text-[#ef4444] font-bold animate-pulse' : ''}>
+                    {megaHudCombat.overheated ? `OVERHEAT ${megaHudCombat.overheatTimer.toFixed(1)}S` : 'ARC-LANCE'}
+                  </span>
+                  <span
+                    className={
+                      megaHudCombat.overheated
+                        ? 'text-[#fca5a5] font-bold'
+                        : megaHudCombat.charge <= 2
+                          ? 'text-[#ef4444] font-bold animate-pulse'
+                          : megaHudCombat.charge <= 4
+                            ? 'text-[#f59e0b] font-bold'
+                            : 'text-[#38bdf8] font-bold'
+                    }
+                  >
+                    {megaHudCombat.overheated ? 'VENTING' : `${shownCharge}/8`}
+                  </span>
+                </div>
+                {megaHudCombat.overheated ? (
+                  <div className="relative w-full h-2.5 bg-[#1e293b] border border-[#7f1d1d]/80 overflow-hidden">
+                    <div
+                      className="h-full bg-[#ef4444] transition-all duration-75"
+                      style={{ width: `${Math.min(100, (megaHudCombat.overheatTimer / 4.0) * 100)}%` }}
+                    />
+                  </div>
+                ) : (
+                  <div className="flex gap-1">
+                    {[0, 1, 2, 3].map((cellIdx) => {
+                      const litA = shownCharge >= cellIdx * 2 + 1;
+                      const litB = shownCharge >= cellIdx * 2 + 2;
+                      const cellHex =
+                        megaHudCombat.charge >= 5
+                          ? '#38bdf8'
+                          : megaHudCombat.charge >= 3
+                            ? '#f59e0b'
+                            : '#ef4444';
+                      const cellGlow =
+                        megaHudCombat.charge >= 5
+                          ? '0 0 6px rgba(56, 189, 248, 0.65)'
+                          : megaHudCombat.charge >= 3
+                            ? '0 0 6px rgba(245, 158, 11, 0.55)'
+                            : '0 0 6px rgba(239, 68, 68, 0.65)';
+                      const lowPulse = megaHudCombat.charge <= 2 ? 'animate-pulse' : '';
+                      return (
+                        <div
+                          key={cellIdx}
+                          className="flex-1 p-[2px] bg-[#06090d] border border-[#334155] flex gap-[2px] h-2.5"
+                        >
+                          <span
+                            className={`flex-1 h-full ${litA ? lowPulse : ''}`}
+                            style={{
+                              backgroundColor: litA ? cellHex : '#1e293b',
+                              boxShadow: litA ? cellGlow : 'none',
+                            }}
+                          />
+                          <span
+                            className={`flex-1 h-full ${litB ? lowPulse : ''}`}
+                            style={{
+                              backgroundColor: litB ? cellHex : '#1e293b',
+                              boxShadow: litB ? cellGlow : 'none',
+                            }}
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </>
+            ) : (
+              <div className="flex items-center justify-between gap-3 text-[9.5px] tracking-[0.12em]">
+                <span className="text-[#64748b]">SIDEARM // UNARMED</span>
+                <span className="text-[#94a3b8]">
+                  {layout.id === 'mega-nacht-test' ? 'WALL MOUNT [25,19]' : 'LOCKER [13,24]'}
                 </span>
               </div>
-              {megaHudCombat.overheated ? (
-                <div className="relative w-full h-2.5 bg-[#1e293b] border border-[#7f1d1d]/80 overflow-hidden">
-                  <div
-                    className="h-full bg-[#ef4444] transition-all duration-75"
-                    style={{ width: `${Math.min(100, (megaHudCombat.overheatTimer / 4.0) * 100)}%` }}
-                  />
-                </div>
-              ) : (
-                <div className="flex gap-1">
-                  {[0, 1, 2, 3].map((cellIdx) => {
-                    const litA = megaHudCombat.charge >= cellIdx * 2 + 1;
-                    const litB = megaHudCombat.charge >= cellIdx * 2 + 2;
-                    const cellHex =
-                      megaHudCombat.charge >= 5
-                        ? '#38bdf8'
-                        : megaHudCombat.charge >= 3
-                          ? '#f59e0b'
-                          : '#ef4444';
-                    const cellGlow =
-                      megaHudCombat.charge >= 5
-                        ? '0 0 6px rgba(56, 189, 248, 0.65)'
-                        : megaHudCombat.charge >= 3
-                          ? '0 0 6px rgba(245, 158, 11, 0.55)'
-                          : '0 0 6px rgba(239, 68, 68, 0.65)';
-                    const lowPulse = megaHudCombat.charge <= 2 ? 'animate-pulse' : '';
-                    return (
-                      <div
-                        key={cellIdx}
-                        className="flex-1 p-[2px] bg-[#06090d] border border-[#334155] flex gap-[2px] h-2.5"
-                      >
-                        <span
-                          className={`flex-1 h-full ${litA ? lowPulse : ''}`}
-                          style={{
-                            backgroundColor: litA ? cellHex : '#1e293b',
-                            boxShadow: litA ? cellGlow : 'none',
-                          }}
-                        />
-                        <span
-                          className={`flex-1 h-full ${litB ? lowPulse : ''}`}
-                          style={{
-                            backgroundColor: litB ? cellHex : '#1e293b',
-                            boxShadow: litB ? cellGlow : 'none',
-                          }}
-                        />
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </>
-          ) : (
-            <div className="flex items-center justify-between gap-3 text-[9.5px] tracking-[0.12em]">
-              <span className="text-[#64748b]">SIDEARM // UNARMED</span>
-              <span className="text-[#94a3b8]">LOCKER [13,24]</span>
-            </div>
-          )}
+            )}
 
-          <div className="border-t border-[#1e293b] pt-1 mt-1.5 flex items-center justify-between text-[9px] tracking-[0.14em]">
-            <span>
-              {isMegaArmed ? (
-                megaHudCombat.graceTimer > 0.05 ? (
-                  <span className="text-[#fbbf24]">GRACE {megaHudCombat.graceTimer.toFixed(1)}S</span>
-                ) : megaHudCombat.overheated ? (
-                  <span className="text-[#ef4444] font-bold animate-pulse">VENTING</span>
-                ) : megaHudCombat.charge <= 2 ? (
-                  <span className="text-[#f59e0b] font-bold">CAP LOW</span>
-                ) : (
-                  <span className="text-[#38bdf8]">CAP READY</span>
-                )
-              ) : (
-                <span className="text-[#64748b]">STANDBY</span>
-              )}
-            </span>
-            {megaHudCombat.hostilesTotal > 0 && (
+            <div className="border-t border-[#1e293b] pt-1 mt-1.5 flex items-center justify-between text-[9px] tracking-[0.14em]">
               <span>
-                {megaHudCombat.hostilesAlive === 0 ? (
-                  <span className="text-[#4ade80] font-bold">CLEAR</span>
+                {isMegaArmed ? (
+                  megaHudCombat.graceTimer > 0.05 ? (
+                    <span className="text-[#fbbf24]">GRACE {megaHudCombat.graceTimer.toFixed(1)}S</span>
+                  ) : megaHudCombat.overheated ? (
+                    <span className="text-[#ef4444] font-bold animate-pulse">VENTING</span>
+                  ) : megaHudCombat.charge <= 2 ? (
+                    <span className="text-[#f59e0b] font-bold">CAP LOW</span>
+                  ) : (
+                    <span className="text-[#38bdf8]">CAP READY</span>
+                  )
                 ) : (
-                  <span className="text-[#94a3b8]">
-                    HOSTILES <span className="text-[#e2e8f0]">{megaHudCombat.hostilesAlive}/{megaHudCombat.hostilesTotal}</span>
-                  </span>
+                  <span className="text-[#64748b]">STANDBY</span>
                 )}
               </span>
-            )}
+              {megaHudCombat.hostilesTotal > 0 && (
+                <span>
+                  {megaHudCombat.hostilesAlive === 0 ? (
+                    <span className="text-[#4ade80] font-bold">CLEAR</span>
+                  ) : (
+                    <span className="text-[#94a3b8]">
+                      HOSTILES <span className="text-[#e2e8f0]">{megaHudCombat.hostilesAlive}/{megaHudCombat.hostilesTotal}</span>
+                    </span>
+                  )}
+                </span>
+              )}
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Top-Left: Facility Telemetry Plaque vs Diegetic Location Plaque */}
       {isMega ? (
@@ -5668,7 +6188,9 @@ export default function FirstPersonTestScreen({
             >
               {layout.id === 'mega-combat-test-range'
                 ? 'ELEV 0.0M // SANDBOX RANGE-01'
-                : `ELEV -0${(layout.megaDepth ?? 0) + 1}.0M // LAYER ${layout.megaLayerId || '00-A'}`}
+                : layout.id === 'mega-nacht-test'
+                  ? 'ELEV 0.0M // SANDBOX NACHT-01'
+                  : `ELEV -0${(layout.megaDepth ?? 0) + 1}.0M // LAYER ${layout.megaLayerId || '00-A'}`}
             </div>
             <h2 className="text-[12px] font-bold uppercase tracking-[0.16em] text-[#cbd5e1] leading-tight mt-0.5">
               {layout.title}
@@ -5837,7 +6359,7 @@ export default function FirstPersonTestScreen({
         </div>
       )}
 
-      {isMega && (megaDebugEnabled || combatRangeActive) && (
+      {isMega && (megaDebugEnabled || combatRangeActive || nachtTestActive) && (
         <div className="absolute top-[48px] left-1/2 -translate-x-1/2 z-20 pointer-events-none flex items-center gap-1 whitespace-nowrap px-2 py-0.5 bg-[#06090d]/82 border border-[#1e293b] font-mono text-[8px] sm:text-[9px] font-bold uppercase tracking-[0.12em]">
           <span className="text-[#64748b] mr-0.5">DEV //</span>
           <span
@@ -5963,61 +6485,63 @@ export default function FirstPersonTestScreen({
               const hmGlow = megaHudCombat.hitmarkerKill ? '0 0 6px #fbbf24' : '0 0 5px #38bdf8';
               return (
                 <div className="relative w-0 h-0">
-                  <div
-                    className="absolute"
-                    style={{
-                      left: '-1px',
-                      top: '-1px',
-                      width: '2px',
-                      height: '2px',
-                      backgroundColor: rCol,
-                      boxShadow: rShadow,
-                    }}
-                  />
-                  <div
-                    className="absolute"
-                    style={{
-                      right: `${rGap}px`,
-                      top: '-1px',
-                      width: '7px',
-                      height: '2px',
-                      backgroundColor: rCol,
-                      boxShadow: rShadow,
-                    }}
-                  />
-                  <div
-                    className="absolute"
-                    style={{
-                      left: `${rGap}px`,
-                      top: '-1px',
-                      width: '7px',
-                      height: '2px',
-                      backgroundColor: rCol,
-                      boxShadow: rShadow,
-                    }}
-                  />
-                  <div
-                    className="absolute"
-                    style={{
-                      bottom: `${rGap}px`,
-                      left: '-1px',
-                      width: '2px',
-                      height: '7px',
-                      backgroundColor: rCol,
-                      boxShadow: rShadow,
-                    }}
-                  />
-                  <div
-                    className="absolute"
-                    style={{
-                      top: `${rGap}px`,
-                      left: '-1px',
-                      width: '2px',
-                      height: '7px',
-                      backgroundColor: rCol,
-                      boxShadow: rShadow,
-                    }}
-                  />
+                  <div className="transition-opacity duration-150" style={{ opacity: isAds ? 0.16 : 1 }}>
+                    <div
+                      className="absolute"
+                      style={{
+                        left: '-1px',
+                        top: '-1px',
+                        width: '2px',
+                        height: '2px',
+                        backgroundColor: rCol,
+                        boxShadow: rShadow,
+                      }}
+                    />
+                    <div
+                      className="absolute"
+                      style={{
+                        right: `${rGap}px`,
+                        top: '-1px',
+                        width: '7px',
+                        height: '2px',
+                        backgroundColor: rCol,
+                        boxShadow: rShadow,
+                      }}
+                    />
+                    <div
+                      className="absolute"
+                      style={{
+                        left: `${rGap}px`,
+                        top: '-1px',
+                        width: '7px',
+                        height: '2px',
+                        backgroundColor: rCol,
+                        boxShadow: rShadow,
+                      }}
+                    />
+                    <div
+                      className="absolute"
+                      style={{
+                        bottom: `${rGap}px`,
+                        left: '-1px',
+                        width: '2px',
+                        height: '7px',
+                        backgroundColor: rCol,
+                        boxShadow: rShadow,
+                      }}
+                    />
+                    <div
+                      className="absolute"
+                      style={{
+                        top: `${rGap}px`,
+                        left: '-1px',
+                        width: '2px',
+                        height: '7px',
+                        backgroundColor: rCol,
+                        boxShadow: rShadow,
+                      }}
+                    />
+                  </div>
                   {showMicroBar && (
                     <div
                       className="absolute bg-[#0a0e13]/90 border border-[#334155]/90 overflow-hidden"
@@ -6245,7 +6769,7 @@ export default function FirstPersonTestScreen({
               className="transition-opacity duration-700 text-[9.5px] font-mono uppercase tracking-[0.16em] text-[#64748b] bg-[#0a0e13]/75 px-3 py-0.5 border border-[#1e293b]"
               style={{ opacity: hasMovedOnce && isPointerLocked ? 0 : hasMovedOnce ? 0.45 : 0.9 }}
             >
-              {isMegaArmed ? 'LMB FIRE // ' : ''}WASD MOVE // SHIFT SPRINT // SPACE JUMP // {isPointerLocked ? 'MOUSE LOOK (ESC)' : 'CLICK/DRAG LOOK'} // E INTERACT // M AUX
+              {isMegaArmed ? 'LMB FIRE // RMB ADS // ' : ''}WASD MOVE // SHIFT SPRINT // SPACE JUMP // {isPointerLocked ? 'MOUSE LOOK (ESC)' : 'CLICK/DRAG LOOK'} // E INTERACT // M AUX
             </div>
           ) : (
             <div
@@ -6346,6 +6870,29 @@ export default function FirstPersonTestScreen({
               JMP
             </button>
 
+            {isMegaArmed && (
+              <button
+                type="button"
+                data-testid="touch-ads-btn"
+                onPointerDown={(e) => e.stopPropagation()}
+                onTouchStart={(e) => {
+                  e.stopPropagation();
+                  const next = !adsHeldRef.current;
+                  adsHeldRef.current = next;
+                  setIsAds(next);
+                }}
+                onTouchMove={(e) => e.stopPropagation()}
+                onTouchEnd={(e) => e.stopPropagation()}
+                className={`absolute bottom-[80px] right-[104px] z-30 w-14 h-10 bg-[#0a0e13]/88 border font-mono text-[10px] font-bold uppercase tracking-[0.14em] flex items-center justify-center touch-none select-none transition-colors ${
+                  isAds
+                    ? 'border-[#38bdf8] text-[#38bdf8] shadow-[0_0_10px_rgba(56,189,248,0.35)]'
+                    : 'border-[#475569] text-[#cbd5e1] active:bg-[#1e293b]'
+                }`}
+              >
+                ADS
+              </button>
+            )}
+
             {interactTarget && (
               <button
                 type="button"
@@ -6396,7 +6943,10 @@ export default function FirstPersonTestScreen({
       {mapExpanded && (
         isMega ? (
           <div
-            onClick={() => setMapExpanded(false)}
+            onClick={() => {
+              setMapExpanded(false);
+              resumePointerLock();
+            }}
             onPointerDown={(e) => e.stopPropagation()}
             className="absolute inset-0 z-40 bg-black/85 flex items-center justify-center p-6 font-mono"
           >
@@ -6415,7 +6965,10 @@ export default function FirstPersonTestScreen({
                 </div>
                 <button
                   type="button"
-                  onClick={() => setMapExpanded(false)}
+                  onClick={() => {
+                    setMapExpanded(false);
+                    resumePointerLock();
+                  }}
                   className="px-3 py-1.5 bg-[#090d12] hover:bg-[#141c26] border border-[#475569] text-[10px] font-bold uppercase tracking-[0.16em] text-[#cbd5e1] cursor-pointer"
                 >
                   [M / ESC] CLOSE
@@ -6506,6 +7059,7 @@ export default function FirstPersonTestScreen({
           try {
             ChiptuneAudio.playTerminalBeep?.('close');
           } catch {}
+          resumePointerLock();
         };
         const stepTerminal = (dir: -1 | 1) => {
           if (entries.length <= 1) return;
@@ -6689,7 +7243,10 @@ export default function FirstPersonTestScreen({
       {/* Bone Altar Shrine Modal */}
       {activeShrine && (
         <div
-          onClick={() => setActiveShrine(null)}
+          onClick={() => {
+            setActiveShrine(null);
+            resumePointerLock();
+          }}
           onPointerDown={(e) => e.stopPropagation()}
           className="absolute inset-0 z-40 bg-black/84 backdrop-blur-[3px] flex items-center justify-center p-6"
         >
@@ -6709,7 +7266,10 @@ export default function FirstPersonTestScreen({
               </div>
               <button
                 type="button"
-                onClick={() => setActiveShrine(null)}
+                onClick={() => {
+                  setActiveShrine(null);
+                  resumePointerLock();
+                }}
                 className="px-3 py-1.5 bg-[#161012] hover:bg-[#241a1d] border border-stone-600 text-[10px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.16em] text-stone-200 cursor-pointer"
               >
                 Step Back [ESC]
@@ -6768,7 +7328,10 @@ export default function FirstPersonTestScreen({
       {/* Vessel Offering Modal */}
       {offeringEntity && (
         <div
-          onClick={() => setOfferingEntity(null)}
+          onClick={() => {
+            setOfferingEntity(null);
+            resumePointerLock();
+          }}
           onPointerDown={(e) => e.stopPropagation()}
           className="absolute inset-0 z-40 bg-black/84 backdrop-blur-[3px] flex items-center justify-center p-6"
         >
@@ -6804,7 +7367,10 @@ export default function FirstPersonTestScreen({
               </div>
               <button
                 type="button"
-                onClick={() => setOfferingEntity(null)}
+                onClick={() => {
+                  setOfferingEntity(null);
+                  resumePointerLock();
+                }}
                 className="px-3 py-1.5 bg-[#161012] hover:bg-[#241a1d] border border-stone-600 text-[10px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.16em] text-stone-200 cursor-pointer"
               >
                 Step Back [ESC]
@@ -6854,7 +7420,7 @@ export default function FirstPersonTestScreen({
       )}
 
       {/* Megastructure Dev Depth Selector [N] Modal */}
-      {isMega && (megaDebugEnabled || combatRangeActive) && showDepthSelector && (
+      {isMega && (megaDebugEnabled || combatRangeActive || nachtTestActive) && showDepthSelector && (
         <div
           onClick={() => setShowDepthSelector(false)}
           onPointerDown={(e) => e.stopPropagation()}
@@ -6890,8 +7456,8 @@ export default function FirstPersonTestScreen({
                   {Object.values(megaStory.relaysUnlocked || {}).filter(Boolean).length}
                 </span>
                 {' · '}SUIT/LANCE:{' '}
-                <span className={(combatRangeActive ? rangeArmed : megaStory.hasMegaWeapon) ? 'text-[#38bdf8] font-bold' : 'text-[#64748b]'}>
-                  {(combatRangeActive ? rangeArmed : megaStory.hasMegaWeapon) ? 'EQUIPPED' : 'UNARMED'}
+                <span className={((combatRangeActive || nachtTestActive) ? rangeArmed : megaStory.hasMegaWeapon) ? 'text-[#38bdf8] font-bold' : 'text-[#64748b]'}>
+                  {((combatRangeActive || nachtTestActive) ? rangeArmed : megaStory.hasMegaWeapon) ? 'EQUIPPED' : 'UNARMED'}
                 </span>
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
@@ -6952,6 +7518,27 @@ export default function FirstPersonTestScreen({
                     className="px-2.5 py-1.5 bg-[#082f49] hover:bg-[#0369a1] border border-[#38bdf8] text-[10px] font-bold uppercase tracking-[0.14em] text-[#e0f2fe] cursor-pointer transition-colors"
                   >
                     ENTER TEST RANGE
+                  </button>
+                </div>
+              </div>
+              <div className={`flex items-center justify-between gap-3 px-3 py-2.5 border ${nachtTestActive ? 'bg-[#1a1014] border-[#dc2626]' : 'bg-[#0b1017] border-[#334155]'}`}>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#f87171]">DEV SANDBOX</span>
+                    <span className="text-[9px] px-1.5 py-0.5 bg-[#0f172a] border border-[#334155] text-[#64748b] uppercase">MELEE // BREACH</span>
+                    {nachtTestActive && <span className="text-[9px] px-1.5 py-0.5 bg-[#450a0a] border border-[#dc2626] text-[#fca5a5] uppercase font-bold">ACTIVE</span>}
+                  </div>
+                  <div className="text-xs font-bold uppercase tracking-[0.12em] text-[#e2e8f0] mt-0.5 truncate">
+                    NACHT BUNKER // BARRIERS & PERIMETER DEFENSE
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => enterNachtTest(false)}
+                    className="px-2.5 py-1.5 bg-[#450a0a] hover:bg-[#7f1d1d] border border-[#dc2626] text-[10px] font-bold uppercase tracking-[0.14em] text-[#fee2e2] cursor-pointer transition-colors"
+                  >
+                    ENTER NACHT TEST
                   </button>
                 </div>
               </div>
