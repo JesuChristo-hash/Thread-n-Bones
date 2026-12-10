@@ -4612,10 +4612,69 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
   };
 
   const cardMonument = bakeFogTiers(40, 56, (px) => {
-    rect(px, 5, 3, 30, 45, 54, 58, 64);
+    // Heavy stepped concrete plinth base
+    rect(px, 2, 49, 36, 7, 36, 40, 46);
+    rect(px, 4, 46, 32, 3, 48, 53, 60);
+    // Outer oxidized steel monolith slab (x=6..33, y=3..46)
+    rect(px, 6, 3, 28, 43, 56, 62, 70);
+    // Bevel highlight & shadow edges
+    rect(px, 6, 3, 28, 1, 86, 94, 104);
+    rect(px, 6, 3, 1, 43, 78, 86, 96);
+    rect(px, 33, 3, 1, 43, 30, 34, 40);
+    // Oxidized rust streaks along frame plates
+    rect(px, 7, 10, 3, 9, 96, 56, 42);
+    rect(px, 30, 24, 3, 11, 92, 52, 38);
+    rect(px, 8, 37, 10, 2, 88, 50, 38);
+    // Deep recessed dark card aperture (x=10..29, y=8..40)
+    rect(px, 10, 8, 20, 32, 14, 18, 24);
+    // Inner card border bevel
+    rect(px, 11, 9, 18, 1, 34, 42, 52);
+    rect(px, 11, 9, 1, 30, 30, 38, 46);
+    // Cross-beam & upper scale divider (matching x24 relic card architecture)
+    rect(px, 10, 25, 20, 3, 52, 58, 66);
+    rect(px, 10, 25, 20, 1, 76, 84, 94);
+    rect(px, 19, 9, 2, 16, 48, 54, 62);
+    // Corner anchor bolts
+    rect(px, 7, 5, 2, 2, 98, 106, 116);
+    rect(px, 31, 5, 2, 2, 98, 106, 116);
+    rect(px, 7, 42, 2, 2, 98, 106, 116);
+    rect(px, 31, 42, 2, 2, 98, 106, 116);
+    // Emissive cyan scale-index sigil & telemetry bar inside recess
+    rect(px, 14, 14, 2, 6, 56, 210, 242, true);
+    rect(px, 24, 14, 2, 6, 56, 210, 242, true);
+    rect(px, 16, 19, 8, 2, 56, 210, 242, true);
+    rect(px, 13, 32, 14, 2, 42, 178, 214, true);
+    rect(px, 16, 36, 8, 1, 28, 130, 164, true);
   });
   const obsBooth = bakeFogTiers(44, 40, (px) => {
-    rect(px, 2, 10, 40, 29, 38, 44, 52);
+    // Concrete curb foundation
+    rect(px, 1, 36, 42, 4, 34, 38, 44);
+    // Main concrete & steel enclosure body (x=3..40, y=10..36)
+    rect(px, 3, 10, 38, 26, 46, 51, 58);
+    // Overhanging ribbed steel roof canopy (x=1..42, y=6..10)
+    rect(px, 1, 6, 42, 4, 64, 70, 78);
+    rect(px, 1, 6, 42, 1, 92, 100, 110);
+    rect(px, 2, 9, 40, 1, 24, 28, 34);
+    // Recessed observation window bay (x=6..37, y=13..26)
+    rect(px, 6, 13, 32, 13, 10, 14, 20);
+    // Diagonal glass reflection highlights
+    rect(px, 9, 15, 2, 4, 32, 46, 58);
+    rect(px, 22, 15, 2, 4, 32, 46, 58);
+    rect(px, 33, 15, 2, 4, 32, 46, 58);
+    // Heavy vertical steel window mullions
+    rect(px, 16, 13, 2, 13, 52, 58, 66);
+    rect(px, 28, 13, 2, 13, 52, 58, 66);
+    // Glowing green phosphor workstation monitor silhouette inside glass
+    rect(px, 9, 21, 6, 3, 34, 158, 122, true);
+    rect(px, 20, 22, 6, 2, 26, 126, 98, true);
+    // Crimson recording status LED upper-right of window frame
+    rect(px, 38, 11, 2, 2, 232, 44, 48, true);
+    // Lower armored louver vents & access hatch seam
+    rect(px, 7, 29, 12, 5, 32, 36, 42);
+    rect(px, 8, 30, 10, 1, 20, 24, 28);
+    rect(px, 8, 32, 10, 1, 20, 24, 28);
+    rect(px, 23, 28, 14, 8, 40, 45, 52);
+    rect(px, 25, 31, 2, 2, 84, 92, 102);
   });
   const stalkerIdle = bakeFogTiers(32, 72, (px) => {
     rect(px, 11, 4, 10, 68, 24, 28, 34);
@@ -6910,6 +6969,7 @@ export interface FpsMegaProjectile {
   vy: number;
   vz?: number;
   life: number;
+  portalCd?: number;
 }
 
 export interface FpsMegaWeaponState {
@@ -11038,7 +11098,7 @@ function renderWorldBillboards(fc: FramePassContext): void {
         ctx.globalAlpha = 1;
         ctx.imageSmoothingEnabled = false;
 
-        if (!item.isSolidScenery) {
+        if (!item.isSolidScenery && item.sceneryKind !== 'CARD_MONUMENT' && item.sceneryKind !== 'OBS_BOOTH') {
           const rw = Math.max(stripW * 3, snap(spriteSize * 0.42));
           const rh = Math.max(stripW * 2, snap(rw * (10 / 24)));
           drawLitPixelSprite(

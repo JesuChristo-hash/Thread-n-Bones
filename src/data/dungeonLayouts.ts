@@ -3770,9 +3770,44 @@ export function getMegaCombatTestRange(): DungeonLayout {
     }
   }
 
-  // North Ballistic Lane backstop pillars
+  // North High-Ground Balcony (+1.6m) with West & East stepped ramps
+  for (let y = 2; y <= 6; y++) {
+    for (let x = 7; x <= 25; x++) {
+      fH[y][x] = 1.6;
+    }
+  }
+  // West ramp up to North balcony (x=5..6, y=10 -> 6)
+  for (let step = 0; step < 4; step++) {
+    const h = Number(((step + 1) * 0.4).toFixed(2));
+    fH[10 - step][5] = h;
+    fH[10 - step][6] = h;
+  }
+  // East ramp up to North balcony (x=26..27, y=10 -> 6)
+  for (let step = 0; step < 4; step++) {
+    const h = Number(((step + 1) * 0.4).toFixed(2));
+    fH[10 - step][26] = h;
+    fH[10 - step][27] = h;
+  }
+  // West Overlook Deck (+1.2m) flanking the cover lane with South ramp
+  for (let y = 12; y <= 20; y++) {
+    for (let x = 2; x <= 4; x++) {
+      fH[y][x] = 1.2;
+    }
+  }
+  for (let step = 0; step < 3; step++) {
+    const h = Number(((step + 1) * 0.4).toFixed(2));
+    fH[23 - step][2] = h;
+    fH[23 - step][3] = h;
+    fH[23 - step][4] = h;
+  }
+
+  // North Balcony cover waist-walls
   g[6][10] = 1;
+  wH[6][10] = 1.05;
+  g[6][16] = 1;
+  wH[6][16] = 1.05;
   g[6][22] = 1;
+  wH[6][22] = 1.05;
 
   return {
     id: 'mega-combat-test-range',

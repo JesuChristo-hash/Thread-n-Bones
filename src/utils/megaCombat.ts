@@ -1,5 +1,5 @@
 import { ChiptuneAudio } from '../audio/ChiptuneAudio';
-import type { DungeonLayout } from '../data/dungeonLayouts';
+import type { DungeonLayout, MegaPortalSwap } from '../data/dungeonLayouts';
 import type {
   FpsCameraState,
   FpsMegaEnemy,
@@ -363,8 +363,10 @@ export function stepMegaProjectiles(params: {
   stalker: FpsStalkerState;
   showWhisper: MegaWhisperFn;
   wrapAround?: boolean;
+  portalSwaps?: MegaPortalSwap[];
+  activeLayerId?: string;
 }): FpsMegaProjectile[] {
-  const { dt, cam, geo, combat: c, enemies, enemyAi, projectiles, stalkerEnabled, stalker, showWhisper, wrapAround } = params;
+  const { dt, cam, geo, combat: c, enemies, enemyAi, projectiles, stalkerEnabled, stalker, showWhisper, wrapAround, portalSwaps, activeLayerId } = params;
   const { curGrid, curFloorH, mw, mh, isSpecimenStepSafe, isConstructStepSafe } = makeNavHelpers(geo, enemies);
   const nextProjs: FpsMegaProjectile[] = [];
 
@@ -392,10 +394,27 @@ export function stepMegaProjectiles(params: {
     const prevX = pr.x;
     const prevY = pr.y;
     const prevZ = pr.z;
+    if (pr.portalCd && pr.portalCd > 0) pr.portalCd = Math.max(0, pr.portalCd - dt);
     pr.x += pr.vx * dt;
     pr.y += pr.vy * dt;
     if (pr.z !== undefined || pr.vz !== undefined) {
       pr.z = (pr.z ?? 0.45) + (pr.vz ?? 0) * dt;
+    }
+    if (portalSwaps && portalSwaps.length > 0 && (!pr.portalCd || pr.portalCd <= 0)) {
+      for (const ps of portalSwaps) {
+        if (ps.targetLayerId && activeLayerId && ps.targetLayerId !== activeLayerId) continue;
+        const minX = Math.min(ps.x0, ps.x1);
+        const maxX = Math.max(ps.x0, ps.x1);
+        const minY = Math.min(ps.y0, ps.y1);
+        const maxY = Math.max(ps.y0, ps.y1);
+        if (pr.x >= minX && pr.x <= maxX && pr.y >= minY && pr.y <= maxY) {
+          if (ps.offsetX) pr.x += ps.offsetX;
+          if (ps.offsetY) pr.y += ps.offsetY;
+          if (ps.offsetZ && pr.z !== undefined) pr.z += ps.offsetZ;
+          pr.portalCd = 0.14;
+          break;
+        }
+      }
     }
     const gx = Math.floor(pr.x);
     const gy = Math.floor(pr.y);

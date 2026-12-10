@@ -828,6 +828,8 @@ export default function FirstPersonTestScreen({
   const [mapLabActive, setMapLabActive] = useState<boolean>(false);
   const [showMapEditor, setShowMapEditor] = useState<boolean>(false);
   const [showGvConfrontation, setShowGvConfrontation] = useState<boolean>(false);
+  const [showRangeMenu, setShowRangeMenu] = useState<boolean>(false);
+  const [rangeWave, setRangeWave] = useState<number>(1);
   const [rangeArmed, setRangeArmed] = useState<boolean>(false);
   const rangeArmedRef = useRef<boolean>(false);
   const [floorTransition, setFloorTransition] = useState<{
@@ -1770,7 +1772,7 @@ export default function FirstPersonTestScreen({
   // Exit pointer lock & clear stuck keys/ADS on modal open; auto-resume pointer lock on close
   useEffect(() => {
     const anyModal = Boolean(
-      offeringEntity || activeShrine || activeTerminal || mapExpanded || showDepthSelector || showMapEditor || showGvConfrontation || isPaused
+      offeringEntity || activeShrine || activeTerminal || mapExpanded || showDepthSelector || showMapEditor || showGvConfrontation || showRangeMenu || isPaused
     );
     if (anyModal) {
       wasModalOpenRef.current = true;
@@ -1792,7 +1794,7 @@ export default function FirstPersonTestScreen({
       wasModalOpenRef.current = false;
       resumePointerLock();
     }
-  }, [offeringEntity, activeShrine, activeTerminal, mapExpanded, showDepthSelector, showMapEditor, showGvConfrontation, isPaused, resumePointerLock]);
+  }, [offeringEntity, activeShrine, activeTerminal, mapExpanded, showDepthSelector, showMapEditor, showGvConfrontation, showRangeMenu, isPaused, resumePointerLock]);
 
   // Pointer lock state listener
   useEffect(() => {
@@ -2245,12 +2247,11 @@ export default function FirstPersonTestScreen({
         pushGvComm('GV // "Link established! I am in your visor. Bulkhead 02-B is yours — keep descending."', 7600);
         showWhisper('HUD UPLINK // "GV" MODULE MOUNTED', 3400, 'CRITICAL');
       } else if (term.id === 'term-range-respawn') {
-        seedMegaEnemiesForLayout(layoutRef.current);
-        megaCombatRef.current.weaponGraceTimer = rangeArmedRef.current ? 2.5 : 0;
         try {
           ChiptuneAudio.playTerminalBeep?.('open');
         } catch {}
-        showWhisper('RANGE TARGETS RESPAWNED // SUIT 100%', 2000, 'CRITICAL');
+        setShowRangeMenu(true);
+        return;
       } else if (term.id === 'term-nacht-respawn') {
         seedMegaEnemiesForLayout(layoutRef.current);
         megaCombatRef.current.weaponGraceTimer = 2.5;
@@ -2679,7 +2680,7 @@ export default function FirstPersonTestScreen({
       }
 
       if (
-        k === 'f' &&
+        (k === 'f' || e.code === 'KeyF') &&
         !e.repeat &&
         layout.megastructure &&
         ((layout.id === 'mega-combat-test-range' || layout.id === 'mega-nacht-test') ? rangeArmedRef.current : megaStoryRef.current.hasMegaWeapon) &&
@@ -2753,7 +2754,9 @@ export default function FirstPersonTestScreen({
       if (modalPausedRef.current) return;
       if (document.pointerLockElement === canvasRef.current) {
         const cam = camRef.current;
-        const adsSens = 1 - adsBlendRef.current * 0.45;
+        const adsB = adsBlendRef.current;
+        const sAds = adsB * adsB * (3 - 2 * adsB);
+        const adsSens = 1 - sAds * 0.58;
         cam.angle += e.movementX * 0.0028 * adsSens;
         cam.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, cam.pitch - e.movementY * 0.0018 * adsSens));
       }
@@ -2768,6 +2771,13 @@ export default function FirstPersonTestScreen({
         }
       }
     };
+    // Chorded LMB while holding RMB (ADS) does not fire pointerdown in Pointer Events; catch it via mousedown
+    const onWindowMouseDown = (e: MouseEvent) => {
+      if (modalPausedRef.current) return;
+      if (e.button === 0 && adsHeldRef.current) {
+        combatRangeActionsRef.current.fire();
+      }
+    };
     const onWindowBlur = () => {
       dragLookRef.current.active = false;
       if (adsHeldRef.current) {
@@ -2776,12 +2786,14 @@ export default function FirstPersonTestScreen({
       }
     };
     window.addEventListener('mousemove', onMouseMove);
+    window.addEventListener('mousedown', onWindowMouseDown);
     window.addEventListener('pointerup', onWindowPointerUp);
     window.addEventListener('pointercancel', onWindowPointerUp);
     window.addEventListener('blur', onWindowBlur);
     return () => {
       window.removeEventListener('blur', onWindowBlur);
       window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('mousedown', onWindowMouseDown);
       window.removeEventListener('pointerup', onWindowPointerUp);
       window.removeEventListener('pointercancel', onWindowPointerUp);
     };
@@ -4041,7 +4053,7 @@ export default function FirstPersonTestScreen({
             adsHeldRef.current = false;
             setIsAds(false);
           }
-          const adsRate = targetAds > adsBlendRef.current ? 13.5 : 15.5;
+          const adsRate = targetAds > adsBlendRef.current ? 9.5 : 11.0;
           adsBlendRef.current += (targetAds - adsBlendRef.current) * Math.min(1, dt * adsRate);
           if (Math.abs(adsBlendRef.current - targetAds) < 0.002) adsBlendRef.current = targetAds;
           w.ads = adsBlendRef.current;
@@ -4120,6 +4132,8 @@ export default function FirstPersonTestScreen({
             stalker: stalkerRef.current,
             showWhisper,
             wrapAround: Boolean(layout.wrapAround),
+            portalSwaps: liveGeoRef.current.portalSwaps,
+            activeLayerId: liveGeoRef.current.layerId,
           });
 
           // Enemy AI tick (dormant until player has Arc-Lance + grace window; Peaceful debug freezes AI)
@@ -5121,9 +5135,15 @@ export default function FirstPersonTestScreen({
       return;
     }
 
-    // Left-click is strictly weapon fire when locked (interaction is [E] only)
-    if (e.button === 0 && wasLocked && hasMegaLance) {
+    // Left-click fires Arc-Lance immediately (including while holding RMB ADS) and acquires pointer lock if needed
+    if (e.button === 0 && hasMegaLance) {
       fireMegaWeapon();
+      if (!wasLocked && canvasRef.current?.requestPointerLock) {
+        try {
+          const res = canvasRef.current.requestPointerLock() as unknown as Promise<void> | undefined;
+          if (res && typeof res.catch === 'function') res.catch(() => {});
+        } catch {}
+      }
       return;
     }
 
@@ -5148,7 +5168,9 @@ export default function FirstPersonTestScreen({
     dragLookRef.current.lastY = e.clientY;
     dragLookRef.current.totalDist += Math.hypot(dx, dy);
 
-    const adsSens = 1 - adsBlendRef.current * 0.45;
+    const adsB = adsBlendRef.current;
+    const sAds = adsB * adsB * (3 - 2 * adsB);
+    const adsSens = 1 - sAds * 0.58;
     camRef.current.angle += dx * 0.0044 * adsSens;
     camRef.current.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, camRef.current.pitch - dy * 0.0018 * adsSens));
   };
@@ -6911,6 +6933,139 @@ export default function FirstPersonTestScreen({
         </div>
       )}
 
+      {/* Combat Test Range Wave & Target Controller Modal */}
+      {isMega && showRangeMenu && (
+        <div
+          onPointerDown={(e) => e.stopPropagation()}
+          onWheel={(e) => e.stopPropagation()}
+          className="absolute inset-0 z-50 bg-black/88 flex items-center justify-center p-4 font-mono select-none"
+        >
+          <div className="w-full max-w-lg bg-[#090d14] border border-[#38bdf8]/60 border-l-4 border-l-[#38bdf8] p-5 shadow-[0_0_40px_rgba(56,189,248,0.2)]">
+            <div className="flex items-center justify-between border-b border-[#1e293b] pb-2.5">
+              <div>
+                <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#38bdf8]">
+                  BALLISTICS RANGE // TARGET CONTROLLER
+                </div>
+                <div className="text-xs font-bold uppercase tracking-[0.12em] text-[#f8fafc] mt-0.5">
+                  ACTIVE WAVE: 0{rangeWave}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowRangeMenu(false)}
+                className="px-2.5 py-1 bg-[#1e293b] hover:bg-[#334155] border border-[#475569] text-[10px] font-bold uppercase tracking-[0.14em] text-[#cbd5e1] cursor-pointer"
+              >
+                CLOSE [ESC]
+              </button>
+            </div>
+
+            <div className="mt-4 grid grid-cols-1 gap-2">
+              {[
+                {
+                  wave: 1,
+                  label: 'WAVE 01 // SKIRMISH (2 SPECIMENS · 1 CONSTRUCT)',
+                  spawns: [
+                    { kind: 'SPECIMEN' as const, x: 9.5, y: 15.5, hp: 50 },
+                    { kind: 'SPECIMEN' as const, x: 14.5, y: 12.5, hp: 50 },
+                    { kind: 'CONSTRUCT' as const, x: 22.5, y: 14.5, hp: 45 },
+                  ],
+                },
+                {
+                  wave: 2,
+                  label: 'WAVE 02 // CROSSFIRE (3 SPECIMENS · 2 CONSTRUCTS)',
+                  spawns: [
+                    { kind: 'SPECIMEN' as const, x: 3.5, y: 15.5, hp: 55 },
+                    { kind: 'SPECIMEN' as const, x: 10.5, y: 13.5, hp: 55 },
+                    { kind: 'SPECIMEN' as const, x: 15.5, y: 5.5, hp: 55 },
+                    { kind: 'CONSTRUCT' as const, x: 23.5, y: 13.5, hp: 50 },
+                    { kind: 'CONSTRUCT' as const, x: 21.5, y: 5.5, hp: 50 },
+                  ],
+                },
+                {
+                  wave: 3,
+                  label: 'WAVE 03 // HEAVY ASSAULT (4 SPECIMENS · 3 CONSTRUCTS)',
+                  spawns: [
+                    { kind: 'SPECIMEN' as const, x: 3.5, y: 14.5, hp: 65 },
+                    { kind: 'SPECIMEN' as const, x: 9.5, y: 16.5, hp: 65 },
+                    { kind: 'SPECIMEN' as const, x: 13.5, y: 4.5, hp: 65 },
+                    { kind: 'SPECIMEN' as const, x: 19.5, y: 4.5, hp: 65 },
+                    { kind: 'CONSTRUCT' as const, x: 23.5, y: 16.5, hp: 60 },
+                    { kind: 'CONSTRUCT' as const, x: 22.5, y: 9.5, hp: 60 },
+                    { kind: 'CONSTRUCT' as const, x: 16.5, y: 3.5, hp: 60 },
+                  ],
+                },
+              ].map((preset) => (
+                <button
+                  key={preset.wave}
+                  type="button"
+                  onClick={() => {
+                    const nextEnemies = preset.spawns.map((s, idx) => ({
+                      id: 'range-w' + preset.wave + '-' + idx + '-' + Date.now(),
+                      kind: s.kind,
+                      x: s.x,
+                      y: s.y,
+                      hp: s.hp,
+                      maxHp: s.hp,
+                      state: 'IDLE' as const,
+                      hurtFlash: 0,
+                      animPhase: idx * 1.1,
+                      hoverOffset: s.kind === 'CONSTRUCT' ? 0.35 : 0,
+                    }));
+                    megaEnemiesRef.current = nextEnemies;
+                    megaEnemyAiRef.current = {};
+                    megaProjectilesRef.current = [];
+                    megaCombatRef.current.hp = 100;
+                    megaCombatRef.current.shield = 100;
+                    megaCombatRef.current.weaponGraceTimer = rangeArmedRef.current ? 2.5 : 0;
+                    megaWeaponRef.current.charge = megaWeaponRef.current.maxCharge;
+                    megaWeaponRef.current.overheated = false;
+                    megaWeaponRef.current.overheatTimer = 0;
+                    setRangeWave(preset.wave);
+                    setShowRangeMenu(false);
+                    try { ChiptuneAudio.playBulkheadClunk?.(); } catch {}
+                    showWhisper('WAVE 0' + preset.wave + ' DEPLOYED // ' + nextEnemies.length + ' HOSTILES', 2600, 'CRITICAL');
+                  }}
+                  className="w-full text-left px-3 py-2.5 bg-[#0f172a] hover:bg-[#1e293b] border border-[#334155] hover:border-[#38bdf8] text-[11px] font-bold uppercase tracking-[0.12em] text-[#e2e8f0] cursor-pointer"
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="mt-3 pt-3 border-t border-[#1e293b] flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  megaEnemiesRef.current = [];
+                  megaEnemyAiRef.current = {};
+                  megaProjectilesRef.current = [];
+                  setShowRangeMenu(false);
+                  showWhisper('RANGE CLEARED // 0 HOSTILES', 2000, 'CRITICAL');
+                }}
+                className="flex-1 px-3 py-2 bg-[#450a0a] hover:bg-[#7f1d1d] border border-[#ef4444]/70 text-[10px] font-bold uppercase tracking-[0.14em] text-[#fecaca] cursor-pointer"
+              >
+                CLEAR ARENA
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  megaCombatRef.current.hp = 100;
+                  megaCombatRef.current.shield = 100;
+                  megaWeaponRef.current.charge = megaWeaponRef.current.maxCharge;
+                  megaWeaponRef.current.overheated = false;
+                  megaWeaponRef.current.overheatTimer = 0;
+                  setShowRangeMenu(false);
+                  showWhisper('SUIT 100% // CAPACITOR RECHARGED', 2000, 'CRITICAL');
+                }}
+                className="flex-1 px-3 py-2 bg-[#064e3b] hover:bg-[#065f46] border border-[#10b981]/70 text-[10px] font-bold uppercase tracking-[0.14em] text-[#a7f3d0] cursor-pointer"
+              >
+                RESTORE SUIT
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Megastructure Dev 2D Map Editor Modal */}
       {isMega && showMapEditor && (
         <MegaMapEditorModal
@@ -6934,6 +7089,13 @@ export default function FirstPersonTestScreen({
               Array.from({ length: liveGeoRef.current.grid.length }, () =>
                 Array(liveGeoRef.current.grid[0].length).fill(99)
               ),
+            scenery: liveGeoRef.current.scenery,
+            terminals: liveGeoRef.current.terminals,
+            start: layout.start,
+            ascentStart: layout.ascentStart || layout.start,
+            enemies: megaEnemiesRef.current
+              .filter((e) => e.state !== 'DEAD')
+              .map((e) => ({ kind: e.kind, x: e.x, y: e.y })),
           }}
           onApply={(data) => {
             const prevGrid = liveGeoRef.current.grid;
@@ -6965,7 +7127,39 @@ export default function FirstPersonTestScreen({
             liveGeoRef.current.floorH = data.floorH;
             liveGeoRef.current.ceilH = data.ceilH;
             liveGeoRef.current.ceilTopH = data.ceilTopH;
-            showWhisper('MAP EDITOR // APPLIED TO ALL SECTOR LAYERS', 2400, 'CRITICAL');
+            if (data.scenery) {
+              liveGeoRef.current.scenery = data.scenery;
+              if (layout.megaLayers) {
+                for (const layer of Object.values(layout.megaLayers)) {
+                  if (layer) layer.scenery = data.scenery.map((s) => ({ ...s }));
+                }
+              }
+            }
+            if (data.terminals) {
+              liveGeoRef.current.terminals = data.terminals;
+            }
+            if (data.start) {
+              layout.start = { ...data.start };
+            }
+            if (data.ascentStart) {
+              layout.ascentStart = { ...data.ascentStart };
+            }
+            if (data.enemies) {
+              megaEnemiesRef.current = data.enemies.map((e, idx) => ({
+                id: 'ed-' + idx + '-' + Date.now(),
+                kind: e.kind,
+                x: e.x,
+                y: e.y,
+                hp: e.kind === 'SPECIMEN' ? 50 : 45,
+                maxHp: e.kind === 'SPECIMEN' ? 50 : 45,
+                state: 'IDLE',
+                hurtFlash: 0,
+                animPhase: idx * 0.9,
+                hoverOffset: e.kind === 'CONSTRUCT' ? 0.35 : 0,
+              }));
+              megaEnemyAiRef.current = {};
+            }
+            showWhisper('MAP EDITOR // APPLIED GEOMETRY, PROPS & SPAWNS', 2400, 'CRITICAL');
           }}
           onClose={() => setShowMapEditor(false)}
         />

@@ -74,6 +74,22 @@ const MUSIC_VOL_KEY = 'sacrificial_scales_music_vol';
 const SFX_VOL_KEY = 'sacrificial_scales_sfx_vol';
 const MUSIC_HEADROOM = 0.55;
 const SFX_HEADROOM = 0.48;
+
+let arcLanceBuf: AudioBuffer | null = null;
+let arcLanceLoading = false;
+function ensureArcLanceSample(ctx: AudioContext) {
+  if (arcLanceBuf || arcLanceLoading) return;
+  arcLanceLoading = true;
+  fetch('/assets/audio/arc_lance_fire.ogg')
+    .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject()))
+    .then((ab) => ctx.decodeAudioData(ab))
+    .then((buf) => {
+      arcLanceBuf = buf;
+    })
+    .catch(() => {
+      arcLanceLoading = false;
+    });
+}
 const readSavedVol = (key: string, fallback: number): number => {
   try {
     if (typeof window === 'undefined') return fallback;
@@ -480,66 +496,130 @@ export const ChiptuneAudio: any = {
     const dest = this.sfxBus || this.ctx.destination;
     const now = this.ctx.currentTime;
 
-    // 1. Thunderous arc-plasma air crack & ionized sizzle tail
-    const nLen = Math.floor(this.ctx.sampleRate * 0.22);
-    const nBuf = this.ctx.createBuffer(1, nLen, this.ctx.sampleRate);
-    const ch = nBuf.getChannelData(0);
-    for (let i = 0; i < nLen; i++) {
-      const frac = i / nLen;
-      const crackle = frac > 0.22 && (i % 41 < 5) ? 1.55 : 1.0;
-      ch[i] = (Math.random() * 2 - 1) * Math.exp(-frac * 4.2) * crackle;
+    if (!arcLanceBuf) ensureArcLanceSample(this.ctx);
+    if (arcLanceBuf) {
+      const s = this.ctx.createBufferSource();
+      s.buffer = arcLanceBuf;
+      s.playbackRate.value = 0.96 + Math.random() * 0.08;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.75, now);
+      s.connect(g);
+      g.connect(dest);
+      s.start(now);
+      return;
     }
-    const nSrc = this.ctx.createBufferSource();
-    nSrc.buffer = nBuf;
-    const nFilt = this.ctx.createBiquadFilter();
-    nFilt.type = 'bandpass';
-    nFilt.frequency.setValueAtTime(3400, now);
-    nFilt.frequency.exponentialRampToValueAtTime(580, now + 0.20);
-    nFilt.Q.setValueAtTime(0.75, now);
-    const nGain = this.ctx.createGain();
-    nGain.gain.setValueAtTime(0.0001, now);
-    nGain.gain.linearRampToValueAtTime(0.64, now + 0.002);
-    nGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.21);
-    nSrc.connect(nFilt);
-    nFilt.connect(nGain);
-    nGain.connect(dest);
-    nSrc.start(now);
 
-    // 2. Dual detuned high-voltage plasma rail tear
-    [1.0, 1.045].forEach((det, idx) => {
-      const osc = this.ctx!.createOscillator();
-      const oFilt = this.ctx!.createBiquadFilter();
-      const gain = this.ctx!.createGain();
-      osc.type = idx === 0 ? 'sawtooth' : 'square';
-      osc.frequency.setValueAtTime(1950 * det, now);
-      osc.frequency.exponentialRampToValueAtTime(98 * det, now + 0.19);
-      oFilt.type = 'lowpass';
-      oFilt.frequency.setValueAtTime(6200, now);
-      oFilt.frequency.exponentialRampToValueAtTime(420, now + 0.21);
-      oFilt.Q.setValueAtTime(2.2, now);
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.linearRampToValueAtTime(idx === 0 ? 0.34 : 0.20, now + 0.003);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.21);
-      osc.connect(oFilt);
-      oFilt.connect(gain);
-      gain.connect(dest);
-      osc.start(now);
-      osc.stop(now + 0.22);
-    });
+    // 1. Short wobbling electrical hum (trimmed sub-bass, clean low-mid body)
+    const osc1 = this.ctx.createOscillator();
+    const osc2 = this.ctx.createOscillator();
+    const osc3 = this.ctx.createOscillator();
+    osc1.type = 'sine';
+    osc2.type = 'triangle';
+    osc3.type = 'sawtooth';
+    osc1.frequency.setValueAtTime(95, now);
+    osc1.frequency.exponentialRampToValueAtTime(76, now + 0.24);
+    osc2.frequency.setValueAtTime(190, now);
+    osc2.frequency.exponentialRampToValueAtTime(152, now + 0.24);
+    osc3.frequency.setValueAtTime(285, now);
+    osc3.frequency.exponentialRampToValueAtTime(228, now + 0.24);
 
-    // 3. Heavy chest-thumping plasma concussion sub-bass punch
-    const sub = this.ctx.createOscillator();
-    const sGain = this.ctx.createGain();
-    sub.type = 'sine';
-    sub.frequency.setValueAtTime(155, now);
-    sub.frequency.exponentialRampToValueAtTime(34, now + 0.26);
-    sGain.gain.setValueAtTime(0.0001, now);
-    sGain.gain.linearRampToValueAtTime(0.68, now + 0.004);
-    sGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.28);
-    sub.connect(sGain);
-    sGain.connect(dest);
-    sub.start(now);
-    sub.stop(now + 0.29);
+    const g1 = this.ctx.createGain();
+    const g2 = this.ctx.createGain();
+    const g3 = this.ctx.createGain();
+    g1.gain.setValueAtTime(0.36, now);
+    g2.gain.setValueAtTime(0.48, now);
+    g3.gain.setValueAtTime(0.14, now);
+
+    const shaper = this.ctx.createWaveShaper();
+    const curve = new Float32Array(256);
+    for (let i = 0; i < 256; i++) {
+      const x = (i * 2) / 255 - 1;
+      curve[i] = Math.tanh(x * 1.9);
+    }
+    shaper.curve = curve;
+
+    const humHp = this.ctx.createBiquadFilter();
+    humHp.type = 'highpass';
+    humHp.frequency.setValueAtTime(110, now);
+    humHp.Q.setValueAtTime(0.7, now);
+
+    const humLp = this.ctx.createBiquadFilter();
+    humLp.type = 'lowpass';
+    humLp.frequency.setValueAtTime(1550, now);
+    humLp.frequency.exponentialRampToValueAtTime(700, now + 0.24);
+    humLp.Q.setValueAtTime(0.7, now);
+
+    const wobbleVca = this.ctx.createGain();
+    wobbleVca.gain.setValueAtTime(0.58, now);
+    const lfo = this.ctx.createOscillator();
+    lfo.type = 'sine';
+    lfo.frequency.setValueAtTime(28, now);
+    lfo.frequency.linearRampToValueAtTime(20, now + 0.24);
+    const lfoDepth = this.ctx.createGain();
+    lfoDepth.gain.setValueAtTime(0.42, now);
+    lfo.connect(lfoDepth);
+    lfoDepth.connect(wobbleVca.gain);
+
+    const humEnv = this.ctx.createGain();
+    humEnv.gain.setValueAtTime(0.0001, now);
+    humEnv.gain.linearRampToValueAtTime(0.44, now + 0.01);
+    humEnv.gain.setValueAtTime(0.38, now + 0.12);
+    humEnv.gain.exponentialRampToValueAtTime(0.0001, now + 0.25);
+
+    osc1.connect(g1); g1.connect(shaper);
+    osc2.connect(g2); g2.connect(shaper);
+    osc3.connect(g3); g3.connect(shaper);
+    shaper.connect(humHp);
+    humHp.connect(humLp);
+    humLp.connect(wobbleVca);
+    wobbleVca.connect(humEnv);
+    humEnv.connect(dest);
+
+    osc1.start(now); osc2.start(now); osc3.start(now); lfo.start(now);
+    osc1.stop(now + 0.26); osc2.stop(now + 0.26); osc3.stop(now + 0.26); lfo.stop(now + 0.26);
+
+    // 2. Controlled electric arc crack (headroom-safe, no speaker peaking)
+    const crackStart = now + 0.048;
+    const sr = this.ctx.sampleRate;
+    const crackLen = Math.floor(sr * 0.085);
+    const crackBuf = this.ctx.createBuffer(1, crackLen, sr);
+    const ch = crackBuf.getChannelData(0);
+    const arcOffsets = [0, Math.floor(sr * 0.008), Math.floor(sr * 0.019), Math.floor(sr * 0.033)];
+    const arcAmps = [0.85, 0.65, 0.42, 0.24];
+    for (let a = 0; a < arcOffsets.length; a++) {
+      const base = arcOffsets[a];
+      const amp = arcAmps[a];
+      const burstLen = Math.floor(sr * 0.006);
+      for (let j = 0; j < burstLen && base + j < crackLen; j++) {
+        const env = Math.exp((-j / burstLen) * 4.0);
+        const raw = Math.random() * 2 - 1;
+        const snapped = Math.sign(raw) * Math.pow(Math.abs(raw), 0.75);
+        ch[base + j] = Math.max(-0.85, Math.min(0.85, ch[base + j] + snapped * env * amp));
+      }
+    }
+
+    const crackSrc = this.ctx.createBufferSource();
+    crackSrc.buffer = crackBuf;
+
+    const crackHp = this.ctx.createBiquadFilter();
+    crackHp.type = 'highpass';
+    crackHp.frequency.setValueAtTime(1100, crackStart);
+    crackHp.Q.setValueAtTime(0.7, crackStart);
+
+    const crackLp = this.ctx.createBiquadFilter();
+    crackLp.type = 'lowpass';
+    crackLp.frequency.setValueAtTime(6500, crackStart);
+    crackLp.Q.setValueAtTime(0.7, crackStart);
+
+    const crackGain = this.ctx.createGain();
+    crackGain.gain.setValueAtTime(0.38, crackStart);
+    crackGain.gain.exponentialRampToValueAtTime(0.0001, crackStart + 0.082);
+
+    crackSrc.connect(crackHp);
+    crackHp.connect(crackLp);
+    crackLp.connect(crackGain);
+    crackGain.connect(dest);
+    crackSrc.start(crackStart);
   },
 
   playArcLanceDryFire() {
