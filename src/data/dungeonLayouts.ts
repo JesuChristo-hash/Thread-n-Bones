@@ -574,318 +574,342 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
 
   if (clamped === 1) {
     // ========================================================================
-    // SECTOR 01 // LOAD-BEARING TRENCH (TRENCH, PASSIVE)
-    // 01-A: One-way arrival drop (+1.45), Inter-Building Bunker Warp across
-    //       the trench, North Bulkhead 01-A (ascent to 00).
-    // 01-B: Unlocked via CCW Pier 01-C loop -> East Viaduct stairs -> Bulkhead 01-B.
+    // SECTOR 01 // SPATIAL LOOP (TRENCH, PASSIVE)
+    // 01-L0:   Initial hub + 3 seamless 10-tile looping corridors (N/E/W).
+    // 01-L1:   After Loop 1 (silent). Next loop renders 01-L2 terminal ahead.
+    // 01-L2:   After Loop 2. Central Access Terminal materializes at (16, 16).
+    // 01-OPEN: Post-override. North corridor wrap breaks, exposing Bulkhead 01-B.
     // ========================================================================
-    const buildSharedTrench = () => {
-      const g = makeGrid(0);
-      const fh = makeFloor(0);
+    const buildSpatialLoopBase = (includeTerminal: boolean, includeBulkhead: boolean) => {
+      const g = makeGrid(1);
+      const fh = makeFloor(0.0);
       const ch = makeCeil(99);
       const cth = makeCeil(99);
       const wh = makeWallH(0);
 
-      stampRect(fh, 15, 26, 3, 4, 1.45);
-      stampRect(fh, 8, 7, 3, 17, 1.35);
-      stampRect(fh, 21, 7, 3, 17, 1.35);
+      // Central vaulted hub (7x7: x=13..19, y=13..19, ceilH=4.20)
+      stampRect(g, 13, 13, 7, 7, 0);
+      stampRect(ch, 13, 13, 7, 7, 4.20);
+      stampRect(cth, 13, 13, 7, 7, 99);
 
-      stampRect(ch, 11, 20, 10, 2, 2.65);
-      stampRect(cth, 11, 20, 10, 2, 3.60);
-      stampRect(ch, 11, 10, 10, 2, 2.65);
-      stampRect(cth, 11, 10, 10, 2, 3.60);
+      // South entry corridor (x=15..17, y=20..28, ceilH=2.65)
+      stampRect(g, 15, 20, 3, 9, 0);
+      stampRect(ch, 15, 20, 3, 9, 2.65);
+      stampRect(cth, 15, 20, 3, 9, 99);
 
-      // Central Shear Monolith Pier 01-C
-      stampRect(g, 14, 14, 4, 4, 1);
-      g[17][15] = 6;
-      g[17][14] = 8;
-      g[14][17] = 8;
-      g[16][17] = 7;
+      // North corridor (x=15..17, y=5..12, ceilH=2.65)
+      stampRect(g, 15, 5, 3, 8, 0);
+      stampRect(ch, 15, 5, 3, 8, 2.65);
+      stampRect(cth, 15, 5, 3, 8, 99);
 
-      // Flanking canyon bunkers w/ Inter-Building Skybridge Warp passages (y=19..20, flush 1.35m deck)
-      stampRect(g, 4, 17, 4, 7, 1);
-      stampRect(g, 24, 17, 4, 7, 1);
-      stampRect(g, 5, 19, 3, 2, 0);
-      stampRect(fh, 5, 19, 3, 2, 1.35);
-      stampRect(ch, 5, 19, 3, 2, 3.15);
-      stampRect(cth, 5, 19, 3, 2, 4.20);
-      stampRect(g, 24, 19, 3, 2, 0);
-      stampRect(fh, 24, 19, 3, 2, 1.35);
-      stampRect(ch, 24, 19, 3, 2, 3.15);
-      stampRect(cth, 24, 19, 3, 2, 4.20);
+      // East corridor (x=20..27, y=15..17, ceilH=2.65)
+      stampRect(g, 20, 15, 8, 3, 0);
+      stampRect(ch, 20, 15, 8, 3, 2.65);
+      stampRect(cth, 20, 15, 8, 3, 99);
 
-      stampRect(g, 3, 4, 4, 4, 1);
-      // North retaining pier housing well-lit ASCENT Bulkhead 01-A
-      stampRect(g, 13, 2, 5, 3, 1);
-      g[4][15] = 4;
-      g[4][14] = 8;
+      // West corridor (x=5..12, y=15..17, ceilH=2.65)
+      stampRect(g, 5, 15, 8, 3, 0);
+      stampRect(ch, 5, 15, 8, 3, 2.65);
+      stampRect(cth, 5, 15, 8, 3, 99);
 
-      stampRect(g, 2, 26, 4, 4, 1);
-      stampRect(g, 26, 26, 4, 4, 1);
+      // Hub mouth framing & corner stencil landmarks
+      g[12][14] = 5; g[12][18] = 5;
+      g[20][14] = 5; g[20][18] = 5;
+      g[14][12] = 5; g[18][12] = 5;
+      g[14][20] = 5; g[18][20] = 5;
+      g[12][13] = 8; g[12][19] = 8;
+      g[20][13] = 8; g[20][19] = 8;
 
-      // West Viaduct hidden DESCENT Bulkhead 01-B (tile === 9), reachable via East->West Bunker Warp
-      stampRect(g, 6, 8, 2, 3, 0);
-      stampRect(fh, 6, 8, 2, 3, 1.35);
-      stampRect(g, 4, 8, 2, 3, 1);
-      g[9][5] = 9;
-      g[8][5] = 5;
-      g[10][5] = 5;
+      // Sealed arrival bulkhead framing behind spawn (non-interactive)
+      g[29][15] = 5;
+      g[29][16] = 8;
+      g[29][17] = 5;
+
+      // Phase-aligned alternating corridor wall ribs (seamless across X=26->9, X=7->24, Y=7->24)
+      for (const rx of [21, 23, 25]) {
+        g[14][rx] = 5;
+        g[18][rx] = 5;
+      }
+      for (const rx of [6, 8, 10, 12]) {
+        g[14][rx] = 5;
+        g[18][rx] = 5;
+      }
+      for (const ry of [6, 8, 10, 12]) {
+        g[ry][14] = 5;
+        g[ry][18] = 5;
+      }
+      for (const ry of [21, 23, 25, 27]) {
+        g[ry][14] = 5;
+        g[ry][18] = 5;
+      }
+
+      // Freestanding central Access Terminal kiosk (appears in 01-L2 and 01-OPEN)
+      if (includeTerminal) {
+        g[16][16] = 6;
+        wh[16][16] = 2.25;
+      }
+
+      // Descent Bulkhead 01-B at far North wall (appears in 01-OPEN)
+      if (includeBulkhead) {
+        g[4][15] = 5;
+        g[4][16] = 9;
+        g[4][17] = 5;
+      }
 
       return { g, fh, ch, cth, wh };
     };
 
-    const bh01A: MegaBulkhead = {
-      id: 'bh-01a',
-      x: 15,
-      y: 5,
-      wallX: 15,
-      wallY: 4,
-      label: 'BULKHEAD 01-A // ASCENT TO 00',
-      role: 'SURFACE_A',
-      targetDepth: 0,
-      targetSpawn: { x: 25, y: 12, dir: 3 },
-    };
-
     const bh01B: MegaBulkhead = {
       id: 'bh-01b',
-      x: 6,
-      y: 9,
-      wallX: 5,
-      wallY: 9,
-      label: 'BULKHEAD 01-B // LOWER DESCENT',
+      x: 16,
+      y: 5,
+      wallX: 16,
+      wallY: 4,
+      label: 'BULKHEAD 01-B // SECTOR 02 DESCENT',
       role: 'DESCENT_B',
       targetDepth: 2,
       targetSpawn: { x: 16, y: 27, dir: 0 },
     };
 
-    const buildBunkerPortals = (layerId: string): MegaPortalSwap[] => [
-      {
-        id: 'bunker-w-to-e',
-        x0: 5.8,
-        y0: 19.0,
-        x1: 6.2,
-        y1: 21.0,
-        targetLayerId: layerId,
-        offsetX: 20.0,
-        offsetY: 0,
-        silent: true,
-        visualPlane: { axis: 'X', coord: 6, minSpan: 19, maxSpan: 21, dir: -1, apertureMinZ: 1.35, apertureMaxZ: 3.15 },
-        exitPlane: { axis: 'X', coord: 26, minSpan: 19, maxSpan: 21, dir: -1 },
-      },
-      {
-        id: 'bunker-e-to-w',
-        x0: 25.8,
-        y0: 19.0,
-        x1: 26.2,
-        y1: 21.0,
-        targetLayerId: layerId,
-        offsetX: -20.0,
-        offsetY: 0,
-        silent: true,
-        visualPlane: { axis: 'X', coord: 26, minSpan: 19, maxSpan: 21, dir: 1, apertureMinZ: 1.35, apertureMaxZ: 3.15 },
-        exitPlane: { axis: 'X', coord: 6, minSpan: 19, maxSpan: 21, dir: 1 },
-      },
-    ];
-
-    const tA = buildSharedTrench();
-    stampRect(tA.g, 21, 4, 2, 3, 1);
-
-    const shiftZones1A: MegaShiftZone[] = [
-      { x: 12, y: 8, w: 2, h: 2, active: true, kind: 'WALL' },
-      { x: 18, y: 8, w: 2, h: 2, active: false, kind: 'WALL' },
-      { x: 2, y: 12, w: 2, h: 3, active: true, kind: 'WALL' },
-      { x: 28, y: 12, w: 2, h: 3, active: false, kind: 'WALL' },
-    ];
-    for (const z of shiftZones1A) {
-      if (z.active && z.kind !== 'FLOOR_DROP') stampRect(tA.g, z.x, z.y, z.w, z.h, 1);
-    }
-
-    const term01A: MegaTerminal = {
-      id: 'term-01a',
-      x: 15,
-      y: 17,
-      label: 'TERMINAL // PIER 01-C',
-      header: 'LOAD-BEARING TRENCH // HEMISPHERIC INTERLOCK 01',
-      entries: [
-        {
-          stamp: 'PROCEDURE // PIER 01-C',
-          lines: [
-            'NORTH VIADUCT RISER LOCKED BY SHEAR KEY.',
-            'CW LOOP FOLLOWS DIRECTIVE FLOW [NO CHANGE].',
-            'CCW LOOP OPPOSES DIRECTIVE FLOW [RELEASES KEY — VERIFY WEST SLAB].',
-          ],
-        },
-        {
-          stamp: 'FIELD LOG // OBSERVER RIG',
-          lines: [
-            'SUB-STRUCTURE SURVEYOR DOES NOT SPEAK ON CH-R.',
-            'IT TESTS WHETHER THE SUBJECT CAN MODEL AN EXTERNAL LINE OF SIGHT.',
-            'BULKHEAD 01-A RETURNS NORTH AT FLOOR LEVEL. BULKHEAD 01-B SITS HIGH WEST BEYOND THE BUNKER WARP.',
-          ],
-        },
-      ],
-    };
-
-    const scenery1Shared: DungeonSceneryProp[] = [
-      { x: 13, y: 23, kind: 'CONDUIT_STACK' },
-      { x: 19, y: 23, kind: 'CONDUIT_STACK' },
-      { x: 12, y: 12, kind: 'CONDUIT_STACK' },
-      { x: 19, y: 12, kind: 'CONDUIT_STACK' },
-      { x: 9, y: 12, kind: 'MEGA_CHAIN' },
-      { x: 22, y: 12, kind: 'MEGA_CHAIN' },
-      { x: 9, y: 21, kind: 'SIGNAL_PYLON' },
-      { x: 22, y: 21, kind: 'SIGNAL_PYLON' },
-      { x: 16, y: 7, kind: 'SIGNAL_PYLON' },
-    ];
-
-    const loops1A: MegaDirectionalLoop[] = [
-      {
-        id: 'loop-01-ccw',
-        centerX: 16.0,
-        centerY: 16.0,
-        minRadius: 2.0,
-        maxRadius: 7.5,
-        triggerSign: -1,
-        requiredAngle: 2.3,
-        targetLayerId: '01-B',
-        mutX: 21.5,
-        mutY: 5.5,
-      },
-    ];
-
-    const layer01A: MegaLayerVariant = {
-      id: '01-A',
-      grid: tA.g,
-      floorH: tA.fh,
-      ceilH: tA.ch,
-      ceilTopH: tA.cth,
-      wallH: tA.wh,
-      scenery: scenery1Shared,
-      terminals: [term01A],
-      inscriptions: [
-        { x: 16, y: 25, kind: 'CRITICAL', text: 'ELEV -02 // ONE-WAY DROP (-1.45M) — NO RETURN LADDER' },
-        { x: 21, y: 8, kind: 'CRITICAL', text: 'EAST VIADUCT ACCESS // SHEAR SEALED — COUNTER-ROTATE PIER 01-C' },
-        { x: 12, y: 16, kind: 'GASLIGHT', text: 'CH-R DIRECTIVE // WEST FLOOR CONTINUOUS — PROCEED WITHOUT LOOKING' },
-      ],
-      exit: { x: bh01A.x, y: bh01A.y, label: bh01A.label },
-      bulkheads: [bh01A],
-      shiftZones: shiftZones1A,
-      portalSwaps: buildBunkerPortals('01-A'),
-      directionalLoops: loops1A,
-    };
-
-    const tB = buildSharedTrench();
-    stampRect(tB.g, 21, 4, 2, 3, 0);
-    stampRect(tB.fh, 21, 4, 2, 1, 0.45);
-    stampRect(tB.fh, 21, 5, 2, 1, 0.90);
-    stampRect(tB.fh, 21, 6, 2, 1, 1.35);
-
-    // West trench steps (-0.38m -> -0.76m) remain walkable in every exit direction (max delta 0.38 <= 0.48)
-    stampRect(tB.fh, 11, 12, 1, 8, -0.76);
-    stampRect(tB.fh, 12, 12, 1, 8, -0.38);
-    stampRect(tB.fh, 11, 11, 2, 1, -0.38);
-    stampRect(tB.fh, 11, 20, 2, 1, -0.38);
-    tB.g[14][16] = 6;
-
-    const shiftZones1B: MegaShiftZone[] = [
-      { x: 12, y: 8, w: 2, h: 2, active: false, kind: 'WALL' },
-      { x: 18, y: 8, w: 2, h: 2, active: true, kind: 'WALL' },
-      {
-        x: 14,
-        y: 22,
-        w: 4,
-        h: 2,
-        active: false,
-        kind: 'FLOOR_DROP',
-        baseElev: 0.0,
-        shiftedElev: -0.42,
-      },
-      { x: 2, y: 12, w: 2, h: 3, active: false, kind: 'WALL' },
-    ];
-    for (const z of shiftZones1B) {
-      if (z.active && z.kind !== 'FLOOR_DROP') stampRect(tB.g, z.x, z.y, z.w, z.h, 1);
-    }
-
-    const term01B: MegaTerminal = {
-      id: 'term-01b',
+    const term01Loop: MegaTerminal = {
+      id: 'term-01-loop',
       x: 16,
-      y: 14,
-      label: 'TERMINAL // PIER 01-N',
-      header: 'PIER 01-C // POST-ROTATION DIAGNOSTIC',
+      y: 16,
+      label: 'ACCESS TERMINAL // ROUTING LOCK',
+      header: 'SECTOR 01 // SPATIAL ROUTING CONTROLLER',
+      kind: 'RELAY_LOCK',
+      relayId: 'loop-01',
       entries: [
         {
-          stamp: 'INTERLOCK // RELEASED',
+          stamp: 'FAULT // LOOPBACK ACTIVE',
           lines: [
-            'EAST VIADUCT STAIRWELL [BAY 21-04] CLEAR.',
-            'ASCEND EAST VIADUCT TO SOUTH BUNKER PORTAL [y=19] — WARP WEST FOR BULKHEAD 01-B.',
+            'CORRIDOR ROUTING TABLE: RECURSIVE FOLD DETECTED [N / E / W].',
+            'NORTH DESCENT BULKHEAD 01-B MASKED BEHIND ACTIVE LOOPBACK.',
+            'OVERRIDE LOCAL ROUTING LOCK TO TERMINATE NORTH FOLD.',
           ],
         },
         {
-          stamp: 'LOG // DIRECTIVE DECAY',
+          stamp: 'TRACE // SECTOR 01',
           lines: [
-            'WEST TRENCH EXPOSED AT -0.76M DESPITE NOMINAL CH-R READOUT.',
-            'MARGINAL NOTE [HANDWRITTEN]: "MINE WENT QUIET ON THE THIRD LAP."',
+            'REENTRY COUNT: 02 [THRESHOLD SATISFIED].',
+            'TERMINAL ACCESS NODE MOUNTED AT CENTRAL HUB [16,16].',
           ],
         },
       ],
     };
 
-    const layer01B: MegaLayerVariant = {
-      id: '01-B',
-      grid: tB.g,
-      floorH: tB.fh,
-      ceilH: tB.ch,
-      ceilTopH: tB.cth,
-      wallH: tB.wh,
-      scenery: scenery1Shared,
-      terminals: [term01A, term01B],
-      inscriptions: [
+    const scenery01Hub: DungeonSceneryProp[] = [
+      { x: 13, y: 13, kind: 'MEGA_CHAIN' },
+      { x: 19, y: 13, kind: 'MEGA_CHAIN' },
+      { x: 13, y: 19, kind: 'MEGA_CHAIN' },
+      { x: 19, y: 19, kind: 'MEGA_CHAIN' },
+    ];
+
+    const buildLoopPortals = (
+      targetLayerId: string,
+      includeNorth: boolean,
+      isRevealTransition = false
+    ): MegaPortalSwap[] => {
+      const portals: MegaPortalSwap[] = [
         {
-          x: 16,
-          y: 12,
-          kind: 'GASLIGHT',
-          gaslightElevOverride: 'CH-R // NOMINAL SLAB',
-          text: 'CH-R DIRECTIVE // ZERO DISPLACEMENT — THE WALLS DID NOT MOVE',
+          id: 'loop-01-e',
+          x0: 25.8,
+          y0: 15.0,
+          x1: 26.2,
+          y1: 18.0,
+          targetLayerId,
+          silent: !isRevealTransition,
+          telemetryText: isRevealTransition
+            ? 'SPATIAL LOOP CONVERGED // ACCESS TERMINAL ONLINE'
+            : undefined,
+          visualPlane: {
+            axis: 'X',
+            coord: 26,
+            minSpan: 15,
+            maxSpan: 18,
+            dir: 1,
+            apertureMinZ: 0.0,
+            apertureMaxZ: 2.65,
+          },
+          exitPlane: {
+            axis: 'X',
+            coord: 9,
+            minSpan: 15,
+            maxSpan: 18,
+            dir: 1,
+          },
         },
-        { x: 22, y: 7, kind: 'CRITICAL', text: 'EAST VIADUCT OPEN // TAKE SOUTH BUNKER WARP WEST FOR BULKHEAD 01-B' },
-      ],
+        {
+          id: 'loop-01-w',
+          x0: 6.8,
+          y0: 15.0,
+          x1: 7.2,
+          y1: 18.0,
+          targetLayerId,
+          silent: !isRevealTransition,
+          telemetryText: isRevealTransition
+            ? 'SPATIAL LOOP CONVERGED // ACCESS TERMINAL ONLINE'
+            : undefined,
+          visualPlane: {
+            axis: 'X',
+            coord: 7,
+            minSpan: 15,
+            maxSpan: 18,
+            dir: -1,
+            apertureMinZ: 0.0,
+            apertureMaxZ: 2.65,
+          },
+          exitPlane: {
+            axis: 'X',
+            coord: 24,
+            minSpan: 15,
+            maxSpan: 18,
+            dir: -1,
+          },
+        },
+      ];
+
+      if (includeNorth) {
+        portals.push({
+          id: 'loop-01-n',
+          x0: 15.0,
+          y0: 6.8,
+          x1: 18.0,
+          y1: 7.2,
+          targetLayerId,
+          silent: !isRevealTransition,
+          telemetryText: isRevealTransition
+            ? 'SPATIAL LOOP CONVERGED // ACCESS TERMINAL ONLINE'
+            : undefined,
+          visualPlane: {
+            axis: 'Y',
+            coord: 7,
+            minSpan: 15,
+            maxSpan: 18,
+            dir: -1,
+            apertureMinZ: 0.0,
+            apertureMaxZ: 2.65,
+          },
+          exitPlane: {
+            axis: 'Y',
+            coord: 24,
+            minSpan: 15,
+            maxSpan: 18,
+            dir: -1,
+          },
+        });
+      }
+
+      return portals;
+    };
+
+    const bL0 = buildSpatialLoopBase(false, false);
+    const layer01L0: MegaLayerVariant = {
+      id: '01-L0',
+      grid: bL0.g,
+      floorH: bL0.fh,
+      ceilH: bL0.ch,
+      ceilTopH: bL0.cth,
+      wallH: bL0.wh,
+      scenery: scenery01Hub,
+      terminals: [],
+      inscriptions: [],
+      exit: { x: -1, y: -1, label: '' },
+      bulkheads: [],
+      shiftZones: [],
+      portalSwaps: buildLoopPortals('01-L1', true, false),
+      elevLabelOverride: 'ELEV -02.0 // SECTOR 01',
+    };
+
+    const bL1 = buildSpatialLoopBase(false, false);
+    const layer01L1: MegaLayerVariant = {
+      id: '01-L1',
+      grid: bL1.g,
+      floorH: bL1.fh,
+      ceilH: bL1.ch,
+      ceilTopH: bL1.cth,
+      wallH: bL1.wh,
+      scenery: scenery01Hub,
+      terminals: [],
+      inscriptions: [],
+      exit: { x: -1, y: -1, label: '' },
+      bulkheads: [],
+      shiftZones: [],
+      portalSwaps: buildLoopPortals('01-L2', true, true),
+      elevLabelOverride: 'ELEV -02.0 // ROUTE FAULT',
+    };
+
+    const bL2 = buildSpatialLoopBase(true, false);
+    const layer01L2: MegaLayerVariant = {
+      id: '01-L2',
+      grid: bL2.g,
+      floorH: bL2.fh,
+      ceilH: bL2.ch,
+      ceilTopH: bL2.cth,
+      wallH: bL2.wh,
+      scenery: scenery01Hub,
+      terminals: [term01Loop],
+      inscriptions: [],
+      exit: { x: -1, y: -1, label: '' },
+      bulkheads: [],
+      shiftZones: [],
+      portalSwaps: buildLoopPortals('01-L2', true, false),
+      elevLabelOverride: 'ELEV -02.0 // NODE ONLINE',
+    };
+
+    const bOpen = buildSpatialLoopBase(true, true);
+    const layer01Open: MegaLayerVariant = {
+      id: '01-OPEN',
+      grid: bOpen.g,
+      floorH: bOpen.fh,
+      ceilH: bOpen.ch,
+      ceilTopH: bOpen.cth,
+      wallH: bOpen.wh,
+      scenery: scenery01Hub,
+      terminals: [term01Loop],
+      inscriptions: [],
       exit: { x: bh01B.x, y: bh01B.y, label: bh01B.label },
-      bulkheads: [bh01A, bh01B],
-      portalSwaps: buildBunkerPortals('01-B'),
-      shiftZones: shiftZones1B,
+      bulkheads: [bh01B],
+      shiftZones: [],
+      portalSwaps: buildLoopPortals('01-OPEN', false, false),
+      elevLabelOverride: 'ELEV -02.0 // BULKHEAD 01-B',
     };
 
     return {
       id: 'megastructure-01',
-      title: 'SECTOR 01 // LOAD-BEARING TRENCH',
-      subtitle: 'ELEV -02 // SHEAR CORE',
+      title: 'SECTOR 01 // SPATIAL LOOP',
+      subtitle: 'ELEV -02 // LOOPBACK HUB',
       mode: 'SANDBOX',
       biome: 'CRYPT',
       act: 1,
-      grid: layer01A.grid,
-      floorH: layer01A.floorH,
-      ceilH: layer01A.ceilH,
-      ceilTopH: layer01A.ceilTopH,
-      wallH: layer01A.wallH,
-      wrapAround: true,
+      grid: layer01L0.grid,
+      floorH: layer01L0.floorH,
+      ceilH: layer01L0.ceilH,
+      ceilTopH: layer01L0.ceilTopH,
+      wallH: layer01L0.wallH,
+      wrapAround: false,
       megastructure: true,
       megaDepth: 1,
       megaStyle: 'TRENCH',
-      megaLayerId: '01-A',
-      megaLayers: { '01-A': layer01A, '01-B': layer01B },
-      shiftZones: layer01A.shiftZones,
-      portalSwaps: layer01A.portalSwaps,
-      directionalLoops: layer01A.directionalLoops,
-      terminals: layer01A.terminals,
-      bulkheads: layer01A.bulkheads,
+      megaLayerId: '01-L0',
+      megaLayers: {
+        '01-L0': layer01L0,
+        '01-L1': layer01L1,
+        '01-L2': layer01L2,
+        '01-OPEN': layer01Open,
+      },
+      shiftZones: [],
+      portalSwaps: layer01L0.portalSwaps,
+      terminals: [],
+      bulkheads: [],
       stalkerProfile: 'PASSIVE',
       start: { x: 16, y: 27, dir: 0 },
-      ascentStart: { x: 15, y: 21, dir: 0 },
-      exit: layer01A.exit,
-      inscriptions: layer01A.inscriptions,
+      ascentStart: { x: 16, y: 27, dir: 0 },
+      exit: layer01L0.exit,
+      inscriptions: [],
       entitySlots: [],
       shrines: [],
-      scenery: layer01A.scenery,
+      scenery: layer01L0.scenery,
     };
   }
 

@@ -346,7 +346,7 @@ const MEGASTRUCTURE_CONFIG: BiomeVisualConfig = {
 
 const GV_SECTOR_COMMS: Record<number, string> = {
   0: 'GV // "Good, you\'re in. Make your way to the lower Sectors. Use the Access Terminal nearby to open the Bulkhead."',
-  1: 'GV // "Trench struts are groaning. Follow the conduits, do not look up at the gantries."',
+  1: 'GV // "Spatial routing fault in Sector 01. Three corridors active. Find the local Access Terminal and clear the bulkhead lock."',
   2: 'GV // "[STATIC] ...calibration gallery... find the uplink terminal in the scaled core..."',
   3: 'GV // "Three manual relays are holding Bulkhead 03-B. Trip them all. Stay ahead of the Surveyor."',
   4: 'GV // "Archive thermal drift within tolerance. Proceed to the next bulkhead."',
@@ -467,11 +467,13 @@ function resolveBiomeConfig(layout: DungeonLayout, bossKey?: ActBossType): Biome
     if (depth === 1) {
       return {
         ...MEGASTRUCTURE_CONFIG,
+        wrapAround: Boolean(layout.wrapAround),
         id: 'biome-megastructure-01',
-        label: 'SECTOR 01 // LOAD-BEARING TRENCH',
+        label: 'SECTOR 01 // SPATIAL LOOP',
         megaStyle: layout.megaStyle ?? 'TRENCH',
-        wallHeightScale: 9.6,
-        megaFogDensity: 0.125,
+        wallHeightScale: 4.5,
+        megaFogDensity: 0.115,
+        baseAmbientOverride: 0.44,
         ceilTop: '#05070a',
         ceilBottom: '#1c222b',
       };
@@ -1703,7 +1705,7 @@ export default function FirstPersonTestScreen({
     };
     triggeredLoreRef.current = new Set();
     seedMegaEnemiesForLayout(layout);
-    if (layout.megastructure && layout.id !== 'mega-combat-test-range' && layout.id !== 'mega-nacht-test' && layout.megaDepth !== 0 && stalkerEnabledRef.current) {
+    if (layout.megastructure && layout.id !== 'mega-combat-test-range' && layout.id !== 'mega-nacht-test' && layout.megaDepth !== 0 && layout.megaDepth !== 1 && stalkerEnabledRef.current) {
       const mw = initialGeo.grid[0].length;
       const mh = initialGeo.grid.length;
       const stX = ((sx + 13) % mw) + 0.5;
@@ -1784,13 +1786,25 @@ export default function FirstPersonTestScreen({
 
         sector00BootTimersRef.current = [tBlank, tGv, tLoad, tDone];
       } else {
+        if (
+          layout.id === 'megastructure-01' &&
+          depth === 1 &&
+          megaStoryRef.current.relaysUnlocked['loop-01'] &&
+          layout.megaLayers?.['01-OPEN']
+        ) {
+          const openGeo = buildLiveGeoForLayer(layout, '01-OPEN');
+          liveGeoRef.current = openGeo;
+          simRef.current.shiftStates = openGeo.shiftStates;
+          simRef.current.lastAutomapLayer = '';
+          simRef.current.lastPromptKey = '';
+        }
         const megaArrival =
           layout.id === 'mega-combat-test-range'
             ? 'DEV // COMBAT TEST RANGE ? EQUIP ARC-LANCE AT LOCKER [13,24]'
             : layout.id === 'mega-nacht-test'
               ? 'DEV // NACHT BUNKER ? GRAB ARC-LANCE ON EAST WALL [25,19]'
               : depth === 1
-                ? 'SECTOR 01 // ELEV -02.0M ? LOAD-BEARING TRENCH'
+                ? 'SECTOR 01 // SPATIAL LOOP'
                 : depth === 2
                   ? 'SECTOR 02 // ELEV -03.0M ? CALIBRATION GALLERY'
                   : depth === 3
@@ -3663,14 +3677,6 @@ export default function FirstPersonTestScreen({
               if (Math.abs(nextTileH - curTileH) > 0.3) continue;
 
               if (isPointInUnoccludedFov(activeGeo, loop.mutX, loop.mutY)) continue;
-              if (
-                loop.targetLayerId === '01-B' &&
-                (isPointInUnoccludedFov(activeGeo, 11.5, 11.5) ||
-                  isPointInUnoccludedFov(activeGeo, 11.5, 16.0) ||
-                  isPointInUnoccludedFov(activeGeo, 11.5, 20.0))
-              ) {
-                continue;
-              }
 
               entry.triggered = true;
               liveGeoRef.current = nextGeo;
@@ -4694,6 +4700,10 @@ export default function FirstPersonTestScreen({
                               ? megaStoryRef.current.relaysUnlocked[term.relayId]
                                 ? 'SYSADMIN SPOOF // BULKHEAD UNLOCKED'
                                 : 'ACCESS TERMINAL // SYSADMIN OVERRIDE'
+                              : term.kind === 'RELAY_LOCK' && term.relayId === 'loop-01'
+                                ? megaStoryRef.current.relaysUnlocked[term.relayId]
+                                  ? 'ROUTING LOCK // BULKHEAD 01-B EXPOSED'
+                                  : 'ACCESS TERMINAL // ROUTING LOCK'
                               : term.kind === 'RELAY_LOCK' && term.relayId
                                 ? megaStoryRef.current.relaysUnlocked[term.relayId]
                                   ? 'MANUAL RELAY // OVERRIDDEN'
@@ -4721,6 +4731,10 @@ export default function FirstPersonTestScreen({
                               ? megaStoryRef.current.relaysUnlocked[term.relayId]
                                 ? 'INSPECT TERMINAL'
                                 : 'SPOOF SYSADMIN'
+                              : term.kind === 'RELAY_LOCK' && term.relayId === 'loop-01'
+                                ? megaStoryRef.current.relaysUnlocked[term.relayId]
+                                  ? 'INSPECT TERMINAL'
+                                  : 'OVERRIDE ROUTING'
                               : term.kind === 'RELAY_LOCK' && term.relayId
                                 ? megaStoryRef.current.relaysUnlocked[term.relayId]
                                   ? 'INSPECT RELAY'
@@ -6581,6 +6595,7 @@ export default function FirstPersonTestScreen({
                 !megaStory.relaysUnlocked[activeTerminal.relayId] && (() => {
                   const bands: Record<string, [[number, number], [number, number]]> = {
                     'sysadmin-00': [[34, 62], [44, 70]],
+                    'loop-01': [[32, 58], [46, 72]],
                     'relay-03-1': [[36, 60], [52, 74]],
                     'relay-03-2': [[18, 40], [60, 80]],
                     'relay-03-3': [[62, 84], [24, 44]],
@@ -6675,6 +6690,22 @@ export default function FirstPersonTestScreen({
                                   showWhisper('SYSADMIN SPOOF ACCEPTED // BULKHEAD UNLOCKED', 3800, 'CRITICAL');
                                   window.setTimeout(() => {
                                     setActiveTerminal((cur) => (cur?.id === 'term-00-sysadmin' ? null : cur));
+                                  }, 650);
+                                } else if (unlockedId === 'loop-01') {
+                                  if (layoutRef.current.megaLayers?.['01-OPEN']) {
+                                    const openGeo = buildLiveGeoForLayer(layoutRef.current, '01-OPEN');
+                                    liveGeoRef.current = openGeo;
+                                    simRef.current.shiftStates = openGeo.shiftStates;
+                                    simRef.current.lastAutomapLayer = '';
+                                    simRef.current.lastPromptKey = '';
+                                  }
+                                  try {
+                                    ChiptuneAudio.playBulkheadClunk?.();
+                                    ChiptuneAudio.playStructuralShift?.(0, 0.78);
+                                  } catch {}
+                                  showWhisper('SPATIAL LOCK RELEASED // NORTH BULKHEAD 01-B EXPOSED', 4200, 'CRITICAL');
+                                  window.setTimeout(() => {
+                                    setActiveTerminal((cur) => (cur?.id === 'term-01-loop' ? null : cur));
                                   }, 650);
                                 } else {
                                   try {
@@ -7401,7 +7432,7 @@ export default function FirstPersonTestScreen({
               </div>
               {[
                 { depth: 0, elev: '803', label: 'SECTOR 00 // ERROR 803: UNDEFINED STATE', style: 'ABYSS' },
-                { depth: 1, elev: '-02', label: 'SECTOR 01 // LOAD-BEARING TRENCH', style: 'TRENCH' },
+                { depth: 1, elev: '-02', label: 'SECTOR 01 // SPATIAL LOOP', style: 'TRENCH' },
                 { depth: 2, elev: '-03', label: 'SECTOR 02 // CALIBRATION GALLERY', style: 'GALLERY' },
                 { depth: 3, elev: '-04', label: 'SECTOR 03 // RECURSIVE LABYRINTH', style: 'LABYRINTH' },
                 { depth: 4, elev: '-05', label: 'SECTOR 04 // DOUBLE-HELIX WELL', style: 'HELIX' },
