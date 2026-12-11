@@ -1580,7 +1580,645 @@ function buildFleshTextures(): BiomeTextureSet {
   return { wallA, wallB, wallC, wallD, floor, ceil };
 }
 
+// ============================================================================
+// PER-ROOM SANCTUM TEXTURES: each post-boss room gets its own wall/floor/ceiling set.
+// All colours come from the room theme; the structure of the art is what makes each room unique.
+//   Weaver   -> loom hall: timber frames, woven cloth, spools and a spider-web tapestry
+//   Zealot   -> penitential nave: ashlar vaulting, lancet windows, chains, blood-washed stone
+//   Begotten -> flooded cloister: rubble masonry, rising damp, roots, an egg-and-spiral relief
+// Wall C always keeps the sconce flame in the same spot (the wall lights are placed on wall-C tiles).
+// ============================================================================
+type RmRgb = [number, number, number];
+const rmMix = (a: RmRgb, b: RmRgb, k: number): RmRgb => [
+  a[0] + (b[0] - a[0]) * k,
+  a[1] + (b[1] - a[1]) * k,
+  a[2] + (b[2] - a[2]) * k,
+];
+const rmMul = (a: RmRgb, k: number): RmRgb => [a[0] * k, a[1] * k, a[2] * k];
+const rmPut = (tex: ProceduralTexture, x: number, y: number, c: RmRgb, em = 0, spec = 0): void =>
+  setTexPx(tex, x, y, c[0], c[1], c[2], em, spec);
+const rmSmooth = (a: number, b: number, v: number): number => {
+  const t = Math.max(0, Math.min(1, (v - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
+// Tile-seamless jittered-cell lookup: d1/d2 = distance to the nearest / second nearest cell centre
+function rmCells(x: number, y: number, n: number, seed: number): { d1: number; d2: number; id: number } {
+  const cs = TEX_SIZE / n;
+  const cx = Math.floor(x / cs);
+  const cy = Math.floor(y / cs);
+  let d1 = 1e9;
+  let d2 = 1e9;
+  let id = 0;
+  for (let oy = -1; oy <= 1; oy++) {
+    for (let ox = -1; ox <= 1; ox++) {
+      const gx = cx + ox;
+      const gy = cy + oy;
+      const wx = ((gx % n) + n) % n;
+      const wy = ((gy % n) + n) % n;
+      const px = (gx + 0.15 + hash2d(wx, wy, seed) * 0.7) * cs;
+      const py = (gy + 0.15 + hash2d(wx, wy, seed + 91) * 0.7) * cs;
+      const d = Math.hypot(x - px, y - py);
+      if (d < d1) {
+        d2 = d1;
+        d1 = d;
+        id = wy * n + wx;
+      } else if (d < d2) d2 = d;
+    }
+  }
+  return { d1, d2, id };
+}
+
+// Sconce flame blob shared by all rooms (kept at the original position so wall lights still line up)
+function rmSconceFlame(tex: ProceduralTexture, flame: RmRgb): void {
+  addTexLightBounce(tex, 64, 54, 48, flame[0] * 0.55, flame[1] * 0.55, flame[2] * 0.55, 0.82);
+}
+function rmSconceFire(tex: ProceduralTexture, flame: RmRgb): void {
+  for (let y = 30; y <= 55; y++) {
+    for (let x = 54; x <= 74; x++) {
+      const dx = (x - 64) / 7;
+      const dy = (y - 46) / 14;
+      const d = dx * dx + dy * dy;
+      if (d < 1.0) {
+        const core = d < 0.35;
+        const mid = d < 0.62;
+        const c: RmRgb = core ? [255, 250, 235] : mid ? rmMix(flame, [255, 255, 255], 0.45) : flame;
+        setTexPx(tex, x, y, c[0], c[1], c[2], core ? 255 : 225, 0);
+      }
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// THE WEAVER: loom hall
+// ---------------------------------------------------------------------------
+function buildWeaverTextures(theme: FpsBiomeTheme): BiomeTextureSet {
+  const cloth: RmRgb = [theme.wallRgb[0], theme.wallRgb[1], theme.wallRgb[2]];
+  const trim = parseHexRgb(theme.trimHex) as RmRgb;
+  const flame = parseCsvRgb(theme.flameRgb, trim) as RmRgb;
+  const wood: RmRgb = [cloth[0] * 0.27, cloth[1] * 0.19, cloth[2] * 0.12];
+
+  const base = (tex: ProceduralTexture, seed: number, hangers: boolean): void => {
+    for (let y = 0; y < TEX_SIZE; y++) {
+      for (let x = 0; x < TEX_SIZE; x++) {
+        const beam = y < 10 || y >= 118;
+        const post = x < 8 || x >= 120;
+        if (beam || post) {
+          const grain = (hash2d(post && !beam ? x : 0, post && !beam ? 0 : y, seed) - 0.5) * 24 +
+            (fbmTileNoise(x, y, 6, seed + 5) - 0.5) * 14;
+          let c = rmMul(wood, 1) as RmRgb;
+          c = [c[0] + grain, c[1] + grain * 0.8, c[2] + grain * 0.6];
+          if (y === 9 || y === 118 || x === 7 || x === 120) c = rmMul(c, 1.6) as RmRgb;
+          if (y === 0 || y === 127) c = rmMul(c, 0.6) as RmRgb;
+          const stud = ((y < 10 && (y >= 3 && y <= 5) && x % 16 >= 7 && x % 16 <= 9) ||
+            (y >= 118 && (y >= 122 && y <= 124) && x % 16 >= 7 && x % 16 <= 9) ||
+            (post && y % 24 >= 11 && y % 24 <= 13 && (x % 120) >= 2 && (x % 120) <= 4 && y >= 10 && y < 118));
+          if (stud) rmPut(tex, x, y, rmMul(trim, 0.85) as RmRgb, 70, 150);
+          else rmPut(tex, x, y, c, 0, 20);
+          continue;
+        }
+        // woven cloth: 2px threads, over/under checker
+        const over = ((x >> 1) + (y >> 1)) & 1;
+        const sub = over ? (y & 1) : (x & 1);
+        let k = (over ? 0.72 : 0.58) * (sub ? 1.0 : 0.84);
+        k *= 0.92 + fbmTileNoise(x, y, 8, seed) * 0.16;
+        if (y < 18) k *= 0.82 + (y - 10) * 0.02; // shade under the top beam
+        if (y > 108) k *= 0.82 + (118 - y) * 0.02;
+        let c = rmMul(cloth, k) as RmRgb;
+        if (x >= 62 && x <= 65) c = rmMix(c, rmMul(trim, 0.7) as RmRgb, 0.55); // woven gold stripe
+        rmPut(tex, x, y, c, 0, 0);
+      }
+    }
+    if (hangers) {
+      for (const hx of [26, 54, 90, 108]) {
+        const len = 34 + Math.floor(hash2d(hx, 3, seed) * 40);
+        for (let y = 10; y < 10 + len; y++) rmPut(tex, hx, y, rmMul(trim, 0.8) as RmRgb, 22, 60);
+        rmPut(tex, hx, 10 + len, trim, 90, 120);
+        rmPut(tex, hx, 11 + len, trim, 90, 120);
+      }
+    }
+  };
+
+  const wallA = createEmptyTexture();
+  const wallB = createEmptyTexture();
+  const wallC = createEmptyTexture();
+  const wallD = createEmptyTexture();
+  const floor = createEmptyTexture();
+  const ceil = createEmptyTexture();
+  base(wallA, 1, true);
+  base(wallB, 2, false);
+  base(wallC, 3, false);
+  base(wallD, 4, false);
+
+  // B: giant spool with the thread running off to a needle
+  for (let y = 33; y <= 95; y++) {
+    for (let x = 38; x <= 89; x++) {
+      const flange = (y >= 33 && y <= 39) || (y >= 89 && y <= 95);
+      const core = x >= 46 && x <= 81 && y >= 40 && y <= 88;
+      if (flange && x >= 38 && x <= 89) {
+        const edge = y === 33 || y === 95 || y === 39 || y === 89 || x === 38 || x === 89;
+        const w = 0.8 + (hash2d(x, y, 7) - 0.5) * 0.3;
+        rmPut(wallB, x, y, edge ? rmMul(trim, 0.8) as RmRgb : rmMul(wood, 2.2 * w) as RmRgb, edge ? 60 : 0, 90);
+      } else if (core) {
+        const band = ((y >> 1) & 1) === 0;
+        const shade = 0.6 + 0.5 * Math.sin((Math.PI * (x - 46)) / 35);
+        const c = rmMul(trim, (band ? 0.92 : 0.7) * shade) as RmRgb;
+        rmPut(wallB, x, y, c, band ? 70 : 35, 110);
+      }
+    }
+  }
+  for (let i = 0; i <= 120; i++) {
+    const t = i / 120;
+    const px = Math.round(81 + 26 * t);
+    const py = Math.round(62 + 44 * Math.pow(t, 1.5));
+    rmPut(wallB, px, py, trim, 80, 130);
+    rmPut(wallB, px + 1, py, rmMul(trim, 0.8) as RmRgb, 60, 130);
+  }
+  for (let i = 0; i < 9; i++) rmPut(wallB, 106 + i, 106 + Math.round(i * 0.7), [235, 232, 220], 40, 255); // needle
+
+  // C: spindle-whorl sconce
+  rmSconceFlame(wallC, flame);
+  for (let y = 52; y < 94; y++) {
+    for (let x = 48; x <= 80; x++) {
+      const dx = Math.abs(x - 64);
+      const bowl = y >= 54 && y <= 65 && dx <= 11 - Math.floor((y - 54) * 0.4);
+      const stem = y > 65 && y <= 92 && dx <= 2;
+      const whorl = (y >= 70 && y <= 72 && dx <= 9) || (y >= 80 && y <= 82 && dx <= 7) || (y >= 88 && y <= 89 && dx <= 5);
+      if (bowl || stem || whorl) rmPut(wallC, x, y, rmMul(trim, whorl ? 0.78 : 0.62) as RmRgb, 25, 100);
+    }
+  }
+  rmSconceFire(wallC, flame);
+
+  // D: spider-web tapestry
+  const cxw = 64;
+  const cyw = 50;
+  for (let y = 14; y <= 118; y++) {
+    for (let x = 26; x <= 101; x++) {
+      const inside = x >= 31 && x <= 96 && y >= 19 && y <= 104;
+      const border = x >= 26 && x <= 101 && y >= 14 && y <= 108;
+      if (y > 108) {
+        // fringe threads
+        if (x % 3 === 0 && y <= 108 + 4 + Math.floor(hash2d(x, 9, 11) * 8)) rmPut(wallD, x, y, rmMul(trim, 0.75) as RmRgb, 25, 60);
+        continue;
+      }
+      if (!border) continue;
+      if (!inside) {
+        const tick = (x + y) % 6 < 2;
+        rmPut(wallD, x, y, rmMul(trim, tick ? 0.95 : 0.7) as RmRgb, tick ? 60 : 25, 90);
+        continue;
+      }
+      const weave = ((x + y) & 3) === 0 ? 1.0 : 0.82;
+      let c = rmMul(cloth, 0.12 * weave) as RmRgb;
+      let em = 0;
+      const dx = x - cxw;
+      const dy = y - cyw;
+      const r = Math.hypot(dx, dy);
+      const ang = Math.atan2(dy, dx);
+      const aa = ((ang + Math.PI) / (Math.PI * 2)) * 12;
+      const frac = aa - Math.floor(aa);
+      const spokeD = Math.min(frac, 1 - frac) * r * ((Math.PI * 2) / 12);
+      const rEff = r * (1 + 0.1 * Math.sin(frac * Math.PI));
+      const ringHit = [8, 15, 22, 30, 38].some((R) => Math.abs(rEff - R) < 0.75);
+      if ((spokeD < 0.75 && r < 44) || (ringHit && r < 44)) {
+        c = rmMul(trim, 0.9) as RmRgb;
+        em = 70;
+      }
+      rmPut(wallD, x, y, c, em, em ? 80 : 0);
+    }
+  }
+  // dragline + spider
+  for (let y = cyw; y <= 72; y++) rmPut(wallD, cxw, y, trim, 90, 100);
+  const spider: Array<[number, number]> = [];
+  for (let yy = -4; yy <= 4; yy++) for (let xx = -3; xx <= 3; xx++) if ((xx * xx) / 9 + (yy * yy) / 16 <= 1) spider.push([xx, yy + 79]);
+  for (let yy = -2; yy <= 2; yy++) for (let xx = -2; xx <= 2; xx++) if (xx * xx + yy * yy <= 4) spider.push([xx, yy + 72]);
+  for (const [sx, sy] of spider) rmPut(wallD, cxw + sx, sy, trim, 140, 150);
+  const legs: Array<Array<[number, number]>> = [
+    [[3, 76], [8, 72], [12, 74]], [[3, 78], [10, 76], [15, 80]], [[3, 80], [10, 82], [14, 88]], [[3, 82], [8, 87], [10, 93]],
+  ];
+  for (const leg of legs) {
+    for (const sgn of [-1, 1]) {
+      for (let i = 0; i < leg.length - 1; i++) {
+        const [x0, y0] = leg[i];
+        const [x1, y1] = leg[i + 1];
+        const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) * 2;
+        for (let s = 0; s <= steps; s++) {
+          const t = s / steps;
+          rmPut(wallD, cxw + sgn * Math.round(x0 + (x1 - x0) * t), Math.round(y0 + (y1 - y0) * t), trim, 130, 140);
+        }
+      }
+    }
+  }
+
+  // floor: basket-weave rug with a gold lozenge
+  for (let y = 0; y < TEX_SIZE; y++) {
+    for (let x = 0; x < TEX_SIZE; x++) {
+      const border = x < 7 || x >= 121 || y < 7 || y >= 121;
+      const pin = x === 9 || x === 118 || y === 9 || y === 118;
+      if (pin) { rmPut(floor, x, y, rmMul(trim, 0.7) as RmRgb, 40, 130); continue; }
+      if (border) {
+        const stripe = ((x + y) & 7) < 4;
+        rmPut(floor, x, y, rmMul(cloth, stripe ? 0.2 : 0.3) as RmRgb, 0, 40);
+        continue;
+      }
+      const bx = x >> 4;
+      const by = y >> 4;
+      const horiz = (bx + by) & 1;
+      const t = horiz ? y & 3 : x & 3;
+      let k = (horiz ? 0.40 : 0.30) * (t < 2 ? 1.0 : 0.8);
+      k *= 0.9 + fbmTileNoise(x, y, 8, 601) * 0.2;
+      let c = rmMul(cloth, k) as RmRgb;
+      let em = 0;
+      const md = Math.abs(x - 64) + Math.abs(y - 64);
+      if (md === 22 || md === 21 || md <= 3) { c = rmMul(trim, 0.85) as RmRgb; em = 45; }
+      rmPut(floor, x, y, c, em, 60);
+    }
+  }
+  // ceiling: timber beams over fine warp threads, spool boss
+  for (let y = 0; y < TEX_SIZE; y++) {
+    for (let x = 0; x < TEX_SIZE; x++) {
+      const beam = x < 12 || x >= 116 || y < 12 || y >= 116 || Math.abs(x - 64) < 5 || Math.abs(y - 64) < 5;
+      const boss = Math.hypot(x - 64, y - 64) < 10;
+      if (boss) {
+        const ring = Math.hypot(x - 64, y - 64) > 7;
+        rmPut(ceil, x, y, rmMul(trim, ring ? 0.8 : 0.55) as RmRgb, ring ? 55 : 25, 90);
+      } else if (beam) {
+        const g = (hash2d(x >> 2, y, 13) - 0.5) * 18;
+        rmPut(ceil, x, y, [wood[0] * 1.5 + g, wood[1] * 1.5 + g * 0.8, wood[2] * 1.5 + g * 0.6], 0, 20);
+      } else {
+        const thread = x % 3 === 0;
+        rmPut(ceil, x, y, rmMul(thread ? trim : cloth, thread ? 0.3 : 0.1) as RmRgb, thread ? 18 : 0, 0);
+      }
+    }
+  }
+  return { wallA, wallB, wallC, wallD, floor, ceil };
+}
+
+// ---------------------------------------------------------------------------
+// THE ZEALOT: penitential nave
+// ---------------------------------------------------------------------------
+function buildZealotTextures(theme: FpsBiomeTheme): BiomeTextureSet {
+  const stone: RmRgb = [theme.wallRgb[0], theme.wallRgb[1], theme.wallRgb[2]];
+  const trim = parseHexRgb(theme.trimHex) as RmRgb;
+  const flame = parseCsvRgb(theme.flameRgb, trim) as RmRgb;
+  const blood = parseHexRgb(theme.accentSoft) as RmRgb;
+  const iron: RmRgb = [38, 34, 38];
+
+  const wallA = createEmptyTexture();
+  const wallB = createEmptyTexture();
+  const wallC = createEmptyTexture();
+  const wallD = createEmptyTexture();
+  const floor = createEmptyTexture();
+  const ceil = createEmptyTexture();
+
+  const base = (tex: ProceduralTexture, seed: number, drips: boolean): void => {
+    for (let y = 0; y < TEX_SIZE; y++) {
+      for (let x = 0; x < TEX_SIZE; x++) {
+        let c: RmRgb;
+        let spec = 0;
+        let em = 0;
+        if (y < 8) {
+          // dentil cornice
+          const dent = x % 8 < 4;
+          c = rmMul(stone, dent ? 0.74 : 0.46) as RmRgb;
+          if (y === 7) c = rmMul(c, 0.55) as RmRgb;
+        } else if (y >= 120) {
+          c = rmMul(stone, y === 120 ? 0.78 : 0.5) as RmRgb;
+        } else if (x >= 112) {
+          // engaged column with capital and base rings
+          const cyl = Math.sin((Math.PI * (x - 112 + 0.5)) / 16);
+          let k = 0.38 + 0.62 * cyl;
+          if ((y >= 8 && y <= 15) || (y >= 112 && y <= 119)) k *= (y % 4 < 2 ? 1.18 : 0.8);
+          c = rmMul(stone, k) as RmRgb;
+          spec = 30;
+        } else {
+          const course = Math.floor((y - 8) / 28);
+          const row = (y - 8) % 28;
+          const off = course & 1 ? 32 : 0;
+          const bx = (x + off) % 64;
+          const block = Math.floor((x + off) / 64);
+          const mortar = row === 0 || bx === 0;
+          if (mortar) {
+            c = rmMul(stone, 0.26) as RmRgb;
+          } else {
+            let k = 0.62 + (hash2d(block, course, seed) - 0.5) * 0.16 +
+              (hash2d(x >> 1, y >> 1, seed + 9) - 0.5) * 0.07 + (fbmTileNoise(x, y, 7, seed + 2) - 0.5) * 0.1;
+            if (row === 1 || bx === 1) k *= 1.14;
+            if (row === 27 || bx === 63) k *= 0.82;
+            c = rmMul(stone, k) as RmRgb;
+          }
+          if (drips && x < 108) {
+            const col = x >> 2;
+            const top = 34 + hash2d(col, 0, seed) * 34;
+            const len = 16 + hash2d(col, 1, seed) * 66;
+            if (hash2d(col, 2, seed) > 0.42 && y > top && y < top + len) {
+              const f = 1 - ((y - top) / len) * 0.55;
+              c = rmMix(c, rmMul(blood, 0.7) as RmRgb, 0.62 * f);
+              spec = 150;
+            }
+          }
+          if (y > 104) c = rmMix(c, rmMul(blood, 0.5) as RmRgb, 0.22);
+        }
+        rmPut(tex, x, y, c, em, spec);
+      }
+    }
+  };
+  base(wallA, 1, true);
+  base(wallB, 2, false);
+  base(wallC, 3, false);
+  base(wallD, 4, false);
+
+  // B: pointed lancet window with lead lattice and a glowing cross
+  for (let y = 18; y <= 114; y++) {
+    for (let x = 36; x <= 91; x++) {
+      const dx = Math.abs(x - 63.5);
+      let hw = 22;
+      if (y < 50) hw = 22 * (1 - Math.pow((50 - y) / 32, 1.7));
+      const inGlass = y >= 18 && y <= 110 && dx <= hw && hw > 0;
+      const inSurround = y >= 14 && y <= 114 && dx <= hw + 4 && (y < 50 ? hw + 4 > 0 : true);
+      if (inGlass) {
+        const t = Math.max(0, Math.min(1, (y - 18) / 92));
+        const lead = (x + y) % 14 === 0 || (x - y + 224) % 14 === 0 || dx > hw - 1.2;
+        if (lead) { rmPut(wallB, x, y, [22, 16, 18], 0, 80); continue; }
+        const glass = rmMix(rmMul(blood, 0.55) as RmRgb, flame, Math.pow(t, 1.4) * 0.9);
+        const cross = (x >= 62 && x <= 65 && y >= 26 && y <= 100) || (y >= 54 && y <= 57 && x >= 50 && x <= 77);
+        rmPut(wallB, x, y, cross ? rmMix(flame, [255, 255, 255], 0.45) as RmRgb : glass, cross ? 230 : 55 + t * 110, 160);
+      } else if (inSurround) {
+        const k = y < 50 ? 0.82 : 0.7;
+        rmPut(wallB, x, y, rmMul(trim, k * (0.85 + hash2d(x, y, 5) * 0.15)) as RmRgb, 12, 60);
+      }
+    }
+  }
+
+  // C: iron brazier on a hanging chain
+  rmSconceFlame(wallC, flame);
+  for (let y = 52; y < 100; y++) {
+    for (let x = 48; x <= 80; x++) {
+      const dx = Math.abs(x - 64);
+      const bowl = y >= 54 && y <= 65 && dx <= 11 - Math.floor((y - 54) * 0.4);
+      if (bowl) {
+        const rim = y === 54 || y === 55;
+        rmPut(wallC, x, y, rim ? rmMul(trim, 0.7) as RmRgb : rmMul(iron, 1.0 + (x < 64 ? 0.35 : 0)) as RmRgb, rim ? 80 : 10, 140);
+      }
+    }
+  }
+  for (let k = 0; k < 8; k++) {
+    const y0 = 66 + k * 4;
+    for (let i = 0; i < 4; i++) {
+      if (k % 2 === 0) { rmPut(wallC, 63, y0 + i, rmMul(iron, 1.7) as RmRgb, 0, 160); rmPut(wallC, 64, y0 + i, rmMul(iron, 0.9) as RmRgb, 0, 160); }
+      else if (i < 2) { for (let xx = 61; xx <= 66; xx++) rmPut(wallC, xx, y0 + i, rmMul(iron, i === 0 ? 1.9 : 1.0) as RmRgb, 0, 160); }
+    }
+  }
+  for (let y = 96; y <= 101; y++) rmPut(wallC, 64, y, rmMul(iron, 1.5) as RmRgb, 0, 140);
+  rmSconceFire(wallC, flame);
+
+  // D: swallowtail banner with a lash-scored cross
+  for (let y = 14; y <= 110; y++) {
+    for (let x = 32; x <= 95; x++) {
+      const dx = Math.abs(x - 63.5);
+      if (y > 98 && dx < (y - 98) * 1.5) continue; // swallowtail notch
+      if (y > 108) continue;
+      const rod = y >= 14 && y <= 19;
+      if (rod) {
+        const end = x <= 36 || x >= 91;
+        rmPut(wallD, x, y, end ? rmMul(trim, 0.95) as RmRgb : rmMul(iron, 1.25) as RmRgb, end ? 80 : 0, 120);
+        continue;
+      }
+      const edge = x <= 36 || x >= 91 || y >= 106;
+      const pleat = 0.82 + Math.sin(x * 0.9) * 0.12;
+      let c = rmMul(blood, 1.05 * pleat) as RmRgb;
+      let em = 0;
+      if (edge) { c = rmMul(trim, 0.78) as RmRgb; em = 45; }
+      else {
+        // three lash strokes
+        for (let i = 0; i < 3; i++) {
+          const ly = 30 + (x - 40) * 0.95 + i * 8 + Math.sin(x * 0.28) * 1.5;
+          if (Math.abs(y - ly) < 0.7 && x >= 40 && x <= 86) { c = rmMix(c, rmMul(flame, 0.85) as RmRgb, 0.8); em = 40; }
+        }
+        const cross = (x >= 61 && x <= 66 && y >= 28 && y <= 94) || (y >= 44 && y <= 49 && x >= 48 && x <= 79);
+        const crossEdge = cross && (x === 61 || x === 66 || y === 28 || y === 94 || (y >= 44 && y <= 49 && (y === 44 || y === 49)) || x === 48 || x === 79);
+        if (cross) { c = rmMul(trim, crossEdge ? 0.7 : 1.0) as RmRgb; em = crossEdge ? 60 : 110; }
+      }
+      rmPut(wallD, x, y, c, em, 20);
+    }
+  }
+
+  // floor: dark marble with an inlaid cruciform
+  for (let y = 0; y < TEX_SIZE; y++) {
+    for (let x = 0; x < TEX_SIZE; x++) {
+      const border = x < 7 || x >= 121 || y < 7 || y >= 121;
+      const pin = x === 9 || x === 118 || y === 9 || y === 118;
+      const arm = (Math.abs(x - 63.5) < 3 && Math.abs(y - 63.5) < 38) || (Math.abs(y - 63.5) < 3 && Math.abs(x - 63.5) < 38) ||
+        (Math.abs(x - 63.5) < 3 && Math.abs(y - 63.5) < 38);
+      if (pin || arm) { rmPut(floor, x, y, rmMul(trim, arm ? 0.82 : 0.65) as RmRgb, arm ? 50 : 38, 150); continue; }
+      const checker = ((x >> 6) + (y >> 6)) & 1;
+      const fbm = fbmTileNoise(x, y, 6, 709);
+      const vein = Math.abs(fbm - 0.5) < 0.028 ? 26 : 0;
+      const k = border ? 0.2 : checker ? 0.3 : 0.4;
+      const diamond = Math.abs(Math.abs(x - 64) + Math.abs(y - 64) - 22) < 1.2;
+      const g = (fbm - 0.5) * 16 + vein;
+      if (diamond) rmPut(floor, x, y, rmMul(trim, 0.6) as RmRgb, 28, 140);
+      else rmPut(floor, x, y, [stone[0] * k + g, stone[1] * k * 0.92 + g, stone[2] * k * 0.92 + g], 0, 120);
+    }
+  }
+  // ceiling: groin vault with a cross boss
+  for (let y = 0; y < TEX_SIZE; y++) {
+    for (let x = 0; x < TEX_SIZE; x++) {
+      const rib = x < 8 || x >= 120 || y < 8 || y >= 120 || Math.abs(x - y) < 4 || Math.abs(x + y - 127) < 4;
+      const boss = Math.hypot(x - 63.5, y - 63.5) < 11;
+      if (boss) {
+        const cross = (Math.abs(x - 63.5) < 2 && Math.abs(y - 63.5) < 8) || (Math.abs(y - 63.5) < 2 && Math.abs(x - 63.5) < 8);
+        rmPut(ceil, x, y, rmMul(trim, cross ? 0.95 : 0.55) as RmRgb, cross ? 70 : 20, 90);
+      } else {
+        const fbm = fbmTileNoise(x, y, 8, 711);
+        const k = rib ? 0.4 : 0.17;
+        const stain = !rib && fbm > 0.66 ? 0.5 : 1;
+        rmPut(ceil, x, y, [
+          stone[0] * k * stain + (fbm - 0.5) * 12 + (stain < 1 ? blood[0] * 0.1 : 0),
+          stone[1] * k * stain + (fbm - 0.5) * 12,
+          stone[2] * k * stain + (fbm - 0.5) * 12,
+        ], 0, 0);
+      }
+    }
+  }
+  return { wallA, wallB, wallC, wallD, floor, ceil };
+}
+
+// ---------------------------------------------------------------------------
+// THE BEGOTTEN: flooded cloister
+// ---------------------------------------------------------------------------
+function buildBegottenTextures(theme: FpsBiomeTheme): BiomeTextureSet {
+  const stone: RmRgb = [theme.wallRgb[0], theme.wallRgb[1], theme.wallRgb[2]];
+  const trim = parseHexRgb(theme.trimHex) as RmRgb;
+  const flame = parseCsvRgb(theme.flameRgb, trim) as RmRgb;
+  const growth = parseHexRgb(theme.accentSoft) as RmRgb;
+
+  const wallA = createEmptyTexture();
+  const wallB = createEmptyTexture();
+  const wallC = createEmptyTexture();
+  const wallD = createEmptyTexture();
+  const floor = createEmptyTexture();
+  const ceil = createEmptyTexture();
+
+  const base = (tex: ProceduralTexture, seed: number, roots: boolean): void => {
+    for (let y = 0; y < TEX_SIZE; y++) {
+      for (let x = 0; x < TEX_SIZE; x++) {
+        const cell = rmCells(x, y, 6, seed * 7 + 3);
+        const mortar = cell.d2 - cell.d1 < 1.4;
+        const tone = 0.56 + (hash2d(cell.id, 5, seed) - 0.5) * 0.2 + (fbmTileNoise(x, y, 8, seed + 4) - 0.5) * 0.12;
+        let c: RmRgb = mortar ? rmMul(stone, 0.3) as RmRgb : rmMul(stone, tone * (cell.d1 < 3 ? 0.92 : 1)) as RmRgb;
+        let spec = mortar ? 0 : 20;
+        // rising damp: darker, glossier, tinted toward the growth colour near the waterline
+        const damp = rmSmooth(48, 100, y);
+        c = rmMix(c, rmMul(growth, 0.55) as RmRgb, damp * 0.3 * (mortar ? 1.4 : 1));
+        c = rmMul(c, 1 - damp * 0.32) as RmRgb;
+        spec += damp * 150;
+        // lichen patches
+        const patch = fbmTileNoise(x, y, 7, seed + 21);
+        if (patch > 0.64 && y > 30) c = rmMix(c, growth, Math.min(0.5, (patch - 0.64) * 5));
+        // waterline
+        if (y >= 98 && y <= 99) c = rmMul(c, 0.55) as RmRgb;
+        // root veins creeping up from below
+        if (roots) {
+          const v = Math.abs(fbmTileNoise(x, y, 5, seed + 33) - 0.5);
+          if (v < 0.014 && y > 56) { c = rmMix(c, rmMul(growth, 1.1) as RmRgb, 0.85); spec = 90; }
+        }
+        rmPut(tex, x, y, c, 0, spec);
+      }
+    }
+  };
+  base(wallA, 1, true);
+  base(wallB, 2, false);
+  base(wallC, 3, false);
+  base(wallD, 4, false);
+
+  // B: round-arched arcade niche with colonnettes and a keystone
+  for (let y = 16; y <= 114; y++) {
+    for (let x = 26; x <= 101; x++) {
+      const dxc = x - 63.5;
+      const archCy = 54;
+      const inOuter = y >= archCy ? Math.abs(dxc) <= 33 : Math.hypot(dxc, y - archCy) <= 33;
+      const inInner = y >= archCy ? Math.abs(dxc) <= 25 : Math.hypot(dxc, y - archCy) <= 25;
+      if (!inOuter || y > 112) continue;
+      if (!inInner) {
+        const ring = y < archCy ? Math.atan2(y - archCy, dxc) : 0;
+        const joint = y < archCy && (((ring + Math.PI) / (Math.PI / 8)) % 1) < 0.07;
+        const keystone = y < archCy && Math.abs(dxc) < 4 && Math.hypot(dxc, y - archCy) > 25;
+        let c = rmMul(trim, keystone ? 0.85 : 0.62) as RmRgb;
+        c = rmMul(c, 0.9 + hash2d(x, y, 5) * 0.18) as RmRgb;
+        if (joint) c = rmMul(c, 0.6) as RmRgb;
+        rmPut(wallB, x, y, c, keystone ? 40 : 10, 60);
+      } else {
+        // recess: deep shadow, lighter toward the floor with a damp sheen
+        const t = rmSmooth(20, 112, y);
+        const c = rmMix(rmMul(stone, 0.08) as RmRgb, rmMul(growth, 0.55) as RmRgb, t * 0.5);
+        rmPut(wallB, x, y, c, 0, 120 * t);
+        // colonnettes at the sides
+        if ((Math.abs(dxc) >= 20 && Math.abs(dxc) <= 25) && y > archCy) {
+          const cyl = Math.sin(Math.PI * ((Math.abs(dxc) - 20) / 5.5));
+          rmPut(wallB, x, y, rmMul(trim, 0.35 + 0.55 * cyl) as RmRgb, 0, 50);
+        }
+      }
+    }
+  }
+  for (let x = 40; x <= 87; x++) for (let y = 104; y <= 109; y++) rmPut(wallB, x, y, rmMul(trim, y === 104 ? 0.8 : 0.5) as RmRgb, 0, 40);
+
+  // C: scallop-shell sconce on a root tendril
+  rmSconceFlame(wallC, flame);
+  for (let y = 52; y < 96; y++) {
+    for (let x = 46; x <= 82; x++) {
+      const dx = x - 64;
+      const dy = y - 66;
+      const shell = dy <= 0 && dy >= -13 && Math.hypot(dx / 1.7, dy) <= 12;
+      if (shell) {
+        const a = Math.atan2(dy, dx);
+        const rib = Math.abs(((a / (Math.PI / 9)) % 1)) < 0.18;
+        rmPut(wallC, x, y, rmMul(trim, rib ? 0.45 : 0.78) as RmRgb, rib ? 10 : 30, 110);
+      }
+      const tx = 64 + 3 * Math.sin((y - 66) * 0.28);
+      if (y > 66 && y <= 94 && Math.abs(x - tx) < 1.5) rmPut(wallC, x, y, rmMul(growth, 1.2) as RmRgb, 6, 90);
+    }
+  }
+  rmSconceFire(wallC, flame);
+
+  // D: egg-and-spiral relief with roots reaching down
+  const ex = 64;
+  const ey = 52;
+  for (let y = 12; y <= 118; y++) {
+    for (let x = 30; x <= 97; x++) {
+      const e = Math.hypot((x - ex) / 24, (y - ey) / 32);
+      const frame = x >= 30 && x <= 97 && y >= 14 && y <= 106;
+      if (!frame) continue;
+      const edge = x <= 32 || x >= 95 || y <= 16 || y >= 104;
+      let c = rmMul(stone, 0.18) as RmRgb;
+      let em = 0;
+      if (edge) { c = rmMul(trim, 0.6) as RmRgb; em = 20; }
+      else if (e <= 1.0) {
+        c = rmMul(trim, e > 0.9 ? 0.85 : 0.3 + (1 - e) * 0.2) as RmRgb;
+        em = e > 0.9 ? 70 : 0;
+        // spiral inside the egg
+        const dx = x - ex;
+        const dy = y - (ey + 4);
+        const r = Math.hypot(dx, dy);
+        const th = Math.atan2(dy, dx);
+        const turns = (r / 3.1) - th / (Math.PI * 2);
+        if (Math.abs(turns - Math.round(turns)) * 3.1 < 0.8 && r < 20) { c = rmMul(trim, 0.95) as RmRgb; em = 90; }
+      }
+      rmPut(wallD, x, y, c, em, e <= 1 ? 90 : 20);
+    }
+  }
+  for (let k = 0; k < 7; k++) {
+    const startX = 50 + k * 4.5;
+    for (let y = 84; y <= 124; y++) {
+      const t = (y - 84) / 40;
+      const px = Math.round(startX + (k - 3) * 6.5 * t + Math.sin(y * 0.3 + k) * 2);
+      rmPut(wallD, px, y, rmMul(growth, 1.25) as RmRgb, 8, 100);
+    }
+  }
+
+  // floor: irregular flagstones, mossy joints and shallow puddles
+  for (let y = 0; y < TEX_SIZE; y++) {
+    for (let x = 0; x < TEX_SIZE; x++) {
+      const cell = rmCells(x, y, 4, 801);
+      const joint = cell.d2 - cell.d1 < 2.4;
+      const puddle = hash2d(cell.id, 3, 803) < 0.3 && cell.d2 - cell.d1 > 5;
+      const fbm = fbmTileNoise(x, y, 6, 805);
+      if (joint) { rmPut(floor, x, y, rmMix(rmMul(stone, 0.14) as RmRgb, growth, 0.45 + fbm * 0.4) as RmRgb, 0, 60); continue; }
+      if (puddle) {
+        const ripple = (Math.floor(cell.d1 / 6) & 1) === 0 ? 1 : 0.88;
+        rmPut(floor, x, y, rmMix(rmMul(stone, 0.12 * ripple) as RmRgb, rmMul(trim, 0.2) as RmRgb, 0.35) as RmRgb, 6, 235);
+        continue;
+      }
+      const k = 0.3 + (hash2d(cell.id, 9, 807) - 0.5) * 0.12 + (fbm - 0.5) * 0.1;
+      const mossy = fbm > 0.62 ? rmMix(rmMul(stone, k) as RmRgb, growth, 0.45) as RmRgb : rmMul(stone, k) as RmRgb;
+      rmPut(floor, x, y, mossy, 0, 90);
+    }
+  }
+  // ceiling: pointed rib vault stained by damp, a few dangling roots
+  for (let y = 0; y < TEX_SIZE; y++) {
+    for (let x = 0; x < TEX_SIZE; x++) {
+      const rib = x < 9 || x >= 119 || y < 9 || y >= 119 ||
+        Math.abs(Math.hypot(x, y) - 100) < 3.4 || Math.abs(Math.hypot(127 - x, 127 - y) - 100) < 3.4;
+      const fbm = fbmTileNoise(x, y, 8, 811);
+      const k = rib ? 0.38 : 0.16;
+      let c = rmMul(stone, k) as RmRgb;
+      if (!rib && fbm > 0.6) c = rmMix(c, growth, 0.35) as RmRgb;
+      const dangle = hash2d(x >> 2, 4, 813) > 0.82 && y < 20 + hash2d(x >> 2, 6, 813) * 50 && !rib && (x % 4 === 1);
+      if (dangle) c = rmMul(growth, 1.1) as RmRgb;
+      rmPut(ceil, x, y, c, 0, rib ? 50 : 20);
+    }
+  }
+  return { wallA, wallB, wallC, wallD, floor, ceil };
+}
+
 function buildSanctumTextures(theme: FpsBiomeTheme): BiomeTextureSet {
+  const roomKey = `${theme.id} ${theme.label}`.toUpperCase();
+  if (roomKey.includes('WEAVER')) return buildWeaverTextures(theme);
+  if (roomKey.includes('ZEALOT')) return buildZealotTextures(theme);
+  if (roomKey.includes('BEGOTTEN')) return buildBegottenTextures(theme);
+  return buildGenericSanctumTextures(theme);
+}
+
+function buildGenericSanctumTextures(theme: FpsBiomeTheme): BiomeTextureSet {
   const wallA = createEmptyTexture();
   const wallB = createEmptyTexture();
   const wallC = createEmptyTexture();
@@ -9044,6 +9682,14 @@ function renderHeightmapDda(fc: FramePassContext): void {
                 break;
               }
             }
+          }
+
+          if (!theme.wrapAround && (mapX < 0 || mapX >= mapW || mapY < 0 || mapY >= mapH)) {
+            if (openBeamIdx !== -1) {
+              beamExit[openBeamIdx] = nextDist;
+              openBeamIdx = -1;
+            }
+            break;
           }
 
           const wx = ((mapX % mapW) + mapW) % mapW;

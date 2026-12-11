@@ -345,7 +345,7 @@ const MEGASTRUCTURE_CONFIG: BiomeVisualConfig = {
 };
 
 const GV_SECTOR_COMMS: Record<number, string> = {
-  0: 'GV // "You actually made it down here. Keep moving — the sump sensors are blind."',
+  0: 'GV // "Good, you\'re in. Make your way to the lower Sectors. Use the Access Terminal nearby to open the Bulkhead."',
   1: 'GV // "Trench struts are groaning. Follow the conduits, do not look up at the gantries."',
   2: 'GV // "[STATIC] ...calibration gallery... find the uplink terminal in the scaled core..."',
   3: 'GV // "Three manual relays are holding Bulkhead 03-B. Trip them all. Stay ahead of the Surveyor."',
@@ -570,6 +570,21 @@ function resolveBiomeConfig(layout: DungeonLayout, bossKey?: ActBossType): Biome
         megaFogDensity: 0.095,
         ceilTop: '#04050a',
         ceilBottom: '#152232',
+      };
+    }
+    if (depth === 0) {
+      return {
+        ...MEGASTRUCTURE_CONFIG,
+        wrapAround: Boolean(layout.wrapAround),
+        id: 'biome-megastructure-00',
+        label: 'SECTOR 00 // ERROR 803: UNDEFINED STATE',
+        megaStyle: layout.megaStyle ?? 'ABYSS',
+        wallHeightScale: 9.2,
+        megaFogDensity: 0.082,
+        baseAmbientOverride: 0.48,
+        voidColor: '#05070a',
+        ceilTop: '#030406',
+        ceilBottom: '#131820',
       };
     }
     return {
@@ -1176,6 +1191,8 @@ export default function FirstPersonTestScreen({
   const gvCommTimerRef = useRef<number | null>(null);
   const helixPassCountRef = useRef<number>(0);
   const [gvInstallAnim, setGvInstallAnim] = useState<boolean>(false);
+  const [sector00Boot, setSector00Boot] = useState<'NONE' | 'GLITCH' | 'BLANK' | 'FLASH'>('NONE');
+  const sector00BootTimersRef = useRef<number[]>([]);
   const [relayGame, setRelayGame] = useState<{
     pos: number;
     dir: number;
@@ -1208,6 +1225,7 @@ export default function FirstPersonTestScreen({
         pushGvComm('CH-R // [CARRIER STATIC — NO UPLINK MOUNTED]', 4800);
         return;
       }
+      if (megaDepth === 0) return;
       const line = GV_SECTOR_COMMS[megaDepth];
       if (line) pushGvComm(line, 7200);
     }
@@ -1685,7 +1703,7 @@ export default function FirstPersonTestScreen({
     };
     triggeredLoreRef.current = new Set();
     seedMegaEnemiesForLayout(layout);
-    if (layout.megastructure && layout.id !== 'mega-combat-test-range' && layout.id !== 'mega-nacht-test' && stalkerEnabledRef.current) {
+    if (layout.megastructure && layout.id !== 'mega-combat-test-range' && layout.id !== 'mega-nacht-test' && layout.megaDepth !== 0 && stalkerEnabledRef.current) {
       const mw = initialGeo.grid[0].length;
       const mh = initialGeo.grid.length;
       const stX = ((sx + 13) % mw) + 0.5;
@@ -1724,25 +1742,64 @@ export default function FirstPersonTestScreen({
       stalkerRef.current.alertMode = 'IDLE';
     }
 
+    for (const tid of sector00BootTimersRef.current) window.clearTimeout(tid);
+    sector00BootTimersRef.current = [];
+    setSector00Boot('NONE');
+
     if (layout.megastructure) {
       const depth = layout.megaDepth ?? 0;
-      const megaArrival =
-        layout.id === 'mega-combat-test-range'
-          ? 'DEV // COMBAT TEST RANGE — EQUIP ARC-LANCE AT LOCKER [13,24]'
-          : layout.id === 'mega-nacht-test'
-            ? 'DEV // NACHT BUNKER — GRAB ARC-LANCE ON EAST WALL [25,19]'
-            : depth === 0
-            ? 'SECTOR 00 // ELEV -01.0M — FOUNDATION SUMP'
-            : depth === 1
-              ? 'SECTOR 01 // ELEV -02.0M — LOAD-BEARING TRENCH'
-              : depth === 2
-                ? 'SECTOR 02 // ELEV -03.0M — CALIBRATION GALLERY'
-                : depth === 3
-                  ? 'SECTOR 03 // ELEV -04.0M — RECURSION CONDUIT'
-                  : depth === 4
-                    ? 'SECTOR 04 // ELEV -05.0M — HELIX SHAFT'
-                    : 'SECTOR 05 // ELEV -06.0M — COUNTERWEIGHT ABYSS';
-      showWhisper(megaArrival, 4800, 'CRITICAL');
+      if (layout.id === 'megastructure-00' && depth === 0) {
+        const targetLayer = megaStoryRef.current.relaysUnlocked['sysadmin-00'] ? '00-UNLOCKED' : '00-A';
+        setSector00Boot('GLITCH');
+        try {
+          ChiptuneAudio.playStructuralShift?.(0, 0.9);
+          ChiptuneAudio.playTerminalBeep?.('close');
+        } catch {}
+
+        const tBlank = window.setTimeout(() => {
+          setSector00Boot('BLANK');
+        }, 2600);
+
+        const tGv = window.setTimeout(() => {
+          pushGvComm(GV_SECTOR_COMMS[0], 9200);
+        }, 3100);
+
+        const tLoad = window.setTimeout(() => {
+          setSector00Boot('FLASH');
+          const resolvedGeo = buildLiveGeoForLayer(layoutRef.current, targetLayer);
+          liveGeoRef.current = resolvedGeo;
+          simRef.current.shiftStates = resolvedGeo.shiftStates;
+          simRef.current.lastAutomapLayer = '';
+          simRef.current.lastPromptKey = '';
+          try {
+            ChiptuneAudio.playStructuralShift?.(0, 0.72);
+            ChiptuneAudio.playBulkheadClunk?.();
+          } catch {}
+        }, 6600);
+
+        const tDone = window.setTimeout(() => {
+          setSector00Boot('NONE');
+          showWhisper('SECTOR 00 // ERROR 803: UNDEFINED STATE', 4800, 'CRITICAL');
+        }, 7150);
+
+        sector00BootTimersRef.current = [tBlank, tGv, tLoad, tDone];
+      } else {
+        const megaArrival =
+          layout.id === 'mega-combat-test-range'
+            ? 'DEV // COMBAT TEST RANGE ? EQUIP ARC-LANCE AT LOCKER [13,24]'
+            : layout.id === 'mega-nacht-test'
+              ? 'DEV // NACHT BUNKER ? GRAB ARC-LANCE ON EAST WALL [25,19]'
+              : depth === 1
+                ? 'SECTOR 01 // ELEV -02.0M ? LOAD-BEARING TRENCH'
+                : depth === 2
+                  ? 'SECTOR 02 // ELEV -03.0M ? CALIBRATION GALLERY'
+                  : depth === 3
+                    ? 'SECTOR 03 // ELEV -04.0M ? RECURSION CONDUIT'
+                    : depth === 4
+                      ? 'SECTOR 04 // ELEV -05.0M ? HELIX SHAFT'
+                      : 'SECTOR 05 // ELEV -06.0M ? COUNTERWEIGHT ABYSS';
+        showWhisper(megaArrival, 4800, 'CRITICAL');
+      }
     } else {
       showWhisper(
         mode === 'POST_BOSS'
@@ -1751,6 +1808,11 @@ export default function FirstPersonTestScreen({
         5500
       );
     }
+
+    return () => {
+      for (const tid of sector00BootTimersRef.current) window.clearTimeout(tid);
+      sector00BootTimersRef.current = [];
+    };
   }, [layout, sectorResetTick, mode, act, showWhisper]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -3938,59 +4000,6 @@ export default function FirstPersonTestScreen({
                 activeGeo.shiftStates[offIdx] = false;
                 activeGeo.shiftStates[onIdx] = true;
 
-                // Sector 00: when the x=18,y=13 SHIFT:WALL pillar disappears, materialize Observation Booth 00-B + portal
-                if (activeGeo.layerId === '00-A' && zOff.x === 18 && zOff.y === 13) {
-                  const stampBoothInto = (
-                    g: number[][],
-                    wh?: number[][],
-                    ch?: number[][],
-                    cth?: number[][],
-                    portals?: MegaPortalSwap[]
-                  ) => {
-                    for (let by = 11; by < 15; by++) {
-                      for (let bx = 11; bx < 16; bx++) {
-                        g[by][bx] = 1;
-                        if (wh) wh[by][bx] = 2.25;
-                      }
-                    }
-                    g[11][13] = 8;
-                    g[12][11] = 5;
-                    g[12][15] = 5;
-                    g[14][13] = 5;
-                    g[13][11] = 0;
-                    g[13][12] = 0;
-                    g[13][13] = 0;
-                    g[13][14] = 0;
-                    g[12][14] = 0;
-                    if (ch) {
-                      for (let bx = 11; bx < 15; bx++) ch[13][bx] = 1.55;
-                      ch[12][14] = 1.55;
-                    }
-                    if (cth) {
-                      for (let bx = 11; bx < 15; bx++) cth[13][bx] = 2.25;
-                      cth[12][14] = 2.25;
-                    }
-                    if (portals && !portals.some((p) => p.id === 'booth-in')) {
-                      portals.push({
-                        id: 'booth-in',
-                        x0: 12.8,
-                        y0: 13.0,
-                        x1: 13.2,
-                        y1: 14.0,
-                        targetLayerId: '00-B',
-                        silent: true,
-                        visualPlane: { axis: 'X', coord: 13, minSpan: 13, maxSpan: 14, dir: 1, apertureMinZ: 0.0, apertureMaxZ: 1.55 },
-                        exitPlane: { axis: 'X', coord: 13, minSpan: 13, maxSpan: 14, dir: 1 },
-                      });
-                    }
-                  };
-                  stampBoothInto(activeGeo.grid, activeGeo.wallH, activeGeo.ceilH, activeGeo.ceilTopH, activeGeo.portalSwaps);
-                  const variant00A = layout.megaLayers?.['00-A'];
-                  if (variant00A) {
-                    if (!variant00A.portalSwaps) variant00A.portalSwaps = [];
-                    stampBoothInto(variant00A.grid, variant00A.wallH, variant00A.ceilH, variant00A.ceilTopH, variant00A.portalSwaps);
-                  }
-                }
                 sim.shiftStates = activeGeo.shiftStates;
                 sim.shiftWalkAccum = 0;
                 sim.lastShiftTime = now;
@@ -4656,9 +4665,9 @@ export default function FirstPersonTestScreen({
             const dx = wrapDelta(term.x + 0.5 - cam.x, mw);
             const dy = wrapDelta(term.y + 0.5 - cam.y, mh);
             const dist = Math.hypot(dx, dy);
-            if (dist < 1.65) {
+            if (dist < 1.9) {
               const dot = (dx * dirX + dy * dirY) / Math.max(0.01, dist);
-              if (dot > 0.35 && dist < bestScore) {
+              if (dot > 0.32 && dist < bestScore) {
                 bestScore = dist;
                 const nachtPrompt = getNachtTerminalPrompt(term.id, rangeArmedRef.current);
                 const medMax = term.maxUses ?? 2;
@@ -4681,11 +4690,15 @@ export default function FirstPersonTestScreen({
                             ? megaStoryRef.current.gvUploaded
                               ? 'VISOR UPLINK // GV ONLINE'
                               : 'CRITICAL UPLINK // INSTALL GV'
-                            : term.kind === 'RELAY_LOCK' && term.relayId
+                            : term.kind === 'RELAY_LOCK' && term.relayId === 'sysadmin-00'
                               ? megaStoryRef.current.relaysUnlocked[term.relayId]
-                                ? 'MANUAL RELAY // OVERRIDDEN'
-                                : 'MANUAL RELAY // CALIBRATION REQUIRED'
-                              : 'WALL CONSOLE // CRT'),
+                                ? 'SYSADMIN SPOOF // BULKHEAD UNLOCKED'
+                                : 'ACCESS TERMINAL // SYSADMIN OVERRIDE'
+                              : term.kind === 'RELAY_LOCK' && term.relayId
+                                ? megaStoryRef.current.relaysUnlocked[term.relayId]
+                                  ? 'MANUAL RELAY // OVERRIDDEN'
+                                  : 'MANUAL RELAY // CALIBRATION REQUIRED'
+                                : 'WALL CONSOLE // CRT'),
                   verb:
                     nachtPrompt?.verb ??
                     (term.id === 'term-range-lance'
@@ -4704,11 +4717,15 @@ export default function FirstPersonTestScreen({
                             ? megaStoryRef.current.gvUploaded
                               ? 'INSPECT UPLINK'
                               : 'MOUNT GV MODULE'
-                            : term.kind === 'RELAY_LOCK' && term.relayId
+                            : term.kind === 'RELAY_LOCK' && term.relayId === 'sysadmin-00'
                               ? megaStoryRef.current.relaysUnlocked[term.relayId]
-                                ? 'INSPECT RELAY'
-                                : 'CALIBRATE BREAKER'
-                              : 'ACCESS LOG'),
+                                ? 'INSPECT TERMINAL'
+                                : 'SPOOF SYSADMIN'
+                              : term.kind === 'RELAY_LOCK' && term.relayId
+                                ? megaStoryRef.current.relaysUnlocked[term.relayId]
+                                  ? 'INSPECT RELAY'
+                                  : 'CALIBRATE BREAKER'
+                                : 'ACCESS LOG'),
                   terminal: term,
                 };
               }
@@ -4755,8 +4772,10 @@ export default function FirstPersonTestScreen({
               ? activeGeo.bulkheads
               : hasValidExit
                 ? (() => {
+                    if (activeGeo.exit.x < 0 || activeGeo.exit.y < 0) return [];
                     let bx = activeGeo.exit.x;
                     let by = activeGeo.exit.y;
+                    let foundBulkheadWall = false;
                     const dirs: Array<[number, number]> = [
                       [0, -1],
                       [1, 0],
@@ -4769,9 +4788,11 @@ export default function FirstPersonTestScreen({
                       if (activeGeo.grid[ny]?.[nx] === 4 || activeGeo.grid[ny]?.[nx] === 9) {
                         bx = nx;
                         by = ny;
+                        foundBulkheadWall = true;
                         break;
                       }
                     }
+                    if (!foundBulkheadWall) return [];
                     return [
                       {
                         id: 'exit-portal',
@@ -6559,10 +6580,12 @@ export default function FirstPersonTestScreen({
                 activeTerminal.relayId &&
                 !megaStory.relaysUnlocked[activeTerminal.relayId] && (() => {
                   const bands: Record<string, [[number, number], [number, number]]> = {
+                    'sysadmin-00': [[34, 62], [44, 70]],
                     'relay-03-1': [[36, 60], [52, 74]],
                     'relay-03-2': [[18, 40], [60, 80]],
                     'relay-03-3': [[62, 84], [24, 44]],
                   };
+                  const isSysAdmin = activeTerminal.relayId === 'sysadmin-00';
                   const pair = bands[activeTerminal.relayId] || [[38, 62], [30, 54]];
                   const [bandMin, bandMax] = pair[Math.min(1, relayGame.locks)];
                   const inZoneNow = relayGame.pos >= bandMin && relayGame.pos <= bandMax;
@@ -6575,7 +6598,11 @@ export default function FirstPersonTestScreen({
                   return (
                     <div className={`relative z-10 mt-3 mb-4 p-3.5 bg-[#09120e] border transition-all ${boxBorder}`}>
                       <div className="flex items-center justify-between text-[10px] tracking-[0.18em] uppercase text-[#fcd34d]">
-                        <span>RELAY CALIBRATION // PHASE LOCK ({relayGame.locks}/2)</span>
+                        <span>
+                          {isSysAdmin
+                            ? `SYSADMIN SPOOF // CREDENTIAL OVERRIDE (${relayGame.locks}/2)`
+                            : `RELAY CALIBRATION // PHASE LOCK (${relayGame.locks}/2)`}
+                        </span>
                         <div className="flex items-center gap-2">
                           <span className={relayGame.locks >= 1 ? 'px-1.5 py-0.5 bg-[#064e3b] border border-[#34d399] text-[#6ee7b7]' : 'px-1.5 py-0.5 bg-[#0f172a] border border-[#334155] text-[#64748b]'}>
                             P1
@@ -6583,7 +6610,7 @@ export default function FirstPersonTestScreen({
                           <span className={relayGame.locks >= 2 ? 'px-1.5 py-0.5 bg-[#064e3b] border border-[#34d399] text-[#6ee7b7]' : 'px-1.5 py-0.5 bg-[#0f172a] border border-[#334155] text-[#64748b]'}>
                             P2
                           </span>
-                          <span>BAND: {bandMin}–{bandMax}%</span>
+                          <span>BAND: {bandMin}?{bandMax}%</span>
                         </div>
                       </div>
                       <div className="relative mt-2.5 h-7 w-full bg-[#040806] border border-[#334155] overflow-hidden">
@@ -6607,10 +6634,16 @@ export default function FirstPersonTestScreen({
                           }
                         >
                           {relayGame.flash === 'MISS'
-                            ? 'PHASE MISMATCH — SIGNAL RESET'
+                            ? isSysAdmin
+                              ? 'AUTH REJECTED ? SPOOF RESET'
+                              : 'PHASE MISMATCH ? SIGNAL RESET'
                             : relayGame.flash === 'HIT'
-                              ? 'PHASE 01 LOCKED — ALIGN SHIFTED BAND'
-                              : 'ENGAGE WHEN NEEDLE CROSSES GREEN BAND'}
+                              ? isSysAdmin
+                                ? 'TOKEN 01 SPOOFED ? ALIGN SECOND SIGNATURE'
+                                : 'PHASE 01 LOCKED ? ALIGN SHIFTED BAND'
+                              : isSysAdmin
+                                ? 'INJECT CREDENTIAL WHEN NEEDLE CROSSES GREEN BAND'
+                                : 'ENGAGE WHEN NEEDLE CROSSES GREEN BAND'}
                         </span>
                         <button
                           type="button"
@@ -6622,18 +6655,37 @@ export default function FirstPersonTestScreen({
                                 ChiptuneAudio.playBulkheadClunk?.();
                               } catch {}
                               if (nextLocks >= 2 && activeTerminal.relayId) {
+                                const unlockedId = activeTerminal.relayId;
                                 const nextStory = writeMegaStoryState({
-                                  relaysUnlocked: { [activeTerminal.relayId]: true },
+                                  relaysUnlocked: { [unlockedId]: true },
                                 });
                                 setMegaStory(nextStory);
-                                try {
-                                  ChiptuneAudio.playStructuralShift?.(0, 0.5);
-                                } catch {}
-                                showWhisper(
-                                  `RELAY OVERRIDE ENGAGED // ${activeTerminal.relayId.toUpperCase()}`,
-                                  2800,
-                                  'CRITICAL'
-                                );
+                                if (unlockedId === 'sysadmin-00') {
+                                  if (layoutRef.current.megaLayers?.['00-UNLOCKED']) {
+                                    const unlockedGeo = buildLiveGeoForLayer(layoutRef.current, '00-UNLOCKED');
+                                    liveGeoRef.current = unlockedGeo;
+                                    simRef.current.shiftStates = unlockedGeo.shiftStates;
+                                    simRef.current.lastAutomapLayer = '';
+                                    simRef.current.lastPromptKey = '';
+                                  }
+                                  try {
+                                    ChiptuneAudio.playBulkheadClunk?.();
+                                    ChiptuneAudio.playStructuralShift?.(0, 0.78);
+                                  } catch {}
+                                  showWhisper('SYSADMIN SPOOF ACCEPTED // BULKHEAD UNLOCKED', 3800, 'CRITICAL');
+                                  window.setTimeout(() => {
+                                    setActiveTerminal((cur) => (cur?.id === 'term-00-sysadmin' ? null : cur));
+                                  }, 650);
+                                } else {
+                                  try {
+                                    ChiptuneAudio.playStructuralShift?.(0, 0.5);
+                                  } catch {}
+                                  showWhisper(
+                                    `RELAY OVERRIDE ENGAGED // ${unlockedId.toUpperCase()}`,
+                                    2800,
+                                    'CRITICAL'
+                                  );
+                                }
                               } else {
                                 setRelayGame((prev) => ({ ...prev, locks: nextLocks, flash: 'HIT' }));
                               }
@@ -6646,7 +6698,7 @@ export default function FirstPersonTestScreen({
                           }}
                           className="px-3 py-1 bg-[#78350f]/80 hover:bg-[#92400e] border border-[#fbbf24] text-[#fef08a] text-[10px] font-bold uppercase tracking-[0.18em] cursor-pointer"
                         >
-                          LOCK PHASE
+                          {isSysAdmin ? 'SPOOF CREDENTIAL' : 'LOCK PHASE'}
                         </button>
                       </div>
                     </div>
@@ -7348,7 +7400,7 @@ export default function FirstPersonTestScreen({
                 </div>
               </div>
               {[
-                { depth: 0, elev: '-01', label: 'SECTOR 00 // PRIMARY SUMP INTAKE', style: 'SUMP' },
+                { depth: 0, elev: '803', label: 'SECTOR 00 // ERROR 803: UNDEFINED STATE', style: 'ABYSS' },
                 { depth: 1, elev: '-02', label: 'SECTOR 01 // LOAD-BEARING TRENCH', style: 'TRENCH' },
                 { depth: 2, elev: '-03', label: 'SECTOR 02 // CALIBRATION GALLERY', style: 'GALLERY' },
                 { depth: 3, elev: '-04', label: 'SECTOR 03 // RECURSIVE LABYRINTH', style: 'LABYRINTH' },
@@ -7446,6 +7498,37 @@ export default function FirstPersonTestScreen({
               })}
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Sector 00 Error 803 Corrupted Glitch Cutscene Overlay */}
+      {(sector00Boot === 'GLITCH' || sector00Boot === 'FLASH') && (
+        <div
+          className="absolute inset-0 z-40 pointer-events-none overflow-hidden font-mono select-none"
+          style={{
+            backgroundColor: sector00Boot === 'FLASH' ? 'rgba(203,213,225,0.22)' : '#040507',
+            backgroundImage:
+              'repeating-linear-gradient(0deg, rgba(220,38,38,0.10) 0px, rgba(220,38,38,0.10) 2px, transparent 2px, transparent 6px)',
+          }}
+        >
+          {sector00Boot === 'GLITCH' && (
+            <div className="absolute inset-0 flex flex-col items-center justify-center px-6 text-center">
+              <div
+                className="px-6 py-4 bg-[#07090d]/95 border border-[#dc2626]/80 shadow-[0_0_32px_rgba(220,38,38,0.35)]"
+                style={{ animation: 'gvGlitch 0.28s steps(2, end) infinite' }}
+              >
+                <div className="text-xs sm:text-sm font-bold uppercase tracking-[0.28em] text-[#f87171]">
+                  ERROR 803 // UNDEFINED STATE
+                </div>
+                <div className="mt-2 text-[10px] tracking-[0.2em] text-[#94a3b8] uppercase">
+                  0x00000323 // SECTOR_GEOMETRY: NULL // FALLBACK ALLOCATING
+                </div>
+                <div className="mt-1.5 text-[10px] tracking-[0.16em] text-[#475569]">
+                  TCP/443: UNREACHABLE // HOST_ROUTE: INTERRUPTED
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
