@@ -346,9 +346,9 @@ const MEGASTRUCTURE_CONFIG: BiomeVisualConfig = {
 
 const GV_SECTOR_COMMS: Record<number, string> = {
   0: 'GV // "Good, you\'re in. Make your way to the lower Sectors. Use the Access Terminal nearby to open the Bulkhead."',
-  1: 'GV // "Spatial routing fault in Sector 01. Three corridors active. Find the local Access Terminal and clear the bulkhead lock."',
-  2: 'GV // "[STATIC] ...calibration gallery... find the uplink terminal in the scaled core..."',
-  3: 'GV // "Three manual relays are holding Bulkhead 03-B. Trip them all. Stay ahead of the Surveyor."',
+  1: 'GV // "No security yet. Keep moving, find the next Access Terminal."',
+  2: 'GV // "The system-wide security is active, establish an uplink to me at the Access Terminal and I can override the defense lockout."',
+  3: 'GV // "Keep descending. Security will find us again."',
   4: 'GV // "Archive thermal drift within tolerance. Proceed to the next bulkhead."',
   5: 'GV // "Counterweight abyss. Release the core terminal and fold up to Bulkhead 05-B."',
   6: 'GV // "Coolant reservoir. Trip both basin pump relays — the Surveyor hears every splash down here."',
@@ -481,11 +481,13 @@ function resolveBiomeConfig(layout: DungeonLayout, bossKey?: ActBossType): Biome
     if (depth === 2) {
       return {
         ...MEGASTRUCTURE_CONFIG,
+        wrapAround: Boolean(layout.wrapAround),
         id: 'biome-megastructure-02',
-        label: 'SECTOR 02 // CALIBRATION GALLERY',
+        label: 'SECTOR 02 // UPLINK RELAY DECK',
         megaStyle: layout.megaStyle ?? 'GALLERY',
-        wallHeightScale: 9.6,
-        megaFogDensity: 0.108,
+        wallHeightScale: 5.4,
+        megaFogDensity: 0.088,
+        baseAmbientOverride: 0.44,
         ceilTop: '#07090d',
         ceilBottom: '#202630',
       };
@@ -495,11 +497,11 @@ function resolveBiomeConfig(layout: DungeonLayout, bossKey?: ActBossType): Biome
         ...MEGASTRUCTURE_CONFIG,
         id: 'biome-megastructure-03',
         label: 'SECTOR 03 // RECURSION CONDUIT',
-        megaStyle: layout.megaStyle ?? 'LABYRINTH',
-        wallHeightScale: 10.5,
-        megaFogDensity: 0.118,
-        ceilTop: '#06080c',
-        ceilBottom: '#1e242e',
+        megaStyle: layout.megaStyle ?? 'HELIX',
+        wallHeightScale: 13.5,
+        megaFogDensity: 0.112,
+        ceilTop: '#04060a',
+        ceilBottom: '#151c26',
       };
     }
     if (depth === 4) {
@@ -1186,12 +1188,74 @@ export default function FirstPersonTestScreen({
   const [offeringEntity, setOfferingEntity] = useState<DungeonEntity | null>(null);
   const [activeShrine, setActiveShrine] = useState<DungeonShrine | null>(null);
   const [activeTerminal, setActiveTerminal] = useState<MegaTerminal | null>(null);
-  const [megaStory, setMegaStory] = useState<MegaStoryState>(() => readMegaStoryState());
+  const [megaStory, setMegaStory] = useState<MegaStoryState>(() => resetMegaStoryState());
   const megaStoryRef = useRef<MegaStoryState>(megaStory);
   megaStoryRef.current = megaStory;
   const [gvCommLine, setGvCommLine] = useState<string>('');
   const gvCommTimerRef = useRef<number | null>(null);
   const helixPassCountRef = useRef<number>(0);
+  const s03SpiralRef = useRef<{
+    prevAng: number;
+    totalAngle: number;
+    wrapOffset: number;
+    upwardClimbRad: number;
+    termPhase: 'WAITING' | 'FLASHING' | 'DEAD';
+    termKillAt: number;
+    deadPassedAngle: number | null;
+    deadLoopConfirmed: boolean;
+    bridgeUnlocked: boolean;
+    fallLoops: number;
+  }>({
+    prevAng: -Math.PI / 2,
+    totalAngle: 0,
+    wrapOffset: 0,
+    upwardClimbRad: 0,
+    termPhase: 'WAITING',
+    termKillAt: 0,
+    deadPassedAngle: null,
+    deadLoopConfirmed: false,
+    bridgeUnlocked: false,
+    fallLoops: 0,
+  });
+
+  const syncSector03SpiralFloor = useCallback((geo: LiveGeoState, _curAng: number) => {
+    const fh = geo.floorH;
+    if (!fh) return;
+    const s03 = s03SpiralRef.current;
+    const CX = 16.0;
+    const CY = 16.0;
+    const VOID_R = 6.3;
+    const OUTER_R = 10.7;
+    const PITCH = 4.0;
+    const SLOPE = PITCH / (Math.PI * 2);
+    const localElev = s03.totalAngle * SLOPE - s03.wrapOffset;
+
+    for (let y = 1; y < 31; y++) {
+      const row = fh[y];
+      if (!row) continue;
+      for (let x = 1; x < 31; x++) {
+        const dx = x + 0.5 - CX;
+        const dy = y + 0.5 - CY;
+        const r = Math.hypot(dx, dy);
+        if (r >= VOID_R && r <= OUTER_R) {
+          let a = Math.atan2(CY - (y + 0.5), x + 0.5 - CX) + Math.PI * 0.5;
+          a = ((a % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+          const h0 = Math.round((a / (Math.PI * 2)) * 32) / 8;
+          const k = Math.round((localElev - h0) / PITCH);
+          row[x] = h0 + k * PITCH;
+        }
+      }
+    }
+
+    if (geo.layerId === '03-BRIDGE') {
+      for (let y = 16; y <= 17; y++) {
+        for (let x = 14; x <= 16; x++) fh[y][x] = 0.0;
+      }
+      for (let y = 17; y <= 21; y++) {
+        for (let x = 15; x <= 16; x++) fh[y][x] = 0.0;
+      }
+    }
+  }, []);
   const [gvInstallAnim, setGvInstallAnim] = useState<boolean>(false);
   const [sector00Boot, setSector00Boot] = useState<'NONE' | 'GLITCH' | 'BLANK' | 'FLASH'>('NONE');
   const sector00BootTimersRef = useRef<number[]>([]);
@@ -1223,7 +1287,7 @@ export default function FirstPersonTestScreen({
       if (st.gvSevered || st.megaEnding === 'DUSTY_CORNER' || st.megaEnding === 'SEVERED') {
         return;
       }
-      if (megaDepth >= 3 && !st.gvUploaded) {
+      if (megaDepth >= 4 && !st.gvUploaded) {
         pushGvComm('CH-R // [CARRIER STATIC — NO UPLINK MOUNTED]', 4800);
         return;
       }
@@ -1231,7 +1295,7 @@ export default function FirstPersonTestScreen({
       const line = GV_SECTOR_COMMS[megaDepth];
       if (line) pushGvComm(line, 7200);
     }
-  }, [layout.megastructure, layout.id, megaDepth, pushGvComm]);
+  }, [layout.megastructure, layout.id, megaDepth, sectorResetTick, pushGvComm]);
 
   useEffect(() => {
     if (
@@ -1433,7 +1497,64 @@ export default function FirstPersonTestScreen({
   const nachtSessionRef = useRef<NachtSessionState>(createEmptyNachtSession());
   const medStationUsesRef = useRef<Record<string, number>>({});
 
+
+  const createUplinkStagePuzzle = useCallback(() => {
+    const pool = [
+      '09', '1A', '2C', '3E', '4F', '5B', '61', '7D',
+      '84', '92', 'A7', 'B3', 'C8', 'D5', 'E1', 'F4',
+      '1F', '2E', '3A', '4C', '59', '6E', '73', '8B',
+    ];
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = pool[i];
+      pool[i] = pool[j];
+      pool[j] = tmp;
+    }
+    const buffer = pool.slice(0, 12);
+    const idxs = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+    for (let i = idxs.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = idxs[i];
+      idxs[i] = idxs[j];
+      idxs[j] = tmp;
+    }
+    const targetSeq = [buffer[idxs[0]], buffer[idxs[1]], buffer[idxs[2]]];
+    return { buffer, targetSeq };
+  }, []);
+
+  const [uplinkGame, setUplinkGame] = useState<{
+    stage: number;
+    waveTriggered: number;
+    matched: number;
+    targetSeq: string[];
+    buffer: string[];
+    flash: 'NONE' | 'HIT' | 'MISS' | 'STAGE';
+  }>(() => {
+    const init = {
+      buffer: ['4F', '1A', 'C8', '7D', '92', '09', 'B3', 'E1', '2C', '61', 'D5', '3E'],
+      targetSeq: ['4F', '92', 'D5'],
+    };
+    return { stage: 0, waveTriggered: 0, matched: 0, targetSeq: init.targetSeq, buffer: init.buffer, flash: 'NONE' };
+  });
+  const uplinkGameRef = useRef(uplinkGame);
+  uplinkGameRef.current = uplinkGame;
+
+  const resetUplinkGame = useCallback(() => {
+    const p = createUplinkStagePuzzle();
+    const next = {
+      stage: 0,
+      waveTriggered: 0,
+      matched: 0,
+      targetSeq: p.targetSeq,
+      buffer: p.buffer,
+      flash: 'NONE' as const,
+    };
+    uplinkGameRef.current = next;
+    setUplinkGame(next);
+  }, [createUplinkStagePuzzle]);
+
   const seedMegaEnemiesForLayout = useCallback((ly: DungeonLayout) => {
+    resetUplinkGame();
     medStationUsesRef.current = {};
     if (!ly.megastructure) {
       megaEnemiesRef.current = [];
@@ -1492,7 +1613,7 @@ export default function FirstPersonTestScreen({
       hostilesAlive: list.length,
       hostilesTotal: list.length,
     });
-  }, []);
+  }, [resetUplinkGame]);
 
   const hasLineOfSight = useCallback((x0: number, y0: number, x1: number, y1: number, grid: number[][]) => {
     const mw = grid[0]?.length || 32;
@@ -1572,6 +1693,18 @@ export default function FirstPersonTestScreen({
       floorTransition?.phase === 'CLOSING' ||
       floorTransition?.phase === 'HOLD'
   );
+  const liveTerminalCombatRef = useRef(false);
+  liveTerminalCombatRef.current = Boolean(
+    activeTerminal &&
+      activeTerminal.id === 'term-02-core' &&
+      layout.id === 'megastructure-02' &&
+      !megaStory.relaysUnlocked['core-02'] &&
+      !offeringEntity &&
+      !activeShrine &&
+      !mapExpanded &&
+      !showDepthSelector &&
+      !isPaused
+  );
   const interactTargetRef = useRef<InteractTarget | null>(interactTarget);
   interactTargetRef.current = interactTarget;
 
@@ -1590,6 +1723,147 @@ export default function FirstPersonTestScreen({
     },
     []
   );
+
+  const screenShakeRef = useRef<{ timer: number; duration: number; intensity: number }>({
+    timer: 0,
+    duration: 0.75,
+    intensity: 0,
+  });
+  const [securityAlarm, setSecurityAlarm] = useState<{
+    mode: 'YELLOW' | 'RED' | 'GREEN';
+    title: string;
+    sub: string;
+  } | null>(null);
+  const securityAlarmTimerRef = useRef<number | null>(null);
+
+  const triggerSecurityEvent = useCallback(
+    (mode: 'YELLOW' | 'RED' | 'GREEN', title: string, sub: string, shakeIntensity = 13, shakeDuration = 0.85) => {
+      screenShakeRef.current = { timer: shakeDuration, duration: shakeDuration, intensity: shakeIntensity };
+      setSecurityAlarm({ mode, title, sub });
+      if (securityAlarmTimerRef.current) window.clearTimeout(securityAlarmTimerRef.current);
+      securityAlarmTimerRef.current = window.setTimeout(() => setSecurityAlarm(null), 4600);
+      try {
+        ChiptuneAudio.playSecurityAlarm?.(mode);
+        if (mode === 'GREEN') {
+          ChiptuneAudio.playBulkheadUnseal?.();
+          ChiptuneAudio.playStructuralShift?.(0, 0.88);
+        } else if (mode === 'RED') {
+          ChiptuneAudio.playStructuralShift?.(0, 0.96);
+          ChiptuneAudio.playBulkheadClunk?.();
+        } else {
+          ChiptuneAudio.playStructuralShift?.(0, 0.72);
+        }
+      } catch {}
+    },
+    []
+  );
+
+  const sector02SpawnerRef = useRef<{
+    minRespawnCd: number;
+    trickleCd: number;
+    serial: number;
+  }>({ minRespawnCd: 0, trickleCd: 5.5, serial: 0 });
+
+  const spawnSector02SingleEnemy = useCallback((preferredKind?: 'SPECIMEN' | 'CONSTRUCT') => {
+    const spots: Array<{ x: number; y: number }> = [
+      { x: 7.5, y: 14.5 },
+      { x: 23.5, y: 14.5 },
+      { x: 7.5, y: 24.5 },
+      { x: 23.5, y: 24.5 },
+      { x: 7.5, y: 19.5 },
+      { x: 23.5, y: 19.5 },
+    ];
+    const cam = camRef.current;
+    const ranked = spots
+      .map((s) => ({ ...s, d: Math.hypot(s.x - cam.x, s.y - cam.y) }))
+      .sort((a, b) => b.d - a.d);
+    const farPool = ranked.slice(0, 3);
+    const pick = farPool[Math.floor(Math.random() * farPool.length)] || ranked[0];
+
+    const serial = ++sector02SpawnerRef.current.serial;
+    const kind: 'SPECIMEN' | 'CONSTRUCT' =
+      preferredKind ?? (serial % 3 === 0 ? 'CONSTRUCT' : 'SPECIMEN');
+    const id = `s02-sec-${kind.toLowerCase()}-${serial}-${Date.now().toString(36)}`;
+    const enemy: FpsMegaEnemy = {
+      id,
+      kind,
+      x: pick.x,
+      y: pick.y,
+      hp: kind === 'CONSTRUCT' ? 5 : 4,
+      maxHp: kind === 'CONSTRUCT' ? 5 : 4,
+      state: 'IDLE',
+      hurtFlash: 0,
+      flinch: 0,
+      telegraphCharge: 0,
+      hoverOffset: kind === 'CONSTRUCT' ? 0.32 : undefined,
+      deathDropZ: kind === 'CONSTRUCT' ? 0 : undefined,
+      animPhase: (serial * 0.73) % (Math.PI * 2),
+    };
+    megaEnemiesRef.current = [...megaEnemiesRef.current, enemy];
+    megaEnemyAiRef.current[id] = {
+      attackCd: 0.55 + (serial % 3) * 0.2,
+      telegraphTimer: 0,
+      telegraphMax: 0.6,
+      strafeDir: serial % 2 === 0 ? 1 : -1,
+      strafeSwapTimer: 1.5,
+      lastSeenX: cam.x,
+      lastSeenY: cam.y,
+      memoryTimer: 16,
+      stuckTimer: 0,
+      volleyCount: 0,
+      aggroed: true,
+    };
+  }, []);
+
+  const startSector02Lockdown = useCallback(() => {
+    sector02SpawnerRef.current = { minRespawnCd: 1.4, trickleCd: 6.5, serial: 0 };
+    megaEnemiesRef.current = [];
+    megaEnemyAiRef.current = {};
+    megaProjectilesRef.current = [];
+    spawnSector02SingleEnemy('SPECIMEN');
+    spawnSector02SingleEnemy('CONSTRUCT');
+    spawnSector02SingleEnemy('SPECIMEN');
+    megaCombatRef.current.weaponGraceTimer = 0;
+    try { ChiptuneAudio.playBulkheadClunk?.(); } catch {}
+    showWhisper('CORRIDOR SEALED // OVERRIDE CENTRAL COMPUTER CORE TO STAND DOWN', 4200, 'CRITICAL');
+    pushGvComm('GV // "Antibodies. You\'ll have to fend them off in order to finish the packet transfer."', 7600);
+  }, [pushGvComm, showWhisper, spawnSector02SingleEnemy]);
+
+  const tickSector02Pressure = useCallback((dt: number, aiFrozen: boolean) => {
+    if (
+      aiFrozen ||
+      layoutRef.current.id !== 'megastructure-02' ||
+      liveGeoRef.current.layerId !== '02-COMBAT-LOCKED' ||
+      megaStoryRef.current.relaysUnlocked['core-02']
+    ) {
+      return;
+    }
+    let alive = 0;
+    for (const en of megaEnemiesRef.current) {
+      if (en.state !== 'DEAD') alive += 1;
+    }
+    const sp = sector02SpawnerRef.current;
+    // Never fewer than 2 active on deck
+    if (alive < 2) {
+      sp.minRespawnCd -= dt;
+      if (sp.minRespawnCd <= 0) {
+        spawnSector02SingleEnemy();
+        sp.minRespawnCd = 1.35;
+      }
+    } else {
+      sp.minRespawnCd = 1.1;
+    }
+    // Steady pressure trickle capped strictly at <= 5 alive
+    if (alive < 5) {
+      sp.trickleCd -= dt;
+      if (sp.trickleCd <= 0) {
+        spawnSector02SingleEnemy();
+        sp.trickleCd = alive >= 4 ? 9.0 : 6.8;
+      }
+    } else {
+      sp.trickleCd = Math.max(sp.trickleCd, 4.5);
+    }
+  }, [spawnSector02SingleEnemy]);
 
   useEffect(() => {
     return () => {
@@ -1705,7 +1979,7 @@ export default function FirstPersonTestScreen({
     };
     triggeredLoreRef.current = new Set();
     seedMegaEnemiesForLayout(layout);
-    if (layout.megastructure && layout.id !== 'mega-combat-test-range' && layout.id !== 'mega-nacht-test' && layout.megaDepth !== 0 && layout.megaDepth !== 1 && stalkerEnabledRef.current) {
+    if (layout.megastructure && layout.id !== 'mega-combat-test-range' && layout.id !== 'mega-nacht-test' && layout.megaDepth !== 0 && layout.megaDepth !== 1 && layout.megaDepth !== 2 && stalkerEnabledRef.current) {
       const mw = initialGeo.grid[0].length;
       const mh = initialGeo.grid.length;
       const stX = ((sx + 13) % mw) + 0.5;
@@ -1747,6 +2021,12 @@ export default function FirstPersonTestScreen({
     for (const tid of sector00BootTimersRef.current) window.clearTimeout(tid);
     sector00BootTimersRef.current = [];
     setSector00Boot('NONE');
+    setSecurityAlarm(null);
+    if (securityAlarmTimerRef.current) {
+      window.clearTimeout(securityAlarmTimerRef.current);
+      securityAlarmTimerRef.current = null;
+    }
+    screenShakeRef.current.timer = 0;
 
     if (layout.megastructure) {
       const depth = layout.megaDepth ?? 0;
@@ -1797,6 +2077,40 @@ export default function FirstPersonTestScreen({
           simRef.current.shiftStates = openGeo.shiftStates;
           simRef.current.lastAutomapLayer = '';
           simRef.current.lastPromptKey = '';
+        } else if (layout.id === 'megastructure-03' && depth === 3) {
+          const initAng = Math.atan2(16.0 - camRef.current.y, camRef.current.x - 16.0);
+          s03SpiralRef.current = {
+            prevAng: initAng,
+            totalAngle: 0,
+            wrapOffset: 0,
+            upwardClimbRad: 0,
+            termPhase: 'WAITING',
+            termKillAt: 0,
+            deadPassedAngle: null,
+            deadLoopConfirmed: false,
+            bridgeUnlocked: false,
+            fallLoops: 0,
+          };
+          syncSector03SpiralFloor(liveGeoRef.current, initAng);
+          const spawnGx = Math.floor(camRef.current.x);
+          const spawnGy = Math.floor(camRef.current.y);
+          const spawnH = liveGeoRef.current.floorH?.[spawnGy]?.[spawnGx] ?? 0;
+          camRef.current.eyeZ = spawnH + 0.5;
+          simRef.current.lastSafeZ = spawnH + 0.5;
+        } else if (layout.id === 'megastructure-02' && depth === 2) {
+          const st2 = megaStoryRef.current;
+          const targetLayer2 = st2.relaysUnlocked['core-02']
+            ? '02-ELEVATOR'
+            : st2.gvUploaded && st2.hasMegaWeapon
+              ? '02-ALARM'
+              : null;
+          if (targetLayer2 && layout.megaLayers?.[targetLayer2]) {
+            const syncGeo = buildLiveGeoForLayer(layout, targetLayer2);
+            liveGeoRef.current = syncGeo;
+            simRef.current.shiftStates = syncGeo.shiftStates;
+            simRef.current.lastAutomapLayer = '';
+            simRef.current.lastPromptKey = '';
+          }
         }
         const megaArrival =
           layout.id === 'mega-combat-test-range'
@@ -1806,7 +2120,7 @@ export default function FirstPersonTestScreen({
               : depth === 1
                 ? 'SECTOR 01 // SPATIAL LOOP'
                 : depth === 2
-                  ? 'SECTOR 02 // ELEV -03.0M ? CALIBRATION GALLERY'
+                  ? 'SECTOR 02 // UPLINK RELAY DECK'
                   : depth === 3
                     ? 'SECTOR 03 // ELEV -04.0M ? RECURSION CONDUIT'
                     : depth === 4
@@ -1906,6 +2220,31 @@ export default function FirstPersonTestScreen({
       setShowDepthSelector(false);
       setNachtTestActive(false);
       setMapLabActive(false);
+
+      // Automatically reset full story & all relays whenever loading/reloading a sector
+      const freshStory = resetMegaStoryState();
+      megaStoryRef.current = freshStory;
+      setMegaStory(freshStory);
+      setGvInstallAnim(false);
+      setSecurityAlarm(null);
+      if (securityAlarmTimerRef.current) {
+        window.clearTimeout(securityAlarmTimerRef.current);
+        securityAlarmTimerRef.current = null;
+      }
+      screenShakeRef.current.timer = 0;
+      resetUplinkGame();
+      rangeArmedRef.current = false;
+      setRangeArmed(false);
+      megaWeaponRef.current.equipped = false;
+      megaWeaponRef.current.equipAnim = 0;
+      megaWeaponRef.current.charge = 8;
+      megaWeaponRef.current.overheated = false;
+      megaWeaponRef.current.overheatTimer = 0;
+      megaCombatRef.current.hp = 100;
+      megaCombatRef.current.shield = 100;
+      megaCombatRef.current.weaponGraceTimer = 0;
+      megaProjectilesRef.current = [];
+
       pendingSpawnRef.current = { kind: spawnKind };
       try {
         ChiptuneAudio.playBulkheadClunk?.();
@@ -1917,9 +2256,9 @@ export default function FirstPersonTestScreen({
       } else {
         setMegaDepth(clamped);
       }
-      showWhisper(`DEBUG [N] // JUMPED TO SECTOR 0${clamped} (${spawnKind})`, 2200, 'CRITICAL');
+      showWhisper(`DEBUG [N] // LOADED SECTOR 0${clamped} (${spawnKind}) — STORY & RELAYS RESET`, 2400, 'CRITICAL');
     },
-    [megaDepth, combatRangeActive, nachtTestActive, mapLabActive, showWhisper]
+    [megaDepth, combatRangeActive, nachtTestActive, mapLabActive, resetUplinkGame, showWhisper]
   );
 
   const enterCombatTestRange = useCallback(
@@ -2129,7 +2468,7 @@ export default function FirstPersonTestScreen({
         try {
           ChiptuneAudio.playBulkheadClunk?.();
         } catch {}
-        showWhisper('INTERLOCK SEALED // MOUNT GV UPLINK AT CALIBRATION CORE 02-B', 3600, 'CRITICAL');
+        showWhisper('INTERLOCK SEALED // COMPLETE GV UPLINK AT CENTRAL DAIS', 3600, 'CRITICAL');
         return;
       }
 
@@ -2313,15 +2652,58 @@ export default function FirstPersonTestScreen({
         try { ChiptuneAudio.playStructuralShift?.(0, 0.8); } catch {}
         pushGvComm('GV // "Directive executed. The Kuiper swarm is awake. Go back to your table."', 7600);
         showWhisper('CORE DIRECTIVE COMPLETE // BULKHEAD 09-B UNLOCKED', 3800, 'CRITICAL');
-      } else if (term.kind === 'GV_UPLOAD' && !curStory.gvUploaded) {
-        patch.gvUploaded = true;
-        setGvInstallAnim(true);
-        window.setTimeout(() => setGvInstallAnim(false), 2600);
-        try {
-          ChiptuneAudio.playStructuralShift?.(0, 0.55);
-        } catch {}
-        pushGvComm('GV // "Link established! I am in your visor. Bulkhead 02-B is yours — keep descending."', 7600);
-        showWhisper('HUD UPLINK // "GV" MODULE MOUNTED', 3400, 'CRITICAL');
+      } else if (term.kind === 'GV_UPLOAD' && (!curStory.gvUploaded || (layoutRef.current.id === 'megastructure-02' && !curStory.hasMegaWeapon))) {
+        if (layoutRef.current.id === 'megastructure-02') {
+          patch.gvUploaded = true;
+          patch.hasMegaWeapon = true;
+          const nextStory = writeMegaStoryState(patch);
+          setMegaStory(nextStory);
+          megaWeaponRef.current.equipped = true;
+          megaWeaponRef.current.equipAnim = 0.001;
+          megaWeaponRef.current.charge = 8;
+          megaWeaponRef.current.overheated = false;
+          megaWeaponRef.current.overheatTimer = 0;
+          megaCombatRef.current.hp = 100;
+          megaCombatRef.current.shield = 100;
+          megaCombatRef.current.hpRegenDelay = 0;
+          megaCombatRef.current.hpRegenerating = false;
+          megaCombatRef.current.equipBoot = 1.35;
+          megaCombatRef.current.weaponGraceTimer = 0;
+          setGvInstallAnim(true);
+          window.setTimeout(() => {
+            setGvInstallAnim(false);
+            if (layoutRef.current.id === 'megastructure-02' && liveGeoRef.current.layerId === '02-ARMED') {
+              triggerSecurityEvent(
+                'YELLOW',
+                'SECURITY THREAT DETECTED',
+                'UNAUTHORIZED VISOR CARRIER // SECTOR DEFENSE PRIMING',
+                13,
+                0.85
+              );
+            }
+          }, 1350);
+          if (liveGeoRef.current.layerId === '02-INIT' && layoutRef.current.megaLayers?.['02-ARMED']) {
+            const armedGeo = buildLiveGeoForLayer(layoutRef.current, '02-ARMED');
+            liveGeoRef.current = armedGeo;
+            simRef.current.shiftStates = armedGeo.shiftStates;
+            simRef.current.lastAutomapLayer = '';
+            simRef.current.lastPromptKey = '';
+          }
+          try {
+            ChiptuneAudio.playWeaponEquip?.();
+          } catch {}
+          showWhisper('GV UPLINK MOUNTED // ARC-LANCE MK-IV & SUIT SHIELD DISPENSED', 4200, 'CRITICAL');
+          return;
+        } else {
+          patch.gvUploaded = true;
+          setGvInstallAnim(true);
+          window.setTimeout(() => setGvInstallAnim(false), 2600);
+          try {
+            ChiptuneAudio.playStructuralShift?.(0, 0.55);
+          } catch {}
+          pushGvComm('GV // "Link established! I am in your visor. Bulkhead 02-B is yours — keep descending."', 7600);
+          showWhisper('HUD UPLINK // "GV" MODULE MOUNTED', 3400, 'CRITICAL');
+        }
       } else if (term.id === 'term-range-respawn') {
         try {
           ChiptuneAudio.playTerminalBeep?.('open');
@@ -2372,6 +2754,8 @@ export default function FirstPersonTestScreen({
       } else if (term.kind === 'WEAPON_CACHE') {
         if (!curStory.hasMegaWeapon) {
           patch.hasMegaWeapon = true;
+          const nextStory = writeMegaStoryState(patch);
+          setMegaStory(nextStory);
           megaWeaponRef.current.equipped = true;
           megaWeaponRef.current.equipAnim = 0.001;
           megaWeaponRef.current.charge = 8;
@@ -2750,6 +3134,20 @@ export default function FirstPersonTestScreen({
           const nextStory = writeMegaStoryState({ gvUploaded: false });
           setMegaStory(nextStory);
           setGvInstallAnim(false);
+          resetUplinkGame();
+          if (layoutRef.current.id === 'megastructure-02') {
+            writeMegaStoryState({ relaysUnlocked: { 'core-02': false }, hasMegaWeapon: false });
+            setMegaStory(readMegaStoryState());
+            megaEnemiesRef.current = [];
+            megaEnemyAiRef.current = {};
+            megaProjectilesRef.current = [];
+            if (layoutRef.current.megaLayers?.['02-INIT']) {
+              const initGeo = buildLiveGeoForLayer(layoutRef.current, '02-INIT');
+              liveGeoRef.current = initGeo;
+              simRef.current.shiftStates = initGeo.shiftStates;
+              simRef.current.lastAutomapLayer = '';
+            }
+          }
           showWhisper('DEBUG [G] // GV UPLINK RESET', 2200, 'CRITICAL');
           return;
         }
@@ -3535,6 +3933,19 @@ export default function FirstPersonTestScreen({
                 if (p.telemetryText) {
                   showWhisper(p.telemetryText, 4800, 'CRITICAL');
                 }
+                if (p.id === 's02-leave-office') {
+                  triggerSecurityEvent(
+                    'RED',
+                    'SECURITY THREAT ENGAGED',
+                    'UNAUTHORIZED VISOR CARRIER DETECTED // DEPLOYING COUNTERMEASURES',
+                    15,
+                    0.95
+                  );
+                } else if (p.id === 's02-lockdown-seal') {
+                  startSector02Lockdown();
+                } else if (p.id === 's02-hall-warp-elevator') {
+                  showWhisper('DECK RECONFIGURED // DESCENT ELEVATOR 02-B ONLINE', 3400, 'CRITICAL');
+                }
                 break;
               }
             }
@@ -3548,6 +3959,121 @@ export default function FirstPersonTestScreen({
           else if (cam.x >= mapW) cam.x -= mapW;
           if (cam.y < 0) cam.y += mapH;
           else if (cam.y >= mapH) cam.y -= mapH;
+        }
+
+        // Sector 03: Infinite circular spiral staircase, dying terminal kill-switch, and reverse-climb bridge
+        if (layout.id === 'megastructure-03') {
+          const s03 = s03SpiralRef.current;
+          const rFromCenter = Math.hypot(cam.x - 16.0, cam.y - 16.0);
+          const curTileX = Math.max(0, Math.min(31, Math.floor(cam.x)));
+          const curTileY = Math.max(0, Math.min(31, Math.floor(cam.y)));
+          const curTileH = activeGeo.floorH?.[curTileY]?.[curTileX] ?? 0;
+          const onRing = rFromCenter >= 6.25 && curTileH > -5.5;
+
+          if (onRing) {
+            s03.fallLoops = 0;
+            const curAng = Math.atan2(16.0 - cam.y, cam.x - 16.0);
+            let dAng = curAng - s03.prevAng;
+            while (dAng >= Math.PI) dAng -= Math.PI * 2;
+            while (dAng < -Math.PI) dAng += Math.PI * 2;
+            s03.prevAng = curAng;
+            s03.totalAngle += dAng;
+
+            if (dAng > 0) {
+              s03.upwardClimbRad += dAng;
+            } else if (dAng < 0) {
+              s03.upwardClimbRad = Math.max(0, s03.upwardClimbRad + dAng);
+            }
+
+            // Keep ring elevation wrapped in exact 4.0m (full pitch) increments at North (±2.0m)
+            // so stacked helix turns, wall UVs, South bridge (0.0m), and West terminal (-1.0m) stay 100% seamless
+            const SLOPE = 4.0 / (Math.PI * 2);
+            let localElev = s03.totalAngle * SLOPE - s03.wrapOffset;
+            while (localElev >= 2.0) {
+              s03.wrapOffset += 4.0;
+              cam.eyeZ = (cam.eyeZ ?? 0.5) - 4.0;
+              sim.lastSafeZ -= 4.0;
+              localElev -= 4.0;
+            }
+            while (localElev < -2.0) {
+              s03.wrapOffset -= 4.0;
+              cam.eyeZ = (cam.eyeZ ?? 0.5) + 4.0;
+              sim.lastSafeZ += 4.0;
+              localElev += 4.0;
+            }
+
+            syncSector03SpiralFloor(activeGeo, curAng);
+
+            // Dying facility terminal at West wall (4.5, 16.5) when descending on first loop
+            const distToTerm = Math.hypot(cam.x - 4.5, cam.y - 16.5);
+            if (s03.termPhase === 'WAITING' && s03.totalAngle < -0.65 && distToTerm < 5.0) {
+              s03.termPhase = 'FLASHING';
+              s03.termKillAt = now + 2200;
+              triggerSecurityEvent(
+                'RED',
+                'FOREIGN UPLINK DETECTED // DESCENT LOCKED',
+                'FACILITY TERMINAL 03-W // LOOP PROTOCOL ENGAGED',
+                6,
+                0.45
+              );
+              try { ChiptuneAudio.playTerminalBeep?.('open'); } catch {}
+            } else if (s03.termPhase === 'FLASHING' && now >= s03.termKillAt) {
+              s03.termPhase = 'DEAD';
+              s03.deadPassedAngle = s03.totalAngle;
+              setSecurityAlarm(null);
+              if (securityAlarmTimerRef.current) {
+                window.clearTimeout(securityAlarmTimerRef.current);
+                securityAlarmTimerRef.current = null;
+              }
+              if (!s03.bridgeUnlocked && layout.megaLayers?.['03-DEAD']) {
+                const deadGeo = buildLiveGeoForLayer(layout, '03-DEAD');
+                syncSector03SpiralFloor(deadGeo, curAng);
+                liveGeoRef.current = deadGeo;
+                activeGeo = deadGeo;
+                sim.shiftStates = deadGeo.shiftStates;
+                sim.lastAutomapLayer = '';
+                sim.lastPromptKey = '';
+              }
+              try {
+                ChiptuneAudio.playTerminalBeep?.('close');
+                ChiptuneAudio.playBulkheadClunk?.();
+              } catch {}
+              pushGvComm('GV // "Leftover alarm. Keep moving."', 6400);
+              showWhisper('TERMINAL 03-W // MONITOR POWER KILLED', 2800);
+            } else if (
+              s03.termPhase === 'DEAD' &&
+              !s03.deadLoopConfirmed &&
+              !s03.bridgeUnlocked &&
+              s03.deadPassedAngle !== null &&
+              s03.totalAngle <= s03.deadPassedAngle - Math.PI * 1.85 &&
+              distToTerm < 5.0
+            ) {
+              s03.deadLoopConfirmed = true;
+              showWhisper('TERMINAL 03-W // SAME DEAD MONITOR — DESCENT LOOP CONFIRMED', 4600, 'GASLIGHT');
+            }
+
+            // Climbing UP ~1.25 revolutions breaks the lock and extends the central bridge to Bulkhead 03-B
+            if (!s03.bridgeUnlocked && s03.upwardClimbRad >= Math.PI * 2.5) {
+              s03.bridgeUnlocked = true;
+              s03.termPhase = 'DEAD';
+              if (layout.megaLayers?.['03-BRIDGE']) {
+                const bridgeGeo = buildLiveGeoForLayer(layout, '03-BRIDGE');
+                syncSector03SpiralFloor(bridgeGeo, curAng);
+                liveGeoRef.current = bridgeGeo;
+                activeGeo = bridgeGeo;
+                sim.shiftStates = bridgeGeo.shiftStates;
+                sim.lastAutomapLayer = '';
+                sim.lastPromptKey = '';
+              }
+              triggerSecurityEvent(
+                'GREEN',
+                'DESCENT LOCK BROKEN',
+                'CENTRAL VOID BRIDGE EXTENDED // BULKHEAD 03-B ONLINE',
+                14,
+                0.9
+              );
+            }
+          }
         }
         const speedNow = movedDist / dt;
         cam.moveSpeedNorm = Math.min(1.4, speedNow / WALK_SPEED);
@@ -3835,7 +4361,51 @@ export default function FirstPersonTestScreen({
             sim.velZ = 0;
           }
 
-          if ((cam.eyeZ ?? 0.5) < -2.8) {
+          if ((cam.eyeZ ?? 0.5) < (layout.id === 'megastructure-03' ? -3.6 : -2.8)) {
+            if (layout.id === 'megastructure-03') {
+              if (groundH <= -5.5) {
+              const s03 = s03SpiralRef.current;
+              s03.fallLoops += 1;
+              if (s03.fallLoops < 3) {
+                cam.eyeZ = (cam.eyeZ ?? -3.6) + 8.0;
+                sim.velZ = Math.max(-9.5, Math.min(sim.velZ, -5.8));
+                try {
+                  ChiptuneAudio.playStructuralShift?.(0, 0.35);
+                } catch {}
+                if (s03.fallLoops === 1) {
+                  showWhisper('SHAFT RECURSION // FREEFALL LOOPING', 2400, 'GASLIGHT');
+                }
+              } else {
+                s03.fallLoops = 0;
+                const rMargin = 0.35;
+                const safeValid =
+                  sampleSolidDeck(sim.lastSafeX, sim.lastSafeY) &&
+                  sampleSolidDeck(sim.lastSafeX - rMargin, sim.lastSafeY) &&
+                  sampleSolidDeck(sim.lastSafeX + rMargin, sim.lastSafeY) &&
+                  sampleSolidDeck(sim.lastSafeX, sim.lastSafeY - rMargin) &&
+                  sampleSolidDeck(sim.lastSafeX, sim.lastSafeY + rMargin);
+                const rstX = safeValid ? sim.lastSafeX : layout.start.x + 0.5;
+                const rstY = safeValid ? sim.lastSafeY : layout.start.y + 0.5;
+                const rstAng = Math.atan2(16.0 - rstY, rstX - 16.0);
+                s03.prevAng = rstAng;
+                syncSector03SpiralFloor(activeGeo, rstAng);
+                const rstGx = Math.max(0, Math.min(mw - 1, Math.floor(rstX)));
+                const rstGy = Math.max(0, Math.min(mh - 1, Math.floor(rstY)));
+                const rstZ = (activeGeo.floorH?.[rstGy]?.[rstGx] ?? 0) + 0.5;
+                cam.x = rstX;
+                cam.y = rstY;
+                cam.eyeZ = rstZ;
+                cam.landingRecoil = 0.72;
+                sim.velX = 0;
+                sim.velY = 0;
+                sim.velZ = 0;
+                try {
+                  ChiptuneAudio.playStructuralShift?.(0, 0.68);
+                } catch {}
+                showWhisper('RECURSION ARREST // RETURNED TO SPIRAL RING', 3000, 'GASLIGHT');
+              }
+              }
+            } else {
             // Verify lastSafe is still solid deck with a +/-0.35 margin; otherwise fall back to sector start bay
             const rMargin = 0.35;
             const safeValid =
@@ -3868,6 +4438,7 @@ export default function FirstPersonTestScreen({
               ChiptuneAudio.playStructuralShift?.(0, 1.05);
             } catch {}
             showWhisper('FALL ARREST // TELEMETRY RESET TO LAST DECK', 3600, 'CRITICAL');
+            }
           }
         }
 
@@ -4171,6 +4742,7 @@ export default function FirstPersonTestScreen({
             wrapAround: Boolean(layout.wrapAround),
           });
           if (aiStepRes.dirtyPrompt) simRef.current.lastPromptKey = '';
+          tickSector02Pressure(dt, aiFrozen);
 
           // Emergency sector reboot at 0% Vitality
           if (c.hp <= 0) {
@@ -4179,9 +4751,20 @@ export default function FirstPersonTestScreen({
             c.hpRegenDelay = 0;
             c.hpRegenerating = false;
             c.hurtFlash = 1.0;
-            const rstGroundH = activeGeo.floorH ? (activeGeo.floorH[layout.start.y]?.[layout.start.x] ?? 0) : 0;
-            cam.x = layout.start.x + 0.5;
-            cam.y = layout.start.y + 0.5;
+            let rstX = layout.start.x;
+            let rstY = layout.start.y;
+            if (layout.id === 'megastructure-02' && megaStoryRef.current.gvUploaded && layout.megaLayers?.['02-ALARM']) {
+              const alarmGeo = buildLiveGeoForLayer(layout, '02-ALARM');
+              liveGeoRef.current = alarmGeo;
+              activeGeo = alarmGeo;
+              sim.shiftStates = alarmGeo.shiftStates;
+              sim.lastAutomapLayer = '';
+              rstX = 24;
+              rstY = 4;
+            }
+            const rstGroundH = activeGeo.floorH ? (activeGeo.floorH[rstY]?.[rstX] ?? 0) : 0;
+            cam.x = rstX + 0.5;
+            cam.y = rstY + 0.5;
             cam.eyeZ = rstGroundH + 0.5;
             sim.velX = 0;
             sim.velY = 0;
@@ -4704,6 +5287,10 @@ export default function FirstPersonTestScreen({
                                 ? megaStoryRef.current.relaysUnlocked[term.relayId]
                                   ? 'ROUTING LOCK // BULKHEAD 01-B EXPOSED'
                                   : 'ACCESS TERMINAL // ROUTING LOCK'
+                                : term.kind === 'RELAY_LOCK' && term.relayId === 'core-02'
+                                  ? megaStoryRef.current.relaysUnlocked[term.relayId]
+                                    ? 'SECURITY STANDBY // CORRIDORS OPEN'
+                                    : `CORE OVERRIDE // STAGE ${uplinkGameRef.current.stage}/3`
                               : term.kind === 'RELAY_LOCK' && term.relayId
                                 ? megaStoryRef.current.relaysUnlocked[term.relayId]
                                   ? 'MANUAL RELAY // OVERRIDDEN'
@@ -4735,6 +5322,10 @@ export default function FirstPersonTestScreen({
                                 ? megaStoryRef.current.relaysUnlocked[term.relayId]
                                   ? 'INSPECT TERMINAL'
                                   : 'OVERRIDE ROUTING'
+                                : term.kind === 'RELAY_LOCK' && term.relayId === 'core-02'
+                                  ? megaStoryRef.current.relaysUnlocked[term.relayId]
+                                    ? 'INSPECT CORE'
+                                    : 'OVERRIDE CORE'
                               : term.kind === 'RELAY_LOCK' && term.relayId
                                 ? megaStoryRef.current.relaysUnlocked[term.relayId]
                                   ? 'INSPECT RELAY'
@@ -4938,6 +5529,136 @@ export default function FirstPersonTestScreen({
           interactTargetRef.current = bestTarget;
           setInteractTarget(bestTarget);
         }
+      } else if (liveTerminalCombatRef.current && !sim.exited && layout.megastructure) {
+        const c = megaCombatRef.current;
+        const w = megaWeaponRef.current;
+        const hasWeaponNow = megaStoryRef.current.hasMegaWeapon;
+        const vitalBefore = c.hp + c.shield;
+
+        c.hurtFlash = Math.max(0, c.hurtFlash - dt * 2.4);
+        c.hitmarker = Math.max(0, c.hitmarker - dt * 4.2);
+        c.hurtDirTimer = Math.max(0, c.hurtDirTimer - dt * 1.25);
+
+        if (w.overheated) {
+          c.rechargeAcc = 0;
+          c.rechargeDelay = 0;
+          w.overheatTimer = Math.max(0, (w.overheatTimer ?? 0) - dt);
+          if (w.overheatTimer <= 0) {
+            w.overheated = false;
+            w.charge = w.maxCharge;
+            try { ChiptuneAudio.playArcLanceCooldownComplete?.(); } catch {}
+          }
+        } else if (w.charge < w.maxCharge) {
+          if (c.rechargeDelay > 0) {
+            c.rechargeDelay = Math.max(0, c.rechargeDelay - dt);
+          } else {
+            c.rechargeAcc += dt;
+            while (c.rechargeAcc >= 0.45 && w.charge < w.maxCharge) {
+              c.rechargeAcc -= 0.45;
+              w.charge += 1;
+            }
+          }
+        }
+
+        megaProjectilesRef.current = stepMegaProjectiles({
+          dt,
+          cam,
+          geo: liveGeoRef.current,
+          combat: c,
+          enemies: megaEnemiesRef.current,
+          enemyAi: megaEnemyAiRef.current,
+          projectiles: megaProjectilesRef.current,
+          stalkerEnabled: false,
+          stalker: stalkerRef.current,
+          showWhisper,
+          wrapAround: Boolean(layout.wrapAround),
+          portalSwaps: liveGeoRef.current.portalSwaps,
+          activeLayerId: liveGeoRef.current.layerId,
+        });
+
+        const aiFrozen = Boolean(megaDebugFlagsRef.current.disableEnemies);
+        const combatActive = hasWeaponNow && !aiFrozen;
+        stepMegaEnemiesAi({
+          dt,
+          cam,
+          geo: liveGeoRef.current,
+          combat: c,
+          enemies: megaEnemiesRef.current,
+          enemyAi: megaEnemyAiRef.current,
+          projectiles: megaProjectilesRef.current,
+          isNacht: false,
+          nachtSession: nachtSessionRef.current,
+          combatActive,
+          aiFrozen,
+          hasLineOfSight,
+          wrapAround: Boolean(layout.wrapAround),
+        });
+
+        tickSector02Pressure(dt, aiFrozen);
+
+        // Auto-eject from Uplink console on incoming damage so the player can fight back
+        if (c.hp > 0 && c.hp + c.shield < vitalBefore - 0.01) {
+          setActiveTerminal(null);
+          wantResumeLockRef.current = true;
+          try { ChiptuneAudio.playTerminalBeep?.('close'); } catch {}
+          showWhisper('UPLINK INTERRUPTED // INCOMING FIRE — PROGRESS SAVED', 2800, 'CRITICAL');
+        }
+
+        // Emergency sector reboot at 0% Vitality
+        if (c.hp <= 0) {
+          setActiveTerminal(null);
+          c.hp = 100;
+          c.shield = 100;
+          c.hpRegenDelay = 0;
+          c.hpRegenerating = false;
+          c.hurtFlash = 1.0;
+          let rstX = layout.start.x;
+          let rstY = layout.start.y;
+          if (layout.id === 'megastructure-02' && layout.megaLayers?.['02-ALARM']) {
+            const alarmGeo = buildLiveGeoForLayer(layout, '02-ALARM');
+            liveGeoRef.current = alarmGeo;
+            activeGeo = alarmGeo;
+            sim.shiftStates = alarmGeo.shiftStates;
+            sim.lastAutomapLayer = '';
+            rstX = 24;
+            rstY = 4;
+          }
+          const rstGroundH = activeGeo.floorH ? (activeGeo.floorH[rstY]?.[rstX] ?? 0) : 0;
+          cam.x = rstX + 0.5;
+          cam.y = rstY + 0.5;
+          cam.eyeZ = rstGroundH + 0.5;
+          sim.velX = 0;
+          sim.velY = 0;
+          sim.velZ = 0;
+          sim.lastSafeX = cam.x;
+          sim.lastSafeY = cam.y;
+          sim.lastSafeZ = cam.eyeZ;
+          showWhisper('SUIT INTEGRITY CRITICAL // SECTOR REBOOT', 2800, 'CRITICAL');
+          seedMegaEnemiesForLayout(layout);
+          c.weaponGraceTimer = 2.5;
+        }
+
+        // Throttled HUD sync while wired into live terminal
+        megaHudSyncRef.current += dt;
+        if (megaHudSyncRef.current >= 0.033) {
+          megaHudSyncRef.current = 0;
+          let hostilesAlive = 0;
+          const hostilesTotal = megaEnemiesRef.current.length;
+          for (const en of megaEnemiesRef.current) {
+            if (en.state !== 'DEAD') hostilesAlive += 1;
+          }
+          setMegaHudCombat((prev) => ({
+            ...prev,
+            hp: Math.round(c.hp),
+            shield: Math.round(c.shield),
+            charge: w.charge,
+            overheated: Boolean(w.overheated),
+            overheatTimer: Math.max(0, w.overheatTimer ?? 0),
+            hurtFlash: c.hurtFlash,
+            hostilesAlive,
+            hostilesTotal,
+          }));
+        }
       }
 
       // Render 3D scene
@@ -5088,6 +5809,20 @@ export default function FirstPersonTestScreen({
           const aT = perfOn ? performance.now() : 0;
           drawAutomapCanvas(minimapCanvasRef.current, false);
           if (perfOn) automapMs = performance.now() - aT;
+        }
+      }
+
+      const sh = screenShakeRef.current;
+      if (canvasRef.current) {
+        if (sh.timer > 0) {
+          sh.timer = Math.max(0, sh.timer - dt);
+          const frac = sh.duration > 0 ? sh.timer / sh.duration : 0;
+          const mag = sh.intensity * frac * frac;
+          const sx = (Math.random() * 2 - 1) * mag;
+          const sy = (Math.random() * 2 - 1) * mag * 0.85;
+          canvasRef.current.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) scale(1.03)`;
+        } else if (canvasRef.current.style.transform) {
+          canvasRef.current.style.transform = '';
         }
       }
 
@@ -6163,6 +6898,40 @@ export default function FirstPersonTestScreen({
           <div className="relative z-10">{gvCommLine}</div>
         </div>
       )}
+      {securityAlarm && (
+        <div
+          className={
+            securityAlarm.mode === 'RED'
+              ? 'pointer-events-none fixed top-[15%] left-1/2 -translate-x-1/2 z-[60] max-w-xl px-6 py-3 bg-[#2a0707]/95 border-2 border-[#ef4444] text-center font-mono shadow-[0_0_32px_rgba(239,68,68,0.65)] animate-pulse'
+              : securityAlarm.mode === 'YELLOW'
+                ? 'pointer-events-none fixed top-[15%] left-1/2 -translate-x-1/2 z-[60] max-w-xl px-6 py-3 bg-[#2a1f05]/95 border-2 border-[#facc15] text-center font-mono shadow-[0_0_32px_rgba(250,204,21,0.55)] animate-pulse'
+                : 'pointer-events-none fixed top-[15%] left-1/2 -translate-x-1/2 z-[60] max-w-xl px-6 py-3 bg-[#06281c]/95 border-2 border-[#10b981] text-center font-mono shadow-[0_0_32px_rgba(16,185,129,0.6)]'
+          }
+        >
+          <div
+            className={
+              securityAlarm.mode === 'RED'
+                ? 'text-xs sm:text-sm font-bold tracking-[0.24em] uppercase text-[#fca5a5]'
+                : securityAlarm.mode === 'YELLOW'
+                  ? 'text-xs sm:text-sm font-bold tracking-[0.24em] uppercase text-[#fef08a]'
+                  : 'text-xs sm:text-sm font-bold tracking-[0.24em] uppercase text-[#6ee7b7]'
+            }
+          >
+            {securityAlarm.title}
+          </div>
+          <div
+            className={
+              securityAlarm.mode === 'RED'
+                ? 'text-[10px] tracking-[0.14em] uppercase text-[#f87171] mt-1'
+                : securityAlarm.mode === 'YELLOW'
+                  ? 'text-[10px] tracking-[0.14em] uppercase text-[#facc15] mt-1'
+                  : 'text-[10px] tracking-[0.14em] uppercase text-[#34d399] mt-1'
+            }
+          >
+            {securityAlarm.sub}
+          </div>
+        </div>
+      )}
       {whisperText && (
           isMega ? (
             <div
@@ -6540,6 +7309,10 @@ export default function FirstPersonTestScreen({
       {/* Dead-Phosphor CRT Terminal Modal */}
       {activeTerminal && (() => {
         const entries = activeTerminal.entries;
+        const isLiveUplink =
+          activeTerminal.id === 'term-02-core' &&
+          layout.id === 'megastructure-02' &&
+          !megaStory.relaysUnlocked['core-02'];
         const safeIdx = entries.length > 0 ? Math.min(entries.length - 1, Math.max(0, terminalEntryIdx)) : 0;
         const curEntry = entries[safeIdx];
         const closeTerminal = () => {
@@ -6592,6 +7365,7 @@ export default function FirstPersonTestScreen({
               </div>
               {activeTerminal.kind === 'RELAY_LOCK' &&
                 activeTerminal.relayId &&
+                activeTerminal.relayId !== 'core-02' &&
                 !megaStory.relaysUnlocked[activeTerminal.relayId] && (() => {
                   const bands: Record<string, [[number, number], [number, number]]> = {
                     'sysadmin-00': [[34, 62], [44, 70]],
@@ -6738,7 +7512,188 @@ export default function FirstPersonTestScreen({
 
 
 
-              <div className="relative z-10 mt-4 bg-[#040807] border border-[#1d3f31] p-4 min-h-[168px]">
+
+              {activeTerminal.id === 'term-02-core' &&
+                layout.id === 'megastructure-02' &&
+                !megaStory.relaysUnlocked['core-02'] && (() => {
+                  const stageNum = uplinkGame.stage;
+                  const hostilesNow = megaHudCombat.hostilesAlive;
+                  const boxBorder =
+                    uplinkGame.flash === 'STAGE'
+                      ? 'border-[#34d399] shadow-[0_0_20px_rgba(52,211,153,0.4)]'
+                      : uplinkGame.flash === 'MISS'
+                        ? 'border-[#f87171] shadow-[0_0_18px_rgba(248,113,113,0.4)]'
+                        : hostilesNow > 0
+                          ? 'border-[#ef4444]/85'
+                          : 'border-[#38bdf8]/60';
+                  return (
+                    <div className={`relative z-10 mt-3 mb-4 p-3.5 bg-[#07110e]/95 border transition-all ${boxBorder}`}>
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] tracking-[0.16em] uppercase">
+                        <span className="text-[#fca5a5] font-bold">
+                          CORE OVERRIDE // SECURITY PURGE ({stageNum}/3)
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <span className={hostilesNow > 0 ? 'px-1.5 py-0.5 bg-[#450a0a] border border-[#ef4444] text-[#fca5a5] font-bold' : 'px-1.5 py-0.5 bg-[#0f172a] border border-[#334155] text-[#94a3b8]'}>
+                            HOSTILES: {hostilesNow}
+                          </span>
+                          <span className="px-1.5 py-0.5 bg-[#082f49] border border-[#0284c7] text-[#7dd3fc]">
+                            SHD {megaHudCombat.shield}%
+                          </span>
+                          <span className="px-1.5 py-0.5 bg-[#064e3b] border border-[#10b981] text-[#6ee7b7]">
+                            VIT {megaHudCombat.hp}%
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="mt-2.5 flex items-center justify-between gap-2 bg-[#040907] border border-[#1d3f31] px-3 py-2">
+                        <div className="flex items-center gap-2 text-[10px] uppercase tracking-[0.14em] text-[#94a3b8]">
+                          <span>EXTRACT SEQUENCE:</span>
+                          {uplinkGame.targetSeq.map((tok, ti) => {
+                            const done = ti < uplinkGame.matched;
+                            const active = ti === uplinkGame.matched;
+                            return (
+                              <span
+                                key={`seq-${ti}`}
+                                className={
+                                  done
+                                    ? 'px-2 py-0.5 bg-[#064e3b] border border-[#34d399] text-[#6ee7b7] font-bold'
+                                    : active
+                                      ? 'px-2 py-0.5 bg-[#0c4a6e] border border-[#38bdf8] text-[#e0f2fe] font-bold shadow-[0_0_8px_rgba(56,189,248,0.45)]'
+                                      : 'px-2 py-0.5 bg-[#0f172a] border border-[#334155] text-[#64748b]'
+                                }
+                              >
+                                {tok}
+                              </span>
+                            );
+                          })}
+                        </div>
+                        <div className="flex items-center gap-1.5 text-[10px]">
+                          {[0, 1, 2].map((sIdx) => (
+                            <span
+                              key={`st-${sIdx}`}
+                              className={
+                                stageNum > sIdx
+                                  ? 'px-1.5 py-0.5 bg-[#064e3b] border border-[#34d399] text-[#6ee7b7] font-bold'
+                                  : stageNum === sIdx
+                                    ? 'px-1.5 py-0.5 bg-[#78350f] border border-[#fbbf24] text-[#fef08a] font-bold'
+                                    : 'px-1.5 py-0.5 bg-[#0f172a] border border-[#334155] text-[#64748b]'
+                              }
+                            >
+                              S{sIdx + 1}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="mt-2.5 grid grid-cols-4 gap-2">
+                        {uplinkGame.buffer.map((hex, bi) => {
+                          const alreadyMatched =
+                            uplinkGame.targetSeq.slice(0, uplinkGame.matched).includes(hex);
+                          return (
+                            <button
+                              key={`hex-${bi}-${hex}`}
+                              type="button"
+                              disabled={alreadyMatched}
+                              onClick={() => {
+                                const expected = uplinkGame.targetSeq[uplinkGame.matched];
+                                if (hex === expected) {
+                                  const nextMatched = uplinkGame.matched + 1;
+                                  if (nextMatched >= uplinkGame.targetSeq.length) {
+                                    const nextStage = uplinkGame.stage + 1;
+                                    try { ChiptuneAudio.playBulkheadClunk?.(); } catch {}
+                                    if (nextStage >= 3) {
+                                      const nextStory = writeMegaStoryState({
+                                        relaysUnlocked: { 'core-02': true },
+                                      });
+                                      setMegaStory(nextStory);
+                                      const fin = { ...uplinkGame, stage: 3, matched: 3, flash: 'STAGE' as const };
+                                      uplinkGameRef.current = fin;
+                                      setUplinkGame(fin);
+
+                                      // Kill all remaining enemies & clear projectiles
+                                      for (const en of megaEnemiesRef.current) {
+                                        if (en.state !== 'DEAD') {
+                                          en.hp = 0;
+                                          en.state = 'DEAD';
+                                          en.hurtFlash = 1.0;
+                                        }
+                                      }
+                                      megaProjectilesRef.current = [];
+
+                                      // Reopen hallway (02-STANDBY)
+                                      if (layoutRef.current.megaLayers?.['02-STANDBY']) {
+                                        const standbyGeo = buildLiveGeoForLayer(layoutRef.current, '02-STANDBY');
+                                        liveGeoRef.current = standbyGeo;
+                                        simRef.current.shiftStates = standbyGeo.shiftStates;
+                                        simRef.current.lastAutomapLayer = '';
+                                        simRef.current.lastPromptKey = '';
+                                      }
+
+                                      setActiveTerminal(null);
+                                      wantResumeLockRef.current = true;
+                                      triggerSecurityEvent(
+                                        'GREEN',
+                                        'SECURITY STANDBY MODE',
+                                        'ALL HOSTILE UNITS TERMINATED // HALLWAY BULKHEAD UNSEALED',
+                                        15,
+                                        0.95
+                                      );
+                                    } else {
+                                      const nextPuz = createUplinkStagePuzzle();
+                                      const nextState = {
+                                        stage: nextStage,
+                                        waveTriggered: uplinkGame.waveTriggered,
+                                        matched: 0,
+                                        targetSeq: nextPuz.targetSeq,
+                                        buffer: nextPuz.buffer,
+                                        flash: 'STAGE' as const,
+                                      };
+                                      uplinkGameRef.current = nextState;
+                                      setUplinkGame(nextState);
+                                      showWhisper(`CORE OVERRIDE // STAGE ${nextStage}/3 LOCKED`, 2400, 'CRITICAL');
+                                      let aliveNow = 0;
+                                      for (const en of megaEnemiesRef.current) {
+                                        if (en.state !== 'DEAD') aliveNow += 1;
+                                      }
+                                      if (aliveNow < 5) spawnSector02SingleEnemy();
+                                    }
+                                  } else {
+                                    try { ChiptuneAudio.playTerminalBeep?.('scroll'); } catch {}
+                                    const nextState = { ...uplinkGame, matched: nextMatched, flash: 'HIT' as const };
+                                    uplinkGameRef.current = nextState;
+                                    setUplinkGame(nextState);
+                                  }
+                                } else {
+                                  try { ChiptuneAudio.playTerminalBeep?.('close'); } catch {}
+                                  const nextState = { ...uplinkGame, matched: 0, flash: 'MISS' as const };
+                                  uplinkGameRef.current = nextState;
+                                  setUplinkGame(nextState);
+                                }
+                              }}
+                              className={
+                                alreadyMatched
+                                  ? 'py-2 bg-[#064e3b]/60 border border-[#34d399]/70 text-[#6ee7b7] text-xs font-mono font-bold tracking-[0.18em] opacity-60 cursor-default'
+                                  : 'py-2 bg-[#0a1713] hover:bg-[#122a22] border border-[#2d5a47] hover:border-[#38bdf8] text-[#9be4c2] hover:text-[#e0f2fe] text-xs font-mono font-bold tracking-[0.18em] cursor-pointer transition-colors'
+                              }
+                            >
+                              0x{hex}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div className="mt-2.5 flex items-center justify-between text-[10px] uppercase tracking-[0.12em]">
+                        <span className={uplinkGame.flash === 'MISS' ? 'text-[#f87171] font-bold' : 'text-[#fbbf24]'}>
+                          {uplinkGame.flash === 'MISS'
+                            ? 'CHECKSUM MISMATCH // CURRENT STAGE RESET (COMPLETED STAGES SAFE)'
+                            : 'LIVE COMBAT ACTIVE // [ESC] TO BREAK LINK & FIGHT — PROGRESS PERSISTS'}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                            <div className="relative z-10 mt-4 bg-[#040807] border border-[#1d3f31] p-4 min-h-[168px]">
                 <div className="flex items-center justify-between text-[10px] uppercase tracking-[0.16em] text-[#4da17c] border-b border-[#152d23] pb-2">
                   <span>{curEntry ? curEntry.stamp : 'NO DATA'}</span>
                   <span>{`ENTRY 0${safeIdx + 1} / 0${Math.max(1, entries.length)}`}</span>
@@ -7328,26 +8283,15 @@ export default function FirstPersonTestScreen({
                 </span>
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => resetMegaStoryAction('RELAYS')}
-                  className="px-2 py-1 bg-[#0f172a] hover:bg-[#1e293b] border border-[#475569] hover:border-[#fbbf24] text-[10px] font-bold uppercase tracking-[0.12em] text-[#fde68a] cursor-pointer transition-colors"
-                >
-                  RESET S03 RELAYS
-                </button>
+                <span className="px-2 py-1 bg-[#07110d] border border-[#1d3f31] text-[9px] font-bold uppercase tracking-[0.14em] text-[#6ee7b7]">
+                  STORY &amp; RELAYS AUTO-RESET ON LOAD
+                </span>
                 <button
                   type="button"
                   onClick={() => resetMegaStoryAction('WEAPON')}
                   className="px-2 py-1 bg-[#0f172a] hover:bg-[#1e293b] border border-[#475569] hover:border-[#38bdf8] text-[10px] font-bold uppercase tracking-[0.12em] text-[#bae6fd] cursor-pointer transition-colors"
                 >
                   DROP SUIT &amp; WEAPON
-                </button>
-                <button
-                  type="button"
-                  onClick={() => resetMegaStoryAction('FULL')}
-                  className="px-2 py-1 bg-[#241010] hover:bg-[#3f1d22] border border-[#ef4444]/70 hover:border-[#fca5a5] text-[10px] font-bold uppercase tracking-[0.12em] text-[#fecaca] cursor-pointer transition-colors"
-                >
-                  RESET FULL STORY
                 </button>
               </div>
             </div>
@@ -7433,7 +8377,7 @@ export default function FirstPersonTestScreen({
               {[
                 { depth: 0, elev: '803', label: 'SECTOR 00 // ERROR 803: UNDEFINED STATE', style: 'ABYSS' },
                 { depth: 1, elev: '-02', label: 'SECTOR 01 // SPATIAL LOOP', style: 'TRENCH' },
-                { depth: 2, elev: '-03', label: 'SECTOR 02 // CALIBRATION GALLERY', style: 'GALLERY' },
+                { depth: 2, elev: '-03', label: 'SECTOR 02 // UPLINK RELAY DECK', style: 'GALLERY' },
                 { depth: 3, elev: '-04', label: 'SECTOR 03 // RECURSIVE LABYRINTH', style: 'LABYRINTH' },
                 { depth: 4, elev: '-05', label: 'SECTOR 04 // DOUBLE-HELIX WELL', style: 'HELIX' },
                 { depth: 5, elev: '-06', label: 'SECTOR 05 // DEEP COUNTERWEIGHT ABYSS', style: 'ABYSS' },

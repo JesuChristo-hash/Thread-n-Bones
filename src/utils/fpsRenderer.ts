@@ -114,6 +114,7 @@ interface BiomeTextureSet {
   bulkheadB?: ProceduralTexture;
   obsWindow?: ProceduralTexture;
   terminal?: ProceduralTexture;
+  terminalDead?: ProceduralTexture;
   weaponLocker?: ProceduralTexture;
   medStation?: ProceduralTexture;
   relic?: ProceduralTexture;
@@ -2901,6 +2902,55 @@ function buildMegastructureTextures(style: MegaStyle = 'SUMP'): BiomeTextureSet 
     }
   }
 
+  // 3A. DEAD TERMINAL (tile === 12): identical console housing with powered-off dark CRT & unlit LED
+  const terminalDead = cloneWallABase();
+  for (let y = 26; y <= 127; y++) {
+    for (let x = 22; x <= 105; x++) {
+      const grit = (hash2d(x, y, 787) - 0.5) * 8;
+      if (y >= 98) {
+        const pipe = (x >= 36 && x <= 42) || (x >= 84 && x <= 90);
+        if (pipe) {
+          const ridge = x === 38 || x === 86 ? 82 : x === 36 || x === 84 ? 24 : 48;
+          setTexPx(terminalDead, x, y, ridge, ridge + 5, ridge + 11, 0, 0);
+        }
+        continue;
+      }
+      const inAlcove = x >= 26 && x <= 101 && y >= 30 && y <= 96;
+      if (!inAlcove) {
+        const frameV = x === 22 || y === 26 ? 86 : 22;
+        setTexPx(terminalDead, x, y, frameV, frameV + 4, frameV + 8, 0, 0);
+        continue;
+      }
+      let r = 38 + grit;
+      let g = 43 + grit;
+      let b = 50 + grit;
+      if (x >= 32 && x <= 95 && y >= 35 && y <= 75) {
+        const inGlass = x >= 36 && x <= 91 && y >= 39 && y <= 71;
+        if (!inGlass) {
+          r = 16; g = 19; b = 23;
+        } else {
+          // Dark unlit glass with subtle diagonal glass reflection and dead phosphor smudge
+          const diag = Math.abs((x - 38) - (y - 38) * 1.45);
+          const glint = diag < 2.2 ? 10 : diag < 5.0 ? 4 : 0;
+          const burn = y >= 47 && y <= 50 && x >= 44 && x <= 82 && ((x & 3) !== 0) ? 4 : 0;
+          r = 11 + glint + grit * 0.25;
+          g = 14 + glint + burn + grit * 0.25;
+          b = 16 + glint + grit * 0.25;
+        }
+      } else if (x >= 34 && x <= 93 && y >= 81 && y <= 92) {
+        const keyTick = ((x - 36) % 5 < 3) && ((y - 83) % 4 < 2) && x >= 36 && x <= 80;
+        r = keyTick ? 64 : 24;
+        g = keyTick ? 69 : 27;
+        b = keyTick ? 76 : 33;
+      }
+      // Unlit dead power LED
+      if (x >= 87 && x <= 89 && y >= 85 && y <= 87) {
+        r = 38; g = 14; b = 15;
+      }
+      setTexPx(terminalDead, x, y, r, g, b, 0, 0);
+    }
+  }
+
   // 3B. WEAPON LOCKER (tile === 10): cyan-lit recessed industrial tooling cabinet with hazard stripes
   const weaponLocker = cloneWallABase();
   for (let y = 18; y <= 116; y++) {
@@ -3123,6 +3173,7 @@ function buildMegastructureTextures(style: MegaStyle = 'SUMP'): BiomeTextureSet 
     bulkheadB,
     obsWindow,
     terminal,
+    terminalDead,
     weaponLocker,
     medStation,
     relic,
@@ -7389,7 +7440,8 @@ function buildStaticWallLightsFromParts(
   grid: number[][],
   scenery: DungeonLayout['scenery'] | undefined,
   bulkheads: DungeonLayout['bulkheads'] | undefined,
-  theme: FpsBiomeTheme
+  theme: FpsBiomeTheme,
+  customLights?: Array<{ x: number; y: number; r: number; g: number; b: number; radius: number; intensity: number }>
 ): DynamicLight[] {
   const lights: DynamicLight[] = [];
   const h = grid.length;
@@ -7490,7 +7542,21 @@ function buildStaticWallLightsFromParts(
         }
       }
     }
-    return lights;
+    if (customLights && customLights.length > 0) {
+    for (const cl of customLights) {
+      lights.push({
+        x: cl.x,
+        y: cl.y,
+        r: cl.r,
+        g: cl.g,
+        b: cl.b,
+        radius: cl.radius,
+        invRadiusSq: 1 / Math.max(0.25, cl.radius * cl.radius),
+        intensity: cl.intensity,
+      });
+    }
+  }
+  return lights;
   }
 
   const isSanctum = theme.isBossSanctum || theme.biome === 'SANCTUM';
@@ -7832,7 +7898,8 @@ export function renderDungeonFrame({
           lv.grid,
           lv.scenery,
           lv.bulkheads || layout.bulkheads,
-          theme
+          theme,
+          lv.customLights
         );
         state.cachedLayerMap.set(lid, {
           layerId: lid,
@@ -8834,6 +8901,7 @@ function drawHeightmapWallSpan(
   else if (cell === 9) featTex = texSet.bulkheadB || null;
   else if (cell === 10) featTex = texSet.weaponLocker || null;
   else if (cell === 11) featTex = texSet.medStation || null;
+  else if (cell === 12) featTex = texSet.terminalDead || null;
 
   const sideShade = side === 1 ? 0.78 : 1.0;
   const cornerAo =
@@ -9215,6 +9283,273 @@ function compositeHeightmapBeams(
   }
 }
 
+const S03_MAX_SEGS = 48;
+const S03_PITCH = 4.0;
+const S03_SLAB_T = 0.42;
+const s03SegSide = new Int8Array(S03_MAX_SEGS);
+const s03SegEnt = new Float32Array(S03_MAX_SEGS);
+const s03SegExt = new Float32Array(S03_MAX_SEGS);
+const s03SegH0 = new Float32Array(S03_MAX_SEGS);
+
+function isSector03RingCell(wx: number, wy: number, floorHGrid: number[][] | null): boolean {
+  if (!floorHGrid) return false;
+  const h = floorHGrid[wy]?.[wx];
+  if (h === undefined || h <= -5.5) return false;
+  const dx = wx + 0.5 - 16.0;
+  const dy = wy + 0.5 - 16.0;
+  return dx * dx + dy * dy >= 6.3 * 6.3 - 0.01;
+}
+
+function getSector03RingH0(wx: number, wy: number): number {
+  let a = Math.atan2(16.0 - (wy + 0.5), wx + 0.5 - 16.0) + Math.PI * 0.5;
+  a = ((a % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+  return Math.round((a / (Math.PI * 2)) * 32) / 8;
+}
+
+function drawSector03HelixColumn(
+  fc: FramePassContext,
+  floorTex: ProceduralTexture,
+  soffitTex: ProceduralTexture,
+  i: number,
+  segCount: number,
+  curEyeZ: number,
+  curCamX: number,
+  curCamY: number,
+  curRayDirX: number,
+  curRayDirY: number,
+  curLanX: number,
+  curLanY: number,
+  curLights: DynamicLight[]
+): void {
+  if (segCount <= 0) return;
+  const {
+    state,
+    texSet,
+    u32,
+    BUF_W,
+    BUF_H,
+    halfHBuf,
+    lanR,
+    lanG,
+    lanB,
+    lanStrength,
+    baseAmbient,
+    fogR,
+    fogG,
+    fogB,
+  } = fc;
+  const { depthBuf, acuityFogLut, acuityFlatLut } = state;
+  const riserTex = texSet.wallA;
+  const curNumLights = curLights.length;
+
+  for (let s = 0; s < segCount; s++) {
+    const dEnt = s03SegEnt[s];
+    const dExt = s03SegExt[s];
+    if (dExt <= dEnt + 1e-4) continue;
+    const h0 = s03SegH0[s];
+    const side = s03SegSide[s];
+    const kCenter = Math.round((curEyeZ - h0) / S03_PITCH);
+
+    for (let k = kCenter - 2; k <= kCenter + 2; k++) {
+      const topZ = h0 + k * S03_PITCH;
+      const botZ = topZ - S03_SLAB_T;
+
+      // 1. Entry vertical fascia / stair riser at dEnt
+      if (side >= 0 && dEnt > 0.085) {
+        const yTopF = halfHBuf + ((curEyeZ - topZ) * fc.projH) / dEnt;
+        const yBotF = halfHBuf + ((curEyeZ - botZ) * fc.projH) / dEnt;
+        const fStart = Math.max(0, Math.floor(yTopF));
+        const fEnd = Math.min(BUF_H - 1, Math.ceil(yBotF));
+        if (fStart <= fEnd) {
+          let wallX = side === 0 ? curCamY + dEnt * curRayDirY : curCamX + dEnt * curRayDirX;
+          wallX -= Math.floor(wallX);
+          const texX = wallTexU(wallX, side, curRayDirX, curRayDirY);
+          const sideShade = side === 1 ? 0.72 : 0.90;
+          const hx = curCamX + curRayDirX * dEnt;
+          const hy = curCamY + curRayDirY * dEnt;
+          const ldx0 = hx - curLanX;
+          const ldy0 = hy - curLanY;
+          const lanAtt = lanStrength / (1 + (ldx0 * ldx0 + ldy0 * ldy0) * 0.17);
+          let lr = (baseAmbient + lanAtt * lanR) * sideShade;
+          let lg = (baseAmbient + lanAtt * lanG) * sideShade;
+          let lb = (baseAmbient + lanAtt * lanB) * sideShade;
+          const aIdx = dEnt <= 0 ? 0 : dEnt >= 47.9375 ? 767 : (dEnt * 16) | 0;
+          const horizFog = acuityFogLut[aIdx];
+          const flatMix = acuityFlatLut[aIdx];
+          if (curNumLights > 0 && horizFog < 0.92) {
+            for (let l = 0; l < curNumLights; l++) {
+              const lt = curLights[l];
+              const ldx = hx - lt.x;
+              const ldy = hy - lt.y;
+              const d2 = ldx * ldx + ldy * ldy;
+              if (d2 * lt.invRadiusSq < 1) {
+                const att = (1 - d2 * lt.invRadiusSq) * lt.intensity * sideShade;
+                lr += lt.r * att;
+                lg += lt.g * att;
+                lb += lt.b * att;
+              }
+            }
+          }
+          const midZ = (topZ + botZ) * 0.5;
+          const vertFog =
+            midZ > curEyeZ + 3.4
+              ? Math.min(0.86, (midZ - (curEyeZ + 3.4)) / 7.8)
+              : midZ < curEyeZ - 3.2
+                ? Math.min(0.92, (curEyeZ - 3.2 - midZ) / 6.8)
+                : 0;
+          const effFog = 1 - (1 - horizFog) * (1 - vertFog);
+
+          for (let y = fStart; y <= fEnd; y++) {
+            const pixIdx = y * BUF_W + i;
+            if (dEnt >= depthBuf[pixIdx]) continue;
+            const worldZ = curEyeZ - ((y - halfHBuf) * dEnt) / fc.projH;
+            const texY = (((64.0 - worldZ) * 0.5 * TEX_SIZE) | 0) & TEX_MASK;
+            const tidx = (texY << 7) | texX;
+            let tr = riserTex.r[tidx];
+            let tg = riserTex.g[tidx];
+            let tb = riserTex.b[tidx];
+            if (flatMix > 0) {
+              tr += (72 - tr) * flatMix;
+              tg += (77 - tg) * flatMix;
+              tb += (84 - tb) * flatMix;
+            }
+            const edgeShade = y === fStart ? 1.12 : y === fEnd ? 0.68 : 1.0;
+            const wr = tr * lr * edgeShade;
+            const wg = tg * lg * edgeShade;
+            const wb = tb * lb * edgeShade;
+            const dither = BAYER_4X4[(y & 3) * 4 + (i & 3)] * 0.7;
+            depthBuf[pixIdx] = dEnt;
+            u32[pixIdx] = packRgba(
+              wr + (fogR - wr) * effFog + dither,
+              wg + (fogG - wg) * effFog + dither,
+              wb + (fogB - wb) * effFog + dither
+            );
+          }
+        }
+      }
+
+      // 2. Top walkable tread (visible when camera eye is above topZ)
+      if (curEyeZ > topZ + 0.01) {
+        const hDiff = curEyeZ - topZ;
+        const yFar = Math.max(Math.ceil(halfHBuf) + 1, Math.floor(halfHBuf + (hDiff * fc.projH) / dExt));
+        const yNear = Math.min(BUF_H - 1, Math.ceil(halfHBuf + (hDiff * fc.projH) / dEnt));
+        if (yFar <= yNear) {
+          const vertFog =
+            topZ < curEyeZ - 3.2 ? Math.min(0.90, (curEyeZ - 3.2 - topZ) / 6.8) : 0;
+          const elevShade = topZ < curEyeZ - 1.2 ? 0.84 : 1.02;
+          for (let y = yFar; y <= yNear; y++) {
+            const p = y - halfHBuf;
+            if (p <= 0.5) continue;
+            let rowDist = (hDiff * fc.projH) / p;
+            if (rowDist < dEnt) rowDist = dEnt;
+            else if (rowDist > dExt) rowDist = dExt;
+            const pixIdx = y * BUF_W + i;
+            if (rowDist >= depthBuf[pixIdx]) continue;
+            const fx = curCamX + curRayDirX * rowDist;
+            const fy = curCamY + curRayDirY * rowDist;
+            const tx = ((fx * TEX_SIZE) | 0) & TEX_MASK;
+            const ty = ((fy * TEX_SIZE) | 0) & TEX_MASK;
+            const tidx = (ty << 7) | tx;
+            const aIdx = rowDist <= 0 ? 0 : rowDist >= 47.9375 ? 767 : (rowDist * 16) | 0;
+            const horizFog = acuityFogLut[aIdx];
+            const flatMix = acuityFlatLut[aIdx];
+            const effFog = 1 - (1 - horizFog) * (1 - vertFog);
+            const ldx0 = fx - curLanX;
+            const ldy0 = fy - curLanY;
+            const lanFalloff = lanStrength / (1 + (ldx0 * ldx0 + ldy0 * ldy0) * 0.16);
+            let lr = (baseAmbient + lanFalloff * lanR) * elevShade;
+            let lg = (baseAmbient + lanFalloff * lanG) * elevShade;
+            let lb = (baseAmbient + lanFalloff * lanB) * elevShade;
+            if (curNumLights > 0 && effFog < 0.90) {
+              for (let l = 0; l < curNumLights; l++) {
+                const lt = curLights[l];
+                const ldx = fx - lt.x;
+                const ldy = fy - lt.y;
+                const d2 = ldx * ldx + ldy * ldy;
+                if (d2 * lt.invRadiusSq < 1) {
+                  const att = (1 - d2 * lt.invRadiusSq) * lt.intensity;
+                  lr += lt.r * att;
+                  lg += lt.g * att;
+                  lb += lt.b * att;
+                }
+              }
+            }
+            let tr = floorTex.r[tidx];
+            let tg = floorTex.g[tidx];
+            let tb = floorTex.b[tidx];
+            if (flatMix > 0) {
+              tr += (68 - tr) * flatMix;
+              tg += (73 - tg) * flatMix;
+              tb += (80 - tb) * flatMix;
+            }
+            const cr = tr * lr;
+            const cg = tg * lg;
+            const cb = tb * lb;
+            const dither = BAYER_4X4[(y & 3) * 4 + (i & 3)] * 0.7;
+            depthBuf[pixIdx] = rowDist;
+            u32[pixIdx] = packRgba(
+              cr + (fogR - cr) * effFog + dither,
+              cg + (fogG - cg) * effFog + dither,
+              cb + (fogB - cb) * effFog + dither
+            );
+          }
+        }
+      }
+
+      // 3. Underside soffit (visible when camera eye is below botZ)
+      if (curEyeZ < botZ - 0.01) {
+        const cDiff = botZ - curEyeZ;
+        const yNear = Math.max(0, Math.floor(halfHBuf - (cDiff * fc.projH) / dEnt));
+        const yFar = Math.min(Math.floor(halfHBuf) - 1, Math.ceil(halfHBuf - (cDiff * fc.projH) / dExt));
+        if (yNear <= yFar) {
+          const vertFog =
+            botZ > curEyeZ + 3.4 ? Math.min(0.86, (botZ - (curEyeZ + 3.4)) / 7.8) : 0;
+          for (let y = yNear; y <= yFar; y++) {
+            const p = halfHBuf - y;
+            if (p <= 0.5) continue;
+            let rowDist = (cDiff * fc.projH) / p;
+            if (rowDist < dEnt) rowDist = dEnt;
+            else if (rowDist > dExt) rowDist = dExt;
+            const pixIdx = y * BUF_W + i;
+            if (rowDist >= depthBuf[pixIdx]) continue;
+            const cx = curCamX + curRayDirX * rowDist;
+            const cy = curCamY + curRayDirY * rowDist;
+            const tx = ((cx * TEX_SIZE) | 0) & TEX_MASK;
+            const ty = ((cy * TEX_SIZE) | 0) & TEX_MASK;
+            const tidx = (ty << 7) | tx;
+            const aIdx = rowDist <= 0 ? 0 : rowDist >= 47.9375 ? 767 : (rowDist * 16) | 0;
+            const horizFog = acuityFogLut[aIdx];
+            const flatMix = acuityFlatLut[aIdx];
+            const effFog = 1 - (1 - horizFog) * (1 - vertFog);
+            const lanFalloff = lanStrength / (1 + rowDist * rowDist * 0.18);
+            const lr = baseAmbient * 0.72 + lanFalloff * lanR * 0.56;
+            const lg = baseAmbient * 0.72 + lanFalloff * lanG * 0.56;
+            const lb = baseAmbient * 0.72 + lanFalloff * lanB * 0.56;
+            let tr = soffitTex.r[tidx];
+            let tg = soffitTex.g[tidx];
+            let tb = soffitTex.b[tidx];
+            if (flatMix > 0) {
+              tr += (58 - tr) * flatMix;
+              tg += (63 - tg) * flatMix;
+              tb += (70 - tb) * flatMix;
+            }
+            const cr = tr * lr;
+            const cg = tg * lg;
+            const cb = tb * lb;
+            const dither = BAYER_4X4[(y & 3) * 4 + (i & 3)] * 0.7;
+            depthBuf[pixIdx] = rowDist;
+            u32[pixIdx] = packRgba(
+              cr + (fogR - cr) * effFog + dither,
+              cg + (fogG - cg) * effFog + dither,
+              cb + (fogB - cb) * effFog + dither
+            );
+          }
+        }
+      }
+    }
+  }
+}
+
 function renderHeightmapDda(fc: FramePassContext): void {
   const {
     state,
@@ -9250,6 +9585,7 @@ function renderHeightmapDda(fc: FramePassContext): void {
   } = fc;
   if (!floorHGrid) return;
 
+  const isSector03Helix = layout.id === 'megastructure-03';
   const floorTex = texSet.floor;
   const ceilHGrid = layout.ceilH || null;
   const ceilTopGrid = layout.ceilTopH || null;
@@ -9342,7 +9678,22 @@ function renderHeightmapDda(fc: FramePassContext): void {
 
     let yClipTop = 0;
     let yClipBottom = BUF_H - 1;
-    let curH = getCellFloorH(curFloorHGrid, mapX, mapY, mapW, mapH);
+    let s03SegCount = 0;
+    let s03OpenSeg = -1;
+    let s03PrevRingH = -1.0;
+    const startWx = ((mapX % mapW) + mapW) % mapW;
+    const startWy = ((mapY % mapH) + mapH) % mapH;
+    const startIsS03Ring = isSector03Helix && isSector03RingCell(startWx, startWy, curFloorHGrid);
+    if (startIsS03Ring) {
+      s03SegSide[0] = -1;
+      s03SegEnt[0] = 0.08;
+      s03SegExt[0] = 48;
+      s03SegH0[0] = getSector03RingH0(startWx, startWy);
+      s03PrevRingH = getCellFloorH(curFloorHGrid, startWx, startWy, mapW, mapH);
+      s03SegCount = 1;
+      s03OpenSeg = 0;
+    }
+    let curH = startIsS03Ring ? -14.0 : getCellFloorH(curFloorHGrid, mapX, mapY, mapW, mapH);
     let curCeilH = getCellCeilH(curCeilHGrid, mapX, mapY, mapW, mapH);
     let curCeilTop = getCellCeilTop(curCeilTopGrid, mapX, mapY, mapW, mapH);
       let hitWallDist = 48;
@@ -9388,6 +9739,11 @@ function renderHeightmapDda(fc: FramePassContext): void {
             sideDistY += deltaDistY;
             mapY += stepY;
             side = 1;
+          }
+
+          if (s03OpenSeg !== -1) {
+            s03SegExt[s03OpenSeg] = nextDist;
+            s03OpenSeg = -1;
           }
 
           // 1. Draw walkable floor span of the cell we are exiting (curH, pre-portal transform!)
@@ -9715,6 +10071,14 @@ function renderHeightmapDda(fc: FramePassContext): void {
             const drawEnd = Math.min(BUF_H - 1, yClipBottom);
 
             if (drawStart <= drawEnd) {
+              const wallBaseH =
+                isSector03Helix
+                  ? cell === 6 || cell === 12
+                    ? -1.0
+                    : curH > -5.5
+                      ? curH
+                      : s03PrevRingH
+                  : curH;
               drawHeightmapWallSpan(
                 fc,
                 i,
@@ -9726,7 +10090,7 @@ function renderHeightmapDda(fc: FramePassContext): void {
                 drawStart,
                 drawEnd,
                 tileWallH,
-                curH,
+                wallBaseH,
                 curEyeZ,
                 curCamX,
                 curCamY,
@@ -9802,35 +10166,49 @@ function renderHeightmapDda(fc: FramePassContext): void {
           }
 
           // 6. Open cell — vertical floor step riser (nextH > curH)
-          const nextH = getCellFloorH(curFloorHGrid, wx, wy, mapW, mapH);
-          if (nextH > curH + 0.01 && nextH > -5.5) {
-            const yRiserTop = Math.floor(halfHBuf + ((curEyeZ - nextH) * fc.projH) / nextDist);
-            const drawStart = Math.max(yClipTop, yRiserTop);
-            const drawEnd = Math.min(BUF_H - 1, yClipBottom);
-            if (drawStart <= drawEnd) {
-              drawHeightmapRiserSpan(
-                fc,
-                i,
-                side,
-                nextDist,
-                drawStart,
-                drawEnd,
-                yRiserTop,
-                nextH,
-                curEyeZ,
-                curCamX,
-                curCamY,
-                curRayDirX,
-                curRayDirY
-              );
-              if (nextDist < zBufferLowDist[i]) {
-                zBufferLowDist[i] = nextDist;
-                zBufferLowY[i] = Math.max(0, yRiserTop);
-              }
-              yClipBottom = drawStart - 1;
+          const enteringS03Ring = isSector03Helix && isSector03RingCell(wx, wy, curFloorHGrid);
+          if (enteringS03Ring) {
+            s03PrevRingH = getCellFloorH(curFloorHGrid, wx, wy, mapW, mapH);
+            if (s03SegCount < S03_MAX_SEGS) {
+              s03SegSide[s03SegCount] = side;
+              s03SegEnt[s03SegCount] = nextDist;
+              s03SegExt[s03SegCount] = 48;
+              s03SegH0[s03SegCount] = getSector03RingH0(wx, wy);
+              s03OpenSeg = s03SegCount;
+              s03SegCount++;
             }
+            curH = -14.0;
+          } else {
+            const nextH = getCellFloorH(curFloorHGrid, wx, wy, mapW, mapH);
+            if (nextH > curH + 0.01 && nextH > -5.5) {
+              const yRiserTop = Math.floor(halfHBuf + ((curEyeZ - nextH) * fc.projH) / nextDist);
+              const drawStart = Math.max(yClipTop, yRiserTop);
+              const drawEnd = Math.min(BUF_H - 1, yClipBottom);
+              if (drawStart <= drawEnd) {
+                drawHeightmapRiserSpan(
+                  fc,
+                  i,
+                  side,
+                  nextDist,
+                  drawStart,
+                  drawEnd,
+                  yRiserTop,
+                  nextH,
+                  curEyeZ,
+                  curCamX,
+                  curCamY,
+                  curRayDirX,
+                  curRayDirY
+                );
+                if (nextDist < zBufferLowDist[i]) {
+                  zBufferLowDist[i] = nextDist;
+                  zBufferLowY[i] = Math.max(0, yRiserTop);
+                }
+                yClipBottom = drawStart - 1;
+              }
+            }
+            curH = nextH;
           }
-          curH = nextH;
           curCeilH = nextCeilH;
           curCeilTop = nextCeilTop;
         }
@@ -9896,6 +10274,24 @@ function renderHeightmapDda(fc: FramePassContext): void {
 
       // 6. Composite floating overhead viaduct beams & booth lintels (back to front) using their own beam frame
       compositeHeightmapBeams(fc, soffitTex, i, beamCount);
+
+      if (isSector03Helix && s03SegCount > 0) {
+        drawSector03HelixColumn(
+          fc,
+          floorTex,
+          soffitTex,
+          i,
+          s03SegCount,
+          eyeZ,
+          camX,
+          camY,
+          initRayDirX,
+          initRayDirY,
+          lanX,
+          lanY,
+          baseActiveLights
+        );
+      }
 
       zBuffer[i] = hitWallDist;
     }

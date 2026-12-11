@@ -76,17 +76,9 @@ export function buildMegaSectorEnemies(ly: DungeonLayout): FpsMegaEnemy[] {
       { id: 'rng-cons-lane', kind: 'CONSTRUCT', x: 16.5, y: 7.5, hp: 5, maxHp: 5, state: 'IDLE', hurtFlash: 0, flinch: 0, telegraphCharge: 0, hoverOffset: 0.32, deathDropZ: 0, animPhase: 2.0 }
     );
   } else if (depth === 2) {
-    list.push(
-      { id: 's02-spec-1', kind: 'SPECIMEN', x: 9.5, y: 12.5, hp: 4, maxHp: 4, state: 'IDLE', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 0 },
-      { id: 's02-cons-1', kind: 'CONSTRUCT', x: 22.5, y: 18.5, hp: 5, maxHp: 5, state: 'IDLE', hurtFlash: 0, flinch: 0, telegraphCharge: 0, hoverOffset: 0.32, deathDropZ: 0, animPhase: 1.4 }
-    );
+    // Sector 02 spawns staged Specimen/Construct waves when the GV Uplink initiates.
   } else if (depth === 3) {
-    list.push(
-      { id: 's03-spec-1', kind: 'SPECIMEN', x: 10.5, y: 10.5, hp: 4, maxHp: 4, state: 'IDLE', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 0.2 },
-      { id: 's03-spec-2', kind: 'SPECIMEN', x: 21.5, y: 21.5, hp: 4, maxHp: 4, state: 'IDLE', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 1.7 },
-      { id: 's03-cons-1', kind: 'CONSTRUCT', x: 21.5, y: 10.5, hp: 5, maxHp: 5, state: 'IDLE', hurtFlash: 0, flinch: 0, telegraphCharge: 0, hoverOffset: 0.32, deathDropZ: 0, animPhase: 0.9 },
-      { id: 's03-cons-2', kind: 'CONSTRUCT', x: 10.5, y: 21.5, hp: 5, maxHp: 5, state: 'IDLE', hurtFlash: 0, flinch: 0, telegraphCharge: 0, hoverOffset: 0.32, deathDropZ: 0, animPhase: 2.3 }
-    );
+    // Sector 03 is an enemy-free breather spiral around the open void.
   }
   return list;
 }

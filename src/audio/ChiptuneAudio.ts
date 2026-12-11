@@ -32,6 +32,8 @@ export interface ChiptuneAudioType {
   playConcreteStep?: (pitchRatio?: number) => void;
   playStructuralShift?: (pan?: number, intensity?: number) => void;
   playBulkheadClunk?: () => void;
+  playBulkheadUnseal?: () => void;
+  playSecurityAlarm?: (mode: 'YELLOW' | 'RED' | 'GREEN') => void;
   playArcLanceFire?: () => void;
   playArcLanceDryFire?: () => void;
   playArcLanceRecharge?: (pip?: number, maxPip?: number) => void;
@@ -1139,6 +1141,121 @@ export const ChiptuneAudio: any = {
     cGain.connect(dest);
     clang.start(now + 0.02);
     clang.stop(now + 0.45);
+  },
+
+  playBulkheadUnseal() {
+    if (this.sfxVolume <= 0.001) return;
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const dest = this.sfxBus || this.ctx.destination;
+    const now = this.ctx.currentTime;
+
+    // Stage 1: Heavy pneumatic lock-bolt crack
+    const bolt = this.ctx.createOscillator();
+    const bGain = this.ctx.createGain();
+    bolt.type = 'sawtooth';
+    bolt.frequency.setValueAtTime(210, now);
+    bolt.frequency.exponentialRampToValueAtTime(42, now + 0.18);
+    bGain.gain.setValueAtTime(0.0001, now);
+    bGain.gain.linearRampToValueAtTime(0.42, now + 0.008);
+    bGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+    bolt.connect(bGain);
+    bGain.connect(dest);
+    bolt.start(now);
+    bolt.stop(now + 0.24);
+
+    // Stage 2: Loud metallic shutter retraction slam
+    const slam = this.ctx.createOscillator();
+    const sFilt = this.ctx.createBiquadFilter();
+    const sGain = this.ctx.createGain();
+    slam.type = 'square';
+    slam.frequency.setValueAtTime(340, now + 0.14);
+    slam.frequency.exponentialRampToValueAtTime(92, now + 0.62);
+    sFilt.type = 'bandpass';
+    sFilt.frequency.setValueAtTime(520, now + 0.14);
+    sFilt.Q.setValueAtTime(3.0, now + 0.14);
+    sGain.gain.setValueAtTime(0.0001, now + 0.14);
+    sGain.gain.linearRampToValueAtTime(0.36, now + 0.155);
+    sGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.68);
+    slam.connect(sFilt);
+    sFilt.connect(sGain);
+    sGain.connect(dest);
+    slam.start(now + 0.14);
+    slam.stop(now + 0.7);
+
+    // Stage 3: Deep sub-bass bulkhead thud
+    const sub = this.ctx.createOscillator();
+    const subGain = this.ctx.createGain();
+    sub.type = 'triangle';
+    sub.frequency.setValueAtTime(110, now + 0.16);
+    sub.frequency.exponentialRampToValueAtTime(28, now + 0.56);
+    subGain.gain.setValueAtTime(0.0001, now + 0.16);
+    subGain.gain.linearRampToValueAtTime(0.48, now + 0.175);
+    subGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.6);
+    sub.connect(subGain);
+    subGain.connect(dest);
+    sub.start(now + 0.16);
+    sub.stop(now + 0.62);
+  },
+
+  playSecurityAlarm(mode: 'YELLOW' | 'RED' | 'GREEN') {
+    if (this.sfxVolume <= 0.001) return;
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const dest = this.sfxBus || this.ctx.destination;
+    const now = this.ctx.currentTime;
+
+    if (mode === 'YELLOW') {
+      const notes = [660, 520];
+      notes.forEach((f, idx) => {
+        const t = now + idx * 0.22;
+        const osc = this.ctx!.createOscillator();
+        const g = this.ctx!.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(f, t);
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(0.22, t + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.19);
+        osc.connect(g);
+        g.connect(dest);
+        osc.start(t);
+        osc.stop(t + 0.2);
+      });
+    } else if (mode === 'RED') {
+      for (let i = 0; i < 2; i++) {
+        const t = now + i * 0.34;
+        const osc = this.ctx.createOscillator();
+        const filt = this.ctx.createBiquadFilter();
+        const g = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(460, t);
+        osc.frequency.exponentialRampToValueAtTime(270, t + 0.28);
+        filt.type = 'lowpass';
+        filt.frequency.setValueAtTime(1400, t);
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(0.24, t + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
+        osc.connect(filt);
+        filt.connect(g);
+        g.connect(dest);
+        osc.start(t);
+        osc.stop(t + 0.32);
+      }
+    } else {
+      const notes = [440, 554.37, 659.25];
+      notes.forEach((f, idx) => {
+        const t = now + 0.24 + idx * 0.11;
+        const osc = this.ctx!.createOscillator();
+        const g = this.ctx!.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(f, t);
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(0.2, t + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.45);
+        osc.connect(g);
+        g.connect(dest);
+        osc.start(t);
+        osc.stop(t + 0.48);
+      });
+    }
   },
 
   playStalkerStep(pan = 0, proximity = 0.5) {
