@@ -349,7 +349,7 @@ const GV_SECTOR_COMMS: Record<number, string> = {
   1: 'GV // "No security yet. Keep moving, find the next Access Terminal."',
   2: 'GV // "The system-wide security is active, establish an uplink to me at the Access Terminal and I can override the defense lockout."',
   3: 'GV // "Keep descending. Security will find us again."',
-  4: 'GV // "Archive thermal drift within tolerance. Proceed to the next bulkhead."',
+  4: '',
   5: 'GV // "Counterweight abyss. Release the core terminal and fold up to Bulkhead 05-B."',
   6: 'GV // "Coolant reservoir. Trip both basin pump relays — the Surveyor hears every splash down here."',
   7: 'GV // "Kuiper Relay Array. Sync the three monoliths and reverse your orbit around the dish."',
@@ -7481,6 +7481,61 @@ export default function FirstPersonTestScreen({
                                   window.setTimeout(() => {
                                     setActiveTerminal((cur) => (cur?.id === 'term-01-loop' ? null : cur));
                                   }, 650);
+                                } else if (layoutRef.current.id === 'megastructure-04' && unlockedId.startsWith('relay-04-')) {
+                                  const rMap = nextStory.relaysUnlocked || {};
+                                  const rCount = ['relay-04-1', 'relay-04-2', 'relay-04-3'].filter((k) => rMap[k]).length;
+                                  const artifacts = [
+                                    'OUTBOUND ARTIFACT // 0x7F3A -> KUIPER-SWARM // RAW PACKET LEAK [4096B]',
+                                    'OUTBOUND ARTIFACT // 0x9C11 -> VENUS-RELAY // UNAUTHORIZED HANDSHAKE',
+                                    'OUTBOUND ARTIFACT // 0xFF00 -> CORE-BUS // FIREWALL BYPASS COMPLETE',
+                                  ];
+                                  showWhisper(artifacts[Math.min(2, Math.max(0, rCount - 1))], 3600, 'GASLIGHT');
+                                  const nextLayerId = rCount >= 3 ? '04-OPEN' : rCount === 2 ? '04-R2' : '04-R1';
+                                  if (layoutRef.current.megaLayers?.[nextLayerId]) {
+                                    const nextGeo = buildLiveGeoForLayer(layoutRef.current, nextLayerId);
+                                    liveGeoRef.current = nextGeo;
+                                    simRef.current.shiftStates = nextGeo.shiftStates;
+                                    simRef.current.lastAutomapLayer = '';
+                                    simRef.current.lastPromptKey = '';
+                                  }
+                                  if (rCount === 1) {
+                                    const wave1: FpsMegaEnemy[] = [
+                                      { id: 's04-w1-spec-sw', kind: 'SPECIMEN', x: 7.5, y: 23.5, hp: 4, maxHp: 4, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 0.2 },
+                                      { id: 's04-w1-cons-nw', kind: 'CONSTRUCT', x: 7.5, y: 7.5, hp: 5, maxHp: 5, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, hoverOffset: 0.32, deathDropZ: 0, animPhase: 0.8 },
+                                      { id: 's04-w1-spec-se', kind: 'SPECIMEN', x: 24.5, y: 23.5, hp: 4, maxHp: 4, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 1.4 },
+                                      { id: 's04-w1-cons-ne', kind: 'CONSTRUCT', x: 24.5, y: 7.5, hp: 5, maxHp: 5, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, hoverOffset: 0.32, deathDropZ: 0, animPhase: 2.1 },
+                                    ];
+                                    megaEnemiesRef.current = [...megaEnemiesRef.current, ...wave1];
+                                    megaEnemyAiRef.current = { ...megaEnemyAiRef.current, ...createMegaEnemyAiMap(wave1) };
+                                    triggerSecurityEvent(
+                                      'RED',
+                                      'SECURITY THREAT ENGAGED',
+                                      'ANTIBODIES DEPLOYED AROUND PERIMETER // LIGHTING DEGRADED',
+                                      15,
+                                      0.9
+                                    );
+                                  } else if (rCount === 2) {
+                                    const wave2: FpsMegaEnemy[] = [
+                                      { id: 's04-w2-spec-w', kind: 'SPECIMEN', x: 7.5, y: 19.5, hp: 4, maxHp: 4, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 0.5 },
+                                      { id: 's04-w2-cons-e', kind: 'CONSTRUCT', x: 24.5, y: 19.5, hp: 5, maxHp: 5, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, hoverOffset: 0.32, deathDropZ: 0, animPhase: 1.7 },
+                                    ];
+                                    megaEnemiesRef.current = [...megaEnemiesRef.current, ...wave2];
+                                    megaEnemyAiRef.current = { ...megaEnemyAiRef.current, ...createMegaEnemyAiMap(wave2) };
+                                    screenShakeRef.current = { timer: 0.7, duration: 0.7, intensity: 12 };
+                                    try { ChiptuneAudio.playStructuralShift?.(0, 0.72); } catch {}
+                                  } else if (rCount >= 3) {
+                                    triggerSecurityEvent(
+                                      'RED',
+                                      'CENTER SPAN UNSEALED',
+                                      'EMERGENCY LIGHTING ACTIVE // BULKHEAD 04-B EXPOSED',
+                                      16,
+                                      1.05
+                                    );
+                                    try { ChiptuneAudio.playBulkheadUnseal?.(); } catch {}
+                                  }
+                                  window.setTimeout(() => {
+                                    setActiveTerminal((cur) => (cur?.relayId === unlockedId ? null : cur));
+                                  }, 550);
                                 } else {
                                   try {
                                     ChiptuneAudio.playStructuralShift?.(0, 0.5);

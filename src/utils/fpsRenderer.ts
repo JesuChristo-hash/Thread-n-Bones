@@ -9350,7 +9350,7 @@ function drawSector03HelixColumn(
     const side = s03SegSide[s];
     const kCenter = Math.round((curEyeZ - h0) / S03_PITCH);
 
-    for (let k = kCenter - 2; k <= kCenter + 2; k++) {
+    for (let k = kCenter - 1; k <= kCenter + 1; k++) {
       const topZ = h0 + k * S03_PITCH;
       const botZ = topZ - S03_SLAB_T;
 
@@ -9437,6 +9437,10 @@ function drawSector03HelixColumn(
           const vertFog =
             topZ < curEyeZ - 3.2 ? Math.min(0.90, (curEyeZ - 3.2 - topZ) / 6.8) : 0;
           const elevShade = topZ < curEyeZ - 1.2 ? 0.84 : 1.02;
+          let lr = baseAmbient * elevShade;
+          let lg = baseAmbient * elevShade;
+          let lb = baseAmbient * elevShade;
+          let litInit = false;
           for (let y = yFar; y <= yNear; y++) {
             const p = y - halfHBuf;
             if (p <= 0.5) continue;
@@ -9454,23 +9458,26 @@ function drawSector03HelixColumn(
             const horizFog = acuityFogLut[aIdx];
             const flatMix = acuityFlatLut[aIdx];
             const effFog = 1 - (1 - horizFog) * (1 - vertFog);
-            const ldx0 = fx - curLanX;
-            const ldy0 = fy - curLanY;
-            const lanFalloff = lanStrength / (1 + (ldx0 * ldx0 + ldy0 * ldy0) * 0.16);
-            let lr = (baseAmbient + lanFalloff * lanR) * elevShade;
-            let lg = (baseAmbient + lanFalloff * lanG) * elevShade;
-            let lb = (baseAmbient + lanFalloff * lanB) * elevShade;
-            if (curNumLights > 0 && effFog < 0.90) {
-              for (let l = 0; l < curNumLights; l++) {
-                const lt = curLights[l];
-                const ldx = fx - lt.x;
-                const ldy = fy - lt.y;
-                const d2 = ldx * ldx + ldy * ldy;
-                if (d2 * lt.invRadiusSq < 1) {
-                  const att = (1 - d2 * lt.invRadiusSq) * lt.intensity;
-                  lr += lt.r * att;
-                  lg += lt.g * att;
-                  lb += lt.b * att;
+            if (!litInit || (y & 3) === 0) {
+              litInit = true;
+              const ldx0 = fx - curLanX;
+              const ldy0 = fy - curLanY;
+              const lanFalloff = lanStrength / (1 + (ldx0 * ldx0 + ldy0 * ldy0) * 0.16);
+              lr = (baseAmbient + lanFalloff * lanR) * elevShade;
+              lg = (baseAmbient + lanFalloff * lanG) * elevShade;
+              lb = (baseAmbient + lanFalloff * lanB) * elevShade;
+              if (curNumLights > 0 && effFog < 0.90) {
+                for (let l = 0; l < curNumLights; l++) {
+                  const lt = curLights[l];
+                  const ldx = fx - lt.x;
+                  const ldy = fy - lt.y;
+                  const d2 = ldx * ldx + ldy * ldy;
+                  if (d2 * lt.invRadiusSq < 1) {
+                    const att = (1 - d2 * lt.invRadiusSq) * lt.intensity;
+                    lr += lt.r * att;
+                    lg += lt.g * att;
+                    lb += lt.b * att;
+                  }
                 }
               }
             }
@@ -10537,6 +10544,80 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
         lights: tLights,
         portalSlot: slot,
       });
+    }
+
+    if (slot.targetLayerId === activeBaseLayerId || slot.targetLayerId === '__base') {
+      if (megaEnemies && megaEnemies.length > 0) {
+        for (const en of megaEnemies) {
+          if (en.state === 'DEAD') continue;
+          const px = en.x;
+          const py = en.y;
+          if (signedDistToPlane(px, py, slot.exitPlane) > 0.15) continue;
+          const rx = px - slot.vCamX;
+          const ry = py - slot.vCamY;
+          const ty = sInvDet * (-slot.vPlaneY * rx + slot.vPlaneX * ry);
+          if (ty <= 0.18 || ty > 44) continue;
+          const tx = sInvDet * (slot.vDirY * rx - slot.vDirX * ry);
+          if (Math.abs(tx) > ty * 1.15 + 1.5) continue;
+          const egx = ((Math.floor(px) % mapW) + mapW) % mapW;
+          const egy = ((Math.floor(py) % mapH) + mapH) % mapH;
+          const fh = tFhGrid[egy][egx];
+          const ch = tChGrid ? tChGrid[egy][egx] : 99;
+          const cth = tCthGrid ? tCthGrid[egy][egx] : 99;
+          bufProps.push({
+            kind: 'MEGA_ENEMY',
+            wx: px,
+            wy: py,
+            rx,
+            ry,
+            tx,
+            ty,
+            floorZ: fh < -5.5 ? 0 : fh,
+            ceilZ: ch,
+            underCeil: ch < 50 && cth >= 50,
+            vEyeZ: slot.vEyeZ,
+            vLanX: slot.vCamX,
+            vLanY: slot.vCamY,
+            lights: tLights,
+            portalSlot: slot,
+            megaEnemy: en,
+          });
+        }
+      }
+      if (megaProjectiles && megaProjectiles.length > 0) {
+        for (const pr of megaProjectiles) {
+          const px = pr.x;
+          const py = pr.y;
+          if (signedDistToPlane(px, py, slot.exitPlane) > 0.15) continue;
+          const rx = px - slot.vCamX;
+          const ry = py - slot.vCamY;
+          const ty = sInvDet * (-slot.vPlaneY * rx + slot.vPlaneX * ry);
+          if (ty <= 0.14 || ty > 44) continue;
+          const tx = sInvDet * (slot.vDirY * rx - slot.vDirX * ry);
+          if (Math.abs(tx) > ty * 1.15 + 1.2) continue;
+          const pgx = ((Math.floor(px) % mapW) + mapW) % mapW;
+          const pgy = ((Math.floor(py) % mapH) + mapH) % mapH;
+          const fh = tFhGrid[pgy][pgx];
+          bufProps.push({
+            kind: 'MEGA_PROJ',
+            wx: px,
+            wy: py,
+            rx,
+            ry,
+            tx,
+            ty,
+            floorZ: fh < -5.5 ? 0 : fh,
+            ceilZ: 99,
+            underCeil: false,
+            vEyeZ: slot.vEyeZ,
+            vLanX: slot.vCamX,
+            vLanY: slot.vCamY,
+            lights: tLights,
+            portalSlot: slot,
+            megaProj: pr,
+          });
+        }
+      }
     }
 
     if (

@@ -1573,7 +1573,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       label: 'BULKHEAD 03-B // SECTOR 04 DESCENT',
       role: 'DESCENT_B',
       targetDepth: 4,
-      targetSpawn: { x: 16, y: 27, dir: 0 },
+      targetSpawn: { x: 15, y: 28, dir: 0 },
     };
 
     const term03Dying: MegaTerminal = {
@@ -1730,366 +1730,314 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
 
   if (clamped === 4) {
     // ========================================================================
-    // SECTOR 04 // HELIX SHAFT (HELIX, CAT_AND_MOUSE)
-    // Manifold Garden-inspired stratum: grand continuous Penrose spiral
-    // staircase climbing 0.0 -> +2.80m & wrapping back cleanly, plus an
-    // East->West cross-abyss Tower Hop and North Tower 2-flight stair swap
-    // onto the soaring +3.60m Apex Crown Sky-Deck (04-B) & Bulkhead 04-B.
+    // SECTOR 04 // CORE ACCESS CONDUIT (SQUARE PERIMETER LOOP, 3 RELAY ALCOVES)
+    // Short South entry stub (x=15..16, y=26..29) opens into a 3-wide square
+    // industrial perimeter corridor (x=6..25, y=6..25) around a sealed central
+    // core (x=9..22, y=9..22). No straight infinite-hallway sightlines.
+    // 3 recessed outer alcoves (West, North, East) house Relays 04-1..04-3.
+    // 04-R0 -> 04-R1 -> 04-R2 degrade lighting; 04-OPEN drops to emergency red
+    // and opens the South-to-Center span (x=15..16, y=14..22) to Bulkhead 04-B.
     // ========================================================================
-    const buildSharedHelix = () => {
+    const buildSquareShell = (openCenter: boolean) => {
       const g = makeGrid(1);
       const fh = makeFloor(0);
       const ch = makeCeil(99);
       const cth = makeCeil(99);
       const wh = makeWallH(0);
 
-      // Carve open perimeter gallery (x=4..27, y=4..27) + central -12.0m chasm (x=7..24, y=7..24)
-      stampRect(g, 4, 4, 24, 24, 0);
-      stampRect(fh, 7, 7, 18, 18, -12.0);
+      // 3-wide square perimeter corridor: outer x=6..25, y=6..25; inner core x=9..22, y=9..22
+      stampRect(g, 6, 6, 20, 3, 0);   // North leg (y=6..8)
+      stampRect(g, 6, 23, 20, 3, 0);  // South leg (y=23..25)
+      stampRect(g, 6, 6, 3, 20, 0);   // West leg (x=6..8)
+      stampRect(g, 23, 6, 3, 20, 0);  // East leg (x=23..25)
 
-      // South Lobby alcove (x=12..18, y=28) at 0.0m housing ASCENT Bulkhead 04-A & Terminal
-      stampRect(g, 12, 28, 7, 1, 0);
-      g[29][16] = 4; // BULKHEAD 04-A (well-lit)
-      g[29][13] = 6; // TERM-04A
-      g[28][12] = 8;
-      g[28][18] = 8;
+      stampRect(ch, 6, 6, 20, 3, 3.8);
+      stampRect(ch, 6, 23, 20, 3, 3.8);
+      stampRect(ch, 6, 6, 3, 20, 3.8);
+      stampRect(ch, 23, 6, 3, 20, 3.8);
+      stampRect(cth, 6, 6, 20, 3, 99);
+      stampRect(cth, 6, 23, 20, 3, 99);
+      stampRect(cth, 6, 6, 3, 20, 99);
+      stampRect(cth, 23, 6, 3, 20, 99);
 
-      // Stepped Penrose Spiral Staircase (CCW climb: SE -> E -> N -> W)
-      stampRect(fh, 18, 25, 3, 3, 0.35);
-      stampRect(fh, 21, 25, 3, 3, 0.70);
-      stampRect(fh, 24, 21, 4, 7, 1.05);
-      stampRect(fh, 25, 15, 3, 6, 1.40);
-      stampRect(fh, 25, 9, 3, 6, 1.75);
-      stampRect(fh, 19, 4, 9, 5, 2.10);
-      stampRect(fh, 13, 4, 6, 3, 2.45);
-      stampRect(fh, 4, 4, 9, 3, 2.80);
-      stampRect(fh, 4, 7, 3, 21, 2.80);
+      // Overhead structural beams & cover wall-ribs along each leg
+      for (const bx of [11, 20]) {
+        stampRect(ch, bx, 6, 1, 3, 2.85);
+        stampRect(cth, bx, 6, 1, 3, 3.8);
+        stampRect(ch, bx, 23, 1, 3, 2.85);
+        stampRect(cth, bx, 23, 1, 3, 3.8);
+        g[9][bx] = 5;
+        g[22][bx] = 5;
+      }
+      for (const by of [11, 20]) {
+        stampRect(ch, 6, by, 3, 1, 2.85);
+        stampRect(cth, 6, by, 3, 1, 3.8);
+        stampRect(ch, 23, by, 3, 1, 2.85);
+        stampRect(cth, 23, by, 3, 1, 3.8);
+        g[by][9] = 5;
+        g[by][22] = 5;
+      }
 
-      // Enclosed SW Penrose Loop Vestibule (x=4..9, y=25..27 at +2.80m -> wraps East to 0.0m South Lobby!)
-      stampRect(g, 7, 25, 4, 3, 0);
-      stampRect(fh, 7, 25, 4, 3, 2.80);
-      stampRect(g, 7, 24, 4, 1, 1);
-      stampRect(g, 10, 24, 1, 5, 1);
-      stampRect(ch, 6, 25, 4, 3, 4.35);
-      stampRect(cth, 6, 25, 4, 3, 99);
+      // Short South entry hallway (x=15..16, y=26..29), sealed at y=30
+      stampRect(g, 15, 26, 2, 4, 0);
+      stampRect(ch, 15, 26, 2, 4, 3.0);
+      stampRect(cth, 15, 26, 2, 4, 99);
+      g[30][15] = 8;
+      g[30][16] = 8;
+      g[27][14] = 11; // Med-Station in entry stub
 
-      // East Relay Tower alcove (+1.40m, x=28..29, y=15..16) -> warps across abyss to West Tower (+2.80m)
-      stampRect(g, 28, 15, 2, 2, 0);
-      stampRect(fh, 28, 15, 2, 2, 1.40);
-      stampRect(ch, 28, 15, 2, 2, 3.05);
-      stampRect(cth, 28, 15, 2, 2, 99);
-      g[14][28] = 8;
+      // Alcove 1 (West outer wall): Relay 04-1 at (4, 15) facing East into (5, 15..16)
+      stampRect(g, 5, 15, 1, 2, 0);
+      stampRect(ch, 5, 15, 1, 2, 3.0);
+      stampRect(cth, 5, 15, 1, 2, 99);
+      g[15][4] = 6;
+      g[16][4] = 8;
 
-      // West Relay Tower alcove (+2.80m, x=2..3, y=15..16)
-      stampRect(g, 2, 15, 2, 2, 0);
-      stampRect(fh, 2, 15, 2, 2, 2.80);
-      stampRect(ch, 2, 15, 2, 2, 4.45);
-      stampRect(cth, 2, 15, 2, 2, 99);
-      g[14][3] = 8;
+      // Alcove 2 (North outer wall): Relay 04-2 at (15, 4) facing South into (15..16, 5)
+      stampRect(g, 15, 5, 2, 1, 0);
+      stampRect(ch, 15, 5, 2, 1, 3.0);
+      stampRect(cth, 15, 5, 2, 1, 99);
+      g[4][15] = 6;
+      g[4][16] = 8;
 
-      // North Apex Stairwell (x=15..16, y=1..3, climbs +2.45 -> +2.90 -> +3.35 -> +3.60)
-      stampRect(g, 15, 1, 2, 3, 0);
-      stampRect(fh, 15, 3, 2, 1, 2.90);
-      stampRect(fh, 15, 2, 2, 1, 3.35);
-      stampRect(fh, 15, 1, 2, 1, 3.60);
-      stampRect(ch, 15, 1, 2, 3, 5.25);
-      stampRect(cth, 15, 1, 2, 3, 99);
+      // Alcove 3 (East outer wall): Relay 04-3 at (27, 15) facing West into (26, 15..16)
+      stampRect(g, 26, 15, 1, 2, 0);
+      stampRect(ch, 26, 15, 1, 2, 3.0);
+      stampRect(cth, 26, 15, 1, 2, 99);
+      g[15][27] = 6;
+      g[16][27] = 8;
+
+      // Center span (x=15..16, y=15..22) + core chamber (x=14..17, y=12..14)
+      if (openCenter) {
+        stampRect(g, 15, 15, 2, 8, 0);
+        stampRect(ch, 15, 15, 2, 8, 3.4);
+        stampRect(cth, 15, 15, 2, 8, 99);
+        stampRect(g, 14, 12, 4, 3, 0);
+        stampRect(ch, 14, 12, 4, 3, 3.8);
+        stampRect(cth, 14, 12, 4, 3, 99);
+        g[11][15] = 9; // BULKHEAD 04-B facing South onto (15, 12)
+        g[11][16] = 8;
+        g[13][13] = 5;
+        g[13][18] = 5;
+      } else {
+        g[22][15] = 8;
+        g[22][16] = 8;
+      }
 
       return { g, fh, ch, cth, wh };
     };
 
-    const bh04A: MegaBulkhead = {
-      id: 'bh-04a',
-      x: 16,
-      y: 28,
-      wallX: 16,
-      wallY: 29,
-      label: 'BULKHEAD 04-A // ASCENT TO 03',
-      role: 'SURFACE_A',
-      targetDepth: 3,
-      targetSpawn: { x: 16, y: 25, dir: 0 },
-    };
-
     const bh04B: MegaBulkhead = {
       id: 'bh-04b',
-      x: 16,
-      y: 16,
-      wallX: 16,
-      wallY: 15,
-      label: 'BULKHEAD 04-B // LOWER DESCENT',
+      x: 15,
+      y: 12,
+      wallX: 15,
+      wallY: 11,
+      label: 'BULKHEAD 04-B // SECTOR 05 DESCENT',
       role: 'DESCENT_B',
       targetDepth: 5,
       targetSpawn: { x: 16, y: 29, dir: 0 },
+      requiredRelays: ['relay-04-1', 'relay-04-2', 'relay-04-3'],
     };
 
-    const term04A: MegaTerminal = {
-      id: 'term-04a',
-      x: 13,
-      y: 29,
-      label: 'TERMINAL // HELIX 04',
-      header: 'HELIX SHAFT 04 // SURVEYOR CONTAINMENT BREACH',
+    const relay04_1: MegaTerminal = {
+      id: 'term-relay-04-1',
+      x: 4,
+      y: 15,
+      label: 'RELAY 04-1 // WEST ALCOVE',
+      header: 'CORE ACCESS INTERLOCK // RELAY 04-1',
+      kind: 'RELAY_LOCK',
+      relayId: 'relay-04-1',
       entries: [
         {
-          stamp: 'ARCHITECTURE // NON-CLOSED RING',
+          stamp: 'RELAY // 04-1 DISENGAGED',
           lines: [
-            'PERIMETER SPIRAL CLIMBS CONTINUOUSLY WITHOUT UPPER TERMINUS.',
-            'ASCEND NORTH WING TOWER AT y=03 OR TRAVERSE EAST-WEST RELAY DOORWAY.',
-          ],
-        },
-        {
-          stamp: 'WARNING // SURVEYOR AUTONOMY',
-          lines: [
-            'CH-R CARRIER INTERMITTENT. COUNTERWEIGHT RIG DOWN HERE PURSUES CLOSE LOCKS.',
-            'USE RELAY DOORWAYS AND ELEVATION DROPS TO BREAK LINE OF SIGHT.',
+            'LOCKDOWN BOLT 01 SEVERED. ANTIBODY CONTAINMENT BREACHED.',
+            'OUTBOUND ARTIFACT DETECTED ON CARRIER BUS.',
           ],
         },
       ],
     };
 
-    const buildHelixPortals = (layerId: string): MegaPortalSwap[] => {
-      const isDesc = layerId === '04-DESC';
-      const portals: MegaPortalSwap[] = [
+    const relay04_2: MegaTerminal = {
+      id: 'term-relay-04-2',
+      x: 15,
+      y: 4,
+      label: 'RELAY 04-2 // NORTH ALCOVE',
+      header: 'CORE ACCESS INTERLOCK // RELAY 04-2',
+      kind: 'RELAY_LOCK',
+      relayId: 'relay-04-2',
+      entries: [
         {
-          id: isDesc ? 'penrose-spiral-wrap-desc' : 'penrose-spiral-wrap',
-          x0: 8.8,
-          y0: 25.0,
-          x1: 9.2,
-          y1: 28.0,
-          targetLayerId: layerId,
-          offsetX: 3.0,
-          offsetY: 0,
-          offsetZ: isDesc ? 2.8 : -2.8,
-          silent: true,
-          visualPlane: {
-            axis: 'X',
-            coord: 9,
-            minSpan: 25,
-            maxSpan: 28,
-            dir: 1,
-            apertureMinZ: isDesc ? 0.0 : 2.8,
-            apertureMaxZ: isDesc ? 1.85 : 4.65,
-          },
-          exitPlane: { axis: 'X', coord: 12, minSpan: 25, maxSpan: 28, dir: 1 },
+          stamp: 'RELAY // 04-2 DISENGAGED',
+          lines: [
+            'LOCKDOWN BOLT 02 SEVERED. CORRIDOR POWER DEGRADING.',
+            'RAW PACKET BURST ROUTED PAST LOCAL FIREWALL.',
+          ],
         },
-        {
-          id: isDesc ? 'penrose-spiral-wrap-desc-rev' : 'penrose-spiral-wrap-rev',
-          x0: 11.8,
-          y0: 25.0,
-          x1: 12.2,
-          y1: 28.0,
-          targetLayerId: layerId,
-          offsetX: -3.0,
-          offsetY: 0,
-          offsetZ: isDesc ? -2.8 : 2.8,
-          silent: true,
-          visualPlane: {
-            axis: 'X',
-            coord: 12,
-            minSpan: 25,
-            maxSpan: 28,
-            dir: -1,
-            apertureMinZ: isDesc ? 2.8 : 0.0,
-            apertureMaxZ: isDesc ? 4.65 : 1.85,
-          },
-          exitPlane: { axis: 'X', coord: 9, minSpan: 25, maxSpan: 28, dir: -1 },
-        },
-        {
-          id: 'helix-tower-e-to-w',
-          x0: 28.8,
-          y0: 15.0,
-          x1: 29.2,
-          y1: 17.0,
-          targetLayerId: layerId,
-          offsetX: -26.0,
-          offsetY: 0,
-          offsetZ: isDesc ? -1.4 : 1.4,
-          silent: true,
-          visualPlane: { axis: 'X', coord: 29, minSpan: 15, maxSpan: 17, dir: 1, apertureMinZ: 1.40, apertureMaxZ: 3.05 },
-          exitPlane: { axis: 'X', coord: 3, minSpan: 15, maxSpan: 17, dir: 1 },
-        },
-        {
-          id: 'helix-tower-w-to-e',
-          x0: 2.8,
-          y0: 15.0,
-          x1: 3.2,
-          y1: 17.0,
-          targetLayerId: layerId,
-          offsetX: 26.0,
-          offsetY: 0,
-          offsetZ: isDesc ? 1.4 : -1.4,
-          silent: true,
-          visualPlane: {
-            axis: 'X',
-            coord: 3,
-            minSpan: 15,
-            maxSpan: 17,
-            dir: -1,
-            apertureMinZ: isDesc ? 0.0 : 2.80,
-            apertureMaxZ: isDesc ? 1.65 : 4.45,
-          },
-          exitPlane: { axis: 'X', coord: 29, minSpan: 15, maxSpan: 17, dir: -1 },
-        },
-      ];
+      ],
+    };
 
-      if (layerId === '04-DESC') {
-        // Handled inline above
-      } else if (layerId === '04-OPEN') {
-        portals.push({
-          id: 'helix-apex-up',
-          x0: 15.0,
-          y0: 1.8,
-          x1: 17.0,
-          y1: 2.2,
-          targetLayerId: '04-B',
-          offsetX: 0,
-          offsetY: 17.0,
-          offsetZ: 0,
-          silent: true,
-          visualPlane: { axis: 'Y', coord: 2, minSpan: 15, maxSpan: 17, dir: -1, apertureMinZ: 3.35, apertureMaxZ: 5.25 },
-          exitPlane: { axis: 'Y', coord: 19, minSpan: 15, maxSpan: 17, dir: -1 },
-        });
-      } else if (layerId === '04-B') {
-        portals.push({
-          id: 'helix-apex-dn',
-          x0: 15.0,
-          y0: 18.8,
-          x1: 17.0,
-          y1: 19.2,
-          targetLayerId: '04-OPEN',
-          offsetX: 0,
-          offsetY: -17.0,
-          offsetZ: 0,
-          silent: true,
-          visualPlane: { axis: 'Y', coord: 19, minSpan: 15, maxSpan: 17, dir: 1, apertureMinZ: 3.35, apertureMaxZ: 5.25 },
-          exitPlane: { axis: 'Y', coord: 2, minSpan: 15, maxSpan: 17, dir: 1 },
-        });
-      }
-      return portals;
+    const relay04_3: MegaTerminal = {
+      id: 'term-relay-04-3',
+      x: 27,
+      y: 15,
+      label: 'RELAY 04-3 // EAST ALCOVE',
+      header: 'CORE ACCESS INTERLOCK // RELAY 04-3',
+      kind: 'RELAY_LOCK',
+      relayId: 'relay-04-3',
+      entries: [
+        {
+          stamp: 'RELAY // 04-3 DISENGAGED',
+          lines: [
+            'ALL CORE ACCESS RELAYS OVERLOADED.',
+            'EMERGENCY LIGHTING ACTIVE — CENTER SPAN OPEN TO BULKHEAD 04-B.',
+          ],
+        },
+      ],
+    };
+
+    const term04Med: MegaTerminal = {
+      id: 'term-04-med',
+      x: 14,
+      y: 27,
+      label: 'MED-STATION // ENTRY 04-S',
+      header: 'MED-STATION 04-S // BIO-GEL DISPENSER',
+      kind: 'MED_STATION',
+      maxUses: 2,
+      entries: [],
     };
 
     const scenery4: DungeonSceneryProp[] = [
-      { x: 10, y: 10, kind: 'MEGA_CHAIN' },
-      { x: 21, y: 10, kind: 'MEGA_CHAIN' },
-      { x: 10, y: 21, kind: 'MEGA_CHAIN' },
-      { x: 21, y: 21, kind: 'MEGA_CHAIN' },
-      { x: 14, y: 12, kind: 'MEGA_CHAIN' },
-      { x: 17, y: 12, kind: 'MEGA_CHAIN' },
-      { x: 25, y: 25, kind: 'CONDUIT_STACK' },
+      { x: 6, y: 6, kind: 'CONDUIT_STACK' },
       { x: 25, y: 6, kind: 'CONDUIT_STACK' },
-      { x: 4, y: 6, kind: 'CONDUIT_STACK' },
-      { x: 17, y: 27, kind: 'SIGNAL_PYLON' },
-      { x: 26, y: 18, kind: 'SIGNAL_PYLON' },
-      { x: 5, y: 12, kind: 'SIGNAL_PYLON' },
+      { x: 6, y: 25, kind: 'CONDUIT_STACK' },
+      { x: 25, y: 25, kind: 'CONDUIT_STACK' },
+      { x: 7, y: 15, kind: 'SIGNAL_PYLON' },
+      { x: 16, y: 7, kind: 'SIGNAL_PYLON' },
+      { x: 24, y: 15, kind: 'SIGNAL_PYLON' },
     ];
 
-    // --- Layer 04-A ---
-    const hA = buildSharedHelix();
-    const layer04A: MegaLayerVariant = {
-      id: '04-A',
-      grid: hA.g,
-      floorH: hA.fh,
-      ceilH: hA.ch,
-      ceilTopH: hA.cth,
-      wallH: hA.wh,
-      wallHeightScaleOverride: 11.2,
+    const lightsR0 = [
+      { x: 15.8, y: 27.5, r: 0.62, g: 0.74, b: 0.86, radius: 5.5, intensity: 0.68 },
+      { x: 15.8, y: 24.5, r: 0.72, g: 0.76, b: 0.82, radius: 7.5, intensity: 0.64 },
+      { x: 7.5,  y: 15.5, r: 0.72, g: 0.76, b: 0.82, radius: 7.5, intensity: 0.64 },
+      { x: 15.8, y: 7.5,  r: 0.72, g: 0.76, b: 0.82, radius: 7.5, intensity: 0.64 },
+      { x: 24.5, y: 15.5, r: 0.72, g: 0.76, b: 0.82, radius: 7.5, intensity: 0.64 },
+      { x: 5.5,  y: 15.5, r: 0.96, g: 0.68, b: 0.22, radius: 4.5, intensity: 0.85 },
+      { x: 15.5, y: 5.5,  r: 0.96, g: 0.68, b: 0.22, radius: 4.5, intensity: 0.85 },
+      { x: 26.5, y: 15.5, r: 0.96, g: 0.68, b: 0.22, radius: 4.5, intensity: 0.85 },
+    ];
+    const lightsR1 = [
+      { x: 15.8, y: 24.5, r: 0.56, g: 0.54, b: 0.58, radius: 6.2, intensity: 0.44 },
+      { x: 7.5,  y: 15.5, r: 0.52, g: 0.50, b: 0.54, radius: 6.0, intensity: 0.40 },
+      { x: 15.8, y: 7.5,  r: 0.56, g: 0.54, b: 0.58, radius: 6.2, intensity: 0.44 },
+      { x: 24.5, y: 15.5, r: 0.56, g: 0.54, b: 0.58, radius: 6.2, intensity: 0.44 },
+      { x: 15.5, y: 5.5,  r: 0.96, g: 0.52, b: 0.16, radius: 4.5, intensity: 0.80 },
+      { x: 26.5, y: 15.5, r: 0.96, g: 0.52, b: 0.16, radius: 4.5, intensity: 0.80 },
+    ];
+    const lightsR2 = [
+      { x: 15.8, y: 24.5, r: 0.52, g: 0.28, b: 0.24, radius: 5.5, intensity: 0.34 },
+      { x: 7.5,  y: 15.5, r: 0.52, g: 0.28, b: 0.24, radius: 5.5, intensity: 0.34 },
+      { x: 15.8, y: 7.5,  r: 0.52, g: 0.28, b: 0.24, radius: 5.5, intensity: 0.34 },
+      { x: 24.5, y: 15.5, r: 0.52, g: 0.28, b: 0.24, radius: 5.5, intensity: 0.34 },
+      { x: 26.5, y: 15.5, r: 0.98, g: 0.34, b: 0.14, radius: 4.8, intensity: 0.85 },
+    ];
+    const lightsOpen = [
+      { x: 15.8, y: 24.5, r: 0.98, g: 0.14, b: 0.14, radius: 7.8, intensity: 0.90 },
+      { x: 7.5,  y: 15.5, r: 0.98, g: 0.14, b: 0.14, radius: 7.5, intensity: 0.82 },
+      { x: 15.8, y: 7.5,  r: 0.98, g: 0.14, b: 0.14, radius: 7.5, intensity: 0.82 },
+      { x: 24.5, y: 15.5, r: 0.98, g: 0.14, b: 0.14, radius: 7.5, intensity: 0.82 },
+      { x: 15.8, y: 18.5, r: 0.98, g: 0.18, b: 0.16, radius: 6.8, intensity: 1.05 },
+      { x: 15.5, y: 13.0, r: 0.98, g: 0.22, b: 0.18, radius: 6.5, intensity: 1.15 },
+    ];
+
+    const cClosed = buildSquareShell(false);
+    const cOpen = buildSquareShell(true);
+    const terms4 = [relay04_1, relay04_2, relay04_3, term04Med];
+
+    const layer04R0: MegaLayerVariant = {
+      id: '04-R0',
+      grid: cClosed.g,
+      floorH: cClosed.fh,
+      ceilH: cClosed.ch,
+      ceilTopH: cClosed.cth,
+      wallH: cClosed.wh,
       scenery: scenery4,
-      terminals: [term04A],
-      inscriptions: [
-        { x: 16, y: 26, kind: 'CRITICAL', text: 'ELEV -05 // HELIX SHAFT — SURVEYOR AUTONOMY ELEVATED' },
-        { x: 26, y: 15, kind: 'CRITICAL', text: 'EAST TOWER DOORWAY // CROSS-SHAFT RELAY AVAILABLE' },
-        { x: 16, y: 5, kind: 'CRITICAL', text: 'NORTH STAIRWELL // ASCEND TO CROWN DECK' },
-      ],
-      exit: { x: bh04A.x, y: bh04A.y, label: bh04A.label },
-      bulkheads: [bh04A],
-      portalSwaps: buildHelixPortals('04-A'),
+      terminals: terms4,
+      inscriptions: [],
+      exit: { x: -1, y: -1, label: '' },
+      bulkheads: [],
+      portalSwaps: [],
+      elevLabelOverride: 'ELEV -05 // CORE ACCESS LOCKED (0/3)',
+      customLights: lightsR0,
     };
 
-    // --- Layer 04-B (+3.60m Apex Crown Sky-Deck suspended over the -12.0m abyss) ---
-    const hB = buildSharedHelix();
-    stampRect(hB.g, 14, 13, 4, 3, 1); // Crown Monolith housing hidden Bulkhead 04-B
-    hB.g[15][16] = 9; // BULKHEAD 04-B facing South onto (16, 16)
-    hB.g[15][15] = 8;
-    hB.g[15][14] = 7;
-    // Crown Sky-Deck (x=14..17, y=16..19 at +3.60m, y=19 step at +3.35m) + enclosed South Portal Vestibule
-    stampRect(hB.fh, 14, 16, 4, 4, 3.60);
-    stampRect(hB.fh, 15, 19, 2, 1, 3.35);
-    hB.g[18][14] = 1; hB.g[19][14] = 1;
-    hB.g[18][17] = 1; hB.g[19][17] = 1;
-    hB.g[20][14] = 1; hB.g[20][15] = 1; hB.g[20][16] = 1; hB.g[20][17] = 1;
-    stampRect(hB.ch, 15, 18, 2, 2, 5.25);
-    stampRect(hB.cth, 15, 18, 2, 2, 99);
+    const layer04R1: MegaLayerVariant = {
+      ...layer04R0,
+      id: '04-R1',
+      elevLabelOverride: 'ELEV -05 // POWER DEGRADED (1/3)',
+      customLights: lightsR1,
+    };
 
-    const layer04B: MegaLayerVariant = {
-      id: '04-B',
-      grid: hB.g,
-      floorH: hB.fh,
-      ceilH: hB.ch,
-      ceilTopH: hB.cth,
-      wallH: hB.wh,
-      wallHeightScaleOverride: 11.2,
+    const layer04R2: MegaLayerVariant = {
+      ...layer04R0,
+      id: '04-R2',
+      elevLabelOverride: 'ELEV -05 // BROWNOUT (2/3)',
+      customLights: lightsR2,
+    };
+
+    const layer04Open: MegaLayerVariant = {
+      id: '04-OPEN',
+      grid: cOpen.g,
+      floorH: cOpen.fh,
+      ceilH: cOpen.ch,
+      ceilTopH: cOpen.cth,
+      wallH: cOpen.wh,
       scenery: scenery4,
-      terminals: [term04A],
-      inscriptions: [
-        { x: 16, y: 17, kind: 'CRITICAL', text: 'APEX CROWN (+3.6M) // BULKHEAD 04-B AHEAD OVER SHAFT' },
-      ],
+      terminals: terms4,
+      inscriptions: [],
       exit: { x: bh04B.x, y: bh04B.y, label: bh04B.label },
-      bulkheads: [bh04A, bh04B],
-      portalSwaps: buildHelixPortals('04-B'),
+      bulkheads: [bh04B],
+      portalSwaps: [],
+      elevLabelOverride: 'ELEV -05 // EMERGENCY RED — SPAN OPEN',
+      customLights: lightsOpen,
     };
 
     return {
       id: 'megastructure-04',
-      title: 'SECTOR 04 // HELIX SHAFT',
-      subtitle: 'ELEV -05 // CONTINUOUS SPIRAL',
+      title: 'SECTOR 04 // CORE ACCESS CONDUIT',
+      subtitle: 'ELEV -05 // LOCKED PERIMETER LOOP',
       mode: 'SANDBOX',
       biome: 'CRYPT',
       act: 1,
-      grid: layer04A.grid,
-      floorH: layer04A.floorH,
-      ceilH: layer04A.ceilH,
-      ceilTopH: layer04A.ceilTopH,
-      wallH: layer04A.wallH,
-      wrapAround: true,
+      grid: layer04R0.grid,
+      floorH: layer04R0.floorH,
+      ceilH: layer04R0.ceilH,
+      ceilTopH: layer04R0.ceilTopH,
+      wallH: layer04R0.wallH,
+      wrapAround: false,
       megastructure: true,
       megaDepth: 4,
-      megaStyle: 'HELIX',
-      megaLayerId: '04-A',
+      megaStyle: 'LABYRINTH',
+      megaLayerId: '04-R0',
       megaLayers: {
-        '04-A': layer04A,
-        '04-DESC': (() => {
-          const invFh = layer04A.floorH.map((row) =>
-            row.map((h) => (h <= -5.5 ? h : Math.max(0, Math.round((2.8 - h) * 100) / 100)))
-          );
-          const invCh = layer04A.ceilH?.map((row, y) =>
-            row.map((c, x) => {
-              if (c >= 50) return c;
-              const oldFh = layer04A.floorH[y][x];
-              const newFh = invFh[y][x];
-              return Math.round((newFh + Math.max(1.55, c - oldFh)) * 100) / 100;
-            })
-          );
-          return {
-            ...layer04A,
-            id: '04-DESC',
-            floorH: invFh,
-            ceilH: invCh,
-            portalSwaps: buildHelixPortals('04-DESC'),
-          };
-        })(),
-        '04-OPEN': { ...layer04A, id: '04-OPEN', portalSwaps: buildHelixPortals('04-OPEN') },
-        '04-B': layer04B,
+        '04-R0': layer04R0,
+        '04-R1': layer04R1,
+        '04-R2': layer04R2,
+        '04-OPEN': layer04Open,
       },
-      portalSwaps: layer04A.portalSwaps,
-      terminals: layer04A.terminals,
-      bulkheads: layer04A.bulkheads,
-      stalkerProfile: 'CAT_AND_MOUSE',
-      start: { x: 16, y: 27, dir: 0 },
-      ascentStart: { x: 16, y: 26, dir: 0 },
-      exit: layer04A.exit,
-      inscriptions: layer04A.inscriptions,
+      portalSwaps: [],
+      terminals: layer04R0.terminals,
+      bulkheads: [],
+      stalkerProfile: 'PASSIVE',
+      start: { x: 15, y: 28, dir: 0 },
+      ascentStart: { x: 15, y: 28, dir: 0 },
+      exit: layer04R0.exit,
+      inscriptions: [],
       entitySlots: [],
       shrines: [],
-      scenery: layer04A.scenery,
+      scenery: layer04R0.scenery,
     };
   }
 
