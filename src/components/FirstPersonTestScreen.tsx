@@ -7138,11 +7138,37 @@ export default function FirstPersonTestScreen({
             if (data.terminals) {
               liveGeoRef.current.terminals = data.terminals;
             }
+            layout.floorH = data.floorH;
+            const prevStart = layout.start;
+            const startMoved =
+              Boolean(data.start) &&
+              (data.start!.x !== prevStart.x || data.start!.y !== prevStart.y);
             if (data.start) {
               layout.start = { ...data.start };
             }
             if (data.ascentStart) {
               layout.ascentStart = { ...data.ascentStart };
+            }
+            if (startMoved && data.start) {
+              const sFh = data.floorH[data.start.y]?.[data.start.x] ?? 0;
+              camRef.current.x = data.start.x + 0.5;
+              camRef.current.y = data.start.y + 0.5;
+              camRef.current.eyeZ = (sFh <= -5.5 ? 0 : sFh) + 0.5;
+              simRef.current.velX = 0;
+              simRef.current.velY = 0;
+              simRef.current.velZ = 0;
+              simRef.current.lastSafeX = camRef.current.x;
+              simRef.current.lastSafeY = camRef.current.y;
+              simRef.current.lastSafeZ = camRef.current.eyeZ;
+            } else {
+              const cgx = Math.max(0, Math.min((data.floorH[0]?.length || 1) - 1, Math.floor(camRef.current.x)));
+              const cgy = Math.max(0, Math.min(data.floorH.length - 1, Math.floor(camRef.current.y)));
+              const cFh = data.floorH[cgy]?.[cgx] ?? 0;
+              if (cFh > -5.5) {
+                camRef.current.eyeZ = cFh + 0.5;
+                simRef.current.velZ = 0;
+                simRef.current.lastSafeZ = cFh + 0.5;
+              }
             }
             if (data.enemies) {
               megaEnemiesRef.current = data.enemies.map((e, idx) => ({
