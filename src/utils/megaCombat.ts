@@ -45,6 +45,186 @@ function wrapRel(d: number, size: number, wrap?: boolean): number {
   return d;
 }
 
+function filterSameLayerPortals(
+  portalSwaps?: MegaPortalSwap[],
+  activeLayerId?: string
+): MegaPortalSwap[] {
+  if (!portalSwaps || portalSwaps.length === 0) return [];
+  return portalSwaps.filter(
+    (p) =>
+      !p.targetLayerId ||
+      !activeLayerId ||
+      p.targetLayerId === activeLayerId ||
+      p.targetLayerId === 'zealot-base'
+  );
+}
+
+function tryCrossSameLayerPortal(
+  prevX: number,
+  prevY: number,
+  nx: number,
+  ny: number,
+  portals: MegaPortalSwap[],
+  pushPast = 0.025
+): { x: number; y: number; crossed: boolean; offsetX: number; offsetY: number; offsetZ: number } {
+  const eps = 0.02;
+  for (const ps of portals) {
+    const vp = ps.visualPlane;
+    if (vp) {
+      const ep = ps.exitPlane;
+      if (vp.axis === 'X') {
+        const crossedDir =
+          vp.dir < 0 ? prevX >= vp.coord - eps && nx < vp.coord : prevX <= vp.coord + eps && nx > vp.coord;
+        if (!crossedDir) continue;
+        const denom = nx - prevX;
+        const t = Math.abs(denom) > 1e-6 ? Math.max(0, Math.min(1, (vp.coord - prevX) / denom)) : 0.5;
+        const hitY = prevY + (ny - prevY) * t;
+        if (hitY < vp.minSpan || hitY > vp.maxSpan) continue;
+        const offX = ps.offsetX ?? (ep && ep.axis === 'X' ? ep.coord - vp.coord : 0);
+        const offY = ps.offsetY ?? 0;
+        let wx = nx + offX;
+        const wy = ny + offY;
+        const dstCoord = ep && ep.axis === 'X' ? ep.coord : vp.coord + offX;
+        const dstDir = ep ? ep.dir : vp.dir;
+        if ((dstCoord - wx) * dstDir > -pushPast) {
+          wx = dstCoord + pushPast * dstDir;
+        }
+        return { x: wx, y: wy, crossed: true, offsetX: offX, offsetY: offY, offsetZ: ps.offsetZ ?? 0 };
+      } else {
+        const crossedDir =
+          vp.dir < 0 ? prevY >= vp.coord - eps && ny < vp.coord : prevY <= vp.coord + eps && ny > vp.coord;
+        if (!crossedDir) continue;
+        const denom = ny - prevY;
+        const t = Math.abs(denom) > 1e-6 ? Math.max(0, Math.min(1, (vp.coord - prevY) / denom)) : 0.5;
+        const hitX = prevX + (nx - prevX) * t;
+        if (hitX < vp.minSpan || hitX > vp.maxSpan) continue;
+        const offX = ps.offsetX ?? 0;
+        const offY = ps.offsetY ?? (ep && ep.axis === 'Y' ? ep.coord - vp.coord : 0);
+        const wx = nx + offX;
+        let wy = ny + offY;
+        const dstCoord = ep && ep.axis === 'Y' ? ep.coord : vp.coord + offY;
+        const dstDir = ep ? ep.dir : vp.dir;
+        if ((dstCoord - wy) * dstDir > -pushPast) {
+          wy = dstCoord + pushPast * dstDir;
+        }
+        return { x: wx, y: wy, crossed: true, offsetX: offX, offsetY: offY, offsetZ: ps.offsetZ ?? 0 };
+      }
+    } else {
+      const minX = Math.min(ps.x0, ps.x1);
+      const maxX = Math.max(ps.x0, ps.x1);
+      const minY = Math.min(ps.y0, ps.y1);
+      const maxY = Math.max(ps.y0, ps.y1);
+      if (nx >= minX && nx <= maxX && ny >= minY && ny <= maxY) {
+        const offX = ps.offsetX ?? 0;
+        const offY = ps.offsetY ?? 0;
+        return { x: nx + offX, y: ny + offY, crossed: true, offsetX: offX, offsetY: offY, offsetZ: ps.offsetZ ?? 0 };
+      }
+    }
+  }
+  return { x: nx, y: ny, crossed: false, offsetX: 0, offsetY: 0, offsetZ: 0 };
+}
+
+function segmentHitsVisualPortalInDir(
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  ps: MegaPortalSwap
+): { hitX: number; hitY: number } | null {
+  const vp = ps.visualPlane;
+  if (!vp) return null;
+  if (vp.axis === 'X') {
+    const okDir = vp.dir < 0 ? x0 >= vp.coord && x1 < vp.coord : x0 <= vp.coord && x1 > vp.coord;
+    if (!okDir) return null;
+    const denom = x1 - x0;
+    if (Math.abs(denom) < 1e-6) return null;
+    const t = (vp.coord - x0) / denom;
+    if (t < 0 || t > 1) return null;
+    const hitY = y0 + (y1 - y0) * t;
+    if (hitY < vp.minSpan || hitY > vp.maxSpan) return null;
+    return { hitX: vp.coord, hitY };
+  } else {
+    const okDir = vp.dir < 0 ? y0 >= vp.coord && y1 < vp.coord : y0 <= vp.coord && y1 > vp.coord;
+    if (!okDir) return null;
+    const denom = y1 - y0;
+    if (Math.abs(denom) < 1e-6) return null;
+    const t = (vp.coord - y0) / denom;
+    if (t < 0 || t > 1) return null;
+    const hitX = x0 + (x1 - x0) * t;
+    if (hitX < vp.minSpan || hitX > vp.maxSpan) return null;
+    return { hitX, hitY: vp.coord };
+  }
+}
+
+function resolvePortalTarget(
+  fromX: number,
+  fromY: number,
+  toX: number,
+  toY: number,
+  curGrid: number[][],
+  portals: MegaPortalSwap[],
+  wrapAround: boolean | undefined,
+  mw: number,
+  mh: number,
+  hasLineOfSight: MegaLosFn
+): { dx: number; dy: number; dist: number; tx: number; ty: number; los: boolean; viaPortal: boolean } {
+  const dirDx = wrapRel(toX - fromX, mw, wrapAround);
+  const dirDy = wrapRel(toY - fromY, mh, wrapAround);
+  const dirDist = Math.hypot(dirDx, dirDy);
+  let directOccludedByPortal = false;
+  for (const ps of portals) {
+    if (segmentHitsVisualPortalInDir(fromX, fromY, fromX + dirDx, fromY + dirDy, ps)) {
+      directOccludedByPortal = true;
+      break;
+    }
+  }
+  let best = {
+    dx: dirDx,
+    dy: dirDy,
+    dist: dirDist,
+    tx: fromX + dirDx,
+    ty: fromY + dirDy,
+    los: !directOccludedByPortal && hasLineOfSight(fromX, fromY, toX, toY, curGrid),
+    viaPortal: false,
+  };
+
+  for (const ps of portals) {
+    const vp = ps.visualPlane;
+    if (!vp) continue;
+    const ep = ps.exitPlane;
+    const offX = ps.offsetX ?? (vp.axis === 'X' && ep && ep.axis === 'X' ? ep.coord - vp.coord : 0);
+    const offY = ps.offsetY ?? (vp.axis === 'Y' && ep && ep.axis === 'Y' ? ep.coord - vp.coord : 0);
+    const virtX = toX - offX;
+    const virtY = toY - offY;
+    const hit = segmentHitsVisualPortalInDir(fromX, fromY, virtX, virtY, ps);
+    if (!hit) continue;
+    const pDx = virtX - fromX;
+    const pDy = virtY - fromY;
+    const pDist = Math.hypot(pDx, pDy);
+    const dstDir = ep ? ep.dir : vp.dir;
+    const preX = vp.axis === 'X' ? hit.hitX - 0.02 * vp.dir : hit.hitX;
+    const preY = vp.axis === 'Y' ? hit.hitY - 0.02 * vp.dir : hit.hitY;
+    const postX = vp.axis === 'X' ? hit.hitX + offX + 0.02 * dstDir : hit.hitX + offX;
+    const postY = vp.axis === 'Y' ? hit.hitY + offY + 0.02 * dstDir : hit.hitY + offY;
+    const preClear = hasLineOfSight(fromX, fromY, preX, preY, curGrid);
+    if (!preClear) continue;
+    const pLos = hasLineOfSight(postX, postY, toX, toY, curGrid);
+    if ((pLos && !best.los) || (pLos === best.los && pDist < best.dist)) {
+      best = {
+        dx: pDx,
+        dy: pDy,
+        dist: pDist,
+        tx: virtX,
+        ty: virtY,
+        los: pLos,
+        viaPortal: true,
+      };
+    }
+  }
+
+  return best;
+}
+
 export interface MegaCombatGeoLike {
   grid: number[][];
   floorH?: number[][];
@@ -68,6 +248,23 @@ export type MegaLosFn = (
 export function buildMegaSectorEnemies(ly: DungeonLayout): FpsMegaEnemy[] {
   const depth = ly.megaDepth ?? 0;
   const list: FpsMegaEnemy[] = [];
+  if (depth === 5 && ly.id === 'megastructure-05') {
+    list.push({
+      id: 's05-firewall-core',
+      kind: 'FIREWALL_CORE',
+      x: 16.5,
+      y: 16.5,
+      hp: 24,
+      maxHp: 24,
+      state: 'ALERT',
+      hurtFlash: 0,
+      flinch: 0,
+      telegraphCharge: 0,
+      animPhase: 0,
+      shielded: false,
+    });
+    return list;
+  }
   if (ly.id === 'mega-combat-test-range') {
     list.push(
       { id: 'rng-spec-cover', kind: 'SPECIMEN', x: 9.5, y: 15.5, hp: 4, maxHp: 4, state: 'IDLE', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 0.1 },
@@ -132,7 +329,7 @@ function applyPlayerDamage(
   } catch {}
 }
 
-function makeNavHelpers(geo: MegaCombatGeoLike, enemies: FpsMegaEnemy[]) {
+function makeNavHelpers(geo: MegaCombatGeoLike, enemies: FpsMegaEnemy[], sameLayerPortals: MegaPortalSwap[] = []) {
   const curGrid = geo.grid;
   const curFloorH = geo.floorH;
   const mw = curGrid[0]?.length || 32;
@@ -156,8 +353,9 @@ function makeNavHelpers(geo: MegaCombatGeoLike, enemies: FpsMegaEnemy[]) {
     }
     for (const other of enemies) {
       if (other.id === selfId || other.state === 'DEAD') continue;
+      const minSep = other.kind === 'FIREWALL_CORE' ? 1.28 : 0.80;
       const nd = Math.hypot(nx - other.x, ny - other.y);
-      if (nd < 0.80 && nd < Math.hypot(curX - other.x, curY - other.y)) return false;
+      if (nd < minSep && nd < Math.hypot(curX - other.x, curY - other.y)) return false;
     }
     return true;
   };
@@ -179,8 +377,9 @@ function makeNavHelpers(geo: MegaCombatGeoLike, enemies: FpsMegaEnemy[]) {
     }
     for (const other of enemies) {
       if (other.id === selfId || other.state === 'DEAD') continue;
+      const minSep = other.kind === 'FIREWALL_CORE' ? 1.38 : 0.90;
       const nd = Math.hypot(nx - other.x, ny - other.y);
-      if (nd < 0.90 && nd < Math.hypot(curX - other.x, curY - other.y)) return false;
+      if (nd < minSep && nd < Math.hypot(curX - other.x, curY - other.y)) return false;
     }
     return true;
   };
@@ -318,11 +517,17 @@ function makeNavHelpers(geo: MegaCombatGeoLike, enemies: FpsMegaEnemy[]) {
       const d = stepDist * mult;
       for (const off of offsets) {
         const a = baseAng + off;
-        const nx = en.x + Math.cos(a) * d;
-        const ny = en.y + Math.sin(a) * d;
-        if (safeFn(nx, ny, en.id, en.x, en.y)) {
-          en.x = nx;
-          en.y = ny;
+        const nxRaw = en.x + Math.cos(a) * d;
+        const nyRaw = en.y + Math.sin(a) * d;
+        const cross =
+          sameLayerPortals.length > 0
+            ? tryCrossSameLayerPortal(en.x, en.y, nxRaw, nyRaw, sameLayerPortals)
+            : { x: nxRaw, y: nyRaw, crossed: false, offsetX: 0, offsetY: 0, offsetZ: 0 };
+        const checkCurX = cross.crossed ? en.x + cross.offsetX : en.x;
+        const checkCurY = cross.crossed ? en.y + cross.offsetY : en.y;
+        if (safeFn(cross.x, cross.y, en.id, checkCurX, checkCurY)) {
+          en.x = cross.x;
+          en.y = cross.y;
           return true;
         }
       }
@@ -359,7 +564,8 @@ export function stepMegaProjectiles(params: {
   activeLayerId?: string;
 }): FpsMegaProjectile[] {
   const { dt, cam, geo, combat: c, enemies, enemyAi, projectiles, stalkerEnabled, stalker, showWhisper, wrapAround, portalSwaps, activeLayerId } = params;
-  const { curGrid, curFloorH, mw, mh, isSpecimenStepSafe, isConstructStepSafe } = makeNavHelpers(geo, enemies);
+  const sameLayerPortals = filterSameLayerPortals(portalSwaps, activeLayerId);
+  const { curGrid, curFloorH, mw, mh, isSpecimenStepSafe, isConstructStepSafe } = makeNavHelpers(geo, enemies, sameLayerPortals);
   const nextProjs: FpsMegaProjectile[] = [];
 
   const spawnSpark = (sx: number, sy: number, sz?: number) => {
@@ -383,29 +589,25 @@ export function stepMegaProjectiles(params: {
       nextProjs.push(pr);
       continue;
     }
-    const prevX = pr.x;
-    const prevY = pr.y;
-    const prevZ = pr.z;
+    let prevX = pr.x;
+    let prevY = pr.y;
+    let prevZ = pr.z;
     if (pr.portalCd && pr.portalCd > 0) pr.portalCd = Math.max(0, pr.portalCd - dt);
     pr.x += pr.vx * dt;
     pr.y += pr.vy * dt;
     if (pr.z !== undefined || pr.vz !== undefined) {
       pr.z = (pr.z ?? 0.45) + (pr.vz ?? 0) * dt;
     }
-    if (portalSwaps && portalSwaps.length > 0 && (!pr.portalCd || pr.portalCd <= 0)) {
-      for (const ps of portalSwaps) {
-        if (ps.targetLayerId && activeLayerId && ps.targetLayerId !== activeLayerId) continue;
-        const minX = Math.min(ps.x0, ps.x1);
-        const maxX = Math.max(ps.x0, ps.x1);
-        const minY = Math.min(ps.y0, ps.y1);
-        const maxY = Math.max(ps.y0, ps.y1);
-        if (pr.x >= minX && pr.x <= maxX && pr.y >= minY && pr.y <= maxY) {
-          if (ps.offsetX) pr.x += ps.offsetX;
-          if (ps.offsetY) pr.y += ps.offsetY;
-          if (ps.offsetZ && pr.z !== undefined) pr.z += ps.offsetZ;
-          pr.portalCd = 0.14;
-          break;
-        }
+    if (sameLayerPortals.length > 0 && (!pr.portalCd || pr.portalCd <= 0)) {
+      const cross = tryCrossSameLayerPortal(prevX, prevY, pr.x, pr.y, sameLayerPortals, 0.015);
+      if (cross.crossed) {
+        pr.x = cross.x;
+        pr.y = cross.y;
+        if (cross.offsetZ && pr.z !== undefined) pr.z += cross.offsetZ;
+        prevX += cross.offsetX;
+        prevY += cross.offsetY;
+        if (cross.offsetZ && prevZ !== undefined) prevZ += cross.offsetZ;
+        pr.portalCd = 0.08;
       }
     }
     const gx = Math.floor(pr.x);
@@ -475,34 +677,54 @@ export function stepMegaProjectiles(params: {
             pr.z !== undefined ? (prevZ ?? pr.z) + (pr.z - (prevZ ?? pr.z)) * tEn : undefined;
           const enFh = curFloorH ? (curFloorH[Math.floor(en.y)]?.[Math.floor(en.x)] ?? 0) : 0;
           const enFloorZ = enFh < -5.5 ? 0 : enFh;
-          const hitRadius = en.kind === 'CONSTRUCT' ? 0.32 : 0.28;
+          const hitRadius =
+            en.kind === 'FIREWALL_CORE' ? 0.88 : en.kind === 'CONSTRUCT' ? 0.32 : 0.28;
           const hoverZ =
             en.kind === 'CONSTRUCT'
               ? (en.hoverOffset ?? 0.28) + Math.sin(en.animPhase * 2.4) * 0.06
               : 0;
           const minHitZ = enFloorZ + hoverZ;
-          const maxHitZ = minHitZ + (en.kind === 'CONSTRUCT' ? 0.78 : 1.02);
+          const maxHitZ =
+            minHitZ + (en.kind === 'FIREWALL_CORE' ? 2.45 : en.kind === 'CONSTRUCT' ? 0.78 : 1.02);
           if (
             Math.hypot(en.x - closestX, en.y - closestY) < hitRadius &&
             (closestZ === undefined || (closestZ >= minHitZ && closestZ <= maxHitZ))
           ) {
-            en.hp = Math.max(0, en.hp - 1);
-            en.hurtFlash = 1.0;
-            en.flinch = 1.0;
-            c.hitmarker = 1.0;
-            c.hitmarkerKill = en.hp <= 0;
-            spawnSpark(closestX, closestY, closestZ);
-            // Pit-safe knockback along bolt vector
-            const bLen = Math.hypot(pr.vx, pr.vy) || 1;
-            const kx = en.x + (pr.vx / bLen) * 0.36;
-            const ky = en.y + (pr.vy / bLen) * 0.36;
-            const kSafe =
-              en.kind === 'CONSTRUCT'
-                ? isConstructStepSafe(kx, ky, en.id, en.x, en.y)
-                : isSpecimenStepSafe(kx, ky, en.id, en.x, en.y);
-            if (kSafe) {
-              en.x = kx;
-              en.y = ky;
+            const isFwCore = en.kind === 'FIREWALL_CORE';
+            if (isFwCore && en.shielded) {
+              en.hurtFlash = Math.max(en.hurtFlash, 0.45);
+              c.hitmarker = 0.4;
+              c.hitmarkerKill = false;
+              spawnSpark(closestX, closestY, closestZ);
+              try { ChiptuneAudio.playShieldLow?.(); } catch {}
+              showWhisper('SUPRA FIREWALL SHIELDED // PURGE ANTIBODIES FIRST', 1600, 'CRITICAL');
+            } else {
+              en.hp = Math.max(0, en.hp - 1);
+              en.hurtFlash = 1.0;
+              en.flinch = isFwCore ? 0.65 : 1.0;
+              c.hitmarker = 1.0;
+              c.hitmarkerKill = en.hp <= 0;
+              spawnSpark(closestX, closestY, closestZ);
+              if (!isFwCore) {
+                // Pit-safe knockback along bolt vector
+                const bLen = Math.hypot(pr.vx, pr.vy) || 1;
+                const kxRaw = en.x + (pr.vx / bLen) * 0.36;
+                const kyRaw = en.y + (pr.vy / bLen) * 0.36;
+                const kCross =
+                  sameLayerPortals.length > 0
+                    ? tryCrossSameLayerPortal(en.x, en.y, kxRaw, kyRaw, sameLayerPortals)
+                    : { x: kxRaw, y: kyRaw, crossed: false, offsetX: 0, offsetY: 0, offsetZ: 0 };
+                const kCurX = kCross.crossed ? en.x + kCross.offsetX : en.x;
+                const kCurY = kCross.crossed ? en.y + kCross.offsetY : en.y;
+                const kSafe =
+                  en.kind === 'CONSTRUCT'
+                    ? isConstructStepSafe(kCross.x, kCross.y, en.id, kCurX, kCurY)
+                    : isSpecimenStepSafe(kCross.x, kCross.y, en.id, kCurX, kCurY);
+                if (kSafe) {
+                  en.x = kCross.x;
+                  en.y = kCross.y;
+                }
+              }
             }
             let ai = enemyAi[en.id];
             if (!ai) {
@@ -580,6 +802,8 @@ export function stepMegaEnemiesAi(params: {
   enemyAi: Record<string, MegaEnemyAiState>;
   projectiles: FpsMegaProjectile[];
   wrapAround?: boolean;
+  portalSwaps?: MegaPortalSwap[];
+  activeLayerId?: string;
   isNacht: boolean;
   nachtSession: NachtSessionState;
   combatActive: boolean;
@@ -594,6 +818,8 @@ export function stepMegaEnemiesAi(params: {
     enemies,
     enemyAi,
     projectiles,
+    portalSwaps,
+    activeLayerId,
     isNacht,
     nachtSession,
     combatActive,
@@ -601,6 +827,7 @@ export function stepMegaEnemiesAi(params: {
     hasLineOfSight,
   } = params;
 
+  const sameLayerPortals = filterSameLayerPortals(portalSwaps, activeLayerId);
   const {
     curGrid,
     curFloorH,
@@ -611,7 +838,7 @@ export function stepMegaEnemiesAi(params: {
     isDirectSegmentClearForSpecimen,
     findSpecimenNextWaypoint,
     steerEnemy,
-  } = makeNavHelpers(geo, enemies);
+  } = makeNavHelpers(geo, enemies, sameLayerPortals);
 
   let dirtyPrompt = false;
 
@@ -619,6 +846,13 @@ export function stepMegaEnemiesAi(params: {
     en.animPhase += dt * (en.state === 'ALERT' || en.state === 'TELEGRAPH' ? 2.6 : 1.0);
     en.hurtFlash = Math.max(0, en.hurtFlash - dt * 4.5);
     en.flinch = Math.max(0, (en.flinch ?? 0) - dt * 5.0);
+
+    if (en.kind === 'FIREWALL_CORE') {
+      if (en.hurtFlash > 0) en.hurtFlash = Math.max(0, en.hurtFlash - dt * 4.2);
+      if (en.flinch && en.flinch > 0) en.flinch = Math.max(0, en.flinch - dt * 5.0);
+      en.animPhase += dt * (en.shielded ? 5.2 : 1.8);
+      continue;
+    }
 
     if (en.state === 'DEAD') {
       en.telegraphCharge = 0;
@@ -660,11 +894,23 @@ export function stepMegaEnemiesAi(params: {
       continue;
     }
 
-    const dx = wrapRel(cam.x - en.x, mw, params.wrapAround);
-    const dy = wrapRel(cam.y - en.y, mh, params.wrapAround);
-    const dist = Math.hypot(dx, dy);
+    const camTgt = resolvePortalTarget(
+      en.x,
+      en.y,
+      cam.x,
+      cam.y,
+      curGrid,
+      sameLayerPortals,
+      params.wrapAround,
+      mw,
+      mh,
+      hasLineOfSight
+    );
+    const dx = camTgt.dx;
+    const dy = camTgt.dy;
+    const dist = camTgt.dist;
     const sightRange = en.kind === 'CONSTRUCT' ? 18.5 : 16.0;
-    const canSee = dist < sightRange && hasLineOfSight(en.x, en.y, cam.x, cam.y, curGrid);
+    const canSee = dist < sightRange && camTgt.los;
 
     ai.attackCd = Math.max(0, ai.attackCd - dt);
     ai.strafeSwapTimer -= dt;
@@ -724,9 +970,20 @@ export function stepMegaEnemiesAi(params: {
             if (lungeDist > 0.05) {
               steerEnemy(en, dx, dy, lungeDist, isSpecimenStepSafe, ai.strafeDir);
             }
-            const postDist = Math.hypot(cam.x - en.x, cam.y - en.y);
-            if (postDist <= 2.15 && hasLineOfSight(en.x, en.y, cam.x, cam.y, curGrid)) {
-              applyPlayerDamage(c, 20, en.x, en.y, cam.x, cam.y, 1.0, 0.72);
+            const postTgt = resolvePortalTarget(
+              en.x,
+              en.y,
+              cam.x,
+              cam.y,
+              curGrid,
+              sameLayerPortals,
+              params.wrapAround,
+              mw,
+              mh,
+              hasLineOfSight
+            );
+            if (postTgt.dist <= 2.15 && postTgt.los) {
+              applyPlayerDamage(c, 20, cam.x - postTgt.dx, cam.y - postTgt.dy, cam.x, cam.y, 1.0, 0.72);
             } else {
               try { ChiptuneAudio.playEnemyFire?.('SPECIMEN'); } catch {}
             }
@@ -737,13 +994,19 @@ export function stepMegaEnemiesAi(params: {
               const flightT = Math.max(0.12, dist / spdBile);
               const sz = enBaseZ + 0.58;
               const vz = (((cam.eyeZ ?? 0.5) - 0.05) - sz) / flightT;
+              const spXRaw = en.x + (dx / dist) * 0.42;
+              const spYRaw = en.y + (dy / dist) * 0.42;
+              const spCross =
+                sameLayerPortals.length > 0
+                  ? tryCrossSameLayerPortal(en.x, en.y, spXRaw, spYRaw, sameLayerPortals, 0.015)
+                  : { x: spXRaw, y: spYRaw, crossed: false, offsetX: 0, offsetY: 0, offsetZ: 0 };
               projectiles.push({
                 id: `eb-${performance.now()}-${Math.random()}`,
                 owner: 'ENEMY',
                 kind: 'SPECIMEN_BILE',
                 damage: 12,
-                x: en.x + (dx / dist) * 0.42,
-                y: en.y + (dy / dist) * 0.42,
+                x: spCross.x,
+                y: spCross.y,
                 z: sz,
                 vx: (dx / dist) * spdBile,
                 vy: (dy / dist) * spdBile,
@@ -759,25 +1022,39 @@ export function stepMegaEnemiesAi(params: {
           en.attackMode = undefined;
         }
       } else if (ai.aggroed && (canSee || ai.memoryTimer > 0)) {
-        const tx = canSee ? cam.x : ai.lastSeenX;
-        const ty = canSee ? cam.y : ai.lastSeenY;
-        const tdx = tx - en.x;
-        const tdy = ty - en.y;
-        const tDist = Math.hypot(tdx, tdy);
+        const moveTgt = canSee
+          ? camTgt
+          : resolvePortalTarget(
+              en.x,
+              en.y,
+              ai.lastSeenX,
+              ai.lastSeenY,
+              curGrid,
+              sameLayerPortals,
+              params.wrapAround,
+              mw,
+              mh,
+              hasLineOfSight
+            );
+        const tx = moveTgt.tx;
+        const ty = moveTgt.ty;
+        const tdx = moveTgt.dx;
+        const tdy = moveTgt.dy;
+        const tDist = moveTgt.dist;
 
         if (!canSee || dist > 1.35) {
           let moveDx = tdx;
           let moveDy = tdy;
           if (tDist > 0.4) {
-            const directClear = isDirectSegmentClearForSpecimen(en.x, en.y, tx, ty);
+            const directClear = moveTgt.viaPortal || isDirectSegmentClearForSpecimen(en.x, en.y, tx, ty);
             if (directClear) {
-              if (canSee && dist > 4.2) {
+              if (canSee && dist > 4.2 && !moveTgt.viaPortal) {
                 const baseAng = Math.atan2(tdy, tdx) + ai.strafeDir * 0.22;
                 moveDx = Math.cos(baseAng);
                 moveDy = Math.sin(baseAng);
               }
             } else {
-              const wp = findSpecimenNextWaypoint(en.x, en.y, tx, ty);
+              const wp = findSpecimenNextWaypoint(en.x, en.y, ai.lastSeenX, ai.lastSeenY);
               moveDx = wp.x - en.x;
               moveDy = wp.y - en.y;
             }
@@ -840,10 +1117,27 @@ export function stepMegaEnemiesAi(params: {
         );
         if (!moved) ai.strafeDir *= -1;
       } else if (ai.aggroed && ai.memoryTimer > 0) {
-        const ldx = ai.lastSeenX - en.x;
-        const ldy = ai.lastSeenY - en.y;
-        if (Math.hypot(ldx, ldy) > 0.6) {
-          steerEnemy(en, ldx, ldy, 1.65 * dt, isConstructStepSafe, ai.strafeDir);
+        const memTgt = resolvePortalTarget(
+          en.x,
+          en.y,
+          ai.lastSeenX,
+          ai.lastSeenY,
+          curGrid,
+          sameLayerPortals,
+          params.wrapAround,
+          mw,
+          mh,
+          hasLineOfSight
+        );
+        if (memTgt.dist > 0.6) {
+          let moveDx = memTgt.dx;
+          let moveDy = memTgt.dy;
+          if (!memTgt.viaPortal && !memTgt.los) {
+            const wp = findSpecimenNextWaypoint(en.x, en.y, ai.lastSeenX, ai.lastSeenY);
+            moveDx = wp.x - en.x;
+            moveDy = wp.y - en.y;
+          }
+          steerEnemy(en, moveDx, moveDy, 1.65 * dt, isConstructStepSafe, ai.strafeDir);
         }
       }
 
@@ -867,13 +1161,19 @@ export function stepMegaEnemiesAi(params: {
             for (const fireAng of angles) {
               const fx = Math.cos(fireAng);
               const fy = Math.sin(fireAng);
+              const obXRaw = en.x + fx * 0.45;
+              const obYRaw = en.y + fy * 0.45;
+              const obCross =
+                sameLayerPortals.length > 0
+                  ? tryCrossSameLayerPortal(en.x, en.y, obXRaw, obYRaw, sameLayerPortals, 0.015)
+                  : { x: obXRaw, y: obYRaw, crossed: false, offsetX: 0, offsetY: 0, offsetZ: 0 };
               projectiles.push({
                 id: `eo-${performance.now()}-${Math.random()}`,
                 owner: 'ENEMY',
                 kind: 'CONSTRUCT_ORB',
                 damage: 14,
-                x: en.x + fx * 0.45,
-                y: en.y + fy * 0.45,
+                x: obCross.x,
+                y: obCross.y,
                 z: sz,
                 vx: fx * orbSpd,
                 vy: fy * orbSpd,

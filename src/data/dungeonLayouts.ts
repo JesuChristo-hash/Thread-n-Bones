@@ -132,7 +132,7 @@ export interface MegaBulkhead {
   isCoreEnd?: boolean;
 }
 
-export type MegaStyle = 'SUMP' | 'TRENCH' | 'GALLERY' | 'LABYRINTH' | 'HELIX' | 'ABYSS';
+export type MegaStyle = 'SUMP' | 'TRENCH' | 'GALLERY' | 'LABYRINTH' | 'HELIX' | 'ABYSS' | 'FIREWALL';
 
 export interface MegaLayerVariant {
   id: string;
@@ -1135,7 +1135,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       role: 'DESCENT_B',
       targetDepth: 3,
       requiresGvUpload: true,
-      targetSpawn: { x: 16, y: 25, dir: 0 },
+      targetSpawn: { x: 16, y: 18, dir: 0 },
     };
 
     const term02Uplink: MegaTerminal = {
@@ -1493,19 +1493,40 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
 
   if (clamped === 3) {
     // ========================================================================
-    // SECTOR 03 // RECURSION CONDUIT (CIRCULAR INFINITE SPIRAL, NO ENEMIES)
-    // Open circular shaft around a central -14.0m void. Spawn on South rim
-    // facing the empty void: right (East/CCW) climbs UP, left (West/CW) goes DOWN.
-    // 03-LIVE:   Dying facility terminal at West wall (4,16) flashes warning.
+    // SECTOR 03 // RECURSION CONDUIT (COMPACT SQUARE STAIRWELL, 2x2 LIGHTWELL)
+    // 8x8 square stairwell (x=12..19, y=12..19) wrapping a 2x2 central void
+    // (x=15..16, y=15..16) framed by 4 solid corner piers at (14/17, 14/17).
+    // Spawn on South center landing (16,18) facing North across the lightwell:
+    // right (East/CCW) climbs UP, left (West/CW) goes DOWN (4.0m / revolution).
+    // 03-LIVE:   Dying facility terminal at West wall (11,16) flashes warning.
     // 03-DEAD:   GV kills monitor power; descending loops past same dead panel.
-    // 03-BRIDGE: Climbing UP 1.25+ revolutions breaks lock, extending South
-    //            bridge into the center void to Bulkhead 03-B.
+    // 03-BRIDGE: Climbing UP 1.25+ revolutions extends South bridge across the
+    //            lightwell to Bulkhead 03-B at (15,15).
     // ========================================================================
-    const CX = 16.0;
-    const CY = 16.0;
-    const VOID_R = 6.3;
-    const OUTER_R = 10.7;
-    const RISE_PER_REV = 4.0;
+    const getSquareRingH0 = (x: number, y: number): number => {
+      if (y >= 18) {
+        if (x <= 13) return 3.5;
+        if (x === 14) return 3.75;
+        if (x <= 16) return 0.0;
+        if (x === 17) return 0.25;
+        return 0.5;
+      }
+      if (y <= 13) {
+        if (x >= 18) return 1.5;
+        if (x === 17) return 1.75;
+        if (x >= 15) return 2.0;
+        if (x === 14) return 2.25;
+        return 2.5;
+      }
+      if (x >= 18) {
+        if (y === 17) return 0.75;
+        if (y >= 15) return 1.0;
+        return 1.25;
+      }
+      if (y === 14) return 2.75;
+      if (y <= 16) return 3.0;
+      return 3.25;
+    };
 
     const buildSpiralShell = (opts: { termAlive: boolean; hasBridge: boolean }) => {
       const g = makeGrid(1);
@@ -1514,51 +1535,55 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       const cth = makeCeil(99);
       const wh = makeWallH(0);
 
-      for (let y = 1; y < 31; y++) {
-        for (let x = 1; x < 31; x++) {
-          const dx = x + 0.5 - CX;
-          const dy = y + 0.5 - CY;
-          const r = Math.hypot(dx, dy);
-          if (r < VOID_R) {
+      // Carve 8x8 square stairwell + central lightwell box (x=12..19, y=12..19)
+      for (let y = 12; y <= 19; y++) {
+        for (let x = 12; x <= 19; x++) {
+          const inCore = x >= 14 && x <= 17 && y >= 14 && y <= 17;
+          if (inCore) {
+            const isCornerPier = (x === 14 || x === 17) && (y === 14 || y === 17);
+            if (isCornerPier) {
+              g[y][x] = 5;
+            } else {
+              // 2x2 center void + 4 narrow 2-wide viewing openings
+              g[y][x] = 0;
+              fh[y][x] = -14.0;
+            }
+          } else {
             g[y][x] = 0;
-            fh[y][x] = -14.0;
-          } else if (r <= OUTER_R) {
-            g[y][x] = 0;
-            // Initial spiral height relative to South spawn (-PI/2): right (CCW) UP, left (CW) DOWN
-            const tileAng = Math.atan2(CY - (y + 0.5), x + 0.5 - CX);
-            let rel = tileAng - (-Math.PI / 2);
-            while (rel >= Math.PI) rel -= Math.PI * 2;
-            while (rel < -Math.PI) rel += Math.PI * 2;
-            fh[y][x] = Math.round(rel * (RISE_PER_REV / (Math.PI * 2)) * 8) / 8;
-          } else if (r <= OUTER_R + 1.35) {
-            // Cylindrical outer wall ribs & architectural landmarks every ~45 deg
-            const deg = ((Math.atan2(dy, dx) * 180) / Math.PI + 360) % 360;
-            const nearRib = Math.min(deg % 45, 45 - (deg % 45)) < 6.5;
-            g[y][x] = nearRib ? 5 : 1;
+            const h0 = getSquareRingH0(x, y);
+            fh[y][x] = h0 > 2.0 ? h0 - 4.0 : h0;
           }
         }
       }
 
-      // Outer West-side dying facility terminal alcove at (4,16) facing East into ring (5,16)
-      g[15][4] = 5;
-      g[17][4] = 5;
-      g[16][4] = opts.termAlive ? 6 : 12;
+      // Outer structural wall ribs on corners & midpoints
+      for (const c of [12, 19]) {
+        g[11][c] = 5;
+        g[20][c] = 5;
+        g[c][11] = 5;
+        g[c][20] = 5;
+      }
 
-      // Subtle architectural stencil markers on East/North/South rims so looping is unmistakable
-      g[16][27] = 8;
-      g[4][16] = 8;
-      g[27][16] = 8;
+      // West-side dying facility terminal at (11,16) facing East onto West landing (12..13, 15..16)
+      g[15][11] = 5;
+      g[17][11] = 5;
+      g[16][11] = opts.termAlive ? 6 : 12;
+
+      // Architectural stencil markers on East/North/South outer walls so looping is unmistakable
+      g[16][20] = 8;
+      g[11][16] = 8;
+      g[20][16] = 8;
 
       if (opts.hasBridge) {
-        // Suspended central descent island (x=14..16, y=16..17) + South span inside void (x=15..16, y=17..21)
-        stampRect(g, 14, 16, 3, 2, 0);
-        stampRect(fh, 14, 16, 3, 2, 0.0);
-        stampRect(g, 15, 17, 2, 5, 0);
-        stampRect(fh, 15, 17, 2, 5, 0.0);
+        // Extend South span straight into the lightwell (x=15..16, y=16..17) at 0.0m
+        stampRect(g, 15, 16, 2, 2, 0);
+        stampRect(fh, 15, 16, 2, 2, 0.0);
 
-        // Bulkhead 03-B monolith pod on North half of island facing South
-        g[14][14] = 1; g[14][15] = 1; g[14][16] = 1;
-        g[15][14] = 5; g[15][15] = 9; g[15][16] = 5;
+        // Bulkhead 03-B monolith pod sealing North half of the lightwell facing South
+        g[14][15] = 1;
+        g[14][16] = 1;
+        g[15][15] = 9; // BULKHEAD 03-B facing South onto (15,16)
+        g[15][16] = 8;
       }
 
       return { g, fh, ch, cth, wh };
@@ -1578,7 +1603,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
 
     const term03Dying: MegaTerminal = {
       id: 'term-03-dying',
-      x: 4,
+      x: 11,
       y: 16,
       label: 'TERMINAL 03-W // ALERT ACTIVE',
       header: 'FACILITY MONITOR 03-W // SECURITY CONTAINMENT',
@@ -1588,7 +1613,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
           stamp: 'ALERT // FOREIGN UPLINK DETECTED',
           lines: [
             'FOREIGN UPLINK DETECTED // DESCENT LOCKED.',
-            'RECURSION SPIRAL ENGAGED — VERTICAL DESCENT ROUTED TO CLOSED LOOP.',
+            'RECURSION SPIRAL ENGAGED ? VERTICAL DESCENT ROUTED TO CLOSED LOOP.',
           ],
         },
       ],
@@ -1596,7 +1621,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
 
     const term03Dead: MegaTerminal = {
       id: 'term-03-dead',
-      x: 4,
+      x: 11,
       y: 16,
       label: 'TERMINAL 03-W // DEAD DISPLAY',
       header: 'FACILITY MONITOR 03-W // NO SIGNAL',
@@ -1613,17 +1638,15 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     };
 
     const sceneryBase: DungeonSceneryProp[] = [
-      { x: 12, y: 12, kind: 'MEGA_CHAIN' },
-      { x: 19, y: 12, kind: 'MEGA_CHAIN' },
-      { x: 12, y: 19, kind: 'MEGA_CHAIN' },
-      { x: 19, y: 19, kind: 'MEGA_CHAIN' },
+      { x: 14, y: 15, kind: 'MEGA_CHAIN' },
+      { x: 17, y: 15, kind: 'MEGA_CHAIN' },
     ];
 
     const ringAmbientLights = [
-      { x: 16.5, y: 25.2, r: 0.62, g: 0.76, b: 0.92, radius: 7.5, intensity: 0.65 },
-      { x: 25.2, y: 16.5, r: 0.56, g: 0.70, b: 0.88, radius: 7.5, intensity: 0.55 },
-      { x: 16.5, y: 6.8,  r: 0.56, g: 0.70, b: 0.88, radius: 7.5, intensity: 0.55 },
-      { x: 6.8,  y: 16.5, r: 0.56, g: 0.70, b: 0.88, radius: 7.5, intensity: 0.52 },
+      { x: 16.0, y: 18.8, r: 0.62, g: 0.76, b: 0.92, radius: 6.5, intensity: 0.65 },
+      { x: 18.8, y: 16.0, r: 0.56, g: 0.70, b: 0.88, radius: 6.5, intensity: 0.55 },
+      { x: 16.0, y: 13.0, r: 0.56, g: 0.70, b: 0.88, radius: 6.5, intensity: 0.55 },
+      { x: 13.0, y: 16.0, r: 0.56, g: 0.70, b: 0.88, radius: 6.5, intensity: 0.52 },
     ];
 
     const sLive = buildSpiralShell({ termAlive: true, hasBridge: false });
@@ -1641,10 +1664,10 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       bulkheads: [],
       shiftZones: [],
       portalSwaps: [],
-      elevLabelOverride: 'ELEV -04.0 // SPIRAL SHAFT',
+      elevLabelOverride: 'ELEV -04.0 // STAIRWELL SHAFT',
       customLights: [
         ...ringAmbientLights,
-        { x: 5.4, y: 16.5, r: 0.98, g: 0.36, b: 0.14, radius: 5.5, intensity: 1.05 },
+        { x: 12.2, y: 16.5, r: 0.98, g: 0.36, b: 0.14, radius: 5.0, intensity: 1.05 },
       ],
     };
 
@@ -1685,16 +1708,15 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       elevLabelOverride: 'ELEV -04.0 // BRIDGE EXTENDED',
       customLights: [
         ...ringAmbientLights,
-        { x: 16.0, y: 22.0, r: 0.14, g: 0.98, b: 0.46, radius: 6.5, intensity: 1.15 },
-        { x: 16.0, y: 19.2, r: 0.14, g: 0.96, b: 0.48, radius: 6.0, intensity: 1.05 },
-        { x: 15.5, y: 16.5, r: 0.16, g: 0.98, b: 0.50, radius: 6.5, intensity: 1.15 },
+        { x: 16.0, y: 17.6, r: 0.14, g: 0.98, b: 0.46, radius: 5.5, intensity: 1.15 },
+        { x: 15.5, y: 16.4, r: 0.16, g: 0.98, b: 0.50, radius: 5.5, intensity: 1.15 },
       ],
     };
 
     return {
       id: 'megastructure-03',
       title: 'SECTOR 03 // RECURSION CONDUIT',
-      subtitle: 'ELEV -04 // INFINITE SPIRAL SHAFT',
+      subtitle: 'ELEV -04 // INFINITE STAIRWELL',
       mode: 'SANDBOX',
       biome: 'CRYPT',
       act: 1,
@@ -1706,7 +1728,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       wrapAround: false,
       megastructure: true,
       megaDepth: 3,
-      megaStyle: 'HELIX',
+      megaStyle: 'LABYRINTH',
       megaLayerId: '03-LIVE',
       megaLayers: {
         '03-LIVE': layer03Live,
@@ -1718,8 +1740,8 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       terminals: layer03Live.terminals,
       bulkheads: [],
       stalkerProfile: 'PASSIVE',
-      start: { x: 16, y: 25, dir: 0 },
-      ascentStart: { x: 16, y: 25, dir: 0 },
+      start: { x: 16, y: 18, dir: 0 },
+      ascentStart: { x: 16, y: 18, dir: 0 },
       exit: layer03Live.exit,
       inscriptions: [],
       entitySlots: [],
@@ -1730,99 +1752,148 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
 
   if (clamped === 4) {
     // ========================================================================
-    // SECTOR 04 // CORE ACCESS CONDUIT (SQUARE PERIMETER LOOP, 3 RELAY ALCOVES)
-    // Short South entry stub (x=15..16, y=26..29) opens into a 3-wide square
-    // industrial perimeter corridor (x=6..25, y=6..25) around a sealed central
-    // core (x=9..22, y=9..22). No straight infinite-hallway sightlines.
-    // 3 recessed outer alcoves (West, North, East) house Relays 04-1..04-3.
-    // 04-R0 -> 04-R1 -> 04-R2 degrade lighting; 04-OPEN drops to emergency red
-    // and opens the South-to-Center span (x=15..16, y=14..22) to Bulkhead 04-B.
+    // SECTOR 04 // CORE ACCESS CONDUIT (LONG PERIMETER + INFINITE NORTH LOOP)
+    // 22-tile 3-wide sealed perimeter ring (x=5..26, y=5..26) around an intact
+    // solid inner block. North back hallway (y=5..7) loops infinitely in both
+    // directions via portalSwaps (x=12 <-> x=22) until the player reverses
+    // direction 3 times. Disengaging all 3 Relays opens a South inner doorway
+    // that portal-swaps silently into 04-ABYSS (a massive 26x26 non-Euclidean
+    // cavern spanned by an 18m gantry to Bulkhead 04-B).
     // ========================================================================
-    const buildSquareShell = (openCenter: boolean) => {
+    const buildPerimeterShell = (openDoorway: boolean) => {
       const g = makeGrid(1);
       const fh = makeFloor(0);
       const ch = makeCeil(99);
       const cth = makeCeil(99);
       const wh = makeWallH(0);
 
-      // 3-wide square perimeter corridor: outer x=6..25, y=6..25; inner core x=9..22, y=9..22
-      stampRect(g, 6, 6, 20, 3, 0);   // North leg (y=6..8)
-      stampRect(g, 6, 23, 20, 3, 0);  // South leg (y=23..25)
-      stampRect(g, 6, 6, 3, 20, 0);   // West leg (x=6..8)
-      stampRect(g, 23, 6, 3, 20, 0);  // East leg (x=23..25)
+      // Long 3-wide perimeter corridors (x=5..26, y=5..26); solid inner core (x=8..23, y=8..23)
+      stampRect(g, 5, 5, 22, 3, 0);   // North back hallway (y=5..7)
+      stampRect(g, 5, 24, 22, 3, 0);  // South hallway (y=24..26)
+      stampRect(g, 5, 5, 3, 22, 0);   // West hallway (x=5..7)
+      stampRect(g, 24, 5, 3, 22, 0);  // East hallway (x=24..26)
 
-      stampRect(ch, 6, 6, 20, 3, 3.8);
-      stampRect(ch, 6, 23, 20, 3, 3.8);
-      stampRect(ch, 6, 6, 3, 20, 3.8);
-      stampRect(ch, 23, 6, 3, 20, 3.8);
-      stampRect(cth, 6, 6, 20, 3, 99);
-      stampRect(cth, 6, 23, 20, 3, 99);
-      stampRect(cth, 6, 6, 3, 20, 99);
-      stampRect(cth, 23, 6, 3, 20, 99);
+      stampRect(ch, 5, 5, 22, 3, 3.8);
+      stampRect(ch, 5, 24, 22, 3, 3.8);
+      stampRect(ch, 5, 5, 3, 22, 3.8);
+      stampRect(ch, 24, 5, 3, 22, 3.8);
+      stampRect(cth, 5, 5, 22, 3, 99);
+      stampRect(cth, 5, 24, 22, 3, 99);
+      stampRect(cth, 5, 5, 3, 22, 99);
+      stampRect(cth, 24, 5, 3, 22, 99);
 
-      // Overhead structural beams & cover wall-ribs along each leg
-      for (const bx of [11, 20]) {
-        stampRect(ch, bx, 6, 1, 3, 2.85);
-        stampRect(cth, bx, 6, 1, 3, 3.8);
-        stampRect(ch, bx, 23, 1, 3, 2.85);
-        stampRect(cth, bx, 23, 1, 3, 3.8);
-        g[9][bx] = 5;
-        g[22][bx] = 5;
+      // Exact 5-tile repeating beam & rib cadence along North back hallway (seamless x=12 <-> x=22)
+      for (const bx of [6, 11, 16, 21]) {
+        stampRect(ch, bx, 5, 2, 3, 2.95);
+        stampRect(cth, bx, 5, 2, 3, 3.8);
+        g[8][bx] = 5;
       }
-      for (const by of [11, 20]) {
-        stampRect(ch, 6, by, 3, 1, 2.85);
-        stampRect(cth, 6, by, 3, 1, 3.8);
-        stampRect(ch, 23, by, 3, 1, 2.85);
-        stampRect(cth, 23, by, 3, 1, 3.8);
-        g[by][9] = 5;
-        g[by][22] = 5;
+      g[4][11] = 8;
+      g[4][21] = 8;
+      g[4][16] = 6; // Relay 04-2 flush on North wall (repeats every 10m inside infinite loop)
+
+      // South, West, and East architectural beams & wall ribs
+      for (const bx of [10, 21]) {
+        stampRect(ch, bx, 24, 1, 3, 2.95);
+        stampRect(cth, bx, 24, 1, 3, 3.8);
+        g[23][bx] = 5;
+      }
+      for (const by of [10, 15, 21]) {
+        stampRect(ch, 5, by, 3, 1, 2.95);
+        stampRect(cth, 5, by, 3, 1, 3.8);
+        stampRect(ch, 24, by, 3, 1, 2.95);
+        stampRect(cth, 24, by, 3, 1, 3.8);
+        g[by][8] = 5;
+        g[by][23] = 5;
       }
 
-      // Short South entry hallway (x=15..16, y=26..29), sealed at y=30
-      stampRect(g, 15, 26, 2, 4, 0);
-      stampRect(ch, 15, 26, 2, 4, 3.0);
-      stampRect(cth, 15, 26, 2, 4, 99);
+      // South entry stub (x=15..16, y=27..29), sealed at y=30
+      stampRect(g, 15, 27, 2, 3, 0);
+      stampRect(ch, 15, 27, 2, 3, 3.0);
+      stampRect(cth, 15, 27, 2, 3, 99);
       g[30][15] = 8;
       g[30][16] = 8;
-      g[27][14] = 11; // Med-Station in entry stub
+      g[28][14] = 11; // Med-Station in entry stub
 
-      // Alcove 1 (West outer wall): Relay 04-1 at (4, 15) facing East into (5, 15..16)
-      stampRect(g, 5, 15, 1, 2, 0);
-      stampRect(ch, 5, 15, 1, 2, 3.0);
-      stampRect(cth, 5, 15, 1, 2, 99);
-      g[15][4] = 6;
-      g[16][4] = 8;
+      // Alcove 1 (West outer wall): Relay 04-1 at (3, 15) facing East into (4, 15..16)
+      stampRect(g, 4, 15, 1, 2, 0);
+      stampRect(ch, 4, 15, 1, 2, 3.0);
+      stampRect(cth, 4, 15, 1, 2, 99);
+      g[15][3] = 6;
+      g[16][3] = 8;
 
-      // Alcove 2 (North outer wall): Relay 04-2 at (15, 4) facing South into (15..16, 5)
-      stampRect(g, 15, 5, 2, 1, 0);
-      stampRect(ch, 15, 5, 2, 1, 3.0);
-      stampRect(cth, 15, 5, 2, 1, 99);
-      g[4][15] = 6;
-      g[4][16] = 8;
+      // Alcove 3 (East outer wall): Relay 04-3 at (28, 15) facing West into (27, 15..16)
+      stampRect(g, 27, 15, 1, 2, 0);
+      stampRect(ch, 27, 15, 1, 2, 3.0);
+      stampRect(cth, 27, 15, 1, 2, 99);
+      g[15][28] = 6;
+      g[16][28] = 8;
 
-      // Alcove 3 (East outer wall): Relay 04-3 at (27, 15) facing West into (26, 15..16)
-      stampRect(g, 26, 15, 1, 2, 0);
-      stampRect(ch, 26, 15, 1, 2, 3.0);
-      stampRect(cth, 26, 15, 1, 2, 99);
-      g[15][27] = 6;
-      g[16][27] = 8;
-
-      // Center span (x=15..16, y=15..22) + core chamber (x=14..17, y=12..14)
-      if (openCenter) {
-        stampRect(g, 15, 15, 2, 8, 0);
-        stampRect(ch, 15, 15, 2, 8, 3.4);
-        stampRect(cth, 15, 15, 2, 8, 99);
-        stampRect(g, 14, 12, 4, 3, 0);
-        stampRect(ch, 14, 12, 4, 3, 3.8);
-        stampRect(cth, 14, 12, 4, 3, 99);
-        g[11][15] = 9; // BULKHEAD 04-B facing South onto (15, 12)
-        g[11][16] = 8;
-        g[13][13] = 5;
-        g[13][18] = 5;
+      // South inner doorway (x=15..16, y=22..23) ? opens ONLY on 04-OPEN to portal-swap into 04-ABYSS
+      if (openDoorway) {
+        stampRect(g, 15, 22, 2, 2, 0);
+        stampRect(fh, 15, 22, 2, 2, 0);
+        stampRect(ch, 15, 22, 2, 2, 3.4);
+        stampRect(cth, 15, 22, 2, 2, 99);
+        g[23][14] = 5;
+        g[23][17] = 5;
+        g[22][14] = 5;
+        g[22][17] = 5;
       } else {
-        g[22][15] = 8;
-        g[22][16] = 8;
+        g[23][15] = 8;
+        g[23][16] = 8;
       }
+
+      return { g, fh, ch, cth, wh };
+    };
+
+    const buildAbyssChamber = () => {
+      const g = makeGrid(1);
+      const fh = makeFloor(0);
+      const ch = makeCeil(99);
+      const cth = makeCeil(99);
+      const wh = makeWallH(0);
+
+      // Massive 26x26 non-Euclidean cavern (x=3..28, y=3..28) over -14.0m abyss
+      stampRect(g, 3, 3, 26, 26, 0);
+      stampRect(fh, 3, 3, 26, 26, -14.0);
+      stampRect(ch, 3, 3, 26, 26, 99);
+      stampRect(cth, 3, 3, 26, 26, 99);
+
+      // Towering ribbed cavern walls around perimeter
+      for (const rib of [6, 11, 16, 21, 26]) {
+        g[2][rib] = 5;
+        g[29][rib] = 5;
+        g[rib][2] = 5;
+        g[rib][29] = 5;
+      }
+
+      // South return portal vestibule (x=15..16, y=28..29) matching 04-OPEN doorway (3.4m ceiling)
+      stampRect(g, 15, 28, 2, 2, 0);
+      stampRect(fh, 15, 28, 2, 2, 0);
+      stampRect(ch, 15, 28, 2, 2, 3.4);
+      stampRect(cth, 15, 28, 2, 2, 99);
+      g[28][14] = 5; g[28][17] = 5;
+      g[29][14] = 1; g[29][17] = 1;
+      g[30][15] = 1; g[30][16] = 1;
+
+      // Suspended 18m gantry spanning across the void (x=15..16, y=10..27)
+      stampRect(g, 15, 10, 2, 18, 0);
+      stampRect(fh, 15, 10, 2, 18, 0);
+
+      // Far North monolith island (x=13..18, y=6..9) holding Bulkhead 04-B
+      stampRect(g, 13, 6, 6, 4, 0);
+      stampRect(fh, 13, 6, 6, 4, 0);
+      stampRect(ch, 13, 6, 6, 4, 4.2);
+      stampRect(cth, 13, 6, 6, 4, 99);
+      g[5][13] = 1;
+      g[5][14] = 8;
+      g[5][15] = 9; // BULKHEAD 04-B facing South onto (15, 6)
+      g[5][16] = 8;
+      g[5][17] = 8;
+      g[5][18] = 1;
+      g[7][12] = 5;
+      g[7][19] = 5;
 
       return { g, fh, ch, cth, wh };
     };
@@ -1830,9 +1901,9 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     const bh04B: MegaBulkhead = {
       id: 'bh-04b',
       x: 15,
-      y: 12,
+      y: 6,
       wallX: 15,
-      wallY: 11,
+      wallY: 5,
       label: 'BULKHEAD 04-B // SECTOR 05 DESCENT',
       role: 'DESCENT_B',
       targetDepth: 5,
@@ -1842,7 +1913,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
 
     const relay04_1: MegaTerminal = {
       id: 'term-relay-04-1',
-      x: 4,
+      x: 3,
       y: 15,
       label: 'RELAY 04-1 // WEST ALCOVE',
       header: 'CORE ACCESS INTERLOCK // RELAY 04-1',
@@ -1861,9 +1932,9 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
 
     const relay04_2: MegaTerminal = {
       id: 'term-relay-04-2',
-      x: 15,
+      x: 16,
       y: 4,
-      label: 'RELAY 04-2 // NORTH ALCOVE',
+      label: 'RELAY 04-2 // NORTH CONDUIT',
       header: 'CORE ACCESS INTERLOCK // RELAY 04-2',
       kind: 'RELAY_LOCK',
       relayId: 'relay-04-2',
@@ -1880,7 +1951,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
 
     const relay04_3: MegaTerminal = {
       id: 'term-relay-04-3',
-      x: 27,
+      x: 28,
       y: 15,
       label: 'RELAY 04-3 // EAST ALCOVE',
       header: 'CORE ACCESS INTERLOCK // RELAY 04-3',
@@ -1891,7 +1962,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
           stamp: 'RELAY // 04-3 DISENGAGED',
           lines: [
             'ALL CORE ACCESS RELAYS OVERLOADED.',
-            'EMERGENCY LIGHTING ACTIVE — CENTER SPAN OPEN TO BULKHEAD 04-B.',
+            'EMERGENCY LIGHTING ACTIVE ? SOUTH CORE BREACH OPEN TO ABYSS GANTRY.',
           ],
         },
       ],
@@ -1900,7 +1971,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     const term04Med: MegaTerminal = {
       id: 'term-04-med',
       x: 14,
-      y: 27,
+      y: 28,
       label: 'MED-STATION // ENTRY 04-S',
       header: 'MED-STATION 04-S // BIO-GEL DISPENSER',
       kind: 'MED_STATION',
@@ -1909,51 +1980,141 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     };
 
     const scenery4: DungeonSceneryProp[] = [
-      { x: 6, y: 6, kind: 'CONDUIT_STACK' },
-      { x: 25, y: 6, kind: 'CONDUIT_STACK' },
-      { x: 6, y: 25, kind: 'CONDUIT_STACK' },
-      { x: 25, y: 25, kind: 'CONDUIT_STACK' },
-      { x: 7, y: 15, kind: 'SIGNAL_PYLON' },
-      { x: 16, y: 7, kind: 'SIGNAL_PYLON' },
-      { x: 24, y: 15, kind: 'SIGNAL_PYLON' },
+      { x: 5, y: 5, kind: 'CONDUIT_STACK' },
+      { x: 26, y: 5, kind: 'CONDUIT_STACK' },
+      { x: 5, y: 26, kind: 'CONDUIT_STACK' },
+      { x: 26, y: 26, kind: 'CONDUIT_STACK' },
+      { x: 6, y: 15, kind: 'SIGNAL_PYLON' },
+      { x: 25, y: 15, kind: 'SIGNAL_PYLON' },
+    ];
+
+    const sceneryAbyss: DungeonSceneryProp[] = [
+      { x: 9, y: 9, kind: 'MEGA_CHAIN' },
+      { x: 22, y: 9, kind: 'MEGA_CHAIN' },
+      { x: 9, y: 18, kind: 'MEGA_CHAIN' },
+      { x: 22, y: 18, kind: 'MEGA_CHAIN' },
+      { x: 11, y: 24, kind: 'MEGA_CHAIN' },
+      { x: 20, y: 24, kind: 'MEGA_CHAIN' },
     ];
 
     const lightsR0 = [
-      { x: 15.8, y: 27.5, r: 0.62, g: 0.74, b: 0.86, radius: 5.5, intensity: 0.68 },
-      { x: 15.8, y: 24.5, r: 0.72, g: 0.76, b: 0.82, radius: 7.5, intensity: 0.64 },
-      { x: 7.5,  y: 15.5, r: 0.72, g: 0.76, b: 0.82, radius: 7.5, intensity: 0.64 },
-      { x: 15.8, y: 7.5,  r: 0.72, g: 0.76, b: 0.82, radius: 7.5, intensity: 0.64 },
-      { x: 24.5, y: 15.5, r: 0.72, g: 0.76, b: 0.82, radius: 7.5, intensity: 0.64 },
-      { x: 5.5,  y: 15.5, r: 0.96, g: 0.68, b: 0.22, radius: 4.5, intensity: 0.85 },
-      { x: 15.5, y: 5.5,  r: 0.96, g: 0.68, b: 0.22, radius: 4.5, intensity: 0.85 },
-      { x: 26.5, y: 15.5, r: 0.96, g: 0.68, b: 0.22, radius: 4.5, intensity: 0.85 },
+      { x: 15.8, y: 28.0, r: 0.62, g: 0.74, b: 0.86, radius: 5.5, intensity: 0.68 },
+      { x: 15.8, y: 25.5, r: 0.72, g: 0.76, b: 0.82, radius: 8.0, intensity: 0.64 },
+      { x: 6.5,  y: 15.5, r: 0.72, g: 0.76, b: 0.82, radius: 8.0, intensity: 0.64 },
+      { x: 16.5, y: 6.5,  r: 0.72, g: 0.76, b: 0.82, radius: 8.0, intensity: 0.64 },
+      { x: 25.5, y: 15.5, r: 0.72, g: 0.76, b: 0.82, radius: 8.0, intensity: 0.64 },
+      { x: 4.5,  y: 15.5, r: 0.96, g: 0.68, b: 0.22, radius: 4.5, intensity: 0.85 },
+      { x: 16.5, y: 5.2,  r: 0.96, g: 0.68, b: 0.22, radius: 4.5, intensity: 0.85 },
+      { x: 27.5, y: 15.5, r: 0.96, g: 0.68, b: 0.22, radius: 4.5, intensity: 0.85 },
     ];
     const lightsR1 = [
-      { x: 15.8, y: 24.5, r: 0.56, g: 0.54, b: 0.58, radius: 6.2, intensity: 0.44 },
-      { x: 7.5,  y: 15.5, r: 0.52, g: 0.50, b: 0.54, radius: 6.0, intensity: 0.40 },
-      { x: 15.8, y: 7.5,  r: 0.56, g: 0.54, b: 0.58, radius: 6.2, intensity: 0.44 },
-      { x: 24.5, y: 15.5, r: 0.56, g: 0.54, b: 0.58, radius: 6.2, intensity: 0.44 },
-      { x: 15.5, y: 5.5,  r: 0.96, g: 0.52, b: 0.16, radius: 4.5, intensity: 0.80 },
-      { x: 26.5, y: 15.5, r: 0.96, g: 0.52, b: 0.16, radius: 4.5, intensity: 0.80 },
+      { x: 15.8, y: 25.5, r: 0.56, g: 0.54, b: 0.58, radius: 6.8, intensity: 0.44 },
+      { x: 6.5,  y: 15.5, r: 0.52, g: 0.50, b: 0.54, radius: 6.5, intensity: 0.40 },
+      { x: 16.5, y: 6.5,  r: 0.56, g: 0.54, b: 0.58, radius: 6.8, intensity: 0.44 },
+      { x: 25.5, y: 15.5, r: 0.56, g: 0.54, b: 0.58, radius: 6.8, intensity: 0.44 },
+      { x: 16.5, y: 5.2,  r: 0.96, g: 0.52, b: 0.16, radius: 4.5, intensity: 0.80 },
+      { x: 27.5, y: 15.5, r: 0.96, g: 0.52, b: 0.16, radius: 4.5, intensity: 0.80 },
     ];
     const lightsR2 = [
-      { x: 15.8, y: 24.5, r: 0.52, g: 0.28, b: 0.24, radius: 5.5, intensity: 0.34 },
-      { x: 7.5,  y: 15.5, r: 0.52, g: 0.28, b: 0.24, radius: 5.5, intensity: 0.34 },
-      { x: 15.8, y: 7.5,  r: 0.52, g: 0.28, b: 0.24, radius: 5.5, intensity: 0.34 },
-      { x: 24.5, y: 15.5, r: 0.52, g: 0.28, b: 0.24, radius: 5.5, intensity: 0.34 },
-      { x: 26.5, y: 15.5, r: 0.98, g: 0.34, b: 0.14, radius: 4.8, intensity: 0.85 },
+      { x: 15.8, y: 25.5, r: 0.52, g: 0.28, b: 0.24, radius: 6.0, intensity: 0.34 },
+      { x: 6.5,  y: 15.5, r: 0.52, g: 0.28, b: 0.24, radius: 6.0, intensity: 0.34 },
+      { x: 16.5, y: 6.5,  r: 0.52, g: 0.28, b: 0.24, radius: 6.0, intensity: 0.34 },
+      { x: 25.5, y: 15.5, r: 0.52, g: 0.28, b: 0.24, radius: 6.0, intensity: 0.34 },
+      { x: 27.5, y: 15.5, r: 0.98, g: 0.34, b: 0.14, radius: 4.8, intensity: 0.85 },
     ];
     const lightsOpen = [
-      { x: 15.8, y: 24.5, r: 0.98, g: 0.14, b: 0.14, radius: 7.8, intensity: 0.90 },
-      { x: 7.5,  y: 15.5, r: 0.98, g: 0.14, b: 0.14, radius: 7.5, intensity: 0.82 },
-      { x: 15.8, y: 7.5,  r: 0.98, g: 0.14, b: 0.14, radius: 7.5, intensity: 0.82 },
-      { x: 24.5, y: 15.5, r: 0.98, g: 0.14, b: 0.14, radius: 7.5, intensity: 0.82 },
-      { x: 15.8, y: 18.5, r: 0.98, g: 0.18, b: 0.16, radius: 6.8, intensity: 1.05 },
-      { x: 15.5, y: 13.0, r: 0.98, g: 0.22, b: 0.18, radius: 6.5, intensity: 1.15 },
+      { x: 15.8, y: 25.5, r: 0.98, g: 0.14, b: 0.14, radius: 8.2, intensity: 0.90 },
+      { x: 6.5,  y: 15.5, r: 0.98, g: 0.14, b: 0.14, radius: 8.0, intensity: 0.82 },
+      { x: 16.5, y: 6.5,  r: 0.98, g: 0.14, b: 0.14, radius: 8.0, intensity: 0.82 },
+      { x: 25.5, y: 15.5, r: 0.98, g: 0.14, b: 0.14, radius: 8.0, intensity: 0.82 },
+      { x: 16.0, y: 23.2, r: 0.98, g: 0.20, b: 0.16, radius: 5.5, intensity: 1.05 },
+    ];
+    const lightsAbyss = [
+      { x: 16.0, y: 27.5, r: 0.98, g: 0.16, b: 0.14, radius: 7.5, intensity: 0.95 },
+      { x: 16.0, y: 20.0, r: 0.98, g: 0.14, b: 0.14, radius: 9.0, intensity: 0.92 },
+      { x: 16.0, y: 13.0, r: 0.98, g: 0.16, b: 0.16, radius: 9.0, intensity: 0.96 },
+      { x: 15.5, y: 7.5,  r: 0.98, g: 0.24, b: 0.18, radius: 8.5, intensity: 1.18 },
     ];
 
-    const cClosed = buildSquareShell(false);
-    const cOpen = buildSquareShell(true);
+    const buildNorthLoopPortals = (layerId: string): MegaPortalSwap[] => [
+      {
+        id: 'loop-04-north-west',
+        x0: 11.8,
+        y0: 5.0,
+        x1: 12.2,
+        y1: 8.0,
+        targetLayerId: layerId,
+        offsetX: 10.0,
+        offsetY: 0,
+        silent: true,
+        visualPlane: { axis: 'X', coord: 12, minSpan: 5, maxSpan: 8, dir: -1 },
+        exitPlane: { axis: 'X', coord: 22, minSpan: 5, maxSpan: 8, dir: -1 },
+      },
+      {
+        id: 'loop-04-north-east',
+        x0: 21.8,
+        y0: 5.0,
+        x1: 22.2,
+        y1: 8.0,
+        targetLayerId: layerId,
+        offsetX: -10.0,
+        offsetY: 0,
+        silent: true,
+        visualPlane: { axis: 'X', coord: 22, minSpan: 5, maxSpan: 8, dir: 1 },
+        exitPlane: { axis: 'X', coord: 12, minSpan: 5, maxSpan: 8, dir: 1 },
+      },
+    ];
+
+    const buildNorthTurnBack = (targetLayerId: string): MegaTurnBackZone[] => [
+      {
+        id: 'turnback-04-north',
+        centerX: 17.0,
+        centerY: 6.5,
+        minRadius: 0.0,
+        maxRadius: 12.0,
+        x0: 11.5,
+        y0: 4.5,
+        x1: 22.5,
+        y1: 8.5,
+        requiredReversals: 3,
+        targetLayerId,
+        hintText: 'RECURSION BROKEN // NORTH CONDUIT RELEASED',
+      },
+    ];
+
+    const gantryEnterPortal: MegaPortalSwap = {
+      id: 's04-gantry-enter',
+      x0: 15.0,
+      y0: 22.8,
+      x1: 17.0,
+      y1: 23.2,
+      targetLayerId: '04-ABYSS',
+      offsetX: 0,
+      offsetY: 5.0,
+      offsetZ: 0,
+      silent: true,
+      visualPlane: { axis: 'Y', coord: 23, minSpan: 15, maxSpan: 17, dir: -1, apertureMinZ: 0, apertureMaxZ: 3.4 },
+      exitPlane: { axis: 'Y', coord: 28, minSpan: 15, maxSpan: 17, dir: -1 },
+    };
+
+    const gantryExitPortal: MegaPortalSwap = {
+      id: 's04-gantry-exit',
+      x0: 15.0,
+      y0: 27.8,
+      x1: 17.0,
+      y1: 28.2,
+      targetLayerId: '04-OPEN',
+      offsetX: 0,
+      offsetY: -5.0,
+      offsetZ: 0,
+      silent: true,
+      visualPlane: { axis: 'Y', coord: 28, minSpan: 15, maxSpan: 17, dir: 1, apertureMinZ: 0, apertureMaxZ: 3.4 },
+      exitPlane: { axis: 'Y', coord: 23, minSpan: 15, maxSpan: 17, dir: 1 },
+    };
+
+    const cClosed = buildPerimeterShell(false);
+    const cOpen = buildPerimeterShell(true);
+    const cAbyss = buildAbyssChamber();
     const terms4 = [relay04_1, relay04_2, relay04_3, term04Med];
 
     const layer04R0: MegaLayerVariant = {
@@ -1968,23 +2129,49 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       inscriptions: [],
       exit: { x: -1, y: -1, label: '' },
       bulkheads: [],
-      portalSwaps: [],
+      turnBackZones: buildNorthTurnBack('04-R0-FREE'),
+      portalSwaps: buildNorthLoopPortals('04-R0'),
       elevLabelOverride: 'ELEV -05 // CORE ACCESS LOCKED (0/3)',
       customLights: lightsR0,
+    };
+
+    const layer04R0Free: MegaLayerVariant = {
+      ...layer04R0,
+      id: '04-R0-FREE',
+      turnBackZones: [],
+      portalSwaps: [],
     };
 
     const layer04R1: MegaLayerVariant = {
       ...layer04R0,
       id: '04-R1',
+      turnBackZones: buildNorthTurnBack('04-R1-FREE'),
+      portalSwaps: buildNorthLoopPortals('04-R1'),
       elevLabelOverride: 'ELEV -05 // POWER DEGRADED (1/3)',
       customLights: lightsR1,
+    };
+
+    const layer04R1Free: MegaLayerVariant = {
+      ...layer04R1,
+      id: '04-R1-FREE',
+      turnBackZones: [],
+      portalSwaps: [],
     };
 
     const layer04R2: MegaLayerVariant = {
       ...layer04R0,
       id: '04-R2',
+      turnBackZones: buildNorthTurnBack('04-R2-FREE'),
+      portalSwaps: buildNorthLoopPortals('04-R2'),
       elevLabelOverride: 'ELEV -05 // BROWNOUT (2/3)',
       customLights: lightsR2,
+    };
+
+    const layer04R2Free: MegaLayerVariant = {
+      ...layer04R2,
+      id: '04-R2-FREE',
+      turnBackZones: [],
+      portalSwaps: [],
     };
 
     const layer04Open: MegaLayerVariant = {
@@ -1997,17 +2184,37 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       scenery: scenery4,
       terminals: terms4,
       inscriptions: [],
+      exit: { x: 15, y: 23, label: 'ABYSS GANTRY // ENTER' },
+      bulkheads: [],
+      turnBackZones: [],
+      portalSwaps: [gantryEnterPortal],
+      elevLabelOverride: 'ELEV -05 // EMERGENCY RED ? CORE BREACH OPEN',
+      customLights: lightsOpen,
+    };
+
+    const layer04Abyss: MegaLayerVariant = {
+      id: '04-ABYSS',
+      grid: cAbyss.g,
+      floorH: cAbyss.fh,
+      ceilH: cAbyss.ch,
+      ceilTopH: cAbyss.cth,
+      wallH: cAbyss.wh,
+      wallHeightScaleOverride: 11.5,
+      scenery: sceneryAbyss,
+      terminals: [],
+      inscriptions: [],
       exit: { x: bh04B.x, y: bh04B.y, label: bh04B.label },
       bulkheads: [bh04B],
-      portalSwaps: [],
-      elevLabelOverride: 'ELEV -05 // EMERGENCY RED — SPAN OPEN',
-      customLights: lightsOpen,
+      turnBackZones: [],
+      portalSwaps: [gantryExitPortal],
+      elevLabelOverride: 'ELEV -05 // ABYSSAL GANTRY CHAMBER',
+      customLights: lightsAbyss,
     };
 
     return {
       id: 'megastructure-04',
       title: 'SECTOR 04 // CORE ACCESS CONDUIT',
-      subtitle: 'ELEV -05 // LOCKED PERIMETER LOOP',
+      subtitle: 'ELEV -05 // RECURSION PERIMETER',
       mode: 'SANDBOX',
       biome: 'CRYPT',
       act: 1,
@@ -2019,15 +2226,20 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       wrapAround: false,
       megastructure: true,
       megaDepth: 4,
-      megaStyle: 'LABYRINTH',
+      megaStyle: 'HELIX',
       megaLayerId: '04-R0',
       megaLayers: {
         '04-R0': layer04R0,
+        '04-R0-FREE': layer04R0Free,
         '04-R1': layer04R1,
+        '04-R1-FREE': layer04R1Free,
         '04-R2': layer04R2,
+        '04-R2-FREE': layer04R2Free,
         '04-OPEN': layer04Open,
+        '04-ABYSS': layer04Abyss,
       },
-      portalSwaps: [],
+      turnBackZones: layer04R0.turnBackZones,
+      portalSwaps: layer04R0.portalSwaps,
       terminals: layer04R0.terminals,
       bulkheads: [],
       stalkerProfile: 'PASSIVE',
@@ -2864,155 +3076,90 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
   }
 
   // ==========================================================================
-  // SECTOR 05 // COUNTERWEIGHT ABYSS (ABYSS, CAT_AND_MOUSE)
-  // Deepest chasm (-12.0m) crossed by 1-tile unrailed catwalks, central dais
-  // housing final well-lit CONTAINMENT BULKHEAD 05-A (advances Act), plus
-  // West-to-North Elevation Fold (+1.40m Gantry) hiding BULKHEAD 05-B.
-  // ========================================================================
+  // SECTOR 05 // QUARANTINE WARD (FIREWALL, 3-STAGE PORT 443 SIEGE)
+  // Clinical airlock ward with blast bulkheads, East/West antibody containment
+  // bays, cover baffles, central Supra Firewall Core, and central drop hatch.
+  // ==========================================================================
   const grid = makeGrid(0);
   const floorH = makeFloor(0);
-  const ceilH = makeCeil(99);
+  const ceilH = makeCeil(4.6);
   const ceilTopH = makeCeil(99);
   const wallH = makeWallH(0);
 
-  stampRect(floorH, 4, 4, 24, 24, -12.0);
-
-  // Suspended concrete catwalks (0.0m)
-  stampRect(floorH, 15, 22, 3, 6, 0.0);
-  stampRect(floorH, 16, 17, 1, 5, 0.0);
-  stampRect(floorH, 4, 15, 9, 2, 0.0);
-  stampRect(floorH, 20, 15, 8, 2, 0.0);
-  stampRect(floorH, 15, 4, 3, 7, 0.0);
-  stampRect(floorH, 10, 10, 13, 1, 0.0);
-  stampRect(floorH, 10, 21, 13, 1, 0.0);
-  stampRect(floorH, 10, 10, 1, 12, 0.0);
-  stampRect(floorH, 22, 10, 1, 12, 0.0);
-
-  // Overhead brutalist viaduct beams
-  stampRect(ceilH, 4, 18, 24, 2, 3.0);
-  stampRect(ceilTopH, 4, 18, 24, 2, 4.0);
-  stampRect(ceilH, 4, 12, 9, 2, 3.0);
-  stampRect(ceilTopH, 4, 12, 9, 2, 4.0);
-  stampRect(ceilH, 20, 12, 8, 2, 3.0);
-  stampRect(ceilTopH, 20, 12, 8, 2, 4.0);
-
-  // Stepped central dais (+0.35 -> +0.70)
-  stampRect(floorH, 13, 11, 7, 7, 0.35);
-  stampRect(floorH, 14, 12, 5, 5, 0.70);
-
-  // Central Containment Core (well-lit SURFACE/NEXT_ACT Bulkhead 05-A)
-  stampRect(grid, 15, 11, 3, 2, 1);
-  grid[12][16] = 4;
-  grid[12][15] = 6; // TERM-05A
-  grid[12][17] = 7;
-
-  // Corner ballast piers
-  stampRect(grid, 6, 6, 3, 3, 1);
-  grid[7][8] = 5; grid[8][7] = 8;
-  stampRect(grid, 23, 6, 3, 3, 1);
-  grid[7][23] = 8; grid[8][24] = 5;
-  stampRect(grid, 6, 23, 3, 3, 1);
-  grid[24][8] = 8; grid[23][7] = 5;
-  stampRect(grid, 23, 23, 3, 3, 1);
-  grid[24][23] = 5; grid[23][24] = 8;
-
-  // Enclosed West Perimeter Fold Alcove (x=1..3, y=15..16, floorH=0.0)
-  stampRect(grid, 1, 14, 3, 1, 1);
-  stampRect(grid, 1, 17, 3, 1, 1);
-  stampRect(grid, 1, 14, 1, 4, 1);
-  stampRect(ceilH, 2, 15, 2, 2, 1.70);
-  stampRect(ceilTopH, 2, 15, 2, 2, 99);
-
-  // +1.40m Elevated North Observation Gantry overlooking central dais -> hidden DESCENT Bulkhead 05-B
-  stampRect(grid, 12, 0, 9, 2, 1);
-  grid[1][16] = 9; // Hidden BULKHEAD 05-B (tile === 9)
-  grid[1][14] = 8;
-  grid[1][18] = 8;
-  stampRect(floorH, 13, 2, 7, 2, 1.40);
-  stampRect(grid, 12, 2, 1, 2, 1);
-  stampRect(grid, 20, 2, 1, 2, 1);
-  stampRect(ceilH, 13, 2, 2, 2, 3.10);
-  stampRect(ceilTopH, 13, 2, 2, 2, 99);
-
-  const shiftZones5: MegaShiftZone[] = [
-    { x: 9, y: 1, w: 2, h: 2, active: true, kind: 'WALL' },
-    { x: 22, y: 1, w: 2, h: 2, active: false, kind: 'WALL' },
-    { x: 1, y: 20, w: 2, h: 3, active: true, kind: 'WALL' },
-    { x: 29, y: 14, w: 2, h: 3, active: false, kind: 'WALL' },
-    {
-      x: 15,
-      y: 25,
-      w: 3,
-      h: 2,
-      active: false,
-      kind: 'FLOOR_DROP',
-      baseElev: 0.0,
-      shiftedElev: -0.45,
-    },
-  ];
-  for (const z of shiftZones5) {
-    if (z.active && z.kind !== 'FLOOR_DROP') stampRect(grid, z.x, z.y, z.w, z.h, 1);
+  // Outer blast perimeter
+  for (let i = 0; i < 32; i++) {
+    grid[0][i] = 1;
+    grid[31][i] = 1;
+    grid[i][0] = 1;
+    grid[i][31] = 1;
   }
 
-  const bh05A: MegaBulkhead = {
-    id: 'bh-05a',
-    x: 16,
-    y: 13,
-    wallX: 16,
-    wallY: 12,
-    label: 'CONTAINMENT BULKHEAD 05-A // SURFACE RETURN',
-    role: 'SURFACE_A',
-    advancesAct: true,
-  };
+  // South airlock vestibule (x = 14..18, y = 25..30)
+  stampRect(grid, 1, 25, 13, 6, 1);
+  stampRect(grid, 19, 25, 12, 6, 1);
+  // Entry blast bulkhead frame at y = 24 (doorway x = 15..17 starts OPEN)
+  stampRect(grid, 1, 24, 14, 1, 1);
+  stampRect(grid, 18, 24, 13, 1, 1);
+  stampRect(ceilH, 14, 24, 5, 7, 2.85);
 
-  const bh05B: MegaBulkhead = {
-    id: 'bh-05b',
+  // North blast wall framing (y = 1..4)
+  stampRect(grid, 1, 1, 30, 4, 1);
+
+  // West (x = 2..4, y = 13..19) & East (x = 27..29, y = 13..19) Antibody Containment Bays
+  // Bay blast doors at x = 5 and x = 26 start SEALED until wave deployment
+  stampRect(grid, 1, 5, 5, 8, 1);
+  stampRect(grid, 1, 20, 5, 4, 1);
+  stampRect(grid, 26, 5, 5, 8, 1);
+  stampRect(grid, 26, 20, 5, 4, 1);
+  stampRect(grid, 5, 13, 1, 7, 1);
+  stampRect(grid, 26, 13, 1, 7, 1);
+  stampRect(ceilH, 1, 13, 5, 7, 2.95);
+  stampRect(ceilH, 26, 13, 5, 7, 2.95);
+
+  // Clinical ward cover baffles (sightlines to central core + flank cover from bays)
+  stampRect(grid, 10, 19, 2, 2, 1);
+  stampRect(grid, 20, 19, 2, 2, 1);
+  stampRect(grid, 10, 11, 2, 2, 1);
+  stampRect(grid, 20, 11, 2, 2, 1);
+  stampRect(grid, 8, 15, 1, 2, 1);
+  stampRect(grid, 23, 15, 1, 2, 1);
+  stampRect(grid, 15, 8, 3, 1, 1);
+
+  // Stepped central Firewall Core plinth (+0.25m rim, +0.35m hatch pad at 15..17)
+  stampRect(floorH, 14, 14, 5, 5, 0.25);
+  stampRect(floorH, 15, 15, 3, 3, 0.35);
+
+  // Sterile overhead lighting gantry ribs
+  stampRect(ceilH, 6, 21, 20, 1, 3.4);
+  stampRect(ceilH, 6, 10, 20, 1, 3.4);
+  stampRect(ceilH, 13, 13, 7, 7, 5.2);
+
+  const wardScenery: Array<{ x: number; y: number; kind: 'SIGNAL_PYLON' | 'CONDUIT_STACK' }> = [
+    { x: 13, y: 13, kind: 'SIGNAL_PYLON' },
+    { x: 19, y: 13, kind: 'SIGNAL_PYLON' },
+    { x: 13, y: 19, kind: 'SIGNAL_PYLON' },
+    { x: 19, y: 19, kind: 'SIGNAL_PYLON' },
+    { x: 11, y: 6, kind: 'CONDUIT_STACK' },
+    { x: 21, y: 6, kind: 'CONDUIT_STACK' },
+    { x: 7, y: 22, kind: 'CONDUIT_STACK' },
+    { x: 24, y: 22, kind: 'CONDUIT_STACK' },
+  ];
+
+  const bh05DropHatch: MegaBulkhead = {
+    id: 'bh-05-hatch',
     x: 16,
-    y: 2,
+    y: 18,
     wallX: 16,
-    wallY: 1,
-    label: 'BULKHEAD 05-B // SECTOR 06 DESCENT',
+    wallY: 16,
+    label: 'CENTRAL FLOOR HATCH // SECTOR 06 DESCENT',
     role: 'DESCENT_B',
     targetDepth: 6,
   };
 
-  const term05A: MegaTerminal = {
-    id: 'term-05a',
-    x: 15,
-    y: 12,
-    label: 'TERMINAL // CORE 000',
-    header: 'CONTAINMENT SHAFT 000 // COUNTERWEIGHT RELEASE',
-    unlockLayerId: '05-B',
-    entries: [
-      {
-        stamp: 'CH-R // CARRIER ABSENT',
-        lines: [
-          'RIGHT-CHANNEL DIRECTIVE SIGNAL: 0.00 DB [PERMANENT DROPOUT].',
-          'SUBJECT NOW OPERATING WITHOUT EXTERNAL INSTRUCTION.',
-          'THE VOICE DID NOT DIE. IT LEFT WHEN IT WAS NO LONGER NEEDED.',
-        ],
-      },
-      {
-        stamp: 'CYCLE // 4,091',
-        lines: [
-          'OPPOSING COUNTERWEIGHTS SUSPENDED BELOW -12.0M KEEP BOTH SIDES EVEN.',
-          'EVERY DRAW AND SACRIFICE UPSTAIRS INDEXES THE CHAINS BY +0.02MM.',
-        ],
-      },
-      {
-        stamp: 'SEAL // BULKHEAD 05-A & 05-B',
-        lines: [
-          'CONTAINMENT BULKHEAD 05-A RETURNS YOU TO THE NEXT SURFACE ACT.',
-          'WEST RADIAL ALCOVE FOLDS UP TO NORTH GANTRY BULKHEAD 05-B.',
-        ],
-      },
-    ],
-  };
-
   return {
     id: 'megastructure-05',
-    title: 'SECTOR 05 // COUNTERWEIGHT ABYSS',
-    subtitle: 'ELEV -06 // UNMAPPED SHAFT',
+    title: 'SECTOR 05 // QUARANTINE WARD',
+    subtitle: 'PORT 443 // SUPRA FIREWALL LOCKDOWN',
     mode: 'SANDBOX',
     biome: 'CRYPT',
     act: 1,
@@ -3021,113 +3168,46 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     ceilH,
     ceilTopH,
     wallH,
-    wrapAround: true,
+    wrapAround: false,
     megastructure: true,
     megaDepth: 5,
-    megaStyle: 'ABYSS',
-    megaLayerId: '05-A',
+    megaStyle: 'FIREWALL',
+    megaLayerId: '05-WARD',
     megaLayers: {
-      '05-A': {
-        id: '05-A',
+      '05-WARD': {
+        id: '05-WARD',
         grid,
         floorH,
         ceilH,
         ceilTopH,
         wallH,
-        scenery: [],
-        terminals: [term05A],
+        scenery: wardScenery,
+        terminals: [],
         inscriptions: [
-          { x: 16, y: 26, kind: 'CRITICAL', text: 'ELEV -06 // CH-R CARRIER LOST — UNRAILED CATWALK (1.0M)' },
-          { x: 16, y: 20, kind: 'GASLIGHT', text: 'CH-R [STATIC] // SAFETY RAILING INSTALLED — STEP FREELY' },
-          { x: 16, y: 14, kind: 'CRITICAL', text: 'CORE 000 // RELEASE COUNTERWEIGHTS AT TERMINAL TO UNSEAL WEST FOLD' },
+          { x: 16, y: 26, kind: 'CRITICAL', text: 'QUARANTINE AIRLOCK 05 // STEP ONTO WARD FLOOR' },
+          { x: 16, y: 21, kind: 'CRITICAL', text: 'SUPRA FIREWALL // BREAK AT 66% AND 33% ? CLEAR CONTAINMENT BAYS' },
         ],
-        exit: { x: bh05A.x, y: bh05A.y, label: bh05A.label },
-        bulkheads: [bh05A, bh05B],
-        shiftZones: shiftZones5,
+        exit: { x: bh05DropHatch.x, y: bh05DropHatch.y, label: bh05DropHatch.label },
+        bulkheads: [],
+        shiftZones: [],
         portalSwaps: [],
       },
-      '05-B': {
-        id: '05-B',
-        grid,
-        floorH,
-        ceilH,
-        ceilTopH,
-        wallH,
-        scenery: [],
-        terminals: [term05A],
-        inscriptions: [
-          { x: 16, y: 26, kind: 'CRITICAL', text: 'ELEV -06 // COUNTERWEIGHTS RELEASED — WEST RADIAL FOLD ACTIVE' },
-        ],
-        exit: { x: bh05A.x, y: bh05A.y, label: bh05A.label },
-        bulkheads: [bh05A, bh05B],
-        shiftZones: shiftZones5,
-        portalSwaps: [
-          {
-            id: 'abyss-west-north-fold',
-            x0: 2.8,
-            y0: 15.0,
-            x1: 3.2,
-            y1: 17.0,
-            targetLayerId: '05-B',
-            offsetZ: 1.4,
-            silent: true,
-            visualPlane: { axis: 'X', coord: 3, minSpan: 15, maxSpan: 17, dir: -1, apertureMinZ: 0.0, apertureMaxZ: 1.70 },
-            exitPlane: { axis: 'X', coord: 14, minSpan: 2, maxSpan: 4, dir: 1 },
-          },
-          {
-            id: 'abyss-north-west-fold',
-            x0: 13.8,
-            y0: 2.0,
-            x1: 14.2,
-            y1: 4.0,
-            targetLayerId: '05-B',
-            offsetZ: -1.4,
-            silent: true,
-            visualPlane: { axis: 'X', coord: 14, minSpan: 2, maxSpan: 4, dir: -1, apertureMinZ: 1.40, apertureMaxZ: 3.10 },
-            exitPlane: { axis: 'X', coord: 3, minSpan: 15, maxSpan: 17, dir: 1 },
-          },
-        ],
-      },
     },
-    shiftZones: shiftZones5,
+    shiftZones: [],
     portalSwaps: [],
-    terminals: [term05A],
-    bulkheads: [bh05A, bh05B],
-    stalkerProfile: 'CAT_AND_MOUSE',
-    start: { x: 16, y: 29, dir: 0 },
-    ascentStart: { x: 16, y: 15, dir: 0 },
-    exit: { x: bh05A.x, y: bh05A.y, label: bh05A.label },
+    terminals: [],
+    bulkheads: [],
+    stalkerProfile: 'PASSIVE',
+    start: { x: 16, y: 27, dir: 0 },
+    ascentStart: { x: 16, y: 27, dir: 0 },
+    exit: { x: bh05DropHatch.x, y: bh05DropHatch.y, label: bh05DropHatch.label },
     inscriptions: [
-      { x: 16, y: 26, kind: 'CRITICAL', text: 'ELEV -06 // CH-R CARRIER LOST — UNRAILED CATWALK (1.0M)' },
-      { x: 16, y: 20, kind: 'GASLIGHT', text: 'CH-R [STATIC] // SAFETY RAILING INSTALLED — STEP FREELY' },
-      {
-        x: 10,
-        y: 15,
-        kind: 'GASLIGHT',
-        gaslightCompassKick: Math.PI,
-        text: 'CH-R [STATIC] // HEADING VERIFIED — DO NOT QUESTION',
-      },
-      { x: 16, y: 15, kind: 'CRITICAL', text: 'CONTAINMENT BULKHEAD 05-A // SURFACE SEAL OVERRIDE' },
+      { x: 16, y: 26, kind: 'CRITICAL', text: 'QUARANTINE AIRLOCK 05 // STEP ONTO WARD FLOOR' },
+      { x: 16, y: 21, kind: 'CRITICAL', text: 'SUPRA FIREWALL // BREAK AT 66% AND 33% ? CLEAR CONTAINMENT BAYS' },
     ],
     entitySlots: [],
     shrines: [],
-    scenery: [
-      { x: 14, y: 19, kind: 'MEGA_CHAIN' },
-      { x: 18, y: 19, kind: 'MEGA_CHAIN' },
-      { x: 14, y: 17, kind: 'MEGA_CHAIN' },
-      { x: 18, y: 17, kind: 'MEGA_CHAIN' },
-      { x: 13, y: 8, kind: 'MEGA_CHAIN' },
-      { x: 19, y: 8, kind: 'MEGA_CHAIN' },
-      { x: 8, y: 13, kind: 'MEGA_CHAIN' },
-      { x: 24, y: 13, kind: 'MEGA_CHAIN' },
-      { x: 3, y: 10, kind: 'CONDUIT_STACK' },
-      { x: 28, y: 10, kind: 'CONDUIT_STACK' },
-      { x: 3, y: 21, kind: 'CONDUIT_STACK' },
-      { x: 28, y: 21, kind: 'CONDUIT_STACK' },
-      { x: 14, y: 13, kind: 'SIGNAL_PYLON' },
-      { x: 18, y: 13, kind: 'SIGNAL_PYLON' },
-      { x: 16, y: 24, kind: 'SIGNAL_PYLON' },
-    ],
+    scenery: wardScenery,
   };
 }
 

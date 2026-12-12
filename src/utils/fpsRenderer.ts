@@ -1711,31 +1711,85 @@ function buildWeaverTextures(theme: FpsBiomeTheme): BiomeTextureSet {
   base(wallC, 3, false);
   base(wallD, 4, false);
 
-  // B: giant spool with the thread running off to a needle
-  for (let y = 33; y <= 95; y++) {
-    for (let x = 38; x <= 89; x++) {
-      const flange = (y >= 33 && y <= 39) || (y >= 89 && y <= 95);
-      const core = x >= 46 && x <= 81 && y >= 40 && y <= 88;
-      if (flange && x >= 38 && x <= 89) {
-        const edge = y === 33 || y === 95 || y === 39 || y === 89 || x === 38 || x === 89;
-        const w = 0.8 + (hash2d(x, y, 7) - 0.5) * 0.3;
-        rmPut(wallB, x, y, edge ? rmMul(trim, 0.8) as RmRgb : rmMul(wood, 2.2 * w) as RmRgb, edge ? 60 : 0, 90);
-      } else if (core) {
-        const band = ((y >> 1) & 1) === 0;
-        const shade = 0.6 + 0.5 * Math.sin((Math.PI * (x - 46)) / 35);
-        const c = rmMul(trim, (band ? 0.92 : 0.7) * shade) as RmRgb;
-        rmPut(wallB, x, y, c, band ? 70 : 35, 110);
+  // B: warp-weighted loom: half-woven diamond band, warp threads converging on stone weights, a shuttle
+  const backing = rmMul(cloth, 0.16) as RmRgb;
+  for (let y = 14; y <= 112; y++) {
+    for (let x = 27; x <= 100; x++) {
+      const topBeam = y <= 22;
+      const post = x <= 31 || x >= 96;
+      if (topBeam || post) {
+        const grain = (hash2d(topBeam ? x >> 1 : x, topBeam ? y : y >> 1, 17) - 0.5) * 22;
+        let c: RmRgb = [wood[0] * 1.8 + grain, wood[1] * 1.8 + grain * 0.8, wood[2] * 1.8 + grain * 0.6];
+        if (y === 14 || y === 22 || x === 27 || x === 100 || (!topBeam && (x === 31 || x === 96))) c = rmMul(c, 1.45) as RmRgb;
+        const cap = topBeam && (x <= 30 || x >= 97);
+        if (cap) rmPut(wallB, x, y, rmMul(trim, 0.85) as RmRgb, 55, 130);
+        else rmPut(wallB, x, y, c, 0, 25);
+      } else if (y >= 23 && y <= 98) {
+        rmPut(wallB, x, y, backing, 0, 0);
       }
     }
   }
-  for (let i = 0; i <= 120; i++) {
-    const t = i / 120;
-    const px = Math.round(81 + 26 * t);
-    const py = Math.round(62 + 44 * Math.pow(t, 1.5));
-    rmPut(wallB, px, py, trim, 80, 130);
-    rmPut(wallB, px + 1, py, rmMul(trim, 0.8) as RmRgb, 60, 130);
+  // warp threads above the cloth, with a heddle rod and loops
+  for (let x = 33; x <= 94; x++) {
+    const thread = (x - 33) % 3 === 0;
+    for (let y = 23; y <= 43; y++) {
+      if (thread) rmPut(wallB, x, y, rmMul(trim, (x & 1) ? 0.6 : 0.5) as RmRgb, 14, 50);
+    }
   }
-  for (let i = 0; i < 9; i++) rmPut(wallB, 106 + i, 106 + Math.round(i * 0.7), [235, 232, 220], 40, 255); // needle
+  for (let x = 33; x <= 94; x++) {
+    for (let y = 32; y <= 33; y++) rmPut(wallB, x, y, rmMul(wood, y === 32 ? 2.6 : 1.5) as RmRgb, 0, 40);
+    if ((x - 33) % 6 === 0) { rmPut(wallB, x, 34, trim, 40, 90); rmPut(wallB, x, 35, trim, 40, 90); }
+  }
+  // the woven band: nested diamonds, finished top edge, ragged bottom edge (still being woven)
+  for (let x = 33; x <= 94; x++) {
+    const bottom = 75 + Math.floor(hash2d(x, 2, 19) * 3);
+    for (let y = 44; y <= bottom; y++) {
+      const edge = y <= 46 || y >= bottom - 1;
+      const d = Math.abs(x - 63.5) / 4 + Math.abs(y - 60) / 3.2;
+      const ring = Math.floor(d) & 1;
+      const weft = y & 1 ? 1.0 : 0.88;
+      let c: RmRgb;
+      let em = 0;
+      if (edge) { c = rmMul(trim, 0.7 * weft) as RmRgb; em = 24; }
+      else if (ring) { c = rmMul(trim, 0.88 * weft) as RmRgb; em = 36; }
+      else { c = rmMul(cloth, 0.3 * weft) as RmRgb; }
+      rmPut(wallB, x, y, c, em, 20);
+    }
+  }
+  // hanging warp: each thread converges on the nearest stone weight
+  const weightX = [37, 45, 53, 61, 69, 77, 85, 93];
+  for (let x0 = 33; x0 <= 94; x0 += 3) {
+    let cx = weightX[0];
+    for (const wx of weightX) if (Math.abs(wx - x0) < Math.abs(cx - x0)) cx = wx;
+    for (let y = 77; y <= 96; y++) {
+      const t = rmSmooth(0, 1, (y - 77) / 19);
+      rmPut(wallB, Math.round(x0 + (cx - x0) * t), y, rmMul(trim, 0.55) as RmRgb, 14, 50);
+    }
+  }
+  for (const wx of weightX) {
+    for (let y = 96; y <= 108; y++) {
+      for (let x = wx - 3; x <= wx + 3; x++) {
+        const e = Math.hypot((x - wx) / 3.1, (y - 102) / 5.6);
+        if (e <= 1) {
+          const shade = 0.5 + 0.5 * (1 - (x - (wx - 3.1)) / 6.2);
+          let c = rmMul(cloth, 0.42 * (0.7 + shade * 0.6)) as RmRgb;
+          if (x === wx && y === 98) c = [8, 6, 6]; // string hole
+          rmPut(wallB, x, y, c, 0, 70);
+        }
+      }
+    }
+  }
+  // shuttle left lying across the loose warp
+  for (let x = 66; x <= 92; x++) {
+    const hw = 2.8 * (1 - Math.pow((x - 79) / 13, 2));
+    for (let y = 86; y <= 91; y++) {
+      if (Math.abs(y - 88.5) <= hw) {
+        const tip = x <= 68 || x >= 90;
+        rmPut(wallB, x, y, tip ? rmMul(trim, 0.9) as RmRgb : rmMul(wood, 2.8 - Math.abs(y - 88.5) * 0.5) as RmRgb, tip ? 60 : 8, 90);
+      }
+    }
+  }
+  for (let x = 69; x <= 76; x++) rmPut(wallB, x, 88, rmMul(trim, 0.95) as RmRgb, 50, 110); // thread wound on it
 
   // C: spindle-whorl sconce
   rmSconceFlame(wallC, flame);
@@ -2407,7 +2461,9 @@ function buildMegastructureTextures(style: MegaStyle = 'SUMP'): BiomeTextureSet 
             ? 257
             : style === 'HELIX'
               ? 283
-              : 307;
+              : style === 'FIREWALL'
+                ? 331
+                : 307;
 
   for (let y = 0; y < TEX_SIZE; y++) {
     const plankBand = Math.floor(y / 16);
@@ -2466,6 +2522,22 @@ function buildMegastructureTextures(style: MegaStyle = 'SUMP'): BiomeTextureSet 
           if (plateY === 0 || x === 0 || x === 64) v -= 24;
           if ((y & 63) === 31 && (x & 7) < 4) v += 16;
           rMul = 0.89; gMul = 0.96; bMul = 1.07;
+        } else if (style === 'FIREWALL') {
+          // Clinical quarantine titanium bulkhead panels with recessed louvers & cyan Port-443 bus strip
+          const px32 = x & 31;
+          const py32 = y & 31;
+          const panelTone = (hash2d(x >> 5, y >> 5, 733) - 0.5) * 7;
+          v = 128 + panelTone + coarse * 0.22 + fine * 0.24;
+          if (px32 === 0 || py32 === 0) v = 38;
+          else if (px32 === 1 || py32 === 1) v += 14;
+          else if ((px32 === 4 || px32 === 27) && (py32 === 4 || py32 === 27)) v = 54;
+          if (y >= 92 && y <= 116 && (y & 3) === 0 && px32 >= 4 && px32 <= 27) v -= 34;
+          if (y >= 61 && y <= 65) {
+            v = y === 63 ? 215 : 155;
+            rMul = 0.48; gMul = 0.98; bMul = 1.15;
+          } else {
+            rMul = 0.87; gMul = 0.98; bMul = 1.09;
+          }
         } else {
           // ABYSS: oxidized heavy steel ballast plates with pitting & vertical cable scars
           const px64 = x & 63;
@@ -2621,6 +2693,14 @@ function buildMegastructureTextures(style: MegaStyle = 'SUMP'): BiomeTextureSet 
           else if (tread) v += 16;
           if ((sx === 4 || sx === 27) && (sy === 4 || sy === 27)) v = 108;
           r = v * 0.89; g = v * 0.96; b = v * 1.06;
+        } else if (style === 'FIREWALL') {
+          // Sterile cleanroom quarantine floor tiles with subtle calibration crosshairs
+          const gx = x & 31;
+          const gy = y & 31;
+          let v = 108 + (hash2d(x >> 5, y >> 5, 751) - 0.5) * 6 + coarse * 0.18 + fine * 0.2;
+          if (gx === 0 || gy === 0) v = 34;
+          else if ((gx === 16 && Math.abs(gy - 16) <= 2) || (gy === 16 && Math.abs(gx - 16) <= 2)) v = 148;
+          r = v * 0.86; g = v * 0.98; b = v * 1.09;
         } else {
           // ABYSS: Perforated steel catwalk grating with bolted edge stringers
           const border = x < 6 || x >= 122 || y < 6 || y >= 122;
@@ -3307,6 +3387,10 @@ interface MegaPixelSpriteBank {
   constructAlert2Raw: MegaRawSprite;
   constructTelegraphRaw: MegaRawSprite;
   constructDeadRaw: MegaRawSprite;
+  firewallStage1Raw: MegaRawSprite;
+  firewallStage2Raw: MegaRawSprite;
+  firewallStage3Raw: MegaRawSprite;
+  firewallShieldRaw: MegaRawSprite;
   arcBoltRaw: MegaRawSprite;
   arcSparkRaw: MegaRawSprite;
   enemyPulseRaw: MegaRawSprite;
@@ -7215,6 +7299,146 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
         constructAlert2Raw: makeRaw(48, 56, (g) => drawConstruct(g, 'ALERT2'), true),
         constructTelegraphRaw: makeRaw(48, 56, (g) => drawConstruct(g, 'TELEGRAPH'), true),
         constructDeadRaw: makeRaw(48, 56, (g) => drawConstruct(g, 'DEAD'), true),
+        firewallStage1Raw: makeRaw(72, 88, (g) => {
+          g.clearRect(0, 0, 72, 88);
+          // Anchored quarantine pedestal collar & top crown emitter
+          g.fillStyle = '#334155';
+          g.fillRect(8, 76, 56, 10);
+          g.fillRect(14, 4, 44, 7);
+          g.fillStyle = '#94a3b8';
+          g.fillRect(10, 78, 52, 2);
+          g.fillRect(18, 6, 36, 2);
+          // Main armored clinical titanium chassis (100% - 67%)
+          g.fillStyle = '#cbd5e1';
+          g.fillRect(12, 11, 48, 65);
+          g.fillStyle = '#475569';
+          g.fillRect(15, 14, 42, 59);
+          // Twin side cryo-heatfin columns
+          g.fillStyle = '#1e293b';
+          g.fillRect(8, 18, 6, 52);
+          g.fillRect(58, 18, 6, 52);
+          g.fillStyle = '#64748b';
+          for (let ry = 20; ry <= 66; ry += 6) {
+            g.fillRect(8, ry, 6, 2);
+            g.fillRect(58, ry, 6, 2);
+          }
+          // Recessed dark optical chamber & glowing Supra Firewall bus spine
+          g.fillStyle = '#082f49';
+          g.fillRect(21, 17, 30, 53);
+          g.fillStyle = '#0ea5e9';
+          g.fillRect(28, 19, 16, 49);
+          g.fillStyle = '#67e8f9';
+          g.fillRect(32, 21, 8, 45);
+          g.fillStyle = '#f0f9ff';
+          g.fillRect(35, 23, 2, 41);
+          // Armored louver containment ribs across the spine
+          g.fillStyle = '#0f172a';
+          for (let ly = 24; ly <= 62; ly += 9) {
+            g.fillRect(20, ly, 32, 3);
+            g.fillStyle = '#38bdf8';
+            g.fillRect(22, ly + 1, 5, 1);
+            g.fillRect(45, ly + 1, 5, 1);
+            g.fillStyle = '#0f172a';
+          }
+        }, true),
+        firewallStage2Raw: makeRaw(72, 88, (g) => {
+          g.clearRect(0, 0, 72, 88);
+          // Scorched pedestal & dented crown
+          g.fillStyle = '#1e293b';
+          g.fillRect(8, 76, 56, 10);
+          g.fillRect(16, 5, 40, 6);
+          // Fractured titanium shell with missing flank armor (66% - 34%)
+          g.fillStyle = '#94a3b8';
+          g.fillRect(13, 11, 46, 65);
+          g.fillStyle = '#1e293b';
+          g.fillRect(16, 15, 40, 57);
+          // Damaged left/right fins
+          g.fillStyle = '#334155';
+          g.fillRect(9, 24, 5, 44);
+          g.fillRect(58, 19, 5, 38);
+          // Overheated amber/cyan unstable core chamber
+          g.fillStyle = '#29150b';
+          g.fillRect(21, 17, 30, 53);
+          g.fillStyle = '#f59e0b';
+          g.fillRect(27, 19, 18, 49);
+          g.fillStyle = '#fde68a';
+          g.fillRect(33, 22, 6, 43);
+          // Bent containment ribs & scorched blast holes
+          g.fillStyle = '#090d12';
+          g.fillRect(13, 25, 11, 9);
+          g.fillRect(49, 44, 10, 11);
+          for (let ly = 26; ly <= 60; ly += 11) {
+            g.fillRect(20, ly, 13, 3);
+            g.fillRect(39, ly + 2, 13, 3);
+          }
+          // Jagged fracture arcs
+          g.strokeStyle = '#fb923c';
+          g.lineWidth = 2;
+          g.beginPath();
+          g.moveTo(13, 20); g.lineTo(25, 29); g.lineTo(21, 42); g.lineTo(34, 52);
+          g.moveTo(59, 24); g.lineTo(44, 34); g.lineTo(49, 48); g.lineTo(35, 63);
+          g.stroke();
+        }, true),
+        firewallStage3Raw: makeRaw(72, 88, (g) => {
+          g.clearRect(0, 0, 72, 88);
+          // Charred base & shattered top frame (33% - 1%)
+          g.fillStyle = '#18181b';
+          g.fillRect(10, 76, 52, 10);
+          g.fillRect(18, 7, 15, 5);
+          g.fillRect(42, 8, 12, 4);
+          // Blown-open blackened skeleton ribs
+          g.fillStyle = '#27272a';
+          g.fillRect(15, 13, 42, 63);
+          g.fillStyle = '#09090b';
+          g.fillRect(19, 16, 34, 57);
+          // Critical crimson / white-hot exposed reactor core
+          g.fillStyle = '#991b1b';
+          g.fillRect(22, 18, 28, 53);
+          g.fillStyle = '#ef4444';
+          g.fillRect(27, 20, 18, 49);
+          g.fillStyle = '#fca5a5';
+          g.fillRect(32, 22, 8, 45);
+          g.fillStyle = '#fef9c3';
+          g.fillRect(34, 24, 4, 41);
+          // Jagged torn plating shards
+          g.fillStyle = '#52525b';
+          g.fillRect(12, 18, 8, 12);
+          g.fillRect(52, 28, 8, 15);
+          g.fillRect(13, 52, 9, 14);
+          g.fillRect(50, 56, 9, 12);
+          // Violent breach lightning tendrils
+          g.strokeStyle = '#fef08a';
+          g.lineWidth = 2;
+          g.beginPath();
+          g.moveTo(15, 22); g.lineTo(29, 31); g.lineTo(20, 44); g.lineTo(36, 56); g.lineTo(54, 65);
+          g.moveTo(56, 20); g.lineTo(39, 35); g.lineTo(48, 47); g.lineTo(26, 64);
+          g.stroke();
+        }, true),
+        firewallShieldRaw: makeRaw(84, 96, (g) => {
+          g.clearRect(0, 0, 84, 96);
+          // Translucent hard-light energy barrier dome
+          g.fillStyle = 'rgba(14, 165, 233, 0.16)';
+          g.fillRect(6, 6, 72, 84);
+          g.strokeStyle = 'rgba(103, 232, 249, 0.92)';
+          g.lineWidth = 2;
+          g.strokeRect(6, 6, 72, 84);
+          g.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+          g.lineWidth = 1;
+          for (let d = -84; d <= 96; d += 14) {
+            g.beginPath();
+            g.moveTo(6, Math.max(6, d));
+            g.lineTo(78, Math.min(90, d + 72));
+            g.stroke();
+            g.beginPath();
+            g.moveTo(78, Math.max(6, d));
+            g.lineTo(6, Math.min(90, d + 72));
+            g.stroke();
+          }
+          // Bright horizontal emitter rings
+          g.fillStyle = 'rgba(224, 242, 254, 0.78)';
+          g.fillRect(6, 20, 72, 2);
+          g.fillRect(6, 74, 72, 2);
+        }, true),
         arcBoltRaw: makeRaw(32, 32, (g) => {
           // Wide ionized plasma field & jagged electric corona tendrils
           g.fillStyle = '#0369a1';
@@ -7646,7 +7870,8 @@ function buildStaticWallLights(layout: DungeonLayout, theme: FpsBiomeTheme): Dyn
 // ============================================================================
 export interface FpsMegaEnemy {
   id: string;
-  kind: 'SPECIMEN' | 'CONSTRUCT';
+  kind: 'SPECIMEN' | 'CONSTRUCT' | 'FIREWALL_CORE';
+  shielded?: boolean;
   x: number;
   y: number;
   hp: number;
@@ -9293,17 +9518,35 @@ const s03SegH0 = new Float32Array(S03_MAX_SEGS);
 
 function isSector03RingCell(wx: number, wy: number, floorHGrid: number[][] | null): boolean {
   if (!floorHGrid) return false;
+  if (wx < 12 || wx > 19 || wy < 12 || wy > 19) return false;
+  if (wx >= 14 && wx <= 17 && wy >= 14 && wy <= 17) return false;
   const h = floorHGrid[wy]?.[wx];
-  if (h === undefined || h <= -5.5) return false;
-  const dx = wx + 0.5 - 16.0;
-  const dy = wy + 0.5 - 16.0;
-  return dx * dx + dy * dy >= 6.3 * 6.3 - 0.01;
+  return h !== undefined && h > -5.5;
 }
 
 function getSector03RingH0(wx: number, wy: number): number {
-  let a = Math.atan2(16.0 - (wy + 0.5), wx + 0.5 - 16.0) + Math.PI * 0.5;
-  a = ((a % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
-  return Math.round((a / (Math.PI * 2)) * 32) / 8;
+  if (wy >= 18) {
+    if (wx <= 13) return 3.5;
+    if (wx === 14) return 3.75;
+    if (wx <= 16) return 0.0;
+    if (wx === 17) return 0.25;
+    return 0.5;
+  }
+  if (wy <= 13) {
+    if (wx >= 18) return 1.5;
+    if (wx === 17) return 1.75;
+    if (wx >= 15) return 2.0;
+    if (wx === 14) return 2.25;
+    return 2.5;
+  }
+  if (wx >= 18) {
+    if (wy === 17) return 0.75;
+    if (wy >= 15) return 1.0;
+    return 1.25;
+  }
+  if (wy === 14) return 2.75;
+  if (wy <= 16) return 3.0;
+  return 3.25;
 }
 
 function drawSector03HelixColumn(
@@ -9344,6 +9587,7 @@ function drawSector03HelixColumn(
 
   for (let s = 0; s < segCount; s++) {
     const dEnt = s03SegEnt[s];
+    if (dEnt > 12) break;
     const dExt = s03SegExt[s];
     if (dExt <= dEnt + 1e-4) continue;
     const h0 = s03SegH0[s];
@@ -9353,6 +9597,7 @@ function drawSector03HelixColumn(
     for (let k = kCenter - 1; k <= kCenter + 1; k++) {
       const topZ = h0 + k * S03_PITCH;
       const botZ = topZ - S03_SLAB_T;
+      if (topZ < curEyeZ - 3.65 || botZ > curEyeZ + 3.65) continue;
 
       // 1. Entry vertical fascia / stair riser at dEnt
       if (side >= 0 && dEnt > 0.085) {
@@ -9392,10 +9637,10 @@ function drawSector03HelixColumn(
           }
           const midZ = (topZ + botZ) * 0.5;
           const vertFog =
-            midZ > curEyeZ + 3.4
-              ? Math.min(0.86, (midZ - (curEyeZ + 3.4)) / 7.8)
-              : midZ < curEyeZ - 3.2
-                ? Math.min(0.92, (curEyeZ - 3.2 - midZ) / 6.8)
+            midZ > curEyeZ + 1.7
+              ? Math.min(1.0, (midZ - (curEyeZ + 1.7)) / 1.65)
+              : midZ < curEyeZ - 1.7
+                ? Math.min(1.0, (curEyeZ - 1.7 - midZ) / 1.65)
                 : 0;
           const effFog = 1 - (1 - horizFog) * (1 - vertFog);
 
@@ -9435,7 +9680,7 @@ function drawSector03HelixColumn(
         const yNear = Math.min(BUF_H - 1, Math.ceil(halfHBuf + (hDiff * fc.projH) / dEnt));
         if (yFar <= yNear) {
           const vertFog =
-            topZ < curEyeZ - 3.2 ? Math.min(0.90, (curEyeZ - 3.2 - topZ) / 6.8) : 0;
+            topZ < curEyeZ - 1.7 ? Math.min(1.0, (curEyeZ - 1.7 - topZ) / 1.65) : 0;
           const elevShade = topZ < curEyeZ - 1.2 ? 0.84 : 1.02;
           let lr = baseAmbient * elevShade;
           let lg = baseAmbient * elevShade;
@@ -9510,7 +9755,7 @@ function drawSector03HelixColumn(
         const yFar = Math.min(Math.floor(halfHBuf) - 1, Math.ceil(halfHBuf - (cDiff * fc.projH) / dExt));
         if (yNear <= yFar) {
           const vertFog =
-            botZ > curEyeZ + 3.4 ? Math.min(0.86, (botZ - (curEyeZ + 3.4)) / 7.8) : 0;
+            botZ > curEyeZ + 1.7 ? Math.min(1.0, (botZ - (curEyeZ + 1.7)) / 1.65) : 0;
           for (let y = yNear; y <= yFar; y++) {
             const p = halfHBuf - y;
             if (p <= 0.5) continue;
@@ -10176,11 +10421,19 @@ function renderHeightmapDda(fc: FramePassContext): void {
           const enteringS03Ring = isSector03Helix && isSector03RingCell(wx, wy, curFloorHGrid);
           if (enteringS03Ring) {
             s03PrevRingH = getCellFloorH(curFloorHGrid, wx, wy, mapW, mapH);
-            if (s03SegCount < S03_MAX_SEGS) {
+            const nextH0 = getSector03RingH0(wx, wy);
+            if (
+              s03SegCount > 0 &&
+              s03SegExt[s03SegCount - 1] === nextDist &&
+              s03SegH0[s03SegCount - 1] === nextH0
+            ) {
+              s03SegExt[s03SegCount - 1] = 48;
+              s03OpenSeg = s03SegCount - 1;
+            } else if (s03SegCount < S03_MAX_SEGS) {
               s03SegSide[s03SegCount] = side;
               s03SegEnt[s03SegCount] = nextDist;
               s03SegExt[s03SegCount] = 48;
-              s03SegH0[s03SegCount] = getSector03RingH0(wx, wy);
+              s03SegH0[s03SegCount] = nextH0;
               s03OpenSeg = s03SegCount;
               s03SegCount++;
             }
@@ -10663,6 +10916,41 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
     }
   }
 
+  // Keep only the single closest visible projection per dynamic entity so
+  // looping corridors don't mirror enemies, projectiles, or the Stalker infinitely.
+  const bestDynIdx = new Map<string, number>();
+  let writeIdx = 0;
+  for (let i = 0; i < bufProps.length; i++) {
+    const bp = bufProps[i];
+    const dynKey =
+      bp.kind === 'MEGA_ENEMY' && bp.megaEnemy
+        ? `E:${bp.megaEnemy.id}`
+        : bp.kind === 'MEGA_PROJ' && bp.megaProj
+          ? `P:${bp.megaProj.id}`
+          : bp.kind === 'STALKER'
+            ? 'S:STALKER'
+            : null;
+    if (!dynKey) {
+      bufProps[writeIdx++] = bp;
+      continue;
+    }
+    if (bp.portalSlot) {
+      const sxf = BUF_W * 0.5 * (1 + bp.tx / bp.ty);
+      const halfPx = (0.75 * fc.projH) / bp.ty;
+      if (sxf + halfPx < bp.portalSlot.minCol || sxf - halfPx > bp.portalSlot.maxCol) {
+        continue;
+      }
+    }
+    const prevIdx = bestDynIdx.get(dynKey);
+    if (prevIdx === undefined) {
+      bestDynIdx.set(dynKey, writeIdx);
+      bufProps[writeIdx++] = bp;
+    } else if (bp.ty < bufProps[prevIdx].ty) {
+      bufProps[prevIdx] = bp;
+    }
+  }
+  bufProps.length = writeIdx;
+
   bufProps.sort((a, b) => b.ty - a.ty);
 
   const acuityFogLut = state.acuityFogLut;
@@ -10853,6 +11141,62 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
       );
     } else if (bp.kind === 'MEGA_ENEMY' && bp.megaEnemy) {
       const en = bp.megaEnemy;
+      if (en.kind === 'FIREWALL_CORE') {
+        if (en.state === 'DEAD') continue;
+        const hpRatio = en.maxHp > 0 ? en.hp / en.maxHp : 0;
+        const fwSpr =
+          hpRatio > 0.66
+            ? megaSprites.firewallStage1Raw
+            : hpRatio > 0.33
+              ? megaSprites.firewallStage2Raw
+              : megaSprites.firewallStage3Raw;
+        const fwFl = Math.max(en.hurtFlash, en.flinch ?? 0);
+        const hum = 0.92 + Math.sin(en.animPhase * 2.2) * 0.1;
+        const fwJitter = fwFl > 0 ? Math.sin(fwFl * 32) * fwFl * 0.04 * projScale : 0;
+        const fwR = lr * hum + fwFl * 0.85 + (hpRatio <= 0.33 ? 0.22 : 0);
+        const fwG = lg * hum + fwFl * 1.15;
+        const fwB = lb * hum + fwFl * 1.45 + (hpRatio > 0.66 ? 0.18 : 0);
+        drawWorldPropSprite(
+          fc,
+          fwSpr,
+          screenXF + fwJitter,
+          bp.floorZ,
+          1.68,
+          2.45,
+          projScale,
+          dist,
+          fwR,
+          fwG,
+          fwB,
+          horizFog,
+          flatMix,
+          true,
+          bp.vEyeZ,
+          bp.portalSlot
+        );
+        if (en.shielded) {
+          const sp = 0.85 + Math.sin(t * 10.5) * 0.25;
+          drawWorldPropSprite(
+            fc,
+            megaSprites.firewallShieldRaw,
+            screenXF,
+            bp.floorZ - 0.04,
+            2.04,
+            2.74,
+            projScale,
+            dist,
+            0.45 * sp,
+            1.15 * sp,
+            1.55 * sp,
+            horizFog * 0.45,
+            flatMix,
+            true,
+            bp.vEyeZ,
+            bp.portalSlot
+          );
+        }
+        continue;
+      }
       if (en.state === 'DEAD' && (en.deathDropZ ?? 0) > 10.5) continue;
       const isConstruct = en.kind === 'CONSTRUCT';
       const altFrame = Math.sin(en.animPhase * 4.2) >= 0;

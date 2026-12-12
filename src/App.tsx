@@ -8844,10 +8844,6 @@ export default function App() {
             devTriggerPostBossReveal={devTriggerPostBossReveal}
             devTriggerSandbox={devTriggerSandbox}
             devTriggerCombatRange={devTriggerCombatRange}
-            megaDebugEnabled={megaDebugEnabled}
-            setMegaDebugEnabled={setMegaDebugEnabled}
-            megaStalkerEnabled={megaStalkerEnabled}
-            setMegaStalkerEnabled={setMegaStalkerEnabled}
             isMegastructureLocked={megaLockDepth !== null}
             onClearMegaLock={handleClearMegaLock}
             onResetMegaStory={handleResetMegaStory}
@@ -11450,7 +11446,9 @@ export default function App() {
             masterDeck={masterDeck}
             liteMode={liteMode}
             megaDebugEnabled={megaDebugEnabled}
+            setMegaDebugEnabled={setMegaDebugEnabled}
             stalkerEnabled={megaStalkerEnabled}
+            setStalkerEnabled={setMegaStalkerEnabled}
             initialMegaDepth={dungeonSession?.initialMegaDepth}
             initialCombatRange={dungeonSession?.initialCombatRange}
             onMegaDepthChange={(depth) => {
