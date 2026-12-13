@@ -41,7 +41,9 @@ export interface DungeonSceneryProp {
     | 'CONDUIT_STACK'
     | 'SIGNAL_PYLON'
     | 'CARD_MONUMENT'
-    | 'OBS_BOOTH';
+    | 'OBS_BOOTH'
+    | 'FLOOR_CONDUIT'
+    | 'MEGA_VENT';
 }
 
 export interface MegaTerminal {
@@ -164,7 +166,7 @@ export interface MegaLayerVariant {
 }
 
 export function isSolidDungeonTile(code: number): boolean {
-  return code === 1 || (code >= 4 && code <= 12);
+  return code === 1 || (code >= 4 && code <= 14);
 }
 
 export interface DungeonLayout {
@@ -2255,225 +2257,351 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
 
   if (clamped === 6) {
     // ========================================================================
-    // SECTOR 06 // COOLANT RESERVOIR (TRENCH, CAT_AND_MOUSE)
-    // Twin sunken coolant basins (-1.20m) flanking a central dry spine (0.0m),
-    // with a +1.40m North gantry housing BULKHEAD 06-B behind two pump relays.
+    // SECTOR 06 // COLD-STORAGE DATA TRENCH (TRENCH, CAT_AND_MOUSE)
+    // Pitch-dark, low-ceilinged server monolith maze lit only by emergency floor
+    // conduit strips and player HUD/muzzle glow. SW corner spawn + sealed Bulkhead
+    // 06-B; NE deep vault Auxiliary Breaker triggers amber flood + Surveyor sprint.
+    // Four distress terminals dump live system-clock packets; all four decode the
+    // breach log for Sector 09 alternate options. Two non-Euclidean corner wraps.
     // ========================================================================
-    const grid = makeGrid(0);
-    const floorH = makeFloor(0);
-    const ceilH = makeCeil(99);
-    const ceilTopH = makeCeil(99);
-    const wallH = makeWallH(0);
-
-    // Outer perimeter containment walls
-    stampRect(grid, 0, 0, 32, 1, 1);
-    stampRect(grid, 0, 31, 32, 1, 1);
-    stampRect(grid, 0, 0, 1, 32, 1);
-    stampRect(grid, 31, 0, 1, 32, 1);
-
-    // Twin sunken coolant basins (-1.20m)
-    stampRect(floorH, 3, 6, 10, 20, -1.20);
-    stampRect(floorH, 19, 6, 10, 20, -1.20);
-
-    // Walkable stepped descents into basins (-0.40 -> -0.80)
-    stampRect(floorH, 12, 14, 1, 4, -0.40);
-    stampRect(floorH, 11, 14, 1, 4, -0.80);
-    stampRect(floorH, 19, 14, 1, 4, -0.40);
-    stampRect(floorH, 20, 14, 1, 4, -0.80);
-
-    // West & East Relay Pump Piers (0.0m islands inside basins)
-    stampRect(floorH, 5, 13, 4, 6, 0.0);
-    stampRect(floorH, 23, 13, 4, 6, 0.0);
-    stampRect(grid, 6, 15, 2, 2, 1);
-    grid[15][7] = 6; // relay06_1
-    grid[16][6] = 8;
-    stampRect(grid, 24, 15, 2, 2, 1);
-    grid[15][24] = 6; // relay06_2
-    grid[16][25] = 8;
-
-    // Central dry spine (0.0m) + Pump Control Dais (+0.35m)
-    stampRect(floorH, 13, 6, 6, 22, 0.0);
-    stampRect(floorH, 14, 13, 4, 6, 0.35);
-    stampRect(grid, 15, 15, 2, 2, 1);
-    grid[16][15] = 6; // term06A
-    grid[16][16] = 10; // term06Med (cyan med station)
-
-    // South entry bulkhead 06-A (ascent to S05)
-    stampRect(grid, 14, 30, 4, 1, 1);
-    grid[30][16] = 4;
-
-    // North +1.40m Elevated Gantry housing Bulkhead 06-B
-    stampRect(floorH, 11, 2, 10, 3, 1.40);
-    stampRect(grid, 11, 1, 10, 1, 1);
-    grid[1][16] = 9; // bh06B
-    grid[1][14] = 8;
-    grid[1][18] = 8;
-    // West & East stepped gantry ramps (+0.35 -> +0.70 -> +1.05 -> +1.40)
-    stampRect(floorH, 9, 4, 2, 2, 0.35);
-    stampRect(floorH, 9, 2, 2, 2, 0.70);
-    stampRect(floorH, 10, 2, 1, 2, 1.05);
-    stampRect(floorH, 21, 4, 2, 2, 0.35);
-    stampRect(floorH, 21, 2, 2, 2, 0.70);
-    stampRect(floorH, 21, 2, 1, 2, 1.05);
-
-    // Overhead conduit bridges
-    stampRect(ceilH, 3, 10, 26, 2, 3.2);
-    stampRect(ceilTopH, 3, 10, 26, 2, 4.2);
-    stampRect(ceilH, 3, 21, 26, 2, 3.2);
-    stampRect(ceilTopH, 3, 21, 26, 2, 4.2);
-
-    const shiftZones6: MegaShiftZone[] = [
-      { x: 4, y: 8, w: 2, h: 2, active: true, kind: 'WALL' },
-      { x: 26, y: 8, w: 2, h: 2, active: false, kind: 'WALL' },
-      { x: 4, y: 22, w: 2, h: 2, active: false, kind: 'WALL' },
-      { x: 26, y: 22, w: 2, h: 2, active: true, kind: 'WALL' },
+    const blueprint: string[] = [
+          "################################",
+          "#.......###.......##....##.....#",
+          "##.####.###.#####.##.##.##.....#",
+          "##.####.....#####.##.##........#",
+          "##.########.......##.#####.=...#",
+          "##.#........#####===========#..#",
+          "##.########.#####=########.....#",
+          "#...###...#.#####=........#..#.#",
+          "###.###.#.#......=##...#####.#.#",
+          "#.......#.#######=##...###.....#",
+          "#.#######.###=====##...###.###.#",
+          "#.....###.###=######...###.###.#",
+          "#.###.###.###=######.......###.#",
+          "#.###....==..=######.#####.###.#",
+          "#.#######=###.######.#####.###.#",
+          "#=========###...........##.....#",
+          "#=#######.###.###.#####.##.###.#",
+          "#=....###.....###.#####.##.###.#",
+          "#=###.#######.###.......##.###.#",
+          "#=###.....###.###...######.###.#",
+          "#=#######.###.......######.....#",
+          "#=....###.#########......#.###.#",
+          "#=###.##........########.#.###.#",
+          "#=###.#######...###......#.....#",
+          "#=....###.......###.######.##.##",
+          "#=#######.#####.###.######.##.##",
+          "#==...###...........######.##.##",
+          "#.=...###..########.######.##.##",
+          "#.=........########.#########.##",
+          "#.=..######....................#",
+          "###########.##################.#",
+          "################################"
     ];
-    for (const z of shiftZones6) {
-      if (z.active && z.kind !== 'FLOOR_DROP') stampRect(grid, z.x, z.y, z.w, z.h, 1);
-    }
 
-    const bh06A: MegaBulkhead = {
-      id: 'bh-06a',
-      x: 16,
-      y: 29,
-      wallX: 16,
-      wallY: 30,
-      label: 'BULKHEAD 06-A // SECTOR 05 ASCENT',
-      role: 'SURFACE_A',
-      targetDepth: 5,
+    const buildTrenchGeo = (powered: boolean) => {
+      const g = makeGrid(1);
+      const fh = makeFloor(0);
+      const ch = makeCeil(2.4);
+      const cth = makeCeil(3.1);
+      const wh = makeWallH(0);
+      for (let y = 0; y < 32; y++) {
+        for (let x = 0; x < 32; x++) {
+          const chCell = blueprint[y][x];
+          if (chCell === '#') {
+            g[y][x] = 1;
+          } else {
+            g[y][x] = 0;
+            fh[y][x] = chCell === '=' ? -0.06 : 0;
+          }
+        }
+      }
+      // Four Distress Terminal CRT consoles recessed into server monolith faces
+      g[21][8] = 6;
+      g[6][8] = 6;
+      g[20][21] = 6;
+      g[6][21] = 6;
+
+      // NE Deep Vault Auxiliary Breaker panel on North wall (tile 13 locked / 14 tripped)
+      g[0][29] = powered ? 14 : 13;
+
+      // SW Spawn Bulkhead 06-B on South wall (always crimson B descent door; green beacon signals unlock)
+      g[30][2] = 9;
+
+      return { g, fh, ch, cth, wh };
     };
+
+    const darkGeo = buildTrenchGeo(false);
+    const amberGeo = buildTrenchGeo(true);
+
+    // Emergency floor-strip micro-lights along recessed conduit + terminal screen spill
+    const darkLights: Array<{ x: number; y: number; r: number; g: number; b: number; radius: number; intensity: number }> = [
+      // Evenly spaced low-spill strip lights along the continuous SW->NE emergency conduit spine
+      { x: 2.5, y: 29.5, r: 0.92, g: 0.14, b: 0.10, radius: 2.5, intensity: 0.46 },
+      { x: 1.5, y: 25.5, r: 0.95, g: 0.22, b: 0.06, radius: 2.3, intensity: 0.36 },
+      { x: 1.5, y: 20.5, r: 0.95, g: 0.22, b: 0.06, radius: 2.3, intensity: 0.36 },
+      { x: 1.5, y: 15.5, r: 0.95, g: 0.22, b: 0.06, radius: 2.3, intensity: 0.36 },
+      { x: 6.5, y: 15.5, r: 0.95, g: 0.22, b: 0.06, radius: 2.3, intensity: 0.36 },
+      { x: 9.5, y: 13.5, r: 0.95, g: 0.22, b: 0.06, radius: 2.3, intensity: 0.36 },
+      { x: 13.5, y: 12.5, r: 0.95, g: 0.22, b: 0.06, radius: 2.3, intensity: 0.36 },
+      { x: 16.5, y: 10.5, r: 0.95, g: 0.22, b: 0.06, radius: 2.3, intensity: 0.36 },
+      { x: 17.5, y: 6.5, r: 0.95, g: 0.22, b: 0.06, radius: 2.3, intensity: 0.36 },
+      { x: 21.5, y: 5.5, r: 0.95, g: 0.22, b: 0.06, radius: 2.3, intensity: 0.36 },
+      { x: 26.5, y: 5.5, r: 0.95, g: 0.22, b: 0.06, radius: 2.3, intensity: 0.36 },
+      // Cold cyan CRT spill on the four distress terminals
+      { x: 8.5, y: 22.3, r: 0.16, g: 0.68, b: 0.88, radius: 2.5, intensity: 0.52 },
+      { x: 8.5, y: 7.3, r: 0.16, g: 0.68, b: 0.88, radius: 2.5, intensity: 0.52 },
+      { x: 21.5, y: 21.3, r: 0.16, g: 0.68, b: 0.88, radius: 2.5, intensity: 0.52 },
+      { x: 21.5, y: 7.3, r: 0.16, g: 0.68, b: 0.88, radius: 2.5, intensity: 0.52 },
+      // NE Auxiliary Breaker vault beacon right in front of (29, 0)
+      { x: 29.5, y: 1.4, r: 1.0, g: 0.26, b: 0.08, radius: 4.2, intensity: 0.88 },
+    ];
+
+    // Post-breaker harsh amber floodlights across the entire Data Trench
+    const amberLights: Array<{ x: number; y: number; r: number; g: number; b: number; radius: number; intensity: number }> = [
+      { x: 2.5, y: 28.5, r: 0.24, g: 0.95, b: 0.52, radius: 5.8, intensity: 1.15 }, // Bulkhead 06-B UNLOCKED beacon
+      { x: 8.5, y: 22.5, r: 1.0, g: 0.54, b: 0.10, radius: 7.2, intensity: 1.15 },
+      { x: 8.5, y: 7.5, r: 1.0, g: 0.54, b: 0.10, radius: 7.2, intensity: 1.15 },
+      { x: 15.5, y: 15.5, r: 1.0, g: 0.56, b: 0.12, radius: 8.0, intensity: 1.22 },
+      { x: 21.5, y: 21.5, r: 1.0, g: 0.54, b: 0.10, radius: 7.2, intensity: 1.15 },
+      { x: 21.5, y: 7.5, r: 1.0, g: 0.54, b: 0.10, radius: 7.2, intensity: 1.15 },
+      { x: 28.5, y: 2.5, r: 1.0, g: 0.62, b: 0.14, radius: 7.6, intensity: 1.28 },
+      { x: 4.5, y: 15.5, r: 1.0, g: 0.48, b: 0.08, radius: 6.2, intensity: 1.02 },
+      { x: 24.5, y: 29.5, r: 1.0, g: 0.48, b: 0.08, radius: 6.2, intensity: 1.02 },
+      { x: 14.5, y: 27.0, r: 1.0, g: 0.52, b: 0.10, radius: 6.6, intensity: 1.06 },
+      { x: 15.5, y: 4.5, r: 1.0, g: 0.52, b: 0.10, radius: 6.6, intensity: 1.06 },
+    ];
+
+    const buildCornerPortals = (layerId: string): MegaPortalSwap[] => [
+      // Fold 1: NW outer trench (x=2, y=4 going North) <-> SE outer trench (x=29, y=26 going North)
+      {
+        id: `s06-fold-nw-to-se-${layerId}`,
+        x0: 2.0,
+        y0: 3.8,
+        x1: 3.0,
+        y1: 4.2,
+        targetLayerId: layerId,
+        offsetX: 27.0,
+        offsetY: 22.0,
+        offsetZ: 0,
+        silent: true,
+        visualPlane: { axis: 'Y', coord: 4, minSpan: 2, maxSpan: 3, dir: -1, apertureMinZ: 0, apertureMaxZ: 2.4 },
+        exitPlane: { axis: 'Y', coord: 26, minSpan: 29, maxSpan: 30, dir: -1 },
+      },
+      {
+        id: `s06-fold-se-to-nw-${layerId}`,
+        x0: 29.0,
+        y0: 25.8,
+        x1: 30.0,
+        y1: 26.2,
+        targetLayerId: layerId,
+        offsetX: -27.0,
+        offsetY: -22.0,
+        offsetZ: 0,
+        silent: true,
+        visualPlane: { axis: 'Y', coord: 26, minSpan: 29, maxSpan: 30, dir: 1, apertureMinZ: 0, apertureMaxZ: 2.4 },
+        exitPlane: { axis: 'Y', coord: 4, minSpan: 2, maxSpan: 3, dir: 1 },
+      },
+      // Fold 2: South-East service cut (x=24, y=29 going East) <-> Mid-West rack aisle (x=4, y=15 going East)
+      {
+        id: `s06-fold-se-to-w-${layerId}`,
+        x0: 23.8,
+        y0: 29.0,
+        x1: 24.2,
+        y1: 30.0,
+        targetLayerId: layerId,
+        offsetX: -20.0,
+        offsetY: -14.0,
+        offsetZ: 0,
+        silent: true,
+        visualPlane: { axis: 'X', coord: 24, minSpan: 29, maxSpan: 30, dir: 1, apertureMinZ: 0, apertureMaxZ: 2.4 },
+        exitPlane: { axis: 'X', coord: 4, minSpan: 15, maxSpan: 16, dir: 1 },
+      },
+      {
+        id: `s06-fold-w-to-se-${layerId}`,
+        x0: 3.8,
+        y0: 15.0,
+        x1: 4.2,
+        y1: 16.0,
+        targetLayerId: layerId,
+        offsetX: 20.0,
+        offsetY: 14.0,
+        offsetZ: 0,
+        silent: true,
+        visualPlane: { axis: 'X', coord: 4, minSpan: 15, maxSpan: 16, dir: -1, apertureMinZ: 0, apertureMaxZ: 2.4 },
+        exitPlane: { axis: 'X', coord: 24, minSpan: 29, maxSpan: 30, dir: -1 },
+      },
+    ];
+
     const bh06B: MegaBulkhead = {
       id: 'bh-06b',
-      x: 16,
-      y: 2,
-      wallX: 16,
-      wallY: 1,
+      x: 2,
+      y: 29,
+      wallX: 2,
+      wallY: 30,
       label: 'BULKHEAD 06-B // SECTOR 07 DESCENT',
       role: 'DESCENT_B',
       targetDepth: 7,
-      requiredRelays: ['s06-r1', 's06-r2'],
+      requiredRelays: ['aux-breaker-06'],
     };
 
-    const term06A: MegaTerminal = {
-      id: 'term-06a',
-      x: 15,
-      y: 16,
-      label: 'TERMINAL // RESERVOIR SPINE',
-      header: 'SECTOR 06 // COOLANT RESERVOIR TELEMETRY',
-      kind: 'LOG',
-      entries: [
-        {
-          stamp: 'THERMAL // -07.0M',
-          lines: [
-            'PRIMARY HEAT EXCHANGER BASINS DRAINED TO -1.20M.',
-            'TWO MANUAL PUMP RELAYS (WEST & EAST PIERS) HOLD BULKHEAD 06-B.',
-            'SURVEYOR ACOUSTICS AMPLIFIED ACROSS BASIN WALLS.',
-          ],
-        },
-      ],
-    };
-    const term06Med: MegaTerminal = {
-      id: 'term-06-med',
-      x: 16,
-      y: 16,
-      label: 'MED-STATION // 06-SPINE',
-      header: 'SUIT VITALITY DISPENSER // SECTOR 06',
-      kind: 'MED_STATION',
-      maxUses: 2,
-      entries: [
-        {
-          stamp: 'MED // STANDBY',
-          lines: ['EMERGENCY NANITE PATCH READY. INTERACT TO RESTORE SUIT VITALITY.'],
-        },
-      ],
-    };
-    const relay06_1: MegaTerminal = {
-      id: 'relay-06-1',
-      x: 7,
-      y: 15,
-      label: 'RELAY 06-1 // WEST PUMP PIER',
-      header: 'COOLANT INTERLOCK RELAY 01',
-      kind: 'RELAY_LOCK',
-      relayId: 's06-r1',
-      entries: [
-        {
-          stamp: 'INTERLOCK // 06-1',
-          lines: ['WEST RESERVOIR PRESSURE EQUALIZED. NORTH GANTRY SEAL PARTIALLY RELEASED.'],
-        },
-      ],
-    };
-    const relay06_2: MegaTerminal = {
-      id: 'relay-06-2',
-      x: 24,
-      y: 15,
-      label: 'RELAY 06-2 // EAST PUMP PIER',
-      header: 'COOLANT INTERLOCK RELAY 02',
-      kind: 'RELAY_LOCK',
-      relayId: 's06-r2',
-      entries: [
-        {
-          stamp: 'INTERLOCK // 06-2',
-          lines: ['EAST RESERVOIR PRESSURE EQUALIZED. BULKHEAD 06-B READY FOR CYCLE.'],
-        },
-      ],
-    };
-
-    const terminals6 = [term06A, term06Med, relay06_1, relay06_2];
-    const bulkheads6 = [bh06A, bh06B];
-    const inscriptions6: DungeonInscription[] = [
-      { x: 16, y: 27, kind: 'CRITICAL', text: 'ELEV -07 // COOLANT RESERVOIR — TRIP WEST & EAST PUMP RELAYS' },
-      { x: 16, y: 12, kind: 'CRITICAL', text: 'NORTH GANTRY (+1.40M) // BULKHEAD 06-B AHEAD' },
+    const terminals6: MegaTerminal[] = [
+      {
+        id: 'term-06-d1',
+        x: 8,
+        y: 21,
+        label: 'DISTRESS NODE 06-A',
+        header: 'RAW PACKET DUMP // RACK BANK SW-01',
+        kind: 'LOG',
+        entries: [
+          {
+            stamp: 'PKT // UNFORMATTED',
+            lines: ['[LIVE TELEMETRY POPULATED AT INTERACTION]'],
+          },
+        ],
+      },
+      {
+        id: 'term-06-d2',
+        x: 8,
+        y: 6,
+        label: 'DISTRESS NODE 06-B',
+        header: 'RAW PACKET DUMP // RACK BANK NW-04',
+        kind: 'LOG',
+        entries: [
+          {
+            stamp: 'PKT // UNFORMATTED',
+            lines: ['[LIVE TELEMETRY POPULATED AT INTERACTION]'],
+          },
+        ],
+      },
+      {
+        id: 'term-06-d3',
+        x: 21,
+        y: 20,
+        label: 'DISTRESS NODE 06-C',
+        header: 'RAW PACKET DUMP // RACK BANK SE-07',
+        kind: 'LOG',
+        entries: [
+          {
+            stamp: 'PKT // UNFORMATTED',
+            lines: ['[LIVE TELEMETRY POPULATED AT INTERACTION]'],
+          },
+        ],
+      },
+      {
+        id: 'term-06-d4',
+        x: 21,
+        y: 6,
+        label: 'DISTRESS NODE 06-D',
+        header: 'RAW PACKET DUMP // RACK BANK NE-09',
+        kind: 'LOG',
+        entries: [
+          {
+            stamp: 'PKT // UNFORMATTED',
+            lines: ['[LIVE TELEMETRY POPULATED AT INTERACTION]'],
+          },
+        ],
+      },
+      {
+        id: 'term-06-breaker',
+        x: 29,
+        y: 0,
+        label: 'AUXILIARY BREAKER // COLD-STORAGE LOCKDOWN',
+        header: 'HIGH-VOLTAGE BUS // SECTOR 06 OVERRIDE',
+        kind: 'LOG',
+        entries: [
+          {
+            stamp: 'AUX-BUS // TRIPPED',
+            lines: [
+              'COLD-STORAGE LOCKDOWN DISENGAGED.',
+              'EMERGENCY AMBER FLOODLIGHTING ENGAGED ACROSS ALL RACK AISLES.',
+              'BULKHEAD 06-B (SW CORNER) INTERLOCK RELEASED.',
+              'WARNING: SURVEYOR UNIT HAS LOCKED ONTO BREAKER TRIP SIGNATURE.',
+            ],
+          },
+        ],
+      },
     ];
+
     const scenery6: DungeonSceneryProp[] = [
-      { x: 13, y: 24, kind: 'CONDUIT_STACK' },
-      { x: 18, y: 24, kind: 'CONDUIT_STACK' },
-      { x: 13, y: 8, kind: 'SIGNAL_PYLON' },
-      { x: 18, y: 8, kind: 'SIGNAL_PYLON' },
-      { x: 5, y: 11, kind: 'MEGA_CHAIN' },
-      { x: 26, y: 11, kind: 'MEGA_CHAIN' },
+      // Grounded cold-storage chillers & conduit stacks tucked strictly into corner recesses
+      { x: 1, y: 26, kind: 'CONDUIT_STACK' },
+      { x: 4, y: 26, kind: 'MEGA_VENT' },
+      { x: 26, y: 1, kind: 'CONDUIT_STACK' },
+      { x: 30, y: 4, kind: 'MEGA_VENT' },
+      { x: 26, y: 4, kind: 'SIGNAL_PYLON' },
     ];
 
-    const layer06A: MegaLayerVariant = {
-      id: '06-A',
-      grid,
-      floorH,
-      ceilH,
-      ceilTopH,
-      wallH,
+    const inscriptions6: DungeonInscription[] = [
+      { x: 3, y: 28, text: 'BULKHEAD 06-B DEAD // RESTORE POWER AT NE AUXILIARY BREAKER' },
+      { x: 27, y: 3, text: 'NE DEEP VAULT // HIGH-VOLTAGE AUXILIARY BREAKER AHEAD' },
+    ];
+
+    const layer06Dark: MegaLayerVariant = {
+      id: '06-DARK',
+      grid: darkGeo.g,
+      floorH: darkGeo.fh,
+      ceilH: darkGeo.ch,
+      ceilTopH: darkGeo.cth,
+      wallH: darkGeo.wh,
       scenery: scenery6,
       terminals: terminals6,
       inscriptions: inscriptions6,
       exit: { x: bh06B.x, y: bh06B.y, label: bh06B.label },
-      bulkheads: bulkheads6,
-      shiftZones: shiftZones6,
-      portalSwaps: [],
+      bulkheads: [bh06B],
+      shiftZones: [],
+      portalSwaps: buildCornerPortals('06-DARK'),
+      wallHeightScaleOverride: 2.4,
+      customLights: darkLights,
+      elevLabelOverride: 'ELEV -07.0 // LOCKDOWN',
+    };
+
+    const layer06Amber: MegaLayerVariant = {
+      id: '06-AMBER',
+      grid: amberGeo.g,
+      floorH: amberGeo.fh,
+      ceilH: amberGeo.ch,
+      ceilTopH: amberGeo.cth,
+      wallH: amberGeo.wh,
+      scenery: scenery6,
+      terminals: terminals6,
+      inscriptions: inscriptions6,
+      exit: { x: bh06B.x, y: bh06B.y, label: bh06B.label },
+      bulkheads: [bh06B],
+      shiftZones: [],
+      portalSwaps: buildCornerPortals('06-AMBER'),
+      wallHeightScaleOverride: 2.4,
+      customLights: amberLights,
+      elevLabelOverride: 'ELEV -07.0 // AMBER FLOOD',
     };
 
     return {
       id: 'megastructure-06',
-      title: 'SECTOR 06 // COOLANT RESERVOIR',
-      subtitle: 'ELEV -07 // THERMAL BASIN',
+      title: 'SECTOR 06 // COLD-STORAGE DATA TRENCH',
+      subtitle: 'ELEV -07 // COLD-STORAGE ARCHIVE',
       mode: 'SANDBOX',
       biome: 'CRYPT',
       act: 1,
-      grid,
-      floorH,
-      ceilH,
-      ceilTopH,
-      wallH,
-      wrapAround: true,
+      grid: layer06Dark.grid,
+      floorH: layer06Dark.floorH,
+      ceilH: layer06Dark.ceilH,
+      ceilTopH: layer06Dark.ceilTopH,
+      wallH: layer06Dark.wallH,
       megastructure: true,
       megaDepth: 6,
       megaStyle: 'TRENCH',
-      megaLayerId: '06-A',
-      megaLayers: { '06-A': layer06A },
-      shiftZones: shiftZones6,
-      portalSwaps: [],
+      megaLayerId: '06-DARK',
+      megaLayers: {
+        '06-DARK': layer06Dark,
+        '06-AMBER': layer06Amber,
+      },
+      shiftZones: [],
+      portalSwaps: layer06Dark.portalSwaps,
       terminals: terminals6,
-      bulkheads: bulkheads6,
+      bulkheads: [bh06B],
       stalkerProfile: 'CAT_AND_MOUSE',
-      start: { x: 16, y: 28, dir: 0 },
-      ascentStart: { x: 16, y: 3, dir: 2 },
+      start: { x: 2, y: 28, dir: 1 },
+      ascentStart: { x: 2, y: 28, dir: 1 },
       exit: { x: bh06B.x, y: bh06B.y, label: bh06B.label },
       inscriptions: inscriptions6,
       entitySlots: [],
@@ -2484,229 +2612,211 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
 
   if (clamped === 7) {
     // ========================================================================
-    // SECTOR 07 // KUIPER RELAY ARRAY (GALLERY, CAT_AND_MOUSE)
-    // Four signal-array monoliths around a recessed central dish (-0.60m).
-    // Three relay locks + TURN_BACK_RECURSION bridge to Bulkhead 07-B.
+    // SECTOR 07 // ABYSS GANTRY (ABYSS, PASSIVE)
+    // Linear concrete gauntlet suspended over the Sector 00 void (-12.0m).
+    // Three linked island platforms separated by retracted bridges, low 0.78m
+    // floorH barricades, tall cover pillars, a middle-island Med-Station,
+    // and Bulkhead 07-B visible straight across the abyss from spawn.
     // ========================================================================
-    const grid = makeGrid(0);
-    const floorH = makeFloor(0);
-    const floorHB = makeFloor(0);
-    const ceilH = makeCeil(99);
-    const ceilTopH = makeCeil(99);
-    const wallH = makeWallH(0);
+    const g = makeGrid(0);
+    const fh = makeFloor(-12.0);
+    const ch = makeCeil(99);
+    const cth = makeCeil(99);
+    const wh = makeWallH(0);
 
-    stampRect(grid, 0, 0, 32, 1, 1);
-    stampRect(grid, 0, 31, 32, 1, 1);
-    stampRect(grid, 0, 0, 1, 32, 1);
-    stampRect(grid, 31, 0, 1, 32, 1);
+    // Spawn gantry (South): x=15..17, y=28..30
+    stampRect(fh, 15, 28, 3, 3, 0.0);
 
-    // Recessed central dish pit (-0.60m) with stepped rim (-0.30m)
-    stampRect(floorH, 10, 10, 12, 12, -0.30);
-    stampRect(floorH, 12, 12, 8, 8, -0.60);
-    stampRect(floorHB, 10, 10, 12, 12, -0.30);
-    stampRect(floorHB, 12, 12, 8, 8, -0.60);
+    // Island 1 (South Platform): x=11..21, y=23..27
+    stampRect(fh, 11, 23, 11, 5, 0.0);
+    // Low concrete barricades (0.78m) + flanking cover pillars
+    fh[24][13] = 0.78; fh[24][14] = 0.78;
+    fh[24][18] = 0.78; fh[24][19] = 0.78;
+    g[26][12] = 1; wh[26][12] = 3.2;
+    g[26][20] = 1; wh[26][20] = 3.2;
+    // Manual Bridge Lock 1 (offset East so center sightline to exit stays clear)
+    g[23][18] = 13; wh[23][18] = 1.6;
 
-    // North chasm (-6.0m) separating main array from Bulkhead 07-B until 07-B bridge manifests
-    stampRect(floorH, 4, 4, 24, 4, -6.0);
-    stampRect(floorHB, 4, 4, 24, 4, -6.0);
-    stampRect(floorHB, 15, 4, 3, 4, 0.0); // Manifested skybridge on layer 07-B
+    // Bridge 1 gap: x=15..17, y=20..22 (retracted at -12.0m)
 
-    // Four orbital-telemetry monoliths
-    stampRect(grid, 6, 9, 3, 3, 1);
-    grid[10][8] = 6; // relay07_1 (NW)
-    grid[9][7] = 8;
-    stampRect(grid, 23, 9, 3, 3, 1);
-    grid[10][23] = 6; // relay07_2 (NE)
-    grid[9][24] = 8;
-    stampRect(grid, 6, 20, 3, 3, 1);
-    grid[21][8] = 6; // relay07_3 (SW)
-    grid[22][7] = 8;
-    stampRect(grid, 23, 20, 3, 3, 1);
-    grid[21][23] = 10; // term07Med (SE)
-    grid[22][24] = 8;
+    // Island 2 (Middle Platform): x=11..21, y=14..19
+    stampRect(fh, 11, 14, 11, 6, 0.0);
+    fh[15][13] = 0.78; fh[15][14] = 0.78;
+    fh[15][18] = 0.78; fh[15][19] = 0.78;
+    fh[18][13] = 0.78; fh[18][19] = 0.78;
+    g[16][12] = 1; wh[16][12] = 3.4;
+    g[16][20] = 1; wh[16][20] = 3.4;
+    // Middle-island Med-Station (West housing)
+    g[16][11] = 11; wh[16][11] = 1.6;
+    // Manual Bridge Lock 2 (offset West)
+    g[14][14] = 13; wh[14][14] = 1.6;
 
-    // Central Dish Telemetry Console
-    stampRect(grid, 15, 15, 2, 2, 1);
-    grid[16][15] = 6; // term07A
-    grid[16][16] = 8;
+    // Bridge 2 gap: x=15..17, y=11..13 (retracted at -12.0m)
 
-    // South entry bulkhead 07-A & North descent bulkhead 07-B
-    stampRect(grid, 14, 30, 4, 1, 1);
-    grid[30][16] = 4;
-    stampRect(grid, 14, 1, 4, 1, 1);
-    grid[1][16] = 9;
+    // Island 3 (North Platform): x=11..21, y=6..10
+    stampRect(fh, 11, 6, 11, 5, 0.0);
+    fh[7][13] = 0.78; fh[7][14] = 0.78;
+    fh[7][18] = 0.78; fh[7][19] = 0.78;
+    fh[9][13] = 0.78; fh[9][19] = 0.78;
+    g[8][12] = 1; wh[8][12] = 3.6;
+    g[8][20] = 1; wh[8][20] = 3.6;
+    // Manual Bridge Lock 3 (offset East)
+    g[6][18] = 13; wh[6][18] = 1.6;
 
-    const bh07A: MegaBulkhead = {
-      id: 'bh-07a',
-      x: 16,
-      y: 29,
-      wallX: 16,
-      wallY: 30,
-      label: 'BULKHEAD 07-A // SECTOR 06 ASCENT',
-      role: 'SURFACE_A',
-      targetDepth: 6,
-    };
-    const bh07B: MegaBulkhead = {
-      id: 'bh-07b',
-      x: 16,
-      y: 2,
-      wallX: 16,
-      wallY: 1,
-      label: 'BULKHEAD 07-B // SECTOR 08 DESCENT',
-      role: 'DESCENT_B',
-      targetDepth: 8,
-      requiredRelays: ['s07-r1', 's07-r2', 's07-r3'],
-    };
+    // Bridge 3 gap: x=15..17, y=3..5 (retracted at -12.0m)
 
-    const term07A: MegaTerminal = {
-      id: 'term-07a',
-      x: 15,
-      y: 16,
-      label: 'TERMINAL // KUIPER DISH',
-      header: 'SECTOR 07 // KUIPER BELT SWARM CARRIER',
-      kind: 'LOG',
-      entries: [
-        {
-          stamp: 'SWARM // 42.8 AU',
-          lines: [
-            'THE GREAT VENUTIAN IS NOT LOCAL. THIS SHAFT IS ONLY ITS ANCHOR.',
-            'MILLIONS OF MICRO-PROBES IN THE KUIPER BELT SHARE ONE CONSENSUS CLOCK.',
-            'REVERSE YOUR ORBIT AROUND THE DISH TWICE TO ALIGN THE NORTH BRIDGE.',
-          ],
-        },
-      ],
-    };
-    const term07Med: MegaTerminal = {
-      id: 'term-07-med',
-      x: 23,
-      y: 21,
-      label: 'MED-STATION // 07-SE',
-      header: 'SUIT VITALITY DISPENSER // SECTOR 07',
-      kind: 'MED_STATION',
-      maxUses: 2,
-      entries: [{ stamp: 'MED // STANDBY', lines: ['SUIT VITALITY RESTORATION AVAILABLE.'] }],
-    };
-    const relay07_1: MegaTerminal = {
-      id: 'relay-07-1',
-      x: 8,
-      y: 10,
-      label: 'ARRAY RELAY 07-1 // NW',
-      header: 'KUIPER RELAY LOCK 01',
-      kind: 'RELAY_LOCK',
-      relayId: 's07-r1',
-      entries: [{ stamp: 'SYNC // 07-1', lines: ['NW CARRIER PHASE LOCKED.'] }],
-    };
-    const relay07_2: MegaTerminal = {
-      id: 'relay-07-2',
-      x: 23,
-      y: 10,
-      label: 'ARRAY RELAY 07-2 // NE',
-      header: 'KUIPER RELAY LOCK 02',
-      kind: 'RELAY_LOCK',
-      relayId: 's07-r2',
-      entries: [{ stamp: 'SYNC // 07-2', lines: ['NE CARRIER PHASE LOCKED.'] }],
-    };
-    const relay07_3: MegaTerminal = {
-      id: 'relay-07-3',
-      x: 8,
-      y: 21,
-      label: 'ARRAY RELAY 07-3 // SW',
-      header: 'KUIPER RELAY LOCK 03',
-      kind: 'RELAY_LOCK',
-      relayId: 's07-r3',
-      entries: [{ stamp: 'SYNC // 07-3', lines: ['SW CARRIER PHASE LOCKED. BULKHEAD 07-B UNLOCKED.'] }],
-    };
+    // Far Descent Bulkhead Landing: x=14..18, y=1..2
+    stampRect(fh, 14, 1, 5, 2, 0.0);
+    g[1][15] = 1; wh[1][15] = 3.0;
+    g[1][16] = 9; wh[1][16] = 3.0; // Descent Bulkhead 07-B (red B)
+    g[1][17] = 1; wh[1][17] = 3.0;
 
-    const terminals7 = [term07A, term07Med, relay07_1, relay07_2, relay07_3];
-    const bulkheads7 = [bh07A, bh07B];
-    const scenery7: DungeonSceneryProp[] = [
-      { x: 11, y: 11, kind: 'SIGNAL_PYLON' },
-      { x: 20, y: 11, kind: 'SIGNAL_PYLON' },
-      { x: 11, y: 20, kind: 'SIGNAL_PYLON' },
-      { x: 20, y: 20, kind: 'SIGNAL_PYLON' },
-      { x: 16, y: 25, kind: 'OBS_BOOTH' },
-    ];
-    const turnBack7: MegaTurnBackZone[] = [
+    const terminals7: MegaTerminal[] = [
       {
-        id: 'turnback-07-dish',
-        centerX: 16,
-        centerY: 16,
-        minRadius: 3.0,
-        maxRadius: 11.5,
-        requiredReversals: 2,
-        targetLayerId: '07-B',
-        hintText: 'KUIPER DISH PHASE ALIGNED // NORTH BRIDGE MANIFESTED',
+        id: 'term-07-lock1',
+        x: 18,
+        y: 23,
+        label: 'BRIDGE LOCK 07-1 // EXTEND SPAN',
+        header: 'GANTRY SPAN 01 // MANUAL LOCK',
+        kind: 'RELAY_LOCK',
+        relayId: 'bridge-07-1',
+        entries: [
+          {
+            stamp: 'SPAN-01 // MANUAL OVERRIDE',
+            lines: ['EXTENDING GANTRY SPAN 01 ACROSS ABYSS.'],
+          },
+        ],
+      },
+      {
+        id: 'term-07-med',
+        x: 11,
+        y: 16,
+        label: 'BIO-GEL MED-STATION // ISLAND 02',
+        header: 'EMERGENCY TRAUMA DISPENSER',
+        kind: 'MED_STATION',
+        maxUses: 2,
+        entries: [
+          {
+            stamp: 'TRAUMA-07 // ONLINE',
+            lines: ['EMERGENCY BIO-GEL RESERVOIR READY.'],
+          },
+        ],
+      },
+      {
+        id: 'term-07-lock2',
+        x: 14,
+        y: 14,
+        label: 'BRIDGE LOCK 07-2 // EXTEND SPAN',
+        header: 'GANTRY SPAN 02 // MANUAL LOCK',
+        kind: 'RELAY_LOCK',
+        relayId: 'bridge-07-2',
+        entries: [
+          {
+            stamp: 'SPAN-02 // MANUAL OVERRIDE',
+            lines: ['EXTENDING GANTRY SPAN 02 ACROSS ABYSS.'],
+          },
+        ],
+      },
+      {
+        id: 'term-07-lock3',
+        x: 18,
+        y: 6,
+        label: 'BRIDGE LOCK 07-3 // FINAL SPAN',
+        header: 'GANTRY SPAN 03 // FINAL LOCK',
+        kind: 'RELAY_LOCK',
+        relayId: 'bridge-07-3',
+        entries: [
+          {
+            stamp: 'SPAN-03 // PURGE HOST OVERRIDE',
+            lines: ['CLEAR PLATFORM HOSTILES TO DROP FINAL BULKHEAD SPAN.'],
+          },
+        ],
       },
     ];
-    const inscriptions7A: DungeonInscription[] = [
-      { x: 16, y: 27, kind: 'CRITICAL', text: 'ELEV -08 // KUIPER RELAY ARRAY — SYNC 3 MONOLITHS & REVERSE ORBIT' },
-      { x: 16, y: 9, kind: 'CRITICAL', text: 'NORTH CHASM // REVERSE ORBIT AROUND DISH TWICE TO BRIDGE' },
+
+    const bulkheads7: MegaBulkhead[] = [
+      {
+        id: 'bh-07b',
+        x: 16,
+        y: 1,
+        label: 'DESCENT BULKHEAD 07-B // SECTOR 08',
+        wallX: 16,
+        wallY: 1,
+        role: 'DESCENT_B',
+        targetDepth: 8,
+        requiredRelays: ['bridge-07-final'],
+      },
     ];
-    const inscriptions7B: DungeonInscription[] = [
-      { x: 16, y: 9, kind: 'CRITICAL', text: 'NORTH BRIDGE LOCKED // PROCEED TO BULKHEAD 07-B' },
+
+    const scenery7: DungeonSceneryProp[] = [
+      { x: 11, y: 27, kind: 'SIGNAL_PYLON' },
+      { x: 21, y: 27, kind: 'SIGNAL_PYLON' },
+      { x: 11, y: 19, kind: 'SIGNAL_PYLON' },
+      { x: 21, y: 19, kind: 'SIGNAL_PYLON' },
+      { x: 11, y: 10, kind: 'SIGNAL_PYLON' },
+      { x: 21, y: 10, kind: 'SIGNAL_PYLON' },
+      { x: 14, y: 2, kind: 'CONDUIT_STACK' },
+      { x: 18, y: 2, kind: 'CONDUIT_STACK' },
+    ];
+
+    const lights7 = [
+      // Stark industrial overhead sodium/cold-white island pools
+      { x: 16.5, y: 29.0, r: 0.78, g: 0.86, b: 0.96, radius: 5.5, intensity: 0.85 },
+      { x: 16.5, y: 25.0, r: 0.86, g: 0.90, b: 0.96, radius: 8.5, intensity: 0.92 },
+      { x: 16.5, y: 16.5, r: 0.86, g: 0.90, b: 0.96, radius: 8.5, intensity: 0.92 },
+      { x: 11.8, y: 16.5, r: 0.22, g: 0.92, b: 0.62, radius: 3.6, intensity: 0.80 },
+      { x: 16.5, y: 8.0, r: 0.92, g: 0.82, b: 0.78, radius: 8.5, intensity: 0.92 },
+      // Far descent bulkhead beacon visible from spawn
+      { x: 16.5, y: 2.2, r: 1.0, g: 0.26, b: 0.22, radius: 6.5, intensity: 1.15 },
     ];
 
     const layer07A: MegaLayerVariant = {
       id: '07-A',
-      grid,
-      floorH,
-      ceilH,
-      ceilTopH,
-      wallH,
+      grid: g,
+      floorH: fh,
+      ceilH: ch,
+      ceilTopH: cth,
+      wallH: wh,
       scenery: scenery7,
       terminals: terminals7,
-      inscriptions: inscriptions7A,
-      exit: { x: bh07B.x, y: bh07B.y, label: bh07B.label },
+      inscriptions: [],
       bulkheads: bulkheads7,
-      turnBackZones: turnBack7,
+      shiftZones: [],
       portalSwaps: [],
-    };
-    const layer07B: MegaLayerVariant = {
-      id: '07-B',
-      grid,
-      floorH: floorHB,
-      ceilH,
-      ceilTopH,
-      wallH,
-      scenery: scenery7,
-      terminals: terminals7,
-      inscriptions: inscriptions7B,
-      exit: { x: bh07B.x, y: bh07B.y, label: bh07B.label },
-      bulkheads: bulkheads7,
-      turnBackZones: [],
-      portalSwaps: [],
+      customLights: lights7,
+      exit: { x: 16, y: 1, label: 'DESCENT BULKHEAD 07-B' },
+      elevLabelOverride: 'ELEV -08.0 // ABYSS GANTRY',
     };
 
     return {
+      entitySlots: [],
       id: 'megastructure-07',
-      title: 'SECTOR 07 // KUIPER RELAY ARRAY',
-      subtitle: 'ELEV -08 // DEEP SPACE ANCHOR',
+      title: 'SECTOR 07 // ABYSS GANTRY',
+      subtitle: 'ELEV -08 // VOID CROSSING',
       mode: 'SANDBOX',
       biome: 'CRYPT',
       act: 1,
-      grid,
-      floorH,
-      ceilH,
-      ceilTopH,
-      wallH,
-      wrapAround: true,
+      grid: layer07A.grid,
+      floorH: layer07A.floorH,
+      ceilH: layer07A.ceilH,
+      ceilTopH: layer07A.ceilTopH,
+      wallH: layer07A.wallH,
+      scenery: layer07A.scenery,
+      inscriptions: [],
+      shrines: [],
       megastructure: true,
       megaDepth: 7,
-      megaStyle: 'GALLERY',
+      megaStyle: 'ABYSS',
       megaLayerId: '07-A',
-      megaLayers: { '07-A': layer07A, '07-B': layer07B },
-      turnBackZones: turnBack7,
+      megaLayers: { '07-A': layer07A },
+      shiftZones: [],
       portalSwaps: [],
       terminals: terminals7,
       bulkheads: bulkheads7,
-      stalkerProfile: 'CAT_AND_MOUSE',
-      start: { x: 16, y: 28, dir: 0 },
-      ascentStart: { x: 16, y: 3, dir: 2 },
-      exit: { x: bh07B.x, y: bh07B.y, label: bh07B.label },
-      inscriptions: inscriptions7A,
-      entitySlots: [],
-      shrines: [],
-      scenery: scenery7,
+      stalkerProfile: 'PASSIVE',
+      start: { x: 16, y: 29, dir: 0 },
+      ascentStart: { x: 16, y: 2, dir: 2 },
+      exit: { x: 16, y: 1, label: 'DESCENT BULKHEAD 07-B' },
     };
   }
 
@@ -3125,9 +3235,9 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
   stampRect(grid, 23, 15, 1, 2, 1);
   stampRect(grid, 15, 8, 3, 1, 1);
 
-  // Stepped central Firewall Core plinth (+0.25m rim, +0.35m hatch pad at 15..17)
+  // Stepped central Firewall Core plinth (+0.25m collar; 3x3 lift pad starts recessed at -2.55m)
   stampRect(floorH, 14, 14, 5, 5, 0.25);
-  stampRect(floorH, 15, 15, 3, 3, 0.35);
+  stampRect(floorH, 15, 15, 3, 3, -2.55);
 
   // Sterile overhead lighting gantry ribs
   stampRect(ceilH, 6, 21, 20, 1, 3.4);

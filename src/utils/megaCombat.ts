@@ -35,6 +35,7 @@ export interface MegaCombatMutable {
   hurtDirAngle: number | null;
   hurtDirTimer: number;
   stalkerStunTimer: number;
+  stalkerStunImmuneTimer?: number;
   enemyTimers: Record<string, number>;
 }
 
@@ -262,6 +263,7 @@ export function buildMegaSectorEnemies(ly: DungeonLayout): FpsMegaEnemy[] {
       telegraphCharge: 0,
       animPhase: 0,
       shielded: false,
+      invulnerable: true,
     });
     return list;
   }
@@ -586,6 +588,18 @@ export function stepMegaProjectiles(params: {
     pr.life -= dt;
     if (pr.life <= 0) continue;
     if (pr.owner === 'SPARK') {
+      if (pr.kind === 'FIREWALL_WAVE') {
+        pr.x += pr.vx * dt;
+        pr.y += pr.vy * dt;
+        const gx = Math.floor(pr.x);
+        const gy = Math.floor(pr.y);
+        if (gx < 0 || gy < 0 || gx >= mw || gy >= mh) continue;
+        const tile = curGrid[gy]?.[gx] ?? 1;
+        if (tile !== 0 && tile !== 3) {
+          spawnSpark(pr.x - pr.vx * dt * 0.5, pr.y - pr.vy * dt * 0.5, pr.z);
+          continue;
+        }
+      }
       nextProjs.push(pr);
       continue;
     }
@@ -621,10 +635,15 @@ export function stepMegaProjectiles(params: {
       spawnSpark(prevX, prevY, prevZ);
       continue;
     }
-    if (pr.owner === 'PLAYER' && pr.z !== undefined) {
-      const tileFh = curFloorH ? (curFloorH[gy]?.[gx] ?? 0) : 0;
-      if (tileFh > -5.5 && pr.z <= tileFh + 0.03) {
-        spawnSpark(pr.x, pr.y, tileFh + 0.08);
+    if (pr.z !== undefined) {
+      const tileFhCover = curFloorH ? (curFloorH[gy]?.[gx] ?? 0) : 0;
+      if (pr.owner === 'PLAYER') {
+        if (tileFhCover > -5.5 && pr.z <= tileFhCover + 0.03) {
+          spawnSpark(pr.x, pr.y, tileFhCover + 0.08);
+          continue;
+        }
+      } else if (tileFhCover > 0.45 && pr.z <= tileFhCover + 0.10) {
+        spawnSpark(prevX, prevY, pr.z);
         continue;
       }
     }
@@ -651,22 +670,31 @@ export function stepMegaProjectiles(params: {
           Math.hypot(st.x - stCx, st.y - stCy) < 0.44 &&
           (stCz === undefined || (stCz >= stFloorZ && stCz <= stFloorZ + 2.85))
         ) {
-          c.stalkerStunTimer = 2.5;
-          st.phase = 'FROZEN';
-          st.alertMode = 'LENS';
-          st.agitation = Math.min(1, st.agitation + 0.18);
-          c.hitmarker = 1.0;
-          c.hitmarkerKill = false;
-          spawnSpark(stCx, stCy, stCz);
-          try { ChiptuneAudio.playEnemyHit?.(false); } catch {}
-          showWhisper('SURVEYOR OPTIC STAGGERED // BREAK LINE OF SIGHT', 1800, 'CRITICAL');
+          if ((c.stalkerStunImmuneTimer ?? 0) > 0) {
+            c.hitmarker = 1.0;
+            c.hitmarkerKill = false;
+            spawnSpark(stCx, stCy, stCz);
+            try { ChiptuneAudio.playEnemyHit?.(false); } catch {}
+            showWhisper('SURVEYOR OPTIC SHIELDED // KEEP MOVING', 1300);
+          } else {
+            c.stalkerStunTimer = 1.8;
+            c.stalkerStunImmuneTimer = 6.5;
+            st.phase = 'FROZEN';
+            st.alertMode = 'LENS';
+            st.agitation = Math.min(1, st.agitation + 0.18);
+            c.hitmarker = 1.0;
+            c.hitmarkerKill = false;
+            spawnSpark(stCx, stCy, stCz);
+            try { ChiptuneAudio.playEnemyHit?.(false); } catch {}
+            showWhisper('SURVEYOR OPTIC STAGGERED // BREAK LINE OF SIGHT', 1800, 'CRITICAL');
+          }
           hit = true;
         }
       }
 
       if (!hit) {
         for (const en of enemies) {
-          if (en.state === 'DEAD') continue;
+          if (en.state === 'DEAD' || (en.kind === 'FIREWALL_CORE' && en.hp <= 0)) continue;
           const tEn =
             segLenSq > 1e-6
               ? Math.max(0, Math.min(1, ((en.x - prevX) * segDx + (en.y - prevY) * segDy) / segLenSq))
@@ -691,13 +719,19 @@ export function stepMegaProjectiles(params: {
             (closestZ === undefined || (closestZ >= minHitZ && closestZ <= maxHitZ))
           ) {
             const isFwCore = en.kind === 'FIREWALL_CORE';
-            if (isFwCore && en.shielded) {
-              en.hurtFlash = Math.max(en.hurtFlash, 0.45);
+            if (isFwCore && (en.shielded || en.invulnerable)) {
+              en.hurtFlash = Math.max(en.hurtFlash, 0.42);
               c.hitmarker = 0.4;
               c.hitmarkerKill = false;
               spawnSpark(closestX, closestY, closestZ);
               try { ChiptuneAudio.playShieldLow?.(); } catch {}
-              showWhisper('SUPRA FIREWALL SHIELDED // PURGE ANTIBODIES FIRST', 1600, 'CRITICAL');
+              showWhisper(
+                en.shielded
+                  ? 'SUPRA FIREWALL SHIELDED // PURGE ANTIBODIES FIRST'
+                  : 'SUPRA FIREWALL INITIALIZING // ARMOR LOCKED',
+                1600,
+                'CRITICAL'
+              );
             } else {
               en.hp = Math.max(0, en.hp - 1);
               en.hurtFlash = 1.0;
@@ -758,7 +792,9 @@ export function stepMegaProjectiles(params: {
             }
             c.enemyTimers[en.id] = ai.attackCd;
             if (en.hp <= 0) {
-              en.state = 'DEAD';
+              if (en.kind !== 'FIREWALL_CORE') {
+                en.state = 'DEAD';
+              }
               en.telegraphCharge = 0;
               en.attackMode = undefined;
               try { ChiptuneAudio.playEnemyHit?.(true); } catch {}

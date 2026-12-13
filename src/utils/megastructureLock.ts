@@ -450,6 +450,8 @@ export interface MegaStoryState {
   relaysUnlocked: Record<string, boolean>;
   megaEnding: MegaEndingId | null;
   zealotBulkheadLocked: boolean;
+  s06BreachLogDecoded: boolean;
+  s06FinalTerminalId: string | null;
 }
 
 const LS_STORY_KEY = 'tb_mega_story_v1';
@@ -463,6 +465,8 @@ const DEFAULT_STORY_STATE: MegaStoryState = {
   relaysUnlocked: {},
   megaEnding: null,
   zealotBulkheadLocked: false,
+  s06BreachLogDecoded: false,
+  s06FinalTerminalId: null,
 };
 
 export function readMegaStoryState(): MegaStoryState {
@@ -486,6 +490,8 @@ export function readMegaStoryState(): MegaStoryState {
           ? parsed.megaEnding
           : null,
       zealotBulkheadLocked: Boolean(parsed?.zealotBulkheadLocked),
+      s06BreachLogDecoded: Boolean(parsed?.s06BreachLogDecoded),
+      s06FinalTerminalId: typeof parsed?.s06FinalTerminalId === 'string' ? parsed.s06FinalTerminalId : null,
     };
   } catch {
     return { ...DEFAULT_STORY_STATE, readLogs: [], relaysUnlocked: {} };

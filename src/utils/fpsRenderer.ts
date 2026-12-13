@@ -33,6 +33,9 @@ export interface FpsBiomeTheme {
   megaStyle?: MegaStyle;
   megaFogDensity?: number;
   baseAmbientOverride?: number;
+  megaFogRgb?: [number, number, number];
+  megaLanternRgb?: [number, number, number];
+  megaLanternStrength?: number;
   voidColor: string;
   wallRgb: [number, number, number];
   sideRgb: [number, number, number];
@@ -115,6 +118,8 @@ interface BiomeTextureSet {
   obsWindow?: ProceduralTexture;
   terminal?: ProceduralTexture;
   terminalDead?: ProceduralTexture;
+  breakerOff?: ProceduralTexture;
+  breakerOn?: ProceduralTexture;
   weaponLocker?: ProceduralTexture;
   medStation?: ProceduralTexture;
   relic?: ProceduralTexture;
@@ -791,6 +796,7 @@ export function computeSolidScenerySet(layout: DungeonLayout): Set<string> {
     if (protectedTiles.has(key)) continue;
     if (sc.y < 0 || sc.y >= h || sc.x < 0 || sc.x >= w) continue;
     if (isSolidDungeonTile(grid[sc.y][sc.x])) continue;
+    if (sc.kind === 'FLOOR_CONDUIT') continue;
     if (layout.megastructure && sc.kind === 'MEGA_CHAIN' && layout.floorH && layout.floorH[sc.y]?.[sc.x] <= -5.5) {
       continue;
     }
@@ -3031,6 +3037,101 @@ function buildMegastructureTextures(style: MegaStyle = 'SUMP'): BiomeTextureSet 
     }
   }
 
+  // 3A2. AUXILIARY BREAKER PANELS (tile === 13 locked / 14 tripped)
+  const buildBreakerTex = (tripped: boolean) => {
+    const tex = cloneWallABase();
+    for (let y = 14; y <= 127; y++) {
+      for (let x = 18; x <= 109; x++) {
+        const grit = (hash2d(x, y, 919) - 0.5) * 9;
+        // Heavy copper/steel busbars feeding down into floor (y=102..127)
+        if (y >= 102) {
+          const bus = (x >= 32 && x <= 42) || (x >= 59 && x <= 69) || (x >= 86 && x <= 96);
+          if (bus) {
+            const center = x === 37 || x === 64 || x === 91;
+            const br = tripped ? (center ? 245 : 178) : (center ? 96 : 56);
+            const bg = tripped ? (center ? 168 : 98) : (center ? 82 : 48);
+            const bb = tripped ? (center ? 46 : 24) : (center ? 76 : 44);
+            setTexPx(tex, x, y, br, bg, bb, tripped && center ? 185 : 0, 0);
+          }
+          continue;
+        }
+        // Yellow/black diagonal hazard border (4px outer frame)
+        const onHazard = x < 24 || x > 103 || y < 20 || y > 96;
+        if (onHazard) {
+          const stripe = ((x + y) >> 3) & 1;
+          if (stripe) {
+            setTexPx(tex, x, y, tripped ? 235 : 196, tripped ? 165 : 124, 24, tripped ? 95 : 28, 0);
+          } else {
+            setTexPx(tex, x, y, 22 + grit * 0.4, 24 + grit * 0.4, 28 + grit * 0.4, 0, 0);
+          }
+          continue;
+        }
+        // Recessed steel cabinet interior
+        let r = 34 + grit;
+        let g = 39 + grit;
+        let b = 46 + grit;
+        let em = 0;
+
+        // Top status annunciator bar (y=24..34, x=30..97)
+        if (y >= 24 && y <= 34 && x >= 30 && x <= 97) {
+          const inLens = y >= 26 && y <= 32 && x >= 33 && x <= 94;
+          if (!inLens) {
+            r = 16; g = 18; b = 22;
+          } else if (tripped) {
+            const split = x < 64;
+            r = split ? 255 : 72;
+            g = split ? 188 : 244;
+            b = split ? 48 : 148;
+            em = 240;
+          } else {
+            r = 238; g = 42; b = 42; em = 232;
+          }
+        }
+        // Lever track slot (x=54..73, y=42..86)
+        else if (x >= 54 && x <= 73 && y >= 42 && y <= 86) {
+          r = 12; g = 14; b = 18;
+          if (x >= 61 && x <= 66) {
+            r = 26; g = 30; b = 36;
+          }
+        }
+        // Left & right fuse coils (x=32..46 and x=81..95, y=46..84)
+        else if (((x >= 32 && x <= 46) || (x >= 81 && x <= 95)) && y >= 46 && y <= 84) {
+          const coilBand = (y % 6) < 3;
+          if (tripped && coilBand) {
+            r = 245; g = 158; b = 36; em = 195;
+          } else {
+            r = coilBand ? 78 : 42;
+            g = coilBand ? 66 : 46;
+            b = coilBand ? 58 : 54;
+          }
+        }
+
+        // Heavy T-bar throw handle (UP when locked y=44..54, SLAMMED DOWN when tripped y=74..84)
+        const handleY0 = tripped ? 74 : 44;
+        const handleY1 = tripped ? 84 : 54;
+        if (y >= handleY0 && y <= handleY1 && x >= 44 && x <= 83) {
+          const topEdge = y <= handleY0 + 2;
+          if (tripped) {
+            r = topEdge ? 252 : 216;
+            g = topEdge ? 212 : 142;
+            b = topEdge ? 82 : 34;
+            em = 175;
+          } else {
+            r = topEdge ? 248 : 196;
+            g = topEdge ? 72 : 34;
+            b = topEdge ? 58 : 34;
+            em = 160;
+          }
+        }
+
+        setTexPx(tex, x, y, r, g, b, em, 0);
+      }
+    }
+    return tex;
+  };
+  const breakerOff = buildBreakerTex(false);
+  const breakerOn = buildBreakerTex(true);
+
   // 3B. WEAPON LOCKER (tile === 10): cyan-lit recessed industrial tooling cabinet with hazard stripes
   const weaponLocker = cloneWallABase();
   for (let y = 18; y <= 116; y++) {
@@ -3254,6 +3355,8 @@ function buildMegastructureTextures(style: MegaStyle = 'SUMP'): BiomeTextureSet 
     obsWindow,
     terminal,
     terminalDead,
+    breakerOff,
+    breakerOn,
     weaponLocker,
     medStation,
     relic,
@@ -3391,6 +3494,7 @@ interface MegaPixelSpriteBank {
   firewallStage2Raw: MegaRawSprite;
   firewallStage3Raw: MegaRawSprite;
   firewallShieldRaw: MegaRawSprite;
+  firewallWaveRaw: MegaRawSprite;
   arcBoltRaw: MegaRawSprite;
   arcSparkRaw: MegaRawSprite;
   enemyPulseRaw: MegaRawSprite;
@@ -3405,6 +3509,8 @@ interface MegaPixelSpriteBank {
   conduitSegRaw: MegaRawSprite;
   pylonOffRaw: MegaRawSprite;
   pylonOnRaw: MegaRawSprite;
+  floorConduitRaw: MegaRawSprite;
+  megaVentRaw: MegaRawSprite;
   stalkerIdleRaw: MegaRawSprite[];
   stalkerLensRaw: MegaRawSprite[];
   stalkerChaseRaw: MegaRawSprite[];
@@ -4450,6 +4556,37 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
     });
   const pylonOffRaw = buildRawPylon(false);
   const pylonOnRaw = buildRawPylon(true);
+
+  // 3B. floorConduitRaw (40x24): armored low-profile floor cable tray with glowing emergency strip
+  const floorConduitRaw = bakeRawSprite(40, 24, (px) => {
+    rectRaw(px, 2, 16, 36, 8, 26, 31, 38);
+    rectRaw(px, 4, 12, 32, 6, 48, 55, 65);
+    rectRaw(px, 5, 12, 30, 1, 92, 104, 118);
+    for (const rx of [6, 14, 22, 30]) {
+      rectRaw(px, rx, 10, 4, 12, 66, 74, 86);
+      rectRaw(px, rx, 10, 4, 2, 116, 128, 142);
+    }
+    rectRaw(px, 4, 15, 32, 3, 244, 68, 44, 245);
+    rectRaw(px, 8, 16, 24, 1, 255, 186, 124, 255);
+  });
+
+  // 3C. megaVentRaw (48x84): cold-storage louvered server exhaust stack with frost & status LED
+  const megaVentRaw = bakeRawSprite(48, 84, (px) => {
+    rectRaw(px, 4, 74, 40, 10, 42, 48, 58);
+    rectRaw(px, 5, 74, 38, 2, 92, 102, 116);
+    rectRaw(px, 6, 6, 36, 68, 52, 60, 72);
+    rectRaw(px, 6, 6, 3, 68, 84, 96, 112);
+    rectRaw(px, 39, 6, 3, 68, 26, 31, 38);
+    rectRaw(px, 6, 6, 36, 3, 102, 114, 130);
+    rectRaw(px, 11, 18, 26, 46, 14, 18, 24);
+    for (let ly = 21; ly <= 60; ly += 5) {
+      rectRaw(px, 12, ly, 24, 2, 68, 80, 96);
+      rectRaw(px, 12, ly + 2, 24, 1, 28, 36, 48);
+    }
+    rectRaw(px, 11, 61, 26, 3, 142, 184, 206, 95);
+    rectRaw(px, 18, 11, 12, 3, 22, 28, 34);
+    rectRaw(px, 20, 12, 8, 1, 56, 206, 232, 235);
+  });
 
   // 4. Lumbering Heavy Counterweight Surveyor Rig (48x104, ~2.85m tall, 3 stride frames)
   const buildRawStalker = (mode: 'IDLE' | 'LENS' | 'CHASE', strideDir: -1 | 0 | 1): MegaRawSprite =>
@@ -7439,6 +7576,19 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
           g.fillRect(6, 20, 72, 2);
           g.fillRect(6, 74, 72, 2);
         }, true),
+        firewallWaveRaw: makeRaw(48, 48, (g) => {
+          g.clearRect(0, 0, 48, 48);
+          // Horizontal shockwave energy crest
+          g.fillStyle = 'rgba(14, 165, 233, 0.35)';
+          g.fillRect(2, 16, 44, 16);
+          g.fillStyle = 'rgba(56, 189, 248, 0.78)';
+          g.fillRect(0, 20, 48, 8);
+          g.fillStyle = 'rgba(224, 242, 254, 0.96)';
+          g.fillRect(2, 22, 44, 4);
+          g.fillStyle = 'rgba(248, 113, 113, 0.55)';
+          g.fillRect(6, 18, 36, 2);
+          g.fillRect(6, 28, 36, 2);
+        }, true),
         arcBoltRaw: makeRaw(32, 32, (g) => {
           // Wide ionized plasma field & jagged electric corona tendrils
           g.fillStyle = '#0369a1';
@@ -7535,6 +7685,8 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
     conduitSegRaw,
     pylonOffRaw,
     pylonOnRaw,
+    floorConduitRaw,
+    megaVentRaw,
     stalkerIdleRaw,
     stalkerLensRaw,
     stalkerChaseRaw,
@@ -7836,6 +7988,36 @@ function buildStaticWallLightsFromParts(
       }
     }
   }
+  if (theme.megastructure) {
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const tile = grid[y][x];
+        if (tile === 13 || tile === 14) {
+          let ox = x + 0.5;
+          let oy = y + 0.5;
+          for (const [dx, dy] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
+            const nx = x + dx;
+            const ny = y + dy;
+            if (nx >= 0 && ny >= 0 && nx < w && ny < h && !isSolidDungeonTile(grid[ny][nx])) {
+              ox = x + 0.5 + dx * 0.72;
+              oy = y + 0.5 + dy * 0.72;
+              break;
+            }
+          }
+          lights.push({
+            x: ox,
+            y: oy,
+            r: tile === 14 ? 1.0 : 0.98,
+            g: tile === 14 ? 0.66 : 0.24,
+            b: tile === 14 ? 0.16 : 0.14,
+            radius: tile === 14 ? 6.4 : 4.8,
+            invRadiusSq: 1 / ((tile === 14 ? 6.4 : 4.8) * (tile === 14 ? 6.4 : 4.8)),
+            intensity: tile === 14 ? 1.25 : 0.96,
+          });
+        }
+      }
+    }
+  }
   if (bulkheads) {
     for (const bh of bulkheads) {
       lights.push({
@@ -7872,6 +8054,8 @@ export interface FpsMegaEnemy {
   id: string;
   kind: 'SPECIMEN' | 'CONSTRUCT' | 'FIREWALL_CORE';
   shielded?: boolean;
+  invulnerable?: boolean;
+  destroyProgress?: number;
   x: number;
   y: number;
   hp: number;
@@ -7889,7 +8073,7 @@ export interface FpsMegaEnemy {
 export interface FpsMegaProjectile {
   id: string;
   owner: 'PLAYER' | 'ENEMY' | 'SPARK';
-  kind?: 'ARC_BOLT' | 'CONSTRUCT_ORB' | 'SPECIMEN_BILE' | 'SPARK';
+  kind?: 'ARC_BOLT' | 'CONSTRUCT_ORB' | 'SPECIMEN_BILE' | 'SPARK' | 'FIREWALL_WAVE';
   damage?: number;
   x: number;
   y: number;
@@ -7924,6 +8108,8 @@ export interface FpsStalkerState {
   blackoutAlpha: number;
   stridePhase?: number;
   alertMode?: 'IDLE' | 'LENS' | 'CHASE';
+  dirX?: number;
+  dirY?: number;
 }
 
 export interface RenderDungeonFrameParams {
@@ -8188,12 +8374,12 @@ export function renderDungeonFrame({
     fogDensity = 0.24;
   } else if (theme.megastructure) {
     const brightRange = (theme.baseAmbientOverride ?? 0) > 0.4;
-    lanR = brightRange ? 0.96 : 0.74;
-    lanG = brightRange ? 0.98 : 0.83;
-    lanB = brightRange ? 1.0 : 0.94;
-    fogR = brightRange ? 42 : 23;
-    fogG = brightRange ? 48 : 28;
-    fogB = brightRange ? 56 : 34;
+    lanR = theme.megaLanternRgb ? theme.megaLanternRgb[0] : (brightRange ? 0.96 : 0.74);
+    lanG = theme.megaLanternRgb ? theme.megaLanternRgb[1] : (brightRange ? 0.98 : 0.83);
+    lanB = theme.megaLanternRgb ? theme.megaLanternRgb[2] : (brightRange ? 1.0 : 0.94);
+    fogR = theme.megaFogRgb ? theme.megaFogRgb[0] : (brightRange ? 42 : 23);
+    fogG = theme.megaFogRgb ? theme.megaFogRgb[1] : (brightRange ? 48 : 28);
+    fogB = theme.megaFogRgb ? theme.megaFogRgb[2] : (brightRange ? 56 : 34);
     baseAmbient = theme.baseAmbientOverride ?? 0.21;
     fogDensity = theme.megaFogDensity ?? 0.105;
   } else if (theme.isBossSanctum) {
@@ -8213,7 +8399,7 @@ export function renderDungeonFrame({
   const lanY = camY + dirY * 0.18;
   const invDet = 1.0 / (planeX * dirY - dirX * planeY);
   const stalkerDim =
-    theme.megastructure && stalker?.active && stalker.phase === 'CHASE'
+    theme.megastructure && layout.id !== 'megastructure-06' && stalker?.active && stalker.phase === 'CHASE'
       ? 1 - Math.min(0.42, stalker.agitation * 0.38)
       : 1;
   const lanceFlash =
@@ -8231,8 +8417,9 @@ export function renderDungeonFrame({
     lanR += heatPulse * 0.42;
     lanG += heatPulse * 0.10;
   }
+  const megaLanBase = theme.megaLanternStrength ?? 0.68;
   const lanStrength = theme.megastructure
-    ? (0.68 + lanceFlash * 1.35) * stalkerDim * (0.98 + 0.02 * Math.sin(t * 27.3))
+    ? (megaLanBase + lanceFlash * 1.55) * stalkerDim * (0.98 + 0.02 * Math.sin(t * 27.3))
     : 1.05 * flicker;
 
   // ==========================================================================
@@ -8329,6 +8516,29 @@ export function renderDungeonFrame({
     fogDensity,
   };
   fc.activeLights = getLayerLightsForFrameModule(fc, activeBaseKey, camX, camY);
+  if (
+    layout.id === 'megastructure-06' &&
+    stalker &&
+    stalker.active &&
+    stalker.phase !== 'DORMANT'
+  ) {
+    const sdx = stalker.dirX ?? 0;
+    const sdy = stalker.dirY ?? 1;
+    const isHunt = stalker.alertMode === 'CHASE' || stalker.phase === 'CHASE';
+    const isAlert = stalker.alertMode === 'LENS' || stalker.phase === 'FROZEN';
+    const scanRadius = isHunt ? 5.2 : 4.2;
+    const scanLight: DynamicLight = {
+      x: stalker.x + sdx * 0.65,
+      y: stalker.y + sdy * 0.65,
+      r: isHunt ? 1.0 : isAlert ? 1.0 : 0.34,
+      g: isHunt ? 0.16 : isAlert ? 0.62 : 0.78,
+      b: isHunt ? 0.14 : isAlert ? 0.16 : 0.96,
+      radius: scanRadius,
+      invRadiusSq: 1 / (scanRadius * scanRadius),
+      intensity: isHunt ? 1.15 : isAlert ? 0.85 : 0.68,
+    };
+    fc.activeLights = [...fc.activeLights, scanLight];
+  }
   fc.numLights = fc.activeLights.length;
 
   if (theme.openSky) {
@@ -8910,6 +9120,18 @@ function drawHeightmapFloorSpan(
     fogB,
   } = fc;
   const { depthBuf, acuityFogLut, acuityFlatLut } = state;
+  const isS06FloorStrip =
+    fc.layout.id === 'megastructure-06' && curH < -0.02 && curH > -0.15;
+  const isS07DarkBridge =
+    fc.layout.id === 'megastructure-07' && curH < -0.015 && curH > -0.08;
+  const isS07LitBridge =
+    fc.layout.id === 'megastructure-07' && curH > 0.015 && curH < 0.08;
+  const s07BridgePulse = isS07LitBridge ? 0.82 + 0.18 * Math.sin(fc.t * 4.2) : 1;
+  const isS06Amber = isS06FloorStrip && fc.layout.megaLayerId === '06-AMBER';
+  const s06StripPulse = isS06FloorStrip
+    ? 0.78 + 0.22 * Math.sin(fc.t * (isS06Amber ? 5.2 : 2.6))
+    : 1;
+  const s06FhGrid = isS06FloorStrip ? fc.layout.floorH || null : null;
   const hDiff = curEyeZ - curH;
   const elevShade = curH < -0.5 ? 0.84 : curH > 0.5 ? 1.08 : 1.0;
   const curNumLights = curLights.length;
@@ -8951,10 +9173,69 @@ function drawHeightmapFloorSpan(
       }
     }
 
-    const em = floorTex.emissive[tidx] * (1 / 255);
+    let em = floorTex.emissive[tidx] * (1 / 255);
     let tr = floorTex.r[tidx];
     let tg = floorTex.g[tidx];
     let tb = floorTex.b[tidx];
+    if (isS07DarkBridge) {
+      // Unpowered extending steel span: dark, muted iron
+      tr *= 0.34;
+      tg *= 0.36;
+      tb *= 0.40;
+      em = 0;
+    } else if (isS07LitBridge) {
+      // Powered gantry span: illuminated cyan-amber edge rails
+      const onRail = tx <= 10 || tx >= 117;
+      if (onRail) {
+        tr = 74 * s07BridgePulse;
+        tg = 224 * s07BridgePulse;
+        tb = 248 * s07BridgePulse;
+        em = 1.15 * s07BridgePulse;
+      } else {
+        tr = Math.min(255, tr * 1.12 + 12);
+        tg = Math.min(255, tg * 1.18 + 16);
+        tb = Math.min(255, tb * 1.24 + 20);
+        em = Math.max(em, 0.22);
+      }
+    } else if (isS06FloorStrip && s06FhGrid) {
+      const gx = Math.floor(fx);
+      const gy = Math.floor(fy);
+      const hasE = (s06FhGrid[gy]?.[gx + 1] ?? 0) < -0.02;
+      const hasW = (s06FhGrid[gy]?.[gx - 1] ?? 0) < -0.02;
+      const hasS = (s06FhGrid[gy + 1]?.[gx] ?? 0) < -0.02;
+      const hasN = (s06FhGrid[gy - 1]?.[gx] ?? 0) < -0.02;
+      const inH =
+        (ty >= 56 && ty <= 71) &&
+        ((hasW && tx <= 71) || (hasE && tx >= 56) || (!hasN && !hasS));
+      const inV =
+        (tx >= 56 && tx <= 71) &&
+        ((hasN && ty <= 71) || (hasS && ty >= 56));
+      const inHub = tx >= 56 && tx <= 71 && ty >= 56 && ty <= 71;
+      if (inH || inV || inHub) {
+        const coreH = inH && ty >= 60 && ty <= 67;
+        const coreV = inV && tx >= 60 && tx <= 67;
+        const coreHub = tx >= 60 && tx <= 67 && ty >= 60 && ty <= 67;
+        if (coreH || coreV || coreHub) {
+          // Emissive emergency strip core flush in the floor trench
+          const dash = (((tx + ty) >> 3) & 3) !== 0 ? 1.0 : 0.72;
+          tr = (isS06Amber ? 255 : 238) * s06StripPulse * dash;
+          tg = (isS06Amber ? 172 : 66) * s06StripPulse * dash;
+          tb = (isS06Amber ? 42 : 28) * s06StripPulse * dash;
+          em = (isS06Amber ? 1.25 : 1.05) * s06StripPulse;
+        } else {
+          // Dark steel armored channel rail flanking the glowing strip
+          tr = 24;
+          tg = 28;
+          tb = 34;
+          em = 0;
+        }
+      } else {
+        // Darkened recessed floor channel bed
+        tr *= 0.62;
+        tg *= 0.64;
+        tb *= 0.68;
+      }
+    }
     if (flatMix > 0 && em < 0.2) {
       tr += (74 - tr) * flatMix;
       tg += (79 - tg) * flatMix;
@@ -9127,6 +9408,8 @@ function drawHeightmapWallSpan(
   else if (cell === 10) featTex = texSet.weaponLocker || null;
   else if (cell === 11) featTex = texSet.medStation || null;
   else if (cell === 12) featTex = texSet.terminalDead || null;
+  else if (cell === 13) featTex = texSet.breakerOff || null;
+  else if (cell === 14) featTex = texSet.breakerOn || null;
 
   const sideShade = side === 1 ? 0.78 : 1.0;
   const cornerAo =
@@ -9164,7 +9447,14 @@ function drawHeightmapWallSpan(
   }
 
   const doorBaseH = curH > -5.5 ? curH : 0.0;
-  const rawFeatH = cell === 4 || cell === 9 ? 1.42 : cell === 7 ? 1.85 : 1.38;
+  const rawFeatH =
+    cell === 4 || cell === 9
+      ? 1.48
+      : cell === 13 || cell === 14
+        ? 1.58
+        : cell === 7
+          ? 1.85
+          : 1.38;
   const featH = Math.min(rawFeatH, Math.max(0.5, tileWallH - doorBaseH));
 
   for (let y = drawStart; y <= drawEnd; y++) {
@@ -10599,7 +10889,7 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
   const invDetBuf = 1.0 / (planeX * dirY - dirX * planeY);
   const activeBaseLayerId = layout.megaLayerId || '__base';
   interface BufPropItem {
-    kind: 'MEGA_CHAIN' | 'CONDUIT_STACK' | 'SIGNAL_PYLON' | 'STALKER' | 'MEGA_ENEMY' | 'MEGA_PROJ';
+    kind: 'MEGA_CHAIN' | 'CONDUIT_STACK' | 'SIGNAL_PYLON' | 'FLOOR_CONDUIT' | 'MEGA_VENT' | 'STALKER' | 'MEGA_ENEMY' | 'MEGA_PROJ';
     megaEnemy?: FpsMegaEnemy;
     megaProj?: FpsMegaProjectile;
     wx: number;
@@ -10620,7 +10910,7 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
   const bufProps: BufPropItem[] = [];
 
   for (const sc of layout.scenery || []) {
-    if (sc.kind !== 'MEGA_CHAIN' && sc.kind !== 'CONDUIT_STACK' && sc.kind !== 'SIGNAL_PYLON') continue;
+    if (sc.kind !== 'MEGA_CHAIN' && sc.kind !== 'CONDUIT_STACK' && sc.kind !== 'SIGNAL_PYLON' && sc.kind !== 'FLOOR_CONDUIT' && sc.kind !== 'MEGA_VENT') continue;
     const rx = wrapRel(sc.x + 0.5 - camX, mapW, theme.wrapAround);
     const ry = wrapRel(sc.y + 0.5 - camY, mapH, theme.wrapAround);
     const ty = invDetBuf * (-planeY * rx + planeX * ry);
@@ -10765,7 +11055,7 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
     const sInvDet = 1.0 / (slot.vPlaneX * slot.vDirY - slot.vDirX * slot.vPlaneY);
 
     for (const sc of tScenery) {
-      if (sc.kind !== 'MEGA_CHAIN' && sc.kind !== 'CONDUIT_STACK' && sc.kind !== 'SIGNAL_PYLON') continue;
+      if (sc.kind !== 'MEGA_CHAIN' && sc.kind !== 'CONDUIT_STACK' && sc.kind !== 'SIGNAL_PYLON' && sc.kind !== 'FLOOR_CONDUIT' && sc.kind !== 'MEGA_VENT') continue;
       const px = sc.x + 0.5;
       const py = sc.y + 0.5;
       if (signedDistToPlane(px, py, slot.exitPlane) > 0.15) continue;
@@ -11118,6 +11408,45 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
           bp.portalSlot
         );
       }
+    } else if (bp.kind === 'FLOOR_CONDUIT') {
+      const pulse = 0.78 + 0.28 * Math.sin(t * 2.8 + bp.wx * 0.7 + bp.wy * 0.5);
+      drawWorldPropSprite(
+        fc,
+        megaSprites.floorConduitRaw,
+        screenXF,
+        bp.floorZ,
+        0.92,
+        0.42,
+        projScale,
+        dist,
+        lr * pulse + 0.35 * pulse,
+        lg * pulse + 0.14 * pulse,
+        lb * pulse + 0.08 * pulse,
+        horizFog * 0.72,
+        flatMix,
+        true,
+        bp.vEyeZ,
+        bp.portalSlot
+      );
+    } else if (bp.kind === 'MEGA_VENT') {
+      drawWorldPropSprite(
+        fc,
+        megaSprites.megaVentRaw,
+        screenXF,
+        bp.floorZ,
+        0.78,
+        1.48,
+        projScale,
+        dist,
+        lr,
+        lg,
+        lb,
+        horizFog,
+        flatMix,
+        true,
+        bp.vEyeZ,
+        bp.portalSlot
+      );
     } else if (bp.kind === 'SIGNAL_PYLON') {
       const lit = Math.sin(t * 2.1 + bp.wx * 1.3 + bp.wy * 0.7) > -0.15;
       const pySpr = lit ? megaSprites.pylonOnRaw : megaSprites.pylonOffRaw;
@@ -11142,27 +11471,65 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
     } else if (bp.kind === 'MEGA_ENEMY' && bp.megaEnemy) {
       const en = bp.megaEnemy;
       if (en.kind === 'FIREWALL_CORE') {
-        if (en.state === 'DEAD') continue;
+        const isDying = en.destroyProgress !== undefined;
+        const dp = Math.max(0, Math.min(1, en.destroyProgress ?? 0));
+        if (en.state === 'DEAD' && !isDying) continue;
+        if (isDying && dp >= 1) continue;
         const hpRatio = en.maxHp > 0 ? en.hp / en.maxHp : 0;
-        const fwSpr =
-          hpRatio > 0.66
+        const fwSpr = isDying
+          ? megaSprites.firewallStage3Raw
+          : hpRatio > 0.66
             ? megaSprites.firewallStage1Raw
             : hpRatio > 0.33
               ? megaSprites.firewallStage2Raw
               : megaSprites.firewallStage3Raw;
         const fwFl = Math.max(en.hurtFlash, en.flinch ?? 0);
+        const fwTele = en.state === 'TELEGRAPH' ? Math.max(0, Math.min(1, en.telegraphCharge ?? 0)) : 0;
         const hum = 0.92 + Math.sin(en.animPhase * 2.2) * 0.1;
-        const fwJitter = fwFl > 0 ? Math.sin(fwFl * 32) * fwFl * 0.04 * projScale : 0;
-        const fwR = lr * hum + fwFl * 0.85 + (hpRatio <= 0.33 ? 0.22 : 0);
-        const fwG = lg * hum + fwFl * 1.15;
-        const fwB = lb * hum + fwFl * 1.45 + (hpRatio > 0.66 ? 0.18 : 0);
+
+        let fwJitter =
+          fwFl > 0
+            ? Math.sin(fwFl * 32) * fwFl * 0.04 * projScale
+            : fwTele > 0
+              ? Math.sin(t * 62) * fwTele * 0.032 * projScale
+              : 0;
+        let fwR = lr * hum + fwFl * 0.85 + fwTele * 0.95 + (hpRatio <= 0.33 ? 0.22 : 0);
+        let fwG = lg * hum + fwFl * 1.15 + fwTele * 1.35;
+        let fwB = lb * hum + fwFl * 1.45 + fwTele * 1.65 + (hpRatio > 0.66 ? 0.18 : 0);
+        let fwW = 1.68;
+        let fwH = 2.45;
+        let fwZ = bp.floorZ;
+
+        if (isDying) {
+          if (dp < 0.72) {
+            const p = dp / 0.72;
+            const strobe = Math.sin(t * (36 + p * 44)) > 0 ? 1 : 0;
+            fwJitter = Math.sin(t * 92) * (0.045 + p * 0.095) * projScale;
+            fwW = 1.68 * (1 + Math.sin(t * 54) * 0.05 * p);
+            fwH = 2.45 * (1 - p * 0.14);
+            fwR = 1.15 + strobe * (1.1 + p * 0.7);
+            fwG = 0.35 + strobe * (0.95 + p * 0.85);
+            fwB = 0.25 + strobe * (0.75 + p * 0.95);
+          } else {
+            const cFrac = (dp - 0.72) / 0.28;
+            fwJitter = Math.sin(t * 110) * (1 - cFrac) * 0.08 * projScale;
+            fwW = 1.68 * (1 + cFrac * 0.18);
+            fwH = 2.45 * 0.86 * Math.max(0.18, 1 - cFrac * 0.78);
+            fwZ = bp.floorZ - cFrac * 2.6;
+            const flare = 1.9 * (1 - cFrac * 0.55);
+            fwR = flare * 1.15;
+            fwG = flare * 1.25;
+            fwB = flare * 1.35;
+          }
+        }
+
         drawWorldPropSprite(
           fc,
           fwSpr,
           screenXF + fwJitter,
-          bp.floorZ,
-          1.68,
-          2.45,
+          fwZ,
+          fwW,
+          fwH,
           projScale,
           dist,
           fwR,
@@ -11174,20 +11541,23 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
           bp.vEyeZ,
           bp.portalSlot
         );
-        if (en.shielded) {
-          const sp = 0.85 + Math.sin(t * 10.5) * 0.25;
+        if (!isDying && (en.shielded || en.invulnerable)) {
+          const isInitArmor = !en.shielded && Boolean(en.invulnerable);
+          const sp = isInitArmor
+            ? 0.72 + Math.sin(t * 14.0) * 0.28
+            : 0.85 + Math.sin(t * 10.5) * 0.25;
           drawWorldPropSprite(
             fc,
             megaSprites.firewallShieldRaw,
             screenXF,
             bp.floorZ - 0.04,
-            2.04,
-            2.74,
+            isInitArmor ? 1.94 : 2.04,
+            isInitArmor ? 2.66 : 2.74,
             projScale,
             dist,
-            0.45 * sp,
-            1.15 * sp,
-            1.55 * sp,
+            (isInitArmor ? 0.65 : 0.45) * sp,
+            (isInitArmor ? 1.28 : 1.15) * sp,
+            (isInitArmor ? 1.68 : 1.55) * sp,
             horizFog * 0.45,
             flatMix,
             true,
@@ -11276,16 +11646,21 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
       const isSpark = pr.owner === 'SPARK';
       // Render big glowing plasma orb right out of the prong mouth (0.62u) with meaty impact bursts
       if (pr.owner === 'PLAYER' && dist < 0.62) continue;
-      const spr = isSpark
-        ? megaSprites.arcSparkRaw
-        : pr.owner === 'PLAYER'
+      const isFwWave = pr.kind === 'FIREWALL_WAVE';
+      const spr = isFwWave
+        ? megaSprites.firewallWaveRaw
+        : isSpark
+          ? megaSprites.arcSparkRaw
+          : pr.owner === 'PLAYER'
           ? megaSprites.arcBoltRaw
           : pr.kind === 'SPECIMEN_BILE'
             ? megaSprites.specimenBileRaw
             : megaSprites.enemyPulseRaw;
       const nearRamp = pr.owner === 'PLAYER' ? Math.min(1, (dist - 0.62) / 0.95) : 1;
-      const sparkScale = isSpark
-        ? 0.34 + Math.min(1, pr.life / 0.18) * 0.42
+      const sparkScale = isFwWave
+        ? 0.96
+        : isSpark
+          ? 0.34 + Math.min(1, pr.life / 0.18) * 0.42
         : pr.owner === 'PLAYER'
           ? 0.18 + nearRamp * 0.24
           : pr.kind === 'SPECIMEN_BILE'
@@ -11323,13 +11698,14 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
         : isLens
           ? megaSprites.stalkerLensRaw[frameIdx]
           : megaSprites.stalkerIdleRaw[frameIdx];
+      const isS06Stalker = layout.id === 'megastructure-06';
       drawWorldPropSprite(
         fc,
         stSpr,
         screenXF,
         bp.floorZ + bobZ,
-        1.26,
-        2.85,
+        isS06Stalker ? 1.02 : 1.26,
+        isS06Stalker ? 2.02 : 2.85,
         projScale,
         dist,
         lr,
@@ -12191,7 +12567,7 @@ function renderWorldBillboards(fc: FramePassContext): void {
   for (const sc of layout.scenery || []) {
     if (
       useBufMegaSprites &&
-      (sc.kind === 'MEGA_CHAIN' || sc.kind === 'CONDUIT_STACK' || sc.kind === 'SIGNAL_PYLON')
+      (sc.kind === 'MEGA_CHAIN' || sc.kind === 'CONDUIT_STACK' || sc.kind === 'SIGNAL_PYLON' || sc.kind === 'FLOOR_CONDUIT' || sc.kind === 'MEGA_VENT')
     ) {
       continue;
     }

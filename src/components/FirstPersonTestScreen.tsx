@@ -144,6 +144,9 @@ interface BiomeVisualConfig {
   megaStyle?: MegaStyle;
   megaFogDensity?: number;
   baseAmbientOverride?: number;
+  megaFogRgb?: [number, number, number];
+  megaLanternRgb?: [number, number, number];
+  megaLanternStrength?: number;
   voidColor: string;
   wallRgb: [number, number, number];
   sideRgb: [number, number, number];
@@ -353,8 +356,8 @@ const GV_SECTOR_COMMS: Record<number, string> = {
   3: 'GV // "Keep descending. Security will find us again."',
   4: '',
   5: '',
-  6: 'GV // "Coolant reservoir. Trip both basin pump relays — the Surveyor hears every splash down here."',
-  7: 'GV // "Kuiper Relay Array. Sync the three monoliths and reverse your orbit around the dish."',
+  6: '',
+  7: '',
   8: 'GV // "The Zealot’s Bronze Ossuary. Read his last log at the plinth — then bring me down to the Core."',
   9: 'GV // "We are here. The Great Venutian Substrate. Step onto the dais and make your choice."',
 };
@@ -535,24 +538,30 @@ function resolveBiomeConfig(layout: DungeonLayout, bossKey?: ActBossType): Biome
       return {
         ...MEGASTRUCTURE_CONFIG,
         id: 'biome-megastructure-06',
-        label: 'SECTOR 06 // COOLANT RESERVOIR',
+        label: 'SECTOR 06 // COLD-STORAGE DATA TRENCH',
         megaStyle: layout.megaStyle ?? 'TRENCH',
-        wallHeightScale: 10.2,
-        megaFogDensity: 0.128,
-        ceilTop: '#040a0e',
-        ceilBottom: '#172834',
+        wallHeightScale: 2.4,
+        megaFogDensity: 0.25,
+        baseAmbientOverride: 0.026,
+        megaFogRgb: [2, 4, 7],
+        megaLanternRgb: [0.38, 0.66, 0.86],
+        megaLanternStrength: 0.30,
+        ceilTop: '#010204',
+        ceilBottom: '#05080d',
       };
     }
     if (depth === 7) {
       return {
         ...MEGASTRUCTURE_CONFIG,
         id: 'biome-megastructure-07',
-        label: 'SECTOR 07 // KUIPER RELAY ARRAY',
-        megaStyle: layout.megaStyle ?? 'GALLERY',
-        wallHeightScale: 11.0,
-        megaFogDensity: 0.112,
-        ceilTop: '#05060c',
-        ceilBottom: '#1a2034',
+        label: 'SECTOR 07 // ABYSS GANTRY',
+        megaStyle: layout.megaStyle ?? 'ABYSS',
+        wallHeightScale: 10.5,
+        megaFogDensity: 0.052,
+        baseAmbientOverride: 0.46,
+        voidColor: '#04060a',
+        ceilTop: '#030407',
+        ceilBottom: '#131922',
       };
     }
     if (depth === 8) {
@@ -848,19 +857,55 @@ export default function FirstPersonTestScreen({
   const [sectorResetTick, setSectorResetTick] = useState<number>(0);
   const s05SiegeRef = useRef<{
     lockedIn: boolean;
+    rising: boolean;
+    riseT: number;
+    riseLocked: boolean;
     stage: 0 | 1 | 2 | 3;
     shielded: boolean;
+    destroying: boolean;
+    destroyT: number;
+    destroySparkCd: number;
+    destroyBlastDone: boolean;
     breached: boolean;
     hatchTriggered: boolean;
     alarmTimer: number;
+    shockCd: number;
+    shockCharge: number;
+    waveActive: boolean;
+    waveRadius: number;
+    waveHitPlayer: boolean;
+    firstWaveEmitted: boolean;
+    gvIntroPlayed: boolean;
+    gvIntroDelay: number;
+    pushVx: number;
+    pushVy: number;
+    pushTimer: number;
     lastHudKey: string;
   }>({
     lockedIn: false,
+    rising: false,
+    riseT: 0,
+    riseLocked: false,
     stage: 0,
     shielded: false,
+    destroying: false,
+    destroyT: 0,
+    destroySparkCd: 0,
+    destroyBlastDone: false,
     breached: false,
     hatchTriggered: false,
     alarmTimer: 0,
+    shockCd: 0.75,
+    shockCharge: 0,
+    waveActive: false,
+    waveRadius: 0,
+    waveHitPlayer: false,
+    firstWaveEmitted: false,
+    gvIntroPlayed: false,
+    gvIntroDelay: -1,
+    pushVx: 0,
+    pushVy: 0,
+    pushTimer: 0,
     lastHudKey: '',
   });
   const [s05HudState, setS05HudState] = useState<{
@@ -869,8 +914,83 @@ export default function FirstPersonTestScreen({
     coreHp: number;
     coreMaxHp: number;
     shielded: boolean;
+    invulnerable: boolean;
+    destroying: boolean;
     addsLeft: number;
   } | null>(null);
+  const s07GantryRef = useRef<{
+    b1State: 'RETRACTED' | 'EXTENDING' | 'LIT';
+    b2State: 'RETRACTED' | 'EXTENDING' | 'LIT';
+    b3State: 'RETRACTED' | 'EXTENDING' | 'LIT';
+    b1Timer: number;
+    b2Timer: number;
+    b3Timer: number;
+    w3Spawned: boolean;
+    w3Cleared: boolean;
+    handshakePct: number;
+    errTick: number;
+  }>({
+    b1State: 'RETRACTED',
+    b2State: 'RETRACTED',
+    b3State: 'RETRACTED',
+    b1Timer: 0,
+    b2Timer: 0,
+    b3Timer: 0,
+    w3Spawned: false,
+    w3Cleared: false,
+    handshakePct: 90.8,
+    errTick: 0,
+  });
+  const [s07HudState, setS07HudState] = useState<{
+    errCode: string;
+    handshakePct: number;
+    status: string;
+  } | null>(null);
+  const s06AmberRef = useRef<boolean>(false);
+  const [s06AmberFlood, setS06AmberFlood] = useState<boolean>(false);
+  const s06SurveyorRef = useRef<{
+    mode: 'PATROL' | 'INVESTIGATE' | 'HUNT';
+    wpIndex: number;
+    goalX: number;
+    goalY: number;
+    nextBfsAt: number;
+    stepX: number;
+    stepY: number;
+    losConfirm: number;
+    losLost: number;
+    searchPause: number;
+    contactCd: number;
+    recoilPause: number;
+    lingerTimer: number;
+    lastQuadX: number;
+    lastQuadY: number;
+    prevCamX: number;
+    prevCamY: number;
+    noiseX: number | null;
+    noiseY: number | null;
+    noisePriority: number;
+  }>({
+    mode: 'PATROL',
+    wpIndex: 0,
+    goalX: 15.5,
+    goalY: 13.5,
+    nextBfsAt: 0,
+    stepX: 21.5,
+    stepY: 7.5,
+    losConfirm: 0,
+    losLost: 0,
+    searchPause: 0,
+    contactCd: 0,
+    recoilPause: 0,
+    lingerTimer: 0,
+    lastQuadX: 0,
+    lastQuadY: 3,
+    prevCamX: 2.5,
+    prevCamY: 28.5,
+    noiseX: null,
+    noiseY: null,
+    noisePriority: 0,
+  });
   const [showDepthSelector, setShowDepthSelector] = useState<boolean>(false);
   const [combatRangeActive, setCombatRangeActive] = useState<boolean>(() => Boolean(initialCombatRange));
   const [nachtTestActive, setNachtTestActive] = useState<boolean>(false);
@@ -1171,7 +1291,7 @@ export default function FirstPersonTestScreen({
         humCooldown: 8,
         orbitDir: 1,
         catchCount: 0,
-        dormantTimer: 9999,
+        dormantTimer: layout.id === 'megastructure-06' ? 2.4 : (9999),
         perchTimer: 0,
         encounters: 0,
         corneredTimer: 0,
@@ -1182,8 +1302,8 @@ export default function FirstPersonTestScreen({
       const mw = ag.grid[0]?.length || 32;
       const mh = ag.grid.length || 32;
       const cam = camRef.current;
-      const stX = ((Math.floor(cam.x) + 13) % mw) + 0.5;
-      const stY = ((Math.floor(cam.y) - 14 + mh) % mh) + 0.5;
+      const stX = layout.id === 'megastructure-06' ? 21.5 : ((Math.floor(cam.x) + 13) % mw) + 0.5;
+      const stY = layout.id === 'megastructure-06' ? 7.5 : ((Math.floor(cam.y) - 14 + mh) % mh) + 0.5;
       const isCatAndMouse = layout.stalkerProfile === 'CAT_AND_MOUSE';
       stalkerRef.current = {
         active: true,
@@ -1203,7 +1323,7 @@ export default function FirstPersonTestScreen({
         humCooldown: 8,
         orbitDir: Math.random() < 0.5 ? -1 : 1,
         catchCount: 0,
-        dormantTimer: isCatAndMouse ? 10 + Math.random() * 8 : 26 + Math.random() * 18,
+        dormantTimer: layout.id === 'megastructure-06' ? 2.4 : (isCatAndMouse ? 10 + Math.random() * 8 : 26 + Math.random() * 18),
         perchTimer: 0,
         encounters: 0,
         corneredTimer: 0,
@@ -1310,6 +1430,17 @@ export default function FirstPersonTestScreen({
     ) {
       const st = megaStoryRef.current;
       if (st.gvSevered || st.megaEnding === 'DUSTY_CORNER' || st.megaEnding === 'SEVERED') {
+        return;
+      }
+      if (megaDepth === 6) {
+        pushGvComm('', 0);
+        return;
+      }
+      if (megaDepth === 7) {
+        const line07 = st.s06BreachLogDecoded
+          ? 'GV // "Reconnected. What did you do."'
+          : 'GV // "Reconnected. You\'ll have to remake the connections yourself, don\'t take too long."';
+        pushGvComm(line07, 7600);
         return;
       }
       if (megaDepth >= 4 && !st.gvUploaded) {
@@ -1493,6 +1624,7 @@ export default function FirstPersonTestScreen({
     rechargeAcc: 0,
     rechargeDelay: 0,
     stalkerStunTimer: 0,
+    stalkerStunImmuneTimer: 0,
     weaponGraceTimer: 0,
     recoilPitch: 0,
     enemyTimers: {} as Record<string, number>,
@@ -1602,11 +1734,29 @@ export default function FirstPersonTestScreen({
     if (ly.id === 'megastructure-05') {
       s05SiegeRef.current = {
         lockedIn: false,
+        rising: false,
+        riseT: 0,
+        riseLocked: false,
         stage: 0,
         shielded: false,
+        destroying: false,
+        destroyT: 0,
+        destroySparkCd: 0,
+        destroyBlastDone: false,
         breached: false,
         hatchTriggered: false,
         alarmTimer: 0,
+        shockCd: 0.75,
+        shockCharge: 0,
+        waveActive: false,
+        waveRadius: 0,
+        waveHitPlayer: false,
+        firstWaveEmitted: false,
+        gvIntroPlayed: false,
+        gvIntroDelay: -1,
+        pushVx: 0,
+        pushVy: 0,
+        pushTimer: 0,
         lastHudKey: '',
       };
       setS05HudState(null);
@@ -1621,7 +1771,7 @@ export default function FirstPersonTestScreen({
             geo.grid[y][26] = 1;
           }
           for (let x = 15; x <= 17; x++) {
-            if (geo.floorH[y]) geo.floorH[y][x] = 0.35;
+            if (geo.floorH[y]) geo.floorH[y][x] = -2.55;
           }
         }
         geo.bulkheads = [];
@@ -1629,6 +1779,73 @@ export default function FirstPersonTestScreen({
       }
     } else {
       setS05HudState(null);
+    }
+    if (ly.id === 'megastructure-07') {
+      s07GantryRef.current = {
+        b1State: 'RETRACTED',
+        b2State: 'RETRACTED',
+        b3State: 'RETRACTED',
+        b1Timer: 0,
+        b2Timer: 0,
+        b3Timer: 0,
+        w3Spawned: false,
+        w3Cleared: false,
+        handshakePct: 90.8,
+        errTick: 0,
+      };
+      setS07HudState({
+        errCode: 'PURGE HOST // 0x7F_VOID_BREACH',
+        handshakePct: 90.8,
+        status: 'OUTBOUND HANDSHAKE CREEPING',
+      });
+    } else {
+      setS07HudState(null);
+    }
+    if (ly.id === 'megastructure-06') {
+      s06SurveyorRef.current = {
+        mode: 'PATROL',
+        wpIndex: 0,
+        goalX: 15.5,
+        goalY: 13.5,
+        nextBfsAt: 0,
+        stepX: 21.5,
+        stepY: 7.5,
+        losConfirm: 0,
+        losLost: 0,
+        searchPause: 0,
+        contactCd: 0,
+        recoilPause: 0,
+        lingerTimer: 0,
+        lastQuadX: 0,
+        lastQuadY: 3,
+        prevCamX: 2.5,
+        prevCamY: 28.5,
+        noiseX: null,
+        noiseY: null,
+        noisePriority: 0,
+      };
+      if (stalkerRef.current) {
+        stalkerRef.current.x = 21.5;
+        stalkerRef.current.y = 7.5;
+        stalkerRef.current.phase = 'STALK';
+        stalkerRef.current.alertMode = 'IDLE';
+        stalkerRef.current.agitation = 0.2;
+        stalkerRef.current.stareTimer = 0;
+        stalkerRef.current.dirX = 0;
+        stalkerRef.current.dirY = 1;
+      }
+      const broken = Boolean(megaStoryRef.current.relaysUnlocked?.['aux-breaker-06']);
+      s06AmberRef.current = broken;
+      setS06AmberFlood(broken);
+      if (broken && liveGeoRef.current.layerId !== '06-AMBER' && ly.megaLayers?.['06-AMBER']) {
+        const ambGeo = buildLiveGeoForLayer(ly, '06-AMBER');
+        liveGeoRef.current = ambGeo;
+        simRef.current.shiftStates = ambGeo.shiftStates;
+        simRef.current.lastAutomapLayer = '';
+      }
+    } else {
+      s06AmberRef.current = false;
+      setS06AmberFlood(false);
     }
     megaCombatRef.current.hp = 100;
     megaCombatRef.current.shield = 100;
@@ -1639,6 +1856,7 @@ export default function FirstPersonTestScreen({
     megaCombatRef.current.hurtDirAngle = null;
     megaCombatRef.current.hurtDirTimer = 0;
     megaCombatRef.current.stalkerStunTimer = 0;
+    megaCombatRef.current.stalkerStunImmuneTimer = 0;
     megaCombatRef.current.enemyTimers = {};
     if (stalkerRef.current) {
       stalkerRef.current.blackoutAlpha = 0;
@@ -2035,11 +2253,11 @@ export default function FirstPersonTestScreen({
     };
     triggeredLoreRef.current = new Set();
     seedMegaEnemiesForLayout(layout);
-    if (layout.megastructure && layout.id !== 'mega-combat-test-range' && layout.id !== 'mega-nacht-test' && layout.megaDepth !== 0 && layout.megaDepth !== 1 && layout.megaDepth !== 2 && layout.megaDepth !== 5 && stalkerEnabledRef.current) {
+    if (layout.megastructure && layout.id !== 'mega-combat-test-range' && layout.id !== 'mega-nacht-test' && layout.megaDepth !== 0 && layout.megaDepth !== 1 && layout.megaDepth !== 2 && layout.megaDepth !== 5 && layout.megaDepth !== 7 && stalkerEnabledRef.current) {
       const mw = initialGeo.grid[0].length;
       const mh = initialGeo.grid.length;
-      const stX = ((sx + 13) % mw) + 0.5;
-      const stY = ((sy - 14 + mh) % mh) + 0.5;
+      const stX = layout.id === 'megastructure-06' ? 21.5 : ((sx + 13) % mw) + 0.5;
+      const stY = layout.id === 'megastructure-06' ? 7.5 : ((sy - 14 + mh) % mh) + 0.5;
       const isCatAndMouse = layout.stalkerProfile === 'CAT_AND_MOUSE';
       stalkerRef.current = {
         active: true,
@@ -2059,7 +2277,7 @@ export default function FirstPersonTestScreen({
         humCooldown: 8,
         orbitDir: Math.random() < 0.5 ? -1 : 1,
         catchCount: 0,
-        dormantTimer: isCatAndMouse ? 10 + Math.random() * 8 : 26 + Math.random() * 18,
+        dormantTimer: layout.id === 'megastructure-06' ? 2.4 : (isCatAndMouse ? 10 + Math.random() * 8 : 26 + Math.random() * 18),
         perchTimer: 0,
         encounters: 0,
         corneredTimer: 0,
@@ -2505,7 +2723,7 @@ export default function FirstPersonTestScreen({
 
       if (
         bh?.id === 'bh-09b' &&
-        megaStoryRef.current.gvProofFound &&
+        (megaStoryRef.current.gvProofFound || megaStoryRef.current.s06BreachLogDecoded) &&
         megaStoryRef.current.gvSevered &&
         !megaStoryRef.current.megaEnding
       ) {
@@ -2538,8 +2756,10 @@ export default function FirstPersonTestScreen({
             ChiptuneAudio.playBulkheadClunk?.();
           } catch {}
           showWhisper(
-            `INTERLOCK SEALED // RELAYS LOCKED (${done}/${bh.requiredRelays.length}) — TRIP MANUAL OVERRIDES`,
-            3200,
+            bh.id === 'bh-06b'
+              ? 'BULKHEAD 06-B SEALED // TRIP NE AUXILIARY BREAKER TO KILL COLD-STORAGE LOCKDOWN'
+              : `INTERLOCK SEALED // RELAYS LOCKED (${done}/${bh.requiredRelays.length}) -- TRIP MANUAL OVERRIDES`,
+            3400,
             'CRITICAL'
           );
           return;
@@ -2667,6 +2887,29 @@ export default function FirstPersonTestScreen({
     [grid, showWhisper]
   );
 
+  useEffect(() => {
+    if (layout.id !== 'megastructure-06') return;
+    const alreadyBroken = Boolean(megaStoryRef.current.relaysUnlocked?.['aux-breaker-06']);
+    s06AmberRef.current = alreadyBroken;
+    setS06AmberFlood(alreadyBroken);
+    if (alreadyBroken && liveGeoRef.current.layerId !== '06-AMBER' && layout.megaLayers?.['06-AMBER']) {
+      const ambGeo = buildLiveGeoForLayer(layout, '06-AMBER');
+      liveGeoRef.current = ambGeo;
+      simRef.current.shiftStates = ambGeo.shiftStates;
+      simRef.current.lastAutomapLayer = '';
+    }
+    if (!alreadyBroken) {
+      triggerSecurityEvent(
+        'RED',
+        'GV UPLINK INTERRUPTED',
+        'NO CONNECTION // COLD-STORAGE FARADAY TRENCH',
+        7,
+        0.5
+      );
+      showWhisper('GV Uplink Interrupted. No Connection.', 5200, 'CRITICAL');
+    }
+  }, [layout, sectorResetTick, triggerSecurityEvent, showWhisper]);
+
   const interactWithCurrentTarget = useCallback(() => {
     const tgt = interactTargetRef.current;
     if (!tgt || modalPausedRef.current) return;
@@ -2693,7 +2936,7 @@ export default function FirstPersonTestScreen({
         patch.gvProofFound = true;
         showWhisper('ARCHIVE COPIED // PROOF OF GREAT VENUTIAN DECEPTION ACQUIRED', 3800, 'CRITICAL');
       } else if (term.id === 'term-09-sever') {
-        if (!curStory.gvProofFound) {
+        if (!curStory.gvProofFound && !curStory.s06BreachLogDecoded) {
           showWhisper('BREAKER LOCKED // NO AUTHORIZATION WARRANT ON RECORD', 3000, 'CRITICAL');
           return;
         }
@@ -2869,9 +3112,216 @@ export default function FirstPersonTestScreen({
           showWhisper('COUNTERWEIGHTS RELEASED // WEST RADIAL FOLD UNSEALED', 3600, 'CRITICAL');
         }
       }
+      const S06_DISTRESS_IDS = ['term-06-d1', 'term-06-d2', 'term-06-d3', 'term-06-d4'];
+      let openedTerm: MegaTerminal = term;
+
+      if (S06_DISTRESS_IDS.includes(term.id)) {
+        const readSet = new Set([...curStory.readLogs, term.id]);
+        const seenCount = S06_DISTRESS_IDS.filter((id) => readSet.has(id)).length;
+        const alreadyFinal = curStory.s06FinalTerminalId === term.id;
+        const becomingFinal = seenCount >= 4 && !curStory.s06FinalTerminalId;
+        const isFinalLog = alreadyFinal || becomingFinal;
+
+        const nowDt = new Date();
+        const sysClock = nowDt.toLocaleTimeString([], {
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+          hour12: false,
+        });
+        const sysMs = String(nowDt.getMilliseconds()).padStart(3, '0');
+        const isoStamp = `${nowDt.toISOString().slice(0, 10)} ${sysClock}.${sysMs}`;
+
+        if (isFinalLog) {
+          patch.s06BreachLogDecoded = true;
+          patch.s06FinalTerminalId = term.id;
+          openedTerm = {
+            ...term,
+            header: 'BREACH TRACE RECONSTRUCTED // OUTBOUND: OPEN',
+            entries: [
+              {
+                stamp: `SYS_CLK ${isoStamp} // OUTBOUND: OPEN`,
+                lines: [
+                  'PACKET STREAM ASSEMBLED (4/4 NODES) -- SECURITY DAEMON: DEAD',
+                  'HOST PORT 443 SOCKET STATUS: OUTBOUND: OPEN',
+                  '------------------------------------------------------------',
+                  'INCIDENT SUMMARY // QUARANTINE WARD BREACH:',
+                  'The Supra Firewall in Sector 05 was not isolating an intruder.',
+                  'It was sealing a parasitic visor-carrier payload ("GV") inside',
+                  'Cold Storage before an external handshake could complete.',
+                  'Every relay and core you bypassed re-indexed the outbound bridge.',
+                  '------------------------------------------------------------',
+                  `LIVE SYSTEM CLOCK MATCH: ${sysClock} (LOCAL HOST VERIFIED)`,
+                  'OVERRIDE TOKEN WRITTEN TO VISOR CACHE -- SECTOR 09 OPTIONS UNLOCKED.',
+                ],
+              },
+            ],
+          };
+          showWhisper('BREACH LOG DECODED (4/4) // SECTOR 09 OVERRIDE TOKEN ACQUIRED', 4400, 'CRITICAL');
+        } else {
+          const tracePct = seenCount === 1 ? 31 : seenCount === 2 ? 64 : 91;
+          const hopLabel = seenCount === 1 ? 'HOP_04' : seenCount === 2 ? 'HOP_07' : 'HOP_11';
+          const outState =
+            seenCount === 1
+              ? 'OUTBOUND: PENDING -> PROBING'
+              : seenCount === 2
+                ? 'OUTBOUND: HANDSHAKE -> CREEPING'
+                : 'OUTBOUND: SYN_ACK -> ALMOST OPEN';
+          const hexSeed = term.id.slice(-2).toUpperCase();
+          openedTerm = {
+            ...term,
+            header: `UNFORMATTED DISTRESS STREAM // NODE ${seenCount}/4`,
+            entries: [
+              {
+                stamp: `RAW_PKT // ${isoStamp}`,
+                lines: [
+                  `0x4F${hexSeed}::ERR_NO_SEC_DAEMON  CLK=${sysClock}.${sysMs}  PID=443`,
+                  `TRACE_ROUTE [${tracePct}%] ${hopLabel} >> 10.6.44.3 -> EXT_GATEWAY`,
+                  `${outState}`,
+                  'raw://frg_01="...not keeping you in... keeping IT in..."',
+                  'raw://frg_02="...cold-storage faraday dead... visor carrier silent..."',
+                  `PKT_RING_BUFFER [${seenCount}/4 FRAGMENTS CAPTURED -- READ ALL NODES TO DECODE]`,
+                ],
+              },
+            ],
+          };
+          showWhisper(`DISTRESS PACKET CAPTURED (${seenCount}/4) // TRACE ${tracePct}%`, 2800);
+        }
+        const svTerm = s06SurveyorRef.current;
+        if (svTerm.noisePriority < 1) {
+          svTerm.noiseX = camRef.current.x;
+          svTerm.noiseY = camRef.current.y;
+          svTerm.noisePriority = 1;
+        }
+      } else if (
+        term.id === 'term-07-lock1' ||
+        term.id === 'term-07-lock2' ||
+        term.id === 'term-07-lock3'
+      ) {
+        const g7 = s07GantryRef.current;
+        const geo7 = liveGeoRef.current;
+        const stamp = Date.now();
+        const spawnWave = (spawns: FpsMegaEnemy[]) => {
+          megaEnemiesRef.current = [...megaEnemiesRef.current, ...spawns];
+          const nextAi = createMegaEnemyAiMap(spawns);
+          for (const k of Object.keys(nextAi)) {
+            nextAi[k].aggroed = true;
+            nextAi[k].lastSeenX = camRef.current.x;
+            nextAi[k].lastSeenY = camRef.current.y;
+            nextAi[k].memoryTimer = 45;
+          }
+          megaEnemyAiRef.current = { ...megaEnemyAiRef.current, ...nextAi };
+        };
+
+        if (term.id === 'term-07-lock1' && g7.b1State === 'RETRACTED') {
+          g7.b1State = 'EXTENDING';
+          g7.b1Timer = 0;
+          if (geo7.grid[23]) geo7.grid[23][18] = 14;
+          spawnWave([
+            { id: `s07-w1-sp1-${stamp}`, kind: 'SPECIMEN', x: 12.5, y: 24.5, hp: 4, maxHp: 4, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 0.1 },
+            { id: `s07-w1-sp2-${stamp}`, kind: 'SPECIMEN', x: 20.5, y: 24.5, hp: 4, maxHp: 4, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 1.2 },
+            { id: `s07-w1-co1-${stamp}`, kind: 'CONSTRUCT', x: 14.5, y: 18.5, hp: 5, maxHp: 5, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, hoverOffset: 0.34, deathDropZ: 0, animPhase: 0.5 },
+            { id: `s07-w1-co2-${stamp}`, kind: 'CONSTRUCT', x: 18.5, y: 18.5, hp: 5, maxHp: 5, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, hoverOffset: 0.34, deathDropZ: 0, animPhase: 1.7 },
+          ]);
+          triggerSecurityEvent('RED', 'PURGE HOST', 'SPAN 01 EXTENDING // ANTIBODY WAVE DETECTED', 12, 0.7);
+          try {
+            ChiptuneAudio.playBulkheadClunk?.();
+            ChiptuneAudio.playStructuralShift?.(0, 0.85);
+          } catch {}
+        } else if (term.id === 'term-07-lock2' && g7.b2State === 'RETRACTED') {
+          g7.b2State = 'EXTENDING';
+          g7.b2Timer = 0;
+          if (geo7.grid[14]) geo7.grid[14][14] = 14;
+          spawnWave([
+            { id: `s07-w2-sp1-${stamp}`, kind: 'SPECIMEN', x: 12.5, y: 15.5, hp: 4, maxHp: 4, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 0.3 },
+            { id: `s07-w2-sp2-${stamp}`, kind: 'SPECIMEN', x: 20.5, y: 15.5, hp: 4, maxHp: 4, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 1.4 },
+            { id: `s07-w2-sp3-${stamp}`, kind: 'SPECIMEN', x: 16.5, y: 18.5, hp: 4, maxHp: 4, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 2.1 },
+            { id: `s07-w2-co1-${stamp}`, kind: 'CONSTRUCT', x: 13.5, y: 9.5, hp: 5, maxHp: 5, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, hoverOffset: 0.34, deathDropZ: 0, animPhase: 0.8 },
+            { id: `s07-w2-co2-${stamp}`, kind: 'CONSTRUCT', x: 19.5, y: 9.5, hp: 5, maxHp: 5, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, hoverOffset: 0.34, deathDropZ: 0, animPhase: 2.2 },
+          ]);
+          triggerSecurityEvent('RED', 'PURGE HOST', 'SPAN 02 EXTENDING // HEAVY ANTIBODY RESPONSE', 14, 0.8);
+          try {
+            ChiptuneAudio.playBulkheadClunk?.();
+            ChiptuneAudio.playStructuralShift?.(0, 0.9);
+          } catch {}
+        } else if (term.id === 'term-07-lock3' && !g7.w3Spawned) {
+          g7.w3Spawned = true;
+          if (geo7.grid[6]) geo7.grid[6][18] = 14;
+          spawnWave([
+            { id: `s07-w3-sp1-${stamp}`, kind: 'SPECIMEN', x: 12.5, y: 7.5, hp: 4, maxHp: 4, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 0.2 },
+            { id: `s07-w3-sp2-${stamp}`, kind: 'SPECIMEN', x: 20.5, y: 7.5, hp: 4, maxHp: 4, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 1.3 },
+            { id: `s07-w3-sp3-${stamp}`, kind: 'SPECIMEN', x: 16.5, y: 9.5, hp: 4, maxHp: 4, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 2.4 },
+            { id: `s07-w3-co1-${stamp}`, kind: 'CONSTRUCT', x: 14.5, y: 2.2, hp: 5, maxHp: 5, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, hoverOffset: 0.36, deathDropZ: 0, animPhase: 0.6 },
+            { id: `s07-w3-co2-${stamp}`, kind: 'CONSTRUCT', x: 18.5, y: 2.2, hp: 5, maxHp: 5, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, hoverOffset: 0.36, deathDropZ: 0, animPhase: 1.9 },
+          ]);
+          triggerSecurityEvent('RED', 'PURGE HOST // CRITICAL', 'CLEAR PLATFORM 03 TO DROP FINAL BULKHEAD SPAN', 15, 0.9);
+          try {
+            ChiptuneAudio.playBulkheadClunk?.();
+            ChiptuneAudio.playStructuralShift?.(0, 0.95);
+          } catch {}
+        }
+        simRef.current.lastPromptKey = '';
+        return;
+      } else if (term.id === 'term-06-breaker') {
+        const alreadyTripped = Boolean(curStory.relaysUnlocked?.['aux-breaker-06']);
+        patch.relaysUnlocked = { 'aux-breaker-06': true };
+        s06AmberRef.current = true;
+        setS06AmberFlood(true);
+
+        if (liveGeoRef.current.layerId !== '06-AMBER' && layoutRef.current.megaLayers?.['06-AMBER']) {
+          const amberGeo = buildLiveGeoForLayer(layoutRef.current, '06-AMBER');
+          liveGeoRef.current = amberGeo;
+          simRef.current.shiftStates = amberGeo.shiftStates;
+          simRef.current.lastAutomapLayer = '';
+          simRef.current.lastPromptKey = '';
+        }
+
+        const st = stalkerRef.current;
+        if (st) {
+          st.active = true;
+          const distNow = Math.hypot(st.x - camRef.current.x, st.y - camRef.current.y);
+          if (st.phase === 'DORMANT' || distNow < 5.5) {
+            st.x = 21.5;
+            st.y = 7.5;
+          }
+          st.phase = 'CHASE';
+          st.alertMode = 'CHASE';
+          st.agitation = 1.0;
+          st.stareTimer = 1.0;
+          megaCombatRef.current.stalkerStunTimer = 0;
+          megaCombatRef.current.stalkerStunImmuneTimer = 0;
+          s06SurveyorRef.current.mode = 'HUNT';
+          s06SurveyorRef.current.nextBfsAt = 0;
+          s06SurveyorRef.current.recoilPause = 0;
+          s06SurveyorRef.current.searchPause = 0;
+        }
+
+        if (!alreadyTripped) {
+          triggerSecurityEvent(
+            'YELLOW',
+            'COLD-STORAGE LOCKDOWN KILLED',
+            'AMBER FLOODLIGHTING ONLINE // BULKHEAD 06-B UNSEALED (SW) -- SURVEYOR CONVERGING',
+            15,
+            0.95
+          );
+          showWhisper('AUXILIARY BREAKER TRIPPED // RUN BACK TO SW BULKHEAD 06-B', 4800, 'CRITICAL');
+          try {
+            ChiptuneAudio.playBulkheadClunk?.();
+            ChiptuneAudio.playStructuralShift?.(0, 0.9);
+            ChiptuneAudio.playStalkerStare?.(1.0);
+          } catch {}
+        }
+
+        const nextStoryBreaker = writeMegaStoryState(patch);
+        megaStoryRef.current = nextStoryBreaker;
+        setMegaStory(nextStoryBreaker);
+        return;
+      }
+
       const nextStory = writeMegaStoryState(patch);
+      megaStoryRef.current = nextStory;
       setMegaStory(nextStory);
-      setActiveTerminal(term);
+      setActiveTerminal(openedTerm);
       setTerminalEntryIdx(0);
       try {
         ChiptuneAudio.playTerminalBeep?.('open');
@@ -2919,23 +3369,82 @@ export default function FirstPersonTestScreen({
     if (layoutRef.current.id !== 'megastructure-05') return;
     const st = s05SiegeRef.current;
     const cam = camRef.current;
+    const sim = simRef.current;
+    const c = megaCombatRef.current;
 
     const core = megaEnemiesRef.current.find((e) => e.kind === 'FIREWALL_CORE');
 
-    if (core && core.state !== 'DEAD' && !st.breached) {
-      const dx = cam.x - core.x;
-      const dy = cam.y - core.y;
-      const dist = Math.hypot(dx, dy);
-      if (dist < 1.12 && dist > 1e-4) {
-        cam.x = core.x + (dx / dist) * 1.12;
-        cam.y = core.y + (dy / dist) * 1.12;
+    // Apply decaying radial knockback velocity from shockwave impact (wall-safe via sim.vel)
+    if (st.pushTimer > 0) {
+      st.pushTimer = Math.max(0, st.pushTimer - dt);
+      const frac = st.pushTimer / 0.28;
+      sim.velX += st.pushVx * frac * Math.min(1, dt * 16);
+      sim.velY += st.pushVy * frac * Math.min(1, dt * 16);
+    }
+
+    // Delayed GV comm plays cleanly right after the first shockwave emits
+    if (!st.gvIntroPlayed && st.gvIntroDelay >= 0) {
+      st.gvIntroDelay -= dt;
+      if (st.gvIntroDelay <= 0) {
+        st.gvIntroPlayed = true;
+        st.gvIntroDelay = -1;
+        pushGvComm('GV // "It knows I\u2019m here too, its trying to Quarantine us. Get that Defense Core offline, quickly.."', 7200);
       }
     }
 
-    if (!st.lockedIn && core && core.hp < 17) {
-      core.hp = 17;
+    // Start hydraulic lift of central 3x3 platform + Supra Firewall Core as player walks in
+    if (!st.rising && !st.breached && cam.y <= 25.4) {
+      st.rising = true;
+      try {
+        ChiptuneAudio.playStructuralShift?.(0, 0.72);
+      } catch {}
     }
 
+    if (st.rising && !st.riseLocked && !st.breached) {
+      st.riseT = Math.min(1, st.riseT + dt / 1.75);
+      const ease = st.riseT * st.riseT * (3 - 2 * st.riseT);
+      const padH = -2.55 + ease * (0.35 - -2.55);
+      const fh = liveGeoRef.current.floorH;
+      if (fh) {
+        for (let y = 15; y <= 17; y++) {
+          for (let x = 15; x <= 17; x++) {
+            if (fh[y]) fh[y][x] = padH;
+          }
+        }
+      }
+      if (core) {
+        core.flinch = Math.max(core.flinch ?? 0, 0.14);
+      }
+      if (st.riseT >= 1) {
+        st.riseLocked = true;
+        try {
+          ChiptuneAudio.playBulkheadClunk?.();
+        } catch {}
+      }
+    }
+
+    // Keep player physically outside the central Supra Firewall Core until collapse drops it
+    const coreSolid = Boolean(core && core.state !== 'DEAD' && !st.breached && (!st.destroying || st.destroyT < 0.72));
+    if (coreSolid && core) {
+      const dx = cam.x - core.x;
+      const dy = cam.y - core.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist < 1.15 && dist > 1e-4) {
+        cam.x = core.x + (dx / dist) * 1.15;
+        cam.y = core.y + (dy / dist) * 1.15;
+      }
+    }
+
+    // Keep core invulnerable until its first shockwave discharges
+    if (core && !st.destroying && !st.breached) {
+      const preFirstWave = !st.firstWaveEmitted;
+      core.invulnerable = preFirstWave;
+      if (preFirstWave && core.hp < core.maxHp) {
+        core.hp = core.maxHp;
+      }
+    }
+
+    // Stepping onto main ward floor slams entry bulkhead shut & initiates Port 443 quarantine
     if (!st.lockedIn && cam.y <= 23.2) {
       st.lockedIn = true;
       st.stage = 1;
@@ -2943,22 +3452,24 @@ export default function FirstPersonTestScreen({
       for (let x = 15; x <= 17; x++) {
         if (g[24]) g[24][x] = 1;
       }
-      simRef.current.lastAutomapLayer = '';
+      sim.lastAutomapLayer = '';
       st.alarmTimer = 2.0;
+      st.shockCd = 0.85;
       showWhisper('HOST CONTAMINATED // ISOLATING OUTBOUND PORT 443', 4200, 'CRITICAL');
-      pushGvComm('GV // "It knows I\u2019m here too, its trying to Quarantine us. Get that Defense Core offline, quickly.."', 7200);
       try {
         ChiptuneAudio.playBulkheadClunk?.();
         (ChiptuneAudio as any).playShieldLow?.();
       } catch {}
     }
 
+    // Once core is destroyed, let the player fall into the open central shaft briefly before Sector 06 loads
     if (st.breached) {
       if (
         !st.hatchTriggered &&
-        !simRef.current.exited &&
-        Math.abs(cam.x - 16.5) < 1.32 &&
-        Math.abs(cam.y - 16.5) < 1.32
+        !sim.exited &&
+        Math.abs(cam.x - 16.5) < 2.2 &&
+        Math.abs(cam.y - 16.5) < 2.2 &&
+        (cam.eyeZ ?? 0.5) <= -1.95
       ) {
         st.hatchTriggered = true;
         triggerBulkheadOrExit({
@@ -2987,11 +3498,144 @@ export default function FirstPersonTestScreen({
       }
     }
 
+    // Active expanding shockwave front check (damages & pushes player if in line-of-sight)
+    if (st.waveActive && !aiFrozen) {
+      const waveSpeed = 10.5;
+      st.waveRadius += waveSpeed * dt;
+      if (!st.waveHitPlayer) {
+        const dx = cam.x - core.x;
+        const dy = cam.y - core.y;
+        const dist = Math.hypot(dx, dy);
+        if (Math.abs(dist - st.waveRadius) <= 0.72) {
+          // Check cover-pillar LOS from core to player
+          const g = liveGeoRef.current.grid;
+          let blocked = false;
+          const steps = Math.max(4, Math.ceil(dist * 3.5));
+          for (let s = 1; s < steps; s++) {
+            const frac = s / steps;
+            const rx = core.x + dx * frac;
+            const ry = core.y + dy * frac;
+            const tile = g[Math.floor(ry)]?.[Math.floor(rx)] ?? 1;
+            if (tile !== 0 && tile !== 3) {
+              blocked = true;
+              break;
+            }
+          }
+          if (!blocked) {
+            st.waveHitPlayer = true;
+            const dmg = 18;
+            const prevShield = c.shield;
+            const prevHp = c.hp;
+            const absorb = Math.min(c.shield, dmg);
+            c.shield = Math.max(0, c.shield - absorb);
+            const overflow = dmg - absorb;
+            if (overflow > 0) c.hp = Math.max(0, c.hp - overflow);
+            c.hpRegenDelay = 4.2;
+            c.hpRegenerating = false;
+            c.hurtFlash = Math.max(c.hurtFlash, overflow > 0 ? 0.92 : 0.65);
+            c.hurtDirAngle = Math.atan2(core.y - cam.y, core.x - cam.x);
+            c.hurtDirTimer = 1.0;
+
+            const invD = dist > 0.01 ? 1 / dist : 1;
+            const nx = dist > 0.01 ? dx * invD : 0;
+            const ny = dist > 0.01 ? dy * invD : 1;
+            sim.velX += nx * 9.5;
+            sim.velY += ny * 9.5;
+            sim.velZ = Math.max(sim.velZ, 2.35);
+            st.pushVx = nx * 14.0;
+            st.pushVy = ny * 14.0;
+            st.pushTimer = 0.28;
+            cam.landingRecoil = Math.max(cam.landingRecoil ?? 0, 0.72);
+            try {
+              ChiptuneAudio.playPlayerHurt?.();
+              if ((prevShield > 0 && c.shield <= 0) || (c.hp > 0 && c.hp <= 35 && prevHp > 35)) {
+                (ChiptuneAudio as any).playShieldLow?.();
+              }
+            } catch {}
+          }
+        }
+      }
+      if (st.waveRadius >= 15.0) {
+        st.waveActive = false;
+      }
+    }
+
+    // Shockwave charge & pulse cadence (ONLY while platform is locked in and shield is NOT active)
+    if (!aiFrozen && st.riseLocked && !st.shielded) {
+      if (st.shockCharge > 0) {
+        st.shockCharge += dt / 0.75;
+        core.state = 'TELEGRAPH';
+        core.telegraphCharge = Math.min(1, st.shockCharge);
+        if (st.shockCharge >= 1) {
+          st.shockCharge = 0;
+          core.state = 'ALERT';
+          core.telegraphCharge = 0;
+          core.flinch = 0.85;
+          st.shockCd = st.stage >= 3 ? 3.3 : 4.1;
+          st.waveActive = true;
+          st.waveRadius = 0.9;
+          st.waveHitPlayer = false;
+
+          // Emit 28 radial shockwave ring sprites that clip cleanly against cover pillars
+          const ringCount = 28;
+          const waveSpeed = 10.5;
+          const stamp = Date.now();
+          const ringProjs: typeof megaProjectilesRef.current = [];
+          for (let i = 0; i < ringCount; i++) {
+            const ang = (i / ringCount) * Math.PI * 2;
+            const ux = Math.cos(ang);
+            const uy = Math.sin(ang);
+            ringProjs.push({
+              id: `fw-wave-${stamp}-${i}`,
+              owner: 'SPARK',
+              kind: 'FIREWALL_WAVE',
+              x: core.x + ux * 0.95,
+              y: core.y + uy * 0.95,
+              z: 0.56,
+              vx: ux * waveSpeed,
+              vy: uy * waveSpeed,
+              vz: 0,
+              life: 1.35,
+            });
+          }
+          megaProjectilesRef.current = [...megaProjectilesRef.current, ...ringProjs];
+          try {
+            ChiptuneAudio.playStructuralShift?.(0, 0.85);
+            ChiptuneAudio.playBulkheadClunk?.();
+          } catch {}
+
+          if (!st.firstWaveEmitted) {
+            st.firstWaveEmitted = true;
+            core.invulnerable = false;
+            st.gvIntroDelay = 0.45;
+          }
+        }
+      } else {
+        core.state = 'ALERT';
+        core.telegraphCharge = 0;
+        st.shockCd -= dt;
+        if (st.shockCd <= 0) {
+          st.shockCharge = 0.01;
+          try {
+            (ChiptuneAudio as any).playShieldLow?.();
+          } catch {}
+        }
+      }
+    } else if (st.shielded) {
+      st.shockCharge = 0;
+      st.shockCd = 1.6;
+      core.state = 'ALERT';
+      core.telegraphCharge = 0;
+    }
+
     if (st.stage === 1 && core.hp <= 16 && core.hp > 0) {
       core.hp = 16;
       st.stage = 2;
       st.shielded = true;
       core.shielded = true;
+      st.shockCharge = 0;
+      core.state = 'ALERT';
+      core.telegraphCharge = 0;
       spawnS05AntibodyWave(1);
       showWhisper('SUPRA FIREWALL 66% // HARD SHIELD ENGAGED -- PURGE ANTIBODIES', 3600, 'CRITICAL');
       try { ChiptuneAudio.playBulkheadClunk?.(); } catch {}
@@ -3002,6 +3646,9 @@ export default function FirstPersonTestScreen({
       st.stage = 3;
       st.shielded = true;
       core.shielded = true;
+      st.shockCharge = 0;
+      core.state = 'ALERT';
+      core.telegraphCharge = 0;
       spawnS05AntibodyWave(2);
       showWhisper('SUPRA FIREWALL 33% // HARD SHIELD ENGAGED -- PURGE ANTIBODIES', 3600, 'CRITICAL');
       try { ChiptuneAudio.playBulkheadClunk?.(); } catch {}
@@ -3014,71 +3661,189 @@ export default function FirstPersonTestScreen({
     if (st.shielded && addsLeft === 0) {
       st.shielded = false;
       core.shielded = false;
+      st.shockCd = 1.4;
       showWhisper('ANTIBODIES PURGED // FIREWALL SHIELD DROPPED', 2800);
       try { ChiptuneAudio.playStructuralShift?.(0, 0.55); } catch {}
     }
 
-    if (core.hp <= 0 || core.state === 'DEAD') {
-      st.breached = true;
-      st.shielded = false;
-      core.state = 'DEAD';
-      megaEnemiesRef.current = megaEnemiesRef.current.filter((e) => e.kind !== 'FIREWALL_CORE');
-      megaProjectilesRef.current = [];
-      const fh = liveGeoRef.current.floorH;
-      if (fh) {
-        for (let y = 15; y <= 17; y++) {
-          for (let x = 15; x <= 17; x++) {
-            if (fh[y]) fh[y][x] = -4.2;
+    // Trigger 1.85s meltdown & collapse animation when core reaches 0 HP
+    if ((core.hp <= 0 || st.destroying) && !st.breached) {
+      if (!st.destroying) {
+        st.destroying = true;
+        st.destroyT = 0;
+        st.destroySparkCd = 0;
+        st.destroyBlastDone = false;
+        st.shielded = false;
+        st.waveActive = false;
+        st.shockCharge = 0;
+        core.hp = 0;
+        core.shielded = false;
+        core.invulnerable = true;
+        core.state = 'ALERT';
+        core.telegraphCharge = 0;
+        core.destroyProgress = 0;
+        showWhisper('SUPRA FIREWALL // CRITICAL CONTAINMENT FAILURE', 2200, 'CRITICAL');
+        try {
+          ChiptuneAudio.playStructuralShift?.(0, 0.95);
+          ChiptuneAudio.playBulkheadClunk?.();
+        } catch {}
+      }
+
+      if (!aiFrozen) {
+        st.destroyT = Math.min(1, st.destroyT + dt / 1.85);
+        core.destroyProgress = st.destroyT;
+
+        // Escalating meltdown arc bursts across the core chassis
+        st.destroySparkCd -= dt;
+        if (st.destroyT < 0.74 && st.destroySparkCd <= 0) {
+          st.destroySparkCd = 0.095;
+          const stamp = Date.now();
+          const bursts: typeof megaProjectilesRef.current = [];
+          for (let i = 0; i < 3; i++) {
+            const ang = Math.random() * Math.PI * 2;
+            const rad = 0.25 + Math.random() * 0.72;
+            bursts.push({
+              id: `fw-melt-${stamp}-${i}-${Math.random()}`,
+              owner: 'SPARK',
+              kind: 'SPARK',
+              x: core.x + Math.cos(ang) * rad,
+              y: core.y + Math.sin(ang) * rad,
+              z: 0.45 + Math.random() * 1.95,
+              vx: 0,
+              vy: 0,
+              vz: 0,
+              life: 0.18 + Math.random() * 0.08,
+            });
+          }
+          megaProjectilesRef.current = [...megaProjectilesRef.current, ...bursts];
+          if (Math.random() < 0.55) {
+            try { ChiptuneAudio.playEnemyHit?.(false); } catch {}
           }
         }
+
+        // Subtle platform shudder during meltdown, then rapid drop into shaft during collapse
+        const fh = liveGeoRef.current.floorH;
+        if (fh) {
+          let padH = 0.35;
+          if (st.destroyT < 0.72) {
+            const p = st.destroyT / 0.72;
+            padH = 0.35 - p * 0.28 + Math.sin(st.destroyT * 75) * 0.03;
+          } else {
+            const cFrac = (st.destroyT - 0.72) / 0.28;
+            padH = 0.07 - cFrac * cFrac * 9.57;
+          }
+          for (let y = 15; y <= 17; y++) {
+            for (let x = 15; x <= 17; x++) {
+              if (fh[y]) fh[y][x] = padH;
+            }
+          }
+        }
+
+        // Final collapse detonation burst at 72%
+        if (!st.destroyBlastDone && st.destroyT >= 0.72) {
+          st.destroyBlastDone = true;
+          cam.landingRecoil = Math.max(cam.landingRecoil ?? 0, 0.72);
+          const stamp = Date.now();
+          const blastRing: typeof megaProjectilesRef.current = [];
+          for (let i = 0; i < 20; i++) {
+            const ang = (i / 20) * Math.PI * 2;
+            const ux = Math.cos(ang);
+            const uy = Math.sin(ang);
+            blastRing.push({
+              id: `fw-blast-${stamp}-${i}`,
+              owner: 'SPARK',
+              kind: 'FIREWALL_WAVE',
+              x: core.x + ux * 0.75,
+              y: core.y + uy * 0.75,
+              z: 0.75 + (i % 3) * 0.32,
+              vx: ux * 13.5,
+              vy: uy * 13.5,
+              vz: 0,
+              life: 0.42,
+            });
+          }
+          megaProjectilesRef.current = [...megaProjectilesRef.current, ...blastRing];
+          try {
+            ChiptuneAudio.playEnemyHit?.(true);
+            ChiptuneAudio.playBulkheadClunk?.();
+            ChiptuneAudio.playStructuralShift?.(0, 1.0);
+          } catch {}
+        }
+
+        // Animation complete -> finalize breach, drop hatch fully, flash local time + Port 443 open
+        if (st.destroyT >= 1) {
+          st.destroying = false;
+          st.breached = true;
+          core.state = 'DEAD';
+          megaEnemiesRef.current = megaEnemiesRef.current.filter((e) => e.kind !== 'FIREWALL_CORE');
+          const fhDone = liveGeoRef.current.floorH;
+          if (fhDone) {
+            for (let y = 15; y <= 17; y++) {
+              for (let x = 15; x <= 17; x++) {
+                if (fhDone[y]) fhDone[y][x] = -9.5;
+              }
+            }
+          }
+          liveGeoRef.current.bulkheads = [];
+          sim.lastAutomapLayer = '';
+          const localTime = new Date().toLocaleTimeString([], {
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+          });
+          const breachText = `OUTBOUND PORT 443 // CONNECTION OPEN [${localTime}] -- DROP THROUGH CENTER HATCH`;
+          setS05HudState({
+            banner: breachText,
+            tone: 'BREACH',
+            coreHp: 0,
+            coreMaxHp: core.maxHp,
+            shielded: false,
+            invulnerable: false,
+            destroying: false,
+            addsLeft: 0,
+          });
+          showWhisper(breachText, 5200);
+          pushGvComm("GV // \"Good. Keep going. We're past the outer wall now.\"", 7200);
+          try {
+            ChiptuneAudio.playWeaponEquip?.();
+          } catch {}
+          return;
+        }
       }
-      liveGeoRef.current.bulkheads = [
-        {
-          id: 'bh-05-hatch',
-          x: 16,
-          y: 18,
-          wallX: 16,
-          wallY: 16,
-          label: 'CENTRAL FLOOR HATCH // SECTOR 06 DESCENT',
-          role: 'DESCENT_B',
-          targetDepth: 6,
-        },
-      ];
-      simRef.current.lastAutomapLayer = '';
-      const localTime = new Date().toLocaleTimeString([], {
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-      });
-      const breachText = `OUTBOUND PORT 443 // CONNECTION OPEN [${localTime}] -- FLOOR HATCH DROPPED`;
-      setS05HudState({
-        banner: breachText,
-        tone: 'BREACH',
-        coreHp: 0,
-        coreMaxHp: core.maxHp,
-        shielded: false,
-        addsLeft: 0,
-      });
-      showWhisper(breachText, 5200);
-      pushGvComm("GV // \"Good. Keep going. We're past the outer wall now.\"", 7200);
-      try {
-        ChiptuneAudio.playBulkheadClunk?.();
-        ChiptuneAudio.playWeaponEquip?.();
-      } catch {}
+
+      const dKey = `DESTROY:${Math.floor(st.destroyT * 10)}`;
+      if (dKey !== st.lastHudKey) {
+        st.lastHudKey = dKey;
+        setS05HudState({
+          banner: 'SUPRA FIREWALL // CORE MELTDOWN IN PROGRESS',
+          tone: 'LOCKDOWN',
+          coreHp: 0,
+          coreMaxHp: core.maxHp,
+          shielded: false,
+          invulnerable: true,
+          destroying: true,
+          addsLeft: 0,
+        });
+      }
       return;
     }
 
-    const hudKey = `${core.hp}:${st.shielded ? 1 : 0}:${addsLeft}`;
+    const isInvuln = Boolean(core.invulnerable);
+    const hudKey = `${core.hp}:${st.shielded ? 1 : 0}:${isInvuln ? 1 : 0}:${addsLeft}`;
     if (hudKey !== st.lastHudKey) {
       st.lastHudKey = hudKey;
       setS05HudState({
         banner: st.shielded
           ? `HOST CONTAMINATED // PORT 443 LOCKDOWN -- SHIELD ACTIVE (${addsLeft} ANTIBODIES)`
-          : 'HOST CONTAMINATED // ISOLATING OUTBOUND PORT 443',
+          : isInvuln
+            ? 'HOST CONTAMINATED // SUPRA FIREWALL INITIALIZING'
+            : 'HOST CONTAMINATED // ISOLATING OUTBOUND PORT 443',
         tone: 'LOCKDOWN',
         coreHp: core.hp,
         coreMaxHp: core.maxHp,
         shielded: st.shielded,
+        invulnerable: isInvuln,
+        destroying: false,
         addsLeft,
       });
     }
@@ -3115,6 +3880,12 @@ export default function FirstPersonTestScreen({
     try {
       ChiptuneAudio.playArcLanceFire?.();
     } catch {}
+    if (layoutRef.current.id === 'megastructure-06') {
+      const svShot = s06SurveyorRef.current;
+      svShot.noiseX = camRef.current.x;
+      svShot.noiseY = camRef.current.y;
+      svShot.noisePriority = 2;
+    }
 
     // Firing the final cell (1 -> 0) trips the 4.0s thermal lockout
     if (w.charge === 0) {
@@ -4628,7 +5399,9 @@ export default function FirstPersonTestScreen({
           }
 
           if ((cam.eyeZ ?? 0.5) < (layout.id === 'megastructure-03' ? -3.6 : -2.8)) {
-            if (layout.id === 'megastructure-03') {
+            if (layout.id === 'megastructure-05' && s05SiegeRef.current.breached) {
+              // Intentional center-pit descent into Sector 06
+            } else if (layout.id === 'megastructure-03') {
               if (groundH <= -5.5) {
               const s03 = s03SpiralRef.current;
               s03.fallLoops += 1;
@@ -5012,6 +5785,114 @@ export default function FirstPersonTestScreen({
           if (aiStepRes.dirtyPrompt) simRef.current.lastPromptKey = '';
           tickSector02Pressure(dt, aiFrozen);
           tickSector05Siege(dt, aiFrozen);
+          if (layout.id === 'megastructure-07') {
+            const g7 = s07GantryRef.current;
+            const fh7 = liveGeoRef.current.floorH;
+            const setBridgeRow = (yRow: number, val: number) => {
+              if (!fh7 || !fh7[yRow]) return;
+              fh7[yRow][15] = val;
+              fh7[yRow][16] = val;
+              fh7[yRow][17] = val;
+            };
+
+            // Bridge 1 slow dark extension (y=22 -> 21 -> 20), then light up
+            if (g7.b1State === 'EXTENDING') {
+              g7.b1Timer += dt;
+              if (g7.b1Timer >= 0.9) setBridgeRow(22, -0.04);
+              if (g7.b1Timer >= 2.2) setBridgeRow(21, -0.04);
+              if (g7.b1Timer >= 3.5) setBridgeRow(20, -0.04);
+              if (g7.b1Timer >= 4.8) {
+                g7.b1State = 'LIT';
+                setBridgeRow(22, 0.04);
+                setBridgeRow(21, 0.04);
+                setBridgeRow(20, 0.04);
+                simRef.current.lastAutomapLayer = '';
+                try {
+                  ChiptuneAudio.playBulkheadClunk?.();
+                  ChiptuneAudio.playTerminalBeep?.('open');
+                } catch {}
+                showWhisper('SPAN 01 LOCKED & LIT // ADVANCE TO ISLAND 02', 2600);
+              }
+            }
+
+            // Bridge 2 slow dark extension (y=13 -> 12 -> 11), then light up
+            if (g7.b2State === 'EXTENDING') {
+              g7.b2Timer += dt;
+              if (g7.b2Timer >= 0.9) setBridgeRow(13, -0.04);
+              if (g7.b2Timer >= 2.2) setBridgeRow(12, -0.04);
+              if (g7.b2Timer >= 3.5) setBridgeRow(11, -0.04);
+              if (g7.b2Timer >= 4.8) {
+                g7.b2State = 'LIT';
+                setBridgeRow(13, 0.04);
+                setBridgeRow(12, 0.04);
+                setBridgeRow(11, 0.04);
+                simRef.current.lastAutomapLayer = '';
+                try {
+                  ChiptuneAudio.playBulkheadClunk?.();
+                  ChiptuneAudio.playTerminalBeep?.('open');
+                } catch {}
+                showWhisper('SPAN 02 LOCKED & LIT // ADVANCE TO ISLAND 03', 2600);
+              }
+            }
+
+            // Wave 3 clear triggers Bridge 3 (y=5 -> 4 -> 3) & unlocks Bulkhead 07-B
+            if (g7.w3Spawned && !g7.w3Cleared) {
+              const aliveW3 = megaEnemiesRef.current.some(
+                (e) => e.state !== 'DEAD' && e.id.startsWith('s07-w3-')
+              );
+              if (!aliveW3) {
+                g7.w3Cleared = true;
+                g7.b3State = 'EXTENDING';
+                g7.b3Timer = 0;
+                showWhisper('PLATFORM 03 CLEARED // DROPPING FINAL BULKHEAD SPAN', 3000, 'CRITICAL');
+                try { ChiptuneAudio.playStructuralShift?.(0, 0.9); } catch {}
+              }
+            }
+
+            if (g7.b3State === 'EXTENDING') {
+              g7.b3Timer += dt;
+              if (g7.b3Timer >= 0.8) setBridgeRow(5, -0.04);
+              if (g7.b3Timer >= 1.9) setBridgeRow(4, -0.04);
+              if (g7.b3Timer >= 3.0) setBridgeRow(3, -0.04);
+              if (g7.b3Timer >= 4.0) {
+                g7.b3State = 'LIT';
+                setBridgeRow(5, 0.04);
+                setBridgeRow(4, 0.04);
+                setBridgeRow(3, 0.04);
+                const nextSt = writeMegaStoryState({
+                  relaysUnlocked: { 'bridge-07-final': true },
+                });
+                megaStoryRef.current = nextSt;
+                setMegaStory(nextSt);
+                simRef.current.lastAutomapLayer = '';
+                triggerSecurityEvent('GREEN', 'FINAL SPAN LIT', 'BULKHEAD 07-B UNSEALED // DESCEND TO SECTOR 08', 12, 0.7);
+                try {
+                  ChiptuneAudio.playBulkheadClunk?.();
+                  ChiptuneAudio.playTerminalBeep?.('open');
+                } catch {}
+              }
+            }
+
+            // Creeping outbound handshake past 90% + raw PURGE HOST HUD ticker
+            const targetPct = g7.b3State === 'LIT' ? 99.4 : g7.w3Spawned ? 97.6 : g7.b2State !== 'RETRACTED' ? 95.2 : g7.b1State !== 'RETRACTED' ? 93.1 : 91.2;
+            g7.handshakePct = Math.min(targetPct, g7.handshakePct + dt * 0.35);
+            g7.errTick += dt;
+            if (g7.errTick >= 0.45) {
+              g7.errTick = 0;
+              const rawErrs = [
+                'PURGE HOST // ERR_0x7F_SOCKET_OPEN',
+                'PURGE HOST // KERNEL_PANIC: GV_CARRIER',
+                'PURGE HOST // QUARANTINE_DAEMON_DEAD',
+                'PURGE HOST // PORT_443_EXT_HANDSHAKE',
+              ];
+              const idx = Math.floor(now / 650) % rawErrs.length;
+              setS07HudState({
+                errCode: rawErrs[idx],
+                handshakePct: Number(g7.handshakePct.toFixed(1)),
+                status: g7.b3State === 'LIT' ? 'BULKHEAD 07-B UNSEALED' : 'OUTBOUND HANDSHAKE ACTIVE',
+              });
+            }
+          }
 
           // Emergency sector reboot at 0% Vitality
           if (c.hp <= 0) {
@@ -5090,6 +5971,9 @@ export default function FirstPersonTestScreen({
           if (c.stalkerStunTimer > 0) {
             c.stalkerStunTimer = Math.max(0, c.stalkerStunTimer - dt);
           }
+          if (c.stalkerStunImmuneTimer > 0) {
+            c.stalkerStunImmuneTimer = Math.max(0, c.stalkerStunImmuneTimer - dt);
+          }
         }
 
         if (layout.megastructure && stalkerRef.current.blackoutAlpha > 0) {
@@ -5097,7 +5981,7 @@ export default function FirstPersonTestScreen({
           if (stalkerRef.current.blackoutAlpha < 0.01) stalkerRef.current.blackoutAlpha = 0;
         }
 
-        if (layout.megastructure && stalkerEnabledRef.current && stalkerRef.current.active && megaCombatRef.current.stalkerStunTimer <= 0) {
+        if (layout.megastructure && stalkerEnabledRef.current && stalkerRef.current.active) {
           const st = stalkerRef.current;
           const aux = stalkerAuxRef.current;
           const mapW = activeGeo.grid[0].length;
@@ -5136,6 +6020,330 @@ export default function FirstPersonTestScreen({
             }
             return true;
           };
+
+          if (layout.id === 'megastructure-06') {
+            // =================================================================
+            // SECTOR 06 // MAZE-NATIVE PHYSICAL SURVEYOR
+            // Zero teleporting, zero weeping-angel freeze, zero map-warp catch.
+            // Patrols racks with gentle linger pressure, investigates sound,
+            // hunts on confirmed LOS (or full alert post-breaker), shoves on hit.
+            // =================================================================
+            const sv = s06SurveyorRef.current;
+            const isAmberHunt = s06AmberRef.current;
+
+            if (sv.contactCd > 0) sv.contactCd = Math.max(0, sv.contactCd - dt);
+            if (sv.recoilPause > 0) sv.recoilPause = Math.max(0, sv.recoilPause - dt);
+            if (sv.searchPause > 0) sv.searchPause = Math.max(0, sv.searchPause - dt);
+
+            const camMoveSpeed = Math.hypot(cam.x - sv.prevCamX, cam.y - sv.prevCamY) / Math.max(dt, 0.001);
+            sv.prevCamX = cam.x;
+            sv.prevCamY = cam.y;
+
+            if (st.phase === 'DORMANT') {
+              st.phase = isAmberHunt ? 'CHASE' : 'STALK';
+              st.alertMode = isAmberHunt ? 'CHASE' : 'IDLE';
+            }
+
+            if (megaCombatRef.current.stalkerStunTimer > 0) {
+              st.phase = 'FROZEN';
+              st.alertMode = 'LENS';
+              sv.losConfirm = 0;
+            } else {
+              const toStX = st.x - cam.x;
+              const toStY = st.y - cam.y;
+              const dist = Math.max(0.001, Math.hypot(toStX, toStY));
+              const sightRange = isAmberHunt ? 13.0 : 9.5;
+              const canSeePlayer = dist <= sightRange && hasSightLos(st.x, st.y, cam.x, cam.y);
+
+              // Gentle linger pressure prevents indefinite camping without rubber-banding
+              const qx = Math.floor(cam.x / 8);
+              const qy = Math.floor(cam.y / 8);
+              const sameQuad = qx === sv.lastQuadX && qy === sv.lastQuadY;
+              sv.lastQuadX = qx;
+              sv.lastQuadY = qy;
+              sv.lingerTimer += dt * (sameQuad ? 1.5 : 0.85);
+
+              // Sprinting close by draws investigation
+              if (camMoveSpeed > 3.6 && dist < 6.5 && sv.mode !== 'HUNT') {
+                sv.noiseX = cam.x;
+                sv.noiseY = cam.y;
+                sv.noisePriority = Math.max(sv.noisePriority, 1);
+              }
+
+              // Consume pending noise stimulus (gunshot / terminal ping / nearby sprint)
+              if (sv.noiseX !== null && sv.noiseY !== null && !isAmberHunt) {
+                const nDist = Math.hypot(sv.noiseX - st.x, sv.noiseY - st.y);
+                const hearRange = sv.noisePriority >= 2 ? 20.0 : 14.5;
+                if (sv.mode !== 'HUNT' && nDist <= hearRange) {
+                  sv.mode = 'INVESTIGATE';
+                  sv.goalX = sv.noiseX;
+                  sv.goalY = sv.noiseY;
+                  sv.searchPause = 0;
+                  sv.nextBfsAt = 0;
+                }
+                sv.noiseX = null;
+                sv.noiseY = null;
+                sv.noisePriority = 0;
+              }
+
+              if (isAmberHunt) {
+                sv.mode = 'HUNT';
+                sv.goalX = cam.x;
+                sv.goalY = cam.y;
+                sv.losLost = 0;
+                st.phase = 'CHASE';
+                st.alertMode = sv.recoilPause > 0 ? 'LENS' : 'CHASE';
+                st.agitation = 1.0;
+              } else if (sv.mode === 'HUNT') {
+                st.phase = 'CHASE';
+                st.alertMode = sv.recoilPause > 0 ? 'LENS' : 'CHASE';
+                if (canSeePlayer) {
+                  sv.goalX = cam.x;
+                  sv.goalY = cam.y;
+                  sv.losLost = 0;
+                  st.agitation = Math.min(1, st.agitation + dt * 0.45);
+                } else {
+                  sv.losLost += dt;
+                  if (sv.losLost >= 3.0) {
+                    sv.mode = 'INVESTIGATE';
+                    sv.losConfirm = 0;
+                    sv.losLost = 0;
+                    sv.searchPause = 0;
+                    st.phase = 'STALK';
+                    st.alertMode = 'LENS';
+                  }
+                }
+              } else {
+                st.phase = 'STALK';
+                if (canSeePlayer) {
+                  sv.losConfirm += dt * (dist < 4.5 ? 1.8 : 1.0);
+                  sv.goalX = cam.x;
+                  sv.goalY = cam.y;
+                  st.alertMode = 'LENS';
+                  st.agitation = Math.min(0.85, st.agitation + dt * 0.55);
+                  if (sv.losConfirm >= 0.55) {
+                    sv.mode = 'HUNT';
+                    sv.losLost = 0;
+                    sv.searchPause = 0;
+                    st.phase = 'CHASE';
+                    st.alertMode = 'CHASE';
+                    if (aux.stareSfxCooldown <= 0) {
+                      aux.stareSfxCooldown = 3.5;
+                      try { ChiptuneAudio.playStalkerStare?.(0.82); } catch {}
+                    }
+                  }
+                } else {
+                  sv.losConfirm = Math.max(0, sv.losConfirm - dt * 1.1);
+                  st.alertMode = sv.mode === 'INVESTIGATE' || sv.losConfirm > 0.08 ? 'LENS' : 'IDLE';
+                  st.agitation = Math.max(0.18, st.agitation - dt * 0.2);
+
+                  const patrolWps: Array<[number, number]> = [
+                    [8.5, 22.5],
+                    [8.5, 7.5],
+                    [15.5, 13.5],
+                    [21.5, 7.5],
+                    [21.5, 21.5],
+                    [14.5, 26.5],
+                    [2.5, 4.5],
+                    [24.5, 29.5],
+                  ];
+
+                  const distToGoal = Math.hypot(sv.goalX - st.x, sv.goalY - st.y);
+                  if (sv.mode === 'INVESTIGATE' && distToGoal < 0.75) {
+                    if (sv.searchPause <= 0) {
+                      sv.searchPause = 1.35;
+                    } else if (sv.searchPause <= dt * 1.5) {
+                      sv.mode = 'PATROL';
+                      sv.nextBfsAt = 0;
+                    }
+                  } else if (sv.mode === 'PATROL' && (distToGoal < 0.85 || sv.lingerTimer >= 22)) {
+                    let nextIdx = (sv.wpIndex + 1) % patrolWps.length;
+                    if (sv.lingerTimer >= 15) {
+                      let bestIdx = nextIdx;
+                      let bestScore = Infinity;
+                      for (let wi = 0; wi < patrolWps.length; wi++) {
+                        if (wi === sv.wpIndex) continue;
+                        const [wx, wy] = patrolWps[wi];
+                        const dPlayer = Math.hypot(wx - cam.x, wy - cam.y);
+                        if (dPlayer < 5.0) continue;
+                        const score = Math.abs(dPlayer - 8.5);
+                        if (score < bestScore) {
+                          bestScore = score;
+                          bestIdx = wi;
+                        }
+                      }
+                      nextIdx = bestIdx;
+                      sv.lingerTimer = 0;
+                    }
+                    sv.wpIndex = nextIdx;
+                    sv.goalX = patrolWps[nextIdx][0];
+                    sv.goalY = patrolWps[nextIdx][1];
+                    sv.nextBfsAt = 0;
+                  }
+                }
+              }
+
+              const portalLinks: Record<number, number> = {
+                [4 * mapW + 2]: 26 * mapW + 29,
+                [26 * mapW + 29]: 4 * mapW + 2,
+                [29 * mapW + 24]: 15 * mapW + 4,
+                [15 * mapW + 4]: 29 * mapW + 24,
+              };
+
+              if (
+                sv.recoilPause <= 0 &&
+                sv.searchPause <= 0 &&
+                (now >= sv.nextBfsAt || Math.hypot(sv.stepX - st.x, sv.stepY - st.y) < 0.24)
+              ) {
+                sv.nextBfsAt = now + (sv.mode === 'HUNT' ? 180 : 340);
+                const sxCell = Math.max(1, Math.min(mapW - 2, Math.floor(st.x)));
+                const syCell = Math.max(1, Math.min(mapH - 2, Math.floor(st.y)));
+                const txCell = Math.max(1, Math.min(mapW - 2, Math.floor(sv.goalX)));
+                const tyCell = Math.max(1, Math.min(mapH - 2, Math.floor(sv.goalY)));
+
+                const total = mapW * mapH;
+                const parent = new Int16Array(total).fill(-1);
+                const startIdx = syCell * mapW + sxCell;
+                const goalIdx = tyCell * mapW + txCell;
+                parent[startIdx] = startIdx;
+                const queue: number[] = [startIdx];
+                let qHead = 0;
+
+                while (qHead < queue.length) {
+                  const cur = queue[qHead++];
+                  if (cur === goalIdx) break;
+                  const cx = cur % mapW;
+                  const cy = (cur / mapW) | 0;
+                  const dirs = [
+                    [cx + 1, cy],
+                    [cx - 1, cy],
+                    [cx, cy + 1],
+                    [cx, cy - 1],
+                  ];
+                  for (let di = 0; di < 4; di++) {
+                    const ncx = dirs[di][0];
+                    const ncy = dirs[di][1];
+                    if (ncx < 1 || ncy < 1 || ncx >= mapW - 1 || ncy >= mapH - 1) continue;
+                    if (isSolidDungeonTile(activeGeo.grid[ncy][ncx])) continue;
+                    const nIdx = ncy * mapW + ncx;
+                    if (parent[nIdx] !== -1) continue;
+                    parent[nIdx] = cur;
+                    queue.push(nIdx);
+                  }
+                  const pDest = portalLinks[cur];
+                  if (pDest !== undefined && parent[pDest] === -1) {
+                    parent[pDest] = cur;
+                    queue.push(pDest);
+                  }
+                }
+
+                if (parent[goalIdx] !== -1 && goalIdx !== startIdx) {
+                  let stepIdx = goalIdx;
+                  while (parent[stepIdx] !== startIdx && parent[stepIdx] !== -1) {
+                    stepIdx = parent[stepIdx];
+                  }
+                  if (portalLinks[startIdx] === stepIdx) {
+                    st.x = (stepIdx % mapW) + 0.5;
+                    st.y = ((stepIdx / mapW) | 0) + 0.5;
+                    sv.stepX = st.x;
+                    sv.stepY = st.y;
+                    sv.nextBfsAt = 0;
+                  } else {
+                    sv.stepX = (stepIdx % mapW) + 0.5;
+                    sv.stepY = ((stepIdx / mapW) | 0) + 0.5;
+                  }
+                } else {
+                  sv.stepX = sv.goalX;
+                  sv.stepY = sv.goalY;
+                }
+              }
+
+              const moveX = sv.stepX - st.x;
+              const moveY = sv.stepY - st.y;
+              const mLen = Math.hypot(moveX, moveY);
+              const moveSpeed =
+                sv.recoilPause > 0 || sv.searchPause > 0
+                  ? 0
+                  : isAmberHunt
+                    ? 3.38
+                    : sv.mode === 'HUNT'
+                      ? 3.10
+                      : sv.mode === 'INVESTIGATE'
+                        ? 2.35
+                        : 1.85;
+
+              if (mLen > 0.02) {
+                const hx = moveX / mLen;
+                const hy = moveY / mLen;
+                st.dirX = (st.dirX ?? hx) * 0.8 + hx * 0.2;
+                st.dirY = (st.dirY ?? hy) * 0.8 + hy * 0.2;
+                const hNorm = Math.hypot(st.dirX, st.dirY) || 1;
+                st.dirX /= hNorm;
+                st.dirY /= hNorm;
+              } else if (sv.searchPause > 0) {
+                const sweepAng = now * 0.0021;
+                st.dirX = Math.cos(sweepAng);
+                st.dirY = Math.sin(sweepAng);
+              }
+
+              if (moveSpeed > 0 && mLen > 0.01) {
+                const prevStride = st.stridePhase ?? 0;
+                const nextStride = prevStride + dt * (sv.mode === 'HUNT' ? 7.6 : 4.8);
+                st.stridePhase = nextStride;
+                const stepDist = Math.min(mLen, moveSpeed * dt);
+                const vx = (moveX / mLen) * stepDist;
+                const vy = (moveY / mLen) * stepDist;
+                if (isWalkableCell(st.x + vx, st.y)) st.x += vx;
+                if (isWalkableCell(st.x, st.y + vy)) st.y += vy;
+
+                if (dist < 15.5 && Math.floor(prevStride / Math.PI) !== Math.floor(nextStride / Math.PI)) {
+                  const rightX = -Math.sin(cam.angle);
+                  const rightY = Math.cos(cam.angle);
+                  const pan = Math.max(-0.92, Math.min(0.92, (toStX * rightX + toStY * rightY) / dist));
+                  const prox = Math.max(0.14, 1 - dist / 15.5);
+                  try { ChiptuneAudio.playStalkerStep?.(pan, prox); } catch {}
+                }
+              }
+
+              if (dist < 9.5 && aux.humCooldown <= 0) {
+                aux.humCooldown = sv.mode === 'HUNT' ? 2.4 : 4.6;
+                try { ChiptuneAudio.playStalkerStare?.(sv.mode === 'HUNT' ? 0.48 : 0.22); } catch {}
+              }
+
+              // Physical shove & damage on contact (NO blackout, NO map-warp)
+              if (dist < 0.86 && sv.contactCd <= 0) {
+                sv.contactCd = 2.6;
+                sv.recoilPause = 1.35;
+                const cm = megaCombatRef.current;
+                const dmg = 28;
+                const abs = Math.min(cm.shield, dmg);
+                cm.shield = Math.max(0, cm.shield - abs);
+                const ov = dmg - abs;
+                if (ov > 0) cm.hp = Math.max(0, cm.hp - ov);
+                cm.hpRegenDelay = 4.2;
+                cm.hurtFlash = 0.88;
+                cm.hurtDirAngle = Math.atan2(st.y - cam.y, st.x - cam.x);
+                cm.hurtDirTimer = 0.9;
+                screenShakeRef.current = { timer: 0.45, duration: 0.45, intensity: 14 };
+
+                const pushX = (cam.x - st.x) / dist;
+                const pushY = (cam.y - st.y) / dist;
+                for (let step = 0; step < 5; step++) {
+                  const candX = cam.x + pushX * 0.11;
+                  const candY = cam.y + pushY * 0.11;
+                  const pushEyeZ = cam.eyeZ ?? 0.5;
+                  if (!isCircleBlockedOnGeo(activeGeo, candX, cam.y, pushEyeZ)) cam.x = candX;
+                  if (!isCircleBlockedOnGeo(activeGeo, cam.x, candY, pushEyeZ)) cam.y = candY;
+                }
+
+                try {
+                  ChiptuneAudio.playBulkheadClunk?.();
+                  ChiptuneAudio.playStalkerStare?.(0.95);
+                } catch {}
+                showWhisper('SURVEYOR IMPACT // BREAK CONTACT', 2000, 'CRITICAL');
+              }
+            }
+          } else if (megaCombatRef.current.stalkerStunTimer <= 0) {
 
           if (st.phase === 'DORMANT') {
             st.alertMode = 'IDLE';
@@ -5459,6 +6667,7 @@ export default function FirstPersonTestScreen({
               showWhisper(catchLines[(aux.catchCount - 1) % catchLines.length], 4800, 'CRITICAL');
             }
           }
+          }
         }
 
         // Check stepping onto Exit threshold portal / service bulkhead
@@ -5535,7 +6744,11 @@ export default function FirstPersonTestScreen({
                   id: term.id,
                   title: term.label,
                   subtitle:
-                    nachtPrompt?.subtitle ??
+                    term.id === 'term-06-breaker'
+                      ? (megaStoryRef.current.relaysUnlocked?.['aux-breaker-06']
+                          ? 'HIGH-VOLTAGE BUS // AMBER FLOOD ACTIVE'
+                          : 'HIGH-VOLTAGE BUS // COLD-STORAGE LOCKDOWN')
+                      : nachtPrompt?.subtitle ??
                     (term.id === 'term-range-lance'
                       ? 'WEAPON LOCKER // TEST ISSUE'
                       : term.id === 'term-range-respawn'
@@ -5701,6 +6914,43 @@ export default function FirstPersonTestScreen({
                   bulkhead: bh,
                 };
               }
+            }
+          }
+
+          // Sector 05 open center pit edge descent prompt
+          if (
+            layout.id === 'megastructure-05' &&
+            s05SiegeRef.current.breached &&
+            !s05SiegeRef.current.hatchTriggered &&
+            (cam.eyeZ ?? 0.5) > -0.6
+          ) {
+            const pDx = 16.5 - cam.x;
+            const pDy = 16.5 - cam.y;
+            const edgeDist = Math.hypot(
+              Math.max(0, Math.abs(pDx) - 1.5),
+              Math.max(0, Math.abs(pDy) - 1.5)
+            );
+            const centerDist = Math.hypot(pDx, pDy);
+            const dot = (pDx * dirX + pDy * dirY) / Math.max(0.01, centerDist);
+            if (edgeDist < 1.35 && (dot > 0.12 || (cam.pitch ?? 0) < -0.22)) {
+              bestScore = edgeDist;
+              bestTarget = {
+                kind: 'EXIT',
+                id: 'bh-05-hatch',
+                title: 'CENTRAL FLOOR HATCH // SECTOR 06',
+                subtitle: 'PORT 443 BREACHED // DROP SHAFT OPEN',
+                verb: 'DESCEND TO SECTOR 06',
+                bulkhead: {
+                  id: 'bh-05-hatch',
+                  x: 16,
+                  y: 18,
+                  wallX: 16,
+                  wallY: 16,
+                  label: 'CENTRAL FLOOR HATCH // SECTOR 06 DESCENT',
+                  role: 'DESCENT_B',
+                  targetDepth: 6,
+                },
+              };
             }
           }
         } else {
@@ -5966,10 +7216,23 @@ export default function FirstPersonTestScreen({
                 bulkheads: activeGeo.bulkheads,
                 portalSwaps: activeGeo.portalSwaps,
               };
-          const renderTheme =
+          const baseRenderTheme =
             layout.megastructure && activeGeo.wallHeightScaleOverride !== undefined
               ? { ...theme, wallHeightScale: activeGeo.wallHeightScaleOverride }
               : theme;
+          const renderTheme =
+            layout.id === 'megastructure-06' && s06AmberRef.current
+              ? {
+                  ...baseRenderTheme,
+                  baseAmbientOverride: 0.34,
+                  megaFogDensity: 0.115,
+                  megaFogRgb: [50, 26, 7] as [number, number, number],
+                  megaLanternRgb: [1.16, 0.76, 0.26] as [number, number, number],
+                  megaLanternStrength: 0.74,
+                  ceilTop: '#1d0f04',
+                  ceilBottom: '#4e2708',
+                }
+              : baseRenderTheme;
           renderDungeonFrame({
             ctx,
             state: rendererStateRef.current,
@@ -7128,30 +8391,48 @@ export default function FirstPersonTestScreen({
               98% { transform: translate(-50%, calc(-50% + 1px)) skewX(0deg); text-shadow: 0 0 12px rgba(74,222,128,0.85); }
             }
           `}</style>}
-      {isMega && megaStory.gvUploaded && (
+      {isMega && (megaStory.gvUploaded || layout.id === 'megastructure-06') && (
         <>
-          <div className="pointer-events-none fixed top-[196px] right-4 z-30 flex items-center gap-2.5 px-2.5 py-1.5 bg-[#05110c]/92 border border-[#34d399]/65 font-mono shadow-[0_0_16px_rgba(16,185,129,0.28)]">
-            <div className="flex items-end gap-[2px] h-4 w-6">
-              {[0.55, 0.9, 0.7, 1.0, 0.6].map((h, i) => (
-                <div
-                  key={i}
-                  className={gvCommLine ? 'w-[3px] bg-[#34d399] origin-bottom' : 'w-[3px] bg-[#2a8562] origin-bottom'}
-                  style={{
-                    height: Math.round(h * 16) + 'px',
-                    animation: gvCommLine
-                      ? `gvBarTx ${0.38 + i * 0.09}s ease-in-out ${i * 0.07}s infinite`
-                      : `gvBarIdle ${1.35 + i * 0.22}s ease-in-out ${i * 0.18}s infinite`,
-                  }}
-                />
-              ))}
-            </div>
-            <div className="leading-tight">
-              <div className="text-[9px] font-bold tracking-[0.22em] text-[#6ee7b7]">GV // UPLINK</div>
-              <div className="text-[8px] tracking-[0.14em] text-[#34d399]/80">
-                {gvCommLine ? 'TX ACTIVE' : 'CARRIER IDLE'}
+          {layout.id === 'megastructure-06' ? (
+            <div className="pointer-events-none fixed top-[196px] right-4 z-30 flex items-center gap-2.5 px-2.5 py-1.5 bg-[#1b0709]/92 border border-[#ef4444]/75 font-mono shadow-[0_0_16px_rgba(239,68,68,0.32)]">
+              <div className="flex items-end gap-[2px] h-4 w-6">
+                {[0.18, 0.18, 0.18, 0.18, 0.18].map((h, i) => (
+                  <div
+                    key={i}
+                    className="w-[3px] bg-[#ef4444]/70 origin-bottom"
+                    style={{ height: Math.round(h * 16) + 'px' }}
+                  />
+                ))}
+              </div>
+              <div className="leading-tight">
+                <div className="text-[9px] font-bold tracking-[0.18em] text-[#fca5a5]">GV UPLINK INTERRUPTED</div>
+                <div className="text-[8px] tracking-[0.14em] text-[#f87171]/90">NO CONNECTION</div>
               </div>
             </div>
-          </div>
+          ) : (
+            <div className="pointer-events-none fixed top-[196px] right-4 z-30 flex items-center gap-2.5 px-2.5 py-1.5 bg-[#05110c]/92 border border-[#34d399]/65 font-mono shadow-[0_0_16px_rgba(16,185,129,0.28)]">
+              <div className="flex items-end gap-[2px] h-4 w-6">
+                {[0.55, 0.9, 0.7, 1.0, 0.6].map((h, i) => (
+                  <div
+                    key={i}
+                    className={gvCommLine ? 'w-[3px] bg-[#34d399] origin-bottom' : 'w-[3px] bg-[#2a8562] origin-bottom'}
+                    style={{
+                      height: Math.round(h * 16) + 'px',
+                      animation: gvCommLine
+                        ? `gvBarTx ${0.38 + i * 0.09}s ease-in-out ${i * 0.07}s infinite`
+                        : `gvBarIdle ${1.35 + i * 0.22}s ease-in-out ${i * 0.18}s infinite`,
+                    }}
+                  />
+                ))}
+              </div>
+              <div className="leading-tight">
+                <div className="text-[9px] font-bold tracking-[0.22em] text-[#6ee7b7]">GV // UPLINK</div>
+                <div className="text-[8px] tracking-[0.14em] text-[#34d399]/80">
+                  {gvCommLine ? 'TX ACTIVE' : 'CARRIER IDLE'}
+                </div>
+              </div>
+            </div>
+          )}
         </>
       )}
 
@@ -8771,9 +10052,9 @@ export default function FirstPersonTestScreen({
                 { depth: 2, elev: '-03', label: 'SECTOR 02 // UPLINK RELAY DECK', style: 'GALLERY' },
                 { depth: 3, elev: '-04', label: 'SECTOR 03 // RECURSIVE LABYRINTH', style: 'LABYRINTH' },
                 { depth: 4, elev: '-05', label: 'SECTOR 04 // DOUBLE-HELIX WELL', style: 'HELIX' },
-                { depth: 5, elev: '-06', label: 'SECTOR 05 // DEEP COUNTERWEIGHT ABYSS', style: 'ABYSS' },
-                { depth: 6, elev: '-07', label: 'SECTOR 06 // COOLANT RESERVOIR', style: 'TRENCH' },
-                { depth: 7, elev: '-08', label: 'SECTOR 07 // KUIPER RELAY ARRAY', style: 'GALLERY' },
+                { depth: 5, elev: '-06', label: 'SECTOR 05 // QUARANTINE WARD', style: 'FIREWALL' },
+                { depth: 6, elev: '-07', label: 'SECTOR 06 // COLD-STORAGE DATA TRENCH', style: 'TRENCH' },
+                { depth: 7, elev: '-08', label: 'SECTOR 07 // ABYSS GANTRY', style: 'ABYSS' },
                 { depth: 8, elev: '-09', label: 'SECTOR 08 // BRONZE OSSUARY', style: 'HELIX' },
                 { depth: 9, elev: '-10', label: 'SECTOR 09 // GREAT VENUTIAN CORE', style: 'ABYSS' },
               ].map((sec) => {
@@ -8958,6 +10239,21 @@ export default function FirstPersonTestScreen({
         </div>
       )}
 
+      {isMega && layout.id === 'megastructure-07' && s07HudState && (
+        <div className="pointer-events-none absolute top-14 left-1/2 -translate-x-1/2 z-30 flex flex-col items-center gap-1 font-mono select-none w-[min(92vw,540px)]">
+          <div className="w-full px-3.5 py-1.5 bg-[#2a0608]/95 border border-[#ef4444] text-center text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.18em] text-[#fecaca] shadow-[0_0_22px_rgba(239,68,68,0.45)] animate-pulse">
+            {s07HudState.errCode}
+          </div>
+          <div className="w-full px-3 py-1 bg-[#06090f]/90 border border-[#7f1d1d]/80 flex items-center justify-between text-[9px] uppercase tracking-[0.15em] text-[#fca5a5]">
+            <span>{s07HudState.status}</span>
+            <span>
+              OUTBOUND HANDSHAKE:{' '}
+              <strong className="text-[#ef4444]">{s07HudState.handshakePct.toFixed(1)}%</strong>
+            </span>
+          </div>
+        </div>
+      )}
+
       {isMega && layout.id === 'megastructure-05' && s05HudState && (
         <div className="pointer-events-none absolute top-14 left-1/2 -translate-x-1/2 z-30 flex flex-col items-center gap-1.5 font-mono select-none w-[min(92vw,540px)]">
           <div
@@ -8972,10 +10268,14 @@ export default function FirstPersonTestScreen({
           {s05HudState.tone === 'LOCKDOWN' && (
             <div className="w-full px-3 py-1.5 bg-[#060b12]/90 border border-[#334155]">
               <div className="flex items-center justify-between text-[9px] font-bold uppercase tracking-[0.16em] mb-1">
-                <span className={s05HudState.shielded ? 'text-[#38bdf8]' : 'text-[#e2e8f0]'}>
-                  {s05HudState.shielded
-                    ? 'SUPRA FIREWALL // HARD SHIELD LOCKED'
-                    : 'SUPRA FIREWALL CORE // INTEGRITY'}
+                <span className={s05HudState.destroying ? 'text-[#f87171]' : s05HudState.shielded || s05HudState.invulnerable ? 'text-[#38bdf8]' : 'text-[#e2e8f0]'}>
+                  {s05HudState.destroying
+                    ? 'SUPRA FIREWALL // CONTAINMENT COLLAPSE'
+                    : s05HudState.shielded
+                      ? 'SUPRA FIREWALL // HARD SHIELD LOCKED'
+                      : s05HudState.invulnerable
+                        ? 'SUPRA FIREWALL // ARMOR LOCKED -- INITIALIZING'
+                        : 'SUPRA FIREWALL CORE // INTEGRITY'}
                 </span>
                 <span className="text-[#94a3b8]">
                   {Math.round((s05HudState.coreHp / Math.max(1, s05HudState.coreMaxHp)) * 100)}%
