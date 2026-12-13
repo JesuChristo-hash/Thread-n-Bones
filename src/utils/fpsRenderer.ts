@@ -8436,7 +8436,7 @@ export function renderDungeonFrame({
     fogDensity = theme.megaFogDensity ?? 0.105;
   }
   const maxHits = theme.openSky && !theme.megastructure ? 3 : 1;
-  const maxDdaSteps = theme.megastructure ? 52 : 42;
+  const maxDdaSteps = layout.id === 'megastructure-07' ? 76 : theme.megastructure ? 52 : 42;
   const baseLayerEntry = getCachedLayer(state, activeBaseKey, activeBaseKey);
   const baseCompiledPortals = baseLayerEntry ? baseLayerEntry.compiledPortals : [];
   const W = 1280;
@@ -9124,8 +9124,11 @@ function drawHeightmapFloorSpan(
     fc.layout.id === 'megastructure-06' && curH < -0.02 && curH > -0.15;
   const isS07DarkBridge =
     fc.layout.id === 'megastructure-07' && curH < -0.015 && curH > -0.08;
-  const isS07LitBridge =
-    fc.layout.id === 'megastructure-07' && curH > 0.015 && curH < 0.08;
+  const isS07LitBridgeNS =
+    fc.layout.id === 'megastructure-07' && curH > 0.015 && curH < 0.045;
+  const isS07LitBridgeEW =
+    fc.layout.id === 'megastructure-07' && curH >= 0.045 && curH < 0.08;
+  const isS07LitBridge = isS07LitBridgeNS || isS07LitBridgeEW;
   const s07BridgePulse = isS07LitBridge ? 0.82 + 0.18 * Math.sin(fc.t * 4.2) : 1;
   const isS06Amber = isS06FloorStrip && fc.layout.megaLayerId === '06-AMBER';
   const s06StripPulse = isS06FloorStrip
@@ -9184,8 +9187,8 @@ function drawHeightmapFloorSpan(
       tb *= 0.40;
       em = 0;
     } else if (isS07LitBridge) {
-      // Powered gantry span: illuminated cyan-amber edge rails
-      const onRail = tx <= 10 || tx >= 117;
+      // Powered gantry span: illuminated cyan edge rails matched to span axis
+      const onRail = isS07LitBridgeEW ? (ty <= 10 || ty >= 117) : (tx <= 10 || tx >= 117);
       if (onRail) {
         tr = 74 * s07BridgePulse;
         tg = 224 * s07BridgePulse;

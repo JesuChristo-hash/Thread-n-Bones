@@ -2612,86 +2612,143 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
 
   if (clamped === 7) {
     // ========================================================================
-    // SECTOR 07 // ABYSS GANTRY (ABYSS, PASSIVE)
-    // Linear concrete gauntlet suspended over the Sector 00 void (-12.0m).
-    // Three linked island platforms separated by retracted bridges, low 0.78m
-    // floorH barricades, tall cover pillars, a middle-island Med-Station,
-    // and Bulkhead 07-B visible straight across the abyss from spawn.
+    // SECTOR 07 // ABYSS GANTRY (44x44 ABYSS, PASSIVE)
+    // Massive open void (-12.0m) with three large circular islands (~11 tiles
+    // across) arranged in a wide triangle, long telescoping gantry bridges
+    // (10 / 8 / 7 tiles), low 0.78m floorH cover, pillars, a mid-island
+    // Med-Station, and Bulkhead 07-B visible across the drop from spawn.
     // ========================================================================
-    const g = makeGrid(0);
-    const fh = makeFloor(-12.0);
-    const ch = makeCeil(99);
-    const cth = makeCeil(99);
-    const wh = makeWallH(0);
+    const S7 = 44;
+    const makeGrid7 = (fill = 0): number[][] => Array.from({ length: S7 }, () => Array(S7).fill(fill));
+    const makeFloor7 = (fill = 0): number[][] => Array.from({ length: S7 }, () => Array(S7).fill(fill));
+    const makeCeil7 = (fill = 99): number[][] => Array.from({ length: S7 }, () => Array(S7).fill(fill));
+    const makeWallH7 = (fill = 0): number[][] => Array.from({ length: S7 }, () => Array(S7).fill(fill));
 
-    // Spawn gantry (South): x=15..17, y=28..30
-    stampRect(fh, 15, 28, 3, 3, 0.0);
+    const stampRect7 = (arr: number[][], x0: number, y0: number, w: number, h: number, val: number) => {
+      for (let y = y0; y < y0 + h; y++) {
+        if (y < 0 || y >= S7) continue;
+        for (let x = x0; x < x0 + w; x++) {
+          if (x < 0 || x >= S7) continue;
+          arr[y][x] = val;
+        }
+      }
+    };
 
-    // Island 1 (South Platform): x=11..21, y=23..27
-    stampRect(fh, 11, 23, 11, 5, 0.0);
-    // Low concrete barricades (0.78m) + flanking cover pillars
-    fh[24][13] = 0.78; fh[24][14] = 0.78;
-    fh[24][18] = 0.78; fh[24][19] = 0.78;
-    g[26][12] = 1; wh[26][12] = 3.2;
-    g[26][20] = 1; wh[26][20] = 3.2;
-    // Manual Bridge Lock 1 (offset East so center sightline to exit stays clear)
-    g[23][18] = 13; wh[23][18] = 1.6;
+    const stampCircle7 = (arr: number[][], cx: number, cy: number, r: number, val: number) => {
+      const rSq = r * r;
+      const x0 = Math.max(1, Math.floor(cx - r));
+      const x1 = Math.min(S7 - 2, Math.ceil(cx + r));
+      const y0 = Math.max(1, Math.floor(cy - r));
+      const y1 = Math.min(S7 - 2, Math.ceil(cy + r));
+      for (let y = y0; y <= y1; y++) {
+        for (let x = x0; x <= x1; x++) {
+          const dx = x - cx;
+          const dy = y - cy;
+          if (dx * dx + dy * dy <= rSq) {
+            arr[y][x] = val;
+          }
+        }
+      }
+    };
 
-    // Bridge 1 gap: x=15..17, y=20..22 (retracted at -12.0m)
+    const g = makeGrid7(0);
+    const fh = makeFloor7(-12.0);
+    const ch = makeCeil7(99);
+    const cth = makeCeil7(99);
+    const wh = makeWallH7(0);
 
-    // Island 2 (Middle Platform): x=11..21, y=14..19
-    stampRect(fh, 11, 14, 11, 6, 0.0);
-    fh[15][13] = 0.78; fh[15][14] = 0.78;
-    fh[15][18] = 0.78; fh[15][19] = 0.78;
-    fh[18][13] = 0.78; fh[18][19] = 0.78;
-    g[16][12] = 1; wh[16][12] = 3.4;
-    g[16][20] = 1; wh[16][20] = 3.4;
-    // Middle-island Med-Station (West housing)
-    g[16][11] = 11; wh[16][11] = 1.6;
-    // Manual Bridge Lock 2 (offset West)
-    g[14][14] = 13; wh[14][14] = 1.6;
+    // Narrow concrete spawn gantry (South-West): x=10..12, y=39..42
+    stampRect7(fh, 10, 39, 3, 4, 0.0);
 
-    // Bridge 2 gap: x=15..17, y=11..13 (retracted at -12.0m)
+    // ------------------------------------------------------------------
+    // ISLAND 1 (South-West Circular Platform): center (11, 34), r = 5.2
+    // ------------------------------------------------------------------
+    stampCircle7(fh, 11, 34, 5.2, 0.0);
+    // Flush East abutment for Bridge 1 (x=15, y=30..32)
+    stampRect7(fh, 15, 30, 1, 3, 0.0);
+    // Low 0.78m curved concrete barricades facing East/North-East crossfire
+    fh[31][13] = 0.78; fh[32][13] = 0.78;
+    fh[35][13] = 0.78; fh[36][12] = 0.78;
+    fh[30][9] = 0.78;  fh[30][10] = 0.78;
+    // Tall flanking pillars (keep center sightline toward Bulkhead 07-B open)
+    g[36][8] = 1; wh[36][8] = 3.6;
+    g[31][8] = 1; wh[31][8] = 3.6;
+    // Manual Bridge Lock 1 on East rim overlooking the 10-tile chasm
+    g[33][15] = 13; wh[33][15] = 1.6;
 
-    // Island 3 (North Platform): x=11..21, y=6..10
-    stampRect(fh, 11, 6, 11, 5, 0.0);
-    fh[7][13] = 0.78; fh[7][14] = 0.78;
-    fh[7][18] = 0.78; fh[7][19] = 0.78;
-    fh[9][13] = 0.78; fh[9][19] = 0.78;
-    g[8][12] = 1; wh[8][12] = 3.6;
-    g[8][20] = 1; wh[8][20] = 3.6;
-    // Manual Bridge Lock 3 (offset East)
-    g[6][18] = 13; wh[6][18] = 1.6;
+    // BRIDGE 1 GAP (Eastbound, 10 tiles): x=16..25, y=30..32 (retracted at -12.0m)
 
-    // Bridge 3 gap: x=15..17, y=3..5 (retracted at -12.0m)
+    // ------------------------------------------------------------------
+    // ISLAND 2 (Mid-East Circular Platform): center (31, 29), r = 5.2
+    // ------------------------------------------------------------------
+    stampCircle7(fh, 31, 29, 5.2, 0.0);
+    // Flush West abutment for Bridge 1 (x=26, y=30..32) & North abutment for Bridge 2 (x=25..27, y=25)
+    stampRect7(fh, 26, 30, 1, 3, 0.0);
+    stampRect7(fh, 25, 25, 3, 2, 0.0);
+    // Low 0.78m concrete barricades facing West & North
+    fh[29][28] = 0.78; fh[30][28] = 0.78;
+    fh[26][30] = 0.78; fh[26][31] = 0.78;
+    fh[32][30] = 0.78; fh[32][31] = 0.78;
+    // Tall industrial cover pillars
+    g[31][34] = 1; wh[31][34] = 3.8;
+    g[26][34] = 1; wh[26][34] = 3.8;
+    // Single Bio-Gel Med-Station tucked on the quiet East rim
+    g[29][35] = 11; wh[29][35] = 1.6;
+    // Manual Bridge Lock 2 overlooking Bridge 2 chasm North
+    g[25][29] = 13; wh[25][29] = 1.6;
 
-    // Far Descent Bulkhead Landing: x=14..18, y=1..2
-    stampRect(fh, 14, 1, 5, 2, 0.0);
-    g[1][15] = 1; wh[1][15] = 3.0;
-    g[1][16] = 9; wh[1][16] = 3.0; // Descent Bulkhead 07-B (red B)
-    g[1][17] = 1; wh[1][17] = 3.0;
+    // BRIDGE 2 GAP (Northbound, 8 tiles): x=25..27, y=17..24 (retracted at -12.0m)
+
+    // ------------------------------------------------------------------
+    // ISLAND 3 (North Apex Circular Platform): center (22, 14), r = 5.4
+    // ------------------------------------------------------------------
+    stampCircle7(fh, 22, 14, 5.4, 0.0);
+    // Flush South-East abutment for Bridge 2 (x=25..27, y=16) & North abutment for Bridge 3 (x=21..23, y=9)
+    stampRect7(fh, 25, 15, 3, 2, 0.0);
+    stampRect7(fh, 21, 9, 3, 1, 0.0);
+    // Low 0.78m concrete barricades for the final push
+    fh[11][19] = 0.78; fh[11][20] = 0.78;
+    fh[11][24] = 0.78; fh[11][25] = 0.78;
+    fh[16][19] = 0.78; fh[16][23] = 0.78;
+    // Tall cover pillars
+    g[13][18] = 1; wh[13][18] = 4.0;
+    g[13][26] = 1; wh[13][26] = 4.0;
+    // Manual Bridge Lock 3 overlooking the final span to Bulkhead 07-B
+    g[10][24] = 13; wh[10][24] = 1.6;
+
+    // BRIDGE 3 GAP (Final Northbound Span, 6 tiles): x=21..23, y=3..8 (retracted at -12.0m)
+
+    // ------------------------------------------------------------------
+    // FAR DESCENT BULKHEAD LANDING (visible straight across void from spawn)
+    // ------------------------------------------------------------------
+    stampRect7(fh, 19, 1, 7, 2, 0.0);
+    g[1][20] = 1; wh[1][20] = 4.4;
+    g[1][21] = 1; wh[1][21] = 3.4;
+    g[1][22] = 9; wh[1][22] = 3.4; // Descent Bulkhead 07-B (crimson B)
+    g[1][23] = 1; wh[1][23] = 3.4;
+    g[1][24] = 1; wh[1][24] = 4.4;
 
     const terminals7: MegaTerminal[] = [
       {
         id: 'term-07-lock1',
-        x: 18,
-        y: 23,
-        label: 'BRIDGE LOCK 07-1 // EXTEND SPAN',
+        x: 15,
+        y: 33,
+        label: 'BRIDGE LOCK 07-1 // EXTEND EAST SPAN',
         header: 'GANTRY SPAN 01 // MANUAL LOCK',
         kind: 'RELAY_LOCK',
         relayId: 'bridge-07-1',
         entries: [
           {
             stamp: 'SPAN-01 // MANUAL OVERRIDE',
-            lines: ['EXTENDING GANTRY SPAN 01 ACROSS ABYSS.'],
+            lines: ['EXTENDING EAST GANTRY SPAN TOWARD PLATFORM 02.'],
           },
         ],
       },
       {
         id: 'term-07-med',
-        x: 11,
-        y: 16,
-        label: 'BIO-GEL MED-STATION // ISLAND 02',
+        x: 35,
+        y: 29,
+        label: 'BIO-GEL MED-STATION // PLATFORM 02',
         header: 'EMERGENCY TRAUMA DISPENSER',
         kind: 'MED_STATION',
         maxUses: 2,
@@ -2704,31 +2761,31 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       },
       {
         id: 'term-07-lock2',
-        x: 14,
-        y: 14,
-        label: 'BRIDGE LOCK 07-2 // EXTEND SPAN',
+        x: 29,
+        y: 25,
+        label: 'BRIDGE LOCK 07-2 // EXTEND NORTH SPAN',
         header: 'GANTRY SPAN 02 // MANUAL LOCK',
         kind: 'RELAY_LOCK',
         relayId: 'bridge-07-2',
         entries: [
           {
             stamp: 'SPAN-02 // MANUAL OVERRIDE',
-            lines: ['EXTENDING GANTRY SPAN 02 ACROSS ABYSS.'],
+            lines: ['EXTENDING NORTH GANTRY SPAN TOWARD APEX PLATFORM 03.'],
           },
         ],
       },
       {
         id: 'term-07-lock3',
-        x: 18,
-        y: 6,
-        label: 'BRIDGE LOCK 07-3 // FINAL SPAN',
+        x: 24,
+        y: 10,
+        label: 'BRIDGE LOCK 07-3 // FINAL BULKHEAD SPAN',
         header: 'GANTRY SPAN 03 // FINAL LOCK',
         kind: 'RELAY_LOCK',
         relayId: 'bridge-07-3',
         entries: [
           {
             stamp: 'SPAN-03 // PURGE HOST OVERRIDE',
-            lines: ['CLEAR PLATFORM HOSTILES TO DROP FINAL BULKHEAD SPAN.'],
+            lines: ['CLEAR PLATFORM 03 HOSTILES TO DROP FINAL BULKHEAD SPAN.'],
           },
         ],
       },
@@ -2737,37 +2794,37 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     const bulkheads7: MegaBulkhead[] = [
       {
         id: 'bh-07b',
-        x: 16,
+        x: 22,
         y: 1,
-        label: 'DESCENT BULKHEAD 07-B // SECTOR 08',
-        wallX: 16,
+        wallX: 22,
         wallY: 1,
         role: 'DESCENT_B',
+        label: 'DESCENT BULKHEAD 07-B // SECTOR 08',
         targetDepth: 8,
         requiredRelays: ['bridge-07-final'],
       },
     ];
 
     const scenery7: DungeonSceneryProp[] = [
-      { x: 11, y: 27, kind: 'SIGNAL_PYLON' },
-      { x: 21, y: 27, kind: 'SIGNAL_PYLON' },
-      { x: 11, y: 19, kind: 'SIGNAL_PYLON' },
-      { x: 21, y: 19, kind: 'SIGNAL_PYLON' },
-      { x: 11, y: 10, kind: 'SIGNAL_PYLON' },
-      { x: 21, y: 10, kind: 'SIGNAL_PYLON' },
-      { x: 14, y: 2, kind: 'CONDUIT_STACK' },
-      { x: 18, y: 2, kind: 'CONDUIT_STACK' },
+      { x: 7, y: 34, kind: 'SIGNAL_PYLON' },
+      { x: 11, y: 29, kind: 'SIGNAL_PYLON' },
+      { x: 31, y: 34, kind: 'SIGNAL_PYLON' },
+      { x: 35, y: 26, kind: 'SIGNAL_PYLON' },
+      { x: 17, y: 14, kind: 'SIGNAL_PYLON' },
+      { x: 27, y: 14, kind: 'SIGNAL_PYLON' },
+      { x: 19, y: 2, kind: 'CONDUIT_STACK' },
+      { x: 25, y: 2, kind: 'CONDUIT_STACK' },
     ];
 
     const lights7 = [
-      // Stark industrial overhead sodium/cold-white island pools
-      { x: 16.5, y: 29.0, r: 0.78, g: 0.86, b: 0.96, radius: 5.5, intensity: 0.85 },
-      { x: 16.5, y: 25.0, r: 0.86, g: 0.90, b: 0.96, radius: 8.5, intensity: 0.92 },
-      { x: 16.5, y: 16.5, r: 0.86, g: 0.90, b: 0.96, radius: 8.5, intensity: 0.92 },
-      { x: 11.8, y: 16.5, r: 0.22, g: 0.92, b: 0.62, radius: 3.6, intensity: 0.80 },
-      { x: 16.5, y: 8.0, r: 0.92, g: 0.82, b: 0.78, radius: 8.5, intensity: 0.92 },
-      // Far descent bulkhead beacon visible from spawn
-      { x: 16.5, y: 2.2, r: 1.0, g: 0.26, b: 0.22, radius: 6.5, intensity: 1.15 },
+      // Stark industrial pools over spawn gantry & each circular island
+      { x: 11.5, y: 40.5, r: 0.78, g: 0.86, b: 0.96, radius: 6.5, intensity: 0.85 },
+      { x: 11.5, y: 34.0, r: 0.86, g: 0.90, b: 0.96, radius: 10.5, intensity: 0.95 },
+      { x: 31.5, y: 29.0, r: 0.86, g: 0.90, b: 0.96, radius: 10.5, intensity: 0.95 },
+      { x: 34.4, y: 29.5, r: 0.20, g: 0.92, b: 0.60, radius: 4.2, intensity: 0.84 },
+      { x: 22.5, y: 14.0, r: 0.94, g: 0.82, b: 0.76, radius: 11.0, intensity: 0.95 },
+      // Far descent bulkhead beacon visible across the 44x44 abyss from spawn
+      { x: 22.5, y: 2.2, r: 1.0, g: 0.24, b: 0.20, radius: 9.5, intensity: 1.25 },
     ];
 
     const layer07A: MegaLayerVariant = {
@@ -2784,12 +2841,11 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       shiftZones: [],
       portalSwaps: [],
       customLights: lights7,
-      exit: { x: 16, y: 1, label: 'DESCENT BULKHEAD 07-B' },
+      exit: { x: 22, y: 1, label: 'DESCENT BULKHEAD 07-B' },
       elevLabelOverride: 'ELEV -08.0 // ABYSS GANTRY',
     };
 
     return {
-      entitySlots: [],
       id: 'megastructure-07',
       title: 'SECTOR 07 // ABYSS GANTRY',
       subtitle: 'ELEV -08 // VOID CROSSING',
@@ -2804,6 +2860,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       scenery: layer07A.scenery,
       inscriptions: [],
       shrines: [],
+      entitySlots: [],
       megastructure: true,
       megaDepth: 7,
       megaStyle: 'ABYSS',
@@ -2814,9 +2871,9 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       terminals: terminals7,
       bulkheads: bulkheads7,
       stalkerProfile: 'PASSIVE',
-      start: { x: 16, y: 29, dir: 0 },
-      ascentStart: { x: 16, y: 2, dir: 2 },
-      exit: { x: 16, y: 1, label: 'DESCENT BULKHEAD 07-B' },
+      start: { x: 11, y: 41, dir: 0 },
+      ascentStart: { x: 22, y: 2, dir: 2 },
+      exit: { x: 22, y: 1, label: 'DESCENT BULKHEAD 07-B' },
     };
   }
 

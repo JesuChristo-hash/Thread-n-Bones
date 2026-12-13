@@ -556,8 +556,8 @@ function resolveBiomeConfig(layout: DungeonLayout, bossKey?: ActBossType): Biome
         id: 'biome-megastructure-07',
         label: 'SECTOR 07 // ABYSS GANTRY',
         megaStyle: layout.megaStyle ?? 'ABYSS',
-        wallHeightScale: 10.5,
-        megaFogDensity: 0.052,
+        wallHeightScale: 12.2,
+        megaFogDensity: 0.036,
         baseAmbientOverride: 0.46,
         voidColor: '#04060a',
         ceilTop: '#030407',
@@ -3208,7 +3208,7 @@ export default function FirstPersonTestScreen({
             nextAi[k].aggroed = true;
             nextAi[k].lastSeenX = camRef.current.x;
             nextAi[k].lastSeenY = camRef.current.y;
-            nextAi[k].memoryTimer = 45;
+            nextAi[k].memoryTimer = 55;
           }
           megaEnemyAiRef.current = { ...megaEnemyAiRef.current, ...nextAi };
         };
@@ -3216,14 +3216,15 @@ export default function FirstPersonTestScreen({
         if (term.id === 'term-07-lock1' && g7.b1State === 'RETRACTED') {
           g7.b1State = 'EXTENDING';
           g7.b1Timer = 0;
-          if (geo7.grid[23]) geo7.grid[23][18] = 14;
+          if (geo7.grid[33]) geo7.grid[33][15] = 14;
+          // Wave 1: Specimens flush Island 1 while Constructs pin from Island 2's West rim
           spawnWave([
-            { id: `s07-w1-sp1-${stamp}`, kind: 'SPECIMEN', x: 12.5, y: 24.5, hp: 4, maxHp: 4, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 0.1 },
-            { id: `s07-w1-sp2-${stamp}`, kind: 'SPECIMEN', x: 20.5, y: 24.5, hp: 4, maxHp: 4, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 1.2 },
-            { id: `s07-w1-co1-${stamp}`, kind: 'CONSTRUCT', x: 14.5, y: 18.5, hp: 5, maxHp: 5, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, hoverOffset: 0.34, deathDropZ: 0, animPhase: 0.5 },
-            { id: `s07-w1-co2-${stamp}`, kind: 'CONSTRUCT', x: 18.5, y: 18.5, hp: 5, maxHp: 5, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, hoverOffset: 0.34, deathDropZ: 0, animPhase: 1.7 },
+            { id: `s07-w1-sp1-${stamp}`, kind: 'SPECIMEN', x: 8.5, y: 30.5, hp: 4, maxHp: 4, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 0.1 },
+            { id: `s07-w1-sp2-${stamp}`, kind: 'SPECIMEN', x: 8.5, y: 37.5, hp: 4, maxHp: 4, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 1.2 },
+            { id: `s07-w1-co1-${stamp}`, kind: 'CONSTRUCT', x: 26.5, y: 28.5, hp: 5, maxHp: 5, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, hoverOffset: 0.34, deathDropZ: 0, animPhase: 0.5 },
+            { id: `s07-w1-co2-${stamp}`, kind: 'CONSTRUCT', x: 26.5, y: 32.5, hp: 5, maxHp: 5, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, hoverOffset: 0.34, deathDropZ: 0, animPhase: 1.7 },
           ]);
-          triggerSecurityEvent('RED', 'PURGE HOST', 'SPAN 01 EXTENDING // ANTIBODY WAVE DETECTED', 12, 0.7);
+          triggerSecurityEvent('RED', 'PURGE HOST', 'EAST SPAN EXTENDING // ANTIBODY WAVE DETECTED', 12, 0.7);
           try {
             ChiptuneAudio.playBulkheadClunk?.();
             ChiptuneAudio.playStructuralShift?.(0, 0.85);
@@ -3231,30 +3232,32 @@ export default function FirstPersonTestScreen({
         } else if (term.id === 'term-07-lock2' && g7.b2State === 'RETRACTED') {
           g7.b2State = 'EXTENDING';
           g7.b2Timer = 0;
-          if (geo7.grid[14]) geo7.grid[14][14] = 14;
+          if (geo7.grid[25]) geo7.grid[25][29] = 14;
+          // Wave 2: Specimens flank Island 2 while Constructs hold Island 3's South rim
           spawnWave([
-            { id: `s07-w2-sp1-${stamp}`, kind: 'SPECIMEN', x: 12.5, y: 15.5, hp: 4, maxHp: 4, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 0.3 },
-            { id: `s07-w2-sp2-${stamp}`, kind: 'SPECIMEN', x: 20.5, y: 15.5, hp: 4, maxHp: 4, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 1.4 },
-            { id: `s07-w2-sp3-${stamp}`, kind: 'SPECIMEN', x: 16.5, y: 18.5, hp: 4, maxHp: 4, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 2.1 },
-            { id: `s07-w2-co1-${stamp}`, kind: 'CONSTRUCT', x: 13.5, y: 9.5, hp: 5, maxHp: 5, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, hoverOffset: 0.34, deathDropZ: 0, animPhase: 0.8 },
-            { id: `s07-w2-co2-${stamp}`, kind: 'CONSTRUCT', x: 19.5, y: 9.5, hp: 5, maxHp: 5, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, hoverOffset: 0.34, deathDropZ: 0, animPhase: 2.2 },
+            { id: `s07-w2-sp1-${stamp}`, kind: 'SPECIMEN', x: 34.5, y: 32.5, hp: 4, maxHp: 4, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 0.3 },
+            { id: `s07-w2-sp2-${stamp}`, kind: 'SPECIMEN', x: 28.5, y: 33.5, hp: 4, maxHp: 4, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 1.4 },
+            { id: `s07-w2-sp3-${stamp}`, kind: 'SPECIMEN', x: 34.5, y: 25.5, hp: 4, maxHp: 4, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 2.1 },
+            { id: `s07-w2-co1-${stamp}`, kind: 'CONSTRUCT', x: 25.5, y: 17.5, hp: 5, maxHp: 5, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, hoverOffset: 0.34, deathDropZ: 0, animPhase: 0.8 },
+            { id: `s07-w2-co2-${stamp}`, kind: 'CONSTRUCT', x: 21.5, y: 18.5, hp: 5, maxHp: 5, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, hoverOffset: 0.34, deathDropZ: 0, animPhase: 2.2 },
           ]);
-          triggerSecurityEvent('RED', 'PURGE HOST', 'SPAN 02 EXTENDING // HEAVY ANTIBODY RESPONSE', 14, 0.8);
+          triggerSecurityEvent('RED', 'PURGE HOST', 'NORTH SPAN EXTENDING // HEAVY ANTIBODY RESPONSE', 14, 0.8);
           try {
             ChiptuneAudio.playBulkheadClunk?.();
             ChiptuneAudio.playStructuralShift?.(0, 0.9);
           } catch {}
         } else if (term.id === 'term-07-lock3' && !g7.w3Spawned) {
           g7.w3Spawned = true;
-          if (geo7.grid[6]) geo7.grid[6][18] = 14;
+          if (geo7.grid[10]) geo7.grid[10][24] = 14;
+          // Wave 3: Final stand on Island 3 with Constructs guarding Bulkhead 07-B landing
           spawnWave([
-            { id: `s07-w3-sp1-${stamp}`, kind: 'SPECIMEN', x: 12.5, y: 7.5, hp: 4, maxHp: 4, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 0.2 },
-            { id: `s07-w3-sp2-${stamp}`, kind: 'SPECIMEN', x: 20.5, y: 7.5, hp: 4, maxHp: 4, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 1.3 },
-            { id: `s07-w3-sp3-${stamp}`, kind: 'SPECIMEN', x: 16.5, y: 9.5, hp: 4, maxHp: 4, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 2.4 },
-            { id: `s07-w3-co1-${stamp}`, kind: 'CONSTRUCT', x: 14.5, y: 2.2, hp: 5, maxHp: 5, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, hoverOffset: 0.36, deathDropZ: 0, animPhase: 0.6 },
-            { id: `s07-w3-co2-${stamp}`, kind: 'CONSTRUCT', x: 18.5, y: 2.2, hp: 5, maxHp: 5, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, hoverOffset: 0.36, deathDropZ: 0, animPhase: 1.9 },
+            { id: `s07-w3-sp1-${stamp}`, kind: 'SPECIMEN', x: 18.5, y: 16.5, hp: 4, maxHp: 4, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 0.2 },
+            { id: `s07-w3-sp2-${stamp}`, kind: 'SPECIMEN', x: 25.5, y: 16.5, hp: 4, maxHp: 4, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 1.3 },
+            { id: `s07-w3-sp3-${stamp}`, kind: 'SPECIMEN', x: 22.5, y: 18.5, hp: 4, maxHp: 4, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 2.4 },
+            { id: `s07-w3-co1-${stamp}`, kind: 'CONSTRUCT', x: 20.5, y: 2.5, hp: 5, maxHp: 5, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, hoverOffset: 0.36, deathDropZ: 0, animPhase: 0.6 },
+            { id: `s07-w3-co2-${stamp}`, kind: 'CONSTRUCT', x: 24.5, y: 2.5, hp: 5, maxHp: 5, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, hoverOffset: 0.36, deathDropZ: 0, animPhase: 1.9 },
           ]);
-          triggerSecurityEvent('RED', 'PURGE HOST // CRITICAL', 'CLEAR PLATFORM 03 TO DROP FINAL BULKHEAD SPAN', 15, 0.9);
+          triggerSecurityEvent('RED', 'PURGE HOST // CRITICAL', 'CLEAR APEX PLATFORM 03 TO DROP FINAL BULKHEAD SPAN', 15, 0.9);
           try {
             ChiptuneAudio.playBulkheadClunk?.();
             ChiptuneAudio.playStructuralShift?.(0, 0.95);
@@ -5788,54 +5791,62 @@ export default function FirstPersonTestScreen({
           if (layout.id === 'megastructure-07') {
             const g7 = s07GantryRef.current;
             const fh7 = liveGeoRef.current.floorH;
-            const setBridgeRow = (yRow: number, val: number) => {
+            const setColBridge = (xCol: number, y0: number, y1: number, val: number) => {
+              if (!fh7) return;
+              for (let y = y0; y <= y1; y++) {
+                if (fh7[y]) fh7[y][xCol] = val;
+              }
+            };
+            const setRowBridge = (yRow: number, x0: number, x1: number, val: number) => {
               if (!fh7 || !fh7[yRow]) return;
-              fh7[yRow][15] = val;
-              fh7[yRow][16] = val;
-              fh7[yRow][17] = val;
+              for (let x = x0; x <= x1; x++) {
+                fh7[yRow][x] = val;
+              }
             };
 
-            // Bridge 1 slow dark extension (y=22 -> 21 -> 20), then light up
+            // Bridge 1 (Eastbound, 10 tiles: x=16..25, y=30..32) -- telescopes dark, then lights up (0.05 = E-W rails)
             if (g7.b1State === 'EXTENDING') {
               g7.b1Timer += dt;
-              if (g7.b1Timer >= 0.9) setBridgeRow(22, -0.04);
-              if (g7.b1Timer >= 2.2) setBridgeRow(21, -0.04);
-              if (g7.b1Timer >= 3.5) setBridgeRow(20, -0.04);
-              if (g7.b1Timer >= 4.8) {
+              const segs = Math.min(10, Math.floor(g7.b1Timer / 0.55));
+              for (let s = 0; s < segs; s++) {
+                setColBridge(16 + s, 30, 32, -0.04);
+              }
+              if (g7.b1Timer >= 6.1) {
                 g7.b1State = 'LIT';
-                setBridgeRow(22, 0.04);
-                setBridgeRow(21, 0.04);
-                setBridgeRow(20, 0.04);
+                for (let x = 16; x <= 25; x++) {
+                  setColBridge(x, 30, 32, 0.05);
+                }
                 simRef.current.lastAutomapLayer = '';
                 try {
                   ChiptuneAudio.playBulkheadClunk?.();
                   ChiptuneAudio.playTerminalBeep?.('open');
                 } catch {}
-                showWhisper('SPAN 01 LOCKED & LIT // ADVANCE TO ISLAND 02', 2600);
+                showWhisper('EAST SPAN LOCKED & LIT // ADVANCE TO PLATFORM 02', 2600);
               }
             }
 
-            // Bridge 2 slow dark extension (y=13 -> 12 -> 11), then light up
+            // Bridge 2 (Northbound, 8 tiles: x=25..27, y=24..17) -- telescopes dark, then lights up (0.04 = N-S rails)
             if (g7.b2State === 'EXTENDING') {
               g7.b2Timer += dt;
-              if (g7.b2Timer >= 0.9) setBridgeRow(13, -0.04);
-              if (g7.b2Timer >= 2.2) setBridgeRow(12, -0.04);
-              if (g7.b2Timer >= 3.5) setBridgeRow(11, -0.04);
-              if (g7.b2Timer >= 4.8) {
+              const segs = Math.min(8, Math.floor(g7.b2Timer / 0.62));
+              for (let s = 0; s < segs; s++) {
+                setRowBridge(24 - s, 25, 27, -0.04);
+              }
+              if (g7.b2Timer >= 5.6) {
                 g7.b2State = 'LIT';
-                setBridgeRow(13, 0.04);
-                setBridgeRow(12, 0.04);
-                setBridgeRow(11, 0.04);
+                for (let y = 17; y <= 24; y++) {
+                  setRowBridge(y, 25, 27, 0.04);
+                }
                 simRef.current.lastAutomapLayer = '';
                 try {
                   ChiptuneAudio.playBulkheadClunk?.();
                   ChiptuneAudio.playTerminalBeep?.('open');
                 } catch {}
-                showWhisper('SPAN 02 LOCKED & LIT // ADVANCE TO ISLAND 03', 2600);
+                showWhisper('NORTH SPAN LOCKED & LIT // ADVANCE TO APEX PLATFORM 03', 2600);
               }
             }
 
-            // Wave 3 clear triggers Bridge 3 (y=5 -> 4 -> 3) & unlocks Bulkhead 07-B
+            // Wave 3 clear triggers Bridge 3 (Northbound, 6 tiles: x=21..23, y=8..3) & unseals Bulkhead 07-B
             if (g7.w3Spawned && !g7.w3Cleared) {
               const aliveW3 = megaEnemiesRef.current.some(
                 (e) => e.state !== 'DEAD' && e.id.startsWith('s07-w3-')
@@ -5851,14 +5862,15 @@ export default function FirstPersonTestScreen({
 
             if (g7.b3State === 'EXTENDING') {
               g7.b3Timer += dt;
-              if (g7.b3Timer >= 0.8) setBridgeRow(5, -0.04);
-              if (g7.b3Timer >= 1.9) setBridgeRow(4, -0.04);
-              if (g7.b3Timer >= 3.0) setBridgeRow(3, -0.04);
-              if (g7.b3Timer >= 4.0) {
+              const segs = Math.min(6, Math.floor(g7.b3Timer / 0.6));
+              for (let s = 0; s < segs; s++) {
+                setRowBridge(8 - s, 21, 23, -0.04);
+              }
+              if (g7.b3Timer >= 4.2) {
                 g7.b3State = 'LIT';
-                setBridgeRow(5, 0.04);
-                setBridgeRow(4, 0.04);
-                setBridgeRow(3, 0.04);
+                for (let y = 3; y <= 8; y++) {
+                  setRowBridge(y, 21, 23, 0.04);
+                }
                 const nextSt = writeMegaStoryState({
                   relaysUnlocked: { 'bridge-07-final': true },
                 });
@@ -5874,7 +5886,16 @@ export default function FirstPersonTestScreen({
             }
 
             // Creeping outbound handshake past 90% + raw PURGE HOST HUD ticker
-            const targetPct = g7.b3State === 'LIT' ? 99.4 : g7.w3Spawned ? 97.6 : g7.b2State !== 'RETRACTED' ? 95.2 : g7.b1State !== 'RETRACTED' ? 93.1 : 91.2;
+            const targetPct =
+              g7.b3State === 'LIT'
+                ? 99.4
+                : g7.w3Spawned
+                  ? 97.6
+                  : g7.b2State !== 'RETRACTED'
+                    ? 95.2
+                    : g7.b1State !== 'RETRACTED'
+                      ? 93.1
+                      : 91.2;
             g7.handshakePct = Math.min(targetPct, g7.handshakePct + dt * 0.35);
             g7.errTick += dt;
             if (g7.errTick >= 0.45) {
