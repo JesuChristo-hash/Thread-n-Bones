@@ -3662,7 +3662,7 @@ interface MegaPixelSpriteBank {
   firewallStage1Raw: MegaRawSprite;
   firewallStage2Raw: MegaRawSprite;
   firewallStage3Raw: MegaRawSprite;
-  firewallShieldRaw: MegaRawSprite;
+  firewallShieldRaw: MegaRawSprite[];
   firewallWaveRaw: MegaRawSprite;
   arcBoltRaw: MegaRawSprite;
   arcSparkRaw: MegaRawSprite;
@@ -5866,6 +5866,575 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
     buildRawStalker('CHASE', 1),
     buildRawStalker('CHASE', -1),
   ];
+
+  // 5B. SUPRA FIREWALL CORE (88x112 monolith across 3 damage stages) + HARD-LIGHT SHIELD (104x124 x 3 frames) + SHOCKWAVE (64x48)
+  const buildFirewallCore = (stage: 1 | 2 | 3): MegaRawSprite =>
+    addRawOutline(
+      bakeRawSprite(88, 112, (px) => {
+        const cx = 44;
+        const isS2 = stage >= 2;
+        const isS3 = stage >= 3;
+
+        const paintArmor = (x: number, y: number, bias = 0) => {
+          const dir = x < cx ? 14 : -14;
+          const micro = (hash2d(x, y, 719 + stage) - 0.5) * 12;
+          const scorchNoise = hash2d(x >> 1, y >> 1, 739);
+          let lum = (isS3 ? 72 : isS2 ? 102 : 128) + dir + micro + bias;
+          if (isS2 && scorchNoise > 0.72) lum -= 22;
+          if (isS3 && scorchNoise > 0.55) lum -= 24;
+          const base = Math.max(18, Math.min(228, lum));
+          const r = isS3 ? base * 0.94 + 8 : isS2 ? base * 0.94 : base * 0.90;
+          const g = isS3 ? base * 0.88 : isS2 ? base * 0.95 : base * 0.97;
+          const b = isS3 ? base * 0.86 : isS2 ? base * 0.98 : base * 1.07;
+          px(x, y, r, g, b);
+        };
+
+        const paintMetalDark = (x: number, y: number, bias = 0) => {
+          const micro = (hash2d(x, y, 751) - 0.5) * 9;
+          const base = Math.max(14, Math.min(130, (isS3 ? 34 : 46) + micro + bias));
+          px(x, y, base * 0.92, base * 0.96, base * 1.06);
+        };
+
+        const coreGlow = (tFrac: number): [number, number, number, number] => {
+          const tf = Math.max(0, Math.min(1, tFrac));
+          if (stage === 1) {
+            if (tf > 0.84) return [242, 250, 255, 255];
+            if (tf > 0.58) return [104, 232, 250, 240];
+            if (tf > 0.28) return [16, 168, 236, 215];
+            return [8, 74, 118, 165];
+          }
+          if (stage === 2) {
+            if (tf > 0.84) return [255, 246, 178, 255];
+            if (tf > 0.56) return [250, 176, 36, 245];
+            if (tf > 0.26) return [230, 86, 18, 218];
+            return [96, 32, 12, 175];
+          }
+          if (tf > 0.84) return [255, 250, 204, 255];
+          if (tf > 0.60) return [254, 158, 152, 250];
+          if (tf > 0.30) return [236, 52, 46, 232];
+          return [102, 14, 16, 192];
+        };
+
+        // Flared anchored quarantine plinth pedestal (y = 94..109)
+        for (let y = 94; y <= 109; y++) {
+          const flare = y >= 100 ? Math.min(6, (y - 99) * 1) : 0;
+          const x0 = 12 - flare;
+          const x1 = 75 + flare;
+          for (let x = x0; x <= x1; x++) {
+            const topBevel = y === 94 || y === 100 ? 22 : 0;
+            const botShadow = y >= 108 ? -24 : 0;
+            const rim = x === x0 ? 16 : x === x1 ? -18 : 0;
+            paintMetalDark(x, y, topBevel + botShadow + rim);
+          }
+        }
+        hazardRaw(px, 11, 104, 66, 3);
+        for (const hx of [10, 74]) {
+          for (let y = 89; y <= 103; y++) {
+            for (let x = hx; x < hx + 5; x++) {
+              paintArmor(x, y, x === hx ? 16 : x === hx + 4 ? -16 : -6);
+            }
+          }
+          px(hx + 2, 92, 200, 215, 228);
+          px(hx + 2, 99, 200, 215, 228);
+        }
+        // Umbilical pedestal feed sockets
+        for (const ux of [19, 63]) {
+          rectRaw(px, ux, 95, 6, 7, 24, 30, 38);
+          rectRaw(px, ux + 1, 96, 4, 5, 48, 56, 68);
+          const [cr, cg, cb] = coreGlow(isS3 ? 0.8 : 0.45);
+          px(ux + 2, 97, cr, cg, cb, 255, 195);
+          px(ux + 3, 97, cr, cg, cb, 255, 195);
+        }
+
+        // Exterior stepped cryo-radiator heat-sink fins (x = 4..10 and 77..83)
+        for (let y = 24; y <= 88; y++) {
+          const isBlade = (y - 24) % 5 < 3;
+          const s2GapL = isS2 && y >= 31 && y <= 41;
+          const s2GapR = isS2 && y >= 59 && y <= 71;
+          const s3GapL = isS3 && ((y >= 26 && y <= 51) || (y >= 67 && y <= 77));
+          const s3GapR = isS3 && ((y >= 34 && y <= 65) || (y >= 78 && y <= 84));
+
+          if (!s2GapL && !s3GapL) {
+            const lx0 = isS3 && (y & 2) ? 6 : 4;
+            for (let x = lx0; x <= 10; x++) {
+              if (isBlade) {
+                paintArmor(x, y, x === lx0 ? 12 : -14);
+              } else {
+                const [cr, cg, cb] = coreGlow(0.32);
+                if (x >= 9) px(x, y, cr * 0.6, cg * 0.6, cb * 0.6, 255, 120);
+                else px(x, y, 14, 18, 24);
+              }
+            }
+          }
+          if (!s2GapR && !s3GapR) {
+            const rx1 = isS3 && (y & 2) ? 81 : 83;
+            for (let x = 77; x <= rx1; x++) {
+              if (isBlade) {
+                paintArmor(x, y, x === rx1 ? -22 : -10);
+              } else {
+                const [cr, cg, cb] = coreGlow(0.32);
+                if (x <= 78) px(x, y, cr * 0.6, cg * 0.6, cb * 0.6, 255, 120);
+                else px(x, y, 14, 18, 24);
+              }
+            }
+          }
+        }
+
+        // Sculpted flanking armored titanium buttress pylons (left x=10..25, right x=62..77)
+        for (let y = 14; y <= 94; y++) {
+          const shoulderT = y < 24 ? (24 - y) * 0.55 : 0;
+          const lOut = Math.round(10 + shoulderT);
+          const rOut = Math.round(77 - shoulderT);
+          for (let x = lOut; x <= 25; x++) {
+            const edge = x === lOut ? 22 : x === 25 ? -20 : 0;
+            const seam = y % 16 === 0 || x === 18 ? -18 : y % 16 === 1 ? 10 : 0;
+            paintArmor(x, y, edge + seam);
+          }
+          for (let x = 62; x <= rOut; x++) {
+            const edge = x === 62 ? 14 : x === rOut ? -22 : 0;
+            const seam = y % 16 === 0 || x === 69 ? -18 : y % 16 === 1 ? 10 : 0;
+            paintArmor(x, y, edge + seam);
+          }
+          // Vertical diagnostic bus veins embedded in flank pylons
+          if (y >= 24 && y <= 88 && y % 4 !== 0) {
+            const [vr, vg, vb, vem] = coreGlow(isS3 ? 0.72 : 0.48);
+            px(15, y, vr * 0.75, vg * 0.75, vb * 0.75, 255, vem * 0.7);
+            px(72, y, vr * 0.75, vg * 0.75, vb * 0.75, 255, vem * 0.7);
+          }
+        }
+        // Corner armor bolts on flank buttresses
+        for (const by of [21, 37, 53, 69, 85]) {
+          for (const bx of [13, 22, 65, 74]) {
+            px(bx, by, 210, 220, 232);
+            px(bx + 1, by + 1, 24, 30, 38);
+          }
+        }
+
+        // Stepped armored crown cap (y = 10..21) & Port-443 telemetry crest (y = 6..15)
+        for (let y = 11; y <= 21; y++) {
+          const shrink = Math.max(0, 17 - y);
+          const x0 = 15 + shrink;
+          const x1 = 72 - shrink;
+          for (let x = x0; x <= x1; x++) {
+            const bev = y === 11 ? 26 : y === 21 ? -22 : 0;
+            paintArmor(x, y, bev);
+          }
+        }
+        for (let y = 6; y <= 15; y++) {
+          for (let x = 33; x <= 54; x++) {
+            paintMetalDark(x, y, y === 6 ? 20 : -8);
+          }
+        }
+        // Crest status visor & pips
+        rectRaw(px, 36, 9, 16, 4, 12, 18, 26);
+        for (let i = 0; i < 4; i++) {
+          const [pr, pg, pb, pem] = coreGlow(isS3 && i % 2 === 1 ? 0.95 : 0.65);
+          rectRaw(px, 37 + i * 4, 10, 2, 2, pr, pg, pb, pem);
+        }
+
+        // Twin angled hard-light emitter horns rising from crown (left undamaged S1/S2, sheared S2, both shattered S3)
+        if (!isS3) {
+          segRaw(px, 24, 13, 17, 4, 2.6, 1.3, (tx, ty, ox) => {
+            if (tx >= 1 && tx < 87 && ty >= 1 && ty < 111) paintArmor(tx, ty, ox < 0 ? 18 : -16);
+          });
+          const [hr, hg, hb, hem] = coreGlow(0.88);
+          discRaw(px, 16, 4, 2.1, 2.1, hr, hg, hb, hem);
+          px(16, 4, 248, 252, 255, 255, 255);
+        } else {
+          segRaw(px, 24, 13, 21, 9, 2.5, 1.6, (tx, ty) => {
+            if (tx >= 1 && tx < 87 && ty >= 1 && ty < 111) paintMetalDark(tx, ty, -8);
+          });
+          px(21, 8, 255, 120, 64, 255, 230);
+        }
+        if (stage === 1) {
+          segRaw(px, 63, 13, 70, 4, 2.6, 1.3, (tx, ty, ox) => {
+            if (tx >= 1 && tx < 87 && ty >= 1 && ty < 111) paintArmor(tx, ty, ox < 0 ? 14 : -18);
+          });
+          const [hr, hg, hb, hem] = coreGlow(0.88);
+          discRaw(px, 71, 4, 2.1, 2.1, hr, hg, hb, hem);
+          px(71, 4, 248, 252, 255, 255, 255);
+        } else {
+          // Sheared right horn stump w/ hot spark
+          segRaw(px, 63, 13, 66, 9, 2.5, 1.5, (tx, ty) => {
+            paintMetalDark(tx, ty, -8);
+          });
+          px(66, 9, 255, 196, 86, 255, 245);
+          px(67, 8, 255, 248, 190, 255, 255);
+        }
+
+        // Deep recessed optical reactor chamber (x = 26..61, y = 22..93)
+        for (let y = 22; y <= 93; y++) {
+          for (let x = 26; x <= 61; x++) {
+            const isBevel = x <= 27 || x >= 60 || y <= 23 || y >= 92;
+            if (isBevel) {
+              px(x, y, 16, 22, 30);
+              continue;
+            }
+            const dx = Math.abs(x - cx);
+            const scanRipple = Math.sin(y * 0.55 + stage * 1.3) * 0.08;
+            const colWidth = isS3 ? 15.5 : isS2 ? 13.5 : 12.0;
+            const edgeFade = Math.max(0, 1 - dx / colWidth);
+            if (edgeFade > 0.02) {
+              const tFrac = Math.min(1, edgeFade * 1.12 + scanRipple * edgeFade);
+              const [cr, cg, cb, cem] = coreGlow(tFrac);
+              px(x, y, cr, cg, cb, 255, cem);
+            } else {
+              // Dark optical cavity behind plasma bus
+              if (stage === 1) px(x, y, 5, 18, 32);
+              else if (stage === 2) px(x, y, 28, 12, 8);
+              else px(x, y, 36, 8, 10);
+            }
+          }
+        }
+
+        // Central scanning optical aperture "Eye" (cx = 44, cy = 54)
+        const eyeY = 54;
+        for (let dy = -11; dy <= 11; dy++) {
+          for (let dx = -11; dx <= 11; dx++) {
+            const octDist = Math.max(Math.abs(dx), Math.abs(dy), (Math.abs(dx) + Math.abs(dy)) * 0.7071);
+            const tx = cx + dx;
+            const ty = eyeY + dy;
+            if (octDist <= 11.2 && octDist >= 7.6) {
+              if (isS3 && dx > 3 && dy < -2) continue; // Fractured missing iris chunk
+              paintMetalDark(tx, ty, dx < 0 || dy < 0 ? 22 : -14);
+            } else if (octDist < 7.6 && octDist >= 4.4) {
+              px(tx, ty, 6, 10, 16);
+              if (dx === -4 && dy === -3) px(tx, ty, 200, 235, 250, 255, 180);
+            } else if (octDist < 4.4) {
+              const pf = Math.max(0, 1 - octDist / 4.4);
+              const [er, eg, eb, eem] = coreGlow(0.35 + pf * 0.65);
+              px(tx, ty, er, eg, eb, 255, Math.max(210, eem));
+            }
+          }
+        }
+
+        // Containment Louver Clamps across reactor chamber (y = 28, 40, 68, 81)
+        const louverRows = [28, 40, 68, 81];
+        for (let li = 0; li < louverRows.length; li++) {
+          const ly = louverRows[li];
+          const brokenS2 = isS2 && (li === 1 || li === 2);
+          const brokenS3 = isS3;
+          if (brokenS3) {
+            // Only jagged severed louver stubs remain clinging to the walls
+            rectRaw(px, 25, ly, 6 + (li & 1) * 3, 3, 52, 60, 72);
+            rectRaw(px, 56 - ((li + 1) & 1) * 3, ly + 1, 7, 3, 44, 52, 64);
+            continue;
+          }
+          if (brokenS2) {
+            // Split louver leaving molten core gap exposed in the middle
+            for (let y = ly; y <= ly + 3; y++) {
+              for (let x = 25; x <= 37; x++) paintMetalDark(x, y, y === ly ? 18 : -10);
+              for (let x = 51; x <= 62; x++) paintMetalDark(x, y + 1, y === ly ? 18 : -10);
+            }
+            const [lr, lg, lb] = coreGlow(0.75);
+            px(35, ly + 1, lr, lg, lb, 255, 230);
+            px(52, ly + 2, lr, lg, lb, 255, 230);
+            continue;
+          }
+          for (let y = ly; y <= ly + 3; y++) {
+            for (let x = 25; x <= 62; x++) {
+              const arch = Math.abs(x - cx) < 10 && y === ly ? -1 : 0;
+              paintMetalDark(x, y + arch, y === ly ? 22 : y === ly + 3 ? -14 : 4);
+            }
+          }
+          const [lr, lg, lb, lem] = coreGlow(0.68);
+          rectRaw(px, 28, ly + 1, 4, 1, lr, lg, lb, lem);
+          rectRaw(px, 56, ly + 1, 4, 1, lr, lg, lb, lem);
+          rectRaw(px, 41, ly, 6, 3, 94, 108, 124);
+        }
+
+        const drawBoltPoly = (
+          pts: Array<[number, number]>,
+          outerRgb: [number, number, number],
+          coreRgb?: [number, number, number],
+          emVal = 240
+        ) => {
+          for (let i = 0; i + 1 < pts.length; i++) {
+            const [x0, y0] = pts[i];
+            const [x1, y1] = pts[i + 1];
+            const steps = Math.max(1, Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)));
+            for (let s = 0; s <= steps; s++) {
+              const u = s / steps;
+              const ix = Math.round(x0 + (x1 - x0) * u);
+              const iy = Math.round(y0 + (y1 - y0) * u);
+              if (ix < 2 || ix > 85 || iy < 2 || iy > 109) continue;
+              if (coreRgb) {
+                px(ix - 1, iy, outerRgb[0], outerRgb[1], outerRgb[2], 255, emVal - 25);
+                px(ix + 1, iy, outerRgb[0], outerRgb[1], outerRgb[2], 255, emVal - 25);
+                px(ix, iy - 1, outerRgb[0], outerRgb[1], outerRgb[2], 255, emVal - 25);
+                px(ix, iy + 1, outerRgb[0], outerRgb[1], outerRgb[2], 255, emVal - 25);
+                px(ix, iy, coreRgb[0], coreRgb[1], coreRgb[2], 255, 255);
+              } else {
+                px(ix + 1, iy + 1, 20, 14, 12);
+                px(ix, iy, outerRgb[0], outerRgb[1], outerRgb[2], 255, emVal);
+              }
+            }
+          }
+        };
+
+        // Stage 2 Blast Craters & Jagged Armor Fractures
+        if (stage === 2) {
+          const craters = [
+            { x0: 10, y0: 29, x1: 24, y1: 42 },
+            { x0: 62, y0: 58, x1: 77, y1: 73 },
+          ];
+          for (const c of craters) {
+            for (let y = c.y0; y <= c.y1; y++) {
+              for (let x = c.x0; x <= c.x1; x++) {
+                const n = hash2d(x, y, 761);
+                const d = Math.hypot((x - (c.x0 + c.x1) * 0.5) * 0.85, y - (c.y0 + c.y1) * 0.5);
+                if (d < 4.8 + n * 1.4) {
+                  px(x, y, 12, 14, 18);
+                  if (x % 3 === 0 && d < 3.6) px(x, y, 154, 86, 42);
+                  if (d < 2.2 && n > 0.4) px(x, y, 248, 152, 34, 255, 220);
+                } else if (d < 7.2) {
+                  px(x, y, 28, 30, 34);
+                }
+              }
+            }
+          }
+          // Jagged branching fracture cracks
+          drawBoltPoly([[13, 21], [17, 25], [15, 28], [22, 31]], [250, 168, 46], undefined, 225);
+          drawBoltPoly([[16, 45], [20, 49], [19, 53], [24, 57]], [245, 148, 36], undefined, 220);
+          drawBoltPoly([[73, 24], [69, 28], [71, 32], [65, 36]], [250, 168, 46], undefined, 225);
+          drawBoltPoly([[68, 47], [65, 52], [67, 56], [63, 60]], [245, 148, 36], undefined, 220);
+          drawBoltPoly([[18, 76], [21, 81], [20, 86], [24, 90]], [250, 168, 46], undefined, 225);
+        }
+
+        if (isS3) {
+          // Massive Stage 3 torn flank cavities revealing blackened structural skeleton & core magma bleed
+          const breaches = [
+            { cxB: 17, cyB: 39, rx: 8.5, ry: 15 },
+            { cxB: 70, cyB: 53, rx: 8.5, ry: 18 },
+            { cxB: 20, cyB: 74, rx: 6.5, ry: 8 },
+          ];
+          for (const br of breaches) {
+            for (let y = Math.floor(br.cyB - br.ry - 2); y <= Math.ceil(br.cyB + br.ry + 2); y++) {
+              for (let x = Math.floor(br.cxB - br.rx - 2); x <= Math.ceil(br.cxB + br.rx + 2); x++) {
+                if (x < 9 || x > 78 || y < 16 || y > 94) continue;
+                const d = Math.hypot((x - br.cxB) / br.rx, (y - br.cyB) / br.ry);
+                const jag = (hash2d(x, y, 773) - 0.5) * 0.25;
+                if (d + jag < 0.78) {
+                  if (y % 5 === 0) px(x, y, 42, 46, 52);
+                  else if (Math.abs(x - cx) < 28 && hash2d(x, y, 787) > 0.35) {
+                    px(x, y, 226, 48, 36, 255, 225);
+                  } else {
+                    px(x, y, 10, 8, 12);
+                  }
+                } else if (d + jag < 1.05) {
+                  px(x, y, 24, 24, 28);
+                }
+              }
+            }
+          }
+          // Glowing jagged pedestal fissures
+          drawBoltPoly([[27, 94], [30, 99], [29, 103], [33, 108]], [255, 92, 48], undefined, 238);
+          drawBoltPoly([[57, 95], [54, 100], [56, 104], [52, 108]], [255, 92, 48], undefined, 238);
+          // Violent multi-kink breach lightning tendrils across the chassis
+          drawBoltPoly([[36, 24], [28, 19], [25, 23], [17, 16], [12, 22]], [242, 62, 56], [255, 248, 190], 245);
+          drawBoltPoly([[52, 31], [59, 25], [63, 29], [71, 21], [75, 28]], [242, 62, 56], [255, 248, 190], 245);
+          drawBoltPoly([[35, 58], [26, 62], [23, 59], [14, 66]], [242, 62, 56], [255, 248, 190], 245);
+          drawBoltPoly([[53, 62], [62, 67], [65, 63], [74, 71]], [242, 62, 56], [255, 248, 190], 245);
+          drawBoltPoly([[39, 84], [32, 89], [28, 86], [22, 92]], [242, 62, 56], [255, 248, 190], 245);
+        }
+      }),
+      10,
+      13,
+      17,
+      false
+    );
+
+  const buildFirewallShield = (frame: 0 | 1 | 2): MegaRawSprite =>
+    bakeRawSprite(104, 124, (px) => {
+      const cx = 51.5;
+      const hexR = 8.4;
+      const sqrt3 = 1.7320508;
+      const inR = hexR * 0.8660254;
+      const wStep = hexR * sqrt3;
+      const hStep = 3 * hexR;
+      const scanY = 26 + frame * 32;
+      const yShift = frame * 2.5;
+
+      const domeHalfWidth = (y: number): number => {
+        if (y < 6 || y > 118) return -1;
+        if (y <= 28) return 22 + ((y - 6) / 22) * 24;
+        if (y <= 110) return 46;
+        return 46 - ((y - 110) / 8) * 6;
+      };
+
+      const hexEdgeDistance = (pxCoord: number, pyCoord: number): { edgeDist: number; vertexDist: number } => {
+        const yOff = pyCoord + yShift;
+        const cA_x = Math.round(pxCoord / wStep) * wStep;
+        const cA_y = Math.round(yOff / hStep) * hStep;
+        const cB_x = Math.round((pxCoord - wStep * 0.5) / wStep) * wStep + wStep * 0.5;
+        const cB_y = Math.round((yOff - hStep * 0.5) / hStep) * hStep + hStep * 0.5;
+
+        const dA2 = (pxCoord - cA_x) ** 2 + (yOff - cA_y) ** 2;
+        const dB2 = (pxCoord - cB_x) ** 2 + (yOff - cB_y) ** 2;
+        const dx = dA2 <= dB2 ? pxCoord - cA_x : pxCoord - cB_x;
+        const dy = dA2 <= dB2 ? yOff - cA_y : yOff - cB_y;
+
+        const adx = Math.abs(dx);
+        const ady = Math.abs(dy);
+        const hexMetric = Math.max(adx, adx * 0.5 + ady * 0.8660254);
+        const edgeDist = inR - hexMetric;
+        // Pointy-top hex vertices sit at (0, +-hexR) and (+-inR, +-hexR*0.5)
+        const vDist = Math.min(
+          Math.hypot(adx, ady - hexR),
+          Math.hypot(adx - inR, ady - hexR * 0.5)
+        );
+        return { edgeDist, vertexDist: vDist };
+      };
+
+      for (let y = 6; y <= 118; y++) {
+        const hw = domeHalfWidth(y);
+        if (hw <= 0) continue;
+        const isDiagonal = y <= 28 || y >= 110;
+        const xStart = Math.ceil(cx - hw);
+        const xEnd = Math.floor(cx + hw);
+
+        for (let x = xStart; x <= xEnd; x++) {
+          const dx = Math.abs(x - cx);
+          const sideEdge = isDiagonal ? (hw - dx) * 0.72 : hw - dx;
+          const vertEdge = Math.min(y - 6, 118 - y);
+          const edgeDist = Math.min(sideEdge, vertEdge);
+          if (edgeDist < 0) continue;
+
+          const { edgeDist: hexEdge, vertexDist } = hexEdgeDistance(x, y);
+          const fresnel = Math.pow(Math.max(0, 1 - edgeDist / 17), 2.1);
+          const scanDist = Math.abs(y - scanY);
+          const scanMask = scanDist < 9 ? Math.pow(1 - scanDist / 9, 1.5) : 0;
+
+          let r = 24 + fresnel * 62 + scanMask * 75;
+          let g = 166 + fresnel * 58 + scanMask * 60;
+          let b = 232 + fresnel * 23 + scanMask * 23;
+          let a = 20 + fresnel * 92 + scanMask * 34;
+          let em = 135 + fresnel * 68 + scanMask * 65;
+
+          // Crisp 1px hexagonal honeycomb lattice
+          if (hexEdge <= 0.92) {
+            const hexInt = Math.max(0.25, 1 - hexEdge / 0.92);
+            const hexA = 78 + fresnel * 82 + scanMask * 88;
+            a = Math.max(a, hexInt * hexA);
+            r = Math.max(r, 78 + fresnel * 85 + scanMask * 95);
+            g = Math.max(g, 218 + scanMask * 34);
+            b = 255;
+            em = Math.max(em, 200 + fresnel * 40 + scanMask * 55);
+          }
+
+          // Energized hex vertices in the active scan wave
+          if (vertexDist < 1.35 && scanMask > 0.25) {
+            a = Math.max(a, 185 * scanMask);
+            r = Math.max(r, 200);
+            g = Math.max(g, 245);
+            b = 255;
+            em = 255;
+          }
+
+          // Horizontal hard-light projector belts (y = 22..23, 63..64, 109..110)
+          if (y === 22 || y === 23 || y === 63 || y === 64 || y === 109 || y === 110) {
+            const sideFlare = Math.max(0.35, 1 - Math.max(0, sideEdge) / 14);
+            a = Math.max(a, 64 + sideFlare * 150);
+            r = Math.max(r, 120 + sideFlare * 105);
+            g = Math.max(g, 228 + sideFlare * 24);
+            b = 255;
+            em = Math.max(em, 215 + sideFlare * 40);
+          }
+
+          // Crisp 2px outer faceted hard-light rim
+          if (edgeDist < 2.2) {
+            const rimF = 1 - edgeDist / 2.2;
+            r = 148 + rimF * 92;
+            g = 236 + rimF * 18;
+            b = 255;
+            a = Math.max(a, 168 + rimF * 72);
+            em = 255;
+          }
+
+          // Subtle animated perimeter electric arc flickers near shoulder/flank nodes
+          const arcNoise = hash2d(x >> 1, (y >> 1) + frame * 17, 811);
+          if (edgeDist >= 1.5 && edgeDist < 6.5 && arcNoise > 0.945) {
+            r = 225;
+            g = 252;
+            b = 255;
+            a = Math.max(a, 205);
+            em = 255;
+          }
+
+          px(x, y, r, g, b, a, em);
+        }
+      }
+
+      // Luminous side projector lock brackets protruding cleanly past rim at y=22, y=63, y=109
+      for (const [by, bxHw] of [
+        [22, domeHalfWidth(22)],
+        [63, domeHalfWidth(63)],
+        [109, domeHalfWidth(109)],
+      ] as const) {
+        const lx = Math.round(cx - bxHw);
+        const rx = Math.round(cx + bxHw);
+        for (let dy = -2; dy <= 2; dy++) {
+          for (let dx = -2; dx <= 2; dx++) {
+            const bright = Math.abs(dy) <= 1 && Math.abs(dx) <= 1;
+            const cr = bright ? 226 : 92;
+            const cg = bright ? 252 : 224;
+            const ca = bright ? 240 : 170;
+            px(lx + dx, by + dy, cr, cg, 255, ca, 255);
+            px(rx + dx, by + dy, cr, cg, 255, ca, 255);
+          }
+        }
+      }
+    });
+
+  const buildFirewallWave = (): MegaRawSprite =>
+    bakeRawSprite(64, 48, (px) => {
+      for (let x = 2; x <= 61; x++) {
+        const u = (x - 31.5) / 30;
+        const env = Math.max(0, Math.min(1, 1 - Math.pow(Math.abs(u), 2.4)));
+        if (env <= 0.02) continue;
+        // Bowed forward horizontal energy crescent with swept-back wing tips
+        const crestY = 26 - (1 - u * u) * 5.2;
+        for (let y = 8; y <= 40; y++) {
+          const dy = y - crestY;
+          const ady = Math.abs(dy);
+          const coreHalf = 1.65 * env + 0.35;
+          const midHalf = 4.2 * env + 0.5;
+          const outerHalf = 8.4 * env + 0.6;
+          if (ady <= coreHalf) {
+            px(x, y, 238, 252, 255, Math.round(245 * env), 255);
+          } else if (ady <= midHalf) {
+            const f = 1 - (ady - coreHalf) / (midHalf - coreHalf);
+            px(x, y, 48 + f * 95, 185 + f * 52, 252, Math.round((165 + f * 65) * env), 240);
+          } else if (ady <= outerHalf) {
+            const f = 1 - (ady - midHalf) / (outerHalf - midHalf);
+            const isShear = ady > outerHalf - 1.9 && hash2d(x, y, 829) > 0.32;
+            if (isShear) {
+              px(x, y, 248, 108, 108, Math.round((85 + f * 75) * env), 210);
+            } else {
+              px(x, y, 16, 152 + f * 48, 234, Math.round((36 + f * 96) * env), 175);
+            }
+          }
+        }
+      }
+      // Detached electric plasma sparks above/below crescent
+      for (let i = 0; i < 18; i++) {
+        const sx = 6 + Math.floor(hash2d(i, 1, 839) * 52);
+        const side = i % 2 === 0 ? -1 : 1;
+        const sy = Math.round(23 + side * (7 + hash2d(i, 2, 839) * 8));
+        const hotRed = i % 3 === 0;
+        px(sx, sy, hotRed ? 252 : 165, hotRed ? 120 : 242, hotRed ? 96 : 255, 195, 240);
+      }
+    });
+
+  const firewallStage1Raw = buildFirewallCore(1);
+  const firewallStage2Raw = buildFirewallCore(2);
+  const firewallStage3Raw = buildFirewallCore(3);
+  const firewallShieldRaw: MegaRawSprite[] = [
+    buildFirewallShield(0),
+    buildFirewallShield(1),
+    buildFirewallShield(2),
+  ];
+  const firewallWaveRaw = buildFirewallWave();
 
   // Legacy canvas arrays (preserved for compatibility on non-heightmap paths)
   const chainBase = bakeFogTiers(24, 12, (px) => {
@@ -8598,159 +9167,11 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
         constructAlert2Raw: makeRaw(48, 56, (g) => drawConstruct(g, 'ALERT2'), true),
         constructTelegraphRaw: makeRaw(48, 56, (g) => drawConstruct(g, 'TELEGRAPH'), true),
         constructDeadRaw: makeRaw(48, 56, (g) => drawConstruct(g, 'DEAD'), true),
-        firewallStage1Raw: makeRaw(72, 88, (g) => {
-          g.clearRect(0, 0, 72, 88);
-          // Anchored quarantine pedestal collar & top crown emitter
-          g.fillStyle = '#334155';
-          g.fillRect(8, 76, 56, 10);
-          g.fillRect(14, 4, 44, 7);
-          g.fillStyle = '#94a3b8';
-          g.fillRect(10, 78, 52, 2);
-          g.fillRect(18, 6, 36, 2);
-          // Main armored clinical titanium chassis (100% - 67%)
-          g.fillStyle = '#cbd5e1';
-          g.fillRect(12, 11, 48, 65);
-          g.fillStyle = '#475569';
-          g.fillRect(15, 14, 42, 59);
-          // Twin side cryo-heatfin columns
-          g.fillStyle = '#1e293b';
-          g.fillRect(8, 18, 6, 52);
-          g.fillRect(58, 18, 6, 52);
-          g.fillStyle = '#64748b';
-          for (let ry = 20; ry <= 66; ry += 6) {
-            g.fillRect(8, ry, 6, 2);
-            g.fillRect(58, ry, 6, 2);
-          }
-          // Recessed dark optical chamber & glowing Supra Firewall bus spine
-          g.fillStyle = '#082f49';
-          g.fillRect(21, 17, 30, 53);
-          g.fillStyle = '#0ea5e9';
-          g.fillRect(28, 19, 16, 49);
-          g.fillStyle = '#67e8f9';
-          g.fillRect(32, 21, 8, 45);
-          g.fillStyle = '#f0f9ff';
-          g.fillRect(35, 23, 2, 41);
-          // Armored louver containment ribs across the spine
-          g.fillStyle = '#0f172a';
-          for (let ly = 24; ly <= 62; ly += 9) {
-            g.fillRect(20, ly, 32, 3);
-            g.fillStyle = '#38bdf8';
-            g.fillRect(22, ly + 1, 5, 1);
-            g.fillRect(45, ly + 1, 5, 1);
-            g.fillStyle = '#0f172a';
-          }
-        }, true),
-        firewallStage2Raw: makeRaw(72, 88, (g) => {
-          g.clearRect(0, 0, 72, 88);
-          // Scorched pedestal & dented crown
-          g.fillStyle = '#1e293b';
-          g.fillRect(8, 76, 56, 10);
-          g.fillRect(16, 5, 40, 6);
-          // Fractured titanium shell with missing flank armor (66% - 34%)
-          g.fillStyle = '#94a3b8';
-          g.fillRect(13, 11, 46, 65);
-          g.fillStyle = '#1e293b';
-          g.fillRect(16, 15, 40, 57);
-          // Damaged left/right fins
-          g.fillStyle = '#334155';
-          g.fillRect(9, 24, 5, 44);
-          g.fillRect(58, 19, 5, 38);
-          // Overheated amber/cyan unstable core chamber
-          g.fillStyle = '#29150b';
-          g.fillRect(21, 17, 30, 53);
-          g.fillStyle = '#f59e0b';
-          g.fillRect(27, 19, 18, 49);
-          g.fillStyle = '#fde68a';
-          g.fillRect(33, 22, 6, 43);
-          // Bent containment ribs & scorched blast holes
-          g.fillStyle = '#090d12';
-          g.fillRect(13, 25, 11, 9);
-          g.fillRect(49, 44, 10, 11);
-          for (let ly = 26; ly <= 60; ly += 11) {
-            g.fillRect(20, ly, 13, 3);
-            g.fillRect(39, ly + 2, 13, 3);
-          }
-          // Jagged fracture arcs
-          g.strokeStyle = '#fb923c';
-          g.lineWidth = 2;
-          g.beginPath();
-          g.moveTo(13, 20); g.lineTo(25, 29); g.lineTo(21, 42); g.lineTo(34, 52);
-          g.moveTo(59, 24); g.lineTo(44, 34); g.lineTo(49, 48); g.lineTo(35, 63);
-          g.stroke();
-        }, true),
-        firewallStage3Raw: makeRaw(72, 88, (g) => {
-          g.clearRect(0, 0, 72, 88);
-          // Charred base & shattered top frame (33% - 1%)
-          g.fillStyle = '#18181b';
-          g.fillRect(10, 76, 52, 10);
-          g.fillRect(18, 7, 15, 5);
-          g.fillRect(42, 8, 12, 4);
-          // Blown-open blackened skeleton ribs
-          g.fillStyle = '#27272a';
-          g.fillRect(15, 13, 42, 63);
-          g.fillStyle = '#09090b';
-          g.fillRect(19, 16, 34, 57);
-          // Critical crimson / white-hot exposed reactor core
-          g.fillStyle = '#991b1b';
-          g.fillRect(22, 18, 28, 53);
-          g.fillStyle = '#ef4444';
-          g.fillRect(27, 20, 18, 49);
-          g.fillStyle = '#fca5a5';
-          g.fillRect(32, 22, 8, 45);
-          g.fillStyle = '#fef9c3';
-          g.fillRect(34, 24, 4, 41);
-          // Jagged torn plating shards
-          g.fillStyle = '#52525b';
-          g.fillRect(12, 18, 8, 12);
-          g.fillRect(52, 28, 8, 15);
-          g.fillRect(13, 52, 9, 14);
-          g.fillRect(50, 56, 9, 12);
-          // Violent breach lightning tendrils
-          g.strokeStyle = '#fef08a';
-          g.lineWidth = 2;
-          g.beginPath();
-          g.moveTo(15, 22); g.lineTo(29, 31); g.lineTo(20, 44); g.lineTo(36, 56); g.lineTo(54, 65);
-          g.moveTo(56, 20); g.lineTo(39, 35); g.lineTo(48, 47); g.lineTo(26, 64);
-          g.stroke();
-        }, true),
-        firewallShieldRaw: makeRaw(84, 96, (g) => {
-          g.clearRect(0, 0, 84, 96);
-          // Translucent hard-light energy barrier dome
-          g.fillStyle = 'rgba(14, 165, 233, 0.16)';
-          g.fillRect(6, 6, 72, 84);
-          g.strokeStyle = 'rgba(103, 232, 249, 0.92)';
-          g.lineWidth = 2;
-          g.strokeRect(6, 6, 72, 84);
-          g.strokeStyle = 'rgba(56, 189, 248, 0.55)';
-          g.lineWidth = 1;
-          for (let d = -84; d <= 96; d += 14) {
-            g.beginPath();
-            g.moveTo(6, Math.max(6, d));
-            g.lineTo(78, Math.min(90, d + 72));
-            g.stroke();
-            g.beginPath();
-            g.moveTo(78, Math.max(6, d));
-            g.lineTo(6, Math.min(90, d + 72));
-            g.stroke();
-          }
-          // Bright horizontal emitter rings
-          g.fillStyle = 'rgba(224, 242, 254, 0.78)';
-          g.fillRect(6, 20, 72, 2);
-          g.fillRect(6, 74, 72, 2);
-        }, true),
-        firewallWaveRaw: makeRaw(48, 48, (g) => {
-          g.clearRect(0, 0, 48, 48);
-          // Horizontal shockwave energy crest
-          g.fillStyle = 'rgba(14, 165, 233, 0.35)';
-          g.fillRect(2, 16, 44, 16);
-          g.fillStyle = 'rgba(56, 189, 248, 0.78)';
-          g.fillRect(0, 20, 48, 8);
-          g.fillStyle = 'rgba(224, 242, 254, 0.96)';
-          g.fillRect(2, 22, 44, 4);
-          g.fillStyle = 'rgba(248, 113, 113, 0.55)';
-          g.fillRect(6, 18, 36, 2);
-          g.fillRect(6, 28, 36, 2);
-        }, true),
+        firewallStage1Raw,
+        firewallStage2Raw,
+        firewallStage3Raw,
+        firewallShieldRaw,
+        firewallWaveRaw,
         arcBoltRaw: makeRaw(32, 32, (g) => {
           // Wide ionized plasma field & jagged electric corona tendrils
           g.fillStyle = '#0369a1';
@@ -9760,6 +10181,75 @@ export function renderDungeonFrame({
           : 0.42 + 0.08 * Math.sin(t * 5.2),
     };
     fc.activeLights = [...fc.activeLights, scanLight];
+  }
+  if (theme.megastructure && megaEnemies.length > 0) {
+    const fwLights: DynamicLight[] = [];
+    for (let i = 0; i < megaEnemies.length; i++) {
+      const en = megaEnemies[i];
+      if (en.kind !== 'FIREWALL_CORE') continue;
+      const isDying = en.destroyProgress !== undefined;
+      const dp = Math.max(0, Math.min(1, en.destroyProgress ?? 0));
+      if (en.state === 'DEAD' && !isDying) continue;
+      if (isDying && dp >= 1) continue;
+      const isS09Relay = en.id.startsWith('s09-relay-');
+      const hpRatio = en.maxHp > 0 ? en.hp / en.maxHp : 0;
+      const tele = en.state === 'TELEGRAPH' ? Math.max(0, Math.min(1, en.telegraphCharge ?? 0)) : 0;
+      const teleBoost = tele * 0.45;
+      const scaleMult = isS09Relay ? 0.62 : 1.0;
+
+      let r = 0.12;
+      let g = 0.70;
+      let b = 1.0;
+      let radius = isS09Relay ? 4.2 : 6.4;
+      let intensity = (0.76 + teleBoost) * scaleMult;
+
+      if (isDying) {
+        const strobe = Math.sin(t * 42.0) > 0 ? 1 : 0;
+        r = 1.0;
+        g = 0.35 + strobe * 0.55;
+        b = 0.25 + strobe * 0.65;
+        radius = isS09Relay ? 5.0 : 8.5;
+        intensity = (1.25 + strobe * 0.85) * (isS09Relay ? 0.65 : 1.0);
+      } else if (en.shielded || en.invulnerable) {
+        r = 0.18;
+        g = 0.78;
+        b = 1.0;
+        radius = isS09Relay ? 4.4 : 7.2;
+        intensity = (0.95 + Math.sin(t * 9.5) * 0.14 + teleBoost) * scaleMult;
+      } else if (hpRatio > 0.66) {
+        r = 0.12;
+        g = 0.70;
+        b = 1.0;
+        radius = isS09Relay ? 4.2 : 6.4;
+        intensity = (0.76 + Math.sin(t * 3.8) * 0.08 + teleBoost) * scaleMult;
+      } else if (hpRatio > 0.33) {
+        r = 1.0;
+        g = 0.56;
+        b = 0.12;
+        radius = isS09Relay ? 4.4 : 6.8;
+        intensity = (0.86 + Math.sin(t * 7.2) * 0.12 + teleBoost) * scaleMult;
+      } else {
+        r = 1.0;
+        g = 0.22;
+        b = 0.14;
+        radius = isS09Relay ? 4.8 : 7.6;
+        intensity = (1.02 + Math.sin(t * 14.0) * 0.22 + teleBoost) * (isS09Relay ? 0.65 : 1.0);
+      }
+
+      fwLights.push({
+        x: en.x,
+        y: en.y,
+        r,
+        g,
+        b,
+        radius,
+        invRadiusSq: 1 / (radius * radius),
+        intensity,
+      });
+    }
+    if (fwLights.length > 0) {
+      fc.activeLights = [...fc.activeLights, ...fwLights];
+    }
   }
   fc.numLights = fc.activeLights.length;
 
@@ -12931,8 +13421,10 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
         let fwG = lg * hum + fwFl * 1.15 + fwTele * 1.35;
         let fwB = lb * hum + fwFl * 1.45 + fwTele * 1.65 + (hpRatio > 0.66 ? 0.18 : 0);
         const isS09Relay = en.id.startsWith('s09-relay-');
-        let fwW = isS09Relay ? 1.06 : 1.68;
-        let fwH = isS09Relay ? 1.92 : 2.45;
+        const baseFwW = isS09Relay ? 1.10 : 1.88;
+        const baseFwH = isS09Relay ? 1.96 : 2.62;
+        let fwW = baseFwW;
+        let fwH = baseFwH;
         let fwZ = bp.floorZ;
 
         if (isDying) {
@@ -12940,16 +13432,16 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
             const p = dp / 0.72;
             const strobe = Math.sin(t * (36 + p * 44)) > 0 ? 1 : 0;
             fwJitter = Math.sin(t * 92) * (0.045 + p * 0.095) * projScale;
-            fwW = 1.68 * (1 + Math.sin(t * 54) * 0.05 * p);
-            fwH = 2.45 * (1 - p * 0.14);
+            fwW = baseFwW * (1 + Math.sin(t * 54) * 0.05 * p);
+            fwH = baseFwH * (1 - p * 0.14);
             fwR = 1.15 + strobe * (1.1 + p * 0.7);
             fwG = 0.35 + strobe * (0.95 + p * 0.85);
             fwB = 0.25 + strobe * (0.75 + p * 0.95);
           } else {
             const cFrac = (dp - 0.72) / 0.28;
             fwJitter = Math.sin(t * 110) * (1 - cFrac) * 0.08 * projScale;
-            fwW = 1.68 * (1 + cFrac * 0.18);
-            fwH = 2.45 * 0.86 * Math.max(0.18, 1 - cFrac * 0.78);
+            fwW = baseFwW * (1 + cFrac * 0.18);
+            fwH = baseFwH * 0.86 * Math.max(0.18, 1 - cFrac * 0.78);
             fwZ = bp.floorZ - cFrac * 2.6;
             const flare = 1.9 * (1 - cFrac * 0.55);
             fwR = flare * 1.15;
@@ -12978,26 +13470,31 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
         );
         if (!isDying && (en.shielded || en.invulnerable)) {
           const isInitArmor = !en.shielded && Boolean(en.invulnerable);
+          const shieldSpr =
+            megaSprites.firewallShieldRaw[
+              Math.floor(t * 6.5) % megaSprites.firewallShieldRaw.length
+            ];
           const sp = isInitArmor
-            ? 0.72 + Math.sin(t * 14.0) * 0.28
-            : 0.85 + Math.sin(t * 10.5) * 0.25;
+            ? 0.80 + Math.sin(t * 14.0) * 0.20
+            : 0.88 + Math.sin(t * 9.5) * 0.16;
           drawWorldPropSprite(
             fc,
-            megaSprites.firewallShieldRaw,
+            shieldSpr,
             screenXF,
-            bp.floorZ - 0.04,
-            isInitArmor ? 1.94 : 2.04,
-            isInitArmor ? 2.66 : 2.74,
+            fwZ - (isS09Relay ? 0.04 : 0.06),
+            fwW * (isInitArmor ? 1.24 : 1.30),
+            fwH * (isInitArmor ? 1.12 : 1.16),
             projScale,
-            dist,
-            (isInitArmor ? 0.65 : 0.45) * sp,
-            (isInitArmor ? 1.28 : 1.15) * sp,
-            (isInitArmor ? 1.68 : 1.55) * sp,
+            Math.max(0.08, dist - 0.14),
+            (isInitArmor ? 0.78 : 0.48) * sp,
+            (isInitArmor ? 1.14 : 1.16) * sp,
+            (isInitArmor ? 1.42 : 1.52) * sp,
             horizFog * 0.45,
             flatMix,
-            true,
+            false,
             bp.vEyeZ,
-            bp.portalSlot
+            bp.portalSlot,
+            'ENERGY'
           );
         }
         continue;
@@ -13101,16 +13598,18 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
           : pr.kind === 'SPECIMEN_BILE'
             ? 0.23
             : 0.27;
+      const projW = isFwWave ? 1.28 : sparkScale;
+      const projH = isFwWave ? 0.86 : sparkScale;
       const zCenter = pr.z !== undefined ? pr.z : bp.floorZ + 0.46;
-      const zBot = zCenter - sparkScale * 0.5;
-      const glow = isSpark ? 2.1 : 1.75;
+      const zBot = zCenter - projH * 0.5;
+      const glow = isFwWave ? 1.25 : isSpark ? 2.1 : 1.75;
       drawWorldPropSprite(
         fc,
         spr,
         screenXF,
         zBot,
-        sparkScale,
-        sparkScale,
+        projW,
+        projH,
         projScale,
         dist,
         glow,
@@ -13120,7 +13619,8 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
         0,
         false,
         bp.vEyeZ,
-        bp.portalSlot
+        bp.portalSlot,
+        isFwWave ? 'ENERGY' : 'OPAQUE'
       );
     } else if (bp.kind === 'STALKER' && stalker) {
       const sSin = Math.sin(stalker.stridePhase ?? 0);
@@ -13176,7 +13676,8 @@ function drawWorldPropSprite(
   flatMix: number,
   contactAO: boolean,
   propEyeZ: number,
-  portalSlot: PortalViewSlot | null
+  portalSlot: PortalViewSlot | null,
+  blendMode: 'OPAQUE' | 'ENERGY' = 'OPAQUE'
 ): void {
   const { state, halfHBuf, BUF_W, BUF_H, fogR, fogG, fogB, u32 } = fc;
   const { colDirectMaxDist, colDirectPortalTop, colDirectPortalBot, depthBuf } = state;
@@ -13203,6 +13704,7 @@ function drawWorldPropSprite(
   const sprB = spr.b;
   const sprA = spr.a;
   const sprEm = spr.em;
+  const isEnergy = blendMode === 'ENERGY';
 
   if (portalSlot) {
     const colEnterDist = portalSlot.colEnterDist;
@@ -13235,6 +13737,33 @@ function drawWorldPropSprite(
         const uNorm = ((x + 0.5) - x0F) * invSpanW;
         const sx = Math.min(sw - 1, Math.max(0, (uNorm * sw) | 0));
         const sidx = sprRowOff + sx;
+
+        if (isEnergy) {
+          if (sprA[sidx] <= 4) continue;
+          const af = sprA[sidx] * (1 / 255);
+          const em = sprEm[sidx] * (1 / 255);
+          const emMul = 0.35 + em * 0.95;
+          const sr = Math.min(280, sprR[sidx] * lrIn * emMul);
+          const sg = Math.min(280, sprG[sidx] * lgIn * emMul);
+          const sb = Math.min(280, sprB[sidx] * lbIn * emMul);
+          const effFog = rawFog * 0.25;
+          const fr = sr + (fogR - sr) * effFog;
+          const fg = sg + (fogG - sg) * effFog;
+          const fb = sb + (fogB - sb) * effFog;
+          const dst = u32[pixIdx];
+          const dstR = IS_LITTLE_ENDIAN ? dst & 0xff : (dst >>> 24) & 0xff;
+          const dstG = IS_LITTLE_ENDIAN ? (dst >>> 8) & 0xff : (dst >>> 16) & 0xff;
+          const dstB = IS_LITTLE_ENDIAN ? (dst >>> 16) & 0xff : (dst >>> 8) & 0xff;
+          const atten = 1 - af * (em >= 0.65 ? 0.22 : 0.42);
+          const dither = BAYER_4X4[bayerRow + (x & 3)] * 0.45;
+          u32[pixIdx] = packRgba(
+            dstR * atten + fr * af + dither,
+            dstG * atten + fg * af + dither,
+            dstB * atten + fb * af + dither
+          );
+          continue;
+        }
+
         if (sprA[sidx] < 128) continue;
 
         const em = sprEm[sidx] * (1 / 255);
@@ -13294,6 +13823,33 @@ function drawWorldPropSprite(
         const uNorm = ((x + 0.5) - x0F) * invSpanW;
         const sx = Math.min(sw - 1, Math.max(0, (uNorm * sw) | 0));
         const sidx = sprRowOff + sx;
+
+        if (isEnergy) {
+          if (sprA[sidx] <= 4) continue;
+          const af = sprA[sidx] * (1 / 255);
+          const em = sprEm[sidx] * (1 / 255);
+          const emMul = 0.35 + em * 0.95;
+          const sr = Math.min(280, sprR[sidx] * lrIn * emMul);
+          const sg = Math.min(280, sprG[sidx] * lgIn * emMul);
+          const sb = Math.min(280, sprB[sidx] * lbIn * emMul);
+          const effFog = rawFog * 0.25;
+          const fr = sr + (fogR - sr) * effFog;
+          const fg = sg + (fogG - sg) * effFog;
+          const fb = sb + (fogB - sb) * effFog;
+          const dst = u32[pixIdx];
+          const dstR = IS_LITTLE_ENDIAN ? dst & 0xff : (dst >>> 24) & 0xff;
+          const dstG = IS_LITTLE_ENDIAN ? (dst >>> 8) & 0xff : (dst >>> 16) & 0xff;
+          const dstB = IS_LITTLE_ENDIAN ? (dst >>> 16) & 0xff : (dst >>> 8) & 0xff;
+          const atten = 1 - af * (em >= 0.65 ? 0.22 : 0.42);
+          const dither = BAYER_4X4[bayerRow + (x & 3)] * 0.45;
+          u32[pixIdx] = packRgba(
+            dstR * atten + fr * af + dither,
+            dstG * atten + fg * af + dither,
+            dstB * atten + fb * af + dither
+          );
+          continue;
+        }
+
         if (sprA[sidx] < 128) continue;
 
         const em = sprEm[sidx] * (1 / 255);
