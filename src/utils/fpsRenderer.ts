@@ -3680,6 +3680,8 @@ interface MegaPixelSpriteBank {
   pylonOnRaw: MegaRawSprite;
   floorConduitRaw: MegaRawSprite;
   megaVentRaw: MegaRawSprite;
+  cardMonumentRaw: MegaRawSprite;
+  obsBoothRaw: MegaRawSprite;
   stalkerIdleRaw: MegaRawSprite[];
   stalkerLensRaw: MegaRawSprite[];
   stalkerChaseRaw: MegaRawSprite[];
@@ -3733,181 +3735,462 @@ function getDungeonPropSprites(): DungeonPropSpriteBank {
   };
 
   const hash = (x: number, y: number) => (((x * 374761393 + y * 668265263) ^ (x * 1274126177)) >>> 0) % 29 - 14;
-
-  // Modular Gothic Stone Pillar: Cap (24x12), Shaft (24x32), Base (24x12)
-  const pillarCap = bake(24, 12, (px) => {
-    for (let y = 0; y < 12; y++) {
-      const pad = y < 4 ? 0 : y < 8 ? 2 : 4;
-      for (let x = pad; x < 24 - pad; x++) {
-        const bevel = x === pad ? 34 : x === 23 - pad ? -36 : 0;
-        const shade = (1 - (x / 23) * 0.45) * 165 + bevel + (y === 0 || y === 4 || y === 8 ? 22 : y === 3 || y === 7 ? -26 : 0);
-        const n = hash(x, y) * 0.6;
-        px(x, y, shade + n, shade - 4 + n, shade - 10 + n);
-      }
-    }
-  });
-
-  const pillarShaft = bake(24, 32, (px) => {
-    for (let y = 0; y < 32; y++) {
-      const isBand = y >= 14 && y <= 17;
-      const pad = isBand ? 3 : 4;
-      for (let x = pad; x < 24 - pad; x++) {
-        const rel = (x - 4) / 15;
-        const cyl = Math.sin(Math.max(0, Math.min(1, rel)) * Math.PI);
-        const flute = !isBand && (x === 7 || x === 11 || x === 12 || x === 16) ? -34 : 0;
-        const seam = y % 8 === 0 ? -24 : 0;
-        const base = isBand ? 118 + (y === 14 ? 26 : y === 17 ? -24 : 0) : 92 + cyl * 72 + flute + seam;
-        const n = hash(x, y) * 0.65;
-        px(x, y, base + n, base - (isBand ? 12 : 4) + n, base - (isBand ? 22 : 10) + n);
-      }
-    }
-  });
-
-  const pillarBase = bake(24, 12, (px) => {
-    for (let y = 0; y < 12; y++) {
-      const pad = y < 4 ? 4 : y < 8 ? 2 : 0;
-      for (let x = pad; x < 24 - pad; x++) {
-        const bevel = x === pad ? 30 : x === 23 - pad ? -34 : 0;
-        const shade = (1 - (x / 23) * 0.45) * 150 + bevel + (y === 0 || y === 4 || y === 8 ? 20 : y === 11 ? -30 : 0);
-        const n = hash(x, y) * 0.6;
-        px(x, y, shade + n, shade - 5 + n, shade - 11 + n);
-      }
-    }
-  });
-
-  // Weathered Headstone (24x34)
-  const headstone = bake(24, 34, (px) => {
-    for (let y = 0; y < 34; y++) {
-      for (let x = 0; x < 24; x++) {
-        if (y >= 29) {
-          // Stepped plinth
-          if (x >= 1 && x <= 22) {
-            const v = 115 - x * 2 + (y === 29 ? 20 : 0) + hash(x, y) * 0.5;
-            px(x, y, v, v, v + 6);
-          }
-          continue;
+  const noise01 = (x: number, y: number, seed = 17) => {
+    let h = Math.imul(x + 37, 374761393) ^ Math.imul(y + 91, 668265263) ^ Math.imul(seed, 1274126177);
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
+  };
+  const outlineSprite = (spr: MegaRawSprite, or = 10, og = 11, ob = 14, skipVertEdges = false): MegaRawSprite => {
+    const orig = new Uint8Array(spr.a);
+    const { w, h, r, g, b, a, em } = spr;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const idx = y * w + x;
+        if (orig[idx] >= 128) continue;
+        const left = x > 0 && orig[idx - 1] >= 128;
+        const right = x + 1 < w && orig[idx + 1] >= 128;
+        const up = !skipVertEdges && y > 0 && orig[idx - w] >= 128;
+        const down = !skipVertEdges && y + 1 < h && orig[idx + w] >= 128;
+        if (left || right || up || down) {
+          r[idx] = or;
+          g[idx] = og;
+          b[idx] = ob;
+          a[idx] = 255;
+          em[idx] = 0;
         }
-        const dx = (x - 11.5) / 8.5;
-        const archY = y < 9 ? (9 - y) / 9 : 0;
-        if (x < 3 || x > 20 || (y < 9 && dx * dx + archY * archY > 1.05)) continue;
-        // Chipped top-right corner
-        if (x >= 17 && y <= 6 && x - y > 13) continue;
-        const edge = x === 3 ? 28 : x === 20 ? -32 : 0;
-        let v = 148 - (x - 3) * 3.1 + edge + hash(x, y) * 0.7;
-        // Carved cross & epitaph lines
-        const isCross = (x >= 11 && x <= 12 && y >= 8 && y <= 17) || (x >= 8 && x <= 15 && y >= 11 && y <= 12);
-        const isText = (y === 21 || y === 24) && x >= 6 && x <= 17 && (x % 2 === 0);
-        if (isCross || isText) v -= 48;
-        px(x, y, v, v + 2, v + 8);
       }
     }
-  });
+    return spr;
+  };
 
-  // Gnarled Dead Tree (48x56)
-  const deadTree = bake(48, 56, (px) => {
-    const drawSeg = (x0: number, y0: number, x1: number, y1: number, r0: number, r1: number) => {
-      const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) * 2;
-      for (let s = 0; s <= steps; s++) {
-        const u = steps === 0 ? 0 : s / steps;
-        const cx = x0 + (x1 - x0) * u;
-        const cy = y0 + (y1 - y0) * u;
-        const rad = r0 + (r1 - r0) * u;
-        const ir = Math.ceil(rad);
-        for (let oy = -ir; oy <= ir; oy++) {
-          for (let ox = -ir; ox <= ir; ox++) {
-            if (ox * ox + oy * oy <= rad * rad + 0.2) {
-              const tx = Math.round(cx + ox);
-              const ty = Math.round(cy + oy);
-              const shade = ox < 0 ? 118 : ox === 0 ? 84 : 52;
-              const n = hash(tx, ty) * 0.7;
-              px(tx, ty, shade + n, shade - 6 + n, shade - 10 + n);
+  // Modular Gothic Stone Pillar: Cap (36x18), Shaft (36x48), Base (36x18)
+  const pillarCap = outlineSprite(
+    bake(36, 18, (px) => {
+      for (let y = 0; y < 18; y++) {
+        const pad = y < 5 ? 1 : y < 10 ? 3 : y < 14 ? 5 : 7;
+        for (let x = pad; x < 36 - pad; x++) {
+          const isLeft = x === pad || x === pad + 1;
+          const isRight = x >= 34 - pad;
+          const dentil = y >= 5 && y <= 9 && (x % 4 === 0 || x % 4 === 1);
+          const bevel = isLeft ? 32 : isRight ? -38 : 0;
+          const tierEdge =
+            y === 0 || y === 5 || y === 10 || y === 14
+              ? 24
+              : y === 4 || y === 9 || y === 13 || y === 17
+                ? -28
+                : 0;
+          const lit = (1 - (x / 35) * 0.44) * 168 + bevel + tierEdge - (dentil ? 22 : 0);
+          const n = hash(x, y) * 0.55;
+          const crack = Math.abs(x - (11 + Math.floor(y * 0.3))) < 1 && y >= 2 && y <= 11;
+          const v = lit + n - (crack ? 44 : 0);
+          px(x, y, v, v - 4, v - 10);
+        }
+      }
+    }),
+    10,
+    11,
+    14,
+    true
+  );
+
+  const pillarShaft = outlineSprite(
+    bake(36, 48, (px) => {
+      for (let y = 0; y < 48; y++) {
+        const isIronBand = y >= 20 && y <= 26;
+        const pad = isIronBand ? 6 : 7;
+        for (let x = pad; x < 36 - pad; x++) {
+          const rel = (x - 7) / 21;
+          const cyl = Math.sin(Math.max(0, Math.min(1, rel)) * Math.PI);
+          if (isIronBand) {
+            const topRim = y === 20 ? 30 : y === 26 ? -26 : 0;
+            const rivet = y === 23 && (x === 9 || x === 15 || x === 20 || x === 26);
+            const rust = noise01(x, y, 31) > 0.78;
+            const iron = 68 + cyl * 48 + topRim + (rivet ? 54 : 0) + hash(x, y) * 0.4;
+            px(x, y, iron + (rust ? 26 : 0), iron - (rust ? 2 : 4), iron - (rust ? 14 : 8));
+            continue;
+          }
+          const fluteDist = Math.min(
+            Math.abs(x - 10),
+            Math.abs(x - 15),
+            Math.abs(x - 20),
+            Math.abs(x - 25)
+          );
+          const flute = fluteDist === 0 ? -40 : fluteDist === 1 ? -18 : 0;
+          const ridge = x === 12 || x === 17 || x === 22 ? 16 : 0;
+          const blockSeam = y % 12 === 0 ? -28 : y % 12 === 1 ? 14 : 0;
+          const diagCrack = Math.abs(x - (23 - Math.floor(y * 0.28))) === 0 && y >= 5 && y <= 19;
+          const moss = y >= 39 && noise01(x, y, 47) > 0.62;
+          const base = 90 + cyl * 76 + flute + ridge + blockSeam - (diagCrack ? 48 : 0) + hash(x, y) * 0.6;
+          if (moss) {
+            px(x, y, base * 0.68, base * 0.88, base * 0.62);
+          } else {
+            px(x, y, base, base - 4, base - 10);
+          }
+        }
+      }
+    }),
+    10,
+    11,
+    14,
+    true
+  );
+
+  const pillarBase = outlineSprite(
+    bake(36, 18, (px) => {
+      for (let y = 0; y < 18; y++) {
+        const pad = y < 4 ? 7 : y < 9 ? 4 : y < 14 ? 2 : 1;
+        for (let x = pad; x < 36 - pad; x++) {
+          const isLeft = x === pad || x === pad + 1;
+          const isRight = x >= 34 - pad;
+          const bevel = isLeft ? 28 : isRight ? -34 : 0;
+          const stepHi = y === 0 || y === 4 || y === 9 || y === 14 ? 22 : y === 17 ? -34 : 0;
+          const moss = y >= 11 && noise01(x, y, 59) > 0.72;
+          const v = (1 - (x / 35) * 0.44) * 148 + bevel + stepHi + hash(x, y) * 0.55;
+          if (moss) {
+            px(x, y, v * 0.66, v * 0.86, v * 0.60);
+          } else {
+            px(x, y, v, v - 5, v - 11);
+          }
+        }
+      }
+    }),
+    10,
+    11,
+    14,
+    true
+  );
+
+  // Weathered Gothic Headstone (36x50)
+  const headstone = outlineSprite(
+    bake(36, 50, (px) => {
+      for (let y = 1; y < 49; y++) {
+        for (let x = 1; x < 35; x++) {
+          // Double stepped plinth (y=41..48)
+          if (y >= 41) {
+            const pPad = y < 44 ? 4 : 2;
+            if (x < pPad || x > 35 - pPad) continue;
+            const moss = noise01(x, y, 81) > 0.68;
+            const base =
+              116 -
+              (x - pPad) * 1.45 +
+              (y === 41 || y === 44 ? 22 : y === 48 ? -32 : 0) +
+              hash(x, y) * 0.55;
+            px(x, y, base * (moss ? 0.68 : 1), base * (moss ? 0.90 : 0.99), base * (moss ? 0.62 : 1.03));
+            continue;
+          }
+          // Gothic pointed-arch body
+          const archLimitY = 14;
+          if (y < archLimitY) {
+            const tY = (archLimitY - y) / archLimitY;
+            const halfW = 12.5 * Math.sqrt(Math.max(0, 1 - tY * 0.92)) - tY * 1.6;
+            if (Math.abs(x - 17.5) > halfW) continue;
+          } else if (x < 5 || x > 30) {
+            continue;
+          }
+          // Chipped notch along upper-right bevel & side nick
+          if (x >= 25 && y <= 10 && x - y > 19) continue;
+          if (x <= 6 && y >= 24 && y <= 27) continue;
+
+          const edge = x === 5 ? 30 : x === 30 ? -34 : 0;
+          const borderFrame =
+            ((x === 7 || x === 28) && y >= 15 && y <= 38) ||
+            (y === 38 && x >= 7 && x <= 28);
+          // Carved gothic cross & epitaph bands
+          const isCross =
+            (x >= 17 && x <= 18 && y >= 10 && y <= 24) ||
+            (x >= 12 && x <= 23 && y >= 14 && y <= 16);
+          const isEpitaph =
+            (y === 28 || y === 31 || y === 34) &&
+            x >= 10 &&
+            x <= 25 &&
+            (x % 3 !== 0);
+          const crack = Math.abs(x - (13 + Math.floor((y - 22) * 0.4))) === 0 && y >= 21 && y <= 37;
+          const lichen = y >= 33 && noise01(x, y, 89) > 0.72;
+
+          let v = 152 - (x - 5) * 2.5 + edge + hash(x, y) * 0.65;
+          if (borderFrame) v -= 24;
+          if (isCross) v -= 56;
+          if (isEpitaph) v -= 42;
+          if (crack) v -= 52;
+          if (lichen) {
+            px(x, y, v * 0.72, v * 0.94, v * 0.68);
+          } else {
+            px(x, y, v, v + 2, v + 8);
+          }
+        }
+      }
+    }),
+    9,
+    10,
+    14
+  );
+
+  // Gnarled Crypt Dead Tree (64x76)
+  const deadTree = outlineSprite(
+    bake(64, 76, (px) => {
+      const drawBarkSeg = (
+        x0: number,
+        y0: number,
+        x1: number,
+        y1: number,
+        r0: number,
+        r1: number,
+        seed: number
+      ) => {
+        const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) * 3;
+        for (let s = 0; s <= steps; s++) {
+          const u = steps === 0 ? 0 : s / steps;
+          const wobble = Math.sin(u * Math.PI * 2.5 + seed) * Math.min(1.6, r0 * 0.28);
+          const cx = x0 + (x1 - x0) * u + wobble;
+          const cy = y0 + (y1 - y0) * u;
+          const rad = r0 + (r1 - r0) * u;
+          const ir = Math.ceil(rad);
+          for (let oy = -ir; oy <= ir; oy++) {
+            for (let ox = -ir; ox <= ir; ox++) {
+              if (ox * ox + oy * oy <= rad * rad + 0.25) {
+                const tx = Math.round(cx + ox);
+                const ty = Math.round(cy + oy);
+                if (tx < 1 || tx >= 63 || ty < 1 || ty >= 75) continue;
+                const nx = rad > 0.1 ? ox / rad : 0;
+                const furrow = ((tx + Math.floor(ty * 0.25)) % 3 === 0) ? -14 : 6;
+                const shade =
+                  nx < -0.35 ? 124 : nx < 0.15 ? 88 : nx < 0.55 ? 60 : 40;
+                const lichen = nx < -0.25 && noise01(tx, ty, seed + 11) > 0.86;
+                const v = shade + furrow + hash(tx, ty) * 0.6;
+                if (lichen) {
+                  px(tx, ty, v * 0.82, v * 0.96, v * 0.72);
+                } else {
+                  px(tx, ty, v + 4, v - 4, v - 10);
+                }
+              }
             }
           }
         }
-      }
-    };
-    // Roots & main trunk
-    drawSeg(17, 55, 22, 46, 2.2, 3.0);
-    drawSeg(31, 55, 26, 46, 2.2, 3.0);
-    drawSeg(24, 55, 23, 24, 4.2, 2.6);
-    drawSeg(23, 24, 25, 14, 2.4, 1.3);
-    // Twisted branches
-    drawSeg(23, 30, 11, 18, 2.0, 1.0);
-    drawSeg(11, 18, 4, 8, 1.0, 0.5);
-    drawSeg(14, 21, 12, 9, 1.0, 0.5);
-    drawSeg(24, 27, 36, 16, 2.0, 1.0);
-    drawSeg(36, 16, 44, 7, 1.0, 0.5);
-    drawSeg(32, 20, 35, 8, 1.0, 0.5);
-    drawSeg(24, 17, 19, 5, 1.1, 0.5);
-  });
+      };
 
-  // Carved Stone Sarcophagus (36x22)
-  const sarcophagus = bake(36, 22, (px) => {
-    for (let y = 0; y < 22; y++) {
-      for (let x = 0; x < 36; x++) {
-        if (y >= 18) {
-          const v = 104 - x * 1.1 + (y === 18 ? 18 : 0) + hash(x, y) * 0.5;
-          px(x, y, v, v - 4, v - 8);
-          continue;
-        }
-        if (y < 5) {
-          const pad = 5 - y;
-          if (x < pad || x >= 36 - pad) continue;
-          const v = 162 - x * 1.4 + (y === 0 ? 22 : 0) + hash(x, y) * 0.5;
-          px(x, y, v, v - 5, v - 10);
-          continue;
-        }
-        if (x < 2 || x > 33) continue;
-        let v = 136 - x * 1.5 + (x === 2 ? 24 : x === 33 ? -26 : 0) + hash(x, y) * 0.6;
-        const isFrame = (y === 7 || y === 15) && x >= 5 && x <= 30;
-        const isRib = (x === 5 || x === 30 || x === 17 || x === 18) && y >= 7 && y <= 15;
-        if (isFrame || isRib) v -= 34;
-        px(x, y, v, v - 4, v - 9);
-      }
-    }
-  });
+      // Heavy buttress root flares
+      drawBarkSeg(14, 74, 27, 63, 2.0, 4.2, 1);
+      drawBarkSeg(26, 74, 30, 62, 1.8, 3.8, 2);
+      drawBarkSeg(38, 74, 34, 62, 1.8, 3.8, 3);
+      drawBarkSeg(49, 74, 37, 63, 2.0, 4.2, 4);
+      // Twisted main trunk
+      drawBarkSeg(32, 74, 30, 40, 6.2, 4.1, 5);
+      drawBarkSeg(30, 40, 33, 22, 4.0, 2.1, 6);
+      // Sweeping left skeletal limbs & jagged twigs
+      drawBarkSeg(29, 39, 15, 25, 2.7, 1.3, 7);
+      drawBarkSeg(15, 25, 4, 12, 1.3, 0.5, 8);
+      drawBarkSeg(17, 27, 13, 11, 1.1, 0.5, 9);
+      drawBarkSeg(10, 19, 3, 21, 0.8, 0.4, 10);
+      drawBarkSeg(22, 32, 8, 30, 1.2, 0.5, 11);
+      // Crown apex branches
+      drawBarkSeg(32, 24, 24, 9, 1.7, 0.6, 12);
+      drawBarkSeg(24, 9, 19, 2, 0.7, 0.4, 13);
+      drawBarkSeg(33, 22, 38, 6, 1.4, 0.5, 14);
+      // Right twisted limbs & fine deadwood forks
+      drawBarkSeg(31, 35, 48, 22, 2.6, 1.2, 15);
+      drawBarkSeg(48, 22, 59, 9, 1.2, 0.5, 16);
+      drawBarkSeg(44, 25, 49, 10, 1.1, 0.5, 17);
+      drawBarkSeg(52, 17, 60, 18, 0.8, 0.4, 18);
+      drawBarkSeg(39, 30, 56, 30, 1.2, 0.5, 19);
 
-  // Fused Bone Spire (22x44)
-  const boneSpire = bake(22, 44, (px) => {
-    for (let y = 2; y < 44; y++) {
-      const tNorm = (y - 2) / 42;
-      const halfW = 1.2 + tNorm * 8.5;
-      for (let x = 0; x < 22; x++) {
-        const dx = x - 10.5;
-        if (Math.abs(dx) > halfW) continue;
-        let v = 212 - (dx + halfW) * 5.2 + hash(x, y) * 0.6;
-        // Rib serrations
-        if (y > 18 && y % 6 === 0 && Math.abs(dx) > 2) v -= 46;
-        // Embedded skull sentinel around y=12..18
-        if (y >= 11 && y <= 17 && Math.abs(dx) <= 3.2) {
-          v = 228 - Math.abs(dx) * 12;
-          if ((y === 14 || y === 15) && (Math.abs(dx - 1.5) < 0.9 || Math.abs(dx + 1.5) < 0.9)) {
-            v = 24;
+      // Dark hollow rot cavity in trunk
+      for (let dy = -4; dy <= 4; dy++) {
+        for (let dx = -2; dx <= 2; dx++) {
+          if ((dx * dx) / 4.2 + (dy * dy) / 16 <= 1) {
+            px(30 + dx, 50 + dy, 16, 13, 14);
           }
         }
-        px(x, y, v, v - 4, v - 12);
       }
-    }
-  });
+      px(28, 49, 122, 112, 98);
+      px(28, 51, 118, 108, 94);
+    }),
+    8,
+    8,
+    10
+  );
 
-  // Walkable Scattered Rubble (24x10)
-  const rubble = bake(24, 10, (px) => {
-    const stones = [
-      [3, 4, 8, 9, 130],
-      [9, 6, 15, 9, 108],
-      [14, 3, 21, 9, 144],
-      [6, 2, 11, 6, 120],
-    ];
-    for (const [x0, y0, x1, y1, base] of stones) {
-      for (let y = y0; y <= y1; y++) {
-        for (let x = x0; x <= x1; x++) {
-          if ((x === x0 || x === x1) && y === y0) continue;
-          const v = base - (x - x0) * 6 + (y === y0 ? 22 : 0) + hash(x, y) * 0.7;
-          px(x, y, v, v - 4, v - 8);
+  // Carved Stone Sarcophagus (52x32)
+  const sarcophagus = outlineSprite(
+    bake(52, 32, (px) => {
+      for (let y = 1; y < 31; y++) {
+        for (let x = 1; x < 51; x++) {
+          // Stepped base bier (y=25..30)
+          if (y >= 25) {
+            const pad = y < 28 ? 2 : 1;
+            if (x < pad || x >= 52 - pad) continue;
+            const v =
+              104 -
+              (x - pad) * 0.9 +
+              (y === 25 || y === 28 ? 20 : y === 30 ? -32 : 0) +
+              hash(x, y) * 0.5;
+            px(x, y, v, v - 4, v - 9);
+            continue;
+          }
+          // Chamfered heavy lid (y=2..9)
+          if (y < 10) {
+            const pad = Math.max(2, 10 - y);
+            if (x < pad || x >= 52 - pad) continue;
+            const lidCarve = y === 4 && x >= 11 && x <= 40;
+            const v =
+              164 -
+              x * 1.05 +
+              (y === 2 ? 26 : y === 9 ? -22 : 0) -
+              (lidCarve ? 26 : 0) +
+              hash(x, y) * 0.55;
+            px(x, y, v, v - 5, v - 11);
+            continue;
+          }
+          // Sarcophagus body (x=3..48, y=10..24)
+          if (x < 3 || x > 48) continue;
+          const edge = x <= 4 ? 26 : x >= 47 ? -30 : 0;
+          // Recessed blind-arcade gothic arches along face
+          let inNiche = false;
+          for (const nc of [12, 21, 30, 39]) {
+            const dx = Math.abs(x - nc);
+            if (dx <= 2 && y >= 13 && y <= 21 && (y >= 15 || dx <= 1)) {
+              inNiche = true;
+            }
+          }
+          const topSeam = y === 10 ? -24 : y === 11 ? 14 : 0;
+          const botTrim = y === 23 ? 16 : y === 24 ? -18 : 0;
+          const brassClamp =
+            ((x >= 5 && x <= 8) || (x >= 43 && x <= 46)) &&
+            (y === 12 || y === 13 || y === 21 || y === 22);
+          if (brassClamp) {
+            const bLight = x < 26 ? 1 : 0.72;
+            px(x, y, 168 * bLight, 126 * bLight, 68 * bLight);
+            continue;
+          }
+          const fracture = Math.abs(x - (34 - Math.floor((y - 10) * 0.45))) === 0 && y >= 11 && y <= 22;
+          const v =
+            140 -
+            x * 1.15 +
+            edge +
+            topSeam +
+            botTrim -
+            (inNiche ? 44 : 0) -
+            (fracture ? 40 : 0) +
+            hash(x, y) * 0.6;
+          px(x, y, v, v - 4, v - 10);
         }
       }
-    }
-  });
+    }),
+    10,
+    10,
+    12
+  );
+
+  // Fused Ossuary Bone Spire (36x64)
+  const boneSpire = outlineSprite(
+    bake(36, 64, (px) => {
+      // Tapered ossuary femur-and-vertebrae core spire
+      for (let y = 3; y < 63; y++) {
+        const tNorm = (y - 3) / 60;
+        const baseW = 1.6 + tNorm * 10.6;
+        for (let x = 2; x < 34; x++) {
+          const dx = x - 17.5;
+          if (Math.abs(dx) > baseW) continue;
+          const vertGap = y > 26 && y % 6 === 0 ? -36 : 0;
+          const shade = 214 - ((dx + baseW) / Math.max(1, baseW * 2)) * 96 + vertGap;
+          const splat =
+            y >= 31 &&
+            ((noise01(x, y, 131) > 0.72 && y >= 44) ||
+              (Math.abs(dx + 3 - Math.sin(y * 0.4) * 1.4) < 1.3 && y >= 32 && y <= 50));
+          const v = shade + hash(x, y) * 0.65;
+          if (splat) {
+            px(x, y, Math.min(205, v * 0.62 + 34), v * 0.24, v * 0.24);
+          } else {
+            px(x, y, v, v - 5, v - 14);
+          }
+        }
+      }
+      // Asymmetric curved protruding rib spurs & bone fangs jutting off flanks
+      const ribAnchors: Array<[number, number, number]> = [
+        [33, -1, 7],
+        [37, 1, 8],
+        [42, -1, 10],
+        [46, 1, 10],
+        [51, -1, 12],
+        [55, 1, 12],
+      ];
+      for (const [ry, dir, reach] of ribAnchors) {
+        for (let s = 0; s <= reach; s++) {
+          const u = s / reach;
+          const rx = Math.round(17.5 + dir * (4 + s * 0.95));
+          const cy = ry + Math.round(u * u * 3.5 - u * 1.8);
+          const thick = s < reach - 2 ? 2 : 1;
+          for (let dy = 0; dy < thick; dy++) {
+            const v = 224 - u * 54 - (dir > 0 ? 22 : 0) - dy * 28;
+            px(rx, cy + dy, v, v - 4, v - 13);
+          }
+        }
+      }
+      // Embedded Crowned Skull Sentinel (y=14..29)
+      for (let y = 14; y <= 29; y++) {
+        const halfS = y < 18 ? 3.5 + (y - 14) * 0.7 : y <= 24 ? 6.0 : 4.2 - (y - 24) * 0.25;
+        for (let x = 11; x <= 24; x++) {
+          const dx = x - 17.5;
+          if (Math.abs(dx) > halfS) continue;
+          const v = 232 - (dx + halfS) * 7.5 + (y === 14 ? 14 : 0) + hash(x, y) * 0.45;
+          const inLeftEye = y >= 19 && y <= 22 && dx >= -4.2 && dx <= -1.2;
+          const inRightEye = y >= 19 && y <= 22 && dx >= 1.2 && dx <= 4.2;
+          const inNose = y >= 23 && y <= 25 && Math.abs(dx) <= 1.1;
+          const isTooth = y >= 27 && y <= 28 && Math.abs(dx) <= 3.3 && (x & 1) === 1;
+          const isJawGap = y >= 27 && y <= 28 && Math.abs(dx) <= 3.3 && (x & 1) === 0;
+          if (inLeftEye || inRightEye || inNose || isJawGap) {
+            px(x, y, 18, 12, 14);
+          } else if (isTooth) {
+            px(x, y, 238, 232, 214);
+          } else {
+            px(x, y, v, v - 4, v - 12);
+          }
+        }
+      }
+      px(15, 21, 182, 34, 36, 255, 165);
+      px(20, 21, 182, 34, 36, 255, 165);
+    }),
+    12,
+    10,
+    12
+  );
+
+  // Scattered Crypt Rubble (36x16)
+  const rubble = outlineSprite(
+    bake(36, 16, (px) => {
+      // Soft ground contact slab
+      for (let x = 3; x <= 32; x++) {
+        px(x, 14, 34, 34, 38);
+      }
+      const chunks: Array<[number, number, number, number, number, boolean]> = [
+        [3, 7, 13, 13, 142, true],
+        [10, 4, 21, 13, 156, false],
+        [19, 8, 28, 13, 128, true],
+        [24, 5, 33, 13, 148, false],
+        [13, 2, 19, 6, 164, false],
+      ];
+      for (const [x0, y0, x1, y1, base, chipped] of chunks) {
+        for (let y = y0; y <= y1; y++) {
+          for (let x = x0; x <= x1; x++) {
+            if ((x === x0 || x === x1) && y === y0) continue;
+            if (chipped && x === x1 && y <= y0 + 1) continue;
+            const seam = y === y0 ? 24 : x === x0 ? 16 : x === x1 ? -26 : 0;
+            const v = base - (x - x0) * 4.2 + seam + hash(x, y) * 0.65;
+            px(x, y, v, v - 4, v - 9);
+          }
+        }
+      }
+      // Fallen femur bone fragment tucked against stone (x=6..15, y=12..13)
+      for (let x = 6; x <= 14; x++) {
+        px(x, 12, 216, 208, 192);
+        px(x, 13, 178, 168, 152);
+      }
+      px(6, 11, 224, 216, 200);
+      px(14, 11, 224, 216, 200);
+    }),
+    10,
+    11,
+    14
+  );
 
   DUNGEON_PROP_SPRITES = {
     pillarBase,
@@ -3921,6 +4204,8 @@ function getDungeonPropSprites(): DungeonPropSpriteBank {
   };
   return DUNGEON_PROP_SPRITES;
 }
+
+const PROP_SCRATCH_SIZE = 96;
 
 function drawLitPixelSprite(
   ctx: CanvasRenderingContext2D,
@@ -3940,11 +4225,11 @@ function drawLitPixelSprite(
   if (dw < 1 || dh < 1) return;
   if (!PROP_SCRATCH_CANVAS) {
     PROP_SCRATCH_CANVAS = document.createElement('canvas');
-    PROP_SCRATCH_CANVAS.width = 64;
-    PROP_SCRATCH_CANVAS.height = 64;
+    PROP_SCRATCH_CANVAS.width = PROP_SCRATCH_SIZE;
+    PROP_SCRATCH_CANVAS.height = PROP_SCRATCH_SIZE;
     PROP_SCRATCH_CTX = PROP_SCRATCH_CANVAS.getContext('2d');
     if (PROP_SCRATCH_CTX) {
-      PROP_SCRATCH_IMG = PROP_SCRATCH_CTX.createImageData(64, 64);
+      PROP_SCRATCH_IMG = PROP_SCRATCH_CTX.createImageData(PROP_SCRATCH_SIZE, PROP_SCRATCH_SIZE);
       PROP_SCRATCH_U32 = new Uint32Array(PROP_SCRATCH_IMG.data.buffer);
     }
   }
@@ -3955,7 +4240,7 @@ function drawLitPixelSprite(
   const u32 = PROP_SCRATCH_U32;
   for (let y = 0; y < h; y++) {
     const srcOff = y * w;
-    const dstOff = y * 64;
+    const dstOff = y * PROP_SCRATCH_SIZE;
     const bRow = (y & 3) * 4;
     for (let x = 0; x < w; x++) {
       const si = srcOff + x;
@@ -4533,350 +4818,1038 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
     }
   };
 
-  // --- High-detail Per-Pixel Lit MegaRawSprites ---
-  // 1A. chainBaseRaw (48x24): heavy cast-iron anchor flange, gussets, clevis yoke & bolts
-  const chainBaseRaw = bakeRawSprite(48, 24, (px) => {
-    // Contact shadow plate & heavy skirt (y=19..23)
-    rectRaw(px, 2, 20, 44, 4, 24, 28, 34);
-    rectRaw(px, 5, 14, 38, 6, 56, 63, 72);
-    rectRaw(px, 6, 13, 36, 1, 108, 118, 130);
-    // Rust pitting on steel flange
-    for (let y = 14; y < 20; y++) {
-      for (let x = 6; x < 42; x++) {
-        const h = hash2d(x, y, 109);
-        if (h > 0.78) px(x, y, 86, 54, 42);
-        else if (h < 0.16) px(x, y, 36, 42, 50);
-      }
-    }
-    // Corner anchor bolts (4x2 hex heads + dark shadow)
-    for (const bx of [8, 14, 32, 38]) {
-      rectRaw(px, bx, 15, 3, 3, 28, 32, 38);
-      rectRaw(px, bx, 15, 2, 2, 128, 138, 150);
-    }
-    // Twin sloped gusset plates (y=6..14)
-    for (let y = 6; y <= 14; y++) {
-      const span = Math.round(((y - 6) / 8) * 10);
-      rectRaw(px, 16 - span, y, 3, 1, 78, 86, 98);
-      rectRaw(px, 29 + span, y, 3, 1, 48, 55, 65);
-    }
-    // Center shackle yoke & pin
-    rectRaw(px, 17, 2, 14, 12, 42, 49, 58);
-    rectRaw(px, 18, 3, 12, 10, 74, 83, 94);
-    rectRaw(px, 18, 2, 12, 1, 124, 134, 148);
-    rectRaw(px, 21, 5, 6, 5, 20, 24, 30);
-    // Shackle pin cap
-    rectRaw(px, 15, 6, 18, 3, 116, 126, 138);
-    rectRaw(px, 15, 8, 18, 1, 32, 38, 46);
-  });
-
-  // 1B. chainLinkRaw (24x40): thick beveled forged iron link + edge-on bar
-  const chainLinkRaw = bakeRawSprite(24, 40, (px) => {
-    // Upper face-on oval link (y=0..23)
-    for (let y = 0; y < 24; y++) {
-      const dy = (y - 11.5) / 11.5;
-      for (let x = 2; x < 22; x++) {
-        const dx = (x - 11.5) / 8.5;
-        const rOuter = dx * dx + dy * dy;
-        const rInner = ((x - 11.5) / 4.2) ** 2 + ((y - 11.5) / 6.8) ** 2;
-        if (rOuter <= 1.0 && rInner >= 1.0) {
-          const isHilite = x < 9 || (y < 5 && dx < 0.2);
-          const isShadow = x > 16 || y > 19;
-          const rust = hash2d(x, y, 137);
-          let r = isHilite ? 128 : isShadow ? 44 : 76;
-          let g = isHilite ? 138 : isShadow ? 50 : 84;
-          let b = isHilite ? 150 : isShadow ? 58 : 96;
-          if (rust > 0.80) { r = Math.min(180, r + 28); g -= 10; b -= 18; }
-          px(x, y, r, g, b);
+  const addRawOutline = (
+    spr: MegaRawSprite,
+    or = 10,
+    og = 13,
+    ob = 17,
+    skipVertEdges = false
+  ): MegaRawSprite => {
+    const orig = new Uint8Array(spr.a);
+    const { w, h, r, g, b, a, em } = spr;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const idx = y * w + x;
+        if (orig[idx] >= 128) continue;
+        const left = x > 0 && orig[idx - 1] >= 128;
+        const right = x + 1 < w && orig[idx + 1] >= 128;
+        const up = !skipVertEdges && y > 0 && orig[idx - w] >= 128;
+        const down = !skipVertEdges && y + 1 < h && orig[idx + w] >= 128;
+        if (left || right || up || down) {
+          r[idx] = or;
+          g[idx] = og;
+          b[idx] = ob;
+          a[idx] = 255;
+          em[idx] = 0;
         }
       }
     }
-    // Lower edge-on forged interlocking bar (y=17..39)
-    for (let y = 17; y < 40; y++) {
-      const grit = ((y % 6) === 0) ? -14 : 0;
-      const rust = hash2d(12, y, 149) > 0.78;
-      px(8, y, 30, 35, 42);
-      px(9, y, (rust ? 116 : 94) + grit, (rust ? 78 : 104) + grit, (rust ? 60 : 116) + grit);
-      px(10, y, 134 + grit, 144 + grit, 156 + grit);
-      px(11, y, 92 + grit, 102 + grit, 114 + grit);
-      px(12, y, 64 + grit, 72 + grit, 82 + grit);
-      px(13, y, 42 + grit, 48 + grit, 56 + grit);
-      px(14, y, 26, 30, 36);
-      px(15, y, 20, 24, 29);
-    }
-    // Forged center weld collar band
-    rectRaw(px, 8, 26, 8, 4, 46, 52, 60);
-    rectRaw(px, 9, 27, 6, 2, 112, 122, 134);
-  });
+    return spr;
+  };
 
-  // 2A. conduitBaseRaw (48x42): heavy industrial manifold cabinet + dial + crimson slit + louvers
-  const conduitBaseRaw = bakeRawSprite(48, 42, (px) => {
-    rectRaw(px, 2, 3, 44, 38, 34, 40, 48);
-    rectRaw(px, 3, 4, 42, 36, 68, 76, 88);
-    // Specular bevel & shadow side
-    rectRaw(px, 3, 3, 42, 2, 118, 128, 140);
-    rectRaw(px, 3, 4, 2, 34, 96, 106, 118);
-    rectRaw(px, 43, 5, 2, 35, 34, 40, 48);
-    // Steel recessed louver bay
-    rectRaw(px, 7, 10, 26, 23, 36, 42, 50);
-    for (let y = 18; y <= 30; y += 3) {
-      rectRaw(px, 9, y, 22, 2, 18, 22, 28);
-      rectRaw(px, 9, y, 22, 1, 52, 60, 70);
-    }
-    // Pressure dial gauge (right panel)
-    rectRaw(px, 35, 11, 7, 7, 22, 27, 33);
-    rectRaw(px, 36, 12, 5, 5, 148, 162, 174);
-    px(38, 14, 24, 28, 34);
-    px(39, 13, 196, 40, 42, 255, 180);
-    // Emissive crimson status strip
-    rectRaw(px, 10, 13, 14, 3, 210, 42, 44, 240);
-    rectRaw(px, 12, 14, 10, 1, 255, 154, 142, 255);
-    // Heavy anchor bolts + skirt
-    for (const bx of [5, 41]) {
-      rectRaw(px, bx, 6, 2, 2, 132, 142, 154);
-      rectRaw(px, bx, 36, 2, 2, 132, 142, 154);
-    }
-    rectRaw(px, 0, 38, 48, 4, 22, 26, 32);
-    rectRaw(px, 1, 38, 46, 1, 86, 96, 108);
-  });
+  type RawPxFn = (x: number, y: number, r: number, g: number, b: number, a?: number, em?: number) => void;
 
-  // 2B. conduitSegRaw (48x48): 3 flanged pressurized pipes + clamp collar + flex cable
-  const conduitSegRaw = bakeRawSprite(48, 48, (px) => {
-    const pipes = [5, 16, 28];
-    for (const p0 of pipes) {
-      for (let y = 0; y < 48; y++) {
-        const rust = hash2d(p0, y, 163) > 0.82 ? -14 : 0;
-        px(p0, y, 28, 33, 40);
-        px(p0 + 1, y, 64 + rust, 73 + rust, 84 + rust);
-        px(p0 + 2, y, 116 + rust, 126 + rust, 138 + rust);
-        px(p0 + 3, y, 138 + rust, 148 + rust, 160 + rust);
-        px(p0 + 4, y, 102 + rust, 112 + rust, 124 + rust);
-        px(p0 + 5, y, 76 + rust, 84 + rust, 94 + rust);
-        px(p0 + 6, y, 48 + rust, 54 + rust, 62 + rust);
-        px(p0 + 7, y, 26, 30, 36);
+  const discRaw = (
+    px: RawPxFn,
+    cx: number,
+    cy: number,
+    rx: number,
+    ry: number,
+    r: number,
+    g: number,
+    b: number,
+    em = 0
+  ) => {
+    const xMin = Math.floor(cx - rx);
+    const xMax = Math.ceil(cx + rx);
+    const yMin = Math.floor(cy - ry);
+    const yMax = Math.ceil(cy + ry);
+    const irx = 1 / Math.max(0.25, rx);
+    const iry = 1 / Math.max(0.25, ry);
+    for (let y = yMin; y <= yMax; y++) {
+      const dy = (y - cy) * iry;
+      for (let x = xMin; x <= xMax; x++) {
+        const dx = (x - cx) * irx;
+        if (dx * dx + dy * dy <= 1.0) px(x, y, r, g, b, 255, em);
       }
     }
-    // Ribbed black power cable alongside right pipe (x=39..42)
-    for (let y = 0; y < 48; y++) {
-      const band = (y % 4) < 2;
-      px(39, y, 18, 22, 27);
-      px(40, y, band ? 46 : 32, band ? 52 : 36, band ? 60 : 42);
-      px(41, y, band ? 62 : 42, band ? 68 : 48, band ? 76 : 54);
-      px(42, y, 18, 22, 27);
-    }
-    // Heavy bolted steel cross-clamp collar across y=18..25
-    rectRaw(px, 2, 18, 43, 8, 26, 31, 38);
-    rectRaw(px, 3, 19, 41, 6, 72, 82, 94);
-    rectRaw(px, 3, 18, 41, 1, 128, 138, 150);
-    for (const bx of [5, 14, 26, 37, 42]) {
-      rectRaw(px, bx, 20, 2, 3, 146, 156, 168);
-      px(bx, 23, 28, 32, 38);
-    }
-  });
+  };
 
-  // 3. pylonOffRaw & pylonOnRaw (44x96): stepped plinth, lattice mast, dual arms & crimson optical beacon
-  const buildRawPylon = (lit: boolean): MegaRawSprite =>
-    bakeRawSprite(44, 96, (px) => {
-      // Heavy stepped concrete plinth (y=80..95)
-      rectRaw(px, 5, 89, 34, 7, 56, 63, 72);
-      rectRaw(px, 6, 89, 32, 1, 108, 118, 130);
-      rectRaw(px, 9, 81, 26, 8, 70, 78, 88);
-      rectRaw(px, 10, 81, 24, 1, 122, 132, 144);
-      rectRaw(px, 7, 94, 30, 2, 28, 33, 40);
-      // Tapered riveted steel lattice tower (y=16..80)
-      for (let y = 16; y <= 80; y++) {
-        const tNorm = (y - 16) / 64;
-        const halfW = Math.round(2.5 + tNorm * 5.0);
-        const lx = 21 - halfW;
-        const rx = 22 + halfW;
-        rectRaw(px, lx, y, 2, 1, 44, 52, 62);
-        px(lx + 1, y, 116, 126, 138);
-        rectRaw(px, rx - 1, y, 2, 1, 74, 82, 92);
-        px(rx, y, 28, 33, 40);
-        const step = (y - 16) % 8;
-        if (step === 0) {
-          rectRaw(px, lx + 1, y, rx - lx - 1, 1, 68, 76, 86);
-        } else {
-          const span = Math.max(1, rx - lx - 3);
-          const diag = Math.round((step / 8) * span);
-          px(lx + 2 + diag, y, 82, 92, 104);
-          px(rx - 2 - diag, y, 52, 60, 70);
-        }
-      }
-      // Upper sensor arms (y=26..29, y=42..44)
-      rectRaw(px, 7, 26, 30, 3, 46, 54, 64);
-      rectRaw(px, 8, 26, 28, 1, 112, 122, 134);
-      rectRaw(px, 8, 23, 2, 3, 96, 106, 118);
-      rectRaw(px, 34, 23, 2, 3, 96, 106, 118);
-      rectRaw(px, 11, 42, 22, 2, 54, 62, 72);
-      // Beacon housing & lens cage (y=6..15)
-      rectRaw(px, 17, 13, 10, 4, 38, 44, 52);
-      rectRaw(px, 18, 6, 8, 7, lit ? 216 : 82, lit ? 38 : 26, lit ? 40 : 28, lit ? 225 : 0);
-      if (lit) {
-        rectRaw(px, 20, 8, 4, 3, 255, 220, 212, 255);
-        for (let dy = -3; dy <= 3; dy++) {
-          for (let dx = -5; dx <= 5; dx++) {
-            const d = Math.hypot(dx, dy * 1.3);
-            if (d > 2.2 && d <= 5.2 && ((dx + dy) & 1) === 0) {
-              px(21 + dx, 9 + dy, 224, 48, 52, 255, 215);
-            }
+  const segRaw = (
+    px: RawPxFn,
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    rad0: number,
+    rad1: number,
+    colorFn: (tx: number, ty: number, ox: number, oy: number, rad: number, u: number) => void
+  ) => {
+    const steps = Math.max(2, Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 3));
+    for (let s = 0; s <= steps; s++) {
+      const u = s / steps;
+      const cx = x0 + (x1 - x0) * u;
+      const cy = y0 + (y1 - y0) * u;
+      const rad = rad0 + (rad1 - rad0) * u;
+      const ir = Math.ceil(rad + 0.5);
+      for (let oy = -ir; oy <= ir; oy++) {
+        for (let ox = -ir; ox <= ir; ox++) {
+          if (ox * ox + oy * oy <= rad * rad + 0.28) {
+            colorFn(Math.round(cx + ox), Math.round(cy + oy), ox, oy, rad, u);
           }
         }
       }
-    });
+    }
+  };
+
+  const hazardRaw = (px: RawPxFn, x0: number, y0: number, rw: number, rh: number) => {
+    for (let y = y0; y < y0 + rh; y++) {
+      for (let x = x0; x < x0 + rw; x++) {
+        const stripe = (((x + y) >> 2) & 1) === 0;
+        const wear = hash2d(x, y, 271) > 0.84;
+        if (wear) {
+          px(x, y, 42, 46, 52);
+        } else if (stripe) {
+          px(x, y, 186, 134, 34);
+        } else {
+          px(x, y, 22, 24, 29);
+        }
+      }
+    }
+  };
+
+  // --- High-detail Per-Pixel Lit MegaRawSprites ---
+  // 1A. chainBaseRaw (64x32): heavy bolted winch anchor plinth, hazard bumper, gussets, twin clevis & shackle pin
+  const chainBaseRaw = addRawOutline(
+    bakeRawSprite(64, 32, (px) => {
+      // Heavy cast-iron base skirt + hazard bumper lip (y=24..30)
+      rectRaw(px, 3, 25, 58, 6, 24, 28, 34);
+      rectRaw(px, 4, 24, 56, 2, 72, 80, 92);
+      hazardRaw(px, 6, 26, 52, 3);
+      rectRaw(px, 4, 29, 56, 2, 16, 19, 24);
+      // Chamfered steel flange deck (x=7..56, y=16..24)
+      rectRaw(px, 7, 17, 50, 7, 52, 59, 69);
+      rectRaw(px, 8, 16, 48, 2, 114, 124, 138);
+      rectRaw(px, 54, 17, 3, 7, 30, 35, 43);
+      for (let y = 17; y < 24; y++) {
+        for (let x = 8; x < 56; x++) {
+          const h = hash2d(x, y, 109);
+          if (h > 0.81) px(x, y, 92, 54, 40);
+          else if (h < 0.14) px(x, y, 36, 42, 50);
+        }
+      }
+      // Six raised hex anchor bolts
+      for (const bx of [10, 17, 24, 38, 45, 52]) {
+        rectRaw(px, bx - 1, 18, 4, 4, 24, 28, 34);
+        rectRaw(px, bx - 1, 18, 3, 3, 94, 104, 118);
+        rectRaw(px, bx - 1, 18, 2, 2, 146, 156, 168);
+      }
+      // Twin riveted diagonal gusset ribs with lightening recesses (y=7..17)
+      for (let y = 7; y <= 17; y++) {
+        const span = Math.round(((y - 7) / 10) * 14);
+        rectRaw(px, 21 - span, y, 5, 1, 86, 95, 108);
+        rectRaw(px, 22 - span, y, 2, 1, 128, 138, 150);
+        rectRaw(px, 38 + span, y, 5, 1, 46, 53, 63);
+        rectRaw(px, 38 + span, y, 2, 1, 74, 82, 94);
+      }
+      // Heavy forged clevis yoke & pin (x=22..41, y=2..17)
+      rectRaw(px, 22, 2, 20, 15, 38, 44, 53);
+      rectRaw(px, 23, 3, 18, 13, 72, 81, 92);
+      rectRaw(px, 23, 2, 18, 2, 132, 142, 154);
+      rectRaw(px, 27, 5, 10, 8, 18, 22, 28);
+      // Heavy clevis pin & retaining collet
+      rectRaw(px, 19, 7, 26, 4, 118, 128, 140);
+      rectRaw(px, 19, 7, 26, 1, 158, 168, 180);
+      rectRaw(px, 19, 10, 26, 1, 30, 35, 42);
+      rectRaw(px, 29, 3, 6, 4, 88, 98, 110);
+    })
+  );
+
+  // 1B. chainLinkRaw (32x52, skipVertEdges=true): forged stud-link anchor chain
+  const chainLinkRaw = addRawOutline(
+    bakeRawSprite(32, 52, (px) => {
+      // Upper face-on heavy oval stud link (y=0..30)
+      for (let y = 0; y < 30; y++) {
+        const dy = (y - 14.5) / 14.5;
+        for (let x = 3; x < 29; x++) {
+          const dx = (x - 15.5) / 11.5;
+          const rOuter = dx * dx + dy * dy;
+          const rInner = ((x - 15.5) / 5.4) ** 2 + ((y - 14.5) / 8.8) ** 2;
+          if (rOuter <= 1.0 && rInner >= 1.0) {
+            const hi = x < 11 || (y < 6 && dx < 0.25);
+            const sh = x > 22 || y > 24;
+            const pit = hash2d(x, y, 137);
+            let r = hi ? 132 : sh ? 40 : 78;
+            let g = hi ? 142 : sh ? 46 : 86;
+            let b = hi ? 154 : sh ? 54 : 98;
+            if (pit > 0.80) { r = Math.min(182, r + 32); g -= 8; b -= 16; }
+            else if (pit < 0.14) { r -= 14; g -= 14; b -= 14; }
+            px(x, y, r, g, b);
+          }
+        }
+      }
+      // Forged center stud cross-bar bracing the oval link (y=13..16)
+      rectRaw(px, 9, 13, 14, 4, 54, 62, 72);
+      rectRaw(px, 10, 13, 12, 1, 124, 134, 146);
+      rectRaw(px, 10, 16, 12, 1, 28, 33, 40);
+      // Lower edge-on cylindrical forged bar (y=22..51)
+      for (let y = 22; y < 52; y++) {
+        const grit = (y % 7) === 0 ? -12 : 0;
+        const rust = hash2d(16, y, 149) > 0.78;
+        px(11, y, 26, 31, 38);
+        px(12, y, (rust ? 116 : 92) + grit, (rust ? 78 : 102) + grit, (rust ? 58 : 114) + grit);
+        px(13, y, 136 + grit, 146 + grit, 158 + grit);
+        px(14, y, 148 + grit, 158 + grit, 170 + grit);
+        px(15, y, 102 + grit, 112 + grit, 124 + grit);
+        px(16, y, 74 + grit, 82 + grit, 92 + grit);
+        px(17, y, 52 + grit, 58 + grit, 66 + grit);
+        px(18, y, 34, 39, 46);
+        px(19, y, 22, 26, 32);
+      }
+      // Center forged weld collar ring
+      rectRaw(px, 10, 34, 11, 5, 42, 48, 56);
+      rectRaw(px, 11, 35, 9, 2, 118, 128, 140);
+    }),
+    10,
+    13,
+    17,
+    true
+  );
+
+  // 2A. conduitBaseRaw (64x56): heavy coolant manifold cabinet with brass valve wheel, sight glass, dial & louvers
+  const conduitBaseRaw = addRawOutline(
+    bakeRawSprite(64, 56, (px) => {
+      // Stepped hazard base plinth (y=49..54)
+      rectRaw(px, 2, 49, 60, 6, 20, 24, 30);
+      hazardRaw(px, 4, 51, 56, 3);
+      rectRaw(px, 3, 48, 58, 2, 90, 100, 112);
+      // Main chamfered gunmetal cabinet (x=4..59, y=5..48)
+      rectRaw(px, 4, 6, 56, 42, 34, 40, 48);
+      rectRaw(px, 5, 7, 52, 40, 66, 75, 87);
+      rectRaw(px, 5, 6, 54, 2, 126, 136, 148);
+      rectRaw(px, 5, 7, 2, 39, 102, 112, 124);
+      rectRaw(px, 57, 7, 2, 40, 30, 35, 43);
+      // Upper pipe collar sockets matching overhead conduitSegRaw pipes + flex cable
+      for (const [sx, sw] of [
+        [7, 13],
+        [22, 11],
+        [36, 9],
+        [48, 7],
+      ]) {
+        rectRaw(px, sx, 2, sw, 5, 46, 54, 64);
+        rectRaw(px, sx + 1, 2, sw - 2, 2, 128, 138, 150);
+      }
+      // Subtle weathering & plate seams
+      rectRaw(px, 40, 8, 1, 38, 32, 38, 46);
+      for (let y = 8; y < 46; y++) {
+        for (let x = 6; x < 56; x++) {
+          if (hash2d(x, y, 223) > 0.88) px(x, y, 86, 52, 38);
+        }
+      }
+      // Left recessed louver bay (x=9..37, y=22..44)
+      rectRaw(px, 9, 22, 28, 22, 24, 29, 36);
+      rectRaw(px, 10, 23, 26, 20, 16, 20, 26);
+      for (let ly = 25; ly <= 41; ly += 3) {
+        rectRaw(px, 11, ly, 24, 2, 54, 62, 74);
+        rectRaw(px, 11, ly, 24, 1, 88, 98, 110);
+      }
+      // Emissive diagnostic LED bar + power readouts above louvers
+      rectRaw(px, 10, 11, 26, 8, 22, 27, 33);
+      rectRaw(px, 12, 13, 14, 3, 224, 42, 44, 245);
+      rectRaw(px, 14, 14, 10, 1, 255, 164, 148, 255);
+      rectRaw(px, 29, 13, 4, 3, 56, 212, 236, 230);
+      // Right coolant sight-glass column (x=42..46, y=24..43)
+      rectRaw(px, 42, 24, 5, 19, 18, 22, 28);
+      rectRaw(px, 43, 27, 3, 14, 38, 178, 210, 215);
+      rectRaw(px, 44, 29, 1, 10, 168, 244, 255, 250);
+      // Glass pressure dial gauge + brass valve handwheel
+      discRaw(px, 52, 16, 4.5, 4.5, 22, 26, 32);
+      discRaw(px, 52, 16, 3.2, 3.2, 164, 178, 190);
+      px(52, 16, 24, 28, 34);
+      px(53, 14, 212, 42, 44, 255, 210);
+      // Tarnished brass valve handwheel (center (52, 34))
+      for (let dy = -5; dy <= 5; dy++) {
+        for (let dx = -5; dx <= 5; dx++) {
+          const d = Math.hypot(dx, dy);
+          if ((d >= 3.2 && d <= 5.2) || (Math.abs(dx) <= 1 && d <= 4.5) || (Math.abs(dy) <= 1 && d <= 4.5)) {
+            const hi = dx < 0 || dy < 0;
+            px(52 + dx, 34 + dy, hi ? 186 : 122, hi ? 140 : 86, hi ? 62 : 34);
+          }
+        }
+      }
+      discRaw(px, 52, 34, 1.4, 1.4, 220, 182, 96);
+      // Corner rivets
+      for (const bx of [7, 55]) {
+        rectRaw(px, bx, 9, 2, 2, 138, 148, 160);
+        rectRaw(px, bx, 44, 2, 2, 138, 148, 160);
+      }
+    })
+  );
+
+  // 2B. conduitSegRaw (64x64, skipVertEdges=true): asymmetric steel/copper/return pipes + ribbed flex cable + bolted flange
+  const conduitSegRaw = addRawOutline(
+    bakeRawSprite(64, 64, (px) => {
+      // Pipe 1 (left thick insulated trunk x=8..19)
+      for (let y = 0; y < 64; y++) {
+        const rust = hash2d(9, y, 163) > 0.84 ? -16 : 0;
+        const seam = y % 28 === 0 ? -24 : 0;
+        px(8, y, 24, 29, 36);
+        px(9, y, 56 + rust + seam, 64 + rust + seam, 76 + rust + seam);
+        px(10, y, 102 + rust + seam, 112 + rust + seam, 124 + rust + seam);
+        px(11, y, 140 + seam, 150 + seam, 164 + seam);
+        px(12, y, 154 + seam, 164 + seam, 178 + seam);
+        px(13, y, 114 + seam, 124 + seam, 136 + seam);
+        px(14, y, 88 + rust + seam, 96 + rust + seam, 108 + rust + seam);
+        px(15, y, 66 + rust + seam, 74 + rust + seam, 84 + rust + seam);
+        px(16, y, 48 + rust + seam, 54 + rust + seam, 62 + rust + seam);
+        px(17, y, 32, 37, 44);
+        px(18, y, 22, 26, 32);
+      }
+      // Pipe 2 (center oxidized copper/bronze refrigerant line x=23..32)
+      for (let y = 0; y < 64; y++) {
+        const patina = hash2d(24, y, 179) > 0.82;
+        px(23, y, 36, 28, 22);
+        px(24, y, patina ? 74 : 112, patina ? 116 : 74, patina ? 102 : 48);
+        px(25, y, 164, 112, 68);
+        px(26, y, 194, 138, 86);
+        px(27, y, 148, 98, 60);
+        px(28, y, 112, 74, 46);
+        px(29, y, patina ? 66 : 82, patina ? 102 : 52, patina ? 92 : 34);
+        px(30, y, 48, 34, 24);
+        px(31, y, 28, 20, 16);
+      }
+      // Pipe 3 (right dark steel return pipe x=37..45)
+      for (let y = 0; y < 64; y++) {
+        const grit = hash2d(38, y, 191) > 0.80 ? -10 : 0;
+        px(37, y, 22, 26, 32);
+        px(38, y, 68 + grit, 76 + grit, 88 + grit);
+        px(39, y, 118 + grit, 128 + grit, 142 + grit);
+        px(40, y, 94 + grit, 104 + grit, 116 + grit);
+        px(41, y, 68 + grit, 76 + grit, 86 + grit);
+        px(42, y, 46 + grit, 52 + grit, 60 + grit);
+        px(43, y, 28, 32, 38);
+      }
+      // Ribbed black power flex conduit (x=49..54)
+      for (let y = 0; y < 64; y++) {
+        const rib = y % 4 < 2;
+        px(49, y, 16, 19, 24);
+        px(50, y, rib ? 44 : 28, rib ? 50 : 32, rib ? 58 : 38);
+        px(51, y, rib ? 68 : 42, rib ? 76 : 48, rib ? 86 : 54);
+        px(52, y, rib ? 52 : 34, rib ? 58 : 38, rib ? 66 : 44);
+        px(53, y, 20, 24, 30);
+      }
+      // Heavy bolted steel cross-clamp collar across y=24..34
+      rectRaw(px, 5, 24, 52, 10, 22, 27, 34);
+      rectRaw(px, 6, 25, 50, 8, 68, 78, 90);
+      rectRaw(px, 6, 24, 50, 1, 134, 144, 158);
+      rectRaw(px, 6, 33, 50, 1, 24, 28, 34);
+      for (const bx of [8, 20, 34, 46, 53]) {
+        rectRaw(px, bx, 27, 3, 4, 28, 33, 40);
+        rectRaw(px, bx, 27, 2, 3, 148, 158, 170);
+      }
+      // Micro flow-status LED on collar
+      rectRaw(px, 26, 28, 4, 2, 214, 46, 44, 235);
+    }),
+    10,
+    13,
+    17,
+    true
+  );
+
+  // 3. pylonOffRaw & pylonOnRaw (60x128): armored plinth, X-braced lattice mast, microwave dish, insulator arms & crimson Fresnel cage
+  const buildRawPylon = (lit: boolean): MegaRawSprite =>
+    addRawOutline(
+      bakeRawSprite(60, 128, (px) => {
+        // Heavy stepped concrete & steel base plinth (y=106..126)
+        rectRaw(px, 6, 118, 48, 9, 44, 50, 58);
+        rectRaw(px, 7, 118, 46, 1, 98, 108, 120);
+        hazardRaw(px, 9, 120, 42, 4);
+        rectRaw(px, 12, 106, 36, 12, 60, 68, 78);
+        rectRaw(px, 13, 106, 34, 2, 118, 128, 142);
+        rectRaw(px, 45, 107, 3, 11, 32, 37, 44);
+        // Junction box on plinth + pilot LED
+        rectRaw(px, 21, 109, 18, 8, 32, 38, 46);
+        rectRaw(px, 23, 111, 3, 2, lit ? 228 : 90, lit ? 44 : 26, lit ? 44 : 26, lit ? 240 : 40);
+        rectRaw(px, 31, 111, 5, 4, 54, 62, 72);
+
+        // Central coaxial trunk & ladder spine (y=22..106)
+        for (let y = 22; y <= 106; y++) {
+          px(28, y, 30, 36, 44);
+          px(29, y, 76, 86, 98);
+          px(30, y, 96, 106, 118);
+          px(31, y, 54, 62, 72);
+        }
+
+        // Tapered riveted steel X-brace lattice tower (y=22..106)
+        for (let y = 22; y <= 106; y++) {
+          const tNorm = (y - 22) / 84;
+          const halfW = Math.round(4.0 + tNorm * 7.5);
+          const lx = 29 - halfW;
+          const rx = 30 + halfW;
+          rectRaw(px, lx, y, 3, 1, 44, 52, 62);
+          px(lx + 1, y, 122, 132, 144);
+          rectRaw(px, rx - 2, y, 3, 1, 72, 80, 92);
+          px(rx, y, 28, 33, 40);
+          const step = (y - 22) % 10;
+          if (step === 0) {
+            rectRaw(px, lx + 1, y, rx - lx - 1, 2, 68, 78, 90);
+            rectRaw(px, lx + 1, y, rx - lx - 1, 1, 114, 124, 136);
+          } else {
+            const span = Math.max(1, rx - lx - 4);
+            const diag = Math.round((step / 10) * span);
+            px(lx + 2 + diag, y, 88, 98, 110);
+            px(lx + 3 + diag, y, 64, 72, 84);
+            px(rx - 2 - diag, y, 52, 60, 70);
+            px(rx - 3 - diag, y, 38, 44, 54);
+          }
+        }
+
+        // Mid-mast directional sensor dish & cable clamp (y=58..66)
+        rectRaw(px, 16, 60, 28, 3, 48, 56, 66);
+        rectRaw(px, 17, 60, 26, 1, 112, 122, 136);
+        discRaw(px, 14, 61, 4.5, 6.0, 58, 66, 78);
+        discRaw(px, 13, 61, 3.0, 4.2, 24, 30, 38);
+        px(13, 61, lit ? 210 : 72, lit ? 52 : 28, lit ? 52 : 28, 255, lit ? 190 : 0);
+
+        // Dual upper insulator cross-arms + vertical dipole spikes (y=34..38)
+        rectRaw(px, 9, 35, 42, 4, 44, 52, 62);
+        rectRaw(px, 10, 35, 40, 1, 118, 128, 140);
+        for (const ix of [10, 14, 45, 49]) {
+          rectRaw(px, ix, 30, 2, 6, 86, 98, 112);
+          px(ix, 31, 142, 152, 166);
+        }
+        // Cross-arm warning wing-tip LEDs
+        px(10, 29, lit ? 242 : 76, lit ? 48 : 26, lit ? 48 : 26, 255, lit ? 240 : 0);
+        px(49, 29, lit ? 242 : 76, lit ? 48 : 26, lit ? 48 : 26, 255, lit ? 240 : 0);
+
+        // Beacon cradle, dual lightning prongs & armored glass Fresnel lens (y=5..22)
+        rectRaw(px, 21, 19, 18, 4, 36, 42, 50);
+        rectRaw(px, 22, 19, 16, 1, 118, 128, 140);
+        // Side lightning prongs
+        for (let y = 3; y <= 19; y++) {
+          px(21, y, 88, 98, 110);
+          px(38, y, 64, 74, 86);
+        }
+        // Fresnel glass cylinder & protective top cap
+        rectRaw(px, 23, 6, 14, 3, 46, 54, 64);
+        rectRaw(px, 24, 6, 12, 1, 126, 136, 148);
+        rectRaw(px, 24, 9, 12, 10, lit ? 204 : 68, lit ? 34 : 22, lit ? 36 : 24, lit ? 235 : 42);
+        // Fresnel cage ribs
+        rectRaw(px, 23, 12, 14, 1, 40, 46, 54);
+        rectRaw(px, 23, 16, 14, 1, 40, 46, 54);
+        if (lit) {
+          rectRaw(px, 26, 10, 8, 7, 244, 72, 62, 255);
+          rectRaw(px, 28, 11, 4, 4, 255, 224, 212, 255);
+          // Optical cross flare rays & halo pixels around beacon
+          for (let dy = -6; dy <= 6; dy++) {
+            for (let dx = -9; dx <= 9; dx++) {
+              const dist = Math.hypot(dx, dy * 1.15);
+              if (dist > 4.2 && dist <= 8.5 && (((dx + dy) & 1) === 0 || Math.abs(dy) <= 1)) {
+                px(30 + dx, 13 + dy, 228, 48, 48, 255, 225);
+              }
+            }
+          }
+        } else {
+          // Subtle glass glint & dark residual ember when off
+          rectRaw(px, 26, 10, 2, 5, 132, 62, 64, 35);
+          rectRaw(px, 29, 13, 2, 2, 116, 26, 26, 55);
+        }
+      })
+    );
   const pylonOffRaw = buildRawPylon(false);
   const pylonOnRaw = buildRawPylon(true);
 
-  // 3B. floorConduitRaw (40x24): armored low-profile floor cable tray with glowing emergency strip
-  const floorConduitRaw = bakeRawSprite(40, 24, (px) => {
-    rectRaw(px, 2, 16, 36, 8, 26, 31, 38);
-    rectRaw(px, 4, 12, 32, 6, 48, 55, 65);
-    rectRaw(px, 5, 12, 30, 1, 92, 104, 118);
-    for (const rx of [6, 14, 22, 30]) {
-      rectRaw(px, rx, 10, 4, 12, 66, 74, 86);
-      rectRaw(px, rx, 10, 4, 2, 116, 128, 142);
-    }
-    rectRaw(px, 4, 15, 32, 3, 244, 68, 44, 245);
-    rectRaw(px, 8, 16, 24, 1, 255, 186, 124, 255);
-  });
+  // 3B. floorConduitRaw (56x32): sloped armored cable bridge, bolted arch clamps & grated optical strip
+  const floorConduitRaw = addRawOutline(
+    bakeRawSprite(56, 32, (px) => {
+      // Contact shadow & outer sloped steel apron
+      rectRaw(px, 2, 23, 52, 8, 22, 26, 32);
+      rectRaw(px, 4, 18, 48, 8, 44, 51, 61);
+      rectRaw(px, 5, 18, 46, 1, 102, 112, 126);
+      hazardRaw(px, 6, 25, 44, 3);
+      // Four heavy bolted retaining arches over recessed power trunk
+      for (const rx of [8, 19, 30, 41]) {
+        rectRaw(px, rx, 13, 6, 14, 58, 66, 78);
+        rectRaw(px, rx + 1, 13, 4, 2, 126, 138, 152);
+        rectRaw(px, rx + 5, 14, 1, 12, 28, 33, 40);
+        rectRaw(px, rx + 2, 15, 2, 2, 152, 162, 174);
+        rectRaw(px, rx + 2, 23, 2, 2, 152, 162, 174);
+      }
+      // Glowing recessed optical power channel with grated ribs
+      rectRaw(px, 6, 19, 44, 5, 228, 54, 38, 245);
+      rectRaw(px, 9, 20, 38, 2, 255, 196, 134, 255);
+      for (let gx = 10; gx < 46; gx += 4) {
+        rectRaw(px, gx, 19, 1, 5, 36, 40, 48, 0);
+      }
+    })
+  );
 
-  // 3C. megaVentRaw (48x84): cold-storage louvered server exhaust stack with frost & status LED
-  const megaVentRaw = bakeRawSprite(48, 84, (px) => {
-    rectRaw(px, 4, 74, 40, 10, 42, 48, 58);
-    rectRaw(px, 5, 74, 38, 2, 92, 102, 116);
-    rectRaw(px, 6, 6, 36, 68, 52, 60, 72);
-    rectRaw(px, 6, 6, 3, 68, 84, 96, 112);
-    rectRaw(px, 39, 6, 3, 68, 26, 31, 38);
-    rectRaw(px, 6, 6, 36, 3, 102, 114, 130);
-    rectRaw(px, 11, 18, 26, 46, 14, 18, 24);
-    for (let ly = 21; ly <= 60; ly += 5) {
-      rectRaw(px, 12, ly, 24, 2, 68, 80, 96);
-      rectRaw(px, 12, ly + 2, 24, 1, 28, 36, 48);
-    }
-    rectRaw(px, 11, 61, 26, 3, 142, 184, 206, 95);
-    rectRaw(px, 18, 11, 12, 3, 22, 28, 34);
-    rectRaw(px, 20, 12, 8, 1, 56, 206, 232, 235);
-  });
+  // 3C. megaVentRaw (64x112): cryogenic cold-storage exhaust chiller stack with fan blades, frosted copper coils & cryo-mist
+  const megaVentRaw = addRawOutline(
+    bakeRawSprite(64, 112, (px) => {
+      // Frosted bolted base plinth (y=98..110)
+      rectRaw(px, 4, 98, 56, 12, 34, 40, 50);
+      rectRaw(px, 5, 98, 54, 2, 98, 110, 124);
+      rectRaw(px, 6, 108, 52, 2, 18, 22, 28);
+      // Main tall armored chiller stack chassis (x=8..55, y=6..98)
+      rectRaw(px, 8, 6, 48, 92, 48, 56, 68);
+      rectRaw(px, 8, 6, 4, 92, 86, 98, 114);
+      rectRaw(px, 52, 6, 4, 92, 24, 29, 36);
+      rectRaw(px, 8, 6, 48, 4, 108, 122, 138);
+      // Exterior vertical cooling fins on left flank (x=5..8, y=18..90)
+      for (let fy = 18; fy <= 88; fy += 4) {
+        rectRaw(px, 5, fy, 4, 2, 68, 78, 92);
+        rectRaw(px, 5, fy, 2, 1, 124, 138, 152);
+      }
+      // Exterior frosted copper refrigerant loop coil on right flank (x=54..58, y=24..86)
+      for (let y = 24; y <= 86; y++) {
+        const frost = hash2d(57, y, 251) > 0.62;
+        px(56, y, frost ? 168 : 138, frost ? 204 : 88, frost ? 220 : 54);
+        px(57, y, frost ? 196 : 164, frost ? 228 : 108, frost ? 242 : 68);
+      }
+      for (const cy of [28, 52, 78]) {
+        rectRaw(px, 53, cy, 6, 3, 66, 74, 86);
+      }
+      // Top telemetry bezel + backlit cyan LED strip & amber thermal dot
+      rectRaw(px, 16, 12, 32, 6, 20, 25, 31);
+      rectRaw(px, 19, 14, 18, 2, 56, 212, 238, 240);
+      rectRaw(px, 41, 14, 3, 2, 244, 156, 44, 225);
 
-  // 4. Lumbering Heavy Counterweight Surveyor Rig (48x104, ~2.85m tall, 3 stride frames)
+      // Upper circular recessed intake fan drum (center (32, 38), r=14)
+      discRaw(px, 32, 38, 15, 15, 28, 34, 42);
+      discRaw(px, 32, 38, 13, 13, 12, 16, 22);
+      // Faint icy-blue cryo backlight inside rotor cavity
+      discRaw(px, 32, 38, 10, 10, 26, 62, 82, 85);
+      // Angled fan blades
+      for (let k = 0; k < 5; k++) {
+        const ang = (k / 5) * Math.PI * 2 + 0.35;
+        const bx = 32 + Math.cos(ang) * 11;
+        const by = 38 + Math.sin(ang) * 11;
+        segRaw(px, 32, 38, bx, by, 2.2, 1.3, (tx, ty) => {
+          px(tx, ty, 78, 92, 108);
+        });
+      }
+      discRaw(px, 32, 38, 3.6, 3.6, 84, 96, 110);
+      discRaw(px, 32, 38, 2.0, 2.0, 128, 140, 154);
+      // Wire safety grille over fan
+      for (let gx = 20; gx <= 44; gx += 6) {
+        rectRaw(px, gx, 26, 1, 24, 52, 60, 72);
+      }
+      rectRaw(px, 19, 38, 26, 1, 52, 60, 72);
+
+      // Lower deep louvered cryogenic exhaust bay (x=13..50, y=58..94)
+      rectRaw(px, 13, 58, 38, 36, 12, 16, 22);
+      for (let ly = 61; ly <= 89; ly += 5) {
+        rectRaw(px, 15, ly, 34, 2, 74, 88, 104);
+        rectRaw(px, 15, ly + 2, 34, 1, 28, 36, 48);
+        // Frost rime buildup on louver lips
+        for (let fx = 15; fx < 49; fx++) {
+          if (hash2d(fx, ly, 263) > 0.56) {
+            px(fx, ly, 168, 208, 228, 255, 85);
+          }
+        }
+      }
+      // Rime frost crust & cold vapor drift along bottom spill
+      rectRaw(px, 13, 91, 38, 4, 154, 198, 220, 115);
+      for (let fx = 14; fx < 50; fx += 2) {
+        if (hash2d(fx, 95, 269) > 0.45) {
+          px(fx, 96 + (fx % 3), 132, 182, 206, 255, 95);
+        }
+      }
+    })
+  );
+
+  // 3D. cardMonumentRaw (64x96): towering oxidized steel & bronze Vessel Relic Stele (per-pixel depth-tested)
+  const cardMonumentRaw = addRawOutline(
+    bakeRawSprite(64, 96, (px) => {
+      // Stepped basalt & tarnished-bronze altar plinth (y=80..94)
+      rectRaw(px, 4, 87, 56, 8, 30, 34, 42);
+      rectRaw(px, 5, 87, 54, 1, 92, 100, 114);
+      rectRaw(px, 8, 80, 48, 7, 46, 52, 62);
+      rectRaw(px, 9, 80, 46, 1, 116, 126, 140);
+      // Optical power cables feeding into plinth conduits
+      rectRaw(px, 13, 83, 6, 3, 44, 196, 232, 195);
+      rectRaw(px, 45, 83, 6, 3, 44, 196, 232, 195);
+
+      // Stepped crown apex crest (y=3..9)
+      rectRaw(px, 15, 6, 34, 4, 54, 60, 70);
+      rectRaw(px, 21, 3, 22, 3, 72, 78, 90);
+      rectRaw(px, 22, 3, 20, 1, 132, 140, 154);
+
+      // Outer oxidized steel monolith slab (x=10..53, y=9..80)
+      rectRaw(px, 10, 9, 44, 71, 56, 62, 72);
+      rectRaw(px, 10, 9, 44, 2, 104, 112, 126);
+      rectRaw(px, 10, 9, 2, 71, 94, 102, 114);
+      rectRaw(px, 51, 9, 3, 71, 30, 34, 42);
+      // Rust oxidation streaks & panel seams
+      for (let y = 12; y < 78; y++) {
+        for (let x = 12; x < 52; x++) {
+          if (hash2d(x, y, 281) > 0.87) px(x, y, 98, 56, 40);
+        }
+      }
+      // Tarnished-bronze corner clamps & rivets
+      for (const cy of [10, 72]) {
+        rectRaw(px, 10, cy, 8, 6, 128, 92, 52);
+        rectRaw(px, 46, cy, 8, 6, 98, 68, 38);
+        rectRaw(px, 12, cy + 2, 2, 2, 192, 152, 88);
+        rectRaw(px, 50, cy + 2, 2, 2, 168, 126, 68);
+      }
+
+      // Deep dark-glass recessed Card-Vessel bay (x=16..47, y=15..68)
+      rectRaw(px, 16, 15, 32, 53, 12, 16, 22);
+      rectRaw(px, 17, 16, 30, 1, 38, 46, 58);
+      rectRaw(px, 17, 16, 1, 51, 34, 42, 52);
+      // Vessel header & cross-beam divider
+      rectRaw(px, 16, 42, 32, 4, 50, 56, 66);
+      rectRaw(px, 16, 42, 32, 1, 96, 106, 120);
+      rectRaw(px, 31, 16, 2, 26, 48, 54, 64);
+
+      // Glowing Scale & Thread cyan-gold sigil inside upper card window
+      rectRaw(px, 21, 23, 3, 10, 56, 218, 246, 245);
+      rectRaw(px, 40, 23, 3, 10, 56, 218, 246, 245);
+      rectRaw(px, 21, 31, 22, 3, 56, 218, 246, 245);
+      rectRaw(px, 30, 20, 4, 4, 244, 206, 118, 250);
+      // Lower illuminated inscription telemetry glyphs
+      rectRaw(px, 20, 51, 24, 3, 46, 188, 224, 235);
+      rectRaw(px, 23, 57, 18, 2, 36, 154, 192, 210);
+      rectRaw(px, 26, 62, 12, 2, 244, 202, 112, 220);
+    })
+  );
+
+  // 3E. obsBoothRaw (64x58): armored brutalist observation booth with glass mullions, glowing phosphor CRTs & roof beacon
+  const obsBoothRaw = addRawOutline(
+    bakeRawSprite(64, 58, (px) => {
+      // Roof sensor antenna & floodlight mounts (y=2..9)
+      rectRaw(px, 12, 3, 2, 6, 88, 98, 112);
+      rectRaw(px, 48, 4, 5, 5, 42, 48, 56);
+      rectRaw(px, 49, 5, 3, 2, 224, 48, 44, 215);
+      // Heavy cantilevered ribbed steel roof canopy (x=2..61, y=8..14)
+      rectRaw(px, 2, 8, 60, 6, 62, 68, 78);
+      rectRaw(px, 3, 8, 58, 2, 118, 126, 138);
+      rectRaw(px, 3, 13, 58, 2, 22, 26, 32);
+      for (let gx = 8; gx < 56; gx += 8) {
+        rectRaw(px, gx, 9, 2, 4, 42, 48, 56);
+      }
+      // Concrete foundation curb + hazard bumper (y=50..56)
+      rectRaw(px, 2, 50, 60, 7, 30, 34, 40);
+      hazardRaw(px, 5, 52, 54, 3);
+      // Main concrete & steel bunker shell (x=5..58, y=14..50)
+      rectRaw(px, 5, 14, 54, 36, 48, 54, 62);
+      rectRaw(px, 5, 14, 2, 36, 78, 86, 98);
+      rectRaw(px, 56, 14, 3, 36, 26, 30, 38);
+      // Recessed armored observation bay window (x=9..54, y=18..36)
+      rectRaw(px, 9, 18, 46, 18, 10, 14, 20);
+      rectRaw(px, 9, 17, 46, 1, 86, 94, 108);
+      // Dual glowing emerald phosphor CRT workstations & trace inside bay
+      rectRaw(px, 13, 27, 10, 7, 22, 48, 44);
+      rectRaw(px, 14, 28, 8, 5, 42, 198, 146, 225);
+      rectRaw(px, 15, 29, 6, 1, 142, 250, 204, 255);
+      rectRaw(px, 30, 28, 9, 6, 22, 48, 44);
+      rectRaw(px, 31, 29, 7, 4, 34, 168, 126, 210);
+      rectRaw(px, 43, 30, 7, 4, 26, 34, 42);
+      px(45, 31, 228, 146, 44, 255, 215);
+      // Diagonal specular glass reflection glints + triple vertical steel mullions
+      for (let i = 0; i < 6; i++) {
+        px(12 + i, 24 - i, 44, 60, 76);
+        px(28 + i, 24 - i, 44, 60, 76);
+        px(46 + i, 24 - i, 44, 60, 76);
+      }
+      rectRaw(px, 24, 18, 3, 18, 54, 60, 70);
+      rectRaw(px, 40, 18, 3, 18, 54, 60, 70);
+      // Crimson REC tally LED at upper right window corner
+      rectRaw(px, 53, 15, 3, 2, 236, 44, 48, 255);
+      // Lower louvered HVAC intake & riveted service hatch
+      rectRaw(px, 10, 40, 18, 8, 26, 31, 38);
+      for (let ly = 41; ly <= 46; ly += 2) {
+        rectRaw(px, 11, ly, 16, 1, 56, 64, 74);
+      }
+      rectRaw(px, 34, 39, 19, 10, 38, 43, 51);
+      rectRaw(px, 35, 40, 17, 1, 78, 86, 98);
+      rectRaw(px, 37, 43, 3, 2, 118, 128, 142);
+    })
+  );
+
+  // 4. Labyrinth Minotaur Stalker (88x112, hulking beast hunch, inward-hooking gore horns, bovine skull, blood-furnace ribcage, cleaver & cloven hooves)
   const buildRawStalker = (mode: 'IDLE' | 'LENS' | 'CHASE', strideDir: -1 | 0 | 1): MegaRawSprite =>
-    bakeRawSprite(48, 104, (px) => {
-      const dark = (x: number, y: number, shade = 0, em = 0) => {
-        const grit = ((hash2d(x, y, 977) - 0.5) * 10) | 0;
-        const v = Math.max(12, 38 + shade + grit);
-        const r = mode === 'CHASE' ? v * 1.05 : v * 0.90;
-        const g = v * 0.96;
-        const b = v * 1.05;
-        px(x, y, r, g, b, 255, em);
-      };
+    addRawOutline(
+      bakeRawSprite(88, 112, (px) => {
+        const isChase = mode === 'CHASE';
+        const isLens = mode === 'LENS';
+        const cx = 44 + strideDir * 2;
+        const bodyDrop = (strideDir === 0 ? 0 : 2) + (isChase ? 3 : 0);
+        const headDrop = bodyDrop + (isChase ? 5 : isLens ? 2 : 1);
 
-      const leanX = strideDir * 2;
-      const bodyDrop = strideDir === 0 ? 0 : 2;
-      const hx0 = 16 + leanX;
-      const hx1 = 31 + leanX;
-
-      // Rangefinder Optical Head Turret (y=5..22 + bodyDrop)
-      for (let y = 5 + bodyDrop; y <= 22 + bodyDrop; y++) {
-        for (let x = hx0; x <= hx1; x++) {
-          const isRim = x === hx0 || y === 5 + bodyDrop;
-          const isBack = x === hx1;
-          const inWell = x >= hx0 + 3 && x <= hx1 - 3 && y >= 11 + bodyDrop && y <= 17 + bodyDrop;
-          if (inWell) {
-            px(x, y, 10, 14, 18);
-          } else {
-            dark(x, y, isRim ? 28 : isBack ? -10 : 6);
+        const paintTone = (
+          x: number,
+          y: number,
+          shade: number,
+          tone: 'HIDE' | 'FLESH' | 'IRON' | 'BONE' | 'BLOOD' | 'BRASS',
+          em = 0
+        ) => {
+          const grit = ((hash2d(x, y, 977) - 0.5) * 10) | 0;
+          if (tone === 'BONE') {
+            const v = Math.max(42, Math.min(238, 182 + shade + grit));
+            px(x, y, v + 5, v - 3, v - 20, 255, em);
+            return;
           }
-        }
-      }
-      // Side sensor ears & tall telemetry aerial rod
-      rectRaw(px, hx0 - 2, 9 + bodyDrop, 2, 6, 84, 94, 106);
-      rectRaw(px, hx1 + 1, 9 + bodyDrop, 2, 7, 46, 52, 60);
-      for (let y = 1; y < 8 + bodyDrop; y++) px(hx1 - 2, y, 118, 128, 140);
-      if (mode === 'CHASE') px(hx1 - 2, 1, 240, 52, 54, 255, 255);
-
-      // Articulated steel neck piston yoke
-      for (let y = 23 + bodyDrop; y <= 28 + bodyDrop; y++) {
-        for (let x = hx0 + 4; x <= hx1 - 4; x++) dark(x, y, x === hx0 + 4 ? 22 : -4);
-      }
-
-      // Massive draped concrete-and-tarpaulin torso chassis (y=28..66 + bodyDrop)
-      for (let y = 28 + bodyDrop; y <= 66 + bodyDrop; y++) {
-        const hw = y < 34 + bodyDrop ? 11 : y < 52 + bodyDrop ? 13 : 11;
-        const cx = 24 + Math.round(leanX * 0.6);
-        for (let x = cx - hw; x <= cx + hw; x++) {
-          // Tattered hem cutout at bottom
-          if (y > 60 + bodyDrop && ((x + y) & 1) === 1) continue;
-          const isLeft = x === cx - hw || x === cx - hw + 1;
-          const isRight = x === cx + hw;
-          const fold = ((x + Math.floor(y * 0.4)) % 6 === 0) ? -10 : ((x % 5 === 0) ? 12 : 0);
-          const harness = Math.abs((x - (cx - 10)) - Math.floor((y - (28 + bodyDrop)) * 0.55)) <= 1;
-          dark(x, y, harness ? 26 : isLeft ? 22 : isRight ? -12 : fold);
-        }
-      }
-      // Chest diagnostic stencil bar & chase warning emitters
-      if (mode === 'CHASE') {
-        rectRaw(px, 21 + Math.round(leanX * 0.6), 37 + bodyDrop, 6, 2, 224, 42, 46, 230);
-        rectRaw(px, 22 + Math.round(leanX * 0.6), 44 + bodyDrop, 4, 2, 185, 36, 40, 190);
-      } else {
-        rectRaw(px, 20 + Math.round(leanX * 0.6), 37 + bodyDrop, 8, 2, 94, 106, 118);
-      }
-
-      // Heavy swinging counterweight tension cable + iron plumb weight
-      const swayX = strideDir * 3;
-      for (let y = 32 + bodyDrop; y <= 84; y++) {
-        const frac = (y - 32) / 52;
-        const cx = Math.round(37 + swayX * frac);
-        px(cx, y, 76, 86, 98);
-        if ((y & 3) === 0) px(cx, y, 128, 138, 150);
-      }
-      rectRaw(px, 35 + swayX, 82, 5, 7, 54, 62, 72);
-      rectRaw(px, 36 + swayX, 82, 3, 2, 118, 128, 140);
-
-      // Articulated Telescoping Steel Stilt Legs across 3 stride poses
-      const leftKneeX = strideDir === 1 ? 15 : strideDir === -1 ? 18 : 16;
-      const rightKneeX = strideDir === 1 ? 32 : strideDir === -1 ? 28 : 30;
-      const leftFootX = strideDir === 1 ? 10 : strideDir === -1 ? 19 : 15;
-      const rightFootX = strideDir === 1 ? 29 : strideDir === -1 ? 37 : 31;
-      const leftFootY = strideDir === -1 ? 97 : 103;
-      const rightFootY = strideDir === 1 ? 97 : 103;
-
-      const drawLeg = (hipX: number, kneeX: number, footX: number, hipY: number, footY: number) => {
-        const kneeY = Math.round((hipY + footY) * 0.5);
-        const seg = (x0: number, y0: number, x1: number, y1: number) => {
-          const steps = Math.max(1, Math.abs(y1 - y0));
-          for (let s = 0; s <= steps; s++) {
-            const tNorm = s / steps;
-            const lx = Math.round(x0 + (x1 - x0) * tNorm);
-            const ly = Math.round(y0 + (y1 - y0) * tNorm);
-            dark(lx - 1, ly, 24);
-            dark(lx, ly, 8);
-            dark(lx + 1, ly, -8);
-            dark(lx + 2, ly, -16);
+          if (tone === 'BLOOD') {
+            const v = Math.max(28, Math.min(215, 118 + shade + grit));
+            px(x, y, v + 22, Math.max(10, v * 0.20), Math.max(10, v * 0.22), 255, em);
+            return;
           }
+          if (tone === 'BRASS') {
+            const v = Math.max(32, Math.min(220, 138 + shade + grit));
+            px(x, y, v + 12, v * 0.78, v * 0.36, 255, em);
+            return;
+          }
+          if (tone === 'FLESH') {
+            const v = Math.max(24, Math.min(176, 72 + shade + grit));
+            px(x, y, v * 1.18, v * 0.36, v * 0.40, 255, em);
+            return;
+          }
+          if (tone === 'IRON') {
+            const rust = hash2d(x, y, 911) > 0.78;
+            const v = Math.max(18, Math.min(182, 56 + shade + grit));
+            px(x, y, v + (rust ? 26 : 0), v + (rust ? 2 : 3), v + (rust ? -10 : 12), 255, em);
+            return;
+          }
+          const v = Math.max(14, Math.min(134, 42 + shade + grit));
+          px(x, y, isChase ? v * 1.08 : v * 0.94, v * 0.86, v * 0.88, 255, em);
         };
-        seg(hipX, hipY, kneeX, kneeY);
-        seg(kneeX, kneeY, footX, footY);
-        // Hydraulic piston knee joint + magnetic footpad
-        rectRaw(px, kneeX - 2, kneeY - 2, 6, 4, 88, 98, 110);
-        rectRaw(px, footX - 2, footY - 3, 7, 4, 48, 56, 66);
-        rectRaw(px, footX - 1, footY - 3, 5, 1, 112, 122, 134);
-      };
 
-      drawLeg(17, leftKneeX, leftFootX, 64 + bodyDrop, leftFootY);
-      drawLeg(30, rightKneeX, rightFootX, 64 + bodyDrop, rightFootY);
+        // 1. Colossal Hunched Bull Trapezius Mass & Jagged Dorsal Spine Spikes towering above skull (y=12..44 + bodyDrop)
+        const humpCy = 30 + bodyDrop;
+        for (let y = 13 + bodyDrop; y <= 44 + bodyDrop; y++) {
+          const dy = (y - humpCy) / 17;
+          const hw = Math.round(Math.sqrt(Math.max(0, 1 - dy * dy)) * 22);
+          for (let x = cx - hw; x <= cx + hw; x++) {
+            const nx = (x - cx) / Math.max(1, hw);
+            const shade = nx < -0.25 ? 20 : nx > 0.45 ? -18 : y < 22 + bodyDrop ? 10 : 0;
+            paintTone(x, y, shade, Math.abs(nx) < 0.25 && (y % 4 === 1) ? 'FLESH' : 'HIDE');
+          }
+        }
+        // Wicked iron-bone spine spikes jutting along upper hump ridge
+        for (const [sxOff, hLen] of [
+          [-9, 7],
+          [-3, 10],
+          [3, 10],
+          [9, 7],
+        ]) {
+          segRaw(px, cx + sxOff, 18 + bodyDrop, cx + sxOff * 1.15, 18 + bodyDrop - hLen, 2.4, 0.6, (tx, ty, ox) => {
+            paintTone(tx, ty, ox < 0 ? 26 : -18, 'IRON');
+          });
+        }
 
-      // Optical eye/aperture glow
-      const eyeY = 13 + bodyDrop;
-      const eyeX = hx0 + 7;
-      if (mode === 'CHASE') {
-        rectRaw(px, eyeX - 2, eyeY, 6, 3, 232, 42, 46, 255);
-        rectRaw(px, eyeX, eyeY + 1, 2, 1, 255, 224, 218, 255);
-      } else if (mode === 'LENS') {
-        rectRaw(px, eyeX - 1, eyeY, 4, 3, 166, 216, 242, 255);
-        rectRaw(px, eyeX, eyeY + 1, 2, 1, 238, 250, 255, 255);
-      } else {
-        rectRaw(px, eyeX, eyeY + 1, 2, 1, 92, 116, 134, 140);
-      }
-    });
+        // 2. Massive Sweeping Inward-Hooking Gore Bull Horns (sweep wide, dip forward, hook sharply INWARD to spear tips!)
+        const drawHorn = (side: -1 | 1) => {
+          const baseX = cx + side * 9;
+          const baseY = 23 + headDrop;
+          const mid1X = cx + side * 24;
+          const mid1Y = 23 + headDrop + (isChase ? 2 : 0);
+          const mid2X = cx + side * 36;
+          const mid2Y = 15 + headDrop + (isChase ? 3 : 0);
+          const tipX = cx + side * 30;
+          const tipY = (isChase ? 7 : 4) + headDrop;
+
+          const drawArc = (x0: number, y0: number, x1: number, y1: number, r0: number, r1: number, uOff: number, uSpan: number) => {
+            segRaw(px, x0, y0, x1, y1, r0, r1, (tx, ty, ox, oy, _rad, u) => {
+              const gU = uOff + u * uSpan;
+              const hi = oy < 0 || (side < 0 ? ox < 0 : ox > 0);
+              const ridge = Math.floor(gU * 16) % 2 === 0 ? -14 : 8;
+              const isBand = (gU > 0.08 && gU < 0.18) || (gU > 0.42 && gU < 0.47);
+              if (isBand) {
+                paintTone(tx, ty, hi ? 24 : -18, 'IRON');
+              } else if (gU > 0.72 && (isChase || isLens || hash2d(tx, ty, 331) > 0.45)) {
+                paintTone(tx, ty, hi ? 24 : -12, 'BLOOD', isChase ? 85 : 30);
+              } else {
+                paintTone(tx, ty, (hi ? 24 : -26) + ridge, 'BONE');
+              }
+            });
+          };
+
+          drawArc(baseX, baseY, mid1X, mid1Y, 4.9, 4.0, 0.0, 0.34);
+          drawArc(mid1X, mid1Y, mid2X, mid2Y, 4.0, 2.7, 0.34, 0.34);
+          drawArc(mid2X, mid2Y, tipX, tipY, 2.7, 0.9, 0.68, 0.32);
+        };
+        drawHorn(-1);
+        drawHorn(1);
+
+        // 3. Heavy Wide-Stance Digitigrade Hooved Bull Legs
+        const leftKneeX = cx - (strideDir === 1 ? 18 : strideDir === -1 ? 12 : 15);
+        const rightKneeX = cx + (strideDir === 1 ? 12 : strideDir === -1 ? 18 : 15);
+        const leftHockX = cx - (strideDir === 1 ? 21 : strideDir === -1 ? 14 : 18);
+        const rightHockX = cx + (strideDir === 1 ? 14 : strideDir === -1 ? 21 : 18);
+        const leftFootX = cx - (strideDir === 1 ? 16 : strideDir === -1 ? 11 : 14);
+        const rightFootX = cx + (strideDir === 1 ? 11 : strideDir === -1 ? 16 : 14);
+        const leftFootY = strideDir === -1 ? 102 : 109;
+        const rightFootY = strideDir === 1 ? 102 : 109;
+
+        const drawBullLeg = (hipX: number, kneeX: number, hockX: number, footX: number, hipY: number, footY: number) => {
+          const kneeY = Math.round(hipY + (footY - hipY) * 0.35);
+          const hockY = Math.round(hipY + (footY - hipY) * 0.66);
+          segRaw(px, hipX, hipY, kneeX, kneeY, 6.2, 4.8, (tx, ty, ox) => {
+            paintTone(tx, ty, ox < 0 ? 18 : -16, Math.abs(ox) < 2 ? 'FLESH' : 'HIDE');
+          });
+          segRaw(px, kneeX, kneeY, hockX, hockY, 4.5, 3.4, (tx, ty, ox) => {
+            paintTone(tx, ty, ox < 0 ? 16 : -16, 'HIDE');
+          });
+          segRaw(px, hockX, hockY, footX, footY - 4, 3.6, 2.9, (tx, ty, ox, _oy, _r, u) => {
+            const band = Math.abs(u - 0.35) < 0.12 || Math.abs(u - 0.72) < 0.12;
+            paintTone(tx, ty, ox < 0 ? 22 : -18, band ? 'IRON' : 'HIDE');
+          });
+          // Bolted spiked shin plate
+          rectRaw(px, hockX - 3, hockY, 7, Math.max(4, footY - 6 - hockY), 46, 52, 62);
+          rectRaw(px, hockX - 2, hockY + 1, 2, Math.max(3, footY - 8 - hockY), 98, 108, 120);
+          // Heavy cloven iron-shod hoof
+          rectRaw(px, footX - 5, footY - 5, 10, 5, 34, 38, 46);
+          rectRaw(px, footX - 5, footY - 5, 10, 1, 112, 122, 134);
+          rectRaw(px, footX - 5, footY - 2, 4, 3, 148, 138, 120);
+          rectRaw(px, footX + 1, footY - 2, 4, 3, 118, 110, 94);
+          rectRaw(px, footX, footY - 2, 1, 3, 12, 14, 18);
+        };
+        drawBullLeg(cx - 12, leftKneeX, leftHockX, leftFootX, 66 + bodyDrop, leftFootY);
+        drawBullLeg(cx + 12, rightKneeX, rightHockX, rightFootX, 66 + bodyDrop, rightFootY);
+
+        // 4. Broad Hulking Muscular Torso & Infernal Blood-Furnace Ribcage (y=29..69 + bodyDrop)
+        for (let y = 29 + bodyDrop; y <= 69 + bodyDrop; y++) {
+          const tTorso = (y - (29 + bodyDrop)) / 40;
+          const halfW = Math.round(
+            tTorso < 0.34 ? 17 + tTorso * 14 : 21 - (tTorso - 0.34) * 12
+          );
+          for (let x = cx - halfW; x <= cx + halfW; x++) {
+            const nx = (x - cx) / Math.max(1, halfW);
+            const absLine = Math.abs(nx) > 0.2 && y > 48 + bodyDrop && y % 5 === 0;
+            const sinew = Math.abs(nx) < 0.62 && Math.abs(x - cx) % 4 === 1 && y > 34 + bodyDrop;
+            const shade = nx < -0.35 ? 20 : nx > 0.45 ? -20 : absLine ? -22 : 0;
+            paintTone(x, y, shade, sinew ? 'FLESH' : 'HIDE');
+          }
+        }
+
+        // Exposed Blood-Coal Furnace Chest Cavern (deep smoldering arterial crimson & dark cinder cracks)
+        for (let y = 39 + bodyDrop; y <= 58 + bodyDrop; y++) {
+          const fy = (y - (48 + bodyDrop)) / 10;
+          const fhw = Math.round(Math.sqrt(Math.max(0, 1 - fy * fy)) * 9);
+          for (let x = cx - fhw; x <= cx + fhw; x++) {
+            const dx = Math.abs(x - cx) / Math.max(1, fhw);
+            const heat = 1 - Math.hypot(dx * 0.85, fy * 0.85);
+            if (isChase) {
+              if (heat > 0.62) px(x, y, 255, 118, 68, 255, 255);
+              else if (heat > 0.30) px(x, y, 212, 26, 22, 255, 235);
+              else px(x, y, 96, 14, 14, 255, 140);
+            } else if (isLens) {
+              if (heat > 0.56) px(x, y, 242, 92, 34, 255, 220);
+              else px(x, y, 154, 24, 18, 255, 165);
+            } else {
+              if (heat > 0.50) px(x, y, 138, 22, 18, 255, 125);
+              else px(x, y, 56, 12, 12, 255, 65);
+            }
+          }
+        }
+        // Angled Diagonal Broken Bone & Iron Cage Ribs framing chest cavern
+        for (const ribIdx of [0, 1, 2, 3]) {
+          const baseRY = 40 + ribIdx * 5 + bodyDrop;
+          const span = ribIdx < 2 ? 12 : 10;
+          for (let dx = -span; dx <= span; dx++) {
+            const slopeY = Math.round(Math.abs(dx) * 0.28);
+            if (Math.abs(dx) <= 2 && ribIdx === 1) continue;
+            if (Math.abs(dx) <= 1 && ribIdx === 2) continue;
+            paintTone(cx + dx, baseRY - slopeY, dx < 0 ? 22 : -14, 'BONE', isChase ? 38 : 0);
+            paintTone(cx + dx, baseRY - slopeY + 1, -22, 'IRON');
+          }
+        }
+        // Heavy Iron Chest Shackles & Spiked Pauldrons
+        segRaw(px, cx - 17, 31 + bodyDrop, cx + 12, 63 + bodyDrop, 2.0, 1.6, (tx, ty, ox) => {
+          paintTone(tx, ty, ox < 0 ? 26 : -16, 'IRON');
+        });
+        const drawPauldron = (px0: number, py0: number, dir: -1 | 1) => {
+          for (let dy = -7; dy <= 7; dy++) {
+            const pw = 9 - Math.floor(Math.abs(dy) * 0.55);
+            for (let dx = -pw; dx <= pw; dx++) {
+              const rim = dy <= -5 || (dir < 0 ? dx <= -pw + 1 : dx >= pw - 1);
+              paintTone(px0 + dx, py0 + dy, rim ? 32 : dx > 2 ? -20 : 8, 'IRON');
+            }
+          }
+          segRaw(px, px0 + dir * 2, py0 - 5, px0 + dir * 8, py0 - 12, 2.2, 0.5, (tx, ty, ox) => {
+            paintTone(tx, ty, ox < 0 ? 28 : -18, 'IRON');
+          });
+          segRaw(px, px0 + dir * 7, py0 - 1, px0 + dir * 13, py0 - 4, 2.0, 0.5, (tx, ty, ox) => {
+            paintTone(tx, ty, ox < 0 ? 24 : -18, 'IRON');
+          });
+          px(px0, py0 + 1, 152, 162, 174);
+        };
+        drawPauldron(cx - 19, 32 + bodyDrop, -1);
+        drawPauldron(cx + 19, 32 + bodyDrop, 1);
+
+        // Heavy Iron Belt Waistplate + Tattered Gore-Soaked Loin Shreds
+        rectRaw(px, cx - 14, 65 + bodyDrop, 28, 5, 36, 42, 50);
+        rectRaw(px, cx - 14, 65 + bodyDrop, 28, 1, 126, 136, 150);
+        rectRaw(px, cx - 4, 64 + bodyDrop, 8, 7, 96, 106, 120);
+        for (const strip of [-9, -3, 3, 9]) {
+          const len = strip === -3 || strip === 3 ? 19 : 13;
+          for (let sy = 0; sy < len; sy++) {
+            const sway = Math.round((sy / len) * strideDir * 2);
+            rectRaw(px, cx + strip + sway - 1, 70 + bodyDrop + sy, 3, 1, 28, 24, 28);
+            if (sy > len - 5) px(cx + strip + sway, 70 + bodyDrop + sy, isChase ? 148 : 96, 20, 22);
+          }
+        }
+
+        // 5. Brutal Asymmetric Arms: Left Slaughter Butcher Axe + Right Manacled Blood-Talon Claw & Swaying Chain
+        const lSwing = strideDir * 3;
+        const lShX = cx - 21;
+        const lShY = 36 + bodyDrop;
+        const lElbX = cx - 27 + (isChase ? -3 : 0);
+        const lElbY = 51 + bodyDrop - (isChase ? 7 : 0);
+        const lHandX = cx - 27 + (isChase ? -4 : lSwing);
+        const lHandY = isChase ? 36 + bodyDrop : 68 + bodyDrop;
+        segRaw(px, lShX, lShY, lElbX, lElbY, 4.8, 3.9, (tx, ty, ox) => paintTone(tx, ty, ox < 0 ? 18 : -16, 'HIDE'));
+        segRaw(px, lElbX, lElbY, lHandX, lHandY, 3.9, 3.1, (tx, ty, ox, _oy, _r, u) =>
+          paintTone(tx, ty, ox < 0 ? 20 : -16, u > 0.35 ? 'IRON' : 'HIDE')
+        );
+
+        // Enormous Jagged Butcher Cleaver / Executioner Axe
+        if (isChase) {
+          segRaw(px, lHandX, lHandY + 5, lHandX - 1, lHandY - 24, 1.5, 1.4, (tx, ty) => paintTone(tx, ty, 12, 'IRON'));
+          for (let by = lHandY - 27; by <= lHandY - 4; by++) {
+            const flare = by < lHandY - 21 ? 8 : by > lHandY - 8 ? 8 : 11;
+            for (let bx = lHandX - flare - 1; bx <= lHandX - 1; bx++) {
+              if (by === lHandY - 15 && bx <= lHandX - flare) continue;
+              if (by === lHandY - 21 && bx <= lHandX - flare) continue;
+              const isEdge = bx <= lHandX - flare + 1;
+              if (isEdge) paintTone(bx, by, 30, 'BLOOD', 55);
+              else paintTone(bx, by, bx === lHandX - 2 ? 26 : -2, 'IRON');
+            }
+          }
+        } else {
+          segRaw(px, lHandX, lHandY - 4, lHandX - 4, lHandY + 30, 1.5, 1.4, (tx, ty) => paintTone(tx, ty, 10, 'IRON'));
+          for (let by = lHandY + 6; by <= lHandY + 31; by++) {
+            const taper = by > lHandY + 26 ? (by - (lHandY + 26)) : 0;
+            const bw = Math.max(4, 10 - taper);
+            for (let bx = lHandX - bw; bx <= lHandX - 1; bx++) {
+              if (by === lHandY + 18 && bx <= lHandX - bw + 1) continue;
+              const isEdge = bx <= lHandX - bw + 1;
+              if (isEdge) paintTone(bx, by, isLens ? 18 : 2, 'BLOOD');
+              else paintTone(bx, by, bx === lHandX - 2 ? 24 : -4, 'IRON');
+            }
+          }
+        }
+
+        // Right Claw Arm + Broken Shackle Chain
+        const rSwing = -strideDir * 3;
+        const rShX = cx + 21;
+        const rShY = 36 + bodyDrop;
+        const rElbX = cx + 27 + (isChase ? 2 : 0);
+        const rElbY = 51 + bodyDrop - (isChase ? 5 : 0);
+        const rHandX = cx + 28 + (isChase ? 2 : rSwing);
+        const rHandY = isChase ? 57 + bodyDrop : 69 + bodyDrop;
+        segRaw(px, rShX, rShY, rElbX, rElbY, 4.7, 3.8, (tx, ty, ox) => paintTone(tx, ty, ox < 0 ? 18 : -16, 'HIDE'));
+        segRaw(px, rElbX, rElbY, rHandX, rHandY, 3.8, 3.0, (tx, ty, ox, _oy, _r, u) =>
+          paintTone(tx, ty, ox < 0 ? 20 : -16, u > 0.40 ? 'IRON' : 'HIDE')
+        );
+        rectRaw(px, rHandX - 3, rHandY - 3, 7, 5, 44, 50, 60);
+        rectRaw(px, rHandX - 3, rHandY - 3, 7, 1, 134, 144, 158);
+        const chainSway = strideDir * 4;
+        for (let cy = 0; cy <= 24; cy++) {
+          const cxL = Math.round(rHandX + 2 + (cy / 24) * chainSway);
+          const pyC = rHandY + cy;
+          const link = cy % 4 < 2;
+          px(cxL, pyC, link ? 116 : 44, link ? 126 : 50, link ? 138 : 58);
+          px(cxL + 1, pyC, 68, 76, 86);
+        }
+        for (const tOff of [-3, 0, 3]) {
+          segRaw(px, rHandX + tOff, rHandY + 2, rHandX + tOff * 1.4, rHandY + 13, 1.4, 0.4, (tx, ty, _ox, _oy, _r, u) => {
+            paintTone(tx, ty, u > 0.55 ? 24 : 6, u > 0.55 ? 'BLOOD' : 'BONE', isChase && u > 0.60 ? 60 : 0);
+          });
+        }
+
+        // 6. True Bovine Skull-Helm: Heavy Scowling Armored Brow, Flared Snout, Brass Bull Ring & Burning Crimson Eyes
+        const skTop = 18 + headDrop;
+        const jawOpen = isChase ? 5 : isLens ? 2 : 0;
+        for (let y = skTop; y <= skTop + 18; y++) {
+          const relY = y - skTop;
+          // Flared brow (y=4..7), pinched bridge (y=9..12), flared broad bull muzzle (y=13..18)
+          const hw =
+            relY < 4
+              ? 6 + relY * 1.2
+              : relY < 9
+                ? 10.5 - (relY - 4) * 0.4
+                : relY < 13
+                  ? 8.5 - (relY - 9) * 0.4
+                  : 7.0 + (relY - 13) * 0.35;
+          for (let x = cx - Math.round(hw); x <= cx + Math.round(hw); x++) {
+            const dx = x - cx;
+            const nx = dx / Math.max(1, hw);
+            const browDip = Math.floor(Math.abs(dx) * 0.25);
+            const isBrowArmor = relY >= 2 && relY <= 5 - browDip + 2 && Math.abs(dx) <= 9;
+            const isNostril = relY >= 14 && relY <= 16 && (Math.abs(dx - 3) <= 1 || Math.abs(dx + 3) <= 1);
+            if (isNostril) {
+              px(x, y, 12, 8, 10);
+            } else if (isBrowArmor) {
+              paintTone(x, y, relY === 2 ? 28 : Math.abs(dx) <= 1 ? 18 : -10, 'IRON');
+            } else {
+              paintTone(x, y, nx < -0.2 ? 22 : nx > 0.35 ? -20 : 4, 'BONE');
+            }
+          }
+        }
+        // Brow iron rivets & fierce down-angled brow ridge shadows
+        px(cx - 5, skTop + 3, 168, 178, 190);
+        px(cx + 5, skTop + 3, 168, 178, 190);
+
+        // Sunken Obsidian Predator Eye Caverns & Burning Red Eyes (always unmistakable in dark aisles!)
+        const eyeY = skTop + 7;
+        for (const side of [-1, 1]) {
+          const ex = cx + side * 4;
+          rectRaw(px, ex - 2, eyeY - 1, 5, 4, 8, 6, 8);
+          px(ex - side * 1, eyeY - 1, 34, 40, 48); // angry inward-sloping brow overhang
+          if (isChase) {
+            rectRaw(px, ex - 3, eyeY, 7, 2, 232, 20, 20, 255);
+            rectRaw(px, ex - 1, eyeY, 3, 2, 255, 118, 96, 255);
+            px(ex, eyeY, 255, 240, 230, 255, 255);
+          } else if (isLens) {
+            rectRaw(px, ex - 2, eyeY, 5, 2, 242, 64, 22, 255);
+            px(ex, eyeY, 255, 186, 128, 255, 255);
+          } else {
+            rectRaw(px, ex - 1, eyeY, 3, 2, 204, 24, 20, 215);
+            px(ex, eyeY, 255, 86, 72, 255, 245);
+          }
+        }
+
+        // Open Snarling Maw / Deep Furnace Gullet & Jagged Lower Jaw
+        const upperToothY = skTop + 18;
+        const lowerJawY = upperToothY + jawOpen;
+        if (jawOpen > 0) {
+          for (let y = upperToothY; y < lowerJawY; y++) {
+            for (let x = cx - 5; x <= cx + 5; x++) {
+              if (Math.abs(x - cx) <= 2) {
+                px(x, y, isChase ? 236 : 186, isChase ? 56 : 36, isChase ? 28 : 20, 255, isChase ? 235 : 175);
+              } else {
+                px(x, y, 20, 6, 8);
+              }
+            }
+          }
+        }
+        for (const fx of [-5, -3, -1, 1, 3, 5]) {
+          px(cx + fx, upperToothY, 238, 230, 210);
+          if (jawOpen > 1) px(cx + fx, lowerJawY - 1, 226, 216, 194);
+        }
+        rectRaw(px, cx - 6, lowerJawY, 12, 4, 152, 142, 122);
+        rectRaw(px, cx - 4, lowerJawY + 1, 8, 2, 40, 46, 56);
+
+        // Bold Tarnished Brass Bull Nose Ring slung between nostrils (horizontal/oval silhouette, not a beard!)
+        const nrY = skTop + 15;
+        for (let dy = 0; dy <= 5; dy++) {
+          for (let dx = -6; dx <= 6; dx++) {
+            const d = Math.hypot(dx * 0.72, dy - 2.2);
+            if (d >= 2.2 && d <= 3.6 && (dy >= 2 || Math.abs(dx) >= 3)) {
+              paintTone(cx + dx, nrY + dy, dx < 0 || dy > 3 ? 28 : -16, 'BRASS');
+            }
+          }
+        }
+      }),
+      7,
+      9,
+      12,
+      false
+    );
 
   const stalkerIdleRaw = [
     buildRawStalker('IDLE', 0),
@@ -5755,12 +6728,32 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
     rect(px, 23, 28, 14, 8, 40, 45, 52);
     rect(px, 25, 31, 2, 2, 84, 92, 102);
   });
-  const stalkerIdle = bakeFogTiers(32, 72, (px) => {
-    rect(px, 11, 4, 10, 68, 24, 28, 34);
+  const stalkerIdle = bakeFogTiers(36, 72, (px) => {
+    // Legacy horned minotaur fallback
+    rect(px, 4, 6, 3, 9, 178, 168, 146);
+    rect(px, 29, 6, 3, 9, 178, 168, 146);
+    rect(px, 6, 12, 7, 3, 152, 142, 122);
+    rect(px, 23, 12, 7, 3, 152, 142, 122);
+    rect(px, 12, 11, 12, 12, 142, 134, 116);
+    rect(px, 14, 15, 2, 2, 196, 34, 30, true);
+    rect(px, 20, 15, 2, 2, 196, 34, 30, true);
+    rect(px, 8, 22, 20, 26, 34, 30, 36);
+    rect(px, 15, 29, 6, 8, 112, 28, 22, true);
+    rect(px, 10, 48, 6, 22, 28, 26, 32);
+    rect(px, 20, 48, 6, 22, 28, 26, 32);
   });
-  const stalkerAlert = bakeFogTiers(32, 72, (px) => {
-    rect(px, 11, 4, 10, 68, 24, 28, 34);
-    rect(px, 15, 9, 2, 2, 200, 48, 48, true);
+  const stalkerAlert = bakeFogTiers(36, 72, (px) => {
+    rect(px, 4, 8, 3, 9, 186, 174, 152);
+    rect(px, 29, 8, 3, 9, 186, 174, 152);
+    rect(px, 6, 14, 7, 3, 152, 142, 122);
+    rect(px, 23, 14, 7, 3, 152, 142, 122);
+    rect(px, 12, 13, 12, 12, 142, 134, 116);
+    rect(px, 13, 17, 3, 2, 244, 32, 32, true);
+    rect(px, 20, 17, 3, 2, 244, 32, 32, true);
+    rect(px, 8, 24, 20, 24, 38, 28, 32);
+    rect(px, 14, 30, 8, 9, 238, 62, 28, true);
+    rect(px, 10, 48, 6, 22, 28, 26, 32);
+    rect(px, 20, 48, 6, 22, 28, 26, 32);
   });
 
   MEGA_PIXEL_SPRITES = {
@@ -7856,6 +8849,8 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
     pylonOnRaw,
     floorConduitRaw,
     megaVentRaw,
+    cardMonumentRaw,
+    obsBoothRaw,
     stalkerIdleRaw,
     stalkerLensRaw,
     stalkerChaseRaw,
@@ -8083,6 +9078,39 @@ function buildStaticWallLightsFromParts(
             radius: 3.0,
             invRadiusSq: 1 / (3.0 * 3.0),
             intensity: 0.44,
+          });
+        } else if (sc.kind === 'CARD_MONUMENT') {
+          lights.push({
+            x: sc.x + 0.5,
+            y: sc.y + 0.5,
+            r: 0.24,
+            g: 0.78,
+            b: 0.94,
+            radius: 3.6,
+            invRadiusSq: 1 / (3.6 * 3.6),
+            intensity: 0.52,
+          });
+        } else if (sc.kind === 'OBS_BOOTH') {
+          lights.push({
+            x: sc.x + 0.5,
+            y: sc.y + 0.5,
+            r: 0.22,
+            g: 0.72,
+            b: 0.54,
+            radius: 2.8,
+            invRadiusSq: 1 / (2.8 * 2.8),
+            intensity: 0.34,
+          });
+        } else if (sc.kind === 'MEGA_VENT') {
+          lights.push({
+            x: sc.x + 0.5,
+            y: sc.y + 0.5,
+            r: 0.26,
+            g: 0.68,
+            b: 0.86,
+            radius: 1.8,
+            invRadiusSq: 1 / (1.8 * 1.8),
+            intensity: 0.20,
           });
         }
       }
@@ -8707,7 +9735,7 @@ export function renderDungeonFrame({
   };
   fc.activeLights = getLayerLightsForFrameModule(fc, activeBaseKey, camX, camY);
   if (
-    layout.id === 'megastructure-06' &&
+    theme.megastructure &&
     stalker &&
     stalker.active &&
     stalker.phase !== 'DORMANT'
@@ -8716,16 +9744,20 @@ export function renderDungeonFrame({
     const sdy = stalker.dirY ?? 1;
     const isHunt = stalker.alertMode === 'CHASE' || stalker.phase === 'CHASE';
     const isAlert = stalker.alertMode === 'LENS' || stalker.phase === 'FROZEN';
-    const scanRadius = isHunt ? 5.2 : 4.2;
+    const scanRadius = isHunt ? 5.8 : isAlert ? 4.6 : 3.2;
     const scanLight: DynamicLight = {
-      x: stalker.x + sdx * 0.65,
-      y: stalker.y + sdy * 0.65,
-      r: isHunt ? 1.0 : isAlert ? 1.0 : 0.34,
-      g: isHunt ? 0.16 : isAlert ? 0.62 : 0.78,
-      b: isHunt ? 0.14 : isAlert ? 0.16 : 0.96,
+      x: stalker.x + sdx * 0.45,
+      y: stalker.y + sdy * 0.45,
+      r: isHunt ? 1.0 : isAlert ? 1.0 : 0.86,
+      g: isHunt ? 0.10 : isAlert ? 0.42 : 0.16,
+      b: isHunt ? 0.08 : isAlert ? 0.08 : 0.08,
       radius: scanRadius,
       invRadiusSq: 1 / (scanRadius * scanRadius),
-      intensity: isHunt ? 1.15 : isAlert ? 0.85 : 0.68,
+      intensity: isHunt
+        ? 1.18 + 0.22 * Math.sin(t * 14.0)
+        : isAlert
+          ? 0.86
+          : 0.42 + 0.08 * Math.sin(t * 5.2),
     };
     fc.activeLights = [...fc.activeLights, scanLight];
   }
@@ -11224,7 +12256,17 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
   const invDetBuf = 1.0 / (planeX * dirY - dirX * planeY);
   const activeBaseLayerId = layout.megaLayerId || '__base';
   interface BufPropItem {
-    kind: 'MEGA_CHAIN' | 'CONDUIT_STACK' | 'SIGNAL_PYLON' | 'FLOOR_CONDUIT' | 'MEGA_VENT' | 'STALKER' | 'MEGA_ENEMY' | 'MEGA_PROJ';
+    kind:
+      | 'MEGA_CHAIN'
+      | 'CONDUIT_STACK'
+      | 'SIGNAL_PYLON'
+      | 'FLOOR_CONDUIT'
+      | 'MEGA_VENT'
+      | 'CARD_MONUMENT'
+      | 'OBS_BOOTH'
+      | 'STALKER'
+      | 'MEGA_ENEMY'
+      | 'MEGA_PROJ';
     megaEnemy?: FpsMegaEnemy;
     megaProj?: FpsMegaProjectile;
     wx: number;
@@ -11245,7 +12287,15 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
   const bufProps: BufPropItem[] = [];
 
   for (const sc of layout.scenery || []) {
-    if (sc.kind !== 'MEGA_CHAIN' && sc.kind !== 'CONDUIT_STACK' && sc.kind !== 'SIGNAL_PYLON' && sc.kind !== 'FLOOR_CONDUIT' && sc.kind !== 'MEGA_VENT') continue;
+    if (
+      sc.kind !== 'MEGA_CHAIN' &&
+      sc.kind !== 'CONDUIT_STACK' &&
+      sc.kind !== 'SIGNAL_PYLON' &&
+      sc.kind !== 'FLOOR_CONDUIT' &&
+      sc.kind !== 'MEGA_VENT' &&
+      sc.kind !== 'CARD_MONUMENT' &&
+      sc.kind !== 'OBS_BOOTH'
+    ) continue;
     const rx = wrapRel(sc.x + 0.5 - camX, mapW, theme.wrapAround);
     const ry = wrapRel(sc.y + 0.5 - camY, mapH, theme.wrapAround);
     const ty = invDetBuf * (-planeY * rx + planeX * ry);
@@ -11390,7 +12440,15 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
     const sInvDet = 1.0 / (slot.vPlaneX * slot.vDirY - slot.vDirX * slot.vPlaneY);
 
     for (const sc of tScenery) {
-      if (sc.kind !== 'MEGA_CHAIN' && sc.kind !== 'CONDUIT_STACK' && sc.kind !== 'SIGNAL_PYLON' && sc.kind !== 'FLOOR_CONDUIT' && sc.kind !== 'MEGA_VENT') continue;
+      if (
+        sc.kind !== 'MEGA_CHAIN' &&
+        sc.kind !== 'CONDUIT_STACK' &&
+        sc.kind !== 'SIGNAL_PYLON' &&
+        sc.kind !== 'FLOOR_CONDUIT' &&
+        sc.kind !== 'MEGA_VENT' &&
+        sc.kind !== 'CARD_MONUMENT' &&
+        sc.kind !== 'OBS_BOOTH'
+      ) continue;
       const px = sc.x + 0.5;
       const py = sc.y + 0.5;
       if (signedDistToPlane(px, py, slot.exitPlane) > 0.15) continue;
@@ -11615,8 +12673,8 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
     }
 
     if (bp.kind === 'MEGA_CHAIN') {
-      const linkW = 0.56;
-      const baseW = 1.05;
+      const linkW = 0.62;
+      const baseW = 1.12;
       const maxHalfPx = (bp.floorZ < -5.5 ? linkW : baseW) * 0.5 * projScale;
       const visMinCol = bp.portalSlot ? bp.portalSlot.minCol : 0;
       const visMaxCol = bp.portalSlot ? bp.portalSlot.maxCol : BUF_W - 1;
@@ -11693,7 +12751,7 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
         }
       }
     } else if (bp.kind === 'CONDUIT_STACK') {
-      const colW = 0.88;
+      const colW = 0.94;
       const halfPxW = colW * 0.5 * projScale;
       const visMinCol = bp.portalSlot ? bp.portalSlot.minCol : 0;
       const visMaxCol = bp.portalSlot ? bp.portalSlot.maxCol : BUF_W - 1;
@@ -11750,8 +12808,8 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
         megaSprites.floorConduitRaw,
         screenXF,
         bp.floorZ,
-        0.92,
-        0.42,
+        0.96,
+        0.55,
         projScale,
         dist,
         lr * pulse + 0.35 * pulse,
@@ -11769,8 +12827,8 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
         megaSprites.megaVentRaw,
         screenXF,
         bp.floorZ,
-        0.78,
-        1.48,
+        0.92,
+        1.61,
         projScale,
         dist,
         lr,
@@ -11785,13 +12843,54 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
     } else if (bp.kind === 'SIGNAL_PYLON') {
       const lit = Math.sin(t * 2.1 + bp.wx * 1.3 + bp.wy * 0.7) > -0.15;
       const pySpr = lit ? megaSprites.pylonOnRaw : megaSprites.pylonOffRaw;
+      const headroom = bp.ceilZ < 50 ? Math.max(1.85, bp.ceilZ - bp.floorZ - 0.06) : 2.65;
+      const pyH = Math.min(2.56, headroom);
+      const pyW = pyH * (pySpr.w / pySpr.h);
       drawWorldPropSprite(
         fc,
         pySpr,
         screenXF,
         bp.floorZ,
-        0.96,
+        pyW,
+        pyH,
+        projScale,
+        dist,
+        lr,
+        lg,
+        lb,
+        horizFog,
+        flatMix,
+        true,
+        bp.vEyeZ,
+        bp.portalSlot
+      );
+    } else if (bp.kind === 'CARD_MONUMENT') {
+      drawWorldPropSprite(
+        fc,
+        megaSprites.cardMonumentRaw,
+        screenXF,
+        bp.floorZ,
+        1.70,
         2.55,
+        projScale,
+        dist,
+        lr,
+        lg,
+        lb,
+        horizFog,
+        flatMix,
+        true,
+        bp.vEyeZ,
+        bp.portalSlot
+      );
+    } else if (bp.kind === 'OBS_BOOTH') {
+      drawWorldPropSprite(
+        fc,
+        megaSprites.obsBoothRaw,
+        screenXF,
+        bp.floorZ,
+        1.68,
+        1.52,
         projScale,
         dist,
         lr,
@@ -12026,9 +13125,13 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
     } else if (bp.kind === 'STALKER' && stalker) {
       const sSin = Math.sin(stalker.stridePhase ?? 0);
       const frameIdx = sSin > 0.35 ? 1 : sSin < -0.35 ? 2 : 0;
-      const bobZ = Math.abs(Math.cos(stalker.stridePhase ?? 0)) * 0.055;
       const isChase = stalker.alertMode === 'CHASE' || stalker.phase === 'CHASE';
       const isLens = stalker.alertMode === 'LENS' || stalker.phase === 'FROZEN';
+      const bobZ = Math.abs(Math.cos(stalker.stridePhase ?? 0)) * (isChase ? 0.085 : 0.055);
+      const chaseJitter =
+        isChase && dist < 9.0
+          ? Math.sin(t * 44.0) * Math.min(2.2, (9.0 - dist) * 0.28)
+          : 0;
       const stSpr = isChase
         ? megaSprites.stalkerChaseRaw[frameIdx]
         : isLens
@@ -12038,10 +13141,10 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
       drawWorldPropSprite(
         fc,
         stSpr,
-        screenXF,
+        screenXF + chaseJitter,
         bp.floorZ + bobZ,
-        isS06Stalker ? 1.02 : 1.26,
-        isS06Stalker ? 2.02 : 2.85,
+        isS06Stalker ? 1.68 : 2.12,
+        isS06Stalker ? 2.22 : 2.86,
         projScale,
         dist,
         lr,
@@ -12903,7 +14006,13 @@ function renderWorldBillboards(fc: FramePassContext): void {
   for (const sc of layout.scenery || []) {
     if (
       useBufMegaSprites &&
-      (sc.kind === 'MEGA_CHAIN' || sc.kind === 'CONDUIT_STACK' || sc.kind === 'SIGNAL_PYLON' || sc.kind === 'FLOOR_CONDUIT' || sc.kind === 'MEGA_VENT')
+      (sc.kind === 'MEGA_CHAIN' ||
+        sc.kind === 'CONDUIT_STACK' ||
+        sc.kind === 'SIGNAL_PYLON' ||
+        sc.kind === 'FLOOR_CONDUIT' ||
+        sc.kind === 'MEGA_VENT' ||
+        sc.kind === 'CARD_MONUMENT' ||
+        sc.kind === 'OBS_BOOTH')
     ) {
       continue;
     }
@@ -13278,8 +14387,8 @@ function renderWorldBillboards(fc: FramePassContext): void {
         ctx.imageSmoothingEnabled = false;
 
         if (!item.isSolidScenery && item.sceneryKind !== 'CARD_MONUMENT' && item.sceneryKind !== 'OBS_BOOTH') {
-          const rw = Math.max(stripW * 3, snap(spriteSize * 0.42));
-          const rh = Math.max(stripW * 2, snap(rw * (10 / 24)));
+          const rw = Math.max(stripW * 3, snap(spriteSize * 0.44));
+          const rh = Math.max(stripW * 2, snap(rw * (16 / 36)));
           drawLitPixelSprite(
             ctx, props.rubble,
             snap(screenX - rw * 0.5), snap(floorY - rh), rw, rh,
@@ -13299,32 +14408,32 @@ function renderWorldBillboards(fc: FramePassContext): void {
             ctx.drawImage(bank.obsBooth[tier], snap(screenX - boothW * 0.5), snap(floorY - boothH), boothW, boothH);
           }
         } else if (item.sceneryKind === 'HEADSTONE') {
-          const hh = Math.max(stripW * 6, snap(spriteSize * 0.62));
-          const hw = Math.max(stripW * 4, snap(hh * (24 / 34)));
+          const hh = Math.max(stripW * 6, snap(spriteSize * 0.64));
+          const hw = Math.max(stripW * 4, snap(hh * (36 / 50)));
           drawLitPixelSprite(
             ctx, props.headstone,
             snap(screenX - hw * 0.5), snap(floorY - hh), hw, hh,
             pLr, pLg, pLb, propFogMix, fogR, fogG, fogB
           );
         } else if (item.sceneryKind === 'DEAD_TREE') {
-          const th = Math.max(stripW * 10, snap(spriteSize * 1.28));
-          const tw = Math.max(stripW * 8, snap(th * (48 / 56)));
+          const th = Math.max(stripW * 10, snap(spriteSize * 1.32));
+          const tw = Math.max(stripW * 8, snap(th * (64 / 76)));
           drawLitPixelSprite(
             ctx, props.deadTree,
             snap(screenX - tw * 0.5), snap(floorY - th), tw, th,
             pLr, pLg, pLb, propFogMix, fogR, fogG, fogB
           );
         } else if (item.sceneryKind === 'SARCOPHAGUS') {
-          const sh = Math.max(stripW * 4, snap(spriteSize * 0.36));
-          const sw = Math.max(stripW * 6, snap(sh * (36 / 22)));
+          const sh = Math.max(stripW * 4, snap(spriteSize * 0.38));
+          const sw = Math.max(stripW * 6, snap(sh * (52 / 32)));
           drawLitPixelSprite(
             ctx, props.sarcophagus,
             snap(screenX - sw * 0.5), snap(floorY - sh), sw, sh,
             pLr, pLg, pLb, propFogMix, fogR, fogG, fogB
           );
         } else if (item.sceneryKind === 'BONE_SPIRE') {
-          const bh = Math.max(stripW * 8, snap(spriteSize * 0.86));
-          const bw = Math.max(stripW * 4, snap(bh * (22 / 44)));
+          const bh = Math.max(stripW * 8, snap(spriteSize * 0.90));
+          const bw = Math.max(stripW * 4, snap(bh * (36 / 64)));
           drawLitPixelSprite(
             ctx, props.boneSpire,
             snap(screenX - bw * 0.5), snap(floorY - bh), bw, bh,
@@ -13334,10 +14443,10 @@ function renderWorldBillboards(fc: FramePassContext): void {
           // Modular Fluted Stone Pillar: scales cleanly from floorY all the way up to the dungeon ceiling
           const ceilScale = theme.openSky ? 1.18 : (theme.wallHeightScale ?? 1.0);
           const totalH = Math.max(stripW * 8, snap(spriteSize * ceilScale) + stripW);
-          const pw = Math.max(stripW * 4, snap(spriteSize * 0.34));
+          const pw = Math.max(stripW * 4, snap(spriteSize * 0.36));
           const px = snap(screenX - pw * 0.5);
           const topY = snap(floorY - totalH);
-          const capH = Math.max(stripW * 2, snap(pw * 0.45));
+          const capH = Math.max(stripW * 2, snap(pw * 0.5));
           const baseH = capH;
           const shaftTop = topY + capH;
           const shaftH = Math.max(stripW, snap(floorY - baseH - shaftTop) + stripW);
@@ -14288,6 +15397,45 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
   if (state.lightningAlpha > 0.04) {
     ctx.fillStyle = `rgba(214, 232, 255, ${(state.lightningAlpha * 0.16).toFixed(3)})`;
     ctx.fillRect(0, 0, W, H);
+  }
+
+  if (theme.megastructure && stalker && stalker.active && stalker.phase !== 'DORMANT') {
+    const sdx = wrapRel(stalker.x - camX, mapW, theme.wrapAround);
+    const sdy = wrapRel(stalker.y - camY, mapH, theme.wrapAround);
+    const sDist = Math.hypot(sdx, sdy);
+    if (sDist < 8.5) {
+      const isChase = stalker.alertMode === 'CHASE' || stalker.phase === 'CHASE';
+      const prox = Math.max(0, Math.min(1, (8.5 - sDist) / 7.2));
+      const pulse = 0.72 + 0.28 * Math.sin(t * (isChase ? 11.5 : 4.2));
+      const edgeAlpha = prox * (isChase ? 0.34 : 0.16) * pulse;
+      if (edgeAlpha > 0.015) {
+        ctx.save();
+        const dreadGrad = ctx.createRadialGradient(
+          W * 0.5,
+          H * 0.5,
+          H * (isChase ? 0.28 : 0.34),
+          W * 0.5,
+          H * 0.5,
+          W * 0.66
+        );
+        dreadGrad.addColorStop(0, 'rgba(0,0,0,0)');
+        dreadGrad.addColorStop(0.68, `rgba(92, 6, 8, ${(edgeAlpha * 0.42).toFixed(3)})`);
+        dreadGrad.addColorStop(1, `rgba(148, 8, 12, ${edgeAlpha.toFixed(3)})`);
+        ctx.fillStyle = dreadGrad;
+        ctx.fillRect(0, 0, W, H);
+        if (sDist < 3.5 && isChase) {
+          const tearAlpha = Math.max(0, (3.5 - sDist) / 3.5) * 0.14;
+          ctx.fillStyle = `rgba(220, 48, 48, ${tearAlpha.toFixed(3)})`;
+          for (let i = 0; i < 3; i++) {
+            if (hash2d(i, Math.floor(t * 20), 613) > 0.55) {
+              const sy = Math.floor(hash2d(i + 9, Math.floor(t * 28), 619) * H);
+              ctx.fillRect(0, sy, W, 2);
+            }
+          }
+        }
+        ctx.restore();
+      }
+    }
   }
 
   if (theme.megastructure && stalker && stalker.blackoutAlpha > 0.01) {
