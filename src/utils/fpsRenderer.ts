@@ -267,6 +267,8 @@ interface FramePassContext {
   rayDirX1: number;
   rayDirY1: number;
   texSet: BiomeTextureSet;
+  s07CleanTexSet: BiomeTextureSet | null;
+  s07CleanMask: number;
   u32: Uint32Array;
   zBuffer: Float32Array;
   floorHGrid: number[][] | null;
@@ -2433,7 +2435,7 @@ function buildGenericSanctumTextures(theme: FpsBiomeTheme): BiomeTextureSet {
   return { wallA, wallB, wallC, wallD, floor, ceil };
 }
 
-function buildMegastructureTextures(style: MegaStyle = 'SUMP'): BiomeTextureSet {
+function buildMegastructureTextures(style: MegaStyle = 'SUMP', corrupted = false): BiomeTextureSet {
   const wallA = createEmptyTexture();
   const wallB = createEmptyTexture();
   const wallC = createEmptyTexture();
@@ -2574,6 +2576,32 @@ function buildMegastructureTextures(style: MegaStyle = 'SUMP'): BiomeTextureSet 
             r *= 1 - drip * 0.55; g *= 1 - drip * 0.85; b *= 1 - drip;
           }
         }
+        if (corrupted) {
+          const blkH = hash2d(x >> 3, y >> 3, 701);
+          const bandH = hash2d(y >> 2, 13, 709);
+          const px64 = x & 63;
+          const py64 = y & 63;
+          // Sheared plate seam leaking raw crimson/cyan carrier bus
+          if ((px64 === 0 || py64 === 0) && bandH > 0.52) {
+            const isCyan = hash2d(x >> 4, y >> 4, 719) > 0.66;
+            if (isCyan) { r = 42; g = 188; b = 220; em = 175; }
+            else { r = 212; g = 34; b = 44; em = 190; }
+          } else if (blkH > 0.915) {
+            // Corrupted 8x8 spatial-cache bit-rot pocket (missing sector tiling)
+            const chk = ((x >> 1) ^ (y >> 1)) & 1;
+            if (chk === 0) { r = 10; g = 8; b = 14; em = 0; }
+            else { r = 165; g = 24; b = 52; em = 145; }
+          } else if (bandH > 0.84 && ((x + (y >> 2) * 11) % 32) < 9) {
+            // Horizontal data-tear scorch band
+            r = r * 0.45 + 58;
+            g = g * 0.35 + 14;
+            b = b * 0.48 + 20;
+            if ((y & 3) === 0) em = 95;
+          } else if (damp > 0.74) {
+            // Charred conduit discharge blister
+            r *= 0.62; g *= 0.56; b *= 0.60;
+          }
+        }
         setTexPx(wallA, x, y, r, g, b, em, damp > 0.62 ? 22 : 0);
       }
 
@@ -2589,7 +2617,24 @@ function buildMegastructureTextures(style: MegaStyle = 'SUMP'): BiomeTextureSet 
         }
         const streak = valNoise(x, y * 0.25, 8, 457 + styleSeed);
         if (streak > 0.64) v -= (streak - 0.64) * 52;
-        setTexPx(wallB, x, y, v * 0.92, v * 0.97, v * 1.04, 0, 0);
+        if (corrupted) {
+          const bH = hash2d(x >> 3, y >> 4, 727);
+          let br = v * 0.88;
+          let bg = v * 0.86;
+          let bb = v * 0.94;
+          let bem = 0;
+          if (y === 63 && ((x >> 2) & 1) === 0) {
+            br = 215; bg = 36; bb = 44; bem = 185;
+          } else if (bH > 0.89) {
+            const tear = (x ^ y) & 2;
+            br = tear ? 18 : 148; bg = tear ? 14 : 28; bb = tear ? 24 : 54; bem = tear ? 0 : 120;
+          } else if (ribPhase < 2 && bH > 0.68) {
+            br = 38; bg = 178; bb = 210; bem = 130;
+          }
+          setTexPx(wallB, x, y, br, bg, bb, bem, 0);
+        } else {
+          setTexPx(wallB, x, y, v * 0.92, v * 0.97, v * 1.04, 0, 0);
+        }
       }
 
       // --- WALL C: Recessed steel ventilation louver bank + faint crimson status slit ---
@@ -2633,7 +2678,26 @@ function buildMegastructureTextures(style: MegaStyle = 'SUMP'): BiomeTextureSet 
         else if (((plateX === 7 || plateX === 58) && (nearY || midY)) || (plateX === 33 && nearY)) v -= 18;
 
         if (y >= 84 && y <= 88 && x >= 10 && x <= 117 && ((x >> 3) & 1) === 0) v *= 0.72;
-        setTexPx(wallD, x, y, v * 0.90, v * 0.96, v * 1.05, 0, damp > 0.58 ? 35 : 10);
+        if (corrupted) {
+          let dr = v * 0.88;
+          let dg = v * 0.88;
+          let db = v * 0.96;
+          let dem = 0;
+          const dBlk = hash2d(x >> 3, y >> 3, 739);
+          if (y >= 84 && y <= 88 && x >= 10 && x <= 117) {
+            if ((((x + y) >> 3) & 1) === 0 && dBlk > 0.25) {
+              dr = 198; dg = 38; db = 34; dem = 160;
+            } else {
+              dr = 16; dg = 14; db = 18;
+            }
+          } else if (dBlk > 0.92) {
+            dr = 14; dg = 18; db = 26;
+            if ((y & 1) === 0) { dr = 44; dg = 195; db = 225; dem = 140; }
+          }
+          setTexPx(wallD, x, y, dr, dg, db, dem, damp > 0.58 ? 35 : 10);
+        } else {
+          setTexPx(wallD, x, y, v * 0.90, v * 0.96, v * 1.05, 0, damp > 0.58 ? 35 : 10);
+        }
       }
 
       // --- FLOOR: Stratum-specific deck surface ---
@@ -2641,6 +2705,7 @@ function buildMegastructureTextures(style: MegaStyle = 'SUMP'): BiomeTextureSet 
         let r = 70;
         let g = 75;
         let b = 82;
+        let floorEm = 0;
         let spec = 0;
 
         if (style === 'SUMP') {
@@ -2707,8 +2772,53 @@ function buildMegastructureTextures(style: MegaStyle = 'SUMP'): BiomeTextureSet 
           if (gx === 0 || gy === 0) v = 34;
           else if ((gx === 16 && Math.abs(gy - 16) <= 2) || (gy === 16 && Math.abs(gx - 16) <= 2)) v = 148;
           r = v * 0.86; g = v * 0.98; b = v * 1.09;
+        } else if (corrupted) {
+          // Sector 07 (Destabilized): warped catwalk grating, charred hazard edges & muted sub-deck fault traces
+          const cellH = hash2d(x >> 4, y >> 4, 743);
+          const bitH = hash2d(x >> 3, y >> 3, 751);
+          const shear = cellH > 0.76 ? 2 : 0;
+          const border = x < 6 || x >= 122 || y < 6 || y >= 122;
+          const barX = ((x + shear) % 8) < 2;
+          const barY = (y % 8) < 2;
+          const ruptured = cellH > 0.85 && ((x + y) & 15) > 6;
+
+          if (bitH > 0.945) {
+            // Muted corrupted cache pocket (low-contrast to prevent walking moire/eye strain)
+            const stripeY = (y & 3) === 0;
+            r = stripeY ? 72 : 24;
+            g = stripeY ? 20 : 16;
+            b = stripeY ? 30 : 24;
+            floorEm = stripeY ? 42 : 0;
+          } else if (border) {
+            const stripe = (((x + y) >> 3) & 1) === 0;
+            const scorched = bitH > 0.68;
+            if (stripe && !scorched) {
+              r = 112 + fine * 0.25; g = 38 + fine * 0.15; b = 34;
+              floorEm = 28;
+            } else {
+              const v = (scorched ? 38 : 58) + fine * 0.4;
+              r = v * 0.92; g = v * 0.94; b = v * 1.02;
+            }
+          } else if (!ruptured && (barX || barY)) {
+            const scorch = damp > 0.64 ? 0.74 : 1.0;
+            const v = (barX && barY ? 68 : 48) + fine * 0.4;
+            r = v * 0.94 * scorch + (damp > 0.68 ? 12 : 0);
+            g = v * 0.90 * scorch;
+            b = v * 0.98 * scorch;
+          } else {
+            // Exposed sub-deck void + subdued crimson/cyan carrier lines underneath
+            const redBus = (y >= 61 && y <= 63) || (x >= 61 && x <= 63);
+            const cyanBus = (y === 30 || x === 96) && ((x + y) % 16) < 10;
+            if (redBus && cellH > 0.28) {
+              r = 128; g = 28; b = 36; floorEm = 82;
+            } else if (cyanBus && cellH > 0.40) {
+              r = 40; g = 136; b = 158; floorEm = 68;
+            } else {
+              r = 12; g = 13; b = 18;
+            }
+          }
         } else {
-          // ABYSS: Perforated steel catwalk grating with bolted edge stringers
+          // Clean ABYSS (Sector 00, etc.): Perforated steel catwalk grating with bolted edge stringers
           const border = x < 6 || x >= 122 || y < 6 || y >= 122;
           const barX = (x % 8) < 2;
           const barY = (y % 8) < 2;
@@ -2724,7 +2834,7 @@ function buildMegastructureTextures(style: MegaStyle = 'SUMP'): BiomeTextureSet 
             r = 16; g = 20; b = 26;
           }
         }
-        setTexPx(floor, x, y, r, g, b, 0, spec);
+        setTexPx(floor, x, y, r, g, b, floorEm, spec);
       }
 
       // --- SOFFIT: Coffered brutalist concrete ceiling / viaduct underside slab ---
@@ -3383,7 +3493,7 @@ function getTextureSet(theme: FpsBiomeTheme): BiomeTextureSet {
   if (existing) return existing;
   let built: BiomeTextureSet;
   if (theme.megastructure) {
-    built = buildMegastructureTextures(theme.megaStyle ?? 'SUMP');
+    built = buildMegastructureTextures(theme.megaStyle ?? 'SUMP', theme.id === 'biome-megastructure-07');
   } else if (theme.isBossSanctum || theme.biome === 'SANCTUM') {
     built = buildSanctumTextures(theme);
   } else if (theme.biome === 'FOREST') {
@@ -3397,6 +3507,37 @@ function getTextureSet(theme: FpsBiomeTheme): BiomeTextureSet {
   }
   TEXTURE_CACHE.set(theme.id, built);
   return built;
+}
+
+function getCleanAbyssTextureSet(): BiomeTextureSet {
+  const key = '__clean-abyss__';
+  const existing = TEXTURE_CACHE.get(key);
+  if (existing) return existing;
+  const built = buildMegastructureTextures('ABYSS', false);
+  TEXTURE_CACHE.set(key, built);
+  return built;
+}
+
+function isS07PointClean(x: number, y: number, mask: number): boolean {
+  if (mask === 0) return false;
+  if (mask === 7) return true;
+  if ((mask & 1) !== 0) {
+    // Island 1 (SW), Bridge 1 (East), Island 2 (SE)
+    if (x <= 20.5 && y >= 25.0) return true;
+    if (x >= 26.0 && y >= 21.5) return true;
+    if (x >= 19.5 && x <= 28.5 && y >= 31.5 && y <= 35.5) return true;
+  }
+  if ((mask & 2) !== 0) {
+    // Island 3 (NW) & Diagonal Bridge 2
+    if (x <= 23.0 && y <= 21.5) return true;
+    if (x >= 20.5 && x <= 30.5 && y >= 15.5 && y <= 25.5 && x - y >= 3.0 && x - y <= 7.0) return true;
+  }
+  if ((mask & 4) !== 0) {
+    // Island 4 (NE Exit Pad) & Final Bridge 3
+    if (x >= 32.0 && y <= 12.0) return true;
+    if (x >= 20.5 && x <= 34.5 && y >= 5.5 && y <= 9.5) return true;
+  }
+  return false;
 }
 
 interface MegaRawSprite {
@@ -8092,6 +8233,7 @@ export interface FpsMegaWeaponState {
   charge: number;
   maxCharge: number;
   overheated?: boolean;
+  manualVent?: boolean;
   overheatTimer?: number;
   overheatDuration?: number;
   ads?: number;
@@ -8412,10 +8554,15 @@ export function renderDungeonFrame({
     lanB += lanceFlash * 2.25;
   }
   if (theme.megastructure && megaWeapon?.equipped && megaWeapon.overheated) {
-    const heatRatio = Math.max(0, Math.min(1, (megaWeapon.overheatTimer ?? 0) / Math.max(0.1, megaWeapon.overheatDuration ?? 4)));
+    const heatRatio = Math.max(0, Math.min(1, (megaWeapon.overheatTimer ?? 0) / Math.max(0.1, megaWeapon.overheatDuration ?? 2.6)));
     const heatPulse = (0.55 + 0.45 * Math.sin(t * 11)) * heatRatio;
-    lanR += heatPulse * 0.42;
-    lanG += heatPulse * 0.10;
+    if (megaWeapon.manualVent) {
+      lanG += heatPulse * 0.22;
+      lanB += heatPulse * 0.38;
+    } else {
+      lanR += heatPulse * 0.42;
+      lanG += heatPulse * 0.10;
+    }
   }
   const megaLanBase = theme.megaLanternStrength ?? 0.68;
   const lanStrength = theme.megastructure
@@ -8436,7 +8583,14 @@ export function renderDungeonFrame({
     fogDensity = theme.megaFogDensity ?? 0.105;
   }
   const maxHits = theme.openSky && !theme.megastructure ? 3 : 1;
-  const maxDdaSteps = layout.id === 'megastructure-07' ? 76 : theme.megastructure ? 52 : 42;
+  const maxDdaSteps = layout.id === 'megastructure-07' || layout.id === 'megastructure-08' ? 76 : theme.megastructure ? 52 : 42;
+  let s07CleanMask = 0;
+  if (layout.id === 'megastructure-07' && floorHGrid) {
+    if ((floorHGrid[33]?.[24] ?? -12) > 0.015) s07CleanMask |= 1;
+    if ((floorHGrid[20]?.[25] ?? -12) > 0.015) s07CleanMask |= 2;
+    if ((floorHGrid[7]?.[27] ?? -12) > 0.015) s07CleanMask |= 4;
+  }
+  const s07CleanTexSet = s07CleanMask > 0 ? getCleanAbyssTextureSet() : null;
   const baseLayerEntry = getCachedLayer(state, activeBaseKey, activeBaseKey);
   const baseCompiledPortals = baseLayerEntry ? baseLayerEntry.compiledPortals : [];
   const W = 1280;
@@ -8492,6 +8646,8 @@ export function renderDungeonFrame({
     rayDirX1,
     rayDirY1,
     texSet,
+    s07CleanTexSet,
+    s07CleanMask,
     u32,
     zBuffer,
     floorHGrid,
@@ -8685,9 +8841,16 @@ function renderSkyBackdrop(fc: FramePassContext): void {
     const b2Bot = Math.floor(horizonRow - fc.projH * (mStyle === 'TRENCH' ? 0.20 : 0.185));
     const upperGantryY = Math.floor(horizonRow - fc.projH * 0.74);
     const beaconRow = b1Bot - 1;
-    const beaconPulse = 0.55 + 0.45 * Math.sin(t * 1.6);
+    const isS07Sky = fc.layout.id === 'megastructure-07' && fc.s07CleanMask !== 7;
+    const s07SkySlice = Math.floor(t * 1.8);
+    const s07SkyBurst = isS07Sky && hash2d(s07SkySlice, 31, 707) > 0.84;
+    const beaconPulse = isS07Sky
+      ? 0.52 + 0.48 * Math.sin(t * 1.9 + 0.6 * Math.sin(t * 0.65))
+      : 0.55 + 0.45 * Math.sin(t * 1.6);
 
     for (let y = 0; y < horizonRow; y++) {
+      const s07BandHash = s07SkyBurst ? hash2d(y >> 3, s07SkySlice, 919) : 0;
+      const s07TearShift = s07BandHash > 0.72 ? Math.round((s07BandHash - 0.86) * 115) : 0;
       const skyElev = (horizonRow - y) / Math.max(1, BUF_H * 0.56);
       const gradT = Math.max(0, Math.min(1, 1 - skyElev));
       const baseR = ctR + (cbR - ctR) * gradT;
@@ -8704,32 +8867,44 @@ function renderSkyBackdrop(fc: FramePassContext): void {
       const bayerRow = (y & 3) * 4;
 
       for (let x = 0; x < BUF_W; x++) {
+        const sx = s07TearShift !== 0 ? Math.max(0, Math.min(BUF_W - 1, x + s07TearShift)) : x;
         let r = baseR;
         let g = baseG;
         let b = baseB;
 
         // Deep background monolith spires
-        if (y >= spireTop[x]) {
+        if (y >= spireTop[sx]) {
           const s2 = 0.84 + mistFade * 0.12;
           r *= s2;
           g *= s2;
           b *= s2;
         }
         // Overhead superstructure ribs when pitching upward
-        if (inUpperGantry && gantryRib[x]) {
+        if (inUpperGantry && gantryRib[sx]) {
           r *= 0.62;
           g *= 0.65;
           b *= 0.70;
         }
         // Primary far megastructure blocks
-        if (y >= farTop[x]) {
+        if (y >= farTop[sx]) {
           const s = 0.70 + mistFade * 0.20;
           r *= s;
           g *= s;
           b *= s;
-          if (isWinRow && winMask[x] && y > farTop[x] + 4) {
+          if (isWinRow && winMask[sx] && y > farTop[sx] + 4) {
             const wGlow = (1 - mistFade * 0.75) * 0.55;
-            if (mStyle === 'GALLERY') {
+            if (isS07Sky) {
+              const faultBit = hash2d(sx >> 2, (y >> 3) + s07SkySlice, 773);
+              if (faultBit > 0.42) {
+                r += 118 * wGlow;
+                g += 20 * wGlow;
+                b += 26 * wGlow;
+              } else if (faultBit < 0.14) {
+                r += 24 * wGlow;
+                g += 96 * wGlow;
+                b += 126 * wGlow;
+              }
+            } else if (mStyle === 'GALLERY') {
               r += 42 * wGlow;
               g += 54 * wGlow;
               b += 68 * wGlow;
@@ -8745,13 +8920,13 @@ function renderSkyBackdrop(fc: FramePassContext): void {
           g *= 0.66;
           b *= 0.69;
         }
-        if (cableCol[x]) {
+        if (cableCol[sx]) {
           const ck = 0.44 + mistFade * 0.42;
           r *= ck;
           g *= ck;
           b *= ck;
         }
-        const mp = midPier[x];
+        const mp = midPier[sx];
         if (mp > 0) {
           const ps = mp === 2 ? 0.46 : 0.58;
           const k = ps + mistFade * (1 - ps) * 0.58;
@@ -8759,13 +8934,18 @@ function renderSkyBackdrop(fc: FramePassContext): void {
           g *= k;
           b *= k;
         }
-        if (inB1 && !(inB1Hole && trussCut[x])) {
+        if (inB1 && !(inB1Hole && trussCut[sx])) {
           r = 10 + mistFade * 14;
           g = 12 + mistFade * 16;
           b = 15 + mistFade * 19;
         }
-        if (isBeaconY && beaconCol[x]) {
-          if (mStyle === 'GALLERY') {
+        if (isBeaconY && beaconCol[sx]) {
+          if (isS07Sky) {
+            const cyanFlip = hash2d(sx >> 3, s07SkySlice, 787) > 0.72;
+            r = (cyanFlip ? 48 : 210) * beaconPulse;
+            g = (cyanFlip ? 210 : 28) * beaconPulse;
+            b = (cyanFlip ? 240 : 38) * beaconPulse;
+          } else if (mStyle === 'GALLERY') {
             r = 196 * beaconPulse;
             g = 212 * beaconPulse;
             b = 228 * beaconPulse;
@@ -8774,6 +8954,11 @@ function renderSkyBackdrop(fc: FramePassContext): void {
             g = 28 * beaconPulse;
             b = 30 * beaconPulse;
           }
+        }
+        if (s07TearShift !== 0) {
+          r += 24;
+          g += 6;
+          b += 14;
         }
 
         const dither = BAYER_4X4[bayerRow + (x & 3)] * 0.55;
@@ -9122,14 +9307,19 @@ function drawHeightmapFloorSpan(
   const { depthBuf, acuityFogLut, acuityFlatLut } = state;
   const isS06FloorStrip =
     fc.layout.id === 'megastructure-06' && curH < -0.02 && curH > -0.15;
-  const isS07DarkBridge =
-    fc.layout.id === 'megastructure-07' && curH < -0.015 && curH > -0.08;
-  const isS07LitBridgeNS =
-    fc.layout.id === 'megastructure-07' && curH > 0.015 && curH < 0.045;
-  const isS07LitBridgeEW =
-    fc.layout.id === 'megastructure-07' && curH >= 0.045 && curH < 0.08;
-  const isS07LitBridge = isS07LitBridgeNS || isS07LitBridgeEW;
-  const s07BridgePulse = isS07LitBridge ? 0.82 + 0.18 * Math.sin(fc.t * 4.2) : 1;
+  const isS07Floor = fc.layout.id === 'megastructure-07';
+  const isS07DarkBridge = isS07Floor && curH < -0.015 && curH > -0.08;
+  const isS07LitBridgeNS = isS07Floor && curH > 0.015 && curH < 0.045;
+  const isS07LitBridgeEW = isS07Floor && curH >= 0.045 && curH < 0.055;
+  const isS07LitBridgeDiag = isS07Floor && curH >= 0.055 && curH < 0.08;
+  const isS07LitBridge = isS07LitBridgeNS || isS07LitBridgeEW || isS07LitBridgeDiag;
+  const s07Breath = isS07Floor ? 0.86 + 0.14 * Math.sin(fc.t * 1.45) : 1;
+  const s07SagWave = isS07Floor ? Math.max(0, Math.sin(fc.t * 0.72) * Math.sin(fc.t * 1.13)) : 0;
+  const s07CleanFloorTex = isS07Floor && fc.s07CleanTexSet ? fc.s07CleanTexSet.floor : null;
+  const s07Mask = isS07Floor ? fc.s07CleanMask : 0;
+  const s07BridgePulse = isS07LitBridge
+    ? 0.84 + 0.16 * Math.sin(fc.t * 1.9) - s07SagWave * 0.16
+    : 1;
   const isS06Amber = isS06FloorStrip && fc.layout.megaLayerId === '06-AMBER';
   const s06StripPulse = isS06FloorStrip
     ? 0.78 + 0.22 * Math.sin(fc.t * (isS06Amber ? 5.2 : 2.6))
@@ -9176,29 +9366,50 @@ function drawHeightmapFloorSpan(
       }
     }
 
-    let em = floorTex.emissive[tidx] * (1 / 255);
-    let tr = floorTex.r[tidx];
-    let tg = floorTex.g[tidx];
-    let tb = floorTex.b[tidx];
+    const s07PixelClean = s07CleanFloorTex !== null && isS07PointClean(fx, fy, s07Mask);
+    const activeFloorTex = s07PixelClean ? s07CleanFloorTex! : floorTex;
+    let em = activeFloorTex.emissive[tidx] * (1 / 255);
+    let tr = activeFloorTex.r[tidx];
+    let tg = activeFloorTex.g[tidx];
+    let tb = activeFloorTex.b[tidx];
     if (isS07DarkBridge) {
-      // Unpowered extending steel span: dark, muted iron
-      tr *= 0.34;
-      tg *= 0.36;
-      tb *= 0.40;
-      em = 0;
-    } else if (isS07LitBridge) {
-      // Powered gantry span: illuminated cyan edge rails matched to span axis
-      const onRail = isS07LitBridgeEW ? (ty <= 10 || ty >= 117) : (tx <= 10 || tx >= 117);
-      if (onRail) {
-        tr = 74 * s07BridgePulse;
-        tg = 224 * s07BridgePulse;
-        tb = 248 * s07BridgePulse;
-        em = 1.15 * s07BridgePulse;
+      // Unpowered extending steel span: charred iron with a steady dim crimson center seam
+      const onSeam = (tx >= 62 && tx <= 65) || (ty >= 62 && ty <= 65);
+      if (onSeam) {
+        tr = 115 * s07Breath; tg = 26; tb = 30; em = 0.28 * s07Breath;
       } else {
-        tr = Math.min(255, tr * 1.12 + 12);
-        tg = Math.min(255, tg * 1.18 + 16);
-        tb = Math.min(255, tb * 1.24 + 20);
-        em = Math.max(em, 0.22);
+        tr *= 0.34;
+        tg *= 0.35;
+        tb *= 0.40;
+        em = 0;
+      }
+    } else if (isS07LitBridge) {
+      // Manually overridden gantry span: steady breathing cyan rails matched to N-S, E-W, or 45-deg NW-SE axis
+      const diagDiff = Math.abs(tx - ty);
+      const onRail = isS07LitBridgeDiag
+        ? (diagDiff >= 7 && diagDiff <= 17)
+        : isS07LitBridgeEW
+          ? (ty <= 10 || ty >= 117)
+          : (tx <= 10 || tx >= 117);
+      if (onRail) {
+        const sagBlend = s07SagWave * 0.45;
+        tr = (74 + 92 * sagBlend) * s07BridgePulse;
+        tg = (218 - 72 * sagBlend) * s07BridgePulse;
+        tb = (242 - 96 * sagBlend) * s07BridgePulse;
+        em = 1.02 * s07BridgePulse;
+      } else {
+        tr = Math.min(255, tr * 1.06 + 8);
+        tg = Math.min(255, tg * 1.10 + 10);
+        tb = Math.min(255, tb * 1.14 + 14);
+        em = Math.max(em * s07Breath, 0.14);
+      }
+    } else if (isS07Floor && !s07PixelClean) {
+      // Unlinked island platforms & barricades: slow, calm breathing on exposed sub-deck fault traces
+      if (em > 0.12) {
+        tr = Math.min(255, tr * s07Breath);
+        tg = Math.min(255, tg * s07Breath);
+        tb = Math.min(255, tb * s07Breath);
+        em = Math.min(0.65, em * s07Breath);
       }
     } else if (isS06FloorStrip && s06FhGrid) {
       const gx = Math.floor(fx);
@@ -9395,24 +9606,28 @@ function drawHeightmapWallSpan(
   wallX -= Math.floor(wallX);
   const texX = wallTexU(wallX, side, curRayDirX, curRayDirY);
 
+  const activeTexSet =
+    fc.s07CleanTexSet && isS07PointClean(wx + 0.5, wy + 0.5, fc.s07CleanMask)
+      ? fc.s07CleanTexSet
+      : texSet;
   const varHash = (((wx * 73856093) ^ (wy * 19349663)) >>> 8) & 7;
-  let wallTex = texSet.wallA;
-  if (varHash === 7) wallTex = texSet.wallC;
-  else if (varHash === 5 || varHash === 6) wallTex = texSet.wallD;
-  else if (varHash === 3 || varHash === 4) wallTex = texSet.wallB;
+  let wallTex = activeTexSet.wallA;
+  if (varHash === 7) wallTex = activeTexSet.wallC;
+  else if (varHash === 5 || varHash === 6) wallTex = activeTexSet.wallD;
+  else if (varHash === 3 || varHash === 4) wallTex = activeTexSet.wallB;
 
   let featTex: ProceduralTexture | null = null;
-  if (cell === 4) featTex = texSet.bulkhead || null;
-  else if (cell === 5) featTex = texSet.obsWindow || null;
-  else if (cell === 6) featTex = texSet.terminal || null;
-  else if (cell === 7) featTex = texSet.relic || null;
-  else if (cell === 8) featTex = texSet.stencil || null;
-  else if (cell === 9) featTex = texSet.bulkheadB || null;
-  else if (cell === 10) featTex = texSet.weaponLocker || null;
-  else if (cell === 11) featTex = texSet.medStation || null;
-  else if (cell === 12) featTex = texSet.terminalDead || null;
-  else if (cell === 13) featTex = texSet.breakerOff || null;
-  else if (cell === 14) featTex = texSet.breakerOn || null;
+  if (cell === 4) featTex = activeTexSet.bulkhead || null;
+  else if (cell === 5) featTex = activeTexSet.obsWindow || null;
+  else if (cell === 6) featTex = activeTexSet.terminal || null;
+  else if (cell === 7) featTex = activeTexSet.relic || null;
+  else if (cell === 8) featTex = activeTexSet.stencil || null;
+  else if (cell === 9) featTex = activeTexSet.bulkheadB || null;
+  else if (cell === 10) featTex = activeTexSet.weaponLocker || null;
+  else if (cell === 11) featTex = activeTexSet.medStation || null;
+  else if (cell === 12) featTex = activeTexSet.terminalDead || null;
+  else if (cell === 13) featTex = activeTexSet.breakerOff || null;
+  else if (cell === 14) featTex = activeTexSet.breakerOn || null;
 
   const sideShade = side === 1 ? 0.78 : 1.0;
   const cornerAo =
@@ -9613,7 +9828,12 @@ function drawHeightmapRiserSpan(
   let wallX = side === 0 ? curCamY + nextDist * curRayDirY : curCamX + nextDist * curRayDirX;
   wallX -= Math.floor(wallX);
   const texX = wallTexU(wallX, side, curRayDirX, curRayDirY);
-  const riserTex = texSet.wallA;
+  const worldHitX = curCamX + curRayDirX * nextDist;
+  const worldHitY = curCamY + curRayDirY * nextDist;
+  const riserTex =
+    fc.s07CleanTexSet && isS07PointClean(worldHitX, worldHitY, fc.s07CleanMask)
+      ? fc.s07CleanTexSet.wallA
+      : texSet.wallA;
   const sideShade = side === 1 ? 0.72 : 0.92;
   const lanAtt = lanStrength / (1 + nextDist * nextDist * 0.17);
   const lr = (baseAmbient + lanAtt * lanR) * sideShade;
@@ -10769,14 +10989,27 @@ function renderHeightmapDda(fc: FramePassContext): void {
         // Abyssal pit void below horizon for primary slice
         if (drawAbyss && yClipTop <= yClipBottom) {
           const abyssStart = Math.max(yClipTop, Math.ceil(halfHBuf) + 1, 0);
+          const isS07Pit = fc.layout.id === 'megastructure-07' && fc.s07CleanMask !== 7;
+          const pitSlice = isS07Pit ? Math.floor(fc.t * 9.0) : 0;
           for (let y = yClipBottom; y >= abyssStart; y--) {
             const depthT = Math.min(1, (y - halfHBuf) / Math.max(1, BUF_H - halfHBuf));
             const dither = BAYER_4X4[(y & 3) * 4 + (i & 3)] * 0.6;
-            u32[y * BUF_W + i] = packRgba(
-              fogR + (pitFogR - fogR) * depthT + dither,
-              fogG + (pitFogG - fogG) * depthT + dither,
-              fogB + (pitFogB - fogB) * depthT + dither
-            );
+            let pr = fogR + (pitFogR - fogR) * depthT + dither;
+            let pg = fogG + (pitFogG - fogG) * depthT + dither;
+            let pb = fogB + (pitFogB - fogB) * depthT + dither;
+            if (isS07Pit && depthT > 0.16 && (y & 7) === (pitSlice & 7)) {
+              const pNoise = hash2d(i >> 3, y + pitSlice * 13, 823);
+              if (pNoise > 0.945) {
+                pr += 58 * (1 - depthT * 0.45);
+                pg += 8;
+                pb += 14;
+              } else if (pNoise < 0.025) {
+                pr += 12;
+                pg += 42 * (1 - depthT * 0.45);
+                pb += 54 * (1 - depthT * 0.45);
+              }
+            }
+            u32[y * BUF_W + i] = packRgba(pr, pg, pb);
           }
         }
 
@@ -13318,7 +13551,8 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
     if (hasLance) {
       const r = mw!.recoil ?? 0;
       const isOverheated = Boolean(mw!.overheated);
-      const heatDur = Math.max(0.1, mw!.overheatDuration ?? 4.0);
+      const isManualVent = isOverheated && Boolean(mw!.manualVent);
+      const heatDur = Math.max(0.1, mw!.overheatDuration ?? 2.6);
       const heatTimer = Math.max(0, mw!.overheatTimer ?? 0);
       const heatFrac = isOverheated ? Math.max(0, Math.min(1, heatTimer / heatDur)) : 0;
       const heatElapsed = isOverheated ? Math.max(0, heatDur - heatTimer) : 0;
@@ -13327,9 +13561,11 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
         const cl = Math.max(0, Math.min(1, v));
         return cl * cl * (3 - 2 * cl);
       };
-      // Smoothly drop & cant into a distinct non-firing venting hold over 0.28s, then heave back onto target in final 0.34s
+      // Smoothly drop & cant into venting hold, scaling entry/exit smoothly for fast active vents
+      const ventIn = Math.min(0.24, heatDur * 0.36);
+      const ventOut = Math.min(0.28, heatDur * 0.38);
       const ventPose = isOverheated
-        ? smooth01(heatElapsed / 0.28) * smooth01(heatTimer / 0.34)
+        ? smooth01(heatElapsed / ventIn) * smooth01(heatTimer / ventOut)
         : 0;
 
       // Diegetic dispenser rack-up animation (0 = below frame -> 1 = settled into firing posture)
@@ -13506,7 +13742,7 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
         }
       }
 
-      const maxCharge = Math.max(1, Math.floor(mw!.maxCharge ?? 8));
+      const maxCharge = Math.max(1, Math.floor(mw!.maxCharge ?? 12));
       const rawChargeCount = Math.max(0, Math.min(maxCharge, Math.floor(mw!.charge ?? 0)));
       const chargeCount =
         equipRaw < 0.98
@@ -13656,37 +13892,49 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
 
       // Compute diegetic thermal stage colors BEFORE drawing weapon sprite so ambient LED halos
       // render strictly BEHIND the solid metal silhouette (zero glow bleed through the sight wall)
-      const redBlink = Math.sin(t * (chargeCount <= 1 ? 22 : 14)) > -0.15;
-      const heatStepsLeft = isOverheated ? Math.max(1, Math.ceil(heatFrac * 8)) : 0;
-      const isCoolBand = chargeCount >= 5;
-      const isWarmBand = chargeCount >= 3 && chargeCount <= 4;
-      const activePool = isOverheated ? heatStepsLeft : chargeCount;
+      const chargeRatio = chargeCount / maxCharge;
+      const redBlink = Math.sin(t * (chargeCount <= 2 ? 22 : 14)) > -0.15;
+      const heatStepsLeft = isOverheated
+        ? isManualVent
+          ? Math.max(1, Math.min(8, Math.ceil((1 - heatFrac) * 8)))
+          : Math.max(1, Math.ceil(heatFrac * 8))
+        : 0;
+      const visualChargeSteps = chargeCount <= 0 ? 0 : Math.max(1, Math.min(8, Math.ceil(chargeRatio * 8)));
+      const isCoolBand = chargeRatio >= 0.5;
+      const isWarmBand = chargeRatio >= 0.25 && chargeRatio < 0.5;
+      const activePool = isOverheated ? heatStepsLeft : visualChargeSteps;
 
-      const stageMain = isOverheated
-        ? (redBlink ? '#ef4444' : '#b91c1c')
-        : flashHot
-          ? '#fef08a'
+      const stageMain = isManualVent
+        ? '#38bdf8'
+        : isOverheated
+          ? (redBlink ? '#ef4444' : '#b91c1c')
+          : flashHot
+            ? '#fef08a'
+            : isCoolBand
+              ? '#38bdf8'
+              : isWarmBand
+                ? '#f59e0b'
+                : (redBlink ? '#ef4444' : '#f97316');
+      const stageCore = isManualVent
+        ? '#e0f2fe'
+        : isOverheated
+          ? (redBlink ? '#fecaca' : '#f87171')
+          : flashHot
+            ? '#ffffff'
+            : isCoolBand
+              ? '#e0f2fe'
+              : isWarmBand
+                ? '#fef3c7'
+                : '#fde047';
+      const stageGlowRgb = isManualVent
+        ? '56, 189, 248'
+        : isOverheated
+          ? '239, 68, 68'
           : isCoolBand
-            ? '#38bdf8'
+            ? '56, 189, 248'
             : isWarmBand
-              ? '#f59e0b'
-              : (redBlink ? '#ef4444' : '#f97316');
-      const stageCore = isOverheated
-        ? (redBlink ? '#fecaca' : '#f87171')
-        : flashHot
-          ? '#ffffff'
-          : isCoolBand
-            ? '#e0f2fe'
-            : isWarmBand
-              ? '#fef3c7'
-              : '#fde047';
-      const stageGlowRgb = isOverheated
-        ? '239, 68, 68'
-        : isCoolBand
-          ? '56, 189, 248'
-          : isWarmBand
-            ? '245, 158, 11'
-            : '239, 68, 68';
+              ? '245, 158, 11'
+              : '239, 68, 68';
 
       // 2B. AMBIENT BRIDGE LED HALOS — drawn behind the rifle so the sight block & bridge cleanly mask them
       if (!vmLite) for (let i = 0; i < 4; i++) {

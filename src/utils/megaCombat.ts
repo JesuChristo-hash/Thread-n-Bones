@@ -624,28 +624,77 @@ export function stepMegaProjectiles(params: {
         pr.portalCd = 0.08;
       }
     }
-    const gx = Math.floor(pr.x);
-    const gy = Math.floor(pr.y);
-    if (gx < 0 || gy < 0 || gx >= mw || gy >= mh) continue;
-    const tile = curGrid[gy]?.[gx] ?? 1;
+    // Sub-step wall & floor-cover checks so high-velocity Arc-Lance bolts never tunnel through 1-tile walls
+    // and clamp the travel segment before entity hits so wall-adjacent targets still register.
+    const stepDist = Math.hypot(pr.x - prevX, pr.y - prevY);
+    const geoSteps = Math.max(1, Math.ceil(stepDist / 0.30));
     const curWallH = geo.wallH;
-    const tileLowH = tile === 1 && curWallH ? (curWallH[gy]?.[gx] ?? 0) : 0;
-    const clearsLowBarrier = tileLowH > 0 && tileLowH < 1.15 && (pr.z ?? 0.5) > tileLowH - 0.22;
-    if (tile !== 0 && tile !== 3 && !clearsLowBarrier) {
-      spawnSpark(prevX, prevY, prevZ);
-      continue;
-    }
-    if (pr.z !== undefined) {
-      const tileFhCover = curFloorH ? (curFloorH[gy]?.[gx] ?? 0) : 0;
-      if (pr.owner === 'PLAYER') {
-        if (tileFhCover > -5.5 && pr.z <= tileFhCover + 0.03) {
-          spawnSpark(pr.x, pr.y, tileFhCover + 0.08);
-          continue;
-        }
-      } else if (tileFhCover > 0.45 && pr.z <= tileFhCover + 0.10) {
-        spawnSpark(prevX, prevY, pr.z);
-        continue;
+    let geoBlocked = false;
+    let geoSilent = false;
+    let geoSparkX = prevX;
+    let geoSparkY = prevY;
+    let geoSparkZ = prevZ;
+    let lastSafeX = prevX;
+    let lastSafeY = prevY;
+    let lastSafeZ = prevZ;
+    const fullX = pr.x;
+    const fullY = pr.y;
+    const fullZ = pr.z;
+    for (let stIdx = 1; stIdx <= geoSteps; stIdx++) {
+      const frac = stIdx / geoSteps;
+      const sx = prevX + (fullX - prevX) * frac;
+      const sy = prevY + (fullY - prevY) * frac;
+      const sz = fullZ !== undefined ? (prevZ ?? fullZ) + (fullZ - (prevZ ?? fullZ)) * frac : undefined;
+      const gx = Math.floor(sx);
+      const gy = Math.floor(sy);
+      if (gx < 0 || gy < 0 || gx >= mw || gy >= mh) {
+        pr.x = sx;
+        pr.y = sy;
+        if (sz !== undefined) pr.z = sz;
+        geoBlocked = true;
+        geoSilent = true;
+        break;
       }
+      const tile = curGrid[gy]?.[gx] ?? 1;
+      const tileLowH = tile === 1 && curWallH ? (curWallH[gy]?.[gx] ?? 0) : 0;
+      const clearsLowBarrier = tileLowH > 0 && tileLowH < 1.15 && (sz ?? 0.5) > tileLowH - 0.22;
+      if (tile !== 0 && tile !== 3 && !clearsLowBarrier) {
+        pr.x = sx;
+        pr.y = sy;
+        if (sz !== undefined) pr.z = sz;
+        geoBlocked = true;
+        geoSparkX = lastSafeX;
+        geoSparkY = lastSafeY;
+        geoSparkZ = lastSafeZ;
+        break;
+      }
+      if (sz !== undefined) {
+        const tileFhCover = curFloorH ? (curFloorH[gy]?.[gx] ?? 0) : 0;
+        if (pr.owner === 'PLAYER') {
+          if (tileFhCover > -5.5 && sz <= tileFhCover + 0.03) {
+            pr.x = sx;
+            pr.y = sy;
+            pr.z = sz;
+            geoBlocked = true;
+            geoSparkX = sx;
+            geoSparkY = sy;
+            geoSparkZ = tileFhCover + 0.08;
+            break;
+          }
+        } else if (tileFhCover > 0.45 && sz <= tileFhCover + 0.10) {
+          pr.x = sx;
+          pr.y = sy;
+          pr.z = sz;
+          geoBlocked = true;
+          geoSparkX = lastSafeX;
+          geoSparkY = lastSafeY;
+          geoSparkZ = sz;
+          break;
+        }
+      }
+      lastSafeX = sx;
+      lastSafeY = sy;
+      lastSafeZ = sz;
     }
 
     let hit = false;
@@ -667,8 +716,8 @@ export function stepMegaProjectiles(params: {
           pr.z !== undefined ? (prevZ ?? pr.z) + (pr.z - (prevZ ?? pr.z)) * tSt : undefined;
         const stFloorZ = curFloorH ? (curFloorH[Math.floor(st.y)]?.[Math.floor(st.x)] ?? 0) : 0;
         if (
-          Math.hypot(st.x - stCx, st.y - stCy) < 0.44 &&
-          (stCz === undefined || (stCz >= stFloorZ && stCz <= stFloorZ + 2.85))
+          Math.hypot(st.x - stCx, st.y - stCy) < 0.52 &&
+          (stCz === undefined || (stCz >= stFloorZ && stCz <= stFloorZ + 2.95))
         ) {
           if ((c.stalkerStunImmuneTimer ?? 0) > 0) {
             c.hitmarker = 1.0;
@@ -677,8 +726,8 @@ export function stepMegaProjectiles(params: {
             try { ChiptuneAudio.playEnemyHit?.(false); } catch {}
             showWhisper('SURVEYOR OPTIC SHIELDED // KEEP MOVING', 1300);
           } else {
-            c.stalkerStunTimer = 1.8;
-            c.stalkerStunImmuneTimer = 6.5;
+            c.stalkerStunTimer = 2.4;
+            c.stalkerStunImmuneTimer = 4.8;
             st.phase = 'FROZEN';
             st.alertMode = 'LENS';
             st.agitation = Math.min(1, st.agitation + 0.18);
@@ -706,14 +755,14 @@ export function stepMegaProjectiles(params: {
           const enFh = curFloorH ? (curFloorH[Math.floor(en.y)]?.[Math.floor(en.x)] ?? 0) : 0;
           const enFloorZ = enFh < -5.5 ? 0 : enFh;
           const hitRadius =
-            en.kind === 'FIREWALL_CORE' ? 0.88 : en.kind === 'CONSTRUCT' ? 0.32 : 0.28;
+            en.kind === 'FIREWALL_CORE' ? 0.88 : en.kind === 'CONSTRUCT' ? 0.42 : 0.36;
           const hoverZ =
             en.kind === 'CONSTRUCT'
               ? (en.hoverOffset ?? 0.28) + Math.sin(en.animPhase * 2.4) * 0.06
               : 0;
-          const minHitZ = enFloorZ + hoverZ;
+          const minHitZ = enFloorZ + hoverZ - (en.kind === 'CONSTRUCT' ? 0.06 : 0);
           const maxHitZ =
-            minHitZ + (en.kind === 'FIREWALL_CORE' ? 2.45 : en.kind === 'CONSTRUCT' ? 0.78 : 1.02);
+            minHitZ + (en.kind === 'FIREWALL_CORE' ? 2.45 : en.kind === 'CONSTRUCT' ? 0.90 : 1.04);
           if (
             Math.hypot(en.x - closestX, en.y - closestY) < hitRadius &&
             (closestZ === undefined || (closestZ >= minHitZ && closestZ <= maxHitZ))
@@ -823,7 +872,13 @@ export function stepMegaProjectiles(params: {
         hit = true;
       }
     }
-    if (!hit) nextProjs.push(pr);
+    if (!hit) {
+      if (geoBlocked) {
+        if (!geoSilent) spawnSpark(geoSparkX, geoSparkY, geoSparkZ);
+      } else {
+        nextProjs.push(pr);
+      }
+    }
   }
 
   return nextProjs;

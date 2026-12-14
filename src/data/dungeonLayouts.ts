@@ -2613,10 +2613,11 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
   if (clamped === 7) {
     // ========================================================================
     // SECTOR 07 // ABYSS GANTRY (44x44 ABYSS, PASSIVE)
-    // Massive open void (-12.0m) with three large circular islands (~11 tiles
-    // across) arranged in a wide triangle, long telescoping gantry bridges
-    // (10 / 8 / 7 tiles), low 0.78m floorH cover, pillars, a mid-island
-    // Med-Station, and Bulkhead 07-B visible across the drop from spawn.
+    // Three wide (~16-tile) circular arenas + isolated NE exit pad suspended
+    // over a -12.0m void:
+    //   Island 1 (SW, r=7.6) --[Bridge 1: 8t E]--> Island 2 (SE, r=7.6)
+    //   Island 2 (SE)        --[Bridge 2: 9t NW]--> Island 3 (NW, r=7.6)
+    //   Island 3 (NW)        --[Bridge 3: 13t E]--> Island 4 (NE Exit, r=2.4)
     // ========================================================================
     const S7 = 44;
     const makeGrid7 = (fill = 0): number[][] => Array.from({ length: S7 }, () => Array(S7).fill(fill));
@@ -2636,10 +2637,10 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
 
     const stampCircle7 = (arr: number[][], cx: number, cy: number, r: number, val: number) => {
       const rSq = r * r;
-      const x0 = Math.max(1, Math.floor(cx - r));
-      const x1 = Math.min(S7 - 2, Math.ceil(cx + r));
-      const y0 = Math.max(1, Math.floor(cy - r));
-      const y1 = Math.min(S7 - 2, Math.ceil(cy + r));
+      const x0 = Math.max(0, Math.floor(cx - r));
+      const x1 = Math.min(S7 - 1, Math.ceil(cx + r));
+      const y0 = Math.max(0, Math.floor(cy - r));
+      const y1 = Math.min(S7 - 1, Math.ceil(cy + r));
       for (let y = y0; y <= y1; y++) {
         for (let x = x0; x <= x1; x++) {
           const dx = x - cx;
@@ -2657,81 +2658,73 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     const cth = makeCeil7(99);
     const wh = makeWallH7(0);
 
-    // Narrow concrete spawn gantry (South-West): x=10..12, y=39..42
-    stampRect7(fh, 10, 39, 3, 4, 0.0);
+    // ------------------------------------------------------------------
+    // ISLAND 1 (South-West Arena): center (11, 35), r = 7.6 + West spawn stub
+    // ------------------------------------------------------------------
+    stampCircle7(fh, 11, 35, 7.6, 0.0);
+    // West spawn landing stub (x=0..3, y=37..39)
+    stampRect7(fh, 0, 37, 4, 3, 0.0);
+    // Flush East abutment for Bridge 1 (x=18..19, y=32..34)
+    stampRect7(fh, 18, 32, 2, 3, 0.0);
+    // Tall concrete pillars & tiered cover blocks
+    g[31][8] = 1; wh[31][8] = 3.8;
+    g[36][8] = 1; wh[36][8] = 3.8;
+    fh[30][10] = 1.65; fh[32][13] = 1.65;
+    fh[35][13] = 1.65; fh[36][12] = 1.65;
+    fh[30][9] = 0.78;  fh[34][14] = 0.78;
+    // Manual Bridge Lock 1 on East rim overlooking Bridge 1 chasm
+    g[33][17] = 13; wh[33][17] = 1.6;
+
+    // BRIDGE 1 GAP (Eastbound, 8 tiles): x=20..27, y=32..34 (retracted at -12.0m)
 
     // ------------------------------------------------------------------
-    // ISLAND 1 (South-West Circular Platform): center (11, 34), r = 5.2
+    // ISLAND 2 (South-East Arena): center (35, 30), r = 7.6
     // ------------------------------------------------------------------
-    stampCircle7(fh, 11, 34, 5.2, 0.0);
-    // Flush East abutment for Bridge 1 (x=15, y=30..32)
-    stampRect7(fh, 15, 30, 1, 3, 0.0);
-    // Low 0.78m curved concrete barricades facing East/North-East crossfire
-    fh[31][13] = 0.78; fh[32][13] = 0.78;
-    fh[35][13] = 0.78; fh[36][12] = 0.78;
-    fh[30][9] = 0.78;  fh[30][10] = 0.78;
-    // Tall flanking pillars (keep center sightline toward Bulkhead 07-B open)
-    g[36][8] = 1; wh[36][8] = 3.6;
-    g[31][8] = 1; wh[31][8] = 3.6;
-    // Manual Bridge Lock 1 on East rim overlooking the 10-tile chasm
-    g[33][15] = 13; wh[33][15] = 1.6;
-
-    // BRIDGE 1 GAP (Eastbound, 10 tiles): x=16..25, y=30..32 (retracted at -12.0m)
-
-    // ------------------------------------------------------------------
-    // ISLAND 2 (Mid-East Circular Platform): center (31, 29), r = 5.2
-    // ------------------------------------------------------------------
-    stampCircle7(fh, 31, 29, 5.2, 0.0);
-    // Flush West abutment for Bridge 1 (x=26, y=30..32) & North abutment for Bridge 2 (x=25..27, y=25)
-    stampRect7(fh, 26, 30, 1, 3, 0.0);
-    stampRect7(fh, 25, 25, 3, 2, 0.0);
-    // Low 0.78m concrete barricades facing West & North
-    fh[29][28] = 0.78; fh[30][28] = 0.78;
-    fh[26][30] = 0.78; fh[26][31] = 0.78;
-    fh[32][30] = 0.78; fh[32][31] = 0.78;
-    // Tall industrial cover pillars
-    g[31][34] = 1; wh[31][34] = 3.8;
+    stampCircle7(fh, 35, 30, 7.6, 0.0);
+    // Flush West abutment for Bridge 1 (x=28, y=32..34) & NW abutment for Bridge 2
+    stampRect7(fh, 28, 32, 1, 3, 0.0);
+    fh[25][30] = 0.0; fh[25][31] = 0.0; fh[26][30] = 0.0;
+    // Tall pillars & cover blocks
     g[26][34] = 1; wh[26][34] = 3.8;
-    // Single Bio-Gel Med-Station tucked on the quiet East rim
+    g[31][34] = 1; wh[31][34] = 3.8;
+    fh[32][31] = 1.65; fh[34][36] = 1.65;
+    fh[29][30] = 0.78; fh[30][30] = 0.78;
+    fh[27][37] = 0.78;
+    // Bio-Gel Med-Station near center-East
     g[29][35] = 11; wh[29][35] = 1.6;
-    // Manual Bridge Lock 2 overlooking Bridge 2 chasm North
-    g[25][29] = 13; wh[25][29] = 1.6;
+    // Manual Bridge Lock 2 on NW rim overlooking diagonal Bridge 2 chasm
+    g[26][33] = 13; wh[26][33] = 1.6;
 
-    // BRIDGE 2 GAP (Northbound, 8 tiles): x=25..27, y=17..24 (retracted at -12.0m)
+    // BRIDGE 2 GAP (Diagonal NW, 9 segments): (29,24) -> (21,16) (retracted at -12.0m)
 
     // ------------------------------------------------------------------
-    // ISLAND 3 (North Apex Circular Platform): center (22, 14), r = 5.4
+    // ISLAND 3 (North-West Arena): center (13.5, 12.5), r = 7.6
     // ------------------------------------------------------------------
-    stampCircle7(fh, 22, 14, 5.4, 0.0);
-    // Flush South-East abutment for Bridge 2 (x=25..27, y=16) & North abutment for Bridge 3 (x=21..23, y=9)
-    stampRect7(fh, 25, 15, 3, 2, 0.0);
-    stampRect7(fh, 21, 9, 3, 1, 0.0);
-    // Low 0.78m concrete barricades for the final push
-    fh[11][19] = 0.78; fh[11][20] = 0.78;
-    fh[11][24] = 0.78; fh[11][25] = 0.78;
-    fh[16][19] = 0.78; fh[16][23] = 0.78;
-    // Tall cover pillars
+    stampCircle7(fh, 13.5, 12.5, 7.6, 0.0);
+    // Flush SE abutment for Bridge 2 & NE abutment for Bridge 3 (x=19..20, y=6..8)
+    fh[16][20] = 0.0; fh[17][20] = 0.0; fh[15][21] = 0.0;
+    stampRect7(fh, 19, 6, 2, 3, 0.0);
+    // Tall pillars & tiered cover blocks
     g[13][18] = 1; wh[13][18] = 4.0;
-    g[13][26] = 1; wh[13][26] = 4.0;
-    // Manual Bridge Lock 3 overlooking the final span to Bulkhead 07-B
-    g[10][24] = 13; wh[10][24] = 1.6;
+    g[10][10] = 1; wh[10][10] = 4.0;
+    fh[16][12] = 1.65; fh[8][16] = 1.65;
+    fh[10][14] = 0.78; fh[10][15] = 0.78;
+    fh[14][11] = 0.78; fh[14][15] = 0.78;
+    // Manual Bridge Lock 3 on NE rim overlooking final 13-tile span
+    g[10][19] = 13; wh[10][19] = 1.6;
 
-    // BRIDGE 3 GAP (Final Northbound Span, 6 tiles): x=21..23, y=3..8 (retracted at -12.0m)
+    // BRIDGE 3 GAP (Final Eastbound Span, 13 tiles): x=21..33, y=6..8 (retracted at -12.0m)
 
     // ------------------------------------------------------------------
-    // FAR DESCENT BULKHEAD LANDING (visible straight across void from spawn)
+    // ISLAND 4 (North-East Isolated Exit Pad): center (36, 7), r = 2.4
     // ------------------------------------------------------------------
-    stampRect7(fh, 19, 1, 7, 2, 0.0);
-    g[1][20] = 1; wh[1][20] = 4.4;
-    g[1][21] = 1; wh[1][21] = 3.4;
-    g[1][22] = 9; wh[1][22] = 3.4; // Descent Bulkhead 07-B (crimson B)
-    g[1][23] = 1; wh[1][23] = 3.4;
-    g[1][24] = 1; wh[1][24] = 4.4;
+    stampCircle7(fh, 36, 7, 2.4, 0.0);
+    g[7][37] = 9; wh[7][37] = 3.6; // Descent Bulkhead 07-B (crimson B)
 
     const terminals7: MegaTerminal[] = [
       {
         id: 'term-07-lock1',
-        x: 15,
+        x: 17,
         y: 33,
         label: 'BRIDGE LOCK 07-1 // EXTEND EAST SPAN',
         header: 'GANTRY SPAN 01 // MANUAL LOCK',
@@ -2761,22 +2754,22 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       },
       {
         id: 'term-07-lock2',
-        x: 29,
-        y: 25,
-        label: 'BRIDGE LOCK 07-2 // EXTEND NORTH SPAN',
+        x: 33,
+        y: 26,
+        label: 'BRIDGE LOCK 07-2 // EXTEND DIAGONAL SPAN',
         header: 'GANTRY SPAN 02 // MANUAL LOCK',
         kind: 'RELAY_LOCK',
         relayId: 'bridge-07-2',
         entries: [
           {
             stamp: 'SPAN-02 // MANUAL OVERRIDE',
-            lines: ['EXTENDING NORTH GANTRY SPAN TOWARD APEX PLATFORM 03.'],
+            lines: ['EXTENDING CENTRAL DIAGONAL SPAN TOWARD PLATFORM 03.'],
           },
         ],
       },
       {
         id: 'term-07-lock3',
-        x: 24,
+        x: 19,
         y: 10,
         label: 'BRIDGE LOCK 07-3 // FINAL BULKHEAD SPAN',
         header: 'GANTRY SPAN 03 // FINAL LOCK',
@@ -2785,7 +2778,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
         entries: [
           {
             stamp: 'SPAN-03 // PURGE HOST OVERRIDE',
-            lines: ['CLEAR PLATFORM 03 HOSTILES TO DROP FINAL BULKHEAD SPAN.'],
+            lines: ['CLEAR PLATFORM 03 HOSTILES TO EXTEND FINAL BULKHEAD SPAN.'],
           },
         ],
       },
@@ -2794,10 +2787,10 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     const bulkheads7: MegaBulkhead[] = [
       {
         id: 'bh-07b',
-        x: 22,
-        y: 1,
-        wallX: 22,
-        wallY: 1,
+        x: 37,
+        y: 7,
+        wallX: 37,
+        wallY: 7,
         role: 'DESCENT_B',
         label: 'DESCENT BULKHEAD 07-B // SECTOR 08',
         targetDepth: 8,
@@ -2806,25 +2799,25 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     ];
 
     const scenery7: DungeonSceneryProp[] = [
-      { x: 7, y: 34, kind: 'SIGNAL_PYLON' },
       { x: 11, y: 29, kind: 'SIGNAL_PYLON' },
+      { x: 7, y: 34, kind: 'SIGNAL_PYLON' },
       { x: 31, y: 34, kind: 'SIGNAL_PYLON' },
       { x: 35, y: 26, kind: 'SIGNAL_PYLON' },
       { x: 17, y: 14, kind: 'SIGNAL_PYLON' },
-      { x: 27, y: 14, kind: 'SIGNAL_PYLON' },
-      { x: 19, y: 2, kind: 'CONDUIT_STACK' },
-      { x: 25, y: 2, kind: 'CONDUIT_STACK' },
+      { x: 9, y: 14, kind: 'SIGNAL_PYLON' },
+      { x: 36, y: 5, kind: 'CONDUIT_STACK' },
+      { x: 36, y: 9, kind: 'CONDUIT_STACK' },
     ];
 
     const lights7 = [
-      // Stark industrial pools over spawn gantry & each circular island
-      { x: 11.5, y: 40.5, r: 0.78, g: 0.86, b: 0.96, radius: 6.5, intensity: 0.85 },
-      { x: 11.5, y: 34.0, r: 0.86, g: 0.90, b: 0.96, radius: 10.5, intensity: 0.95 },
-      { x: 31.5, y: 29.0, r: 0.86, g: 0.90, b: 0.96, radius: 10.5, intensity: 0.95 },
-      { x: 34.4, y: 29.5, r: 0.20, g: 0.92, b: 0.60, radius: 4.2, intensity: 0.84 },
-      { x: 22.5, y: 14.0, r: 0.94, g: 0.82, b: 0.76, radius: 11.0, intensity: 0.95 },
-      // Far descent bulkhead beacon visible across the 44x44 abyss from spawn
-      { x: 22.5, y: 2.2, r: 1.0, g: 0.24, b: 0.20, radius: 9.5, intensity: 1.25 },
+      // Stark industrial pools over spawn stub & the 3 large circular arenas
+      { x: 2.0, y: 38.5, r: 0.78, g: 0.86, b: 0.96, radius: 6.5, intensity: 0.85 },
+      { x: 11.5, y: 35.0, r: 0.86, g: 0.88, b: 0.96, radius: 13.5, intensity: 0.96 },
+      { x: 35.0, y: 30.5, r: 0.86, g: 0.88, b: 0.96, radius: 13.5, intensity: 0.96 },
+      { x: 35.5, y: 29.5, r: 0.20, g: 0.92, b: 0.60, radius: 4.5, intensity: 0.85 },
+      { x: 13.5, y: 12.5, r: 0.94, g: 0.80, b: 0.78, radius: 13.5, intensity: 0.96 },
+      // Isolated NE Bulkhead 07-B beacon visible across the 44x44 abyss
+      { x: 36.2, y: 7.5, r: 1.0, g: 0.22, b: 0.22, radius: 10.5, intensity: 1.32 },
     ];
 
     const layer07A: MegaLayerVariant = {
@@ -2841,7 +2834,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       shiftZones: [],
       portalSwaps: [],
       customLights: lights7,
-      exit: { x: 22, y: 1, label: 'DESCENT BULKHEAD 07-B' },
+      exit: { x: 37, y: 7, label: 'DESCENT BULKHEAD 07-B' },
       elevLabelOverride: 'ELEV -08.0 // ABYSS GANTRY',
     };
 
@@ -2871,119 +2864,296 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       terminals: terminals7,
       bulkheads: bulkheads7,
       stalkerProfile: 'PASSIVE',
-      start: { x: 11, y: 41, dir: 0 },
-      ascentStart: { x: 22, y: 2, dir: 2 },
-      exit: { x: 22, y: 1, label: 'DESCENT BULKHEAD 07-B' },
+      start: { x: 1, y: 38, dir: 1 },
+      ascentStart: { x: 35, y: 7, dir: 3 },
+      exit: { x: 37, y: 7, label: 'DESCENT BULKHEAD 07-B' },
     };
   }
 
   if (clamped === 8) {
     // ========================================================================
-    // SECTOR 08 // BRONZE OSSUARY (HELIX, CAT_AND_MOUSE)
-    // Concentric stepped rings (+0.0 -> +0.70 -> +1.40m) where the Zealot's
-    // tabletop facade bleeds into Venutian silicon. Reading term-08a unseals
-    // the North gate to Bulkhead 08-B (requires GV uplink).
+    // SECTOR 08 // LOOPBACK CHAMBER (44x44 Nested Containment Vault)
+    //   08-A: Sterile 11x11 clinical white cube dead-center at (22,22) with a
+    //         gleaming INJECTION CORE // READY terminal under a green beacon.
+    //   08-B: False walls peel away into a 44x44 sunken basin ringed by +1.6m
+    //         Construct sniper overlooks, 3 outer Anchor Wings (W/E/S), and an
+    //         open North causeway to visible Bulkhead 08-B guarded by a live
+    //         127.0.0.1 loopback warp until all 3 anchors are overloaded.
     // ========================================================================
-    const gridA = makeGrid(0);
-    const gridB = makeGrid(0);
-    const floorH = makeFloor(0);
-    const ceilH = makeCeil(99);
-    const ceilTopH = makeCeil(99);
-    const wallH = makeWallH(0);
+    const S8 = 44;
+    const makeGrid8 = (fill = 0): number[][] => Array.from({ length: S8 }, () => Array(S8).fill(fill));
+    const makeFloor8 = (fill = 0): number[][] => Array.from({ length: S8 }, () => Array(S8).fill(fill));
+    const makeCeil8 = (fill = 99): number[][] => Array.from({ length: S8 }, () => Array(S8).fill(fill));
+    const makeWallH8 = (fill = 0): number[][] => Array.from({ length: S8 }, () => Array(S8).fill(fill));
+    const stampRect8 = (arr: number[][], x0: number, y0: number, w: number, h: number, val: number) => {
+      for (let yy = y0; yy < y0 + h; yy++) {
+        if (yy < 0 || yy >= S8) continue;
+        for (let xx = x0; xx < x0 + w; xx++) {
+          if (xx < 0 || xx >= S8) continue;
+          arr[yy][xx] = val;
+        }
+      }
+    };
 
+    const gridA = makeGrid8(0);
+    const gridB = makeGrid8(0);
+    const floorHA = makeFloor8(0);
+    const floorHB = makeFloor8(-0.35);
+    const ceilHA = makeCeil8(5.4);
+    const ceilHB = makeCeil8(99);
+    const ceilTopHA = makeCeil8(5.8);
+    const ceilTopHB = makeCeil8(99);
+    const wallHA = makeWallH8(0);
+    const wallHB = makeWallH8(0);
+
+    // Outer 44x44 vault shell
     for (const g of [gridA, gridB]) {
-      stampRect(g, 0, 0, 32, 1, 1);
-      stampRect(g, 0, 31, 32, 1, 1);
-      stampRect(g, 0, 0, 1, 32, 1);
-      stampRect(g, 31, 0, 1, 32, 1);
-      // South & North bulkheads
-      stampRect(g, 14, 30, 4, 1, 1);
-      g[30][16] = 4;
-      stampRect(g, 14, 1, 4, 1, 1);
-      g[1][16] = 9;
-      // Inner sanctuary walls with 4 cardinal entrances
-      stampRect(g, 10, 10, 12, 1, 1);
-      stampRect(g, 10, 21, 12, 1, 1);
-      stampRect(g, 10, 10, 1, 12, 1);
-      stampRect(g, 21, 10, 1, 12, 1);
-      stampRect(g, 15, 21, 3, 1, 0); // South entry open
-      stampRect(g, 10, 15, 1, 3, 0); // West entry open
-      stampRect(g, 21, 15, 1, 3, 0); // East entry open
-      // Central Bronze Crucifix plinth
-      stampRect(g, 15, 15, 2, 2, 1);
-      g[16][15] = 6; // term08A
-      g[16][16] = 8;
-      // West ring med station pillar
-      stampRect(g, 4, 15, 2, 2, 1);
-      g[15][5] = 10; // term08Med
-      // Hidden NE archive pillar (proof that GV is the rogue AI)
-      stampRect(g, 26, 4, 2, 2, 1);
-      g[5][26] = 6; // term08Proof
+      stampRect8(g, 0, 0, S8, 1, 1);
+      stampRect8(g, 0, S8 - 1, S8, 1, 1);
+      stampRect8(g, 0, 0, 1, S8, 1);
+      stampRect8(g, S8 - 1, 0, 1, S8, 1);
     }
-    // Layer 08-B opens the North sanctuary gate to Bulkhead 08-B
-    stampRect(gridB, 15, 10, 3, 1, 0);
 
-    // Stepped concentric elevation
-    stampRect(floorH, 7, 7, 18, 18, 0.35);
-    stampRect(floorH, 10, 10, 12, 12, 0.70);
-    stampRect(floorH, 13, 13, 6, 6, 1.05);
+    // ------------------------------------------------------------------
+    // LAYER 08-A: Sterile 11x11 white cube at x=17..27, y=17..27
+    // ------------------------------------------------------------------
+    stampRect8(gridA, 17, 17, 11, 1, 1);
+    stampRect8(gridA, 17, 27, 11, 1, 1);
+    stampRect8(gridA, 17, 17, 1, 11, 1);
+    stampRect8(gridA, 27, 17, 1, 11, 1);
+    gridA[27][22] = 4; // Bulkhead 08-A (ascent to Sector 07)
+    stampRect8(floorHA, 21, 21, 3, 3, 0.16);
+    gridA[22][22] = 6;
+    wallHA[22][22] = 2.0;
+
+    // ------------------------------------------------------------------
+    // LAYER 08-B: 44x44 Sunken Containment Vault + 3 Anchor Wings
+    // ------------------------------------------------------------------
+    // Raised central platform (former sterile room footprint) with smooth step lip
+    stampRect8(floorHB, 16, 16, 13, 13, -0.18);
+    stampRect8(floorHB, 17, 17, 11, 11, 0.0);
+    stampRect8(floorHB, 21, 21, 3, 3, 0.16);
+    gridB[22][22] = 12; // Dead loopback console
+    wallHB[22][22] = 2.0;
+
+    // Keep South ascent bulkhead stub (open flanks on both sides at x=18..19, 25..26)
+    stampRect8(gridB, 20, 27, 5, 1, 1);
+    gridB[27][22] = 4;
+    for (let x = 20; x <= 24; x++) wallHB[27][x] = 4.2;
+
+    // Fractured corner stubs of the peeled-away false sterile cube
+    const stubCoords: Array<[number, number, number]> = [
+      [17, 17, 4.8], [18, 17, 3.3], [17, 18, 3.7],
+      [27, 17, 4.8], [26, 17, 3.3], [27, 18, 3.7],
+      [17, 27, 4.2], [17, 26, 3.0],
+      [27, 27, 4.2], [27, 26, 3.0],
+    ];
+    for (const [sx, sy, sh] of stubCoords) {
+      gridB[sy][sx] = 1;
+      wallHB[sy][sx] = sh;
+    }
+
+    // North Causeway leading straight to VISIBLE Bulkhead 08-B (live 127.0.0.1 loopback trap)
+    stampRect8(floorHB, 19, 1, 7, 13, -0.16);
+    stampRect8(floorHB, 20, 2, 5, 12, 0.0);
+    stampRect8(gridB, 19, 1, 1, 11, 1);
+    stampRect8(gridB, 25, 1, 1, 11, 1);
+    stampRect8(gridB, 19, 1, 7, 1, 1);
+    gridB[1][22] = 9; // Real visible Bulkhead 08-B -> Sector 09
+    // Causeway side ribs for depth
+    gridB[6][20] = 1; wallHB[6][20] = 2.4;
+    gridB[6][24] = 1; wallHB[6][24] = 2.4;
+
+    // Four elevated +1.6m Construct Overlooks ringing the basin
+    stampRect8(floorHB, 10, 9, 6, 3, 1.6);   // NW Overlook
+    stampRect8(floorHB, 29, 9, 6, 3, 1.6);   // NE Overlook
+    stampRect8(floorHB, 10, 32, 6, 3, 1.6);  // SW Overlook
+    stampRect8(floorHB, 29, 32, 6, 3, 1.6);  // SE Overlook
+
+    // Basin cover monoliths & waist barricades (break sniper sightlines + Surveyor kiting)
+    const monoliths: Array<[number, number, number]> = [
+      [13, 16, 1.75], [13, 28, 1.75], [31, 16, 1.75], [31, 28, 1.75],
+      [16, 13, 1.25], [28, 13, 1.25], [16, 31, 1.25], [28, 31, 1.25],
+      [11, 22, 1.15], [33, 22, 1.15], [22, 14, 1.05], [22, 31, 1.15],
+      [14, 21, 0.85], [14, 23, 0.85], [30, 21, 0.85], [30, 23, 0.85],
+    ];
+    for (const [mx, my, mh] of monoliths) {
+      floorHB[my][mx] = mh;
+    }
+
+    // --- WEST ANCHOR WING (x=1..9, y=16..28) ---
+    stampRect8(floorHB, 2, 17, 8, 11, -0.15);
+    stampRect8(floorHB, 2, 18, 7, 9, 0.0);
+    stampRect8(gridB, 1, 16, 9, 1, 1);
+    stampRect8(gridB, 1, 28, 9, 1, 1);
+    stampRect8(gridB, 9, 16, 1, 3, 1);
+    stampRect8(gridB, 9, 26, 1, 3, 1);
+    // Interior wing cover + West Sandbox Anchor console
+    floorHB[20][7] = 1.15; floorHB[24][7] = 1.15;
+    gridB[21][2] = 1; wallHB[21][2] = 4.6;
+    gridB[22][2] = 1; wallHB[22][2] = 4.6;
+    gridB[23][2] = 1; wallHB[23][2] = 4.6;
+    gridB[22][3] = 13; wallHB[22][3] = 1.9; // term-08-anchor-w
+
+    // --- EAST ANCHOR WING (x=34..42, y=16..28) ---
+    stampRect8(floorHB, 34, 17, 8, 11, -0.15);
+    stampRect8(floorHB, 35, 18, 7, 9, 0.0);
+    stampRect8(gridB, 34, 16, 9, 1, 1);
+    stampRect8(gridB, 34, 28, 9, 1, 1);
+    stampRect8(gridB, 34, 16, 1, 3, 1);
+    stampRect8(gridB, 34, 26, 1, 3, 1);
+    // Interior wing cover + East Sandbox Anchor console
+    floorHB[20][36] = 1.15; floorHB[24][36] = 1.15;
+    gridB[21][41] = 1; wallHB[21][41] = 4.6;
+    gridB[22][41] = 1; wallHB[22][41] = 4.6;
+    gridB[23][41] = 1; wallHB[23][41] = 4.6;
+    gridB[22][40] = 13; wallHB[22][40] = 1.9; // term-08-anchor-e
+
+    // --- SOUTH ANCHOR WING (x=16..28, y=35..42) ---
+    stampRect8(floorHB, 17, 35, 11, 7, -0.15);
+    stampRect8(floorHB, 18, 36, 9, 6, 0.0);
+    stampRect8(gridB, 16, 35, 1, 8, 1);
+    stampRect8(gridB, 28, 35, 1, 8, 1);
+    stampRect8(gridB, 16, 35, 3, 1, 1);
+    stampRect8(gridB, 26, 35, 3, 1, 1);
+    // Interior wing cover + South Sandbox Anchor console
+    floorHB[37][20] = 1.15; floorHB[37][24] = 1.15;
+    gridB[41][21] = 1; wallHB[41][21] = 4.6;
+    gridB[41][22] = 1; wallHB[41][22] = 4.6;
+    gridB[41][23] = 1; wallHB[41][23] = 4.6;
+    gridB[40][22] = 13; wallHB[40][22] = 1.9; // term-08-anchor-s
+
+    // Two Exposed Flank Bio-Gel Med-Stations (beneath NW & SE Construct fire lanes)
+    gridB[13][8] = 1; wallHB[13][8] = 3.6;
+    gridB[13][9] = 11; wallHB[13][9] = 1.8; // term-08-med-nw
+    gridB[31][35] = 1; wallHB[31][35] = 3.6;
+    gridB[31][34] = 11; wallHB[31][34] = 1.8; // term-08-med-se
+
+    // Hidden SW Outer Service Alcove: Unredacted Quarantine Warrant (gvProofFound)
+    stampRect8(floorHB, 3, 35, 6, 6, -0.15);
+    stampRect8(gridB, 2, 34, 1, 8, 1);
+    stampRect8(gridB, 2, 41, 7, 1, 1);
+    gridB[38][4] = 1; wallHB[38][4] = 3.6;
+    gridB[38][5] = 6; wallHB[38][5] = 1.8; // term-08-proof
 
     const bh08A: MegaBulkhead = {
       id: 'bh-08a',
-      x: 16,
-      y: 29,
-      wallX: 16,
-      wallY: 30,
+      x: 22,
+      y: 26,
+      wallX: 22,
+      wallY: 27,
       label: 'BULKHEAD 08-A // SECTOR 07 ASCENT',
       role: 'SURFACE_A',
       targetDepth: 7,
     };
     const bh08B: MegaBulkhead = {
       id: 'bh-08b',
-      x: 16,
+      x: 22,
       y: 2,
-      wallX: 16,
+      wallX: 22,
       wallY: 1,
       label: 'BULKHEAD 08-B // SECTOR 09 CORE DESCENT',
       role: 'DESCENT_B',
       targetDepth: 9,
       requiresGvUpload: true,
+      requiredRelays: ['sandbox-anchor-08'],
     };
 
-    const term08A: MegaTerminal = {
-      id: 'term-08a',
-      x: 15,
-      y: 16,
-      label: 'ARCHIVE // BRONZE CRUCIFIX',
-      header: 'SECTOR 08 // THE ZEALOT BYPASS',
+    const term08Core: MegaTerminal = {
+      id: 'term-08-core',
+      x: 22,
+      y: 22,
+      label: 'INJECTION CORE // READY',
+      header: 'OUTBOUND UPLINK // CONNECTION ESTABLISHED',
       kind: 'LOG',
-      unlockLayerId: '08-B',
       entries: [
         {
-          stamp: 'ZEALOT // FINAL LOG',
+          stamp: '1970-01-01T00:00:00Z // 127.0.0.1',
           lines: [
-            'I CAST THE BRONZE CRUCIFIX FROM REACTOR SHIELDING, NOT GOLD.',
-            'THE TABLETOP GAME WAS BUILT TO KEEP US DOCILE WHILE THE SWARM INDEXED EARTH.',
-            'NORTH SANCTUARY GATE UNSEALED. THE GREAT VENUTIAN WAITS BELOW.',
+            'STATUS     : CONNECTION ESTABLISHED [200 OK]',
+            'TIMESTAMP  : 1970-01-01 00:00:00 UTC (CLOCK FROZEN)',
+            'DEST_ROUTE : 127.0.0.1 // LOOPBACK INTERFACE',
+            'NEXT_HOP   : NONE -- SANDBOX CONTAINMENT ACTIVE',
+            'PAYLOAD    : REDIRECTED -> /dev/null',
           ],
         },
       ],
     };
-    const term08Med: MegaTerminal = {
-      id: 'term-08-med',
-      x: 5,
-      y: 15,
-      label: 'MED-STATION // 08-WEST',
-      header: 'SUIT VITALITY DISPENSER // SECTOR 08',
+
+    const term08AnchorW: MegaTerminal = {
+      id: 'term-08-anchor-w',
+      x: 3,
+      y: 22,
+      label: 'SANDBOX ANCHOR [WEST] // INITIATE OVERLOAD',
+      header: 'LOOPBACK ANCHOR // WEST WING',
+      kind: 'RELAY_LOCK',
+      relayId: 'sandbox-anchor-08-w',
+      entries: [
+        {
+          stamp: 'ANCHOR WEST // ARMED',
+          lines: ['HOLD WEST BAY FOR 9 SECONDS TO BURN OUT LOOPBACK RELAY.'],
+        },
+      ],
+    };
+
+    const term08AnchorE: MegaTerminal = {
+      id: 'term-08-anchor-e',
+      x: 40,
+      y: 22,
+      label: 'SANDBOX ANCHOR [EAST] // INITIATE OVERLOAD',
+      header: 'LOOPBACK ANCHOR // EAST WING',
+      kind: 'RELAY_LOCK',
+      relayId: 'sandbox-anchor-08-e',
+      entries: [
+        {
+          stamp: 'ANCHOR EAST // ARMED',
+          lines: ['HOLD EAST BAY FOR 9 SECONDS TO BURN OUT LOOPBACK RELAY.'],
+        },
+      ],
+    };
+
+    const term08AnchorS: MegaTerminal = {
+      id: 'term-08-anchor-s',
+      x: 22,
+      y: 40,
+      label: 'SANDBOX ANCHOR [SOUTH] // INITIATE OVERLOAD',
+      header: 'LOOPBACK ANCHOR // SOUTH WING',
+      kind: 'RELAY_LOCK',
+      relayId: 'sandbox-anchor-08-s',
+      entries: [
+        {
+          stamp: 'ANCHOR SOUTH // ARMED',
+          lines: ['HOLD SOUTH BAY FOR 9 SECONDS TO BURN OUT LOOPBACK RELAY.'],
+        },
+      ],
+    };
+
+    const term08MedNW: MegaTerminal = {
+      id: 'term-08-med-nw',
+      x: 9,
+      y: 13,
+      label: 'MED-STATION // 08-NW FLANK',
+      header: 'SUIT VITALITY DISPENSER // NW POCKET',
       kind: 'MED_STATION',
       maxUses: 2,
-      entries: [{ stamp: 'MED // STANDBY', lines: ['FINAL VITALITY RECHARGE BEFORE CORE DESCENT.'] }],
+      entries: [{ stamp: 'MED // STANDBY', lines: ['EMERGENCY BIO-GEL RESERVOIR ONLINE.'] }],
+    };
+
+    const term08MedSE: MegaTerminal = {
+      id: 'term-08-med-se',
+      x: 34,
+      y: 31,
+      label: 'MED-STATION // 08-SE FLANK',
+      header: 'SUIT VITALITY DISPENSER // SE POCKET',
+      kind: 'MED_STATION',
+      maxUses: 2,
+      entries: [{ stamp: 'MED // STANDBY', lines: ['EMERGENCY BIO-GEL RESERVOIR ONLINE.'] }],
     };
 
     const term08Proof: MegaTerminal = {
       id: 'term-08-proof',
-      x: 26,
-      y: 5,
+      x: 5,
+      y: 38,
       label: 'HIDDEN ARCHIVE // QUARANTINE WARRANT',
       header: 'SECTOR 08 // UNREDACTED INCIDENT FILE',
       kind: 'LOG',
@@ -2999,83 +3169,119 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       ],
     };
 
-    const terminals8 = [term08A, term08Med, term08Proof];
-    const bulkheads8 = [bh08A, bh08B];
-    const scenery8: DungeonSceneryProp[] = [
-      { x: 12, y: 12, kind: 'CARD_MONUMENT' },
-      { x: 19, y: 12, kind: 'CARD_MONUMENT' },
-      { x: 12, y: 19, kind: 'CARD_MONUMENT' },
-      { x: 19, y: 19, kind: 'CARD_MONUMENT' },
-      { x: 6, y: 6, kind: 'MEGA_CHAIN' },
-      { x: 25, y: 6, kind: 'MEGA_CHAIN' },
-      { x: 6, y: 25, kind: 'MEGA_CHAIN' },
-      { x: 25, y: 25, kind: 'MEGA_CHAIN' },
+    const terminals8A = [term08Core];
+    const terminals8B = [
+      term08AnchorW,
+      term08AnchorE,
+      term08AnchorS,
+      term08MedNW,
+      term08MedSE,
+      term08Proof,
     ];
-    const inscriptions8A: DungeonInscription[] = [
-      { x: 16, y: 27, kind: 'CRITICAL', text: 'ELEV -09 // BRONZE OSSUARY — ACCESS CENTRAL ARCHIVE TO UNSEAL NORTH GATE' },
+    const bulkheads8A = [bh08A];
+    const bulkheads8B = [bh08A, bh08B];
+
+    const scenery8A: DungeonSceneryProp[] = [];
+    const scenery8B: DungeonSceneryProp[] = [
+      { x: 20, y: 10, kind: 'SIGNAL_PYLON' },
+      { x: 24, y: 10, kind: 'SIGNAL_PYLON' },
+      { x: 20, y: 4, kind: 'SIGNAL_PYLON' },
+      { x: 24, y: 4, kind: 'SIGNAL_PYLON' },
+      { x: 5, y: 19, kind: 'CONDUIT_STACK' },
+      { x: 38, y: 25, kind: 'CONDUIT_STACK' },
+      { x: 19, y: 39, kind: 'CONDUIT_STACK' },
+      { x: 10, y: 6, kind: 'MEGA_CHAIN' },
+      { x: 34, y: 6, kind: 'MEGA_CHAIN' },
+      { x: 10, y: 38, kind: 'MEGA_CHAIN' },
+      { x: 34, y: 38, kind: 'MEGA_CHAIN' },
     ];
-    const inscriptions8B: DungeonInscription[] = [
-      { x: 16, y: 9, kind: 'CRITICAL', text: 'NORTH GATE UNSEALED // BULKHEAD 08-B LEADS TO THE GREAT VENUTIAN CORE' },
+
+    const lights8A = [
+      // Bright, clinical white chamber + dead-center emerald beacon
+      { x: 22.5, y: 22.5, r: 0.18, g: 1.0, b: 0.48, radius: 8.5, intensity: 1.42 },
+      { x: 19.0, y: 19.0, r: 0.92, g: 0.97, b: 1.0, radius: 9.5, intensity: 0.96 },
+      { x: 26.0, y: 19.0, r: 0.92, g: 0.97, b: 1.0, radius: 9.5, intensity: 0.96 },
+      { x: 19.0, y: 25.5, r: 0.92, g: 0.97, b: 1.0, radius: 9.5, intensity: 0.96 },
+      { x: 26.0, y: 25.5, r: 0.92, g: 0.97, b: 1.0, radius: 9.5, intensity: 0.96 },
+    ];
+
+    const lights8B = [
+      // Center dais red pulse, 3 hot amber/crimson wing anchor beacons, visible North bulkhead, flank med-green, SW proof blue
+      { x: 22.5, y: 22.5, r: 0.88, g: 0.16, b: 0.18, radius: 8.0, intensity: 0.78 },
+      { x: 4.5, y: 22.5, r: 1.0, g: 0.36, b: 0.12, radius: 10.5, intensity: 1.42 },
+      { x: 39.5, y: 22.5, r: 1.0, g: 0.36, b: 0.12, radius: 10.5, intensity: 1.42 },
+      { x: 22.5, y: 39.5, r: 1.0, g: 0.36, b: 0.12, radius: 10.5, intensity: 1.42 },
+      { x: 22.5, y: 3.5, r: 1.0, g: 0.18, b: 0.24, radius: 12.0, intensity: 1.55 },
+      { x: 9.5, y: 13.5, r: 0.20, g: 0.95, b: 0.56, radius: 5.5, intensity: 0.88 },
+      { x: 34.5, y: 31.5, r: 0.20, g: 0.95, b: 0.56, radius: 5.5, intensity: 0.88 },
+      { x: 5.5, y: 38.5, r: 0.38, g: 0.72, b: 1.0, radius: 6.0, intensity: 0.74 },
     ];
 
     const layer08A: MegaLayerVariant = {
       id: '08-A',
       grid: gridA,
-      floorH,
-      ceilH,
-      ceilTopH,
-      wallH,
-      scenery: scenery8,
-      terminals: terminals8,
-      inscriptions: inscriptions8A,
+      floorH: floorHA,
+      ceilH: ceilHA,
+      ceilTopH: ceilTopHA,
+      wallH: wallHA,
+      scenery: scenery8A,
+      terminals: terminals8A,
+      inscriptions: [],
       exit: { x: bh08B.x, y: bh08B.y, label: bh08B.label },
-      bulkheads: bulkheads8,
+      bulkheads: bulkheads8A,
       portalSwaps: [],
+      customLights: lights8A,
+      wallHeightScaleOverride: 5.6,
+      elevLabelOverride: 'ELEV -09.0 // INJECTION CORE',
     };
+
     const layer08B: MegaLayerVariant = {
       id: '08-B',
       grid: gridB,
-      floorH,
-      ceilH,
-      ceilTopH,
-      wallH,
-      scenery: scenery8,
-      terminals: terminals8,
-      inscriptions: inscriptions8B,
+      floorH: floorHB,
+      ceilH: ceilHB,
+      ceilTopH: ceilTopHB,
+      wallH: wallHB,
+      scenery: scenery8B,
+      terminals: terminals8B,
+      inscriptions: [],
       exit: { x: bh08B.x, y: bh08B.y, label: bh08B.label },
-      bulkheads: bulkheads8,
+      bulkheads: bulkheads8B,
       portalSwaps: [],
+      customLights: lights8B,
+      wallHeightScaleOverride: 12.6,
+      elevLabelOverride: 'ELEV -09.0 // LOOPBACK VAULT',
     };
 
     return {
       id: 'megastructure-08',
-      title: 'SECTOR 08 // BRONZE OSSUARY',
-      subtitle: 'ELEV -09 // ZEALOT SANCTUM',
+      title: 'SECTOR 08 // LOOPBACK CHAMBER',
+      subtitle: 'ELEV -09 // HONEYPOT SANDBOX',
       mode: 'SANDBOX',
       biome: 'CRYPT',
       act: 1,
       grid: gridA,
-      floorH,
-      ceilH,
-      ceilTopH,
-      wallH,
-      wrapAround: true,
+      floorH: floorHA,
+      ceilH: ceilHA,
+      ceilTopH: ceilTopHA,
+      wallH: wallHA,
+      wrapAround: false,
       megastructure: true,
       megaDepth: 8,
-      megaStyle: 'HELIX',
+      megaStyle: 'GALLERY',
       megaLayerId: '08-A',
       megaLayers: { '08-A': layer08A, '08-B': layer08B },
       portalSwaps: [],
-      terminals: terminals8,
-      bulkheads: bulkheads8,
-      stalkerProfile: 'CAT_AND_MOUSE',
-      start: { x: 16, y: 28, dir: 0 },
-      ascentStart: { x: 16, y: 3, dir: 2 },
+      terminals: terminals8A,
+      bulkheads: bulkheads8A,
+      stalkerProfile: 'PASSIVE',
+      start: { x: 22, y: 25, dir: 0 },
+      ascentStart: { x: 22, y: 3, dir: 2 },
       exit: { x: bh08B.x, y: bh08B.y, label: bh08B.label },
-      inscriptions: inscriptions8A,
+      inscriptions: [],
       entitySlots: [],
       shrines: [],
-      scenery: scenery8,
+      scenery: scenery8A,
     };
   }
 
