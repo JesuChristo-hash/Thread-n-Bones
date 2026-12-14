@@ -520,10 +520,15 @@ function getLayerLightsForFrameModule(
       const dx = isBase ? wrapRel(sl.x - refX, mapW, theme.wrapAround) : sl.x - refX;
       const dy = isBase ? wrapRel(sl.y - refY, mapH, theme.wrapAround) : sl.y - refY;
       if (dx * dx + dy * dy < 160) {
+        const s03AlertMul =
+          layout.id === 'megastructure-03' && sl.r > 0.95 && sl.b < 0.2
+            ? 0.64 + 0.36 * Math.sin(t * 9.5)
+            : 1.0;
         list.push({
           ...sl,
           x: isBase ? refX + dx : sl.x,
           y: isBase ? refY + dy : sl.y,
+          intensity: sl.intensity * s03AlertMul,
         });
       }
     }
@@ -9703,15 +9708,19 @@ function drawHeightmapWallSpan(
     }
   }
 
+  const isS03AlertTerm = fc.layout.id === 'megastructure-03' && cell === 6;
+  const s03AlertPulse = isS03AlertTerm ? 0.68 + 0.32 * Math.sin(fc.t * 10.5) : 0;
   const doorBaseH = curH > -5.5 ? curH : 0.0;
   const rawFeatH =
-    cell === 4 || cell === 9
-      ? 1.48
-      : cell === 13 || cell === 14
-        ? 1.58
-        : cell === 7
-          ? 1.85
-          : 1.38;
+    isS03AlertTerm
+      ? 1.68
+      : cell === 4 || cell === 9
+        ? 1.48
+        : cell === 13 || cell === 14
+          ? 1.58
+          : cell === 7
+            ? 1.85
+            : 1.38;
   const featH = Math.min(rawFeatH, Math.max(0.5, tileWallH - doorBaseH));
 
   for (let y = drawStart; y <= drawEnd; y++) {
@@ -9727,10 +9736,22 @@ function drawHeightmapWallSpan(
       texY = (vTile | 0) & TEX_MASK;
     }
     const tidx = (texY << 7) | texX;
-    const em = tex.emissive[tidx] * (1 / 255);
+    let em = tex.emissive[tidx] * (1 / 255);
     let tr = tex.r[tidx];
     let tg = tex.g[tidx];
     let tb = tex.b[tidx];
+    if (isS03AlertTerm && tex === featTex) {
+      if (em > 0.15) {
+        const hi = em > 0.6;
+        tr = 255;
+        tg = hi ? 84 + 70 * s03AlertPulse : 44 + 42 * s03AlertPulse;
+        tb = hi ? 34 : 18;
+        em = Math.min(1.85, (hi ? 1.35 : 0.95) * (0.82 + 0.38 * s03AlertPulse));
+      } else {
+        tr = Math.min(255, tr + 38 * s03AlertPulse);
+        tg = Math.min(255, tg + 8 * s03AlertPulse);
+      }
+    }
     if (flatMix > 0 && em < 0.25) {
       tr += (76 - tr) * flatMix;
       tg += (81 - tg) * flatMix;
@@ -9749,7 +9770,12 @@ function drawHeightmapWallSpan(
           ? Math.min(0.92, (-2.0 - worldZ) / 6.5)
           : 0;
     const rawFog = 1 - (1 - horizFog) * (1 - vertFog);
-    const effFog = em > 0.5 ? rawFog * 0.35 : rawFog;
+    const effFog =
+      isS03AlertTerm && tex === featTex && em > 0.4
+        ? rawFog * 0.12
+        : em > 0.5
+          ? rawFog * 0.35
+          : rawFog;
 
     const pixIdx = y * BUF_W + i;
     depthBuf[pixIdx] = nextDist;
@@ -10645,6 +10671,37 @@ function renderHeightmapDda(fc: FramePassContext): void {
                     const uCh = getCellCeilH(curCeilHGrid, ux, uy, mapW, mapH);
                     const uCth = getCellCeilTop(curCeilTopGrid, ux, uy, mapW, mapH);
                     if (yClipTop < wTop) {
+                      let upperClipBot = wTop - 1;
+                      if (uCh < 50 && uCth >= 50 && uCh < curCeilH - 0.01) {
+                        const topRefH = curCeilH < 50 ? curCeilH : theme.wallHeightScale;
+                        const yDropTop = Math.max(
+                          yClipTop,
+                          Math.floor(halfHBuf + ((curEyeZ - topRefH) * fc.projH) / nextDist)
+                        );
+                        const yDropBot = Math.min(
+                          upperClipBot,
+                          Math.floor(halfHBuf + ((curEyeZ - uCh) * fc.projH) / nextDist)
+                        );
+                        if (yDropTop <= yDropBot) {
+                          drawHeightmapCeilDropSpan(
+                            fc,
+                            i,
+                            side,
+                            nextDist,
+                            yDropTop,
+                            yDropBot,
+                            curEyeZ,
+                            curCamX,
+                            curCamY,
+                            curRayDirX,
+                            curRayDirY
+                          );
+                          upperClipBot = yDropTop - 1;
+                        }
+                        // Enclosed ceiling (uCth >= 50) has no over-roof view; pixels above topRefH are open sky.
+                        upperClipBot = yClipTop - 1;
+                      }
+                      if (yClipTop <= upperClipBot) {
                       branchStack.push({
                         mapX,
                         mapY,
@@ -10673,7 +10730,7 @@ function renderHeightmapDda(fc: FramePassContext): void {
                         curCeilH: uCh,
                         curCeilTop: uCth,
                         yClipTop,
-                        yClipBottom: wTop - 1,
+                        yClipBottom: upperClipBot,
                         portalBounces,
                         guard,
                         vCamX,
@@ -10686,6 +10743,7 @@ function renderHeightmapDda(fc: FramePassContext): void {
                         viewKey,
                         drawAbyss: false,
                       });
+                      }
                     }
                     if (yClipBottom > wBot && branchStack.length < 2) {
                       branchStack.push({

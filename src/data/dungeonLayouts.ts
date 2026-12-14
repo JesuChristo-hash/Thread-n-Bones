@@ -1137,7 +1137,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       role: 'DESCENT_B',
       targetDepth: 3,
       requiresGvUpload: true,
-      targetSpawn: { x: 16, y: 18, dir: 0 },
+      targetSpawn: { x: 17, y: 19, dir: 3 },
     };
 
     const term02Uplink: MegaTerminal = {
@@ -1669,7 +1669,8 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       elevLabelOverride: 'ELEV -04.0 // STAIRWELL SHAFT',
       customLights: [
         ...ringAmbientLights,
-        { x: 12.2, y: 16.5, r: 0.98, g: 0.36, b: 0.14, radius: 5.0, intensity: 1.05 },
+        { x: 12.15, y: 16.5, r: 1.0, g: 0.2, b: 0.08, radius: 7.5, intensity: 2.15 },
+        { x: 12.8, y: 18.4, r: 0.98, g: 0.26, b: 0.1, radius: 5.5, intensity: 1.1 },
       ],
     };
 
@@ -1742,8 +1743,8 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       terminals: layer03Live.terminals,
       bulkheads: [],
       stalkerProfile: 'PASSIVE',
-      start: { x: 16, y: 18, dir: 0 },
-      ascentStart: { x: 16, y: 18, dir: 0 },
+      start: { x: 17, y: 19, dir: 3 },
+      ascentStart: { x: 17, y: 19, dir: 3 },
       exit: layer03Live.exit,
       inscriptions: [],
       entitySlots: [],
@@ -1792,7 +1793,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       }
       g[4][11] = 8;
       g[4][21] = 8;
-      g[4][16] = 6; // Relay 04-2 flush on North wall (repeats every 10m inside infinite loop)
+      g[4][16] = 13; // Relay 04-2 flush on North wall (repeats every 10m inside infinite loop)
 
       // South, West, and East architectural beams & wall ribs
       for (const bx of [10, 21]) {
@@ -1821,14 +1822,14 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       stampRect(g, 4, 15, 1, 2, 0);
       stampRect(ch, 4, 15, 1, 2, 3.0);
       stampRect(cth, 4, 15, 1, 2, 99);
-      g[15][3] = 6;
+      g[15][3] = 13;
       g[16][3] = 8;
 
       // Alcove 3 (East outer wall): Relay 04-3 at (28, 15) facing West into (27, 15..16)
       stampRect(g, 27, 15, 1, 2, 0);
       stampRect(ch, 27, 15, 1, 2, 3.0);
       stampRect(cth, 27, 15, 1, 2, 99);
-      g[15][28] = 6;
+      g[15][28] = 13;
       g[16][28] = 8;
 
       // South inner doorway (x=15..16, y=22..23) ? opens ONLY on 04-OPEN to portal-swap into 04-ABYSS

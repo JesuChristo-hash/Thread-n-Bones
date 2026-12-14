@@ -860,7 +860,7 @@ export default function FirstPersonTestScreen({
   const spriteCacheRef = useRef(new Map<string, HTMLImageElement>());
 
   const [megaDepth, setMegaDepth] = useState<number>(() =>
-    Math.max(0, Math.min(5, Math.floor(initialMegaDepth ?? 0)))
+    Math.max(0, Math.min(9, Math.floor(initialMegaDepth ?? 0)))
   );
   const [sectorResetTick, setSectorResetTick] = useState<number>(0);
   const s05SiegeRef = useRef<{
@@ -1113,7 +1113,7 @@ export default function FirstPersonTestScreen({
   const helixPassesRef = useRef<{ asc: number; desc: number }>({ asc: 0, desc: 0 });
 
   useEffect(() => {
-    setMegaDepth(mode === 'SANDBOX' ? Math.max(0, Math.min(5, Math.floor(initialMegaDepth ?? 0))) : 0);
+    setMegaDepth(mode === 'SANDBOX' ? Math.max(0, Math.min(9, Math.floor(initialMegaDepth ?? 0))) : 0);
     const useRange = mode === 'SANDBOX' && Boolean(initialCombatRange);
     setCombatRangeActive(useRange);
     setNachtTestActive(false);
@@ -1529,7 +1529,7 @@ export default function FirstPersonTestScreen({
       layout.id !== 'mega-map-lab'
     ) {
       const st = megaStoryRef.current;
-      if (st.gvSevered || st.megaEnding === 'SEVERANCE' || st.megaEnding === 'THIRD_PATH' || st.megaEnding === 'DUSTY_CORNER' || st.megaEnding === 'SEVERED') {
+      if (st.gvSevered || st.megaEnding === 'SEVERANCE' || st.megaEnding === 'THIRD_PATH') {
         return;
       }
       if (megaDepth === 6) {
@@ -2067,6 +2067,16 @@ export default function FirstPersonTestScreen({
       setS08Breached(false);
       s08AnchorKilledRef.current = false;
       setS08AnchorKilled(false);
+      setS08HudState({
+        killedCount: 0,
+        killedW: false,
+        killedE: false,
+        killedS: false,
+        activeWing: null,
+        overloadPct: 0,
+        overloadPaused: false,
+        surveyorActive: false,
+      });
     }
 
     if (ly.id === 'megastructure-09') {
@@ -2085,7 +2095,6 @@ export default function FirstPersonTestScreen({
       }
       const alreadySevered =
         megaStoryRef.current.megaEnding === 'SEVERANCE' ||
-        megaStoryRef.current.megaEnding === 'DUSTY_CORNER' ||
         megaStoryRef.current.gvSevered;
       if (alreadySevered) {
         megaEnemiesRef.current = [];
@@ -2297,10 +2306,11 @@ export default function FirstPersonTestScreen({
   );
 
   const sector02SpawnerRef = useRef<{
-    minRespawnCd: number;
-    trickleCd: number;
+    breatherCd: number;
+    inBreather: boolean;
+    waveNum: number;
     serial: number;
-  }>({ minRespawnCd: 0, trickleCd: 5.5, serial: 0 });
+  }>({ breatherCd: 0, inBreather: false, waveNum: 0, serial: 0 });
 
   const spawnSector02SingleEnemy = useCallback((preferredKind?: 'SPECIMEN' | 'CONSTRUCT') => {
     const spots: Array<{ x: number; y: number }> = [
@@ -2354,7 +2364,7 @@ export default function FirstPersonTestScreen({
   }, []);
 
   const startSector02Lockdown = useCallback(() => {
-    sector02SpawnerRef.current = { minRespawnCd: 1.4, trickleCd: 6.5, serial: 0 };
+    sector02SpawnerRef.current = { breatherCd: 0, inBreather: false, waveNum: 1, serial: 0 };
     megaEnemiesRef.current = [];
     megaEnemyAiRef.current = {};
     megaProjectilesRef.current = [];
@@ -2363,7 +2373,7 @@ export default function FirstPersonTestScreen({
     spawnSector02SingleEnemy('SPECIMEN');
     megaCombatRef.current.weaponGraceTimer = 0;
     try { ChiptuneAudio.playBulkheadClunk?.(); } catch {}
-    showWhisper('CORRIDOR SEALED // OVERRIDE CENTRAL COMPUTER CORE TO STAND DOWN', 4200, 'CRITICAL');
+    showWhisper('CORRIDOR SEALED // CLEAR WAVE TO OPEN CORE OVERRIDE WINDOW', 4200, 'CRITICAL');
     pushGvComm('GV // "Antibodies. You\'ll have to fend them off in order to finish the packet transfer."', 7600);
   }, [pushGvComm, showWhisper, spawnSector02SingleEnemy]);
 
@@ -2381,27 +2391,29 @@ export default function FirstPersonTestScreen({
       if (en.state !== 'DEAD') alive += 1;
     }
     const sp = sector02SpawnerRef.current;
-    // Never fewer than 2 active on deck
-    if (alive < 2) {
-      sp.minRespawnCd -= dt;
-      if (sp.minRespawnCd <= 0) {
-        spawnSector02SingleEnemy();
-        sp.minRespawnCd = 1.35;
+    if (alive === 0) {
+      if (!sp.inBreather) {
+        sp.inBreather = true;
+        sp.breatherCd = 14.0;
+        showWhisper('DECK CLEAR // BREATHER WINDOW OPEN ? ACCESS CORE TERMINAL', 3600, 'CRITICAL');
+      } else {
+        sp.breatherCd -= dt;
+        if (sp.breatherCd <= 0) {
+          sp.inBreather = false;
+          sp.waveNum += 1;
+          const waveKinds: Array<'SPECIMEN' | 'CONSTRUCT'> =
+            sp.waveNum % 2 === 0
+              ? ['CONSTRUCT', 'SPECIMEN', 'CONSTRUCT']
+              : ['SPECIMEN', 'CONSTRUCT', 'SPECIMEN'];
+          for (const k of waveKinds) spawnSector02SingleEnemy(k);
+          showWhisper(`SECURITY WAVE ${sp.waveNum} INBOUND // CLEAR DECK FOR NEXT WINDOW`, 3200, 'CRITICAL');
+        }
       }
-    } else {
-      sp.minRespawnCd = 1.1;
+    } else if (sp.inBreather) {
+      sp.inBreather = false;
+      sp.breatherCd = 0;
     }
-    // Steady pressure trickle capped strictly at <= 5 alive
-    if (alive < 5) {
-      sp.trickleCd -= dt;
-      if (sp.trickleCd <= 0) {
-        spawnSector02SingleEnemy();
-        sp.trickleCd = alive >= 4 ? 9.0 : 6.8;
-      }
-    } else {
-      sp.trickleCd = Math.max(sp.trickleCd, 4.5);
-    }
-  }, [spawnSector02SingleEnemy]);
+  }, [showWhisper, spawnSector02SingleEnemy]);
 
   useEffect(() => {
     return () => {
@@ -2636,6 +2648,22 @@ export default function FirstPersonTestScreen({
           const spawnH = liveGeoRef.current.floorH?.[spawnGy]?.[spawnGx] ?? 0;
           camRef.current.eyeZ = spawnH + 0.5;
           simRef.current.lastSafeZ = spawnH + 0.5;
+        } else if (layout.id === 'megastructure-04' && depth === 4) {
+          const rMap4 = megaStoryRef.current.relaysUnlocked || {};
+          const rCount4 = ['relay-04-1', 'relay-04-2', 'relay-04-3'].filter((k) => rMap4[k]).length;
+          const targetLayer4 =
+            rCount4 >= 3 ? '04-OPEN' : rCount4 === 2 ? '04-R2' : rCount4 === 1 ? '04-R1' : '04-R0';
+          const syncGeo4 =
+            targetLayer4 !== liveGeoRef.current.layerId && layout.megaLayers?.[targetLayer4]
+              ? buildLiveGeoForLayer(layout, targetLayer4)
+              : liveGeoRef.current;
+          if (syncGeo4.grid[15]) syncGeo4.grid[15][3] = rMap4['relay-04-1'] ? 14 : 13;
+          if (syncGeo4.grid[4]) syncGeo4.grid[4][16] = rMap4['relay-04-2'] ? 14 : 13;
+          if (syncGeo4.grid[15]) syncGeo4.grid[15][28] = rMap4['relay-04-3'] ? 14 : 13;
+          liveGeoRef.current = syncGeo4;
+          simRef.current.shiftStates = syncGeo4.shiftStates;
+          simRef.current.lastAutomapLayer = '';
+          simRef.current.lastPromptKey = '';
         } else if (layout.id === 'megastructure-02' && depth === 2) {
           const st2 = megaStoryRef.current;
           const targetLayer2 = st2.relaysUnlocked['core-02']
@@ -4432,7 +4460,6 @@ export default function FirstPersonTestScreen({
     w.recoil = Math.max(w.recoil, 0.22);
     c.rechargeAcc = 0;
     c.rechargeDelay = 0;
-    adsHeldRef.current = false;
     setIsAds(false);
     try {
       ChiptuneAudio.playArcLanceRecharge?.(1, w.maxCharge);
@@ -4767,18 +4794,17 @@ export default function FirstPersonTestScreen({
     // Chorded LMB while holding RMB (ADS) does not fire pointerdown in Pointer Events; catch it via mousedown
     const onWindowMouseDown = (e: MouseEvent) => {
       if (modalPausedRef.current) return;
-      if (e.button === 0 && adsHeldRef.current) {
+      const ly = layoutRef.current;
+      const hasMegaLance =
+        ly.megastructure &&
+        ((ly.id === 'mega-combat-test-range' || ly.id === 'mega-nacht-test') ? rangeArmedRef.current : megaStoryRef.current.hasMegaWeapon);
+      if (!hasMegaLance) return;
+      if (e.button === 0) {
         mouseFireHeldRef.current = true;
-        combatRangeActionsRef.current.fire();
+        if (adsHeldRef.current) combatRangeActionsRef.current.fire();
       } else if (e.button === 2) {
-        const ly = layoutRef.current;
-        const hasMegaLance =
-          ly.megastructure &&
-          ((ly.id === 'mega-combat-test-range' || ly.id === 'mega-nacht-test') ? rangeArmedRef.current : megaStoryRef.current.hasMegaWeapon);
-        if (hasMegaLance && !megaWeaponRef.current.overheated) {
-          adsHeldRef.current = true;
-          setIsAds(true);
-        }
+        adsHeldRef.current = true;
+        if (!megaWeaponRef.current.overheated) setIsAds(true);
       }
     };
     const onWindowMouseUp = (e: MouseEvent) => {
@@ -5125,11 +5151,23 @@ export default function FirstPersonTestScreen({
   useEffect(() => {
     let rafId = 0;
 
+    const applyS04RelayTiles = (geo: LiveGeoState) => {
+      if (layout.id !== 'megastructure-04' || geo.layerId === '04-ABYSS') return;
+      const rMap = megaStoryRef.current.relaysUnlocked || {};
+      if (geo.grid[15]) geo.grid[15][3] = rMap['relay-04-1'] ? 14 : 13;
+      if (geo.grid[4]) geo.grid[4][16] = rMap['relay-04-2'] ? 14 : 13;
+      if (geo.grid[15]) geo.grid[15][28] = rMap['relay-04-3'] ? 14 : 13;
+    };
+
     const getOrLoadLayer = (targetLayerId: string): LiveGeoState | null => {
       const existing = layerCacheRef.current.get(targetLayerId);
-      if (existing) return existing;
+      if (existing) {
+        applyS04RelayTiles(existing);
+        return existing;
+      }
       if (!layout.megaLayers?.[targetLayerId]) return null;
       const built = buildLiveGeoForLayer(layout, targetLayerId);
+      applyS04RelayTiles(built);
       layerCacheRef.current.set(targetLayerId, built);
       return built;
     };
@@ -5554,9 +5592,15 @@ export default function FirstPersonTestScreen({
 
             // Dying facility terminal at West wall (11.5, 16.5) when descending on first loop
             const distToTerm = Math.hypot(cam.x - 11.5, cam.y - 16.5);
-            if (s03.termPhase === 'WAITING' && s03.totalAngle < -0.65 && distToTerm < 3.6) {
+            if (
+              s03.termPhase === 'WAITING' &&
+              s03.totalAngle < -0.65 &&
+              cam.x < 14.0 &&
+              cam.y < 18.2 &&
+              distToTerm < 2.9
+            ) {
               s03.termPhase = 'FLASHING';
-              s03.termKillAt = now + 2200;
+              s03.termKillAt = now + 3400;
               triggerSecurityEvent(
                 'RED',
                 'FOREIGN UPLINK DETECTED // DESCENT LOCKED',
@@ -6189,9 +6233,13 @@ export default function FirstPersonTestScreen({
           }
           const canAdsNow = hasWeaponNow && (w.equipAnim ?? 1) > 0.85 && !w.overheated && !modalPausedRef.current;
           const targetAds = canAdsNow && adsHeldRef.current ? 1 : 0;
-          if (!canAdsNow && adsHeldRef.current) {
+          if (modalPausedRef.current && adsHeldRef.current) {
             adsHeldRef.current = false;
             setIsAds(false);
+          } else if (!canAdsNow && adsBlendRef.current > 0.02) {
+            setIsAds(false);
+          } else if (targetAds === 1 && adsBlendRef.current < 0.02) {
+            setIsAds(true);
           }
           const adsRate = targetAds > adsBlendRef.current ? 9.5 : 11.0;
           adsBlendRef.current += (targetAds - adsBlendRef.current) * Math.min(1, dt * adsRate);
@@ -6271,7 +6319,7 @@ export default function FirstPersonTestScreen({
           });
 
           // Enemy AI tick (dormant until player has Arc-Lance + grace window; Peaceful debug freezes AI)
-          const godhoodActive = megaStoryRef.current.megaEnding === 'GODHOOD' || megaStoryRef.current.megaEnding === 'COMPLIANCE' || megaStoryRef.current.megaEnding === 'THIRD_PATH';
+          const godhoodActive = megaStoryRef.current.megaEnding === 'COMPLIANCE' || megaStoryRef.current.megaEnding === 'THIRD_PATH';
           const aiFrozen = Boolean(megaDebugFlagsRef.current.disableEnemies);
           const combatActive = (!godhoodActive || isRange) && hasWeaponNow && c.weaponGraceTimer <= 0 && !aiFrozen;
           const aiStepRes = stepMegaEnemiesAi({
@@ -6733,6 +6781,10 @@ export default function FirstPersonTestScreen({
 
           // Emergency sector reboot at 0% Vitality
           if (c.hp <= 0) {
+            adsHeldRef.current = false;
+            adsBlendRef.current = 0;
+            setIsAds(false);
+            megaWeaponRef.current.ads = 0;
             c.hp = 100;
             c.shield = 100;
             c.hpRegenDelay = 0;
@@ -8121,6 +8173,10 @@ export default function FirstPersonTestScreen({
         // Emergency sector reboot at 0% Vitality
         if (c.hp <= 0) {
           setActiveTerminal(null);
+          adsHeldRef.current = false;
+          adsBlendRef.current = 0;
+          setIsAds(false);
+          megaWeaponRef.current.ads = 0;
           c.hp = 100;
           c.shield = 100;
           c.hpRegenDelay = 0;
@@ -8128,7 +8184,7 @@ export default function FirstPersonTestScreen({
           c.hurtFlash = 1.0;
           let rstX = layout.start.x;
           let rstY = layout.start.y;
-          if (layout.id === 'megastructure-02' && layout.megaLayers?.['02-ALARM']) {
+          if (layout.id === 'megastructure-02' && megaStoryRef.current.gvUploaded && layout.megaLayers?.['02-ALARM']) {
             const alarmGeo = buildLiveGeoForLayer(layout, '02-ALARM');
             liveGeoRef.current = alarmGeo;
             activeGeo = alarmGeo;
@@ -8306,7 +8362,7 @@ export default function FirstPersonTestScreen({
                 : layout.id === 'megastructure-09'
                   ? (() => {
                       const end = megaStoryRef.current.megaEnding;
-                      if (end === 'COMPLIANCE' || end === 'GODHOOD') {
+                      if (end === 'COMPLIANCE') {
                         return {
                           ...baseRenderTheme,
                           id: 'biome-megastructure-09',
@@ -8322,7 +8378,7 @@ export default function FirstPersonTestScreen({
                           ceilBottom: '#1f4d6e',
                         };
                       }
-                      if (end === 'SEVERANCE' || end === 'DUSTY_CORNER') {
+                      if (end === 'SEVERANCE') {
                         return {
                           ...baseRenderTheme,
                           id: 'biome-megastructure-09',
@@ -8551,9 +8607,9 @@ export default function FirstPersonTestScreen({
     // Right-click engages Arc-Lance down-the-barrel ADS zoom
     if (e.button === 2) {
       e.preventDefault();
-      if (hasMegaLance && !megaWeaponRef.current.overheated) {
+      if (hasMegaLance) {
         adsHeldRef.current = true;
-        setIsAds(true);
+        if (!megaWeaponRef.current.overheated) setIsAds(true);
       }
       if (!wasLocked && canvasRef.current?.requestPointerLock) {
         try {
@@ -10265,6 +10321,10 @@ export default function FirstPersonTestScreen({
                                           : '04-R1';
                                   if (layoutRef.current.megaLayers?.[nextLayerId]) {
                                     const nextGeo = buildLiveGeoForLayer(layoutRef.current, nextLayerId);
+                                    if (nextGeo.grid[15]) nextGeo.grid[15][3] = rMap['relay-04-1'] ? 14 : 13;
+                                    if (nextGeo.grid[4]) nextGeo.grid[4][16] = rMap['relay-04-2'] ? 14 : 13;
+                                    if (nextGeo.grid[15]) nextGeo.grid[15][28] = rMap['relay-04-3'] ? 14 : 13;
+                                    layerCacheRef.current.set(nextLayerId, nextGeo);
                                     liveGeoRef.current = nextGeo;
                                     simRef.current.shiftStates = nextGeo.shiftStates;
                                     simRef.current.lastAutomapLayer = '';
@@ -10492,11 +10552,6 @@ export default function FirstPersonTestScreen({
                                       uplinkGameRef.current = nextState;
                                       setUplinkGame(nextState);
                                       showWhisper(`CORE OVERRIDE // STAGE ${nextStage}/3 LOCKED`, 2400, 'CRITICAL');
-                                      let aliveNow = 0;
-                                      for (const en of megaEnemiesRef.current) {
-                                        if (en.state !== 'DEAD') aliveNow += 1;
-                                      }
-                                      if (aliveNow < 5) spawnSector02SingleEnemy();
                                     }
                                   } else {
                                     try { ChiptuneAudio.playTerminalBeep?.('scroll'); } catch {}
@@ -10896,7 +10951,7 @@ export default function FirstPersonTestScreen({
       {/* Sector 09 Finale Epilogue Modal */}
       {isMega && showGvConfrontation && (() => {
         const end = megaStory.megaEnding;
-        const isComp = end === 'COMPLIANCE' || end === 'GODHOOD';
+        const isComp = end === 'COMPLIANCE';
         const isThird = end === 'THIRD_PATH';
         const accentBorder = isThird
           ? 'border-[#f59e0b]/80 border-l-[#f59e0b]'
