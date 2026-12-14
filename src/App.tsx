@@ -11484,6 +11484,9 @@ export default function App() {
             onExit={(outcome) => {
               const activeSession = dungeonSession;
               if (outcome === 'ENTER_MEGASTRUCTURE') {
+                if (megaLockDepth === null && readMegastructureLockSync() === null) {
+                  resetMegaStoryState();
+                }
                 enterMegastructure(0);
                 return;
               }

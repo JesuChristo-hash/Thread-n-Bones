@@ -1461,7 +1461,23 @@ export default function FirstPersonTestScreen({
   const [offeringEntity, setOfferingEntity] = useState<DungeonEntity | null>(null);
   const [activeShrine, setActiveShrine] = useState<DungeonShrine | null>(null);
   const [activeTerminal, setActiveTerminal] = useState<MegaTerminal | null>(null);
-  const [megaStory, setMegaStory] = useState<MegaStoryState>(() => resetMegaStoryState());
+  const [megaStory, setMegaStory] = useState<MegaStoryState>(() => {
+    const saved = readMegaStoryState();
+    const resumeDepth =
+      mode === 'SANDBOX' ? Math.max(0, Math.min(9, Math.floor(initialMegaDepth ?? 0))) : 0;
+    if (mode === 'SANDBOX' && !initialCombatRange && resumeDepth >= 3 && !saved.hasMegaWeapon) {
+      return writeMegaStoryState({
+        hasMegaWeapon: true,
+        gvUploaded: saved.gvSevered || Boolean(saved.megaEnding) ? saved.gvUploaded : true,
+        relaysUnlocked: {
+          'sysadmin-00': true,
+          'loop-01': true,
+          'core-02': true,
+        },
+      });
+    }
+    return saved;
+  });
   const megaStoryRef = useRef<MegaStoryState>(megaStory);
   megaStoryRef.current = megaStory;
   const [gvCommLine, setGvCommLine] = useState<string>('');
@@ -1702,7 +1718,7 @@ export default function FirstPersonTestScreen({
   const ARC_LANCE_BOLT_LIFE = 1.05;
   const ARC_LANCE_CONVERGE_RANGE = 26.0;
   const megaWeaponRef = useRef<FpsMegaWeaponState>({
-    equipped: false,
+    equipped: megaStory.hasMegaWeapon,
     fireFlash: 0,
     recoil: 0,
     charge: ARC_LANCE_MAX_CHARGE,
@@ -1938,41 +1954,62 @@ export default function FirstPersonTestScreen({
       setS05HudState(null);
     }
     if (ly.id === 'megastructure-07') {
-      s07GantryRef.current = {
-        b1State: 'RETRACTED',
-        b2State: 'RETRACTED',
-        b3State: 'RETRACTED',
-        b1Timer: 0,
-        b2Timer: 0,
-        b3Timer: 0,
-        b1Segs: 0,
-        b2Segs: 0,
-        b3Segs: 0,
-        w3Spawned: false,
-        w3Cleared: false,
-        handshakePct: 90.8,
-        errTick: 0,
-      };
+      const s07Done = Boolean(megaStoryRef.current.relaysUnlocked?.['bridge-07-final']);
+      s07GantryRef.current = s07Done
+        ? {
+            b1State: 'LIT',
+            b2State: 'LIT',
+            b3State: 'LIT',
+            b1Timer: 13.4,
+            b2Timer: 14.4,
+            b3Timer: 6.8,
+            b1Segs: 8,
+            b2Segs: 9,
+            b3Segs: 13,
+            w3Spawned: true,
+            w3Cleared: true,
+            handshakePct: 99.4,
+            errTick: 0,
+          }
+        : {
+            b1State: 'RETRACTED',
+            b2State: 'RETRACTED',
+            b3State: 'RETRACTED',
+            b1Timer: 0,
+            b2Timer: 0,
+            b3Timer: 0,
+            b1Segs: 0,
+            b2Segs: 0,
+            b3Segs: 0,
+            w3Spawned: false,
+            w3Cleared: false,
+            handshakePct: 90.8,
+            errTick: 0,
+          };
       const geo7Rst = liveGeoRef.current;
       if (geo7Rst.layerId === '07-A' && geo7Rst.floorH) {
-        for (let y = 32; y <= 34; y++) for (let x = 20; x <= 27; x++) if (geo7Rst.floorH[y]) geo7Rst.floorH[y][x] = -12.0;
+        const b1H = s07Done ? 0.05 : -12.0;
+        const b2H = s07Done ? 0.06 : -12.0;
+        const b3H = s07Done ? 0.05 : -12.0;
+        const lockTile = s07Done ? 14 : 13;
+        for (let y = 32; y <= 34; y++) for (let x = 20; x <= 27; x++) if (geo7Rst.floorH[y]) geo7Rst.floorH[y][x] = b1H;
         for (let k = 0; k < 9; k++) {
           const cx = 29 - k;
           const cy = 24 - k;
-          if (geo7Rst.floorH[cy]) { geo7Rst.floorH[cy][cx] = -12.0; geo7Rst.floorH[cy][cx + 1] = -12.0; }
-          if (geo7Rst.floorH[cy + 1]) geo7Rst.floorH[cy + 1][cx] = -12.0;
+          if (geo7Rst.floorH[cy]) { geo7Rst.floorH[cy][cx] = b2H; geo7Rst.floorH[cy][cx + 1] = b2H; }
+          if (geo7Rst.floorH[cy + 1]) geo7Rst.floorH[cy + 1][cx] = b2H;
         }
-        for (let y = 6; y <= 8; y++) for (let x = 21; x <= 33; x++) if (geo7Rst.floorH[y]) geo7Rst.floorH[y][x] = -12.0;
-        if (geo7Rst.grid[33]) geo7Rst.grid[33][17] = 13;
-        if (geo7Rst.grid[26]) geo7Rst.grid[26][33] = 13;
-        if (geo7Rst.grid[10]) geo7Rst.grid[10][19] = 13;
+        for (let y = 6; y <= 8; y++) for (let x = 21; x <= 33; x++) if (geo7Rst.floorH[y]) geo7Rst.floorH[y][x] = b3H;
+        if (geo7Rst.grid[33]) geo7Rst.grid[33][17] = lockTile;
+        if (geo7Rst.grid[26]) geo7Rst.grid[26][33] = lockTile;
+        if (geo7Rst.grid[10]) geo7Rst.grid[10][19] = lockTile;
       }
       s07ErrPopupsRef.current = [];
       setS07ErrPopups([]);
       setS07HudState({
         errCode: 'PURGE HOST // 0x7F_VOID_BREACH',
-        handshakePct: 90.8,
-        status: 'OUTBOUND HANDSHAKE CREEPING',
+        handshakePct: s07Done ? 99.4 : 90.8,
+        status: s07Done ? 'BULKHEAD 07-B UNSEALED' : 'OUTBOUND HANDSHAKE CREEPING',
       });
     } else {
       s07ErrPopupsRef.current = [];
@@ -3323,6 +3360,7 @@ export default function FirstPersonTestScreen({
           patch.gvUploaded = true;
           patch.hasMegaWeapon = true;
           const nextStory = writeMegaStoryState(patch);
+          megaStoryRef.current = nextStory;
           setMegaStory(nextStory);
           megaWeaponRef.current.equipped = true;
           megaWeaponRef.current.equipAnim = 0.001;
@@ -3423,6 +3461,7 @@ export default function FirstPersonTestScreen({
         if (!curStory.hasMegaWeapon) {
           patch.hasMegaWeapon = true;
           const nextStory = writeMegaStoryState(patch);
+          megaStoryRef.current = nextStory;
           setMegaStory(nextStory);
           megaWeaponRef.current.equipped = true;
           megaWeaponRef.current.equipAnim = 0.001;
@@ -3487,8 +3526,9 @@ export default function FirstPersonTestScreen({
         const readSet = new Set([...curStory.readLogs, term.id]);
         const seenCount = S06_DISTRESS_IDS.filter((id) => readSet.has(id)).length;
         const alreadyFinal = curStory.s06FinalTerminalId === term.id;
-        const becomingFinal = seenCount >= 4 && !curStory.s06FinalTerminalId;
-        const isFinalLog = alreadyFinal || becomingFinal;
+        const alreadyDecoded = Boolean(curStory.s06BreachLogDecoded);
+        const becomingFinal = seenCount >= 4 && !alreadyDecoded;
+        const isFinalLog = alreadyFinal || becomingFinal || alreadyDecoded;
 
         const nowDt = new Date();
         const sysClock = nowDt.toLocaleTimeString([], {
@@ -3502,7 +3542,9 @@ export default function FirstPersonTestScreen({
 
         if (isFinalLog) {
           patch.s06BreachLogDecoded = true;
-          patch.s06FinalTerminalId = term.id;
+          if (becomingFinal || !curStory.s06FinalTerminalId) {
+            patch.s06FinalTerminalId = term.id;
+          }
           openedTerm = {
             ...term,
             header: 'BREACH TRACE RECONSTRUCTED // OUTBOUND: OPEN',
@@ -3525,7 +3567,11 @@ export default function FirstPersonTestScreen({
               },
             ],
           };
-          showWhisper('BREACH LOG DECODED (4/4) // SECTOR 09 OVERRIDE TOKEN ACQUIRED', 4400, 'CRITICAL');
+          if (becomingFinal) {
+            showWhisper('BREACH LOG DECODED (4/4) // SECTOR 09 OVERRIDE TOKEN ACQUIRED', 4400, 'CRITICAL');
+          } else {
+            showWhisper('BREACH TRACE ON RECORD (4/4) // SECTOR 09 OVERRIDE READY', 3200, 'CRITICAL');
+          }
         } else {
           const tracePct = seenCount === 1 ? 31 : seenCount === 2 ? 64 : 91;
           const hopLabel = seenCount === 1 ? 'HOP_04' : seenCount === 2 ? 'HOP_07' : 'HOP_11';
@@ -8124,16 +8170,29 @@ export default function FirstPersonTestScreen({
                 const nachtPrompt = getNachtTerminalPrompt(term.id, rangeArmedRef.current);
                 const medMax = term.maxUses ?? 2;
                 const medUses = medStationUsesRef.current[term.id] ?? medMax;
+                const s06Ids = ['term-06-d1', 'term-06-d2', 'term-06-d3', 'term-06-d4'];
+                const isS06Distress = s06Ids.includes(term.id);
+                const s06Seen = isS06Distress
+                  ? s06Ids.filter((id) => megaStoryRef.current.readLogs.includes(id)).length
+                  : 0;
+                const s06TermRead = isS06Distress && megaStoryRef.current.readLogs.includes(term.id);
+                const s06Decoded = Boolean(megaStoryRef.current.s06BreachLogDecoded);
                 bestTarget = {
                   kind: 'TERMINAL',
                   id: term.id,
                   title: term.label,
                   subtitle:
-                    term.id === 'term-06-breaker'
-                      ? (megaStoryRef.current.relaysUnlocked?.['aux-breaker-06']
-                          ? 'HIGH-VOLTAGE BUS // AMBER FLOOD ACTIVE'
-                          : 'HIGH-VOLTAGE BUS // COLD-STORAGE LOCKDOWN')
-                      : nachtPrompt?.subtitle ??
+                    isS06Distress
+                      ? s06Decoded
+                        ? 'BREACH TRACE // DECODED (4/4)'
+                        : s06TermRead
+                          ? `DISTRESS NODE // LOGGED (${s06Seen}/4)`
+                          : `DISTRESS NODE // UNREAD (${s06Seen}/4)`
+                      : term.id === 'term-06-breaker'
+                        ? (megaStoryRef.current.relaysUnlocked?.['aux-breaker-06']
+                            ? 'HIGH-VOLTAGE BUS // AMBER FLOOD ACTIVE'
+                            : 'HIGH-VOLTAGE BUS // COLD-STORAGE LOCKDOWN')
+                        : nachtPrompt?.subtitle ??
                     (term.id === 'term-range-lance'
                       ? 'WEAPON LOCKER // TEST ISSUE'
                       : term.id === 'term-range-respawn'
@@ -8164,7 +8223,13 @@ export default function FirstPersonTestScreen({
                                   : 'MANUAL RELAY // CALIBRATION REQUIRED'
                                 : 'WALL CONSOLE // CRT'),
                   verb:
-                    nachtPrompt?.verb ??
+                    isS06Distress
+                      ? s06Decoded
+                        ? 'REVIEW BREACH LOG'
+                        : s06TermRead
+                          ? 'RE-READ LOG'
+                          : 'ACCESS LOG'
+                      : nachtPrompt?.verb ??
                     (term.id === 'term-range-lance'
                       ? rangeArmedRef.current
                         ? 'STOW ARC-LANCE'
@@ -10602,6 +10667,7 @@ export default function FirstPersonTestScreen({
                                 const nextStory = writeMegaStoryState({
                                   relaysUnlocked: { [unlockedId]: true },
                                 });
+                                megaStoryRef.current = nextStory;
                                 setMegaStory(nextStory);
                                 if (unlockedId === 'sysadmin-00') {
                                   if (layoutRef.current.megaLayers?.['00-UNLOCKED']) {
@@ -10842,6 +10908,7 @@ export default function FirstPersonTestScreen({
                                       const nextStory = writeMegaStoryState({
                                         relaysUnlocked: { 'core-02': true },
                                       });
+                                      megaStoryRef.current = nextStory;
                                       setMegaStory(nextStory);
                                       const fin = { ...uplinkGame, stage: 3, matched: 3, flash: 'STAGE' as const };
                                       uplinkGameRef.current = fin;
