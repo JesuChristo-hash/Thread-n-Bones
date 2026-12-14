@@ -11420,7 +11420,7 @@ export default function App() {
               transformOrigin: 'center center',
             }}
           >
-            {(showDevTools || dungeonSession?.mode === 'SANDBOX') && !postBossReveal && (
+            {showDevTools && !postBossReveal && (
               <div
                 className="absolute top-[160px] right-4 z-[65]"
                 onPointerDown={(e) => e.stopPropagation()}
