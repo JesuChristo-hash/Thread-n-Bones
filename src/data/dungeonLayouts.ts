@@ -587,10 +587,12 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     // ========================================================================
     // SECTOR 01 // SPATIAL LOOP (TRENCH, PASSIVE)
     // 01-ENTRY: Spawn in South arrival hall; entering central hub arms 01-L0.
-    // 01-L0:    All 4 tight 1-tile corridors (N/S/E/W) loop back into the hub.
-    // 01-L1:    After Loop 1 (silent).
-    // 01-L2:    After Loop 2 (silent). Next loop renders 01-L3 terminal ahead.
-    // 01-L3:    After Loop 3. Central Access Terminal materializes at (16, 16).
+    // 01-L0:    Walking straight North from spawn loops endlessly on 01-L0.
+    //           Turning onto E/W/S advances to Stage 1 (01-L1-*).
+    // 01-L1-*:  Repeating the same axis loops indefinitely; changing axis
+    //           advances to Stage 2 (01-L2-*).
+    // 01-L2-*:  Repeating the same axis stalls; changing axis converges to
+    //           01-L3 where the central Access Terminal materializes at (16,16).
     // 01-OPEN:  Post-override. North corridor wrap breaks, exposing Bulkhead 01-B.
     // ========================================================================
     const buildSpatialLoopBase = (includeTerminal: boolean, includeBulkhead: boolean) => {
@@ -704,7 +706,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
         {
           stamp: 'TRACE // SECTOR 01',
           lines: [
-            'REENTRY COUNT: 03 [THRESHOLD SATISFIED].',
+            'VECTOR SHIFTS: 03 [NON-LINEAR TRAVERSAL VERIFIED].',
             'TERMINAL ACCESS NODE MOUNTED AT CENTRAL HUB [16,16].',
           ],
         },
@@ -718,15 +720,18 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       { x: 19, y: 19, kind: 'MEGA_CHAIN' },
     ];
 
+    type LoopTargets = { n?: string; s?: string; e: string; w: string };
+
     const buildLoopPortals = (
-      targetLayerId: string,
-      includeNorth: boolean,
-      includeSouth: boolean,
-      isRevealTransition = false
+      targets: LoopTargets,
+      isStage2Source = false
     ): MegaPortalSwap[] => {
-      const revealText = isRevealTransition
-        ? 'SPATIAL LOOP CONVERGED // ACCESS TERMINAL ONLINE'
-        : undefined;
+      const revealTextFor = (targetLayerId: string) =>
+        isStage2Source && targetLayerId === '01-L3'
+          ? 'SPATIAL LOOP CONVERGED // ACCESS TERMINAL ONLINE'
+          : undefined;
+      const eText = revealTextFor(targets.e);
+      const wText = revealTextFor(targets.w);
       const portals: MegaPortalSwap[] = [
         {
           id: 'loop-01-e',
@@ -734,9 +739,9 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
           y0: 16.0,
           x1: 26.2,
           y1: 17.0,
-          targetLayerId,
-          silent: !isRevealTransition,
-          telemetryText: revealText,
+          targetLayerId: targets.e,
+          silent: !eText,
+          telemetryText: eText,
           visualPlane: {
             axis: 'X',
             coord: 26,
@@ -760,9 +765,9 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
           y0: 16.0,
           x1: 7.2,
           y1: 17.0,
-          targetLayerId,
-          silent: !isRevealTransition,
-          telemetryText: revealText,
+          targetLayerId: targets.w,
+          silent: !wText,
+          telemetryText: wText,
           visualPlane: {
             axis: 'X',
             coord: 7,
@@ -782,16 +787,17 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
         },
       ];
 
-      if (includeNorth) {
+      if (targets.n) {
+        const nText = revealTextFor(targets.n);
         portals.push({
           id: 'loop-01-n',
           x0: 16.0,
           y0: 6.8,
           x1: 17.0,
           y1: 7.2,
-          targetLayerId,
-          silent: !isRevealTransition,
-          telemetryText: revealText,
+          targetLayerId: targets.n,
+          silent: !nText,
+          telemetryText: nText,
           visualPlane: {
             axis: 'Y',
             coord: 7,
@@ -811,16 +817,17 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
         });
       }
 
-      if (includeSouth) {
+      if (targets.s) {
+        const sText = revealTextFor(targets.s);
         portals.push({
           id: 'loop-01-s',
           x0: 16.0,
           y0: 25.8,
           x1: 17.0,
           y1: 26.2,
-          targetLayerId,
-          silent: !isRevealTransition,
-          telemetryText: revealText,
+          targetLayerId: targets.s,
+          silent: !sText,
+          telemetryText: sText,
           visualPlane: {
             axis: 'Y',
             coord: 26,
@@ -843,21 +850,31 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       return portals;
     };
 
-    const bEntry = buildSpatialLoopBase(false, false);
-    const layer01Entry: MegaLayerVariant = {
-      id: '01-ENTRY',
-      grid: bEntry.g,
-      floorH: bEntry.fh,
-      ceilH: bEntry.ch,
-      ceilTopH: bEntry.cth,
-      wallH: bEntry.wh,
+    const bNoTerm = buildSpatialLoopBase(false, false);
+    const makeNoTermLoopLayer = (
+      id: string,
+      portalSwaps: MegaPortalSwap[],
+      elevLabelOverride: string
+    ): MegaLayerVariant => ({
+      id,
+      grid: bNoTerm.g,
+      floorH: bNoTerm.fh,
+      ceilH: bNoTerm.ch,
+      ceilTopH: bNoTerm.cth,
+      wallH: bNoTerm.wh,
       scenery: scenery01Hub,
       terminals: [],
       inscriptions: [],
       exit: { x: -1, y: -1, label: '' },
       bulkheads: [],
       shiftZones: [],
-      portalSwaps: [
+      portalSwaps,
+      elevLabelOverride,
+    });
+
+    const layer01Entry = makeNoTermLoopLayer(
+      '01-ENTRY',
+      [
         {
           id: 'entry-01-arm-south',
           x0: 13.0,
@@ -869,64 +886,55 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
           offsetY: 0,
           silent: true,
         },
-        ...buildLoopPortals('01-L1', true, false, false),
+        ...buildLoopPortals({ n: '01-L0', e: '01-L1-E', w: '01-L1-W' }),
       ],
-      elevLabelOverride: 'ELEV -02.0 // SECTOR 01',
-    };
+      'ELEV -02.0 // SECTOR 01'
+    );
 
-    const bL0 = buildSpatialLoopBase(false, false);
-    const layer01L0: MegaLayerVariant = {
-      id: '01-L0',
-      grid: bL0.g,
-      floorH: bL0.fh,
-      ceilH: bL0.ch,
-      ceilTopH: bL0.cth,
-      wallH: bL0.wh,
-      scenery: scenery01Hub,
-      terminals: [],
-      inscriptions: [],
-      exit: { x: -1, y: -1, label: '' },
-      bulkheads: [],
-      shiftZones: [],
-      portalSwaps: buildLoopPortals('01-L1', true, true, false),
-      elevLabelOverride: 'ELEV -02.0 // SECTOR 01',
-    };
+    const layer01L0 = makeNoTermLoopLayer(
+      '01-L0',
+      buildLoopPortals({ n: '01-L0', e: '01-L1-E', w: '01-L1-W', s: '01-L1-S' }),
+      'ELEV -02.0 // SECTOR 01'
+    );
 
-    const bL1 = buildSpatialLoopBase(false, false);
-    const layer01L1: MegaLayerVariant = {
-      id: '01-L1',
-      grid: bL1.g,
-      floorH: bL1.fh,
-      ceilH: bL1.ch,
-      ceilTopH: bL1.cth,
-      wallH: bL1.wh,
-      scenery: scenery01Hub,
-      terminals: [],
-      inscriptions: [],
-      exit: { x: -1, y: -1, label: '' },
-      bulkheads: [],
-      shiftZones: [],
-      portalSwaps: buildLoopPortals('01-L2', true, true, false),
-      elevLabelOverride: 'ELEV -02.0 // ROUTE FAULT',
-    };
+    // Stage 1: repeating the same corridor axis stalls; turning advances to Stage 2
+    const layer01L1E = makeNoTermLoopLayer(
+      '01-L1-E',
+      buildLoopPortals({ e: '01-L1-E', n: '01-L2-N', s: '01-L2-S', w: '01-L2-W' }),
+      'ELEV -02.0 // ROUTE FAULT'
+    );
+    const layer01L1W = makeNoTermLoopLayer(
+      '01-L1-W',
+      buildLoopPortals({ w: '01-L1-W', n: '01-L2-N', s: '01-L2-S', e: '01-L2-E' }),
+      'ELEV -02.0 // ROUTE FAULT'
+    );
+    const layer01L1S = makeNoTermLoopLayer(
+      '01-L1-S',
+      buildLoopPortals({ s: '01-L1-S', n: '01-L2-N', e: '01-L2-E', w: '01-L2-W' }),
+      'ELEV -02.0 // ROUTE FAULT'
+    );
 
-    const bL2 = buildSpatialLoopBase(false, false);
-    const layer01L2: MegaLayerVariant = {
-      id: '01-L2',
-      grid: bL2.g,
-      floorH: bL2.fh,
-      ceilH: bL2.ch,
-      ceilTopH: bL2.cth,
-      wallH: bL2.wh,
-      scenery: scenery01Hub,
-      terminals: [],
-      inscriptions: [],
-      exit: { x: -1, y: -1, label: '' },
-      bulkheads: [],
-      shiftZones: [],
-      portalSwaps: buildLoopPortals('01-L3', true, true, true),
-      elevLabelOverride: 'ELEV -02.0 // LOOPBACK',
-    };
+    // Stage 2: repeating the same corridor axis stalls; turning materializes 01-L3 terminal
+    const layer01L2N = makeNoTermLoopLayer(
+      '01-L2-N',
+      buildLoopPortals({ n: '01-L2-N', s: '01-L3', e: '01-L3', w: '01-L3' }, true),
+      'ELEV -02.0 // LOOPBACK'
+    );
+    const layer01L2S = makeNoTermLoopLayer(
+      '01-L2-S',
+      buildLoopPortals({ s: '01-L2-S', n: '01-L3', e: '01-L3', w: '01-L3' }, true),
+      'ELEV -02.0 // LOOPBACK'
+    );
+    const layer01L2E = makeNoTermLoopLayer(
+      '01-L2-E',
+      buildLoopPortals({ e: '01-L2-E', n: '01-L3', s: '01-L3', w: '01-L3' }, true),
+      'ELEV -02.0 // LOOPBACK'
+    );
+    const layer01L2W = makeNoTermLoopLayer(
+      '01-L2-W',
+      buildLoopPortals({ w: '01-L2-W', n: '01-L3', s: '01-L3', e: '01-L3' }, true),
+      'ELEV -02.0 // LOOPBACK'
+    );
 
     const bL3 = buildSpatialLoopBase(true, false);
     const layer01L3: MegaLayerVariant = {
@@ -942,7 +950,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       exit: { x: -1, y: -1, label: '' },
       bulkheads: [],
       shiftZones: [],
-      portalSwaps: buildLoopPortals('01-L3', true, true, false),
+      portalSwaps: buildLoopPortals({ n: '01-L3', s: '01-L3', e: '01-L3', w: '01-L3' }),
       elevLabelOverride: 'ELEV -02.0 // NODE ONLINE',
     };
 
@@ -960,7 +968,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       exit: { x: bh01B.x, y: bh01B.y, label: bh01B.label },
       bulkheads: [bh01B],
       shiftZones: [],
-      portalSwaps: buildLoopPortals('01-OPEN', false, true, false),
+      portalSwaps: buildLoopPortals({ s: '01-OPEN', e: '01-OPEN', w: '01-OPEN' }),
       elevLabelOverride: 'ELEV -02.0 // BULKHEAD 01-B',
     };
 
@@ -984,8 +992,13 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       megaLayers: {
         '01-ENTRY': layer01Entry,
         '01-L0': layer01L0,
-        '01-L1': layer01L1,
-        '01-L2': layer01L2,
+        '01-L1-E': layer01L1E,
+        '01-L1-W': layer01L1W,
+        '01-L1-S': layer01L1S,
+        '01-L2-N': layer01L2N,
+        '01-L2-S': layer01L2S,
+        '01-L2-E': layer01L2E,
+        '01-L2-W': layer01L2W,
         '01-L3': layer01L3,
         '01-OPEN': layer01Open,
       },
@@ -2779,7 +2792,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
         entries: [
           {
             stamp: 'SPAN-03 // PURGE HOST OVERRIDE',
-            lines: ['CLEAR PLATFORM 03 HOSTILES TO EXTEND FINAL BULKHEAD SPAN.'],
+            lines: ['FINAL SPAN EXTENDS TO 50% THEN HALTS UNTIL PLATFORM 03 HOSTILES ARE CLEARED.'],
           },
         ],
       },
@@ -3081,7 +3094,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       entries: [
         {
           stamp: 'ANCHOR WEST // ARMED',
-          lines: ['HOLD WEST BAY FOR 9 SECONDS TO BURN OUT LOOPBACK RELAY.'],
+          lines: ['HOLD WEST BAY FOR 18 SECONDS TO BURN OUT LOOPBACK RELAY.'],
         },
       ],
     };
@@ -3097,7 +3110,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       entries: [
         {
           stamp: 'ANCHOR EAST // ARMED',
-          lines: ['HOLD EAST BAY FOR 9 SECONDS TO BURN OUT LOOPBACK RELAY.'],
+          lines: ['HOLD EAST BAY FOR 18 SECONDS TO BURN OUT LOOPBACK RELAY.'],
         },
       ],
     };
@@ -3113,7 +3126,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       entries: [
         {
           stamp: 'ANCHOR SOUTH // ARMED',
-          lines: ['HOLD SOUTH BAY FOR 9 SECONDS TO BURN OUT LOOPBACK RELAY.'],
+          lines: ['HOLD SOUTH BAY FOR 18 SECONDS TO BURN OUT LOOPBACK RELAY.'],
         },
       ],
     };

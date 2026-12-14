@@ -888,6 +888,8 @@ export default function FirstPersonTestScreen({
     pushVx: number;
     pushVy: number;
     pushTimer: number;
+    endlessCd: number;
+    endlessSerial: number;
     lastHudKey: string;
   }>({
     lockedIn: false,
@@ -914,6 +916,8 @@ export default function FirstPersonTestScreen({
     pushVx: 0,
     pushVy: 0,
     pushTimer: 0,
+    endlessCd: 4.0,
+    endlessSerial: 0,
     lastHudKey: '',
   });
   const [s05HudState, setS05HudState] = useState<{
@@ -929,7 +933,7 @@ export default function FirstPersonTestScreen({
   const s07GantryRef = useRef<{
     b1State: 'RETRACTED' | 'EXTENDING' | 'LIT';
     b2State: 'RETRACTED' | 'EXTENDING' | 'LIT';
-    b3State: 'RETRACTED' | 'EXTENDING' | 'LIT';
+    b3State: 'RETRACTED' | 'EXTENDING_HALF' | 'STALLED' | 'EXTENDING_FINAL' | 'LIT';
     b1Timer: number;
     b2Timer: number;
     b3Timer: number;
@@ -988,12 +992,14 @@ export default function FirstPersonTestScreen({
   const s08PendingBreachRef = useRef<boolean>(false);
   const s08BreachTimerRef = useRef<number | null>(null);
   const triggerS08LoopbackBreachRef = useRef<() => void>(() => {});
+  const S08_ANCHOR_CALIBRATION_SEC = 18.0;
   const s08VaultRef = useRef<{
     killed: { W: boolean; E: boolean; S: boolean };
     killedCount: number;
     activeWing: 'W' | 'E' | 'S' | null;
     overloadProgress: number;
     overloadPaused: boolean;
+    midWaveSpawned: boolean;
     loopbackCd: number;
     loopbackHits: number;
     surveyorDropped: boolean;
@@ -1002,6 +1008,8 @@ export default function FirstPersonTestScreen({
     surveyorStepY: number;
     surveyorContactCd: number;
     surveyorRecoilPause: number;
+    endlessCd: number;
+    endlessSerial: number;
     hudTick: number;
   }>({
     killed: { W: false, E: false, S: false },
@@ -1009,6 +1017,7 @@ export default function FirstPersonTestScreen({
     activeWing: null,
     overloadProgress: 0,
     overloadPaused: false,
+    midWaveSpawned: false,
     loopbackCd: 0,
     loopbackHits: 0,
     surveyorDropped: false,
@@ -1017,6 +1026,8 @@ export default function FirstPersonTestScreen({
     surveyorStepY: 12.5,
     surveyorContactCd: 0,
     surveyorRecoilPause: 0,
+    endlessCd: 4.5,
+    endlessSerial: 0,
     hudTick: 0,
   });
   const [s08HudState, setS08HudState] = useState<{
@@ -1026,6 +1037,7 @@ export default function FirstPersonTestScreen({
     killedS: boolean;
     activeWing: 'W' | 'E' | 'S' | null;
     overloadPct: number;
+    overloadRemSec: number;
     overloadPaused: boolean;
     surveyorActive: boolean;
   }>({
@@ -1035,6 +1047,7 @@ export default function FirstPersonTestScreen({
     killedS: false,
     activeWing: null,
     overloadPct: 0,
+    overloadRemSec: 0,
     overloadPaused: false,
     surveyorActive: false,
   });
@@ -1132,11 +1145,21 @@ export default function FirstPersonTestScreen({
     return getMegastructureSector(megaDepth);
   }, [mode, bossKey, seedKey, act, megaDepth, combatRangeActive, nachtTestActive, mapLabActive]);
 
+  const leavingMegaRef = useRef<boolean>(false);
+  const onMegaDepthChangeRef = useRef(onMegaDepthChange);
+  onMegaDepthChangeRef.current = onMegaDepthChange;
+
   useEffect(() => {
-    if (layout.megastructure && !combatRangeActive && !nachtTestActive && !mapLabActive && !simRef.current.exited) {
-      onMegaDepthChange?.(megaDepth);
+    if (
+      layout.megastructure &&
+      !combatRangeActive &&
+      !nachtTestActive &&
+      !mapLabActive &&
+      !leavingMegaRef.current
+    ) {
+      onMegaDepthChangeRef.current?.(megaDepth);
     }
-  }, [layout.megastructure, combatRangeActive, nachtTestActive, mapLabActive, megaDepth, onMegaDepthChange]);
+  }, [layout.megastructure, combatRangeActive, nachtTestActive, mapLabActive, megaDepth]);
 
   const theme = useMemo(() => resolveBiomeConfig(layout, bossKey), [layout, bossKey]);
   const grid = layout.grid;
@@ -1145,6 +1168,7 @@ export default function FirstPersonTestScreen({
   const layerCacheRef = useRef<Map<string, LiveGeoState>>(new Map());
   const liveGeoRef = useRef<LiveGeoState>(buildLiveGeoForLayer(layout, layout.megaLayerId));
   const loopWindingRef = useRef<Map<string, { lastAngle: number; accum: number; triggered: boolean }>>(new Map());
+  const s01StraightRepeatRef = useRef<number>(0);
   const turnBackStateRef = useRef<
     Map<string, { anchorAngle: number; walkDist: number; reversals: number; triggered: boolean }>
   >(new Map());
@@ -1888,6 +1912,8 @@ export default function FirstPersonTestScreen({
         pushVx: 0,
         pushVy: 0,
         pushTimer: 0,
+        endlessCd: 4.0,
+        endlessSerial: 0,
         lastHudKey: '',
       };
       setS05HudState(null);
@@ -2016,6 +2042,7 @@ export default function FirstPersonTestScreen({
         activeWing: null,
         overloadProgress: 0,
         overloadPaused: false,
+        midWaveSpawned: false,
         loopbackCd: 0,
         loopbackHits: 0,
         surveyorDropped: false,
@@ -2024,6 +2051,8 @@ export default function FirstPersonTestScreen({
         surveyorStepY: 12.5,
         surveyorContactCd: 0,
         surveyorRecoilPause: 0,
+        endlessCd: 4.5,
+        endlessSerial: 0,
         hudTick: 0,
       };
       setS08HudState({
@@ -2033,6 +2062,7 @@ export default function FirstPersonTestScreen({
         killedS: allCleared,
         activeWing: null,
         overloadPct: 0,
+        overloadRemSec: 0,
         overloadPaused: false,
         surveyorActive: false,
       });
@@ -2074,6 +2104,7 @@ export default function FirstPersonTestScreen({
         killedS: false,
         activeWing: null,
         overloadPct: 0,
+        overloadRemSec: 0,
         overloadPaused: false,
         surveyorActive: false,
       });
@@ -2312,21 +2343,28 @@ export default function FirstPersonTestScreen({
     serial: number;
   }>({ breatherCd: 0, inBreather: false, waveNum: 0, serial: 0 });
 
-  const spawnSector02SingleEnemy = useCallback((preferredKind?: 'SPECIMEN' | 'CONSTRUCT') => {
+  const spawnSector02SingleEnemy = useCallback((preferredKind?: 'SPECIMEN' | 'CONSTRUCT', slotIdx?: number) => {
     const spots: Array<{ x: number; y: number }> = [
-      { x: 7.5, y: 14.5 },
-      { x: 23.5, y: 14.5 },
-      { x: 7.5, y: 24.5 },
-      { x: 23.5, y: 24.5 },
+      { x: 7.5, y: 16.5 },
+      { x: 23.5, y: 16.5 },
       { x: 7.5, y: 19.5 },
       { x: 23.5, y: 19.5 },
+      { x: 7.5, y: 22.5 },
+      { x: 23.5, y: 22.5 },
+      { x: 13.5, y: 13.5 },
+      { x: 17.5, y: 13.5 },
+      { x: 13.5, y: 25.5 },
+      { x: 17.5, y: 25.5 },
     ];
     const cam = camRef.current;
     const ranked = spots
       .map((s) => ({ ...s, d: Math.hypot(s.x - cam.x, s.y - cam.y) }))
       .sort((a, b) => b.d - a.d);
-    const farPool = ranked.slice(0, 3);
-    const pick = farPool[Math.floor(Math.random() * farPool.length)] || ranked[0];
+    const farPool = ranked.slice(0, 6);
+    const pick =
+      (slotIdx !== undefined
+        ? farPool[slotIdx % farPool.length]
+        : farPool[Math.floor(Math.random() * farPool.length)]) || ranked[0];
 
     const serial = ++sector02SpawnerRef.current.serial;
     const kind: 'SPECIMEN' | 'CONSTRUCT' =
@@ -2368,9 +2406,14 @@ export default function FirstPersonTestScreen({
     megaEnemiesRef.current = [];
     megaEnemyAiRef.current = {};
     megaProjectilesRef.current = [];
-    spawnSector02SingleEnemy('SPECIMEN');
-    spawnSector02SingleEnemy('CONSTRUCT');
-    spawnSector02SingleEnemy('SPECIMEN');
+    const wave1Kinds: Array<'SPECIMEN' | 'CONSTRUCT'> = [
+      'SPECIMEN',
+      'CONSTRUCT',
+      'SPECIMEN',
+      'CONSTRUCT',
+      'SPECIMEN',
+    ];
+    wave1Kinds.forEach((k, i) => spawnSector02SingleEnemy(k, i));
     megaCombatRef.current.weaponGraceTimer = 0;
     try { ChiptuneAudio.playBulkheadClunk?.(); } catch {}
     showWhisper('CORRIDOR SEALED // CLEAR WAVE TO OPEN CORE OVERRIDE WINDOW', 4200, 'CRITICAL');
@@ -2395,18 +2438,27 @@ export default function FirstPersonTestScreen({
       if (!sp.inBreather) {
         sp.inBreather = true;
         sp.breatherCd = 14.0;
-        showWhisper('DECK CLEAR // BREATHER WINDOW OPEN ? ACCESS CORE TERMINAL', 3600, 'CRITICAL');
+        showWhisper('DECK CLEAR // BREATHER WINDOW OPEN — ACCESS CORE TERMINAL', 3600, 'CRITICAL');
       } else {
         sp.breatherCd -= dt;
         if (sp.breatherCd <= 0) {
           sp.inBreather = false;
           sp.waveNum += 1;
-          const waveKinds: Array<'SPECIMEN' | 'CONSTRUCT'> =
-            sp.waveNum % 2 === 0
-              ? ['CONSTRUCT', 'SPECIMEN', 'CONSTRUCT']
-              : ['SPECIMEN', 'CONSTRUCT', 'SPECIMEN'];
-          for (const k of waveKinds) spawnSector02SingleEnemy(k);
-          showWhisper(`SECURITY WAVE ${sp.waveNum} INBOUND // CLEAR DECK FOR NEXT WINDOW`, 3200, 'CRITICAL');
+          const waveCount = Math.min(10, 4 + sp.waveNum);
+          const waveKinds: Array<'SPECIMEN' | 'CONSTRUCT'> = [];
+          for (let i = 0; i < waveCount; i++) {
+            const isConstruct =
+              sp.waveNum % 2 === 0
+                ? i % 5 === 0 || i % 5 === 2
+                : i % 5 === 1 || i % 5 === 3;
+            waveKinds.push(isConstruct ? 'CONSTRUCT' : 'SPECIMEN');
+          }
+          waveKinds.forEach((k, i) => spawnSector02SingleEnemy(k, i));
+          showWhisper(
+            `SECURITY WAVE ${sp.waveNum} INBOUND (${waveCount} HOSTILES) // CLEAR DECK FOR NEXT WINDOW`,
+            3200,
+            'CRITICAL'
+          );
         }
       }
     } else if (sp.inBreather) {
@@ -2438,6 +2490,8 @@ export default function FirstPersonTestScreen({
     layerCacheRef.current.set(initialGeo.layerId, initialGeo);
     liveGeoRef.current = initialGeo;
     loopWindingRef.current.clear();
+    s01StraightRepeatRef.current = 0;
+    leavingMegaRef.current = false;
     turnBackStateRef.current.clear();
     helixPassesRef.current = { asc: 0, desc: 0 };
 
@@ -2774,6 +2828,7 @@ export default function FirstPersonTestScreen({
   const triggerSafeExit = useCallback(() => {
     if (simRef.current.exited) return;
     simRef.current.exited = true;
+    leavingMegaRef.current = true;
     if (document.pointerLockElement === canvasRef.current) {
       try {
         document.exitPointerLock?.();
@@ -2792,6 +2847,7 @@ export default function FirstPersonTestScreen({
       for (const tid of transitionTimersRef.current) window.clearTimeout(tid);
       transitionTimersRef.current = [];
       simRef.current.exited = false;
+      leavingMegaRef.current = false;
       setFloorTransition(null);
       setShowDepthSelector(false);
       setNachtTestActive(false);
@@ -3085,6 +3141,7 @@ export default function FirstPersonTestScreen({
       } catch {}
 
       if (!bh || bh.advancesAct || bh.targetDepth === undefined) {
+        leavingMegaRef.current = true;
         const exitLabel = bh?.label || 'CONTAINMENT BULKHEAD // SEAL DISENGAGED';
         if (stalkerEnabledRef.current && stalkerRef.current) {
           stalkerRef.current.blackoutAlpha = Math.max(stalkerRef.current.blackoutAlpha, 0.35);
@@ -3114,6 +3171,9 @@ export default function FirstPersonTestScreen({
       }
 
       const targetDepth = bh.targetDepth;
+      if (!combatRangeActive && !nachtTestActive && !mapLabActive) {
+        onMegaDepthChangeRef.current?.(targetDepth);
+      }
       const dir: 'ASCEND' | 'DESCEND' = bh.role === 'SURFACE_A' ? 'ASCEND' : 'DESCEND';
       pendingSpawnRef.current = bh.targetSpawn
         ? { kind: 'CUSTOM', custom: bh.targetSpawn }
@@ -3164,7 +3224,7 @@ export default function FirstPersonTestScreen({
 
       transitionTimersRef.current.push(tClose, tHold, tOpen, tDone);
     },
-    [layout.megastructure, megaDepth, onExit, showWhisper, triggerSafeExit]
+    [layout.megastructure, megaDepth, combatRangeActive, nachtTestActive, mapLabActive, onExit, showWhisper, triggerSafeExit]
   );
 
   const activateShrine = useCallback(
@@ -3559,16 +3619,23 @@ export default function FirstPersonTestScreen({
           } catch {}
         } else if (term.id === 'term-07-lock3' && !g7.w3Spawned) {
           g7.w3Spawned = true;
+          g7.b3State = 'EXTENDING_HALF';
+          g7.b3Timer = 0;
+          g7.b3Segs = 0;
           if (geo7.grid[10]) geo7.grid[10][19] = 14;
-          // Wave 3: Final stand on Island 3 with Constructs hovering just off the NE rim
+          // Wave 3: Larger final stand on Island 3 with Constructs hovering just off the NE rim
           spawnWave([
             { id: `s07-w3-sp1-${stamp}`, kind: 'SPECIMEN', x: 8.5, y: 9.5, hp: 4, maxHp: 4, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 0.2 },
             { id: `s07-w3-sp2-${stamp}`, kind: 'SPECIMEN', x: 9.5, y: 16.5, hp: 4, maxHp: 4, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 1.3 },
             { id: `s07-w3-sp3-${stamp}`, kind: 'SPECIMEN', x: 15.5, y: 17.5, hp: 4, maxHp: 4, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 2.4 },
+            { id: `s07-w3-sp4-${stamp}`, kind: 'SPECIMEN', x: 7.5, y: 12.5, hp: 4, maxHp: 4, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 0.9 },
+            { id: `s07-w3-sp5-${stamp}`, kind: 'SPECIMEN', x: 13.5, y: 6.5, hp: 4, maxHp: 4, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 1.8 },
             { id: `s07-w3-co1-${stamp}`, kind: 'CONSTRUCT', x: 23.5, y: 6.5, hp: 5, maxHp: 5, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, hoverOffset: 0.36, deathDropZ: 0, animPhase: 0.6 },
             { id: `s07-w3-co2-${stamp}`, kind: 'CONSTRUCT', x: 24.5, y: 10.5, hp: 5, maxHp: 5, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, hoverOffset: 0.36, deathDropZ: 0, animPhase: 1.9 },
+            { id: `s07-w3-co3-${stamp}`, kind: 'CONSTRUCT', x: 16.5, y: 6.5, hp: 5, maxHp: 5, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, hoverOffset: 0.36, deathDropZ: 0, animPhase: 1.1 },
+            { id: `s07-w3-co4-${stamp}`, kind: 'CONSTRUCT', x: 22.5, y: 14.5, hp: 5, maxHp: 5, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, hoverOffset: 0.36, deathDropZ: 0, animPhase: 2.6 },
           ]);
-          triggerSecurityEvent('RED', 'PURGE HOST // CRITICAL', 'CLEAR PLATFORM 03 TO EXTEND FINAL BULKHEAD SPAN', 15, 0.9);
+          triggerSecurityEvent('RED', 'PURGE HOST // CRITICAL', 'FINAL SPAN EXTENDING // CLEAR PLATFORM 03 TO COMPLETE EXTENSION', 15, 0.9);
           try {
             ChiptuneAudio.playBulkheadClunk?.();
             ChiptuneAudio.playStructuralShift?.(0, 0.95);
@@ -3664,6 +3731,7 @@ export default function FirstPersonTestScreen({
         v8.activeWing = wing;
         v8.overloadProgress = 0;
         v8.overloadPaused = false;
+        v8.midWaveSpawned = false;
         setS08HudState({
           killedCount: v8.killedCount,
           killedW: v8.killed.W,
@@ -3671,6 +3739,7 @@ export default function FirstPersonTestScreen({
           killedS: v8.killed.S,
           activeWing: wing,
           overloadPct: 0,
+          overloadRemSec: S08_ANCHOR_CALIBRATION_SEC,
           overloadPaused: false,
           surveyorActive: v8.surveyorDropped,
         });
@@ -3719,7 +3788,7 @@ export default function FirstPersonTestScreen({
         triggerSecurityEvent(
           'YELLOW',
           `${wingName} ANCHOR OVERLOADING`,
-          'HOLD THE WING BAY FOR 9 SECONDS // ANTIBODIES CONVERGING',
+          'HOLD THE WING BAY FOR 18 SECONDS // ANTIBODIES CONVERGING',
           12,
           0.8
         );
@@ -3995,7 +4064,7 @@ export default function FirstPersonTestScreen({
           }
           if (!blocked) {
             st.waveHitPlayer = true;
-            const dmg = 18;
+            const dmg = st.stage >= 3 ? 36 : 30;
             const prevShield = c.shield;
             const prevHp = c.hp;
             const absorb = Math.min(c.shield, dmg);
@@ -4035,7 +4104,7 @@ export default function FirstPersonTestScreen({
     // Shockwave charge & pulse cadence (ONLY while platform is locked in and shield is NOT active)
     if (!aiFrozen && st.riseLocked && !st.shielded) {
       if (st.shockCharge > 0) {
-        st.shockCharge += dt / 0.75;
+        st.shockCharge += dt / (st.stage >= 3 ? 0.55 : 0.75);
         core.state = 'TELEGRAPH';
         core.telegraphCharge = Math.min(1, st.shockCharge);
         if (st.shockCharge >= 1) {
@@ -4043,7 +4112,7 @@ export default function FirstPersonTestScreen({
           core.state = 'ALERT';
           core.telegraphCharge = 0;
           core.flinch = 0.85;
-          st.shockCd = st.stage >= 3 ? 3.3 : 4.1;
+          st.shockCd = st.stage >= 3 ? 1.85 : 4.0;
           st.waveActive = true;
           st.waveRadius = 0.9;
           st.waveHitPlayer = false;
@@ -4100,8 +4169,11 @@ export default function FirstPersonTestScreen({
       core.telegraphCharge = 0;
     }
 
-    if (st.stage === 1 && core.hp <= 16 && core.hp > 0) {
-      core.hp = 16;
+    const stage2Hp = Math.round((core.maxHp * 2) / 3);
+    const stage3Hp = Math.round(core.maxHp / 3);
+
+    if (st.stage === 1 && core.hp <= stage2Hp && core.hp > 0) {
+      core.hp = stage2Hp;
       st.stage = 2;
       st.shielded = true;
       core.shielded = true;
@@ -4113,8 +4185,8 @@ export default function FirstPersonTestScreen({
       try { ChiptuneAudio.playBulkheadClunk?.(); } catch {}
     }
 
-    if (st.stage === 2 && core.hp <= 8 && core.hp > 0) {
-      core.hp = 8;
+    if (st.stage === 2 && core.hp <= stage3Hp && core.hp > 0) {
+      core.hp = stage3Hp;
       st.stage = 3;
       st.shielded = true;
       core.shielded = true;
@@ -4133,9 +4205,79 @@ export default function FirstPersonTestScreen({
     if (st.shielded && addsLeft === 0) {
       st.shielded = false;
       core.shielded = false;
-      st.shockCd = 1.4;
-      showWhisper('ANTIBODIES PURGED // FIREWALL SHIELD DROPPED', 2800);
+      st.shockCd = st.stage >= 3 ? 0.9 : 1.4;
+      if (st.stage >= 3) {
+        st.endlessCd = 2.6;
+        showWhisper('FIREWALL <33% // OVERDRIVE SHOCKWAVES & ENDLESS ANTIBODIES -- DESTROY CORE', 4000, 'CRITICAL');
+      } else {
+        showWhisper('ANTIBODIES PURGED // FIREWALL SHIELD DROPPED', 2800);
+      }
       try { ChiptuneAudio.playStructuralShift?.(0, 0.55); } catch {}
+    }
+
+    if (!aiFrozen && st.stage >= 3 && !st.shielded && !st.destroying && !st.breached && core.hp > 0) {
+      st.endlessCd -= dt;
+      if (addsLeft <= 1) {
+        st.endlessCd = Math.min(st.endlessCd, 2.8);
+      }
+      if (st.endlessCd <= 0) {
+        if (addsLeft < 5) {
+          const g5 = liveGeoRef.current.grid;
+          for (let y = 15; y <= 17; y++) {
+            if (g5[y]) {
+              g5[y][5] = 0;
+              g5[y][26] = 0;
+            }
+          }
+          st.endlessSerial += 1;
+          const seq = st.endlessSerial;
+          const useWest = seq % 2 === 1;
+          const spawnX = useWest ? 3.5 : 28.5;
+          const stamp = Date.now();
+          const endlessSpawns: typeof megaEnemiesRef.current = [
+            {
+              id: `s05-end-${seq}-a-${stamp}`,
+              kind: 'SPECIMEN',
+              x: spawnX,
+              y: 15.5,
+              hp: 4,
+              maxHp: 4,
+              state: 'ALERT',
+              hurtFlash: 0,
+              flinch: 0,
+              telegraphCharge: 0,
+              animPhase: (seq * 0.7) % (Math.PI * 2),
+            },
+            {
+              id: `s05-end-${seq}-b-${stamp}`,
+              kind: 'CONSTRUCT',
+              x: spawnX,
+              y: 17.5,
+              hp: 5,
+              maxHp: 5,
+              state: 'ALERT',
+              hurtFlash: 0,
+              flinch: 0,
+              telegraphCharge: 0,
+              hoverOffset: 0.32,
+              deathDropZ: 0,
+              animPhase: (seq * 1.3 + 0.5) % (Math.PI * 2),
+            },
+          ];
+          megaEnemiesRef.current = [...megaEnemiesRef.current, ...endlessSpawns];
+          const endAi = createMegaEnemyAiMap(endlessSpawns);
+          for (const k of Object.keys(endAi)) {
+            endAi[k].aggroed = true;
+            endAi[k].lastSeenX = cam.x;
+            endAi[k].lastSeenY = cam.y;
+            endAi[k].memoryTimer = 45;
+          }
+          megaEnemyAiRef.current = { ...megaEnemyAiRef.current, ...endAi };
+          st.endlessCd = 6.2;
+        } else {
+          st.endlessCd = 1.5;
+        }
+      }
     }
 
     // Trigger 1.85s meltdown & collapse animation when core reaches 0 HP
@@ -4215,6 +4357,13 @@ export default function FirstPersonTestScreen({
         if (!st.destroyBlastDone && st.destroyT >= 0.72) {
           st.destroyBlastDone = true;
           cam.landingRecoil = Math.max(cam.landingRecoil ?? 0, 0.72);
+          for (const en of megaEnemiesRef.current) {
+            if (en.kind !== 'FIREWALL_CORE' && en.state !== 'DEAD') {
+              en.hp = 0;
+              en.state = 'DEAD';
+              en.hurtFlash = 1.0;
+            }
+          }
           const stamp = Date.now();
           const blastRing: typeof megaProjectilesRef.current = [];
           for (let i = 0; i < 20; i++) {
@@ -4301,7 +4450,7 @@ export default function FirstPersonTestScreen({
     }
 
     const isInvuln = Boolean(core.invulnerable);
-    const hudKey = `${core.hp}:${st.shielded ? 1 : 0}:${isInvuln ? 1 : 0}:${addsLeft}`;
+    const hudKey = `${core.hp}:${st.stage}:${st.shielded ? 1 : 0}:${isInvuln ? 1 : 0}:${addsLeft}`;
     if (hudKey !== st.lastHudKey) {
       st.lastHudKey = hudKey;
       setS05HudState({
@@ -4309,7 +4458,9 @@ export default function FirstPersonTestScreen({
           ? `HOST CONTAMINATED // PORT 443 LOCKDOWN -- SHIELD ACTIVE (${addsLeft} ANTIBODIES)`
           : isInvuln
             ? 'HOST CONTAMINATED // SUPRA FIREWALL INITIALIZING'
-            : 'HOST CONTAMINATED // ISOLATING OUTBOUND PORT 443',
+            : st.stage >= 3
+              ? 'HOST CONTAMINATED // CORE OVERDRIVE (<33%) -- ENDLESS ANTIBODIES'
+              : 'HOST CONTAMINATED // ISOLATING OUTBOUND PORT 443',
         tone: 'LOCKDOWN',
         coreHp: core.hp,
         coreMaxHp: core.maxHp,
@@ -5421,6 +5572,22 @@ export default function FirstPersonTestScreen({
                 const targetGroundH = nextGeo.floorH ? nextGeo.floorH[nGy]?.[nGx] ?? 0 : 0;
                 if (targetGroundH <= -5.5) continue;
 
+                const prevLayerId = activeGeo.layerId;
+                if (layout.id === 'megastructure-01' && p.id.startsWith('loop-01-')) {
+                  if (
+                    effectiveTargetLayerId === prevLayerId &&
+                    prevLayerId !== '01-L3' &&
+                    prevLayerId !== '01-OPEN'
+                  ) {
+                    s01StraightRepeatRef.current += 1;
+                    if (s01StraightRepeatRef.current >= 2 && s01StraightRepeatRef.current % 2 === 0) {
+                      showWhisper('SPATIAL FOLD LOCKED ON CURRENT AXIS // ALTER HEADING', 3400, 'CRITICAL');
+                    }
+                  } else {
+                    s01StraightRepeatRef.current = 0;
+                  }
+                }
+
                 liveGeoRef.current = nextGeo;
                 activeGeo = nextGeo;
                 sim.shiftStates = nextGeo.shiftStates;
@@ -6416,24 +6583,16 @@ export default function FirstPersonTestScreen({
               }
             }
 
-            // Wave 3 clear triggers Bridge 3 (Eastbound, 13 tiles: x=21..33, y=6..8) & unseals Bulkhead 07-B
+            // Bridge 3 (Eastbound, 13 tiles: x=21..33, y=6..8) extends halfway (6 segs), stalls until Wave 3 is cleared, then finishes & unseals Bulkhead 07-B
             const aliveW3Count = g7.w3Spawned && !g7.w3Cleared
               ? megaEnemiesRef.current.filter(
                   (e) => e.state !== 'DEAD' && e.hp > 0 && e.id.startsWith('s07-w3-')
                 ).length
               : 0;
-            if (g7.w3Spawned && !g7.w3Cleared && (aliveW3Count === 0 || aiFrozen)) {
-              g7.w3Cleared = true;
-              g7.b3State = 'EXTENDING';
-              g7.b3Timer = 0;
-              g7.b3Segs = 0;
-              showWhisper('PLATFORM 03 CLEARED // EXTENDING FINAL BULKHEAD SPAN', 3200, 'CRITICAL');
-              try { ChiptuneAudio.playStructuralShift?.(0, 0.9); } catch {}
-            }
 
-            if (g7.b3State === 'EXTENDING') {
+            if (g7.b3State === 'EXTENDING_HALF') {
               g7.b3Timer += dt;
-              const segs = Math.min(13, Math.floor(g7.b3Timer / 0.85));
+              const segs = Math.min(6, Math.floor(g7.b3Timer / 0.85));
               if (segs > g7.b3Segs) {
                 for (let s = g7.b3Segs; s < segs; s++) {
                   setColBridge(21 + s, 6, 8, -0.04);
@@ -6442,7 +6601,39 @@ export default function FirstPersonTestScreen({
                 simRef.current.lastAutomapLayer = '';
                 try { ChiptuneAudio.playBulkheadClunk?.(); } catch {}
               }
-              if (g7.b3Timer >= 12.2) {
+              if (g7.b3Segs >= 6) {
+                if (aliveW3Count === 0 || aiFrozen) {
+                  g7.w3Cleared = true;
+                  g7.b3State = 'EXTENDING_FINAL';
+                  g7.b3Timer = 0;
+                  showWhisper('PLATFORM 03 CLEARED // COMPLETING FINAL BULKHEAD SPAN', 3200, 'CRITICAL');
+                  try { ChiptuneAudio.playStructuralShift?.(0, 0.9); } catch {}
+                } else {
+                  g7.b3State = 'STALLED';
+                  try { ChiptuneAudio.playBulkheadClunk?.(); } catch {}
+                  showWhisper('FINAL SPAN STALLED AT 50% // CLEAR PLATFORM 03 HOSTILES TO RESUME', 3600, 'CRITICAL');
+                }
+              }
+            } else if (g7.b3State === 'STALLED') {
+              if (aliveW3Count === 0 || aiFrozen) {
+                g7.w3Cleared = true;
+                g7.b3State = 'EXTENDING_FINAL';
+                g7.b3Timer = 0;
+                showWhisper('PLATFORM 03 CLEARED // RESUMING FINAL BULKHEAD SPAN', 3200, 'CRITICAL');
+                try { ChiptuneAudio.playStructuralShift?.(0, 0.9); } catch {}
+              }
+            } else if (g7.b3State === 'EXTENDING_FINAL') {
+              g7.b3Timer += dt;
+              const segs = Math.min(13, 6 + Math.floor(g7.b3Timer / 0.85));
+              if (segs > g7.b3Segs) {
+                for (let s = g7.b3Segs; s < segs; s++) {
+                  setColBridge(21 + s, 6, 8, -0.04);
+                }
+                g7.b3Segs = segs;
+                simRef.current.lastAutomapLayer = '';
+                try { ChiptuneAudio.playBulkheadClunk?.(); } catch {}
+              }
+              if (g7.b3Timer >= 6.8) {
                 g7.b3State = 'LIT';
                 for (let x = 21; x <= 33; x++) {
                   setColBridge(x, 6, 8, 0.05);
@@ -6488,15 +6679,17 @@ export default function FirstPersonTestScreen({
               const hudStatus =
                 g7.b3State === 'LIT'
                   ? 'BULKHEAD 07-B UNSEALED'
-                  : g7.b3State === 'EXTENDING'
-                    ? `FINAL SPAN EXTENDING (${g7.b3Segs}/13)`
-                    : g7.w3Spawned && !g7.w3Cleared
-                      ? `CLEAR PLATFORM 03 // ${aliveW3Count} HOSTILE${aliveW3Count === 1 ? '' : 'S'} LEFT`
-                      : g7.b2State === 'EXTENDING'
-                        ? `DIAGONAL SPAN EXTENDING (${g7.b2Segs}/9)`
-                        : g7.b1State === 'EXTENDING'
-                          ? `EAST SPAN EXTENDING (${g7.b1Segs}/8)`
-                          : 'OUTBOUND HANDSHAKE ACTIVE';
+                  : g7.b3State === 'EXTENDING_FINAL'
+                    ? `FINAL SPAN RESUMING (${g7.b3Segs}/13)`
+                    : g7.b3State === 'STALLED'
+                      ? `FINAL SPAN STALLED (6/13) // ${aliveW3Count} HOSTILE${aliveW3Count === 1 ? '' : 'S'} LEFT`
+                      : g7.b3State === 'EXTENDING_HALF'
+                        ? `FINAL SPAN EXTENDING (${g7.b3Segs}/13) // ${aliveW3Count} HOSTILE${aliveW3Count === 1 ? '' : 'S'}`
+                        : g7.b2State === 'EXTENDING'
+                          ? `DIAGONAL SPAN EXTENDING (${g7.b2Segs}/9)`
+                          : g7.b1State === 'EXTENDING'
+                            ? `EAST SPAN EXTENDING (${g7.b1Segs}/8)`
+                            : 'OUTBOUND HANDSHAKE ACTIVE';
               setS07HudState({
                 errCode: rawErrs[idx][0],
                 handshakePct: Number(g7.handshakePct.toFixed(1)),
@@ -6594,7 +6787,7 @@ export default function FirstPersonTestScreen({
               } catch {}
             }
 
-            // Active Wing Anchor 9.0s Overload Holdout
+            // Active Wing Anchor 18.0s Overload Holdout
             if (v8.activeWing !== null) {
               const w = v8.activeWing;
               const ax = w === 'W' ? 3.5 : w === 'E' ? 40.5 : 22.5;
@@ -6603,16 +6796,51 @@ export default function FirstPersonTestScreen({
               const inBay = distToAnchor <= 9.2;
               v8.overloadPaused = !inBay;
               if (inBay) {
-                v8.overloadProgress = Math.min(9.0, v8.overloadProgress + dt);
+                v8.overloadProgress = Math.min(S08_ANCHOR_CALIBRATION_SEC, v8.overloadProgress + dt);
               }
 
-              if (v8.overloadProgress >= 9.0) {
+              if (
+                !aiFrozen &&
+                !v8.midWaveSpawned &&
+                v8.overloadProgress >= S08_ANCHOR_CALIBRATION_SEC * 0.5
+              ) {
+                v8.midWaveSpawned = true;
+                const midStamp = Date.now();
+                const midSpawns: typeof megaEnemiesRef.current =
+                  w === 'W'
+                    ? [
+                        { id: `s08-w-mid-sp-${midStamp}`, kind: 'SPECIMEN', x: 12.5, y: 22.5, hp: 4, maxHp: 4, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 0.4 },
+                        { id: `s08-w-mid-co-${midStamp}`, kind: 'CONSTRUCT', x: 14.5, y: 19.5, hp: 5, maxHp: 5, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, hoverOffset: 0.34, deathDropZ: 0, animPhase: 1.5 },
+                      ]
+                    : w === 'E'
+                      ? [
+                          { id: `s08-e-mid-sp-${midStamp}`, kind: 'SPECIMEN', x: 32.5, y: 22.5, hp: 4, maxHp: 4, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 0.5 },
+                          { id: `s08-e-mid-co-${midStamp}`, kind: 'CONSTRUCT', x: 29.5, y: 25.5, hp: 5, maxHp: 5, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, hoverOffset: 0.34, deathDropZ: 0, animPhase: 1.6 },
+                        ]
+                      : [
+                          { id: `s08-s-mid-sp-${midStamp}`, kind: 'SPECIMEN', x: 22.5, y: 33.5, hp: 4, maxHp: 4, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 0.6 },
+                          { id: `s08-s-mid-co-${midStamp}`, kind: 'CONSTRUCT', x: 19.5, y: 30.5, hp: 5, maxHp: 5, state: 'ALERT', hurtFlash: 0, flinch: 0, telegraphCharge: 0, hoverOffset: 0.34, deathDropZ: 0, animPhase: 1.7 },
+                        ];
+                megaEnemiesRef.current = [...megaEnemiesRef.current, ...midSpawns];
+                const midAi = createMegaEnemyAiMap(midSpawns);
+                for (const k of Object.keys(midAi)) {
+                  midAi[k].aggroed = true;
+                  midAi[k].lastSeenX = cam.x;
+                  midAi[k].lastSeenY = cam.y;
+                  midAi[k].memoryTimer = 60;
+                }
+                megaEnemyAiRef.current = { ...megaEnemyAiRef.current, ...midAi };
+                showWhisper('WING REINFORCEMENTS INBOUND // HOLD CALIBRATION BAY', 3000, 'CRITICAL');
+              }
+
+              if (v8.overloadProgress >= S08_ANCHOR_CALIBRATION_SEC) {
                 v8.killed[w] = true;
                 v8.killedCount =
                   (v8.killed.W ? 1 : 0) + (v8.killed.E ? 1 : 0) + (v8.killed.S ? 1 : 0);
                 v8.activeWing = null;
                 v8.overloadProgress = 0;
                 v8.overloadPaused = false;
+                v8.midWaveSpawned = false;
 
                 // Flip anchor console tile to green/severed
                 if (w === 'W' && activeGeo.grid[22]) activeGeo.grid[22][3] = 14;
@@ -6681,9 +6909,10 @@ export default function FirstPersonTestScreen({
                   pushGvComm('GV // "Surveyor in the chamber. Two down — break the last anchor."', 7200);
                   try { ChiptuneAudio.playStalkerStare?.(1.0); } catch {}
                 } else if (v8.killedCount >= 3) {
-                  // Anchor 3 Down: Cage Collapse -> Unlock Bulkhead 08-B & final causeway guard
+                  // Anchor 3 Down: Cage Collapse -> Unlock Bulkhead 08-B & final causeway guard + endless waves
                   s08AnchorKilledRef.current = true;
                   setS08AnchorKilled(true);
+                  v8.endlessCd = 4.2;
                   const nextStoryDone = writeMegaStoryState({
                     relaysUnlocked: { 'sandbox-anchor-08': true },
                   });
@@ -6707,11 +6936,11 @@ export default function FirstPersonTestScreen({
                   triggerSecurityEvent(
                     'GREEN',
                     'LOOPBACK CAGE COLLAPSED (3/3)',
-                    '127.0.0.1 REDIRECT DEAD // FIGHT UP NORTH CAUSEWAY TO BULKHEAD 08-B',
+                    '127.0.0.1 REDIRECT DEAD // ENDLESS HOSTILES CONVERGING — PUSH NORTH TO BULKHEAD 08-B',
                     16,
                     0.95
                   );
-                  showWhisper('LOOPBACK DEAD // PUSH UP THE NORTH CAUSEWAY TO BULKHEAD 08-B', 4800, 'CRITICAL');
+                  showWhisper('LOOPBACK DEAD // ENDLESS HOSTILES CONVERGING — PUSH NORTH TO BULKHEAD 08-B', 4800, 'CRITICAL');
                   pushGvComm('GV // "Loopback\'s dead. North causeway is real — get to the bulkhead."', 7600);
                 }
 
@@ -6719,6 +6948,112 @@ export default function FirstPersonTestScreen({
                   ChiptuneAudio.playStructuralShift?.(0, 0.95);
                   ChiptuneAudio.playBulkheadClunk?.();
                 } catch {}
+              }
+            }
+
+            // Endless pursuing waves once all 3 wing breakers are calibrated
+            if (v8.killedCount >= 3 && !aiFrozen) {
+              v8.endlessCd -= dt;
+              if (v8.endlessCd <= 0) {
+                const alive8 = megaEnemiesRef.current.filter(
+                  (e) => e.state !== 'DEAD' && e.hp > 0
+                ).length;
+                if (alive8 < 6) {
+                  const groundPts: Array<{ x: number; y: number }> = [
+                    { x: 11.5, y: 19.5 },
+                    { x: 11.5, y: 25.5 },
+                    { x: 32.5, y: 19.5 },
+                    { x: 32.5, y: 25.5 },
+                    { x: 19.5, y: 33.5 },
+                    { x: 25.5, y: 33.5 },
+                    { x: 20.5, y: 12.5 },
+                    { x: 24.5, y: 12.5 },
+                  ];
+                  const overlookPts: Array<{ x: number; y: number }> = [
+                    { x: 13.5, y: 10.5 },
+                    { x: 31.5, y: 10.5 },
+                    { x: 13.5, y: 33.5 },
+                    { x: 31.5, y: 33.5 },
+                  ];
+                  const pickFar = (pts: Array<{ x: number; y: number }>, idx: number) => {
+                    const far = pts.filter((pt) => Math.hypot(pt.x - cam.x, pt.y - cam.y) >= 6.5);
+                    const pool =
+                      far.length > 0
+                        ? far
+                        : [...pts].sort(
+                            (a, b) =>
+                              Math.hypot(b.x - cam.x, b.y - cam.y) -
+                              Math.hypot(a.x - cam.x, a.y - cam.y)
+                          );
+                    return pool[idx % pool.length];
+                  };
+
+                  v8.endlessSerial += 1;
+                  const seq = v8.endlessSerial;
+                  const stamp = Date.now();
+                  const g1 = pickFar(groundPts, seq);
+                  const endSpawns: typeof megaEnemiesRef.current = [
+                    {
+                      id: `s08-end-${seq}-a-${stamp}`,
+                      kind: 'SPECIMEN',
+                      x: g1.x,
+                      y: g1.y,
+                      hp: 4,
+                      maxHp: 4,
+                      state: 'ALERT',
+                      hurtFlash: 0,
+                      flinch: 0,
+                      telegraphCharge: 0,
+                      animPhase: (seq * 0.7) % (Math.PI * 2),
+                    },
+                  ];
+                  if (seq % 2 === 1) {
+                    const o1 = pickFar(overlookPts, seq);
+                    endSpawns.push({
+                      id: `s08-end-${seq}-b-${stamp}`,
+                      kind: 'CONSTRUCT',
+                      x: o1.x,
+                      y: o1.y,
+                      hp: 5,
+                      maxHp: 5,
+                      state: 'ALERT',
+                      hurtFlash: 0,
+                      flinch: 0,
+                      telegraphCharge: 0,
+                      hoverOffset: 0.36,
+                      deathDropZ: 0,
+                      animPhase: (seq * 1.4) % (Math.PI * 2),
+                    });
+                  } else {
+                    const g2 = pickFar(groundPts, seq + 3);
+                    endSpawns.push({
+                      id: `s08-end-${seq}-b-${stamp}`,
+                      kind: 'SPECIMEN',
+                      x: g2.x,
+                      y: g2.y,
+                      hp: 4,
+                      maxHp: 4,
+                      state: 'ALERT',
+                      hurtFlash: 0,
+                      flinch: 0,
+                      telegraphCharge: 0,
+                      animPhase: (seq * 1.4) % (Math.PI * 2),
+                    });
+                  }
+
+                  megaEnemiesRef.current = [...megaEnemiesRef.current, ...endSpawns];
+                  const endAi = createMegaEnemyAiMap(endSpawns);
+                  for (const k of Object.keys(endAi)) {
+                    endAi[k].aggroed = true;
+                    endAi[k].lastSeenX = cam.x;
+                    endAi[k].lastSeenY = cam.y;
+                    endAi[k].memoryTimer = 60;
+                  }
+                  megaEnemyAiRef.current = { ...megaEnemyAiRef.current, ...endAi };
+                  v8.endlessCd = 5.2;
+                } else {
+                  v8.endlessCd = 1.6;
+                }
               }
             }
 
@@ -6731,7 +7066,8 @@ export default function FirstPersonTestScreen({
                 killedE: v8.killed.E,
                 killedS: v8.killed.S,
                 activeWing: v8.activeWing,
-                overloadPct: Math.min(100, Math.round((v8.overloadProgress / 9.0) * 100)),
+                overloadPct: Math.min(100, Math.round((v8.overloadProgress / S08_ANCHOR_CALIBRATION_SEC) * 100)),
+                overloadRemSec: v8.activeWing !== null ? Math.ceil(Math.max(0, S08_ANCHOR_CALIBRATION_SEC - v8.overloadProgress)) : 0,
                 overloadPaused: v8.overloadPaused,
                 surveyorActive: v8.surveyorDropped,
               });
@@ -11761,7 +12097,9 @@ export default function FirstPersonTestScreen({
                     ? `RETURN TO ${s08HudState.activeWing === 'W' ? 'WEST' : s08HudState.activeWing === 'E' ? 'EAST' : 'SOUTH'} BAY — OVERLOAD PAUSED`
                     : `OVERLOADING ${s08HudState.activeWing === 'W' ? 'WEST' : s08HudState.activeWing === 'E' ? 'EAST' : 'SOUTH'} ANCHOR — HOLD BAY`}
                 </span>
-                <span className="font-bold">{s08HudState.overloadPct}%</span>
+                <span className="font-bold">
+                  {s08HudState.overloadPct}% ({s08HudState.overloadRemSec}s)
+                </span>
               </div>
               <div className="w-full h-1.5 bg-[#2a1506] overflow-hidden">
                 <div
