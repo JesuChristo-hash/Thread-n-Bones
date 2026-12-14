@@ -8554,7 +8554,7 @@ export function renderDungeonFrame({
     lanB += lanceFlash * 2.25;
   }
   if (theme.megastructure && megaWeapon?.equipped && megaWeapon.overheated) {
-    const heatRatio = Math.max(0, Math.min(1, (megaWeapon.overheatTimer ?? 0) / Math.max(0.1, megaWeapon.overheatDuration ?? 2.6)));
+    const heatRatio = Math.max(0, Math.min(1, (megaWeapon.overheatTimer ?? 0) / Math.max(0.1, megaWeapon.overheatDuration ?? 3.1)));
     const heatPulse = (0.55 + 0.45 * Math.sin(t * 11)) * heatRatio;
     if (megaWeapon.manualVent) {
       lanG += heatPulse * 0.22;
@@ -13552,7 +13552,7 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
       const r = mw!.recoil ?? 0;
       const isOverheated = Boolean(mw!.overheated);
       const isManualVent = isOverheated && Boolean(mw!.manualVent);
-      const heatDur = Math.max(0.1, mw!.overheatDuration ?? 2.6);
+      const heatDur = Math.max(0.1, mw!.overheatDuration ?? 3.1);
       const heatTimer = Math.max(0, mw!.overheatTimer ?? 0);
       const heatFrac = isOverheated ? Math.max(0, Math.min(1, heatTimer / heatDur)) : 0;
       const heatElapsed = isOverheated ? Math.max(0, heatDur - heatTimer) : 0;

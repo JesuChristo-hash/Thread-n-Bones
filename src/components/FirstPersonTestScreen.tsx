@@ -1662,7 +1662,7 @@ export default function FirstPersonTestScreen({
   const megaEnemiesRef = useRef<FpsMegaEnemy[]>([]);
   const megaProjectilesRef = useRef<FpsMegaProjectile[]>([]);
   const ARC_LANCE_MAX_CHARGE = 12;
-  const ARC_LANCE_OVERHEAT_SEC = 2.6;
+  const ARC_LANCE_OVERHEAT_SEC = 3.1;
   const ARC_LANCE_FIRE_CD = 0.20;
   const ARC_LANCE_RECHARGE_DELAY = 0.30;
   const ARC_LANCE_RECHARGE_TICK = 0.20;
@@ -4711,6 +4711,11 @@ export default function FirstPersonTestScreen({
         combatRangeActionsRef.current.fire();
       }
     };
+    const onWindowMouseUp = (e: MouseEvent) => {
+      if (e.button === 0 || (e.buttons & 1) === 0) {
+        mouseFireHeldRef.current = false;
+      }
+    };
     const onWindowBlur = () => {
       dragLookRef.current.active = false;
       mouseFireHeldRef.current = false;
@@ -4721,6 +4726,7 @@ export default function FirstPersonTestScreen({
     };
     window.addEventListener('mousemove', onMouseMove);
     window.addEventListener('mousedown', onWindowMouseDown);
+    window.addEventListener('mouseup', onWindowMouseUp);
     window.addEventListener('pointerup', onWindowPointerUp);
     window.addEventListener('pointercancel', onWindowPointerUp);
     window.addEventListener('blur', onWindowBlur);
@@ -4728,6 +4734,7 @@ export default function FirstPersonTestScreen({
       window.removeEventListener('blur', onWindowBlur);
       window.removeEventListener('mousemove', onMouseMove);
       window.removeEventListener('mousedown', onWindowMouseDown);
+      window.removeEventListener('mouseup', onWindowMouseUp);
       window.removeEventListener('pointerup', onWindowPointerUp);
       window.removeEventListener('pointercancel', onWindowPointerUp);
     };
