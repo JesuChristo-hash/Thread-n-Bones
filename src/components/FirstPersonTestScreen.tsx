@@ -37,6 +37,10 @@ import {
   writeMegaStoryState,
   clearMegaRelaysState,
   resetMegaStoryState,
+  buildMegaStoryForDepth,
+  seedMegaStoryForDepth,
+  toggleS06BreachDecodeState,
+  resetFullMegastructureCampaign,
   type MegaStoryState,
 } from '../utils/megastructureLock';
 import { MEGASTRUCTURE_NON_EUCLIDEAN_TRACKER } from '../data/megastructureTracker';
@@ -1326,9 +1330,14 @@ export default function FirstPersonTestScreen({
         setIsAds(Boolean(held));
         return Boolean(held);
       },
-      resetMegaStory: (scope: 'RELAYS' | 'WEAPON' | 'FULL' = 'FULL') => {
+      resetMegaStory: (scope: 'RELAYS' | 'WEAPON' | 'FULL' | 'CAMPAIGN' = 'FULL') => {
         if (!megaDebugEnabledRef.current) return false;
         combatRangeActionsRef.current.resetStory(scope);
+        return true;
+      },
+      resetFullCampaign: () => {
+        if (!megaDebugEnabledRef.current) return false;
+        combatRangeActionsRef.current.resetStory('CAMPAIGN');
         return true;
       },
       toggleFreezeEnemies: (force?: boolean) => {
@@ -1466,13 +1475,13 @@ export default function FirstPersonTestScreen({
     const resumeDepth =
       mode === 'SANDBOX' ? Math.max(0, Math.min(9, Math.floor(initialMegaDepth ?? 0))) : 0;
     if (mode === 'SANDBOX' && !initialCombatRange && resumeDepth >= 3 && !saved.hasMegaWeapon) {
+      const priorPreset = buildMegaStoryForDepth(resumeDepth);
       return writeMegaStoryState({
         hasMegaWeapon: true,
         gvUploaded: saved.gvSevered || Boolean(saved.megaEnding) ? saved.gvUploaded : true,
         relaysUnlocked: {
-          'sysadmin-00': true,
-          'loop-01': true,
-          'core-02': true,
+          ...priorPreset.relaysUnlocked,
+          ...saved.relaysUnlocked,
         },
       });
     }
@@ -1707,7 +1716,7 @@ export default function FirstPersonTestScreen({
     respawn: () => void;
     fire: () => void;
     interact: () => void;
-    resetStory: (scope?: 'RELAYS' | 'WEAPON' | 'FULL') => void;
+    resetStory: (scope?: 'RELAYS' | 'WEAPON' | 'FULL' | 'CAMPAIGN') => void;
   }>({ enter: () => {}, enterNacht: () => {}, respawn: () => {}, fire: () => {}, interact: () => {}, resetStory: () => {} });
   const megaEnemiesRef = useRef<FpsMegaEnemy[]>([]);
   const megaProjectilesRef = useRef<FpsMegaProjectile[]>([]);
@@ -2883,17 +2892,24 @@ export default function FirstPersonTestScreen({
       const clamped = Math.max(0, Math.min(9, Math.floor(depth)));
       for (const tid of transitionTimersRef.current) window.clearTimeout(tid);
       transitionTimersRef.current = [];
+      for (const tid of sector00BootTimersRef.current) window.clearTimeout(tid);
+      sector00BootTimersRef.current = [];
+      setSector00Boot('NONE');
       simRef.current.exited = false;
       leavingMegaRef.current = false;
       setFloorTransition(null);
       setShowDepthSelector(false);
+      setActiveTerminal(null);
       setNachtTestActive(false);
       setMapLabActive(false);
 
-      // Automatically reset full story & all relays whenever loading/reloading a sector
-      const freshStory = resetMegaStoryState();
-      megaStoryRef.current = freshStory;
-      setMegaStory(freshStory);
+      // Seed story flags & relays earned prior to this depth while resetting current sector triggers
+      const seedDepth = spawnKind === 'ASCENT' ? Math.min(9, clamped + 1) : clamped;
+      const seededStory = seedMegaStoryForDepth(seedDepth, {
+        preserveOptionalFrom: megaStoryRef.current,
+      });
+      megaStoryRef.current = seededStory;
+      setMegaStory(seededStory);
       setGvInstallAnim(false);
       setSecurityAlarm(null);
       if (securityAlarmTimerRef.current) {
@@ -2904,18 +2920,28 @@ export default function FirstPersonTestScreen({
       resetUplinkGame();
       rangeArmedRef.current = false;
       setRangeArmed(false);
-      megaWeaponRef.current.equipped = false;
-      megaWeaponRef.current.equipAnim = 0;
+      adsHeldRef.current = false;
+      adsBlendRef.current = 0;
+      setIsAds(false);
+      megaWeaponRef.current.equipped = seededStory.hasMegaWeapon;
+      megaWeaponRef.current.equipAnim = seededStory.hasMegaWeapon ? 1 : 0;
+      megaWeaponRef.current.ads = 0;
       megaWeaponRef.current.charge = ARC_LANCE_MAX_CHARGE;
       megaWeaponRef.current.overheated = false;
       megaWeaponRef.current.manualVent = false;
       megaWeaponRef.current.overheatTimer = 0;
       megaCombatRef.current.hp = 100;
       megaCombatRef.current.shield = 100;
+      megaCombatRef.current.hpRegenDelay = 0;
+      megaCombatRef.current.hpRegenerating = false;
+      megaCombatRef.current.equipBoot = 0;
+      megaCombatRef.current.hurtFlash = 0;
+      megaCombatRef.current.hitmarker = 0;
       megaCombatRef.current.weaponGraceTimer = 0;
       megaProjectilesRef.current = [];
 
       pendingSpawnRef.current = { kind: spawnKind };
+      onMegaDepthChangeRef.current?.(clamped);
       try {
         ChiptuneAudio.playBulkheadClunk?.();
         ChiptuneAudio.playStructuralShift?.(0, 0.5);
@@ -2926,7 +2952,13 @@ export default function FirstPersonTestScreen({
       } else {
         setMegaDepth(clamped);
       }
-      showWhisper(`DEBUG [N] // LOADED SECTOR 0${clamped} (${spawnKind}) — STORY & RELAYS RESET`, 2400, 'CRITICAL');
+      showWhisper(
+        seededStory.hasMegaWeapon
+          ? `DEBUG [N] // SECTOR 0${clamped} (${spawnKind}) — SUIT, LANCE, GV & PRIOR FLAGS ACTIVE`
+          : `DEBUG [N] // SECTOR 0${clamped} (${spawnKind}) — PRIOR FLAGS SEEDED (UNARMED)`,
+        2600,
+        'CRITICAL'
+      );
     },
     [megaDepth, combatRangeActive, nachtTestActive, mapLabActive, resetUplinkGame, showWhisper]
   );
@@ -3023,8 +3055,119 @@ export default function FirstPersonTestScreen({
     showWhisper('DEV // MAP LAB — N:ELEV  W:SHIFT  E:PORTAL  SW:LAYERS  S:TILES', 3200, 'CRITICAL');
   }, [mapLabActive, showWhisper]);
 
+  const resetFullCampaignInGame = useCallback(() => {
+    for (const tid of transitionTimersRef.current) window.clearTimeout(tid);
+    transitionTimersRef.current = [];
+    for (const tid of sector00BootTimersRef.current) window.clearTimeout(tid);
+    sector00BootTimersRef.current = [];
+    if (securityAlarmTimerRef.current) {
+      window.clearTimeout(securityAlarmTimerRef.current);
+      securityAlarmTimerRef.current = null;
+    }
+    if (gvCommTimerRef.current) {
+      window.clearTimeout(gvCommTimerRef.current);
+      gvCommTimerRef.current = null;
+    }
+    simRef.current.exited = false;
+    leavingMegaRef.current = false;
+
+    const fresh = resetFullMegastructureCampaign({ keepLockAtSector00: true });
+    megaStoryRef.current = fresh;
+    setMegaStory(fresh);
+
+    setFloorTransition(null);
+    setShowDepthSelector(false);
+    setActiveTerminal(null);
+    setGvInstallAnim(false);
+    setSecurityAlarm(null);
+    setGvCommLine('');
+    setSector00Boot('NONE');
+    screenShakeRef.current.timer = 0;
+    resetUplinkGame();
+
+    rangeArmedRef.current = false;
+    setRangeArmed(false);
+    adsHeldRef.current = false;
+    adsBlendRef.current = 0;
+    setIsAds(false);
+    megaWeaponRef.current.equipped = false;
+    megaWeaponRef.current.equipAnim = 0;
+    megaWeaponRef.current.ads = 0;
+    megaWeaponRef.current.charge = ARC_LANCE_MAX_CHARGE;
+    megaWeaponRef.current.overheated = false;
+    megaWeaponRef.current.manualVent = false;
+    megaWeaponRef.current.overheatTimer = 0;
+    megaCombatRef.current.hp = 100;
+    megaCombatRef.current.shield = 100;
+    megaCombatRef.current.hpRegenDelay = 0;
+    megaCombatRef.current.hpRegenerating = false;
+    megaCombatRef.current.equipBoot = 0;
+    megaCombatRef.current.hurtFlash = 0;
+    megaCombatRef.current.hitmarker = 0;
+    megaCombatRef.current.weaponGraceTimer = 0;
+    megaProjectilesRef.current = [];
+    megaEnemiesRef.current = [];
+    megaEnemyAiRef.current = {};
+    medStationUsesRef.current = {};
+    s01StraightRepeatRef.current = 0;
+
+    pendingSpawnRef.current = { kind: 'START' };
+    onMegaDepthChangeRef.current?.(0);
+    try {
+      ChiptuneAudio.playBulkheadClunk?.();
+      ChiptuneAudio.playStructuralShift?.(0, 0.72);
+    } catch {}
+
+    setCombatRangeActive(false);
+    setNachtTestActive(false);
+    setMapLabActive(false);
+    if (megaDepth === 0 && !combatRangeActive && !nachtTestActive && !mapLabActive) {
+      setSectorResetTick((v) => v + 1);
+    } else {
+      setMegaDepth(0);
+    }
+    showWhisper('CAMPAIGN RESET // ALL STORY FLAGS & TRIGGERS CLEARED — SECTOR 00', 2800, 'CRITICAL');
+  }, [megaDepth, combatRangeActive, nachtTestActive, mapLabActive, resetUplinkGame, showWhisper]);
+
+  const toggleS06TraceAction = useCallback(() => {
+    const next = toggleS06BreachDecodeState();
+    megaStoryRef.current = next;
+    setMegaStory(next);
+    if (
+      layoutRef.current.id === 'megastructure-08' &&
+      liveGeoRef.current.layerId === '08-B' &&
+      liveGeoRef.current.grid[38]
+    ) {
+      liveGeoRef.current.grid[38][5] = next.s06BreachLogDecoded ? 6 : 12;
+    }
+    if (layoutRef.current.id === 'megastructure-09') {
+      if (liveGeoRef.current.grid[21]) {
+        liveGeoRef.current.grid[21][8] = next.s06BreachLogDecoded ? 13 : 12;
+        liveGeoRef.current.grid[21][36] = next.s06BreachLogDecoded ? 10 : 12;
+      }
+      for (const e of megaEnemiesRef.current) {
+        if (e.kind === 'FIREWALL_CORE') {
+          e.invulnerable = !next.s06BreachLogDecoded;
+        }
+      }
+    }
+    simRef.current.lastPromptKey = '';
+    try {
+      ChiptuneAudio.playTerminalBeep?.(next.s06BreachLogDecoded ? 'confirm' : 'close');
+    } catch {}
+    showWhisper(
+      `DEBUG // S06 BREACH TRACE ${next.s06BreachLogDecoded ? 'DECODED (4/4)' : 'CLEARED'}`,
+      2200,
+      'CRITICAL'
+    );
+  }, [showWhisper]);
+
   const resetMegaStoryAction = useCallback(
-    (scope: 'RELAYS' | 'WEAPON' | 'FULL' = 'FULL') => {
+    (scope: 'RELAYS' | 'WEAPON' | 'FULL' | 'CAMPAIGN' = 'FULL') => {
+      if (scope === 'CAMPAIGN') {
+        resetFullCampaignInGame();
+        return;
+      }
       if (scope === 'RELAYS') {
         const next = clearMegaRelaysState();
         megaStoryRef.current = next;
@@ -3039,6 +3182,7 @@ export default function FirstPersonTestScreen({
         rangeArmedRef.current = true;
         setRangeArmed(true);
         megaWeaponRef.current.equipped = true;
+        megaWeaponRef.current.equipAnim = 1;
         megaWeaponRef.current.charge = ARC_LANCE_MAX_CHARGE;
         megaWeaponRef.current.overheated = false;
         megaWeaponRef.current.manualVent = false;
@@ -3059,6 +3203,7 @@ export default function FirstPersonTestScreen({
       rangeArmedRef.current = false;
       setRangeArmed(false);
       megaWeaponRef.current.equipped = false;
+      megaWeaponRef.current.equipAnim = 0;
       megaWeaponRef.current.charge = ARC_LANCE_MAX_CHARGE;
       megaWeaponRef.current.overheated = false;
       megaWeaponRef.current.manualVent = false;
@@ -3069,7 +3214,7 @@ export default function FirstPersonTestScreen({
       megaProjectilesRef.current = [];
       showWhisper('DEBUG // FULL MEGASTRUCTURE STORY RESET', 2400, 'CRITICAL');
     },
-    [showWhisper]
+    [resetFullCampaignInGame, showWhisper]
   );
 
   const triggerBulkheadOrExit = useCallback(
@@ -11733,7 +11878,7 @@ export default function FirstPersonTestScreen({
 
             <div className="shrink-0 mt-2.5 flex flex-wrap items-center justify-between gap-2 px-2.5 py-2 bg-[#090d12] border border-[#1e293b]">
               <div className="text-[10px] uppercase tracking-[0.12em] text-[#94a3b8]">
-                STORY STATE // RELAYS:{' '}
+                STORY // RELAYS:{' '}
                 <span className="text-[#e2e8f0] font-bold">
                   {Object.values(megaStory.relaysUnlocked || {}).filter(Boolean).length}
                 </span>
@@ -11741,11 +11886,39 @@ export default function FirstPersonTestScreen({
                 <span className={((combatRangeActive || nachtTestActive) ? rangeArmed : megaStory.hasMegaWeapon) ? 'text-[#38bdf8] font-bold' : 'text-[#64748b]'}>
                   {((combatRangeActive || nachtTestActive) ? rangeArmed : megaStory.hasMegaWeapon) ? 'EQUIPPED' : 'UNARMED'}
                 </span>
+                {' · '}GV:{' '}
+                <span className={megaStory.gvSevered ? 'text-[#f87171] font-bold' : megaStory.gvUploaded ? 'text-[#6ee7b7] font-bold' : 'text-[#64748b]'}>
+                  {megaStory.gvSevered ? 'SEVERED' : megaStory.gvUploaded ? 'LINKED' : 'OFFLINE'}
+                </span>
+                {' · '}S06 TRACE:{' '}
+                <span className={megaStory.s06BreachLogDecoded ? 'text-[#22d3ee] font-bold' : 'text-[#64748b]'}>
+                  {megaStory.s06BreachLogDecoded ? '4/4' : 'OFF'}
+                </span>
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="px-2 py-1 bg-[#07110d] border border-[#1d3f31] text-[9px] font-bold uppercase tracking-[0.14em] text-[#6ee7b7]">
-                  STORY &amp; RELAYS AUTO-RESET ON LOAD
+                  AUTO-SEEDS PRIOR FLAGS ON LOAD
                 </span>
+                <button
+                  type="button"
+                  onClick={resetFullCampaignInGame}
+                  className="px-2 py-1 bg-[#2a120a] hover:bg-[#451a03] border border-[#f59e0b]/80 hover:border-[#fbbf24] text-[10px] font-bold uppercase tracking-[0.12em] text-[#fde68a] cursor-pointer transition-colors"
+                  title="Universally resets all Megastructure story flags, triggers, relays, read logs, endings & lock, then restarts cleanly at Sector 00"
+                >
+                  RESET CAMPAIGN → S00
+                </button>
+                <button
+                  type="button"
+                  onClick={toggleS06TraceAction}
+                  className={`px-2 py-1 border text-[10px] font-bold uppercase tracking-[0.12em] cursor-pointer transition-colors ${
+                    megaStory.s06BreachLogDecoded
+                      ? 'bg-[#062418] border-[#10b981] text-[#6ee7b7]'
+                      : 'bg-[#0d1117] border-[#334155] hover:border-[#22d3ee] text-[#94a3b8]'
+                  }`}
+                  title="Toggle optional Sector 06 Breach Trace (4/4 distress logs decoded) for testing Sector 08 warrant & Sector 09 endings"
+                >
+                  {`S06 TRACE: ${megaStory.s06BreachLogDecoded ? 'ON' : 'OFF'}`}
+                </button>
                 {setMegaDebugEnabled && (
                   <button
                     type="button"

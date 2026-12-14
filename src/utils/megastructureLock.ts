@@ -548,3 +548,147 @@ export function resetMegaStoryState(): MegaStoryState {
   }
   return { ...DEFAULT_STORY_STATE, readLogs: [], relaysUnlocked: {} };
 }
+
+export const S06_DISTRESS_TERMINAL_IDS = [
+  'term-06-d1',
+  'term-06-d2',
+  'term-06-d3',
+  'term-06-d4',
+] as const;
+
+export interface MegaStoryDepthOptions {
+  includeS06Decode?: boolean;
+  includeGvProof?: boolean;
+  preserveOptionalFrom?: MegaStoryState | null;
+}
+
+export function buildMegaStoryForDepth(
+  depth: number,
+  options?: MegaStoryDepthOptions
+): MegaStoryState {
+  const d = normalizeDepth(depth);
+  const relaysUnlocked: Record<string, boolean> = {};
+  if (d >= 1) relaysUnlocked['sysadmin-00'] = true;
+  if (d >= 2) relaysUnlocked['loop-01'] = true;
+  if (d >= 3) relaysUnlocked['core-02'] = true;
+  if (d >= 5) {
+    relaysUnlocked['relay-04-1'] = true;
+    relaysUnlocked['relay-04-2'] = true;
+    relaysUnlocked['relay-04-3'] = true;
+  }
+  if (d >= 7) relaysUnlocked['aux-breaker-06'] = true;
+  if (d >= 8) {
+    relaysUnlocked['bridge-07-1'] = true;
+    relaysUnlocked['bridge-07-2'] = true;
+    relaysUnlocked['bridge-07-3'] = true;
+    relaysUnlocked['bridge-07-final'] = true;
+  }
+  if (d >= 9) {
+    relaysUnlocked['sandbox-anchor-08-w'] = true;
+    relaysUnlocked['sandbox-anchor-08-e'] = true;
+    relaysUnlocked['sandbox-anchor-08-s'] = true;
+    relaysUnlocked['sandbox-anchor-08'] = true;
+  }
+
+  const prev = options?.preserveOptionalFrom ?? null;
+  const wantS06Decode =
+    d >= 7 &&
+    (typeof options?.includeS06Decode === 'boolean'
+      ? options.includeS06Decode
+      : Boolean(prev?.s06BreachLogDecoded));
+  const wantGvProof =
+    d >= 9 &&
+    wantS06Decode &&
+    (typeof options?.includeGvProof === 'boolean'
+      ? options.includeGvProof
+      : Boolean(prev?.gvProofFound));
+
+  const readLogs: string[] = [];
+  if (wantS06Decode) {
+    readLogs.push(...S06_DISTRESS_TERMINAL_IDS);
+  }
+  if (wantGvProof) {
+    readLogs.push('term-08-proof');
+  }
+
+  return {
+    gvUploaded: d >= 3,
+    gvProofFound: wantGvProof,
+    gvSevered: false,
+    hasMegaWeapon: d >= 3,
+    readLogs,
+    relaysUnlocked,
+    megaEnding: null,
+    zealotBulkheadLocked: false,
+    s06BreachLogDecoded: wantS06Decode,
+    s06FinalTerminalId: wantS06Decode ? (prev?.s06FinalTerminalId || 'term-06-d4') : null,
+  };
+}
+
+export function seedMegaStoryForDepth(
+  depth: number,
+  options?: MegaStoryDepthOptions
+): MegaStoryState {
+  const next = buildMegaStoryForDepth(depth, options);
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(LS_STORY_KEY, JSON.stringify(next));
+    } catch {
+      // ignore localStorage errors
+    }
+  }
+  return next;
+}
+
+export function toggleS06BreachDecodeState(force?: boolean): MegaStoryState {
+  const cur = readMegaStoryState();
+  const nextDecoded = typeof force === 'boolean' ? force : !cur.s06BreachLogDecoded;
+  if (nextDecoded) {
+    return writeMegaStoryState({
+      s06BreachLogDecoded: true,
+      s06FinalTerminalId: cur.s06FinalTerminalId || 'term-06-d4',
+      readLogs: [...cur.readLogs, ...S06_DISTRESS_TERMINAL_IDS],
+    });
+  }
+  const removeSet = new Set<string>([...S06_DISTRESS_TERMINAL_IDS, 'term-08-proof']);
+  const filteredLogs = cur.readLogs.filter((id) => !removeSet.has(id));
+  return writeMegaStoryState({
+    s06BreachLogDecoded: false,
+    s06FinalTerminalId: null,
+    gvProofFound: false,
+    readLogs: filteredLogs,
+  });
+}
+
+const RUN_SAVE_STORAGE_KEY = 'thread_bones_run_save';
+
+export function resetFullMegastructureCampaign(options?: {
+  keepLockAtSector00?: boolean;
+}): MegaStoryState {
+  const fresh = resetMegaStoryState();
+  clearMegastructureLock();
+  if (typeof window !== 'undefined') {
+    try {
+      const raw = window.localStorage.getItem(RUN_SAVE_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object' && parsed.inMegastructure) {
+          if (options?.keepLockAtSector00) {
+            parsed.megaDepth = 0;
+          } else {
+            parsed.inMegastructure = false;
+            delete parsed.megaDepth;
+          }
+          window.localStorage.setItem(RUN_SAVE_STORAGE_KEY, JSON.stringify(parsed));
+        }
+      }
+    } catch {
+      // ignore localStorage errors
+    }
+  }
+  if (options?.keepLockAtSector00) {
+    writeMegastructureLock(0);
+  }
+  return fresh;
+}
+

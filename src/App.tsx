@@ -140,6 +140,7 @@ import {
   rehydrateMegastructureLockAsync,
   clearMegastructureLock,
   resetMegaStoryState,
+  resetFullMegastructureCampaign,
 } from './utils/megastructureLock';
 import {
   evaluateArchiveAchievements,
@@ -434,6 +435,12 @@ export default function App() {
 
   const handleResetMegaStory = useCallback(() => {
     resetMegaStoryState();
+  }, []);
+
+  const handleResetFullMegaCampaign = useCallback(() => {
+    resetFullMegastructureCampaign({ keepLockAtSector00: false });
+    megaDepthRef.current = 0;
+    setMegaLockDepth(null);
   }, []);
 
   const devTriggerCombatRange = useCallback(() => {
@@ -8847,6 +8854,7 @@ export default function App() {
             isMegastructureLocked={megaLockDepth !== null}
             onClearMegaLock={handleClearMegaLock}
             onResetMegaStory={handleResetMegaStory}
+            onResetFullMegaCampaign={handleResetFullMegaCampaign}
           />
         </React.Suspense>
       )}

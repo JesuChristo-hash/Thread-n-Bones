@@ -38,6 +38,7 @@ export interface DevMenuScreenProps {
   isMegastructureLocked?: boolean;
   onClearMegaLock?: () => void;
   onResetMegaStory?: () => void;
+  onResetFullMegaCampaign?: () => void;
   archive: any;
   bossPhase: any;
   bossState: any;
@@ -163,6 +164,7 @@ export default function DevMenuScreen({
   isMegastructureLocked,
   onClearMegaLock,
   onResetMegaStory,
+  onResetFullMegaCampaign,
   archive,
   bossPhase,
   bossState,
@@ -1296,31 +1298,26 @@ export default function DevMenuScreen({
                       Combat Test Range
                     </button>
                   )}
-                  {onResetMegaStory && (
+                  {(onResetFullMegaCampaign || onResetMegaStory || onClearMegaLock) && (
                     <button
                       type="button"
                       onClick={() => {
-                        onResetMegaStory();
-                        addLog('[DEV] Megastructure story reset (weapon/suit, Sector 03 relays, GV uplink, endings cleared).');
+                        if (onResetFullMegaCampaign) {
+                          onResetFullMegaCampaign();
+                        } else {
+                          onResetMegaStory?.();
+                          onClearMegaLock?.();
+                        }
+                        addLog('[DEV] Full Megastructure campaign reset (all story flags, triggers, relays, read logs, endings & subsurface lock cleared).');
                       }}
-                      className="px-3 py-1.5 border text-[10px] font-mono font-bold uppercase tracking-[0.14em] transition-colors cursor-pointer bg-[#1c140a] border-amber-500/70 hover:border-amber-300 text-amber-200"
-                      title="Resets tb_mega_story_v1 (drops Arc-Lance/suit, re-locks Sector 03 relays, clears GV uplink & endings)"
-                    >
-                      Reset Mega Story
-                    </button>
-                  )}
-                  {onClearMegaLock && (
-                    <button
-                      type="button"
-                      onClick={onClearMegaLock}
-                      className={`px-3 py-1.5 border text-[10px] font-mono font-bold uppercase tracking-[0.14em] transition-colors cursor-pointer ${
+                      className={`px-3.5 py-1.5 border text-[10px] font-mono font-bold uppercase tracking-[0.14em] transition-colors cursor-pointer ${
                         isMegastructureLocked
-                          ? 'bg-[#241010] border-red-500/80 hover:border-red-300 text-red-200'
-                          : 'bg-[#0d1117] border-[#334155] hover:border-[#64748b] text-[#64748b]'
+                          ? 'bg-[#2a1010] border-red-500/85 hover:border-red-300 text-red-100'
+                          : 'bg-[#1c140a] border-amber-500/75 hover:border-amber-300 text-amber-200'
                       }`}
-                      title="Wipes all 6 persistent Megastructure lock layers"
+                      title="Universally resets all Megastructure story flags, triggers, relays, read logs, endings & all 6 persistent subsurface lock layers"
                     >
-                      {isMegastructureLocked ? 'Clear Mega Lock [ACTIVE]' : 'Mega Lock: Clear'}
+                      {isMegastructureLocked ? 'Reset Full Campaign [LOCK ACTIVE]' : 'Reset Full Campaign (Story + Lock)'}
                     </button>
                   )}
                 </div>
