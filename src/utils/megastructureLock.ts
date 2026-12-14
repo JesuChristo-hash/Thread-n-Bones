@@ -439,7 +439,7 @@ export function clearMegastructureLock(): void {
   void clearCacheStorageLock();
 }
 
-export type MegaEndingId = 'SEVERED' | 'GODHOOD' | 'DUSTY_CORNER';
+export type MegaEndingId = 'COMPLIANCE' | 'SEVERANCE' | 'THIRD_PATH' | 'SEVERED' | 'GODHOOD' | 'DUSTY_CORNER';
 
 export interface MegaStoryState {
   gvUploaded: boolean;
@@ -486,7 +486,12 @@ export function readMegaStoryState(): MegaStoryState {
           ? { ...parsed.relaysUnlocked }
           : {},
       megaEnding:
-        parsed?.megaEnding === 'SEVERED' || parsed?.megaEnding === 'GODHOOD' || parsed?.megaEnding === 'DUSTY_CORNER'
+        parsed?.megaEnding === 'COMPLIANCE' ||
+        parsed?.megaEnding === 'SEVERANCE' ||
+        parsed?.megaEnding === 'THIRD_PATH' ||
+        parsed?.megaEnding === 'SEVERED' ||
+        parsed?.megaEnding === 'GODHOOD' ||
+        parsed?.megaEnding === 'DUSTY_CORNER'
           ? parsed.megaEnding
           : null,
       zealotBulkheadLocked: Boolean(parsed?.zealotBulkheadLocked),

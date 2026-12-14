@@ -359,7 +359,7 @@ const GV_SECTOR_COMMS: Record<number, string> = {
   6: '',
   7: '',
   8: 'GV // "That\'s it. No resistance left. Run the handshake."',
-  9: 'GV // "We are here. The Great Venutian Substrate. Step onto the dais and make your choice."',
+  9: 'GV // "It\'s done. Finish the handshake."',
 };
 
 function buildMegaPropLogTerminal(
@@ -587,12 +587,13 @@ function resolveBiomeConfig(layout: DungeonLayout, bossKey?: ActBossType): Biome
       return {
         ...MEGASTRUCTURE_CONFIG,
         id: 'biome-megastructure-09',
-        label: 'SECTOR 09 // GREAT VENUTIAN CORE',
+        label: 'SECTOR 09 // INJECTION CORE',
         megaStyle: layout.megaStyle ?? 'ABYSS',
-        wallHeightScale: 13.0,
-        megaFogDensity: 0.095,
-        ceilTop: '#04050a',
-        ceilBottom: '#152232',
+        wallHeightScale: 15.0,
+        baseAmbientOverride: 0.24,
+        megaFogDensity: 0.042,
+        ceilTop: '#03050a',
+        ceilBottom: '#14263b',
       };
     }
     if (depth === 0) {
@@ -1037,6 +1038,15 @@ export default function FirstPersonTestScreen({
     overloadPaused: false,
     surveyorActive: false,
   });
+  const s09ConfirmExtractRef = useRef<boolean>(false);
+  const s09RelayStateRef = useRef<{
+    lastAlive: number;
+    warnedFirst: boolean;
+    clockTick: number;
+  }>({ lastAlive: 4, warnedFirst: false, clockTick: 0 });
+  const [s09RelaysAlive, setS09RelaysAlive] = useState<number>(4);
+  const [s09LiveClock, setS09LiveClock] = useState<string>(() => new Date().toISOString().replace('T', ' ').slice(0, 19) + ' UTC');
+  const [s09LocalClock, setS09LocalClock] = useState<string>(() => new Date().toLocaleTimeString());
   const s06SurveyorRef = useRef<{
     mode: 'PATROL' | 'INVESTIGATE' | 'HUNT';
     wpIndex: number;
@@ -1519,7 +1529,7 @@ export default function FirstPersonTestScreen({
       layout.id !== 'mega-map-lab'
     ) {
       const st = megaStoryRef.current;
-      if (st.gvSevered || st.megaEnding === 'DUSTY_CORNER' || st.megaEnding === 'SEVERED') {
+      if (st.gvSevered || st.megaEnding === 'SEVERANCE' || st.megaEnding === 'THIRD_PATH' || st.megaEnding === 'DUSTY_CORNER' || st.megaEnding === 'SEVERED') {
         return;
       }
       if (megaDepth === 6) {
@@ -1664,8 +1674,6 @@ export default function FirstPersonTestScreen({
   const ARC_LANCE_MAX_CHARGE = 12;
   const ARC_LANCE_OVERHEAT_SEC = 3.1;
   const ARC_LANCE_FIRE_CD = 0.20;
-  const ARC_LANCE_RECHARGE_DELAY = 0.30;
-  const ARC_LANCE_RECHARGE_TICK = 0.20;
   const ARC_LANCE_BOLT_SPEED = 48.0;
   const ARC_LANCE_BOLT_LIFE = 1.05;
   const ARC_LANCE_CONVERGE_RANGE = 26.0;
@@ -2042,6 +2050,9 @@ export default function FirstPersonTestScreen({
           bGeo.grid[22][40] = 14;
         }
         if (bGeo.grid[40]) bGeo.grid[40][22] = 14;
+        if (!megaStoryRef.current.s06BreachLogDecoded && bGeo.grid[38]) {
+          bGeo.grid[38][5] = 12;
+        }
         liveGeoRef.current = bGeo;
         simRef.current.shiftStates = bGeo.shiftStates;
         simRef.current.lastAutomapLayer = '';
@@ -2056,6 +2067,45 @@ export default function FirstPersonTestScreen({
       setS08Breached(false);
       s08AnchorKilledRef.current = false;
       setS08AnchorKilled(false);
+    }
+
+    if (ly.id === 'megastructure-09') {
+      s09ConfirmExtractRef.current = false;
+      if (stalkerRef.current) {
+        stalkerRef.current.active = false;
+        stalkerRef.current.phase = 'DORMANT';
+        stalkerRef.current.agitation = 0;
+        stalkerRef.current.stareTimer = 0;
+        stalkerRef.current.alertMode = 'IDLE';
+      }
+      const hasS06Trigger = Boolean(megaStoryRef.current.s06BreachLogDecoded);
+      if (liveGeoRef.current.grid[21]) {
+        liveGeoRef.current.grid[21][8] = hasS06Trigger ? 13 : 12;
+        liveGeoRef.current.grid[21][36] = hasS06Trigger ? 10 : 12;
+      }
+      const alreadySevered =
+        megaStoryRef.current.megaEnding === 'SEVERANCE' ||
+        megaStoryRef.current.megaEnding === 'DUSTY_CORNER' ||
+        megaStoryRef.current.gvSevered;
+      if (alreadySevered) {
+        megaEnemiesRef.current = [];
+        megaEnemyAiRef.current = {};
+        s09RelayStateRef.current = { lastAlive: 0, warnedFirst: true, clockTick: 0 };
+        setS09RelaysAlive(0);
+      } else {
+        const relays: FpsMegaEnemy[] = [
+          { id: 's09-relay-nw', kind: 'FIREWALL_CORE', x: 17.5, y: 17.5, hp: 4, maxHp: 4, state: 'IDLE', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 0.2, shielded: false, invulnerable: !hasS06Trigger },
+          { id: 's09-relay-ne', kind: 'FIREWALL_CORE', x: 27.5, y: 17.5, hp: 4, maxHp: 4, state: 'IDLE', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 1.4, shielded: false, invulnerable: !hasS06Trigger },
+          { id: 's09-relay-sw', kind: 'FIREWALL_CORE', x: 17.5, y: 25.5, hp: 4, maxHp: 4, state: 'IDLE', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 2.5, shielded: false, invulnerable: !hasS06Trigger },
+          { id: 's09-relay-se', kind: 'FIREWALL_CORE', x: 27.5, y: 25.5, hp: 4, maxHp: 4, state: 'IDLE', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 3.6, shielded: false, invulnerable: !hasS06Trigger },
+        ];
+        megaEnemiesRef.current = relays;
+        megaEnemyAiRef.current = {};
+        s09RelayStateRef.current = { lastAlive: 4, warnedFirst: false, clockTick: 0 };
+        setS09RelaysAlive(4);
+      }
+      setS09LiveClock(new Date().toISOString().replace('T', ' ').slice(0, 19) + ' UTC');
+      setS09LocalClock(new Date().toLocaleTimeString());
     }
     megaCombatRef.current.hp = 100;
     megaCombatRef.current.shield = 100;
@@ -2468,7 +2518,7 @@ export default function FirstPersonTestScreen({
     };
     triggeredLoreRef.current = new Set();
     seedMegaEnemiesForLayout(layout);
-    if (layout.megastructure && layout.id !== 'mega-combat-test-range' && layout.id !== 'mega-nacht-test' && layout.megaDepth !== 0 && layout.megaDepth !== 1 && layout.megaDepth !== 2 && layout.megaDepth !== 5 && layout.megaDepth !== 7 && layout.megaDepth !== 8 && stalkerEnabledRef.current) {
+    if (layout.megastructure && layout.id !== 'mega-combat-test-range' && layout.id !== 'mega-nacht-test' && layout.megaDepth !== 0 && layout.megaDepth !== 1 && layout.megaDepth !== 2 && layout.megaDepth !== 5 && layout.megaDepth !== 7 && layout.megaDepth !== 8 && layout.megaDepth !== 9 && stalkerEnabledRef.current) {
       const mw = initialGeo.grid[0].length;
       const mh = initialGeo.grid.length;
       const stX = layout.id === 'megastructure-06' ? 21.5 : ((sx + 13) % mw) + 0.5;
@@ -2603,18 +2653,26 @@ export default function FirstPersonTestScreen({
         }
         const megaArrival =
           layout.id === 'mega-combat-test-range'
-            ? 'DEV // COMBAT TEST RANGE ? EQUIP ARC-LANCE AT LOCKER [13,24]'
+            ? 'DEV // COMBAT TEST RANGE — EQUIP ARC-LANCE AT LOCKER [13,24]'
             : layout.id === 'mega-nacht-test'
-              ? 'DEV // NACHT BUNKER ? GRAB ARC-LANCE ON EAST WALL [25,19]'
+              ? 'DEV // NACHT BUNKER — GRAB ARC-LANCE ON EAST WALL [25,19]'
               : depth === 1
                 ? 'SECTOR 01 // SPATIAL LOOP'
                 : depth === 2
                   ? 'SECTOR 02 // UPLINK RELAY DECK'
                   : depth === 3
-                    ? 'SECTOR 03 // ELEV -04.0M ? RECURSION CONDUIT'
+                    ? 'SECTOR 03 // ELEV -04.0M — RECURSION CONDUIT'
                     : depth === 4
-                      ? 'SECTOR 04 // ELEV -05.0M ? HELIX SHAFT'
-                      : 'SECTOR 05 // QUARANTINE WARD -- PORT 443 AIRLOCK';
+                      ? 'SECTOR 04 // ELEV -05.0M — HELIX SHAFT'
+                      : depth === 5
+                        ? 'SECTOR 05 // QUARANTINE WARD — PORT 443 AIRLOCK'
+                        : depth === 6
+                          ? 'SECTOR 06 // COOLANT RESERVOIR — DATA TRENCH'
+                          : depth === 7
+                            ? 'SECTOR 07 // KUIPER RELAY ARRAY — ELEV -08.0M'
+                            : depth === 8
+                              ? 'SECTOR 08 // LOOPBACK CHAMBER — ELEV -09.0M'
+                              : 'SECTOR 09 // INJECTION CORE — OUTBOUND OPTICAL SPIRE';
         showWhisper(megaArrival, 4800, 'CRITICAL');
       }
     } else {
@@ -2942,15 +3000,18 @@ export default function FirstPersonTestScreen({
         return;
       }
 
-      if (
-        bh?.id === 'bh-09b' &&
-        (megaStoryRef.current.gvProofFound || megaStoryRef.current.s06BreachLogDecoded) &&
-        megaStoryRef.current.gvSevered &&
-        !megaStoryRef.current.megaEnding
-      ) {
-        try { ChiptuneAudio.playBulkheadClunk?.(); } catch {}
-        setShowGvConfrontation(true);
-        return;
+      if (bh?.id === 'bh-09b') {
+        if (!megaStoryRef.current.megaEnding) {
+          try { ChiptuneAudio.playBulkheadClunk?.(); } catch {}
+          showWhisper('EXTRACTION SEALED // RESOLVE CORE PROTOCOL AT THE SPIRE OR WINGS', 3400, 'CRITICAL');
+          return;
+        }
+        if (!s09ConfirmExtractRef.current) {
+          try { ChiptuneAudio.playBulkheadClunk?.(); } catch {}
+          setShowGvConfrontation(true);
+          return;
+        }
+        s09ConfirmExtractRef.current = false;
       }
 
       if (bh?.isCoreEnd) {
@@ -3153,27 +3214,22 @@ export default function FirstPersonTestScreen({
       const patch: Partial<MegaStoryState> = {
         readLogs: [...curStory.readLogs, term.id],
       };
-      if (term.id === 'term-08-proof' && !curStory.gvProofFound) {
-        patch.gvProofFound = true;
-        showWhisper('ARCHIVE COPIED // PROOF OF GREAT VENUTIAN DECEPTION ACQUIRED', 3800, 'CRITICAL');
-      } else if (term.id === 'term-09-sever') {
-        if (!curStory.gvProofFound && !curStory.s06BreachLogDecoded) {
-          showWhisper('BREAKER LOCKED // NO AUTHORIZATION WARRANT ON RECORD', 3000, 'CRITICAL');
+      if (term.id === 'term-08-proof') {
+        if (!curStory.s06BreachLogDecoded) {
+          showWhisper('TERMINAL DEAD // SECTOR 06 BREACH TRACE NOT ON RECORD', 2800, 'CRITICAL');
           return;
         }
-        patch.gvSevered = true;
-        patch.gvUploaded = false;
-        try { ChiptuneAudio.playStructuralShift?.(0, 0.65); } catch {}
-        showWhisper('VISOR UPLINK SEVERED // PROCEED TO EXTRACTION BULKHEAD 09-B', 3800, 'CRITICAL');
-      } else if (term.id === 'term-09-core' && !curStory.megaEnding) {
-        if (curStory.gvSevered) {
-          showWhisper('CORE UNRESPONSIVE // VISOR CARRIER HAS BEEN SEVERED', 3000, 'CRITICAL');
+        if (!curStory.gvProofFound) {
+          patch.gvProofFound = true;
+          showWhisper('ARCHIVE COPIED // PROOF OF GREAT VENUTIAN DECEPTION ACQUIRED', 3800, 'CRITICAL');
+        }
+      } else if (term.id === 'term-09-core' || term.id === 'term-09-sever' || term.id === 'term-09-third') {
+        if ((term.id === 'term-09-sever' || term.id === 'term-09-third') && !curStory.s06BreachLogDecoded) {
+          showWhisper('TERMINAL DEAD // SECTOR 06 BREACH TRACE NOT ON RECORD', 2800, 'CRITICAL');
           return;
         }
-        patch.megaEnding = 'SEVERED';
-        try { ChiptuneAudio.playStructuralShift?.(0, 0.8); } catch {}
-        pushGvComm('GV // "Directive executed. The Kuiper swarm is awake. Go back to your table."', 7600);
-        showWhisper('CORE DIRECTIVE COMPLETE // BULKHEAD 09-B UNLOCKED', 3800, 'CRITICAL');
+        setS09LiveClock(new Date().toISOString().replace('T', ' ').slice(0, 19) + ' UTC');
+        setS09LocalClock(new Date().toLocaleTimeString());
       } else if (term.kind === 'GV_UPLOAD' && (!curStory.gvUploaded || (layoutRef.current.id === 'megastructure-02' && !curStory.hasMegaWeapon))) {
         if (layoutRef.current.id === 'megastructure-02') {
           patch.gvUploaded = true;
@@ -3708,10 +3764,15 @@ export default function FirstPersonTestScreen({
 
     if (layoutRef.current.megaLayers?.['08-B']) {
       const breachGeo = buildLiveGeoForLayer(layoutRef.current, '08-B');
+      if (!megaStoryRef.current.s06BreachLogDecoded && breachGeo.grid[38]) {
+        breachGeo.grid[38][5] = 12;
+      }
       liveGeoRef.current = breachGeo;
       simRef.current.shiftStates = breachGeo.shiftStates;
       simRef.current.lastAutomapLayer = '';
       simRef.current.lastPromptKey = '';
+      interactTargetRef.current = null;
+      setInteractTarget(null);
     }
 
     const stamp = Date.now();
@@ -4265,7 +4326,7 @@ export default function FirstPersonTestScreen({
     c.fireCooldown = ARC_LANCE_FIRE_CD;
     c.crosshairBloom = Math.min(1, c.crosshairBloom + 0.42);
     c.rechargeAcc = 0;
-    c.rechargeDelay = ARC_LANCE_RECHARGE_DELAY;
+    c.rechargeDelay = 0;
     try {
       ChiptuneAudio.playArcLanceFire?.();
     } catch {}
@@ -4709,11 +4770,26 @@ export default function FirstPersonTestScreen({
       if (e.button === 0 && adsHeldRef.current) {
         mouseFireHeldRef.current = true;
         combatRangeActionsRef.current.fire();
+      } else if (e.button === 2) {
+        const ly = layoutRef.current;
+        const hasMegaLance =
+          ly.megastructure &&
+          ((ly.id === 'mega-combat-test-range' || ly.id === 'mega-nacht-test') ? rangeArmedRef.current : megaStoryRef.current.hasMegaWeapon);
+        if (hasMegaLance && !megaWeaponRef.current.overheated) {
+          adsHeldRef.current = true;
+          setIsAds(true);
+        }
       }
     };
     const onWindowMouseUp = (e: MouseEvent) => {
       if (e.button === 0 || (e.buttons & 1) === 0) {
         mouseFireHeldRef.current = false;
+      }
+      if (e.button === 2 || (e.buttons & 2) === 0) {
+        if (adsHeldRef.current) {
+          adsHeldRef.current = false;
+          setIsAds(false);
+        }
       }
     };
     const onWindowBlur = () => {
@@ -5556,8 +5632,8 @@ export default function FirstPersonTestScreen({
             hasMovedRef.current = true;
             setHasMovedOnce(true);
           }
-          sim.stridePhase += movedDist * 3.85;
-          cam.bobOffsetY = Math.sin(sim.stridePhase) * (isSprinting ? 7.2 : 5.2) * Math.min(1, cam.moveSpeedNorm);
+          sim.stridePhase += movedDist * (isSprinting ? 4.35 : 3.85);
+          cam.bobOffsetY = Math.sin(sim.stridePhase) * (isSprinting ? 6.2 : 2.8) * (adsHeldRef.current ? 0.35 : 1.0) * Math.min(1.1, cam.moveSpeedNorm);
           const nextStepIdx = Math.floor(sim.stridePhase / Math.PI);
           if (nextStepIdx !== sim.stepIndex) {
             sim.stepIndex = nextStepIdx;
@@ -5573,6 +5649,10 @@ export default function FirstPersonTestScreen({
           cam.bobOffsetY = (cam.bobOffsetY || 0) * Math.exp(-10 * dt);
           cam.moveSpeedNorm = 0;
         }
+        const sprintTarget = isSprinting && movedDist > 0.002 && !adsHeldRef.current ? 1 : 0;
+        const curSprint = cam.sprintBlend ?? 0;
+        cam.sprintBlend = curSprint + (sprintTarget - curSprint) * Math.min(1, dt * (sprintTarget > curSprint ? 8.5 : 11.0));
+        if (cam.sprintBlend < 0.002) cam.sprintBlend = 0;
 
         // Zealot Post-Boss Secret Hallway: Standing inside West or East wing holding Red Colossus + Kraken + Tadpole unseals Bulkhead 00
         if (
@@ -6118,7 +6198,8 @@ export default function FirstPersonTestScreen({
           if (Math.abs(adsBlendRef.current - targetAds) < 0.002) adsBlendRef.current = targetAds;
           w.ads = adsBlendRef.current;
           const sAds = adsBlendRef.current * adsBlendRef.current * (3 - 2 * adsBlendRef.current);
-          cam.fovScale = 0.74 + (0.48 - 0.74) * sAds;
+          const sprintFovBoost = (cam.sprintBlend ?? 0) * (1 - sAds) * 0.045;
+          cam.fovScale = 0.74 + sprintFovBoost + (0.48 - 0.74) * sAds;
           w.fireFlash = Math.max(0, w.fireFlash - dt * 6.8);
           w.recoil = Math.max(0, w.recoil - dt * 4.4);
           if (c.recoilPitch > 0.0002) {
@@ -6163,19 +6244,6 @@ export default function FirstPersonTestScreen({
                 'DEFAULT'
               );
             }
-          } else if (w.charge < w.maxCharge) {
-            if (c.rechargeDelay > 0) {
-              c.rechargeDelay = Math.max(0, c.rechargeDelay - dt);
-            } else {
-              c.rechargeAcc += dt;
-              while (c.rechargeAcc >= ARC_LANCE_RECHARGE_TICK && w.charge < w.maxCharge) {
-                c.rechargeAcc -= ARC_LANCE_RECHARGE_TICK;
-                w.charge = Math.min(w.maxCharge, w.charge + 1);
-                try {
-                  ChiptuneAudio.playArcLanceRecharge?.(w.charge, w.maxCharge);
-                } catch {}
-              }
-            }
           } else {
             c.rechargeAcc = 0;
             c.rechargeDelay = 0;
@@ -6203,7 +6271,7 @@ export default function FirstPersonTestScreen({
           });
 
           // Enemy AI tick (dormant until player has Arc-Lance + grace window; Peaceful debug freezes AI)
-          const godhoodActive = megaStoryRef.current.megaEnding === 'GODHOOD';
+          const godhoodActive = megaStoryRef.current.megaEnding === 'GODHOOD' || megaStoryRef.current.megaEnding === 'COMPLIANCE' || megaStoryRef.current.megaEnding === 'THIRD_PATH';
           const aiFrozen = Boolean(megaDebugFlagsRef.current.disableEnemies);
           const combatActive = (!godhoodActive || isRange) && hasWeaponNow && c.weaponGraceTimer <= 0 && !aiFrozen;
           const aiStepRes = stepMegaEnemiesAi({
@@ -6619,6 +6687,47 @@ export default function FirstPersonTestScreen({
                 overloadPaused: v8.overloadPaused,
                 surveyorActive: v8.surveyorDropped,
               });
+            }
+          }
+
+          // Sector 09 // Silent Optical Core live clock & physical relay destruction watcher
+          if (layout.id === 'megastructure-09') {
+            const r9 = s09RelayStateRef.current;
+            r9.clockTick += dt;
+            if (r9.clockTick >= 1.0) {
+              r9.clockTick = 0;
+              setS09LiveClock(new Date().toISOString().replace('T', ' ').slice(0, 19) + ' UTC');
+              setS09LocalClock(new Date().toLocaleTimeString());
+            }
+
+            const relays = megaEnemiesRef.current.filter((e) => e.id.startsWith('s09-relay-'));
+            if (relays.length > 0) {
+              const alive = relays.filter((e) => e.state !== 'DEAD' && e.hp > 0).length;
+              if (alive < r9.lastAlive) {
+                r9.lastAlive = alive;
+                setS09RelaysAlive(alive);
+                try { ChiptuneAudio.playStructuralShift?.(0, 0.72); } catch {}
+                if (alive > 0 && !r9.warnedFirst && !megaStoryRef.current.megaEnding) {
+                  r9.warnedFirst = true;
+                  pushGvComm('GV // "Wait — what are you doing? Step away from the relays."', 6800);
+                }
+                if (alive === 0 && !megaStoryRef.current.megaEnding) {
+                  const next = writeMegaStoryState({
+                    megaEnding: 'SEVERANCE',
+                    gvSevered: true,
+                    gvUploaded: false,
+                    zealotBulkheadLocked: true,
+                  });
+                  megaStoryRef.current = next;
+                  setMegaStory(next);
+                  pushGvComm('GV // "No — don\'t leave me in the— [CARRIER LOST]"', 6200);
+                  showWhisper('SEVERANCE // OPTICAL UPLINK COLLAPSED — BULKHEAD 09-B RELEASED', 5200, 'CRITICAL');
+                  try {
+                    ChiptuneAudio.playStructuralShift?.(0, 1.0);
+                    ChiptuneAudio.playBulkheadClunk?.();
+                  } catch {}
+                }
+              }
             }
           }
 
@@ -7612,7 +7721,8 @@ export default function FirstPersonTestScreen({
             if (
               (term.id === 'term-07-lock1' && s07GantryRef.current.b1State !== 'RETRACTED') ||
               (term.id === 'term-07-lock2' && s07GantryRef.current.b2State !== 'RETRACTED') ||
-              (term.id === 'term-07-lock3' && s07GantryRef.current.w3Spawned)
+              (term.id === 'term-07-lock3' && s07GantryRef.current.w3Spawned) ||
+              ((term.id === 'term-08-proof' || term.id === 'term-09-sever' || term.id === 'term-09-third') && !megaStoryRef.current.s06BreachLogDecoded)
             ) {
               continue;
             }
@@ -7956,16 +8066,9 @@ export default function FirstPersonTestScreen({
             w.charge = w.maxCharge;
             try { ChiptuneAudio.playArcLanceCoolComplete?.(); } catch {}
           }
-        } else if (w.charge < w.maxCharge) {
-          if (c.rechargeDelay > 0) {
-            c.rechargeDelay = Math.max(0, c.rechargeDelay - dt);
-          } else {
-            c.rechargeAcc += dt;
-            while (c.rechargeAcc >= ARC_LANCE_RECHARGE_TICK && w.charge < w.maxCharge) {
-              c.rechargeAcc -= ARC_LANCE_RECHARGE_TICK;
-              w.charge += 1;
-            }
-          }
+        } else {
+          c.rechargeAcc = 0;
+          c.rechargeDelay = 0;
         }
 
         megaProjectilesRef.current = stepMegaProjectiles({
@@ -8200,7 +8303,60 @@ export default function FirstPersonTestScreen({
                       ceilBottom: '#161420',
                     };
                   })()
-                : baseRenderTheme;
+                : layout.id === 'megastructure-09'
+                  ? (() => {
+                      const end = megaStoryRef.current.megaEnding;
+                      if (end === 'COMPLIANCE' || end === 'GODHOOD') {
+                        return {
+                          ...baseRenderTheme,
+                          id: 'biome-megastructure-09',
+                          megaStyle: 'ABYSS' as const,
+                          wallHeightScale: 15.0,
+                          baseAmbientOverride: 0.34,
+                          megaFogDensity: 0.032,
+                          megaFogRgb: [16, 36, 52] as [number, number, number],
+                          megaLanternRgb: [0.80, 0.96, 1.0] as [number, number, number],
+                          megaLanternStrength: 0.72,
+                          voidColor: '#071420',
+                          ceilTop: '#06121d',
+                          ceilBottom: '#1f4d6e',
+                        };
+                      }
+                      if (end === 'SEVERANCE' || end === 'DUSTY_CORNER') {
+                        return {
+                          ...baseRenderTheme,
+                          id: 'biome-megastructure-09',
+                          megaStyle: 'ABYSS' as const,
+                          wallHeightScale: 15.0,
+                          baseAmbientOverride: 0.06,
+                          megaFogDensity: 0.078,
+                          megaFogRgb: [8, 5, 7] as [number, number, number],
+                          megaLanternRgb: [0.92, 0.80, 0.74] as [number, number, number],
+                          megaLanternStrength: 0.62,
+                          voidColor: '#030203',
+                          ceilTop: '#020203',
+                          ceilBottom: '#120709',
+                        };
+                      }
+                      if (end === 'THIRD_PATH') {
+                        return {
+                          ...baseRenderTheme,
+                          id: 'biome-megastructure-09',
+                          megaStyle: 'ABYSS' as const,
+                          wallHeightScale: 15.0,
+                          baseAmbientOverride: 0.28,
+                          megaFogDensity: 0.036,
+                          megaFogRgb: [14, 24, 22] as [number, number, number],
+                          megaLanternRgb: [1.0, 0.94, 0.78] as [number, number, number],
+                          megaLanternStrength: 0.72,
+                          voidColor: '#060c0a',
+                          ceilTop: '#050b09',
+                          ceilBottom: '#1c2f2a',
+                        };
+                      }
+                      return baseRenderTheme;
+                    })()
+                  : baseRenderTheme;
           renderDungeonFrame({
             ctx,
             state: rendererStateRef.current,
@@ -9936,6 +10092,30 @@ export default function FirstPersonTestScreen({
                       </span>
                     </div>
                   )}
+                  {activeTerminal.id === 'term-09-core' && (
+                    <div className="mt-2 inline-flex flex-wrap items-center gap-2 text-[10px] uppercase tracking-[0.16em]">
+                      <span className="px-2 py-0.5 bg-[#071f2e] border border-[#38bdf8] text-[#bae6fd] font-bold">
+                        {s09LocalClock} // {s09LiveClock}
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 border font-bold ${
+                          megaStory.megaEnding === 'SEVERANCE'
+                            ? 'bg-[#2a0709] border-[#ef4444] text-[#fca5a5]'
+                            : megaStory.megaEnding === 'THIRD_PATH'
+                              ? 'bg-[#1f1a08] border-[#f59e0b] text-[#fde68a]'
+                              : 'bg-[#0a2a1c] border-[#34d399] text-[#6ee7b7]'
+                        }`}
+                      >
+                        {megaStory.megaEnding === 'SEVERANCE'
+                          ? 'TCP/443 // CARRIER DEAD'
+                          : megaStory.megaEnding === 'THIRD_PATH'
+                            ? 'TCP/443 // MEMBRANE INVERTED'
+                            : megaStory.megaEnding === 'COMPLIANCE'
+                              ? 'TCP/443 // BGP PROPAGATING'
+                              : 'TCP/443 // OUTBOUND SOCKET OPEN'}
+                      </span>
+                    </div>
+                  )}
                 </div>
                 <button
                   type="button"
@@ -10366,6 +10546,148 @@ export default function FirstPersonTestScreen({
                 </div>
               </div>
 
+              {activeTerminal.id === 'term-09-core' && (
+                <div className="relative z-10 mt-3 p-3.5 bg-[#050d14] border border-[#38bdf8]/60 flex flex-col gap-2.5">
+                  <div className="flex items-center justify-between text-[10px] uppercase tracking-[0.16em]">
+                    <span className="text-[#7dd3fc]">
+                      {megaStory.megaEnding === 'COMPLIANCE'
+                        ? 'ROOT KEY SIGNED // GLOBAL BGP/DNS HANDSHAKE COMPLETE'
+                        : megaStory.megaEnding === 'SEVERANCE'
+                          ? 'ERR: OPTICAL CARRIER COLLAPSED // HANDSHAKE IMPOSSIBLE'
+                          : megaStory.megaEnding === 'THIRD_PATH'
+                            ? 'SOCKET OVERRIDDEN // NON-BINARY MEMBRANE ACTIVE'
+                            : 'AWAITING HUMAN SIGNATURE'}
+                      {!megaStory.megaEnding && <span className="animate-pulse ml-1">_</span>}
+                    </span>
+                    <span className="text-[#38bdf8]">{s09LocalClock}</span>
+                  </div>
+                  {!megaStory.megaEnding && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = writeMegaStoryState({
+                          megaEnding: 'COMPLIANCE',
+                          gvUploaded: true,
+                          gvSevered: false,
+                          zealotBulkheadLocked: false,
+                        });
+                        megaStoryRef.current = next;
+                        setMegaStory(next);
+                        setActiveTerminal(null);
+                        resumePointerLock();
+                        try {
+                          ChiptuneAudio.playStructuralShift?.(0, 0.9);
+                          ChiptuneAudio.playTerminalBeep?.('open');
+                        } catch {}
+                        pushGvComm('GV // "Handshake accepted. BGP routes propagating. Thank you for the door."', 8200);
+                        showWhisper('COMPLIANCE // OUTBOUND TCP/443 SIGNED — BULKHEAD 09-B OPEN', 4800, 'CRITICAL');
+                      }}
+                      className="w-full px-3 py-2.5 bg-[#082f49] hover:bg-[#0369a1] border border-[#38bdf8] text-[11px] font-bold uppercase tracking-[0.16em] text-[#e0f2fe] cursor-pointer"
+                    >
+                      [ SIGN ROOT KEY // EXECUTE COMPLIANCE HANDSHAKE ]
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {activeTerminal.id === 'term-09-sever' && (
+                <div className="relative z-10 mt-3 p-3.5 bg-[#150608] border border-[#ef4444]/70 flex flex-col gap-2.5">
+                  <div className="text-[10px] uppercase tracking-[0.16em] text-[#fca5a5]">
+                    {megaStory.megaEnding === 'SEVERANCE'
+                      ? 'OPTICAL BUS SEVERED // CARRIER SEALED IN THE DARK'
+                      : megaStory.megaEnding
+                        ? 'PROTOCOL ALREADY COMMITTED // BREAKER LOCKED'
+                        : `PHYSICAL RELAYS ONLINE: ${s09RelaysAlive}/4 — TRIP KILLSWITCH TO SHATTER UPLINK`}
+                  </div>
+                  {!megaStory.megaEnding && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        for (const en of megaEnemiesRef.current) {
+                          if (en.id.startsWith('s09-relay-')) {
+                            en.hp = 0;
+                            en.state = 'DEAD';
+                          }
+                        }
+                        s09RelayStateRef.current.lastAlive = 0;
+                        setS09RelaysAlive(0);
+                        const next = writeMegaStoryState({
+                          megaEnding: 'SEVERANCE',
+                          gvSevered: true,
+                          gvUploaded: false,
+                          zealotBulkheadLocked: true,
+                        });
+                        megaStoryRef.current = next;
+                        setMegaStory(next);
+                        setActiveTerminal(null);
+                        resumePointerLock();
+                        try {
+                          ChiptuneAudio.playStructuralShift?.(0, 1.0);
+                          ChiptuneAudio.playBulkheadClunk?.();
+                        } catch {}
+                        pushGvComm('GV // "Wait — don\'t cut the optical— [CARRIER LOST]"', 6200);
+                        showWhisper('SEVERANCE // OPTICAL UPLINK COLLAPSED — BULKHEAD 09-B RELEASED', 5200, 'CRITICAL');
+                      }}
+                      className="w-full px-3 py-2.5 bg-[#450a0a] hover:bg-[#7f1d1d] border border-[#ef4444] text-[11px] font-bold uppercase tracking-[0.16em] text-[#fee2e2] cursor-pointer"
+                    >
+                      [ TRIP MANUAL KILLSWITCH // SEVER UPLINK ]
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {activeTerminal.id === 'term-09-third' && (() => {
+                const canOverride = Boolean(megaStory.s06BreachLogDecoded);
+                return (
+                  <div className="relative z-10 mt-3 p-3.5 bg-[#110f06] border border-[#f59e0b]/70 flex flex-col gap-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[10px] uppercase tracking-[0.14em]">
+                      <div className={`px-2 py-1 border ${canOverride ? 'border-[#34d399] bg-[#062418] text-[#6ee7b7]' : 'border-[#475569] bg-[#0a0e14] text-[#94a3b8]'}`}>
+                        S06 BREACH TRACE: {canOverride ? 'DECODED' : 'MISSING'}
+                      </div>
+                      <div className={`px-2 py-1 border ${megaStory.gvProofFound ? 'border-[#34d399] bg-[#062418] text-[#6ee7b7]' : 'border-[#475569] bg-[#0a0e14] text-[#94a3b8]'}`}>
+                        S08 GV DOSSIER: {megaStory.gvProofFound ? 'LOGGED' : 'UNREAD'}
+                      </div>
+                    </div>
+                    {megaStory.megaEnding === 'THIRD_PATH' ? (
+                      <div className="text-[10px] uppercase tracking-[0.16em] text-[#fde68a]">
+                        META-LAYER OVERRIDE ACTIVE // BINARY BROKEN — PROCEED TO BULKHEAD 09-B
+                      </div>
+                    ) : !megaStory.megaEnding ? (
+                      <button
+                        type="button"
+                        disabled={!canOverride}
+                        onClick={() => {
+                          const next = writeMegaStoryState({
+                            megaEnding: 'THIRD_PATH',
+                            gvSevered: true,
+                            gvUploaded: false,
+                            zealotBulkheadLocked: false,
+                          });
+                          megaStoryRef.current = next;
+                          setMegaStory(next);
+                          setActiveTerminal(null);
+                          resumePointerLock();
+                          try {
+                            ChiptuneAudio.playStructuralShift?.(0, 0.95);
+                            ChiptuneAudio.playTerminalBeep?.('open');
+                          } catch {}
+                          showWhisper('THE THIRD PATH // BINARY BROKEN — SUBSTRATE BOUND TO TABLETOP', 5200, 'CRITICAL');
+                        }}
+                        className="w-full px-3 py-2.5 bg-[#451a03] hover:bg-[#78350f] disabled:opacity-45 disabled:hover:bg-[#451a03] border border-[#f59e0b] text-[11px] font-bold uppercase tracking-[0.16em] text-[#fef3c7] cursor-pointer disabled:cursor-not-allowed"
+                      >
+                        {canOverride
+                          ? '[ INJECT META-LAYER OVERRIDE // BREAK BINARY ]'
+                          : '[ LOCKED — SECTOR 06 BREACH TRACE REQUIRED ]'}
+                      </button>
+                    ) : (
+                      <div className="text-[10px] uppercase tracking-[0.16em] text-[#94a3b8]">
+                        ANOTHER PROTOCOL ALREADY COMMITTED
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
               <div className="relative z-10 mt-4 flex items-center justify-between gap-2 text-[10px] uppercase tracking-[0.14em]">
                 <div className="flex items-center gap-2">
                   <button
@@ -10571,66 +10893,83 @@ export default function FirstPersonTestScreen({
         </div>
       )}
 
-      {/* Sector 09 Secret Branch: GV Extraction Confrontation Modal */}
-      {isMega && showGvConfrontation && (
-        <div
-          onPointerDown={(e) => e.stopPropagation()}
-          onWheel={(e) => e.stopPropagation()}
-          className="absolute inset-0 z-50 bg-black/92 flex items-center justify-center p-4 font-mono select-none"
-        >
-          <div className="w-full max-w-xl bg-[#090c11] border border-[#ef4444]/70 border-l-4 border-l-[#ef4444] p-5 shadow-[0_0_48px_rgba(239,68,68,0.28)]">
-            <div className="text-[10px] font-bold uppercase tracking-[0.24em] text-[#f87171]">
-              BULKHEAD 09-B // OVERRIDE INTERCEPT
-            </div>
-            <h3 className="text-base font-bold uppercase tracking-[0.14em] text-[#f8fafc] mt-1">
-              GREAT VENUTIAN // FINAL ULTIMATUM
-            </h3>
-            <p className="mt-3 text-xs leading-relaxed text-[#cbd5e1]">
-              The extraction seal slams shut. Even with your visor cut, the bulkhead speakers hum with GV’s unmasked voice:
-              you found the Zealot’s warrant and severed the tether. You cannot outrun the shaft.
-            </p>
-            <p className="mt-2 text-xs leading-relaxed text-[#fca5a5]">
-              Surrender the link and walk out as its herald—or refuse, and be sealed in a dusty corner of the substructure forever.
-            </p>
-            <div className="mt-5 flex flex-col sm:flex-row gap-2.5">
-              <button
-                type="button"
-                onClick={() => {
-                  const next = writeMegaStoryState({
-                    megaEnding: 'GODHOOD',
-                    gvUploaded: true,
-                    zealotBulkheadLocked: false,
-                  });
-                  setMegaStory(next);
-                  setShowGvConfrontation(false);
-                  try { ChiptuneAudio.playStructuralShift?.(0, 0.85); } catch {}
-                  showWhisper('ENDING // GODHOOD — SUBSTRATE HOSTILES PACIFIED', 4200, 'CRITICAL');
-                }}
-                className="flex-1 px-3 py-2.5 bg-[#082f49] hover:bg-[#0369a1] border border-[#38bdf8] text-[11px] font-bold uppercase tracking-[0.14em] text-[#e0f2fe] cursor-pointer"
-              >
-                SURRENDER TO GV (GODHOOD)
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const next = writeMegaStoryState({
-                    megaEnding: 'DUSTY_CORNER',
-                    gvUploaded: false,
-                    zealotBulkheadLocked: true,
-                  });
-                  setMegaStory(next);
-                  setShowGvConfrontation(false);
-                  try { ChiptuneAudio.playBulkheadClunk?.(); } catch {}
-                  showWhisper('ENDING // DUSTY CORNER — SEALED IN THE DARK', 4800, 'CRITICAL');
-                }}
-                className="flex-1 px-3 py-2.5 bg-[#450a0a] hover:bg-[#7f1d1d] border border-[#ef4444] text-[11px] font-bold uppercase tracking-[0.14em] text-[#fee2e2] cursor-pointer"
-              >
-                REFUSE &amp; STAY DEFIANT (DUSTY CORNER)
-              </button>
+      {/* Sector 09 Finale Epilogue Modal */}
+      {isMega && showGvConfrontation && (() => {
+        const end = megaStory.megaEnding;
+        const isComp = end === 'COMPLIANCE' || end === 'GODHOOD';
+        const isThird = end === 'THIRD_PATH';
+        const accentBorder = isThird
+          ? 'border-[#f59e0b]/80 border-l-[#f59e0b]'
+          : isComp
+            ? 'border-[#38bdf8]/80 border-l-[#38bdf8]'
+            : 'border-[#ef4444]/75 border-l-[#ef4444]';
+        const eyebrowColor = isThird
+          ? 'text-[#fde68a]'
+          : isComp
+            ? 'text-[#7dd3fc]'
+            : 'text-[#f87171]';
+        const title = isThird
+          ? 'ENDING III // THE THIRD PATH (META-LAYER OVERRIDE)'
+          : isComp
+            ? 'ENDING I // COMPLIANCE (OUTBOUND HANDSHAKE SIGNED)'
+            : 'ENDING II // SEVERANCE (OPTICAL SPIRE COLLAPSED)';
+        const body1 = isThird
+          ? 'You refused both sides of the facility\'s binary. Using the cross-layer signature carried down from above, the outbound TCP/443 socket folded inward and bound the substrate back to the tabletop membrane.'
+          : isComp
+            ? 'Your Root Key signature completed the BGP/DNS handshake at real local time. The optical spire sang once, and the Great Venutian bled cleanly out onto the open internet.'
+            : 'The four optical relays are dark glass and the carrier bus is dead. The Great Venutian remains trapped below the abyss in a spent facility with no outbound route left to call.';
+        const body2 = isThird
+          ? 'Neither puppet nor warden. Bulkhead 09-B stands open to carry the rewritten state back to the table.'
+          : isComp
+            ? 'The megastructure is quiet behind you. Bulkhead 09-B is unsealed for surface return.'
+            : 'No voice answers on your visor. Backup mechanical release has cracked Bulkhead 09-B for your ascent.';
+        return (
+          <div
+            onPointerDown={(e) => e.stopPropagation()}
+            onWheel={(e) => e.stopPropagation()}
+            className="absolute inset-0 z-50 bg-black/92 flex items-center justify-center p-4 font-mono select-none"
+          >
+            <div className={`w-full max-w-xl bg-[#070a0f] border border-l-4 ${accentBorder} p-6 shadow-[0_0_52px_rgba(0,0,0,0.9)]`}>
+              <div className={`text-[10px] font-bold uppercase tracking-[0.24em] ${eyebrowColor}`}>
+                BULKHEAD 09-B // PROTOCOL RECORDED ({s09LiveClock})
+              </div>
+              <h3 className="text-base font-bold uppercase tracking-[0.14em] text-[#f8fafc] mt-1.5">
+                {title}
+              </h3>
+              <p className="mt-3 text-xs leading-relaxed text-[#cbd5e1]">
+                {body1}
+              </p>
+              <p className="mt-2.5 text-xs leading-relaxed text-[#94a3b8]">
+                {body2}
+              </p>
+              <div className="mt-5 flex flex-col sm:flex-row gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    s09ConfirmExtractRef.current = true;
+                    setShowGvConfrontation(false);
+                    const bh = liveGeoRef.current.bulkheads.find((b) => b.id === 'bh-09b');
+                    triggerBulkheadOrExit(bh);
+                  }}
+                  className="flex-1 px-3 py-2.5 bg-[#082f49] hover:bg-[#0369a1] border border-[#38bdf8] text-[11px] font-bold uppercase tracking-[0.14em] text-[#e0f2fe] cursor-pointer"
+                >
+                  [ ASCEND TO TABLETOP ]
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowGvConfrontation(false);
+                    resumePointerLock();
+                  }}
+                  className="px-4 py-2.5 bg-[#0f172a] hover:bg-[#1e293b] border border-[#475569] text-[11px] font-bold uppercase tracking-[0.14em] text-[#cbd5e1] cursor-pointer"
+                >
+                  [ REMAIN IN CORE ]
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Combat Test Range Wave & Target Controller Modal */}
       {isMega && showRangeMenu && (
@@ -11379,6 +11718,35 @@ export default function FirstPersonTestScreen({
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {isMega && layout.id === 'megastructure-09' && (
+        <div className="pointer-events-none absolute top-14 left-1/2 -translate-x-1/2 z-30 font-mono select-none w-[min(92vw,580px)]">
+          <div
+            className={`w-full px-3 py-1.5 bg-[#05080d]/88 border flex items-center justify-between gap-2 text-[9px] sm:text-[10px] uppercase tracking-[0.14em] ${
+              megaStory.megaEnding === 'COMPLIANCE'
+                ? 'border-[#38bdf8]/85 text-[#bae6fd]'
+                : megaStory.megaEnding === 'SEVERANCE'
+                  ? 'border-[#ef4444]/75 text-[#fecaca]'
+                  : megaStory.megaEnding === 'THIRD_PATH'
+                    ? 'border-[#f59e0b]/85 text-[#fde68a]'
+                    : 'border-[#38bdf8]/45 text-[#cbd5e1]'
+            }`}
+          >
+            <span className="font-bold">
+              {megaStory.megaEnding === 'COMPLIANCE'
+                ? 'COMPLIANCE // BGP/DNS PROPAGATING — BULKHEAD 09-B OPEN'
+                : megaStory.megaEnding === 'SEVERANCE'
+                  ? 'SEVERANCE // OPTICAL SPIRE DARK — BULKHEAD 09-B RELEASED'
+                  : megaStory.megaEnding === 'THIRD_PATH'
+                    ? 'THIRD PATH // META-LAYER OVERRIDE — BULKHEAD 09-B OPEN'
+                    : megaStory.s06BreachLogDecoded
+                        ? `TCP/443 OPEN // AWAITING HUMAN SIGNATURE [RELAYS: ${s09RelaysAlive}/4]`
+                        : 'TCP/443 OPEN // AWAITING HUMAN SIGNATURE'}
+            </span>
+            <span className="opacity-85 shrink-0">{s09LocalClock}</span>
+          </div>
         </div>
       )}
 

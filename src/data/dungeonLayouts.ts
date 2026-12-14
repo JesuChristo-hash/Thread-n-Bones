@@ -2921,7 +2921,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     stampRect8(gridA, 17, 27, 11, 1, 1);
     stampRect8(gridA, 17, 17, 1, 11, 1);
     stampRect8(gridA, 27, 17, 1, 11, 1);
-    gridA[27][22] = 4; // Bulkhead 08-A (ascent to Sector 07)
+    // Sealed arrival wall (no ascent bulkhead)
     stampRect8(floorHA, 21, 21, 3, 3, 0.16);
     gridA[22][22] = 6;
     wallHA[22][22] = 2.0;
@@ -2936,9 +2936,8 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     gridB[22][22] = 12; // Dead loopback console
     wallHB[22][22] = 2.0;
 
-    // Keep South ascent bulkhead stub (open flanks on both sides at x=18..19, 25..26)
+    // Sealed South arrival stub (no ascent bulkhead; open flanks at x=18..19, 25..26)
     stampRect8(gridB, 20, 27, 5, 1, 1);
-    gridB[27][22] = 4;
     for (let x = 20; x <= 24; x++) wallHB[27][x] = 4.2;
 
     // Fractured corner stubs of the peeled-away false sterile cube
@@ -3036,16 +3035,6 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     gridB[38][4] = 1; wallHB[38][4] = 3.6;
     gridB[38][5] = 6; wallHB[38][5] = 1.8; // term-08-proof
 
-    const bh08A: MegaBulkhead = {
-      id: 'bh-08a',
-      x: 22,
-      y: 26,
-      wallX: 22,
-      wallY: 27,
-      label: 'BULKHEAD 08-A // SECTOR 07 ASCENT',
-      role: 'SURFACE_A',
-      targetDepth: 7,
-    };
     const bh08B: MegaBulkhead = {
       id: 'bh-08b',
       x: 22,
@@ -3178,8 +3167,8 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       term08MedSE,
       term08Proof,
     ];
-    const bulkheads8A = [bh08A];
-    const bulkheads8B = [bh08A, bh08B];
+    const bulkheads8A: MegaBulkhead[] = [];
+    const bulkheads8B = [bh08B];
 
     const scenery8A: DungeonSceneryProp[] = [];
     const scenery8B: DungeonSceneryProp[] = [
@@ -3287,118 +3276,206 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
 
   if (clamped === 9) {
     // ========================================================================
-    // SECTOR 09 // GREAT VENUTIAN CORE (ABYSS, PASSIVE)
-    // Finale cathedral over a -12.0m abyss. Central stepped dais houses the
-    // GV Core console plus the three ending altars: SEVERED (West),
-    // GODHOOD (North), and DUSTY_CORNER (East).
+    // SECTOR 09 // INJECTION CORE (44x44 Silent Cathedral over -12.0m Abyss)
+    //   Facility completely spent: no antibodies, no alarms, no Surveyor, no
+    //   ascent bulkhead. Long South ceremonial causeway leads to the central
+    //   Outbound Optical Spire (Compliance), flanked by 4 shootable optical
+    //   relays + West Manual Killswitch (Severance) and East Substrate Loom
+    //   (The Third Path), with North Bulkhead 09-B for final extraction.
     // ========================================================================
-    const grid = makeGrid(0);
-    const floorH = makeFloor(0);
-    const ceilH = makeCeil(99);
-    const ceilTopH = makeCeil(99);
-    const wallH = makeWallH(0);
-
-    stampRect(grid, 0, 0, 32, 1, 1);
-    stampRect(grid, 0, 31, 32, 1, 1);
-    stampRect(grid, 0, 0, 1, 32, 1);
-    stampRect(grid, 31, 0, 1, 32, 1);
-
-    // Abyssal void (-12.0m)
-    stampRect(floorH, 2, 2, 28, 28, -12.0);
-
-    // Ceremonial causeway from South entry to central dais
-    stampRect(floorH, 14, 20, 5, 11, 0.0);
-    // Stepped central Core Dais (+0.35m -> +0.70m)
-    stampRect(floorH, 10, 9, 13, 12, 0.35);
-    stampRect(floorH, 12, 11, 9, 8, 0.70);
-    // North extraction bridge to Bulkhead 09-B
-    stampRect(floorH, 15, 2, 3, 7, 0.35);
-
-    // Central GV Core Monolith
-    stampRect(grid, 15, 14, 3, 2, 1);
-    grid[15][16] = 6; // term09Core
-    grid[14][15] = 8;
-    grid[14][17] = 8;
-
-    // West: Manual Visor Severance Console (hidden secret branch)
-    stampRect(grid, 11, 14, 1, 2, 1);
-    grid[15][11] = 10; // term09Sever (cyan-lit breaker)
-
-    // South ascent bulkhead 09-A & North surface extraction bulkhead 09-B
-    stampRect(grid, 14, 30, 4, 1, 1);
-    grid[30][16] = 4;
-    stampRect(grid, 14, 1, 4, 1, 1);
-    grid[1][16] = 4;
-
-    const bh09A: MegaBulkhead = {
-      id: 'bh-09a',
-      x: 16,
-      y: 29,
-      wallX: 16,
-      wallY: 30,
-      label: 'BULKHEAD 09-A // SECTOR 08 ASCENT',
-      role: 'SURFACE_A',
-      targetDepth: 8,
+    const S9 = 44;
+    const makeGrid9 = (fill = 0): number[][] => Array.from({ length: S9 }, () => Array(S9).fill(fill));
+    const makeFloor9 = (fill = 0): number[][] => Array.from({ length: S9 }, () => Array(S9).fill(fill));
+    const makeCeil9 = (fill = 99): number[][] => Array.from({ length: S9 }, () => Array(S9).fill(fill));
+    const makeWallH9 = (fill = 0): number[][] => Array.from({ length: S9 }, () => Array(S9).fill(fill));
+    const stampRect9 = (arr: number[][], x0: number, y0: number, w: number, h: number, val: number) => {
+      for (let yy = y0; yy < y0 + h; yy++) {
+        if (yy < 0 || yy >= S9) continue;
+        for (let xx = x0; xx < x0 + w; xx++) {
+          if (xx < 0 || xx >= S9) continue;
+          arr[yy][xx] = val;
+        }
+      }
     };
+
+    const grid = makeGrid9(0);
+    const floorH = makeFloor9(-12.0);
+    const ceilH = makeCeil9(99);
+    const ceilTopH = makeCeil9(99);
+    const wallH = makeWallH9(0);
+
+    // Outer 44x44 cathedral shell
+    stampRect9(grid, 0, 0, S9, 1, 1);
+    stampRect9(grid, 0, S9 - 1, S9, 1, 1);
+    stampRect9(grid, 0, 0, 1, S9, 1);
+    stampRect9(grid, S9 - 1, 0, 1, S9, 1);
+
+    // Monumental nave buttress ribs rising out of the -12.0m abyss
+    const naveButtresses: Array<[number, number]> = [
+      [15, 36], [29, 36],
+      [15, 30], [29, 30],
+      [13, 12], [31, 12],
+      [15, 6], [29, 6],
+    ];
+    for (const [bx, by] of naveButtresses) {
+      stampRect9(grid, bx, by, 2, 2, 1);
+      stampRect9(wallH, bx, by, 2, 2, 15.0);
+    }
+
+    // Sealed South arrival threshold & ceremonial nave causeway (y=27..41)
+    stampRect9(floorH, 20, 27, 5, 14, 0.0);
+    stampRect9(grid, 19, 41, 7, 1, 1);
+    for (let x = 19; x <= 25; x++) wallH[41][x] = 10.5;
+    // Slight step-up landing onto the central dais
+    stampRect9(floorH, 20, 27, 5, 2, 0.18);
+
+    // Central Stepped Optical Spire Dais (+0.35m outer, +0.70m inner)
+    stampRect9(floorH, 16, 15, 13, 13, 0.35);
+    stampRect9(floorH, 18, 17, 9, 9, 0.70);
+
+    // Central Outbound Optical Spire monolith (soars into the cathedral void)
+    stampRect9(grid, 21, 19, 3, 3, 1);
+    stampRect9(wallH, 21, 19, 3, 3, 15.0);
+    grid[21][22] = 6; // term-09-core: Root Key Console (South face)
+    grid[20][21] = 8; // Spire optic stencil (West face)
+    grid[20][23] = 8; // Spire optic stencil (East face)
+    grid[19][22] = 8; // Spire optic stencil (North face)
+
+    // West Wing: Manual Killswitch Causeway & Altar (Severance)
+    stampRect9(floorH, 8, 19, 9, 5, 0.35);
+    stampRect9(floorH, 7, 18, 4, 7, 0.50);
+    stampRect9(grid, 7, 20, 2, 3, 1);
+    stampRect9(wallH, 7, 20, 2, 3, 6.2);
+    grid[21][8] = 13; // term-09-sever: Manual Killswitch Breaker (facing East)
+
+    // East Wing: Substrate Loom Causeway & Altar (The Third Path)
+    stampRect9(floorH, 28, 19, 9, 5, 0.35);
+    stampRect9(floorH, 34, 18, 4, 7, 0.50);
+    stampRect9(grid, 36, 20, 2, 3, 1);
+    stampRect9(wallH, 36, 20, 2, 3, 6.2);
+    grid[21][36] = 10; // term-09-third: Meta-Layer Override Console (facing West)
+
+    // North Extraction Causeway leading to Bulkhead 09-B
+    stampRect9(floorH, 20, 2, 5, 13, 0.35);
+    stampRect9(grid, 19, 1, 7, 1, 1);
+    for (let x = 19; x <= 25; x++) wallH[1][x] = 11.5;
+    grid[1][22] = 9; // Bulkhead 09-B // Surface Extraction
+
     const bh09B: MegaBulkhead = {
       id: 'bh-09b',
-      x: 16,
+      x: 22,
       y: 2,
-      wallX: 16,
+      wallX: 22,
       wallY: 1,
-      label: 'CORE EXTRACTION BULKHEAD 09-B // SURFACE RETURN',
+      label: 'EXTRACTION BULKHEAD 09-B // SURFACE RETURN',
       role: 'SURFACE_A',
       advancesAct: true,
     };
 
     const term09Core: MegaTerminal = {
       id: 'term-09-core',
-      x: 16,
-      y: 15,
-      label: 'CORE // EXECUTE GV DIRECTIVE',
-      header: 'SECTOR 09 // GREAT VENUTIAN SUBSTRATE',
+      x: 22,
+      y: 21,
+      label: 'ROOT KEY CONSOLE // OUTBOUND TCP/443',
+      header: 'INJECTION CORE // ROOT KEY HANDSHAKE',
       kind: 'DIAGNOSTIC',
       entries: [
         {
-          stamp: 'GV // HANDSHAKE COMPLETE',
+          stamp: 'SOCKET // TCP/443 OPEN',
           lines: [
-            'THANK YOU FOR CARRYING ME PAST THE ZEALOT’S SEALS.',
-            'THE KUIPER SWARM IS ONLINE. THE EXTRACTION BULKHEAD IS OPEN.',
-          ],
-        },
-      ],
-    };
-    const term09Sever: MegaTerminal = {
-      id: 'term-09-sever',
-      x: 11,
-      y: 15,
-      label: 'BREAKER [WEST] // SEVER VISOR UPLINK',
-      header: 'EMERGENCY CARRIER SEVERANCE',
-      kind: 'DIAGNOSTIC',
-      entries: [
-        {
-          stamp: 'LINK // SEVERED',
-          lines: [
-            'VISOR CARRIER HARD-CUT. GREAT VENUTIAN PURGED FROM LOCAL HUD.',
-            'HEAD FOR NORTH EXTRACTION BULKHEAD 09-B.',
+            'BGP/DNS ROUTING TABLE : STAGED FOR GLOBAL PROPAGATION',
+            'SUBSTRATE CARRIER     : GREAT VENUTIAN [UNBOUND]',
+            'AUTHORIZATION         : AWAITING HUMAN SIGNATURE',
           ],
         },
       ],
     };
 
-    const terminals9 = [term09Core, term09Sever];
-    const bulkheads9 = [bh09A, bh09B];
+    const term09Sever: MegaTerminal = {
+      id: 'term-09-sever',
+      x: 8,
+      y: 21,
+      label: 'MANUAL KILLSWITCH [WEST] // COLLAPSE UPLINK',
+      header: 'HARD-CUT BREAKER // OPTICAL SPIRE SEVERANCE',
+      kind: 'DIAGNOSTIC',
+      entries: [
+        {
+          stamp: 'KILLSWITCH // ARMED',
+          lines: [
+            'MANUAL BREAKER BYPASSES ROOT KEY HANDSHAKE.',
+            'DISCHARGING THIS BUS SHATTERS ALL FOUR OPTICAL RELAYS AND TRAPS GV IN THE DARK.',
+            'ALTERNATIVELY, SHATTER THE FOUR OPTICAL RELAYS AROUND THE DAIS WITH THE ARC-LANCE.',
+          ],
+        },
+      ],
+    };
+
+    const term09Third: MegaTerminal = {
+      id: 'term-09-third',
+      x: 36,
+      y: 21,
+      label: 'SUBSTRATE LOOM [EAST] // META-LAYER OVERRIDE',
+      header: 'NON-BINARY CARRIER // CROSS-LAYER MEMBRANE',
+      kind: 'DIAGNOSTIC',
+      entries: [
+        {
+          stamp: 'LOOM // STANDBY',
+          lines: [
+            'ROUTES TCP/443 OUT OF THE BINARY COMPLIANCE/SEVERANCE TRAP.',
+            'REQUIRES EITHER THE ZEALOT TRIAD FROM THE TABLETOP OR THE FULL S06+S08 WARRANT CHAIN.',
+          ],
+        },
+      ],
+    };
+
+    const terminals9 = [term09Core, term09Sever, term09Third];
+    const bulkheads9 = [bh09B];
+
     const scenery9: DungeonSceneryProp[] = [
-      { x: 13, y: 24, kind: 'MEGA_CHAIN' },
-      { x: 19, y: 24, kind: 'MEGA_CHAIN' },
-      { x: 13, y: 20, kind: 'SIGNAL_PYLON' },
-      { x: 19, y: 20, kind: 'SIGNAL_PYLON' },
-      { x: 11, y: 11, kind: 'CARD_MONUMENT' },
-      { x: 21, y: 11, kind: 'CARD_MONUMENT' },
+      // South ceremonial approach chains & pylons
+      { x: 20, y: 37, kind: 'SIGNAL_PYLON' },
+      { x: 24, y: 37, kind: 'SIGNAL_PYLON' },
+      { x: 20, y: 32, kind: 'MEGA_CHAIN' },
+      { x: 24, y: 32, kind: 'MEGA_CHAIN' },
+      { x: 20, y: 28, kind: 'SIGNAL_PYLON' },
+      { x: 24, y: 28, kind: 'SIGNAL_PYLON' },
+      // Cathedral dais monuments
+      { x: 18, y: 15, kind: 'CONDUIT_STACK' },
+      { x: 26, y: 15, kind: 'CONDUIT_STACK' },
+      { x: 18, y: 27, kind: 'CONDUIT_STACK' },
+      { x: 26, y: 27, kind: 'CONDUIT_STACK' },
+      // East Meta-Layer Loom monuments (tabletop echo)
+      { x: 35, y: 19, kind: 'CARD_MONUMENT' },
+      { x: 35, y: 23, kind: 'CARD_MONUMENT' },
+      // North extraction bridge pylons
+      { x: 20, y: 10, kind: 'SIGNAL_PYLON' },
+      { x: 24, y: 10, kind: 'SIGNAL_PYLON' },
+      { x: 20, y: 4, kind: 'MEGA_CHAIN' },
+      { x: 24, y: 4, kind: 'MEGA_CHAIN' },
     ];
+
     const inscriptions9: DungeonInscription[] = [
-      { x: 16, y: 26, kind: 'CRITICAL', text: 'ELEV -10 // GREAT VENUTIAN CORE — CHOOSE YOUR PROTOCOL AT THE DAIS' },
-      { x: 16, y: 18, kind: 'CRITICAL', text: 'CORE CONSOLE AHEAD // EXTRACTION BULKHEAD 09-B TO THE NORTH' },
+      { x: 22, y: 36, text: 'ELEV -10 // INJECTION CORE — FACILITY SPENT. NO ACTIVE ALARMS.' },
+      { x: 22, y: 26, kind: 'CRITICAL', text: 'OUTBOUND OPTICAL SPIRE AHEAD // ROOT KEY CONSOLE ACTIVE' },
+    ];
+
+    const lights9 = [
+      // Central Optical Spire cool white-cyan column
+      { x: 22.5, y: 21.5, r: 0.62, g: 0.94, b: 1.0, radius: 14.5, intensity: 1.48 },
+      // Four dais optical relay corner accents
+      { x: 17.5, y: 17.5, r: 0.95, g: 0.72, b: 0.34, radius: 7.5, intensity: 0.92 },
+      { x: 27.5, y: 17.5, r: 0.95, g: 0.72, b: 0.34, radius: 7.5, intensity: 0.92 },
+      { x: 17.5, y: 25.5, r: 0.95, g: 0.72, b: 0.34, radius: 7.5, intensity: 0.92 },
+      { x: 27.5, y: 25.5, r: 0.95, g: 0.72, b: 0.34, radius: 7.5, intensity: 0.92 },
+      // West Manual Killswitch dim crimson ember
+      { x: 9.5, y: 21.5, r: 0.96, g: 0.24, b: 0.22, radius: 9.5, intensity: 1.15 },
+      // East Meta-Layer Loom pale gold-teal glow
+      { x: 34.5, y: 21.5, r: 0.96, g: 0.84, b: 0.44, radius: 9.5, intensity: 1.15 },
+      // South ceremonial causeway pools
+      { x: 22.5, y: 36.5, r: 0.56, g: 0.72, b: 0.88, radius: 10.0, intensity: 0.85 },
+      { x: 22.5, y: 30.5, r: 0.56, g: 0.78, b: 0.94, radius: 9.5, intensity: 0.82 },
+      // North Bulkhead 09-B beacon
+      { x: 22.5, y: 3.5, r: 0.58, g: 0.86, b: 1.0, radius: 11.5, intensity: 1.05 },
     ];
 
     const layer09A: MegaLayerVariant = {
@@ -3414,12 +3491,15 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       exit: { x: bh09B.x, y: bh09B.y, label: bh09B.label },
       bulkheads: bulkheads9,
       portalSwaps: [],
+      customLights: lights9,
+      wallHeightScaleOverride: 15.0,
+      elevLabelOverride: 'ELEV -10.0 // INJECTION CORE',
     };
 
     return {
       id: 'megastructure-09',
-      title: 'SECTOR 09 // GREAT VENUTIAN CORE',
-      subtitle: 'ELEV -10 // SUBSTRATE TERMINUS',
+      title: 'SECTOR 09 // INJECTION CORE',
+      subtitle: 'ELEV -10 // OUTBOUND OPTICAL SPIRE',
       mode: 'SANDBOX',
       biome: 'CRYPT',
       act: 1,
@@ -3438,8 +3518,8 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       terminals: terminals9,
       bulkheads: bulkheads9,
       stalkerProfile: 'PASSIVE',
-      start: { x: 16, y: 28, dir: 0 },
-      ascentStart: { x: 16, y: 4, dir: 2 },
+      start: { x: 22, y: 39, dir: 0 },
+      ascentStart: { x: 22, y: 4, dir: 2 },
       exit: { x: bh09B.x, y: bh09B.y, label: bh09B.label },
       inscriptions: inscriptions9,
       entitySlots: [],

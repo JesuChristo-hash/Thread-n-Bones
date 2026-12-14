@@ -775,9 +775,11 @@ export function stepMegaProjectiles(params: {
               spawnSpark(closestX, closestY, closestZ);
               try { ChiptuneAudio.playShieldLow?.(); } catch {}
               showWhisper(
-                en.shielded
-                  ? 'SUPRA FIREWALL SHIELDED // PURGE ANTIBODIES FIRST'
-                  : 'SUPRA FIREWALL INITIALIZING // ARMOR LOCKED',
+                en.id.startsWith('s09-relay-')
+                  ? 'OPTICAL RELAY SHIELDED // NO SECTOR 06 BREACH WARRANT ON RECORD'
+                  : en.shielded
+                    ? 'SUPRA FIREWALL SHIELDED // PURGE ANTIBODIES FIRST'
+                    : 'SUPRA FIREWALL INITIALIZING // ARMOR LOCKED',
                 1600,
                 'CRITICAL'
               );
@@ -841,16 +843,21 @@ export function stepMegaProjectiles(params: {
             }
             c.enemyTimers[en.id] = ai.attackCd;
             if (en.hp <= 0) {
-              if (en.kind !== 'FIREWALL_CORE') {
+              const isS09Relay = en.id.startsWith('s09-relay-');
+              if (en.kind !== 'FIREWALL_CORE' || isS09Relay) {
                 en.state = 'DEAD';
               }
               en.telegraphCharge = 0;
               en.attackMode = undefined;
               try { ChiptuneAudio.playEnemyHit?.(true); } catch {}
               showWhisper(
-                en.kind === 'CONSTRUCT' ? 'CONSTRUCT CHASSIS DISCHARGED' : 'SPECIMEN NEUTRALIZED',
+                isS09Relay
+                  ? 'OPTICAL RELAY SHATTERED'
+                  : en.kind === 'CONSTRUCT'
+                    ? 'CONSTRUCT CHASSIS DISCHARGED'
+                    : 'SPECIMEN NEUTRALIZED',
                 1400,
-                'DEFAULT'
+                isS09Relay ? 'CRITICAL' : 'DEFAULT'
               );
             } else {
               en.state = 'ALERT';

@@ -72,6 +72,7 @@ export interface FpsCameraState {
   bobOffsetY?: number;
   strafeTilt?: number;
   moveSpeedNorm?: number;
+  sprintBlend?: number;
   isTouch?: boolean;
   bumpOffset: number;
   bumpDirX: number;
@@ -269,6 +270,7 @@ interface FramePassContext {
   texSet: BiomeTextureSet;
   s07CleanTexSet: BiomeTextureSet | null;
   s07CleanMask: number;
+  s08GlitchTexSet: BiomeTextureSet | null;
   u32: Uint32Array;
   zBuffer: Float32Array;
   floorHGrid: number[][] | null;
@@ -3516,6 +3518,27 @@ function getCleanAbyssTextureSet(): BiomeTextureSet {
   const built = buildMegastructureTextures('ABYSS', false);
   TEXTURE_CACHE.set(key, built);
   return built;
+}
+
+function getCorruptedTrenchTextureSet(): BiomeTextureSet {
+  const key = '__corrupt-trench__';
+  const existing = TEXTURE_CACHE.get(key);
+  if (existing) return existing;
+  const built = buildMegastructureTextures('TRENCH', true);
+  TEXTURE_CACHE.set(key, built);
+  return built;
+}
+
+function isS08GlitchCell(wx: number, wy: number, tick: number, floorMode: boolean): boolean {
+  const baseH = (((wx * 374761393) ^ (wy * 668265263)) >>> 16) & 63;
+  // Sparse static glitch panels (~11% walls, ~8% floor)
+  if (baseH < (floorMode ? 5 : 7)) return true;
+  // Rare intermittent blink on a small subset of panels
+  if (baseH >= 58) {
+    const pulseH = (((wx * 1274126177) ^ (wy * 1597334677) ^ (tick * 2246822519)) >>> 16) & 15;
+    return pulseH < (floorMode ? 2 : 4);
+  }
+  return false;
 }
 
 function isS07PointClean(x: number, y: number, mask: number): boolean {
@@ -8363,7 +8386,8 @@ export function renderDungeonFrame({
 
   // Weighted camera bank & lantern inertia driven by true 60 FPS continuous velocity
   const speedNorm = cam.moveSpeedNorm ?? 0;
-  state.swayPhase += speedNorm * dt * 6.2 + dt * 0.95;
+  const sprintFactor = cam.sprintBlend ?? 0;
+  state.swayPhase += speedNorm * dt * (6.2 + sprintFactor * 2.4) + dt * 0.95;
 
   const angleDelta = normalizeAngleDiff(cam.angle, state.prevAngle);
   state.prevAngle = cam.angle;
@@ -8400,8 +8424,8 @@ export function renderDungeonFrame({
   }
 
   const bobYFull =
-    (cam.bobOffsetY !== undefined ? cam.bobOffsetY : Math.sin(cam.stepBob * Math.PI) * 9.5) +
-    Math.sin(state.swayPhase * 0.9) * 1.1;
+    (cam.bobOffsetY !== undefined ? cam.bobOffsetY : Math.sin(cam.stepBob * Math.PI) * 5.0) +
+    Math.sin(state.swayPhase * 0.9) * 0.55;
   const activeFov = cam.fovScale ?? FOV_SCALE;
   const zoomFactor = FOV_SCALE / Math.max(0.15, activeFov);
   const projH = BUF_H * zoomFactor;
@@ -8583,7 +8607,7 @@ export function renderDungeonFrame({
     fogDensity = theme.megaFogDensity ?? 0.105;
   }
   const maxHits = theme.openSky && !theme.megastructure ? 3 : 1;
-  const maxDdaSteps = layout.id === 'megastructure-07' || layout.id === 'megastructure-08' ? 76 : theme.megastructure ? 52 : 42;
+  const maxDdaSteps = layout.id === 'megastructure-07' || layout.id === 'megastructure-08' || layout.id === 'megastructure-09' ? 76 : theme.megastructure ? 52 : 42;
   let s07CleanMask = 0;
   if (layout.id === 'megastructure-07' && floorHGrid) {
     if ((floorHGrid[33]?.[24] ?? -12) > 0.015) s07CleanMask |= 1;
@@ -8591,6 +8615,10 @@ export function renderDungeonFrame({
     if ((floorHGrid[7]?.[27] ?? -12) > 0.015) s07CleanMask |= 4;
   }
   const s07CleanTexSet = s07CleanMask > 0 ? getCleanAbyssTextureSet() : null;
+  const s08GlitchTexSet =
+    layout.id === 'megastructure-08' && theme.id === 'biome-megastructure-08-breach'
+      ? getCorruptedTrenchTextureSet()
+      : null;
   const baseLayerEntry = getCachedLayer(state, activeBaseKey, activeBaseKey);
   const baseCompiledPortals = baseLayerEntry ? baseLayerEntry.compiledPortals : [];
   const W = 1280;
@@ -8648,6 +8676,7 @@ export function renderDungeonFrame({
     texSet,
     s07CleanTexSet,
     s07CleanMask,
+    s08GlitchTexSet,
     u32,
     zBuffer,
     floorHGrid,
@@ -9317,6 +9346,8 @@ function drawHeightmapFloorSpan(
   const s07SagWave = isS07Floor ? Math.max(0, Math.sin(fc.t * 0.72) * Math.sin(fc.t * 1.13)) : 0;
   const s07CleanFloorTex = isS07Floor && fc.s07CleanTexSet ? fc.s07CleanTexSet.floor : null;
   const s07Mask = isS07Floor ? fc.s07CleanMask : 0;
+  const s08GlitchFloorTex = fc.s08GlitchTexSet ? fc.s08GlitchTexSet.floor : null;
+  const s08GlitchTick = s08GlitchFloorTex ? ((fc.t * 1.9) | 0) : 0;
   const s07BridgePulse = isS07LitBridge
     ? 0.84 + 0.16 * Math.sin(fc.t * 1.9) - s07SagWave * 0.16
     : 1;
@@ -9367,7 +9398,13 @@ function drawHeightmapFloorSpan(
     }
 
     const s07PixelClean = s07CleanFloorTex !== null && isS07PointClean(fx, fy, s07Mask);
-    const activeFloorTex = s07PixelClean ? s07CleanFloorTex! : floorTex;
+    const s08PixelGlitch =
+      s08GlitchFloorTex !== null && isS08GlitchCell(Math.floor(fx), Math.floor(fy), s08GlitchTick, true);
+    const activeFloorTex = s07PixelClean
+      ? s07CleanFloorTex!
+      : s08PixelGlitch
+        ? s08GlitchFloorTex!
+        : floorTex;
     let em = activeFloorTex.emissive[tidx] * (1 / 255);
     let tr = activeFloorTex.r[tidx];
     let tg = activeFloorTex.g[tidx];
@@ -9609,7 +9646,9 @@ function drawHeightmapWallSpan(
   const activeTexSet =
     fc.s07CleanTexSet && isS07PointClean(wx + 0.5, wy + 0.5, fc.s07CleanMask)
       ? fc.s07CleanTexSet
-      : texSet;
+      : fc.s08GlitchTexSet && cell === 1 && isS08GlitchCell(wx, wy, (fc.t * 1.9) | 0, false)
+        ? fc.s08GlitchTexSet
+        : texSet;
   const varHash = (((wx * 73856093) ^ (wy * 19349663)) >>> 8) & 7;
   let wallTex = activeTexSet.wallA;
   if (varHash === 7) wallTex = activeTexSet.wallC;
@@ -9833,7 +9872,9 @@ function drawHeightmapRiserSpan(
   const riserTex =
     fc.s07CleanTexSet && isS07PointClean(worldHitX, worldHitY, fc.s07CleanMask)
       ? fc.s07CleanTexSet.wallA
-      : texSet.wallA;
+      : fc.s08GlitchTexSet && isS08GlitchCell(Math.floor(worldHitX), Math.floor(worldHitY), (fc.t * 1.9) | 0, false)
+        ? fc.s08GlitchTexSet.wallA
+        : texSet.wallA;
   const sideShade = side === 1 ? 0.72 : 0.92;
   const lanAtt = lanStrength / (1 + nextDist * nextDist * 0.17);
   const lr = (baseAmbient + lanAtt * lanR) * sideShade;
@@ -11732,8 +11773,9 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
         let fwR = lr * hum + fwFl * 0.85 + fwTele * 0.95 + (hpRatio <= 0.33 ? 0.22 : 0);
         let fwG = lg * hum + fwFl * 1.15 + fwTele * 1.35;
         let fwB = lb * hum + fwFl * 1.45 + fwTele * 1.65 + (hpRatio > 0.66 ? 0.18 : 0);
-        let fwW = 1.68;
-        let fwH = 2.45;
+        const isS09Relay = en.id.startsWith('s09-relay-');
+        let fwW = isS09Relay ? 1.06 : 1.68;
+        let fwH = isS09Relay ? 1.92 : 2.45;
         let fwZ = bp.floorZ;
 
         if (isDying) {
@@ -13613,10 +13655,15 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
       const blastShakeX = blastPeak > 0 ? Math.sin(t * 165) * (inAdsModel ? 3.2 : 6.5) * blastPeak : 0;
       const blastShakeY = blastPeak > 0 ? Math.cos(t * 142) * (inAdsModel ? 3.4 : 5.2) * blastPeak : 0;
 
-      // Heavy two-handed carry sway & landing weight (tightened when braced in ADS)
+      // Heavy two-handed carry sway & pronounced sprint pump (pulls out cleanly on ADS, fire, or overheat)
+      const sprintPose = inAdsModel || isOverheated ? 0 : Math.max(0, Math.min(1, (cam.sprintBlend ?? 0) * (1 - hipRaise) * (1 - Math.min(1, r * 1.6))));
       const swayDamp = inAdsModel ? 1 - adsSettle * 0.72 : 1 - hipRaise * 0.35;
-      const strideX = Math.sin(state.swayPhase * 0.88) * 9.0 * swayDamp;
-      const strideY = (Math.abs(Math.cos(state.swayPhase * 0.88)) * 9.0 + Math.sin(t * 1.85) * 2.0) * swayDamp;
+      const strideBoost = 1 + sprintPose * 1.35;
+      const strideX = Math.sin(state.swayPhase * 0.88) * 9.0 * swayDamp * strideBoost;
+      const strideY = (Math.abs(Math.cos(state.swayPhase * 0.88)) * 9.0 * strideBoost + Math.sin(t * 1.85) * 2.0) * swayDamp;
+      const sprintShiftX = -sprintPose * 26;
+      const sprintDropY = sprintPose * 30;
+      const sprintCant = -sprintPose * (0.13 + Math.sin(state.swayPhase * 0.88) * 0.035);
       const landDip = (cam.landingRecoil ?? 0) * (inAdsModel ? 18 : 32);
 
       // Distinct low-ready venting cant + slow venting heave + steam tremor & locked dry-fire rattle
@@ -13645,8 +13692,8 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
           Math.max(-14, Math.min(18, state.weaponLagY * 0.28)) +
           strideY +
           landDip -
-          kick * 16 +
-          settle * 8 +
+          kick * 6 +
+          settle * 4 +
           blastShakeY;
       } else {
         // Hip-fire rest smoothly lifting inward during first half of ADS raise
@@ -13656,22 +13703,24 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
           restLeft +
           Math.max(-38, Math.min(38, state.weaponLagX * (1 - ventPose * 0.28) * 0.72 * swayDamp)) +
           strideX +
-          kick * 40 -
-          settle * 10 +
+          kick * 58 -
+          settle * 14 +
           blastShakeX +
           ventShiftX +
           ventJitterX +
+          sprintShiftX +
           equipShiftX;
         rawTop =
           restTop +
           Math.max(-22, Math.min(34, state.weaponLagY * 0.7 * swayDamp)) +
           strideY +
           landDip -
-          kick * 34 +
-          settle * 16 +
+          kick * 12 +
+          settle * 8 +
           blastShakeY +
           ventDropY +
           ventJitterY +
+          sprintDropY +
           equipDropY;
       }
       const snapX = Math.round(rawLeft / pxScale) * pxScale;
@@ -13705,6 +13754,15 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
         ctx.translate(-aPivotX, -aPivotY);
       }
 
+      // Pronounced angled low-ready sprint carry cant
+      if (!inAdsModel && Math.abs(sprintCant) > 0.002) {
+        const sPivotX = snapX + sw * 0.72;
+        const sPivotY = snapY + sh * 0.80;
+        ctx.translate(sPivotX, sPivotY);
+        ctx.rotate(sprintCant);
+        ctx.translate(-sPivotX, -sPivotY);
+      }
+
       // 1. Overheat venting hold pivoted off the rear stock
       if (ventPose > 0.002 || lockedDryRattle > 0.002) {
         const vPivotX = snapX + sw * 0.85;
@@ -13722,14 +13780,14 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
           // Pure straight-back bore compression into the cheek/shoulder while sighting down the barrel
           const vpX = snapX + 110.33 * pxScale;
           const vpY = snapY + 28 * pxScale;
-          const zSc = 1 + kick * 0.22;
+          const zSc = 1 + kick * 0.28;
           ctx.translate(vpX, vpY);
           ctx.scale(zSc, zSc);
           ctx.translate(-vpX, -vpY);
         } else {
           const vpX = snapX + 24 * pxScale;
           const vpY = snapY + 42 * pxScale;
-          const zSc = 1 + kick * 0.24;
+          const zSc = 1 + kick * 0.30;
           ctx.translate(vpX, vpY);
           ctx.scale(zSc, zSc);
           ctx.translate(-vpX, -vpY);
@@ -13737,7 +13795,7 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
           const rPivotX = snapX + sw * 0.58;
           const rPivotY = snapY + sh * 0.66;
           ctx.translate(rPivotX, rPivotY);
-          ctx.rotate(kick * 0.042);
+          ctx.rotate(kick * 0.022);
           ctx.translate(-rPivotX, -rPivotY);
         }
       }
