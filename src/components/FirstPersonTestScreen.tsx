@@ -5044,16 +5044,20 @@ export default function FirstPersonTestScreen({
         return;
       }
 
+      // Megastructure: Space is reserved for JUMP only (never fires E prompts)
+      if (k === ' ' && layout.megastructure) {
+        if (!e.repeat) {
+          e.preventDefault();
+          jumpQueuedRef.current = true;
+        }
+        return;
+      }
+
       if (k === 'e' || k === ' ' || k === 'enter') {
         if (!e.repeat && interactTargetRef.current) {
           e.preventDefault();
           e.stopPropagation();
           interactWithCurrentTarget();
-          return;
-        }
-        if (k === ' ' && layout.megastructure && !e.repeat) {
-          e.preventDefault();
-          jumpQueuedRef.current = true;
           return;
         }
       }
