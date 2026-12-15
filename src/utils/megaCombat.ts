@@ -635,9 +635,10 @@ export function stepMegaProjectiles(params: {
   portalSwaps?: MegaPortalSwap[];
   activeLayerId?: string;
   isNacht?: boolean;
+  nachtInstaKill?: boolean;
   onNachtEnemyHit?: (ev: { enemy: FpsMegaEnemy; headshot: boolean; killed: boolean; damage: number }) => void;
 }): FpsMegaProjectile[] {
-  const { dt, cam, geo, combat: c, enemies, enemyAi, projectiles, stalkerEnabled, stalker, showWhisper, wrapAround, portalSwaps, activeLayerId, isNacht, onNachtEnemyHit } = params;
+  const { dt, cam, geo, combat: c, enemies, enemyAi, projectiles, stalkerEnabled, stalker, showWhisper, wrapAround, portalSwaps, activeLayerId, isNacht, nachtInstaKill, onNachtEnemyHit } = params;
   const sameLayerPortals = filterSameLayerPortals(portalSwaps, activeLayerId);
   const { curGrid, curFloorH, mw, mh, isSpecimenStepSafe, isConstructStepSafe } = makeNavHelpers(geo, enemies, sameLayerPortals);
   const nextProjs: FpsMegaProjectile[] = [];
@@ -670,9 +671,11 @@ export function stepMegaProjectiles(params: {
       const d = Math.hypot(en.x - bx, en.y - by);
       if (d > splashR) continue;
       const falloff = 0.45 + 0.45 * (1 - d / splashR);
-      const splashDmg = baseDmg * falloff;
       const isSplashCyborg =
         en.kind === 'CYBORG_WALKER' || en.kind === 'CYBORG_HOUND' || en.kind === 'CYBORG_HEAVY';
+      const rawSplash = baseDmg * falloff;
+      const splashDmg =
+        isNacht && nachtInstaKill && isSplashCyborg ? Math.max(rawSplash, en.hp) : rawSplash;
       en.hp = Math.max(0, en.hp - splashDmg);
       en.hurtFlash = 1.0;
       en.flinch = en.kind === 'FIREWALL_CORE' ? 0.5 : 0.85;
@@ -948,7 +951,11 @@ export function stepMegaProjectiles(params: {
               );
             } else {
               const baseDmg = pr.damage ?? 1;
-              const appliedDmg = isHeadshot ? Math.round(baseDmg * 2.2) : baseDmg;
+              const rawAppliedDmg = isHeadshot ? Math.round(baseDmg * 2.2) : baseDmg;
+              const appliedDmg =
+                isNacht && nachtInstaKill && isCyborg
+                  ? Math.max(rawAppliedDmg, en.hp)
+                  : rawAppliedDmg;
               en.hp = Math.max(0, en.hp - appliedDmg);
               en.hurtFlash = 1.0;
               en.flinch = isFwCore ? 0.65 : 1.0;

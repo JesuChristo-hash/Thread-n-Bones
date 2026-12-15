@@ -234,6 +234,8 @@ interface FramePassContext {
   megaEnemies: FpsMegaEnemy[];
   megaProjectiles: FpsMegaProjectile[];
   megaWeapon: FpsMegaWeaponState | null;
+  nachtDrops?: FpsNachtDrop[];
+  nachtBoxGlow?: number;
   debugOverlay?: {
     showBoundaries: boolean;
     highlightStalker: boolean;
@@ -3886,6 +3888,11 @@ interface MegaPixelSpriteBank {
   cardMonumentRaw: MegaRawSprite;
   obsBoothRaw: MegaRawSprite;
   mysteryBoxRaw: MegaRawSprite;
+  dropMaxAmmoRaw: MegaRawSprite;
+  dropInstaKillRaw: MegaRawSprite;
+  dropDoublePointsRaw: MegaRawSprite;
+  dropNukeRaw: MegaRawSprite;
+  dropCarpenterRaw: MegaRawSprite;
   stalkerIdleRaw: MegaRawSprite[];
   stalkerLensRaw: MegaRawSprite[];
   stalkerChaseRaw: MegaRawSprite[];
@@ -5707,6 +5714,94 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
       rectRaw(px, 23, 20, 3, 2, 255, 218, 102, 250);
       rectRaw(px, 22, 22, 2, 2, 250, 194, 62, 245);
       rectRaw(px, 22, 26, 2, 2, 255, 224, 116, 255);
+    })
+  );
+
+  // 3G. NACHT POWER-UP DROPS (32x32 glowing floating icons)
+  const dropMaxAmmoRaw = addRawOutline(
+    bakeRawSprite(32, 32, (px) => {
+      // Tactical emerald/gold ammo crate + upright brass rounds
+      rectRaw(px, 5, 11, 22, 16, 20, 83, 45, 220);
+      rectRaw(px, 6, 12, 20, 14, 34, 197, 94, 240);
+      rectRaw(px, 8, 15, 16, 8, 16, 60, 34, 210);
+      for (const bx of [10, 15, 20]) {
+        rectRaw(px, bx, 6, 2, 5, 250, 204, 21, 250);
+        rectRaw(px, bx, 4, 2, 2, 254, 240, 138, 255);
+        rectRaw(px, bx, 16, 2, 6, 250, 204, 21, 250);
+      }
+      rectRaw(px, 6, 12, 20, 2, 134, 239, 172, 255);
+      rectRaw(px, 6, 24, 20, 2, 134, 239, 172, 255);
+    })
+  );
+
+  const dropInstaKillRaw = addRawOutline(
+    bakeRawSprite(32, 32, (px) => {
+      // Crimson/bone cyber skull
+      rectRaw(px, 8, 5, 16, 13, 241, 245, 249, 235);
+      rectRaw(px, 6, 8, 20, 8, 226, 232, 240, 235);
+      rectRaw(px, 10, 18, 12, 8, 203, 213, 225, 230);
+      rectRaw(px, 9, 10, 5, 4, 15, 23, 42, 240);
+      rectRaw(px, 18, 10, 5, 4, 15, 23, 42, 240);
+      rectRaw(px, 10, 11, 3, 2, 239, 68, 68, 255);
+      rectRaw(px, 19, 11, 3, 2, 239, 68, 68, 255);
+      rectRaw(px, 15, 15, 2, 3, 30, 41, 59, 230);
+      for (const tx of [11, 15, 19]) {
+        rectRaw(px, tx, 21, 2, 4, 254, 226, 226, 250);
+      }
+      rectRaw(px, 8, 4, 16, 1, 248, 113, 113, 250);
+    })
+  );
+
+  const dropDoublePointsRaw = addRawOutline(
+    bakeRawSprite(32, 32, (px) => {
+      // Radiant golden 2X emblem
+      rectRaw(px, 4, 6, 24, 20, 180, 83, 9, 235);
+      rectRaw(px, 6, 8, 20, 16, 30, 22, 10, 210);
+      rectRaw(px, 4, 6, 24, 2, 250, 204, 21, 255);
+      rectRaw(px, 4, 24, 24, 2, 250, 204, 21, 255);
+      rectRaw(px, 4, 8, 2, 16, 250, 204, 21, 255);
+      rectRaw(px, 26, 8, 2, 16, 250, 204, 21, 255);
+      // '2' glyph
+      rectRaw(px, 8, 11, 6, 2, 254, 240, 138, 255);
+      rectRaw(px, 12, 13, 2, 2, 254, 240, 138, 255);
+      rectRaw(px, 8, 15, 6, 2, 254, 240, 138, 255);
+      rectRaw(px, 8, 17, 2, 2, 254, 240, 138, 255);
+      rectRaw(px, 8, 19, 6, 2, 254, 240, 138, 255);
+      // 'X' glyph
+      rectRaw(px, 17, 11, 2, 2, 254, 249, 195, 255);
+      rectRaw(px, 22, 11, 2, 2, 254, 249, 195, 255);
+      rectRaw(px, 19, 13, 3, 2, 254, 249, 195, 255);
+      rectRaw(px, 19, 15, 3, 2, 254, 249, 195, 255);
+      rectRaw(px, 19, 17, 3, 2, 254, 249, 195, 255);
+      rectRaw(px, 17, 19, 2, 2, 254, 249, 195, 255);
+      rectRaw(px, 22, 19, 2, 2, 254, 249, 195, 255);
+    })
+  );
+
+  const dropNukeRaw = addRawOutline(
+    bakeRawSprite(32, 32, (px) => {
+      // Bright amber/white thermonuclear warhead core
+      rectRaw(px, 11, 4, 10, 4, 255, 251, 235, 255);
+      rectRaw(px, 9, 8, 14, 12, 245, 158, 11, 250);
+      rectRaw(px, 11, 10, 10, 8, 254, 240, 138, 255);
+      rectRaw(px, 13, 12, 6, 4, 255, 255, 255, 255);
+      rectRaw(px, 10, 20, 12, 4, 180, 83, 9, 235);
+      rectRaw(px, 7, 23, 5, 5, 251, 191, 36, 245);
+      rectRaw(px, 20, 23, 5, 5, 251, 191, 36, 245);
+      rectRaw(px, 14, 24, 4, 5, 251, 191, 36, 245);
+    })
+  );
+
+  const dropCarpenterRaw = addRawOutline(
+    bakeRawSprite(32, 32, (px) => {
+      // Cyan/gold crossed hammer & wrench emblem
+      rectRaw(px, 6, 7, 12, 5, 250, 204, 21, 250);
+      rectRaw(px, 11, 12, 3, 15, 217, 119, 6, 235);
+      rectRaw(px, 15, 19, 12, 3, 56, 189, 248, 245);
+      rectRaw(px, 21, 9, 4, 16, 56, 189, 248, 245);
+      rectRaw(px, 19, 6, 8, 4, 186, 230, 253, 255);
+      rectRaw(px, 21, 7, 4, 2, 12, 74, 110, 240);
+      rectRaw(px, 8, 8, 8, 2, 254, 249, 195, 255);
     })
   );
 
@@ -11605,6 +11700,11 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
     cardMonumentRaw,
     obsBoothRaw,
     mysteryBoxRaw,
+    dropMaxAmmoRaw,
+    dropInstaKillRaw,
+    dropDoublePointsRaw,
+    dropNukeRaw,
+    dropCarpenterRaw,
     stalkerIdleRaw,
     stalkerLensRaw,
     stalkerChaseRaw,
@@ -12102,6 +12202,15 @@ export interface FpsStalkerState {
   dirY?: number;
 }
 
+export interface FpsNachtDrop {
+  id: string;
+  kind: 'MAX_AMMO' | 'INSTA_KILL' | 'DOUBLE_POINTS' | 'NUKE' | 'CARPENTER';
+  x: number;
+  y: number;
+  life: number;
+  bobPhase: number;
+}
+
 export interface RenderDungeonFrameParams {
   ctx: CanvasRenderingContext2D;
   state: FpsRendererState;
@@ -12121,6 +12230,8 @@ export interface RenderDungeonFrameParams {
   megaEnemies?: FpsMegaEnemy[];
   megaProjectiles?: FpsMegaProjectile[];
   megaWeapon?: FpsMegaWeaponState | null;
+  nachtDrops?: FpsNachtDrop[];
+  nachtBoxGlow?: number;
   debugOverlay?: {
     showBoundaries: boolean;
     highlightStalker: boolean;
@@ -12153,6 +12264,8 @@ export function renderDungeonFrame({
   megaEnemies = [],
   megaProjectiles = [],
   megaWeapon = null,
+  nachtDrops = [],
+  nachtBoxGlow = 0,
   debugOverlay,
 }: RenderDungeonFrameParams): void {
   const targetW = liteMode ? 320 : 640;
@@ -12471,6 +12584,8 @@ export function renderDungeonFrame({
     megaEnemies,
     megaProjectiles,
     megaWeapon,
+    nachtDrops,
+    nachtBoxGlow,
     debugOverlay,
     liteMode,
     t,
@@ -15374,11 +15489,13 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
       | 'CARD_MONUMENT'
       | 'OBS_BOOTH'
       | 'MYSTERY_BOX'
+      | 'NACHT_DROP'
       | 'STALKER'
       | 'MEGA_ENEMY'
       | 'MEGA_PROJ';
     megaEnemy?: FpsMegaEnemy;
     megaProj?: FpsMegaProjectile;
+    nachtDrop?: FpsNachtDrop;
     wx: number;
     wy: number;
     rx: number;
@@ -15499,6 +15616,42 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
           lights: activeLights,
           portalSlot: null,
         });
+      }
+    }
+  }
+
+  if (fc.nachtDrops && fc.nachtDrops.length > 0) {
+    for (const dr of fc.nachtDrops) {
+      const rx = wrapRel(dr.x - camX, mapW, theme.wrapAround);
+      const ry = wrapRel(dr.y - camY, mapH, theme.wrapAround);
+      const ty = invDetBuf * (-planeY * rx + planeX * ry);
+      if (ty > 0.18 && ty < 44.0) {
+        const tx = invDetBuf * (dirY * rx - dirX * ry);
+        if (Math.abs(tx) <= ty * 1.15 + 1.2) {
+          const dgx = Math.floor(dr.x);
+          const dgy = Math.floor(dr.y);
+          const fh = getCellFloorH(floorHGrid, dgx, dgy, mapW, mapH);
+          const ch = getCellCeilH(ceilHGrid, dgx, dgy, mapW, mapH);
+          const cth = getCellCeilTop(ceilTopGrid, dgx, dgy, mapW, mapH);
+          bufProps.push({
+            kind: 'NACHT_DROP',
+            nachtDrop: dr,
+            wx: camX + rx,
+            wy: camY + ry,
+            rx,
+            ry,
+            tx,
+            ty,
+            floorZ: fh < -5.5 ? 0 : fh,
+            ceilZ: ch,
+            underCeil: ch < 50 && cth >= 50,
+            vEyeZ: eyeZ,
+            vLanX: lanX,
+            vLanY: lanY,
+            lights: activeLights,
+            portalSlot: null,
+          });
+        }
       }
     }
   }
@@ -15663,6 +15816,40 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
             lights: tLights,
             portalSlot: slot,
             megaProj: pr,
+          });
+        }
+      }
+      if (fc.nachtDrops && fc.nachtDrops.length > 0) {
+        for (const dr of fc.nachtDrops) {
+          const px = dr.x;
+          const py = dr.y;
+          if (signedDistToPlane(px, py, slot.exitPlane) > 0.15) continue;
+          const rx = px - slot.vCamX;
+          const ry = py - slot.vCamY;
+          const ty = sInvDet * (-slot.vPlaneY * rx + slot.vPlaneX * ry);
+          if (ty <= 0.18 || ty > 44) continue;
+          const tx = sInvDet * (slot.vDirY * rx - slot.vDirX * ry);
+          if (Math.abs(tx) > ty * 1.15 + 1.2) continue;
+          const dgx = ((Math.floor(px) % mapW) + mapW) % mapW;
+          const dgy = ((Math.floor(py) % mapH) + mapH) % mapH;
+          const fh = tFhGrid[dgy][dgx];
+          bufProps.push({
+            kind: 'NACHT_DROP',
+            wx: px,
+            wy: py,
+            rx,
+            ry,
+            tx,
+            ty,
+            floorZ: fh < -5.5 ? 0 : fh,
+            ceilZ: 99,
+            underCeil: false,
+            vEyeZ: slot.vEyeZ,
+            vLanX: slot.vCamX,
+            vLanY: slot.vCamY,
+            lights: tLights,
+            portalSlot: slot,
+            nachtDrop: dr,
           });
         }
       }
@@ -16015,7 +16202,11 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
         bp.portalSlot
       );
     } else if (bp.kind === 'MYSTERY_BOX') {
-      const boxPulse = 0.88 + 0.14 * Math.sin(t * 2.6 + bp.wx);
+      const glowAmt = fc.nachtBoxGlow ?? 0;
+      const boxPulse =
+        glowAmt > 0
+          ? 1.05 + glowAmt * (0.45 + 0.35 * Math.sin(t * 12.0))
+          : 0.88 + 0.14 * Math.sin(t * 2.6 + bp.wx);
       drawWorldPropSprite(
         fc,
         megaSprites.mysteryBoxRaw,
@@ -16025,12 +16216,55 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
         0.92,
         projScale,
         dist,
-        lr * boxPulse + 0.08,
-        lg * boxPulse + 0.14,
-        lb * boxPulse + 0.18,
+        lr * boxPulse + 0.08 + glowAmt * 0.45,
+        lg * boxPulse + 0.14 + glowAmt * 0.72,
+        lb * boxPulse + 0.18 + glowAmt * 0.88,
         horizFog,
         flatMix,
         true,
+        bp.vEyeZ,
+        bp.portalSlot
+      );
+    } else if (bp.kind === 'NACHT_DROP' && bp.nachtDrop) {
+      const dr = bp.nachtDrop;
+      if (dr.life < 5.0 && Math.floor(t / 0.14) % 2 === 1) continue;
+      const dSpr =
+        dr.kind === 'MAX_AMMO'
+          ? megaSprites.dropMaxAmmoRaw
+          : dr.kind === 'INSTA_KILL'
+            ? megaSprites.dropInstaKillRaw
+            : dr.kind === 'DOUBLE_POINTS'
+              ? megaSprites.dropDoublePointsRaw
+              : dr.kind === 'NUKE'
+                ? megaSprites.dropNukeRaw
+                : megaSprites.dropCarpenterRaw;
+      const bobZ = bp.floorZ + 0.34 + Math.sin(dr.bobPhase) * 0.09;
+      const pulse = 1.05 + 0.18 * Math.sin(t * 5.2 + dr.bobPhase);
+      const [drR, drG, drB] =
+        dr.kind === 'MAX_AMMO'
+          ? [0.75 * pulse, 1.55 * pulse, 0.85 * pulse]
+          : dr.kind === 'INSTA_KILL'
+            ? [1.55 * pulse, 0.65 * pulse, 0.65 * pulse]
+            : dr.kind === 'DOUBLE_POINTS'
+              ? [1.65 * pulse, 1.38 * pulse, 0.45 * pulse]
+              : dr.kind === 'NUKE'
+                ? [1.75 * pulse, 1.25 * pulse, 0.65 * pulse]
+                : [0.70 * pulse, 1.45 * pulse, 1.70 * pulse];
+      drawWorldPropSprite(
+        fc,
+        dSpr,
+        screenXF,
+        bobZ,
+        0.58,
+        0.58,
+        projScale,
+        dist,
+        drR,
+        drG,
+        drB,
+        horizFog,
+        0,
+        false,
         bp.vEyeZ,
         bp.portalSlot
       );

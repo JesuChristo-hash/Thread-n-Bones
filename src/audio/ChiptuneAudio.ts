@@ -53,6 +53,11 @@ export interface ChiptuneAudioType {
   playNachtRoundStart?: (round?: number, isHoundWave?: boolean) => void;
   playNachtRoundEnd?: () => void;
   playNachtGameOver?: () => void;
+  playNachtPurchase?: () => void;
+  playNachtDenied?: () => void;
+  playMysteryBoxJingle?: () => void;
+  playNachtPowerUp?: (kind?: 'MAX_AMMO' | 'INSTA_KILL' | 'DOUBLE_POINTS' | 'NUKE' | 'CARPENTER') => void;
+  playNachtNuke?: () => void;
   playPlayerHurt?: () => void;
   playWeaponEquip?: () => void;
   playWeaponSwitch?: (pitchMul?: number) => void;
@@ -1386,6 +1391,168 @@ export const ChiptuneAudio: any = {
       saw.start(t);
       saw.stop(t + dur + 0.04);
     }
+  },
+
+  playNachtPurchase() {
+    if (this.sfxVolume <= 0.001) return;
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const dest = this.sfxBus || this.ctx.destination;
+    const now = this.ctx.currentTime;
+    const notes: Array<[number, number, number]> = [
+      [660, 0, 0.075],
+      [990, 0.065, 0.14],
+    ];
+    for (const [freq, delay, dur] of notes) {
+      const t = now + delay;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.20, t + 0.006);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      osc.connect(g);
+      g.connect(dest);
+      osc.start(t);
+      osc.stop(t + dur + 0.02);
+    }
+    const click = this.ctx.createOscillator();
+    const cg = this.ctx.createGain();
+    click.type = 'square';
+    click.frequency.setValueAtTime(1480, now);
+    click.frequency.exponentialRampToValueAtTime(880, now + 0.035);
+    cg.gain.setValueAtTime(0.08, now);
+    cg.gain.exponentialRampToValueAtTime(0.0001, now + 0.04);
+    click.connect(cg);
+    cg.connect(dest);
+    click.start(now);
+    click.stop(now + 0.045);
+  },
+
+  playNachtDenied() {
+    if (this.sfxVolume <= 0.001) return;
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const dest = this.sfxBus || this.ctx.destination;
+    const now = this.ctx.currentTime;
+    for (const [freq, off] of [
+      [145, 0],
+      [110, 0.09],
+    ] as [number, number][]) {
+      const t = now + off;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(freq, t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.15, t + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.075);
+      osc.connect(g);
+      g.connect(dest);
+      osc.start(t);
+      osc.stop(t + 0.08);
+    }
+  },
+
+  playMysteryBoxJingle() {
+    if (this.sfxVolume <= 0.001) return;
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const dest = this.sfxBus || this.ctx.destination;
+    const now = this.ctx.currentTime;
+    // Playful eerie 8-note music-box arpeggio (~2.7s)
+    const seq = [523.25, 622.25, 783.99, 739.99, 622.25, 587.33, 493.88, 659.25];
+    seq.forEach((freq, i) => {
+      const t = now + i * 0.31;
+      const osc = this.ctx!.createOscillator();
+      const g = this.ctx!.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.13, t + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.38);
+      osc.connect(g);
+      g.connect(dest);
+      osc.start(t);
+      osc.stop(t + 0.40);
+    });
+  },
+
+  playNachtPowerUp(kind?: 'MAX_AMMO' | 'INSTA_KILL' | 'DOUBLE_POINTS' | 'NUKE' | 'CARPENTER') {
+    if (this.sfxVolume <= 0.001) return;
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const dest = this.sfxBus || this.ctx.destination;
+    const now = this.ctx.currentTime;
+    const base =
+      kind === 'INSTA_KILL'
+        ? [392.0, 466.16, 587.33, 783.99]
+        : kind === 'DOUBLE_POINTS'
+          ? [523.25, 659.25, 783.99, 1046.5]
+          : kind === 'MAX_AMMO'
+            ? [440.0, 554.37, 659.25, 880.0]
+            : [493.88, 659.25, 880.0, 1174.66];
+    base.forEach((freq, i) => {
+      const t = now + i * 0.055;
+      const osc = this.ctx!.createOscillator();
+      const g = this.ctx!.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.20, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.24);
+      osc.connect(g);
+      g.connect(dest);
+      osc.start(t);
+      osc.stop(t + 0.26);
+    });
+  },
+
+  playNachtNuke() {
+    if (this.sfxVolume <= 0.001) return;
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const dest = this.sfxBus || this.ctx.destination;
+    const now = this.ctx.currentTime;
+    const sub = this.ctx.createOscillator();
+    const sg = this.ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(140, now);
+    sub.frequency.exponentialRampToValueAtTime(28, now + 0.85);
+    sg.gain.setValueAtTime(0.0001, now);
+    sg.gain.linearRampToValueAtTime(0.42, now + 0.025);
+    sg.gain.exponentialRampToValueAtTime(0.0001, now + 0.95);
+    sub.connect(sg);
+    sg.connect(dest);
+    sub.start(now);
+    sub.stop(now + 1.0);
+
+    if (this.noiseBuffer) {
+      const nSrc = this.ctx.createBufferSource();
+      nSrc.buffer = this.noiseBuffer;
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(1400, now);
+      lp.frequency.exponentialRampToValueAtTime(120, now + 0.85);
+      const ng = this.ctx.createGain();
+      ng.gain.setValueAtTime(0.0001, now);
+      ng.gain.linearRampToValueAtTime(0.32, now + 0.02);
+      ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.9);
+      nSrc.connect(lp);
+      lp.connect(ng);
+      ng.connect(dest);
+      nSrc.start(now);
+      nSrc.stop(now + 0.92);
+    }
+
+    const ring = this.ctx.createOscillator();
+    const rg = this.ctx.createGain();
+    ring.type = 'triangle';
+    ring.frequency.setValueAtTime(740, now + 0.05);
+    ring.frequency.exponentialRampToValueAtTime(370, now + 0.85);
+    rg.gain.setValueAtTime(0.0001, now + 0.05);
+    rg.gain.linearRampToValueAtTime(0.11, now + 0.08);
+    rg.gain.exponentialRampToValueAtTime(0.0001, now + 0.85);
+    ring.connect(rg);
+    rg.connect(dest);
+    ring.start(now + 0.05);
+    ring.stop(now + 0.88);
   },
 
   playPlayerHurt() {

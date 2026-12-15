@@ -1,6 +1,7 @@
 import { createSeededRng } from '../utils/seededRng';
 import type { ActBossType } from './mapGenerator';
 import type { PortalPlaneSpec } from '../utils/portalMath';
+import type { MegaWeaponId } from './megaWeapons';
 export type { PortalPlaneSpec };
 
 export type DungeonMode = 'POST_BOSS' | 'NODE_MAZE' | 'SANDBOX';
@@ -4542,7 +4543,7 @@ export interface NachtDoorDef {
 export interface NachtWallBuyDef {
   id: string;
   label: string;
-  weaponKey: 'VOLT_STRIKER' | 'ARC_LANCE';
+  weaponKey: MegaWeaponId;
   cost: number;
   ammoCost: number;
   x: number;
@@ -4591,7 +4592,7 @@ export const NACHT_DOOR_DEFS: NachtDoorDef[] = [
 export const NACHT_WALLBUY_DEFS: NachtWallBuyDef[] = [
   {
     id: 'wb-volt-striker',
-    label: 'MK-II VOLT-STRIKER',
+    label: 'VOLT-STRIKER SMG',
     weaponKey: 'VOLT_STRIKER',
     cost: 750,
     ammoCost: 375,
@@ -4600,12 +4601,32 @@ export const NACHT_WALLBUY_DEFS: NachtWallBuyDef[] = [
     floor: 1,
   },
   {
+    id: 'wb-defragmenter',
+    label: 'DEFRAGMENTER',
+    weaponKey: 'DEFRAGMENTER',
+    cost: 1200,
+    ammoCost: 600,
+    x: 12,
+    y: 16,
+    floor: 1,
+  },
+  {
     id: 'wb-arc-lance',
-    label: 'ARC-LANCE MK-I',
+    label: 'ARC-LANCE',
     weaponKey: 'ARC_LANCE',
     cost: 1500,
     ammoCost: 750,
     x: 58,
+    y: 19,
+    floor: 2,
+  },
+  {
+    id: 'wb-rail-magnum',
+    label: 'RAIL-MAGNUM',
+    weaponKey: 'RAIL_MAGNUM',
+    cost: 1500,
+    ammoCost: 750,
+    x: 44,
     y: 19,
     floor: 2,
   },
