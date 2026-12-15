@@ -10312,17 +10312,27 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
             ledQuadsFire: emptyLedQuads,
           };
 
-          const loadPistolPngInto = (target: HTMLCanvasElement, url: string) => {
+          const loadPistolPngInto = (
+            target: HTMLCanvasElement,
+            url: string,
+            mode: 'hip' | 'ads',
+            rearSightTarget?: HTMLCanvasElement
+          ) => {
             if (typeof Image === 'undefined') return;
             const img = new Image();
             img.onload = () => {
+              const baseW = target.width;
+              const baseH = mode === 'ads' ? 150 : target.height;
+              if (mode === 'ads' && target.height !== 196) {
+                target.height = 196;
+              }
               const tw = target.width;
               const th = target.height;
               const ctx = target.getContext('2d');
               if (!ctx) return;
               ctx.imageSmoothingEnabled = false;
               ctx.clearRect(0, 0, tw, th);
-              ctx.drawImage(img, 0, 0, tw, th);
+              ctx.drawImage(img, 0, 0, baseW, baseH);
 
               // Strip exterior white background via corner flood-fill (preserves white muzzle-flash core)
               const id = ctx.getImageData(0, 0, tw, th);
@@ -10334,6 +10344,7 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
               const visited = new Uint8Array(tw * th);
               const queue: number[] = [];
               const seed = (x: number, y: number) => {
+                if (x < 0 || x >= tw || y < 0 || y >= baseH) return;
                 const idx = y * tw + x;
                 if (!visited[idx] && isWhiteBg(idx)) {
                   visited[idx] = 1;
@@ -10342,9 +10353,9 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
               };
               for (let x = 0; x < tw; x++) {
                 seed(x, 0);
-                seed(x, th - 1);
+                seed(x, baseH - 1);
               }
-              for (let y = 0; y < th; y++) {
+              for (let y = 0; y < baseH; y++) {
                 seed(0, y);
                 seed(tw - 1, y);
               }
@@ -10356,9 +10367,211 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
                 if (x > 0) seed(x - 1, y);
                 if (x + 1 < tw) seed(x + 1, y);
                 if (y > 0) seed(x, y - 1);
-                if (y + 1 < th) seed(x, y + 1);
+                if (y + 1 < baseH) seed(x, y + 1);
               }
+
+              // Extend ADS sleeves/cuffs/grip seamlessly below row 150 so smaller ADS stays grounded past bottom edge
+              if (mode === 'ads' && th > baseH) {
+                const setPx = (x: number, y: number, r: number, g: number, b: number, a = 255) => {
+                  if (x < 0 || x >= tw || y < 0 || y >= th) return;
+                  const o = (y * tw + x) << 2;
+                  d[o] = r;
+                  d[o + 1] = g;
+                  d[o + 2] = b;
+                  d[o + 3] = a;
+                };
+                const copyPx = (sx: number, sy: number, dx: number, dy: number) => {
+                  if (sx < 0 || sx >= tw || sy < 0 || sy >= baseH || dx < 0 || dx >= tw || dy < 0 || dy >= th) return;
+                  const so = (sy * tw + sx) << 2;
+                  const do_ = (dy * tw + dx) << 2;
+                  d[do_] = d[so];
+                  d[do_ + 1] = d[so + 1];
+                  d[do_ + 2] = d[so + 2];
+                  d[do_ + 3] = d[so + 3];
+                };
+                const srcEdgeY = 148;
+                for (let k = 0; k < th - baseH; k++) {
+                  const dstY = baseH + k;
+
+                  // a. Checkered pistol grip (dx = 111..140)
+                  for (let dx = 111; dx <= 140; dx++) {
+                    copyPx(dx, 144 + (k % 2), dx, dstY);
+                  }
+
+                  // b. Left pinky bottom rounding (k = 0..2) & left inner-wrist shadow taper (k = 0..4)
+                  if (k === 0) {
+                    setPx(91, dstY, 13, 17, 23, 255);
+                    for (let dx = 92; dx <= 109; dx++) {
+                      const alt = ((dx ^ dstY) & 1) !== 0;
+                      setPx(dx, dstY, alt ? 52 : 44, alt ? 46 : 39, alt ? 58 : 50, 255);
+                    }
+                    setPx(110, dstY, 13, 17, 23, 255);
+                  } else if (k === 1) {
+                    setPx(92, dstY, 13, 17, 23, 255);
+                    setPx(93, dstY, 13, 17, 23, 255);
+                    for (let dx = 94; dx <= 108; dx++) {
+                      setPx(dx, dstY, 42, 37, 48, 255);
+                    }
+                    setPx(109, dstY, 13, 17, 23, 255);
+                  } else if (k === 2) {
+                    for (let dx = 94; dx <= 109; dx++) {
+                      setPx(dx, dstY, 13, 17, 23, 255);
+                    }
+                  }
+                  if (k <= 4) {
+                    const creaseStart = Math.max(0, 78 - k);
+                    const creaseEnd = Math.min(110, 91 - k * 3);
+                    for (let dx = creaseStart; dx <= creaseEnd; dx++) {
+                      setPx(dx, dstY, 13, 17, 23, 255);
+                    }
+                  }
+
+                  // c. Right palm heel bottom rounding (k = 0..4)
+                  if (k <= 4) {
+                    const palmStarts = [141, 143, 146, 150, 156];
+                    const palmLeft = palmStarts[k];
+                    const palmRight = Math.min(tw - 1, 161 + k);
+                    for (let dx = palmLeft; dx <= palmRight; dx++) {
+                      const prevStart = k < 4 ? palmStarts[k + 1] : palmRight + 1;
+                      if (dx < prevStart) {
+                        setPx(dx, dstY, 13, 17, 23, 255);
+                      } else {
+                        const alt = ((dx ^ dstY) & 1) !== 0;
+                        setPx(dx, dstY, alt ? 46 : 43, alt ? 42 : 39, alt ? 50 : 47, 255);
+                      }
+                    }
+                  }
+
+                  const sleeveShift = k <= 18 ? k : k - Math.floor((k - 18) / 3);
+
+                  // d. Left cuff & jacket sleeve (sx = 29..77)
+                  for (let sx = 29; sx <= 77; sx++) {
+                    const dx = sx - sleeveShift;
+                    if (dx < 0) continue;
+                    if (k < 6) {
+                      copyPx(sx, srcEdgeY, dx, dstY);
+                    } else if (k === 6 || sx <= 30 || sx >= 76) {
+                      setPx(dx, dstY, 13, 17, 23, 255);
+                    } else {
+                      const alt = ((dx ^ dstY) & 1) !== 0;
+                      if (sx < 56) {
+                        setPx(dx, dstY, alt ? 79 : 74, alt ? 60 : 56, alt ? 50 : 47, 255);
+                      } else if (sx < 62) {
+                        setPx(dx, dstY, alt ? 79 : 58, alt ? 60 : 44, alt ? 50 : 37, 255);
+                      } else {
+                        setPx(dx, dstY, alt ? 58 : 52, alt ? 44 : 39, alt ? 37 : 33, 255);
+                      }
+                    }
+                  }
+
+                  // e. Right cuff & jacket sleeve (sx = 161..210)
+                  for (let sx = 161; sx <= 210; sx++) {
+                    const dx = sx + sleeveShift;
+                    if (dx >= tw) continue;
+                    if (k < 6) {
+                      copyPx(sx, srcEdgeY, dx, dstY);
+                    } else if (k === 6 || sx <= 162 || sx >= 209) {
+                      setPx(dx, dstY, 13, 17, 23, 255);
+                    } else {
+                      const alt = ((dx ^ dstY) & 1) !== 0;
+                      if (sx < 177) {
+                        setPx(dx, dstY, alt ? 58 : 52, alt ? 44 : 39, alt ? 37 : 33, 255);
+                      } else if (sx < 183) {
+                        setPx(dx, dstY, alt ? 79 : 58, alt ? 60 : 44, alt ? 50 : 37, 255);
+                      } else {
+                        setPx(dx, dstY, alt ? 79 : 74, alt ? 60 : 56, alt ? 50 : 47, 255);
+                      }
+                    }
+                  }
+                }
+              }
+
               ctx.putImageData(id, 0, 0);
+
+              if (mode === 'hip' && url.includes('hip_idle')) {
+                pistolMeta.muzzle = [56, 34.5];
+                pistolMeta.compPortL = [57, 32];
+                pistolMeta.compPortR = [62, 31];
+                pistolMeta.ejectionPort = [86, 41];
+
+                // 5 perspective-aligned ammo pips seated dead-center along the slide's 1-pt sightline
+                const pipCount = 5;
+                const yStart = 44.2;
+                const yEnd = 51.4;
+                const persp = (t: number) => t * (0.88 + 0.12 * t);
+                const yAt = (t: number) => yStart + (yEnd - yStart) * persp(t);
+                const xCenterAt = (y: number) => 88.5 + (y - 44.0) * 1.868;
+                const hwAt = (y: number) => 2.45 * ((y - 8) / 36);
+                const slideQuad = (ya: number, yb: number, wScale: number): [number, number][] => {
+                  const ca = xCenterAt(ya);
+                  const cb = xCenterAt(yb);
+                  const wa = hwAt(ya) * wScale;
+                  const wb = hwAt(yb) * wScale;
+                  return [
+                    [ca - wa, ya],
+                    [cb - wb, yb],
+                    [cb + wb, yb],
+                    [ca + wa, ya],
+                  ];
+                };
+                pistolMeta.ledQuads = Array.from({ length: pipCount }, (_, i) => {
+                  const t0 = i / pipCount;
+                  const t1 = (i + 0.72) / pipCount;
+                  const tMid = (t0 + t1) * 0.5;
+                  const y0 = yAt(t0);
+                  const y1 = yAt(t1);
+                  const yM = yAt(tMid);
+                  return {
+                    bezel: slideQuad(y0 - 0.18, y1 + 0.18, 1.14),
+                    full: slideQuad(y0, y1, 1.0),
+                    // Keep FRONT half (y0..yM) lit so the bar drains monotonically rear-to-front
+                    half: slideQuad(y0, yM, 1.0),
+                    coreFull: slideQuad(y0 + (y1 - y0) * 0.22, y1 - (y1 - y0) * 0.22, 0.56),
+                    coreHalf: slideQuad(y0 + (yM - y0) * 0.16, yM - (yM - y0) * 0.16, 0.56),
+                    center: [xCenterAt(yM), yM] as [number, number],
+                  };
+                });
+                pistolMeta.ledQuadsFire = pistolMeta.ledQuads;
+
+                // Extract left & right rear iron sight ears so raised sight posts cleanly occlude LED edges
+                if (rearSightTarget) {
+                  const rCtx = rearSightTarget.getContext('2d');
+                  if (rCtx) {
+                    rCtx.clearRect(0, 0, rearSightTarget.width, rearSightTarget.height);
+                    const rImg = rCtx.createImageData(tw, th);
+                    const rd = rImg.data;
+                    const copySightEar = (xMin: number, xMax: number, yMin: number, yMax: number, isLeftEar: boolean) => {
+                      for (let y = yMin; y <= yMax; y++) {
+                        for (let x = xMin; x <= xMax; x++) {
+                          if (isLeftEar && x <= 89 && y >= 52) continue;
+                          const o = (y * tw + x) << 2;
+                          const a = d[o + 3];
+                          if (a <= 128) continue;
+                          const rr = d[o];
+                          const gg = d[o + 1];
+                          const bb = d[o + 2];
+                          const lum = 0.299 * rr + 0.587 * gg + 0.114 * bb;
+                          const isTritium = rr > 170 && gg > 165 && (rr - bb) > 20;
+                          if (lum < 90 || isTritium) {
+                            rd[o] = rr;
+                            rd[o + 1] = gg;
+                            rd[o + 2] = bb;
+                            rd[o + 3] = a;
+                          }
+                        }
+                      }
+                    };
+                    copySightEar(87, 97, 47, 54, true);
+                    copySightEar(104, 115, 45, 54, false);
+                    rCtx.putImageData(rImg, 0, 0);
+                  }
+                }
+              } else if (mode === 'ads' && url.includes('ads_idle')) {
+                pistolAdsMeta.muzzle = [119.5, 24.0];
+                pistolAdsMeta.compPortL = [110, 25];
+                pistolAdsMeta.compPortR = [129, 25];
+                pistolAdsMeta.ejectionPort = [132, 26];
+              }
             };
             img.src = url;
           };
@@ -10373,10 +10586,10 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
             pistolMeta,
             pistolAdsMeta,
           };
-          loadPistolPngInto(pistolBundle.pistolIdle, '/assets/weapons/pistol_hip_idle.png');
-          loadPistolPngInto(pistolBundle.pistolFire, '/assets/weapons/pistol_hip_fire.png');
-          loadPistolPngInto(pistolBundle.pistolAdsIdle, '/assets/weapons/pistol_ads_idle.png');
-          loadPistolPngInto(pistolBundle.pistolAdsFire, '/assets/weapons/pistol_ads_fire.png');
+          loadPistolPngInto(pistolBundle.pistolIdle, '/assets/weapons/pistol_hip_idle.png', 'hip', pistolBundle.pistolRearSight);
+          loadPistolPngInto(pistolBundle.pistolFire, '/assets/weapons/pistol_hip_fire.png', 'hip');
+          loadPistolPngInto(pistolBundle.pistolAdsIdle, '/assets/weapons/pistol_ads_idle.png', 'ads');
+          loadPistolPngInto(pistolBundle.pistolAdsFire, '/assets/weapons/pistol_ads_fire.png', 'ads');
           if (typeof window !== 'undefined') {
             (window as unknown as Record<string, unknown>).__exportPistolPngs = () => {
               const items: [string, HTMLCanvasElement][] = [
@@ -10666,45 +10879,37 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
             arcLanceMeta.prongR = mapPt(0.425, 0.298);
             arcLanceMeta.muzzle = mapPt(0.404, 0.305);
 
-            // 6 perspective-locked ammo pips seated flush on Picatinny rail teeth T0..T5 (528x320 ref).
-            // Front/rear edges are strictly horizontal (matching 1-pt perspective rail ribs);
-            // left/right edges follow the converging flat-top rail boundaries and stay clear of the rear sight (x=326).
+            // 6 pixel-locked ammo pips seated dead-center on Picatinny rail teeth T0..T5 (528x320 ref).
+            // Each tooth's flat top in arclance_hip_idle.png is an exact 2px-tall horizontal plate;
+            // explicit per-tooth [xL, xR, y0, y1] bounds eliminate linear-slope drift, shear, and bottom-row gaps,
+            // leaving the bright left corner bevel untouched and staying strictly clear of the rear sight (x=326).
             const pxPt = (px: number, py: number): [number, number] => mapPt(px / 528, py / 320);
-            const xLeftAt = (y: number) => 268.6 + (y - 108.0) * 1.76;
-            const xRightAt = (y: number) => 280.4 + (y - 108.0) * 1.88;
-            const railQuad = (ya: number, yb: number, xInsetFrac: number): [number, number][] => {
-              const l0 = xLeftAt(ya);
-              const r0 = xRightAt(ya);
-              const l1 = xLeftAt(yb);
-              const r1 = xRightAt(yb);
-              const w0 = r0 - l0;
-              const w1 = r1 - l1;
-              return [
-                pxPt(l0 + w0 * xInsetFrac, ya),
-                pxPt(l1 + w1 * xInsetFrac, yb),
-                pxPt(r1 - w1 * xInsetFrac, yb),
-                pxPt(r0 - w0 * xInsetFrac, ya),
-              ];
-            };
-            const toothRows: [number, number][] = [
-              [108.0, 109.7],
-              [111.9, 113.7],
-              [115.9, 117.8],
-              [119.9, 121.9],
-              [124.0, 126.0],
-              [128.6, 130.6],
+            const rectQuad = (x0: number, x1: number, y0: number, y1: number): [number, number][] => [
+              pxPt(x0, y0),
+              pxPt(x0, y1),
+              pxPt(x1, y1),
+              pxPt(x1, y0),
             ];
-            arcLanceMeta.ledQuads = toothRows.map(([y0, y1]) => {
+            const toothBounds: [number, number, number, number][] = [
+              [268.6, 283.4, 108.0, 110.0], // T0: flat [268..284] x [108..110)
+              [275.8, 291.0, 112.0, 114.0], // T1: flat [275..292) x [112..114)
+              [283.0, 300.0, 116.0, 118.0], // T2: flat [282..301) x [116..118)
+              [290.8, 309.0, 120.0, 122.0], // T3: flat [290..310) x [120..122)
+              [299.0, 317.2, 124.0, 126.0], // T4: flat [298..318) x [124..126)
+              [307.2, 324.2, 129.0, 131.0], // T5: flat [306..325) x [129..131), clear of rear sight at x=326
+            ];
+            arcLanceMeta.ledQuads = toothBounds.map(([x0, x1, y0, y1]) => {
               const yMid = (y0 + y1) * 0.5;
               const h = y1 - y0;
+              const w = x1 - x0;
               return {
-                bezel: railQuad(y0 - 0.35, y1 + 0.35, -0.055),
-                full: railQuad(y0, y1, 0),
+                bezel: rectQuad(x0 - 0.5, x1 + 0.5, y0, y1),
+                full: rectQuad(x0, x1, y0 + 0.1, y1 - 0.1),
                 // Keep the FRONT half (y0..yMid) lit when half-drained so the bar shrinks monotonically rear-to-front
-                half: railQuad(y0, yMid, 0),
-                coreFull: railQuad(y0 + h * 0.22, y1 - h * 0.22, 0.16),
-                coreHalf: railQuad(y0 + h * 0.10, yMid - h * 0.10, 0.20),
-                center: pxPt((xLeftAt(yMid) + xRightAt(yMid)) * 0.5, yMid),
+                half: rectQuad(x0, x1, y0 + 0.1, yMid),
+                coreFull: rectQuad(x0 + w * 0.14, x1 - w * 0.14, y0 + h * 0.25, y1 - h * 0.25),
+                coreHalf: rectQuad(x0 + w * 0.18, x1 - w * 0.18, y0 + h * 0.12, yMid - h * 0.10),
+                center: pxPt((x0 + x1) * 0.5, yMid),
               };
             });
 
@@ -17310,8 +17515,9 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
         : (flashHot ? bank.pistolFire : bank.pistolIdle);
       const rearSightSpr = inAdsModel ? bank.pistolAdsRearSight : bank.pistolRearSight;
       const meta = inAdsModel ? bank.pistolAdsMeta : bank.pistolMeta;
-      const sw = spr.width * pxScale;
-      const sh = spr.height * pxScale;
+      const pistolPxScale = pxScale * 0.76;
+      const sw = spr.width * pistolPxScale;
+      const sh = spr.height * pistolPxScale;
 
       // 3-phase crisp ballistic recoil & settle
       const kickRaw = r > 0.60 ? 0.82 + ((r - 0.60) / 0.22) * 0.18 : Math.pow(Math.max(0, r) / 0.60, 1.3) * 0.82;
@@ -17331,13 +17537,13 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
       let rawLeft: number;
       let rawTop: number;
       if (inAdsModel) {
-        const adsRestLeft = Math.round((W - sw) * 0.5) + (1 - adsSettle) * 32;
-        const adsRestTop = 288 + (1 - adsSettle) * 20;
+        const adsRestLeft = Math.round(W * 0.5 - 119.5 * pistolPxScale) + (1 - adsSettle) * 32;
+        const adsRestTop = Math.round(H * 0.5 - 24.5 * pistolPxScale) + (1 - adsSettle) * 20;
         rawLeft = adsRestLeft + Math.max(-14, Math.min(14, state.weaponLagX * 0.24)) + strideX + blastShakeX;
         rawTop = adsRestTop + Math.max(-12, Math.min(14, state.weaponLagY * 0.24)) + strideY + landDip - kick * 7 + settle * 4 + blastShakeY + equipDropY;
       } else {
-        const restLeft = (cam.isTouch ? 516 : 556) - hipRaise * 186;
-        const restTop = 306 - hipRaise * 16;
+        const restLeft = (cam.isTouch ? 645 : 690) - hipRaise * 240;
+        const restTop = Math.round(ctx.canvas.height - sh + 46) - hipRaise * 16;
         rawLeft =
           restLeft +
           Math.max(-32, Math.min(32, state.weaponLagX * 0.65 * swayDamp)) +
@@ -17361,8 +17567,8 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
           sprintPose * 28 +
           equipDropY;
       }
-      const snapX = Math.round(rawLeft / pxScale) * pxScale;
-      const snapY = Math.round(rawTop / pxScale) * pxScale;
+      const snapX = Math.round(rawLeft / pistolPxScale) * pistolPxScale;
+      const snapY = Math.round(rawTop / pistolPxScale) * pistolPxScale;
 
       // Subtle warm muzzle flash screen bounce on opening shot frames
       if (mw!.fireFlash > 0.42 && !vmLite) {
@@ -17403,8 +17609,8 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
         ctx.translate(-sX, -sY);
       }
       if (kick > 0.002) {
-        const vpX = snapX + (inAdsModel ? 150 : 36) * pxScale;
-        const vpY = snapY + (inAdsModel ? 24 : 12) * pxScale;
+        const vpX = snapX + (inAdsModel ? 119.5 : 56) * pistolPxScale;
+        const vpY = snapY + (inAdsModel ? 24.5 : 34.5) * pistolPxScale;
         const sc = 1 + kick * (inAdsModel ? 0.18 : 0.22);
         ctx.translate(vpX, vpY);
         ctx.scale(sc, sc);
@@ -17419,8 +17625,8 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
 
       // 1. LAYERED BALLISTIC MUZZLE FLASH & COMPENSATOR PORT JETS (strictly behind sprite)
       if (mw!.fireFlash > 0.04) {
-        const fx = snapX + Math.round(meta.muzzle[0]) * pxScale;
-        const fy = snapY + Math.round(meta.muzzle[1]) * pxScale;
+        const fx = snapX + Math.round(meta.muzzle[0]) * pistolPxScale;
+        const fy = snapY + Math.round(meta.muzzle[1]) * pistolPxScale;
         const fa = mw!.fireFlash;
         const br = 128 * Math.pow(fa, 0.68);
         if (vmLite) {
@@ -17444,24 +17650,24 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
 
         // Expanding muzzle shock ring
         const expand = 1 - fa;
-        const ringR = (10 + expand * 34) * pxScale;
+        const ringR = (10 + expand * 34) * pistolPxScale;
         ctx.save();
         ctx.strokeStyle = `rgba(254, 243, 199, ${Math.min(0.75, fa * 0.85)})`;
-        ctx.lineWidth = Math.max(2, pxScale * 1.6 * fa);
+        ctx.lineWidth = Math.max(2, pistolPxScale * 1.6 * fa);
         ctx.beginPath();
         ctx.ellipse(fx, fy, ringR, ringR * 0.76, -0.20, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
 
         if (flashHot) {
-          const rCore = Math.round((8 + fa * 10) * pxScale);
+          const rCore = Math.round((8 + fa * 10) * pistolPxScale);
           ctx.fillStyle = '#d97706';
-          ctx.fillRect(fx - rCore, fy - pxScale * 1.5, rCore * 2, pxScale * 3);
-          ctx.fillRect(fx - pxScale * 1.5, fy - rCore, pxScale * 3, rCore * 2);
+          ctx.fillRect(fx - rCore, fy - pistolPxScale * 1.5, rCore * 2, pistolPxScale * 3);
+          ctx.fillRect(fx - pistolPxScale * 1.5, fy - rCore, pistolPxScale * 3, rCore * 2);
           ctx.fillStyle = '#fbbf24';
           const rSub = Math.round(rCore * 0.72);
-          ctx.fillRect(fx - rSub, fy - pxScale * 1.5, rSub * 2, pxScale * 3);
-          ctx.fillRect(fx - pxScale * 1.5, fy - rSub, pxScale * 3, rSub * 2);
+          ctx.fillRect(fx - rSub, fy - pistolPxScale * 1.5, rSub * 2, pistolPxScale * 3);
+          ctx.fillRect(fx - pistolPxScale * 1.5, fy - rSub, pistolPxScale * 3, rSub * 2);
           ctx.fillStyle = '#ffffff';
           const rHot = Math.round(rCore * 0.36);
           ctx.fillRect(fx - rHot, fy - rHot, rHot * 2, rHot * 2);
@@ -17471,21 +17677,21 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
             [meta.compPortL, inAdsModel ? -2.18 : -2.32],
             [meta.compPortR, inAdsModel ? -0.96 : -1.32],
           ] as [[number, number], number][]) {
-            const px = snapX + Math.round(port[0]) * pxScale;
-            const py = snapY + Math.round(port[1]) * pxScale;
-            const jLen = (12 + fa * 16) * pxScale;
+            const px = snapX + Math.round(port[0]) * pistolPxScale;
+            const py = snapY + Math.round(port[1]) * pistolPxScale;
+            const jLen = (12 + fa * 16) * pistolPxScale;
             const jx = px + Math.cos(ang) * jLen;
             const jy = py + Math.sin(ang) * jLen;
             ctx.save();
             ctx.lineCap = 'square';
             ctx.strokeStyle = '#f59e0b';
-            ctx.lineWidth = pxScale * 3;
+            ctx.lineWidth = pistolPxScale * 3;
             ctx.beginPath();
             ctx.moveTo(px, py);
             ctx.lineTo(jx, jy);
             ctx.stroke();
             ctx.strokeStyle = '#fef3c7';
-            ctx.lineWidth = pxScale * 1.5;
+            ctx.lineWidth = pistolPxScale * 1.5;
             ctx.beginPath();
             ctx.moveTo(px, py);
             ctx.lineTo(px + Math.cos(ang) * jLen * 0.68, py + Math.sin(ang) * jLen * 0.68);
@@ -17520,7 +17726,9 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
         ? Math.max(1, Math.min(10, Math.ceil(relProgress * 10)))
         : curRounds <= 0
           ? 0
-          : Math.max(1, Math.min(10, Math.ceil((curRounds / maxRounds) * 10)));
+          : maxRounds === 10
+            ? curRounds
+            : Math.max(1, Math.min(10, Math.ceil((curRounds * 10) / maxRounds)));
       const roundRatio = curRounds / maxRounds;
       const lowBlink = Math.sin(t * 20) > -0.15;
       const ledMain = isReloading
@@ -17556,11 +17764,11 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
           const cellFill = Math.max(0, Math.min(2, visualSteps - i * 2));
           if (cellFill <= 0) continue;
           const q = activeLedQuads[i];
-          const cx = snapX + q.center[0] * pxScale;
-          const cy = snapY + (q.center[1] - 1.5) * pxScale;
-          const haloR = (8 + i * 1.0) * pxScale;
+          const cx = snapX + q.center[0] * pistolPxScale;
+          const cy = snapY + (q.center[1] - 1.5) * pistolPxScale;
+          const haloR = (8 + i * 1.0) * pistolPxScale;
           const haloAlpha = cellFill === 1 ? 0.22 : 0.34;
-          const halo = ctx.createRadialGradient(cx, cy, pxScale, cx, cy, haloR);
+          const halo = ctx.createRadialGradient(cx, cy, pistolPxScale, cx, cy, haloR);
           halo.addColorStop(0, `rgba(${ledGlowRgb}, ${haloAlpha})`);
           halo.addColorStop(0.55, `rgba(${ledGlowRgb}, ${haloAlpha * 0.25})`);
           halo.addColorStop(1, `rgba(${ledGlowRgb}, 0)`);
@@ -17576,9 +17784,9 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
       const fillPistolQuad = (pts: [number, number][], color: string) => {
         ctx.fillStyle = color;
         ctx.beginPath();
-        ctx.moveTo(snapX + pts[0][0] * pxScale, snapY + pts[0][1] * pxScale);
+        ctx.moveTo(snapX + pts[0][0] * pistolPxScale, snapY + pts[0][1] * pistolPxScale);
         for (let k = 1; k < pts.length; k++) {
-          ctx.lineTo(snapX + pts[k][0] * pxScale, snapY + pts[k][1] * pxScale);
+          ctx.lineTo(snapX + pts[k][0] * pistolPxScale, snapY + pts[k][1] * pistolPxScale);
         }
         ctx.closePath();
         ctx.fill();
@@ -17597,29 +17805,27 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
         }
       }
 
-      // 4. FOREGROUND REAR U-NOTCH IRON SIGHT OVERLAY (drawn on idle so sights cleanly occlude LEDs)
-      if (!flashHot) {
-        ctx.drawImage(rearSightSpr, snapX, snapY, sw, sh);
-      }
+      // 4. FOREGROUND REAR U-NOTCH IRON SIGHT OVERLAY (cleanly occludes LEDs on both idle & fire)
+      ctx.drawImage(rearSightSpr, snapX, snapY, sw, sh);
 
       // 5. EJECTED SPINNING BRASS SHELL CASING & RISING GUNSMOKE WISPS
       const shotActive = (!isReloading || relElapsed < 0.45) && r > 0.12 && (mw!.fireFlash > 0.01 || r > 0.24);
       if (shotActive) {
         const shellT = Math.max(0, Math.min(1, (0.82 - r) / 0.70));
         if (shellT > 0.02 && shellT < 0.98) {
-          const ex0 = snapX + meta.ejectionPort[0] * pxScale;
-          const ey0 = snapY + meta.ejectionPort[1] * pxScale;
+          const ex0 = snapX + meta.ejectionPort[0] * pistolPxScale;
+          const ey0 = snapY + meta.ejectionPort[1] * pistolPxScale;
           const ex = ex0 + shellT * (inAdsModel ? 132 : 112);
           const ey = ey0 - Math.sin(shellT * Math.PI) * 58 + shellT * shellT * 92;
           ctx.save();
           ctx.translate(ex, ey);
           ctx.rotate(shellT * 10.5);
           ctx.fillStyle = '#0d1117';
-          ctx.fillRect(-pxScale * 3, -pxScale * 1.5, pxScale * 6, pxScale * 3);
+          ctx.fillRect(-pistolPxScale * 3, -pistolPxScale * 1.5, pistolPxScale * 6, pistolPxScale * 3);
           ctx.fillStyle = '#d97706';
-          ctx.fillRect(-pxScale * 2.5, -pxScale, pxScale * 5, pxScale * 2);
+          ctx.fillRect(-pistolPxScale * 2.5, -pistolPxScale, pistolPxScale * 5, pistolPxScale * 2);
           ctx.fillStyle = '#fef3c7';
-          ctx.fillRect(-pxScale * 2, -pxScale, pxScale * 3, pxScale * 0.8);
+          ctx.fillRect(-pistolPxScale * 2, -pistolPxScale, pistolPxScale * 3, pistolPxScale * 0.8);
           ctx.restore();
         }
       }
@@ -17631,9 +17837,9 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
           const phase = Math.max(0, Math.min(1, (0.72 - r) / 0.58 + si * 0.18));
           if (phase <= 0 || phase >= 1) continue;
           const anchor = si === 0 ? meta.muzzle : meta.compPortL;
-          const sx = snapX + Math.round(anchor[0] + Math.sin(t * 5 + si * 2) * 4 - phase * 6) * pxScale;
-          const sy = snapY + Math.round(anchor[1] - 4 - phase * 22) * pxScale;
-          const sz = (2 + Math.floor(phase * 2.5)) * pxScale;
+          const sx = snapX + Math.round(anchor[0] + Math.sin(t * 5 + si * 2) * 4 - phase * 6) * pistolPxScale;
+          const sy = snapY + Math.round(anchor[1] - 4 - phase * 22) * pistolPxScale;
+          const sz = (2 + Math.floor(phase * 2.5)) * pistolPxScale;
           ctx.globalAlpha = (1 - phase) * 0.34;
           ctx.fillStyle = '#cbd5e1';
           ctx.fillRect(sx, sy, sz, sz);
