@@ -9,7 +9,11 @@ import {
   type NachtWallBuyDef,
 } from '../data/dungeonLayouts';
 import type { FpsMegaEnemy } from './fpsRenderer';
-import { findPortalAwareNextWaypoint, tryCrossSameLayerPortal } from './megaCombat';
+import {
+  findPortalAwareNextWaypoint,
+  tryCrossSameLayerPortal,
+  type MegaEnemyAiState,
+} from './megaCombat';
 
 export interface NachtBarrierState extends MegaBreachBarrierDef {
   planks: number;
@@ -23,13 +27,36 @@ export interface NachtEnemyMeta {
   barrierIdx: number;
   phase: 'APPROACH' | 'BREACH' | 'ENTER' | 'CHASE';
   swingTimer: number;
+  meleeWindup: number;
+  speedMult: number;
+  stuckTimer: number;
+  lastX: number;
+  lastY: number;
 }
+
+export type NachtWavePhase = 'INTRO' | 'ACTIVE' | 'INTERMISSION' | 'GAME_OVER';
 
 export interface NachtSessionState {
   barriers: NachtBarrierState[];
   doors: NachtDoorState[];
   unlockedZones: Record<'SPAWN' | 'HELP_ROOM' | 'UPSTAIRS', boolean>;
   enemyMeta: Record<string, NachtEnemyMeta>;
+  round: number;
+  wavePhase: NachtWavePhase;
+  phaseTimer: number;
+  isHoundWave: boolean;
+  remainingToSpawn: number;
+  totalInRound: number;
+  spawnTimer: number;
+  nextSpawnSeq: number;
+  kills: number;
+  headshots: number;
+  barriersRepaired: number;
+  bestRound: number;
+  bannerText: string;
+  bannerSub: string;
+  bannerTimer: number;
+  bannerTone: 'NORMAL' | 'HOUND' | 'CLEAR';
 }
 
 export interface NachtGridLike {
@@ -38,12 +65,95 @@ export interface NachtGridLike {
   floorH?: number[][];
 }
 
+export const NACHT_BEST_ROUND_KEY = 'tnb_nacht_best_round';
+
+export function readNachtBestRound(): number {
+  try {
+    if (typeof localStorage === 'undefined') return 1;
+    const raw = localStorage.getItem(NACHT_BEST_ROUND_KEY);
+    const parsed = raw ? parseInt(raw, 10) : 1;
+    return Number.isFinite(parsed) && parsed >= 1 ? parsed : 1;
+  } catch {
+    return 1;
+  }
+}
+
+export function saveNachtBestRound(round: number): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    const prev = readNachtBestRound();
+    if (round > prev) {
+      localStorage.setItem(NACHT_BEST_ROUND_KEY, String(Math.floor(round)));
+    }
+  } catch {}
+}
+
+export function formatNachtRoundBadge(round: number): string {
+  const r = Math.max(1, Math.floor(round));
+  if (r <= 5) return ['I', 'II', 'III', 'IV', 'V'][r - 1];
+  return String(r).padStart(2, '0');
+}
+
+export interface NachtWaveConfig {
+  isHoundWave: boolean;
+  walkerHp: number;
+  houndHp: number;
+  heavyHp: number;
+  total: number;
+  maxConcurrent: number;
+  spawnInterval: number;
+  walkerSpeedTier: 'WALKER' | 'RUNNER' | 'SPRINTER';
+  walkerBaseSpeed: number;
+}
+
+export function computeNachtWaveConfig(round: number): NachtWaveConfig {
+  const r = Math.max(1, Math.floor(round));
+  const isHoundWave = r > 0 && r % 5 === 0;
+  const walkerHp = r <= 9 ? 75 + (r - 1) * 45 : Math.round(435 * Math.pow(1.12, r - 9));
+  const houndHp = Math.round(walkerHp * 0.62);
+  const heavyHp = Math.round(walkerHp * 3.1);
+  const total = isHoundWave ? Math.min(20, 6 + r) : Math.min(48, Math.round(4 + r * 2.4));
+  const maxConcurrent = Math.min(18, 6 + Math.floor(r * 1.2));
+  const baseInterval = Math.max(0.62, 2.25 - (r - 1) * 0.18);
+  const spawnInterval = isHoundWave ? Math.max(0.5, baseInterval * 0.8) : baseInterval;
+  const walkerSpeedTier: 'WALKER' | 'RUNNER' | 'SPRINTER' =
+    r <= 2 ? 'WALKER' : r <= 4 ? 'RUNNER' : 'SPRINTER';
+  const walkerBaseSpeed = Math.min(2.65, 1.48 + (r - 1) * 0.18);
+  return {
+    isHoundWave,
+    walkerHp,
+    houndHp,
+    heavyHp,
+    total,
+    maxConcurrent,
+    spawnInterval,
+    walkerSpeedTier,
+    walkerBaseSpeed,
+  };
+}
+
 export function createEmptyNachtSession(): NachtSessionState {
   return {
     barriers: [],
     doors: [],
     unlockedZones: { SPAWN: true, HELP_ROOM: false, UPSTAIRS: false },
     enemyMeta: {},
+    round: 1,
+    wavePhase: 'INTRO',
+    phaseTimer: 2.0,
+    isHoundWave: false,
+    remainingToSpawn: 6,
+    totalInRound: 6,
+    spawnTimer: 0.4,
+    nextSpawnSeq: 0,
+    kills: 0,
+    headshots: 0,
+    barriersRepaired: 0,
+    bestRound: readNachtBestRound(),
+    bannerText: '',
+    bannerSub: '',
+    bannerTimer: 0,
+    bannerTone: 'NORMAL',
   };
 }
 
@@ -90,49 +200,52 @@ export function seedNachtSession(geo: NachtGridLike | null | undefined): {
     syncNachtDoorTiles(geo, d);
   }
 
-  const enemies: FpsMegaEnemy[] = [];
-  const enemyMeta: Record<string, NachtEnemyMeta> = {};
-
-  // Step 1 verification: seed walkers on currently unlocked 1F Spawn Hall breach windows
-  barriers.forEach((b, bi) => {
-    if (b.zone !== 'SPAWN') return;
-    const eid = `nacht-walker-${bi}`;
-    enemies.push({
-      id: eid,
-      kind: 'SPECIMEN',
-      x: b.spawnX,
-      y: b.spawnY,
-      hp: 3,
-      maxHp: 3,
-      state: 'IDLE',
-      hurtFlash: 0,
-      flinch: 0,
-      telegraphCharge: 0,
-      animPhase: bi * 0.65,
-    });
-    enemyMeta[eid] = {
-      barrierIdx: bi,
-      phase: 'APPROACH',
-      swingTimer: 0.8 + bi * 0.2,
-    };
-  });
+  const bestRound = readNachtBestRound();
+  const cfg = computeNachtWaveConfig(1);
 
   return {
     session: {
       barriers,
       doors,
       unlockedZones: { SPAWN: true, HELP_ROOM: false, UPSTAIRS: false },
-      enemyMeta,
+      enemyMeta: {},
+      round: 1,
+      wavePhase: 'INTRO',
+      phaseTimer: 2.0,
+      isHoundWave: false,
+      remainingToSpawn: cfg.total,
+      totalInRound: cfg.total,
+      spawnTimer: 0.4,
+      nextSpawnSeq: 0,
+      kills: 0,
+      headshots: 0,
+      barriersRepaired: 0,
+      bestRound,
+      bannerText: 'WAVE I',
+      bannerSub: 'CYBORG SURGE INCOMING',
+      bannerTimer: 3.2,
+      bannerTone: 'NORMAL',
     },
-    enemies,
+    enemies: [],
   };
+}
+
+export function recordNachtHit(
+  session: NachtSessionState,
+  ev: { headshot: boolean; killed: boolean }
+): void {
+  if (!ev.killed) return;
+  session.kills += 1;
+  if (ev.headshot) {
+    session.headshots += 1;
+  }
 }
 
 export function unlockNachtDoor(
   session: NachtSessionState,
   doorId: string,
   geo: NachtGridLike | null | undefined,
-  existingEnemies: FpsMegaEnemy[]
+  _existingEnemies: FpsMegaEnemy[]
 ): {
   door: NachtDoorState | null;
   newlyUnlockedZone: 'HELP_ROOM' | 'UPSTAIRS' | null;
@@ -149,37 +262,12 @@ export function unlockNachtDoor(
   const wasZoneUnlocked = session.unlockedZones[door.unlocksZone];
   session.unlockedZones[door.unlocksZone] = true;
   const newlyUnlockedZone = wasZoneUnlocked ? null : door.unlocksZone;
-  const spawnedEnemies: FpsMegaEnemy[] = [];
 
-  if (newlyUnlockedZone) {
-    session.barriers.forEach((b, bi) => {
-      if (b.zone !== newlyUnlockedZone) return;
-      const eid = `nacht-walker-${bi}`;
-      const alreadyAlive = existingEnemies.some((e) => e.id === eid && e.state !== 'DEAD');
-      if (alreadyAlive) return;
-      const en: FpsMegaEnemy = {
-        id: eid,
-        kind: 'SPECIMEN',
-        x: b.spawnX,
-        y: b.spawnY,
-        hp: 3,
-        maxHp: 3,
-        state: 'ALERT',
-        hurtFlash: 0,
-        flinch: 0,
-        telegraphCharge: 0,
-        animPhase: bi * 0.65,
-      };
-      spawnedEnemies.push(en);
-      session.enemyMeta[eid] = {
-        barrierIdx: bi,
-        phase: 'APPROACH',
-        swingTimer: 0.8 + (bi % 4) * 0.2,
-      };
-    });
+  if (newlyUnlockedZone && session.wavePhase === 'ACTIVE' && session.remainingToSpawn > 0) {
+    session.spawnTimer = Math.min(session.spawnTimer, 0.5);
   }
 
-  return { door, newlyUnlockedZone, spawnedEnemies };
+  return { door, newlyUnlockedZone, spawnedEnemies: [] };
 }
 
 export function isBlockedByNachtBarrier(
@@ -215,6 +303,7 @@ export function repairNachtBarrier(
   if (!b || b.planks >= b.maxPlanks) return false;
 
   b.planks = Math.min(b.maxPlanks, b.planks + 1);
+  session.barriersRepaired += 1;
   syncNachtBarrierTile(geo, b);
 
   for (const en of enemies) {
@@ -226,6 +315,9 @@ export function repairNachtBarrier(
       if (m) {
         m.phase = 'BREACH';
         m.swingTimer = 1.25;
+        m.meleeWindup = 0;
+        en.state = 'ALERT';
+        en.telegraphCharge = 0;
       }
     }
   }
@@ -233,16 +325,225 @@ export function repairNachtBarrier(
   return true;
 }
 
+export interface NachtWaveStepResult {
+  playRoundStart: boolean;
+  playRoundEnd: boolean;
+  isHoundWave: boolean;
+  newRound: number | null;
+  waveCleared: number | null;
+  whisper?: { text: string; tone: 'DEFAULT' | 'CRITICAL' };
+}
+
+export function stepNachtWaveSystem(params: {
+  session: NachtSessionState;
+  dt: number;
+  camX: number;
+  camY: number;
+  geo: NachtGridLike | null | undefined;
+  enemies: FpsMegaEnemy[];
+  enemyAi: Record<string, MegaEnemyAiState>;
+  combatActive: boolean;
+}): NachtWaveStepResult {
+  const { session, dt, camX, geo, enemies, enemyAi, combatActive } = params;
+  const out: NachtWaveStepResult = {
+    playRoundStart: false,
+    playRoundEnd: false,
+    isHoundWave: session.isHoundWave,
+    newRound: null,
+    waveCleared: null,
+  };
+
+  session.bannerTimer = Math.max(0, session.bannerTimer - dt);
+
+  // Prune expired corpses cleanly so long runs never bloat enemy arrays
+  for (let i = enemies.length - 1; i >= 0; i--) {
+    const en = enemies[i];
+    if (en.state !== 'DEAD') continue;
+    en.deathTimer = (en.deathTimer ?? 4.5) - dt;
+    if (en.deathTimer <= 0) {
+      enemies.splice(i, 1);
+      delete session.enemyMeta[en.id];
+      delete enemyAi[en.id];
+    }
+  }
+
+  if (!combatActive || session.wavePhase === 'GAME_OVER') {
+    return out;
+  }
+
+  if (session.wavePhase === 'INTRO') {
+    session.phaseTimer -= dt;
+    if (session.phaseTimer <= 0) {
+      session.phaseTimer = 0;
+      session.wavePhase = 'ACTIVE';
+      out.playRoundStart = true;
+      out.isHoundWave = session.isHoundWave;
+      out.newRound = session.round;
+    }
+    return out;
+  }
+
+  if (session.wavePhase === 'ACTIVE') {
+    const cfg = computeNachtWaveConfig(session.round);
+    let aliveCount = 0;
+    for (const en of enemies) {
+      if (en.state !== 'DEAD') aliveCount += 1;
+    }
+
+    if (session.remainingToSpawn > 0 && aliveCount < cfg.maxConcurrent) {
+      session.spawnTimer -= dt;
+      if (session.spawnTimer <= 0) {
+        const indexed = session.barriers.map((b, idx) => ({ b, idx }));
+        const unlocked = indexed.filter(({ b }) => session.unlockedZones[b.zone]);
+        const candidates = unlocked.length > 0 ? unlocked : indexed;
+        const playerFloor: 1 | 2 = camX < 32 ? 1 : 2;
+        const sameFloor = candidates.filter(({ b }) => b.floor === playerFloor);
+        const pool = sameFloor.length > 0 && Math.random() < 0.75 ? sameFloor : candidates;
+        const picked = pool[Math.floor(Math.random() * pool.length)];
+
+        if (picked) {
+          const { b, idx: bi } = picked;
+          const seq = session.nextSpawnSeq;
+          const kind: FpsMegaEnemy['kind'] = cfg.isHoundWave
+            ? 'CYBORG_HOUND'
+            : session.round >= 4 && seq % (session.round >= 7 ? 5 : 7) === 3
+              ? 'CYBORG_HEAVY'
+              : session.round >= 6 && seq % 6 === 5
+                ? 'CYBORG_HOUND'
+                : 'CYBORG_WALKER';
+
+          let sx = b.spawnX;
+          let sy = b.spawnY;
+          const offsets: [number, number][] = [
+            [(Math.random() - 0.5) * 0.65, (Math.random() - 0.5) * 0.65],
+            [0.25, 0],
+            [-0.25, 0],
+            [0, 0.25],
+          ];
+          for (const [ox, oy] of offsets) {
+            const cx = b.spawnX + ox;
+            const cy = b.spawnY + oy;
+            const gx = Math.floor(cx);
+            const gy = Math.floor(cy);
+            if (
+              geo?.grid?.[gy]?.[gx] === 0 &&
+              (!geo.floorH || (geo.floorH[gy]?.[gx] ?? 0) >= -1.0)
+            ) {
+              sx = cx;
+              sy = cy;
+              break;
+            }
+          }
+
+          const hp =
+            kind === 'CYBORG_HOUND'
+              ? cfg.houndHp
+              : kind === 'CYBORG_HEAVY'
+                ? cfg.heavyHp
+                : cfg.walkerHp;
+          const eid = `nacht-r${session.round}-${seq}`;
+          enemies.push({
+            id: eid,
+            kind,
+            x: sx,
+            y: sy,
+            hp,
+            maxHp: hp,
+            state: 'ALERT',
+            hurtFlash: 0,
+            flinch: 0,
+            telegraphCharge: 0,
+            animPhase: (seq * 0.73) % 6.28,
+            speedTier: kind === 'CYBORG_WALKER' ? cfg.walkerSpeedTier : undefined,
+          });
+          enemyAi[eid] = {
+            attackCd: 0.4,
+            telegraphTimer: 0,
+            telegraphMax: 0.5,
+            strafeDir: seq % 2 === 0 ? 1 : -1,
+            strafeSwapTimer: 1.6,
+            lastSeenX: camX,
+            lastSeenY: b.inY,
+            memoryTimer: 5.0,
+            stuckTimer: 0,
+            volleyCount: 0,
+            aggroed: true,
+          };
+          session.enemyMeta[eid] = {
+            barrierIdx: bi,
+            phase: 'APPROACH',
+            swingTimer: 0.65 + (seq % 4) * 0.14,
+            meleeWindup: 0,
+            speedMult: 0.94 + Math.random() * 0.14,
+            stuckTimer: 0,
+            lastX: sx,
+            lastY: sy,
+          };
+
+          session.remainingToSpawn -= 1;
+          session.nextSpawnSeq += 1;
+          session.spawnTimer = cfg.spawnInterval * (0.8 + Math.random() * 0.4);
+        }
+      }
+    } else if (session.remainingToSpawn <= 0 && aliveCount === 0) {
+      session.wavePhase = 'INTERMISSION';
+      session.phaseTimer = 4.6;
+      if (session.round > session.bestRound) {
+        session.bestRound = session.round;
+        saveNachtBestRound(session.bestRound);
+      }
+      const badge = formatNachtRoundBadge(session.round);
+      session.bannerText = `WAVE ${badge} CLEARED`;
+      session.bannerSub = 'REINFORCE BARRICADES // NEXT SURGE IMMINENT';
+      session.bannerTimer = 3.6;
+      session.bannerTone = 'CLEAR';
+      out.playRoundEnd = true;
+      out.waveCleared = session.round;
+    }
+    return out;
+  }
+
+  if (session.wavePhase === 'INTERMISSION') {
+    session.phaseTimer -= dt;
+    if (session.phaseTimer <= 0) {
+      session.phaseTimer = 0;
+      session.round += 1;
+      const nextCfg = computeNachtWaveConfig(session.round);
+      session.wavePhase = 'ACTIVE';
+      session.isHoundWave = nextCfg.isHoundWave;
+      session.remainingToSpawn = nextCfg.total;
+      session.totalInRound = nextCfg.total;
+      session.spawnTimer = 0.85;
+      const badge = formatNachtRoundBadge(session.round);
+      session.bannerText = nextCfg.isHoundWave ? 'CYBER-HOUND SURGE' : `WAVE ${badge}`;
+      session.bannerSub = nextCfg.isHoundWave
+        ? `WAVE ${badge} // FAST FLANKERS DETECTED`
+        : session.round === 4
+          ? 'HEAVY CYBORG UNITS DETECTED'
+          : 'HOSTILES INBOUND';
+      session.bannerTimer = 3.4;
+      session.bannerTone = nextCfg.isHoundWave ? 'HOUND' : 'NORMAL';
+      out.playRoundStart = true;
+      out.isHoundWave = nextCfg.isHoundWave;
+      out.newRound = session.round;
+    }
+  }
+
+  return out;
+}
+
 export interface NachtEnemyStepResult {
   dirtyPrompt: boolean;
   playClunk: boolean;
   playHurt: boolean;
   playShieldLow: boolean;
+  attackSfxKind?: 'CYBORG_WALKER' | 'CYBORG_HOUND' | 'CYBORG_HEAVY';
 }
 
 export function stepNachtEnemyAi(params: {
   session: NachtSessionState;
   enemy: FpsMegaEnemy;
+  enemies?: FpsMegaEnemy[];
   dt: number;
   timer: number;
   dist: number;
@@ -269,6 +570,7 @@ export function stepNachtEnemyAi(params: {
   const {
     session,
     enemy: en,
+    enemies = [],
     dt,
     timer,
     dist,
@@ -293,6 +595,36 @@ export function stepNachtEnemyAi(params: {
   if (en.state === 'IDLE') en.state = 'ALERT';
   const meta = session.enemyMeta[en.id];
   const barrier = meta ? session.barriers[meta.barrierIdx] : null;
+  const isHound = en.kind === 'CYBORG_HOUND';
+  const isHeavy = en.kind === 'CYBORG_HEAVY';
+  const sfxKind: 'CYBORG_WALKER' | 'CYBORG_HOUND' | 'CYBORG_HEAVY' = isHound
+    ? 'CYBORG_HOUND'
+    : isHeavy
+      ? 'CYBORG_HEAVY'
+      : 'CYBORG_WALKER';
+
+  if (isHound) {
+    en.animPhase += dt * 3.8;
+  } else if (en.kind === 'CYBORG_WALKER' && en.speedTier === 'SPRINTER') {
+    en.animPhase += dt * 2.1;
+  } else if (isHeavy) {
+    en.animPhase = Math.max(0, en.animPhase - dt * 0.6);
+  }
+
+  const cfg = computeNachtWaveConfig(session.round);
+  const speedMult = meta?.speedMult ?? 1.0;
+  const chaseSpeed = isHound
+    ? 3.15 * speedMult
+    : isHeavy
+      ? 1.38 * speedMult
+      : cfg.walkerBaseSpeed * speedMult;
+  const approachSpeed = isHound
+    ? 2.65 * speedMult
+    : isHeavy
+      ? 1.25 * speedMult
+      : Math.max(1.48, cfg.walkerBaseSpeed * 0.9) * speedMult;
+  const breachInterval = isHeavy ? 1.65 : isHound ? 1.05 : 1.35;
+  const planksPerSwing = isHeavy ? 2 : 1;
 
   const isCellOk = (px: number, py: number, door?: { x: number; y: number }) => {
     const gx = Math.floor(px);
@@ -300,8 +632,36 @@ export function stepNachtEnemyAi(params: {
     if (gx <= 0 || gy <= 0 || gx >= mw - 1 || gy >= mh - 1) return false;
     if (door && gx === door.x && gy === door.y) return true;
     if (curGrid[gy]?.[gx] !== 0) return false;
-    if (curFloorH && (curFloorH[gy]?.[gx] ?? 0) <= -5.0) return false;
+    if (curFloorH && (curFloorH[gy]?.[gx] ?? 0) < -1.0) return false;
     return true;
+  };
+
+  const applySeparation = (door?: { x: number; y: number }) => {
+    if (enemies.length <= 1) return;
+    let sepX = 0;
+    let sepY = 0;
+    for (const other of enemies) {
+      if (other === en || other.state === 'DEAD') continue;
+      if ((other.x < 32) !== (en.x < 32)) continue;
+      const dxO = en.x - other.x;
+      const dyO = en.y - other.y;
+      const dO = Math.hypot(dxO, dyO);
+      if (dO > 0.001 && dO < 0.62) {
+        const push = (0.62 - dO) / 0.62;
+        sepX += (dxO / dO) * push;
+        sepY += (dyO / dO) * push;
+      }
+    }
+    const mag = Math.hypot(sepX, sepY);
+    if (mag > 0.01) {
+      const step = Math.min(0.9, mag) * 0.85 * dt;
+      const nx = en.x + (sepX / mag) * step;
+      const ny = en.y + (sepY / mag) * step;
+      if (isCellOk(nx, ny, door)) {
+        en.x = nx;
+        en.y = ny;
+      }
+    }
   };
 
   const stepSlide = (
@@ -362,10 +722,29 @@ export function stepNachtEnemyAi(params: {
     return true;
   };
 
+  const applyStrikeDamage = (dmg: number) => {
+    const prevShield = c.shield;
+    const prevHp = c.hp;
+    const absorb = Math.min(c.shield, dmg);
+    c.shield = Math.max(0, c.shield - absorb);
+    const overflow = dmg - absorb;
+    if (overflow > 0) c.hp = Math.max(0, c.hp - overflow);
+    c.hpRegenDelay = 3.8;
+    c.hpRegenerating = false;
+    c.hurtFlash = overflow > 0 ? 1.0 : 0.68;
+    c.hurtDirAngle = Math.atan2(en.y - camY, en.x - camX);
+    c.hurtDirTimer = 1.0;
+    result.playHurt = true;
+    if ((prevShield > 0 && c.shield <= 0) || (c.hp > 0 && c.hp <= 35 && prevHp > 35)) {
+      result.playShieldLow = true;
+    }
+  };
+
   if (meta && barrier && meta.phase !== 'CHASE') {
     if (meta.phase === 'APPROACH') {
+      applySeparation();
       if (Math.hypot(barrier.outX - en.x, barrier.outY - en.y) > 0.34) {
-        stepSlide(barrier.outX, barrier.outY, 1.48 * dt);
+        stepSlide(barrier.outX, barrier.outY, approachSpeed * dt);
       } else {
         meta.phase = 'BREACH';
         meta.swingTimer = Math.min(meta.swingTimer, 0.75);
@@ -373,57 +752,135 @@ export function stepNachtEnemyAi(params: {
     } else if (meta.phase === 'BREACH') {
       if (barrier.planks > 0) {
         meta.swingTimer -= dt;
-        if (meta.swingTimer <= 0) {
-          meta.swingTimer = 1.45;
-          barrier.planks = Math.max(0, barrier.planks - 1);
+        if (meta.swingTimer > 0 && meta.swingTimer <= 0.34) {
+          en.state = 'TELEGRAPH';
+          en.telegraphCharge = Math.min(1, Math.max(0, (0.34 - meta.swingTimer) / 0.34));
+        } else if (meta.swingTimer <= 0) {
+          meta.swingTimer = breachInterval;
+          en.state = 'ALERT';
+          en.telegraphCharge = 0;
+          barrier.planks = Math.max(0, barrier.planks - planksPerSwing);
           syncNachtBarrierTile(geo, barrier);
           en.animPhase += 1.4;
           result.dirtyPrompt = true;
           result.playClunk = true;
         }
       } else {
+        en.state = 'ALERT';
+        en.telegraphCharge = 0;
         meta.phase = 'ENTER';
       }
     } else if (meta.phase === 'ENTER') {
+      if (meta.meleeWindup > 0) {
+        meta.meleeWindup = 0;
+        en.state = 'ALERT';
+        en.telegraphCharge = 0;
+      }
       if (barrier.planks > 0) {
         meta.phase = 'BREACH';
       } else if (Math.hypot(barrier.inX - en.x, barrier.inY - en.y) > 0.32) {
-        stepSlide(barrier.inX, barrier.inY, 1.65 * dt, { x: barrier.x, y: barrier.y });
+        stepSlide(barrier.inX, barrier.inY, chaseSpeed * dt, { x: barrier.x, y: barrier.y });
       } else {
         meta.phase = 'CHASE';
       }
     }
   } else {
-    const canMelee = (hasLos ?? true) && dist <= 1.24;
-    if (!canMelee) {
-      const sameFloorHalf = (en.x < 32) === (camX < 32);
-      const wp =
-        sameFloorHalf && isDirectClear(en.x, en.y, camX, camY)
-          ? { x: camX, y: camY }
-          : findPortalAwareNextWaypoint(en.x, en.y, camX, camY, curGrid, curFloorH, sameLayerPortals);
-      stepSlide(wp.x, wp.y, 1.92 * dt, undefined, true);
-    } else if (timer <= 0) {
-      c.enemyTimers[en.id] = 1.25;
-      const prevShield = c.shield;
-      const prevHp = c.hp;
-      const dmg = 18;
-      const absorb = Math.min(c.shield, dmg);
-      c.shield = Math.max(0, c.shield - absorb);
-      const overflow = dmg - absorb;
-      if (overflow > 0) c.hp = Math.max(0, c.hp - overflow);
-      c.hpRegenDelay = 4.2;
-      c.hpRegenerating = false;
-      c.hurtFlash = overflow > 0 ? 1.0 : 0.68;
-      c.hurtDirAngle = Math.atan2(en.y - camY, en.x - camX);
-      c.hurtDirTimer = 1.0;
-      result.playHurt = true;
-      if ((prevShield > 0 && c.shield <= 0) || (c.hp > 0 && c.hp <= 35 && prevHp > 35)) {
-        result.playShieldLow = true;
+    const meleeRange = isHound ? 1.38 : isHeavy ? 1.44 : 1.28;
+    const windupDur = isHound ? 0.26 : isHeavy ? 0.56 : 0.36;
+    const meleeDmg = isHound ? 14 : isHeavy ? 32 : 18;
+    const meleeCd = isHound ? 0.95 : isHeavy ? 1.55 : 1.15;
+
+    if (meta && meta.meleeWindup > 0) {
+      meta.meleeWindup -= dt;
+      en.state = 'TELEGRAPH';
+      en.telegraphCharge = Math.min(1, Math.max(0, 1 - meta.meleeWindup / windupDur));
+      if (meta.meleeWindup <= 0) {
+        meta.meleeWindup = 0;
+        en.state = 'ALERT';
+        en.telegraphCharge = 0;
+        c.enemyTimers[en.id] = meleeCd;
+        result.attackSfxKind = sfxKind;
+        if ((hasLos ?? true) && dist <= meleeRange + 0.42) {
+          applyStrikeDamage(meleeDmg);
+        }
+      }
+    } else {
+      const canMelee = (hasLos ?? true) && dist <= meleeRange;
+      if (canMelee) {
+        if (timer <= 0) {
+          if (meta) {
+            meta.meleeWindup = windupDur;
+            en.state = 'TELEGRAPH';
+            en.telegraphCharge = 0;
+          } else {
+            c.enemyTimers[en.id] = meleeCd;
+            result.attackSfxKind = sfxKind;
+            applyStrikeDamage(meleeDmg);
+          }
+        }
+      } else {
+        applySeparation();
+        const sameFloorHalf = (en.x < 32) === (camX < 32);
+        const wp =
+          sameFloorHalf && isDirectClear(en.x, en.y, camX, camY)
+            ? { x: camX, y: camY }
+            : findPortalAwareNextWaypoint(en.x, en.y, camX, camY, curGrid, curFloorH, sameLayerPortals);
+        stepSlide(wp.x, wp.y, chaseSpeed * dt, undefined, true);
       }
     }
   }
 
-  if (timer > 0) c.enemyTimers[en.id] = timer;
+  // Anti-stuck failsafe for exterior corners or doorway bottlenecks
+  if (meta) {
+    const movedDist = Math.hypot(en.x - meta.lastX, en.y - meta.lastY);
+    if (en.state !== 'TELEGRAPH' && meta.phase !== 'BREACH' && movedDist < 0.04 * dt) {
+      meta.stuckTimer += dt;
+      if (meta.phase === 'APPROACH' && barrier && meta.stuckTimer > 5.0) {
+        const dxB = barrier.outX - en.x;
+        const dyB = barrier.outY - en.y;
+        const dB = Math.hypot(dxB, dyB) || 1;
+        const nx = en.x + (dxB / dB) * Math.min(0.45, dB);
+        const ny = en.y + (dyB / dB) * Math.min(0.45, dB);
+        if (isCellOk(nx, ny)) {
+          en.x = nx;
+          en.y = ny;
+        }
+        meta.stuckTimer = 0;
+      } else if (meta.phase === 'ENTER' && barrier && meta.stuckTimer > 5.0) {
+        const dxB = barrier.inX - en.x;
+        const dyB = barrier.inY - en.y;
+        const dB = Math.hypot(dxB, dyB) || 1;
+        const doorCell = { x: barrier.x, y: barrier.y };
+        const nx = en.x + (dxB / dB) * Math.min(0.45, dB);
+        const ny = en.y + (dyB / dB) * Math.min(0.45, dB);
+        if (isCellOk(nx, ny, doorCell)) {
+          en.x = nx;
+          en.y = ny;
+        }
+        meta.stuckTimer = 0;
+      } else if (meta.phase === 'CHASE' && meta.stuckTimer > 7.5) {
+        const wp = findPortalAwareNextWaypoint(en.x, en.y, camX, camY, curGrid, curFloorH, sameLayerPortals);
+        const dxW = wp.x - en.x;
+        const dyW = wp.y - en.y;
+        const dW = Math.hypot(dxW, dyW) || 1;
+        const nx = en.x + (dxW / dW) * Math.min(0.45, dW);
+        const ny = en.y + (dyW / dW) * Math.min(0.45, dW);
+        if (isCellOk(nx, ny)) {
+          en.x = nx;
+          en.y = ny;
+        }
+        meta.stuckTimer = 0;
+      }
+    } else if (movedDist >= 0.04 * dt) {
+      meta.stuckTimer = 0;
+      meta.lastX = en.x;
+      meta.lastY = en.y;
+    }
+  }
+
+  if (timer > 0 && (!meta || meta.meleeWindup <= 0)) {
+    c.enemyTimers[en.id] = timer;
+  }
   return result;
 }
 

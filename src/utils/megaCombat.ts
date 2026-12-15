@@ -32,6 +32,7 @@ export interface MegaCombatMutable {
   hurtFlash: number;
   hitmarker: number;
   hitmarkerKill: boolean;
+  hitmarkerCrit?: boolean;
   hurtDirAngle: number | null;
   hurtDirTimer: number;
   stalkerStunTimer: number;
@@ -633,11 +634,28 @@ export function stepMegaProjectiles(params: {
   wrapAround?: boolean;
   portalSwaps?: MegaPortalSwap[];
   activeLayerId?: string;
+  isNacht?: boolean;
+  onNachtEnemyHit?: (ev: { enemy: FpsMegaEnemy; headshot: boolean; killed: boolean; damage: number }) => void;
 }): FpsMegaProjectile[] {
-  const { dt, cam, geo, combat: c, enemies, enemyAi, projectiles, stalkerEnabled, stalker, showWhisper, wrapAround, portalSwaps, activeLayerId } = params;
+  const { dt, cam, geo, combat: c, enemies, enemyAi, projectiles, stalkerEnabled, stalker, showWhisper, wrapAround, portalSwaps, activeLayerId, isNacht, onNachtEnemyHit } = params;
   const sameLayerPortals = filterSameLayerPortals(portalSwaps, activeLayerId);
   const { curGrid, curFloorH, mw, mh, isSpecimenStepSafe, isConstructStepSafe } = makeNavHelpers(geo, enemies, sameLayerPortals);
   const nextProjs: FpsMegaProjectile[] = [];
+
+  const spawnSpark = (sx: number, sy: number, sz?: number, headshot = false) => {
+    nextProjs.push({
+      id: `sp-${performance.now()}-${Math.random()}`,
+      owner: 'SPARK',
+      kind: headshot ? 'HEADSHOT_SPARK' : 'SPARK',
+      x: sx,
+      y: sy,
+      z: sz,
+      vx: 0,
+      vy: 0,
+      vz: 0,
+      life: headshot ? 0.22 : 0.16,
+    });
+  };
 
   const detonateEdisonEmp = (bx: number, by: number, bz: number | undefined, baseDmg: number, excludeId?: string) => {
     const splashR = 2.4;
@@ -652,7 +670,10 @@ export function stepMegaProjectiles(params: {
       const d = Math.hypot(en.x - bx, en.y - by);
       if (d > splashR) continue;
       const falloff = 0.45 + 0.45 * (1 - d / splashR);
-      en.hp = Math.max(0, en.hp - baseDmg * falloff);
+      const splashDmg = baseDmg * falloff;
+      const isSplashCyborg =
+        en.kind === 'CYBORG_WALKER' || en.kind === 'CYBORG_HOUND' || en.kind === 'CYBORG_HEAVY';
+      en.hp = Math.max(0, en.hp - splashDmg);
       en.hurtFlash = 1.0;
       en.flinch = en.kind === 'FIREWALL_CORE' ? 0.5 : 0.85;
       anyHit = true;
@@ -665,11 +686,23 @@ export function stepMegaProjectiles(params: {
       }
       if (en.hp <= 0) {
         if (en.kind !== 'FIREWALL_CORE' || en.id.startsWith('s09-relay-')) en.state = 'DEAD';
+        if (isSplashCyborg) {
+          en.deathTimer = 4.5;
+          en.headshotKilled = false;
+        }
         en.telegraphCharge = 0;
         en.attackMode = undefined;
         anyKill = true;
       } else {
         en.state = 'ALERT';
+      }
+      if (isNacht) {
+        onNachtEnemyHit?.({
+          enemy: en,
+          headshot: false,
+          killed: en.hp <= 0,
+          damage: splashDmg,
+        });
       }
     }
     if (anyHit) {
@@ -677,19 +710,6 @@ export function stepMegaProjectiles(params: {
       if (anyKill) c.hitmarkerKill = true;
       try { ChiptuneAudio.playEnemyHit?.(anyKill); } catch {}
     }
-  };
-  const spawnSpark = (sx: number, sy: number, sz?: number) => {
-    nextProjs.push({
-      id: `sp-${performance.now()}-${Math.random()}`,
-      owner: 'SPARK',
-      x: sx,
-      y: sy,
-      z: sz,
-      vx: 0,
-      vy: 0,
-      vz: 0,
-      life: 0.16,
-    });
   };
 
   for (const pr of projectiles) {
@@ -832,6 +852,7 @@ export function stepMegaProjectiles(params: {
           if ((c.stalkerStunImmuneTimer ?? 0) > 0) {
             c.hitmarker = 1.0;
             c.hitmarkerKill = false;
+            c.hitmarkerCrit = false;
             spawnSpark(stCx, stCy, stCz);
             try { ChiptuneAudio.playEnemyHit?.(false); } catch {}
             showWhisper('SURVEYOR OPTIC SHIELDED // KEEP MOVING', 1300);
@@ -843,6 +864,7 @@ export function stepMegaProjectiles(params: {
             st.agitation = Math.min(1, st.agitation + 0.18);
             c.hitmarker = 1.0;
             c.hitmarkerKill = false;
+            c.hitmarkerCrit = false;
             spawnSpark(stCx, stCy, stCz);
             try { ChiptuneAudio.playEnemyHit?.(false); } catch {}
             showWhisper('SURVEYOR OPTIC STAGGERED // BREAK LINE OF SIGHT', 1800, 'CRITICAL');
@@ -865,23 +887,54 @@ export function stepMegaProjectiles(params: {
           const enFh = curFloorH ? (curFloorH[Math.floor(en.y)]?.[Math.floor(en.x)] ?? 0) : 0;
           const enFloorZ = enFh < -5.5 ? 0 : enFh;
           const hitRadius =
-            en.kind === 'FIREWALL_CORE' ? 0.88 : en.kind === 'CONSTRUCT' ? 0.42 : 0.36;
+            en.kind === 'FIREWALL_CORE'
+              ? 0.88
+              : en.kind === 'CONSTRUCT'
+                ? 0.42
+                : en.kind === 'CYBORG_HEAVY'
+                  ? 0.46
+                  : en.kind === 'CYBORG_HOUND'
+                    ? 0.40
+                    : en.kind === 'CYBORG_WALKER'
+                      ? 0.38
+                      : 0.36;
           const hoverZ =
             en.kind === 'CONSTRUCT'
               ? (en.hoverOffset ?? 0.28) + Math.sin(en.animPhase * 2.4) * 0.06
               : 0;
+          const bodyH =
+            en.kind === 'FIREWALL_CORE'
+              ? 2.45
+              : en.kind === 'CONSTRUCT'
+                ? 0.90
+                : en.kind === 'CYBORG_HEAVY'
+                  ? 1.38
+                  : en.kind === 'CYBORG_HOUND'
+                    ? 0.66
+                    : en.kind === 'CYBORG_WALKER'
+                      ? 1.14
+                      : 1.04;
           const minHitZ = enFloorZ + hoverZ - (en.kind === 'CONSTRUCT' ? 0.06 : 0);
-          const maxHitZ =
-            minHitZ + (en.kind === 'FIREWALL_CORE' ? 2.45 : en.kind === 'CONSTRUCT' ? 0.90 : 1.04);
+          const maxHitZ = minHitZ + bodyH;
           if (
             Math.hypot(en.x - closestX, en.y - closestY) < hitRadius &&
             (closestZ === undefined || (closestZ >= minHitZ && closestZ <= maxHitZ))
           ) {
             const isFwCore = en.kind === 'FIREWALL_CORE';
+            const isCyborg =
+              en.kind === 'CYBORG_WALKER' || en.kind === 'CYBORG_HOUND' || en.kind === 'CYBORG_HEAVY';
+            const headshotOffset =
+              en.kind === 'CYBORG_HEAVY'
+                ? 0.96
+                : en.kind === 'CYBORG_HOUND'
+                  ? 0.40
+                  : 0.78;
+            const isHeadshot = isCyborg && closestZ !== undefined && closestZ >= minHitZ + headshotOffset;
             if (isFwCore && (en.shielded || en.invulnerable)) {
               en.hurtFlash = Math.max(en.hurtFlash, 0.42);
               c.hitmarker = 0.4;
               c.hitmarkerKill = false;
+              c.hitmarkerCrit = false;
               spawnSpark(closestX, closestY, closestZ);
               try { ChiptuneAudio.playShieldLow?.(); } catch {}
               showWhisper(
@@ -894,31 +947,55 @@ export function stepMegaProjectiles(params: {
                 'CRITICAL'
               );
             } else {
-              en.hp = Math.max(0, en.hp - (pr.damage ?? 1));
+              const baseDmg = pr.damage ?? 1;
+              const appliedDmg = isHeadshot ? Math.round(baseDmg * 2.2) : baseDmg;
+              en.hp = Math.max(0, en.hp - appliedDmg);
               en.hurtFlash = 1.0;
               en.flinch = isFwCore ? 0.65 : 1.0;
               c.hitmarker = 1.0;
               c.hitmarkerKill = en.hp <= 0;
-              spawnSpark(closestX, closestY, closestZ);
+              c.hitmarkerCrit = isHeadshot;
+              spawnSpark(closestX, closestY, closestZ, isHeadshot);
               if (!isFwCore) {
-                // Pit-safe knockback along bolt vector
+                // Pit-safe & catwalk-safe knockback along bolt vector
+                const kbDist = isCyborg
+                  ? en.kind === 'CYBORG_HEAVY'
+                    ? 0.05
+                    : en.kind === 'CYBORG_HOUND'
+                      ? 0.14
+                      : 0.20
+                  : 0.36;
                 const bLen = Math.hypot(pr.vx, pr.vy) || 1;
-                const kxRaw = en.x + (pr.vx / bLen) * 0.36;
-                const kyRaw = en.y + (pr.vy / bLen) * 0.36;
+                const kxRaw = en.x + (pr.vx / bLen) * kbDist;
+                const kyRaw = en.y + (pr.vy / bLen) * kbDist;
                 const kCross =
                   sameLayerPortals.length > 0
                     ? tryCrossSameLayerPortal(en.x, en.y, kxRaw, kyRaw, sameLayerPortals)
                     : { x: kxRaw, y: kyRaw, crossed: false, offsetX: 0, offsetY: 0, offsetZ: 0 };
                 const kCurX = kCross.crossed ? en.x + kCross.offsetX : en.x;
                 const kCurY = kCross.crossed ? en.y + kCross.offsetY : en.y;
+                const kgx = Math.floor(kCross.x);
+                const kgy = Math.floor(kCross.y);
+                const catwalkOk =
+                  !isCyborg ||
+                  ((curGrid[kgy]?.[kgx] ?? 1) === 0 && (!curFloorH || (curFloorH[kgy]?.[kgx] ?? 0) >= -1.0));
                 const kSafe =
-                  en.kind === 'CONSTRUCT'
+                  catwalkOk &&
+                  (en.kind === 'CONSTRUCT'
                     ? isConstructStepSafe(kCross.x, kCross.y, en.id, kCurX, kCurY)
-                    : isSpecimenStepSafe(kCross.x, kCross.y, en.id, kCurX, kCurY);
+                    : isSpecimenStepSafe(kCross.x, kCross.y, en.id, kCurX, kCurY));
                 if (kSafe) {
                   en.x = kCross.x;
                   en.y = kCross.y;
                 }
+              }
+              if (isNacht) {
+                onNachtEnemyHit?.({
+                  enemy: en,
+                  headshot: isHeadshot,
+                  killed: en.hp <= 0,
+                  damage: appliedDmg,
+                });
               }
             }
             let ai = enemyAi[en.id];
@@ -957,21 +1034,41 @@ export function stepMegaProjectiles(params: {
               if (en.kind !== 'FIREWALL_CORE' || isS09Relay) {
                 en.state = 'DEAD';
               }
+              if (isCyborg) {
+                en.deathTimer = 4.5;
+                en.headshotKilled = isHeadshot;
+              }
               en.telegraphCharge = 0;
               en.attackMode = undefined;
-              try { ChiptuneAudio.playEnemyHit?.(true); } catch {}
-              showWhisper(
-                isS09Relay
-                  ? 'OPTICAL RELAY SHATTERED'
-                  : en.kind === 'CONSTRUCT'
-                    ? 'CONSTRUCT CHASSIS DISCHARGED'
-                    : 'SPECIMEN NEUTRALIZED',
-                1400,
-                isS09Relay ? 'CRITICAL' : 'DEFAULT'
-              );
+              try {
+                if (isHeadshot) ChiptuneAudio.playHeadshotHit?.(true);
+                else ChiptuneAudio.playEnemyHit?.(true);
+              } catch {}
+              if (isNacht) {
+                if (en.kind === 'CYBORG_HEAVY') {
+                  showWhisper(
+                    isHeadshot ? 'HEAVY CYBORG SCRAPPED // HEADSHOT' : 'HEAVY CYBORG SCRAPPED',
+                    1400,
+                    'CRITICAL'
+                  );
+                }
+              } else {
+                showWhisper(
+                  isS09Relay
+                    ? 'OPTICAL RELAY SHATTERED'
+                    : en.kind === 'CONSTRUCT'
+                      ? 'CONSTRUCT CHASSIS DISCHARGED'
+                      : 'SPECIMEN NEUTRALIZED',
+                  1400,
+                  isS09Relay ? 'CRITICAL' : 'DEFAULT'
+                );
+              }
             } else {
               en.state = 'ALERT';
-              try { ChiptuneAudio.playEnemyHit?.(false); } catch {}
+              try {
+                if (isHeadshot) ChiptuneAudio.playHeadshotHit?.(false);
+                else ChiptuneAudio.playEnemyHit?.(false);
+              } catch {}
             }
             if (pr.kind === 'EDISON_EMP') detonateEdisonEmp(closestX, closestY, closestZ, pr.damage ?? 1.35, en.id);
             hit = true;
@@ -1136,6 +1233,7 @@ export function stepMegaEnemiesAi(params: {
       const stepRes = stepNachtEnemyAi({
         session: nachtSession,
         enemy: en,
+        enemies,
         dt,
         timer,
         dist,
@@ -1153,6 +1251,7 @@ export function stepMegaEnemiesAi(params: {
       if (stepRes.dirtyPrompt) dirtyPrompt = true;
       try {
         if (stepRes.playClunk) ChiptuneAudio.playBulkheadClunk?.();
+        if (stepRes.attackSfxKind) ChiptuneAudio.playCyborgAttack?.(stepRes.attackSfxKind);
         if (stepRes.playHurt) ChiptuneAudio.playPlayerHurt?.();
         if (stepRes.playShieldLow) ChiptuneAudio.playShieldLow?.();
       } catch {}

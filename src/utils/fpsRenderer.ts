@@ -3842,6 +3842,21 @@ interface MegaPixelSpriteBank {
   constructAlert2Raw: MegaRawSprite;
   constructTelegraphRaw: MegaRawSprite;
   constructDeadRaw: MegaRawSprite;
+  cyborgWalkerIdleRaw: MegaRawSprite;
+  cyborgWalkerAlertRaw: MegaRawSprite;
+  cyborgWalkerAlert2Raw: MegaRawSprite;
+  cyborgWalkerTelegraphRaw: MegaRawSprite;
+  cyborgWalkerDeadRaw: MegaRawSprite;
+  cyborgHoundIdleRaw: MegaRawSprite;
+  cyborgHoundAlertRaw: MegaRawSprite;
+  cyborgHoundAlert2Raw: MegaRawSprite;
+  cyborgHoundTelegraphRaw: MegaRawSprite;
+  cyborgHoundDeadRaw: MegaRawSprite;
+  cyborgHeavyIdleRaw: MegaRawSprite;
+  cyborgHeavyAlertRaw: MegaRawSprite;
+  cyborgHeavyAlert2Raw: MegaRawSprite;
+  cyborgHeavyTelegraphRaw: MegaRawSprite;
+  cyborgHeavyDeadRaw: MegaRawSprite;
   firewallStage1Raw: MegaRawSprite;
   firewallStage2Raw: MegaRawSprite;
   firewallStage3Raw: MegaRawSprite;
@@ -8873,6 +8888,452 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
         g.fillRect(30 - tendrilPhase, 44, 2, 5);
       };
 
+      // CoD:Online Cyborg Walker (48x64): Necrotic soldier fused with bolted gunmetal chassis, glowing cyan optic visor/core,
+      // exposed crimson synth-muscle, and hydraulic triple-claw prosthetic right arm. Feet y=60..62, head y=4..17.
+      const drawCyborgWalker = (g: CanvasRenderingContext2D, mode: EnemyPose) => {
+        if (mode === 'DEAD') {
+          g.fillStyle = '#271216';
+          g.fillRect(6, 52, 35, 9);
+          g.fillStyle = '#7f1d1d';
+          g.fillRect(10, 54, 24, 5);
+          g.fillStyle = '#1e293b';
+          g.fillRect(11, 45, 25, 10);
+          g.fillStyle = '#334155';
+          g.fillRect(13, 46, 18, 6);
+          g.fillStyle = '#475569';
+          g.fillRect(16, 47, 10, 3);
+          // Severed visor spark & fading chest core ember
+          g.fillStyle = '#0ea5e9';
+          g.fillRect(29, 48, 5, 3);
+          g.fillStyle = '#38bdf8';
+          g.fillRect(20, 48, 3, 2);
+          g.fillStyle = '#94a3b8';
+          g.fillRect(6, 48, 6, 4);
+          return;
+        }
+
+        const isAlert = mode === 'ALERT' || mode === 'ALERT2';
+        const isTele = mode === 'TELEGRAPH';
+        const stride = mode === 'ALERT2' ? 2 : isAlert ? -1 : 0;
+        const lean = isTele ? -1 : isAlert ? 1 : 0;
+        const glowOuter = isTele ? '#ef4444' : '#0ea5e9';
+        const glowMid = isTele ? '#f97316' : '#38bdf8';
+        const glowCore = isTele ? '#fef08a' : '#e0f2fe';
+
+        // Piston-braced legs (boots planted at y=60..62)
+        const lKneeX = 16 + (stride > 0 ? -1 : 0);
+        const rKneeX = 27 + (stride < 0 ? 1 : 0);
+        const lFootY = mode === 'ALERT2' ? 58 : 60;
+        const rFootY = mode === 'ALERT' ? 58 : 60;
+        // Thighs (necrotic flesh + gunmetal armor plates)
+        g.fillStyle = '#5c4b47';
+        g.fillRect(16, 39 + lean, 6, 10);
+        g.fillStyle = '#334155';
+        g.fillRect(25, 39 + lean, 6, 10);
+        g.fillStyle = '#7f1d1d';
+        g.fillRect(18, 41 + lean, 2, 6);
+        g.fillStyle = '#94a3b8';
+        g.fillRect(26, 40 + lean, 2, 6);
+        // Hydraulic shins & heavy boots
+        g.fillStyle = '#1e293b';
+        g.fillRect(lKneeX, 48, 5, lFootY - 48);
+        g.fillRect(rKneeX, 48, 5, rFootY - 48);
+        g.fillStyle = '#475569';
+        g.fillRect(lKneeX + 1, 49, 2, lFootY - 49);
+        g.fillRect(rKneeX + 1, 49, 2, rFootY - 49);
+        g.fillStyle = '#94a3b8';
+        g.fillRect(lKneeX, 51, 1, 5);
+        g.fillRect(rKneeX + 3, 51, 1, 5);
+        g.fillStyle = '#334155';
+        g.fillRect(lKneeX - 1, lFootY, 7, 3);
+        g.fillRect(rKneeX - 1, rFootY, 7, 3);
+        g.fillStyle = '#cbd5e1';
+        g.fillRect(lKneeX, lFootY, 4, 1);
+        g.fillRect(rKneeX, rFootY, 4, 1);
+
+        // Pelvis & armored spine belt
+        g.fillStyle = '#1e293b';
+        g.fillRect(16, 35 + lean, 16, 5);
+        g.fillStyle = '#475569';
+        g.fillRect(18, 36 + lean, 12, 2);
+
+        // Torso: necrotic side + steel ribcage over glowing cyber core
+        g.fillStyle = '#5c4b47';
+        g.fillRect(15, 19 + lean, 17, 17);
+        g.fillStyle = '#7c6760';
+        g.fillRect(16, 20 + lean, 7, 13);
+        // Crimson synth-muscle weave
+        g.fillStyle = '#7f1d1d';
+        g.fillRect(21, 21 + lean, 6, 13);
+        g.fillStyle = '#b91c1c';
+        g.fillRect(22, 22 + lean, 4, 9);
+        // Steel chest armor & rib struts
+        g.fillStyle = '#1e293b';
+        g.fillRect(24, 19 + lean, 9, 16);
+        g.fillStyle = '#334155';
+        g.fillRect(25, 20 + lean, 7, 13);
+        g.fillStyle = '#94a3b8';
+        for (const ry of [21, 25, 29]) {
+          g.fillRect(16, ry + lean, 6, 2);
+          g.fillRect(25, ry + lean, 6, 2);
+        }
+        // Central glowing reactor core
+        g.fillStyle = glowOuter;
+        g.fillRect(21, 23 + lean, 6, 6);
+        g.fillStyle = glowMid;
+        g.fillRect(22, 24 + lean, 4, 4);
+        g.fillStyle = glowCore;
+        g.fillRect(23, 25 + lean, 2, 2);
+
+        // Bolted shoulder harness
+        g.fillStyle = '#1e293b';
+        g.fillRect(13, 17 + lean, 22, 4);
+        g.fillStyle = '#475569';
+        g.fillRect(14, 17 + lean, 20, 2);
+        g.fillStyle = '#cbd5e1';
+        g.fillRect(15, 18 + lean, 2, 1);
+        g.fillRect(31, 18 + lean, 2, 1);
+
+        // Cranium (y=4..17 -> aligned cleanly inside top 30% headshot band)
+        const hx = 17;
+        const hy = 4 + lean;
+        g.fillStyle = '#5c4b47';
+        g.fillRect(hx, hy + 2, 14, 11);
+        // Bolted gunmetal cranium dome on upper/right half
+        g.fillStyle = '#1e293b';
+        g.fillRect(hx + 1, hy, 12, 7);
+        g.fillStyle = '#475569';
+        g.fillRect(hx + 2, hy + 1, 10, 4);
+        g.fillStyle = '#cbd5e1';
+        g.fillRect(hx + 3, hy + 1, 2, 1);
+        g.fillRect(hx + 9, hy + 1, 2, 1);
+        // Glowing horizontal cyber optic visor
+        g.fillStyle = '#090d12';
+        g.fillRect(hx + 1, hy + 6, 12, 4);
+        g.fillStyle = glowOuter;
+        g.fillRect(hx + 2, hy + 7, 10, 2);
+        g.fillStyle = glowCore;
+        g.fillRect(hx + 3, hy + 7, 4, 2);
+        g.fillRect(hx + 9, hy + 7, 2, 2);
+        // Exposed necrotic jaw & metallic teeth
+        g.fillStyle = '#7c6760';
+        g.fillRect(hx + 2, hy + 10, 10, 3);
+        g.fillStyle = '#090d12';
+        g.fillRect(hx + 3, hy + 11, 8, 2);
+        g.fillStyle = '#cbd5e1';
+        g.fillRect(hx + 4, hy + 11, 1, 2);
+        g.fillRect(hx + 6, hy + 11, 1, 2);
+        g.fillRect(hx + 8, hy + 11, 1, 2);
+        g.fillRect(hx + 10, hy + 11, 1, 2);
+
+        // Right arm: prosthetic hydraulic assembly + triple steel claw (reared high on TELEGRAPH)
+        if (isTele) {
+          g.fillStyle = '#334155';
+          g.fillRect(8, 12, 6, 8);
+          g.fillStyle = '#475569';
+          g.fillRect(6, 5, 5, 9);
+          g.fillStyle = '#94a3b8';
+          g.fillRect(7, 2, 2, 5);
+          g.fillRect(10, 2, 2, 5);
+          g.fillRect(13, 3, 2, 4);
+          g.fillStyle = '#ef4444';
+          g.fillRect(8, 8, 2, 3);
+        } else if (mode === 'ALERT2') {
+          g.fillStyle = '#334155';
+          g.fillRect(7, 18, 7, 8);
+          g.fillStyle = '#475569';
+          g.fillRect(3, 22, 6, 12);
+          g.fillStyle = '#cbd5e1';
+          g.fillRect(2, 32, 2, 5);
+          g.fillRect(5, 33, 2, 5);
+          g.fillRect(8, 32, 2, 4);
+        } else {
+          g.fillStyle = '#334155';
+          g.fillRect(9, 19 + lean, 5, 11);
+          g.fillStyle = '#475569';
+          g.fillRect(7, 29 + lean, 5, 10);
+          g.fillStyle = '#cbd5e1';
+          g.fillRect(6, 38 + lean, 2, 5);
+          g.fillRect(9, 39 + lean, 2, 5);
+          g.fillRect(11, 38 + lean, 2, 4);
+        }
+
+        // Left arm: necrotic forearm + steel gauntlet
+        const armY = isTele ? 18 : isAlert ? 19 : 21;
+        g.fillStyle = '#5c4b47';
+        g.fillRect(33, armY, 5, 10);
+        g.fillStyle = '#b91c1c';
+        g.fillRect(34, armY + 2, 2, 6);
+        g.fillStyle = '#334155';
+        g.fillRect(33, armY + 9, 6, 6);
+        g.fillStyle = '#94a3b8';
+        g.fillRect(34, armY + 15, 2, 4);
+        g.fillRect(37, armY + 14, 2, 4);
+      };
+
+      // CoD:Online Cyber-Hound (48x40): Low-profile predatory mechanical dog with crimson visor eyes,
+      // chrome fangs, and shoulder/spine Tesla arc-coils. Head y=6..18, paws y=35..38.
+      const drawCyborgHound = (g: CanvasRenderingContext2D, mode: EnemyPose) => {
+        if (mode === 'DEAD') {
+          g.fillStyle = '#1e293b';
+          g.fillRect(8, 28, 30, 8);
+          g.fillStyle = '#334155';
+          g.fillRect(11, 29, 22, 5);
+          g.fillStyle = '#b45309';
+          g.fillRect(21, 26, 7, 3);
+          g.fillStyle = '#991b1b';
+          g.fillRect(12, 31, 4, 2);
+          g.fillStyle = '#38bdf8';
+          g.fillRect(16, 29, 3, 2);
+          return;
+        }
+
+        const isAlert = mode === 'ALERT' || mode === 'ALERT2';
+        const isTele = mode === 'TELEGRAPH';
+        const pounceY = isTele ? -2 : mode === 'ALERT2' ? -1 : 0;
+
+        // Articulated hind & fore legs (paws at y=35..38)
+        const legOff = mode === 'ALERT2' ? 3 : isAlert ? -2 : 0;
+        // Back legs
+        g.fillStyle = '#1e293b';
+        g.fillRect(31 + legOff, 22, 5, 9);
+        g.fillRect(33 - legOff, 23, 4, 8);
+        g.fillStyle = '#475569';
+        g.fillRect(32 + legOff, 30, 4, 6);
+        g.fillRect(34 - legOff, 30, 4, 6);
+        g.fillStyle = '#94a3b8';
+        g.fillRect(31 + legOff, 35, 5, 3);
+        g.fillRect(34 - legOff, 35, 4, 3);
+
+        // Hunched dark-steel spine & synth-rib chassis
+        g.fillStyle = '#1e293b';
+        g.fillRect(14, 15 + pounceY, 22, 12);
+        g.fillStyle = '#334155';
+        g.fillRect(16, 16 + pounceY, 18, 9);
+        g.fillStyle = '#7f1d1d';
+        g.fillRect(19, 19 + pounceY, 11, 5);
+        g.fillStyle = '#475569';
+        g.fillRect(20, 17 + pounceY, 2, 7);
+        g.fillRect(24, 17 + pounceY, 2, 7);
+        g.fillRect(28, 17 + pounceY, 2, 7);
+
+        // Spine-mounted Copper/Cyan Tesla Arc-Coils
+        g.fillStyle = '#92400e';
+        g.fillRect(20, 11 + pounceY, 4, 5);
+        g.fillRect(27, 12 + pounceY, 4, 4);
+        g.fillStyle = '#d97706';
+        g.fillRect(21, 10 + pounceY, 2, 3);
+        g.fillRect(28, 11 + pounceY, 2, 3);
+        // Crackling electric coil arcs
+        const sparkCol = isTele ? '#ffffff' : '#38bdf8';
+        g.fillStyle = '#0ea5e9';
+        g.fillRect(20, 8 + pounceY, 10, 3);
+        g.fillStyle = sparkCol;
+        g.fillRect(22, 7 + pounceY, 2, 3);
+        g.fillRect(27, 8 + pounceY, 2, 3);
+        if (isTele) {
+          g.fillStyle = '#e0f2fe';
+          g.fillRect(16, 6, 16, 2);
+          g.fillRect(24, 5, 3, 5);
+        }
+
+        // Front legs planted forward
+        g.fillStyle = '#1e293b';
+        g.fillRect(13 - legOff, 23, 5, 8);
+        g.fillRect(21 + legOff, 24, 4, 7);
+        g.fillStyle = '#475569';
+        g.fillRect(12 - legOff, 30, 4, 6);
+        g.fillRect(21 + legOff, 30, 4, 6);
+        g.fillStyle = '#cbd5e1';
+        g.fillRect(11 - legOff, 35, 5, 3);
+        g.fillRect(20 + legOff, 35, 5, 3);
+
+        // Armored cyber-canine head & snout (y=6..18 front-center)
+        const hx = 9;
+        const hy = 7 + pounceY;
+        g.fillStyle = '#1e293b';
+        g.fillRect(hx, hy, 14, 11);
+        g.fillStyle = '#334155';
+        g.fillRect(hx + 2, hy + 1, 11, 8);
+        // Angular metallic ears
+        g.fillStyle = '#475569';
+        g.fillRect(hx + 7, hy - 3, 3, 4);
+        g.fillRect(hx + 11, hy - 2, 3, 3);
+        // Crimson optic eyes
+        g.fillStyle = '#991b1b';
+        g.fillRect(hx + 2, hy + 3, 8, 3);
+        g.fillStyle = isTele ? '#fef08a' : '#ef4444';
+        g.fillRect(hx + 2, hy + 3, 3, 2);
+        g.fillRect(hx + 7, hy + 3, 3, 2);
+        g.fillStyle = '#ffffff';
+        g.fillRect(hx + 3, hy + 3, 1, 1);
+        g.fillRect(hx + 8, hy + 3, 1, 1);
+        // Snarling chrome jaw & jagged fangs
+        g.fillStyle = '#090d12';
+        g.fillRect(hx - 1, hy + 7, 10, 4);
+        g.fillStyle = '#475569';
+        g.fillRect(hx, hy + 10, 9, 2);
+        g.fillStyle = '#e2e8f0';
+        g.fillRect(hx, hy + 7, 2, 3);
+        g.fillRect(hx + 3, hy + 7, 2, 2);
+        g.fillRect(hx + 6, hy + 7, 2, 3);
+
+        // Short segmented whip tail
+        g.fillStyle = '#475569';
+        g.fillRect(36, 15 + pounceY, 5, 3);
+        g.fillRect(40, 12 + pounceY, 3, 4);
+      };
+
+      // CoD:Online Cyborg Heavy / Riot Juggernaut (56x72): Towering armored brute with yellow/black hazard chevrons,
+      // glowing furnace core, heavy hydraulic crusher gauntlet & bolted blast-helmet. Boots y=67..70, head y=4..18.
+      const drawCyborgHeavy = (g: CanvasRenderingContext2D, mode: EnemyPose) => {
+        if (mode === 'DEAD') {
+          g.fillStyle = '#111827';
+          g.fillRect(6, 56, 44, 12);
+          g.fillStyle = '#334155';
+          g.fillRect(9, 52, 38, 12);
+          g.fillStyle = '#eab308';
+          g.fillRect(11, 53, 6, 4);
+          g.fillRect(38, 53, 6, 4);
+          g.fillStyle = '#9a3412';
+          g.fillRect(24, 55, 8, 5);
+          g.fillStyle = '#f97316';
+          g.fillRect(26, 56, 4, 3);
+          return;
+        }
+
+        const isAlert = mode === 'ALERT' || mode === 'ALERT2';
+        const isTele = mode === 'TELEGRAPH';
+        const stride = mode === 'ALERT2' ? 2 : isAlert ? -1 : 0;
+        const stomp = isTele ? -1 : 0;
+
+        // Heavy Armored Riot Greaves & Boots (y=67..70)
+        const lBootY = mode === 'ALERT2' ? 65 : 67;
+        const rBootY = mode === 'ALERT' ? 65 : 67;
+        const lx = 15 + (stride > 0 ? -1 : 0);
+        const rx = 32 + (stride < 0 ? 1 : 0);
+        g.fillStyle = '#1e293b';
+        g.fillRect(lx, 44, 9, lBootY - 44);
+        g.fillRect(rx, 44, 9, rBootY - 44);
+        g.fillStyle = '#334155';
+        g.fillRect(lx + 1, 45, 7, lBootY - 46);
+        g.fillRect(rx + 1, 45, 7, rBootY - 46);
+        g.fillStyle = '#64748b';
+        g.fillRect(lx + 2, 48, 5, 4);
+        g.fillRect(rx + 2, 48, 5, 4);
+        g.fillStyle = '#0f172a';
+        g.fillRect(lx - 1, lBootY, 11, 4);
+        g.fillRect(rx - 1, rBootY, 11, 4);
+        g.fillStyle = '#94a3b8';
+        g.fillRect(lx, lBootY, 9, 1);
+        g.fillRect(rx, rBootY, 9, 1);
+
+        // Broad armored torso & hazard-striped pelvis
+        g.fillStyle = '#111827';
+        g.fillRect(13, 18 + stomp, 30, 27);
+        g.fillStyle = '#1e293b';
+        g.fillRect(14, 19 + stomp, 28, 25);
+        g.fillStyle = '#334155';
+        g.fillRect(16, 20 + stomp, 24, 16);
+        // Chest armor plates + exposed glowing furnace reactor
+        g.fillStyle = '#475569';
+        g.fillRect(16, 20 + stomp, 10, 12);
+        g.fillRect(30, 20 + stomp, 10, 12);
+        g.fillStyle = '#7f1d1d';
+        g.fillRect(23, 21 + stomp, 10, 11);
+        g.fillStyle = '#ea580c';
+        g.fillRect(24, 22 + stomp, 8, 9);
+        g.fillStyle = isTele ? '#ffffff' : '#f97316';
+        g.fillRect(25, 23 + stomp, 6, 7);
+        g.fillStyle = '#fef08a';
+        g.fillRect(26, 24 + stomp, 4, 4);
+        // Waist hazard belt
+        g.fillStyle = '#111827';
+        g.fillRect(15, 38 + stomp, 26, 6);
+        g.fillStyle = '#eab308';
+        for (let bx = 17; bx <= 36; bx += 6) {
+          g.fillRect(bx, 39 + stomp, 3, 4);
+        }
+
+        // Massive shoulder pauldrons with yellow/black hazard chevrons
+        for (const sx of [6, 39]) {
+          g.fillStyle = '#1e293b';
+          g.fillRect(sx, 14 + stomp, 11, 13);
+          g.fillStyle = '#334155';
+          g.fillRect(sx + 1, 15 + stomp, 9, 10);
+          g.fillStyle = '#eab308';
+          g.fillRect(sx + 1, 16 + stomp, 9, 4);
+          g.fillStyle = '#111827';
+          g.fillRect(sx + 3, 16 + stomp, 2, 4);
+          g.fillRect(sx + 7, 16 + stomp, 2, 4);
+        }
+
+        // Bolted Blast-Helmet (y=4..18 -> strictly inside top 30% headshot zone)
+        const hx = 19;
+        const hy = 4 + stomp;
+        g.fillStyle = '#1e293b';
+        g.fillRect(hx, hy, 18, 14);
+        g.fillStyle = '#334155';
+        g.fillRect(hx + 1, hy + 1, 16, 12);
+        g.fillStyle = '#64748b';
+        g.fillRect(hx + 2, hy + 1, 14, 3);
+        g.fillStyle = '#cbd5e1';
+        g.fillRect(hx + 3, hy + 2, 2, 1);
+        g.fillRect(hx + 13, hy + 2, 2, 1);
+        // Blazing orange-red slit visor
+        g.fillStyle = '#090d12';
+        g.fillRect(hx + 2, hy + 6, 14, 4);
+        g.fillStyle = isTele ? '#fef08a' : '#f97316';
+        g.fillRect(hx + 3, hy + 7, 12, 2);
+        g.fillStyle = isTele ? '#ffffff' : '#fef08a';
+        g.fillRect(hx + 5, hy + 7, 8, 1);
+        // Respirator grille
+        g.fillStyle = '#0f172a';
+        g.fillRect(hx + 4, hy + 11, 10, 3);
+        g.fillStyle = '#64748b';
+        g.fillRect(hx + 5, hy + 11, 2, 3);
+        g.fillRect(hx + 8, hy + 11, 2, 3);
+        g.fillRect(hx + 11, hy + 11, 2, 3);
+
+        // Right arm: Oversized Hydraulic Crusher Gauntlet (reared overhead on TELEGRAPH, swinging forward on ALERT2)
+        if (isTele) {
+          g.fillStyle = '#334155';
+          g.fillRect(3, 12, 7, 10);
+          g.fillStyle = '#1e293b';
+          g.fillRect(1, 2, 10, 12);
+          g.fillStyle = '#f97316';
+          g.fillRect(3, 4, 6, 3);
+          g.fillStyle = '#94a3b8';
+          g.fillRect(2, 1, 8, 2);
+        } else if (mode === 'ALERT2') {
+          g.fillStyle = '#334155';
+          g.fillRect(2, 22, 8, 12);
+          g.fillStyle = '#1e293b';
+          g.fillRect(0, 31, 11, 14);
+          g.fillStyle = '#eab308';
+          g.fillRect(1, 32, 9, 3);
+          g.fillStyle = '#cbd5e1';
+          g.fillRect(1, 43, 9, 2);
+        } else {
+          g.fillStyle = '#334155';
+          g.fillRect(5, 25 + stomp, 7, 11);
+          g.fillStyle = '#1e293b';
+          g.fillRect(3, 34 + stomp, 10, 13);
+          g.fillStyle = '#eab308';
+          g.fillRect(4, 35 + stomp, 8, 3);
+          g.fillStyle = '#94a3b8';
+          g.fillRect(4, 45 + stomp, 8, 2);
+        }
+
+        // Left arm: Heavy armored riot brace
+        g.fillStyle = '#334155';
+        g.fillRect(44, 25 + stomp, 7, 13);
+        g.fillStyle = '#1e293b';
+        g.fillRect(43, 36 + stomp, 8, 10);
+        g.fillStyle = '#64748b';
+        g.fillRect(44, 37 + stomp, 6, 3);
+      };
+
       // Centered 1-point perspective ADS Arc-Lance (220x168 -> 660x504 @ 3x)
       // Sightline axis (x=0, y=0) projects to (110.33, 28) -> exact screen crosshair (640, 360) at snap=(309, 276)
       const ADS_W = 220;
@@ -10536,6 +10997,21 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
         constructAlert2Raw: makeRaw(48, 56, (g) => drawConstruct(g, 'ALERT2'), true),
         constructTelegraphRaw: makeRaw(48, 56, (g) => drawConstruct(g, 'TELEGRAPH'), true),
         constructDeadRaw: makeRaw(48, 56, (g) => drawConstruct(g, 'DEAD'), true),
+        cyborgWalkerIdleRaw: makeRaw(48, 64, (g) => drawCyborgWalker(g, 'IDLE'), true),
+        cyborgWalkerAlertRaw: makeRaw(48, 64, (g) => drawCyborgWalker(g, 'ALERT'), true),
+        cyborgWalkerAlert2Raw: makeRaw(48, 64, (g) => drawCyborgWalker(g, 'ALERT2'), true),
+        cyborgWalkerTelegraphRaw: makeRaw(48, 64, (g) => drawCyborgWalker(g, 'TELEGRAPH'), true),
+        cyborgWalkerDeadRaw: makeRaw(48, 64, (g) => drawCyborgWalker(g, 'DEAD'), true),
+        cyborgHoundIdleRaw: makeRaw(48, 40, (g) => drawCyborgHound(g, 'IDLE'), true),
+        cyborgHoundAlertRaw: makeRaw(48, 40, (g) => drawCyborgHound(g, 'ALERT'), true),
+        cyborgHoundAlert2Raw: makeRaw(48, 40, (g) => drawCyborgHound(g, 'ALERT2'), true),
+        cyborgHoundTelegraphRaw: makeRaw(48, 40, (g) => drawCyborgHound(g, 'TELEGRAPH'), true),
+        cyborgHoundDeadRaw: makeRaw(48, 40, (g) => drawCyborgHound(g, 'DEAD'), true),
+        cyborgHeavyIdleRaw: makeRaw(56, 72, (g) => drawCyborgHeavy(g, 'IDLE'), true),
+        cyborgHeavyAlertRaw: makeRaw(56, 72, (g) => drawCyborgHeavy(g, 'ALERT'), true),
+        cyborgHeavyAlert2Raw: makeRaw(56, 72, (g) => drawCyborgHeavy(g, 'ALERT2'), true),
+        cyborgHeavyTelegraphRaw: makeRaw(56, 72, (g) => drawCyborgHeavy(g, 'TELEGRAPH'), true),
+        cyborgHeavyDeadRaw: makeRaw(56, 72, (g) => drawCyborgHeavy(g, 'DEAD'), true),
         firewallStage1Raw,
         firewallStage2Raw,
         firewallStage3Raw,
@@ -11561,7 +12037,7 @@ function buildStaticWallLights(layout: DungeonLayout, theme: FpsBiomeTheme): Dyn
 // ============================================================================
 export interface FpsMegaEnemy {
   id: string;
-  kind: 'SPECIMEN' | 'CONSTRUCT' | 'FIREWALL_CORE';
+  kind: 'SPECIMEN' | 'CONSTRUCT' | 'FIREWALL_CORE' | 'CYBORG_WALKER' | 'CYBORG_HOUND' | 'CYBORG_HEAVY';
   shielded?: boolean;
   invulnerable?: boolean;
   destroyProgress?: number;
@@ -11577,12 +12053,15 @@ export interface FpsMegaEnemy {
   hoverOffset?: number;
   attackMode?: 'MELEE' | 'SPIT';
   deathDropZ?: number;
+  speedTier?: 'WALKER' | 'RUNNER' | 'SPRINTER';
+  headshotKilled?: boolean;
+  deathTimer?: number;
 }
 
 export interface FpsMegaProjectile {
   id: string;
   owner: 'PLAYER' | 'ENEMY' | 'SPARK';
-  kind?: MegaPlayerProjectileKind | 'CONSTRUCT_ORB' | 'SPECIMEN_BILE' | 'SPARK' | 'FIREWALL_WAVE';
+  kind?: MegaPlayerProjectileKind | 'CONSTRUCT_ORB' | 'SPECIMEN_BILE' | 'SPARK' | 'HEADSHOT_SPARK' | 'FIREWALL_WAVE';
   damage?: number;
   x: number;
   y: number;
@@ -15664,33 +16143,72 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
       }
       if (en.state === 'DEAD' && (en.deathDropZ ?? 0) > 10.5) continue;
       const isConstruct = en.kind === 'CONSTRUCT';
+      const isWalker = en.kind === 'CYBORG_WALKER';
+      const isHound = en.kind === 'CYBORG_HOUND';
+      const isHeavy = en.kind === 'CYBORG_HEAVY';
       const altFrame = Math.sin(en.animPhase * 4.2) >= 0;
       const spr =
         en.state === 'DEAD'
-          ? isConstruct
-            ? megaSprites.constructDeadRaw
-            : megaSprites.specimenDeadRaw
+          ? isWalker
+            ? megaSprites.cyborgWalkerDeadRaw
+            : isHound
+              ? megaSprites.cyborgHoundDeadRaw
+              : isHeavy
+                ? megaSprites.cyborgHeavyDeadRaw
+                : isConstruct
+                  ? megaSprites.constructDeadRaw
+                  : megaSprites.specimenDeadRaw
           : en.state === 'TELEGRAPH'
-            ? isConstruct
-              ? megaSprites.constructTelegraphRaw
-              : megaSprites.specimenTelegraphRaw
+            ? isWalker
+              ? megaSprites.cyborgWalkerTelegraphRaw
+              : isHound
+                ? megaSprites.cyborgHoundTelegraphRaw
+                : isHeavy
+                  ? megaSprites.cyborgHeavyTelegraphRaw
+                  : isConstruct
+                    ? megaSprites.constructTelegraphRaw
+                    : megaSprites.specimenTelegraphRaw
             : en.state === 'ALERT'
-              ? isConstruct
+              ? isWalker
                 ? altFrame
-                  ? megaSprites.constructAlertRaw
-                  : megaSprites.constructAlert2Raw
-                : altFrame
-                  ? megaSprites.specimenAlertRaw
-                  : megaSprites.specimenAlert2Raw
-              : isConstruct
-                ? megaSprites.constructIdleRaw
-                : megaSprites.specimenIdleRaw;
+                  ? megaSprites.cyborgWalkerAlertRaw
+                  : megaSprites.cyborgWalkerAlert2Raw
+                : isHound
+                  ? altFrame
+                    ? megaSprites.cyborgHoundAlertRaw
+                    : megaSprites.cyborgHoundAlert2Raw
+                  : isHeavy
+                    ? altFrame
+                      ? megaSprites.cyborgHeavyAlertRaw
+                      : megaSprites.cyborgHeavyAlert2Raw
+                    : isConstruct
+                      ? altFrame
+                        ? megaSprites.constructAlertRaw
+                        : megaSprites.constructAlert2Raw
+                      : altFrame
+                        ? megaSprites.specimenAlertRaw
+                        : megaSprites.specimenAlert2Raw
+              : isWalker
+                ? megaSprites.cyborgWalkerIdleRaw
+                : isHound
+                  ? megaSprites.cyborgHoundIdleRaw
+                  : isHeavy
+                    ? megaSprites.cyborgHeavyIdleRaw
+                    : isConstruct
+                      ? megaSprites.constructIdleRaw
+                      : megaSprites.specimenIdleRaw;
       const hoverZ =
         en.state === 'DEAD'
           ? -(en.deathDropZ ?? 0)
           : isConstruct
             ? (en.hoverOffset ?? 0.28) + Math.sin(en.animPhase * 2.4) * 0.06
-            : Math.abs(Math.sin(en.animPhase * 3.1)) * 0.02;
+            : isHound
+              ? Math.abs(Math.sin(en.animPhase * 6.0)) * 0.045
+              : isHeavy
+                ? Math.abs(Math.sin(en.animPhase * 2.2)) * 0.018
+                : isWalker
+                  ? Math.abs(Math.sin(en.animPhase * 3.4)) * 0.025
+                  : Math.abs(Math.sin(en.animPhase * 3.1)) * 0.02;
       const flinch = Math.max(0, en.flinch ?? 0);
       const teleCharge =
         en.state === 'TELEGRAPH' ? Math.max(0, Math.min(1, en.telegraphCharge ?? 0.5)) : 0;
@@ -15700,8 +16218,24 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
           : teleCharge > 0
             ? Math.sin(t * 54) * teleCharge * 0.015 * projScale
             : 0;
-      const baseW = isConstruct ? 0.70 : 0.72;
-      const baseH = isConstruct ? 0.78 : 1.04;
+      const baseW = isWalker
+        ? 0.76
+        : isHound
+          ? 0.78
+          : isHeavy
+            ? 0.96
+            : isConstruct
+              ? 0.70
+              : 0.72;
+      const baseH = isWalker
+        ? 1.12
+        : isHound
+          ? 0.62
+          : isHeavy
+            ? 1.34
+            : isConstruct
+              ? 0.78
+              : 1.04;
       const drawW = flinch > 0 ? baseW * (1 + flinch * 0.06) : baseW;
       const drawH = flinch > 0 ? baseH * (1 - flinch * 0.08) : baseH;
       const hf = Math.max(en.hurtFlash, flinch);
@@ -15717,6 +16251,15 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
         tintR = lr * (1 + tf * 0.75) + tf * 0.35;
         tintG = lg * (1 + tf * 0.35) + tf * 0.14;
         tintB = lb * (1 + tf * 0.05);
+      }
+      if (isWalker && en.speedTier === 'SPRINTER' && en.state !== 'DEAD') {
+        tintR += 0.14;
+      }
+      if (en.state === 'DEAD' && en.headshotKilled && (en.deathTimer ?? 0) > 3.2) {
+        const hsFlicker = (0.5 + 0.5 * Math.sin(t * 48)) * (((en.deathTimer ?? 0) - 3.2) / 1.3);
+        tintR += hsFlicker * 0.75;
+        tintG += hsFlicker * 0.95;
+        tintB += hsFlicker * 0.85;
       }
       drawWorldPropSprite(
         fc,
@@ -15739,6 +16282,7 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
     } else if (bp.kind === 'MEGA_PROJ' && bp.megaProj) {
       const pr = bp.megaProj;
       const isSpark = pr.owner === 'SPARK';
+      const isHeadshotSpark = pr.kind === 'HEADSHOT_SPARK';
       // Render big glowing plasma orb right out of the prong mouth (0.62u) with meaty impact bursts
       if (pr.owner === 'PLAYER' && dist < 0.62) continue;
       const isFwWave = pr.kind === 'FIREWALL_WAVE';
@@ -15764,19 +16308,21 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
       const nearRamp = pr.owner === 'PLAYER' ? Math.min(1, (dist - 0.62) / 0.95) : 1;
       const sparkScale = isFwWave
         ? 0.96
-        : isSpark
-          ? 0.34 + Math.min(1, pr.life / 0.18) * 0.42
-        : pr.owner === 'PLAYER'
-          ? pr.kind === 'DEFRAG_PELLET'
-            ? 0.09 + nearRamp * 0.10
-            : pr.kind === 'PISTOL_SLUG' || pr.kind === 'VOLT_SLUG'
-              ? 0.11 + nearRamp * 0.13
-              : pr.kind === 'RAIL_SLUG' || pr.kind === 'EDISON_EMP'
-                ? 0.16 + nearRamp * 0.20
-                : 0.18 + nearRamp * 0.24
-          : pr.kind === 'SPECIMEN_BILE'
-            ? 0.23
-            : 0.27;
+        : isHeadshotSpark
+          ? 0.42 + Math.min(1, pr.life / 0.22) * 0.46
+          : isSpark
+            ? 0.34 + Math.min(1, pr.life / 0.18) * 0.42
+            : pr.owner === 'PLAYER'
+              ? pr.kind === 'DEFRAG_PELLET'
+                ? 0.09 + nearRamp * 0.10
+                : pr.kind === 'PISTOL_SLUG' || pr.kind === 'VOLT_SLUG'
+                  ? 0.11 + nearRamp * 0.13
+                  : pr.kind === 'RAIL_SLUG' || pr.kind === 'EDISON_EMP'
+                    ? 0.16 + nearRamp * 0.20
+                    : 0.18 + nearRamp * 0.24
+              : pr.kind === 'SPECIMEN_BILE'
+                ? 0.23
+                : 0.27;
       const projW = isFwWave ? 1.28 : sparkScale;
       const projH = isFwWave ? 0.86 : sparkScale;
       const zCenter = pr.z !== undefined ? pr.z : bp.floorZ + 0.46;
@@ -15791,9 +16337,9 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
         projH,
         projScale,
         dist,
-        glow,
-        glow,
-        glow,
+        isHeadshotSpark ? 2.4 : glow,
+        isHeadshotSpark ? 1.85 : glow,
+        isHeadshotSpark ? 0.55 : glow,
         horizFog,
         0,
         false,
