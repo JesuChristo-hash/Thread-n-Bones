@@ -11453,6 +11453,7 @@ export default function App() {
             act={dungeonSession?.act || actMap?.act || 1}
             masterDeck={masterDeck}
             liteMode={liteMode}
+            showDevTools={showDevTools}
             megaDebugEnabled={megaDebugEnabled}
             setMegaDebugEnabled={setMegaDebugEnabled}
             stalkerEnabled={megaStalkerEnabled}

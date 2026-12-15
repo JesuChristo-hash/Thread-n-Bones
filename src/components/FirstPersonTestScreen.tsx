@@ -97,6 +97,7 @@ export interface FirstPersonTestScreenProps {
   onBestowRandomSigil?: (deckIndex: number, sigil: string) => void;
   liteMode?: boolean;
   isPaused?: boolean;
+  showDevTools?: boolean;
   megaDebugEnabled?: boolean;
   setMegaDebugEnabled?: React.Dispatch<React.SetStateAction<boolean>>;
   stalkerEnabled?: boolean;
@@ -819,6 +820,7 @@ export default function FirstPersonTestScreen({
   onBestowRandomSigil,
   liteMode = false,
   isPaused = false,
+  showDevTools = false,
   megaDebugEnabled = false,
   setMegaDebugEnabled,
   stalkerEnabled = true,
@@ -1108,6 +1110,9 @@ export default function FirstPersonTestScreen({
     noisePriority: 0,
   });
   const [showDepthSelector, setShowDepthSelector] = useState<boolean>(false);
+  useEffect(() => {
+    if (!showDevTools) setShowDepthSelector(false);
+  }, [showDevTools]);
   const [combatRangeActive, setCombatRangeActive] = useState<boolean>(() => Boolean(initialCombatRange));
   const [nachtTestActive, setNachtTestActive] = useState<boolean>(false);
   const [mapLabActive, setMapLabActive] = useState<boolean>(false);
@@ -5028,7 +5033,7 @@ export default function FirstPersonTestScreen({
         return;
       }
 
-      if (layout.megastructure && !e.repeat && k === 'n') {
+      if (layout.megastructure && showDevTools && !e.repeat && k === 'n') {
         if (!offeringEntity && !activeShrine && !mapExpanded) {
           e.preventDefault();
           e.stopPropagation();
@@ -5189,7 +5194,7 @@ export default function FirstPersonTestScreen({
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
     };
-  }, [offeringEntity, activeShrine, activeTerminal, mapExpanded, showDepthSelector, isPaused, mode, layout.megastructure, interactWithCurrentTarget, reseedEntities, showWhisper, ventMegaWeapon, switchMegaWeapon]);
+  }, [offeringEntity, activeShrine, activeTerminal, mapExpanded, showDepthSelector, showDevTools, isPaused, mode, layout.megastructure, interactWithCurrentTarget, reseedEntities, showWhisper, ventMegaWeapon, switchMegaWeapon]);
 
   // Pointer Lock mouse look (scaled down during ADS zoom) & global pointerup/blur reset
   useEffect(() => {
@@ -6738,8 +6743,13 @@ export default function FirstPersonTestScreen({
               try {
                 ChiptuneAudio.playArcLanceCoolComplete?.();
               } catch {}
+              const isPistolDone = w.weaponId === 'PISTOL';
               showWhisper(
-                wasManual ? 'CAPACITOR PURGED // FULL CHARGE' : 'ARC-LANCE COOLED // CAPACITOR READY',
+                isPistolDone
+                  ? 'MK-II PISTOL // MAGAZINE LOADED'
+                  : wasManual
+                    ? 'CAPACITOR PURGED // FULL CHARGE'
+                    : 'ARC-LANCE COOLED // CAPACITOR READY',
                 1400,
                 'DEFAULT'
               );
@@ -10017,15 +10027,17 @@ export default function FirstPersonTestScreen({
           >
             [K] PEACEFUL
           </span>
-          <span
-            className={
-              showDepthSelector
-                ? 'px-1.5 py-0.5 bg-[#082f49]/95 border border-[#22d3ee] text-[#67e8f9]'
-                : 'px-1.5 py-0.5 bg-[#0a0e13]/85 border border-[#334155] text-[#64748b]'
-            }
-          >
-            [N] DEPTHS
-          </span>
+          {showDevTools && (
+            <span
+              className={
+                showDepthSelector
+                  ? 'px-1.5 py-0.5 bg-[#082f49]/95 border border-[#22d3ee] text-[#67e8f9]'
+                  : 'px-1.5 py-0.5 bg-[#0a0e13]/85 border border-[#334155] text-[#64748b]'
+              }
+            >
+              [N] DEPTHS
+            </span>
+          )}
           <span
             className={
               megaStory.gvUploaded
@@ -11947,7 +11959,7 @@ export default function FirstPersonTestScreen({
       )}
 
       {/* Megastructure Dev Depth Selector [N] Modal */}
-      {isMega && showDepthSelector && (
+      {isMega && showDevTools && showDepthSelector && (
         <div
           onClick={() => setShowDepthSelector(false)}
           onPointerDown={(e) => e.stopPropagation()}
