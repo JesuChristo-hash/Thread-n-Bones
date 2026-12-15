@@ -784,7 +784,7 @@ export function stepMegaProjectiles(params: {
                 'CRITICAL'
               );
             } else {
-              en.hp = Math.max(0, en.hp - 1);
+              en.hp = Math.max(0, en.hp - (pr.damage ?? 1));
               en.hurtFlash = 1.0;
               en.flinch = isFwCore ? 0.65 : 1.0;
               c.hitmarker = 1.0;

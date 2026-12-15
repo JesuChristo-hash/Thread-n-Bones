@@ -3598,6 +3598,10 @@ interface MegaPixelSpriteBank {
   arcLanceRearSight: HTMLCanvasElement;
   arcLanceAdsIdle: HTMLCanvasElement;
   arcLanceAdsFire: HTMLCanvasElement;
+  pistolIdle: HTMLCanvasElement;
+  pistolFire: HTMLCanvasElement;
+  pistolAdsIdle: HTMLCanvasElement;
+  pistolAdsFire: HTMLCanvasElement;
   arcLanceAdsRearSight: HTMLCanvasElement;
   arcLanceAdsMeta: {
     muzzle: [number, number];
@@ -3665,6 +3669,7 @@ interface MegaPixelSpriteBank {
   firewallShieldRaw: MegaRawSprite[];
   firewallWaveRaw: MegaRawSprite;
   arcBoltRaw: MegaRawSprite;
+  pistolSlugRaw: MegaRawSprite;
   arcSparkRaw: MegaRawSprite;
   enemyPulseRaw: MegaRawSprite;
   specimenBileRaw: MegaRawSprite;
@@ -8940,25 +8945,26 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
         // 1. FORWARD TWIN TUNGSTEN PRONGS FRAMING THE SIGHTLINE (z = 1.24..1.84)
         const railGlow = firing ? '#e0f2fe' : '#38bdf8';
         const railGlowDim = firing ? '#bae6fd' : '#0284c7';
-        // Lower muzzle collar bridging the two prongs below the open channel
-        r.drawBox(-0.056, 0.056, -0.098, -0.054, 1.24, 1.48, {
+        // Lower muzzle collar tucked cleanly below the rear sight crossbar
+        r.drawBox(-0.068, 0.068, -0.116, -0.078, 1.24, 1.48, {
           top: ['#202936', '#141a22'],
           front: ['#313e4f', '#202936'],
         });
         for (const side of [-1, 1] as (-1 | 1)[]) {
-          const xIn = side * 0.041;
-          const xOut = side * 0.068;
+          // Widened past the rear U-sight cone (x/z > 0.046) so the center aperture stays completely open
+          const xIn = side * 0.086;
+          const xOut = side * 0.114;
           const x0 = Math.min(xIn, xOut);
           const x1 = Math.max(xIn, xOut);
           // Main tungsten prong body
-          r.drawBox(x0, x1, -0.058, 0.008, 1.24, 1.82, {
+          r.drawBox(x0, x1, -0.072, -0.010, 1.24, 1.82, {
             top: ['#64768c', '#46566a'],
             left: side === 1 ? [railGlow, railGlowDim] : ['#202936', '#141a22'],
             right: side === -1 ? [railGlow, railGlowDim] : ['#202936', '#141a22'],
             front: ['#313e4f', '#202936'],
           });
-          // Raised front sight blade tips framing the center crosshair
-          r.drawBox(x0, x1, 0.004, 0.017, 1.66, 1.82, {
+          // Raised front sight blade tips framing outside the U-sight ears
+          r.drawBox(x0, x1, -0.014, 0.002, 1.66, 1.82, {
             top: ['#8fa2b8', '#64768c'],
             left: side === 1 ? ['#bae6fd', '#38bdf8'] : ['#202936'],
             right: side === -1 ? ['#bae6fd', '#38bdf8'] : ['#202936'],
@@ -8967,9 +8973,10 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
         }
 
         // 2. CYLINDRICAL BARREL CORE & 4 RIBBED COPPER ACCELERATOR COILS (z = 0.98..1.28)
-        r.drawTubeZ(0, -0.092, 0.044, 0.044, 0.96, 0.042, 0.042, 1.30, DARK_STEEL, 16);
+        // Tucked below the -0.054 muzzle collar so the copper coils never poke into the open U-sight notch
+        r.drawTubeZ(0, -0.108, 0.040, 0.034, 0.96, 0.038, 0.032, 1.30, DARK_STEEL, 16);
         for (const cz of [1.22, 1.14, 1.06, 0.99]) {
-          r.drawTubeZ(0, -0.092, 0.062, 0.058, cz - 0.022, 0.062, 0.058, cz + 0.022, COPPER_RAMP, 18);
+          r.drawTubeZ(0, -0.108, 0.056, 0.044, cz - 0.022, 0.056, 0.044, cz + 0.022, COPPER_RAMP, 18);
         }
 
         // 3. LEFT SUPPORT HAND & BRONZE CUFF CRADLING LOWER-LEFT FOREND (z = 0.72..0.98)
@@ -9157,6 +9164,578 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
         arcLanceAdsRearSight: buildArcLanceAdsRearSight(),
         arcLanceAdsMeta,
         arcLanceMeta,
+        ...(() => {
+          const make3DPistolRaster = (W: number, H: number, VPX: number, VPY: number, FOCAL: number) => {
+            const c = document.createElement('canvas');
+            c.width = W;
+            c.height = H;
+            const g = c.getContext('2d')!;
+            g.imageSmoothingEnabled = false;
+            const img = g.createImageData(W, H);
+            const buf = img.data;
+            const bayer2 = [0, 2, 3, 1];
+
+            const hexRgb = (hex: string): [number, number, number] => {
+              const v = parseInt(hex.slice(1), 16);
+              return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
+            };
+
+            const setPx = (x: number, y: number, rgb: [number, number, number]) => {
+              const ix = x | 0;
+              const iy = y | 0;
+              if (ix < 0 || ix >= W || iy < 0 || iy >= H) return;
+              const o = (iy * W + ix) << 2;
+              buf[o] = rgb[0];
+              buf[o + 1] = rgb[1];
+              buf[o + 2] = rgb[2];
+              buf[o + 3] = 255;
+            };
+
+            const proj = (x: number, y: number, z: number): [number, number] => [
+              VPX + (x / z) * FOCAL,
+              VPY - (y / z) * FOCAL,
+            ];
+
+            const drawLinePx = (x0: number, y0: number, x1: number, y1: number, hex: string) => {
+              const rgb = hexRgb(hex);
+              let ix0 = Math.round(x0);
+              let iy0 = Math.round(y0);
+              const ix1 = Math.round(x1);
+              const iy1 = Math.round(y1);
+              const dx = Math.abs(ix1 - ix0);
+              const dy = Math.abs(iy1 - iy0);
+              const sx = ix0 < ix1 ? 1 : -1;
+              const sy = iy0 < iy1 ? 1 : -1;
+              let err = dx - dy;
+              for (let guard = 0; guard < 600; guard++) {
+                setPx(ix0, iy0, rgb);
+                if (ix0 === ix1 && iy0 === iy1) break;
+                const e2 = err * 2;
+                if (e2 > -dy) {
+                  err -= dy;
+                  ix0 += sx;
+                }
+                if (e2 < dx) {
+                  err += dx;
+                  iy0 += sy;
+                }
+              }
+            };
+
+            const line3D = (
+              x0: number, y0: number, z0: number,
+              x1: number, y1: number, z1: number,
+              hex: string
+            ) => {
+              const [px0, py0] = proj(x0, y0, z0);
+              const [px1, py1] = proj(x1, y1, z1);
+              drawLinePx(px0, py0, px1, py1, hex);
+            };
+
+            const dot3D = (x: number, y: number, z: number, hex: string) => {
+              const [px, py] = proj(x, y, z);
+              setPx(Math.round(px), Math.round(py), hexRgb(hex));
+            };
+
+            const fillPoly = (pts: [number, number][], ramp: string[], axis: 'y' | 'x' = 'y') => {
+              if (pts.length < 3) return;
+              const rgbs = ramp.map(hexRgb);
+              let minY = H, maxY = 0, minX = W, maxX = 0;
+              for (const [px, py] of pts) {
+                if (py < minY) minY = py;
+                if (py > maxY) maxY = py;
+                if (px < minX) minX = px;
+                if (px > maxX) maxX = px;
+              }
+              const y0 = Math.max(0, Math.floor(minY));
+              const y1 = Math.min(H - 1, Math.ceil(maxY));
+              const spanY = Math.max(1, maxY - minY);
+              const spanX = Math.max(1, maxX - minX);
+              for (let yy = y0; yy <= y1; yy++) {
+                const sy = yy + 0.5;
+                const xs: number[] = [];
+                for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+                  const [xi, yi] = pts[i];
+                  const [xj, yj] = pts[j];
+                  if ((yi > sy) !== (yj > sy)) {
+                    xs.push(xi + ((sy - yi) * (xj - xi)) / (yj - yi));
+                  }
+                }
+                xs.sort((a, b) => a - b);
+                for (let k = 0; k + 1 < xs.length; k += 2) {
+                  const sx0 = Math.max(0, Math.ceil(xs[k] - 0.5));
+                  const sx1 = Math.min(W - 1, Math.floor(xs[k + 1] - 0.5));
+                  for (let xx = sx0; xx <= sx1; xx++) {
+                    const t = axis === 'y' ? (yy - minY) / spanY : (xx - minX) / spanX;
+                    const scaled = Math.max(0, Math.min(0.999, t)) * (rgbs.length - 1);
+                    const base = Math.floor(scaled);
+                    const frac = scaled - base;
+                    const thresh = (bayer2[((yy & 1) << 1) | (xx & 1)] + 0.5) / 4;
+                    const idx = Math.min(rgbs.length - 1, base + (frac > thresh ? 1 : 0));
+                    setPx(xx, yy, rgbs[idx]);
+                  }
+                }
+              }
+            };
+
+            const quad3D = (
+              p0: [number, number, number],
+              p1: [number, number, number],
+              p2: [number, number, number],
+              p3: [number, number, number],
+              ramp: string[],
+              axis: 'y' | 'x' = 'y'
+            ) => {
+              fillPoly([proj(...p0), proj(...p1), proj(...p2), proj(...p3)], ramp, axis);
+            };
+
+            const drawBox = (
+              x0: number, x1: number,
+              y0: number, y1: number,
+              z0: number, z1: number,
+              faces: { top?: string[]; bottom?: string[]; left?: string[]; right?: string[]; front?: string[]; back?: string[] }
+            ) => {
+              if (faces.back) fillPoly([proj(x0, y1, z1), proj(x1, y1, z1), proj(x1, y0, z1), proj(x0, y0, z1)], faces.back, 'y');
+              if (faces.left) fillPoly([proj(x0, y1, z1), proj(x0, y1, z0), proj(x0, y0, z0), proj(x0, y0, z1)], faces.left, 'y');
+              if (faces.right) fillPoly([proj(x1, y1, z0), proj(x1, y1, z1), proj(x1, y0, z1), proj(x1, y0, z0)], faces.right, 'y');
+              if (faces.bottom) fillPoly([proj(x0, y0, z1), proj(x1, y0, z1), proj(x1, y0, z0), proj(x0, y0, z0)], faces.bottom, 'x');
+              if (faces.top) fillPoly([proj(x0, y1, z1), proj(x1, y1, z1), proj(x1, y1, z0), proj(x0, y1, z0)], faces.top, 'y');
+              if (faces.front) fillPoly([proj(x0, y1, z0), proj(x1, y1, z0), proj(x1, y0, z0), proj(x0, y0, z0)], faces.front, 'y');
+            };
+
+            const drawChamferedPrism = (
+              cx: number, hw: number,
+              y0: number, y1: number,
+              bvX: number, bvY: number,
+              z0: number, z1: number,
+              pal: {
+                top: string[];
+                bevL?: string[];
+                bevR?: string[];
+                left?: string[];
+                right?: string[];
+                lowL?: string[];
+                lowR?: string[];
+                front?: string[];
+                edgeHi?: string;
+                edgeLo?: string;
+              }
+            ) => {
+              const xL = cx - hw;
+              const xR = cx + hw;
+              const xLi = xL + bvX;
+              const xRi = xR - bvX;
+              const yTi = y1 - bvY;
+              const yBi = y0 + bvY * 0.7;
+
+              if (pal.lowL) quad3D([xL, yBi, z1], [xL, yBi, z0], [xLi, y0, z0], [xLi, y0, z1], pal.lowL, 'y');
+              if (pal.lowR) quad3D([xR, yBi, z0], [xR, yBi, z1], [xRi, y0, z1], [xRi, y0, z0], pal.lowR, 'y');
+              if (pal.left) quad3D([xL, yTi, z1], [xL, yTi, z0], [xL, yBi, z0], [xL, yBi, z1], pal.left, 'y');
+              if (pal.right) quad3D([xR, yTi, z0], [xR, yTi, z1], [xR, yBi, z1], [xR, yBi, z0], pal.right, 'y');
+              if (pal.bevL) quad3D([xLi, y1, z1], [xLi, y1, z0], [xL, yTi, z0], [xL, yTi, z1], pal.bevL, 'y');
+              if (pal.bevR) quad3D([xRi, y1, z0], [xRi, y1, z1], [xR, yTi, z1], [xR, yTi, z0], pal.bevR, 'y');
+              quad3D([xLi, y1, z1], [xRi, y1, z1], [xRi, y1, z0], [xLi, y1, z0], pal.top, 'y');
+
+              if (pal.front) {
+                fillPoly(
+                  [
+                    proj(xLi, y1, z0),
+                    proj(xRi, y1, z0),
+                    proj(xR, yTi, z0),
+                    proj(xR, yBi, z0),
+                    proj(xRi, y0, z0),
+                    proj(xLi, y0, z0),
+                    proj(xL, yBi, z0),
+                    proj(xL, yTi, z0),
+                  ],
+                  pal.front,
+                  'y'
+                );
+              }
+
+              if (pal.edgeHi) {
+                line3D(xLi, y1, z0, xLi, y1, z1, pal.edgeHi);
+                line3D(xLi, y1, z0, xRi, y1, z0, pal.edgeHi);
+                if (pal.left) line3D(xL, yTi, z0, xL, yTi, z1, pal.edgeHi);
+              }
+              if (pal.edgeLo) {
+                line3D(xRi, y1, z0, xRi, y1, z1, pal.edgeLo);
+                if (pal.left) line3D(xL, yBi, z0, xL, yBi, z1, pal.edgeLo);
+              }
+            };
+
+            const finish = () => {
+              const ink = hexRgb('#090d12');
+              const mask = new Uint8Array(W * H);
+              for (let i = 0; i < W * H; i++) mask[i] = buf[(i << 2) + 3] > 0 ? 1 : 0;
+              for (let y = 1; y < H - 1; y++) {
+                for (let x = 1; x < W - 1; x++) {
+                  const i = y * W + x;
+                  if (mask[i]) continue;
+                  if (mask[i - 1] || mask[i + 1] || mask[i - W] || mask[i + W]) {
+                    setPx(x, y, ink);
+                  }
+                }
+              }
+              g.putImageData(img, 0, 0);
+              return c;
+            };
+
+            return { proj, drawLinePx, line3D, dot3D, fillPoly, quad3D, drawBox, drawChamferedPrism, finish };
+          };
+
+          const buildPistolHip = (firing: boolean): HTMLCanvasElement => {
+            const r = make3DPistolRaster(AL_W, AL_H, AL_VPX, AL_VPY, AL_FOCAL);
+            const slideBack = firing ? -0.11 : 0;
+            const cx = 0.255;
+
+            // 1. Muted weathered sleeve & leather cuff entering cleanly off bottom-right
+            r.quad3D(
+              [cx + 0.020, -0.35, 0.58],
+              [cx + 0.115, -0.34, 0.58],
+              [cx + 0.210, -0.46, 0.36],
+              [cx + 0.065, -0.48, 0.36],
+              ['#5c4b36', '#453828', '#2e251b'],
+              'y'
+            );
+            r.quad3D(
+              [cx + 0.020, -0.35, 0.58],
+              [cx + 0.065, -0.48, 0.36],
+              [cx + 0.048, -0.64, 0.36],
+              [cx + 0.008, -0.50, 0.58],
+              ['#362b1f', '#241d15', '#17120d'],
+              'y'
+            );
+            // Subtle dark-bronze cuff trim
+            r.quad3D(
+              [cx + 0.012, -0.335, 0.61],
+              [cx + 0.102, -0.325, 0.61],
+              [cx + 0.122, -0.360, 0.54],
+              [cx + 0.024, -0.372, 0.54],
+              ['#6b553b', '#4f3e2b', '#362a1d'],
+              'y'
+            );
+            r.line3D(cx + 0.012, -0.335, 0.61, cx + 0.102, -0.325, 0.61, '#8c7250');
+
+            // 2. Pistol grip frame & polymer backstrap
+            r.quad3D(
+              [cx - 0.044, -0.245, 0.74],
+              [cx - 0.044, -0.245, 0.89],
+              [cx - 0.042, -0.465, 0.77],
+              [cx - 0.042, -0.465, 0.62],
+              ['#253140', '#17202b', '#0d1218'],
+              'y'
+            );
+
+            // 3. Sculpted dark tactical glove wrapping the grip (clean rounded silhouette)
+            r.quad3D(
+              [cx - 0.056, -0.268, 0.70],
+              [cx + 0.064, -0.262, 0.70],
+              [cx + 0.088, -0.355, 0.58],
+              [cx - 0.028, -0.368, 0.58],
+              ['#3a3544', '#2a2633', '#1d1a24'],
+              'y'
+            );
+            r.quad3D(
+              [cx - 0.056, -0.268, 0.70],
+              [cx - 0.028, -0.368, 0.58],
+              [cx - 0.024, -0.458, 0.60],
+              [cx - 0.054, -0.388, 0.74],
+              ['#2a2633', '#1d1a24', '#121017'],
+              'y'
+            );
+            // Individual gloved fingers wrapped around front-left of grip
+            for (let f = 0; f < 3; f++) {
+              const fy0 = -0.295 - f * 0.042;
+              const fy1 = fy0 - 0.035;
+              const fz0 = 0.74 - f * 0.022;
+              const fz1 = 0.90 - f * 0.022;
+              r.quad3D(
+                [cx - 0.058, fy0, fz1],
+                [cx - 0.058, fy0, fz0],
+                [cx - 0.055, fy1, fz0 - 0.01],
+                [cx - 0.055, fy1, fz1 - 0.01],
+                ['#4c4659', '#2e2a38', '#18151f'],
+                'y'
+              );
+              r.line3D(cx - 0.058, fy0, fz0, cx - 0.058, fy0, fz1, '#645d73');
+              r.line3D(cx - 0.055, fy1, fz0 - 0.01, cx - 0.055, fy1, fz1 - 0.01, '#0d0b10');
+            }
+
+            // 4. Trigger guard & trigger
+            r.drawBox(cx - 0.026, cx + 0.026, -0.312, -0.292, 0.86, 1.04, {
+              top: ['#313e4f', '#202936'],
+              left: ['#253140', '#141a22'],
+            });
+            r.drawBox(cx - 0.022, cx + 0.022, -0.296, -0.242, 1.00, 1.04, {
+              left: ['#313e4f', '#17202b'],
+            });
+            r.line3D(cx - 0.012, -0.248, 0.94, cx - 0.012, -0.290, 0.91, '#94a3b8');
+
+            // 5. Chunky lower receiver frame & under-barrel Picatinny rail
+            r.drawChamferedPrism(cx, 0.052, -0.262, -0.214, 0.011, 0.010, 0.72, 1.44, {
+              top: ['#313e4f', '#202936'],
+              bevL: ['#3b4a5c', '#253140'],
+              left: ['#253140', '#17202b', '#0d1218'],
+              lowL: ['#141a22', '#0d1218'],
+              front: ['#1b2430', '#0d1218'],
+              edgeLo: '#0d1218',
+            });
+            for (let z = 1.08; z <= 1.36; z += 0.085) {
+              r.drawBox(cx - 0.044, cx + 0.044, -0.274, -0.258, z, z + 0.042, {
+                left: ['#364557', '#17202b'],
+                front: ['#202936', '#0d1218'],
+              });
+            }
+            r.line3D(cx - 0.053, -0.228, 0.88, cx - 0.053, -0.228, 1.03, '#64768c');
+            r.dot3D(cx - 0.053, -0.240, 1.12, '#8fa2b8');
+
+            // 6. Copper-bronze industrial compensator collar at muzzle
+            r.drawChamferedPrism(cx, 0.055, -0.224, -0.156, 0.013, 0.013, 1.36, 1.48, {
+              top: firing ? ['#fef3c7', '#f2b179', '#bc5f29'] : ['#dc8243', '#bc5f29', '#94431a'],
+              bevL: firing ? ['#ffffff', '#f2b179'] : ['#f2b179', '#bc5f29'],
+              left: ['#94431a', '#6d2f12', '#471d0b'],
+              lowL: ['#471d0b', '#2b1207'],
+              edgeHi: '#f2b179',
+              edgeLo: '#471d0b',
+            });
+            // Exposed stainless match barrel when slide blows back
+            r.drawChamferedPrism(cx, 0.030, -0.214, -0.160, 0.008, 0.008, 1.02, 1.50, {
+              top: firing ? ['#ffffff', '#fef3c7', '#cbd5e1'] : ['#8fa2b8', '#64768c'],
+              bevL: firing ? ['#fef3c7', '#fbbf24'] : ['#b8cce0', '#64768c'],
+              left: firing ? ['#f59e0b', '#64768c'] : ['#46566a', '#253140'],
+              edgeHi: '#e2e8f0',
+            });
+
+            // 7. Heavy chamfered 8-facet upper slide (translates back on Z on fire)
+            const sz0 = 0.72 + slideBack;
+            const sz1 = 1.38 + slideBack;
+            r.drawChamferedPrism(cx, 0.056, -0.218, -0.148, 0.015, 0.016, sz0, sz1, {
+              top: firing ? ['#fef3c7', '#b0c4d8', '#64768c'] : ['#8fa2b8', '#64768c', '#46566a'],
+              bevL: firing ? ['#ffffff', '#e2e8f0', '#94a3b8'] : ['#b8cce0', '#8fa2b8', '#64768c'],
+              bevR: ['#364557', '#253140'],
+              left: firing ? ['#64768c', '#46566a', '#253140'] : ['#4e6075', '#313e4f', '#1c2531'],
+              lowL: ['#202936', '#141a22'],
+              front: ['#313e4f', '#202936', '#141a22'],
+              edgeHi: firing ? '#ffffff' : '#c8d8e8',
+              edgeLo: '#0d1218',
+            });
+
+            r.line3D(cx - 0.056, -0.218, sz0, cx - 0.056, -0.218, sz1, '#090d12');
+            for (let i = 0; i < 6; i++) {
+              const gz = sz0 + 0.055 + i * 0.036;
+              r.line3D(cx - 0.057, -0.210, gz, cx - 0.057, -0.166, gz + 0.014, '#0d1218');
+              r.line3D(cx - 0.057, -0.210, gz + 0.011, cx - 0.057, -0.166, gz + 0.025, '#7a8ea3');
+            }
+            for (let i = 0; i < 3; i++) {
+              const gz = sz1 - 0.140 + i * 0.034;
+              r.line3D(cx - 0.057, -0.208, gz, cx - 0.057, -0.168, gz + 0.012, '#0d1218');
+              r.line3D(cx - 0.057, -0.208, gz + 0.010, cx - 0.057, -0.168, gz + 0.022, '#7a8ea3');
+            }
+
+            // Ejection port + brass extractor
+            r.quad3D(
+              [cx - 0.010, -0.147, sz0 + 0.36],
+              [cx + 0.042, -0.147, sz0 + 0.36],
+              [cx + 0.042, -0.147, sz0 + 0.21],
+              [cx - 0.010, -0.147, sz0 + 0.21],
+              firing ? ['#ffffff', '#fef3c7', '#f59e0b'] : ['#141a22', '#090d12'],
+              'y'
+            );
+            r.line3D(cx + 0.040, -0.147, sz0 + 0.20, cx + 0.040, -0.147, sz0 + 0.37, '#dc8243');
+
+            // Top-rear micro status pip
+            r.quad3D(
+              [cx - 0.018, -0.147, sz0 + 0.14],
+              [cx + 0.018, -0.147, sz0 + 0.14],
+              [cx + 0.018, -0.147, sz0 + 0.095],
+              [cx - 0.018, -0.147, sz0 + 0.095],
+              firing ? ['#fef3c7', '#f59e0b'] : ['#38bdf8', '#0284c7'],
+              'y'
+            );
+
+            // 8. Rear U-Notch Iron Sights & Front Tritium Blade
+            r.drawBox(cx - 0.040, cx - 0.016, -0.150, -0.130, sz0 + 0.012, sz0 + 0.064, {
+              top: ['#64768c', '#46566a'],
+              left: ['#313e4f', '#202936'],
+              front: ['#253140', '#141a22'],
+            });
+            r.drawBox(cx + 0.016, cx + 0.040, -0.150, -0.130, sz0 + 0.012, sz0 + 0.064, {
+              top: ['#64768c', '#46566a'],
+              front: ['#253140', '#141a22'],
+            });
+            r.dot3D(cx - 0.028, -0.139, sz0 + 0.011, '#fef3c7');
+            r.dot3D(cx - 0.028, -0.142, sz0 + 0.011, '#f59e0b');
+            r.dot3D(cx + 0.028, -0.139, sz0 + 0.011, '#fef3c7');
+            r.dot3D(cx + 0.028, -0.142, sz0 + 0.011, '#f59e0b');
+
+            r.drawBox(cx - 0.011, cx + 0.011, -0.150, -0.128, sz1 - 0.052, sz1 - 0.014, {
+              top: ['#e0f2fe', '#38bdf8'],
+              left: ['#46566a', '#253140'],
+              front: ['#bae6fd', '#0284c7'],
+            });
+
+            // 9. Sculpted gloved thumb riding the frame shelf
+            r.quad3D(
+              [cx - 0.074, -0.246, 0.80],
+              [cx - 0.048, -0.232, 0.90],
+              [cx - 0.046, -0.274, 0.89],
+              [cx - 0.072, -0.296, 0.72],
+              ['#4c4659', '#383342', '#221f29'],
+              'y'
+            );
+            r.line3D(cx - 0.074, -0.246, 0.80, cx - 0.048, -0.232, 0.90, '#6c657d');
+
+            return r.finish();
+          };
+
+          const buildPistolAds = (firing: boolean): HTMLCanvasElement => {
+            // VPY = 24 aligns y = 0 directly with screen center Y = 360 when adsRestTop = 288 (288 + 24*3 = 360)
+            const r = make3DPistolRaster(240, 150, 120, 24, 250);
+            const slideBack = firing ? -0.11 : 0;
+
+            // 1. Clean angled two-handed forearms & muted leather cuffs entering from bottom-left / bottom-right
+            for (const side of [-1, 1] as (-1 | 1)[]) {
+              const s = side;
+              // Muted jacket sleeve
+              r.quad3D(
+                [s * 0.095, -0.230, 0.62],
+                [s * 0.165, -0.260, 0.56],
+                [s * 0.300, -0.440, 0.44],
+                [s * 0.150, -0.440, 0.46],
+                ['#544432', '#3d3124', '#261f17'],
+                'y'
+              );
+              // Muted leather cuff band
+              r.quad3D(
+                [s * 0.082, -0.205, 0.65],
+                [s * 0.145, -0.235, 0.60],
+                [s * 0.165, -0.268, 0.56],
+                [s * 0.095, -0.236, 0.62],
+                ['#6b553b', '#4f3e2b', '#362a1d'],
+                'y'
+              );
+              r.line3D(s * 0.082, -0.205, 0.65, s * 0.145, -0.235, 0.60, '#8c7250');
+
+              // Compact gloved hand wrapping the grip cleanly (no giant apron)
+              r.quad3D(
+                [s * 0.056, -0.142, 0.72],
+                [s * 0.106, -0.172, 0.68],
+                [s * 0.132, -0.245, 0.62],
+                [s * 0.052, -0.238, 0.66],
+                ['#3d3847', '#2b2733', '#1c1922'],
+                'y'
+              );
+              // Sculpted forward-riding thumb along frame
+              r.quad3D(
+                [s * 0.062, -0.118, 0.76],
+                [s * 0.096, -0.136, 0.73],
+                [s * 0.104, -0.178, 0.70],
+                [s * 0.062, -0.164, 0.74],
+                ['#544e61', '#3d3847', '#26232e'],
+                'y'
+              );
+              r.line3D(s * 0.062, -0.118, 0.76, s * 0.096, -0.136, 0.73, '#726b82');
+            }
+
+            // Compact grip backstrap & gloved web between hands
+            r.quad3D(
+              [-0.056, -0.142, 0.72],
+              [0.056, -0.142, 0.72],
+              [0.062, -0.290, 0.64],
+              [-0.062, -0.290, 0.64],
+              ['#2b2733', '#1f1c26', '#141218'],
+              'y'
+            );
+
+            // 2. Curved beavertail & lower frame shelf
+            r.drawChamferedPrism(0, 0.076, -0.158, -0.106, 0.015, 0.014, 0.70, 1.38, {
+              top: ['#364557', '#253140', '#17202b'],
+              bevL: ['#46566a', '#253140'],
+              bevR: ['#364557', '#1c2531'],
+              left: ['#253140', '#141a22'],
+              right: ['#202936', '#141a22'],
+              front: ['#2b3847', '#1b2430', '#10161e'],
+              edgeHi: '#64768c',
+              edgeLo: '#0d1218',
+            });
+
+            // 3. Copper compensator collar framing the far muzzle
+            r.drawChamferedPrism(0, 0.084, -0.110, -0.026, 0.020, 0.018, 1.34, 1.46, {
+              top: firing ? ['#fef3c7', '#f2b179'] : ['#dc8243', '#94431a'],
+              bevL: ['#f2b179', '#bc5f29'],
+              bevR: ['#bc5f29', '#6d2f12'],
+              left: ['#94431a', '#471d0b'],
+              right: ['#6d2f12', '#471d0b'],
+              edgeHi: '#f2b179',
+            });
+
+            // 4. Chunky 8-facet chamfered slide receding down the center sightline
+            const sz0 = 0.72 + slideBack;
+            const sz1 = 1.38 + slideBack;
+            r.drawChamferedPrism(0, 0.088, -0.112, -0.024, 0.022, 0.020, sz0, sz1, {
+              top: firing ? ['#fef3c7', '#b0c4d8', '#64768c'] : ['#8fa2b8', '#64768c', '#3b4a5c'],
+              bevL: firing ? ['#ffffff', '#cbd5e1', '#64768c'] : ['#b0c4d8', '#7a8ea3', '#46566a'],
+              bevR: firing ? ['#e2e8f0', '#94a3b8', '#46566a'] : ['#64768c', '#46566a', '#253140'],
+              left: ['#364557', '#202936', '#141a22'],
+              right: ['#2b3847', '#1a232e', '#10161e'],
+              front: ['#364557', '#253140', '#18212c'],
+              edgeHi: firing ? '#ffffff' : '#c8d8e8',
+              edgeLo: '#0d1218',
+            });
+
+            // Recessed rear striker backplate with vertical serrations & cocking indicator
+            r.drawBox(-0.036, 0.036, -0.094, -0.038, sz0 - 0.003, sz0 + 0.018, {
+              front: ['#1b2430', '#10161e'],
+            });
+            r.line3D(-0.036, -0.038, sz0 - 0.003, 0.036, -0.038, sz0 - 0.003, '#64768c');
+            r.line3D(-0.036, -0.094, sz0 - 0.003, 0.036, -0.094, sz0 - 0.003, '#090d12');
+            for (let gx = -0.024; gx <= 0.024; gx += 0.012) {
+              r.line3D(gx, -0.088, sz0 - 0.003, gx, -0.044, sz0 - 0.003, '#0d1218');
+            }
+            r.drawBox(-0.009, 0.009, -0.070, -0.056, sz0 - 0.005, sz0 + 0.005, {
+              front: firing ? ['#fef3c7', '#f59e0b'] : ['#dc8243', '#94431a'],
+            });
+
+            // Brass extractor glint on right top-bevel
+            r.line3D(0.062, -0.025, sz0 + 0.18, 0.062, -0.025, sz0 + 0.40, '#dc8243');
+
+            // 5. Front sight post dead-center on screen crosshair (y = 0 -> screen Y = 360)
+            r.drawBox(-0.014, 0.014, -0.026, 0.006, sz1 - 0.075, sz1 - 0.015, {
+              top: ['#b8cce0', '#64768c'],
+              front: ['#364557', '#1b2430'],
+            });
+            r.drawBox(-0.008, 0.008, -0.006, 0.003, sz1 - 0.078, sz1 - 0.068, {
+              front: ['#ffffff', '#38bdf8'],
+            });
+
+            // 6. Wide, readable Rear U-Notch sight ears with crisp rim highlights & amber tritium vials
+            for (const side of [-1, 1] as (-1 | 1)[]) {
+              const x0 = side < 0 ? -0.070 : 0.028;
+              const x1 = side < 0 ? -0.028 : 0.070;
+              r.drawBox(x0, x1, -0.026, 0.003, sz0 + 0.006, sz0 + 0.068, {
+                top: ['#64768c', '#46566a'],
+                left: side > 0 ? ['#46566a', '#253140'] : ['#313e4f', '#17202b'],
+                right: side < 0 ? ['#46566a', '#253140'] : ['#313e4f', '#17202b'],
+                front: ['#2b3847', '#1a232e', '#10161e'],
+              });
+              r.line3D(x0, 0.003, sz0 + 0.006, x1, 0.003, sz0 + 0.006, '#94a3b8');
+              const dx = side < 0 ? -0.049 : 0.049;
+              r.drawBox(dx - 0.009, dx + 0.009, -0.014, -0.003, sz0 + 0.004, sz0 + 0.012, {
+                front: ['#fef3c7', '#f59e0b'],
+              });
+            }
+
+            return r.finish();
+          };
+
+          return {
+            pistolIdle: buildPistolHip(false),
+            pistolFire: buildPistolHip(true),
+            pistolAdsIdle: buildPistolAds(false),
+            pistolAdsFire: buildPistolAds(true),
+          };
+        })(),
         specimenIdleRaw: makeRaw(48, 64, (g) => drawSpecimen(g, 'IDLE'), true),
         specimenAlertRaw: makeRaw(48, 64, (g) => drawSpecimen(g, 'ALERT'), true),
         specimenAlert2Raw: makeRaw(48, 64, (g) => drawSpecimen(g, 'ALERT2'), true),
@@ -9172,6 +9751,19 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
         firewallStage3Raw,
         firewallShieldRaw,
         firewallWaveRaw,
+        pistolSlugRaw: makeRaw(24, 24, (g) => {
+          // Hot amber-white ballistic tracer core
+          g.fillStyle = '#d97706';
+          g.fillRect(4, 9, 16, 6);
+          g.fillRect(9, 4, 6, 16);
+          g.fillStyle = '#fbbf24';
+          g.fillRect(6, 8, 12, 8);
+          g.fillRect(8, 6, 8, 12);
+          g.fillStyle = '#fef3c7';
+          g.fillRect(8, 9, 8, 6);
+          g.fillStyle = '#ffffff';
+          g.fillRect(10, 10, 4, 4);
+        }, false),
         arcBoltRaw: makeRaw(32, 32, (g) => {
           // Wide ionized plasma field & jagged electric corona tendrils
           g.fillStyle = '#0369a1';
@@ -9691,7 +10283,7 @@ export interface FpsMegaEnemy {
 export interface FpsMegaProjectile {
   id: string;
   owner: 'PLAYER' | 'ENEMY' | 'SPARK';
-  kind?: 'ARC_BOLT' | 'CONSTRUCT_ORB' | 'SPECIMEN_BILE' | 'SPARK' | 'FIREWALL_WAVE';
+  kind?: 'ARC_BOLT' | 'PISTOL_SLUG' | 'CONSTRUCT_ORB' | 'SPECIMEN_BILE' | 'SPARK' | 'FIREWALL_WAVE';
   damage?: number;
   x: number;
   y: number;
@@ -9705,6 +10297,7 @@ export interface FpsMegaProjectile {
 
 export interface FpsMegaWeaponState {
   equipped: boolean;
+  weaponId?: 'ARC_LANCE' | 'PISTOL';
   fireFlash: number;
   recoil: number;
   charge: number;
@@ -10027,9 +10620,15 @@ export function renderDungeonFrame({
       ? megaWeapon.fireFlash * megaWeapon.fireFlash
       : 0;
   if (lanceFlash > 0) {
-    lanR += lanceFlash * 0.85;
-    lanG += lanceFlash * 1.75;
-    lanB += lanceFlash * 2.25;
+    if (megaWeapon?.weaponId === 'PISTOL') {
+      lanR += lanceFlash * 1.75;
+      lanG += lanceFlash * 1.15;
+      lanB += lanceFlash * 0.45;
+    } else {
+      lanR += lanceFlash * 0.85;
+      lanG += lanceFlash * 1.75;
+      lanB += lanceFlash * 2.25;
+    }
   }
   if (theme.megastructure && megaWeapon?.equipped && megaWeapon.overheated) {
     const heatRatio = Math.max(0, Math.min(1, (megaWeapon.overheatTimer ?? 0) / Math.max(0.1, megaWeapon.overheatDuration ?? 3.1)));
@@ -13584,7 +14183,9 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
         : isSpark
           ? megaSprites.arcSparkRaw
           : pr.owner === 'PLAYER'
-          ? megaSprites.arcBoltRaw
+          ? pr.kind === 'PISTOL_SLUG'
+            ? megaSprites.pistolSlugRaw
+            : megaSprites.arcBoltRaw
           : pr.kind === 'SPECIMEN_BILE'
             ? megaSprites.specimenBileRaw
             : megaSprites.enemyPulseRaw;
@@ -13594,7 +14195,9 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
         : isSpark
           ? 0.34 + Math.min(1, pr.life / 0.18) * 0.42
         : pr.owner === 'PLAYER'
-          ? 0.18 + nearRamp * 0.24
+          ? pr.kind === 'PISTOL_SLUG'
+            ? 0.11 + nearRamp * 0.13
+            : 0.18 + nearRamp * 0.24
           : pr.kind === 'SPECIMEN_BILE'
             ? 0.23
             : 0.27;
@@ -15313,7 +15916,95 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
     const hasLance = Boolean(mw?.equipped);
     const pxScale = 3;
 
-    if (hasLance) {
+    if (hasLance && mw!.weaponId === 'PISTOL') {
+      const r = mw!.recoil ?? 0;
+      const isReloading = Boolean(mw!.overheated);
+      const relDur = Math.max(0.1, mw!.overheatDuration ?? 1.15);
+      const relTimer = Math.max(0, mw!.overheatTimer ?? 0);
+      const relElapsed = isReloading ? Math.max(0, relDur - relTimer) : 0;
+      const smooth01 = (v: number) => {
+        const cl = Math.max(0, Math.min(1, v));
+        return cl * cl * (3 - 2 * cl);
+      };
+      const relIn = Math.min(0.22, relDur * 0.32);
+      const relOut = Math.min(0.24, relDur * 0.34);
+      const reloadPose = isReloading ? smooth01(relElapsed / relIn) * smooth01(relTimer / relOut) : 0;
+      const equipRaw = Math.max(0, Math.min(1, mw!.equipAnim ?? 1));
+      const equipEase = 1 - Math.pow(1 - equipRaw, 3);
+      const equipDropY = (1 - equipEase) * 240;
+      const rawAds = isReloading || equipRaw < 0.85 ? 0 : Math.max(0, Math.min(1, mw!.ads ?? 0));
+      const eAds = smooth01(rawAds);
+      const inAdsModel = eAds >= 0.48;
+      const hipRaise = inAdsModel ? 1 : smooth01(eAds / 0.48);
+      const adsSettle = inAdsModel ? smooth01((eAds - 0.48) / 0.52) : 0;
+      const spr = inAdsModel
+        ? (mw!.fireFlash > 0.18 ? bank.pistolAdsFire : bank.pistolAdsIdle)
+        : (mw!.fireFlash > 0.18 ? bank.pistolFire : bank.pistolIdle);
+      const sw = spr.width * pxScale;
+      const sh = spr.height * pxScale;
+      const sprintPose = inAdsModel || isReloading ? 0 : Math.max(0, Math.min(1, (cam.sprintBlend ?? 0) * (1 - hipRaise) * (1 - Math.min(1, r * 1.6))));
+      const swayDamp = inAdsModel ? 1 - adsSettle * 0.78 : 1 - hipRaise * 0.35;
+      const strideBoost = 1 + sprintPose * 1.35;
+      const strideX = Math.sin(state.swayPhase * 0.88) * 7.5 * swayDamp * strideBoost;
+      const strideY = (Math.abs(Math.cos(state.swayPhase * 0.88)) * 7.5 * strideBoost + Math.sin(t * 1.85) * 1.6) * swayDamp;
+      const landDip = (cam.landingRecoil ?? 0) * (inAdsModel ? 14 : 24);
+      const kick = Math.max(0, Math.min(1, r));
+      let rawLeft: number;
+      let rawTop: number;
+      if (inAdsModel) {
+        const adsRestLeft = Math.round((W - sw) * 0.5) + (1 - adsSettle) * 38;
+        const adsRestTop = 288 + (1 - adsSettle) * 26;
+        rawLeft = adsRestLeft + Math.max(-14, Math.min(14, state.weaponLagX * 0.24)) + strideX;
+        rawTop = adsRestTop + Math.max(-12, Math.min(14, state.weaponLagY * 0.24)) + strideY + landDip - kick * 8 + equipDropY;
+      } else {
+        const restLeft = (cam.isTouch ? 512 : 552) - hipRaise * 195;
+        const restTop = 304 - hipRaise * 16;
+        rawLeft = restLeft + Math.max(-32, Math.min(32, state.weaponLagX * 0.65 * swayDamp)) + strideX + kick * 26 - sprintPose * 24;
+        rawTop = restTop + Math.max(-20, Math.min(30, state.weaponLagY * 0.65 * swayDamp)) + strideY + landDip - kick * 12 + reloadPose * 150 + sprintPose * 28 + equipDropY;
+      }
+      const snapX = Math.round(rawLeft / pxScale) * pxScale;
+      const snapY = Math.round(rawTop / pxScale) * pxScale;
+      ctx.save();
+      if (!inAdsModel && reloadPose > 0.002) {
+        const pX = snapX + sw * 0.6;
+        const pY = snapY + sh * 0.85;
+        ctx.translate(pX, pY);
+        ctx.rotate(reloadPose * 0.38);
+        ctx.translate(-pX, -pY);
+      }
+      if (!inAdsModel && sprintPose > 0.002) {
+        const sX = snapX + sw * 0.68;
+        const sY = snapY + sh * 0.82;
+        ctx.translate(sX, sY);
+        ctx.rotate(-sprintPose * (0.15 + Math.sin(state.swayPhase * 0.88) * 0.04));
+        ctx.translate(-sX, -sY);
+      }
+      if (kick > 0.002) {
+        const kX = snapX + sw * 0.5;
+        const kY = snapY + sh * 0.78;
+        ctx.translate(kX, kY);
+        ctx.rotate(inAdsModel ? 0 : kick * 0.085);
+        const sc = 1 + kick * (inAdsModel ? 0.14 : 0.16);
+        ctx.scale(sc, sc);
+        ctx.translate(-kX, -kY);
+      }
+      if (mw!.fireFlash > 0.08) {
+        const fx = inAdsModel ? snapX + 120 * pxScale : snapX + 64 * pxScale;
+        const fy = inAdsModel ? snapY + 24 * pxScale : snapY + 34 * pxScale;
+        const fa = mw!.fireFlash;
+        const br = 88 * Math.pow(fa, 0.7);
+        const grd = ctx.createRadialGradient(fx, fy, 3, fx, fy, br);
+        grd.addColorStop(0, 'rgba(255,255,255,0.96)');
+        grd.addColorStop(0.28, 'rgba(254,243,199,0.85)');
+        grd.addColorStop(0.58, 'rgba(245,158,11,0.45)');
+        grd.addColorStop(1, 'rgba(245,158,11,0)');
+        ctx.fillStyle = grd;
+        ctx.fillRect(fx - br, fy - br, br * 2, br * 2);
+      }
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(spr, snapX, snapY, sw, sh);
+      ctx.restore();
+    } else if (hasLance) {
       const r = mw!.recoil ?? 0;
       const isOverheated = Boolean(mw!.overheated);
       const isManualVent = isOverheated && Boolean(mw!.manualVent);
@@ -15403,8 +16094,8 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
       let rawTop: number;
       if (inAdsModel) {
         // Centered down-the-barrel lock: (309, 276) aligns ADS sightline (110.33, 28) dead-center at (640, 360)
-        const adsRestLeft = Math.round((W - sw) * 0.5) + (1 - adsSettle) * 62;
-        const adsRestTop = 276 + (1 - adsSettle) * 38;
+        const adsRestLeft = Math.round((W - sw) * 0.5) + (1 - adsSettle) * 28;
+        const adsRestTop = 276 + (1 - adsSettle) * 18;
         rawLeft =
           adsRestLeft +
           Math.max(-18, Math.min(18, state.weaponLagX * 0.28)) +
@@ -15420,8 +16111,8 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
           blastShakeY;
       } else {
         // Hip-fire rest smoothly lifting inward during first half of ADS raise
-        const restLeft = (cam.isTouch ? 536 : 568) - hipRaise * 188;
-        const restTop = 336 - hipRaise * 38;
+        const restLeft = (cam.isTouch ? 536 : 568) - hipRaise * 64;
+        const restTop = 336 - hipRaise * 22;
         rawLeft =
           restLeft +
           Math.max(-38, Math.min(38, state.weaponLagX * (1 - ventPose * 0.28) * 0.72 * swayDamp)) +

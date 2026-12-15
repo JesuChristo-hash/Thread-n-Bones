@@ -38,7 +38,10 @@ export interface ChiptuneAudioType {
   playArcLanceDryFire?: () => void;
   playArcLanceRecharge?: (pip?: number, maxPip?: number) => void;
   playArcLanceOverheat?: () => void;
+  playArcLanceVent?: () => void;
   playArcLanceCoolComplete?: () => void;
+  playPistolFire?: () => void;
+  playPistolReload?: () => void;
   playEnemyHit?: (killed?: boolean) => void;
   playPlayerHurt?: () => void;
   playWeaponEquip?: () => void;
@@ -79,18 +82,47 @@ const SFX_HEADROOM = 0.48;
 
 let arcLanceBuf: AudioBuffer | null = null;
 let arcLanceLoading = false;
+let arcLanceOverheatBuf: AudioBuffer | null = null;
+let arcLanceOverheatLoading = false;
+let arcLanceCooldownBuf: AudioBuffer | null = null;
+let arcLanceCooldownLoading = false;
 function ensureArcLanceSample(ctx: AudioContext) {
-  if (arcLanceBuf || arcLanceLoading) return;
-  arcLanceLoading = true;
-  fetch('/assets/audio/arc_lance_fire.ogg')
-    .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject()))
-    .then((ab) => ctx.decodeAudioData(ab))
-    .then((buf) => {
-      arcLanceBuf = buf;
-    })
-    .catch(() => {
-      arcLanceLoading = false;
-    });
+  if (!arcLanceBuf && !arcLanceLoading) {
+    arcLanceLoading = true;
+    fetch('/assets/audio/arc_lance_fire.ogg')
+      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject()))
+      .then((ab) => ctx.decodeAudioData(ab))
+      .then((buf) => {
+        arcLanceBuf = buf;
+      })
+      .catch(() => {
+        arcLanceLoading = false;
+      });
+  }
+  if (!arcLanceOverheatBuf && !arcLanceOverheatLoading) {
+    arcLanceOverheatLoading = true;
+    fetch('/assets/audio/overheat.ogg')
+      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject()))
+      .then((ab) => ctx.decodeAudioData(ab))
+      .then((buf) => {
+        arcLanceOverheatBuf = buf;
+      })
+      .catch(() => {
+        arcLanceOverheatLoading = false;
+      });
+  }
+  if (!arcLanceCooldownBuf && !arcLanceCooldownLoading) {
+    arcLanceCooldownLoading = true;
+    fetch('/assets/audio/cooldown.ogg')
+      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject()))
+      .then((ab) => ctx.decodeAudioData(ab))
+      .then((buf) => {
+        arcLanceCooldownBuf = buf;
+      })
+      .catch(() => {
+        arcLanceCooldownLoading = false;
+      });
+  }
 }
 const readSavedVol = (key: string, fallback: number): number => {
   try {
@@ -624,6 +656,68 @@ export const ChiptuneAudio: any = {
     crackSrc.start(crackStart);
   },
 
+  playPistolFire() {
+    if (this.sfxVolume <= 0.001) return;
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const dest = this.sfxBus || this.ctx.destination;
+    const now = this.ctx.currentTime;
+
+    // Ballistic crack (high-passed noise transient)
+    const nLen = Math.floor(this.ctx.sampleRate * 0.085);
+    const nBuf = this.ctx.createBuffer(1, nLen, this.ctx.sampleRate);
+    const ch = nBuf.getChannelData(0);
+    for (let i = 0; i < nLen; i++) {
+      const env = Math.exp(-i / (this.ctx.sampleRate * 0.018));
+      ch[i] = (Math.random() * 2 - 1) * env;
+    }
+    const nSrc = this.ctx.createBufferSource();
+    nSrc.buffer = nBuf;
+    const nBp = this.ctx.createBiquadFilter();
+    nBp.type = 'bandpass';
+    nBp.frequency.setValueAtTime(1850 + Math.random() * 220, now);
+    nBp.Q.setValueAtTime(0.85, now);
+    const nGain = this.ctx.createGain();
+    nGain.gain.setValueAtTime(0.46, now);
+    nGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.085);
+    nSrc.connect(nBp);
+    nBp.connect(nGain);
+    nGain.connect(dest);
+    nSrc.start(now);
+
+    // Low punch + metallic slide snap
+    const osc = this.ctx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(210 + Math.random() * 18, now);
+    osc.frequency.exponentialRampToValueAtTime(52, now + 0.07);
+    const oGain = this.ctx.createGain();
+    oGain.gain.setValueAtTime(0.36, now);
+    oGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.075);
+    osc.connect(oGain);
+    oGain.connect(dest);
+    osc.start(now);
+    osc.stop(now + 0.08);
+  },
+
+  playPistolReload() {
+    if (this.sfxVolume <= 0.001) return;
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const dest = this.sfxBus || this.ctx.destination;
+    const now = this.ctx.currentTime;
+    [0, 0.14].forEach((off, idx) => {
+      const osc = this.ctx!.createOscillator();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(idx === 0 ? 520 : 780, now + off);
+      osc.frequency.exponentialRampToValueAtTime(idx === 0 ? 240 : 420, now + off + 0.045);
+      const g = this.ctx!.createGain();
+      g.gain.setValueAtTime(0.12, now + off);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + off + 0.05);
+      osc.connect(g);
+      g.connect(dest);
+      osc.start(now + off);
+      osc.stop(now + off + 0.055);
+    });
+  },
+
   playArcLanceDryFire() {
     if (this.sfxVolume <= 0.001) return;
     if (!this.ctx || this.ctx.state !== 'running') return;
@@ -677,6 +771,18 @@ export const ChiptuneAudio: any = {
     const dest = this.sfxBus || this.ctx.destination;
     const now = this.ctx.currentTime;
 
+    if (!arcLanceOverheatBuf) ensureArcLanceSample(this.ctx);
+    if (arcLanceOverheatBuf) {
+      const s = this.ctx.createBufferSource();
+      s.buffer = arcLanceOverheatBuf;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.26, now);
+      s.connect(g);
+      g.connect(dest);
+      s.start(now);
+      return;
+    }
+
     // 1. Thermal breaker trip clunk + descending warning whine
     const trip = this.ctx.createOscillator();
     const tGain = this.ctx.createGain();
@@ -715,6 +821,26 @@ export const ChiptuneAudio: any = {
     nFilt.connect(nGain);
     nGain.connect(dest);
     nSrc.start(now);
+  },
+
+  playArcLanceVent() {
+    if (this.sfxVolume <= 0.001) return;
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const dest = this.sfxBus || this.ctx.destination;
+    const now = this.ctx.currentTime;
+
+    if (!arcLanceCooldownBuf) ensureArcLanceSample(this.ctx);
+    if (arcLanceCooldownBuf) {
+      const s = this.ctx.createBufferSource();
+      s.buffer = arcLanceCooldownBuf;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.36, now);
+      s.connect(g);
+      g.connect(dest);
+      s.start(now);
+      return;
+    }
+    this.playArcLanceRecharge?.(1, 12);
   },
 
   playArcLanceCoolComplete() {
