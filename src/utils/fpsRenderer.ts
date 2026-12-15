@@ -10321,10 +10321,9 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
             if (typeof Image === 'undefined') return;
             const img = new Image();
             img.onload = () => {
-              const baseW = target.width;
-              const baseH = mode === 'ads' ? 150 : target.height;
-              if (mode === 'ads' && target.height !== 178) {
-                target.height = 178;
+              if (mode === 'ads') {
+                if (target.width !== 384) target.width = 384;
+                if (target.height !== 240) target.height = 240;
               }
               const tw = target.width;
               const th = target.height;
@@ -10332,7 +10331,7 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
               if (!ctx) return;
               ctx.imageSmoothingEnabled = false;
               ctx.clearRect(0, 0, tw, th);
-              ctx.drawImage(img, 0, 0, baseW, baseH);
+              ctx.drawImage(img, 0, 0, tw, th);
 
               // Strip exterior white background via corner flood-fill (preserves white muzzle-flash core)
               const id = ctx.getImageData(0, 0, tw, th);
@@ -10344,7 +10343,7 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
               const visited = new Uint8Array(tw * th);
               const queue: number[] = [];
               const seed = (x: number, y: number) => {
-                if (x < 0 || x >= tw || y < 0 || y >= baseH) return;
+                if (x < 0 || x >= tw || y < 0 || y >= th) return;
                 const idx = y * tw + x;
                 if (!visited[idx] && isWhiteBg(idx)) {
                   visited[idx] = 1;
@@ -10353,9 +10352,9 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
               };
               for (let x = 0; x < tw; x++) {
                 seed(x, 0);
-                seed(x, baseH - 1);
+                seed(x, th - 1);
               }
-              for (let y = 0; y < baseH; y++) {
+              for (let y = 0; y < th; y++) {
                 seed(0, y);
                 seed(tw - 1, y);
               }
@@ -10367,154 +10366,7 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
                 if (x > 0) seed(x - 1, y);
                 if (x + 1 < tw) seed(x + 1, y);
                 if (y > 0) seed(x, y - 1);
-                if (y + 1 < baseH) seed(x, y + 1);
-              }
-
-              // Extend ADS cuffs/forearms/mag baseplate below row 150 with natural perspective widening
-              if (mode === 'ads' && th > baseH) {
-                const setPx = (x: number, y: number, r: number, g: number, b: number, a = 255) => {
-                  if (x < 0 || x >= tw || y < 0 || y >= th) return;
-                  const o = (y * tw + x) << 2;
-                  d[o] = r;
-                  d[o + 1] = g;
-                  d[o + 2] = b;
-                  d[o + 3] = a;
-                };
-                const copyPx = (sx: number, sy: number, dx: number, dy: number) => {
-                  if (sx < 0 || sx >= tw || sy < 0 || sy >= baseH || dx < 0 || dx >= tw || dy < 0 || dy >= th) return;
-                  const so = (sy * tw + sx) << 2;
-                  const do_ = (dy * tw + dx) << 2;
-                  d[do_] = d[so];
-                  d[do_ + 1] = d[so + 1];
-                  d[do_ + 2] = d[so + 2];
-                  d[do_ + 3] = d[so + 3];
-                };
-                const srcEdgeY = 148;
-                for (let k = 0; k < th - baseH; k++) {
-                  const dstY = baseH + k;
-
-                  // a. Compact pistol grip + beveled metallic magazine baseplate (dx = 110..141, k = 0..7)
-                  if (k <= 3) {
-                    for (let dx = 111; dx <= 140; dx++) {
-                      copyPx(dx, 144 + (k % 2), dx, dstY);
-                    }
-                  } else if (k === 4) {
-                    for (let dx = 111; dx <= 140; dx++) {
-                      setPx(dx, dstY, 13, 17, 23, 255);
-                    }
-                  } else if (k === 5) {
-                    setPx(110, dstY, 13, 17, 23, 255);
-                    for (let dx = 111; dx <= 140; dx++) {
-                      const edge = dx <= 113 || dx >= 138;
-                      setPx(dx, dstY, edge ? 49 : 59, edge ? 62 : 74, edge ? 79 : 92, 255);
-                    }
-                    setPx(141, dstY, 13, 17, 23, 255);
-                  } else if (k === 6) {
-                    setPx(110, dstY, 13, 17, 23, 255);
-                    for (let dx = 111; dx <= 140; dx++) {
-                      const alt = ((dx ^ dstY) & 1) !== 0;
-                      setPx(dx, dstY, alt ? 31 : 23, alt ? 41 : 32, alt ? 54 : 43, 255);
-                    }
-                    setPx(141, dstY, 13, 17, 23, 255);
-                  } else if (k === 7) {
-                    for (let dx = 111; dx <= 140; dx++) {
-                      setPx(dx, dstY, 13, 17, 23, 255);
-                    }
-                  }
-
-                  // b. Left pinky bottom rounding (k = 0..2) & left inner crease taper (k = 0..3)
-                  if (k === 0) {
-                    setPx(91, dstY, 13, 17, 23, 255);
-                    for (let dx = 92; dx <= 109; dx++) {
-                      const alt = ((dx ^ dstY) & 1) !== 0;
-                      setPx(dx, dstY, alt ? 52 : 44, alt ? 46 : 39, alt ? 58 : 50, 255);
-                    }
-                    setPx(110, dstY, 13, 17, 23, 255);
-                  } else if (k === 1) {
-                    setPx(92, dstY, 13, 17, 23, 255);
-                    setPx(93, dstY, 13, 17, 23, 255);
-                    for (let dx = 94; dx <= 108; dx++) {
-                      setPx(dx, dstY, 42, 37, 48, 255);
-                    }
-                    setPx(109, dstY, 13, 17, 23, 255);
-                  } else if (k === 2) {
-                    for (let dx = 94; dx <= 109; dx++) {
-                      setPx(dx, dstY, 13, 17, 23, 255);
-                    }
-                  }
-                  if (k <= 3) {
-                    const creaseStart = Math.max(0, 77 - Math.round(k * 0.25));
-                    const creaseEnd = Math.min(110, 91 - k * 4);
-                    for (let dx = creaseStart; dx <= creaseEnd; dx++) {
-                      setPx(dx, dstY, 13, 17, 23, 255);
-                    }
-                  }
-
-                  // c. Right palm heel bottom rounding (k = 0..4)
-                  if (k <= 4) {
-                    const palmStarts = [141, 143, 146, 150, 156];
-                    const palmLeft = palmStarts[k];
-                    const palmRight = Math.min(tw - 1, 161 + Math.round(k * 0.25));
-                    for (let dx = palmLeft; dx <= palmRight; dx++) {
-                      const prevStart = k < 4 ? palmStarts[k + 1] : palmRight + 1;
-                      if (dx < prevStart) {
-                        setPx(dx, dstY, 13, 17, 23, 255);
-                      } else {
-                        const alt = ((dx ^ dstY) & 1) !== 0;
-                        setPx(dx, dstY, alt ? 46 : 43, alt ? 42 : 39, alt ? 50 : 47, 255);
-                      }
-                    }
-                  }
-
-                  const paintSleeveBand = (dx: number, u: number) => {
-                    const alt = ((dx ^ dstY) & 1) !== 0;
-                    if (u < 0.52) {
-                      setPx(dx, dstY, alt ? 79 : 74, alt ? 60 : 56, alt ? 50 : 47, 255);
-                    } else if (u < 0.68) {
-                      setPx(dx, dstY, alt ? 79 : 58, alt ? 60 : 44, alt ? 50 : 37, 255);
-                    } else if (u < 0.86) {
-                      setPx(dx, dstY, alt ? 58 : 52, alt ? 44 : 39, alt ? 37 : 33, 255);
-                    } else {
-                      setPx(dx, dstY, alt ? 45 : 38, alt ? 34 : 29, alt ? 29 : 25, 255);
-                    }
-                  };
-
-                  // d. Perspective-widening Left Cuff & Forearm
-                  const xOuterL = 29 - Math.round(k * 1.05);
-                  const xInnerL = 77 - Math.round(k * 0.25);
-                  for (let dx = Math.max(0, xOuterL); dx <= xInnerL; dx++) {
-                    const u = (dx - xOuterL) / Math.max(1, xInnerL - xOuterL);
-                    const seamK = Math.round(2 + 7 * u * u);
-                    if (dx <= xOuterL + 1 || dx >= xInnerL - 1) {
-                      setPx(dx, dstY, 13, 17, 23, 255);
-                    } else if (k < seamK) {
-                      const sx = Math.min(76, Math.max(31, Math.round(31 + u * 45)));
-                      copyPx(sx, srcEdgeY, dx, dstY);
-                    } else if (k === seamK) {
-                      setPx(dx, dstY, 13, 17, 23, 255);
-                    } else {
-                      paintSleeveBand(dx, u);
-                    }
-                  }
-
-                  // e. Perspective-widening Right Cuff & Forearm
-                  const xInnerR = 161 + Math.round(k * 0.25);
-                  const xOuterR = 210 + Math.round(k * 1.05);
-                  for (let dx = xInnerR; dx <= Math.min(tw - 1, xOuterR); dx++) {
-                    const u = (xOuterR - dx) / Math.max(1, xOuterR - xInnerR);
-                    const seamK = Math.round(2 + 7 * u * u);
-                    if (dx <= xInnerR + 1 || dx >= xOuterR - 1) {
-                      setPx(dx, dstY, 13, 17, 23, 255);
-                    } else if (k < seamK) {
-                      const sx = Math.min(208, Math.max(162, Math.round(208 - u * 46)));
-                      copyPx(sx, srcEdgeY, dx, dstY);
-                    } else if (k === seamK) {
-                      setPx(dx, dstY, 13, 17, 23, 255);
-                    } else {
-                      paintSleeveBand(dx, u);
-                    }
-                  }
-                }
+                if (y + 1 < th) seed(x, y + 1);
               }
 
               ctx.putImageData(id, 0, 0);
@@ -10598,10 +10450,10 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
                   }
                 }
               } else if (mode === 'ads' && url.includes('ads_idle')) {
-                pistolAdsMeta.muzzle = [119.5, 24.0];
-                pistolAdsMeta.compPortL = [110, 25];
-                pistolAdsMeta.compPortR = [129, 25];
-                pistolAdsMeta.ejectionPort = [132, 26];
+                pistolAdsMeta.muzzle = [192.0, 63.5];
+                pistolAdsMeta.compPortL = [182.0, 64.5];
+                pistolAdsMeta.compPortR = [202.0, 64.5];
+                pistolAdsMeta.ejectionPort = [206.0, 66.0];
               }
             };
             img.src = url;
@@ -17546,7 +17398,7 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
         : (flashHot ? bank.pistolFire : bank.pistolIdle);
       const rearSightSpr = inAdsModel ? bank.pistolAdsRearSight : bank.pistolRearSight;
       const meta = inAdsModel ? bank.pistolAdsMeta : bank.pistolMeta;
-      const pistolPxScale = pxScale * (inAdsModel ? 0.86 : 0.76);
+      const pistolPxScale = pxScale * 0.76;
       const sw = spr.width * pistolPxScale;
       const sh = spr.height * pistolPxScale;
 
@@ -17568,8 +17420,8 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
       let rawLeft: number;
       let rawTop: number;
       if (inAdsModel) {
-        const adsRestLeft = Math.round(W * 0.5 - 119.5 * pistolPxScale) + (1 - adsSettle) * 32;
-        const adsRestTop = Math.round(H * 0.5 - 24.5 * pistolPxScale) + (1 - adsSettle) * 20;
+        const adsRestLeft = Math.round(W * 0.5 - meta.muzzle[0] * pistolPxScale) + (1 - adsSettle) * 32;
+        const adsRestTop = Math.round(H * 0.5 - meta.muzzle[1] * pistolPxScale) + (1 - adsSettle) * 20;
         rawLeft = adsRestLeft + Math.max(-14, Math.min(14, state.weaponLagX * 0.24)) + strideX + blastShakeX;
         rawTop = adsRestTop + Math.max(-12, Math.min(14, state.weaponLagY * 0.24)) + strideY + landDip - kick * 7 + settle * 4 + blastShakeY + equipDropY;
       } else {
@@ -17640,8 +17492,8 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
         ctx.translate(-sX, -sY);
       }
       if (kick > 0.002) {
-        const vpX = snapX + (inAdsModel ? 119.5 : 56) * pistolPxScale;
-        const vpY = snapY + (inAdsModel ? 24.5 : 34.5) * pistolPxScale;
+        const vpX = snapX + (inAdsModel ? meta.muzzle[0] : 56) * pistolPxScale;
+        const vpY = snapY + (inAdsModel ? meta.muzzle[1] : 34.5) * pistolPxScale;
         const sc = 1 + kick * (inAdsModel ? 0.18 : 0.22);
         ctx.translate(vpX, vpY);
         ctx.scale(sc, sc);
