@@ -1,3 +1,4 @@
+import { COMBAT_TEST_WEAPON_ORDER, WEAPON_DEFS, createInitialMegaLoadout, type MegaWeaponId, type MegaWeaponRuntimeState } from '../data/megaWeapons';
 import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import {
   EVENT_CARD_POOL,
@@ -1741,13 +1742,7 @@ export default function FirstPersonTestScreen({
   const PISTOL_RELOAD_SEC = 1.15;
   const PISTOL_BOLT_SPEED = 65.0;
   const PISTOL_BOLT_LIFE = 0.85;
-  const megaLoadoutRef = useRef<{
-    ARC_LANCE: { charge: number; overheated: boolean; manualVent: boolean; overheatTimer: number; overheatDuration: number };
-    PISTOL: { charge: number; overheated: boolean; manualVent: boolean; overheatTimer: number; overheatDuration: number };
-  }>({
-    ARC_LANCE: { charge: ARC_LANCE_MAX_CHARGE, overheated: false, manualVent: false, overheatTimer: 0, overheatDuration: ARC_LANCE_OVERHEAT_SEC },
-    PISTOL: { charge: PISTOL_MAX_MAG, overheated: false, manualVent: false, overheatTimer: 0, overheatDuration: PISTOL_RELOAD_SEC },
-  });
+  const megaLoadoutRef = useRef<Record<MegaWeaponId, MegaWeaponRuntimeState>>(createInitialMegaLoadout());
   const megaWeaponRef = useRef<FpsMegaWeaponState>({
     equipped: Boolean(initialCombatRange) || megaStory.hasMegaWeapon,
     weaponId: 'ARC_LANCE',
@@ -1819,7 +1814,7 @@ export default function FirstPersonTestScreen({
   const [megaHudCombat, setMegaHudCombat] = useState<{
     hp: number;
     shield: number;
-    weaponId?: 'ARC_LANCE' | 'PISTOL';
+    weaponId?: MegaWeaponId;
     charge: number;
     maxCharge?: number;
     overheated: boolean;
@@ -3050,22 +3045,7 @@ export default function FirstPersonTestScreen({
       adsHeldRef.current = false;
       adsBlendRef.current = 0;
       setIsAds(false);
-      megaLoadoutRef.current = {
-        ARC_LANCE: {
-          charge: ARC_LANCE_MAX_CHARGE,
-          overheated: false,
-          manualVent: false,
-          overheatTimer: 0,
-          overheatDuration: ARC_LANCE_OVERHEAT_SEC,
-        },
-        PISTOL: {
-          charge: PISTOL_MAX_MAG,
-          overheated: false,
-          manualVent: false,
-          overheatTimer: 0,
-          overheatDuration: PISTOL_RELOAD_SEC,
-        },
-      };
+      megaLoadoutRef.current = createInitialMegaLoadout();
       megaWeaponRef.current.equipped = true;
       megaWeaponRef.current.weaponId = 'PISTOL';
       megaWeaponRef.current.equipAnim = 1;
@@ -4786,7 +4766,7 @@ export default function FirstPersonTestScreen({
       c.fireCooldown = 0.22;
       w.recoil = Math.max(w.recoil, 0.14);
       try {
-        ChiptuneAudio.playArcLanceDryFire?.(w.weaponId === 'PISTOL' ? 1.42 : 1.0);
+        ChiptuneAudio.playArcLanceDryFire?.(WEAPON_DEFS[w.weaponId ?? 'ARC_LANCE'].dryFirePitch);
       } catch {}
       if (w.overheated) {
         const rem = Math.max(0.1, w.overheatTimer ?? 0).toFixed(1);
@@ -4801,16 +4781,21 @@ export default function FirstPersonTestScreen({
       return;
     }
 
-    const isPistol = w.weaponId === 'PISTOL';
+        const wid: MegaWeaponId = w.weaponId ?? 'ARC_LANCE';
+    const def = WEAPON_DEFS[wid];
     w.charge = Math.max(0, w.charge - 1);
     w.fireFlash = 1.0;
-    w.recoil = isPistol ? 0.82 : 1.0;
-    c.fireCooldown = isPistol ? PISTOL_FIRE_CD : ARC_LANCE_FIRE_CD;
-    c.crosshairBloom = Math.min(1, c.crosshairBloom + (isPistol ? 0.28 : 0.42));
+    w.recoil = def.recoil;
+    c.fireCooldown = def.fireCd;
+    c.crosshairBloom = Math.min(1, c.crosshairBloom + def.bloom);
     c.rechargeAcc = 0;
     c.rechargeDelay = 0;
     try {
-      if (isPistol) ChiptuneAudio.playPistolFire?.();
+      if (wid === 'PISTOL') ChiptuneAudio.playPistolFire?.();
+      else if (wid === 'VOLT_STRIKER') ChiptuneAudio.playVoltStrikerFire?.();
+      else if (wid === 'RAIL_MAGNUM') ChiptuneAudio.playRailMagnumFire?.();
+      else if (wid === 'DEFRAGMENTER') ChiptuneAudio.playDefragmenterFire?.();
+      else if (wid === 'EDISON_GUN') ChiptuneAudio.playEdisonGunFire?.();
       else ChiptuneAudio.playArcLanceFire?.();
     } catch {}
     if (layoutRef.current.id === 'megastructure-06') {
@@ -4820,40 +4805,33 @@ export default function FirstPersonTestScreen({
       svShot.noisePriority = 2;
     }
 
-    // Firing the final cell (1 -> 0) trips reload / thermal lockout
     if (w.charge === 0) {
       w.overheated = true;
-      if (isPistol) {
+      if (!def.usesOverheat) {
         w.manualVent = true;
-        w.overheatDuration = PISTOL_RELOAD_SEC;
-        w.overheatTimer = PISTOL_RELOAD_SEC;
-        try { ChiptuneAudio.playPistolOverheat?.(); } catch {}
-        showWhisper(`MK-II PISTOL // RELOADING (${PISTOL_RELOAD_SEC.toFixed(1)}s)`, 1300, 'DEFAULT');
+        w.overheatDuration = def.reloadSec;
+        w.overheatTimer = def.reloadSec;
+        try { ChiptuneAudio.playArcLanceOverheat?.(def.reloadPitch, 0.96); } catch {}
+        showWhisper(`${def.hudName} // RELOADING (${def.reloadSec.toFixed(1)}s)`, 1300, 'DEFAULT');
       } else {
         w.manualVent = false;
-        w.overheatDuration = ARC_LANCE_OVERHEAT_SEC;
-        w.overheatTimer = ARC_LANCE_OVERHEAT_SEC;
-        try {
-          ChiptuneAudio.playArcLanceOverheat?.();
-        } catch {}
-        showWhisper(`THERMAL OVERLOAD // ${ARC_LANCE_OVERHEAT_SEC.toFixed(1)}s VENTING LOCKOUT`, 2400, 'CRITICAL');
+        w.overheatDuration = def.reloadSec;
+        w.overheatTimer = def.reloadSec;
+        try { ChiptuneAudio.playArcLanceOverheat?.(def.reloadPitch, 0.96); } catch {}
+        showWhisper(`${def.hudName} // THERMAL OVERLOAD (${def.reloadSec.toFixed(1)}s)`, 2400, 'CRITICAL');
       }
     }
 
     const cam = camRef.current;
-    // Lock shot elevation to player's exact crosshair pitch BEFORE applying recoil climb
     const aimPitch = cam.pitch;
-    const kickPitch = isPistol
-      ? (adsBlendRef.current > 0.45 ? 0.011 : 0.018)
-      : (adsBlendRef.current > 0.45 ? 0.015 : 0.024);
+    const kickPitch = adsBlendRef.current > 0.45 ? def.kickPitchAds : def.kickPitchHip;
     cam.pitch = Math.min(0.42, cam.pitch + kickPitch);
-    c.recoilPitch = Math.min(0.068, c.recoilPitch + kickPitch);
+    c.recoilPitch = Math.min(0.11, c.recoilPitch + kickPitch);
 
     const dirX = Math.cos(cam.angle);
     const dirY = Math.sin(cam.angle);
-    const pushBack = isPistol ? 0.08 : 0.28;
-    simRef.current.velX -= dirX * pushBack;
-    simRef.current.velY -= dirY * pushBack;
+    simRef.current.velX -= dirX * def.pushBack;
+    simRef.current.velY -= dirY * def.pushBack;
 
     const eyeZ = cam.eyeZ ?? 0.5;
     const rightX = -dirY;
@@ -4862,7 +4840,6 @@ export default function FirstPersonTestScreen({
     const mwG = curGrid[0]?.length || 32;
     const mhG = curGrid.length || 32;
 
-    // Point-blank safety: clamp spawn if flush against a wall or enemy
     let spawnDist = 0.72;
     for (let s = 1; s <= 4; s++) {
       const testD = (0.72 * s) / 4;
@@ -4874,41 +4851,38 @@ export default function FirstPersonTestScreen({
       const blocked =
         tgx < 0 || tgy < 0 || tgx >= mwG || tgy >= mhG || ((curGrid[tgy]?.[tgx] ?? 1) !== 0 && (curGrid[tgy]?.[tgx] ?? 1) !== 3);
       if (blocked) {
-        spawnDist = Math.max(0.18, testD - 0.14);
-        break;
-      }
-      const nearEnemy = megaEnemiesRef.current.some(
-        (en) => en.state !== 'DEAD' && Math.hypot(en.x - testX, en.y - testY) < 0.38
-      );
-      if (nearEnemy) {
-        spawnDist = Math.max(0.24, testD - 0.12);
+        spawnDist = Math.max(0.18, testD - 0.16);
         break;
       }
     }
-
     const dRatio = spawnDist / 0.72;
     const sx = cam.x + dirX * spawnDist + rightX * (0.072 * dRatio);
     const sy = cam.y + dirY * spawnDist + rightY * (0.072 * dRatio);
     const sz = eyeZ + aimPitch * spawnDist - 0.048 * dRatio;
     const range = ARC_LANCE_CONVERGE_RANGE;
-    const tx = cam.x + dirX * range;
-    const ty = cam.y + dirY * range;
-    const tz = eyeZ + aimPitch * range;
-    const hLen = Math.hypot(tx - sx, ty - sy) || 1;
-    const speed = isPistol ? PISTOL_BOLT_SPEED : ARC_LANCE_BOLT_SPEED;
-    megaProjectilesRef.current.push({
-      id: `p-${performance.now()}-${Math.random()}`,
-      owner: 'PLAYER',
-      kind: isPistol ? 'PISTOL_SLUG' : 'ARC_BOLT',
-      damage: 1,
-      x: sx,
-      y: sy,
-      z: sz,
-      vx: ((tx - sx) / hLen) * speed,
-      vy: ((ty - sy) / hLen) * speed,
-      vz: ((tz - sz) / hLen) * speed,
-      life: isPistol ? PISTOL_BOLT_LIFE : ARC_LANCE_BOLT_LIFE,
-    });
+    const spread = adsBlendRef.current > 0.45 ? def.spreadAds : def.spreadHip;
+    for (let pIdx = 0; pIdx < def.pellets; pIdx++) {
+      const yawOff = spread > 0 ? (Math.random() - 0.5) * 2 * spread : 0;
+      const pitchOff = spread > 0 ? (Math.random() - 0.5) * 1.4 * spread : 0;
+      const pAng = cam.angle + yawOff;
+      const tx = cam.x + Math.cos(pAng) * range;
+      const ty = cam.y + Math.sin(pAng) * range;
+      const tz = eyeZ + (aimPitch + pitchOff) * range;
+      const hLen = Math.hypot(tx - sx, ty - sy) || 1;
+      megaProjectilesRef.current.push({
+        id: `p-${performance.now()}-${pIdx}-${Math.random()}`,
+        owner: 'PLAYER',
+        kind: def.projectileKind,
+        damage: def.damage,
+        x: sx,
+        y: sy,
+        z: sz,
+        vx: ((tx - sx) / hLen) * def.projectileSpeed,
+        vy: ((ty - sy) / hLen) * def.projectileSpeed,
+        vz: ((tz - sz) / hLen) * def.projectileSpeed,
+        life: def.projectileLife,
+      });
+    }
   }, [hasLineOfSight, showWhisper]);
 
   const ventMegaWeapon = useCallback(() => {
@@ -4919,9 +4893,9 @@ export default function FirstPersonTestScreen({
     const w = megaWeaponRef.current;
     if ((w.equipAnim ?? 1) < 0.82) return;
     if (w.overheated || w.charge >= w.maxCharge) return;
-    const isPistol = w.weaponId === 'PISTOL';
+        const def = WEAPON_DEFS[w.weaponId ?? 'ARC_LANCE'];
     const missingFrac = (w.maxCharge - w.charge) / Math.max(1, w.maxCharge);
-    const ventDur = isPistol ? PISTOL_RELOAD_SEC : +(0.45 + 0.85 * missingFrac).toFixed(2);
+    const ventDur = !def.usesOverheat ? def.reloadSec : +(0.45 + 0.85 * missingFrac).toFixed(2);
     w.overheated = true;
     w.manualVent = true;
     w.overheatDuration = ventDur;
@@ -4931,34 +4905,38 @@ export default function FirstPersonTestScreen({
     c.rechargeDelay = 0;
     setIsAds(false);
     try {
-      if (isPistol) ChiptuneAudio.playPistolReload?.();
-      else ChiptuneAudio.playArcLanceVent?.();
+      if (!def.usesOverheat) ChiptuneAudio.playArcLanceVent?.(def.reloadPitch, 0.95);
+      else ChiptuneAudio.playArcLanceVent?.(def.reloadPitch, 0.95);
     } catch {}
     showWhisper(
-      isPistol
-        ? `MK-II PISTOL // RELOADING (${ventDur.toFixed(1)}s)`
+      !def.usesOverheat
+        ? `${def.hudName} // RELOADING (${ventDur.toFixed(1)}s)`
         : `ACTIVE VENT // PURGING CAPACITOR (${ventDur.toFixed(1)}s)`,
       1300,
       'DEFAULT'
     );
   }, [showWhisper]);
 
-  const switchMegaWeapon = useCallback((targetId: 'ARC_LANCE' | 'PISTOL') => {
-    if (layoutRef.current.id !== 'mega-combat-test-range' && layoutRef.current.id !== 'mega-nacht-test') return;
+    const switchMegaWeapon = useCallback((targetId: MegaWeaponId) => {
+    const lid = layoutRef.current.id;
+    if (lid !== 'mega-combat-test-range' && lid !== 'mega-nacht-test') return;
+    if (lid === 'mega-nacht-test' && targetId !== 'ARC_LANCE' && targetId !== 'PISTOL') return;
     if (!rangeArmedRef.current) return;
     const w = megaWeaponRef.current;
-    const curId = w.weaponId ?? 'ARC_LANCE';
+    const curId: MegaWeaponId = w.weaponId ?? 'ARC_LANCE';
     if (curId === targetId) return;
+    const curDef = WEAPON_DEFS[curId];
     megaLoadoutRef.current[curId] = {
       charge: w.charge,
       overheated: Boolean(w.overheated),
       manualVent: Boolean(w.manualVent),
       overheatTimer: Math.max(0, w.overheatTimer ?? 0),
-      overheatDuration: Math.max(0.1, w.overheatDuration ?? (curId === 'PISTOL' ? PISTOL_RELOAD_SEC : ARC_LANCE_OVERHEAT_SEC)),
+      overheatDuration: Math.max(0.1, w.overheatDuration ?? curDef.reloadSec),
     };
+    const nextDef = WEAPON_DEFS[targetId];
     const next = megaLoadoutRef.current[targetId];
     w.weaponId = targetId;
-    w.maxCharge = targetId === 'PISTOL' ? PISTOL_MAX_MAG : ARC_LANCE_MAX_CHARGE;
+    w.maxCharge = nextDef.maxAmmo;
     w.charge = Math.min(w.maxCharge, next.charge);
     w.overheated = next.overheated;
     w.manualVent = next.manualVent;
@@ -4969,8 +4947,8 @@ export default function FirstPersonTestScreen({
     w.equipAnim = 0.28;
     adsBlendRef.current = 0;
     setIsAds(false);
-    try { ChiptuneAudio.playWeaponSwitch?.(targetId === 'PISTOL' ? 1.32 : 0.95); } catch {}
-    showWhisper(targetId === 'PISTOL' ? 'EQUIPPED // MK-II SERVICE PISTOL' : 'EQUIPPED // ARC-LANCE', 1100, 'DEFAULT');
+    try { ChiptuneAudio.playWeaponSwitch?.(nextDef.switchPitch); } catch {}
+    showWhisper(`EQUIPPED // ${nextDef.equipLabel}`, 1100, 'DEFAULT');
   }, [showWhisper]);
 
   useEffect(() => {
@@ -5237,15 +5215,18 @@ export default function FirstPersonTestScreen({
         return;
       }
 
-      if (
-        (k === '2' || e.code === 'Digit2') &&
+            if (
         (layout.id === 'mega-combat-test-range' || layout.id === 'mega-nacht-test') &&
         !e.repeat &&
         !modalPausedRef.current
       ) {
-        e.preventDefault();
-        switchMegaWeapon('PISTOL');
-        return;
+        const slotMap: Record<string, MegaWeaponId> = { Digit2: 'PISTOL', Digit3: 'VOLT_STRIKER', Digit4: 'RAIL_MAGNUM', Digit5: 'DEFRAGMENTER', Digit6: 'EDISON_GUN', '2': 'PISTOL', '3': 'VOLT_STRIKER', '4': 'RAIL_MAGNUM', '5': 'DEFRAGMENTER', '6': 'EDISON_GUN' };
+        const picked = slotMap[e.code] || slotMap[k];
+        if (picked) {
+          e.preventDefault();
+          switchMegaWeapon(picked);
+          return;
+        }
       }
 
       if (k === 'r' && layout.megastructure && !e.repeat && !modalPausedRef.current) {
@@ -6750,7 +6731,7 @@ export default function FirstPersonTestScreen({
           const isRange = layout.id === 'mega-combat-test-range' || isNacht;
           const hasWeaponNow = isRange ? rangeArmedRef.current : megaStoryRef.current.hasMegaWeapon;
           w.equipped = hasWeaponNow;
-          if (layout.id !== 'mega-combat-test-range' && layout.id !== 'mega-nacht-test' && w.weaponId === 'PISTOL') {
+          if (layout.id !== 'mega-combat-test-range' && layout.id !== 'mega-nacht-test' && (w.weaponId ?? 'ARC_LANCE') !== 'ARC_LANCE') {
             w.weaponId = 'ARC_LANCE';
             w.maxCharge = ARC_LANCE_MAX_CHARGE;
             w.charge = ARC_LANCE_MAX_CHARGE;
@@ -6824,7 +6805,7 @@ export default function FirstPersonTestScreen({
             !modalPausedRef.current &&
             c.fireCooldown <= 0 &&
             !w.overheated &&
-            w.weaponId !== 'PISTOL' &&
+            WEAPON_DEFS[w.weaponId ?? 'ARC_LANCE'].isAuto &&
             w.charge >= 1
           ) {
             combatRangeActionsRef.current.fire();
@@ -6845,12 +6826,13 @@ export default function FirstPersonTestScreen({
               w.charge = w.maxCharge;
               w.recoil = Math.max(w.recoil, 0.20);
               try {
-                ChiptuneAudio.playArcLanceCoolComplete?.(w.weaponId === 'PISTOL' ? 1.38 : 1.0);
+                                const doneDef = WEAPON_DEFS[w.weaponId ?? 'ARC_LANCE'];
+                ChiptuneAudio.playArcLanceCoolComplete?.(doneDef.reloadPitch);
               } catch {}
-              const isPistolDone = w.weaponId === 'PISTOL';
+              const doneDef = WEAPON_DEFS[w.weaponId ?? 'ARC_LANCE'];
               showWhisper(
-                isPistolDone
-                  ? 'MK-II PISTOL // MAGAZINE LOADED'
+                !doneDef.usesOverheat
+                  ? `${doneDef.hudName} // MAGAZINE LOADED`
                   : wasManual
                     ? 'CAPACITOR PURGED // FULL CHARGE'
                     : 'ARC-LANCE COOLED // CAPACITOR READY',
@@ -9573,7 +9555,9 @@ export default function FirstPersonTestScreen({
       onWheel={(e) => {
         if ((layoutRef.current.id !== 'mega-combat-test-range' && layoutRef.current.id !== 'mega-nacht-test') || modalPausedRef.current) return;
         if (Math.abs(e.deltaY) < 4) return;
-        const nextId = (megaWeaponRef.current.weaponId ?? 'ARC_LANCE') === 'ARC_LANCE' ? 'PISTOL' : 'ARC_LANCE';
+                const order: MegaWeaponId[] = layoutRef.current.id === 'mega-combat-test-range' ? COMBAT_TEST_WEAPON_ORDER : ['ARC_LANCE', 'PISTOL'];
+        const curIdx = Math.max(0, order.indexOf(megaWeaponRef.current.weaponId ?? 'ARC_LANCE'));
+        const nextId = order[(curIdx + (e.deltaY > 0 ? 1 : -1) + order.length) % order.length];
         switchMegaWeapon(nextId);
       }}
       onPointerDown={handleViewportPointerDown}
@@ -9775,9 +9759,9 @@ export default function FirstPersonTestScreen({
             {isMegaArmed ? (
               <>
                 {(() => {
-                  const isPistolHud = megaHudCombat.weaponId === 'PISTOL';
-                  const maxC = Math.max(1, megaHudCombat.maxCharge ?? (isPistolHud ? PISTOL_MAX_MAG : ARC_LANCE_MAX_CHARGE));
-                  const heatDur = Math.max(0.1, megaHudCombat.overheatDuration ?? (isPistolHud ? PISTOL_RELOAD_SEC : ARC_LANCE_OVERHEAT_SEC));
+                                    const hudDef = WEAPON_DEFS[megaHudCombat.weaponId ?? 'ARC_LANCE'];
+                  const maxC = Math.max(1, megaHudCombat.maxCharge ?? hudDef.maxAmmo);
+                  const heatDur = Math.max(0.1, megaHudCombat.overheatDuration ?? hudDef.reloadSec);
                   const isManualVent = Boolean(megaHudCombat.overheated && megaHudCombat.manualVent);
                   const chargeRatio = megaHudCombat.charge / maxC;
                   const barPct = isManualVent
@@ -9797,12 +9781,10 @@ export default function FirstPersonTestScreen({
                           }
                         >
                           {isManualVent
-                            ? `${isPistolHud ? 'RELOAD' : 'VENTING'} ${megaHudCombat.overheatTimer.toFixed(1)}S`
+                            ? `${!hudDef.usesOverheat ? 'RELOAD' : 'VENTING'} ${megaHudCombat.overheatTimer.toFixed(1)}S`
                             : megaHudCombat.overheated
                               ? `OVERHEAT ${megaHudCombat.overheatTimer.toFixed(1)}S`
-                              : isPistolHud
-                                ? 'MK-II PISTOL'
-                                : 'ARC-LANCE'}
+                              : hudDef.hudName}
                         </span>
                         <span
                           className={

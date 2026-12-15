@@ -639,6 +639,45 @@ export function stepMegaProjectiles(params: {
   const { curGrid, curFloorH, mw, mh, isSpecimenStepSafe, isConstructStepSafe } = makeNavHelpers(geo, enemies, sameLayerPortals);
   const nextProjs: FpsMegaProjectile[] = [];
 
+  const detonateEdisonEmp = (bx: number, by: number, bz: number | undefined, baseDmg: number, excludeId?: string) => {
+    const splashR = 2.4;
+    for (let k = 0; k < 4; k++) {
+      const a = (k / 4) * Math.PI * 2 + 0.4;
+      spawnSpark(bx + Math.cos(a) * 0.45, by + Math.sin(a) * 0.45, bz);
+    }
+    let anyHit = false;
+    let anyKill = false;
+    for (const en of enemies) {
+      if (en.id === excludeId || en.state === 'DEAD' || (en.kind === 'FIREWALL_CORE' && (en.hp <= 0 || en.shielded || en.invulnerable))) continue;
+      const d = Math.hypot(en.x - bx, en.y - by);
+      if (d > splashR) continue;
+      const falloff = 0.45 + 0.45 * (1 - d / splashR);
+      en.hp = Math.max(0, en.hp - baseDmg * falloff);
+      en.hurtFlash = 1.0;
+      en.flinch = en.kind === 'FIREWALL_CORE' ? 0.5 : 0.85;
+      anyHit = true;
+      let ai = enemyAi[en.id];
+      if (ai) {
+        ai.aggroed = true;
+        ai.lastSeenX = cam.x;
+        ai.lastSeenY = cam.y;
+        ai.memoryTimer = 5.0;
+      }
+      if (en.hp <= 0) {
+        if (en.kind !== 'FIREWALL_CORE' || en.id.startsWith('s09-relay-')) en.state = 'DEAD';
+        en.telegraphCharge = 0;
+        en.attackMode = undefined;
+        anyKill = true;
+      } else {
+        en.state = 'ALERT';
+      }
+    }
+    if (anyHit) {
+      c.hitmarker = 1.0;
+      if (anyKill) c.hitmarkerKill = true;
+      try { ChiptuneAudio.playEnemyHit?.(anyKill); } catch {}
+    }
+  };
   const spawnSpark = (sx: number, sy: number, sz?: number) => {
     nextProjs.push({
       id: `sp-${performance.now()}-${Math.random()}`,
@@ -934,6 +973,7 @@ export function stepMegaProjectiles(params: {
               en.state = 'ALERT';
               try { ChiptuneAudio.playEnemyHit?.(false); } catch {}
             }
+            if (pr.kind === 'EDISON_EMP') detonateEdisonEmp(closestX, closestY, closestZ, pr.damage ?? 1.35, en.id);
             hit = true;
             break;
           }
@@ -952,7 +992,10 @@ export function stepMegaProjectiles(params: {
     }
     if (!hit) {
       if (geoBlocked) {
-        if (!geoSilent) spawnSpark(geoSparkX, geoSparkY, geoSparkZ);
+        if (!geoSilent) {
+          spawnSpark(geoSparkX, geoSparkY, geoSparkZ);
+          if (pr.kind === 'EDISON_EMP') detonateEdisonEmp(geoSparkX, geoSparkY, geoSparkZ, pr.damage ?? 1.35);
+        }
       } else {
         nextProjs.push(pr);
       }

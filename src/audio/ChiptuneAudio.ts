@@ -43,6 +43,10 @@ export interface ChiptuneAudioType {
   playPistolFire?: () => void;
   playPistolReload?: () => void;
   playPistolOverheat?: () => void;
+  playVoltStrikerFire?: () => void;
+  playRailMagnumFire?: () => void;
+  playDefragmenterFire?: () => void;
+  playEdisonGunFire?: () => void;
   playEnemyHit?: (killed?: boolean) => void;
   playPlayerHurt?: () => void;
   playWeaponEquip?: () => void;
@@ -679,6 +683,119 @@ export const ChiptuneAudio: any = {
 
   playPistolReload() {
     this.playArcLanceVent(1.48, 0.95);
+  },
+
+  playVoltStrikerFire() {
+    if (this.sfxVolume <= 0.001) return;
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const dest = this.sfxBus || this.ctx.destination;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(1180 + Math.random() * 140, now);
+    osc.frequency.exponentialRampToValueAtTime(210, now + 0.055);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.18, now + 0.003);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.062);
+    osc.connect(g);
+    g.connect(dest);
+    osc.start(now);
+    osc.stop(now + 0.066);
+    this.playArcLanceFire(1.88, 0.52, 520);
+  },
+
+  playRailMagnumFire() {
+    if (this.sfxVolume <= 0.001) return;
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const dest = this.sfxBus || this.ctx.destination;
+    const now = this.ctx.currentTime;
+    const sub = this.ctx.createOscillator();
+    const sg = this.ctx.createGain();
+    sub.type = 'triangle';
+    sub.frequency.setValueAtTime(220, now);
+    sub.frequency.exponentialRampToValueAtTime(42, now + 0.22);
+    sg.gain.setValueAtTime(0.0001, now);
+    sg.gain.linearRampToValueAtTime(0.42, now + 0.004);
+    sg.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
+    sub.connect(sg);
+    sg.connect(dest);
+    sub.start(now);
+    sub.stop(now + 0.25);
+    const ping = this.ctx.createOscillator();
+    const pg = this.ctx.createGain();
+    ping.type = 'square';
+    ping.frequency.setValueAtTime(1620, now);
+    ping.frequency.exponentialRampToValueAtTime(540, now + 0.14);
+    pg.gain.setValueAtTime(0.0001, now);
+    pg.gain.linearRampToValueAtTime(0.12, now + 0.003);
+    pg.gain.exponentialRampToValueAtTime(0.0001, now + 0.15);
+    ping.connect(pg);
+    pg.connect(dest);
+    ping.start(now);
+    ping.stop(now + 0.16);
+    this.playArcLanceFire(0.66, 1.05, 0);
+  },
+
+  playDefragmenterFire() {
+    if (this.sfxVolume <= 0.001) return;
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const dest = this.sfxBus || this.ctx.destination;
+    const now = this.ctx.currentTime;
+    const boom = this.ctx.createOscillator();
+    const bg = this.ctx.createGain();
+    boom.type = 'sawtooth';
+    boom.frequency.setValueAtTime(165, now);
+    boom.frequency.exponentialRampToValueAtTime(34, now + 0.28);
+    bg.gain.setValueAtTime(0.0001, now);
+    bg.gain.linearRampToValueAtTime(0.46, now + 0.006);
+    bg.gain.exponentialRampToValueAtTime(0.0001, now + 0.30);
+    boom.connect(bg);
+    bg.connect(dest);
+    boom.start(now);
+    boom.stop(now + 0.31);
+    this.playArcLanceFire(0.54, 1.15, 0);
+  },
+
+    playEdisonGunFire() {
+    if (this.sfxVolume <= 0.001) return;
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const dest = this.sfxBus || this.ctx.destination;
+    const now = this.ctx.currentTime;
+    const sub = this.ctx.createOscillator();
+    const sg = this.ctx.createGain();
+    sub.type = 'triangle';
+    sub.frequency.setValueAtTime(175, now);
+    sub.frequency.exponentialRampToValueAtTime(38, now + 0.24);
+    sg.gain.setValueAtTime(0.0001, now);
+    sg.gain.linearRampToValueAtTime(0.38, now + 0.005);
+    sg.gain.exponentialRampToValueAtTime(0.0001, now + 0.26);
+    sub.connect(sg);
+    sg.connect(dest);
+    sub.start(now);
+    sub.stop(now + 0.27);
+    const osc = this.ctx.createOscillator();
+    const lfo = this.ctx.createOscillator();
+    const lfoGain = this.ctx.createGain();
+    const g = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(520, now);
+    osc.frequency.exponentialRampToValueAtTime(115, now + 0.22);
+    lfo.type = 'square';
+    lfo.frequency.setValueAtTime(42, now);
+    lfoGain.gain.setValueAtTime(95, now);
+    lfo.connect(lfoGain);
+    lfoGain.connect(osc.frequency);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.24, now + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.23);
+    osc.connect(g);
+    g.connect(dest);
+    osc.start(now);
+    lfo.start(now);
+    osc.stop(now + 0.24);
+    lfo.stop(now + 0.24);
+    this.playArcLanceFire(0.62, 0.85, 0);
   },
 
   playWeaponSwitch(pitchMul = 1.0) {

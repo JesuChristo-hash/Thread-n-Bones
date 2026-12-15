@@ -1,3 +1,4 @@
+import { WEAPON_DEFS, type MegaPlayerProjectileKind, type MegaWeaponId } from '../data/megaWeapons';
 import type { CardDef } from '../data/gameData';
 import { getCardArtUrl } from '../data/gameData';
 import {
@@ -3731,6 +3732,7 @@ interface MegaPixelSpriteBank {
   pistolAdsIdle: HTMLCanvasElement;
   pistolAdsFire: HTMLCanvasElement;
   pistolAdsRearSight: HTMLCanvasElement;
+  extraWeapons?: Partial<Record<MegaWeaponId, { hipIdle: HTMLCanvasElement; hipFire: HTMLCanvasElement; adsIdle: HTMLCanvasElement; adsFire: HTMLCanvasElement }>>;
   pistolMeta: {
     muzzle: [number, number];
     compPortL: [number, number];
@@ -3847,6 +3849,10 @@ interface MegaPixelSpriteBank {
   firewallWaveRaw: MegaRawSprite;
   arcBoltRaw: MegaRawSprite;
   pistolSlugRaw: MegaRawSprite;
+  voltSlugRaw: MegaRawSprite;
+  railSlugRaw: MegaRawSprite;
+  defragPelletRaw: MegaRawSprite;
+  edisonEmpRaw: MegaRawSprite;
   arcSparkRaw: MegaRawSprite;
   enemyPulseRaw: MegaRawSprite;
   specimenBileRaw: MegaRawSprite;
@@ -10459,6 +10465,34 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
             img.src = url;
           };
 
+                    const extraWeapons: Partial<Record<MegaWeaponId, { hipIdle: HTMLCanvasElement; hipFire: HTMLCanvasElement; adsIdle: HTMLCanvasElement; adsFire: HTMLCanvasElement }>> = {};
+          const loadExtraWeaponFrame = (url: string): HTMLCanvasElement => {
+            const cv = document.createElement('canvas');
+            cv.width = 480;
+            cv.height = 320;
+            if (typeof Image !== 'undefined') {
+              const im = new Image();
+              im.onload = () => {
+                const c2 = cv.getContext('2d');
+                if (!c2) return;
+                c2.imageSmoothingEnabled = false;
+                c2.clearRect(0, 0, cv.width, cv.height);
+                c2.drawImage(im, 0, 0, cv.width, cv.height);
+              };
+              im.src = url;
+            }
+            return cv;
+          };
+          (Object.keys(WEAPON_DEFS) as MegaWeaponId[]).forEach((wid) => {
+            const sp = WEAPON_DEFS[wid].sprites;
+            if (!sp) return;
+            extraWeapons[wid] = {
+              hipIdle: loadExtraWeaponFrame(sp.hipIdle),
+              hipFire: loadExtraWeaponFrame(sp.hipFire),
+              adsIdle: loadExtraWeaponFrame(sp.adsIdle),
+              adsFire: loadExtraWeaponFrame(sp.adsFire),
+            };
+          });
           const pistolBundle = {
             pistolIdle: buildPistolHip(false),
             pistolFire: buildPistolHip(true),
@@ -10468,6 +10502,7 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
             pistolAdsRearSight: buildPistolAdsRearSight(),
             pistolMeta,
             pistolAdsMeta,
+            extraWeapons,
           };
           loadPistolPngInto(pistolBundle.pistolIdle, '/assets/weapons/pistol_hip_idle.png', 'hip', pistolBundle.pistolRearSight);
           loadPistolPngInto(pistolBundle.pistolFire, '/assets/weapons/pistol_hip_fire.png', 'hip');
@@ -10523,6 +10558,31 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
           g.fillRect(10, 10, 4, 4);
           g.fillRect(9, 11, 6, 2);
           g.fillRect(11, 9, 2, 6);
+        }, false),
+        voltSlugRaw: makeRaw(24, 24, (g) => {
+          g.fillStyle = '#0891b2'; g.fillRect(3, 10, 18, 4); g.fillRect(10, 3, 4, 18);
+          g.fillStyle = '#22d3ee'; g.fillRect(6, 8, 12, 8); g.fillRect(8, 6, 8, 12);
+          g.fillStyle = '#cffafe'; g.fillRect(8, 9, 8, 6); g.fillRect(9, 8, 6, 8);
+          g.fillStyle = '#ffffff'; g.fillRect(10, 10, 4, 4);
+        }, false),
+        railSlugRaw: makeRaw(28, 28, (g) => {
+          g.fillStyle = '#b45309'; g.fillRect(2, 12, 24, 4); g.fillRect(12, 2, 4, 24);
+          g.fillStyle = '#f59e0b'; g.fillRect(5, 9, 18, 10); g.fillRect(9, 5, 10, 18);
+          g.fillStyle = '#fde68a'; g.fillRect(8, 8, 12, 12);
+          g.fillStyle = '#ffffff'; g.fillRect(11, 11, 6, 6);
+        }, false),
+        defragPelletRaw: makeRaw(20, 20, (g) => {
+          g.fillStyle = '#c2410c'; g.fillRect(4, 7, 12, 6); g.fillRect(7, 4, 6, 12);
+          g.fillStyle = '#f97316'; g.fillRect(5, 6, 10, 8); g.fillRect(6, 5, 8, 10);
+          g.fillStyle = '#fed7aa'; g.fillRect(7, 7, 6, 6);
+          g.fillStyle = '#ffffff'; g.fillRect(8, 8, 4, 4);
+        }, false),
+                edisonEmpRaw: makeRaw(28, 28, (g) => {
+          g.fillStyle = '#7f1d1d'; g.fillRect(2, 10, 24, 8); g.fillRect(10, 2, 8, 24); g.fillRect(5, 5, 18, 18);
+          g.fillStyle = '#dc2626'; g.fillRect(5, 8, 18, 12); g.fillRect(8, 5, 12, 18);
+          g.fillStyle = '#ef4444'; g.fillRect(8, 8, 12, 12);
+          g.fillStyle = '#fecaca'; g.fillRect(10, 10, 8, 8);
+          g.fillStyle = '#ffffff'; g.fillRect(12, 12, 4, 4);
         }, false),
         arcBoltRaw: makeRaw(32, 32, (g) => {
           // Wide ionized plasma field & jagged electric corona tendrils
@@ -11522,7 +11582,7 @@ export interface FpsMegaEnemy {
 export interface FpsMegaProjectile {
   id: string;
   owner: 'PLAYER' | 'ENEMY' | 'SPARK';
-  kind?: 'ARC_BOLT' | 'PISTOL_SLUG' | 'CONSTRUCT_ORB' | 'SPECIMEN_BILE' | 'SPARK' | 'FIREWALL_WAVE';
+  kind?: MegaPlayerProjectileKind | 'CONSTRUCT_ORB' | 'SPECIMEN_BILE' | 'SPARK' | 'FIREWALL_WAVE';
   damage?: number;
   x: number;
   y: number;
@@ -11536,7 +11596,7 @@ export interface FpsMegaProjectile {
 
 export interface FpsMegaWeaponState {
   equipped: boolean;
-  weaponId?: 'ARC_LANCE' | 'PISTOL';
+  weaponId?: MegaWeaponId;
   fireFlash: number;
   recoil: number;
   charge: number;
@@ -15689,7 +15749,15 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
           : pr.owner === 'PLAYER'
           ? pr.kind === 'PISTOL_SLUG'
             ? megaSprites.pistolSlugRaw
-            : megaSprites.arcBoltRaw
+            : pr.kind === 'VOLT_SLUG'
+              ? megaSprites.voltSlugRaw
+              : pr.kind === 'RAIL_SLUG'
+                ? megaSprites.railSlugRaw
+                : pr.kind === 'DEFRAG_PELLET'
+                  ? megaSprites.defragPelletRaw
+                  : pr.kind === 'EDISON_EMP'
+                    ? megaSprites.edisonEmpRaw
+                    : megaSprites.arcBoltRaw
           : pr.kind === 'SPECIMEN_BILE'
             ? megaSprites.specimenBileRaw
             : megaSprites.enemyPulseRaw;
@@ -15699,9 +15767,13 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
         : isSpark
           ? 0.34 + Math.min(1, pr.life / 0.18) * 0.42
         : pr.owner === 'PLAYER'
-          ? pr.kind === 'PISTOL_SLUG'
-            ? 0.11 + nearRamp * 0.13
-            : 0.18 + nearRamp * 0.24
+          ? pr.kind === 'DEFRAG_PELLET'
+            ? 0.09 + nearRamp * 0.10
+            : pr.kind === 'PISTOL_SLUG' || pr.kind === 'VOLT_SLUG'
+              ? 0.11 + nearRamp * 0.13
+              : pr.kind === 'RAIL_SLUG' || pr.kind === 'EDISON_EMP'
+                ? 0.16 + nearRamp * 0.20
+                : 0.18 + nearRamp * 0.24
           : pr.kind === 'SPECIMEN_BILE'
             ? 0.23
             : 0.27;
@@ -17421,7 +17493,94 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
     const hasLance = Boolean(mw?.equipped);
     const pxScale = 3;
 
-    if (hasLance && mw!.weaponId === 'PISTOL') {
+    const extraSet = hasLance && mw!.weaponId ? bank.extraWeapons?.[mw!.weaponId] : undefined;
+    if (hasLance && extraSet && mw!.weaponId) {
+      const wDef = WEAPON_DEFS[mw!.weaponId];
+      const r = mw!.recoil ?? 0;
+      const isReloading = Boolean(mw!.overheated);
+      const relDur = Math.max(0.1, mw!.overheatDuration ?? wDef.reloadSec);
+      const relTimer = Math.max(0, mw!.overheatTimer ?? 0);
+      const relElapsed = isReloading ? Math.max(0, relDur - relTimer) : 0;
+      const smooth01 = (v: number) => {
+        const cl = Math.max(0, Math.min(1, v));
+        return cl * cl * (3 - 2 * cl);
+      };
+      const relPoseElapsed = Math.max(0, relElapsed - 0.10);
+      const relIn = Math.min(0.22, relDur * 0.28);
+      const relOut = Math.min(0.24, relDur * 0.30);
+      const reloadPose = isReloading ? smooth01(relPoseElapsed / relIn) * smooth01(relTimer / relOut) : 0;
+      const equipRaw = Math.max(0, Math.min(1, mw!.equipAnim ?? 1));
+      const equipEase = 1 - Math.pow(1 - equipRaw, 3);
+      const equipDropY = (1 - equipEase) * 240;
+      const equipShiftX = (1 - equipEase) * 80;
+      const rawAds = isReloading || equipRaw < 0.85 ? 0 : Math.max(0, Math.min(1, mw!.ads ?? 0));
+      const eAds = smooth01(rawAds);
+      const inAdsModel = eAds >= 0.48;
+      const hipRaise = inAdsModel ? 1 : smooth01(eAds / 0.48);
+      const adsSettle = inAdsModel ? smooth01((eAds - 0.48) / 0.52) : 0;
+      const flashHot = mw!.fireFlash > 0.18;
+      const spr = inAdsModel
+        ? (flashHot ? extraSet.adsFire : extraSet.adsIdle)
+        : (flashHot ? extraSet.hipFire : extraSet.hipIdle);
+            const vmScale = inAdsModel ? 1.85 : (wDef.hipScale ?? 1.45);
+      const sw = Math.round(spr.width * vmScale);
+      const sh = Math.round(spr.height * vmScale);
+            const rScale = wDef.recoil * (inAdsModel ? (wDef.adsRecoilMul ?? 1) : 1);
+      const kickRaw = r > 0.62 ? 0.84 + ((r - 0.62) / 0.38) * 0.16 : Math.pow(Math.max(0, r) / 0.62, 1.35) * 0.84;
+      const kick = r > 0 ? Math.max(0, Math.min(1, kickRaw)) : 0;
+      const settle = r > 0 && r < 0.48 ? Math.sin((r / 0.48) * Math.PI) : 0;
+      const blastPeak = r > 0.66 ? Math.min(1, (r - 0.66) / 0.24) : 0;
+      const blastShakeX = blastPeak > 0 ? Math.sin(t * 178) * (inAdsModel ? 3.2 : 6.2) * blastPeak * rScale : 0;
+      const blastShakeY = blastPeak > 0 ? Math.cos(t * 154) * (inAdsModel ? 3.4 : 5.4) * blastPeak * rScale : 0;
+      const sprintPose = inAdsModel || isReloading ? 0 : Math.max(0, Math.min(1, (cam.sprintBlend ?? 0) * (1 - hipRaise) * (1 - Math.min(1, r * 1.6))));
+      const swayDamp = inAdsModel ? 1 - adsSettle * 0.78 : 1 - hipRaise * 0.35;
+      const strideBoost = 1 + sprintPose * 1.35;
+      const strideX = Math.sin(state.swayPhase * 0.88) * 7.5 * swayDamp * strideBoost;
+      const strideY = (Math.abs(Math.cos(state.swayPhase * 0.88)) * 7.5 * strideBoost + Math.sin(t * 1.85) * 1.6) * swayDamp;
+      const landDip = (cam.landingRecoil ?? 0) * (inAdsModel ? 14 : 24);
+      const punchScale = 1 + kick * (inAdsModel ? 0.042 : 0.068) * rScale;
+      const recoilRot = kick * (inAdsModel ? 0.028 : 0.085) * rScale;
+      let drawX: number;
+      let drawY: number;
+      if (inAdsModel) {
+        const sight = wDef.adsSight ?? [spr.width * 0.5, spr.height * 0.34];
+        const adsRestLeft = Math.round(W * 0.5 - sight[0] * vmScale) + (1 - adsSettle) * 28;
+        const adsRestTop = Math.round(H * 0.5 - sight[1] * vmScale) + (1 - adsSettle) * 18;
+        drawX = adsRestLeft + Math.max(-14, Math.min(14, state.weaponLagX * 0.24)) + strideX + blastShakeX;
+        drawY = adsRestTop + Math.max(-12, Math.min(14, state.weaponLagY * 0.24)) + strideY + landDip + kick * 22 * rScale - settle * 6 * rScale + blastShakeY + equipDropY;
+      } else {
+        const restLeft = Math.round(W - sw + (cam.isTouch ? 18 : 42)) - hipRaise * 140;
+        const restTop = Math.round(H - sh + 52) - hipRaise * 18;
+        drawX = restLeft + Math.max(-32, Math.min(32, state.weaponLagX * 0.65 * swayDamp)) + strideX + kick * 40 * rScale - settle * 10 * rScale + blastShakeX - sprintPose * 22 + equipShiftX;
+        drawY = restTop + Math.max(-20, Math.min(30, state.weaponLagY * 0.65 * swayDamp)) + strideY + landDip + kick * 30 * rScale - settle * 8 * rScale + blastShakeY + reloadPose * 140 + sprintPose * 28 + equipDropY;
+      }
+      ctx.save();
+      const pivX = drawX + sw * 0.55;
+      const pivY = drawY + sh * 0.85;
+      if (reloadPose > 0.01 || sprintPose > 0.01 || kick > 0.005) {
+        ctx.translate(pivX, pivY);
+        ctx.rotate(reloadPose * 0.26 + sprintPose * -0.14 + recoilRot);
+        ctx.scale(punchScale, punchScale);
+        ctx.translate(-pivX, -pivY);
+      }
+      if (mw!.fireFlash > 0.04) {
+        const fx = inAdsModel ? W * 0.5 : drawX + sw * 0.44;
+        const fy = inAdsModel ? H * 0.44 : drawY + sh * 0.34;
+        const br = 110 * Math.pow(mw!.fireFlash, 0.7);
+        const grd = ctx.createRadialGradient(fx, fy, 4, fx, fy, br);
+        grd.addColorStop(0, wDef.flashCore);
+        grd.addColorStop(0.35, wDef.flashColor);
+        grd.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.save();
+        ctx.globalAlpha = mw!.fireFlash * 0.42;
+        ctx.fillStyle = grd;
+        ctx.fillRect(fx - br, fy - br, br * 2, br * 2);
+        ctx.restore();
+      }
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(spr, Math.round(drawX), Math.round(drawY), sw, sh);
+      ctx.restore();
+    } else if (hasLance && mw!.weaponId === 'PISTOL') {
       const r = mw!.recoil ?? 0;
       const isReloading = Boolean(mw!.overheated);
       const relDur = Math.max(0.1, mw!.overheatDuration ?? 1.15);
