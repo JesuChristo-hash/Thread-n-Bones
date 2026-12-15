@@ -1125,8 +1125,8 @@ export default function FirstPersonTestScreen({
   const [showGvConfrontation, setShowGvConfrontation] = useState<boolean>(false);
   const [showRangeMenu, setShowRangeMenu] = useState<boolean>(false);
   const [rangeWave, setRangeWave] = useState<number>(1);
-  const [rangeArmed, setRangeArmed] = useState<boolean>(false);
-  const rangeArmedRef = useRef<boolean>(false);
+  const [rangeArmed, setRangeArmed] = useState<boolean>(() => Boolean(initialCombatRange));
+  const rangeArmedRef = useRef<boolean>(Boolean(initialCombatRange));
   const [floorTransition, setFloorTransition] = useState<{
     phase: 'ARMING' | 'CLOSING' | 'HOLD' | 'OPENING';
     label: string;
@@ -1749,7 +1749,7 @@ export default function FirstPersonTestScreen({
     PISTOL: { charge: PISTOL_MAX_MAG, overheated: false, manualVent: false, overheatTimer: 0, overheatDuration: PISTOL_RELOAD_SEC },
   });
   const megaWeaponRef = useRef<FpsMegaWeaponState>({
-    equipped: megaStory.hasMegaWeapon,
+    equipped: Boolean(initialCombatRange) || megaStory.hasMegaWeapon,
     weaponId: 'ARC_LANCE',
     fireFlash: 0,
     recoil: 0,
@@ -1762,6 +1762,13 @@ export default function FirstPersonTestScreen({
     ads: 0,
     equipAnim: 1,
   });
+  useEffect(() => {
+    if (!combatRangeActive) return;
+    rangeArmedRef.current = true;
+    setRangeArmed(true);
+    megaWeaponRef.current.equipped = true;
+    megaWeaponRef.current.equipAnim = 1;
+  }, [combatRangeActive]);
   const adsHeldRef = useRef<boolean>(false);
   const adsBlendRef = useRef<number>(0);
   const [isAds, setIsAds] = useState<boolean>(false);
