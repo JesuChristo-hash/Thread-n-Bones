@@ -123,6 +123,8 @@ interface BiomeTextureSet {
   breakerOn?: ProceduralTexture;
   weaponLocker?: ProceduralTexture;
   medStation?: ProceduralTexture;
+  nachtDoorDebris?: ProceduralTexture;
+  nachtWallBuy?: ProceduralTexture;
   relic?: ProceduralTexture;
   stencil?: ProceduralTexture;
   soffit?: ProceduralTexture;
@@ -352,6 +354,16 @@ export interface FpsRendererState {
   beamCamY: Float32Array;
   beamDirX: Float32Array;
   beamDirY: Float32Array;
+  slatDist: Float32Array;
+  slatWallX: Float32Array;
+  slatPlanks: Uint8Array;
+  slatEyeZ: Float32Array;
+  slatClipTop: Int16Array;
+  slatClipBot: Int16Array;
+  slatR: Float32Array;
+  slatG: Float32Array;
+  slatB: Float32Array;
+  slatFog: Float32Array;
   flatHitPool: FlatDdaHit[];
   branchStack: DdaBranch[];
 }
@@ -533,6 +545,24 @@ function getLayerLightsForFrameModule(
       }
     }
     for (const sc of scList) {
+      if (sc.kind === 'MYSTERY_BOX') {
+        const dx = isBase ? wrapRel(sc.x + 0.5 - refX, mapW, theme.wrapAround) : sc.x + 0.5 - refX;
+        const dy = isBase ? wrapRel(sc.y + 0.5 - refY, mapH, theme.wrapAround) : sc.y + 0.5 - refY;
+        if (dx * dx + dy * dy < 160) {
+          const pulse = 0.72 + 0.28 * Math.sin(t * 2.6 + sc.x * 1.1 + sc.y * 0.9);
+          list.push({
+            x: isBase ? refX + dx : sc.x + 0.5,
+            y: isBase ? refY + dy : sc.y + 0.5,
+            r: 0.28,
+            g: 0.78,
+            b: 1.0,
+            radius: 4.8,
+            invRadiusSq: 1 / (4.8 * 4.8),
+            intensity: 0.72 * pulse,
+          });
+        }
+        continue;
+      }
       if (sc.kind !== 'SIGNAL_PYLON') continue;
       const dx = isBase ? wrapRel(sc.x + 0.5 - refX, mapW, theme.wrapAround) : sc.x + 0.5 - refX;
       const dy = isBase ? wrapRel(sc.y + 0.5 - refY, mapH, theme.wrapAround) : sc.y + 0.5 - refY;
@@ -3462,6 +3492,101 @@ function buildMegastructureTextures(style: MegaStyle = 'SUMP', corrupted = false
     }
   }
 
+  // 6. NACHT DOOR / DEBRIS (tile === 16): quarantine hazard blast door with X-braces & glowing lock core
+  const nachtDoorDebris = cloneWallABase();
+  for (let y = 8; y < 124; y++) {
+    for (let x = 10; x < 118; x++) {
+      const inFrame = x <= 18 || x >= 109 || y <= 14 || y >= 117;
+      const topHazard = y >= 14 && y <= 23 && x >= 19 && x <= 108;
+      const botHazard = y >= 108 && y <= 116 && x >= 19 && x <= 108;
+      const dx = x - 64;
+      const dy = y - 66;
+      const onBrace = Math.abs(dx - dy * 0.85) <= 5 || Math.abs(dx + dy * 0.85) <= 5;
+      const inCore = x >= 44 && x <= 83 && y >= 54 && y <= 78;
+      const inGlow = x >= 48 && x <= 79 && y >= 59 && y <= 73;
+      const seam = Math.abs(dx) <= 1 && y >= 24 && y <= 107;
+      let r = 34;
+      let g = 39;
+      let b = 47;
+      let em = 0;
+      if (inFrame) {
+        const rivet = (x === 14 || x === 113) && (y % 18 === 4 || y % 18 === 5);
+        r = rivet ? 132 : 52;
+        g = rivet ? 142 : 60;
+        b = rivet ? 154 : 70;
+      } else if (topHazard || botHazard) {
+        const stripe = ((x + y) >> 3) & 1;
+        r = stripe ? 228 : 20;
+        g = stripe ? 156 : 22;
+        b = stripe ? 26 : 26;
+        em = stripe ? 85 : 0;
+      } else if (inCore) {
+        if (inGlow) {
+          const pulse = Math.abs(dx) < 6 && Math.abs(dy) < 3;
+          r = pulse ? 255 : 238;
+          g = pulse ? 190 : 72;
+          b = pulse ? 105 : 32;
+          em = pulse ? 245 : 205;
+        } else {
+          r = 22; g = 26; b = 33;
+        }
+      } else if (seam) {
+        r = 16; g = 18; b = 22;
+      } else if (onBrace) {
+        const rust = hash2d(x, y, 911) > 0.78;
+        r = rust ? 108 : 74;
+        g = rust ? 68 : 82;
+        b = rust ? 46 : 92;
+      } else {
+        const grit = (hash2d(x, y, 919) - 0.5) * 14;
+        r = 38 + grit;
+        g = 43 + grit;
+        b = 50 + grit;
+        if (Math.abs(y - 40) <= 1 || Math.abs(y - 92) <= 1) {
+          r = 56; g = 189; b = 248; em = 140;
+        }
+      }
+      setTexPx(nachtDoorDebris, x, y, r, g, b, em, 0);
+    }
+  }
+
+  // 7. NACHT WALL BUY (tile === 17): weathered concrete mounting bay with glowing cyber weapon silhouette
+  const nachtWallBuy = cloneWallABase();
+  for (let y = 24; y <= 104; y++) {
+    for (let x = 14; x <= 113; x++) {
+      const inRim = x <= 18 || x >= 109 || y <= 28 || y >= 100;
+      const inBracket =
+        ((x >= 20 && x <= 32) || (x >= 95 && x <= 107)) && (y <= 34 || y >= 94) ||
+        ((y >= 30 && y <= 42) || (y >= 86 && y <= 98)) && (x <= 24 || x >= 103);
+      const scan = (y & 3) === 0 ? 0.78 : 1.0;
+      let r = 18;
+      let g = 30;
+      let b = 42;
+      let em = 24;
+      if (inRim) {
+        r = 34; g = 42; b = 52; em = 0;
+      } else if (inBracket) {
+        r = 56; g = 198; b = 248; em = 185;
+      } else {
+        // Stylized cyber weapon silhouette centered inside (x=28..98, y=46..84)
+        const inBarrel = x >= 44 && x <= 96 && y >= 50 && y <= 57;
+        const inComp = x >= 88 && x <= 100 && y >= 48 && y <= 59;
+        const inReceiver = x >= 32 && x <= 74 && y >= 55 && y <= 65;
+        const inGrip = x >= 34 && x <= 44 && y >= 65 && y <= 82 && Math.abs((x - 39) + (y - 65) * 0.25) < 5;
+        const inMag = x >= 56 && x <= 65 && y >= 65 && y <= 80;
+        const inCore = x >= 52 && x <= 68 && y >= 57 && y <= 61;
+        if (inCore) {
+          r = 252; g = 186; b = 64; em = 235;
+        } else if (inBarrel || inComp || inReceiver || inGrip || inMag) {
+          r = 112 * scan; g = 228 * scan; b = 255 * scan; em = 205;
+        } else {
+          r = 16; g = 34; b = 48; em = 32;
+        }
+      }
+      setTexPx(nachtWallBuy, x, y, r, g, b, em, 0);
+    }
+  }
+
   return {
     wallA,
     wallB,
@@ -3476,6 +3601,8 @@ function buildMegastructureTextures(style: MegaStyle = 'SUMP', corrupted = false
     breakerOn,
     weaponLocker,
     medStation,
+    nachtDoorDebris,
+    nachtWallBuy,
     relic,
     stencil,
     soffit,
@@ -3733,6 +3860,7 @@ interface MegaPixelSpriteBank {
   megaVentRaw: MegaRawSprite;
   cardMonumentRaw: MegaRawSprite;
   obsBoothRaw: MegaRawSprite;
+  mysteryBoxRaw: MegaRawSprite;
   stalkerIdleRaw: MegaRawSprite[];
   stalkerLensRaw: MegaRawSprite[];
   stalkerChaseRaw: MegaRawSprite[];
@@ -5517,6 +5645,43 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
       rectRaw(px, 34, 39, 19, 10, 38, 43, 51);
       rectRaw(px, 35, 40, 17, 1, 78, 86, 98);
       rectRaw(px, 37, 43, 3, 2, 118, 128, 142);
+    })
+  );
+
+  // 3F. mysteryBoxRaw (48x36): heavy quarantine mystery chest with bronze straps, glowing cyan lid seam & amber '?' glyph
+  const mysteryBoxRaw = addRawOutline(
+    bakeRawSprite(48, 36, (px) => {
+      // Base shadow plinth (y=30..34)
+      rectRaw(px, 2, 30, 44, 5, 22, 26, 32);
+      rectRaw(px, 3, 29, 42, 2, 74, 82, 94);
+      // Main industrial gunmetal olive chest body (x=4..43, y=13..30)
+      rectRaw(px, 4, 13, 40, 17, 42, 50, 44);
+      rectRaw(px, 5, 14, 38, 15, 58, 68, 58);
+      rectRaw(px, 41, 14, 3, 15, 28, 34, 32);
+      // Heavy bronze corner brackets & vertical brace straps
+      for (const bx of [5, 39]) {
+        rectRaw(px, bx, 8, 4, 22, 134, 96, 48);
+        rectRaw(px, bx + 1, 9, 2, 20, 178, 136, 72);
+        rectRaw(px, bx + 1, 10, 1, 2, 232, 196, 124);
+        rectRaw(px, bx + 1, 26, 1, 2, 232, 196, 124);
+      }
+      // Upper beveled chest lid (x=3..44, y=6..12)
+      rectRaw(px, 3, 7, 42, 6, 48, 56, 52);
+      rectRaw(px, 4, 6, 40, 2, 102, 114, 108);
+      // Glowing electric-cyan lid seal seam (y=12..13, x=6..41)
+      rectRaw(px, 6, 12, 36, 2, 42, 196, 244, 230);
+      rectRaw(px, 10, 12, 28, 1, 176, 244, 255, 255);
+      // Twin reinforced steel clasp latches
+      for (const lx of [13, 32]) {
+        rectRaw(px, lx, 10, 3, 7, 32, 38, 46);
+        rectRaw(px, lx + 1, 11, 1, 5, 144, 156, 168);
+      }
+      // Crisp glowing golden-amber '?' glyph on front panel (centered x=21..26, y=16..27)
+      rectRaw(px, 21, 16, 6, 2, 250, 194, 62, 245);
+      rectRaw(px, 25, 18, 2, 3, 250, 194, 62, 245);
+      rectRaw(px, 23, 20, 3, 2, 255, 218, 102, 250);
+      rectRaw(px, 22, 22, 2, 2, 250, 194, 62, 245);
+      rectRaw(px, 22, 26, 2, 2, 255, 224, 116, 255);
     })
   );
 
@@ -10638,6 +10803,7 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
     megaVentRaw,
     cardMonumentRaw,
     obsBoothRaw,
+    mysteryBoxRaw,
     stalkerIdleRaw,
     stalkerLensRaw,
     stalkerChaseRaw,
@@ -10749,6 +10915,16 @@ export function createFpsRendererState(): FpsRendererState {
     beamCamY: new Float32Array(4),
     beamDirX: new Float32Array(4),
     beamDirY: new Float32Array(4),
+    slatDist: new Float32Array(4),
+    slatWallX: new Float32Array(4),
+    slatPlanks: new Uint8Array(4),
+    slatEyeZ: new Float32Array(4),
+    slatClipTop: new Int16Array(4),
+    slatClipBot: new Int16Array(4),
+    slatR: new Float32Array(4),
+    slatG: new Float32Array(4),
+    slatB: new Float32Array(4),
+    slatFog: new Float32Array(4),
     flatHitPool: Array.from({ length: 4 }, () => ({
       perpDist: 0,
       side: 0,
@@ -10784,7 +10960,7 @@ function buildStaticWallLightsFromParts(
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
         const cell = grid[y][x];
-        if (cell !== 4 && cell !== 6 && cell !== 8 && cell !== 9 && cell !== 11) continue;
+        if (cell !== 4 && cell !== 6 && cell !== 8 && cell !== 9 && cell !== 11 && cell !== 16 && cell !== 17) continue;
         for (let d = 0; d < 4; d++) {
           const nx = ((x + dirs[d][0]) % w + w) % w;
           const ny = ((y + dirs[d][1]) % h + h) % h;
@@ -10835,6 +11011,30 @@ function buildStaticWallLightsFromParts(
                 radius: 4.2,
                 invRadiusSq: 1 / (4.2 * 4.2),
                 intensity: 0.68,
+              });
+            } else if (cell === 16) {
+              // Buyable Door / Debris: warm amber hazard glow
+              lights.push({
+                x: x + 0.5 + dirs[d][0] * 0.62,
+                y: y + 0.5 + dirs[d][1] * 0.62,
+                r: 0.96,
+                g: 0.44,
+                b: 0.14,
+                radius: 3.4,
+                invRadiusSq: 1 / (3.4 * 3.4),
+                intensity: 0.54,
+              });
+            } else if (cell === 17) {
+              // Wall Buy station: crisp cyber-cyan beacon
+              lights.push({
+                x: x + 0.5 + dirs[d][0] * 0.62,
+                y: y + 0.5 + dirs[d][1] * 0.62,
+                r: 0.24,
+                g: 0.82,
+                b: 0.98,
+                radius: 3.6,
+                invRadiusSq: 1 / (3.6 * 3.6),
+                intensity: 0.58,
               });
             } else {
               lights.push({
@@ -12567,6 +12767,8 @@ function drawHeightmapWallSpan(
   else if (cell === 12) featTex = activeTexSet.terminalDead || null;
   else if (cell === 13) featTex = activeTexSet.breakerOff || null;
   else if (cell === 14) featTex = activeTexSet.breakerOn || null;
+  else if (cell === 16) featTex = activeTexSet.nachtDoorDebris || null;
+  else if (cell === 17) featTex = activeTexSet.nachtWallBuy || null;
 
   const sideShade = side === 1 ? 0.78 : 1.0;
   const cornerAo =
@@ -12609,13 +12811,17 @@ function drawHeightmapWallSpan(
   const rawFeatH =
     isS03AlertTerm
       ? 1.68
-      : cell === 4 || cell === 9
-        ? 1.48
-        : cell === 13 || cell === 14
-          ? 1.58
-          : cell === 7
-            ? 1.85
-            : 1.38;
+      : cell === 16
+        ? 1.95
+        : cell === 17
+          ? 1.48
+          : cell === 4 || cell === 9
+            ? 1.48
+            : cell === 13 || cell === 14
+              ? 1.58
+              : cell === 7
+                ? 1.85
+                : 1.38;
   const featH = Math.min(rawFeatH, Math.max(0.5, tileWallH - doorBaseH));
 
   for (let y = drawStart; y <= drawEnd; y++) {
@@ -12978,6 +13184,123 @@ function compositeHeightmapBeams(
             wb + (fogB - wb) * horizFog + dither
           );
         }
+      }
+    }
+  }
+}
+
+const NACHT_PLANK_BANDS: ReadonlyArray<readonly [number, number]> = [
+  [0.56, 0.72],
+  [0.84, 1.00],
+  [1.12, 1.28],
+  [1.40, 1.56],
+];
+
+function compositeBarricadeSlats(
+  fc: FramePassContext,
+  i: number,
+  slatCount: number
+): void {
+  const { state, u32, BUF_W, halfHBuf, fogR, fogG, fogB } = fc;
+  const {
+    depthBuf,
+    slatDist,
+    slatWallX,
+    slatPlanks,
+    slatEyeZ,
+    slatClipTop,
+    slatClipBot,
+    slatR,
+    slatG,
+    slatB,
+    slatFog,
+  } = state;
+
+  for (let s = slatCount - 1; s >= 0; s--) {
+    const sDist = slatDist[s];
+    const wX = slatWallX[s];
+    const planks = slatPlanks[s];
+    const sEyeZ = slatEyeZ[s];
+    const cTop = slatClipTop[s];
+    const cBot = slatClipBot[s];
+    if (cTop > cBot) continue;
+
+    const slr = slatR[s];
+    const slg = slatG[s];
+    const slb = slatB[s];
+    const sFog = slatFog[s];
+
+    // Steel window jamb framing (z = 0.44 .. 1.85) so breached windows remain readable
+    if (wX < 0.085 || wX > 0.915) {
+      const jTop = Math.max(cTop, Math.floor(halfHBuf + ((sEyeZ - 1.85) * fc.projH) / sDist));
+      const jBot = Math.min(cBot, Math.ceil(halfHBuf + ((sEyeZ - 0.44) * fc.projH) / sDist));
+      const isEdge = wX > 0.065 && wX < 0.935;
+      for (let y = jTop; y <= jBot; y++) {
+        const pixIdx = y * BUF_W + i;
+        if (sDist >= depthBuf[pixIdx]) continue;
+        const jr = (isEdge ? 72 : 44) * slr;
+        const jg = (isEdge ? 82 : 52) * slg;
+        const jb = (isEdge ? 94 : 62) * slb;
+        const dither = BAYER_4X4[(y & 3) * 4 + (i & 3)] * 0.65;
+        depthBuf[pixIdx] = sDist;
+        u32[pixIdx] = packRgba(
+          jr + (fogR - jr) * sFog + dither,
+          jg + (fogG - jg) * sFog + dither,
+          jb + (fogB - jb) * sFog + dither
+        );
+      }
+    }
+
+    // Horizontal reinforced planks with see-through sightline gaps
+    const grain = Math.sin(wX * 36) * 8;
+    const isClamp = wX < 0.17 || wX > 0.83;
+    const isLedCol = Math.abs(wX - 0.12) < 0.025 || Math.abs(wX - 0.88) < 0.025;
+    for (let p = 0; p < planks; p++) {
+      const band = NACHT_PLANK_BANDS[p];
+      if (!band) break;
+      const yTopF = halfHBuf + ((sEyeZ - band[1]) * fc.projH) / sDist;
+      const yBotF = halfHBuf + ((sEyeZ - band[0]) * fc.projH) / sDist;
+      const invSpan = 1 / Math.max(1, yBotF - yTopF);
+      const yTop = Math.max(cTop, Math.floor(yTopF));
+      const yBot = Math.min(cBot, Math.ceil(yBotF));
+      for (let y = yTop; y <= yBot; y++) {
+        const pixIdx = y * BUF_W + i;
+        if (sDist >= depthBuf[pixIdx]) continue;
+        const vNorm = (y - yTopF) * invSpan;
+        let br: number;
+        let bg: number;
+        let bb: number;
+        let em = 0;
+        if (isClamp) {
+          if (isLedCol && vNorm > 0.34 && vNorm < 0.66) {
+            br = 58;
+            bg = 212;
+            bb = 250;
+            em = 0.85;
+          } else {
+            const cShade = vNorm < 0.18 ? 1.2 : vNorm > 0.82 ? 0.62 : 1.0;
+            br = 68 * cShade;
+            bg = 78 * cShade;
+            bb = 90 * cShade;
+          }
+        } else {
+          const woodGrain = grain + Math.sin(vNorm * 14 + p * 1.9 + wX * 9) * 7;
+          const bevel = vNorm < 0.18 ? 1.24 : vNorm > 0.82 ? 0.56 : 1.0;
+          br = Math.max(24, Math.min(220, (128 + woodGrain) * bevel));
+          bg = Math.max(18, Math.min(180, (92 + woodGrain * 0.72) * bevel));
+          bb = Math.max(12, Math.min(130, (56 + woodGrain * 0.45) * bevel));
+        }
+        const wr = br * (slr + em);
+        const wg = bg * (slg + em);
+        const wb = bb * (slb + em);
+        const effFog = em > 0.4 ? sFog * 0.35 : sFog;
+        const dither = BAYER_4X4[(y & 3) * 4 + (i & 3)] * 0.65;
+        depthBuf[pixIdx] = sDist;
+        u32[pixIdx] = packRgba(
+          wr + (fogR - wr) * effFog + dither,
+          wg + (fogG - wg) * effFog + dither,
+          wb + (fogB - wb) * effFog + dither
+        );
       }
     }
   }
@@ -13431,6 +13754,7 @@ function renderHeightmapDda(fc: FramePassContext): void {
 
       let beamCount = 0;
       let openBeamIdx = -1;
+      let slatCount = 0;
       if (curCeilH < 50 && curCeilTop < 50) {
         beamEnter[0] = 0.08;
         beamExit[0] = 48;
@@ -13817,6 +14141,121 @@ function renderHeightmapDda(fc: FramePassContext): void {
               beamExit[openBeamIdx] = nextDist;
               openBeamIdx = -1;
             }
+            if (cell === 15) {
+              const SILL_H = 0.44;
+              const LINTEL_H = 1.85;
+              const ySillTopF = halfHBuf + ((curEyeZ - SILL_H) * fc.projH) / nextDist;
+              if (SILL_H > curH + 0.01) {
+                const sillStart = Math.max(yClipTop, Math.floor(ySillTopF));
+                const sillEnd = Math.min(BUF_H - 1, yClipBottom);
+                if (sillStart <= sillEnd) {
+                  drawHeightmapWallSpan(
+                    fc,
+                    i,
+                    wx,
+                    wy,
+                    1,
+                    side,
+                    nextDist,
+                    sillStart,
+                    sillEnd,
+                    SILL_H,
+                    curH,
+                    curEyeZ,
+                    curCamX,
+                    curCamY,
+                    curRayDirX,
+                    curRayDirY,
+                    curLanX,
+                    curLanY,
+                    curLights
+                  );
+                }
+                if (nextDist < zBufferLowDist[i]) {
+                  zBufferLowDist[i] = nextDist;
+                  zBufferLowY[i] = Math.max(0, Math.floor(ySillTopF));
+                }
+                yClipBottom = Math.min(yClipBottom, Math.floor(ySillTopF) - 1);
+              }
+              const topRefH = curCeilH < 50 ? curCeilH : theme.wallHeightScale;
+              if (topRefH > LINTEL_H + 0.01 && yClipTop <= yClipBottom) {
+                const yDropTop = Math.max(
+                  yClipTop,
+                  Math.floor(halfHBuf + ((curEyeZ - topRefH) * fc.projH) / nextDist)
+                );
+                const yDropBot = Math.min(
+                  yClipBottom,
+                  Math.floor(halfHBuf + ((curEyeZ - LINTEL_H) * fc.projH) / nextDist)
+                );
+                if (yDropTop <= yDropBot) {
+                  drawHeightmapCeilDropSpan(
+                    fc,
+                    i,
+                    side,
+                    nextDist,
+                    yDropTop,
+                    yDropBot,
+                    curEyeZ,
+                    curCamX,
+                    curCamY,
+                    curRayDirX,
+                    curRayDirY
+                  );
+                  yClipTop = Math.min(yClipBottom + 1, yDropBot + 1);
+                }
+              }
+              const planks = Math.max(
+                0,
+                Math.min(4, Math.round(curWallHGrid ? (curWallHGrid[wy]?.[wx] ?? 0) : 0))
+              );
+              if (slatCount < 4 && yClipTop <= yClipBottom) {
+                let sWallX =
+                  side === 0
+                    ? curCamY + nextDist * curRayDirY
+                    : curCamX + nextDist * curRayDirX;
+                sWallX -= Math.floor(sWallX);
+                const sideShade = side === 1 ? 0.78 : 1.0;
+                const worldHitX = curCamX + curRayDirX * nextDist;
+                const worldHitY = curCamY + curRayDirY * nextDist;
+                const lanDx = worldHitX - curLanX;
+                const lanDy = worldHitY - curLanY;
+                const lanAtt = fc.lanStrength / (1 + (lanDx * lanDx + lanDy * lanDy) * 0.17);
+                let slr = (fc.baseAmbient + lanAtt * fc.lanR) * sideShade;
+                let slg = (fc.baseAmbient + lanAtt * fc.lanG) * sideShade;
+                let slb = (fc.baseAmbient + lanAtt * fc.lanB) * sideShade;
+                const aIdxW = nextDist <= 0 ? 0 : nextDist >= 47.9375 ? 767 : (nextDist * 16) | 0;
+                const sFog = state.acuityFogLut[aIdxW];
+                if (sFog < 0.92) {
+                  for (let l = 0; l < curLights.length; l++) {
+                    const lt = curLights[l];
+                    const ldx = worldHitX - lt.x;
+                    const ldy = worldHitY - lt.y;
+                    const d2 = ldx * ldx + ldy * ldy;
+                    if (d2 * lt.invRadiusSq < 1) {
+                      const att = (1 - d2 * lt.invRadiusSq) * lt.intensity * sideShade;
+                      slr += lt.r * att;
+                      slg += lt.g * att;
+                      slb += lt.b * att;
+                    }
+                  }
+                }
+                state.slatDist[slatCount] = nextDist;
+                state.slatWallX[slatCount] = sWallX;
+                state.slatPlanks[slatCount] = planks;
+                state.slatEyeZ[slatCount] = curEyeZ;
+                state.slatClipTop[slatCount] = yClipTop;
+                state.slatClipBot[slatCount] = yClipBottom;
+                state.slatR[slatCount] = slr;
+                state.slatG[slatCount] = slg;
+                state.slatB[slatCount] = slb;
+                state.slatFog[slatCount] = sFog;
+                slatCount++;
+              }
+              curH = SILL_H;
+              curCeilH = LINTEL_H;
+              curCeilTop = 99;
+              continue;
+            }
             const tileWallH = curWallHGrid && curWallHGrid[wy][wx] > 0 ? curWallHGrid[wy][wx] : theme.wallHeightScale;
             const isLowWall = tileWallH < theme.wallHeightScale - 0.05;
 
@@ -14054,6 +14493,9 @@ function renderHeightmapDda(fc: FramePassContext): void {
 
       // 6. Composite floating overhead viaduct beams & booth lintels (back to front) using their own beam frame
       compositeHeightmapBeams(fc, soffitTex, i, beamCount);
+      if (slatCount > 0) {
+        compositeBarricadeSlats(fc, i, slatCount);
+      }
 
       if (isSector03Helix && s03SegCount > 0) {
         drawSector03HelixColumn(
@@ -14127,6 +14569,7 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
       | 'MEGA_VENT'
       | 'CARD_MONUMENT'
       | 'OBS_BOOTH'
+      | 'MYSTERY_BOX'
       | 'STALKER'
       | 'MEGA_ENEMY'
       | 'MEGA_PROJ';
@@ -14157,7 +14600,8 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
       sc.kind !== 'FLOOR_CONDUIT' &&
       sc.kind !== 'MEGA_VENT' &&
       sc.kind !== 'CARD_MONUMENT' &&
-      sc.kind !== 'OBS_BOOTH'
+      sc.kind !== 'OBS_BOOTH' &&
+      sc.kind !== 'MYSTERY_BOX'
     ) continue;
     const rx = wrapRel(sc.x + 0.5 - camX, mapW, theme.wrapAround);
     const ry = wrapRel(sc.y + 0.5 - camY, mapH, theme.wrapAround);
@@ -14310,7 +14754,8 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
         sc.kind !== 'FLOOR_CONDUIT' &&
         sc.kind !== 'MEGA_VENT' &&
         sc.kind !== 'CARD_MONUMENT' &&
-        sc.kind !== 'OBS_BOOTH'
+        sc.kind !== 'OBS_BOOTH' &&
+        sc.kind !== 'MYSTERY_BOX'
       ) continue;
       const px = sc.x + 0.5;
       const py = sc.y + 0.5;
@@ -14759,6 +15204,26 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
         lr,
         lg,
         lb,
+        horizFog,
+        flatMix,
+        true,
+        bp.vEyeZ,
+        bp.portalSlot
+      );
+    } else if (bp.kind === 'MYSTERY_BOX') {
+      const boxPulse = 0.88 + 0.14 * Math.sin(t * 2.6 + bp.wx);
+      drawWorldPropSprite(
+        fc,
+        megaSprites.mysteryBoxRaw,
+        screenXF,
+        bp.floorZ,
+        1.28,
+        0.92,
+        projScale,
+        dist,
+        lr * boxPulse + 0.08,
+        lg * boxPulse + 0.14,
+        lb * boxPulse + 0.18,
         horizFog,
         flatMix,
         true,
@@ -15945,7 +16410,8 @@ function renderWorldBillboards(fc: FramePassContext): void {
         sc.kind === 'FLOOR_CONDUIT' ||
         sc.kind === 'MEGA_VENT' ||
         sc.kind === 'CARD_MONUMENT' ||
-        sc.kind === 'OBS_BOOTH')
+        sc.kind === 'OBS_BOOTH' ||
+        sc.kind === 'MYSTERY_BOX')
     ) {
       continue;
     }

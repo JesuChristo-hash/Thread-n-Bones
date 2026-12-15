@@ -46,7 +46,7 @@ function wrapRel(d: number, size: number, wrap?: boolean): number {
   return d;
 }
 
-function filterSameLayerPortals(
+export function filterSameLayerPortals(
   portalSwaps?: MegaPortalSwap[],
   activeLayerId?: string
 ): MegaPortalSwap[] {
@@ -60,7 +60,7 @@ function filterSameLayerPortals(
   );
 }
 
-function tryCrossSameLayerPortal(
+export function tryCrossSameLayerPortal(
   prevX: number,
   prevY: number,
   nx: number,
@@ -331,6 +331,163 @@ function applyPlayerDamage(
   } catch {}
 }
 
+export function findPortalAwareNextWaypoint(
+  sx: number,
+  sy: number,
+  tx: number,
+  ty: number,
+  curGrid: number[][],
+  curFloorH: number[][] | undefined,
+  sameLayerPortals: MegaPortalSwap[] = []
+): { x: number; y: number } {
+  const mw = curGrid[0]?.length || 32;
+  const mh = curGrid.length || 32;
+  const startGx = Math.max(1, Math.min(mw - 2, Math.floor(sx)));
+  const startGy = Math.max(1, Math.min(mh - 2, Math.floor(sy)));
+  const goalGx = Math.max(1, Math.min(mw - 2, Math.floor(tx)));
+  const goalGy = Math.max(1, Math.min(mh - 2, Math.floor(ty)));
+  if (startGx === goalGx && startGy === goalGy) return { x: tx, y: ty };
+
+  const cellSafe = (gx: number, gy: number) =>
+    gx > 0 &&
+    gy > 0 &&
+    gx < mw - 1 &&
+    gy < mh - 1 &&
+    curGrid[gy]?.[gx] === 0 &&
+    (!curFloorH || (curFloorH[gy]?.[gx] ?? 0) > -5.0);
+
+  const portalAdj = new Map<number, Array<{ dstIdx: number; wpX: number; wpY: number }>>();
+  for (const ps of sameLayerPortals) {
+    const vp = ps.visualPlane;
+    if (!vp) continue;
+    const ep = ps.exitPlane;
+    const offX = ps.offsetX ?? (vp.axis === 'X' && ep && ep.axis === 'X' ? ep.coord - vp.coord : 0);
+    const offY = ps.offsetY ?? (vp.axis === 'Y' && ep && ep.axis === 'Y' ? ep.coord - vp.coord : 0);
+    const span0 = Math.floor(vp.minSpan);
+    const span1 = Math.ceil(vp.maxSpan);
+    for (let sp = span0; sp < span1; sp++) {
+      let srcGx: number;
+      let srcGy: number;
+      let dstGx: number;
+      let dstGy: number;
+      let wpX: number;
+      let wpY: number;
+      if (vp.axis === 'X') {
+        srcGx = vp.dir > 0 ? Math.round(vp.coord) - 1 : Math.round(vp.coord);
+        srcGy = sp;
+        dstGx = Math.round(srcGx + offX + vp.dir);
+        dstGy = Math.round(srcGy + offY);
+        wpX = vp.coord + 0.14 * vp.dir;
+        wpY = sp + 0.5;
+      } else {
+        srcGx = sp;
+        srcGy = vp.dir > 0 ? Math.round(vp.coord) - 1 : Math.round(vp.coord);
+        dstGx = Math.round(srcGx + offX);
+        dstGy = Math.round(srcGy + offY + vp.dir);
+        wpX = sp + 0.5;
+        wpY = vp.coord + 0.14 * vp.dir;
+      }
+      if (!cellSafe(srcGx, srcGy) || !cellSafe(dstGx, dstGy)) continue;
+      const srcIdx = srcGy * mw + srcGx;
+      const dstIdx = dstGy * mw + dstGx;
+      let list = portalAdj.get(srcIdx);
+      if (!list) {
+        list = [];
+        portalAdj.set(srcIdx, list);
+      }
+      list.push({ dstIdx, wpX, wpY });
+    }
+  }
+
+  const total = mw * mh;
+  const parent = new Int32Array(total).fill(-1);
+  const startIdx = startGy * mw + startGx;
+  const goalIdx = goalGy * mw + goalGx;
+  parent[startIdx] = startIdx;
+  const q: number[] = [startIdx];
+  let head = 0;
+  let bestIdx = startIdx;
+  let bestDist = Math.hypot(startGx - goalGx, startGy - goalGy);
+
+  const cardDirs = [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+  ];
+  const diagDirs = [
+    [1, 1],
+    [1, -1],
+    [-1, 1],
+    [-1, -1],
+  ];
+
+  while (head < q.length) {
+    const cur = q[head++];
+    if (cur === goalIdx) {
+      bestIdx = cur;
+      break;
+    }
+    const cx = cur % mw;
+    const cy = Math.floor(cur / mw);
+    const dToGoal = Math.hypot(cx - goalGx, cy - goalGy);
+    if (dToGoal < bestDist) {
+      bestDist = dToGoal;
+      bestIdx = cur;
+    }
+    for (let i = 0; i < 4; i++) {
+      const nx = cx + cardDirs[i][0];
+      const ny = cy + cardDirs[i][1];
+      if (!cellSafe(nx, ny)) continue;
+      const nIdx = ny * mw + nx;
+      if (parent[nIdx] !== -1) continue;
+      parent[nIdx] = cur;
+      q.push(nIdx);
+    }
+    const pEdges = portalAdj.get(cur);
+    if (pEdges) {
+      for (const pe of pEdges) {
+        if (parent[pe.dstIdx] !== -1) continue;
+        parent[pe.dstIdx] = cur;
+        q.push(pe.dstIdx);
+      }
+    }
+    for (let i = 0; i < 4; i++) {
+      const dxStep = diagDirs[i][0];
+      const dyStep = diagDirs[i][1];
+      const nx = cx + dxStep;
+      const ny = cy + dyStep;
+      if (!cellSafe(nx, ny)) continue;
+      if (!cellSafe(cx + dxStep, cy) || !cellSafe(cx, cy + dyStep)) continue;
+      const nIdx = ny * mw + nx;
+      if (parent[nIdx] !== -1) continue;
+      parent[nIdx] = cur;
+      q.push(nIdx);
+    }
+  }
+
+  if (bestIdx === startIdx) return { x: tx, y: ty };
+  let step = bestIdx;
+  while (parent[step] !== startIdx && parent[step] !== step && parent[step] !== -1) {
+    step = parent[step];
+  }
+  const directPortal = portalAdj.get(startIdx)?.find((e) => e.dstIdx === step);
+  if (directPortal) return { x: directPortal.wpX, y: directPortal.wpY };
+
+  const wx = (step % mw) + 0.5;
+  const wy = Math.floor(step / mw) + 0.5;
+  if (Math.hypot(wx - sx, wy - sy) < 0.25 && bestIdx !== step) {
+    let next2 = bestIdx;
+    while (parent[next2] !== step && parent[next2] !== next2 && parent[next2] !== -1) {
+      next2 = parent[next2];
+    }
+    const nextPortal = portalAdj.get(step)?.find((e) => e.dstIdx === next2);
+    if (nextPortal) return { x: nextPortal.wpX, y: nextPortal.wpY };
+    return { x: (next2 % mw) + 0.5, y: Math.floor(next2 / mw) + 0.5 };
+  }
+  return { x: wx, y: wy };
+}
+
 function makeNavHelpers(geo: MegaCombatGeoLike, enemies: FpsMegaEnemy[], sameLayerPortals: MegaPortalSwap[] = []) {
   const curGrid = geo.grid;
   const curFloorH = geo.floorH;
@@ -411,96 +568,8 @@ function makeNavHelpers(geo: MegaCombatGeoLike, enemies: FpsMegaEnemy[], sameLay
     return true;
   };
 
-  const findSpecimenNextWaypoint = (sx: number, sy: number, tx: number, ty: number): { x: number; y: number } => {
-    const startGx = Math.max(1, Math.min(mw - 2, Math.floor(sx)));
-    const startGy = Math.max(1, Math.min(mh - 2, Math.floor(sy)));
-    const goalGx = Math.max(1, Math.min(mw - 2, Math.floor(tx)));
-    const goalGy = Math.max(1, Math.min(mh - 2, Math.floor(ty)));
-    if (startGx === goalGx && startGy === goalGy) return { x: tx, y: ty };
-
-    const cellSafe = (gx: number, gy: number) =>
-      gx > 0 &&
-      gy > 0 &&
-      gx < mw - 1 &&
-      gy < mh - 1 &&
-      curGrid[gy]?.[gx] === 0 &&
-      (!curFloorH || (curFloorH[gy]?.[gx] ?? 0) > -5.0);
-
-    const total = mw * mh;
-    const parent = new Int32Array(total).fill(-1);
-    const startIdx = startGy * mw + startGx;
-    const goalIdx = goalGy * mw + goalGx;
-    parent[startIdx] = startIdx;
-    const q: number[] = [startIdx];
-    let head = 0;
-    let bestIdx = startIdx;
-    let bestDist = Math.hypot(startGx - goalGx, startGy - goalGy);
-
-    const cardDirs = [
-      [1, 0],
-      [-1, 0],
-      [0, 1],
-      [0, -1],
-    ];
-    const diagDirs = [
-      [1, 1],
-      [1, -1],
-      [-1, 1],
-      [-1, -1],
-    ];
-
-    while (head < q.length) {
-      const cur = q[head++];
-      if (cur === goalIdx) {
-        bestIdx = cur;
-        break;
-      }
-      const cx = cur % mw;
-      const cy = Math.floor(cur / mw);
-      const dToGoal = Math.hypot(cx - goalGx, cy - goalGy);
-      if (dToGoal < bestDist) {
-        bestDist = dToGoal;
-        bestIdx = cur;
-      }
-      for (let i = 0; i < 4; i++) {
-        const nx = cx + cardDirs[i][0];
-        const ny = cy + cardDirs[i][1];
-        if (!cellSafe(nx, ny)) continue;
-        const nIdx = ny * mw + nx;
-        if (parent[nIdx] !== -1) continue;
-        parent[nIdx] = cur;
-        q.push(nIdx);
-      }
-      for (let i = 0; i < 4; i++) {
-        const dxStep = diagDirs[i][0];
-        const dyStep = diagDirs[i][1];
-        const nx = cx + dxStep;
-        const ny = cy + dyStep;
-        if (!cellSafe(nx, ny)) continue;
-        if (!cellSafe(cx + dxStep, cy) || !cellSafe(cx, cy + dyStep)) continue;
-        const nIdx = ny * mw + nx;
-        if (parent[nIdx] !== -1) continue;
-        parent[nIdx] = cur;
-        q.push(nIdx);
-      }
-    }
-
-    if (bestIdx === startIdx) return { x: tx, y: ty };
-    let step = bestIdx;
-    while (parent[step] !== startIdx && parent[step] !== step && parent[step] !== -1) {
-      step = parent[step];
-    }
-    const wx = (step % mw) + 0.5;
-    const wy = Math.floor(step / mw) + 0.5;
-    if (Math.hypot(wx - sx, wy - sy) < 0.25 && bestIdx !== step) {
-      let next2 = bestIdx;
-      while (parent[next2] !== step && parent[next2] !== next2 && parent[next2] !== -1) {
-        next2 = parent[next2];
-      }
-      return { x: (next2 % mw) + 0.5, y: Math.floor(next2 / mw) + 0.5 };
-    }
-    return { x: wx, y: wy };
-  };
+  const findSpecimenNextWaypoint = (sx: number, sy: number, tx: number, ty: number): { x: number; y: number } =>
+    findPortalAwareNextWaypoint(sx, sy, tx, ty, curGrid, curFloorH, sameLayerPortals);
 
   const steerEnemy = (
     en: FpsMegaEnemy,
@@ -657,7 +726,9 @@ export function stepMegaProjectiles(params: {
       }
       const tile = curGrid[gy]?.[gx] ?? 1;
       const tileLowH = tile === 1 && curWallH ? (curWallH[gy]?.[gx] ?? 0) : 0;
-      const clearsLowBarrier = tileLowH > 0 && tileLowH < 1.15 && (sz ?? 0.5) > tileLowH - 0.22;
+      const clearsLowBarrier =
+        (tile === 15 && (sz ?? 0.5) > 0.34) ||
+        (tileLowH > 0 && tileLowH < 1.15 && (sz ?? 0.5) > tileLowH - 0.22);
       if (tile !== 0 && tile !== 3 && !clearsLowBarrier) {
         pr.x = sx;
         pr.y = sy;
@@ -1025,13 +1096,16 @@ export function stepMegaEnemiesAi(params: {
         dt,
         timer,
         dist,
+        hasLos: camTgt.los,
         camX: cam.x,
         camY: cam.y,
         curGrid,
+        curFloorH,
         mw,
         mh,
         geo,
         combat: c,
+        sameLayerPortals,
       });
       if (stepRes.dirtyPrompt) dirtyPrompt = true;
       try {

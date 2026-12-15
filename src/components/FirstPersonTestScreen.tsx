@@ -30,6 +30,7 @@ import {
   type MegaStyle,
   type MegaTerminal,
   type MegaTurnBackZone,
+  type NachtWallBuyDef,
 } from '../data/dungeonLayouts';
 import MegaMapEditorModal from './MegaMapEditorModal';
 import {
@@ -70,11 +71,12 @@ import {
 import { RitualReliquaryShell } from './BattleFlankUI';
 import {
   createEmptyNachtSession,
-  findNachtBarrierTarget,
+  findNachtInteractTarget,
   getNachtTerminalPrompt,
   isBlockedByNachtBarrier,
   repairNachtBarrier,
   seedNachtSession,
+  unlockNachtDoor,
   type NachtSessionState,
 } from '../utils/nachtMode';
 import {
@@ -451,11 +453,11 @@ function resolveBiomeConfig(layout: DungeonLayout, bossKey?: ActBossType): Biome
       return {
         ...MEGASTRUCTURE_CONFIG,
         id: 'biome-mega-nacht-test',
-        label: 'DEV // NACHT BUNKER',
+        label: 'OUTPOST // CYBORG RISING',
         megaStyle: 'SUMP',
-        wallHeightScale: 3.4,
+        wallHeightScale: 4.0,
         megaFogDensity: 0.052,
-        baseAmbientOverride: 0.44,
+        baseAmbientOverride: 0.48,
         ceilTop: '#0b0f14',
         ceilBottom: '#1e2733',
       };
@@ -702,6 +704,9 @@ type InteractTarget =
   | { kind: 'SHRINE'; id: string; title: string; subtitle: string; verb: string; shrine: DungeonShrine }
   | { kind: 'TERMINAL'; id: string; title: string; subtitle: string; verb: string; terminal: MegaTerminal }
   | { kind: 'BARRIER'; id: string; title: string; subtitle: string; verb: string; barrierIdx: number }
+  | { kind: 'NACHT_DOOR'; id: string; title: string; subtitle: string; verb: string; doorId: string }
+  | { kind: 'NACHT_WALLBUY'; id: string; title: string; subtitle: string; verb: string; wallBuy: NachtWallBuyDef }
+  | { kind: 'NACHT_BOX'; id: string; title: string; subtitle: string; verb: string }
   | { kind: 'EXIT'; id: string; title: string; subtitle: string; verb: string; bulkhead?: MegaBulkhead };
 
 const COMPASS_LABELS = [
@@ -2803,7 +2808,7 @@ export default function FirstPersonTestScreen({
           layout.id === 'mega-combat-test-range'
             ? 'DEV // COMBAT TEST RANGE — EQUIP ARC-LANCE AT LOCKER [13,24]'
             : layout.id === 'mega-nacht-test'
-              ? 'DEV // NACHT BUNKER — GRAB ARC-LANCE ON EAST WALL [25,19]'
+              ? 'OUTPOST // CYBORG RISING — 1F SPAWN HALL'
               : depth === 1
                 ? 'SECTOR 01 // SPATIAL LOOP'
                 : depth === 2
@@ -3033,18 +3038,37 @@ export default function FirstPersonTestScreen({
       setShowDepthSelector(false);
       setCombatRangeActive(false);
       pendingSpawnRef.current = { kind: 'START' };
-      rangeArmedRef.current = false;
-      setRangeArmed(false);
+      rangeArmedRef.current = true;
+      setRangeArmed(true);
       adsHeldRef.current = false;
       adsBlendRef.current = 0;
       setIsAds(false);
-      megaWeaponRef.current.equipped = false;
-      megaWeaponRef.current.equipAnim = 0;
+      megaLoadoutRef.current = {
+        ARC_LANCE: {
+          charge: ARC_LANCE_MAX_CHARGE,
+          overheated: false,
+          manualVent: false,
+          overheatTimer: 0,
+          overheatDuration: ARC_LANCE_OVERHEAT_SEC,
+        },
+        PISTOL: {
+          charge: PISTOL_MAX_MAG,
+          overheated: false,
+          manualVent: false,
+          overheatTimer: 0,
+          overheatDuration: PISTOL_RELOAD_SEC,
+        },
+      };
+      megaWeaponRef.current.equipped = true;
+      megaWeaponRef.current.weaponId = 'PISTOL';
+      megaWeaponRef.current.equipAnim = 1;
       megaWeaponRef.current.ads = 0;
-      megaWeaponRef.current.charge = ARC_LANCE_MAX_CHARGE;
+      megaWeaponRef.current.maxCharge = PISTOL_MAX_MAG;
+      megaWeaponRef.current.charge = PISTOL_MAX_MAG;
       megaWeaponRef.current.overheated = false;
       megaWeaponRef.current.manualVent = false;
       megaWeaponRef.current.overheatTimer = 0;
+      megaWeaponRef.current.overheatDuration = PISTOL_RELOAD_SEC;
       megaCombatRef.current.hp = 100;
       megaCombatRef.current.shield = 100;
       megaCombatRef.current.hpRegenDelay = 0;
@@ -3055,7 +3079,7 @@ export default function FirstPersonTestScreen({
       setMapLabActive(false);
       if (nachtTestActive) setSectorResetTick((v) => v + 1);
       else setNachtTestActive(true);
-      showWhisper('DEV // NACHT BUNKER — GRAB ARC-LANCE ON EAST WALL', 2800, 'CRITICAL');
+      showWhisper('OUTPOST // CYBORG RISING — 1F SPAWN HALL', 2800, 'CRITICAL');
     },
     [nachtTestActive, showWhisper]
   );
@@ -3498,6 +3522,64 @@ export default function FirstPersonTestScreen({
         try { ChiptuneAudio.playBulkheadClunk?.(); } catch {}
       }
       return;
+    } else if (tgt.kind === 'NACHT_DOOR') {
+      const res = unlockNachtDoor(nachtSessionRef.current, tgt.doorId, liveGeoRef.current, megaEnemiesRef.current);
+      if (res.door) {
+        if (res.spawnedEnemies.length > 0) {
+          megaEnemiesRef.current = [...megaEnemiesRef.current, ...res.spawnedEnemies];
+          Object.assign(megaEnemyAiRef.current, createMegaEnemyAiMap(res.spawnedEnemies));
+        }
+        simRef.current.lastAutomapLayer = '';
+        simRef.current.lastPromptKey = '';
+        try { ChiptuneAudio.playBulkheadUnseal?.(); } catch {}
+        showWhisper(`UNSEALED // ${res.door.label}`, 2200, 'CRITICAL');
+      }
+      return;
+    } else if (tgt.kind === 'NACHT_WALLBUY') {
+      const targetId: 'ARC_LANCE' | 'PISTOL' = tgt.wallBuy.weaponKey === 'ARC_LANCE' ? 'ARC_LANCE' : 'PISTOL';
+      rangeArmedRef.current = true;
+      setRangeArmed(true);
+      const w = megaWeaponRef.current;
+      const curId = w.weaponId ?? 'ARC_LANCE';
+      if (curId !== targetId) {
+        megaLoadoutRef.current[curId] = {
+          charge: w.charge,
+          overheated: Boolean(w.overheated),
+          manualVent: Boolean(w.manualVent),
+          overheatTimer: Math.max(0, w.overheatTimer ?? 0),
+          overheatDuration: Math.max(0.1, w.overheatDuration ?? (curId === 'PISTOL' ? PISTOL_RELOAD_SEC : ARC_LANCE_OVERHEAT_SEC)),
+        };
+      }
+      const nextMax = targetId === 'PISTOL' ? PISTOL_MAX_MAG : ARC_LANCE_MAX_CHARGE;
+      const nextDur = targetId === 'PISTOL' ? PISTOL_RELOAD_SEC : ARC_LANCE_OVERHEAT_SEC;
+      megaLoadoutRef.current[targetId] = {
+        charge: nextMax,
+        overheated: false,
+        manualVent: false,
+        overheatTimer: 0,
+        overheatDuration: nextDur,
+      };
+      w.equipped = true;
+      w.weaponId = targetId;
+      w.maxCharge = nextMax;
+      w.charge = nextMax;
+      w.overheated = false;
+      w.manualVent = false;
+      w.overheatTimer = 0;
+      w.overheatDuration = nextDur;
+      w.fireFlash = 0;
+      w.recoil = 0;
+      w.equipAnim = curId === targetId ? 1 : 0.28;
+      adsBlendRef.current = 0;
+      setIsAds(false);
+      simRef.current.lastPromptKey = '';
+      try { ChiptuneAudio.playWeaponEquip?.(); } catch {}
+      showWhisper(`WALL BUY // ${tgt.wallBuy.label} (PRICING ACTIVE IN PHASE 3)`, 2200, 'DEFAULT');
+      return;
+    } else if (tgt.kind === 'NACHT_BOX') {
+      try { ChiptuneAudio.playTerminalBeep?.('open'); } catch {}
+      showWhisper('MYSTERY BOX // 950 PTS (ACTIVE IN PHASE 3)', 2200, 'CRITICAL');
+      return;
     } else if (tgt.kind === 'TERMINAL') {
       const term = tgt.terminal;
       const curStory = megaStoryRef.current;
@@ -3583,8 +3665,10 @@ export default function FirstPersonTestScreen({
       } else if (term.id === 'term-nacht-respawn') {
         seedMegaEnemiesForLayout(layoutRef.current);
         megaCombatRef.current.weaponGraceTimer = 2.5;
+        simRef.current.lastAutomapLayer = '';
+        simRef.current.lastPromptKey = '';
         try { ChiptuneAudio.playBulkheadClunk?.(); } catch {}
-        showWhisper('BARRIERS RESTORED // MELEE BREACHERS RESPAWNED', 2200, 'CRITICAL');
+        showWhisper('OUTPOST RESET // BARRIERS & DOORS SEALED', 2200, 'CRITICAL');
         return;
       } else if (term.id === 'term-range-lance' || term.id === 'term-nacht-lance') {
         if (rangeArmedRef.current) {
@@ -4853,7 +4937,7 @@ export default function FirstPersonTestScreen({
   }, [showWhisper]);
 
   const switchMegaWeapon = useCallback((targetId: 'ARC_LANCE' | 'PISTOL') => {
-    if (layoutRef.current.id !== 'mega-combat-test-range') return;
+    if (layoutRef.current.id !== 'mega-combat-test-range' && layoutRef.current.id !== 'mega-nacht-test') return;
     if (!rangeArmedRef.current) return;
     const w = megaWeaponRef.current;
     const curId = w.weaponId ?? 'ARC_LANCE';
@@ -5135,13 +5219,23 @@ export default function FirstPersonTestScreen({
         }
       }
 
-      if ((k === '1' || e.code === 'Digit1') && layout.id === 'mega-combat-test-range' && !e.repeat && !modalPausedRef.current) {
+      if (
+        (k === '1' || e.code === 'Digit1') &&
+        (layout.id === 'mega-combat-test-range' || layout.id === 'mega-nacht-test') &&
+        !e.repeat &&
+        !modalPausedRef.current
+      ) {
         e.preventDefault();
         switchMegaWeapon('ARC_LANCE');
         return;
       }
 
-      if ((k === '2' || e.code === 'Digit2') && layout.id === 'mega-combat-test-range' && !e.repeat && !modalPausedRef.current) {
+      if (
+        (k === '2' || e.code === 'Digit2') &&
+        (layout.id === 'mega-combat-test-range' || layout.id === 'mega-nacht-test') &&
+        !e.repeat &&
+        !modalPausedRef.current
+      ) {
         e.preventDefault();
         switchMegaWeapon('PISTOL');
         return;
@@ -5332,6 +5426,9 @@ export default function FirstPersonTestScreen({
               else if (cell === 9) mctx.fillStyle = '#ef4444';
               else if (cell === 6) mctx.fillStyle = '#2dd4bf';
               else if (cell === 10) mctx.fillStyle = '#38bdf8';
+              else if (cell === 15) mctx.fillStyle = '#fbbf24';
+              else if (cell === 16) mctx.fillStyle = '#f97316';
+              else if (cell === 17) mctx.fillStyle = '#22d3ee';
               else if (isSolidDungeonTile(cell)) mctx.fillStyle = '#334155';
               else if (fh && (fh[y]?.[x] ?? 0) <= -5.5) mctx.fillStyle = '#05070a';
               else mctx.fillStyle = '#131b24';
@@ -6646,7 +6743,7 @@ export default function FirstPersonTestScreen({
           const isRange = layout.id === 'mega-combat-test-range' || isNacht;
           const hasWeaponNow = isRange ? rangeArmedRef.current : megaStoryRef.current.hasMegaWeapon;
           w.equipped = hasWeaponNow;
-          if (layout.id !== 'mega-combat-test-range' && w.weaponId === 'PISTOL') {
+          if (layout.id !== 'mega-combat-test-range' && layout.id !== 'mega-nacht-test' && w.weaponId === 'PISTOL') {
             w.weaponId = 'ARC_LANCE';
             w.maxCharge = ARC_LANCE_MAX_CHARGE;
             w.charge = ARC_LANCE_MAX_CHARGE;
@@ -8533,6 +8630,9 @@ export default function FirstPersonTestScreen({
               ) {
                 continue;
               }
+              if (layoutRef.current.id === 'mega-nacht-test' && prop.kind === 'SIGNAL_PYLON') {
+                continue;
+              }
               const pDx = wrapDelta(prop.x + 0.5 - cam.x, mw);
               const pDy = wrapDelta(prop.y + 0.5 - cam.y, mh);
               const pDist = Math.hypot(pDx, pDy);
@@ -8735,10 +8835,10 @@ export default function FirstPersonTestScreen({
         }
 
         if (layout.id === 'mega-nacht-test') {
-          const barrierHit = findNachtBarrierTarget(nachtSessionRef.current, cam.x, cam.y, dirX, dirY, bestScore);
-          if (barrierHit) {
-            bestScore = barrierHit.score;
-            bestTarget = barrierHit.target;
+          const nachtHit = findNachtInteractTarget(nachtSessionRef.current, cam.x, cam.y, dirX, dirY, bestScore);
+          if (nachtHit) {
+            bestScore = nachtHit.score;
+            bestTarget = nachtHit.target;
           }
         }
 
@@ -9152,7 +9252,9 @@ export default function FirstPersonTestScreen({
             layout.id === 'mega-combat-test-range'
               ? `ELEV ${relElev}M // SANDBOX RANGE-01`
               : layout.id === 'mega-nacht-test'
-                ? `ELEV ${relElev}M // SANDBOX NACHT-01`
+                ? cam.x >= 32
+                  ? '2F UPPER DECK // OUTPOST NACHT'
+                  : '1F GROUND // OUTPOST NACHT'
                 : `ELEV ${relElev}M // LAYER ${activeGeo.layerId}`;
         }
       }
@@ -9462,7 +9564,7 @@ export default function FirstPersonTestScreen({
       style={{ backgroundColor: theme.voidColor }}
       onContextMenu={(e) => e.preventDefault()}
       onWheel={(e) => {
-        if (layoutRef.current.id !== 'mega-combat-test-range' || modalPausedRef.current) return;
+        if ((layoutRef.current.id !== 'mega-combat-test-range' && layoutRef.current.id !== 'mega-nacht-test') || modalPausedRef.current) return;
         if (Math.abs(e.deltaY) < 4) return;
         const nextId = (megaWeaponRef.current.weaponId ?? 'ARC_LANCE') === 'ARC_LANCE' ? 'PISTOL' : 'ARC_LANCE';
         switchMegaWeapon(nextId);
@@ -9827,7 +9929,7 @@ export default function FirstPersonTestScreen({
               {layout.id === 'mega-combat-test-range'
                 ? 'ELEV 0.0M // SANDBOX RANGE-01'
                 : layout.id === 'mega-nacht-test'
-                  ? 'ELEV 0.0M // SANDBOX NACHT-01'
+                  ? '1F GROUND // OUTPOST NACHT'
                   : `ELEV -0${(layout.megaDepth ?? 0) + 1}.0M // LAYER ${layout.megaLayerId || '00-A'}`}
             </div>
             <h2 className="text-[12px] font-bold uppercase tracking-[0.16em] text-[#cbd5e1] leading-tight mt-0.5">
@@ -12137,7 +12239,7 @@ export default function FirstPersonTestScreen({
                     {nachtTestActive && <span className="text-[9px] px-1.5 py-0.5 bg-[#450a0a] border border-[#dc2626] text-[#fca5a5] uppercase font-bold">ACTIVE</span>}
                   </div>
                   <div className="text-xs font-bold uppercase tracking-[0.12em] text-[#e2e8f0] mt-0.5 truncate">
-                    NACHT BUNKER // BARRIERS & PERIMETER DEFENSE
+                    OUTPOST // CYBORG RISING — 2-STORY NACHT
                   </div>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
@@ -12146,7 +12248,7 @@ export default function FirstPersonTestScreen({
                     onClick={() => enterNachtTest(false)}
                     className="px-2.5 py-1.5 bg-[#450a0a] hover:bg-[#7f1d1d] border border-[#dc2626] text-[10px] font-bold uppercase tracking-[0.14em] text-[#fee2e2] cursor-pointer transition-colors"
                   >
-                    ENTER NACHT TEST
+                    ENTER OUTPOST
                   </button>
                 </div>
               </div>
