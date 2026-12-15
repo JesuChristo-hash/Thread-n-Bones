@@ -4786,7 +4786,7 @@ export default function FirstPersonTestScreen({
       c.fireCooldown = 0.22;
       w.recoil = Math.max(w.recoil, 0.14);
       try {
-        ChiptuneAudio.playArcLanceDryFire?.();
+        ChiptuneAudio.playArcLanceDryFire?.(w.weaponId === 'PISTOL' ? 1.42 : 1.0);
       } catch {}
       if (w.overheated) {
         const rem = Math.max(0.1, w.overheatTimer ?? 0).toFixed(1);
@@ -4827,7 +4827,7 @@ export default function FirstPersonTestScreen({
         w.manualVent = true;
         w.overheatDuration = PISTOL_RELOAD_SEC;
         w.overheatTimer = PISTOL_RELOAD_SEC;
-        try { ChiptuneAudio.playPistolReload?.(); } catch {}
+        try { ChiptuneAudio.playPistolOverheat?.(); } catch {}
         showWhisper(`MK-II PISTOL // RELOADING (${PISTOL_RELOAD_SEC.toFixed(1)}s)`, 1300, 'DEFAULT');
       } else {
         w.manualVent = false;
@@ -4969,7 +4969,7 @@ export default function FirstPersonTestScreen({
     w.equipAnim = 0.28;
     adsBlendRef.current = 0;
     setIsAds(false);
-    try { ChiptuneAudio.playPistolReload?.(); } catch {}
+    try { ChiptuneAudio.playWeaponSwitch?.(targetId === 'PISTOL' ? 1.32 : 0.95); } catch {}
     showWhisper(targetId === 'PISTOL' ? 'EQUIPPED // MK-II SERVICE PISTOL' : 'EQUIPPED // ARC-LANCE', 1100, 'DEFAULT');
   }, [showWhisper]);
 
@@ -6845,7 +6845,7 @@ export default function FirstPersonTestScreen({
               w.charge = w.maxCharge;
               w.recoil = Math.max(w.recoil, 0.20);
               try {
-                ChiptuneAudio.playArcLanceCoolComplete?.();
+                ChiptuneAudio.playArcLanceCoolComplete?.(w.weaponId === 'PISTOL' ? 1.38 : 1.0);
               } catch {}
               const isPistolDone = w.weaponId === 'PISTOL';
               showWhisper(
@@ -8874,7 +8874,7 @@ export default function FirstPersonTestScreen({
             w.manualVent = false;
             w.overheatTimer = 0;
             w.charge = w.maxCharge;
-            try { ChiptuneAudio.playArcLanceCoolComplete?.(); } catch {}
+            try { ChiptuneAudio.playArcLanceCoolComplete?.(w.weaponId === 'PISTOL' ? 1.38 : 1.0); } catch {}
           }
         } else {
           c.rechargeAcc = 0;

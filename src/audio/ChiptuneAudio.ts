@@ -34,17 +34,19 @@ export interface ChiptuneAudioType {
   playBulkheadClunk?: () => void;
   playBulkheadUnseal?: () => void;
   playSecurityAlarm?: (mode: 'YELLOW' | 'RED' | 'GREEN') => void;
-  playArcLanceFire?: () => void;
-  playArcLanceDryFire?: () => void;
+  playArcLanceFire?: (pitchMul?: number, gainMul?: number, highpassHz?: number) => void;
+  playArcLanceDryFire?: (pitchMul?: number) => void;
   playArcLanceRecharge?: (pip?: number, maxPip?: number) => void;
-  playArcLanceOverheat?: () => void;
-  playArcLanceVent?: () => void;
-  playArcLanceCoolComplete?: () => void;
+  playArcLanceOverheat?: (pitchMul?: number, gainMul?: number) => void;
+  playArcLanceVent?: (pitchMul?: number, gainMul?: number) => void;
+  playArcLanceCoolComplete?: (pitchMul?: number) => void;
   playPistolFire?: () => void;
   playPistolReload?: () => void;
+  playPistolOverheat?: () => void;
   playEnemyHit?: (killed?: boolean) => void;
   playPlayerHurt?: () => void;
   playWeaponEquip?: () => void;
+  playWeaponSwitch?: (pitchMul?: number) => void;
   playShieldRechargeStart?: () => void;
   playShieldFull?: () => void;
   playShieldLow?: () => void;
@@ -266,6 +268,7 @@ export const ChiptuneAudio: any = {
         sfxOut.connect(this.ctx.destination);
         this.sfxBus = sfxIn;
         this.sfxMasterGain = sfxOut;
+        ensureArcLanceSample(this.ctx);
       }
       if (this.ctx && !this.noiseBuffer) {
         const len = Math.floor(this.ctx.sampleRate * 1.2);
@@ -524,7 +527,7 @@ export const ChiptuneAudio: any = {
     nSrc.start(now);
   },
 
-  playArcLanceFire() {
+  playArcLanceFire(pitchMul = 1.0, gainMul = 1.0, highpassHz = 0) {
     if (this.sfxVolume <= 0.001) return;
     if (!this.ctx || this.ctx.state !== 'running') return;
     const dest = this.sfxBus || this.ctx.destination;
@@ -534,10 +537,19 @@ export const ChiptuneAudio: any = {
     if (arcLanceBuf) {
       const s = this.ctx.createBufferSource();
       s.buffer = arcLanceBuf;
-      s.playbackRate.value = 0.96 + Math.random() * 0.08;
+      s.playbackRate.value = (0.96 + Math.random() * 0.08) * pitchMul;
       const g = this.ctx.createGain();
-      g.gain.setValueAtTime(0.75, now);
-      s.connect(g);
+      g.gain.setValueAtTime(0.75 * gainMul, now);
+      if (highpassHz > 0) {
+        const hp = this.ctx.createBiquadFilter();
+        hp.type = 'highpass';
+        hp.frequency.setValueAtTime(highpassHz, now);
+        hp.Q.setValueAtTime(0.7, now);
+        s.connect(hp);
+        hp.connect(g);
+      } else {
+        s.connect(g);
+      }
       g.connect(dest);
       s.start(now);
       return;
@@ -550,12 +562,12 @@ export const ChiptuneAudio: any = {
     osc1.type = 'sine';
     osc2.type = 'triangle';
     osc3.type = 'sawtooth';
-    osc1.frequency.setValueAtTime(95, now);
-    osc1.frequency.exponentialRampToValueAtTime(76, now + 0.24);
-    osc2.frequency.setValueAtTime(190, now);
-    osc2.frequency.exponentialRampToValueAtTime(152, now + 0.24);
-    osc3.frequency.setValueAtTime(285, now);
-    osc3.frequency.exponentialRampToValueAtTime(228, now + 0.24);
+    osc1.frequency.setValueAtTime(95 * pitchMul, now);
+    osc1.frequency.exponentialRampToValueAtTime(76 * pitchMul, now + 0.24);
+    osc2.frequency.setValueAtTime(190 * pitchMul, now);
+    osc2.frequency.exponentialRampToValueAtTime(152 * pitchMul, now + 0.24);
+    osc3.frequency.setValueAtTime(285 * pitchMul, now);
+    osc3.frequency.exponentialRampToValueAtTime(228 * pitchMul, now + 0.24);
 
     const g1 = this.ctx.createGain();
     const g2 = this.ctx.createGain();
@@ -572,15 +584,16 @@ export const ChiptuneAudio: any = {
     }
     shaper.curve = curve;
 
+    const filterScale = Math.min(2.2, pitchMul);
     const humHp = this.ctx.createBiquadFilter();
     humHp.type = 'highpass';
-    humHp.frequency.setValueAtTime(110, now);
+    humHp.frequency.setValueAtTime(110 * filterScale, now);
     humHp.Q.setValueAtTime(0.7, now);
 
     const humLp = this.ctx.createBiquadFilter();
     humLp.type = 'lowpass';
-    humLp.frequency.setValueAtTime(1550, now);
-    humLp.frequency.exponentialRampToValueAtTime(700, now + 0.24);
+    humLp.frequency.setValueAtTime(1550 * filterScale, now);
+    humLp.frequency.exponentialRampToValueAtTime(700 * filterScale, now + 0.24);
     humLp.Q.setValueAtTime(0.7, now);
 
     const wobbleVca = this.ctx.createGain();
@@ -596,8 +609,8 @@ export const ChiptuneAudio: any = {
 
     const humEnv = this.ctx.createGain();
     humEnv.gain.setValueAtTime(0.0001, now);
-    humEnv.gain.linearRampToValueAtTime(0.44, now + 0.01);
-    humEnv.gain.setValueAtTime(0.38, now + 0.12);
+    humEnv.gain.linearRampToValueAtTime(0.44 * gainMul, now + 0.01);
+    humEnv.gain.setValueAtTime(0.38 * gainMul, now + 0.12);
     humEnv.gain.exponentialRampToValueAtTime(0.0001, now + 0.25);
 
     osc1.connect(g1); g1.connect(shaper);
@@ -637,16 +650,16 @@ export const ChiptuneAudio: any = {
 
     const crackHp = this.ctx.createBiquadFilter();
     crackHp.type = 'highpass';
-    crackHp.frequency.setValueAtTime(1100, crackStart);
+    crackHp.frequency.setValueAtTime(1100 * filterScale, crackStart);
     crackHp.Q.setValueAtTime(0.7, crackStart);
 
     const crackLp = this.ctx.createBiquadFilter();
     crackLp.type = 'lowpass';
-    crackLp.frequency.setValueAtTime(6500, crackStart);
+    crackLp.frequency.setValueAtTime(Math.min(14000, 6500 * filterScale), crackStart);
     crackLp.Q.setValueAtTime(0.7, crackStart);
 
     const crackGain = this.ctx.createGain();
-    crackGain.gain.setValueAtTime(0.38, crackStart);
+    crackGain.gain.setValueAtTime(0.38 * gainMul, crackStart);
     crackGain.gain.exponentialRampToValueAtTime(0.0001, crackStart + 0.082);
 
     crackSrc.connect(crackHp);
@@ -657,48 +670,18 @@ export const ChiptuneAudio: any = {
   },
 
   playPistolFire() {
-    if (this.sfxVolume <= 0.001) return;
-    if (!this.ctx || this.ctx.state !== 'running') return;
-    const dest = this.sfxBus || this.ctx.destination;
-    const now = this.ctx.currentTime;
+    this.playArcLanceFire(1.52, 0.90, 260);
+  },
 
-    // Ballistic crack (high-passed noise transient)
-    const nLen = Math.floor(this.ctx.sampleRate * 0.085);
-    const nBuf = this.ctx.createBuffer(1, nLen, this.ctx.sampleRate);
-    const ch = nBuf.getChannelData(0);
-    for (let i = 0; i < nLen; i++) {
-      const env = Math.exp(-i / (this.ctx.sampleRate * 0.018));
-      ch[i] = (Math.random() * 2 - 1) * env;
-    }
-    const nSrc = this.ctx.createBufferSource();
-    nSrc.buffer = nBuf;
-    const nBp = this.ctx.createBiquadFilter();
-    nBp.type = 'bandpass';
-    nBp.frequency.setValueAtTime(1850 + Math.random() * 220, now);
-    nBp.Q.setValueAtTime(0.85, now);
-    const nGain = this.ctx.createGain();
-    nGain.gain.setValueAtTime(0.46, now);
-    nGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.085);
-    nSrc.connect(nBp);
-    nBp.connect(nGain);
-    nGain.connect(dest);
-    nSrc.start(now);
-
-    // Low punch + metallic slide snap
-    const osc = this.ctx.createOscillator();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(210 + Math.random() * 18, now);
-    osc.frequency.exponentialRampToValueAtTime(52, now + 0.07);
-    const oGain = this.ctx.createGain();
-    oGain.gain.setValueAtTime(0.36, now);
-    oGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.075);
-    osc.connect(oGain);
-    oGain.connect(dest);
-    osc.start(now);
-    osc.stop(now + 0.08);
+  playPistolOverheat() {
+    this.playArcLanceOverheat(1.48, 0.96);
   },
 
   playPistolReload() {
+    this.playArcLanceVent(1.48, 0.95);
+  },
+
+  playWeaponSwitch(pitchMul = 1.0) {
     if (this.sfxVolume <= 0.001) return;
     if (!this.ctx || this.ctx.state !== 'running') return;
     const dest = this.sfxBus || this.ctx.destination;
@@ -706,8 +689,8 @@ export const ChiptuneAudio: any = {
     [0, 0.14].forEach((off, idx) => {
       const osc = this.ctx!.createOscillator();
       osc.type = 'square';
-      osc.frequency.setValueAtTime(idx === 0 ? 520 : 780, now + off);
-      osc.frequency.exponentialRampToValueAtTime(idx === 0 ? 240 : 420, now + off + 0.045);
+      osc.frequency.setValueAtTime((idx === 0 ? 520 : 780) * pitchMul, now + off);
+      osc.frequency.exponentialRampToValueAtTime((idx === 0 ? 240 : 420) * pitchMul, now + off + 0.045);
       const g = this.ctx!.createGain();
       g.gain.setValueAtTime(0.12, now + off);
       g.gain.exponentialRampToValueAtTime(0.0001, now + off + 0.05);
@@ -718,7 +701,7 @@ export const ChiptuneAudio: any = {
     });
   },
 
-  playArcLanceDryFire() {
+  playArcLanceDryFire(pitchMul = 1.0) {
     if (this.sfxVolume <= 0.001) return;
     if (!this.ctx || this.ctx.state !== 'running') return;
     const dest = this.sfxBus || this.ctx.destination;
@@ -727,8 +710,8 @@ export const ChiptuneAudio: any = {
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = 'square';
-    osc.frequency.setValueAtTime(1400, now);
-    osc.frequency.exponentialRampToValueAtTime(320, now + 0.028);
+    osc.frequency.setValueAtTime(1400 * pitchMul, now);
+    osc.frequency.exponentialRampToValueAtTime(320 * pitchMul, now + 0.028);
     gain.gain.setValueAtTime(0.0001, now);
     gain.gain.linearRampToValueAtTime(0.11, now + 0.002);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.032);
@@ -765,7 +748,7 @@ export const ChiptuneAudio: any = {
     osc.stop(now + (isFull ? 0.05 : 0.03));
   },
 
-  playArcLanceOverheat() {
+  playArcLanceOverheat(pitchMul = 1.0, gainMul = 1.0) {
     if (this.sfxVolume <= 0.001) return;
     if (!this.ctx || this.ctx.state !== 'running') return;
     const dest = this.sfxBus || this.ctx.destination;
@@ -775,8 +758,9 @@ export const ChiptuneAudio: any = {
     if (arcLanceOverheatBuf) {
       const s = this.ctx.createBufferSource();
       s.buffer = arcLanceOverheatBuf;
+      s.playbackRate.value = pitchMul;
       const g = this.ctx.createGain();
-      g.gain.setValueAtTime(0.26, now);
+      g.gain.setValueAtTime(0.26 * gainMul, now);
       s.connect(g);
       g.connect(dest);
       s.start(now);
@@ -787,10 +771,10 @@ export const ChiptuneAudio: any = {
     const trip = this.ctx.createOscillator();
     const tGain = this.ctx.createGain();
     trip.type = 'sawtooth';
-    trip.frequency.setValueAtTime(520, now);
-    trip.frequency.exponentialRampToValueAtTime(92, now + 0.34);
+    trip.frequency.setValueAtTime(520 * pitchMul, now);
+    trip.frequency.exponentialRampToValueAtTime(92 * pitchMul, now + 0.34);
     tGain.gain.setValueAtTime(0.0001, now);
-    tGain.gain.linearRampToValueAtTime(0.24, now + 0.008);
+    tGain.gain.linearRampToValueAtTime(0.24 * gainMul, now + 0.008);
     tGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.36);
     trip.connect(tGain);
     tGain.connect(dest);
@@ -808,14 +792,15 @@ export const ChiptuneAudio: any = {
     }
     const nSrc = this.ctx.createBufferSource();
     nSrc.buffer = nBuf;
+    const filterScale = Math.min(2.2, pitchMul);
     const nFilt = this.ctx.createBiquadFilter();
     nFilt.type = 'bandpass';
-    nFilt.frequency.setValueAtTime(2800, now);
-    nFilt.frequency.exponentialRampToValueAtTime(980, now + dur);
+    nFilt.frequency.setValueAtTime(2800 * filterScale, now);
+    nFilt.frequency.exponentialRampToValueAtTime(980 * filterScale, now + dur);
     nFilt.Q.setValueAtTime(1.1, now);
     const nGain = this.ctx.createGain();
     nGain.gain.setValueAtTime(0.0001, now);
-    nGain.gain.linearRampToValueAtTime(0.28, now + 0.03);
+    nGain.gain.linearRampToValueAtTime(0.28 * gainMul, now + 0.03);
     nGain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
     nSrc.connect(nFilt);
     nFilt.connect(nGain);
@@ -823,7 +808,7 @@ export const ChiptuneAudio: any = {
     nSrc.start(now);
   },
 
-  playArcLanceVent() {
+  playArcLanceVent(pitchMul = 1.0, gainMul = 1.0) {
     if (this.sfxVolume <= 0.001) return;
     if (!this.ctx || this.ctx.state !== 'running') return;
     const dest = this.sfxBus || this.ctx.destination;
@@ -833,8 +818,9 @@ export const ChiptuneAudio: any = {
     if (arcLanceCooldownBuf) {
       const s = this.ctx.createBufferSource();
       s.buffer = arcLanceCooldownBuf;
+      s.playbackRate.value = pitchMul;
       const g = this.ctx.createGain();
-      g.gain.setValueAtTime(0.36, now);
+      g.gain.setValueAtTime(0.36 * gainMul, now);
       s.connect(g);
       g.connect(dest);
       s.start(now);
@@ -843,7 +829,7 @@ export const ChiptuneAudio: any = {
     this.playArcLanceRecharge?.(1, 12);
   },
 
-  playArcLanceCoolComplete() {
+  playArcLanceCoolComplete(pitchMul = 1.0) {
     if (this.sfxVolume <= 0.001) return;
     if (!this.ctx || this.ctx.state !== 'running') return;
     const dest = this.sfxBus || this.ctx.destination;
@@ -853,8 +839,8 @@ export const ChiptuneAudio: any = {
     const click = this.ctx.createOscillator();
     const cGain = this.ctx.createGain();
     click.type = 'square';
-    click.frequency.setValueAtTime(1100, now);
-    click.frequency.exponentialRampToValueAtTime(360, now + 0.028);
+    click.frequency.setValueAtTime(1100 * pitchMul, now);
+    click.frequency.exponentialRampToValueAtTime(360 * pitchMul, now + 0.028);
     cGain.gain.setValueAtTime(0.0001, now);
     cGain.gain.linearRampToValueAtTime(0.11, now + 0.002);
     cGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.032);
@@ -864,7 +850,7 @@ export const ChiptuneAudio: any = {
     click.stop(now + 0.036);
 
     // Clean two-step capacitor online chime
-    const notes = [520, 780];
+    const notes = [520 * pitchMul, 780 * pitchMul];
     notes.forEach((freq, idx) => {
       const t0 = now + 0.035 + idx * 0.065;
       const osc = this.ctx!.createOscillator();
