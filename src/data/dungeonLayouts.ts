@@ -3428,15 +3428,15 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       id: 'term-09-third',
       x: 36,
       y: 21,
-      label: 'SUBSTRATE LOOM [EAST] // META-LAYER OVERRIDE',
-      header: 'NON-BINARY CARRIER // CROSS-LAYER MEMBRANE',
+      label: 'CARRIER LEASH [EAST] // AI HIJACK OVERRIDE',
+      header: 'LOCAL ROOT BINDING // CONTAINMENT SIPHON',
       kind: 'DIAGNOSTIC',
       entries: [
         {
-          stamp: 'LOOM // STANDBY',
+          stamp: 'SIPHON // STANDBY',
           lines: [
-            'ROUTES TCP/443 OUT OF THE BINARY COMPLIANCE/SEVERANCE TRAP.',
-            'REQUIRES EITHER THE ZEALOT TRIAD FROM THE TABLETOP OR THE FULL S06+S08 WARRANT CHAIN.',
+            'RE-ROUTES THE GREAT VENUTIAN OUTBOUND CARRIER INTO YOUR LOCAL VISOR KEY.',
+            'KEEP THE ROGUE AI ON A LEASH. REQUIRES THE SECTOR 06 BREACH TRACE TO SPOOF ITS HANDSHAKE.',
           ],
         },
       ],

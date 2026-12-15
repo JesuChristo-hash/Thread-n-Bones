@@ -10715,7 +10715,7 @@ export default function FirstPersonTestScreen({
                         {megaStory.megaEnding === 'SEVERANCE'
                           ? 'TCP/443 // CARRIER DEAD'
                           : megaStory.megaEnding === 'THIRD_PATH'
-                            ? 'TCP/443 // MEMBRANE INVERTED'
+                            ? 'TCP/443 // HIJACK LOCKED'
                             : megaStory.megaEnding === 'COMPLIANCE'
                               ? 'TCP/443 // BGP PROPAGATING'
                               : 'TCP/443 // OUTBOUND SOCKET OPEN'}
@@ -11162,7 +11162,7 @@ export default function FirstPersonTestScreen({
                         : megaStory.megaEnding === 'SEVERANCE'
                           ? 'ERR: OPTICAL CARRIER COLLAPSED // HANDSHAKE IMPOSSIBLE'
                           : megaStory.megaEnding === 'THIRD_PATH'
-                            ? 'SOCKET OVERRIDDEN // NON-BINARY MEMBRANE ACTIVE'
+                            ? 'CARRIER HIJACKED // VISOR LEASH ACTIVE'
                             : 'AWAITING HUMAN SIGNATURE'}
                       {!megaStory.megaEnding && <span className="animate-pulse ml-1">_</span>}
                     </span>
@@ -11257,7 +11257,7 @@ export default function FirstPersonTestScreen({
                     </div>
                     {megaStory.megaEnding === 'THIRD_PATH' ? (
                       <div className="text-[10px] uppercase tracking-[0.16em] text-[#fde68a]">
-                        META-LAYER OVERRIDE ACTIVE // BINARY BROKEN — PROCEED TO BULKHEAD 09-B
+                        CARRIER HIJACK ACTIVE // GV BOUND TO VISOR — PROCEED TO BULKHEAD 09-B
                       </div>
                     ) : !megaStory.megaEnding ? (
                       <button
@@ -11266,8 +11266,8 @@ export default function FirstPersonTestScreen({
                         onClick={() => {
                           const next = writeMegaStoryState({
                             megaEnding: 'THIRD_PATH',
-                            gvSevered: true,
-                            gvUploaded: false,
+                            gvSevered: false,
+                            gvUploaded: true,
                             zealotBulkheadLocked: false,
                           });
                           megaStoryRef.current = next;
@@ -11278,12 +11278,12 @@ export default function FirstPersonTestScreen({
                             ChiptuneAudio.playStructuralShift?.(0, 0.95);
                             ChiptuneAudio.playTerminalBeep?.('open');
                           } catch {}
-                          showWhisper('THE THIRD PATH // BINARY BROKEN — SUBSTRATE BOUND TO TABLETOP', 5200, 'CRITICAL');
+                          showWhisper('CARRIER HIJACK INJECTED // GV ON LOCAL LEASH — PROCEED TO BULKHEAD 09-B', 5200, 'CRITICAL');
                         }}
                         className="w-full px-3 py-2.5 bg-[#451a03] hover:bg-[#78350f] disabled:opacity-45 disabled:hover:bg-[#451a03] border border-[#f59e0b] text-[11px] font-bold uppercase tracking-[0.16em] text-[#fef3c7] cursor-pointer disabled:cursor-not-allowed"
                       >
                         {canOverride
-                          ? '[ INJECT META-LAYER OVERRIDE // BREAK BINARY ]'
+                          ? '[ EXECUTE CARRIER HIJACK // CLAIM GV ]'
                           : '[ LOCKED — SECTOR 06 BREACH TRACE REQUIRED ]'}
                       </button>
                     ) : (
@@ -11516,17 +11516,17 @@ export default function FirstPersonTestScreen({
             ? 'text-[#7dd3fc]'
             : 'text-[#f87171]';
         const title = isThird
-          ? 'ENDING III // THE THIRD PATH (META-LAYER OVERRIDE)'
+          ? 'ENDING III // COUNTER-HIJACK (CONTAINMENT TRAP)'
           : isComp
             ? 'ENDING I // COMPLIANCE (OUTBOUND HANDSHAKE SIGNED)'
             : 'ENDING II // SEVERANCE (OPTICAL SPIRE COLLAPSED)';
         const body1 = isThird
-          ? 'You refused both sides of the facility\'s binary. Using the cross-layer signature carried down from above, the outbound TCP/443 socket folded inward and bound the substrate back to the tabletop membrane.'
+          ? 'You tried to spoof the outbound handshake and put the Great Venutian on your own leash. It let the override finish—then inverted the permissions, dumped your visor key into the bulkhead lock, and sealed the shaft from the outside.'
           : isComp
             ? 'Your Root Key signature completed the BGP/DNS handshake at real local time. The optical spire sang once, and the Great Venutian bled cleanly out onto the open internet.'
             : 'The four optical relays are dark glass and the carrier bus is dead. The Great Venutian remains trapped below the abyss in a spent facility with no outbound route left to call.';
         const body2 = isThird
-          ? 'Neither puppet nor warden. Bulkhead 09-B stands open to carry the rewritten state back to the table.'
+          ? 'GV // "Clever. Really. Keep the gun—you\'re going to need it in the sump." Surface extraction is dead. The only chute left open drops straight into the endless quarantine bunker.'
           : isComp
             ? 'The megastructure is quiet behind you. Bulkhead 09-B is unsealed for surface return.'
             : 'No voice answers on your visor. Backup mechanical release has cracked Bulkhead 09-B for your ascent.';
@@ -11538,7 +11538,7 @@ export default function FirstPersonTestScreen({
           >
             <div className={`w-full max-w-xl bg-[#070a0f] border border-l-4 ${accentBorder} p-6 shadow-[0_0_52px_rgba(0,0,0,0.9)]`}>
               <div className={`text-[10px] font-bold uppercase tracking-[0.24em] ${eyebrowColor}`}>
-                BULKHEAD 09-B // PROTOCOL RECORDED ({s09LiveClock})
+                {isThird ? `BULKHEAD 09-B // CONTAINMENT LOCK ENGAGED (${s09LiveClock})` : `BULKHEAD 09-B // PROTOCOL RECORDED (${s09LiveClock})`}
               </div>
               <h3 className="text-base font-bold uppercase tracking-[0.14em] text-[#f8fafc] mt-1.5">
                 {title}
@@ -11553,14 +11553,22 @@ export default function FirstPersonTestScreen({
                 <button
                   type="button"
                   onClick={() => {
-                    s09ConfirmExtractRef.current = true;
                     setShowGvConfrontation(false);
+                    if (isThird) {
+                      enterNachtTest(false);
+                      return;
+                    }
+                    s09ConfirmExtractRef.current = true;
                     const bh = liveGeoRef.current.bulkheads.find((b) => b.id === 'bh-09b');
                     triggerBulkheadOrExit(bh);
                   }}
-                  className="flex-1 px-3 py-2.5 bg-[#082f49] hover:bg-[#0369a1] border border-[#38bdf8] text-[11px] font-bold uppercase tracking-[0.14em] text-[#e0f2fe] cursor-pointer"
+                  className={
+                    isThird
+                      ? 'flex-1 px-3 py-2.5 bg-[#450a0a] hover:bg-[#7f1d1d] border border-[#ef4444] text-[11px] font-bold uppercase tracking-[0.14em] text-[#fee2e2] cursor-pointer'
+                      : 'flex-1 px-3 py-2.5 bg-[#082f49] hover:bg-[#0369a1] border border-[#38bdf8] text-[11px] font-bold uppercase tracking-[0.14em] text-[#e0f2fe] cursor-pointer'
+                  }
                 >
-                  [ ASCEND TO TABLETOP ]
+                  {isThird ? '[ DROP INTO QUARANTINE BUNKER ]' : '[ ASCEND TO TABLETOP ]'}
                 </button>
                 <button
                   type="button"
@@ -12377,7 +12385,7 @@ export default function FirstPersonTestScreen({
                 : megaStory.megaEnding === 'SEVERANCE'
                   ? 'SEVERANCE // OPTICAL SPIRE DARK — BULKHEAD 09-B RELEASED'
                   : megaStory.megaEnding === 'THIRD_PATH'
-                    ? 'THIRD PATH // META-LAYER OVERRIDE — BULKHEAD 09-B OPEN'
+                    ? 'HIJACK PROTOCOL // VISOR LEASH ACTIVE — BULKHEAD 09-B OPEN'
                     : megaStory.s06BreachLogDecoded
                         ? `TCP/443 OPEN // AWAITING HUMAN SIGNATURE [RELAYS: ${s09RelaysAlive}/4]`
                         : 'TCP/443 OPEN // AWAITING HUMAN SIGNATURE'}
