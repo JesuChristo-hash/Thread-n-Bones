@@ -45,7 +45,12 @@ export interface DungeonSceneryProp {
     | 'OBS_BOOTH'
     | 'FLOOR_CONDUIT'
     | 'MEGA_VENT'
-    | 'MYSTERY_BOX';
+    | 'MYSTERY_BOX'
+    | 'PERK_VITAL'
+    | 'PERK_RELOAD'
+    | 'PERK_OVERDRIVE'
+    | 'PAP_MACHINE'
+    | 'NACHT_RADIO';
 }
 
 export interface MegaTerminal {
@@ -4553,6 +4558,64 @@ export interface NachtWallBuyDef {
 
 export const NACHT_MYSTERY_BOX_POS = { x: 6, y: 11, floor: 1 as const };
 
+export type NachtPerkId = 'VITAL_CORE' | 'SERVO_LOADER' | 'OVERDRIVE_AMP';
+
+export interface NachtPerkDef {
+  id: NachtPerkId;
+  scKind: 'PERK_VITAL' | 'PERK_RELOAD' | 'PERK_OVERDRIVE';
+  name: string;
+  shortTag: string;
+  subtitle: string;
+  cost: number;
+  color: string;
+  x: number;
+  y: number;
+  floor: 1 | 2;
+}
+
+export const NACHT_PERK_DEFS: NachtPerkDef[] = [
+  {
+    id: 'VITAL_CORE',
+    scKind: 'PERK_VITAL',
+    name: 'VITAL-CORE',
+    shortTag: 'VTL',
+    subtitle: 'MAX HEALTH 200 // FASTER RECOVERY',
+    cost: 2500,
+    color: '#ef4444',
+    x: 15,
+    y: 10,
+    floor: 1,
+  },
+  {
+    id: 'SERVO_LOADER',
+    scKind: 'PERK_RELOAD',
+    name: 'SERVO-LOADER',
+    shortTag: 'SRV',
+    subtitle: '2X RELOAD SPEED // RAPID SWAP',
+    cost: 2000,
+    color: '#22c55e',
+    x: 49,
+    y: 12,
+    floor: 2,
+  },
+  {
+    id: 'OVERDRIVE_AMP',
+    scKind: 'PERK_OVERDRIVE',
+    name: 'OVERDRIVE-AMP',
+    shortTag: 'OVR',
+    subtitle: '+33% FIRE RATE // +30% WEAPON DAMAGE',
+    cost: 2000,
+    color: '#f59e0b',
+    x: 47,
+    y: 23,
+    floor: 2,
+  },
+];
+
+export const NACHT_PAP_POS = { x: 51, y: 3, floor: 2 as const };
+export const NACHT_PAP_COST = 5000;
+export const NACHT_RADIO_POS = { x: 18, y: 11, floor: 1 as const };
+
 export const NACHT_DOOR_DEFS: NachtDoorDef[] = [
   {
     id: 'door-help-room',
@@ -5176,6 +5239,11 @@ export function getMegaNachtTestMap(): DungeonLayout {
     shrines: [],
     scenery: [
       { x: NACHT_MYSTERY_BOX_POS.x, y: NACHT_MYSTERY_BOX_POS.y, kind: 'MYSTERY_BOX' },
+      { x: NACHT_RADIO_POS.x, y: NACHT_RADIO_POS.y, kind: 'NACHT_RADIO' },
+      { x: 15, y: 10, kind: 'PERK_VITAL' },
+      { x: 49, y: 12, kind: 'PERK_RELOAD' },
+      { x: 47, y: 23, kind: 'PERK_OVERDRIVE' },
+      { x: NACHT_PAP_POS.x, y: NACHT_PAP_POS.y, kind: 'PAP_MACHINE' },
       { x: 19, y: 11, kind: 'SIGNAL_PYLON' },
       { x: 23, y: 23, kind: 'SIGNAL_PYLON' },
       { x: 6, y: 14, kind: 'CONDUIT_STACK' },

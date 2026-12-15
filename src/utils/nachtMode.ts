@@ -2,10 +2,16 @@ import {
   NACHT_BARRIER_DEFS,
   NACHT_DOOR_DEFS,
   NACHT_MYSTERY_BOX_POS,
+  NACHT_PAP_COST,
+  NACHT_PAP_POS,
+  NACHT_PERK_DEFS,
+  NACHT_RADIO_POS,
   NACHT_WALLBUY_DEFS,
   type MegaBreachBarrierDef,
   type MegaPortalSwap,
   type NachtDoorDef,
+  type NachtPerkDef,
+  type NachtPerkId,
   type NachtWallBuyDef,
 } from '../data/dungeonLayouts';
 import { WEAPON_DEFS, type MegaWeaponId } from '../data/megaWeapons';
@@ -26,12 +32,21 @@ export interface NachtWeaponTuning {
 }
 
 export const NACHT_WEAPON_STATS: Record<MegaWeaponId, NachtWeaponTuning> = {
-  PISTOL: { damage: 35, magSize: 10, maxReserve: 80, reloadSec: 1.15, boxWeight: 0 },
-  VOLT_STRIKER: { damage: 42, magSize: 20, maxReserve: 160, reloadSec: 1.55, boxWeight: 24 },
-  DEFRAGMENTER: { damage: 34, magSize: 8, maxReserve: 48, reloadSec: 1.95, boxWeight: 24 },
-  RAIL_MAGNUM: { damage: 145, magSize: 6, maxReserve: 42, reloadSec: 1.75, boxWeight: 22 },
-  ARC_LANCE: { damage: 78, magSize: 12, maxReserve: 96, reloadSec: 1.85, boxWeight: 18 },
-  EDISON_GUN: { damage: 210, magSize: 20, maxReserve: 120, reloadSec: 2.1, isWonder: true, boxWeight: 16 },
+  PISTOL: { damage: 38, magSize: 10, maxReserve: 90, reloadSec: 1.10, boxWeight: 0 },
+  VOLT_STRIKER: { damage: 44, magSize: 24, maxReserve: 192, reloadSec: 1.50, boxWeight: 24 },
+  DEFRAGMENTER: { damage: 36, magSize: 8, maxReserve: 64, reloadSec: 1.85, boxWeight: 24 },
+  RAIL_MAGNUM: { damage: 155, magSize: 6, maxReserve: 54, reloadSec: 1.65, boxWeight: 22 },
+  ARC_LANCE: { damage: 84, magSize: 14, maxReserve: 112, reloadSec: 1.75, boxWeight: 18 },
+  EDISON_GUN: { damage: 225, magSize: 20, maxReserve: 140, reloadSec: 1.95, isWonder: true, boxWeight: 16 },
+};
+
+export const NACHT_PAP_NAMES: Record<MegaWeaponId, string> = {
+  PISTOL: 'MK-IV VALKYRIE',
+  VOLT_STRIKER: 'VOLT-TEMPEST MK.II',
+  DEFRAGMENTER: 'SHATTER-CORE X',
+  RAIL_MAGNUM: 'OBLIVION RAIL',
+  ARC_LANCE: 'HYPERION LANCE',
+  EDISON_GUN: 'TESLA SINGULARITY',
 };
 
 export const NACHT_MYSTERY_BOX_COST = 950;
@@ -68,6 +83,13 @@ export interface NachtMysteryBoxState {
   displayWeapon: MegaWeaponId | null;
   resultWeapon: MegaWeaponId | null;
   rollsUsed: number;
+}
+
+export interface NachtPackAPunchState {
+  phase: 'IDLE' | 'FORGING' | 'READY';
+  timer: number;
+  weaponId: MegaWeaponId | null;
+  slotIndex: number;
 }
 
 export interface NachtBarrierState extends MegaBreachBarrierDef {
@@ -128,6 +150,11 @@ export interface NachtSessionState {
   doublePointsTimer: number;
   instaKillTimer: number;
   nukeFlashTimer: number;
+  perks: Record<NachtPerkId, boolean>;
+  upgradedWeapons: Partial<Record<MegaWeaponId, boolean>>;
+  packAPunch: NachtPackAPunchState;
+  radioOn: boolean;
+  ambientGroanTimer: number;
 }
 
 export interface NachtGridLike {
@@ -180,16 +207,16 @@ export interface NachtWaveConfig {
 export function computeNachtWaveConfig(round: number): NachtWaveConfig {
   const r = Math.max(1, Math.floor(round));
   const isHoundWave = r > 0 && r % 5 === 0;
-  const walkerHp = r <= 9 ? 75 + (r - 1) * 45 : Math.round(435 * Math.pow(1.12, r - 9));
-  const houndHp = Math.round(walkerHp * 0.62);
-  const heavyHp = Math.round(walkerHp * 3.1);
-  const total = isHoundWave ? Math.min(20, 6 + r) : Math.min(48, Math.round(4 + r * 2.4));
-  const maxConcurrent = Math.min(18, 6 + Math.floor(r * 1.2));
-  const baseInterval = Math.max(0.62, 2.25 - (r - 1) * 0.18);
-  const spawnInterval = isHoundWave ? Math.max(0.5, baseInterval * 0.8) : baseInterval;
+  const walkerHp = r <= 10 ? 65 + (r - 1) * 28 : Math.round(317 * Math.pow(1.09, r - 10));
+  const houndHp = Math.round(walkerHp * 0.52);
+  const heavyHp = Math.round(walkerHp * 2.25);
+  const total = isHoundWave ? Math.min(16, 5 + Math.floor(r * 0.7)) : Math.min(44, Math.round(5 + r * 1.85));
+  const maxConcurrent = Math.min(14, 5 + Math.floor(r * 0.65));
+  const baseInterval = Math.max(0.95, 2.55 - (r - 1) * 0.11);
+  const spawnInterval = isHoundWave ? Math.max(0.75, baseInterval * 0.85) : baseInterval;
   const walkerSpeedTier: 'WALKER' | 'RUNNER' | 'SPRINTER' =
-    r <= 2 ? 'WALKER' : r <= 4 ? 'RUNNER' : 'SPRINTER';
-  const walkerBaseSpeed = Math.min(2.65, 1.48 + (r - 1) * 0.18);
+    r <= 3 ? 'WALKER' : r <= 7 ? 'RUNNER' : 'SPRINTER';
+  const walkerBaseSpeed = Math.min(2.28, 1.32 + (r - 1) * 0.085);
   return {
     isHoundWave,
     walkerHp,
@@ -211,6 +238,15 @@ function createInitialMysteryBoxState(): NachtMysteryBoxState {
     displayWeapon: null,
     resultWeapon: null,
     rollsUsed: 0,
+  };
+}
+
+function createInitialPackAPunchState(): NachtPackAPunchState {
+  return {
+    phase: 'IDLE',
+    timer: 0,
+    weaponId: null,
+    slotIndex: 0,
   };
 }
 
@@ -253,6 +289,11 @@ export function createEmptyNachtSession(): NachtSessionState {
     doublePointsTimer: 0,
     instaKillTimer: 0,
     nukeFlashTimer: 0,
+    perks: { VITAL_CORE: false, SERVO_LOADER: false, OVERDRIVE_AMP: false },
+    upgradedWeapons: {},
+    packAPunch: createInitialPackAPunchState(),
+    radioOn: false,
+    ambientGroanTimer: 6.0,
   };
 }
 
@@ -341,6 +382,11 @@ export function seedNachtSession(geo: NachtGridLike | null | undefined): {
       doublePointsTimer: 0,
       instaKillTimer: 0,
       nukeFlashTimer: 0,
+      perks: { VITAL_CORE: false, SERVO_LOADER: false, OVERDRIVE_AMP: false },
+      upgradedWeapons: {},
+      packAPunch: createInitialPackAPunchState(),
+      radioOn: false,
+      ambientGroanTimer: 6.0,
     },
     enemies: [],
   };
@@ -383,11 +429,44 @@ export function spendNachtPoints(
   return true;
 }
 
+export function getNachtWeaponDisplayName(
+  session: NachtSessionState,
+  weaponId: MegaWeaponId
+): string {
+  return session.upgradedWeapons[weaponId]
+    ? NACHT_PAP_NAMES[weaponId]
+    : WEAPON_DEFS[weaponId].hudName;
+}
+
+export function getNachtWeaponEffectiveStats(
+  session: NachtSessionState,
+  weaponId: MegaWeaponId
+): {
+  damage: number;
+  magSize: number;
+  maxReserve: number;
+  reloadSec: number;
+  fireCd: number;
+  upgraded: boolean;
+} {
+  const base = NACHT_WEAPON_STATS[weaponId];
+  const isPap = Boolean(session.upgradedWeapons[weaponId]);
+  const hasOverdrive = Boolean(session.perks.OVERDRIVE_AMP);
+  const hasServo = Boolean(session.perks.SERVO_LOADER);
+  const papDmgMul = isPap ? (weaponId === 'PISTOL' ? 3.0 : 2.2) : 1.0;
+  const damage = Math.round(base.damage * papDmgMul * (hasOverdrive ? 1.3 : 1.0));
+  const magSize = isPap ? Math.round(base.magSize * 1.65) : base.magSize;
+  const maxReserve = isPap ? Math.round(base.maxReserve * 1.75) : base.maxReserve;
+  const reloadSec = +(base.reloadSec * (isPap ? 0.85 : 1.0) * (hasServo ? 0.52 : 1.0)).toFixed(2);
+  const fireCd = +(WEAPON_DEFS[weaponId].fireCd * (hasOverdrive ? 0.75 : 1.0)).toFixed(3);
+  return { damage, magSize, maxReserve, reloadSec, fireCd, upgraded: isPap };
+}
+
 export function grantNachtWeapon(
   session: NachtSessionState,
   weaponId: MegaWeaponId
 ): { slot: number; replaced: MegaWeaponId | null } {
-  const stats = NACHT_WEAPON_STATS[weaponId];
+  const stats = getNachtWeaponEffectiveStats(session, weaponId);
   session.ammo[weaponId] = { mag: stats.magSize, reserve: stats.maxReserve };
   const existingIdx = session.weapons.indexOf(weaponId);
   if (existingIdx >= 0) {
@@ -403,6 +482,9 @@ export function grantNachtWeapon(
   const slot = Math.max(0, Math.min(session.weapons.length - 1, session.activeWeaponSlot));
   const replaced = session.weapons[slot] ?? null;
   session.weapons[slot] = weaponId;
+  if (replaced && !session.weapons.includes(replaced) && session.packAPunch.weaponId !== replaced) {
+    delete session.upgradedWeapons[replaced];
+  }
   session.activeWeaponSlot = slot;
   return { slot, replaced };
 }
@@ -411,7 +493,7 @@ export function refillNachtWeaponAmmo(
   session: NachtSessionState,
   weaponId: MegaWeaponId
 ): boolean {
-  const stats = NACHT_WEAPON_STATS[weaponId];
+  const stats = getNachtWeaponEffectiveStats(session, weaponId);
   const cur = session.ammo[weaponId];
   if (cur && cur.mag >= stats.magSize && cur.reserve >= stats.maxReserve) {
     return false;
@@ -422,7 +504,7 @@ export function refillNachtWeaponAmmo(
 
 export function refillAllNachtAmmo(session: NachtSessionState): void {
   for (const wid of session.weapons) {
-    const stats = NACHT_WEAPON_STATS[wid];
+    const stats = getNachtWeaponEffectiveStats(session, wid);
     session.ammo[wid] = { mag: stats.magSize, reserve: stats.maxReserve };
   }
 }
@@ -483,6 +565,96 @@ export function claimNachtMysteryBox(session: NachtSessionState): {
   return { ok: true, weaponId };
 }
 
+export function buyNachtPerk(
+  session: NachtSessionState,
+  perkId: NachtPerkId
+): {
+  ok: boolean;
+  reason?: 'OWNED' | 'INSUFFICIENT_POINTS';
+  def: NachtPerkDef;
+} {
+  const def = NACHT_PERK_DEFS.find((p) => p.id === perkId) ?? NACHT_PERK_DEFS[0];
+  if (session.perks[perkId]) {
+    return { ok: false, reason: 'OWNED', def };
+  }
+  if (!spendNachtPoints(session, def.cost, def.name)) {
+    return { ok: false, reason: 'INSUFFICIENT_POINTS', def };
+  }
+  session.perks[perkId] = true;
+  session.bannerText = def.name;
+  session.bannerSub = def.subtitle;
+  session.bannerTimer = 2.4;
+  session.bannerTone = 'CLEAR';
+  return { ok: true, def };
+}
+
+export function startNachtPackAPunch(
+  session: NachtSessionState,
+  weaponId: MegaWeaponId
+): {
+  ok: boolean;
+  reason?: 'BUSY' | 'ALREADY_UPGRADED' | 'INSUFFICIENT_POINTS';
+} {
+  if (session.packAPunch.phase !== 'IDLE') {
+    return { ok: false, reason: 'BUSY' };
+  }
+  if (session.upgradedWeapons[weaponId]) {
+    return { ok: false, reason: 'ALREADY_UPGRADED' };
+  }
+  if (!spendNachtPoints(session, NACHT_PAP_COST, 'OVERCLOCK FORGE')) {
+    return { ok: false, reason: 'INSUFFICIENT_POINTS' };
+  }
+  const idx = session.weapons.indexOf(weaponId);
+  const slotIndex = idx >= 0 ? idx : session.activeWeaponSlot;
+  session.packAPunch = {
+    phase: 'FORGING',
+    timer: 2.8,
+    weaponId,
+    slotIndex,
+  };
+  if (session.weapons.length >= 2) {
+    session.activeWeaponSlot = slotIndex === 0 ? 1 : 0;
+  }
+  return { ok: true };
+}
+
+export function claimNachtPackAPunch(session: NachtSessionState): {
+  ok: boolean;
+  weaponId?: MegaWeaponId;
+  papName?: string;
+} {
+  if (session.packAPunch.phase !== 'READY' || !session.packAPunch.weaponId) {
+    return { ok: false };
+  }
+  const weaponId = session.packAPunch.weaponId;
+  const existingIdx = session.weapons.indexOf(weaponId);
+  if (existingIdx >= 0) {
+    session.activeWeaponSlot = existingIdx;
+  } else {
+    grantNachtWeapon(session, weaponId);
+  }
+  session.upgradedWeapons[weaponId] = true;
+  const stats = getNachtWeaponEffectiveStats(session, weaponId);
+  session.ammo[weaponId] = { mag: stats.magSize, reserve: stats.maxReserve };
+  session.packAPunch = {
+    phase: 'IDLE',
+    timer: 0,
+    weaponId: null,
+    slotIndex: 0,
+  };
+  const papName = NACHT_PAP_NAMES[weaponId];
+  session.bannerText = 'OVERCLOCK COMPLETE';
+  session.bannerSub = `${papName} ONLINE`;
+  session.bannerTimer = 2.6;
+  session.bannerTone = 'CLEAR';
+  return { ok: true, weaponId, papName };
+}
+
+export function toggleNachtRadio(session: NachtSessionState): boolean {
+  session.radioOn = !session.radioOn;
+  return session.radioOn;
+}
+
 export function maybeSpawnNachtDrop(
   session: NachtSessionState,
   enemy: FpsMegaEnemy,
@@ -495,7 +667,7 @@ export function maybeSpawnNachtDrop(
       session.dropsThisRound >= 4 ||
       session.dropCooldown > 0 ||
       meta?.phase !== 'CHASE' ||
-      Math.random() >= 0.11
+      Math.random() >= 0.13
     ) {
       return null;
     }
@@ -556,7 +728,7 @@ export function maybeSpawnNachtDrop(
   };
   session.drops.push(drop);
   session.dropsThisRound += 1;
-  session.dropCooldown = 8.0;
+  session.dropCooldown = 7.0;
   return drop;
 }
 
@@ -768,6 +940,9 @@ export interface NachtWaveStepResult {
   playRoundStart: boolean;
   playRoundEnd: boolean;
   playBoxReady: boolean;
+  playPapReady: boolean;
+  papAutoReturnedWeapon: MegaWeaponId | null;
+  playAmbientGroan: boolean;
   pickedUpDrops: Array<{
     kind: NachtPowerUpKind;
     nukeKilledPositions: Array<{ x: number; y: number }>;
@@ -793,6 +968,9 @@ export function stepNachtWaveSystem(params: {
     playRoundStart: false,
     playRoundEnd: false,
     playBoxReady: false,
+    playPapReady: false,
+    papAutoReturnedWeapon: null,
+    playAmbientGroan: false,
     pickedUpDrops: [],
     isHoundWave: session.isHoundWave,
     newRound: null,
@@ -866,6 +1044,25 @@ export function stepNachtWaveSystem(params: {
     }
   }
 
+  // Step 4 Pack-a-Punch Overclock Forge state machine
+  const pap = session.packAPunch;
+  if (pap.phase === 'FORGING') {
+    pap.timer -= dt;
+    if (pap.timer <= 0) {
+      pap.phase = 'READY';
+      pap.timer = 14.0;
+      out.playPapReady = true;
+    }
+  } else if (pap.phase === 'READY') {
+    pap.timer -= dt;
+    if (pap.timer <= 0) {
+      const autoClaim = claimNachtPackAPunch(session);
+      if (autoClaim.ok && autoClaim.weaponId) {
+        out.papAutoReturnedWeapon = autoClaim.weaponId;
+      }
+    }
+  }
+
   // Tick Power-Up drops and check player pickups on the same floor
   const playerFloor: 1 | 2 = camX < 32 ? 1 : 2;
   for (let i = session.drops.length - 1; i >= 0; i--) {
@@ -903,6 +1100,14 @@ export function stepNachtWaveSystem(params: {
       if (en.state !== 'DEAD') aliveCount += 1;
     }
 
+    if (aliveCount > 0) {
+      session.ambientGroanTimer -= dt;
+      if (session.ambientGroanTimer <= 0) {
+        out.playAmbientGroan = true;
+        session.ambientGroanTimer = 4.8 + Math.random() * 4.2;
+      }
+    }
+
     if (session.remainingToSpawn > 0 && aliveCount < cfg.maxConcurrent) {
       session.spawnTimer -= dt;
       if (session.spawnTimer <= 0) {
@@ -918,9 +1123,9 @@ export function stepNachtWaveSystem(params: {
           const seq = session.nextSpawnSeq;
           const kind: FpsMegaEnemy['kind'] = cfg.isHoundWave
             ? 'CYBORG_HOUND'
-            : session.round >= 4 && seq % (session.round >= 7 ? 5 : 7) === 3
+            : session.round >= 6 && seq % (session.round >= 11 ? 7 : 9) === 4
               ? 'CYBORG_HEAVY'
-              : session.round >= 6 && seq % 6 === 5
+              : session.round >= 8 && seq % 8 === 6
                 ? 'CYBORG_HOUND'
                 : 'CYBORG_WALKER';
 
@@ -1032,7 +1237,7 @@ export function stepNachtWaveSystem(params: {
       session.bannerText = nextCfg.isHoundWave ? 'CYBER-HOUND SURGE' : `WAVE ${badge}`;
       session.bannerSub = nextCfg.isHoundWave
         ? `WAVE ${badge} // FAST FLANKERS DETECTED`
-        : session.round === 4
+        : session.round === 6
           ? 'HEAVY CYBORG UNITS DETECTED'
           : 'HOSTILES INBOUND';
       session.bannerTimer = 3.4;
@@ -1128,17 +1333,17 @@ export function stepNachtEnemyAi(params: {
   const cfg = computeNachtWaveConfig(session.round);
   const speedMult = meta?.speedMult ?? 1.0;
   const chaseSpeed = isHound
-    ? 3.15 * speedMult
-    : isHeavy
-      ? 1.38 * speedMult
-      : cfg.walkerBaseSpeed * speedMult;
-  const approachSpeed = isHound
     ? 2.65 * speedMult
     : isHeavy
-      ? 1.25 * speedMult
-      : Math.max(1.48, cfg.walkerBaseSpeed * 0.9) * speedMult;
-  const breachInterval = isHeavy ? 1.65 : isHound ? 1.05 : 1.35;
-  const planksPerSwing = isHeavy ? 2 : 1;
+      ? 1.28 * speedMult
+      : cfg.walkerBaseSpeed * speedMult;
+  const approachSpeed = isHound
+    ? 2.35 * speedMult
+    : isHeavy
+      ? 1.18 * speedMult
+      : Math.max(1.32, cfg.walkerBaseSpeed * 0.9) * speedMult;
+  const breachInterval = isHeavy ? 1.95 : isHound ? 1.25 : 1.55;
+  const planksPerSwing = isHeavy && session.round >= 12 ? 2 : 1;
 
   const isCellOk = (px: number, py: number, door?: { x: number; y: number }) => {
     const gx = Math.floor(px);
@@ -1239,7 +1444,7 @@ export function stepNachtEnemyAi(params: {
   const applyStrikeDamage = (dmg: number) => {
     c.shield = 0;
     c.hp = Math.max(0, c.hp - dmg);
-    c.hpRegenDelay = 4.5;
+    c.hpRegenDelay = session.perks.VITAL_CORE ? 2.8 : 3.5;
     c.hpRegenerating = false;
     c.hurtFlash = 1.0;
     c.hurtDirAngle = Math.atan2(en.y - camY, en.x - camX);
@@ -1293,9 +1498,9 @@ export function stepNachtEnemyAi(params: {
     }
   } else {
     const meleeRange = isHound ? 1.38 : isHeavy ? 1.44 : 1.28;
-    const windupDur = isHound ? 0.26 : isHeavy ? 0.56 : 0.36;
-    const meleeDmg = isHound ? 22 : isHeavy ? 45 : 30;
-    const meleeCd = isHound ? 0.95 : isHeavy ? 1.55 : 1.15;
+    const windupDur = isHound ? 0.30 : isHeavy ? 0.62 : 0.42;
+    const meleeDmg = isHound ? 16 : isHeavy ? 34 : 22;
+    const meleeCd = isHound ? 1.15 : isHeavy ? 1.75 : 1.35;
 
     if (meta && meta.meleeWindup > 0) {
       meta.meleeWindup -= dt;
@@ -1435,6 +1640,28 @@ export type NachtInteractTargetMatch =
       title: string;
       subtitle: string;
       verb: string;
+    }
+  | {
+      kind: 'NACHT_PERK';
+      id: string;
+      title: string;
+      subtitle: string;
+      verb: string;
+      perk: NachtPerkDef;
+    }
+  | {
+      kind: 'NACHT_PAP';
+      id: string;
+      title: string;
+      subtitle: string;
+      verb: string;
+    }
+  | {
+      kind: 'NACHT_RADIO';
+      id: string;
+      title: string;
+      subtitle: string;
+      verb: string;
     };
 
 export function findNachtBarrierTarget(
@@ -1535,18 +1762,20 @@ export function findNachtInteractTarget(
         score = d;
         const owned = session.weapons.includes(wb.weaponKey);
         if (owned) {
-          const stats = NACHT_WEAPON_STATS[wb.weaponKey];
+          const isPap = Boolean(session.upgradedWeapons[wb.weaponKey]);
+          const stats = getNachtWeaponEffectiveStats(session, wb.weaponKey);
+          const effAmmoCost = isPap ? Math.max(1500, wb.ammoCost * 2) : wb.ammoCost;
           const ammoState = session.ammo[wb.weaponKey];
           const isFull = ammoState
             ? ammoState.mag >= stats.magSize && ammoState.reserve >= stats.maxReserve
             : false;
-          const canAfford = session.points >= wb.ammoCost;
+          const canAfford = session.points >= effAmmoCost;
           best = {
             kind: 'NACHT_WALLBUY',
-            id: `${wb.id}-ammo-${isFull ? 'full' : canAfford ? '1' : '0'}`,
-            title: `${wb.label} AMMO [${wb.ammoCost} PTS]`,
+            id: `${wb.id}-ammo-${isPap ? 'pap' : 'std'}-${isFull ? 'full' : canAfford ? '1' : '0'}`,
+            title: `${isPap ? 'OVERCLOCKED ' : ''}${wb.label} AMMO [${effAmmoCost} PTS]`,
             subtitle: 'WALL BUY // AMMO RESUPPLY',
-            verb: isFull ? 'AMMO FULL' : canAfford ? 'BUY AMMO' : `NEED ${wb.ammoCost} PTS`,
+            verb: isFull ? 'AMMO FULL' : canAfford ? 'BUY AMMO' : `NEED ${effAmmoCost} PTS`,
             wallBuy: wb,
           };
         } else {
@@ -1560,6 +1789,92 @@ export function findNachtInteractTarget(
             wallBuy: wb,
           };
         }
+      }
+    }
+  }
+
+  for (const perk of NACHT_PERK_DEFS) {
+    if (perk.floor !== curFloor) continue;
+    const dx = perk.x + 0.5 - camX;
+    const dy = perk.y + 0.5 - camY;
+    const d = Math.hypot(dx, dy);
+    if (d < 2.25) {
+      const dot = (dx * dirX + dy * dirY) / Math.max(0.01, d);
+      if (dot > 0.25 && d < score) {
+        score = d;
+        const owned = Boolean(session.perks[perk.id]);
+        const canAfford = session.points >= perk.cost;
+        best = {
+          kind: 'NACHT_PERK',
+          id: `nacht-perk-${perk.id}-${owned ? 'owned' : canAfford ? '1' : '0'}`,
+          title: `${perk.name} [${perk.cost} PTS]`,
+          subtitle: perk.subtitle,
+          verb: owned ? 'CYBER-MOD INSTALLED' : canAfford ? `INSTALL ${perk.name}` : `NEED ${perk.cost} PTS`,
+          perk,
+        };
+      }
+    }
+  }
+
+  const pap = session.packAPunch;
+  if (curFloor === NACHT_PAP_POS.floor) {
+    const dx = NACHT_PAP_POS.x + 0.5 - camX;
+    const dy = NACHT_PAP_POS.y + 0.5 - camY;
+    const d = Math.hypot(dx, dy);
+    if (d < 2.45) {
+      const dot = (dx * dirX + dy * dirY) / Math.max(0.01, d);
+      if (dot > 0.25 && d < score) {
+        score = d;
+        if (pap.phase === 'FORGING' && pap.weaponId) {
+          const papTitle = NACHT_PAP_NAMES[pap.weaponId];
+          best = {
+            kind: 'NACHT_PAP',
+            id: `nacht-pap-forging-${pap.weaponId}`,
+            title: `OVERCLOCKING // ${papTitle}`,
+            subtitle: 'OVERCLOCK FORGE ACTIVE',
+            verb: 'FORGING...',
+          };
+        } else if (pap.phase === 'READY' && pap.weaponId) {
+          const papTitle = NACHT_PAP_NAMES[pap.weaponId];
+          best = {
+            kind: 'NACHT_PAP',
+            id: `nacht-pap-ready-${pap.weaponId}-${Math.ceil(pap.timer)}`,
+            title: `${papTitle} [${Math.ceil(pap.timer)}S]`,
+            subtitle: 'OVERCLOCK FORGE // READY',
+            verb: 'CLAIM OVERCLOCKED WEAPON',
+          };
+        } else {
+          const activeWid = (session.weapons[session.activeWeaponSlot] ?? session.weapons[0] ?? 'PISTOL') as MegaWeaponId;
+          const alreadyPap = Boolean(session.upgradedWeapons[activeWid]);
+          const canAfford = session.points >= NACHT_PAP_COST;
+          const baseName = WEAPON_DEFS[activeWid].hudName;
+          best = {
+            kind: 'NACHT_PAP',
+            id: `nacht-pap-idle-${activeWid}-${alreadyPap ? 'max' : canAfford ? '1' : '0'}`,
+            title: `OVERCLOCK FORGE [${NACHT_PAP_COST} PTS]`,
+            subtitle: alreadyPap ? `${NACHT_PAP_NAMES[activeWid]} // MAX TIER` : `PACK-A-PUNCH // UPGRADE ${baseName}`,
+            verb: alreadyPap ? 'ALREADY OVERCLOCKED' : canAfford ? `UPGRADE ${baseName}` : `NEED ${NACHT_PAP_COST} PTS`,
+          };
+        }
+      }
+    }
+  }
+
+  if (curFloor === NACHT_RADIO_POS.floor) {
+    const dx = NACHT_RADIO_POS.x + 0.5 - camX;
+    const dy = NACHT_RADIO_POS.y + 0.5 - camY;
+    const d = Math.hypot(dx, dy);
+    if (d < 2.25) {
+      const dot = (dx * dirX + dy * dirY) / Math.max(0.01, d);
+      if (dot > 0.25 && d < score) {
+        score = d;
+        best = {
+          kind: 'NACHT_RADIO',
+          id: `nacht-radio-${session.radioOn ? 'on' : 'off'}`,
+          title: 'BUNKER RADIO // SIGNAL 115',
+          subtitle: session.radioOn ? 'TRANSMISSION ACTIVE // EASTER EGG AUDIO' : 'ENCRYPTED CARRIER SIGNAL DETECTED',
+          verb: session.radioOn ? 'MUTE TRANSMITTER' : 'TUNE RADIO',
+        };
       }
     }
   }

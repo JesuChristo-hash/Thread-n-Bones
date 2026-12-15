@@ -58,6 +58,11 @@ export interface ChiptuneAudioType {
   playMysteryBoxJingle?: () => void;
   playNachtPowerUp?: (kind?: 'MAX_AMMO' | 'INSTA_KILL' | 'DOUBLE_POINTS' | 'NUKE' | 'CARPENTER') => void;
   playNachtNuke?: () => void;
+  playNachtPerkJingle?: (perkId?: 'VITAL_CORE' | 'SERVO_LOADER' | 'OVERDRIVE_AMP') => void;
+  playPackAPunch?: (phase?: 'START' | 'READY' | 'CLAIM') => void;
+  playPackAPunchShotLayer?: () => void;
+  playCyborgAmbientGroan?: () => void;
+  playNachtRadioToggle?: (on?: boolean) => void;
   playPlayerHurt?: () => void;
   playWeaponEquip?: () => void;
   playWeaponSwitch?: (pitchMul?: number) => void;
@@ -77,6 +82,8 @@ export interface ChiptuneAudioType {
   playDungeon: (fadeTime?: number) => void;
   playDungeonPostBoss: (fadeTime?: number) => void;
   playDungeonSecret: (fadeTime?: number) => void;
+  playNachtBunker?: (fadeTime?: number) => void;
+  playNachtRadio?: (fadeTime?: number) => void;
   playArena: (fadeTime?: number) => void;
   playArenaBout: (fadeTime?: number) => void;
   playBattle: (fadeTime?: number) => void;
@@ -1553,6 +1560,192 @@ export const ChiptuneAudio: any = {
     rg.connect(dest);
     ring.start(now + 0.05);
     ring.stop(now + 0.88);
+  },
+
+  playNachtPerkJingle(perkId: 'VITAL_CORE' | 'SERVO_LOADER' | 'OVERDRIVE_AMP' = 'VITAL_CORE') {
+    if (this.sfxVolume <= 0.001) return;
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const dest = this.sfxBus || this.ctx.destination;
+    const now = this.ctx.currentTime;
+    const seq =
+      perkId === 'VITAL_CORE'
+        ? [293.66, 369.99, 440.0, 587.33, 739.99]
+        : perkId === 'SERVO_LOADER'
+          ? [392.0, 493.88, 587.33, 783.99, 987.77]
+          : [329.63, 415.30, 493.88, 659.25, 830.61];
+    const wave: OscillatorType =
+      perkId === 'VITAL_CORE' ? 'triangle' : perkId === 'SERVO_LOADER' ? 'sine' : 'sawtooth';
+    seq.forEach((freq, i) => {
+      const t = now + i * 0.11;
+      const osc = this.ctx!.createOscillator();
+      const lp = this.ctx!.createBiquadFilter();
+      const g = this.ctx!.createGain();
+      osc.type = wave;
+      osc.frequency.setValueAtTime(freq, t);
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(perkId === 'OVERDRIVE_AMP' ? 1850 : 2400, t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(perkId === 'OVERDRIVE_AMP' ? 0.14 : 0.18, t + 0.014);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + (i === seq.length - 1 ? 0.48 : 0.20));
+      osc.connect(lp);
+      lp.connect(g);
+      g.connect(dest);
+      osc.start(t);
+      osc.stop(t + 0.52);
+    });
+  },
+
+  playPackAPunch(phase: 'START' | 'READY' | 'CLAIM' = 'START') {
+    if (this.sfxVolume <= 0.001) return;
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const dest = this.sfxBus || this.ctx.destination;
+    const now = this.ctx.currentTime;
+    if (phase === 'START') {
+      const osc = this.ctx.createOscillator();
+      const osc2 = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(160, now);
+      osc.frequency.exponentialRampToValueAtTime(720, now + 0.72);
+      osc2.type = 'triangle';
+      osc2.frequency.setValueAtTime(240, now + 0.05);
+      osc2.frequency.exponentialRampToValueAtTime(1080, now + 0.78);
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(1600, now);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(0.18, now + 0.04);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.84);
+      osc.connect(lp);
+      osc2.connect(lp);
+      lp.connect(g);
+      g.connect(dest);
+      osc.start(now);
+      osc2.start(now + 0.05);
+      osc.stop(now + 0.86);
+      osc2.stop(now + 0.86);
+    } else if (phase === 'READY') {
+      for (const [f, off] of [[587.33, 0], [880.0, 0.08], [1174.66, 0.16]] as [number, number][]) {
+        const t = now + off;
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(f, t);
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(0.19, t + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.36);
+        osc.connect(g);
+        g.connect(dest);
+        osc.start(t);
+        osc.stop(t + 0.38);
+      }
+    } else {
+      for (const [f, off] of [[293.66, 0], [440.0, 0.04], [587.33, 0.08], [880.0, 0.14]] as [number, number][]) {
+        const t = now + off;
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        const lp = this.ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.setValueAtTime(2100, t);
+        osc.frequency.setValueAtTime(f, t);
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(0.14, t + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.44);
+        osc.connect(lp);
+        lp.connect(g);
+        g.connect(dest);
+        osc.start(t);
+        osc.stop(t + 0.46);
+      }
+    }
+  },
+
+  playPackAPunchShotLayer() {
+    if (this.sfxVolume <= 0.001) return;
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const dest = this.sfxBus || this.ctx.destination;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(1680, now);
+    osc.frequency.exponentialRampToValueAtTime(420, now + 0.085);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.11, now + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.09);
+    osc.connect(g);
+    g.connect(dest);
+    osc.start(now);
+    osc.stop(now + 0.095);
+  },
+
+  playCyborgAmbientGroan() {
+    if (this.sfxVolume <= 0.001) return;
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const dest = this.sfxBus || this.ctx.destination;
+    const now = this.ctx.currentTime;
+    const base = 98 + Math.random() * 28;
+    const osc = this.ctx.createOscillator();
+    const mod = this.ctx.createOscillator();
+    const modGain = this.ctx.createGain();
+    const lp = this.ctx.createBiquadFilter();
+    const g = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(base, now);
+    osc.frequency.exponentialRampToValueAtTime(base * 0.62, now + 0.48);
+    mod.type = 'sine';
+    mod.frequency.setValueAtTime(24, now);
+    modGain.gain.setValueAtTime(18, now);
+    mod.connect(modGain);
+    modGain.connect(osc.frequency);
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(520, now);
+    lp.frequency.exponentialRampToValueAtTime(220, now + 0.48);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.08, now + 0.06);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.52);
+    osc.connect(lp);
+    lp.connect(g);
+    g.connect(dest);
+    osc.start(now);
+    mod.start(now);
+    osc.stop(now + 0.54);
+    mod.stop(now + 0.54);
+  },
+
+  playNachtRadioToggle(on = true) {
+    if (this.sfxVolume <= 0.001) return;
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const dest = this.sfxBus || this.ctx.destination;
+    const now = this.ctx.currentTime;
+    if (this.noiseBuffer) {
+      const nSrc = this.ctx.createBufferSource();
+      nSrc.buffer = this.noiseBuffer;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(on ? 1900 : 1200, now);
+      const ng = this.ctx.createGain();
+      ng.gain.setValueAtTime(0.11, now);
+      ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.065);
+      nSrc.connect(bp);
+      bp.connect(ng);
+      ng.connect(dest);
+      nSrc.start(now);
+      nSrc.stop(now + 0.07);
+    }
+    const beep = this.ctx.createOscillator();
+    const bg = this.ctx.createGain();
+    beep.type = 'sine';
+    beep.frequency.setValueAtTime(on ? 980 : 620, now + 0.04);
+    beep.frequency.exponentialRampToValueAtTime(on ? 1320 : 410, now + 0.14);
+    bg.gain.setValueAtTime(0.0001, now + 0.04);
+    bg.gain.linearRampToValueAtTime(0.13, now + 0.05);
+    bg.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+    beep.connect(bg);
+    bg.connect(dest);
+    beep.start(now + 0.04);
+    beep.stop(now + 0.17);
   },
 
   playPlayerHurt() {
@@ -3177,6 +3370,116 @@ export const ChiptuneAudio: any = {
         this.scheduleLoop(inst, 1.15, 16, (step: number, when: number) => {
           if (step % 8 === 0) this.playSwell(92.5, inst.bus, 8.5, 0.12, when);
           if (step % 4 === 1) this.playMusicBox(notes[(step / 4) | 0], echo, 2.8, 0.09, when);
+        });
+      },
+      fadeTime
+    );
+  },
+
+  playNachtBunker(fadeTime = 1.4) {
+    this.transitionTo(
+      'nacht-bunker',
+      (inst: TrackInstance) => {
+        if (!this.ctx) return;
+        const echo = this.createEchoBus(inst, 0.65, 0.45, 720);
+        const sonarPan = this.createPanNode(echo, 0.28);
+        const swellPan = this.createPanNode(inst.bus, -0.22);
+
+        // Low turbine/ventilation bunker drone
+        const drone = this.ctx.createOscillator();
+        const droneSub = this.ctx.createOscillator();
+        const droneLp = this.ctx.createBiquadFilter();
+        const droneGain = this.ctx.createGain();
+        drone.type = 'sawtooth';
+        drone.frequency.value = 55.0; // A1 turbine hum
+        droneSub.type = 'sine';
+        droneSub.frequency.value = 41.2; // E1 sub rumble
+        droneLp.type = 'lowpass';
+        droneLp.frequency.value = 115;
+        droneGain.gain.value = 0.055;
+        drone.connect(droneLp);
+        droneSub.connect(droneLp);
+        droneLp.connect(droneGain);
+        droneGain.connect(inst.bus);
+        drone.start();
+        droneSub.start();
+        inst.nodes.push(drone, droneSub);
+
+        const dissonantSwells: Record<number, number[]> = {
+          0: [73.42, 110.0, 155.56], // Dm(add b9) dread
+          12: [65.41, 103.83, 146.83],
+          24: [58.27, 87.31, 138.59],
+        };
+        const sonarNotes: Record<number, number> = {
+          4: 440.0,
+          10: 466.16,
+          19: 349.23,
+          28: 523.25,
+        };
+
+        this.scheduleLoop(inst, 0.72, 32, (step: number, when: number) => {
+          if (dissonantSwells[step]) {
+            this.playStrings(dissonantSwells[step], swellPan, 5.5, 0.048, when);
+          }
+          if (step % 8 === 0) {
+            this.playSwell(55.0, inst.bus, 4.4, 0.05, when);
+          }
+          if (sonarNotes[step]) {
+            this.playBell(sonarNotes[step], sonarPan, 2.4, 0.032, when);
+          }
+          if (step % 16 === 6) {
+            this.playBoneClick(sonarPan, 0.045, when, 1420);
+          }
+        });
+      },
+      fadeTime
+    );
+  },
+
+  playNachtRadio(fadeTime = 0.9) {
+    this.transitionTo(
+      'nacht-radio',
+      (inst: TrackInstance) => {
+        if (!this.ctx) return;
+        const echo = this.createEchoBus(inst, 0.34, 0.24, 1500);
+        const leadPan = this.createPanNode(echo, -0.18);
+        const arpPan = this.createPanNode(echo, 0.22);
+
+        // Dark industrial cyber-synth zombies anthem (~136 BPM, 16th/8th step = 0.22s)
+        const bassSeq = [
+          73.42, 73.42, 110.0, 73.42, 87.31, 87.31, 98.0, 82.41,
+          73.42, 73.42, 110.0, 73.42, 65.41, 65.41, 82.41, 103.83,
+        ];
+        const leadSeq: Array<number | null> = [
+          293.66, null, 349.23, 329.63, 293.66, null, 220.0, null,
+          261.63, null, 293.66, 349.23, 440.0, null, 415.30, 349.23,
+          293.66, null, 440.0, 466.16, 440.0, null, 349.23, 329.63,
+          293.66, 261.63, 220.0, null, 277.18, null, 329.63, null,
+        ];
+        const arpNotes = [293.66, 349.23, 440.0, 587.33];
+
+        this.scheduleLoop(inst, 0.22, 32, (step: number, when: number) => {
+          const bassFreq = bassSeq[step % bassSeq.length];
+          this.playColdPulse(bassFreq, inst.bus, 0.20, 0.14, when);
+
+          if (step % 4 === 0) {
+            this.playImpact(64, inst.bus, 0.26, 0.20, when);
+          } else if (step % 4 === 2) {
+            this.playBoneClick(inst.bus, 0.12, when, 1850);
+          } else {
+            this.playBoneClick(arpPan, 0.045, when, 3400);
+          }
+
+          const lead = leadSeq[step];
+          if (lead) {
+            this.playPluck(lead, leadPan, 0.36, 0.13, when);
+          }
+          if (step % 2 === 1) {
+            this.playSynthPiano([arpNotes[(step >> 1) % arpNotes.length]], arpPan, 0.24, 0.055, when);
+          }
+          if (step % 8 === 0) {
+            this.playOrgan([bassFreq * 2, bassFreq * 3], inst.bus, 1.5, 0.06, when, 900);
+          }
         });
       },
       fadeTime

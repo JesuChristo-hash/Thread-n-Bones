@@ -12,6 +12,10 @@ import type { CardDef } from '../data/gameData';
 import { ChiptuneAudio, playSound } from '../audio/ChiptuneAudio';
 import {
   NACHT_MYSTERY_BOX_POS,
+  NACHT_PAP_COST,
+  NACHT_PAP_POS,
+  NACHT_PERK_DEFS,
+  NACHT_RADIO_POS,
   getMegastructureSector,
   getMegaCombatTestRange,
   getMegaNachtTestMap,
@@ -32,6 +36,8 @@ import {
   type MegaStyle,
   type MegaTerminal,
   type MegaTurnBackZone,
+  type NachtPerkDef,
+  type NachtPerkId,
   type NachtWallBuyDef,
 } from '../data/dungeonLayouts';
 import MegaMapEditorModal from './MegaMapEditorModal';
@@ -73,12 +79,17 @@ import {
 import { RitualReliquaryShell } from './BattleFlankUI';
 import {
   NACHT_MYSTERY_BOX_COST,
+  NACHT_PAP_NAMES,
   NACHT_WEAPON_STATS,
+  buyNachtPerk,
   claimNachtMysteryBox,
+  claimNachtPackAPunch,
   createEmptyNachtSession,
   findNachtInteractTarget,
   formatNachtRoundBadge,
   getNachtTerminalPrompt,
+  getNachtWeaponDisplayName,
+  getNachtWeaponEffectiveStats,
   grantNachtWeapon,
   isBlockedByNachtBarrier,
   recordNachtHit,
@@ -88,7 +99,9 @@ import {
   seedNachtSession,
   spendNachtPoints,
   startNachtMysteryBox,
+  startNachtPackAPunch,
   stepNachtWaveSystem,
+  toggleNachtRadio,
   unlockNachtDoor,
   type NachtPointPopup,
   type NachtPowerUpKind,
@@ -714,6 +727,7 @@ const WALK_SPEED = 2.95;
 const SPRINT_SPEED = 4.25;
 const KEY_TURN_SPEED = 2.35;
 const MAX_PITCH = 0.75;
+const PROMPT_KEY_DIRTY = '__DIRTY__';
 
 type InteractTarget =
   | { kind: 'ENTITY'; id: string; title: string; subtitle: string; verb: string; featured?: boolean; entity: DungeonEntity }
@@ -723,6 +737,9 @@ type InteractTarget =
   | { kind: 'NACHT_DOOR'; id: string; title: string; subtitle: string; verb: string; doorId: string }
   | { kind: 'NACHT_WALLBUY'; id: string; title: string; subtitle: string; verb: string; wallBuy: NachtWallBuyDef }
   | { kind: 'NACHT_BOX'; id: string; title: string; subtitle: string; verb: string }
+  | { kind: 'NACHT_PERK'; id: string; title: string; subtitle: string; verb: string; perk: NachtPerkDef }
+  | { kind: 'NACHT_PAP'; id: string; title: string; subtitle: string; verb: string }
+  | { kind: 'NACHT_RADIO'; id: string; title: string; subtitle: string; verb: string }
   | { kind: 'EXIT'; id: string; title: string; subtitle: string; verb: string; bulkhead?: MegaBulkhead };
 
 const COMPASS_LABELS = [
@@ -1354,6 +1371,11 @@ export default function FirstPersonTestScreen({
             minimapHidden: nachtMinimapHiddenRef.current,
             statsOpen: nachtStatsOpenRef.current,
             hpRegenDelay: megaCombatRef.current.hpRegenDelay,
+            maxHp: megaCombatRef.current.maxHp,
+            perks: { ...nachtSessionRef.current.perks },
+            upgradedWeapons: { ...nachtSessionRef.current.upgradedWeapons },
+            packAPunch: { ...nachtSessionRef.current.packAPunch },
+            radioOn: nachtSessionRef.current.radioOn,
             pointPopups: nachtSessionRef.current.pointPopups.map((p) => ({ ...p })),
           },
         },
@@ -1649,6 +1671,14 @@ export default function FirstPersonTestScreen({
   }, [layout.megastructure, layout.id, megaDepth, sectorResetTick, pushGvComm]);
 
   useEffect(() => {
+    if (layout.id !== 'mega-nacht-test') return;
+    try { ChiptuneAudio.playNachtBunker?.(1.2); } catch {}
+    return () => {
+      try { ChiptuneAudio.playDungeon?.(1.4); } catch {}
+    };
+  }, [layout.id]);
+
+  useEffect(() => {
     if (
       !activeTerminal ||
       activeTerminal.kind !== 'RELAY_LOCK' ||
@@ -1849,6 +1879,7 @@ export default function FirstPersonTestScreen({
   const megaEnemyAiRef = useRef<Record<string, MegaEnemyAiState>>({});
   const [megaHudCombat, setMegaHudCombat] = useState<{
     hp: number;
+    maxHp?: number;
     shield: number;
     weaponId?: MegaWeaponId;
     charge: number;
@@ -1872,6 +1903,7 @@ export default function FirstPersonTestScreen({
     hostilesTotal: number;
   }>({
     hp: 100,
+    maxHp: 100,
     shield: 100,
     weaponId: 'ARC_LANCE',
     charge: ARC_LANCE_MAX_CHARGE,
@@ -1942,6 +1974,10 @@ export default function FirstPersonTestScreen({
     unlockedZones: Record<'SPAWN' | 'HELP_ROOM' | 'UPSTAIRS', boolean>;
     mysteryBoxPhase: 'IDLE' | 'ROLLING' | 'READY' | 'COOLDOWN';
     mysteryBoxLabel: string;
+    perks: Record<NachtPerkId, boolean>;
+    upgradedWeapons: Partial<Record<MegaWeaponId, boolean>>;
+    packAPunchPhase: 'IDLE' | 'FORGING' | 'READY';
+    radioOn: boolean;
   }>({
     round: 1,
     roundBadge: 'I',
@@ -1977,11 +2013,15 @@ export default function FirstPersonTestScreen({
     unlockedZones: { SPAWN: true, HELP_ROOM: false, UPSTAIRS: false },
     mysteryBoxPhase: 'IDLE',
     mysteryBoxLabel: '',
+    perks: { VITAL_CORE: false, SERVO_LOADER: false, OVERDRIVE_AMP: false },
+    upgradedWeapons: {},
+    packAPunchPhase: 'IDLE',
+    radioOn: false,
   });
   const syncNachtWeaponToRef = useCallback(
     (ns: NachtSessionState, opts?: { equipAnimVal?: number; preserveAim?: boolean }) => {
       const wid = (ns.weapons[ns.activeWeaponSlot] ?? ns.weapons[0] ?? 'PISTOL') as MegaWeaponId;
-      const stats = NACHT_WEAPON_STATS[wid];
+      const stats = getNachtWeaponEffectiveStats(ns, wid);
       const ammo = ns.ammo[wid] ?? { mag: stats.magSize, reserve: stats.maxReserve };
       const mw = megaWeaponRef.current;
       mw.equipped = true;
@@ -1992,6 +2032,7 @@ export default function FirstPersonTestScreen({
       mw.manualVent = false;
       mw.overheatTimer = 0;
       mw.overheatDuration = stats.reloadSec;
+      mw.upgraded = stats.upgraded;
       if (!opts?.preserveAim) {
         mw.fireFlash = 0;
         mw.recoil = 0;
@@ -2111,6 +2152,10 @@ export default function FirstPersonTestScreen({
         unlockedZones: { ...seeded.session.unlockedZones },
         mysteryBoxPhase: 'IDLE',
         mysteryBoxLabel: '',
+        perks: { ...seeded.session.perks },
+        upgradedWeapons: { ...seeded.session.upgradedWeapons },
+        packAPunchPhase: seeded.session.packAPunch.phase,
+        radioOn: seeded.session.radioOn,
       });
     } else {
       nachtSessionRef.current = createEmptyNachtSession();
@@ -2405,6 +2450,7 @@ export default function FirstPersonTestScreen({
     }
     const isNachtLy = ly.id === 'mega-nacht-test';
     megaCombatRef.current.hp = 100;
+    megaCombatRef.current.maxHp = 100;
     megaCombatRef.current.maxShield = isNachtLy ? 0 : 100;
     megaCombatRef.current.shield = isNachtLy ? 0 : 100;
     megaCombatRef.current.hurtFlash = 0;
@@ -2426,6 +2472,7 @@ export default function FirstPersonTestScreen({
       megaWeaponRef.current.overheated = false;
       megaWeaponRef.current.manualVent = false;
       megaWeaponRef.current.overheatTimer = 0;
+      megaWeaponRef.current.upgraded = false;
     }
     megaCombatRef.current.rechargeAcc = 0;
     megaCombatRef.current.rechargeDelay = 0;
@@ -2433,6 +2480,7 @@ export default function FirstPersonTestScreen({
     megaCombatRef.current.hpRegenerating = false;
     setMegaHudCombat({
       hp: 100,
+      maxHp: 100,
       shield: isNachtLy ? 0 : 100,
       weaponId: isNachtLy ? (megaWeaponRef.current.weaponId ?? 'PISTOL') : megaWeaponRef.current.weaponId,
       charge: isNachtLy ? megaWeaponRef.current.charge : ARC_LANCE_MAX_CHARGE,
@@ -2921,7 +2969,7 @@ export default function FirstPersonTestScreen({
           liveGeoRef.current = resolvedGeo;
           simRef.current.shiftStates = resolvedGeo.shiftStates;
           simRef.current.lastAutomapLayer = '';
-          simRef.current.lastPromptKey = '';
+          simRef.current.lastPromptKey = PROMPT_KEY_DIRTY;
           try {
             ChiptuneAudio.playStructuralShift?.(0, 0.72);
             ChiptuneAudio.playBulkheadClunk?.();
@@ -2945,7 +2993,7 @@ export default function FirstPersonTestScreen({
           liveGeoRef.current = openGeo;
           simRef.current.shiftStates = openGeo.shiftStates;
           simRef.current.lastAutomapLayer = '';
-          simRef.current.lastPromptKey = '';
+          simRef.current.lastPromptKey = PROMPT_KEY_DIRTY;
         } else if (layout.id === 'megastructure-03' && depth === 3) {
           const initAng = Math.atan2(16.0 - camRef.current.y, camRef.current.x - 16.0);
           s03SpiralRef.current = {
@@ -2981,7 +3029,7 @@ export default function FirstPersonTestScreen({
           liveGeoRef.current = syncGeo4;
           simRef.current.shiftStates = syncGeo4.shiftStates;
           simRef.current.lastAutomapLayer = '';
-          simRef.current.lastPromptKey = '';
+          simRef.current.lastPromptKey = PROMPT_KEY_DIRTY;
         } else if (layout.id === 'megastructure-02' && depth === 2) {
           const st2 = megaStoryRef.current;
           const targetLayer2 = st2.relaysUnlocked['core-02']
@@ -2994,7 +3042,7 @@ export default function FirstPersonTestScreen({
             liveGeoRef.current = syncGeo;
             simRef.current.shiftStates = syncGeo.shiftStates;
             simRef.current.lastAutomapLayer = '';
-            simRef.current.lastPromptKey = '';
+            simRef.current.lastPromptKey = PROMPT_KEY_DIRTY;
           }
         }
         const megaArrival =
@@ -3149,6 +3197,7 @@ export default function FirstPersonTestScreen({
       megaWeaponRef.current.manualVent = false;
       megaWeaponRef.current.overheatTimer = 0;
       megaCombatRef.current.hp = 100;
+      megaCombatRef.current.maxHp = 100;
       megaCombatRef.current.maxShield = 100;
       megaCombatRef.current.shield = 100;
       megaCombatRef.current.hpRegenDelay = 0;
@@ -3207,6 +3256,7 @@ export default function FirstPersonTestScreen({
       megaWeaponRef.current.manualVent = false;
       megaWeaponRef.current.overheatTimer = 0;
       megaCombatRef.current.hp = 100;
+      megaCombatRef.current.maxHp = 100;
       megaCombatRef.current.maxShield = 100;
       megaCombatRef.current.shield = 100;
       megaCombatRef.current.hpRegenDelay = 0;
@@ -3267,13 +3317,17 @@ export default function FirstPersonTestScreen({
       megaWeaponRef.current.overheatTimer = 0;
       megaWeaponRef.current.overheatDuration = NACHT_WEAPON_STATS.PISTOL.reloadSec;
       megaCombatRef.current.hp = 100;
+      megaCombatRef.current.maxHp = 100;
       megaCombatRef.current.maxShield = 0;
       megaCombatRef.current.shield = 0;
       megaCombatRef.current.hpRegenDelay = 0;
       megaCombatRef.current.hpRegenerating = false;
       megaCombatRef.current.equipBoot = 0;
       megaCombatRef.current.weaponGraceTimer = 0;
-      try { ChiptuneAudio.playBulkheadClunk?.(); } catch {}
+      try {
+        ChiptuneAudio.playBulkheadClunk?.();
+        ChiptuneAudio.playNachtBunker?.(0.8);
+      } catch {}
       setMapLabActive(false);
       if (nachtTestActive) setSectorResetTick((v) => v + 1);
       else setNachtTestActive(true);
@@ -3294,6 +3348,8 @@ export default function FirstPersonTestScreen({
     setNachtStatsOpen(false);
     nachtMinimapHiddenRef.current = false;
     setNachtMinimapHidden(false);
+    megaCombatRef.current.hp = 100;
+    megaCombatRef.current.maxHp = 100;
     megaCombatRef.current.maxShield = 100;
     megaCombatRef.current.shield = 100;
     setCombatRangeActive(false);
@@ -3348,6 +3404,7 @@ export default function FirstPersonTestScreen({
     megaWeaponRef.current.manualVent = false;
     megaWeaponRef.current.overheatTimer = 0;
     megaCombatRef.current.hp = 100;
+    megaCombatRef.current.maxHp = 100;
     megaCombatRef.current.maxShield = 100;
     megaCombatRef.current.shield = 100;
     nachtStatsOpenRef.current = false;
@@ -3406,7 +3463,7 @@ export default function FirstPersonTestScreen({
         }
       }
     }
-    simRef.current.lastPromptKey = '';
+    simRef.current.lastPromptKey = PROMPT_KEY_DIRTY;
     try {
       ChiptuneAudio.playTerminalBeep?.(next.s06BreachLogDecoded ? 'confirm' : 'close');
     } catch {}
@@ -3729,7 +3786,7 @@ export default function FirstPersonTestScreen({
       activateShrine(tgt.shrine);
     } else if (tgt.kind === 'BARRIER') {
       if (repairNachtBarrier(nachtSessionRef.current, tgt.barrierIdx, liveGeoRef.current, megaEnemiesRef.current)) {
-        simRef.current.lastPromptKey = '';
+        simRef.current.lastPromptKey = PROMPT_KEY_DIRTY;
         try { ChiptuneAudio.playBulkheadClunk?.(); } catch {}
       }
       return;
@@ -3749,7 +3806,7 @@ export default function FirstPersonTestScreen({
           Object.assign(megaEnemyAiRef.current, createMegaEnemyAiMap(res.spawnedEnemies));
         }
         simRef.current.lastAutomapLayer = '';
-        simRef.current.lastPromptKey = '';
+        simRef.current.lastPromptKey = PROMPT_KEY_DIRTY;
         try {
           ChiptuneAudio.playNachtPurchase?.();
           ChiptuneAudio.playBulkheadUnseal?.();
@@ -3766,26 +3823,29 @@ export default function FirstPersonTestScreen({
       }
       const owned = ns.weapons.includes(wb.weaponKey);
       if (owned) {
-        const stats = NACHT_WEAPON_STATS[wb.weaponKey];
+        const isPap = Boolean(ns.upgradedWeapons[wb.weaponKey]);
+        const effStats = getNachtWeaponEffectiveStats(ns, wb.weaponKey);
+        const effAmmoCost = isPap ? Math.max(1500, wb.ammoCost * 2) : wb.ammoCost;
+        const dispLabel = isPap ? getNachtWeaponDisplayName(ns, wb.weaponKey) : wb.label;
         const curAmmo = ns.ammo[wb.weaponKey];
-        const isFull = curAmmo ? curAmmo.mag >= stats.magSize && curAmmo.reserve >= stats.maxReserve : false;
+        const isFull = curAmmo ? curAmmo.mag >= effStats.magSize && curAmmo.reserve >= effStats.maxReserve : false;
         if (isFull) {
           try { ChiptuneAudio.playNachtDenied?.(); } catch {}
-          showWhisper(`${wb.label} // AMMO ALREADY FULL`, 1200, 'DEFAULT');
+          showWhisper(`${dispLabel} // AMMO ALREADY FULL`, 1200, 'DEFAULT');
           return;
         }
-        if (!spendNachtPoints(ns, wb.ammoCost, 'AMMO')) {
+        if (!spendNachtPoints(ns, effAmmoCost, 'AMMO')) {
           try { ChiptuneAudio.playNachtDenied?.(); } catch {}
-          showWhisper(`INSUFFICIENT POINTS // NEED ${wb.ammoCost} PTS`, 1500, 'CRITICAL');
+          showWhisper(`INSUFFICIENT POINTS // NEED ${effAmmoCost} PTS`, 1500, 'CRITICAL');
           return;
         }
         refillNachtWeaponAmmo(ns, wb.weaponKey);
         if (curId === wb.weaponKey) {
           syncNachtWeaponToRef(ns, { preserveAim: true });
         }
-        simRef.current.lastPromptKey = '';
+        simRef.current.lastPromptKey = PROMPT_KEY_DIRTY;
         try { ChiptuneAudio.playNachtPurchase?.(); } catch {}
-        showWhisper(`AMMO RESUPPLIED // ${wb.label} (-${wb.ammoCost} PTS)`, 1800, 'DEFAULT');
+        showWhisper(`AMMO RESUPPLIED // ${dispLabel} (-${effAmmoCost} PTS)`, 1800, 'DEFAULT');
         return;
       }
       if (!spendNachtPoints(ns, wb.cost, wb.label)) {
@@ -3799,7 +3859,7 @@ export default function FirstPersonTestScreen({
       syncNachtWeaponToRef(ns, { equipAnimVal: 0.28 });
       adsBlendRef.current = 0;
       setIsAds(false);
-      simRef.current.lastPromptKey = '';
+      simRef.current.lastPromptKey = PROMPT_KEY_DIRTY;
       try {
         ChiptuneAudio.playNachtPurchase?.();
         ChiptuneAudio.playWeaponEquip?.();
@@ -3817,7 +3877,7 @@ export default function FirstPersonTestScreen({
           }
           return;
         }
-        simRef.current.lastPromptKey = '';
+        simRef.current.lastPromptKey = PROMPT_KEY_DIRTY;
         try {
           ChiptuneAudio.playNachtPurchase?.();
           ChiptuneAudio.playMysteryBoxJingle?.();
@@ -3837,13 +3897,114 @@ export default function FirstPersonTestScreen({
           syncNachtWeaponToRef(ns, { equipAnimVal: 0.28 });
           adsBlendRef.current = 0;
           setIsAds(false);
-          simRef.current.lastPromptKey = '';
+          simRef.current.lastPromptKey = PROMPT_KEY_DIRTY;
           try { ChiptuneAudio.playWeaponEquip?.(); } catch {}
           const def = WEAPON_DEFS[claimed.weaponId];
           const isWonder = Boolean(NACHT_WEAPON_STATS[claimed.weaponId].isWonder);
           showWhisper(`MYSTERY BOX // EQUIPPED ${def.equipLabel}`, 2600, isWonder ? 'CRITICAL' : 'DEFAULT');
         }
       }
+      return;
+    } else if (tgt.kind === 'NACHT_PERK') {
+      const ns = nachtSessionRef.current;
+      const pk = tgt.perk;
+      const res = buyNachtPerk(ns, pk.id);
+      if (!res.ok) {
+        try { ChiptuneAudio.playNachtDenied?.(); } catch {}
+        if (res.reason === 'OWNED') {
+          showWhisper(`${pk.name} // MODULE ALREADY INSTALLED`, 1400, 'DEFAULT');
+        } else {
+          showWhisper(`INSUFFICIENT POINTS // NEED ${pk.cost} PTS`, 1500, 'CRITICAL');
+        }
+        return;
+      }
+      if (pk.id === 'VITAL_CORE') {
+        megaCombatRef.current.maxHp = 200;
+        megaCombatRef.current.hp = 200;
+        megaCombatRef.current.hpRegenDelay = 0;
+        megaCombatRef.current.hpRegenerating = false;
+      } else if (pk.id === 'SERVO_LOADER' || pk.id === 'OVERDRIVE_AMP') {
+        syncNachtWeaponToRef(ns, { preserveAim: true });
+      }
+      simRef.current.lastPromptKey = PROMPT_KEY_DIRTY;
+      try {
+        ChiptuneAudio.playNachtPurchase?.();
+        ChiptuneAudio.playNachtPerkJingle?.(pk.id);
+      } catch {}
+      showWhisper(`${pk.name} // ${pk.subtitle} (-${pk.cost} PTS)`, 2600, 'CRITICAL');
+      return;
+    } else if (tgt.kind === 'NACHT_PAP') {
+      const ns = nachtSessionRef.current;
+      if (ns.packAPunch.phase === 'IDLE') {
+        const activeWid = (megaWeaponRef.current.weaponId ?? ns.weapons[ns.activeWeaponSlot] ?? 'PISTOL') as MegaWeaponId;
+        if (ns.ammo[activeWid]) {
+          ns.ammo[activeWid]!.mag = Math.max(0, megaWeaponRef.current.charge);
+        }
+        if (ns.upgradedWeapons[activeWid]) {
+          try { ChiptuneAudio.playNachtDenied?.(); } catch {}
+          showWhisper(`${getNachtWeaponDisplayName(ns, activeWid)} // ALREADY UPGRADED`, 1400, 'DEFAULT');
+          return;
+        }
+        const res = startNachtPackAPunch(ns, activeWid);
+        if (!res.ok) {
+          try { ChiptuneAudio.playNachtDenied?.(); } catch {}
+          if (res.reason === 'INSUFFICIENT_POINTS') {
+            showWhisper(`INSUFFICIENT POINTS // NEED ${NACHT_PAP_COST} PTS`, 1500, 'CRITICAL');
+          } else {
+            showWhisper('OVERCLOCK FORGE // BUSY OR UNAVAILABLE', 1400, 'CRITICAL');
+          }
+          return;
+        }
+        if (ns.weapons.length >= 2) {
+          syncNachtWeaponToRef(ns, { equipAnimVal: 0.25 });
+        } else {
+          adsHeldRef.current = false;
+          adsBlendRef.current = 0;
+          setIsAds(false);
+        }
+        simRef.current.lastPromptKey = PROMPT_KEY_DIRTY;
+        try {
+          ChiptuneAudio.playNachtPurchase?.();
+          ChiptuneAudio.playPackAPunch?.('START');
+        } catch {}
+        const upName = NACHT_PAP_NAMES[activeWid] ?? getNachtWeaponDisplayName(ns, activeWid);
+        showWhisper(`OVERCLOCK FORGE // UPGRADING TO ${upName}`, 2600, 'CRITICAL');
+        return;
+      }
+      if (ns.packAPunch.phase === 'READY') {
+        const curId = (megaWeaponRef.current.weaponId ?? ns.weapons[ns.activeWeaponSlot] ?? 'PISTOL') as MegaWeaponId;
+        if (ns.ammo[curId]) {
+          ns.ammo[curId]!.mag = Math.max(0, megaWeaponRef.current.charge);
+        }
+        const claimed = claimNachtPackAPunch(ns);
+        if (claimed.ok && claimed.weaponId) {
+          rangeArmedRef.current = true;
+          setRangeArmed(true);
+          syncNachtWeaponToRef(ns, { equipAnimVal: 0.2 });
+          adsBlendRef.current = 0;
+          setIsAds(false);
+          simRef.current.lastPromptKey = PROMPT_KEY_DIRTY;
+          try {
+            ChiptuneAudio.playWeaponEquip?.();
+            ChiptuneAudio.playPackAPunch?.('CLAIM');
+          } catch {}
+          showWhisper(`CLAIMED // ${getNachtWeaponDisplayName(ns, claimed.weaponId)}`, 2600, 'CRITICAL');
+        }
+      }
+      return;
+    } else if (tgt.kind === 'NACHT_RADIO') {
+      const ns = nachtSessionRef.current;
+      const on = toggleNachtRadio(ns);
+      simRef.current.lastPromptKey = PROMPT_KEY_DIRTY;
+      try {
+        ChiptuneAudio.playNachtRadioToggle?.(on);
+        if (on) {
+          ChiptuneAudio.playNachtRadio?.(0.9);
+        } else {
+          ChiptuneAudio.playNachtBunker?.(1.1);
+        }
+      } catch {}
+      showWhisper(on ? 'SIGNAL 115 // RADIO ONLINE' : 'SIGNAL 115 // RADIO MUTED', 1800, 'DEFAULT');
       return;
     } else if (tgt.kind === 'TERMINAL') {
       const term = tgt.terminal;
@@ -3904,7 +4065,7 @@ export default function FirstPersonTestScreen({
             liveGeoRef.current = armedGeo;
             simRef.current.shiftStates = armedGeo.shiftStates;
             simRef.current.lastAutomapLayer = '';
-            simRef.current.lastPromptKey = '';
+            simRef.current.lastPromptKey = PROMPT_KEY_DIRTY;
           }
           try {
             ChiptuneAudio.playWeaponEquip?.();
@@ -3935,6 +4096,7 @@ export default function FirstPersonTestScreen({
         nachtMinimapHiddenRef.current = false;
         setNachtMinimapHidden(false);
         megaCombatRef.current.hp = 100;
+        megaCombatRef.current.maxHp = 100;
         megaCombatRef.current.maxShield = 0;
         megaCombatRef.current.shield = 0;
         megaCombatRef.current.hpRegenDelay = 0;
@@ -3942,8 +4104,11 @@ export default function FirstPersonTestScreen({
         seedMegaEnemiesForLayout(layoutRef.current);
         megaCombatRef.current.weaponGraceTimer = 2.5;
         simRef.current.lastAutomapLayer = '';
-        simRef.current.lastPromptKey = '';
-        try { ChiptuneAudio.playBulkheadClunk?.(); } catch {}
+        simRef.current.lastPromptKey = PROMPT_KEY_DIRTY;
+        try {
+          ChiptuneAudio.playBulkheadClunk?.();
+          ChiptuneAudio.playNachtBunker?.(0.8);
+        } catch {}
         showWhisper('OUTPOST RESET // WAVE I INITIALIZED', 2200, 'CRITICAL');
         return;
       } else if (term.id === 'term-range-lance' || term.id === 'term-nacht-lance') {
@@ -4028,7 +4193,7 @@ export default function FirstPersonTestScreen({
         c.hp = c.maxHp;
         const nextRem = remaining - 1;
         medStationUsesRef.current[term.id] = nextRem;
-        simRef.current.lastPromptKey = '';
+        simRef.current.lastPromptKey = PROMPT_KEY_DIRTY;
         try { ChiptuneAudio.playTerminalBeep?.('open'); } catch {}
         showWhisper(`MED-GEL DISPENSED // VITAL 100% [${nextRem}/${maxUses} LEFT]`, 2600, 'CRITICAL');
         return;
@@ -4212,7 +4377,7 @@ export default function FirstPersonTestScreen({
             ChiptuneAudio.playStructuralShift?.(0, 0.95);
           } catch {}
         }
-        simRef.current.lastPromptKey = '';
+        simRef.current.lastPromptKey = PROMPT_KEY_DIRTY;
         return;
       } else if (term.id === 'term-06-breaker') {
         const alreadyTripped = Boolean(curStory.relaysUnlocked?.['aux-breaker-06']);
@@ -4225,7 +4390,7 @@ export default function FirstPersonTestScreen({
           liveGeoRef.current = amberGeo;
           simRef.current.shiftStates = amberGeo.shiftStates;
           simRef.current.lastAutomapLayer = '';
-          simRef.current.lastPromptKey = '';
+          simRef.current.lastPromptKey = PROMPT_KEY_DIRTY;
         }
 
         const st = stalkerRef.current;
@@ -4438,7 +4603,7 @@ export default function FirstPersonTestScreen({
       liveGeoRef.current = breachGeo;
       simRef.current.shiftStates = breachGeo.shiftStates;
       simRef.current.lastAutomapLayer = '';
-      simRef.current.lastPromptKey = '';
+      simRef.current.lastPromptKey = PROMPT_KEY_DIRTY;
       interactTargetRef.current = null;
       setInteractTarget(null);
     }
@@ -5080,7 +5245,14 @@ export default function FirstPersonTestScreen({
     }
 
     const wid: MegaWeaponId = w.weaponId ?? 'ARC_LANCE';
+    if (isNachtMode) {
+      const nPap = nachtSessionRef.current.packAPunch;
+      if (nPap.phase !== 'IDLE' && nPap.weaponId === wid) {
+        return;
+      }
+    }
     const def = WEAPON_DEFS[wid];
+    const nEff = isNachtMode ? getNachtWeaponEffectiveStats(nachtSessionRef.current, wid) : null;
     w.charge = Math.max(0, w.charge - 1);
     if (isNachtMode) {
       const ammoEntry = nachtSessionRef.current.ammo[wid];
@@ -5088,7 +5260,7 @@ export default function FirstPersonTestScreen({
     }
     w.fireFlash = 1.0;
     w.recoil = def.recoil;
-    c.fireCooldown = def.fireCd;
+    c.fireCooldown = nEff ? nEff.fireCd : def.fireCd;
     c.crosshairBloom = Math.min(1, c.crosshairBloom + def.bloom);
     c.rechargeAcc = 0;
     c.rechargeDelay = 0;
@@ -5099,6 +5271,7 @@ export default function FirstPersonTestScreen({
       else if (wid === 'DEFRAGMENTER') ChiptuneAudio.playDefragmenterFire?.();
       else if (wid === 'EDISON_GUN') ChiptuneAudio.playEdisonGunFire?.();
       else ChiptuneAudio.playArcLanceFire?.();
+      if (nEff?.upgraded) ChiptuneAudio.playPackAPunchShotLayer?.();
     } catch {}
     if (layoutRef.current.id === 'megastructure-06') {
       const svShot = s06SurveyorRef.current;
@@ -5109,22 +5282,23 @@ export default function FirstPersonTestScreen({
 
     if (w.charge === 0) {
       if (isNachtMode) {
-        const nStats = NACHT_WEAPON_STATS[wid];
+        const reloadSec = nEff ? nEff.reloadSec : NACHT_WEAPON_STATS[wid].reloadSec;
+        const dispName = getNachtWeaponDisplayName(nachtSessionRef.current, wid);
         const remRes = nachtSessionRef.current.ammo[wid]?.reserve ?? 0;
         if (remRes > 0) {
           w.overheated = true;
           w.manualVent = true;
-          w.overheatDuration = nStats.reloadSec;
-          w.overheatTimer = nStats.reloadSec;
+          w.overheatDuration = reloadSec;
+          w.overheatTimer = reloadSec;
           try {
             ChiptuneAudio.playArcLanceOverheat?.(def.reloadPitch, 0.96);
           } catch {}
-          showWhisper(`${def.hudName} // RELOADING (${nStats.reloadSec.toFixed(1)}s)`, 1300, 'DEFAULT');
+          showWhisper(`${dispName} // RELOADING (${reloadSec.toFixed(1)}s)`, 1300, 'DEFAULT');
         } else {
           w.overheated = false;
           w.manualVent = false;
           w.overheatTimer = 0;
-          showWhisper(`${def.hudName} // OUT OF AMMO`, 1500, 'CRITICAL');
+          showWhisper(`${dispName} // OUT OF AMMO`, 1500, 'CRITICAL');
         }
       } else {
         w.overheated = true;
@@ -5186,7 +5360,7 @@ export default function FirstPersonTestScreen({
     const sy = cam.y + dirY * spawnDist + rightY * (0.072 * dRatio);
     const sz = eyeZ + aimPitch * spawnDist - 0.048 * dRatio;
     const range = ARC_LANCE_CONVERGE_RANGE;
-    const projDamage = isNachtMode ? NACHT_WEAPON_STATS[wid].damage : def.damage;
+    const projDamage = nEff ? nEff.damage : def.damage;
     const spread = adsBlendRef.current > 0.45 ? def.spreadAds : def.spreadHip;
     for (let pIdx = 0; pIdx < def.pellets; pIdx++) {
       const yawOff = spread > 0 ? (Math.random() - 0.5) * 2 * spread : 0;
@@ -5208,6 +5382,7 @@ export default function FirstPersonTestScreen({
         vy: ((ty - sy) / hLen) * def.projectileSpeed,
         vz: ((tz - sz) / hLen) * def.projectileSpeed,
         life: def.projectileLife,
+        ...(nEff?.upgraded ? { upgraded: true } : {}),
       });
     }
   }, [hasLineOfSight, showWhisper]);
@@ -5224,15 +5399,19 @@ export default function FirstPersonTestScreen({
     const wid = (w.weaponId ?? 'ARC_LANCE') as MegaWeaponId;
     const def = WEAPON_DEFS[wid];
     if (isNachtMode) {
-      const remRes = nachtSessionRef.current.ammo[wid]?.reserve ?? 0;
+      const ns = nachtSessionRef.current;
+      if (ns.packAPunch.phase !== 'IDLE' && ns.packAPunch.weaponId === wid) return;
+      const nEff = getNachtWeaponEffectiveStats(ns, wid);
+      const dispName = getNachtWeaponDisplayName(ns, wid);
+      const remRes = ns.ammo[wid]?.reserve ?? 0;
       if (remRes <= 0) {
         try {
           ChiptuneAudio.playArcLanceDryFire?.(def.dryFirePitch);
         } catch {}
-        showWhisper(`${def.hudName} // NO RESERVE AMMO`, 1200, 'CRITICAL');
+        showWhisper(`${dispName} // NO RESERVE AMMO`, 1200, 'CRITICAL');
         return;
       }
-      const ventDur = NACHT_WEAPON_STATS[wid].reloadSec;
+      const ventDur = nEff.reloadSec;
       w.overheated = true;
       w.manualVent = true;
       w.overheatDuration = ventDur;
@@ -5244,7 +5423,7 @@ export default function FirstPersonTestScreen({
       try {
         ChiptuneAudio.playArcLanceVent?.(def.reloadPitch, 0.95);
       } catch {}
-      showWhisper(`${def.hudName} // RELOADING (${ventDur.toFixed(1)}s)`, 1300, 'DEFAULT');
+      showWhisper(`${dispName} // RELOADING (${ventDur.toFixed(1)}s)`, 1300, 'DEFAULT');
       return;
     }
     const missingFrac = (w.maxCharge - w.charge) / Math.max(1, w.maxCharge);
@@ -5278,6 +5457,10 @@ export default function FirstPersonTestScreen({
       const ns = nachtSessionRef.current;
       const targetSlot = ns.weapons.indexOf(targetId);
       if (targetSlot < 0) return;
+      if (ns.packAPunch.phase !== 'IDLE' && ns.packAPunch.weaponId === targetId) {
+        showWhisper('WEAPON IN OVERCLOCK FORGE', 1000, 'CRITICAL');
+        return;
+      }
       const curId: MegaWeaponId = (w.weaponId ?? ns.weapons[ns.activeWeaponSlot] ?? 'PISTOL') as MegaWeaponId;
       if (curId === targetId && ns.activeWeaponSlot === targetSlot) return;
       const curAmmo = ns.ammo[curId];
@@ -5290,7 +5473,7 @@ export default function FirstPersonTestScreen({
       try {
         ChiptuneAudio.playWeaponSwitch?.(nextDef.switchPitch);
       } catch {}
-      showWhisper(`EQUIPPED // ${nextDef.equipLabel}`, 1100, 'DEFAULT');
+      showWhisper(`EQUIPPED // ${getNachtWeaponDisplayName(ns, targetId)}`, 1100, 'DEFAULT');
       return;
     }
     const curId: MegaWeaponId = w.weaponId ?? 'ARC_LANCE';
@@ -5908,6 +6091,38 @@ export default function FirstPersonTestScreen({
               Math.max(4, nCellPx * 0.7),
               Math.max(3, nCellPx * 0.5)
             );
+          }
+
+          for (const pk of NACHT_PERK_DEFS) {
+            if (pk.floor !== curFloor) continue;
+            const pxp = nOffX + (pk.x - xStart + 0.5) * nCellPx;
+            const pyp = nOffY + (pk.y + 0.5) * nCellPx;
+            const owned = Boolean(ns.perks[pk.id]);
+            const sz = Math.max(3, nCellPx * (owned ? 0.55 : 0.42));
+            mctx.fillStyle = pk.color;
+            mctx.fillRect(pxp - sz * 0.5, pyp - sz * 0.5, sz, sz);
+            if (owned) {
+              mctx.strokeStyle = '#ffffff';
+              mctx.lineWidth = 1;
+              mctx.strokeRect(pxp - sz * 0.5 - 1, pyp - sz * 0.5 - 1, sz + 2, sz + 2);
+            }
+          }
+
+          if (curFloor === NACHT_PAP_POS.floor) {
+            const papX = nOffX + (NACHT_PAP_POS.x - xStart + 0.5) * nCellPx;
+            const papY = nOffY + (NACHT_PAP_POS.y + 0.5) * nCellPx;
+            const papSz = Math.max(4, nCellPx * 0.65);
+            mctx.fillStyle = ns.packAPunch.phase !== 'IDLE' ? '#f0abfc' : '#c084fc';
+            mctx.fillRect(papX - papSz * 0.5, papY - papSz * 0.5, papSz, papSz);
+          }
+
+          if (curFloor === NACHT_RADIO_POS.floor) {
+            const radX = nOffX + (NACHT_RADIO_POS.x - xStart + 0.5) * nCellPx;
+            const radY = nOffY + (NACHT_RADIO_POS.y + 0.5) * nCellPx;
+            mctx.fillStyle = ns.radioOn && Math.sin(tSec * 8) > 0 ? '#86efac' : '#22c55e';
+            mctx.beginPath();
+            mctx.arc(radX, radY, Math.max(2, nCellPx * 0.28), 0, Math.PI * 2);
+            mctx.fill();
           }
 
           for (const dr of ns.drops) {
@@ -6779,7 +6994,7 @@ export default function FirstPersonTestScreen({
                 activeGeo = deadGeo;
                 sim.shiftStates = deadGeo.shiftStates;
                 sim.lastAutomapLayer = '';
-                sim.lastPromptKey = '';
+                sim.lastPromptKey = PROMPT_KEY_DIRTY;
               }
               try {
                 ChiptuneAudio.playTerminalBeep?.('close');
@@ -6810,7 +7025,7 @@ export default function FirstPersonTestScreen({
                 activeGeo = bridgeGeo;
                 sim.shiftStates = bridgeGeo.shiftStates;
                 sim.lastAutomapLayer = '';
-                sim.lastPromptKey = '';
+                sim.lastPromptKey = PROMPT_KEY_DIRTY;
               }
               triggerSecurityEvent(
                 'GREEN',
@@ -7365,7 +7580,8 @@ export default function FirstPersonTestScreen({
           }
           if (hasWeaponNow) {
             if ((w.equipAnim ?? 1) < 1) {
-              w.equipAnim = Math.min(1, (w.equipAnim ?? 0) + dt * 1.15);
+              const equipRate = isNacht && nachtSessionRef.current.perks.SERVO_LOADER ? 1.85 : 1.15;
+              w.equipAnim = Math.min(1, (w.equipAnim ?? 0) + dt * equipRate);
             }
           } else {
             w.equipAnim = 0;
@@ -7380,7 +7596,7 @@ export default function FirstPersonTestScreen({
                 c.hpRegenerating = false;
               } else {
                 c.hpRegenerating = true;
-                c.hp = Math.min(c.maxHp, c.hp + dt * 24);
+                c.hp = Math.min(c.maxHp, c.hp + dt * Math.max(30, c.maxHp * 0.28));
                 if (c.hp >= c.maxHp) {
                   c.hp = c.maxHp;
                   c.hpRegenerating = false;
@@ -7483,7 +7699,7 @@ export default function FirstPersonTestScreen({
                 try {
                   ChiptuneAudio.playArcLanceCoolComplete?.(doneDef.reloadPitch);
                 } catch {}
-                showWhisper(`${doneDef.hudName} // MAGAZINE LOADED`, 1200, 'DEFAULT');
+                showWhisper(`${getNachtWeaponDisplayName(ns, doneWid)} // MAGAZINE LOADED`, 1200, 'DEFAULT');
               } else {
                 w.charge = w.maxCharge;
                 w.recoil = Math.max(w.recoil, 0.20);
@@ -7566,8 +7782,22 @@ export default function FirstPersonTestScreen({
               }
               if (waveRes.playBoxReady) {
                 ChiptuneAudio.playArcLanceCoolComplete?.(1.25);
+                sim.lastPromptKey = PROMPT_KEY_DIRTY;
+              }
+              if (waveRes.playPapReady) {
+                ChiptuneAudio.playPackAPunch?.('READY');
+                sim.lastPromptKey = PROMPT_KEY_DIRTY;
+              }
+              if (waveRes.playAmbientGroan) {
+                ChiptuneAudio.playCyborgAmbientGroan?.();
               }
             } catch {}
+            if (waveRes.papAutoReturnedWeapon) {
+              syncNachtWeaponToRef(ns, { equipAnimVal: 0.25 });
+              try { ChiptuneAudio.playPackAPunch?.('CLAIM'); } catch {}
+              showWhisper(`OVERCLOCKED // ${NACHT_PAP_NAMES[waveRes.papAutoReturnedWeapon]} RETURNED`, 2400, 'CRITICAL');
+              sim.lastPromptKey = PROMPT_KEY_DIRTY;
+            }
             for (const pu of waveRes.pickedUpDrops) {
               try {
                 ChiptuneAudio.playNachtPowerUp?.(pu.kind);
@@ -7593,7 +7823,7 @@ export default function FirstPersonTestScreen({
                   });
                 }
               } else if (pu.kind === 'CARPENTER') {
-                sim.lastPromptKey = '';
+                sim.lastPromptKey = PROMPT_KEY_DIRTY;
               }
             }
             if (waveRes.whisper) {
@@ -7617,7 +7847,7 @@ export default function FirstPersonTestScreen({
             portalSwaps: liveGeoRef.current.portalSwaps,
             activeLayerId: liveGeoRef.current.layerId,
           });
-          if (aiStepRes.dirtyPrompt) simRef.current.lastPromptKey = '';
+          if (aiStepRes.dirtyPrompt) simRef.current.lastPromptKey = PROMPT_KEY_DIRTY;
           tickSector02Pressure(dt, aiFrozen);
           tickSector05Siege(dt, aiFrozen);
           if (layout.id === 'megastructure-07') {
@@ -7958,7 +8188,7 @@ export default function FirstPersonTestScreen({
                 if (w === 'E' && activeGeo.grid[22]) activeGeo.grid[22][40] = 14;
                 if (w === 'S' && activeGeo.grid[40]) activeGeo.grid[40][22] = 14;
                 sim.lastAutomapLayer = '';
-                sim.lastPromptKey = '';
+                sim.lastPromptKey = PROMPT_KEY_DIRTY;
 
                 const wingLabel = w === 'W' ? 'WEST' : w === 'E' ? 'EAST' : 'SOUTH';
                 const stamp = Date.now();
@@ -8323,6 +8553,7 @@ export default function FirstPersonTestScreen({
             }
             setMegaHudCombat({
               hp: Math.round(c.hp),
+              maxHp: Math.round(c.maxHp),
               shield: Math.round(c.shield),
               weaponId: w.weaponId ?? 'ARC_LANCE',
               charge: w.charge,
@@ -8395,6 +8626,10 @@ export default function FirstPersonTestScreen({
                 unlockedZones: { ...ns.unlockedZones },
                 mysteryBoxPhase: ns.mysteryBox.phase,
                 mysteryBoxLabel: boxLabel,
+                perks: { ...ns.perks },
+                upgradedWeapons: { ...ns.upgradedWeapons },
+                packAPunchPhase: ns.packAPunch.phase,
+                radioOn: ns.radioOn,
               });
             }
           }
@@ -9642,7 +9877,9 @@ export default function FirstPersonTestScreen({
           }
         }
 
-        const promptKey = bestTarget ? `${bestTarget.kind}:${bestTarget.id}:${bestTarget.verb}` : '';
+        const promptKey = bestTarget
+          ? `${bestTarget.kind}:${bestTarget.id}:${bestTarget.verb}:${bestTarget.title}:${bestTarget.subtitle}`
+          : '';
         if (promptKey !== sim.lastPromptKey) {
           sim.lastPromptKey = promptKey;
           interactTargetRef.current = bestTarget;
@@ -9781,6 +10018,7 @@ export default function FirstPersonTestScreen({
           setMegaHudCombat((prev) => ({
             ...prev,
             hp: Math.round(c.hp),
+            maxHp: Math.round(c.maxHp),
             shield: Math.round(c.shield),
             charge: w.charge,
             maxCharge: w.maxCharge,
@@ -9983,13 +10221,25 @@ export default function FirstPersonTestScreen({
             megaEnemies: layout.megastructure ? megaEnemiesRef.current : [],
             megaProjectiles: layout.megastructure ? megaProjectilesRef.current : [],
             megaWeapon: layout.megastructure
-              ? {
-                  ...megaWeaponRef.current,
-                  equipped:
-                    layout.id === 'mega-combat-test-range' || layout.id === 'mega-nacht-test'
-                      ? rangeArmedRef.current
-                      : megaStoryRef.current.hasMegaWeapon,
-                }
+              ? (() => {
+                  const nsN = nachtSessionRef.current;
+                  const isN = layout.id === 'mega-nacht-test';
+                  const curWid = megaWeaponRef.current.weaponId ?? 'ARC_LANCE';
+                  const soleForging =
+                    isN &&
+                    nsN.packAPunch.phase !== 'IDLE' &&
+                    nsN.weapons.length === 1 &&
+                    nsN.packAPunch.weaponId === curWid;
+                  return {
+                    ...megaWeaponRef.current,
+                    equipped:
+                      !soleForging &&
+                      (layout.id === 'mega-combat-test-range' || isN
+                        ? rangeArmedRef.current
+                        : megaStoryRef.current.hasMegaWeapon),
+                    upgraded: isN && Boolean(nsN.upgradedWeapons[curWid]),
+                  };
+                })()
               : null,
             nachtDrops: layout.id === 'mega-nacht-test' ? nachtSessionRef.current.drops : undefined,
             nachtBoxGlow:
@@ -9998,6 +10248,32 @@ export default function FirstPersonTestScreen({
                 nachtSessionRef.current.mysteryBox.phase === 'READY')
                 ? 1
                 : 0,
+            nachtBoxWeapon:
+              layout.id === 'mega-nacht-test' &&
+              (nachtSessionRef.current.mysteryBox.phase === 'ROLLING' ||
+                nachtSessionRef.current.mysteryBox.phase === 'READY') &&
+              nachtSessionRef.current.mysteryBox.displayWeapon
+                ? {
+                    weaponId: nachtSessionRef.current.mysteryBox.displayWeapon,
+                    phase: nachtSessionRef.current.mysteryBox.phase,
+                    lift:
+                      nachtSessionRef.current.mysteryBox.phase === 'READY'
+                        ? 1
+                        : Math.max(0, Math.min(1, (3.2 - nachtSessionRef.current.mysteryBox.timer) / 2.2)),
+                  }
+                : null,
+            nachtPapState:
+              layout.id === 'mega-nacht-test'
+                ? {
+                    phase: nachtSessionRef.current.packAPunch.phase,
+                    weaponId: nachtSessionRef.current.packAPunch.weaponId,
+                    progress:
+                      nachtSessionRef.current.packAPunch.phase === 'FORGING'
+                        ? Math.max(0, Math.min(1, 1 - nachtSessionRef.current.packAPunch.timer / 2.8))
+                        : 1,
+                  }
+                : null,
+            nachtRadioOn: layout.id === 'mega-nacht-test' && nachtSessionRef.current.radioOn,
             debugOverlay: layout.megastructure && megaDebugEnabledRef.current ? megaDebugFlagsRef.current : undefined,
           });
         }
@@ -10345,7 +10621,13 @@ export default function FirstPersonTestScreen({
               ? '#22d3ee'
               : interactTarget?.kind === 'NACHT_BOX'
                 ? '#fbbf24'
-                : interactTarget?.kind === 'TERMINAL'
+                : interactTarget?.kind === 'NACHT_PERK'
+                  ? interactTarget.perk.color
+                  : interactTarget?.kind === 'NACHT_PAP'
+                    ? '#c084fc'
+                    : interactTarget?.kind === 'NACHT_RADIO'
+                      ? '#34d399'
+                      : interactTarget?.kind === 'TERMINAL'
           ? interactTarget.terminal.kind === 'GV_UPLOAD'
             ? '#34d399'
             : interactTarget.terminal.kind === 'RELAY_LOCK' && interactTarget.terminal.relayId
@@ -10363,8 +10645,9 @@ export default function FirstPersonTestScreen({
 
   const isMega = Boolean(layout.megastructure);
   const isMegaArmed = isMega && ((combatRangeActive || nachtTestActive) ? rangeArmed : megaStory.hasMegaWeapon);
+  const maxHpHud = Math.max(1, megaHudCombat.maxHp ?? 100);
   const isMegaRegen = Boolean(megaHudCombat.hpRegenerating);
-  const isMegaCritical = megaHudCombat.hp <= 35;
+  const isMegaCritical = megaHudCombat.hp <= Math.round(maxHpHud * 0.35);
   const megaPanelAccent =
     megaHudCombat.overheated || isMegaCritical
       ? '#ef4444'
@@ -10441,14 +10724,14 @@ export default function FirstPersonTestScreen({
       })()}
 
       {/* Halo/CoD Hybrid Combat Vignette (persistent crimson tunnel on vital loss + impact spike + cyan shield recharge shimmer) */}
-      {isMega && (megaHudCombat.hurtFlash > 0.02 || megaHudCombat.hp < 100) && (() => {
-        const missing = Math.max(0, Math.min(1, (100 - megaHudCombat.hp) / 100));
-        const critPulse = megaHudCombat.hp <= 35 ? 0.16 : 0;
+      {isMega && (megaHudCombat.hurtFlash > 0.02 || megaHudCombat.hp < maxHpHud) && (() => {
+        const missing = Math.max(0, Math.min(1, (maxHpHud - megaHudCombat.hp) / maxHpHud));
+        const critPulse = isMegaCritical ? 0.16 : 0;
         const redAlpha = Math.min(0.88, Math.max(megaHudCombat.hurtFlash * 0.65, missing * 0.62 + critPulse));
         const spread = Math.round(90 + missing * 80 + megaHudCombat.hurtFlash * 42);
         return (
           <div
-            className={`absolute inset-0 z-30 pointer-events-none ${megaHudCombat.hp <= 35 ? 'animate-pulse' : ''}`}
+            className={`absolute inset-0 z-30 pointer-events-none ${isMegaCritical ? 'animate-pulse' : ''}`}
             style={{
               boxShadow: `inset 0 0 ${spread}px rgba(185, 28, 28, ${redAlpha.toFixed(3)})`,
             }}
@@ -10494,7 +10777,7 @@ export default function FirstPersonTestScreen({
           </svg>
         </div>
       )}
-      {isMega && (isMegaArmed || combatRangeActive || nachtTestActive || megaHudCombat.hp < 100 || (!nachtTestActive && megaHudCombat.shield < 100)) && (() => {
+      {isMega && (isMegaArmed || combatRangeActive || nachtTestActive || megaHudCombat.hp < maxHpHud || (!nachtTestActive && megaHudCombat.shield < 100)) && (() => {
         const bootFrac =
           isMegaArmed && (megaHudCombat.equipBoot ?? 0) > 0.02
             ? Math.max(0, Math.min(1, 1 - (megaHudCombat.equipBoot ?? 0) / 1.15))
@@ -10511,7 +10794,7 @@ export default function FirstPersonTestScreen({
             : '#7dd3fc';
         const vitalColor = isMegaCritical
           ? '#ef4444'
-          : megaHudCombat.hp < 70
+          : megaHudCombat.hp < Math.round(maxHpHud * 0.7)
             ? '#f59e0b'
             : '#4ade80';
         const nachtPanelAccent = isMegaCritical
@@ -10559,6 +10842,25 @@ export default function FirstPersonTestScreen({
                     })}
                   </div>
                 )}
+              </div>
+            )}
+
+            {/* Nacht Active Cyber-Perks Bar */}
+            {nachtTestActive && !nachtGameOver && NACHT_PERK_DEFS.some((pk) => nachtHud.perks[pk.id]) && (
+              <div data-testid="nacht-perks-hud" className="flex items-center gap-1.5 font-mono">
+                {NACHT_PERK_DEFS.filter((pk) => nachtHud.perks[pk.id]).map((pk) => (
+                  <div
+                    key={pk.id}
+                    className="px-2 py-0.5 bg-[#0a0e13]/92 border text-[9.5px] font-black uppercase tracking-[0.16em]"
+                    style={{
+                      borderColor: pk.color,
+                      color: pk.color,
+                      boxShadow: `0 0 10px ${pk.color}44`,
+                    }}
+                  >
+                    {pk.shortTag}
+                  </div>
+                ))}
               </div>
             )}
 
@@ -10638,19 +10940,19 @@ export default function FirstPersonTestScreen({
                   className={
                     isMegaCritical
                       ? 'text-[#ef4444] font-bold animate-pulse'
-                      : megaHudCombat.hp < 70
+                      : megaHudCombat.hp < Math.round(maxHpHud * 0.7)
                         ? 'text-[#f59e0b] font-bold'
                         : 'text-[#e2e8f0]'
                   }
                 >
-                  {shownHp}%
+                  {nachtTestActive && maxHpHud > 100 ? `${shownHp} / ${maxHpHud}` : `${shownHp}%`}
                 </span>
               </div>
               <div className="relative w-full h-1.5 bg-[#16202c] mb-2 overflow-hidden border border-[#1e293b]">
                 <div
                   className="h-full transition-all duration-100"
                   style={{
-                    width: `${shownHp}%`,
+                    width: `${Math.min(100, (shownHp / Math.max(1, maxHpHud)) * 100)}%`,
                     backgroundColor: vitalColor,
                     boxShadow: isMegaCritical
                       ? '0 0 8px rgba(239, 68, 68, 0.65)'
@@ -10668,10 +10970,22 @@ export default function FirstPersonTestScreen({
                 />
               </div>
 
-              {isMegaArmed ? (
+              {nachtTestActive && nachtHud.packAPunchPhase !== 'IDLE' && nachtHud.weapons.length === 1 ? (
+                <div className="flex items-center justify-between gap-3 text-[9.5px] tracking-[0.12em]">
+                  <span className="text-[#e879f9] font-bold animate-pulse">
+                    {nachtHud.packAPunchPhase === 'READY' ? 'OVERCLOCK READY' : 'FORGING WEAPON'}
+                  </span>
+                  <span className="text-[#f0abfc]">
+                    {nachtHud.packAPunchPhase === 'READY' ? '[E] CLAIM AT BENCH' : 'STAND BY'}
+                  </span>
+                </div>
+              ) : isMegaArmed ? (
                 <>
                   {(() => {
-                    const hudDef = WEAPON_DEFS[megaHudCombat.weaponId ?? 'ARC_LANCE'];
+                    const curHudWid = (megaHudCombat.weaponId ?? 'ARC_LANCE') as MegaWeaponId;
+                    const hudDef = WEAPON_DEFS[curHudWid];
+                    const isUpgradedWid = nachtTestActive && Boolean(nachtHud.upgradedWeapons[curHudWid]);
+                    const hudDispName = isUpgradedWid ? NACHT_PAP_NAMES[curHudWid] : hudDef.hudName;
                     const maxC = Math.max(1, megaHudCombat.maxCharge ?? hudDef.maxAmmo);
                     const heatDur = Math.max(0.1, megaHudCombat.overheatDuration ?? hudDef.reloadSec);
                     const isManualVent = Boolean(megaHudCombat.overheated && megaHudCombat.manualVent);
@@ -10679,7 +10993,7 @@ export default function FirstPersonTestScreen({
                     const barPct = isManualVent
                       ? Math.max(0, Math.min(100, (1 - megaHudCombat.overheatTimer / heatDur) * 100))
                       : Math.max(0, Math.min(100, (megaHudCombat.overheatTimer / heatDur) * 100));
-                    const cellCount = Math.ceil(maxC / 2);
+                    const cellCount = Math.min(12, Math.ceil(maxC / 2));
                     const useMagReserve = nachtTestActive;
                     return (
                       <>
@@ -10690,14 +11004,25 @@ export default function FirstPersonTestScreen({
                                 ? 'text-[#38bdf8] font-bold'
                                 : megaHudCombat.overheated
                                   ? 'text-[#ef4444] font-bold animate-pulse'
-                                  : ''
+                                  : isUpgradedWid
+                                    ? 'text-[#f0abfc] font-bold'
+                                    : ''
                             }
                           >
                             {isManualVent
                               ? `${useMagReserve || !hudDef.usesOverheat ? 'RELOAD' : 'VENTING'} ${megaHudCombat.overheatTimer.toFixed(1)}S`
                               : megaHudCombat.overheated
                                 ? `OVERHEAT ${megaHudCombat.overheatTimer.toFixed(1)}S`
-                                : hudDef.hudName}
+                                : (
+                                  <>
+                                    {hudDispName}
+                                    {isUpgradedWid && (
+                                      <span className="ml-1.5 px-1 py-[1px] bg-[#581c87]/90 border border-[#e879f9] text-[8px] text-[#fdf4ff]">
+                                        MK.II
+                                      </span>
+                                    )}
+                                  </>
+                                )}
                           </span>
                           <span
                             className={
@@ -10709,7 +11034,9 @@ export default function FirstPersonTestScreen({
                                     ? 'text-[#ef4444] font-bold animate-pulse'
                                     : chargeRatio < 0.5
                                       ? 'text-[#f59e0b] font-bold'
-                                      : 'text-[#38bdf8] font-bold'
+                                      : isUpgradedWid
+                                        ? 'text-[#e879f9] font-bold'
+                                        : 'text-[#38bdf8] font-bold'
                             }
                           >
                             {isManualVent
@@ -10737,17 +11064,22 @@ export default function FirstPersonTestScreen({
                         ) : (
                           <div className="flex gap-1">
                             {Array.from({ length: cellCount }, (_, cellIdx) => {
-                              const litA = shownCharge >= cellIdx * 2 + 1;
-                              const litB = shownCharge >= cellIdx * 2 + 2;
+                              const pipVal = (shownCharge * cellCount * 2) / Math.max(1, maxC);
+                              const litA = maxC === cellCount * 2 ? shownCharge >= cellIdx * 2 + 1 : pipVal >= cellIdx * 2 + 1;
+                              const litB = maxC === cellCount * 2 ? shownCharge >= cellIdx * 2 + 2 : pipVal >= cellIdx * 2 + 2;
                               const cellHex =
                                 chargeRatio >= 0.5
-                                  ? '#38bdf8'
+                                  ? isUpgradedWid
+                                    ? '#e879f9'
+                                    : '#38bdf8'
                                   : chargeRatio >= 0.25
                                     ? '#f59e0b'
                                     : '#ef4444';
                               const cellGlow =
                                 chargeRatio >= 0.5
-                                  ? '0 0 6px rgba(56, 189, 248, 0.65)'
+                                  ? isUpgradedWid
+                                    ? '0 0 6px rgba(232, 121, 249, 0.7)'
+                                    : '0 0 6px rgba(56, 189, 248, 0.65)'
                                   : chargeRatio >= 0.25
                                     ? '0 0 6px rgba(245, 158, 11, 0.55)'
                                     : '0 0 6px rgba(239, 68, 68, 0.65)';
@@ -10795,18 +11127,24 @@ export default function FirstPersonTestScreen({
                     const slotWid = nachtHud.weapons[slotIdx];
                     const active = slotIdx === nachtHud.activeWeaponSlot && Boolean(slotWid);
                     const sDef = slotWid ? WEAPON_DEFS[slotWid] : null;
+                    const sPap = Boolean(slotWid && nachtHud.upgradedWeapons[slotWid]);
+                    const sLabel = slotWid ? (sPap ? NACHT_PAP_NAMES[slotWid] : sDef?.hudName) : null;
                     return (
                       <div
                         key={slotIdx}
                         className={`flex-1 px-1.5 py-0.5 border truncate ${
                           active
-                            ? 'bg-[#082f49]/80 border-[#38bdf8] text-[#e0f2fe] font-bold'
-                            : sDef
-                              ? 'bg-[#06090d]/90 border-[#334155] text-[#94a3b8]'
+                            ? sPap
+                              ? 'bg-[#3b0764]/80 border-[#e879f9] text-[#fdf4ff] font-bold'
+                              : 'bg-[#082f49]/80 border-[#38bdf8] text-[#e0f2fe] font-bold'
+                            : sLabel
+                              ? sPap
+                                ? 'bg-[#1e0a2e]/85 border-[#9333ea]/70 text-[#e879f9]'
+                                : 'bg-[#06090d]/90 border-[#334155] text-[#94a3b8]'
                               : 'bg-[#06090d]/50 border-[#1e293b] text-[#475569]'
                         }`}
                       >
-                        [{slotIdx + 1}] {sDef ? sDef.hudName : 'EMPTY'}
+                        [{slotIdx + 1}] {sLabel ?? 'EMPTY'}
                       </div>
                     );
                   })}
@@ -12150,7 +12488,7 @@ export default function FirstPersonTestScreen({
                                     liveGeoRef.current = unlockedGeo;
                                     simRef.current.shiftStates = unlockedGeo.shiftStates;
                                     simRef.current.lastAutomapLayer = '';
-                                    simRef.current.lastPromptKey = '';
+                                    simRef.current.lastPromptKey = PROMPT_KEY_DIRTY;
                                   }
                                   try {
                                     ChiptuneAudio.playBulkheadClunk?.();
@@ -12166,7 +12504,7 @@ export default function FirstPersonTestScreen({
                                     liveGeoRef.current = openGeo;
                                     simRef.current.shiftStates = openGeo.shiftStates;
                                     simRef.current.lastAutomapLayer = '';
-                                    simRef.current.lastPromptKey = '';
+                                    simRef.current.lastPromptKey = PROMPT_KEY_DIRTY;
                                   }
                                   try {
                                     ChiptuneAudio.playBulkheadClunk?.();
@@ -12205,7 +12543,7 @@ export default function FirstPersonTestScreen({
                                     liveGeoRef.current = nextGeo;
                                     simRef.current.shiftStates = nextGeo.shiftStates;
                                     simRef.current.lastAutomapLayer = '';
-                                    simRef.current.lastPromptKey = '';
+                                    simRef.current.lastPromptKey = PROMPT_KEY_DIRTY;
                                   }
                                   if (rCount === 1) {
                                     const wave1: FpsMegaEnemy[] = [
@@ -12405,7 +12743,7 @@ export default function FirstPersonTestScreen({
                                         liveGeoRef.current = standbyGeo;
                                         simRef.current.shiftStates = standbyGeo.shiftStates;
                                         simRef.current.lastAutomapLayer = '';
-                                        simRef.current.lastPromptKey = '';
+                                        simRef.current.lastPromptKey = PROMPT_KEY_DIRTY;
                                       }
 
                                       setActiveTerminal(null);
@@ -13243,9 +13581,47 @@ export default function FirstPersonTestScreen({
                 </div>
               </div>
 
-              <div className="bg-[#05080c]/90 border border-[#1e293b] px-3 py-2 mb-2.5 flex items-center justify-between text-[10.5px]">
-                <span className="tracking-[0.15em] text-[#64748b]">BARRICADES REPAIRED</span>
-                <span className="font-black text-[#e2e8f0]">{nachtHud.barriersRepaired}</span>
+              <div className="grid grid-cols-2 gap-2 mb-2.5 text-[10.5px]">
+                <div className="bg-[#05080c]/90 border border-[#1e293b] px-3 py-2 flex items-center justify-between">
+                  <span className="tracking-[0.15em] text-[#64748b]">BARRICADES</span>
+                  <span className="font-black text-[#e2e8f0]">{nachtHud.barriersRepaired}</span>
+                </div>
+                <div className="bg-[#05080c]/90 border border-[#1e293b] px-3 py-2 flex items-center justify-between">
+                  <span className="tracking-[0.15em] text-[#64748b]">SIGNAL 115 RADIO</span>
+                  <span className={`font-black ${nachtHud.radioOn ? 'text-[#4ade80]' : 'text-[#64748b]'}`}>
+                    {nachtHud.radioOn ? 'ACTIVE' : 'MUTED'}
+                  </span>
+                </div>
+              </div>
+
+              <div className="bg-[#05080c]/90 border border-[#1e293b] px-3 py-2 mb-2.5 flex items-center justify-between gap-2 text-[10px]">
+                <span className="tracking-[0.15em] text-[#64748b]">CYBER-MODS</span>
+                <div className="flex items-center gap-1.5">
+                  {NACHT_PERK_DEFS.map((pk) => {
+                    const active = Boolean(nachtHud.perks[pk.id]);
+                    return (
+                      <span
+                        key={pk.id}
+                        className="px-1.5 py-0.5 border font-bold tracking-[0.12em]"
+                        style={
+                          active
+                            ? {
+                                backgroundColor: 'rgba(15, 23, 42, 0.95)',
+                                borderColor: pk.color,
+                                color: pk.color,
+                              }
+                            : {
+                                backgroundColor: '#05080c',
+                                borderColor: '#1e293b',
+                                color: '#475569',
+                              }
+                        }
+                      >
+                        {pk.name}
+                      </span>
+                    );
+                  })}
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-2 mb-2.5">
@@ -13253,26 +13629,41 @@ export default function FirstPersonTestScreen({
                   const wid = nachtHud.weapons[slotIdx];
                   const isActive = slotIdx === nachtHud.activeWeaponSlot && Boolean(wid);
                   const wDef = wid ? WEAPON_DEFS[wid] : null;
+                  const isUpgraded = Boolean(wid && nachtHud.upgradedWeapons[wid]);
+                  const dispName = wid ? (isUpgraded ? NACHT_PAP_NAMES[wid] : wDef?.hudName) : null;
                   const slotAmmo = wid ? nachtHud.weaponAmmos[wid] : null;
                   return (
                     <div
                       key={slotIdx}
                       className={`px-2.5 py-1.5 border ${
                         isActive
-                          ? 'bg-[#082f49]/45 border-[#38bdf8]'
+                          ? isUpgraded
+                            ? 'bg-[#3b0764]/45 border-[#e879f9]'
+                            : 'bg-[#082f49]/45 border-[#38bdf8]'
                           : 'bg-[#05080c]/90 border-[#1e293b]'
                       }`}
                     >
                       <div className="flex items-center justify-between text-[9px] tracking-[0.14em] text-[#64748b]">
-                        <span>SLOT [{slotIdx + 1}]</span>
-                        {isActive && <span className="text-[#38bdf8] font-bold">ACTIVE</span>}
+                        <span>
+                          SLOT [{slotIdx + 1}]
+                          {isUpgraded && <span className="ml-1.5 text-[#e879f9] font-black">MK.II</span>}
+                        </span>
+                        {isActive && (
+                          <span className={`font-bold ${isUpgraded ? 'text-[#f0abfc]' : 'text-[#38bdf8]'}`}>
+                            ACTIVE
+                          </span>
+                        )}
                       </div>
                       <div className="flex items-baseline justify-between gap-2 mt-0.5">
-                        <span className={`text-[11px] font-bold ${wDef ? 'text-[#e2e8f0]' : 'text-[#475569]'}`}>
-                          {wDef ? wDef.hudName : 'EMPTY'}
+                        <span
+                          className={`text-[11px] font-bold ${
+                            isUpgraded ? 'text-[#f5d0fe]' : dispName ? 'text-[#e2e8f0]' : 'text-[#475569]'
+                          }`}
+                        >
+                          {dispName ?? 'EMPTY'}
                         </span>
                         {slotAmmo && (
-                          <span className="text-[10.5px] font-bold text-[#7dd3fc]">
+                          <span className={`text-[10.5px] font-bold ${isUpgraded ? 'text-[#f0abfc]' : 'text-[#7dd3fc]'}`}>
                             {slotAmmo.mag}/{slotAmmo.reserve}
                           </span>
                         )}

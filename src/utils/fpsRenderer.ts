@@ -126,6 +126,10 @@ interface BiomeTextureSet {
   medStation?: ProceduralTexture;
   nachtDoorDebris?: ProceduralTexture;
   nachtWallBuy?: ProceduralTexture;
+  nachtWallBuyVolt?: ProceduralTexture;
+  nachtWallBuyDefrag?: ProceduralTexture;
+  nachtWallBuyArc?: ProceduralTexture;
+  nachtWallBuyRail?: ProceduralTexture;
   relic?: ProceduralTexture;
   stencil?: ProceduralTexture;
   soffit?: ProceduralTexture;
@@ -236,6 +240,9 @@ interface FramePassContext {
   megaWeapon: FpsMegaWeaponState | null;
   nachtDrops?: FpsNachtDrop[];
   nachtBoxGlow?: number;
+  nachtBoxWeapon?: { weaponId: MegaWeaponId; phase: 'ROLLING' | 'READY'; lift: number } | null;
+  nachtPapState?: { phase: 'IDLE' | 'FORGING' | 'READY'; weaponId: MegaWeaponId | null; progress: number } | null;
+  nachtRadioOn?: boolean;
   debugOverlay?: {
     showBoundaries: boolean;
     highlightStalker: boolean;
@@ -562,6 +569,63 @@ function getLayerLightsForFrameModule(
             radius: 4.8,
             invRadiusSq: 1 / (4.8 * 4.8),
             intensity: 0.72 * pulse,
+          });
+        }
+        continue;
+      }
+      if (sc.kind === 'PERK_VITAL' || sc.kind === 'PERK_RELOAD' || sc.kind === 'PERK_OVERDRIVE') {
+        const dx = isBase ? wrapRel(sc.x + 0.5 - refX, mapW, theme.wrapAround) : sc.x + 0.5 - refX;
+        const dy = isBase ? wrapRel(sc.y + 0.5 - refY, mapH, theme.wrapAround) : sc.y + 0.5 - refY;
+        if (dx * dx + dy * dy < 160) {
+          const [lr, lg, lb] =
+            sc.kind === 'PERK_VITAL'
+              ? [0.95, 0.22, 0.24]
+              : sc.kind === 'PERK_RELOAD'
+                ? [0.20, 0.92, 0.42]
+                : [0.98, 0.68, 0.18];
+          list.push({
+            x: isBase ? refX + dx : sc.x + 0.5,
+            y: isBase ? refY + dy : sc.y + 0.5,
+            r: lr,
+            g: lg,
+            b: lb,
+            radius: 4.2,
+            invRadiusSq: 1 / (4.2 * 4.2),
+            intensity: 0.66,
+          });
+        }
+        continue;
+      }
+      if (sc.kind === 'PAP_MACHINE') {
+        const dx = isBase ? wrapRel(sc.x + 0.5 - refX, mapW, theme.wrapAround) : sc.x + 0.5 - refX;
+        const dy = isBase ? wrapRel(sc.y + 0.5 - refY, mapH, theme.wrapAround) : sc.y + 0.5 - refY;
+        if (dx * dx + dy * dy < 160) {
+          list.push({
+            x: isBase ? refX + dx : sc.x + 0.5,
+            y: isBase ? refY + dy : sc.y + 0.5,
+            r: 0.76,
+            g: 0.28,
+            b: 1.0,
+            radius: 5.2,
+            invRadiusSq: 1 / (5.2 * 5.2),
+            intensity: 0.82,
+          });
+        }
+        continue;
+      }
+      if (sc.kind === 'NACHT_RADIO') {
+        const dx = isBase ? wrapRel(sc.x + 0.5 - refX, mapW, theme.wrapAround) : sc.x + 0.5 - refX;
+        const dy = isBase ? wrapRel(sc.y + 0.5 - refY, mapH, theme.wrapAround) : sc.y + 0.5 - refY;
+        if (dx * dx + dy * dy < 160) {
+          list.push({
+            x: isBase ? refX + dx : sc.x + 0.5,
+            y: isBase ? refY + dy : sc.y + 0.5,
+            r: 0.25,
+            g: 0.92,
+            b: 0.55,
+            radius: 3.2,
+            invRadiusSq: 1 / (3.2 * 3.2),
+            intensity: 0.48,
           });
         }
         continue;
@@ -3553,42 +3617,86 @@ function buildMegastructureTextures(style: MegaStyle = 'SUMP', corrupted = false
     }
   }
 
-  // 7. NACHT WALL BUY (tile === 17): weathered concrete mounting bay with glowing cyber weapon silhouette
-  const nachtWallBuy = cloneWallABase();
-  for (let y = 24; y <= 104; y++) {
-    for (let x = 14; x <= 113; x++) {
-      const inRim = x <= 18 || x >= 109 || y <= 28 || y >= 100;
-      const inBracket =
-        ((x >= 20 && x <= 32) || (x >= 95 && x <= 107)) && (y <= 34 || y >= 94) ||
-        ((y >= 30 && y <= 42) || (y >= 86 && y <= 98)) && (x <= 24 || x >= 103);
-      const scan = (y & 3) === 0 ? 0.78 : 1.0;
-      let r = 18;
-      let g = 30;
-      let b = 42;
-      let em = 24;
-      if (inRim) {
-        r = 34; g = 42; b = 52; em = 0;
-      } else if (inBracket) {
-        r = 56; g = 198; b = 248; em = 185;
-      } else {
-        // Stylized cyber weapon silhouette centered inside (x=28..98, y=46..84)
-        const inBarrel = x >= 44 && x <= 96 && y >= 50 && y <= 57;
-        const inComp = x >= 88 && x <= 100 && y >= 48 && y <= 59;
-        const inReceiver = x >= 32 && x <= 74 && y >= 55 && y <= 65;
-        const inGrip = x >= 34 && x <= 44 && y >= 65 && y <= 82 && Math.abs((x - 39) + (y - 65) * 0.25) < 5;
-        const inMag = x >= 56 && x <= 65 && y >= 65 && y <= 80;
-        const inCore = x >= 52 && x <= 68 && y >= 57 && y <= 61;
-        if (inCore) {
-          r = 252; g = 186; b = 64; em = 235;
-        } else if (inBarrel || inComp || inReceiver || inGrip || inMag) {
-          r = 112 * scan; g = 228 * scan; b = 255 * scan; em = 205;
+  // 7. NACHT WALL BUYS (tile === 17): weathered concrete mounting bays with distinct glowing weapon silhouettes
+  const buildWallBuyTex = (
+    bRgb: [number, number, number],
+    sRgb: [number, number, number],
+    cRgb: [number, number, number],
+    drawSil: (x: number, y: number) => 'CORE' | 'SIL' | null
+  ): ProceduralTexture => {
+    const tex = cloneWallABase();
+    for (let y = 24; y <= 104; y++) {
+      for (let x = 14; x <= 113; x++) {
+        const inRim = x <= 18 || x >= 109 || y <= 28 || y >= 100;
+        const inBracket =
+          ((x >= 20 && x <= 32) || (x >= 95 && x <= 107)) && (y <= 34 || y >= 94) ||
+          ((y >= 30 && y <= 42) || (y >= 86 && y <= 98)) && (x <= 24 || x >= 103);
+        const scan = (y & 3) === 0 ? 0.80 : 1.0;
+        let r = 18;
+        let g = 30;
+        let b = 42;
+        let em = 24;
+        if (inRim) {
+          r = 34; g = 42; b = 52; em = 0;
+        } else if (inBracket) {
+          r = bRgb[0]; g = bRgb[1]; b = bRgb[2]; em = 190;
         } else {
-          r = 16; g = 34; b = 48; em = 32;
+          const hit = drawSil(x, y);
+          if (hit === 'CORE') {
+            r = cRgb[0]; g = cRgb[1]; b = cRgb[2]; em = 240;
+          } else if (hit === 'SIL') {
+            r = sRgb[0] * scan; g = sRgb[1] * scan; b = sRgb[2] * scan; em = 215;
+          } else {
+            r = 16; g = 28; b = 40; em = 28;
+          }
         }
+        setTexPx(tex, x, y, r, g, b, em, 0);
       }
-      setTexPx(nachtWallBuy, x, y, r, g, b, em, 0);
     }
-  }
+    return tex;
+  };
+
+  const nachtWallBuyVolt = buildWallBuyTex([34, 211, 238], [103, 232, 249], [250, 204, 21], (x, y) => {
+    if (x >= 52 && x <= 68 && y >= 56 && y <= 60) return 'CORE';
+    const inStock = x >= 24 && x <= 38 && y >= 54 && y <= 63;
+    const inRecv = x >= 38 && x <= 82 && y >= 52 && y <= 62;
+    const inBarrel = x >= 82 && x <= 101 && y >= 54 && y <= 59;
+    const inGrip = x >= 41 && x <= 50 && y >= 62 && y <= 78;
+    const inMag = x >= 60 && x <= 68 && y >= 62 && y <= 84;
+    const inOptic = x >= 50 && x <= 64 && y >= 46 && y <= 52;
+    return inStock || inRecv || inBarrel || inGrip || inMag || inOptic ? 'SIL' : null;
+  });
+
+  const nachtWallBuyDefrag = buildWallBuyTex([249, 115, 22], [253, 186, 116], [254, 240, 138], (x, y) => {
+    if (x >= 48 && x <= 64 && y >= 57 && y <= 62) return 'CORE';
+    const inStock = x >= 22 && x <= 42 && y >= 58 && y <= 72;
+    const inRecv = x >= 40 && x <= 74 && y >= 53 && y <= 65;
+    const inTopBbl = x >= 74 && x <= 104 && y >= 52 && y <= 58;
+    const inPump = x >= 62 && x <= 90 && y >= 60 && y <= 67;
+    const inGrip = x >= 38 && x <= 48 && y >= 65 && y <= 80;
+    return inStock || inRecv || inTopBbl || inPump || inGrip ? 'SIL' : null;
+  });
+
+  const nachtWallBuyArc = buildWallBuyTex([59, 130, 246], [125, 211, 252], [240, 249, 255], (x, y) => {
+    if (x >= 68 && x <= 90 && y >= 56 && y <= 62) return 'CORE';
+    const inChassis = x >= 26 && x <= 66 && y >= 52 && y <= 67;
+    const inProngTop = x >= 64 && x <= 102 && y >= 48 && y <= 54;
+    const inProngBot = x >= 64 && x <= 102 && y >= 63 && y <= 69;
+    const inGrip = x >= 38 && x <= 49 && y >= 67 && y <= 82;
+    const inCell = x >= 48 && x <= 62 && y >= 45 && y <= 52;
+    return inChassis || inProngTop || inProngBot || inGrip || inCell ? 'SIL' : null;
+  });
+
+  const nachtWallBuyRail = buildWallBuyTex([250, 204, 21], [253, 224, 71], [255, 255, 255], (x, y) => {
+    if (x >= 44 && x <= 62 && y >= 52 && y <= 62) return 'CORE';
+    const inBbl = x >= 42 && x <= 100 && y >= 48 && y <= 56;
+    const inUnder = x >= 58 && x <= 94 && y >= 56 && y <= 60;
+    const inCyl = x >= 38 && x <= 60 && y >= 52 && y <= 65;
+    const inGrip = x >= 28 && x <= 42 && y >= 62 && y <= 82 && Math.abs(x - 36 + (y - 62) * 0.28) < 6;
+    return inBbl || inUnder || inCyl || inGrip ? 'SIL' : null;
+  });
+
+  const nachtWallBuy = nachtWallBuyVolt;
 
   return {
     wallA,
@@ -3606,6 +3714,10 @@ function buildMegastructureTextures(style: MegaStyle = 'SUMP', corrupted = false
     medStation,
     nachtDoorDebris,
     nachtWallBuy,
+    nachtWallBuyVolt,
+    nachtWallBuyDefrag,
+    nachtWallBuyArc,
+    nachtWallBuyRail,
     relic,
     stencil,
     soffit,
@@ -3893,6 +4005,12 @@ interface MegaPixelSpriteBank {
   dropDoublePointsRaw: MegaRawSprite;
   dropNukeRaw: MegaRawSprite;
   dropCarpenterRaw: MegaRawSprite;
+  perkVitalRaw: MegaRawSprite;
+  perkReloadRaw: MegaRawSprite;
+  perkOverdriveRaw: MegaRawSprite;
+  papMachineRaw: MegaRawSprite;
+  nachtRadioRaw: MegaRawSprite;
+  wepIconRaw: Record<MegaWeaponId, MegaRawSprite>;
   stalkerIdleRaw: MegaRawSprite[];
   stalkerLensRaw: MegaRawSprite[];
   stalkerChaseRaw: MegaRawSprite[];
@@ -4916,6 +5034,54 @@ function endPixelLayer(target: CanvasRenderingContext2D, state: FpsRendererState
   target.drawImage(layer.canvas, 0, 0, layer.canvas.width, layer.canvas.height, 0, 0, W, H);
 }
 
+let PAP_SHEEN_CANVAS: HTMLCanvasElement | null = null;
+let PAP_SHEEN_CTX: CanvasRenderingContext2D | null = null;
+
+function drawPapSheenOverSprite(
+  ctx: CanvasRenderingContext2D,
+  spr: HTMLCanvasElement,
+  dx: number,
+  dy: number,
+  dw: number,
+  dh: number,
+  t: number
+): void {
+  if (typeof document === 'undefined' || spr.width <= 0 || spr.height <= 0) return;
+  if (!PAP_SHEEN_CANVAS) {
+    PAP_SHEEN_CANVAS = document.createElement('canvas');
+    PAP_SHEEN_CTX = PAP_SHEEN_CANVAS.getContext('2d');
+  }
+  const sCanvas = PAP_SHEEN_CANVAS;
+  const sctx = PAP_SHEEN_CTX;
+  if (!sctx) return;
+  if (sCanvas.width !== spr.width || sCanvas.height !== spr.height) {
+    sCanvas.width = spr.width;
+    sCanvas.height = spr.height;
+  }
+  const w = sCanvas.width;
+  const h = sCanvas.height;
+  sctx.globalCompositeOperation = 'copy';
+  sctx.imageSmoothingEnabled = false;
+  sctx.drawImage(spr, 0, 0, w, h);
+  sctx.globalCompositeOperation = 'source-in';
+  const shift = ((t * 0.55) % 1) * w;
+  const grad = sctx.createLinearGradient(shift - w * 0.5, 0, shift + w * 0.7, h);
+  grad.addColorStop(0.0, '#6b21a8');
+  grad.addColorStop(0.32, '#d946ef');
+  grad.addColorStop(0.50, '#38bdf8');
+  grad.addColorStop(0.68, '#e879f9');
+  grad.addColorStop(1.0, '#581c87');
+  sctx.fillStyle = grad;
+  sctx.fillRect(0, 0, w, h);
+
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  ctx.globalCompositeOperation = 'screen';
+  ctx.globalAlpha = 0.24 + 0.08 * Math.sin(t * 4.6);
+  ctx.drawImage(sCanvas, dx, dy, dw, dh);
+  ctx.restore();
+}
+
 function getMegaPixelSprites(): MegaPixelSpriteBank {
   if (MEGA_PIXEL_SPRITES) return MEGA_PIXEL_SPRITES;
 
@@ -5804,6 +5970,155 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
       rectRaw(px, 8, 8, 8, 2, 254, 249, 195, 255);
     })
   );
+
+  // 3H. NACHT CYBER-PERK KIOSKS (36x60), OVERCLOCK FORGE / PACK-A-PUNCH (52x56), BUNKER RADIO (32x26)
+  const buildPerkKiosk = (
+    topR: number,
+    topG: number,
+    topB: number,
+    hiR: number,
+    hiG: number,
+    hiB: number,
+    iconDraw: (px: (x: number, y: number, r: number, g: number, b: number, a?: number, em?: number) => void) => void
+  ): MegaRawSprite =>
+    addRawOutline(
+      bakeRawSprite(36, 60, (px) => {
+        // Dark steel chassis & base plinth
+        rectRaw(px, 5, 4, 26, 53, 30, 38, 48, 0);
+        rectRaw(px, 7, 6, 22, 49, 48, 58, 70, 0);
+        rectRaw(px, 4, 54, 28, 4, 20, 26, 34, 0);
+        // Illuminated marquee sign at top
+        rectRaw(px, 7, 7, 22, 8, topR, topG, topB, 210);
+        rectRaw(px, 9, 9, 18, 4, hiR, hiG, hiB, 245);
+        // Glass emblem chamber
+        rectRaw(px, 8, 18, 20, 20, 12, 18, 26, 40);
+        rectRaw(px, 8, 17, 20, 1, hiR, hiG, hiB, 175);
+        rectRaw(px, 8, 38, 20, 1, topR, topG, topB, 155);
+        iconDraw(px);
+        // Cybernetic dispenser bay & power conduits
+        rectRaw(px, 10, 42, 16, 8, 14, 18, 24, 0);
+        rectRaw(px, 12, 44, 12, 3, hiR, hiG, hiB, 215);
+        rectRaw(px, 6, 18, 1, 32, topR, topG, topB, 190);
+        rectRaw(px, 29, 18, 1, 32, topR, topG, topB, 190);
+      })
+    );
+
+  const perkVitalRaw = buildPerkKiosk(220, 38, 38, 254, 154, 154, (px) => {
+    rectRaw(px, 16, 21, 4, 14, 248, 113, 113, 250);
+    rectRaw(px, 11, 26, 14, 4, 248, 113, 113, 250);
+    rectRaw(px, 17, 22, 2, 12, 255, 240, 240, 255);
+    rectRaw(px, 12, 27, 12, 2, 255, 240, 240, 255);
+  });
+
+  const perkReloadRaw = buildPerkKiosk(22, 163, 74, 134, 239, 172, (px) => {
+    // Fast-forward >> chevrons
+    for (const bx of [10, 18]) {
+      rectRaw(px, bx, 22, 2, 12, 74, 222, 128, 250);
+      rectRaw(px, bx + 2, 24, 2, 8, 134, 239, 172, 255);
+      rectRaw(px, bx + 4, 26, 2, 4, 240, 253, 244, 255);
+    }
+  });
+
+  const perkOverdriveRaw = buildPerkKiosk(217, 119, 6, 253, 224, 71, (px) => {
+    // Electric lightning bolt core
+    rectRaw(px, 18, 20, 5, 4, 254, 240, 138, 255);
+    rectRaw(px, 14, 24, 7, 4, 251, 191, 36, 250);
+    rectRaw(px, 13, 28, 10, 3, 255, 251, 235, 255);
+    rectRaw(px, 16, 31, 6, 4, 251, 191, 36, 250);
+    rectRaw(px, 14, 34, 4, 3, 245, 158, 11, 245);
+  });
+
+  const papMachineRaw = addRawOutline(
+    bakeRawSprite(52, 56, (px) => {
+      // Heavy industrial base + angled side buttresses
+      rectRaw(px, 6, 24, 40, 29, 26, 24, 38, 0);
+      rectRaw(px, 9, 26, 34, 25, 42, 38, 62, 0);
+      rectRaw(px, 4, 49, 44, 5, 18, 16, 26, 0);
+      // Twin violet Tesla coils rising left and right
+      for (const cx of [10, 36]) {
+        rectRaw(px, cx, 8, 6, 18, 76, 29, 149, 120);
+        rectRaw(px, cx + 1, 10, 4, 14, 192, 132, 252, 230);
+        rectRaw(px, cx - 1, 6, 8, 3, 245, 208, 254, 255);
+        rectRaw(px, cx + 1, 13, 4, 2, 56, 189, 248, 245);
+      }
+      // Forge aperture & glowing weapon cradle
+      rectRaw(px, 16, 20, 20, 16, 12, 10, 22, 60);
+      rectRaw(px, 18, 22, 16, 12, 126, 34, 206, 200);
+      rectRaw(px, 20, 25, 12, 6, 232, 121, 249, 255);
+      rectRaw(px, 22, 27, 8, 2, 255, 255, 255, 255);
+      // Front power conduit strip
+      rectRaw(px, 14, 40, 24, 4, 56, 189, 248, 230);
+      rectRaw(px, 16, 41, 20, 2, 240, 171, 252, 255);
+    })
+  );
+
+  const nachtRadioRaw = addRawOutline(
+    bakeRawSprite(32, 26, (px) => {
+      // Tactical olive-slate transceiver box + whip antenna
+      rectRaw(px, 25, 1, 2, 12, 148, 163, 184, 40);
+      rectRaw(px, 25, 1, 2, 2, 248, 113, 113, 245);
+      rectRaw(px, 4, 10, 24, 14, 40, 52, 46, 0);
+      rectRaw(px, 6, 12, 20, 10, 54, 68, 60, 0);
+      // Speaker grille (left)
+      for (const gy of [13, 16, 19]) {
+        rectRaw(px, 8, gy, 7, 2, 15, 23, 20, 0);
+      }
+      // Glowing frequency dial & indicator LED (right)
+      rectRaw(px, 17, 13, 7, 4, 16, 185, 129, 240);
+      rectRaw(px, 19, 14, 2, 2, 240, 253, 244, 255);
+      rectRaw(px, 18, 19, 3, 2, 56, 189, 248, 220);
+      rectRaw(px, 22, 19, 2, 2, 239, 68, 68, 250);
+    })
+  );
+
+  // Glowing holographic weapon silhouettes for Mystery Box & Pack-a-Punch
+  const bakeWepIcon = (
+    draw: (px: (x: number, y: number, r: number, g: number, b: number, a?: number, em?: number) => void) => void
+  ): MegaRawSprite => addRawOutline(bakeRawSprite(48, 24, draw));
+
+  const wepIconRaw: Record<MegaWeaponId, MegaRawSprite> = {
+    PISTOL: bakeWepIcon((px) => {
+      rectRaw(px, 13, 7, 22, 5, 226, 232, 240, 245);
+      rectRaw(px, 15, 8, 16, 2, 248, 250, 252, 255);
+      rectRaw(px, 14, 12, 7, 8, 100, 116, 139, 230);
+      rectRaw(px, 21, 12, 5, 3, 148, 163, 184, 220);
+    }),
+    VOLT_STRIKER: bakeWepIcon((px) => {
+      rectRaw(px, 6, 9, 8, 5, 34, 211, 238, 230); // stock
+      rectRaw(px, 14, 8, 22, 5, 165, 243, 252, 245); // receiver
+      rectRaw(px, 36, 9, 8, 3, 56, 189, 248, 250); // barrel
+      rectRaw(px, 15, 13, 4, 7, 56, 189, 248, 235); // grip
+      rectRaw(px, 24, 13, 4, 8, 34, 211, 238, 250); // stick mag
+      rectRaw(px, 20, 6, 8, 2, 207, 250, 254, 255); // sight
+    }),
+    DEFRAGMENTER: bakeWepIcon((px) => {
+      rectRaw(px, 4, 10, 10, 6, 249, 115, 22, 235); // heavy stock
+      rectRaw(px, 14, 8, 20, 6, 253, 186, 116, 245); // shotgun receiver
+      rectRaw(px, 34, 8, 11, 3, 254, 215, 170, 250); // top barrel
+      rectRaw(px, 26, 12, 13, 3, 249, 115, 22, 240); // pump tube
+      rectRaw(px, 15, 14, 5, 6, 234, 88, 12, 230); // grip
+    }),
+    RAIL_MAGNUM: bakeWepIcon((px) => {
+      rectRaw(px, 11, 7, 30, 4, 253, 224, 71, 250); // long rail barrel
+      rectRaw(px, 15, 11, 9, 5, 245, 158, 11, 245); // heavy cylinder
+      rectRaw(px, 9, 13, 6, 8, 217, 119, 6, 235); // revolver grip
+      rectRaw(px, 25, 11, 13, 2, 254, 249, 195, 255); // under-rail coil
+    }),
+    ARC_LANCE: bakeWepIcon((px) => {
+      rectRaw(px, 7, 9, 18, 7, 56, 189, 248, 240); // chassis
+      rectRaw(px, 25, 7, 18, 3, 125, 211, 252, 255); // upper prong
+      rectRaw(px, 25, 13, 18, 3, 125, 211, 252, 255); // lower prong
+      rectRaw(px, 28, 10, 11, 2, 255, 255, 255, 255); // arc gap
+      rectRaw(px, 13, 16, 5, 6, 14, 165, 233, 230); // grip
+    }),
+    EDISON_GUN: bakeWepIcon((px) => {
+      rectRaw(px, 8, 9, 24, 6, 34, 211, 238, 245); // raygun body
+      rectRaw(px, 12, 6, 12, 3, 192, 132, 252, 250); // tesla rings
+      rectRaw(px, 32, 10, 11, 4, 232, 121, 249, 255); // emitter nose
+      rectRaw(px, 41, 8, 4, 8, 255, 255, 255, 255); // arc tip
+      rectRaw(px, 11, 15, 5, 7, 14, 165, 233, 235); // grip
+    }),
+  };
 
   // 4. Labyrinth Minotaur Stalker (88x112, hulking beast hunch, inward-hooking gore horns, bovine skull, blood-furnace ribcage, cleaver & cloven hooves)
   const buildRawStalker = (mode: 'IDLE' | 'LENS' | 'CHASE', strideDir: -1 | 0 | 1): MegaRawSprite =>
@@ -11705,6 +12020,12 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
     dropDoublePointsRaw,
     dropNukeRaw,
     dropCarpenterRaw,
+    perkVitalRaw,
+    perkReloadRaw,
+    perkOverdriveRaw,
+    papMachineRaw,
+    nachtRadioRaw,
+    wepIconRaw,
     stalkerIdleRaw,
     stalkerLensRaw,
     stalkerChaseRaw,
@@ -11967,6 +12288,61 @@ function buildStaticWallLightsFromParts(
             invRadiusSq: 1 / (3.0 * 3.0),
             intensity: 0.44,
           });
+        } else if (sc.kind === 'PERK_VITAL') {
+          lights.push({
+            x: sc.x + 0.5,
+            y: sc.y + 0.5,
+            r: 0.95,
+            g: 0.22,
+            b: 0.24,
+            radius: 4.2,
+            invRadiusSq: 1 / (4.2 * 4.2),
+            intensity: 0.64,
+          });
+        } else if (sc.kind === 'PERK_RELOAD') {
+          lights.push({
+            x: sc.x + 0.5,
+            y: sc.y + 0.5,
+            r: 0.20,
+            g: 0.92,
+            b: 0.42,
+            radius: 4.2,
+            invRadiusSq: 1 / (4.2 * 4.2),
+            intensity: 0.64,
+          });
+        } else if (sc.kind === 'PERK_OVERDRIVE') {
+          lights.push({
+            x: sc.x + 0.5,
+            y: sc.y + 0.5,
+            r: 0.98,
+            g: 0.68,
+            b: 0.18,
+            radius: 4.2,
+            invRadiusSq: 1 / (4.2 * 4.2),
+            intensity: 0.64,
+          });
+        } else if (sc.kind === 'PAP_MACHINE') {
+          lights.push({
+            x: sc.x + 0.5,
+            y: sc.y + 0.5,
+            r: 0.76,
+            g: 0.28,
+            b: 1.0,
+            radius: 5.2,
+            invRadiusSq: 1 / (5.2 * 5.2),
+            intensity: 0.78,
+          });
+        } else if (sc.kind === 'NACHT_RADIO') {
+          lights.push({
+            x: sc.x + 0.5,
+            y: sc.y + 0.5,
+            r: 0.25,
+            g: 0.92,
+            b: 0.55,
+            radius: 3.2,
+            invRadiusSq: 1 / (3.2 * 3.2),
+            intensity: 0.48,
+          });
         } else if (sc.kind === 'CARD_MONUMENT') {
           lights.push({
             x: sc.x + 0.5,
@@ -12163,6 +12539,7 @@ export interface FpsMegaProjectile {
   owner: 'PLAYER' | 'ENEMY' | 'SPARK';
   kind?: MegaPlayerProjectileKind | 'CONSTRUCT_ORB' | 'SPECIMEN_BILE' | 'SPARK' | 'HEADSHOT_SPARK' | 'FIREWALL_WAVE';
   damage?: number;
+  upgraded?: boolean;
   x: number;
   y: number;
   z?: number;
@@ -12176,6 +12553,7 @@ export interface FpsMegaProjectile {
 export interface FpsMegaWeaponState {
   equipped: boolean;
   weaponId?: MegaWeaponId;
+  upgraded?: boolean;
   fireFlash: number;
   recoil: number;
   charge: number;
@@ -12232,6 +12610,9 @@ export interface RenderDungeonFrameParams {
   megaWeapon?: FpsMegaWeaponState | null;
   nachtDrops?: FpsNachtDrop[];
   nachtBoxGlow?: number;
+  nachtBoxWeapon?: { weaponId: MegaWeaponId; phase: 'ROLLING' | 'READY'; lift: number } | null;
+  nachtPapState?: { phase: 'IDLE' | 'FORGING' | 'READY'; weaponId: MegaWeaponId | null; progress: number } | null;
+  nachtRadioOn?: boolean;
   debugOverlay?: {
     showBoundaries: boolean;
     highlightStalker: boolean;
@@ -12266,6 +12647,9 @@ export function renderDungeonFrame({
   megaWeapon = null,
   nachtDrops = [],
   nachtBoxGlow = 0,
+  nachtBoxWeapon = null,
+  nachtPapState = null,
+  nachtRadioOn = false,
   debugOverlay,
 }: RenderDungeonFrameParams): void {
   const targetW = liteMode ? 320 : 640;
@@ -12586,6 +12970,9 @@ export function renderDungeonFrame({
     megaWeapon,
     nachtDrops,
     nachtBoxGlow,
+    nachtBoxWeapon,
+    nachtPapState,
+    nachtRadioOn,
     debugOverlay,
     liteMode,
     t,
@@ -13687,7 +14074,17 @@ function drawHeightmapWallSpan(
   else if (cell === 13) featTex = activeTexSet.breakerOff || null;
   else if (cell === 14) featTex = activeTexSet.breakerOn || null;
   else if (cell === 16) featTex = activeTexSet.nachtDoorDebris || null;
-  else if (cell === 17) featTex = activeTexSet.nachtWallBuy || null;
+  else if (cell === 17) {
+    if (fc.layout.id === 'mega-nacht-test') {
+      if (wx === 25 && wy === 19) featTex = activeTexSet.nachtWallBuyVolt || activeTexSet.nachtWallBuy || null;
+      else if (wx === 12 && wy === 16) featTex = activeTexSet.nachtWallBuyDefrag || activeTexSet.nachtWallBuy || null;
+      else if (wx === 58 && wy === 19) featTex = activeTexSet.nachtWallBuyArc || activeTexSet.nachtWallBuy || null;
+      else if (wx === 44 && wy === 19) featTex = activeTexSet.nachtWallBuyRail || activeTexSet.nachtWallBuy || null;
+      else featTex = activeTexSet.nachtWallBuy || null;
+    } else {
+      featTex = activeTexSet.nachtWallBuy || null;
+    }
+  }
 
   const sideShade = side === 1 ? 0.78 : 1.0;
   const cornerAo =
@@ -15489,6 +15886,11 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
       | 'CARD_MONUMENT'
       | 'OBS_BOOTH'
       | 'MYSTERY_BOX'
+      | 'PERK_VITAL'
+      | 'PERK_RELOAD'
+      | 'PERK_OVERDRIVE'
+      | 'PAP_MACHINE'
+      | 'NACHT_RADIO'
       | 'NACHT_DROP'
       | 'STALKER'
       | 'MEGA_ENEMY'
@@ -15522,7 +15924,12 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
       sc.kind !== 'MEGA_VENT' &&
       sc.kind !== 'CARD_MONUMENT' &&
       sc.kind !== 'OBS_BOOTH' &&
-      sc.kind !== 'MYSTERY_BOX'
+      sc.kind !== 'MYSTERY_BOX' &&
+      sc.kind !== 'PERK_VITAL' &&
+      sc.kind !== 'PERK_RELOAD' &&
+      sc.kind !== 'PERK_OVERDRIVE' &&
+      sc.kind !== 'PAP_MACHINE' &&
+      sc.kind !== 'NACHT_RADIO'
     ) continue;
     const rx = wrapRel(sc.x + 0.5 - camX, mapW, theme.wrapAround);
     const ry = wrapRel(sc.y + 0.5 - camY, mapH, theme.wrapAround);
@@ -15712,7 +16119,12 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
         sc.kind !== 'MEGA_VENT' &&
         sc.kind !== 'CARD_MONUMENT' &&
         sc.kind !== 'OBS_BOOTH' &&
-        sc.kind !== 'MYSTERY_BOX'
+        sc.kind !== 'MYSTERY_BOX' &&
+        sc.kind !== 'PERK_VITAL' &&
+        sc.kind !== 'PERK_RELOAD' &&
+        sc.kind !== 'PERK_OVERDRIVE' &&
+        sc.kind !== 'PAP_MACHINE' &&
+        sc.kind !== 'NACHT_RADIO'
       ) continue;
       const px = sc.x + 0.5;
       const py = sc.y + 0.5;
@@ -16225,6 +16637,129 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
         bp.vEyeZ,
         bp.portalSlot
       );
+      if (fc.nachtBoxWeapon) {
+        const hw = megaSprites.wepIconRaw[fc.nachtBoxWeapon.weaponId];
+        if (hw) {
+          const isReady = fc.nachtBoxWeapon.phase === 'READY';
+          const liftZ = bp.floorZ + 0.68 + fc.nachtBoxWeapon.lift * 0.42 + Math.sin(t * 5.2) * 0.05;
+          const shimmer = isReady ? 1.45 + 0.35 * Math.sin(t * 8.0) : 1.15 + 0.25 * Math.sin(t * 16.0);
+          drawWorldPropSprite(
+            fc,
+            hw,
+            screenXF,
+            liftZ,
+            0.88,
+            0.44,
+            projScale,
+            Math.max(0.08, dist - 0.14),
+            (isReady ? 0.95 : 0.65) * shimmer,
+            (isReady ? 1.45 : 1.25) * shimmer,
+            (isReady ? 1.65 : 1.55) * shimmer,
+            horizFog * 0.5,
+            0,
+            false,
+            bp.vEyeZ,
+            bp.portalSlot
+          );
+        }
+      }
+    } else if (bp.kind === 'PERK_VITAL' || bp.kind === 'PERK_RELOAD' || bp.kind === 'PERK_OVERDRIVE') {
+      const pSpr =
+        bp.kind === 'PERK_VITAL'
+          ? megaSprites.perkVitalRaw
+          : bp.kind === 'PERK_RELOAD'
+            ? megaSprites.perkReloadRaw
+            : megaSprites.perkOverdriveRaw;
+      const pPulse = 0.92 + 0.14 * Math.sin(t * 3.1 + bp.wx);
+      drawWorldPropSprite(
+        fc,
+        pSpr,
+        screenXF,
+        bp.floorZ,
+        0.98,
+        1.78,
+        projScale,
+        dist,
+        lr * pPulse + (bp.kind === 'PERK_VITAL' ? 0.26 : bp.kind === 'PERK_OVERDRIVE' ? 0.24 : 0.06),
+        lg * pPulse + (bp.kind === 'PERK_RELOAD' ? 0.28 : bp.kind === 'PERK_OVERDRIVE' ? 0.16 : 0.06),
+        lb * pPulse + 0.08,
+        horizFog,
+        flatMix,
+        true,
+        bp.vEyeZ,
+        bp.portalSlot
+      );
+    } else if (bp.kind === 'PAP_MACHINE') {
+      const papSt = fc.nachtPapState;
+      const papActive = Boolean(papSt && papSt.phase !== 'IDLE');
+      const papPulse = papActive
+        ? 1.15 + 0.35 * Math.sin(t * 10.5)
+        : 0.92 + 0.14 * Math.sin(t * 2.8);
+      drawWorldPropSprite(
+        fc,
+        megaSprites.papMachineRaw,
+        screenXF,
+        bp.floorZ,
+        1.42,
+        1.58,
+        projScale,
+        dist,
+        lr * papPulse + (papActive ? 0.42 : 0.18),
+        lg * papPulse + (papActive ? 0.16 : 0.08),
+        lb * papPulse + (papActive ? 0.62 : 0.30),
+        horizFog,
+        flatMix,
+        true,
+        bp.vEyeZ,
+        bp.portalSlot
+      );
+      if (papSt?.weaponId) {
+        const hw = megaSprites.wepIconRaw[papSt.weaponId];
+        if (hw) {
+          const isReady = papSt.phase === 'READY';
+          const liftZ = bp.floorZ + 1.05 + (isReady ? 0.12 : 0.04 * (papSt.progress ?? 0)) + Math.sin(t * 6.0) * 0.05;
+          const shimmer = isReady ? 1.55 + 0.35 * Math.sin(t * 9.0) : 1.25 + 0.25 * Math.sin(t * 18.0);
+          drawWorldPropSprite(
+            fc,
+            hw,
+            screenXF,
+            liftZ,
+            0.92,
+            0.46,
+            projScale,
+            Math.max(0.08, dist - 0.16),
+            1.45 * shimmer,
+            (isReady ? 0.85 : 0.55) * shimmer,
+            1.65 * shimmer,
+            horizFog * 0.45,
+            0,
+            false,
+            bp.vEyeZ,
+            bp.portalSlot
+          );
+        }
+      }
+    } else if (bp.kind === 'NACHT_RADIO') {
+      const rOn = Boolean(fc.nachtRadioOn);
+      const rPulse = rOn ? 1.1 + 0.32 * Math.sin(t * 7.5) : 0.92 + 0.08 * Math.sin(t * 2.2);
+      drawWorldPropSprite(
+        fc,
+        megaSprites.nachtRadioRaw,
+        screenXF,
+        bp.floorZ,
+        0.76,
+        0.62,
+        projScale,
+        dist,
+        lr * rPulse + 0.05,
+        lg * rPulse + (rOn ? 0.36 : 0.10),
+        lb * rPulse + (rOn ? 0.18 : 0.06),
+        horizFog,
+        flatMix,
+        true,
+        bp.vEyeZ,
+        bp.portalSlot
+      );
     } else if (bp.kind === 'NACHT_DROP' && bp.nachtDrop) {
       const dr = bp.nachtDrop;
       if (dr.life < 5.0 && Math.floor(t / 0.14) % 2 === 1) continue;
@@ -16562,6 +17097,7 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
       const zCenter = pr.z !== undefined ? pr.z : bp.floorZ + 0.46;
       const zBot = zCenter - projH * 0.5;
       const glow = isFwWave ? 1.25 : isSpark ? 2.1 : 1.75;
+      const isPapProj = pr.owner === 'PLAYER' && Boolean(pr.upgraded);
       drawWorldPropSprite(
         fc,
         spr,
@@ -16571,9 +17107,9 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
         projH,
         projScale,
         dist,
-        isHeadshotSpark ? 2.4 : glow,
-        isHeadshotSpark ? 1.85 : glow,
-        isHeadshotSpark ? 0.55 : glow,
+        isHeadshotSpark ? 2.4 : isPapProj ? 2.15 : glow,
+        isHeadshotSpark ? 1.85 : isPapProj ? 0.72 : glow,
+        isHeadshotSpark ? 0.55 : isPapProj ? 2.35 : glow,
         horizFog,
         0,
         false,
@@ -17528,7 +18064,12 @@ function renderWorldBillboards(fc: FramePassContext): void {
         sc.kind === 'MEGA_VENT' ||
         sc.kind === 'CARD_MONUMENT' ||
         sc.kind === 'OBS_BOOTH' ||
-        sc.kind === 'MYSTERY_BOX')
+        sc.kind === 'MYSTERY_BOX' ||
+        sc.kind === 'PERK_VITAL' ||
+        sc.kind === 'PERK_RELOAD' ||
+        sc.kind === 'PERK_OVERDRIVE' ||
+        sc.kind === 'PAP_MACHINE' ||
+        sc.kind === 'NACHT_RADIO')
     ) {
       continue;
     }
@@ -18348,8 +18889,8 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
         const fy = inAdsModel ? H * 0.44 : drawY + sh * 0.34;
         const br = 110 * Math.pow(mw!.fireFlash, 0.7);
         const grd = ctx.createRadialGradient(fx, fy, 4, fx, fy, br);
-        grd.addColorStop(0, wDef.flashCore);
-        grd.addColorStop(0.35, wDef.flashColor);
+        grd.addColorStop(0, mw?.upgraded ? '#fdf4ff' : wDef.flashCore);
+        grd.addColorStop(0.35, mw?.upgraded ? '#d946ef' : wDef.flashColor);
         grd.addColorStop(1, 'rgba(0,0,0,0)');
         ctx.save();
         ctx.globalAlpha = mw!.fireFlash * 0.42;
@@ -18359,6 +18900,9 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
       }
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(spr, Math.round(drawX), Math.round(drawY), sw, sh);
+      if (mw?.upgraded) {
+        drawPapSheenOverSprite(ctx, spr, Math.round(drawX), Math.round(drawY), sw, sh, t);
+      }
       ctx.restore();
     } else if (hasLance && mw!.weaponId === 'PISTOL') {
       const r = mw!.recoil ?? 0;
@@ -18516,6 +19060,7 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
         ctx.translate(-kX, -kY);
       }
 
+      const isPapPistol = Boolean(mw?.upgraded);
       // 1. LAYERED BALLISTIC MUZZLE FLASH & COMPENSATOR PORT JETS (strictly behind sprite)
       if (mw!.fireFlash > 0.04) {
         const fx = snapX + Math.round(meta.muzzle[0]) * pistolPxScale;
@@ -18523,20 +19068,20 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
         const fa = mw!.fireFlash;
         const br = 128 * Math.pow(fa, 0.68);
         if (vmLite) {
-          ctx.fillStyle = `rgba(245, 158, 11, ${(fa * 0.34).toFixed(3)})`;
+          ctx.fillStyle = `rgba(${isPapPistol ? '217, 70, 239' : '245, 158, 11'}, ${(fa * 0.34).toFixed(3)})`;
           ctx.beginPath();
           ctx.arc(fx, fy, br * 0.68, 0, Math.PI * 2);
           ctx.fill();
-          ctx.fillStyle = `rgba(254, 243, 199, ${(fa * 0.72).toFixed(3)})`;
+          ctx.fillStyle = `rgba(${isPapPistol ? '250, 232, 255' : '254, 243, 199'}, ${(fa * 0.72).toFixed(3)})`;
           ctx.beginPath();
           ctx.arc(fx, fy, br * 0.30, 0, Math.PI * 2);
           ctx.fill();
         } else {
           const grd = ctx.createRadialGradient(fx, fy, 4, fx, fy, br);
           grd.addColorStop(0, 'rgba(255,255,255,0.98)');
-          grd.addColorStop(0.24, 'rgba(254,243,199,0.88)');
-          grd.addColorStop(0.54, 'rgba(245,158,11,0.42)');
-          grd.addColorStop(1, 'rgba(245,158,11,0)');
+          grd.addColorStop(0.24, isPapPistol ? 'rgba(250,232,255,0.88)' : 'rgba(254,243,199,0.88)');
+          grd.addColorStop(0.54, isPapPistol ? 'rgba(217,70,239,0.44)' : 'rgba(245,158,11,0.42)');
+          grd.addColorStop(1, isPapPistol ? 'rgba(217,70,239,0)' : 'rgba(245,158,11,0)');
           ctx.fillStyle = grd;
           ctx.fillRect(fx - br, fy - br, br * 2, br * 2);
         }
@@ -18545,7 +19090,7 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
         const expand = 1 - fa;
         const ringR = (10 + expand * 34) * pistolPxScale;
         ctx.save();
-        ctx.strokeStyle = `rgba(254, 243, 199, ${Math.min(0.75, fa * 0.85)})`;
+        ctx.strokeStyle = `rgba(${isPapPistol ? '245, 208, 254' : '254, 243, 199'}, ${Math.min(0.75, fa * 0.85)})`;
         ctx.lineWidth = Math.max(2, pistolPxScale * 1.6 * fa);
         ctx.beginPath();
         ctx.ellipse(fx, fy, ringR, ringR * 0.76, -0.20, 0, Math.PI * 2);
@@ -18554,10 +19099,10 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
 
         if (flashHot) {
           const rCore = Math.round((8 + fa * 10) * pistolPxScale);
-          ctx.fillStyle = '#d97706';
+          ctx.fillStyle = isPapPistol ? '#a21caf' : '#d97706';
           ctx.fillRect(fx - rCore, fy - pistolPxScale * 1.5, rCore * 2, pistolPxScale * 3);
           ctx.fillRect(fx - pistolPxScale * 1.5, fy - rCore, pistolPxScale * 3, rCore * 2);
-          ctx.fillStyle = '#fbbf24';
+          ctx.fillStyle = isPapPistol ? '#e879f9' : '#fbbf24';
           const rSub = Math.round(rCore * 0.72);
           ctx.fillRect(fx - rSub, fy - pistolPxScale * 1.5, rSub * 2, pistolPxScale * 3);
           ctx.fillRect(fx - pistolPxScale * 1.5, fy - rSub, pistolPxScale * 3, rSub * 2);
@@ -18577,13 +19122,13 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
             const jy = py + Math.sin(ang) * jLen;
             ctx.save();
             ctx.lineCap = 'square';
-            ctx.strokeStyle = '#f59e0b';
+            ctx.strokeStyle = isPapPistol ? '#d946ef' : '#f59e0b';
             ctx.lineWidth = pistolPxScale * 3;
             ctx.beginPath();
             ctx.moveTo(px, py);
             ctx.lineTo(jx, jy);
             ctx.stroke();
-            ctx.strokeStyle = '#fef3c7';
+            ctx.strokeStyle = isPapPistol ? '#fae8ff' : '#fef3c7';
             ctx.lineWidth = pistolPxScale * 1.5;
             ctx.beginPath();
             ctx.moveTo(px, py);
@@ -18599,7 +19144,7 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
           const ty = fy + (360 - fy) * 0.68;
           ctx.save();
           ctx.globalAlpha = stA * 0.80;
-          ctx.strokeStyle = '#f59e0b';
+          ctx.strokeStyle = isPapPistol ? '#d946ef' : '#f59e0b';
           ctx.lineWidth = 10 * stA;
           ctx.beginPath();
           ctx.moveTo(fx, fy);
@@ -18673,6 +19218,9 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
       // 2. MAIN SCULPTED PISTOL & HANDS VIEWMODEL SPRITE
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(spr, snapX, snapY, sw, sh);
+      if (mw?.upgraded) {
+        drawPapSheenOverSprite(ctx, spr, snapX, snapY, sw, sh, t);
+      }
 
       const fillPistolQuad = (pts: [number, number][], color: string) => {
         ctx.fillStyle = color;
@@ -18981,6 +19529,7 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
         }
       }
       const flashHot = mw!.fireFlash > 0.14;
+      const isPapArc = Boolean(mw?.upgraded);
 
       // 1. HEAVY ARC-PLASMA MUZZLE BLAST, SHOCK RING & FORKED LIGHTNING — strictly BEHIND gun silhouette
       if (mw!.fireFlash > 0.04) {
@@ -18989,21 +19538,21 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
         const fAlpha = mw!.fireFlash;
         const blastR = 235 * Math.pow(fAlpha, 0.65);
         if (vmLite) {
-          ctx.fillStyle = `rgba(56, 189, 248, ${(fAlpha * 0.35).toFixed(3)})`;
+          ctx.fillStyle = `rgba(${isPapArc ? '217, 70, 239' : '56, 189, 248'}, ${(fAlpha * 0.35).toFixed(3)})`;
           ctx.beginPath();
           ctx.arc(fx, fy, blastR * 0.72, 0, Math.PI * 2);
           ctx.fill();
-          ctx.fillStyle = `rgba(224, 242, 254, ${(fAlpha * 0.75).toFixed(3)})`;
+          ctx.fillStyle = `rgba(${isPapArc ? '250, 232, 255' : '224, 242, 254'}, ${(fAlpha * 0.75).toFixed(3)})`;
           ctx.beginPath();
           ctx.arc(fx, fy, blastR * 0.32, 0, Math.PI * 2);
           ctx.fill();
         } else {
           const grad = ctx.createRadialGradient(fx, fy, 6, fx, fy, blastR);
           grad.addColorStop(0, 'rgba(255, 255, 255, 0.98)');
-          grad.addColorStop(0.20, 'rgba(224, 242, 254, 0.84)');
-          grad.addColorStop(0.48, 'rgba(56, 189, 248, 0.42)');
-          grad.addColorStop(0.78, 'rgba(2, 132, 199, 0.14)');
-          grad.addColorStop(1, 'rgba(2, 132, 199, 0)');
+          grad.addColorStop(0.20, isPapArc ? 'rgba(250, 232, 255, 0.86)' : 'rgba(224, 242, 254, 0.84)');
+          grad.addColorStop(0.48, isPapArc ? 'rgba(217, 70, 239, 0.44)' : 'rgba(56, 189, 248, 0.42)');
+          grad.addColorStop(0.78, isPapArc ? 'rgba(147, 51, 234, 0.15)' : 'rgba(2, 132, 199, 0.14)');
+          grad.addColorStop(1, isPapArc ? 'rgba(147, 51, 234, 0)' : 'rgba(2, 132, 199, 0)');
           ctx.fillStyle = grad;
           ctx.fillRect(fx - blastR, fy - blastR, blastR * 2, blastR * 2);
         }
@@ -19012,7 +19561,7 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
         const expand = 1 - fAlpha;
         const ringR = (16 + expand * 54) * arcPxScale;
         ctx.save();
-        ctx.strokeStyle = `rgba(186, 230, 253, ${Math.min(0.85, fAlpha * 0.95)})`;
+        ctx.strokeStyle = `rgba(${isPapArc ? '245, 208, 254' : '186, 230, 253'}, ${Math.min(0.85, fAlpha * 0.95)})`;
         ctx.lineWidth = Math.max(2, arcPxScale * 2 * fAlpha);
         ctx.beginPath();
         ctx.ellipse(fx, fy, ringR, ringR * 0.72, -0.25, 0, Math.PI * 2);
@@ -19022,10 +19571,10 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
         // Big pixel-crisp plasma flare + jagged branching discharge arcs
         if (flashHot) {
           const rCore = Math.round((11 + fAlpha * 14) * arcPxScale);
-          ctx.fillStyle = '#0284c7';
+          ctx.fillStyle = isPapArc ? '#9333ea' : '#0284c7';
           ctx.fillRect(fx - rCore, fy - arcPxScale * 2, rCore * 2, arcPxScale * 4);
           ctx.fillRect(fx - arcPxScale * 2, fy - rCore, arcPxScale * 4, rCore * 2);
-          ctx.fillStyle = '#38bdf8';
+          ctx.fillStyle = isPapArc ? '#e879f9' : '#38bdf8';
           const rSub = Math.round(rCore * 0.75);
           ctx.fillRect(fx - rSub, fy - arcPxScale * 2, rSub * 2, arcPxScale * 4);
           ctx.fillRect(fx - arcPxScale * 2, fy - rSub, arcPxScale * 4, rSub * 2);
@@ -19045,7 +19594,7 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
             const my = fy + Math.sin(ang) * len * 0.52 + (((tick * 3 + ai) % 5) - 2) * arcPxScale * 2;
             const ex = fx + Math.cos(ang) * len;
             const ey = fy + Math.sin(ang) * len;
-            ctx.strokeStyle = '#38bdf8';
+            ctx.strokeStyle = isPapArc ? '#e879f9' : '#38bdf8';
             ctx.lineWidth = arcPxScale * 2;
             ctx.beginPath();
             ctx.moveTo(fx, fy);
@@ -19155,6 +19704,9 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
       // 3. WEAPON VIEWMODEL SPRITE (cleanly occludes flash, idle arc & downward LED bloom behind solid metal)
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(spr, snapX, snapY, sw, sh);
+      if (mw?.upgraded) {
+        drawPapSheenOverSprite(ctx, spr, snapX, snapY, sw, sh, t);
+      }
 
       const fillQuad = (pts: [number, number][], color: string) => {
         ctx.fillStyle = color;
