@@ -10640,7 +10640,11 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
           const baseH = (target as HTMLCanvasElement & { __baseH?: number }).__baseH || target.height;
           (target as HTMLCanvasElement & { __baseW?: number }).__baseW = baseW;
           (target as HTMLCanvasElement & { __baseH?: number }).__baseH = baseH;
-          if (sh > baseH * 1.1 && target.width === baseW) {
+          if (mode === 'ads') {
+            target.width = sw;
+            target.height = sh;
+            (target as HTMLCanvasElement & { __nativeAds?: boolean }).__nativeAds = true;
+          } else if (sh > baseH * 1.1 && target.width === baseW) {
             target.width = baseW * 2;
             target.height = baseH * 2;
           }
@@ -10687,6 +10691,73 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
             if (x + 1 < sw) seed(x + 1, y);
             if (y > 0) seed(x, y - 1);
             if (y + 1 < sh) seed(x, y + 1);
+          }
+
+          // Edge-preserving cool-steel checkerboard de-dither on ADS so sight/receiver metal matches Hip clarity
+          if (mode === 'ads') {
+            const lumAtBuf = (buf: Uint8ClampedArray, o: number) =>
+              0.299 * buf[o] + 0.587 * buf[o + 1] + 0.114 * buf[o + 2];
+            const isCoolSteel = (buf: Uint8ClampedArray, o: number) => {
+              if (buf[o + 3] < 240) return false;
+              const r = buf[o];
+              const g = buf[o + 1];
+              const b = buf[o + 2];
+              const sat = Math.max(r, g, b) - Math.min(r, g, b);
+              return b >= r + 4 && sat <= 52;
+            };
+            const gaussW = [1, 2, 1, 2, 4, 2, 1, 2, 1];
+            for (let pass = 0; pass < 2; pass++) {
+              const src = new Uint8ClampedArray(d);
+              for (let y = 2; y < sh - 2; y++) {
+                for (let x = 2; x < sw - 2; x++) {
+                  const o = (y * sw + x) << 2;
+                  if (!isCoolSteel(src, o)) continue;
+                  const lc = lumAtBuf(src, o);
+                  if (lc < 8 || lc > 118) continue;
+
+                  let ok = true;
+                  let lMin = 999;
+                  let lMax = -1;
+                  let sr = 0;
+                  let sg = 0;
+                  let sb = 0;
+                  let wi = 0;
+                  for (let dy = -1; dy <= 1; dy++) {
+                    for (let dx = -1; dx <= 1; dx++) {
+                      const no = ((y + dy) * sw + (x + dx)) << 2;
+                      const na = src[no + 3];
+                      const nr = src[no];
+                      const ng = src[no + 1];
+                      const nb = src[no + 2];
+                      const nSat = Math.max(nr, ng, nb) - Math.min(nr, ng, nb);
+                      const nl = lumAtBuf(src, no);
+                      if (na < 240 || nSat > 64 || nl > 135 || nb < nr) {
+                        ok = false;
+                        break;
+                      }
+                      if (nl < lMin) lMin = nl;
+                      if (nl > lMax) lMax = nl;
+                      const w = gaussW[wi++];
+                      sr += nr * w;
+                      sg += ng * w;
+                      sb += nb * w;
+                    }
+                    if (!ok) break;
+                  }
+                  if (!ok || lMax - lMin < 6 || lMax - lMin > 55) continue;
+
+                  const lL = lumAtBuf(src, (y * sw + (x - 2)) << 2);
+                  const lR = lumAtBuf(src, (y * sw + (x + 2)) << 2);
+                  const lU = lumAtBuf(src, ((y - 2) * sw + x) << 2);
+                  const lD = lumAtBuf(src, ((y + 2) * sw + x) << 2);
+                  if (Math.abs(lL - lR) > 24 || Math.abs(lU - lD) > 24) continue;
+
+                  d[o] = Math.round(sr / 16);
+                  d[o + 1] = Math.round(sg / 16);
+                  d[o + 2] = Math.round(sb / 16);
+                }
+              }
+            }
           }
           sctx.putImageData(id, 0, 0);
 
@@ -17774,7 +17845,10 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
         : (mw!.fireFlash > 0.14 ? bank.arcLanceFire : bank.arcLanceIdle);
       const rearSightSpr = inAdsModel ? bank.arcLanceAdsRearSight : bank.arcLanceRearSight;
       const meta = inAdsModel ? bank.arcLanceAdsMeta : bank.arcLanceMeta;
-      const arcPxScale = pxScale * (((spr as HTMLCanvasElement & { __baseW?: number }).__baseW || spr.width) / spr.width) * (inAdsModel ? 1.08 : 1.07);
+      const arcPxScale =
+        inAdsModel && (spr as HTMLCanvasElement & { __nativeAds?: boolean }).__nativeAds
+          ? 2.5
+          : pxScale * (((spr as HTMLCanvasElement & { __baseW?: number }).__baseW || spr.width) / spr.width) * (inAdsModel ? 1.08 : 1.07);
       const sw = spr.width * arcPxScale;
       const sh = spr.height * arcPxScale;
 
