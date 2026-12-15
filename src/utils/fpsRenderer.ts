@@ -3800,6 +3800,8 @@ interface MegaPixelSpriteBank {
     }[];
     ventQuads: [number, number][][];
     vents: [number, number][];
+    ventGlowHot?: HTMLCanvasElement;
+    ventGlowWarn?: HTMLCanvasElement;
   };
   arcLanceMeta: {
     muzzle: [number, number];
@@ -3825,6 +3827,8 @@ interface MegaPixelSpriteBank {
     }[];
     ventQuads: [number, number][][];
     vents: [number, number][];
+    ventGlowHot?: HTMLCanvasElement;
+    ventGlowWarn?: HTMLCanvasElement;
   };
   specimenIdleRaw: MegaRawSprite;
   specimenAlertRaw: MegaRawSprite;
@@ -7632,6 +7636,8 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
         conduitQuads: [] as { outer: [number, number][]; core: [number, number][] }[],
         ventQuads: [] as [number, number][][],
         vents: [] as [number, number][],
+        ventGlowHot: undefined as HTMLCanvasElement | undefined,
+        ventGlowWarn: undefined as HTMLCanvasElement | undefined,
       };
 
       const buildArcLance = (firing: boolean): HTMLCanvasElement => {
@@ -8902,6 +8908,8 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
         vents: ([-1, 1] as (-1 | 1)[]).flatMap((side) =>
           [0, 1, 2, 3].map((vi) => projADS(side * 0.078, -0.064, 0.66 + vi * 0.082) as [number, number])
         ),
+        ventGlowHot: undefined as HTMLCanvasElement | undefined,
+        ventGlowWarn: undefined as HTMLCanvasElement | undefined,
       };
 
       const makeAdsRaster = () => {
@@ -10611,19 +10619,23 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
           let scale = 1;
           let dx = 0;
           let dy = 0;
+          let bw = sw;
+          let bh = sh;
+          let dw = tw;
+          let dh = th;
           if (isNative1to1) {
             minX = 0;
             minY = 0;
             ctx.drawImage(srcCanvas, 0, 0);
           } else {
-            const bw = maxX - minX + 1;
-            const bh = maxY - minY + 1;
+            bw = maxX - minX + 1;
+            bh = maxY - minY + 1;
             scale =
               mode === 'hip'
                 ? Math.min((tw * 0.96) / bw, (th * 0.96) / bh)
                 : Math.min((tw * 0.98) / bw, (th * 1.06) / bh);
-            const dw = Math.round(bw * scale);
-            const dh = Math.round(bh * scale);
+            dw = Math.round(bw * scale);
+            dh = Math.round(bh * scale);
 
             dx = tw - dw;
             if (mode === 'ads') {
@@ -10654,69 +10666,185 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
             arcLanceMeta.prongR = mapPt(0.425, 0.298);
             arcLanceMeta.muzzle = mapPt(0.404, 0.305);
 
-            // 6 perspective-foreshortened ammo pips matched to the Photoshopped top-rail reference
-            const pipCount = 6;
-            const railStart: [number, number] = [0.514, 0.338];
-            const railEnd: [number, number] = [0.617, 0.413];
-            const perp: [number, number] = [0.0105, -0.0058];
-            const persp = (t: number) => t * (0.84 + 0.16 * t);
-            const railPt = (t: number): [number, number] => {
-              const u = persp(t);
+            // 6 perspective-locked ammo pips seated flush on Picatinny rail teeth T0..T5 (528x320 ref).
+            // Front/rear edges are strictly horizontal (matching 1-pt perspective rail ribs);
+            // left/right edges follow the converging flat-top rail boundaries and stay clear of the rear sight (x=326).
+            const pxPt = (px: number, py: number): [number, number] => mapPt(px / 528, py / 320);
+            const xLeftAt = (y: number) => 268.6 + (y - 108.0) * 1.76;
+            const xRightAt = (y: number) => 280.4 + (y - 108.0) * 1.88;
+            const railQuad = (ya: number, yb: number, xInsetFrac: number): [number, number][] => {
+              const l0 = xLeftAt(ya);
+              const r0 = xRightAt(ya);
+              const l1 = xLeftAt(yb);
+              const r1 = xRightAt(yb);
+              const w0 = r0 - l0;
+              const w1 = r1 - l1;
               return [
-                railStart[0] + (railEnd[0] - railStart[0]) * u,
-                railStart[1] + (railEnd[1] - railStart[1]) * u,
+                pxPt(l0 + w0 * xInsetFrac, ya),
+                pxPt(l1 + w1 * xInsetFrac, yb),
+                pxPt(r1 - w1 * xInsetFrac, yb),
+                pxPt(r0 - w0 * xInsetFrac, ya),
               ];
             };
-            arcLanceMeta.ledQuads = Array.from({ length: pipCount }, (_, i) => {
-              const t0 = i / pipCount;
-              const t1 = (i + 0.74) / pipCount;
-              const tMid = (t0 + t1) * 0.5;
-              const q = (a: number, b: number, wScale: number): [number, number][] => {
-                const [ax, ay] = railPt(a);
-                const [bx, by] = railPt(b);
-                const wa = (0.76 + 0.40 * a) * wScale;
-                const wb = (0.76 + 0.40 * b) * wScale;
-                return [
-                  mapPt(ax - perp[0] * wa, ay - perp[1] * wa),
-                  mapPt(bx - perp[0] * wb, by - perp[1] * wb),
-                  mapPt(bx + perp[0] * wb, by + perp[1] * wb),
-                  mapPt(ax + perp[0] * wa, ay + perp[1] * wa),
-                ];
-              };
-              const [cx, cy] = railPt(tMid);
+            const toothRows: [number, number][] = [
+              [108.0, 109.7],
+              [111.9, 113.7],
+              [115.9, 117.8],
+              [119.9, 121.9],
+              [124.0, 126.0],
+              [128.6, 130.6],
+            ];
+            arcLanceMeta.ledQuads = toothRows.map(([y0, y1]) => {
+              const yMid = (y0 + y1) * 0.5;
+              const h = y1 - y0;
               return {
-                bezel: q(t0 - 0.012, t1 + 0.012, 1.18),
-                full: q(t0, t1, 1.0),
-                half: q(tMid, t1, 1.0),
-                coreFull: q(t0 + 0.014, t1 - 0.014, 0.58),
-                coreHalf: q(tMid + 0.008, t1 - 0.012, 0.58),
-                center: mapPt(cx, cy),
+                bezel: railQuad(y0 - 0.35, y1 + 0.35, -0.055),
+                full: railQuad(y0, y1, 0),
+                // Keep the FRONT half (y0..yMid) lit when half-drained so the bar shrinks monotonically rear-to-front
+                half: railQuad(y0, yMid, 0),
+                coreFull: railQuad(y0 + h * 0.22, y1 - h * 0.22, 0.16),
+                coreHalf: railQuad(y0 + h * 0.10, yMid - h * 0.10, 0.20),
+                center: pxPt((xLeftAt(yMid) + xRightAt(yMid)) * 0.5, yMid),
               };
             });
 
-            // 5 upper-receiver side heat vents tucked cleanly inside the dark slot cutouts
-            const ventDefs: [number, number, number][] = [
-              [0.495, 0.421, 0.82],
-              [0.522, 0.449, 0.90],
-              [0.552, 0.479, 0.98],
-              [0.583, 0.511, 1.06],
-              [0.616, 0.544, 1.14],
+            // 5 upper-receiver side heat vents extracted pixel-exactly from the dark slot cutouts
+            const ventSeeds: [number, number][] = [
+              [0.498, 0.420],
+              [0.524, 0.449],
+              [0.552, 0.480],
+              [0.580, 0.510],
+              [0.608, 0.543],
             ];
-            const vAlong: [number, number] = [0.0072, 0.0070];
-            const vDown: [number, number] = [-0.0018, 0.0052];
-            arcLanceMeta.ventQuads = ventDefs.map(([vx, vy, sc]) => {
-              const ax = vAlong[0] * sc;
-              const ay = vAlong[1] * sc;
-              const dxv = vDown[0] * sc;
-              const dyv = vDown[1] * sc;
-              return [
-                mapPt(vx - ax - dxv, vy - ay - dyv),
-                mapPt(vx + ax - dxv, vy + ay - dyv),
-                mapPt(vx + ax + dxv, vy + ay + dyv),
-                mapPt(vx - ax + dxv, vy - ay + dyv),
-              ];
-            });
-            arcLanceMeta.vents = ventDefs.map(([vx, vy]) => mapPt(vx, vy));
+            const lumAt = (x: number, y: number): number => {
+              if (x < 0 || x >= sw || y < 0 || y >= sh) return 999;
+              const o = (y * sw + x) << 2;
+              if (d[o + 3] <= 128) return 999;
+              return 0.299 * d[o] + 0.587 * d[o + 1] + 0.114 * d[o + 2];
+            };
+            const coreMask = new Uint8Array(sw * sh);
+            const edgeMask = new Uint8Array(sw * sh);
+            const ventCenters: [number, number][] = [];
+            for (const [nx, ny] of ventSeeds) {
+              const sx = Math.round(nx * sw);
+              const sy = Math.round(ny * sh);
+              if (lumAt(sx, sy) >= 72) {
+                ventCenters.push(mapPt(nx, ny));
+                continue;
+              }
+              const queueV: [number, number][] = [[sx, sy]];
+              const cells: [number, number][] = [];
+              coreMask[sy * sw + sx] = 1;
+              let sumX = 0;
+              let sumY = 0;
+              for (let headV = 0; headV < queueV.length; headV++) {
+                const [cx, cy] = queueV[headV];
+                cells.push([cx, cy]);
+                sumX += cx;
+                sumY += cy;
+                for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1]] as [number, number][]) {
+                  const x2 = cx + ox;
+                  const y2 = cy + oy;
+                  if (Math.abs(x2 - sx) <= 10 && Math.abs(y2 - sy) <= 9) {
+                    const idx2 = y2 * sw + x2;
+                    if (x2 >= 0 && x2 < sw && y2 >= 0 && y2 < sh && !coreMask[idx2] && lumAt(x2, y2) < 72) {
+                      coreMask[idx2] = 1;
+                      queueV.push([x2, y2]);
+                    }
+                  }
+                }
+              }
+              for (const [cx, cy] of cells) {
+                for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1]] as [number, number][]) {
+                  const nx2 = cx + ox;
+                  const ny2 = cy + oy;
+                  if (nx2 >= 0 && nx2 < sw && ny2 >= 0 && ny2 < sh && Math.abs(nx2 - sx) <= 11 && Math.abs(ny2 - sy) <= 10) {
+                    const nIdx = ny2 * sw + nx2;
+                    if (!coreMask[nIdx]) {
+                      const lum = lumAt(nx2, ny2);
+                      if (lum < 88) {
+                        const alpha = Math.max(40, Math.min(220, Math.round(((88 - lum) / 16) * 210)));
+                        if (alpha > edgeMask[nIdx]) edgeMask[nIdx] = alpha;
+                      }
+                    }
+                  }
+                }
+              }
+              ventCenters.push(
+                cells.length > 0 ? mapPt(sumX / cells.length / sw, sumY / cells.length / sh) : mapPt(nx, ny)
+              );
+            }
+            const innerMask = new Uint8Array(sw * sh);
+            for (let y = 1; y < sh - 1; y++) {
+              for (let x = 1; x < sw - 1; x++) {
+                const idx = y * sw + x;
+                if (coreMask[idx] && coreMask[idx - 1] && coreMask[idx + 1] && coreMask[idx - sw] && coreMask[idx + sw]) {
+                  innerMask[idx] = 1;
+                }
+              }
+            }
+            const deepMask = new Uint8Array(sw * sh);
+            for (let y = 1; y < sh - 1; y++) {
+              for (let x = 1; x < sw - 1; x++) {
+                const idx = y * sw + x;
+                if (innerMask[idx] && innerMask[idx - 1] && innerMask[idx + 1] && innerMask[idx - sw] && innerMask[idx + sw]) {
+                  deepMask[idx] = 1;
+                }
+              }
+            }
+            const bakeVentCanvas = (
+              deepRgb: [number, number, number],
+              innerRgb: [number, number, number],
+              rimRgb: [number, number, number]
+            ): HTMLCanvasElement => {
+              const sc = document.createElement('canvas');
+              sc.width = sw;
+              sc.height = sh;
+              const scCtx = sc.getContext('2d');
+              const out = document.createElement('canvas');
+              out.width = tw;
+              out.height = th;
+              const oCtx = out.getContext('2d');
+              if (!scCtx || !oCtx) return out;
+              const vImg = scCtx.createImageData(sw, sh);
+              const vd = vImg.data;
+              for (let idx = 0; idx < sw * sh; idx++) {
+                const o = idx << 2;
+                if (deepMask[idx]) {
+                  vd[o] = deepRgb[0];
+                  vd[o + 1] = deepRgb[1];
+                  vd[o + 2] = deepRgb[2];
+                  vd[o + 3] = 255;
+                } else if (innerMask[idx]) {
+                  vd[o] = innerRgb[0];
+                  vd[o + 1] = innerRgb[1];
+                  vd[o + 2] = innerRgb[2];
+                  vd[o + 3] = 255;
+                } else if (coreMask[idx]) {
+                  vd[o] = rimRgb[0];
+                  vd[o + 1] = rimRgb[1];
+                  vd[o + 2] = rimRgb[2];
+                  vd[o + 3] = 255;
+                } else if (edgeMask[idx] > 0) {
+                  vd[o] = rimRgb[0];
+                  vd[o + 1] = rimRgb[1];
+                  vd[o + 2] = rimRgb[2];
+                  vd[o + 3] = edgeMask[idx];
+                }
+              }
+              scCtx.putImageData(vImg, 0, 0);
+              oCtx.imageSmoothingEnabled = false;
+              if (isNative1to1) {
+                oCtx.drawImage(sc, 0, 0);
+              } else {
+                oCtx.drawImage(sc, minX, minY, bw, bh, dx, dy, dw, dh);
+              }
+              return out;
+            };
+            arcLanceMeta.ventGlowHot = bakeVentCanvas([254, 240, 138], [251, 146, 60], [234, 88, 12]);
+            arcLanceMeta.ventGlowWarn = bakeVentCanvas([254, 202, 202], [248, 113, 113], [220, 38, 38]);
+            arcLanceMeta.ventQuads = [];
+            arcLanceMeta.vents = ventCenters;
           } else if (mode === 'ads' && url.includes('ads_idle')) {
             arcLanceAdsMeta.prongL = mapPt(0.483, 0.486);
             arcLanceAdsMeta.prongR = mapPt(0.517, 0.486);
@@ -10724,14 +10852,15 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
 
             // 6 receding ammo LEDs seated inside the ADS U-notch rail channel
             const pipCount = 6;
-            const yFront = 0.546;
-            const yRear = 0.596;
+            const yFront = 0.544;
+            const yRear = 0.594;
+            const persp = (t: number) => t * (0.82 + 0.18 * t);
+            const yAt = (t: number) => yFront + (yRear - yFront) * persp(t);
+            const hwAt = (t: number) => 0.012 + persp(t) * 0.0085;
             arcLanceAdsMeta.ledQuads = Array.from({ length: pipCount }, (_, i) => {
               const t0 = i / pipCount;
               const t1 = (i + 0.72) / pipCount;
               const tMid = (t0 + t1) * 0.5;
-              const hwAt = (t: number) => 0.013 + t * 0.009;
-              const yAt = (t: number) => yFront + (yRear - yFront) * t;
               const q = (a: number, b: number, wScale: number): [number, number][] => {
                 const ya = yAt(a);
                 const yb = yAt(b);
@@ -10745,11 +10874,12 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
                 ];
               };
               return {
-                bezel: q(t0 - 0.015, t1 + 0.015, 1.18),
+                bezel: q(t0 - 0.012, t1 + 0.012, 1.16),
                 full: q(t0, t1, 1.0),
-                half: q(tMid, t1, 1.0),
-                coreFull: q(t0 + 0.015, t1 - 0.015, 0.58),
-                coreHalf: q(tMid + 0.008, t1 - 0.012, 0.58),
+                // Keep the FRONT/top half (t0..tMid) lit when half-drained so the bar shrinks monotonically
+                half: q(t0, tMid, 1.0),
+                coreFull: q(t0 + 0.012, t1 - 0.012, 0.58),
+                coreHalf: q(t0 + 0.006, tMid - 0.006, 0.58),
                 center: mapPt(0.5, yAt(tMid)),
               };
             });
@@ -17852,12 +17982,19 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
       // render strictly BEHIND the solid metal silhouette (zero glow bleed through the sight wall)
       const chargeRatio = chargeCount / maxCharge;
       const redBlink = Math.sin(t * (chargeCount <= 2 ? 22 : 14)) > -0.15;
+      const pipCount = Math.max(1, meta.ledQuads.length);
+      const totalSteps = pipCount * 2;
       const heatStepsLeft = isOverheated
         ? isManualVent
-          ? Math.max(1, Math.min(8, Math.ceil((1 - heatFrac) * 8)))
-          : Math.max(1, Math.ceil(heatFrac * 8))
+          ? Math.max(1, Math.min(totalSteps, Math.ceil((1 - heatFrac) * totalSteps)))
+          : Math.max(1, Math.min(totalSteps, Math.ceil(heatFrac * totalSteps)))
         : 0;
-      const visualChargeSteps = chargeCount <= 0 ? 0 : Math.max(1, Math.min(8, Math.ceil(chargeRatio * 8)));
+      const visualChargeSteps =
+        chargeCount <= 0
+          ? 0
+          : maxCharge === totalSteps
+            ? chargeCount
+            : Math.max(1, Math.min(totalSteps, Math.ceil((chargeCount * totalSteps) / maxCharge)));
       const isCoolBand = chargeRatio >= 0.5;
       const isWarmBand = chargeRatio >= 0.25 && chargeRatio < 0.5;
       const activePool = isOverheated ? heatStepsLeft : visualChargeSteps;
@@ -17895,7 +18032,7 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
               : '239, 68, 68';
 
       // 2B. AMBIENT BRIDGE LED HALOS — drawn behind the rifle so the sight block & bridge cleanly mask them
-      if (!vmLite) for (let i = 0; i < 4; i++) {
+      if (!vmLite) for (let i = 0; i < pipCount; i++) {
         const cellFill = Math.max(0, Math.min(2, activePool - i * 2));
         if (cellFill <= 0) continue;
         const q = meta.ledQuads[i];
@@ -17903,7 +18040,7 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
         const isHalf = cellFill === 1;
         const cx = snapX + q.center[0] * arcPxScale;
         const cy = snapY + (q.center[1] - 2) * arcPxScale;
-        const haloR = (10 + i * 1.5) * arcPxScale;
+        const haloR = (9 + i * 1.1) * arcPxScale;
         const haloAlpha = isOverheated ? (isHalf ? 0.30 : 0.48) : (isHalf ? 0.24 : 0.40);
         const halo = ctx.createRadialGradient(cx, cy, arcPxScale, cx, cy, haloR);
         halo.addColorStop(0, `rgba(${stageGlowRgb}, ${haloAlpha})`);
@@ -17928,8 +18065,8 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
         ctx.fill();
       };
 
-      // 4A. Perspective-Aligned 4-Cell Top Bridge Capacitor Strip (crisp recessed cells, zero side bleed)
-      for (let i = 0; i < 4; i++) {
+      // 4A. Perspective-Aligned 6-Cell Top Bridge Capacitor Strip (crisp recessed cells, zero side bleed)
+      for (let i = 0; i < pipCount; i++) {
         const q = meta.ledQuads[i];
         if (!q) continue;
         const cellFill = Math.max(0, Math.min(2, activePool - i * 2));
@@ -17967,13 +18104,21 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
         }
       }
 
-      // 4D. Perspective-Aligned Slanted Cooling Louvers Glow on Redline / Overheat
+      // 4D. Pixel-Exact Cooling Louvers Glow on Redline / Overheat
       if (isOverheated || chargeCount <= 2) {
-        const ventAlpha = isOverheated ? 0.38 + heatFrac * 0.6 : (redBlink ? 0.52 : 0.20);
+        const ventAlpha = isOverheated
+          ? Math.min(1, 0.25 + heatFrac * 0.95)
+          : (redBlink ? 0.92 : 0.42);
         ctx.save();
         ctx.globalAlpha = ventAlpha;
-        for (const vq of meta.ventQuads) {
-          fillQuad(vq, isOverheated ? '#f97316' : '#ef4444');
+        const ventGlowSpr = isOverheated ? meta.ventGlowHot : meta.ventGlowWarn;
+        if (ventGlowSpr) {
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(ventGlowSpr, snapX, snapY, sw, sh);
+        } else {
+          for (const vq of meta.ventQuads) {
+            fillQuad(vq, isOverheated ? '#f97316' : '#ef4444');
+          }
         }
         ctx.restore();
       }
