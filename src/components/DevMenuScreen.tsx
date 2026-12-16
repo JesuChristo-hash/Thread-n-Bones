@@ -1338,6 +1338,16 @@ export default function DevMenuScreen({
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      addLog('[DEV] Launching Caverns of Tob roguelike mode.');
+                      setScreen('CAVERNS_OF_TOB');
+                    }}
+                    className="px-3 py-1.5 bg-[#0b171c] hover:bg-[#132a33] border border-[#22d3ee]/75 hover:border-[#67e8f9] text-[10px] font-mono font-bold uppercase tracking-[0.14em] text-[#67e8f9] transition-colors cursor-pointer"
+                  >
+                    Caverns of Tob
+                  </button>
                   {(['The Weaver', 'Zealot', 'The Begotten'] as const).map((bKey) => (
                     <button
                       key={bKey}
