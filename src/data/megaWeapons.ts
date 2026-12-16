@@ -57,6 +57,8 @@ export interface MegaWeaponDef {
     hipFire: string;
     adsIdle: string;
     adsFire: string;
+    vent?: string;
+    overheat?: string;
   };
 }
 
@@ -159,6 +161,8 @@ export const WEAPON_DEFS: Record<MegaWeaponId, MegaWeaponDef> = {
       hipFire: '/assets/weapons/volt_hip_fire.png',
       adsIdle: '/assets/weapons/volt_ads_idle.png',
       adsFire: '/assets/weapons/volt_ads_fire.png',
+      vent: '/assets/weapons/volt_vent.png',
+      overheat: '/assets/weapons/volt_overheat.png',
     },
   },
   RAIL_MAGNUM: {
@@ -196,6 +200,8 @@ export const WEAPON_DEFS: Record<MegaWeaponId, MegaWeaponDef> = {
       hipFire: '/assets/weapons/railmag_hip_fire.png',
       adsIdle: '/assets/weapons/railmag_ads_idle.png',
       adsFire: '/assets/weapons/railmag_ads_fire.png',
+      vent: '/assets/weapons/railmag_vent.png',
+      overheat: '/assets/weapons/railmag_overheat.png',
     },
   },
   DEFRAGMENTER: {
@@ -231,6 +237,8 @@ export const WEAPON_DEFS: Record<MegaWeaponId, MegaWeaponDef> = {
       hipFire: '/assets/weapons/defrag_hip_fire.png',
       adsIdle: '/assets/weapons/defrag_ads_idle.png',
       adsFire: '/assets/weapons/defrag_ads_fire.png',
+      vent: '/assets/weapons/defrag_vent.png',
+      overheat: '/assets/weapons/defrag_overheat.png',
     },
   },
   EDISON_GUN: {
@@ -266,6 +274,8 @@ export const WEAPON_DEFS: Record<MegaWeaponId, MegaWeaponDef> = {
       hipFire: '/assets/weapons/edison_hip_fire.png',
       adsIdle: '/assets/weapons/edison_ads_idle.png',
       adsFire: '/assets/weapons/edison_ads_fire.png',
+      vent: '/assets/weapons/edison_vent.png',
+      overheat: '/assets/weapons/edison_overheat.png',
     },
   },
 };

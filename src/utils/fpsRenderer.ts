@@ -3847,7 +3847,7 @@ interface MegaPixelSpriteBank {
   pistolAdsIdle: HTMLCanvasElement;
   pistolAdsFire: HTMLCanvasElement;
   pistolAdsRearSight: HTMLCanvasElement;
-  extraWeapons?: Partial<Record<MegaWeaponId, { hipIdle: HTMLCanvasElement; hipFire: HTMLCanvasElement; adsIdle: HTMLCanvasElement; adsFire: HTMLCanvasElement }>>;
+  extraWeapons?: Partial<Record<MegaWeaponId, { hipIdle: HTMLCanvasElement; hipFire: HTMLCanvasElement; adsIdle: HTMLCanvasElement; adsFire: HTMLCanvasElement; vent?: HTMLCanvasElement; overheat?: HTMLCanvasElement }>>;
   pistolMeta: {
     muzzle: [number, number];
     compPortL: [number, number];
@@ -11390,7 +11390,7 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
             img.src = url;
           };
 
-                    const extraWeapons: Partial<Record<MegaWeaponId, { hipIdle: HTMLCanvasElement; hipFire: HTMLCanvasElement; adsIdle: HTMLCanvasElement; adsFire: HTMLCanvasElement }>> = {};
+                    const extraWeapons: Partial<Record<MegaWeaponId, { hipIdle: HTMLCanvasElement; hipFire: HTMLCanvasElement; adsIdle: HTMLCanvasElement; adsFire: HTMLCanvasElement; vent?: HTMLCanvasElement; overheat?: HTMLCanvasElement }>> = {};
           const loadExtraWeaponFrame = (url: string): HTMLCanvasElement => {
             const cv = document.createElement('canvas');
             cv.width = 480;
@@ -11403,6 +11403,7 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
                 c2.imageSmoothingEnabled = false;
                 c2.clearRect(0, 0, cv.width, cv.height);
                 c2.drawImage(im, 0, 0, cv.width, cv.height);
+                cv.dataset.loaded = '1';
               };
               im.src = url;
             }
@@ -11416,6 +11417,8 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
               hipFire: loadExtraWeaponFrame(sp.hipFire),
               adsIdle: loadExtraWeaponFrame(sp.adsIdle),
               adsFire: loadExtraWeaponFrame(sp.adsFire),
+              vent: sp.vent ? loadExtraWeaponFrame(sp.vent) : undefined,
+              overheat: sp.overheat ? loadExtraWeaponFrame(sp.overheat) : undefined,
             };
           });
           const pistolBundle = {
@@ -19045,13 +19048,29 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
       const hipRaise = inAdsModel ? 1 : smooth01(eAds / 0.48);
       const adsSettle = inAdsModel ? smooth01((eAds - 0.48) / 0.52) : 0;
       const flashHot = mw!.fireFlash > 0.18;
-      const spr = inAdsModel
-        ? (flashHot ? extraSet.adsFire : extraSet.adsIdle)
-        : (flashHot ? extraSet.hipFire : extraSet.hipIdle);
-            const vmScale = inAdsModel ? 1.85 : (wDef.hipScale ?? 1.45);
+      const isCanvasReady = (cv?: HTMLCanvasElement): cv is HTMLCanvasElement => Boolean(cv && cv.dataset.loaded === '1');
+      let cooldownSpr: HTMLCanvasElement | undefined;
+      if (isReloading) {
+        if (mw!.manualVent) {
+          cooldownSpr = isCanvasReady(extraSet.vent) ? extraSet.vent : undefined;
+        } else {
+          cooldownSpr = isCanvasReady(extraSet.overheat)
+            ? extraSet.overheat
+            : isCanvasReady(extraSet.vent)
+              ? extraSet.vent
+              : undefined;
+        }
+      }
+      const hasCooldownArt = Boolean(cooldownSpr);
+      const spr = cooldownSpr
+        ? cooldownSpr
+        : inAdsModel
+          ? (flashHot ? extraSet.adsFire : extraSet.adsIdle)
+          : (flashHot ? extraSet.hipFire : extraSet.hipIdle);
+      const vmScale = inAdsModel ? 1.85 : (wDef.hipScale ?? 1.45);
       const sw = Math.round(spr.width * vmScale);
       const sh = Math.round(spr.height * vmScale);
-            const rScale = wDef.recoil * (inAdsModel ? (wDef.adsRecoilMul ?? 1) : 1);
+      const rScale = wDef.recoil * (inAdsModel ? (wDef.adsRecoilMul ?? 1) : 1);
       const kickRaw = r > 0.62 ? 0.84 + ((r - 0.62) / 0.38) * 0.16 : Math.pow(Math.max(0, r) / 0.62, 1.35) * 0.84;
       const kick = r > 0 ? Math.max(0, Math.min(1, kickRaw)) : 0;
       const settle = r > 0 && r < 0.48 ? Math.sin((r / 0.48) * Math.PI) : 0;
@@ -19066,6 +19085,8 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
       const landDip = (cam.landingRecoil ?? 0) * (inAdsModel ? 14 : 24);
       const punchScale = 1 + kick * (inAdsModel ? 0.042 : 0.068) * rScale;
       const recoilRot = kick * (inAdsModel ? 0.028 : 0.085) * rScale;
+      const cooldownDropY = hasCooldownArt ? reloadPose * Math.sin(relElapsed * 9) * 4 : reloadPose * 140;
+      const cooldownTilt = hasCooldownArt ? 0 : reloadPose * 0.26;
       let drawX: number;
       let drawY: number;
       if (inAdsModel) {
@@ -19078,14 +19099,14 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
         const restLeft = Math.round(W - sw + (cam.isTouch ? 18 : 42)) - hipRaise * 140;
         const restTop = Math.round(H - sh + 52) - hipRaise * 18;
         drawX = restLeft + Math.max(-32, Math.min(32, state.weaponLagX * 0.65 * swayDamp)) + strideX + kick * 40 * rScale - settle * 10 * rScale + blastShakeX - sprintPose * 22 + equipShiftX;
-        drawY = restTop + Math.max(-20, Math.min(30, state.weaponLagY * 0.65 * swayDamp)) + strideY + landDip + kick * 30 * rScale - settle * 8 * rScale + blastShakeY + reloadPose * 140 + sprintPose * 28 + equipDropY;
+        drawY = restTop + Math.max(-20, Math.min(30, state.weaponLagY * 0.65 * swayDamp)) + strideY + landDip + kick * 30 * rScale - settle * 8 * rScale + blastShakeY + cooldownDropY + sprintPose * 28 + equipDropY;
       }
       ctx.save();
       const pivX = drawX + sw * 0.55;
       const pivY = drawY + sh * 0.85;
-      if (reloadPose > 0.01 || sprintPose > 0.01 || kick > 0.005) {
+      if (cooldownTilt !== 0 || sprintPose > 0.01 || kick > 0.005) {
         ctx.translate(pivX, pivY);
-        ctx.rotate(reloadPose * 0.26 + sprintPose * -0.14 + recoilRot);
+        ctx.rotate(cooldownTilt + sprintPose * -0.14 + recoilRot);
         ctx.scale(punchScale, punchScale);
         ctx.translate(-pivX, -pivY);
       }

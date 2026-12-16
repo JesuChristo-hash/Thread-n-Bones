@@ -65,7 +65,11 @@ export default function SplashScreen({
 }: SplashScreenProps) {
   const [introPhase, setIntroPhase] = React.useState<'pentagram' | 'title' | 'menu'>('pentagram');
   const [pentagramReady, setPentagramReady] = React.useState(false);
-  const secretClicksRef = React.useRef<number[]>([]);
+  const [ampHoldGlow, setAmpHoldGlow] = React.useState(0);
+  const ampHoldStartRef = React.useRef<number | null>(null);
+  const ampHoldRafRef = React.useRef<number | null>(null);
+  const ampHoldTriggeredRef = React.useRef(false);
+  const ampWasLongPressRef = React.useRef(false);
   const nachtClicksRef = React.useRef<number[]>([]);
   const rtsClicksRef = React.useRef<number[]>([]);
   const triggerSecretBoneStud = React.useCallback(() => {
@@ -73,6 +77,56 @@ export default function SplashScreen({
     setAudioEnabled(true);
     setScreen('BONE_STUD');
   }, [setAudioEnabled, setScreen]);
+  const cancelAmpHold = React.useCallback(() => {
+    if (ampHoldRafRef.current !== null) {
+      window.cancelAnimationFrame(ampHoldRafRef.current);
+      ampHoldRafRef.current = null;
+    }
+    ampHoldStartRef.current = null;
+    if (!ampHoldTriggeredRef.current) {
+      setAmpHoldGlow(0);
+    }
+  }, []);
+
+  const startAmpHold = React.useCallback((e: React.PointerEvent<HTMLPreElement>) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.stopPropagation();
+    if (ampHoldRafRef.current !== null) {
+      window.cancelAnimationFrame(ampHoldRafRef.current);
+    }
+    ampHoldTriggeredRef.current = false;
+    ampWasLongPressRef.current = false;
+    ampHoldStartRef.current = performance.now();
+    setAmpHoldGlow(0);
+
+    const step = (now: number) => {
+      if (ampHoldStartRef.current === null) return;
+      const elapsed = now - ampHoldStartRef.current;
+      if (elapsed >= 350) ampWasLongPressRef.current = true;
+      if (elapsed >= 4000) {
+        ampHoldStartRef.current = null;
+        ampHoldRafRef.current = null;
+        ampHoldTriggeredRef.current = true;
+        setAmpHoldGlow(1);
+        triggerSecretBoneStud();
+        return;
+      }
+      if (elapsed >= 800) {
+        const t = Math.min(1, (elapsed - 800) / 3200);
+        setAmpHoldGlow(t * (0.25 + 0.75 * t));
+      }
+      ampHoldRafRef.current = window.requestAnimationFrame(step);
+    };
+    ampHoldRafRef.current = window.requestAnimationFrame(step);
+  }, [triggerSecretBoneStud]);
+
+  React.useEffect(() => {
+    return () => {
+      if (ampHoldRafRef.current !== null) {
+        window.cancelAnimationFrame(ampHoldRafRef.current);
+      }
+    };
+  }, []);
   const triggerSecretNachtCoop = React.useCallback(() => {
     try { playSound('bone'); } catch {}
     setAudioEnabled(true);
@@ -375,18 +429,19 @@ export default function SplashScreen({
     ██                       ███    ███                                      `}
   </pre>
 
-  {/* & (Centered — Secret 3-Click Bone Stud Entry) */}
-  <pre 
+  {/* & (Centered - Secret 4s Hold Bone Stud Entry) */}
+  <pre
+    onPointerDown={startAmpHold}
+    onPointerUp={cancelAmpHold}
+    onPointerLeave={cancelAmpHold}
+    onPointerCancel={cancelAmpHold}
     onClick={(e) => {
       e.stopPropagation();
-      const now = Date.now();
-      const recent = secretClicksRef.current.filter((t) => now - t < 1800);
-      recent.push(now);
-      secretClicksRef.current = recent;
-      if (recent.length >= 3) {
-        secretClicksRef.current = [];
-        triggerSecretBoneStud();
-      } else if (introPhase === 'title' && !showDiscordPrompt && !showContinueModal) {
+      if (ampWasLongPressRef.current || ampHoldTriggeredRef.current) {
+        ampWasLongPressRef.current = false;
+        return;
+      }
+      if (introPhase === 'title' && !showDiscordPrompt && !showContinueModal) {
         setIntroPhase('menu');
       }
     }}
@@ -408,7 +463,16 @@ export default function SplashScreen({
       textShadow: 'none',
       filter: isAscended
         ? 'drop-shadow(0 2px 4px rgba(10,4,2,0.85)) drop-shadow(0 0 2px rgba(10,4,2,0.65)) drop-shadow(0 0 10px rgba(245,180,55,0.42)) drop-shadow(0 0 22px rgba(185,28,28,0.28))'
-        : 'drop-shadow(0 2px 4px rgba(10,4,2,0.85)) drop-shadow(0 0 2px rgba(10,4,2,0.65)) drop-shadow(0 0 10px rgba(239,68,68,0.38)) drop-shadow(0 0 20px rgba(127,29,29,0.28))'
+        : 'drop-shadow(0 2px 4px rgba(10,4,2,0.85)) drop-shadow(0 0 2px rgba(10,4,2,0.65)) drop-shadow(0 0 10px rgba(239,68,68,0.38)) drop-shadow(0 0 20px rgba(127,29,29,0.28))',
+      ...(ampHoldGlow > 0
+        ? {
+            filter: `drop-shadow(0 0 ${(10 + ampHoldGlow * 22).toFixed(1)}px rgba(251, 191, 36, ${(0.32 + ampHoldGlow * 0.68).toFixed(2)})) drop-shadow(0 0 ${(18 + ampHoldGlow * 36).toFixed(1)}px rgba(220, 38, 38, ${(0.25 + ampHoldGlow * 0.7).toFixed(2)})) brightness(${(1 + ampHoldGlow * 0.75).toFixed(2)})`,
+            transform: `scale(${(1 + ampHoldGlow * 0.05).toFixed(3)})`,
+            transition: 'none',
+          }
+        : {
+            transition: 'filter 220ms ease-out, transform 220ms ease-out',
+          })
     }}
     className={`${isAscended ? 'text-[#fde68a]' : 'text-red-500'} font-normal animate-occult-pulse text-[11px] whitespace-pre inline-block text-left mx-auto select-none tracking-normal p-1 overflow-visible my-0.5`}
   >
