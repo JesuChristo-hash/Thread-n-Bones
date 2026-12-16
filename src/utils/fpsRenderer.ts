@@ -19162,7 +19162,7 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
         rawTop = adsRestTop + Math.max(-12, Math.min(14, state.weaponLagY * 0.24)) + strideY + landDip - kick * 7 + settle * 4 + blastShakeY + equipDropY;
       } else {
         const restLeft = (cam.isTouch ? 645 : 690) - hipRaise * 240;
-        const restTop = Math.round(ctx.canvas.height - sh + 46) - hipRaise * 16;
+        const restTop = Math.round(H - sh + 46) - hipRaise * 16;
         rawLeft =
           restLeft +
           Math.max(-32, Math.min(32, state.weaponLagX * 0.65 * swayDamp)) +
@@ -19583,7 +19583,7 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
       } else {
         // Hip-fire rest smoothly lifting inward during first half of ADS raise
         const restLeft = Math.round(W - sw + (cam.isTouch ? 18 : 42)) - hipRaise * 64;
-        const restTop = Math.round(ctx.canvas.height - sh + 68) - hipRaise * 22;
+        const restTop = Math.round(H - sh + 68) - hipRaise * 22;
         rawLeft =
           restLeft +
           Math.max(-38, Math.min(38, state.weaponLagX * (1 - ventPose * 0.28) * 0.72 * swayDamp)) +
