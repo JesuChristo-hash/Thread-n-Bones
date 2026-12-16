@@ -2211,8 +2211,13 @@ export default function App() {
         ChiptuneAudio.playBattle?.(1.0);
       }
     } else if (screen === 'CAVERNS_OF_TOB') {
-      if (ChiptuneAudio.currentTrack !== 'dungeon-secret') {
-        ChiptuneAudio.playDungeonSecret?.(1.4);
+      if (
+        ChiptuneAudio.currentTrack !== 'caverns-of-tob' &&
+        ChiptuneAudio.currentTrack !== 'parlor' &&
+        ChiptuneAudio.currentTrack !== 'dungeon-secret' &&
+        ChiptuneAudio.currentTrack !== 'dungeon'
+      ) {
+        ChiptuneAudio.playCavernsOfTob?.(1.4);
       }
     } else if (screen === 'FIRST_PERSON_TEST') {
       const mode = dungeonSession?.mode;

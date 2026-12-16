@@ -214,6 +214,33 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   const [build, setBuild] = useState<CharacterBuildConfig>(DEFAULT_BUILD);
 
   const [game, setGame] = useState<TobGameState>(() => createInitialTobState(undefined, DEFAULT_BUILD));
+
+  // tob-dynamic-bgm: shift soundtrack across overworld, settlements, and subterranean strata
+  useEffect(() => {
+    if (!ChiptuneAudio.currentTrack) return; // respect muted/stopped audio state
+    const biome = game.overworld[owIdxOf(game.owX, game.owY)]?.biome;
+    if (game.viewMode === 'overworld') {
+      if (ChiptuneAudio.currentTrack !== 'caverns-of-tob') {
+        ChiptuneAudio.playCavernsOfTob?.(1.4);
+      }
+    } else if (game.depth === 0 && biome === 'settlement') {
+      if (ChiptuneAudio.currentTrack !== 'parlor') {
+        ChiptuneAudio.playParlor?.(1.4);
+      }
+    } else if (game.depth >= 3) {
+      if (ChiptuneAudio.currentTrack !== 'dungeon') {
+        ChiptuneAudio.playDungeon?.(1.6);
+      }
+    } else if (game.depth >= 1) {
+      if (ChiptuneAudio.currentTrack !== 'dungeon-secret') {
+        ChiptuneAudio.playDungeonSecret?.(1.6);
+      }
+    } else {
+      if (ChiptuneAudio.currentTrack !== 'caverns-of-tob') {
+        ChiptuneAudio.playCavernsOfTob?.(1.4);
+      }
+    }
+  }, [game.viewMode, game.depth, game.owX, game.owY, game.overworld]);
   const [lookCursor, setLookCursor] = useState<{ x: number; y: number } | null>(null);
   const [targetingAbility, setTargetingAbility] = useState<MutationId | null>(null);
   const [targetingMissile, setTargetingMissile] = useState(false);
