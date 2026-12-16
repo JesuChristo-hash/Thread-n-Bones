@@ -28,7 +28,7 @@ git add -A
 git commit -m "deploy: Nightly update" -q
 git push -f https://github.com/JesuChristo-hash/Thread-n-Bones.git gh-pages
 cd ..
-rm -rf dist/.git
+mv dist/.git /tmp/dist-git-$$ && rm -rf /tmp/dist-git-$$
 
 # 4. Sync source code to origin/main
 echo "[*] Syncing source code to origin/main..."

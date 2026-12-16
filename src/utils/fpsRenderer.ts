@@ -19162,20 +19162,37 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
       if (isReloading && heatFrac > 0.03) {
         ctx.save();
         ctx.globalCompositeOperation = 'screen';
-        const wispCount = 5;
+        const px = Math.max(3, Math.round(3 * (vmScale / 1.45)));
+        const wispCount = 7;
         for (let i = 0; i < wispCount; i++) {
-          const cycle = (t * (isManualVent ? 1.55 : 1.95) + i * (1 / wispCount)) % 1;
+          const cycle = (t * (isManualVent ? 1.6 : 2.05) + i * (1 / wispCount)) % 1;
           const fade = Math.sin(cycle * Math.PI) * heatFrac;
-          if (fade <= 0.02) continue;
-          const wx = drawX + sw * (0.36 + i * 0.055) + Math.sin(t * 7 + i * 2.1) * 9 * cycle;
-          const wy = drawY + sh * 0.38 - cycle * (sh * 0.34);
-          const wr = (6 + cycle * 15) * (vmScale / 1.45);
+          if (fade <= 0.03) continue;
+          const rawX = drawX + sw * (0.34 + i * 0.045) + Math.sin(t * 6.5 + i * 2.3) * 10 * cycle;
+          const rawY = drawY + sh * 0.40 - cycle * (sh * 0.36);
+          const gx = Math.round(rawX / px) * px;
+          const gy = Math.round(rawY / px) * px;
+          const stage = cycle < 0.28 ? 1 : cycle < 0.68 ? 2 : 3;
+          const outerAlpha = ((isManualVent ? 0.26 : 0.28) * fade).toFixed(3);
+          const coreAlpha = ((isManualVent ? 0.38 : 0.40) * fade).toFixed(3);
           ctx.fillStyle = isManualVent
-            ? 'rgba(186, 230, 253, ' + (0.24 * fade).toFixed(3) + ')'
-            : 'rgba(254, 215, 170, ' + (0.26 * fade).toFixed(3) + ')';
-          ctx.beginPath();
-          ctx.arc(wx, wy, wr, 0, Math.PI * 2);
-          ctx.fill();
+            ? 'rgba(125, 211, 252, ' + outerAlpha + ')'
+            : 'rgba(251, 146, 60, ' + outerAlpha + ')';
+          if (stage === 1) {
+            ctx.fillRect(gx - px, gy, px * 3, px);
+            ctx.fillRect(gx, gy - px, px, px * 3);
+          } else if (stage === 2) {
+            ctx.fillRect(gx - px * 2, gy - px, px * 5, px * 2);
+            ctx.fillRect(gx - px, gy - px * 2, px * 3, px * 4);
+          } else {
+            ctx.fillRect(gx - px * 3, gy - px, px * 6, px * 2);
+            ctx.fillRect(gx - px * 2, gy - px * 2, px * 4, px * 4);
+            ctx.fillRect(gx - px, gy - px * 3, px * 2, px);
+          }
+          ctx.fillStyle = isManualVent
+            ? 'rgba(224, 242, 254, ' + coreAlpha + ')'
+            : 'rgba(254, 240, 138, ' + coreAlpha + ')';
+          ctx.fillRect(gx - (stage > 1 ? px : 0), gy - (stage > 1 ? px : 0), px * (stage > 1 ? 2 : 1), px * (stage > 1 ? 2 : 1));
         }
         ctx.restore();
       }
