@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ChiptuneAudio, playSound } from '../audio/ChiptuneAudio';
 import {
   CharacterBuildConfig,
@@ -890,7 +890,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   const p = game.player;
   const av = getActorAV(p);
   const dv = getActorDV(p);
-  const weapon = useMemo(() => getActorWeapon(p), [p]);
+  const weapon = getActorWeapon(p);
   const hpPct = Math.max(0, Math.min(100, (p.hp / p.maxHp) * 100));
   const thirstLabel = p.thirst < 30 ? 'Quenched' : p.thirst < 65 ? 'Thirsty' : 'Parched';
   const thirstColor =

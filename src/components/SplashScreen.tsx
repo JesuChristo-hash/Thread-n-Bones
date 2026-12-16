@@ -155,7 +155,7 @@ export default function SplashScreen({
       } else if (e.altKey && e.shiftKey && (e.key === 'R' || e.key === 'r')) {
         e.preventDefault();
         triggerSecretOccultRts();
-      } else if (e.altKey && e.shiftKey && (e.key === 'T' || e.key === 't' || e.key === 'Q' || e.key === 'q')) {
+      } else if (e.altKey && e.shiftKey && (e.key === 'Q' || e.key === 'q')) {
         e.preventDefault();
         triggerSecretCavernsOfTob();
       }
