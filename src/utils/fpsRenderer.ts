@@ -12620,6 +12620,7 @@ export interface FpsMegaWeaponState {
   overheatDuration?: number;
   ads?: number;
   equipAnim?: number;
+  meleeSwing?: number;
 }
 
 export interface FpsStalkerState {
@@ -16919,6 +16920,28 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
       );
     } else if (bp.kind === 'COOP_PLAYER' && bp.coopPlayer) {
       const cp = bp.coopPlayer;
+      const stAny = state as any;
+      if (stAny._coopMarkerFrame !== t) {
+        stAny._coopMarkerFrame = t;
+        stAny._coopFootMarkers = [];
+      }
+      stAny._coopFootMarkers.push({
+        wx: bp.wx,
+        wy: bp.wy,
+        angle: cp.angle,
+        color: cp.downed ? '#ef4444' : (cp.color || '#38bdf8'),
+        downed: cp.downed,
+        floorZ: bp.floorZ,
+        eyeZ: bp.vEyeZ,
+        camX,
+        camY,
+        dirX,
+        dirY,
+        planeX,
+        planeY,
+        invDetBuf,
+        dist,
+      });
       const hex = (cp.color || '#38bdf8').replace('#', '');
       const cr = parseInt(hex.slice(0, 2), 16) / 255 || 0.4;
       const cg = parseInt(hex.slice(2, 4), 16) / 255 || 0.8;
@@ -20047,6 +20070,97 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
     }
     }
     if (megaVmLayerCtx) endPixelLayer(mainCtx, state, W, H);
+    // CO-OP FOOT RING + FACING ARROW
+    const footMarkers = (state as any)._coopMarkerFrame === t ? ((state as any)._coopFootMarkers as any[]) : null;
+    if (footMarkers && footMarkers.length > 0) {
+      const pitchShift = ((cam as any).pitch || 0) * H * 0.45;
+      const projPt = (m: any, wx: number, wy: number, wz: number) => {
+        const rx = wx - m.camX;
+        const ry = wy - m.camY;
+        const ty = m.invDetBuf * (-m.planeY * rx + m.planeX * ry);
+        if (ty <= 0.18) return null;
+        const tx = m.invDetBuf * (m.dirY * rx - m.dirX * ry);
+        return {
+          x: W * 0.5 * (1 + tx / ty),
+          y: H * 0.5 + pitchShift + ((m.eyeZ - wz) * (H * 0.5)) / ty,
+        };
+      };
+      mainCtx.save();
+      for (const m of footMarkers) {
+        const ringR = m.downed ? 0.52 : 0.42;
+        const ringZ = m.floorZ + 0.03;
+        const segs = 20;
+        const alpha = Math.max(0.28, Math.min(0.88, 1.15 - m.dist * 0.045));
+        mainCtx.strokeStyle = m.color;
+        mainCtx.fillStyle = m.color;
+        mainCtx.lineWidth = Math.max(1.5, Math.min(3.5, 9 / Math.max(1.5, m.dist)));
+        mainCtx.globalAlpha = alpha * (m.downed ? 0.65 + 0.35 * Math.sin(t * 9) : 0.85);
+        mainCtx.beginPath();
+        let started = false;
+        for (let s = 0; s <= segs; s++) {
+          const a = (s / segs) * Math.PI * 2;
+          const pt = projPt(m, m.wx + Math.cos(a) * ringR, m.wy + Math.sin(a) * ringR, ringZ);
+          if (!pt) {
+            started = false;
+            continue;
+          }
+          if (!started) {
+            mainCtx.moveTo(pt.x, pt.y);
+            started = true;
+          } else {
+            mainCtx.lineTo(pt.x, pt.y);
+          }
+        }
+        mainCtx.stroke();
+        // Forward-facing chevron / caret
+        const tip = projPt(m, m.wx + Math.cos(m.angle) * (ringR + 0.34), m.wy + Math.sin(m.angle) * (ringR + 0.34), ringZ);
+        const wingL = projPt(m, m.wx + Math.cos(m.angle - 0.55) * (ringR + 0.04), m.wy + Math.sin(m.angle - 0.55) * (ringR + 0.04), ringZ);
+        const wingR = projPt(m, m.wx + Math.cos(m.angle + 0.55) * (ringR + 0.04), m.wy + Math.sin(m.angle + 0.55) * (ringR + 0.04), ringZ);
+        if (tip && wingL && wingR) {
+          mainCtx.globalAlpha = Math.min(1, alpha * 1.15);
+          mainCtx.beginPath();
+          mainCtx.moveTo(tip.x, tip.y);
+          mainCtx.lineTo(wingL.x, wingL.y);
+          mainCtx.lineTo(wingR.x, wingR.y);
+          mainCtx.closePath();
+          mainCtx.fill();
+        }
+      }
+      mainCtx.restore();
+    }
+    // OVERHEAD LANTERN BUTT-END MELEE BASH
+    const mSwing = fc.megaWeapon?.meleeSwing ?? 0;
+    if (mSwing > 0.01) {
+      const lanternFrames = getLanternCanvases(theme);
+      if (lanternFrames.length > 0) {
+        const lImg = lanternFrames[Math.abs(Math.floor(flicker * 9)) % lanternFrames.length];
+        const p = 1 - Math.max(0, Math.min(1, mSwing)); // 0 -> 1 through swing
+        const strike = p < 0.38 ? p / 0.38 : 1 - (p - 0.38) / 0.62;
+        const ease = strike * strike * (3 - 2 * strike);
+        const pxScale = 3.8 + ease * 1.1;
+        const lw = lImg.width * pxScale;
+        const lh = lImg.height * pxScale;
+        const cx = W * (0.72 - ease * 0.30);
+        const cy = H * (0.14 + ease * 0.56);
+        const rot = 2.35 + ease * 1.05; // inverted overhead bash with butt end leading
+        mainCtx.save();
+        mainCtx.imageSmoothingEnabled = false;
+        mainCtx.globalAlpha = Math.min(1, mSwing * 2.2);
+        // Subtle motion-trail ghost on the downswing
+        if (p < 0.45) {
+          mainCtx.save();
+          mainCtx.globalAlpha = 0.28 * mSwing;
+          mainCtx.translate(cx + 34, cy - 42);
+          mainCtx.rotate(rot - 0.28);
+          mainCtx.drawImage(lImg, -lw * 0.5, -lh * 0.5, lw, lh);
+          mainCtx.restore();
+        }
+        mainCtx.translate(cx, cy);
+        mainCtx.rotate(rot);
+        mainCtx.drawImage(lImg, -lw * 0.5, -lh * 0.5, lw, lh);
+        mainCtx.restore();
+      }
+    }
   } else {
     const baseX =
       (cam.isTouch ? 945 : 1090) +

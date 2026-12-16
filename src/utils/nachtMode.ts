@@ -664,10 +664,10 @@ export function maybeSpawnNachtDrop(
   const barrier = meta ? session.barriers[meta.barrierIdx] : null;
   if (!forceKind) {
     if (
-      session.dropsThisRound >= 4 ||
+      session.dropsThisRound >= 3 ||
       session.dropCooldown > 0 ||
       meta?.phase !== 'CHASE' ||
-      Math.random() >= 0.13
+      Math.random() >= 0.06
     ) {
       return null;
     }

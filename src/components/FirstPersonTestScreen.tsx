@@ -3646,8 +3646,9 @@ export default function FirstPersonTestScreen({
             downedStateRef.current.downed = false;
             downedStateRef.current.bleedTimer = 0;
             megaCombatRef.current.hp = megaCombatRef.current.maxHp;
-            camRef.current.x = 7.5;
-            camRef.current.y = 7.5;
+            camRef.current.x = layoutRef.current.start.x + 0.5;
+            camRef.current.y = layoutRef.current.start.y + 0.5;
+            camRef.current.eyeZ = 0.5;
             showWhisper('REDEPLOYED // NEW ROUND', 2400, 'CRITICAL');
           }
         } else if (ev.type === 'ROUND_END') {
@@ -8551,8 +8552,13 @@ export default function FirstPersonTestScreen({
             for (const en of megaEnemiesRef.current) {
               const tgtPos = coopEnemyTargetsRef.current.get(en.id);
               if (tgtPos) {
-                en.x += (tgtPos.x - en.x) * enAlpha;
-                en.y += (tgtPos.y - en.y) * enAlpha;
+                if (Math.hypot(tgtPos.x - en.x, tgtPos.y - en.y) > 4.0) {
+                  en.x = tgtPos.x;
+                  en.y = tgtPos.y;
+                } else {
+                  en.x += (tgtPos.x - en.x) * enAlpha;
+                  en.y += (tgtPos.y - en.y) * enAlpha;
+                }
               }
               if ((en.flinch ?? 0) > 0) en.flinch = Math.max(0, (en.flinch ?? 0) - dt * 2.8);
             }
@@ -8613,8 +8619,9 @@ export default function FirstPersonTestScreen({
                   downedStateRef.current.downed = false;
                   downedStateRef.current.bleedTimer = 0;
                   megaCombatRef.current.hp = megaCombatRef.current.maxHp;
-                  cam.x = 7.5;
-                  cam.y = 7.5;
+                  cam.x = layoutRef.current.start.x + 0.5;
+                  cam.y = layoutRef.current.start.y + 0.5;
+                  cam.eyeZ = 0.5;
                   showWhisper('REDEPLOYED // NEW ROUND', 2400, 'CRITICAL');
                 }
                 ChiptuneAudio.playNachtRoundStart?.(
@@ -11415,6 +11422,7 @@ export default function FirstPersonTestScreen({
                         ? rangeArmedRef.current
                         : megaStoryRef.current.hasMegaWeapon),
                     upgraded: isN && Boolean(nsN.upgradedWeapons[curWid]),
+                    meleeSwing: isN ? meleeStateRef.current.slashFlash : 0,
                   };
                 })()
               : null,
@@ -11960,21 +11968,7 @@ export default function FirstPersonTestScreen({
         />
       )}
 
-      {isMega && nachtTestActive && coopCombatHud.meleeSlash > 0.04 && (
-        <div
-          className="absolute inset-0 z-30 pointer-events-none overflow-hidden"
-          style={{ opacity: Math.min(1, coopCombatHud.meleeSlash) }}
-        >
-          <div
-            className="absolute left-1/2 top-1/2 w-[520px] h-[18px] -translate-x-1/2 -translate-y-1/2 -rotate-[24deg]"
-            style={{
-              background:
-                'linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(226,232,240,0.92) 48%, rgba(56,189,248,0.85) 65%, rgba(255,255,255,0) 100%)',
-              boxShadow: '0 0 24px rgba(56,189,248,0.85)',
-            }}
-          />
-        </div>
-      )}
+      {/* Lantern bash rendered in fpsRenderer */}
       {isMega && nachtTestActive && (coopCombatHud.downed || coopCombatHud.dead || coopCombatHud.reviveTargetName) && (
         <div
           data-testid="nacht-downed-hud"

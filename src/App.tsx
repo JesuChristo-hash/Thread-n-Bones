@@ -11569,6 +11569,9 @@ export default function App() {
                 setScreen('EVENT_CROSSROADS');
               } else if (activeSession?.mode === 'SANDBOX' && actMapRef.current && outcome === 'RETURN') {
                 setScreen('EVENT_CROSSROADS');
+              } else if (activeSession?.initialNacht || activeSession?.nachtCoop?.mode === 'COOP') {
+                setDungeonSession(null);
+                setScreen('SPLASH');
               } else if (activeSession?.mode === 'SANDBOX' && (outcome === 'RETURN' || outcome === 'NEXT_ACT')) {
                 setScreen(showDevTools ? 'DEV_MENU' : 'SPLASH');
               } else {
