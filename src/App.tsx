@@ -4369,7 +4369,8 @@ export default function App() {
           e.preventDefault();
           return;
         }
-        if (s.screen !== 'SPLASH' && s.screen !== 'GAME_OVER' && s.screen !== 'CREATURE_ARENA' && s.screen !== 'BONE_STUD' && s.screen !== 'NACHT_COOP' && s.screen !== 'OCCULT_RTS' && s.screen !== 'CAVERNS_OF_TOB') {
+        if (s.screen !== 'SPLASH' && s.screen !== 'GAME_OVER' && s.screen !== 'CREATURE_ARENA' &&
+          s.screen !== 'CAVERNS_OF_TOB' && s.screen !== 'BONE_STUD' && s.screen !== 'NACHT_COOP' && s.screen !== 'OCCULT_RTS') {
           e.preventDefault();
           s.setShowPauseMenu(true);
         }
@@ -4389,6 +4390,7 @@ export default function App() {
           s.screen !== 'SPLASH' &&
           s.screen !== 'DECK_SELECT' &&
           s.screen !== 'CREATURE_ARENA' &&
+          s.screen !== 'CAVERNS_OF_TOB' &&
           s.screen !== 'GAME_OVER' &&
           s.screen !== 'DEV_MENU'
         ) {

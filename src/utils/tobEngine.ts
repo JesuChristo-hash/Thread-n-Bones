@@ -2655,6 +2655,7 @@ export function getAutoExploreStep(state: TobGameState): [number, number] | null
 
   const startX = state.player.x;
   const startY = state.player.y;
+  const occupied = new Set<number>(state.enemies.map((e) => idxOf(e.x, e.y)));
   const visited = new Uint8Array(MAP_W * MAP_H);
   const parent = new Int32Array(MAP_W * MAP_H).fill(-1);
   const queue: number[] = [idxOf(startX, startY)];
@@ -2679,11 +2680,6 @@ export function getAutoExploreStep(state: TobGameState): [number, number] | null
     const cy = Math.floor(cur / MAP_W);
 
     if (cur !== idxOf(startX, startY)) {
-      const hasItem = state.groundItems.some((it) => it.x === cx && it.y === cy);
-      if (hasItem) {
-        targetIdx = cur;
-        break;
-      }
       let touchesFog = false;
       for (const [dx, dy] of dirs) {
         const nx = cx + dx;
@@ -2704,7 +2700,7 @@ export function getAutoExploreStep(state: TobGameState): [number, number] | null
       const ny = cy + dy;
       if (!inBounds(nx, ny)) continue;
       const ni = idxOf(nx, ny);
-      if (visited[ni]) continue;
+      if (visited[ni] || occupied.has(ni)) continue;
       const cell = state.tiles[ni];
       if (!isWalkableTile(cell.kind)) continue;
       if (cell.liquid?.kind === 'acid') continue;
@@ -2723,10 +2719,11 @@ export function getAutoExploreStep(state: TobGameState): [number, number] | null
   }
   const sx = step % MAP_W;
   const sy = Math.floor(step / MAP_W);
+  if (sx === startX && sy === startY) return null;
   return [sx - startX, sy - startY];
 }
 
-export function describeTile(state: TobGameState, x: number, y: number): string {
+export function describeTile(state: TobGameState, x: number, y: number, includeSelf = false): string {
   if (!inBounds(x, y)) return 'Void';
   const i = idxOf(x, y);
   if (!state.explored[i]) return 'Unexplored darkness.';
@@ -2737,7 +2734,9 @@ export function describeTile(state: TobGameState, x: number, y: number): string 
 
   if (visible) {
     if (state.player.x === x && state.player.y === y) {
-      parts.push(`${state.player.name} (HP ${state.player.hp}/${state.player.maxHp}, AV ${getActorAV(state.player)}, DV ${getActorDV(state.player)})`);
+      if (includeSelf) {
+        parts.push(`${state.player.name} (HP ${state.player.hp}/${state.player.maxHp}, AV ${getActorAV(state.player)}, DV ${getActorDV(state.player)})`);
+      }
     } else {
       const enemy = state.enemies.find((e) => e.x === x && e.y === y);
       if (enemy) {
