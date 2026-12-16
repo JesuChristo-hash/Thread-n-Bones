@@ -12,6 +12,8 @@ import {
   Map as MapIcon,
   Shield,
   Sparkles,
+  Crosshair,
+  FastForward,
   Swords,
   User,
   Users,
@@ -31,6 +33,7 @@ import {
   getActorAV,
   getActorDV,
   getActorWeapon,
+  getPlayerMissileWeapon,
   getAutoExploreStep,
   hasVisibleHostile,
   idxOf,
@@ -55,6 +58,8 @@ import {
   performUnequipPart,
   performUseAbility,
   performUseOrEquipItem,
+  performFireMissile,
+  performToggleSprint,
   performWait,
   performWaterRitual,
   TobAudioCue,
@@ -181,6 +186,7 @@ function playTobAudioCues(cues: TobAudioCue[]) {
       return;
     }
     if (unique.has('sever')) playSound('heavy_hit');
+    if (unique.has('fire')) ChiptuneAudio.playPistolFire?.();
     if (unique.has('mutation')) ChiptuneAudio.playArcLanceFire?.(1.15, 0.55);
     if (unique.has('stairs')) playSound('stone_move');
     if (unique.has('crit')) {
@@ -210,6 +216,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   const [game, setGame] = useState<TobGameState>(() => createInitialTobState(undefined, DEFAULT_BUILD));
   const [lookCursor, setLookCursor] = useState<{ x: number; y: number } | null>(null);
   const [targetingAbility, setTargetingAbility] = useState<MutationId | null>(null);
+  const [targetingMissile, setTargetingMissile] = useState(false);
   const [showInventory, setShowInventory] = useState(false);
   const [showFactions, setShowFactions] = useState(false);
   const [autoExploring, setAutoExploring] = useState(false);
@@ -241,6 +248,22 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       return next;
     });
   }, []);
+
+  const beginMissileTargeting = useCallback(() => {
+    if (game.viewMode !== 'local') return;
+    if (!getPlayerMissileWeapon(game.player) || game.player.ammo <= 0) return;
+    setAutoExploring(false);
+    setShowInventory(false);
+    setShowFactions(false);
+    setTargetingAbility(null);
+    setTargetingMissile(true);
+    const visibleEnemy = game.enemies.find(
+      (e) => !e.isFollower && !e.isMerchant && game.visible[idxOf(e.x, e.y)] === 1
+    );
+    setLookCursor(
+      visibleEnemy ? { x: visibleEnemy.x, y: visibleEnemy.y } : { x: game.player.x, y: game.player.y }
+    );
+  }, [game]);
 
   const beginTargeting = useCallback(
     (abId: MutationId) => {
@@ -311,6 +334,9 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
           setShowInventory(false);
         } else if (showFactions) {
           setShowFactions(false);
+        } else if (targetingMissile) {
+          setTargetingMissile(false);
+          setLookCursor(null);
         } else if (targetingAbility) {
           setTargetingAbility(null);
           setLookCursor(null);
@@ -374,6 +400,16 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         return;
       }
 
+      if (targetingMissile && lookCursor && (e.key === 'Enter' || e.key === ' ')) {
+        e.preventDefault();
+        const tx = lookCursor.x;
+        const ty = lookCursor.y;
+        setTargetingMissile(false);
+        setLookCursor(null);
+        applyUpdate((prev) => performFireMissile(prev, tx, ty));
+        return;
+      }
+
       if (targetingAbility && lookCursor && (e.key === 'Enter' || e.key === ' ')) {
         e.preventDefault();
         const ab = targetingAbility;
@@ -395,9 +431,22 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         }
       }
 
+      if (e.key === 'x' || e.key === 'X') {
+        e.preventDefault();
+        beginMissileTargeting();
+        return;
+      }
+
+      if (e.key === 'p' || e.key === 'P') {
+        e.preventDefault();
+        applyUpdate((prev) => performToggleSprint(prev));
+        return;
+      }
+
       if (e.key === 'l' || e.key === 'L') {
         e.preventDefault();
         setTargetingAbility(null);
+        setTargetingMissile(false);
         setLookCursor((cur) => (cur ? null : { x: game.player.x, y: game.player.y }));
         return;
       }
@@ -519,6 +568,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     game,
     lookCursor,
     targetingAbility,
+    targetingMissile,
+    beginMissileTargeting,
     showInventory,
     showFactions,
     autoExploring,
@@ -548,40 +599,65 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     ctx.textBaseline = 'middle';
 
     if (game.viewMode === 'overworld') {
-      const cellW = 86;
-      const cellH = 74;
-      const ox = Math.floor((CANVAS_W - OW_W * cellW) / 2);
-      const oy = Math.floor((CANVAS_H - OW_H * cellH) / 2);
+      const biomeBg: Record<string, string> = {
+        salt_dunes: '#0b181c',
+        bone_jungle: '#071c15',
+        kiln_ruins: '#1a1214',
+        fungal_marshes: '#130f21',
+        mountains: '#111d24',
+        river: '#082742',
+        settlement: '#0c2d3d',
+      };
 
       for (const tile of game.overworld) {
-        const px = ox + tile.x * cellW;
-        const py = oy + tile.y * cellH;
+        const px = tile.x * TILE_W;
+        const py = tile.y * TILE_H;
+        const cx = px + TILE_W / 2;
+        const cy = py + TILE_H / 2 + 1;
         const isCurrent = tile.x === game.owX && tile.y === game.owY;
 
-        ctx.fillStyle = isCurrent ? '#122c34' : tile.visited ? '#0a181d' : '#060e11';
-        ctx.fillRect(px + 3, py + 3, cellW - 6, cellH - 6);
-        ctx.strokeStyle = isCurrent ? '#fde047' : tile.biome === 'settlement' ? '#38bdf8' : '#1e3e47';
-        ctx.lineWidth = isCurrent ? 2 : 1;
-        ctx.strokeRect(px + 3, py + 3, cellW - 6, cellH - 6);
+        ctx.fillStyle = biomeBg[tile.biome] || '#061013';
+        ctx.fillRect(px, py, TILE_W, TILE_H);
 
+        ctx.globalAlpha = tile.visited || isCurrent ? 0.95 : 0.62;
         ctx.fillStyle = tile.color;
-        ctx.font = 'bold 26px "DejaVu Sans Mono", monospace';
-        ctx.fillText(tile.glyph, px + cellW / 2, py + cellH / 2 - 11);
 
-        ctx.fillStyle = isCurrent ? '#fef08a' : '#b7d0d6';
-        ctx.font = '10.5px "DejaVu Sans Mono", monospace';
-        const words = tile.name.split(' ');
-        if (words.length >= 2) {
-          ctx.fillText(words[0], px + cellW / 2, py + cellH - 20);
-          ctx.fillText(words.slice(1).join(' '), px + cellW / 2, py + cellH - 8);
+        if (tile.biome === 'river') {
+          ctx.fillStyle = '#1d6fa5';
+          ctx.fillRect(px, py, TILE_W, TILE_H);
+          ctx.fillStyle = '#7dd3fc';
+          ctx.font = 'bold 14px "DejaVu Sans Mono", monospace';
+          ctx.fillText('≈', cx, cy);
+        } else if (tile.biome === 'mountains') {
+          ctx.font = 'bold 15px "DejaVu Sans Mono", monospace';
+          ctx.fillText('▲', cx, cy);
+        } else if (tile.biome === 'bone_jungle') {
+          ctx.font = 'bold 15px "DejaVu Sans Mono", monospace';
+          ctx.fillText((tile.x + tile.y) % 2 === 0 ? '♣' : '♠', cx, cy);
+        } else if (tile.biome === 'salt_dunes') {
+          ctx.font = '14px "DejaVu Sans Mono", monospace';
+          ctx.fillText((tile.x * 3 + tile.y) % 2 === 0 ? '~' : '≈', cx, cy);
+        } else if (tile.biome === 'settlement') {
+          ctx.fillStyle = '#0e3c52';
+          ctx.fillRect(px + 1, py + 1, TILE_W - 2, TILE_H - 2);
+          ctx.fillStyle = '#38bdf8';
+          ctx.font = 'bold 17px "DejaVu Sans Mono", monospace';
+          ctx.fillText('♦', cx, cy);
         } else {
-          ctx.fillText(tile.name, px + cellW / 2, py + cellH - 12);
+          ctx.font = 'bold 14px "DejaVu Sans Mono", monospace';
+          ctx.fillText(tile.glyph, cx, cy);
         }
+        ctx.globalAlpha = 1;
 
         if (isCurrent) {
-          ctx.fillStyle = '#fde047';
-          ctx.font = 'bold 14px "DejaVu Sans Mono", monospace';
-          ctx.fillText('@', px + 14, py + 16);
+          ctx.fillStyle = 'rgba(253, 224, 71, 0.25)';
+          ctx.fillRect(px, py, TILE_W, TILE_H);
+          ctx.strokeStyle = '#fde047';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(px + 1, py + 1, TILE_W - 2, TILE_H - 2);
+          ctx.fillStyle = '#fef08a';
+          ctx.font = 'bold 17px "DejaVu Sans Mono", monospace';
+          ctx.fillText('@', cx, cy);
         }
       }
       return;
@@ -721,11 +797,11 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     if (lookCursor) {
       const px = lookCursor.x * TILE_W;
       const py = lookCursor.y * TILE_H;
-      ctx.strokeStyle = targetingAbility ? '#d8b4fe' : '#38bdf8';
+      ctx.strokeStyle = targetingMissile ? '#f87171' : targetingAbility ? '#d8b4fe' : '#38bdf8';
       ctx.lineWidth = 2;
       ctx.strokeRect(px + 1, py + 1, TILE_W - 2, TILE_H - 2);
     }
-  }, [phase, game, lookCursor, targetingAbility, getSprite, loadedVersion]);
+  }, [phase, game, lookCursor, targetingAbility, targetingMissile, getSprite, loadedVersion]);
 
   // Zone Minimap Canvas
   useEffect(() => {
@@ -780,13 +856,28 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   const handleCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
     if (game.viewMode === 'overworld') {
-      applyUpdate((prev) => performEnterZone(prev));
+      const gx = Math.floor(((e.clientX - rect.left) / rect.width) * OW_W);
+      const gy = Math.floor(((e.clientY - rect.top) / rect.height) * OW_H);
+      if (gx === game.owX && gy === game.owY) {
+        applyUpdate((prev) => performEnterZone(prev));
+      } else {
+        const dx = Math.sign(gx - game.owX);
+        const dy = Math.sign(gy - game.owY);
+        applyUpdate((prev) => performOverworldMove(prev, dx, dy));
+      }
       return;
     }
 
     const gx = Math.floor(((e.clientX - rect.left) / rect.width) * MAP_W);
     const gy = Math.floor(((e.clientY - rect.top) / rect.height) * MAP_H);
     if (!inBounds(gx, gy)) return;
+
+    if (targetingMissile) {
+      setTargetingMissile(false);
+      setLookCursor(null);
+      applyUpdate((prev) => performFireMissile(prev, gx, gy));
+      return;
+    }
 
     if (targetingAbility) {
       const ab = targetingAbility;
@@ -1068,8 +1159,10 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   const inspectedText =
     game.viewMode === 'overworld'
       ? `OVERWORLD [${game.owX},${game.owY}]: ${currentOw.name} — WASD/Arrows travel (1 dr), Enter or > to enter`
-      : targetingAbility
-        ? `TARGETING [${MUTATION_DEFS[targetingAbility].name.toUpperCase()}]: Click tile or press Enter (Esc cancel)`
+      : targetingMissile
+        ? `FIRE MISSILE: Click visible foe or press Enter (Ammo: ${p.ammo}) — Esc cancel`
+        : targetingAbility
+          ? `TARGETING [${MUTATION_DEFS[targetingAbility].name.toUpperCase()}]: Click tile or press Enter (Esc cancel)`
         : lookCursor
           ? describeTile(game, lookCursor.x, lookCursor.y, true)
           : describeTile(game, p.x, p.y);
@@ -1559,7 +1652,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         <div className="w-[330px] shrink-0 h-full bg-[#081519] flex flex-col min-h-0">
           {/* Zone Banner */}
           <div className="px-3 py-1.5 bg-[#0e2228] border-b border-[#244e59] text-xs text-[#5eead4] font-bold truncate">
-            {game.viewMode === 'overworld' ? 'Overworld Salt Wastes (7×7)' : game.zoneName}
+            {game.viewMode === 'overworld' ? 'Overworld Salt Wastes (40×25)' : game.zoneName}
           </div>
 
           {/* Live Zone Minimap */}
@@ -1646,6 +1739,11 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
               Active Effects
             </div>
             <div className="flex items-center gap-1.5 truncate text-xs mt-0.5">
+              {game.isLost && (
+                <span className="px-1.5 bg-[#3b1c0e] border border-[#f59e0b] text-[#fde68a] font-bold">
+                  LOST ({game.lostTurns}t)
+                </span>
+              )}
               {p.bleedTurns > 0 && (
                 <span className="px-1.5 bg-[#3b1215] border border-[#ef4444] text-[#fca5a5] font-bold">
                   BLEED {p.bleedTurns}t
@@ -1656,7 +1754,22 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                   LIMB -{severedParts.length}
                 </span>
               )}
-              {p.bleedTurns === 0 && severedParts.length === 0 && (
+              {p.sprintTurns > 0 && (
+                <span className="px-1.5 bg-[#0f2f36] border border-[#5eead4] text-[#99f6e4] font-bold">
+                  SPRINT {p.sprintTurns}t
+                </span>
+              )}
+              {p.salveTurns > 0 && (
+                <span className="px-1.5 bg-[#0f2e1c] border border-[#4ade80] text-[#bbf7d0] font-bold">
+                  SALVE {p.salveTurns}t
+                </span>
+              )}
+              {p.shadeTurns > 0 && (
+                <span className="px-1.5 bg-[#201638] border border-[#a78bfa] text-[#ddd6fe] font-bold">
+                  PHASE {p.shadeTurns}t
+                </span>
+              )}
+              {!game.isLost && p.bleedTurns === 0 && severedParts.length === 0 && p.sprintTurns === 0 && p.salveTurns === 0 && p.shadeTurns === 0 && (
                 <span className="text-[#b7d0d6] truncate">
                   {passiveBadges.length > 0 ? passiveBadges.join(' · ') : 'Healthy'}
                 </span>
@@ -1702,6 +1815,56 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                 </button>
               );
             })}
+
+            <button
+              type="button"
+              disabled={!getPlayerMissileWeapon(p) || p.ammo <= 0}
+              onClick={beginMissileTargeting}
+              className={`h-full min-w-[155px] px-2.5 border flex items-center gap-2 text-left transition-colors ${
+                targetingMissile
+                  ? 'bg-[#36161a] border-[#f87171] text-white'
+                  : getPlayerMissileWeapon(p) && p.ammo > 0
+                    ? 'bg-[#0e2228] hover:bg-[#173640] border-[#2d6270] text-[#e4f1f3] cursor-pointer'
+                    : 'bg-[#081418] border-[#18333b] text-[#4d6e75] cursor-not-allowed'
+              }`}
+            >
+              <Crosshair className="w-4 h-4 text-[#f87171] shrink-0" />
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center justify-between text-xs font-bold">
+                  <span className="truncate">{getPlayerMissileWeapon(p)?.name || 'No Missile'}</span>
+                  <span className="text-[10px] px-1 bg-[#071216] border border-[#2a5660] text-[#f87171] ml-1.5">
+                    X
+                  </span>
+                </div>
+                <div className="text-[11px] text-[#92b8c2]">Ammo: {p.ammo}</div>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              disabled={p.sprintCooldown > 0 && p.sprintTurns === 0}
+              onClick={() => applyUpdate((prev) => performToggleSprint(prev))}
+              className={`h-full min-w-[132px] px-2.5 border flex items-center gap-2 text-left transition-colors ${
+                p.sprintTurns > 0
+                  ? 'bg-[#12383e] border-[#5eead4] text-[#ccfbf1]'
+                  : p.sprintCooldown === 0
+                    ? 'bg-[#0e2228] hover:bg-[#173640] border-[#2d6270] text-[#e4f1f3] cursor-pointer'
+                    : 'bg-[#081418] border-[#18333b] text-[#4d6e75] cursor-not-allowed'
+              }`}
+            >
+              <FastForward className="w-4 h-4 text-[#5eead4] shrink-0" />
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center justify-between text-xs font-bold">
+                  <span>Sprint</span>
+                  <span className="text-[10px] px-1 bg-[#071216] border border-[#2a5660] text-[#5eead4] ml-1.5">
+                    P
+                  </span>
+                </div>
+                <div className="text-[11px] text-[#92b8c2]">
+                  {p.sprintTurns > 0 ? `On (${p.sprintTurns}t)` : p.sprintCooldown > 0 ? `CD ${p.sprintCooldown}t` : 'Ready'}
+                </div>
+              </div>
+            </button>
 
             <button
               type="button"

@@ -2,8 +2,8 @@
 
 export const MAP_W = 40;
 export const MAP_H = 25;
-export const OW_W = 7;
-export const OW_H = 7;
+export const OW_W = 40;
+export const OW_H = 25;
 
 export type TileKind =
   | 'wall'
@@ -18,6 +18,8 @@ export type OverworldBiome =
   | 'bone_jungle'
   | 'kiln_ruins'
   | 'fungal_marshes'
+  | 'mountains'
+  | 'river'
   | 'settlement';
 
 export interface OverworldTile {
@@ -44,7 +46,7 @@ export type LogTone =
   | 'mutation'
   | 'water';
 
-export type BodyPartSlot = 'head' | 'face' | 'body' | 'back' | 'arm' | 'hand' | 'feet';
+export type BodyPartSlot = 'head' | 'face' | 'body' | 'back' | 'arm' | 'hand' | 'feet' | 'missile';
 
 export type Genotype = 'mutant' | 'truekin';
 
@@ -218,6 +220,8 @@ export interface TobItem {
   dv?: number;
   healHp?: number;
   waterDrams?: number;
+  isRanged?: boolean;
+  tonicKind?: 'salve' | 'ubernostrum' | 'shade';
   valueDrams: number;
   description: string;
   x?: number;
@@ -282,6 +286,11 @@ export interface TobActor {
   waterDrams: number;
   thirst: number;
   bleedTurns: number;
+  ammo: number;
+  sprintTurns: number;
+  sprintCooldown: number;
+  salveTurns: number;
+  shadeTurns: number;
   hitFlash: number;
   aiState: 'idle' | 'hunting';
   lastSeenPlayer: { x: number; y: number } | null;
@@ -307,7 +316,8 @@ export type TobAudioCue =
   | 'stairs'
   | 'death'
   | 'mutation'
-  | 'sever';
+  | 'sever'
+  | 'fire';
 
 export interface TobGameState {
   seed: string;
@@ -317,6 +327,8 @@ export interface TobGameState {
   overworld: OverworldTile[];
   owX: number;
   owY: number;
+  isLost: boolean;
+  lostTurns: number;
   depth: number; // 0 = Surface, 1+ = Subterranean Strata
   zoneName: string;
   biomeTint: string;
@@ -406,6 +418,7 @@ export function buildBodyParts(hasMultipleArms: boolean): BodyPart[] {
     { id: 'r_hand', label: 'Right Hand', slot: 'hand', severable: true, severed: false, regrowTurns: 0, equipped: null },
     { id: 'l_hand', label: 'Left Hand', slot: 'hand', severable: true, severed: false, regrowTurns: 0, equipped: null },
     { id: 'feet', label: 'Feet', slot: 'feet', severable: true, severed: false, regrowTurns: 0, equipped: null },
+    { id: 'missile', label: 'Missile Weapon', slot: 'missile', severable: false, severed: false, regrowTurns: 0, equipped: null },
   ];
   if (hasMultipleArms) {
     parts.push(
@@ -439,6 +452,8 @@ interface ItemTemplate {
   dv?: number;
   healHp?: number;
   waterDrams?: number;
+  isRanged?: boolean;
+  tonicKind?: 'salve' | 'ubernostrum' | 'shade';
   valueDrams: number;
   minDepth: number;
   description: string;
@@ -603,6 +618,86 @@ const ITEM_TEMPLATES: ItemTemplate[] = [
     valueDrams: 15,
     minDepth: 0,
     description: 'Silent woven boots for slick cave stone. +2 DV.',
+  },
+  {
+    name: 'Short Bow',
+    kind: 'weapon',
+    slot: 'missile',
+    glyph: '}',
+    color: '#d97706',
+    isRanged: true,
+    diceCount: 1,
+    diceSides: 6,
+    basePV: 5,
+    maxPV: 7,
+    hitBonus: 1,
+    valueDrams: 16,
+    minDepth: 0,
+    description: 'Recurve salt-wood bow. Fires arrows at any visible foe ([X] Fire).',
+  },
+  {
+    name: 'Issachar Rifle',
+    kind: 'weapon',
+    slot: 'missile',
+    glyph: '}',
+    color: '#cbd5e1',
+    isRanged: true,
+    diceCount: 1,
+    diceSides: 10,
+    basePV: 7,
+    maxPV: 9,
+    hitBonus: 2,
+    valueDrams: 36,
+    minDepth: 1,
+    description: 'Long-barreled slug rifle. High penetration at range ([X] Fire).',
+  },
+  {
+    name: 'Laser Pistol',
+    kind: 'weapon',
+    slot: 'missile',
+    glyph: '}',
+    color: '#38bdf8',
+    isRanged: true,
+    diceCount: 2,
+    diceSides: 6,
+    basePV: 8,
+    maxPV: 10,
+    hitBonus: 2,
+    valueDrams: 52,
+    minDepth: 2,
+    description: 'Ancient beam sidearm. Punctures heavy armor ([X] Fire).',
+  },
+  {
+    name: 'Salve Injector',
+    kind: 'consumable',
+    glyph: '!',
+    color: '#22c55e',
+    tonicKind: 'salve',
+    healHp: 8,
+    valueDrams: 16,
+    minDepth: 0,
+    description: 'Medical tonic: heals 8 HP immediately + 3 HP/turn for 4 turns.',
+  },
+  {
+    name: 'Ubernostrum Injector',
+    kind: 'consumable',
+    glyph: '!',
+    color: '#f472b6',
+    tonicKind: 'ubernostrum',
+    healHp: 10,
+    valueDrams: 38,
+    minDepth: 0,
+    description: 'Rare regenerative tonic: heals 10 HP and instantly regrows a severed limb.',
+  },
+  {
+    name: 'Shade Oil Injector',
+    kind: 'consumable',
+    glyph: '!',
+    color: '#a78bfa',
+    tonicKind: 'shade',
+    valueDrams: 26,
+    minDepth: 1,
+    description: 'Phase tonic: +10 DV and acid/bleed immunity for 6 turns.',
   },
   {
     name: 'Witchwood Bark',
@@ -869,7 +964,9 @@ const BIOME_META: Record<OverworldBiome, { name: string; glyph: string; color: s
   salt_dunes: { name: 'Salt Dunes', glyph: '~', color: '#e6d5a7' },
   bone_jungle: { name: 'Bone Jungle', glyph: 'T', color: '#86efac' },
   kiln_ruins: { name: 'Kiln Ruins', glyph: 'Π', color: '#fca5a5' },
-  fungal_marshes: { name: 'Fungal Marshes', glyph: '"', color: '#c4b5fd' },
+  fungal_marshes: { name: 'Fungal Marshes', glyph: '"', color: '#c084fc' },
+  mountains: { name: 'Spindle Mountains', glyph: '^', color: '#cbd5e1' },
+  river: { name: 'Salt River', glyph: '≈', color: '#38bdf8' },
   settlement: { name: 'Oakhaven Cistern', glyph: '♦', color: '#38bdf8' },
 };
 
@@ -892,7 +989,7 @@ export function getActorAV(actor: TobActor): number {
 }
 
 export function getActorDV(actor: TobActor): number {
-  let dv = actor.baseDV + attrMod(actor.attrs.agi);
+  let dv = actor.baseDV + attrMod(actor.attrs.agi) + (actor.shadeTurns > 0 ? 10 : 0);
   for (const part of actor.bodyParts) {
     if (!part.severed && part.equipped?.dv) {
       dv += part.equipped.dv;
@@ -1075,24 +1172,62 @@ export function computeFov(
 // ============================================================================
 function generateOverworld(rng: { rngState: number }): OverworldTile[] {
   const tiles: OverworldTile[] = [];
-  const biomes: OverworldBiome[] = ['salt_dunes', 'bone_jungle', 'kiln_ruins', 'fungal_marshes'];
+  const riverX = new Int32Array(OW_H);
+  let rx = 16 + randInt(rng, -2, 2);
+  for (let y = 0; y < OW_H; y++) {
+    riverX[y] = rx;
+    rx = Math.max(10, Math.min(26, rx + randInt(rng, -1, 1)));
+  }
+
+  const lakeCx = 32;
+  const lakeCy = 18;
+
   for (let y = 0; y < OW_H; y++) {
     for (let x = 0; x < OW_W; x++) {
       let biome: OverworldBiome;
-      if ((x === 3 && y === 3) || (x === 1 && y === 5) || (x === 5 && y === 1)) {
+      let customName: string | null = null;
+
+      // 3 Named Settlements
+      if (x === 18 && y === 12) {
         biome = 'settlement';
+        customName = 'Oakhaven Cistern';
+      } else if (x === 7 && y === 17) {
+        biome = 'settlement';
+        customName = 'Salt-Well Outpost';
+      } else if (x === 31 && y === 6) {
+        biome = 'settlement';
+        customName = 'Spindle Bazaar';
       } else {
-        biome = pickOne(rng, biomes);
+        // Southeastern Salt Lake
+        const lakeDist = Math.hypot((x - lakeCx) * 0.85, (y - lakeCy) * 1.15);
+        // Winding River
+        const onRiver = Math.abs(x - riverX[y]) <= (y > 14 && y < 20 ? 1 : 0);
+
+        if (lakeDist < 3.6 || onRiver) {
+          biome = 'river';
+          customName = lakeDist < 3.6 ? 'Brine Mere' : 'Salt River';
+        } else if (y <= 2 + (x % 3 === 0 ? 1 : 0) || (x > 24 && y < 6 && nextRand(rng) < 0.55)) {
+          biome = 'mountains';
+        } else if (x < 9 + Math.floor(Math.sin(y * 0.4) * 2)) {
+          biome = 'salt_dunes';
+        } else if (x > 28 + Math.floor(Math.cos(y * 0.35) * 2)) {
+          biome = 'fungal_marshes';
+        } else {
+          // Central basin: Bone Jungle with pockets of Kiln Ruins
+          const ruinNoise = Math.sin(x * 0.55) * Math.cos(y * 0.55) + (nextRand(rng) - 0.5) * 0.6;
+          biome = ruinNoise > 0.35 ? 'kiln_ruins' : 'bone_jungle';
+        }
       }
+
       const meta = BIOME_META[biome];
       tiles.push({
         x,
         y,
         biome,
-        name: biome === 'settlement' ? (x === 3 ? 'Oakhaven Cistern' : x === 1 ? 'Salt-Well Outpost' : 'Spindle Bazaar') : meta.name,
+        name: customName || meta.name,
         glyph: meta.glyph,
         color: meta.color,
-        visited: x === 3 && y === 3,
+        visited: Math.hypot(x - 18, y - 12) <= 2.2,
       });
     }
   }
@@ -1119,7 +1254,9 @@ function generateStratumMap(
       ? 0.14
       : depth === 0 && biome === 'salt_dunes'
         ? 0.28
-        : 0.45;
+        : depth === 0 && biome === 'mountains'
+          ? 0.52
+          : 0.45;
 
   for (let y = 0; y < MAP_H; y++) {
     for (let x = 0; x < MAP_W; x++) {
@@ -1227,7 +1364,7 @@ function generateStratumMap(
         const roll = nextRand(rng);
         const kind: TileKind = roll < 0.08 ? 'rubble' : 'floor';
         let liquid: LiquidPool | null = null;
-        const puddleChance = biome === 'fungal_marshes' ? 0.07 : 0.035;
+        const puddleChance = biome === 'river' ? 0.14 : biome === 'fungal_marshes' ? 0.07 : 0.035;
         if (roll >= 0.08 && roll < 0.08 + puddleChance) {
           const lRoll = nextRand(rng);
           const lKind: LiquidKind =
@@ -1305,6 +1442,8 @@ function createItemFromTemplate(
     dv: tpl.dv,
     healHp: tpl.healHp,
     waterDrams: tpl.waterDrams,
+    isRanged: tpl.isRanged,
+    tonicKind: tpl.tonicKind,
     valueDrams: tpl.valueDrams,
     description: tpl.description,
     x,
@@ -1361,6 +1500,11 @@ function createMerchantActor(
     waterDrams: 120,
     thirst: 0,
     bleedTurns: 0,
+    ammo: 12,
+    sprintTurns: 0,
+    sprintCooldown: 0,
+    salveTurns: 0,
+    shadeTurns: 0,
     hitFlash: 0,
     aiState: 'idle',
     lastSeenPlayer: null,
@@ -1470,6 +1614,11 @@ function populateStratum(
         waterDrams: randInt(state, 1, 5),
         thirst: 0,
         bleedTurns: 0,
+        ammo: 0,
+        sprintTurns: 0,
+        sprintCooldown: 0,
+        salveTurns: 0,
+        shadeTurns: 0,
         hitFlash: 0,
         aiState: 'idle',
         lastSeenPlayer: null,
@@ -1501,8 +1650,8 @@ export function createInitialTobState(
   const actualSeed = seed || `TOB-${Date.now().toString(36).toUpperCase()}`;
   const rng = { rngState: hashSeed(actualSeed) };
   const overworld = generateOverworld(rng);
-  const owX = 3;
-  const owY = 3;
+  const owX = 18;
+  const owY = 12;
   const startTile = overworld[owIdxOf(owX, owY)];
   const depth = 0;
   const map = generateStratumMap(rng, depth, startTile.biome);
@@ -1519,12 +1668,19 @@ export function createInitialTobState(
   const bodyParts = buildBodyParts(mutations.includes('multiple_arms'));
   const starterWeapon = createItemFromTemplate(idGen, ITEM_TEMPLATES[2]); // Bone Cleaver
   const starterArmor = createItemFromTemplate(idGen, ITEM_TEMPLATES[6]); // Salt-Cured Leather
-  const starterBark = createItemFromTemplate(idGen, ITEM_TEMPLATES[12]); // Witchwood Bark
+  const starterBowTpl = ITEM_TEMPLATES.find((t) => t.name === 'Short Bow')!;
+  const starterSalveTpl = ITEM_TEMPLATES.find((t) => t.name === 'Salve Injector')!;
+  const starterUberTpl = ITEM_TEMPLATES.find((t) => t.name === 'Ubernostrum Injector')!;
+  const starterBow = createItemFromTemplate(idGen, starterBowTpl);
+  const starterSalve = createItemFromTemplate(idGen, starterSalveTpl);
+  const starterUber = createItemFromTemplate(idGen, starterUberTpl);
 
   const rHand = bodyParts.find((bp) => bp.id === 'r_hand');
   if (rHand) rHand.equipped = starterWeapon;
   const torso = bodyParts.find((bp) => bp.id === 'body');
   if (torso) torso.equipped = starterArmor;
+  const missileSlot = bodyParts.find((bp) => bp.id === 'missile');
+  if (missileSlot) missileSlot.equipped = starterBow;
 
   const abilities: ActiveAbilityState[] = mutations
     .filter((m) => MUTATION_DEFS[m].active)
@@ -1576,10 +1732,15 @@ export function createInitialTobState(
       basePV: 3,
       maxPV: 5,
     },
-    inventory: [starterBark],
+    inventory: [starterSalve, starterUber],
     waterDrams: 48,
     thirst: 0,
     bleedTurns: 0,
+    ammo: 12,
+    sprintTurns: 0,
+    sprintCooldown: 0,
+    salveTurns: 0,
+    shadeTurns: 0,
     hitFlash: 0,
     aiState: 'idle',
     lastSeenPlayer: null,
@@ -1593,6 +1754,8 @@ export function createInitialTobState(
     overworld,
     owX,
     owY,
+    isLost: false,
+    lostTurns: 0,
     depth,
     zoneName: `${startTile.name} (Surface)`,
     biomeTint: startTile.color,
@@ -1880,6 +2043,7 @@ function handleEnemyDeath(state: TobGameState, enemy: TobActor): void {
     return;
   }
 
+  if (nextRand(state) < 0.45) { state.player.ammo += randInt(state, 2, 5); }
   state.player.xp += enemy.xpReward;
   pushLog(state, `The ${enemy.name} collapses! (+${enemy.xpReward} XP)`, 'loot');
 
@@ -2077,14 +2241,36 @@ export function performOverworldMove(prev: TobGameState, dx: number, dy: number)
   state.owX = nx;
   state.owY = ny;
   state.overworld = state.overworld.map((t) =>
-    t.x === nx && t.y === ny ? { ...t, visited: true } : t
+    Math.abs(t.x - nx) <= 1 && Math.abs(t.y - ny) <= 1 ? { ...t, visited: true } : t
   );
-  // Overworld travel costs 1 dram of water
+
   if (state.player.waterDrams > 0) {
     state.player.waterDrams -= 1;
   }
   state.turn += 10;
+
   const tile = state.overworld[owIdxOf(nx, ny)];
+
+  // Qud "Get Lost" roll in wild biomes
+  const lostChance =
+    tile.biome === 'settlement'
+      ? 0
+      : tile.biome === 'salt_dunes' || tile.biome === 'river'
+        ? 0.06
+        : 0.12;
+
+  if (lostChance > 0 && nextRand(state) < lostChance) {
+    const dropped = performEnterZone(state);
+    dropped.isLost = true;
+    dropped.lostTurns = randInt(dropped, 14, 24);
+    pushLog(
+      dropped,
+      `You are LOST in ${tile.name}! Explore the zone to regain your bearings.`,
+      'damage'
+    );
+    return dropped;
+  }
+
   pushLog(state, `Traveled to ${tile.name} [${nx},${ny}]. Press Enter or > to enter zone.`, 'system');
   state.pendingAudio.push('step');
   return state;
@@ -2126,6 +2312,11 @@ export function performExitToOverworld(prev: TobGameState): TobGameState {
   if (prev.depth > 0) {
     const s = cloneForMutation(prev);
     pushLog(s, 'You must ascend to the surface (Stratum 0) before opening the Overworld.', 'info');
+    return s;
+  }
+  if (prev.isLost) {
+    const s = cloneForMutation(prev);
+    pushLog(s, `You are lost! Explore for ${prev.lostTurns} more turns to regain your bearings.`, 'damage');
     return s;
   }
   if (hasVisibleHostile(prev)) {
@@ -2274,12 +2465,14 @@ function advanceScheduler(state: TobGameState): void {
     let minTicks = Infinity;
     for (const a of actors) {
       const needed = Math.max(0, 100 - a.energy);
-      const ticks = needed / Math.max(25, a.quickness);
+      const effQn = a.quickness + (a.sprintTurns > 0 ? 50 : 0);
+      const ticks = needed / Math.max(25, effQn);
       if (ticks < minTicks) minTicks = ticks;
     }
     if (minTicks > 0 && Number.isFinite(minTicks)) {
       for (const a of actors) {
-        a.energy += a.quickness * minTicks;
+        const effQn = a.quickness + (a.sprintTurns > 0 ? 50 : 0);
+        a.energy += effQn * minTicks;
       }
     }
 
@@ -2308,7 +2501,30 @@ function advanceScheduler(state: TobGameState): void {
       }
     }
 
-    if (state.player.bleedTurns > 0) {
+    if (state.isLost) {
+      state.lostTurns -= 1;
+      if (state.lostTurns <= 0) {
+        state.isLost = false;
+        state.lostTurns = 0;
+        pushLog(state, 'You recognize a ridge landmark and regain your bearings!', 'system');
+      }
+    }
+
+    if (state.player.sprintTurns > 0) {
+      state.player.sprintTurns -= 1;
+      if (state.player.sprintTurns === 0) pushLog(state, 'Your sprint ends.', 'info');
+    }
+    if (state.player.sprintCooldown > 0) state.player.sprintCooldown -= 1;
+    if (state.player.salveTurns > 0) {
+      state.player.salveTurns -= 1;
+      state.player.hp = Math.min(state.player.maxHp, state.player.hp + 3);
+    }
+    if (state.player.shadeTurns > 0) {
+      state.player.shadeTurns -= 1;
+      if (state.player.shadeTurns === 0) pushLog(state, 'The shade oil fades—you return to full phase.', 'mutation');
+    }
+
+    if (state.player.bleedTurns > 0 && state.player.shadeTurns === 0) {
       state.player.bleedTurns -= 1;
       state.player.hp -= 1;
       pushLog(state, 'Blood trickles from your severed wound (-1 HP).', 'damage');
@@ -2542,7 +2758,30 @@ export function performUseOrEquipItem(prev: TobGameState, itemId: string): TobGa
 
   if (item.kind === 'consumable') {
     state.player.inventory = state.player.inventory.filter((i) => i.id !== itemId);
-    if (item.healHp) {
+    if (item.tonicKind === 'salve') {
+      const before = state.player.hp;
+      state.player.hp = Math.min(state.player.maxHp, state.player.hp + (item.healHp ?? 8));
+      state.player.salveTurns = Math.max(state.player.salveTurns, 4);
+      pushLog(state, `You inject Salve (+${state.player.hp - before} HP, +3 HP/turn for 4 turns).`, 'mutation');
+      state.pendingAudio.push('drink');
+    } else if (item.tonicKind === 'ubernostrum') {
+      const before = state.player.hp;
+      state.player.hp = Math.min(state.player.maxHp, state.player.hp + (item.healHp ?? 10));
+      state.player.bleedTurns = 0;
+      const severed = state.player.bodyParts.find((bp) => bp.severed);
+      if (severed) {
+        severed.severed = false;
+        severed.regrowTurns = 0;
+        pushLog(state, `Ubernostrum surges through you—your severed ${severed.label} regrows instantly!`, 'mutation');
+      } else {
+        pushLog(state, `You inject Ubernostrum (+${state.player.hp - before} HP, bleeding stopped).`, 'mutation');
+      }
+      state.pendingAudio.push('mutation');
+    } else if (item.tonicKind === 'shade') {
+      state.player.shadeTurns = 6;
+      pushLog(state, 'You inject Shade Oil—your silhouette blurs out of phase (+10 DV for 6 turns)!', 'mutation');
+      state.pendingAudio.push('mutation');
+    } else if (item.healHp) {
       const before = state.player.hp;
       state.player.hp = Math.min(state.player.maxHp, state.player.hp + item.healHp);
       pushLog(state, `You consume ${item.name} (+${state.player.hp - before} HP).`, 'mutation');
@@ -2765,4 +3004,80 @@ export function describeTile(state: TobGameState, x: number, y: number, includeS
   }
 
   return parts.join(' — ');
+}
+
+// ============================================================================
+// Sprint & Missile Weapon Firing (Tier 1)
+// ============================================================================
+export function getPlayerMissileWeapon(player: TobActor): TobItem | null {
+  const slot = player.bodyParts.find((bp) => bp.slot === 'missile' && !bp.severed);
+  return slot?.equipped ?? null;
+}
+
+export function performToggleSprint(prev: TobGameState): TobGameState {
+  if (prev.gameOver || prev.viewMode !== 'local') return prev;
+  if (prev.player.sprintTurns > 0) return prev;
+  if (prev.player.sprintCooldown > 0) {
+    const s = cloneForMutation(prev);
+    pushLog(s, `Sprint is on cooldown (${prev.player.sprintCooldown} turns).`, 'info');
+    return s;
+  }
+  const state = cloneForMutation(prev);
+  state.player.sprintTurns = 6;
+  state.player.sprintCooldown = 20;
+  pushLog(state, 'You break into a Sprint (+50 Quickness for 6 turns)!', 'system');
+  state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'SPRINT!', color: '#5eead4' });
+  state.pendingAudio.push('step');
+  return state;
+}
+
+export function performFireMissile(
+  prev: TobGameState,
+  targetX: number,
+  targetY: number
+): TobGameState {
+  if (prev.gameOver || prev.viewMode !== 'local' || !inBounds(targetX, targetY)) return prev;
+  const missile = getPlayerMissileWeapon(prev.player);
+  if (!missile) {
+    const s = cloneForMutation(prev);
+    pushLog(s, 'You have no missile weapon equipped.', 'info');
+    return s;
+  }
+  if (prev.player.ammo <= 0) {
+    const s = cloneForMutation(prev);
+    pushLog(s, 'Out of ammunition!', 'damage');
+    return s;
+  }
+  if (prev.visible[idxOf(targetX, targetY)] !== 1) {
+    const s = cloneForMutation(prev);
+    pushLog(s, 'Target is outside your line of sight.', 'info');
+    return s;
+  }
+
+  const target = prev.enemies.find((e) => e.x === targetX && e.y === targetY);
+  if (!target) {
+    const s = cloneForMutation(prev);
+    pushLog(s, 'No creature stands on that tile.', 'info');
+    return s;
+  }
+
+  const state = cloneForMutation(prev);
+  state.player.ammo -= 1;
+  state.pendingAudio.push('fire');
+
+  const defender = state.enemies.find((e) => e.id === target.id)!;
+  const weapon: WeaponProfile = {
+    name: missile.name,
+    diceCount: missile.diceCount ?? 1,
+    diceSides: missile.diceSides ?? 6,
+    dmgBonus: missile.dmgBonus ?? 0,
+    pv: missile.basePV ?? 5,
+    hitBonus: missile.hitBonus ?? 1,
+    canDismember: false,
+  };
+
+  resolveSingleWeaponSwing(state, state.player, defender, weapon, false);
+  state.player.energy -= 100;
+  advanceScheduler(state);
+  return state;
 }
