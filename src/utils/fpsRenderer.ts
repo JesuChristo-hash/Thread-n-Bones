@@ -16928,7 +16928,7 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
       const spr = cp.downed ? megaSprites.coopOperativeDownRaw : megaSprites.coopOperativeRaw;
       const sprW = cp.downed ? 0.72 : 0.62;
       const sprH = cp.downed ? 0.44 : 0.94;
-      const baseZ = bp.floorZ + (cp.downed ? 0.22 : 0.47);
+      const baseZ = bp.floorZ;
       drawWorldPropSprite(
         fc,
         spr,
@@ -18935,8 +18935,7 @@ function renderWorldBillboards(fc: FramePassContext): void {
       if (sx < -40 || sx > Wpx + 40) continue;
       const zCol = Math.max(0, Math.min(BUF_W - 1, Math.floor((sx / Wpx) * BUF_W)));
       if (ty > state.zBuffer[zCol] + 0.45) continue;
-      const spriteH = (Hpx / ty) * (cp.downed ? 0.52 : 0.96);
-      const labelY = horizPx - spriteH * 0.56;
+      const labelY = horizPx - (Hpx / ty) * (cp.downed ? 0.02 : 0.46);
       const hpFrac = cp.maxHp > 0 ? Math.max(0, Math.min(1, cp.hp / cp.maxHp)) : 0;
       const barW = Math.max(34, Math.min(72, 130 / ty));
       const barH = 4;
