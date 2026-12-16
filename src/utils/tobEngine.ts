@@ -319,12 +319,24 @@ export type TobAudioCue =
   | 'sever'
   | 'fire';
 
+export interface CachedZone {
+  zoneName: string;
+  biomeTint: string;
+  tiles: TileCell[];
+  explored: Uint8Array;
+  enemies: TobActor[];
+  groundItems: TobItem[];
+  playerX: number;
+  playerY: number;
+}
+
 export interface TobGameState {
   seed: string;
   rngState: number;
   turn: number;
   viewMode: 'overworld' | 'local';
   overworld: OverworldTile[];
+  zoneCache: Record<string, CachedZone>;
   owX: number;
   owY: number;
   isLost: boolean;
@@ -1752,6 +1764,7 @@ export function createInitialTobState(
     turn: 1,
     viewMode: 'local',
     overworld,
+    zoneCache: {},
     owX,
     owY,
     isLost: false,
@@ -2279,16 +2292,42 @@ export function performOverworldMove(prev: TobGameState, dx: number, dy: number)
 export function performEnterZone(prev: TobGameState): TobGameState {
   if (prev.viewMode !== 'overworld' || prev.gameOver) return prev;
   const state = cloneForMutation(prev);
+  const cacheKey = `${state.owX}:${state.owY}:0`;
+  const cached = state.zoneCache[cacheKey];
+
+  state.viewMode = 'local';
+  state.depth = 0;
+  state.visible = new Uint8Array(MAP_W * MAP_H);
+
+  if (cached) {
+    state.zoneName = cached.zoneName;
+    state.biomeTint = cached.biomeTint;
+    state.tiles = cached.tiles;
+    state.explored = new Uint8Array(cached.explored);
+    state.enemies = cached.enemies;
+    state.groundItems = cached.groundItems;
+    state.player.x = cached.playerX;
+    state.player.y = cached.playerY;
+    computeFov(
+      state.tiles,
+      state.player.x,
+      state.player.y,
+      getPlayerFovRadius(state.player),
+      state.visible,
+      state.explored
+    );
+    pushLog(state, `Returned to ${state.zoneName}.`, 'system');
+    state.pendingAudio.push('stairs');
+    return state;
+  }
+
   const owTile = state.overworld[owIdxOf(state.owX, state.owY)];
   const zoneRng = { rngState: hashSeed(`${state.seed}:ow:${state.owX}:${state.owY}:0`) };
   const map = generateStratumMap(zoneRng, 0, owTile.biome);
 
-  state.viewMode = 'local';
-  state.depth = 0;
   state.zoneName = `${owTile.name} (Surface)`;
   state.biomeTint = owTile.color;
   state.tiles = map.tiles;
-  state.visible = new Uint8Array(MAP_W * MAP_H);
   state.explored = new Uint8Array(MAP_W * MAP_H);
   state.player.x = map.spawn.x;
   state.player.y = map.spawn.y;
@@ -2325,6 +2364,20 @@ export function performExitToOverworld(prev: TobGameState): TobGameState {
     return s;
   }
   const state = cloneForMutation(prev);
+  const cacheKey = `${state.owX}:${state.owY}:${state.depth}`;
+  state.zoneCache = {
+    ...state.zoneCache,
+    [cacheKey]: {
+      zoneName: state.zoneName,
+      biomeTint: state.biomeTint,
+      tiles: state.tiles,
+      explored: new Uint8Array(state.explored),
+      enemies: state.enemies,
+      groundItems: state.groundItems,
+      playerX: state.player.x,
+      playerY: state.player.y,
+    },
+  };
   state.viewMode = 'overworld';
   state.activeTradeNpcId = null;
   pushLog(state, 'You climb onto the salt ridge and consult the Overworld.', 'system');
