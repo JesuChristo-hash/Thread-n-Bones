@@ -8,6 +8,6 @@ export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey);
 export const supabase: SupabaseClient | null =
   supabaseUrl && supabaseAnonKey
     ? createClient(supabaseUrl, supabaseAnonKey, {
-        realtime: { params: { eventsPerSecond: 10 } },
+        realtime: { params: { eventsPerSecond: 40 } },
       })
     : null;

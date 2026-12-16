@@ -6055,38 +6055,54 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
     })
   );
 
+  // Upgraded tactical operative sprite v2
   const coopOperativeRaw = addRawOutline(
-    bakeRawSprite(40, 62, (px) => {
-      // Tactical boots & armored legs
-      rectRaw(px, 11, 44, 7, 15, 28, 34, 44, 0);
-      rectRaw(px, 22, 44, 7, 15, 28, 34, 44, 0);
-      rectRaw(px, 10, 56, 8, 4, 18, 22, 28, 0);
-      rectRaw(px, 22, 56, 8, 4, 18, 22, 28, 0);
-      // Armored chest rig & trench coat
-      rectRaw(px, 10, 20, 20, 25, 42, 50, 64, 0);
-      rectRaw(px, 12, 22, 16, 18, 62, 74, 92, 0);
-      rectRaw(px, 14, 24, 12, 6, 88, 104, 126, 20);
-      // Shoulder pauldrons & rifle silhouette
-      rectRaw(px, 6, 21, 5, 16, 36, 44, 58, 0);
-      rectRaw(px, 29, 21, 5, 16, 36, 44, 58, 0);
-      rectRaw(px, 23, 30, 14, 4, 22, 26, 34, 0);
-      rectRaw(px, 32, 31, 6, 2, 180, 220, 255, 180);
-      // Helmet & glowing tactical visor (tinted by slot color at draw time)
-      rectRaw(px, 13, 6, 14, 13, 38, 46, 58, 0);
-      rectRaw(px, 15, 5, 10, 3, 64, 76, 94, 0);
-      rectRaw(px, 14, 10, 12, 4, 235, 248, 255, 255);
-      rectRaw(px, 16, 11, 8, 2, 255, 255, 255, 255);
+    bakeRawSprite(44, 66, (px) => {
+      // Combat boots & reinforced greaves
+      rectRaw(px, 11, 58, 9, 5, 16, 20, 26, 0);
+      rectRaw(px, 24, 58, 9, 5, 16, 20, 26, 0);
+      rectRaw(px, 12, 44, 7, 14, 30, 38, 50, 0);
+      rectRaw(px, 25, 44, 7, 14, 30, 38, 50, 0);
+      rectRaw(px, 13, 49, 5, 4, 58, 70, 88, 0); // left kneepad
+      rectRaw(px, 26, 49, 5, 4, 58, 70, 88, 0); // right kneepad
+      // Tactical trench & armored plate carrier
+      rectRaw(px, 10, 21, 24, 24, 34, 42, 56, 0);
+      rectRaw(px, 12, 22, 20, 17, 54, 66, 84, 0);
+      rectRaw(px, 15, 24, 14, 7, 78, 94, 118, 25); // chest plate
+      rectRaw(px, 13, 33, 5, 5, 38, 46, 60, 0); // mag pouch L
+      rectRaw(px, 20, 33, 5, 5, 38, 46, 60, 0); // mag pouch M
+      rectRaw(px, 27, 33, 4, 5, 38, 46, 60, 0); // mag pouch R
+      rectRaw(px, 19, 26, 6, 3, 210, 238, 255, 220); // IFF chest core
+      // Shoulder pauldrons & sleeves
+      rectRaw(px, 6, 21, 5, 15, 42, 52, 68, 0);
+      rectRaw(px, 33, 21, 5, 15, 42, 52, 68, 0);
+      rectRaw(px, 7, 22, 3, 5, 92, 110, 134, 40);
+      rectRaw(px, 34, 22, 3, 5, 92, 110, 134, 40);
+      // Carbine held at ready across torso
+      rectRaw(px, 15, 31, 22, 4, 20, 24, 32, 0);
+      rectRaw(px, 22, 30, 11, 2, 72, 86, 104, 0);
+      rectRaw(px, 35, 32, 7, 2, 165, 218, 255, 190); // barrel / sight glow
+      rectRaw(px, 24, 35, 3, 5, 28, 34, 44, 0); // rifle mag
+      // Tactical helmet, ear comms & illuminated visor
+      rectRaw(px, 14, 5, 16, 15, 36, 44, 58, 0);
+      rectRaw(px, 16, 4, 12, 3, 68, 82, 104, 0);
+      rectRaw(px, 12, 10, 2, 6, 56, 68, 86, 0); // comms L
+      rectRaw(px, 30, 10, 2, 6, 56, 68, 86, 0); // comms R
+      rectRaw(px, 15, 10, 14, 4, 225, 246, 255, 255); // visor
+      rectRaw(px, 17, 11, 10, 2, 255, 255, 255, 255); // visor core
     })
   );
 
   const coopOperativeDownRaw = addRawOutline(
-    bakeRawSprite(44, 30, (px) => {
-      // Kneeling / downed silhouette with crimson distress beacon
-      rectRaw(px, 6, 16, 32, 10, 36, 42, 54, 0);
-      rectRaw(px, 10, 12, 20, 10, 56, 66, 82, 0);
-      rectRaw(px, 15, 6, 12, 9, 44, 52, 66, 0);
-      rectRaw(px, 17, 9, 8, 3, 255, 90, 90, 255);
-      rectRaw(px, 20, 2, 4, 4, 255, 68, 68, 255);
+    bakeRawSprite(46, 32, (px) => {
+      // Crouched / downed operative with last-stand sidearm & distress beacon
+      rectRaw(px, 5, 18, 34, 10, 30, 36, 48, 0);
+      rectRaw(px, 10, 13, 21, 11, 52, 64, 82, 0);
+      rectRaw(px, 29, 15, 11, 3, 22, 26, 34, 0); // last-stand pistol
+      rectRaw(px, 37, 15, 4, 2, 235, 245, 255, 180);
+      rectRaw(px, 15, 6, 13, 10, 40, 48, 62, 0);
+      rectRaw(px, 17, 9, 9, 3, 255, 96, 96, 255);
+      rectRaw(px, 20, 1, 5, 5, 255, 64, 64, 255); // pulsing beacon
     })
   );
 

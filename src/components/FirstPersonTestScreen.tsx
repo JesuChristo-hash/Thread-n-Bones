@@ -2590,6 +2590,8 @@ export default function FirstPersonTestScreen({
   usedShrinesRef.current = usedShrineIds;
   const wayfinderRef = useRef(wayfinderLit);
   wayfinderRef.current = wayfinderLit;
+  const coopMenuOpenRef = useRef(false);
+  coopMenuOpenRef.current = Boolean(isPaused && nachtCoop?.mode === 'COOP');
   const modalPausedRef = useRef(false);
   modalPausedRef.current = Boolean(
     offeringEntity ||
@@ -2598,7 +2600,7 @@ export default function FirstPersonTestScreen({
       mapExpanded ||
       showDepthSelector ||
       nachtGameOver ||
-      isPaused ||
+      (isPaused && nachtCoop?.mode !== 'COOP') ||
       floorTransition?.phase === 'ARMING' ||
       floorTransition?.phase === 'CLOSING' ||
       floorTransition?.phase === 'HOLD'
@@ -3367,6 +3369,7 @@ export default function FirstPersonTestScreen({
     reviveTargetId: null as string | null,
     reviveTargetName: null as string | null,
     reviveProgress: 0,
+    prevWeaponId: null as MegaWeaponId | null,
   });
   const meleeStateRef = useRef({ cooldown: 0, slashFlash: 0 });
   const grenadesRef = useRef({ count: 2, cooldown: 0 });
@@ -3381,6 +3384,7 @@ export default function FirstPersonTestScreen({
       vz: number;
       fuse: number;
       sparkId: string;
+      remote?: boolean;
     }>
   >([]);
   const reviveKeyHeldRef = useRef(false);
@@ -3396,6 +3400,26 @@ export default function FirstPersonTestScreen({
   const coopHudLastPushRef = useRef(0);
   const performNachtMeleeRef = useRef<() => void>(() => {});
   const throwNachtGrenadeRef = useRef<() => void>(() => {});
+  const gamepadStateRef = useRef({
+    rtPrev: false,
+    ltPrev: false,
+    xPrev: false,
+    yPrev: false,
+    bPrev: false,
+    r3Prev: false,
+    rbPrev: false,
+    l3Prev: false,
+    startPrev: false,
+    selectPrev: false,
+    sprintLatch: false,
+  });
+  const gamepadActionsRef = useRef({
+    interact: () => {},
+    vent: () => {},
+    switchWeapon: (_id: MegaWeaponId) => {},
+    togglePause: () => {},
+    toggleScoreboard: () => {},
+  });
   const coopEnemyTargetsRef = useRef(new Map<string, { x: number; y: number }>());
   const sendCoopIntent = useCallback((intent: NachtCoopClientIntent) => {
     const ch = coopChannelRef.current;
@@ -3503,7 +3527,66 @@ export default function FirstPersonTestScreen({
       c.hpRegenerating = false;
       c.hurtFlash = 0;
       try { ChiptuneAudio.playNachtPowerUp?.('MAX_AMMO'); } catch {}
+      if (ds.prevWeaponId) {
+        syncNachtWeaponToRef(nachtSessionRef.current, { equipAnimVal: 0.25 });
+        ds.prevWeaponId = null;
+      }
       showWhisper(`REVIVED BY ${rp.reviverName || 'SQUAD'}`, 2600, 'CRITICAL');
+    });
+
+    ch.on('broadcast', { event: 'CQC_FX' }, ({ payload }) => {
+      const fx = payload as
+        | { kind: 'MELEE'; x: number; y: number; angle: number }
+        | { kind: 'FRAG_THROW'; x: number; y: number; vx: number; vy: number; vz: number }
+        | undefined;
+      if (!fx) return;
+      if (fx.kind === 'MELEE') {
+        for (let k = -1; k <= 1; k++) {
+          const a = fx.angle + k * 0.28;
+          megaProjectilesRef.current.push({
+            id: `sp-rmel-${performance.now()}-${k}-${Math.random()}`,
+            owner: 'SPARK',
+            kind: 'HEADSHOT_SPARK',
+            x: fx.x + Math.cos(a) * 0.72,
+            y: fx.y + Math.sin(a) * 0.72,
+            z: 0.56 + k * 0.08,
+            vx: Math.cos(a) * 1.4,
+            vy: Math.sin(a) * 1.4,
+            vz: 0,
+            life: 0.18,
+          });
+        }
+        if (Math.hypot(fx.x - camRef.current.x, fx.y - camRef.current.y) < 10) {
+          try { ChiptuneAudio.playWeaponEquip?.(); } catch {}
+        }
+      } else if (fx.kind === 'FRAG_THROW') {
+        const gid = `rfrag-${performance.now()}-${Math.random().toString(36).slice(2, 6)}`;
+        const sparkId = `sp-${gid}`;
+        liveGrenadesRef.current.push({
+          id: gid,
+          x: fx.x,
+          y: fx.y,
+          z: 0.56,
+          vx: fx.vx,
+          vy: fx.vy,
+          vz: fx.vz,
+          fuse: 2.2,
+          sparkId,
+          remote: true,
+        });
+        megaProjectilesRef.current.push({
+          id: sparkId,
+          owner: 'SPARK',
+          kind: 'HEADSHOT_SPARK',
+          x: fx.x,
+          y: fx.y,
+          z: 0.56,
+          vx: 0,
+          vy: 0,
+          vz: 0,
+          life: 2.4,
+        });
+      }
     });
 
     if (!cfg.isHost) {
@@ -6004,6 +6087,24 @@ export default function FirstPersonTestScreen({
     } catch {}
   };
 
+  gamepadActionsRef.current = {
+    interact: interactWithCurrentTarget,
+    vent: ventMegaWeapon,
+    switchWeapon: switchMegaWeapon,
+    togglePause: () => {
+      if (document.pointerLockElement) {
+        try { document.exitPointerLock(); } catch {}
+      }
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
+    },
+    toggleScoreboard: () => {
+      if (layoutRef.current.id !== 'mega-nacht-test') return;
+      const next = !nachtStatsOpenRef.current;
+      nachtStatsOpenRef.current = next;
+      setNachtStatsOpen(next);
+    },
+  };
+
   // Global keyboard input handler (capture Escape for FPS sub-modals)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -6373,7 +6474,7 @@ export default function FirstPersonTestScreen({
   // Pointer Lock mouse look (scaled down during ADS zoom) & global pointerup/blur reset
   useEffect(() => {
     const onMouseMove = (e: MouseEvent) => {
-      if (modalPausedRef.current) return;
+      if (modalPausedRef.current || coopMenuOpenRef.current) return;
       if (document.pointerLockElement === canvasRef.current) {
         const cam = camRef.current;
         const adsB = adsBlendRef.current;
@@ -6398,7 +6499,7 @@ export default function FirstPersonTestScreen({
     };
     // Chorded LMB while holding RMB (ADS) does not fire pointerdown in Pointer Events; catch it via mousedown
     const onWindowMouseDown = (e: MouseEvent) => {
-      if (modalPausedRef.current) return;
+      if (modalPausedRef.current || coopMenuOpenRef.current) return;
       const ly = layoutRef.current;
       const hasMegaLance =
         ly.megastructure &&
@@ -7130,6 +7231,32 @@ export default function FirstPersonTestScreen({
         return r;
       };
 
+      // Poll XInput / W3C Gamepad (Start works even while paused)
+      const gpList = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : null;
+      let activePad: Gamepad | null = null;
+      if (gpList) {
+        for (let gi = 0; gi < gpList.length; gi++) {
+          if (gpList[gi] && gpList[gi]!.connected) {
+            activePad = gpList[gi]!;
+            break;
+          }
+        }
+      }
+      const gp = gamepadStateRef.current;
+      const gpBtn = (idx: number) => Boolean(activePad?.buttons[idx]?.pressed || (activePad?.buttons[idx]?.value ?? 0) > 0.35);
+      const gpAxis = (idx: number, dz = 0.16) => {
+        const raw = activePad?.axes[idx] ?? 0;
+        const mag = Math.abs(raw);
+        if (mag < dz) return 0;
+        const norm = (mag - dz) / (1 - dz);
+        return Math.sign(raw) * norm;
+      };
+      const startNow = gpBtn(9);
+      if (startNow && !gp.startPrev && !sim.exited) {
+        gamepadActionsRef.current.togglePause();
+      }
+      gp.startPrev = startNow;
+
       if (!modalPausedRef.current && !sim.exited) {
         const keys = keysRef.current;
         const joy = joyVecRef.current;
@@ -7155,7 +7282,122 @@ export default function FirstPersonTestScreen({
 
         const isDownedNow = downedStateRef.current.downed;
         const isDeadNow = downedStateRef.current.dead;
-        const isSprinting = !isDownedNow && !isDeadNow && keys.has('shift');
+        // Gamepad movement, look & combat inputs
+        const menuBlocked = coopMenuOpenRef.current;
+        if (menuBlocked) {
+          forwardIn = 0;
+          strafeIn = 0;
+        } else if (activePad) {
+          const lx = gpAxis(0, 0.16);
+          const ly = gpAxis(1, 0.16);
+          forwardIn -= ly;
+          strafeIn += lx;
+
+          const rx = gpAxis(2, 0.14);
+          const ry = gpAxis(3, 0.14);
+          const adsB = adsBlendRef.current;
+          const sAds = adsB * adsB * (3 - 2 * adsB);
+          const lookSens = 1 - sAds * 0.56;
+          if (rx !== 0) {
+            cam.angle += Math.sign(rx) * Math.pow(Math.abs(rx), 1.55) * 3.15 * lookSens * dt;
+          }
+          if (ry !== 0) {
+            cam.pitch = Math.max(
+              -MAX_PITCH,
+              Math.min(MAX_PITCH, cam.pitch - Math.sign(ry) * Math.pow(Math.abs(ry), 1.55) * 2.1 * lookSens * dt)
+            );
+          }
+
+          const l3Now = gpBtn(10);
+          if (l3Now && !gp.l3Prev && -ly > 0.25) gp.sprintLatch = !gp.sprintLatch;
+          if (-ly < 0.25) gp.sprintLatch = false;
+          gp.l3Prev = l3Now;
+
+          const isNachtPad = layout.id === 'mega-nacht-test';
+          const hasMegaPad =
+            layout.megastructure &&
+            ((layout.id === 'mega-combat-test-range' || isNachtPad)
+              ? rangeArmedRef.current
+              : megaStoryRef.current.hasMegaWeapon);
+
+          const ltNow = (activePad.buttons[6]?.value ?? 0) > 0.25;
+          const rtNow = (activePad.buttons[7]?.value ?? 0) > 0.25;
+          if (hasMegaPad && !downedStateRef.current.dead) {
+            if (ltNow && !gp.ltPrev && !downedStateRef.current.downed) {
+              adsHeldRef.current = true;
+              if (!megaWeaponRef.current.overheated) setIsAds(true);
+            } else if (!ltNow && gp.ltPrev) {
+              if (adsHeldRef.current) {
+                adsHeldRef.current = false;
+                setIsAds(false);
+              }
+            }
+            if (rtNow && !gp.rtPrev) {
+              mouseFireHeldRef.current = true;
+              combatRangeActionsRef.current.fire();
+            } else if (!rtNow && gp.rtPrev) {
+              mouseFireHeldRef.current = false;
+            }
+          } else {
+            if (gp.rtPrev) mouseFireHeldRef.current = false;
+            if (gp.ltPrev && adsHeldRef.current) {
+              adsHeldRef.current = false;
+              setIsAds(false);
+            }
+          }
+          gp.ltPrev = ltNow;
+          gp.rtPrev = rtNow;
+
+          const xNow = gpBtn(2);
+          if (xNow && !gp.xPrev) {
+            reviveKeyHeldRef.current = true;
+            if (interactTargetRef.current) {
+              gamepadActionsRef.current.interact();
+            } else {
+              gamepadActionsRef.current.vent();
+            }
+          } else if (!xNow && gp.xPrev) {
+            reviveKeyHeldRef.current = false;
+          }
+          gp.xPrev = xNow;
+
+          const yNow = gpBtn(3);
+          if (yNow && !gp.yPrev && isNachtPad) {
+            const owned = nachtSessionRef.current.weapons;
+            if (owned.length > 1) {
+              const nextSlot = (nachtSessionRef.current.activeWeaponSlot + 1) % owned.length;
+              gamepadActionsRef.current.switchWeapon(owned[nextSlot]);
+            }
+          }
+          gp.yPrev = yNow;
+
+          const bNow = gpBtn(1);
+          const r3Now = gpBtn(11);
+          if (((bNow && !gp.bPrev) || (r3Now && !gp.r3Prev)) && isNachtPad) {
+            performNachtMeleeRef.current();
+          }
+          gp.bPrev = bNow;
+          gp.r3Prev = r3Now;
+
+          const rbNow = gpBtn(5);
+          if (rbNow && !gp.rbPrev && isNachtPad) {
+            throwNachtGrenadeRef.current();
+          }
+          gp.rbPrev = rbNow;
+
+          const selNow = gpBtn(8);
+          if (selNow && !gp.selectPrev && isNachtPad) {
+            gamepadActionsRef.current.toggleScoreboard();
+          }
+          gp.selectPrev = selNow;
+        }
+
+        const clampedMag = Math.hypot(forwardIn, strafeIn);
+        if (clampedMag > 1) {
+          forwardIn /= clampedMag;
+          strafeIn /= clampedMag;
+        }
+        const isSprinting = !menuBlocked && !isDownedNow && !isDeadNow && (keys.has('shift') || gp.sprintLatch);
         const maxSpeed = isDeadNow ? 0 : isDownedNow ? WALK_SPEED * 0.34 : isSprinting ? SPRINT_SPEED : WALK_SPEED;
 
         let dirX = Math.cos(cam.angle);
@@ -7760,7 +8002,7 @@ export default function FirstPersonTestScreen({
           const curGx = ((Math.floor(cam.x) % mw) + mw) % mw;
           const curGy = ((Math.floor(cam.y) % mh) + mh) % mh;
           const groundH = activeGeo.floorH[curGy][curGx];
-          const targetEyeZ = groundH + 0.5;
+          const targetEyeZ = groundH + (downedStateRef.current.downed ? 0.22 : 0.5);
           const curEyeZ = cam.eyeZ ?? 0.5;
 
           const sampleSolidDeck = (sx: number, sy: number) => {
@@ -9184,7 +9426,10 @@ export default function FirstPersonTestScreen({
               if (gr.fuse <= 0) {
                 liveGrenadesRef.current.splice(gi, 1);
                 if (sp) sp.life = 0;
-                screenShakeRef.current = { timer: 0.36, duration: 0.36, intensity: 11 };
+                const camDistG = Math.hypot(gr.x - camRef.current.x, gr.y - camRef.current.y);
+                if (camDistG < 7.5) {
+                  screenShakeRef.current = { timer: 0.34, duration: 0.34, intensity: Math.max(3, Math.round(11 * (1 - camDistG / 8.5))) };
+                }
                 try { ChiptuneAudio.playBulkheadUnseal?.(); } catch {}
                 for (let k = 0; k < 6; k++) {
                   const angK = (Math.PI * 2 * k) / 6;
@@ -9201,7 +9446,7 @@ export default function FirstPersonTestScreen({
                     life: 0.32,
                   });
                 }
-                for (const en of megaEnemiesRef.current) {
+                if (!gr.remote) for (const en of megaEnemiesRef.current) {
                   if (en.state === 'DEAD' || en.hp <= 0) continue;
                   if ((en.x < 32 ? 1 : 2) !== (gr.x < 32 ? 1 : 2)) continue;
                   const d = Math.hypot(en.x - gr.x, en.y - gr.y);
@@ -9329,6 +9574,10 @@ export default function FirstPersonTestScreen({
                 megaWeaponRef.current.ads = 0;
                 ds.downed = true;
                 ds.bleedTimer = 30.0;
+                ds.prevWeaponId = (megaWeaponRef.current.weaponId ?? 'PISTOL') as MegaWeaponId;
+                megaWeaponRef.current.weaponId = 'PISTOL';
+                megaWeaponRef.current.charge = Math.max(megaWeaponRef.current.charge, 8);
+                megaWeaponRef.current.equipAnim = 0.25;
                 c.hp = 1;
                 c.shield = 0;
                 c.hpRegenDelay = 99;
