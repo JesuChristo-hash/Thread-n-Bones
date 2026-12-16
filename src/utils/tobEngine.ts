@@ -1,7 +1,9 @@
-// Caverns of Tob ? Core Roguelike Engine (Phase 2: Builds, Limbs, Mutations, Cybernetics, Dismemberment)
+// Caverns of Tob — Core Roguelike Engine (Phase 3: Overworld, Strata, Factions, Water Economy & Trading)
 
 export const MAP_W = 40;
 export const MAP_H = 25;
+export const OW_W = 7;
+export const OW_H = 7;
 
 export type TileKind =
   | 'wall'
@@ -10,6 +12,23 @@ export type TileKind =
   | 'pillar'
   | 'stairs_down'
   | 'stairs_up';
+
+export type OverworldBiome =
+  | 'salt_dunes'
+  | 'bone_jungle'
+  | 'kiln_ruins'
+  | 'fungal_marshes'
+  | 'settlement';
+
+export interface OverworldTile {
+  x: number;
+  y: number;
+  biome: OverworldBiome;
+  name: string;
+  glyph: string;
+  color: string;
+  visited: boolean;
+}
 
 export type LiquidKind = 'water' | 'blood' | 'oil' | 'acid';
 
@@ -145,6 +164,14 @@ export const CYBERNETIC_DEFS: Record<CyberneticId, CyberneticDef> = {
   },
 };
 
+export const FACTION_LABELS: Record<Exclude<FactionId, 'player'>, string> = {
+  merchants: 'Water Guild',
+  beasts: 'Salt Beasts',
+  hive: 'Chitin Hive',
+  undead: 'Ossuary Dead',
+  zealots: 'Kiln Zealots',
+};
+
 export interface CharacterBuildConfig {
   name: string;
   genotype: Genotype;
@@ -220,6 +247,9 @@ export interface TobActor {
   name: string;
   isPlayer: boolean;
   isFollower?: boolean;
+  isMerchant?: boolean;
+  waterRitualDone?: boolean;
+  shopStock?: TobItem[];
   faction: FactionId;
   genotype?: Genotype;
   mutations: MutationId[];
@@ -283,9 +313,15 @@ export interface TobGameState {
   seed: string;
   rngState: number;
   turn: number;
-  depth: number;
+  viewMode: 'overworld' | 'local';
+  overworld: OverworldTile[];
+  owX: number;
+  owY: number;
+  depth: number; // 0 = Surface, 1+ = Subterranean Strata
   zoneName: string;
   biomeTint: string;
+  factionRep: Record<FactionId, number>;
+  activeTradeNpcId: string | null;
   tiles: TileCell[];
   visible: Uint8Array;
   explored: Uint8Array;
@@ -331,6 +367,10 @@ export function idxOf(x: number, y: number): number {
   return y * MAP_W + x;
 }
 
+export function owIdxOf(x: number, y: number): number {
+  return y * OW_W + x;
+}
+
 export function inBounds(x: number, y: number): boolean {
   return x >= 0 && y >= 0 && x < MAP_W && y < MAP_H;
 }
@@ -345,6 +385,11 @@ export function isOpaqueTile(kind: TileKind): boolean {
 
 export function attrMod(score: number): number {
   return Math.floor((score - 16) / 2);
+}
+
+export function isHostileToPlayer(state: TobGameState, actor: TobActor): boolean {
+  if (actor.isPlayer || actor.isFollower || actor.isMerchant) return false;
+  return (state.factionRep[actor.faction] ?? -100) < 0;
 }
 
 // ============================================================================
@@ -412,7 +457,7 @@ const ITEM_TEMPLATES: ItemTemplate[] = [
     maxPV: 6,
     hitBonus: 1,
     valueDrams: 8,
-    minDepth: 1,
+    minDepth: 0,
     description: 'Light bronze blade. Quick to land, modest penetration.',
   },
   {
@@ -426,7 +471,7 @@ const ITEM_TEMPLATES: ItemTemplate[] = [
     basePV: 5,
     maxPV: 7,
     valueDrams: 14,
-    minDepth: 1,
+    minDepth: 0,
     description: 'Reliable forged iron edge. Balanced AV penetration.',
   },
   {
@@ -441,7 +486,7 @@ const ITEM_TEMPLATES: ItemTemplate[] = [
     maxPV: 8,
     canDismember: true,
     valueDrams: 18,
-    minDepth: 1,
+    minDepth: 0,
     description: 'Jagged ossuary axe. Can sever limbs on crits or heavy penetrations.',
   },
   {
@@ -457,7 +502,7 @@ const ITEM_TEMPLATES: ItemTemplate[] = [
     maxPV: 10,
     hitBonus: 1,
     valueDrams: 34,
-    minDepth: 2,
+    minDepth: 1,
     description: 'Blue-sheen carbide edge capable of piercing heavy carapace.',
   },
   {
@@ -472,7 +517,7 @@ const ITEM_TEMPLATES: ItemTemplate[] = [
     maxPV: 11,
     canDismember: true,
     valueDrams: 48,
-    minDepth: 3,
+    minDepth: 2,
     description: 'Heavy mono-edged war axe built to cleave bone and sever limbs.',
   },
   {
@@ -484,7 +529,7 @@ const ITEM_TEMPLATES: ItemTemplate[] = [
     av: 1,
     dv: 1,
     valueDrams: 12,
-    minDepth: 1,
+    minDepth: 0,
     description: 'Bound ribcage buckler strapped to the forearm. +1 AV, +1 DV.',
   },
   {
@@ -496,7 +541,7 @@ const ITEM_TEMPLATES: ItemTemplate[] = [
     av: 2,
     dv: 0,
     valueDrams: 16,
-    minDepth: 1,
+    minDepth: 0,
     description: 'Stiff hide vest cured in brine. +2 AV.',
   },
   {
@@ -508,7 +553,7 @@ const ITEM_TEMPLATES: ItemTemplate[] = [
     av: 4,
     dv: -1,
     valueDrams: 32,
-    minDepth: 2,
+    minDepth: 1,
     description: 'Layered insectoid plates. +4 AV, -1 DV.',
   },
   {
@@ -520,7 +565,7 @@ const ITEM_TEMPLATES: ItemTemplate[] = [
     av: 1,
     dv: 0,
     valueDrams: 14,
-    minDepth: 1,
+    minDepth: 0,
     description: 'Riveted iron dome. +1 AV.',
   },
   {
@@ -532,7 +577,7 @@ const ITEM_TEMPLATES: ItemTemplate[] = [
     av: 1,
     dv: 0,
     valueDrams: 16,
-    minDepth: 1,
+    minDepth: 0,
     description: 'Carved marrow mask shielding the face. +1 AV.',
   },
   {
@@ -544,7 +589,7 @@ const ITEM_TEMPLATES: ItemTemplate[] = [
     av: 0,
     dv: 2,
     valueDrams: 20,
-    minDepth: 1,
+    minDepth: 0,
     description: 'Billowing cinder-cloth mantle. +2 DV.',
   },
   {
@@ -556,7 +601,7 @@ const ITEM_TEMPLATES: ItemTemplate[] = [
     av: 0,
     dv: 2,
     valueDrams: 15,
-    minDepth: 1,
+    minDepth: 0,
     description: 'Silent woven boots for slick cave stone. +2 DV.',
   },
   {
@@ -566,7 +611,7 @@ const ITEM_TEMPLATES: ItemTemplate[] = [
     color: '#4ade80',
     healHp: 14,
     valueDrams: 10,
-    minDepth: 1,
+    minDepth: 0,
     description: 'Bitter restorative strip. Chewing recovers 14 HP.',
   },
   {
@@ -576,7 +621,7 @@ const ITEM_TEMPLATES: ItemTemplate[] = [
     color: '#38bdf8',
     waterDrams: 16,
     valueDrams: 16,
-    minDepth: 1,
+    minDepth: 0,
     description: 'Sealed vessel holding 16 drams of clean water.',
   },
 ];
@@ -611,7 +656,7 @@ const ENEMY_TEMPLATES: EnemyTemplate[] = [
     spriteSlug: 'fieldmice',
     glyph: 'r',
     color: '#d6c3a5',
-    minDepth: 1,
+    minDepth: 0,
     maxDepth: 2,
     hp: 9,
     av: 1,
@@ -632,7 +677,7 @@ const ENEMY_TEMPLATES: EnemyTemplate[] = [
     spriteSlug: 'workerant',
     glyph: 'a',
     color: '#f59e0b',
-    minDepth: 1,
+    minDepth: 0,
     maxDepth: 3,
     hp: 13,
     av: 3,
@@ -653,7 +698,7 @@ const ENEMY_TEMPLATES: EnemyTemplate[] = [
     spriteSlug: 'skeleton',
     glyph: 's',
     color: '#e2e8f0',
-    minDepth: 1,
+    minDepth: 0,
     maxDepth: 4,
     hp: 15,
     av: 2,
@@ -675,7 +720,7 @@ const ENEMY_TEMPLATES: EnemyTemplate[] = [
     spriteSlug: 'coyote',
     glyph: 'd',
     color: '#fbbf24',
-    minDepth: 1,
+    minDepth: 0,
     maxDepth: 4,
     hp: 18,
     av: 2,
@@ -696,7 +741,7 @@ const ENEMY_TEMPLATES: EnemyTemplate[] = [
     spriteSlug: 'scorpion',
     glyph: 'x',
     color: '#a3e635',
-    minDepth: 2,
+    minDepth: 1,
     maxDepth: 6,
     hp: 24,
     av: 5,
@@ -717,7 +762,7 @@ const ENEMY_TEMPLATES: EnemyTemplate[] = [
     spriteSlug: 'skeletoncanine',
     glyph: 'h',
     color: '#cbd5e1',
-    minDepth: 2,
+    minDepth: 1,
     maxDepth: 6,
     hp: 26,
     av: 3,
@@ -738,7 +783,7 @@ const ENEMY_TEMPLATES: EnemyTemplate[] = [
     spriteSlug: 'blackgoat',
     glyph: 'Z',
     color: '#f87171',
-    minDepth: 2,
+    minDepth: 1,
     maxDepth: 99,
     hp: 28,
     av: 4,
@@ -759,7 +804,7 @@ const ENEMY_TEMPLATES: EnemyTemplate[] = [
     spriteSlug: 'mantis',
     glyph: 'M',
     color: '#4ade80',
-    minDepth: 3,
+    minDepth: 2,
     maxDepth: 99,
     hp: 34,
     av: 4,
@@ -781,7 +826,7 @@ const ENEMY_TEMPLATES: EnemyTemplate[] = [
     spriteSlug: 'redstray',
     glyph: 'W',
     color: '#ef4444',
-    minDepth: 3,
+    minDepth: 2,
     maxDepth: 99,
     hp: 40,
     av: 5,
@@ -802,7 +847,7 @@ const ENEMY_TEMPLATES: EnemyTemplate[] = [
     spriteSlug: 'amalgam',
     glyph: 'A',
     color: '#c084fc',
-    minDepth: 4,
+    minDepth: 3,
     maxDepth: 99,
     hp: 58,
     av: 7,
@@ -820,13 +865,13 @@ const ENEMY_TEMPLATES: EnemyTemplate[] = [
   },
 ];
 
-const BIOME_PALETTES = [
-  { name: 'Salt Kiln Threshold', tint: '#d9c29c' },
-  { name: 'Ossuary Caves', tint: '#b8c4d4' },
-  { name: 'Mycelial Sump', tint: '#86efac' },
-  { name: 'Rust-Vein Cisterns', tint: '#fca5a5' },
-  { name: 'Deep Spindle Strata', tint: '#c4b5fd' },
-];
+const BIOME_META: Record<OverworldBiome, { name: string; glyph: string; color: string }> = {
+  salt_dunes: { name: 'Salt Dunes', glyph: '~', color: '#e6d5a7' },
+  bone_jungle: { name: 'Bone Jungle', glyph: 'T', color: '#86efac' },
+  kiln_ruins: { name: 'Kiln Ruins', glyph: 'Π', color: '#fca5a5' },
+  fungal_marshes: { name: 'Fungal Marshes', glyph: '"', color: '#c4b5fd' },
+  settlement: { name: 'Oakhaven Cistern', glyph: '♦', color: '#38bdf8' },
+};
 
 // ============================================================================
 // Derived Combat Stats
@@ -937,7 +982,7 @@ export function getActorWeapon(actor: TobActor): WeaponProfile {
 }
 
 // ============================================================================
-// Recursive Shadowcasting FOV (8 Octants)
+// Recursive Shadowcasting FOV
 // ============================================================================
 const OCTANT_TRANSFORMS: readonly [number, number, number, number][] = [
   [1, 0, 0, 1],
@@ -1026,11 +1071,41 @@ export function computeFov(
 }
 
 // ============================================================================
-// Procedural Strata Generator
+// 7x7 Overworld Generator
+// ============================================================================
+function generateOverworld(rng: { rngState: number }): OverworldTile[] {
+  const tiles: OverworldTile[] = [];
+  const biomes: OverworldBiome[] = ['salt_dunes', 'bone_jungle', 'kiln_ruins', 'fungal_marshes'];
+  for (let y = 0; y < OW_H; y++) {
+    for (let x = 0; x < OW_W; x++) {
+      let biome: OverworldBiome;
+      if ((x === 3 && y === 3) || (x === 1 && y === 5) || (x === 5 && y === 1)) {
+        biome = 'settlement';
+      } else {
+        biome = pickOne(rng, biomes);
+      }
+      const meta = BIOME_META[biome];
+      tiles.push({
+        x,
+        y,
+        biome,
+        name: biome === 'settlement' ? (x === 3 ? 'Oakhaven Cistern' : x === 1 ? 'Salt-Well Outpost' : 'Spindle Bazaar') : meta.name,
+        glyph: meta.glyph,
+        color: meta.color,
+        visited: x === 3 && y === 3,
+      });
+    }
+  }
+  return tiles;
+}
+
+// ============================================================================
+// Procedural Zone / Stratum Generator
 // ============================================================================
 function generateStratumMap(
   rng: { rngState: number },
-  depth: number
+  depth: number,
+  biome: OverworldBiome
 ): {
   tiles: TileCell[];
   spawn: { x: number; y: number };
@@ -1039,10 +1114,17 @@ function generateStratumMap(
   floorCoords: Array<{ x: number; y: number }>;
 } {
   let solid = new Uint8Array(MAP_W * MAP_H);
+  const wallDensity =
+    depth === 0 && biome === 'settlement'
+      ? 0.14
+      : depth === 0 && biome === 'salt_dunes'
+        ? 0.28
+        : 0.45;
+
   for (let y = 0; y < MAP_H; y++) {
     for (let x = 0; x < MAP_W; x++) {
       const border = x === 0 || y === 0 || x === MAP_W - 1 || y === MAP_H - 1;
-      solid[idxOf(x, y)] = border ? 1 : nextRand(rng) < 0.45 ? 1 : 0;
+      solid[idxOf(x, y)] = border ? 1 : nextRand(rng) < wallDensity ? 1 : 0;
     }
   }
 
@@ -1067,10 +1149,10 @@ function generateStratumMap(
     solid = next;
   }
 
-  const chamberCount = randInt(rng, 3, 4);
+  const chamberCount = depth === 0 && biome === 'settlement' ? 5 : randInt(rng, 3, 4);
   for (let c = 0; c < chamberCount; c++) {
-    const rw = randInt(rng, 4, 8);
-    const rh = randInt(rng, 3, 6);
+    const rw = randInt(rng, 5, 9);
+    const rh = randInt(rng, 4, 6);
     const rx = randInt(rng, 2, MAP_W - rw - 3);
     const ry = randInt(rng, 2, MAP_H - rh - 3);
     for (let y = ry; y < ry + rh; y++) {
@@ -1145,11 +1227,20 @@ function generateStratumMap(
         const roll = nextRand(rng);
         const kind: TileKind = roll < 0.08 ? 'rubble' : 'floor';
         let liquid: LiquidPool | null = null;
-        if (roll >= 0.08 && roll < 0.115) {
+        const puddleChance = biome === 'fungal_marshes' ? 0.07 : 0.035;
+        if (roll >= 0.08 && roll < 0.08 + puddleChance) {
           const lRoll = nextRand(rng);
           const lKind: LiquidKind =
-            lRoll < 0.55 ? 'water' : lRoll < 0.78 ? 'blood' : lRoll < 0.9 ? 'oil' : 'acid';
-          liquid = { kind: lKind, drams: randInt(rng, 4, 14) };
+            biome === 'settlement'
+              ? 'water'
+              : lRoll < 0.55
+                ? 'water'
+                : lRoll < 0.78
+                  ? 'blood'
+                  : lRoll < 0.9
+                    ? 'oil'
+                    : 'acid';
+          liquid = { kind: lKind, drams: randInt(rng, 5, 16) };
         }
         tiles[i] = { kind, liquid, glyphVariant: randInt(rng, 0, 3) };
         floorCoords.push({ x, y });
@@ -1179,18 +1270,15 @@ function generateStratumMap(
   tiles[idxOf(stairsDown.x, stairsDown.y)].kind = 'stairs_down';
   tiles[idxOf(stairsDown.x, stairsDown.y)].liquid = null;
 
-  let stairsUp: { x: number; y: number } | null = null;
-  if (depth > 1) {
-    stairsUp = { x: spawn.x, y: spawn.y };
-    tiles[idxOf(spawn.x, spawn.y)].kind = 'stairs_up';
-    tiles[idxOf(spawn.x, spawn.y)].liquid = null;
-  }
+  const stairsUp = { x: spawn.x, y: spawn.y };
+  tiles[idxOf(spawn.x, spawn.y)].kind = 'stairs_up';
+  tiles[idxOf(spawn.x, spawn.y)].liquid = null;
 
   return { tiles, spawn, stairsDown, stairsUp, floorCoords };
 }
 
 // ============================================================================
-// Game Initialization & Stratum Population
+// Game Initialization & Zone Population
 // ============================================================================
 function createItemFromTemplate(
   state: { nextId: number },
@@ -1224,13 +1312,68 @@ function createItemFromTemplate(
   };
 }
 
+function createMerchantActor(
+  state: TobGameState,
+  x: number,
+  y: number,
+  name: string
+): TobActor {
+  const stock: TobItem[] = [];
+  const pool = ITEM_TEMPLATES.filter((it) => it.minDepth <= state.depth + 1 && it.kind !== 'waterskin');
+  for (let i = 0; i < 6; i++) {
+    stock.push(createItemFromTemplate(state, pickOne(state, pool)));
+  }
+  return {
+    id: `merchant-${state.nextId++}`,
+    name,
+    isPlayer: false,
+    isMerchant: true,
+    waterRitualDone: false,
+    shopStock: stock,
+    faction: 'merchants',
+    mutations: [],
+    cybernetic: null,
+    abilities: [],
+    bodyParts: buildBodyParts(false),
+    x,
+    y,
+    hp: 45,
+    maxHp: 45,
+    attrs: { str: 16, agi: 16, tou: 18, int: 18, wil: 18, ego: 20 },
+    baseAV: 4,
+    baseDV: 8,
+    quickness: 100,
+    energy: 0,
+    level: 3,
+    xp: 0,
+    xpReward: 40,
+    glyph: 'D',
+    color: '#38bdf8',
+    spriteSlug: 'dromedary',
+    naturalWeapon: {
+      name: 'caravan staff',
+      diceCount: 1,
+      diceSides: 6,
+      basePV: 5,
+      maxPV: 7,
+    },
+    inventory: [],
+    waterDrams: 120,
+    thirst: 0,
+    bleedTurns: 0,
+    hitFlash: 0,
+    aiState: 'idle',
+    lastSeenPlayer: null,
+  };
+}
+
 function populateStratum(
   state: TobGameState,
   floorCoords: Array<{ x: number; y: number }>,
-  spawn: { x: number; y: number }
+  spawn: { x: number; y: number },
+  biome: OverworldBiome
 ): void {
   const occupied = new Set<number>([idxOf(spawn.x, spawn.y)]);
-  // Keep followers from previous stratum near spawn
   const existingFollowers = state.enemies.filter((e) => e.isFollower);
   state.enemies = [];
   state.groundItems = [];
@@ -1245,11 +1388,40 @@ function populateStratum(
     }
   }
 
+  // Settlement surface: safe oasis with 2 Water Guild merchants
+  if (state.depth === 0 && biome === 'settlement') {
+    const merchantNames = ['Dromader Water-Keeper', 'Cistern Factor'];
+    for (const mName of merchantNames) {
+      const pt = floorCoords.find(
+        (c) => !occupied.has(idxOf(c.x, c.y)) && Math.hypot(c.x - spawn.x, c.y - spawn.y) >= 3 && Math.hypot(c.x - spawn.x, c.y - spawn.y) <= 9
+      );
+      if (pt) {
+        occupied.add(idxOf(pt.x, pt.y));
+        state.enemies.push(createMerchantActor(state, pt.x, pt.y, mName));
+      }
+    }
+    // Scatter a couple of fresh water canteens in town
+    for (let i = 0; i < 2; i++) {
+      const pt = pickOne(state, floorCoords);
+      state.groundItems.push(createItemFromTemplate(state, ITEM_TEMPLATES[13], pt.x, pt.y));
+    }
+    return;
+  }
+
+  // Occasional wandering merchant in subterranean strata
+  if (state.depth >= 1 && nextRand(state) < 0.35) {
+    const pt = pickOne(state, floorCoords);
+    if (!occupied.has(idxOf(pt.x, pt.y))) {
+      occupied.add(idxOf(pt.x, pt.y));
+      state.enemies.push(createMerchantActor(state, pt.x, pt.y, 'Wandering Salt Peddler'));
+    }
+  }
+
   const eligibleEnemies = ENEMY_TEMPLATES.filter(
     (e) => state.depth >= e.minDepth && state.depth <= e.maxDepth
   );
   const pool = eligibleEnemies.length > 0 ? eligibleEnemies : ENEMY_TEMPLATES;
-  const enemyCount = Math.min(18, 7 + state.depth * 2);
+  const enemyCount = Math.min(18, 6 + state.depth * 2);
 
   for (let i = 0; i < enemyCount; i++) {
     let placed = false;
@@ -1281,7 +1453,7 @@ function populateStratum(
         baseDV: tpl.dv,
         quickness: tpl.quickness,
         energy: randInt(state, 0, 75),
-        level: state.depth,
+        level: Math.max(1, state.depth),
         xp: 0,
         xpReward: tpl.xp + depthScale * 10,
         glyph: tpl.glyph,
@@ -1328,9 +1500,12 @@ export function createInitialTobState(
 ): TobGameState {
   const actualSeed = seed || `TOB-${Date.now().toString(36).toUpperCase()}`;
   const rng = { rngState: hashSeed(actualSeed) };
-  const depth = 1;
-  const map = generateStratumMap(rng, depth);
-  const palette = BIOME_PALETTES[0];
+  const overworld = generateOverworld(rng);
+  const owX = 3;
+  const owY = 3;
+  const startTile = overworld[owIdxOf(owX, owY)];
+  const depth = 0;
+  const map = generateStratumMap(rng, depth, startTile.biome);
 
   const idGen = { nextId: 1 };
   const isTrueKin = build.genotype === 'truekin';
@@ -1342,7 +1517,7 @@ export function createInitialTobState(
     : { str: 18, agi: 18, tou: 18, int: 16, wil: 16, ego: 18 };
 
   const bodyParts = buildBodyParts(mutations.includes('multiple_arms'));
-  const starterWeapon = createItemFromTemplate(idGen, ITEM_TEMPLATES[2]); // Bone Cleaver (showcases dismemberment)
+  const starterWeapon = createItemFromTemplate(idGen, ITEM_TEMPLATES[2]); // Bone Cleaver
   const starterArmor = createItemFromTemplate(idGen, ITEM_TEMPLATES[6]); // Salt-Cured Leather
   const starterBark = createItemFromTemplate(idGen, ITEM_TEMPLATES[12]); // Witchwood Bark
 
@@ -1402,7 +1577,7 @@ export function createInitialTobState(
       maxPV: 5,
     },
     inventory: [starterBark],
-    waterDrams: 32,
+    waterDrams: 48,
     thirst: 0,
     bleedTurns: 0,
     hitFlash: 0,
@@ -1414,9 +1589,22 @@ export function createInitialTobState(
     seed: actualSeed,
     rngState: rng.rngState,
     turn: 1,
+    viewMode: 'local',
+    overworld,
+    owX,
+    owY,
     depth,
-    zoneName: `Stratum ${depth}: ${palette.name}`,
-    biomeTint: palette.tint,
+    zoneName: `${startTile.name} (Surface)`,
+    biomeTint: startTile.color,
+    factionRep: {
+      player: 500,
+      merchants: 100,
+      beasts: -150,
+      hive: -150,
+      undead: -200,
+      zealots: -100,
+    },
+    activeTradeNpcId: null,
     tiles: map.tiles,
     visible: new Uint8Array(MAP_W * MAP_H),
     explored: new Uint8Array(MAP_W * MAP_H),
@@ -1431,7 +1619,7 @@ export function createInitialTobState(
     recentPopups: [],
   };
 
-  populateStratum(state, map.floorCoords, map.spawn);
+  populateStratum(state, map.floorCoords, map.spawn, startTile.biome);
   computeFov(
     state.tiles,
     player.x,
@@ -1441,17 +1629,7 @@ export function createInitialTobState(
     state.explored
   );
 
-  const buildDesc = isTrueKin
-    ? `True Kin (${cybernetic ? CYBERNETIC_DEFS[cybernetic].name : 'Unaugmented'})`
-    : `Mutant (${mutations.map((m) => MUTATION_DEFS[m].name).join(', ') || 'Baseline'})`;
-
-  pushLog(state, `${player.name} [${buildDesc}] enters the Caverns of Tob.`, 'system');
-  pushLog(
-    state,
-    'Move: WASD+QEZC / Arrows | 1-3 Abilities | G Get | I Limbs/Gear | L Look | O Explore | > Stairs.',
-    'info'
-  );
-
+  pushLog(state, `You arrive at ${startTile.name}. Bump a Water-Keeper to trade or share water, press > to descend, or < / M for the Overworld.`, 'system');
   return state;
 }
 
@@ -1513,14 +1691,12 @@ function attemptDismember(
   victimLimb.severed = true;
   victimLimb.regrowTurns = defender.mutations.includes('regeneration') ? 30 : 0;
 
-  // Drop whatever was equipped on the severed limb
   if (victimLimb.equipped) {
     const droppedEq: TobItem = { ...victimLimb.equipped, x: defender.x, y: defender.y };
     state.groundItems.push(droppedEq);
     victimLimb.equipped = null;
   }
 
-  // Drop the severed limb itself as a physical item
   const limbItem: TobItem = {
     id: `limb-${state.nextId++}`,
     name: `${defender.name}'s Severed ${victimLimb.label}`,
@@ -1649,7 +1825,6 @@ function resolveSingleWeaponSwing(
     state.pendingAudio.push(pens >= 2 || isCrit ? 'crit' : 'hit');
   }
 
-  // Dismemberment check on cleaving/axe weapons
   if (
     defender.hp > 0 &&
     weapon.canDismember &&
@@ -1661,7 +1836,7 @@ function resolveSingleWeaponSwing(
   if (defender.hp <= 0) {
     if (defender.isPlayer) {
       state.gameOver = true;
-      state.deathCause = `Slain by ${attacker.name} on Stratum ${state.depth}`;
+      state.deathCause = `Slain by ${attacker.name} in ${state.zoneName}`;
       pushLog(state, `You perish in the dark. (${state.deathCause})`, 'damage');
       state.pendingAudio.push('death');
     } else {
@@ -1678,7 +1853,6 @@ function resolveMeleeAttack(
   const weapons = getActorWeapons(attacker);
   for (let i = 0; i < weapons.length; i++) {
     if (defender.hp <= 0 || state.gameOver) break;
-    // Offhand weapons trigger 55% of the time (Qud multi-weapon flurry feel)
     if (i > 0 && nextRand(state) > 0.55) continue;
     resolveSingleWeaponSwing(state, attacker, defender, weapons[i], i > 0);
   }
@@ -1690,6 +1864,10 @@ function handleEnemyDeath(state: TobGameState, enemy: TobActor): void {
 
   const cell = state.tiles[idxOf(enemy.x, enemy.y)];
   cell.liquid = { kind: 'blood', drams: (cell.liquid?.drams ?? 0) + randInt(state, 3, 6) };
+
+  if (!enemy.isFollower && enemy.faction !== 'player') {
+    state.factionRep[enemy.faction] = (state.factionRep[enemy.faction] ?? 0) - 25;
+  }
 
   if (!enemy.isFollower && nextRand(state) < 0.3) {
     const eligible = ITEM_TEMPLATES.filter((it) => it.minDepth <= state.depth);
@@ -1759,7 +1937,7 @@ export function performUseAbility(
     state.player.x = targetX;
     state.player.y = targetY;
     ab.cooldownLeft = def.cooldown;
-    pushLog(state, 'Space folds with a dry snap?you blink across the cavern!', 'mutation');
+    pushLog(state, 'Space folds with a dry snap—you blink across the cavern!', 'mutation');
     state.recentPopups.push({ x: targetX, y: targetY, text: 'BLINK', color: '#d8b4fe' });
     state.pendingAudio.push('mutation');
     state.player.energy -= 100;
@@ -1796,11 +1974,10 @@ export function performUseAbility(
   }
 
   if (abilityId === 'beguiling') {
-    if (targetEnemy.isFollower) {
-      pushLog(state, `The ${targetEnemy.name} is already enthralled to you.`, 'info');
+    if (targetEnemy.isFollower || targetEnemy.isMerchant) {
+      pushLog(state, `You cannot beguile ${targetEnemy.name}.`, 'info');
       return state;
     }
-    // Release any previous follower so you have 1 loyal companion at a time
     for (const e of state.enemies) {
       if (e.isFollower) {
         e.isFollower = false;
@@ -1812,7 +1989,7 @@ export function performUseAbility(
     ab.cooldownLeft = def.cooldown;
     pushLog(
       state,
-      `Your ego overwhelms the ${targetEnemy.name}?it now fights at your side!`,
+      `Your ego overwhelms the ${targetEnemy.name}—it now fights at your side!`,
       'mutation'
     );
     state.recentPopups.push({ x: targetEnemy.x, y: targetEnemy.y, text: 'BEGUILED', color: '#38bdf8' });
@@ -1823,6 +2000,145 @@ export function performUseAbility(
   }
 
   return prev;
+}
+
+// ============================================================================
+// Water Ritual & Trading
+// ============================================================================
+export function performWaterRitual(prev: TobGameState, npcId: string): TobGameState {
+  const npcPrev = prev.enemies.find((e) => e.id === npcId);
+  if (!npcPrev || npcPrev.waterRitualDone) return prev;
+  if (prev.player.waterDrams < 1) {
+    const s = cloneForMutation(prev);
+    pushLog(s, 'You need at least 1 dram of fresh water to share the Water Ritual.', 'water');
+    return s;
+  }
+  const state = cloneForMutation(prev);
+  const npc = state.enemies.find((e) => e.id === npcId)!;
+  state.player.waterDrams -= 1;
+  npc.waterRitualDone = true;
+  state.factionRep[npc.faction] = (state.factionRep[npc.faction] ?? 0) + 100;
+  state.player.maxHp += 2;
+  state.player.hp = Math.min(state.player.maxHp, state.player.hp + 4);
+  pushLog(
+    state,
+    `Live and drink. You share a dram with ${npc.name} (+100 ${FACTION_LABELS[npc.faction as Exclude<FactionId, 'player'>] || npc.faction} rep, +2 Max HP).`,
+    'water'
+  );
+  state.pendingAudio.push('drink');
+  return state;
+}
+
+export function performBuyItem(prev: TobGameState, npcId: string, itemId: string): TobGameState {
+  const npcPrev = prev.enemies.find((e) => e.id === npcId);
+  const item = npcPrev?.shopStock?.find((it) => it.id === itemId);
+  if (!npcPrev || !item) return prev;
+  const price = Math.max(1, item.valueDrams);
+  if (prev.player.waterDrams < price) {
+    const s = cloneForMutation(prev);
+    pushLog(s, `Not enough fresh water (${price} drams required).`, 'water');
+    return s;
+  }
+  const state = cloneForMutation(prev);
+  const npc = state.enemies.find((e) => e.id === npcId)!;
+  npc.shopStock = (npc.shopStock || []).filter((it) => it.id !== itemId);
+  state.player.waterDrams -= price;
+  state.player.inventory.push({ ...item, x: undefined, y: undefined });
+  pushLog(state, `Purchased ${item.name} for ${price} drams of fresh water.`, 'water');
+  state.pendingAudio.push('drink');
+  return state;
+}
+
+export function performSellItem(prev: TobGameState, npcId: string, itemId: string): TobGameState {
+  const npcPrev = prev.enemies.find((e) => e.id === npcId);
+  const item = prev.player.inventory.find((it) => it.id === itemId);
+  if (!npcPrev || !item) return prev;
+  const payout = Math.max(1, Math.floor(item.valueDrams * 0.7));
+  const state = cloneForMutation(prev);
+  const npc = state.enemies.find((e) => e.id === npcId)!;
+  state.player.inventory = state.player.inventory.filter((it) => it.id !== itemId);
+  state.player.waterDrams += payout;
+  npc.shopStock = [...(npc.shopStock || []), { ...item, x: undefined, y: undefined }];
+  pushLog(state, `Sold ${item.name} for ${payout} drams of fresh water.`, 'water');
+  state.pendingAudio.push('drink');
+  return state;
+}
+
+// ============================================================================
+// Overworld Travel
+// ============================================================================
+export function performOverworldMove(prev: TobGameState, dx: number, dy: number): TobGameState {
+  if (prev.viewMode !== 'overworld' || prev.gameOver) return prev;
+  const nx = prev.owX + dx;
+  const ny = prev.owY + dy;
+  if (nx < 0 || ny < 0 || nx >= OW_W || ny >= OW_H) return prev;
+
+  const state = cloneForMutation(prev);
+  state.owX = nx;
+  state.owY = ny;
+  state.overworld = state.overworld.map((t) =>
+    t.x === nx && t.y === ny ? { ...t, visited: true } : t
+  );
+  // Overworld travel costs 1 dram of water
+  if (state.player.waterDrams > 0) {
+    state.player.waterDrams -= 1;
+  }
+  state.turn += 10;
+  const tile = state.overworld[owIdxOf(nx, ny)];
+  pushLog(state, `Traveled to ${tile.name} [${nx},${ny}]. Press Enter or > to enter zone.`, 'system');
+  state.pendingAudio.push('step');
+  return state;
+}
+
+export function performEnterZone(prev: TobGameState): TobGameState {
+  if (prev.viewMode !== 'overworld' || prev.gameOver) return prev;
+  const state = cloneForMutation(prev);
+  const owTile = state.overworld[owIdxOf(state.owX, state.owY)];
+  const zoneRng = { rngState: hashSeed(`${state.seed}:ow:${state.owX}:${state.owY}:0`) };
+  const map = generateStratumMap(zoneRng, 0, owTile.biome);
+
+  state.viewMode = 'local';
+  state.depth = 0;
+  state.zoneName = `${owTile.name} (Surface)`;
+  state.biomeTint = owTile.color;
+  state.tiles = map.tiles;
+  state.visible = new Uint8Array(MAP_W * MAP_H);
+  state.explored = new Uint8Array(MAP_W * MAP_H);
+  state.player.x = map.spawn.x;
+  state.player.y = map.spawn.y;
+
+  populateStratum(state, map.floorCoords, map.spawn, owTile.biome);
+  computeFov(
+    state.tiles,
+    state.player.x,
+    state.player.y,
+    getPlayerFovRadius(state.player),
+    state.visible,
+    state.explored
+  );
+  pushLog(state, `Entered ${state.zoneName}.`, 'system');
+  state.pendingAudio.push('stairs');
+  return state;
+}
+
+export function performExitToOverworld(prev: TobGameState): TobGameState {
+  if (prev.viewMode === 'overworld' || prev.gameOver) return prev;
+  if (prev.depth > 0) {
+    const s = cloneForMutation(prev);
+    pushLog(s, 'You must ascend to the surface (Stratum 0) before opening the Overworld.', 'info');
+    return s;
+  }
+  if (hasVisibleHostile(prev)) {
+    const s = cloneForMutation(prev);
+    pushLog(s, 'Cannot retreat to the Overworld while hostiles are in sight!', 'damage');
+    return s;
+  }
+  const state = cloneForMutation(prev);
+  state.viewMode = 'overworld';
+  state.activeTradeNpcId = null;
+  pushLog(state, 'You climb onto the salt ridge and consult the Overworld.', 'system');
+  state.pendingAudio.push('stairs');
+  return state;
 }
 
 // ============================================================================
@@ -1855,7 +2171,6 @@ function stepToward(state: TobGameState, actor: TobActor, tx: number, ty: number
 }
 
 function takeNpcTurn(state: TobGameState, npc: TobActor): void {
-  // Bleeding tick on NPC
   if (npc.bleedTurns > 0) {
     npc.bleedTurns -= 1;
     npc.hp -= 1;
@@ -1865,9 +2180,15 @@ function takeNpcTurn(state: TobGameState, npc: TobActor): void {
     }
   }
 
+  if (npc.isMerchant || !isHostileToPlayer(state, npc)) {
+    if (!npc.isFollower) {
+      npc.energy -= 100;
+      return;
+    }
+  }
+
   if (npc.isFollower) {
-    // Find nearest hostile enemy
-    const hostiles = state.enemies.filter((e) => !e.isFollower && e.hp > 0);
+    const hostiles = state.enemies.filter((e) => isHostileToPlayer(state, e) && e.hp > 0);
     let nearest: TobActor | null = null;
     let bestD = Infinity;
     for (const h of hostiles) {
@@ -1889,7 +2210,6 @@ function takeNpcTurn(state: TobGameState, npc: TobActor): void {
     return;
   }
 
-  // Hostile enemy: target player or nearest follower
   const targets: TobActor[] = [state.player, ...state.enemies.filter((e) => e.isFollower && e.hp > 0)];
   let targetActor = state.player;
   let dist = Infinity;
@@ -1977,7 +2297,6 @@ function advanceScheduler(state: TobGameState): void {
   if (!state.gameOver) {
     state.turn += 1;
 
-    // Tick ability cooldowns & lase charges
     for (const ab of state.player.abilities) {
       if (ab.cooldownLeft > 0) ab.cooldownLeft -= 1;
       if (ab.maxCharges > 0 && ab.charges < ab.maxCharges) {
@@ -1989,20 +2308,18 @@ function advanceScheduler(state: TobGameState): void {
       }
     }
 
-    // Player bleed tick
     if (state.player.bleedTurns > 0) {
       state.player.bleedTurns -= 1;
       state.player.hp -= 1;
       pushLog(state, 'Blood trickles from your severed wound (-1 HP).', 'damage');
       if (state.player.hp <= 0) {
         state.gameOver = true;
-        state.deathCause = `Bled out on Stratum ${state.depth}`;
+        state.deathCause = `Bled out in ${state.zoneName}`;
         state.pendingAudio.push('death');
         return;
       }
     }
 
-    // Regeneration: regrow severed limbs
     if (state.player.mutations.includes('regeneration')) {
       for (const bp of state.player.bodyParts) {
         if (bp.severed) {
@@ -2018,7 +2335,6 @@ function advanceScheduler(state: TobGameState): void {
       }
     }
 
-    // Thirst
     const thirstRate = state.player.cybernetic === 'biodynamic_power_plant' ? 0.22 : 0.35;
     state.player.thirst += thirstRate;
     if (state.player.thirst >= 35 && state.player.waterDrams > 0) {
@@ -2031,13 +2347,12 @@ function advanceScheduler(state: TobGameState): void {
       pushLog(state, 'Your throat cracks from dehydration (-1 HP)!', 'damage');
       if (state.player.hp <= 0) {
         state.gameOver = true;
-        state.deathCause = `Died of thirst on Stratum ${state.depth}`;
+        state.deathCause = `Died of thirst in ${state.zoneName}`;
         state.pendingAudio.push('death');
         return;
       }
     }
 
-    // Passive HP regen
     const regenInterval = state.player.mutations.includes('regeneration') ? 4 : 12;
     if (
       state.turn % regenInterval === 0 &&
@@ -2060,7 +2375,7 @@ function advanceScheduler(state: TobGameState): void {
 }
 
 export function hasVisibleHostile(state: TobGameState): boolean {
-  return state.enemies.some((e) => !e.isFollower && state.visible[idxOf(e.x, e.y)] === 1);
+  return state.enemies.some((e) => isHostileToPlayer(state, e) && state.visible[idxOf(e.x, e.y)] === 1);
 }
 
 // ============================================================================
@@ -2072,6 +2387,7 @@ function cloneForMutation(prev: TobGameState): TobGameState {
     tiles: prev.tiles,
     visible: new Uint8Array(prev.visible),
     explored: new Uint8Array(prev.explored),
+    factionRep: { ...prev.factionRep },
     player: {
       ...prev.player,
       attrs: { ...prev.player.attrs },
@@ -2083,6 +2399,7 @@ function cloneForMutation(prev: TobGameState): TobGameState {
     enemies: prev.enemies.map((e) => ({
       ...e,
       bodyParts: e.bodyParts.map((bp) => ({ ...bp })),
+      shopStock: e.shopStock ? [...e.shopStock] : undefined,
     })),
     groundItems: [...prev.groundItems],
     logs: [...prev.logs],
@@ -2096,7 +2413,7 @@ export function performMoveOrAttack(
   dx: number,
   dy: number
 ): TobGameState {
-  if (prev.gameOver) return prev;
+  if (prev.gameOver || prev.viewMode !== 'local') return prev;
   const state = cloneForMutation(prev);
   const nx = state.player.x + dx;
   const ny = state.player.y + dy;
@@ -2106,7 +2423,6 @@ export function performMoveOrAttack(
   const occupant = state.enemies.find((e) => e.x === nx && e.y === ny);
   if (occupant) {
     if (occupant.isFollower) {
-      // Swap places with follower
       occupant.x = state.player.x;
       occupant.y = state.player.y;
       state.player.x = nx;
@@ -2114,6 +2430,11 @@ export function performMoveOrAttack(
       state.player.energy -= 100;
       state.pendingAudio.push('step');
       advanceScheduler(state);
+      return state;
+    }
+    if (occupant.isMerchant || !isHostileToPlayer(state, occupant)) {
+      state.activeTradeNpcId = occupant.id;
+      pushLog(state, `${occupant.name}: "Live and drink, pilgrim."`, 'water');
       return state;
     }
     resolveMeleeAttack(state, state.player, occupant);
@@ -2141,7 +2462,13 @@ export function performMoveOrAttack(
   if (tile.kind === 'stairs_down') {
     pushLog(state, 'A jagged spiral stair leads deeper into the dark. (Press > to descend)', 'system');
   } else if (tile.kind === 'stairs_up') {
-    pushLog(state, 'Stone steps ascend toward the upper stratum. (Press < to ascend)', 'system');
+    pushLog(
+      state,
+      state.depth === 0
+        ? 'A ridge path leads out to the Overworld. (Press < or M)'
+        : 'Stone steps ascend toward the upper stratum. (Press < to ascend)',
+      'system'
+    );
   } else if (tile.liquid?.kind === 'acid') {
     const burn = state.player.mutations.includes('carapace') ? 1 : randInt(state, 1, 3);
     state.player.hp -= burn;
@@ -2149,7 +2476,7 @@ export function performMoveOrAttack(
     state.pendingAudio.push('hurt');
     if (state.player.hp <= 0) {
       state.gameOver = true;
-      state.deathCause = `Dissolved in cavern acid on Stratum ${state.depth}`;
+      state.deathCause = `Dissolved in cavern acid in ${state.zoneName}`;
       state.pendingAudio.push('death');
     }
   }
@@ -2159,7 +2486,7 @@ export function performMoveOrAttack(
 }
 
 export function performWait(prev: TobGameState): TobGameState {
-  if (prev.gameOver) return prev;
+  if (prev.gameOver || prev.viewMode !== 'local') return prev;
   const state = cloneForMutation(prev);
   state.player.energy -= 100;
   advanceScheduler(state);
@@ -2167,7 +2494,7 @@ export function performWait(prev: TobGameState): TobGameState {
 }
 
 export function performPickup(prev: TobGameState): TobGameState {
-  if (prev.gameOver) return prev;
+  if (prev.gameOver || prev.viewMode !== 'local') return prev;
   const { x, y } = prev.player;
   const found = prev.groundItems.filter((it) => it.x === x && it.y === y);
   if (found.length === 0) {
@@ -2234,7 +2561,6 @@ export function performUseOrEquipItem(prev: TobGameState, itemId: string): TobGa
       pushLog(state, `You have no intact ${item.slot} to equip ${item.name}!`, 'damage');
       return state;
     }
-    // Prefer an empty intact slot; otherwise swap the first intact slot
     const targetPart = intactMatching.find((bp) => !bp.equipped) ?? intactMatching[0];
     state.player.inventory = state.player.inventory.filter((i) => i.id !== itemId);
     if (targetPart.equipped) {
@@ -2266,36 +2592,44 @@ export function performUnequipPart(prev: TobGameState, partId: string): TobGameS
 }
 
 export function performStairs(prev: TobGameState, direction: 'down' | 'up'): TobGameState {
-  if (prev.gameOver) return prev;
+  if (prev.gameOver || prev.viewMode !== 'local') return prev;
   const tile = prev.tiles[idxOf(prev.player.x, prev.player.y)];
   if (direction === 'down' && tile.kind !== 'stairs_down') {
     const s = cloneForMutation(prev);
     pushLog(s, 'There are no downward stairs beneath your feet.', 'info');
     return s;
   }
-  if (direction === 'up' && tile.kind !== 'stairs_up') {
-    const s = cloneForMutation(prev);
-    pushLog(s, 'There are no upward stairs beneath your feet.', 'info');
-    return s;
+  if (direction === 'up') {
+    if (prev.depth === 0) {
+      return performExitToOverworld(prev);
+    }
+    if (tile.kind !== 'stairs_up') {
+      const s = cloneForMutation(prev);
+      pushLog(s, 'There are no upward stairs beneath your feet.', 'info');
+      return s;
+    }
   }
 
-  const nextDepth = direction === 'down' ? prev.depth + 1 : Math.max(1, prev.depth - 1);
+  const nextDepth = direction === 'down' ? prev.depth + 1 : Math.max(0, prev.depth - 1);
   const state = cloneForMutation(prev);
   state.depth = nextDepth;
+  const owTile = state.overworld[owIdxOf(state.owX, state.owY)];
 
-  const stratumRng = { rngState: hashSeed(`${state.seed}:stratum:${nextDepth}`) };
-  const map = generateStratumMap(stratumRng, nextDepth);
-  const palette = BIOME_PALETTES[(nextDepth - 1) % BIOME_PALETTES.length];
+  const stratumRng = { rngState: hashSeed(`${state.seed}:ow:${state.owX}:${state.owY}:${nextDepth}`) };
+  const map = generateStratumMap(stratumRng, nextDepth, owTile.biome);
 
   state.tiles = map.tiles;
   state.visible = new Uint8Array(MAP_W * MAP_H);
   state.explored = new Uint8Array(MAP_W * MAP_H);
-  state.zoneName = `Stratum ${nextDepth}: ${palette.name}`;
-  state.biomeTint = palette.tint;
+  state.zoneName =
+    nextDepth === 0
+      ? `${owTile.name} (Surface)`
+      : `${owTile.name} — Stratum -${nextDepth}`;
+  state.biomeTint = owTile.color;
   state.player.x = map.spawn.x;
   state.player.y = map.spawn.y;
 
-  populateStratum(state, map.floorCoords, map.spawn);
+  populateStratum(state, map.floorCoords, map.spawn, owTile.biome);
   computeFov(
     state.tiles,
     state.player.x,
@@ -2316,11 +2650,8 @@ export function performStairs(prev: TobGameState, direction: 'down' | 'up'): Tob
   return state;
 }
 
-// ============================================================================
-// Auto-Explore Next Step
-// ============================================================================
 export function getAutoExploreStep(state: TobGameState): [number, number] | null {
-  if (state.gameOver || hasVisibleHostile(state)) return null;
+  if (state.gameOver || state.viewMode !== 'local' || hasVisibleHostile(state)) return null;
 
   const startX = state.player.x;
   const startY = state.player.y;
@@ -2410,8 +2741,8 @@ export function describeTile(state: TobGameState, x: number, y: number): string 
     } else {
       const enemy = state.enemies.find((e) => e.x === x && e.y === y);
       if (enemy) {
-        const tag = enemy.isFollower ? 'FOLLOWER' : enemy.faction.toUpperCase();
-        parts.push(`${enemy.name} [${tag}] ? HP ${enemy.hp}/${enemy.maxHp} | AV ${getActorAV(enemy)} | DV ${getActorDV(enemy)}`);
+        const tag = enemy.isFollower ? 'FOLLOWER' : enemy.isMerchant ? 'MERCHANT' : enemy.faction.toUpperCase();
+        parts.push(`${enemy.name} [${tag}] — HP ${enemy.hp}/${enemy.maxHp} | AV ${getActorAV(enemy)} | DV ${getActorDV(enemy)}`);
       }
     }
     const items = state.groundItems.filter((it) => it.x === x && it.y === y);
@@ -2426,7 +2757,7 @@ export function describeTile(state: TobGameState, x: number, y: number): string 
     rubble: 'Cracked Rubble',
     pillar: 'Carved Pillar',
     stairs_down: 'Stairs Descending (>)',
-    stairs_up: 'Stairs Ascending (<)',
+    stairs_up: state.depth === 0 ? 'Surface Ridge (< / M Overworld)' : 'Stairs Ascending (<)',
   };
   parts.push(terrainName[tile.kind]);
 
@@ -2434,5 +2765,5 @@ export function describeTile(state: TobGameState, x: number, y: number): string 
     parts.push(`${tile.liquid.drams} drams of ${tile.liquid.kind}`);
   }
 
-  return parts.join(' ? ');
+  return parts.join(' — ');
 }

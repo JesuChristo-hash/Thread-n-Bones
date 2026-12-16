@@ -72,6 +72,7 @@ export default function SplashScreen({
   const ampWasLongPressRef = React.useRef(false);
   const nachtClicksRef = React.useRef<number[]>([]);
   const rtsClicksRef = React.useRef<number[]>([]);
+  const tobClicksRef = React.useRef<number[]>([]);
   const triggerSecretBoneStud = React.useCallback(() => {
     try { playSound('bone'); } catch {}
     setAudioEnabled(true);
@@ -137,6 +138,11 @@ export default function SplashScreen({
     setAudioEnabled(true);
     setScreen('OCCULT_RTS');
   }, [setAudioEnabled, setScreen]);
+  const triggerSecretCavernsOfTob = React.useCallback(() => {
+    try { playSound('stone_move'); } catch {}
+    setAudioEnabled(true);
+    setScreen('CAVERNS_OF_TOB');
+  }, [setAudioEnabled, setScreen]);
 
   React.useEffect(() => {
     const onSecretShortcut = (e: KeyboardEvent) => {
@@ -149,11 +155,14 @@ export default function SplashScreen({
       } else if (e.altKey && e.shiftKey && (e.key === 'R' || e.key === 'r')) {
         e.preventDefault();
         triggerSecretOccultRts();
+      } else if (e.altKey && e.shiftKey && (e.key === 'T' || e.key === 't' || e.key === 'Q' || e.key === 'q')) {
+        e.preventDefault();
+        triggerSecretCavernsOfTob();
       }
     };
     window.addEventListener('keydown', onSecretShortcut);
     return () => window.removeEventListener('keydown', onSecretShortcut);
-  }, [triggerSecretBoneStud, triggerSecretNachtCoop, triggerSecretOccultRts]);
+  }, [triggerSecretBoneStud, triggerSecretNachtCoop, triggerSecretOccultRts, triggerSecretCavernsOfTob]);
   React.useEffect(() => {
     const img = new Image();
     (img as any).fetchPriority = 'high';
@@ -552,6 +561,23 @@ export default function SplashScreen({
        }`}
      />
    </a>
+
+   {/* Secret 3-Click Caverns of Tob Entry (Invisible Corner Hotspot) */}
+   <div
+     role="presentation"
+     onClick={(e) => {
+       e.stopPropagation();
+       const now = Date.now();
+       const recent = tobClicksRef.current.filter((t) => now - t < 1800);
+       recent.push(now);
+       tobClicksRef.current = recent;
+       if (recent.length >= 3) {
+         tobClicksRef.current = [];
+         triggerSecretCavernsOfTob();
+       }
+     }}
+     className="fixed bottom-0 left-0 z-40 w-10 h-10 opacity-0 select-none cursor-default"
+   />
 
    {/* Occult Passcode Challenge Modal */}
    {showDiscordPrompt && (
