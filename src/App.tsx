@@ -31,6 +31,7 @@ const FirstPersonTestScreen = React.lazy(() => import('./components/FirstPersonT
 const CreatureArenaScreen = React.lazy(() => import('./components/CreatureArenaScreen'));
 const BoneStudScreen = React.lazy(() => import('./components/BoneStudScreen'));
 const NachtCoopLobby = React.lazy(() => import('./components/NachtCoopLobby'));
+const OccultRtsScreen = React.lazy(() => import('./components/OccultRtsScreen'));
 import type { NachtCoopConfig } from './utils/nachtCoop';
 import GameOverScreen from './components/GameOverScreen';
 import SplashScreen from './components/SplashScreen';
@@ -1604,7 +1605,7 @@ export default function App() {
   };
 
   useEffect(() => {
-    if (screen === 'SPLASH' || screen === 'DECK_SELECT' || screen === 'DRAFT' || screen === 'DUEL' || screen === 'GAME_OVER' || preDuelMapRef.current !== null) {
+    if (screen === 'SPLASH' || screen === 'OCCULT_RTS' || screen === 'DECK_SELECT' || screen === 'DRAFT' || screen === 'DUEL' || screen === 'GAME_OVER' || preDuelMapRef.current !== null) {
       return;
     }
     if (masterDeck && masterDeck.length > 0) {
@@ -2203,6 +2204,10 @@ export default function App() {
     } else if (screen === 'NACHT_COOP') {
       if (ChiptuneAudio.currentTrack !== 'nacht-bunker') {
         ChiptuneAudio.playNachtBunker?.(0.6);
+      }
+    } else if (screen === 'OCCULT_RTS') {
+      if (ChiptuneAudio.currentTrack !== 'battle') {
+        ChiptuneAudio.playBattle?.(1.0);
       }
     } else if (screen === 'FIRST_PERSON_TEST') {
       const mode = dungeonSession?.mode;
@@ -4359,7 +4364,7 @@ export default function App() {
           e.preventDefault();
           return;
         }
-        if (s.screen !== 'SPLASH' && s.screen !== 'GAME_OVER' && s.screen !== 'CREATURE_ARENA' && s.screen !== 'BONE_STUD' && s.screen !== 'NACHT_COOP') {
+        if (s.screen !== 'SPLASH' && s.screen !== 'GAME_OVER' && s.screen !== 'CREATURE_ARENA' && s.screen !== 'BONE_STUD' && s.screen !== 'NACHT_COOP' && s.screen !== 'OCCULT_RTS') {
           e.preventDefault();
           s.setShowPauseMenu(true);
         }
@@ -8876,6 +8881,12 @@ export default function App() {
       {screen === 'BONE_STUD' && (
         <React.Suspense fallback={null}>
           <BoneStudScreen onExit={() => setScreen('SPLASH')} />
+        </React.Suspense>
+      )}
+
+      {screen === 'OCCULT_RTS' && (
+        <React.Suspense fallback={null}>
+          <OccultRtsScreen onExit={() => setScreen('SPLASH')} />
         </React.Suspense>
       )}
 

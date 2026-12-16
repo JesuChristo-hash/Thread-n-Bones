@@ -67,6 +67,7 @@ export default function SplashScreen({
   const [pentagramReady, setPentagramReady] = React.useState(false);
   const secretClicksRef = React.useRef<number[]>([]);
   const nachtClicksRef = React.useRef<number[]>([]);
+  const rtsClicksRef = React.useRef<number[]>([]);
   const triggerSecretBoneStud = React.useCallback(() => {
     try { playSound('bone'); } catch {}
     setAudioEnabled(true);
@@ -77,6 +78,11 @@ export default function SplashScreen({
     setAudioEnabled(true);
     setScreen('NACHT_COOP');
   }, [setAudioEnabled, setScreen]);
+  const triggerSecretOccultRts = React.useCallback(() => {
+    try { playSound('bone'); } catch {}
+    setAudioEnabled(true);
+    setScreen('OCCULT_RTS');
+  }, [setAudioEnabled, setScreen]);
 
   React.useEffect(() => {
     const onSecretShortcut = (e: KeyboardEvent) => {
@@ -86,11 +92,14 @@ export default function SplashScreen({
       } else if (e.ctrlKey && e.shiftKey && (e.key === 'N' || e.key === 'n')) {
         e.preventDefault();
         triggerSecretNachtCoop();
+      } else if (e.altKey && e.shiftKey && (e.key === 'R' || e.key === 'r')) {
+        e.preventDefault();
+        triggerSecretOccultRts();
       }
     };
     window.addEventListener('keydown', onSecretShortcut);
     return () => window.removeEventListener('keydown', onSecretShortcut);
-  }, [triggerSecretBoneStud, triggerSecretNachtCoop]);
+  }, [triggerSecretBoneStud, triggerSecretNachtCoop, triggerSecretOccultRts]);
   React.useEffect(() => {
     const img = new Image();
     (img as any).fetchPriority = 'high';
@@ -319,8 +328,21 @@ export default function SplashScreen({
         : undefined
     }
   >
-  {/* THREAD */}
-  <pre 
+  {/* THREAD (Secret 3-Click Occult RTS Entry) */}
+  <pre
+    onClick={(e) => {
+      e.stopPropagation();
+      const now = Date.now();
+      const recent = rtsClicksRef.current.filter((t) => now - t < 1800);
+      recent.push(now);
+      rtsClicksRef.current = recent;
+      if (recent.length >= 3) {
+        rtsClicksRef.current = [];
+        triggerSecretOccultRts();
+      } else if (introPhase === 'title' && !showDiscordPrompt && !showContinueModal) {
+        setIntroPhase('menu');
+      }
+    }} 
     style={{ 
       fontFamily: '"ArtMono", "DejaVu Sans Mono", monospace', 
       letterSpacing: '0px', 
