@@ -19083,10 +19083,23 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
       const strideX = Math.sin(state.swayPhase * 0.88) * 7.5 * swayDamp * strideBoost;
       const strideY = (Math.abs(Math.cos(state.swayPhase * 0.88)) * 7.5 * strideBoost + Math.sin(t * 1.85) * 1.6) * swayDamp;
       const landDip = (cam.landingRecoil ?? 0) * (inAdsModel ? 14 : 24);
-      const punchScale = 1 + kick * (inAdsModel ? 0.042 : 0.068) * rScale;
-      const recoilRot = kick * (inAdsModel ? 0.028 : 0.085) * rScale;
-      const cooldownDropY = hasCooldownArt ? reloadPose * Math.sin(relElapsed * 9) * 4 : reloadPose * 140;
-      const cooldownTilt = hasCooldownArt ? 0 : reloadPose * 0.26;
+      const isManualVent = isReloading && Boolean(mw!.manualVent);
+      const heatFrac = isReloading ? Math.max(0, Math.min(1, relTimer / relDur)) : 0;
+      const lockedDryRattle = isReloading && relElapsed > 0.28 ? r : 0;
+      const activeKick = isReloading && relElapsed > 0.28 ? 0 : kick;
+      const punchScale = 1 + activeKick * (inAdsModel ? 0.042 : 0.068) * rScale;
+      const recoilRot = activeKick * (inAdsModel ? 0.028 : 0.085) * rScale;
+      const cooldownShiftX = hasCooldownArt ? reloadPose * -18 : 0;
+      const cooldownDropY = hasCooldownArt
+        ? reloadPose * 38 + Math.sin(relElapsed * 8.5) * 3.5 * reloadPose
+        : reloadPose * 140;
+      const cooldownTilt = hasCooldownArt ? reloadPose * 0.11 : reloadPose * 0.26;
+      const ventJitterX =
+        (isReloading ? Math.sin(t * 46) * (isManualVent ? 1.5 : 2.6) * heatFrac : 0) +
+        Math.sin(t * 82) * 5.2 * lockedDryRattle;
+      const ventJitterY =
+        (isReloading ? Math.cos(t * 39) * (isManualVent ? 1.2 : 2.1) * heatFrac : 0) +
+        Math.cos(t * 68) * 3.4 * lockedDryRattle;
       let drawX: number;
       let drawY: number;
       if (inAdsModel) {
@@ -19094,17 +19107,17 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
         const adsRestLeft = Math.round(W * 0.5 - sight[0] * vmScale) + (1 - adsSettle) * 28;
         const adsRestTop = Math.round(H * 0.5 - sight[1] * vmScale) + (1 - adsSettle) * 18;
         drawX = adsRestLeft + Math.max(-14, Math.min(14, state.weaponLagX * 0.24)) + strideX + blastShakeX;
-        drawY = adsRestTop + Math.max(-12, Math.min(14, state.weaponLagY * 0.24)) + strideY + landDip + kick * 22 * rScale - settle * 6 * rScale + blastShakeY + equipDropY;
+        drawY = adsRestTop + Math.max(-12, Math.min(14, state.weaponLagY * 0.24)) + strideY + landDip + activeKick * 22 * rScale - settle * 6 * rScale + blastShakeY + equipDropY;
       } else {
         const restLeft = Math.round(W - sw + (cam.isTouch ? 18 : 42)) - hipRaise * 140;
         const restTop = Math.round(H - sh + 52) - hipRaise * 18;
-        drawX = restLeft + Math.max(-32, Math.min(32, state.weaponLagX * 0.65 * swayDamp)) + strideX + kick * 40 * rScale - settle * 10 * rScale + blastShakeX - sprintPose * 22 + equipShiftX;
-        drawY = restTop + Math.max(-20, Math.min(30, state.weaponLagY * 0.65 * swayDamp)) + strideY + landDip + kick * 30 * rScale - settle * 8 * rScale + blastShakeY + cooldownDropY + sprintPose * 28 + equipDropY;
+        drawX = restLeft + Math.max(-32, Math.min(32, state.weaponLagX * 0.65 * swayDamp)) + strideX + activeKick * 40 * rScale - settle * 10 * rScale + blastShakeX + cooldownShiftX + ventJitterX - sprintPose * 22 + equipShiftX;
+        drawY = restTop + Math.max(-20, Math.min(30, state.weaponLagY * 0.65 * swayDamp)) + strideY + landDip + activeKick * 30 * rScale - settle * 8 * rScale + blastShakeY + cooldownDropY + ventJitterY + sprintPose * 28 + equipDropY;
       }
       ctx.save();
       const pivX = drawX + sw * 0.55;
       const pivY = drawY + sh * 0.85;
-      if (cooldownTilt !== 0 || sprintPose > 0.01 || kick > 0.005) {
+      if (cooldownTilt !== 0 || sprintPose > 0.01 || activeKick > 0.005) {
         ctx.translate(pivX, pivY);
         ctx.rotate(cooldownTilt + sprintPose * -0.14 + recoilRot);
         ctx.scale(punchScale, punchScale);
@@ -19124,8 +19137,48 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
         ctx.fillRect(fx - br, fy - br, br * 2, br * 2);
         ctx.restore();
       }
+      if (isReloading && heatFrac > 0.02) {
+        const vx = drawX + sw * 0.48;
+        const vy = drawY + sh * 0.42;
+        const pulse = 0.65 + 0.35 * Math.sin(t * (isManualVent ? 12 : 18));
+        const glowR = sw * (0.34 + 0.08 * pulse);
+        const glow = ctx.createRadialGradient(vx, vy, 6, vx, vy, glowR);
+        if (isManualVent) {
+          glow.addColorStop(0, 'rgba(125, 211, 252, ' + (0.34 * heatFrac * pulse).toFixed(3) + ')');
+          glow.addColorStop(0.55, 'rgba(56, 189, 248, ' + (0.14 * heatFrac).toFixed(3) + ')');
+        } else {
+          glow.addColorStop(0, 'rgba(251, 146, 60, ' + (0.42 * heatFrac * pulse).toFixed(3) + ')');
+          glow.addColorStop(0.55, 'rgba(239, 68, 68, ' + (0.18 * heatFrac).toFixed(3) + ')');
+        }
+        glow.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.save();
+        ctx.globalCompositeOperation = 'screen';
+        ctx.fillStyle = glow;
+        ctx.fillRect(vx - glowR, vy - glowR, glowR * 2, glowR * 2);
+        ctx.restore();
+      }
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(spr, Math.round(drawX), Math.round(drawY), sw, sh);
+      if (isReloading && heatFrac > 0.03) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'screen';
+        const wispCount = 5;
+        for (let i = 0; i < wispCount; i++) {
+          const cycle = (t * (isManualVent ? 1.55 : 1.95) + i * (1 / wispCount)) % 1;
+          const fade = Math.sin(cycle * Math.PI) * heatFrac;
+          if (fade <= 0.02) continue;
+          const wx = drawX + sw * (0.36 + i * 0.055) + Math.sin(t * 7 + i * 2.1) * 9 * cycle;
+          const wy = drawY + sh * 0.38 - cycle * (sh * 0.34);
+          const wr = (6 + cycle * 15) * (vmScale / 1.45);
+          ctx.fillStyle = isManualVent
+            ? 'rgba(186, 230, 253, ' + (0.24 * fade).toFixed(3) + ')'
+            : 'rgba(254, 215, 170, ' + (0.26 * fade).toFixed(3) + ')';
+          ctx.beginPath();
+          ctx.arc(wx, wy, wr, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
       if (mw?.upgraded) {
         drawPapSheenOverSprite(ctx, spr, Math.round(drawX), Math.round(drawY), sw, sh, t);
       }
