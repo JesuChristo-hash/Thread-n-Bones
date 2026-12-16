@@ -66,10 +66,16 @@ export default function SplashScreen({
   const [introPhase, setIntroPhase] = React.useState<'pentagram' | 'title' | 'menu'>('pentagram');
   const [pentagramReady, setPentagramReady] = React.useState(false);
   const secretClicksRef = React.useRef<number[]>([]);
+  const nachtClicksRef = React.useRef<number[]>([]);
   const triggerSecretBoneStud = React.useCallback(() => {
     try { playSound('bone'); } catch {}
     setAudioEnabled(true);
     setScreen('BONE_STUD');
+  }, [setAudioEnabled, setScreen]);
+  const triggerSecretNachtCoop = React.useCallback(() => {
+    try { playSound('bone'); } catch {}
+    setAudioEnabled(true);
+    setScreen('NACHT_COOP');
   }, [setAudioEnabled, setScreen]);
 
   React.useEffect(() => {
@@ -77,11 +83,14 @@ export default function SplashScreen({
       if (e.ctrlKey && e.shiftKey && (e.key === 'P' || e.key === 'p')) {
         e.preventDefault();
         triggerSecretBoneStud();
+      } else if (e.ctrlKey && e.shiftKey && (e.key === 'N' || e.key === 'n')) {
+        e.preventDefault();
+        triggerSecretNachtCoop();
       }
     };
     window.addEventListener('keydown', onSecretShortcut);
     return () => window.removeEventListener('keydown', onSecretShortcut);
-  }, [triggerSecretBoneStud]);
+  }, [triggerSecretBoneStud, triggerSecretNachtCoop]);
   React.useEffect(() => {
     const img = new Image();
     (img as any).fetchPriority = 'high';
@@ -389,8 +398,21 @@ export default function SplashScreen({
    ▀█▄▄██▀▀█▄ `}
   </pre>
 
-  {/* BONES (Centered) */}
-  <pre 
+  {/* BONES (Centered ? Secret 3-Click Nacht Co-op Entry) */}
+  <pre
+    onClick={(e) => {
+      e.stopPropagation();
+      const now = Date.now();
+      const recent = nachtClicksRef.current.filter((t) => now - t < 1800);
+      recent.push(now);
+      nachtClicksRef.current = recent;
+      if (recent.length >= 3) {
+        nachtClicksRef.current = [];
+        triggerSecretNachtCoop();
+      } else if (introPhase === 'title' && !showDiscordPrompt && !showContinueModal) {
+        setIntroPhase('menu');
+      }
+    }}
     style={{ 
       fontFamily: '"ArtMono", "DejaVu Sans Mono", monospace', 
       letterSpacing: '0px', 

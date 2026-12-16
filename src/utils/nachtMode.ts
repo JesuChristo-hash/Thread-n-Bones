@@ -1922,3 +1922,172 @@ export function findNachtInteractTarget(
 
   return best ? { score, target: best } : null;
 }
+
+export function buildNachtCoopWorldSnap(
+  session: NachtSessionState,
+  enemies: FpsMegaEnemy[]
+): import('./nachtCoop').NachtCoopWorldSnap {
+  return {
+    round: session.round,
+    wavePhase: session.wavePhase,
+    phaseTimer: session.phaseTimer,
+    isHoundWave: session.isHoundWave,
+    remainingToSpawn: session.remainingToSpawn,
+    totalInRound: session.totalInRound,
+    bannerText: session.bannerText,
+    bannerSub: session.bannerSub,
+    bannerTimer: session.bannerTimer,
+    bannerTone: session.bannerTone,
+    doublePointsTimer: session.doublePointsTimer,
+    instaKillTimer: session.instaKillTimer,
+    nukeFlashTimer: session.nukeFlashTimer,
+    radioOn: session.radioOn,
+    barriers: session.barriers.map((b) => ({ id: b.id, planks: b.planks })),
+    doors: session.doors.map((d) => ({ id: d.id, unlocked: d.unlocked })),
+    unlockedZones: { ...session.unlockedZones },
+    mysteryBox: {
+      phase: session.mysteryBox.phase,
+      timer: session.mysteryBox.timer,
+      displayWeapon: session.mysteryBox.displayWeapon,
+      resultWeapon: session.mysteryBox.resultWeapon,
+    },
+    drops: session.drops.map((dr) => ({
+      id: dr.id,
+      kind: dr.kind,
+      x: +dr.x.toFixed(2),
+      y: +dr.y.toFixed(2),
+      life: +dr.life.toFixed(2),
+      bobPhase: +dr.bobPhase.toFixed(2),
+    })),
+    enemies: enemies
+      .filter((e) => e.state !== 'DEAD' || (e.flinch ?? 0) > 0.01)
+      .map((e) => ({
+        id: e.id,
+        kind: e.kind,
+        x: +e.x.toFixed(2),
+        y: +e.y.toFixed(2),
+        hp: Math.max(0, Math.round(e.hp)),
+        maxHp: Math.max(1, Math.round(e.maxHp)),
+        state: e.state,
+        flinch: +(e.flinch ?? 0).toFixed(2),
+        hoverOffset: +(e.hoverOffset ?? 0).toFixed(2),
+        telegraphCharge: +(e.telegraphCharge ?? 0).toFixed(2),
+        attackMode: e.attackMode,
+      })),
+  };
+}
+
+export function applyNachtCoopWorldSnap(
+  session: NachtSessionState,
+  snap: import('./nachtCoop').NachtCoopWorldSnap,
+  geo: NachtGridLike | null | undefined,
+  enemies: FpsMegaEnemy[],
+  enemyTargets: Map<string, { x: number; y: number }>
+): { dirtyAutomap: boolean; dirtyPrompt: boolean; radioChanged: boolean } {
+  let dirtyAutomap = false;
+  let dirtyPrompt = false;
+  const radioChanged = session.radioOn !== snap.radioOn;
+
+  session.round = snap.round;
+  session.wavePhase = snap.wavePhase;
+  session.phaseTimer = snap.phaseTimer;
+  session.isHoundWave = snap.isHoundWave;
+  session.remainingToSpawn = snap.remainingToSpawn;
+  session.totalInRound = snap.totalInRound;
+  session.bannerText = snap.bannerText;
+  session.bannerSub = snap.bannerSub;
+  session.bannerTimer = snap.bannerTimer;
+  session.bannerTone = snap.bannerTone;
+  session.doublePointsTimer = snap.doublePointsTimer;
+  session.instaKillTimer = snap.instaKillTimer;
+  session.nukeFlashTimer = snap.nukeFlashTimer;
+  session.radioOn = snap.radioOn;
+  session.unlockedZones = { ...snap.unlockedZones };
+
+  for (const sb of snap.barriers) {
+    const localB = session.barriers.find((b) => b.id === sb.id);
+    if (localB && localB.planks !== sb.planks) {
+      localB.planks = sb.planks;
+      syncNachtBarrierTile(geo, localB);
+      dirtyPrompt = true;
+    }
+  }
+
+  for (const sd of snap.doors) {
+    const localD = session.doors.find((d) => d.id === sd.id);
+    if (localD && localD.unlocked !== sd.unlocked) {
+      localD.unlocked = sd.unlocked;
+      syncNachtDoorTiles(geo, localD);
+      dirtyAutomap = true;
+      dirtyPrompt = true;
+    }
+  }
+
+  if (
+    session.mysteryBox.phase !== snap.mysteryBox.phase ||
+    session.mysteryBox.displayWeapon !== snap.mysteryBox.displayWeapon
+  ) {
+    dirtyPrompt = true;
+  }
+  session.mysteryBox.phase = snap.mysteryBox.phase;
+  session.mysteryBox.timer = snap.mysteryBox.timer;
+  session.mysteryBox.displayWeapon = snap.mysteryBox.displayWeapon as MegaWeaponId | null;
+  session.mysteryBox.resultWeapon = snap.mysteryBox.resultWeapon as MegaWeaponId | null;
+
+  session.drops = snap.drops.map((dr) => ({
+    id: dr.id,
+    kind: dr.kind as NachtPowerUpKind,
+    x: dr.x,
+    y: dr.y,
+    floor: (dr.x < 32 ? 1 : 2) as 1 | 2,
+    life: dr.life,
+    maxLife: 30,
+    bobPhase: dr.bobPhase,
+  }));
+
+  const seenIds = new Set<string>();
+  const byId = new Map(enemies.map((e) => [e.id, e]));
+  for (const se of snap.enemies) {
+    seenIds.add(se.id);
+    enemyTargets.set(se.id, { x: se.x, y: se.y });
+    const existing = byId.get(se.id);
+    if (existing) {
+      existing.hp = se.hp;
+      existing.maxHp = se.maxHp;
+      existing.state = se.state as FpsMegaEnemy['state'];
+      existing.flinch = se.flinch;
+      existing.hoverOffset = se.hoverOffset;
+      existing.telegraphCharge = se.telegraphCharge;
+      existing.attackMode = se.attackMode as FpsMegaEnemy['attackMode'];
+      if (Math.hypot(se.x - existing.x, se.y - existing.y) > 5) {
+        existing.x = se.x;
+        existing.y = se.y;
+      }
+    } else {
+      enemies.push({
+        id: se.id,
+        kind: se.kind as FpsMegaEnemy['kind'],
+        x: se.x,
+        y: se.y,
+        hp: se.hp,
+        maxHp: se.maxHp,
+        state: se.state as FpsMegaEnemy['state'],
+        flinch: se.flinch,
+        hoverOffset: se.hoverOffset,
+        telegraphCharge: se.telegraphCharge,
+        attackMode: se.attackMode as FpsMegaEnemy['attackMode'],
+        hurtFlash: 0,
+        animPhase: 0,
+      });
+    }
+  }
+
+  for (let i = enemies.length - 1; i >= 0; i--) {
+    if (!seenIds.has(enemies[i].id)) {
+      enemyTargets.delete(enemies[i].id);
+      enemies.splice(i, 1);
+    }
+  }
+
+  return { dirtyAutomap, dirtyPrompt, radioChanged };
+}

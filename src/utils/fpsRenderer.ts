@@ -243,6 +243,7 @@ interface FramePassContext {
   nachtBoxWeapon?: { weaponId: MegaWeaponId; phase: 'ROLLING' | 'READY'; lift: number } | null;
   nachtPapState?: { phase: 'IDLE' | 'FORGING' | 'READY'; weaponId: MegaWeaponId | null; progress: number } | null;
   nachtRadioOn?: boolean;
+  nachtCoopPlayers?: FpsCoopPlayer[];
   debugOverlay?: {
     showBoundaries: boolean;
     highlightStalker: boolean;
@@ -4010,6 +4011,8 @@ interface MegaPixelSpriteBank {
   perkOverdriveRaw: MegaRawSprite;
   papMachineRaw: MegaRawSprite;
   nachtRadioRaw: MegaRawSprite;
+  coopOperativeRaw: MegaRawSprite;
+  coopOperativeDownRaw: MegaRawSprite;
   wepIconRaw: Record<MegaWeaponId, MegaRawSprite>;
   stalkerIdleRaw: MegaRawSprite[];
   stalkerLensRaw: MegaRawSprite[];
@@ -6049,6 +6052,41 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
       // Front power conduit strip
       rectRaw(px, 14, 40, 24, 4, 56, 189, 248, 230);
       rectRaw(px, 16, 41, 20, 2, 240, 171, 252, 255);
+    })
+  );
+
+  const coopOperativeRaw = addRawOutline(
+    bakeRawSprite(40, 62, (px) => {
+      // Tactical boots & armored legs
+      rectRaw(px, 11, 44, 7, 15, 28, 34, 44, 0);
+      rectRaw(px, 22, 44, 7, 15, 28, 34, 44, 0);
+      rectRaw(px, 10, 56, 8, 4, 18, 22, 28, 0);
+      rectRaw(px, 22, 56, 8, 4, 18, 22, 28, 0);
+      // Armored chest rig & trench coat
+      rectRaw(px, 10, 20, 20, 25, 42, 50, 64, 0);
+      rectRaw(px, 12, 22, 16, 18, 62, 74, 92, 0);
+      rectRaw(px, 14, 24, 12, 6, 88, 104, 126, 20);
+      // Shoulder pauldrons & rifle silhouette
+      rectRaw(px, 6, 21, 5, 16, 36, 44, 58, 0);
+      rectRaw(px, 29, 21, 5, 16, 36, 44, 58, 0);
+      rectRaw(px, 23, 30, 14, 4, 22, 26, 34, 0);
+      rectRaw(px, 32, 31, 6, 2, 180, 220, 255, 180);
+      // Helmet & glowing tactical visor (tinted by slot color at draw time)
+      rectRaw(px, 13, 6, 14, 13, 38, 46, 58, 0);
+      rectRaw(px, 15, 5, 10, 3, 64, 76, 94, 0);
+      rectRaw(px, 14, 10, 12, 4, 235, 248, 255, 255);
+      rectRaw(px, 16, 11, 8, 2, 255, 255, 255, 255);
+    })
+  );
+
+  const coopOperativeDownRaw = addRawOutline(
+    bakeRawSprite(44, 30, (px) => {
+      // Kneeling / downed silhouette with crimson distress beacon
+      rectRaw(px, 6, 16, 32, 10, 36, 42, 54, 0);
+      rectRaw(px, 10, 12, 20, 10, 56, 66, 82, 0);
+      rectRaw(px, 15, 6, 12, 9, 44, 52, 66, 0);
+      rectRaw(px, 17, 9, 8, 3, 255, 90, 90, 255);
+      rectRaw(px, 20, 2, 4, 4, 255, 68, 68, 255);
     })
   );
 
@@ -12025,6 +12063,8 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
     perkOverdriveRaw,
     papMachineRaw,
     nachtRadioRaw,
+    coopOperativeRaw,
+    coopOperativeDownRaw,
     wepIconRaw,
     stalkerIdleRaw,
     stalkerLensRaw,
@@ -12589,6 +12629,21 @@ export interface FpsNachtDrop {
   bobPhase: number;
 }
 
+export interface FpsCoopPlayer {
+  id: string;
+  name: string;
+  slot: number;
+  color: string;
+  x: number;
+  y: number;
+  angle: number;
+  weaponId: MegaWeaponId;
+  hp: number;
+  maxHp: number;
+  firing: boolean;
+  downed: boolean;
+}
+
 export interface RenderDungeonFrameParams {
   ctx: CanvasRenderingContext2D;
   state: FpsRendererState;
@@ -12613,6 +12668,7 @@ export interface RenderDungeonFrameParams {
   nachtBoxWeapon?: { weaponId: MegaWeaponId; phase: 'ROLLING' | 'READY'; lift: number } | null;
   nachtPapState?: { phase: 'IDLE' | 'FORGING' | 'READY'; weaponId: MegaWeaponId | null; progress: number } | null;
   nachtRadioOn?: boolean;
+  nachtCoopPlayers?: FpsCoopPlayer[];
   debugOverlay?: {
     showBoundaries: boolean;
     highlightStalker: boolean;
@@ -12650,6 +12706,7 @@ export function renderDungeonFrame({
   nachtBoxWeapon = null,
   nachtPapState = null,
   nachtRadioOn = false,
+  nachtCoopPlayers = [],
   debugOverlay,
 }: RenderDungeonFrameParams): void {
   const targetW = liteMode ? 320 : 640;
@@ -12973,6 +13030,7 @@ export function renderDungeonFrame({
     nachtBoxWeapon,
     nachtPapState,
     nachtRadioOn,
+    nachtCoopPlayers,
     debugOverlay,
     liteMode,
     t,
@@ -15894,10 +15952,12 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
       | 'NACHT_DROP'
       | 'STALKER'
       | 'MEGA_ENEMY'
-      | 'MEGA_PROJ';
+      | 'MEGA_PROJ'
+      | 'COOP_PLAYER';
     megaEnemy?: FpsMegaEnemy;
     megaProj?: FpsMegaProjectile;
     nachtDrop?: FpsNachtDrop;
+    coopPlayer?: FpsCoopPlayer;
     wx: number;
     wy: number;
     rx: number;
@@ -16043,6 +16103,44 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
           bufProps.push({
             kind: 'NACHT_DROP',
             nachtDrop: dr,
+            wx: camX + rx,
+            wy: camY + ry,
+            rx,
+            ry,
+            tx,
+            ty,
+            floorZ: fh < -5.5 ? 0 : fh,
+            ceilZ: ch,
+            underCeil: ch < 50 && cth >= 50,
+            vEyeZ: eyeZ,
+            vLanX: lanX,
+            vLanY: lanY,
+            lights: activeLights,
+            portalSlot: null,
+          });
+        }
+      }
+    }
+  }
+
+  if (fc.nachtCoopPlayers && fc.nachtCoopPlayers.length > 0) {
+    const camFloor = camX < 32 ? 1 : 2;
+    for (const cp of fc.nachtCoopPlayers) {
+      if (layout.id === 'mega-nacht-test' && (cp.x < 32 ? 1 : 2) !== camFloor) continue;
+      const rx = wrapRel(cp.x - camX, mapW, theme.wrapAround);
+      const ry = wrapRel(cp.y - camY, mapH, theme.wrapAround);
+      const ty = invDetBuf * (-planeY * rx + planeX * ry);
+      if (ty > 0.22 && ty < 46.0) {
+        const tx = invDetBuf * (dirY * rx - dirX * ry);
+        if (Math.abs(tx) <= ty * 1.15 + 1.2) {
+          const cgx = Math.floor(cp.x);
+          const cgy = Math.floor(cp.y);
+          const fh = getCellFloorH(floorHGrid, cgx, cgy, mapW, mapH);
+          const ch = getCellCeilH(ceilHGrid, cgx, cgy, mapW, mapH);
+          const cth = getCellCeilTop(ceilTopGrid, cgx, cgy, mapW, mapH);
+          bufProps.push({
+            kind: 'COOP_PLAYER',
+            coopPlayer: cp,
             wx: camX + rx,
             wy: camY + ry,
             rx,
@@ -16797,6 +16895,36 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
         drR,
         drG,
         drB,
+        horizFog,
+        0,
+        false,
+        bp.vEyeZ,
+        bp.portalSlot
+      );
+    } else if (bp.kind === 'COOP_PLAYER' && bp.coopPlayer) {
+      const cp = bp.coopPlayer;
+      const hex = (cp.color || '#38bdf8').replace('#', '');
+      const cr = parseInt(hex.slice(0, 2), 16) / 255 || 0.4;
+      const cg = parseInt(hex.slice(2, 4), 16) / 255 || 0.8;
+      const cb = parseInt(hex.slice(4, 6), 16) / 255 || 1.0;
+      const fireBoost = cp.firing ? 1.45 : 1.0;
+      const downPulse = cp.downed ? 0.75 + 0.35 * Math.sin(t * 9) : 1.0;
+      const spr = cp.downed ? megaSprites.coopOperativeDownRaw : megaSprites.coopOperativeRaw;
+      const sprW = cp.downed ? 0.72 : 0.62;
+      const sprH = cp.downed ? 0.44 : 0.94;
+      const baseZ = bp.floorZ + (cp.downed ? 0.22 : 0.47);
+      drawWorldPropSprite(
+        fc,
+        spr,
+        screenXF,
+        baseZ,
+        sprW,
+        sprH,
+        projScale,
+        dist,
+        (0.58 + cr * 0.65) * fireBoost * (cp.downed ? 1.35 * downPulse : 1),
+        (0.58 + cg * 0.65) * fireBoost * (cp.downed ? 0.55 : 1),
+        (0.58 + cb * 0.65) * fireBoost * (cp.downed ? 0.55 : 1),
         horizFog,
         0,
         false,
@@ -18769,6 +18897,45 @@ function renderWorldBillboards(fc: FramePassContext): void {
     }
   }
   ctx.restore();
+
+  // Remote Co-op Operative Callsigns
+  if (fc.nachtCoopPlayers && fc.nachtCoopPlayers.length > 0) {
+    const Wpx = ctx.canvas.width;
+    const Hpx = ctx.canvas.height;
+    const camFloor = camX < 32 ? 1 : 2;
+    const invDetLbl = 1.0 / (planeX * dirY - dirX * planeY);
+    const horizPx = (((fc as any).horizonY as number | undefined) ?? BUF_H * 0.5) * (Hpx / BUF_H);
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    for (const cp of fc.nachtCoopPlayers) {
+      if (layout.id === 'mega-nacht-test' && (cp.x < 32 ? 1 : 2) !== camFloor) continue;
+      const rx = wrapRel(cp.x - camX, mapW, theme.wrapAround);
+      const ry = wrapRel(cp.y - camY, mapH, theme.wrapAround);
+      const ty = invDetLbl * (-planeY * rx + planeX * ry);
+      if (ty <= 0.3 || ty > 28) continue;
+      const tx = invDetLbl * (dirY * rx - dirX * ry);
+      const sx = Wpx * 0.5 * (1 + tx / ty);
+      if (sx < -40 || sx > Wpx + 40) continue;
+      const zCol = Math.max(0, Math.min(BUF_W - 1, Math.floor((sx / Wpx) * BUF_W)));
+      if (ty > state.zBuffer[zCol] + 0.45) continue;
+      const spriteH = (Hpx / ty) * (cp.downed ? 0.52 : 0.96);
+      const labelY = horizPx - spriteH * 0.56;
+      const hpFrac = cp.maxHp > 0 ? Math.max(0, Math.min(1, cp.hp / cp.maxHp)) : 0;
+      const barW = Math.max(34, Math.min(72, 130 / ty));
+      const barH = 4;
+      ctx.font = 'bold 11px monospace';
+      ctx.fillStyle = 'rgba(0,0,0,0.75)';
+      ctx.fillText(cp.downed ? `${cp.name} [DOWN]` : cp.name, sx + 1, labelY - 6 + 1);
+      ctx.fillStyle = cp.downed ? '#f87171' : cp.color || '#38bdf8';
+      ctx.fillText(cp.downed ? `${cp.name} [DOWN]` : cp.name, sx, labelY - 6);
+      ctx.fillStyle = 'rgba(0,0,0,0.75)';
+      ctx.fillRect(sx - barW * 0.5 - 1, labelY - 4, barW + 2, barH + 2);
+      ctx.fillStyle = cp.downed ? '#ef4444' : hpFrac > 0.4 ? '#34d399' : '#f59e0b';
+      ctx.fillRect(sx - barW * 0.5, labelY - 3, barW * hpFrac, barH);
+    }
+    ctx.restore();
+  }
 
   // Close camera roll transform before vignette & diegetic handheld lantern
   ctx.restore();

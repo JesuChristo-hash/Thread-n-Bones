@@ -94,6 +94,7 @@ import {
   isBlockedByNachtBarrier,
   recordNachtHit,
   refillNachtWeaponAmmo,
+  addNachtPoints,
   repairNachtBarrier,
   saveNachtBestRound,
   seedNachtSession,
@@ -102,6 +103,8 @@ import {
   startNachtPackAPunch,
   stepNachtWaveSystem,
   toggleNachtRadio,
+  buildNachtCoopWorldSnap,
+  applyNachtCoopWorldSnap,
   unlockNachtDoor,
   type NachtPointPopup,
   type NachtPowerUpKind,
@@ -115,6 +118,19 @@ import {
   stepMegaProjectiles,
   type MegaEnemyAiState,
 } from '../utils/megaCombat';
+
+import type { RealtimeChannel } from '@supabase/supabase-js';
+import { supabase } from '../lib/supabaseClient';
+import {
+  NACHT_COOP_COLORS,
+  getNachtChannelName,
+  type NachtCoopConfig,
+  type NachtCoopPlayerStatePacket,
+  type NachtCoopWorldSnap,
+  type NachtCoopClientIntent,
+  type NachtCoopHostEvent,
+} from '../utils/nachtCoop';
+import type { FpsCoopPlayer } from '../utils/fpsRenderer';
 
 export interface FirstPersonTestScreenProps {
   onExit: (outcome?: 'RETURN' | 'NEXT_ACT' | 'ENTER_MEGASTRUCTURE') => void;
@@ -135,6 +151,8 @@ export interface FirstPersonTestScreenProps {
   setStalkerEnabled?: React.Dispatch<React.SetStateAction<boolean>>;
   initialMegaDepth?: number;
   initialCombatRange?: boolean;
+  initialNacht?: boolean;
+  nachtCoop?: NachtCoopConfig | null;
   onMegaDepthChange?: (depth: number) => void;
 }
 
@@ -865,6 +883,8 @@ export default function FirstPersonTestScreen({
   setStalkerEnabled,
   initialMegaDepth,
   initialCombatRange = false,
+  initialNacht = false,
+  nachtCoop = null,
   onMegaDepthChange,
 }: FirstPersonTestScreenProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -1176,12 +1196,12 @@ export default function FirstPersonTestScreen({
     setMegaDepth(mode === 'SANDBOX' ? Math.max(0, Math.min(9, Math.floor(initialMegaDepth ?? 0))) : 0);
     const useRange = mode === 'SANDBOX' && Boolean(initialCombatRange);
     setCombatRangeActive(useRange);
-    setNachtTestActive(false);
+    if (!initialNacht) setNachtTestActive(false);
     if (useRange) {
       rangeArmedRef.current = false;
       setRangeArmed(false);
     }
-  }, [mode, bossKey, seedKey, initialMegaDepth, initialCombatRange]);
+  }, [mode, bossKey, seedKey, initialMegaDepth, initialCombatRange, initialNacht]);
 
   const layout = useMemo<DungeonLayout>(() => {
     if (mode === 'POST_BOSS') return getPostBossDungeon(bossKey || 'Zealot');
@@ -3336,6 +3356,400 @@ export default function FirstPersonTestScreen({
     [nachtTestActive, showWhisper]
   );
 
+  const initialNachtBootedRef = useRef<boolean>(false);
+  const nachtCoopRef = useRef<NachtCoopConfig | null>(nachtCoop);
+  nachtCoopRef.current = nachtCoop;
+  const coopChannelRef = useRef<RealtimeChannel | null>(null);
+  const downedStateRef = useRef({
+    downed: false,
+    dead: false,
+    bleedTimer: 0,
+    reviveTargetId: null as string | null,
+    reviveTargetName: null as string | null,
+    reviveProgress: 0,
+  });
+  const meleeStateRef = useRef({ cooldown: 0, slashFlash: 0 });
+  const grenadesRef = useRef({ count: 2, cooldown: 0 });
+  const liveGrenadesRef = useRef<
+    Array<{
+      id: string;
+      x: number;
+      y: number;
+      z: number;
+      vx: number;
+      vy: number;
+      vz: number;
+      fuse: number;
+      sparkId: string;
+    }>
+  >([]);
+  const reviveKeyHeldRef = useRef(false);
+  const [coopCombatHud, setCoopCombatHud] = useState({
+    downed: false,
+    dead: false,
+    bleedTimer: 0,
+    reviveTargetName: null as string | null,
+    reviveProgress: 0,
+    grenades: 2,
+    meleeSlash: 0,
+  });
+  const coopHudLastPushRef = useRef(0);
+  const performNachtMeleeRef = useRef<() => void>(() => {});
+  const throwNachtGrenadeRef = useRef<() => void>(() => {});
+  const coopEnemyTargetsRef = useRef(new Map<string, { x: number; y: number }>());
+  const sendCoopIntent = useCallback((intent: NachtCoopClientIntent) => {
+    const ch = coopChannelRef.current;
+    if (!ch) return;
+    ch.send({ type: 'broadcast', event: 'CLIENT_INTENT', payload: intent });
+  }, []);
+  const sendCoopHostEvent = useCallback((ev: NachtCoopHostEvent) => {
+    const ch = coopChannelRef.current;
+    if (!ch) return;
+    ch.send({ type: 'broadcast', event: 'HOST_EVENT', payload: ev });
+  }, []);
+  const remoteCoopPlayersRef = useRef<
+    Map<
+      string,
+      FpsCoopPlayer & {
+        tx: number;
+        ty: number;
+        tangle: number;
+        dead?: boolean;
+        lastSeen: number;
+      }
+    >
+  >(new Map());
+
+  useEffect(() => {
+    const cfg = nachtCoop;
+    if (!nachtTestActive || !cfg || cfg.mode !== 'COOP' || !supabase) {
+      remoteCoopPlayersRef.current.clear();
+      return;
+    }
+
+    const ch = supabase.channel(getNachtChannelName(cfg.roomCode) + ':game', {
+      config: {
+        presence: { key: cfg.playerId },
+        broadcast: { self: false },
+      },
+    });
+    coopChannelRef.current = ch;
+
+    ch.on('presence', { event: 'sync' }, () => {
+      const pState = ch.presenceState<{ id: string }>();
+      const activeIds = new Set<string>();
+      for (const k of Object.keys(pState)) {
+        const list = pState[k];
+        if (list && list.length > 0 && list[0]?.id) activeIds.add(list[0].id);
+      }
+      for (const id of Array.from(remoteCoopPlayersRef.current.keys())) {
+        if (!activeIds.has(id)) remoteCoopPlayersRef.current.delete(id);
+      }
+    });
+
+    ch.on('broadcast', { event: 'PLAYER_STATE' }, ({ payload }) => {
+      const pkt = payload as NachtCoopPlayerStatePacket | undefined;
+      if (!pkt || !pkt.id || pkt.id === cfg.playerId) return;
+      const existing = remoteCoopPlayersRef.current.get(pkt.id);
+      const nowMs = performance.now();
+      if (!existing) {
+        remoteCoopPlayersRef.current.set(pkt.id, {
+          id: pkt.id,
+          name: pkt.name || 'OPERATIVE',
+          slot: pkt.slot ?? 1,
+          color: pkt.color || NACHT_COOP_COLORS[pkt.slot ?? 1] || '#f59e0b',
+          x: pkt.x,
+          y: pkt.y,
+          angle: pkt.angle,
+          weaponId: (pkt.weaponId as MegaWeaponId) || 'PISTOL',
+          hp: pkt.hp ?? 100,
+          maxHp: pkt.maxHp ?? 100,
+          firing: Boolean(pkt.firing),
+          downed: Boolean(pkt.downed),
+          dead: Boolean(pkt.dead),
+          tx: pkt.x,
+          ty: pkt.y,
+          tangle: pkt.angle,
+          lastSeen: nowMs,
+        });
+      } else {
+        existing.name = pkt.name || existing.name;
+        existing.slot = pkt.slot ?? existing.slot;
+        existing.color = pkt.color || existing.color;
+        existing.tx = pkt.x;
+        existing.ty = pkt.y;
+        existing.tangle = pkt.angle;
+        existing.weaponId = (pkt.weaponId as MegaWeaponId) || existing.weaponId;
+        existing.hp = pkt.hp ?? existing.hp;
+        existing.maxHp = pkt.maxHp ?? existing.maxHp;
+        existing.firing = Boolean(pkt.firing);
+        existing.downed = Boolean(pkt.downed);
+        existing.dead = Boolean(pkt.dead);
+        existing.lastSeen = nowMs;
+      }
+    });
+
+    ch.on('broadcast', { event: 'REVIVE_PLAYER' }, ({ payload }) => {
+      const rp = payload as { targetId?: string; reviverName?: string } | undefined;
+      if (!rp || rp.targetId !== cfg.playerId) return;
+      const ds = downedStateRef.current;
+      if (!ds.downed) return;
+      ds.downed = false;
+      ds.dead = false;
+      ds.bleedTimer = 0;
+      const c = megaCombatRef.current;
+      c.hp = c.maxHp;
+      c.hpRegenDelay = 0;
+      c.hpRegenerating = false;
+      c.hurtFlash = 0;
+      try { ChiptuneAudio.playNachtPowerUp?.('MAX_AMMO'); } catch {}
+      showWhisper(`REVIVED BY ${rp.reviverName || 'SQUAD'}`, 2600, 'CRITICAL');
+    });
+
+    if (!cfg.isHost) {
+      ch.on('broadcast', { event: 'WORLD_SNAP' }, ({ payload }) => {
+        const snap = payload as NachtCoopWorldSnap | undefined;
+        if (!snap) return;
+        const res = applyNachtCoopWorldSnap(
+          nachtSessionRef.current,
+          snap,
+          liveGeoRef.current,
+          megaEnemiesRef.current,
+          coopEnemyTargetsRef.current
+        );
+        if (res.dirtyAutomap) simRef.current.lastAutomapLayer = '';
+        if (res.dirtyPrompt) simRef.current.lastPromptKey = PROMPT_KEY_DIRTY;
+        if (res.radioChanged) {
+          try {
+            ChiptuneAudio.playNachtRadioToggle?.(snap.radioOn);
+            if (snap.radioOn) ChiptuneAudio.playNachtRadio?.(0.9);
+            else ChiptuneAudio.playNachtBunker?.(1.1);
+          } catch {}
+        }
+      });
+
+      ch.on('broadcast', { event: 'HOST_EVENT' }, ({ payload }) => {
+        const ev = payload as NachtCoopHostEvent | undefined;
+        if (!ev) return;
+        const ns = nachtSessionRef.current;
+        if (ev.type === 'ROUND_START') {
+          try { ChiptuneAudio.playNachtRoundStart?.(ev.round, ev.isHoundWave); } catch {}
+          // Client round-start grenade refill + respawn
+          grenadesRef.current.count = Math.min(4, grenadesRef.current.count + 2);
+          if (downedStateRef.current.dead) {
+            downedStateRef.current.dead = false;
+            downedStateRef.current.downed = false;
+            downedStateRef.current.bleedTimer = 0;
+            megaCombatRef.current.hp = megaCombatRef.current.maxHp;
+            camRef.current.x = 7.5;
+            camRef.current.y = 7.5;
+            showWhisper('REDEPLOYED // NEW ROUND', 2400, 'CRITICAL');
+          }
+        } else if (ev.type === 'ROUND_END') {
+          try { ChiptuneAudio.playNachtRoundEnd?.(); } catch {}
+        } else if (ev.type === 'DOOR_OPENED') {
+          try { ChiptuneAudio.playBulkheadUnseal?.(); } catch {}
+          showWhisper(`${ev.byName || 'SQUAD'} UNSEALED // ${ev.label}`, 2200, 'CRITICAL');
+        } else if (ev.type === 'POWER_UP') {
+          try { ChiptuneAudio.playNachtPowerUp?.(ev.kind as any); } catch {}
+          if (ev.kind === 'MAX_AMMO') {
+            for (const wid of ns.weapons) {
+              refillNachtWeaponAmmo(ns, wid);
+            }
+            syncNachtWeaponToRef(ns, { preserveAim: true });
+            showWhisper('MAX AMMO // SQUAD RESUPPLIED', 2000, 'CRITICAL');
+          } else if (ev.kind === 'NUKE') {
+            ns.nukeFlashTimer = 0.85;
+            try { ChiptuneAudio.playNachtNuke?.(); } catch {}
+            showWhisper('NUKE DETONATED // SECTOR CLEARED', 2200, 'CRITICAL');
+          } else if (ev.kind === 'CARPENTER') {
+            simRef.current.lastPromptKey = PROMPT_KEY_DIRTY;
+            showWhisper('CARPENTER // ALL BARRIERS RESTORED', 2000, 'CRITICAL');
+          } else if (ev.kind === 'DOUBLE_POINTS') {
+            showWhisper('DOUBLE POINTS // 2X ACTIVE', 2000, 'CRITICAL');
+          } else if (ev.kind === 'INSTA_KILL') {
+            showWhisper('INSTA-KILL // LETHAL ROUNDS ACTIVE', 2000, 'CRITICAL');
+          }
+        } else if (ev.type === 'PLAYER_HIT' && ev.targetId === cfg.playerId) {
+          const c = megaCombatRef.current;
+          c.hp = Math.max(0, c.hp - ev.damage);
+          c.hpRegenDelay = 4.2;
+          c.hpRegenerating = false;
+          c.hurtFlash = Math.min(1, c.hurtFlash + 0.72);
+          c.hurtDirAngle = Math.atan2(ev.fromY - camRef.current.y, ev.fromX - camRef.current.x);
+          c.hurtDirTimer = 0.85;
+          try { ChiptuneAudio.playPlayerHurt?.(); } catch {}
+        }
+      });
+    } else {
+      ch.on('broadcast', { event: 'CLIENT_INTENT' }, ({ payload }) => {
+        const intent = payload as NachtCoopClientIntent | undefined;
+        if (!intent) return;
+        const ns = nachtSessionRef.current;
+        if (intent.type === 'HIT_ENEMY') {
+          const en = megaEnemiesRef.current.find((e) => e.id === intent.enemyId);
+          if (!en || en.state === 'DEAD') return;
+          const dmg = ns.instaKillTimer > 0 ? en.hp + 999 : intent.damage;
+          en.hp = Math.max(0, en.hp - dmg);
+          en.flinch = Math.min(1, (en.flinch ?? 0) + 0.65);
+          if (en.hp <= 0) {
+            en.state = 'DEAD';
+          }
+        } else if (intent.type === 'REPAIR_BARRIER') {
+          const prevPts = ns.points;
+          const prevTot = ns.totalPointsEarned;
+          const prevRep = ns.repairPointsThisRound;
+          if (repairNachtBarrier(ns, intent.barrierIdx, liveGeoRef.current, megaEnemiesRef.current)) {
+            ns.points = prevPts;
+            ns.totalPointsEarned = prevTot;
+            ns.repairPointsThisRound = prevRep;
+            simRef.current.lastPromptKey = PROMPT_KEY_DIRTY;
+            try { ChiptuneAudio.playBulkheadClunk?.(); } catch {}
+          }
+        } else if (intent.type === 'BUY_DOOR') {
+          const door = ns.doors.find((d) => d.id === intent.doorId);
+          if (!door || door.unlocked) return;
+          const res = unlockNachtDoor(ns, intent.doorId, liveGeoRef.current, megaEnemiesRef.current);
+          if (res.door) {
+            if (res.spawnedEnemies.length > 0) {
+              megaEnemiesRef.current = [...megaEnemiesRef.current, ...res.spawnedEnemies];
+              Object.assign(megaEnemyAiRef.current, createMegaEnemyAiMap(res.spawnedEnemies));
+            }
+            simRef.current.lastAutomapLayer = '';
+            simRef.current.lastPromptKey = PROMPT_KEY_DIRTY;
+            try { ChiptuneAudio.playBulkheadUnseal?.(); } catch {}
+            showWhisper(`${intent.senderName} UNSEALED // ${res.door.label}`, 2200, 'CRITICAL');
+            ch.send({
+              type: 'broadcast',
+              event: 'HOST_EVENT',
+              payload: {
+                type: 'DOOR_OPENED',
+                doorId: res.door.id,
+                label: res.door.label,
+                byName: intent.senderName,
+              } satisfies NachtCoopHostEvent,
+            });
+          }
+        } else if (intent.type === 'ROLL_BOX') {
+          if (ns.mysteryBox.phase === 'IDLE') {
+            const prevPts = ns.points;
+            ns.points = Math.max(ns.points, NACHT_MYSTERY_BOX_COST);
+            const roll = startNachtMysteryBox(ns);
+            ns.points = prevPts;
+            if (roll.ok) {
+              simRef.current.lastPromptKey = PROMPT_KEY_DIRTY;
+              try { ChiptuneAudio.playMysteryBoxJingle?.(); } catch {}
+              showWhisper(`${intent.senderName} // MYSTERY BOX ROLLING`, 2200, 'CRITICAL');
+            }
+          }
+        } else if (intent.type === 'CLAIM_BOX') {
+          if (ns.mysteryBox.phase === 'READY') {
+            ns.mysteryBox.phase = 'IDLE';
+            ns.mysteryBox.timer = 0;
+            ns.mysteryBox.displayWeapon = null;
+            ns.mysteryBox.resultWeapon = null;
+            simRef.current.lastPromptKey = PROMPT_KEY_DIRTY;
+          }
+        } else if (intent.type === 'TOGGLE_RADIO') {
+          const on = toggleNachtRadio(ns);
+          simRef.current.lastPromptKey = PROMPT_KEY_DIRTY;
+          try {
+            ChiptuneAudio.playNachtRadioToggle?.(on);
+            if (on) ChiptuneAudio.playNachtRadio?.(0.9);
+            else ChiptuneAudio.playNachtBunker?.(1.1);
+          } catch {}
+        } else if (intent.type === 'PICKUP_DROP') {
+          const idx = ns.drops.findIndex((d) => d.id === intent.dropId);
+          if (idx < 0) return;
+          const dr = ns.drops[idx];
+          ns.drops.splice(idx, 1);
+          if (dr.kind === 'MAX_AMMO') {
+            for (const wid of ns.weapons) refillNachtWeaponAmmo(ns, wid);
+            syncNachtWeaponToRef(ns, { preserveAim: true });
+          } else if (dr.kind === 'DOUBLE_POINTS') {
+            ns.doublePointsTimer = 30;
+          } else if (dr.kind === 'INSTA_KILL') {
+            ns.instaKillTimer = 30;
+          } else if (dr.kind === 'NUKE') {
+            ns.nukeFlashTimer = 0.85;
+            for (const en of megaEnemiesRef.current) {
+              if (en.state !== 'DEAD') {
+                en.hp = 0;
+                en.state = 'DEAD';
+              }
+            }
+          } else if (dr.kind === 'CARPENTER') {
+            for (const b of ns.barriers) b.planks = b.maxPlanks;
+            simRef.current.lastPromptKey = PROMPT_KEY_DIRTY;
+          }
+          try { ChiptuneAudio.playNachtPowerUp?.(dr.kind); } catch {}
+          ch.send({
+            type: 'broadcast',
+            event: 'HOST_EVENT',
+            payload: { type: 'POWER_UP', kind: dr.kind, byName: intent.senderName } satisfies NachtCoopHostEvent,
+          });
+        }
+      });
+    }
+
+    let subscribed = false;
+    ch.subscribe(async (status) => {
+      if (status === 'SUBSCRIBED') {
+        subscribed = true;
+        await ch.track({
+          id: cfg.playerId,
+          name: cfg.playerName,
+          slot: cfg.slot,
+          color: NACHT_COOP_COLORS[cfg.slot] || '#38bdf8',
+          isHost: cfg.isHost,
+        });
+      }
+    });
+
+    const txInterval = window.setInterval(() => {
+      if (!subscribed) return;
+      const pkt: NachtCoopPlayerStatePacket = {
+        id: cfg.playerId,
+        name: cfg.playerName,
+        slot: cfg.slot,
+        color: NACHT_COOP_COLORS[cfg.slot] || '#38bdf8',
+        x: camRef.current.x,
+        y: camRef.current.y,
+        angle: camRef.current.angle,
+        weaponId: megaWeaponRef.current.weaponId ?? 'PISTOL',
+        hp: Math.round(megaCombatRef.current.hp),
+        maxHp: Math.round(megaCombatRef.current.maxHp),
+        firing: megaWeaponRef.current.fireFlash > 0.01,
+        downed: nachtGameOverRef.current || downedStateRef.current.downed || downedStateRef.current.dead,
+        dead: downedStateRef.current.dead,
+      };
+      ch.send({ type: 'broadcast', event: 'PLAYER_STATE', payload: pkt });
+      if (cfg.isHost) {
+        ch.send({
+          type: 'broadcast',
+          event: 'WORLD_SNAP',
+          payload: buildNachtCoopWorldSnap(nachtSessionRef.current, megaEnemiesRef.current),
+        });
+      }
+    }, 50);
+
+    return () => {
+      window.clearInterval(txInterval);
+      subscribed = false;
+      coopChannelRef.current = null;
+      remoteCoopPlayersRef.current.clear();
+      try {
+        supabase?.removeChannel(ch);
+      } catch {}
+    };
+  }, [nachtTestActive, nachtCoop]);
+  useEffect(() => {
+    if (initialNacht && !initialNachtBootedRef.current) {
+      initialNachtBootedRef.current = true;
+      enterNachtTest(true);
+    }
+  }, [initialNacht, enterNachtTest]);
+
   const enterMapLab = useCallback(() => {
     for (const tid of transitionTimersRef.current) window.clearTimeout(tid);
     transitionTimersRef.current = [];
@@ -3785,7 +4199,11 @@ export default function FirstPersonTestScreen({
     } else if (tgt.kind === 'SHRINE') {
       activateShrine(tgt.shrine);
     } else if (tgt.kind === 'BARRIER') {
+      const cCfgB = nachtCoopRef.current;
       if (repairNachtBarrier(nachtSessionRef.current, tgt.barrierIdx, liveGeoRef.current, megaEnemiesRef.current)) {
+        if (cCfgB && cCfgB.mode === 'COOP' && !cCfgB.isHost) {
+          sendCoopIntent({ type: 'REPAIR_BARRIER', barrierIdx: tgt.barrierIdx, senderId: cCfgB.playerId });
+        }
         simRef.current.lastPromptKey = PROMPT_KEY_DIRTY;
         try { ChiptuneAudio.playBulkheadClunk?.(); } catch {}
       }
@@ -3812,6 +4230,14 @@ export default function FirstPersonTestScreen({
           ChiptuneAudio.playBulkheadUnseal?.();
         } catch {}
         showWhisper(`UNSEALED // ${res.door.label} (-${door.cost} PTS)`, 2200, 'CRITICAL');
+        const cCfgD = nachtCoopRef.current;
+        if (cCfgD && cCfgD.mode === 'COOP') {
+          if (!cCfgD.isHost) {
+            sendCoopIntent({ type: 'BUY_DOOR', doorId: tgt.doorId, senderId: cCfgD.playerId, senderName: cCfgD.playerName });
+          } else {
+            sendCoopHostEvent({ type: 'DOOR_OPENED', doorId: res.door.id, label: res.door.label, byName: cCfgD.playerName });
+          }
+        }
       }
       return;
     } else if (tgt.kind === 'NACHT_WALLBUY') {
@@ -3883,6 +4309,10 @@ export default function FirstPersonTestScreen({
           ChiptuneAudio.playMysteryBoxJingle?.();
         } catch {}
         showWhisper(`MYSTERY BOX // ROLLING (-${NACHT_MYSTERY_BOX_COST} PTS)`, 2600, 'CRITICAL');
+        const cCfgBox = nachtCoopRef.current;
+        if (cCfgBox && cCfgBox.mode === 'COOP' && !cCfgBox.isHost) {
+          sendCoopIntent({ type: 'ROLL_BOX', senderId: cCfgBox.playerId, senderName: cCfgBox.playerName });
+        }
         return;
       }
       if (ns.mysteryBox.phase === 'READY') {
@@ -3902,6 +4332,10 @@ export default function FirstPersonTestScreen({
           const def = WEAPON_DEFS[claimed.weaponId];
           const isWonder = Boolean(NACHT_WEAPON_STATS[claimed.weaponId].isWonder);
           showWhisper(`MYSTERY BOX // EQUIPPED ${def.equipLabel}`, 2600, isWonder ? 'CRITICAL' : 'DEFAULT');
+          const cCfgClaim = nachtCoopRef.current;
+          if (cCfgClaim && cCfgClaim.mode === 'COOP' && !cCfgClaim.isHost) {
+            sendCoopIntent({ type: 'CLAIM_BOX', senderId: cCfgClaim.playerId });
+          }
         }
       }
       return;
@@ -4005,6 +4439,10 @@ export default function FirstPersonTestScreen({
         }
       } catch {}
       showWhisper(on ? 'SIGNAL 115 // RADIO ONLINE' : 'SIGNAL 115 // RADIO MUTED', 1800, 'DEFAULT');
+      const cCfgRad = nachtCoopRef.current;
+      if (cCfgRad && cCfgRad.mode === 'COOP' && !cCfgRad.isHost) {
+        sendCoopIntent({ type: 'TOGGLE_RADIO', senderId: cCfgRad.playerId });
+      }
       return;
     } else if (tgt.kind === 'TERMINAL') {
       const term = tgt.terminal;
@@ -5789,6 +6227,28 @@ export default function FirstPersonTestScreen({
       }
 
       if (
+        (k === 'v' || e.code === 'KeyV') &&
+        layoutRef.current.id === 'mega-nacht-test' &&
+        !e.repeat &&
+        !modalPausedRef.current
+      ) {
+        e.preventDefault();
+        performNachtMeleeRef.current();
+        return;
+      }
+
+      if (
+        (k === 'g' || e.code === 'KeyG') &&
+        layoutRef.current.id === 'mega-nacht-test' &&
+        !e.repeat &&
+        !modalPausedRef.current
+      ) {
+        e.preventDefault();
+        throwNachtGrenadeRef.current();
+        return;
+      }
+
+      if (
         (k === 'q' || e.code === 'KeyQ') &&
         layoutRef.current.id === 'mega-nacht-test' &&
         !e.repeat &&
@@ -5944,10 +6404,21 @@ export default function FirstPersonTestScreen({
         ly.megastructure &&
         ((ly.id === 'mega-combat-test-range' || ly.id === 'mega-nacht-test') ? rangeArmedRef.current : megaStoryRef.current.hasMegaWeapon);
       if (!hasMegaLance) return;
+      if (e.button === 3 && ly.id === 'mega-nacht-test') {
+        e.preventDefault();
+        performNachtMeleeRef.current();
+        return;
+      }
+      if (e.button === 4 && ly.id === 'mega-nacht-test') {
+        e.preventDefault();
+        throwNachtGrenadeRef.current();
+        return;
+      }
+      if (downedStateRef.current.dead) return;
       if (e.button === 0) {
         mouseFireHeldRef.current = true;
         if (adsHeldRef.current) combatRangeActionsRef.current.fire();
-      } else if (e.button === 2) {
+      } else if (e.button === 2 && !downedStateRef.current.downed) {
         adsHeldRef.current = true;
         if (!megaWeaponRef.current.overheated) setIsAds(true);
       }
@@ -5976,8 +6447,25 @@ export default function FirstPersonTestScreen({
     window.addEventListener('mouseup', onWindowMouseUp);
     window.addEventListener('pointerup', onWindowPointerUp);
     window.addEventListener('pointercancel', onWindowPointerUp);
+    const onWindowAuxClick = (e: MouseEvent) => {
+      if ((e.button === 3 || e.button === 4) && layoutRef.current.id === 'mega-nacht-test') {
+        e.preventDefault();
+      }
+    };
+    const onReviveKeyDown = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() === 'e') reviveKeyHeldRef.current = true;
+    };
+    const onReviveKeyUp = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() === 'e') reviveKeyHeldRef.current = false;
+    };
+    window.addEventListener('auxclick', onWindowAuxClick);
+    window.addEventListener('keydown', onReviveKeyDown);
+    window.addEventListener('keyup', onReviveKeyUp);
     window.addEventListener('blur', onWindowBlur);
     return () => {
+      window.removeEventListener('auxclick', onWindowAuxClick);
+      window.removeEventListener('keydown', onReviveKeyDown);
+      window.removeEventListener('keyup', onReviveKeyUp);
       window.removeEventListener('blur', onWindowBlur);
       window.removeEventListener('mousemove', onMouseMove);
       window.removeEventListener('mousedown', onWindowMouseDown);
@@ -6187,6 +6675,26 @@ export default function FirstPersonTestScreen({
             mctx.beginPath();
             mctx.arc(ex, ey, dotR, 0, Math.PI * 2);
             mctx.fill();
+          }
+
+          // Remote co-op squad markers
+          for (const rp of remoteCoopPlayersRef.current.values()) {
+            const rFloor: 1 | 2 = rp.x < 32 ? 1 : 2;
+            if (rFloor !== curFloor) continue;
+            const rxm = nOffX + (rp.x - xStart) * nCellPx;
+            const rym = nOffY + rp.y * nCellPx;
+            mctx.save();
+            mctx.translate(rxm, rym);
+            mctx.rotate(rp.angle);
+            mctx.fillStyle = rp.downed ? '#ef4444' : rp.color || '#f59e0b';
+            mctx.beginPath();
+            mctx.moveTo(4.5, 0);
+            mctx.lineTo(-3.5, -3);
+            mctx.lineTo(-1.8, 0);
+            mctx.lineTo(-3.5, 3);
+            mctx.closePath();
+            mctx.fill();
+            mctx.restore();
           }
 
           const px = nOffX + (camRef.current.x - xStart) * nCellPx;
@@ -6645,8 +7153,10 @@ export default function FirstPersonTestScreen({
           strafeIn /= inMag;
         }
 
-        const isSprinting = keys.has('shift');
-        const maxSpeed = isSprinting ? SPRINT_SPEED : WALK_SPEED;
+        const isDownedNow = downedStateRef.current.downed;
+        const isDeadNow = downedStateRef.current.dead;
+        const isSprinting = !isDownedNow && !isDeadNow && keys.has('shift');
+        const maxSpeed = isDeadNow ? 0 : isDownedNow ? WALK_SPEED * 0.34 : isSprinting ? SPRINT_SPEED : WALK_SPEED;
 
         let dirX = Math.cos(cam.angle);
         let dirY = Math.sin(cam.angle);
@@ -7750,6 +8260,16 @@ export default function FirstPersonTestScreen({
                     0
                   );
                   recordNachtHit(nachtSessionRef.current, ev, remAlive);
+                  const cCfg = nachtCoopRef.current;
+                  if (cCfg && cCfg.mode === 'COOP' && !cCfg.isHost) {
+                    sendCoopIntent({
+                      type: 'HIT_ENEMY',
+                      enemyId: ev.enemy.id,
+                      damage: ev.damage,
+                      headshot: ev.headshot,
+                      senderId: cCfg.playerId,
+                    });
+                  }
                 }
               : undefined,
           });
@@ -7758,7 +8278,34 @@ export default function FirstPersonTestScreen({
           const godhoodActive = megaStoryRef.current.megaEnding === 'COMPLIANCE' || megaStoryRef.current.megaEnding === 'THIRD_PATH';
           const aiFrozen = Boolean(megaDebugFlagsRef.current.disableEnemies);
           const combatActive = (!godhoodActive || isRange) && hasWeaponNow && c.weaponGraceTimer <= 0 && !aiFrozen;
-          if (isNacht && !nachtGameOverRef.current) {
+          const cCfgLoop = nachtCoopRef.current;
+          const isCoopSession = Boolean(isNacht && cCfgLoop && cCfgLoop.mode === 'COOP');
+          const isCoopClient = Boolean(isCoopSession && !cCfgLoop!.isHost);
+          if (isNacht && isCoopClient && !nachtGameOverRef.current) {
+            const nsC = nachtSessionRef.current;
+            const enAlpha = Math.min(1, 1 - Math.exp(-16 * Math.min(0.1, dt)));
+            for (const en of megaEnemiesRef.current) {
+              const tgtPos = coopEnemyTargetsRef.current.get(en.id);
+              if (tgtPos) {
+                en.x += (tgtPos.x - en.x) * enAlpha;
+                en.y += (tgtPos.y - en.y) * enAlpha;
+              }
+              if ((en.flinch ?? 0) > 0) en.flinch = Math.max(0, (en.flinch ?? 0) - dt * 2.8);
+            }
+            for (const dr of nsC.drops) {
+              dr.bobPhase += dt * 3.4;
+              if (Math.hypot(dr.x - cam.x, dr.y - cam.y) < 1.15) {
+                sendCoopIntent({
+                  type: 'PICKUP_DROP',
+                  dropId: dr.id,
+                  senderId: cCfgLoop!.playerId,
+                  senderName: cCfgLoop!.playerName,
+                });
+                dr.x = -999;
+              }
+            }
+          }
+          if (isNacht && !isCoopClient && !nachtGameOverRef.current) {
             const ns = nachtSessionRef.current;
             const waveRes = stepNachtWaveSystem({
               session: ns,
@@ -7772,13 +8319,32 @@ export default function FirstPersonTestScreen({
             });
             try {
               if (waveRes.playRoundStart) {
+                // Host round-start grenade refill + respawn
+                grenadesRef.current.count = Math.min(4, grenadesRef.current.count + 2);
+                if (downedStateRef.current.dead) {
+                  downedStateRef.current.dead = false;
+                  downedStateRef.current.downed = false;
+                  downedStateRef.current.bleedTimer = 0;
+                  megaCombatRef.current.hp = megaCombatRef.current.maxHp;
+                  cam.x = 7.5;
+                  cam.y = 7.5;
+                  showWhisper('REDEPLOYED // NEW ROUND', 2400, 'CRITICAL');
+                }
                 ChiptuneAudio.playNachtRoundStart?.(
                   waveRes.newRound ?? ns.round,
                   waveRes.isHoundWave
                 );
+                if (isCoopSession) {
+                  sendCoopHostEvent({
+                    type: 'ROUND_START',
+                    round: waveRes.newRound ?? ns.round,
+                    isHoundWave: Boolean(waveRes.isHoundWave),
+                  });
+                }
               }
               if (waveRes.playRoundEnd) {
                 ChiptuneAudio.playNachtRoundEnd?.();
+                if (isCoopSession) sendCoopHostEvent({ type: 'ROUND_END' });
               }
               if (waveRes.playBoxReady) {
                 ChiptuneAudio.playArcLanceCoolComplete?.(1.25);
@@ -7801,6 +8367,9 @@ export default function FirstPersonTestScreen({
             for (const pu of waveRes.pickedUpDrops) {
               try {
                 ChiptuneAudio.playNachtPowerUp?.(pu.kind);
+                if (isCoopSession) {
+                  sendCoopHostEvent({ type: 'POWER_UP', kind: pu.kind, byName: cCfgLoop?.playerName });
+                }
               } catch {}
               if (pu.kind === 'MAX_AMMO') {
                 syncNachtWeaponToRef(ns, { preserveAim: true });
@@ -7830,7 +8399,9 @@ export default function FirstPersonTestScreen({
               showWhisper(waveRes.whisper.text, 2200, waveRes.whisper.tone);
             }
           }
-          const aiStepRes = stepMegaEnemiesAi({
+          const aiStepRes = isCoopClient
+            ? { dirtyPrompt: false }
+            : stepMegaEnemiesAi({
             dt,
             cam,
             geo: liveGeoRef.current,
@@ -7846,7 +8417,21 @@ export default function FirstPersonTestScreen({
             wrapAround: Boolean(layout.wrapAround),
             portalSwaps: liveGeoRef.current.portalSwaps,
             activeLayerId: liveGeoRef.current.layerId,
-          });
+                coopTargets: isCoopSession
+                  ? Array.from(remoteCoopPlayersRef.current.values()).map((rp) => ({
+                      id: rp.id,
+                      x: rp.x,
+                      y: rp.y,
+                      downed: rp.downed,
+                    }))
+                  : undefined,
+                localDowned: nachtGameOverRef.current || downedStateRef.current.downed || downedStateRef.current.dead,
+                onRemotePlayerHit: isCoopSession
+                  ? (targetId, damage, fromX, fromY) => {
+                      sendCoopHostEvent({ type: 'PLAYER_HIT', targetId, damage, fromX, fromY });
+                    }
+                  : undefined,
+              });
           if (aiStepRes.dirtyPrompt) simRef.current.lastPromptKey = PROMPT_KEY_DIRTY;
           tickSector02Pressure(dt, aiFrozen);
           tickSector05Siege(dt, aiFrozen);
@@ -8456,8 +9041,305 @@ export default function FirstPersonTestScreen({
             }
           }
 
+          // Step 4: Melee, Frag Grenades, Downed Bleed-Out & Revive
+          if (layout.id === 'mega-nacht-test') {
+            const ns4 = nachtSessionRef.current;
+            const cCfg4 = nachtCoopRef.current;
+            const isCoop4 = Boolean(cCfg4 && cCfg4.mode === 'COOP');
+            const isClient4 = Boolean(isCoop4 && !cCfg4!.isHost);
+
+            performNachtMeleeRef.current = () => {
+              if (downedStateRef.current.dead || nachtGameOverRef.current) return;
+              if (meleeStateRef.current.cooldown > 0) return;
+              meleeStateRef.current.cooldown = 0.55;
+              meleeStateRef.current.slashFlash = 1.0;
+              try { ChiptuneAudio.playWeaponEquip?.(); } catch {}
+              const dxF = Math.cos(camRef.current.angle);
+              const dyF = Math.sin(camRef.current.angle);
+              let bestEn: (typeof megaEnemiesRef.current)[number] | null = null;
+              let bestD = 2.35;
+              for (const en of megaEnemiesRef.current) {
+                if (en.state === 'DEAD' || en.hp <= 0) continue;
+                if ((en.x < 32 ? 1 : 2) !== (camRef.current.x < 32 ? 1 : 2)) continue;
+                const ex = en.x - camRef.current.x;
+                const ey = en.y - camRef.current.y;
+                const d = Math.hypot(ex, ey);
+                if (d > bestD || d < 0.05) continue;
+                const dot = (ex * dxF + ey * dyF) / d;
+                if (dot < 0.52) continue;
+                bestD = d;
+                bestEn = en;
+              }
+              if (bestEn) {
+                const dmg = ns4.instaKillTimer > 0 ? bestEn.hp + 999 : 150;
+                bestEn.hp = Math.max(0, bestEn.hp - dmg);
+                bestEn.flinch = 0.95;
+                const killed = bestEn.hp <= 0;
+                if (killed) bestEn.state = 'DEAD';
+                megaCombatRef.current.hitmarker = 1.0;
+                megaProjectilesRef.current.push({
+                  id: `sp-melee-${performance.now()}-${Math.random()}`,
+                  owner: 'SPARK',
+                  kind: 'HEADSHOT_SPARK',
+                  x: bestEn.x,
+                  y: bestEn.y,
+                  z: 0.62,
+                  vx: 0,
+                  vy: 0,
+                  vz: 0,
+                  life: 0.22,
+                });
+                const remAlive = megaEnemiesRef.current.reduce(
+                  (cnt, e) => cnt + (e.state !== 'DEAD' && e.hp > 0 ? 1 : 0),
+                  0
+                );
+                recordNachtHit(ns4, { enemy: bestEn, headshot: false, killed, damage: dmg }, remAlive);
+                if (killed) addNachtPoints(ns4, 70, 'MELEE');
+                if (isClient4) {
+                  sendCoopIntent({
+                    type: 'HIT_ENEMY',
+                    enemyId: bestEn.id,
+                    damage: dmg,
+                    headshot: false,
+                    senderId: cCfg4!.playerId,
+                  });
+                }
+                try { ChiptuneAudio.playBulkheadClunk?.(); } catch {}
+              }
+            };
+
+            throwNachtGrenadeRef.current = () => {
+              if (downedStateRef.current.downed || downedStateRef.current.dead || nachtGameOverRef.current) return;
+              if (grenadesRef.current.count <= 0 || grenadesRef.current.cooldown > 0) return;
+              grenadesRef.current.count -= 1;
+              grenadesRef.current.cooldown = 0.65;
+              const dxF = Math.cos(camRef.current.angle);
+              const dyF = Math.sin(camRef.current.angle);
+              const gid = `frag-${performance.now()}-${Math.random().toString(36).slice(2, 6)}`;
+              const sparkId = `sp-${gid}`;
+              const gx = camRef.current.x + dxF * 0.42;
+              const gy = camRef.current.y + dyF * 0.42;
+              liveGrenadesRef.current.push({
+                id: gid,
+                x: gx,
+                y: gy,
+                z: 0.56,
+                vx: dxF * 8.4,
+                vy: dyF * 8.4,
+                vz: 2.3,
+                fuse: 2.2,
+                sparkId,
+              });
+              megaProjectilesRef.current.push({
+                id: sparkId,
+                owner: 'SPARK',
+                kind: 'HEADSHOT_SPARK',
+                x: gx,
+                y: gy,
+                z: 0.56,
+                vx: 0,
+                vy: 0,
+                vz: 0,
+                life: 2.4,
+              });
+              try { ChiptuneAudio.playWeaponEquip?.(); } catch {}
+            };
+
+            meleeStateRef.current.cooldown = Math.max(0, meleeStateRef.current.cooldown - dt);
+            meleeStateRef.current.slashFlash = Math.max(0, meleeStateRef.current.slashFlash - dt * 5.2);
+            grenadesRef.current.cooldown = Math.max(0, grenadesRef.current.cooldown - dt);
+
+            // Step thrown frag grenades
+            const gGrid = liveGeoRef.current.grid;
+            for (let gi = liveGrenadesRef.current.length - 1; gi >= 0; gi--) {
+              const gr = liveGrenadesRef.current[gi];
+              gr.fuse -= dt;
+              gr.vz -= 9.8 * dt;
+              const nx = gr.x + gr.vx * dt;
+              const ny = gr.y + gr.vy * dt;
+              if (isGridWall(gGrid, Math.floor(nx), Math.floor(gr.y), Boolean(layout.wrapAround))) {
+                gr.vx = -gr.vx * 0.45;
+              } else {
+                gr.x = nx;
+              }
+              if (isGridWall(gGrid, Math.floor(gr.x), Math.floor(ny), Boolean(layout.wrapAround))) {
+                gr.vy = -gr.vy * 0.45;
+              } else {
+                gr.y = ny;
+              }
+              gr.z += gr.vz * dt;
+              if (gr.z < 0.14) {
+                gr.z = 0.14;
+                gr.vz = Math.abs(gr.vz) > 0.7 ? -gr.vz * 0.42 : 0;
+                gr.vx *= 0.78;
+                gr.vy *= 0.78;
+              }
+              const sp = megaProjectilesRef.current.find((p) => p.id === gr.sparkId);
+              if (sp) {
+                sp.x = gr.x;
+                sp.y = gr.y;
+                sp.z = gr.z;
+                sp.life = Math.max(0.15, gr.fuse);
+              }
+              if (gr.fuse <= 0) {
+                liveGrenadesRef.current.splice(gi, 1);
+                if (sp) sp.life = 0;
+                screenShakeRef.current = { timer: 0.36, duration: 0.36, intensity: 11 };
+                try { ChiptuneAudio.playBulkheadUnseal?.(); } catch {}
+                for (let k = 0; k < 6; k++) {
+                  const angK = (Math.PI * 2 * k) / 6;
+                  megaProjectilesRef.current.push({
+                    id: `sp-boom-${performance.now()}-${k}-${Math.random()}`,
+                    owner: 'SPARK',
+                    kind: 'HEADSHOT_SPARK',
+                    x: gr.x + Math.cos(angK) * 0.55,
+                    y: gr.y + Math.sin(angK) * 0.55,
+                    z: 0.45 + (k % 2) * 0.25,
+                    vx: Math.cos(angK) * 2.4,
+                    vy: Math.sin(angK) * 2.4,
+                    vz: 1.2,
+                    life: 0.32,
+                  });
+                }
+                for (const en of megaEnemiesRef.current) {
+                  if (en.state === 'DEAD' || en.hp <= 0) continue;
+                  if ((en.x < 32 ? 1 : 2) !== (gr.x < 32 ? 1 : 2)) continue;
+                  const d = Math.hypot(en.x - gr.x, en.y - gr.y);
+                  if (d > 3.6) continue;
+                  const dmg = ns4.instaKillTimer > 0 ? en.hp + 999 : Math.round(360 * Math.max(0.25, 1 - d / 4.2));
+                  en.hp = Math.max(0, en.hp - dmg);
+                  en.flinch = 1.0;
+                  const killed = en.hp <= 0;
+                  if (killed) en.state = 'DEAD';
+                  megaCombatRef.current.hitmarker = 1.0;
+                  const remAlive = megaEnemiesRef.current.reduce(
+                    (cnt, e) => cnt + (e.state !== 'DEAD' && e.hp > 0 ? 1 : 0),
+                    0
+                  );
+                  recordNachtHit(ns4, { enemy: en, headshot: false, killed, damage: dmg }, remAlive);
+                  if (isClient4) {
+                    sendCoopIntent({
+                      type: 'HIT_ENEMY',
+                      enemyId: en.id,
+                      damage: dmg,
+                      headshot: false,
+                      senderId: cCfg4!.playerId,
+                    });
+                  }
+                }
+              }
+            }
+
+            // Downed 30s bleed-out, squad wipe check & teammate revive
+            const ds = downedStateRef.current;
+            if (isCoop4 && !nachtGameOverRef.current) {
+              if (ds.downed) {
+                ds.bleedTimer = Math.max(0, ds.bleedTimer - dt);
+                c.hurtFlash = Math.max(c.hurtFlash, 0.22 + 0.16 * Math.sin(now * 0.008));
+                if (ds.bleedTimer <= 0) {
+                  ds.downed = false;
+                  ds.dead = true;
+                  showWhisper('BLED OUT // SPECTATING UNTIL NEXT ROUND', 3200, 'CRITICAL');
+                }
+              }
+              if (ds.downed || ds.dead) {
+                const remotes = Array.from(remoteCoopPlayersRef.current.values());
+                const anyStanding = remotes.some((rp) => !rp.downed && !rp.dead);
+                if (!anyStanding) {
+                  ns4.wavePhase = 'GAME_OVER';
+                  if (ns4.round > ns4.bestRound) ns4.bestRound = ns4.round;
+                  saveNachtBestRound(ns4.bestRound);
+                  nachtGameOverRef.current = true;
+                  nachtStatsOpenRef.current = false;
+                  setNachtStatsOpen(false);
+                  setNachtGameOver({
+                    round: ns4.round,
+                    kills: ns4.kills,
+                    headshots: ns4.headshots,
+                    barriersRepaired: ns4.barriersRepaired,
+                    bestRound: ns4.bestRound,
+                    totalPointsEarned: ns4.totalPointsEarned,
+                  });
+                  try { ChiptuneAudio.playNachtGameOver?.(); } catch {}
+                }
+              } else {
+                const myFloor = cam.x < 32 ? 1 : 2;
+                let nearDown: { id: string; name: string } | null = null;
+                let nearD = 2.15;
+                for (const rp of remoteCoopPlayersRef.current.values()) {
+                  if (!rp.downed || rp.dead) continue;
+                  if ((rp.x < 32 ? 1 : 2) !== myFloor) continue;
+                  const d = Math.hypot(rp.x - cam.x, rp.y - cam.y);
+                  if (d < nearD) {
+                    nearD = d;
+                    nearDown = { id: rp.id, name: rp.name };
+                  }
+                }
+                if (nearDown) {
+                  ds.reviveTargetId = nearDown.id;
+                  ds.reviveTargetName = nearDown.name;
+                  if (reviveKeyHeldRef.current) {
+                    ds.reviveProgress = Math.min(1, ds.reviveProgress + dt / 3.0);
+                    if (ds.reviveProgress >= 1) {
+                      coopChannelRef.current?.send({
+                        type: 'broadcast',
+                        event: 'REVIVE_PLAYER',
+                        payload: { targetId: nearDown.id, reviverName: cCfg4!.playerName },
+                      });
+                      addNachtPoints(ns4, 100, 'REVIVE');
+                      try { ChiptuneAudio.playNachtPowerUp?.('MAX_AMMO'); } catch {}
+                      showWhisper(`REVIVED // ${nearDown.name} (+100 PTS)`, 2200, 'CRITICAL');
+                      ds.reviveProgress = 0;
+                      ds.reviveTargetId = null;
+                      ds.reviveTargetName = null;
+                    }
+                  } else {
+                    ds.reviveProgress = 0;
+                  }
+                } else {
+                  ds.reviveTargetId = null;
+                  ds.reviveTargetName = null;
+                  ds.reviveProgress = 0;
+                }
+              }
+            }
+
+            if (now - coopHudLastPushRef.current > 65) {
+              coopHudLastPushRef.current = now;
+              setCoopCombatHud({
+                downed: ds.downed,
+                dead: ds.dead,
+                bleedTimer: ds.bleedTimer,
+                reviveTargetName: ds.reviveTargetName,
+                reviveProgress: ds.reviveProgress,
+                grenades: grenadesRef.current.count,
+                meleeSlash: meleeStateRef.current.slashFlash,
+              });
+            }
+          }
+
           // Emergency sector reboot (or Nacht Game Over) at 0% Vitality
           if (c.hp <= 0) {
+            if (layout.id === 'mega-nacht-test' && nachtCoopRef.current?.mode === 'COOP') {
+              const ds = downedStateRef.current;
+              if (!ds.downed && !ds.dead && !nachtGameOverRef.current) {
+                adsHeldRef.current = false;
+                adsBlendRef.current = 0;
+                setIsAds(false);
+                megaWeaponRef.current.ads = 0;
+                ds.downed = true;
+                ds.bleedTimer = 30.0;
+                c.hp = 1;
+                c.shield = 0;
+                c.hpRegenDelay = 99;
+                c.hpRegenerating = false;
+                c.hurtFlash = 1.0;
+                showWhisper('DOWNED // 30s BLEED-OUT ? HOLD OUT FOR REVIVE', 3200, 'CRITICAL');
+                try { ChiptuneAudio.playPlayerHurt?.(); } catch {}
+              } else {
+                c.hp = 1;
+              }
+            } else if (c.hp <= 0) {
             adsHeldRef.current = false;
             adsBlendRef.current = 0;
             setIsAds(false);
@@ -8531,6 +9413,7 @@ export default function FirstPersonTestScreen({
                 stalkerRef.current.blackoutAlpha = 0;
               }
               c.weaponGraceTimer = 2.5;
+            }
             }
           }
 
@@ -10274,6 +11157,34 @@ export default function FirstPersonTestScreen({
                   }
                 : null,
             nachtRadioOn: layout.id === 'mega-nacht-test' && nachtSessionRef.current.radioOn,
+            nachtCoopPlayers:
+              layout.id === 'mega-nacht-test' && remoteCoopPlayersRef.current.size > 0
+                ? (() => {
+                    const alpha = Math.min(1, 1 - Math.exp(-14 * Math.min(0.1, dt)));
+                    const list: FpsCoopPlayer[] = [];
+                    const nowMs = performance.now();
+                    for (const [id, rp] of remoteCoopPlayersRef.current.entries()) {
+                      if (nowMs - rp.lastSeen > 8000) {
+                        remoteCoopPlayersRef.current.delete(id);
+                        continue;
+                      }
+                      const d = Math.hypot(rp.tx - rp.x, rp.ty - rp.y);
+                      if (d > 6) {
+                        rp.x = rp.tx;
+                        rp.y = rp.ty;
+                        rp.angle = rp.tangle;
+                      } else {
+                        rp.x += (rp.tx - rp.x) * alpha;
+                        rp.y += (rp.ty - rp.y) * alpha;
+                        let da = ((rp.tangle - rp.angle + Math.PI) % (Math.PI * 2)) - Math.PI;
+                        if (da < -Math.PI) da += Math.PI * 2;
+                        rp.angle += da * alpha;
+                      }
+                      list.push(rp);
+                    }
+                    return list;
+                  })()
+                : undefined,
             debugOverlay: layout.megastructure && megaDebugEnabledRef.current ? megaDebugFlagsRef.current : undefined,
           });
         }
@@ -10755,6 +11666,62 @@ export default function FirstPersonTestScreen({
         />
       )}
 
+      {isMega && nachtTestActive && coopCombatHud.meleeSlash > 0.04 && (
+        <div
+          className="absolute inset-0 z-30 pointer-events-none overflow-hidden"
+          style={{ opacity: Math.min(1, coopCombatHud.meleeSlash) }}
+        >
+          <div
+            className="absolute left-1/2 top-1/2 w-[520px] h-[18px] -translate-x-1/2 -translate-y-1/2 -rotate-[24deg]"
+            style={{
+              background:
+                'linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(226,232,240,0.92) 48%, rgba(56,189,248,0.85) 65%, rgba(255,255,255,0) 100%)',
+              boxShadow: '0 0 24px rgba(56,189,248,0.85)',
+            }}
+          />
+        </div>
+      )}
+      {isMega && nachtTestActive && (coopCombatHud.downed || coopCombatHud.dead || coopCombatHud.reviveTargetName) && (
+        <div
+          data-testid="nacht-downed-hud"
+          className="absolute left-1/2 bottom-[24%] -translate-x-1/2 z-40 pointer-events-none flex flex-col items-center gap-2 font-mono"
+        >
+          {coopCombatHud.downed && (
+            <div className="px-4 py-2 bg-[#1a0505]/92 border border-[#ef4444] shadow-[0_0_24px_rgba(239,68,68,0.55)] flex flex-col items-center gap-1.5 min-w-[260px]">
+              <div className="text-xs font-black tracking-[0.22em] text-[#fca5a5]">
+                DOWNED // BLEEDING OUT ({Math.ceil(coopCombatHud.bleedTimer)}s)
+              </div>
+              <div className="w-full h-2 bg-[#2b0909] border border-[#7f1d1d] overflow-hidden">
+                <div
+                  className="h-full bg-[#ef4444]"
+                  style={{ width: `${Math.max(0, Math.min(100, (coopCombatHud.bleedTimer / 30) * 100)).toFixed(1)}%` }}
+                />
+              </div>
+            </div>
+          )}
+          {coopCombatHud.dead && (
+            <div className="px-4 py-2 bg-[#0a0e13]/92 border border-[#64748b] text-xs font-black tracking-[0.2em] text-[#cbd5e1]">
+              KIA // REDEPLOYING NEXT ROUND
+            </div>
+          )}
+          {!coopCombatHud.downed && !coopCombatHud.dead && coopCombatHud.reviveTargetName && (
+            <div className="px-4 py-2 bg-[#0a0e13]/92 border border-[#34d399] shadow-[0_0_20px_rgba(52,211,153,0.45)] flex flex-col items-center gap-1.5 min-w-[240px]">
+              <div className="text-xs font-black tracking-[0.18em] text-[#6ee7b7]">
+                HOLD [E] TO REVIVE {coopCombatHud.reviveTargetName}
+              </div>
+              {coopCombatHud.reviveProgress > 0.01 && (
+                <div className="w-full h-2 bg-[#052e16] border border-[#059669] overflow-hidden">
+                  <div
+                    className="h-full bg-[#34d399]"
+                    style={{ width: `${Math.min(100, coopCombatHud.reviveProgress * 100).toFixed(1)}%` }}
+                  />
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Megastructure Directional Threat Arc & Unified Combat HUD */}
       {isMega && megaHudCombat.hurtDirAlpha > 0.04 && (
         <div
@@ -10821,6 +11788,16 @@ export default function FirstPersonTestScreen({
                       2X
                     </span>
                   )}
+                </div>
+                <div
+                  data-testid="nacht-tactical-hud"
+                  className="px-2.5 py-1 bg-[#0a0e13]/92 border border-[#334155] flex items-center gap-2.5 text-[10px] font-bold tracking-[0.12em] text-[#cbd5e1]"
+                >
+                  <span className={coopCombatHud.grenades > 0 ? 'text-[#fb923c]' : 'text-[#64748b]'}>
+                    [G/M5] FRAG x{coopCombatHud.grenades}
+                  </span>
+                  <span className="text-[#475569]">|</span>
+                  <span className="text-[#38bdf8]">[V/M4] MELEE</span>
                 </div>
                 {nachtHud.pointPopups.length > 0 && (
                   <div className="flex flex-col-reverse gap-0.5">

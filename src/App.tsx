@@ -30,6 +30,8 @@ import DevMenuScreen from './components/DevMenuScreen';
 const FirstPersonTestScreen = React.lazy(() => import('./components/FirstPersonTestScreen'));
 const CreatureArenaScreen = React.lazy(() => import('./components/CreatureArenaScreen'));
 const BoneStudScreen = React.lazy(() => import('./components/BoneStudScreen'));
+const NachtCoopLobby = React.lazy(() => import('./components/NachtCoopLobby'));
+import type { NachtCoopConfig } from './utils/nachtCoop';
 import GameOverScreen from './components/GameOverScreen';
 import SplashScreen from './components/SplashScreen';
 import DeckSelectScreen from './components/DeckSelectScreen';
@@ -274,6 +276,8 @@ export default function App() {
     pendingNextMap?: ActMapData;
     initialMegaDepth?: number;
     initialCombatRange?: boolean;
+    initialNacht?: boolean;
+    nachtCoop?: NachtCoopConfig | null;
   } | null>(null);
   const [archive, setArchive] = useState<PersistentArchive>(() => loadArchive());
   const isForcedDevBossRef = useRef<boolean>(false);
@@ -2195,6 +2199,10 @@ export default function App() {
     } else if (screen === 'BONE_STUD') {
       if (ChiptuneAudio.currentTrack !== 'parlor') {
         ChiptuneAudio.playParlor?.();
+      }
+    } else if (screen === 'NACHT_COOP') {
+      if (ChiptuneAudio.currentTrack !== 'nacht-bunker') {
+        ChiptuneAudio.playNachtBunker?.(0.6);
       }
     } else if (screen === 'FIRST_PERSON_TEST') {
       const mode = dungeonSession?.mode;
@@ -4351,7 +4359,7 @@ export default function App() {
           e.preventDefault();
           return;
         }
-        if (s.screen !== 'SPLASH' && s.screen !== 'GAME_OVER' && s.screen !== 'CREATURE_ARENA' && s.screen !== 'BONE_STUD') {
+        if (s.screen !== 'SPLASH' && s.screen !== 'GAME_OVER' && s.screen !== 'CREATURE_ARENA' && s.screen !== 'BONE_STUD' && s.screen !== 'NACHT_COOP') {
           e.preventDefault();
           s.setShowPauseMenu(true);
         }
@@ -8871,6 +8879,24 @@ export default function App() {
         </React.Suspense>
       )}
 
+      {screen === 'NACHT_COOP' && (
+        <React.Suspense fallback={null}>
+          <NachtCoopLobby
+            onExit={() => setScreen('SPLASH')}
+            onLaunch={(cfg) => {
+              setDungeonSession({
+                mode: 'SANDBOX',
+                initialMegaDepth: 0,
+                initialCombatRange: false,
+                initialNacht: true,
+                nachtCoop: cfg,
+              });
+              setScreen('FIRST_PERSON_TEST');
+            }}
+          />
+        </React.Suspense>
+      )}
+
       {/* =========================================================================
           DUEL BATTLEFIELD SCREEN (WITH AUTHENTIC LAYOUT & BOTTOM CONTROLS)
          ========================================================================= */}
@@ -11460,6 +11486,8 @@ export default function App() {
             setStalkerEnabled={setMegaStalkerEnabled}
             initialMegaDepth={dungeonSession?.initialMegaDepth}
             initialCombatRange={dungeonSession?.initialCombatRange}
+            initialNacht={dungeonSession?.initialNacht}
+            nachtCoop={dungeonSession?.nachtCoop}
             onMegaDepthChange={(depth) => {
               if (megaExitingRef.current || !dungeonSession || dungeonSession.mode !== 'SANDBOX') return;
               const normalized = writeMegastructureLock(depth);

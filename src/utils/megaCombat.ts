@@ -1125,6 +1125,9 @@ export function stepMegaEnemiesAi(params: {
   combatActive: boolean;
   aiFrozen: boolean;
   hasLineOfSight: MegaLosFn;
+  coopTargets?: Array<{ id: string; x: number; y: number; downed?: boolean }>;
+  localDowned?: boolean;
+  onRemotePlayerHit?: (targetId: string, damage: number, fromX: number, fromY: number) => void;
 }): { dirtyPrompt: boolean } {
   const {
     dt,
@@ -1237,24 +1240,71 @@ export function stepMegaEnemiesAi(params: {
 
     const timer = (c.enemyTimers[en.id] ?? 0) - dt;
     if (isNacht) {
+      let targetX = cam.x;
+      let targetY = cam.y;
+      let targetDist = dist;
+      let targetLos = camTgt.los;
+      let remoteTargetId: string | null = null;
+      const coopList = params.coopTargets;
+      if (coopList && coopList.length > 0) {
+        let bestDist = params.localDowned ? Infinity : dist;
+        for (const ct of coopList) {
+          if (ct.downed) continue;
+          const rt = resolvePortalTarget(
+            en.x,
+            en.y,
+            ct.x,
+            ct.y,
+            curGrid,
+            sameLayerPortals,
+            params.wrapAround,
+            mw,
+            mh,
+            hasLineOfSight
+          );
+          if (rt.dist < bestDist) {
+            bestDist = rt.dist;
+            targetX = ct.x;
+            targetY = ct.y;
+            targetDist = rt.dist;
+            targetLos = rt.los;
+            remoteTargetId = ct.id;
+          }
+        }
+      }
+      const combatForAi = remoteTargetId
+        ? {
+            hp: 100,
+            shield: 0,
+            hpRegenDelay: 0,
+            hpRegenerating: false,
+            hurtFlash: 0,
+            hurtDirAngle: null as number | null,
+            hurtDirTimer: 0,
+            enemyTimers: c.enemyTimers,
+          }
+        : c;
       const stepRes = stepNachtEnemyAi({
         session: nachtSession,
         enemy: en,
         enemies,
         dt,
         timer,
-        dist,
-        hasLos: camTgt.los,
-        camX: cam.x,
-        camY: cam.y,
+        dist: targetDist,
+        hasLos: targetLos,
+        camX: targetX,
+        camY: targetY,
         curGrid,
         curFloorH,
         mw,
         mh,
         geo,
-        combat: c,
+        combat: combatForAi,
         sameLayerPortals,
       });
+      if (remoteTargetId && combatForAi.hp < 100) {
+        params.onRemotePlayerHit?.(remoteTargetId, Math.round(100 - combatForAi.hp), en.x, en.y);
+      }
       if (stepRes.dirtyPrompt) dirtyPrompt = true;
       try {
         if (stepRes.playClunk) ChiptuneAudio.playBulkheadClunk?.();
