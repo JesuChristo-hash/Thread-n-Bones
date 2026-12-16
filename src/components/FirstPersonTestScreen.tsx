@@ -3466,9 +3466,31 @@ export default function FirstPersonTestScreen({
         const list = pState[k];
         if (list && list.length > 0 && list[0]?.id) activeIds.add(list[0].id);
       }
+      let someoneDisconnected = false;
       for (const id of Array.from(remoteCoopPlayersRef.current.keys())) {
-        if (!activeIds.has(id)) remoteCoopPlayersRef.current.delete(id);
+        if (!activeIds.has(id)) {
+          remoteCoopPlayersRef.current.delete(id);
+          someoneDisconnected = true;
+        }
       }
+      if (someoneDisconnected && !simRef.current.exited) {
+        showWhisper('SQUADMATE DISCONNECTED // RETURNING TO MENU', 1800, 'CRITICAL');
+        window.setTimeout(() => {
+          if (!simRef.current.exited) triggerSafeExit();
+        }, 650);
+      }
+    });
+
+    ch.on('broadcast', { event: 'MATCH_RESTART' }, () => {
+      downedStateRef.current.downed = false;
+      downedStateRef.current.dead = false;
+      downedStateRef.current.bleedTimer = 0;
+      downedStateRef.current.reviveProgress = 0;
+      downedStateRef.current.prevWeaponId = null;
+      grenadesRef.current.count = 4;
+      nachtGameOverRef.current = false;
+      setNachtGameOver(null);
+      combatRangeActionsRef.current.enterNacht(true);
     });
 
     ch.on('broadcast', { event: 'PLAYER_STATE' }, ({ payload }) => {
@@ -8547,6 +8569,29 @@ export default function FirstPersonTestScreen({
               }
             }
           }
+          // Client-side Pack-a-Punch forge tick
+          if (isNacht && isCoopClient && !nachtGameOverRef.current) {
+            const nsC = nachtSessionRef.current;
+            const papC = nsC.packAPunch;
+            if (papC.phase === 'FORGING') {
+              papC.timer -= dt;
+              if (papC.timer <= 0) {
+                papC.phase = 'READY';
+                papC.timer = 14.0;
+                try { ChiptuneAudio.playNachtPapReady?.(); } catch {}
+                showWhisper('OVERCLOCK FORGE // WEAPON READY ? CLAIM AT BENCH', 2200, 'CRITICAL');
+              }
+            } else if (papC.phase === 'READY') {
+              papC.timer -= dt;
+              if (papC.timer <= 0) {
+                const autoClaim = claimNachtPackAPunch(nsC);
+                if (autoClaim.ok && autoClaim.weaponId) {
+                  syncNachtWeaponToRef(nsC, { equipAnimVal: 0.25 });
+                  showWhisper(`FORGE AUTO-RETURNED // ${getNachtWeaponDisplayName(nsC, autoClaim.weaponId)}`, 2000, 'DEFAULT');
+                }
+              }
+            }
+          }
           if (isNacht && !isCoopClient && !nachtGameOverRef.current) {
             const ns = nachtSessionRef.current;
             const waveRes = stepNachtWaveSystem({
@@ -9313,7 +9358,7 @@ export default function FirstPersonTestScreen({
                 bestEn = en;
               }
               if (bestEn) {
-                const dmg = ns4.instaKillTimer > 0 ? bestEn.hp + 999 : 150;
+                const dmg = ns4.instaKillTimer > 0 ? bestEn.hp + 999 : 65;
                 bestEn.hp = Math.max(0, bestEn.hp - dmg);
                 bestEn.flinch = 0.95;
                 const killed = bestEn.hp <= 0;
@@ -14986,7 +15031,18 @@ export default function FirstPersonTestScreen({
               <button
                 type="button"
                 data-testid="nacht-deploy-again-btn"
-                onClick={() => enterNachtTest(true)}
+                onClick={() => {
+                  downedStateRef.current.downed = false;
+                  downedStateRef.current.dead = false;
+                  downedStateRef.current.bleedTimer = 0;
+                  downedStateRef.current.reviveProgress = 0;
+                  downedStateRef.current.prevWeaponId = null;
+                  grenadesRef.current.count = 4;
+                  if (nachtCoop?.mode === 'COOP') {
+                    coopChannelRef.current?.send({ type: 'broadcast', event: 'MATCH_RESTART', payload: {} });
+                  }
+                  enterNachtTest(true);
+                }}
                 className="flex-1 px-3 py-2.5 bg-[#7f1d1d] hover:bg-[#991b1b] border border-[#ef4444] text-[11px] font-bold uppercase tracking-[0.18em] text-[#fef2f2] cursor-pointer transition-colors"
               >
                 DEPLOY AGAIN
@@ -14996,12 +15052,12 @@ export default function FirstPersonTestScreen({
                 onClick={() => {
                   nachtGameOverRef.current = false;
                   setNachtGameOver(null);
-                  if (showDevTools) setShowDepthSelector(true);
+                  if (showDevTools && nachtCoop?.mode !== 'COOP') setShowDepthSelector(true);
                   else triggerSafeExit();
                 }}
                 className="px-3 py-2.5 bg-[#0f172a] hover:bg-[#1e293b] border border-[#475569] text-[11px] font-bold uppercase tracking-[0.16em] text-[#cbd5e1] cursor-pointer transition-colors"
               >
-                {showDevTools ? 'DEPTH SELECTOR' : 'EXIT OUTPOST'}
+                {nachtCoop?.mode === 'COOP' ? 'MAIN MENU' : showDevTools ? 'DEPTH SELECTOR' : 'EXIT OUTPOST'}
               </button>
             </div>
           </div>
