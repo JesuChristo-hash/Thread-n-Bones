@@ -185,3 +185,44 @@ export async function pullTobSaveFromSupabase(rawHandle: string): Promise<TobClo
     return { ok: false, message: `Cloud pull error: ${err?.message || 'network failure'}` };
   }
 }
+
+export function pushTobSaveKeepalive(
+  rawHandle: string,
+  meta: Record<string, any>,
+  payload: Record<string, any>
+): void {
+  if (!isSupabaseConfigured || !supabase) return;
+  const handle = normalizeCloudHandle(rawHandle);
+  if (handle.length < 2) return;
+
+  const body = JSON.stringify({
+    handle,
+    meta,
+    payload,
+    updated_at: new Date().toISOString(),
+  });
+
+  const sbAny = supabase as any;
+  const baseUrl: string = sbAny.supabaseUrl || (import.meta as any).env?.VITE_SUPABASE_URL || '';
+  const apiKey: string = sbAny.supabaseKey || (import.meta as any).env?.VITE_SUPABASE_ANON_KEY || '';
+
+  // Browser keepalive cap is 64KB; use keepalive when under limit, else normal upsert
+  if (baseUrl && apiKey && body.length < 60_000 && typeof fetch === 'function') {
+    try {
+      void fetch(`${baseUrl}/rest/v1/tob_saves?on_conflict=handle`, {
+        method: 'POST',
+        keepalive: true,
+        headers: {
+          apikey: apiKey,
+          Authorization: `Bearer ${apiKey}`,
+          'Content-Type': 'application/json',
+          Prefer: 'resolution=merge-duplicates,return=minimal',
+        },
+        body,
+      });
+      return;
+    } catch {}
+  }
+
+  void pushTobSaveToSupabase(handle, meta, payload);
+}

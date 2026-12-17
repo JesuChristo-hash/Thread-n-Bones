@@ -1,4 +1,27 @@
 import {
+  DominationLink,
+  buildSentientWallActor,
+  swapActorBodies,
+} from './tob/tobMind';
+
+export type { DominationLink };
+
+import {
+  COOKING_INGREDIENT_OPTIONS,
+  CookingIngredientChoice,
+  CookingTriggerId,
+  CustomMealBuff,
+  compileCombinatorialMeal,
+} from './tob/tobCooking';
+import { GridPoint, findHazardAwarePath } from './tob/tobPathfinding';
+
+export {
+  COOKING_INGREDIENT_OPTIONS,
+  compileCombinatorialMeal,
+};
+export type { CookingIngredientChoice, CustomMealBuff, GridPoint };
+
+import {
   ALL_LIQUID_KINDS,
   LIQUID_DEFS,
   LiquidKind,
@@ -43,6 +66,7 @@ import {
   pullTobSaveFromSupabase,
   pushTobSaveToSupabase,
   setStoredCloudHandle,
+  pushTobSaveKeepalive,
 } from './tob/tobStorage';
 
 export {
@@ -193,7 +217,8 @@ export type TinkerRecipeId =
   | 'energy_cells'
   | 'lead_slugs'
   | 'oakhaven_recoiler'
-  | 'mining_pickaxe';
+  | 'mining_pickaxe'
+  | 'spray_a_brain';
 
 export interface TinkerRecipe {
   id: TinkerRecipeId;
@@ -210,6 +235,7 @@ export const TINKER_RECIPES: TinkerRecipe[] = [
   { id: 'lead_slugs', name: '+10 Lead Slugs', bitsCost: 1, summary: 'Press fresh rifle ammunition.' },
   { id: 'oakhaven_recoiler', name: 'Oakhaven Recoiler', bitsCost: 5, summary: 'Reusable town transponder.' },
   { id: 'mining_pickaxe', name: 'Mining Pickaxe', bitsCost: 3, summary: 'Dig straight through stone walls & vault doors.' },
+  { id: 'spray_a_brain', name: 'Spray-a-Brain', bitsCost: 4, summary: 'Animate an adjacent stone wall or chrome vault door into a loyal high-AV follower.' },
 ];
 
 export const COOKING_RECIPES: CookingRecipe[] = [
@@ -270,7 +296,8 @@ export type MutationId =
   | 'beguiling'
   | 'electrical_generation'
   | 'force_bubble'
-  | 'phasing';
+  | 'phasing'
+  | 'domination';
 
 export type CyberneticId =
   | 'night_vision'
@@ -392,6 +419,15 @@ wings: {
     targetKind: 'self',
     cooldown: 18,
     summary: 'Shift out of phase for 4+rank turns, drifting through solid walls and sealed vault doors.',
+  },
+  domination: {
+    id: 'domination',
+    name: 'Domination',
+    category: 'mental',
+    active: true,
+    targetKind: 'enemy',
+    cooldown: 35,
+    summary: 'Project your mind into a target creature for 25 turns. Die in the host to snap back; lose your original body and you are trapped forever.',
   },
 };
 
@@ -545,6 +581,7 @@ export interface TobItem {
   weight?: number;
   isTradeGood?: boolean;
   exoticPhial?: LiquidKind;
+  isSprayABrain?: boolean;
   av?: number;
   dv?: number;
   healHp?: number;
@@ -669,6 +706,8 @@ export interface TobActor {
   aiState: 'idle' | 'hunting';
   lastSeenPlayer: { x: number; y: number } | null;
   naturalAV?: number;
+  customMeal?: CustomMealBuff | null;
+  isDormantBody?: boolean;
 }
 
 export interface LogEntry {
@@ -775,6 +814,7 @@ export interface TobGameState {
   visitedZoneKeys?: string[];
   pendingAudio: TobAudioCue[];
   recentPopups: Array<{ x: number; y: number; text: string; color: string }>;
+  domination?: DominationLink | null;
 }
 
 // ============================================================================
@@ -881,6 +921,7 @@ interface ItemTemplate {
   weight?: number;
   isTradeGood?: boolean;
   exoticPhial?: LiquidKind;
+  isSprayABrain?: boolean;
   av?: number;
   dv?: number;
   healHp?: number;
@@ -1689,6 +1730,17 @@ const ITEM_TEMPLATES: ItemTemplate[] = [
     valueDrams: 125,
     minDepth: 2,
     description: 'Adds 2 drams of Warm Static to your flasks. Scrambles reality on whatever it touches.',
+  },
+  {
+    name: 'Spray-a-Brain Canister',
+    kind: 'consumable',
+    glyph: '!',
+    color: '#5eead4',
+    weight: 1,
+    isSprayABrain: true,
+    valueDrams: 85,
+    minDepth: 2,
+    description: 'Aerosolized neuro-slurry. Use next to any interior wall or chrome vault door to animate it into a sentient follower.',
   },
 ];
 
@@ -2643,6 +2695,7 @@ function createItemFromTemplate(
     weight: tpl.weight,
     isTradeGood: tpl.isTradeGood,
     exoticPhial: tpl.exoticPhial,
+    isSprayABrain: tpl.isSprayABrain,
     av: tpl.av,
     dv: tpl.dv,
     healHp: tpl.healHp,
@@ -3112,6 +3165,7 @@ export const MUTATION_COSTS: Record<MutationId, number> = {
   electrical_generation: 4,
   force_bubble: 4,
   phasing: 4,
+  domination: 4,
 };
 
 export const DEFECT_DEFS: Record<
@@ -4186,6 +4240,36 @@ function resolveSingleWeaponSwing(
     state.pendingAudio.push(pens >= 2 || isCrit ? 'crit' : 'hit');
   }
 
+  // Phase 4.4: Cudgel Slam wall-smashing knockback
+  if (
+    defender.hp > 0 &&
+    weapon.weaponClass === 'cudgel' &&
+    attacker.skills?.includes('cudgel_slam') &&
+    (isCrit || nextRand(state) < 0.45)
+  ) {
+    const kdx = Math.sign(defender.x - attacker.x);
+    const kdy = Math.sign(defender.y - attacker.y);
+    const kx = defender.x + kdx;
+    const ky = defender.y + kdy;
+    if (kx > 0 && kx < MAP_W - 1 && ky > 0 && ky < MAP_H - 1) {
+      const kt = state.tiles[idxOf(kx, ky)];
+      const occupied = state.enemies.some((e) => e.x === kx && e.y === ky) || (state.player.x === kx && state.player.y === ky);
+      if (kt && (kt.kind === 'wall' || kt.kind === 'door' || kt.kind === 'pillar')) {
+        kt.kind = 'floor';
+        if ('wallHp' in kt) (kt as any).wallHp = undefined;
+        defender.x = kx;
+        defender.y = ky;
+        defender.hp -= 8;
+        state.recentPopups.push({ x: kx, y: ky, text: 'WALL SLAM -8', color: '#fb923c' });
+        pushLog(state, `${attacker.name} slams ${defender.name} straight through the stone wall (+8 impact damage)!`, 'crit');
+      } else if (kt && isZoneTileWalkable(kt) && !occupied) {
+        defender.x = kx;
+        defender.y = ky;
+        pushLog(state, `${attacker.name} knocks ${defender.name} backward!`, 'combat');
+      }
+    }
+  }
+
   if (
     defender.hp > 0 &&
     weapon.canDismember &&
@@ -4196,6 +4280,9 @@ function resolveSingleWeaponSwing(
 
   if (defender.hp <= 0) {
     if (defender.isPlayer) {
+      if (snapBackFromDomination(state, 'Host body destroyed! Your mind snaps violently back to your original frame.')) {
+        return;
+      }
       state.gameOver = true;
       state.deathCause = `Slain by ${attacker.name} in ${state.zoneName}`;
       pushLog(state, `You perish in the dark. (${state.deathCause})`, 'damage');
@@ -5172,6 +5259,25 @@ function tickChemistryAndStatuses(state: TobGameState): void {
         }
       }
     }
+    if (a.isPlayer && state.domination) {
+      const origAlive = state.enemies.some((e) => e.id === state.domination!.originalBodyId);
+      if (!origAlive) {
+        state.domination = null;
+        pushLog(state, 'Your original body has perished! You are permanently trapped in this host.', 'damage');
+      } else {
+        state.domination.turnsLeft -= 1;
+        if (state.domination.turnsLeft <= 0) {
+          snapBackFromDomination(state, 'Domination expires. Your consciousness snaps back to your original body.');
+        }
+      }
+    }
+    if (a.isPlayer && a.customMeal && a.customMeal.turnsLeft > 0) {
+      a.customMeal.turnsLeft -= 1;
+      if (a.customMeal.turnsLeft <= 0) {
+        a.customMeal = null;
+        pushLog(state, 'Your alchemical meal buff fades.', 'info');
+      }
+    }
     // Natural TOU regen when not actively bleeding/burning/poisoned
     if (a.isPlayer && a.hp < a.maxHp && a.bleedTurns === 0 && a.burnTurns === 0 && a.poisonTurns === 0) {
       const regenInterval = Math.max(4, 10 - Math.max(0, attrMod(a.attrs.tou)));
@@ -5663,6 +5769,35 @@ export function performUseOrEquipItem(prev: TobGameState, itemId: string): TobGa
   const state = cloneForMutation(prev);
 
   if (item.kind === 'consumable') {
+    if (item.isSprayABrain) {
+      let wallPos: { x: number; y: number; kind: string; wallHp?: number } | null = null;
+      const adj = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]];
+      for (const [dx, dy] of adj) {
+        const tx = state.player.x + dx;
+        const ty = state.player.y + dy;
+        if (tx <= 0 || tx >= MAP_W - 1 || ty <= 0 || ty >= MAP_H - 1) continue;
+        const t = state.tiles[idxOf(tx, ty)];
+        if (t && (t.kind === 'wall' || t.kind === 'vault_door' || t.kind === 'pillar')) {
+          wallPos = { x: tx, y: ty, kind: t.kind, wallHp: (t as any).wallHp };
+          break;
+        }
+      }
+      if (!wallPos) {
+        pushLog(state, 'Stand adjacent to an interior wall, pillar, or vault door to use Spray-a-Brain.', 'info');
+        return state;
+      }
+      const tile = state.tiles[idxOf(wallPos.x, wallPos.y)];
+      tile.kind = 'floor';
+      if ('wallHp' in tile) (tile as any).wallHp = undefined;
+      const sentient = buildSentientWallActor(`wall_${state.nextId++}`, wallPos.x, wallPos.y, wallPos.kind, wallPos.wallHp);
+      state.enemies.push(sentient);
+      state.player.inventory = state.player.inventory.filter((it) => it.id !== item.id);
+      state.recentPopups.push({ x: wallPos.x, y: wallPos.y, text: 'AWAKENED!', color: '#5eead4' });
+      pushLog(state, `The aerosol neuro-slurry takes hold! ${sentient.name} tears itself free and joins your retinue!`, 'mutation');
+      computeFov(state.tiles, state.player.x, state.player.y, getPlayerFovRadius(state.player), state.visible, state.explored);
+      state.pendingAudio.push('mutation');
+      return state;
+    }
     if (item.exoticPhial) {
       const flasks = state.player.flasks ?? { water: 0, oil: 0, acid: 0, blood: 0 };
       flasks[item.exoticPhial] = (flasks[item.exoticPhial] ?? 0) + 2;
@@ -6369,6 +6504,12 @@ export async function syncTobSaveToCloud(handle: string, state: TobGameState): P
   return pushTobSaveToSupabase(handle, meta, payload);
 }
 
+export function syncTobSaveOnExit(handle: string, state: TobGameState): void {
+  if (state.gameOver) return;
+  const { meta, payload } = serializeTobPayload(state);
+  pushTobSaveKeepalive(handle, meta, payload);
+}
+
 export async function loadTobSaveFromCloud(
   handle: string
 ): Promise<{ ok: boolean; message: string; state?: TobGameState; meta?: TobSaveMeta }> {
@@ -6385,6 +6526,30 @@ export async function loadTobSaveFromCloud(
     ok: true,
     message: res.message,
     state: hydrated,
+    meta: res.payload.meta,
+  };
+}
+
+export async function syncTobSaveFromCloudIfNewer(
+  handle: string,
+  localSavedAt: number
+): Promise<{ updated: boolean; message: string; meta?: TobSaveMeta }> {
+  const res = await pullTobSaveFromSupabase(handle);
+  if (!res.ok || !res.payload) {
+    return { updated: false, message: res.message };
+  }
+  const cloudSavedAt = Number(res.payload.meta?.savedAt ?? res.savedAt ?? 0);
+  if (cloudSavedAt <= localSavedAt) {
+    return { updated: false, message: 'Local save is already up to date.' };
+  }
+  const hydrated = hydrateTobPayload(res.payload);
+  if (!hydrated) {
+    return { updated: false, message: 'Cloud save payload could not be hydrated.' };
+  }
+  saveTobGame(hydrated);
+  return {
+    updated: true,
+    message: `Auto-synced newer cloud save (T:${hydrated.turn}).`,
     meta: res.payload.meta,
   };
 }
@@ -7701,7 +7866,13 @@ export function performCraftTinkerItem(prev: TobGameState, recipeId: TinkerRecip
     else if (recipeId === 'freeze_grenade') tpl = ITEM_TEMPLATES.find((t) => t.grenadeKind === 'freeze');
     else if (recipeId === 'acid_grenade') tpl = ITEM_TEMPLATES.find((t) => t.grenadeKind === 'acid');
     else if (recipeId === 'oakhaven_recoiler') tpl = ITEM_TEMPLATES.find((t) => t.recoilerKind === 'oakhaven');
-    else if (recipeId === 'mining_pickaxe') tpl = ITEM_TEMPLATES.find((t) => t.isPickaxe);
+    else if (recipeId === 'spray_a_brain') {
+    const tpl = ITEM_TEMPLATES.find((t) => t.isSprayABrain);
+    if (tpl) {
+      state.player.inventory.push(createItemFromTemplate(state, tpl));
+      pushLog(state, 'Tinkered a Spray-a-Brain Canister! Use it beside any wall or vault door.', 'loot');
+    }
+  } else if (recipeId === 'mining_pickaxe') tpl = ITEM_TEMPLATES.find((t) => t.isPickaxe);
     if (!tpl) return prev;
     const crafted = createItemFromTemplate(state, tpl);
     crafted.unidentified = false;
@@ -8574,5 +8745,158 @@ function performScreenEdgeTransition(
     'system'
   );
   state.pendingAudio.push('step');
+  return state;
+}
+
+// ============================================================================
+// Phase 4.3: Combinatorial Cooking & Hazard-Aware A* Pathfinding
+// ============================================================================
+export function triggerCustomMealEffect(state: TobGameState, trigger: CookingTriggerId): void {
+  const meal = state.player.customMeal;
+  if (!meal || meal.turnsLeft <= 0 || meal.trigger !== trigger) return;
+
+  if (meal.effect === 'frost_pulse') {
+    for (let dy = -2; dy <= 2; dy++) {
+      for (let dx = -2; dx <= 2; dx++) {
+        const tx = state.player.x + dx;
+        const ty = state.player.y + dy;
+        if (!inBounds(tx, ty)) continue;
+        const t = state.tiles[idxOf(tx, ty)];
+        if (t.liquid?.kind === 'water' || t.liquid?.kind === 'acid') {
+          t.iceTurns = Math.max(t.iceTurns ?? 0, 8);
+        }
+        for (const e of state.enemies) {
+          if (e.x === tx && e.y === ty && isHostileToPlayer(state, e)) {
+            e.hp -= 8;
+            e.freezeTurns = Math.max(e.freezeTurns ?? 0, 2);
+            state.recentPopups.push({ x: e.x, y: e.y, text: '-8 FROST', color: '#38bdf8' });
+          }
+        }
+      }
+    }
+    pushLog(state, `[${meal.name}] triggers a freezing pulse around you!`, 'mutation');
+  } else if (meal.effect === 'phase_shift') {
+    state.player.phaseTurns = Math.max(state.player.phaseTurns ?? 0, 3);
+    state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'PHASED', color: '#c084fc' });
+    pushLog(state, `[${meal.name}] shifts you out of phase for 3 turns!`, 'mutation');
+  } else if (meal.effect === 'blood_mend') {
+    const heal = Math.max(4, Math.round(state.player.maxHp * 0.15));
+    state.player.hp = Math.min(state.player.maxHp, state.player.hp + heal);
+    state.recentPopups.push({ x: state.player.x, y: state.player.y, text: `+${heal} HP`, color: '#4ade80' });
+    pushLog(state, `[${meal.name}] mends your wounds for +${heal} HP!`, 'mutation');
+  } else if (meal.effect === 'quickness_burst') {
+    state.player.sprintTurns = Math.max(state.player.sprintTurns ?? 0, 4);
+    state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'SURGE', color: '#fde047' });
+    pushLog(state, `[${meal.name}] ignites a 4-turn Quickness surge!`, 'mutation');
+  }
+}
+
+export function performCookCustomMeal(
+  prev: TobGameState,
+  ingA: CookingIngredientChoice,
+  ingB: CookingIngredientChoice
+): TobGameState {
+  if (prev.gameOver || prev.viewMode !== 'local') return prev;
+  if (hasVisibleHostile(prev)) {
+    const s = cloneForMutation(prev);
+    pushLog(s, 'Cannot spark a campfire while hostiles are in sight!', 'damage');
+    return s;
+  }
+
+  const state = cloneForMutation(prev);
+  const consumeChoice = (choice: CookingIngredientChoice): boolean => {
+    if (choice === 'water') {
+      if (state.player.waterDrams < 1) {
+        pushLog(state, 'Need at least 1 dram of fresh water for this recipe.', 'water');
+        return false;
+      }
+      state.player.waterDrams -= 1;
+      return true;
+    }
+    const idx = state.player.inventory.findIndex((it) => it.ingredientKind === choice);
+    if (idx === -1) {
+      pushLog(state, `Missing ingredient: ${choice.replace('_', ' ')}.`, 'info');
+      return false;
+    }
+    state.player.inventory.splice(idx, 1);
+    return true;
+  };
+
+  if (!consumeChoice(ingA) || !consumeChoice(ingB)) {
+    return state;
+  }
+
+  const meal = compileCombinatorialMeal(ingA, ingB);
+  state.player.customMeal = meal;
+  state.player.hp = Math.min(state.player.maxHp, state.player.hp + 8);
+  pushLog(state, `Cooked ${meal.name}! ${meal.summary}`, 'mutation');
+  state.pendingAudio.push('drink');
+  return state;
+}
+
+export function getClickWalkPath(
+  state: TobGameState,
+  goalX: number,
+  goalY: number
+): GridPoint[] {
+  if (state.gameOver || state.viewMode !== 'local' || !inBounds(goalX, goalY)) return [];
+  if (state.explored[idxOf(goalX, goalY)] !== 1) return [];
+
+  const blocked = new Set<number>();
+  for (const e of state.enemies) {
+    if (!e.isFollower) blocked.add(idxOf(e.x, e.y));
+  }
+
+  return findHazardAwarePath(
+    state.tiles,
+    MAP_W,
+    MAP_H,
+    state.player.x,
+    state.player.y,
+    goalX,
+    goalY,
+    (tile, x, y) => {
+      if (!tile) return false;
+      if (x === goalX && y === goalY && tile.kind === 'door') return true;
+      return isZoneTileWalkable(tile);
+    },
+    (tile) => {
+      if (!tile) return 0;
+      let cost = 0;
+      if ((tile.fireTurns ?? 0) > 0) cost += 25;
+      if (tile.liquid?.kind === 'lava') cost += 40;
+      else if (tile.liquid?.kind === 'acid' && (tile.iceTurns ?? 0) <= 0) cost += 20;
+      else if (tile.liquid?.kind === 'oil') cost += 5;
+      return cost;
+    },
+    blocked
+  );
+}
+
+// ============================================================================
+// Phase 4.4: Domination Snap-Back Helpers
+// ============================================================================
+function snapBackFromDomination(state: TobGameState, reason: string): boolean {
+  if (!state.domination) return false;
+  const orig = state.enemies.find((e) => e.id === state.domination!.originalBodyId);
+  if (!orig) {
+    state.domination = null;
+    return false;
+  }
+  const deadHost = state.player.hp <= 0;
+  const { nextPlayer, nextEnemies } = swapActorBodies(state.player, orig, state.enemies, false);
+  state.player = nextPlayer;
+  state.enemies = deadHost ? nextEnemies.filter((e) => e.id !== state.player.id && e.hp > 0) : nextEnemies;
+  state.domination = null;
+  computeFov(state.tiles, state.player.x, state.player.y, getPlayerFovRadius(state.player), state.visible, state.explored);
+  pushLog(state, reason, 'mutation');
+  state.pendingAudio.push('mutation');
+  return true;
+}
+
+export function performReleaseDomination(prev: TobGameState): TobGameState {
+  if (!prev.domination || prev.gameOver) return prev;
+  const state = cloneForMutation(prev);
+  snapBackFromDomination(state, 'You sever the psychic tether and return to your original body.');
   return state;
 }

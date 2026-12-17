@@ -150,6 +150,14 @@ import {
   getStoredCloudHandle,
   setStoredCloudHandle,
   isCloudSyncAvailable,
+  COOKING_INGREDIENT_OPTIONS,
+  CookingIngredientChoice,
+  compileCombinatorialMeal,
+  performCookCustomMeal,
+  getClickWalkPath,
+  GridPoint,
+  syncTobSaveFromCloudIfNewer,
+  syncTobSaveOnExit,
 } from '../utils/tobEngine';
 
 export interface CavernsOfTobScreenProps {
@@ -1277,6 +1285,9 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   const [showCampfire, setShowCampfire] = useState(false);
   const [showNook, setShowNook] = useState(false);
   const [autoExploring, setAutoExploring] = useState(false);
+  const [walkPath, setWalkPath] = useState<GridPoint[]>([]);
+  const [cookIngA, setCookIngA] = useState<CookingIngredientChoice>('water');
+  const [cookIngB, setCookIngB] = useState<CookingIngredientChoice>('brine_salt');
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const minimapRef = useRef<HTMLCanvasElement | null>(null);
@@ -1308,6 +1319,50 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   const [cloudStatus, setCloudStatus] = useState<string | null>(null);
   const [cloudBusy, setCloudBusy] = useState<boolean>(false);
   const cloudEnabled = isCloudSyncAvailable();
+
+  // Auto-pull newer cloud save on Title Screen when a handle is stored
+  useEffect(() => {
+    if (phase !== 'TITLE' || !cloudEnabled) return;
+    const handle = cloudHandle.trim();
+    if (handle.length < 2) return;
+    let cancelled = false;
+    void (async () => {
+      const localTs = saveMeta?.savedAt ?? 0;
+      const res = await syncTobSaveFromCloudIfNewer(handle, localTs);
+      if (cancelled) return;
+      if (res.updated && res.meta) {
+        setSaveMeta(res.meta);
+        setCloudStatus(res.message);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [phase, cloudEnabled, cloudHandle]);
+
+  // Keep latest run state in a ref so exit/close listeners never re-bind per turn
+  const cloudExitRef = useRef({ phase, game, cloudHandle });
+  cloudExitRef.current = { phase, game, cloudHandle };
+
+  // Auto-push to Supabase only on window/tab close or backgrounding
+  useEffect(() => {
+    if (!cloudEnabled) return;
+    const flushCloudSave = () => {
+      const { phase: p, game: g, cloudHandle: h } = cloudExitRef.current;
+      if (p !== 'PLAYING' || g.gameOver || h.trim().length < 2) return;
+      syncTobSaveOnExit(h, g);
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') flushCloudSave();
+    };
+    window.addEventListener('pagehide', flushCloudSave);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      flushCloudSave();
+      window.removeEventListener('pagehide', flushCloudSave);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [cloudEnabled]);
 
   const continueSavedRun = useCallback(async () => {
     const loaded = await loadTobGameAsync();
@@ -1381,6 +1436,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     } catch {}
   }, []);
 
+
   // Auto-save active run; checkpoint settlements in Roleplay mode
   useEffect(() => {
     if (phase !== 'PLAYING') return;
@@ -1412,6 +1468,27 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       return next;
     });
   }, []);
+
+  // Click-to-walk A* stepper (aborts immediately if hostile enters FOV)
+  useEffect(() => {
+    if (phase !== 'PLAYING' || walkPath.length === 0) return;
+    if (game.gameOver || game.viewMode !== 'local' || hasVisibleHostile(game)) {
+      setWalkPath([]);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      const [nextStep, ...rest] = walkPath;
+      const dx = nextStep.x - game.player.x;
+      const dy = nextStep.y - game.player.y;
+      if (Math.abs(dx) <= 1 && Math.abs(dy) <= 1 && (dx !== 0 || dy !== 0)) {
+        applyUpdate((prev) => performMoveOrAttack(prev, dx, dy));
+        setWalkPath(rest);
+      } else {
+        setWalkPath([]);
+      }
+    }, 70);
+    return () => window.clearTimeout(timer);
+  }, [phase, walkPath, game, applyUpdate]);
 
   const beginMissileTargeting = useCallback(() => {
     if (game.viewMode !== 'local') return;
@@ -2592,6 +2669,21 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     } else {
       applyUpdate((prev) => performMoveOrAttack(prev, dx, dy));
     }
+  
+    // Phase 4.3: Click-to-walk hazard-aware A* pathfinding
+    if (gx !== game.player.x || gy !== game.player.y) {
+      const dist = Math.max(Math.abs(gx - game.player.x), Math.abs(gy - game.player.y));
+      if (dist === 1) {
+        setWalkPath([]);
+        applyUpdate((prev) => performMoveOrAttack(prev, gx - prev.player.x, gy - prev.player.y));
+      } else {
+        const path = getClickWalkPath(game, gx, gy);
+        if (path.length > 0) {
+          setAutoExploring(false);
+          setWalkPath(path);
+        }
+      }
+    }
   };
 
   // ============================================================================
@@ -2924,7 +3016,9 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         }
         return { ...prev, unstableGenome: next };
       });
-    };
+    
+
+  };
 
     const ready =
       attrRemaining >= 0 &&
@@ -4463,6 +4557,44 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                         </div>
                       );
                     })}
+                <div className="mt-2 pt-2 border-t border-[#2a4d57] space-y-2">
+                  <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#fde047]">
+                    COMBINATORIAL STEW (TRIGGER + EFFECT)
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <select
+                      value={cookIngA}
+                      onChange={(e) => setCookIngA(e.target.value as CookingIngredientChoice)}
+                      className="px-2 py-1 text-xs bg-[#040d10] border border-[#244e59] text-[#d7eef2]"
+                    >
+                      {COOKING_INGREDIENT_OPTIONS.map((opt) => (
+                        <option key={opt.id} value={opt.id}>Trigger: {opt.label}</option>
+                      ))}
+                    </select>
+                    <select
+                      value={cookIngB}
+                      onChange={(e) => setCookIngB(e.target.value as CookingIngredientChoice)}
+                      className="px-2 py-1 text-xs bg-[#040d10] border border-[#244e59] text-[#d7eef2]"
+                    >
+                      {COOKING_INGREDIENT_OPTIONS.map((opt) => (
+                        <option key={opt.id} value={opt.id}>Effect: {opt.label}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="text-[11px] text-[#5eead4] bg-[#040d10] border border-[#1d3f49] px-2 py-1.5">
+                    {compileCombinatorialMeal(cookIngA, cookIngB).name}: {compileCombinatorialMeal(cookIngA, cookIngB).summary}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      applyUpdate((prev) => performCookCustomMeal(prev, cookIngA, cookIngB));
+                      setShowCampfire(false);
+                    }}
+                    className="w-full py-1.5 text-xs font-bold uppercase tracking-wider bg-[#2a1c08] hover:bg-[#3f2a0c] border border-[#f59e0b]/70 text-[#fde68a] cursor-pointer"
+                  >
+                    Cook Combinatorial Meal
+                  </button>
+                </div>
                   </div>
 
                   <div className="col-span-5 flex flex-col gap-2">
