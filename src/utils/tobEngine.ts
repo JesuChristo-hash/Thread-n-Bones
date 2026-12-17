@@ -103,6 +103,74 @@ export const AMMO_LABELS: Record<AmmoKind, string> = {
   cell: 'Energy Cells',
 };
 
+export type IngredientKind = 'glowcap' | 'brine_salt' | 'jerky' | 'witchwood';
+export type MealBuffId =
+  | 'hearth_warmed'
+  | 'hydration_surge'
+  | 'thermal_carapace'
+  | 'sand_strider'
+  | 'vitality_brew';
+
+export interface MealBuff {
+  id: MealBuffId;
+  name: string;
+  turns: number;
+  summary: string;
+}
+
+export interface CookingRecipe {
+  id: MealBuffId;
+  name: string;
+  ingredient?: IngredientKind;
+  ingredientLabel: string;
+  waterCost?: number;
+  turns: number;
+  summary: string;
+}
+
+export const COOKING_RECIPES: CookingRecipe[] = [
+  {
+    id: 'hearth_warmed',
+    name: 'Hearth-Warmed Broth',
+    ingredientLabel: '1 dram water',
+    waterCost: 1,
+    turns: 80,
+    summary: 'Instant +10 HP, normalizes body temp, and grants +1 DV for 80 turns.',
+  },
+  {
+    id: 'hydration_surge',
+    name: 'Spiced Brine Stew',
+    ingredient: 'brine_salt',
+    ingredientLabel: 'Cured Brine Salt',
+    turns: 120,
+    summary: 'Whenever you sip water, surge for +6 HP. Lasts 120 turns.',
+  },
+  {
+    id: 'thermal_carapace',
+    name: 'Phosphor Cap Skewer',
+    ingredient: 'glowcap',
+    ingredientLabel: 'Glow-Cap Fungus',
+    turns: 120,
+    summary: '+2 AV, immune to Burn & Freeze, and standing in fire heals +2 HP.',
+  },
+  {
+    id: 'sand_strider',
+    name: 'Jerky & Ash Broth',
+    ingredient: 'jerky',
+    ingredientLabel: 'Sun-Dried Jerky',
+    turns: 120,
+    summary: '+2 Hit, +1 melee PV, and +1 HP regen every 4 turns.',
+  },
+  {
+    id: 'vitality_brew',
+    name: 'Witchwood Decoction',
+    ingredient: 'witchwood',
+    ingredientLabel: 'Witchwood Bark',
+    turns: 100,
+    summary: 'Instant +18 HP, cures Bleed/Poison, and +2 AV / +2 DV for 100 turns.',
+  },
+];
+
 export type BodyPartSlot = 'head' | 'face' | 'body' | 'back' | 'arm' | 'hand' | 'feet' | 'missile';
 
 export type Genotype = 'mutant' | 'truekin';
@@ -112,21 +180,26 @@ export type MutationId =
   | 'carapace'
   | 'regeneration'
   | 'horns'
+  | 'wings'
   | 'light_manipulation'
   | 'teleportation'
-  | 'beguiling';
+  | 'beguiling'
+  | 'electrical_generation'
+  | 'force_bubble';
 
 export type CyberneticId =
   | 'night_vision'
   | 'carbide_hand_bones'
-  | 'biodynamic_power_plant';
+  | 'biodynamic_power_plant'
+  | 'dermal_insulation'
+  | 'optical_bioscanner';
 
 export interface MutationDef {
   id: MutationId;
   name: string;
   category: 'physical' | 'mental';
   active: boolean;
-  targetKind?: 'enemy' | 'tile';
+  targetKind?: 'enemy' | 'tile' | 'self';
   cooldown: number;
   maxCharges?: number;
   summary: string;
@@ -200,6 +273,32 @@ export const MUTATION_DEFS: Record<MutationId, MutationDef> = {
     cooldown: 22,
     summary: 'Enthrall a visible creature into fighting as your loyal follower.',
   },
+wings: {
+    id: 'wings',
+    name: 'Wings',
+    category: 'physical',
+    active: false,
+    cooldown: 0,
+    summary: 'Membranous salt-wings: +2 DV and hover safely over floor acid and flames.',
+  },
+  electrical_generation: {
+    id: 'electrical_generation',
+    name: 'Electrical Generation',
+    category: 'physical',
+    active: true,
+    targetKind: 'self',
+    cooldown: 10,
+    summary: 'Discharge arcing volts to every hostile within 3 tiles (2d6+EGO, bypasses AV, stun chance).',
+  },
+  force_bubble: {
+    id: 'force_bubble',
+    name: 'Force Bubble',
+    category: 'mental',
+    active: true,
+    targetKind: 'self',
+    cooldown: 18,
+    summary: 'Project a 6-turn stasis shield that blocks all attacks and shoves adjacent foes back.',
+  },
 };
 
 export const CYBERNETIC_DEFS: Record<CyberneticId, CyberneticDef> = {
@@ -220,6 +319,18 @@ export const CYBERNETIC_DEFS: Record<CyberneticId, CyberneticDef> = {
     name: 'Biodynamic Power Plant',
     slot: 'Body',
     summary: '+15 Quickness, +6 Max HP, and slower thirst drain.',
+  },
+  dermal_insulation: {
+    id: 'dermal_insulation',
+    name: 'Dermal Insulation',
+    slot: 'Body',
+    summary: 'Subdermal ceramic mesh: +1 AV and full immunity to burning and freezing.',
+  },
+  optical_bioscanner: {
+    id: 'optical_bioscanner',
+    name: 'Optical Bioscanner',
+    slot: 'Face',
+    summary: 'Target telemetry overlay: +2 Hit on melee & missile attacks and +1 DV.',
   },
 };
 
@@ -245,6 +356,7 @@ export interface LiquidPool {
 
 export interface TileCell {
   kind: TileKind;
+  isBecomingNook?: boolean;
   liquid: LiquidPool | null;
   fireTurns?: number;
   glyphVariant: number;
@@ -286,6 +398,9 @@ export interface TobItem {
   weaponClass?: WeaponClass;
   ammoKind?: AmmoKind;
   ammoCount?: number;
+  ingredientKind?: IngredientKind;
+  recoilerKind?: 'oakhaven';
+  cyberneticId?: CyberneticId;
   tonicKind?: 'salve' | 'ubernostrum' | 'shade' | 'cure';
   grenadeKind?: 'thermal' | 'freeze' | 'acid';
   unidentified?: boolean;
@@ -362,6 +477,14 @@ export interface TobActor {
   stance?: LongBladeStance;
   cleavePenalty?: number;
   stunTurns?: number;
+  flasks?: Record<LiquidKind, number>;
+  mealBuff?: MealBuff | null;
+  installedCybernetics?: CyberneticId[];
+  forceBubbleTurns?: number;
+  aiRole?: 'melee' | 'turret' | 'puffer' | 'skirmisher' | 'boss';
+  isBoss?: boolean;
+  rangedRange?: number;
+  specialCooldown?: number;
   sprintTurns: number;
   sprintCooldown: number;
   salveTurns: number;
@@ -465,6 +588,9 @@ export interface TobGameState {
   nextId: number;
   gameOver: boolean;
   deathCause: string | null;
+  victory?: boolean;
+  victoryDismissed?: boolean;
+  victorySummary?: string | null;
   pendingAudio: TobAudioCue[];
   recentPopups: Array<{ x: number; y: number; text: string; color: string }>;
 }
@@ -577,6 +703,9 @@ interface ItemTemplate {
   weaponClass?: WeaponClass;
   ammoKind?: AmmoKind;
   ammoCount?: number;
+  ingredientKind?: IngredientKind;
+  recoilerKind?: 'oakhaven';
+  cyberneticId?: CyberneticId;
   tonicKind?: 'salve' | 'ubernostrum' | 'shade' | 'cure';
   grenadeKind?: 'thermal' | 'freeze' | 'acid';
   unidentified?: boolean;
@@ -1029,6 +1158,7 @@ const ITEM_TEMPLATES: ItemTemplate[] = [
   {
     name: 'Witchwood Bark',
     kind: 'consumable',
+    ingredientKind: 'witchwood',
     glyph: '!',
     color: '#4ade80',
     healHp: 14,
@@ -1127,6 +1257,99 @@ const ITEM_TEMPLATES: ItemTemplate[] = [
     minDepth: 1,
     description: 'Pressurized Eater battery providing 10 charges for energy weapons.',
   },
+  {
+    name: 'Glow-Cap Fungus',
+    kind: 'consumable',
+    ingredientKind: 'glowcap',
+    glyph: ',',
+    color: '#c084fc',
+    healHp: 4,
+    valueDrams: 7,
+    minDepth: 0,
+    description: 'Bioluminescent cavern cap. Cook at a campfire [C] for Thermal Carapace.',
+  },
+  {
+    name: 'Cured Brine Salt',
+    kind: 'consumable',
+    ingredientKind: 'brine_salt',
+    glyph: ',',
+    color: '#e2e8f0',
+    healHp: 2,
+    valueDrams: 6,
+    minDepth: 0,
+    description: 'Coarse mineral crystals. Cook at a campfire [C] for Hydration Surge.',
+  },
+  {
+    name: 'Sun-Dried Jerky',
+    kind: 'consumable',
+    ingredientKind: 'jerky',
+    glyph: ',',
+    color: '#f59e0b',
+    healHp: 6,
+    valueDrams: 8,
+    minDepth: 0,
+    description: 'Tough cured strips. Cook at a campfire [C] for Sand-Strider Vigor.',
+  },
+  {
+    name: 'Oakhaven Recoiler',
+    kind: 'relic',
+    recoilerKind: 'oakhaven',
+    glyph: '*',
+    color: '#22d3ee',
+    valueDrams: 34,
+    minDepth: 0,
+    description: 'Reusable Eater transponder. Consumes 2 Energy Cells to warp straight to Oakhaven Cistern.',
+  },
+  {
+    name: 'Implant: Night Vision',
+    kind: 'relic',
+    cyberneticId: 'night_vision',
+    glyph: '+',
+    color: '#38bdf8',
+    valueDrams: 32,
+    minDepth: 1,
+    description: 'True Kin cybernetic wedge. Install at a Becoming Nook [N] for 13-tile sight.',
+  },
+  {
+    name: 'Implant: Carbide Hand Bones',
+    kind: 'relic',
+    cyberneticId: 'carbide_hand_bones',
+    glyph: '+',
+    color: '#38bdf8',
+    valueDrams: 38,
+    minDepth: 1,
+    description: 'True Kin cybernetic wedge. Install at a Becoming Nook [N] for +2 melee PV & 1d8 fists.',
+  },
+  {
+    name: 'Implant: Biodynamic Power Plant',
+    kind: 'relic',
+    cyberneticId: 'biodynamic_power_plant',
+    glyph: '+',
+    color: '#38bdf8',
+    valueDrams: 42,
+    minDepth: 1,
+    description: 'True Kin cybernetic wedge. Install at a Becoming Nook [N] for +15 QN, +6 HP, slower thirst.',
+  },
+  {
+    name: 'Implant: Dermal Insulation',
+    kind: 'relic',
+    cyberneticId: 'dermal_insulation',
+    glyph: '+',
+    color: '#67e8f9',
+    valueDrams: 36,
+    minDepth: 1,
+    description: 'True Kin cybernetic wedge. Install at a Becoming Nook [N] for +1 AV & thermal immunity.',
+  },
+  {
+    name: 'Implant: Optical Bioscanner',
+    kind: 'relic',
+    cyberneticId: 'optical_bioscanner',
+    glyph: '+',
+    color: '#67e8f9',
+    valueDrams: 38,
+    minDepth: 1,
+    description: 'True Kin cybernetic wedge. Install at a Becoming Nook [N] for +2 Hit & +1 DV.',
+  },
 ];
 
 interface EnemyTemplate {
@@ -1150,6 +1373,9 @@ interface EnemyTemplate {
   basePV: number;
   maxPV: number;
   canDismember?: boolean;
+  aiRole?: TobActor['aiRole'];
+  rangedRange?: number;
+  isBoss?: boolean;
 }
 
 const ENEMY_TEMPLATES: EnemyTemplate[] = [
@@ -1366,6 +1592,118 @@ const ENEMY_TEMPLATES: EnemyTemplate[] = [
     maxPV: 12,
     canDismember: true,
   },
+  {
+    name: 'Snapjaw Scavenger',
+    faction: 'beasts',
+    spriteSlug: 'snapjaw',
+    glyph: 's',
+    color: '#fb923c',
+    minDepth: 0,
+    maxDepth: 3,
+    hp: 16,
+    av: 2,
+    dv: 9,
+    quickness: 112,
+    str: 15,
+    agi: 18,
+    xp: 34,
+    weaponName: 'rusty cleaver',
+    diceCount: 1,
+    diceSides: 5,
+    basePV: 5,
+    maxPV: 7,
+    aiRole: 'skirmisher',
+  },
+  {
+    name: 'Spore Puffer',
+    faction: 'hive',
+    spriteSlug: 'puffer',
+    glyph: 'p',
+    color: '#d946ef',
+    minDepth: 1,
+    maxDepth: 5,
+    hp: 26,
+    av: 3,
+    dv: 4,
+    quickness: 85,
+    str: 12,
+    agi: 10,
+    xp: 64,
+    weaponName: 'spore sac',
+    diceCount: 1,
+    diceSides: 4,
+    basePV: 4,
+    maxPV: 5,
+    aiRole: 'puffer',
+  },
+  {
+    name: 'Eater Laser Turret',
+    faction: 'zealots',
+    spriteSlug: 'turret',
+    glyph: 'T',
+    color: '#38bdf8',
+    minDepth: 2,
+    maxDepth: 99,
+    hp: 36,
+    av: 7,
+    dv: 3,
+    quickness: 100,
+    str: 14,
+    agi: 18,
+    xp: 105,
+    weaponName: 'laser emitter',
+    diceCount: 1,
+    diceSides: 8,
+    basePV: 7,
+    maxPV: 9,
+    aiRole: 'turret',
+    rangedRange: 7,
+  },
+  {
+    name: 'Chrome Beetle',
+    faction: 'hive',
+    spriteSlug: 'beetle',
+    glyph: 'B',
+    color: '#e2e8f0',
+    minDepth: 3,
+    maxDepth: 99,
+    hp: 52,
+    av: 9,
+    dv: 4,
+    quickness: 88,
+    str: 22,
+    agi: 12,
+    xp: 145,
+    weaponName: 'chrome mandibles',
+    diceCount: 2,
+    diceSides: 6,
+    basePV: 8,
+    maxPV: 11,
+    aiRole: 'melee',
+  },
+  {
+    name: 'Saltback Zealot',
+    faction: 'zealots',
+    spriteSlug: 'saltback',
+    glyph: 'K',
+    color: '#f43f5e',
+    minDepth: 3,
+    maxDepth: 99,
+    hp: 46,
+    av: 6,
+    dv: 8,
+    quickness: 106,
+    str: 20,
+    agi: 18,
+    xp: 140,
+    weaponName: 'sun-lance',
+    diceCount: 1,
+    diceSides: 9,
+    basePV: 8,
+    maxPV: 11,
+    aiRole: 'skirmisher',
+    rangedRange: 5,
+  },
 ];
 
 const BIOME_META: Record<OverworldBiome, { name: string; glyph: string; color: string }> = {
@@ -1381,8 +1719,23 @@ const BIOME_META: Record<OverworldBiome, { name: string; glyph: string; color: s
 // ============================================================================
 // Derived Combat Stats
 // ============================================================================
+export function getInstalledCybernetics(actor: TobActor): CyberneticId[] {
+  const list: CyberneticId[] = [];
+  if (actor.cybernetic) list.push(actor.cybernetic);
+  if (Array.isArray(actor.installedCybernetics)) {
+    for (const c of actor.installedCybernetics) {
+      if (!list.includes(c)) list.push(c);
+    }
+  }
+  return list;
+}
+
+export function hasCybernetic(actor: TobActor, id: CyberneticId): boolean {
+  return actor.cybernetic === id || Boolean(actor.installedCybernetics?.includes(id));
+}
+
 export function getPlayerFovRadius(player: TobActor): number {
-  return player.cybernetic === 'night_vision' ? 13 : 9;
+  return hasCybernetic(player, 'night_vision') ? 13 : 9;
 }
 
 export function inferWeaponClass(item: Pick<TobItem, 'name' | 'weaponClass'>): WeaponClass {
@@ -1421,6 +1774,8 @@ export function hasEquippedWeaponClass(actor: TobActor, cls: WeaponClass): boole
 export function getActorAV(actor: TobActor): number {
   let av = actor.baseAV + (actor.glowcrust ? 1 : 0) - (actor.cleavePenalty ?? 0);
   if (actor.mutations.includes('carapace')) av += 3;
+  if (hasCybernetic(actor, 'dermal_insulation')) av += 1;
+  if (actor.mealBuff?.id === 'thermal_carapace' || actor.mealBuff?.id === 'vitality_brew') av += 2;
   if (
     actor.isPlayer &&
     actor.skills?.includes('long_blade_stance') &&
@@ -1439,6 +1794,10 @@ export function getActorAV(actor: TobActor): number {
 
 export function getActorDV(actor: TobActor): number {
   let dv = actor.baseDV + attrMod(actor.attrs.agi) + (actor.shadeTurns > 0 ? 10 : 0) - (actor.glowcrust ? 1 : 0);
+  if (hasCybernetic(actor, 'optical_bioscanner')) dv += 1;
+  if (actor.mutations.includes('wings')) dv += 2;
+  if (actor.mealBuff?.id === 'vitality_brew') dv += 2;
+  else if (actor.mealBuff?.id === 'hearth_warmed') dv += 1;
   if (actor.isPlayer && actor.skills?.includes('long_blade_stance') && hasEquippedWeaponClass(actor, 'long_blade')) {
     const st = actor.stance ?? 'dueling';
     if (st === 'defensive') dv += 2;
@@ -1466,7 +1825,7 @@ export interface WeaponProfile {
 
 export function getActorWeapons(actor: TobActor): WeaponProfile[] {
   const strBonus = attrMod(actor.attrs.str);
-  const carbideBonus = actor.cybernetic === 'carbide_hand_bones' ? 2 : 0;
+  const carbideBonus = hasCybernetic(actor, 'carbide_hand_bones') ? 2 : 0;
   const weapons: WeaponProfile[] = [];
 
   for (const part of actor.bodyParts) {
@@ -1483,15 +1842,17 @@ export function getActorWeapons(actor: TobActor): WeaponProfile[] {
       const stanceHit = lbActive && st === 'dueling' ? 2 : 0;
       const stanceDmg = lbActive && st === 'aggressive' ? 2 : 0;
       const sharpBonus = eq.mod === 'sharp' ? 1 : 0;
-      const basePV = (eq.basePV ?? 4) + carbideBonus + sharpBonus + stancePV;
-      const maxPV = (eq.maxPV ?? basePV + 2) + carbideBonus + sharpBonus + stancePV;
+      const mealPV = actor.mealBuff?.id === 'sand_strider' ? 1 : 0;
+      const mealHit = (actor.mealBuff?.id === 'sand_strider' ? 2 : 0) + (hasCybernetic(actor, 'optical_bioscanner') ? 2 : 0);
+      const basePV = (eq.basePV ?? 4) + carbideBonus + sharpBonus + stancePV + mealPV;
+      const maxPV = (eq.maxPV ?? basePV + 2) + carbideBonus + sharpBonus + stancePV + mealPV;
       weapons.push({
         name: eq.name,
         diceCount: eq.diceCount ?? 1,
         diceSides: eq.diceSides ?? 4,
         dmgBonus: (eq.dmgBonus ?? 0) + stanceDmg,
         pv: Math.max(1, Math.min(maxPV, basePV + strBonus)),
-        hitBonus: (eq.hitBonus ?? 0) + (eq.mod === 'masterwork' ? 1 : 0) + stanceHit,
+        hitBonus: (eq.hitBonus ?? 0) + (eq.mod === 'masterwork' ? 1 : 0) + stanceHit + mealHit,
         canDismember: Boolean(eq.canDismember) || (wClass === 'axe' && Boolean(actor.skills?.includes('axe_cleave'))),
         weaponClass: wClass,
         mod: eq.mod,
@@ -1500,7 +1861,7 @@ export function getActorWeapons(actor: TobActor): WeaponProfile[] {
   }
 
   if (weapons.length === 0) {
-    if (actor.cybernetic === 'carbide_hand_bones') {
+    if (hasCybernetic(actor, 'carbide_hand_bones')) {
       weapons.push({
         name: 'carbide fists',
         diceCount: 1,
@@ -1879,7 +2240,14 @@ function generateStratumMap(
   tiles[idxOf(spawn.x, spawn.y)].kind = 'stairs_up';
   tiles[idxOf(spawn.x, spawn.y)].liquid = null;
 
-  return { tiles, spawn, stairsDown, stairsUp, floorCoords };
+  const built = applyArchitecturalSetPieces(rng, tiles, depth, biome, spawn, stairsDown, stairsUp, floorCoords);
+  return {
+    tiles,
+    spawn: built.spawn,
+    stairsDown: built.stairsDown,
+    stairsUp: built.stairsUp,
+    floorCoords: built.floorCoords,
+  };
 }
 
 // ============================================================================
@@ -1914,6 +2282,9 @@ function createItemFromTemplate(
     weaponClass: tpl.weaponClass,
     ammoKind: tpl.ammoKind,
     ammoCount: tpl.ammoCount,
+    ingredientKind: tpl.ingredientKind,
+    recoilerKind: tpl.recoilerKind,
+    cyberneticId: tpl.cyberneticId,
     tonicKind: tpl.tonicKind,
     grenadeKind: tpl.grenadeKind,
     unidentified: tpl.unidentified,
@@ -1940,6 +2311,12 @@ function createMerchantActor(
   const ammoPoolTpls = ITEM_TEMPLATES.filter((it) => it.kind === 'ammo');
   for (const aTpl of ammoPoolTpls) {
     stock.push(createItemFromTemplate(state, aTpl));
+  }
+  const recoilerTpl = ITEM_TEMPLATES.find((it) => it.recoilerKind === 'oakhaven');
+  if (recoilerTpl) stock.push(createItemFromTemplate(state, recoilerTpl));
+  const ingTpls = ITEM_TEMPLATES.filter((it) => Boolean(it.ingredientKind));
+  if (ingTpls.length > 0) {
+    stock.push(createItemFromTemplate(state, pickOne(state, ingTpls)));
   }
   return {
     id: `merchant-${state.nextId++}`,
@@ -2020,20 +2397,28 @@ function populateStratum(
 
   // Settlement surface: safe oasis with 2 Water Guild merchants
   if (state.depth === 0 && biome === 'settlement') {
-    const merchantNames = ['Dromader Water-Keeper', 'Cistern Factor'];
-    for (const mName of merchantNames) {
-      const pt = floorCoords.find(
-        (c) => !occupied.has(idxOf(c.x, c.y)) && Math.hypot(c.x - spawn.x, c.y - spawn.y) >= 3 && Math.hypot(c.x - spawn.x, c.y - spawn.y) <= 9
-      );
+    const merchantSpecs = [
+      { name: 'Dromader Water-Keeper', tx: 10, ty: 10 },
+      { name: 'Cistern Factor', tx: 10, ty: 14 },
+      { name: 'Elder Mehmed', tx: Math.floor(MAP_W / 2), ty: Math.floor(MAP_H / 2) + 4 },
+      { name: 'Tinker-Adept Yael', tx: MAP_W - 11, ty: 13 },
+    ];
+    for (const spec of merchantSpecs) {
+      const pt =
+        floorCoords
+          .filter((c) => !occupied.has(idxOf(c.x, c.y)) && !state.tiles[idxOf(c.x, c.y)].liquid && !state.tiles[idxOf(c.x, c.y)].isBecomingNook)
+          .sort((a, b) => Math.hypot(a.x - spec.tx, a.y - spec.ty) - Math.hypot(b.x - spec.tx, b.y - spec.ty))[0];
       if (pt) {
         occupied.add(idxOf(pt.x, pt.y));
-        state.enemies.push(createMerchantActor(state, pt.x, pt.y, mName));
+        state.enemies.push(createMerchantActor(state, pt.x, pt.y, spec.name));
       }
     }
-    // Scatter a couple of fresh water canteens in town
+    const canteenTpl = ITEM_TEMPLATES.find((t) => t.kind === 'waterskin') || ITEM_TEMPLATES[0];
     for (let i = 0; i < 2; i++) {
       const pt = pickOne(state, floorCoords);
-      state.groundItems.push(createItemFromTemplate(state, ITEM_TEMPLATES[13], pt.x, pt.y));
+      if (!state.tiles[idxOf(pt.x, pt.y)].liquid) {
+        state.groundItems.push(createItemFromTemplate(state, canteenTpl, pt.x, pt.y));
+      }
     }
     return;
   }
@@ -2098,6 +2483,10 @@ function populateStratum(
         name: tpl.name,
         isPlayer: false,
         isFollower: false,
+        aiRole: tpl.aiRole ?? 'melee',
+        rangedRange: tpl.rangedRange,
+        isBoss: tpl.isBoss,
+        specialCooldown: 0,
         faction: tpl.faction,
         mutations: [],
         cybernetic: null,
@@ -2155,6 +2544,10 @@ function populateStratum(
     const pt = pickOne(state, floorCoords);
     const tpl = pickOne(state, eligibleItems);
     state.groundItems.push(createItemFromTemplate(state, tpl, pt.x, pt.y));
+  }
+
+  if (state.depth === 5) {
+    spawnSultanVaultBoss(state, floorCoords, occupied);
   }
 }
 
@@ -2499,6 +2892,9 @@ export function createInitialTobState(
     skillPoints: 1,
     skills: [],
     stance: 'dueling',
+    flasks: { water: 0, oil: 4, acid: 2, blood: 0 },
+    mealBuff: null,
+    installedCybernetics: [],
     sprintTurns: 0,
     sprintCooldown: 0,
     salveTurns: 0,
@@ -2677,6 +3073,13 @@ function resolveSingleWeaponSwing(
   isOffhand: boolean
 ): void {
   if (defender.hp <= 0) return;
+
+  if (defender.isPlayer && (defender.forceBubbleTurns ?? 0) > 0) {
+    pushLog(state, `Your Force Bubble deflects the ${attacker.name}'s ${weapon.name}!`, 'mutation');
+    state.recentPopups.push({ x: defender.x, y: defender.y, text: 'BUBBLE', color: '#22d3ee' });
+    state.pendingAudio.push('clang');
+    return;
+  }
 
   const agiMod = attrMod(attacker.attrs.agi);
   const targetDV = getActorDV(defender);
@@ -2873,6 +3276,45 @@ function handleEnemyDeath(state: TobGameState, enemy: TobActor): void {
     return;
   }
 
+  if (enemy.isBoss) {
+    const sultanName = state.sultans[0]?.name || 'the Ancient Sultan';
+    const mythicBlade: TobItem = {
+      id: `item-${state.nextId++}`,
+      name: `${sultanName}'s Chrome Halberd`,
+      kind: 'weapon',
+      slot: 'hand',
+      weaponClass: 'long_blade',
+      glyph: '/',
+      color: '#fde047',
+      diceCount: 2,
+      diceSides: 8,
+      dmgBonus: 3,
+      basePV: 12,
+      maxPV: 16,
+      hitBonus: 3,
+      canDismember: true,
+      mod: 'masterwork',
+      valueDrams: 180,
+      description: `Mythic chrome halberd claimed from the Stratum -5 Vault of ${sultanName}.`,
+      x: enemy.x,
+      y: enemy.y,
+    };
+    state.groundItems.push(mythicBlade);
+    state.victory = true;
+    state.victoryDismissed = false;
+    state.victorySummary = `You shattered ${enemy.name} in the Stratum -5 Sultan Vault and claimed ${mythicBlade.name}.`;
+    for (const q of state.quests) {
+      q.completed = true;
+    }
+    pushLog(
+      state,
+      `VICTORY! ${enemy.name} shatters into gilded shards! Claim ${mythicBlade.name} from the sanctum floor!`,
+      'crit'
+    );
+    state.recentPopups.push({ x: enemy.x, y: enemy.y, text: 'VAULT CONQUERED!', color: '#fde047' });
+    state.pendingAudio.push('mutation');
+  }
+
   if (nextRand(state) < 0.35) {
     const ammoTpls = ITEM_TEMPLATES.filter((it) => it.kind === 'ammo' && it.minDepth <= state.depth + 1);
     if (ammoTpls.length > 0) {
@@ -2928,6 +3370,69 @@ export function performUseAbility(
   const ab = state.player.abilities.find((a) => a.id === abilityId)!;
   const def = MUTATION_DEFS[abilityId];
 
+  if (abilityId === 'electrical_generation') {
+    const egoMod = Math.max(0, attrMod(state.player.attrs.ego));
+    const hits = state.enemies.filter(
+      (e) =>
+        isHostileToPlayer(state, e) &&
+        e.hp > 0 &&
+        Math.max(Math.abs(e.x - state.player.x), Math.abs(e.y - state.player.y)) <= 3
+    );
+    ab.cooldownLeft = def.cooldown;
+    if (hits.length === 0) {
+      pushLog(state, 'Arcing static crackles off your fingers, finding no hostiles within 3 tiles.', 'mutation');
+    } else {
+      for (const foe of hits) {
+        const dmg = randInt(state, 1, 6) + randInt(state, 1, 6) + egoMod;
+        foe.hp -= dmg;
+        foe.hitFlash = 1;
+        let stunNote = '';
+        if (foe.hp > 0 && nextRand(state) < 0.35) {
+          foe.stunTurns = Math.max(foe.stunTurns ?? 0, 1);
+          stunNote = ' (STUNNED)';
+        }
+        pushLog(state, `Voltaic arc jolts the ${foe.name} for ${dmg} shock damage${stunNote}!`, 'crit');
+        state.recentPopups.push({ x: foe.x, y: foe.y, text: `-${dmg} ZAP`, color: '#38bdf8' });
+        if (foe.hp <= 0) handleEnemyDeath(state, foe);
+      }
+    }
+    state.pendingAudio.push('mutation');
+    state.player.energy -= 100;
+    advanceScheduler(state);
+    return state;
+  }
+
+  if (abilityId === 'force_bubble') {
+    state.player.forceBubbleTurns = 6;
+    ab.cooldownLeft = def.cooldown;
+    let pushed = 0;
+    for (const foe of state.enemies) {
+      if (foe.isFollower || foe.isMerchant || foe.hp <= 0) continue;
+      const dx = foe.x - state.player.x;
+      const dy = foe.y - state.player.y;
+      if (Math.max(Math.abs(dx), Math.abs(dy)) === 1) {
+        const nx = foe.x + Math.sign(dx);
+        const ny = foe.y + Math.sign(dy);
+        if (inBounds(nx, ny) && isWalkableTile(state.tiles[idxOf(nx, ny)].kind) && !getActorAt(state, nx, ny)) {
+          foe.x = nx;
+          foe.y = ny;
+          pushed++;
+          state.recentPopups.push({ x: nx, y: ny, text: 'PUSHED', color: '#22d3ee' });
+        }
+      }
+    }
+    pushLog(
+      state,
+      `A shimmering Force Bubble expands around you for 6 turns${pushed > 0 ? ` (shoved ${pushed} foe${pushed > 1 ? 's' : ''} back)` : ''}!`,
+      'mutation'
+    );
+    state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'FORCE BUBBLE', color: '#22d3ee' });
+    state.pendingAudio.push('mutation');
+    state.player.energy -= 100;
+    advanceScheduler(state);
+    return state;
+  }
+
   if (abilityId === 'teleportation') {
     const tile = state.tiles[idxOf(targetX, targetY)];
     if (!isWalkableTile(tile.kind) || getActorAt(state, targetX, targetY)) {
@@ -2974,7 +3479,7 @@ export function performUseAbility(
   }
 
   if (abilityId === 'beguiling') {
-    if (targetEnemy.isFollower || targetEnemy.isMerchant) {
+    if (targetEnemy.isFollower || targetEnemy.isMerchant || targetEnemy.isBoss) {
       pushLog(state, `You cannot beguile ${targetEnemy.name}.`, 'info');
       return state;
     }
@@ -3147,6 +3652,7 @@ export function performEnterZone(prev: TobGameState): TobGameState {
       state.visible,
       state.explored
     );
+    ensureBecomingNook(state);
     pushLog(state, `Returned to ${state.zoneName}.`, 'system');
     state.pendingAudio.push('stairs');
     return state;
@@ -3246,6 +3752,13 @@ function stepToward(state: TobGameState, actor: TobActor, tx: number, ty: number
 }
 
 function takeNpcTurn(state: TobGameState, npc: TobActor): void {
+  if ((npc.stunTurns ?? 0) > 0 || (npc.freezeTurns ?? 0) > 0) {
+    npc.energy -= 100;
+    return;
+  }
+  if ((npc.specialCooldown ?? 0) > 0) {
+    npc.specialCooldown = (npc.specialCooldown ?? 1) - 1;
+  }
   if (npc.bleedTurns > 0) {
     npc.bleedTurns -= 1;
     npc.hp -= 1;
@@ -3302,6 +3815,68 @@ function takeNpcTurn(state: TobGameState, npc: TobActor): void {
     npc.lastSeenPlayer = { x: targetActor.x, y: targetActor.y };
   }
 
+  // Phase 2.4: Distinct AI Behaviors (Puffer, Turret, Skirmisher, Boss)
+  if (npc.aiRole === 'puffer') {
+    if (seesTarget && dist <= 2 && (npc.specialCooldown ?? 0) <= 0) {
+      npc.specialCooldown = 3;
+      pushLog(state, `The ${npc.name} vents a billowing violet spore cloud!`, 'mutation');
+      state.recentPopups.push({ x: npc.x, y: npc.y, text: 'SPORE BURST', color: '#d946ef' });
+      const victims: TobActor[] = [state.player, ...state.enemies].filter(
+        (a) => a.id !== npc.id && a.faction !== 'hive' && a.hp > 0 && Math.max(Math.abs(a.x - npc.x), Math.abs(a.y - npc.y)) <= 2
+      );
+      for (const v of victims) {
+        if (v.isPlayer && (v.forceBubbleTurns ?? 0) > 0) {
+          pushLog(state, 'Your Force Bubble seals out the spore cloud!', 'mutation');
+          continue;
+        }
+        v.hp -= 5;
+        v.poisonTurns = Math.max(v.poisonTurns ?? 0, 3);
+        state.recentPopups.push({ x: v.x, y: v.y, text: '-5 SPORES', color: '#d946ef' });
+        if (v.isPlayer) {
+          pushLog(state, 'Toxic spores sear your lungs (-5 HP, Poisoned)!', 'damage');
+          if (!v.glowcrust && nextRand(state) < 0.25) {
+            v.glowcrust = true;
+            pushLog(state, 'Spores root on your skin — you contract GLOWCRUST (+1 AV, -1 DV)!', 'mutation');
+          }
+          if (v.hp <= 0) {
+            state.gameOver = true;
+            state.deathCause = `Suffocated by a Spore Puffer in ${state.zoneName}`;
+            state.pendingAudio.push('death');
+          }
+        }
+      }
+      npc.energy -= 100;
+      return;
+    }
+    if (dist === 1) {
+      resolveMeleeAttack(state, npc, targetActor);
+    }
+    npc.energy -= 100;
+    return;
+  }
+
+  if (npc.aiRole === 'turret') {
+    const maxR = npc.rangedRange ?? 7;
+    if (seesTarget && dist <= maxR) {
+      fireEnemyBolt(state, npc, targetActor, 'laser pulse', 1, 8, 2, true);
+    }
+    npc.energy -= 100;
+    return;
+  }
+
+  if (npc.aiRole === 'boss' && seesTarget && dist >= 2 && dist <= 7 && (npc.specialCooldown ?? 0) <= 0) {
+    npc.specialCooldown = 3;
+    fireEnemyBolt(state, npc, targetActor, 'Sultanic Lase Lance', 2, 6, 3, true);
+    npc.energy -= 100;
+    return;
+  }
+
+  if (npc.aiRole === 'skirmisher' && npc.rangedRange && seesTarget && dist >= 2 && dist <= npc.rangedRange && nextRand(state) < 0.6) {
+    fireEnemyBolt(state, npc, targetActor, 'sun-bolt', 1, 6, 2, false);
+    npc.energy -= 100;
+    return;
+  }
+
   if (dist === 1) {
     resolveMeleeAttack(state, npc, targetActor);
     npc.energy -= 100;
@@ -3338,6 +3913,8 @@ function takeNpcTurn(state: TobGameState, npc: TobActor): void {
 
 
 function tickChemistryAndStatuses(state: TobGameState): void {
+  ensureBecomingNook(state);
+
   // 1. Spread fire across oil & tick down burning tiles
   const newlyIgnited: number[] = [];
   for (let y = 0; y < MAP_H; y++) {
@@ -3383,7 +3960,8 @@ function tickChemistryAndStatuses(state: TobGameState): void {
     a.poisonTurns = a.poisonTurns ?? 0;
 
     const tile = state.tiles[idxOf(a.x, a.y)];
-    if ((tile.fireTurns ?? 0) > 0) {
+    const isFlying = a.mutations.includes('wings');
+    if ((tile.fireTurns ?? 0) > 0 && !isFlying) {
       a.temp += 35;
       a.hp -= 3;
       if (a.isPlayer) pushLog(state, 'Flames sear you for 3 damage!', 'damage');
@@ -3393,14 +3971,20 @@ function tickChemistryAndStatuses(state: TobGameState): void {
         if (a.isPlayer) pushLog(state, 'The water douses the flames.', 'info');
       }
       if (a.temp > 25) a.temp = Math.max(25, a.temp - 25);
-    } else if (tile.liquid?.kind === 'acid' && a.shadeTurns === 0) {
+    } else if (tile.liquid?.kind === 'acid' && a.shadeTurns === 0 && !isFlying) {
       a.hp -= 3;
       if (a.isPlayer) {
         pushLog(state, 'Acid burns your feet for 3 damage!', 'damage');
         if (!a.glotrot && nextRand(state) < 0.08) {
           a.glotrot = true;
-          pushLog(state, 'Caustic fumes blister your throat?you have contracted GLOTROT!', 'damage');
+          pushLog(state, 'Caustic fumes blister your throat — you have contracted GLOTROT!', 'damage');
         }
+      }
+    }
+    if ((a.forceBubbleTurns ?? 0) > 0) {
+      a.forceBubbleTurns = (a.forceBubbleTurns ?? 1) - 1;
+      if (a.forceBubbleTurns === 0 && a.isPlayer) {
+        pushLog(state, 'Your Force Bubble flickers and collapses.', 'info');
       }
     }
 
@@ -3422,6 +4006,27 @@ function tickChemistryAndStatuses(state: TobGameState): void {
     }
     if ((a.stunTurns ?? 0) > 0) {
       a.stunTurns = (a.stunTurns ?? 0) - 1;
+    }
+    if (a.isPlayer && (a.mealBuff?.id === 'thermal_carapace' || hasCybernetic(a, 'dermal_insulation'))) {
+      if (a.burnTurns > 0) {
+        a.hp = Math.min(a.maxHp, a.hp + 3);
+        a.burnTurns = 0;
+      }
+      if ((tile.fireTurns ?? 0) > 0 && a.mealBuff?.id === 'thermal_carapace') {
+        a.hp = Math.min(a.maxHp, a.hp + 2);
+      }
+      if (a.freezeTurns > 0) a.freezeTurns = 0;
+      a.temp = 25;
+    }
+    if (a.isPlayer && a.mealBuff) {
+      if (a.mealBuff.id === 'sand_strider' && state.turn % 4 === 0 && a.hp < a.maxHp) {
+        a.hp = Math.min(a.maxHp, a.hp + 1);
+      }
+      a.mealBuff.turns -= 1;
+      if (a.mealBuff.turns <= 0) {
+        pushLog(state, `The lingering effect of ${a.mealBuff.name} fades.`, 'info');
+        a.mealBuff = null;
+      }
     }
     if (a.poisonTurns > 0) {
       a.poisonTurns -= 1;
@@ -3559,12 +4164,17 @@ function advanceScheduler(state: TobGameState): void {
       }
     }
 
-    const thirstRate = state.player.cybernetic === 'biodynamic_power_plant' ? 0.22 : 0.35;
+    const thirstRate = hasCybernetic(state.player, 'biodynamic_power_plant') ? 0.22 : 0.35;
     state.player.thirst += thirstRate;
     if (state.player.thirst >= 35 && state.player.waterDrams > 0) {
       state.player.waterDrams -= 1;
       state.player.thirst = 0;
       pushLog(state, 'You sip a dram of cool water from your waterskin.', 'water');
+      if (state.player.mealBuff?.id === 'hydration_surge' && state.player.hp < state.player.maxHp) {
+        const before = state.player.hp;
+        state.player.hp = Math.min(state.player.maxHp, state.player.hp + 6);
+        pushLog(state, `Your Spiced Brine Stew surges as you drink (+${state.player.hp - before} HP)!`, 'mutation');
+      }
       state.pendingAudio.push('drink');
     } else if (state.player.thirst >= 90) {
       state.player.hp -= 1;
@@ -3723,12 +4333,20 @@ export function performPickup(prev: TobGameState): TobGameState {
   const found = prev.groundItems.filter((it) => it.x === x && it.y === y);
   if (found.length === 0) {
     const cell = prev.tiles[idxOf(x, y)];
-    if (cell.liquid?.kind === 'water' && cell.liquid.drams > 0) {
+    if (cell.liquid && cell.liquid.drams > 0) {
       const state = cloneForMutation(prev);
       const scooped = cell.liquid.drams;
-      state.player.waterDrams += scooped;
+      const lKind = cell.liquid.kind;
       state.tiles[idxOf(x, y)].liquid = null;
-      pushLog(state, `You collect ${scooped} drams of fresh water from the pool.`, 'water');
+      if (lKind === 'water') {
+        state.player.waterDrams += scooped;
+        pushLog(state, `You collect ${scooped} drams of fresh water from the pool.`, 'water');
+      } else {
+        const flasks = state.player.flasks ?? { water: 0, oil: 0, acid: 0, blood: 0 };
+        flasks[lKind] = (flasks[lKind] ?? 0) + scooped;
+        state.player.flasks = flasks;
+        pushLog(state, `You bottle ${scooped} drams of ${lKind} into a utility flask (press C to pour).`, 'loot');
+      }
       state.pendingAudio.push('drink');
       state.player.energy -= 100;
       advanceScheduler(state);
@@ -3768,6 +4386,7 @@ export function performUseOrEquipItem(prev: TobGameState, itemId: string): TobGa
   if (prev.gameOver) return prev;
   const item = prev.player.inventory.find((i) => i.id === itemId);
   if (!item) return prev;
+  if (item.recoilerKind) return performActivateRecoiler(prev);
 
   const state = cloneForMutation(prev);
 
@@ -4156,7 +4775,7 @@ export function performFireMissile(
     diceSides: missile.diceSides ?? 6,
     dmgBonus: missile.dmgBonus ?? 0,
     pv: (missile.basePV ?? 5) + (missile.mod === 'sharp' ? 1 : 0),
-    hitBonus: (missile.hitBonus ?? 1) + (missile.mod === 'masterwork' ? 1 : 0),
+    hitBonus: (missile.hitBonus ?? 1) + (missile.mod === 'masterwork' ? 1 : 0) + (hasCybernetic(state.player, 'optical_bioscanner') ? 2 : 0),
     canDismember: false,
     mod: missile.mod,
   };
@@ -4252,6 +4871,17 @@ export function loadTobGame(): TobGameState | null {
     if (!s.player.stance) {
       s.player.stance = 'dueling';
     }
+    if (!s.player.flasks) {
+      s.player.flasks = { water: 0, oil: 4, acid: 2, blood: 0 };
+      const glowTpl = ITEM_TEMPLATES.find((it) => it.ingredientKind === 'glowcap');
+      const saltTpl = ITEM_TEMPLATES.find((it) => it.ingredientKind === 'brine_salt');
+      if (glowTpl) s.player.inventory.push(createItemFromTemplate(s, glowTpl));
+      if (saltTpl) s.player.inventory.push(createItemFromTemplate(s, saltTpl));
+    }
+    if (!Array.isArray(s.player.installedCybernetics)) {
+      s.player.installedCybernetics = s.player.cybernetic ? [s.player.cybernetic] : [];
+    }
+    ensureBecomingNook(s);
     const restoredCache: Record<string, CachedZone> = {};
     for (const [k, z] of Object.entries(s.zoneCache || {})) {
       const cz = z as any;
@@ -4509,5 +5139,660 @@ export function performCycleStance(prev: TobGameState): TobGameState {
         : '+2 PV, +2 DMG, -2 DV';
   pushLog(state, `Shifted Long Blade stance to ${next.toUpperCase()} (${desc}).`, 'system');
   state.pendingAudio.push('step');
+  return state;
+}
+
+// ============================================================================
+// Phase 2.3: Becoming Nooks, Campfire Cooking, Liquid Pouring, & Recoiler
+// ============================================================================
+function ensureBecomingNook(state: TobGameState): void {
+  if (state.viewMode !== 'local' || !state.tiles || state.tiles.length === 0) return;
+  const qualifies =
+    state.depth >= 1 ||
+    state.zoneName.includes('Oakhaven') ||
+    state.zoneName.includes('Ruins');
+  if (!qualifies) return;
+  if (state.tiles.some((t) => t.isBecomingNook)) return;
+
+  const px = state.player.x;
+  const py = state.player.y;
+  let bestIdx = -1;
+  let bestScore = Infinity;
+
+  for (let y = 2; y < MAP_H - 2; y++) {
+    for (let x = 2; x < MAP_W - 2; x++) {
+      const i = idxOf(x, y);
+      const t = state.tiles[i];
+      if (t.kind !== 'floor' || t.liquid || (t.fireTurns ?? 0) > 0) continue;
+      if (x === px && y === py) continue;
+      if (state.enemies.some((e) => e.x === x && e.y === y)) continue;
+      const dist = Math.hypot(x - px, y - py);
+      if (dist < 2.5) continue;
+      const targetDist = state.zoneName.includes('Oakhaven') ? 5 : 10;
+      const score = Math.abs(dist - targetDist);
+      if (score < bestScore) {
+        bestScore = score;
+        bestIdx = i;
+      }
+    }
+  }
+  if (bestIdx !== -1) {
+    state.tiles[bestIdx].isBecomingNook = true;
+  }
+}
+
+export function isAdjacentToBecomingNook(state: TobGameState): boolean {
+  if (state.viewMode !== 'local') return false;
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const tx = state.player.x + dx;
+      const ty = state.player.y + dy;
+      if (!inBounds(tx, ty)) continue;
+      if (state.tiles[idxOf(tx, ty)]?.isBecomingNook) return true;
+    }
+  }
+  return false;
+}
+
+export function performCookMeal(prev: TobGameState, recipeId: MealBuffId): TobGameState {
+  if (prev.gameOver || prev.viewMode !== 'local') return prev;
+  if (hasVisibleHostile(prev)) {
+    const s = cloneForMutation(prev);
+    pushLog(s, 'Cannot spark a campfire while hostiles are in sight!', 'damage');
+    return s;
+  }
+  const recipe = COOKING_RECIPES.find((r) => r.id === recipeId);
+  if (!recipe) return prev;
+
+  const state = cloneForMutation(prev);
+  if (recipe.ingredient) {
+    const ingItem = state.player.inventory.find((it) => it.ingredientKind === recipe.ingredient);
+    if (!ingItem) {
+      pushLog(state, `Missing ingredient: ${recipe.ingredientLabel}.`, 'info');
+      return state;
+    }
+    state.player.inventory = state.player.inventory.filter((it) => it.id !== ingItem.id);
+  }
+  if (recipe.waterCost) {
+    if (state.player.waterDrams < recipe.waterCost) {
+      pushLog(state, `Need ${recipe.waterCost} dram of fresh water to brew ${recipe.name}.`, 'water');
+      return state;
+    }
+    state.player.waterDrams -= recipe.waterCost;
+  }
+
+  if (recipe.id === 'hearth_warmed') {
+    state.player.hp = Math.min(state.player.maxHp, state.player.hp + 10);
+    state.player.temp = 25;
+    state.player.burnTurns = 0;
+    state.player.freezeTurns = 0;
+  } else if (recipe.id === 'vitality_brew') {
+    state.player.hp = Math.min(state.player.maxHp, state.player.hp + 18);
+    state.player.bleedTurns = 0;
+    state.player.poisonTurns = 0;
+  }
+
+  state.player.mealBuff = {
+    id: recipe.id,
+    name: recipe.name,
+    turns: recipe.turns,
+    summary: recipe.summary,
+  };
+  pushLog(state, `You spark a campfire and cook ${recipe.name}: ${recipe.summary}`, 'mutation');
+  state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'WELL FED', color: '#fbbf24' });
+  state.pendingAudio.push('drink');
+  state.player.energy -= 100;
+  advanceScheduler(state);
+  return state;
+}
+
+export function performPourLiquid(
+  prev: TobGameState,
+  liquid: LiquidKind,
+  targetX: number,
+  targetY: number
+): TobGameState {
+  if (prev.gameOver || prev.viewMode !== 'local' || !inBounds(targetX, targetY)) return prev;
+  const dist = Math.max(Math.abs(targetX - prev.player.x), Math.abs(targetY - prev.player.y));
+  const state = cloneForMutation(prev);
+  if (dist > 1) {
+    pushLog(state, 'You can only pour liquids onto yourself or an adjacent tile.', 'info');
+    return state;
+  }
+  const tile = state.tiles[idxOf(targetX, targetY)];
+  if (tile.kind === 'wall' || tile.kind === 'pillar') {
+    pushLog(state, 'You cannot pour liquid into solid stone.', 'info');
+    return state;
+  }
+
+  if (liquid === 'water') {
+    if (state.player.waterDrams < 2) {
+      pushLog(state, 'Need at least 2 drams of fresh water to pour.', 'water');
+      return state;
+    }
+    state.player.waterDrams -= 2;
+  } else {
+    const flasks = state.player.flasks ?? { water: 0, oil: 0, acid: 0, blood: 0 };
+    const avail = flasks[liquid] ?? 0;
+    if (avail <= 0) {
+      pushLog(state, `Your ${liquid} flask is empty.`, 'info');
+      return state;
+    }
+    flasks[liquid] = Math.max(0, avail - Math.min(2, avail));
+    state.player.flasks = flasks;
+  }
+
+  const targetActors: TobActor[] = [state.player, ...state.enemies].filter(
+    (a) => a.x === targetX && a.y === targetY
+  );
+
+  if (liquid === 'water') {
+    tile.fireTurns = 0;
+    tile.liquid = { kind: 'water', drams: (tile.liquid?.kind === 'water' ? tile.liquid.drams : 0) + 2 };
+    for (const a of targetActors) {
+      a.burnTurns = 0;
+      a.temp = 25;
+      state.recentPopups.push({ x: a.x, y: a.y, text: 'DOUSED', color: '#38bdf8' });
+    }
+    pushLog(state, `You pour 2 drams of fresh water at (${targetX},${targetY}).`, 'water');
+  } else if (liquid === 'oil') {
+    tile.liquid = { kind: 'oil', drams: (tile.liquid?.kind === 'oil' ? tile.liquid.drams : 0) + 4 };
+    if ((tile.fireTurns ?? 0) > 0) {
+      tile.fireTurns = 6;
+      pushLog(state, 'The poured oil erupts into a roaring blaze!', 'crit');
+    } else {
+      pushLog(state, `You slick the floor at (${targetX},${targetY}) with volatile oil.`, 'system');
+    }
+  } else if (liquid === 'acid') {
+    tile.liquid = { kind: 'acid', drams: (tile.liquid?.kind === 'acid' ? tile.liquid.drams : 0) + 4 };
+    for (const a of targetActors) {
+      a.hp -= 5;
+      state.recentPopups.push({ x: a.x, y: a.y, text: '-5 ACID', color: '#a3e635' });
+    }
+    state.enemies = state.enemies.filter((e) => {
+      if (e.hp <= 0) {
+        state.player.xp += e.xpReward;
+        pushLog(state, `The ${e.name} dissolves in poured acid (+${e.xpReward} XP)!`, 'crit');
+        return false;
+      }
+      return true;
+    });
+    pushLog(state, `You splash sizzling acid across (${targetX},${targetY})!`, 'combat');
+  } else {
+    tile.liquid = { kind: 'blood', drams: 4 };
+    pushLog(state, `You pour blood across (${targetX},${targetY}).`, 'info');
+  }
+
+  state.pendingAudio.push('drink');
+  state.player.energy -= 100;
+  advanceScheduler(state);
+  return state;
+}
+
+export function performActivateRecoiler(prev: TobGameState): TobGameState {
+  if (prev.gameOver) return prev;
+  const hasRecoiler = prev.player.inventory.some((i) => i.recoilerKind === 'oakhaven');
+  if (!hasRecoiler) return prev;
+
+  const townIdx = prev.overworld.findIndex((t) => t.biome === 'settlement');
+  if (townIdx === -1) return prev;
+  const townX = townIdx % OW_W;
+  const townY = Math.floor(townIdx / OW_W);
+
+  if (prev.viewMode === 'local' && prev.owX === townX && prev.owY === townY && prev.depth === 0) {
+    const s = cloneForMutation(prev);
+    pushLog(s, 'You are already standing in Oakhaven Cistern.', 'info');
+    return s;
+  }
+
+  if (getActorAmmoCount(prev.player, 'cell') < 2) {
+    const s = cloneForMutation(prev);
+    pushLog(s, 'The Oakhaven Recoiler requires 2 Energy Cells to fold space.', 'damage');
+    return s;
+  }
+
+  const state = cloneForMutation(prev);
+  if (state.viewMode === 'local') {
+    const curKey = `${state.owX}:${state.owY}:${state.depth}`;
+    state.zoneCache = {
+      ...state.zoneCache,
+      [curKey]: {
+        zoneName: state.zoneName,
+        biomeTint: state.biomeTint,
+        tiles: state.tiles,
+        explored: new Uint8Array(state.explored),
+        enemies: state.enemies,
+        groundItems: state.groundItems,
+        playerX: state.player.x,
+        playerY: state.player.y,
+      },
+    };
+  }
+
+  const pool = state.player.ammoPool ?? { arrow: state.player.ammo, slug: 0, cell: 0 };
+  pool.cell = Math.max(0, (pool.cell ?? 0) - 2);
+  state.player.ammoPool = pool;
+  state.player.ammo = pool.arrow + pool.slug + pool.cell;
+
+  state.owX = townX;
+  state.owY = townY;
+  state.depth = 0;
+  state.isLost = false;
+  state.lostTurns = 0;
+  state.viewMode = 'overworld';
+
+  const arrived = performEnterZone(state);
+  ensureBecomingNook(arrived);
+  pushLog(
+    arrived,
+    'The Oakhaven Recoiler hums and folds space — you materialize in Oakhaven Cistern (-2 Energy Cells)!',
+    'mutation'
+  );
+  arrived.recentPopups.push({ x: arrived.player.x, y: arrived.player.y, text: 'RECOILED', color: '#22d3ee' });
+  arrived.pendingAudio.push('mutation');
+  return arrived;
+}
+
+export function performInstallCybernetic(
+  prev: TobGameState,
+  cyberId: CyberneticId,
+  fromItemId?: string
+): TobGameState {
+  if (prev.gameOver || !isAdjacentToBecomingNook(prev)) return prev;
+  const state = cloneForMutation(prev);
+
+  if (state.player.genotype !== 'truekin') {
+    pushLog(
+      state,
+      'The Becoming Nook chimes politely: "Aristocrat genome not detected. Mutated tissue rejected."',
+      'system'
+    );
+    return state;
+  }
+
+  if (hasCybernetic(state.player, cyberId)) {
+    pushLog(state, `${CYBERNETIC_DEFS[cyberId].name} is already integrated into your frame.`, 'info');
+    return state;
+  }
+
+  if (fromItemId) {
+    const wedge = state.player.inventory.find((i) => i.id === fromItemId && i.cyberneticId === cyberId);
+    if (!wedge) return state;
+    state.player.inventory = state.player.inventory.filter((i) => i.id !== fromItemId);
+  } else {
+    const cost = 30;
+    if (state.player.waterDrams < cost) {
+      pushLog(state, `Clinic fabrication requires ${cost} drams of fresh water (or bring a looted Implant wedge).`, 'water');
+      return state;
+    }
+    state.player.waterDrams -= cost;
+  }
+
+  const installed = getInstalledCybernetics(state.player);
+  installed.push(cyberId);
+  state.player.installedCybernetics = installed;
+  if (!state.player.cybernetic) state.player.cybernetic = cyberId;
+
+  if (cyberId === 'biodynamic_power_plant') {
+    state.player.maxHp += 6;
+    state.player.hp += 6;
+    state.player.quickness = Math.max(state.player.quickness, 115);
+  }
+
+  computeFov(
+    state.tiles,
+    state.player.x,
+    state.player.y,
+    getPlayerFovRadius(state.player),
+    state.visible,
+    state.explored
+  );
+
+  pushLog(
+    state,
+    `Becoming Nook surgical needles hum — ${CYBERNETIC_DEFS[cyberId].name} installed! (${CYBERNETIC_DEFS[cyberId].summary})`,
+    'mutation'
+  );
+  state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'BECOMING!', color: '#38bdf8' });
+  state.pendingAudio.push('mutation');
+  return state;
+}
+
+// ============================================================================
+// Phase 2.4: Built-Out Oakhaven, Architectural Vaults, Ranged AI & Stratum -5 Boss
+// ============================================================================
+function applyArchitecturalSetPieces(
+  rng: { rngState: number },
+  tiles: TileCell[],
+  depth: number,
+  biome: OverworldBiome,
+  spawn: { x: number; y: number },
+  stairsDown: { x: number; y: number },
+  stairsUp: { x: number; y: number },
+  floorCoords: Array<{ x: number; y: number }>
+): {
+  spawn: { x: number; y: number };
+  stairsDown: { x: number; y: number };
+  stairsUp: { x: number; y: number };
+  floorCoords: Array<{ x: number; y: number }>;
+} {
+  const cx = Math.floor(MAP_W / 2);
+  const cy = Math.floor(MAP_H / 2);
+
+  // 1. Oakhaven Cistern: Walled oasis with freshwater basin, West Bazaar & East Chrome Clinic
+  if (depth === 0 && biome === 'settlement') {
+    for (let y = 0; y < MAP_H; y++) {
+      for (let x = 0; x < MAP_W; x++) {
+        const border = x <= 1 || y <= 1 || x >= MAP_W - 2 || y >= MAP_H - 2;
+        tiles[idxOf(x, y)] = {
+          kind: border ? 'wall' : 'floor',
+          liquid: null,
+          glyphVariant: (x + y) % 4,
+        };
+      }
+    }
+
+    // Perimeter courtyard inner walls with four wide gates
+    for (let x = 4; x <= MAP_W - 5; x++) {
+      if (Math.abs(x - cx) > 2) {
+        tiles[idxOf(x, 3)].kind = 'wall';
+        tiles[idxOf(x, MAP_H - 4)].kind = 'wall';
+      }
+    }
+    for (let y = 3; y <= MAP_H - 4; y++) {
+      if (Math.abs(y - cy) > 2) {
+        tiles[idxOf(4, y)].kind = 'wall';
+        tiles[idxOf(MAP_W - 5, y)].kind = 'wall';
+      }
+    }
+
+    // Central Freshwater Basin (5x3) with corner pillars
+    for (let y = cy - 1; y <= cy + 1; y++) {
+      for (let x = cx - 2; x <= cx + 2; x++) {
+        tiles[idxOf(x, y)] = {
+          kind: 'floor',
+          liquid: { kind: 'water', drams: 24 },
+          glyphVariant: 0,
+        };
+      }
+    }
+    for (const [px, py] of [
+      [cx - 4, cy - 3],
+      [cx + 4, cy - 3],
+      [cx - 4, cy + 3],
+      [cx + 4, cy + 3],
+    ]) {
+      tiles[idxOf(px, py)].kind = 'pillar';
+    }
+
+    // West Bazaar Pavilions (pillared market bays)
+    for (const [bx, by] of [
+      [8, 8],
+      [13, 8],
+      [8, 16],
+      [13, 16],
+    ]) {
+      tiles[idxOf(bx, by)].kind = 'pillar';
+    }
+
+    // East Chrome Clinic hut housing a guaranteed Becoming Nook
+    const hx1 = MAP_W - 14;
+    const hx2 = MAP_W - 7;
+    const hy1 = cy - 3;
+    const hy2 = cy + 3;
+    for (let y = hy1; y <= hy2; y++) {
+      for (let x = hx1; x <= hx2; x++) {
+        const edge = x === hx1 || x === hx2 || y === hy1 || y === hy2;
+        if (edge && !(x === hx1 && Math.abs(y - cy) <= 1)) {
+          tiles[idxOf(x, y)].kind = 'wall';
+        }
+      }
+    }
+    tiles[idxOf(hx2 - 2, cy)].isBecomingNook = true;
+
+    // Sultan Shrine in the North Alcove
+    tiles[idxOf(cx, 6)].kind = 'shrine';
+
+    const newSpawn = { x: cx, y: MAP_H - 6 };
+    const newUp = { x: cx, y: MAP_H - 3 };
+    const newDown = { x: cx, y: 4 };
+    tiles[idxOf(newUp.x, newUp.y)].kind = 'stairs_up';
+    tiles[idxOf(newDown.x, newDown.y)].kind = 'stairs_down';
+
+    const rebuilt: Array<{ x: number; y: number }> = [];
+    for (let y = 2; y < MAP_H - 2; y++) {
+      for (let x = 2; x < MAP_W - 2; x++) {
+        if (tiles[idxOf(x, y)].kind === 'floor') rebuilt.push({ x, y });
+      }
+    }
+    return { spawn: newSpawn, stairsDown: newDown, stairsUp: newUp, floorCoords: rebuilt };
+  }
+
+  // 2. Stratum -5: Grand Sultan Sanctum Boss Vault
+  if (depth === 5) {
+    const x1 = cx - 7;
+    const x2 = cx + 7;
+    const y1 = cy - 4;
+    const y2 = cy + 4;
+    for (let y = y1; y <= y2; y++) {
+      for (let x = x1; x <= x2; x++) {
+        const edge = x === x1 || x === x2 || y === y1 || y === y2;
+        const door = (x === x1 || x === x2) && Math.abs(y - cy) <= 1;
+        tiles[idxOf(x, y)] = {
+          kind: edge && !door ? 'wall' : 'floor',
+          liquid: null,
+          glyphVariant: 0,
+        };
+      }
+    }
+    // Carve clear approach corridors from both doors
+    for (let x = Math.max(2, x1 - 5); x <= Math.min(MAP_W - 3, x2 + 5); x++) {
+      if (x < x1 || x > x2) {
+        tiles[idxOf(x, cy)].kind = 'floor';
+        tiles[idxOf(x, cy)].liquid = null;
+      }
+    }
+    // Four Sanctum pillars + flanking flame braziers + shrine behind throne
+    for (const [px, py] of [
+      [cx - 4, cy - 2],
+      [cx + 4, cy - 2],
+      [cx - 4, cy + 2],
+      [cx + 4, cy + 2],
+    ]) {
+      tiles[idxOf(px, py)].kind = 'pillar';
+    }
+    tiles[idxOf(cx, y1 + 1)].kind = 'shrine';
+    tiles[idxOf(cx - 2, cy - 2)].fireTurns = 99;
+    tiles[idxOf(cx + 2, cy - 2)].fireTurns = 99;
+
+    const rebuilt: Array<{ x: number; y: number }> = [];
+    for (let y = 1; y < MAP_H - 1; y++) {
+      for (let x = 1; x < MAP_W - 1; x++) {
+        if (tiles[idxOf(x, y)].kind === 'floor') rebuilt.push({ x, y });
+      }
+    }
+    return { spawn, stairsDown, stairsUp, floorCoords: rebuilt };
+  }
+
+  // 3. Subterranean Set-Piece Chamber (Strata 1-4)
+  if (depth >= 1) {
+    const vw = 9;
+    const vh = 7;
+    const vx = Math.max(3, Math.min(MAP_W - vw - 4, cx - 4 + randInt(rng, -5, 5)));
+    const vy = Math.max(3, Math.min(MAP_H - vh - 4, cy - 3 + randInt(rng, -3, 3)));
+    const avoidSpawn = Math.hypot(vx + 4 - spawn.x, vy + 3 - spawn.y) > 5;
+    if (avoidSpawn) {
+      for (let y = vy; y < vy + vh; y++) {
+        for (let x = vx; x < vx + vw; x++) {
+          if (x === stairsDown.x && y === stairsDown.y) continue;
+          if (x === stairsUp.x && y === stairsUp.y) continue;
+          const edge = x === vx || x === vx + vw - 1 || y === vy || y === vy + vh - 1;
+          const door = (x === vx + 4 && (y === vy || y === vy + vh - 1)) || (y === vy + 3 && (x === vx || x === vx + vw - 1));
+          tiles[idxOf(x, y)] = {
+            kind: edge && !door ? 'wall' : 'floor',
+            liquid: null,
+            glyphVariant: 1,
+          };
+        }
+      }
+      tiles[idxOf(vx + 2, vy + 2)].kind = 'pillar';
+      tiles[idxOf(vx + vw - 3, vy + 2)].kind = 'pillar';
+      tiles[idxOf(vx + 2, vy + vh - 3)].kind = 'pillar';
+      tiles[idxOf(vx + vw - 3, vy + vh - 3)].kind = 'pillar';
+
+      if (biome === 'fungal_marshes' || depth === 2) {
+        tiles[idxOf(vx + 4, vy + 3)].liquid = { kind: 'acid', drams: 8 };
+      } else if (depth >= 3) {
+        tiles[idxOf(vx + 4, vy + 3)].isBecomingNook = true;
+      } else {
+        tiles[idxOf(vx + 4, vy + 3)].liquid = { kind: 'oil', drams: 10 };
+        tiles[idxOf(vx + 4, vy + 3)].fireTurns = 12;
+      }
+
+      const rebuilt: Array<{ x: number; y: number }> = [];
+      for (let y = 1; y < MAP_H - 1; y++) {
+        for (let x = 1; x < MAP_W - 1; x++) {
+          if (tiles[idxOf(x, y)].kind === 'floor') rebuilt.push({ x, y });
+        }
+      }
+      return { spawn, stairsDown, stairsUp, floorCoords: rebuilt };
+    }
+  }
+
+  return { spawn, stairsDown, stairsUp, floorCoords };
+}
+
+function fireEnemyBolt(
+  state: TobGameState,
+  attacker: TobActor,
+  defender: TobActor,
+  boltName: string,
+  diceCount: number,
+  diceSides: number,
+  dmgBonus: number,
+  isThermal: boolean
+): void {
+  state.pendingAudio.push('fire');
+  if (defender.isPlayer && (defender.forceBubbleTurns ?? 0) > 0) {
+    pushLog(state, `Your Force Bubble vaporizes the ${attacker.name}'s ${boltName}!`, 'mutation');
+    state.recentPopups.push({ x: defender.x, y: defender.y, text: 'BUBBLE', color: '#22d3ee' });
+    return;
+  }
+
+  const targetDV = getActorDV(defender);
+  const roll = randInt(state, 1, 20) + attrMod(attacker.attrs.agi) + 2;
+  if (roll < targetDV) {
+    pushLog(state, `The ${attacker.name}'s ${boltName} streaks past ${defender.isPlayer ? 'you' : `the ${defender.name}`}!`, 'info');
+    state.recentPopups.push({ x: defender.x, y: defender.y, text: 'DODGE', color: '#94a3b8' });
+    return;
+  }
+
+  let dmg = dmgBonus;
+  for (let i = 0; i < diceCount; i++) dmg += randInt(state, 1, diceSides);
+  dmg = Math.max(1, dmg - Math.floor(getActorAV(defender) / 3));
+  defender.hp -= dmg;
+  defender.hitFlash = 1;
+  if (isThermal) {
+    defender.temp = (defender.temp ?? 25) + 25;
+  }
+  pushLog(
+    state,
+    `The ${attacker.name} blasts ${defender.isPlayer ? 'you' : `the ${defender.name}`} with a ${boltName} for ${dmg} damage!`,
+    defender.isPlayer ? 'damage' : 'combat'
+  );
+  state.recentPopups.push({ x: defender.x, y: defender.y, text: `-${dmg} LASE`, color: '#38bdf8' });
+  state.pendingAudio.push(defender.isPlayer ? 'hurt' : 'hit');
+  if (defender.isPlayer && defender.hp <= 0) {
+    state.gameOver = true;
+    state.deathCause = `Incinerated by a ${attacker.name} in ${state.zoneName}`;
+    state.pendingAudio.push('death');
+  } else if (!defender.isPlayer && defender.hp <= 0) {
+    handleEnemyDeath(state, defender);
+  }
+}
+
+function spawnSultanVaultBoss(
+  state: TobGameState,
+  floorCoords: Array<{ x: number; y: number }>,
+  occupied: Set<number>
+): void {
+  const cx = Math.floor(MAP_W / 2);
+  const cy = Math.floor(MAP_H / 2);
+  const spot =
+    floorCoords
+      .filter((p) => !occupied.has(idxOf(p.x, p.y)) && Math.hypot(p.x - state.player.x, p.y - state.player.y) >= 4)
+      .sort((a, b) => Math.hypot(a.x - cx, a.y - cy) - Math.hypot(b.x - cx, b.y - cy))[0] || { x: cx, y: cy };
+
+  occupied.add(idxOf(spot.x, spot.y));
+  const sultanName = state.sultans[0]?.name || 'the Chrome Sultan';
+  const boss: TobActor = {
+    id: `boss-${state.nextId++}`,
+    name: `${sultanName}'s Chrome Cherub`,
+    isPlayer: false,
+    isFollower: false,
+    isBoss: true,
+    aiRole: 'boss',
+    rangedRange: 7,
+    specialCooldown: 1,
+    faction: 'zealots',
+    mutations: [],
+    cybernetic: null,
+    abilities: [],
+    bodyParts: buildBodyParts(false),
+    x: spot.x,
+    y: spot.y,
+    hp: 145,
+    maxHp: 145,
+    attrs: { str: 24, agi: 20, tou: 24, int: 18, wil: 20, ego: 20 },
+    baseAV: 9,
+    baseDV: 8,
+    quickness: 110,
+    energy: 0,
+    level: 6,
+    xp: 0,
+    xpReward: 450,
+    glyph: 'C',
+    color: '#fde047',
+    spriteSlug: 'cherub',
+    naturalWeapon: {
+      name: 'sultanic halberd',
+      diceCount: 2,
+      diceSides: 8,
+      basePV: 10,
+      maxPV: 14,
+    },
+    inventory: [],
+    waterDrams: 0,
+    thirst: 0,
+    bleedTurns: 0,
+    ammo: 0,
+    sprintTurns: 0,
+    sprintCooldown: 0,
+    salveTurns: 0,
+    shadeTurns: 0,
+    temp: 25,
+    burnTurns: 0,
+    freezeTurns: 0,
+    poisonTurns: 0,
+    glotrot: false,
+    glowcrust: false,
+    bits: 0,
+    hitFlash: 0,
+    aiState: 'idle',
+    lastSeenPlayer: null,
+  };
+  state.enemies.push(boss);
+  pushLog(
+    state,
+    `A harmonic chime shakes the vault — ${boss.name} awakens inside the Stratum -5 Sanctum!`,
+    'crit'
+  );
+}
+
+export function performDismissVictory(prev: TobGameState): TobGameState {
+  if (!prev.victory) return prev;
+  const state = cloneForMutation(prev);
+  state.victoryDismissed = true;
+  pushLog(state, 'You choose to remain in the deep strata. The cavern remembers your triumph.', 'system');
   return state;
 }

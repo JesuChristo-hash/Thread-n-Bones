@@ -21,6 +21,8 @@ import {
   BookOpen,
   Users,
   Zap,
+  Cpu,
+  Flame,
 } from 'lucide-react';
 import { ChiptuneAudio, playSound } from '../audio/ChiptuneAudio';
 import {
@@ -87,6 +89,14 @@ import {
   TobItem,
   TobGameState,
   TobSaveMeta,
+  COOKING_RECIPES,
+  getInstalledCybernetics,
+  hasCybernetic,
+  isAdjacentToBecomingNook,
+  performCookMeal,
+  performPourLiquid,
+  performInstallCybernetic,
+  performDismissVictory,
 } from '../utils/tobEngine';
 
 export interface CavernsOfTobScreenProps {
@@ -534,6 +544,123 @@ const LIQUID_GRID = [
   '............',
 ];
 
+const FIRE_GRID = [
+  '.....Y......',
+  '....YO......',
+  '....OYY.....',
+  '...OOYYO....',
+  '..ROOYYOR...',
+  '..ROYYYYR...',
+  '.RROYYYYRR..',
+  '.RROOYYORR..',
+  '..RROOORR...',
+  '...RRRRR....',
+  '............',
+  '............',
+];
+
+const NOOK_GRID = [
+  '...CCCCCC...',
+  '..CGGGGGGC..',
+  '.CGWWWWWGGC.',
+  '.CGWGGGGWGC.',
+  '.CGWGGGGWGC.',
+  '.CGWWWWWGGC.',
+  '.CGGGGGGGGC.',
+  '.CCGGGGGGCC.',
+  '..CCCCCCCC..',
+  '..CC.GG.CC..',
+  '.CCC....CCC.',
+  '............',
+];
+
+const SPECIAL_ENEMY_GRIDS: Record<string, string[]> = {
+  snapjaw: [
+    '............',
+    '...HH..HH...',
+    '..HMMMMMMH..',
+    '..MMEEMMEM..',
+    '..MMMMMMMM..',
+    '...MHHHHM...',
+    '..CCMMMMCC..',
+    '.CC.MMMM.CC.',
+    '....M..M....',
+    '...MM..MM...',
+    '............',
+    '............',
+  ],
+  puffer: [
+    '....HHHH....',
+    '..HHMMMMHH..',
+    '.HMMC..CMMH.',
+    '.MMCC..CCMM.',
+    '.MMMMMMMMMM.',
+    '.MMHMMMMHMM.',
+    '..MMMMMMMM..',
+    '...CCCCCC...',
+    '...C.CC.C...',
+    '..CC....CC..',
+    '............',
+    '............',
+  ],
+  turret: [
+    '....CCCC....',
+    '...CMMMMC...',
+    '..CMHGGHMC..',
+    '..CMGGGGMC..',
+    '...CCCCCC...',
+    '....MMMM....',
+    '...CMMMMC...',
+    '..CCMMMMCC..',
+    '.CCC....CCC.',
+    '.CC......CC.',
+    '............',
+    '............',
+  ],
+  beetle: [
+    '............',
+    '...H....H...',
+    '..HHCCCCCH..',
+    '..CCCCCCCC..',
+    '.CCMHMMHMCC.',
+    '.CCMMMMMMCC.',
+    '.CCMMMMMMCC.',
+    '..CCCCCCCC..',
+    '.HH.CCCC.HH.',
+    '....H..H....',
+    '............',
+    '............',
+  ],
+  saltback: [
+    '....CCCC....',
+    '...CHHHHC...',
+    '..CCMMMMCC..',
+    '..CMHGGHMC..',
+    '.CCMMMMMMCC.',
+    '.CMMMMMMMMC.',
+    '..CCMMMMCC..',
+    '...CM..MC...',
+    '...CM..MC...',
+    '..CC....CC..',
+    '............',
+    '............',
+  ],
+  cherub: [
+    '.H..GGGG..H.',
+    'HH.GYYYYG.HH',
+    'HHHGYYYYGHHH',
+    '.HHGCCCCGHH.',
+    '..GGCMMCGG..',
+    '.HGGCCCCGGH.',
+    'HH.GGGGGG.HH',
+    '.H..GGGG..H.',
+    '...GG..GG...',
+    '..GGG..GGG..',
+    '............',
+    '............',
+  ],
+};
+
 const SHRINE_GRID = [
   '.....GG.....',
   '....GGGG....',
@@ -662,6 +789,48 @@ const ITEM_SPRITES: Record<string, string[]> = {
     '............',
     '............',
   ],
+  ingredient: [
+    '............',
+    '....MMMM....',
+    '..MMMMMMMM..',
+    '.MMCCMMCCMM.',
+    '..MMMMMMMM..',
+    '....HHHH....',
+    '....HHHH....',
+    '....HHHH....',
+    '...HHHHHH...',
+    '............',
+    '............',
+    '............',
+  ],
+  recoiler: [
+    '.....HH.....',
+    '.....HH.....',
+    '...CCCCCC...',
+    '..CCMMMMCC..',
+    '..CMHHHHMC..',
+    '..CMHCCMHC..',
+    '..CMHHHHMC..',
+    '..CCMMMMCC..',
+    '...CCCCCC...',
+    '....H..H....',
+    '............',
+    '............',
+  ],
+  implant: [
+    '............',
+    '..H......H..',
+    '...CCCCCC...',
+    '..CMMMMMMC..',
+    '.HCMHCCMCH..',
+    '.HCMHCCMCH..',
+    '..CMMMMMMC..',
+    '...CCCCCC...',
+    '..H......H..',
+    '............',
+    '............',
+    '............',
+  ],
   limb: [
     '............',
     '...MM.......',
@@ -746,10 +915,16 @@ function drawGroundItemSprite(
 ): void {
   const key = item.unidentified
     ? 'unidentified'
-    : item.grenadeKind
-      ? 'grenade'
-      : item.isRanged
-        ? 'ranged'
+    : item.recoilerKind
+      ? 'recoiler'
+      : item.cyberneticId
+        ? 'implant'
+        : item.ingredientKind
+          ? 'ingredient'
+          : item.grenadeKind
+            ? 'grenade'
+            : item.isRanged
+              ? 'ranged'
         : ITEM_SPRITES[item.kind]
           ? item.kind
           : 'relic';
@@ -963,41 +1138,57 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
 
   const [game, setGame] = useState<TobGameState>(() => createInitialTobState(undefined, DEFAULT_BUILD));
 
-  // tob-dynamic-bgm: shift soundtrack across overworld, settlements, and subterranean strata
+  // tob-dynamic-bgm: keep tob_theme on title/chargen/surface/overworld, shift in deep strata
   useEffect(() => {
-    if (!ChiptuneAudio.currentTrack) return; // respect muted/stopped audio state
-    const biome = game.overworld[owIdxOf(game.owX, game.owY)]?.biome;
-    if (game.viewMode === 'overworld') {
-      if (ChiptuneAudio.currentTrack !== 'caverns-of-tob') {
-        ChiptuneAudio.playCavernsOfTob?.(1.4);
-      }
-    } else if (game.depth === 0 && biome === 'settlement') {
-      if (ChiptuneAudio.currentTrack !== 'parlor') {
-        ChiptuneAudio.playParlor?.(1.4);
-      }
-    } else if (game.depth >= 3) {
-      if (ChiptuneAudio.currentTrack !== 'dungeon') {
-        ChiptuneAudio.playDungeon?.(1.6);
-      }
-    } else if (game.depth >= 1) {
-      if (ChiptuneAudio.currentTrack !== 'dungeon-secret') {
-        ChiptuneAudio.playDungeonSecret?.(1.6);
-      }
-    } else {
-      if (ChiptuneAudio.currentTrack !== 'caverns-of-tob') {
-        ChiptuneAudio.playCavernsOfTob?.(1.4);
-      }
-    }
-  }, [game.viewMode, game.depth, game.owX, game.owY, game.overworld]);
+    const startDesiredTrack = () => {
+      if (bgmVol <= 0) return;
+      try {
+        if (!ChiptuneAudio.ctx) ChiptuneAudio.init();
+        if (ChiptuneAudio.ctx?.state === 'suspended') {
+          void ChiptuneAudio.ctx.resume().catch(() => {});
+        }
+        ChiptuneAudio.setOverlayDuck?.(false);
+        const desired =
+          phase !== 'PLAYING' || game.viewMode === 'overworld' || game.depth === 0
+            ? 'caverns-of-tob'
+            : game.depth >= 3
+              ? 'dungeon'
+              : 'dungeon-secret';
+        if (ChiptuneAudio.currentTrack === desired) return;
+        if (desired === 'dungeon') {
+          ChiptuneAudio.playDungeon?.(1.6);
+        } else if (desired === 'dungeon-secret') {
+          ChiptuneAudio.playDungeonSecret?.(1.6);
+        } else {
+          ChiptuneAudio.playCavernsOfTob?.(1.4);
+        }
+      } catch {}
+    };
+
+    startDesiredTrack();
+
+    const unlockOnInteract = () => {
+      startDesiredTrack();
+    };
+    window.addEventListener('pointerdown', unlockOnInteract, { once: true });
+    window.addEventListener('keydown', unlockOnInteract, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlockOnInteract);
+      window.removeEventListener('keydown', unlockOnInteract);
+    };
+  }, [phase, bgmVol, game.viewMode, game.depth]);
   const [lookCursor, setLookCursor] = useState<{ x: number; y: number } | null>(null);
   const [targetingAbility, setTargetingAbility] = useState<MutationId | null>(null);
   const [targetingMissile, setTargetingMissile] = useState(false);
   const [targetingGrenadeId, setTargetingGrenadeId] = useState<string | null>(null);
+  const [targetingPour, setTargetingPour] = useState<LiquidKind | null>(null);
   const [hoverTile, setHoverTile] = useState<{ x: number; y: number } | null>(null);
   const [showInventory, setShowInventory] = useState(false);
   const [showFactions, setShowFactions] = useState(false);
   const [showJournal, setShowJournal] = useState(false);
   const [showSkills, setShowSkills] = useState(false);
+  const [showCampfire, setShowCampfire] = useState(false);
+  const [showNook, setShowNook] = useState(false);
   const [autoExploring, setAutoExploring] = useState(false);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -1121,11 +1312,37 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     [game]
   );
 
+  const beginPourTargeting = useCallback(
+    (liquid: LiquidKind) => {
+      if (game.viewMode !== 'local') return;
+      setAutoExploring(false);
+      setShowCampfire(false);
+      setShowInventory(false);
+      setShowFactions(false);
+      setShowJournal(false);
+      setShowSkills(false);
+      setShowNook(false);
+      setTargetingAbility(null);
+      setTargetingMissile(false);
+      setTargetingGrenadeId(null);
+      setTargetingPour(liquid);
+      setLookCursor({ x: game.player.x, y: game.player.y });
+    },
+    [game]
+  );
+
   const beginTargeting = useCallback(
     (abId: MutationId) => {
       if (game.viewMode !== 'local') return;
       const ab = game.player.abilities.find((a) => a.id === abId);
       if (!ab || ab.cooldownLeft > 0 || (ab.maxCharges > 0 && ab.charges <= 0)) return;
+      if (MUTATION_DEFS[abId].targetKind === 'self') {
+        setAutoExploring(false);
+        setShowInventory(false);
+        setShowFactions(false);
+        applyUpdate((prev) => performUseAbility(prev, abId, prev.player.x, prev.player.y));
+        return;
+      }
       setAutoExploring(false);
       setShowInventory(false);
       setShowFactions(false);
@@ -1141,7 +1358,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         setLookCursor({ x: game.player.x, y: game.player.y });
       }
     },
-    [game]
+    [game, applyUpdate]
   );
 
   // Scroll message log internally (never scrollIntoView so outer 1280x720 stage stays locked)
@@ -1204,6 +1421,10 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
           setShowJournal(false);
         } else if (showSkills) {
           setShowSkills(false);
+        } else if (showCampfire) {
+          setShowCampfire(false);
+        } else if (showNook) {
+          setShowNook(false);
         } else if (targetingMissile) {
           setTargetingMissile(false);
           setLookCursor(null);
@@ -1212,6 +1433,9 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
           setLookCursor(null);
         } else if (targetingGrenadeId) {
           setTargetingGrenadeId(null);
+          setLookCursor(null);
+        } else if (targetingPour) {
+          setTargetingPour(null);
           setLookCursor(null);
         } else if (lookCursor) {
           setLookCursor(null);
@@ -1262,11 +1486,35 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         setShowInventory(false);
         setShowFactions(false);
         setShowJournal(false);
+        setShowCampfire(false);
+        setShowNook(false);
         setShowSkills((v) => !v);
         return;
       }
 
-      if (showPauseMenu || showInventory || showFactions || showJournal || showSkills) return;
+      if (e.key === 'c' || e.key === 'C') {
+        e.preventDefault();
+        setShowInventory(false);
+        setShowFactions(false);
+        setShowJournal(false);
+        setShowSkills(false);
+        setShowNook(false);
+        setShowCampfire((v) => !v);
+        return;
+      }
+
+      if ((e.key === 'n' || e.key === 'N') && (showNook || isAdjacentToBecomingNook(game))) {
+        e.preventDefault();
+        setShowInventory(false);
+        setShowFactions(false);
+        setShowJournal(false);
+        setShowSkills(false);
+        setShowCampfire(false);
+        setShowNook((v) => !v);
+        return;
+      }
+
+      if (showPauseMenu || showInventory || showFactions || showJournal || showSkills || showCampfire || showNook) return;
 
       // Overworld controls
       if (game.viewMode === 'overworld') {
@@ -1291,6 +1539,17 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       if (e.key === 'm' || e.key === 'M') {
         e.preventDefault();
         applyUpdate((prev) => performExitToOverworld(prev));
+        return;
+      }
+
+      if (targetingPour && lookCursor && (e.key === 'Enter' || e.key === ' ')) {
+        e.preventDefault();
+        const liq = targetingPour;
+        const tx = lookCursor.x;
+        const ty = lookCursor.y;
+        setTargetingPour(null);
+        setLookCursor(null);
+        applyUpdate((prev) => performPourLiquid(prev, liq, tx, ty));
         return;
       }
 
@@ -1493,11 +1752,14 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     beginMissileTargeting,
     beginGrenadeTargeting,
     targetingGrenadeId,
+    targetingPour,
     showPauseMenu,
     showInventory,
     showFactions,
     showJournal,
     showSkills,
+    showCampfire,
+    showNook,
     autoExploring,
     applyUpdate,
     beginTargeting,
@@ -1639,13 +1901,19 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
 
           if ((tile.fireTurns ?? 0) > 0) {
             ctx.fillStyle = '#ea580c';
-            ctx.globalAlpha = isVisible ? 0.34 : 0.1;
+            ctx.globalAlpha = isVisible ? 0.2 : 0.08;
             ctx.fillRect(px + 1, py + 1, TILE_W - 2, TILE_H - 2);
-            ctx.globalAlpha = isVisible ? 0.98 : 0.35;
-            ctx.fillStyle = '#fdba74';
-            ctx.font = 'bold 16px "DejaVu Sans Mono", monospace';
-            ctx.fillText('^', cx, cy);
             ctx.globalAlpha = 1;
+            drawPixelSprite(
+              ctx,
+              FIRE_GRID,
+              { R: '#ef4444', O: '#f97316', Y: '#fde047' },
+              px,
+              py,
+              TILE_W,
+              TILE_H,
+              isVisible ? 0.96 : 0.35
+            );
           } else if (tile.liquid) {
             const lc = LIQUID_COLORS[tile.liquid.kind];
             ctx.fillStyle = lc;
@@ -1661,6 +1929,17 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
               TILE_W,
               TILE_H,
               isVisible ? 0.9 : 0.32
+            );
+          } else if (tile.isBecomingNook) {
+            drawPixelSprite(
+              ctx,
+              NOOK_GRID,
+              { C: '#94a3b8', G: '#22d3ee', W: '#e0f2fe' },
+              px,
+              py,
+              TILE_W,
+              TILE_H,
+              isVisible ? 1 : 0.45
             );
           } else if (tile.kind === 'shrine') {
             drawPixelSprite(
@@ -1739,8 +2018,29 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         ctx.fillRect(px + 1, py + 1, TILE_W - 2, TILE_H - 2);
       }
 
-      const sprite = !enemy.isMerchant && enemy.spriteSlug ? getSprite(enemy.spriteSlug, tint) : null;
-      if (sprite) {
+      if (enemy.isBoss) {
+        ctx.fillStyle = 'rgba(250, 204, 21, 0.22)';
+        ctx.fillRect(px, py, TILE_W, TILE_H);
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(px + 0.5, py + 0.5, TILE_W - 1, TILE_H - 1);
+      }
+      const specialGrid = !enemy.isMerchant && enemy.spriteSlug ? SPECIAL_ENEMY_GRIDS[enemy.spriteSlug] : null;
+      const sprite = !specialGrid && !enemy.isMerchant && enemy.spriteSlug ? getSprite(enemy.spriteSlug, tint) : null;
+      if (specialGrid) {
+        drawPixelSprite(
+          ctx,
+          specialGrid,
+          enemy.isBoss
+            ? { G: '#facc15', Y: '#fef08a', C: '#e2e8f0', H: '#38bdf8', M: '#0f172a' }
+            : { M: tint, C: '#cbd5e1', H: '#f8fafc', G: '#22d3ee', E: '#ef4444' },
+          px,
+          py,
+          TILE_W,
+          TILE_H,
+          1
+        );
+      } else if (sprite) {
         ctx.drawImage(sprite, px, py);
       } else {
         drawFallbackEnemySprite(ctx, enemy, tint, px, py);
@@ -1813,6 +2113,45 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       );
     }
 
+    if ((game.player.forceBubbleTurns ?? 0) > 0) {
+      // FORCE BUBBLE AURA
+      const bcx = game.player.x * TILE_W + TILE_W / 2;
+      const bcy = game.player.y * TILE_H + TILE_H / 2;
+      ctx.save();
+      ctx.strokeStyle = '#22d3ee';
+      ctx.fillStyle = 'rgba(34, 211, 238, 0.14)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(bcx, bcy, TILE_W * 0.85, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    if (targetingPour) {
+      // POUR REACH RING (self + 8 adjacent tiles)
+      const col = LIQUID_COLORS[targetingPour];
+      ctx.fillStyle = col;
+      ctx.globalAlpha = 0.14;
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const rx = game.player.x + dx;
+          const ry = game.player.y + dy;
+          if (!inBounds(rx, ry)) continue;
+          ctx.fillRect(rx * TILE_W + 1, ry * TILE_H + 1, TILE_W - 2, TILE_H - 2);
+        }
+      }
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(
+        (game.player.x - 1) * TILE_W + 1,
+        (game.player.y - 1) * TILE_H + 1,
+        TILE_W * 3 - 2,
+        TILE_H * 3 - 2
+      );
+    }
+
     if (lookCursor) {
       const px = lookCursor.x * TILE_W;
       const py = lookCursor.y * TILE_H;
@@ -1820,7 +2159,9 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         ? '#fb923c'
         : targetingMissile
           ? '#f87171'
-          : targetingGrenadeId
+          : targetingPour
+          ? `POURING ${targetingPour.toUpperCase()}: Click self or adjacent tile / press Enter (Esc cancel)`
+        : targetingGrenadeId
           ? 'THROWING GRENADE: Aim 3x3 blast (max 9 tiles) ? Click or Enter (Esc cancel)'
         : targetingAbility
             ? '#d8b4fe'
@@ -1832,7 +2173,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       ctx.lineWidth = 1;
       ctx.strokeRect(hoverTile.x * TILE_W + 1, hoverTile.y * TILE_H + 1, TILE_W - 2, TILE_H - 2);
     }
-  }, [phase, game, lookCursor, hoverTile, targetingAbility, targetingMissile, targetingGrenadeId, getSprite, loadedVersion]);
+  }, [phase, game, lookCursor, hoverTile, targetingAbility, targetingMissile, targetingGrenadeId, targetingPour, getSprite, loadedVersion]);
 
   // Zone Minimap Canvas
   useEffect(() => {
@@ -2420,18 +2761,20 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       Boolean(actor) ||
       items.length > 0 ||
       tile.kind === 'shrine' ||
+      Boolean(tile.isBecomingNook) ||
       (tile.fireTurns ?? 0) > 0 ||
       Boolean(tile.liquid);
     if (!lookCursor && !isInteresting) return null;
     return { x: inspectTarget.x, y: inspectTarget.y, tile, actor, items, isVis };
   })();
 
-  const passiveBadges =
-    p.genotype === 'truekin'
-      ? p.cybernetic
-        ? [CYBERNETIC_DEFS[p.cybernetic].name]
-        : []
-      : p.mutations.filter((m) => !MUTATION_DEFS[m].active).map((m) => MUTATION_DEFS[m].name);
+  const passiveBadges = [
+    ...(p.genotype === 'truekin'
+      ? getInstalledCybernetics(p).map((cid) => CYBERNETIC_DEFS[cid].name)
+      : p.mutations.filter((m) => !MUTATION_DEFS[m].active).map((m) => MUTATION_DEFS[m].name)),
+    ...(p.mealBuff ? [`${p.mealBuff.name} (${p.mealBuff.turns}t)`] : []),
+    ...((p.forceBubbleTurns ?? 0) > 0 ? [`Force Bubble (${p.forceBubbleTurns}t)`] : []),
+  ];
 
   return (
     <div className="w-full h-full bg-[#061013] text-[#e4f1f3] font-mono flex flex-col overflow-hidden select-none relative">
@@ -2572,6 +2915,26 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
             </button>
             <button
               type="button"
+              onClick={() => setShowCampfire((v) => !v)}
+              title="Campfire Cooking & Flasks (C)"
+              className="px-2 py-1 border bg-[#26170b] hover:bg-[#3a2210] border-[#f59e0b]/80 text-[#fde68a] flex items-center gap-1 cursor-pointer"
+            >
+              <Flame className="w-3.5 h-3.5 text-[#fb923c]" />
+              <span>Camp</span>
+            </button>
+            {isAdjacentToBecomingNook(game) && (
+              <button
+                type="button"
+                onClick={() => setShowNook((v) => !v)}
+                title="Open Becoming Nook (N)"
+                className="px-2 py-1 border bg-[#0b2a36] hover:bg-[#113f52] border-[#22d3ee] text-[#a5f3fc] font-bold flex items-center gap-1 cursor-pointer animate-pulse"
+              >
+                <Cpu className="w-3.5 h-3.5 text-[#22d3ee]" />
+                <span>Nook</span>
+              </button>
+            )}
+            <button
+              type="button"
               onClick={() => {
                 setTargetingAbility(null);
                 setLookCursor((cur) => (cur ? null : { x: p.x, y: p.y }));
@@ -2643,7 +3006,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
           />
 
           {/* Floating Qud Inspect Card (Hover or Look) */}
-          {inspectCardData && !game.gameOver && !showInventory && !showFactions && !showJournal && !showSkills && !tradeNpc && (
+          {inspectCardData && !game.gameOver && !showInventory && !showFactions && !showJournal && !showSkills && !showCampfire && !showNook && !tradeNpc && (
             <div className="pointer-events-none absolute top-2.5 right-2.5 z-10 w-[238px] bg-[#061216]/95 border border-[#2d6270] p-2.5 text-[11px] shadow-lg space-y-1.5">
               <div className="flex items-center justify-between border-b border-[#183842] pb-1">
                 <span className="font-bold tracking-wider text-[#5eead4] uppercase">
@@ -2653,6 +3016,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                       ? inspectCardData.items[0].unidentified
                         ? inspectCardData.items[0].unidentifiedName || 'Strange Artifact'
                         : inspectCardData.items[0].name
+                      : inspectCardData.tile.isBecomingNook
+                        ? 'Becoming Nook'
                       : inspectCardData.tile.kind === 'shrine'
                         ? 'Sultan Shrine'
                         : `Tile [${inspectCardData.x},${inspectCardData.y}]`}
@@ -2715,6 +3080,12 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                       {!it.unidentified && renderGearComparison(it, p)}
                     </div>
                   ))}
+                </div>
+              )}
+
+              {inspectCardData.tile.isBecomingNook && (
+                <div className="text-[10px] text-[#67e8f9]">
+                  <strong>BECOMING NOOK:</strong> Chrome surgical pod for True Kin cybernetics. Stand adjacent &amp; press <strong>[N]</strong>.
                 </div>
               )}
 
@@ -2832,6 +3203,41 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
           )}
 
           {/* Death Overlay */}
+          {game.victory && !game.victoryDismissed && !game.gameOver && (
+            <div className="absolute inset-0 bg-black/80 flex items-center justify-center z-20">
+              <div className="w-[480px] bg-[#09161b] border-2 border-[#facc15] p-6 text-center shadow-2xl">
+                <div className="text-xs tracking-[0.28em] text-[#fde047] uppercase mb-1">
+                  Stratum -5 Sanctum Cleared
+                </div>
+                <div className="text-2xl font-bold text-[#fef08a] tracking-[0.12em] mb-3">
+                  SULTAN VAULT CONQUERED
+                </div>
+                <div className="text-sm text-[#e4f1f3] mb-4">
+                  {game.victorySummary || 'The Chrome Cherub lies shattered and the Vault of Tob is yours.'}
+                </div>
+                <div className="text-xs text-[#92b8c2] mb-5">
+                  Level {p.level} &middot; Turn {game.turn} &middot; Water: {p.waterDrams}$
+                </div>
+                <div className="flex items-center justify-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => applyUpdate((prev) => performDismissVictory(prev))}
+                    className="px-4 py-2 bg-[#0e2a24] hover:bg-[#164238] border border-[#4ade80] text-[#bbf7d0] text-xs font-bold uppercase tracking-wider cursor-pointer"
+                  >
+                    Continue Delving
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPhase('CHARGEN')}
+                    className="px-4 py-2 bg-[#2b220c] hover:bg-[#403212] border border-[#facc15] text-[#fef08a] text-xs font-bold uppercase tracking-wider cursor-pointer"
+                  >
+                    New Pilgrim
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
           {game.gameOver && (
             <div className="absolute inset-0 bg-black/80 flex items-center justify-center z-20">
               <div className="w-[440px] bg-[#0a1316] border-2 border-[#ef4444] p-6 text-center shadow-2xl">
@@ -2986,6 +3392,231 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                     </div>
                   </div>
                 </div>
+              </div>
+            </div>
+          )}
+
+          {/* Campfire Cooking & Utility Flasks Modal */}
+          {showCampfire && !game.gameOver && (
+            <div
+              className="absolute inset-0 bg-black/80 flex items-center justify-center z-20 p-6"
+              onClick={() => setShowCampfire(false)}
+            >
+              <div
+                className="w-[740px] max-h-[560px] bg-[#08151a] border border-[#f59e0b]/80 p-5 flex flex-col gap-3"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="flex items-center justify-between border-b border-[#1f444f] pb-2">
+                  <div>
+                    <span className="text-base font-bold tracking-[0.14em] text-[#fde68a]">
+                      CAMPFIRE COOKING &amp; UTILITY FLASKS
+                    </span>
+                    {p.mealBuff && (
+                      <span className="ml-3 text-xs font-bold text-[#4ade80]">
+                        Active: {p.mealBuff.name} ({p.mealBuff.turns}t)
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowCampfire(false)}
+                    className="text-xs font-bold text-[#9ab7be] hover:text-white cursor-pointer"
+                  >
+                    [ESC / C] CLOSE
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-12 gap-4 overflow-y-auto pr-1">
+                  <div className="col-span-7 flex flex-col gap-2">
+                    <div className="text-xs uppercase tracking-wider text-[#fbbf24]">
+                      Campfire Recipes (Requires no hostiles in sight)
+                    </div>
+                    {COOKING_RECIPES.map((rec) => {
+                      const hasIng = rec.ingredient
+                        ? p.inventory.some((it) => it.ingredientKind === rec.ingredient)
+                        : true;
+                      const hasWater = rec.waterCost ? p.waterDrams >= rec.waterCost : true;
+                      const canCook = hasIng && hasWater && game.viewMode === 'local';
+                      return (
+                        <div
+                          key={rec.id}
+                          className="p-2.5 border border-[#244e59] bg-[#0b1a20] flex items-center justify-between gap-2"
+                        >
+                          <div>
+                            <div className="text-xs font-bold text-[#fde68a]">
+                              {rec.name}{' '}
+                              <span className="text-[10px] font-normal text-[#9ec2cb]">
+                                ({rec.ingredientLabel})
+                              </span>
+                            </div>
+                            <div className="text-[11px] text-[#9ec2cb] mt-0.5">{rec.summary}</div>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={!canCook}
+                            onClick={() => {
+                              setShowCampfire(false);
+                              applyUpdate((prev) => performCookMeal(prev, rec.id));
+                            }}
+                            className={`px-2.5 py-1 border text-[10px] font-bold uppercase shrink-0 ${
+                              canCook
+                                ? 'bg-[#2b1a0c] hover:bg-[#402612] border-[#f59e0b] text-[#fde68a] cursor-pointer'
+                                : 'bg-[#081317] border-[#1b363e] text-[#4d6e75] cursor-not-allowed'
+                            }`}
+                          >
+                            Cook
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <div className="col-span-5 flex flex-col gap-2">
+                    <div className="text-xs uppercase tracking-wider text-[#5eead4]">
+                      Liquid Flasks (Pour on self / adjacent)
+                    </div>
+                    <div className="text-[11px] text-[#8cb0b8]">
+                      Stand on floor puddles and press <strong>G</strong> to bottle oil, acid, or blood.
+                    </div>
+                    {(
+                      [
+                        { kind: 'water' as LiquidKind, label: 'Fresh Water (Waterskin)', count: p.waterDrams, note: 'Douses fire & cools (2 dr)' },
+                        { kind: 'oil' as LiquidKind, label: 'Volatile Oil Flask', count: p.flasks?.oil ?? 0, note: 'Ignites into 6t blaze (2 dr)' },
+                        { kind: 'acid' as LiquidKind, label: 'Corrosive Acid Flask', count: p.flasks?.acid ?? 0, note: '5 dmg + acid pool (2 dr)' },
+                        { kind: 'blood' as LiquidKind, label: 'Blood Flask', count: p.flasks?.blood ?? 0, note: 'Coats floor tile (2 dr)' },
+                      ] as const
+                    ).map((fl) => {
+                      const canPour =
+                        game.viewMode === 'local' &&
+                        (fl.kind === 'water' ? fl.count >= 2 : fl.count > 0);
+                      return (
+                        <div
+                          key={fl.kind}
+                          className="p-2.5 border border-[#244e59] bg-[#0b1a20] flex items-center justify-between gap-2"
+                        >
+                          <div>
+                            <div className="text-xs font-bold" style={{ color: LIQUID_COLORS[fl.kind] }}>
+                              {fl.label}: {fl.count} dr
+                            </div>
+                            <div className="text-[10px] text-[#8cb0b8]">{fl.note}</div>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={!canPour}
+                            onClick={() => beginPourTargeting(fl.kind)}
+                            className={`px-2.5 py-1 border text-[10px] font-bold uppercase shrink-0 ${
+                              canPour
+                                ? 'bg-[#0e2a33] hover:bg-[#164250] border-[#38bdf8] text-[#bae6fd] cursor-pointer'
+                                : 'bg-[#081317] border-[#1b363e] text-[#4d6e75] cursor-not-allowed'
+                            }`}
+                          >
+                            Pour
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Becoming Nook Surgical Modal */}
+          {showNook && !game.gameOver && (
+            <div
+              className="absolute inset-0 bg-black/80 flex items-center justify-center z-20 p-6"
+              onClick={() => setShowNook(false)}
+            >
+              <div
+                className="w-[680px] max-h-[540px] bg-[#06151c] border border-[#22d3ee] p-5 flex flex-col gap-3"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="flex items-center justify-between border-b border-[#1b4a59] pb-2">
+                  <div>
+                    <span className="text-base font-bold tracking-[0.14em] text-[#67e8f9]">
+                      BECOMING NOOK &middot; CHROME SURGICAL POD
+                    </span>
+                    <span className="ml-3 text-xs text-[#38bdf8]">Water: {p.waterDrams}$</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowNook(false)}
+                    className="text-xs font-bold text-[#9ab7be] hover:text-white cursor-pointer"
+                  >
+                    [ESC / N] CLOSE
+                  </button>
+                </div>
+
+                {p.genotype !== 'truekin' ? (
+                  <div className="p-4 border border-[#7f1d1d] bg-[#1c0c0f] text-xs text-[#fecaca] space-y-1.5">
+                    <div className="font-bold uppercase tracking-wider text-[#f87171]">
+                      ARISTOCRAT GENOME NOT DETECTED
+                    </div>
+                    <div>
+                      The chrome surgical cradles retract behind frosted glass. Only True Kin arcology stock may integrate cybernetic wedges in a Becoming Nook.
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex flex-col gap-2.5 overflow-y-auto pr-1">
+                    <div className="text-[11px] text-[#9ec2cb]">
+                      Install looted Cybernetic Implants from your satchel for free, or commission clinic fabrication for 30 drams of fresh water.
+                    </div>
+                    {ALL_CYBERNETICS.map((cid) => {
+                      const def = CYBERNETIC_DEFS[cid];
+                      const owned = hasCybernetic(p, cid);
+                      const wedge = p.inventory.find((it) => it.cyberneticId === cid);
+                      const canFabricate = !owned && p.waterDrams >= 30;
+                      return (
+                        <div
+                          key={cid}
+                          className={`p-3 border flex items-center justify-between gap-3 ${
+                            owned
+                              ? 'bg-[#0b241b] border-[#4ade80]/70'
+                              : 'bg-[#0b1a20] border-[#244e59]'
+                          }`}
+                        >
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <span className={`text-xs font-bold ${owned ? 'text-[#86efac]' : 'text-[#67e8f9]'}`}>
+                                {def.name}
+                              </span>
+                              <span className="text-[10px] uppercase px-1.5 py-0.5 bg-[#061013] border border-[#1f444f] text-[#94a3b8]">
+                                {def.slot}
+                              </span>
+                            </div>
+                            <div className="text-[11px] text-[#9ec2cb] mt-0.5">{def.summary}</div>
+                          </div>
+                          {owned ? (
+                            <span className="px-3 py-1.5 border border-[#4ade80]/50 bg-[#0a1f18] text-[#86efac] text-[10px] font-bold uppercase shrink-0">
+                              Installed
+                            </span>
+                          ) : wedge ? (
+                            <button
+                              type="button"
+                              onClick={() => applyUpdate((prev) => performInstallCybernetic(prev, cid, wedge.id))}
+                              className="px-3 py-1.5 border border-[#22d3ee] bg-[#0e3240] hover:bg-[#164b60] text-[#a5f3fc] text-[10px] font-bold uppercase cursor-pointer shrink-0"
+                            >
+                              Install Wedge
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={!canFabricate}
+                              onClick={() => applyUpdate((prev) => performInstallCybernetic(prev, cid))}
+                              className={`px-3 py-1.5 border text-[10px] font-bold uppercase shrink-0 ${
+                                canFabricate
+                                  ? 'bg-[#173640] hover:bg-[#1f4a57] border-[#38bdf8] text-[#e0f2fe] cursor-pointer'
+                                  : 'bg-[#081317] border-[#1b363e] text-[#4d6e75] cursor-not-allowed'
+                              }`}
+                            >
+                              Fabricate (30$)
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -3328,7 +3959,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                                     Examine
                                   </button>
                                 ) : (
-                                  (item.kind === 'weapon' || item.kind === 'armor' || item.kind === 'consumable') && (
+                                  (item.kind === 'weapon' || item.kind === 'armor' || item.kind === 'consumable' || Boolean(item.recoilerKind)) && (
                                     <button
                                       type="button"
                                       onClick={() =>
@@ -3338,7 +3969,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                                       }
                                       className="px-2 py-1 bg-[#0e2a24] hover:bg-[#164238] border border-[#4ade80] text-[10px] font-bold uppercase text-[#bbf7d0] cursor-pointer"
                                     >
-                                      {item.kind === 'consumable' ? (item.grenadeKind ? 'Aim' : 'Use') : 'Equip'}
+                                      {item.recoilerKind ? 'Warp' : item.kind === 'consumable' ? (item.grenadeKind ? 'Aim' : 'Use') : 'Equip'}
                                     </button>
                                   )
                                 )}

@@ -2674,6 +2674,9 @@ export const ChiptuneAudio: any = {
   ) {
     this.init();
     if (!this.ctx) return;
+    if (this.ctx.state === 'suspended') {
+      void this.ctx.resume().catch(() => {});
+    }
 
     const state = this as unknown as { __txToken?: number; __pendingTrack?: string | null };
     if (state.__pendingTrack === trackName) return;

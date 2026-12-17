@@ -2239,9 +2239,9 @@ export default function App() {
     } else if (screen === 'SCRABBLE') {
       // Leave board audio quiet so mobile sessions don't blast dungeon/battle tracks
     } else if (screen === 'CAVERNS_OF_TOB') {
+      ChiptuneAudio.setOverlayDuck?.(false);
       if (
         ChiptuneAudio.currentTrack !== 'caverns-of-tob' &&
-        ChiptuneAudio.currentTrack !== 'parlor' &&
         ChiptuneAudio.currentTrack !== 'dungeon-secret' &&
         ChiptuneAudio.currentTrack !== 'dungeon'
       ) {
@@ -2270,11 +2270,14 @@ export default function App() {
   // Wake suspended AudioContext on first user interaction so Main Menu BGM starts cleanly
   useEffect(() => {
     if (!audioEnabled || screen !== 'SPLASH') return;
-    const unlockMenuAudio = () => {
+    const unlockMenuAudio = (ev: Event) => {
       try {
         if (!ChiptuneAudio.ctx) ChiptuneAudio.init();
         if (ChiptuneAudio.ctx?.state === 'suspended') {
           void ChiptuneAudio.ctx.resume();
+        }
+        if (ev instanceof KeyboardEvent && ev.altKey && ev.shiftKey && ev.key.toLowerCase() === 't') {
+          return;
         }
         if (ChiptuneAudio.currentTrack !== 'cabin') {
           ChiptuneAudio.playCabin();
