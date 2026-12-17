@@ -972,7 +972,7 @@ export default function ScrabbleScreen({ onExit, initialRoomCode }: ScrabbleScre
   // =========================================================================
   if (mode === 'LOBBY' || !gameState) {
     return (
-      <div className="h-full w-full overflow-y-auto bg-stone-950 text-stone-100 flex flex-col items-center justify-center p-4">
+      <div className="h-full w-full overflow-y-auto bg-stone-950 text-stone-100 flex flex-col items-center justify-center px-4 pt-[calc(1rem+env(safe-area-inset-top,0px))] pb-[calc(1rem+env(safe-area-inset-bottom,0px))]">
         <div className="w-full max-w-md bg-stone-900/90 border border-stone-700/80 rounded-xl p-5 shadow-2xl space-y-4">
           <div className="flex items-center justify-between border-b border-stone-800 pb-3">
             <div>
@@ -1170,7 +1170,7 @@ export default function ScrabbleScreen({ onExit, initialRoomCode }: ScrabbleScre
   const p1 = gameState.players[1];
   const activePlayer = gameState.players[gameState.turn];
 
-  const mobileBoardMaxH = vpHeight ? `${Math.max(240, vpHeight - 215)}px` : 'calc(100svh - 215px)';
+  const mobileBoardMaxH = vpHeight ? `${Math.max(240, vpHeight - 250)}px` : 'calc(100svh - 250px)';
   const boardDimension = isDesktop
     ? 'min(calc(100vh - 134px), calc(100vw - 388px), 760px)'
     : `min(96vw, ${mobileBoardMaxH}, 600px)`;
@@ -1268,7 +1268,7 @@ export default function ScrabbleScreen({ onExit, initialRoomCode }: ScrabbleScre
       <div className="flex-1 min-w-0 min-h-0 flex flex-col">
         {/* MOBILE-ONLY FIXED TOP HUD */}
         <header
-          className={`${isDesktop ? 'hidden' : 'flex'} shrink-0 bg-stone-900/95 border-b border-stone-800 px-2.5 py-1.5 items-center justify-between gap-2 z-20`}
+          className={`${isDesktop ? 'hidden' : 'flex'} shrink-0 bg-stone-900/95 border-b border-stone-800 px-2.5 pb-1.5 pt-[calc(0.375rem+env(safe-area-inset-top,0px))] items-center justify-between gap-2 z-20`}
         >
           <div className="flex items-center gap-1.5 min-w-0">
             <button
@@ -1958,7 +1958,7 @@ export default function ScrabbleScreen({ onExit, initialRoomCode }: ScrabbleScre
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-72 max-w-[85vw] h-full bg-stone-900 border-l border-stone-700 p-4 flex flex-col"
+            className="w-72 max-w-[85vw] h-full bg-stone-900 border-l border-stone-700 px-4 pb-4 pt-[calc(1rem+env(safe-area-inset-top,0px))] flex flex-col"
           >
             <div className="flex items-center justify-between border-b border-stone-800 pb-2 mb-3">
               <h3 className="text-sm font-bold uppercase tracking-wider text-amber-200">
