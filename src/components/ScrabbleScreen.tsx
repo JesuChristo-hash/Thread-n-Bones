@@ -124,17 +124,56 @@ function bonusCellClasses(bonus: BonusType): string {
 }
 
 export default function ScrabbleScreen({ onExit, initialRoomCode }: ScrabbleScreenProps) {
-  // Responsive HUD breakpoint (desktop >= 1024px vs mobile)
+  // Responsive HUD breakpoint (desktop >= 1024px & >= 580px tall vs mobile)
   const [isDesktop, setIsDesktop] = useState<boolean>(() =>
-    typeof window !== 'undefined' ? window.matchMedia('(min-width: 1024px)').matches : false
+    typeof window !== 'undefined'
+      ? window.matchMedia('(min-width: 1024px) and (min-height: 580px)').matches
+      : false
   );
 
   useEffect(() => {
-    const mq = window.matchMedia('(min-width: 1024px)');
+    const mq = window.matchMedia('(min-width: 1024px) and (min-height: 580px)');
     const sync = () => setIsDesktop(mq.matches);
     sync();
     mq.addEventListener('change', sync);
     return () => mq.removeEventListener('change', sync);
+  }, []);
+
+  // Live visualViewport height clamp so mobile Chrome address-bar collapse never pushes the dock off-screen
+  const [vpHeight, setVpHeight] = useState(null as number | null);
+  useEffect(() => {
+    let t1: number | undefined;
+    let t2: number | undefined;
+    const syncVp = () => {
+      const vals = [
+        window.visualViewport?.height,
+        window.innerHeight,
+        document.documentElement.clientHeight,
+      ].filter((v): v is number => typeof v === 'number' && v > 0);
+      if (vals.length) {
+        setVpHeight(Math.floor(Math.min(...vals)));
+      }
+    };
+    const scheduleSync = () => {
+      syncVp();
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+      t1 = window.setTimeout(syncVp, 150);
+      t2 = window.setTimeout(syncVp, 350);
+    };
+    scheduleSync();
+    window.addEventListener('resize', scheduleSync);
+    window.addEventListener('orientationchange', scheduleSync);
+    window.visualViewport?.addEventListener('resize', scheduleSync);
+    window.visualViewport?.addEventListener('scroll', scheduleSync);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+      window.removeEventListener('resize', scheduleSync);
+      window.removeEventListener('orientationchange', scheduleSync);
+      window.visualViewport?.removeEventListener('resize', scheduleSync);
+      window.visualViewport?.removeEventListener('scroll', scheduleSync);
+    };
   }, []);
 
   // Dictionary state
@@ -173,6 +212,10 @@ export default function ScrabbleScreen({ onExit, initialRoomCode }: ScrabbleScre
   const [showHistory, setShowHistory] = useState<boolean>(false);
   const [toast, setToast] = useState<string>('');
   const [copiedCode, setCopiedCode] = useState<boolean>(false);
+  const [dismissedGameOver, setDismissedGameOver] = useState<boolean>(false);
+  useEffect(() => {
+    if (gameState?.status !== 'FINISHED') setDismissedGameOver(false);
+  }, [gameState?.status, gameState?.turnNumber]);
 
   // Unified rack drag state (reorder in hand + drag straight onto board)
   const [rackDrag, setRackDrag] = useState<RackDragState | null>(null);
@@ -929,7 +972,7 @@ export default function ScrabbleScreen({ onExit, initialRoomCode }: ScrabbleScre
   // =========================================================================
   if (mode === 'LOBBY' || !gameState) {
     return (
-      <div className="h-[100dvh] w-screen overflow-y-auto bg-stone-950 text-stone-100 flex flex-col items-center justify-center p-4">
+      <div className="h-full w-full overflow-y-auto bg-stone-950 text-stone-100 flex flex-col items-center justify-center p-4">
         <div className="w-full max-w-md bg-stone-900/90 border border-stone-700/80 rounded-xl p-5 shadow-2xl space-y-4">
           <div className="flex items-center justify-between border-b border-stone-800 pb-3">
             <div>
@@ -1127,9 +1170,10 @@ export default function ScrabbleScreen({ onExit, initialRoomCode }: ScrabbleScre
   const p1 = gameState.players[1];
   const activePlayer = gameState.players[gameState.turn];
 
+  const mobileBoardMaxH = vpHeight ? `${Math.max(240, vpHeight - 215)}px` : 'calc(100svh - 215px)';
   const boardDimension = isDesktop
-    ? 'min(calc(100dvh - 134px), calc(100vw - 388px), 760px)'
-    : 'min(96vw, calc(100dvh - 210px), 600px)';
+    ? 'min(calc(100vh - 134px), calc(100vw - 388px), 760px)'
+    : `min(96vw, ${mobileBoardMaxH}, 600px)`;
 
   const renderLiveStatusMessage = () => {
     if (gameState.status === 'FINISHED') {
@@ -1175,7 +1219,7 @@ export default function ScrabbleScreen({ onExit, initialRoomCode }: ScrabbleScre
   const renderTileRack = () => (
     <div
       ref={rackContainerRef}
-      className="flex items-center justify-center gap-1.5 sm:gap-2 min-h-[50px] lg:min-h-[58px] touch-none"
+      className={`flex items-center justify-center gap-1.5 sm:gap-2 ${isDesktop ? 'min-h-[58px]' : 'min-h-[50px]'} touch-none`}
     >
       {visibleRackTiles.map((tile) => {
         const isSelected = selectedTileId === tile.id;
@@ -1190,7 +1234,7 @@ export default function ScrabbleScreen({ onExit, initialRoomCode }: ScrabbleScre
             onPointerDown={(e) => handleRackTilePointerDown(e, tile)}
             onClick={() => handleRackTileClick(tile)}
             onContextMenu={(e) => e.preventDefault()}
-            className={`relative w-11 h-12 sm:w-12 sm:h-13 lg:w-[54px] lg:h-[58px] rounded-md border-2 flex items-center justify-center shadow-md transition-transform touch-none select-none ${
+            className={`relative ${isDesktop ? 'w-[54px] h-[58px]' : 'w-[min(12.5vw,48px)] h-[min(14vw,54px)]'} rounded-md border-2 flex items-center justify-center shadow-md transition-transform touch-none select-none ${
               isDraggingThis
                 ? 'opacity-25 border-dashed border-amber-400/70 bg-stone-800/60 scale-95'
                 : isSelected || isMarkedSwap
@@ -1214,13 +1258,18 @@ export default function ScrabbleScreen({ onExit, initialRoomCode }: ScrabbleScre
   );
 
   return (
-    <div className="h-[100dvh] w-screen overflow-hidden bg-stone-950 text-stone-100 flex flex-col lg:flex-row select-none">
+    <div
+      style={!isDesktop && vpHeight ? { height: `min(100%, ${vpHeight}px)` } : undefined}
+      className={`h-full w-full overflow-hidden bg-stone-950 text-stone-100 flex ${isDesktop ? 'flex-row' : 'flex-col'} select-none`}
+    >
       {/* =================================================================== */}
       {/* LEFT / MAIN COLUMN (Mobile Full Stack + Desktop Board & Rack Dock)  */}
       {/* =================================================================== */}
       <div className="flex-1 min-w-0 min-h-0 flex flex-col">
         {/* MOBILE-ONLY FIXED TOP HUD */}
-        <header className="lg:hidden shrink-0 bg-stone-900/95 border-b border-stone-800 px-2.5 py-1.5 flex items-center justify-between gap-2 z-20">
+        <header
+          className={`${isDesktop ? 'hidden' : 'flex'} shrink-0 bg-stone-900/95 border-b border-stone-800 px-2.5 py-1.5 items-center justify-between gap-2 z-20`}
+        >
           <div className="flex items-center gap-1.5 min-w-0">
             <button
               onClick={handleLeaveGame}
@@ -1286,7 +1335,9 @@ export default function ScrabbleScreen({ onExit, initialRoomCode }: ScrabbleScre
         </header>
 
         {/* MOBILE-ONLY FIXED STATUS & ZOOM STRIP */}
-        <div className="lg:hidden shrink-0 bg-stone-950 border-b border-stone-800/80 px-2.5 py-1 flex items-center justify-between gap-2 text-[11px] z-20">
+        <div
+          className={`${isDesktop ? 'hidden' : 'flex'} shrink-0 bg-stone-950 border-b border-stone-800/80 px-2.5 py-1 items-center justify-between gap-2 text-[11px] z-20`}
+        >
           <div className="truncate text-stone-300">
             {gameState.status === 'FINISHED' ? (
               <span className="text-amber-300 font-semibold">
@@ -1349,7 +1400,7 @@ export default function ScrabbleScreen({ onExit, initialRoomCode }: ScrabbleScre
               width: boardDimension,
               height: boardDimension,
             }}
-            className="relative grid grid-cols-15 grid-rows-15 gap-[1px] sm:gap-[2px] bg-stone-800 p-[2px] sm:p-1 rounded-lg shadow-2xl border border-stone-700/80 will-change-transform"
+            className="relative shrink-0 aspect-square grid grid-cols-15 grid-rows-15 gap-[1px] sm:gap-[2px] bg-stone-800 p-[2px] sm:p-1 rounded-lg shadow-2xl border border-stone-700/80 will-change-transform"
           >
             {Array.from({ length: BOARD_SIZE }).map((_, r) =>
               Array.from({ length: BOARD_SIZE }).map((__, c) => {
@@ -1387,20 +1438,30 @@ export default function ScrabbleScreen({ onExit, initialRoomCode }: ScrabbleScre
                     {tile ? (
                       <>
                         <span
-                          className={`font-bold leading-none text-[clamp(10px,2.5vw,20px)] lg:text-[clamp(13px,1.5vw,22px)] pointer-events-none ${
+                          className={`font-bold leading-none ${isDesktop ? 'text-[clamp(13px,1.5vw,22px)]' : 'text-[clamp(10px,2.5vw,20px)]'} pointer-events-none ${
                             tile.isBlank ? 'text-sky-800 underline decoration-dotted' : ''
                           }`}
                         >
                           {tile.letter}
                         </span>
-                        {!tile.isBlank && (
-                          <span className="absolute bottom-[1px] right-[1.5px] text-[clamp(6px,1.15vw,9px)] lg:text-[9px] font-bold leading-none text-stone-700 pointer-events-none">
+                        {!tile.isBlank ? (
+                          <span
+                            className={`absolute bottom-[1px] right-[1.5px] ${isDesktop ? 'text-[9px]' : 'text-[clamp(6px,1.15vw,9px)]'} font-bold leading-none text-stone-700 pointer-events-none`}
+                          >
                             {tile.points}
+                          </span>
+                        ) : (
+                          <span
+                            className={`absolute bottom-[1px] right-[1.5px] ${isDesktop ? 'text-[8px]' : 'text-[clamp(5px,1.05vw,8px)]'} font-bold leading-none text-sky-700 pointer-events-none`}
+                          >
+                            ★
                           </span>
                         )}
                       </>
                     ) : (
-                      <span className="text-[clamp(6px,1.45vw,10px)] lg:text-[10px] font-bold tracking-tighter opacity-90 pointer-events-none">
+                      <span
+                        className={`${isDesktop ? 'text-[10px]' : 'text-[clamp(6px,1.45vw,10px)]'} font-bold tracking-tighter opacity-90 pointer-events-none`}
+                      >
                         {bonusLabel(bonus)}
                       </span>
                     )}
@@ -1420,7 +1481,9 @@ export default function ScrabbleScreen({ onExit, initialRoomCode }: ScrabbleScre
         {/* FIXED BOTTOM RACK DOCK (Shared Rack; Mobile includes Actions, Desktop stays Clean) */}
         <footer className="shrink-0 bg-stone-900/95 border-t border-stone-800 z-20">
           {/* Mobile live preview bar */}
-          <div className="lg:hidden border-b border-stone-800/80 px-3 py-1 text-center text-xs min-h-[26px] flex items-center justify-center">
+          <div
+            className={`${isDesktop ? 'hidden' : 'flex'} border-b border-stone-800/80 px-3 py-1 text-center text-xs min-h-[26px] items-center justify-center`}
+          >
             {gameState.status === 'FINISHED' ? (
               <button
                 onClick={handleRematch}
@@ -1434,19 +1497,27 @@ export default function ScrabbleScreen({ onExit, initialRoomCode }: ScrabbleScre
             )}
           </div>
 
-          <div className="px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] lg:py-3 lg:px-4 space-y-2 lg:space-y-0">
-            <div className="lg:flex lg:items-center lg:justify-center lg:gap-4">
-              <span className="hidden lg:inline-block text-[10px] uppercase tracking-[0.2em] text-stone-500 font-semibold">
+          <div
+            className={
+              isDesktop
+                ? 'py-3 px-4'
+                : 'px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] space-y-2'
+            }
+          >
+            <div className={isDesktop ? 'flex items-center justify-center gap-4' : ''}>
+              <span
+                className={`${isDesktop ? 'inline-block' : 'hidden'} text-[10px] uppercase tracking-[0.2em] text-stone-500 font-semibold`}
+              >
                 Your Rack
               </span>
               {renderTileRack()}
-              <span className="hidden lg:inline-block text-[10px] text-stone-500">
+              <span className={`${isDesktop ? 'inline-block' : 'hidden'} text-[10px] text-stone-500`}>
                 Drag to arrange or place
               </span>
             </div>
 
             {/* MOBILE-ONLY ACTION BAR */}
-            <div className="lg:hidden max-w-lg mx-auto grid grid-cols-5 gap-1.5">
+            <div className={`${isDesktop ? 'hidden' : 'grid'} max-w-lg mx-auto grid-cols-5 gap-1.5`}>
               {swapMode ? (
                 <>
                   <button
@@ -1520,7 +1591,9 @@ export default function ScrabbleScreen({ onExit, initialRoomCode }: ScrabbleScre
       {/* =================================================================== */}
       {/* DESKTOP-ONLY FIXED RIGHT HUD SIDEBAR                                */}
       {/* =================================================================== */}
-      <aside className="hidden lg:flex w-[340px] shrink-0 h-full bg-stone-900/95 border-l border-stone-800 flex-col z-20">
+      <aside
+        className={`${isDesktop ? 'flex' : 'hidden'} w-[340px] shrink-0 h-full bg-stone-900/95 border-l border-stone-800 flex-col z-20`}
+      >
         {/* Top Bar */}
         <div className="p-3.5 border-b border-stone-800 flex items-center justify-between gap-2">
           <div>
@@ -1747,7 +1820,7 @@ export default function ScrabbleScreen({ onExit, initialRoomCode }: ScrabbleScre
             top: rackDrag.y,
             transform: 'translate(-50%, -68%) scale(1.12)',
           }}
-          className="fixed pointer-events-none z-[70] w-12 h-13 lg:w-[56px] lg:h-[60px] rounded-md border-2 border-amber-400 bg-amber-200 text-stone-950 shadow-[0_12px_28px_rgba(0,0,0,0.65)] flex items-center justify-center"
+          className={`fixed pointer-events-none z-[70] ${isDesktop ? 'w-[56px] h-[60px]' : 'w-12 h-13'} rounded-md border-2 border-amber-400 bg-amber-200 text-stone-950 shadow-[0_12px_28px_rgba(0,0,0,0.65)] flex items-center justify-center`}
         >
           <span className="text-2xl font-bold leading-none">
             {rackDrag.tile.isBlank ? '★' : rackDrag.tile.letter}
@@ -1757,6 +1830,73 @@ export default function ScrabbleScreen({ onExit, initialRoomCode }: ScrabbleScre
               {rackDrag.tile.points}
             </span>
           )}
+        </div>
+      )}
+
+      {/* GAME OVER SUMMARY MODAL */}
+      {gameState.status === 'FINISHED' && !dismissedGameOver && (
+        <div className="fixed inset-0 bg-black/80 flex items-center justify-center p-4 z-50">
+          <div className="bg-stone-900 border border-amber-500/75 rounded-xl p-5 w-full max-w-sm space-y-4 shadow-2xl text-center">
+            <div className="space-y-1">
+              <p className="text-[10px] uppercase tracking-[0.28em] text-amber-400/90 font-semibold">
+                Match Complete
+              </p>
+              <h2 className="text-2xl font-bold text-amber-100">
+                {gameState.winner === 'TIE'
+                  ? 'Tie Game'
+                  : `${gameState.players[gameState.winner ?? 0].name} Wins!`}
+              </h2>
+              <p className="text-xs text-stone-400">
+                {gameState.consecutivePasses >= 6
+                  ? 'Ended after 6 consecutive scoreless turns.'
+                  : 'Bag emptied and final rack played.'}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 text-left">
+              {[p0, p1].map((player, idx) => {
+                const isWinner = gameState.winner === idx;
+                return (
+                  <div
+                    key={idx}
+                    className={`rounded-lg border p-3 ${
+                      isWinner
+                        ? 'bg-amber-950/50 border-amber-500/80'
+                        : 'bg-stone-950/70 border-stone-800'
+                    }`}
+                  >
+                    <div className="text-xs font-semibold text-stone-200 truncate">
+                      {player.name}
+                    </div>
+                    <div className="text-2xl font-mono font-bold text-amber-200 mt-0.5">
+                      {player.score}
+                    </div>
+                    <div className="text-[10px] text-stone-400 mt-1.5">
+                      {player.rack.length === 0
+                        ? 'Rack cleared'
+                        : `Left: ${player.rack.map((t) => (t.isBlank ? '★' : t.letter)).join(' ')}`}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 pt-1">
+              <button
+                onClick={() => setDismissedGameOver(true)}
+                className="py-2.5 rounded-lg bg-stone-800 hover:bg-stone-700 border border-stone-700 text-xs font-semibold text-stone-200 cursor-pointer"
+              >
+                View Board
+              </button>
+              <button
+                onClick={handleRematch}
+                disabled={busy}
+                className="py-2.5 rounded-lg bg-amber-600 hover:bg-amber-500 disabled:opacity-40 text-stone-950 text-xs font-bold uppercase tracking-wider cursor-pointer"
+              >
+                Deal Rematch
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
@@ -1811,10 +1951,10 @@ export default function ScrabbleScreen({ onExit, initialRoomCode }: ScrabbleScre
       )}
 
       {/* MOBILE MOVE HISTORY DRAWER */}
-      {showHistory && (
+      {!isDesktop && showHistory && (
         <div
           onClick={() => setShowHistory(false)}
-          className="lg:hidden fixed inset-0 bg-black/70 flex justify-end z-40"
+          className="fixed inset-0 bg-black/70 flex justify-end z-40"
         >
           <div
             onClick={(e) => e.stopPropagation()}

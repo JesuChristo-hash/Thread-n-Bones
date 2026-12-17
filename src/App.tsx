@@ -8448,7 +8448,7 @@ export default function App() {
       return (
         <div
           id="scrabble-viewport"
-          className="fixed inset-0 z-[10000] h-[100dvh] w-screen overflow-hidden bg-stone-950"
+          className="fixed inset-0 z-[10000] overflow-hidden bg-stone-950 overscroll-none"
         >
           <React.Suspense
             fallback={

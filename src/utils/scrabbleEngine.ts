@@ -428,14 +428,40 @@ function finalizeGame(
     { ...state.players[1] },
   ];
 
+  let endRecord: MoveRecord | null = null;
+
   if (emptiedByPlayer !== null) {
     const other: 0 | 1 = emptiedByPlayer === 0 ? 1 : 0;
     const leftover = rackPointValue(players[other].rack);
     players[emptiedByPlayer].score += leftover;
     players[other].score = Math.max(0, players[other].score - leftover);
+    if (leftover > 0) {
+      endRecord = {
+        playerIndex: emptiedByPlayer,
+        playerName: players[emptiedByPlayer].name,
+        action: 'PLAY',
+        words: [`End bonus (${players[other].name}'s rack: -${leftover})`],
+        score: leftover,
+        cells: [],
+        timestamp: Date.now(),
+      };
+    }
   } else {
-    players[0].score = Math.max(0, players[0].score - rackPointValue(players[0].rack));
-    players[1].score = Math.max(0, players[1].score - rackPointValue(players[1].rack));
+    const d0 = rackPointValue(players[0].rack);
+    const d1 = rackPointValue(players[1].rack);
+    players[0].score = Math.max(0, players[0].score - d0);
+    players[1].score = Math.max(0, players[1].score - d1);
+    if (d0 > 0 || d1 > 0) {
+      endRecord = {
+        playerIndex: state.turn,
+        playerName: 'Endgame',
+        action: 'PASS',
+        words: [`Rack deductions: ${players[0].name} -${d0}, ${players[1].name} -${d1}`],
+        score: 0,
+        cells: [],
+        timestamp: Date.now(),
+      };
+    }
   }
 
   let winner: 0 | 1 | 'TIE' = 'TIE';
@@ -447,6 +473,7 @@ function finalizeGame(
     players,
     status: 'FINISHED',
     winner,
+    history: endRecord ? [endRecord, ...state.history].slice(0, 40) : state.history,
     updatedAt: Date.now(),
   };
 }
@@ -495,7 +522,7 @@ export function applyPlayMove(
     turn: activeIdx === 0 ? 1 : 0,
     turnNumber: state.turnNumber + 1,
     consecutivePasses: 0,
-    status: 'PLAYING',
+    status: state.status === 'WAITING' ? 'WAITING' : 'PLAYING',
     lastMove: record,
     history: [record, ...state.history].slice(0, 40),
     updatedAt: Date.now(),
