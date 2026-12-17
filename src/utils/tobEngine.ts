@@ -1,4 +1,25 @@
 import {
+  ALL_LIQUID_KINDS,
+  LIQUID_DEFS,
+  LiquidKind,
+  LiquidMixture,
+  TileLiquid,
+  addLiquidToPool,
+  getLiquidColor,
+  getMixtureSummary,
+  normalizeMixture,
+} from './tob/tobLiquids';
+
+export {
+  ALL_LIQUID_KINDS,
+  LIQUID_DEFS,
+  addLiquidToPool,
+  getLiquidColor,
+  getMixtureSummary,
+};
+export type { LiquidKind, LiquidMixture, TileLiquid };
+
+import {
   CompressedZoneRecord,
   compressZoneRecord,
   decompressZoneRecord,
@@ -71,7 +92,6 @@ export interface OverworldTile {
   visited: boolean;
 }
 
-export type LiquidKind = 'water' | 'blood' | 'oil' | 'acid';
 
 export type FactionId = 'player' | 'beasts' | 'undead' | 'hive' | 'zealots' | 'merchants';
 
@@ -524,6 +544,7 @@ export interface TobItem {
   isPickaxe?: boolean;
   weight?: number;
   isTradeGood?: boolean;
+  exoticPhial?: LiquidKind;
   av?: number;
   dv?: number;
   healHp?: number;
@@ -611,7 +632,7 @@ export interface TobActor {
   stance?: LongBladeStance;
   cleavePenalty?: number;
   stunTurns?: number;
-  flasks?: Record<LiquidKind, number>;
+  flasks?: Partial<Record<LiquidKind, number>>;
   mealBuff?: MealBuff | null;
   installedCybernetics?: CyberneticId[];
   mutationPoints?: number;
@@ -647,6 +668,7 @@ export interface TobActor {
   hitFlash: number;
   aiState: 'idle' | 'hunting';
   lastSeenPlayer: { x: number; y: number } | null;
+  naturalAV?: number;
 }
 
 export interface LogEntry {
@@ -858,6 +880,7 @@ interface ItemTemplate {
   isPickaxe?: boolean;
   weight?: number;
   isTradeGood?: boolean;
+  exoticPhial?: LiquidKind;
   av?: number;
   dv?: number;
   healHp?: number;
@@ -1623,6 +1646,50 @@ const ITEM_TEMPLATES: ItemTemplate[] = [
     minDepth: 1,
     description: 'Trade good (0.2 lbs). Near-weightless wealth that always trades at a fixed 120 drams.',
   },
+  {
+    name: 'Phial of Cloning Draught',
+    kind: 'consumable',
+    glyph: '!',
+    color: '#f472b6',
+    weight: 0.5,
+    exoticPhial: 'cloning_draught',
+    valueDrams: 95,
+    minDepth: 1,
+    description: 'Adds 2 drams of Cloning Draught to your flasks. Pour on any creature or merchant to clone them.',
+  },
+  {
+    name: 'Phial of Neutron Flux',
+    kind: 'consumable',
+    glyph: '!',
+    color: '#e879f9',
+    weight: 1,
+    exoticPhial: 'neutron_flux',
+    valueDrams: 110,
+    minDepth: 2,
+    description: 'Adds 2 drams of Neutron Flux to your flasks. +1 permanent AV on self (15% collapse) or micro-singularity.',
+  },
+  {
+    name: 'Phial of Molten Lava',
+    kind: 'consumable',
+    glyph: '!',
+    color: '#f97316',
+    weight: 1,
+    exoticPhial: 'lava',
+    valueDrams: 45,
+    minDepth: 1,
+    description: 'Adds 2 drams of Molten Lava to your flasks. Scorches foes and cools to shale when doused.',
+  },
+  {
+    name: 'Phial of Warm Static',
+    kind: 'consumable',
+    glyph: '!',
+    color: '#2dd4bf',
+    weight: 0.5,
+    exoticPhial: 'warm_static',
+    valueDrams: 125,
+    minDepth: 2,
+    description: 'Adds 2 drams of Warm Static to your flasks. Scrambles reality on whatever it touches.',
+  },
 ];
 
 interface EnemyTemplate {
@@ -2055,6 +2122,7 @@ export function hasEquippedWeaponClass(actor: TobActor, cls: WeaponClass): boole
 
 export function getActorAV(actor: TobActor): number {
   let av = actor.baseAV + (actor.glowcrust ? 1 : 0) - (actor.cleavePenalty ?? 0);
+  av += actor.naturalAV ?? 0;
   if (actor.mutations.includes('carapace')) av += 2 + getMutationRank(actor, 'carapace');
   if (actor.defects?.includes('brittle_bones')) av = Math.max(0, av - 2);
   if (hasCybernetic(actor, 'dermal_insulation')) av += 1;
@@ -2574,6 +2642,7 @@ function createItemFromTemplate(
     isPickaxe: tpl.isPickaxe,
     weight: tpl.weight,
     isTradeGood: tpl.isTradeGood,
+    exoticPhial: tpl.exoticPhial,
     av: tpl.av,
     dv: tpl.dv,
     healHp: tpl.healHp,
@@ -5594,6 +5663,16 @@ export function performUseOrEquipItem(prev: TobGameState, itemId: string): TobGa
   const state = cloneForMutation(prev);
 
   if (item.kind === 'consumable') {
+    if (item.exoticPhial) {
+      const flasks = state.player.flasks ?? { water: 0, oil: 0, acid: 0, blood: 0 };
+      flasks[item.exoticPhial] = (flasks[item.exoticPhial] ?? 0) + 2;
+      state.player.flasks = flasks;
+      state.player.inventory = state.player.inventory.filter((it) => it.id !== item.id);
+      const label = LIQUID_DEFS[item.exoticPhial]?.label ?? item.exoticPhial;
+      pushLog(state, `Decanted 2 drams of ${label} into your flasks. Pour it from the flask bar.`, 'mutation');
+      state.pendingAudio.push('drink');
+      return state;
+    }
     state.player.inventory = state.player.inventory.filter((i) => i.id !== itemId);
     if (item.tonicKind === 'salve') {
       const before = state.player.hp;
@@ -6787,6 +6866,7 @@ export function performPourLiquid(
     return state;
   }
 
+  const pourAmount = LIQUID_DEFS[liquid]?.exotic ? 1 : 2;
   if (liquid === 'water') {
     if (state.player.waterDrams < 2) {
       pushLog(state, 'Need at least 2 drams of fresh water to pour.', 'water');
@@ -6797,10 +6877,10 @@ export function performPourLiquid(
     const flasks = state.player.flasks ?? { water: 0, oil: 0, acid: 0, blood: 0 };
     const avail = flasks[liquid] ?? 0;
     if (avail <= 0) {
-      pushLog(state, `Your ${liquid} flask is empty.`, 'info');
+      pushLog(state, `Your ${LIQUID_DEFS[liquid]?.label ?? liquid} flask is empty.`, 'info');
       return state;
     }
-    flasks[liquid] = Math.max(0, avail - Math.min(2, avail));
+    flasks[liquid] = Math.max(0, avail - Math.min(pourAmount, avail));
     state.player.flasks = flasks;
   }
 
@@ -6808,45 +6888,197 @@ export function performPourLiquid(
     (a) => a.x === targetX && a.y === targetY
   );
 
+  // --- Standard & Mixing Liquids ---
   if (liquid === 'water') {
-    tile.fireTurns = 0;
-    tile.liquid = { kind: 'water', drams: (tile.liquid?.kind === 'water' ? tile.liquid.drams : 0) + 2 };
-    for (const a of targetActors) {
-      a.burnTurns = 0;
-      a.temp = 25;
-      state.recentPopups.push({ x: a.x, y: a.y, text: 'DOUSED', color: '#38bdf8' });
-    }
-    pushLog(state, `You pour 2 drams of fresh water at (${targetX},${targetY}).`, 'water');
-  } else if (liquid === 'oil') {
-    tile.liquid = { kind: 'oil', drams: (tile.liquid?.kind === 'oil' ? tile.liquid.drams : 0) + 4 };
-    if ((tile.fireTurns ?? 0) > 0) {
-      tile.fireTurns = 6;
-      pushLog(state, 'The poured oil erupts into a roaring blaze!', 'crit');
+    if (tile.liquid?.kind === 'lava') {
+      tile.liquid = null;
+      tile.fireTurns = 0;
+      pushLog(state, 'Fresh water hisses against molten lava, solidifying it into walkable shale!', 'water');
     } else {
-      pushLog(state, `You slick the floor at (${targetX},${targetY}) with volatile oil.`, 'system');
-    }
-  } else if (liquid === 'acid') {
-    tile.liquid = { kind: 'acid', drams: (tile.liquid?.kind === 'acid' ? tile.liquid.drams : 0) + 4 };
-    for (const a of targetActors) {
-      a.hp -= 5;
-      state.recentPopups.push({ x: a.x, y: a.y, text: '-5 ACID', color: '#a3e635' });
-    }
-    state.enemies = state.enemies.filter((e) => {
-      if (e.hp <= 0) {
-        state.player.xp += e.xpReward;
-        pushLog(state, `The ${e.name} dissolves in poured acid (+${e.xpReward} XP)!`, 'crit');
-        return false;
+      tile.fireTurns = 0;
+      tile.liquid = addLiquidToPool(tile.liquid, 'water', 2);
+      for (const a of targetActors) {
+        a.burnTurns = 0;
+        a.temp = Math.min(a.temp ?? 25, 22);
       }
-      return true;
-    });
-    pushLog(state, `You splash sizzling acid across (${targetX},${targetY})!`, 'combat');
-  } else {
-    tile.liquid = { kind: 'blood', drams: 4 };
-    pushLog(state, `You pour blood across (${targetX},${targetY}).`, 'info');
+      pushLog(state, `You pour fresh water (${getMixtureSummary(tile.liquid)}).`, 'water');
+    }
+  } else if (liquid === 'oil') {
+    tile.liquid = addLiquidToPool(tile.liquid, 'oil', 2);
+    pushLog(state, `You slick the ground with oil (${getMixtureSummary(tile.liquid)}).`, 'info');
+  } else if (liquid === 'acid') {
+    tile.liquid = addLiquidToPool(tile.liquid, 'acid', 2);
+    for (const a of targetActors) {
+      const dmg = 6;
+      a.hp -= dmg;
+      a.hitFlash = 1;
+      state.recentPopups.push({ x: a.x, y: a.y, text: `-${dmg} ACID`, color: '#a3e635' });
+    }
+    pushLog(state, `You splash corrosive acid (${getMixtureSummary(tile.liquid)})!`, 'combat');
+  } else if (liquid === 'blood') {
+    tile.liquid = addLiquidToPool(tile.liquid, 'blood', 2);
+    pushLog(state, `You pour blood (${getMixtureSummary(tile.liquid)}).`, 'info');
   }
 
-  state.pendingAudio.push('drink');
+  // --- Phase 4.2: Reality-Breaking Exotic Liquids ---
+  else if (liquid === 'cloning_draught') {
+    if (targetActors.length > 0) {
+      const src = targetActors[0];
+      const spawnSpot = (() => {
+        for (let r = 1; r <= 3; r++) {
+          for (let dy = -r; dy <= r; dy++) {
+            for (let dx = -r; dx <= r; dx++) {
+              const tx = src.x + dx;
+              const ty = src.y + dy;
+              if (
+                inBounds(tx, ty) &&
+                isZoneTileWalkable(state.tiles[idxOf(tx, ty)]) &&
+                !(state.player.x === tx && state.player.y === ty) &&
+                !state.enemies.some((e) => e.x === tx && e.y === ty)
+              ) {
+                return { x: tx, y: ty };
+              }
+            }
+          }
+        }
+        return null;
+      })();
+
+      if (spawnSpot) {
+        const cloneId = `clone_${state.nextId++}`;
+        const clonedStock = src.shopStock
+          ? src.shopStock.map((it) => ({ ...it, id: `it_${state.nextId++}` }))
+          : undefined;
+        const clone: TobActor = {
+          ...JSON.parse(JSON.stringify(src)),
+          id: cloneId,
+          name: src.name.startsWith('Clone of ') ? src.name : `Clone of ${src.name}`,
+          x: spawnSpot.x,
+          y: spawnSpot.y,
+          isPlayer: false,
+          isFollower: src.isPlayer ? true : src.isFollower,
+          faction: src.isPlayer ? 'player' : src.faction,
+          hp: src.maxHp,
+          shopStock: clonedStock,
+          energy: 0,
+        };
+        state.enemies.push(clone);
+        state.recentPopups.push({ x: clone.x, y: clone.y, text: 'CLONED!', color: '#f472b6' });
+        pushLog(
+          state,
+          `Iridescent pink mist coalesces! ${clone.name} steps out of the Cloning Draught${clonedStock ? ' with duplicated wares' : ''}!`,
+          'mutation'
+        );
+      } else {
+        tile.liquid = addLiquidToPool(tile.liquid, 'cloning_draught', 1);
+        pushLog(state, 'Cloning Draught pools on the floor — no adjacent space for a twin to form.', 'mutation');
+      }
+    } else {
+      tile.liquid = addLiquidToPool(tile.liquid, 'cloning_draught', 1);
+      pushLog(state, 'You pour shimmering Cloning Draught onto the ground.', 'mutation');
+    }
+  } else if (liquid === 'neutron_flux') {
+    const onSelf = targetX === state.player.x && targetY === state.player.y;
+    if (onSelf) {
+      if (nextRand(state) < 0.15) {
+        const dmg = 45;
+        state.player.hp -= dmg;
+        state.player.hitFlash = 1;
+        state.recentPopups.push({ x: state.player.x, y: state.player.y, text: `-${dmg} COLLAPSE`, color: '#e879f9' });
+        pushLog(state, 'GRAVITATIONAL COLLAPSE! The Neutron Flux crushes your frame for 45 damage!', 'damage');
+        if (state.player.hp <= 0) {
+          state.gameOver = true;
+          state.deathCause = 'Crushed by a Neutron Flux gravitational collapse';
+        }
+      } else {
+        state.player.naturalAV = (state.player.naturalAV ?? 0) + 1;
+        state.recentPopups.push({ x: state.player.x, y: state.player.y, text: '+1 AV', color: '#e879f9' });
+        pushLog(state, 'Your cells condense under degenerate pressure! Permanently gained +1 Natural AV.', 'mutation');
+      }
+    } else {
+      // Micro-singularity detonation
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const tx = targetX + dx;
+          const ty = targetY + dy;
+          if (!inBounds(tx, ty)) continue;
+          const t = state.tiles[idxOf(tx, ty)];
+          if (t.kind === 'wall' || t.kind === 'door' || t.kind === 'vault_door') {
+            if (tx > 0 && tx < MAP_W - 1 && ty > 0 && ty < MAP_H - 1) {
+              t.kind = 'floor';
+            }
+          }
+          for (const e of state.enemies) {
+            if (e.x === tx && e.y === ty) {
+              e.hp -= 32;
+              e.hitFlash = 1;
+              state.recentPopups.push({ x: e.x, y: e.y, text: '-32 FLUX', color: '#e879f9' });
+            }
+          }
+        }
+      }
+      state.enemies = state.enemies.filter((e) => e.hp > 0);
+      pushLog(state, 'NEUTRON FLUX DETONATION! A micro-singularity shears through stone and flesh!', 'crit');
+    }
+  } else if (liquid === 'lava') {
+    if (tile.liquid?.kind === 'water' || (tile.iceTurns ?? 0) > 0) {
+      tile.liquid = null;
+      tile.iceTurns = 0;
+      pushLog(state, 'Molten lava hisses against water/ice and cools into walkable shale!', 'info');
+    } else {
+      tile.liquid = addLiquidToPool(tile.liquid, 'lava', 2);
+      tile.fireTurns = 8;
+      for (const a of targetActors) {
+        a.hp -= 14;
+        a.burnTurns = Math.max(a.burnTurns ?? 0, 4);
+        a.temp = Math.max(a.temp ?? 25, 180);
+        state.recentPopups.push({ x: a.x, y: a.y, text: '-14 LAVA', color: '#f97316' });
+      }
+      pushLog(state, 'You pour incandescent Molten Lava!', 'combat');
+    }
+  } else if (liquid === 'warm_static') {
+    const onSelf = targetX === state.player.x && targetY === state.player.y;
+    const targetEnemy = state.enemies.find((e) => e.x === targetX && e.y === targetY);
+    const groundItemIdx = state.groundItems.findIndex((it) => it.x === targetX && it.y === targetY);
+
+    if (onSelf) {
+      const keys: Array<keyof Attributes> = ['str', 'agi', 'tou', 'int', 'wil', 'ego'];
+      const up = keys[Math.floor(nextRand(state) * keys.length)];
+      const down = keys[Math.floor(nextRand(state) * keys.length)];
+      state.player.attrs[up] += 2;
+      if (down !== up) state.player.attrs[down] = Math.max(8, state.player.attrs[down] - 1);
+      state.recentPopups.push({ x: state.player.x, y: state.player.y, text: `${up.toUpperCase()} +2`, color: '#2dd4bf' });
+      pushLog(
+        state,
+        `Warm Static scrambles your timeline! ${up.toUpperCase()} +2${down !== up ? `, ${down.toUpperCase()} -1` : ''}.`,
+        'mutation'
+      );
+    } else if (targetEnemy) {
+      const glyphs = ['&', '%', '?', '@', 'X', 'W', 'S'];
+      const colors = ['#2dd4bf', '#f472b6', '#fde047', '#a855f7', '#fb923c'];
+      targetEnemy.glyph = glyphs[Math.floor(nextRand(state) * glyphs.length)];
+      targetEnemy.color = colors[Math.floor(nextRand(state) * colors.length)];
+      targetEnemy.name = `Entropic ${targetEnemy.name.replace(/^Entropic /, '')}`;
+      targetEnemy.hp = Math.max(1, Math.round(targetEnemy.maxHp * (0.4 + nextRand(state) * 0.8)));
+      state.recentPopups.push({ x: targetEnemy.x, y: targetEnemy.y, text: 'GLITCHED', color: '#2dd4bf' });
+      pushLog(state, `Warm Static scrambles ${targetEnemy.name} into an entropic anomaly!`, 'mutation');
+    } else if (groundItemIdx !== -1) {
+      const tpl = ITEM_TEMPLATES[Math.floor(nextRand(state) * ITEM_TEMPLATES.length)];
+      const replacement = createItemFromTemplate(state, tpl);
+      replacement.x = targetX;
+      replacement.y = targetY;
+      const oldName = state.groundItems[groundItemIdx].name;
+      state.groundItems[groundItemIdx] = replacement;
+      state.recentPopups.push({ x: targetX, y: targetY, text: 'TRANSMUTED', color: '#2dd4bf' });
+      pushLog(state, `Warm Static transmutes ${oldName} into ${replacement.name}!`, 'loot');
+    } else {
+      tile.liquid = addLiquidToPool(tile.liquid, 'warm_static', 1);
+      pushLog(state, 'Warm Static crackles across the floor in shifting cyan-gold static.', 'mutation');
+    }
+  }
+
   state.player.energy -= 100;
+  state.pendingAudio.push('drink');
   advanceScheduler(state);
   return state;
 }
@@ -8135,11 +8367,7 @@ export function getActorCarryWeight(actor: TobActor): number {
   // Every dram of fresh water & flask liquid weighs 0.25 lbs (Qud standard)
   total += Math.max(0, actor.waterDrams) * 0.25;
   if (actor.flasks) {
-    const flaskDrams =
-      (actor.flasks.water ?? 0) +
-      (actor.flasks.oil ?? 0) +
-      (actor.flasks.acid ?? 0) +
-      (actor.flasks.blood ?? 0);
+    const flaskDrams = Object.values(actor.flasks).reduce((s, v) => s + (v ?? 0), 0);
     total += flaskDrams * 0.25;
   }
   return Math.round(total * 10) / 10;

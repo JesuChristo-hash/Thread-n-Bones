@@ -166,6 +166,10 @@ const LIQUID_COLORS: Record<LiquidKind, string> = {
   blood: '#dc2626',
   oil: '#78716c',
   acid: '#a3e635',
+  cloning_draught: '#f472b6',
+  neutron_flux: '#e879f9',
+  lava: '#f97316',
+  warm_static: '#2dd4bf',
 };
 
 const LOG_TONE_CLASS: Record<LogTone, string> = {
