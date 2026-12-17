@@ -143,6 +143,69 @@ export default function SplashScreen({
     setAudioEnabled(true);
     setScreen('CAVERNS_OF_TOB');
   }, [setAudioEnabled, setScreen]);
+  const [scrabbleHoldGlow, setScrabbleHoldGlow] = React.useState(0);
+  const scrabbleHoldStartRef = React.useRef<number | null>(null);
+  const scrabbleHoldRafRef = React.useRef<number | null>(null);
+  const scrabbleHoldTriggeredRef = React.useRef(false);
+  const scrabbleWasLongPressRef = React.useRef(false);
+
+  const triggerSecretScrabble = React.useCallback(() => {
+    try { playSound('bone'); } catch {}
+    setShowDiscordPrompt(false);
+    setDiscordError(false);
+    setScreen('SCRABBLE');
+  }, [setDiscordError, setScreen, setShowDiscordPrompt]);
+
+  const cancelScrabbleHold = React.useCallback(() => {
+    if (scrabbleHoldRafRef.current !== null) {
+      window.cancelAnimationFrame(scrabbleHoldRafRef.current);
+      scrabbleHoldRafRef.current = null;
+    }
+    scrabbleHoldStartRef.current = null;
+    if (!scrabbleHoldTriggeredRef.current) {
+      setScrabbleHoldGlow(0);
+    }
+  }, []);
+
+  const startScrabbleHold = React.useCallback((e: React.PointerEvent<HTMLButtonElement>) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (scrabbleHoldRafRef.current !== null) {
+      window.cancelAnimationFrame(scrabbleHoldRafRef.current);
+    }
+    scrabbleHoldTriggeredRef.current = false;
+    scrabbleWasLongPressRef.current = false;
+    scrabbleHoldStartRef.current = performance.now();
+    setScrabbleHoldGlow(0);
+
+    const step = (now: number) => {
+      if (scrabbleHoldStartRef.current === null) return;
+      const elapsed = now - scrabbleHoldStartRef.current;
+      if (elapsed >= 350) scrabbleWasLongPressRef.current = true;
+      if (elapsed >= 4000) {
+        scrabbleHoldStartRef.current = null;
+        scrabbleHoldRafRef.current = null;
+        scrabbleHoldTriggeredRef.current = true;
+        setScrabbleHoldGlow(0);
+        triggerSecretScrabble();
+        return;
+      }
+      if (elapsed >= 800) {
+        const t = Math.min(1, (elapsed - 800) / 3200);
+        setScrabbleHoldGlow(t * (0.25 + 0.75 * t));
+      }
+      scrabbleHoldRafRef.current = window.requestAnimationFrame(step);
+    };
+    scrabbleHoldRafRef.current = window.requestAnimationFrame(step);
+  }, [triggerSecretScrabble]);
+
+  React.useEffect(() => {
+    if (!showDiscordPrompt) cancelScrabbleHold();
+    return () => {
+      if (scrabbleHoldRafRef.current !== null) {
+        window.cancelAnimationFrame(scrabbleHoldRafRef.current);
+      }
+    };
+  }, [showDiscordPrompt, cancelScrabbleHold]);
 
   React.useEffect(() => {
     const onSecretShortcut = (e: KeyboardEvent) => {
@@ -649,11 +712,32 @@ export default function SplashScreen({
 
              <div className="flex gap-3 justify-center mt-2">
                <button
-                 type="submit"
-                 className="flex-1 py-2 px-4 bg-gradient-to-b from-[#3d1414] to-[#220909] hover:from-[#521a1a] hover:to-[#2e0c0c] border border-[#8f3028]/90 hover:border-[#d49a6a]/90 text-[#f3dfb8] hover:text-white font-['Cinzel',_serif] font-bold text-xs uppercase tracking-[0.22em] shadow-[0_4px_14px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,200,160,0.12)] active:translate-y-[1px] transition-all cursor-pointer"
-               >
-                 ロック解除
-               </button>
+                type="submit"
+                onPointerDown={startScrabbleHold}
+                onPointerUp={cancelScrabbleHold}
+                onPointerLeave={cancelScrabbleHold}
+                onPointerCancel={cancelScrabbleHold}
+                onContextMenu={(e) => e.preventDefault()}
+                onClick={(e) => {
+                  if (scrabbleWasLongPressRef.current || scrabbleHoldTriggeredRef.current) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    scrabbleWasLongPressRef.current = false;
+                  }
+                }}
+                style={
+                  scrabbleHoldGlow > 0
+                    ? {
+                        boxShadow: `0 0 ${(10 + scrabbleHoldGlow * 24).toFixed(1)}px rgba(251, 191, 36, ${(0.3 + scrabbleHoldGlow * 0.65).toFixed(2)}), 0 0 ${(16 + scrabbleHoldGlow * 34).toFixed(1)}px rgba(220, 38, 38, ${(0.35 + scrabbleHoldGlow * 0.6).toFixed(2)})`,
+                        filter: `brightness(${(1 + scrabbleHoldGlow * 0.65).toFixed(2)})`,
+                        transition: 'none',
+                      }
+                    : undefined
+                }
+                className="flex-1 py-2 px-4 bg-gradient-to-b from-[#3d1414] to-[#220909] hover:from-[#521a1a] hover:to-[#2e0c0c] border border-[#8f3028]/90 hover:border-[#d49a6a]/90 text-[#f3dfb8] hover:text-white font-['Cinzel',_serif] font-bold text-xs uppercase tracking-[0.22em] shadow-[0_4px_14px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,200,160,0.12)] active:translate-y-[1px] transition-all cursor-pointer touch-none select-none"
+              >
+                ロック解除
+              </button>
                <button
                  type="button"
                  onClick={() => {

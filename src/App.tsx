@@ -33,6 +33,7 @@ const BoneStudScreen = React.lazy(() => import('./components/BoneStudScreen'));
 const NachtCoopLobby = React.lazy(() => import('./components/NachtCoopLobby'));
 const OccultRtsScreen = React.lazy(() => import('./components/OccultRtsScreen'));
 const CavernsOfTobScreen = React.lazy(() => import('./components/CavernsOfTobScreen'));
+const ScrabbleScreen = React.lazy(() => import('./components/ScrabbleScreen'));
 import type { NachtCoopConfig } from './utils/nachtCoop';
 import GameOverScreen from './components/GameOverScreen';
 import SplashScreen from './components/SplashScreen';
@@ -254,7 +255,21 @@ export default function App() {
   }, []);
 
   // --- Game Flow & Navigation ---
-  const [screen, setScreenRaw] = useState<ScreenState>('SPLASH');
+  const [initialScrabbleRoom, setInitialScrabbleRoom] = useState<string | undefined>(() => {
+    try {
+      const code = new URLSearchParams(window.location.search).get('tiles')?.trim().toUpperCase();
+      return code && code !== 'LOBBY' && code.length >= 4 ? code : undefined;
+    } catch {
+      return undefined;
+    }
+  });
+  const [screen, setScreenRaw] = useState<ScreenState>(() => {
+    try {
+      return new URLSearchParams(window.location.search).has('tiles') ? 'SCRABBLE' : 'SPLASH';
+    } catch {
+      return 'SPLASH';
+    }
+  });
   const [logs, setLogs] = useState<string[]>(['> System initialized. Awaiting lineage selection...']);
   const [showPauseMenu, setShowPauseMenu] = useState<boolean>(false);
   const [actCutscene, setActCutscene] = useState<number | null>(null);
@@ -1606,7 +1621,7 @@ export default function App() {
   };
 
   useEffect(() => {
-    if (screen === 'SPLASH' || screen === 'OCCULT_RTS' || screen === 'CAVERNS_OF_TOB' || screen === 'DECK_SELECT' || screen === 'DRAFT' || screen === 'DUEL' || screen === 'GAME_OVER' || preDuelMapRef.current !== null) {
+    if (screen === 'SPLASH' || screen === 'OCCULT_RTS' || screen === 'CAVERNS_OF_TOB' || screen === 'SCRABBLE' || screen === 'DECK_SELECT' || screen === 'DRAFT' || screen === 'DUEL' || screen === 'GAME_OVER' || preDuelMapRef.current !== null) {
       return;
     }
     if (masterDeck && masterDeck.length > 0) {
@@ -2210,6 +2225,8 @@ export default function App() {
       if (ChiptuneAudio.currentTrack !== 'battle') {
         ChiptuneAudio.playBattle?.(1.0);
       }
+    } else if (screen === 'SCRABBLE') {
+      // Leave board audio quiet so mobile sessions don't blast dungeon/battle tracks
     } else if (screen === 'CAVERNS_OF_TOB') {
       if (
         ChiptuneAudio.currentTrack !== 'caverns-of-tob' &&
@@ -4375,7 +4392,7 @@ export default function App() {
           return;
         }
         if (s.screen !== 'SPLASH' && s.screen !== 'GAME_OVER' && s.screen !== 'CREATURE_ARENA' &&
-          s.screen !== 'CAVERNS_OF_TOB' && s.screen !== 'BONE_STUD' && s.screen !== 'NACHT_COOP' && s.screen !== 'OCCULT_RTS') {
+          s.screen !== 'CAVERNS_OF_TOB' && s.screen !== 'BONE_STUD' && s.screen !== 'NACHT_COOP' && s.screen !== 'OCCULT_RTS' && s.screen !== 'SCRABBLE') {
           e.preventDefault();
           s.setShowPauseMenu(true);
         }
@@ -4396,6 +4413,7 @@ export default function App() {
           s.screen !== 'DECK_SELECT' &&
           s.screen !== 'CREATURE_ARENA' &&
           s.screen !== 'CAVERNS_OF_TOB' &&
+          s.screen !== 'SCRABBLE' &&
           s.screen !== 'GAME_OVER' &&
           s.screen !== 'DEV_MENU'
         ) {
@@ -8374,6 +8392,32 @@ export default function App() {
       />
     );
   };
+
+    if (screen === 'SCRABBLE') {
+      return (
+        <div
+          id="scrabble-viewport"
+          className="fixed inset-0 z-[10000] h-[100dvh] w-screen overflow-hidden bg-stone-950"
+        >
+          <React.Suspense
+            fallback={
+              <div className="h-full w-full flex items-center justify-center bg-stone-950 text-amber-200 font-mono text-xs tracking-widest uppercase">
+                Loading Bone &amp; Tile...
+              </div>
+            }
+          >
+            <ScrabbleScreen
+              initialRoomCode={initialScrabbleRoom}
+              onExit={() => {
+                setInitialScrabbleRoom(undefined);
+                prevScreenRef.current = 'SCRABBLE';
+                setScreen('SPLASH');
+              }}
+            />
+          </React.Suspense>
+        </div>
+      );
+    }
 
     return (
       <div

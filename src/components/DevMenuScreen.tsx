@@ -1348,6 +1348,16 @@ export default function DevMenuScreen({
                   >
                     Caverns of Tob
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      addLog('[DEV] Launching Bone & Tile (Scrabble).');
+                      setScreen('SCRABBLE');
+                    }}
+                    className="px-3 py-1.5 bg-[#1b140b] hover:bg-[#2d2111] border border-[#d97706]/75 hover:border-[#fbbf24] text-[10px] font-mono font-bold uppercase tracking-[0.14em] text-[#fcd34d] transition-colors cursor-pointer"
+                  >
+                    Bone &amp; Tile
+                  </button>
                   {(['The Weaver', 'Zealot', 'The Begotten'] as const).map((bKey) => (
                     <button
                       key={bKey}

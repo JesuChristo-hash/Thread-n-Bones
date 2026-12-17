@@ -82,7 +82,7 @@ export type ScreenState =
   | 'EVENT_HOARDER_SEARCH'
   | 'FIRST_PERSON_TEST'
   | 'CREATURE_ARENA'
-  | 'BONE_STUD' | 'NACHT_COOP' | 'OCCULT_RTS' | 'CAVERNS_OF_TOB';
+  | 'BONE_STUD' | 'NACHT_COOP' | 'OCCULT_RTS' | 'CAVERNS_OF_TOB' | 'SCRABBLE';
 
 export interface RunStats {
   bossesDefeated: number;       // x
