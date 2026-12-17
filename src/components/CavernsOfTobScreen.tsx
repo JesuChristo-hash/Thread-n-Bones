@@ -10,12 +10,15 @@ import {
   Hourglass,
   LogOut,
   Map as MapIcon,
+  Menu,
+  Volume2,
   Shield,
   Sparkles,
   Crosshair,
   FastForward,
   Swords,
   User,
+  BookOpen,
   Users,
   Zap,
 } from 'lucide-react';
@@ -58,12 +61,22 @@ import {
   performUnequipPart,
   performUseAbility,
   performUseOrEquipItem,
+  performDisassembleItem,
+  performExamineItem,
   performFireMissile,
+  performModItem,
+  performRequestQuest,
   performToggleSprint,
   performWait,
   performWaterRitual,
   TobAudioCue,
+  clearTobSave,
+  getTobSaveMeta,
+  loadTobGame,
+  saveTobGame,
+  TobActor,
   TobGameState,
+  TobSaveMeta,
 } from '../utils/tobEngine';
 
 export interface CavernsOfTobScreenProps {
@@ -209,8 +222,209 @@ function playTobAudioCues(cues: TobAudioCue[]) {
   } catch {}
 }
 
+
+// ============================================================================
+// Procedural 12x12 Qud-Style Pixel Pilgrim Sprite (Map Canvas + Corner HUD)
+// Reacts to Genotype (Mutant vs True Kin), Mutations (Arms, Horns, Carapace),
+// and Live Statuses (Burning, Frozen, Phased, Glowcrust).
+// ============================================================================
+function buildPilgrimSprite(actor: TobActor): {
+  grid: string[];
+  palette: Record<string, string>;
+  alpha: number;
+} {
+  const isTrueKin = actor.cybernetic !== null;
+  const hasArms = actor.mutations.includes('multiple_arms');
+  const hasHorns = actor.mutations.includes('horns');
+  const hasCarapace = actor.mutations.includes('carapace');
+
+  const base = isTrueKin
+    ? [
+        '...CCCCCC...',
+        '..CCCCCCCC..',
+        '..CSSSSSSC..',
+        '...CCCCCC...',
+        '.CWWWWWWWWC.',
+        '.WWWWWWWWWW.',
+        '..WWBWWBWW..',
+        '..WWWWWWWW..',
+        '...WWWWWW...',
+        '...WW..WW...',
+        '..WW....WW..',
+        '..CC....CC..',
+      ]
+    : [
+        '....CCC.....',
+        '...CCCCC....',
+        '...CSWSC....',
+        '..CWWWWWC...',
+        '..WWWWWWW.B.',
+        '.WWWWWWWW.B.',
+        '.WWBWWBWW.B.',
+        '..WWWWWWW.B.',
+        '..WWWWWW....',
+        '...WW.WW....',
+        '..WW...WW...',
+        '..CC...CC...',
+      ];
+
+  const rows = base.map((r) => r.split(''));
+
+  if (hasHorns) {
+    rows[0][2] = 'B';
+    rows[1][2] = 'B';
+    rows[0][8] = 'B';
+    rows[1][8] = 'B';
+  }
+  if (hasArms) {
+    rows[6][0] = 'W';
+    rows[7][0] = 'W';
+    rows[6][11] = 'W';
+    rows[7][11] = 'W';
+  }
+  if (hasCarapace) {
+    rows[5][4] = 'C';
+    rows[5][6] = 'C';
+    rows[6][5] = 'C';
+  }
+
+  let body = '#f8fafc';
+  let cowl = isTrueKin ? '#38bdf8' : '#5eead4';
+  let accent = '#fde047';
+  let shadow = isTrueKin ? '#fde047' : '#081316';
+  let alpha = 1;
+
+  if (actor.hitFlash > 0) {
+    body = '#ffffff';
+    cowl = '#ffffff';
+    accent = '#ffffff';
+  } else if ((actor.freezeTurns ?? 0) > 0) {
+    body = '#cffafe';
+    cowl = '#22d3ee';
+    accent = '#67e8f9';
+  } else if ((actor.burnTurns ?? 0) > 0) {
+    body = '#fed7aa';
+    cowl = '#fb923c';
+    accent = '#facc15';
+  } else if (actor.shadeTurns > 0) {
+    body = '#e9d5ff';
+    cowl = '#a855f7';
+    accent = '#c084fc';
+    alpha = 0.65;
+  } else if (actor.glowcrust) {
+    cowl = '#a3e635';
+    accent = '#d9f99d';
+  }
+
+  return {
+    grid: rows.map((r) => r.join('')),
+    palette: { W: body, C: cowl, B: accent, S: shadow },
+    alpha,
+  };
+}
+
+function drawPilgrimOnCanvas(
+  ctx: CanvasRenderingContext2D,
+  actor: TobActor,
+  px: number,
+  py: number,
+  w: number,
+  h: number
+): void {
+  const { grid, palette, alpha } = buildPilgrimSprite(actor);
+  const size = Math.min(w, h) - 2;
+  const cell = size / 12;
+  const ox = px + (w - size) / 2;
+  const oy = py + (h - size) / 2;
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  for (let r = 0; r < 12; r++) {
+    const row = grid[r];
+    for (let c = 0; c < 12; c++) {
+      const ch = row[c];
+      if (ch === '.') continue;
+      ctx.fillStyle = palette[ch] || '#ffffff';
+      ctx.fillRect(
+        Math.floor(ox + c * cell),
+        Math.floor(oy + r * cell),
+        Math.ceil(cell),
+        Math.ceil(cell)
+      );
+    }
+  }
+  ctx.restore();
+}
+
+const PilgrimPortrait: React.FC<{ actor: TobActor; size?: number }> = ({
+  actor,
+  size = 22,
+}) => {
+  const { grid, palette, alpha } = buildPilgrimSprite(actor);
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 12 12"
+      shapeRendering="crispEdges"
+      style={{ opacity: alpha }}
+      className="shrink-0"
+    >
+      {grid.map((row, r) =>
+        row.split('').map((ch, c) =>
+          ch === '.' ? null : (
+            <rect key={`${r}-${c}`} x={c} y={r} width={1} height={1} fill={palette[ch]} />
+          )
+        )
+      )}
+    </svg>
+  );
+};
+
 export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }) => {
-  const [phase, setPhase] = useState<'CHARGEN' | 'PLAYING'>('CHARGEN');
+  const [phase, setPhase] = useState<'TITLE' | 'CHARGEN' | 'PLAYING'>('TITLE');
+  const [saveMeta, setSaveMeta] = useState<TobSaveMeta | null>(() => getTobSaveMeta());
+  const [showPauseMenu, setShowPauseMenu] = useState(false);
+  const [showTitleAudio, setShowTitleAudio] = useState(false);
+  const [bgmVol, setBgmVol] = useState<number>(() => {
+    try {
+      const audioAny = ChiptuneAudio as any;
+      const live =
+        audioAny.getMusicVolume?.() ??
+        audioAny.getBgmVolume?.() ??
+        audioAny.musicVolume ??
+        audioAny.bgmVolume ??
+        (document.querySelector('audio') as HTMLAudioElement | null)?.volume;
+      if (typeof live === 'number' && Number.isFinite(live) && live >= 0 && live <= 1) {
+        return live;
+      }
+      const raw = window.localStorage.getItem('tob_bgm_vol');
+      if (raw !== null && raw !== '') {
+        const v = Number(raw);
+        if (Number.isFinite(v) && v >= 0 && v <= 1) return v;
+      }
+    } catch {}
+    return 0.7;
+  });
+  const [sfxVol, setSfxVol] = useState<number>(() => {
+    try {
+      const audioAny = ChiptuneAudio as any;
+      const live =
+        audioAny.getSfxVolume?.() ??
+        audioAny.getMasterVolume?.() ??
+        audioAny.sfxVolume ??
+        audioAny.masterVolume;
+      if (typeof live === 'number' && Number.isFinite(live) && live >= 0 && live <= 1) {
+        return live;
+      }
+      const raw = window.localStorage.getItem('tob_sfx_vol');
+      if (raw !== null && raw !== '') {
+        const v = Number(raw);
+        if (Number.isFinite(v) && v >= 0 && v <= 1) return v;
+      }
+    } catch {}
+    return 0.8;
+  });
   const [build, setBuild] = useState<CharacterBuildConfig>(DEFAULT_BUILD);
 
   const [game, setGame] = useState<TobGameState>(() => createInitialTobState(undefined, DEFAULT_BUILD));
@@ -246,6 +460,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   const [targetingMissile, setTargetingMissile] = useState(false);
   const [showInventory, setShowInventory] = useState(false);
   const [showFactions, setShowFactions] = useState(false);
+  const [showJournal, setShowJournal] = useState(false);
   const [autoExploring, setAutoExploring] = useState(false);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -260,11 +475,64 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     setShowInventory(false);
     setShowFactions(false);
     setAutoExploring(false);
+    clearTobSave();
+    setShowPauseMenu(false);
     setPhase('PLAYING');
     try {
       playSound('ritual_begin');
     } catch {}
   }, []);
+
+  const continueSavedRun = useCallback(() => {
+    const loaded = loadTobGame();
+    if (!loaded) return;
+    setGame(loaded);
+    setLookCursor(null);
+    setTargetingAbility(null);
+    setTargetingMissile(false);
+    setShowInventory(false);
+    setShowFactions(false);
+    setShowPauseMenu(false);
+    setAutoExploring(false);
+    setPhase('PLAYING');
+  }, []);
+
+  const updateBgmVol = useCallback((val: number) => {
+    const v = Math.max(0, Math.min(1, val));
+    setBgmVol(v);
+    try {
+      window.localStorage.setItem('tob_bgm_vol', String(v));
+      const audioAny = ChiptuneAudio as any;
+      audioAny.setMusicVolume?.(v);
+      audioAny.setBgmVolume?.(v);
+      audioAny.setVolume?.(v);
+      document.querySelectorAll('audio').forEach((el) => {
+        (el as HTMLAudioElement).volume = v;
+      });
+    } catch {}
+  }, []);
+
+  const updateSfxVol = useCallback((val: number) => {
+    const v = Math.max(0, Math.min(1, val));
+    setSfxVol(v);
+    try {
+      window.localStorage.setItem('tob_sfx_vol', String(v));
+      const audioAny = ChiptuneAudio as any;
+      audioAny.setSfxVolume?.(v);
+      audioAny.setMasterVolume?.(v);
+    } catch {}
+  }, []);
+
+  // Auto-save active run; clear save on permadeath
+  useEffect(() => {
+    if (phase !== 'PLAYING') return;
+    if (game.gameOver) {
+      clearTobSave();
+      setSaveMeta(null);
+    } else {
+      saveTobGame(game);
+    }
+  }, [phase, game]);
 
   const applyUpdate = useCallback((updater: (prev: TobGameState) => TobGameState) => {
     setGame((prev) => {
@@ -355,12 +623,16 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
 
       if (e.key === 'Escape') {
         e.preventDefault();
-        if (game.activeTradeNpcId) {
+        if (showPauseMenu) {
+          setShowPauseMenu(false);
+        } else if (game.activeTradeNpcId) {
           setGame((prev) => ({ ...prev, activeTradeNpcId: null }));
         } else if (showInventory) {
           setShowInventory(false);
         } else if (showFactions) {
           setShowFactions(false);
+        } else if (showJournal) {
+          setShowJournal(false);
         } else if (targetingMissile) {
           setTargetingMissile(false);
           setLookCursor(null);
@@ -369,6 +641,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
           setLookCursor(null);
         } else if (lookCursor) {
           setLookCursor(null);
+        } else {
+          setShowPauseMenu(true);
         }
         return;
       }
@@ -395,11 +669,20 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       if (e.key === 'f' || e.key === 'F') {
         e.preventDefault();
         setShowInventory(false);
+        setShowJournal(false);
         setShowFactions((v) => !v);
         return;
       }
 
-      if (showInventory || showFactions) return;
+      if (e.key === 'j' || e.key === 'J') {
+        e.preventDefault();
+        setShowInventory(false);
+        setShowFactions(false);
+        setShowJournal((v) => !v);
+        return;
+      }
+
+      if (showPauseMenu || showInventory || showFactions || showJournal) return;
 
       // Overworld controls
       if (game.viewMode === 'overworld') {
@@ -597,8 +880,10 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     targetingAbility,
     targetingMissile,
     beginMissileTargeting,
+    showPauseMenu,
     showInventory,
     showFactions,
+    showJournal,
     autoExploring,
     applyUpdate,
     beginTargeting,
@@ -721,7 +1006,16 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
           ctx.fillStyle = isVisible ? '#081316' : '#050b0d';
           ctx.fillRect(px, py, TILE_W, TILE_H);
 
-          if (tile.liquid) {
+          if ((tile.fireTurns ?? 0) > 0) {
+            ctx.fillStyle = '#ea580c';
+            ctx.globalAlpha = isVisible ? 0.34 : 0.1;
+            ctx.fillRect(px + 1, py + 1, TILE_W - 2, TILE_H - 2);
+            ctx.globalAlpha = isVisible ? 0.98 : 0.35;
+            ctx.fillStyle = '#fdba74';
+            ctx.font = 'bold 16px "DejaVu Sans Mono", monospace';
+            ctx.fillText('^', cx, cy);
+            ctx.globalAlpha = 1;
+          } else if (tile.liquid) {
             ctx.fillStyle = LIQUID_COLORS[tile.liquid.kind];
             ctx.globalAlpha = isVisible ? 0.24 : 0.08;
             ctx.fillRect(px + 1, py + 1, TILE_W - 2, TILE_H - 2);
@@ -729,6 +1023,16 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
             ctx.font = 'bold 16px "DejaVu Sans Mono", monospace';
             ctx.fillText('~', cx, cy);
             ctx.globalAlpha = 1;
+          } else if (tile.kind === 'shrine') {
+            ctx.fillStyle = tile.shrineInspected ? '#0e2c33' : '#2a220b';
+            ctx.fillRect(px + 2, py + 2, TILE_W - 4, TILE_H - 4);
+            ctx.fillStyle = isVisible
+              ? tile.shrineInspected
+                ? '#5eead4'
+                : '#fde047'
+              : '#4a5d63';
+            ctx.font = 'bold 17px "DejaVu Sans Mono", monospace';
+            ctx.fillText('&', cx, cy);
           } else if (tile.kind === 'stairs_down') {
             ctx.fillStyle = isVisible ? '#22d3ee' : '#155e75';
             ctx.font = 'bold 18px "DejaVu Sans Mono", monospace';
@@ -801,14 +1105,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       const tint = p.hitFlash > 0 ? '#f87171' : p.color;
       ctx.fillStyle = 'rgba(254, 240, 138, 0.12)';
       ctx.fillRect(px + 1, py + 1, TILE_W - 2, TILE_H - 2);
-      const sprite = p.spriteSlug ? getSprite(p.spriteSlug, tint) : null;
-      if (sprite) {
-        ctx.drawImage(sprite, px, py);
-      } else {
-        ctx.fillStyle = tint;
-        ctx.font = 'bold 19px "DejaVu Sans Mono", monospace';
-        ctx.fillText('@', px + TILE_W / 2, py + TILE_H / 2 + 1);
-      }
+      void tint;
+      drawPilgrimOnCanvas(ctx, p, px, py, TILE_W, TILE_H);
     }
 
     for (const pop of game.recentPopups) {
@@ -931,6 +1229,182 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   // ============================================================================
   // CHARACTER CREATION SCREEN
   // ============================================================================
+  // ============================================================================
+  // CAVERNS OF TOB ? MAIN MENU (TITLE)
+  // ============================================================================
+  if (phase === 'TITLE') {
+    const titleAscii = "   █████████    █████████   █████   █████ ██████████ ███████████   ██████   █████  █████████           ███████    ███████████       ███████████    ███████    ███████████ \n  ███▒▒▒▒▒███  ███▒▒▒▒▒███ ▒▒███   ▒▒███ ▒▒███▒▒▒▒▒█▒▒███▒▒▒▒▒███ ▒▒██████ ▒▒███  ███▒▒▒▒▒███        ███▒▒▒▒▒███ ▒▒███▒▒▒▒▒▒█      ▒█▒▒▒███▒▒▒█  ███▒▒▒▒▒███ ▒▒███▒▒▒▒▒███\n ███     ▒▒▒  ▒███    ▒███  ▒███    ▒███  ▒███  █ ▒  ▒███    ▒███  ▒███▒███ ▒███ ▒███    ▒▒▒        ███     ▒▒███ ▒███   █ ▒       ▒   ▒███  ▒  ███     ▒▒███ ▒███    ▒███\n▒███          ▒███████████  ▒███    ▒███  ▒██████    ▒██████████   ▒███▒▒███▒███ ▒▒█████████       ▒███      ▒███ ▒███████             ▒███    ▒███      ▒███ ▒██████████ \n▒███          ▒███▒▒▒▒▒███  ▒▒███   ███   ▒███▒▒█    ▒███▒▒▒▒▒███  ▒███ ▒▒██████  ▒▒▒▒▒▒▒▒███      ▒███      ▒███ ▒███▒▒▒█             ▒███    ▒███      ▒███ ▒███▒▒▒▒▒███\n▒▒███     ███ ▒███    ▒███   ▒▒▒█████▒    ▒███ ▒   █ ▒███    ▒███  ▒███  ▒▒█████  ███    ▒███      ▒▒███     ███  ▒███  ▒              ▒███    ▒▒███     ███  ▒███    ▒███\n ▒▒█████████  █████   █████    ▒▒███      ██████████ █████   █████ █████  ▒▒█████▒▒█████████        ▒▒▒███████▒   █████                █████    ▒▒▒███████▒   ███████████ \n  ▒▒▒▒▒▒▒▒▒  ▒▒▒▒▒   ▒▒▒▒▒      ▒▒▒      ▒▒▒▒▒▒▒▒▒▒ ▒▒▒▒▒   ▒▒▒▒▒ ▒▒▒▒▒    ▒▒▒▒▒  ▒▒▒▒▒▒▒▒▒           ▒▒▒▒▒▒▒    ▒▒▒▒▒                ▒▒▒▒▒       ▒▒▒▒▒▒▒    ▒▒▒▒▒▒▒▒▒▒▒  ";
+    const DOT = '\u00b7';
+    const DASH = '\u2014';
+    const DIAMOND = '\u25c8';
+    return (
+      <div
+        className="w-full h-full bg-[#050c0f] bg-cover bg-center text-[#e4f1f3] font-mono flex flex-col items-center justify-center gap-6 px-6 pb-8 select-none overflow-hidden relative"
+        style={{ backgroundImage: "url('./assets/backgrounds/tob_bg.jpeg')" }}
+      >
+        {/* Atmospheric radial vignette so cavern art stays visible */}
+        <div
+          className="absolute inset-0 pointer-events-none"
+          style={{
+            background:
+              'radial-gradient(ellipse at center, rgba(4,10,12,0.28) 0%, rgba(4,10,12,0.78) 72%, rgba(2,6,8,0.94) 100%)',
+          }}
+        />
+        <div className="absolute inset-x-0 top-0 h-44 bg-gradient-to-b from-[#03080a]/90 to-transparent pointer-events-none" />
+        <div className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-[#03080a]/90 to-transparent pointer-events-none" />
+
+        {/* ASCII Banner */}
+        <div className="relative z-10 flex flex-col items-center gap-3">
+          <pre
+            className="font-mono whitespace-pre leading-[1.06] text-[#fde047] text-center"
+            style={{
+              fontSize: 'clamp(4.6px, 0.78vw, 10.2px)',
+              textShadow: '0 2px 0 #422006, 0 0 22px rgba(253, 224, 71, 0.28)',
+            }}
+          >
+            {titleAscii}
+          </pre>
+          <div className="flex items-center gap-3 w-[320px] opacity-60">
+            <div className="h-px flex-1 bg-gradient-to-r from-transparent via-[#5eead4]/70 to-[#5eead4]" />
+            <span className="text-[10px] text-[#fde047]">{DIAMOND}</span>
+            <div className="h-px flex-1 bg-gradient-to-l from-transparent via-[#5eead4]/70 to-[#5eead4]" />
+          </div>
+        </div>
+
+        {/* Sleek Terminal Command Frame */}
+        <div className="relative z-10 w-[372px] max-w-[92vw] bg-[#050e12]/76 backdrop-blur-[4px] border border-[#2a5660]/80 shadow-[0_20px_60px_rgba(0,0,0,0.85)] p-1.5">
+          {/* Inner hairline border + corner ticks */}
+          <div className="relative border border-[#193842]/90 px-4 py-3.5 flex flex-col gap-1.5">
+            <span className="pointer-events-none absolute -top-px -left-px w-2.5 h-2.5 border-t-2 border-l-2 border-[#5eead4]/80" />
+            <span className="pointer-events-none absolute -top-px -right-px w-2.5 h-2.5 border-t-2 border-r-2 border-[#5eead4]/80" />
+            <span className="pointer-events-none absolute -bottom-px -left-px w-2.5 h-2.5 border-b-2 border-l-2 border-[#5eead4]/80" />
+            <span className="pointer-events-none absolute -bottom-px -right-px w-2.5 h-2.5 border-b-2 border-r-2 border-[#5eead4]/80" />
+
+            {saveMeta && (
+              <button
+                type="button"
+                onClick={continueSavedRun}
+                className="group w-full px-3 py-2.5 bg-[#0a231c]/70 hover:bg-[#10362a]/90 border-l-2 border-l-[#4ade80] border-y border-r border-[#1f4d3b]/80 hover:border-[#4ade80]/70 text-left cursor-pointer transition-all"
+              >
+                <div className="flex items-center justify-between text-xs font-bold uppercase tracking-[0.18em] text-[#bbf7d0]">
+                  <span className="flex items-center gap-2">
+                    <span className="text-[#4ade80] opacity-70 group-hover:opacity-100 group-hover:translate-x-0.5 transition-transform">
+                      &gt;
+                    </span>
+                    Continue
+                  </span>
+                  <span className="text-[11px] font-normal tracking-wider text-[#fde047]">
+                    LVL {saveMeta.level} {DOT} T:{saveMeta.turn}
+                  </span>
+                </div>
+                <div className="text-[11px] text-[#86efac]/85 mt-1 pl-4 truncate">
+                  {saveMeta.name} {DASH} {saveMeta.zoneName}
+                </div>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setPhase('CHARGEN')}
+              className="group w-full px-3 py-2.5 bg-[#08171d]/55 hover:bg-[#102b35]/90 border border-transparent hover:border-[#38bdf8]/60 text-left cursor-pointer transition-all flex items-center justify-between"
+            >
+              <span className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.2em] text-[#e0f2fe]">
+                <span className="text-[#38bdf8] opacity-0 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all">
+                  &gt;
+                </span>
+                New Pilgrim
+              </span>
+              <span className="text-[10px] uppercase tracking-widest text-[#648a94] group-hover:text-[#7dd3fc]">
+                Enter
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowTitleAudio((v) => !v)}
+              className="group w-full px-3 py-2.5 bg-[#08171d]/55 hover:bg-[#102b35]/90 border border-transparent hover:border-[#5eead4]/50 text-left cursor-pointer transition-all flex items-center justify-between"
+            >
+              <span className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.2em] text-[#cfe4e8]">
+                <span className="text-[#5eead4] opacity-0 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all">
+                  &gt;
+                </span>
+                Audio
+              </span>
+              <span className="flex items-center gap-1.5 text-[10px] tracking-wider text-[#7fa4ad]">
+                <Volume2 className="w-3 h-3 text-[#5eead4]" />
+                {Math.round(bgmVol * 100)}% / {Math.round(sfxVol * 100)}%
+              </span>
+            </button>
+
+            {showTitleAudio && (
+              <div className="mx-1 my-1 px-3 py-2.5 bg-[#040b0e]/90 border border-[#1d3f49] space-y-2.5">
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[11px] text-[#9ec2cb]">
+                    <span className="uppercase tracking-widest">Music</span>
+                    <span className="text-[#5eead4]">{Math.round(bgmVol * 100)}%</span>
+                  </div>
+                  <div className="relative h-2 bg-[#0c2026] border border-[#1f444f]">
+                    <div
+                      className="absolute inset-y-0 left-0 bg-[#5eead4]"
+                      style={{ width: `${Math.round(bgmVol * 100)}%` }}
+                    />
+                    <input
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.05}
+                      value={bgmVol}
+                      onChange={(e) => updateBgmVol(Number(e.target.value))}
+                      className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                    />
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[11px] text-[#9ec2cb]">
+                    <span className="uppercase tracking-widest">SFX</span>
+                    <span className="text-[#fde047]">{Math.round(sfxVol * 100)}%</span>
+                  </div>
+                  <div className="relative h-2 bg-[#0c2026] border border-[#1f444f]">
+                    <div
+                      className="absolute inset-y-0 left-0 bg-[#fde047]"
+                      style={{ width: `${Math.round(sfxVol * 100)}%` }}
+                    />
+                    <input
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.05}
+                      value={sfxVol}
+                      onChange={(e) => updateSfxVol(Number(e.target.value))}
+                      className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <div className="h-px bg-[#193842]/80 my-1" />
+
+            <button
+              type="button"
+              onClick={onExit}
+              className="group w-full px-3 py-2 bg-transparent hover:bg-[#241217]/80 border border-transparent hover:border-[#6b3c46]/80 text-left cursor-pointer transition-all flex items-center justify-between"
+            >
+              <span className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.2em] text-[#cfa8b0] group-hover:text-[#f8d7dc]">
+                <span className="text-[#f87171] opacity-0 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all">
+                  &gt;
+                </span>
+                Exit
+              </span>
+              <LogOut className="w-3 h-3 text-[#7d525c] group-hover:text-[#f87171]" />
+            </button>
+          </div>
+        </div>
+
+      </div>
+    );
+  }
+
   if (phase === 'CHARGEN') {
     const toggleMutation = (id: MutationId) => {
       setBuild((prev) => {
@@ -965,10 +1439,13 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
           </div>
           <button
             type="button"
-            onClick={onExit}
+            onClick={() => {
+              setSaveMeta(getTobSaveMeta());
+              setPhase('TITLE');
+            }}
             className="px-3.5 py-2 bg-[#0e2228] hover:bg-[#193842] border border-[#2f6370] text-xs uppercase tracking-wider text-[#e4f1f3] flex items-center gap-1.5 cursor-pointer"
           >
-            <LogOut className="w-3.5 h-3.5" /> Exit to Splash
+            <Menu className="w-3.5 h-3.5" /> Main Menu
           </button>
         </div>
 
@@ -1210,7 +1687,9 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         {/* Row 1: Identity, Water, Turn, Core Stats, Exit (30px) */}
         <div className="h-[30px] px-3 border-b border-[#16333b] flex items-center justify-between text-xs">
           <div className="flex items-center gap-2.5">
-            <User className="w-3.5 h-3.5 text-[#fde047] shrink-0" />
+            <div className="bg-[#040b0e] border border-[#244e59] p-0.5 flex items-center justify-center" title={p.cybernetic ? 'True Kin' : 'Mutant Pilgrim'}>
+              <PilgrimPortrait actor={p} size={20} />
+            </div>
             <span className="font-bold tracking-[0.1em] text-[#fde047]">{p.name}</span>
             <span className="text-[#2d5d69]">::</span>
             <span className={`font-bold ${thirstColor}`}>{thirstLabel}</span>
@@ -1238,6 +1717,14 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
               </span>
               <span className="text-[#244e59]">::</span>
               <span className="text-[#92b8c2]">
+                T:<strong className={`ml-0.5 ${(p.temp ?? 25) >= 60 ? 'text-[#fb923c]' : (p.temp ?? 25) <= 0 ? 'text-[#67e8f9]' : 'text-[#e4f1f3]'}`}>{p.temp ?? 25}°</strong>
+              </span>
+              <span className="text-[#244e59]">::</span>
+              <span className="text-[#92b8c2]">
+                BITS:<strong className="text-[#c084fc] ml-0.5">{p.bits ?? 0}</strong>
+              </span>
+              <span className="text-[#244e59]">::</span>
+              <span className="text-[#92b8c2]">
                 STR <strong className="text-white">{p.attrs.str}</strong> · AGI{' '}
                 <strong className="text-white">{p.attrs.agi}</strong> · TOU{' '}
                 <strong className="text-white">{p.attrs.tou}</strong> · EGO{' '}
@@ -1246,11 +1733,11 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
             </div>
             <button
               type="button"
-              onClick={onExit}
-              title="Exit to Splash"
-              className="px-2 py-0.5 bg-[#1b1216] hover:bg-[#381b24] border border-[#6b3c46] hover:border-[#f87171] text-[11px] font-bold uppercase tracking-wider text-[#f8d7dc] flex items-center gap-1 cursor-pointer"
+              onClick={() => setShowPauseMenu((v) => !v)}
+              title="System Menu & Audio (Esc)"
+              className="px-2.5 py-0.5 bg-[#0e2228] hover:bg-[#173640] border border-[#2f6370] hover:border-[#5eead4] text-[11px] font-bold uppercase tracking-wider text-[#e4f1f3] flex items-center gap-1 cursor-pointer"
             >
-              <LogOut className="w-3 h-3" /> Exit
+              <Menu className="w-3 h-3" /> Menu
             </button>
           </div>
         </div>
@@ -1305,6 +1792,15 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
             >
               <Users className="w-3.5 h-3.5" />
               <span>Rep</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowJournal((v) => !v)}
+              title="Sultan Lore & Quests (J)"
+              className="px-2 py-1 bg-[#0e2228] hover:bg-[#173640] border border-[#2a5660] text-[#c084fc] flex items-center gap-1 cursor-pointer"
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              <span>Lore{(game.quests || []).filter((q) => !q.completed).length > 0 ? `(${(game.quests || []).filter((q) => !q.completed).length})` : ''}</span>
             </button>
             <button
               type="button"
@@ -1376,6 +1872,94 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
             className="w-full h-full block cursor-crosshair"
           />
 
+          {/* System / Pause Menu Modal */}
+          {showPauseMenu && !game.gameOver && (
+            <div
+              className="absolute inset-0 bg-black/80 flex items-center justify-center z-30 p-6"
+              onClick={() => setShowPauseMenu(false)}
+            >
+              <div
+                className="w-[420px] bg-[#08151a] border-2 border-[#2f6370] p-5 flex flex-col gap-4 shadow-2xl"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="flex items-center justify-between border-b border-[#1d404a] pb-2.5">
+                  <span className="text-base font-bold tracking-[0.16em] text-[#fde047]">
+                    SYSTEM MENU
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowPauseMenu(false)}
+                    className="text-xs font-bold text-[#9ab7be] hover:text-white cursor-pointer"
+                  >
+                    [ESC]
+                  </button>
+                </div>
+
+                <div className="bg-[#061013] border border-[#1d3f49] p-3 space-y-2.5">
+                  <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-[0.14em] text-[#7fa4ad] font-bold">
+                    <Volume2 className="w-3.5 h-3.5 text-[#5eead4]" /> Volume Controls
+                  </div>
+                  <label className="flex items-center justify-between gap-3 text-xs text-[#e4f1f3]">
+                    <span className="w-24">Music ({Math.round(bgmVol * 100)}%)</span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.05}
+                      value={bgmVol}
+                      onChange={(e) => updateBgmVol(Number(e.target.value))}
+                      className="flex-1 accent-[#5eead4] cursor-pointer"
+                    />
+                  </label>
+                  <label className="flex items-center justify-between gap-3 text-xs text-[#e4f1f3]">
+                    <span className="w-24">SFX ({Math.round(sfxVol * 100)}%)</span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.05}
+                      value={sfxVol}
+                      onChange={(e) => updateSfxVol(Number(e.target.value))}
+                      className="flex-1 accent-[#fde047] cursor-pointer"
+                    />
+                  </label>
+                </div>
+
+                <div className="flex flex-col gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowPauseMenu(false)}
+                    className="w-full py-2.5 bg-[#0f2e22] hover:bg-[#174533] border border-[#4ade80] text-xs font-bold uppercase tracking-[0.16em] text-[#bbf7d0] cursor-pointer"
+                  >
+                    Resume Pilgrimage
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      saveTobGame(game);
+                      setSaveMeta(getTobSaveMeta());
+                      setShowPauseMenu(false);
+                      setPhase('TITLE');
+                    }}
+                    className="w-full py-2.5 bg-[#0e2228] hover:bg-[#173640] border border-[#38bdf8] text-xs font-bold uppercase tracking-[0.16em] text-[#e0f2fe] cursor-pointer"
+                  >
+                    Save & Caverns Main Menu
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      saveTobGame(game);
+                      onExit();
+                    }}
+                    className="w-full py-2.5 bg-[#1b1216] hover:bg-[#331a22] border border-[#6b3c46] text-xs font-bold uppercase tracking-[0.16em] text-[#f8d7dc] flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <LogOut className="w-3.5 h-3.5" /> Save & Exit to Splash
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* Death Overlay */}
           {game.gameOver && (
             <div className="absolute inset-0 bg-black/80 flex items-center justify-center z-20">
@@ -1427,6 +2011,13 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                     </div>
                     <div className="text-xs text-[#a3c6cf] mt-0.5">
                       Your Fresh Water: <strong className="text-[#38bdf8]">{p.waterDrams} drams</strong>
+                      <button
+                        type="button"
+                        onClick={() => applyUpdate((prev) => performRequestQuest(prev))}
+                        className="ml-3 px-2 py-0.5 bg-[#1b1433] hover:bg-[#2c2152] border border-[#c084fc] text-[11px] font-bold uppercase text-[#e9d5ff] cursor-pointer"
+                      >
+                        + Contract
+                      </button>
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
@@ -1527,6 +2118,98 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
             </div>
           )}
 
+          {/* Sultan Chronicle & Quests Modal */}
+          {showJournal && !game.gameOver && (
+            <div
+              className="absolute inset-0 bg-black/80 flex items-center justify-center z-20 p-6"
+              onClick={() => setShowJournal(false)}
+            >
+              <div
+                className="w-[780px] max-h-[540px] bg-[#08151a] border border-[#c084fc]/80 p-5 flex flex-col gap-3"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="flex items-center justify-between border-b border-[#1f444f] pb-2">
+                  <span className="text-base font-bold tracking-[0.14em] text-[#e9d5ff]">
+                    CHRONICLE OF SULTANS &amp; QUESTS
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowJournal(false)}
+                    className="text-xs font-bold text-[#9ab7be] hover:text-white cursor-pointer"
+                  >
+                    [ESC / J] CLOSE
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4 overflow-y-auto pr-1">
+                  {/* Quests Column */}
+                  <div className="flex flex-col gap-2">
+                    <div className="text-xs uppercase tracking-wider text-[#fde047] font-bold">
+                      Pilgrimage Contracts
+                    </div>
+                    {(game.quests || []).map((q) => (
+                      <div
+                        key={q.id}
+                        className={`p-3 border ${
+                          q.completed
+                            ? 'bg-[#0b241b] border-[#4ade80]/70'
+                            : 'bg-[#0b1a20] border-[#244e59]'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className={`text-xs font-bold ${q.completed ? 'text-[#86efac]' : 'text-[#fde047]'}`}>
+                            {q.completed ? '[DONE] ' : ''}{q.title}
+                          </span>
+                          <span className="text-[11px] text-[#5eead4] shrink-0">
+                            {Math.min(q.progress, q.targetCount)}/{q.targetCount}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-[#9ec2cb] mt-1">{q.description}</div>
+                        <div className="text-[10px] text-[#7fa4ad] mt-1.5 flex justify-between">
+                          <span>From: {q.giver}</span>
+                          <span className="text-[#38bdf8]">+{q.rewardDrams}$ / +{q.rewardXp} XP</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Sultan History Column */}
+                  <div className="flex flex-col gap-2">
+                    <div className="text-xs uppercase tracking-wider text-[#c084fc] font-bold">
+                      Seeded Sultan History ({(game.discoveredLoreIds || []).length}/{(game.sultans || []).length * 2} Passages)
+                    </div>
+                    {(game.sultans || []).map((s) => {
+                      const has0 = (game.discoveredLoreIds || []).includes(`sultan-${s.index}-0`);
+                      const has1 = (game.discoveredLoreIds || []).includes(`sultan-${s.index}-1`);
+                      return (
+                        <div
+                          key={s.index}
+                          className="p-3 bg-[#0b1a20] border border-[#2a3f54] space-y-1"
+                        >
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-bold text-[#fde047]">
+                              {s.name} {s.epithet}
+                            </span>
+                            <span className="text-[10px] uppercase text-[#5eead4]">{s.era}</span>
+                          </div>
+                          <div className="text-[10px] text-[#8cb0b8]">
+                            Cult Faction: <strong className="uppercase text-[#e4f1f3]">{s.faction}</strong> | Relic: <span className="text-[#facc15]">{s.relicName}</span>
+                          </div>
+                          <div className="text-[11px] text-[#cfe4e8] pt-1 border-t border-[#16313a]">
+                            {has0 ? s.deeds[0] : <span className="text-[#5d828a] italic">[Inspect a Sultan Shrine (&amp;) to uncover passage I]</span>}
+                          </div>
+                          <div className="text-[11px] text-[#cfe4e8]">
+                            {has1 ? s.deeds[1] : <span className="text-[#5d828a] italic">[Inspect a Sultan Shrine (&amp;) to uncover passage II]</span>}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* Faction Reputation Modal */}
           {showFactions && !game.gameOver && (
             <div
@@ -1586,7 +2269,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
               >
                 <div className="flex items-center justify-between border-b border-[#1f444f] pb-2">
                   <span className="text-base font-bold tracking-[0.14em] text-[#5eead4]">
-                    ANATOMY, LIMBS & SATCHEL
+                    ANATOMY, LIMBS & SATCHEL ? Tinker Bits: {p.bits ?? 0}
                   </span>
                   <button
                     type="button"
@@ -1645,26 +2328,80 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                         <div className="text-xs text-[#5d828a] italic">Satchel is empty.</div>
                       ) : (
                         p.inventory.map((item) => (
-                          <button
+                          <div
                             key={item.id}
-                            type="button"
-                            onClick={() =>
-                              applyUpdate((prev) => performUseOrEquipItem(prev, item.id))
-                            }
-                            className="text-left px-3 py-2 bg-[#0c1d24] hover:bg-[#15313b] border border-[#224752] hover:border-[#5eead4] cursor-pointer"
+                            className="px-3 py-2 bg-[#0c1b21] border border-[#20424c] flex flex-col gap-1.5"
                           >
-                            <div className="flex items-center justify-between text-sm">
-                              <span style={{ color: item.color }} className="font-bold">
-                                [{item.glyph}] {item.name}
-                              </span>
-                              <span className="text-xs text-[#38bdf8] font-bold">
-                                {item.valueDrams} dr
-                              </span>
+                            <div className="flex items-center justify-between gap-2">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  item.unidentified
+                                    ? applyUpdate((prev) => performExamineItem(prev, item.id))
+                                    : applyUpdate((prev) => performUseOrEquipItem(prev, item.id))
+                                }
+                                className="flex-1 text-left cursor-pointer group"
+                              >
+                                <div className="text-xs font-bold group-hover:underline" style={{ color: item.unidentified ? '#e879f9' : item.color }}>
+                                  [{item.glyph}] {item.unidentified ? `? ${item.unidentifiedName || 'Strange Artifact'}` : item.name}
+                                </div>
+                                <div className="text-[11px] text-[#8cb0b8]">
+                                  {item.unidentified
+                                    ? 'Unidentified artifact ? click to Examine'
+                                    : item.description}
+                                </div>
+                              </button>
+                              <div className="flex items-center gap-1 shrink-0">
+                                {item.unidentified ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => applyUpdate((prev) => performExamineItem(prev, item.id))}
+                                    className="px-2 py-1 bg-[#29153b] hover:bg-[#3e2059] border border-[#c084fc] text-[10px] font-bold uppercase text-[#f3e8ff] cursor-pointer"
+                                  >
+                                    Examine
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => applyUpdate((prev) => performUseOrEquipItem(prev, item.id))}
+                                    className="px-2 py-1 bg-[#0e2a24] hover:bg-[#164238] border border-[#4ade80] text-[10px] font-bold uppercase text-[#bbf7d0] cursor-pointer"
+                                  >
+                                    {item.kind === 'consumable' ? (item.grenadeKind ? 'Throw' : 'Use') : 'Equip'}
+                                  </button>
+                                )}
+                                {item.kind !== 'consumable' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => applyUpdate((prev) => performDisassembleItem(prev, item.id))}
+                                    title="Scrap into Tinker Bits"
+                                    className="px-1.5 py-1 bg-[#1e1528] hover:bg-[#312142] border border-[#7e22ce] text-[10px] font-bold uppercase text-[#d8b4fe] cursor-pointer"
+                                  >
+                                    Scrap
+                                  </button>
+                                )}
+                              </div>
                             </div>
-                            <div className="text-xs text-[#a3c6cf] mt-0.5">
-                              {item.description}
-                            </div>
-                          </button>
+                            {item.kind === 'weapon' && !item.unidentified && !item.mod && (
+                              <div className="flex items-center gap-1 pt-1 border-t border-[#16313a]">
+                                <span className="text-[10px] text-[#7fa4ad] mr-1">Mod (3b):</span>
+                                {(['sharp', 'flaming', 'freezing', 'masterwork'] as const).map((m) => (
+                                  <button
+                                    key={m}
+                                    type="button"
+                                    disabled={(p.bits ?? 0) < 3}
+                                    onClick={() => applyUpdate((prev) => performModItem(prev, item.id, m))}
+                                    className={`px-1.5 py-0.5 text-[10px] uppercase border ${
+                                      (p.bits ?? 0) >= 3
+                                        ? 'bg-[#0b2028] hover:bg-[#153a47] border-[#38bdf8]/70 text-[#bae6fd] cursor-pointer'
+                                        : 'bg-[#071216] border-[#18333b] text-[#4b6a72] cursor-not-allowed'
+                                    }`}
+                                  >
+                                    {m === 'masterwork' ? 'MW' : m}
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+                          </div>
                         ))
                       )}
                     </div>
@@ -1771,6 +2508,31 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                   LOST ({game.lostTurns}t)
                 </span>
               )}
+              {(p.burnTurns ?? 0) > 0 && (
+                <span className="px-1.5 bg-[#3b150c] border border-[#fb923c] text-[#fed7aa] font-bold">
+                  BURN {p.burnTurns}t
+                </span>
+              )}
+              {(p.freezeTurns ?? 0) > 0 && (
+                <span className="px-1.5 bg-[#0c2c38] border border-[#67e8f9] text-[#cffafe] font-bold">
+                  FROZEN {p.freezeTurns}t
+                </span>
+              )}
+              {(p.poisonTurns ?? 0) > 0 && (
+                <span className="px-1.5 bg-[#1b2e0f] border border-[#a3e635] text-[#d9f99d] font-bold">
+                  POISON {p.poisonTurns}t
+                </span>
+              )}
+              {p.glotrot && (
+                <span className="px-1.5 bg-[#331026] border border-[#f472b6] text-[#fbcfe8] font-bold">
+                  GLOTROT
+                </span>
+              )}
+              {p.glowcrust && (
+                <span className="px-1.5 bg-[#1f1638] border border-[#c084fc] text-[#e9d5ff] font-bold">
+                  GLOWCRUST
+                </span>
+              )}
               {p.bleedTurns > 0 && (
                 <span className="px-1.5 bg-[#3b1215] border border-[#ef4444] text-[#fca5a5] font-bold">
                   BLEED {p.bleedTurns}t
@@ -1796,7 +2558,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                   PHASE {p.shadeTurns}t
                 </span>
               )}
-              {!game.isLost && p.bleedTurns === 0 && severedParts.length === 0 && p.sprintTurns === 0 && p.salveTurns === 0 && p.shadeTurns === 0 && (
+              {!game.isLost && p.bleedTurns === 0 && (p.burnTurns ?? 0) === 0 && (p.freezeTurns ?? 0) === 0 && (p.poisonTurns ?? 0) === 0 && !p.glotrot && !p.glowcrust && severedParts.length === 0 && p.sprintTurns === 0 && p.salveTurns === 0 && p.shadeTurns === 0 && (
                 <span className="text-[#b7d0d6] truncate">
                   {passiveBadges.length > 0 ? passiveBadges.join(' · ') : 'Healthy'}
                 </span>

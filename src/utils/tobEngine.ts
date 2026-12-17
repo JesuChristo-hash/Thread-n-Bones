@@ -11,7 +11,8 @@ export type TileKind =
   | 'rubble'
   | 'pillar'
   | 'stairs_down'
-  | 'stairs_up';
+  | 'stairs_up'
+  | 'shrine';
 
 export type OverworldBiome =
   | 'salt_dunes'
@@ -45,6 +46,8 @@ export type LogTone =
   | 'system'
   | 'mutation'
   | 'water';
+
+export type WeaponModKind = 'sharp' | 'flaming' | 'freezing' | 'masterwork';
 
 export type BodyPartSlot = 'head' | 'face' | 'body' | 'back' | 'arm' | 'hand' | 'feet' | 'missile';
 
@@ -189,7 +192,10 @@ export interface LiquidPool {
 export interface TileCell {
   kind: TileKind;
   liquid: LiquidPool | null;
+  fireTurns?: number;
   glyphVariant: number;
+  shrineSultanIdx?: number;
+  shrineInspected?: boolean;
 }
 
 export interface Attributes {
@@ -206,6 +212,8 @@ export interface TobItem {
   name: string;
   kind: 'weapon' | 'armor' | 'consumable' | 'waterskin' | 'relic' | 'limb';
   slot?: BodyPartSlot;
+  sultanIdx?: number;
+  loreText?: string;
   glyph: string;
   color: string;
   spriteSlug?: string;
@@ -221,7 +229,11 @@ export interface TobItem {
   healHp?: number;
   waterDrams?: number;
   isRanged?: boolean;
-  tonicKind?: 'salve' | 'ubernostrum' | 'shade';
+  tonicKind?: 'salve' | 'ubernostrum' | 'shade' | 'cure';
+  grenadeKind?: 'thermal' | 'freeze' | 'acid';
+  unidentified?: boolean;
+  unidentifiedName?: string;
+  mod?: WeaponModKind;
   valueDrams: number;
   description: string;
   x?: number;
@@ -291,6 +303,13 @@ export interface TobActor {
   sprintCooldown: number;
   salveTurns: number;
   shadeTurns: number;
+  temp: number;
+  burnTurns: number;
+  freezeTurns: number;
+  poisonTurns: number;
+  glotrot: boolean;
+  glowcrust: boolean;
+  bits: number;
   hitFlash: number;
   aiState: 'idle' | 'hunting';
   lastSeenPlayer: { x: number; y: number } | null;
@@ -319,6 +338,30 @@ export type TobAudioCue =
   | 'sever'
   | 'fire';
 
+export interface SultanRecord {
+  index: number;
+  name: string;
+  epithet: string;
+  era: string;
+  faction: FactionId;
+  relicName: string;
+  deeds: string[];
+}
+
+export interface TobQuest {
+  id: string;
+  title: string;
+  giver: string;
+  description: string;
+  kind: 'shrines' | 'relic' | 'depth';
+  targetCount: number;
+  progress: number;
+  rewardDrams: number;
+  rewardXp: number;
+  completed: boolean;
+  targetSultanIdx?: number;
+}
+
 export interface CachedZone {
   zoneName: string;
   biomeTint: string;
@@ -337,6 +380,9 @@ export interface TobGameState {
   viewMode: 'overworld' | 'local';
   overworld: OverworldTile[];
   zoneCache: Record<string, CachedZone>;
+  sultans: SultanRecord[];
+  quests: TobQuest[];
+  discoveredLoreIds: string[];
   owX: number;
   owY: number;
   isLost: boolean;
@@ -400,7 +446,7 @@ export function inBounds(x: number, y: number): boolean {
 }
 
 export function isWalkableTile(kind: TileKind): boolean {
-  return kind !== 'wall' && kind !== 'pillar';
+  return kind !== 'wall' && kind !== 'pillar' && kind !== 'shrine';
 }
 
 export function isOpaqueTile(kind: TileKind): boolean {
@@ -465,7 +511,11 @@ interface ItemTemplate {
   healHp?: number;
   waterDrams?: number;
   isRanged?: boolean;
-  tonicKind?: 'salve' | 'ubernostrum' | 'shade';
+  tonicKind?: 'salve' | 'ubernostrum' | 'shade' | 'cure';
+  grenadeKind?: 'thermal' | 'freeze' | 'acid';
+  unidentified?: boolean;
+  unidentifiedName?: string;
+  mod?: WeaponModKind;
   valueDrams: number;
   minDepth: number;
   description: string;
@@ -710,6 +760,205 @@ const ITEM_TEMPLATES: ItemTemplate[] = [
     valueDrams: 26,
     minDepth: 1,
     description: 'Phase tonic: +10 DV and acid/bleed immunity for 6 turns.',
+  },
+  {
+    name: 'Carbide Longsword',
+    kind: 'weapon',
+    slot: 'hand',
+    glyph: '/',
+    color: '#94a3b8',
+    diceCount: 1,
+    diceSides: 8,
+    dmgBonus: 1,
+    basePV: 7,
+    maxPV: 9,
+    hitBonus: 1,
+    valueDrams: 38,
+    minDepth: 1,
+    description: 'Folded carbide blade. Cleanly shears iron plate.',
+  },
+  {
+    name: 'Fullerite Battleaxe',
+    kind: 'weapon',
+    slot: 'hand',
+    glyph: '/',
+    color: '#64748b',
+    diceCount: 1,
+    diceSides: 10,
+    dmgBonus: 2,
+    basePV: 9,
+    maxPV: 11,
+    hitBonus: 0,
+    canDismember: true,
+    valueDrams: 64,
+    minDepth: 2,
+    description: 'Carbon-lattice executioner axe. High dismemberment risk.',
+  },
+  {
+    name: 'Crysteel Dagger',
+    kind: 'weapon',
+    slot: 'hand',
+    glyph: '/',
+    color: '#34d399',
+    diceCount: 2,
+    diceSides: 4,
+    dmgBonus: 2,
+    basePV: 10,
+    maxPV: 13,
+    hitBonus: 2,
+    valueDrams: 78,
+    minDepth: 3,
+    description: 'Emerald-edged crystalline short blade.',
+  },
+  {
+    name: 'Carbide Plate',
+    kind: 'armor',
+    slot: 'body',
+    glyph: '[',
+    color: '#94a3b8',
+    av: 4,
+    dv: -1,
+    valueDrams: 46,
+    minDepth: 1,
+    description: 'Heavy layered carbide cuirass (+4 AV, -1 DV).',
+  },
+  {
+    name: 'Fullerite Mail',
+    kind: 'armor',
+    slot: 'body',
+    glyph: '[',
+    color: '#475569',
+    av: 5,
+    dv: -1,
+    valueDrams: 72,
+    minDepth: 2,
+    description: 'Interlocking fullerite rings (+5 AV, -1 DV).',
+  },
+  {
+    name: 'Electrobow',
+    kind: 'weapon',
+    slot: 'missile',
+    glyph: '}',
+    color: '#38bdf8',
+    isRanged: true,
+    diceCount: 1,
+    diceSides: 8,
+    dmgBonus: 1,
+    basePV: 7,
+    maxPV: 9,
+    hitBonus: 2,
+    valueDrams: 44,
+    minDepth: 1,
+    description: 'Arc-assisted compound bow ([X] Fire).',
+  },
+  {
+    name: 'Freezing Ray',
+    kind: 'weapon',
+    slot: 'missile',
+    glyph: '}',
+    color: '#67e8f9',
+    isRanged: true,
+    mod: 'freezing',
+    diceCount: 1,
+    diceSides: 8,
+    basePV: 8,
+    maxPV: 10,
+    hitBonus: 1,
+    valueDrams: 62,
+    minDepth: 2,
+    description: 'Cryo-projector sidearm. Chills targets solid ([X] Fire).',
+  },
+  {
+    name: 'Vibrokhopesh',
+    kind: 'weapon',
+    slot: 'hand',
+    glyph: '/',
+    color: '#c084fc',
+    unidentified: true,
+    unidentifiedName: 'Humming Curved Rod',
+    diceCount: 2,
+    diceSides: 6,
+    dmgBonus: 1,
+    basePV: 11,
+    maxPV: 14,
+    hitBonus: 1,
+    canDismember: true,
+    valueDrams: 110,
+    minDepth: 1,
+    description: 'Oscillating eater-tech blade. Resonates through armor.',
+  },
+  {
+    name: 'Phase-Harmonic Carbine',
+    kind: 'weapon',
+    slot: 'missile',
+    glyph: '}',
+    color: '#e879f9',
+    isRanged: true,
+    unidentified: true,
+    unidentifiedName: 'Blinking Cylinder',
+    diceCount: 2,
+    diceSides: 8,
+    basePV: 10,
+    maxPV: 13,
+    hitBonus: 2,
+    valueDrams: 125,
+    minDepth: 2,
+    description: 'Ancient beam carbine. Punches straight through heavy plating.',
+  },
+  {
+    name: 'Crystalline Aegis',
+    kind: 'armor',
+    slot: 'body',
+    glyph: '[',
+    color: '#67e8f9',
+    unidentified: true,
+    unidentifiedName: 'Prismatic Disc',
+    av: 6,
+    dv: 1,
+    valueDrams: 130,
+    minDepth: 2,
+    description: 'Hard-light lattice harness (+6 AV, +1 DV).',
+  },
+  {
+    name: 'Thermal Grenade',
+    kind: 'consumable',
+    glyph: '*',
+    color: '#fb923c',
+    grenadeKind: 'thermal',
+    valueDrams: 22,
+    minDepth: 0,
+    description: 'Explosive incendiary: 3x3 fireball that ignites oil and burns foes.',
+  },
+  {
+    name: 'Freeze Grenade',
+    kind: 'consumable',
+    glyph: '*',
+    color: '#67e8f9',
+    grenadeKind: 'freeze',
+    valueDrams: 24,
+    minDepth: 0,
+    description: 'Cryo canister: 3x3 flash-freeze that locks foes in ice and douses fire.',
+  },
+  {
+    name: 'Acid Flask',
+    kind: 'consumable',
+    glyph: '*',
+    color: '#a3e635',
+    grenadeKind: 'acid',
+    valueDrams: 20,
+    minDepth: 0,
+    description: 'Corrosive vial: splashes a 3x3 pool of burning acid.',
+  },
+  {
+    name: 'Corpus Draught',
+    kind: 'consumable',
+    glyph: '!',
+    color: '#5eead4',
+    tonicKind: 'cure',
+    healHp: 6,
+    valueDrams: 30,
+    minDepth: 0,
+    description: 'Alchemical panacea: cures Glotrot, Glowcrust, and Poison (+6 HP).',
   },
   {
     name: 'Witchwood Bark',
@@ -990,7 +1239,7 @@ export function getPlayerFovRadius(player: TobActor): number {
 }
 
 export function getActorAV(actor: TobActor): number {
-  let av = actor.baseAV;
+  let av = actor.baseAV + (actor.glowcrust ? 1 : 0);
   if (actor.mutations.includes('carapace')) av += 3;
   for (const part of actor.bodyParts) {
     if (!part.severed && part.equipped?.av) {
@@ -1001,7 +1250,7 @@ export function getActorAV(actor: TobActor): number {
 }
 
 export function getActorDV(actor: TobActor): number {
-  let dv = actor.baseDV + attrMod(actor.attrs.agi) + (actor.shadeTurns > 0 ? 10 : 0);
+  let dv = actor.baseDV + attrMod(actor.attrs.agi) + (actor.shadeTurns > 0 ? 10 : 0) - (actor.glowcrust ? 1 : 0);
   for (const part of actor.bodyParts) {
     if (!part.severed && part.equipped?.dv) {
       dv += part.equipped.dv;
@@ -1018,6 +1267,7 @@ export interface WeaponProfile {
   pv: number;
   hitBonus: number;
   canDismember: boolean;
+  mod?: WeaponModKind;
 }
 
 export function getActorWeapons(actor: TobActor): WeaponProfile[] {
@@ -1029,16 +1279,18 @@ export function getActorWeapons(actor: TobActor): WeaponProfile[] {
     if (part.severed || part.slot !== 'hand') continue;
     const eq = part.equipped;
     if (eq && eq.kind === 'weapon') {
-      const basePV = (eq.basePV ?? 4) + carbideBonus;
-      const maxPV = (eq.maxPV ?? basePV + 2) + carbideBonus;
+      const sharpBonus = eq.mod === 'sharp' ? 1 : 0;
+      const basePV = (eq.basePV ?? 4) + carbideBonus + sharpBonus;
+      const maxPV = (eq.maxPV ?? basePV + 2) + carbideBonus + sharpBonus;
       weapons.push({
         name: eq.name,
         diceCount: eq.diceCount ?? 1,
         diceSides: eq.diceSides ?? 4,
         dmgBonus: eq.dmgBonus ?? 0,
         pv: Math.max(1, Math.min(maxPV, basePV + strBonus)),
-        hitBonus: eq.hitBonus ?? 0,
+        hitBonus: (eq.hitBonus ?? 0) + (eq.mod === 'masterwork' ? 1 : 0),
         canDismember: Boolean(eq.canDismember),
+        mod: eq.mod,
       });
     }
   }
@@ -1456,6 +1708,10 @@ function createItemFromTemplate(
     waterDrams: tpl.waterDrams,
     isRanged: tpl.isRanged,
     tonicKind: tpl.tonicKind,
+    grenadeKind: tpl.grenadeKind,
+    unidentified: tpl.unidentified,
+    unidentifiedName: tpl.unidentifiedName,
+    mod: tpl.mod,
     valueDrams: tpl.valueDrams,
     description: tpl.description,
     x,
@@ -1517,6 +1773,13 @@ function createMerchantActor(
     sprintCooldown: 0,
     salveTurns: 0,
     shadeTurns: 0,
+    temp: 25,
+    burnTurns: 0,
+    freezeTurns: 0,
+    poisonTurns: 0,
+    glotrot: false,
+    glowcrust: false,
+    bits: 0,
     hitFlash: 0,
     aiState: 'idle',
     lastSeenPlayer: null,
@@ -1570,6 +1833,35 @@ function populateStratum(
     if (!occupied.has(idxOf(pt.x, pt.y))) {
       occupied.add(idxOf(pt.x, pt.y));
       state.enemies.push(createMerchantActor(state, pt.x, pt.y, 'Wandering Salt Peddler'));
+    }
+  }
+
+  // Tier 4: Spawn an inspectable Sultan Shrine (&) in wild zones & ruins
+  const shrineChance = biome === 'kiln_ruins' || state.depth >= 1 ? 0.9 : 0.65;
+  if (state.sultans && state.sultans.length > 0 && nextRand(state) < shrineChance) {
+    const sPt = floorCoords.find(
+      (c) =>
+        !occupied.has(idxOf(c.x, c.y)) &&
+        Math.hypot(c.x - spawn.x, c.y - spawn.y) >= 4 &&
+        state.tiles[idxOf(c.x, c.y)].kind === 'floor'
+    );
+    if (sPt) {
+      const si = idxOf(sPt.x, sPt.y);
+      occupied.add(si);
+      state.tiles[si].kind = 'shrine';
+      state.tiles[si].liquid = null;
+      state.tiles[si].shrineSultanIdx = randInt(state, 0, state.sultans.length - 1);
+      state.tiles[si].shrineInspected = false;
+    }
+  }
+
+  // Tier 4: Spawn an engraved Sultan Relic in Stratum 1+ or Kiln Ruins
+  const relicChance = state.depth >= 1 ? 0.65 : biome === 'kiln_ruins' ? 0.35 : 0;
+  if (state.sultans && state.sultans.length > 0 && nextRand(state) < relicChance) {
+    const rPt = pickOne(state, floorCoords);
+    if (rPt && !occupied.has(idxOf(rPt.x, rPt.y))) {
+      const sultan = state.sultans[randInt(state, 0, state.sultans.length - 1)];
+      state.groundItems.push(createSultanRelic(state, sultan, rPt.x, rPt.y));
     }
   }
 
@@ -1631,6 +1923,13 @@ function populateStratum(
         sprintCooldown: 0,
         salveTurns: 0,
         shadeTurns: 0,
+        temp: 25,
+        burnTurns: 0,
+        freezeTurns: 0,
+        poisonTurns: 0,
+        glotrot: false,
+        glowcrust: false,
+        bits: 0,
         hitFlash: 0,
         aiState: 'idle',
         lastSeenPlayer: null,
@@ -1654,6 +1953,240 @@ export const DEFAULT_BUILD: CharacterBuildConfig = {
   mutations: ['carapace', 'light_manipulation', 'regeneration'],
   cybernetic: null,
 };
+
+
+// ============================================================================
+// Tier 4: Procedural Sultan History, Shrines, Engraved Relics, & Quests
+// ============================================================================
+const SULTAN_FIRST = ['Resheph', 'Eshmun', 'Khepri', 'Ozymar', 'Tebah', 'Uzziel', 'Nergal', 'Saboth', 'Malkor', 'Vespera'];
+const SULTAN_EPITHET = [
+  'the Salt-Crowned',
+  'of the Glass Kilns',
+  'Who Spoke to Rust',
+  'the Cinder Pilgrim',
+  'of the Seven Cisterns',
+  'the Marrow-Scribe',
+  'Breaker of Spindles',
+  'the Brine-Eyed',
+];
+const SULTAN_ERAS = ['First Salt Epoch', 'Age of Vitreous Bone', 'Kiln Regency', 'Sunken Dusk'];
+const SULTAN_RELIC_NOUNS = ['Astrolabe', 'Censer', 'Signet', 'Chalice', 'Diadem', 'Reliquary', 'Prism', 'Scepter'];
+const SULTAN_RELIC_MATS = ['Crysteel', 'Vitreous', 'Ochre-Brass', 'Bone-Inlaid', 'Obsidian', 'Gilded'];
+const SULTAN_DEEDS_A = [
+  'forged a water-pact beneath the drying aquifers',
+  'shattered the obsidian bell atop the Spindle Mountains',
+  'mapped the whispering tunnels under the Kiln Ruins',
+  'fed the hungry with luminous spores from the eastern marshes',
+  'crowned a mechanical jackal to judge disputes of salt',
+  'sealed a plague-vault with seven layers of molten glass',
+];
+const SULTAN_DEEDS_B = [
+  'wept salt for forty nights until the Brine Mere rose',
+  'bartered half a dynasty for a single dram of living water',
+  'carved laws of chrome and bone into the living cavern walls',
+  'vanished into the lower strata seeking the chrome sleepers',
+  'raised twin cisterns that still hum with Eater machinery',
+  'taught the guild-keepers to read futures in rusted gears',
+];
+const SULTAN_FACTIONS: FactionId[] = ['merchants', 'beasts', 'hive', 'undead', 'zealots'];
+
+function generateSultanHistory(rng: { rngState: number }): SultanRecord[] {
+  const usedNames = new Set<string>();
+  const list: SultanRecord[] = [];
+  for (let i = 0; i < 4; i++) {
+    let name = pickOne(rng, SULTAN_FIRST);
+    while (usedNames.has(name)) name = pickOne(rng, SULTAN_FIRST);
+    usedNames.add(name);
+    const epithet = pickOne(rng, SULTAN_EPITHET);
+    const faction = SULTAN_FACTIONS[(i + randInt(rng, 0, SULTAN_FACTIONS.length - 1)) % SULTAN_FACTIONS.length];
+    const relicName = `${pickOne(rng, SULTAN_RELIC_MATS)} ${pickOne(rng, SULTAN_RELIC_NOUNS)} of ${name}`;
+    const deed1 = `In the ${SULTAN_ERAS[i]}, ${name} ${epithet} ${pickOne(rng, SULTAN_DEEDS_A)}.`;
+    const deed2 = `Chronicles record that ${name} ${pickOne(rng, SULTAN_DEEDS_B)}.`;
+    list.push({
+      index: i,
+      name,
+      epithet,
+      era: SULTAN_ERAS[i],
+      faction,
+      relicName,
+      deeds: [deed1, deed2],
+    });
+  }
+  return list;
+}
+
+function generateInitialQuests(sultans: SultanRecord[]): TobQuest[] {
+  const s0 = sultans[0];
+  const s1 = sultans[1] || sultans[0];
+  return [
+    {
+      id: 'quest-shrines-1',
+      title: 'Pilgrimage of the Salt Sages',
+      giver: 'Oakhaven Water-Keepers',
+      description: 'Inspect 2 ancient Sultan Shrines (&) scattered across the wastes or subterranean ruins.',
+      kind: 'shrines',
+      targetCount: 2,
+      progress: 0,
+      rewardDrams: 40,
+      rewardXp: 120,
+      completed: false,
+      targetSultanIdx: s0.index,
+    },
+    {
+      id: 'quest-relic-1',
+      title: `Recover: ${s1.relicName}`,
+      giver: 'Cistern Factor',
+      description: `Descend into Stratum 1+ (or Kiln Ruins) and recover an engraved Sultan Relic (*).`,
+      kind: 'relic',
+      targetCount: 1,
+      progress: 0,
+      rewardDrams: 65,
+      rewardXp: 180,
+      completed: false,
+      targetSultanIdx: s1.index,
+    },
+  ];
+}
+
+function createSultanRelic(
+  state: TobGameState,
+  sultan: SultanRecord,
+  x: number,
+  y: number
+): TobItem {
+  return {
+    id: `item-${state.nextId++}`,
+    name: sultan.relicName,
+    kind: 'relic',
+    glyph: '*',
+    color: '#facc15',
+    valueDrams: 95,
+    description: `Engraved artifact of ${sultan.name} ${sultan.epithet}. ${sultan.deeds[0]}`,
+    sultanIdx: sultan.index,
+    loreText: sultan.deeds[0],
+    x,
+    y,
+  };
+}
+
+function inspectShrine(state: TobGameState, tile: TileCell): void {
+  const sultans = state.sultans || [];
+  if (sultans.length === 0) return;
+  const sIdx = (tile.shrineSultanIdx ?? 0) % sultans.length;
+  const sultan = sultans[sIdx];
+  const loreKey0 = `sultan-${sIdx}-0`;
+  const loreKey1 = `sultan-${sIdx}-1`;
+  const alreadyHas0 = state.discoveredLoreIds.includes(loreKey0);
+  const loreKey = alreadyHas0 ? loreKey1 : loreKey0;
+  const deedText = alreadyHas0 ? sultan.deeds[1] : sultan.deeds[0];
+
+  if (tile.shrineInspected) {
+    pushLog(state, `Shrine of ${sultan.name} ${sultan.epithet}: "${deedText}"`, 'system');
+    return;
+  }
+
+  tile.shrineInspected = true;
+  if (!state.discoveredLoreIds.includes(loreKey)) {
+    state.discoveredLoreIds = [...state.discoveredLoreIds, loreKey];
+  }
+  state.player.xp += 25;
+  state.factionRep[sultan.faction] = (state.factionRep[sultan.faction] ?? 0) + 50;
+
+  pushLog(
+    state,
+    `You read the Shrine of ${sultan.name} ${sultan.epithet}: "${deedText}" (+25 XP, +50 ${sultan.faction} rep)`,
+    'mutation'
+  );
+  state.recentPopups.push({ x: state.player.x, y: state.player.y, text: '+25 XP LORE', color: '#fde047' });
+  state.pendingAudio.push('mutation');
+  checkQuestProgress(state);
+}
+
+function checkQuestProgress(state: TobGameState): void {
+  if (!state.quests) return;
+  const shrineCount = (state.discoveredLoreIds || []).length;
+  const relicCount = state.player.inventory.filter((i) => i.kind === 'relic').length;
+
+  let changed = false;
+  const nextQuests = state.quests.map((q) => {
+    if (q.completed) return q;
+    let progress = q.progress;
+    if (q.kind === 'shrines') progress = shrineCount;
+    else if (q.kind === 'relic') progress = relicCount;
+    else if (q.kind === 'depth') progress = Math.max(q.progress, state.depth);
+
+    if (progress >= q.targetCount) {
+      changed = true;
+      state.player.waterDrams += q.rewardDrams;
+      state.player.xp += q.rewardXp;
+      state.factionRep.merchants = (state.factionRep.merchants ?? 0) + 50;
+      pushLog(
+        state,
+        `QUEST COMPLETE: ${q.title}! Reward: +${q.rewardDrams} drams, +${q.rewardXp} XP.`,
+        'crit'
+      );
+      state.recentPopups.push({
+        x: state.player.x,
+        y: state.player.y,
+        text: 'QUEST COMPLETE!',
+        color: '#4ade80',
+      });
+      state.pendingAudio.push('mutation');
+      return { ...q, progress: q.targetCount, completed: true };
+    }
+    if (progress !== q.progress) {
+      changed = true;
+      return { ...q, progress };
+    }
+    return q;
+  });
+
+  if (changed) state.quests = nextQuests;
+}
+
+export function performRequestQuest(prev: TobGameState): TobGameState {
+  if (prev.gameOver) return prev;
+  const state = cloneForMutation(prev);
+  const activeCount = (state.quests || []).filter((q) => !q.completed).length;
+  if (activeCount >= 3) {
+    pushLog(state, 'Finish one of your active contracts before taking another.', 'info');
+    return state;
+  }
+
+  const nextNum = (state.quests?.length ?? 0) + 1;
+  const targetDepth = Math.max(2, state.depth + 2);
+  const q: TobQuest =
+    nextNum % 2 === 1
+      ? {
+          id: `quest-depth-${nextNum}`,
+          title: `Delve Stratum -${targetDepth}`,
+          giver: 'Water Guild Factor',
+          description: `Descend to subterranean Stratum -${targetDepth} and map its chambers.`,
+          kind: 'depth',
+          targetCount: targetDepth,
+          progress: state.depth,
+          rewardDrams: 55 + targetDepth * 15,
+          rewardXp: 150 + targetDepth * 40,
+          completed: false,
+        }
+      : {
+          id: `quest-shrines-${nextNum}`,
+          title: 'Chronicle of Lost Sultans',
+          giver: 'Water Guild Factor',
+          description: `Uncover ${(state.discoveredLoreIds?.length ?? 0) + 2} total Sultan Shrine passages (&).`,
+          kind: 'shrines',
+          targetCount: (state.discoveredLoreIds?.length ?? 0) + 2,
+          progress: state.discoveredLoreIds?.length ?? 0,
+          rewardDrams: 60,
+          rewardXp: 160,
+          completed: false,
+        };
+
+  state.quests = [...(state.quests || []), q];
+  pushLog(state, `Accepted contract: ${q.title} ? ${q.description}`, 'water');
+  state.pendingAudio.push('drink');
+  return state;
+}
 
 export function createInitialTobState(
   seed?: string,
@@ -1686,6 +2219,8 @@ export function createInitialTobState(
   const starterBow = createItemFromTemplate(idGen, starterBowTpl);
   const starterSalve = createItemFromTemplate(idGen, starterSalveTpl);
   const starterUber = createItemFromTemplate(idGen, starterUberTpl);
+  const starterGrenadeTpl = ITEM_TEMPLATES.find((t) => t.name === 'Thermal Grenade')!;
+  const starterGrenade = createItemFromTemplate(idGen, starterGrenadeTpl);
 
   const rHand = bodyParts.find((bp) => bp.id === 'r_hand');
   if (rHand) rHand.equipped = starterWeapon;
@@ -1744,7 +2279,7 @@ export function createInitialTobState(
       basePV: 3,
       maxPV: 5,
     },
-    inventory: [starterSalve, starterUber],
+    inventory: [starterSalve, starterUber, starterGrenade],
     waterDrams: 48,
     thirst: 0,
     bleedTurns: 0,
@@ -1753,10 +2288,20 @@ export function createInitialTobState(
     sprintCooldown: 0,
     salveTurns: 0,
     shadeTurns: 0,
+    temp: 25,
+    burnTurns: 0,
+    freezeTurns: 0,
+    poisonTurns: 0,
+    glotrot: false,
+    glowcrust: false,
+    bits: 0,
     hitFlash: 0,
     aiState: 'idle',
     lastSeenPlayer: null,
   };
+
+  const sultans = generateSultanHistory(rng);
+  const quests = generateInitialQuests(sultans);
 
   const state: TobGameState = {
     seed: actualSeed,
@@ -1765,6 +2310,9 @@ export function createInitialTobState(
     viewMode: 'local',
     overworld,
     zoneCache: {},
+    sultans,
+    quests,
+    discoveredLoreIds: [],
     owX,
     owY,
     isLost: false,
@@ -1920,7 +2468,7 @@ function resolveSingleWeaponSwing(
   const targetAV = getActorAV(defender);
 
   const d20 = randInt(state, 1, 20);
-  const isCrit = d20 === 20;
+  const isCrit = d20 === 20 || (weapon.mod === 'masterwork' && d20 >= 19);
   const isFumble = d20 === 1;
   const hitRoll = d20 + agiMod + weapon.hitBonus - (isOffhand ? 2 : 0);
 
@@ -1966,6 +2514,25 @@ function resolveSingleWeaponSwing(
 
   defender.hp -= totalDmg;
   defender.hitFlash = 1;
+
+  if (weapon.mod === 'flaming' || weapon.name.includes('Laser')) {
+    defender.temp = (defender.temp ?? 25) + 45;
+    const tileUnder = state.tiles[idxOf(defender.x, defender.y)];
+    if (tileUnder.liquid?.kind === 'oil') {
+      tileUnder.fireTurns = Math.max(tileUnder.fireTurns ?? 0, 6);
+      pushLog(state, 'The oil pool beneath them erupts into flame!', 'crit');
+    }
+    if (defender.temp >= 100) {
+      defender.burnTurns = Math.max(defender.burnTurns ?? 0, 3);
+      pushLog(state, `${defender.isPlayer ? 'You catch' : `The ${defender.name} catches`} fire!`, 'damage');
+    }
+  } else if (weapon.mod === 'freezing' || weapon.name.includes('Freezing')) {
+    defender.temp = (defender.temp ?? 25) - 45;
+    if (defender.temp <= -20) {
+      defender.freezeTurns = Math.max(defender.freezeTurns ?? 0, 2);
+      pushLog(state, `${defender.isPlayer ? 'You freeze' : `The ${defender.name} freezes`} solid!`, 'mutation');
+    }
+  }
 
   if (pens >= 2) {
     const cell = state.tiles[idxOf(defender.x, defender.y)];
@@ -2505,6 +3072,123 @@ function takeNpcTurn(state: TobGameState, npc: TobActor): void {
   npc.energy -= 100;
 }
 
+
+function tickChemistryAndStatuses(state: TobGameState): void {
+  // 1. Spread fire across oil & tick down burning tiles
+  const newlyIgnited: number[] = [];
+  for (let y = 0; y < MAP_H; y++) {
+    for (let x = 0; x < MAP_W; x++) {
+      const i = idxOf(x, y);
+      const t = state.tiles[i];
+      if ((t.fireTurns ?? 0) > 0) {
+        const dirs = [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1],
+        ];
+        for (const [dx, dy] of dirs) {
+          const nx = x + dx;
+          const ny = y + dy;
+          if (!inBounds(nx, ny)) continue;
+          const ni = idxOf(nx, ny);
+          const nt = state.tiles[ni];
+          if (nt.liquid?.kind === 'oil' && !(nt.fireTurns && nt.fireTurns > 0)) {
+            newlyIgnited.push(ni);
+          }
+        }
+        t.fireTurns = (t.fireTurns ?? 1) - 1;
+        if (t.fireTurns <= 0) {
+          t.fireTurns = 0;
+          if (t.liquid?.kind === 'oil') t.liquid = null;
+        }
+      }
+    }
+  }
+  for (const ni of newlyIgnited) {
+    state.tiles[ni].fireTurns = 6;
+  }
+
+  // 2. Apply thermal/liquid/status ticks to player and enemies
+  const allActors: TobActor[] = [state.player, ...state.enemies];
+  for (const a of allActors) {
+    if (a.hp <= 0) continue;
+    a.temp = a.temp ?? 25;
+    a.burnTurns = a.burnTurns ?? 0;
+    a.freezeTurns = a.freezeTurns ?? 0;
+    a.poisonTurns = a.poisonTurns ?? 0;
+
+    const tile = state.tiles[idxOf(a.x, a.y)];
+    if ((tile.fireTurns ?? 0) > 0) {
+      a.temp += 35;
+      a.hp -= 3;
+      if (a.isPlayer) pushLog(state, 'Flames sear you for 3 damage!', 'damage');
+    } else if (tile.liquid?.kind === 'water') {
+      if (a.burnTurns > 0) {
+        a.burnTurns = 0;
+        if (a.isPlayer) pushLog(state, 'The water douses the flames.', 'info');
+      }
+      if (a.temp > 25) a.temp = Math.max(25, a.temp - 25);
+    } else if (tile.liquid?.kind === 'acid' && a.shadeTurns === 0) {
+      a.hp -= 3;
+      if (a.isPlayer) {
+        pushLog(state, 'Acid burns your feet for 3 damage!', 'damage');
+        if (!a.glotrot && nextRand(state) < 0.08) {
+          a.glotrot = true;
+          pushLog(state, 'Caustic fumes blister your throat?you have contracted GLOTROT!', 'damage');
+        }
+      }
+    }
+
+    // Drift toward ambient 25C
+    if (a.temp > 25) a.temp = Math.max(25, a.temp - 8);
+    else if (a.temp < 25) a.temp = Math.min(25, a.temp + 8);
+
+    if (a.temp >= 100 && a.burnTurns === 0) a.burnTurns = 3;
+    if (a.temp <= -20 && a.freezeTurns === 0) a.freezeTurns = 2;
+
+    if (a.burnTurns > 0) {
+      a.burnTurns -= 1;
+      a.hp -= 3;
+      if (tile.liquid?.kind === 'oil') tile.fireTurns = Math.max(tile.fireTurns ?? 0, 6);
+      if (a.isPlayer) pushLog(state, 'You burn for 3 damage!', 'damage');
+    }
+    if (a.freezeTurns > 0) {
+      a.freezeTurns -= 1;
+    }
+    if (a.poisonTurns > 0) {
+      a.poisonTurns -= 1;
+      a.hp -= 2;
+      if (a.isPlayer) pushLog(state, 'Venom courses through your veins (-2 HP).', 'damage');
+    }
+
+    // Fungal Marshes spore infection
+    if (a.isPlayer && !a.glowcrust && state.zoneName.includes('Fungal Marshes') && nextRand(state) < 0.015) {
+      a.glowcrust = true;
+      pushLog(state, 'Luminous spores take root on your skin?you have contracted GLOWCRUST (+1 AV, -1 DV)!', 'mutation');
+    }
+  }
+
+  // Clean up enemies slain by fire/acid/poison
+  const survivors: TobActor[] = [];
+  for (const e of state.enemies) {
+    if (e.hp <= 0) {
+      state.player.xp += e.xpReward;
+      pushLog(state, `The ${e.name} succumbs to the elements (+${e.xpReward} XP).`, 'combat');
+    } else {
+      survivors.push(e);
+    }
+  }
+  state.enemies = survivors;
+
+  if (state.player.hp <= 0 && !state.gameOver) {
+    state.player.hp = 0;
+    state.gameOver = true;
+    state.deathCause = 'Claimed by fire, acid, or cavern affliction';
+    pushLog(state, 'You collapse in the caverns.', 'damage');
+  }
+}
+
 function advanceScheduler(state: TobGameState): void {
   state.player.hitFlash = Math.max(0, state.player.hitFlash - 0.5);
   for (const e of state.enemies) {
@@ -2576,6 +3260,10 @@ function advanceScheduler(state: TobGameState): void {
       state.player.shadeTurns -= 1;
       if (state.player.shadeTurns === 0) pushLog(state, 'The shade oil fades—you return to full phase.', 'mutation');
     }
+
+    tickChemistryAndStatuses(state);
+    checkQuestProgress(state);
+    if (state.gameOver) return;
 
     if (state.player.bleedTurns > 0 && state.player.shadeTurns === 0) {
       state.player.bleedTurns -= 1;
@@ -2702,6 +3390,10 @@ export function performMoveOrAttack(
       return state;
     }
     if (occupant.isMerchant || !isHostileToPlayer(state, occupant)) {
+      if (state.player.glotrot) {
+        pushLog(state, 'Your tongue is rotted by Glotrot?you cannot speak to barter! Cure it with a Corpus Draught.', 'damage');
+        return state;
+      }
       state.activeTradeNpcId = occupant.id;
       pushLog(state, `${occupant.name}: "Live and drink, pilgrim."`, 'water');
       return state;
@@ -2713,6 +3405,12 @@ export function performMoveOrAttack(
   }
 
   const tile = state.tiles[idxOf(nx, ny)];
+  if (tile.kind === 'shrine') {
+    inspectShrine(state, tile);
+    state.player.energy -= 100;
+    advanceScheduler(state);
+    return state;
+  }
   if (!isWalkableTile(tile.kind)) {
     return prev;
   }
@@ -2830,6 +3528,70 @@ export function performUseOrEquipItem(prev: TobGameState, itemId: string): TobGa
         pushLog(state, `You inject Ubernostrum (+${state.player.hp - before} HP, bleeding stopped).`, 'mutation');
       }
       state.pendingAudio.push('mutation');
+    } else if (item.tonicKind === 'cure') {
+      const before = state.player.hp;
+      state.player.hp = Math.min(state.player.maxHp, state.player.hp + (item.healHp ?? 6));
+      state.player.glotrot = false;
+      state.player.glowcrust = false;
+      state.player.poisonTurns = 0;
+      pushLog(state, `You drink the Corpus Draught (+${state.player.hp - before} HP). All diseases and venoms are purged!`, 'mutation');
+      state.pendingAudio.push('drink');
+    } else if (item.grenadeKind) {
+      const hostiles = state.enemies
+        .filter((e) => !e.isFollower && !e.isMerchant && state.visible[idxOf(e.x, e.y)] === 1)
+        .sort((a, b) => Math.hypot(a.x - state.player.x, a.y - state.player.y) - Math.hypot(b.x - state.player.x, b.y - state.player.y));
+      const target = hostiles[0];
+      const cx = target ? target.x : state.player.x;
+      const cy = target ? target.y : state.player.y;
+      const kind = item.grenadeKind;
+      pushLog(state, `You hurl ${item.name} at (${cx},${cy})!`, 'crit');
+      state.pendingAudio.push('mutation');
+
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const tx = cx + dx;
+          const ty = cy + dy;
+          if (!inBounds(tx, ty)) continue;
+          const tile = state.tiles[idxOf(tx, ty)];
+          if (tile.kind === 'wall' || tile.kind === 'pillar') continue;
+          if (kind === 'thermal') {
+            tile.fireTurns = Math.max(tile.fireTurns ?? 0, 5);
+          } else if (kind === 'freeze') {
+            tile.fireTurns = 0;
+          } else if (kind === 'acid') {
+            tile.liquid = { kind: 'acid', drams: 4 };
+          }
+        }
+      }
+
+      const blastActors: TobActor[] = [state.player, ...state.enemies];
+      for (const a of blastActors) {
+        if (Math.abs(a.x - cx) <= 1 && Math.abs(a.y - cy) <= 1) {
+          if (kind === 'thermal') {
+            a.temp = (a.temp ?? 25) + 85;
+            a.burnTurns = Math.max(a.burnTurns ?? 0, 3);
+            a.hp -= 10;
+            state.recentPopups.push({ x: a.x, y: a.y, text: '-10 FIRE', color: '#fb923c' });
+          } else if (kind === 'freeze') {
+            a.temp = (a.temp ?? 25) - 75;
+            a.freezeTurns = Math.max(a.freezeTurns ?? 0, 3);
+            a.burnTurns = 0;
+            a.hp -= 6;
+            state.recentPopups.push({ x: a.x, y: a.y, text: 'FROZEN', color: '#67e8f9' });
+          } else if (kind === 'acid') {
+            a.hp -= 8;
+            state.recentPopups.push({ x: a.x, y: a.y, text: '-8 ACID', color: '#a3e635' });
+          }
+        }
+      }
+      state.enemies = state.enemies.filter((e) => {
+        if (e.hp <= 0) {
+          state.player.xp += e.xpReward;
+          pushLog(state, `The ${e.name} is obliterated (+${e.xpReward} XP).`, 'crit');
+          return false;
+        }
+        return true;
+      });
     } else if (item.tonicKind === 'shade') {
       state.player.shadeTurns = 6;
       pushLog(state, 'You inject Shade Oil—your silhouette blurs out of phase (+10 DV for 6 turns)!', 'mutation');
@@ -3043,6 +3805,7 @@ export function describeTile(state: TobGameState, x: number, y: number, includeS
   }
 
   const terrainName: Record<TileKind, string> = {
+    shrine: 'Ancient Sultan Shrine (&)',
     wall: 'Cavern Wall',
     floor: 'Stone Floor',
     rubble: 'Cracked Rubble',
@@ -3124,13 +3887,209 @@ export function performFireMissile(
     diceCount: missile.diceCount ?? 1,
     diceSides: missile.diceSides ?? 6,
     dmgBonus: missile.dmgBonus ?? 0,
-    pv: missile.basePV ?? 5,
-    hitBonus: missile.hitBonus ?? 1,
+    pv: (missile.basePV ?? 5) + (missile.mod === 'sharp' ? 1 : 0),
+    hitBonus: (missile.hitBonus ?? 1) + (missile.mod === 'masterwork' ? 1 : 0),
     canDismember: false,
+    mod: missile.mod,
   };
 
   resolveSingleWeaponSwing(state, state.player, defender, weapon, false);
   state.player.energy -= 100;
   advanceScheduler(state);
+  return state;
+}
+
+// ============================================================================
+// Persistent Save / Load (localStorage with Uint8Array serialization)
+// ============================================================================
+export const TOB_SAVE_KEY = 'caverns_of_tob_save_v1';
+
+export interface TobSaveMeta {
+  name: string;
+  level: number;
+  zoneName: string;
+  turn: number;
+  depth: number;
+  savedAt: number;
+}
+
+export function saveTobGame(state: TobGameState): void {
+  if (typeof window === 'undefined' || state.gameOver) return;
+  try {
+    const serializedCache: Record<string, any> = {};
+    for (const [k, z] of Object.entries(state.zoneCache || {})) {
+      serializedCache[k] = {
+        ...z,
+        explored: Array.from(z.explored),
+      };
+    }
+    const payload = {
+      version: 1,
+      savedAt: Date.now(),
+      state: {
+        ...state,
+        visible: Array.from(state.visible),
+        explored: Array.from(state.explored),
+        zoneCache: serializedCache,
+        pendingAudio: [],
+        recentPopups: [],
+        activeTradeNpcId: null,
+      },
+    };
+    window.localStorage.setItem(TOB_SAVE_KEY, JSON.stringify(payload));
+  } catch {}
+}
+
+export function loadTobGame(): TobGameState | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(TOB_SAVE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || !parsed.state) return null;
+    const s = parsed.state;
+    const hydrateActor = (a: any) => ({
+      ...a,
+      temp: typeof a.temp === 'number' ? a.temp : 25,
+      burnTurns: a.burnTurns ?? 0,
+      freezeTurns: a.freezeTurns ?? 0,
+      poisonTurns: a.poisonTurns ?? 0,
+      glotrot: Boolean(a.glotrot),
+      glowcrust: Boolean(a.glowcrust),
+      bits: a.bits ?? 0,
+    });
+    s.player = hydrateActor(s.player);
+    s.enemies = (s.enemies || []).map(hydrateActor);
+    if (!Array.isArray(s.sultans) || s.sultans.length === 0) {
+      const hRng = { rngState: hashSeed(`${s.seed || 'tob'}:sultans`) };
+      s.sultans = generateSultanHistory(hRng);
+    }
+    if (!Array.isArray(s.quests) || s.quests.length === 0) {
+      s.quests = generateInitialQuests(s.sultans);
+    }
+    if (!Array.isArray(s.discoveredLoreIds)) {
+      s.discoveredLoreIds = [];
+    }
+    const restoredCache: Record<string, CachedZone> = {};
+    for (const [k, z] of Object.entries(s.zoneCache || {})) {
+      const cz = z as any;
+      restoredCache[k] = {
+        ...cz,
+        explored: new Uint8Array(cz.explored || new Array(MAP_W * MAP_H).fill(0)),
+      };
+    }
+    return {
+      ...s,
+      visible: new Uint8Array(s.visible || new Array(MAP_W * MAP_H).fill(0)),
+      explored: new Uint8Array(s.explored || new Array(MAP_W * MAP_H).fill(0)),
+      zoneCache: restoredCache,
+      pendingAudio: [],
+      recentPopups: [],
+      activeTradeNpcId: null,
+    } as TobGameState;
+  } catch {
+    return null;
+  }
+}
+
+export function getTobSaveMeta(): TobSaveMeta | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(TOB_SAVE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed?.state?.player) return null;
+    return {
+      name: parsed.state.player.name,
+      level: parsed.state.player.level,
+      zoneName: parsed.state.zoneName,
+      turn: parsed.state.turn,
+      depth: parsed.state.depth,
+      savedAt: parsed.savedAt || Date.now(),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function clearTobSave(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(TOB_SAVE_KEY);
+  } catch {}
+}
+
+// ============================================================================
+// Tier 3: Artifact Examination, Disassembly (Bits), & Weapon Modding
+// ============================================================================
+export function performExamineItem(prev: TobGameState, itemId: string): TobGameState {
+  if (prev.gameOver) return prev;
+  const target = prev.player.inventory.find((i) => i.id === itemId && i.unidentified);
+  if (!target) return prev;
+
+  const state = cloneForMutation(prev);
+  state.player.inventory = state.player.inventory.map((i) =>
+    i.id === itemId ? { ...i, unidentified: false } : i
+  );
+  state.player.xp += 15;
+  pushLog(
+    state,
+    `You examine the ${target.unidentifiedName || 'artifact'} and identify it as: ${target.name}! (+15 XP)`,
+    'mutation'
+  );
+  state.pendingAudio.push('mutation');
+  state.player.energy -= 100;
+  advanceScheduler(state);
+  return state;
+}
+
+export function performDisassembleItem(prev: TobGameState, itemId: string): TobGameState {
+  if (prev.gameOver) return prev;
+  const item = prev.player.inventory.find((i) => i.id === itemId);
+  if (!item || item.kind === 'consumable') return prev;
+
+  const state = cloneForMutation(prev);
+  const gain = Math.max(1, Math.min(6, Math.round(item.valueDrams / 18)));
+  state.player.inventory = state.player.inventory.filter((i) => i.id !== itemId);
+  state.player.bits = (state.player.bits ?? 0) + gain;
+  pushLog(
+    state,
+    `Disassembled ${item.unidentified ? item.unidentifiedName || 'artifact' : item.name} into +${gain} Tinker Bits (Total: ${state.player.bits}).`,
+    'system'
+  );
+  state.pendingAudio.push('pickup');
+  return state;
+}
+
+export function performModItem(
+  prev: TobGameState,
+  itemId: string,
+  mod: WeaponModKind
+): TobGameState {
+  if (prev.gameOver) return prev;
+  const item = prev.player.inventory.find((i) => i.id === itemId);
+  if (!item || item.kind !== 'weapon' || item.unidentified || item.mod) return prev;
+  if ((prev.player.bits ?? 0) < 3) {
+    const s = cloneForMutation(prev);
+    pushLog(s, 'You need 3 Tinker Bits to apply a weapon mod.', 'info');
+    return s;
+  }
+
+  const labels: Record<WeaponModKind, string> = {
+    sharp: 'Sharp',
+    flaming: 'Flaming',
+    freezing: 'Freezing',
+    masterwork: 'Masterwork',
+  };
+
+  const state = cloneForMutation(prev);
+  state.player.bits = (state.player.bits ?? 0) - 3;
+  state.player.inventory = state.player.inventory.map((i) =>
+    i.id === itemId
+      ? { ...i, mod, name: `${labels[mod]} ${i.name}`, valueDrams: i.valueDrams + 18 }
+      : i
+  );
+  pushLog(state, `Tinkered ${labels[mod]} mod onto ${item.name} (-3 Bits).`, 'mutation');
+  state.pendingAudio.push('mutation');
   return state;
 }

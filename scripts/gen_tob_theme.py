@@ -226,7 +226,7 @@ def render_seamless_ogg():
     subprocess.run(
         [
             "fluidsynth", "-ni",
-            "-g", "0.85",
+            "-g", "1.2",
             "-r", "44100",
             "-F", TMP_WAV,
             SF2_PATH, TMP_MID,
@@ -245,7 +245,7 @@ def render_seamless_ogg():
         f"[1:a]{fx},atrim=start={LOOP_SEC:.6f}:end={LOOP_SEC + TAIL_SEC:.6f},"
         f"asetpts=PTS-STARTPTS,afade=t=out:st={TAIL_SEC - 1.0:.6f}:d=1.0[tail];"
         f"[main][tail]amix=inputs=2:duration=first:normalize=0,"
-        f"volume=1.15[out]"
+        f"volume=1.9,alimiter=limit=0.95[out]"
     )
 
     subprocess.run(
