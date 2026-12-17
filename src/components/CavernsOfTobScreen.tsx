@@ -97,6 +97,47 @@ import {
   performPourLiquid,
   performInstallCybernetic,
   performDismissVictory,
+  TINKER_RECIPES,
+  getMutationRank,
+  getNpcProfile,
+  performUpgradeOrLearnMutation,
+  performCraftTinkerItem,
+  performNpcService,
+  PlayMode,
+  Morphotype,
+  CallingId,
+  CasteId,
+  DefectId,
+  StartingVillageId,
+  PLAY_MODE_DEFS,
+  MORPHOTYPE_DEFS,
+  CALLING_DEFS,
+  CASTE_DEFS,
+  DEFECT_DEFS,
+  MUTATION_COSTS,
+  STARTING_VILLAGE_DEFS,
+  CHARACTER_PRESETS,
+  CHARGEN_ATTR_KEYS,
+  CHARGEN_ATTR_POOL,
+  CHARGEN_ATTR_MAX,
+  getChargenAttrBase,
+  getChargenAttrSpent,
+  getChargenStepCost,
+  getMutationBudget,
+  getMutationSpend,
+  getDailyTobSeed,
+  getPsychicGlimmer,
+  makeBaseAttrs,
+  saveTobCheckpoint,
+  loadTobCheckpoint,
+  hasTobCheckpoint,
+  clearTobCheckpoint,
+  Attributes,
+  FACTION_RITUAL_PROTOCOLS,
+  performRitualShareLore,
+  performRitualBuySecret,
+  performRitualLearnSkill,
+  performRitualRecruit,
 } from '../utils/tobEngine';
 
 export interface CavernsOfTobScreenProps {
@@ -661,6 +702,36 @@ const SPECIAL_ENEMY_GRIDS: Record<string, string[]> = {
   ],
 };
 
+const DOOR_GRID = [
+  'BBBBBBBBBBBB',
+  'BMMMMMMMMMMB',
+  'BMDDDDDDDDMB',
+  'BMDMMMMMMDMB',
+  'BMDMMMMMMDMB',
+  'BMDMMMMHHDMB',
+  'BMDMMMMHHDMB',
+  'BMDMMMMMMDMB',
+  'BMDMMMMMMDMB',
+  'BMDDDDDDDDMB',
+  'BMMMMMMMMMMB',
+  'BBBBBBBBBBBB',
+];
+
+const VAULT_DOOR_GRID = [
+  'CCCCCCCCCCCC',
+  'CBBBBBBBBBBC',
+  'CBHCCCCCCBHC',
+  'CBCMMMMMMCBC',
+  'CBCMGGGGMCBC',
+  'CBCMGGGGMCBC',
+  'CBCMGGGGMCBC',
+  'CBCMMMMMMCBC',
+  'CBHCCCCCCBHC',
+  'CBBBBBBBBBBC',
+  'CCCCCCCCCCCC',
+  'CCCCCCCCCCCC',
+];
+
 const SHRINE_GRID = [
   '.....GG.....',
   '....GGGG....',
@@ -1197,13 +1268,19 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   const { getSprite, loadedVersion } = useTintedSpriteCache();
 
   const startRunWithBuild = useCallback((cfg: CharacterBuildConfig) => {
-    setGame(createInitialTobState(undefined, cfg));
+    const initial = createInitialTobState(undefined, cfg);
+    setGame(initial);
     setLookCursor(null);
     setTargetingAbility(null);
     setShowInventory(false);
     setShowFactions(false);
     setAutoExploring(false);
     clearTobSave();
+    if (cfg.playMode === 'roleplay') {
+      saveTobCheckpoint(initial);
+    } else {
+      clearTobCheckpoint();
+    }
     setShowPauseMenu(false);
     setPhase('PLAYING');
     try {
@@ -1251,14 +1328,25 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     } catch {}
   }, []);
 
-  // Auto-save active run; clear save on permadeath
+  // Auto-save active run; checkpoint settlements in Roleplay mode
   useEffect(() => {
     if (phase !== 'PLAYING') return;
     if (game.gameOver) {
       clearTobSave();
+      if (game.playMode !== 'roleplay') {
+        clearTobCheckpoint();
+      }
       setSaveMeta(null);
     } else {
       saveTobGame(game);
+      if (
+        game.playMode === 'roleplay' &&
+        game.viewMode === 'local' &&
+        game.depth === 0 &&
+        game.overworld[owIdxOf(game.owX, game.owY)]?.biome === 'settlement'
+      ) {
+        saveTobCheckpoint(game);
+      }
     }
   }, [phase, game]);
 
@@ -1825,7 +1913,12 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         } else if (tile.biome === 'salt_dunes') {
           ctx.font = '14px "DejaVu Sans Mono", monospace';
           ctx.fillText((tile.x * 3 + tile.y) % 2 === 0 ? '~' : '≈', cx, cy);
-        } else if (tile.biome === 'settlement') {
+        } else if (tile.landmarkId) {
+            ctx.strokeStyle = tile.landmarkId === 'rust_wells' ? '#f97316' : tile.landmarkId === 'golgotha_pit' ? '#84cc16' : '#38bdf8';
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(px + 1, py + 1, TILE_W - 2, TILE_H - 2);
+          }
+          if (tile.biome === 'settlement') {
           ctx.fillStyle = '#0e3c52';
           ctx.fillRect(px + 1, py + 1, TILE_W - 2, TILE_H - 2);
           ctx.fillStyle = '#38bdf8';
@@ -1865,21 +1958,95 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         const cy = py + TILE_H / 2 + 1;
 
         if (tile.kind === 'wall') {
-          ctx.fillStyle = isVisible ? '#091519' : '#040a0c';
+          const vCx = Math.floor(MAP_W / 2);
+          const vCy = Math.floor(MAP_H / 2);
+          const isBossSanctumWall =
+            game.depth === 5 &&
+            x >= vCx - 7 &&
+            x <= vCx + 7 &&
+            y >= vCy - 4 &&
+            y <= vCy + 4;
+          ctx.fillStyle = isBossSanctumWall
+            ? isVisible
+              ? '#1f1606'
+              : '#0e0a03'
+            : isVisible
+              ? '#091519'
+              : '#040a0c';
           ctx.fillRect(px, py, TILE_W, TILE_H);
           const wg = WALL_GRIDS[tile.glyphVariant % WALL_GRIDS.length];
+          const isChromeWall = tile.material === 'chrome' && !isBossSanctumWall;
           drawPixelSprite(
             ctx,
             wg,
-            isVisible
-              ? { B: '#0d1e24', M: game.biomeTint, D: '#10242b' }
-              : { B: '#060e11', M: '#1e363e', D: '#091418' },
+            isBossSanctumWall
+              ? isVisible
+                ? { B: '#3b2808', M: '#facc15', D: '#854d0e' }
+                : { B: '#1a1204', M: '#713f12', D: '#2e1f06' }
+              : isChromeWall
+                ? isVisible
+                  ? { B: '#1e293b', M: '#94a3b8', D: '#334155' }
+                  : { B: '#0f172a', M: '#475569', D: '#1e293b' }
+                : isVisible
+                  ? { B: '#0d1e24', M: game.biomeTint, D: '#10242b' }
+                  : { B: '#060e11', M: '#1e363e', D: '#091418' },
             px,
             py,
             TILE_W,
             TILE_H,
-            isVisible ? 0.92 : 0.45
+            isVisible ? 0.96 : 0.45
           );
+          if (isVisible && tile.wallHp !== undefined && tile.maxWallHp && tile.wallHp < tile.maxWallHp) {
+            ctx.strokeStyle = '#020617';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(px + 3, py + 3);
+            ctx.lineTo(px + TILE_W * 0.52, py + TILE_H * 0.48);
+            ctx.lineTo(px + TILE_W - 4, py + TILE_H - 3);
+            ctx.stroke();
+            const pct = Math.max(0, tile.wallHp / tile.maxWallHp);
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(px + 2, py + TILE_H - 3, TILE_W - 4, 2);
+            ctx.fillStyle = '#fbbf24';
+            ctx.fillRect(px + 2, py + TILE_H - 3, Math.round((TILE_W - 4) * pct), 2);
+          }
+        } else if (tile.kind === 'door') {
+          ctx.fillStyle = isVisible ? '#1c140d' : '#0a0704';
+          ctx.fillRect(px, py, TILE_W, TILE_H);
+          drawPixelSprite(
+            ctx,
+            DOOR_GRID,
+            isVisible
+              ? { B: '#451a03', M: '#b45309', D: '#78350f', H: '#fde047' }
+              : { B: '#271206', M: '#5c3111', D: '#3b1d08', H: '#854d0e' },
+            px,
+            py,
+            TILE_W,
+            TILE_H,
+            isVisible ? 0.96 : 0.48
+          );
+        } else if (tile.kind === 'vault_door') {
+          ctx.fillStyle = isVisible ? '#0f172a' : '#060a12';
+          ctx.fillRect(px, py, TILE_W, TILE_H);
+          drawPixelSprite(
+            ctx,
+            VAULT_DOOR_GRID,
+            isVisible
+              ? { C: '#cbd5e1', B: '#334155', M: '#475569', H: '#38bdf8', G: '#facc15' }
+              : { C: '#475569', B: '#1e293b', M: '#334155', H: '#0369a1', G: '#854d0e' },
+            px,
+            py,
+            TILE_W,
+            TILE_H,
+            isVisible ? 0.98 : 0.5
+          );
+          if (isVisible && tile.wallHp !== undefined && tile.maxWallHp && tile.wallHp < tile.maxWallHp) {
+            const pct = Math.max(0, tile.wallHp / tile.maxWallHp);
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(px + 2, py + TILE_H - 3, TILE_W - 4, 2);
+            ctx.fillStyle = '#38bdf8';
+            ctx.fillRect(px + 2, py + TILE_H - 3, Math.round((TILE_W - 4) * pct), 2);
+          }
         } else if (tile.kind === 'pillar') {
           ctx.fillStyle = isVisible ? '#081316' : '#050b0d';
           ctx.fillRect(px, py, TILE_W, TILE_H);
@@ -2018,6 +2185,13 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         ctx.fillRect(px + 1, py + 1, TILE_W - 2, TILE_H - 2);
       }
 
+      if (enemy.isLegendary && !enemy.isBoss) {
+        ctx.fillStyle = 'rgba(232, 121, 249, 0.2)';
+        ctx.fillRect(px, py, TILE_W, TILE_H);
+        ctx.strokeStyle = '#e879f9';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(px + 0.5, py + 0.5, TILE_W - 1, TILE_H - 1);
+      }
       if (enemy.isBoss) {
         ctx.fillStyle = 'rgba(250, 204, 21, 0.22)';
         ctx.fillRect(px, py, TILE_W, TILE_H);
@@ -2111,6 +2285,22 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         TILE_W * 3 - 2,
         TILE_H * 3 - 2
       );
+    }
+
+    if ((game.player.phaseTurns ?? 0) > 0) {
+      // PHASED AURA
+      const pcx = game.player.x * TILE_W + TILE_W / 2;
+      const pcy = game.player.y * TILE_H + TILE_H / 2;
+      ctx.save();
+      ctx.setLineDash([3, 3]);
+      ctx.strokeStyle = '#e879f9';
+      ctx.fillStyle = 'rgba(192, 132, 252, 0.18)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(pcx, pcy, TILE_W * 0.78, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
     }
 
     if ((game.player.forceBubbleTurns ?? 0) > 0) {
@@ -2476,169 +2666,606 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   }
 
   if (phase === 'CHARGEN') {
-    const toggleMutation = (id: MutationId) => {
-      setBuild((prev) => {
-        const has = prev.mutations.includes(id);
-        if (has) return { ...prev, mutations: prev.mutations.filter((m) => m !== id) };
-        if (prev.mutations.length >= 3) return prev;
-        return { ...prev, mutations: [...prev.mutations, id] };
-      });
+    const playMode: PlayMode = build.playMode ?? 'classic';
+    const morphotype: Morphotype = build.genotype === 'truekin' ? 'standard' : build.morphotype ?? 'standard';
+    const calling: CallingId = build.calling ?? 'warden';
+    const caste: CasteId = build.caste ?? 'praetorian';
+    const village: StartingVillageId = build.startingVillage ?? 'oakhaven';
+    const defects: DefectId[] = build.genotype === 'truekin' ? [] : build.defects ?? [];
+    const unstableGenome = build.genotype === 'truekin' ? 0 : build.unstableGenome ?? 0;
+    const baseAttrs = build.attrs ?? makeBaseAttrs(build.genotype);
+
+    const attrBase = getChargenAttrBase(build.genotype);
+    const attrSpent = getChargenAttrSpent(build.genotype, baseAttrs);
+    const attrRemaining = CHARGEN_ATTR_POOL - attrSpent;
+
+    const mutBudget = getMutationBudget(morphotype, defects);
+    const mutSpent = getMutationSpend(build.mutations, unstableGenome);
+    const mutRemaining = mutBudget - mutSpent;
+
+    const roleBonuses =
+      build.genotype === 'truekin' ? CASTE_DEFS[caste].attrBonuses : CALLING_DEFS[calling].attrBonuses;
+
+    const finalAttrs: Attributes = {
+      str: baseAttrs.str + (roleBonuses.str ?? 0),
+      agi: baseAttrs.agi + (roleBonuses.agi ?? 0),
+      tou: baseAttrs.tou + (roleBonuses.tou ?? 0),
+      int: baseAttrs.int + (roleBonuses.int ?? 0),
+      wil: baseAttrs.wil + (roleBonuses.wil ?? 0),
+      ego: baseAttrs.ego + (roleBonuses.ego ?? 0) + (morphotype === 'esper' ? 2 : 0),
     };
+    const previewHp =
+      34 +
+      Math.floor((finalAttrs.tou - 16) / 2) * 3 +
+      (build.genotype === 'truekin' && build.cybernetic === 'biodynamic_power_plant' ? 6 : 0);
 
     const setGenotype = (g: Genotype) => {
       setBuild((prev) => ({
         ...prev,
         genotype: g,
+        morphotype: g === 'truekin' ? 'standard' : prev.morphotype ?? 'standard',
+        attrs: makeBaseAttrs(g, { str: 3, agi: 3, tou: 3, int: 3, wil: 3, ego: 3 }),
         cybernetic: g === 'truekin' ? prev.cybernetic || 'night_vision' : null,
+        defects: g === 'truekin' ? [] : prev.defects ?? [],
+        unstableGenome: g === 'truekin' ? 0 : prev.unstableGenome ?? 0,
       }));
     };
 
+    const setMorphotype = (m: Morphotype) => {
+      setBuild((prev) => {
+        const filtered = prev.mutations.filter((mid) => {
+          const cat = MUTATION_DEFS[mid].category;
+          if (m === 'chimera') return cat === 'physical';
+          if (m === 'esper') return cat === 'mental';
+          return true;
+        });
+        return { ...prev, morphotype: m, mutations: filtered };
+      });
+    };
+
+    const adjustAttr = (k: keyof Attributes, delta: number) => {
+      setBuild((prev) => {
+        const cur = prev.attrs ?? makeBaseAttrs(prev.genotype);
+        const curVal = cur[k];
+        if (delta > 0) {
+          if (curVal >= CHARGEN_ATTR_MAX) return prev;
+          const stepCost = getChargenStepCost(prev.genotype, curVal);
+          const rem = CHARGEN_ATTR_POOL - getChargenAttrSpent(prev.genotype, cur);
+          if (rem < stepCost) return prev;
+          return { ...prev, attrs: { ...cur, [k]: curVal + 1 } };
+        } else {
+          if (curVal <= getChargenAttrBase(prev.genotype)) return prev;
+          return { ...prev, attrs: { ...cur, [k]: curVal - 1 } };
+        }
+      });
+    };
+
+    const toggleMutation = (id: MutationId) => {
+      setBuild((prev) => {
+        const curMorph = prev.morphotype ?? 'standard';
+        const def = MUTATION_DEFS[id];
+        if (curMorph === 'chimera' && def.category !== 'physical') return prev;
+        if (curMorph === 'esper' && def.category !== 'mental') return prev;
+        const has = prev.mutations.includes(id);
+        if (has) return { ...prev, mutations: prev.mutations.filter((m) => m !== id) };
+        const budget = getMutationBudget(curMorph, prev.defects ?? []);
+        const spent = getMutationSpend(prev.mutations, prev.unstableGenome ?? 0);
+        const cost = MUTATION_COSTS[id] ?? 4;
+        if (spent + cost > budget) return prev;
+        return { ...prev, mutations: [...prev.mutations, id] };
+      });
+    };
+
+    const toggleDefect = (id: DefectId) => {
+      setBuild((prev) => {
+        const cur = prev.defects ?? [];
+        if (cur.includes(id)) {
+          const nextDefects = cur.filter((d) => d !== id);
+          const nextBudget = getMutationBudget(prev.morphotype ?? 'standard', nextDefects);
+          let nextMuts = [...prev.mutations];
+          let nextUnstable = prev.unstableGenome ?? 0;
+          while (getMutationSpend(nextMuts, nextUnstable) > nextBudget) {
+            if (nextUnstable > 0) nextUnstable -= 1;
+            else if (nextMuts.length > 0) nextMuts.pop();
+            else break;
+          }
+          return { ...prev, defects: nextDefects, mutations: nextMuts, unstableGenome: nextUnstable };
+        }
+        return { ...prev, defects: [id] };
+      });
+    };
+
+    const adjustUnstable = (delta: number) => {
+      setBuild((prev) => {
+        const cur = prev.unstableGenome ?? 0;
+        const next = Math.max(0, Math.min(3, cur + delta));
+        if (next === cur) return prev;
+        if (delta > 0) {
+          const budget = getMutationBudget(prev.morphotype ?? 'standard', prev.defects ?? []);
+          const spent = getMutationSpend(prev.mutations, cur);
+          if (spent + 3 > budget) return prev;
+        }
+        return { ...prev, unstableGenome: next };
+      });
+    };
+
     const ready =
-      build.genotype === 'truekin' ? Boolean(build.cybernetic) : build.mutations.length === 3;
+      attrRemaining >= 0 &&
+      (build.genotype === 'truekin'
+        ? Boolean(build.cybernetic)
+        : mutRemaining >= 0 && (build.mutations.length > 0 || unstableGenome > 0));
 
     return (
-      <div className="w-full h-full bg-[#061013] text-[#e4f1f3] font-mono flex flex-col p-6 select-none overflow-hidden">
-        <div className="flex items-center justify-between border-b border-[#234c57] pb-3 mb-4 shrink-0">
-          <div>
-            <div className="text-xl font-bold tracking-[0.2em] text-[#fde047]">
-              CAVERNS OF TOB — GENOTYPE & CALLING
+      <div className="w-full h-full bg-[#061013] text-[#e4f1f3] font-mono flex flex-col p-4 select-none overflow-hidden gap-3">
+        {/* Top Header + Play Modes + Presets */}
+        <div className="flex flex-col gap-2 border-b border-[#234c57] pb-2.5 shrink-0">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 flex-wrap">
+              <div className="text-lg font-bold tracking-[0.18em] text-[#fde047]">
+                PILGRIM ARCHITECT
+              </div>
+              <div className="flex items-center gap-1">
+                {(['classic', 'roleplay', 'wander', 'daily'] as PlayMode[]).map((pm) => {
+                  const def = PLAY_MODE_DEFS[pm];
+                  const active = playMode === pm;
+                  return (
+                    <button
+                      key={pm}
+                      type="button"
+                      title={def.summary}
+                      onClick={() => setBuild((prev) => ({ ...prev, playMode: pm }))}
+                      className={`px-2.5 py-1 border text-[11px] font-bold uppercase tracking-wider cursor-pointer transition-colors ${
+                        active
+                          ? 'bg-[#13303a] border-[#5eead4] text-[#ccfbf1]'
+                          : 'bg-[#091519] border-[#1f424c] text-[#7fa4ad] hover:border-[#3b7280]'
+                      }`}
+                    >
+                      {def.name}
+                    </button>
+                  );
+                })}
+              </div>
+              <span className="text-[11px] text-[#8cb0b8] hidden xl:inline">
+                {PLAY_MODE_DEFS[playMode].summary}
+              </span>
             </div>
-            <div className="text-xs text-[#92b8c2] mt-0.5">
-              Shape your vessel before entering the salt wastes.
-            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setSaveMeta(getTobSaveMeta());
+                setPhase('TITLE');
+              }}
+              className="px-3 py-1.5 bg-[#0e2228] hover:bg-[#193842] border border-[#2f6370] text-xs uppercase tracking-wider text-[#e4f1f3] flex items-center gap-1.5 cursor-pointer shrink-0"
+            >
+              <Menu className="w-3.5 h-3.5" /> Main Menu
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              setSaveMeta(getTobSaveMeta());
-              setPhase('TITLE');
-            }}
-            className="px-3.5 py-2 bg-[#0e2228] hover:bg-[#193842] border border-[#2f6370] text-xs uppercase tracking-wider text-[#e4f1f3] flex items-center gap-1.5 cursor-pointer"
-          >
-            <Menu className="w-3.5 h-3.5" /> Main Menu
-          </button>
+
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <span className="text-[10px] uppercase tracking-widest text-[#7fa4ad] mr-1">Presets:</span>
+            {CHARACTER_PRESETS.map((pr) => (
+              <button
+                key={pr.id}
+                type="button"
+                title={pr.subtitle}
+                onClick={() =>
+                  setBuild({
+                    ...pr.build,
+                    playMode,
+                    customSeed: build.customSeed ?? '',
+                  })
+                }
+                className="px-2 py-0.5 bg-[#0a191f] hover:bg-[#14303a] border border-[#244e59] hover:border-[#fde047]/80 text-[10px] font-bold text-[#e2f1f4] cursor-pointer"
+              >
+                {pr.title}
+              </button>
+            ))}
+          </div>
         </div>
 
-        <div className="grid grid-cols-12 gap-6 flex-1 min-h-0">
-          <div className="col-span-4 flex flex-col gap-4">
-            <div>
-              <label className="block text-xs uppercase tracking-wider text-[#92b8c2] mb-1.5">
-                Pilgrim Name
-              </label>
-              <input
-                type="text"
-                value={build.name}
-                maxLength={24}
-                onChange={(e) => setBuild((prev) => ({ ...prev, name: e.target.value }))}
-                className="w-full px-3 py-2 bg-[#0a191e] border border-[#2a5660] focus:border-[#5eead4] outline-none text-sm font-bold text-[#fef08a]"
-              />
-            </div>
-
-            <div className="space-y-3">
-              <div className="text-xs uppercase tracking-wider text-[#92b8c2]">
-                Select Genotype
+        {/* Main 12-Column Architect Studio */}
+        <div className="grid grid-cols-12 gap-3 flex-1 min-h-0">
+          {/* LEFT (col-span-4): Identity, Genotype, Morphotype, Calling/Caste, Village */}
+          <div className="col-span-4 flex flex-col gap-2.5 overflow-y-auto pr-1">
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block text-[10px] uppercase tracking-wider text-[#92b8c2] mb-1">
+                  Pilgrim Name
+                </label>
+                <input
+                  type="text"
+                  value={build.name}
+                  maxLength={24}
+                  onChange={(e) => setBuild((prev) => ({ ...prev, name: e.target.value }))}
+                  className="w-full px-2.5 py-1.5 bg-[#0a191e] border border-[#2a5660] focus:border-[#5eead4] outline-none text-xs font-bold text-[#fef08a]"
+                />
               </div>
-              <button
-                type="button"
-                onClick={() => setGenotype('mutant')}
-                className={`w-full text-left p-4 border cursor-pointer transition-colors ${
-                  build.genotype === 'mutant'
-                    ? 'bg-[#15182b] border-[#d8b4fe] text-[#f3e8ff]'
-                    : 'bg-[#0a181d] border-[#1f424c] hover:border-[#3b7280] text-[#9ab7be]'
-                }`}
-              >
-                <div className="font-bold text-sm text-[#d8b4fe]">MUTATED PILGRIM</div>
-                <div className="text-xs mt-1 leading-snug">
-                  Pick 3 physical or mental mutations. Baseline attributes (18/18/18/16/16/18).
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setGenotype('truekin')}
-                className={`w-full text-left p-4 border cursor-pointer transition-colors ${
-                  build.genotype === 'truekin'
-                    ? 'bg-[#0b232e] border-[#38bdf8] text-[#e0f2fe]'
-                    : 'bg-[#0a181d] border-[#1f424c] hover:border-[#3b7280] text-[#9ab7be]'
-                }`}
-              >
-                <div className="font-bold text-sm text-[#38bdf8]">TRUE KIN ARISTOCRAT</div>
-                <div className="text-xs mt-1 leading-snug">
-                  Superior base attributes (20/20/20/18/18/18) + 1 starting cybernetic implant.
-                </div>
-              </button>
+              <div>
+                <label className="block text-[10px] uppercase tracking-wider text-[#92b8c2] mb-1">
+                  World Seed {playMode === 'daily' ? '(Daily Locked)' : '(Optional)'}
+                </label>
+                <input
+                  type="text"
+                  disabled={playMode === 'daily'}
+                  value={playMode === 'daily' ? getDailyTobSeed() : build.customSeed ?? ''}
+                  placeholder="Auto-Random"
+                  maxLength={24}
+                  onChange={(e) => setBuild((prev) => ({ ...prev, customSeed: e.target.value }))}
+                  className="w-full px-2.5 py-1.5 bg-[#0a191e] border border-[#2a5660] focus:border-[#5eead4] outline-none text-xs text-[#5eead4] disabled:opacity-60"
+                />
+              </div>
             </div>
 
-            <div className="mt-auto pt-4 border-t border-[#1e3f48]">
-              <button
-                type="button"
-                disabled={!ready}
-                onClick={() => startRunWithBuild(build)}
-                className={`w-full py-3.5 border text-sm font-bold uppercase tracking-[0.2em] transition-colors ${
-                  ready
-                    ? 'bg-[#113022] hover:bg-[#194732] border-[#4ade80] text-[#bbf7d0] cursor-pointer'
-                    : 'bg-[#0a171b] border-[#23454f] text-[#4d6e75] cursor-not-allowed'
-                }`}
-              >
-                {ready ? 'Enter Oakhaven Cistern' : 'Select 3 Mutations'}
-              </button>
+            <div>
+              <div className="text-[10px] uppercase tracking-wider text-[#92b8c2] mb-1">Genotype</div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setGenotype('mutant')}
+                  className={`p-2.5 border text-left cursor-pointer ${
+                    build.genotype === 'mutant'
+                      ? 'bg-[#19132b] border-[#d8b4fe] text-[#f3e8ff]'
+                      : 'bg-[#09161b] border-[#1f424c] text-[#8cb0b8]'
+                  }`}
+                >
+                  <div className="text-xs font-bold text-[#d8b4fe]">MUTATED HUMAN</div>
+                  <div className="text-[10px] mt-0.5 leading-tight">
+                    16 base stats, mutations, defects &amp; MP growth.
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setGenotype('truekin')}
+                  className={`p-2.5 border text-left cursor-pointer ${
+                    build.genotype === 'truekin'
+                      ? 'bg-[#0b232e] border-[#38bdf8] text-[#e0f2fe]'
+                      : 'bg-[#09161b] border-[#1f424c] text-[#8cb0b8]'
+                  }`}
+                >
+                  <div className="text-xs font-bold text-[#38bdf8]">TRUE KIN</div>
+                  <div className="text-[10px] mt-0.5 leading-tight">
+                    18 base stats, cybernetic implants &amp; Nooks.
+                  </div>
+                </button>
+              </div>
+            </div>
+
+            {build.genotype === 'mutant' && (
+              <div>
+                <div className="text-[10px] uppercase tracking-wider text-[#92b8c2] mb-1">
+                  Morphotype
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(['standard', 'chimera', 'esper'] as Morphotype[]).map((m) => {
+                    const def = MORPHOTYPE_DEFS[m];
+                    const active = morphotype === m;
+                    return (
+                      <button
+                        key={m}
+                        type="button"
+                        title={def.summary}
+                        onClick={() => setMorphotype(m)}
+                        className={`p-2 border text-left cursor-pointer ${
+                          active
+                            ? 'bg-[#211330] border-[#e879f9] text-[#fae8ff]'
+                            : 'bg-[#09161b] border-[#1f424c] text-[#8cb0b8]'
+                        }`}
+                      >
+                        <div className="text-[11px] font-bold">{def.name}</div>
+                        <div className="text-[9px] text-[#c084fc]">
+                          {def.bonusPts > 0 ? `+${def.bonusPts} Mut Pts` : 'Mixed'}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="text-[10px] text-[#9ec2cb] mt-1 leading-snug">
+                  {MORPHOTYPE_DEFS[morphotype].summary}
+                </div>
+              </div>
+            )}
+
+            <div>
+              <div className="text-[10px] uppercase tracking-wider text-[#92b8c2] mb-1">
+                {build.genotype === 'truekin' ? 'Caste (True Kin)' : 'Calling (Mutant)'}
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                {build.genotype === 'truekin'
+                  ? (Object.keys(CASTE_DEFS) as CasteId[]).map((cid) => {
+                      const def = CASTE_DEFS[cid];
+                      const active = caste === cid;
+                      return (
+                        <button
+                          key={cid}
+                          type="button"
+                          onClick={() => setBuild((prev) => ({ ...prev, caste: cid }))}
+                          className={`p-2 border text-left cursor-pointer ${
+                            active
+                              ? 'bg-[#0d2834] border-[#38bdf8] text-[#e0f2fe]'
+                              : 'bg-[#09161b] border-[#1f424c] text-[#8cb0b8]'
+                          }`}
+                        >
+                          <div className="text-[11px] font-bold text-[#7dd3fc]">{def.name}</div>
+                          <div className="text-[9px] text-[#9ec2cb] leading-tight mt-0.5">
+                            {def.gearSummary}
+                          </div>
+                        </button>
+                      );
+                    })
+                  : (Object.keys(CALLING_DEFS) as CallingId[]).map((cid) => {
+                      const def = CALLING_DEFS[cid];
+                      const active = calling === cid;
+                      return (
+                        <button
+                          key={cid}
+                          type="button"
+                          onClick={() => setBuild((prev) => ({ ...prev, calling: cid }))}
+                          className={`p-2 border text-left cursor-pointer ${
+                            active
+                              ? 'bg-[#16272e] border-[#5eead4] text-[#e6fffa]'
+                              : 'bg-[#09161b] border-[#1f424c] text-[#8cb0b8]'
+                          }`}
+                        >
+                          <div className="text-[11px] font-bold text-[#5eead4]">{def.name}</div>
+                          <div className="text-[9px] text-[#9ec2cb] leading-tight mt-0.5">
+                            {def.gearSummary}
+                          </div>
+                        </button>
+                      );
+                    })}
+              </div>
+            </div>
+
+            <div>
+              <div className="text-[10px] uppercase tracking-wider text-[#92b8c2] mb-1">
+                Starting Location
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                {(Object.keys(STARTING_VILLAGE_DEFS) as StartingVillageId[]).map((vid) => {
+                  const def = STARTING_VILLAGE_DEFS[vid];
+                  const active = village === vid;
+                  return (
+                    <button
+                      key={vid}
+                      type="button"
+                      title={def.summary}
+                      onClick={() => setBuild((prev) => ({ ...prev, startingVillage: vid }))}
+                      className={`px-2 py-1.5 border text-left cursor-pointer ${
+                        active
+                          ? 'bg-[#1a2414] border-[#4ade80] text-[#dcfce7]'
+                          : 'bg-[#09161b] border-[#1f424c] text-[#8cb0b8]'
+                      }`}
+                    >
+                      <div className="text-[11px] font-bold">{def.name}</div>
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="text-[10px] text-[#8cb0b8] mt-1">
+                {STARTING_VILLAGE_DEFS[village].summary}
+              </div>
             </div>
           </div>
 
-          <div className="col-span-8 bg-[#091519] border border-[#234c57] p-4 flex flex-col min-h-0">
+          {/* MIDDLE (col-span-3): 6-Attribute Point-Buy */}
+          <div className="col-span-3 bg-[#091519] border border-[#234c57] p-3 flex flex-col gap-2 min-h-0">
+            <div className="flex items-center justify-between border-b border-[#1c3d47] pb-1.5">
+              <span className="text-xs font-bold uppercase tracking-wider text-[#fde047]">
+                Attributes
+              </span>
+              <span
+                className={`text-xs font-bold ${
+                  attrRemaining > 0 ? 'text-[#4ade80]' : 'text-[#92b8c2]'
+                }`}
+              >
+                Pool: {attrRemaining} pts
+              </span>
+            </div>
+
+            <div className="flex flex-col gap-2 flex-1">
+              {(
+                [
+                  { k: 'str' as const, label: 'STR', note: 'Melee PV & Damage' },
+                  { k: 'agi' as const, label: 'AGI', note: 'Hit Accuracy & DV' },
+                  { k: 'tou' as const, label: 'TOU', note: 'Max HP & Endurance' },
+                  { k: 'int' as const, label: 'INT', note: 'Tinkering & Examine' },
+                  { k: 'wil' as const, label: 'WIL', note: 'Cooldowns & Resolve' },
+                  { k: 'ego' as const, label: 'EGO', note: 'Mental Power & Trade' },
+                ] as const
+              ).map((row) => {
+                const baseVal = baseAttrs[row.k];
+                const finVal = finalAttrs[row.k];
+                const bonus = finVal - baseVal;
+                const mod = Math.floor((finVal - 16) / 2);
+                const nextCost = getChargenStepCost(build.genotype, baseVal);
+                const canInc = baseVal < CHARGEN_ATTR_MAX && attrRemaining >= nextCost;
+                const canDec = baseVal > attrBase;
+                return (
+                  <div
+                    key={row.k}
+                    className="p-2 bg-[#061014] border border-[#1a3942] flex items-center justify-between gap-2"
+                  >
+                    <div>
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-xs font-bold text-[#e4f1f3]">{row.label}</span>
+                        <span className="text-[11px] font-bold text-[#fde047]">{finVal}</span>
+                        {bonus > 0 && (
+                          <span className="text-[10px] text-[#4ade80]">(+{bonus})</span>
+                        )}
+                        <span className="text-[10px] text-[#5eead4]">
+                          [{mod >= 0 ? `+${mod}` : mod}]
+                        </span>
+                      </div>
+                      <div className="text-[9px] text-[#7fa4ad]">{row.note}</div>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        disabled={!canDec}
+                        onClick={() => adjustAttr(row.k, -1)}
+                        className="w-6 h-6 border border-[#295561] bg-[#0b1f26] hover:bg-[#143540] disabled:opacity-35 text-xs font-bold cursor-pointer disabled:cursor-not-allowed"
+                      >
+                        -
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!canInc}
+                        title={`Costs ${nextCost} pt${nextCost > 1 ? 's' : ''}`}
+                        onClick={() => adjustAttr(row.k, 1)}
+                        className="w-6 h-6 border border-[#295561] bg-[#0b1f26] hover:bg-[#143540] disabled:opacity-35 text-xs font-bold cursor-pointer disabled:cursor-not-allowed"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="border-t border-[#1c3d47] pt-2 text-[11px] space-y-1">
+              <div className="flex justify-between text-[#9ec2cb]">
+                <span>Starting Max HP:</span>
+                <strong className="text-[#4ade80]">{previewHp}</strong>
+              </div>
+              <div className="flex justify-between text-[#9ec2cb]">
+                <span>Step Cost (&gt;{attrBase + 4}):</span>
+                <strong className="text-[#fde047]">2 pts</strong>
+              </div>
+            </div>
+          </div>
+
+          {/* RIGHT (col-span-5): Mutation Point-Buy + Defects OR Cybernetics */}
+          <div className="col-span-5 bg-[#091519] border border-[#234c57] p-3 flex flex-col min-h-0 gap-2">
             {build.genotype === 'mutant' ? (
               <>
-                <div className="flex items-center justify-between mb-3 shrink-0">
-                  <span className="text-xs font-bold uppercase tracking-[0.16em] text-[#d8b4fe]">
-                    Mutation Pool (Choose 3)
+                <div className="flex items-center justify-between border-b border-[#1c3d47] pb-1.5 shrink-0">
+                  <span className="text-xs font-bold uppercase tracking-wider text-[#d8b4fe]">
+                    Mutations ({MORPHOTYPE_DEFS[morphotype].name})
                   </span>
-                  <span className="text-xs font-bold text-[#fde047]">
-                    Selected: {build.mutations.length} / 3
+                  <span
+                    className={`text-xs font-bold ${
+                      mutRemaining >= 0 ? 'text-[#fde047]' : 'text-[#f87171]'
+                    }`}
+                  >
+                    Budget: {mutRemaining} / {mutBudget} pts
                   </span>
                 </div>
-                <div className="grid grid-cols-2 gap-3 overflow-y-auto pr-1">
+
+                {/* Unstable Genome Row */}
+                <div className="p-2 bg-[#140d21] border border-[#6b21a8]/70 flex items-center justify-between gap-2 shrink-0">
+                  <div>
+                    <div className="text-[11px] font-bold text-[#f0abfc]">
+                      Unstable Genome{' '}
+                      <span className="text-[10px] font-normal text-[#fde047]">(3 pts / stack)</span>
+                    </div>
+                    <div className="text-[10px] text-[#c4b5fd]">
+                      Gamble on random level-up mutations (0&ndash;3 stacks).
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      disabled={unstableGenome <= 0}
+                      onClick={() => adjustUnstable(-1)}
+                      className="w-6 h-6 border border-[#7e22ce] bg-[#211036] hover:bg-[#351a57] disabled:opacity-35 text-xs font-bold cursor-pointer"
+                    >
+                      -
+                    </button>
+                    <span className="w-4 text-center text-xs font-bold text-[#fde047]">
+                      {unstableGenome}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={unstableGenome >= 3 || mutRemaining < 3}
+                      onClick={() => adjustUnstable(1)}
+                      className="w-6 h-6 border border-[#7e22ce] bg-[#211036] hover:bg-[#351a57] disabled:opacity-35 text-xs font-bold cursor-pointer"
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+
+                {/* Mutations Grid */}
+                <div className="grid grid-cols-2 gap-1.5 overflow-y-auto pr-1 flex-1">
                   {ALL_MUTATIONS.map((id) => {
                     const def = MUTATION_DEFS[id];
+                    const cost = MUTATION_COSTS[id] ?? 4;
                     const picked = build.mutations.includes(id);
+                    const lockedOut =
+                      (morphotype === 'chimera' && def.category !== 'physical') ||
+                      (morphotype === 'esper' && def.category !== 'mental');
+                    const cantAfford = !picked && mutRemaining < cost;
                     return (
                       <button
                         key={id}
                         type="button"
+                        disabled={lockedOut || cantAfford}
                         onClick={() => toggleMutation(id)}
-                        className={`text-left p-3.5 border cursor-pointer transition-colors ${
+                        className={`p-2 border text-left transition-colors ${
                           picked
-                            ? 'bg-[#1b1930] border-[#d8b4fe]'
-                            : 'bg-[#0c1c21] border-[#1f424c] hover:border-[#3b7280]'
+                            ? 'bg-[#1f1333] border-[#e879f9] text-[#faf5ff] cursor-pointer'
+                            : lockedOut || cantAfford
+                              ? 'bg-[#071014] border-[#152a30] text-[#456169] cursor-not-allowed'
+                              : 'bg-[#0b191f] border-[#1f424c] hover:border-[#a855f7] text-[#a9c8d0] cursor-pointer'
                         }`}
                       >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-sm font-bold text-[#fef08a]">{def.name}</span>
-                          <span
-                            className={`text-[10px] uppercase px-1.5 py-0.5 border shrink-0 ${
-                              def.category === 'physical'
-                                ? 'border-[#4ade80]/60 text-[#4ade80]'
-                                : 'border-[#38bdf8]/60 text-[#38bdf8]'
-                            }`}
-                          >
-                            {def.category} {def.active ? '· active' : '· passive'}
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-[11px] font-bold truncate">{def.name}</span>
+                          <span className="text-[10px] font-bold text-[#fde047] shrink-0">
+                            {cost}p
                           </span>
                         </div>
-                        <div className="text-xs text-[#b7d0d6] mt-1.5 leading-snug">
+                        <div className="text-[9px] uppercase text-[#c084fc]">
+                          {def.category} {def.active ? '· Active' : '· Passive'}
+                        </div>
+                        <div className="text-[10px] leading-tight mt-0.5 line-clamp-2 opacity-90">
                           {def.summary}
                         </div>
                       </button>
                     );
                   })}
                 </div>
+
+                {/* Defects Strip */}
+                <div className="border-t border-[#1c3d47] pt-2 shrink-0">
+                  <div className="text-[10px] uppercase tracking-wider text-[#f87171] mb-1">
+                    Optional Defect (Max 1 &middot; Refunds Mutation Pts)
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {(Object.keys(DEFECT_DEFS) as DefectId[]).map((did) => {
+                      const def = DEFECT_DEFS[did];
+                      const active = defects.includes(did);
+                      return (
+                        <button
+                          key={did}
+                          type="button"
+                          title={def.summary}
+                          onClick={() => toggleDefect(did)}
+                          className={`p-1.5 border text-left cursor-pointer ${
+                            active
+                              ? 'bg-[#2b1014] border-[#f87171] text-[#fee2e2]'
+                              : 'bg-[#0a161b] border-[#1f424c] hover:border-[#f87171]/60 text-[#8cb0b8]'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between text-[10px] font-bold">
+                            <span className="truncate">{def.name}</span>
+                            <span className="text-[#4ade80]">+{def.refundPts}</span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               </>
             ) : (
               <>
-                <div className="flex items-center justify-between mb-3 shrink-0">
-                  <span className="text-xs font-bold uppercase tracking-[0.16em] text-[#38bdf8]">
-                    Starting Cybernetic Implant (Choose 1)
+                <div className="flex items-center justify-between border-b border-[#1c3d47] pb-1.5 shrink-0">
+                  <span className="text-xs font-bold uppercase tracking-wider text-[#38bdf8]">
+                    Starting Cybernetic Implant
                   </span>
+                  <span className="text-[10px] text-[#7dd3fc]">More installable at Becoming Nooks</span>
                 </div>
-                <div className="space-y-3">
+                <div className="flex flex-col gap-2 overflow-y-auto pr-1 flex-1">
                   {ALL_CYBERNETICS.map((id) => {
                     const def = CYBERNETIC_DEFS[id];
                     const picked = build.cybernetic === id;
@@ -2647,19 +3274,19 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                         key={id}
                         type="button"
                         onClick={() => setBuild((prev) => ({ ...prev, cybernetic: id }))}
-                        className={`w-full text-left p-4 border cursor-pointer transition-colors ${
+                        className={`p-3 border text-left cursor-pointer transition-colors ${
                           picked
-                            ? 'bg-[#0e2836] border-[#38bdf8]'
-                            : 'bg-[#0c1c21] border-[#1f424c] hover:border-[#3b7280]'
+                            ? 'bg-[#0c2633] border-[#38bdf8] text-[#e0f2fe]'
+                            : 'bg-[#0b191f] border-[#1f424c] hover:border-[#38bdf8]/70 text-[#9ab7be]'
                         }`}
                       >
                         <div className="flex items-center justify-between">
-                          <span className="text-sm font-bold text-[#e0f2fe]">{def.name}</span>
-                          <span className="text-xs uppercase text-[#5eead4]">
-                            Implant Slot: {def.slot}
+                          <span className="text-xs font-bold text-[#67e8f9]">{def.name}</span>
+                          <span className="text-[10px] uppercase px-1.5 py-0.5 bg-[#061013] border border-[#1f444f] text-[#94a3b8]">
+                            Slot: {def.slot}
                           </span>
                         </div>
-                        <div className="text-xs text-[#b7d0d6] mt-1.5">{def.summary}</div>
+                        <div className="text-[11px] mt-1 text-[#b7d6de]">{def.summary}</div>
                       </button>
                     );
                   })}
@@ -2667,6 +3294,32 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
               </>
             )}
           </div>
+        </div>
+
+        {/* Bottom Embark Bar */}
+        <div className="border-t border-[#234c57] pt-2.5 flex items-center justify-between gap-4 shrink-0">
+          <div className="text-xs text-[#9ec2cb] truncate">
+            <strong className="text-[#fde047]">{PLAY_MODE_DEFS[playMode].name}</strong> &middot;{' '}
+            {build.genotype === 'truekin'
+              ? `True Kin ${CASTE_DEFS[caste].name}`
+              : `${MORPHOTYPE_DEFS[morphotype].name} ${CALLING_DEFS[calling].name}`}{' '}
+            &middot; {STARTING_VILLAGE_DEFS[village].name}
+            {attrRemaining > 0 && (
+              <span className="ml-2 text-[#4ade80]">({attrRemaining} unspent attr pts)</span>
+            )}
+          </div>
+          <button
+            type="button"
+            disabled={!ready}
+            onClick={() => startRunWithBuild({ ...build, attrs: baseAttrs })}
+            className={`px-6 py-2.5 border text-xs font-bold uppercase tracking-[0.2em] transition-colors shrink-0 ${
+              ready
+                ? 'bg-[#113022] hover:bg-[#194732] border-[#4ade80] text-[#bbf7d0] cursor-pointer'
+                : 'bg-[#0a171b] border-[#23454f] text-[#4d6e75] cursor-not-allowed'
+            }`}
+          >
+            {ready ? `Embark — ${STARTING_VILLAGE_DEFS[village].name}` : 'Pick at least 1 Mutation'}
+          </button>
         </div>
       </div>
     );
@@ -2774,6 +3427,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       : p.mutations.filter((m) => !MUTATION_DEFS[m].active).map((m) => MUTATION_DEFS[m].name)),
     ...(p.mealBuff ? [`${p.mealBuff.name} (${p.mealBuff.turns}t)`] : []),
     ...((p.forceBubbleTurns ?? 0) > 0 ? [`Force Bubble (${p.forceBubbleTurns}t)`] : []),
+    ...((p.phaseTurns ?? 0) > 0 ? [`Phased (${p.phaseTurns}t)`] : []),
   ];
 
   return (
@@ -2789,6 +3443,27 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
               <PilgrimPortrait actor={p} size={20} />
             </div>
             <span className="font-bold tracking-[0.1em] text-[#fde047]">{p.name}</span>
+            {game.playMode && (
+              <span className="px-1.5 py-0.5 text-[10px] uppercase font-bold border border-[#2a5660] bg-[#0a1d24] text-[#5eead4]">
+                {PLAY_MODE_DEFS[game.playMode].name}
+              </span>
+            )}
+            {p.oathbreaker && (
+              <span
+                title="Oathbreaker: You slew a water-sib. All factions distrust you."
+                className="px-1.5 py-0.5 text-[10px] uppercase font-bold border border-[#ef4444] bg-[#2a0a0d] text-[#fca5a5]"
+              >
+                Oathbreaker
+              </span>
+            )}
+            {getPsychicGlimmer(p) > 0 && (
+              <span
+                title="Psychic Glimmer: radiates across dimensions as your mental mutations & Ego grow"
+                className="px-1.5 py-0.5 text-[10px] uppercase font-bold border border-[#a855f7]/70 bg-[#1c102b] text-[#e879f9]"
+              >
+                Glimmer {getPsychicGlimmer(p)}
+              </span>
+            )}
             <span className="text-[#2d5d69]">::</span>
             <span className={`font-bold ${thirstColor}`}>{thirstLabel}</span>
             <span className="text-[#2d5d69]">::</span>
@@ -2905,13 +3580,18 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
               onClick={() => setShowSkills((v) => !v)}
               title="Weapon Skills & Stances (K)"
               className={`px-2 py-1 border flex items-center gap-1 cursor-pointer ${
-                (p.skillPoints ?? 0) > 0
+                (p.skillPoints ?? 0) + (p.genotype === 'mutant' ? p.mutationPoints ?? 0 : 0) > 0
                   ? 'bg-[#2a220a] hover:bg-[#3d310e] border-[#fde047] text-[#fef08a] font-bold'
                   : 'bg-[#0e2228] hover:bg-[#173640] border-[#2a5660] text-[#93c5fd]'
               }`}
             >
               <Swords className="w-3.5 h-3.5" />
-              <span>Skills{(p.skillPoints ?? 0) > 0 ? `(${p.skillPoints})` : ''}</span>
+              <span>
+                Build
+                {(p.skillPoints ?? 0) + (p.genotype === 'mutant' ? p.mutationPoints ?? 0 : 0) > 0
+                  ? `(${(p.skillPoints ?? 0) + (p.genotype === 'mutant' ? p.mutationPoints ?? 0 : 0)})`
+                  : ''}
+              </span>
             </button>
             <button
               type="button"
@@ -3020,6 +3700,14 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                         ? 'Becoming Nook'
                       : inspectCardData.tile.kind === 'shrine'
                         ? 'Sultan Shrine'
+                      : inspectCardData.tile.kind === 'vault_door'
+                        ? `Chrome Vault Door (${inspectCardData.tile.wallHp ?? 28}/${inspectCardData.tile.maxWallHp ?? 28})`
+                      : inspectCardData.tile.kind === 'door'
+                        ? 'Stone Doorway'
+                      : inspectCardData.tile.kind === 'wall'
+                        ? `${(inspectCardData.tile.material ?? 'stone').toUpperCase()} Wall (${inspectCardData.tile.wallHp ?? 24}/${inspectCardData.tile.maxWallHp ?? 24})`
+                      : (inspectCardData.tile.iceTurns ?? 0) > 0
+                        ? `Frozen Ice (${inspectCardData.tile.iceTurns}t)`
                         : `Tile [${inspectCardData.x},${inspectCardData.y}]`}
                 </span>
                 <span className="text-[10px] text-[#7fa4ad]">
@@ -3251,7 +3939,27 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                 <div className="text-xs text-[#92b8c2] mb-5">
                   Stratum {game.depth} · Level {p.level} · Turn {game.turn}
                 </div>
-                <div className="flex items-center justify-center gap-3">
+                <div className="flex items-center justify-center gap-3 flex-wrap">
+                  {game.playMode === 'roleplay' && hasTobCheckpoint() && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const restored = loadTobCheckpoint();
+                        if (restored) {
+                          setGame(restored);
+                          setLookCursor(null);
+                          setTargetingAbility(null);
+                          setTargetingMissile(false);
+                          setTargetingGrenadeId(null);
+                          setTargetingPour(null);
+                          setAutoExploring(false);
+                        }
+                      }}
+                      className="px-4 py-2 bg-[#0b2a36] hover:bg-[#124154] border border-[#22d3ee] text-[#a5f3fc] text-xs font-bold uppercase tracking-wider cursor-pointer"
+                    >
+                      Reload Settlement Checkpoint
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => setPhase('CHARGEN')}
@@ -3296,6 +4004,35 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                         + Contract
                       </button>
                     </div>
+                    {tradeNpc.isLegendary && (
+                      <div className="text-[10px] text-[#f0abfc] mt-0.5">
+                        Legendary &middot; Loved by{' '}
+                        <strong>
+                          {(tradeNpc.lovedBy ?? []).map((f) => FACTION_LABELS[f as Exclude<FactionId, 'player'>] || f).join(', ')}
+                        </strong>{' '}
+                        &middot; Hated by{' '}
+                        <strong className="text-[#fca5a5]">
+                          {(tradeNpc.hatedBy ?? []).map((f) => FACTION_LABELS[f as Exclude<FactionId, 'player'>] || f).join(', ')}
+                        </strong>
+                      </div>
+                    )}
+                    {(() => {
+                      const prof = getNpcProfile(tradeNpc);
+                      return (
+                        <div className="mt-1.5 flex items-center gap-2 flex-wrap">
+                          <span className="text-[11px] italic text-[#9ec2cb]">&ldquo;{prof.quote}&rdquo;</span>
+                          {prof.serviceLabel && (
+                            <button
+                              type="button"
+                              onClick={() => applyUpdate((prev) => performNpcService(prev, tradeNpc.id))}
+                              className="px-2 py-0.5 bg-[#0e2a33] hover:bg-[#164250] border border-[#22d3ee] text-[10px] font-bold uppercase text-[#a5f3fc] cursor-pointer shrink-0"
+                            >
+                              {prof.serviceLabel}
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
                   <div className="flex items-center gap-2">
                     <button
@@ -3324,6 +4061,70 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                     </button>
                   </div>
                 </div>
+
+                {/* Phase 3.3: Water-Sib Ritual Exchange */}
+                {(() => {
+                  const fKey = (tradeNpc.faction === 'player' ? 'merchants' : tradeNpc.faction) as Exclude<FactionId, 'player'>;
+                  const proto = FACTION_RITUAL_PROTOCOLS[fKey] || FACTION_RITUAL_PROTOCOLS.merchants;
+                  const fRep = game.factionRep[tradeNpc.faction] ?? 0;
+                  const nextSkill = (Object.keys(SKILL_DEFS) as SkillId[]).find((sk) => !p.skills?.includes(sk));
+                  return (
+                    <div className="p-2.5 bg-[#061217] border border-[#1f4d5c] flex flex-col gap-1.5 shrink-0">
+                      <div className="flex items-center justify-between text-[10px] uppercase tracking-wider">
+                        <span className="font-bold text-[#38bdf8]">
+                          WATER-SIB RITUAL EXCHANGE &middot; {FACTION_LABELS[fKey] || fKey} (Rep: {fRep})
+                        </span>
+                        <span className="text-[#9ec2cb]">
+                          Sacred Medium: <strong className="text-[#5eead4]">{proto.liquidLabel}</strong>
+                        </span>
+                      </div>
+                      {tradeNpc.waterRitualDone ? (
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <button
+                            type="button"
+                            disabled={Boolean(tradeNpc.ritualLoreTraded) || game.discoveredLoreIds.length === 0}
+                            onClick={() => applyUpdate((prev) => performRitualShareLore(prev, tradeNpc.id))}
+                            className="px-2 py-1 border border-[#38bdf8]/70 bg-[#0b232e] hover:bg-[#13384a] disabled:opacity-40 text-[10px] font-bold uppercase text-[#bae6fd] cursor-pointer disabled:cursor-not-allowed"
+                          >
+                            {tradeNpc.ritualLoreTraded ? 'Lore Shared' : 'Share Sultan Lore (+75 Rep)'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={fRep < 50}
+                            onClick={() => applyUpdate((prev) => performRitualBuySecret(prev, tradeNpc.id))}
+                            className="px-2 py-1 border border-[#a855f7]/70 bg-[#1a102b] hover:bg-[#2a1a45] disabled:opacity-40 text-[10px] font-bold uppercase text-[#e9d5ff] cursor-pointer disabled:cursor-not-allowed"
+                          >
+                            Buy Sultan Secret (-50 Rep)
+                          </button>
+                          {nextSkill && (
+                            <button
+                              type="button"
+                              disabled={fRep < 100}
+                              onClick={() => applyUpdate((prev) => performRitualLearnSkill(prev, tradeNpc.id, nextSkill))}
+                              className="px-2 py-1 border border-[#fde047]/70 bg-[#262009] hover:bg-[#3d330f] disabled:opacity-40 text-[10px] font-bold uppercase text-[#fef08a] cursor-pointer disabled:cursor-not-allowed"
+                            >
+                              Learn {SKILL_DEFS[nextSkill].name} (-100 Rep)
+                            </button>
+                          )}
+                          {!tradeNpc.isMerchant && !tradeNpc.isFollower && !tradeNpc.isBoss && (
+                            <button
+                              type="button"
+                              disabled={fRep < 150}
+                              onClick={() => applyUpdate((prev) => performRitualRecruit(prev, tradeNpc.id))}
+                              className="px-2 py-1 border border-[#4ade80]/70 bg-[#0e291d] hover:bg-[#16422e] disabled:opacity-40 text-[10px] font-bold uppercase text-[#bbf7d0] cursor-pointer disabled:cursor-not-allowed"
+                            >
+                              Recruit to Retinue (-150 Rep)
+                            </button>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="text-[11px] text-[#8cb0b8]">
+                          Share the ritual ({proto.liquidLabel}) to unlock reputation bartering, skill instruction, and recruitment.
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 <div className="grid grid-cols-2 gap-4 overflow-y-auto">
                   <div>
@@ -3634,11 +4435,16 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                 <div className="flex items-center justify-between border-b border-[#1f444f] pb-2">
                   <div>
                     <span className="text-base font-bold tracking-[0.14em] text-[#93c5fd]">
-                      WEAPON STYLES &amp; SKILL TREE
+                      WEAPON STYLES &amp; MUTATIONS
                     </span>
                     <span className="ml-3 text-xs font-bold text-[#fde047]">
-                      Skill Points: {p.skillPoints ?? 0}
+                      SP: {p.skillPoints ?? 0}
                     </span>
+                    {p.genotype === 'mutant' && (
+                      <span className="ml-3 text-xs font-bold text-[#e879f9]">
+                        Mutation Pts: {p.mutationPoints ?? 0}
+                      </span>
+                    )}
                   </div>
                   <button
                     type="button"
@@ -3708,6 +4514,69 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                       </div>
                     );
                   })}
+
+                  {p.genotype === 'mutant' && (
+                    <div className="mt-2 pt-2 border-t border-[#244e59] flex flex-col gap-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold uppercase tracking-wider text-[#e879f9]">
+                          GENOME EVOLUTION &amp; MUTATION RANKS
+                        </span>
+                        <span className="text-[10px] text-[#c084fc]">
+                          Rank Up: 1 MP &middot; Manifest New: 2 MP
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        {ALL_MUTATIONS.map((mid) => {
+                          const def = MUTATION_DEFS[mid];
+                          const rank = getMutationRank(p, mid);
+                          const owned = rank > 0;
+                          const maxed = rank >= 5;
+                          const morphLocked =
+                            !owned &&
+                            ((p.morphotype === 'chimera' && def.category !== 'physical') ||
+                              (p.morphotype === 'esper' && def.category !== 'mental'));
+                          const cost = owned ? 1 : 2;
+                          const canSpend = !maxed && !morphLocked && (p.mutationPoints ?? 0) >= cost;
+                          return (
+                            <div
+                              key={mid}
+                              className={`p-2.5 border flex flex-col justify-between gap-2 ${
+                                owned
+                                  ? 'bg-[#191026] border-[#c084fc]/70'
+                                  : 'bg-[#09151b] border-[#1f3e47]'
+                              }`}
+                            >
+                              <div>
+                                <div className="flex items-center justify-between gap-1">
+                                  <span className={`text-xs font-bold ${owned ? 'text-[#f0abfc]' : 'text-[#cbd5e1]'}`}>
+                                    {def.name}
+                                  </span>
+                                  <span className="text-[10px] font-bold text-[#fde047]">
+                                    {owned ? `Rank ${rank}/5` : 'Latent'}
+                                  </span>
+                                </div>
+                                <div className="text-[10px] text-[#9ec2cb] mt-0.5 leading-snug">{def.summary}</div>
+                              </div>
+                              <button
+                                type="button"
+                                disabled={!canSpend}
+                                onClick={() => applyUpdate((prev) => performUpgradeOrLearnMutation(prev, mid))}
+                                className={`w-full py-1 border text-[10px] font-bold uppercase ${
+                                  maxed
+                                    ? 'bg-[#120b1c] border-[#581c87] text-[#a855f7] cursor-default'
+                                    : canSpend
+                                      ? 'bg-[#2b1240] hover:bg-[#3f1b5e] border-[#e879f9] text-[#fae8ff] cursor-pointer'
+                                      : 'bg-[#071115] border-[#1a343c] text-[#4d6e75] cursor-not-allowed'
+                                }`}
+                              >
+                                {morphLocked ? 'Morphotype Locked' : maxed ? 'Max Rank' : owned ? 'Rank Up (1 MP)' : 'Manifest (2 MP)'}
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -4009,6 +4878,43 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                         ))
                       )}
                     </div>
+                  </div>
+                </div>
+
+                {/* Tinker Bench Fabrication Strip */}
+                <div className="border-t border-[#1f444f] pt-2.5 mt-1 shrink-0">
+                  <div className="flex items-center justify-between mb-1.5">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#c084fc]">
+                      TINKER BENCH &middot; FABRICATE FROM BITS
+                    </span>
+                    <span className="text-[10px] text-[#9ec2cb]">
+                      Scrap spare weapons/armor above for Bits ({p.bits ?? 0} avail)
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {TINKER_RECIPES.map((rec) => {
+                      const canMake = (p.bits ?? 0) >= rec.bitsCost;
+                      return (
+                        <button
+                          key={rec.id}
+                          type="button"
+                          disabled={!canMake}
+                          title={rec.summary}
+                          onClick={() => applyUpdate((prev) => performCraftTinkerItem(prev, rec.id))}
+                          className={`px-2 py-1.5 border text-left transition-colors ${
+                            canMake
+                              ? 'bg-[#171126] hover:bg-[#251a3d] border-[#a855f7] text-[#e9d5ff] cursor-pointer'
+                              : 'bg-[#081317] border-[#1a343c] text-[#4d6e75] cursor-not-allowed'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between text-[10px] font-bold">
+                            <span className="truncate">{rec.name}</span>
+                            <span className="text-[#fde047] ml-1 shrink-0">{rec.bitsCost}b</span>
+                          </div>
+                          <div className="text-[9px] text-[#92b8c2] truncate">{rec.summary}</div>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               </div>
