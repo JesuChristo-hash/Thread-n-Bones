@@ -3425,6 +3425,20 @@ export default function FirstPersonTestScreen({
       }
     };
   }, [stealthMode]);
+
+  useEffect(() => {
+    const onStealthKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if (e.key === '`' || e.key === '~' || e.code === 'Backquote') {
+        e.preventDefault();
+        e.stopPropagation();
+        setStealthMode((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onStealthKey, true);
+    return () => window.removeEventListener('keydown', onStealthKey, true);
+  }, []);
   const grenadesRef = useRef({ count: 2, cooldown: 0 });
   const liveGrenadesRef = useRef<
     Array<{
@@ -6328,28 +6342,6 @@ export default function FirstPersonTestScreen({
         }
       }
 
-      if (e.key === '`' || e.key === '~' || e.code === 'Backquote') {
-        const tag = (e.target as HTMLElement)?.tagName;
-        if (tag !== 'INPUT' && tag !== 'TEXTAREA') {
-          let armed = false;
-          try {
-            if (e.altKey) {
-              window.localStorage.setItem('j4b_stealth', '1');
-              armed = true;
-            } else {
-              armed =
-                window.localStorage.getItem('j4b_stealth') === '1' ||
-                new URLSearchParams(window.location.search).has('shift');
-            }
-          } catch {}
-          if (armed || stealthModeRef.current) {
-            e.preventDefault();
-            e.stopPropagation();
-            setStealthMode((prev) => !prev);
-            return;
-          }
-        }
-      }
       if (stealthModeRef.current) return;
 
       if (offeringEntity || activeShrine || mapExpanded || showDepthSelector) return;
