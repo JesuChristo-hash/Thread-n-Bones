@@ -20164,7 +20164,7 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
     // CO-OP FOOT RING + FACING ARROW
     const footMarkers = (state as any)._coopMarkerFrame === t ? ((state as any)._coopFootMarkers as any[]) : null;
     if (footMarkers && footMarkers.length > 0) {
-      const pitchShift = ((cam as any).pitch || 0) * H * 0.45;
+      const horizScreenY = fc.horizonRow * (H / fc.BUF_H);
       const projPt = (m: any, wx: number, wy: number, wz: number) => {
         const rx = wx - m.camX;
         const ry = wy - m.camY;
@@ -20173,7 +20173,7 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
         const tx = m.invDetBuf * (m.dirY * rx - m.dirX * ry);
         return {
           x: W * 0.5 * (1 + tx / ty),
-          y: H * 0.5 + pitchShift + ((m.eyeZ - wz) * (H * 0.5)) / ty,
+          y: horizScreenY + ((m.eyeZ - wz) * fc.projScreenH) / ty,
         };
       };
       mainCtx.save();
