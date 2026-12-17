@@ -1675,7 +1675,7 @@ export default function App() {
       flockStartingScalePenalty,
       flockWorthySquirrels,
       flockNoStartingSquirrel,
-          inMegastructure: !megaExitingRef.current && screen === 'FIRST_PERSON_TEST' && dungeonSession?.mode === 'SANDBOX',
+          inMegastructure: !megaExitingRef.current && screen === 'FIRST_PERSON_TEST' && dungeonSession?.mode === 'SANDBOX' && !dungeonSession?.initialNacht && !dungeonSession?.nachtCoop && !dungeonSession?.initialCombatRange,
           megaDepth: megaDepthRef.current,
           savedAt: Date.now(),
         };
@@ -11616,7 +11616,7 @@ export default function App() {
             initialNacht={dungeonSession?.initialNacht}
             nachtCoop={dungeonSession?.nachtCoop}
             onMegaDepthChange={(depth) => {
-              if (megaExitingRef.current || !dungeonSession || dungeonSession.mode !== 'SANDBOX') return;
+              if (megaExitingRef.current || !dungeonSession || dungeonSession.mode !== 'SANDBOX' || dungeonSession.initialNacht || dungeonSession.nachtCoop || dungeonSession.initialCombatRange) return;
               const normalized = writeMegastructureLock(depth);
               megaDepthRef.current = normalized;
               setMegaLockDepth(normalized);
@@ -11654,7 +11654,8 @@ export default function App() {
                 enterMegastructure(0);
                 return;
               }
-              if (activeSession?.mode === 'SANDBOX' && (outcome === 'RETURN' || outcome === 'NEXT_ACT')) {
+              const isMegaCampaign = activeSession?.mode === 'SANDBOX' && !activeSession?.initialNacht && !activeSession?.nachtCoop && !activeSession?.initialCombatRange;
+              if (isMegaCampaign && (outcome === 'RETURN' || outcome === 'NEXT_ACT')) {
                 megaExitingRef.current = true;
                 handleClearMegaLock();
                 setDungeonSession(null);
@@ -11673,7 +11674,7 @@ export default function App() {
                   preDuelMapRef.current = null;
                 });
               } else if (
-                activeSession?.mode === 'SANDBOX' &&
+                isMegaCampaign &&
                 actMapRef.current &&
                 (outcome === 'NEXT_ACT' || (outcome === 'RETURN' && actMapRef.current.completedBoss))
               ) {
@@ -11694,7 +11695,7 @@ export default function App() {
                 addLog(`Ascended from subterranean substructure -> Act ${nextAct}: ${nextMap.actTitle}.`);
                 setActCutscene(nextAct);
                 setScreen('EVENT_CROSSROADS');
-              } else if (activeSession?.mode === 'SANDBOX' && actMapRef.current && outcome === 'RETURN') {
+              } else if (isMegaCampaign && actMapRef.current && outcome === 'RETURN') {
                 setScreen('EVENT_CROSSROADS');
               } else if (activeSession?.initialNacht || activeSession?.nachtCoop?.mode === 'COOP') {
                 setDungeonSession(null);
@@ -11871,7 +11872,7 @@ export default function App() {
                 {/* Postpone Ritual (Save & Return to Title) */}
                 <RitualSlateButton
                   onClick={() => {
-                    const inMega = screen === 'FIRST_PERSON_TEST' && dungeonSession?.mode === 'SANDBOX';
+                    const inMega = screen === 'FIRST_PERSON_TEST' && dungeonSession?.mode === 'SANDBOX' && !dungeonSession?.initialNacht && !dungeonSession?.nachtCoop && !dungeonSession?.initialCombatRange;
                     if (inMega) {
                       const locked = writeMegastructureLock(megaDepthRef.current);
                       setMegaLockDepth(locked);
