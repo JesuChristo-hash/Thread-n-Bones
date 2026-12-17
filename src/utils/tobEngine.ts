@@ -49,6 +49,60 @@ export type LogTone =
 
 export type WeaponModKind = 'sharp' | 'flaming' | 'freezing' | 'masterwork';
 
+export type WeaponClass = 'long_blade' | 'axe' | 'short_blade' | 'cudgel';
+export type LongBladeStance = 'defensive' | 'dueling' | 'aggressive';
+export type AmmoKind = 'arrow' | 'slug' | 'cell';
+export type SkillId =
+  | 'long_blade_stance'
+  | 'axe_cleave'
+  | 'short_blade_flurry'
+  | 'cudgel_slam';
+
+export interface SkillDef {
+  id: SkillId;
+  name: string;
+  weaponClass: WeaponClass;
+  cost: number;
+  summary: string;
+}
+
+export const SKILL_DEFS: Record<SkillId, SkillDef> = {
+  long_blade_stance: {
+    id: 'long_blade_stance',
+    name: 'Long Blade Stances',
+    weaponClass: 'long_blade',
+    cost: 1,
+    summary: 'Cycle Defensive (+1 AV/+2 DV), Dueling (+2 Hit/+1 PV), or Aggressive (+2 PV/+2 DMG/-2 DV) via [V].',
+  },
+  axe_cleave: {
+    id: 'axe_cleave',
+    name: 'Axe Cleave',
+    weaponClass: 'axe',
+    cost: 1,
+    summary: 'Axe penetrations have a 55% chance to cleave -1 AV (stacks to -5) and boost dismemberment.',
+  },
+  short_blade_flurry: {
+    id: 'short_blade_flurry',
+    name: 'Short Blade Flurry',
+    weaponClass: 'short_blade',
+    cost: 1,
+    summary: 'Offhand short blades strike 90% of the time and inflict 3-turn bleeding on 45% of hits.',
+  },
+  cudgel_slam: {
+    id: 'cudgel_slam',
+    name: 'Cudgel Slam',
+    weaponClass: 'cudgel',
+    cost: 1,
+    summary: 'Cudgels, warhammers, and mauls have a 40% chance on penetration to stun foes for 2 turns.',
+  },
+};
+
+export const AMMO_LABELS: Record<AmmoKind, string> = {
+  arrow: 'Arrows',
+  slug: 'Lead Slugs',
+  cell: 'Energy Cells',
+};
+
 export type BodyPartSlot = 'head' | 'face' | 'body' | 'back' | 'arm' | 'hand' | 'feet' | 'missile';
 
 export type Genotype = 'mutant' | 'truekin';
@@ -210,7 +264,7 @@ export interface Attributes {
 export interface TobItem {
   id: string;
   name: string;
-  kind: 'weapon' | 'armor' | 'consumable' | 'waterskin' | 'relic' | 'limb';
+  kind: 'weapon' | 'armor' | 'consumable' | 'waterskin' | 'relic' | 'limb' | 'ammo';
   slot?: BodyPartSlot;
   sultanIdx?: number;
   loreText?: string;
@@ -229,6 +283,9 @@ export interface TobItem {
   healHp?: number;
   waterDrams?: number;
   isRanged?: boolean;
+  weaponClass?: WeaponClass;
+  ammoKind?: AmmoKind;
+  ammoCount?: number;
   tonicKind?: 'salve' | 'ubernostrum' | 'shade' | 'cure';
   grenadeKind?: 'thermal' | 'freeze' | 'acid';
   unidentified?: boolean;
@@ -299,6 +356,12 @@ export interface TobActor {
   thirst: number;
   bleedTurns: number;
   ammo: number;
+  ammoPool?: Record<AmmoKind, number>;
+  skillPoints?: number;
+  skills?: SkillId[];
+  stance?: LongBladeStance;
+  cleavePenalty?: number;
+  stunTurns?: number;
   sprintTurns: number;
   sprintCooldown: number;
   salveTurns: number;
@@ -511,6 +574,9 @@ interface ItemTemplate {
   healHp?: number;
   waterDrams?: number;
   isRanged?: boolean;
+  weaponClass?: WeaponClass;
+  ammoKind?: AmmoKind;
+  ammoCount?: number;
   tonicKind?: 'salve' | 'ubernostrum' | 'shade' | 'cure';
   grenadeKind?: 'thermal' | 'freeze' | 'acid';
   unidentified?: boolean;
@@ -980,6 +1046,87 @@ const ITEM_TEMPLATES: ItemTemplate[] = [
     minDepth: 0,
     description: 'Sealed vessel holding 16 drams of clean water.',
   },
+  {
+    name: 'Iron Cudgel',
+    kind: 'weapon',
+    slot: 'hand',
+    weaponClass: 'cudgel',
+    glyph: ')',
+    color: '#94a3b8',
+    diceCount: 1,
+    diceSides: 6,
+    dmgBonus: 1,
+    basePV: 5,
+    maxPV: 8,
+    valueDrams: 14,
+    minDepth: 0,
+    description: 'Heavy iron bludgeon. Pairs with Cudgel Slam to daze and stun foes.',
+  },
+  {
+    name: 'Carbide Warhammer',
+    kind: 'weapon',
+    slot: 'hand',
+    weaponClass: 'cudgel',
+    glyph: ')',
+    color: '#38bdf8',
+    diceCount: 1,
+    diceSides: 8,
+    dmgBonus: 2,
+    basePV: 7,
+    maxPV: 10,
+    valueDrams: 46,
+    minDepth: 2,
+    description: 'Dense carbide hammerhead built to stagger armored cavern dwellers.',
+  },
+  {
+    name: 'Fullerite Maul',
+    kind: 'weapon',
+    slot: 'hand',
+    weaponClass: 'cudgel',
+    glyph: ')',
+    color: '#a855f7',
+    diceCount: 1,
+    diceSides: 10,
+    dmgBonus: 3,
+    basePV: 9,
+    maxPV: 13,
+    valueDrams: 88,
+    minDepth: 4,
+    description: 'Monolithic fullerite great-maul capable of shattering bone and plate.',
+  },
+  {
+    name: 'Quiver of Arrows',
+    kind: 'ammo',
+    ammoKind: 'arrow',
+    ammoCount: 12,
+    glyph: '|',
+    color: '#eab308',
+    valueDrams: 6,
+    minDepth: 0,
+    description: 'Bundle of 12 fletched salt-wood arrows for bows.',
+  },
+  {
+    name: 'Box of Lead Slugs',
+    kind: 'ammo',
+    ammoKind: 'slug',
+    ammoCount: 12,
+    glyph: '=',
+    color: '#cbd5e1',
+    valueDrams: 9,
+    minDepth: 0,
+    description: 'Tin of 12 heavy lead slugs for Issachar rifles.',
+  },
+  {
+    name: 'Chem Energy Cell',
+    kind: 'ammo',
+    ammoKind: 'cell',
+    ammoCount: 10,
+    glyph: '+',
+    color: '#38bdf8',
+    valueDrams: 14,
+    minDepth: 1,
+    description: 'Pressurized Eater battery providing 10 charges for energy weapons.',
+  },
 ];
 
 interface EnemyTemplate {
@@ -1238,19 +1385,65 @@ export function getPlayerFovRadius(player: TobActor): number {
   return player.cybernetic === 'night_vision' ? 13 : 9;
 }
 
+export function inferWeaponClass(item: Pick<TobItem, 'name' | 'weaponClass'>): WeaponClass {
+  if (item.weaponClass) return item.weaponClass;
+  const n = item.name.toLowerCase();
+  if (n.includes('dagger') || n.includes('short sword') || n.includes('knife')) return 'short_blade';
+  if (n.includes('axe') || n.includes('cleaver')) return 'axe';
+  if (n.includes('cudgel') || n.includes('hammer') || n.includes('maul') || n.includes('mace') || n.includes('club') || n.includes('staff')) {
+    return 'cudgel';
+  }
+  return 'long_blade';
+}
+
+export function getMissileAmmoKind(missile: TobItem | null): AmmoKind {
+  if (!missile) return 'arrow';
+  if (missile.ammoKind) return missile.ammoKind;
+  const n = missile.name.toLowerCase();
+  if (n.includes('rifle') || n.includes('musket') || n.includes('revolver')) return 'slug';
+  if (n.includes('laser') || n.includes('electro') || n.includes('freezing') || n.includes('phase') || n.includes('plasma')) {
+    return 'cell';
+  }
+  return 'arrow';
+}
+
+export function getActorAmmoCount(actor: TobActor, kind: AmmoKind): number {
+  if (actor.ammoPool) return actor.ammoPool[kind] ?? 0;
+  return actor.ammo ?? 0;
+}
+
+export function hasEquippedWeaponClass(actor: TobActor, cls: WeaponClass): boolean {
+  return actor.bodyParts.some(
+    (bp) => !bp.severed && bp.slot === 'hand' && bp.equipped?.kind === 'weapon' && inferWeaponClass(bp.equipped) === cls
+  );
+}
+
 export function getActorAV(actor: TobActor): number {
-  let av = actor.baseAV + (actor.glowcrust ? 1 : 0);
+  let av = actor.baseAV + (actor.glowcrust ? 1 : 0) - (actor.cleavePenalty ?? 0);
   if (actor.mutations.includes('carapace')) av += 3;
+  if (
+    actor.isPlayer &&
+    actor.skills?.includes('long_blade_stance') &&
+    (actor.stance ?? 'dueling') === 'defensive' &&
+    hasEquippedWeaponClass(actor, 'long_blade')
+  ) {
+    av += 1;
+  }
   for (const part of actor.bodyParts) {
     if (!part.severed && part.equipped?.av) {
       av += part.equipped.av;
     }
   }
-  return av;
+  return Math.max(0, av);
 }
 
 export function getActorDV(actor: TobActor): number {
   let dv = actor.baseDV + attrMod(actor.attrs.agi) + (actor.shadeTurns > 0 ? 10 : 0) - (actor.glowcrust ? 1 : 0);
+  if (actor.isPlayer && actor.skills?.includes('long_blade_stance') && hasEquippedWeaponClass(actor, 'long_blade')) {
+    const st = actor.stance ?? 'dueling';
+    if (st === 'defensive') dv += 2;
+    else if (st === 'aggressive') dv -= 2;
+  }
   for (const part of actor.bodyParts) {
     if (!part.severed && part.equipped?.dv) {
       dv += part.equipped.dv;
@@ -1267,6 +1460,7 @@ export interface WeaponProfile {
   pv: number;
   hitBonus: number;
   canDismember: boolean;
+  weaponClass?: WeaponClass;
   mod?: WeaponModKind;
 }
 
@@ -1279,17 +1473,27 @@ export function getActorWeapons(actor: TobActor): WeaponProfile[] {
     if (part.severed || part.slot !== 'hand') continue;
     const eq = part.equipped;
     if (eq && eq.kind === 'weapon') {
+      const wClass = inferWeaponClass(eq);
+      const lbActive =
+        actor.isPlayer &&
+        actor.skills?.includes('long_blade_stance') &&
+        wClass === 'long_blade';
+      const st = actor.stance ?? 'dueling';
+      const stancePV = lbActive ? (st === 'aggressive' ? 2 : st === 'dueling' ? 1 : 0) : 0;
+      const stanceHit = lbActive && st === 'dueling' ? 2 : 0;
+      const stanceDmg = lbActive && st === 'aggressive' ? 2 : 0;
       const sharpBonus = eq.mod === 'sharp' ? 1 : 0;
-      const basePV = (eq.basePV ?? 4) + carbideBonus + sharpBonus;
-      const maxPV = (eq.maxPV ?? basePV + 2) + carbideBonus + sharpBonus;
+      const basePV = (eq.basePV ?? 4) + carbideBonus + sharpBonus + stancePV;
+      const maxPV = (eq.maxPV ?? basePV + 2) + carbideBonus + sharpBonus + stancePV;
       weapons.push({
         name: eq.name,
         diceCount: eq.diceCount ?? 1,
         diceSides: eq.diceSides ?? 4,
-        dmgBonus: eq.dmgBonus ?? 0,
+        dmgBonus: (eq.dmgBonus ?? 0) + stanceDmg,
         pv: Math.max(1, Math.min(maxPV, basePV + strBonus)),
-        hitBonus: (eq.hitBonus ?? 0) + (eq.mod === 'masterwork' ? 1 : 0),
-        canDismember: Boolean(eq.canDismember),
+        hitBonus: (eq.hitBonus ?? 0) + (eq.mod === 'masterwork' ? 1 : 0) + stanceHit,
+        canDismember: Boolean(eq.canDismember) || (wClass === 'axe' && Boolean(actor.skills?.includes('axe_cleave'))),
+        weaponClass: wClass,
         mod: eq.mod,
       });
     }
@@ -1707,6 +1911,9 @@ function createItemFromTemplate(
     healHp: tpl.healHp,
     waterDrams: tpl.waterDrams,
     isRanged: tpl.isRanged,
+    weaponClass: tpl.weaponClass,
+    ammoKind: tpl.ammoKind,
+    ammoCount: tpl.ammoCount,
     tonicKind: tpl.tonicKind,
     grenadeKind: tpl.grenadeKind,
     unidentified: tpl.unidentified,
@@ -1726,9 +1933,13 @@ function createMerchantActor(
   name: string
 ): TobActor {
   const stock: TobItem[] = [];
-  const pool = ITEM_TEMPLATES.filter((it) => it.minDepth <= state.depth + 1 && it.kind !== 'waterskin');
-  for (let i = 0; i < 6; i++) {
+  const pool = ITEM_TEMPLATES.filter((it) => it.minDepth <= state.depth + 1 && it.kind !== 'waterskin' && it.kind !== 'ammo');
+  for (let i = 0; i < 5; i++) {
     stock.push(createItemFromTemplate(state, pickOne(state, pool)));
+  }
+  const ammoPoolTpls = ITEM_TEMPLATES.filter((it) => it.kind === 'ammo');
+  for (const aTpl of ammoPoolTpls) {
+    stock.push(createItemFromTemplate(state, aTpl));
   }
   return {
     id: `merchant-${state.nextId++}`,
@@ -2283,7 +2494,11 @@ export function createInitialTobState(
     waterDrams: 48,
     thirst: 0,
     bleedTurns: 0,
-    ammo: 12,
+    ammo: 36,
+    ammoPool: { arrow: 16, slug: 12, cell: 8 },
+    skillPoints: 1,
+    skills: [],
+    stance: 'dueling',
     sprintTurns: 0,
     sprintCooldown: 0,
     salveTurns: 0,
@@ -2541,6 +2756,34 @@ function resolveSingleWeaponSwing(
     }
   }
 
+  // Phase 2.2: Weapon-Class Skill Procs
+  if (defender.hp > 0 && attacker.isPlayer) {
+    if (weapon.weaponClass === 'axe' && attacker.skills?.includes('axe_cleave') && nextRand(state) < 0.55) {
+      const nextPen = Math.min(5, (defender.cleavePenalty ?? 0) + 1);
+      if (nextPen > (defender.cleavePenalty ?? 0)) {
+        defender.cleavePenalty = nextPen;
+        pushLog(state, `Your ${weapon.name} cleaves ${defName}'s armor (-1 AV, total -${nextPen})!`, 'crit');
+        state.recentPopups.push({ x: defender.x, y: defender.y, text: 'CLEAVE -1 AV', color: '#f97316' });
+      }
+    } else if (
+      weapon.weaponClass === 'short_blade' &&
+      attacker.skills?.includes('short_blade_flurry') &&
+      nextRand(state) < 0.45
+    ) {
+      defender.bleedTurns = Math.max(defender.bleedTurns, 3);
+      pushLog(state, `Your ${weapon.name} opens a bleeding gash on ${defName}!`, 'combat');
+      state.recentPopups.push({ x: defender.x, y: defender.y, text: 'BLEED', color: '#f87171' });
+    } else if (
+      weapon.weaponClass === 'cudgel' &&
+      attacker.skills?.includes('cudgel_slam') &&
+      nextRand(state) < 0.4
+    ) {
+      defender.stunTurns = Math.max(defender.stunTurns ?? 0, 2);
+      pushLog(state, `Your ${weapon.name} slams ${defName}, stunning them for 2 turns!`, 'crit');
+      state.recentPopups.push({ x: defender.x, y: defender.y, text: 'STUNNED!', color: '#fde047' });
+    }
+  }
+
   const critTag = isCrit ? 'CRITICAL! ' : '';
   const penTag = `(x${pens})`;
   const tone: LogTone = defender.isPlayer
@@ -2596,7 +2839,14 @@ function resolveMeleeAttack(
   const weapons = getActorWeapons(attacker);
   for (let i = 0; i < weapons.length; i++) {
     if (defender.hp <= 0 || state.gameOver) break;
-    if (i > 0 && nextRand(state) > 0.55) continue;
+    const offhandChance =
+      i > 0 &&
+      attacker.isPlayer &&
+      attacker.skills?.includes('short_blade_flurry') &&
+      weapons[i].weaponClass === 'short_blade'
+        ? 0.9
+        : 0.55;
+    if (i > 0 && nextRand(state) > offhandChance) continue;
     resolveSingleWeaponSwing(state, attacker, defender, weapons[i], i > 0);
   }
 }
@@ -2623,7 +2873,12 @@ function handleEnemyDeath(state: TobGameState, enemy: TobActor): void {
     return;
   }
 
-  if (nextRand(state) < 0.45) { state.player.ammo += randInt(state, 2, 5); }
+  if (nextRand(state) < 0.35) {
+    const ammoTpls = ITEM_TEMPLATES.filter((it) => it.kind === 'ammo' && it.minDepth <= state.depth + 1);
+    if (ammoTpls.length > 0) {
+      state.groundItems.push(createItemFromTemplate(state, pickOne(state, ammoTpls), enemy.x, enemy.y));
+    }
+  }
   state.player.xp += enemy.xpReward;
   pushLog(state, `The ${enemy.name} collapses! (+${enemy.xpReward} XP)`, 'loot');
 
@@ -2640,9 +2895,10 @@ function handleEnemyDeath(state: TobGameState, enemy: TobActor): void {
     } else {
       state.player.attrs.tou += 1;
     }
+    state.player.skillPoints = (state.player.skillPoints ?? 0) + 1;
     pushLog(
       state,
-      `LEVEL UP! You reach Level ${state.player.level} (+${hpGain} Max HP).`,
+      `LEVEL UP! You reach Level ${state.player.level} (+${hpGain} Max HP, +1 Skill Point — press K).`,
       'mutation'
     );
   }
@@ -2787,8 +3043,16 @@ export function performBuyItem(prev: TobGameState, npcId: string, itemId: string
   const npc = state.enemies.find((e) => e.id === npcId)!;
   npc.shopStock = (npc.shopStock || []).filter((it) => it.id !== itemId);
   state.player.waterDrams -= price;
-  state.player.inventory.push({ ...item, x: undefined, y: undefined });
-  pushLog(state, `Purchased ${item.name} for ${price} drams of fresh water.`, 'water');
+  if (item.kind === 'ammo' && item.ammoKind && item.ammoCount) {
+    const pool = state.player.ammoPool ?? { arrow: state.player.ammo, slug: 0, cell: 0 };
+    pool[item.ammoKind] = (pool[item.ammoKind] ?? 0) + item.ammoCount;
+    state.player.ammoPool = pool;
+    state.player.ammo = pool.arrow + pool.slug + pool.cell;
+    pushLog(state, `Purchased ${item.ammoCount} ${AMMO_LABELS[item.ammoKind]} for ${price} drams of fresh water.`, 'water');
+  } else {
+    state.player.inventory.push({ ...item, x: undefined, y: undefined });
+    pushLog(state, `Purchased ${item.name} for ${price} drams of fresh water.`, 'water');
+  }
   state.pendingAudio.push('drink');
   return state;
 }
@@ -3156,6 +3420,9 @@ function tickChemistryAndStatuses(state: TobGameState): void {
     if (a.freezeTurns > 0) {
       a.freezeTurns -= 1;
     }
+    if ((a.stunTurns ?? 0) > 0) {
+      a.stunTurns = (a.stunTurns ?? 0) - 1;
+    }
     if (a.poisonTurns > 0) {
       a.poisonTurns -= 1;
       a.hp -= 2;
@@ -3165,7 +3432,7 @@ function tickChemistryAndStatuses(state: TobGameState): void {
     // Fungal Marshes spore infection
     if (a.isPlayer && !a.glowcrust && state.zoneName.includes('Fungal Marshes') && nextRand(state) < 0.015) {
       a.glowcrust = true;
-      pushLog(state, 'Luminous spores take root on your skin?you have contracted GLOWCRUST (+1 AV, -1 DV)!', 'mutation');
+      pushLog(state, 'Luminous spores take root on your skin — you have contracted GLOWCRUST (+1 AV, -1 DV)!', 'mutation');
     }
   }
 
@@ -3436,16 +3703,6 @@ export function performMoveOrAttack(
         : 'Stone steps ascend toward the upper stratum. (Press < to ascend)',
       'system'
     );
-  } else if (tile.liquid?.kind === 'acid') {
-    const burn = state.player.mutations.includes('carapace') ? 1 : randInt(state, 1, 3);
-    state.player.hp -= burn;
-    pushLog(state, `Acid hisses across your boots (-${burn} HP)!`, 'damage');
-    state.pendingAudio.push('hurt');
-    if (state.player.hp <= 0) {
-      state.gameOver = true;
-      state.deathCause = `Dissolved in cavern acid in ${state.zoneName}`;
-      state.pendingAudio.push('death');
-    }
   }
 
   advanceScheduler(state);
@@ -3488,6 +3745,13 @@ export function performPickup(prev: TobGameState): TobGameState {
     state.player.waterDrams += picked.waterDrams;
     pushLog(state, `You pour ${picked.waterDrams} drams of fresh water into your waterskin.`, 'water');
     state.pendingAudio.push('drink');
+  } else if (picked.kind === 'ammo' && picked.ammoKind && picked.ammoCount) {
+    const pool = state.player.ammoPool ?? { arrow: state.player.ammo, slug: 0, cell: 0 };
+    pool[picked.ammoKind] = (pool[picked.ammoKind] ?? 0) + picked.ammoCount;
+    state.player.ammoPool = pool;
+    state.player.ammo = pool.arrow + pool.slug + pool.cell;
+    pushLog(state, `Picked up ${picked.ammoCount} ${AMMO_LABELS[picked.ammoKind]}.`, 'loot');
+    state.pendingAudio.push('pickup');
   } else {
     const cleanItem: TobItem = { ...picked, x: undefined, y: undefined };
     state.player.inventory.push(cleanItem);
@@ -3859,9 +4123,10 @@ export function performFireMissile(
     pushLog(s, 'You have no missile weapon equipped.', 'info');
     return s;
   }
-  if (prev.player.ammo <= 0) {
+  const ammoKind = getMissileAmmoKind(missile);
+  if (getActorAmmoCount(prev.player, ammoKind) <= 0) {
     const s = cloneForMutation(prev);
-    pushLog(s, 'Out of ammunition!', 'damage');
+    pushLog(s, `Out of ${AMMO_LABELS[ammoKind]} for ${missile.name}!`, 'damage');
     return s;
   }
   if (prev.visible[idxOf(targetX, targetY)] !== 1) {
@@ -3878,7 +4143,10 @@ export function performFireMissile(
   }
 
   const state = cloneForMutation(prev);
-  state.player.ammo -= 1;
+  const pool = state.player.ammoPool ?? { arrow: state.player.ammo, slug: 0, cell: 0 };
+  pool[ammoKind] = Math.max(0, (pool[ammoKind] ?? 0) - 1);
+  state.player.ammoPool = pool;
+  state.player.ammo = pool.arrow + pool.slug + pool.cell;
   state.pendingAudio.push('fire');
 
   const defender = state.enemies.find((e) => e.id === target.id)!;
@@ -3969,6 +4237,20 @@ export function loadTobGame(): TobGameState | null {
     }
     if (!Array.isArray(s.discoveredLoreIds)) {
       s.discoveredLoreIds = [];
+    }
+    if (!s.player.ammoPool) {
+      const legacy = Math.max(10, s.player.ammo || 12);
+      s.player.ammoPool = { arrow: legacy, slug: legacy, cell: 8 };
+      s.player.ammo = s.player.ammoPool.arrow + s.player.ammoPool.slug + s.player.ammoPool.cell;
+    }
+    if (s.player.skillPoints === undefined) {
+      s.player.skillPoints = Math.max(1, s.player.level || 1);
+    }
+    if (!Array.isArray(s.player.skills)) {
+      s.player.skills = [];
+    }
+    if (!s.player.stance) {
+      s.player.stance = 'dueling';
     }
     const restoredCache: Record<string, CachedZone> = {};
     for (const [k, z] of Object.entries(s.zoneCache || {})) {
@@ -4091,5 +4373,141 @@ export function performModItem(
   );
   pushLog(state, `Tinkered ${labels[mod]} mod onto ${item.name} (-3 Bits).`, 'mutation');
   state.pendingAudio.push('mutation');
+  return state;
+}
+
+// ============================================================================
+// Phase 2.1: Aimed 3x3 Grenade Throwing
+// ============================================================================
+export function performThrowGrenade(
+  prev: TobGameState,
+  itemId: string,
+  targetX: number,
+  targetY: number
+): TobGameState {
+  if (prev.gameOver || prev.viewMode !== 'local') return prev;
+  const item = prev.player.inventory.find((i) => i.id === itemId && i.grenadeKind);
+  if (!item || !item.grenadeKind || !inBounds(targetX, targetY)) return prev;
+
+  const dist = Math.hypot(targetX - prev.player.x, targetY - prev.player.y);
+  const state = cloneForMutation(prev);
+  if (dist > 9.5) {
+    pushLog(state, 'Target is out of throwing range (max 9 tiles).', 'info');
+    return state;
+  }
+
+  state.player.inventory = state.player.inventory.filter((i) => i.id !== itemId);
+  const kind = item.grenadeKind;
+  pushLog(state, `You hurl ${item.name} at (${targetX},${targetY})!`, 'crit');
+  state.pendingAudio.push('mutation');
+
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const tx = targetX + dx;
+      const ty = targetY + dy;
+      if (!inBounds(tx, ty)) continue;
+      const tile = state.tiles[idxOf(tx, ty)];
+      if (tile.kind === 'wall' || tile.kind === 'pillar') continue;
+      if (kind === 'thermal') {
+        tile.fireTurns = Math.max(tile.fireTurns ?? 0, 5);
+      } else if (kind === 'freeze') {
+        tile.fireTurns = 0;
+      } else if (kind === 'acid') {
+        tile.liquid = { kind: 'acid', drams: 4 };
+      }
+    }
+  }
+
+  const blastActors: TobActor[] = [state.player, ...state.enemies];
+  for (const a of blastActors) {
+    if (Math.abs(a.x - targetX) <= 1 && Math.abs(a.y - targetY) <= 1) {
+      if (kind === 'thermal') {
+        a.temp = (a.temp ?? 25) + 85;
+        a.burnTurns = Math.max(a.burnTurns ?? 0, 3);
+        a.hp -= 10;
+        state.recentPopups.push({ x: a.x, y: a.y, text: '-10 FIRE', color: '#fb923c' });
+      } else if (kind === 'freeze') {
+        a.temp = (a.temp ?? 25) - 75;
+        a.freezeTurns = Math.max(a.freezeTurns ?? 0, 3);
+        a.burnTurns = 0;
+        a.hp -= 6;
+        state.recentPopups.push({ x: a.x, y: a.y, text: 'FROZEN', color: '#67e8f9' });
+      } else if (kind === 'acid') {
+        a.hp -= 8;
+        state.recentPopups.push({ x: a.x, y: a.y, text: '-8 ACID', color: '#a3e635' });
+      }
+    }
+  }
+
+  state.enemies = state.enemies.filter((e) => {
+    if (e.hp <= 0) {
+      state.player.xp += e.xpReward;
+      pushLog(state, `The ${e.name} is obliterated (+${e.xpReward} XP).`, 'crit');
+      return false;
+    }
+    return true;
+  });
+
+  if (state.player.hp <= 0 && !state.gameOver) {
+    state.player.hp = 0;
+    state.gameOver = true;
+    state.deathCause = `Consumed by your own ${item.name}`;
+    pushLog(state, 'You are caught in your own blast.', 'damage');
+    return state;
+  }
+
+  state.player.energy -= 100;
+  advanceScheduler(state);
+  return state;
+}
+
+// ============================================================================
+// Phase 2.2: Weapon-Class Skills & Long Blade Stance Actions
+// ============================================================================
+export function performUnlockSkill(prev: TobGameState, skillId: SkillId): TobGameState {
+  if (prev.gameOver) return prev;
+  const def = SKILL_DEFS[skillId];
+  if (!def) return prev;
+  const currentSkills = prev.player.skills ?? [];
+  if (currentSkills.includes(skillId)) return prev;
+  const sp = prev.player.skillPoints ?? 0;
+  if (sp < def.cost) {
+    const s = cloneForMutation(prev);
+    pushLog(s, `Need ${def.cost} Skill Point to learn ${def.name}.`, 'info');
+    return s;
+  }
+
+  const state = cloneForMutation(prev);
+  state.player.skillPoints = sp - def.cost;
+  state.player.skills = [...currentSkills, skillId];
+  if (skillId === 'long_blade_stance' && !state.player.stance) {
+    state.player.stance = 'dueling';
+  }
+  pushLog(state, `Learned skill: ${def.name} — ${def.summary}`, 'mutation');
+  state.recentPopups.push({ x: state.player.x, y: state.player.y, text: def.name.toUpperCase(), color: '#fde047' });
+  state.pendingAudio.push('mutation');
+  return state;
+}
+
+export function performCycleStance(prev: TobGameState): TobGameState {
+  if (prev.gameOver) return prev;
+  if (!prev.player.skills?.includes('long_blade_stance')) {
+    const s = cloneForMutation(prev);
+    pushLog(s, 'Learn Long Blade Stances (K) before shifting combat stances.', 'info');
+    return s;
+  }
+  const order: LongBladeStance[] = ['defensive', 'dueling', 'aggressive'];
+  const cur = prev.player.stance ?? 'dueling';
+  const next = order[(order.indexOf(cur) + 1) % order.length];
+  const state = cloneForMutation(prev);
+  state.player.stance = next;
+  const desc =
+    next === 'defensive'
+      ? '+1 AV, +2 DV'
+      : next === 'dueling'
+        ? '+2 Hit, +1 PV'
+        : '+2 PV, +2 DMG, -2 DV';
+  pushLog(state, `Shifted Long Blade stance to ${next.toUpperCase()} (${desc}).`, 'system');
+  state.pendingAudio.push('step');
   return state;
 }

@@ -41,6 +41,7 @@ import {
   hasVisibleHostile,
   idxOf,
   inBounds,
+  isHostileToPlayer,
   LiquidKind,
   LogTone,
   MAP_H,
@@ -66,6 +67,14 @@ import {
   performFireMissile,
   performModItem,
   performRequestQuest,
+  performThrowGrenade,
+  performUnlockSkill,
+  performCycleStance,
+  getActorAmmoCount,
+  getMissileAmmoKind,
+  AMMO_LABELS,
+  SKILL_DEFS,
+  SkillId,
   performToggleSprint,
   performWait,
   performWaterRitual,
@@ -75,6 +84,7 @@ import {
   loadTobGame,
   saveTobGame,
   TobActor,
+  TobItem,
   TobGameState,
   TobSaveMeta,
 } from '../utils/tobEngine';
@@ -381,6 +391,530 @@ const PilgrimPortrait: React.FC<{ actor: TobActor; size?: number }> = ({
   );
 };
 
+
+// ============================================================================
+// Phase 2.1: 12x12 Procedural Pixel World, Loot, & Bestiary Sprites
+// ============================================================================
+function drawPixelSprite(
+  ctx: CanvasRenderingContext2D,
+  grid: string[],
+  palette: Record<string, string>,
+  px: number,
+  py: number,
+  w: number,
+  h: number,
+  alpha = 1
+): void {
+  const size = Math.min(w, h) - 1;
+  const cell = size / 12;
+  const ox = px + (w - size) / 2;
+  const oy = py + (h - size) / 2;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  for (let r = 0; r < 12; r++) {
+    const row = grid[r];
+    for (let c = 0; c < 12; c++) {
+      const ch = row[c];
+      if (ch === '.') continue;
+      ctx.fillStyle = palette[ch] || '#ffffff';
+      ctx.fillRect(
+        Math.floor(ox + c * cell),
+        Math.floor(oy + r * cell),
+        Math.ceil(cell),
+        Math.ceil(cell)
+      );
+    }
+  }
+  ctx.restore();
+}
+
+const WALL_GRIDS: string[][] = [
+  [
+    'BBBBBBBBBBBB',
+    'BMMMDMMMMMMB',
+    'BMMMDMMMMMMB',
+    'BDDDDDDDDDDB',
+    'BMMMMMMMDMMB',
+    'BMMMMMMMDMMB',
+    'BDDDDDDDDDDB',
+    'BMMMDMMMMMMB',
+    'BMMMDMMMMMMB',
+    'BDDDDDDDDDDB',
+    'BMMMMMMMDMMB',
+    'BBBBBBBBBBBB',
+  ],
+  [
+    'BBBBBBBBBBBB',
+    'BMMMMMDMMMMB',
+    'BMMMMMDMMMMB',
+    'BDDDDDDDDDDB',
+    'BMMMDMMMMMMB',
+    'BMMMDMMMMMMB',
+    'BDDDDDDDDDDB',
+    'BMMMMMMMDMMB',
+    'BMMMMMMMDMMB',
+    'BDDDDDDDDDDB',
+    'BMMMDMMMMMMB',
+    'BBBBBBBBBBBB',
+  ],
+];
+
+const PILLAR_GRID = [
+  '..BBBBBBBB..',
+  '.BMMMMMMMMB.',
+  '..BDDDDDDB..',
+  '...BMMMMB...',
+  '...BMDDMB...',
+  '...BMMMMB...',
+  '...BMDDMB...',
+  '...BMMMMB...',
+  '...BMDDMB...',
+  '..BDDDDDDB..',
+  '.BMMMMMMMMB.',
+  '..BBBBBBBB..',
+];
+
+const STAIRS_DOWN_GRID = [
+  '............',
+  '.BBBBBBBBBB.',
+  '.B........B.',
+  '.B.CCCCCC.B.',
+  '.B..CCCCC.B.',
+  '.B...CCCC.B.',
+  '.B....CCC.B.',
+  '.B.....CC.B.',
+  '.B......C.B.',
+  '.B........B.',
+  '.BBBBBBBBBB.',
+  '............',
+];
+
+const STAIRS_UP_GRID = [
+  '............',
+  '.BBBBBBBBBB.',
+  '.B........B.',
+  '.B.C......B.',
+  '.B.CC.....B.',
+  '.B.CCC....B.',
+  '.B.CCCC...B.',
+  '.B.CCCCC..B.',
+  '.B.CCCCCC.B.',
+  '.B........B.',
+  '.BBBBBBBBBB.',
+  '............',
+];
+
+const RUBBLE_GRID = [
+  '............',
+  '............',
+  '...BB.......',
+  '..BMMB......',
+  '...BB...BB..',
+  '.......BMMB.',
+  '........BB..',
+  '..BB........',
+  '.BMMB..BB...',
+  '..BB..BMMB..',
+  '.......BB...',
+  '............',
+];
+
+const LIQUID_GRID = [
+  '............',
+  '............',
+  '..CCC.......',
+  '.CHHCCC.....',
+  '..CCCCCCCC..',
+  '.CCCCCHHCCC.',
+  '.CCCCCCCCCC.',
+  '..CCCCCCCC..',
+  '....CCCCC...',
+  '............',
+  '............',
+  '............',
+];
+
+const SHRINE_GRID = [
+  '.....GG.....',
+  '....GGGG....',
+  '...GCCCCG...',
+  '...GCGGC....',
+  '...GCCCCG...',
+  '...GCGGC....',
+  '...GCCCCG...',
+  '..GGGGGGGG..',
+  '..GCCCCCC...',
+  '.GGGGGGGGGG.',
+  '.CCCCCCCCCC.',
+  '............',
+];
+
+const ITEM_SPRITES: Record<string, string[]> = {
+  weapon: [
+    '.........MM.',
+    '........MMM.',
+    '.......MMM..',
+    '......MMM...',
+    '.....MMM....',
+    '....MMM.....',
+    '..HHMM......',
+    '...HH.......',
+    '..HH.H......',
+    '.HH.........',
+    '.H..........',
+    '............',
+  ],
+  ranged: [
+    '............',
+    '....CCCC....',
+    '..CC....CC..',
+    '.C..MMMM..C.',
+    '.C.MMMMMM.C.',
+    '..MMMMMMMM..',
+    '....HH......',
+    '...HH.......',
+    '..HH........',
+    '............',
+    '............',
+    '............',
+  ],
+  armor: [
+    '............',
+    '..MM....MM..',
+    '.MMMMMMMMMM.',
+    '.MMHMMMMHMM.',
+    '..MMMMMMMM..',
+    '..MMHHHHMM..',
+    '..MMMMMMMM..',
+    '..MMMMMMMM..',
+    '...MMMMMM...',
+    '...MM..MM...',
+    '............',
+    '............',
+  ],
+  consumable: [
+    '.....HH.....',
+    '....HHHH....',
+    '.....MM.....',
+    '....MMMM....',
+    '...MMCCMM...',
+    '...MCCCCM...',
+    '...MCCCCM...',
+    '...MMMMMM...',
+    '....MMMM....',
+    '............',
+    '............',
+    '............',
+  ],
+  grenade: [
+    '......HH....',
+    '.....H..H...',
+    '....MMMM....',
+    '...MMCCMM...',
+    '..MMCCCCMM..',
+    '..MMCCCCMM..',
+    '..MMMMMMMM..',
+    '...MMMMMM...',
+    '....MMMM....',
+    '............',
+    '............',
+    '............',
+  ],
+  relic: [
+    '.....MM.....',
+    '....MHHM....',
+    '...MHCCMH...',
+    '..MHCCCCMH..',
+    '.MCCCCCCCCM.',
+    '..MHCCCCMH..',
+    '...MHCCMH...',
+    '....MHHM....',
+    '.....MM.....',
+    '............',
+    '............',
+    '............',
+  ],
+  unidentified: [
+    '....CCCC....',
+    '...CC..CC...',
+    '........CC..',
+    '.......CC...',
+    '......CC....',
+    '.....CC.....',
+    '.....CC.....',
+    '............',
+    '.....HH.....',
+    '.....HH.....',
+    '............',
+    '............',
+  ],
+  ammo: [
+    '............',
+    '....H..H....',
+    '...HH..HH...',
+    '...MM..MM...',
+    '...MM..MM...',
+    '...MM..MM...',
+    '...CC..CC...',
+    '...MM..MM...',
+    '...MM..MM...',
+    '...HH..HH...',
+    '............',
+    '............',
+  ],
+  limb: [
+    '............',
+    '...MM.......',
+    '..MMMM......',
+    '...MMMM.....',
+    '....MMMM....',
+    '.....MMMM...',
+    '......MMHH..',
+    '.......HH...',
+    '............',
+    '............',
+    '............',
+    '............',
+  ],
+};
+
+const MERCHANT_GRID = [
+  '....CCCC....',
+  '...CCCCCC...',
+  '...CWWWWC...',
+  '..CCCCCCCC..',
+  '.CCGGGGGGCC.',
+  '.CGGGGGGGGC.',
+  '.CGGWGGWGGC.',
+  '..GGGGGGGG..',
+  '..GGGGGGGG..',
+  '...GG..GG...',
+  '..CC....CC..',
+  '............',
+];
+
+const CREATURE_GRIDS: Record<string, string[]> = {
+  quadruped: [
+    '............',
+    '............',
+    '..CC........',
+    '.CCCC...CC..',
+    '.CCECC.CCCC.',
+    '..CCCCCCCCC.',
+    '...CCCCCCC..',
+    '...CC...CC..',
+    '..CC....CC..',
+    '..W......W..',
+    '............',
+    '............',
+  ],
+  insect: [
+    '............',
+    '..C......C..',
+    '...CC..CC...',
+    '....CCCC....',
+    '..CCCECCEC..',
+    '.C.CCCCCC.C.',
+    '..CCCCCCCC..',
+    '.C..CCCC..C.',
+    '....C..C....',
+    '...C....C...',
+    '............',
+    '............',
+  ],
+  humanoid: [
+    '....CCCC....',
+    '...CECCEC...',
+    '....CCCC....',
+    '..CCCCCCCC..',
+    '.CC.CCCC.CC.',
+    '.C..CCCC..C.',
+    '....CCCC....',
+    '...CC..CC...',
+    '...CC..CC...',
+    '..CC....CC..',
+    '............',
+    '............',
+  ],
+};
+
+function drawGroundItemSprite(
+  ctx: CanvasRenderingContext2D,
+  item: TobItem,
+  px: number,
+  py: number
+): void {
+  const key = item.unidentified
+    ? 'unidentified'
+    : item.grenadeKind
+      ? 'grenade'
+      : item.isRanged
+        ? 'ranged'
+        : ITEM_SPRITES[item.kind]
+          ? item.kind
+          : 'relic';
+  const color = item.unidentified ? '#e879f9' : item.color;
+  drawPixelSprite(
+    ctx,
+    ITEM_SPRITES[key],
+    { M: color, C: '#f8fafc', H: '#fde047' },
+    px,
+    py,
+    TILE_W,
+    TILE_H,
+    0.96
+  );
+}
+
+function drawFallbackEnemySprite(
+  ctx: CanvasRenderingContext2D,
+  enemy: TobActor,
+  tint: string,
+  px: number,
+  py: number
+): void {
+  if (enemy.isMerchant) {
+    drawPixelSprite(
+      ctx,
+      MERCHANT_GRID,
+      { C: '#38bdf8', G: '#0e7490', W: '#fde047' },
+      px,
+      py,
+      TILE_W,
+      TILE_H,
+      1
+    );
+    return;
+  }
+  const kind =
+    enemy.faction === 'hive'
+      ? 'insect'
+      : enemy.faction === 'beasts'
+        ? 'quadruped'
+        : 'humanoid';
+  drawPixelSprite(
+    ctx,
+    CREATURE_GRIDS[kind],
+    { C: tint, E: '#040a0c', W: '#f8fafc' },
+    px,
+    py,
+    TILE_W,
+    TILE_H,
+    1
+  );
+}
+
+function renderGearComparison(item: TobItem, actor: TobActor): React.ReactNode {
+  if (item.unidentified || (item.kind !== 'weapon' && item.kind !== 'armor') || !item.slot) {
+    return null;
+  }
+
+  const equippedParts = actor.bodyParts.filter(
+    (bp) => !bp.severed && bp.slot === item.slot && bp.equipped && bp.equipped.kind === item.kind
+  );
+
+  const shortLabel = (raw: string) =>
+    raw
+      .replace(/Lower Right|lower_r|r2/i, 'Low R')
+      .replace(/Lower Left|lower_l|l2/i, 'Low L')
+      .replace(/^r_|Right/i, 'R')
+      .replace(/^l_|Left/i, 'L')
+      .replace(/[_\s]*(Hand|Arm)/gi, '')
+      .replace(/_2$/i, ' 2')
+      .trim() || raw;
+
+  const fmtDelta = (key: string, label: string, diff: number) => {
+    if (diff === 0) return null;
+    const pos = diff > 0;
+    return (
+      <span
+        key={key}
+        className={`px-1 py-0.5 text-[10px] font-bold border ${
+          pos
+            ? 'bg-[#092418] border-[#4ade80]/60 text-[#86efac]'
+            : 'bg-[#2b1014] border-[#f87171]/60 text-[#fca5a5]'
+        }`}
+      >
+        {label} {pos ? `+${diff}` : diff}
+      </span>
+    );
+  };
+
+  const isMultiSlot = item.slot === 'hand' || item.slot === 'arm';
+
+  if (item.kind === 'weapon') {
+    const pv = (item.basePV ?? 4) + (item.mod === 'sharp' ? 1 : 0);
+    const dice = `${item.diceCount ?? 1}d${item.diceSides ?? 4}${(item.dmgBonus ?? 0) > 0 ? `+${item.dmgBonus}` : ''}`;
+    const avg = (item.diceCount ?? 1) * (((item.diceSides ?? 4) + 1) / 2) + (item.dmgBonus ?? 0);
+
+    return (
+      <div className="flex flex-col gap-1 mt-1">
+        <div className="flex flex-wrap items-center gap-1">
+          <span className="px-1 py-0.5 text-[10px] bg-[#071419] border border-[#1f444f] text-[#cbd5e1]">
+            {dice} &middot; PV {pv}
+          </span>
+        </div>
+        {equippedParts.map((bp) => {
+          const eq = bp.equipped!;
+          const eqPv = (eq.basePV ?? 4) + (eq.mod === 'sharp' ? 1 : 0);
+          const eqAvg = (eq.diceCount ?? 1) * (((eq.diceSides ?? 4) + 1) / 2) + (eq.dmgBonus ?? 0);
+          const pvDiff = pv - eqPv;
+          const dmgDiff = Math.round((avg - eqAvg) * 10) / 10;
+          return (
+            <div key={bp.id} className="flex flex-wrap items-center gap-1">
+              {isMultiSlot && (
+                <span className="text-[9px] uppercase tracking-wider text-[#7fa4ad]">
+                  vs {shortLabel(bp.label)}:
+                </span>
+              )}
+              {fmtDelta(`${bp.id}-pv`, 'PV', pvDiff)}
+              {fmtDelta(`${bp.id}-dmg`, 'DMG', dmgDiff)}
+              {pvDiff === 0 && dmgDiff === 0 && (
+                <span className="px-1 py-0.5 text-[10px] bg-[#0b1b21] border border-[#244e59] text-[#8cb0b8]">
+                  same
+                </span>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    );
+  }
+
+  const av = item.av ?? 0;
+  const dv = item.dv ?? 0;
+  return (
+    <div className="flex flex-col gap-1 mt-1">
+      <div className="flex flex-wrap items-center gap-1">
+        <span className="px-1 py-0.5 text-[10px] bg-[#071419] border border-[#1f444f] text-[#cbd5e1]">
+          AV {av >= 0 ? `+${av}` : av} &middot; DV {dv >= 0 ? `+${dv}` : dv}
+        </span>
+      </div>
+      {equippedParts.map((bp) => {
+        const eq = bp.equipped!;
+        const avDiff = av - (eq.av ?? 0);
+        const dvDiff = dv - (eq.dv ?? 0);
+        return (
+          <div key={bp.id} className="flex flex-wrap items-center gap-1">
+            {isMultiSlot && (
+              <span className="text-[9px] uppercase tracking-wider text-[#7fa4ad]">
+                vs {shortLabel(bp.label)}:
+              </span>
+            )}
+            {fmtDelta(`${bp.id}-av`, 'AV', avDiff)}
+            {fmtDelta(`${bp.id}-dv`, 'DV', dvDiff)}
+            {avDiff === 0 && dvDiff === 0 && (
+              <span className="px-1 py-0.5 text-[10px] bg-[#0b1b21] border border-[#244e59] text-[#8cb0b8]">
+                same
+              </span>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }) => {
   const [phase, setPhase] = useState<'TITLE' | 'CHARGEN' | 'PLAYING'>('TITLE');
   const [saveMeta, setSaveMeta] = useState<TobSaveMeta | null>(() => getTobSaveMeta());
@@ -458,9 +992,12 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   const [lookCursor, setLookCursor] = useState<{ x: number; y: number } | null>(null);
   const [targetingAbility, setTargetingAbility] = useState<MutationId | null>(null);
   const [targetingMissile, setTargetingMissile] = useState(false);
+  const [targetingGrenadeId, setTargetingGrenadeId] = useState<string | null>(null);
+  const [hoverTile, setHoverTile] = useState<{ x: number; y: number } | null>(null);
   const [showInventory, setShowInventory] = useState(false);
   const [showFactions, setShowFactions] = useState(false);
   const [showJournal, setShowJournal] = useState(false);
+  const [showSkills, setShowSkills] = useState(false);
   const [autoExploring, setAutoExploring] = useState(false);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -546,11 +1083,13 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
 
   const beginMissileTargeting = useCallback(() => {
     if (game.viewMode !== 'local') return;
-    if (!getPlayerMissileWeapon(game.player) || game.player.ammo <= 0) return;
+    const mw = getPlayerMissileWeapon(game.player);
+    if (!mw || getActorAmmoCount(game.player, getMissileAmmoKind(mw)) <= 0) return;
     setAutoExploring(false);
     setShowInventory(false);
     setShowFactions(false);
     setTargetingAbility(null);
+    setTargetingGrenadeId(null);
     setTargetingMissile(true);
     const visibleEnemy = game.enemies.find(
       (e) => !e.isFollower && !e.isMerchant && game.visible[idxOf(e.x, e.y)] === 1
@@ -559,6 +1098,28 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       visibleEnemy ? { x: visibleEnemy.x, y: visibleEnemy.y } : { x: game.player.x, y: game.player.y }
     );
   }, [game]);
+
+  const beginGrenadeTargeting = useCallback(
+    (itemId: string) => {
+      if (game.viewMode !== 'local') return;
+      const g = game.player.inventory.find((i) => i.id === itemId && i.grenadeKind);
+      if (!g) return;
+      setAutoExploring(false);
+      setShowInventory(false);
+      setShowFactions(false);
+      setShowJournal(false);
+      setTargetingAbility(null);
+      setTargetingMissile(false);
+      setTargetingGrenadeId(itemId);
+      const visibleEnemy = game.enemies.find(
+        (e) => !e.isFollower && !e.isMerchant && game.visible[idxOf(e.x, e.y)] === 1
+      );
+      setLookCursor(
+        visibleEnemy ? { x: visibleEnemy.x, y: visibleEnemy.y } : { x: game.player.x, y: game.player.y }
+      );
+    },
+    [game]
+  );
 
   const beginTargeting = useCallback(
     (abId: MutationId) => {
@@ -584,10 +1145,18 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   );
 
   // Scroll message log internally (never scrollIntoView so outer 1280x720 stage stays locked)
+  const lastLogId = game.logs.length > 0 ? game.logs[game.logs.length - 1].id : 0;
   useEffect(() => {
     const el = logContainerRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [game.logs.length]);
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
+    const raf = requestAnimationFrame(() => {
+      if (logContainerRef.current) {
+        logContainerRef.current.scrollTop = logContainerRef.current.scrollHeight;
+      }
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [lastLogId, game.logs.length, phase]);
 
   // Auto-explore interval loop
   useEffect(() => {
@@ -633,11 +1202,16 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
           setShowFactions(false);
         } else if (showJournal) {
           setShowJournal(false);
+        } else if (showSkills) {
+          setShowSkills(false);
         } else if (targetingMissile) {
           setTargetingMissile(false);
           setLookCursor(null);
         } else if (targetingAbility) {
           setTargetingAbility(null);
+          setLookCursor(null);
+        } else if (targetingGrenadeId) {
+          setTargetingGrenadeId(null);
           setLookCursor(null);
         } else if (lookCursor) {
           setLookCursor(null);
@@ -678,11 +1252,21 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         e.preventDefault();
         setShowInventory(false);
         setShowFactions(false);
+        setShowSkills(false);
         setShowJournal((v) => !v);
         return;
       }
 
-      if (showPauseMenu || showInventory || showFactions || showJournal) return;
+      if (e.key === 'k' || e.key === 'K') {
+        e.preventDefault();
+        setShowInventory(false);
+        setShowFactions(false);
+        setShowJournal(false);
+        setShowSkills((v) => !v);
+        return;
+      }
+
+      if (showPauseMenu || showInventory || showFactions || showJournal || showSkills) return;
 
       // Overworld controls
       if (game.viewMode === 'overworld') {
@@ -707,6 +1291,17 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       if (e.key === 'm' || e.key === 'M') {
         e.preventDefault();
         applyUpdate((prev) => performExitToOverworld(prev));
+        return;
+      }
+
+      if (targetingGrenadeId && lookCursor && (e.key === 'Enter' || e.key === ' ')) {
+        e.preventDefault();
+        const gid = targetingGrenadeId;
+        const tx = lookCursor.x;
+        const ty = lookCursor.y;
+        setTargetingGrenadeId(null);
+        setLookCursor(null);
+        applyUpdate((prev) => performThrowGrenade(prev, gid, tx, ty));
         return;
       }
 
@@ -747,9 +1342,24 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         return;
       }
 
+      if (e.key === 't' || e.key === 'T') {
+        const g = game.player.inventory.find((i) => i.grenadeKind);
+        if (g) {
+          e.preventDefault();
+          beginGrenadeTargeting(g.id);
+          return;
+        }
+      }
+
       if (e.key === 'p' || e.key === 'P') {
         e.preventDefault();
         applyUpdate((prev) => performToggleSprint(prev));
+        return;
+      }
+
+      if (e.key === 'v' || e.key === 'V') {
+        e.preventDefault();
+        applyUpdate((prev) => performCycleStance(prev));
         return;
       }
 
@@ -757,6 +1367,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         e.preventDefault();
         setTargetingAbility(null);
         setTargetingMissile(false);
+        setTargetingGrenadeId(null);
         setLookCursor((cur) => (cur ? null : { x: game.player.x, y: game.player.y }));
         return;
       }
@@ -880,10 +1491,13 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     targetingAbility,
     targetingMissile,
     beginMissileTargeting,
+    beginGrenadeTargeting,
+    targetingGrenadeId,
     showPauseMenu,
     showInventory,
     showFactions,
     showJournal,
+    showSkills,
     autoExploring,
     applyUpdate,
     beginTargeting,
@@ -989,19 +1603,36 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         const cy = py + TILE_H / 2 + 1;
 
         if (tile.kind === 'wall') {
-          ctx.fillStyle = isVisible ? '#112228' : '#081114';
-          ctx.fillRect(px + 1, py + 1, TILE_W - 2, TILE_H - 2);
-          ctx.fillStyle = isVisible ? game.biomeTint : '#26414a';
-          ctx.globalAlpha = isVisible ? 0.88 : 0.35;
-          ctx.font = 'bold 17px "DejaVu Sans Mono", monospace';
-          ctx.fillText('#', cx, cy);
-          ctx.globalAlpha = 1;
+          ctx.fillStyle = isVisible ? '#091519' : '#040a0c';
+          ctx.fillRect(px, py, TILE_W, TILE_H);
+          const wg = WALL_GRIDS[tile.glyphVariant % WALL_GRIDS.length];
+          drawPixelSprite(
+            ctx,
+            wg,
+            isVisible
+              ? { B: '#0d1e24', M: game.biomeTint, D: '#10242b' }
+              : { B: '#060e11', M: '#1e363e', D: '#091418' },
+            px,
+            py,
+            TILE_W,
+            TILE_H,
+            isVisible ? 0.92 : 0.45
+          );
         } else if (tile.kind === 'pillar') {
-          ctx.fillStyle = isVisible ? '#162b32' : '#0a1418';
-          ctx.fillRect(px + 2, py + 2, TILE_W - 4, TILE_H - 4);
-          ctx.fillStyle = isVisible ? '#cbd5e1' : '#314f59';
-          ctx.font = 'bold 16px "DejaVu Sans Mono", monospace';
-          ctx.fillText('O', cx, cy);
+          ctx.fillStyle = isVisible ? '#081316' : '#050b0d';
+          ctx.fillRect(px, py, TILE_W, TILE_H);
+          drawPixelSprite(
+            ctx,
+            PILLAR_GRID,
+            isVisible
+              ? { B: '#475569', M: '#cbd5e1', D: '#1e293b' }
+              : { B: '#1e293b', M: '#334155', D: '#0f172a' },
+            px,
+            py,
+            TILE_W,
+            TILE_H,
+            isVisible ? 0.95 : 0.45
+          );
         } else {
           ctx.fillStyle = isVisible ? '#081316' : '#050b0d';
           ctx.fillRect(px, py, TILE_W, TILE_H);
@@ -1016,35 +1647,67 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
             ctx.fillText('^', cx, cy);
             ctx.globalAlpha = 1;
           } else if (tile.liquid) {
-            ctx.fillStyle = LIQUID_COLORS[tile.liquid.kind];
-            ctx.globalAlpha = isVisible ? 0.24 : 0.08;
+            const lc = LIQUID_COLORS[tile.liquid.kind];
+            ctx.fillStyle = lc;
+            ctx.globalAlpha = isVisible ? 0.14 : 0.05;
             ctx.fillRect(px + 1, py + 1, TILE_W - 2, TILE_H - 2);
-            ctx.globalAlpha = isVisible ? 0.92 : 0.3;
-            ctx.font = 'bold 16px "DejaVu Sans Mono", monospace';
-            ctx.fillText('~', cx, cy);
             ctx.globalAlpha = 1;
+            drawPixelSprite(
+              ctx,
+              LIQUID_GRID,
+              { C: lc, H: '#f8fafc' },
+              px,
+              py,
+              TILE_W,
+              TILE_H,
+              isVisible ? 0.9 : 0.32
+            );
           } else if (tile.kind === 'shrine') {
-            ctx.fillStyle = tile.shrineInspected ? '#0e2c33' : '#2a220b';
-            ctx.fillRect(px + 2, py + 2, TILE_W - 4, TILE_H - 4);
-            ctx.fillStyle = isVisible
-              ? tile.shrineInspected
-                ? '#5eead4'
-                : '#fde047'
-              : '#4a5d63';
-            ctx.font = 'bold 17px "DejaVu Sans Mono", monospace';
-            ctx.fillText('&', cx, cy);
+            drawPixelSprite(
+              ctx,
+              SHRINE_GRID,
+              tile.shrineInspected
+                ? { G: '#5eead4', C: '#155e75' }
+                : { G: '#fde047', C: '#c084fc' },
+              px,
+              py,
+              TILE_W,
+              TILE_H,
+              isVisible ? 1 : 0.4
+            );
           } else if (tile.kind === 'stairs_down') {
-            ctx.fillStyle = isVisible ? '#22d3ee' : '#155e75';
-            ctx.font = 'bold 18px "DejaVu Sans Mono", monospace';
-            ctx.fillText('>', cx, cy);
+            drawPixelSprite(
+              ctx,
+              STAIRS_DOWN_GRID,
+              { B: isVisible ? '#155e75' : '#0c303d', C: isVisible ? '#22d3ee' : '#164e63' },
+              px,
+              py,
+              TILE_W,
+              TILE_H,
+              isVisible ? 1 : 0.5
+            );
           } else if (tile.kind === 'stairs_up') {
-            ctx.fillStyle = isVisible ? '#fde047' : '#713f12';
-            ctx.font = 'bold 18px "DejaVu Sans Mono", monospace';
-            ctx.fillText('<', cx, cy);
+            drawPixelSprite(
+              ctx,
+              STAIRS_UP_GRID,
+              { B: isVisible ? '#854d0e' : '#422006', C: isVisible ? '#fde047' : '#713f12' },
+              px,
+              py,
+              TILE_W,
+              TILE_H,
+              isVisible ? 1 : 0.5
+            );
           } else if (tile.kind === 'rubble') {
-            ctx.fillStyle = isVisible ? '#5a7882' : '#1e3238';
-            ctx.font = '14px "DejaVu Sans Mono", monospace';
-            ctx.fillText('%', cx, cy);
+            drawPixelSprite(
+              ctx,
+              RUBBLE_GRID,
+              isVisible ? { B: '#334c54', M: '#7fa1ab' } : { B: '#142329', M: '#263f47' },
+              px,
+              py,
+              TILE_W,
+              TILE_H,
+              isVisible ? 0.9 : 0.4
+            );
           } else {
             ctx.fillStyle = isVisible ? '#29454e' : '#112026';
             ctx.font = '14px "DejaVu Sans Mono", monospace';
@@ -1057,11 +1720,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     for (const item of game.groundItems) {
       if (item.x === undefined || item.y === undefined) continue;
       if (game.visible[idxOf(item.x, item.y)] !== 1) continue;
-      const cx = item.x * TILE_W + TILE_W / 2;
-      const cy = item.y * TILE_H + TILE_H / 2 + 1;
-      ctx.fillStyle = item.color;
-      ctx.font = 'bold 17px "DejaVu Sans Mono", monospace';
-      ctx.fillText(item.glyph, cx, cy);
+      drawGroundItemSprite(ctx, item, item.x * TILE_W, item.y * TILE_H);
     }
 
     for (const enemy of game.enemies) {
@@ -1080,13 +1739,11 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         ctx.fillRect(px + 1, py + 1, TILE_W - 2, TILE_H - 2);
       }
 
-      const sprite = enemy.spriteSlug ? getSprite(enemy.spriteSlug, tint) : null;
+      const sprite = !enemy.isMerchant && enemy.spriteSlug ? getSprite(enemy.spriteSlug, tint) : null;
       if (sprite) {
         ctx.drawImage(sprite, px, py);
       } else {
-        ctx.fillStyle = tint;
-        ctx.font = 'bold 18px "DejaVu Sans Mono", monospace';
-        ctx.fillText(enemy.glyph, px + TILE_W / 2, py + TILE_H / 2 + 1);
+        drawFallbackEnemySprite(ctx, enemy, tint, px, py);
       }
 
       if (enemy.hp < enemy.maxHp) {
@@ -1119,14 +1776,63 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       ctx.fillText(pop.text, cx, cy);
     }
 
+    if (targetingGrenadeId && lookCursor) {
+      const gItem = game.player.inventory.find((i) => i.id === targetingGrenadeId);
+      const outOfRange = Math.hypot(lookCursor.x - game.player.x, lookCursor.y - game.player.y) > 9.5;
+      const blastFill = outOfRange
+        ? 'rgba(239, 68, 68, 0.28)'
+        : gItem?.grenadeKind === 'freeze'
+          ? 'rgba(103, 232, 249, 0.24)'
+          : gItem?.grenadeKind === 'acid'
+            ? 'rgba(163, 230, 53, 0.24)'
+            : 'rgba(251, 146, 60, 0.28)';
+      const blastStroke = outOfRange
+        ? '#ef4444'
+        : gItem?.grenadeKind === 'freeze'
+          ? '#67e8f9'
+          : gItem?.grenadeKind === 'acid'
+            ? '#a3e635'
+            : '#fb923c';
+
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const bx = lookCursor.x + dx;
+          const by = lookCursor.y + dy;
+          if (!inBounds(bx, by)) continue;
+          ctx.fillStyle = blastFill;
+          ctx.fillRect(bx * TILE_W + 1, by * TILE_H + 1, TILE_W - 2, TILE_H - 2);
+        }
+      }
+      ctx.strokeStyle = blastStroke;
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(
+        (lookCursor.x - 1) * TILE_W + 1,
+        (lookCursor.y - 1) * TILE_H + 1,
+        TILE_W * 3 - 2,
+        TILE_H * 3 - 2
+      );
+    }
+
     if (lookCursor) {
       const px = lookCursor.x * TILE_W;
       const py = lookCursor.y * TILE_H;
-      ctx.strokeStyle = targetingMissile ? '#f87171' : targetingAbility ? '#d8b4fe' : '#38bdf8';
+      ctx.strokeStyle = targetingGrenadeId
+        ? '#fb923c'
+        : targetingMissile
+          ? '#f87171'
+          : targetingGrenadeId
+          ? 'THROWING GRENADE: Aim 3x3 blast (max 9 tiles) ? Click or Enter (Esc cancel)'
+        : targetingAbility
+            ? '#d8b4fe'
+            : '#38bdf8';
       ctx.lineWidth = 2;
       ctx.strokeRect(px + 1, py + 1, TILE_W - 2, TILE_H - 2);
+    } else if (hoverTile && game.explored[idxOf(hoverTile.x, hoverTile.y)] === 1) {
+      ctx.strokeStyle = 'rgba(94, 234, 212, 0.45)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(hoverTile.x * TILE_W + 1, hoverTile.y * TILE_H + 1, TILE_W - 2, TILE_H - 2);
     }
-  }, [phase, game, lookCursor, targetingAbility, targetingMissile, getSprite, loadedVersion]);
+  }, [phase, game, lookCursor, hoverTile, targetingAbility, targetingMissile, targetingGrenadeId, getSprite, loadedVersion]);
 
   // Zone Minimap Canvas
   useEffect(() => {
@@ -1178,6 +1884,21 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     ctx.fillRect(game.player.x * scale, game.player.y * scale, scale, scale);
   }, [phase, game]);
 
+  const handleCanvasMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (game.viewMode !== 'local') {
+      if (hoverTile) setHoverTile(null);
+      return;
+    }
+    const rect = e.currentTarget.getBoundingClientRect();
+    const gx = Math.floor(((e.clientX - rect.left) / rect.width) * MAP_W);
+    const gy = Math.floor(((e.clientY - rect.top) / rect.height) * MAP_H);
+    if (!inBounds(gx, gy)) return;
+    setHoverTile((prev) => (prev && prev.x === gx && prev.y === gy ? prev : { x: gx, y: gy }));
+    if (targetingGrenadeId || targetingMissile || targetingAbility) {
+      setLookCursor((prev) => (prev && prev.x === gx && prev.y === gy ? prev : { x: gx, y: gy }));
+    }
+  };
+
   const handleCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
     if (game.viewMode === 'overworld') {
@@ -1196,6 +1917,14 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     const gx = Math.floor(((e.clientX - rect.left) / rect.width) * MAP_W);
     const gy = Math.floor(((e.clientY - rect.top) / rect.height) * MAP_H);
     if (!inBounds(gx, gy)) return;
+
+    if (targetingGrenadeId) {
+      const gid = targetingGrenadeId;
+      setTargetingGrenadeId(null);
+      setLookCursor(null);
+      applyUpdate((prev) => performThrowGrenade(prev, gid, gx, gy));
+      return;
+    }
 
     if (targetingMissile) {
       setTargetingMissile(false);
@@ -1664,12 +2393,38 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     game.viewMode === 'overworld'
       ? `OVERWORLD [${game.owX},${game.owY}]: ${currentOw.name} — WASD/Arrows travel (1 dr), Enter or > to enter`
       : targetingMissile
-        ? `FIRE MISSILE: Click visible foe or press Enter (Ammo: ${p.ammo}) — Esc cancel`
+        ? `FIRE MISSILE: Click visible foe or press Enter (${AMMO_LABELS[getMissileAmmoKind(getPlayerMissileWeapon(p))]}: ${getActorAmmoCount(p, getMissileAmmoKind(getPlayerMissileWeapon(p)))}) \u2014 Esc cancel`
         : targetingAbility
           ? `TARGETING [${MUTATION_DEFS[targetingAbility].name.toUpperCase()}]: Click tile or press Enter (Esc cancel)`
         : lookCursor
           ? describeTile(game, lookCursor.x, lookCursor.y, true)
           : describeTile(game, p.x, p.y);
+
+  const inspectTarget = game.viewMode === 'local' ? lookCursor ?? hoverTile : null;
+  const inspectCardData = (() => {
+    if (!inspectTarget || !inBounds(inspectTarget.x, inspectTarget.y)) return null;
+    const ti = idxOf(inspectTarget.x, inspectTarget.y);
+    const isVis = game.visible[ti] === 1;
+    const isExp = game.explored[ti] === 1;
+    if (!isExp) return null;
+    const tile = game.tiles[ti];
+    const actor = isVis
+      ? inspectTarget.x === p.x && inspectTarget.y === p.y
+        ? null
+        : game.enemies.find((e) => e.x === inspectTarget.x && e.y === inspectTarget.y) ?? null
+      : null;
+    const items = isVis
+      ? game.groundItems.filter((it) => it.x === inspectTarget.x && it.y === inspectTarget.y)
+      : [];
+    const isInteresting =
+      Boolean(actor) ||
+      items.length > 0 ||
+      tile.kind === 'shrine' ||
+      (tile.fireTurns ?? 0) > 0 ||
+      Boolean(tile.liquid);
+    if (!lookCursor && !isInteresting) return null;
+    return { x: inspectTarget.x, y: inspectTarget.y, tile, actor, items, isVis };
+  })();
 
   const passiveBadges =
     p.genotype === 'truekin'
@@ -1804,6 +2559,19 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
             </button>
             <button
               type="button"
+              onClick={() => setShowSkills((v) => !v)}
+              title="Weapon Skills & Stances (K)"
+              className={`px-2 py-1 border flex items-center gap-1 cursor-pointer ${
+                (p.skillPoints ?? 0) > 0
+                  ? 'bg-[#2a220a] hover:bg-[#3d310e] border-[#fde047] text-[#fef08a] font-bold'
+                  : 'bg-[#0e2228] hover:bg-[#173640] border-[#2a5660] text-[#93c5fd]'
+              }`}
+            >
+              <Swords className="w-3.5 h-3.5" />
+              <span>Skills{(p.skillPoints ?? 0) > 0 ? `(${p.skillPoints})` : ''}</span>
+            </button>
+            <button
+              type="button"
               onClick={() => {
                 setTargetingAbility(null);
                 setLookCursor((cur) => (cur ? null : { x: p.x, y: p.y }));
@@ -1869,8 +2637,111 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
           <canvas
             ref={canvasRef}
             onClick={handleCanvasClick}
+            onMouseMove={handleCanvasMouseMove}
+            onMouseLeave={() => setHoverTile(null)}
             className="w-full h-full block cursor-crosshair"
           />
+
+          {/* Floating Qud Inspect Card (Hover or Look) */}
+          {inspectCardData && !game.gameOver && !showInventory && !showFactions && !showJournal && !showSkills && !tradeNpc && (
+            <div className="pointer-events-none absolute top-2.5 right-2.5 z-10 w-[238px] bg-[#061216]/95 border border-[#2d6270] p-2.5 text-[11px] shadow-lg space-y-1.5">
+              <div className="flex items-center justify-between border-b border-[#183842] pb-1">
+                <span className="font-bold tracking-wider text-[#5eead4] uppercase">
+                  {inspectCardData.actor
+                    ? inspectCardData.actor.name
+                    : inspectCardData.items[0]
+                      ? inspectCardData.items[0].unidentified
+                        ? inspectCardData.items[0].unidentifiedName || 'Strange Artifact'
+                        : inspectCardData.items[0].name
+                      : inspectCardData.tile.kind === 'shrine'
+                        ? 'Sultan Shrine'
+                        : `Tile [${inspectCardData.x},${inspectCardData.y}]`}
+                </span>
+                <span className="text-[10px] text-[#7fa4ad]">
+                  {inspectCardData.x},{inspectCardData.y}
+                </span>
+              </div>
+
+              {inspectCardData.actor && (() => {
+                const a = inspectCardData.actor;
+                const hostile = !a.isFollower && !a.isMerchant && isHostileToPlayer(game, a);
+                const hpPct = Math.max(0, Math.min(100, Math.round((a.hp / Math.max(1, a.maxHp)) * 100)));
+                return (
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-[10px]">
+                      <span className={`font-bold uppercase ${a.isFollower ? 'text-[#38bdf8]' : a.isMerchant ? 'text-[#5eead4]' : hostile ? 'text-[#f87171]' : 'text-[#fde047]'}`}>
+                        {a.isFollower ? 'Companion' : a.isMerchant ? 'Water-Keeper' : hostile ? 'Hostile' : 'Neutral'}
+                      </span>
+                      <span className="text-[#9ec2cb]">
+                        HP <strong className="text-white">{a.hp}/{a.maxHp}</strong>
+                      </span>
+                    </div>
+                    <div className="w-full h-1.5 bg-[#1b0c0e] border border-[#2c4e57]">
+                      <div
+                        className="h-full"
+                        style={{
+                          width: `${hpPct}%`,
+                          backgroundColor: a.isFollower || a.isMerchant ? '#38bdf8' : hpPct > 40 ? '#f59e0b' : '#ef4444',
+                        }}
+                      />
+                    </div>
+                    <div className="flex items-center gap-2 text-[10px] text-[#92b8c2]">
+                      <span>AV:<strong className="text-[#5eead4]">{getActorAV(a)}</strong></span>
+                      <span>DV:<strong className="text-[#4ade80]">{getActorDV(a)}</strong></span>
+                      <span>T:<strong className="text-[#e4f1f3]">{a.temp ?? 25}°</strong></span>
+                    </div>
+                    {((a.burnTurns ?? 0) > 0 || (a.freezeTurns ?? 0) > 0 || (a.stunTurns ?? 0) > 0 || (a.cleavePenalty ?? 0) > 0 || (a.poisonTurns ?? 0) > 0 || a.bleedTurns > 0) && (
+                      <div className="flex flex-wrap gap-1">
+                        {(a.burnTurns ?? 0) > 0 && <span className="px-1 bg-[#3b150c] text-[#fed7aa] text-[9px]">BURN {a.burnTurns}t</span>}
+                        {(a.freezeTurns ?? 0) > 0 && <span className="px-1 bg-[#0c2c38] text-[#cffafe] text-[9px]">FROZEN {a.freezeTurns}t</span>}
+                        {(a.stunTurns ?? 0) > 0 && <span className="px-1 bg-[#362c0b] text-[#fde047] text-[9px]">STUN {a.stunTurns}t</span>}
+                        {(a.cleavePenalty ?? 0) > 0 && <span className="px-1 bg-[#3b190c] text-[#fdba74] text-[9px]">-{a.cleavePenalty} AV</span>}
+                        {(a.poisonTurns ?? 0) > 0 && <span className="px-1 bg-[#1b2e0f] text-[#d9f99d] text-[9px]">POISON {a.poisonTurns}t</span>}
+                        {a.bleedTurns > 0 && <span className="px-1 bg-[#3b1116] text-[#fecaca] text-[9px]">BLEED {a.bleedTurns}t</span>}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
+              {inspectCardData.items.length > 0 && (
+                <div className="space-y-1 border-t border-[#16313a] pt-1">
+                  {inspectCardData.items.slice(0, 2).map((it) => (
+                    <div key={it.id} className="text-[10px]">
+                      <div className="font-bold" style={{ color: it.unidentified ? '#e879f9' : it.color }}>
+                        {it.unidentified ? `? ${it.unidentifiedName || 'Artifact'}` : it.name}{' '}
+                        <span className="text-[#38bdf8]">({it.valueDrams}$)</span>
+                      </div>
+                      {!it.unidentified && renderGearComparison(it, p)}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {inspectCardData.tile.kind === 'shrine' && (() => {
+                const s = game.sultans?.[inspectCardData.tile.shrineSultanIdx ?? 0];
+                return s ? (
+                  <div className="text-[10px] text-[#fde68a]">
+                    Shrine of <strong>{s.name} {s.epithet}</strong> ({s.era}).{' '}
+                    {inspectCardData.tile.shrineInspected ? 'Read.' : 'Bump to inspect.'}
+                  </div>
+                ) : null;
+              })()}
+
+              {((inspectCardData.tile.fireTurns ?? 0) > 0 || inspectCardData.tile.liquid) && (
+                <div className="flex gap-1.5 text-[10px]">
+                  {(inspectCardData.tile.fireTurns ?? 0) > 0 && (
+                    <span className="text-[#fb923c] font-bold">BURNING ({inspectCardData.tile.fireTurns}t)</span>
+                  )}
+                  {inspectCardData.tile.liquid && (
+                    <span className="text-[#38bdf8] uppercase">
+                      Pool: {inspectCardData.tile.liquid.kind} ({inspectCardData.tile.liquid.drams} dr)
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* System / Pause Menu Modal */}
           {showPauseMenu && !game.gameOver && (
@@ -2077,6 +2948,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                             <div className="text-xs text-[#a3c6cf] mt-0.5">
                               {item.description}
                             </div>
+                                                      {renderGearComparison(item, p)}
                           </button>
                         ))
                       )}
@@ -2113,6 +2985,98 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                       )}
                     </div>
                   </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Weapon Skills & Stances Modal */}
+          {showSkills && !game.gameOver && (
+            <div
+              className="absolute inset-0 bg-black/80 flex items-center justify-center z-20 p-6"
+              onClick={() => setShowSkills(false)}
+            >
+              <div
+                className="w-[660px] max-h-[540px] bg-[#08151a] border border-[#60a5fa]/80 p-5 flex flex-col gap-3"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="flex items-center justify-between border-b border-[#1f444f] pb-2">
+                  <div>
+                    <span className="text-base font-bold tracking-[0.14em] text-[#93c5fd]">
+                      WEAPON STYLES &amp; SKILL TREE
+                    </span>
+                    <span className="ml-3 text-xs font-bold text-[#fde047]">
+                      Skill Points: {p.skillPoints ?? 0}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowSkills(false)}
+                    className="text-xs font-bold text-[#9ab7be] hover:text-white cursor-pointer"
+                  >
+                    [ESC / K] CLOSE
+                  </button>
+                </div>
+
+                <div className="text-[11px] text-[#9ec2cb] flex items-center justify-between bg-[#061115] border border-[#1a3942] px-3 py-1.5">
+                  <span>
+                    Ammo Reserves &middot; Arrows: <strong className="text-[#fde047]">{getActorAmmoCount(p, 'arrow')}</strong> &middot; Slugs:{' '}
+                    <strong className="text-[#e2e8f0]">{getActorAmmoCount(p, 'slug')}</strong> &middot; Cells:{' '}
+                    <strong className="text-[#38bdf8]">{getActorAmmoCount(p, 'cell')}</strong>
+                  </span>
+                  {p.skills?.includes('long_blade_stance') && (
+                    <button
+                      type="button"
+                      onClick={() => applyUpdate((prev) => performCycleStance(prev))}
+                      className="px-2 py-0.5 bg-[#13293d] hover:bg-[#1d3f5e] border border-[#60a5fa] text-[10px] font-bold uppercase text-[#dbeafe] cursor-pointer"
+                    >
+                      Stance: {p.stance ?? 'dueling'} [V]
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 gap-2.5 overflow-y-auto pr-1">
+                  {(Object.keys(SKILL_DEFS) as SkillId[]).map((sid) => {
+                    const def = SKILL_DEFS[sid];
+                    const owned = Boolean(p.skills?.includes(sid));
+                    const canBuy = !owned && (p.skillPoints ?? 0) >= def.cost;
+                    return (
+                      <div
+                        key={sid}
+                        className={`p-3 border flex items-center justify-between gap-3 ${
+                          owned
+                            ? 'bg-[#0b241b] border-[#4ade80]/70'
+                            : 'bg-[#0b1a20] border-[#244e59]'
+                        }`}
+                      >
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className={`text-xs font-bold ${owned ? 'text-[#86efac]' : 'text-[#fde047]'}`}>
+                              {def.name}
+                            </span>
+                            <span className="text-[10px] uppercase px-1.5 py-0.5 bg-[#061013] border border-[#1f444f] text-[#5eead4]">
+                              {def.weaponClass.replace('_', ' ')}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-[#9ec2cb] mt-1">{def.summary}</div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={!canBuy}
+                          onClick={() => applyUpdate((prev) => performUnlockSkill(prev, sid))}
+                          className={`px-3 py-1.5 border text-[11px] font-bold uppercase shrink-0 ${
+                            owned
+                              ? 'bg-[#0a1f18] border-[#4ade80]/50 text-[#86efac] cursor-default'
+                              : canBuy
+                                ? 'bg-[#173640] hover:bg-[#1f4a57] border-[#fde047] text-[#fef08a] cursor-pointer'
+                                : 'bg-[#081317] border-[#1b363e] text-[#4d6e75] cursor-not-allowed'
+                          }`}
+                        >
+                          {owned ? 'Learned' : `Learn (${def.cost} SP)`}
+                        </button>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             </div>
@@ -2269,7 +3233,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
               >
                 <div className="flex items-center justify-between border-b border-[#1f444f] pb-2">
                   <span className="text-base font-bold tracking-[0.14em] text-[#5eead4]">
-                    ANATOMY, LIMBS & SATCHEL ? Tinker Bits: {p.bits ?? 0}
+                    ANATOMY, LIMBS & SATCHEL &middot; Tinker Bits: {p.bits ?? 0}
                   </span>
                   <button
                     type="button"
@@ -2338,7 +3302,9 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                                 onClick={() =>
                                   item.unidentified
                                     ? applyUpdate((prev) => performExamineItem(prev, item.id))
-                                    : applyUpdate((prev) => performUseOrEquipItem(prev, item.id))
+                                    : item.grenadeKind
+                                      ? beginGrenadeTargeting(item.id)
+                                      : applyUpdate((prev) => performUseOrEquipItem(prev, item.id))
                                 }
                                 className="flex-1 text-left cursor-pointer group"
                               >
@@ -2350,6 +3316,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                                     ? 'Unidentified artifact ? click to Examine'
                                     : item.description}
                                 </div>
+                                {renderGearComparison(item, p)}
                               </button>
                               <div className="flex items-center gap-1 shrink-0">
                                 {item.unidentified ? (
@@ -2361,15 +3328,21 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                                     Examine
                                   </button>
                                 ) : (
-                                  <button
-                                    type="button"
-                                    onClick={() => applyUpdate((prev) => performUseOrEquipItem(prev, item.id))}
-                                    className="px-2 py-1 bg-[#0e2a24] hover:bg-[#164238] border border-[#4ade80] text-[10px] font-bold uppercase text-[#bbf7d0] cursor-pointer"
-                                  >
-                                    {item.kind === 'consumable' ? (item.grenadeKind ? 'Throw' : 'Use') : 'Equip'}
-                                  </button>
+                                  (item.kind === 'weapon' || item.kind === 'armor' || item.kind === 'consumable') && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        item.grenadeKind
+                                          ? beginGrenadeTargeting(item.id)
+                                          : applyUpdate((prev) => performUseOrEquipItem(prev, item.id))
+                                      }
+                                      className="px-2 py-1 bg-[#0e2a24] hover:bg-[#164238] border border-[#4ade80] text-[10px] font-bold uppercase text-[#bbf7d0] cursor-pointer"
+                                    >
+                                      {item.kind === 'consumable' ? (item.grenadeKind ? 'Aim' : 'Use') : 'Equip'}
+                                    </button>
+                                  )
                                 )}
-                                {item.kind !== 'consumable' && (
+                                {(item.kind === 'weapon' || item.kind === 'armor') && (
                                   <button
                                     type="button"
                                     onClick={() => applyUpdate((prev) => performDisassembleItem(prev, item.id))}
@@ -2607,7 +3580,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
 
             <button
               type="button"
-              disabled={!getPlayerMissileWeapon(p) || p.ammo <= 0}
+              disabled={!getPlayerMissileWeapon(p) || getActorAmmoCount(p, getMissileAmmoKind(getPlayerMissileWeapon(p))) <= 0}
               onClick={beginMissileTargeting}
               className={`h-full min-w-[155px] px-2.5 border flex items-center gap-2 text-left transition-colors ${
                 targetingMissile
@@ -2625,9 +3598,41 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                     X
                   </span>
                 </div>
-                <div className="text-[11px] text-[#92b8c2]">Ammo: {p.ammo}</div>
+                <div className="text-[11px] text-[#92b8c2]">
+                  {(() => {
+                    const mw = getPlayerMissileWeapon(p);
+                    const ak = getMissileAmmoKind(mw);
+                    return `${AMMO_LABELS[ak]}: ${getActorAmmoCount(p, ak)}`;
+                  })()}
+                </div>
               </div>
             </button>
+
+            {p.skills?.includes('long_blade_stance') && (
+              <button
+                type="button"
+                onClick={() => applyUpdate((prev) => performCycleStance(prev))}
+                title="Cycle Long Blade Stance (V)"
+                className="h-full min-w-[138px] px-2.5 border bg-[#131d2b] hover:bg-[#1c2b40] border-[#60a5fa] text-[#dbeafe] flex items-center gap-2 text-left cursor-pointer transition-colors"
+              >
+                <Swords className="w-4 h-4 text-[#93c5fd] shrink-0" />
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center justify-between text-xs font-bold">
+                    <span className="uppercase">{p.stance ?? 'dueling'}</span>
+                    <span className="text-[10px] px-1 bg-[#071216] border border-[#2a5660] text-[#93c5fd] ml-1.5">
+                      V
+                    </span>
+                  </div>
+                  <div className="text-[10px] text-[#93c5fd]">
+                    {(p.stance ?? 'dueling') === 'defensive'
+                      ? '+1 AV / +2 DV'
+                      : (p.stance ?? 'dueling') === 'dueling'
+                        ? '+2 Hit / +1 PV'
+                        : '+2 PV / +2 DMG'}
+                  </div>
+                </div>
+              </button>
+            )}
 
             <button
               type="button"
