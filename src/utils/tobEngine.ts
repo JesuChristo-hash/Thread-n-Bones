@@ -489,6 +489,8 @@ export interface TobItem {
   hitBonus?: number;
   canDismember?: boolean;
   isPickaxe?: boolean;
+  weight?: number;
+  isTradeGood?: boolean;
   av?: number;
   dv?: number;
   healHp?: number;
@@ -812,6 +814,8 @@ interface ItemTemplate {
   hitBonus?: number;
   canDismember?: boolean;
   isPickaxe?: boolean;
+  weight?: number;
+  isTradeGood?: boolean;
   av?: number;
   dv?: number;
   healHp?: number;
@@ -1544,6 +1548,39 @@ const ITEM_TEMPLATES: ItemTemplate[] = [
     minDepth: 6,
     description: 'Prismatic energy carbine firing coherent violet lances.',
   },
+  {
+    name: 'Copper Nugget',
+    kind: 'relic',
+    glyph: '$',
+    color: '#d97706',
+    weight: 0.5,
+    isTradeGood: true,
+    valueDrams: 10,
+    minDepth: 0,
+    description: 'Trade good (0.5 lbs). Always buys and sells at a fixed 10 drams regardless of Ego.',
+  },
+  {
+    name: 'Silver Nugget',
+    kind: 'relic',
+    glyph: '$',
+    color: '#e2e8f0',
+    weight: 0.5,
+    isTradeGood: true,
+    valueDrams: 50,
+    minDepth: 0,
+    description: 'Trade good (0.5 lbs). Always buys and sells at a fixed 50 drams regardless of Ego.',
+  },
+  {
+    name: 'Crystalline Gem',
+    kind: 'relic',
+    glyph: '*',
+    color: '#38bdf8',
+    weight: 0.2,
+    isTradeGood: true,
+    valueDrams: 120,
+    minDepth: 1,
+    description: 'Trade good (0.2 lbs). Near-weightless wealth that always trades at a fixed 120 drams.',
+  },
 ];
 
 interface EnemyTemplate {
@@ -1915,7 +1952,11 @@ const BIOME_META: Record<OverworldBiome, { name: string; glyph: string; color: s
 // ============================================================================
 export function getMutationRank(actor: TobActor, id: MutationId): number {
   if (!actor.mutations.includes(id)) return 0;
-  return Math.max(1, actor.mutationRanks?.[id] ?? 1);
+  const base = Math.max(1, actor.mutationRanks?.[id] ?? 1);
+  // EGO mental rank bonus (Qud parity)
+  const isMental = MUTATION_DEFS[id]?.category === 'mental';
+  const egoBonus = isMental ? Math.max(0, Math.min(4, attrMod(actor.attrs.ego))) : 0;
+  return base + egoBonus;
 }
 
 export function getInstalledCybernetics(actor: TobActor): CyberneticId[] {
@@ -2489,6 +2530,8 @@ function createItemFromTemplate(
     hitBonus: tpl.hitBonus,
     canDismember: tpl.canDismember,
     isPickaxe: tpl.isPickaxe,
+    weight: tpl.weight,
+    isTradeGood: tpl.isTradeGood,
     av: tpl.av,
     dv: tpl.dv,
     healHp: tpl.healHp,
@@ -4177,20 +4220,28 @@ function handleEnemyDeath(state: TobGameState, enemy: TobActor): void {
     const hpGain = Math.max(4, 5 + attrMod(state.player.attrs.tou));
     state.player.maxHp += hpGain;
     state.player.hp = Math.min(state.player.maxHp, state.player.hp + hpGain);
+    let retroHp = 0;
     if (state.player.level % 2 === 0) {
       state.player.attrs.str += 1;
       state.player.attrs.agi += 1;
     } else {
+      const oldMod = attrMod(state.player.attrs.tou);
       state.player.attrs.tou += 1;
+      if (attrMod(state.player.attrs.tou) > oldMod) {
+        retroHp = state.player.level;
+        state.player.maxHp += retroHp;
+        state.player.hp = Math.min(state.player.maxHp, state.player.hp + retroHp);
+      }
     }
-    state.player.skillPoints = (state.player.skillPoints ?? 0) + 1;
+    const spGain = state.player.attrs.int >= 20 ? 2 : 1;
+    state.player.skillPoints = (state.player.skillPoints ?? 0) + spGain;
     const gainedMp = state.player.genotype === 'mutant';
     if (gainedMp) {
       state.player.mutationPoints = (state.player.mutationPoints ?? 0) + 1;
     }
     pushLog(
       state,
-      `LEVEL UP! You reach Level ${state.player.level} (+${hpGain} Max HP, +1 Skill Point${gainedMp ? ', +1 Mutation Point' : ''} — press K).`,
+      `LEVEL UP! You reach Level ${state.player.level} (+${hpGain + retroHp} Max HP, +${spGain} SP${gainedMp ? ', +1 MP' : ''} — press K).`,
       'mutation'
     );
     if (
@@ -4236,7 +4287,7 @@ export function performUseAbility(
         Math.max(Math.abs(e.x - state.player.x), Math.abs(e.y - state.player.y)) <= 3
     );
     const eRank = getMutationRank(state.player, 'electrical_generation');
-    ab.cooldownLeft = Math.max(4, def.cooldown - (eRank - 1));
+    ab.cooldownLeft = applyWillpowerCooldown(state.player, Math.max(4, def.cooldown - (eRank - 1)));
     if (hits.length === 0) {
       pushLog(state, 'Arcing static crackles off your fingers, finding no hostiles within 3 tiles.', 'mutation');
     } else {
@@ -4264,7 +4315,7 @@ export function performUseAbility(
     const pRank = getMutationRank(state.player, 'phasing');
     const dur = 4 + pRank;
     state.player.phaseTurns = dur;
-    ab.cooldownLeft = Math.max(8, def.cooldown - (pRank - 1) * 2);
+    ab.cooldownLeft = applyWillpowerCooldown(state.player, Math.max(8, def.cooldown - (pRank - 1) * 2));
     pushLog(
       state,
       `Your matter desynchronizes for ${dur} turns — you can pass through solid walls and vault doors!`,
@@ -4280,7 +4331,7 @@ export function performUseAbility(
   if (abilityId === 'force_bubble') {
     const fRank = getMutationRank(state.player, 'force_bubble');
     state.player.forceBubbleTurns = 5 + fRank;
-    ab.cooldownLeft = Math.max(8, def.cooldown - (fRank - 1) * 2);
+    ab.cooldownLeft = applyWillpowerCooldown(state.player, Math.max(8, def.cooldown - (fRank - 1) * 2));
     let pushed = 0;
     for (const foe of state.enemies) {
       if (foe.isFollower || foe.isMerchant || foe.hp <= 0) continue;
@@ -4317,7 +4368,7 @@ export function performUseAbility(
     }
     state.player.x = targetX;
     state.player.y = targetY;
-    ab.cooldownLeft = Math.max(6, def.cooldown - (getMutationRank(state.player, 'teleportation') - 1) * 2);
+    ab.cooldownLeft = applyWillpowerCooldown(state.player, Math.max(6, def.cooldown - (getMutationRank(state.player, 'teleportation') - 1) * 2));
     pushLog(state, 'Space folds with a dry snap—you blink across the cavern!', 'mutation');
     state.recentPopups.push({ x: targetX, y: targetY, text: 'BLINK', color: '#d8b4fe' });
     state.pendingAudio.push('mutation');
@@ -4338,7 +4389,7 @@ export function performUseAbility(
     targetEnemy.hp -= dmg;
     targetEnemy.hitFlash = 1;
     ab.charges -= 1;
-    ab.cooldownLeft = def.cooldown;
+    ab.cooldownLeft = applyWillpowerCooldown(state.player, def.cooldown);
     pushLog(
       state,
       `A searing lase beam strikes the ${targetEnemy.name} for ${dmg} light damage!`,
@@ -4367,7 +4418,7 @@ export function performUseAbility(
     }
     targetEnemy.isFollower = true;
     targetEnemy.faction = 'player';
-    ab.cooldownLeft = def.cooldown;
+    ab.cooldownLeft = applyWillpowerCooldown(state.player, def.cooldown);
     pushLog(
       state,
       `Your ego overwhelms the ${targetEnemy.name}—it now fights at your side!`,
@@ -4454,7 +4505,7 @@ export function performBuyItem(prev: TobGameState, npcId: string, itemId: string
   const npcPrev = prev.enemies.find((e) => e.id === npcId);
   const item = npcPrev?.shopStock?.find((it) => it.id === itemId);
   if (!npcPrev || !item) return prev;
-  const price = Math.max(1, item.valueDrams);
+  const price = getTradeBuyPrice(prev.player, item);
   if (prev.player.waterDrams < price) {
     const s = cloneForMutation(prev);
     pushLog(s, `Not enough fresh water (${price} drams required).`, 'water');
@@ -4482,7 +4533,7 @@ export function performSellItem(prev: TobGameState, npcId: string, itemId: strin
   const npcPrev = prev.enemies.find((e) => e.id === npcId);
   const item = prev.player.inventory.find((it) => it.id === itemId);
   if (!npcPrev || !item) return prev;
-  const payout = Math.max(1, Math.floor(item.valueDrams * 0.7));
+  const payout = getTradeSellPrice(prev.player, item);
   const state = cloneForMutation(prev);
   const npc = state.enemies.find((e) => e.id === npcId)!;
   state.player.inventory = state.player.inventory.filter((it) => it.id !== itemId);
@@ -4967,6 +5018,13 @@ function tickChemistryAndStatuses(state: TobGameState): void {
         }
       }
     }
+    // Natural TOU regen when not actively bleeding/burning/poisoned
+    if (a.isPlayer && a.hp < a.maxHp && a.bleedTurns === 0 && a.burnTurns === 0 && a.poisonTurns === 0) {
+      const regenInterval = Math.max(4, 10 - Math.max(0, attrMod(a.attrs.tou)));
+      if (state.turn % regenInterval === 0) {
+        a.hp = Math.min(a.maxHp, a.hp + 1);
+      }
+    }
     if (a.isPlayer && a.defects?.includes('amphibious') && state.turn % 2 === 0) {
       a.thirst += 1;
     }
@@ -5079,13 +5137,13 @@ function advanceScheduler(state: TobGameState): void {
     let minTicks = Infinity;
     for (const a of actors) {
       const needed = Math.max(0, 100 - a.energy);
-      const effQn = a.quickness + (a.sprintTurns > 0 ? 50 : 0);
+      const effQn = Math.max(25, Math.round((a.quickness + (a.sprintTurns > 0 ? 50 : 0)) * (a.isPlayer && isOverburdened(a) ? 0.5 : 1)));
       const ticks = needed / Math.max(25, effQn);
       if (ticks < minTicks) minTicks = ticks;
     }
     if (minTicks > 0 && Number.isFinite(minTicks)) {
       for (const a of actors) {
-        const effQn = a.quickness + (a.sprintTurns > 0 ? 50 : 0);
+        const effQn = Math.max(25, Math.round((a.quickness + (a.sprintTurns > 0 ? 50 : 0)) * (a.isPlayer && isOverburdened(a) ? 0.5 : 1)));
         a.energy += effQn * minTicks;
       }
     }
@@ -7669,4 +7727,76 @@ function applyLandmarkAndAbyssHooks(
       state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'GLIMMER HUNTER!', color: '#e879f9' });
     }
   }
+}
+
+// ============================================================================
+// Phase 3.5: Encumbrance (Weight), Trade Goods & Qud Stat Parity Helpers
+// ============================================================================
+export function getItemWeight(item: TobItem): number {
+  if (typeof item.weight === 'number') return item.weight;
+  if (item.isTradeGood) return 0.5;
+  if (item.kind === 'armor') return item.slot === 'body' ? 14 : 4;
+  if (item.kind === 'weapon') {
+    if (item.isPickaxe) return 8;
+    if (item.slot === 'missile') return 6;
+    if (item.weaponClass === 'axe' || item.weaponClass === 'cudgel') return 7;
+    if (item.weaponClass === 'short_blade') return 2;
+    return 5;
+  }
+  if (item.grenadeKind) return 1;
+  if (item.kind === 'consumable') return 0.5;
+  if (item.kind === 'limb') return 2;
+  if (item.kind === 'relic') return 1.5;
+  if (item.kind === 'ammo') return 2;
+  if (item.kind === 'waterskin') return 4;
+  return 1.5;
+}
+
+export function getActorCarryCap(actor: TobActor): number {
+  return Math.max(60, actor.attrs.str * 15);
+}
+
+export function getActorCarryWeight(actor: TobActor): number {
+  let total = 0;
+  for (const bp of actor.bodyParts) {
+    if (bp.equipped) total += getItemWeight(bp.equipped);
+  }
+  for (const it of actor.inventory) {
+    total += getItemWeight(it);
+  }
+  // Every dram of fresh water & flask liquid weighs 0.25 lbs (Qud standard)
+  total += Math.max(0, actor.waterDrams) * 0.25;
+  if (actor.flasks) {
+    const flaskDrams =
+      (actor.flasks.water ?? 0) +
+      (actor.flasks.oil ?? 0) +
+      (actor.flasks.acid ?? 0) +
+      (actor.flasks.blood ?? 0);
+    total += flaskDrams * 0.25;
+  }
+  return Math.round(total * 10) / 10;
+}
+
+export function isOverburdened(actor: TobActor): boolean {
+  return getActorCarryWeight(actor) > getActorCarryCap(actor);
+}
+
+export function getTradeBuyPrice(player: TobActor, item: TobItem): number {
+  if (item.isTradeGood) return Math.max(1, item.valueDrams);
+  const egoMod = attrMod(player.attrs.ego);
+  const mult = Math.max(0.65, Math.min(1.35, 1 - egoMod * 0.06));
+  return Math.max(1, Math.round(item.valueDrams * mult));
+}
+
+export function getTradeSellPrice(player: TobActor, item: TobItem): number {
+  if (item.isTradeGood) return Math.max(1, item.valueDrams);
+  const egoMod = attrMod(player.attrs.ego);
+  const mult = Math.max(0.35, Math.min(0.85, 0.55 + egoMod * 0.05));
+  return Math.max(1, Math.round(item.valueDrams * mult));
+}
+
+function applyWillpowerCooldown(actor: TobActor, baseCooldown: number): number {
+  const wilOver = Math.max(0, actor.attrs.wil - 16);
+  const mult = Math.max(0.45, 1 - wilOver * 0.05);
+  return Math.max(2, Math.round(baseCooldown * mult));
 }

@@ -138,6 +138,12 @@ import {
   performRitualBuySecret,
   performRitualLearnSkill,
   performRitualRecruit,
+  getActorCarryWeight,
+  getActorCarryCap,
+  isOverburdened,
+  getItemWeight,
+  getTradeBuyPrice,
+  getTradeSellPrice,
 } from '../utils/tobEngine';
 
 export interface CavernsOfTobScreenProps {
@@ -1613,6 +1619,61 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         }
         let dx = 0;
         let dy = 0;
+      // 8-Way Diagonal & Numpad Movement (Numpad 1-9 + Vi-keys y/u/b/n)
+      if (e.code === 'Numpad7' || e.key === 'y' || e.key === 'Y') {
+        e.preventDefault();
+        if (game.viewMode === 'overworld') applyUpdate((prev) => performOverworldMove(prev, -1, -1));
+        else applyUpdate((prev) => performMoveOrAttack(prev, -1, -1));
+        return;
+      }
+      if (e.code === 'Numpad9' || e.key === 'u' || e.key === 'U') {
+        e.preventDefault();
+        if (game.viewMode === 'overworld') applyUpdate((prev) => performOverworldMove(prev, 1, -1));
+        else applyUpdate((prev) => performMoveOrAttack(prev, 1, -1));
+        return;
+      }
+      if (e.code === 'Numpad1' || e.key === 'b' || e.key === 'B') {
+        e.preventDefault();
+        if (game.viewMode === 'overworld') applyUpdate((prev) => performOverworldMove(prev, -1, 1));
+        else applyUpdate((prev) => performMoveOrAttack(prev, -1, 1));
+        return;
+      }
+      if (e.code === 'Numpad3' || e.key === 'n' || e.key === 'N') {
+        e.preventDefault();
+        if (game.viewMode === 'overworld') applyUpdate((prev) => performOverworldMove(prev, 1, 1));
+        else applyUpdate((prev) => performMoveOrAttack(prev, 1, 1));
+        return;
+      }
+      if (e.code === 'Numpad8') {
+        e.preventDefault();
+        if (game.viewMode === 'overworld') applyUpdate((prev) => performOverworldMove(prev, 0, -1));
+        else applyUpdate((prev) => performMoveOrAttack(prev, 0, -1));
+        return;
+      }
+      if (e.code === 'Numpad2') {
+        e.preventDefault();
+        if (game.viewMode === 'overworld') applyUpdate((prev) => performOverworldMove(prev, 0, 1));
+        else applyUpdate((prev) => performMoveOrAttack(prev, 0, 1));
+        return;
+      }
+      if (e.code === 'Numpad4') {
+        e.preventDefault();
+        if (game.viewMode === 'overworld') applyUpdate((prev) => performOverworldMove(prev, -1, 0));
+        else applyUpdate((prev) => performMoveOrAttack(prev, -1, 0));
+        return;
+      }
+      if (e.code === 'Numpad6') {
+        e.preventDefault();
+        if (game.viewMode === 'overworld') applyUpdate((prev) => performOverworldMove(prev, 1, 0));
+        else applyUpdate((prev) => performMoveOrAttack(prev, 1, 0));
+        return;
+      }
+      if (e.code === 'Numpad5') {
+        e.preventDefault();
+        applyUpdate((prev) => performWait(prev));
+        return;
+      }
+
         if (e.key === 'w' || e.key === 'W' || e.key === 'ArrowUp') dy = -1;
         else if (e.key === 's' || e.key === 'S' || e.key === 'ArrowDown') dy = 1;
         else if (e.key === 'a' || e.key === 'A' || e.key === 'ArrowLeft') dx = -1;
@@ -3448,6 +3509,25 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                 {PLAY_MODE_DEFS[game.playMode].name}
               </span>
             )}
+            {(() => {
+              const wt = getActorCarryWeight(p);
+              const cap = getActorCarryCap(p);
+              const over = isOverburdened(p);
+              return (
+                <span
+                  title={`Carry Weight: ${wt} / ${cap} lbs (Water = 0.25 lbs/dram). Overburdened halves Quickness.`}
+                  className={`px-1.5 py-0.5 text-[10px] uppercase font-bold border ${
+                    over
+                      ? 'border-[#ef4444] bg-[#2a0a0d] text-[#fca5a5]'
+                      : wt >= cap * 0.8
+                        ? 'border-[#f59e0b] bg-[#261a06] text-[#fde68a]'
+                        : 'border-[#2a5660] bg-[#0a1d24] text-[#9ec2cb]'
+                  }`}
+                >
+                  WT {Math.round(wt)}/{cap}{over ? ' OVER' : ''}
+                </span>
+              );
+            })()}
             {p.oathbreaker && (
               <span
                 title="Oathbreaker: You slew a water-sib. All factions distrust you."
