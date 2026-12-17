@@ -1,3 +1,36 @@
+import {
+  CompressedZoneRecord,
+  compressZoneRecord,
+  decompressZoneRecord,
+  getSubScreenBiome,
+  getSubScreenSeed,
+  makeZoneCacheKey,
+  packBitArray,
+  parseZoneCacheKey,
+  placeRetinueNearPlayer,
+  resolveScreenEdgeStep,
+  unpackBitArray,
+} from './tob/tobZones';
+import {
+  TOB_META_KEY,
+  TobCloudSyncResult,
+  getStoredCloudHandle,
+  idbDeleteSave,
+  idbReadSave,
+  idbWriteSave,
+  isCloudSyncAvailable,
+  pullTobSaveFromSupabase,
+  pushTobSaveToSupabase,
+  setStoredCloudHandle,
+} from './tob/tobStorage';
+
+export {
+  getStoredCloudHandle,
+  isCloudSyncAvailable,
+  setStoredCloudHandle,
+};
+export type { TobCloudSyncResult };
+
 // Caverns of Tob — Core Roguelike Engine (Phase 3: Overworld, Strata, Factions, Water Economy & Trading)
 
 export const MAP_W = 40;
@@ -666,6 +699,12 @@ export interface TobQuest {
 export interface CachedZone {
   zoneName: string;
   biomeTint: string;
+  biome?: OverworldBiome;
+  owX?: number;
+  owY?: number;
+  subX?: number;
+  subY?: number;
+  depth?: number;
   tiles: TileCell[];
   explored: Uint8Array;
   enemies: TobActor[];
@@ -686,6 +725,9 @@ export interface TobGameState {
   discoveredLoreIds: string[];
   owX: number;
   owY: number;
+  subX?: number;
+  subY?: number;
+  retinue?: TobActor[];
   isLost: boolean;
   lostTurns: number;
   depth: number; // 0 = Surface, 1+ = Subterranean Strata
@@ -4595,8 +4637,15 @@ export function performOverworldMove(prev: TobGameState, dx: number, dy: number)
 export function performEnterZone(prev: TobGameState): TobGameState {
   if (prev.viewMode !== 'overworld' || prev.gameOver) return prev;
   const state = cloneForMutation(prev);
-  const cacheKey = `${state.owX}:${state.owY}:0`;
-  const cached = state.zoneCache[cacheKey];
+  const curSubX = 1;
+  const curSubY = 1;
+  state.subX = curSubX;
+  state.subY = curSubY;
+  const cacheKey = makeZoneCacheKey(state.owX, state.owY, curSubX, curSubY, 0);
+  const legacyKey = `${state.owX}:${state.owY}:0`;
+  const cached = state.zoneCache[cacheKey] || state.zoneCache[legacyKey];
+  const migratingRetinue = (state.retinue || []).map((f) => ({ ...f }));
+  state.retinue = [];
 
   state.viewMode = 'local';
   state.depth = 0;
@@ -4607,10 +4656,21 @@ export function performEnterZone(prev: TobGameState): TobGameState {
     state.biomeTint = cached.biomeTint;
     state.tiles = cached.tiles;
     state.explored = new Uint8Array(cached.explored);
-    state.enemies = cached.enemies;
+    const residentEnemies = (cached.enemies || []).filter((e) => !e.isFollower);
     state.groundItems = cached.groundItems;
     state.player.x = cached.playerX;
     state.player.y = cached.playerY;
+    const placedRetinue = placeRetinueNearPlayer(
+      migratingRetinue,
+      state.tiles,
+      isZoneTileWalkable,
+      residentEnemies,
+      state.player.x,
+      state.player.y,
+      MAP_W,
+      MAP_H
+    );
+    state.enemies = [...residentEnemies, ...placedRetinue];
     computeFov(
       state.tiles,
       state.player.x,
@@ -4648,6 +4708,19 @@ export function performEnterZone(prev: TobGameState): TobGameState {
   state.player.y = map.spawn.y;
 
   populateStratum(state, map.floorCoords, map.spawn, owTile.biome);
+  if (migratingRetinue.length > 0) {
+    const placedRetinue = placeRetinueNearPlayer(
+      migratingRetinue,
+      state.tiles,
+      isZoneTileWalkable,
+      state.enemies,
+      state.player.x,
+      state.player.y,
+      MAP_W,
+      MAP_H
+    );
+    state.enemies.push(...placedRetinue);
+  }
   computeFov(
     state.tiles,
     state.player.x,
@@ -4679,15 +4752,27 @@ export function performExitToOverworld(prev: TobGameState): TobGameState {
     return s;
   }
   const state = cloneForMutation(prev);
-  const cacheKey = `${state.owX}:${state.owY}:${state.depth}`;
+  const curSubX = state.subX ?? 1;
+  const curSubY = state.subY ?? 1;
+  const owTile = state.overworld[owIdxOf(state.owX, state.owY)];
+  const followers = state.enemies.filter((e) => e.isFollower).map((f) => ({ ...f }));
+  const residents = state.enemies.filter((e) => !e.isFollower);
+  state.retinue = followers;
+  const cacheKey = makeZoneCacheKey(state.owX, state.owY, curSubX, curSubY, state.depth);
   state.zoneCache = {
     ...state.zoneCache,
     [cacheKey]: {
       zoneName: state.zoneName,
       biomeTint: state.biomeTint,
+      biome: getSubScreenBiome(owTile.biome, curSubX, curSubY),
+      owX: state.owX,
+      owY: state.owY,
+      subX: curSubX,
+      subY: curSubY,
+      depth: state.depth,
       tiles: state.tiles,
       explored: new Uint8Array(state.explored),
-      enemies: state.enemies,
+      enemies: residents,
       groundItems: state.groundItems,
       playerX: state.player.x,
       playerY: state.player.y,
@@ -5315,7 +5400,7 @@ export function performMoveOrAttack(
   const nx = state.player.x + dx;
   const ny = state.player.y + dy;
 
-  if (!inBounds(nx, ny)) return prev;
+  if (!inBounds(nx, ny)) return performScreenEdgeTransition(prev, nx, ny);
 
   const occupant = state.enemies.find((e) => e.x === nx && e.y === ny);
   if (occupant) {
@@ -5667,26 +5752,106 @@ export function performStairs(prev: TobGameState, direction: 'down' | 'up'): Tob
 
   const nextDepth = direction === 'down' ? prev.depth + 1 : Math.max(0, prev.depth - 1);
   const state = cloneForMutation(prev);
-  state.depth = nextDepth;
+  const curSubX = state.subX ?? 1;
+  const curSubY = state.subY ?? 1;
+  state.subX = curSubX;
+  state.subY = curSubY;
   const owTile = state.overworld[owIdxOf(state.owX, state.owY)];
+  const subBiome = getSubScreenBiome(owTile.biome, curSubX, curSubY);
 
-  const stratumRng = { rngState: hashSeed(`${state.seed}:ow:${state.owX}:${state.owY}:${nextDepth}`) };
-  const map = generateStratumMap(stratumRng, nextDepth, owTile.biome);
+  // Snapshot departing floor (excluding followers, who travel with you)
+  const migratingFollowers = state.enemies.filter((e) => e.isFollower).map((f) => ({ ...f }));
+  const departingResidents = state.enemies.filter((e) => !e.isFollower);
+  const fromCacheKey = makeZoneCacheKey(state.owX, state.owY, curSubX, curSubY, prev.depth);
+  state.zoneCache = {
+    ...state.zoneCache,
+    [fromCacheKey]: {
+      zoneName: state.zoneName,
+      biomeTint: state.biomeTint,
+      biome: subBiome,
+      owX: state.owX,
+      owY: state.owY,
+      subX: curSubX,
+      subY: curSubY,
+      depth: prev.depth,
+      tiles: state.tiles,
+      explored: new Uint8Array(state.explored),
+      enemies: departingResidents,
+      groundItems: state.groundItems,
+      playerX: state.player.x,
+      playerY: state.player.y,
+    },
+  };
 
-  state.tiles = map.tiles;
+  state.depth = nextDepth;
   state.visible = new Uint8Array(MAP_W * MAP_H);
-  state.explored = new Uint8Array(MAP_W * MAP_H);
-  state.zoneName =
-    nextDepth === 0
-      ? `${owTile.name} (Surface)`
-      : nextDepth >= 6
-        ? `${owTile.name} — Endless Abyss (Stratum -${nextDepth})`
-        : `${owTile.name} — Stratum -${nextDepth}`;
-  state.biomeTint = owTile.color;
-  state.player.x = map.spawn.x;
-  state.player.y = map.spawn.y;
 
-  populateStratum(state, map.floorCoords, map.spawn, owTile.biome);
+  const destCacheKey = makeZoneCacheKey(state.owX, state.owY, curSubX, curSubY, nextDepth);
+  const legacyDestKey = curSubX === 1 && curSubY === 1 ? `${state.owX}:${state.owY}:${nextDepth}` : '';
+  const cachedDest = state.zoneCache[destCacheKey] || (legacyDestKey ? state.zoneCache[legacyDestKey] : undefined);
+
+  if (cachedDest) {
+    state.zoneName = cachedDest.zoneName;
+    state.biomeTint = cachedDest.biomeTint;
+    state.tiles = cachedDest.tiles;
+    state.explored = new Uint8Array(cachedDest.explored);
+    state.groundItems = cachedDest.groundItems;
+    const residentDest = (cachedDest.enemies || []).filter((e) => !e.isFollower);
+    // Land on the matching stairs tile when returning, else cached position
+    const wantStair = direction === 'down' ? 'stairs_up' : 'stairs_down';
+    const stairIdx = state.tiles.findIndex((t) => t.kind === wantStair);
+    if (stairIdx !== -1) {
+      state.player.x = stairIdx % MAP_W;
+      state.player.y = Math.floor(stairIdx / MAP_W);
+    } else {
+      state.player.x = cachedDest.playerX;
+      state.player.y = cachedDest.playerY;
+    }
+    const placedFollowers = placeRetinueNearPlayer(
+      migratingFollowers,
+      state.tiles,
+      isZoneTileWalkable,
+      residentDest,
+      state.player.x,
+      state.player.y,
+      MAP_W,
+      MAP_H
+    );
+    state.enemies = [...residentDest, ...placedFollowers];
+  } else {
+    const stratumRng = {
+      rngState: hashSeed(getSubScreenSeed(state.seed, state.owX, state.owY, curSubX, curSubY, nextDepth)),
+    };
+    const map = generateStratumMap(stratumRng, nextDepth, subBiome);
+    const subTag = curSubX === 1 && curSubY === 1 ? '' : ` [${curSubX},${curSubY}]`;
+    state.tiles = map.tiles;
+    state.explored = new Uint8Array(MAP_W * MAP_H);
+    state.zoneName =
+      nextDepth === 0
+        ? `${owTile.name}${subTag} (Surface)`
+        : nextDepth >= 6
+          ? `${owTile.name}${subTag} — Endless Abyss (Stratum -${nextDepth})`
+          : `${owTile.name}${subTag} — Stratum -${nextDepth}`;
+    state.biomeTint = owTile.color;
+    state.player.x = map.spawn.x;
+    state.player.y = map.spawn.y;
+
+    populateStratum(state, map.floorCoords, map.spawn, subBiome);
+    if (migratingFollowers.length > 0) {
+      const placedFollowers = placeRetinueNearPlayer(
+        migratingFollowers,
+        state.tiles,
+        isZoneTileWalkable,
+        state.enemies,
+        state.player.x,
+        state.player.y,
+        MAP_W,
+        MAP_H
+      );
+      state.enemies.push(...placedFollowers);
+    }
+  }
+
   computeFov(
     state.tiles,
     state.player.x,
@@ -5703,6 +5868,9 @@ export function performStairs(prev: TobGameState, direction: 'down' | 'up'): Tob
       : `You climb back to ${state.zoneName}.`,
     'system'
   );
+  if (migratingFollowers.length > 0) {
+    pushLog(state, `Your retinue (${migratingFollowers.length}) follows you across the stairs.`, 'info');
+  }
   state.pendingAudio.push('stairs');
   return state;
 }
@@ -5922,31 +6090,224 @@ export interface TobSaveMeta {
   savedAt: number;
 }
 
+function buildBaseTilesForZone(
+  seed: string,
+  owX: number,
+  owY: number,
+  subX: number,
+  subY: number,
+  depth: number,
+  biome: OverworldBiome
+): TileCell[] {
+  const rng = { rngState: hashSeed(getSubScreenSeed(seed, owX, owY, subX, subY, depth)) };
+  return generateStratumMap(rng, depth, biome).tiles;
+}
+
+export function serializeTobPayload(state: TobGameState): { meta: TobSaveMeta; payload: Record<string, any> } {
+  const now = Date.now();
+  const meta: TobSaveMeta = {
+    name: state.player.name,
+    level: state.player.level,
+    zoneName: state.zoneName,
+    turn: state.turn,
+    depth: state.depth,
+    savedAt: now,
+  };
+
+  const compressedCache: Record<string, CompressedZoneRecord> = {};
+  for (const [k, z] of Object.entries(state.zoneCache || {})) {
+    const parsedCoords = parseZoneCacheKey(k);
+    const owX = z.owX ?? parsedCoords?.owX ?? state.owX;
+    const owY = z.owY ?? parsedCoords?.owY ?? state.owY;
+    const subX = z.subX ?? parsedCoords?.subX ?? 1;
+    const subY = z.subY ?? parsedCoords?.subY ?? 1;
+    const depth = z.depth ?? parsedCoords?.depth ?? 0;
+    const owTile = state.overworld[owIdxOf(owX, owY)];
+    const biome = (z.biome ?? getSubScreenBiome(owTile?.biome || 'bone_jungle', subX, subY)) as OverworldBiome;
+    const baseTiles = buildBaseTilesForZone(state.seed, owX, owY, subX, subY, depth, biome);
+    compressedCache[k] = compressZoneRecord(z, baseTiles, { owX, owY, subX, subY, depth, biome });
+  }
+
+  const payload = {
+    version: 2,
+    savedAt: now,
+    meta,
+    state: {
+      ...state,
+      visible: [],
+      exploredB64: packBitArray(state.explored),
+      exploredLen: state.explored.length,
+      explored: [],
+      zoneCacheCompressed: compressedCache,
+      zoneCache: {},
+      pendingAudio: [],
+      recentPopups: [],
+      activeTradeNpcId: null,
+    },
+  };
+  return { meta, payload };
+}
+
+export function hydrateTobPayload(parsed: any): TobGameState | null {
+  if (!parsed || !parsed.state) return null;
+  const s = parsed.state;
+  const hydrateActor = (a: any) => ({
+    ...a,
+    temp: typeof a.temp === 'number' ? a.temp : 25,
+    burnTurns: a.burnTurns ?? 0,
+    freezeTurns: a.freezeTurns ?? 0,
+    poisonTurns: a.poisonTurns ?? 0,
+    glotrot: Boolean(a.glotrot),
+    glowcrust: Boolean(a.glowcrust),
+    bits: a.bits ?? 0,
+  });
+  s.player = hydrateActor(s.player);
+  s.enemies = (s.enemies || []).map(hydrateActor);
+  s.retinue = (s.retinue || []).map(hydrateActor);
+  s.subX = typeof s.subX === 'number' ? s.subX : 1;
+  s.subY = typeof s.subY === 'number' ? s.subY : 1;
+  if (!Array.isArray(s.sultans) || s.sultans.length === 0) {
+    const hRng = { rngState: hashSeed(`${s.seed || 'tob'}:sultans`) };
+    s.sultans = generateSultanHistory(hRng);
+  }
+  if (!Array.isArray(s.quests) || s.quests.length === 0) {
+    s.quests = generateInitialQuests(s.sultans);
+  }
+  if (!Array.isArray(s.discoveredLoreIds)) {
+    s.discoveredLoreIds = [];
+  }
+  if (!s.player.ammoPool) {
+    const legacy = Math.max(10, s.player.ammo || 12);
+    s.player.ammoPool = { arrow: legacy, slug: legacy, cell: 8 };
+    s.player.ammo = s.player.ammoPool.arrow + s.player.ammoPool.slug + s.player.ammoPool.cell;
+  }
+  if (s.player.skillPoints === undefined) {
+    s.player.skillPoints = Math.max(1, s.player.level || 1);
+  }
+  if (!Array.isArray(s.player.skills)) {
+    s.player.skills = [];
+  }
+  if (!s.player.stance) {
+    s.player.stance = 'dueling';
+  }
+  if (!s.player.flasks) {
+    s.player.flasks = { water: 0, oil: 4, acid: 2, blood: 0 };
+  }
+  if (!Array.isArray(s.player.installedCybernetics)) {
+    s.player.installedCybernetics = s.player.cybernetic ? [s.player.cybernetic] : [];
+  }
+  if (s.player.mutationPoints === undefined) {
+    s.player.mutationPoints = s.player.genotype === 'mutant' ? Math.max(1, s.player.level || 1) : 0;
+  }
+  if (!s.player.mutationRanks) {
+    s.player.mutationRanks = {};
+    for (const m of s.player.mutations) s.player.mutationRanks[m] = 1;
+  }
+  ensureBecomingNook(s);
+
+  const restoredCache: Record<string, CachedZone> = {};
+  if (s.zoneCacheCompressed && typeof s.zoneCacheCompressed === 'object') {
+    for (const [k, rec] of Object.entries<CompressedZoneRecord>(s.zoneCacheCompressed)) {
+      const baseTiles = buildBaseTilesForZone(
+        s.seed,
+        rec.owX,
+        rec.owY,
+        rec.subX,
+        rec.subY,
+        rec.depth,
+        (rec.biome || 'bone_jungle') as OverworldBiome
+      );
+      const decompressed = decompressZoneRecord(rec, baseTiles);
+      restoredCache[k] = {
+        ...decompressed,
+        biome: decompressed.biome as OverworldBiome,
+        enemies: (decompressed.enemies || []).map(hydrateActor),
+      };
+    }
+  } else if (s.zoneCache && typeof s.zoneCache === 'object') {
+    for (const [k, z] of Object.entries<any>(s.zoneCache)) {
+      restoredCache[k] = {
+        ...z,
+        explored: new Uint8Array(z.explored || []),
+        enemies: (z.enemies || []).map(hydrateActor),
+      };
+    }
+  }
+
+  const explored =
+    typeof s.exploredB64 === 'string' && s.exploredB64.length > 0
+      ? unpackBitArray(s.exploredB64, s.exploredLen || MAP_W * MAP_H)
+      : new Uint8Array(s.explored || MAP_W * MAP_H);
+  const visible = new Uint8Array(MAP_W * MAP_H);
+
+  const hydrated: TobGameState = {
+    ...s,
+    visible,
+    explored,
+    zoneCache: restoredCache,
+    pendingAudio: [],
+    recentPopups: [],
+    activeTradeNpcId: null,
+  };
+  if (hydrated.viewMode === 'local' && hydrated.tiles?.length === MAP_W * MAP_H) {
+    computeFov(
+      hydrated.tiles,
+      hydrated.player.x,
+      hydrated.player.y,
+      getPlayerFovRadius(hydrated.player),
+      hydrated.visible,
+      hydrated.explored
+    );
+  }
+  return hydrated;
+}
+
 export function saveTobGame(state: TobGameState): void {
   if (typeof window === 'undefined' || state.gameOver) return;
   try {
-    const serializedCache: Record<string, any> = {};
-    for (const [k, z] of Object.entries(state.zoneCache || {})) {
-      serializedCache[k] = {
-        ...z,
-        explored: Array.from(z.explored),
-      };
-    }
-    const payload = {
-      version: 1,
-      savedAt: Date.now(),
-      state: {
-        ...state,
-        visible: Array.from(state.visible),
-        explored: Array.from(state.explored),
-        zoneCache: serializedCache,
-        pendingAudio: [],
-        recentPopups: [],
-        activeTradeNpcId: null,
-      },
-    };
-    window.localStorage.setItem(TOB_SAVE_KEY, JSON.stringify(payload));
+    const { meta, payload } = serializeTobPayload(state);
+    // Keep lightweight meta in localStorage for instant title-screen detection
+    window.localStorage.setItem(TOB_META_KEY, JSON.stringify(meta));
+    // Hot async write to IndexedDB (no 5MB localStorage wall, delta-compressed)
+    void idbWriteSave('active', payload);
   } catch {}
+}
+
+export async function loadTobGameAsync(): Promise<TobGameState | null> {
+  if (typeof window === 'undefined') return null;
+  try {
+    const idbPayload = await idbReadSave('active');
+    if (idbPayload) {
+      const hydrated = hydrateTobPayload(idbPayload);
+      if (hydrated) return hydrated;
+    }
+  } catch {}
+  return loadTobGame();
+}
+
+export async function syncTobSaveToCloud(handle: string, state: TobGameState): Promise<TobCloudSyncResult> {
+  const { meta, payload } = serializeTobPayload(state);
+  return pushTobSaveToSupabase(handle, meta, payload);
+}
+
+export async function loadTobSaveFromCloud(
+  handle: string
+): Promise<{ ok: boolean; message: string; state?: TobGameState; meta?: TobSaveMeta }> {
+  const res = await pullTobSaveFromSupabase(handle);
+  if (!res.ok || !res.payload) {
+    return { ok: false, message: res.message };
+  }
+  const hydrated = hydrateTobPayload(res.payload);
+  if (!hydrated) {
+    return { ok: false, message: 'Cloud save payload could not be hydrated.' };
+  }
+  saveTobGame(hydrated);
+  return {
+    ok: true,
+    message: res.message,
+    state: hydrated,
+    meta: res.payload.meta,
+  };
 }
 
 export function loadTobGame(): TobGameState | null {
@@ -6036,6 +6397,11 @@ export function loadTobGame(): TobGameState | null {
 export function getTobSaveMeta(): TobSaveMeta | null {
   if (typeof window === 'undefined') return null;
   try {
+    const metaRaw = window.localStorage.getItem(TOB_META_KEY);
+    if (metaRaw) {
+      const m = JSON.parse(metaRaw);
+      if (m && m.name && typeof m.level === 'number') return m as TobSaveMeta;
+    }
     const raw = window.localStorage.getItem(TOB_SAVE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
@@ -6057,6 +6423,8 @@ export function clearTobSave(): void {
   if (typeof window === 'undefined') return;
   try {
     window.localStorage.removeItem(TOB_SAVE_KEY);
+    window.localStorage.removeItem(TOB_META_KEY);
+    void idbDeleteSave('active');
   } catch {}
 }
 
@@ -7799,4 +8167,184 @@ function applyWillpowerCooldown(actor: TobActor, baseCooldown: number): number {
   const wilOver = Math.max(0, actor.attrs.wil - 16);
   const mult = Math.max(0.45, 1 - wilOver * 0.05);
   return Math.max(2, Math.round(baseCooldown * mult));
+}
+
+// ============================================================================
+const BLOCKED_ZONE_TILE_KINDS = new Set<string>(["wall","pillar","door","vault_door"]);
+function isZoneTileWalkable(tile: TileCell | undefined): boolean {
+  return Boolean(tile && !BLOCKED_ZONE_TILE_KINDS.has(tile.kind));
+}
+
+// Phase 4.1: Seamless 3x3 Parasang Screen-Edge Transition
+// ============================================================================
+function performScreenEdgeTransition(
+  prev: TobGameState,
+  nx: number,
+  ny: number
+): TobGameState {
+  const curSubX = prev.subX ?? 1;
+  const curSubY = prev.subY ?? 1;
+  const edge = resolveScreenEdgeStep(
+    prev.owX,
+    prev.owY,
+    curSubX,
+    curSubY,
+    nx,
+    ny,
+    MAP_W,
+    MAP_H,
+    OW_W,
+    OW_H
+  );
+  if (!edge) {
+    const s = cloneForMutation(prev);
+    pushLog(s, 'An impassable salt chasm marks the edge of the known world.', 'info');
+    return s;
+  }
+
+  const state = cloneForMutation(prev);
+  const fromOwTile = state.overworld[owIdxOf(state.owX, state.owY)];
+  const fromBiome = getSubScreenBiome(fromOwTile.biome, curSubX, curSubY);
+  const migratingFollowers = state.enemies.filter((e) => e.isFollower).map((f) => ({ ...f }));
+  const departingResidents = state.enemies.filter((e) => !e.isFollower);
+
+  const fromKey = makeZoneCacheKey(state.owX, state.owY, curSubX, curSubY, state.depth);
+  state.zoneCache = {
+    ...state.zoneCache,
+    [fromKey]: {
+      zoneName: state.zoneName,
+      biomeTint: state.biomeTint,
+      biome: fromBiome,
+      owX: state.owX,
+      owY: state.owY,
+      subX: curSubX,
+      subY: curSubY,
+      depth: state.depth,
+      tiles: state.tiles,
+      explored: new Uint8Array(state.explored),
+      enemies: departingResidents,
+      groundItems: state.groundItems,
+      playerX: state.player.x,
+      playerY: state.player.y,
+    },
+  };
+
+  state.owX = edge.owX;
+  state.owY = edge.owY;
+  state.subX = edge.subX;
+  state.subY = edge.subY;
+  const destOwTile = state.overworld[owIdxOf(state.owX, state.owY)];
+  destOwTile.visited = true;
+  const destBiome = getSubScreenBiome(destOwTile.biome, state.subX, state.subY);
+
+  const destKey = makeZoneCacheKey(state.owX, state.owY, state.subX, state.subY, state.depth);
+  const legacyDestKey =
+    state.subX === 1 && state.subY === 1 ? `${state.owX}:${state.owY}:${state.depth}` : '';
+  const cached = state.zoneCache[destKey] || (legacyDestKey ? state.zoneCache[legacyDestKey] : undefined);
+
+  state.visible = new Uint8Array(MAP_W * MAP_H);
+
+  if (cached) {
+    state.zoneName = cached.zoneName;
+    state.biomeTint = cached.biomeTint;
+    state.tiles = cached.tiles;
+    state.explored = new Uint8Array(cached.explored);
+    state.groundItems = cached.groundItems;
+    state.enemies = (cached.enemies || []).filter((e) => !e.isFollower);
+  } else {
+    const zoneRng = {
+      rngState: hashSeed(getSubScreenSeed(state.seed, state.owX, state.owY, state.subX, state.subY, state.depth)),
+    };
+    const map = generateStratumMap(zoneRng, state.depth, destBiome);
+    const subTag = state.subX === 1 && state.subY === 1 ? '' : ` [${state.subX},${state.subY}]`;
+    state.tiles = map.tiles;
+    state.explored = new Uint8Array(MAP_W * MAP_H);
+    state.zoneName =
+      state.depth === 0
+        ? `${destOwTile.name}${subTag} (Surface)`
+        : state.depth >= 6
+          ? `${destOwTile.name}${subTag} — Endless Abyss (Stratum -${state.depth})`
+          : `${destOwTile.name}${subTag} — Stratum -${state.depth}`;
+    state.biomeTint = destOwTile.color;
+    state.player.x = edge.entryX;
+    state.player.y = edge.entryY;
+    populateStratum(state, map.floorCoords, { x: edge.entryX, y: edge.entryY }, destBiome);
+  }
+
+  // Carve entry landing tile if solid rock sits on the border so you never step into a wall
+  let landX = edge.entryX;
+  let landY = edge.entryY;
+  const landTile = state.tiles[idxOf(landX, landY)];
+  if (!isZoneTileWalkable(landTile)) {
+    landTile.kind = 'floor';
+    if ('wallHp' in landTile) (landTile as any).wallHp = undefined;
+  }
+  // Nudge if an enemy happens to stand on the exact entry tile
+  if (state.enemies.some((e) => e.x === landX && e.y === landY)) {
+    for (let r = 1; r <= 3; r++) {
+      let nudged = false;
+      for (let dy = -r; dy <= r && !nudged; dy++) {
+        for (let dx = -r; dx <= r && !nudged; dx++) {
+          const tx = landX + dx;
+          const ty = landY + dy;
+          if (
+            inBounds(tx, ty) &&
+            isZoneTileWalkable(state.tiles[idxOf(tx, ty)]) &&
+            !state.enemies.some((e) => e.x === tx && e.y === ty)
+          ) {
+            landX = tx;
+            landY = ty;
+            nudged = true;
+          }
+        }
+      }
+      if (nudged) break;
+    }
+  }
+  state.player.x = landX;
+  state.player.y = landY;
+
+  if (migratingFollowers.length > 0) {
+    const placedFollowers = placeRetinueNearPlayer(
+      migratingFollowers,
+      state.tiles,
+      isZoneTileWalkable,
+      state.enemies,
+      state.player.x,
+      state.player.y,
+      MAP_W,
+      MAP_H
+    );
+    state.enemies.push(...placedFollowers);
+  }
+
+  if (state.playMode === 'wander') {
+    const seen = state.visitedZoneKeys ?? [];
+    if (!seen.includes(destKey)) {
+      state.visitedZoneKeys = [...seen, destKey];
+      const bonusXp = 20 + state.depth * 15;
+      pushLog(state, `WANDER DISCOVERY: Charted ${state.zoneName} (+${bonusXp} XP)!`, 'mutation');
+      state.recentPopups.push({ x: state.player.x, y: state.player.y, text: `+${bonusXp} XP`, color: '#4ade80' });
+      state.player.xp += bonusXp;
+    }
+  }
+
+  computeFov(
+    state.tiles,
+    state.player.x,
+    state.player.y,
+    getPlayerFovRadius(state.player),
+    state.visible,
+    state.explored
+  );
+
+  pushLog(
+    state,
+    edge.crossedParasang
+      ? `Crossed parasang border into ${state.zoneName}.`
+      : `Stepped into ${state.zoneName}.`,
+    'system'
+  );
+  state.pendingAudio.push('step');
+  return state;
 }

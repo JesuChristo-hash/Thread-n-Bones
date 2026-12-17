@@ -144,6 +144,12 @@ import {
   getItemWeight,
   getTradeBuyPrice,
   getTradeSellPrice,
+  loadTobGameAsync,
+  syncTobSaveToCloud,
+  loadTobSaveFromCloud,
+  getStoredCloudHandle,
+  setStoredCloudHandle,
+  isCloudSyncAvailable,
 } from '../utils/tobEngine';
 
 export interface CavernsOfTobScreenProps {
@@ -1294,8 +1300,13 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     } catch {}
   }, []);
 
-  const continueSavedRun = useCallback(() => {
-    const loaded = loadTobGame();
+  const [cloudHandle, setCloudHandle] = useState<string>(() => getStoredCloudHandle());
+  const [cloudStatus, setCloudStatus] = useState<string | null>(null);
+  const [cloudBusy, setCloudBusy] = useState<boolean>(false);
+  const cloudEnabled = isCloudSyncAvailable();
+
+  const continueSavedRun = useCallback(async () => {
+    const loaded = await loadTobGameAsync();
     if (!loaded) return;
     setGame(loaded);
     setLookCursor(null);
@@ -1307,6 +1318,38 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     setAutoExploring(false);
     setPhase('PLAYING');
   }, []);
+
+  const handleCloudPush = useCallback(async () => {
+    if (!cloudEnabled || cloudBusy) return;
+    setCloudBusy(true);
+    setCloudStatus('Syncing to cloud...');
+    setStoredCloudHandle(cloudHandle);
+    const res = await syncTobSaveToCloud(cloudHandle, game);
+    setCloudStatus(res.message);
+    setCloudBusy(false);
+  }, [cloudEnabled, cloudBusy, cloudHandle, game]);
+
+  const handleCloudPull = useCallback(async () => {
+    if (!cloudEnabled || cloudBusy) return;
+    setCloudBusy(true);
+    setCloudStatus('Pulling from cloud...');
+    setStoredCloudHandle(cloudHandle);
+    const res = await loadTobSaveFromCloud(cloudHandle);
+    setCloudStatus(res.message);
+    setCloudBusy(false);
+    if (res.ok && res.state) {
+      setGame(res.state);
+      if (res.meta) setSaveMeta(res.meta);
+      setLookCursor(null);
+      setTargetingAbility(null);
+      setTargetingMissile(false);
+      setShowInventory(false);
+      setShowFactions(false);
+      setShowPauseMenu(false);
+      setAutoExploring(false);
+      setPhase('PLAYING');
+    }
+  }, [cloudEnabled, cloudBusy, cloudHandle]);
 
   const updateBgmVol = useCallback((val: number) => {
     const v = Math.max(0, Math.min(1, val));
@@ -2624,6 +2667,35 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
               </button>
             )}
 
+            {cloudEnabled && (
+              <div className="w-full px-3 py-2 bg-[#07151b]/80 border border-[#1e434d] space-y-1.5">
+                <div className="flex items-center justify-between text-[10px] uppercase tracking-[0.16em] text-[#7fa4ad] font-bold">
+                  <span>Cloud Save Sync</span>
+                  <span className="text-[#5eead4]/80 font-normal">Supabase</span>
+                </div>
+                <div className="flex gap-1.5">
+                  <input
+                    type="text"
+                    value={cloudHandle}
+                    onChange={(e) => setCloudHandle(e.target.value)}
+                    placeholder="sync handle..."
+                    className="flex-1 px-2 py-1 text-xs bg-[#040c0f] border border-[#214852] text-[#d7eef2] focus:outline-none focus:border-[#5eead4]"
+                  />
+                  <button
+                    type="button"
+                    disabled={cloudBusy}
+                    onClick={handleCloudPull}
+                    className="px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider bg-[#0b2620] hover:bg-[#113b31] border border-[#245949] text-[#86efac] disabled:opacity-50 cursor-pointer"
+                  >
+                    Pull Cloud Save
+                  </button>
+                </div>
+                {cloudStatus && (
+                  <div className="text-[11px] text-[#9ec2cb] truncate">{cloudStatus}</div>
+                )}
+              </div>
+            )}
+
             <button
               type="button"
               onClick={() => setPhase('CHARGEN')}
@@ -3904,6 +3976,43 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                     [ESC]
                   </button>
                 </div>
+
+                {cloudEnabled && (
+                  <div className="bg-[#061013] border border-[#1d3f49] p-3 space-y-2">
+                    <div className="flex items-center justify-between text-[11px] uppercase tracking-[0.14em] text-[#7fa4ad] font-bold">
+                      <span>CLOUD SYNC (SUPABASE)</span>
+                      <span className="text-[10px] font-normal text-[#5eead4]">IDB + CLOUD</span>
+                    </div>
+                    <div className="flex gap-1.5">
+                      <input
+                        type="text"
+                        value={cloudHandle}
+                        onChange={(e) => setCloudHandle(e.target.value)}
+                        placeholder="handle (e.g. ken-tob)"
+                        className="flex-1 px-2 py-1 text-xs bg-[#030a0c] border border-[#244e59] text-[#d7eef2] focus:outline-none focus:border-[#5eead4]"
+                      />
+                      <button
+                        type="button"
+                        disabled={cloudBusy}
+                        onClick={handleCloudPush}
+                        className="px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider bg-[#0d2a2e] hover:bg-[#134046] border border-[#2f6370] text-[#5eead4] disabled:opacity-50 cursor-pointer"
+                      >
+                        Push
+                      </button>
+                      <button
+                        type="button"
+                        disabled={cloudBusy}
+                        onClick={handleCloudPull}
+                        className="px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider bg-[#152414] hover:bg-[#1e381c] border border-[#2f6340] text-[#86efac] disabled:opacity-50 cursor-pointer"
+                      >
+                        Pull
+                      </button>
+                    </div>
+                    {cloudStatus && (
+                      <div className="text-[11px] text-[#9ec2cb] truncate">{cloudStatus}</div>
+                    )}
+                  </div>
+                )}
 
                 <div className="bg-[#061013] border border-[#1d3f49] p-3 space-y-2.5">
                   <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-[0.14em] text-[#7fa4ad] font-bold">

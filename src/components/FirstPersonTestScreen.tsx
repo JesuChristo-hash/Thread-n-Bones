@@ -3512,16 +3512,25 @@ export default function FirstPersonTestScreen({
     });
     coopChannelRef.current = ch;
 
+    const channelMountedAt = performance.now();
+    const everSeenInPresence = new Set<string>();
+
     ch.on('presence', { event: 'sync' }, () => {
       const pState = ch.presenceState<{ id: string }>();
       const activeIds = new Set<string>();
       for (const k of Object.keys(pState)) {
         const list = pState[k];
-        if (list && list.length > 0 && list[0]?.id) activeIds.add(list[0].id);
+        if (list && list.length > 0 && list[0]?.id) {
+          activeIds.add(list[0].id);
+          everSeenInPresence.add(list[0].id);
+        }
       }
+      const nowMs = performance.now();
+      if (nowMs - channelMountedAt < 5000) return;
       let someoneDisconnected = false;
-      for (const id of Array.from(remoteCoopPlayersRef.current.keys())) {
-        if (!activeIds.has(id)) {
+      for (const [id, rp] of Array.from(remoteCoopPlayersRef.current.entries())) {
+        if (!everSeenInPresence.has(id)) continue;
+        if (!activeIds.has(id) && nowMs - rp.lastSeen > 3000) {
           remoteCoopPlayersRef.current.delete(id);
           someoneDisconnected = true;
         }
