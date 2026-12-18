@@ -5193,6 +5193,7 @@ function handleEnemyDeath(state: TobGameState, enemy: TobActor, killer?: TobActo
   }
   if (!creditedToPlayer) return;
   state.player.xp += enemy.xpReward;
+  triggerCustomMealEffect(state, 'on_kill');
   pushLog(state, `The ${enemy.name} collapses! (+${enemy.xpReward} XP)`, 'loot');
 
   const xpNeeded = state.player.level * 100;
@@ -5512,7 +5513,7 @@ export function performWaterRitual(prev: TobGameState, npcId: string): TobGameSt
     state.player.waterDrams -= 1;
   } else {
     state.player.flasks = { ...(state.player.flasks ?? { water: 0, oil: 0, acid: 0, blood: 0 }) };
-    state.player.flasks[proto.liquid] = Math.max(0, (state.player.flasks[proto.liquid] ?? 1) - 1);
+    state.player.flasks[proto.liquid] = Math.max(0, (state.player.flasks[proto.liquid] ?? 0) - 1);
   }
 
   npc.waterRitualDone = true;
@@ -6189,10 +6190,18 @@ function tickChemistryAndStatuses(state: TobGameState): void {
 
     const tile = state.tiles[idxOf(a.x, a.y)];
     const isFlying = a.mutations.includes('wings');
+    // Thermal Carapace meal / Dermal Insulation: genuinely immune to fire, burning and freezing.
+    const thermalImmune =
+      a.isPlayer && (a.mealBuff?.id === 'thermal_carapace' || hasCybernetic(a, 'dermal_insulation'));
     if ((tile.fireTurns ?? 0) > 0 && !isFlying) {
-      a.temp += 35;
-      a.hp -= 3;
-      if (a.isPlayer) pushLog(state, 'Flames sear you for 3 damage!', 'damage');
+      if (!thermalImmune) {
+        a.temp += 35;
+        a.hp -= 3;
+        if (a.isPlayer) {
+          pushLog(state, 'Flames sear you for 3 damage!', 'damage');
+          triggerCustomMealEffect(state, 'on_fire_damage');
+        }
+      }
     } else if (tile.liquid?.kind === 'water') {
       if (a.burnTurns > 0) {
         a.burnTurns = 0;
@@ -6276,6 +6285,12 @@ function tickChemistryAndStatuses(state: TobGameState): void {
       }
     }
     if (a.isPlayer && a.customMeal && a.customMeal.turnsLeft > 0) {
+      if (a.customMeal.trigger === 'on_low_hp') {
+        if (a.hp > 0 && a.hp < a.maxHp / 3) triggerCustomMealEffect(state, 'on_low_hp');
+        else if (a.hp > a.maxHp / 2 && a.customMeal) a.customMeal.lowHpArmed = true;
+      }
+    }
+    if (a.isPlayer && a.customMeal && a.customMeal.turnsLeft > 0) {
       a.customMeal.turnsLeft -= 1;
       if (a.customMeal.turnsLeft <= 0) {
         a.customMeal = null;
@@ -6319,6 +6334,11 @@ function tickChemistryAndStatuses(state: TobGameState): void {
     if (a.temp > 25) a.temp = Math.max(25, a.temp - 8);
     else if (a.temp < 25) a.temp = Math.min(25, a.temp + 8);
 
+    if (thermalImmune) {
+      a.temp = 25;
+      a.burnTurns = 0;
+      a.freezeTurns = 0;
+    }
     if (a.temp >= 100 && a.burnTurns === 0) a.burnTurns = 3;
     if (a.temp <= -20 && a.freezeTurns === 0) a.freezeTurns = 2;
 
@@ -6326,7 +6346,10 @@ function tickChemistryAndStatuses(state: TobGameState): void {
       a.burnTurns -= 1;
       a.hp -= 3;
       if (tile.liquid?.kind === 'oil') tile.fireTurns = Math.max(tile.fireTurns ?? 0, 6);
-      if (a.isPlayer) pushLog(state, 'You burn for 3 damage!', 'damage');
+      if (a.isPlayer) {
+        pushLog(state, 'You burn for 3 damage!', 'damage');
+        triggerCustomMealEffect(state, 'on_fire_damage');
+      }
     }
     if (a.freezeTurns > 0) {
       a.freezeTurns -= 1;
@@ -6334,16 +6357,8 @@ function tickChemistryAndStatuses(state: TobGameState): void {
     if ((a.stunTurns ?? 0) > 0) {
       a.stunTurns = (a.stunTurns ?? 0) - 1;
     }
-    if (a.isPlayer && (a.mealBuff?.id === 'thermal_carapace' || hasCybernetic(a, 'dermal_insulation'))) {
-      if (a.burnTurns > 0) {
-        a.hp = Math.min(a.maxHp, a.hp + 3);
-        a.burnTurns = 0;
-      }
-      if ((tile.fireTurns ?? 0) > 0 && a.mealBuff?.id === 'thermal_carapace') {
-        a.hp = Math.min(a.maxHp, a.hp + 2);
-      }
-      if (a.freezeTurns > 0) a.freezeTurns = 0;
-      a.temp = 25;
+    if (thermalImmune && (tile.fireTurns ?? 0) > 0 && a.mealBuff?.id === 'thermal_carapace') {
+      a.hp = Math.min(a.maxHp, a.hp + 2);
     }
     if (a.isPlayer && a.mealBuff) {
       if (a.mealBuff.id === 'sand_strider' && state.turn % 4 === 0 && a.hp < a.maxHp) {
@@ -6373,6 +6388,7 @@ function tickChemistryAndStatuses(state: TobGameState): void {
   for (const e of state.enemies) {
     if (e.hp <= 0) {
       state.player.xp += e.xpReward;
+      triggerCustomMealEffect(state, 'on_kill');
       pushLog(state, `The ${e.name} succumbs to the elements (+${e.xpReward} XP).`, 'combat');
     } else {
       survivors.push(e);
@@ -6497,6 +6513,7 @@ function advanceScheduler(state: TobGameState): void {
       state.player.waterDrams -= 1;
       state.player.thirst = 0;
       pushLog(state, 'You sip a dram of cool water from your waterskin.', 'water');
+      triggerCustomMealEffect(state, 'on_drink');
       if (state.player.mealBuff?.id === 'hydration_surge' && state.player.hp < state.player.maxHp) {
         const before = state.player.hp;
         state.player.hp = Math.min(state.player.maxHp, state.player.hp + 6);
@@ -6556,6 +6573,11 @@ function cloneForMutation(prev: TobGameState): TobGameState {
       abilities: prev.player.abilities.map((a) => ({ ...a })),
       bodyParts: prev.player.bodyParts.map((bp) => ({ ...bp })),
       inventory: [...prev.player.inventory],
+      // Mutated in place by pour/scoop/decant and the per-turn meal countdowns; copy so the
+      // previous state is never edited (React may replay an update against it).
+      flasks: prev.player.flasks ? { ...prev.player.flasks } : prev.player.flasks,
+      mealBuff: prev.player.mealBuff ? { ...prev.player.mealBuff } : prev.player.mealBuff,
+      customMeal: prev.player.customMeal ? { ...prev.player.customMeal } : prev.player.customMeal,
     },
     enemies: prev.enemies.map((e) => ({
       ...e,
@@ -7192,6 +7214,7 @@ export function performUseOrEquipItem(prev: TobGameState, itemId: string, target
       state.enemies = state.enemies.filter((e) => {
         if (e.hp <= 0) {
           state.player.xp += e.xpReward;
+          triggerCustomMealEffect(state, 'on_kill');
           pushLog(state, `The ${e.name} is obliterated (+${e.xpReward} XP).`, 'crit');
           return false;
         }
@@ -8519,6 +8542,7 @@ export function performThrowGrenade(
   state.enemies = state.enemies.filter((e) => {
     if (e.hp <= 0) {
       state.player.xp += e.xpReward;
+      triggerCustomMealEffect(state, 'on_kill');
       pushLog(state, `The ${e.name} is obliterated (+${e.xpReward} XP).`, 'crit');
       return false;
     }
@@ -8652,21 +8676,19 @@ export function performCookMeal(prev: TobGameState, recipeId: MealBuffId): TobGa
   if (!recipe) return prev;
 
   const state = cloneForMutation(prev);
-  if (recipe.ingredient) {
-    const ingItem = state.player.inventory.find((it) => it.ingredientKind === recipe.ingredient);
-    if (!ingItem) {
-      pushLog(state, `Missing ingredient: ${recipe.ingredientLabel}.`, 'info');
-      return state;
-    }
-    state.player.inventory = state.player.inventory.filter((it) => it.id !== ingItem.id);
+  const ingItem = recipe.ingredient
+    ? state.player.inventory.find((it) => it.ingredientKind === recipe.ingredient)
+    : undefined;
+  if (recipe.ingredient && !ingItem) {
+    pushLog(state, `Missing ingredient: ${recipe.ingredientLabel}.`, 'info');
+    return state;
   }
-  if (recipe.waterCost) {
-    if (state.player.waterDrams < recipe.waterCost) {
-      pushLog(state, `Need ${recipe.waterCost} dram of fresh water to brew ${recipe.name}.`, 'water');
-      return state;
-    }
-    state.player.waterDrams -= recipe.waterCost;
+  if (recipe.waterCost && state.player.waterDrams < recipe.waterCost) {
+    pushLog(state, `Need ${recipe.waterCost} dram of fresh water to brew ${recipe.name}.`, 'water');
+    return state;
   }
+  if (ingItem) state.player.inventory = state.player.inventory.filter((it) => it.id !== ingItem.id);
+  if (recipe.waterCost) state.player.waterDrams -= recipe.waterCost;
 
   if (recipe.id === 'hearth_warmed') {
     state.player.hp = Math.min(state.player.maxHp, state.player.hp + 10);
@@ -8863,7 +8885,6 @@ export function performPourLiquid(
           }
         }
       }
-      state.enemies = state.enemies.filter((e) => e.hp > 0);
       pushLog(state, 'NEUTRON FLUX DETONATION! A micro-singularity shears through stone and flesh!', 'crit');
     }
   } else if (liquid === 'lava') {
@@ -8921,6 +8942,14 @@ export function performPourLiquid(
       tile.liquid = addLiquidToPool(tile.liquid, 'warm_static', 1);
       pushLog(state, 'Warm Static crackles across the floor in shifting cyan-gold static.', 'mutation');
     }
+  }
+
+  // Acid, lava and flux can kill: resolve deaths properly (XP, drops, quest credit) instead of
+  // leaving 0-HP actors standing or silently deleting them.
+  for (const e of state.enemies.filter((en) => en.hp <= 0)) handleEnemyDeath(state, e, state.player);
+  if (state.player.hp <= 0 && !state.gameOver) {
+    state.gameOver = true;
+    state.deathCause = `Killed by your own ${LIQUID_DEFS[liquid]?.label ?? liquid} in ${state.zoneName}`;
   }
 
   state.player.energy -= 100;
@@ -9374,6 +9403,7 @@ function fireEnemyBolt(
   defender.hitFlash = 1;
   if (isThermal) {
     defender.temp = (defender.temp ?? 25) + 25;
+    if (defender.isPlayer) triggerCustomMealEffect(state, 'on_fire_damage');
   }
   if (isObserved) {
     pushLog(
@@ -10489,7 +10519,15 @@ function performScreenEdgeTransition(
 // ============================================================================
 export function triggerCustomMealEffect(state: TobGameState, trigger: CookingTriggerId): void {
   const meal = state.player.customMeal;
-  if (!meal || meal.turnsLeft <= 0 || meal.trigger !== trigger) return;
+  if (!meal || meal.turnsLeft <= 0 || meal.trigger !== trigger || state.gameOver) return;
+  // At most once per turn, so a turn spent burning or a multi-kill does not chain-fire.
+  if (meal.lastProcTurn === state.turn) return;
+  if (trigger === 'on_low_hp' && meal.lowHpArmed === false) return;
+  state.player.customMeal = {
+    ...meal,
+    lastProcTurn: state.turn,
+    lowHpArmed: trigger === 'on_low_hp' ? false : meal.lowHpArmed,
+  };
 
   if (meal.effect === 'frost_pulse') {
     for (let dy = -2; dy <= 2; dy++) {
@@ -10524,6 +10562,12 @@ export function triggerCustomMealEffect(state: TobGameState, trigger: CookingTri
     state.player.sprintTurns = Math.max(state.player.sprintTurns ?? 0, 4);
     state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'SURGE', color: '#fde047' });
     pushLog(state, `[${meal.name}] ignites a 4-turn Quickness surge!`, 'mutation');
+  } else if (meal.effect === 'cleanse') {
+    state.player.burnTurns = 0;
+    state.player.poisonTurns = 0;
+    state.player.bleedTurns = 0;
+    state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'CLEANSED', color: '#86efac' });
+    pushLog(state, `[${meal.name}] purges burning, poison, and bleeding!`, 'mutation');
   }
 }
 
@@ -10539,27 +10583,31 @@ export function performCookCustomMeal(
     return s;
   }
 
-  const state = cloneForMutation(prev);
-  const consumeChoice = (choice: CookingIngredientChoice): boolean => {
-    if (choice === 'water') {
-      if (state.player.waterDrams < 1) {
-        pushLog(state, 'Need at least 1 dram of fresh water for this recipe.', 'water');
-        return false;
-      }
-      state.player.waterDrams -= 1;
-      return true;
-    }
-    const idx = state.player.inventory.findIndex((it) => it.ingredientKind === choice);
-    if (idx === -1) {
-      pushLog(state, `Missing ingredient: ${choice.replace('_', ' ')}.`, 'info');
-      return false;
-    }
-    state.player.inventory.splice(idx, 1);
-    return true;
-  };
+  // Check the whole recipe before consuming anything (the same ingredient twice needs two of it).
+  const need = new Map<CookingIngredientChoice, number>();
+  for (const c of [ingA, ingB]) need.set(c, (need.get(c) ?? 0) + 1);
+  const missing: string[] = [];
+  for (const [choice, count] of need) {
+    const have =
+      choice === 'water'
+        ? prev.player.waterDrams
+        : prev.player.inventory.filter((it) => it.ingredientKind === choice).length;
+    if (have < count) missing.push(`${count}x ${choice.replace('_', ' ')}`);
+  }
+  if (missing.length > 0) {
+    const s = cloneForMutation(prev);
+    pushLog(s, `Missing ingredients: ${missing.join(', ')}.`, 'info');
+    return s;
+  }
 
-  if (!consumeChoice(ingA) || !consumeChoice(ingB)) {
-    return state;
+  const state = cloneForMutation(prev);
+  for (const choice of [ingA, ingB]) {
+    if (choice === 'water') {
+      state.player.waterDrams -= 1;
+    } else {
+      const idx = state.player.inventory.findIndex((it) => it.ingredientKind === choice);
+      state.player.inventory.splice(idx, 1);
+    }
   }
 
   const meal = compileCombinatorialMeal(ingA, ingB);
@@ -10567,6 +10615,8 @@ export function performCookCustomMeal(
   state.player.hp = Math.min(state.player.maxHp, state.player.hp + 8);
   pushLog(state, `Cooked ${meal.name}! ${meal.summary}`, 'mutation');
   state.pendingAudio.push('drink');
+  state.player.energy -= 100;
+  advanceScheduler(state);
   return state;
 }
 

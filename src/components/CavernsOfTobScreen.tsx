@@ -163,6 +163,8 @@ import {
   setStoredCloudHandle,
   isCloudSyncAvailable,
   COOKING_INGREDIENT_OPTIONS,
+  ALL_LIQUID_KINDS,
+  LIQUID_DEFS,
   CookingIngredientChoice,
   compileCombinatorialMeal,
   performCookCustomMeal,
@@ -5675,7 +5677,43 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
           )}
 
           {/* Campfire Cooking & Utility Flasks Modal */}
-          {showCampfire && !game.gameOver && (
+          {showCampfire && !game.gameOver && (() => {
+            const campHostile = hasVisibleHostile(game);
+            const ingCount = (id: CookingIngredientChoice) =>
+              id === 'water'
+                ? p.waterDrams
+                : p.inventory.filter((it) => it.ingredientKind === id).length;
+            const stewPreview = compileCombinatorialMeal(cookIngA, cookIngB);
+            const stewNeed = new Map<CookingIngredientChoice, number>();
+            for (const c of [cookIngA, cookIngB]) stewNeed.set(c, (stewNeed.get(c) ?? 0) + 1);
+            const stewMissing = [...stewNeed]
+              .filter(([id, n]) => ingCount(id) < n)
+              .map(([id, n]) => `${n}x ${COOKING_INGREDIENT_OPTIONS.find((o) => o.id === id)?.label ?? id}`);
+            const stewWhy = campHostile
+              ? 'Hostiles in sight'
+              : stewMissing.length > 0
+                ? `Missing: ${stewMissing.join(', ')}`
+                : '';
+            const POUR_NOTES: Partial<Record<LiquidKind, string>> = {
+              water: 'Douses fire, cools whoever it lands on, and hardens lava into shale.',
+              oil: 'Slicks the tile. Inert until a flame finds it, then it burns.',
+              acid: '6 damage to whoever stands there, and leaves an acid pool.',
+              blood: 'Pools on the tile. Inert, but it mixes with other liquids.',
+            };
+            const flaskRows = ALL_LIQUID_KINDS.filter(
+              (k) => !LIQUID_DEFS[k].exotic || (p.flasks?.[k] ?? 0) > 0
+            ).map((k) => {
+              const def = LIQUID_DEFS[k];
+              const cost = def.exotic ? 1 : 2;
+              return {
+                kind: k,
+                label: k === 'water' ? `${def.label} (waterskin)` : `${def.label} flask`,
+                count: k === 'water' ? p.waterDrams : p.flasks?.[k] ?? 0,
+                cost,
+                note: `${POUR_NOTES[k] ?? def.description} Pours ${cost} dr.`,
+              };
+            });
+            return (
             <div
               className="absolute inset-0 bg-black/80 flex items-center justify-center z-20 p-6"
               onClick={() => setShowCampfire(false)}
@@ -5689,10 +5727,24 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                     <span className="text-base font-bold tracking-[0.14em] text-[#fde68a]">
                       CAMPFIRE COOKING &amp; UTILITY FLASKS
                     </span>
+                    {(p.mealBuff || p.customMeal) && (
+                      <div className="mt-0.5">
                     {p.mealBuff && (
-                      <span className="ml-3 text-xs font-bold text-[#4ade80]">
-                        Active: {p.mealBuff.name} ({p.mealBuff.turns}t)
+                      <span className="mr-3 text-xs font-bold text-[#4ade80]">
+                        Meal: {p.mealBuff.name} ({p.mealBuff.turns}t)
                       </span>
+                    )}
+                    {p.customMeal && (
+                      <span className="text-xs font-bold text-[#5eead4]" title={p.customMeal.summary}>
+                        Stew: {p.customMeal.name} ({p.customMeal.turnsLeft}t)
+                      </span>
+                    )}
+                      </div>
+                    )}
+                    {campHostile && (
+                      <div className="text-[11px] font-bold text-[#f87171] mt-0.5">
+                        Hostiles in sight &mdash; the fire won&apos;t catch.
+                      </div>
                     )}
                   </div>
                   <button
@@ -5714,7 +5766,14 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                         ? p.inventory.some((it) => it.ingredientKind === rec.ingredient)
                         : true;
                       const hasWater = rec.waterCost ? p.waterDrams >= rec.waterCost : true;
-                      const canCook = hasIng && hasWater && game.viewMode === 'local';
+                      const canCook = hasIng && hasWater && !campHostile && game.viewMode === 'local';
+                      const why = campHostile
+                        ? 'Hostiles in sight'
+                        : !hasIng
+                          ? `Need ${rec.ingredientLabel}`
+                          : !hasWater
+                            ? `Need ${rec.waterCost} dr water`
+                            : '';
                       return (
                         <div
                           key={rec.id}
@@ -5728,10 +5787,12 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                               </span>
                             </div>
                             <div className="text-[11px] text-[#9ec2cb] mt-0.5">{rec.summary}</div>
+                            {why && <div className="text-[10px] text-[#b45309] mt-0.5">{why}</div>}
                           </div>
                           <button
                             type="button"
                             disabled={!canCook}
+                            title={why || undefined}
                             onClick={() => {
                               setShowCampfire(false);
                               applyUpdate((prev) => performCookMeal(prev, rec.id));
@@ -5751,14 +5812,16 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                   <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#fde047]">
                     COMBINATORIAL STEW (TRIGGER + EFFECT)
                   </div>
-                  <div className="grid grid-cols-2 gap-1.5">
+                  <div className="grid grid-cols-1 gap-1.5">
                     <select
                       value={cookIngA}
                       onChange={(e) => setCookIngA(e.target.value as CookingIngredientChoice)}
                       className="px-2 py-1 text-xs bg-[#040d10] border border-[#244e59] text-[#d7eef2]"
                     >
                       {COOKING_INGREDIENT_OPTIONS.map((opt) => (
-                        <option key={opt.id} value={opt.id}>Trigger: {opt.label}</option>
+                        <option key={opt.id} value={opt.id}>
+                          Trigger: {opt.label} [{ingCount(opt.id)}]
+                        </option>
                       ))}
                     </select>
                     <select
@@ -5767,22 +5830,36 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                       className="px-2 py-1 text-xs bg-[#040d10] border border-[#244e59] text-[#d7eef2]"
                     >
                       {COOKING_INGREDIENT_OPTIONS.map((opt) => (
-                        <option key={opt.id} value={opt.id}>Effect: {opt.label}</option>
+                        <option key={opt.id} value={opt.id}>
+                          Effect: {opt.label} [{ingCount(opt.id)}]
+                        </option>
                       ))}
                     </select>
                   </div>
                   <div className="text-[11px] text-[#5eead4] bg-[#040d10] border border-[#1d3f49] px-2 py-1.5">
-                    {compileCombinatorialMeal(cookIngA, cookIngB).name}: {compileCombinatorialMeal(cookIngA, cookIngB).summary}
+                    {stewPreview.name}: {stewPreview.summary}
+                    {p.customMeal && (
+                      <div className="text-[10px] text-[#b45309] mt-0.5">
+                        Replaces your current stew ({p.customMeal.name}).
+                      </div>
+                    )}
                   </div>
+                  {stewWhy && <div className="text-[10px] text-[#b45309]">{stewWhy}</div>}
                   <button
                     type="button"
+                    disabled={!!stewWhy}
+                    title={stewWhy || undefined}
                     onClick={() => {
                       applyUpdate((prev) => performCookCustomMeal(prev, cookIngA, cookIngB));
                       setShowCampfire(false);
                     }}
-                    className="w-full py-1.5 text-xs font-bold uppercase tracking-wider bg-[#2a1c08] hover:bg-[#3f2a0c] border border-[#f59e0b]/70 text-[#fde68a] cursor-pointer"
+                    className={`w-full py-1.5 text-xs font-bold uppercase tracking-wider border ${
+                      stewWhy
+                        ? 'bg-[#081317] border-[#1b363e] text-[#4d6e75] cursor-not-allowed'
+                        : 'bg-[#2a1c08] hover:bg-[#3f2a0c] border-[#f59e0b]/70 text-[#fde68a] cursor-pointer'
+                    }`}
                   >
-                    Cook Combinatorial Meal
+                    Cook Combinatorial Meal (1 turn)
                   </button>
                 </div>
                   </div>
@@ -5792,26 +5869,19 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                       Liquid Flasks (Pour on self / adjacent)
                     </div>
                     <div className="text-[11px] text-[#8cb0b8]">
-                      Stand on floor puddles and press <strong>G</strong> to bottle oil, acid, or blood.
+                      Stand on a puddle and press <strong>G</strong> to bottle it. Pouring costs a turn.
                     </div>
-                    {(
-                      [
-                        { kind: 'water' as LiquidKind, label: 'Fresh Water (Waterskin)', count: p.waterDrams, note: 'Douses fire & cools (2 dr)' },
-                        { kind: 'oil' as LiquidKind, label: 'Volatile Oil Flask', count: p.flasks?.oil ?? 0, note: 'Ignites into 6t blaze (2 dr)' },
-                        { kind: 'acid' as LiquidKind, label: 'Corrosive Acid Flask', count: p.flasks?.acid ?? 0, note: '5 dmg + acid pool (2 dr)' },
-                        { kind: 'blood' as LiquidKind, label: 'Blood Flask', count: p.flasks?.blood ?? 0, note: 'Coats floor tile (2 dr)' },
-                      ] as const
-                    ).map((fl) => {
+                    {flaskRows.map((fl) => {
                       const canPour =
                         game.viewMode === 'local' &&
-                        (fl.kind === 'water' ? fl.count >= 2 : fl.count > 0);
+                        (fl.kind === 'water' ? fl.count >= fl.cost : fl.count > 0);
                       return (
                         <div
                           key={fl.kind}
                           className="p-2.5 border border-[#244e59] bg-[#0b1a20] flex items-center justify-between gap-2"
                         >
                           <div>
-                            <div className="text-xs font-bold" style={{ color: LIQUID_COLORS[fl.kind] }}>
+                            <div className="text-xs font-bold" style={{ color: fl.kind === 'oil' ? '#94a3b8' : LIQUID_COLORS[fl.kind] }}>
                               {fl.label}: {fl.count} dr
                             </div>
                             <div className="text-[10px] text-[#8cb0b8]">{fl.note}</div>
@@ -5835,7 +5905,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                 </div>
               </div>
             </div>
-          )}
+            );
+          })()}
 
           {/* Becoming Nook Surgical Modal */}
           {showNook && !game.gameOver && (
