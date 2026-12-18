@@ -93,6 +93,7 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
       { id: 'dungeon_secret', icon: 'dungeon_secret', title: 'Error 803', subtitle: 'Hidden Sector', src: `${base}assets/audio/dungeon_secret_theme.ogg` },
       { id: 'tob', icon: 'tob', title: 'Salt & Kiln', subtitle: 'Caverns of Tob', src: `${base}assets/audio/tob_theme.ogg` },
       { id: 'tob_deep', icon: 'tob_deep', title: 'Beneath the Spindle', subtitle: 'Deep Tob', src: `${base}assets/audio/tob_caverns.ogg` },
+      { id: 'tob_oasis', icon: 'tob_oasis', title: 'Cistern at Dusk', subtitle: 'Water Guild Oasis', src: `${base}assets/audio/tob_oasis.ogg` },
     ];
   }, []);
 

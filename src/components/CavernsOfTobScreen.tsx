@@ -1742,8 +1742,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         ChiptuneAudio.playCavernsOfTobDeep?.(1.5);
       }
     } else if (game.depth === 0 && biome === 'settlement') {
-      if (ChiptuneAudio.currentTrack !== 'parlor') {
-        ChiptuneAudio.playParlor?.(1.4);
+      if (ChiptuneAudio.currentTrack !== 'caverns-of-tob-oasis') {
+        ChiptuneAudio.playCavernsOfTobOasis?.(1.4);
       }
     } else if (game.depth === 0 && (biome === 'kiln_ruins' || biome === 'bone_jungle')) {
       if (ChiptuneAudio.currentTrack !== 'cabin') {

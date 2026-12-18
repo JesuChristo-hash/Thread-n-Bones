@@ -42,7 +42,7 @@ export type SoundtrackIconKey =
   | 'dungeon_postboss'
   | 'dungeon_secret'
   | 'tob'
-  | 'tob_deep';
+  | 'tob_deep' | 'tob_oasis';
 
 export interface SoundtrackEntry {
   id: string;
@@ -85,6 +85,13 @@ const renderTrackIcon = (icon?: SoundtrackIconKey, active = false) => {
     case 'dungeon_postboss': return <Radio className={cls} />;
     case 'dungeon_secret': return <Sparkles className={cls} />;
     case 'tob': return <Compass className={cls} />;
+    case 'tob_oasis':
+      return (
+        <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M12 3.5C12 3.5 6.5 10 6.5 14a5.5 5.5 0 0 0 11 0C17.5 10 12 3.5 12 3.5z" />
+          <path d="M9.5 14.5a2.5 2.5 0 0 0 2.5 2.5" />
+        </svg>
+      );
     case 'tob_deep': return <Mountain className={cls} />;
     default: return <Music className={cls} />;
   }
