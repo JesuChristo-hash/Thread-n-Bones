@@ -184,7 +184,14 @@ import {
   getActorMoveSpeed,
   getActorEffectiveEgo,
 } from '../utils/tobEngine';
-import { getCreatureLore, getTileLore, getItemLore, getMutationLore, getItemProvenance } from '../utils/tob/tobLore';
+import {
+  getCreatureLore,
+  getItemLore,
+  getMutationLore,
+  getItemProvenance,
+  getTerrainLore,
+  getOverworldLore,
+} from '../utils/tob/tobLore';
 
 export interface CavernsOfTobScreenProps {
   onExit: () => void;
@@ -329,108 +336,235 @@ function playTobAudioCues(cues: TobAudioCue[]) {
 
 
 // ============================================================================
-// Procedural 12x12 Qud-Style Pixel Pilgrim Sprite (Map Canvas + Corner HUD)
-// Reacts to Genotype (Mutant vs True Kin), Mutations (Arms, Horns, Carapace),
-// and Live Statuses (Burning, Frozen, Phased, Glowcrust).
+// Procedural 12x12 Pixel Pilgrim Sprite (Map Canvas, HUD and Chargen portrait)
+// Layered: body frame (genotype/morphotype) -> calling/caste gear & palette ->
+// mutation overlays -> live status tint.
 // ============================================================================
-function buildPilgrimSprite(actor: TobActor): {
+interface PilgrimLook {
+  genotype?: Genotype;
+  cybernetic?: CyberneticId | null;
+  morphotype?: Morphotype;
+  calling?: CallingId;
+  caste?: CasteId;
+  mutations: MutationId[];
+  hitFlash?: number;
+  freezeTurns?: number;
+  burnTurns?: number;
+  shadeTurns?: number;
+  glowcrust?: boolean;
+}
+
+// W garment, C cowl/trim, K skin, S eyes/shadow, B accent/gear, M metal, G glow, H horn, P plate, L gills, Y lantern eyes
+const PILGRIM_FRAMES: Record<'standard' | 'chimera' | 'esper' | 'truekin', string[]> = {
+  standard: [
+    '....CCCC....',
+    '...CCCCCC...',
+    '...CSKKSC...',
+    '...CKKKKC...',
+    '..WWCCCCWW..',
+    '.WWWWWWWWWW.',
+    '.KWWWWWWWWK.',
+    '..WWWWWWWW..',
+    '..WWWWWWWW..',
+    '...WWWWWW...',
+    '...WW..WW...',
+    '..SS....SS..',
+  ],
+  chimera: [
+    '............',
+    '..CCCCC.....',
+    '.CCSKSKC....',
+    '.CKKKKKC....',
+    '.WWWWWWWWW..',
+    'WWWWWWWWWWW.',
+    'WWWWWWWWWWW.',
+    'KK.WWWWWW.KK',
+    'S..WWWWWW..S',
+    '..WWW..WWW..',
+    '..WW....WW..',
+    '.SSS....SSS.',
+  ],
+  esper: [
+    '...GGGGGG...',
+    '..G......G..',
+    '....CKKC....',
+    '....SKKS....',
+    '....CKKC....',
+    '...WWWWWW...',
+    '..WWWWWWWW..',
+    '..K.WWWW.K..',
+    '....WWWW....',
+    '...WWWWWW...',
+    '..WWWWWWWW..',
+    '..WWWWWWWW..',
+  ],
+  truekin: [
+    '...CCCCCC...',
+    '..CCCCCCCC..',
+    '..CSSSSSSC..',
+    '...CKKKKC...',
+    '.CCWWWWWWCC.',
+    '.CWWWWWWWWC.',
+    '.KWWWWWWWWK.',
+    '..WWWWWWWW..',
+    '...WWWWWW...',
+    '...WW..WW...',
+    '..WW....WW..',
+    '..CC....CC..',
+  ],
+};
+
+type PixelOverlay = Array<[number, number, string]>;
+const col = (c: number, r0: number, r1: number, ch: string): PixelOverlay => {
+  const out: PixelOverlay = [];
+  for (let r = r0; r <= r1; r++) out.push([r, c, ch]);
+  return out;
+};
+
+interface RoleLook {
+  garment: string;
+  cowl: string;
+  accent: string;
+  overlay: PixelOverlay;
+}
+
+const ROLE_LOOKS: Record<CallingId | CasteId, RoleLook> = {
+  // Callings
+  marauder: { garment: '#7f1d1d', cowl: '#b91c1c', accent: '#92400e', overlay: [...col(10, 3, 9, 'B'), [1, 10, 'M'], [1, 11, 'M'], [2, 11, 'M'], [3, 11, 'M'], [2, 10, 'M']] },
+  gunslinger: { garment: '#78350f', cowl: '#a16207', accent: '#57534e', overlay: [[1, 1, 'C'], [1, 2, 'C'], [1, 9, 'C'], [1, 10, 'C'], [7, 8, 'M'], [7, 9, 'M'], [7, 10, 'M'], [7, 11, 'M'], [8, 9, 'B']] },
+  warden: { garment: '#134e4a', cowl: '#5eead4', accent: '#a16207', overlay: [...col(0, 5, 8, 'B'), ...col(1, 5, 8, 'M'), ...col(10, 2, 7, 'M'), [8, 10, 'B'], [7, 11, 'B'], [7, 9, 'B']] },
+  pilgrim: { garment: '#4c1d95', cowl: '#c4b5fd', accent: '#92400e', overlay: [...col(10, 1, 11, 'B'), [0, 10, 'G'], [0, 11, 'G'], [0, 9, 'G']] },
+  tinker: { garment: '#3f3f46', cowl: '#f59e0b', accent: '#78350f', overlay: [[2, 4, 'Y'], [2, 7, 'Y'], ...col(0, 4, 8, 'B'), ...col(1, 5, 8, 'B'), [6, 10, 'M'], [6, 11, 'M'], [7, 10, 'B']] },
+  nomad: { garment: '#a8a29e', cowl: '#e7d3a1', accent: '#78350f', overlay: [[3, 4, 'C'], [3, 5, 'C'], [3, 6, 'C'], [3, 7, 'C'], ...col(10, 2, 11, 'B'), [0, 10, 'M'], [1, 10, 'M'], [5, 0, 'C'], [6, 0, 'C'], [7, 1, 'C']] },
+  apothecary: { garment: '#14532d', cowl: '#4ade80', accent: '#a16207', overlay: [[7, 1, 'B'], [7, 2, 'B'], [8, 1, 'B'], [8, 2, 'B'], [6, 2, 'B'], [5, 10, 'G'], [6, 10, 'G'], [4, 10, 'M']] },
+  // Castes (True Kin)
+  praetorian: { garment: '#334155', cowl: '#94a3b8', accent: '#dc2626', overlay: [[0, 5, 'B'], [0, 6, 'B'], [0, 7, 'B'], ...col(10, 2, 7, 'M'), [8, 10, 'B'], ...col(0, 5, 8, 'M')] },
+  artifex: { garment: '#1e3a5f', cowl: '#38bdf8', accent: '#f59e0b', overlay: [[6, 5, 'G'], [6, 6, 'G'], [5, 5, 'G'], [5, 6, 'G'], [6, 10, 'M'], [6, 11, 'M'], [7, 10, 'B']] },
+  syzygyrior: { garment: '#3b0764', cowl: '#a855f7', accent: '#e9d5ff', overlay: [...col(0, 3, 7, 'M'), ...col(11, 3, 7, 'M'), [8, 0, 'B'], [8, 11, 'B']] },
+  consul: { garment: '#713f12', cowl: '#fde047', accent: '#dc2626', overlay: [[4, 3, 'B'], [5, 4, 'B'], [6, 5, 'B'], [7, 6, 'B'], [8, 7, 'B'], [9, 8, 'B'], [0, 5, 'G'], [0, 6, 'G']] },
+  hydrarch: { garment: '#0c4a6e', cowl: '#0ea5e9', accent: '#7dd3fc', overlay: [[5, 10, 'B'], [6, 10, 'B'], [6, 11, 'B'], [7, 10, 'B'], [7, 11, 'B'], [8, 10, 'B'], [4, 10, 'M']] },
+};
+
+function buildPilgrimSprite(actor: PilgrimLook): {
   grid: string[];
   palette: Record<string, string>;
   alpha: number;
 } {
-  const isTrueKin = actor.cybernetic !== null;
-  const hasArms = actor.mutations.includes('multiple_arms');
-  const hasHorns = actor.mutations.includes('horns');
-  const hasCarapace = actor.mutations.includes('carapace');
+  const isTrueKin = actor.genotype ? actor.genotype === 'truekin' : Boolean(actor.cybernetic);
+  const frameId = isTrueKin ? 'truekin' : actor.morphotype ?? 'standard';
+  const rows = PILGRIM_FRAMES[frameId].map((r) => r.split(''));
+  const set = (r: number, c: number, ch: string) => {
+    if (r >= 0 && r < 12 && c >= 0 && c < 12) rows[r][c] = ch;
+  };
+  const has = (m: MutationId) => actor.mutations.includes(m);
 
-  const base = isTrueKin
-    ? [
-        '...CCCCCC...',
-        '..CCCCCCCC..',
-        '..CSSSSSSC..',
-        '...CCCCCC...',
-        '.CWWWWWWWWC.',
-        '.WWWWWWWWWW.',
-        '..WWBWWBWW..',
-        '..WWWWWWWW..',
-        '...WWWWWW...',
-        '...WW..WW...',
-        '..WW....WW..',
-        '..CC....CC..',
-      ]
-    : [
-        '....CCC.....',
-        '...CCCCC....',
-        '...CSWSC....',
-        '..CWWWWWC...',
-        '..WWWWWWW.B.',
-        '.WWWWWWWW.B.',
-        '.WWBWWBWW.B.',
-        '..WWWWWWW.B.',
-        '..WWWWWW....',
-        '...WW.WW....',
-        '..WW...WW...',
-        '..CC...CC...',
-      ];
-
-  const rows = base.map((r) => r.split(''));
-
-  if (hasHorns) {
-    rows[0][2] = 'B';
-    rows[1][2] = 'B';
-    rows[0][8] = 'B';
-    rows[1][8] = 'B';
+  // Mutations that change the silhouette go under the gear.
+  if (has('wings')) {
+    for (const [r, c] of [[3, 0], [4, 0], [5, 0], [4, 1], [3, 11], [4, 11], [5, 11], [4, 10]] as const) set(r, c, 'V');
   }
-  if (hasArms) {
-    rows[6][0] = 'W';
-    rows[7][0] = 'W';
-    rows[6][11] = 'W';
-    rows[7][11] = 'W';
+  if (has('prehensile_tail')) {
+    set(9, 10, 'K');
+    set(10, 11, 'K');
+    set(11, 11, 'K');
+    set(8, 9, 'K');
   }
-  if (hasCarapace) {
-    rows[5][4] = 'C';
-    rows[5][6] = 'C';
-    rows[6][5] = 'C';
+  if (has('two_headed')) {
+    set(1, 9, 'K');
+    set(2, 9, 'K');
+    set(2, 10, 'S');
+    set(1, 10, 'C');
   }
 
-  let body = '#f8fafc';
-  let cowl = isTrueKin ? '#38bdf8' : '#5eead4';
-  let accent = '#fde047';
+  const role = isTrueKin ? ROLE_LOOKS[actor.caste ?? 'praetorian'] : ROLE_LOOKS[actor.calling ?? 'warden'];
+  for (const [r, c, ch] of role.overlay) set(r, c, ch);
+
+  if (has('horns')) {
+    set(0, 2, 'H');
+    set(1, 3, 'H');
+    set(0, 9, 'H');
+    set(1, 8, 'H');
+  }
+  if (has('multiple_arms')) {
+    set(8, 1, 'K');
+    set(8, 10, 'K');
+  }
+  if (has('carapace')) {
+    set(5, 4, 'P');
+    set(5, 7, 'P');
+    set(6, 5, 'P');
+    set(6, 6, 'P');
+  }
+  if (has('brine_gills')) {
+    set(3, 3, 'L');
+    set(3, 8, 'L');
+  }
+  if (has('lantern_eyes')) {
+    for (let r = 2; r <= 3; r++) for (let c = 0; c < 12; c++) if (rows[r][c] === 'S') rows[r][c] = 'Y';
+  }
+  if (has('mule_spine')) {
+    set(4, 1, 'W');
+    set(4, 10, 'W');
+  }
+  if (has('spore_bellows')) {
+    set(6, 4, 'L');
+    set(6, 7, 'L');
+  }
+
+  let garment = role.garment;
+  let cowl = role.cowl;
+  let accent = role.accent;
+  let skin = isTrueKin ? '#f5d0b0' : frameId === 'chimera' ? '#a3a380' : frameId === 'esper' ? '#e0c8f0' : '#d6b48a';
+  let glow = frameId === 'esper' ? '#c084fc' : '#4ade80';
   let shadow = isTrueKin ? '#fde047' : '#081316';
+  let metal = '#cbd5e1';
   let alpha = 1;
 
-  if (actor.hitFlash > 0) {
-    body = '#ffffff';
-    cowl = '#ffffff';
-    accent = '#ffffff';
+  if ((actor.hitFlash ?? 0) > 0) {
+    garment = cowl = accent = skin = metal = '#ffffff';
   } else if ((actor.freezeTurns ?? 0) > 0) {
-    body = '#cffafe';
+    garment = '#0e7490';
     cowl = '#22d3ee';
+    skin = '#cffafe';
     accent = '#67e8f9';
   } else if ((actor.burnTurns ?? 0) > 0) {
-    body = '#fed7aa';
+    garment = '#9a3412';
     cowl = '#fb923c';
+    skin = '#fed7aa';
     accent = '#facc15';
-  } else if (actor.shadeTurns > 0) {
-    body = '#e9d5ff';
+  } else if ((actor.shadeTurns ?? 0) > 0) {
+    garment = '#6b21a8';
     cowl = '#a855f7';
-    accent = '#c084fc';
+    skin = '#e9d5ff';
     alpha = 0.65;
   } else if (actor.glowcrust) {
     cowl = '#a3e635';
     accent = '#d9f99d';
   }
+  if (actor.mutations.includes('ember_blood') && (actor.hitFlash ?? 0) === 0) glow = '#fb923c';
 
   return {
     grid: rows.map((r) => r.join('')),
-    palette: { W: body, C: cowl, B: accent, S: shadow },
+    palette: {
+      W: garment,
+      C: cowl,
+      K: skin,
+      S: shadow,
+      B: accent,
+      M: metal,
+      G: glow,
+      H: '#e7e5e4',
+      P: '#3f6212',
+      L: '#5eead4',
+      Y: '#fef08a',
+      V: '#7c3aed',
+    },
     alpha,
   };
 }
 
 function drawPilgrimOnCanvas(
   ctx: CanvasRenderingContext2D,
-  actor: TobActor,
+  actor: PilgrimLook,
   px: number,
   py: number,
   w: number,
@@ -461,7 +595,7 @@ function drawPilgrimOnCanvas(
   ctx.restore();
 }
 
-const PilgrimPortrait: React.FC<{ actor: TobActor; size?: number }> = ({
+const PilgrimPortrait: React.FC<{ actor: PilgrimLook; size?: number }> = ({
   actor,
   size = 22,
 }) => {
@@ -744,6 +878,216 @@ const SPECIAL_ENEMY_GRIDS: Record<string, string[]> = {
     '............',
     '............',
   ],
+};
+
+// ---- Village set-dressing grids (hedge, fence, crops, furniture) ----
+const HEDGE_GRID = [
+  '..GG..GGG...',
+  '.GLLG.GLLG.G',
+  'GLLGGGGLLGGL',
+  'GGLLGTGGLLGG',
+  '.GGGLLGGGGG.',
+  'GLLGGGLLGLLG',
+  'GGTGGGGGGTGG',
+  '.GGLLGGLLGG.',
+  'GLLGGGGGGLLG',
+  'GGGGLTGGGGGG',
+  '.GGGGGGLLGG.',
+  '..GG.GG.GG..',
+];
+const FENCE_GRID = [
+  '............',
+  '.P...P....P.',
+  '.P...P....P.',
+  'RRRRRRRRRRRR',
+  '.P...P....P.',
+  '.P...P....P.',
+  '.P...P....P.',
+  'RRRRRRRRRRRR',
+  '.P...P....P.',
+  '.P...P....P.',
+  '.P...P....P.',
+  '............',
+];
+const CROP_GRID = [
+  '............',
+  '..G...G...G.',
+  '.GLG.GLG.GLG',
+  '..G...G...G.',
+  '..D...D...D.',
+  'DDDDDDDDDDDD',
+  '............',
+  '..G...G...G.',
+  '.GLG.GLG.GLG',
+  '..G...G...G.',
+  '..D...D...D.',
+  'DDDDDDDDDDDD',
+];
+const FURROW_GRID = [
+  '............',
+  '............',
+  'DDDDDDDDDDDD',
+  '............',
+  '............',
+  '............',
+  'DDDDDDDDDDDD',
+  '............',
+  '............',
+  '............',
+  'DDDDDDDDDDDD',
+  '............',
+];
+const PATH_GRID = [
+  '............',
+  '..P.....P...',
+  '............',
+  '......P.....',
+  '.P..........',
+  '.........P..',
+  '....P.......',
+  '............',
+  '..........P.',
+  '..P....P....',
+  '............',
+  '.....P......',
+];
+const FURNITURE_GRIDS: Record<string, { grid: string[]; palette: Record<string, string> }> = {
+  bed: {
+    grid: [
+      '............',
+      '............',
+      '............',
+      '.WW.........',
+      '.WWBBBBBBBB.',
+      '.WWBBBBBBBB.',
+      '.WWBBBBBBBB.',
+      '.FFFFFFFFFF.',
+      '.F........F.',
+      '............',
+      '............',
+      '............',
+    ],
+    palette: { W: '#e7e5e4', B: '#9a3412', F: '#78350f' },
+  },
+  table: {
+    grid: [
+      '............',
+      '............',
+      '............',
+      '..CC....C...',
+      'FFFFFFFFFFFF',
+      'FFFFFFFFFFFF',
+      '.L........L.',
+      '.L........L.',
+      '.L........L.',
+      '.L........L.',
+      '............',
+      '............',
+    ],
+    palette: { C: '#c2410c', F: '#a16207', L: '#78350f' },
+  },
+  shelf: {
+    grid: [
+      '.FFFFFFFFFF.',
+      '.F.CC.JJ..F.',
+      '.F.CC.JJ..F.',
+      '.FFFFFFFFFF.',
+      '.F.JJ..CCCF.',
+      '.F.JJ..CCCF.',
+      '.FFFFFFFFFF.',
+      '.F.CCC.JJ.F.',
+      '.F.CCC.JJ.F.',
+      '.FFFFFFFFFF.',
+      '.F........F.',
+      '............',
+    ],
+    palette: { F: '#78350f', C: '#c2410c', J: '#a8a29e' },
+  },
+  hearth: {
+    grid: [
+      '............',
+      '............',
+      '.....Y......',
+      '....YOY.....',
+      '...YORRY....',
+      '...ORRRO....',
+      '....RRR.....',
+      '..CCCCCCCC..',
+      '.CKKKKKKKKC.',
+      '.CKKKKKKKKC.',
+      '..CCCCCCCC..',
+      '............',
+    ],
+    palette: { Y: '#fde047', O: '#f97316', R: '#ef4444', C: '#9a3412', K: '#292524' },
+  },
+  workbench: {
+    grid: [
+      '............',
+      '..M.....Y...',
+      '..M....YYY..',
+      '.MMM........',
+      'FFFFFFFFFFFF',
+      'FFFFFFFFFFFF',
+      '.L..MM....L.',
+      '.L..MM....L.',
+      '.L........L.',
+      '.L........L.',
+      '............',
+      '............',
+    ],
+    palette: { M: '#94a3b8', Y: '#38bdf8', F: '#57534e', L: '#44403c' },
+  },
+  stall: {
+    grid: [
+      'AAAAAAAAAAAA',
+      'ASASASASASAS',
+      '.L........L.',
+      '.L........L.',
+      '.L..GG.CC.L.',
+      '.L..GG.CC.L.',
+      'FFFFFFFFFFFF',
+      'FFFFFFFFFFFF',
+      '.L........L.',
+      '.L........L.',
+      '.L........L.',
+      '............',
+    ],
+    palette: { A: '#b91c1c', S: '#fde68a', L: '#78350f', G: '#65a30d', C: '#f59e0b', F: '#a16207' },
+  },
+  torch: {
+    grid: [
+      '.....Y......',
+      '....YOY.....',
+      '....ORO.....',
+      '.....R......',
+      '....FFF.....',
+      '.....F......',
+      '.....F......',
+      '.....F......',
+      '.....F......',
+      '.....F......',
+      '....FFF.....',
+      '...FFFFF....',
+    ],
+    palette: { Y: '#fef08a', O: '#f97316', R: '#dc2626', F: '#57534e' },
+  },
+  standing_stone: {
+    grid: [
+      '....SSSS....',
+      '...SSSSSS...',
+      '...SDSSDS...',
+      '...SSSSSS...',
+      '...SSDSSS...',
+      '...SSSSSS...',
+      '...SDSSDS...',
+      '...SSSSSS...',
+      '...SSSSSS...',
+      '..SSSSSSSS..',
+      '.GGSSSSSSGG.',
+      '............',
+    ],
+    palette: { S: '#a8a29e', D: '#57534e', G: '#4d7c0f' },
+  },
 };
 
 const DOOR_GRID = [
@@ -1067,7 +1411,7 @@ function drawFallbackEnemySprite(
     drawPixelSprite(
       ctx,
       MERCHANT_GRID,
-      { C: '#38bdf8', G: '#0e7490', W: '#fde047' },
+      { C: enemy.color || '#38bdf8', G: '#0e7490', W: '#fde047' },
       px,
       py,
       TILE_W,
@@ -2612,7 +2956,22 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
           ctx.fillRect(px, py, TILE_W, TILE_H);
           const wg = WALL_GRIDS[tile.glyphVariant % WALL_GRIDS.length];
           const isChromeWall = tile.material === 'chrome' && !isBossSanctumWall;
-          drawPixelSprite(
+          if (tile.feature === 'hedge' || tile.feature === 'fence') {
+            ctx.fillStyle = isVisible ? '#14110b' : '#0a0805';
+            ctx.fillRect(px, py, TILE_W, TILE_H);
+            drawPixelSprite(
+              ctx,
+              tile.feature === 'hedge' ? HEDGE_GRID : FENCE_GRID,
+              tile.feature === 'hedge'
+                ? { G: '#1f4d23', L: '#3f7a2a', T: '#d6d3c4' }
+                : { P: '#78350f', R: '#a16207' },
+              px,
+              py,
+              TILE_W,
+              TILE_H,
+              isVisible ? 0.95 : 0.4
+            );
+          } else drawPixelSprite(
             ctx,
             wg,
             isBossSanctumWall
@@ -2623,9 +2982,13 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                 ? isVisible
                   ? { B: '#1e293b', M: '#94a3b8', D: '#334155' }
                   : { B: '#0f172a', M: '#475569', D: '#1e293b' }
-                : isVisible
-                  ? { B: '#0d1e24', M: game.biomeTint, D: '#10242b' }
-                  : { B: '#060e11', M: '#1e363e', D: '#091418' },
+                : tile.feature === 'hut_wall'
+                  ? isVisible
+                    ? { B: '#4a3420', M: '#b08a5a', D: '#7a5a36' }
+                    : { B: '#20170e', M: '#4a3a26', D: '#33271a' }
+                  : isVisible
+                    ? { B: '#0d1e24', M: game.biomeTint, D: '#10242b' }
+                    : { B: '#060e11', M: '#1e363e', D: '#091418' },
             px,
             py,
             TILE_W,
@@ -2683,6 +3046,12 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
             ctx.fillStyle = '#38bdf8';
             ctx.fillRect(px + 2, py + TILE_H - 3, Math.round((TILE_W - 4) * pct), 2);
           }
+        } else if (tile.kind === 'furniture') {
+          const indoors = tile.feature === 'bed' || tile.feature === 'table' || tile.feature === 'shelf' || tile.feature === 'hearth' || tile.feature === 'workbench';
+          ctx.fillStyle = indoors ? (isVisible ? '#1f170e' : '#0d0a06') : isVisible ? '#14110b' : '#0a0805';
+          ctx.fillRect(px, py, TILE_W, TILE_H);
+          const fg = FURNITURE_GRIDS[tile.feature ?? 'table'] ?? FURNITURE_GRIDS.table;
+          drawPixelSprite(ctx, fg.grid, fg.palette, px, py, TILE_W, TILE_H, isVisible ? 1 : 0.4);
         } else if (tile.kind === 'pillar') {
           ctx.fillStyle = isVisible ? '#081316' : '#050b0d';
           ctx.fillRect(px, py, TILE_W, TILE_H);
@@ -2808,6 +3177,26 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
               TILE_W,
               TILE_H,
               isVisible ? 0.9 : 0.4
+            );
+          } else if (tile.feature === 'path' || tile.feature === 'hut_floor' || tile.feature === 'hut_door') {
+            ctx.fillStyle = tile.feature === 'path' ? (isVisible ? '#1c1810' : '#0c0a07') : isVisible ? '#1f170e' : '#0d0a06';
+            ctx.fillRect(px, py, TILE_W, TILE_H);
+            if (tile.feature === 'path') {
+              drawPixelSprite(ctx, PATH_GRID, { P: '#6b5f4b' }, px, py, TILE_W, TILE_H, isVisible ? 0.9 : 0.35);
+            }
+          } else if (tile.feature === 'crop' || tile.feature === 'furrow') {
+            ctx.fillStyle = isVisible ? '#17120a' : '#0a0805';
+            ctx.fillRect(px, py, TILE_W, TILE_H);
+            const cropLeaf = ['#65a30d', '#ca8a04', '#15803d', '#a16207'][(x * 3 + y * 5) % 4];
+            drawPixelSprite(
+              ctx,
+              tile.feature === 'crop' ? CROP_GRID : FURROW_GRID,
+              { G: '#3f6212', L: cropLeaf, D: '#44301a' },
+              px,
+              py,
+              TILE_W,
+              TILE_H,
+              isVisible ? 0.95 : 0.35
             );
           } else {
             ctx.fillStyle = isVisible ? '#29454e' : '#112026';
@@ -3122,7 +3511,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         if (game.explored[i] !== 1) continue;
         const vis = game.visible[i] === 1;
         const t = game.tiles[i];
-        if (t.kind === 'wall' || t.kind === 'pillar') {
+        if (t.kind === 'wall' || t.kind === 'pillar' || t.kind === 'furniture') {
           ctx.fillStyle = vis ? '#2f5d68' : '#142a30';
         } else if (t.kind === 'stairs_down') {
           ctx.fillStyle = '#22d3ee';
@@ -3473,7 +3862,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     const previewHp =
       34 +
       Math.floor((finalAttrs.tou - 16) / 2) * 3 +
-      (build.genotype === 'truekin' && build.cybernetic === 'biodynamic_power_plant' ? 6 : 0);
+      (build.genotype === 'truekin' && build.cybernetic === 'biodynamic_power_plant' ? 6 : 0) +
+      (build.genotype !== 'truekin' && build.mutations.includes('mule_spine') ? 4 : 0);
 
     const setGenotype = (g: Genotype) => {
       setBuild((prev) => ({
@@ -4288,10 +4678,24 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                 <span className="text-[10px] uppercase tracking-[0.16em] text-[#5eead4] font-bold">Build Sheet</span>
                 <span className="text-[#fde047] font-bold truncate ml-2">{build.name || 'Pilgrim of Tob'}</span>
               </div>
-              <div className="space-y-0.5">
+              <div className="flex items-center gap-3">
+                <div className="bg-[#040b0e] border border-[#244e59] p-1.5 shrink-0" title="Live portrait">
+                  <PilgrimPortrait
+                    actor={{
+                      genotype: build.genotype,
+                      morphotype,
+                      calling,
+                      caste,
+                      mutations: build.genotype === 'truekin' ? [] : build.mutations,
+                    }}
+                    size={72}
+                  />
+                </div>
+              <div className="flex-1 min-w-0 space-y-0.5">
                 <div className="flex justify-between"><span className="text-[#7fa4ad]">Origin</span><span>{originLabel}</span></div>
                 <div className="flex justify-between"><span className="text-[#7fa4ad]">Mode</span><span className="text-[#fde047]">{PLAY_MODE_DEFS[playMode].name}</span></div>
                 <div className="flex justify-between"><span className="text-[#7fa4ad]">Start</span><span>{STARTING_VILLAGE_DEFS[village].name}</span></div>
+              </div>
               </div>
               <div className="grid grid-cols-3 gap-1">
                 {attrKeys.map(({ key }) => (
@@ -4309,7 +4713,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
               </div>
               <div className="grid grid-cols-2 gap-x-3 gap-y-0.5">
                 <div className="flex justify-between"><span className="text-[#7fa4ad]">HP</span><span className="text-[#f87171] font-bold">{previewHp}</span></div>
-                <div className="flex justify-between"><span className="text-[#7fa4ad]">Carry</span><span>{Math.max(60, finalAttrs.str * 15)}#</span></div>
+                <div className="flex justify-between"><span className="text-[#7fa4ad]">Carry</span><span>{Math.max(60, finalAttrs.str * 15) + (build.genotype !== 'truekin' && build.mutations.includes('mule_spine') ? 75 : 0)}#</span></div>
                 <div className="flex justify-between">
                   <span className="text-[#7fa4ad]">Attr pts</span>
                   <span className={attrRemaining > 0 ? 'text-[#4ade80] font-bold' : 'text-[#5e8089]'}>{attrRemaining}</span>
@@ -4658,7 +5062,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
 
   const inspectedText =
     game.viewMode === 'overworld'
-      ? `OVERWORLD [${game.owX},${game.owY}]: ${currentOw.name} — WASD/Arrows travel (1 dr), Enter or > to enter`
+      ? `${currentOw.name} [${game.owX},${game.owY}] (move 1 dr, Enter descends)`
       : targetingMissile
         ? `FIRE MISSILE: Click visible foe or press Enter (${AMMO_LABELS[getMissileAmmoKind(getPlayerMissileWeapon(p))]}: ${getActorAmmoCount(p, getMissileAmmoKind(getPlayerMissileWeapon(p)))}) \u2014 Esc cancel`
         : targetingAbility
@@ -4666,6 +5070,49 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         : lookCursor
           ? describeTile(game, lookCursor.x, lookCursor.y, true)
           : describeTile(game, p.x, p.y);
+
+  const terrainLoreAt = (x: number, y: number): string => {
+    const t = game.tiles[idxOf(x, y)];
+    return getTerrainLore({
+      kind: t.kind,
+      feature: t.feature,
+      material: t.material,
+      biome: currentOw?.biome,
+      landmarkId: currentOw?.landmarkId,
+      depth: game.depth,
+      x,
+      y,
+      zoneKey: `${game.owX}:${game.owY}:${game.depth}`,
+      liquidKind: t.liquid?.kind,
+      fire: (t.fireTurns ?? 0) > 0,
+      ice: (t.iceTurns ?? 0) > 0,
+      normality: (t.normalityTurns ?? 0) > 0,
+      isBecomingNook: t.isBecomingNook,
+      isAscensionPylon: t.isAscensionPylon,
+    });
+  };
+  // Lore for the Look/HERE line: the creature standing there, else the top item, else the ground itself.
+  const inspectedLore = (() => {
+    if (game.viewMode === 'overworld') {
+      return currentOw ? getOverworldLore(currentOw.biome, currentOw.landmarkId, game.owX, game.owY) : '';
+    }
+    if (targetingAbility || targetingMissile) return '';
+    const at = lookCursor ?? { x: p.x, y: p.y };
+    if (!inBounds(at.x, at.y)) return '';
+    const i = idxOf(at.x, at.y);
+    if (game.explored[i] !== 1) return '';
+    if (game.visible[i] === 1) {
+      const actor = at.x === p.x && at.y === p.y ? null : game.enemies.find((e) => e.x === at.x && e.y === at.y);
+      if (actor) return getCreatureLore(actor.name, actor.faction, actor.isMerchant);
+      const item = game.groundItems.find((it) => it.x === at.x && it.y === at.y);
+      if (item) {
+        return item.unidentified
+          ? 'An artifact of unknown purpose. It could be anything, which is the problem.'
+          : item.bookExcerpt || getItemLore(item.name, item.description);
+      }
+    }
+    return terrainLoreAt(at.x, at.y);
+  })();
 
   const inspectTarget = game.viewMode === 'local' ? lookCursor ?? hoverTile : null;
   const inspectCardData = (() => {
@@ -5009,7 +5456,13 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                         ? `${(inspectCardData.tile.material ?? 'stone').toUpperCase()} Wall (${inspectCardData.tile.wallHp ?? 24}/${inspectCardData.tile.maxWallHp ?? 24})`
                       : (inspectCardData.tile.iceTurns ?? 0) > 0
                         ? `Frozen Ice (${inspectCardData.tile.iceTurns}t)`
-                        : `Tile [${inspectCardData.x},${inspectCardData.y}]`}
+                        : (({
+                            floor: 'Ground',
+                            rubble: 'Rubble',
+                            pillar: 'Pillar',
+                            stairs_down: 'Way Down',
+                            stairs_up: game.depth === 0 ? 'Surface Ridge' : 'Way Up',
+                          } as Record<string, string>)[inspectCardData.tile.kind] ?? 'Ground')}
                 </span>
                 <span className="text-[10px] text-[#7fa4ad]">
                   {inspectCardData.x},{inspectCardData.y}
@@ -5082,6 +5535,12 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                       })()}
                     </div>
                   ))}
+                </div>
+              )}
+
+              {!inspectCardData.actor && inspectCardData.items.length === 0 && (
+                <div className="text-[10px] italic text-[#9ec2cb] leading-snug">
+                  {terrainLoreAt(inspectCardData.x, inspectCardData.y)}
                 </div>
               )}
 
@@ -6888,8 +7347,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
           <div
             className="flex-1 min-w-0 truncate text-[#e4f1f3]"
             title={
-              game.viewMode === 'local' && !targetingAbility && !targetingMissile && !inspectedText.includes('HP ')
-                ? `${inspectedText} — ${getTileLore(inspectedText)}`
+              inspectedLore
+                ? `${inspectedText} — ${inspectedLore}`
                 : inspectedText
             }
           >
@@ -6903,9 +7362,9 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                     : 'HERE:'}
             </span>
             {inspectedText}
-            {game.viewMode === 'local' && !targetingAbility && !targetingMissile && !inspectedText.includes('HP ') && (
+            {inspectedLore && (
               <span className="ml-2 italic text-[#7aa4af]">
-                — {getTileLore(inspectedText)}
+                — {inspectedLore}
               </span>
             )}
           </div>

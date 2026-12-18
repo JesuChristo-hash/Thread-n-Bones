@@ -14,6 +14,9 @@ function hashText(s: string): number {
 
 const CREATURE_RULES: Array<[RegExp, string]> = [
   [/mehmed/i, "Wears cistern-rust like regalia and tallies every drop ever borrowed from beneath the flagstones. He remembers debts longer than the aqueducts remember rain."],
+  [/odile/i, "Sun-browned and soil-kneed, with a hoe she uses as a walking stick, a pointer and occasionally a verdict. She knows every row by name."],
+  [/pell/i, "Smells of goat and woodsmoke, and is never more than three steps from a goat. He whistles to them in a language with no vowels."],
+  [/sefa/i, "Fingers moving on a half-finished basket even while she talks to you. She has woven one for every child born in the village, and remembers which."],
   [/yael/i, "Her knuckles are permanently stained Prussian blue with flux grease. She trades miracles for broken junk and never looks up from the soldering arc to check if you are still breathing."],
   [/warden/i, "Stands at the exact geometric center of an unwritten ordinance. Polite enough while your hands stay visible; catastrophically efficient the turn they do not."],
   [/dromad|merchant|caravan|trader/i, "Smells faintly of clove-resin, salted brine, and inventory margins tuned to the fourth decimal place. Half a dozen sealed pouches click together beneath the robes like nervous teeth."],
@@ -118,6 +121,18 @@ const MUTATION_RULES: Array<[RegExp, string]> = [
   [/cryokinesis/i, "Your exhales frost iron hinges; a focused stare cracks ceramic cups."],
   [/light manipulation/i, "Starlight pools lazily across your palms until you bend it into blinding lances."],
   [/unstable genome/i, "Your helix shuffles like a rigged deck every time you survive a lesson."],
+  [/brine gills/i, "Feathery slits flutter along your throat, tasting the air for damp. You drink less and swim better than anyone has a right to."],
+  [/prehensile tail/i, "A long, deliberate tail that keeps your balance, opens latches, and holds grudges against kneecaps."],
+  [/ember blood/i, "Your blood runs hot enough to smoke when it meets the air. Whoever opens a vein of yours regrets the light."],
+  [/mule spine/i, "Your backbone grew a second brace somewhere in your teens. Packs feel lighter; chairs feel insulted."],
+  [/lantern eyes/i, "Broad mirrored eyes that drink the dark and shine it back. Animals stare; archers envy."],
+  [/spore bellows/i, "A second lung, ribbed and fungal, that stores a cloud of something nobody should breathe."],
+  [/dowsing/i, "You hear water the way others hear gossip: faint, constant, and always pointing somewhere."],
+  [/kinetic lash/i, "A flick of attention that lands like a thrown anvil. You have learned to aim it at walls."],
+  [/dread hymn/i, "A note you can hum that the ear refuses to file. Those who hear it forget, briefly, how legs work."],
+  [/borrowed years/i, "You can spend time you have not lived yet. The interest is steep and the lender never forgets."],
+  [/afterimage/i, "You arrive slightly before your silhouette does. Blades keep finding the version of you that already left."],
+  [/ancestral recall/i, "Every fight wakes a memory that is not yours: a grandmother's footwork, an uncle's dirty trick."],
   [/temporal fugue/i, "You borrow alternate versions of yourself from neighboring seconds; they arrive armed, impatient, and briefly convinced they are the original."],
 ];
 
@@ -352,4 +367,442 @@ export function generateProceduralCodex(
     valueDrams: 35 + depth * 10 + Math.floor(rngFn() * 20),
     description: `${isDataSlate ? 'Pre-collapse data-slate' : 'Weathered folio'} by ${author}. Read for XP or trade for fresh water.`,
   };
+}
+
+// ============================================================================
+// Terrain lore: every tile kind, wall material, biome, liquid and landmark.
+// Several variants each, picked deterministically per tile so a wall reads the
+// same every time you look at it, but its neighbour reads differently.
+// ============================================================================
+
+export type TerrainLoreBiome =
+  | 'salt_dunes'
+  | 'bone_jungle'
+  | 'banana_grove'
+  | 'kiln_ruins'
+  | 'fungal_marshes'
+  | 'mountains'
+  | 'river'
+  | 'settlement';
+
+export interface TerrainLoreContext {
+  kind: 'wall' | 'floor' | 'rubble' | 'pillar' | 'door' | 'vault_door' | 'stairs_down' | 'stairs_up' | 'shrine' | 'furniture';
+  feature?: string;
+  material?: 'salt' | 'stone' | 'chrome';
+  biome?: TerrainLoreBiome;
+  depth: number;
+  x: number;
+  y: number;
+  zoneKey: string;
+  liquidKind?: string;
+  fire?: boolean;
+  ice?: boolean;
+  normality?: boolean;
+  isBecomingNook?: boolean;
+  isAscensionPylon?: boolean;
+  landmarkId?: string;
+}
+
+const pickVariant = (pool: string[], seed: string): string => pool[hashText(seed) % pool.length];
+
+const SURFACE_WALLS: Record<TerrainLoreBiome, string[]> = {
+  salt_dunes: [
+    'A wind-carved hummock of packed salt, glazed hard as porcelain where noon has baked it.',
+    'Layered evaporite banded white, rose and bruise-grey; each stripe is a sea that gave up.',
+    'Crusted salt pillar fluted by sandstorms into something that almost resembles a saint.',
+    'A dune spine fused to glass by some long-ago heat. It rings faintly when the wind turns.',
+  ],
+  bone_jungle: [
+    'A trunk of calcified rib-wood, hollow inside, ticking like a cooling oven as it grows.',
+    'Knotted bone-vine so dense it has become a wall. Something small lives in every gap.',
+    'Ossified canopy roots braided thigh-thick. Sap seeps from the joints like marrow.',
+    'A thicket of pale femur-trees. Their bark is warm, which is the unsettling part.',
+  ],
+  banana_grove: [
+    'Overlapping plantain trunks wrapped in fibrous sheaths, too tight to slip between.',
+    'A green wall of broad fronds and sticky stalks. The fruit overhead watches, a little.',
+    'Bunched banana boles leaning together like gossiping aunts. Bruised fruit litters the base.',
+  ],
+  kiln_ruins: [
+    'Fire-glazed brick from a kiln-works older than the cistern, its mortar long since turned to slag.',
+    'A collapsed firing chamber wall. Fingerprints of the last potter are baked into the clay.',
+    'Vitrified masonry, green-black and bubbled, where some furnace ran far too hot for far too long.',
+    'Brick stamped with kiln-marks in a numbering system nobody alive can count in.',
+  ],
+  fungal_marshes: [
+    'A shelf-fungus colony grown so thick it bears weight. It exhales when you lean on it.',
+    'Mycelial felt layered over drowned stone, soft as wet bread and twice as patient.',
+    'A towering cap-stalk furred with violet gills. Spores drift off it like slow snow.',
+  ],
+  mountains: [
+    'Shattered basalt face, cold to the touch even at noon. Lichen writes slow letters across it.',
+    'A scarp of folded schist, its layers bent like pages someone sat on for an epoch.',
+    'Raw granite shouldering up through the salt crust. Iron streaks weep down it in rust tears.',
+    'A boulder the size of a hut, perched on nothing much, waiting for an excuse.',
+  ],
+  river: [
+    'Water-polished bank stone, slick with brine algae and older than the riverbed it guards.',
+    'A levee of packed reed-clay, cracked into tiles by a hundred dry seasons.',
+    'Salt-crusted boulders the current has spent a long time failing to move.',
+  ],
+  settlement: [
+    'Sun-dried mud brick, re-plastered every rainy season by whoever lost the argument.',
+    'A packed-earth wall with potsherds pressed in for luck and drainage.',
+    'Adobe the colour of weak tea, scored with children\'s height marks and a few tally counts.',
+    'Wattle and daub over a bone frame. The village patches it with whatever the river brings.',
+  ],
+};
+
+const UNDERGROUND_WALLS: Record<'stone' | 'salt' | 'chrome', string[]> = {
+  stone: [
+    'Bedrock limestone sweating mineral beads. Fossil shells spiral through it like stopped clocks.',
+    'Damp cavern rock, its surface scalloped by an underground river that left long ago.',
+    'Grey stone veined with quartz that catches torchlight and throws it back, unimpressed.',
+    'Old tunnel wall chisel-scarred by someone who clearly gave up halfway.',
+    'Sedimentary bands stacked like ledger columns, each one a century of silt.',
+  ],
+  salt: [
+    'A seam of rock-salt, translucent pink at the edges. Licking it is technically free.',
+    'Halite crystals grown into cubes as big as fists, each one a small cold window.',
+    'Brine-crusted salt wall that softens and weeps when anything warm gets close.',
+  ],
+  chrome: [
+    'Seamless chrome plating, cold and faintly humming. Your reflection arrives a moment late.',
+    'Pre-collapse alloy panelling with no visible joins, rivets, or sense of humour.',
+    'Mirror-bright bulkhead etched with maintenance glyphs in a script that still updates itself.',
+  ],
+};
+
+const DEEP_WALL_NOTE = [
+  'Down here the rock is warm, and it sweats.',
+  'At this depth the stone has never once seen daylight.',
+  'The deeper strata press close; the walls creak like ship timbers.',
+];
+
+const SURFACE_FLOORS: Record<TerrainLoreBiome, string[]> = {
+  salt_dunes: [
+    'Fine alkaline sand, blinding white. Each step squeaks like a startled mouse.',
+    'Salt-pan crust cracked into hexagons; the gaps hold a little damp if you dig.',
+    'Rippled dune sand printed with the tracks of something with too many feet.',
+  ],
+  bone_jungle: [
+    'Leaf-litter of shed bone flakes over black loam. It crunches like old snow.',
+    'Warm humus threaded with pale roots that twitch away from your boots.',
+    'A clearing floored with soft marrow-moss and the occasional knuckle.',
+  ],
+  banana_grove: [
+    'Rich loam slick with fallen fronds and the sweet rot of overripe fruit.',
+    'Sticky ground littered with peel. Every grove claims at least one tumble a day.',
+    'Shaded soil buzzing with fruit-flies that hold strong opinions about your sweat.',
+  ],
+  kiln_ruins: [
+    'A courtyard of fire-cracked tile, glaze still bright in the corners where feet never went.',
+    'Ash-grey grit and potsherds. Some shards still carry half a painted eye.',
+    'Old kiln floor, warm even now, as though something below never quite went out.',
+  ],
+  fungal_marshes: [
+    'Spongy carpet that sighs under bootweight and puffs timid clouds of violet dust.',
+    'Waterlogged moss hiding pockets of cold black water. Test each step.',
+    'Spore-dusted mud that glows faintly where you have stepped, then forgets.',
+  ],
+  mountains: [
+    'Loose scree that shifts and chatters downhill whenever you breathe on it.',
+    'A ledge of bare rock polished by wind into a surface like worn leather.',
+    'Thin mountain soil and stubborn thornwort clinging to the cracks.',
+  ],
+  river: [
+    'Wet shingle and brine-silt. The river has been sorting these pebbles by size for millennia.',
+    'Reed-mat bank, springy and damp, smelling of salt and old fish.',
+    'Mudflat crust that holds a footprint for exactly as long as it takes to fill with water.',
+  ],
+  settlement: [
+    'Packed earth swept daily, with a worn path between the well and every doorway.',
+    'Beaten clay yard, scattered with chaff and the occasional dropped bead.',
+    'A footpath of flat river stones set by hand, each one rocking very slightly.',
+    'Dusty ground stamped smooth by goats, children and haggling.',
+  ],
+};
+
+const UNDERGROUND_FLOORS = [
+  'Flagstones worn concave by ten generations of sandals, cartwheels, and quietly leaked prophecies.',
+  'Cave floor gritted with fallen ceiling. Something drips, somewhere, in no particular rhythm.',
+  'Smooth flowstone underfoot, rippled like frozen water and just as slippery.',
+  'Packed silt dotted with blind-beetle tracks and the occasional lost button.',
+  'A tunnel floor scored by old cart-ruts heading somewhere they no longer go.',
+];
+
+const DEEP_FLOORS = [
+  'Warm basalt underfoot, faintly ridged, as if the rock remembers flowing.',
+  'Glassy stone from some ancient melt. Your footsteps echo much too far.',
+  'Deep-strata grit glinting with flecks of metal nobody has named yet.',
+];
+
+const KIND_POOLS: Record<'rubble' | 'pillar' | 'door' | 'vault_door' | 'shrine', string[]> = {
+  rubble: [
+    'A spill of broken stone and mortar. Passable, if you do not mind the ankles.',
+    'Collapsed ceiling, settled into a heap that shifts with a dry rattle when stepped on.',
+    'Shattered masonry with the occasional carved fragment: a finger, a wing, a number.',
+    'Gravel and grit ground fine by something heavy passing through, more than once.',
+  ],
+  pillar: [
+    'Ribbed load-bearing stone carved with saints whose names rubbed off centuries ago.',
+    'A fluted column wrapped in iron bands, the bands rusted into the stone itself.',
+    'Natural stone pillar where stalactite finally met stalagmite after a very long engagement.',
+    'A pillar of stacked drums, each carved by a different hand with a different idea of a lion.',
+  ],
+  door: [
+    'A stone doorway with a timber door, its hinge-pins greased with rendered fat.',
+    'Doorframe of dressed blocks, its lintel carved with a warning that has eroded into a smile.',
+    'A plank door bound with salvage wire. The latch is a bone. It works fine.',
+  ],
+  vault_door: [
+    'Interlocking blast-leaves thick enough to survive a minor heresy.',
+    'A chrome vault hatch, its keypad patiently awaiting a code from a republic long dissolved.',
+    'Layered alloy door rated against flood, fire and three of the lesser apocalypses.',
+  ],
+  shrine: [
+    'A Sultan shrine of carved tablets, ringed with candle stubs and dried offerings.',
+    'An altar of salt-white stone. The inscriptions shift slightly when you are not reading them.',
+    'A pilgrim shrine heaped with trinkets left by people who wanted to be remembered.',
+  ],
+};
+
+const STAIR_POOLS = {
+  down: [
+    'Cold air breathes up from the dark below, carrying the rattle of tin and wet stone.',
+    'Steps cut into the rock spiral down past the reach of your torch.',
+    'A shaft lined with handholds worn smooth by pilgrims who did not all come back.',
+  ],
+  upSurface: [
+    'Wind-scoured steps climbing back toward the blistering white sky and the wide salt.',
+    'The ridge-path out: from here you can see the whole basin, and it can see you.',
+  ],
+  up: [
+    'Worn steps rising toward a stratum you have already survived once.',
+    'A climbing ramp of packed earth. The air coming down it is a little drier.',
+  ],
+};
+
+const LIQUID_LORE: Record<string, string[]> = {
+  water: [
+    'Cool fresh water cupped in the stone. Worth more than iron and cleaner than most oaths.',
+    'A clear puddle. Somewhere, a merchant is pricing it.',
+  ],
+  oil: [
+    'Iridescent pitch pools quietly, dreaming of a careless spark.',
+    'A rainbow slick of crude oil that makes every footstep a negotiation.',
+  ],
+  acid: [
+    'Fizzes softly against the grout in sour green syllables.',
+    'A sharp-smelling green pool eating patiently into the stone beneath it.',
+  ],
+  blood: [
+    'A dark glistening tally of someone\u2019s recently concluded argument.',
+    'Spilled blood, tacky at the edges. The flies have already filed their claim.',
+  ],
+  cloning_draught: [
+    'A pink, faintly warm puddle that seems to be trying to become two puddles.',
+  ],
+  neutron_flux: [
+    'A puddle that is far too heavy for its size. The floor beneath it has a slight dent.',
+  ],
+  lava: [
+    'Molten rock crawling with a crust of black glass. The heat hits you from three paces.',
+    'Incandescent magma, slow and unbothered, glowing like a coal that refuses to be told.',
+  ],
+  warm_static: [
+    'A shimmer of liquid static. Looking at it makes your teeth taste of tin.',
+  ],
+};
+
+const LANDMARK_LORE: Record<string, string[]> = {
+  rust_wells: [
+    'The Rust Wells: iron shafts sunk by a forgotten guild, now bleeding orange water into the ruins.',
+    'Corroded well-heads poke out of the ground here like the fingers of something buried upright.',
+  ],
+  golgotha_pit: [
+    'Golgotha Pit: a sinkhole of rotted chitin and mulch where the marsh digests what it catches.',
+    'The ground here slopes inward toward the Pit, and so do your thoughts.',
+  ],
+  spindle_spire: [
+    'Spindle Spire: a needle of pre-collapse alloy rising out of the mountains, older than the salt.',
+    'The Spire hums in the bones of the mountain. Compasses spin here and then sulk.',
+  ],
+};
+
+const FEATURE_LORE: Record<string, string[]> = {
+  hedge: [
+    'A thorn hedge grown thick on purpose. Goats stay in, jackals mostly stay out.',
+    'Woven thornbush and dead brush piled shoulder-high: the village\'s only wall, and it bites.',
+    'A living fence of saltthorn, studded with snagged wool and one very old shoe.',
+  ],
+  hut_wall: [
+    'Sun-dried mud brick, re-plastered every rainy season by whoever lost the argument.',
+    'Adobe the colour of weak tea, scored with children\'s height marks and a few tally counts.',
+    'A packed-earth wall with potsherds pressed in for luck and drainage.',
+  ],
+  hut_floor: [
+    'Clay floor swept so often it shines. A reed mat marks where guests are allowed to sit.',
+    'Cool beaten earth indoors, smelling of smoke, onions and someone\'s grandmother.',
+  ],
+  hut_door: [
+    'A plank door bound with salvage wire. The latch is a bone. It works fine.',
+    'A low doorway hung with a beaded curtain that clicks when the wind decides to visit.',
+  ],
+  fence: [
+    'Wattle fencing of woven reed and bone-wood stakes. It keeps the goats out of the millet, in theory.',
+    'A knee-high fence patched with rope and optimism.',
+  ],
+  path: [
+    'A footpath of flat river stones set by hand, each one rocking very slightly.',
+    'Dusty ground stamped smooth by goats, children and haggling.',
+    'A worn track between the pond and every doorway, edged with whitewashed pebbles.',
+  ],
+  crop: [
+    'Millet heads nodding in a tidy row, each stalk tied to a stake against the salt wind.',
+    'Squash vines sprawling over the furrow, their leaves broad enough to nap under.',
+    'Bean poles leaning together, heavy with pods and the occasional sulking beetle.',
+    'Saltroot, the only tuber that likes this soil. It tastes faintly of tears and is very filling.',
+  ],
+  furrow: [
+    'A freshly tilled furrow, dark and damp where the watering cans have been.',
+    'Turned earth between the crop rows, studded with stones someone forgot to pick out.',
+  ],
+  bed: [
+    'A straw tick on a bone-wood frame, covered with a patched blanket. Still warm.',
+    'A sleeping pallet stuffed with dried reed. It rustles every time anyone has a bad dream.',
+  ],
+  table: [
+    'A plank table worn smooth, with a ring burned in it from a pot set down too hot, too often.',
+    'A low table set with clay cups and a bowl of salted seeds for whoever drops by.',
+  ],
+  shelf: [
+    'A shelf of clay jars: seed, salt, lamp oil, and one labelled only "DO NOT".',
+    'Stacked pots and bundled herbs hanging to dry, arranged by a system known only to the owner.',
+  ],
+  hearth: [
+    'A clay hearth banked with coals. A dented kettle sits on it, always about to boil.',
+    'A smoke-blackened cookfire ring under a hole in the roof that mostly lets the smoke out.',
+  ],
+  workbench: [
+    'A tinker\'s bench buried in wire, cracked lenses and parts sorted into cups by colour and mood.',
+    'A heavy workbench with a soldering iron, a vise, and burn marks in the shape of lessons learned.',
+  ],
+  stall: [
+    'A market stall under a faded awning, its counter stacked with gourds, salt cakes and gossip.',
+    'A trestle stall with a water-scale, a dish of tally stones and a hand-lettered price board.',
+  ],
+  torch: [
+    'A torch post wrapped in oil-soaked rag, lit at dusk by whichever child loses at knucklebones.',
+    'A tall iron post with a guttering torch. Moths orbit it in serious little circles.',
+  ],
+  standing_stone: [
+    'A standing stone carved with spirals and handprints. Pilgrims leave salt on its shoulder.',
+    'An upright stone older than the village, its carvings rubbed soft by generations of palms.',
+  ],
+  old_cistern: [
+    'The old cistern stair: steps cut down into the dark where the village once kept its water.',
+  ],
+};
+
+export function getTerrainLore(ctx: TerrainLoreContext): string {
+  const seed = `${ctx.zoneKey}:${ctx.x}:${ctx.y}`;
+  const surface = ctx.depth === 0 && ctx.biome;
+  const deep = ctx.depth >= 4;
+
+  if (ctx.isBecomingNook) {
+    return 'A cradling sarcophagus of scrubbed chrome and surgical pity, waiting to improve upon your ancestry.';
+  }
+  if (ctx.isAscensionPylon) {
+    return 'An ascension pylon of humming alloy. The air around it tastes of lightning and endings.';
+  }
+  if (ctx.fire) return pickVariant([
+    'Open flame, hungry and loud. It is eating whatever was here.',
+    'Fire licks across the ground, throwing shadows that move faster than you do.',
+  ], seed);
+  if (ctx.ice) return pickVariant([
+    'A skin of frost-glass over the ground, creaking under its own cold.',
+    'Rime ice, blue-white and treacherous, steaming slightly as it thinks about melting.',
+  ], seed);
+  if (ctx.normality) {
+    return 'A pocket of normality gas. In here, physics is following the rules again, a little resentfully.';
+  }
+  if (ctx.liquidKind && LIQUID_LORE[ctx.liquidKind]) {
+    return pickVariant(LIQUID_LORE[ctx.liquidKind], seed);
+  }
+  if (ctx.feature && FEATURE_LORE[ctx.feature]) {
+    return pickVariant(FEATURE_LORE[ctx.feature], seed);
+  }
+
+  let base: string;
+  switch (ctx.kind) {
+    case 'furniture':
+      base = 'A piece of somebody\'s household, made by hand and mended more than once.';
+      break;
+    case 'wall': {
+      const mat = ctx.material ?? 'stone';
+      if (surface && mat !== 'chrome') base = pickVariant(SURFACE_WALLS[ctx.biome as TerrainLoreBiome], seed);
+      else base = pickVariant(UNDERGROUND_WALLS[mat], seed);
+      if (deep && mat !== 'chrome') base = `${base} ${pickVariant(DEEP_WALL_NOTE, seed + 'd')}`;
+      break;
+    }
+    case 'floor':
+      base = surface
+        ? pickVariant(SURFACE_FLOORS[ctx.biome as TerrainLoreBiome], seed)
+        : pickVariant(deep ? DEEP_FLOORS : UNDERGROUND_FLOORS, seed);
+      break;
+    case 'stairs_down':
+      base = pickVariant(STAIR_POOLS.down, seed);
+      break;
+    case 'stairs_up':
+      base = pickVariant(ctx.depth === 0 ? STAIR_POOLS.upSurface : STAIR_POOLS.up, seed);
+      break;
+    default:
+      base = pickVariant(KIND_POOLS[ctx.kind], seed);
+  }
+
+  if (ctx.landmarkId && LANDMARK_LORE[ctx.landmarkId] && (ctx.kind === 'floor') && hashText(seed + 'lm') % 5 === 0) {
+    return pickVariant(LANDMARK_LORE[ctx.landmarkId], seed);
+  }
+  return base;
+}
+
+const OVERWORLD_LORE: Record<TerrainLoreBiome, string[]> = {
+  salt_dunes: [
+    'The Salt Dunes: white ridges marching west forever, hiding wells and the bones of those who missed them.',
+    'Glaring salt-sea where the old water went. Caravans cross by night and still lose a camel or two.',
+  ],
+  bone_jungle: [
+    'The Bone Jungle: calcified forest growing from the rubble of something enormous that died here.',
+    'A canopy of pale ossified trees, loud with things that click and things that hunt the clickers.',
+  ],
+  banana_grove: [
+    'A banana grove, green and sticky and ruinously fertile. The fruit has opinions and acts on them.',
+    'A sheltered pocket of plantain and fruit-flies. Travellers rest here, cautiously.',
+  ],
+  kiln_ruins: [
+    'Kiln Ruins: the burnt-out potteries of a people who fired their dead along with their jars.',
+    'Collapsed kiln-works, still faintly warm. Scavengers argue over the shards.',
+  ],
+  fungal_marshes: [
+    'The Fungal Marshes: violet bog breathing spores into the eastern wind.',
+    'Drowned lowland furred with mushroom caps as tall as houses. Bring a mask and a grudge.',
+  ],
+  mountains: [
+    'The northern mountains: cold basalt teeth that keep the salt out and the wind in.',
+    'Broken highlands full of passes, ledges, and things that like ledges.',
+  ],
+  river: [
+    'The Salt River, winding brackish and slow toward the Brine Mere. Life clings to both banks.',
+    'Brine Mere: a shallow salt lake, still as glass, its shore white with crust.',
+  ],
+  settlement: [
+    'A settlement: water, walls, and people who will sell you both.',
+  ],
+};
+
+export function getOverworldLore(biome: TerrainLoreBiome, landmarkId: string | undefined, x: number, y: number): string {
+  const seed = `ow:${x}:${y}`;
+  if (landmarkId && LANDMARK_LORE[landmarkId]) return pickVariant(LANDMARK_LORE[landmarkId], seed);
+  return pickVariant(OVERWORLD_LORE[biome] ?? OVERWORLD_LORE.mountains, seed);
 }
