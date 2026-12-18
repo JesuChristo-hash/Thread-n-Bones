@@ -172,3 +172,9 @@ export function getLiquidColor(liquid: TileLiquid | null | undefined): string {
   if (!liquid) return '#38bdf8';
   return LIQUID_DEFS[liquid.kind]?.color ?? '#38bdf8';
 }
+
+export function isConductiveLiquid(liquid: TileLiquid | null | undefined): boolean {
+  if (!liquid || liquid.drams <= 0) return false;
+  const mix = normalizeMixture(liquid);
+  return (mix.water ?? 0) > 0 || (mix.blood ?? 0) > 0 || (mix.acid ?? 0) > 0;
+}

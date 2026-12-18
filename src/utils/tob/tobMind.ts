@@ -24,7 +24,7 @@ export function buildSentientWallActor(
     y,
     isPlayer: false,
     isFollower: true,
-    faction: 'player',
+    faction: 'newly_sentient',
     hp: maxHp,
     maxHp,
     av: isVault ? 9 : 6,

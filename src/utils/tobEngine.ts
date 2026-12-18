@@ -1,4 +1,102 @@
 import {
+  FactionId,
+  NonPlayerFactionId,
+  ALL_NON_PLAYER_FACTIONS,
+  FACTION_LABELS,
+  RitualProtocol,
+  FACTION_RITUAL_PROTOCOLS,
+  buildInitialFactionRep,
+  hydrateFactionRep,
+  getFactionDisplayName,
+  getFactionStanding,
+  areActorsHostile,
+  selectNpcTarget,
+} from './tob/tobFactions';
+
+export type { FactionId, NonPlayerFactionId, RitualProtocol };
+export {
+  ALL_NON_PLAYER_FACTIONS,
+  FACTION_LABELS,
+  FACTION_RITUAL_PROTOCOLS,
+  getFactionDisplayName,
+  getFactionStanding,
+  areActorsHostile,
+};
+
+import {
+  BitTier,
+  BitLocker,
+  PowerCellKind,
+  WeaponModKind,
+  WEAPON_MOD_DEFS,
+  UI_MOD_ORDER,
+  POWER_CELL_DEFS,
+  createEmptyBitLocker,
+  hydrateBitLocker,
+  getItemMods,
+  hasItemMod,
+  computeDisassembleYield,
+  rollArtifactExamine,
+  getCyberneticLicenseCost,
+  getUsedLicensePoints,
+} from './tob/tobArtifacts';
+
+export type { BitTier, BitLocker, PowerCellKind, WeaponModKind };
+export {
+  WEAPON_MOD_DEFS,
+  UI_MOD_ORDER,
+  POWER_CELL_DEFS,
+  getItemMods,
+  hasItemMod,
+  getCyberneticLicenseCost,
+  getUsedLicensePoints,
+};
+
+import {
+  SultanDomain,
+  enrichSultanRecords,
+  stampHistoricSitesOnOverworld,
+  getDomainHazardLiquid,
+  buildEffectiveFactionRep,
+} from './tob/tobHistory';
+import { getSatelliteVillageProfile } from './tob/tobVillages';
+import { PHASE7_ARSENAL } from './tob/tobArsenal';
+import { PHASE7_BESTIARY } from './tob/tobBestiary';
+import { PHASE7_GADGETS, GadgetKind, buildHologramDecoyActor } from './tob/tobGadgets';
+
+export type { SultanDomain };
+
+import {
+  buildAnatomyParts,
+  syncActorDynamicAnatomy,
+  computeEffectiveEgo,
+  computeUncappedMentalRank,
+  computeRecursivePsychicGlimmer,
+  buildSeveredFaceMeta,
+  physicalizeEnemyLoadout,
+} from './tob/tobBuilds';
+
+import {
+  CombatVerbId,
+  CombatCooldowns,
+  COMBAT_VERB_DEFS,
+  chebyshevDist,
+  getVisibleHostiles,
+  getValidLockedTarget,
+  cycleLockedTargetId,
+  findChargeLandingTile,
+  isManufacturedWeaponName,
+  pickApproachStep,
+  rollQudPenetrations,
+  computeEffectiveQuickness,
+  computeEffectiveMoveSpeed,
+  computeMoveEnergyCost,
+} from './tob/tobCombat';
+
+export type { CombatVerbId, CombatCooldowns };
+export { COMBAT_VERB_DEFS };
+
+import {
   DominationLink,
   buildSentientWallActor,
   swapActorBodies,
@@ -31,6 +129,7 @@ import {
   getLiquidColor,
   getMixtureSummary,
   normalizeMixture,
+  isConductiveLiquid,
 } from './tob/tobLiquids';
 
 export {
@@ -97,6 +196,7 @@ export type TileKind =
 export type OverworldBiome =
   | 'salt_dunes'
   | 'bone_jungle'
+  | 'banana_grove'
   | 'kiln_ruins'
   | 'fungal_marshes'
   | 'mountains'
@@ -110,6 +210,7 @@ export interface OverworldTile {
   y: number;
   biome: OverworldBiome;
   landmarkId?: LandmarkId;
+  historicSiteSultanIdx?: number;
   name: string;
   glyph: string;
   color: string;
@@ -117,7 +218,7 @@ export interface OverworldTile {
 }
 
 
-export type FactionId = 'player' | 'beasts' | 'undead' | 'hive' | 'zealots' | 'merchants';
+// FactionId re-exported from ./tob/tobFactions (15-faction N?N matrix)
 
 export type LogTone =
   | 'info'
@@ -129,7 +230,7 @@ export type LogTone =
   | 'mutation'
   | 'water';
 
-export type WeaponModKind = 'sharp' | 'flaming' | 'freezing' | 'masterwork';
+// WeaponModKind re-exported from ./tob/tobArtifacts (Phase 6.2 3-mod chassis)
 
 export type WeaponClass = 'long_blade' | 'axe' | 'short_blade' | 'cudgel';
 export type LongBladeStance = 'defensive' | 'dueling' | 'aggressive';
@@ -287,6 +388,7 @@ export type Genotype = 'mutant' | 'truekin';
 
 export type MutationId =
   | 'multiple_arms'
+  | 'two_headed'
   | 'carapace'
   | 'regeneration'
   | 'horns'
@@ -332,6 +434,14 @@ export const MUTATION_DEFS: Record<MutationId, MutationDef> = {
     active: false,
     cooldown: 0,
     summary: 'Grows an extra pair of arms and hands. Extra melee weapons can strike in tandem.',
+  },
+  two_headed: {
+    id: 'two_headed',
+    name: 'Two-Headed',
+    category: 'physical',
+    active: false,
+    cooldown: 0,
+    summary: 'Grows a second Head and Face slot for extra helms or wearable severed faces, and cuts ability cooldowns by 20%.',
   },
   carapace: {
     id: 'carapace',
@@ -464,47 +574,7 @@ export const CYBERNETIC_DEFS: Record<CyberneticId, CyberneticDef> = {
   },
 };
 
-export const FACTION_LABELS: Record<Exclude<FactionId, 'player'>, string> = {
-  merchants: 'Water Guild',
-  beasts: 'Salt Beasts',
-  hive: 'Chitin Hive',
-  undead: 'Ossuary Dead',
-  zealots: 'Kiln Zealots',
-};
-
-export interface RitualProtocol {
-  liquid: LiquidKind;
-  liquidLabel: string;
-  greeting: string;
-}
-
-export const FACTION_RITUAL_PROTOCOLS: Record<Exclude<FactionId, 'player'>, RitualProtocol> = {
-  merchants: {
-    liquid: 'water',
-    liquidLabel: '1 dram Fresh Water',
-    greeting: 'Live and drink. Your thirst is mine, my water is yours.',
-  },
-  beasts: {
-    liquid: 'water',
-    liquidLabel: '1 dram Fresh Water',
-    greeting: 'You pour cool water onto the salt-dust; the beast laps it and bows its head.',
-  },
-  zealots: {
-    liquid: 'oil',
-    liquidLabel: '1 dram Oil (flask)',
-    greeting: 'Oil for the kiln-joints. May your chrome never seize.',
-  },
-  hive: {
-    liquid: 'acid',
-    liquidLabel: '1 dram Acid (flask)',
-    greeting: 'A drop of caustic nectar seals the pheromone pact.',
-  },
-  undead: {
-    liquid: 'blood',
-    liquidLabel: '1 dram Blood (flask)',
-    greeting: 'A drop of warm blood upon dry bone binds the ossuary oath.',
-  },
-};
+// FACTION_LABELS, RitualProtocol, and FACTION_RITUAL_PROTOCOLS re-exported from ./tob/tobFactions
 
 export type PlayMode = 'classic' | 'roleplay' | 'wander' | 'daily';
 export type Morphotype = 'standard' | 'chimera' | 'esper';
@@ -598,10 +668,22 @@ export interface TobItem {
   unidentified?: boolean;
   unidentifiedName?: string;
   mod?: WeaponModKind;
+  mods?: WeaponModKind[];
+  powerCell?: PowerCellKind;
+  cellCharge?: number;
+  bricked?: boolean;
+  isCreditWedge?: boolean;
   valueDrams: number;
   description: string;
   x?: number;
   y?: number;
+  isVibro?: boolean;
+  quicknessBonus?: number;
+  moveSpeedBonus?: number;
+  egoBonus?: number;
+  grantsExtraHands?: boolean;
+  gadgetKind?: GadgetKind;
+  disguiseFaction?: FactionId;
 }
 
 export interface BodyPart {
@@ -612,6 +694,7 @@ export interface BodyPart {
   severed: boolean;
   regrowTurns: number;
   equipped: TobItem | null;
+  grantedByItemId?: string;
 }
 
 export interface ActiveAbilityState {
@@ -644,6 +727,7 @@ export interface TobActor {
   baseAV: number;
   baseDV: number;
   quickness: number;
+  moveSpeed?: number;
   energy: number;
   level: number;
   xp: number;
@@ -702,12 +786,17 @@ export interface TobActor {
   glotrot: boolean;
   glowcrust: boolean;
   bits: number;
+  bitLocker?: BitLocker;
+  licenseTier?: number;
+  learnedBlueprints?: string[];
   hitFlash: number;
   aiState: 'idle' | 'hunting';
   lastSeenPlayer: { x: number; y: number } | null;
   naturalAV?: number;
   customMeal?: CustomMealBuff | null;
   isDormantBody?: boolean;
+  combatCooldowns?: CombatCooldowns;
+  bossPhase?: number;
 }
 
 export interface LogEntry {
@@ -741,6 +830,10 @@ export interface SultanRecord {
   faction: FactionId;
   relicName: string;
   deeds: string[];
+  domains?: SultanDomain[];
+  hatedFaction?: FactionId;
+  historicSiteName?: string;
+  historicSiteCoords?: { x: number; y: number };
 }
 
 export interface TobQuest {
@@ -815,6 +908,7 @@ export interface TobGameState {
   pendingAudio: TobAudioCue[];
   recentPopups: Array<{ x: number; y: number; text: string; color: string }>;
   domination?: DominationLink | null;
+  lockedTargetId?: string | null;
 }
 
 // ============================================================================
@@ -869,35 +963,21 @@ export function attrMod(score: number): number {
 }
 
 export function isHostileToPlayer(state: TobGameState, actor: TobActor): boolean {
-  if (actor.isPlayer || actor.isFollower || actor.isMerchant) return false;
-  return (state.factionRep[actor.faction] ?? -100) < 0;
+  if (actor.isPlayer || actor.isFollower || actor.isMerchant || actor.isDormantBody) return false;
+  const effRep = buildEffectiveFactionRep(state.factionRep, state.player, state.sultans);
+  return areActorsHostile(state.player, actor, effRep);
 }
 
 // ============================================================================
 // Body Parts Builder
 // ============================================================================
-export function buildBodyParts(hasMultipleArms: boolean): BodyPart[] {
-  const parts: BodyPart[] = [
-    { id: 'head', label: 'Head', slot: 'head', severable: false, severed: false, regrowTurns: 0, equipped: null },
-    { id: 'face', label: 'Face', slot: 'face', severable: true, severed: false, regrowTurns: 0, equipped: null },
-    { id: 'body', label: 'Body', slot: 'body', severable: false, severed: false, regrowTurns: 0, equipped: null },
-    { id: 'back', label: 'Back', slot: 'back', severable: false, severed: false, regrowTurns: 0, equipped: null },
-    { id: 'r_arm', label: 'Right Arm', slot: 'arm', severable: true, severed: false, regrowTurns: 0, equipped: null },
-    { id: 'l_arm', label: 'Left Arm', slot: 'arm', severable: true, severed: false, regrowTurns: 0, equipped: null },
-    { id: 'r_hand', label: 'Right Hand', slot: 'hand', severable: true, severed: false, regrowTurns: 0, equipped: null },
-    { id: 'l_hand', label: 'Left Hand', slot: 'hand', severable: true, severed: false, regrowTurns: 0, equipped: null },
-    { id: 'feet', label: 'Feet', slot: 'feet', severable: true, severed: false, regrowTurns: 0, equipped: null },
-    { id: 'missile', label: 'Missile Weapon', slot: 'missile', severable: false, severed: false, regrowTurns: 0, equipped: null },
-  ];
-  if (hasMultipleArms) {
-    parts.push(
-      { id: 'r_arm_2', label: 'Lower Right Arm', slot: 'arm', severable: true, severed: false, regrowTurns: 0, equipped: null },
-      { id: 'l_arm_2', label: 'Lower Left Arm', slot: 'arm', severable: true, severed: false, regrowTurns: 0, equipped: null },
-      { id: 'r_hand_2', label: 'Lower Right Hand', slot: 'hand', severable: true, severed: false, regrowTurns: 0, equipped: null },
-      { id: 'l_hand_2', label: 'Lower Left Hand', slot: 'hand', severable: true, severed: false, regrowTurns: 0, equipped: null }
-    );
-  }
-  return parts;
+export function buildBodyParts(hasMultipleArmsOrMutations: boolean | MutationId[]): BodyPart[] {
+  const muts = Array.isArray(hasMultipleArmsOrMutations)
+    ? hasMultipleArmsOrMutations
+    : hasMultipleArmsOrMutations
+      ? (['multiple_arms'] as MutationId[])
+      : [];
+  return buildAnatomyParts(muts) as BodyPart[];
 }
 
 // ============================================================================
@@ -938,9 +1018,18 @@ interface ItemTemplate {
   unidentified?: boolean;
   unidentifiedName?: string;
   mod?: WeaponModKind;
+  mods?: WeaponModKind[];
+  powerCell?: PowerCellKind;
+  cellCharge?: number;
+  isCreditWedge?: boolean;
   valueDrams: number;
   minDepth: number;
   description: string;
+  isVibro?: boolean;
+  quicknessBonus?: number;
+  moveSpeedBonus?: number;
+  egoBonus?: number;
+  grantsExtraHands?: boolean;
 }
 
 const ITEM_TEMPLATES: ItemTemplate[] = [
@@ -1627,6 +1716,94 @@ const ITEM_TEMPLATES: ItemTemplate[] = [
     description: 'Razor-edged zetachrome cleaver forged for the Endless Abyss.',
   },
   {
+    name: 'Vibroblade',
+    kind: 'weapon',
+    slot: 'hand',
+    weaponClass: 'long_blade',
+    glyph: '/',
+    color: '#22d3ee',
+    diceCount: 1,
+    diceSides: 8,
+    dmgBonus: 1,
+    basePV: 4,
+    maxPV: 4,
+    isVibro: true,
+    valueDrams: 115,
+    minDepth: 3,
+    description: 'Oscillating monomolecular blade whose penetration automatically matches enemy AV.',
+  },
+  {
+    name: 'Vibrokhopesh',
+    kind: 'weapon',
+    slot: 'hand',
+    weaponClass: 'long_blade',
+    glyph: '/',
+    color: '#38bdf8',
+    diceCount: 1,
+    diceSides: 10,
+    dmgBonus: 2,
+    basePV: 5,
+    maxPV: 5,
+    isVibro: true,
+    hitBonus: 1,
+    valueDrams: 175,
+    minDepth: 5,
+    description: 'Hooked harmonic saber engineered to shear straight through chrome plate.',
+  },
+  ...PHASE7_ARSENAL,
+  {
+    name: 'Hydraulic Stride Boots',
+    kind: 'armor',
+    slot: 'feet',
+    glyph: '[',
+    color: '#5eead4',
+    av: 1,
+    dv: 1,
+    moveSpeedBonus: 35,
+    valueDrams: 95,
+    minDepth: 2,
+    description: 'Pneumatic tendon-assisted boots (+35 Move Speed).',
+  },
+  {
+    name: 'Chrono-Weave Bracers',
+    kind: 'armor',
+    slot: 'arm',
+    glyph: '[',
+    color: '#fde047',
+    av: 1,
+    dv: 1,
+    quicknessBonus: 20,
+    valueDrams: 145,
+    minDepth: 4,
+    description: 'Phase-synced brass vambraces that accelerate neural throughput (+20 Quickness).',
+  },
+  {
+    name: 'Helping Hands',
+    kind: 'armor',
+    slot: 'back',
+    glyph: ']',
+    color: '#fbbf24',
+    av: 1,
+    dv: 0,
+    grantsExtraHands: true,
+    valueDrams: 165,
+    minDepth: 3,
+    description: 'Articulated chrome harness worn on the Back that unfolds two extra mechanical hands for wielding weapons.',
+  },
+  {
+    name: 'Gilded Death Mask',
+    kind: 'armor',
+    slot: 'face',
+    glyph: '"',
+    color: '#e879f9',
+    av: 1,
+    dv: 0,
+    egoBonus: 2,
+    valueDrams: 120,
+    minDepth: 2,
+    description: 'Beaten gold funerary visage of an old sultanate courtier (+2 EGO while worn).',
+  },
+  {
     name: 'Zetachrome Plate',
     kind: 'armor',
     slot: 'body',
@@ -1732,6 +1909,16 @@ const ITEM_TEMPLATES: ItemTemplate[] = [
     description: 'Adds 2 drams of Warm Static to your flasks. Scrambles reality on whatever it touches.',
   },
   {
+    name: 'Cybernetic Credit Wedge',
+    kind: 'relic',
+    glyph: '$',
+    color: '#22d3ee',
+    isCreditWedge: true,
+    valueDrams: 65,
+    minDepth: 1,
+    description: 'True Kin arcology license wedge. Redeem at a Becoming Nook [N] for +2 Cybernetic License Tier.',
+  },
+  {
     name: 'Spray-a-Brain Canister',
     kind: 'consumable',
     glyph: '!',
@@ -1794,7 +1981,7 @@ const ENEMY_TEMPLATES: EnemyTemplate[] = [
   },
   {
     name: 'Worker Ant',
-    faction: 'hive',
+    faction: 'insects',
     spriteSlug: 'workerant',
     glyph: 'a',
     color: '#f59e0b',
@@ -1858,7 +2045,7 @@ const ENEMY_TEMPLATES: EnemyTemplate[] = [
   },
   {
     name: 'Cave Scorpion',
-    faction: 'hive',
+    faction: 'insects',
     spriteSlug: 'scorpion',
     glyph: 'x',
     color: '#a3e635',
@@ -1921,7 +2108,7 @@ const ENEMY_TEMPLATES: EnemyTemplate[] = [
   },
   {
     name: 'Mantis Stalker',
-    faction: 'hive',
+    faction: 'insects',
     spriteSlug: 'mantis',
     glyph: 'M',
     color: '#4ade80',
@@ -2030,7 +2217,7 @@ const ENEMY_TEMPLATES: EnemyTemplate[] = [
   },
   {
     name: 'Eater Laser Turret',
-    faction: 'zealots',
+    faction: 'robots',
     spriteSlug: 'turret',
     glyph: 'T',
     color: '#38bdf8',
@@ -2053,7 +2240,7 @@ const ENEMY_TEMPLATES: EnemyTemplate[] = [
   },
   {
     name: 'Chrome Beetle',
-    faction: 'hive',
+    faction: 'insects',
     spriteSlug: 'beetle',
     glyph: 'B',
     color: '#e2e8f0',
@@ -2096,11 +2283,192 @@ const ENEMY_TEMPLATES: EnemyTemplate[] = [
     aiRole: 'skirmisher',
     rangedRange: 5,
   },
+  // Phase 6.1: Ecosystem Expansion Fauna (Oozes, Robots, Apes, Hive, Chrome Templars, Sultan Cults)
+  {
+    name: 'Caustic Ooze',
+    faction: 'oozes',
+    spriteSlug: 'puffer',
+    glyph: 'j',
+    color: '#84cc16',
+    minDepth: 1,
+    maxDepth: 6,
+    hp: 30,
+    av: 2,
+    dv: 2,
+    quickness: 78,
+    str: 16,
+    agi: 10,
+    xp: 65,
+    weaponName: 'acidic pseudopod',
+    diceCount: 1,
+    diceSides: 7,
+    basePV: 6,
+    maxPV: 8,
+    aiRole: 'melee',
+  },
+  {
+    name: 'Mycelial Stalker',
+    faction: 'hive',
+    spriteSlug: 'puffer',
+    glyph: 'f',
+    color: '#c084fc',
+    minDepth: 1,
+    maxDepth: 6,
+    hp: 32,
+    av: 4,
+    dv: 6,
+    quickness: 96,
+    str: 16,
+    agi: 15,
+    xp: 75,
+    weaponName: 'hypha whip',
+    diceCount: 1,
+    diceSides: 6,
+    basePV: 5,
+    maxPV: 8,
+    aiRole: 'melee',
+  },
+  {
+    name: 'Salvage Automaton',
+    faction: 'robots',
+    spriteSlug: 'turret',
+    glyph: 'R',
+    color: '#7dd3fc',
+    minDepth: 1,
+    maxDepth: 99,
+    hp: 38,
+    av: 7,
+    dv: 4,
+    quickness: 92,
+    str: 18,
+    agi: 13,
+    xp: 95,
+    weaponName: 'arc-cutter',
+    diceCount: 1,
+    diceSides: 8,
+    basePV: 7,
+    maxPV: 10,
+    aiRole: 'melee',
+  },
+  {
+    name: 'Cavern Silverback',
+    faction: 'apes',
+    spriteSlug: 'saltback',
+    glyph: 'A',
+    color: '#e2e8f0',
+    minDepth: 1,
+    maxDepth: 5,
+    hp: 40,
+    av: 4,
+    dv: 7,
+    quickness: 104,
+    str: 21,
+    agi: 16,
+    xp: 92,
+    weaponName: 'crushing fist',
+    diceCount: 1,
+    diceSides: 8,
+    basePV: 7,
+    maxPV: 10,
+    aiRole: 'melee',
+  },
+  {
+    name: 'Chrome Templar Squire',
+    faction: 'chrome_zealots',
+    spriteSlug: 'saltback',
+    glyph: 'P',
+    color: '#f8fafc',
+    minDepth: 2,
+    maxDepth: 99,
+    hp: 44,
+    av: 8,
+    dv: 6,
+    quickness: 100,
+    str: 19,
+    agi: 15,
+    xp: 125,
+    weaponName: 'fullerite broadsword',
+    diceCount: 1,
+    diceSides: 9,
+    basePV: 8,
+    maxPV: 11,
+    aiRole: 'melee',
+  },
+  {
+    name: 'First-Reign Cultist',
+    faction: 'cult_1',
+    spriteSlug: 'saltback',
+    glyph: 'c',
+    color: '#fbbf24',
+    minDepth: 1,
+    maxDepth: 99,
+    hp: 28,
+    av: 4,
+    dv: 6,
+    quickness: 98,
+    str: 15,
+    agi: 15,
+    xp: 72,
+    weaponName: 'ritual khopesh',
+    diceCount: 1,
+    diceSides: 6,
+    basePV: 6,
+    maxPV: 8,
+    aiRole: 'skirmisher',
+    rangedRange: 5,
+  },
+  {
+    name: 'Second-Reign Devotee',
+    faction: 'cult_2',
+    spriteSlug: 'saltback',
+    glyph: 'c',
+    color: '#f97316',
+    minDepth: 2,
+    maxDepth: 99,
+    hp: 36,
+    av: 5,
+    dv: 6,
+    quickness: 100,
+    str: 17,
+    agi: 15,
+    xp: 96,
+    weaponName: 'anointed cleaver',
+    diceCount: 1,
+    diceSides: 8,
+    basePV: 7,
+    maxPV: 10,
+    aiRole: 'melee',
+  },
+  {
+    name: 'Third-Reign Acolyte',
+    faction: 'cult_3',
+    spriteSlug: 'saltback',
+    glyph: 'c',
+    color: '#fb7185',
+    minDepth: 2,
+    maxDepth: 99,
+    hp: 34,
+    av: 5,
+    dv: 7,
+    quickness: 102,
+    str: 16,
+    agi: 17,
+    xp: 104,
+    weaponName: 'crimson pike',
+    diceCount: 1,
+    diceSides: 8,
+    basePV: 7,
+    maxPV: 10,
+    aiRole: 'skirmisher',
+    rangedRange: 5,
+  },
+  ...(PHASE7_BESTIARY as unknown as EnemyTemplate[]),
 ];
 
 const BIOME_META: Record<OverworldBiome, { name: string; glyph: string; color: string }> = {
   salt_dunes: { name: 'Salt Dunes', glyph: '~', color: '#e6d5a7' },
   bone_jungle: { name: 'Bone Jungle', glyph: 'T', color: '#86efac' },
+  banana_grove: { name: 'Banana Grove', glyph: '?', color: '#facc15' },
   kiln_ruins: { name: 'Kiln Ruins', glyph: 'Π', color: '#fca5a5' },
   fungal_marshes: { name: 'Fungal Marshes', glyph: '"', color: '#c084fc' },
   mountains: { name: 'Spindle Mountains', glyph: '^', color: '#cbd5e1' },
@@ -2111,13 +2479,16 @@ const BIOME_META: Record<OverworldBiome, { name: string; glyph: string; color: s
 // ============================================================================
 // Derived Combat Stats
 // ============================================================================
+export function getActorEffectiveEgo(actor: TobActor): number {
+  return computeEffectiveEgo(actor);
+}
+
 export function getMutationRank(actor: TobActor, id: MutationId): number {
   if (!actor.mutations.includes(id)) return 0;
   const base = Math.max(1, actor.mutationRanks?.[id] ?? 1);
-  // EGO mental rank bonus (Qud parity)
   const isMental = MUTATION_DEFS[id]?.category === 'mental';
-  const egoBonus = isMental ? Math.max(0, Math.min(4, attrMod(actor.attrs.ego))) : 0;
-  return base + egoBonus;
+  if (!isMental) return base;
+  return computeUncappedMentalRank(base, getActorEffectiveEgo(actor), attrMod);
 }
 
 export function getInstalledCybernetics(actor: TobActor): CyberneticId[] {
@@ -2220,10 +2591,42 @@ export interface WeaponProfile {
   diceSides: number;
   dmgBonus: number;
   pv: number;
+  maxPV?: number;
+  uncappedPV?: number;
+  isVibro?: boolean;
   hitBonus: number;
   canDismember: boolean;
   weaponClass?: WeaponClass;
   mod?: WeaponModKind;
+}
+
+export function getActorEffectiveQuickness(actor: TobActor): number {
+  let gearQn = 0;
+  for (const bp of actor.bodyParts) {
+    if (!bp.severed && bp.equipped?.quicknessBonus) {
+      gearQn += bp.equipped.quicknessBonus;
+    }
+  }
+  return computeEffectiveQuickness(actor.quickness, gearQn, 0);
+}
+
+export function getActorMoveSpeed(actor: TobActor): number {
+  let gearMs = 0;
+  for (const bp of actor.bodyParts) {
+    if (!bp.severed && bp.equipped?.moveSpeedBonus) {
+      gearMs += bp.equipped.moveSpeedBonus;
+    }
+  }
+  return computeEffectiveMoveSpeed(
+    actor.moveSpeed ?? 100,
+    gearMs,
+    actor.sprintTurns > 0,
+    actor.isPlayer && isOverburdened(actor)
+  );
+}
+
+export function getActorMoveCost(actor: TobActor): number {
+  return computeMoveEnergyCost(getActorMoveSpeed(actor));
 }
 
 export function getActorWeapons(actor: TobActor): WeaponProfile[] {
@@ -2255,6 +2658,9 @@ export function getActorWeapons(actor: TobActor): WeaponProfile[] {
         diceSides: eq.diceSides ?? 4,
         dmgBonus: (eq.dmgBonus ?? 0) + stanceDmg,
         pv: Math.max(1, Math.min(maxPV, basePV + strBonus)),
+        maxPV,
+        uncappedPV: Math.max(1, basePV + strBonus),
+        isVibro: Boolean(eq.isVibro),
         hitBonus: (eq.hitBonus ?? 0) + (eq.mod === 'masterwork' ? 1 : 0) + stanceHit + mealHit,
         canDismember: Boolean(eq.canDismember) || (wClass === 'axe' && Boolean(actor.skills?.includes('axe_cleave'))),
         weaponClass: wClass,
@@ -2271,6 +2677,8 @@ export function getActorWeapons(actor: TobActor): WeaponProfile[] {
         diceSides: 8,
         dmgBonus: 1,
         pv: Math.max(1, Math.min(10, 7 + strBonus)),
+        maxPV: 10,
+        uncappedPV: Math.max(1, 7 + strBonus),
         hitBonus: 1,
         canDismember: false,
       });
@@ -2282,6 +2690,8 @@ export function getActorWeapons(actor: TobActor): WeaponProfile[] {
         diceSides: nw.diceSides,
         dmgBonus: 0,
         pv: Math.max(1, Math.min(nw.maxPV, nw.basePV + strBonus)),
+        maxPV: nw.maxPV,
+        uncappedPV: Math.max(1, nw.basePV + strBonus),
         hitBonus: 0,
         canDismember: nw.name.includes('cleaver') || nw.name.includes('scythe') || nw.name.includes('maul'),
       });
@@ -2460,7 +2870,7 @@ function generateOverworld(rng: { rngState: number }): OverworldTile[] {
         } else {
           // Central basin: Bone Jungle with pockets of Kiln Ruins
           const ruinNoise = Math.sin(x * 0.55) * Math.cos(y * 0.55) + (nextRand(rng) - 0.5) * 0.6;
-          biome = ruinNoise > 0.35 ? 'kiln_ruins' : 'bone_jungle';
+          biome = ruinNoise > 0.35 ? 'kiln_ruins' : ruinNoise < -0.28 ? 'banana_grove' : 'bone_jungle';
         }
       }
 
@@ -2689,6 +3099,11 @@ function createItemFromTemplate(
     dmgBonus: tpl.dmgBonus,
     basePV: tpl.basePV,
     maxPV: tpl.maxPV,
+    isVibro: tpl.isVibro,
+    quicknessBonus: tpl.quicknessBonus,
+    moveSpeedBonus: tpl.moveSpeedBonus,
+    egoBonus: tpl.egoBonus,
+    grantsExtraHands: tpl.grantsExtraHands,
     hitBonus: tpl.hitBonus,
     canDismember: tpl.canDismember,
     isPickaxe: tpl.isPickaxe,
@@ -2712,6 +3127,10 @@ function createItemFromTemplate(
     unidentified: tpl.unidentified,
     unidentifiedName: tpl.unidentifiedName,
     mod: tpl.mod,
+    mods: tpl.mods ? [...tpl.mods] : tpl.mod ? [tpl.mod] : undefined,
+    powerCell: tpl.powerCell,
+    cellCharge: tpl.cellCharge,
+    isCreditWedge: tpl.isCreditWedge,
     valueDrams: tpl.valueDrams,
     description: tpl.description,
     x,
@@ -2878,13 +3297,163 @@ function populateStratum(
     }
   }
 
-  // Tier 4: Spawn an engraved Sultan Relic in Stratum 1+ or Kiln Ruins
-  const relicChance = state.depth >= 1 ? 0.65 : biome === 'kiln_ruins' ? 0.35 : 0;
-  if (state.sultans && state.sultans.length > 0 && nextRand(state) < relicChance) {
-    const rPt = pickOne(state, floorCoords);
-    if (rPt && !occupied.has(idxOf(rPt.x, rPt.y))) {
-      const sultan = state.sultans[randInt(state, 0, state.sultans.length - 1)];
-      state.groundItems.push(createSultanRelic(state, sultan, rPt.x, rPt.y));
+  // Phase 6.3: Historic Site domain hazards, cult garrison, & guaranteed Sultan Relic
+  const owTileNow = state.overworld[owIdxOf(state.owX, state.owY)];
+  const siteSultan =
+    typeof owTileNow?.historicSiteSultanIdx === 'number'
+      ? state.sultans[owTileNow.historicSiteSultanIdx]
+      : undefined;
+
+  if (siteSultan) {
+    const hazardLiquid = getDomainHazardLiquid(siteSultan.domains?.[0]);
+    for (let h = 0; h < 6; h++) {
+      const hPt = pickOne(state, floorCoords);
+      if (hPt && state.tiles[idxOf(hPt.x, hPt.y)].kind === 'floor') {
+        state.tiles[idxOf(hPt.x, hPt.y)].liquid = { kind: hazardLiquid, drams: 5 };
+      }
+    }
+    if (state.depth >= 1) {
+      const rPt = pickOne(state, floorCoords);
+      if (rPt && !occupied.has(idxOf(rPt.x, rPt.y))) {
+        state.groundItems.push(createSultanRelic(state, siteSultan, rPt.x, rPt.y));
+      }
+    }
+  } else {
+    // Tier 4: Spawn an engraved Sultan Relic in Stratum 1+ or Kiln Ruins
+    const relicChance = state.depth >= 1 ? 0.65 : biome === 'kiln_ruins' ? 0.35 : 0;
+    if (state.sultans && state.sultans.length > 0 && nextRand(state) < relicChance) {
+      const rPt = pickOne(state, floorCoords);
+      if (rPt && !occupied.has(idxOf(rPt.x, rPt.y))) {
+        const sultan = state.sultans[randInt(state, 0, state.sultans.length - 1)];
+        state.groundItems.push(createSultanRelic(state, sultan, rPt.x, rPt.y));
+      }
+    }
+  }
+
+  // Phase 6.3: Satellite Village Mayor & Town Warden (Salt-Well Outpost / Spindle Bazaar)
+  const satVillage = state.depth === 0 && owTileNow ? getSatelliteVillageProfile(owTileNow.name, state.sultans) : null;
+  if (satVillage) {
+    const mPt = floorCoords.find((c) => !occupied.has(idxOf(c.x, c.y)) && Math.hypot(c.x - spawn.x, c.y - spawn.y) >= 3);
+    if (mPt) {
+      occupied.add(idxOf(mPt.x, mPt.y));
+      state.enemies.push({
+        id: `mayor-${state.nextId++}`,
+        name: satVillage.mayorName,
+        isPlayer: false,
+        isFollower: false,
+        isMerchant: true,
+        faction: 'merchants',
+        mutations: [],
+        cybernetic: null,
+        abilities: [],
+        bodyParts: buildBodyParts(false),
+        x: mPt.x,
+        y: mPt.y,
+        hp: 55,
+        maxHp: 55,
+        attrs: { str: 14, agi: 14, tou: 16, int: 18, wil: 18, ego: 20 },
+        baseAV: 4,
+        baseDV: 6,
+        quickness: 100,
+        energy: 0,
+        level: 4,
+        xp: 0,
+        xpReward: 0,
+        glyph: 'M',
+        color: '#fde047',
+        naturalWeapon: { name: 'ceremonial staff', diceCount: 1, diceSides: 6, basePV: 5, maxPV: 7 },
+        inventory: [],
+        waterDrams: 80,
+        thirst: 0,
+        bleedTurns: 0,
+        ammo: 0,
+        bits: 0,
+        sprintTurns: 0,
+        sprintCooldown: 0,
+        salveTurns: 0,
+        shadeTurns: 0,
+        temp: 25,
+        burnTurns: 0,
+        freezeTurns: 0,
+        poisonTurns: 0,
+        glotrot: false,
+        glowcrust: false,
+        hitFlash: 0,
+        aiState: 'idle',
+        lastSeenPlayer: null,
+      });
+    }
+    const wPt = floorCoords.find((c) => !occupied.has(idxOf(c.x, c.y)) && Math.hypot(c.x - spawn.x, c.y - spawn.y) >= 4);
+    if (wPt) {
+      occupied.add(idxOf(wPt.x, wPt.y));
+      state.enemies.push({
+        id: `warden-${state.nextId++}`,
+        name: satVillage.wardenName,
+        isPlayer: false,
+        isFollower: false,
+        aiRole: 'melee',
+        faction: 'merchants',
+        mutations: [],
+        cybernetic: null,
+        abilities: [],
+        bodyParts: buildBodyParts(false),
+        x: wPt.x,
+        y: wPt.y,
+        hp: 75,
+        maxHp: 75,
+        attrs: { str: 20, agi: 18, tou: 20, int: 14, wil: 18, ego: 16 },
+        baseAV: 8,
+        baseDV: 7,
+        quickness: 108,
+        energy: 0,
+        level: 6,
+        xp: 0,
+        xpReward: 120,
+        glyph: 'W',
+        color: '#38bdf8',
+        naturalWeapon: { name: 'warden halberd', diceCount: 2, diceSides: 6, basePV: 9, maxPV: 12 },
+        inventory: [],
+        waterDrams: 40,
+        thirst: 0,
+        bleedTurns: 0,
+        ammo: 0,
+        bits: 0,
+        sprintTurns: 0,
+        sprintCooldown: 0,
+        salveTurns: 0,
+        shadeTurns: 0,
+        temp: 25,
+        burnTurns: 0,
+        freezeTurns: 0,
+        poisonTurns: 0,
+        glotrot: false,
+        glowcrust: false,
+        hitFlash: 0,
+        aiState: 'idle',
+        lastSeenPlayer: null,
+      });
+    }
+    pushLog(state, `${satVillage.mayorName} greets you: "${satVillage.errandNote}"`, 'system');
+    const errandId = `errand-${satVillage.settlementName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+    if (state.quests && !state.quests.some((q) => q.id === errandId)) {
+      const targetSultan = state.sultans[satVillage.reveredSultanIdx];
+      state.quests = [
+        ...state.quests,
+        {
+          id: errandId,
+          title: `Errand of ${satVillage.settlementName}`,
+          giver: satVillage.mayorName,
+          description: satVillage.errandNote,
+          kind: 'relic',
+          targetCount: 1,
+          progress: 0,
+          rewardDrams: 60,
+          rewardXp: 150,
+          completed: false,
+          targetSultanIdx: targetSultan?.index ?? 0,
+        },
+      ];
+      pushLog(state, `New Village Errand logged in Journal [J]: Errand of ${satVillage.settlementName}.`, 'loot');
     }
   }
 
@@ -2905,7 +3474,7 @@ function populateStratum(
       const tpl = pickOne(state, pool);
       const depthScale = Math.max(0, state.depth - tpl.minDepth);
       const maxHp = tpl.hp + depthScale * 4;
-      state.enemies.push({
+      const spawnedEnemy: TobActor = {
         id: `enemy-${state.nextId++}`,
         name: tpl.name,
         isPlayer: false,
@@ -2960,7 +3529,9 @@ function populateStratum(
         hitFlash: 0,
         aiState: 'idle',
         lastSeenPlayer: null,
-      });
+      };
+      physicalizeEnemyLoadout(spawnedEnemy, tpl, depthScale, () => state.nextId++, isManufacturedWeaponName);
+      state.enemies.push(spawnedEnemy);
       placed = true;
     }
   }
@@ -3155,6 +3726,7 @@ export const CASTE_DEFS: Record<
 
 export const MUTATION_COSTS: Record<MutationId, number> = {
   multiple_arms: 4,
+  two_headed: 4,
   carapace: 3,
   regeneration: 4,
   horns: 3,
@@ -3199,7 +3771,7 @@ export const STARTING_VILLAGE_DEFS: Record<
   oakhaven: {
     id: 'oakhaven',
     name: 'Oakhaven Cistern',
-    summary: 'Walled central oasis with Elder Mehmed, Tinker-Adept Yael, and a Becoming Nook.',
+    summary: 'Canonical starter oasis ("Jobbo" to locals) with Elder Mehmed, Tinker-Adept Yael\'s artifact quest, and a Becoming Nook.',
   },
   salt_well: {
     id: 'salt_well',
@@ -3263,17 +3835,11 @@ export function getDailyTobSeed(): string {
 }
 
 export function getPsychicGlimmer(actor: TobActor): number {
-  if (actor.genotype !== 'mutant') return 0;
-  let mentalRankTotal = 0;
-  for (const m of actor.mutations) {
-    if (MUTATION_DEFS[m]?.category === 'mental') {
-      mentalRankTotal += getMutationRank(actor, m);
-    }
-  }
-  if (mentalRankTotal === 0) return 0;
-  const egoBonus = Math.max(0, actor.attrs.ego - 16);
-  const esperBonus = actor.morphotype === 'esper' ? 4 : 0;
-  return mentalRankTotal * 3 + egoBonus + esperBonus;
+  return computeRecursivePsychicGlimmer<MutationId, TobItem, BodyPart>(
+    actor,
+    (m) => getMutationRank(actor, m),
+    (m) => MUTATION_DEFS[m]?.category === 'mental'
+  );
 }
 
 export function makeBaseAttrs(genotype: Genotype, offsets?: Partial<Attributes>): Attributes {
@@ -3462,7 +4028,8 @@ const SULTAN_DEEDS_B = [
   'raised twin cisterns that still hum with Eater machinery',
   'taught the guild-keepers to read futures in rusted gears',
 ];
-const SULTAN_FACTIONS: FactionId[] = ['merchants', 'beasts', 'hive', 'undead', 'zealots'];
+const SULTAN_CULT_FACTIONS: FactionId[] = ['cult_1', 'cult_2', 'cult_3'];
+const SULTAN_EXTRA_FACTIONS: FactionId[] = ['merchants', 'robots', 'zealots', 'chrome_zealots', 'apes'];
 
 function generateSultanHistory(rng: { rngState: number }): SultanRecord[] {
   const usedNames = new Set<string>();
@@ -3472,7 +4039,10 @@ function generateSultanHistory(rng: { rngState: number }): SultanRecord[] {
     while (usedNames.has(name)) name = pickOne(rng, SULTAN_FIRST);
     usedNames.add(name);
     const epithet = pickOne(rng, SULTAN_EPITHET);
-    const faction = SULTAN_FACTIONS[(i + randInt(rng, 0, SULTAN_FACTIONS.length - 1)) % SULTAN_FACTIONS.length];
+    const faction =
+      i < SULTAN_CULT_FACTIONS.length
+        ? SULTAN_CULT_FACTIONS[i]
+        : pickOne(rng, SULTAN_EXTRA_FACTIONS);
     const relicName = `${pickOne(rng, SULTAN_RELIC_MATS)} ${pickOne(rng, SULTAN_RELIC_NOUNS)} of ${name}`;
     const deed1 = `In the ${SULTAN_ERAS[i]}, ${name} ${epithet} ${pickOne(rng, SULTAN_DEEDS_A)}.`;
     const deed2 = `Chronicles record that ${name} ${pickOne(rng, SULTAN_DEEDS_B)}.`;
@@ -3486,7 +4056,7 @@ function generateSultanHistory(rng: { rngState: number }): SultanRecord[] {
       deeds: [deed1, deed2],
     });
   }
-  return list;
+  return enrichSultanRecords(list, rng);
 }
 
 function generateInitialQuests(sultans: SultanRecord[]): TobQuest[] {
@@ -3737,7 +4307,7 @@ export function createInitialTobState(
   }
 
   const findTpl = (name: string) => ITEM_TEMPLATES.find((t) => t.name === name)!;
-  const bodyParts = buildBodyParts(mutations.includes('multiple_arms'));
+  const bodyParts = buildBodyParts(mutations);
   const rHand = bodyParts.find((bp) => bp.id === 'r_hand');
   const lHand = bodyParts.find((bp) => bp.id === 'l_hand');
   const torso = bodyParts.find((bp) => bp.id === 'body');
@@ -3912,27 +4482,11 @@ export function createInitialTobState(
   };
 
   const sultans = generateSultanHistory(rng);
+  stampHistoricSitesOnOverworld(overworld, sultans, owIdxOf);
   const quests = generateInitialQuests(sultans);
 
   const consulBonus = caste === 'consul' ? 100 : 0;
-  const factionRep: Record<FactionId, number> =
-    playMode === 'wander'
-      ? {
-          player: 500,
-          merchants: 150 + consulBonus,
-          beasts: 0 + consulBonus,
-          hive: 0 + consulBonus,
-          undead: 0 + consulBonus,
-          zealots: 0 + consulBonus,
-        }
-      : {
-          player: 500,
-          merchants: 100 + consulBonus,
-          beasts: -150 + consulBonus,
-          hive: -150 + consulBonus,
-          undead: -200 + consulBonus,
-          zealots: -100 + consulBonus,
-        };
+  const factionRep: Record<FactionId, number> = buildInitialFactionRep(playMode, consulBonus);
 
   const state: TobGameState = {
     seed: actualSeed,
@@ -4022,22 +4576,19 @@ function rollExplodingD10Minus2(state: { rngState: number }): number {
 function rollPenetrations(
   state: { rngState: number },
   pv: number,
-  av: number
+  av: number,
+  maxPV?: number,
+  isVibro = false,
+  bonusPV = 0
 ): number {
-  let penetrations = 0;
-  let currentPV = pv;
-  for (let tier = 0; tier < 8; tier++) {
-    let beats = 0;
-    for (let k = 0; k < 3; k++) {
-      const roll = currentPV + rollExplodingD10Minus2(state);
-      if (roll > av) beats++;
-    }
-    if (beats === 0) break;
-    penetrations++;
-    if (beats < 3) break;
-    currentPV -= 2;
-  }
-  return penetrations;
+  return rollQudPenetrations(
+    (min, max) => randInt(state, min, max),
+    pv,
+    av,
+    maxPV,
+    isVibro,
+    bonusPV
+  );
 }
 
 function attemptDismember(
@@ -4058,14 +4609,21 @@ function attemptDismember(
     victimLimb.equipped = null;
   }
 
+  const faceMeta =
+    victimLimb.slot === 'face'
+      ? buildSeveredFaceMeta(defender.name, defender.level, defender.isBoss, defender.isLegendary)
+      : null;
   const limbItem: TobItem = {
     id: `limb-${state.nextId++}`,
     name: `${defender.name}'s Severed ${victimLimb.label}`,
     kind: 'limb',
-    glyph: '%',
-    color: '#ef4444',
-    valueDrams: 3,
-    description: `A freshly severed ${victimLimb.label.toLowerCase()} still slick with blood.`,
+    ...(faceMeta ? { slot: 'face' as BodyPartSlot, egoBonus: faceMeta.egoBonus } : {}),
+    glyph: faceMeta ? '"' : '%',
+    color: faceMeta ? '#f472b6' : '#ef4444',
+    valueDrams: faceMeta ? faceMeta.valueDrams : 3,
+    description: faceMeta
+      ? faceMeta.description
+      : `A freshly severed ${victimLimb.label.toLowerCase()} still slick with blood.`,
     x: defender.x,
     y: defender.y,
   };
@@ -4096,7 +4654,8 @@ function resolveSingleWeaponSwing(
   attacker: TobActor,
   defender: TobActor,
   weapon: WeaponProfile,
-  isOffhand: boolean
+  isOffhand: boolean,
+  bonusPV = 0
 ): void {
   if (defender.hp <= 0) return;
 
@@ -4118,32 +4677,50 @@ function resolveSingleWeaponSwing(
 
   const atkName = attacker.isPlayer ? 'You' : `The ${attacker.name}`;
   const defName = defender.isPlayer ? 'you' : `the ${defender.name}`;
+  const isPlayerInvolved =
+    attacker.isPlayer || defender.isPlayer || Boolean(attacker.isFollower) || Boolean(defender.isFollower);
+  const isObserved =
+    isPlayerInvolved ||
+    state.visible[idxOf(attacker.x, attacker.y)] === 1 ||
+    state.visible[idxOf(defender.x, defender.y)] === 1;
 
   if (isFumble || (!isCrit && hitRoll < targetDV)) {
-    if (!isOffhand) {
+    if (!isOffhand && isObserved) {
       pushLog(
         state,
         `${atkName} ${attacker.isPlayer ? 'miss' : 'misses'} ${defName} (${hitRoll} vs DV ${targetDV}).`,
         'info'
       );
       state.recentPopups.push({ x: defender.x, y: defender.y, text: 'MISS', color: '#94a3b8' });
-      state.pendingAudio.push('miss');
+      if (isPlayerInvolved) state.pendingAudio.push('miss');
     }
     return;
   }
 
-  const effectivePV = weapon.pv + (isCrit ? 2 : 0);
-  let pens = rollPenetrations(state, effectivePV, targetAV);
+  const extraPV = bonusPV + (isCrit ? 2 : 0);
+  let pens = rollPenetrations(
+    state,
+    weapon.uncappedPV ?? weapon.pv,
+    targetAV,
+    weapon.maxPV,
+    Boolean(weapon.isVibro),
+    extraPV
+  );
   if (isCrit && pens === 0) pens = 1;
+  if (weapon.isVibro && pens > 0 && targetAV >= 6 && isObserved) {
+    pushLog(state, `${weapon.name} harmonizes straight through AV ${targetAV} (x${pens})!`, 'mutation');
+  }
 
   if (pens === 0) {
-    pushLog(
-      state,
-      `${atkName} ${attacker.isPlayer ? 'strike' : 'strikes'} ${defName}, failing to pierce AV ${targetAV}!`,
-      'info'
-    );
-    state.recentPopups.push({ x: defender.x, y: defender.y, text: 'CLANG', color: '#cbd5e1' });
-    state.pendingAudio.push('clang');
+    if (isObserved) {
+      pushLog(
+        state,
+        `${atkName} ${attacker.isPlayer ? 'strike' : 'strikes'} ${defName}, failing to pierce AV ${targetAV}!`,
+        'info'
+      );
+      state.recentPopups.push({ x: defender.x, y: defender.y, text: 'CLANG', color: '#cbd5e1' });
+      if (isPlayerInvolved) state.pendingAudio.push('clang');
+    }
     return;
   }
 
@@ -4159,7 +4736,38 @@ function resolveSingleWeaponSwing(
   defender.hp -= totalDmg;
   defender.hitFlash = 1;
 
-  if (weapon.mod === 'flaming' || weapon.name.includes('Laser')) {
+  if (weapon.name.includes('Electrified')) {
+    const voltDmg = randInt(state, 1, 4);
+    defender.hp -= voltDmg;
+    if (isObserved) {
+      state.recentPopups.push({ x: defender.x, y: defender.y, text: `-${voltDmg} VOLT`, color: '#38bdf8' });
+    }
+    const underTile = state.tiles[idxOf(defender.x, defender.y)];
+    if (isConductiveLiquid(underTile?.liquid)) {
+      const arcTargets = [state.player, ...state.enemies].filter(
+        (a) =>
+          a.id !== defender.id &&
+          a.id !== attacker.id &&
+          a.hp > 0 &&
+          Math.max(Math.abs(a.x - defender.x), Math.abs(a.y - defender.y)) <= 2 &&
+          isConductiveLiquid(state.tiles[idxOf(a.x, a.y)]?.liquid)
+      );
+      for (const arcT of arcTargets) {
+        const arcDmg = randInt(state, 2, 5);
+        arcT.hp -= arcDmg;
+        if (isObserved || arcT.isPlayer) {
+          pushLog(state, `Current arcs across the liquid pool into ${arcT.isPlayer ? 'you' : arcT.name} (-${arcDmg} HP)!`, 'mutation');
+          state.recentPopups.push({ x: arcT.x, y: arcT.y, text: `-${arcDmg} ARC`, color: '#67e8f9' });
+        }
+        if (!arcT.isPlayer && arcT.hp <= 0) handleEnemyDeath(state, arcT, attacker);
+      }
+    }
+  }
+  if (weapon.name.includes('Serrated') && defender.hp > 0 && nextRand(state) < 0.45) {
+    defender.bleedTurns = Math.max(defender.bleedTurns, 3);
+    if (isObserved) state.recentPopups.push({ x: defender.x, y: defender.y, text: 'SERRATED BLEED', color: '#f87171' });
+  }
+  if (weapon.mod === 'flaming' || weapon.name.includes('Flaming') || weapon.name.includes('Laser')) {
     defender.temp = (defender.temp ?? 25) + 45;
     const tileUnder = state.tiles[idxOf(defender.x, defender.y)];
     if (tileUnder.liquid?.kind === 'oil') {
@@ -4221,23 +4829,25 @@ function resolveSingleWeaponSwing(
       ? 'crit'
       : 'combat';
 
-  pushLog(
-    state,
-    `${critTag}${atkName} ${attacker.isPlayer ? 'hit' : 'hits'} ${defName} ${penTag} with ${weapon.name} for ${totalDmg} damage!`,
-    tone
-  );
+  if (isObserved) {
+    pushLog(
+      state,
+      `${critTag}${atkName} ${attacker.isPlayer ? 'hit' : 'hits'} ${defName} ${penTag} with ${weapon.name} for ${totalDmg} damage!`,
+      tone
+    );
 
-  state.recentPopups.push({
-    x: defender.x,
-    y: defender.y,
-    text: `-${totalDmg}${pens > 1 ? ` x${pens}` : ''}`,
-    color: defender.isPlayer ? '#f87171' : pens >= 2 ? '#facc15' : '#fef08a',
-  });
+    state.recentPopups.push({
+      x: defender.x,
+      y: defender.y,
+      text: `-${totalDmg}${pens > 1 ? ` x${pens}` : ''}`,
+      color: defender.isPlayer ? '#f87171' : pens >= 2 ? '#facc15' : '#fef08a',
+    });
 
-  if (defender.isPlayer) {
-    state.pendingAudio.push('hurt');
-  } else {
-    state.pendingAudio.push(pens >= 2 || isCrit ? 'crit' : 'hit');
+    if (defender.isPlayer) {
+      state.pendingAudio.push('hurt');
+    } else if (isPlayerInvolved) {
+      state.pendingAudio.push(pens >= 2 || isCrit ? 'crit' : 'hit');
+    }
   }
 
   // Phase 4.4: Cudgel Slam wall-smashing knockback
@@ -4288,7 +4898,7 @@ function resolveSingleWeaponSwing(
       pushLog(state, `You perish in the dark. (${state.deathCause})`, 'damage');
       state.pendingAudio.push('death');
     } else {
-      handleEnemyDeath(state, defender);
+      handleEnemyDeath(state, defender, attacker);
     }
   }
 }
@@ -4296,7 +4906,8 @@ function resolveSingleWeaponSwing(
 function resolveMeleeAttack(
   state: TobGameState,
   attacker: TobActor,
-  defender: TobActor
+  defender: TobActor,
+  bonusPV = 0
 ): void {
   const weapons = getActorWeapons(attacker);
   for (let i = 0; i < weapons.length; i++) {
@@ -4309,24 +4920,32 @@ function resolveMeleeAttack(
         ? 0.9
         : 0.55;
     if (i > 0 && nextRand(state) > offhandChance) continue;
-    resolveSingleWeaponSwing(state, attacker, defender, weapons[i], i > 0);
+    resolveSingleWeaponSwing(state, attacker, defender, weapons[i], i > 0, bonusPV);
   }
 }
 
-function handleEnemyDeath(state: TobGameState, enemy: TobActor): void {
+function handleEnemyDeath(state: TobGameState, enemy: TobActor, killer?: TobActor): void {
   state.enemies = state.enemies.filter((e) => e.id !== enemy.id);
-  state.pendingAudio.push('kill');
+  if (state.lockedTargetId === enemy.id) state.lockedTargetId = null;
+
+  const creditedToPlayer = !killer || killer.isPlayer || Boolean(killer.isFollower);
+  const isObserved = creditedToPlayer || state.visible[idxOf(enemy.x, enemy.y)] === 1;
+  if (creditedToPlayer) state.pendingAudio.push('kill');
 
   const cell = state.tiles[idxOf(enemy.x, enemy.y)];
   cell.liquid = { kind: 'blood', drams: (cell.liquid?.drams ?? 0) + randInt(state, 3, 6) };
 
-  if (!enemy.isFollower && enemy.faction !== 'player') {
+  if (!creditedToPlayer && killer && isObserved) {
+    pushLog(state, `The ${killer.name} slays the ${enemy.name}!`, 'combat');
+  }
+
+  if (creditedToPlayer && !enemy.isFollower && enemy.faction !== 'player') {
     state.factionRep[enemy.faction] = (state.factionRep[enemy.faction] ?? 0) - 25;
   }
 
-  if (enemy.waterBonded || enemy.waterRitualDone) {
+  if (creditedToPlayer && (enemy.waterBonded || enemy.waterRitualDone)) {
     state.player.oathbreaker = true;
-    for (const f of ['merchants', 'beasts', 'hive', 'undead', 'zealots'] as const) {
+    for (const f of ALL_NON_PLAYER_FACTIONS) {
       state.factionRep[f] = (state.factionRep[f] ?? 0) - 150;
     }
     pushLog(
@@ -4337,25 +4956,56 @@ function handleEnemyDeath(state: TobGameState, enemy: TobActor): void {
     state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'OATHBREAKER!', color: '#ef4444' });
   }
 
-  if (enemy.isLegendary && !enemy.isFollower) {
+  if (creditedToPlayer && enemy.isLegendary && !enemy.isFollower) {
     const ripples: string[] = [];
     for (const lf of enemy.lovedBy ?? []) {
       state.factionRep[lf] = (state.factionRep[lf] ?? 0) - 100;
-      ripples.push(`-100 ${FACTION_LABELS[lf as Exclude<FactionId, 'player'>] || lf}`);
+      ripples.push(`-100 ${getFactionDisplayName(lf, state.sultans)}`);
     }
     for (const hf of enemy.hatedBy ?? []) {
       state.factionRep[hf] = (state.factionRep[hf] ?? 0) + 100;
-      ripples.push(`+100 ${FACTION_LABELS[hf as Exclude<FactionId, 'player'>] || hf}`);
+      ripples.push(`+100 ${getFactionDisplayName(hf, state.sultans)}`);
     }
     if (ripples.length > 0) {
       pushLog(state, `Word of ${enemy.name}'s fall spreads: ${ripples.join(', ')}.`, 'system');
     }
   }
 
-  if (!enemy.isFollower && nextRand(state) < 0.3) {
-    const eligible = ITEM_TEMPLATES.filter((it) => it.minDepth <= state.depth);
-    const tpl = pickOne(state, eligible);
-    state.groundItems.push(createItemFromTemplate(state, tpl, enemy.x, enemy.y));
+  const droppedPhysicalGear: TobItem[] = [];
+  if (!enemy.isFollower) {
+    for (const bp of enemy.bodyParts) {
+      if (!bp.severed && bp.equipped) {
+        droppedPhysicalGear.push({ ...bp.equipped, x: enemy.x, y: enemy.y });
+        bp.equipped = null;
+      }
+    }
+    if (droppedPhysicalGear.length > 0) {
+      for (const gear of droppedPhysicalGear) {
+        if (
+          (gear.kind === 'weapon' || gear.kind === 'armor') &&
+          gear.sultanIdx === undefined &&
+          state.sultans.length > 0 &&
+          nextRand(state) < 0.22
+        ) {
+          const s = state.sultans[randInt(state, 0, Math.min(2, state.sultans.length - 1))];
+          gear.sultanIdx = s.index;
+          gear.name = `Engraved ${gear.name}`;
+          gear.valueDrams += 15;
+          gear.loreText = s.deeds[0];
+          gear.description = `${gear.description} Engraved with the sigil of ${s.name} (+100 cult standing while carried).`;
+        }
+        state.groundItems.push(gear);
+      }
+      pushLog(
+        state,
+        `${enemy.name} drops ${droppedPhysicalGear.map((g) => g.name).join(', ')}.`,
+        'loot'
+      );
+    } else if (nextRand(state) < 0.3) {
+      const eligible = ITEM_TEMPLATES.filter((it) => it.minDepth <= state.depth);
+      const tpl = pickOne(state, eligible);
+      state.groundItems.push(createItemFromTemplate(state, tpl, enemy.x, enemy.y));
+    }
   }
 
   if (enemy.isFollower) {
@@ -4408,6 +5058,7 @@ function handleEnemyDeath(state: TobGameState, enemy: TobActor): void {
       state.groundItems.push(createItemFromTemplate(state, pickOne(state, ammoTpls), enemy.x, enemy.y));
     }
   }
+  if (!creditedToPlayer) return;
   state.player.xp += enemy.xpReward;
   pushLog(state, `The ${enemy.name} collapses! (+${enemy.xpReward} XP)`, 'loot');
 
@@ -4477,7 +5128,7 @@ export function performUseAbility(
   const def = MUTATION_DEFS[abilityId];
 
   if (abilityId === 'electrical_generation') {
-    const egoMod = Math.max(0, attrMod(state.player.attrs.ego));
+    const egoMod = Math.max(0, attrMod(getActorEffectiveEgo(state.player)));
     const hits = state.enemies.filter(
       (e) =>
         isHostileToPlayer(state, e) &&
@@ -4582,7 +5233,7 @@ export function performUseAbility(
   }
 
   if (abilityId === 'light_manipulation') {
-    const egoBonus = Math.max(0, attrMod(state.player.attrs.ego));
+    const egoBonus = Math.max(0, attrMod(getActorEffectiveEgo(state.player)));
     const dmg = randInt(state, 1, 6) + randInt(state, 1, 6) + 2 + egoBonus;
     targetEnemy.hp -= dmg;
     targetEnemy.hitFlash = 1;
@@ -4987,15 +5638,15 @@ function takeNpcTurn(state: TobGameState, npc: TobActor): void {
     }
   }
 
-  if (npc.isMerchant || !isHostileToPlayer(state, npc)) {
-    if (!npc.isFollower) {
-      npc.energy -= 100;
-      return;
-    }
+  if (npc.isMerchant || npc.isDormantBody) {
+    npc.energy -= 100;
+    return;
   }
 
   if (npc.isFollower) {
-    const hostiles = state.enemies.filter((e) => isHostileToPlayer(state, e) && e.hp > 0);
+    const hostiles = state.enemies.filter(
+      (e) => e.id !== npc.id && e.hp > 0 && areActorsHostile(npc, e, state.factionRep)
+    );
     let nearest: TobActor | null = null;
     let bestD = Infinity;
     for (const h of hostiles) {
@@ -5005,43 +5656,58 @@ function takeNpcTurn(state: TobGameState, npc: TobActor): void {
         nearest = h;
       }
     }
+    const prevFx = npc.x;
+    const prevFy = npc.y;
     if (nearest && bestD === 1) {
       resolveMeleeAttack(state, npc, nearest);
+      npc.energy -= 100;
     } else if (nearest && bestD <= 8) {
       stepToward(state, npc, nearest.x, nearest.y);
+      npc.energy -= npc.x !== prevFx || npc.y !== prevFy ? getActorMoveCost(npc) : 100;
     } else {
       const pDist = Math.max(Math.abs(state.player.x - npc.x), Math.abs(state.player.y - npc.y));
       if (pDist > 2) stepToward(state, npc, state.player.x, state.player.y);
+      npc.energy -= npc.x !== prevFx || npc.y !== prevFy ? getActorMoveCost(npc) : 100;
     }
-    npc.energy -= 100;
     return;
   }
 
-  const targets: TobActor[] = [state.player, ...state.enemies.filter((e) => e.isFollower && e.hp > 0)];
-  let targetActor = state.player;
-  let dist = Infinity;
-  for (const t of targets) {
-    const d = Math.max(Math.abs(t.x - npc.x), Math.abs(t.y - npc.y));
-    if (d < dist) {
-      dist = d;
-      targetActor = t;
-    }
-  }
+  // Phase 6.1/6.4: Decentered N?N Faction AI Targeting + Engraved Sultan Rep Aura
+  const effRep = buildEffectiveFactionRep(state.factionRep, state.player, state.sultans);
+  const allActors: TobActor[] = [state.player, ...state.enemies];
+  const { target: targetActor, dist, seesTarget } = selectNpcTarget(
+    npc,
+    allActors,
+    effRep,
+    state.tiles,
+    MAP_W,
+    MAP_H,
+    (tile) => isOpaqueTile(tile.kind),
+    9
+  );
 
-  const seesTarget = state.visible[idxOf(npc.x, npc.y)] === 1 && dist <= 9;
-  if (seesTarget) {
+  if (targetActor && seesTarget) {
     npc.aiState = 'hunting';
     npc.lastSeenPlayer = { x: targetActor.x, y: targetActor.y };
   }
 
   // Phase 2.4: Distinct AI Behaviors (Puffer, Turret, Skirmisher, Boss)
   if (npc.aiRole === 'puffer') {
-    if (seesTarget && dist <= 2 && (npc.specialCooldown ?? 0) <= 0) {
+    if (targetActor && seesTarget && dist <= 2 && (npc.specialCooldown ?? 0) <= 0) {
       npc.specialCooldown = 3;
-      pushLog(state, `The ${npc.name} vents a billowing violet spore cloud!`, 'mutation');
-      state.recentPopups.push({ x: npc.x, y: npc.y, text: 'SPORE BURST', color: '#d946ef' });
+      const observedBurst = state.visible[idxOf(npc.x, npc.y)] === 1;
+      if (observedBurst) {
+        pushLog(state, `The ${npc.name} vents a billowing violet spore cloud!`, 'mutation');
+        state.recentPopups.push({ x: npc.x, y: npc.y, text: 'SPORE BURST', color: '#d946ef' });
+      }
       const victims: TobActor[] = [state.player, ...state.enemies].filter(
-        (a) => a.id !== npc.id && a.faction !== 'hive' && a.hp > 0 && Math.max(Math.abs(a.x - npc.x), Math.abs(a.y - npc.y)) <= 2
+        (a) =>
+          a.id !== npc.id &&
+          a.faction !== 'hive' &&
+          a.faction !== 'robots' &&
+          a.faction !== 'oozes' &&
+          a.hp > 0 &&
+          Math.max(Math.abs(a.x - npc.x), Math.abs(a.y - npc.y)) <= 2
       );
       for (const v of victims) {
         if (v.isPlayer && (v.forceBubbleTurns ?? 0) > 0) {
@@ -5050,24 +5716,28 @@ function takeNpcTurn(state: TobGameState, npc: TobActor): void {
         }
         v.hp -= 5;
         v.poisonTurns = Math.max(v.poisonTurns ?? 0, 3);
-        state.recentPopups.push({ x: v.x, y: v.y, text: '-5 SPORES', color: '#d946ef' });
+        if (observedBurst || v.isPlayer) {
+          state.recentPopups.push({ x: v.x, y: v.y, text: '-5 SPORES', color: '#d946ef' });
+        }
         if (v.isPlayer) {
           pushLog(state, 'Toxic spores sear your lungs (-5 HP, Poisoned)!', 'damage');
           if (!v.glowcrust && nextRand(state) < 0.25) {
             v.glowcrust = true;
-            pushLog(state, 'Spores root on your skin — you contract GLOWCRUST (+1 AV, -1 DV)!', 'mutation');
+            pushLog(state, 'Spores root on your skin ? you contract GLOWCRUST (+1 AV, -1 DV)!', 'mutation');
           }
           if (v.hp <= 0) {
             state.gameOver = true;
             state.deathCause = `Suffocated by a Spore Puffer in ${state.zoneName}`;
             state.pendingAudio.push('death');
           }
+        } else if (v.hp <= 0) {
+          handleEnemyDeath(state, v, npc);
         }
       }
       npc.energy -= 100;
       return;
     }
-    if (dist === 1) {
+    if (targetActor && dist === 1) {
       resolveMeleeAttack(state, npc, targetActor);
     }
     npc.energy -= 100;
@@ -5076,27 +5746,58 @@ function takeNpcTurn(state: TobGameState, npc: TobActor): void {
 
   if (npc.aiRole === 'turret') {
     const maxR = npc.rangedRange ?? 7;
-    if (seesTarget && dist <= maxR) {
+    if (targetActor && seesTarget && dist <= maxR) {
       fireEnemyBolt(state, npc, targetActor, 'laser pulse', 1, 8, 2, true);
     }
     npc.energy -= 100;
     return;
   }
 
-  if (npc.aiRole === 'boss' && seesTarget && dist >= 2 && dist <= 7 && (npc.specialCooldown ?? 0) <= 0) {
-    npc.specialCooldown = 3;
+  if (npc.isBoss && npc.hp <= Math.floor(npc.maxHp / 2) && (npc.bossPhase ?? 1) < 2) {
+    npc.bossPhase = 2;
+    npc.quickness += 20;
+    npc.specialCooldown = 0;
+    pushLog(
+      state,
+      `PHASE II: ${npc.name}'s chrome carapace fractures, venting a blinding Sultanic shockwave (+20 QN)!`,
+      'crit'
+    );
+    state.recentPopups.push({ x: npc.x, y: npc.y, text: 'PHASE II: OVERCLOCK', color: '#fde047' });
+    state.pendingAudio.push('mutation');
+    const shockTargets = [state.player, ...state.enemies].filter(
+      (a) => a.id !== npc.id && a.hp > 0 && Math.max(Math.abs(a.x - npc.x), Math.abs(a.y - npc.y)) <= 3
+    );
+    for (const st of shockTargets) {
+      const sdmg = randInt(state, 5, 10);
+      st.hp -= sdmg;
+      st.temp = (st.temp ?? 25) + 40;
+      state.recentPopups.push({ x: st.x, y: st.y, text: `-${sdmg} NOVA`, color: '#fb923c' });
+      if (st.isPlayer && st.hp <= 0) {
+        state.gameOver = true;
+        state.deathCause = `Vaporized by ${npc.name}'s Phase II shockwave`;
+        state.pendingAudio.push('death');
+      } else if (!st.isPlayer && st.hp <= 0) {
+        handleEnemyDeath(state, st, npc);
+      }
+    }
+    npc.energy -= 100;
+    return;
+  }
+
+  if (targetActor && npc.aiRole === 'boss' && seesTarget && dist >= 2 && dist <= 7 && (npc.specialCooldown ?? 0) <= 0) {
+    npc.specialCooldown = (npc.bossPhase ?? 1) >= 2 ? 2 : 3;
     fireEnemyBolt(state, npc, targetActor, 'Sultanic Lase Lance', 2, 6, 3, true);
     npc.energy -= 100;
     return;
   }
 
-  if (npc.aiRole === 'skirmisher' && npc.rangedRange && seesTarget && dist >= 2 && dist <= npc.rangedRange && nextRand(state) < 0.6) {
+  if (targetActor && npc.aiRole === 'skirmisher' && npc.rangedRange && seesTarget && dist >= 2 && dist <= npc.rangedRange && nextRand(state) < 0.6) {
     fireEnemyBolt(state, npc, targetActor, 'sun-bolt', 1, 6, 2, false);
     npc.energy -= 100;
     return;
   }
 
-  if (dist === 1) {
+  if (targetActor && dist === 1) {
     resolveMeleeAttack(state, npc, targetActor);
     npc.energy -= 100;
     return;
@@ -5109,6 +5810,8 @@ function takeNpcTurn(state: TobGameState, npc: TobActor): void {
     goal = null;
   }
 
+  const moveStartX = npc.x;
+  const moveStartY = npc.y;
   if (goal) {
     stepToward(state, npc, goal.x, goal.y);
   } else if (nextRand(state) < 0.35) {
@@ -5127,7 +5830,7 @@ function takeNpcTurn(state: TobGameState, npc: TobActor): void {
     }
   }
 
-  npc.energy -= 100;
+  npc.energy -= npc.x !== moveStartX || npc.y !== moveStartY ? getActorMoveCost(npc) : 100;
 }
 
 
@@ -5258,6 +5961,11 @@ function tickChemistryAndStatuses(state: TobGameState): void {
           pushLog(state, 'Your phase stabilizes — you return to normal matter.', 'info');
         }
       }
+    }
+    if (a.combatCooldowns) {
+      if ((a.combatCooldowns.charge ?? 0) > 0) a.combatCooldowns.charge = Math.max(0, (a.combatCooldowns.charge ?? 0) - 1);
+      if ((a.combatCooldowns.juke ?? 0) > 0) a.combatCooldowns.juke = Math.max(0, (a.combatCooldowns.juke ?? 0) - 1);
+      if ((a.combatCooldowns.disarm ?? 0) > 0) a.combatCooldowns.disarm = Math.max(0, (a.combatCooldowns.disarm ?? 0) - 1);
     }
     if (a.isPlayer && state.domination) {
       const origAlive = state.enemies.some((e) => e.id === state.domination!.originalBodyId);
@@ -5397,13 +6105,13 @@ function advanceScheduler(state: TobGameState): void {
     let minTicks = Infinity;
     for (const a of actors) {
       const needed = Math.max(0, 100 - a.energy);
-      const effQn = Math.max(25, Math.round((a.quickness + (a.sprintTurns > 0 ? 50 : 0)) * (a.isPlayer && isOverburdened(a) ? 0.5 : 1)));
+      const effQn = getActorEffectiveQuickness(a);
       const ticks = needed / Math.max(25, effQn);
       if (ticks < minTicks) minTicks = ticks;
     }
     if (minTicks > 0 && Number.isFinite(minTicks)) {
       for (const a of actors) {
-        const effQn = Math.max(25, Math.round((a.quickness + (a.sprintTurns > 0 ? 50 : 0)) * (a.isPlayer && isOverburdened(a) ? 0.5 : 1)));
+        const effQn = getActorEffectiveQuickness(a);
         a.energy += effQn * minTicks;
       }
     }
@@ -5568,7 +6276,8 @@ function cloneForMutation(prev: TobGameState): TobGameState {
 export function performMoveOrAttack(
   prev: TobGameState,
   dx: number,
-  dy: number
+  dy: number,
+  forceAttack = false
 ): TobGameState {
   if (prev.gameOver || prev.viewMode !== 'local') return prev;
   const state = cloneForMutation(prev);
@@ -5579,17 +6288,17 @@ export function performMoveOrAttack(
 
   const occupant = state.enemies.find((e) => e.x === nx && e.y === ny);
   if (occupant) {
-    if (occupant.isFollower) {
+    if (!forceAttack && occupant.isFollower) {
       occupant.x = state.player.x;
       occupant.y = state.player.y;
       state.player.x = nx;
       state.player.y = ny;
-      state.player.energy -= 100;
+      state.player.energy -= getActorMoveCost(state.player);
       state.pendingAudio.push('step');
       advanceScheduler(state);
       return state;
     }
-    if (occupant.isMerchant || !isHostileToPlayer(state, occupant)) {
+    if (!forceAttack && (occupant.isMerchant || !isHostileToPlayer(state, occupant))) {
       if (state.player.glotrot) {
         pushLog(state, 'Your tongue is rotted by Glotrot?you cannot speak to barter! Cure it with a Corpus Draught.', 'damage');
         return state;
@@ -5598,7 +6307,60 @@ export function performMoveOrAttack(
       pushLog(state, `${occupant.name}: "Live and drink, pilgrim."`, 'water');
       return state;
     }
+    if (forceAttack && (occupant.isFollower || occupant.isMerchant || !isHostileToPlayer(state, occupant))) {
+      occupant.isFollower = false;
+      occupant.isMerchant = false;
+      state.factionRep[occupant.faction] = Math.min(-100, (state.factionRep[occupant.faction] ?? 0) - 75);
+      pushLog(state, `You force-attack ${occupant.name}! They turn hostile!`, 'damage');
+      const wardens = state.enemies.filter(
+        (e) => e.id !== occupant.id && e.hp > 0 && (e.id.startsWith('warden-') || e.name.startsWith('Warden '))
+      );
+      if (wardens.length > 0) {
+        state.factionRep.merchants = Math.min(-150, (state.factionRep.merchants ?? 0) - 150);
+        for (const w of wardens) {
+          w.aiState = 'hunting';
+          w.lastSeenPlayer = { x: state.player.x, y: state.player.y };
+        }
+        pushLog(state, `${wardens[0].name} sounds the settlement alarm: "Halt, lawbreaker!"`, 'damage');
+        state.recentPopups.push({ x: wardens[0].x, y: wardens[0].y, text: 'WARDEN AGGRO!', color: '#f87171' });
+      }
+    }
+    state.lockedTargetId = occupant.id;
     resolveMeleeAttack(state, state.player, occupant);
+    state.player.energy -= 100;
+    advanceScheduler(state);
+    return state;
+  }
+
+  if (forceAttack) {
+    const fTile = state.tiles[idxOf(nx, ny)];
+    if (
+      nx > 0 &&
+      nx < MAP_W - 1 &&
+      ny > 0 &&
+      ny < MAP_H - 1 &&
+      (fTile.kind === 'wall' || fTile.kind === 'door' || fTile.kind === 'vault_door' || fTile.kind === 'pillar')
+    ) {
+      const baseHp = fTile.kind === 'vault_door' ? 75 : fTile.kind === 'door' ? 14 : 34;
+      const curHp = (fTile as any).wallHp ?? baseHp;
+      const dmg = Math.max(4, 5 + attrMod(state.player.attrs.str) * 2);
+      const nextHp = curHp - dmg;
+      if (nextHp <= 0) {
+        fTile.kind = 'floor';
+        (fTile as any).wallHp = undefined;
+        computeFov(state.tiles, state.player.x, state.player.y, getPlayerFovRadius(state.player), state.visible, state.explored);
+        state.recentPopups.push({ x: nx, y: ny, text: 'SMASHED', color: '#fb923c' });
+        pushLog(state, 'You smash through the barrier!', 'combat');
+      } else {
+        (fTile as any).wallHp = nextHp;
+        state.recentPopups.push({ x: nx, y: ny, text: `-${dmg}`, color: '#cbd5e1' });
+        pushLog(state, `You strike the barrier (${nextHp} HP remaining).`, 'info');
+      }
+      state.pendingAudio.push('hit');
+    } else {
+      pushLog(state, 'You swing into empty air.', 'info');
+      state.pendingAudio.push('miss');
+    }
     state.player.energy -= 100;
     advanceScheduler(state);
     return state;
@@ -5618,7 +6380,7 @@ export function performMoveOrAttack(
     if ((state.player.phaseTurns ?? 0) > 0 && isInterior) {
       state.player.x = nx;
       state.player.y = ny;
-      state.player.energy -= 100;
+      state.player.energy -= getActorMoveCost(state.player);
       state.pendingAudio.push('step');
       pushLog(state, 'You drift through solid strata out of phase.', 'mutation');
       advanceScheduler(state);
@@ -5672,7 +6434,7 @@ export function performMoveOrAttack(
 
   state.player.x = nx;
   state.player.y = ny;
-  state.player.energy -= 100;
+  state.player.energy -= getActorMoveCost(state.player);
   state.pendingAudio.push('step');
 
   const underfoot = state.groundItems.filter((it) => it.x === nx && it.y === ny);
@@ -5769,6 +6531,79 @@ export function performUseOrEquipItem(prev: TobGameState, itemId: string): TobGa
   const state = cloneForMutation(prev);
 
   if (item.kind === 'consumable') {
+    if (item.gadgetKind === 'portable_wall') {
+      const dirs = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]];
+      let placed = 0;
+      for (const [dx, dy] of dirs) {
+        if (placed >= 3) break;
+        const tx = state.player.x + dx;
+        const ty = state.player.y + dy;
+        if (tx <= 0 || tx >= MAP_W - 1 || ty <= 0 || ty >= MAP_H - 1) continue;
+        const t = state.tiles[idxOf(tx, ty)];
+        if (t && t.kind === 'floor' && !getActorAt(state, tx, ty)) {
+          t.kind = 'wall';
+          (t as any).wallHp = 18;
+          placed++;
+        }
+      }
+      if (placed === 0) {
+        pushLog(state, 'No open adjacent floor tiles to deploy Portable Wall.', 'info');
+        return state;
+      }
+      state.player.inventory = state.player.inventory.filter((it) => it.id !== item.id);
+      computeFov(state.tiles, state.player.x, state.player.y, getPlayerFovRadius(state.player), state.visible, state.explored);
+      state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'WALL DEPLOYED!', color: '#cbd5e1' });
+      pushLog(state, `Portable Wall expands with a hiss, sealing ${placed} adjacent tiles in solid stone.`, 'mutation');
+      state.pendingAudio.push('pickup');
+      return state;
+    }
+    if (item.gadgetKind === 'hologram_bracelet') {
+      const charge = item.cellCharge ?? 1;
+      if (charge <= 0) {
+        pushLog(state, 'Hologram Bracelet is drained! Socket a fresh Power Cell.', 'info');
+        return state;
+      }
+      const dirs = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]];
+      let spot: { x: number; y: number } | null = null;
+      for (const [dx, dy] of dirs) {
+        const tx = state.player.x + dx;
+        const ty = state.player.y + dy;
+        if (tx <= 0 || tx >= MAP_W - 1 || ty <= 0 || ty >= MAP_H - 1) continue;
+        const t = state.tiles[idxOf(tx, ty)];
+        if (t && isWalkableTile(t.kind) && !getActorAt(state, tx, ty)) {
+          spot = { x: tx, y: ty };
+          break;
+        }
+      }
+      if (!spot) {
+        pushLog(state, 'No open adjacent tile to project a Hologram Decoy.', 'info');
+        return state;
+      }
+      const decoy = buildHologramDecoyActor(`holo_${state.nextId++}`, spot.x, spot.y);
+      state.enemies.push(decoy as unknown as TobActor);
+      state.player.inventory = state.player.inventory.map((it) =>
+        it.id === item.id ? { ...it, cellCharge: Math.max(0, charge - 1) } : it
+      );
+      state.recentPopups.push({ x: spot.x, y: spot.y, text: 'HOLOGRAM!', color: '#38bdf8' });
+      pushLog(state, `Your Hologram Bracelet projects a shimmering decoy (${Math.max(0, charge - 1)} charge left).`, 'mutation');
+      state.pendingAudio.push('mutation');
+      return state;
+    }
+    if (item.gadgetKind === 'force_bracelet') {
+      const charge = item.cellCharge ?? 1;
+      if (charge <= 0) {
+        pushLog(state, 'Force Bracelet is drained! Socket a fresh Power Cell.', 'info');
+        return state;
+      }
+      state.player.shadeTurns = Math.max(state.player.shadeTurns, 5);
+      state.player.inventory = state.player.inventory.map((it) =>
+        it.id === item.id ? { ...it, cellCharge: Math.max(0, charge - 1) } : it
+      );
+      state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'FORCEFIELD!', color: '#a855f7' });
+      pushLog(state, `Force Bracelet hums to life?a personal phase-forcefield shields you for 5 turns (${Math.max(0, charge - 1)} charge left).`, 'mutation');
+      state.pendingAudio.push('mutation');
+      return state;
+    }
     if (item.isSprayABrain) {
       let wallPos: { x: number; y: number; kind: string; wallHp?: number } | null = null;
       const adj = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]];
@@ -5791,9 +6626,10 @@ export function performUseOrEquipItem(prev: TobGameState, itemId: string): TobGa
       if ('wallHp' in tile) (tile as any).wallHp = undefined;
       const sentient = buildSentientWallActor(`wall_${state.nextId++}`, wallPos.x, wallPos.y, wallPos.kind, wallPos.wallHp);
       state.enemies.push(sentient);
+      state.factionRep.newly_sentient = (state.factionRep.newly_sentient ?? 50) + 25;
       state.player.inventory = state.player.inventory.filter((it) => it.id !== item.id);
       state.recentPopups.push({ x: wallPos.x, y: wallPos.y, text: 'AWAKENED!', color: '#5eead4' });
-      pushLog(state, `The aerosol neuro-slurry takes hold! ${sentient.name} tears itself free and joins your retinue!`, 'mutation');
+      pushLog(state, `The aerosol neuro-slurry takes hold! ${sentient.name} awakens (+25 Newly Sentient rep) and joins your retinue!`, 'mutation');
       computeFov(state.tiles, state.player.x, state.player.y, getPlayerFovRadius(state.player), state.visible, state.explored);
       state.pendingAudio.push('mutation');
       return state;
@@ -5921,7 +6757,27 @@ export function performUseOrEquipItem(prev: TobGameState, itemId: string): TobGa
       state.player.inventory.push(targetPart.equipped);
     }
     targetPart.equipped = item;
+    const syncRes = syncActorDynamicAnatomy(state.player);
     pushLog(state, `Equipped ${item.name} on ${targetPart.label}.`, 'system');
+    if (syncRes.addedLabels.length > 0) {
+      pushLog(state, `Dynamic anatomy online: +${syncRes.addedLabels.join(', ')}!`, 'mutation');
+    }
+    if (syncRes.returnedItems.length > 0) {
+      pushLog(
+        state,
+        `Retracted limbs returned to pack: ${syncRes.returnedItems.map((it) => it.name).join(', ')}.`,
+        'info'
+      );
+    }
+    if (item.egoBonus) {
+      const effEgo = getActorEffectiveEgo(state.player);
+      const glim = getPsychicGlimmer(state.player);
+      pushLog(
+        state,
+        `Your psyche swells (+${item.egoBonus} EGO ? ${effEgo}${glim > 0 ? `; Glimmer ${glim}` : ''}).`,
+        'mutation'
+      );
+    }
     state.pendingAudio.push('pickup');
     state.player.energy -= 100;
     advanceScheduler(state);
@@ -5939,7 +6795,18 @@ export function performUnequipPart(prev: TobGameState, partId: string): TobGameS
   const removed = part.equipped;
   part.equipped = null;
   state.player.inventory.push(removed);
+  const syncRes = syncActorDynamicAnatomy(state.player);
   pushLog(state, `Unequipped ${removed.name} from ${part.label}.`, 'info');
+  if (syncRes.removedLabels.length > 0) {
+    pushLog(state, `Retracted ${syncRes.removedLabels.join(', ')}.`, 'info');
+  }
+  if (syncRes.returnedItems.length > 0) {
+    pushLog(
+      state,
+      `Returned held gear to inventory: ${syncRes.returnedItems.map((it) => it.name).join(', ')}.`,
+      'info'
+    );
+  }
   state.player.energy -= 100;
   advanceScheduler(state);
   return state;
@@ -6228,7 +7095,7 @@ export function performToggleSprint(prev: TobGameState): TobGameState {
   const state = cloneForMutation(prev);
   state.player.sprintTurns = 6;
   state.player.sprintCooldown = 20;
-  pushLog(state, 'You break into a Sprint (+50 Quickness for 6 turns)!', 'system');
+  pushLog(state, 'You break into a Sprint (+100 Move Speed for 6 turns)!', 'system');
   state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'SPRINT!', color: '#5eead4' });
   state.pendingAudio.push('step');
   return state;
@@ -6266,6 +7133,8 @@ export function performFireMissile(
   }
 
   const state = cloneForMutation(prev);
+  const liveTarget = state.enemies.find((e) => e.x === targetX && e.y === targetY);
+  if (liveTarget) state.lockedTargetId = liveTarget.id;
   const pool = state.player.ammoPool ?? { arrow: state.player.ammo, slug: 0, cell: 0 };
   pool[ammoKind] = Math.max(0, (pool[ammoKind] ?? 0) - 1);
   state.player.ammoPool = pool;
@@ -6374,6 +7243,9 @@ export function hydrateTobPayload(parsed: any): TobGameState | null {
     glotrot: Boolean(a.glotrot),
     glowcrust: Boolean(a.glowcrust),
     bits: a.bits ?? 0,
+    bitLocker: hydrateBitLocker(a.bitLocker),
+    licenseTier: typeof a.licenseTier === 'number' ? a.licenseTier : 4,
+    learnedBlueprints: Array.isArray(a.learnedBlueprints) ? a.learnedBlueprints : [],
   });
   s.player = hydrateActor(s.player);
   s.enemies = (s.enemies || []).map(hydrateActor);
@@ -6383,6 +7255,12 @@ export function hydrateTobPayload(parsed: any): TobGameState | null {
   if (!Array.isArray(s.sultans) || s.sultans.length === 0) {
     const hRng = { rngState: hashSeed(`${s.seed || 'tob'}:sultans`) };
     s.sultans = generateSultanHistory(hRng);
+  } else if (!s.sultans[0]?.historicSiteName) {
+    const hRng = { rngState: hashSeed(`${s.seed || 'tob'}:sultans-v63`) };
+    s.sultans = enrichSultanRecords(s.sultans, hRng);
+  }
+  if (Array.isArray(s.overworld) && s.overworld.length > 0) {
+    stampHistoricSitesOnOverworld(s.overworld, s.sultans, owIdxOf);
   }
   if (!Array.isArray(s.quests) || s.quests.length === 0) {
     s.quests = generateInitialQuests(s.sultans);
@@ -6390,6 +7268,7 @@ export function hydrateTobPayload(parsed: any): TobGameState | null {
   if (!Array.isArray(s.discoveredLoreIds)) {
     s.discoveredLoreIds = [];
   }
+  s.factionRep = hydrateFactionRep(s.factionRep, s.playMode || 'classic');
   if (!s.player.ammoPool) {
     const legacy = Math.max(10, s.player.ammo || 12);
     s.player.ammoPool = { arrow: legacy, slug: legacy, cell: 8 };
@@ -6418,6 +7297,7 @@ export function hydrateTobPayload(parsed: any): TobGameState | null {
     for (const m of s.player.mutations) s.player.mutationRanks[m] = 1;
   }
   ensureBecomingNook(s);
+  syncActorDynamicAnatomy(s.player);
 
   const restoredCache: Record<string, CachedZone> = {};
   if (s.zoneCacheCompressed && typeof s.zoneCacheCompressed === 'object') {
@@ -6681,16 +7561,53 @@ export function performExamineItem(prev: TobGameState, itemId: string): TobGameS
   if (!target) return prev;
 
   const state = cloneForMutation(prev);
-  state.player.inventory = state.player.inventory.map((i) =>
-    i.id === itemId ? { ...i, unidentified: false } : i
-  );
-  state.player.xp += 15;
-  pushLog(
-    state,
-    `You examine the ${target.unidentifiedName || 'artifact'} and identify it as: ${target.name}! (+15 XP)`,
-    'mutation'
-  );
-  state.pendingAudio.push('mutation');
+  const roll = randInt(state, 1, 20);
+  const isTinker = (state.player.bits ?? 0) >= 6 || Boolean(state.player.learnedBlueprints?.length);
+  const outcome = rollArtifactExamine(state.player.attrs.int, isTinker, target.valueDrams, roll);
+
+  if (outcome.result === 'success') {
+    state.player.inventory = state.player.inventory.map((i) =>
+      i.id === itemId ? { ...i, unidentified: false } : i
+    );
+    state.player.xp += 15;
+    pushLog(
+      state,
+      `You examine the ${target.unidentifiedName || 'artifact'} (Roll ${outcome.rollTotal} vs DC ${outcome.difficulty}) and identify: ${target.name}! (+15 XP)`,
+      'mutation'
+    );
+    state.pendingAudio.push('mutation');
+  } else if (outcome.result === 'arc') {
+    const dmg = outcome.arcDamage ?? 4;
+    state.player.hp -= dmg;
+    state.recentPopups.push({ x: state.player.x, y: state.player.y, text: `-${dmg} ARC`, color: '#38bdf8' });
+    pushLog(
+      state,
+      `Short-circuit! The ${target.unidentifiedName || 'artifact'} arcs across your fingers (-${dmg} HP, Roll ${outcome.rollTotal} vs DC ${outcome.difficulty}).`,
+      'damage'
+    );
+    state.pendingAudio.push('hurt');
+    if (state.player.hp <= 0) {
+      state.gameOver = true;
+      state.deathCause = `Electrocuted examining ${target.unidentifiedName || 'an artifact'}`;
+      state.pendingAudio.push('death');
+    }
+  } else if (outcome.result === 'brick') {
+    state.player.inventory = state.player.inventory.filter((i) => i.id !== itemId);
+    state.player.bits = (state.player.bits ?? 0) + 1;
+    pushLog(
+      state,
+      `Catastrophic mis-wiring! The ${target.unidentifiedName || 'artifact'} melts into slag (+1 salvaged Bit).`,
+      'damage'
+    );
+    state.pendingAudio.push('clang');
+  } else {
+    pushLog(
+      state,
+      `You poke at the ${target.unidentifiedName || 'artifact'} (Roll ${outcome.rollTotal} vs DC ${outcome.difficulty}) and learn nothing yet.`,
+      'info'
+    );
+  }
+
   state.player.energy -= 100;
   advanceScheduler(state);
   return state;
@@ -6702,15 +7619,46 @@ export function performDisassembleItem(prev: TobGameState, itemId: string): TobG
   if (!item || item.kind === 'consumable') return prev;
 
   const state = cloneForMutation(prev);
-  const gain = Math.max(1, Math.min(6, Math.round(item.valueDrams / 18)));
+  const { bits: gain, tier, tierCount } = computeDisassembleYield(item.valueDrams);
+  const locker = hydrateBitLocker(state.player.bitLocker);
+  locker[tier] += tierCount;
+  state.player.bitLocker = locker;
   state.player.inventory = state.player.inventory.filter((i) => i.id !== itemId);
   state.player.bits = (state.player.bits ?? 0) + gain;
   pushLog(
     state,
-    `Disassembled ${item.unidentified ? item.unidentifiedName || 'artifact' : item.name} into +${gain} Tinker Bits (Total: ${state.player.bits}).`,
+    `Disassembled ${item.unidentified ? item.unidentifiedName || 'artifact' : item.name} into +${gain} Bits & +${tierCount} Tier-${tier} salvage.`,
     'system'
   );
   state.pendingAudio.push('pickup');
+  return state;
+}
+
+export function performReverseEngineerItem(prev: TobGameState, itemId: string): TobGameState {
+  if (prev.gameOver) return prev;
+  const item = prev.player.inventory.find((i) => i.id === itemId);
+  if (!item || item.unidentified || (item.kind !== 'weapon' && item.kind !== 'armor' && item.kind !== 'relic')) return prev;
+
+  const state = cloneForMutation(prev);
+  const learned = new Set(state.player.learnedBlueprints ?? []);
+  const alreadyKnown = learned.has(item.name);
+  learned.add(item.name);
+  state.player.learnedBlueprints = Array.from(learned);
+  const { bits: gain, tier, tierCount } = computeDisassembleYield(item.valueDrams);
+  const locker = hydrateBitLocker(state.player.bitLocker);
+  locker[tier] += tierCount + 1;
+  state.player.bitLocker = locker;
+  state.player.bits = (state.player.bits ?? 0) + gain + 1;
+  state.player.xp += alreadyKnown ? 10 : 25;
+  state.player.inventory = state.player.inventory.filter((i) => i.id !== itemId);
+  pushLog(
+    state,
+    alreadyKnown
+      ? `Reverse-engineered duplicate ${item.name} (+${gain + 1} Bits, +${tierCount + 1} Tier-${tier}).`
+      : `Reverse-engineered ${item.name}! Blueprint permanently logged (+${gain + 1} Bits, +25 XP).`,
+    'mutation'
+  );
+  state.pendingAudio.push('mutation');
   return state;
 }
 
@@ -6721,29 +7669,81 @@ export function performModItem(
 ): TobGameState {
   if (prev.gameOver) return prev;
   const item = prev.player.inventory.find((i) => i.id === itemId);
-  if (!item || item.kind !== 'weapon' || item.unidentified || item.mod) return prev;
-  if ((prev.player.bits ?? 0) < 3) {
+  if (!item || item.kind !== 'weapon' || item.unidentified) return prev;
+
+  const existingMods = getItemMods(item);
+  if (existingMods.length >= 3 || existingMods.includes(mod)) return prev;
+
+  const def = WEAPON_MOD_DEFS[mod];
+  if ((prev.player.bits ?? 0) < def.bitsCost) {
     const s = cloneForMutation(prev);
-    pushLog(s, 'You need 3 Tinker Bits to apply a weapon mod.', 'info');
+    pushLog(s, `You need ${def.bitsCost} Tinker Bits to apply ${def.label}.`, 'info');
     return s;
   }
 
-  const labels: Record<WeaponModKind, string> = {
-    sharp: 'Sharp',
-    flaming: 'Flaming',
-    freezing: 'Freezing',
-    masterwork: 'Masterwork',
+  const state = cloneForMutation(prev);
+  state.player.bits = (state.player.bits ?? 0) - def.bitsCost;
+  const nextMods = [...existingMods, mod];
+  state.player.inventory = state.player.inventory.map((i) => {
+    if (i.id !== itemId) return i;
+    return {
+      ...i,
+      mod: i.mod ?? mod,
+      mods: nextMods,
+      name: `${def.label} ${i.name}`,
+      basePV: (i.basePV ?? 0) + (mod === 'overloaded' || mod === 'nanon' ? 2 : mod === 'sharp' ? 1 : 0),
+      hitBonus: (i.hitBonus ?? 0) + (mod === 'willowy' || mod === 'masterwork' ? 1 : 0),
+      canDismember: i.canDismember || mod === 'serrated' || mod === 'nanon',
+      weight: mod === 'willowy' ? Math.max(1, Math.round((i.weight ?? 4) / 2)) : i.weight,
+      valueDrams: i.valueDrams + 18,
+    };
+  });
+  pushLog(
+    state,
+    `Tinkered ${def.label} onto ${item.name} (-${def.bitsCost} Bits, ${nextMods.length}/3 mod slots).`,
+    'mutation'
+  );
+  state.pendingAudio.push('mutation');
+  return state;
+}
+
+export function performSwapPowerCell(
+  prev: TobGameState,
+  itemId: string,
+  cellKind: PowerCellKind
+): TobGameState {
+  if (prev.gameOver) return prev;
+  const item = prev.player.inventory.find((i) => i.id === itemId);
+  if (!item || item.unidentified) return prev;
+  if (!item.recoilerKind && item.ammoKind !== 'cell') return prev;
+
+  const cellCosts: Record<PowerCellKind, number> = {
+    solar: 1,
+    chem: 2,
+    nuclear: 4,
+    antimatter: 6,
   };
+  const cost = cellCosts[cellKind];
+  if ((prev.player.bits ?? 0) < cost) {
+    const s = cloneForMutation(prev);
+    pushLog(s, `Need ${cost} Tinker Bits to fabricate & socket a ${POWER_CELL_DEFS[cellKind].label}.`, 'info');
+    return s;
+  }
 
   const state = cloneForMutation(prev);
-  state.player.bits = (state.player.bits ?? 0) - 3;
+  const def = POWER_CELL_DEFS[cellKind];
+  state.player.bits = (state.player.bits ?? 0) - cost;
   state.player.inventory = state.player.inventory.map((i) =>
     i.id === itemId
-      ? { ...i, mod, name: `${labels[mod]} ${i.name}`, valueDrams: i.valueDrams + 18 }
+      ? { ...i, powerCell: cellKind, cellCharge: def.maxCharge }
       : i
   );
-  pushLog(state, `Tinkered ${labels[mod]} mod onto ${item.name} (-3 Bits).`, 'mutation');
-  state.pendingAudio.push('mutation');
+  pushLog(
+    state,
+    `Socketed a ${def.label} (${def.maxCharge} charge) into ${item.name} (-${cost} Bits).`,
+    'mutation'
+  );
+  state.pendingAudio.push('pickup');
   return state;
 }
 
@@ -7334,6 +8334,19 @@ export function performInstallCybernetic(
     return state;
   }
 
+  const installedNow = getInstalledCybernetics(state.player);
+  const licenseMax = state.player.licenseTier ?? 4;
+  const licenseUsed = getUsedLicensePoints(installedNow);
+  const licenseNeed = getCyberneticLicenseCost(cyberId);
+  if (licenseUsed + licenseNeed > licenseMax) {
+    pushLog(
+      state,
+      `Insufficient License Tier (${licenseUsed}/${licenseMax}; ${CYBERNETIC_DEFS[cyberId].name} requires ${licenseNeed}). Redeem a Cybernetic Credit Wedge at this Nook.`,
+      'system'
+    );
+    return state;
+  }
+
   if (fromItemId) {
     const wedge = state.player.inventory.find((i) => i.id === fromItemId && i.cyberneticId === cyberId);
     if (!wedge) return state;
@@ -7373,6 +8386,24 @@ export function performInstallCybernetic(
     'mutation'
   );
   state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'BECOMING!', color: '#38bdf8' });
+  state.pendingAudio.push('mutation');
+  return state;
+}
+
+export function performRedeemCreditWedge(prev: TobGameState, itemId: string): TobGameState {
+  if (prev.gameOver || !isAdjacentToBecomingNook(prev)) return prev;
+  const wedge = prev.player.inventory.find((i) => i.id === itemId && i.isCreditWedge);
+  if (!wedge) return prev;
+
+  const state = cloneForMutation(prev);
+  state.player.inventory = state.player.inventory.filter((i) => i.id !== itemId);
+  state.player.licenseTier = (state.player.licenseTier ?? 4) + 2;
+  pushLog(
+    state,
+    `Becoming Nook accepts the Cybernetic Credit Wedge! License Tier expanded to ${state.player.licenseTier}.`,
+    'mutation'
+  );
+  state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'LICENSE +2', color: '#22d3ee' });
   state.pendingAudio.push('mutation');
   return state;
 }
@@ -7631,7 +8662,14 @@ function fireEnemyBolt(
   dmgBonus: number,
   isThermal: boolean
 ): void {
-  state.pendingAudio.push('fire');
+  const isPlayerInvolved =
+    attacker.isPlayer || defender.isPlayer || Boolean(attacker.isFollower) || Boolean(defender.isFollower);
+  const isObserved =
+    isPlayerInvolved ||
+    state.visible[idxOf(attacker.x, attacker.y)] === 1 ||
+    state.visible[idxOf(defender.x, defender.y)] === 1;
+
+  if (isObserved) state.pendingAudio.push('fire');
   if (defender.isPlayer && (defender.forceBubbleTurns ?? 0) > 0) {
     pushLog(state, `Your Force Bubble vaporizes the ${attacker.name}'s ${boltName}!`, 'mutation');
     state.recentPopups.push({ x: defender.x, y: defender.y, text: 'BUBBLE', color: '#22d3ee' });
@@ -7641,8 +8679,10 @@ function fireEnemyBolt(
   const targetDV = getActorDV(defender);
   const roll = randInt(state, 1, 20) + attrMod(attacker.attrs.agi) + 2;
   if (roll < targetDV) {
-    pushLog(state, `The ${attacker.name}'s ${boltName} streaks past ${defender.isPlayer ? 'you' : `the ${defender.name}`}!`, 'info');
-    state.recentPopups.push({ x: defender.x, y: defender.y, text: 'DODGE', color: '#94a3b8' });
+    if (isObserved) {
+      pushLog(state, `The ${attacker.name}'s ${boltName} streaks past ${defender.isPlayer ? 'you' : `the ${defender.name}`}!`, 'info');
+      state.recentPopups.push({ x: defender.x, y: defender.y, text: 'DODGE', color: '#94a3b8' });
+    }
     return;
   }
 
@@ -7654,19 +8694,21 @@ function fireEnemyBolt(
   if (isThermal) {
     defender.temp = (defender.temp ?? 25) + 25;
   }
-  pushLog(
-    state,
-    `The ${attacker.name} blasts ${defender.isPlayer ? 'you' : `the ${defender.name}`} with a ${boltName} for ${dmg} damage!`,
-    defender.isPlayer ? 'damage' : 'combat'
-  );
-  state.recentPopups.push({ x: defender.x, y: defender.y, text: `-${dmg} LASE`, color: '#38bdf8' });
-  state.pendingAudio.push(defender.isPlayer ? 'hurt' : 'hit');
+  if (isObserved) {
+    pushLog(
+      state,
+      `The ${attacker.name} blasts ${defender.isPlayer ? 'you' : `the ${defender.name}`} with a ${boltName} for ${dmg} damage!`,
+      defender.isPlayer ? 'damage' : 'combat'
+    );
+    state.recentPopups.push({ x: defender.x, y: defender.y, text: `-${dmg} LASE`, color: '#38bdf8' });
+    if (isPlayerInvolved) state.pendingAudio.push(defender.isPlayer ? 'hurt' : 'hit');
+  }
   if (defender.isPlayer && defender.hp <= 0) {
     state.gameOver = true;
     state.deathCause = `Incinerated by a ${attacker.name} in ${state.zoneName}`;
     state.pendingAudio.push('death');
   } else if (!defender.isPlayer && defender.hp <= 0) {
-    handleEnemyDeath(state, defender);
+    handleEnemyDeath(state, defender, attacker);
   }
 }
 
@@ -8197,7 +9239,7 @@ function maybePromoteLegendaryEnemy(state: TobGameState): void {
   if (candidates.length === 0) return;
 
   const target = pickOne(state, candidates);
-  const allFactions: Array<Exclude<FactionId, 'player'>> = ['merchants', 'beasts', 'hive', 'undead', 'zealots'];
+  const allFactions = ALL_NON_PLAYER_FACTIONS;
   const otherFactions = allFactions.filter((f) => f !== target.faction);
   const loved = pickOne(state, otherFactions);
   const remaining = otherFactions.filter((f) => f !== loved);
@@ -8550,21 +9592,22 @@ export function isOverburdened(actor: TobActor): boolean {
 
 export function getTradeBuyPrice(player: TobActor, item: TobItem): number {
   if (item.isTradeGood) return Math.max(1, item.valueDrams);
-  const egoMod = attrMod(player.attrs.ego);
+  const egoMod = attrMod(getActorEffectiveEgo(player));
   const mult = Math.max(0.65, Math.min(1.35, 1 - egoMod * 0.06));
   return Math.max(1, Math.round(item.valueDrams * mult));
 }
 
 export function getTradeSellPrice(player: TobActor, item: TobItem): number {
   if (item.isTradeGood) return Math.max(1, item.valueDrams);
-  const egoMod = attrMod(player.attrs.ego);
+  const egoMod = attrMod(getActorEffectiveEgo(player));
   const mult = Math.max(0.35, Math.min(0.85, 0.55 + egoMod * 0.05));
   return Math.max(1, Math.round(item.valueDrams * mult));
 }
 
 function applyWillpowerCooldown(actor: TobActor, baseCooldown: number): number {
   const wilOver = Math.max(0, actor.attrs.wil - 16);
-  const mult = Math.max(0.45, 1 - wilOver * 0.05);
+  const headMult = actor.mutations.includes('two_headed') ? 0.8 : 1;
+  const mult = Math.max(0.35, (1 - wilOver * 0.05) * headMult);
   return Math.max(2, Math.round(baseCooldown * mult));
 }
 
@@ -8898,5 +9941,301 @@ export function performReleaseDomination(prev: TobGameState): TobGameState {
   if (!prev.domination || prev.gameOver) return prev;
   const state = cloneForMutation(prev);
   snapBackFromDomination(state, 'You sever the psychic tether and return to your original body.');
+  return state;
+}
+
+// ============================================================================
+// Phase 5.1: Tactical Ergonomics & Spatial Melee Verbs
+// ============================================================================
+export function getLockedHostileTarget(state: TobGameState): TobActor | null {
+  return getValidLockedTarget(state, idxOf, isHostileToPlayer);
+}
+
+export function getVisibleHostileCount(state: TobGameState): number {
+  return getVisibleHostiles(state, idxOf, isHostileToPlayer).length;
+}
+
+export function performCycleTargetLock(prev: TobGameState): TobGameState {
+  if (prev.gameOver || prev.viewMode !== 'local') return prev;
+  const state = cloneForMutation(prev);
+  const next = cycleLockedTargetId(state, idxOf, isHostileToPlayer);
+  if (!next) {
+    state.lockedTargetId = null;
+    pushLog(state, 'No visible hostiles to lock onto.', 'info');
+    return state;
+  }
+  state.lockedTargetId = next.id;
+  pushLog(
+    state,
+    `Target locked: ${next.name} (HP ${next.hp}/${next.maxHp} ? AV ${getActorAV(next)} ? DV ${getActorDV(next)}).`,
+    'info'
+  );
+  return state;
+}
+
+export function performSetTargetLock(prev: TobGameState, targetId: string | null): TobGameState {
+  if (prev.gameOver || prev.viewMode !== 'local') return prev;
+  const state = cloneForMutation(prev);
+  state.lockedTargetId = targetId;
+  return state;
+}
+
+export function performAttackNearest(prev: TobGameState): TobGameState {
+  if (prev.gameOver || prev.viewMode !== 'local') return prev;
+  const locked = getValidLockedTarget(prev, idxOf, isHostileToPlayer);
+  const hostiles = getVisibleHostiles(prev, idxOf, isHostileToPlayer);
+  const target = locked ?? hostiles[0] ?? null;
+  if (!target) {
+    const s = cloneForMutation(prev);
+    pushLog(s, 'No visible hostiles in range.', 'info');
+    return s;
+  }
+
+  const dist = chebyshevDist(prev.player.x, prev.player.y, target.x, target.y);
+  if (dist <= 1) {
+    const state = cloneForMutation(prev);
+    const live = state.enemies.find((e) => e.id === target.id);
+    if (!live) return prev;
+    state.lockedTargetId = live.id;
+    resolveMeleeAttack(state, state.player, live);
+    state.player.energy -= 100;
+    advanceScheduler(state);
+    return state;
+  }
+
+  const isOpen = (x: number, y: number): boolean => {
+    if (!inBounds(x, y)) return false;
+    const t = prev.tiles[idxOf(x, y)];
+    if (!t || !isZoneTileWalkable(t)) return false;
+    if (prev.enemies.some((e) => e.x === x && e.y === y)) return false;
+    return true;
+  };
+
+  const step = pickApproachStep(
+    prev.player.x,
+    prev.player.y,
+    target.x,
+    target.y,
+    isOpen,
+    (gx, gy) => getClickWalkPath(prev, gx, gy)
+  );
+
+  if (!step) {
+    const s = cloneForMutation(prev);
+    s.lockedTargetId = target.id;
+    pushLog(s, `No clear approach to ${target.name}.`, 'info');
+    return s;
+  }
+
+  const moved = performMoveOrAttack(prev, step.x - prev.player.x, step.y - prev.player.y);
+  if (moved !== prev) {
+    moved.lockedTargetId = target.id;
+  }
+  return moved;
+}
+
+export function performCharge(
+  prev: TobGameState,
+  targetX?: number,
+  targetY?: number
+): TobGameState {
+  if (prev.gameOver || prev.viewMode !== 'local') return prev;
+  const cd = prev.player.combatCooldowns?.charge ?? 0;
+  if (cd > 0) {
+    const s = cloneForMutation(prev);
+    pushLog(s, `Charge is on cooldown (${cd}t).`, 'info');
+    return s;
+  }
+
+  const state = cloneForMutation(prev);
+  let target: TobActor | undefined;
+  if (targetX != null && targetY != null) {
+    target = state.enemies.find((e) => e.x === targetX && e.y === targetY && e.hp > 0);
+  } else {
+    const locked = getValidLockedTarget(state, idxOf, isHostileToPlayer);
+    if (locked && chebyshevDist(state.player.x, state.player.y, locked.x, locked.y) >= 2 && chebyshevDist(state.player.x, state.player.y, locked.x, locked.y) <= 5) {
+      target = locked;
+    } else {
+      target = getVisibleHostiles(state, idxOf, isHostileToPlayer).find((h) => {
+        const d = chebyshevDist(state.player.x, state.player.y, h.x, h.y);
+        return d >= 2 && d <= 5;
+      });
+    }
+  }
+
+  if (!target) {
+    pushLog(state, 'Charge requires a hostile target 2?5 tiles away.', 'info');
+    return state;
+  }
+
+  const landing = findChargeLandingTile(
+    state.player.x,
+    state.player.y,
+    target.x,
+    target.y,
+    (x, y) => {
+      if (!inBounds(x, y)) return false;
+      const t = state.tiles[idxOf(x, y)];
+      if (!t || !isZoneTileWalkable(t)) return false;
+      if (state.enemies.some((e) => e.x === x && e.y === y)) return false;
+      return true;
+    }
+  );
+
+  if (!landing) {
+    pushLog(state, `Charge path to ${target.name} is obstructed or out of range (2?5 tiles).`, 'info');
+    return state;
+  }
+
+  state.player.x = landing.x;
+  state.player.y = landing.y;
+  state.lockedTargetId = target.id;
+  state.player.combatCooldowns = { ...(state.player.combatCooldowns ?? {}), charge: COMBAT_VERB_DEFS.charge.cooldown };
+  computeFov(state.tiles, state.player.x, state.player.y, getPlayerFovRadius(state.player), state.visible, state.explored);
+  state.recentPopups.push({ x: target.x, y: target.y, text: 'CHARGE +2PV', color: '#facc15' });
+  pushLog(state, `You CHARGE across the floor into ${target.name} (+2 PV)!`, 'crit');
+  resolveMeleeAttack(state, state.player, target, 2);
+  state.player.energy -= 100;
+  advanceScheduler(state);
+  return state;
+}
+
+export function performJuke(prev: TobGameState, dx: number, dy: number): TobGameState {
+  if (prev.gameOver || prev.viewMode !== 'local') return prev;
+  const cd = prev.player.combatCooldowns?.juke ?? 0;
+  if (cd > 0) {
+    const s = cloneForMutation(prev);
+    pushLog(s, `Juke is on cooldown (${cd}t).`, 'info');
+    return s;
+  }
+
+  const nx = prev.player.x + dx;
+  const ny = prev.player.y + dy;
+  if (!inBounds(nx, ny)) return prev;
+  const tile = prev.tiles[idxOf(nx, ny)];
+  if (!tile || !isZoneTileWalkable(tile)) {
+    const s = cloneForMutation(prev);
+    pushLog(s, 'Cannot Juke into solid rock.', 'info');
+    return s;
+  }
+
+  const state = cloneForMutation(prev);
+  const occupant = state.enemies.find((e) => e.x === nx && e.y === ny);
+  if (occupant) {
+    occupant.x = state.player.x;
+    occupant.y = state.player.y;
+    state.player.x = nx;
+    state.player.y = ny;
+    pushLog(state, `You JUKE and swap places with ${occupant.name} (free action)!`, 'combat');
+  } else {
+    state.player.x = nx;
+    state.player.y = ny;
+    pushLog(state, 'You JUKE cleanly into position (free action)!', 'combat');
+  }
+
+  state.player.combatCooldowns = { ...(state.player.combatCooldowns ?? {}), juke: COMBAT_VERB_DEFS.juke.cooldown };
+  computeFov(state.tiles, state.player.x, state.player.y, getPlayerFovRadius(state.player), state.visible, state.explored);
+  state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'JUKE', color: '#38bdf8' });
+  state.pendingAudio.push('step');
+  return state;
+}
+
+export function performDisarm(
+  prev: TobGameState,
+  targetX?: number,
+  targetY?: number
+): TobGameState {
+  if (prev.gameOver || prev.viewMode !== 'local') return prev;
+  const cd = prev.player.combatCooldowns?.disarm ?? 0;
+  if (cd > 0) {
+    const s = cloneForMutation(prev);
+    pushLog(s, `Disarm is on cooldown (${cd}t).`, 'info');
+    return s;
+  }
+
+  const state = cloneForMutation(prev);
+  let target: TobActor | undefined;
+  if (targetX != null && targetY != null) {
+    target = state.enemies.find(
+      (e) => e.x === targetX && e.y === targetY && e.hp > 0 && chebyshevDist(state.player.x, state.player.y, e.x, e.y) <= 1
+    );
+  } else {
+    const locked = getValidLockedTarget(state, idxOf, isHostileToPlayer);
+    if (locked && chebyshevDist(state.player.x, state.player.y, locked.x, locked.y) <= 1) {
+      target = locked;
+    } else {
+      target = getVisibleHostiles(state, idxOf, isHostileToPlayer).find(
+        (h) => chebyshevDist(state.player.x, state.player.y, h.x, h.y) <= 1
+      );
+    }
+  }
+
+  if (!target) {
+    pushLog(state, 'Disarm requires an adjacent enemy.', 'info');
+    return state;
+  }
+
+  state.lockedTargetId = target.id;
+  state.player.combatCooldowns = { ...(state.player.combatCooldowns ?? {}), disarm: COMBAT_VERB_DEFS.disarm.cooldown };
+
+  const atkRoll = randInt(state, 1, 20) + attrMod(state.player.attrs.agi) + 3;
+  const defDC = 10 + attrMod(target.attrs.str) + Math.floor(target.level / 2);
+
+  if (atkRoll < defDC) {
+    state.recentPopups.push({ x: target.x, y: target.y, text: 'RESIST', color: '#94a3b8' });
+    pushLog(state, `Your Disarm attempt against ${target.name} fails (${atkRoll} vs DC ${defDC}).`, 'info');
+    state.pendingAudio.push('miss');
+  } else {
+    const armedPart = target.bodyParts.find(
+      (bp) => !bp.severed && bp.slot === 'hand' && bp.equipped && bp.equipped.kind === 'weapon'
+    );
+    if (armedPart && armedPart.equipped) {
+      const dropped: TobItem = { ...armedPart.equipped, x: target.x, y: target.y };
+      armedPart.equipped = null;
+      state.groundItems.push(dropped);
+      state.recentPopups.push({ x: target.x, y: target.y, text: 'DISARMED!', color: '#f97316' });
+      pushLog(state, `You DISARM ${target.name}! Their ${dropped.name} clatters to the floor!`, 'loot');
+      state.pendingAudio.push('crit');
+    } else if (isManufacturedWeaponName(target.naturalWeapon.name)) {
+      const nw = target.naturalWeapon;
+      const dropped: TobItem = {
+        id: `disarm_${state.nextId++}`,
+        name: nw.name,
+        kind: 'weapon',
+        slot: 'hand',
+        glyph: '/',
+        color: '#fbbf24',
+        diceCount: nw.diceCount,
+        diceSides: nw.diceSides,
+        basePV: nw.basePV,
+        maxPV: nw.maxPV,
+        hitBonus: 1,
+        weight: 4,
+        valueDrams: Math.max(12, nw.basePV * 8 + nw.diceSides * 2),
+        x: target.x,
+        y: target.y,
+        description: `Wrenched straight from ${target.name}'s grip.`,
+      };
+      target.naturalWeapon = {
+        name: 'Unarmed Fists',
+        diceCount: 1,
+        diceSides: 3,
+        basePV: 1,
+        maxPV: 2,
+      };
+      state.groundItems.push(dropped);
+      state.recentPopups.push({ x: target.x, y: target.y, text: 'DISARMED!', color: '#f97316' });
+      pushLog(state, `You rip ${dropped.name} straight out of ${target.name}'s grip and drop it at their feet!`, 'loot');
+      state.pendingAudio.push('crit');
+    } else {
+      target.stunTurns = Math.max(target.stunTurns ?? 0, 1);
+      state.recentPopups.push({ x: target.x, y: target.y, text: 'STAGGER', color: '#f59e0b' });
+      pushLog(state, `${target.name}'s ${target.naturalWeapon.name} cannot be disarmed, but you stagger them!`, 'combat');
+      state.pendingAudio.push('hit');
+    }
+  }
+
+  state.player.energy -= 100;
+  advanceScheduler(state);
   return state;
 }

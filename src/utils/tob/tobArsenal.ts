@@ -1,0 +1,222 @@
+export interface Phase7LootTemplate {
+  name: string;
+  kind: 'weapon' | 'armor';
+  slot: 'hand' | 'body' | 'head' | 'back' | 'feet' | 'missile';
+  weaponClass?: 'long_blade' | 'short_blade' | 'axe' | 'cudgel';
+  ammoKind?: 'arrow' | 'slug' | 'cell';
+  glyph: string;
+  color: string;
+  diceCount?: number;
+  diceSides?: number;
+  dmgBonus?: number;
+  basePV?: number;
+  maxPV?: number;
+  av?: number;
+  dv?: number;
+  hitBonus?: number;
+  isVibro?: boolean;
+  canDismember?: boolean;
+  valueDrams: number;
+  minDepth: number;
+  description: string;
+}
+
+export const PHASE7_ARSENAL: Phase7LootTemplate[] = [
+  // --- Tier 7: Flawless Crysteel ---
+  {
+    name: 'Flawless Crysteel Longsword',
+    kind: 'weapon',
+    slot: 'hand',
+    weaponClass: 'long_blade',
+    glyph: '/',
+    color: '#34d399',
+    diceCount: 2,
+    diceSides: 6,
+    dmgBonus: 3,
+    basePV: 10,
+    maxPV: 14,
+    hitBonus: 1,
+    valueDrams: 145,
+    minDepth: 5,
+    description: 'Emerald-veined crysteel lattice grown without a single molecular fault.',
+  },
+  {
+    name: 'Flawless Crysteel Battleaxe',
+    kind: 'weapon',
+    slot: 'hand',
+    weaponClass: 'axe',
+    glyph: 'P',
+    color: '#34d399',
+    diceCount: 2,
+    diceSides: 8,
+    dmgBonus: 3,
+    basePV: 11,
+    maxPV: 15,
+    canDismember: true,
+    valueDrams: 160,
+    minDepth: 5,
+    description: 'Crystalline war-axe that cleaves through fullerite and bone alike.',
+  },
+  {
+    name: 'Flawless Crysteel Shardmail',
+    kind: 'armor',
+    slot: 'body',
+    glyph: '[',
+    color: '#34d399',
+    av: 6,
+    dv: -1,
+    valueDrams: 170,
+    minDepth: 5,
+    description: 'Interlocking emerald crystal scales (+6 AV, -1 DV).',
+  },
+  {
+    name: 'Flawless Crysteel Coronet',
+    kind: 'armor',
+    slot: 'head',
+    glyph: '^',
+    color: '#34d399',
+    av: 3,
+    dv: 0,
+    valueDrams: 110,
+    minDepth: 5,
+    description: 'Faceted crysteel helm that refracts laser fire (+3 AV).',
+  },
+
+  // --- Tier 8: Zetachrome & Ceremonial Vibro ---
+  {
+    name: 'Ceremonial Vibrokhopesh',
+    kind: 'weapon',
+    slot: 'hand',
+    weaponClass: 'long_blade',
+    glyph: '/',
+    color: '#67e8f9',
+    diceCount: 2,
+    diceSides: 6,
+    dmgBonus: 3,
+    basePV: 6,
+    maxPV: 6,
+    isVibro: true,
+    hitBonus: 2,
+    valueDrams: 240,
+    minDepth: 6,
+    description: 'Gilded harmonic khopesh whose edge matches any armor value on contact.',
+  },
+  {
+    name: 'Zetachrome Dagger',
+    kind: 'weapon',
+    slot: 'hand',
+    weaponClass: 'short_blade',
+    glyph: '/',
+    color: '#e879f9',
+    diceCount: 2,
+    diceSides: 5,
+    dmgBonus: 3,
+    basePV: 11,
+    maxPV: 15,
+    hitBonus: 2,
+    valueDrams: 175,
+    minDepth: 6,
+    description: 'Prismatic stiletto forged for lightning-fast offhand flurries.',
+  },
+  {
+    name: 'Zetachrome Maul',
+    kind: 'weapon',
+    slot: 'hand',
+    weaponClass: 'cudgel',
+    glyph: 'T',
+    color: '#e879f9',
+    diceCount: 2,
+    diceSides: 10,
+    dmgBonus: 5,
+    basePV: 13,
+    maxPV: 17,
+    valueDrams: 225,
+    minDepth: 6,
+    description: 'Impossible-density prismatic hammer that rings like a cathedral bell on impact.',
+  },
+  {
+    name: 'Zetachrome Lune',
+    kind: 'armor',
+    slot: 'body',
+    glyph: '[',
+    color: '#e879f9',
+    av: 8,
+    dv: 0,
+    valueDrams: 280,
+    minDepth: 6,
+    description: 'Weightless prismatic cuirass from the deepest strata (+8 AV, 0 DV penalty).',
+  },
+  {
+    name: 'Zetachrome Apex',
+    kind: 'armor',
+    slot: 'head',
+    glyph: '^',
+    color: '#e879f9',
+    av: 4,
+    dv: 1,
+    valueDrams: 195,
+    minDepth: 6,
+    description: 'Mirrored zetachrome helm that bends incoming blows (+4 AV, +1 DV).',
+  },
+  {
+    name: 'Zetachrome Pumps',
+    kind: 'armor',
+    slot: 'feet',
+    glyph: ']',
+    color: '#e879f9',
+    av: 3,
+    dv: 2,
+    valueDrams: 165,
+    minDepth: 6,
+    description: 'Shock-absorbing prismatic greaves (+3 AV, +2 DV).',
+  },
+  {
+    name: 'Thermo-Weave Cloak',
+    kind: 'armor',
+    slot: 'back',
+    glyph: ')',
+    color: '#fb923c',
+    av: 2,
+    dv: 2,
+    valueDrams: 130,
+    minDepth: 4,
+    description: 'Reflective chrome-thread mantle prized by salt-desert nomads (+2 AV, +2 DV).',
+  },
+
+  // --- Exotic Energy Rifles ---
+  {
+    name: 'Eigenrifle',
+    kind: 'weapon',
+    slot: 'missile',
+    ammoKind: 'cell',
+    glyph: '}',
+    color: '#38bdf8',
+    diceCount: 2,
+    diceSides: 8,
+    dmgBonus: 2,
+    basePV: 11,
+    maxPV: 14,
+    hitBonus: 1,
+    valueDrams: 190,
+    minDepth: 5,
+    description: 'Cell-fed coherent particle rifle that punches straight through heavy carapace.',
+  },
+  {
+    name: 'Phase Cannon',
+    kind: 'weapon',
+    slot: 'missile',
+    ammoKind: 'cell',
+    glyph: '}',
+    color: '#f0abfc',
+    diceCount: 3,
+    diceSides: 8,
+    dmgBonus: 4,
+    basePV: 15,
+    maxPV: 20,
+    isVibro: true,
+    hitBonus: 2,
+    valueDrams: 310,
+    minDepth: 7,
+    description: 'Out-of-phase antimatter projector. Tears through chrome pyramids and deep-stratum horrors.',
+  },
+];
