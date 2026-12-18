@@ -182,6 +182,7 @@ import {
   getActorMoveSpeed,
   getActorEffectiveEgo,
 } from '../utils/tobEngine';
+import { getCreatureLore, getTileLore, getItemLore, getMutationLore, getItemProvenance } from '../utils/tob/tobLore';
 
 export interface CavernsOfTobScreenProps {
   onExit: () => void;
@@ -2376,6 +2377,17 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         }
         ctx.globalAlpha = 1;
 
+        if (typeof tile.historicSiteSultanIdx === 'number' && (tile.historicSiteRevealed || tile.visited)) {
+          ctx.fillStyle = 'rgba(250, 204, 21, 0.22)';
+          ctx.fillRect(px + 1, py + 1, TILE_W - 2, TILE_H - 2);
+          ctx.strokeStyle = '#facc15';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(px + 1, py + 1, TILE_W - 2, TILE_H - 2);
+          ctx.fillStyle = '#fde047';
+          ctx.font = 'bold 16px "DejaVu Sans Mono", monospace';
+          ctx.fillText('Ω', cx, cy);
+        }
+
         if (isCurrent) {
           ctx.fillStyle = 'rgba(253, 224, 71, 0.25)';
           ctx.fillRect(px, py, TILE_W, TILE_H);
@@ -2512,6 +2524,16 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
           ctx.fillStyle = isVisible ? '#081316' : '#050b0d';
           ctx.fillRect(px, py, TILE_W, TILE_H);
 
+          if ((tile.normalityTurns ?? 0) > 0) {
+            ctx.fillStyle = '#cbd5e1';
+            ctx.globalAlpha = isVisible ? 0.22 : 0.08;
+            ctx.fillRect(px + 1, py + 1, TILE_W - 2, TILE_H - 2);
+            ctx.globalAlpha = isVisible ? 0.65 : 0.25;
+            ctx.strokeStyle = '#e2e8f0';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(px + 3.5, py + 3.5, TILE_W - 7, TILE_H - 7);
+            ctx.globalAlpha = 1;
+          }
           if ((tile.fireTurns ?? 0) > 0) {
             ctx.fillStyle = '#ea580c';
             ctx.globalAlpha = isVisible ? 0.2 : 0.08;
@@ -2543,6 +2565,15 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
               TILE_H,
               isVisible ? 0.9 : 0.32
             );
+          } else if (tile.isAscensionPylon) {
+            ctx.fillStyle = 'rgba(250, 204, 21, 0.24)';
+            ctx.fillRect(px + 1, py + 1, TILE_W - 2, TILE_H - 2);
+            ctx.strokeStyle = '#fde047';
+            ctx.lineWidth = 1.8;
+            ctx.strokeRect(px + 2, py + 2, TILE_W - 4, TILE_H - 4);
+            ctx.fillStyle = '#fef08a';
+            ctx.font = 'bold 16px "DejaVu Sans Mono", monospace';
+            ctx.fillText('▲', px + TILE_W / 2, py + TILE_H / 2 + 1);
           } else if (tile.isBecomingNook) {
             drawPixelSprite(
               ctx,
@@ -2622,6 +2653,28 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       drawGroundItemSprite(ctx, item, item.x * TILE_W, item.y * TILE_H);
     }
 
+    for (const vortex of game.vortices ?? []) {
+      if (game.visible[idxOf(vortex.x, vortex.y)] !== 1) continue;
+      const vx = vortex.x * TILE_W + TILE_W / 2;
+      const vy = vortex.y * TILE_H + TILE_H / 2;
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(vx, vy, TILE_W * 0.44, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(168, 85, 247, 0.34)';
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#e879f9';
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(vx, vy, TILE_W * 0.22, 0, Math.PI * 2);
+      ctx.fillStyle = '#090212';
+      ctx.fill();
+      ctx.strokeStyle = '#f5d0fe';
+      ctx.lineWidth = 1.25;
+      ctx.stroke();
+      ctx.restore();
+    }
+
     for (const enemy of game.enemies) {
       if (game.visible[idxOf(enemy.x, enemy.y)] !== 1) continue;
       const px = enemy.x * TILE_W;
@@ -2648,6 +2701,16 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       } else if (enemy.isFollower || enemy.isMerchant) {
         ctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
         ctx.fillRect(px + 1, py + 1, TILE_W - 2, TILE_H - 2);
+      }
+
+      if ((enemy.forceBubbleTurns ?? 0) > 0) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(px + TILE_W / 2, py + TILE_H / 2, TILE_W * 0.48, 0, Math.PI * 2);
+        ctx.strokeStyle = '#22d3ee';
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+        ctx.restore();
       }
 
       if (game.lockedTargetId && enemy.id === game.lockedTargetId) {
@@ -2738,14 +2801,26 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
           ? 'rgba(103, 232, 249, 0.24)'
           : gItem?.grenadeKind === 'acid'
             ? 'rgba(163, 230, 53, 0.24)'
-            : 'rgba(251, 146, 60, 0.28)';
+            : gItem?.grenadeKind === 'normality'
+              ? 'rgba(203, 213, 225, 0.26)'
+              : gItem?.grenadeKind === 'vortex'
+                ? 'rgba(192, 132, 252, 0.30)'
+                : gItem?.grenadeKind === 'emp'
+                  ? 'rgba(56, 189, 248, 0.28)'
+                : 'rgba(251, 146, 60, 0.28)';
       const blastStroke = outOfRange
         ? '#ef4444'
         : gItem?.grenadeKind === 'freeze'
           ? '#67e8f9'
           : gItem?.grenadeKind === 'acid'
             ? '#a3e635'
-            : '#fb923c';
+            : gItem?.grenadeKind === 'normality'
+              ? '#cbd5e1'
+              : gItem?.grenadeKind === 'vortex'
+                ? '#c084fc'
+                : gItem?.grenadeKind === 'emp'
+                  ? '#38bdf8'
+                : '#fb923c';
 
       for (let dy = -1; dy <= 1; dy++) {
         for (let dx = -1; dx <= 1; dx++) {
@@ -3722,7 +3797,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                             setCcHover({
                               title: def.name,
                               subtitle: `${def.category.toUpperCase()} | ${def.active ? 'ACTIVE' : 'PASSIVE'} | ${cost} pts`,
-                              body: def.summary,
+                              body: `${def.summary} ${getMutationLore(def.name)}`,
                             })
                           }
                           onClick={() => toggleMutation(id)}
@@ -4501,6 +4576,9 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                       <span>DV:<strong className="text-[#4ade80]">{getActorDV(a)}</strong></span>
                       <span>T:<strong className="text-[#e4f1f3]">{a.temp ?? 25}°</strong></span>
                     </div>
+                    <div className="text-[10px] italic text-[#9ec2cb] border-t border-[#183942] pt-1.5 mt-1 leading-snug">
+                      {getCreatureLore(a.name, a.faction, a.isMerchant)}
+                    </div>
                     {((a.burnTurns ?? 0) > 0 || (a.freezeTurns ?? 0) > 0 || (a.stunTurns ?? 0) > 0 || (a.cleavePenalty ?? 0) > 0 || (a.poisonTurns ?? 0) > 0 || a.bleedTurns > 0) && (
                       <div className="flex flex-wrap gap-1">
                         {(a.burnTurns ?? 0) > 0 && <span className="px-1 bg-[#3b150c] text-[#fed7aa] text-[9px]">BURN {a.burnTurns}t</span>}
@@ -4524,6 +4602,16 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                         <span className="text-[#38bdf8]">({it.valueDrams}$)</span>
                       </div>
                       {!it.unidentified && renderGearComparison(it, p)}
+                      {!it.unidentified && (() => {
+                        const prov = getItemProvenance(it, game.sultans);
+                        return (
+                          <div className="text-[9px] text-[#7ca6b2] leading-snug mt-0.5 space-y-0.5 border-t border-[#143038] pt-0.5">
+                            <div className="text-[#94a3b8] uppercase tracking-wide">{prov.material} · {prov.era}</div>
+                            <div className="italic">{it.bookExcerpt || getItemLore(it.name, it.description)}</div>
+                            <div className="text-[#cbd5e1]">{prov.makersMark}</div>
+                          </div>
+                        );
+                      })()}
                     </div>
                   ))}
                 </div>
@@ -4545,18 +4633,35 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                 ) : null;
               })()}
 
-              {((inspectCardData.tile.fireTurns ?? 0) > 0 || inspectCardData.tile.liquid) && (
-                <div className="flex gap-1.5 text-[10px]">
-                  {(inspectCardData.tile.fireTurns ?? 0) > 0 && (
-                    <span className="text-[#fb923c] font-bold">BURNING ({inspectCardData.tile.fireTurns}t)</span>
-                  )}
-                  {inspectCardData.tile.liquid && (
-                    <span className="text-[#38bdf8] uppercase">
-                      Pool: {inspectCardData.tile.liquid.kind} ({inspectCardData.tile.liquid.drams} dr)
-                    </span>
-                  )}
-                </div>
-              )}
+              {(() => {
+                const vortexHere = (game.vortices || []).find(
+                  (v) => v.x === inspectCardData.x && v.y === inspectCardData.y
+                );
+                const hasHaz =
+                  (inspectCardData.tile.fireTurns ?? 0) > 0 ||
+                  (inspectCardData.tile.normalityTurns ?? 0) > 0 ||
+                  Boolean(inspectCardData.tile.liquid) ||
+                  Boolean(vortexHere);
+                if (!hasHaz) return null;
+                return (
+                  <div className="flex flex-wrap gap-1.5 text-[10px]">
+                    {(inspectCardData.tile.fireTurns ?? 0) > 0 && (
+                      <span className="text-[#fb923c] font-bold">BURNING ({inspectCardData.tile.fireTurns}t)</span>
+                    )}
+                    {(inspectCardData.tile.normalityTurns ?? 0) > 0 && (
+                      <span className="text-[#cbd5e1] font-bold">NORMALITY ({inspectCardData.tile.normalityTurns}t)</span>
+                    )}
+                    {vortexHere && (
+                      <span className="text-[#e879f9] font-bold">VORTEX (-D{vortexHere.targetDepth}, {vortexHere.turnsLeft}t)</span>
+                    )}
+                    {inspectCardData.tile.liquid && (
+                      <span className="text-[#38bdf8] uppercase">
+                        Pool: {inspectCardData.tile.liquid.kind} ({inspectCardData.tile.liquid.drams} dr)
+                      </span>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
           )}
 
@@ -5046,6 +5151,21 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                             <div className="text-xs text-[#a3c6cf] mt-0.5">
                               {item.description}
                             </div>
+                            {(() => {
+                              const prov = getItemProvenance(item, game.sultans);
+                              return (
+                                <div className="text-[10px] text-[#8aaeb8] mt-0.5 space-y-0.5">
+                                  <div className="uppercase tracking-wide text-[#94a3b8]">
+                                    {prov.material} · {prov.era} — {prov.makersMark}
+                                  </div>
+                                  {(item.bookExcerpt || getItemLore(item.name) !== item.description) && (
+                                    <div className="italic text-[#7ca6b2] leading-snug">
+                                      {item.bookExcerpt || getItemLore(item.name)}
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })()}
                                                       {renderGearComparison(item, p)}
                           </button>
                         ))
@@ -5602,12 +5722,20 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                           </div>
                           <div className="text-[10px] text-[#8cb0b8]">
                             Cult Faction: <strong className="text-[#e4f1f3]">{getFactionDisplayName(s.faction, game.sultans)}</strong> | Relic: <span className="text-[#facc15]">{s.relicName}</span>
-                            {s.historicSiteName && s.historicSiteCoords && (
-                              <span className="block text-[10px] text-[#67e8f9] mt-0.5">
-                                Historic Site: {s.historicSiteName} ({s.historicSiteCoords.x}, {s.historicSiteCoords.y})
-                                {s.domains?.length ? ` ? Domains: ${s.domains.join(' / ')}` : ''}
-                              </span>
-                            )}
+                            {s.historicSiteName && s.historicSiteCoords && (() => {
+                              const siteTile = game.overworld.find(
+                                (ot) => ot.x === s.historicSiteCoords!.x && ot.y === s.historicSiteCoords!.y
+                              );
+                              const charted = Boolean(siteTile?.historicSiteRevealed || siteTile?.visited);
+                              return (
+                                <span className="block text-[10px] text-[#67e8f9] mt-0.5">
+                                  {charted
+                                    ? `Historic Site Ω: ${s.historicSiteName} (${s.historicSiteCoords.x}, ${s.historicSiteCoords.y})`
+                                    : 'Historic Site Ω: Uncharted — inspect Sultan Shrines or Codices to locate'}
+                                  {s.domains?.length ? ` — Domains: ${s.domains.join(' / ')}` : ''}
+                                </span>
+                              );
+                            })()}
                           </div>
                           <div className="text-[11px] text-[#cfe4e8] pt-1 border-t border-[#16313a]">
                             {has0 ? s.deeds[0] : <span className="text-[#5d828a] italic">[Inspect a Sultan Shrine (&amp;) to uncover passage I]</span>}
@@ -5808,7 +5936,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                                       }
                                       className="px-2 py-1 bg-[#0e2a24] hover:bg-[#164238] border border-[#4ade80] text-[10px] font-bold uppercase text-[#bbf7d0] cursor-pointer"
                                     >
-                                      {item.recoilerKind ? 'Warp' : item.kind === 'consumable' ? (item.grenadeKind ? 'Aim' : 'Use') : 'Equip'}
+                                      {item.recoilerKind ? 'Warp' : item.kind === 'consumable' ? (item.grenadeKind ? 'Aim' : item.isBook ? 'Read' : 'Use') : 'Equip'}
                                     </button>
                                   )
                                 )}
@@ -6002,7 +6130,14 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       <div className="shrink-0 bg-[#0a181d] border-t border-[#244e59] flex flex-col">
         {/* Inspection + Weapon Status Strip (26px) */}
         <div className="h-[26px] px-3 border-b border-[#16333b] flex items-center justify-between gap-4 text-xs">
-          <div className="flex-1 min-w-0 truncate text-[#e4f1f3]" title={inspectedText}>
+          <div
+            className="flex-1 min-w-0 truncate text-[#e4f1f3]"
+            title={
+              game.viewMode === 'local' && !targetingAbility && !targetingMissile && !inspectedText.includes('HP ')
+                ? `${inspectedText} — ${getTileLore(inspectedText)}`
+                : inspectedText
+            }
+          >
             <span className="text-[#7fa4ad] mr-1.5 font-bold">
               {game.viewMode === 'overworld'
                 ? 'MAP:'
@@ -6013,6 +6148,11 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                     : 'HERE:'}
             </span>
             {inspectedText}
+            {game.viewMode === 'local' && !targetingAbility && !targetingMissile && !inspectedText.includes('HP ') && (
+              <span className="ml-2 italic text-[#7aa4af]">
+                — {getTileLore(inspectedText)}
+              </span>
+            )}
           </div>
           <div className="shrink-0 flex items-center gap-1.5 text-[#a3c6cf]">
             <Swords className="w-3.5 h-3.5 text-[#fde68a]" />
@@ -6023,12 +6163,12 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         </div>
 
         {/* Bottom Dock: Active Effects (Left) + Ability Cards (56px) */}
-        <div className="h-[56px] px-2.5 py-1.5 flex items-center gap-2 overflow-hidden">
-          <div className="w-[195px] shrink-0 h-full bg-[#071216] border border-[#1d3f49] px-2 py-1 flex flex-col justify-center overflow-hidden">
+        <div className="h-[62px] px-2.5 py-1.5 flex items-center gap-2 overflow-hidden">
+          <div className="w-[280px] shrink-0 h-full bg-[#071216] border border-[#1d3f49] px-2.5 py-1 flex flex-col justify-center overflow-hidden">
             <div className="text-[10px] uppercase tracking-[0.14em] text-[#7fa4ad] font-bold">
               Active Effects
             </div>
-            <div className="flex items-center gap-1.5 truncate text-xs mt-0.5">
+            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10px] leading-[12px] mt-0.5">
               {game.isLost && (
                 <span className="px-1.5 bg-[#3b1c0e] border border-[#f59e0b] text-[#fde68a] font-bold">
                   LOST ({game.lostTurns}t)
@@ -6085,7 +6225,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                 </span>
               )}
               {!game.isLost && p.bleedTurns === 0 && (p.burnTurns ?? 0) === 0 && (p.freezeTurns ?? 0) === 0 && (p.poisonTurns ?? 0) === 0 && !p.glotrot && !p.glowcrust && severedParts.length === 0 && p.sprintTurns === 0 && p.salveTurns === 0 && p.shadeTurns === 0 && (
-                <span className="text-[#b7d0d6] truncate">
+                <span className="text-[#b7d0d6] leading-[12px]">
                   {passiveBadges.length > 0 ? passiveBadges.join(' · ') : 'Healthy'}
                 </span>
               )}
@@ -6162,7 +6302,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                           className="px-1 bg-[#1e293b] hover:bg-[#334155] border border-[#475569] text-[#f8fafc] cursor-pointer"
                           title="Attack Nearest Visible Hostile (Shift+A)"
                         >
-                          ?A
+                          ⇧A
                         </button>
                         <button
                           type="button"
@@ -6191,7 +6331,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                   >
                     <div className="flex items-center justify-between w-full font-bold">
                       <span>Charge</span>
-                      <span className="px-1 bg-[#071216] border border-[#2a5660] text-[9px]">?C</span>
+                      <span className="px-1 bg-[#071216] border border-[#2a5660] text-[9px]">⇧C</span>
                     </div>
                     <span className="text-[#92b8c2]">{chargeCd > 0 ? `CD ${chargeCd}t` : '+2 PV Rush'}</span>
                   </button>
@@ -6211,7 +6351,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                   >
                     <div className="flex items-center justify-between w-full font-bold">
                       <span>Juke</span>
-                      <span className="px-1 bg-[#071216] border border-[#2a5660] text-[9px]">?J</span>
+                      <span className="px-1 bg-[#071216] border border-[#2a5660] text-[9px]">⇧J</span>
                     </div>
                     <span className="text-[#92b8c2]">{targetingVerb === 'juke' ? 'Press Dir' : jukeCd > 0 ? `CD ${jukeCd}t` : '0t Swap'}</span>
                   </button>
@@ -6229,7 +6369,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                   >
                     <div className="flex items-center justify-between w-full font-bold">
                       <span>Disarm</span>
-                      <span className="px-1 bg-[#071216] border border-[#2a5660] text-[9px]">?D</span>
+                      <span className="px-1 bg-[#071216] border border-[#2a5660] text-[9px]">⇧D</span>
                     </div>
                     <span className="text-[#92b8c2]">{disarmCd > 0 ? `CD ${disarmCd}t` : 'Strip Wpn'}</span>
                   </button>

@@ -97,6 +97,7 @@ export function stampHistoricSitesOnOverworld<
     glyph: string;
     color: string;
     historicSiteSultanIdx?: number;
+    historicSiteRevealed?: boolean;
   }
 >(
   overworld: Tile[],
@@ -109,9 +110,10 @@ export function stampHistoricSitesOnOverworld<
     const tile = overworld[idx];
     if (!tile) continue;
     tile.name = s.historicSiteName;
-    tile.glyph = '?';
+    tile.glyph = 'Ω';
     tile.color = '#facc15';
     tile.historicSiteSultanIdx = s.index;
+    tile.historicSiteRevealed = false;
   }
 }
 
