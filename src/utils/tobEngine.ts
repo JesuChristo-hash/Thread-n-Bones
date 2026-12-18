@@ -75,6 +75,24 @@ import {
   buildSeveredFaceMeta,
   physicalizeEnemyLoadout,
 } from './tob/tobBuilds';
+import {
+  SpaceTimeVortex,
+  PHASE8_CHRONO_ITEMS,
+  isActorUnderNormality,
+  suppressAstralEffects,
+  cloneItemDeep,
+  pickPolygelTarget,
+  buildTemporalCloneActor,
+  buildCloningDraughtActor,
+  stepSpaceTimeVortices,
+} from './tob/tobChrono';
+export type { SpaceTimeVortex };
+import { generateProceduralCodex } from './tob/tobLore';
+import {
+  PHASE8_ENDGAME_ITEMS,
+  isChromePyramid,
+  canPierceForceBubble,
+} from './tob/tobEndgame';
 
 import {
   CombatVerbId,
@@ -211,6 +229,7 @@ export interface OverworldTile {
   biome: OverworldBiome;
   landmarkId?: LandmarkId;
   historicSiteSultanIdx?: number;
+  historicSiteRevealed?: boolean;
   name: string;
   glyph: string;
   color: string;
@@ -399,7 +418,8 @@ export type MutationId =
   | 'electrical_generation'
   | 'force_bubble'
   | 'phasing'
-  | 'domination';
+  | 'domination'
+  | 'temporal_fugue';
 
 export type CyberneticId =
   | 'night_vision'
@@ -539,6 +559,15 @@ wings: {
     cooldown: 35,
     summary: 'Project your mind into a target creature for 25 turns. Die in the host to snap back; lose your original body and you are trapped forever.',
   },
+  temporal_fugue: {
+    id: 'temporal_fugue',
+    name: 'Temporal Fugue',
+    category: 'mental',
+    active: true,
+    targetKind: 'self',
+    cooldown: 28,
+    summary: 'Pulls 1–4 armed temporal clones of yourself from adjacent timelines to fight beside you before dissolving.',
+  },
 };
 
 export const CYBERNETIC_DEFS: Record<CyberneticId, CyberneticDef> = {
@@ -614,8 +643,10 @@ export interface TileCell {
   iceTurns?: number;
   isHiddenCache?: boolean;
   isBecomingNook?: boolean;
+  isAscensionPylon?: boolean;
   liquid: LiquidPool | null;
   fireTurns?: number;
+  normalityTurns?: number;
   glyphVariant: number;
   shrineSultanIdx?: number;
   shrineInspected?: boolean;
@@ -637,6 +668,12 @@ export interface TobItem {
   slot?: BodyPartSlot;
   sultanIdx?: number;
   loreText?: string;
+  isBook?: boolean;
+  bookRead?: boolean;
+  bookTitle?: string;
+  bookExcerpt?: string;
+  bookEra?: string;
+  bookAuthor?: string;
   glyph: string;
   color: string;
   spriteSlug?: string;
@@ -664,7 +701,12 @@ export interface TobItem {
   recoilerKind?: 'oakhaven';
   cyberneticId?: CyberneticId;
   tonicKind?: 'salve' | 'ubernostrum' | 'shade' | 'cure';
-  grenadeKind?: 'thermal' | 'freeze' | 'acid';
+  grenadeKind?: 'thermal' | 'freeze' | 'acid' | 'normality' | 'vortex' | 'emp';
+  isEatersNectar?: boolean;
+  isBrainBrine?: boolean;
+  isOntologicalAnchor?: boolean;
+  isCloningDraught?: boolean;
+  isMetamorphicPolygel?: boolean;
   unidentified?: boolean;
   unidentifiedName?: string;
   mod?: WeaponModKind;
@@ -797,6 +839,8 @@ export interface TobActor {
   isDormantBody?: boolean;
   combatCooldowns?: CombatCooldowns;
   bossPhase?: number;
+  isTemporalClone?: boolean;
+  temporalTurnsLeft?: number;
 }
 
 export interface LogEntry {
@@ -909,6 +953,7 @@ export interface TobGameState {
   recentPopups: Array<{ x: number; y: number; text: string; color: string }>;
   domination?: DominationLink | null;
   lockedTargetId?: string | null;
+  vortices?: SpaceTimeVortex[];
 }
 
 // ============================================================================
@@ -1014,7 +1059,12 @@ interface ItemTemplate {
   recoilerKind?: 'oakhaven';
   cyberneticId?: CyberneticId;
   tonicKind?: 'salve' | 'ubernostrum' | 'shade' | 'cure';
-  grenadeKind?: 'thermal' | 'freeze' | 'acid';
+  grenadeKind?: 'thermal' | 'freeze' | 'acid' | 'normality' | 'vortex' | 'emp';
+  isEatersNectar?: boolean;
+  isBrainBrine?: boolean;
+  isOntologicalAnchor?: boolean;
+  isCloningDraught?: boolean;
+  isMetamorphicPolygel?: boolean;
   unidentified?: boolean;
   unidentifiedName?: string;
   mod?: WeaponModKind;
@@ -1751,6 +1801,8 @@ const ITEM_TEMPLATES: ItemTemplate[] = [
     description: 'Hooked harmonic saber engineered to shear straight through chrome plate.',
   },
   ...PHASE7_ARSENAL,
+  ...PHASE8_CHRONO_ITEMS,
+  ...PHASE8_ENDGAME_ITEMS,
   {
     name: 'Hydraulic Stride Boots',
     kind: 'armor',
@@ -3124,6 +3176,11 @@ function createItemFromTemplate(
     cyberneticId: tpl.cyberneticId,
     tonicKind: tpl.tonicKind,
     grenadeKind: tpl.grenadeKind,
+    isOntologicalAnchor: tpl.isOntologicalAnchor,
+    isCloningDraught: tpl.isCloningDraught,
+    isMetamorphicPolygel: tpl.isMetamorphicPolygel,
+    isEatersNectar: tpl.isEatersNectar,
+    isBrainBrine: tpl.isBrainBrine,
     unidentified: tpl.unidentified,
     unidentifiedName: tpl.unidentifiedName,
     mod: tpl.mod,
@@ -3159,6 +3216,7 @@ function createMerchantActor(
   if (ingTpls.length > 0) {
     stock.push(createItemFromTemplate(state, pickOne(state, ingTpls)));
   }
+  stock.push(createCodexItem(state));
   return {
     id: `merchant-${state.nextId++}`,
     name,
@@ -3330,6 +3388,15 @@ function populateStratum(
     }
   }
 
+  // Phase 8.2: Spawn procedural Codex / Eater Data-Slate
+  const codexChance = siteSultan ? 1 : state.depth >= 1 ? 0.85 : 0.45;
+  if (nextRand(state) < codexChance) {
+    const cPt = pickOne(state, floorCoords);
+    if (cPt && !occupied.has(idxOf(cPt.x, cPt.y))) {
+      state.groundItems.push(createCodexItem(state, cPt.x, cPt.y));
+    }
+  }
+
   // Phase 6.3: Satellite Village Mayor & Town Warden (Salt-Well Outpost / Spindle Bazaar)
   const satVillage = state.depth === 0 && owTileNow ? getSatelliteVillageProfile(owTileNow.name, state.sultans) : null;
   if (satVillage) {
@@ -3482,7 +3549,8 @@ function populateStratum(
         aiRole: tpl.aiRole ?? 'melee',
         rangedRange: tpl.rangedRange,
         isBoss: tpl.isBoss,
-        specialCooldown: 0,
+        specialCooldown: isChromePyramid(tpl) ? 1 : 0,
+        forceBubbleTurns: isChromePyramid(tpl) ? 99 : 0,
         faction: tpl.faction,
         mutations: [],
         cybernetic: null,
@@ -3738,6 +3806,7 @@ export const MUTATION_COSTS: Record<MutationId, number> = {
   force_bubble: 4,
   phasing: 4,
   domination: 4,
+  temporal_fugue: 4,
 };
 
 export const DEFECT_DEFS: Record<
@@ -4113,6 +4182,49 @@ function createSultanRelic(
   };
 }
 
+function createCodexItem(state: TobGameState, x?: number, y?: number): TobItem {
+  const c = generateProceduralCodex(() => nextRand(state), state.sultans || [], state.depth);
+  return {
+    id: `codex-${state.nextId++}`,
+    name: c.name,
+    kind: 'consumable',
+    glyph: c.glyph,
+    color: c.color,
+    sultanIdx: c.sultanIdx,
+    loreText: c.bookExcerpt,
+    isBook: true,
+    bookRead: false,
+    bookTitle: c.bookTitle,
+    bookExcerpt: c.bookExcerpt,
+    bookEra: c.bookEra,
+    bookAuthor: c.bookAuthor,
+    valueDrams: c.valueDrams,
+    description: c.description,
+    weight: 1,
+    x,
+    y,
+  };
+}
+
+function revealHistoricSiteForSultan(state: TobGameState, sultanIdx: number): boolean {
+  const sultan = state.sultans?.[sultanIdx];
+  if (!sultan?.historicSiteCoords || !sultan.historicSiteName) return false;
+  const idx = owIdxOf(sultan.historicSiteCoords.x, sultan.historicSiteCoords.y);
+  const owTile = state.overworld[idx];
+  if (!owTile) return false;
+  if (owTile.historicSiteRevealed) return false;
+  owTile.historicSiteRevealed = true;
+  owTile.glyph = 'Ω';
+  owTile.color = '#facc15';
+  pushLog(
+    state,
+    `Historic Site charted on your Overworld map: ${sultan.historicSiteName} (Ω at ${sultan.historicSiteCoords.x}, ${sultan.historicSiteCoords.y})!`,
+    'system'
+  );
+  state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'SITE CHARTED: Ω', color: '#fde047' });
+  return true;
+}
+
 function inspectShrine(state: TobGameState, tile: TileCell): void {
   const sultans = state.sultans || [];
   if (sultans.length === 0) return;
@@ -4126,6 +4238,7 @@ function inspectShrine(state: TobGameState, tile: TileCell): void {
 
   if (tile.shrineInspected) {
     pushLog(state, `Shrine of ${sultan.name} ${sultan.epithet}: "${deedText}"`, 'system');
+    revealHistoricSiteForSultan(state, sIdx);
     return;
   }
 
@@ -4142,6 +4255,7 @@ function inspectShrine(state: TobGameState, tile: TileCell): void {
     'mutation'
   );
   state.recentPopups.push({ x: state.player.x, y: state.player.y, text: '+25 XP LORE', color: '#fde047' });
+  revealHistoricSiteForSultan(state, sIdx);
   state.pendingAudio.push('mutation');
   checkQuestProgress(state);
 }
@@ -4311,18 +4425,17 @@ export function createInitialTobState(
   const rHand = bodyParts.find((bp) => bp.id === 'r_hand');
   const lHand = bodyParts.find((bp) => bp.id === 'l_hand');
   const torso = bodyParts.find((bp) => bp.id === 'body');
+  const feet = bodyParts.find((bp) => bp.id === 'feet');
   const missileSlot = bodyParts.find((bp) => bp.id === 'missile');
 
   const starterSkills: SkillId[] = [];
   const inventory: TobItem[] = [
     createItemFromTemplate(idGen, findTpl('Salve Injector')),
-    createItemFromTemplate(idGen, findTpl('Ubernostrum Injector')),
-    createItemFromTemplate(idGen, findTpl('Thermal Grenade')),
   ];
 
   let startingBits = 0;
   let startingWater = 48;
-  const ammoPool: Record<AmmoKind, number> = { arrow: 16, slug: 12, cell: 8 };
+  const ammoPool: Record<AmmoKind, number> = { arrow: 0, slug: 0, cell: 0 };
 
   // Calling / Caste tailored starting gear & unlocked skill
   const roleId = isTrueKin ? caste! : calling!;
@@ -4330,23 +4443,26 @@ export function createInitialTobState(
     if (rHand) rHand.equipped = createItemFromTemplate(idGen, findTpl('Folded Carbide Battleaxe'));
     if (torso) torso.equipped = createItemFromTemplate(idGen, findTpl('Salt-Cured Leather'));
     if (missileSlot) missileSlot.equipped = createItemFromTemplate(idGen, findTpl('Short Bow'));
+    ammoPool.arrow += 18;
     starterSkills.push('axe_cleave');
   } else if (roleId === 'gunslinger') {
     if (rHand) rHand.equipped = createItemFromTemplate(idGen, findTpl('Bronze Dagger'));
     if (torso) torso.equipped = createItemFromTemplate(idGen, findTpl('Salt-Cured Leather'));
     if (missileSlot) missileSlot.equipped = createItemFromTemplate(idGen, findTpl('Issachar Rifle'));
-    ammoPool.slug += 14;
+    ammoPool.slug += 24;
     starterSkills.push('short_blade_flurry');
   } else if (roleId === 'warden') {
     if (rHand) rHand.equipped = createItemFromTemplate(idGen, findTpl('Carbide Longblade'));
     if (lHand) lHand.equipped = createItemFromTemplate(idGen, findTpl('Buckler of Ribs'));
     if (torso) torso.equipped = createItemFromTemplate(idGen, findTpl('Chitin Carapace'));
     if (missileSlot) missileSlot.equipped = createItemFromTemplate(idGen, findTpl('Short Bow'));
+    ammoPool.arrow += 18;
     starterSkills.push('long_blade_stance');
   } else if (roleId === 'pilgrim') {
     if (rHand) rHand.equipped = createItemFromTemplate(idGen, findTpl('Iron Cudgel'));
     if (torso) torso.equipped = createItemFromTemplate(idGen, findTpl('Salt-Cured Leather'));
     if (missileSlot) missileSlot.equipped = createItemFromTemplate(idGen, findTpl('Short Bow'));
+    ammoPool.arrow += 16;
     inventory.push(createItemFromTemplate(idGen, findTpl('Oakhaven Recoiler')));
     inventory.push(createItemFromTemplate(idGen, findTpl('Glow-Cap Fungus')));
     starterSkills.push('cudgel_slam');
@@ -4354,7 +4470,7 @@ export function createInitialTobState(
     if (rHand) rHand.equipped = createItemFromTemplate(idGen, findTpl('Iron Short Sword'));
     if (torso) torso.equipped = createItemFromTemplate(idGen, findTpl('Salt-Cured Leather'));
     if (missileSlot) missileSlot.equipped = createItemFromTemplate(idGen, findTpl('Laser Pistol'));
-    ammoPool.cell += 8;
+    ammoPool.cell += 14;
     startingBits = 6;
     inventory.push(createItemFromTemplate(idGen, findTpl('Freeze Grenade')));
     inventory.push(createItemFromTemplate(idGen, findTpl('Acid Flask')));
@@ -4363,13 +4479,13 @@ export function createInitialTobState(
     if (lHand) lHand.equipped = createItemFromTemplate(idGen, findTpl('Buckler of Ribs'));
     if (torso) torso.equipped = createItemFromTemplate(idGen, findTpl('Carbide Plate'));
     if (missileSlot) missileSlot.equipped = createItemFromTemplate(idGen, findTpl('Issachar Rifle'));
-    ammoPool.slug += 8;
+    ammoPool.slug += 16;
     starterSkills.push('long_blade_stance');
   } else if (roleId === 'artifex') {
     if (rHand) rHand.equipped = createItemFromTemplate(idGen, findTpl('Iron Short Sword'));
     if (torso) torso.equipped = createItemFromTemplate(idGen, findTpl('Salt-Cured Leather'));
     if (missileSlot) missileSlot.equipped = createItemFromTemplate(idGen, findTpl('Laser Pistol'));
-    ammoPool.cell += 10;
+    ammoPool.cell += 16;
     startingBits = 8;
     inventory.push(createItemFromTemplate(idGen, findTpl('Freeze Grenade')));
     inventory.push(createItemFromTemplate(idGen, findTpl('Oakhaven Recoiler')));
@@ -4377,12 +4493,15 @@ export function createInitialTobState(
     if (rHand) rHand.equipped = createItemFromTemplate(idGen, findTpl('Iron Short Sword'));
     if (lHand) lHand.equipped = createItemFromTemplate(idGen, findTpl('Iron Short Sword'));
     if (torso) torso.equipped = createItemFromTemplate(idGen, findTpl('Salt-Cured Leather'));
+    if (feet) feet.equipped = createItemFromTemplate(idGen, findTpl('Stalker Wraps'));
     if (missileSlot) missileSlot.equipped = createItemFromTemplate(idGen, findTpl('Short Bow'));
+    ammoPool.arrow += 16;
     starterSkills.push('short_blade_flurry');
   } else if (roleId === 'consul') {
     if (rHand) rHand.equipped = createItemFromTemplate(idGen, findTpl('Carbide Longblade'));
     if (torso) torso.equipped = createItemFromTemplate(idGen, findTpl('Salt-Cured Leather'));
     if (missileSlot) missileSlot.equipped = createItemFromTemplate(idGen, findTpl('Short Bow'));
+    ammoPool.arrow += 16;
     startingWater += 20;
   } else {
     if (rHand) rHand.equipped = createItemFromTemplate(idGen, findTpl('Bone Cleaver'));
@@ -4659,9 +4778,10 @@ function resolveSingleWeaponSwing(
 ): void {
   if (defender.hp <= 0) return;
 
-  if (defender.isPlayer && (defender.forceBubbleTurns ?? 0) > 0) {
-    pushLog(state, `Your Force Bubble deflects the ${attacker.name}'s ${weapon.name}!`, 'mutation');
-    state.recentPopups.push({ x: defender.x, y: defender.y, text: 'BUBBLE', color: '#22d3ee' });
+  if ((defender.forceBubbleTurns ?? 0) > 0 && !canPierceForceBubble(attacker, weapon.name)) {
+    const label = defender.isPlayer ? 'Your Force Bubble' : `The ${defender.name}'s chrome forcefield`;
+    pushLog(state, `${label} deflects ${attacker.isPlayer ? 'your' : `${attacker.name}'s`} ${weapon.name}! (Use EMP, Normality, or Phase Cannon)`, 'mutation');
+    state.recentPopups.push({ x: defender.x, y: defender.y, text: 'SHIELDED', color: '#22d3ee' });
     state.pendingAudio.push('clang');
     return;
   }
@@ -5126,6 +5246,23 @@ export function performUseAbility(
   const state = cloneForMutation(prev);
   const ab = state.player.abilities.find((a) => a.id === abilityId)!;
   const def = MUTATION_DEFS[abilityId];
+  const astralMutSet = new Set<MutationId>([
+    'phasing',
+    'force_bubble',
+    'teleportation',
+    'temporal_fugue',
+    'light_manipulation',
+    'beguiling',
+    'domination',
+  ]);
+  if (
+    astralMutSet.has(abilityId) &&
+    isActorUnderNormality(state.tiles[idxOf(state.player.x, state.player.y)], state.player)
+  ) {
+    pushLog(state, `Ontological normality collapses ${def.name} before it can manifest!`, 'info');
+    state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'ANCHORED', color: '#cbd5e1' });
+    return state;
+  }
 
   if (abilityId === 'electrical_generation') {
     const egoMod = Math.max(0, attrMod(getActorEffectiveEgo(state.player)));
@@ -5171,6 +5308,50 @@ export function performUseAbility(
       'mutation'
     );
     state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'PHASED', color: '#c084fc' });
+    state.pendingAudio.push('mutation');
+    state.player.energy -= 100;
+    advanceScheduler(state);
+    return state;
+  }
+
+  if (abilityId === 'temporal_fugue') {
+    const fRank = getMutationRank(state.player, 'temporal_fugue');
+    const desiredCount = Math.min(4, 1 + Math.floor(fRank / 2));
+    const duration = 10 + fRank * 2;
+    const dirs = [
+      [1, 0], [-1, 0], [0, 1], [0, -1],
+      [1, 1], [-1, 1], [1, -1], [-1, -1],
+      [2, 0], [-2, 0], [0, 2], [0, -2],
+    ];
+    let spawned = 0;
+    for (const [dx, dy] of dirs) {
+      if (spawned >= desiredCount) break;
+      const sx = state.player.x + dx;
+      const sy = state.player.y + dy;
+      if (!inBounds(sx, sy)) continue;
+      if (!isWalkableTile(state.tiles[idxOf(sx, sy)].kind) || getActorAt(state, sx, sy)) continue;
+      spawned++;
+      const clone = buildTemporalCloneActor(
+        state.player,
+        sx,
+        sy,
+        duration,
+        spawned,
+        () => state.nextId++
+      );
+      state.enemies.push(clone);
+      state.recentPopups.push({ x: sx, y: sy, text: 'FUGUE', color: '#c084fc' });
+    }
+    if (spawned === 0) {
+      pushLog(state, 'No open space nearby to pull temporal clones through.', 'info');
+      return state;
+    }
+    ab.cooldownLeft = applyWillpowerCooldown(state.player, Math.max(12, def.cooldown - (fRank - 1) * 2));
+    pushLog(
+      state,
+      `Timeline bifurcates! ${spawned} armed temporal clone${spawned > 1 ? 's' : ''} step beside you for ${duration} turns.`,
+      'mutation'
+    );
     state.pendingAudio.push('mutation');
     state.player.energy -= 100;
     advanceScheduler(state);
@@ -5784,6 +5965,51 @@ function takeNpcTurn(state: TobGameState, npc: TobActor): void {
     return;
   }
 
+  if (isChromePyramid(npc)) {
+    const underNorm = isActorUnderNormality(state.tiles[idxOf(npc.x, npc.y)], npc);
+    if (!underNorm && (npc.forceBubbleTurns ?? 0) <= 0 && (npc.stunTurns ?? 0) <= 0 && nextRand(state) < 0.35) {
+      npc.forceBubbleTurns = 6;
+      state.recentPopups.push({ x: npc.x, y: npc.y, text: 'SHIELD UP', color: '#22d3ee' });
+      pushLog(state, `The ${npc.name}'s forcefield snaps back online in C-sharp!`, 'crit');
+    }
+    if (targetActor && seesTarget && dist <= 8 && (npc.specialCooldown ?? 0) <= 0) {
+      npc.specialCooldown = 2;
+      pushLog(state, `The ${npc.name} unleashes a Swarm Rack missile salvo at (${targetActor.x},${targetActor.y})!`, 'crit');
+      state.pendingAudio.push('fire');
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const bx = targetActor.x + dx;
+          const by = targetActor.y + dy;
+          if (!inBounds(bx, by)) continue;
+          const bTile = state.tiles[idxOf(bx, by)];
+          if (bTile.kind === 'wall' && bTile.material !== 'chrome') {
+            bTile.kind = 'rubble';
+          }
+          const victim = getActorAt(state, bx, by);
+          if (victim && victim.id !== npc.id) {
+            if ((victim.forceBubbleTurns ?? 0) > 0) {
+              state.recentPopups.push({ x: bx, y: by, text: 'BUBBLE', color: '#22d3ee' });
+              continue;
+            }
+            const dmg = randInt(state, 2, 16) + 4;
+            victim.hp -= dmg;
+            victim.hitFlash = 1;
+            state.recentPopups.push({ x: bx, y: by, text: `-${dmg} SWARM`, color: '#fb923c' });
+            if (victim.isPlayer && victim.hp <= 0) {
+              state.gameOver = true;
+              state.deathCause = `Obliterated by a ${npc.name}'s Swarm Rack missile salvo`;
+              state.pendingAudio.push('death');
+            } else if (!victim.isPlayer && victim.hp <= 0) {
+              handleEnemyDeath(state, victim, npc);
+            }
+          }
+        }
+      }
+      npc.energy -= 100;
+      return;
+    }
+  }
+
   if (targetActor && npc.aiRole === 'boss' && seesTarget && dist >= 2 && dist <= 7 && (npc.specialCooldown ?? 0) <= 0) {
     npc.specialCooldown = (npc.bossPhase ?? 1) >= 2 ? 2 : 3;
     fireEnemyBolt(state, npc, targetActor, 'Sultanic Lase Lance', 2, 6, 3, true);
@@ -5876,14 +6102,71 @@ function tickChemistryAndStatuses(state: TobGameState): void {
       } else if ((t.iceTurns ?? 0) > 0) {
         t.iceTurns = (t.iceTurns ?? 1) - 1;
       }
+      if ((t.normalityTurns ?? 0) > 0) {
+        t.normalityTurns = (t.normalityTurns ?? 1) - 1;
+      }
     }
   }
   for (const ni of newlyIgnited) {
     state.tiles[ni].fireTurns = 6;
   }
 
+  // 1b. Tick Temporal Fugue clones, Normality suppression, and Space-Time Vortices
+  state.enemies = state.enemies.filter((e) => {
+    if (e.isTemporalClone) {
+      e.temporalTurnsLeft = (e.temporalTurnsLeft ?? 1) - 1;
+      if (e.temporalTurnsLeft <= 0) {
+        state.recentPopups.push({ x: e.x, y: e.y, text: 'DISSOLVED', color: '#a855f7' });
+        pushLog(state, `${e.name} snaps back into its parent timeline.`, 'info');
+        return false;
+      }
+    }
+    return true;
+  });
+
+  if (state.vortices && state.vortices.length > 0) {
+    const vRes = stepSpaceTimeVortices({
+      vortices: state.vortices,
+      tiles: state.tiles,
+      mapW: MAP_W,
+      mapH: MAP_H,
+      player: state.player,
+      enemies: state.enemies,
+      groundItems: state.groundItems,
+      randInt: (min, max) => randInt(state, min, max),
+      isWalkable: isWalkableTile,
+      onLog: (msg, tone) => pushLog(state, msg, tone),
+      onPopup: (x, y, text, color) => state.recentPopups.push({ x, y, text, color }),
+    });
+    state.vortices = vRes.survivingVortices;
+    if (vRes.removedItemIds.size > 0) {
+      state.groundItems = state.groundItems.filter((it) => !vRes.removedItemIds.has(it.id));
+    }
+    if (vRes.swallowedEnemyIds.size > 0) {
+      state.enemies = state.enemies.filter((e) => !vRes.swallowedEnemyIds.has(e.id));
+    }
+    if (vRes.playerWarpDepth !== null) {
+      warpPlayerViaVortex(state, vRes.playerWarpDepth);
+      return;
+    }
+  }
+
   // 2. Apply thermal/liquid/status ticks to player and enemies
   const allActors: TobActor[] = [state.player, ...state.enemies];
+  for (const a of allActors) {
+    const aTile = state.tiles[idxOf(a.x, a.y)];
+    if (isActorUnderNormality(aTile, a)) {
+      const stripped = suppressAstralEffects(a);
+      if (stripped.length > 0) {
+        state.recentPopups.push({ x: a.x, y: a.y, text: 'NORMALITY!', color: '#cbd5e1' });
+        pushLog(
+          state,
+          `${a.isPlayer ? 'Your' : `${a.name}'s`} ${stripped.join(', ')} is suppressed by normality!`,
+          'mutation'
+        );
+      }
+    }
+  }
   for (const a of allActors) {
     if (a.hp <= 0) continue;
     a.temp = a.temp ?? 25;
@@ -6367,6 +6650,16 @@ export function performMoveOrAttack(
   }
 
   const tile = state.tiles[idxOf(nx, ny)];
+  if (tile.isAscensionPylon) {
+    state.victory = true;
+    state.victoryDismissed = false;
+    state.victorySummary = `You activated the Spindle Ascension Pylon on Stratum -${state.depth} and rose above the salt-crusted heavens of Tob.`;
+    for (const q of state.quests) q.completed = true;
+    pushLog(state, 'ASCENSION! The Spindle Pylon locks onto your signal and lifts you into the upper firmament!', 'crit');
+    state.recentPopups.push({ x: nx, y: ny, text: 'ASCENDED!', color: '#fde047' });
+    state.pendingAudio.push('mutation');
+    return state;
+  }
   if (tile.kind === 'shrine') {
     inspectShrine(state, tile);
     state.player.energy -= 100;
@@ -6563,6 +6856,10 @@ export function performUseOrEquipItem(prev: TobGameState, itemId: string, target
       return state;
     }
     if (item.gadgetKind === 'hologram_bracelet') {
+      if (isActorUnderNormality(state.tiles[idxOf(state.player.x, state.player.y)], state.player)) {
+        pushLog(state, 'Ontological normality scrambles the Hologram Bracelet projection!', 'info');
+        return state;
+      }
       const charge = item.cellCharge ?? 1;
       if (charge <= 0) {
         pushLog(state, 'Hologram Bracelet is drained! Socket a fresh Power Cell.', 'info');
@@ -6595,6 +6892,10 @@ export function performUseOrEquipItem(prev: TobGameState, itemId: string, target
       return state;
     }
     if (item.gadgetKind === 'force_bracelet') {
+      if (isActorUnderNormality(state.tiles[idxOf(state.player.x, state.player.y)], state.player)) {
+        pushLog(state, 'Ontological normality collapses the Force Bracelet field immediately!', 'info');
+        return state;
+      }
       const charge = item.cellCharge ?? 1;
       if (charge <= 0) {
         pushLog(state, 'Force Bracelet is drained! Socket a fresh Power Cell.', 'info');
@@ -6637,6 +6938,150 @@ export function performUseOrEquipItem(prev: TobGameState, itemId: string, target
       pushLog(state, `The aerosol neuro-slurry takes hold! ${sentient.name} awakens (+25 Newly Sentient rep) and joins your retinue!`, 'mutation');
       computeFov(state.tiles, state.player.x, state.player.y, getPlayerFovRadius(state.player), state.visible, state.explored);
       state.pendingAudio.push('mutation');
+      return state;
+    }
+    if (item.isEatersNectar) {
+      state.player.attrs.str += 1;
+      state.player.attrs.agi += 1;
+      state.player.attrs.tou += 1;
+      state.player.attrs.int += 1;
+      state.player.attrs.wil += 1;
+      state.player.attrs.ego += 1;
+      state.player.maxHp += 12;
+      state.player.hp = state.player.maxHp;
+      state.player.inventory = state.player.inventory.filter((it) => it.id !== item.id);
+      state.recentPopups.push({ x: state.player.x, y: state.player.y, text: '+1 ALL STATS', color: '#fde047' });
+      pushLog(
+        state,
+        "Golden Eater's Nectar floods your veins: +1 to all attributes, +12 Max HP, and full restoration!",
+        'mutation'
+      );
+      state.pendingAudio.push('mutation');
+      state.player.energy -= 100;
+      advanceScheduler(state);
+      return state;
+    }
+    if (item.isBrainBrine) {
+      state.player.attrs.int += 2;
+      state.player.attrs.ego += 1;
+      state.player.inventory = state.player.inventory.filter((it) => it.id !== item.id);
+      const mentalPool: MutationId[] = [
+        'teleportation',
+        'pyrokinesis',
+        'cryokinesis',
+        'force_bubble',
+        'light_manipulation',
+        'beguiling',
+        'domination',
+        'temporal_fugue',
+      ].filter((m) => !state.player.mutations.includes(m as MutationId)) as MutationId[];
+      let granted = '';
+      if (state.player.genotype === 'mutant' && mentalPool.length > 0) {
+        const gained = pickOne(state, mentalPool);
+        state.player.mutations.push(gained);
+        const mDef = MUTATION_DEFS[gained];
+        if (mDef.active) {
+          state.player.abilities.push({ id: gained, cooldownLeft: 0, charges: 0, maxCharges: 0, rechargeCounter: 0 });
+        }
+        granted = ` Gained mental mutation: ${mDef.name}!`;
+      }
+      if (nextRand(state) < 0.3) {
+        state.player.attrs.wil = Math.max(8, state.player.attrs.wil - 2);
+        state.player.hp = Math.max(1, state.player.hp - 14);
+        state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'BRAIN BURN!', color: '#f43f5e' });
+        pushLog(
+          state,
+          `Brain Brine sears your cortex! (+2 INT, +1 EGO, -2 WIL, -14 HP).${granted}`,
+          'damage'
+        );
+      } else {
+        state.recentPopups.push({ x: state.player.x, y: state.player.y, text: '+2 INT +1 EGO', color: '#c084fc' });
+        pushLog(
+          state,
+          `Brain Brine crystallizes your thoughts! (+2 INT, +1 EGO).${granted}`,
+          'mutation'
+        );
+      }
+      state.pendingAudio.push('mutation');
+      state.player.energy -= 100;
+      advanceScheduler(state);
+      return state;
+    }
+    if (item.isBook) {
+      const title = item.bookTitle || item.name;
+      const excerpt = item.bookExcerpt || item.loreText || item.description;
+      pushLog(state, `[${title}] — ${excerpt}`, 'system');
+      if (!item.bookRead) {
+        state.player.inventory = state.player.inventory.map((it) =>
+          it.id === item.id ? { ...it, bookRead: true } : it
+        );
+        state.player.xp += 30;
+        state.recentPopups.push({ x: state.player.x, y: state.player.y, text: '+30 XP CODEX', color: '#fde047' });
+        if (typeof item.sultanIdx === 'number' && state.sultans?.[item.sultanIdx]) {
+          const k0 = `sultan-${item.sultanIdx}-0`;
+          const k1 = `sultan-${item.sultanIdx}-1`;
+          const addKey = !state.discoveredLoreIds.includes(k0) ? k0 : !state.discoveredLoreIds.includes(k1) ? k1 : null;
+          if (addKey) state.discoveredLoreIds = [...state.discoveredLoreIds, addKey];
+          revealHistoricSiteForSultan(state, item.sultanIdx);
+        }
+        state.pendingAudio.push('mutation');
+        checkQuestProgress(state);
+      } else {
+        pushLog(state, '(Already studied—you can still barter this volume to merchants.)', 'info');
+      }
+      return state;
+    }
+    if (item.isCloningDraught) {
+      const adjTarget = state.enemies.find(
+        (e) => !e.isTemporalClone && e.hp > 0 && Math.max(Math.abs(e.x - state.player.x), Math.abs(e.y - state.player.y)) <= 1
+      );
+      const sourceActor = adjTarget ?? state.player;
+      const dirs = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]];
+      let spot: { x: number; y: number } | null = null;
+      for (const [dx, dy] of dirs) {
+        const sx = sourceActor.x + dx;
+        const sy = sourceActor.y + dy;
+        if (inBounds(sx, sy) && isWalkableTile(state.tiles[idxOf(sx, sy)].kind) && !getActorAt(state, sx, sy)) {
+          spot = { x: sx, y: sy };
+          break;
+        }
+      }
+      if (!spot) {
+        pushLog(state, 'No adjacent open tile for the Cloning Draught to coalesce.', 'info');
+        return state;
+      }
+      const cloned = buildCloningDraughtActor(sourceActor, spot.x, spot.y, () => state.nextId++);
+      state.enemies.push(cloned);
+      state.player.inventory = state.player.inventory.filter((it) => it.id !== item.id);
+      state.recentPopups.push({ x: spot.x, y: spot.y, text: 'CLONED!', color: '#f472b6' });
+      pushLog(
+        state,
+        `Pink bio-foam surges and hardens into ${cloned.name}!`,
+        'mutation'
+      );
+      state.pendingAudio.push('mutation');
+      state.player.energy -= 100;
+      advanceScheduler(state);
+      return state;
+    }
+    if (item.isMetamorphicPolygel) {
+      const targetItem = pickPolygelTarget(state.player, item.id);
+      if (!targetItem) {
+        pushLog(state, 'You have no eligible item or relic to replicate with Metamorphic Polygel.', 'info');
+        return state;
+      }
+      const dup = cloneItemDeep(targetItem, () => state.nextId++);
+      state.player.inventory = state.player.inventory.filter((it) => it.id !== item.id);
+      state.player.inventory.push(dup);
+      state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'DUPLICATED!', color: '#38bdf8' });
+      pushLog(
+        state,
+        `Metamorphic Polygel flows over ${targetItem.name} and hardens into an exact replica!`,
+        'loot'
+      );
+      state.pendingAudio.push('mutation');
+      state.player.energy -= 100;
+      advanceScheduler(state);
       return state;
     }
     if (item.exoticPhial) {
@@ -6687,6 +7132,12 @@ export function performUseOrEquipItem(prev: TobGameState, itemId: string, target
       const kind = item.grenadeKind;
       pushLog(state, `You hurl ${item.name} at (${cx},${cy})!`, 'crit');
       state.pendingAudio.push('mutation');
+      if (kind === 'normality' || kind === 'vortex' || kind === 'emp') {
+        detonateChronoGrenade(state, kind, cx, cy);
+        state.player.energy -= 100;
+        advanceScheduler(state);
+        return state;
+      }
 
       for (let dy = -1; dy <= 1; dy++) {
         for (let dx = -1; dx <= 1; dx++) {
@@ -6818,6 +7269,208 @@ export function performUnequipPart(prev: TobGameState, partId: string): TobGameS
   state.player.energy -= 100;
   advanceScheduler(state);
   return state;
+}
+
+function detonateChronoGrenade(
+  state: TobGameState,
+  kind: 'normality' | 'vortex' | 'emp',
+  targetX: number,
+  targetY: number
+): void {
+  if (kind === 'emp') {
+    const actors: TobActor[] = [state.player, ...state.enemies];
+    for (const a of actors) {
+      if (Math.abs(a.x - targetX) <= 1 && Math.abs(a.y - targetY) <= 1) {
+        if ((a.forceBubbleTurns ?? 0) > 0) {
+          a.forceBubbleTurns = 0;
+          state.recentPopups.push({ x: a.x, y: a.y, text: 'SHIELD DOWN!', color: '#38bdf8' });
+          pushLog(state, `EMP shatters ${a.isPlayer ? 'your' : `${a.name}'s`} forcefield!`, 'mutation');
+        }
+        const isMech =
+          !a.isPlayer &&
+          (a.faction === 'robots' || isChromePyramid(a) || a.name.includes('Chrome') || a.name.includes('Turret'));
+        if (isMech) {
+          const empDmg = randInt(state, 22, 34);
+          a.hp -= empDmg;
+          a.stunTurns = Math.max(a.stunTurns ?? 0, 4);
+          state.recentPopups.push({ x: a.x, y: a.y, text: `-${empDmg} EMP`, color: '#38bdf8' });
+          pushLog(state, `EMP arcs through ${a.name} for ${empDmg} dmg and stuns it for 4 turns!`, 'crit');
+          if (a.hp <= 0) handleEnemyDeath(state, a);
+        }
+      }
+    }
+    pushLog(state, 'A blinding blue electromagnetic pulse washes across the sector!', 'mutation');
+    return;
+  }
+
+  if (kind === 'normality') {
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const tx = targetX + dx;
+        const ty = targetY + dy;
+        if (!inBounds(tx, ty)) continue;
+        const tile = state.tiles[idxOf(tx, ty)];
+        if (tile.kind === 'wall' || tile.kind === 'pillar' || tile.kind === 'shrine') continue;
+        tile.normalityTurns = Math.max(tile.normalityTurns ?? 0, 10);
+      }
+    }
+    if (state.vortices && state.vortices.length > 0) {
+      const before = state.vortices.length;
+      state.vortices = state.vortices.filter(
+        (v) => Math.abs(v.x - targetX) > 1 || Math.abs(v.y - targetY) > 1
+      );
+      if (state.vortices.length < before) {
+        pushLog(state, 'Normality vapor collapses the nearby space-time vortex!', 'mutation');
+        state.recentPopups.push({ x: targetX, y: targetY, text: 'COLLAPSED!', color: '#cbd5e1' });
+      }
+    }
+    const actors: TobActor[] = [state.player, ...state.enemies];
+    for (const a of actors) {
+      if (Math.abs(a.x - targetX) <= 1 && Math.abs(a.y - targetY) <= 1) {
+        const stripped = suppressAstralEffects(a);
+        if (stripped.length > 0) {
+          state.recentPopups.push({ x: a.x, y: a.y, text: 'NORMALITY!', color: '#cbd5e1' });
+          pushLog(
+            state,
+            `${a.isPlayer ? 'Your' : `${a.name}'s`} ${stripped.join(', ')} collapses in normality gas!`,
+            'mutation'
+          );
+        }
+        if (!a.isPlayer && (a.isBoss || a.name.includes('Glimmer') || a.name.includes('Chrome') || a.name.includes('Hologram'))) {
+          a.hp -= 16;
+          state.recentPopups.push({ x: a.x, y: a.y, text: '-16 NORM', color: '#cbd5e1' });
+          if (a.hp <= 0) handleEnemyDeath(state, a);
+        }
+      }
+    }
+    pushLog(state, 'Heavy silver normality vapor blankets the area, pinning reality flat.', 'mutation');
+    return;
+  }
+
+  // Space-Time Vortex Grenade
+  const clampedX = Math.max(1, Math.min(MAP_W - 2, targetX));
+  const clampedY = Math.max(1, Math.min(MAP_H - 2, targetY));
+  const vTile = state.tiles[idxOf(clampedX, clampedY)];
+  if ((vTile.normalityTurns ?? 0) > 0) {
+    pushLog(state, 'Normality vapor smothers the vortex core before it can open!', 'info');
+    state.recentPopups.push({ x: clampedX, y: clampedY, text: 'FIZZLED', color: '#94a3b8' });
+    return;
+  }
+  if (!state.vortices) state.vortices = [];
+  const destDepth = Math.min(12, Math.max(1, state.depth + randInt(state, 1, 3)));
+  state.vortices.push({
+    id: `vortex-${state.nextId++}`,
+    x: clampedX,
+    y: clampedY,
+    turnsLeft: 10,
+    targetDepth: destDepth,
+  });
+  state.recentPopups.push({ x: clampedX, y: clampedY, text: 'VORTEX!', color: '#c084fc' });
+  pushLog(state, `A howling Space-Time Vortex tears open at (${clampedX},${clampedY})!`, 'crit');
+}
+
+function warpPlayerViaVortex(state: TobGameState, targetDepth: number): void {
+  const curSubX = state.subX ?? 1;
+  const curSubY = state.subY ?? 1;
+  state.subX = curSubX;
+  state.subY = curSubY;
+  const owTile = state.overworld[owIdxOf(state.owX, state.owY)];
+  const subBiome = getSubScreenBiome(owTile.biome, curSubX, curSubY);
+  const nextDepth = Math.min(12, Math.max(1, targetDepth));
+
+  const migratingFollowers = state.enemies
+    .filter((e) => e.isFollower && !e.isTemporalClone)
+    .map((f) => ({ ...f }));
+  const departingResidents = state.enemies.filter((e) => !e.isFollower);
+  const fromCacheKey = makeZoneCacheKey(state.owX, state.owY, curSubX, curSubY, state.depth);
+  state.zoneCache = {
+    ...state.zoneCache,
+    [fromCacheKey]: {
+      zoneName: state.zoneName,
+      biomeTint: state.biomeTint,
+      biome: subBiome,
+      owX: state.owX,
+      owY: state.owY,
+      subX: curSubX,
+      subY: curSubY,
+      depth: state.depth,
+      tiles: state.tiles,
+      explored: new Uint8Array(state.explored),
+      enemies: departingResidents,
+      groundItems: state.groundItems,
+      playerX: state.player.x,
+      playerY: state.player.y,
+    },
+  };
+
+  state.depth = nextDepth;
+  state.vortices = [];
+  state.visible = new Uint8Array(MAP_W * MAP_H);
+
+  const destCacheKey = makeZoneCacheKey(state.owX, state.owY, curSubX, curSubY, nextDepth);
+  const cachedDest = state.zoneCache[destCacheKey];
+  if (cachedDest) {
+    state.zoneName = cachedDest.zoneName;
+    state.biomeTint = cachedDest.biomeTint;
+    state.tiles = cachedDest.tiles;
+    state.explored = new Uint8Array(cachedDest.explored);
+    state.groundItems = cachedDest.groundItems;
+    const residentDest = (cachedDest.enemies || []).filter((e) => !e.isFollower);
+    state.player.x = cachedDest.playerX;
+    state.player.y = cachedDest.playerY;
+    const placedFollowers = placeRetinueNearPlayer(
+      migratingFollowers,
+      state.tiles,
+      isZoneTileWalkable,
+      residentDest,
+      state.player.x,
+      state.player.y,
+      MAP_W,
+      MAP_H
+    );
+    state.enemies = [...residentDest, ...placedFollowers];
+  } else {
+    const stratumRng = {
+      rngState: hashSeed(getSubScreenSeed(state.seed, state.owX, state.owY, curSubX, curSubY, nextDepth)),
+    };
+    const map = generateStratumMap(stratumRng, nextDepth, subBiome);
+    const subTag = curSubX === 1 && curSubY === 1 ? '' : ` [${curSubX},${curSubY}]`;
+    state.tiles = map.tiles;
+    state.explored = new Uint8Array(MAP_W * MAP_H);
+    state.zoneName =
+      nextDepth >= 6
+        ? `${owTile.name}${subTag} — Endless Abyss (Stratum -${nextDepth})`
+        : `${owTile.name}${subTag} — Stratum -${nextDepth}`;
+    state.biomeTint = owTile.color;
+    state.player.x = map.spawn.x;
+    state.player.y = map.spawn.y;
+    populateStratum(state, map.floorCoords, map.spawn, subBiome);
+    if (migratingFollowers.length > 0) {
+      const placedFollowers = placeRetinueNearPlayer(
+        migratingFollowers,
+        state.tiles,
+        isZoneTileWalkable,
+        state.enemies,
+        state.player.x,
+        state.player.y,
+        MAP_W,
+        MAP_H
+      );
+      state.enemies.push(...placedFollowers);
+    }
+  }
+
+  computeFov(
+    state.tiles,
+    state.player.x,
+    state.player.y,
+    getPlayerFovRadius(state.player),
+    state.visible,
+    state.explored
+  );
+  state.pendingAudio.push('mutation');
+  state.recentPopups.push({ x: state.player.x, y: state.player.y, text: `WARPED -D${nextDepth}`, color: '#c084fc' });
+  pushLog(state, `The space-time vortex spits you out into ${state.zoneName}!`, 'crit');
 }
 
 export function performStairs(prev: TobGameState, direction: 'down' | 'up'): TobGameState {
@@ -7779,6 +8432,13 @@ export function performThrowGrenade(
   const kind = item.grenadeKind;
   pushLog(state, `You hurl ${item.name} at (${targetX},${targetY})!`, 'crit');
   state.pendingAudio.push('mutation');
+
+  if (kind === 'normality' || kind === 'vortex' || kind === 'emp') {
+    detonateChronoGrenade(state, kind, targetX, targetY);
+    state.player.energy -= 100;
+    advanceScheduler(state);
+    return state;
+  }
 
   for (let dy = -1; dy <= 1; dy++) {
     for (let dx = -1; dx <= 1; dx++) {
@@ -9457,6 +10117,18 @@ function applyLandmarkAndAbyssHooks(
       e.hp = e.maxHp;
       e.baseAV += Math.min(6, abyssTier);
       e.xpReward += abyssTier * 35;
+    }
+    if ((lm === 'spindle_spire' && state.depth >= 5) || state.depth >= 7) {
+      const pPt = floorCoords.find((c) => !occupied.has(idxOf(c.x, c.y)) && Math.hypot(c.x - state.player.x, c.y - state.player.y) >= 6);
+      if (pPt) {
+        occupied.add(idxOf(pPt.x, pPt.y));
+        state.tiles[idxOf(pPt.x, pPt.y)].isAscensionPylon = true;
+        pushLog(
+          state,
+          'An Ascension Pylon hums in the dark—bump it to ride the Spindle beam beyond the strata!',
+          'crit'
+        );
+      }
     }
     if (nextRand(state) < 0.55 && floorCoords.length > 4) {
       const zetaPool = ITEM_TEMPLATES.filter((t) => t.minDepth >= 6);

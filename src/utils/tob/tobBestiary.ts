@@ -144,7 +144,7 @@ export const PHASE7_BESTIARY: Phase7EnemyTemplate[] = [
     name: 'Chrome Pyramid',
     faction: 'robots',
     spriteSlug: 'saltback',
-    glyph: '?',
+    glyph: '▲',
     color: '#e2e8f0',
     minDepth: 5,
     maxDepth: 99,
