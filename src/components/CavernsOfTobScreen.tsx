@@ -1203,6 +1203,92 @@ function renderGearComparison(item: TobItem, actor: TobActor): React.ReactNode {
   );
 }
 
+type EffectChip = { key: string; label: string; tone: string; title: string; passive?: boolean };
+
+/** Wrapping effect tags that never clip: whatever does not fit collapses into a "+N" tag whose tooltip lists it. */
+const EffectChips: React.FC<{ chips: EffectChip[] }> = ({ chips }) => {
+  const boxRef = useRef<HTMLDivElement | null>(null);
+  const [visible, setVisible] = useState(chips.length);
+  const signature = chips.map((c) => c.key + c.label).join('|');
+  React.useLayoutEffect(() => {
+    setVisible(chips.length);
+  }, [signature, chips.length]);
+  React.useLayoutEffect(() => {
+    const box = boxRef.current;
+    if (!box || visible < chips.length) return;
+    const kids = Array.from(box.children) as HTMLElement[];
+    const limit = box.clientHeight;
+    const fit = kids.filter((k) => k.offsetTop + k.offsetHeight <= limit + 1).length;
+    if (fit < chips.length) setVisible(Math.max(0, fit - 1));
+  }, [visible, signature, chips.length]);
+  if (chips.length === 0) {
+    return <div className="text-[11px] text-[#b7d0d6]">Healthy</div>;
+  }
+  const hidden = chips.slice(visible);
+  return (
+    <div
+      ref={boxRef}
+      className="relative flex-1 min-h-0 flex flex-wrap content-start gap-1 overflow-hidden"
+      title={chips.map((c) => `${c.label} - ${c.title}`).join('\n')}
+    >
+      {chips.slice(0, visible).map((c) => (
+        <span
+          key={c.key}
+          className={`px-1 text-[10px] leading-[13px] border whitespace-nowrap ${c.passive ? '' : 'font-bold'}`}
+          style={{ color: c.passive ? '#9ec2cb' : c.tone, borderColor: `${c.tone}99`, background: `${c.tone}1f` }}
+        >
+          {c.label}
+        </span>
+      ))}
+      {hidden.length > 0 && (
+        <span
+          className="px-1 text-[10px] leading-[13px] border border-[#5eead4]/60 text-[#5eead4] font-bold whitespace-nowrap"
+          title={hidden.map((c) => `${c.label} - ${c.title}`).join('\n')}
+        >
+          +{hidden.length} more
+        </span>
+      )}
+    </div>
+  );
+};
+
+/** Compact action button for the bottom dock: shrinks and truncates rather than pushing siblings off-screen. */
+const DockBtn: React.FC<{
+  icon?: React.ReactNode;
+  label: string;
+  status?: string;
+  hotkey?: string;
+  state: 'ready' | 'active' | 'disabled';
+  accent: string;
+  title?: string;
+  onClick: () => void;
+}> = ({ icon, label, status, hotkey, state, accent, title, onClick }) => (
+  <button
+    type="button"
+    disabled={state === 'disabled'}
+    onClick={onClick}
+    title={title}
+    className={`flex-1 basis-0 min-w-0 max-w-[210px] h-full px-1.5 border flex items-center gap-1.5 text-left text-[11px] transition-colors ${
+      state === 'active'
+        ? 'bg-[#1c2b3a] border-[#fde047] text-white'
+        : state === 'ready'
+          ? 'bg-[#0e2228] hover:bg-[#163640] border-[#2d6270] cursor-pointer'
+          : 'bg-[#081418] border-[#18333b] text-[#4d6e75] cursor-not-allowed'
+    }`}
+  >
+    {icon && <span className={`shrink-0 flex items-center ${state === 'disabled' ? 'opacity-40' : ''}`}>{icon}</span>}
+    <span className="font-bold truncate min-w-0 capitalize" style={state === 'disabled' ? undefined : { color: accent }}>
+      {label}
+    </span>
+    {status && <span className="text-[10px] text-[#92b8c2] truncate min-w-0">{status}</span>}
+    {hotkey && (
+      <span className="ml-auto shrink-0 text-[9px] px-1 bg-[#071216] border border-[#2a5660] text-[#fde047]">{hotkey}</span>
+    )}
+  </button>
+);
+
+type TobPanelId = 'inventory' | 'factions' | 'journal' | 'skills' | 'campfire' | 'nook';
+
 type CcRow = {
   key: string;
   kind: 'header' | 'option' | 'adjust' | 'input' | 'action';
@@ -1377,12 +1463,38 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   const [targetingGrenadeId, setTargetingGrenadeId] = useState<string | null>(null);
   const [targetingPour, setTargetingPour] = useState<LiquidKind | null>(null);
   const [hoverTile, setHoverTile] = useState<{ x: number; y: number } | null>(null);
-  const [showInventory, setShowInventory] = useState(false);
-  const [showFactions, setShowFactions] = useState(false);
-  const [showJournal, setShowJournal] = useState(false);
-  const [showSkills, setShowSkills] = useState(false);
-  const [showCampfire, setShowCampfire] = useState(false);
-  const [showNook, setShowNook] = useState(false);
+  // One panel at a time: opening any panel replaces whichever was open, so panels can never stack
+  // (they share a z-layer, so a second open panel would otherwise land behind the first).
+  const [activePanel, setActivePanel] = useState<TobPanelId | null>(null);
+  const panelSetters = React.useMemo(() => {
+    const make = (id: TobPanelId) => (v: boolean | ((open: boolean) => boolean)) =>
+      setActivePanel((cur) => {
+        const wasOpen = cur === id;
+        const open = typeof v === 'function' ? v(wasOpen) : v;
+        if (open) return id;
+        return wasOpen ? null : cur;
+      });
+    return {
+      inventory: make('inventory'),
+      factions: make('factions'),
+      journal: make('journal'),
+      skills: make('skills'),
+      campfire: make('campfire'),
+      nook: make('nook'),
+    };
+  }, []);
+  const showInventory = activePanel === 'inventory';
+  const showFactions = activePanel === 'factions';
+  const showJournal = activePanel === 'journal';
+  const showSkills = activePanel === 'skills';
+  const showCampfire = activePanel === 'campfire';
+  const showNook = activePanel === 'nook';
+  const setShowInventory = panelSetters.inventory;
+  const setShowFactions = panelSetters.factions;
+  const setShowJournal = panelSetters.journal;
+  const setShowSkills = panelSetters.skills;
+  const setShowCampfire = panelSetters.campfire;
+  const setShowNook = panelSetters.nook;
   const [ccStep, setCcStep] = useState<'mode' | 'genotype' | 'calling' | 'attributes' | 'mutations' | 'location' | 'summary'>('mode');
   const [ccCursorByStep, setCcCursorByStep] = useState<Partial<Record<string, number>>>({});
   const ccKeyRef = useRef<((e: KeyboardEvent) => boolean) | null>(null);
@@ -4596,12 +4708,14 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
          ===================================================================== */}
       <div className="shrink-0 bg-[#0a181d] border-b border-[#244e59] flex flex-col">
         {/* Row 1: Identity, Water, Turn, Core Stats, Exit (30px) */}
-        <div className="h-[30px] px-3 border-b border-[#16333b] flex items-center justify-between text-xs">
-          <div className="flex items-center gap-2.5">
+        <div className="h-[30px] px-3 border-b border-[#16333b] flex items-center justify-between gap-3 text-xs whitespace-nowrap overflow-hidden">
+          <div className="flex items-center gap-2 min-w-0 overflow-hidden">
             <div className="bg-[#040b0e] border border-[#244e59] p-0.5 flex items-center justify-center" title={p.cybernetic ? 'True Kin' : 'Mutant Pilgrim'}>
               <PilgrimPortrait actor={p} size={20} />
             </div>
-            <span className="font-bold tracking-[0.1em] text-[#fde047]">{p.name}</span>
+            <span className="font-bold tracking-[0.06em] text-[#fde047] truncate min-w-[48px] max-w-[170px]" title={p.name}>
+              {p.name}
+            </span>
             {game.playMode && (
               <span className="px-1.5 py-0.5 text-[10px] uppercase font-bold border border-[#2a5660] bg-[#0a1d24] text-[#5eead4]">
                 {PLAY_MODE_DEFS[game.playMode].name}
@@ -4649,36 +4763,30 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
               <Droplets className="w-3.5 h-3.5" /> {p.waterDrams}$
             </span>
             <span className="text-[#2d5d69]">::</span>
-            <span className="text-[#92b8c2]">T:{game.turn}</span>
+            <span className="text-[#92b8c2]" title="Turn">Turn {game.turn}</span>
           </div>
 
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-2 text-xs">
+          <div className="flex items-center gap-3 shrink-0">
+            <div className="flex items-center gap-2.5 text-xs">
               <span className="text-[#92b8c2]" title="Quickness (action speed)">
                 QN:<strong className="text-[#fde047] ml-0.5">{getActorEffectiveQuickness(p)}</strong>
               </span>
-              <span className="text-[#244e59]">::</span>
               <span className="text-[#92b8c2]" title="Move Speed (walking energy cost)">
                 MS:<strong className={`ml-0.5 ${getActorMoveSpeed(p) > 100 ? 'text-[#5eead4]' : getActorMoveSpeed(p) < 100 ? 'text-[#f87171]' : 'text-[#38bdf8]'}`}>{getActorMoveSpeed(p)}</strong>
               </span>
-              <span className="text-[#244e59]">::</span>
               <span className="text-[#92b8c2] flex items-center gap-0.5">
                 <Shield className="w-3.5 h-3.5 text-[#5eead4]" />
                 AV:<strong className="text-[#5eead4] ml-0.5">{av}</strong>
               </span>
-              <span className="text-[#244e59]">::</span>
               <span className="text-[#92b8c2]">
                 DV:<strong className="text-[#4ade80] ml-0.5">{dv}</strong>
               </span>
-              <span className="text-[#244e59]">::</span>
               <span className="text-[#92b8c2]">
                 T:<strong className={`ml-0.5 ${(p.temp ?? 25) >= 60 ? 'text-[#fb923c]' : (p.temp ?? 25) <= 0 ? 'text-[#67e8f9]' : 'text-[#e4f1f3]'}`}>{p.temp ?? 25}°</strong>
               </span>
-              <span className="text-[#244e59]">::</span>
               <span className="text-[#92b8c2]">
                 BITS:<strong className="text-[#c084fc] ml-0.5">{p.bits ?? 0}</strong>
               </span>
-              <span className="text-[#244e59]">::</span>
               <span className="text-[#92b8c2]">
                 STR <strong className="text-white">{p.attrs.str}</strong> · AGI{' '}
                 <strong className="text-white">{p.attrs.agi}</strong> · TOU{' '}
@@ -6738,128 +6846,106 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
           </div>
         </div>
 
-        {/* Bottom Dock: Active Effects (Left) + Ability Cards (56px) */}
-        <div className="h-[62px] px-2.5 py-1.5 flex items-center gap-2 overflow-hidden">
-          <div className="w-[280px] shrink-0 h-full bg-[#071216] border border-[#1d3f49] px-2.5 py-1 flex flex-col justify-center overflow-hidden">
-            <div className="text-[10px] uppercase tracking-[0.14em] text-[#7fa4ad] font-bold">
-              Active Effects
-            </div>
-            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10px] leading-[12px] mt-0.5">
-              {game.isLost && (
-                <span className="px-1.5 bg-[#3b1c0e] border border-[#f59e0b] text-[#fde68a] font-bold">
-                  LOST ({game.lostTurns}t)
-                </span>
-              )}
-              {(p.burnTurns ?? 0) > 0 && (
-                <span className="px-1.5 bg-[#3b150c] border border-[#fb923c] text-[#fed7aa] font-bold">
-                  BURN {p.burnTurns}t
-                </span>
-              )}
-              {(p.freezeTurns ?? 0) > 0 && (
-                <span className="px-1.5 bg-[#0c2c38] border border-[#67e8f9] text-[#cffafe] font-bold">
-                  FROZEN {p.freezeTurns}t
-                </span>
-              )}
-              {(p.poisonTurns ?? 0) > 0 && (
-                <span className="px-1.5 bg-[#1b2e0f] border border-[#a3e635] text-[#d9f99d] font-bold">
-                  POISON {p.poisonTurns}t
-                </span>
-              )}
-              {p.glotrot && (
-                <span className="px-1.5 bg-[#331026] border border-[#f472b6] text-[#fbcfe8] font-bold">
-                  GLOTROT
-                </span>
-              )}
-              {p.glowcrust && (
-                <span className="px-1.5 bg-[#1f1638] border border-[#c084fc] text-[#e9d5ff] font-bold">
-                  GLOWCRUST
-                </span>
-              )}
-              {p.bleedTurns > 0 && (
-                <span className="px-1.5 bg-[#3b1215] border border-[#ef4444] text-[#fca5a5] font-bold">
-                  BLEED {p.bleedTurns}t
-                </span>
-              )}
-              {severedParts.length > 0 && (
-                <span className="px-1.5 bg-[#2e1014] border border-[#f87171] text-[#fecaca]">
-                  LIMB -{severedParts.length}
-                </span>
-              )}
-              {p.sprintTurns > 0 && (
-                <span className="px-1.5 bg-[#0f2f36] border border-[#5eead4] text-[#99f6e4] font-bold">
-                  SPRINT {p.sprintTurns}t
-                </span>
-              )}
-              {p.salveTurns > 0 && (
-                <span className="px-1.5 bg-[#0f2e1c] border border-[#4ade80] text-[#bbf7d0] font-bold">
-                  SALVE {p.salveTurns}t
-                </span>
-              )}
-              {p.shadeTurns > 0 && (
-                <span className="px-1.5 bg-[#201638] border border-[#a78bfa] text-[#ddd6fe] font-bold">
-                  PHASE {p.shadeTurns}t
-                </span>
-              )}
-              {!game.isLost && p.bleedTurns === 0 && (p.burnTurns ?? 0) === 0 && (p.freezeTurns ?? 0) === 0 && (p.poisonTurns ?? 0) === 0 && !p.glotrot && !p.glowcrust && severedParts.length === 0 && p.sprintTurns === 0 && p.salveTurns === 0 && p.shadeTurns === 0 && (
-                <span className="text-[#b7d0d6] leading-[12px]">
-                  {passiveBadges.length > 0 ? passiveBadges.join(' · ') : 'Healthy'}
-                </span>
-              )}
-            </div>
-          </div>
+        {/* Bottom Dock: Active Effects (left, both rows) + two rows of actions that shrink instead of overflowing */}
+        {(() => {
+          const lockedT = getLockedHostileTarget(game);
+          const chargeCd = p.combatCooldowns?.charge ?? 0;
+          const jukeCd = p.combatCooldowns?.juke ?? 0;
+          const disarmCd = p.combatCooldowns?.disarm ?? 0;
+          const missile = getPlayerMissileWeapon(p);
+          const missileAmmoKind = getMissileAmmoKind(missile);
+          const missileAmmo = getActorAmmoCount(p, missileAmmoKind);
+          const stance = p.stance ?? 'dueling';
+          const effectChips: EffectChip[] = [
+            ...(game.isLost ? [{ key: 'lost', label: `LOST ${game.lostTurns}t`, tone: '#f59e0b', title: 'Lost in the wilds' }] : []),
+            ...((p.burnTurns ?? 0) > 0 ? [{ key: 'burn', label: `BURN ${p.burnTurns}t`, tone: '#fb923c', title: 'Burning' }] : []),
+            ...((p.freezeTurns ?? 0) > 0 ? [{ key: 'frozen', label: `FROZEN ${p.freezeTurns}t`, tone: '#67e8f9', title: 'Frozen' }] : []),
+            ...((p.poisonTurns ?? 0) > 0 ? [{ key: 'poison', label: `POISON ${p.poisonTurns}t`, tone: '#a3e635', title: 'Poisoned' }] : []),
+            ...(p.bleedTurns > 0 ? [{ key: 'bleed', label: `BLEED ${p.bleedTurns}t`, tone: '#ef4444', title: 'Bleeding' }] : []),
+            ...(p.glotrot ? [{ key: 'glotrot', label: 'GLOTROT', tone: '#f472b6', title: 'Glotrot (disease)' }] : []),
+            ...(p.glowcrust ? [{ key: 'glowcrust', label: 'GLOWCRUST', tone: '#c084fc', title: 'Glowcrust (disease)' }] : []),
+            ...(severedParts.length > 0
+              ? [{ key: 'limb', label: `LIMB -${severedParts.length}`, tone: '#f87171', title: `Severed: ${severedParts.map((bp) => bp.label).join(', ')}` }]
+              : []),
+            ...(p.sprintTurns > 0 ? [{ key: 'sprint', label: `SPRINT ${p.sprintTurns}t`, tone: '#5eead4', title: 'Sprinting' }] : []),
+            ...(p.salveTurns > 0 ? [{ key: 'salve', label: `SALVE ${p.salveTurns}t`, tone: '#4ade80', title: 'Salve regeneration' }] : []),
+            ...(p.shadeTurns > 0 ? [{ key: 'shade', label: `PHASE ${p.shadeTurns}t`, tone: '#a78bfa', title: 'Phased (shade tonic)' }] : []),
+            ...((p.phaseTurns ?? 0) > 0 ? [{ key: 'phased', label: `PHASED ${p.phaseTurns}t`, tone: '#c084fc', title: 'Phased out of reality' }] : []),
+            ...((p.forceBubbleTurns ?? 0) > 0
+              ? [{ key: 'bubble', label: `BUBBLE ${p.forceBubbleTurns}t`, tone: '#22d3ee', title: 'Force Bubble' }]
+              : []),
+            ...(p.mealBuff ? [{ key: 'meal', label: `${p.mealBuff.name} ${p.mealBuff.turns}t`, tone: '#fbbf24', title: p.mealBuff.summary }] : []),
+            ...(p.customMeal && p.customMeal.turnsLeft > 0
+              ? [{ key: 'cmeal', label: `${p.customMeal.name} ${p.customMeal.turnsLeft}t`, tone: '#fbbf24', title: p.customMeal.summary }]
+              : []),
+            ...passiveBadges
+              .filter((b) => !/\(\d+t\)$/.test(b))
+              .map((b) => ({ key: `pas-${b}`, label: b, tone: '#5e8089', title: 'Passive', passive: true })),
+          ];
+          return (
+            <div className="h-[64px] px-2.5 py-1 flex gap-2 overflow-hidden">
+              <div className="w-[250px] shrink-0 h-full bg-[#071216] border border-[#1d3f49] px-2 py-1 flex flex-col overflow-hidden">
+                <div className="text-[9px] uppercase tracking-[0.14em] text-[#7fa4ad] font-bold leading-none mb-1 shrink-0">
+                  Active Effects
+                </div>
+                <EffectChips chips={effectChips} />
+              </div>
 
-          <div className="flex-1 min-w-0 h-full flex items-center gap-1.5 overflow-x-auto">
-            {p.abilities.map((ab, idx) => {
-              const def = MUTATION_DEFS[ab.id];
-              const ready = ab.cooldownLeft === 0 && (ab.maxCharges === 0 || ab.charges > 0);
-              const isActive = targetingAbility === ab.id;
-              return (
-                <button
-                  key={ab.id}
-                  type="button"
-                  disabled={!ready}
-                  onClick={() => beginTargeting(ab.id)}
-                  className={`h-full min-w-[148px] shrink-0 px-2 border flex items-center gap-2 text-left transition-colors ${
-                    isActive
-                      ? 'bg-[#1c2b3a] border-[#d8b4fe] text-white'
-                      : ready
-                        ? 'bg-[#0e2228] hover:bg-[#163640] border-[#2d6270] text-[#e4f1f3] cursor-pointer'
-                        : 'bg-[#081418] border-[#18333b] text-[#4d6e75] cursor-not-allowed'
-                  }`}
-                >
-                  {renderAbilityIcon(ab.id)}
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between text-xs font-bold">
-                      <span className="truncate">{def.name}</span>
-                      <span className="text-[10px] px-1 bg-[#071216] border border-[#2a5660] text-[#fde047] ml-1.5">
-                        {idx + 1}
-                      </span>
-                    </div>
-                    <div className="text-[11px] text-[#92b8c2]">
-                      {ab.cooldownLeft > 0
-                        ? `Cooldown: ${ab.cooldownLeft}t`
-                        : ab.maxCharges > 0
-                          ? `Charges: ${ab.charges}/${ab.maxCharges}`
-                          : 'Ready'}
-                    </div>
-                  </div>
-                </button>
-              );
-            })}
+              <div className="flex-1 min-w-0 flex flex-col gap-1">
+                {/* Row A: mutation abilities, missile weapon, stance */}
+                <div className="flex-1 min-h-0 flex gap-1">
+                  {p.abilities.map((ab, idx) => {
+                    const def = MUTATION_DEFS[ab.id];
+                    const ready = ab.cooldownLeft === 0 && (ab.maxCharges === 0 || ab.charges > 0);
+                    return (
+                      <DockBtn
+                        key={ab.id}
+                        icon={renderAbilityIcon(ab.id)}
+                        label={def.name}
+                        status={ab.cooldownLeft > 0 ? `CD ${ab.cooldownLeft}t` : ab.maxCharges > 0 ? `${ab.charges}/${ab.maxCharges}` : 'Ready'}
+                        hotkey={String(idx + 1)}
+                        state={targetingAbility === ab.id ? 'active' : ready ? 'ready' : 'disabled'}
+                        accent="#d8b4fe"
+                        title={`${def.name}: ${def.summary}`}
+                        onClick={() => beginTargeting(ab.id)}
+                      />
+                    );
+                  })}
+                  <DockBtn
+                    icon={<Crosshair className="w-3.5 h-3.5 text-[#f87171] shrink-0" />}
+                    label={missile?.name || 'No Missile'}
+                    status={missile ? `${AMMO_LABELS[missileAmmoKind]} ${missileAmmo}` : ''}
+                    hotkey="X"
+                    state={targetingMissile ? 'active' : missile && missileAmmo > 0 ? 'ready' : 'disabled'}
+                    accent="#f87171"
+                    title="Fire missile weapon (X)"
+                    onClick={beginMissileTargeting}
+                  />
+                  {p.skills?.includes('long_blade_stance') && (
+                    <DockBtn
+                      icon={<Swords className="w-3.5 h-3.5 text-[#93c5fd] shrink-0" />}
+                      label={stance}
+                      status={stance === 'defensive' ? '+1AV +2DV' : stance === 'dueling' ? '+2Hit +1PV' : '+2PV +2DMG'}
+                      hotkey="V"
+                      state="ready"
+                      accent="#93c5fd"
+                      title="Cycle Long Blade Stance (V)"
+                      onClick={() => applyUpdate((prev) => performCycleStance(prev))}
+                    />
+                  )}
+                </div>
 
-            {/* Phase 5.1: Sticky Target & Spatial Verbs */}
-            {(() => {
-              const lockedT = getLockedHostileTarget(game);
-              const chargeCd = p.combatCooldowns?.charge ?? 0;
-              const jukeCd = p.combatCooldowns?.juke ?? 0;
-              const disarmCd = p.combatCooldowns?.disarm ?? 0;
-              return (
-                <>
-                  <div className="h-full min-w-[142px] shrink-0 px-2 border border-[#4c2432] bg-[#160b10] flex flex-col justify-between py-1 text-[10px]">
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="font-bold uppercase text-[#fda4af] truncate max-w-[105px]">
-                        {lockedT ? lockedT.name : 'No Target'}
-                      </span>
+                {/* Row B: target lock, combat verbs, movement & utility */}
+                <div className="flex-1 min-h-0 flex gap-1">
+                  <div
+                    className="flex-[1.7] basis-0 min-w-0 max-w-[260px] h-full px-1.5 border border-[#4c2432] bg-[#160b10] flex items-center gap-1 text-[10px]"
+                    title={lockedT ? `${lockedT.name} ${lockedT.hp}/${lockedT.maxHp}` : 'No target locked (Tab to cycle, Alt for overlay)'}
+                  >
+                    <span className="font-bold uppercase text-[#fda4af] truncate min-w-0">
+                      {lockedT ? lockedT.name : 'No Target'}
+                    </span>
+                    {lockedT && <span className="text-[#cbd5e1] shrink-0">{lockedT.hp}/{lockedT.maxHp}</span>}
+                    <span className="ml-auto flex items-center gap-0.5 shrink-0">
                       <button
                         type="button"
                         onClick={() => applyUpdate((prev) => performCycleTargetLock(prev))}
@@ -6868,208 +6954,84 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                       >
                         TAB
                       </button>
-                    </div>
-                    <div className="flex items-center justify-between gap-1 text-[#cbd5e1]">
-                      <span>{lockedT ? `HP ${lockedT.hp}/${lockedT.maxHp}` : 'Alt: Overlay'}</span>
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => applyUpdate((prev) => performAttackNearest(prev))}
-                          className="px-1 bg-[#1e293b] hover:bg-[#334155] border border-[#475569] text-[#f8fafc] cursor-pointer"
-                          title="Attack Nearest Visible Hostile (Shift+A)"
-                        >
-                          ⇧A
-                        </button>
-                        <button
-                          type="button"
-                          onClick={toggleAutoAttack}
-                          className={`px-1 border cursor-pointer ${autoAttacking ? 'bg-[#7f1d1d] border-[#f87171] text-white font-bold' : 'bg-[#1e293b] hover:bg-[#334155] border-[#475569] text-[#fca5a5]'}`}
-                          title="Toggle Auto-Attack Locked Target (Ctrl+A)"
-                        >
-                          ^A
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    disabled={chargeCd > 0}
-                    onClick={triggerChargeVerb}
-                    title={COMBAT_VERB_DEFS.charge.summary}
-                    className={`h-full min-w-[82px] px-2 border flex flex-col justify-between py-1 text-left text-[10px] ${
-                      targetingVerb === 'charge'
-                        ? 'bg-[#3b2f0b] border-[#facc15] text-white'
-                        : chargeCd > 0
-                          ? 'bg-[#081418] border-[#18333b] text-[#4d6e75] cursor-not-allowed'
-                          : 'bg-[#0e2228] hover:bg-[#173640] border-[#2d6270] text-[#fef08a] cursor-pointer'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between w-full font-bold">
-                      <span>Charge</span>
-                      <span className="px-1 bg-[#071216] border border-[#2a5660] text-[9px]">⇧C</span>
-                    </div>
-                    <span className="text-[#92b8c2]">{chargeCd > 0 ? `CD ${chargeCd}t` : '+2 PV Rush'}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={jukeCd > 0}
-                    onClick={triggerJukeVerb}
-                    title={COMBAT_VERB_DEFS.juke.summary}
-                    className={`h-full min-w-[78px] px-2 border flex flex-col justify-between py-1 text-left text-[10px] ${
-                      targetingVerb === 'juke'
-                        ? 'bg-[#0c3042] border-[#38bdf8] text-white'
-                        : jukeCd > 0
-                          ? 'bg-[#081418] border-[#18333b] text-[#4d6e75] cursor-not-allowed'
-                          : 'bg-[#0e2228] hover:bg-[#173640] border-[#2d6270] text-[#bae6fd] cursor-pointer'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between w-full font-bold">
-                      <span>Juke</span>
-                      <span className="px-1 bg-[#071216] border border-[#2a5660] text-[9px]">⇧J</span>
-                    </div>
-                    <span className="text-[#92b8c2]">{targetingVerb === 'juke' ? 'Press Dir' : jukeCd > 0 ? `CD ${jukeCd}t` : '0t Swap'}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={disarmCd > 0}
-                    onClick={triggerDisarmVerb}
-                    title={COMBAT_VERB_DEFS.disarm.summary}
-                    className={`h-full min-w-[82px] px-2 border flex flex-col justify-between py-1 text-left text-[10px] ${
-                      disarmCd > 0
-                        ? 'bg-[#081418] border-[#18333b] text-[#4d6e75] cursor-not-allowed'
-                        : 'bg-[#0e2228] hover:bg-[#173640] border-[#2d6270] text-[#fdba74] cursor-pointer'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between w-full font-bold">
-                      <span>Disarm</span>
-                      <span className="px-1 bg-[#071216] border border-[#2a5660] text-[9px]">⇧D</span>
-                    </div>
-                    <span className="text-[#92b8c2]">{disarmCd > 0 ? `CD ${disarmCd}t` : 'Strip Wpn'}</span>
-                  </button>
-                </>
-              );
-            })()}
-
-            <button
-              type="button"
-              disabled={!getPlayerMissileWeapon(p) || getActorAmmoCount(p, getMissileAmmoKind(getPlayerMissileWeapon(p))) <= 0}
-              onClick={beginMissileTargeting}
-              className={`h-full min-w-[126px] shrink-0 px-2 border flex items-center gap-1.5 text-left transition-colors ${
-                targetingMissile
-                  ? 'bg-[#36161a] border-[#f87171] text-white'
-                  : getPlayerMissileWeapon(p) && p.ammo > 0
-                    ? 'bg-[#0e2228] hover:bg-[#173640] border-[#2d6270] text-[#e4f1f3] cursor-pointer'
-                    : 'bg-[#081418] border-[#18333b] text-[#4d6e75] cursor-not-allowed'
-              }`}
-            >
-              <Crosshair className="w-4 h-4 text-[#f87171] shrink-0" />
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center justify-between text-xs font-bold">
-                  <span className="truncate">{getPlayerMissileWeapon(p)?.name || 'No Missile'}</span>
-                  <span className="text-[10px] px-1 bg-[#071216] border border-[#2a5660] text-[#f87171] ml-1.5">
-                    X
-                  </span>
-                </div>
-                <div className="text-[11px] text-[#92b8c2]">
-                  {(() => {
-                    const mw = getPlayerMissileWeapon(p);
-                    const ak = getMissileAmmoKind(mw);
-                    return `${AMMO_LABELS[ak]}: ${getActorAmmoCount(p, ak)}`;
-                  })()}
-                </div>
-              </div>
-            </button>
-
-            {p.skills?.includes('long_blade_stance') && (
-              <button
-                type="button"
-                onClick={() => applyUpdate((prev) => performCycleStance(prev))}
-                title="Cycle Long Blade Stance (V)"
-                className="h-full min-w-[138px] px-2.5 border bg-[#131d2b] hover:bg-[#1c2b40] border-[#60a5fa] text-[#dbeafe] flex items-center gap-2 text-left cursor-pointer transition-colors"
-              >
-                <Swords className="w-4 h-4 text-[#93c5fd] shrink-0" />
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between text-xs font-bold">
-                    <span className="uppercase">{p.stance ?? 'dueling'}</span>
-                    <span className="text-[10px] px-1 bg-[#071216] border border-[#2a5660] text-[#93c5fd] ml-1.5">
-                      V
+                      <button
+                        type="button"
+                        onClick={() => applyUpdate((prev) => performAttackNearest(prev))}
+                        className="px-1 bg-[#1e293b] hover:bg-[#334155] border border-[#475569] text-[#f8fafc] cursor-pointer"
+                        title="Attack Nearest Visible Hostile (Shift+A)"
+                      >
+                        ⇧A
+                      </button>
+                      <button
+                        type="button"
+                        onClick={toggleAutoAttack}
+                        className={`px-1 border cursor-pointer ${autoAttacking ? 'bg-[#7f1d1d] border-[#f87171] text-white font-bold' : 'bg-[#1e293b] hover:bg-[#334155] border-[#475569] text-[#fca5a5]'}`}
+                        title="Toggle Auto-Attack Locked Target (Ctrl+A)"
+                      >
+                        ^A
+                      </button>
                     </span>
                   </div>
-                  <div className="text-[10px] text-[#93c5fd]">
-                    {(p.stance ?? 'dueling') === 'defensive'
-                      ? '+1 AV / +2 DV'
-                      : (p.stance ?? 'dueling') === 'dueling'
-                        ? '+2 Hit / +1 PV'
-                        : '+2 PV / +2 DMG'}
-                  </div>
-                </div>
-              </button>
-            )}
-
-            <button
-              type="button"
-              disabled={p.sprintCooldown > 0 && p.sprintTurns === 0}
-              onClick={() => applyUpdate((prev) => performToggleSprint(prev))}
-              className={`h-full min-w-[132px] px-2.5 border flex items-center gap-2 text-left transition-colors ${
-                p.sprintTurns > 0
-                  ? 'bg-[#12383e] border-[#5eead4] text-[#ccfbf1]'
-                  : p.sprintCooldown === 0
-                    ? 'bg-[#0e2228] hover:bg-[#173640] border-[#2d6270] text-[#e4f1f3] cursor-pointer'
-                    : 'bg-[#081418] border-[#18333b] text-[#4d6e75] cursor-not-allowed'
-              }`}
-            >
-              <FastForward className="w-4 h-4 text-[#5eead4] shrink-0" />
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center justify-between text-xs font-bold">
-                  <span>Sprint</span>
-                  <span className="text-[10px] px-1 bg-[#071216] border border-[#2a5660] text-[#5eead4] ml-1.5">
-                    P
-                  </span>
-                </div>
-                <div className="text-[11px] text-[#92b8c2]">
-                  {p.sprintTurns > 0 ? `On (${p.sprintTurns}t)` : p.sprintCooldown > 0 ? `CD ${p.sprintCooldown}t` : 'Ready'}
+                  <DockBtn
+                    label="Charge"
+                    status={chargeCd > 0 ? `CD ${chargeCd}t` : '+2PV'}
+                    hotkey="⇧C"
+                    state={targetingVerb === 'charge' ? 'active' : chargeCd > 0 ? 'disabled' : 'ready'}
+                    accent="#fef08a"
+                    title={COMBAT_VERB_DEFS.charge.summary}
+                    onClick={triggerChargeVerb}
+                  />
+                  <DockBtn
+                    label="Juke"
+                    status={targetingVerb === 'juke' ? 'Dir?' : jukeCd > 0 ? `CD ${jukeCd}t` : '0t'}
+                    hotkey="⇧J"
+                    state={targetingVerb === 'juke' ? 'active' : jukeCd > 0 ? 'disabled' : 'ready'}
+                    accent="#bae6fd"
+                    title={COMBAT_VERB_DEFS.juke.summary}
+                    onClick={triggerJukeVerb}
+                  />
+                  <DockBtn
+                    label="Disarm"
+                    status={disarmCd > 0 ? `CD ${disarmCd}t` : ''}
+                    hotkey="⇧D"
+                    state={targetingVerb === 'disarm' ? 'active' : disarmCd > 0 ? 'disabled' : 'ready'}
+                    accent="#fdba74"
+                    title={COMBAT_VERB_DEFS.disarm.summary}
+                    onClick={triggerDisarmVerb}
+                  />
+                  <DockBtn
+                    icon={<FastForward className="w-3.5 h-3.5 text-[#5eead4] shrink-0" />}
+                    label="Sprint"
+                    status={p.sprintTurns > 0 ? `${p.sprintTurns}t` : p.sprintCooldown > 0 ? `CD ${p.sprintCooldown}t` : ''}
+                    hotkey="P"
+                    state={p.sprintTurns > 0 ? 'active' : p.sprintCooldown === 0 ? 'ready' : 'disabled'}
+                    accent="#5eead4"
+                    title="Toggle Sprint (P)"
+                    onClick={() => applyUpdate((prev) => performToggleSprint(prev))}
+                  />
+                  <DockBtn
+                    icon={<Hourglass className="w-3.5 h-3.5 text-[#9ab7be] shrink-0" />}
+                    label="Wait"
+                    hotkey="SPC"
+                    state="ready"
+                    accent="#e4f1f3"
+                    title="Pass 1 turn (Space)"
+                    onClick={() => applyUpdate((prev) => performWait(prev))}
+                  />
+                  <DockBtn
+                    icon={<Hand className="w-3.5 h-3.5 text-[#4ade80] shrink-0" />}
+                    label="Get"
+                    hotkey="G"
+                    state="ready"
+                    accent="#4ade80"
+                    title="Pick up loot or scoop liquid (G)"
+                    onClick={() => applyUpdate((prev) => performPickup(prev))}
+                  />
                 </div>
               </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => applyUpdate((prev) => performWait(prev))}
-              className="h-full min-w-[130px] px-2.5 bg-[#0c1d22] hover:bg-[#15313a] border border-[#224752] flex items-center gap-2 text-left cursor-pointer"
-            >
-              <Hourglass className="w-4 h-4 text-[#9ab7be] shrink-0" />
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center justify-between text-xs font-bold text-[#e4f1f3]">
-                  <span>Wait</span>
-                  <span className="text-[10px] px-1 bg-[#071216] border border-[#2a5660] text-[#9ab7be]">
-                    SPC
-                  </span>
-                </div>
-                <div className="text-[11px] text-[#7fa4ad]">Pass 1 turn</div>
-              </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => applyUpdate((prev) => performPickup(prev))}
-              className="h-full min-w-[140px] px-2.5 bg-[#0c1d22] hover:bg-[#15313a] border border-[#224752] flex items-center gap-2 text-left cursor-pointer"
-            >
-              <Hand className="w-4 h-4 text-[#4ade80] shrink-0" />
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center justify-between text-xs font-bold text-[#4ade80]">
-                  <span>Get / Scoop</span>
-                  <span className="text-[10px] px-1 bg-[#071216] border border-[#2a5660] text-[#4ade80]">
-                    G
-                  </span>
-                </div>
-                <div className="text-[11px] text-[#7fa4ad]">Loot or water</div>
-              </div>
-            </button>
-          </div>
-        </div>
+            </div>
+          );
+        })()}
       </div>
     </div>
   );

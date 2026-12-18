@@ -921,6 +921,8 @@ export interface TobGameState {
   sultans: SultanRecord[];
   quests: TobQuest[];
   discoveredLoreIds: string[];
+  /** Count of Sultan Shrines the player has inspected (quest progress). */
+  shrinesInspected?: number;
   owX: number;
   owY: number;
   subX?: number;
@@ -4243,6 +4245,7 @@ function inspectShrine(state: TobGameState, tile: TileCell): void {
   }
 
   tile.shrineInspected = true;
+  state.shrinesInspected = (state.shrinesInspected ?? 0) + 1;
   if (!state.discoveredLoreIds.includes(loreKey)) {
     state.discoveredLoreIds = [...state.discoveredLoreIds, loreKey];
   }
@@ -4262,15 +4265,25 @@ function inspectShrine(state: TobGameState, tile: TileCell): void {
 
 function checkQuestProgress(state: TobGameState): void {
   if (!state.quests) return;
-  const shrineCount = (state.discoveredLoreIds || []).length;
-  const relicCount = state.player.inventory.filter((i) => i.kind === 'relic').length;
+  // Shrines: only physically inspected Sultan Shrines count (books and lore trades add the same
+  // sultan-* lore keys, so the lore list is not a shrine tally).
+  const shrineCount = state.shrinesInspected ?? 0;
+  // Relics: only an engraved Sultan Relic counts, and only the quest's own Sultan when it names one.
+  // Starting gear such as the Oakhaven Recoiler and implant kits are also kind 'relic'.
+  const relicCountFor = (q: TobQuest) =>
+    state.player.inventory.filter(
+      (i) =>
+        i.kind === 'relic' &&
+        typeof i.sultanIdx === 'number' &&
+        (q.targetSultanIdx === undefined || i.sultanIdx === q.targetSultanIdx)
+    ).length;
 
   let changed = false;
   const nextQuests = state.quests.map((q) => {
     if (q.completed) return q;
     let progress = q.progress;
     if (q.kind === 'shrines') progress = shrineCount;
-    else if (q.kind === 'relic') progress = relicCount;
+    else if (q.kind === 'relic') progress = relicCountFor(q);
     else if (q.kind === 'depth') progress = Math.max(q.progress, state.depth);
 
     if (progress >= q.targetCount) {

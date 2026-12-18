@@ -3835,11 +3835,14 @@ export default function App() {
       }}
     >
         <style>{`* { scrollbar-width: none !important; -ms-overflow-style: none !important; } *::-webkit-scrollbar { display: none !important; }`}</style>
-        {/* Secret 5-Tap Trigger */}
-        <div
-          onClick={handleSecretDevTap}
-          className="fixed top-0 left-1/2 -translate-x-1/2 w-24 h-10 z-[9999] cursor-default select-none pointer-events-auto"
-        />
+        {/* Secret 5-Tap Trigger. Not on Caverns of Tob: this unscaled top-centre strip sits over the
+            HUD's Limbs button whenever the game is drawn near 1:1 and swallows clicks on its top half. */}
+        {screen !== 'CAVERNS_OF_TOB' && (
+          <div
+            onClick={handleSecretDevTap}
+            className="fixed top-0 left-1/2 -translate-x-1/2 w-24 h-10 z-[9999] cursor-default select-none pointer-events-auto"
+          />
+        )}
         <div
           id="game-container"
           ref={gameContainerRef}
