@@ -735,6 +735,7 @@ export function ViewportPostFpsOverlays({ ctx }: { ctx: ViewportPostFpsOverlaysC
           initialTab={archiveModalTab}
           archive={archive}
           canvasScale={canvasScale}
+          isMainMenu={['TITLE', 'MENU', 'SPLASH', 'START'].includes(screen)}
           onClose={() => setArchiveModalTab(null)}
         />
       )}

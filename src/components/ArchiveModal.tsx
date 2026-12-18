@@ -17,11 +17,14 @@ import { type PersistentArchive } from '../data/archive';
 import { ACHIEVEMENTS, getUnlockedAchievementIds, isAscendedArchive } from '../data/achievements';
 import { renderAchievementIcon } from './AchievementToast';
 import { RitualReliquaryShell } from './BattleFlankUI';
+import { SoundtrackPlayer, type SoundtrackEntry } from './SoundtrackPlayer';
+import { ChiptuneAudio } from '../audio/ChiptuneAudio';
 
 interface ArchiveModalProps {
   initialTab: 'COMPENDIUM' | 'LEDGER';
   archive: PersistentArchive;
   onClose: () => void;
+  isMainMenu?: boolean;
   canvasScale?: number;
 }
 
@@ -52,11 +55,11 @@ const LINEAGE_LIST = [
 export const ArchiveModal: React.FC<ArchiveModalProps> = ({
   initialTab,
   archive,
-  onClose, canvasScale = 1
+  onClose, canvasScale = 1, isMainMenu = false
 }) => {
   const [activeTab, setActiveTab] = useState<'COMPENDIUM' | 'LEDGER'>(initialTab);
   const [subTab, setSubTab] = useState<'CARDS' | 'SIGILS'>('CARDS');
-  const [ledgerSubTab, setLedgerSubTab] = useState<'CHRONICLE' | 'ACHIEVEMENTS'>('CHRONICLE');
+  const [ledgerSubTab, setLedgerSubTab] = useState<'CHRONICLE' | 'ACHIEVEMENTS' | 'SOUNDTRACK'>('CHRONICLE');
   const [tribeFilter, setTribeFilter] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [copiedLedgerSeed, setCopiedLedgerSeed] = useState<boolean>(false);
@@ -64,6 +67,34 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
   const unlockedAchievementIds = useMemo(() => getUnlockedAchievementIds(archive), [archive]);
   const unlockedAchievementSet = useMemo(() => new Set(unlockedAchievementIds), [unlockedAchievementIds]);
   const ascendedComplete = useMemo(() => isAscendedArchive(archive), [archive]);
+  const canShowSoundtrack = Boolean(isMainMenu && ascendedComplete);
+
+  useEffect(() => {
+    if (!canShowSoundtrack && ledgerSubTab === 'SOUNDTRACK') {
+      setLedgerSubTab('CHRONICLE');
+    }
+  }, [canShowSoundtrack, ledgerSubTab]);
+
+  const soundtrackTracks = useMemo<SoundtrackEntry[]>(() => {
+    const rawBase = import.meta.env.BASE_URL || './'; const base = rawBase.endsWith('/') ? rawBase : rawBase + '/';
+    return [
+      { id: 'map', icon: 'map', title: 'Ink & Mire', subtitle: 'Overworld Map', src: `${base}assets/audio/map_theme.ogg` },
+      { id: 'duel', icon: 'duel', title: 'Scales of Blood', subtitle: 'Ritual Duel', src: `${base}assets/audio/duel_theme.ogg` },
+      { id: 'zealot', icon: 'zealot', title: 'Pyre of the Faithful', subtitle: 'The Zealot', src: `${base}assets/audio/boss_zealot.ogg` },
+      { id: 'begotten', icon: 'begotten', title: 'Cradle of Hollows', subtitle: 'The Begotten', src: `${base}assets/audio/boss_begotten.ogg` },
+      { id: 'weaver', icon: 'weaver', title: 'Loom of Sinew', subtitle: 'The Weaver', src: `${base}assets/audio/boss_weaver.ogg` },
+      { id: 'bonelord', icon: 'bonelord', title: 'Ossuary Sovereign', subtitle: 'The Bone Lord', src: `${base}assets/audio/boss_bonelord.ogg` },
+      { id: 'bloodmoon', icon: 'bloodmoon', title: 'Blood Moon', subtitle: 'Ascended Finale', src: `${base}assets/audio/boss_bloodmoon.ogg` },
+      { id: 'parlor', icon: 'parlor', title: 'Velvet & Bone', subtitle: 'The Parlor', src: `${base}assets/audio/parlor_theme.ogg` },
+      { id: 'arena', icon: 'arena', title: 'The Iron Ring', subtitle: 'Sacrificial Pit', src: `${base}assets/audio/arena_theme.ogg` },
+      { id: 'arena_bout', icon: 'arena_bout', title: 'Tooth and Nail', subtitle: 'Pit Bout', src: `${base}assets/audio/arena_bout_theme.ogg` },
+      { id: 'dungeon', icon: 'dungeon', title: 'Cold Corridor', subtitle: 'Megastructure', src: `${base}assets/audio/dungeon_theme.ogg` },
+      { id: 'dungeon_postboss', icon: 'dungeon_postboss', title: 'Aftermath', subtitle: 'Post-Boss Corridor', src: `${base}assets/audio/dungeon_postboss_theme.ogg` },
+      { id: 'dungeon_secret', icon: 'dungeon_secret', title: 'Error 803', subtitle: 'Hidden Sector', src: `${base}assets/audio/dungeon_secret_theme.ogg` },
+      { id: 'tob', icon: 'tob', title: 'Salt & Kiln', subtitle: 'Caverns of Tob', src: `${base}assets/audio/tob_theme.ogg` },
+      { id: 'tob_deep', icon: 'tob_deep', title: 'Beneath the Spindle', subtitle: 'Deep Tob', src: `${base}assets/audio/tob_caverns.ogg` },
+    ];
+  }, []);
 
   const seenCardSet = useMemo(() => new Set(archive.seenCards), [archive.seenCards]);
   const seenSigilSet = useMemo(() => new Set(archive.seenSigils), [archive.seenSigils]);
@@ -566,6 +597,19 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
                 >
                   Achievements ({achCount}/{achTotal})
                 </button>
+                {canShowSoundtrack && (
+                  <button
+                    type="button"
+                    onClick={() => setLedgerSubTab('SOUNDTRACK')}
+                    className={`px-3 py-1.5 font-['Cinzel',_serif] text-[10.5px] uppercase tracking-[0.18em] border transition-colors cursor-pointer ${
+                      ledgerSubTab === 'SOUNDTRACK'
+                        ? 'border-[#f0c56b]/90 bg-[#2b1a09]/90 text-[#fef0c7] font-bold shadow-[inset_0_0_12px_rgba(245,196,81,0.34)]'
+                        : 'border-[#352f3f]/80 bg-[#0d0b12]/70 text-[#9c92a8] hover:text-[#e5dcf0] hover:border-[#695f7a]'
+                    }`}
+                  >
+                    Soundtrack
+                  </button>
+                )}
               </div>
 
               <div className="flex items-center gap-2 text-[10px] font-mono uppercase tracking-[0.18em]">
@@ -577,7 +621,26 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
               </div>
             </div>
 
-            {ledgerSubTab === 'CHRONICLE' ? (
+            {ledgerSubTab === 'SOUNDTRACK' && canShowSoundtrack ? (
+            <div className="flex-1 min-h-0 overflow-y-auto px-6 sm:px-8 py-4">
+              <div className="max-w-2xl mx-auto">
+                <div className="text-center mb-4">
+                  <div className="font-['Cinzel',_serif] text-xs uppercase tracking-[0.24em] text-[#f0c56b]">
+                    Ascended Reliquary — Soundtrack
+                  </div>
+                </div>
+                <SoundtrackPlayer
+                  tracks={soundtrackTracks}
+                  initialVolume={Math.max(0.35, ChiptuneAudio.musicVolume)}
+                  onTakeoverBgm={() => {
+                    ChiptuneAudio.stopAll?.(0.15);
+                    ChiptuneAudio.stop(0.15);
+                  }}
+                  onRestoreBgm={() => ChiptuneAudio.playMenu(0.8)}
+                />
+              </div>
+            </div>
+            ) : ledgerSubTab === 'CHRONICLE' ? (
             <div className="flex-1 min-h-0 overflow-y-auto px-6 sm:px-8 py-3 flex flex-col justify-center">
             <div className="text-center mb-2.5">
               <div className="flex items-center justify-center gap-3 mb-0.5">
