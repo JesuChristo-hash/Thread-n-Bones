@@ -1202,6 +1202,33 @@ function renderGearComparison(item: TobItem, actor: TobActor): React.ReactNode {
   );
 }
 
+type CcRow = {
+  key: string;
+  kind: 'header' | 'option' | 'adjust' | 'input' | 'action';
+  label: string;
+  blurb?: string;
+  right?: React.ReactNode;
+  tag?: string;
+  accent?: string;
+  marker?: 'radio' | 'check';
+  selected?: boolean;
+  disabled?: boolean;
+  advance?: boolean;
+  onActivate?: () => void;
+  onAdjust?: (delta: number) => void;
+  inputValue?: string;
+  placeholder?: string;
+  onInput?: (value: string) => void;
+  inspect?: { title: string; subtitle?: string; body: string; meta?: string };
+};
+
+const KeyHint: React.FC<{ k: string; children: React.ReactNode }> = ({ k, children }) => (
+  <span className="flex items-center gap-1 whitespace-nowrap">
+    <span className="px-1 border border-[#2f6370] bg-[#0b1c21] text-[#fde047]">{k}</span>
+    <span className="text-[#8cb0b8]">{children}</span>
+  </span>
+);
+
 export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }) => {
   const [phase, setPhase] = useState<'TITLE' | 'CHARGEN' | 'PLAYING'>('TITLE');
   const [saveMeta, setSaveMeta] = useState<TobSaveMeta | null>(() => getTobSaveMeta());
@@ -1356,7 +1383,40 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   const [showCampfire, setShowCampfire] = useState(false);
   const [showNook, setShowNook] = useState(false);
   const [ccStep, setCcStep] = useState<'mode' | 'genotype' | 'calling' | 'attributes' | 'mutations' | 'location' | 'summary'>('mode');
-  const [ccHover, setCcHover] = useState<{ title: string; subtitle?: string; body: string; meta?: string } | null>(null);
+  const [ccCursorByStep, setCcCursorByStep] = useState<Partial<Record<string, number>>>({});
+  const ccKeyRef = useRef<((e: KeyboardEvent) => boolean) | null>(null);
+  const invKeyRef = useRef<((e: KeyboardEvent) => boolean) | null>(null);
+  const [invPane, setInvPane] = useState<'equip' | 'pack'>('equip');
+  const [invTab, setInvTab] = useState<'gear' | 'tinker'>('gear');
+  const [invEquipIdx, setInvEquipIdx] = useState(0);
+  const [invPackIdx, setInvPackIdx] = useState(0);
+  const [invTinkerIdx, setInvTinkerIdx] = useState(0);
+  const [invSwapPartId, setInvSwapPartId] = useState<string | null>(null);
+  const [invSwapIdx, setInvSwapIdx] = useState(0);
+
+  // Character creation: keyboard driven list navigation (handler is rebuilt each render).
+  useEffect(() => {
+    if (phase !== 'CHARGEN') return;
+    const onKey = (e: KeyboardEvent) => {
+      if (ccKeyRef.current?.(e)) e.preventDefault();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [phase]);
+
+  useEffect(() => {
+    if (phase !== 'CHARGEN') return;
+    document.querySelector('[data-cc-cursor="1"]')?.scrollIntoView({ block: 'nearest' });
+  }, [phase, ccStep, ccCursorByStep]);
+
+  useEffect(() => {
+    if (!showInventory) setInvSwapPartId(null);
+  }, [showInventory]);
+
+  useEffect(() => {
+    if (!showInventory) return;
+    document.querySelectorAll('[data-inv-cursor="1"]').forEach((el) => el.scrollIntoView({ block: 'nearest' }));
+  }, [showInventory, invPane, invTab, invEquipIdx, invPackIdx, invTinkerIdx, invSwapPartId, invSwapIdx]);
   const [autoExploring, setAutoExploring] = useState(false);
   const [walkPath, setWalkPath] = useState<GridPoint[]>([]);
   const [autoAttacking, setAutoAttacking] = useState(false);
@@ -1802,6 +1862,10 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey || e.altKey) return;
+      if (showInventory && !game.gameOver && invKeyRef.current) {
+        if (invKeyRef.current(e)) e.preventDefault();
+        return;
+      }
       if (e.ctrlKey) {
         const k = e.key.toLowerCase();
         const isAllowedCtrl =
@@ -3319,15 +3383,27 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       (build.genotype === 'truekin'
         ? Boolean(build.cybernetic)
         : mutRemaining >= 0 && (build.mutations.length > 0 || unstableGenome > 0));
+    const notReadyReason =
+      build.genotype === 'truekin' ? 'Choose a starting implant' : 'Pick at least 1 mutation';
 
-    const CC_STEPS: Array<{ id: typeof ccStep; num: string; label: string }> = [
-      { id: 'mode', num: '1', label: 'Mode' },
-      { id: 'genotype', num: '2', label: 'Genotype' },
-      { id: 'calling', num: '3', label: build.genotype === 'truekin' ? 'Caste' : 'Calling' },
-      { id: 'attributes', num: '4', label: 'Attributes' },
-      { id: 'mutations', num: '5', label: build.genotype === 'truekin' ? 'Cybernetics' : 'Mutations' },
-      { id: 'location', num: '6', label: 'Location' },
-      { id: 'summary', num: '7', label: 'Summary' },
+    const CC_STEPS: Array<{ id: typeof ccStep; num: string; label: string; title: string }> = [
+      { id: 'mode', num: '1', label: 'Mode', title: 'Choose Game Mode' },
+      { id: 'genotype', num: '2', label: 'Genotype', title: 'Choose Genotype' },
+      {
+        id: 'calling',
+        num: '3',
+        label: build.genotype === 'truekin' ? 'Caste' : 'Calling',
+        title: build.genotype === 'truekin' ? 'Choose Arcology Caste' : 'Choose Calling',
+      },
+      { id: 'attributes', num: '4', label: 'Attributes', title: 'Allocate Attributes' },
+      {
+        id: 'mutations',
+        num: '5',
+        label: build.genotype === 'truekin' ? 'Cybernetics' : 'Mutations',
+        title: build.genotype === 'truekin' ? 'Choose Starting Implant' : 'Choose Mutations',
+      },
+      { id: 'location', num: '6', label: 'Location', title: 'Choose Starting Location' },
+      { id: 'summary', num: '7', label: 'Summary', title: 'Pilgrim Chronicle' },
     ];
     const stepIdx = CC_STEPS.findIndex((s) => s.id === ccStep);
     const goPrev = () => {
@@ -3335,6 +3411,9 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     };
     const goNext = () => {
       if (stepIdx < CC_STEPS.length - 1) setCcStep(CC_STEPS[stepIdx + 1].id);
+    };
+    const embark = () => {
+      if (ready) startRunWithBuild({ ...build, attrs: baseAttrs });
     };
     const attrKeys: Array<{ key: keyof Attributes; label: string; desc: string }> = [
       { key: 'str', label: 'Strength', desc: 'Governs melee penetration (PV), melee damage, carry capacity, and breaking obstacles.' },
@@ -3344,706 +3423,791 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       { key: 'wil', label: 'Willpower', desc: 'Governs ability cooldown reduction, mental armor (MA), and natural HP regeneration.' },
       { key: 'ego', label: 'Ego', desc: 'Governs mental mutation potency, barter prices, and Beguiling/Proselytize checks.' },
     ];
+    const fmtBonuses = (b: Partial<Attributes>) =>
+      (Object.entries(b) as Array<[keyof Attributes, number]>)
+        .filter(([, v]) => v)
+        .map(([k, v]) => `${v > 0 ? '+' : ''}${v} ${k.toUpperCase()}`)
+        .join('  ');
+    const fmtMod = (v: number) => {
+      const m = Math.floor((v - 16) / 2);
+      return m >= 0 ? `+${m}` : `${m}`;
+    };
+    const originLabel =
+      build.genotype === 'truekin'
+        ? `True Kin ${CASTE_DEFS[caste].name}`
+        : `${MORPHOTYPE_DEFS[morphotype].name} ${CALLING_DEFS[calling].name}`;
+
+    // ---- Row model for the active step (one list renderer drives every step) ----
+    const rows: CcRow[] = [];
+    if (ccStep === 'mode') {
+      rows.push({ key: 'h-mode', kind: 'header', label: 'Game Mode' });
+      for (const pm of ['classic', 'roleplay', 'wander', 'daily'] as PlayMode[]) {
+        const def = PLAY_MODE_DEFS[pm];
+        rows.push({
+          key: `mode-${pm}`,
+          kind: 'option',
+          marker: 'radio',
+          label: def.name,
+          blurb: def.summary,
+          selected: playMode === pm,
+          advance: true,
+          onActivate: () => setBuild((prev) => ({ ...prev, playMode: pm })),
+          inspect: { title: def.name, subtitle: 'Play Mode', body: def.summary },
+        });
+      }
+      rows.push({ key: 'h-pre', kind: 'header', label: 'Pregenerated Pilgrims' });
+      for (const pr of CHARACTER_PRESETS) {
+        rows.push({
+          key: `pre-${pr.id}`,
+          kind: 'action',
+          label: pr.title,
+          blurb: pr.subtitle,
+          right: <span className="text-[#5e8089]">jump to summary &rsaquo;</span>,
+          onActivate: () => {
+            setBuild({ ...pr.build, playMode, customSeed: build.customSeed });
+            setCcStep('summary');
+          },
+          inspect: { title: pr.title, subtitle: 'Pregenerated Pilgrim', body: pr.subtitle },
+        });
+      }
+    } else if (ccStep === 'genotype') {
+      rows.push({ key: 'h-geno', kind: 'header', label: 'Genotype' });
+      rows.push({
+        key: 'geno-mutant',
+        kind: 'option',
+        marker: 'radio',
+        accent: '#f0abfc',
+        label: 'Mutated Human',
+        blurb: 'Spend Mutation Points on physical & mental mutations, defects, and Unstable Genome.',
+        right: <span className="text-[#c084fc]">16 base</span>,
+        selected: build.genotype === 'mutant',
+        onActivate: () => setGenotype('mutant'),
+        inspect: {
+          title: 'Mutated Human',
+          subtitle: 'Genotype · 16 base attributes',
+          body: 'Access to Physical & Mental Mutations, Defects, Unstable Genome, and Rapid Advancements.',
+        },
+      });
+      rows.push({
+        key: 'geno-truekin',
+        kind: 'option',
+        marker: 'radio',
+        accent: '#67e8f9',
+        label: 'True Kin',
+        blurb: 'Start with a cybernetic implant and expand your chrome frame at Becoming Nooks.',
+        right: <span className="text-[#38bdf8]">18 base</span>,
+        selected: build.genotype === 'truekin',
+        advance: true,
+        onActivate: () => setGenotype('truekin'),
+        inspect: {
+          title: 'True Kin',
+          subtitle: 'Genotype · 18 base attributes',
+          body: 'Arcology aristocrats who install cybernetic implants at Becoming Nooks using License Tiers & Credit Wedges.',
+        },
+      });
+      if (build.genotype === 'mutant') {
+        rows.push({ key: 'h-morph', kind: 'header', label: 'Morphotype' });
+        for (const m of ['standard', 'chimera', 'esper'] as Morphotype[]) {
+          const def = MORPHOTYPE_DEFS[m];
+          rows.push({
+            key: `morph-${m}`,
+            kind: 'option',
+            marker: 'radio',
+            accent: '#f0abfc',
+            label: def.name,
+            blurb: def.summary,
+            selected: morphotype === m,
+            advance: true,
+            onActivate: () => setMorphotype(m),
+            inspect: { title: def.name, subtitle: 'Morphotype', body: def.summary },
+          });
+        }
+      }
+    } else if (ccStep === 'calling') {
+      if (build.genotype === 'truekin') {
+        rows.push({ key: 'h-caste', kind: 'header', label: 'Arcology Caste' });
+        for (const cid of Object.keys(CASTE_DEFS) as CasteId[]) {
+          const def = CASTE_DEFS[cid];
+          rows.push({
+            key: `caste-${cid}`,
+            kind: 'option',
+            marker: 'radio',
+            accent: '#67e8f9',
+            label: def.name,
+            blurb: def.summary,
+            right: <span className="text-[#4ade80]">{fmtBonuses(def.attrBonuses)}</span>,
+            selected: caste === cid,
+            advance: true,
+            onActivate: () => setBuild((prev) => ({ ...prev, caste: cid })),
+            inspect: { title: def.name, subtitle: `True Kin Caste · ${fmtBonuses(def.attrBonuses)}`, body: def.summary },
+          });
+        }
+      } else {
+        rows.push({ key: 'h-calling', kind: 'header', label: 'Calling' });
+        for (const cid of Object.keys(CALLING_DEFS) as CallingId[]) {
+          const def = CALLING_DEFS[cid];
+          rows.push({
+            key: `calling-${cid}`,
+            kind: 'option',
+            marker: 'radio',
+            label: def.name,
+            blurb: def.summary,
+            right: <span className="text-[#4ade80]">{fmtBonuses(def.attrBonuses)}</span>,
+            selected: calling === cid,
+            advance: true,
+            onActivate: () => setBuild((prev) => ({ ...prev, calling: cid })),
+            inspect: { title: def.name, subtitle: `Mutant Calling · ${fmtBonuses(def.attrBonuses)}`, body: def.summary },
+          });
+        }
+      }
+    } else if (ccStep === 'attributes') {
+      rows.push({
+        key: 'h-attr',
+        kind: 'header',
+        label: 'Attributes',
+        right: (
+          <span className={attrRemaining > 0 ? 'text-[#fde047]' : 'text-[#5e8089]'}>
+            Points remaining: {attrRemaining} / {CHARGEN_ATTR_POOL}
+          </span>
+        ),
+      });
+      const attrFloor = getChargenAttrBase(build.genotype);
+      const pipCount = Math.max(1, CHARGEN_ATTR_MAX - attrFloor);
+      for (const { key, label, desc } of attrKeys) {
+        const baseVal = baseAttrs[key];
+        const finalVal = finalAttrs[key];
+        const bonus = finalVal - baseVal;
+        const stepCost = getChargenStepCost(build.genotype, baseVal);
+        const canInc = baseVal < CHARGEN_ATTR_MAX && attrRemaining >= stepCost;
+        const canDec = baseVal > attrFloor;
+        rows.push({
+          key: `attr-${key}`,
+          kind: 'adjust',
+          label,
+          onAdjust: (d) => adjustAttr(key, d),
+          right: (
+            <span className="flex items-center gap-3">
+              <span className="flex gap-[2px]" aria-hidden>
+                {Array.from({ length: pipCount }, (_, i) => (
+                  <span
+                    key={i}
+                    className={`w-[6px] h-[10px] ${i < baseVal - attrFloor ? 'bg-[#5eead4]' : 'bg-[#12282e]'}`}
+                  />
+                ))}
+              </span>
+              <span className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  disabled={!canDec}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    adjustAttr(key, -1);
+                  }}
+                  className="w-5 text-[#9ec2cb] hover:text-white disabled:opacity-25 cursor-pointer"
+                >
+                  &lsaquo;
+                </button>
+                <span className="w-6 text-center text-sm font-bold text-[#fde047]">{finalVal}</span>
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  disabled={!canInc}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    adjustAttr(key, 1);
+                  }}
+                  className="w-5 text-[#9ec2cb] hover:text-white disabled:opacity-25 cursor-pointer"
+                >
+                  &rsaquo;
+                </button>
+              </span>
+              <span className="w-7 text-right text-[#4ade80]">{fmtMod(finalVal)}</span>
+              <span className="w-12 text-right text-[10px] text-[#67e8f9]">{bonus ? `+${bonus} bns` : ''}</span>
+              <span className="w-10 text-right text-[10px] text-[#7fa4ad]">
+                {baseVal < CHARGEN_ATTR_MAX ? `${stepCost}pt` : 'max'}
+              </span>
+            </span>
+          ),
+          inspect: {
+            title: `${label} ${finalVal}`,
+            subtitle: `Modifier ${fmtMod(finalVal)} · Base ${baseVal}${bonus ? ` · +${bonus} from ${build.genotype === 'truekin' ? 'caste' : 'calling'}` : ''}`,
+            body: desc,
+            meta:
+              baseVal < CHARGEN_ATTR_MAX
+                ? `Next point costs ${stepCost}. Raise with → / decrease with ←.`
+                : 'Already at the creation cap.',
+          },
+        });
+      }
+    } else if (ccStep === 'mutations') {
+      if (build.genotype === 'mutant') {
+        rows.push({
+          key: 'h-mut',
+          kind: 'header',
+          label: `Mutations · ${MORPHOTYPE_DEFS[morphotype].name}`,
+          right: (
+            <span className={mutRemaining > 0 ? 'text-[#fde047]' : 'text-[#5e8089]'}>
+              Points remaining: {mutRemaining} / {mutBudget}
+            </span>
+          ),
+        });
+        rows.push({
+          key: 'unstable',
+          kind: 'adjust',
+          accent: '#f0abfc',
+          label: 'Unstable Genome',
+          onAdjust: adjustUnstable,
+          onActivate: () => adjustUnstable(unstableGenome >= 3 || mutRemaining < 3 ? -unstableGenome : 1),
+          right: (
+            <span className="flex items-center gap-1.5">
+              <span className="text-[#9ec2cb]">&lsaquo;</span>
+              <span className="w-4 text-center font-bold text-[#fde047]">{unstableGenome}</span>
+              <span className="text-[#9ec2cb]">&rsaquo;</span>
+              <span className="w-10 text-right text-[#fde047]">3 ea</span>
+            </span>
+          ),
+          inspect: {
+            title: 'Unstable Genome',
+            subtitle: '3 pts / stack · max 3 stacks',
+            body: 'Each stack grants a chance on level-up to spontaneously manifest a random new mutation.',
+            meta: '← / → to add or remove stacks.',
+          },
+        });
+        for (const cat of ['physical', 'mental'] as const) {
+          const ids = ALL_MUTATIONS.filter((id) => MUTATION_DEFS[id].category === cat);
+          if (ids.length === 0) continue;
+          const catLocked =
+            (morphotype === 'chimera' && cat !== 'physical') || (morphotype === 'esper' && cat !== 'mental');
+          rows.push({
+            key: `h-${cat}`,
+            kind: 'header',
+            label: `${cat === 'physical' ? 'Physical' : 'Mental'} Mutations${catLocked ? ' · locked by morphotype' : ''}`,
+          });
+          for (const id of ids) {
+            const def = MUTATION_DEFS[id];
+            const cost = MUTATION_COSTS[id] ?? 4;
+            const picked = build.mutations.includes(id);
+            const cantAfford = !picked && mutRemaining < cost;
+            rows.push({
+              key: `mut-${id}`,
+              kind: 'option',
+              marker: 'check',
+              accent: '#f0abfc',
+              label: def.name,
+              tag: def.active ? 'A' : 'P',
+              selected: picked,
+              disabled: catLocked || cantAfford,
+              right: <span className="text-[#fde047]">{cost}</span>,
+              onActivate: () => toggleMutation(id),
+              inspect: {
+                title: def.name,
+                subtitle: `${def.category} · ${def.active ? 'active' : 'passive'} · ${cost} pts`,
+                body: def.summary,
+                meta: catLocked
+                  ? `${MORPHOTYPE_DEFS[morphotype].name} pilgrims cannot take ${cat} mutations.`
+                  : cantAfford
+                    ? `Needs ${cost} points; ${mutRemaining} remaining.`
+                    : undefined,
+              },
+            });
+          }
+        }
+        rows.push({ key: 'h-def', kind: 'header', label: 'Defects · max 1 · refunds points' });
+        for (const did of Object.keys(DEFECT_DEFS) as DefectId[]) {
+          const def = DEFECT_DEFS[did];
+          rows.push({
+            key: `def-${did}`,
+            kind: 'option',
+            marker: 'check',
+            accent: '#f87171',
+            label: def.name,
+            selected: defects.includes(did),
+            right: <span className="text-[#4ade80]">+{def.refundPts}</span>,
+            onActivate: () => toggleDefect(did),
+            inspect: { title: def.name, subtitle: `Defect · +${def.refundPts} mutation pts`, body: def.summary },
+          });
+        }
+      } else {
+        rows.push({ key: 'h-cyber', kind: 'header', label: 'Starting Implant' });
+        for (const id of ALL_CYBERNETICS) {
+          const def = CYBERNETIC_DEFS[id];
+          rows.push({
+            key: `cyb-${id}`,
+            kind: 'option',
+            marker: 'radio',
+            accent: '#67e8f9',
+            label: def.name,
+            selected: build.cybernetic === id,
+            advance: true,
+            right: <span className="uppercase text-[#94a3b8]">{def.slot}</span>,
+            onActivate: () => setBuild((prev) => ({ ...prev, cybernetic: id })),
+            inspect: {
+              title: def.name,
+              subtitle: `Slot: ${def.slot} · License cost ${getCyberneticLicenseCost(id)}`,
+              body: def.summary,
+            },
+          });
+        }
+      }
+    } else if (ccStep === 'location') {
+      rows.push({ key: 'h-loc', kind: 'header', label: 'Starting Settlement' });
+      for (const vid of Object.keys(STARTING_VILLAGE_DEFS) as StartingVillageId[]) {
+        const def = STARTING_VILLAGE_DEFS[vid];
+        rows.push({
+          key: `loc-${vid}`,
+          kind: 'option',
+          marker: 'radio',
+          label: def.name,
+          blurb: def.summary,
+          selected: village === vid,
+          advance: true,
+          onActivate: () => setBuild((prev) => ({ ...prev, startingVillage: vid })),
+          inspect: { title: def.name, subtitle: 'Starting Village', body: def.summary },
+        });
+      }
+    } else if (ccStep === 'summary') {
+      rows.push({ key: 'h-id', kind: 'header', label: 'Identity' });
+      rows.push({
+        key: 'in-name',
+        kind: 'input',
+        label: 'Name',
+        inputValue: build.name,
+        placeholder: 'Pilgrim of Tob',
+        onInput: (v) => setBuild((prev) => ({ ...prev, name: v })),
+        inspect: { title: 'Name', subtitle: 'Identity', body: 'What the chronicles will call you. Enter to edit, Enter again to confirm.' },
+      });
+      rows.push({
+        key: 'in-seed',
+        kind: 'input',
+        label: 'World Seed',
+        inputValue: build.customSeed ?? '',
+        placeholder: 'auto-random',
+        onInput: (v) => setBuild((prev) => ({ ...prev, customSeed: v })),
+        inspect: {
+          title: 'World Seed',
+          subtitle: 'Optional',
+          body: 'Leave blank for a fresh world. Share a seed to walk the same salt wastes as another pilgrim.',
+        },
+      });
+      rows.push({ key: 'h-go', kind: 'header', label: 'Begin' });
+      rows.push({
+        key: 'embark',
+        kind: 'action',
+        accent: '#4ade80',
+        label: ready ? `Embark for ${STARTING_VILLAGE_DEFS[village].name}` : notReadyReason,
+        disabled: !ready,
+        onActivate: embark,
+        inspect: {
+          title: 'Embark',
+          subtitle: originLabel,
+          body: ready
+            ? `Leave the architect and wake in ${STARTING_VILLAGE_DEFS[village].name}.`
+            : `${notReadyReason} before embarking.`,
+        },
+      });
+    }
+
+    const selectable = rows.map((r, i) => (r.kind === 'header' ? -1 : i)).filter((i) => i >= 0);
+    const storedCursor = ccCursorByStep[ccStep];
+    const defaultCursor = rows.findIndex((r) => r.kind !== 'header' && r.selected);
+    let cursor = storedCursor ?? (defaultCursor >= 0 ? defaultCursor : selectable[0] ?? 0);
+    if (!selectable.includes(cursor)) {
+      cursor = selectable.find((i) => i >= cursor) ?? selectable[selectable.length - 1] ?? 0;
+    }
+    const cursorRow: CcRow | undefined = rows[cursor];
+    const setCursor = (i: number) => setCcCursorByStep((prev) => ({ ...prev, [ccStep]: i }));
+    const moveCursor = (d: number) => {
+      const pos = selectable.indexOf(cursor);
+      if (pos < 0 || selectable.length === 0) return;
+      const next = selectable[(pos + d + selectable.length) % selectable.length];
+      setCursor(next);
+    };
+    const activateRow = (row: CcRow | undefined, viaEnter: boolean) => {
+      if (!row || row.kind === 'header') return;
+      if (row.kind === 'input') {
+        document.getElementById(`cc-input-${row.key}`)?.focus();
+        return;
+      }
+      if (row.disabled || !row.onActivate) return;
+      row.onActivate();
+      if (viaEnter && row.advance) goNext();
+    };
+
+    ccKeyRef.current = (e: KeyboardEvent) => {
+      const tgt = e.target as HTMLElement | null;
+      if (tgt && (tgt.tagName === 'INPUT' || tgt.tagName === 'TEXTAREA')) {
+        if (e.key === 'Enter' || e.key === 'Escape' || e.key === 'Tab') {
+          (tgt as HTMLInputElement).blur();
+          return true;
+        }
+        return false;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey) return false;
+      switch (e.key) {
+        case 'ArrowUp':
+        case '8':
+          moveCursor(-1);
+          return true;
+        case 'ArrowDown':
+        case '2':
+          moveCursor(1);
+          return true;
+        case 'Home':
+          if (selectable.length) setCursor(selectable[0]);
+          return true;
+        case 'End':
+          if (selectable.length) setCursor(selectable[selectable.length - 1]);
+          return true;
+        case 'PageUp':
+          moveCursor(-5);
+          return true;
+        case 'PageDown':
+          moveCursor(5);
+          return true;
+        case 'ArrowLeft':
+        case '4':
+          cursorRow?.onAdjust?.(-1);
+          return true;
+        case 'ArrowRight':
+        case '6':
+          cursorRow?.onAdjust?.(1);
+          return true;
+        case ' ':
+          activateRow(cursorRow, false);
+          return true;
+        case 'Enter':
+          activateRow(cursorRow, true);
+          return true;
+        case 'Tab':
+          if (e.shiftKey) goPrev();
+          else goNext();
+          return true;
+        case 'Backspace':
+          goPrev();
+          return true;
+        case 'Escape':
+          if (stepIdx > 0) goPrev();
+          else {
+            setSaveMeta(getTobSaveMeta());
+            setPhase('TITLE');
+          }
+          return true;
+        case 'e':
+        case 'E':
+          if (ccStep === 'summary') {
+            embark();
+            return true;
+          }
+          return false;
+        default:
+          return false;
+      }
+    };
+
+    const inspect = cursorRow?.inspect;
 
     return (
-      <div className="w-full h-full bg-[#061013] text-[#e4f1f3] font-mono flex flex-col p-4 select-none overflow-hidden gap-3">
-        {/* Top Qud-Style Breadcrumb Header */}
-        <div className="flex flex-col gap-2 border-b border-[#234c57] pb-2.5 shrink-0">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-sm font-bold tracking-[0.18em] text-[#fde047] mr-2">
-                PILGRIM ARCHITECT
-              </span>
-              {CC_STEPS.map((st, idx) => {
-                const active = st.id === ccStep;
-                const passed = idx < stepIdx;
-                return (
-                  <button
-                    key={st.id}
-                    type="button"
-                    onClick={() => setCcStep(st.id)}
-                    className={`px-2.5 py-1 border text-[11px] font-bold uppercase tracking-wider cursor-pointer transition-colors ${
-                      active
-                        ? 'bg-[#13303a] border-[#5eead4] text-[#ccfbf1]'
-                        : passed
-                          ? 'bg-[#0b1f24] border-[#26525e] text-[#9ec2cb] hover:border-[#5eead4]/70'
-                          : 'bg-[#081317] border-[#19353d] text-[#5e8089] hover:border-[#2f6370]'
-                    }`}
-                  >
-                    {st.num}. {st.label}
-                  </button>
-                );
-              })}
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                setSaveMeta(getTobSaveMeta());
-                setPhase('TITLE');
-              }}
-              className="px-3 py-1.5 bg-[#0e2228] hover:bg-[#193842] border border-[#2f6370] text-xs uppercase tracking-wider text-[#e4f1f3] flex items-center gap-1.5 cursor-pointer shrink-0"
-            >
-              <Menu className="w-3.5 h-3.5" /> Main Menu
-            </button>
+      <div className="w-full h-full bg-[#061013] text-[#e4f1f3] font-mono flex flex-col px-4 py-3 select-none overflow-hidden gap-2.5">
+        {/* Header: title, step rail, main menu */}
+        <div className="flex items-center justify-between gap-3 border-b border-[#234c57] pb-2 shrink-0">
+          <div className="flex items-baseline gap-3 min-w-0">
+            <span className="text-sm font-bold tracking-[0.2em] text-[#fde047] shrink-0">PILGRIM ARCHITECT</span>
+            <span className="text-[#2f6370]">::</span>
+            <span className="text-sm font-bold uppercase tracking-[0.14em] text-[#5eead4] truncate">
+              {CC_STEPS[stepIdx].title}
+            </span>
           </div>
-
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="text-[10px] uppercase tracking-widest text-[#7fa4ad] mr-1">Quick Presets:</span>
-            {CHARACTER_PRESETS.map((pr) => (
-              <button
-                key={pr.id}
-                type="button"
-                title={pr.subtitle}
-                onMouseEnter={() =>
-                  setCcHover({
-                    title: pr.title,
-                    subtitle: 'Character Preset',
-                    body: pr.subtitle,
-                  })
-                }
-                onClick={() => {
-                  setBuild({
-                    ...pr.build,
-                    playMode,
-                    customSeed: build.customSeed,
-                  });
-                  setCcStep('summary');
-                }}
-                className="px-2 py-0.5 bg-[#0a1b20] hover:bg-[#143038] border border-[#224a55] text-[10px] text-[#bfe3ec] cursor-pointer"
-              >
-                {pr.title}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Main Split Stage: Left Selection Pane + Right Inspection & Live Build Sheet */}
-        <div className="flex-1 min-h-0 flex gap-4 overflow-hidden">
-          {/* LEFT: Active Step Content */}
-          <div className="flex-1 min-w-0 bg-[#081519] border border-[#20454f] p-4 flex flex-col gap-3 overflow-y-auto">
-            {ccStep === 'mode' && (
-              <>
-                <div className="text-xs font-bold uppercase tracking-[0.16em] text-[#5eead4] border-b border-[#1b3d47] pb-1.5">
-                  Choose Game Mode
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  {(['classic', 'roleplay', 'wander', 'daily'] as PlayMode[]).map((pm) => {
-                    const def = PLAY_MODE_DEFS[pm];
-                    const active = playMode === pm;
-                    return (
-                      <button
-                        key={pm}
-                        type="button"
-                        onMouseEnter={() => setCcHover({ title: def.name, subtitle: 'Play Mode', body: def.summary })}
-                        onClick={() => setBuild((prev) => ({ ...prev, playMode: pm }))}
-                        className={`p-4 border text-left cursor-pointer transition-colors ${
-                          active
-                            ? 'bg-[#122e38] border-[#5eead4] text-[#ecfeff]'
-                            : 'bg-[#0b1a20] border-[#1f424c] hover:border-[#3b7280] text-[#a9c8d0]'
-                        }`}
-                      >
-                        <div className="text-sm font-bold uppercase tracking-wider text-[#fde047]">{def.name}</div>
-                        <div className="text-xs mt-1.5 leading-relaxed text-[#b7d6de]">{def.summary}</div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </>
-            )}
-
-            {ccStep === 'genotype' && (
-              <>
-                <div className="text-xs font-bold uppercase tracking-[0.16em] text-[#5eead4] border-b border-[#1b3d47] pb-1.5">
-                  Choose Genotype &amp; Morphotype
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <button
-                    type="button"
-                    onMouseEnter={() =>
-                      setCcHover({
-                        title: 'Mutated Human',
-                        subtitle: 'Genotype',
-                        body: '16 base attributes. Access to Physical & Mental Mutations, Defects, Unstable Genome, and Rapid Advancements.',
-                      })
-                    }
-                    onClick={() => setGenotype('mutant')}
-                    className={`p-4 border text-left cursor-pointer transition-colors ${
-                      build.genotype === 'mutant'
-                        ? 'bg-[#1f1333] border-[#e879f9] text-[#faf5ff]'
-                        : 'bg-[#0b1a20] border-[#1f424c] hover:border-[#a855f7] text-[#a9c8d0]'
-                    }`}
-                  >
-                    <div className="text-sm font-bold uppercase tracking-wider text-[#f0abfc]">Mutated Human</div>
-                    <div className="text-xs mt-1.5 leading-relaxed text-[#d8b4fe]">
-                      16 base stats. Spend Mutation Points on physical &amp; mental mutations, defects, and Unstable Genome.
-                    </div>
-                  </button>
-                  <button
-                    type="button"
-                    onMouseEnter={() =>
-                      setCcHover({
-                        title: 'True Kin',
-                        subtitle: 'Genotype',
-                        body: '18 base attributes. Arcology aristocrats who install cybernetic implants at Becoming Nooks using License Tiers & Credit Wedges.',
-                      })
-                    }
-                    onClick={() => setGenotype('truekin')}
-                    className={`p-4 border text-left cursor-pointer transition-colors ${
-                      build.genotype === 'truekin'
-                        ? 'bg-[#0c2633] border-[#38bdf8] text-[#e0f2fe]'
-                        : 'bg-[#0b1a20] border-[#1f424c] hover:border-[#38bdf8] text-[#a9c8d0]'
-                    }`}
-                  >
-                    <div className="text-sm font-bold uppercase tracking-wider text-[#67e8f9]">True Kin</div>
-                    <div className="text-xs mt-1.5 leading-relaxed text-[#bae6fd]">
-                      18 base stats. Start with a cybernetic implant and expand your chrome frame at Becoming Nooks.
-                    </div>
-                  </button>
-                </div>
-
-                {build.genotype === 'mutant' && (
-                  <div className="mt-2">
-                    <div className="text-[11px] font-bold uppercase tracking-wider text-[#c084fc] mb-2">
-                      Mutant Morphotype
-                    </div>
-                    <div className="grid grid-cols-3 gap-2.5">
-                      {(['standard', 'chimera', 'esper'] as Morphotype[]).map((m) => {
-                        const def = MORPHOTYPE_DEFS[m];
-                        const active = morphotype === m;
-                        return (
-                          <button
-                            key={m}
-                            type="button"
-                            onMouseEnter={() => setCcHover({ title: def.name, subtitle: 'Morphotype', body: def.summary })}
-                            onClick={() => setMorphotype(m)}
-                            className={`p-3 border text-left cursor-pointer transition-colors ${
-                              active
-                                ? 'bg-[#1f1333] border-[#e879f9] text-[#faf5ff]'
-                                : 'bg-[#0b1a20] border-[#1f424c] hover:border-[#a855f7] text-[#a9c8d0]'
-                            }`}
-                          >
-                            <div className="text-xs font-bold text-[#f0abfc]">{def.name}</div>
-                            <div className="text-[11px] mt-1 leading-relaxed text-[#c4b5fd]">{def.summary}</div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-              </>
-            )}
-
-            {ccStep === 'calling' && (
-              <>
-                <div className="text-xs font-bold uppercase tracking-[0.16em] text-[#5eead4] border-b border-[#1b3d47] pb-1.5">
-                  {build.genotype === 'truekin' ? 'Choose Arcology Caste' : 'Choose Calling'}
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  {build.genotype === 'truekin'
-                    ? (Object.keys(CASTE_DEFS) as CasteId[]).map((cid) => {
-                        const def = CASTE_DEFS[cid];
-                        const active = caste === cid;
-                        return (
-                          <button
-                            key={cid}
-                            type="button"
-                            onMouseEnter={() => setCcHover({ title: def.name, subtitle: 'True Kin Caste', body: def.summary })}
-                            onClick={() => setBuild((prev) => ({ ...prev, caste: cid }))}
-                            className={`p-3.5 border text-left cursor-pointer transition-colors ${
-                              active
-                                ? 'bg-[#0c2633] border-[#38bdf8] text-[#e0f2fe]'
-                                : 'bg-[#0b1a20] border-[#1f424c] hover:border-[#38bdf8]/70 text-[#a9c8d0]'
-                            }`}
-                          >
-                            <div className="text-sm font-bold text-[#67e8f9]">{def.name}</div>
-                            <div className="text-xs mt-1 leading-relaxed text-[#b7d6de]">{def.summary}</div>
-                          </button>
-                        );
-                      })
-                    : (Object.keys(CALLING_DEFS) as CallingId[]).map((cid) => {
-                        const def = CALLING_DEFS[cid];
-                        const active = calling === cid;
-                        return (
-                          <button
-                            key={cid}
-                            type="button"
-                            onMouseEnter={() => setCcHover({ title: def.name, subtitle: 'Mutant Calling', body: def.summary })}
-                            onClick={() => setBuild((prev) => ({ ...prev, calling: cid }))}
-                            className={`p-3.5 border text-left cursor-pointer transition-colors ${
-                              active
-                                ? 'bg-[#122e38] border-[#5eead4] text-[#ecfeff]'
-                                : 'bg-[#0b1a20] border-[#1f424c] hover:border-[#5eead4]/70 text-[#a9c8d0]'
-                            }`}
-                          >
-                            <div className="text-sm font-bold text-[#5eead4]">{def.name}</div>
-                            <div className="text-xs mt-1 leading-relaxed text-[#b7d6de]">{def.summary}</div>
-                          </button>
-                        );
-                      })}
-                </div>
-              </>
-            )}
-
-            {ccStep === 'attributes' && (
-              <>
-                <div className="flex items-center justify-between border-b border-[#1b3d47] pb-1.5">
-                  <span className="text-xs font-bold uppercase tracking-[0.16em] text-[#5eead4]">
-                    Allocate Attributes
-                  </span>
-                  <span className="text-xs font-bold text-[#fde047]">
-                    Points Remaining: {attrRemaining} / {CHARGEN_ATTR_POOL}
-                  </span>
-                </div>
-                <div className="flex flex-col gap-2">
-                  {attrKeys.map(({ key, label, desc }) => {
-                    const baseVal = baseAttrs[key];
-                    const finalVal = finalAttrs[key];
-                    const mod = Math.floor((finalVal - 16) / 2);
-                    const stepCost = getChargenStepCost(build.genotype, baseVal);
-                    const canInc = baseVal < CHARGEN_ATTR_MAX && attrRemaining >= stepCost;
-                    const canDec = baseVal > getChargenAttrBase(build.genotype);
-                    return (
-                      <div
-                        key={key}
-                        onMouseEnter={() =>
-                          setCcHover({
-                            title: `${label} (${finalVal})`,
-                            subtitle: `Modifier: ${mod >= 0 ? '+' : ''}${mod} | Next +1 costs ${stepCost} pt`,
-                            body: desc,
-                          })
-                        }
-                        className="p-3 bg-[#0b1a20] border border-[#1f424c] hover:border-[#3b7280] flex items-center justify-between gap-4"
-                      >
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2">
-                            <span className="text-xs font-bold uppercase text-[#e4f1f3] w-24">{label}</span>
-                            <span className="text-sm font-bold text-[#fde047]">{finalVal}</span>
-                            <span className="text-xs text-[#4ade80]">({mod >= 0 ? `+${mod}` : mod})</span>
-                            {finalVal !== baseVal && (
-                              <span className="text-[10px] text-[#67e8f9]">[+{finalVal - baseVal} calling]</span>
-                            )}
-                          </div>
-                          <div className="text-[11px] text-[#8cb0b8] mt-0.5">{desc}</div>
-                        </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
-                            disabled={!canDec}
-                            onClick={() => adjustAttr(key, -1)}
-                            className="w-7 h-7 border border-[#2a5966] bg-[#0e2228] hover:bg-[#193b45] disabled:opacity-35 text-xs font-bold cursor-pointer"
-                          >
-                            -
-                          </button>
-                          <button
-                            type="button"
-                            disabled={!canInc}
-                            onClick={() => adjustAttr(key, 1)}
-                            title={`Cost: ${stepCost} pt`}
-                            className="w-7 h-7 border border-[#2a5966] bg-[#0e2228] hover:bg-[#193b45] disabled:opacity-35 text-xs font-bold cursor-pointer"
-                          >
-                            +
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </>
-            )}
-
-            {ccStep === 'mutations' && (
-              build.genotype === 'mutant' ? (
-                <>
-                  <div className="flex items-center justify-between border-b border-[#1b3d47] pb-1.5">
-                    <span className="text-xs font-bold uppercase tracking-[0.16em] text-[#c084fc]">
-                      Choose Mutations ({MORPHOTYPE_DEFS[morphotype].name})
-                    </span>
-                    <span className="text-xs font-bold text-[#fde047]">
-                      Points Remaining: {mutRemaining}
-                    </span>
-                  </div>
-
-                  {/* Unstable Genome */}
-                  <div
-                    onMouseEnter={() =>
-                      setCcHover({
-                        title: 'Unstable Genome',
-                        subtitle: '3 pts / stack | Max 3 stacks',
-                        body: 'Each stack grants a chance on level-up to spontaneously manifest a random new mutation.',
-                      })
-                    }
-                    className="p-2.5 bg-[#160f24] border border-[#6b21a8] flex items-center justify-between gap-2"
-                  >
-                    <div>
-                      <div className="text-xs font-bold text-[#f0abfc]">
-                        Unstable Genome <span className="text-[10px] font-normal text-[#fde047]">(3 pts / stack)</span>
-                      </div>
-                      <div className="text-[11px] text-[#c4b5fd]">
-                        Gamble on random level-up mutations (0&ndash;3 stacks).
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        disabled={unstableGenome <= 0}
-                        onClick={() => adjustUnstable(-1)}
-                        className="w-6 h-6 border border-[#7e22ce] bg-[#211036] hover:bg-[#351a57] disabled:opacity-35 text-xs font-bold cursor-pointer"
-                      >
-                        -
-                      </button>
-                      <span className="w-5 text-center text-xs font-bold text-[#fde047]">{unstableGenome}</span>
-                      <button
-                        type="button"
-                        disabled={unstableGenome >= 3 || mutRemaining < 3}
-                        onClick={() => adjustUnstable(1)}
-                        className="w-6 h-6 border border-[#7e22ce] bg-[#211036] hover:bg-[#351a57] disabled:opacity-35 text-xs font-bold cursor-pointer"
-                      >
-                        +
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Full-Text Mutations List (No Truncation) */}
-                  <div className="grid grid-cols-2 gap-2">
-                    {ALL_MUTATIONS.map((id) => {
-                      const def = MUTATION_DEFS[id];
-                      const cost = MUTATION_COSTS[id] ?? 4;
-                      const picked = build.mutations.includes(id);
-                      const lockedOut =
-                        (morphotype === 'chimera' && def.category !== 'physical') ||
-                        (morphotype === 'esper' && def.category !== 'mental');
-                      const cantAfford = !picked && mutRemaining < cost;
-                      return (
-                        <button
-                          key={id}
-                          type="button"
-                          disabled={lockedOut || cantAfford}
-                          onMouseEnter={() =>
-                            setCcHover({
-                              title: def.name,
-                              subtitle: `${def.category.toUpperCase()} | ${def.active ? 'ACTIVE' : 'PASSIVE'} | ${cost} pts`,
-                              body: def.summary,
-                            })
-                          }
-                          onClick={() => toggleMutation(id)}
-                          className={`p-2.5 border text-left transition-colors ${
-                            picked
-                              ? 'bg-[#1f1333] border-[#e879f9] text-[#faf5ff] cursor-pointer'
-                              : lockedOut || cantAfford
-                                ? 'bg-[#071014] border-[#152a30] text-[#456169] cursor-not-allowed'
-                                : 'bg-[#0b191f] border-[#1f424c] hover:border-[#a855f7] text-[#a9c8d0] cursor-pointer'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-1">
-                            <span className="text-xs font-bold">{def.name}</span>
-                            <span className="text-[11px] font-bold text-[#fde047] shrink-0">{cost}p</span>
-                          </div>
-                          <div className="text-[10px] uppercase text-[#c084fc] mt-0.5">
-                            {def.category} &middot; {def.active ? 'Active' : 'Passive'}
-                          </div>
-                          <div className="text-[11px] leading-snug mt-1 opacity-90">
-                            {def.summary}
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {/* Defects */}
-                  <div className="border-t border-[#1c3d47] pt-2.5 mt-1">
-                    <div className="text-[10px] uppercase tracking-wider text-[#f87171] mb-1.5">
-                      Optional Defect (Max 1 &middot; Refunds Mutation Points)
-                    </div>
-                    <div className="grid grid-cols-3 gap-2">
-                      {(Object.keys(DEFECT_DEFS) as DefectId[]).map((did) => {
-                        const def = DEFECT_DEFS[did];
-                        const active = defects.includes(did);
-                        return (
-                          <button
-                            key={did}
-                            type="button"
-                            onMouseEnter={() =>
-                              setCcHover({
-                                title: def.name,
-                                subtitle: `Defect | +${def.refundPts} Mutation Pts`,
-                                body: def.summary,
-                              })
-                            }
-                            onClick={() => toggleDefect(did)}
-                            className={`p-2 border text-left cursor-pointer transition-colors ${
-                              active
-                                ? 'bg-[#2e1015] border-[#f87171] text-[#fee2e2]'
-                                : 'bg-[#0b191f] border-[#1f424c] hover:border-[#f87171]/70 text-[#9ab7be]'
-                            }`}
-                          >
-                            <div className="flex items-center justify-between text-xs font-bold">
-                              <span>{def.name}</span>
-                              <span className="text-[#4ade80]">+{def.refundPts}</span>
-                            </div>
-                            <div className="text-[10px] leading-snug mt-1 text-[#fca5a5]/90">{def.summary}</div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div className="text-xs font-bold uppercase tracking-[0.16em] text-[#67e8f9] border-b border-[#1b3d47] pb-1.5">
-                    Choose Starting Cybernetic Implant
-                  </div>
-                  <div className="grid grid-cols-2 gap-3">
-                    {ALL_CYBERNETICS.map((id) => {
-                      const def = CYBERNETIC_DEFS[id];
-                      const picked = build.cybernetic === id;
-                      return (
-                        <button
-                          key={id}
-                          type="button"
-                          onMouseEnter={() =>
-                            setCcHover({
-                              title: def.name,
-                              subtitle: `Slot: ${def.slot} | License Cost: ${getCyberneticLicenseCost(id)}`,
-                              body: def.summary,
-                            })
-                          }
-                          onClick={() => setBuild((prev) => ({ ...prev, cybernetic: id }))}
-                          className={`p-3.5 border text-left cursor-pointer transition-colors ${
-                            picked
-                              ? 'bg-[#0c2633] border-[#38bdf8] text-[#e0f2fe]'
-                              : 'bg-[#0b191f] border-[#1f424c] hover:border-[#38bdf8]/70 text-[#9ab7be]'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-bold text-[#67e8f9]">{def.name}</span>
-                            <span className="text-[10px] uppercase px-1.5 py-0.5 bg-[#061013] border border-[#1f444f] text-[#94a3b8]">
-                              {def.slot}
-                            </span>
-                          </div>
-                          <div className="text-xs mt-1.5 leading-relaxed text-[#b7d6de]">{def.summary}</div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </>
-              )
-            )}
-
-            {ccStep === 'location' && (
-              <>
-                <div className="text-xs font-bold uppercase tracking-[0.16em] text-[#5eead4] border-b border-[#1b3d47] pb-1.5">
-                  Choose Starting Settlement &amp; World Seed
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  {(Object.keys(STARTING_VILLAGE_DEFS) as StartingVillageId[]).map((vid) => {
-                    const def = STARTING_VILLAGE_DEFS[vid];
-                    const active = village === vid;
-                    return (
-                      <button
-                        key={vid}
-                        type="button"
-                        onMouseEnter={() => setCcHover({ title: def.name, subtitle: 'Starting Village', body: def.summary })}
-                        onClick={() => setBuild((prev) => ({ ...prev, startingVillage: vid }))}
-                        className={`p-3.5 border text-left cursor-pointer transition-colors ${
-                          active
-                            ? 'bg-[#122e38] border-[#5eead4] text-[#ecfeff]'
-                            : 'bg-[#0b1a20] border-[#1f424c] hover:border-[#5eead4]/70 text-[#a9c8d0]'
-                        }`}
-                      >
-                        <div className="text-sm font-bold text-[#fde047]">{def.name}</div>
-                        <div className="text-xs mt-1.5 leading-relaxed text-[#b7d6de]">{def.summary}</div>
-                      </button>
-                    );
-                  })}
-                </div>
-                <div className="grid grid-cols-2 gap-3 mt-2 pt-3 border-t border-[#1b3d47]">
-                  <div>
-                    <label className="block text-[10px] uppercase tracking-wider text-[#7fa4ad] mb-1">
-                      Pilgrim Name
-                    </label>
-                    <input
-                      type="text"
-                      value={build.name}
-                      onChange={(e) => setBuild((prev) => ({ ...prev, name: e.target.value }))}
-                      className="w-full px-3 py-2 bg-[#061013] border border-[#244e59] text-xs text-[#e4f1f3] focus:outline-none focus:border-[#5eead4]"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] uppercase tracking-wider text-[#7fa4ad] mb-1">
-                      World Seed (Optional)
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="Auto-Random"
-                      value={build.customSeed ?? ''}
-                      onChange={(e) => setBuild((prev) => ({ ...prev, customSeed: e.target.value }))}
-                      className="w-full px-3 py-2 bg-[#061013] border border-[#244e59] text-xs text-[#e4f1f3] focus:outline-none focus:border-[#5eead4]"
-                    />
-                  </div>
-                </div>
-              </>
-            )}
-
-            {ccStep === 'summary' && (
-              <>
-                <div className="text-xs font-bold uppercase tracking-[0.16em] text-[#fde047] border-b border-[#1b3d47] pb-1.5">
-                  Pilgrim Chronicle &mdash; Ready to Embark
-                </div>
-                <div className="grid grid-cols-2 gap-3 text-xs">
-                  <div className="p-3 bg-[#0b1a20] border border-[#1f424c] space-y-1">
-                    <div className="text-[10px] uppercase text-[#7fa4ad]">Identity</div>
-                    <div>Name: <strong className="text-[#fde047]">{build.name || 'Pilgrim of Tob'}</strong></div>
-                    <div>Mode: <strong className="text-[#5eead4]">{PLAY_MODE_DEFS[playMode].name}</strong></div>
-                    <div>
-                      Origin:{' '}
-                      <strong className="text-[#e4f1f3]">
-                        {build.genotype === 'truekin'
-                          ? `True Kin ${CASTE_DEFS[caste].name}`
-                          : `${MORPHOTYPE_DEFS[morphotype].name} ${CALLING_DEFS[calling].name}`}
-                      </strong>
-                    </div>
-                    <div>Start: <strong className="text-[#fde047]">{STARTING_VILLAGE_DEFS[village].name}</strong></div>
-                  </div>
-                  <div className="p-3 bg-[#0b1a20] border border-[#1f424c] space-y-1">
-                    <div className="text-[10px] uppercase text-[#7fa4ad]">Attributes</div>
-                    <div className="grid grid-cols-3 gap-1.5 pt-1">
-                      {attrKeys.map(({ key }) => (
-                        <div key={key} className="px-2 py-1 bg-[#061013] border border-[#19353d] text-center">
-                          <div className="text-[9px] uppercase text-[#7fa4ad]">{key}</div>
-                          <div className="text-xs font-bold text-[#fde047]">{finalAttrs[key]}</div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="col-span-2 p-3 bg-[#0b1a20] border border-[#1f424c] space-y-1">
-                    <div className="text-[10px] uppercase text-[#7fa4ad]">
-                      {build.genotype === 'truekin' ? 'Installed Cybernetic' : 'Mutations & Defects'}
-                    </div>
-                    {build.genotype === 'truekin' ? (
-                      <div className="text-xs text-[#67e8f9]">
-                        {build.cybernetic ? `${CYBERNETIC_DEFS[build.cybernetic].name} - ${CYBERNETIC_DEFS[build.cybernetic].summary}` : 'None selected'}
-                      </div>
-                    ) : (
-                      <div className="flex flex-wrap gap-1.5 pt-1">
-                        {build.mutations.map((m) => (
-                          <span key={m} className="px-2 py-0.5 bg-[#1f1333] border border-[#a855f7] text-[#f0abfc] text-[11px]">
-                            {MUTATION_DEFS[m].name}
-                          </span>
-                        ))}
-                        {unstableGenome > 0 && (
-                          <span className="px-2 py-0.5 bg-[#29153b] border border-[#c084fc] text-[#fde047] text-[11px]">
-                            Unstable Genome x{unstableGenome}
-                          </span>
-                        )}
-                        {defects.map((d) => (
-                          <span key={d} className="px-2 py-0.5 bg-[#2e1015] border border-[#f87171] text-[#fca5a5] text-[11px]">
-                            Defect: {DEFECT_DEFS[d].name}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </>
-            )}
-          </div>
-
-          {/* RIGHT: Qud-Style Inspection & Live Build Sheet */}
-          <div className="w-[330px] shrink-0 bg-[#081519] border border-[#20454f] p-4 flex flex-col justify-between gap-3 overflow-y-auto">
-            <div className="space-y-2">
-              <div className="text-[10px] uppercase tracking-[0.16em] text-[#7fa4ad] border-b border-[#1b3d47] pb-1">
-                Inspection Pane
-              </div>
-              {ccHover ? (
-                <div className="space-y-1.5">
-                  <div className="text-sm font-bold text-[#fde047]">{ccHover.title}</div>
-                  {ccHover.subtitle && (
-                    <div className="text-[10px] uppercase tracking-wider text-[#5eead4]">{ccHover.subtitle}</div>
-                  )}
-                  <div className="text-xs leading-relaxed text-[#cfe3e8]">{ccHover.body}</div>
-                </div>
-              ) : (
-                <div className="text-xs text-[#7fa4ad] italic leading-relaxed">
-                  Hover over any mode, calling, attribute, mutation, or implant to inspect its full mechanics here.
-                </div>
-              )}
-            </div>
-
-            <div className="border-t border-[#1b3d47] pt-3 space-y-1.5 text-[11px]">
-              <div className="text-[10px] uppercase tracking-[0.16em] text-[#5eead4] font-bold">
-                Current Pilgrim
-              </div>
-              <div className="flex justify-between">
-                <span className="text-[#7fa4ad]">Mode:</span>
-                <span className="text-[#fde047] font-bold">{PLAY_MODE_DEFS[playMode].name}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-[#7fa4ad]">Origin:</span>
-                <span className="text-[#e4f1f3]">
-                  {build.genotype === 'truekin'
-                    ? `True Kin ${CASTE_DEFS[caste].name}`
-                    : `${MORPHOTYPE_DEFS[morphotype].name} ${CALLING_DEFS[calling].name}`}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-[#7fa4ad]">Village:</span>
-                <span className="text-[#e4f1f3]">{STARTING_VILLAGE_DEFS[village].name}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-[#7fa4ad]">Attr Pool:</span>
-                <span className={attrRemaining > 0 ? 'text-[#4ade80] font-bold' : 'text-[#9ec2cb]'}>
-                  {attrRemaining} left
-                </span>
-              </div>
-              {build.genotype === 'mutant' && (
-                <div className="flex justify-between">
-                  <span className="text-[#7fa4ad]">Mut Pts:</span>
-                  <span className={mutRemaining > 0 ? 'text-[#f0abfc] font-bold' : 'text-[#9ec2cb]'}>
-                    {mutRemaining} left
-                  </span>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* Bottom Stepped Navigation & Embark Bar */}
-        <div className="border-t border-[#234c57] pt-2.5 flex items-center justify-between gap-4 shrink-0">
           <button
             type="button"
-            disabled={stepIdx === 0}
-            onClick={goPrev}
-            className="px-4 py-2 border border-[#26525e] bg-[#0a1c22] hover:bg-[#13303a] disabled:opacity-35 text-xs font-bold uppercase tracking-wider text-[#cfe3e8] cursor-pointer"
+            onClick={() => {
+              setSaveMeta(getTobSaveMeta());
+              setPhase('TITLE');
+            }}
+            className="px-2.5 py-1 bg-[#0e2228] hover:bg-[#193842] border border-[#2f6370] text-[11px] uppercase tracking-wider text-[#e4f1f3] flex items-center gap-1.5 cursor-pointer shrink-0"
           >
-            &larr; Back
+            <Menu className="w-3.5 h-3.5" /> Main Menu
           </button>
+        </div>
 
-          <div className="text-xs text-[#9ec2cb] truncate">
-            Step {stepIdx + 1} of {CC_STEPS.length} &middot;{' '}
-            <strong className="text-[#fde047]">{CC_STEPS[stepIdx].label}</strong>
+        <div className="flex items-center gap-0 shrink-0 text-[11px] uppercase tracking-wider">
+          {CC_STEPS.map((st, idx) => {
+            const active = idx === stepIdx;
+            const passed = idx < stepIdx;
+            return (
+              <React.Fragment key={st.id}>
+                {idx > 0 && <span className={`w-5 h-px ${passed || active ? 'bg-[#2f6370]' : 'bg-[#16313a]'}`} />}
+                <button
+                  type="button"
+                  onClick={() => setCcStep(st.id)}
+                  className={`px-2 py-0.5 border cursor-pointer transition-colors ${
+                    active
+                      ? 'bg-[#13303a] border-[#5eead4] text-[#ccfbf1] font-bold'
+                      : passed
+                        ? 'bg-[#0b1f24] border-[#26525e] text-[#9ec2cb] hover:border-[#5eead4]/70'
+                        : 'bg-[#081317] border-[#19353d] text-[#5e8089] hover:border-[#2f6370]'
+                  }`}
+                >
+                  {st.num} {st.label}
+                </button>
+              </React.Fragment>
+            );
+          })}
+        </div>
+
+        {/* Main split: option list | inspect + build sheet */}
+        <div className="flex-1 min-h-0 flex gap-3 overflow-hidden">
+          <div className="flex-1 min-w-0 bg-[#081519] border border-[#20454f] flex flex-col min-h-0">
+            <div className="flex-1 min-h-0 overflow-y-auto py-1.5">
+              {rows.map((row, i) => {
+                if (row.kind === 'header') {
+                  return (
+                    <div
+                      key={row.key}
+                      className={`flex items-center justify-between px-3 pt-2.5 pb-1 text-[11px] font-bold uppercase tracking-[0.16em] text-[#7fa4ad] ${
+                        i > 0 ? 'mt-1 border-t border-[#13292f]' : ''
+                      }`}
+                    >
+                      <span>{row.label}</span>
+                      {row.right && <span className="normal-case tracking-normal">{row.right}</span>}
+                    </div>
+                  );
+                }
+                const isCursor = i === cursor;
+                const accent = row.accent ?? '#5eead4';
+                const marker =
+                  row.marker === 'radio' ? (row.selected ? '(•)' : '( )') : row.marker === 'check' ? (row.selected ? '[■]' : '[ ]') : '';
+                return (
+                  <div
+                    key={row.key}
+                    data-cc-cursor={isCursor ? '1' : undefined}
+                    onMouseEnter={() => setCursor(i)}
+                    onClick={() => activateRow(row, false)}
+                    onDoubleClick={() => activateRow(row, true)}
+                    className={`relative flex items-start gap-2 px-3 py-1 cursor-pointer border-l-2 ${
+                      isCursor ? 'bg-[#12303a] border-[#fde047]' : 'border-transparent hover:bg-[#0c2026]'
+                    } ${row.disabled ? 'opacity-45' : ''}`}
+                  >
+                    <span className={`w-3 shrink-0 text-xs ${isCursor ? 'text-[#fde047]' : 'text-transparent'}`}>›</span>
+                    {marker && (
+                      <span className="w-7 shrink-0 text-xs" style={{ color: row.selected ? accent : '#3b6570' }}>
+                        {marker}
+                      </span>
+                    )}
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className="text-xs font-bold"
+                          style={{
+                            color:
+                              row.selected || (row.kind === 'action' && row.accent)
+                                ? accent
+                                : isCursor
+                                  ? '#ecfeff'
+                                  : '#b7d6de',
+                            minWidth: row.kind === 'input' ? '6.5rem' : undefined,
+                          }}
+                        >
+                          {row.label}
+                        </span>
+                        {row.tag && (
+                          <span className="text-[9px] px-1 border border-[#3b2a52] text-[#c084fc]">{row.tag}</span>
+                        )}
+                        {row.kind === 'input' && (
+                          <input
+                            id={`cc-input-${row.key}`}
+                            type="text"
+                            value={row.inputValue ?? ''}
+                            placeholder={row.placeholder}
+                            onChange={(e) => row.onInput?.(e.target.value)}
+                            onFocus={(e) => {
+                              setCursor(i);
+                              e.currentTarget.select();
+                            }}
+                            className="flex-1 min-w-0 px-2 py-0.5 bg-[#061013] border border-[#244e59] text-xs text-[#fde047] placeholder:text-[#3b6570] focus:outline-none focus:border-[#5eead4]"
+                          />
+                        )}
+                        {row.right && row.kind !== 'input' && (
+                          <span className="ml-auto shrink-0 text-[11px] pl-3">{row.right}</span>
+                        )}
+                      </div>
+                      {row.blurb && (
+                        <div className={`text-[11px] leading-snug mt-0.5 ${isCursor ? 'text-[#a9c8d0]' : 'text-[#6f939b]'}`}>
+                          {row.blurb}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+
+              {ccStep === 'summary' && (
+                <div className="mx-3 mt-3 p-3 border border-[#1f424c] bg-[#0a171c] text-xs leading-relaxed text-[#b7d6de]">
+                  <span className="text-[#fde047] font-bold">{build.name || 'Pilgrim of Tob'}</span>, a{' '}
+                  <span className="text-[#e4f1f3]">{originLabel}</span>, sets out from{' '}
+                  <span className="text-[#5eead4]">{STARTING_VILLAGE_DEFS[village].name}</span> under the{' '}
+                  <span className="text-[#5eead4]">{PLAY_MODE_DEFS[playMode].name}</span> covenant.{' '}
+                  {build.genotype === 'truekin' ? (
+                    <>
+                      Their chrome frame carries{' '}
+                      <span className="text-[#67e8f9]">
+                        {build.cybernetic ? CYBERNETIC_DEFS[build.cybernetic].name : 'no implant'}
+                      </span>
+                      .
+                    </>
+                  ) : (
+                    <>
+                      Their blood carries{' '}
+                      <span className="text-[#f0abfc]">
+                        {build.mutations.length > 0 ? build.mutations.map((m) => MUTATION_DEFS[m].name).join(', ') : 'nothing yet'}
+                      </span>
+                      {unstableGenome > 0 && <span className="text-[#fde047]"> and an unstable genome (x{unstableGenome})</span>}
+                      {defects.length > 0 && (
+                        <span className="text-[#fca5a5]">, marred by {defects.map((d) => DEFECT_DEFS[d].name).join(', ')}</span>
+                      )}
+                      .
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
 
+          <div className="w-[340px] shrink-0 flex flex-col gap-3 min-h-0">
+            {/* Inspect: always follows the cursor */}
+            <div className="bg-[#081519] border border-[#20454f] p-3 flex flex-col gap-1.5 min-h-[150px] overflow-y-auto">
+              <div className="text-[10px] uppercase tracking-[0.16em] text-[#7fa4ad] border-b border-[#1b3d47] pb-1">
+                Description
+              </div>
+              {inspect ? (
+                <>
+                  <div className="text-sm font-bold text-[#fde047]">{inspect.title}</div>
+                  {inspect.subtitle && (
+                    <div className="text-[10px] uppercase tracking-wider text-[#5eead4]">{inspect.subtitle}</div>
+                  )}
+                  <div className="text-xs leading-relaxed text-[#cfe3e8]">{inspect.body}</div>
+                  {inspect.meta && <div className="text-[11px] text-[#fbbf24] mt-1">{inspect.meta}</div>}
+                </>
+              ) : (
+                <div className="text-xs text-[#7fa4ad] italic">Nothing under the cursor.</div>
+              )}
+            </div>
+
+            {/* Live build sheet */}
+            <div className="flex-1 min-h-0 bg-[#081519] border border-[#20454f] p-3 flex flex-col gap-2.5 overflow-y-auto text-[11px]">
+              <div className="flex items-baseline justify-between border-b border-[#1b3d47] pb-1">
+                <span className="text-[10px] uppercase tracking-[0.16em] text-[#5eead4] font-bold">Build Sheet</span>
+                <span className="text-[#fde047] font-bold truncate ml-2">{build.name || 'Pilgrim of Tob'}</span>
+              </div>
+              <div className="space-y-0.5">
+                <div className="flex justify-between"><span className="text-[#7fa4ad]">Origin</span><span>{originLabel}</span></div>
+                <div className="flex justify-between"><span className="text-[#7fa4ad]">Mode</span><span className="text-[#fde047]">{PLAY_MODE_DEFS[playMode].name}</span></div>
+                <div className="flex justify-between"><span className="text-[#7fa4ad]">Start</span><span>{STARTING_VILLAGE_DEFS[village].name}</span></div>
+              </div>
+              <div className="grid grid-cols-3 gap-1">
+                {attrKeys.map(({ key }) => (
+                  <div
+                    key={key}
+                    className={`px-1.5 py-1 border text-center ${
+                      cursorRow?.key === `attr-${key}` ? 'border-[#fde047] bg-[#16301f]/40' : 'border-[#19353d] bg-[#061013]'
+                    }`}
+                  >
+                    <div className="text-[9px] uppercase text-[#7fa4ad]">{key}</div>
+                    <div className="text-sm font-bold text-[#fde047] leading-tight">{finalAttrs[key]}</div>
+                    <div className="text-[10px] text-[#4ade80]">{fmtMod(finalAttrs[key])}</div>
+                  </div>
+                ))}
+              </div>
+              <div className="grid grid-cols-2 gap-x-3 gap-y-0.5">
+                <div className="flex justify-between"><span className="text-[#7fa4ad]">HP</span><span className="text-[#f87171] font-bold">{previewHp}</span></div>
+                <div className="flex justify-between"><span className="text-[#7fa4ad]">Carry</span><span>{Math.max(60, finalAttrs.str * 15)}#</span></div>
+                <div className="flex justify-between">
+                  <span className="text-[#7fa4ad]">Attr pts</span>
+                  <span className={attrRemaining > 0 ? 'text-[#4ade80] font-bold' : 'text-[#5e8089]'}>{attrRemaining}</span>
+                </div>
+                {build.genotype === 'mutant' && (
+                  <div className="flex justify-between">
+                    <span className="text-[#7fa4ad]">Mut pts</span>
+                    <span className={mutRemaining > 0 ? 'text-[#f0abfc] font-bold' : 'text-[#5e8089]'}>{mutRemaining}</span>
+                  </div>
+                )}
+              </div>
+              <div className="flex flex-wrap gap-1">
+                {build.genotype === 'truekin' ? (
+                  build.cybernetic ? (
+                    <span className="px-1.5 py-0.5 bg-[#0c2633] border border-[#38bdf8]/70 text-[#67e8f9]">
+                      {CYBERNETIC_DEFS[build.cybernetic].name}
+                    </span>
+                  ) : (
+                    <span className="text-[#5e8089] italic">No implant</span>
+                  )
+                ) : (
+                  <>
+                    {build.mutations.map((m) => (
+                      <span key={m} className="px-1.5 py-0.5 bg-[#1f1333] border border-[#a855f7]/70 text-[#f0abfc]">
+                        {MUTATION_DEFS[m].name}
+                      </span>
+                    ))}
+                    {unstableGenome > 0 && (
+                      <span className="px-1.5 py-0.5 bg-[#29153b] border border-[#c084fc]/70 text-[#fde047]">
+                        Unstable x{unstableGenome}
+                      </span>
+                    )}
+                    {defects.map((d) => (
+                      <span key={d} className="px-1.5 py-0.5 bg-[#2e1015] border border-[#f87171]/70 text-[#fca5a5]">
+                        {DEFECT_DEFS[d].name}
+                      </span>
+                    ))}
+                    {build.mutations.length === 0 && unstableGenome === 0 && (
+                      <span className="text-[#5e8089] italic">No mutations yet</span>
+                    )}
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Footer: key legend + nav */}
+        <div className="border-t border-[#234c57] pt-2 flex items-center justify-between gap-4 shrink-0 text-[11px]">
+          <div className="flex items-center gap-3 flex-wrap min-w-0">
+            <KeyHint k="↑↓">Move</KeyHint>
+            <KeyHint k="Space">Select</KeyHint>
+            <KeyHint k="Enter">Select &amp; next</KeyHint>
+            {rows.some((r) => r.onAdjust) && <KeyHint k="←→">Adjust</KeyHint>}
+            <KeyHint k="Tab">Next step</KeyHint>
+            <KeyHint k="Esc">Back</KeyHint>
+          </div>
           <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              disabled={stepIdx === 0}
+              onClick={goPrev}
+              className="px-3 py-1.5 border border-[#26525e] bg-[#0a1c22] hover:bg-[#13303a] disabled:opacity-35 font-bold uppercase tracking-wider text-[#cfe3e8] cursor-pointer"
+            >
+              &lsaquo; Back
+            </button>
             {stepIdx < CC_STEPS.length - 1 && (
               <button
                 type="button"
                 onClick={goNext}
-                className="px-5 py-2 border border-[#5eead4] bg-[#0e2a30] hover:bg-[#16404a] text-xs font-bold uppercase tracking-wider text-[#ccfbf1] cursor-pointer"
+                className="px-4 py-1.5 border border-[#5eead4] bg-[#0e2a30] hover:bg-[#16404a] font-bold uppercase tracking-wider text-[#ccfbf1] cursor-pointer"
               >
-                Next &rarr;
+                Next &rsaquo;
               </button>
             )}
             <button
               type="button"
               disabled={!ready}
-              onClick={() => startRunWithBuild({ ...build, attrs: baseAttrs })}
-              className={`px-6 py-2 border text-xs font-bold uppercase tracking-[0.18em] transition-colors ${
+              onClick={embark}
+              title={ready ? undefined : notReadyReason}
+              className={`px-4 py-1.5 border font-bold uppercase tracking-[0.16em] transition-colors ${
                 ready
                   ? 'bg-[#113022] hover:bg-[#194732] border-[#4ade80] text-[#bbf7d0] cursor-pointer'
                   : 'bg-[#0a171b] border-[#23454f] text-[#4d6e75] cursor-not-allowed'
               }`}
             >
-              {ready ? `Embark - ${STARTING_VILLAGE_DEFS[village].name}` : 'Pick at least 1 Mutation'}
+              Embark
             </button>
           </div>
         </div>
@@ -4067,6 +4231,196 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     ? game.enemies.find((e) => e.id === game.activeTradeNpcId) ?? null
     : null;
   const currentOw = game.overworld[owIdxOf(game.owX, game.owY)];
+
+  // ---- Inventory & Equipment screen model (Qud-style limb tree + categorized pack) ----
+  type InvPart = (typeof p.bodyParts)[number];
+  const partParentId = (part: InvPart): string | null => {
+    const has = (id: string) => p.bodyParts.some((bp) => bp.id === id);
+    if (part.id === 'body' || part.id === 'missile') return null;
+    let parent: string | null = null;
+    const faceM = part.id.match(/^face(_\d+)?$/);
+    const handM = part.id.match(/^([rl])_hand(_\d+)?$/);
+    if (faceM) parent = `head${faceM[1] ?? ''}`;
+    else if (handM) parent = `${handM[1]}_arm${handM[2] ?? ''}`;
+    else if (part.grantedByItemId) {
+      parent = p.bodyParts.find((bp) => bp.equipped?.id === part.grantedByItemId)?.id ?? null;
+    }
+    if (parent && has(parent)) return parent;
+    return has('body') ? 'body' : null;
+  };
+  const equipRows: Array<{ part: InvPart; prefix: string }> = [];
+  {
+    const childrenOf = new Map<string | null, InvPart[]>();
+    for (const bp of p.bodyParts) {
+      const par = partParentId(bp);
+      childrenOf.set(par, [...(childrenOf.get(par) ?? []), bp]);
+    }
+    const roots = [...(childrenOf.get(null) ?? [])].sort(
+      (a, b) => (a.id === 'body' ? -1 : b.id === 'body' ? 1 : a.id === 'missile' ? 1 : b.id === 'missile' ? -1 : 0)
+    );
+    const walk = (part: InvPart, lead: string, isLast: boolean, depth: number) => {
+      equipRows.push({ part, prefix: depth === 0 ? '' : `${lead}${isLast ? '└ ' : '├ '}` });
+      const kids = childrenOf.get(part.id) ?? [];
+      kids.forEach((k, i) => walk(k, depth === 0 ? '' : `${lead}${isLast ? '  ' : '│ '}`, i === kids.length - 1, depth + 1));
+    };
+    roots.forEach((r) => walk(r, '', true, 0));
+  }
+
+  const PACK_CATEGORY_ORDER = [
+    'Melee Weapons',
+    'Missile Weapons',
+    'Ammunition',
+    'Armor',
+    'Grenades',
+    'Tonics',
+    'Tools & Gadgets',
+    'Consumables',
+    'Liquid Containers',
+    'Limbs',
+    'Relics',
+    'Trade Goods',
+    'Unidentified',
+  ];
+  const packCategory = (it: TobItem): string => {
+    if (it.unidentified) return 'Unidentified';
+    if (it.isTradeGood) return 'Trade Goods';
+    if (it.kind === 'weapon') return it.slot === 'missile' ? 'Missile Weapons' : 'Melee Weapons';
+    if (it.kind === 'armor') return 'Armor';
+    if (it.grenadeKind) return 'Grenades';
+    if (it.tonicKind) return 'Tonics';
+    if (it.gadgetKind || it.recoilerKind) return 'Tools & Gadgets';
+    if (it.kind === 'consumable') return 'Consumables';
+    if (it.kind === 'ammo') return 'Ammunition';
+    if (it.kind === 'waterskin') return 'Liquid Containers';
+    if (it.kind === 'limb') return 'Limbs';
+    return 'Relics';
+  };
+  const packGroups = PACK_CATEGORY_ORDER.map((cat) => ({
+    cat,
+    items: p.inventory.filter((it) => packCategory(it) === cat),
+  })).filter((g) => g.items.length > 0);
+  const packItems = packGroups.flatMap((g) => g.items);
+
+  const itemStatLine = (it: TobItem): string => {
+    if (it.unidentified) return '';
+    if (it.kind === 'weapon') {
+      const pv = (it.basePV ?? 4) + (it.mod === 'sharp' ? 1 : 0);
+      return `PV${pv} ${it.diceCount ?? 1}d${it.diceSides ?? 4}${(it.dmgBonus ?? 0) > 0 ? `+${it.dmgBonus}` : ''}`;
+    }
+    if (it.kind === 'armor') return `AV${it.av ?? 0} DV${it.dv ?? 0}`;
+    if (it.kind === 'ammo' && it.ammoCount !== undefined) return `x${it.ammoCount}`;
+    if (it.powerCell) return `${it.cellCharge ?? 0}⚡`;
+    return '';
+  };
+  const itemPrimaryLabel = (it: TobItem): string | null =>
+    it.unidentified
+      ? 'Examine'
+      : it.recoilerKind
+        ? 'Warp'
+        : it.grenadeKind
+          ? 'Aim'
+          : it.kind === 'consumable'
+            ? 'Use'
+            : it.slot
+              ? 'Equip'
+              : null;
+  const doItemPrimary = (it: TobItem) => {
+    if (it.unidentified) applyUpdate((prev) => performExamineItem(prev, it.id));
+    else if (it.grenadeKind) beginGrenadeTargeting(it.id);
+    else applyUpdate((prev) => performUseOrEquipItem(prev, it.id));
+  };
+  const canScrap = (it: TobItem) => it.kind === 'weapon' || it.kind === 'armor';
+
+  const eqIdx = Math.max(0, Math.min(invEquipIdx, equipRows.length - 1));
+  const pkIdx = Math.max(0, Math.min(invPackIdx, packItems.length - 1));
+  const tkIdx = Math.max(0, Math.min(invTinkerIdx, TINKER_RECIPES.length - 1));
+  const cursorPart = equipRows[eqIdx]?.part ?? null;
+  const cursorItem = packItems[pkIdx] ?? null;
+  const swapPart = invSwapPartId ? p.bodyParts.find((bp) => bp.id === invSwapPartId) ?? null : null;
+  const swapOptions: Array<{ key: string; item: TobItem | null }> = swapPart
+    ? [
+        ...(swapPart.equipped ? [{ key: '__remove', item: null }] : []),
+        ...p.inventory.filter((it) => !it.unidentified && it.slot === swapPart.slot).map((it) => ({ key: it.id, item: it })),
+      ]
+    : [];
+  const swIdx = Math.max(0, Math.min(invSwapIdx, swapOptions.length - 1));
+  const carryWt = getActorCarryWeight(p);
+  const carryCap = getActorCarryCap(p);
+
+  const openSwap = (part: InvPart) => {
+    if (part.severed) return;
+    setInvSwapPartId(part.id);
+    setInvSwapIdx(0);
+  };
+  const applySwap = (opt: { item: TobItem | null } | undefined) => {
+    if (!swapPart || !opt) return;
+    const partId = swapPart.id;
+    if (opt.item) {
+      const itemId = opt.item.id;
+      applyUpdate((prev) => performUseOrEquipItem(prev, itemId, partId));
+    } else {
+      applyUpdate((prev) => performUnequipPart(prev, partId));
+    }
+    setInvSwapPartId(null);
+  };
+
+  invKeyRef.current = (e: KeyboardEvent) => {
+    if (e.ctrlKey) return true;
+    const k = e.key;
+    const up = k === 'ArrowUp' || k === '8';
+    const down = k === 'ArrowDown' || k === '2';
+    const step = k === 'PageUp' ? -8 : k === 'PageDown' ? 8 : up ? -1 : down ? 1 : 0;
+    const wrap = (i: number, n: number) => (n <= 0 ? 0 : (i + n) % n);
+    const clampStep = (i: number, n: number) => (Math.abs(step) > 1 ? Math.max(0, Math.min(n - 1, i + step)) : wrap(i + step, n));
+
+    if (swapPart) {
+      if (k === 'Escape' || k === 'Backspace') setInvSwapPartId(null);
+      else if (step) setInvSwapIdx(clampStep(swIdx, swapOptions.length));
+      else if (k === 'Enter' || k === ' ') applySwap(swapOptions[swIdx]);
+      return true;
+    }
+    if (k === 'Escape' || k === 'i' || k === 'I') {
+      setShowInventory(false);
+      return true;
+    }
+    if (k === 't' || k === 'T') {
+      setInvTab((t) => (t === 'gear' ? 'tinker' : 'gear'));
+      return true;
+    }
+    if (invTab === 'tinker') {
+      if (step) setInvTinkerIdx(clampStep(tkIdx, TINKER_RECIPES.length));
+      else if (k === 'Enter' || k === ' ') {
+        const rec = TINKER_RECIPES[tkIdx];
+        if (rec && (p.bits ?? 0) >= rec.bitsCost) applyUpdate((prev) => performCraftTinkerItem(prev, rec.id));
+      } else if (k === 'Tab') setInvTab('gear');
+      return true;
+    }
+    if (k === 'Tab' || k === 'ArrowLeft' || k === 'ArrowRight' || k === '4' || k === '6') {
+      const target =
+        k === 'Tab' ? (invPane === 'equip' ? 'pack' : 'equip') : k === 'ArrowLeft' || k === '4' ? 'equip' : 'pack';
+      setInvPane(target);
+      return true;
+    }
+    if (invPane === 'equip') {
+      if (step) setInvEquipIdx(clampStep(eqIdx, equipRows.length));
+      else if ((k === 'Enter' || k === ' ') && cursorPart) openSwap(cursorPart);
+      else if ((k === 'u' || k === 'U' || k === 'Delete' || k === 'Backspace') && cursorPart?.equipped) {
+        const partId = cursorPart.id;
+        applyUpdate((prev) => performUnequipPart(prev, partId));
+      }
+      return true;
+    }
+    if (step) setInvPackIdx(clampStep(pkIdx, packItems.length));
+    else if (cursorItem) {
+      const id = cursorItem.id;
+      if (k === 'Enter' || k === ' ') doItemPrimary(cursorItem);
+      else if ((k === 'x' || k === 'X') && canScrap(cursorItem)) applyUpdate((prev) => performDisassembleItem(prev, id));
+      else if ((k === 'r' || k === 'R') && canScrap(cursorItem) && !cursorItem.unidentified)
+        applyUpdate((prev) => performReverseEngineerItem(prev, id));
+    }
+    return true;
+  };
+  if (!showInventory) invKeyRef.current = null;
 
   const nearbyObjects: Array<{ key: string; glyph: string; color: string; arrow: string; label: string }> = [];
   if (game.viewMode === 'local') {
@@ -5686,256 +6040,474 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
             </div>
           )}
 
-          {/* Limbs & Equipment Modal */}
-          {showInventory && !game.gameOver && (
-            <div
-              className="absolute inset-0 bg-black/80 flex items-center justify-center z-20 p-6"
-              onClick={() => setShowInventory(false)}
-            >
-              <div
-                className="w-[740px] max-h-[520px] bg-[#08151a] border border-[#5eead4]/80 p-5 flex flex-col gap-3"
-                onClick={(e) => e.stopPropagation()}
-              >
-                <div className="flex items-center justify-between border-b border-[#1f444f] pb-2">
-                  <span className="text-base font-bold tracking-[0.14em] text-[#5eead4]">
-                    ANATOMY, LIMBS & SATCHEL &middot; Bits: {p.bits ?? 0} [A:{p.bitLocker?.A ?? 0} B:{p.bitLocker?.B ?? 0} C:{p.bitLocker?.C ?? 0} D:{p.bitLocker?.D ?? 0}]
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setShowInventory(false)}
-                    className="text-xs font-bold text-[#9ab7be] hover:text-white cursor-pointer"
-                  >
-                    [ESC] CLOSE
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-2 gap-4 overflow-y-auto">
-                  <div>
-                    <div className="text-xs uppercase tracking-wider text-[#92b8c2] mb-2">
-                      Body Parts (Click equipped to remove)
-                    </div>
-                    <div className="flex flex-col gap-1.5 max-h-[380px] overflow-y-auto pr-1">
-                      {p.bodyParts.map((part) => (
-                        <button
-                          key={part.id}
-                          type="button"
-                          disabled={!part.equipped}
-                          onClick={() =>
-                            applyUpdate((prev) => performUnequipPart(prev, part.id))
-                          }
-                          className={`px-3 py-1.5 border text-xs flex justify-between items-center text-left ${
-                            part.severed
-                              ? 'bg-[#210d0f] border-[#7f1d1d] text-[#f87171]'
-                              : part.equipped
-                                ? 'bg-[#0e2229] hover:bg-[#16343e] border-[#26515e] cursor-pointer'
-                                : 'bg-[#0a171c] border-[#19353d]'
-                          }`}
-                        >
-                          <span className="text-[11px] uppercase text-[#9ab7be] w-36 truncate">
-                            {part.label}
-                          </span>
-                          {part.severed ? (
-                            <span className="text-xs font-bold text-[#ef4444]">
-                              [SEVERED{part.regrowTurns > 0 ? ` · ${part.regrowTurns}t` : ''}]
-                            </span>
-                          ) : (
-                            <span className={part.equipped ? 'text-[#fde68a] font-bold' : 'text-[#557880]'}>
-                              {part.equipped ? part.equipped.name : '— empty —'}
-                            </span>
-                          )}
-                        </button>
-                      ))}
-                    </div>
+          {/* Inventory & Equipment Screen (Qud-style: limb tree | categorized pack | detail) */}
+          {showInventory && !game.gameOver && (() => {
+            const fitsCount = (part: InvPart) =>
+              p.inventory.filter((it) => !it.unidentified && it.slot === part.slot).length;
+            const renderItemDetail = (it: TobItem, inPack: boolean) => (
+              <div className="flex flex-col gap-2">
+                <div>
+                  <div className="text-sm font-bold leading-tight" style={{ color: it.unidentified ? '#e879f9' : it.color }}>
+                    <span className="mr-1.5">{it.unidentified ? '?' : it.glyph}</span>
+                    {it.unidentified ? it.unidentifiedName || 'Strange Artifact' : it.name}
                   </div>
-
-                  <div>
-                    <div className="text-xs uppercase tracking-wider text-[#92b8c2] mb-2">
-                      Satchel ({p.inventory.length}) — Click to Equip/Use
-                    </div>
-                    <div className="flex flex-col gap-2 max-h-[380px] overflow-y-auto pr-1">
-                      {p.inventory.length === 0 ? (
-                        <div className="text-xs text-[#5d828a] italic">Satchel is empty.</div>
-                      ) : (
-                        p.inventory.map((item) => (
-                          <div
-                            key={item.id}
-                            className="px-3 py-2 bg-[#0c1b21] border border-[#20424c] flex flex-col gap-1.5"
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  item.unidentified
-                                    ? applyUpdate((prev) => performExamineItem(prev, item.id))
-                                    : item.grenadeKind
-                                      ? beginGrenadeTargeting(item.id)
-                                      : applyUpdate((prev) => performUseOrEquipItem(prev, item.id))
-                                }
-                                className="flex-1 text-left cursor-pointer group"
-                              >
-                                <div className="text-xs font-bold group-hover:underline" style={{ color: item.unidentified ? '#e879f9' : item.color }}>
-                                  [{item.glyph}] {item.unidentified ? `? ${item.unidentifiedName || 'Strange Artifact'}` : item.name}
-                                </div>
-                                <div className="text-[11px] text-[#8cb0b8]">
-                                  {item.unidentified
-                                    ? 'Unidentified artifact ? click to Examine'
-                                    : item.description}
-                                  {!item.unidentified && item.powerCell && (
-                                    <span className="ml-1.5 text-[#38bdf8] font-bold">
-                                      [{POWER_CELL_DEFS[item.powerCell].label}: {item.cellCharge ?? 0}]
-                                    </span>
-                                  )}
-                                </div>
-                                {renderGearComparison(item, p)}
-                              </button>
-                              <div className="flex items-center gap-1 shrink-0">
-                                {item.unidentified ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => applyUpdate((prev) => performExamineItem(prev, item.id))}
-                                    className="px-2 py-1 bg-[#29153b] hover:bg-[#3e2059] border border-[#c084fc] text-[10px] font-bold uppercase text-[#f3e8ff] cursor-pointer"
-                                  >
-                                    Examine
-                                  </button>
-                                ) : (
-                                  (item.kind === 'weapon' || item.kind === 'armor' || item.kind === 'consumable' || Boolean(item.recoilerKind)) && (
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        item.grenadeKind
-                                          ? beginGrenadeTargeting(item.id)
-                                          : applyUpdate((prev) => performUseOrEquipItem(prev, item.id))
-                                      }
-                                      className="px-2 py-1 bg-[#0e2a24] hover:bg-[#164238] border border-[#4ade80] text-[10px] font-bold uppercase text-[#bbf7d0] cursor-pointer"
-                                    >
-                                      {item.recoilerKind ? 'Warp' : item.kind === 'consumable' ? (item.grenadeKind ? 'Aim' : 'Use') : 'Equip'}
-                                    </button>
-                                  )
-                                )}
-                                {(item.kind === 'weapon' || item.kind === 'armor') && (
-                                  <>
-                                    <button
-                                      type="button"
-                                      onClick={() => applyUpdate((prev) => performDisassembleItem(prev, item.id))}
-                                      title="Scrap into Tinker Bits & Tiered Salvage"
-                                      className="px-1.5 py-1 bg-[#1e1528] hover:bg-[#312142] border border-[#7e22ce] text-[10px] font-bold uppercase text-[#d8b4fe] cursor-pointer"
-                                    >
-                                      Scrap
-                                    </button>
-                                    {!item.unidentified && (
-                                      <button
-                                        type="button"
-                                        onClick={() => applyUpdate((prev) => performReverseEngineerItem(prev, item.id))}
-                                        title="Destroy item to permanently learn its blueprint (+25 XP & bonus bits)"
-                                        className="px-1.5 py-1 bg-[#0e222a] hover:bg-[#163642] border border-[#22d3ee] text-[10px] font-bold uppercase text-[#a5f3fc] cursor-pointer"
-                                      >
-                                        RevEng
-                                      </button>
-                                    )}
-                                  </>
-                                )}
-                              </div>
-                            </div>
-                            {!item.unidentified && (item.recoilerKind || item.ammoKind === 'cell') && (
-                              <div className="flex flex-wrap items-center gap-1 pt-1 border-t border-[#16313a]">
-                                <span className="text-[10px] text-[#7fa4ad] mr-1">
-                                  Cell ({item.powerCell ? POWER_CELL_DEFS[item.powerCell].label : 'Empty'}):
-                                </span>
-                                {(['solar', 'chem', 'nuclear', 'antimatter'] as PowerCellKind[]).map((ck) => {
-                                  const cost = ck === 'solar' ? 1 : ck === 'chem' ? 2 : ck === 'nuclear' ? 4 : 6;
-                                  const canAfford = (p.bits ?? 0) >= cost;
-                                  return (
-                                    <button
-                                      key={ck}
-                                      type="button"
-                                      disabled={!canAfford}
-                                      title={`Socket ${POWER_CELL_DEFS[ck].label} (${POWER_CELL_DEFS[ck].maxCharge} charge, ${cost}b)`}
-                                      onClick={() => applyUpdate((prev) => performSwapPowerCell(prev, item.id, ck))}
-                                      className={`px-1.5 py-0.5 text-[10px] uppercase border ${
-                                        canAfford
-                                          ? 'bg-[#0b232a] hover:bg-[#143d49] border-[#22d3ee]/70 text-[#a5f3fc] cursor-pointer'
-                                          : 'bg-[#071216] border-[#18333b] text-[#4b6a72] cursor-not-allowed'
-                                      }`}
-                                    >
-                                      {ck} ({cost}b)
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                            )}
-                            {item.kind === 'weapon' && !item.unidentified && getItemMods(item).length < 3 && (
-                              <div className="flex flex-wrap items-center gap-1 pt-1 border-t border-[#16313a]">
-                                <span className="text-[10px] text-[#7fa4ad] mr-1">
-                                  Mod ({getItemMods(item).length}/3):
-                                </span>
-                                {UI_MOD_ORDER.filter((m) => !getItemMods(item).includes(m)).map((m) => {
-                                  const mDef = WEAPON_MOD_DEFS[m];
-                                  const canAfford = (p.bits ?? 0) >= mDef.bitsCost;
-                                  return (
-                                    <button
-                                      key={m}
-                                      type="button"
-                                      disabled={!canAfford}
-                                      title={`${mDef.label} (${mDef.bitsCost}b): ${mDef.summary}`}
-                                      onClick={() => applyUpdate((prev) => performModItem(prev, item.id, m))}
-                                      className={`px-1.5 py-0.5 text-[10px] uppercase border ${
-                                        canAfford
-                                          ? 'bg-[#0b2028] hover:bg-[#153a47] border-[#38bdf8]/70 text-[#bae6fd] cursor-pointer'
-                                          : 'bg-[#071216] border-[#18333b] text-[#4b6a72] cursor-not-allowed'
-                                      }`}
-                                    >
-                                      {mDef.shortLabel}
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                            )}
-                          </div>
-                        ))
-                      )}
-                    </div>
+                  <div className="text-[10px] uppercase tracking-wider text-[#5eead4] mt-0.5">
+                    {packCategory(it)}
+                    {it.slot ? ` · ${it.slot}` : ''} · {getItemWeight(it)}# · {it.valueDrams}$
                   </div>
                 </div>
-
-                {/* Tinker Bench Fabrication Strip */}
-                <div className="border-t border-[#1f444f] pt-2.5 mt-1 shrink-0">
-                  <div className="flex items-center justify-between mb-1.5">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#c084fc]">
-                      TINKER BENCH &middot; FABRICATE FROM BITS
+                <div className="text-xs leading-relaxed text-[#cfe3e8]">
+                  {it.unidentified ? 'An unidentified artifact. Examine it to learn what it is.' : it.description}
+                  {!it.unidentified && it.powerCell && (
+                    <span className="ml-1.5 text-[#38bdf8] font-bold">
+                      [{POWER_CELL_DEFS[it.powerCell].label}: {it.cellCharge ?? 0}]
                     </span>
-                    <span className="text-[10px] text-[#9ec2cb]">
-                      Scrap spare weapons/armor above for Bits ({p.bits ?? 0} avail)
-                    </span>
+                  )}
+                </div>
+                {inPack && renderGearComparison(it, p)}
+                {inPack && (
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {itemPrimaryLabel(it) && (
+                      <button
+                        type="button"
+                        onClick={() => doItemPrimary(it)}
+                        className="px-2 py-1 bg-[#0e2a24] hover:bg-[#164238] border border-[#4ade80] text-[10px] font-bold uppercase text-[#bbf7d0] cursor-pointer"
+                      >
+                        <span className="text-[#fde047]">⏎</span> {itemPrimaryLabel(it)}
+                      </button>
+                    )}
+                    {canScrap(it) && (
+                      <button
+                        type="button"
+                        onClick={() => applyUpdate((prev) => performDisassembleItem(prev, it.id))}
+                        title="Scrap into Tinker Bits & Tiered Salvage"
+                        className="px-2 py-1 bg-[#1e1528] hover:bg-[#312142] border border-[#7e22ce] text-[10px] font-bold uppercase text-[#d8b4fe] cursor-pointer"
+                      >
+                        <span className="text-[#fde047]">X</span> Scrap
+                      </button>
+                    )}
+                    {canScrap(it) && !it.unidentified && (
+                      <button
+                        type="button"
+                        onClick={() => applyUpdate((prev) => performReverseEngineerItem(prev, it.id))}
+                        title="Destroy item to permanently learn its blueprint (+25 XP & bonus bits)"
+                        className="px-2 py-1 bg-[#0e222a] hover:bg-[#163642] border border-[#22d3ee] text-[10px] font-bold uppercase text-[#a5f3fc] cursor-pointer"
+                      >
+                        <span className="text-[#fde047]">R</span> RevEng
+                      </button>
+                    )}
                   </div>
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {TINKER_RECIPES.map((rec) => {
-                      const canMake = (p.bits ?? 0) >= rec.bitsCost;
+                )}
+                {inPack && !it.unidentified && (it.recoilerKind || it.ammoKind === 'cell') && (
+                  <div className="flex flex-wrap items-center gap-1 pt-1.5 border-t border-[#16313a]">
+                    <span className="text-[10px] text-[#7fa4ad] w-full">
+                      Power cell: {it.powerCell ? POWER_CELL_DEFS[it.powerCell].label : 'empty'}
+                    </span>
+                    {(['solar', 'chem', 'nuclear', 'antimatter'] as PowerCellKind[]).map((ck) => {
+                      const cost = ck === 'solar' ? 1 : ck === 'chem' ? 2 : ck === 'nuclear' ? 4 : 6;
+                      const ok = (p.bits ?? 0) >= cost;
                       return (
                         <button
-                          key={rec.id}
+                          key={ck}
                           type="button"
-                          disabled={!canMake}
-                          title={rec.summary}
-                          onClick={() => applyUpdate((prev) => performCraftTinkerItem(prev, rec.id))}
-                          className={`px-2 py-1.5 border text-left transition-colors ${
-                            canMake
-                              ? 'bg-[#171126] hover:bg-[#251a3d] border-[#a855f7] text-[#e9d5ff] cursor-pointer'
-                              : 'bg-[#081317] border-[#1a343c] text-[#4d6e75] cursor-not-allowed'
+                          disabled={!ok}
+                          title={`Socket ${POWER_CELL_DEFS[ck].label} (${POWER_CELL_DEFS[ck].maxCharge} charge, ${cost}b)`}
+                          onClick={() => applyUpdate((prev) => performSwapPowerCell(prev, it.id, ck))}
+                          className={`px-1.5 py-0.5 text-[10px] uppercase border ${
+                            ok
+                              ? 'bg-[#0b232a] hover:bg-[#143d49] border-[#22d3ee]/70 text-[#a5f3fc] cursor-pointer'
+                              : 'bg-[#071216] border-[#18333b] text-[#4b6a72] cursor-not-allowed'
                           }`}
                         >
-                          <div className="flex items-center justify-between text-[10px] font-bold">
-                            <span className="truncate">{rec.name}</span>
-                            <span className="text-[#fde047] ml-1 shrink-0">{rec.bitsCost}b</span>
-                          </div>
-                          <div className="text-[9px] text-[#92b8c2] truncate">{rec.summary}</div>
+                          {ck} {cost}b
                         </button>
                       );
                     })}
                   </div>
+                )}
+                {inPack && it.kind === 'weapon' && !it.unidentified && getItemMods(it).length < 3 && (
+                  <div className="flex flex-wrap items-center gap-1 pt-1.5 border-t border-[#16313a]">
+                    <span className="text-[10px] text-[#7fa4ad] w-full">Mods ({getItemMods(it).length}/3)</span>
+                    {UI_MOD_ORDER.filter((m) => !getItemMods(it).includes(m)).map((m) => {
+                      const mDef = WEAPON_MOD_DEFS[m];
+                      const ok = (p.bits ?? 0) >= mDef.bitsCost;
+                      return (
+                        <button
+                          key={m}
+                          type="button"
+                          disabled={!ok}
+                          title={`${mDef.label} (${mDef.bitsCost}b): ${mDef.summary}`}
+                          onClick={() => applyUpdate((prev) => performModItem(prev, it.id, m))}
+                          className={`px-1.5 py-0.5 text-[10px] uppercase border ${
+                            ok
+                              ? 'bg-[#0b2028] hover:bg-[#153a47] border-[#38bdf8]/70 text-[#bae6fd] cursor-pointer'
+                              : 'bg-[#071216] border-[#18333b] text-[#4b6a72] cursor-not-allowed'
+                          }`}
+                        >
+                          {mDef.shortLabel}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+            const paneHead = (label: string, active: boolean, right?: React.ReactNode) => (
+              <div
+                className={`flex items-center justify-between px-2.5 py-1 border-b text-[11px] font-bold uppercase tracking-[0.16em] shrink-0 ${
+                  active ? 'bg-[#10282f] border-[#5eead4]/60 text-[#5eead4]' : 'bg-[#0a171c] border-[#1f444f] text-[#7fa4ad]'
+                }`}
+              >
+                <span>{label}</span>
+                {right}
+              </div>
+            );
+            const overloaded = carryWt > carryCap;
+            return (
+              <div className="absolute inset-0 bg-black/80 flex items-center justify-center z-20 p-3" onClick={() => setShowInventory(false)}>
+                <div
+                  className="relative w-full max-w-[1100px] h-full max-h-[640px] bg-[#08151a] border border-[#5eead4]/70 flex flex-col font-mono"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  {/* Header: tabs + currencies */}
+                  <div className="flex items-center justify-between gap-3 px-3 py-1.5 border-b border-[#1f444f] shrink-0">
+                    <div className="flex items-center gap-1 text-[11px] font-bold uppercase tracking-[0.14em]">
+                      {(
+                        [
+                          ['gear', 'Equipment & Inventory'],
+                          ['tinker', 'Tinkering'],
+                        ] as const
+                      ).map(([id, label]) => (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() => setInvTab(id)}
+                          className={`px-2.5 py-1 border cursor-pointer ${
+                            invTab === id
+                              ? 'bg-[#13303a] border-[#5eead4] text-[#ccfbf1]'
+                              : 'bg-[#0a171c] border-[#1f444f] text-[#7fa4ad] hover:border-[#2f6370]'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                      <span className="ml-1 text-[10px] text-[#5e8089] normal-case tracking-normal">[T] switch</span>
+                    </div>
+                    <div className="flex items-center gap-3 text-[11px]">
+                      <span className="text-[#38bdf8]">{p.waterDrams}$</span>
+                      <span className="text-[#c084fc]">
+                        Bits {p.bits ?? 0}{' '}
+                        <span className="text-[#7fa4ad]">
+                          [A{p.bitLocker?.A ?? 0} B{p.bitLocker?.B ?? 0} C{p.bitLocker?.C ?? 0} D{p.bitLocker?.D ?? 0}]
+                        </span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setShowInventory(false)}
+                        className="font-bold text-[#9ab7be] hover:text-white cursor-pointer"
+                      >
+                        [Esc] Close
+                      </button>
+                    </div>
+                  </div>
+
+                  {invTab === 'gear' ? (
+                    <div className="flex-1 min-h-0 flex">
+                      {/* LEFT: paper doll / limb tree */}
+                      <div
+                        className={`w-[300px] shrink-0 flex flex-col min-h-0 border-r ${invPane === 'equip' ? 'border-[#5eead4]/40' : 'border-[#1f444f]'}`}
+                        onMouseDown={() => setInvPane('equip')}
+                      >
+                        {paneHead('Equipment', invPane === 'equip')}
+                        <div className="flex items-center gap-2.5 px-2.5 py-2 border-b border-[#16313a] shrink-0">
+                          <div className="border border-[#1f444f] bg-[#050d10] p-1">
+                            <PilgrimPortrait actor={p} size={34} />
+                          </div>
+                          <div className="min-w-0 text-[11px] leading-tight">
+                            <div className="text-[#fde047] font-bold truncate">{p.name}</div>
+                            <div className="text-[#9ec2cb] mt-0.5">
+                              <span className="text-[#5eead4]">AV</span> {av} · <span className="text-[#5eead4]">DV</span> {dv} · <span className="text-[#f87171]">HP</span> {p.hp}/{p.maxHp}
+                            </div>
+                            <div className="text-[#9ec2cb] truncate mt-0.5">
+                              <span className="text-[#fde68a]">{weapon.name}</span> {weapon.diceCount}d{weapon.diceSides} PV{weapon.pv}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="flex-1 min-h-0 overflow-y-auto py-1">
+                          {equipRows.map(({ part, prefix }, i) => {
+                            const isCur = invPane === 'equip' && i === eqIdx;
+                            return (
+                              <div
+                                key={part.id}
+                                data-inv-cursor={isCur ? '1' : undefined}
+                                onMouseEnter={() => {
+                                  setInvPane('equip');
+                                  setInvEquipIdx(i);
+                                }}
+                                onClick={() => openSwap(part)}
+                                className={`flex items-center gap-1 px-2 py-[3px] text-xs cursor-pointer border-l-2 ${
+                                  isCur ? 'bg-[#12303a] border-[#fde047]' : i === eqIdx ? 'bg-[#0c1f25] border-transparent' : 'border-transparent hover:bg-[#0c2026]'
+                                }`}
+                              >
+                                <span className="text-[#2f6370] whitespace-pre shrink-0">{prefix}</span>
+                                <span
+                                  className={`shrink-0 ${part.severed ? 'text-[#ef4444] line-through' : isCur ? 'text-[#ecfeff]' : 'text-[#7fa4ad]'}`}
+                                >
+                                  {part.label}
+                                </span>
+                                <span className="flex-1 border-b border-dotted border-[#16313a] mx-1 translate-y-[3px]" />
+                                {part.severed ? (
+                                  <span className="text-[10px] font-bold text-[#ef4444] shrink-0">
+                                    SEVERED{part.regrowTurns > 0 ? ` ${part.regrowTurns}t` : ''}
+                                  </span>
+                                ) : part.equipped ? (
+                                  <span className="truncate font-bold max-w-[150px]" style={{ color: part.equipped.color }}>
+                                    {part.equipped.name}
+                                  </span>
+                                ) : (
+                                  <span className="text-[#3b6570] shrink-0">-</span>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* CENTER: categorized pack */}
+                      <div
+                        className={`flex-1 min-w-0 flex flex-col min-h-0 border-r ${invPane === 'pack' ? 'border-[#5eead4]/40' : 'border-[#1f444f]'}`}
+                        onMouseDown={() => setInvPane('pack')}
+                      >
+                        {paneHead(
+                          'Inventory',
+                          invPane === 'pack',
+                          <span className="normal-case tracking-normal font-normal text-[#7fa4ad]">{p.inventory.length} items</span>
+                        )}
+                        <div className="flex-1 min-h-0 overflow-y-auto py-1">
+                          {packItems.length === 0 && (
+                            <div className="px-3 py-2 text-xs text-[#5d828a] italic">Your pack is empty.</div>
+                          )}
+                          {packGroups.map((g) => (
+                            <div key={g.cat}>
+                              <div className="flex items-center justify-between px-3 pt-1.5 pb-0.5 text-[10px] font-bold uppercase tracking-[0.16em] text-[#5e8089]">
+                                <span>{g.cat}</span>
+                                <span className="font-normal tracking-normal">
+                                  {Math.round(g.items.reduce((s, it) => s + getItemWeight(it), 0) * 10) / 10}#
+                                </span>
+                              </div>
+                              {g.items.map((it) => {
+                                const i = packItems.indexOf(it);
+                                const isCur = invPane === 'pack' && i === pkIdx;
+                                return (
+                                  <div
+                                    key={it.id}
+                                    data-inv-cursor={isCur ? '1' : undefined}
+                                    onMouseEnter={() => {
+                                      setInvPane('pack');
+                                      setInvPackIdx(i);
+                                    }}
+                                    onClick={() => doItemPrimary(it)}
+                                    className={`flex items-center gap-2 pl-3 pr-3 py-[3px] text-xs cursor-pointer border-l-2 ${
+                                      isCur ? 'bg-[#12303a] border-[#fde047]' : i === pkIdx ? 'bg-[#0c1f25] border-transparent' : 'border-transparent hover:bg-[#0c2026]'
+                                    }`}
+                                  >
+                                    <span className="w-4 text-center font-bold shrink-0" style={{ color: it.unidentified ? '#e879f9' : it.color }}>
+                                      {it.glyph}
+                                    </span>
+                                    <span
+                                      className="truncate"
+                                      style={{ color: it.unidentified ? '#e879f9' : isCur ? '#ecfeff' : '#b7d6de' }}
+                                    >
+                                      {it.unidentified ? `? ${it.unidentifiedName || 'Strange Artifact'}` : it.name}
+                                    </span>
+                                    <span className="ml-auto shrink-0 text-[10px] text-[#67e8f9]">{itemStatLine(it)}</span>
+                                    <span className="w-10 text-right shrink-0 text-[11px] text-[#7fa4ad]">{getItemWeight(it)}#</span>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* RIGHT: detail of whatever the cursor is on */}
+                      <div className="w-[290px] shrink-0 flex flex-col min-h-0">
+                        {paneHead('Detail', false)}
+                        <div className="flex-1 min-h-0 overflow-y-auto p-3">
+                          {invPane === 'equip' ? (
+                            cursorPart ? (
+                              <div className="flex flex-col gap-2.5">
+                                <div>
+                                  <div className="text-[10px] uppercase tracking-[0.16em] text-[#7fa4ad]">
+                                    {cursorPart.label} · {cursorPart.slot}
+                                  </div>
+                                  {cursorPart.severed && (
+                                    <div className="text-xs text-[#ef4444] mt-1">
+                                      Severed.{cursorPart.regrowTurns > 0 ? ` Regrows in ${cursorPart.regrowTurns} turns.` : ''}
+                                    </div>
+                                  )}
+                                </div>
+                                {cursorPart.equipped ? (
+                                  renderItemDetail(cursorPart.equipped, false)
+                                ) : (
+                                  !cursorPart.severed && <div className="text-xs text-[#5e8089] italic">Nothing equipped.</div>
+                                )}
+                                {!cursorPart.severed && (
+                                  <div className="text-[11px] text-[#9ec2cb] border-t border-[#16313a] pt-2">
+                                    {fitsCount(cursorPart)} item{fitsCount(cursorPart) === 1 ? '' : 's'} in your pack fit this slot.
+                                  </div>
+                                )}
+                              </div>
+                            ) : null
+                          ) : cursorItem ? (
+                            renderItemDetail(cursorItem, true)
+                          ) : (
+                            <div className="text-xs text-[#5e8089] italic">Nothing selected.</div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    /* TINKERING tab */
+                    <div className="flex-1 min-h-0 flex">
+                      <div className="flex-1 min-w-0 flex flex-col min-h-0 border-r border-[#1f444f]">
+                        {paneHead(
+                          'Fabricate from bits',
+                          true,
+                          <span className="normal-case tracking-normal font-normal text-[#7fa4ad]">scrap gear with [X] for more bits</span>
+                        )}
+                        <div className="flex-1 min-h-0 overflow-y-auto py-1">
+                          {TINKER_RECIPES.map((rec, i) => {
+                            const canMake = (p.bits ?? 0) >= rec.bitsCost;
+                            const isCur = i === tkIdx;
+                            return (
+                              <div
+                                key={rec.id}
+                                data-inv-cursor={isCur ? '1' : undefined}
+                                onMouseEnter={() => setInvTinkerIdx(i)}
+                                onClick={() => canMake && applyUpdate((prev) => performCraftTinkerItem(prev, rec.id))}
+                                className={`flex items-center gap-2 px-3 py-1 text-xs cursor-pointer border-l-2 ${
+                                  isCur ? 'bg-[#12303a] border-[#fde047]' : 'border-transparent hover:bg-[#0c2026]'
+                                } ${canMake ? '' : 'opacity-45'}`}
+                              >
+                                <span className={isCur ? 'text-[#ecfeff] font-bold' : 'text-[#d8b4fe]'}>{rec.name}</span>
+                                <span className="ml-auto text-[#fde047]">{rec.bitsCost}b</span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                      <div className="w-[290px] shrink-0 flex flex-col min-h-0">
+                        {paneHead('Detail', false)}
+                        <div className="p-3 flex flex-col gap-1.5">
+                          <div className="text-sm font-bold text-[#d8b4fe]">{TINKER_RECIPES[tkIdx]?.name}</div>
+                          <div className="text-[10px] uppercase tracking-wider text-[#fde047]">
+                            Costs {TINKER_RECIPES[tkIdx]?.bitsCost} bits · you have {p.bits ?? 0}
+                          </div>
+                          <div className="text-xs leading-relaxed text-[#cfe3e8]">{TINKER_RECIPES[tkIdx]?.summary}</div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Footer: carry weight + key legend */}
+                  <div className="flex items-center justify-between gap-4 px-3 py-1.5 border-t border-[#1f444f] text-[11px] shrink-0">
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="text-[#7fa4ad]">Weight</span>
+                      <span className="w-28 h-2 bg-[#0b1b21] border border-[#1f444f] relative overflow-hidden">
+                        <span
+                          className={`absolute inset-y-0 left-0 ${overloaded ? 'bg-[#ef4444]' : carryWt / carryCap > 0.8 ? 'bg-[#fbbf24]' : 'bg-[#5eead4]'}`}
+                          style={{ width: `${Math.min(100, (carryWt / Math.max(1, carryCap)) * 100)}%` }}
+                        />
+                      </span>
+                      <span className={overloaded ? 'text-[#f87171] font-bold' : 'text-[#e4f1f3]'}>
+                        {carryWt}/{carryCap}#
+                      </span>
+                      {overloaded && <span className="text-[#f87171] font-bold">OVERBURDENED</span>}
+                    </div>
+                    <div className="flex items-center gap-3 flex-wrap justify-end">
+                      <KeyHint k="↑↓">Move</KeyHint>
+                      {invTab === 'gear' ? (
+                        <>
+                          <KeyHint k="←→">Pane</KeyHint>
+                          {invPane === 'equip' ? (
+                            <>
+                              <KeyHint k="⏎">Swap</KeyHint>
+                              <KeyHint k="U">Unequip</KeyHint>
+                            </>
+                          ) : (
+                            <>
+                              <KeyHint k="⏎">{cursorItem ? itemPrimaryLabel(cursorItem) ?? 'Use' : 'Use'}</KeyHint>
+                              <KeyHint k="X">Scrap</KeyHint>
+                              <KeyHint k="R">RevEng</KeyHint>
+                            </>
+                          )}
+                        </>
+                      ) : (
+                        <KeyHint k="⏎">Fabricate</KeyHint>
+                      )}
+                      <KeyHint k="T">Tinker</KeyHint>
+                      <KeyHint k="Esc">Close</KeyHint>
+                    </div>
+                  </div>
+
+                  {/* Quick-swap popup for the selected limb */}
+                  {swapPart && (
+                    <div className="absolute inset-0 bg-black/60 flex items-center justify-center z-10" onClick={() => setInvSwapPartId(null)}>
+                      <div
+                        className="w-[440px] max-h-[440px] bg-[#0a1a20] border border-[#fde047]/70 flex flex-col"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <div className="px-3 py-1.5 border-b border-[#1f444f] text-[11px] font-bold uppercase tracking-[0.16em] text-[#fde047] flex justify-between">
+                          <span>Equip: {swapPart.label}</span>
+                          <span className="text-[#7fa4ad] font-normal tracking-normal normal-case">[Esc] cancel</span>
+                        </div>
+                        <div className="flex-1 min-h-0 overflow-y-auto py-1">
+                          {swapOptions.length === 0 && (
+                            <div className="px-3 py-3 text-xs text-[#5e8089] italic">
+                              Nothing in your pack fits a {swapPart.slot} slot.
+                            </div>
+                          )}
+                          {swapOptions.map((opt, i) => {
+                            const isCur = i === swIdx;
+                            return (
+                              <div
+                                key={opt.key}
+                                data-inv-cursor={isCur ? '1' : undefined}
+                                onMouseEnter={() => setInvSwapIdx(i)}
+                                onClick={() => applySwap(opt)}
+                                className={`px-3 py-1.5 text-xs cursor-pointer border-l-2 ${
+                                  isCur ? 'bg-[#12303a] border-[#fde047]' : 'border-transparent hover:bg-[#0c2026]'
+                                }`}
+                              >
+                                {opt.item ? (
+                                  <>
+                                    <div className="flex items-center gap-2">
+                                      <span className="font-bold" style={{ color: opt.item.color }}>
+                                        <span className="mr-1.5">{opt.item.glyph}</span>
+                                        {opt.item.name}
+                                      </span>
+                                      <span className="ml-auto text-[10px] text-[#67e8f9]">{itemStatLine(opt.item)}</span>
+                                      <span className="text-[11px] text-[#7fa4ad]">{getItemWeight(opt.item)}#</span>
+                                    </div>
+                                    {isCur && renderGearComparison(opt.item, p)}
+                                  </>
+                                ) : (
+                                  <span className="text-[#f87171] font-bold">
+                                    Remove {swapPart.equipped?.name}
+                                  </span>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
         </div>
 
         {/* RIGHT QUD SIDEBAR (330px: Zone Title + Minimap + Nearby Objects + Message Log) */}

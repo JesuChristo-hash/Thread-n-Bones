@@ -6522,7 +6522,12 @@ export function performPickup(prev: TobGameState): TobGameState {
   return state;
 }
 
-export function performUseOrEquipItem(prev: TobGameState, itemId: string): TobGameState {
+/**
+ * Use a consumable or equip gear. When `targetPartId` is given and names an intact body part
+ * whose slot matches the item, gear goes onto that exact limb (quick-swap from the limb tree);
+ * otherwise the first free matching limb is used, falling back to the first matching limb.
+ */
+export function performUseOrEquipItem(prev: TobGameState, itemId: string, targetPartId?: string): TobGameState {
   if (prev.gameOver) return prev;
   const item = prev.player.inventory.find((i) => i.id === itemId);
   if (!item) return prev;
@@ -6751,7 +6756,10 @@ export function performUseOrEquipItem(prev: TobGameState, itemId: string): TobGa
       pushLog(state, `You have no intact ${item.slot} to equip ${item.name}!`, 'damage');
       return state;
     }
-    const targetPart = intactMatching.find((bp) => !bp.equipped) ?? intactMatching[0];
+    const targetPart =
+      (targetPartId ? intactMatching.find((bp) => bp.id === targetPartId) : undefined) ??
+      intactMatching.find((bp) => !bp.equipped) ??
+      intactMatching[0];
     state.player.inventory = state.player.inventory.filter((i) => i.id !== itemId);
     if (targetPart.equipped) {
       state.player.inventory.push(targetPart.equipped);
