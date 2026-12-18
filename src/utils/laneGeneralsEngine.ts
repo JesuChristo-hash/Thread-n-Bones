@@ -174,6 +174,9 @@ export function createInitialLaneState(): LaneGameState {
       },
     ],
     aiTimer: 2.2,
+    aiRandomSwapAt: 15,
+    aiPendingReaction: false,
+    aiCounterDuration: { top: 0, mid: 0, bot: 0 },
     nextId: 10,
     pendingSfx: [],
   };
@@ -346,6 +349,10 @@ function enterLaningPhase(st: LaneGameState): void {
   st.teams.enemy.perceivedEnemyLanes = { ...st.teams.player.lanes };
   st.teams.enemy.perceivedEnemyInfra = st.teams.player.infraLane;
   st.delayedIntel = [];
+  st.aiRandomSwapAt = 10 + Math.random() * 20;
+  st.aiPendingReaction = false;
+  st.aiCounterDuration = { top: 0, mid: 0, bot: 0 };
+  st.aiTimer = 1.2;
 
   const eLanes = st.teams.enemy.lanes;
   const eGens = st.teams.enemy.generals;
@@ -815,6 +822,9 @@ function stepDelayedIntel(st: LaneGameState): void {
       const receiver = st.teams[ev.forTeam];
       receiver.perceivedEnemyLanes = { ...ev.snapshotLanes };
       receiver.perceivedEnemyInfra = ev.snapshotInfra;
+      if (ev.forTeam === 'enemy') {
+        st.aiPendingReaction = true;
+      }
       if (ev.forTeam === 'player') {
         pushLog(st, ev.message, 'intel');
         pushSfx(st, 'intel', 'player');
@@ -833,11 +843,54 @@ function desiredCounterCategory(enemyCat: CombatCategory): CombatCategory {
   return 'attack';
 }
 
+function isEnemyPastMidpoint(st: LaneGameState, lane: LaneId): boolean {
+  const pNex = st.nexuses.player;
+  const eNex = st.nexuses.enemy;
+  for (const u of st.units) {
+    if (u.team !== 'player' || u.lane !== lane || u.hp <= 0) continue;
+    const dPlayer = dist(u.x, u.y, pNex.x, pNex.y);
+    const dEnemy = dist(u.x, u.y, eNex.x, eNex.y);
+    if (dPlayer / Math.max(1, dPlayer + dEnemy) > 0.5) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function pickAiInfraLane(st: LaneGameState, requireFiveSecCounter: boolean): LaneId | null {
+  const ai = st.teams.enemy;
+  const playerGens = st.teams.player.generals;
+
+  const nonMaxed = LANE_IDS.filter(
+    (l) => st.structures.filter((s) => s.team === 'enemy' && s.lane === l).length < 3
+  );
+  if (nonMaxed.length === 0) return null;
+
+  const counterLanes = nonMaxed.filter((lane) => {
+    if (requireFiveSecCounter) return st.aiCounterDuration[lane] >= 5;
+    const pGen = playerGens[ai.perceivedEnemyLanes[lane]];
+    const aGen = ai.generals[ai.lanes[lane]];
+    if (!pGen || pGen.category === 'infrastructure' || aGen.category === 'infrastructure') return false;
+    return getRpsRelation(aGen.category as CombatCategory, pGen.category as CombatCategory) === 'advantage';
+  });
+
+  if (counterLanes.length > 0) {
+    return counterLanes[0];
+  }
+
+  const safeLanes = nonMaxed.filter((lane) => !isEnemyPastMidpoint(st, lane));
+  if (safeLanes.length > 0) {
+    return safeLanes[Math.floor(Math.random() * safeLanes.length)];
+  }
+
+  return null;
+}
+
 function runAiPlanningChoices(st: LaneGameState): void {
   const ai = st.teams.enemy;
   const playerGens = st.teams.player.generals;
 
-  // Counter-align based on what AI *knows* from last round
+  // Deterministically counter the player's last known lanes during Planning
   for (const lane of LANE_IDS) {
     const knownPlayerGen = playerGens[ai.perceivedEnemyLanes[lane]];
     if (!knownPlayerGen || knownPlayerGen.category === 'infrastructure') continue;
@@ -847,22 +900,14 @@ function runAiPlanningChoices(st: LaneGameState): void {
       const otherLane = LANE_IDS.find(
         (l) => l !== lane && ai.generals[ai.lanes[l]].category === wantCat
       );
-      if (otherLane && Math.random() < 0.78) {
+      if (otherLane) {
         swapGenerals(st, 'enemy', lane, otherLane);
       }
     }
   }
 
-  // Choose an Infrastructure lane (prefer one where AI isn't already maxed out)
-  const candidateLanes = LANE_IDS.filter(
-    (l) => st.structures.filter((s) => s.team === 'enemy' && s.lane === l).length < 3
-  );
-  if (candidateLanes.length > 0) {
-    const pick = candidateLanes[Math.floor(Math.random() * candidateLanes.length)];
-    setInfraLane(st, 'enemy', pick);
-  } else {
-    setInfraLane(st, 'enemy', null);
-  }
+  // Pick Infrastructure lane (prefer countering lane or safe lane)
+  setInfraLane(st, 'enemy', pickAiInfraLane(st, false));
 
   // Upgrade lowest-rank General if AI has surplus resources
   const upgradeable = Object.values(ai.generals)
@@ -873,7 +918,58 @@ function runAiPlanningChoices(st: LaneGameState): void {
   }
 }
 
+function tryAiLaningSwap(st: LaneGameState, allowRandom: boolean): boolean {
+  const ai = st.teams.enemy;
+  if (ai.swapsUsedThisPhase >= 1) return false;
+  const playerGens = st.teams.player.generals;
+
+  const losingLanes = LANE_IDS.filter((lane) => {
+    const pGen = playerGens[ai.perceivedEnemyLanes[lane]];
+    const aGen = ai.generals[ai.lanes[lane]];
+    if (!pGen || pGen.category === 'infrastructure' || aGen.category === 'infrastructure') return false;
+    return getRpsRelation(aGen.category as CombatCategory, pGen.category as CombatCategory) === 'disadvantage';
+  });
+
+  if (losingLanes.length >= 2) {
+    return swapGenerals(st, 'enemy', losingLanes[0], losingLanes[1]);
+  }
+  if (losingLanes.length === 1) {
+    const targetLane = losingLanes[0];
+    const pGen = playerGens[ai.perceivedEnemyLanes[targetLane]];
+    const wantCat = desiredCounterCategory(pGen.category as CombatCategory);
+    const bestSwap =
+      LANE_IDS.find((l) => l !== targetLane && ai.generals[ai.lanes[l]].category === wantCat) ||
+      LANE_IDS.find((l) => l !== targetLane);
+    if (bestSwap) return swapGenerals(st, 'enemy', targetLane, bestSwap);
+  }
+
+  if (allowRandom) {
+    const a = LANE_IDS[Math.floor(Math.random() * LANE_IDS.length)];
+    const others = LANE_IDS.filter((l) => l !== a);
+    const b = others[Math.floor(Math.random() * others.length)];
+    return swapGenerals(st, 'enemy', a, b);
+  }
+  return false;
+}
+
 function stepAi(st: LaneGameState, dt: number): void {
+  const ai = st.teams.enemy;
+  const playerGens = st.teams.player.generals;
+
+  // Track how long each AI lane General has countered the player's perceived General
+  if (st.phase === 'LANING') {
+    for (const lane of LANE_IDS) {
+      const pGen = playerGens[ai.perceivedEnemyLanes[lane]];
+      const aGen = ai.generals[ai.lanes[lane]];
+      const countering =
+        pGen &&
+        pGen.category !== 'infrastructure' &&
+        aGen.category !== 'infrastructure' &&
+        getRpsRelation(aGen.category as CombatCategory, pGen.category as CombatCategory) === 'advantage';
+      st.aiCounterDuration[lane] = countering ? st.aiCounterDuration[lane] + dt : 0;
+    }
+  }
+
   st.aiTimer -= dt;
   if (st.aiTimer > 0) return;
 
@@ -883,9 +979,7 @@ function stepAi(st: LaneGameState, dt: number): void {
     return;
   }
 
-  st.aiTimer = 4.5;
-  const ai = st.teams.enemy;
-  const playerGens = st.teams.player.generals;
+  st.aiTimer = 1.5;
 
   // Spend surplus resources on General rank upgrades
   for (const g of Object.values(ai.generals)) {
@@ -895,35 +989,30 @@ function stepAi(st: LaneGameState, dt: number): void {
     }
   }
 
-  // Mid-laning swap (capped to 1, strictly using delayed perceivedEnemyLanes!)
-  if (ai.swapsUsedThisPhase < 1 && st.phaseTimer < 36 && st.phaseTimer > 8) {
-    const losingLanes = LANE_IDS.filter((lane) => {
-      const pGen = playerGens[ai.perceivedEnemyLanes[lane]];
-      const aGen = ai.generals[ai.lanes[lane]];
-      if (!pGen || pGen.category === 'infrastructure' || aGen.category === 'infrastructure') return false;
-      return getRpsRelation(aGen.category as CombatCategory, pGen.category as CombatCategory) === 'disadvantage';
-    });
-    if (losingLanes.length >= 2) {
-      swapGenerals(st, 'enemy', losingLanes[0], losingLanes[1]);
-    } else if (losingLanes.length === 1) {
-      const other = LANE_IDS.find((l) => l !== losingLanes[0]);
-      if (other && Math.random() < 0.5) {
-        swapGenerals(st, 'enemy', losingLanes[0], other);
-      }
+  const laningElapsed = LANING_DURATION - st.phaseTimer;
+
+  // 1. Mid-laning General swap (max 1): react to delayed player intel OR random 10-30s into Laning
+  if (ai.swapsUsedThisPhase < 1) {
+    if (st.aiPendingReaction) {
+      st.aiPendingReaction = false;
+      tryAiLaningSwap(st, false);
+    } else if (laningElapsed >= st.aiRandomSwapAt && st.phaseTimer > 5) {
+      tryAiLaningSwap(st, true);
     }
   }
 
-  // Mid-laning infra redirect (capped to 1)
-  if (ai.infraChangesUsedThisPhase < 1 && st.phaseTimer < 30 && st.phaseTimer > 10) {
-    if (
-      ai.infraLane &&
-      st.structures.filter((s) => s.team === 'enemy' && s.lane === ai.infraLane).length >= 3
-    ) {
-      const nextLane =
-        LANE_IDS.find(
-          (l) => st.structures.filter((s) => s.team === 'enemy' && s.lane === l).length < 3
-        ) || null;
-      setInfraLane(st, 'enemy', nextLane);
+  // 2. Mid-laning Infrastructure change (max 1): pick lane countering >5s or where no enemies passed midpoint
+  if (ai.infraChangesUsedThisPhase < 1 && laningElapsed >= 5 && st.phaseTimer > 6) {
+    const cur = ai.infraLane;
+    const curMaxed =
+      cur !== null && st.structures.filter((s) => s.team === 'enemy' && s.lane === cur).length >= 3;
+    const curUnsafe = cur !== null && isEnemyPastMidpoint(st, cur) && st.aiCounterDuration[cur] < 5;
+
+    if (cur === null || curMaxed || curUnsafe) {
+      const best = pickAiInfraLane(st, true);
+      if (best !== cur) {
+        setInfraLane(st, 'enemy', best);
+      }
     }
   }
 }

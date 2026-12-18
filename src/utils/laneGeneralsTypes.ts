@@ -214,6 +214,9 @@ export interface LaneGameState {
   delayedIntel: DelayedIntelEvent[];
   intelLog: IntelLogEntry[];
   aiTimer: number;
+  aiRandomSwapAt: number;
+  aiPendingReaction: boolean;
+  aiCounterDuration: Record<LaneId, number>;
   nextId: number;
   pendingSfx: LaneSfxEvent[];
 }
