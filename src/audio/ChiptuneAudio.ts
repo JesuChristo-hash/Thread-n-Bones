@@ -257,6 +257,7 @@ export const ChiptuneAudio: any = {
         void this.loadSampleBuffer('assets/audio/dungeon_postboss_theme.ogg');
         void this.loadSampleBuffer('assets/audio/dungeon_secret_theme.ogg');
         void this.loadSampleBuffer('assets/audio/tob_theme.ogg');
+        void this.loadSampleBuffer('assets/audio/tob_caverns.ogg');
       }
       if (this.ctx && !this.sfxBus) {
         const now = this.ctx.currentTime;
@@ -3384,6 +3385,22 @@ export const ChiptuneAudio: any = {
     this.transitionToSample(
       'caverns-of-tob',
       'assets/audio/tob_theme.ogg',
+      (inst: TrackInstance) => {
+        const echo = this.createEchoBus(inst, 0.72, 0.52, 750);
+        const notes = [369.99, 523.25, 392.0, 554.37];
+        this.scheduleLoop(inst, 1.15, 16, (step: number, when: number) => {
+          if (step % 8 === 0) this.playSwell(92.5, inst.bus, 8.5, 0.12, when);
+          if (step % 4 === 1) this.playMusicBox(notes[(step / 4) | 0], echo, 2.8, 0.09, when);
+        });
+      },
+      fadeTime
+    );
+  },
+
+  playCavernsOfTobDeep(fadeTime = 1.8) {
+    this.transitionToSample(
+      'caverns-of-tob-deep',
+      'assets/audio/tob_caverns.ogg',
       (inst: TrackInstance) => {
         const echo = this.createEchoBus(inst, 0.72, 0.52, 750);
         const notes = [369.99, 523.25, 392.0, 554.37];

@@ -2245,7 +2245,7 @@ export default function App() {
     } else if (screen === 'SCRABBLE') {
       // Leave board audio quiet so mobile sessions don't blast dungeon/battle tracks
     } else if (screen === 'CAVERNS_OF_TOB') {
-      const tobTracks = ['caverns-of-tob', 'parlor', 'cabin', 'dungeon-secret', 'dungeon', 'dungeon-postboss', 'boss-The Begotten'];
+      const tobTracks = ['caverns-of-tob', 'caverns-of-tob-deep', 'parlor', 'cabin', 'dungeon-secret', 'dungeon', 'dungeon-postboss', 'boss-The Begotten'];
       if (!tobTracks.includes(ChiptuneAudio.currentTrack ?? '')) {
         ChiptuneAudio.playCavernsOfTob?.(1.4);
       }

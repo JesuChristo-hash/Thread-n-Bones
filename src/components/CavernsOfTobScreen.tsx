@@ -1260,8 +1260,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         ChiptuneAudio.playDungeon?.(1.5);
       }
     } else if (landmark === 'rust_wells') {
-      if (ChiptuneAudio.currentTrack !== 'dungeon-secret') {
-        ChiptuneAudio.playDungeonSecret?.(1.5);
+      if (ChiptuneAudio.currentTrack !== 'caverns-of-tob-deep') {
+        ChiptuneAudio.playCavernsOfTobDeep?.(1.5);
       }
     } else if (game.depth === 0 && biome === 'settlement') {
       if (ChiptuneAudio.currentTrack !== 'parlor') {
@@ -1276,8 +1276,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         ChiptuneAudio.playDungeon?.(1.6);
       }
     } else if (game.depth >= 1) {
-      if (ChiptuneAudio.currentTrack !== 'dungeon-secret') {
-        ChiptuneAudio.playDungeonSecret?.(1.6);
+      if (ChiptuneAudio.currentTrack !== 'caverns-of-tob-deep') {
+        ChiptuneAudio.playCavernsOfTobDeep?.(1.6);
       }
     } else {
       if (ChiptuneAudio.currentTrack !== 'caverns-of-tob') {
