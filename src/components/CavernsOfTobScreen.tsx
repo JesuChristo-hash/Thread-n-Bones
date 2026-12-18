@@ -204,15 +204,15 @@ const DISPLAY_FACTIONS: Array<Exclude<FactionId, 'player'>> = [
 function dirArrow(dx: number, dy: number): string {
   const sx = Math.sign(dx);
   const sy = Math.sign(dy);
-  if (sx === 0 && sy === 0) return '·';
-  if (sx === 0 && sy < 0) return '↑';
-  if (sx > 0 && sy < 0) return '↗';
-  if (sx > 0 && sy === 0) return '→';
-  if (sx > 0 && sy > 0) return '↘';
-  if (sx === 0 && sy > 0) return '↓';
-  if (sx < 0 && sy > 0) return '↙';
-  if (sx < 0 && sy === 0) return '←';
-  return '↖';
+  if (sx === 0 && sy === 0) return 'Â·';
+  if (sx === 0 && sy < 0) return 'â†‘';
+  if (sx > 0 && sy < 0) return 'â†—';
+  if (sx > 0 && sy === 0) return 'â†’';
+  if (sx > 0 && sy > 0) return 'â†˜';
+  if (sx === 0 && sy > 0) return 'â†“';
+  if (sx < 0 && sy > 0) return 'â†™';
+  if (sx < 0 && sy === 0) return 'â†';
+  return 'â†–';
 }
 
 function renderAbilityIcon(id: MutationId) {
@@ -1233,6 +1233,59 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
 
   const [game, setGame] = useState<TobGameState>(() => createInitialTobState(undefined, DEFAULT_BUILD));
 
+  // tob-dynamic-bgm: shift soundtrack across overworld, landmarks, biomes, and subterranean strata
+  useEffect(() => {
+    if (!ChiptuneAudio.currentTrack) return; // respect muted/stopped audio state
+    const tile = game.overworld[owIdxOf(game.owX, game.owY)];
+    const biome = tile?.biome;
+    const landmark = tile?.landmarkId;
+
+    if (game.viewMode === 'overworld') {
+      if (ChiptuneAudio.currentTrack !== 'caverns-of-tob') {
+        ChiptuneAudio.playCavernsOfTob?.(1.4);
+      }
+      return;
+    }
+
+    if (landmark === 'spindle_spire') {
+      if (ChiptuneAudio.currentTrack !== 'dungeon-postboss') {
+        ChiptuneAudio.playDungeonPostBoss?.(1.6);
+      }
+    } else if (landmark === 'golgotha_pit') {
+      if (game.depth >= 2) {
+        if (ChiptuneAudio.currentTrack !== 'boss-The Begotten') {
+          ChiptuneAudio.playTheBegotten?.(1.8);
+        }
+      } else if (ChiptuneAudio.currentTrack !== 'dungeon') {
+        ChiptuneAudio.playDungeon?.(1.5);
+      }
+    } else if (landmark === 'rust_wells') {
+      if (ChiptuneAudio.currentTrack !== 'dungeon-secret') {
+        ChiptuneAudio.playDungeonSecret?.(1.5);
+      }
+    } else if (game.depth === 0 && biome === 'settlement') {
+      if (ChiptuneAudio.currentTrack !== 'parlor') {
+        ChiptuneAudio.playParlor?.(1.4);
+      }
+    } else if (game.depth === 0 && (biome === 'kiln_ruins' || biome === 'bone_jungle')) {
+      if (ChiptuneAudio.currentTrack !== 'cabin') {
+        ChiptuneAudio.playCabin?.(1.5);
+      }
+    } else if (game.depth >= 3) {
+      if (ChiptuneAudio.currentTrack !== 'dungeon') {
+        ChiptuneAudio.playDungeon?.(1.6);
+      }
+    } else if (game.depth >= 1) {
+      if (ChiptuneAudio.currentTrack !== 'dungeon-secret') {
+        ChiptuneAudio.playDungeonSecret?.(1.6);
+      }
+    } else {
+      if (ChiptuneAudio.currentTrack !== 'caverns-of-tob') {
+        ChiptuneAudio.playCavernsOfTob?.(1.4);
+      }
+    }
+  }, [game.viewMode, game.depth, game.owX, game.owY, game.overworld]);
+
   // tob-dynamic-bgm: keep tob_theme on title/chargen/surface/overworld, shift in deep strata
   useEffect(() => {
     const startDesiredTrack = () => {
@@ -2088,16 +2141,16 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
           ctx.fillRect(px, py, TILE_W, TILE_H);
           ctx.fillStyle = '#7dd3fc';
           ctx.font = 'bold 14px "DejaVu Sans Mono", monospace';
-          ctx.fillText('≈', cx, cy);
+          ctx.fillText('â‰ˆ', cx, cy);
         } else if (tile.biome === 'mountains') {
           ctx.font = 'bold 15px "DejaVu Sans Mono", monospace';
-          ctx.fillText('▲', cx, cy);
+          ctx.fillText('â–²', cx, cy);
         } else if (tile.biome === 'bone_jungle') {
           ctx.font = 'bold 15px "DejaVu Sans Mono", monospace';
-          ctx.fillText((tile.x + tile.y) % 2 === 0 ? '♣' : '♠', cx, cy);
+          ctx.fillText((tile.x + tile.y) % 2 === 0 ? 'â™£' : 'â™ ', cx, cy);
         } else if (tile.biome === 'salt_dunes') {
           ctx.font = '14px "DejaVu Sans Mono", monospace';
-          ctx.fillText((tile.x * 3 + tile.y) % 2 === 0 ? '~' : '≈', cx, cy);
+          ctx.fillText((tile.x * 3 + tile.y) % 2 === 0 ? '~' : 'â‰ˆ', cx, cy);
         } else if (tile.landmarkId) {
             ctx.strokeStyle = tile.landmarkId === 'rust_wells' ? '#f97316' : tile.landmarkId === 'golgotha_pit' ? '#84cc16' : '#38bdf8';
             ctx.lineWidth = 1.5;
@@ -2108,7 +2161,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
           ctx.fillRect(px + 1, py + 1, TILE_W - 2, TILE_H - 2);
           ctx.fillStyle = '#38bdf8';
           ctx.font = 'bold 17px "DejaVu Sans Mono", monospace';
-          ctx.fillText('♦', cx, cy);
+          ctx.fillText('â™¦', cx, cy);
         } else {
           ctx.font = 'bold 14px "DejaVu Sans Mono", monospace';
           ctx.fillText(tile.glyph, cx, cy);
@@ -2342,7 +2395,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
           } else {
             ctx.fillStyle = isVisible ? '#29454e' : '#112026';
             ctx.font = '14px "DejaVu Sans Mono", monospace';
-            ctx.fillText('·', cx, cy);
+            ctx.fillText('Â·', cx, cy);
           }
         }
       }
@@ -2693,7 +2746,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   // CAVERNS OF TOB ? MAIN MENU (TITLE)
   // ============================================================================
   if (phase === 'TITLE') {
-    const titleAscii = "   █████████    █████████   █████   █████ ██████████ ███████████   ██████   █████  █████████           ███████    ███████████       ███████████    ███████    ███████████ \n  ███▒▒▒▒▒███  ███▒▒▒▒▒███ ▒▒███   ▒▒███ ▒▒███▒▒▒▒▒█▒▒███▒▒▒▒▒███ ▒▒██████ ▒▒███  ███▒▒▒▒▒███        ███▒▒▒▒▒███ ▒▒███▒▒▒▒▒▒█      ▒█▒▒▒███▒▒▒█  ███▒▒▒▒▒███ ▒▒███▒▒▒▒▒███\n ███     ▒▒▒  ▒███    ▒███  ▒███    ▒███  ▒███  █ ▒  ▒███    ▒███  ▒███▒███ ▒███ ▒███    ▒▒▒        ███     ▒▒███ ▒███   █ ▒       ▒   ▒███  ▒  ███     ▒▒███ ▒███    ▒███\n▒███          ▒███████████  ▒███    ▒███  ▒██████    ▒██████████   ▒███▒▒███▒███ ▒▒█████████       ▒███      ▒███ ▒███████             ▒███    ▒███      ▒███ ▒██████████ \n▒███          ▒███▒▒▒▒▒███  ▒▒███   ███   ▒███▒▒█    ▒███▒▒▒▒▒███  ▒███ ▒▒██████  ▒▒▒▒▒▒▒▒███      ▒███      ▒███ ▒███▒▒▒█             ▒███    ▒███      ▒███ ▒███▒▒▒▒▒███\n▒▒███     ███ ▒███    ▒███   ▒▒▒█████▒    ▒███ ▒   █ ▒███    ▒███  ▒███  ▒▒█████  ███    ▒███      ▒▒███     ███  ▒███  ▒              ▒███    ▒▒███     ███  ▒███    ▒███\n ▒▒█████████  █████   █████    ▒▒███      ██████████ █████   █████ █████  ▒▒█████▒▒█████████        ▒▒▒███████▒   █████                █████    ▒▒▒███████▒   ███████████ \n  ▒▒▒▒▒▒▒▒▒  ▒▒▒▒▒   ▒▒▒▒▒      ▒▒▒      ▒▒▒▒▒▒▒▒▒▒ ▒▒▒▒▒   ▒▒▒▒▒ ▒▒▒▒▒    ▒▒▒▒▒  ▒▒▒▒▒▒▒▒▒           ▒▒▒▒▒▒▒    ▒▒▒▒▒                ▒▒▒▒▒       ▒▒▒▒▒▒▒    ▒▒▒▒▒▒▒▒▒▒▒  ";
+    const titleAscii = "   â–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆ    â–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆ   â–ˆâ–ˆâ–ˆâ–ˆâ–ˆ   â–ˆâ–ˆâ–ˆâ–ˆâ–ˆ â–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆ â–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆ   â–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆ   â–ˆâ–ˆâ–ˆâ–ˆâ–ˆ  â–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆ           â–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆ    â–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆ       â–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆ    â–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆ    â–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆ \n  â–ˆâ–ˆâ–ˆâ–’â–’â–’â–’â–’â–ˆâ–ˆâ–ˆ  â–ˆâ–ˆâ–ˆâ–’â–’â–’â–’â–’â–ˆâ–ˆâ–ˆ â–’â–’â–ˆâ–ˆâ–ˆ   â–’â–’â–ˆâ–ˆâ–ˆ â–’â–’â–ˆâ–ˆâ–ˆâ–’â–’â–’â–’â–’â–ˆâ–’â–’â–ˆâ–ˆâ–ˆâ–’â–’â–’â–’â–’â–ˆâ–ˆâ–ˆ â–’â–’â–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆ â–’â–’â–ˆâ–ˆâ–ˆ  â–ˆâ–ˆâ–ˆâ–’â–’â–’â–’â–’â–ˆâ–ˆâ–ˆ        â–ˆâ–ˆâ–ˆâ–’â–’â–’â–’â–’â–ˆâ–ˆâ–ˆ â–’â–’â–ˆâ–ˆâ–ˆâ–’â–’â–’â–’â–’â–’â–ˆ      â–’â–ˆâ–’â–’â–’â–ˆâ–ˆâ–ˆâ–’â–’â–’â–ˆ  â–ˆâ–ˆâ–ˆâ–’â–’â–’â–’â–’â–ˆâ–ˆâ–ˆ â–’â–’â–ˆâ–ˆâ–ˆâ–’â–’â–’â–’â–’â–ˆâ–ˆâ–ˆ\n â–ˆâ–ˆâ–ˆ     â–’â–’â–’  â–’â–ˆâ–ˆâ–ˆ    â–’â–ˆâ–ˆâ–ˆ  â–’â–ˆâ–ˆâ–ˆ    â–’â–ˆâ–ˆâ–ˆ  â–’â–ˆâ–ˆâ–ˆ  â–ˆ â–’  â–’â–ˆâ–ˆâ–ˆ    â–’â–ˆâ–ˆâ–ˆ  â–’â–ˆâ–ˆâ–ˆâ–’â–ˆâ–ˆâ–ˆ â–’â–ˆâ–ˆâ–ˆ â–’â–ˆâ–ˆâ–ˆ    â–’â–’â–’        â–ˆâ–ˆâ–ˆ     â–’â–’â–ˆâ–ˆâ–ˆ â–’â–ˆâ–ˆâ–ˆ   â–ˆ â–’       â–’   â–’â–ˆâ–ˆâ–ˆ  â–’  â–ˆâ–ˆâ–ˆ     â–’â–’â–ˆâ–ˆâ–ˆ â–’â–ˆâ–ˆâ–ˆ    â–’â–ˆâ–ˆâ–ˆ\nâ–’â–ˆâ–ˆâ–ˆ          â–’â–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆ  â–’â–ˆâ–ˆâ–ˆ    â–’â–ˆâ–ˆâ–ˆ  â–’â–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆ    â–’â–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆ   â–’â–ˆâ–ˆâ–ˆâ–’â–’â–ˆâ–ˆâ–ˆâ–’â–ˆâ–ˆâ–ˆ â–’â–’â–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆ       â–’â–ˆâ–ˆâ–ˆ      â–’â–ˆâ–ˆâ–ˆ â–’â–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆ             â–’â–ˆâ–ˆâ–ˆ    â–’â–ˆâ–ˆâ–ˆ      â–’â–ˆâ–ˆâ–ˆ â–’â–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆ \nâ–’â–ˆâ–ˆâ–ˆ          â–’â–ˆâ–ˆâ–ˆâ–’â–’â–’â–’â–’â–ˆâ–ˆâ–ˆ  â–’â–’â–ˆâ–ˆâ–ˆ   â–ˆâ–ˆâ–ˆ   â–’â–ˆâ–ˆâ–ˆâ–’â–’â–ˆ    â–’â–ˆâ–ˆâ–ˆâ–’â–’â–’â–’â–’â–ˆâ–ˆâ–ˆ  â–’â–ˆâ–ˆâ–ˆ â–’â–’â–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆ  â–’â–’â–’â–’â–’â–’â–’â–’â–ˆâ–ˆâ–ˆ      â–’â–ˆâ–ˆâ–ˆ      â–’â–ˆâ–ˆâ–ˆ â–’â–ˆâ–ˆâ–ˆâ–’â–’â–’â–ˆ             â–’â–ˆâ–ˆâ–ˆ    â–’â–ˆâ–ˆâ–ˆ      â–’â–ˆâ–ˆâ–ˆ â–’â–ˆâ–ˆâ–ˆâ–’â–’â–’â–’â–’â–ˆâ–ˆâ–ˆ\nâ–’â–’â–ˆâ–ˆâ–ˆ     â–ˆâ–ˆâ–ˆ â–’â–ˆâ–ˆâ–ˆ    â–’â–ˆâ–ˆâ–ˆ   â–’â–’â–’â–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–’    â–’â–ˆâ–ˆâ–ˆ â–’   â–ˆ â–’â–ˆâ–ˆâ–ˆ    â–’â–ˆâ–ˆâ–ˆ  â–’â–ˆâ–ˆâ–ˆ  â–’â–’â–ˆâ–ˆâ–ˆâ–ˆâ–ˆ  â–ˆâ–ˆâ–ˆ    â–’â–ˆâ–ˆâ–ˆ      â–’â–’â–ˆâ–ˆâ–ˆ     â–ˆâ–ˆâ–ˆ  â–’â–ˆâ–ˆâ–ˆ  â–’              â–’â–ˆâ–ˆâ–ˆ    â–’â–’â–ˆâ–ˆâ–ˆ     â–ˆâ–ˆâ–ˆ  â–’â–ˆâ–ˆâ–ˆ    â–’â–ˆâ–ˆâ–ˆ\n â–’â–’â–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆ  â–ˆâ–ˆâ–ˆâ–ˆâ–ˆ   â–ˆâ–ˆâ–ˆâ–ˆâ–ˆ    â–’â–’â–ˆâ–ˆâ–ˆ      â–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆ â–ˆâ–ˆâ–ˆâ–ˆâ–ˆ   â–ˆâ–ˆâ–ˆâ–ˆâ–ˆ â–ˆâ–ˆâ–ˆâ–ˆâ–ˆ  â–’â–’â–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–’â–’â–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆ        â–’â–’â–’â–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–’   â–ˆâ–ˆâ–ˆâ–ˆâ–ˆ                â–ˆâ–ˆâ–ˆâ–ˆâ–ˆ    â–’â–’â–’â–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–’   â–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆ \n  â–’â–’â–’â–’â–’â–’â–’â–’â–’  â–’â–’â–’â–’â–’   â–’â–’â–’â–’â–’      â–’â–’â–’      â–’â–’â–’â–’â–’â–’â–’â–’â–’â–’ â–’â–’â–’â–’â–’   â–’â–’â–’â–’â–’ â–’â–’â–’â–’â–’    â–’â–’â–’â–’â–’  â–’â–’â–’â–’â–’â–’â–’â–’â–’           â–’â–’â–’â–’â–’â–’â–’    â–’â–’â–’â–’â–’                â–’â–’â–’â–’â–’       â–’â–’â–’â–’â–’â–’â–’    â–’â–’â–’â–’â–’â–’â–’â–’â–’â–’â–’  ";
     const DOT = '\u00b7';
     const DASH = '\u2014';
     const DIAMOND = '\u25c8';
@@ -3447,7 +3500,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                           </span>
                         </div>
                         <div className="text-[9px] uppercase text-[#c084fc]">
-                          {def.category} {def.active ? '· Active' : '· Passive'}
+                          {def.category} {def.active ? 'Â· Active' : 'Â· Passive'}
                         </div>
                         <div className="text-[10px] leading-tight mt-0.5 line-clamp-2 opacity-90">
                           {def.summary}
@@ -3549,7 +3602,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                 : 'bg-[#0a171b] border-[#23454f] text-[#4d6e75] cursor-not-allowed'
             }`}
           >
-            {ready ? `Embark — ${STARTING_VILLAGE_DEFS[village].name}` : 'Pick at least 1 Mutation'}
+            {ready ? `Embark â€” ${STARTING_VILLAGE_DEFS[village].name}` : 'Pick at least 1 Mutation'}
           </button>
         </div>
       </div>
@@ -3616,7 +3669,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
 
   const inspectedText =
     game.viewMode === 'overworld'
-      ? `OVERWORLD [${game.owX},${game.owY}]: ${currentOw.name} — WASD/Arrows travel (1 dr), Enter or > to enter`
+      ? `OVERWORLD [${game.owX},${game.owY}]: ${currentOw.name} â€” WASD/Arrows travel (1 dr), Enter or > to enter`
       : targetingMissile
         ? `FIRE MISSILE: Click visible foe or press Enter (${AMMO_LABELS[getMissileAmmoKind(getPlayerMissileWeapon(p))]}: ${getActorAmmoCount(p, getMissileAmmoKind(getPlayerMissileWeapon(p)))}) \u2014 Esc cancel`
         : targetingAbility
@@ -3740,7 +3793,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
               </span>
               <span className="text-[#244e59]">::</span>
               <span className="text-[#92b8c2]">
-                T:<strong className={`ml-0.5 ${(p.temp ?? 25) >= 60 ? 'text-[#fb923c]' : (p.temp ?? 25) <= 0 ? 'text-[#67e8f9]' : 'text-[#e4f1f3]'}`}>{p.temp ?? 25}°</strong>
+                T:<strong className={`ml-0.5 ${(p.temp ?? 25) >= 60 ? 'text-[#fb923c]' : (p.temp ?? 25) <= 0 ? 'text-[#67e8f9]' : 'text-[#e4f1f3]'}`}>{p.temp ?? 25}Â°</strong>
               </span>
               <span className="text-[#244e59]">::</span>
               <span className="text-[#92b8c2]">
@@ -3748,9 +3801,9 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
               </span>
               <span className="text-[#244e59]">::</span>
               <span className="text-[#92b8c2]">
-                STR <strong className="text-white">{p.attrs.str}</strong> · AGI{' '}
-                <strong className="text-white">{p.attrs.agi}</strong> · TOU{' '}
-                <strong className="text-white">{p.attrs.tou}</strong> · EGO{' '}
+                STR <strong className="text-white">{p.attrs.str}</strong> Â· AGI{' '}
+                <strong className="text-white">{p.attrs.agi}</strong> Â· TOU{' '}
+                <strong className="text-white">{p.attrs.tou}</strong> Â· EGO{' '}
                 <strong className="text-white">{p.attrs.ego}</strong>
               </span>
             </div>
@@ -3778,7 +3831,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                   HP: {p.hp} / {p.maxHp}
                 </span>
                 <span className="text-[#d8f3dc] font-normal">
-                  LVL {p.level} · Exp {p.xp}/{p.level * 100}
+                  LVL {p.level} Â· Exp {p.xp}/{p.level * 100}
                 </span>
               </div>
             </div>
@@ -3991,7 +4044,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                     <div className="flex items-center gap-2 text-[10px] text-[#92b8c2]">
                       <span>AV:<strong className="text-[#5eead4]">{getActorAV(a)}</strong></span>
                       <span>DV:<strong className="text-[#4ade80]">{getActorDV(a)}</strong></span>
-                      <span>T:<strong className="text-[#e4f1f3]">{a.temp ?? 25}°</strong></span>
+                      <span>T:<strong className="text-[#e4f1f3]">{a.temp ?? 25}Â°</strong></span>
                     </div>
                     {((a.burnTurns ?? 0) > 0 || (a.freezeTurns ?? 0) > 0 || (a.stunTurns ?? 0) > 0 || (a.cleavePenalty ?? 0) > 0 || (a.poisonTurns ?? 0) > 0 || a.bleedTurns > 0) && (
                       <div className="flex flex-wrap gap-1">
@@ -4224,7 +4277,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                 </div>
                 <div className="text-sm text-[#e4f1f3] mb-4">{game.deathCause}</div>
                 <div className="text-xs text-[#92b8c2] mb-5">
-                  Stratum {game.depth} · Level {p.level} · Turn {game.turn}
+                  Stratum {game.depth} Â· Level {p.level} Â· Turn {game.turn}
                 </div>
                 <div className="flex items-center justify-center gap-3 flex-wrap">
                   {game.playMode === 'roleplay' && hasTobCheckpoint() && (
@@ -4279,7 +4332,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                 <div className="flex items-center justify-between border-b border-[#1d404a] pb-2.5">
                   <div>
                     <div className="text-base font-bold tracking-[0.12em] text-[#38bdf8]">
-                      {tradeNpc.name.toUpperCase()} — WATER EXCHANGE
+                      {tradeNpc.name.toUpperCase()} â€” WATER EXCHANGE
                     </div>
                     <div className="text-xs text-[#a3c6cf] mt-0.5">
                       Your Fresh Water: <strong className="text-[#38bdf8]">{p.waterDrams} drams</strong>
@@ -5096,11 +5149,11 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                           </span>
                           {part.severed ? (
                             <span className="text-xs font-bold text-[#ef4444]">
-                              [SEVERED{part.regrowTurns > 0 ? ` · ${part.regrowTurns}t` : ''}]
+                              [SEVERED{part.regrowTurns > 0 ? ` Â· ${part.regrowTurns}t` : ''}]
                             </span>
                           ) : (
                             <span className={part.equipped ? 'text-[#fde68a] font-bold' : 'text-[#557880]'}>
-                              {part.equipped ? part.equipped.name : '— empty —'}
+                              {part.equipped ? part.equipped.name : 'â€” empty â€”'}
                             </span>
                           )}
                         </button>
@@ -5110,7 +5163,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
 
                   <div>
                     <div className="text-xs uppercase tracking-wider text-[#92b8c2] mb-2">
-                      Satchel ({p.inventory.length}) — Click to Equip/Use
+                      Satchel ({p.inventory.length}) â€” Click to Equip/Use
                     </div>
                     <div className="flex flex-col gap-2 max-h-[380px] overflow-y-auto pr-1">
                       {p.inventory.length === 0 ? (
@@ -5251,7 +5304,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         <div className="w-[330px] shrink-0 h-full bg-[#081519] flex flex-col min-h-0">
           {/* Zone Banner */}
           <div className="px-3 py-1.5 bg-[#0e2228] border-b border-[#244e59] text-xs text-[#5eead4] font-bold truncate">
-            {game.viewMode === 'overworld' ? 'Overworld Salt Wastes (40×25)' : game.zoneName}
+            {game.viewMode === 'overworld' ? 'Overworld Salt Wastes (40Ã—25)' : game.zoneName}
           </div>
 
           {/* Live Zone Minimap */}
@@ -5325,8 +5378,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
           </div>
           <div className="shrink-0 flex items-center gap-1.5 text-[#a3c6cf]">
             <Swords className="w-3.5 h-3.5 text-[#fde68a]" />
-            <strong className="text-[#fde68a]">{weapon.name}</strong> · PV{' '}
-            <strong className="text-[#5eead4]">{weapon.pv}</strong> · {weapon.diceCount}d
+            <strong className="text-[#fde68a]">{weapon.name}</strong> Â· PV{' '}
+            <strong className="text-[#5eead4]">{weapon.pv}</strong> Â· {weapon.diceCount}d
             {weapon.diceSides}
           </div>
         </div>
@@ -5395,7 +5448,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
               )}
               {!game.isLost && p.bleedTurns === 0 && (p.burnTurns ?? 0) === 0 && (p.freezeTurns ?? 0) === 0 && (p.poisonTurns ?? 0) === 0 && !p.glotrot && !p.glowcrust && severedParts.length === 0 && p.sprintTurns === 0 && p.salveTurns === 0 && p.shadeTurns === 0 && (
                 <span className="text-[#b7d0d6] truncate">
-                  {passiveBadges.length > 0 ? passiveBadges.join(' · ') : 'Healthy'}
+                  {passiveBadges.length > 0 ? passiveBadges.join(' Â· ') : 'Healthy'}
                 </span>
               )}
             </div>

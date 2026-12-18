@@ -951,28 +951,28 @@ export default function App() {
     const base = import.meta.env.BASE_URL || './';
     const metaMap = {
       BoneLord: {
-        eyebrow: 'Final Reckoning · Act IV',
+        eyebrow: 'Final Reckoning Â· Act IV',
         subtitle: 'Pitch-black eye sockets turn toward the runnel.',
         img: `${base}assets/text/bone-lord-final-boss.png`,
         silhouette: `${base}assets/props/bonelord.png`,
         accent: 'crimson' as const,
       },
       'The Weaver': {
-        eyebrow: 'Act Boss · The Loom',
+        eyebrow: 'Act Boss Â· The Loom',
         subtitle: 'Hunched over sinew and burlap, threading your doom.',
         img: `${base}assets/text/weaver.png`,
         silhouette: `${base}assets/props/weaver.png`,
         accent: 'violet' as const,
       },
       Zealot: {
-        eyebrow: 'Act Boss · The Steeple',
+        eyebrow: 'Act Boss Â· The Steeple',
         subtitle: 'The Altar of the Old One remembers every drop spilled.',
         img: `${base}assets/text/zealot.png`,
         silhouette: `${base}assets/props/zealot.png`,
         accent: 'amber' as const,
       },
       'The Begotten': {
-        eyebrow: 'Act Boss · The Rotary Press',
+        eyebrow: 'Act Boss Â· The Rotary Press',
         subtitle: 'Wet ink and living caricatures spill across the slab.',
         img: `${base}assets/text/begotten.png`,
         silhouette: `${base}assets/props/begotten.png`,
@@ -1968,7 +1968,7 @@ export default function App() {
       const minBootMs = 900;
       const start = performance.now();
 
-      // Stage 1: Critical boot assets (splash + immediate menus) — unlocks Begin Duel fast
+      // Stage 1: Critical boot assets (splash + immediate menus) â€” unlocks Begin Duel fast
       const criticalUrls = Array.from(new Set<string>([
         `${BASE}/assets/text/pentagram.png`,
         `${BASE}/assets/backgrounds/splash.jpg`,
@@ -1982,7 +1982,7 @@ export default function App() {
         `${BASE}/assets/cardbases/cardbacks.png`,
       ])).filter(Boolean);
 
-      // Stage 2: Background warmup (battle/map/cards/sigils) — streams quietly after boot
+      // Stage 2: Background warmup (battle/map/cards/sigils) â€” streams quietly after boot
       const backgroundUrls = Array.from(new Set<string>([
         `${BASE}/assets/backgrounds/draft.jpg`,
         `${BASE}/assets/backgrounds/battlebg1.jpg`,
@@ -2245,12 +2245,8 @@ export default function App() {
     } else if (screen === 'SCRABBLE') {
       // Leave board audio quiet so mobile sessions don't blast dungeon/battle tracks
     } else if (screen === 'CAVERNS_OF_TOB') {
-      ChiptuneAudio.setOverlayDuck?.(false);
-      if (
-        ChiptuneAudio.currentTrack !== 'caverns-of-tob' &&
-        ChiptuneAudio.currentTrack !== 'dungeon-secret' &&
-        ChiptuneAudio.currentTrack !== 'dungeon'
-      ) {
+      const tobTracks = ['caverns-of-tob', 'parlor', 'cabin', 'dungeon-secret', 'dungeon', 'dungeon-postboss', 'boss-The Begotten'];
+      if (!tobTracks.includes(ChiptuneAudio.currentTrack ?? '')) {
         ChiptuneAudio.playCavernsOfTob?.(1.4);
       }
     } else if (screen === 'FIRST_PERSON_TEST') {
@@ -2915,7 +2911,7 @@ export default function App() {
           initCardChoice(true);
         } else {
           if (wasForcedDevBoss) {
-            addLog("[DEV] Sandbox boss cleared — Act map & Ledger preserved.");
+            addLog("[DEV] Sandbox boss cleared â€” Act map & Ledger preserved.");
           }
           returnToMap();
         }
