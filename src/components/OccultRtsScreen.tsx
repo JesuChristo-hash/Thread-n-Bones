@@ -11,7 +11,6 @@ import {
   LANE_IDS,
   LANE_LABELS,
   LANE_PADS,
-  LANE_WAYPOINTS,
   STRUCTURE_SPECS,
 } from '../data/laneGeneralsData';
 import {
@@ -24,6 +23,12 @@ import {
   swapGenerals,
   upgradeGeneral,
 } from '../utils/laneGeneralsEngine';
+import {
+  buildBakedBoardCanvas,
+  drawBoardLiveAtmosphere,
+  drawLaneCrest,
+  LANE_CREST_POS,
+} from '../utils/laneBoardRenderer';
 import {
   CombatCategory,
   GeneralCard,
@@ -72,6 +77,8 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
   const canvasWrapRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const imagesRef = useRef(new Map<string, HTMLImageElement>());
+  const bakedBoardRef = useRef<HTMLCanvasElement | null>(null);
+  const boardDirtyRef = useRef(true);
   const mouseWorldRef = useRef<{ x: number; y: number; inside: boolean }>({
     x: 0,
     y: 0,
@@ -94,6 +101,7 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
     for (const rel of collectLaneAssetPaths()) {
       if (map.has(rel)) continue;
       const img = new Image();
+      img.onload = () => { boardDirtyRef.current = true; };
       img.src = assetUrl(rel);
       map.set(rel, img);
     }
@@ -274,146 +282,19 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
       ctx.translate(ox, oy);
       ctx.scale(scale, scale);
 
-      // 1. Arena backdrop & subtle jungle stone pockets
-      ctx.fillStyle = '#110d0c';
-      ctx.fillRect(0, 0, LANE_WORLD_W, LANE_WORLD_H);
-
-      // Subtle tactical grid
-      ctx.strokeStyle = 'rgba(255, 232, 210, 0.025)';
-      ctx.lineWidth = 1;
-      for (let x = 0; x <= LANE_WORLD_W; x += 60) {
-        ctx.beginPath();
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x, LANE_WORLD_H);
-        ctx.stroke();
+      // 1. Baked high-detail offscreen terrain (slate, jungle plateaus, winding river, flagstone lanes, bridges)
+      if (!bakedBoardRef.current || boardDirtyRef.current) {
+        bakedBoardRef.current = buildBakedBoardCanvas(imagesRef.current);
+        boardDirtyRef.current = false;
       }
-      for (let y = 0; y <= LANE_WORLD_H; y += 60) {
-        ctx.beginPath();
-        ctx.moveTo(0, y);
-        ctx.lineTo(LANE_WORLD_W, y);
-        ctx.stroke();
-      }
+      ctx.drawImage(bakedBoardRef.current, 0, 0);
 
-      // River divider cutting NW -> SE across the three lanes
-      ctx.save();
-      ctx.strokeStyle = 'rgba(20, 48, 70, 0.55)';
-      ctx.lineWidth = 58;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(110, 60);
-      ctx.lineTo(1090, 760);
-      ctx.stroke();
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.14)';
-      ctx.lineWidth = 2;
-      ctx.setLineDash([12, 16]);
-      ctx.beginPath();
-      ctx.moveTo(110, 60);
-      ctx.lineTo(1090, 760);
-      ctx.stroke();
-      ctx.restore();
+      // 2. Animated water shimmer, active Infrastructure/Swap highlights, flickering brazier light
+      drawBoardLiveAtmosphere(ctx, st, swapSourceLane);
 
-      // 2. Draw the 3 MOBA Lanes
-      const pTeam = st.teams.player;
-      const eTeam = st.teams.enemy;
-
+      // 3. Engraved Lane Matchup Crests (positioned clear of bridge fights)
       for (const lane of LANE_IDS) {
-        const pts = LANE_WAYPOINTS[lane];
-        const isInfraPlayer = pTeam.infraLane === lane;
-        const isSwapSrc = swapSourceLane === lane;
-
-        // Outer road rim
-        ctx.save();
-        ctx.lineJoin = 'round';
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        pts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
-        ctx.strokeStyle = isSwapSrc
-          ? 'rgba(250, 204, 21, 0.36)'
-          : isInfraPlayer
-            ? 'rgba(74, 222, 128, 0.24)'
-            : 'rgba(92, 60, 46, 0.55)';
-        ctx.lineWidth = 76;
-        ctx.stroke();
-
-        // Inner roadbed
-        ctx.strokeStyle = '#1b1513';
-        ctx.lineWidth = 66;
-        ctx.stroke();
-
-        // Center dashed march line
-        ctx.strokeStyle = isInfraPlayer
-          ? 'rgba(74, 222, 128, 0.35)'
-          : 'rgba(255, 220, 185, 0.12)';
-        ctx.lineWidth = 2;
-        ctx.setLineDash([10, 12]);
-        ctx.stroke();
-        ctx.restore();
-      }
-
-      // 3. Lane Matchup Badges at each lane's midpoint (strictly using perceived enemy intel!)
-      const badgeAnchor: Record<LaneId, { x: number; y: number }> = {
-        top: { x: 265, y: 112 },
-        mid: { x: 600, y: 410 },
-        bot: { x: 935, y: 708 },
-      };
-
-      for (const lane of LANE_IDS) {
-        const pos = badgeAnchor[lane];
-        const pCard = pTeam.generals[pTeam.lanes[lane]];
-        const eCard = eTeam.generals[pTeam.perceivedEnemyLanes[lane]];
-        const pCat = pCard.category as CombatCategory;
-        const eCat = (eCard?.category || 'defense') as CombatCategory;
-        const rel = getRpsRelation(pCat, eCat);
-
-        const relText =
-          st.phase === 'PLANNING' && st.round === 1
-            ? 'PLANNING'
-            : rel === 'advantage'
-              ? 'ADV +50%'
-              : rel === 'disadvantage'
-                ? 'WEAK -35%'
-                : 'EVEN';
-        const relColor =
-          st.phase === 'PLANNING' && st.round === 1
-            ? '#a8a29e'
-            : rel === 'advantage'
-              ? '#4ade80'
-              : rel === 'disadvantage'
-                ? '#f87171'
-                : '#fde047';
-
-        ctx.save();
-        ctx.fillStyle = 'rgba(10, 7, 7, 0.86)';
-        ctx.fillRect(pos.x - 68, pos.y - 26, 136, 46);
-        const intelFlashing = intelFlashRef.current[lane] > st.elapsed;
-        ctx.strokeStyle =
-          intelFlashing
-            ? '#f59e0b'
-            : swapSourceLane === lane
-              ? '#fde047'
-              : pTeam.infraLane === lane
-                ? '#4ade80'
-                : 'rgba(120, 80, 62, 0.8)';
-        ctx.lineWidth = swapSourceLane === lane ? 2 : 1;
-        ctx.strokeRect(pos.x - 67.5, pos.y - 25.5, 135, 45);
-
-        ctx.font = 'bold 11px monospace';
-        ctx.textAlign = 'center';
-        ctx.fillStyle = '#f5f5f4';
-        ctx.fillText(
-          `${LANE_LABELS[lane]} ? ${CATEGORY_META[pCat].label} vs ${CATEGORY_META[eCat].label}`,
-          pos.x,
-          pos.y - 9
-        );
-        ctx.fillStyle = relColor;
-        ctx.font = 'bold 10px monospace';
-        ctx.fillText(
-          intelFlashing ? 'INTEL UPDATED!' : `${relText}${pTeam.infraLane === lane ? ' \u00b7 INFRA' : ''}`,
-          pos.x,
-          pos.y + 9
-        );
-        ctx.textAlign = 'left';
-        ctx.restore();
+        drawLaneCrest(ctx, st, lane, swapSourceLane, intelFlashRef.current[lane] > st.elapsed);
       }
 
       // 4. Infrastructure Pads (empty & constructed)
@@ -775,14 +656,9 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
     const wx = (sx - tf.ox) / Math.max(0.01, tf.scale);
     const wy = (sy - tf.oy) / Math.max(0.01, tf.scale);
 
-    const badgeAnchor: Record<LaneId, { x: number; y: number }> = {
-      top: { x: 265, y: 112 },
-      mid: { x: 600, y: 410 },
-      bot: { x: 935, y: 708 },
-    };
     for (const lane of LANE_IDS) {
-      const pos = badgeAnchor[lane];
-      if (wx >= pos.x - 68 && wx <= pos.x + 68 && wy >= pos.y - 26 && wy <= pos.y + 20) {
+      const pos = LANE_CREST_POS[lane];
+      if (wx >= pos.x - 76 && wx <= pos.x + 76 && wy >= pos.y - 24 && wy <= pos.y + 24) {
         handleLaneCardClick(lane);
         return;
       }

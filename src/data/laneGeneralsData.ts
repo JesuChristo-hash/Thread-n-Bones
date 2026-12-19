@@ -381,6 +381,14 @@ export function collectLaneAssetPaths(): string[] {
     'props/anvil.png',
     'props/loom.png',
     'cardart/stonewall.png',
+    'cardart/felledtree.png',
+    'cardart/vertibrae.png',
+    'props/campfire.png',
+    'text/slate.jpg',
+    'text/patches.jpg',
+    'text/blood01.png',
+    'text/blood02.png',
+    'text/blood03.png',
   ]);
   for (const mod of Object.values(GENERAL_MODS)) set.add(mod.iconAsset);
   for (const g of Object.values(createDefaultGenerals('player'))) {
