@@ -305,6 +305,17 @@ export function buildCloningDraughtActor<
     bodyParts: clonedParts,
     inventory: [],
     shopStock: clonedStock,
+    attrs: source.attrs ? { ...source.attrs } : source.attrs,
+    mutations: source.mutations ? [...source.mutations] : source.mutations,
+    mutationRanks: source.mutationRanks ? { ...source.mutationRanks } : source.mutationRanks,
+    skills: source.skills ? [...source.skills] : source.skills,
+    abilities: (source.abilities ?? []).map((ab) => ({ ...ab, cooldownLeft: 0 })),
+    mealBuff: source.mealBuff ? { ...source.mealBuff } : null,
+    customMeal: null,
+    combatCooldowns: undefined,
+    flasks: undefined,
+    ammoPool: undefined,
+    energy: 0,
   };
 }
 

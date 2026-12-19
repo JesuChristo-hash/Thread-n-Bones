@@ -164,6 +164,8 @@ import {
   getPhasingProfile,
   getRecallXpMultiplier,
   getTetherPainThreshold,
+  getForceBubbleProfile,
+  getForceBubbleCooldownFloor,
 } from './tob/tobMutations';
 
 import {
@@ -6297,8 +6299,12 @@ export function performUseAbility(
 
   if (abilityId === 'force_bubble') {
     const fRank = getMutationRank(state.player, 'force_bubble');
-    state.player.forceBubbleTurns = 5 + fRank;
-    ab.cooldownLeft = applyWillpowerCooldown(state.player, Math.max(8, def.cooldown - (fRank - 1) * 2));
+    const { duration: bubbleDur, cooldown: bubbleBaseCd } = getForceBubbleProfile(fRank);
+    state.player.forceBubbleTurns = bubbleDur;
+    ab.cooldownLeft = Math.max(
+      getForceBubbleCooldownFloor(bubbleDur),
+      applyWillpowerCooldown(state.player, bubbleBaseCd)
+    );
     let pushed = 0;
     for (const foe of state.enemies) {
       if (foe.isFollower || foe.isMerchant || foe.hp <= 0) continue;
@@ -6322,7 +6328,7 @@ export function performUseAbility(
     }
     pushLog(
       state,
-      `A shimmering Force Bubble expands around you for ${5 + fRank} turns${pushed > 0 ? ` (shoved ${pushed} foe${pushed > 1 ? 's' : ''} back)` : ''}!`,
+      `A shimmering Force Bubble expands around you for ${bubbleDur} turns${pushed > 0 ? ` (shoved ${pushed} foe${pushed > 1 ? 's' : ''} back)` : ''}!`,
       'mutation'
     );
     state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'FORCE BUBBLE', color: '#22d3ee' });
@@ -7913,6 +7919,7 @@ function cloneForMutation(prev: TobGameState): TobGameState {
       // Mutated in place by pour/scoop/decant and the per-turn meal countdowns; copy so the
       // previous state is never edited (React may replay an update against it).
       flasks: prev.player.flasks ? { ...prev.player.flasks } : prev.player.flasks,
+      ammoPool: prev.player.ammoPool ? { ...prev.player.ammoPool } : prev.player.ammoPool,
       mealBuff: prev.player.mealBuff ? { ...prev.player.mealBuff } : prev.player.mealBuff,
       customMeal: prev.player.customMeal ? { ...prev.player.customMeal } : prev.player.customMeal,
       combatCooldowns: prev.player.combatCooldowns ? { ...prev.player.combatCooldowns } : prev.player.combatCooldowns,
@@ -7921,6 +7928,7 @@ function cloneForMutation(prev: TobGameState): TobGameState {
       ...e,
       bodyParts: e.bodyParts.map((bp) => ({ ...bp })),
       shopStock: e.shopStock ? [...e.shopStock] : undefined,
+      ammoPool: e.ammoPool ? { ...e.ammoPool } : e.ammoPool,
       // Present on a dominator's empty body and on bodies they have left.
       combatCooldowns: e.combatCooldowns ? { ...e.combatCooldowns } : undefined,
     })),
@@ -10291,9 +10299,15 @@ export function performPourLiquid(
       })();
 
       if (spawnSpot) {
-        const cloneId = `clone_${state.nextId++}`;
+        const nextId = () => state.nextId++;
+        const cloneId = `clone_${nextId()}`;
+        const clonedParts = src.bodyParts.map((bp) => ({
+          ...bp,
+          equipped: bp.equipped ? cloneItemDeep(bp.equipped, nextId) : null,
+        }));
+        const clonedInventory = src.inventory.map((it) => cloneItemDeep(it, nextId));
         const clonedStock = src.shopStock
-          ? src.shopStock.map((it) => ({ ...it, id: `it_${state.nextId++}` }))
+          ? src.shopStock.map((it) => cloneItemDeep(it, nextId))
           : undefined;
         const clone: TobActor = {
           ...JSON.parse(JSON.stringify(src)),
@@ -10305,6 +10319,8 @@ export function performPourLiquid(
           isFollower: src.isPlayer ? true : src.isFollower,
           faction: src.isPlayer ? 'player' : src.faction,
           hp: src.maxHp,
+          bodyParts: clonedParts,
+          inventory: clonedInventory,
           shopStock: clonedStock,
           energy: 0,
         };
@@ -11089,6 +11105,10 @@ export function performUpgradeOrLearnMutation(prev: TobGameState, mutId: Mutatio
   } else {
     state.player.mutations = [...state.player.mutations, mutId];
     state.player.mutationRanks[mutId] = 1;
+    if (mutId === 'mule_spine') {
+      state.player.maxHp += 4;
+      state.player.hp += 4;
+    }
     if (mutId === 'multiple_arms') {
       const fullParts = buildBodyParts(true);
       const existingIds = new Set(state.player.bodyParts.map((bp) => bp.id));
@@ -12499,7 +12519,7 @@ export function performCharge(
     (x, y) => {
       if (!inBounds(x, y)) return false;
       const t = state.tiles[idxOf(x, y)];
-      if (!t || !isZoneTileWalkable(t)) return false;
+      if (!t || !isZoneTileWalkable(t) || t.kind === 'shrine') return false;
       if (state.enemies.some((e) => e.x === x && e.y === y)) return false;
       return true;
     }

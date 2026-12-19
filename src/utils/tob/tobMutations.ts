@@ -178,6 +178,30 @@ export function getFugueCooldownFloor(duration: number): number {
   return duration + 4;
 }
 
+export interface ForceBubbleProfile {
+  duration: number;
+  cooldown: number;
+}
+
+/**
+ * Force Bubble scaling (pass effective, Ego-inclusive rank).
+ * Duration caps at 10t so high-Ego espers cannot stretch uptime indefinitely, and the cooldown
+ * floor guarantees a real vulnerability window even at maximum Willpower + Two-Headed.
+ */
+export function getForceBubbleProfile(effectiveRank: number): ForceBubbleProfile {
+  const r = clampRank(effectiveRank);
+  const duration = Math.min(10, 5 + r);
+  return {
+    duration,
+    cooldown: Math.max(duration + 8, 18),
+  };
+}
+
+/** Force Bubble cooldown never drops below duration + 5, leaving a true vulnerability window. */
+export function getForceBubbleCooldownFloor(duration: number): number {
+  return duration + 5;
+}
+
 // ---------------------------------------------------------------------------
 // Phase 9 passives (effective rank; every point of rank now buys something)
 // ---------------------------------------------------------------------------

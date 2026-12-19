@@ -1639,7 +1639,7 @@ const DockBtn: React.FC<{
     <span className="font-bold truncate min-w-0 capitalize" style={state === 'disabled' ? undefined : { color: accent }}>
       {label}
     </span>
-    {status && <span className="text-[10px] text-[#92b8c2] truncate min-w-0">{status}</span>}
+    {status && <span className="text-[10px] text-[#92b8c2] shrink-0 whitespace-nowrap">{status}</span>}
     {hotkey && (
       <span className="ml-auto shrink-0 text-[9px] px-1 bg-[#071216] border border-[#2a5660] text-[#fde047]">{hotkey}</span>
     )}
@@ -2635,7 +2635,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         return;
       }
 
-      if (!e.location && (e.key === '1' || e.key === '2' || e.key === '3')) {
+      if (!e.location && !e.ctrlKey && e.key >= '1' && e.key <= '9') {
         const idx = Number(e.key) - 1;
         const ab = game.player.abilities[idx];
         if (ab) {
@@ -6191,7 +6191,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                     <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">Ctrl + Dir</span><span className="text-[#d7eef2] text-right">Force-Attack Neutral / Ally</span></div>
                     <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">Shift+C / J / D</span><span className="text-[#d7eef2] text-right">Charge / Juke / Disarm</span></div>
                     <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">P / V</span><span className="text-[#d7eef2] text-right">Sprint (+100 MS) / Blade Stance</span></div>
-                    <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">1 / 2 / 3</span><span className="text-[#d7eef2] text-right">Active Mutations / Abilities</span></div>
+                    <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">1–9</span><span className="text-[#d7eef2] text-right">Active Mutations / Abilities</span></div>
                     <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">R</span><span className="text-[#d7eef2] text-right">Return to Own Body (Dominating)</span></div>
                   </div>
 
@@ -8102,7 +8102,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                         icon={renderAbilityIcon(ab.id)}
                         label={def.name}
                         status={ab.cooldownLeft > 0 ? `CD ${ab.cooldownLeft}t` : ab.maxCharges > 0 ? `${ab.charges}/${ab.maxCharges}` : 'Ready'}
-                        hotkey={String(idx + 1)}
+                        hotkey={idx < 9 ? String(idx + 1) : undefined}
                         state={targetingAbility === ab.id ? 'active' : ready ? 'ready' : 'disabled'}
                         accent="#d8b4fe"
                         title={`${def.name}: ${def.summary}`}
@@ -8113,11 +8113,19 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                   <DockBtn
                     icon={<Crosshair className="w-3.5 h-3.5 text-[#f87171] shrink-0" />}
                     label={missile?.name || 'No Missile'}
-                    status={missile ? `${AMMO_LABELS[missileAmmoKind]} ${missileAmmo}` : ''}
+                    status={
+                      missile
+                        ? `${missileAmmo} ${missileAmmoKind === 'arrow' ? 'arr' : missileAmmoKind === 'slug' ? 'slugs' : 'cells'}`
+                        : ''
+                    }
                     hotkey="X"
                     state={targetingMissile ? 'active' : missile && missileAmmo > 0 ? 'ready' : 'disabled'}
                     accent="#f87171"
-                    title="Fire missile weapon (X)"
+                    title={
+                      missile
+                        ? `Fire ${missile.name} — ${missileAmmo} ${AMMO_LABELS[missileAmmoKind]} (X)`
+                        : 'No missile weapon equipped (X)'
+                    }
                     onClick={beginMissileTargeting}
                   />
                   {p.skills?.includes('long_blade_stance') && (
