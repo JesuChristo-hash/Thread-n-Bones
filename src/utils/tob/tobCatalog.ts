@@ -1303,7 +1303,7 @@ export const PHASE13_VESSEL_ITEMS: Phase13VesselTemplate[] = [
     minDepth: 0,
     rarity: 'common',
     lootTags: ['organic', 'desert', 'trade'],
-    description: 'Empty 16-dram bladder. Fill it at a pool (F in the pack); leather will not hold acid, lava or flux.',
+    description: '16-dram bladder. Fill it at a pool (F in the pack); leather will not hold acid, lava or flux.',
   },
   {
     name: 'Alloy Canteen',
@@ -1317,7 +1317,7 @@ export const PHASE13_VESSEL_ITEMS: Phase13VesselTemplate[] = [
     minDepth: 1,
     rarity: 'uncommon',
     lootTags: ['salvage', 'desert', 'trade'],
-    description: 'Empty 24-dram double-walled canteen. Sturdy enough for warm static; acid still pits it.',
+    description: '24-dram double-walled canteen. Sturdy enough for warm static; acid still pits it.',
   },
   {
     name: 'Glass Phial',
@@ -1331,7 +1331,7 @@ export const PHASE13_VESSEL_ITEMS: Phase13VesselTemplate[] = [
     minDepth: 0,
     rarity: 'common',
     lootTags: ['tonic', 'glass'],
-    description: 'Empty 4-dram vitrified phial. Holds anything; thrown, it shatters and spatters its contents.',
+    description: '4-dram vitrified phial. Holds anything; thrown, it shatters and spatters its contents.',
   },
   {
     name: 'Lead-Lined Thermos',
@@ -1345,7 +1345,7 @@ export const PHASE13_VESSEL_ITEMS: Phase13VesselTemplate[] = [
     minDepth: 2,
     rarity: 'uncommon',
     lootTags: ['tech', 'salvage'],
-    description: 'Empty 12-dram lead-sleeved thermos. The only safe bulk carrier for lava and neutron flux.',
+    description: '12-dram lead-sleeved thermos. The only safe bulk carrier for lava and neutron flux.',
   },
   {
     name: 'Phial of Lamp Oil',

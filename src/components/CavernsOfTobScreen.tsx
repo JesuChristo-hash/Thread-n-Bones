@@ -213,6 +213,7 @@ import {
   getActorMoveSpeed,
   getActorEffectiveEgo,
   getActorEffectiveInt,
+  getActorEffectiveWil,
   getMentalArmor,
   canCraftTinkerRecipe,
   hasLearnedTinkerRecipe,
@@ -229,6 +230,7 @@ import {
 import { getTobTime, formatClockReadout, formatTobDate, TURNS_PER_HOUR } from '../utils/tob/tobTime';
 import { DUNGEON_CONTAINER_META, DungeonContainerKind } from '../utils/tob/tobLoot';
 import { hasTileLineOfSight } from '../utils/tob/tobFactions';
+import { getVesselBlurb } from '../utils/tob/tobLiquids';
 import {
   artSeedFromString,
   drawOverworldMarkers,
@@ -5543,6 +5545,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     if (it.powerCell) return `${it.cellCharge ?? 0}⚡`;
     return '';
   };
+  const itemBlurb = (it: TobItem): string => (isVesselItem(it) ? getVesselBlurb(it.description) : it.description);
   const itemPrimaryLabel = (it: TobItem): string | null =>
     it.unidentified
       ? 'Examine'
@@ -5857,7 +5860,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       if (item) {
         return item.unidentified
           ? 'An artifact of unknown purpose. It could be anything, which is the problem.'
-          : item.bookExcerpt || getItemLore(item.name, item.description);
+          : item.bookExcerpt || getItemLore(item.name, itemBlurb(item));
       }
     }
     return terrainLoreAt(at.x, at.y);
@@ -5960,7 +5963,6 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     .filter(Boolean)
     .join('\n');
   const bodyTemp = p.temp ?? 25;
-  const effEgo = getActorEffectiveEgo(p);
   const moveSpeed = getActorMoveSpeed(p);
   const openQuests = (game.quests || []).filter((q) => !q.completed).length;
   const buildPoints = (p.skillPoints ?? 0) + (p.genotype === 'mutant' ? p.mutationPoints ?? 0 : 0);
@@ -6055,13 +6057,21 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
             <Stat k="STR">{p.attrs.str}</Stat>
             <Stat k="AGI">{p.attrs.agi}</Stat>
             <Stat k="TOU">{p.attrs.tou}</Stat>
-            <Stat
-              k="EGO"
-              tone={effEgo > p.attrs.ego ? '#e879f9' : undefined}
-              title={effEgo > p.attrs.ego ? `Base EGO ${p.attrs.ego} + ${effEgo - p.attrs.ego} from worn visages/faces` : `Base EGO ${p.attrs.ego}`}
-            >
-              {effEgo}
-            </Stat>
+            {/* Effective values: worn gear and implants move these three */}
+            {([
+              ['INT', p.attrs.int, getActorEffectiveInt(p)],
+              ['WIL', p.attrs.wil, getActorEffectiveWil(p)],
+              ['EGO', p.attrs.ego, getActorEffectiveEgo(p)],
+            ] as const).map(([k, base, eff]) => (
+              <Stat
+                key={k}
+                k={k}
+                tone={eff > base ? '#e879f9' : eff < base ? '#f87171' : undefined}
+                title={eff === base ? `Base ${k} ${base}` : `Base ${k} ${base} ${eff > base ? '+' : '-'} ${Math.abs(eff - base)} from gear & implants`}
+              >
+                {eff}
+              </Stat>
+            ))}
           </div>
           <div className="shrink-0 flex items-center gap-2">
             <Stat
@@ -6312,7 +6322,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                         return (
                           <div className="text-[9px] text-[#7ca6b2] leading-snug mt-0.5 space-y-0.5 border-t border-[#143038] pt-0.5">
                             <div className="text-[#94a3b8] uppercase tracking-wide">{prov.material} · {prov.era}</div>
-                            <div className="italic">{it.bookExcerpt || getItemLore(it.name, it.description)}</div>
+                            <div className="italic">{it.bookExcerpt || getItemLore(it.name, itemBlurb(it))}</div>
                             <div className="text-[#cbd5e1]">{prov.makersMark}</div>
                           </div>
                         );
@@ -6927,7 +6937,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                                     {staged ? '✓ ' : ''}{getTradeBuyPrice(item, terms)} dr
                                   </span>
                                 </div>
-                                <div className="text-[11px] text-[#a3c6cf] mt-0.5 leading-snug">{item.description}</div>
+                                <div className="text-[11px] text-[#a3c6cf] mt-0.5 leading-snug">{itemBlurb(item)}</div>
                                 <div className="text-[10px] text-[#7fa4ad] mt-0.5 space-y-0.5">
                                   <div className="uppercase tracking-wide text-[#94a3b8]">
                                     {prov.material} · {prov.era} — {prov.makersMark}
@@ -7942,7 +7952,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                   </div>
                 </div>
                 <div className="text-xs leading-relaxed text-[#cfe3e8]">
-                  {it.unidentified ? 'An unidentified artifact. Examine it to learn what it is.' : it.description}
+                  {it.unidentified ? 'An unidentified artifact. Examine it to learn what it is.' : itemBlurb(it)}
                   {!it.unidentified && it.powerCell && (
                     <span className="ml-1.5 text-[#38bdf8] font-bold">
                       [{POWER_CELL_DEFS[it.powerCell].label}: {it.cellCharge ?? 0}]
@@ -8013,7 +8023,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                 })()}
                 {inPack && (
                   <div className="flex flex-wrap gap-1.5 pt-1">
-                    {itemPrimaryLabel(it) && (
+                    {!isVesselItem(it) && itemPrimaryLabel(it) && (
                       <button
                         type="button"
                         onClick={() => doItemPrimary(it)}

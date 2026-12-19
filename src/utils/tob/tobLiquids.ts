@@ -281,6 +281,14 @@ export function isVesselItem<T extends VesselLike>(item: T | null | undefined): 
   return Boolean(item && item.vesselKind && VESSEL_DEFS[item.vesselKind]);
 }
 
+/**
+ * Vessel blurbs describe the container, never its contents (the gauge does that). Items copy their catalog
+ * text when created, so vessels in older saves still open with "Empty N-dram"; drop that on display.
+ */
+export function getVesselBlurb(description: string): string {
+  return description.replace(/^Empty (?=\d+-dram)/, '');
+}
+
 export function getVesselCapacity(item: VesselLike): number {
   if (typeof item.liquidCapacity === 'number' && item.liquidCapacity > 0) return item.liquidCapacity;
   return item.vesselKind ? VESSEL_DEFS[item.vesselKind]?.capacity ?? 0 : 0;
