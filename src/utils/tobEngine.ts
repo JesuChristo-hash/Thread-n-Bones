@@ -89,6 +89,20 @@ import {
 export type { SpaceTimeVortex };
 import { generateProceduralCodex } from './tob/tobLore';
 import {
+  BarterQuote,
+  BarterStatus,
+  MERCHANT_RESTOCK_TURNS,
+  TradeTerms,
+  computeBarterQuote,
+  computeTradeTerms,
+  getTradeBuyPrice,
+  getTradeSellPrice,
+  getTradeStock,
+} from './tob/tobTrade';
+
+export type { BarterQuote, BarterStatus, TradeTerms };
+export { MERCHANT_RESTOCK_TURNS, getTradeBuyPrice, getTradeSellPrice, getTradeStock };
+import {
   PHASE8_ENDGAME_ITEMS,
   isChromePyramid,
   canPierceForceBubble,
@@ -906,6 +920,8 @@ export interface TobActor {
   isMerchant?: boolean;
   waterRitualDone?: boolean;
   shopStock?: TobItem[];
+  /** Turn this merchant last took on stock; undefined means never (or a pre-11.2 save). */
+  lastRestockTurn?: number;
   faction: FactionId;
   genotype?: Genotype;
   mutations: MutationId[];
@@ -3592,12 +3608,7 @@ function createItemFromTemplate(
   };
 }
 
-function createMerchantActor(
-  state: TobGameState,
-  x: number,
-  y: number,
-  name: string
-): TobActor {
+function buildCaravanStock(state: TobGameState): TobItem[] {
   const stock: TobItem[] = [];
   const pool = ITEM_TEMPLATES.filter((it) => it.minDepth <= state.depth + 1 && it.kind !== 'waterskin' && it.kind !== 'ammo');
   for (let i = 0; i < 5; i++) {
@@ -3614,6 +3625,53 @@ function createMerchantActor(
     stock.push(createItemFromTemplate(state, pickOne(state, ingTpls)));
   }
   stock.push(createCodexItem(state));
+  return stock;
+}
+
+/** Residents sell what they grow or make, not the caravan's general stock. */
+const PRODUCE_SELLERS = new Set(['Farmer Odile', 'Goatherd Pell', 'Sefa the Basket-Weaver']);
+
+function sellsProduce(npc: TobActor): boolean {
+  return PRODUCE_SELLERS.has(npc.name.replace(/^Clone of /, ''));
+}
+
+function buildProduceStock(state: TobGameState): TobItem[] {
+  const produce = ITEM_TEMPLATES.filter((t) => Boolean(t.ingredientKind));
+  return [0, 1, 2].map(() => createItemFromTemplate(state, pickOne(state, produce)));
+}
+
+function getMerchantPurse(npc: TobActor): number {
+  if (sellsProduce(npc)) return 40;
+  return npc.id.startsWith('mayor-') ? 80 : 120;
+}
+
+/** Turns until this merchant's next restock; 0 means it happens the next time you talk. */
+export function getMerchantRestockIn(state: TobGameState, npc: TobActor): number {
+  if (!npc.isMerchant || npc.lastRestockTurn === undefined) return 0;
+  return Math.max(0, npc.lastRestockTurn + MERCHANT_RESTOCK_TURNS - state.turn);
+}
+
+/**
+ * Evaluated lazily when the player opens a conversation, so merchants in cached zones and old
+ * saves catch up without a per-turn tick. Mutates `npc`; call only on a cloned state.
+ */
+function restockMerchantIfDue(state: TobGameState, npc: TobActor): void {
+  if (!npc.isMerchant || getMerchantRestockIn(state, npc) > 0) return;
+  const hadStock = npc.shopStock !== undefined;
+  npc.shopStock = sellsProduce(npc) ? buildProduceStock(state) : buildCaravanStock(state);
+  // Never confiscate water the player already spent here.
+  npc.waterDrams = Math.max(npc.waterDrams ?? 0, getMerchantPurse(npc));
+  npc.lastRestockTurn = state.turn;
+  if (hadStock) pushLog(state, `${npc.name} has taken on fresh wares and water.`, 'info');
+}
+
+function createMerchantActor(
+  state: TobGameState,
+  x: number,
+  y: number,
+  name: string
+): TobActor {
+  const stock = buildCaravanStock(state);
   return {
     id: `merchant-${state.nextId++}`,
     name,
@@ -3621,6 +3679,7 @@ function createMerchantActor(
     isMerchant: true,
     waterRitualDone: false,
     shopStock: stock,
+    lastRestockTurn: state.turn,
     faction: 'merchants',
     mutations: [],
     cybernetic: null,
@@ -3718,9 +3777,8 @@ function populateStratum(
         occupied.add(idxOf(pt.x, pt.y));
         const npc = createMerchantActor(state, pt.x, pt.y, spec.name);
         if (spec.resident) {
-          // Residents sell what they grow or make, not the caravan's general stock.
-          const produce = ITEM_TEMPLATES.filter((t) => Boolean(t.ingredientKind));
-          npc.shopStock = [0, 1, 2].map(() => createItemFromTemplate(state, pickOne(state, produce)));
+          npc.shopStock = buildProduceStock(state);
+          npc.waterDrams = getMerchantPurse(npc);
           npc.glyph = spec.resident.glyph;
           npc.color = spec.resident.color;
           npc.hp = npc.maxHp = 24;
@@ -5660,6 +5718,12 @@ function handleEnemyDeath(state: TobGameState, enemy: TobActor, killer?: TobActo
     }
   }
 
+  if (!enemy.isFollower && !enemy.isDormantBody && enemy.inventory.length > 0) {
+    for (const it of enemy.inventory) state.groundItems.push({ ...it, x: enemy.x, y: enemy.y });
+    pushLog(state, `${enemy.name}'s pack spills open: ${enemy.inventory.map((it) => it.name).join(', ')}.`, 'loot');
+    enemy.inventory = [];
+  }
+
   if (enemy.isFollower) {
     pushLog(state, `Your enthralled ${enemy.name} falls in battle!`, 'damage');
     return;
@@ -6281,45 +6345,118 @@ export function performWaterRitual(prev: TobGameState, npcId: string): TobGameSt
   return state;
 }
 
-export function performBuyItem(prev: TobGameState, npcId: string, itemId: string): TobGameState {
-  const npcPrev = prev.enemies.find((e) => e.id === npcId);
-  const item = npcPrev?.shopStock?.find((it) => it.id === itemId);
-  if (!npcPrev || !item) return prev;
-  const price = getTradeBuyPrice(prev.player, item);
-  if (prev.player.waterDrams < price) {
-    const s = cloneForMutation(prev);
-    pushLog(s, `Not enough fresh water (${price} drams required).`, 'water');
-    return s;
-  }
-  const state = cloneForMutation(prev);
-  const npc = state.enemies.find((e) => e.id === npcId)!;
-  npc.shopStock = (npc.shopStock || []).filter((it) => it.id !== itemId);
-  state.player.waterDrams -= price;
-  if (item.kind === 'ammo' && item.ammoKind && item.ammoCount) {
-    const pool = state.player.ammoPool ?? { arrow: state.player.ammo, slug: 0, cell: 0 };
-    pool[item.ammoKind] = (pool[item.ammoKind] ?? 0) + item.ammoCount;
-    state.player.ammoPool = pool;
-    state.player.ammo = pool.arrow + pool.slug + pool.cell;
-    pushLog(state, `Purchased ${item.ammoCount} ${AMMO_LABELS[item.ammoKind]} for ${price} drams of fresh water.`, 'water');
-  } else {
-    state.player.inventory.push({ ...item, x: undefined, y: undefined });
-    pushLog(state, `Purchased ${item.name} for ${price} drams of fresh water.`, 'water');
-  }
-  state.pendingAudio.push('drink');
-  return state;
+/** Price terms between the player and this NPC: Ego, effective faction standing, Water-Sib bond. */
+export function getTradeTerms(state: TobGameState, npc: TobActor): TradeTerms {
+  const effRep = buildEffectiveFactionRep(state.factionRep, state.player, state.sultans);
+  const faction: FactionId = npc.faction === 'player' ? 'merchants' : npc.faction;
+  return computeTradeTerms(
+    attrMod(getActorEffectiveEgo(state.player)),
+    effRep[faction] ?? 0,
+    Boolean(npc.waterRitualDone)
+  );
 }
 
-export function performSellItem(prev: TobGameState, npcId: string, itemId: string): TobGameState {
+/** Dedicated merchants always barter; any other non-hostile NPC does while carrying something. */
+export function canBarterWith(state: TobGameState, npc: TobActor): boolean {
+  if (npc.hp <= 0 || npc.isFollower || npc.isDormantBody) return false;
+  if (npc.isMerchant) return true;
+  return !isHostileToPlayer(state, npc) && getTradeStock<TobItem>(npc).length > 0;
+}
+
+export function quoteBarterTrade(
+  state: TobGameState,
+  npc: TobActor,
+  buyIds: string[],
+  sellIds: string[]
+): BarterQuote<TobItem> {
+  return computeBarterQuote<TobItem>({
+    stock: getTradeStock<TobItem>(npc),
+    satchel: state.player.inventory,
+    buyIds,
+    sellIds,
+    terms: getTradeTerms(state, npc),
+    playerDrams: state.player.waterDrams,
+    traderDrams: npc.waterDrams ?? 0,
+  });
+}
+
+/**
+ * Swaps every staged item and the net water balance in one step, or changes nothing but the log.
+ */
+export function performBarterTrade(
+  prev: TobGameState,
+  npcId: string,
+  buyIds: string[],
+  sellIds: string[]
+): TobGameState {
+  if (prev.gameOver) return prev;
   const npcPrev = prev.enemies.find((e) => e.id === npcId);
-  const item = prev.player.inventory.find((it) => it.id === itemId);
-  if (!npcPrev || !item) return prev;
-  const payout = getTradeSellPrice(prev.player, item);
+  if (!npcPrev || !canBarterWith(prev, npcPrev)) return prev;
+  const quote = quoteBarterTrade(prev, npcPrev, buyIds, sellIds);
+  if (quote.status === 'empty' || quote.status === 'stale') return prev;
+
   const state = cloneForMutation(prev);
+  if (quote.status === 'player_short') {
+    pushLog(state, `Not enough fresh water (${quote.net} drams required).`, 'water');
+    return state;
+  }
+  if (quote.status === 'merchant_short') {
+    pushLog(
+      state,
+      `${npcPrev.name} has only ${npcPrev.waterDrams ?? 0} drams and cannot cover ${-quote.net}. Take goods in exchange.`,
+      'water'
+    );
+    return state;
+  }
+
   const npc = state.enemies.find((e) => e.id === npcId)!;
-  state.player.inventory = state.player.inventory.filter((it) => it.id !== itemId);
-  state.player.waterDrams += payout;
-  npc.shopStock = [...(npc.shopStock || []), { ...item, x: undefined, y: undefined }];
-  pushLog(state, `Sold ${item.name} for ${payout} drams of fresh water.`, 'water');
+  const bought = new Set(quote.buys.map((it) => it.id));
+  const sold = new Set(quote.sells.map((it) => it.id));
+
+  npc.shopStock = npc.shopStock?.filter((it) => !bought.has(it.id));
+  npc.inventory = (npc.inventory ?? []).filter((it) => !bought.has(it.id));
+  for (const bp of npc.bodyParts) {
+    if (bp.equipped && bought.has(bp.equipped.id)) bp.equipped = null;
+  }
+  state.player.inventory = state.player.inventory.filter((it) => !sold.has(it.id));
+
+  const received = quote.sells.map((it) => ({ ...it, x: undefined, y: undefined }));
+  if (npc.isMerchant) npc.shopStock = [...(npc.shopStock ?? []), ...received];
+  else npc.inventory = [...npc.inventory, ...received];
+
+  for (const it of quote.buys) {
+    if (it.kind === 'ammo' && it.ammoKind && it.ammoCount) {
+      const pool = { ...(state.player.ammoPool ?? { arrow: state.player.ammo, slug: 0, cell: 0 }) };
+      pool[it.ammoKind] = (pool[it.ammoKind] ?? 0) + it.ammoCount;
+      state.player.ammoPool = pool;
+      state.player.ammo = pool.arrow + pool.slug + pool.cell;
+    } else {
+      // Poured Cloning Draught twins share item ids with their source.
+      const id = state.player.inventory.some((own) => own.id === it.id) ? `item-${state.nextId++}` : it.id;
+      state.player.inventory.push({ ...it, id, x: undefined, y: undefined });
+    }
+  }
+
+  state.player.waterDrams -= quote.net;
+  npc.waterDrams = (npc.waterDrams ?? 0) + quote.net;
+
+  const soldNames = quote.sells.map((it) => (it.unidentified ? it.unidentifiedName || 'Strange Artifact' : it.name));
+  const boughtNames = quote.buys.map((it) =>
+    it.kind === 'ammo' && it.ammoKind && it.ammoCount ? `${it.ammoCount} ${AMMO_LABELS[it.ammoKind]}` : it.name
+  );
+  const deal =
+    boughtNames.length > 0 && soldNames.length > 0
+      ? `You barter ${soldNames.join(', ')} for ${boughtNames.join(', ')}`
+      : boughtNames.length > 0
+        ? `Purchased ${boughtNames.join(', ')}`
+        : `Sold ${soldNames.join(', ')}`;
+  const balance =
+    quote.net > 0
+      ? `paying ${quote.net} drams of fresh water`
+      : quote.net < 0
+        ? `receiving ${-quote.net} drams of fresh water`
+        : 'an even trade';
+  pushLog(state, `${deal}, ${balance}.`, 'water');
   state.pendingAudio.push('drink');
   return state;
 }
@@ -7402,9 +7539,10 @@ export function performMoveOrAttack(
     }
     if (!forceAttack && (occupant.isMerchant || !isHostileToPlayer(state, occupant))) {
       if (state.player.glotrot) {
-        pushLog(state, 'Your tongue is rotted by Glotrot?you cannot speak to barter! Cure it with a Corpus Draught.', 'damage');
+        pushLog(state, 'Your tongue is rotted by Glotrot—you cannot speak to barter! Cure it with a Corpus Draught.', 'damage');
         return state;
       }
+      restockMerchantIfDue(state, occupant);
       state.activeTradeNpcId = occupant.id;
       pushLog(state, `${occupant.name}: "Live and drink, pilgrim."`, 'water');
       return state;
@@ -11236,20 +11374,6 @@ export function getActorCarryWeight(actor: TobActor): number {
 
 export function isOverburdened(actor: TobActor): boolean {
   return getActorCarryWeight(actor) > getActorCarryCap(actor);
-}
-
-export function getTradeBuyPrice(player: TobActor, item: TobItem): number {
-  if (item.isTradeGood) return Math.max(1, item.valueDrams);
-  const egoMod = attrMod(getActorEffectiveEgo(player));
-  const mult = Math.max(0.65, Math.min(1.35, 1 - egoMod * 0.06));
-  return Math.max(1, Math.round(item.valueDrams * mult));
-}
-
-export function getTradeSellPrice(player: TobActor, item: TobItem): number {
-  if (item.isTradeGood) return Math.max(1, item.valueDrams);
-  const egoMod = attrMod(getActorEffectiveEgo(player));
-  const mult = Math.max(0.35, Math.min(0.85, 0.55 + egoMod * 0.05));
-  return Math.max(1, Math.round(item.valueDrams * mult));
 }
 
 function applyWillpowerCooldown(actor: TobActor, baseCooldown: number): number {

@@ -55,13 +55,12 @@ import {
   OW_H,
   OW_W,
   owIdxOf,
-  performBuyItem,
+  performBarterTrade,
   performEnterZone,
   performExitToOverworld,
   performMoveOrAttack,
   performOverworldMove,
   performPickup,
-  performSellItem,
   performStairs,
   performUnequipPart,
   performUseAbility,
@@ -156,6 +155,12 @@ import {
   getItemWeight,
   getTradeBuyPrice,
   getTradeSellPrice,
+  getTradeStock,
+  getTradeTerms,
+  getMerchantRestockIn,
+  canBarterWith,
+  quoteBarterTrade,
+  getRitualRecruitCost,
   loadTobGameAsync,
   syncTobSaveToCloud,
   loadTobSaveFromCloud,
@@ -228,6 +233,7 @@ const LOG_TONE_CLASS: Record<LogTone, string> = {
 };
 
 const ALL_MUTATIONS = Object.keys(MUTATION_DEFS) as MutationId[];
+const EMPTY_TRADE_OFFER: { buyIds: string[]; sellIds: string[] } = { buyIds: [], sellIds: [] };
 const ALL_CYBERNETICS = Object.keys(CYBERNETIC_DEFS) as CyberneticId[];
 const DISPLAY_FACTIONS: Array<Exclude<FactionId, 'player'>> = ALL_NON_PLAYER_FACTIONS;
 
@@ -1848,6 +1854,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   const [ccCursorByStep, setCcCursorByStep] = useState<Partial<Record<string, number>>>({});
   const ccKeyRef = useRef<((e: KeyboardEvent) => boolean) | null>(null);
   const invKeyRef = useRef<((e: KeyboardEvent) => boolean) | null>(null);
+  const tradeKeyRef = useRef<((e: KeyboardEvent) => boolean) | null>(null);
+  const [tradeOffer, setTradeOffer] = useState(EMPTY_TRADE_OFFER);
   const [invPane, setInvPane] = useState<'equip' | 'pack'>('equip');
   const [invTab, setInvTab] = useState<'gear' | 'tinker'>('gear');
   const [invEquipIdx, setInvEquipIdx] = useState(0);
@@ -1874,6 +1882,11 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   useEffect(() => {
     if (!showInventory) setInvSwapPartId(null);
   }, [showInventory]);
+
+  // A staged barter offer never outlives its conversation.
+  useEffect(() => {
+    setTradeOffer(EMPTY_TRADE_OFFER);
+  }, [game.activeTradeNpcId]);
 
   useEffect(() => {
     if (!showInventory) return;
@@ -2390,7 +2403,10 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         return;
       }
 
-      if (game.activeTradeNpcId) return;
+      if (game.activeTradeNpcId) {
+        if (tradeKeyRef.current?.(e)) e.preventDefault();
+        return;
+      }
 
       if (e.key === '?' && !e.ctrlKey) {
         e.preventDefault();
@@ -4827,6 +4843,32 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   const tradeNpc = game.activeTradeNpcId
     ? game.enemies.find((e) => e.id === game.activeTradeNpcId) ?? null
     : null;
+  const tradeStock = tradeNpc ? getTradeStock<TobItem>(tradeNpc) : [];
+  // Drop staged ids whose item has since left either side (services, rituals).
+  const stagedBuyIds = tradeOffer.buyIds.filter((id) => tradeStock.some((it) => it.id === id));
+  const stagedSellIds = tradeOffer.sellIds.filter((id) => p.inventory.some((it) => it.id === id));
+  const tradeQuote = tradeNpc ? quoteBarterTrade(game, tradeNpc, stagedBuyIds, stagedSellIds) : null;
+  const clearTradeOffer = () => setTradeOffer(EMPTY_TRADE_OFFER);
+  const toggleTradeItem = (side: 'buyIds' | 'sellIds', id: string) =>
+    setTradeOffer((prev) => ({
+      ...prev,
+      [side]: prev[side].includes(id) ? prev[side].filter((x) => x !== id) : [...prev[side], id],
+    }));
+  const confirmTradeOffer = () => {
+    if (!tradeNpc || tradeQuote?.status !== 'ok') return;
+    const npcId = tradeNpc.id;
+    applyUpdate((prev) => performBarterTrade(prev, npcId, stagedBuyIds, stagedSellIds));
+    clearTradeOffer();
+  };
+  tradeKeyRef.current = tradeNpc
+    ? (e: KeyboardEvent) => {
+        if (e.ctrlKey) return false;
+        if (e.key === 'Enter') confirmTradeOffer();
+        else if (e.key === 'x' || e.key === 'X') clearTradeOffer();
+        else return false;
+        return true;
+      }
+    : null;
   const currentOw = game.overworld[owIdxOf(game.owX, game.owY)];
 
   // ---- Inventory & Equipment screen model (Qud-style limb tree + categorized pack) ----
@@ -5910,13 +5952,47 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
           )}
 
           {/* Trade & Water Ritual Modal */}
-          {tradeNpc && !game.gameOver && (() => {
+          {tradeNpc && tradeQuote && !game.gameOver && (() => {
             const prof = getNpcProfile(tradeNpc);
             const fKey = (tradeNpc.faction === 'player' ? 'merchants' : tradeNpc.faction) as Exclude<FactionId, 'player'>;
             const proto = FACTION_RITUAL_PROTOCOLS[fKey] || FACTION_RITUAL_PROTOCOLS.merchants;
             const fRep = game.factionRep[tradeNpc.faction] ?? 0;
             const nextSkill = (Object.keys(SKILL_DEFS) as SkillId[]).find((sk) => !p.skills?.includes(sk));
-            const stock = tradeNpc.shopStock || [];
+            const terms = getTradeTerms(game, tradeNpc);
+            const canBarter = canBarterWith(game, tradeNpc);
+            const recruitCost = getRitualRecruitCost(p, tradeNpc);
+            const traderDrams = tradeNpc.waterDrams ?? 0;
+            const restockIn = getMerchantRestockIn(game, tradeNpc);
+            const wornIds = new Set(
+              tradeNpc.isMerchant ? [] : tradeNpc.bodyParts.filter((bp) => bp.equipped).map((bp) => bp.equipped!.id)
+            );
+            const pct = (n: number) => `${Math.round(n * 100)}%`;
+            const signedPct = (n: number) => `${n >= 0 ? '+' : ''}${Math.round(n * 1000) / 10}%`;
+            const spreadTitle =
+              `Ego modifier ${terms.egoMod >= 0 ? '+' : ''}${terms.egoMod} · ` +
+              `Reputation ${terms.rep} (${signedPct(terms.repNudge)}) · ` +
+              `Water-Sib ${terms.sibNudge > 0 ? signedPct(terms.sibNudge) : 'not bonded'}`;
+            const sellLabel = (it: TobItem) => (it.unidentified ? it.unidentifiedName || 'Strange Artifact' : it.name);
+            const tradeGoodBadge = (
+              <span className="px-1 border border-[#fde047]/60 bg-[#262009] text-[9px] font-bold uppercase text-[#fef08a] shrink-0">
+                Trade Good (100%)
+              </span>
+            );
+            const { net, status } = tradeQuote;
+            const balanceText =
+              status === 'empty'
+                ? 'Nothing staged'
+                : net > 0
+                  ? `You pay ${net} dr`
+                  : net < 0
+                    ? `${tradeNpc.isMerchant ? 'Merchant' : 'Trader'} owes ${-net} dr`
+                    : 'Even trade';
+            const shortText =
+              status === 'player_short'
+                ? `You are ${net - p.waterDrams} dr short`
+                : status === 'merchant_short'
+                  ? `They hold only ${traderDrams} dr — take goods instead`
+                  : null;
 
             return (
               <div
@@ -5934,7 +6010,12 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                         {tradeNpc.name} — Water Exchange
                       </span>
                       <span className="text-[10px] text-[#7fa4ad] shrink-0">
-                        Fresh Water: <strong className="text-[#38bdf8]">{p.waterDrams} dr</strong>
+                        You: <strong className="text-[#38bdf8]">{p.waterDrams} dr</strong>
+                        {' · '}Them: <strong className="text-[#38bdf8]">{traderDrams} dr</strong>
+                      </span>
+                      <span className="text-[10px] text-[#7fa4ad] shrink-0 cursor-help" title={spreadTitle}>
+                        Buy <strong className="text-[#fde047]">{pct(terms.buyMult)}</strong>
+                        {' · '}Sell <strong className="text-[#4ade80]">{pct(terms.sellMult)}</strong>
                       </span>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
@@ -6031,11 +6112,11 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                           {!tradeNpc.isMerchant && !tradeNpc.isFollower && !tradeNpc.isBoss && (
                             <button
                               type="button"
-                              disabled={fRep < 150}
+                              disabled={fRep < recruitCost}
                               onClick={() => applyUpdate((prev) => performRitualRecruit(prev, tradeNpc.id))}
                               className="px-2 py-0.5 border border-[#4ade80]/70 bg-[#0e291d] hover:bg-[#16422e] disabled:opacity-40 text-[10px] font-bold uppercase text-[#bbf7d0] cursor-pointer disabled:cursor-not-allowed"
                             >
-                              Recruit (-150 Rep)
+                              Recruit (-{recruitCost} Rep)
                             </button>
                           )}
                         </div>
@@ -6052,33 +6133,49 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                     {/* Merchant Wares */}
                     <div className="flex flex-col min-h-0">
                       <div className="px-3 py-1.5 bg-[#061115] border-b border-[#183640] flex items-center justify-between text-[10px] font-bold uppercase tracking-[0.14em] text-[#38bdf8] shrink-0">
-                        <span>Merchant Wares ({stock.length})</span>
-                        <span className="text-[#6e929c] normal-case tracking-normal font-normal">Click to buy</span>
+                        <span>
+                          {tradeNpc.isMerchant ? 'Merchant Wares' : 'Carried Gear'} ({tradeStock.length})
+                        </span>
+                        <span className="text-[#6e929c] normal-case tracking-normal font-normal">
+                          {tradeNpc.isMerchant ? `Restock in ${restockIn} turns · ` : ''}Click to stage
+                        </span>
                       </div>
                       <div className="flex-1 overflow-y-auto p-2.5 space-y-1.5">
-                        {stock.length === 0 ? (
-                          <div className="text-xs text-[#5d828a] italic p-1">Sold out.</div>
+                        {tradeStock.length === 0 ? (
+                          <div className="text-xs text-[#5d828a] italic p-1">
+                            {tradeNpc.isMerchant ? 'Sold out.' : `${tradeNpc.name} carries nothing to trade.`}
+                          </div>
                         ) : (
-                          stock.map((item) => {
-                            const canAfford = p.waterDrams >= item.valueDrams;
+                          tradeStock.map((item) => {
+                            const staged = stagedBuyIds.includes(item.id);
                             const prov = getItemProvenance(item, game.sultans);
                             return (
                               <button
                                 key={item.id}
                                 type="button"
-                                onClick={() => applyUpdate((prev) => performBuyItem(prev, tradeNpc.id, item.id))}
+                                aria-pressed={staged}
+                                disabled={!canBarter}
+                                onClick={() => toggleTradeItem('buyIds', item.id)}
                                 className={`w-full text-left px-2.5 py-2 border cursor-pointer transition-colors ${
-                                  canAfford
-                                    ? 'bg-[#0a181e] hover:bg-[#132c36] border-[#1f444f] hover:border-[#38bdf8]'
-                                    : 'bg-[#081318] border-[#173038] opacity-65 hover:opacity-90'
+                                  staged
+                                    ? 'bg-[#0c2d3f] border-[#38bdf8]'
+                                    : 'bg-[#0a181e] hover:bg-[#132c36] border-[#1f444f] hover:border-[#38bdf8]'
                                 }`}
                               >
                                 <div className="flex justify-between gap-2 text-xs">
-                                  <span style={{ color: item.color }} className="font-bold truncate">
-                                    [{item.glyph}] {item.name}
+                                  <span className="flex items-center gap-1.5 min-w-0">
+                                    <span style={{ color: item.color }} className="font-bold truncate">
+                                      [{item.glyph}] {item.name}
+                                    </span>
+                                    {item.isTradeGood && tradeGoodBadge}
+                                    {wornIds.has(item.id) && (
+                                      <span className="px-1 border border-[#2f6370] text-[9px] font-bold uppercase text-[#9ab7be] shrink-0">
+                                        Worn
+                                      </span>
+                                    )}
                                   </span>
-                                  <span className={`font-bold shrink-0 ${canAfford ? 'text-[#38bdf8]' : 'text-[#f87171]'}`}>
-                                    {item.valueDrams} dr
+                                  <span className="font-bold shrink-0 text-[#38bdf8]">
+                                    {staged ? '✓ ' : ''}{getTradeBuyPrice(item, terms)} dr
                                   </span>
                                 </div>
                                 <div className="text-[11px] text-[#a3c6cf] mt-0.5 leading-snug">{item.description}</div>
@@ -6104,38 +6201,100 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                     <div className="flex flex-col min-h-0">
                       <div className="px-3 py-1.5 bg-[#061115] border-b border-[#183640] flex items-center justify-between text-[10px] font-bold uppercase tracking-[0.14em] text-[#4ade80] shrink-0">
                         <span>Your Satchel ({p.inventory.length})</span>
-                        <span className="text-[#6e929c] normal-case tracking-normal font-normal">Click to sell (70%)</span>
+                        <span className="text-[#6e929c] normal-case tracking-normal font-normal">Click to stage</span>
                       </div>
                       <div className="flex-1 overflow-y-auto p-2.5 space-y-1.5">
                         {p.inventory.length === 0 ? (
                           <div className="text-xs text-[#5d828a] italic p-1">Nothing to sell.</div>
                         ) : (
-                          p.inventory.map((item) => (
-                            <button
-                              key={item.id}
-                              type="button"
-                              onClick={() => applyUpdate((prev) => performSellItem(prev, tradeNpc.id, item.id))}
-                              className="w-full text-left px-2.5 py-2 bg-[#0a181e] hover:bg-[#132b26] border border-[#1d3d45] hover:border-[#4ade80] cursor-pointer transition-colors"
-                            >
-                              <div className="flex justify-between gap-2 text-xs">
-                                <span style={{ color: item.color }} className="font-bold truncate">
-                                  [{item.glyph}] {item.unidentified ? item.unidentifiedName || 'Strange Artifact' : item.name}
-                                </span>
-                                <span className="text-[#4ade80] font-bold shrink-0">
-                                  +{Math.max(1, Math.floor(item.valueDrams * 0.7))} dr
-                                </span>
-                              </div>
-                            </button>
-                          ))
+                          p.inventory.map((item) => {
+                            const staged = stagedSellIds.includes(item.id);
+                            return (
+                              <button
+                                key={item.id}
+                                type="button"
+                                aria-pressed={staged}
+                                disabled={!canBarter}
+                                onClick={() => toggleTradeItem('sellIds', item.id)}
+                                className={`w-full text-left px-2.5 py-2 border cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
+                                  staged
+                                    ? 'bg-[#0e291d] border-[#4ade80]'
+                                    : 'bg-[#0a181e] hover:bg-[#132b26] border-[#1d3d45] hover:border-[#4ade80]'
+                                }`}
+                              >
+                                <div className="flex justify-between gap-2 text-xs">
+                                  <span className="flex items-center gap-1.5 min-w-0">
+                                    <span style={{ color: item.color }} className="font-bold truncate">
+                                      [{item.glyph}] {sellLabel(item)}
+                                    </span>
+                                    {item.isTradeGood && tradeGoodBadge}
+                                  </span>
+                                  <span className="text-[#4ade80] font-bold shrink-0">
+                                    {staged ? '✓ ' : ''}+{getTradeSellPrice(item, terms)} dr
+                                  </span>
+                                </div>
+                              </button>
+                            );
+                          })
                         )}
                       </div>
                     </div>
                   </div>
 
+                  {/* Barter Ledger */}
+                  <div className="px-3 py-2 border-t border-[#1f444f] bg-[#0a1b21] flex items-center justify-between gap-3 shrink-0">
+                    <div className="min-w-0 flex-1 text-[10px] text-[#7fa4ad] space-y-0.5">
+                      <div className="truncate">
+                        You receive <strong className="text-[#38bdf8]">({tradeQuote.buyTotal} dr)</strong>:{' '}
+                        {tradeQuote.buys.map((it) => it.name).join(', ') || '—'}
+                      </div>
+                      <div className="truncate">
+                        You give <strong className="text-[#4ade80]">({tradeQuote.sellTotal} dr)</strong>:{' '}
+                        {tradeQuote.sells.map(sellLabel).join(', ') || '—'}
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <div
+                        className={`text-xs font-bold ${
+                          shortText
+                            ? 'text-[#f87171]'
+                            : status === 'empty'
+                              ? 'text-[#5d828a]'
+                              : net > 0
+                                ? 'text-[#38bdf8]'
+                                : net < 0
+                                  ? 'text-[#4ade80]'
+                                  : 'text-[#fde047]'
+                        }`}
+                      >
+                        {balanceText}
+                      </div>
+                      {shortText && <div className="text-[10px] text-[#fca5a5]">{shortText}</div>}
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        disabled={status === 'empty'}
+                        onClick={clearTradeOffer}
+                        className="px-2 py-1 bg-[#0a171c] hover:bg-[#13303a] border border-[#2f6370] text-[10px] font-bold uppercase text-[#9ab7be] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                      >
+                        Clear Offer
+                      </button>
+                      <button
+                        type="button"
+                        disabled={status !== 'ok'}
+                        onClick={confirmTradeOffer}
+                        className="px-2 py-1 bg-[#0c2d3f] hover:bg-[#124560] border border-[#38bdf8] text-[10px] font-bold uppercase text-[#e0f2fe] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                      >
+                        Confirm Trade
+                      </button>
+                    </div>
+                  </div>
+
                   {/* Footer */}
                   <div className="px-3 py-1 border-t border-[#1f444f] bg-[#061115] text-[10px] text-[#6e929c] flex items-center justify-between shrink-0">
-                    <span>Fresh water is currency across Tob. Higher Ego improves trade standing.</span>
-                    <span>[ESC] Close</span>
+                    <span>Ego, faction standing and the Water Ritual all improve your rates.</span>
+                    <span>[ENTER] Confirm · [X] Clear · [ESC] Close</span>
                   </div>
                 </div>
               </div>
