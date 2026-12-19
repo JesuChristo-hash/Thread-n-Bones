@@ -229,6 +229,13 @@ import {
 import { getTobTime, formatClockReadout, formatTobDate, TURNS_PER_HOUR } from '../utils/tob/tobTime';
 import { DUNGEON_CONTAINER_META, DungeonContainerKind } from '../utils/tob/tobLoot';
 import { hasTileLineOfSight } from '../utils/tob/tobFactions';
+import {
+  artSeedFromString,
+  drawOverworldMarkers,
+  drawOverworldTerrain,
+  getOverworldArtKey,
+  OverworldArtView,
+} from '../utils/tob/tobOverworldArt';
 
 export interface CavernsOfTobScreenProps {
   onExit: () => void;
@@ -1699,13 +1706,13 @@ const EffectChips: React.FC<{ chips: EffectChip[] }> = ({ chips }) => {
     if (fit < chips.length) setVisible(Math.max(0, fit - 1));
   }, [visible, signature, chips.length]);
   if (chips.length === 0) {
-    return <div className="text-[11px] text-[#b7d0d6]">Healthy</div>;
+    return <div className="flex-1 text-[10px] leading-[15px] text-[#5e8089]">Healthy</div>;
   }
   const hidden = chips.slice(visible);
   return (
     <div
       ref={boxRef}
-      className="relative flex-1 min-h-0 flex flex-wrap content-start gap-1 overflow-hidden"
+      className="relative flex-1 min-w-0 min-h-0 flex flex-wrap content-start gap-1 overflow-hidden"
       title={chips.map((c) => `${c.label} - ${c.title}`).join('\n')}
     >
       {chips.slice(0, visible).map((c) => (
@@ -1722,7 +1729,7 @@ const EffectChips: React.FC<{ chips: EffectChip[] }> = ({ chips }) => {
           className="px-1 text-[10px] leading-[13px] border border-[#5eead4]/60 text-[#5eead4] font-bold whitespace-nowrap"
           title={hidden.map((c) => `${c.label} - ${c.title}`).join('\n')}
         >
-          +{hidden.length} more
+          +{hidden.length}
         </span>
       )}
     </div>
@@ -1745,7 +1752,7 @@ const DockBtn: React.FC<{
     disabled={state === 'disabled'}
     onClick={onClick}
     title={title}
-    className={`flex-1 basis-0 min-w-0 max-w-[210px] h-full px-1.5 border flex items-center gap-1.5 text-left text-[11px] transition-colors ${
+    className={`flex-[0_1_auto] min-w-0 max-w-[210px] h-full px-1.5 border flex items-center gap-1.5 text-left text-[11px] leading-none overflow-hidden transition-colors ${
       state === 'active'
         ? 'bg-[#1c2b3a] border-[#fde047] text-white'
         : state === 'ready'
@@ -1762,6 +1769,40 @@ const DockBtn: React.FC<{
       <span className="ml-auto shrink-0 text-[9px] px-1 bg-[#071216] border border-[#2a5660] text-[#fde047]">{hotkey}</span>
     )}
   </button>
+);
+
+/** Icon + keycap pill for the top ribbon; the tooltip carries the full name. */
+const NavPill: React.FC<{
+  icon: React.ReactNode;
+  k: string;
+  title: string;
+  tone: string;
+  active?: boolean;
+  badge?: number;
+  className?: string;
+  onClick: (e: React.MouseEvent<HTMLButtonElement>) => void;
+}> = ({ icon, k, title, tone, active, badge, className, onClick }) => (
+  <button
+    type="button"
+    title={title}
+    aria-label={title}
+    onClick={onClick}
+    className={`h-[18px] px-1 border flex items-center gap-1 text-[10px] leading-none font-bold cursor-pointer ${
+      active ? 'bg-[#173d4a] border-[#5eead4]' : 'bg-[#0e2228] hover:bg-[#173640] border-[#2a5660]'
+    } ${className ?? ''}`}
+    style={{ color: tone }}
+  >
+    {icon}
+    {badge ? <span className="text-[#fef08a]">{badge}</span> : null}
+    <span className="text-[#fde047]">{k}</span>
+  </button>
+);
+
+/** One "LABEL value" telemetry cell. */
+const Stat: React.FC<{ k: string; tone?: string; title?: string; children: React.ReactNode }> = ({ k, tone, title, children }) => (
+  <span className="text-[#7fa4ad]" title={title}>
+    {k} <strong style={{ color: tone ?? '#ffffff' }}>{children}</strong>
+  </span>
 );
 
 type TobPanelId = 'inventory' | 'factions' | 'journal' | 'skills' | 'campfire' | 'nook';
@@ -2008,6 +2049,22 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   const [cookIngB, setCookIngB] = useState<CookingIngredientChoice>('brine_salt');
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  // Phase 13.4: the overworld terrain layer is painted once per reveal/resize; hovers only redraw markers on top.
+  const overworldLayerRef = useRef<{ key: string; canvas: HTMLCanvasElement } | null>(null);
+  const [viewportTick, setViewportTick] = useState(0);
+  useEffect(() => {
+    let raf = 0;
+    // Wait a frame: the app shell applies its stage scale in response to the same resize event.
+    const onResize = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => setViewportTick((v) => v + 1));
+    };
+    window.addEventListener('resize', onResize);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('resize', onResize);
+    };
+  }, []);
   const minimapRef = useRef<HTMLCanvasElement | null>(null);
   const logContainerRef = useRef<HTMLDivElement | null>(null);
   const { getSprite, loadedVersion } = useTintedSpriteCache();
@@ -3023,173 +3080,53 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     if (!ctx) return;
 
     const dpr = window.devicePixelRatio || 1;
-    if (canvas.width !== CANVAS_W * dpr || canvas.height !== CANVAS_H * dpr) {
-      canvas.width = CANVAS_W * dpr;
-      canvas.height = CANVAS_H * dpr;
+    const shown = canvas.getBoundingClientRect();
+
+    if (game.viewMode === 'overworld') {
+      // Cartography is drawn at native device resolution, so nothing is resampled at any stage scale.
+      const view: OverworldArtView = {
+        tiles: game.overworld,
+        cols: OW_W,
+        rows: OW_H,
+        width: Math.max(OW_W, Math.round(shown.width * dpr)),
+        height: Math.max(OW_H, Math.round(shown.height * dpr)),
+        seed: artSeedFromString(game.seed),
+      };
+      if (canvas.width !== view.width || canvas.height !== view.height) {
+        canvas.width = view.width;
+        canvas.height = view.height;
+      }
+      const key = getOverworldArtKey(view);
+      let layer = overworldLayerRef.current;
+      if (!layer || layer.key !== key) {
+        const layerCanvas = layer?.canvas ?? document.createElement('canvas');
+        layerCanvas.width = view.width;
+        layerCanvas.height = view.height;
+        const layerCtx = layerCanvas.getContext('2d');
+        if (!layerCtx) return;
+        drawOverworldTerrain(layerCtx, view);
+        layer = { key, canvas: layerCanvas };
+        overworldLayerRef.current = layer;
+      }
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(layer.canvas, 0, 0);
+      drawOverworldMarkers(ctx, view, { x: game.owX, y: game.owY }, hoverTile);
+      return;
     }
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    // Whole-number supersampling keeps tile edges and sprites seam-free while matching the enlarged playfield.
+    const res = Math.max(1, Math.min(4, Math.ceil((shown.width * dpr) / CANVAS_W - 0.05)));
+    if (canvas.width !== CANVAS_W * res || canvas.height !== CANVAS_H * res) {
+      canvas.width = CANVAS_W * res;
+      canvas.height = CANVAS_H * res;
+    }
+    ctx.setTransform(res, 0, 0, res, 0, 0);
     ctx.imageSmoothingEnabled = false;
 
     ctx.fillStyle = '#040a0c';
     ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-
-    if (game.viewMode === 'overworld') {
-      const biomeBg: Record<string, string> = {
-        salt_dunes: '#1b170e',
-        bone_jungle: '#071d14',
-        banana_grove: '#14210b',
-        kiln_ruins: '#211112',
-        fungal_marshes: '#181028',
-        mountains: '#141f27',
-        river: '#0a3254',
-        settlement: '#0c3042',
-        brine_reef: '#07272d',
-        glass_steppe: '#201509',
-        salt_canyons: '#26120a',
-      };
-
-      for (const tile of game.overworld) {
-        const px = tile.x * TILE_W;
-        const py = tile.y * TILE_H;
-        const cx = px + TILE_W / 2;
-        const cy = py + TILE_H / 2 + 1;
-        const isCurrent = tile.x === game.owX && tile.y === game.owY;
-        const isHovered = Boolean(hoverTile && hoverTile.x === tile.x && hoverTile.y === tile.y);
-        const isRevealedSite =
-          typeof tile.historicSiteSultanIdx === 'number' && (tile.historicSiteRevealed || tile.visited);
-
-        ctx.fillStyle = biomeBg[tile.biome] || '#061013';
-        ctx.fillRect(px, py, TILE_W, TILE_H);
-
-        // Subtle terrain cell separation for visited tiles
-        if (tile.visited || isCurrent) {
-          ctx.strokeStyle = 'rgba(255, 255, 255, 0.045)';
-          ctx.lineWidth = 1;
-          ctx.strokeRect(px + 0.5, py + 0.5, TILE_W - 1, TILE_H - 1);
-        }
-
-        // Base terrain glyph (drawn once per tile)
-        ctx.globalAlpha = tile.visited || isCurrent ? 0.96 : 0.52;
-        ctx.fillStyle = tile.color;
-
-        if (tile.biome === 'river') {
-          ctx.fillStyle = '#155e8a';
-          ctx.fillRect(px, py, TILE_W, TILE_H);
-          ctx.fillStyle = '#7dd3fc';
-          ctx.font = 'bold 14px "DejaVu Sans Mono", monospace';
-          ctx.fillText((tile.x + tile.y) % 2 === 0 ? '≈' : '~', cx, cy);
-        } else if (tile.biome === 'mountains') {
-          ctx.font = 'bold 15px "DejaVu Sans Mono", monospace';
-          ctx.fillText((tile.x + tile.y) % 3 === 0 ? '▲' : '^', cx, cy);
-        } else if (tile.biome === 'bone_jungle') {
-          ctx.font = 'bold 15px "DejaVu Sans Mono", monospace';
-          ctx.fillText((tile.x + tile.y) % 2 === 0 ? '♣' : '♠', cx, cy);
-        } else if (tile.biome === 'banana_grove') {
-          ctx.font = 'bold 15px "DejaVu Sans Mono", monospace';
-          ctx.fillText('¥', cx, cy);
-        } else if (tile.biome === 'salt_dunes') {
-          ctx.font = '14px "DejaVu Sans Mono", monospace';
-          ctx.fillText((tile.x * 3 + tile.y) % 2 === 0 ? '~' : '≈', cx, cy);
-        } else if (tile.biome === 'brine_reef') {
-          ctx.font = 'bold 14px "DejaVu Sans Mono", monospace';
-          ctx.fillText((tile.x + tile.y) % 2 === 0 ? '◊' : '♦', cx, cy);
-        } else if (tile.biome === 'glass_steppe') {
-          ctx.font = 'bold 14px "DejaVu Sans Mono", monospace';
-          ctx.fillText((tile.x + tile.y) % 2 === 0 ? '≡' : '═', cx, cy);
-        } else if (tile.biome === 'salt_canyons') {
-          ctx.font = 'bold 15px "DejaVu Sans Mono", monospace';
-          ctx.fillText((tile.x * 2 + tile.y) % 3 === 0 ? '⊓' : '∩', cx, cy);
-        } else if (tile.biome === 'settlement') {
-          ctx.fillStyle = '#0e3c52';
-          ctx.fillRect(px + 1, py + 1, TILE_W - 2, TILE_H - 2);
-          ctx.strokeStyle = '#38bdf8';
-          ctx.lineWidth = 1.25;
-          ctx.strokeRect(px + 1.5, py + 1.5, TILE_W - 3, TILE_H - 3);
-          ctx.fillStyle = '#7dd3fc';
-          ctx.font = 'bold 17px "DejaVu Sans Mono", monospace';
-          ctx.fillText('♦', cx, cy);
-        } else {
-          ctx.font = 'bold 14px "DejaVu Sans Mono", monospace';
-          ctx.fillText(tile.glyph, cx, cy);
-        }
-
-        // Uncharted fog veil (keeps biome silhouettes readable without blinding landmarks)
-        if (!tile.visited && !isCurrent && !tile.landmarkId && tile.biome !== 'settlement' && !isRevealedSite) {
-          ctx.globalAlpha = 1;
-          ctx.fillStyle = 'rgba(3, 8, 11, 0.34)';
-          ctx.fillRect(px, py, TILE_W, TILE_H);
-        }
-        ctx.globalAlpha = 1;
-
-        // Dedicated landmark badge pass (runs independently of host biome)
-        if (tile.landmarkId) {
-          const lmColor =
-            tile.landmarkId === 'rust_wells'
-              ? '#fb923c'
-              : tile.landmarkId === 'golgotha_pit'
-                ? '#a3e635'
-                : '#38bdf8';
-          const lmFill =
-            tile.landmarkId === 'rust_wells'
-              ? 'rgba(249, 115, 22, 0.24)'
-              : tile.landmarkId === 'golgotha_pit'
-                ? 'rgba(132, 204, 22, 0.22)'
-                : 'rgba(56, 189, 248, 0.26)';
-          const lmGlyph =
-            tile.landmarkId === 'rust_wells' ? '╬' : tile.landmarkId === 'golgotha_pit' ? '▼' : '▲';
-          ctx.fillStyle = '#071216';
-          ctx.fillRect(px + 1, py + 1, TILE_W - 2, TILE_H - 2);
-          ctx.fillStyle = lmFill;
-          ctx.fillRect(px + 1, py + 1, TILE_W - 2, TILE_H - 2);
-          ctx.strokeStyle = lmColor;
-          ctx.lineWidth = 1.75;
-          ctx.strokeRect(px + 1.5, py + 1.5, TILE_W - 3, TILE_H - 3);
-          ctx.fillStyle = lmColor;
-          ctx.font = 'bold 16px "DejaVu Sans Mono", monospace';
-          ctx.fillText(lmGlyph, cx, cy);
-        }
-
-        // Charted Sultan Historic Site badge (Ω)
-        if (isRevealedSite) {
-          ctx.fillStyle = 'rgba(12, 10, 4, 0.72)';
-          ctx.fillRect(px + 1, py + 1, TILE_W - 2, TILE_H - 2);
-          ctx.fillStyle = 'rgba(250, 204, 21, 0.24)';
-          ctx.fillRect(px + 1, py + 1, TILE_W - 2, TILE_H - 2);
-          ctx.strokeStyle = '#facc15';
-          ctx.lineWidth = 1.5;
-          ctx.strokeRect(px + 1.5, py + 1.5, TILE_W - 3, TILE_H - 3);
-          ctx.fillStyle = '#fde047';
-          ctx.font = 'bold 16px "DejaVu Sans Mono", monospace';
-          ctx.fillText('Ω', cx, cy);
-        }
-
-        // Hover reticle on overworld tiles
-        if (isHovered && !isCurrent) {
-          ctx.fillStyle = 'rgba(94, 234, 212, 0.14)';
-          ctx.fillRect(px, py, TILE_W, TILE_H);
-          ctx.strokeStyle = '#5eead4';
-          ctx.lineWidth = 1.5;
-          ctx.strokeRect(px + 1, py + 1, TILE_W - 2, TILE_H - 2);
-        }
-
-        // High-contrast current player tile (@)
-        if (isCurrent) {
-          ctx.fillStyle = 'rgba(10, 14, 16, 0.82)';
-          ctx.fillRect(px + 2, py + 2, TILE_W - 4, TILE_H - 4);
-          ctx.fillStyle = 'rgba(253, 224, 71, 0.22)';
-          ctx.fillRect(px, py, TILE_W, TILE_H);
-          ctx.strokeStyle = '#fde047';
-          ctx.lineWidth = 2;
-          ctx.strokeRect(px + 1, py + 1, TILE_W - 2, TILE_H - 2);
-          ctx.fillStyle = '#fef08a';
-          ctx.font = 'bold 17px "DejaVu Sans Mono", monospace';
-          ctx.fillText('@', cx, cy);
-        }
-      }
-      return;
-    }
 
     // Local Zone Render — per-biome palettes for surface zones, shifting darker/colder in deep strata
     const activeOwTile = game.overworld[owIdxOf(game.owX, game.owY)];
@@ -4110,7 +4047,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       ctx.lineWidth = 1;
       ctx.strokeRect(hoverTile.x * TILE_W + 1, hoverTile.y * TILE_H + 1, TILE_W - 2, TILE_H - 2);
     }
-  }, [phase, game, lookCursor, hoverTile, targetingAbility, targetingMissile, targetingGrenadeId, targetingPour, targetingSplashId, getSprite, loadedVersion, altOverlay]);
+  }, [phase, game, lookCursor, hoverTile, targetingAbility, targetingMissile, targetingGrenadeId, targetingPour, targetingSplashId, getSprite, loadedVersion, altOverlay, viewportTick]);
 
   // Zone Minimap Canvas
   useEffect(() => {
@@ -5832,27 +5769,56 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   const inspectedText =
     game.viewMode === 'overworld'
       ? owInfoStrip
-      : targetingMissile
-        ? `FIRE MISSILE: Click visible foe or press Enter (${AMMO_LABELS[getMissileAmmoKind(getPlayerMissileWeapon(p))]}: ${getActorAmmoCount(p, getMissileAmmoKind(getPlayerMissileWeapon(p)))}) \u2014 Esc cancel`
-        : targetingAbility
-          ? `TARGETING [${MUTATION_DEFS[targetingAbility].name.toUpperCase()}]: Click tile or press Enter (Esc cancel)`
-        : targetingGrenadeId
-          ? 'THROWING GRENADE: Aim the 3x3 blast (max 9 tiles) \u2014 Click or Enter, Esc cancel'
-        : targetingSplashId
-          ? (() => {
-              const sv = p.inventory.find((i) => i.id === targetingSplashId);
-              if (!sv || !isVesselItem(sv)) return 'SPLASH: vessel missing \u2014 Esc cancel';
-              const shat = VESSEL_DEFS[sv.vesselKind].shatters;
-              const liq = sv.liquidKind ? LIQUID_DEFS[sv.liquidKind].label.toUpperCase() : 'NOTHING';
-              return shat
-                ? `THROWING ${sv.name.toUpperCase()} (${liq}): 3x3 burst, max ${PHIAL_THROW_RANGE} tiles, needs a clear line \u2014 Click or Enter, Esc cancel`
-                : `SPLASHING ${liq} from ${sv.name}: one tile, max ${SPLASH_RANGE} tiles, needs a clear line \u2014 Click or Enter, Esc cancel`;
-            })()
-        : targetingPour
-          ? `POURING ${LIQUID_DEFS[targetingPour].label.toUpperCase()}: Click self or an adjacent tile, or Enter \u2014 Esc cancel`
-        : lookCursor
-          ? describeTile(game, lookCursor.x, lookCursor.y, true)
-          : describeTile(game, p.x, p.y);
+      : lookCursor
+        ? describeTile(game, lookCursor.x, lookCursor.y, true)
+        : describeTile(game, p.x, p.y);
+
+  // While aiming, the bar is an order form (action, target, range), never flavour text.
+  const targetPrompt = (() => {
+    if (game.viewMode !== 'local') return null;
+    const aim = ((): { verb: string; detail: string; go: string; max?: number; min?: number; square?: boolean } | null => {
+      if (targetingMissile) {
+        const gun = getPlayerMissileWeapon(p);
+        const kind = getMissileAmmoKind(gun);
+        return { verb: 'FIRE', detail: `${gun?.name ?? 'No missile'} · ${getActorAmmoCount(p, kind)} ${AMMO_LABELS[kind]}`, go: 'Fire' };
+      }
+      if (targetingAbility) return { verb: 'USE', detail: MUTATION_DEFS[targetingAbility].name, go: 'Use' };
+      if (targetingGrenadeId) {
+        const g = p.inventory.find((i) => i.id === targetingGrenadeId);
+        return { verb: 'THROW', detail: `${g?.name ?? 'Grenade'} · 3x3 blast`, go: 'Throw', max: 9 };
+      }
+      if (targetingSplashId) {
+        const v = p.inventory.find((i) => i.id === targetingSplashId);
+        if (!v || !isVesselItem(v)) return { verb: 'SPLASH', detail: 'Vessel missing', go: 'Splash' };
+        const liq = v.liquidKind ? LIQUID_DEFS[v.liquidKind].label : 'Nothing';
+        return VESSEL_DEFS[v.vesselKind].shatters
+          ? { verb: 'THROW', detail: `${v.name} · ${liq} · 3x3 burst`, go: 'Throw', max: PHIAL_THROW_RANGE }
+          : { verb: 'SPLASH', detail: `${liq} · one tile`, go: 'Splash', max: SPLASH_RANGE };
+      }
+      if (targetingPour) return { verb: 'POUR', detail: LIQUID_DEFS[targetingPour].label, go: 'Pour', max: 1, square: true };
+      if (targetingVerb === 'charge') return { verb: 'CHARGE', detail: '+2PV', go: 'Charge', min: 2, max: 5, square: true };
+      if (targetingVerb === 'juke') return { verb: 'JUKE', detail: 'Press a direction', go: '' };
+      return null;
+    })();
+    if (!aim) return null;
+    if (!lookCursor || !aim.go) return { ...aim, target: '', hp: '', range: '', bad: false };
+    const dx = lookCursor.x - p.x;
+    const dy = lookCursor.y - p.y;
+    const seen = inBounds(lookCursor.x, lookCursor.y) && game.visible[idxOf(lookCursor.x, lookCursor.y)] === 1;
+    const foe = seen && (dx || dy) ? game.enemies.find((e) => e.x === lookCursor.x && e.y === lookCursor.y) : undefined;
+    const steps = Math.max(Math.abs(dx), Math.abs(dy));
+    // Same reach tests the engine applies: square for pour/charge, half-tile-padded circle for throws.
+    const tooFar = aim.max !== undefined && (aim.square ? steps > aim.max : Math.hypot(dx, dy) > aim.max + 0.5);
+    const tooNear = aim.min !== undefined && steps < aim.min;
+    const reach = aim.max === undefined ? '' : aim.min ? ` (${aim.min}-${aim.max})` : `/${aim.max}`;
+    return {
+      ...aim,
+      target: !seen ? 'Out of sight' : foe ? foe.name : dx || dy ? 'Open tile' : 'Yourself',
+      hp: foe ? `${foe.hp}/${foe.maxHp}` : '',
+      range: `${aim.square ? steps : Math.round(Math.hypot(dx, dy))}${reach} tiles`,
+      bad: !seen || tooFar || tooNear,
+    };
+  })();
 
   const terrainLoreAt = (x: number, y: number): string => {
     const t = game.tiles[idxOf(x, y)];
@@ -5879,7 +5845,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     if (game.viewMode === 'overworld') {
       return focusOw ? getOverworldLore(focusOw.biome, focusOw.landmarkId, focusOw.x, focusOw.y) : '';
     }
-    if (targetingAbility || targetingMissile) return '';
+    if (targetPrompt) return '';
     const at = lookCursor ?? { x: p.x, y: p.y };
     if (!inBounds(at.x, at.y)) return '';
     const i = idxOf(at.x, at.y);
@@ -5937,298 +5903,263 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     ...((p.phaseTurns ?? 0) > 0 ? [`Phased (${p.phaseTurns}t)`] : []),
   ];
 
+  const effectChips: EffectChip[] = [
+    ...(isPlayerOathbreaker(game)
+      ? [{ key: 'oath', label: 'OATHBREAKER', tone: '#ef4444', title: 'You slew a water-sib. All factions distrust you.' }]
+      : []),
+    ...(isOverburdened(p)
+      ? [{ key: 'over', label: 'OVERBURDENED', tone: '#ef4444', title: 'Carrying too much: Quickness is halved.' }]
+      : []),
+    ...(dominationStatus
+      ? [{ key: 'dominating', label: `PILOTING ${dominationStatus.turnsLeft}t`, tone: '#e879f9', title: `Dominating ${dominationStatus.hostName}. Press R to return.` }]
+      : []),
+    ...(game.isLost ? [{ key: 'lost', label: `LOST ${game.lostTurns}t`, tone: '#f59e0b', title: 'Lost in the wilds' }] : []),
+    ...((p.burnTurns ?? 0) > 0 ? [{ key: 'burn', label: `BURN ${p.burnTurns}t`, tone: '#fb923c', title: 'Burning' }] : []),
+    ...((p.freezeTurns ?? 0) > 0 ? [{ key: 'frozen', label: `FROZEN ${p.freezeTurns}t`, tone: '#67e8f9', title: 'Frozen' }] : []),
+    ...((p.poisonTurns ?? 0) > 0 ? [{ key: 'poison', label: `POISON ${p.poisonTurns}t`, tone: '#a3e635', title: 'Poisoned' }] : []),
+    ...(p.bleedTurns > 0 ? [{ key: 'bleed', label: `BLEED ${p.bleedTurns}t`, tone: '#ef4444', title: 'Bleeding' }] : []),
+    ...(p.glotrot ? [{ key: 'glotrot', label: 'GLOTROT', tone: '#f472b6', title: 'Glotrot (disease)' }] : []),
+    ...(p.glowcrust ? [{ key: 'glowcrust', label: 'GLOWCRUST', tone: '#c084fc', title: 'Glowcrust (disease)' }] : []),
+    ...(severedParts.length > 0
+      ? [{ key: 'limb', label: `LIMB -${severedParts.length}`, tone: '#f87171', title: `Severed: ${severedParts.map((bp) => bp.label).join(', ')}` }]
+      : []),
+    ...(p.sprintTurns > 0 ? [{ key: 'sprint', label: `SPRINT ${p.sprintTurns}t`, tone: '#5eead4', title: 'Sprinting' }] : []),
+    ...(p.salveTurns > 0 ? [{ key: 'salve', label: `SALVE ${p.salveTurns}t`, tone: '#4ade80', title: 'Salve regeneration' }] : []),
+    ...(p.shadeTurns > 0 ? [{ key: 'shade', label: `PHASE ${p.shadeTurns}t`, tone: '#a78bfa', title: 'Phased (shade tonic)' }] : []),
+    ...((p.phaseTurns ?? 0) > 0 ? [{ key: 'phased', label: `PHASED ${p.phaseTurns}t`, tone: '#c084fc', title: 'Phased out of reality' }] : []),
+    ...((p.forceBubbleTurns ?? 0) > 0
+      ? [{ key: 'bubble', label: `BUBBLE ${p.forceBubbleTurns}t`, tone: '#22d3ee', title: 'Force Bubble' }]
+      : []),
+    ...((p.mentalMirrorTurns ?? 0) > 0
+      ? [{ key: 'mirror', label: `MIRROR ${p.mentalMirrorTurns}t`, tone: '#e879f9', title: 'Mental Mirror (+MA & reflects hostile psionics)' }]
+      : []),
+    ...(game.clairvoyance && game.clairvoyance.turnsLeft > 0
+      ? [{ key: 'scry', label: `SCRY ${game.clairvoyance.turnsLeft}t`, tone: '#c084fc', title: 'Clairvoyance scrying window active' }]
+      : []),
+    ...(p.mealBuff ? [{ key: 'meal', label: `${p.mealBuff.name} ${p.mealBuff.turns}t`, tone: '#fbbf24', title: p.mealBuff.summary }] : []),
+    ...(p.customMeal && p.customMeal.turnsLeft > 0
+      ? [{ key: 'cmeal', label: `${p.customMeal.name} ${p.customMeal.turnsLeft}t`, tone: '#fbbf24', title: p.customMeal.summary }]
+      : []),
+    ...passiveBadges
+      .filter((b) => !/\(\d+t\)$/.test(b))
+      .map((b) => ({ key: `pas-${b}`, label: b, tone: '#5e8089', title: 'Passive', passive: true })),
+  ];
+
+  const clk = getTobTime(game.turn);
+  const ambientTemp = getPlayerAmbientTemp(game);
+  const heatStress = getPlayerHeatThirstMultiplier(game);
+  const chilled = isPlayerChilled(game);
+  const clockTip = [
+    formatTobDate(clk),
+    `${clk.phaseLabel} · ${clk.moonName}`,
+    `Turn ${game.turn}`,
+    ambientTemp !== null ? `Open-sky ambient ${ambientTemp}°` : 'Underground: no sun, no stars.',
+    heatStress > 1.01 ? `Heat stress: thirst x${heatStress.toFixed(2)}` : '',
+    chilled ? 'Chilled: no passive healing until warmer or insulated.' : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+  const bodyTemp = p.temp ?? 25;
+  const effEgo = getActorEffectiveEgo(p);
+  const moveSpeed = getActorMoveSpeed(p);
+  const openQuests = (game.quests || []).filter((q) => !q.completed).length;
+  const buildPoints = (p.skillPoints ?? 0) + (p.genotype === 'mutant' ? p.mutationPoints ?? 0 : 0);
+  // One dock row until the pilgrim has enough abilities to need a second; keyed on count so the map never jitters.
+  const dockRows = p.abilities.length <= 2 ? 1 : 2;
+
   return (
     <div className="w-full h-full bg-[#061013] text-[#e4f1f3] font-mono flex flex-col overflow-hidden select-none relative">
       {/* =====================================================================
-          TOP QUD VITALS & ICON BAR (62px TOTAL)
+          TOP TELEMETRY RIBBON (26px vitals + 22px attributes, effects & panel keys)
          ===================================================================== */}
       <div className="shrink-0 bg-[#0a181d] border-b border-[#244e59] flex flex-col">
-        {/* Row 1: Identity, Water, Turn, Core Stats, Exit (30px) */}
-        <div className="h-[30px] px-3 border-b border-[#16333b] flex items-center justify-between gap-3 text-xs whitespace-nowrap overflow-hidden">
-          <div className="flex items-center gap-2 min-w-0 overflow-hidden">
-            <div className="bg-[#040b0e] border border-[#244e59] p-0.5 flex items-center justify-center" title={p.cybernetic ? 'True Kin' : 'Mutant Pilgrim'}>
-              <PilgrimPortrait actor={p} size={20} />
-            </div>
-            <span className="font-bold tracking-[0.06em] text-[#fde047] truncate min-w-[48px] max-w-[170px]" title={p.name}>
+        {/* Row 1: vitals. Only the name and the zone may shrink; nothing else is ever pushed off. */}
+        <div className="h-[26px] px-2 border-b border-[#16333b] flex items-center gap-3 text-[11px] leading-none whitespace-nowrap overflow-hidden">
+          <div className="flex items-center gap-1.5 min-w-[60px] shrink">
+            <span className="shrink-0" title={p.cybernetic ? 'True Kin' : 'Mutant Pilgrim'}>
+              <PilgrimPortrait actor={p} size={18} />
+            </span>
+            <span
+              className="font-bold text-[#fde047] truncate max-w-[130px] leading-[16px]"
+              title={`${p.name}${game.playMode ? ` · ${PLAY_MODE_DEFS[game.playMode].name} mode` : ''}`}
+            >
               {p.name}
             </span>
-            {game.playMode && (
-              <span className="px-1.5 py-0.5 text-[10px] uppercase font-bold border border-[#2a5660] bg-[#0a1d24] text-[#5eead4]">
-                {PLAY_MODE_DEFS[game.playMode].name}
-              </span>
-            )}
-            {(() => {
-              const wt = getActorCarryWeight(p);
-              const cap = getActorCarryCap(p);
-              const over = isOverburdened(p);
-              return (
-                <span
-                  title={`Carry Weight: ${wt} / ${cap} lbs (Water = 0.25 lbs/dram). Overburdened halves Quickness.`}
-                  className={`px-1.5 py-0.5 text-[10px] uppercase font-bold border ${
-                    over
-                      ? 'border-[#ef4444] bg-[#2a0a0d] text-[#fca5a5]'
-                      : wt >= cap * 0.8
-                        ? 'border-[#f59e0b] bg-[#261a06] text-[#fde68a]'
-                        : 'border-[#2a5660] bg-[#0a1d24] text-[#9ec2cb]'
-                  }`}
-                >
-                  WT {Math.round(wt)}/{cap}{over ? ' OVER' : ''}
-                </span>
-              );
-            })()}
-            {isPlayerOathbreaker(game) && (
-              <span
-                title="Oathbreaker: You slew a water-sib. All factions distrust you."
-                className="px-1.5 py-0.5 text-[10px] uppercase font-bold border border-[#ef4444] bg-[#2a0a0d] text-[#fca5a5]"
-              >
-                Oathbreaker
-              </span>
-            )}
-            {getPsychicGlimmer(p) > 0 && (
-              <span
-                title="Psychic Glimmer: radiates across dimensions as your mental mutations & Ego grow"
-                className="px-1.5 py-0.5 text-[10px] uppercase font-bold border border-[#a855f7]/70 bg-[#1c102b] text-[#e879f9]"
-              >
-                Glimmer {getPsychicGlimmer(p)}
-              </span>
-            )}
-            <span className="text-[#2d5d69]">::</span>
-            <span className={`font-bold ${thirstColor}`}>{thirstLabel}</span>
-            <span className="text-[#2d5d69]">::</span>
-            <span className="flex items-center gap-1 text-[#38bdf8] font-bold">
-              <Droplets className="w-3.5 h-3.5" /> {p.waterDrams}$
-            </span>
-            <span className="text-[#2d5d69]">::</span>
-            <span className="text-[#92b8c2]" title="Turn">Turn {game.turn}</span>
           </div>
-
-          <div className="flex items-center gap-3 shrink-0">
-            <div className="flex items-center gap-2.5 text-xs">
-              <span className="text-[#92b8c2]" title="Quickness (action speed)">
-                QN:<strong className="text-[#fde047] ml-0.5">{getActorEffectiveQuickness(p, { turn: game.turn, depth: game.depth })}</strong>
-              </span>
-              <span className="text-[#92b8c2]" title="Move Speed (walking energy cost)">
-                MS:<strong className={`ml-0.5 ${getActorMoveSpeed(p) > 100 ? 'text-[#5eead4]' : getActorMoveSpeed(p) < 100 ? 'text-[#f87171]' : 'text-[#38bdf8]'}`}>{getActorMoveSpeed(p)}</strong>
-              </span>
-              <span className="text-[#92b8c2] flex items-center gap-0.5">
-                <Shield className="w-3.5 h-3.5 text-[#5eead4]" />
-                AV:<strong className="text-[#5eead4] ml-0.5">{av}</strong>
-              </span>
-              <span className="text-[#92b8c2]">
-                DV:<strong className="text-[#4ade80] ml-0.5">{dv}</strong>
-              </span>
-              <span className="text-[#92b8c2]" title="Mental Armor (4 + WIL mod + Esper/gear bonuses)">
-                MA:<strong className="text-[#c084fc] ml-0.5">{ma}</strong>
-              </span>
-              <span className="text-[#92b8c2]">
-                T:<strong className={`ml-0.5 ${(p.temp ?? 25) >= 60 ? 'text-[#fb923c]' : (p.temp ?? 25) <= 0 ? 'text-[#67e8f9]' : 'text-[#e4f1f3]'}`}>{p.temp ?? 25}°</strong>
-              </span>
-              <span className="text-[#92b8c2]">
-                BITS:<strong className="text-[#c084fc] ml-0.5">{p.bits ?? 0}</strong>
-              </span>
-              <span className="text-[#92b8c2]">
-                STR <strong className="text-white">{p.attrs.str}</strong> · AGI{' '}
-                <strong className="text-white">{p.attrs.agi}</strong> · TOU{' '}
-                <strong className="text-white">{p.attrs.tou}</strong> · EGO{' '}
-                <strong
-                  className={getActorEffectiveEgo(p) > p.attrs.ego ? 'text-[#e879f9]' : 'text-white'}
-                  title={
-                    getActorEffectiveEgo(p) > p.attrs.ego
-                      ? `Base EGO ${p.attrs.ego} + ${getActorEffectiveEgo(p) - p.attrs.ego} from worn visages/faces`
-                      : `Base EGO ${p.attrs.ego}`
-                  }
-                >
-                  {getActorEffectiveEgo(p)}
-                </strong>
-              </span>
+          <div className="relative shrink-0 w-[132px] h-[16px] bg-[#1c1012] border border-[#2f5f6b] overflow-hidden" title={`HP ${p.hp} / ${p.maxHp}`}>
+            <div
+              className="h-full transition-all duration-100"
+              style={{ width: `${hpPct}%`, background: hpPct > 50 ? '#15803d' : hpPct > 25 ? '#a16207' : '#b91c1c' }}
+            />
+            <div className="absolute inset-0 flex items-center justify-center font-bold text-[#f0fdf4] drop-shadow">
+              HP {p.hp}/{p.maxHp}
             </div>
-            <button
-              type="button"
-              onClick={() => setShowPauseMenu((v) => !v)}
-              title="System Menu & Audio (Esc)"
-              className="px-2.5 py-0.5 bg-[#0e2228] hover:bg-[#173640] border border-[#2f6370] hover:border-[#5eead4] text-[11px] font-bold uppercase tracking-wider text-[#e4f1f3] flex items-center gap-1 cursor-pointer"
-            >
-              <Menu className="w-3 h-3" /> Menu
-            </button>
           </div>
+          <div className="shrink-0 flex items-center gap-2">
+            <Stat k="AV" tone="#5eead4" title="Armor Value">{av}</Stat>
+            <Stat k="DV" tone="#4ade80" title="Dodge Value">{dv}</Stat>
+            <Stat k="MA" tone="#c084fc" title="Mental Armor (4 + WIL mod + Esper/gear bonuses)">{ma}</Stat>
+          </div>
+          <div className="shrink-0 flex items-center gap-2">
+            <Stat k="QN" tone="#fde047" title="Quickness (action speed)">
+              {getActorEffectiveQuickness(p, { turn: game.turn, depth: game.depth })}
+            </Stat>
+            <Stat k="MS" tone={moveSpeed > 100 ? '#5eead4' : moveSpeed < 100 ? '#f87171' : '#38bdf8'} title="Move Speed (walking energy cost)">
+              {moveSpeed}
+            </Stat>
+          </div>
+          <div className="shrink-0 flex items-center gap-2">
+            <Stat k="LV" title="Level">{p.level}</Stat>
+            <Stat k="XP" tone="#d8f3dc" title="Experience to next level">
+              {p.xp}/{p.level * 100}
+            </Stat>
+          </div>
+          <span className="shrink-0 flex items-center gap-1 font-bold" title={`Body temperature ${bodyTemp}°C`}>
+            <span className={bodyTemp >= 60 ? 'text-[#fb923c]' : bodyTemp <= 0 ? 'text-[#67e8f9]' : 'text-[#e4f1f3]'}>{bodyTemp}°C</span>
+            {heatStress > 1.01 && (
+              <span className="px-1 py-px border border-[#fb923c]/60 bg-[#fb923c]/15 text-[10px] text-[#fb923c]" title={`Heat stress: thirst x${heatStress.toFixed(2)}`}>
+                HOT
+              </span>
+            )}
+            {chilled && (
+              <span className="px-1 py-px border border-[#67e8f9]/60 bg-[#67e8f9]/15 text-[10px] text-[#67e8f9]" title="Chilled: no passive healing until warmer or insulated.">
+                COLD
+              </span>
+            )}
+          </span>
+          <span className="shrink-0 flex items-center gap-1 font-bold text-[#38bdf8]" title={`Water: ${p.waterDrams} drams (also your coin)`}>
+            <Droplets className="w-3 h-3" /> {p.waterDrams}$ <span className={thirstColor}>{thirstLabel}</span>
+          </span>
+          <span className="shrink-0 font-bold" style={{ color: clk.color }} title={clockTip}>
+            {clk.icon} {formatClockReadout(clk)}
+          </span>
+          <span
+            className="flex-1 min-w-0 truncate text-right font-bold text-[#5eead4] leading-[16px]"
+            title={game.viewMode === 'overworld' ? 'Overworld Salt Wastes (40×25)' : `${game.zoneName} · Depth ${game.depth}`}
+          >
+            {game.viewMode === 'overworld' ? 'Overworld Salt Wastes' : `${game.zoneName}${game.depth > 0 ? ` · D${game.depth}` : ''}`}
+          </span>
+          <button
+            type="button"
+            onClick={() => setShowPauseMenu((v) => !v)}
+            title="System Menu & Audio (Esc)"
+            className="shrink-0 h-[18px] px-1.5 bg-[#0e2228] hover:bg-[#173640] border border-[#2f6370] hover:border-[#5eead4] text-[10px] font-bold uppercase text-[#e4f1f3] flex items-center gap-1 cursor-pointer"
+          >
+            <Menu className="w-3 h-3" /> Menu
+          </button>
         </div>
 
-        {/* Row 2: HP Bar + LVL/XP on left, Icon Action Strip on right (32px) */}
-        <div className="h-[32px] px-3 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 flex-1 max-w-[540px]">
-            <div className="relative flex-1 h-[20px] bg-[#1c1012] border border-[#2f5f6b] overflow-hidden">
-              <div
-                className="h-full bg-gradient-to-r from-[#166534] via-[#15803d] to-[#22c55e] transition-all duration-100"
-                style={{ width: `${hpPct}%` }}
-              />
-              <div className="absolute inset-0 px-2.5 flex items-center justify-between text-xs font-bold text-[#f0fdf4] drop-shadow">
-                <span>
-                  HP: {p.hp} / {p.maxHp}
-                </span>
-                <span className="text-[#d8f3dc] font-normal">
-                  LVL {p.level} · Exp {p.xp}/{p.level * 100}
-                </span>
-              </div>
-            </div>
-            {/* Phase 13.1: Tob clock (full date, ambient & heat/cold in the tooltip) */}
-            {(() => {
-              const clk = getTobTime(game.turn);
-              const amb = getPlayerAmbientTemp(game);
-              const heat = getPlayerHeatThirstMultiplier(game);
-              const chilled = isPlayerChilled(game);
-              const tip = [
-                formatTobDate(clk),
-                `${clk.phaseLabel} · ${clk.moonName}`,
-                `Turn ${game.turn}`,
-                amb !== null ? `Open-sky ambient ${amb}°` : 'Underground: no sun, no stars.',
-                heat > 1.01 ? `Heat stress: thirst x${heat.toFixed(2)}` : '',
-                chilled ? 'Chilled: no passive healing until warmer or insulated.' : '',
-              ]
-                .filter(Boolean)
-                .join('\n');
-              return (
-                <span className="shrink-0 whitespace-nowrap text-xs font-bold" style={{ color: clk.color }} title={tip}>
-                  {clk.icon} {formatClockReadout(clk)}
-                  {heat > 1.01 && <span className="ml-1 text-[#fb923c]">HOT</span>}
-                  {chilled && <span className="ml-1 text-[#67e8f9]">COLD</span>}
-                </span>
-              );
-            })()}
+        {/* Row 2: attributes & load, status chips (overflow folds into +N), panel and action keys */}
+        <div className="h-[22px] px-2 flex items-center gap-3 text-[10px] leading-none whitespace-nowrap overflow-hidden">
+          <div className="shrink-0 flex items-center gap-2">
+            <Stat k="STR">{p.attrs.str}</Stat>
+            <Stat k="AGI">{p.attrs.agi}</Stat>
+            <Stat k="TOU">{p.attrs.tou}</Stat>
+            <Stat
+              k="EGO"
+              tone={effEgo > p.attrs.ego ? '#e879f9' : undefined}
+              title={effEgo > p.attrs.ego ? `Base EGO ${p.attrs.ego} + ${effEgo - p.attrs.ego} from worn visages/faces` : `Base EGO ${p.attrs.ego}`}
+            >
+              {effEgo}
+            </Stat>
           </div>
-
-          <div className="flex items-center gap-1.5 shrink-0 whitespace-nowrap text-[11px] font-bold">
-            <button
-              type="button"
+          <div className="shrink-0 flex items-center gap-2">
+            <Stat
+              k="WT"
+              tone={isOverburdened(p) ? '#f87171' : carryWt >= carryCap * 0.8 ? '#fde68a' : '#9ec2cb'}
+              title={`Carry Weight: ${carryWt} / ${carryCap} lbs (Water = 0.25 lbs/dram). Overburdened halves Quickness.`}
+            >
+              {Math.round(carryWt)}/{carryCap}
+            </Stat>
+            <Stat k="BITS" tone="#c084fc" title="Tinkering bits">{p.bits ?? 0}</Stat>
+            {getPsychicGlimmer(p) > 0 && (
+              <Stat k="GLIM" tone="#e879f9" title="Psychic Glimmer: radiates across dimensions as your mental mutations & Ego grow">
+                {getPsychicGlimmer(p)}
+              </Stat>
+            )}
+          </div>
+          <div className="flex-1 min-w-0 h-[16px] flex">
+            <EffectChips chips={effectChips} />
+          </div>
+          <div className="shrink-0 flex items-center gap-[3px]">
+            <NavPill
+              icon={<MapIcon className="w-3 h-3" />}
+              k={game.viewMode === 'overworld' ? '⏎' : 'M'}
+              tone="#38bdf8"
+              title={game.viewMode === 'overworld' ? 'Enter Zone (Enter)' : 'Overworld Map (M)'}
               onClick={() =>
                 game.viewMode === 'overworld'
                   ? applyUpdate((prev) => performEnterZone(prev))
                   : applyUpdate((prev) => performExitToOverworld(prev))
               }
-              title="Overworld Map (M)"
-              className="px-2 py-1 bg-[#0e2228] hover:bg-[#173640] border border-[#2a5660] text-[#38bdf8] flex items-center gap-1 cursor-pointer"
-            >
-              <MapIcon className="w-3.5 h-3.5" />
-              <span>{game.viewMode === 'overworld' ? 'Zone' : 'Map'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowInventory((v) => !v)}
-              title="Anatomy, Limbs & Gear (I)"
-              className="px-2 py-1 bg-[#0e2228] hover:bg-[#173640] border border-[#2a5660] text-[#fde68a] flex items-center gap-1 cursor-pointer"
-            >
-              <Shield className="w-3.5 h-3.5" />
-              <span>Limbs</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowFactions((v) => !v)}
-              title="Faction Reputation (F)"
-              className="px-2 py-1 bg-[#0e2228] hover:bg-[#173640] border border-[#2a5660] text-[#fbbf24] flex items-center gap-1 cursor-pointer"
-            >
-              <Users className="w-3.5 h-3.5" />
-              <span>Rep</span>
-            </button>
-            <button
-              type="button"
+            />
+            <NavPill icon={<Shield className="w-3 h-3" />} k="I" tone="#fde68a" active={showInventory} title="Inventory, Limbs & Gear (I)" onClick={() => setShowInventory((v) => !v)} />
+            <NavPill icon={<Users className="w-3 h-3" />} k="F" tone="#fbbf24" active={showFactions} title="Faction Reputation (F)" onClick={() => setShowFactions((v) => !v)} />
+            <NavPill
+              icon={<BookOpen className="w-3 h-3" />}
+              k="J"
+              tone="#c084fc"
+              active={showJournal}
+              badge={openQuests}
+              title={`Journal: Sultan Lore & Quests (J)${openQuests > 0 ? ` · ${openQuests} open` : ''}`}
               onClick={() => setShowJournal((v) => !v)}
-              title="Sultan Lore & Quests (J)"
-              className="px-2 py-1 bg-[#0e2228] hover:bg-[#173640] border border-[#2a5660] text-[#c084fc] flex items-center gap-1 cursor-pointer"
-            >
-              <BookOpen className="w-3.5 h-3.5" />
-              <span>Lore{(game.quests || []).filter((q) => !q.completed).length > 0 ? `(${(game.quests || []).filter((q) => !q.completed).length})` : ''}</span>
-            </button>
-            <button
-              type="button"
+            />
+            <NavPill
+              icon={<Swords className="w-3 h-3" />}
+              k="K"
+              tone="#93c5fd"
+              active={showSkills}
+              badge={buildPoints}
+              className={buildPoints > 0 && !showSkills ? '!bg-[#2a220a] !border-[#fde047]' : ''}
+              title={`Skills, Mutations & Stances (K)${buildPoints > 0 ? ` · ${buildPoints} points to spend` : ''}`}
               onClick={() => setShowSkills((v) => !v)}
-              title="Weapon Skills & Stances (K)"
-              className={`px-2 py-1 border flex items-center gap-1 cursor-pointer ${
-                (p.skillPoints ?? 0) + (p.genotype === 'mutant' ? p.mutationPoints ?? 0 : 0) > 0
-                  ? 'bg-[#2a220a] hover:bg-[#3d310e] border-[#fde047] text-[#fef08a] font-bold'
-                  : 'bg-[#0e2228] hover:bg-[#173640] border-[#2a5660] text-[#93c5fd]'
-              }`}
-            >
-              <Swords className="w-3.5 h-3.5" />
-              <span>
-                Build
-                {(p.skillPoints ?? 0) + (p.genotype === 'mutant' ? p.mutationPoints ?? 0 : 0) > 0
-                  ? `(${(p.skillPoints ?? 0) + (p.genotype === 'mutant' ? p.mutationPoints ?? 0 : 0)})`
-                  : ''}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowCampfire((v) => !v)}
-              title="Campfire Cooking & Flasks (C)"
-              className="px-2 py-1 border bg-[#26170b] hover:bg-[#3a2210] border-[#f59e0b]/80 text-[#fde68a] flex items-center gap-1 cursor-pointer"
-            >
-              <Flame className="w-3.5 h-3.5 text-[#fb923c]" />
-              <span>Camp</span>
-            </button>
+            />
+            <NavPill icon={<Flame className="w-3 h-3" />} k="C" tone="#fb923c" active={showCampfire} title="Campfire Cooking & Flasks (C)" onClick={() => setShowCampfire((v) => !v)} />
             {isAdjacentToBecomingNook(game) && (
-              <button
-                type="button"
-                onClick={() => setShowNook((v) => !v)}
+              <NavPill
+                icon={<Cpu className="w-3 h-3" />}
+                k="N"
+                tone="#22d3ee"
+                active={showNook}
+                className="!border-[#22d3ee] animate-pulse"
                 title="Open Becoming Nook (N)"
-                className="px-2 py-1 border bg-[#0b2a36] hover:bg-[#113f52] border-[#22d3ee] text-[#a5f3fc] font-bold flex items-center gap-1 cursor-pointer animate-pulse"
-              >
-                <Cpu className="w-3.5 h-3.5 text-[#22d3ee]" />
-                <span>Nook</span>
-              </button>
+                onClick={() => setShowNook((v) => !v)}
+              />
             )}
-            <button
-              type="button"
+            <NavPill
+              icon={<Eye className="w-3 h-3" />}
+              k="L"
+              tone="#5eead4"
+              active={Boolean(lookCursor) && !targetPrompt}
+              title="Look / Inspect (L)"
               onClick={() => {
                 setTargetingAbility(null);
                 setLookCursor((cur) => (cur ? null : { x: p.x, y: p.y }));
               }}
-              title="Look / Inspect (L)"
-              className={`px-2 py-1 border flex items-center gap-1 cursor-pointer ${
-                lookCursor && !targetingAbility
-                  ? 'bg-[#173d4a] border-[#5eead4] text-white'
-                  : 'bg-[#0e2228] hover:bg-[#173640] border-[#2a5660] text-[#5eead4]'
-              }`}
-            >
-              <Eye className="w-3.5 h-3.5" />
-              <span>Look</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => applyUpdate((prev) => performPickup(prev))}
-              title="Pickup / Scoop Water (G)"
-              className="px-2 py-1 bg-[#0e2228] hover:bg-[#173640] border border-[#2a5660] text-[#4ade80] flex items-center gap-1 cursor-pointer"
-            >
-              <Hand className="w-3.5 h-3.5" />
-              <span>Get</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setAutoExploring((v) => !v)}
+            />
+            <NavPill icon={<Hand className="w-3 h-3" />} k="G" tone="#4ade80" title="Pick up loot or scoop liquid (G)" onClick={() => applyUpdate((prev) => performPickup(prev))} />
+            <NavPill
+              icon={<Compass className="w-3 h-3" />}
+              k="O"
+              tone="#a3e635"
+              active={autoExploring}
+              className={autoExploring ? 'animate-pulse' : ''}
               title="Auto-Explore (O)"
-              className={`px-2 py-1 border flex items-center gap-1 cursor-pointer ${
-                autoExploring
-                  ? 'bg-[#153b25] border-[#4ade80] text-[#bbf7d0] animate-pulse'
-                  : 'bg-[#0e2228] hover:bg-[#173640] border-[#2a5660] text-[#a3e635]'
-              }`}
-            >
-              <Compass className="w-3.5 h-3.5" />
-              <span>Explore</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => applyUpdate((prev) => performStairs(prev, 'up'))}
-              title="Ascend Stairs / Overworld (<)"
-              className="px-1.5 py-1 bg-[#0e2228] hover:bg-[#173640] border border-[#2a5660] text-[#fde047] flex items-center cursor-pointer"
-            >
-              <ArrowUp className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => applyUpdate((prev) => performStairs(prev, 'down'))}
-              title="Descend Stairs (>)"
-              className="px-1.5 py-1 bg-[#0e2228] hover:bg-[#173640] border border-[#2a5660] text-[#22d3ee] flex items-center cursor-pointer"
-            >
-              <ArrowDown className="w-3.5 h-3.5" />
-            </button>
+              onClick={() => setAutoExploring((v) => !v)}
+            />
+            <NavPill
+              icon={<Hourglass className="w-3 h-3" />}
+              k="Z"
+              tone="#9ab7be"
+              title="Wait one hour (Z) · Shift: rest until dawn (Shift+Z)"
+              onClick={(e) => {
+                if (game.viewMode !== 'local') return;
+                const untilDawn = e.shiftKey;
+                applyUpdate((prev) => performRest(prev, untilDawn ? { kind: 'phase', phase: 'dawn' } : { kind: 'turns', turns: TURNS_PER_HOUR }));
+              }}
+            />
+            <NavPill icon={<ArrowUp className="w-3 h-3" />} k="<" tone="#fde047" title="Ascend Stairs / Overworld (<)" onClick={() => applyUpdate((prev) => performStairs(prev, 'up'))} />
+            <NavPill icon={<ArrowDown className="w-3 h-3" />} k=">" tone="#22d3ee" title="Descend Stairs (>)" onClick={() => applyUpdate((prev) => performStairs(prev, 'down'))} />
           </div>
         </div>
       </div>
@@ -8571,56 +8502,55 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
           })()}
         </div>
 
-        {/* RIGHT QUD SIDEBAR (330px: Zone Title + Minimap + Nearby Objects + Message Log) */}
-        <div className="w-[330px] shrink-0 h-full bg-[#081519] flex flex-col min-h-0">
-          {/* Zone Banner */}
-          <div className="px-3 py-1.5 bg-[#0e2228] border-b border-[#244e59] text-xs text-[#5eead4] font-bold truncate">
-            {game.viewMode === 'overworld' ? 'Overworld Salt Wastes (40×25)' : game.zoneName}
-          </div>
+        {/* RIGHT SIDEBAR (256px: Minimap + Nearby Objects + Message Log; the overworld is all log) */}
+        <div className="w-[256px] shrink-0 h-full bg-[#081519] flex flex-col min-h-0">
+          {game.viewMode === 'local' && (
+            <>
+              {/* Live Zone Minimap */}
+              <div className="p-1.5 border-b border-[#1c3d47] bg-[#050d10] shrink-0">
+                <canvas
+                  ref={minimapRef}
+                  className="w-full h-[112px] border border-[#1d3e47] block"
+                  style={{ imageRendering: 'pixelated' }}
+                />
+              </div>
 
-          {/* Live Zone Minimap */}
-          <div className="px-3 py-2 border-b border-[#1c3d47] bg-[#050d10] flex items-center justify-center shrink-0">
-            <canvas
-              ref={minimapRef}
-              className="w-[240px] h-[112px] border border-[#1d3e47] block"
-              style={{ imageRendering: 'pixelated' }}
-            />
-          </div>
-
-          {/* Nearby Objects Radar */}
-          <div className="px-3 py-2 border-b border-[#1c3d47] bg-[#0a191e] shrink-0">
-            <div className="text-[11px] uppercase tracking-[0.14em] text-[#7fa4ad] font-bold mb-1">
-              Nearby objects ({nearbyObjects.length})
-            </div>
-            <div className="max-h-[86px] overflow-y-auto space-y-0.5 text-xs">
-              {nearbyObjects.length === 0 ? (
-                <div className="text-[#5a7f87] italic">Nothing notable in sight.</div>
-              ) : (
-                nearbyObjects.slice(0, 8).map((obj) => (
-                  <div key={obj.key} className="flex items-center gap-1.5 truncate">
-                    <span style={{ color: obj.color }} className="font-bold w-3.5 text-center">
-                      {obj.glyph}
-                    </span>
-                    <span className="text-[#5eead4] w-3.5 text-center">{obj.arrow}</span>
-                    <span className="text-[#e4f1f3] truncate">{obj.label}</span>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
+              {/* Nearby Objects Radar */}
+              <div className="px-2 py-1 border-b border-[#1c3d47] bg-[#0a191e] shrink-0">
+                <div className="text-[10px] uppercase tracking-[0.12em] text-[#7fa4ad] font-bold">
+                  Nearby ({nearbyObjects.length})
+                </div>
+                <div className="max-h-[92px] overflow-y-auto text-[11px] leading-[15px]">
+                  {nearbyObjects.length === 0 ? (
+                    <div className="text-[#5a7f87] italic">Nothing notable in sight.</div>
+                  ) : (
+                    nearbyObjects.slice(0, 8).map((obj) => (
+                      <div key={obj.key} className="flex items-center gap-1" title={obj.label}>
+                        <span style={{ color: obj.color }} className="font-bold w-3 text-center">
+                          {obj.glyph}
+                        </span>
+                        <span className="text-[#5eead4] w-3 text-center">{obj.arrow}</span>
+                        <span className="text-[#e4f1f3] truncate">{obj.label}</span>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            </>
+          )}
 
           {/* Message Log */}
-          <div className="flex-1 flex flex-col min-h-0 px-3 py-2">
-            <div className="text-[11px] uppercase tracking-[0.14em] text-[#7fa4ad] font-bold mb-1 shrink-0">
+          <div className="flex-1 flex flex-col min-h-0 px-2 py-1">
+            <div className="text-[10px] uppercase tracking-[0.12em] text-[#7fa4ad] font-bold mb-0.5 shrink-0">
               Message log
             </div>
             <div
               ref={logContainerRef}
-              className="flex-1 overflow-y-auto pr-1 space-y-1.5 text-xs leading-snug"
+              className="flex-1 overflow-y-auto space-y-[3px] text-[11px] leading-[14px]"
             >
               {game.logs.map((entry) => (
-                <div key={entry.id} className={LOG_TONE_CLASS[entry.tone]}>
-                  <span className="text-[#4a7c87] mr-1.5">::</span>
+                <div key={entry.id} className={`pl-2 -indent-2 ${LOG_TONE_CLASS[entry.tone]}`}>
+                  <span className="text-[#4a7c87]">{'› '}</span>
                   {entry.text}
                 </div>
               ))}
@@ -8630,35 +8560,46 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       </div>
 
       {/* =====================================================================
-          BOTTOM QUD ABILITY & EFFECT DOCK (82px TOTAL)
+          BOTTOM: INSPECT / TARGET PROMPT + ACTION DOCK
          ===================================================================== */}
       <div className="shrink-0 bg-[#0a181d] border-t border-[#244e59] flex flex-col">
-        {/* Inspection + Weapon Status Strip (26px) */}
-        <div className="h-[26px] px-3 border-b border-[#16333b] flex items-center justify-between gap-4 text-xs">
-          <div
-            className="flex-1 min-w-0 truncate text-[#e4f1f3]"
-            title={
-              inspectedLore
-                ? `${inspectedText} — ${inspectedLore}`
-                : inspectedText
-            }
-          >
-            <span className="text-[#7fa4ad] mr-1.5 font-bold">
-              {game.viewMode === 'overworld'
-                ? 'MAP:'
-                : targetingAbility
-                  ? 'TARGET:'
-                  : lookCursor
-                    ? 'LOOK:'
-                    : 'HERE:'}
-            </span>
-            {inspectedText}
-            {inspectedLore && (
-              <span className="ml-2 italic text-[#7aa4af]">
-                — {inspectedLore}
+        {/* Inspect line, or a structured prompt while aiming; weapon readout on the right (20px) */}
+        <div
+          className={`h-[20px] px-2 border-b flex items-center justify-between gap-4 text-[11px] leading-none whitespace-nowrap ${
+            targetPrompt ? 'border-[#7f2d42] bg-[#1a0d12]' : 'border-[#16333b]'
+          }`}
+        >
+          {targetPrompt ? (
+            <div className="flex-1 min-w-0 flex items-center gap-3 overflow-hidden">
+              <span className="shrink-0 px-1 py-0.5 bg-[#fda4af] text-[#1a0d12] font-bold">{targetPrompt.verb}</span>
+              <span className="min-w-0 truncate leading-[16px] text-[#e4f1f3]">{targetPrompt.detail}</span>
+              {targetPrompt.target && (
+                <span className="shrink-0 flex items-center gap-1.5">
+                  <span className="text-[#7fa4ad]">›</span>
+                  <strong className="text-[#fde68a]">{targetPrompt.target}</strong>
+                  {targetPrompt.hp && <span className="text-[#f87171]">HP {targetPrompt.hp}</span>}
+                </span>
+              )}
+              {targetPrompt.range && (
+                <span className={`shrink-0 font-bold ${targetPrompt.bad ? 'text-[#f87171]' : 'text-[#4ade80]'}`}>{targetPrompt.range}</span>
+              )}
+              <span className="shrink-0 flex items-center gap-2 text-[10px]">
+                {targetPrompt.go && <KeyHint k="Click / ⏎">{targetPrompt.go}</KeyHint>}
+                <KeyHint k="Esc">Cancel</KeyHint>
               </span>
-            )}
-          </div>
+            </div>
+          ) : (
+            <div
+              className="flex-1 min-w-0 truncate leading-[16px] text-[#e4f1f3]"
+              title={inspectedLore ? `${inspectedText} — ${inspectedLore}` : inspectedText}
+            >
+              <span className="text-[#7fa4ad] mr-1.5 font-bold">
+                {game.viewMode === 'overworld' ? 'MAP:' : lookCursor ? 'LOOK:' : 'HERE:'}
+              </span>
+              {inspectedText}
+              {inspectedLore && <span className="ml-2 italic text-[#7aa4af]">— {inspectedLore}</span>}
+            </div>
+          )}
           <div className="shrink-0 flex items-center gap-1.5 text-[#a3c6cf]">
             <Swords className="w-3.5 h-3.5 text-[#fde68a]" />
             <strong className="text-[#fde68a]">{weapon.name}</strong> · PV{' '}
@@ -8667,7 +8608,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
           </div>
         </div>
 
-        {/* Bottom Dock: Active Effects (left, both rows) + two rows of actions that shrink instead of overflowing */}
+        {/* Action dock: abilities, then weapon, target lock and combat verbs. Pills shrink, never overflow. */}
         {(() => {
           const lockedT = getLockedHostileTarget(game);
           const chargeCd = p.combatCooldowns?.charge ?? 0;
@@ -8677,53 +8618,10 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
           const missileAmmoKind = getMissileAmmoKind(missile);
           const missileAmmo = getActorAmmoCount(p, missileAmmoKind);
           const stance = p.stance ?? 'dueling';
-          const effectChips: EffectChip[] = [
-            ...(dominationStatus
-              ? [{ key: 'dominating', label: `PILOTING ${dominationStatus.turnsLeft}t`, tone: '#e879f9', title: `Dominating ${dominationStatus.hostName}. Press R to return.` }]
-              : []),
-            ...(game.isLost ? [{ key: 'lost', label: `LOST ${game.lostTurns}t`, tone: '#f59e0b', title: 'Lost in the wilds' }] : []),
-            ...((p.burnTurns ?? 0) > 0 ? [{ key: 'burn', label: `BURN ${p.burnTurns}t`, tone: '#fb923c', title: 'Burning' }] : []),
-            ...((p.freezeTurns ?? 0) > 0 ? [{ key: 'frozen', label: `FROZEN ${p.freezeTurns}t`, tone: '#67e8f9', title: 'Frozen' }] : []),
-            ...((p.poisonTurns ?? 0) > 0 ? [{ key: 'poison', label: `POISON ${p.poisonTurns}t`, tone: '#a3e635', title: 'Poisoned' }] : []),
-            ...(p.bleedTurns > 0 ? [{ key: 'bleed', label: `BLEED ${p.bleedTurns}t`, tone: '#ef4444', title: 'Bleeding' }] : []),
-            ...(p.glotrot ? [{ key: 'glotrot', label: 'GLOTROT', tone: '#f472b6', title: 'Glotrot (disease)' }] : []),
-            ...(p.glowcrust ? [{ key: 'glowcrust', label: 'GLOWCRUST', tone: '#c084fc', title: 'Glowcrust (disease)' }] : []),
-            ...(severedParts.length > 0
-              ? [{ key: 'limb', label: `LIMB -${severedParts.length}`, tone: '#f87171', title: `Severed: ${severedParts.map((bp) => bp.label).join(', ')}` }]
-              : []),
-            ...(p.sprintTurns > 0 ? [{ key: 'sprint', label: `SPRINT ${p.sprintTurns}t`, tone: '#5eead4', title: 'Sprinting' }] : []),
-            ...(p.salveTurns > 0 ? [{ key: 'salve', label: `SALVE ${p.salveTurns}t`, tone: '#4ade80', title: 'Salve regeneration' }] : []),
-            ...(p.shadeTurns > 0 ? [{ key: 'shade', label: `PHASE ${p.shadeTurns}t`, tone: '#a78bfa', title: 'Phased (shade tonic)' }] : []),
-            ...((p.phaseTurns ?? 0) > 0 ? [{ key: 'phased', label: `PHASED ${p.phaseTurns}t`, tone: '#c084fc', title: 'Phased out of reality' }] : []),
-            ...((p.forceBubbleTurns ?? 0) > 0
-              ? [{ key: 'bubble', label: `BUBBLE ${p.forceBubbleTurns}t`, tone: '#22d3ee', title: 'Force Bubble' }]
-              : []),
-            ...((p.mentalMirrorTurns ?? 0) > 0
-              ? [{ key: 'mirror', label: `MIRROR ${p.mentalMirrorTurns}t`, tone: '#e879f9', title: 'Mental Mirror (+MA & reflects hostile psionics)' }]
-              : []),
-            ...(game.clairvoyance && game.clairvoyance.turnsLeft > 0
-              ? [{ key: 'scry', label: `SCRY ${game.clairvoyance.turnsLeft}t`, tone: '#c084fc', title: 'Clairvoyance scrying window active' }]
-              : []),
-            ...(p.mealBuff ? [{ key: 'meal', label: `${p.mealBuff.name} ${p.mealBuff.turns}t`, tone: '#fbbf24', title: p.mealBuff.summary }] : []),
-            ...(p.customMeal && p.customMeal.turnsLeft > 0
-              ? [{ key: 'cmeal', label: `${p.customMeal.name} ${p.customMeal.turnsLeft}t`, tone: '#fbbf24', title: p.customMeal.summary }]
-              : []),
-            ...passiveBadges
-              .filter((b) => !/\(\d+t\)$/.test(b))
-              .map((b) => ({ key: `pas-${b}`, label: b, tone: '#5e8089', title: 'Passive', passive: true })),
-          ];
           return (
-            <div className="h-[64px] px-2.5 py-1 flex gap-2 overflow-hidden">
-              <div className="w-[250px] shrink-0 h-full bg-[#071216] border border-[#1d3f49] px-2 py-1 flex flex-col overflow-hidden">
-                <div className="text-[9px] uppercase tracking-[0.14em] text-[#7fa4ad] font-bold leading-none mb-1 shrink-0">
-                  Active Effects
-                </div>
-                <EffectChips chips={effectChips} />
-              </div>
-
-              <div className="flex-1 min-w-0 flex flex-col gap-1">
-                {/* Row A: mutation abilities, missile weapon, stance */}
-                <div className="flex-1 min-h-0 flex gap-1">
+            <div className={`px-2 py-[3px] flex gap-1 overflow-hidden ${dockRows === 1 ? 'h-[28px]' : 'h-[50px] flex-col'}`}>
+                {/* Abilities */}
+                <div className={dockRows === 1 ? 'contents' : 'flex-1 min-h-0 flex gap-1'}>
                   {p.abilities.map((ab, idx) => {
                     const def = MUTATION_DEFS[ab.id];
                     const ready = ab.cooldownLeft === 0 && (ab.maxCharges === 0 || ab.charges > 0);
@@ -8732,7 +8630,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                         key={ab.id}
                         icon={renderAbilityIcon(ab.id)}
                         label={def.name}
-                        status={ab.cooldownLeft > 0 ? `CD ${ab.cooldownLeft}t` : ab.maxCharges > 0 ? `${ab.charges}/${ab.maxCharges}` : 'Ready'}
+                        status={ab.cooldownLeft > 0 ? `CD ${ab.cooldownLeft}t` : ab.maxCharges > 0 ? `${ab.charges}/${ab.maxCharges}` : ''}
                         hotkey={idx < 9 ? String(idx + 1) : undefined}
                         state={targetingAbility === ab.id ? 'active' : ready ? 'ready' : 'disabled'}
                         accent="#d8b4fe"
@@ -8741,6 +8639,10 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                       />
                     );
                   })}
+                </div>
+
+                {/* Missile weapon, stance, target lock, combat verbs, movement */}
+                <div className={dockRows === 1 ? 'contents' : 'flex-1 min-h-0 flex gap-1'}>
                   <DockBtn
                     icon={<Crosshair className="w-3.5 h-3.5 text-[#f87171] shrink-0" />}
                     label={missile?.name || 'No Missile'}
@@ -8771,12 +8673,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                       onClick={() => applyUpdate((prev) => performCycleStance(prev))}
                     />
                   )}
-                </div>
-
-                {/* Row B: target lock, combat verbs, movement & utility */}
-                <div className="flex-1 min-h-0 flex gap-1">
                   <div
-                    className="flex-[1.7] basis-0 min-w-0 max-w-[260px] h-full px-1.5 border border-[#4c2432] bg-[#160b10] flex items-center gap-1 text-[10px]"
+                    className="flex-[0_1_auto] min-w-[150px] max-w-[240px] h-full px-1.5 border border-[#4c2432] bg-[#160b10] flex items-center gap-1 text-[10px]"
                     title={lockedT ? `${lockedT.name} ${lockedT.hp}/${lockedT.maxHp}` : 'No target locked (Tab to cycle, Alt for overlay)'}
                   >
                     <span className="font-bold uppercase text-[#fda4af] truncate min-w-0">
@@ -8856,17 +8754,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                     title="Pass 1 turn (Space)"
                     onClick={() => applyUpdate((prev) => performWait(prev))}
                   />
-                  <DockBtn
-                    icon={<Hand className="w-3.5 h-3.5 text-[#4ade80] shrink-0" />}
-                    label="Get"
-                    hotkey="G"
-                    state="ready"
-                    accent="#4ade80"
-                    title="Pick up loot or scoop liquid (G)"
-                    onClick={() => applyUpdate((prev) => performPickup(prev))}
-                  />
                 </div>
-              </div>
             </div>
           );
         })()}
