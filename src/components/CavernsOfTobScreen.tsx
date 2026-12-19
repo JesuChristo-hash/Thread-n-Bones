@@ -232,6 +232,14 @@ import { DUNGEON_CONTAINER_META, DungeonContainerKind } from '../utils/tob/tobLo
 import { hasTileLineOfSight } from '../utils/tob/tobFactions';
 import { getVesselBlurb } from '../utils/tob/tobLiquids';
 import {
+  ACTOR_RASTER_W,
+  ACTOR_RASTER_H,
+  ActorSpriteInput,
+  buildActorPortraitRects,
+  drawActorSpriteOnCanvas,
+  resolveActorVisual,
+} from '../utils/tob/tobActorSprites';
+import {
   artSeedFromString,
   drawOverworldMarkers,
   drawOverworldTerrain,
@@ -301,59 +309,7 @@ function renderAbilityIcon(id: MutationId) {
   return <Heart className="w-4 h-4 text-[#38bdf8] shrink-0" />;
 }
 
-function useTintedSpriteCache() {
-  const rawImagesRef = useRef(new Map<string, HTMLImageElement>());
-  const tintedCacheRef = useRef(new Map<string, HTMLCanvasElement>());
-  const [loadedVersion, setLoadedVersion] = useState(0);
-
-  const getSprite = useCallback((slug: string, tintHex: string): HTMLCanvasElement | null => {
-    const key = `${slug}::${tintHex}`;
-    const cached = tintedCacheRef.current.get(key);
-    if (cached) return cached;
-
-    let img = rawImagesRef.current.get(slug);
-    if (!img) {
-      img = new Image();
-      img.crossOrigin = 'anonymous';
-      img.onload = () => setLoadedVersion((v) => v + 1);
-      const base = (import.meta as any).env?.BASE_URL || './';
-      img.src = `${base}assets/cardart/${slug}.png`;
-      rawImagesRef.current.set(slug, img);
-      return null;
-    }
-
-    if (!img.complete || img.naturalWidth === 0) return null;
-
-    const off = document.createElement('canvas');
-    off.width = TILE_W;
-    off.height = TILE_H;
-    const octx = off.getContext('2d');
-    if (!octx) return null;
-    octx.imageSmoothingEnabled = false;
-
-    const pad = 2;
-    const maxW = TILE_W - pad * 2;
-    const maxH = TILE_H - pad * 2;
-    const scale = Math.min(maxW / img.naturalWidth, maxH / img.naturalHeight);
-    const dw = Math.max(1, Math.round(img.naturalWidth * scale));
-    const dh = Math.max(1, Math.round(img.naturalHeight * scale));
-    const dx = Math.floor((TILE_W - dw) / 2);
-    const dy = Math.floor((TILE_H - dh) / 2);
-
-    octx.drawImage(img, dx, dy, dw, dh);
-    octx.globalCompositeOperation = 'source-atop';
-    octx.fillStyle = tintHex;
-    octx.globalAlpha = 0.78;
-    octx.fillRect(0, 0, TILE_W, TILE_H);
-    octx.globalAlpha = 1;
-    octx.globalCompositeOperation = 'source-over';
-
-    tintedCacheRef.current.set(key, off);
-    return off;
-  }, []);
-
-  return { getSprite, loadedVersion };
-}
+// Actor sprites are rasterized and cached natively in src/utils/tob/tobActorSprites.ts.
 
 function playTobAudioCues(cues: TobAudioCue[]) {
   if (!cues.length) return;
@@ -389,289 +345,40 @@ function playTobAudioCues(cues: TobAudioCue[]) {
 
 
 // ============================================================================
-// Procedural 12x12 Pixel Pilgrim Sprite (Map Canvas, HUD and Chargen portrait)
-// Layered: body frame (genotype/morphotype) -> calling/caste gear & palette ->
-// mutation overlays -> live status tint.
+// Phase 14.1: Crisp 16x20 (+1px halo -> 18x22) Actor Portrait (SVG)
+// Used in Chargen, HUD, Equipment, Inspect card, and Trade modal.
 // ============================================================================
-interface PilgrimLook {
-  genotype?: Genotype;
-  cybernetic?: CyberneticId | null;
-  morphotype?: Morphotype;
-  calling?: CallingId;
-  caste?: CasteId;
-  mutations: MutationId[];
-  hitFlash?: number;
-  freezeTurns?: number;
-  burnTurns?: number;
-  shadeTurns?: number;
-  glowcrust?: boolean;
-}
-
-// W garment, C cowl/trim, K skin, S eyes/shadow, B accent/gear, M metal, G glow, H horn, P plate, L gills, Y lantern eyes
-const PILGRIM_FRAMES: Record<'standard' | 'chimera' | 'esper' | 'truekin', string[]> = {
-  standard: [
-    '....CCCC....',
-    '...CCCCCC...',
-    '...CSKKSC...',
-    '...CKKKKC...',
-    '..WWCCCCWW..',
-    '.WWWWWWWWWW.',
-    '.KWWWWWWWWK.',
-    '..WWWWWWWW..',
-    '..WWWWWWWW..',
-    '...WWWWWW...',
-    '...WW..WW...',
-    '..SS....SS..',
-  ],
-  chimera: [
-    '............',
-    '..CCCCC.....',
-    '.CCSKSKC....',
-    '.CKKKKKC....',
-    '.WWWWWWWWW..',
-    'WWWWWWWWWWW.',
-    'WWWWWWWWWWW.',
-    'KK.WWWWWW.KK',
-    'S..WWWWWW..S',
-    '..WWW..WWW..',
-    '..WW....WW..',
-    '.SSS....SSS.',
-  ],
-  esper: [
-    '...GGGGGG...',
-    '..G......G..',
-    '....CKKC....',
-    '....SKKS....',
-    '....CKKC....',
-    '...WWWWWW...',
-    '..WWWWWWWW..',
-    '..K.WWWW.K..',
-    '....WWWW....',
-    '...WWWWWW...',
-    '..WWWWWWWW..',
-    '..WWWWWWWW..',
-  ],
-  truekin: [
-    '...CCCCCC...',
-    '..CCCCCCCC..',
-    '..CSSSSSSC..',
-    '...CKKKKC...',
-    '.CCWWWWWWCC.',
-    '.CWWWWWWWWC.',
-    '.KWWWWWWWWK.',
-    '..WWWWWWWW..',
-    '...WWWWWW...',
-    '...WW..WW...',
-    '..WW....WW..',
-    '..CC....CC..',
-  ],
-};
-
-type PixelOverlay = Array<[number, number, string]>;
-const col = (c: number, r0: number, r1: number, ch: string): PixelOverlay => {
-  const out: PixelOverlay = [];
-  for (let r = r0; r <= r1; r++) out.push([r, c, ch]);
-  return out;
-};
-
-interface RoleLook {
-  garment: string;
-  cowl: string;
-  accent: string;
-  overlay: PixelOverlay;
-}
-
-const ROLE_LOOKS: Record<CallingId | CasteId, RoleLook> = {
-  // Callings
-  marauder: { garment: '#7f1d1d', cowl: '#b91c1c', accent: '#92400e', overlay: [...col(10, 3, 9, 'B'), [1, 10, 'M'], [1, 11, 'M'], [2, 11, 'M'], [3, 11, 'M'], [2, 10, 'M']] },
-  gunslinger: { garment: '#78350f', cowl: '#a16207', accent: '#57534e', overlay: [[1, 1, 'C'], [1, 2, 'C'], [1, 9, 'C'], [1, 10, 'C'], [7, 8, 'M'], [7, 9, 'M'], [7, 10, 'M'], [7, 11, 'M'], [8, 9, 'B']] },
-  warden: { garment: '#134e4a', cowl: '#5eead4', accent: '#a16207', overlay: [...col(0, 5, 8, 'B'), ...col(1, 5, 8, 'M'), ...col(10, 2, 7, 'M'), [8, 10, 'B'], [7, 11, 'B'], [7, 9, 'B']] },
-  pilgrim: { garment: '#4c1d95', cowl: '#c4b5fd', accent: '#92400e', overlay: [...col(10, 1, 11, 'B'), [0, 10, 'G'], [0, 11, 'G'], [0, 9, 'G']] },
-  tinker: { garment: '#3f3f46', cowl: '#f59e0b', accent: '#78350f', overlay: [[2, 4, 'Y'], [2, 7, 'Y'], ...col(0, 4, 8, 'B'), ...col(1, 5, 8, 'B'), [6, 10, 'M'], [6, 11, 'M'], [7, 10, 'B']] },
-  nomad: { garment: '#a8a29e', cowl: '#e7d3a1', accent: '#78350f', overlay: [[3, 4, 'C'], [3, 5, 'C'], [3, 6, 'C'], [3, 7, 'C'], ...col(10, 2, 11, 'B'), [0, 10, 'M'], [1, 10, 'M'], [5, 0, 'C'], [6, 0, 'C'], [7, 1, 'C']] },
-  apothecary: { garment: '#14532d', cowl: '#4ade80', accent: '#a16207', overlay: [[7, 1, 'B'], [7, 2, 'B'], [8, 1, 'B'], [8, 2, 'B'], [6, 2, 'B'], [5, 10, 'G'], [6, 10, 'G'], [4, 10, 'M']] },
-  // Castes (True Kin)
-  praetorian: { garment: '#334155', cowl: '#94a3b8', accent: '#dc2626', overlay: [[0, 5, 'B'], [0, 6, 'B'], [0, 7, 'B'], ...col(10, 2, 7, 'M'), [8, 10, 'B'], ...col(0, 5, 8, 'M')] },
-  artifex: { garment: '#1e3a5f', cowl: '#38bdf8', accent: '#f59e0b', overlay: [[6, 5, 'G'], [6, 6, 'G'], [5, 5, 'G'], [5, 6, 'G'], [6, 10, 'M'], [6, 11, 'M'], [7, 10, 'B']] },
-  syzygyrior: { garment: '#3b0764', cowl: '#a855f7', accent: '#e9d5ff', overlay: [...col(0, 3, 7, 'M'), ...col(11, 3, 7, 'M'), [8, 0, 'B'], [8, 11, 'B']] },
-  consul: { garment: '#713f12', cowl: '#fde047', accent: '#dc2626', overlay: [[4, 3, 'B'], [5, 4, 'B'], [6, 5, 'B'], [7, 6, 'B'], [8, 7, 'B'], [9, 8, 'B'], [0, 5, 'G'], [0, 6, 'G']] },
-  hydrarch: { garment: '#0c4a6e', cowl: '#0ea5e9', accent: '#7dd3fc', overlay: [[5, 10, 'B'], [6, 10, 'B'], [6, 11, 'B'], [7, 10, 'B'], [7, 11, 'B'], [8, 10, 'B'], [4, 10, 'M']] },
-};
-
-function buildPilgrimSprite(actor: PilgrimLook): {
-  grid: string[];
-  palette: Record<string, string>;
-  alpha: number;
-} {
-  const isTrueKin = actor.genotype ? actor.genotype === 'truekin' : Boolean(actor.cybernetic);
-  const frameId = isTrueKin ? 'truekin' : actor.morphotype ?? 'standard';
-  const rows = PILGRIM_FRAMES[frameId].map((r) => r.split(''));
-  const set = (r: number, c: number, ch: string) => {
-    if (r >= 0 && r < 12 && c >= 0 && c < 12) rows[r][c] = ch;
-  };
-  const has = (m: MutationId) => actor.mutations.includes(m);
-
-  // Mutations that change the silhouette go under the gear.
-  if (has('wings')) {
-    for (const [r, c] of [[3, 0], [4, 0], [5, 0], [4, 1], [3, 11], [4, 11], [5, 11], [4, 10]] as const) set(r, c, 'V');
-  }
-  if (has('prehensile_tail')) {
-    set(9, 10, 'K');
-    set(10, 11, 'K');
-    set(11, 11, 'K');
-    set(8, 9, 'K');
-  }
-  if (has('two_headed')) {
-    set(1, 9, 'K');
-    set(2, 9, 'K');
-    set(2, 10, 'S');
-    set(1, 10, 'C');
-  }
-
-  const role = isTrueKin ? ROLE_LOOKS[actor.caste ?? 'praetorian'] : ROLE_LOOKS[actor.calling ?? 'warden'];
-  for (const [r, c, ch] of role.overlay) set(r, c, ch);
-
-  if (has('horns')) {
-    set(0, 2, 'H');
-    set(1, 3, 'H');
-    set(0, 9, 'H');
-    set(1, 8, 'H');
-  }
-  if (has('multiple_arms')) {
-    set(8, 1, 'K');
-    set(8, 10, 'K');
-  }
-  if (has('carapace')) {
-    set(5, 4, 'P');
-    set(5, 7, 'P');
-    set(6, 5, 'P');
-    set(6, 6, 'P');
-  }
-  if (has('brine_gills')) {
-    set(3, 3, 'L');
-    set(3, 8, 'L');
-  }
-  if (has('lantern_eyes')) {
-    for (let r = 2; r <= 3; r++) for (let c = 0; c < 12; c++) if (rows[r][c] === 'S') rows[r][c] = 'Y';
-  }
-  if (has('mule_spine')) {
-    set(4, 1, 'W');
-    set(4, 10, 'W');
-  }
-  if (has('spore_bellows')) {
-    set(6, 4, 'L');
-    set(6, 7, 'L');
-  }
-
-  let garment = role.garment;
-  let cowl = role.cowl;
-  let accent = role.accent;
-  let skin = isTrueKin ? '#f5d0b0' : frameId === 'chimera' ? '#a3a380' : frameId === 'esper' ? '#e0c8f0' : '#d6b48a';
-  let glow = frameId === 'esper' ? '#c084fc' : '#4ade80';
-  let shadow = isTrueKin ? '#fde047' : '#081316';
-  let metal = '#cbd5e1';
-  let alpha = 1;
-
-  if ((actor.hitFlash ?? 0) > 0) {
-    garment = cowl = accent = skin = metal = '#ffffff';
-  } else if ((actor.freezeTurns ?? 0) > 0) {
-    garment = '#0e7490';
-    cowl = '#22d3ee';
-    skin = '#cffafe';
-    accent = '#67e8f9';
-  } else if ((actor.burnTurns ?? 0) > 0) {
-    garment = '#9a3412';
-    cowl = '#fb923c';
-    skin = '#fed7aa';
-    accent = '#facc15';
-  } else if ((actor.shadeTurns ?? 0) > 0) {
-    garment = '#6b21a8';
-    cowl = '#a855f7';
-    skin = '#e9d5ff';
-    alpha = 0.65;
-  } else if (actor.glowcrust) {
-    cowl = '#a3e635';
-    accent = '#d9f99d';
-  }
-  if (actor.mutations.includes('ember_blood') && (actor.hitFlash ?? 0) === 0) glow = '#fb923c';
-
-  return {
-    grid: rows.map((r) => r.join('')),
-    palette: {
-      W: garment,
-      C: cowl,
-      K: skin,
-      S: shadow,
-      B: accent,
-      M: metal,
-      G: glow,
-      H: '#e7e5e4',
-      P: '#3f6212',
-      L: '#5eead4',
-      Y: '#fef08a',
-      V: '#7c3aed',
-    },
-    alpha,
-  };
-}
-
-function drawPilgrimOnCanvas(
-  ctx: CanvasRenderingContext2D,
-  actor: PilgrimLook,
-  px: number,
-  py: number,
-  w: number,
-  h: number
-): void {
-  const { grid, palette, alpha } = buildPilgrimSprite(actor);
-  const size = Math.min(w, h) - 2;
-  const cell = size / 12;
-  const ox = px + (w - size) / 2;
-  const oy = py + (h - size) / 2;
-
-  ctx.save();
-  ctx.globalAlpha = alpha;
-  for (let r = 0; r < 12; r++) {
-    const row = grid[r];
-    for (let c = 0; c < 12; c++) {
-      const ch = row[c];
-      if (ch === '.') continue;
-      ctx.fillStyle = palette[ch] || '#ffffff';
-      ctx.fillRect(
-        Math.floor(ox + c * cell),
-        Math.floor(oy + r * cell),
-        Math.ceil(cell),
-        Math.ceil(cell)
-      );
-    }
-  }
-  ctx.restore();
-}
-
-const PilgrimPortrait: React.FC<{ actor: PilgrimLook; size?: number }> = ({
+const ActorPortrait: React.FC<{ actor: ActorSpriteInput; size?: number }> = ({
   actor,
   size = 22,
 }) => {
-  const { grid, palette, alpha } = buildPilgrimSprite(actor);
+  const visual = resolveActorVisual(actor);
+  const rects = buildActorPortraitRects(visual);
+  const width = Math.max(10, Math.round((size * ACTOR_RASTER_W) / ACTOR_RASTER_H));
   return (
     <svg
-      width={size}
+      width={width}
       height={size}
-      viewBox="0 0 12 12"
+      viewBox={`0 0 ${ACTOR_RASTER_W} ${ACTOR_RASTER_H}`}
       shapeRendering="crispEdges"
-      style={{ opacity: alpha }}
+      style={{ opacity: visual.alpha }}
       className="shrink-0"
     >
-      {grid.map((row, r) =>
-        row.split('').map((ch, c) =>
-          ch === '.' ? null : (
-            <rect key={`${r}-${c}`} x={c} y={r} width={1} height={1} fill={palette[ch]} />
-          )
-        )
-      )}
+      {rects.map((rect, i) => (
+        <rect
+          key={i}
+          x={rect.x}
+          y={rect.y}
+          width={1}
+          height={1}
+          fill={rect.fill}
+          fillOpacity={rect.opacity}
+        />
+      ))}
     </svg>
   );
 };
+const PilgrimPortrait = ActorPortrait;
 
 
 // ============================================================================
@@ -846,94 +553,6 @@ const NOOK_GRID = [
   '............',
 ];
 
-const SPECIAL_ENEMY_GRIDS: Record<string, string[]> = {
-  snapjaw: [
-    '............',
-    '...HH..HH...',
-    '..HMMMMMMH..',
-    '..MMEEMMEM..',
-    '..MMMMMMMM..',
-    '...MHHHHM...',
-    '..CCMMMMCC..',
-    '.CC.MMMM.CC.',
-    '....M..M....',
-    '...MM..MM...',
-    '............',
-    '............',
-  ],
-  puffer: [
-    '....HHHH....',
-    '..HHMMMMHH..',
-    '.HMMC..CMMH.',
-    '.MMCC..CCMM.',
-    '.MMMMMMMMMM.',
-    '.MMHMMMMHMM.',
-    '..MMMMMMMM..',
-    '...CCCCCC...',
-    '...C.CC.C...',
-    '..CC....CC..',
-    '............',
-    '............',
-  ],
-  turret: [
-    '....CCCC....',
-    '...CMMMMC...',
-    '..CMHGGHMC..',
-    '..CMGGGGMC..',
-    '...CCCCCC...',
-    '....MMMM....',
-    '...CMMMMC...',
-    '..CCMMMMCC..',
-    '.CCC....CCC.',
-    '.CC......CC.',
-    '............',
-    '............',
-  ],
-  beetle: [
-    '............',
-    '...H....H...',
-    '..HHCCCCCH..',
-    '..CCCCCCCC..',
-    '.CCMHMMHMCC.',
-    '.CCMMMMMMCC.',
-    '.CCMMMMMMCC.',
-    '..CCCCCCCC..',
-    '.HH.CCCC.HH.',
-    '....H..H....',
-    '............',
-    '............',
-  ],
-  saltback: [
-    '....CCCC....',
-    '...CHHHHC...',
-    '..CCMMMMCC..',
-    '..CMHGGHMC..',
-    '.CCMMMMMMCC.',
-    '.CMMMMMMMMC.',
-    '..CCMMMMCC..',
-    '...CM..MC...',
-    '...CM..MC...',
-    '..CC....CC..',
-    '............',
-    '............',
-  ],
-  cherub: [
-    '.H..GGGG..H.',
-    'HH.GYYYYG.HH',
-    'HHHGYYYYGHHH',
-    '.HHGCCCCGHH.',
-    '..GGCMMCGG..',
-    '.HGGCCCCGGH.',
-    'HH.GGGGGG.HH',
-    '.H..GGGG..H.',
-    '...GG..GG...',
-    '..GGG..GGG..',
-    '............',
-    '............',
-  ],
-};
-
-// ---- Village set-dressing grids (hedge, fence, crops, furniture) ----
 const HEDGE_GRID = [
   '..GG..GGG...',
   '.GLLG.GLLG.G',
@@ -1428,66 +1047,6 @@ const ITEM_SPRITES: Record<string, string[]> = {
   ],
 };
 
-const MERCHANT_GRID = [
-  '....CCCC....',
-  '...CCCCCC...',
-  '...CWWWWC...',
-  '..CCCCCCCC..',
-  '.CCGGGGGGCC.',
-  '.CGGGGGGGGC.',
-  '.CGGWGGWGGC.',
-  '..GGGGGGGG..',
-  '..GGGGGGGG..',
-  '...GG..GG...',
-  '..CC....CC..',
-  '............',
-];
-
-const CREATURE_GRIDS: Record<string, string[]> = {
-  quadruped: [
-    '............',
-    '............',
-    '..CC........',
-    '.CCCC...CC..',
-    '.CCECC.CCCC.',
-    '..CCCCCCCCC.',
-    '...CCCCCCC..',
-    '...CC...CC..',
-    '..CC....CC..',
-    '..W......W..',
-    '............',
-    '............',
-  ],
-  insect: [
-    '............',
-    '..C......C..',
-    '...CC..CC...',
-    '....CCCC....',
-    '..CCCECCEC..',
-    '.C.CCCCCC.C.',
-    '..CCCCCCCC..',
-    '.C..CCCC..C.',
-    '....C..C....',
-    '...C....C...',
-    '............',
-    '............',
-  ],
-  humanoid: [
-    '....CCCC....',
-    '...CECCEC...',
-    '....CCCC....',
-    '..CCCCCCCC..',
-    '.CC.CCCC.CC.',
-    '.C..CCCC..C.',
-    '....CCCC....',
-    '...CC..CC...',
-    '...CC..CC...',
-    '..CC....CC..',
-    '............',
-    '............',
-  ],
-};
-
 function drawGroundItemSprite(
   ctx: CanvasRenderingContext2D,
   item: TobItem,
@@ -1519,44 +1078,6 @@ function drawGroundItemSprite(
     TILE_W,
     TILE_H,
     0.96
-  );
-}
-
-function drawFallbackEnemySprite(
-  ctx: CanvasRenderingContext2D,
-  enemy: TobActor,
-  tint: string,
-  px: number,
-  py: number
-): void {
-  if (enemy.isMerchant) {
-    drawPixelSprite(
-      ctx,
-      MERCHANT_GRID,
-      { C: enemy.color || '#38bdf8', G: '#0e7490', W: '#fde047' },
-      px,
-      py,
-      TILE_W,
-      TILE_H,
-      1
-    );
-    return;
-  }
-  const kind =
-    enemy.faction === 'hive' || enemy.faction === 'insects'
-      ? 'insect'
-      : enemy.faction === 'beasts'
-        ? 'quadruped'
-        : 'humanoid';
-  drawPixelSprite(
-    ctx,
-    CREATURE_GRIDS[kind],
-    { C: tint, E: '#040a0c', W: '#f8fafc' },
-    px,
-    py,
-    TILE_W,
-    TILE_H,
-    1
   );
 }
 
@@ -2069,7 +1590,6 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   }, []);
   const minimapRef = useRef<HTMLCanvasElement | null>(null);
   const logContainerRef = useRef<HTMLDivElement | null>(null);
-  const { getSprite, loadedVersion } = useTintedSpriteCache();
 
   const startRunWithBuild = useCallback((cfg: CharacterBuildConfig) => {
     const initial = createInitialTobState(undefined, cfg);
@@ -3683,28 +3203,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       ctx.restore();
     }
 
-    const drawCreature = (creature: TobActor, tint: string, px: number, py: number) => {
-      const slug = creature.isMerchant ? undefined : creature.spriteSlug;
-      const specialGrid = slug ? SPECIAL_ENEMY_GRIDS[slug] : null;
-      const sprite = !specialGrid && slug ? getSprite(slug, tint) : null;
-      if (specialGrid) {
-        drawPixelSprite(
-          ctx,
-          specialGrid,
-          creature.isBoss
-            ? { G: '#facc15', Y: '#fef08a', C: '#e2e8f0', H: '#38bdf8', M: '#0f172a' }
-            : { M: tint, C: '#cbd5e1', H: '#f8fafc', G: '#22d3ee', E: '#ef4444' },
-          px,
-          py,
-          TILE_W,
-          TILE_H,
-          1
-        );
-      } else if (sprite) {
-        ctx.drawImage(sprite, px, py);
-      } else {
-        drawFallbackEnemySprite(ctx, creature, tint, px, py);
-      }
+    const drawCreature = (creature: TobActor, px: number, py: number) => {
+      drawActorSpriteOnCanvas(ctx, creature, px, py, TILE_W, TILE_H);
     };
 
     for (const enemy of game.enemies) {
@@ -3731,12 +3231,6 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       const py = enemy.y * TILE_H;
       // Phase 12.3: a provoked or faction-hostile trader loses the calm blue wash.
       const calmMerchant = !!enemy.isMerchant && !isHostileToPlayer(game, enemy);
-      const tint =
-        enemy.hitFlash > 0
-          ? '#ffffff'
-          : enemy.isFollower || calmMerchant
-            ? '#38bdf8'
-            : enemy.color;
 
       if (altOverlay) {
         const isAlly = !!enemy.isFollower;
@@ -3795,10 +3289,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       }
       if (enemy.isDormantBody || enemy.isTemporalClone) {
         // Your own body (empty) or an echo of it: same figure, half there.
-        ctx.save();
-        ctx.globalAlpha = enemy.isDormantBody ? 0.6 : 0.75;
-        drawPilgrimOnCanvas(ctx, enemy, px, py, TILE_W, TILE_H);
-        ctx.restore();
+        drawActorSpriteOnCanvas(ctx, enemy, px, py, TILE_W, TILE_H);
         ctx.save();
         ctx.setLineDash([2, 3]);
         ctx.strokeStyle = enemy.isDormantBody ? '#e879f9' : '#a78bfa';
@@ -3806,7 +3297,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         ctx.strokeRect(px + 1, py + 1, TILE_W - 2, TILE_H - 2);
         ctx.restore();
       } else {
-        drawCreature(enemy, tint, px, py);
+        drawCreature(enemy, px, py);
       }
 
       if (enemy.hp < enemy.maxHp) {
@@ -3822,14 +3313,11 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       const p = game.player;
       const px = p.x * TILE_W;
       const py = p.y * TILE_H;
-      const tint = p.hitFlash > 0 ? '#f87171' : p.color;
       ctx.fillStyle = 'rgba(254, 240, 138, 0.12)';
       ctx.fillRect(px + 1, py + 1, TILE_W - 2, TILE_H - 2);
-      if (p.id === 'player') {
-        drawPilgrimOnCanvas(ctx, p, px, py, TILE_W, TILE_H);
-      } else {
+      drawActorSpriteOnCanvas(ctx, p, px, py, TILE_W, TILE_H);
+      if (p.id !== 'player') {
         // Wearing someone else (dominating, or trapped in a host for good).
-        drawCreature(p, tint, px, py);
         ctx.strokeStyle = '#e879f9';
         ctx.lineWidth = 2;
         ctx.strokeRect(px + 1, py + 1, TILE_W - 2, TILE_H - 2);
@@ -4049,7 +3537,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       ctx.lineWidth = 1;
       ctx.strokeRect(hoverTile.x * TILE_W + 1, hoverTile.y * TILE_H + 1, TILE_W - 2, TILE_H - 2);
     }
-  }, [phase, game, lookCursor, hoverTile, targetingAbility, targetingMissile, targetingGrenadeId, targetingPour, targetingSplashId, getSprite, loadedVersion, altOverlay, viewportTick]);
+  }, [phase, game, lookCursor, hoverTile, targetingAbility, targetingMissile, targetingGrenadeId, targetingPour, targetingSplashId, altOverlay, viewportTick]);
 
   // Zone Minimap Canvas
   useEffect(() => {
@@ -5278,6 +4766,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                       morphotype,
                       calling,
                       caste,
+                      cybernetic: build.genotype === 'truekin' ? build.cybernetic : null,
                       mutations: build.genotype === 'truekin' ? [] : build.mutations,
                     }}
                     size={72}
@@ -6269,6 +5758,11 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                 const hpPct = Math.max(0, Math.min(100, Math.round((a.hp / Math.max(1, a.maxHp)) * 100)));
                 return (
                   <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <div className="bg-[#040b0e] border border-[#1f444f] p-1 shrink-0">
+                        <ActorPortrait actor={a} size={28} />
+                      </div>
+                      <div className="flex-1 min-w-0 space-y-1">
                     <div className="flex items-center justify-between text-[10px]">
                       <span className={`font-bold uppercase ${a.isFollower ? 'text-[#38bdf8]' : calmMerchant ? 'text-[#5eead4]' : hostile ? 'text-[#f87171]' : 'text-[#fde047]'}`}>
                         {a.isDormantBody ? 'Your empty body' : a.isFollower && a.beguiled ? 'Thrall' : a.isFollower ? 'Companion' : calmMerchant ? 'Water-Keeper' : hostile ? (a.provoked ? 'Provoked' : 'Hostile') : 'Neutral'}
@@ -6290,6 +5784,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                       <span>AV:<strong className="text-[#5eead4]">{getActorAV(a)}</strong></span>
                       <span>DV:<strong className="text-[#4ade80]">{getActorDV(a)}</strong></span>
                       <span>T:<strong className="text-[#e4f1f3]">{a.temp ?? 25}°</strong></span>
+                    </div>
+                      </div>
                     </div>
                     <div className="text-[10px] italic text-[#9ec2cb] border-t border-[#183942] pt-1.5 mt-1 leading-snug">
                       {getCreatureLore(a.name, a.faction, a.isMerchant)}
@@ -6763,7 +6259,10 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                 >
                   {/* Header */}
                   <div className="flex items-center justify-between gap-3 px-3 py-1.5 border-b border-[#1f444f] shrink-0">
-                    <div className="flex items-baseline gap-2.5 min-w-0">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="bg-[#040b0e] border border-[#1f444f] px-1 py-0.5 shrink-0">
+                        <ActorPortrait actor={tradeNpc} size={22} />
+                      </div>
                       <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#38bdf8] truncate">
                         {tradeNpc.name} — Water Exchange
                       </span>
