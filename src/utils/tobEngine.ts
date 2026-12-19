@@ -1081,6 +1081,13 @@ export interface LiquidPool {
 
 export type WallMaterial = 'salt' | 'stone' | 'chrome';
 
+/** Whose stores these are. Opening them is theft, unless that villager has shared water with you. */
+export interface ContainerOwner {
+  faction: FactionId;
+  label: string;
+  npcId?: string;
+}
+
 export interface TileCell {
   kind: TileKind;
   material?: WallMaterial;
@@ -1105,7 +1112,7 @@ export interface TileCell {
   /** Phase 12.3: settlement cistern/pool water; scooping it under watch is theft. */
   civicWater?: boolean;
   /** Phase 13.1: searchable container contents (pre-rolled 'floor'-mode loot); emptied once opened. */
-  container?: { loot: TobItem[]; opened?: boolean };
+  container?: { loot: TobItem[]; opened?: boolean; owner?: ContainerOwner };
   /** True while a door stands open (kind 'floor') and can be shut again; false once it is smashed. */
   openDoor?: boolean;
 }
@@ -4967,6 +4974,7 @@ function populateStratum(
         pushLog(state, `New Village Errand logged in Journal [J]: Errand of ${bp.errand.settlementName}.`, 'loot');
       }
     }
+    furnishHomes(state, occupied, { faction: 'merchants', label: bp.settlementName });
     return;
   }
 
@@ -5123,6 +5131,7 @@ function populateStratum(
   if (state.depth === 5) {
     spawnSultanVaultBoss(state, floorCoords, occupied);
   }
+  if (state.depth === 0) furnishHomes(state, occupied, null);
   applyLandmarkAndAbyssHooks(state, floorCoords, occupied);
 }
 
@@ -5189,17 +5198,132 @@ function placeDungeonContainers(
   return placed;
 }
 
-/** Phase 13.1: bump-open a container; its contents spill at the pilgrim's feet. Copy-on-write tile. */
-function openDungeonContainer(state: TobGameState, cx: number, cy: number): void {
+/** Bedside chests per town; the rest of a town's goods sit on its shelves. */
+const TOWN_CHEST_MAX = 2;
+
+/**
+ * Stocks the huts of a surface zone: a shelf holds a household's food and simples (ammunition beside a
+ * workbench), and up to TOWN_CHEST_MAX sleeping rooms get a chest in a corner that blocks no one's way.
+ * With a `town` the stores belong to whoever lives in that room, else to the town; with null the hut is
+ * abandoned and free to search. Call after the residents are placed.
+ */
+function furnishHomes(state: TobGameState, occupied: Set<number>, town: ContainerOwner | null): void {
+  const steps: Array<[number, number]> = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  const seen = new Set<number>();
+  const sleepingRooms: Array<{ floor: number[]; beds: number[]; owner?: ContainerOwner }> = [];
+  const pantry = ITEM_TEMPLATES.filter((t) => Boolean(t.ingredientKind));
+  const canteen = ITEM_TEMPLATES.find((t) => t.kind === 'waterskin' && t.waterDrams);
+  const munitions = ITEM_TEMPLATES.filter((t) => t.kind === 'ammo');
+  const stock = (i: number, feature: 'shelf' | 'chest', tpls: Array<ItemTemplate | undefined>, owner?: ContainerOwner) => {
+    const loot = tpls
+      .filter((t): t is ItemTemplate => Boolean(t))
+      .map((t) => createItemFromTemplate(state, t, i % MAP_W, Math.floor(i / MAP_W)));
+    state.tiles[i] = { ...state.tiles[i], kind: 'furniture', feature, liquid: null, container: { loot, opened: false, owner } };
+  };
+
+  for (let start = 0; start < state.tiles.length; start++) {
+    if (seen.has(start) || state.tiles[start].kind !== 'floor' || state.tiles[start].feature !== 'hut_floor') continue;
+    const floor = [start];
+    const fittings = new Set<number>();
+    seen.add(start);
+    for (let q = 0; q < floor.length; q++) {
+      for (const [dx, dy] of steps) {
+        const nx = (floor[q] % MAP_W) + dx;
+        const ny = Math.floor(floor[q] / MAP_W) + dy;
+        if (!inBounds(nx, ny)) continue;
+        const ni = idxOf(nx, ny);
+        const t = state.tiles[ni];
+        if (t.kind === 'furniture') fittings.add(ni);
+        else if (t.kind === 'floor' && t.feature === 'hut_floor' && !seen.has(ni)) {
+          seen.add(ni);
+          floor.push(ni);
+        }
+      }
+    }
+    const resident = town
+      ? state.enemies.find((e) => e.isMerchant && !e.isFollower && floor.includes(idxOf(e.x, e.y)))
+      : undefined;
+    const owner = town && resident ? { ...town, label: resident.name, npcId: resident.id } : (town ?? undefined);
+    const has = (f: TileFeature) => [...fittings].filter((i) => state.tiles[i].feature === f);
+    const shelfPool = has('workbench').length > 0 ? munitions : pantry;
+    for (const i of has('shelf')) {
+      if (state.tiles[i].container) continue;
+      const tpls = Array.from({ length: randInt(state, 1, 2) }, () => pickOne(state, shelfPool));
+      if (shelfPool === pantry && canteen && nextRand(state) < 0.2) tpls[0] = canteen;
+      stock(i, 'shelf', tpls, owner);
+    }
+    if (town && has('bed').length > 0) sleepingRooms.push({ floor, beds: has('bed'), owner });
+  }
+
+  const biome = state.overworld[owIdxOf(state.owX, state.owY)]?.originBiome;
+  const ring: Array<[number, number]> = [[0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1]];
+  for (let placed = 0; placed < TOWN_CHEST_MAX && sleepingRooms.length > 0; ) {
+    const room = sleepingRooms.splice(randInt(state, 0, sleepingRooms.length - 1), 1)[0];
+    const spots = room.floor.filter((i) => {
+      const x = i % MAP_W;
+      const y = Math.floor(i / MAP_W);
+      const t = state.tiles[i];
+      if (occupied.has(i) || t.liquid || t.isBecomingNook || getActorAt(state, x, y)) return false;
+      if (state.groundItems.some((it) => it.x === x && it.y === y)) return false;
+      const around = ring.map(([dx, dy]) => state.tiles[idxOf(x + dx, y + dy)]);
+      if (around.some((a) => a.kind === 'door')) return false;
+      // One unbroken run of open ground around the spot: filling it cannot cut the room in two.
+      const open = around.map((a) => isWalkableTile(a.kind));
+      return open.filter((o, k) => o && !open[(k + 7) % 8]).length === 1;
+    });
+    if (spots.length === 0) continue;
+    const bedside = (i: number) =>
+      Math.min(...room.beds.map((b) => Math.abs((b % MAP_W) - (i % MAP_W)) + Math.abs(Math.floor(b / MAP_W) - Math.floor(i / MAP_W))));
+    const spot = spots.reduce((best, i) => (bedside(i) < bedside(best) ? i : best));
+    const tpls = Array.from({ length: randInt(state, 1, 2) }, () =>
+      pickWeightedItemTemplate(state, { depth: 0, biome, mode: 'floor' })
+    );
+    stock(spot, 'chest', tpls, room.owner);
+    occupied.add(spot);
+    placed++;
+  }
+}
+
+/** Opening someone's stores is theft unless its owner shares a water-bond with you and is still friendly. */
+export function isContainerForbidden(state: TobGameState, tile: TileCell): boolean {
+  const owner = tile.container?.owner;
+  if (!owner || tile.container?.opened) return false;
+  const keeper = owner.npcId ? state.enemies.find((e) => e.id === owner.npcId && e.hp > 0) : undefined;
+  return !(keeper?.waterRitualDone && !isHostileToPlayer(state, keeper));
+}
+
+/**
+ * Phase 13.1: bump-open a container; its contents spill at the pilgrim's feet. Copy-on-write tile.
+ * Owned stores warn on the first bump (no time passes, returns false) and are stolen on the second.
+ */
+function openDungeonContainer(state: TobGameState, cx: number, cy: number): boolean {
   const i = idxOf(cx, cy);
   const tile = state.tiles[i];
   const box = tile.container;
-  if (!box) return;
+  if (!box) return false;
   const kind = (tile.feature ?? 'chest') as DungeonContainerKind;
   const meta = DUNGEON_CONTAINER_META[kind] ?? DUNGEON_CONTAINER_META.chest;
   if (box.opened) {
     pushLog(state, `The ${meta.name} has already been searched.`, 'info');
-    return;
+    return true;
+  }
+  if (box.owner && isContainerForbidden(state, tile)) {
+    const thing = 'household goods';
+    const scene: CrimeSceneInput = { x: cx, y: cy, victimFaction: box.owner.faction, thing };
+    const key = `${state.turn}:${cx}:${cy}:open`;
+    if (state.theftWarnKey !== key) {
+      state.theftWarnKey = key;
+      const watcher = findCrimeWitnesses(state, scene).witnesses[0];
+      pushLog(
+        state,
+        `This ${meta.name} belongs to ${box.owner.label}${watcher ? `, and ${watcher.name} is watching` : '. No one is watching'}. Bump it again to steal from it.`,
+        watcher ? 'damage' : 'info'
+      );
+      return false;
+    }
+    if (reportCrime(state, 'theft', scene) === 0) pushLog(state, 'No one sees you at it.', 'info');
+  } else if (box.owner) {
+    pushLog(state, `${box.owner.label} has shared water with you, and opens the household stores to a friend.`, 'water');
   }
   const p = state.player;
   const spilled = box.loot.map((it) => ({ ...it, x: p.x, y: p.y }));
@@ -5214,6 +5338,7 @@ function openDungeonContainer(state: TobGameState, cx: number, cy: number): void
     state.recentPopups.push({ x: cx, y: cy, text: `+${spilled.length} LOOT`, color: '#fde047' });
   }
   state.pendingAudio.push('pickup');
+  return true;
 }
 
 export const PLAY_MODE_DEFS: Record<
@@ -9940,7 +10065,7 @@ export function performMoveOrAttack(
     return state;
   }
   if (tile.container) {
-    openDungeonContainer(state, nx, ny);
+    if (!openDungeonContainer(state, nx, ny)) return state;
     state.player.energy -= 100;
     advanceScheduler(state);
     return state;
@@ -11687,7 +11812,10 @@ export function describeTile(state: TobGameState, x: number, y: number, includeS
   };
   if (tile.feature && FEATURE_NAME[tile.feature]) label = FEATURE_NAME[tile.feature]!;
   if (tile.openDoor && tile.kind === 'floor') label = 'Open Doorway';
-  if (tile.container) label = `${label} ${tile.container.opened ? '(searched)' : '(bump to search)'}`;
+  if (tile.container) {
+    const owner = isContainerForbidden(state, tile) ? tile.container.owner : undefined;
+    label = `${label} ${tile.container.opened ? '(searched)' : owner ? `(belongs to ${owner.label})` : '(bump to search)'}`;
+  }
   if (tile.isBecomingNook) label = 'Becoming Nook (stand adjacent, N)';
   if ((tile.fireTurns ?? 0) > 0) label = `${label} (burning)`;
   else if ((tile.iceTurns ?? 0) > 0) label = `${label} (iced over)`;

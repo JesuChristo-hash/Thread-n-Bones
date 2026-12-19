@@ -835,7 +835,8 @@ export function rollContainerSpillCount(randFn: () => number): number {
   return r < 0.3 ? 1 : r < 0.75 ? 2 : 3;
 }
 
-export type DungeonContainerKind = 'chest' | 'locker' | 'scav_pack' | 'urn';
+/** 'shelf' is household furniture: only furnishHomes fills it, pickDungeonContainerKind never rolls it. */
+export type DungeonContainerKind = 'chest' | 'locker' | 'scav_pack' | 'urn' | 'shelf';
 
 export const DUNGEON_CONTAINER_META: Record<
   DungeonContainerKind,
@@ -860,6 +861,11 @@ export const DUNGEON_CONTAINER_META: Record<
     name: 'Sealed Urn',
     openLine: 'You crack the wax seal on the urn.',
     emptyLine: 'The urn is full of fine grey ash and nothing else.',
+  },
+  shelf: {
+    name: 'Pot Shelf',
+    openLine: 'You feel along the shelf behind the pots.',
+    emptyLine: 'Pots, a chipped ladle, and no reason to keep looking.',
   },
 };
 

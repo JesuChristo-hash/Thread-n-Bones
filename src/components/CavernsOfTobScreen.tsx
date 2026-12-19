@@ -67,6 +67,7 @@ import {
   performCloseDoor,
   getThreatRating,
   isOpenDoorway,
+  isContainerForbidden,
   performStairs,
   performUnequipPart,
   performUseAbility,
@@ -5311,7 +5312,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
             glyph: '¤',
             color: '#fbbf24',
             arrow: dirArrow(x - p.x, y - p.y),
-            label: `${DUNGEON_CONTAINER_META[(game.tiles[i].feature ?? 'chest') as DungeonContainerKind]?.name ?? 'Container'} (unsearched)`,
+            label: `${DUNGEON_CONTAINER_META[(game.tiles[i].feature ?? 'chest') as DungeonContainerKind]?.name ?? 'Container'} (${isContainerForbidden(game, game.tiles[i]) ? 'owned' : 'unsearched'})`,
           });
         }
       }
@@ -5829,6 +5830,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                         ? 'Becoming Nook'
                       : inspectCardData.tile.kind === 'shrine'
                         ? 'Sultan Shrine'
+                      : inspectCardData.tile.kind === 'furniture'
+                        ? describeTile(game, inspectCardData.x, inspectCardData.y).split(' — ')[0]
                       : inspectCardData.tile.kind === 'vault_door'
                         ? `Chrome Vault Door (${inspectCardData.tile.wallHp ?? 28}/${inspectCardData.tile.maxWallHp ?? 28})`
                       : inspectCardData.tile.kind === 'door'
