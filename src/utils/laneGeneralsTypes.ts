@@ -52,7 +52,7 @@ export interface GeneralCard {
   unitRange: number;
   unitAttackCd: number;
   unitRadius: number;
-  mods: [GeneralModId, GeneralModId];
+  mods: GeneralModId[];
 }
 
 export type StructureKind = 'extractor' | 'turret' | 'bastion';

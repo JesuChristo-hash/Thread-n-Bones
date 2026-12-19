@@ -197,7 +197,7 @@ export function getGeneralEffectiveStats(card: GeneralCard) {
     hp: Math.round(card.unitHp * rankMul * (hasArmored ? 1.25 : 1)),
     damage: Math.round(card.unitDamage * rankMul * (hasBloodlust ? 1.22 : 1)),
     speed: Math.round(card.unitSpeed * (hasSprinter ? 1.24 : 1)),
-    waveCount: card.baseWaveCount + (card.rank === 3 ? 1 : 0),
+    waveCount: card.baseWaveCount,
     resourcePerSec: card.resourcePerSec + (card.rank - 1) * 2 + (hasBonedigger ? 4 : 0),
     buildSpeedMul: (1 + (card.rank - 1) * 0.25) * (hasDambuilder ? 1.35 : 1),
     turretSpeedMul: hasDambuilder ? 1.2 : 1,
@@ -341,7 +341,7 @@ function enterLaningPhase(st: LaneGameState): void {
     const ts = st.teams[team];
     ts.swapsUsedThisPhase = 0;
     ts.infraChangesUsedThisPhase = 0;
-    ts.waveTimers = { top: 0.6, mid: 1.0, bot: 1.4 };
+    ts.waveTimers = { top: 2.0, mid: 2.0, bot: 2.0 };
   }
 
   // Simultaneous reveal of Planning commitments at Laning bell

@@ -3,11 +3,8 @@ import { ChiptuneAudio, playSound } from '../audio/ChiptuneAudio';
 import {
   CATEGORY_META,
   collectLaneAssetPaths,
-  COMBAT_MOD_POOL,
-  GENERAL_MODS,
   GENERAL_RANK_COSTS,
   getRpsRelation,
-  INFRA_MOD_POOL,
   LANE_IDS,
   LANE_LABELS,
   LANE_PADS,
@@ -16,7 +13,6 @@ import {
 import {
   createInitialLaneState,
   getGeneralEffectiveStats,
-  setGeneralMod,
   setInfraLane,
   skipPlanningPhase,
   stepLaneGame,
@@ -31,8 +27,6 @@ import {
 } from '../utils/laneBoardRenderer';
 import {
   CombatCategory,
-  GeneralCard,
-  GeneralModId,
   INTEL_DELAY_SEC,
   LANE_FIXED_DT,
   LANE_WORLD_H,
@@ -67,7 +61,6 @@ function rankRoman(rank: 1 | 2 | 3): string {
 export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
   const [stateReady, setStateReady] = useState(false);
   const [swapSourceLane, setSwapSourceLane] = useState<LaneId | null>(null);
-  const [editingGeneralId, setEditingGeneralId] = useState<string | null>(null);
   const [showRulesModal, setShowRulesModal] = useState(false);
   const [showPauseModal, setShowPauseModal] = useState(false);
   const [gameSpeed, setGameSpeed] = useState<number>(0.75);
@@ -115,7 +108,6 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
     fresh.gameSpeed = gameSpeedRef.current;
     stateRef.current = fresh;
     setSwapSourceLane(null);
-    setEditingGeneralId(null);
     setShowPauseModal(false);
     setShowRulesModal(false);
     rulesAutoPausedRef.current = false;
@@ -221,10 +213,6 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
       }
       if (e.key === 'Escape') {
         e.preventDefault();
-        if (editingGeneralId) {
-          setEditingGeneralId(null);
-          return;
-        }
         if (showRulesModal) {
           toggleRules(false);
           return;
@@ -247,7 +235,7 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [editingGeneralId, showRulesModal, swapSourceLane, toggleRules]);
+  }, [showRulesModal, swapSourceLane, toggleRules]);
 
   // Fixed-timestep simulation + full-board canvas renderer
   useEffect(() => {
@@ -698,8 +686,6 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
     setHudPulse((n) => n + 1);
   };
 
-  const editingCard: GeneralCard | null = editingGeneralId ? pTeam.generals[editingGeneralId] || null : null;
-
   return (
     <div className="relative w-full h-full flex-1 min-h-0 flex bg-[#090707] text-stone-200 select-none overflow-hidden">
       {/* LEFT: TOP PHASE BAR + 3-LANE BATTLEFIELD */}
@@ -993,32 +979,12 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
                       </span>
                     </div>
 
-                    {/* Mods & Actions */}
+                    {/* Actions */}
                     <div className="flex items-center justify-between gap-1 mt-1.5">
+                      <span className="text-[8px] text-stone-500">
+                        HP {stats.hp} · DMG {stats.damage}
+                      </span>
                       <div className="flex items-center gap-1">
-                        {card.mods.map((mId, i) => (
-                          <span
-                            key={`${mId}_${i}`}
-                            title={`${GENERAL_MODS[mId].name}: ${GENERAL_MODS[mId].description}`}
-                            className="inline-flex items-center gap-0.5 px-1 py-0.5 bg-black/60 border border-stone-700 text-[8px] text-stone-300"
-                          >
-                            <img
-                              src={assetUrl(GENERAL_MODS[mId].iconAsset)}
-                              alt=""
-                              className="w-3 h-3 [image-rendering:pixelated]"
-                            />
-                            {GENERAL_MODS[mId].shortTag}
-                          </span>
-                        ))}
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => setEditingGeneralId(card.id)}
-                          className="px-1.5 py-0.5 text-[9px] border border-stone-700 bg-black/60 hover:border-amber-400 text-stone-300 cursor-pointer"
-                        >
-                          Mods
-                        </button>
                         {upgCost !== null && (
                           <button
                             type="button"
@@ -1033,7 +999,7 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
                                 : 'border-stone-800 bg-black/40 text-stone-600 cursor-not-allowed'
                             }`}
                           >
-                            ?{upgCost}
+                            ↑{upgCost}
                           </button>
                         )}
                       </div>
@@ -1105,14 +1071,7 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
               </div>
             </div>
             <div className="flex items-center gap-1 shrink-0">
-              <button
-                type="button"
-                onClick={() => setEditingGeneralId(infraCard.id)}
-                className="px-1.5 py-0.5 text-[9px] border border-stone-700 bg-black/60 hover:border-emerald-400 text-stone-300 cursor-pointer"
-              >
-                Mods
-              </button>
-              {infraCard.rank < 3 && (
+                            {infraCard.rank < 3 && (
                 <button
                   type="button"
                   disabled={pTeam.resources < GENERAL_RANK_COSTS[infraCard.rank as 1 | 2]}
@@ -1187,99 +1146,6 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
           </div>
         </div>
       </aside>
-
-      {/* GENERAL CARD MOD CUSTOMIZER MODAL */}
-      {editingCard && (
-        <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-          <div className="w-full max-w-[520px] p-5 border border-[#5c3c2e] bg-[#140d0c] space-y-4 font-mono shadow-[0_24px_60px_rgba(0,0,0,0.95)]">
-            <div className="flex items-center justify-between border-b border-[#3a241d] pb-2.5">
-              <div className="flex items-center gap-3">
-                <img
-                  src={assetUrl(editingCard.portraitAsset)}
-                  alt=""
-                  className="w-11 h-11 object-contain [image-rendering:pixelated] bg-black/60 p-1 border border-stone-700"
-                />
-                <div>
-                  <div className="text-sm font-serif uppercase tracking-widest text-stone-100">
-                    {editingCard.name} ? Rank {rankRoman(editingCard.rank)}
-                  </div>
-                  <div className="text-[10px] text-amber-300">
-                    Customize 2 Sigil Mods ?{' '}
-                    {st.phase === 'PLANNING' && st.round === 1
-                      ? 'FREE during Round 1 Planning'
-                      : 'Costs Resources mid-match'}
-                  </div>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setEditingGeneralId(null)}
-                className="px-2.5 py-1 text-xs border border-stone-600 hover:border-red-400 text-stone-200 cursor-pointer"
-              >
-                Done
-              </button>
-            </div>
-
-            {([0, 1] as const).map((slot) => {
-              const pool: GeneralModId[] =
-                editingCard.category === 'infrastructure' ? INFRA_MOD_POOL : COMBAT_MOD_POOL;
-              return (
-                <div key={slot} className="space-y-1.5">
-                  <div className="text-[10px] uppercase tracking-wider text-stone-400">
-                    Sigil Slot {slot + 1} (Equipped: {GENERAL_MODS[editingCard.mods[slot]].name})
-                  </div>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {pool.map((modId) => {
-                      const def = GENERAL_MODS[modId];
-                      const active = editingCard.mods[slot] === modId;
-                      const usedOther = editingCard.mods[slot === 0 ? 1 : 0] === modId;
-                      const isFree = st.phase === 'PLANNING' && st.round === 1;
-                      const cost = isFree ? 0 : def.cost;
-                      const canAfford = pTeam.resources >= cost;
-                      return (
-                        <button
-                          key={modId}
-                          type="button"
-                          disabled={active || usedOther || !canAfford}
-                          onClick={() => {
-                            if (setGeneralMod(st, 'player', editingCard.id, slot, modId, true)) {
-                              setHudPulse((n) => n + 1);
-                            }
-                          }}
-                          className={`flex items-start gap-2 p-2 text-left border ${
-                            active
-                              ? 'border-amber-400 bg-amber-950/45 text-amber-100'
-                              : usedOther || !canAfford
-                                ? 'border-stone-800 bg-black/40 opacity-45 cursor-not-allowed'
-                                : 'border-stone-700 bg-black/55 hover:border-amber-400 cursor-pointer'
-                          }`}
-                        >
-                          <img
-                            src={assetUrl(def.iconAsset)}
-                            alt=""
-                            className="w-6 h-6 [image-rendering:pixelated] shrink-0 mt-0.5"
-                          />
-                          <div className="min-w-0">
-                            <div className="text-[10px] font-bold flex items-center justify-between gap-1">
-                              <span>{def.name}</span>
-                              <span className="text-amber-300">
-                                {active ? 'ON' : isFree ? 'FREE' : `${cost}R`}
-                              </span>
-                            </div>
-                            <div className="text-[9px] text-stone-400 leading-tight mt-0.5">
-                              {def.description}
-                            </div>
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
 
       {/* RULES MODAL */}
       {showRulesModal && (

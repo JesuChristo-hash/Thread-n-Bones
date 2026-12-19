@@ -304,7 +304,7 @@ export function createDefaultGenerals(team: Team): Record<string, GeneralCard> {
       unitRange: 26,
       unitAttackCd: 0.72,
       unitRadius: 11,
-      mods: ['sprinter', 'bloodlust'],
+      mods: [],
     },
     [`${prefix}_defense`]: {
       id: `${prefix}_defense`,
@@ -325,7 +325,7 @@ export function createDefaultGenerals(team: Team): Record<string, GeneralCard> {
       unitRange: 28,
       unitAttackCd: 0.86,
       unitRadius: 14,
-      mods: ['armored', 'sharp_quills'],
+      mods: [],
     },
     [`${prefix}_attack`]: {
       id: `${prefix}_attack`,
@@ -346,7 +346,7 @@ export function createDefaultGenerals(team: Team): Record<string, GeneralCard> {
       unitRange: 88,
       unitAttackCd: 0.95,
       unitRadius: 12,
-      mods: ['bloodlust', 'touch_of_death'],
+      mods: [],
     },
     [`${prefix}_infra`]: {
       id: `${prefix}_infra`,
@@ -367,7 +367,7 @@ export function createDefaultGenerals(team: Team): Record<string, GeneralCard> {
       unitRange: 0,
       unitAttackCd: 1,
       unitRadius: 12,
-      mods: ['dambuilder', 'bonedigger'],
+      mods: [],
     },
   };
 }
