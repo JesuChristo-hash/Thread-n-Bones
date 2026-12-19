@@ -152,89 +152,139 @@ function drawPlateau(
   ctx.restore();
 }
 
-function drawCobblestoneRoad(
-  ctx: CanvasRenderingContext2D,
+function trimPolyline(
   pts: Array<{ x: number; y: number }>,
-  rand: () => number
-): void {
+  startTrim: number,
+  endTrim: number
+): Array<{ x: number; y: number }> {
+  const out = pts.map((p) => ({ x: p.x, y: p.y }));
+  if (out.length < 2) return out;
+
+  const sDx = out[1].x - out[0].x;
+  const sDy = out[1].y - out[0].y;
+  const sLen = Math.hypot(sDx, sDy);
+  if (sLen > startTrim + 4) {
+    out[0] = {
+      x: out[0].x + (sDx / sLen) * startTrim,
+      y: out[0].y + (sDy / sLen) * startTrim,
+    };
+  }
+
+  const n = out.length;
+  const eDx = out[n - 2].x - out[n - 1].x;
+  const eDy = out[n - 2].y - out[n - 1].y;
+  const eLen = Math.hypot(eDx, eDy);
+  if (eLen > endTrim + 4) {
+    out[n - 1] = {
+      x: out[n - 1].x + (eDx / eLen) * endTrim,
+      y: out[n - 1].y + (eDy / eLen) * endTrim,
+    };
+  }
+  return out;
+}
+
+function drawAllCobblestoneRoads(ctx: CanvasRenderingContext2D, rand: () => number): void {
+  const trimmedByLane = LANE_IDS.map((lane) => ({
+    lane,
+    pts: trimPolyline(LANE_WAYPOINTS[lane], 74, 74),
+  }));
+
+  const traceAll = () => {
+    for (const { pts } of trimmedByLane) {
+      ctx.beginPath();
+      pts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+      ctx.stroke();
+    }
+  };
+
   ctx.save();
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
 
-  // Outer sunken mud berm
-  ctx.beginPath();
-  pts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+  // Merged passes so lanes fuse cleanly without curbs cutting across each other
   ctx.strokeStyle = '#0b0807';
   ctx.lineWidth = 82;
-  ctx.stroke();
+  traceAll();
 
-  // Weathered stone curbing
   ctx.strokeStyle = '#2d231e';
   ctx.lineWidth = 74;
-  ctx.stroke();
+  traceAll();
 
-  // Inner dark packed earth
   ctx.strokeStyle = '#191412';
   ctx.lineWidth = 66;
-  ctx.stroke();
+  traceAll();
 
-  // Subtle wagon ruts / lighter center dust
   ctx.strokeStyle = 'rgba(138, 108, 86, 0.14)';
   ctx.lineWidth = 34;
-  ctx.stroke();
+  traceAll();
 
-  // Individual weathered flagstones stamped along every segment
-  for (let i = 0; i < pts.length - 1; i++) {
-    const a = pts[i];
-    const b = pts[i + 1];
-    const segLen = Math.hypot(b.x - a.x, b.y - a.y);
-    const ang = Math.atan2(b.y - a.y, b.x - a.x);
-    const steps = Math.floor(segLen / 18);
+  // Stamped curbs & worn flagstones, staying clear of both base plazas
+  for (const { lane, pts } of trimmedByLane) {
+    const otherLanes = trimmedByLane.filter((x) => x.lane !== lane);
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i];
+      const b = pts[i + 1];
+      const segLen = Math.hypot(b.x - a.x, b.y - a.y);
+      const ang = Math.atan2(b.y - a.y, b.x - a.x);
+      const steps = Math.floor(segLen / 18);
 
-    for (let s = 1; s < steps; s++) {
-      const t = s / steps;
-      const cx = a.x + (b.x - a.x) * t;
-      const cy = a.y + (b.y - a.y) * t;
+      for (let s = 1; s < steps; s++) {
+        const t = s / steps;
+        const cx = a.x + (b.x - a.x) * t;
+        const cy = a.y + (b.y - a.y) * t;
 
-      // Curb stones on both borders
-      for (const side of [-1, 1]) {
-        const perpX = -Math.sin(ang) * side * 34;
-        const perpY = Math.cos(ang) * side * 34;
-        ctx.save();
-        ctx.translate(cx + perpX, cy + perpY);
-        ctx.rotate(ang);
-        ctx.fillStyle = rand() > 0.45 ? '#352a24' : '#29201b';
-        ctx.fillRect(-7, -3, 13, 6);
-        ctx.strokeStyle = 'rgba(0,0,0,0.55)';
-        ctx.lineWidth = 0.8;
-        ctx.strokeRect(-7, -3, 13, 6);
-        ctx.restore();
-      }
+        if (
+          Math.hypot(cx - NEXUS_POS.player.x, cy - NEXUS_POS.player.y) < 96 ||
+          Math.hypot(cx - NEXUS_POS.enemy.x, cy - NEXUS_POS.enemy.y) < 96
+        ) {
+          continue;
+        }
 
-      // Interior worn flagstones (3 staggered rows across road width)
-      const rowShift = (s % 2) * 5;
-      for (const lat of [-18, 0, 18]) {
-        if (rand() < 0.24) continue;
-        const jitterX = (rand() - 0.5) * 4;
-        const jitterY = (rand() - 0.5) * 3;
-        const perpX = -Math.sin(ang) * (lat + jitterY);
-        const perpY = Math.cos(ang) * (lat + jitterY);
-        ctx.save();
-        ctx.translate(cx + perpX + Math.cos(ang) * (rowShift + jitterX), cy + perpY + Math.sin(ang) * (rowShift + jitterX));
-        ctx.rotate(ang + (rand() - 0.5) * 0.12);
-        const w = 11 + rand() * 5;
-        const h = 10 + rand() * 4;
-        ctx.fillStyle =
-          rand() > 0.65
-            ? 'rgba(72, 58, 50, 0.42)'
-            : rand() > 0.3
-              ? 'rgba(54, 43, 38, 0.38)'
-              : 'rgba(38, 30, 27, 0.45)';
-        ctx.fillRect(-w * 0.5, -h * 0.5, w, h);
-        ctx.strokeStyle = 'rgba(8, 6, 5, 0.5)';
-        ctx.lineWidth = 0.9;
-        ctx.strokeRect(-w * 0.5, -h * 0.5, w, h);
-        ctx.restore();
+        for (const side of [-1, 1]) {
+          const sx = cx - Math.sin(ang) * side * 34;
+          const sy = cy + Math.cos(ang) * side * 34;
+          if (otherLanes.some((o) => distToPolyline(sx, sy, o.pts) < 35)) continue;
+          ctx.save();
+          ctx.translate(sx, sy);
+          ctx.rotate(ang);
+          ctx.fillStyle = rand() > 0.45 ? '#352a24' : '#29201b';
+          ctx.fillRect(-7, -3, 13, 6);
+          ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+          ctx.lineWidth = 0.8;
+          ctx.strokeRect(-7, -3, 13, 6);
+          ctx.restore();
+        }
+
+        const rowShift = (s % 2) * 5;
+        for (const lat of [-18, 0, 18]) {
+          if (rand() < 0.24) continue;
+          const jitterX = (rand() - 0.5) * 4;
+          const jitterY = (rand() - 0.5) * 3;
+          const fx = cx - Math.sin(ang) * (lat + jitterY) + Math.cos(ang) * (rowShift + jitterX);
+          const fy = cy + Math.cos(ang) * (lat + jitterY) + Math.sin(ang) * (rowShift + jitterX);
+          if (
+            Math.hypot(fx - NEXUS_POS.player.x, fy - NEXUS_POS.player.y) < 94 ||
+            Math.hypot(fx - NEXUS_POS.enemy.x, fy - NEXUS_POS.enemy.y) < 94
+          ) {
+            continue;
+          }
+          ctx.save();
+          ctx.translate(fx, fy);
+          ctx.rotate(ang + (rand() - 0.5) * 0.12);
+          const w = 11 + rand() * 5;
+          const h = 10 + rand() * 4;
+          ctx.fillStyle =
+            rand() > 0.65
+              ? 'rgba(72, 58, 50, 0.42)'
+              : rand() > 0.3
+                ? 'rgba(54, 43, 38, 0.38)'
+                : 'rgba(38, 30, 27, 0.45)';
+          ctx.fillRect(-w * 0.5, -h * 0.5, w, h);
+          ctx.strokeStyle = 'rgba(8, 6, 5, 0.5)';
+          ctx.lineWidth = 0.9;
+          ctx.strokeRect(-w * 0.5, -h * 0.5, w, h);
+          ctx.restore();
+        }
       }
     }
   }
@@ -552,14 +602,12 @@ export function buildBakedBoardCanvas(
   }
   ctx.restore();
 
-  // 4. Corner Base Sanctum Plazas
+  // 4. Three Flagstone MOBA Roads (merged layers, trimmed to plaza rims)
+  drawAllCobblestoneRoads(ctx, rand);
+
+  // 5. Corner Base Sanctum Plazas (drawn over lane mouths so roads never overlap bases)
   drawSanctumPlaza(ctx, NEXUS_POS.player.x, NEXUS_POS.player.y, 'player');
   drawSanctumPlaza(ctx, NEXUS_POS.enemy.x, NEXUS_POS.enemy.y, 'enemy');
-
-  // 5. Three Flagstone MOBA Roads
-  for (const lane of LANE_IDS) {
-    drawCobblestoneRoad(ctx, LANE_WAYPOINTS[lane], rand);
-  }
 
   // 6. Stone-and-Timber Bridges over the 3 River Crossings
   for (const br of BRIDGES) {
@@ -702,8 +750,31 @@ export function drawBoardLiveAtmosphere(
 ): void {
   const t = st.elapsed;
 
-  // 1. Animated river shimmer streaks along the winding channel
+  // 1. Animated river shimmer streaks clipped strictly underneath the 3 bridges
   ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, LANE_WORLD_W, LANE_WORLD_H);
+  for (const br of BRIDGES) {
+    const cos = Math.cos(br.angle);
+    const sin = Math.sin(br.angle);
+    const hw = br.length * 0.5 + 3;
+    const hh = br.width * 0.5 + 3;
+    const corners: Array<[number, number]> = [
+      [-hw, -hh],
+      [hw, -hh],
+      [hw, hh],
+      [-hw, hh],
+    ];
+    corners.forEach(([lx, ly], idx) => {
+      const wx = br.x + lx * cos - ly * sin;
+      const wy = br.y + lx * sin + ly * cos;
+      if (idx === 0) ctx.moveTo(wx, wy);
+      else ctx.lineTo(wx, wy);
+    });
+    ctx.closePath();
+  }
+  ctx.clip('evenodd');
+
   ctx.strokeStyle = 'rgba(125, 211, 252, 0.16)';
   ctx.lineWidth = 2;
   ctx.lineCap = 'round';
@@ -721,14 +792,14 @@ export function drawBoardLiveAtmosphere(
   ctx.stroke();
   ctx.restore();
 
-  // 2. Active Lane Highlights (Swap Source or Active Infrastructure Glow)
+  // 2. Active Lane Highlights (trimmed outside base plazas)
   const pTeam = st.teams.player;
   for (const lane of LANE_IDS) {
     const isInfra = pTeam.infraLane === lane;
     const isSwap = swapSourceLane === lane;
     if (!isInfra && !isSwap) continue;
 
-    const pts = LANE_WAYPOINTS[lane];
+    const pts = trimPolyline(LANE_WAYPOINTS[lane], 94, 94);
     const pulse = 0.65 + Math.sin(t * 4.2) * 0.35;
     ctx.save();
     ctx.lineJoin = 'round';
@@ -738,7 +809,7 @@ export function drawBoardLiveAtmosphere(
     ctx.strokeStyle = isSwap
       ? `rgba(250, 204, 21, ${(0.24 * pulse).toFixed(3)})`
       : `rgba(74, 222, 128, ${(0.18 * pulse).toFixed(3)})`;
-    ctx.lineWidth = 70;
+    ctx.lineWidth = 66;
     ctx.stroke();
 
     ctx.strokeStyle = isSwap ? 'rgba(253, 224, 71, 0.72)' : 'rgba(74, 222, 128, 0.55)';
@@ -791,9 +862,9 @@ export function drawLaneCrest(
     st.phase === 'PLANNING' && st.round === 1
       ? 'PLANNING'
       : rel === 'advantage'
-        ? 'ADV +50%'
+        ? 'ADV +38%'
         : rel === 'disadvantage'
-          ? 'WEAK -35%'
+          ? 'WEAK -28%'
           : 'EVEN';
   const relColor =
     st.phase === 'PLANNING' && st.round === 1
