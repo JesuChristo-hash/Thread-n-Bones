@@ -402,7 +402,8 @@ export type TerrainLoreBiome =
   | 'river'
   | 'settlement'
   | 'brine_reef'
-  | 'glass_steppe';
+  | 'glass_steppe'
+  | 'salt_canyons';
 
 export interface TerrainLoreContext {
   kind: 'wall' | 'floor' | 'rubble' | 'pillar' | 'door' | 'vault_door' | 'stairs_down' | 'stairs_up' | 'shrine' | 'furniture';
@@ -425,6 +426,11 @@ export interface TerrainLoreContext {
 const pickVariant = (pool: string[], seed: string): string => pool[hashText(seed) % pool.length];
 
 const SURFACE_WALLS: Record<TerrainLoreBiome, string[]> = {
+  salt_canyons: [
+    'A sheer canyon wall banded rust, ochre and bone-white. Each stripe is a flood that came and never left.',
+    'Wind-scoured redrock undercut into a shallow overhang. Old soot on the ceiling says someone sheltered here from the noon.',
+    'A sandstone cliff studded with salt geodes; where one has cracked, the crystals inside are the colour of watered blood.',
+  ],
   brine_reef: [
     'A coral-like spire of precipitated salt crystal, humming faintly in the lake breeze.',
     'Translucent teal evaporite grown over sunken machinery; tiny gears show through the lattice.',
@@ -509,6 +515,11 @@ const DEEP_WALL_NOTE = [
 ];
 
 const SURFACE_FLOORS: Record<TerrainLoreBiome, string[]> = {
+  salt_canyons: [
+    'A dry wash of red grit and rounded cobbles. At High Sun the stones are too hot to rest a palm on.',
+    'Slickrock floor polished by flash floods, cupped here and there into dry potholes rimmed with salt.',
+    'Terracotta sand drifted against the canyon walls, printed with the sidelong tracks of something that hunts by shade.',
+  ],
   brine_reef: [
     'Crunching prism-salt crust over shallow tidal pools. Every footprint fills with turquoise brine.',
     'Smooth evaporite pavement veined with pale crystal needles.',
@@ -670,6 +681,22 @@ const LANDMARK_LORE: Record<string, string[]> = {
 };
 
 const FEATURE_LORE: Record<string, string[]> = {
+  chest: [
+    'An iron-bound chest, its hasp eaten soft by salt air. Bump it to pry the lid.',
+    'A squat strongbox riveted shut by someone who expected to come back for it.',
+  ],
+  locker: [
+    'A rusted locker bolted to nothing in particular. Stencilled numerals flake off its door. Bump it to force it.',
+    'A dented upright locker, door warped in its frame. Something shifts inside when you lean on it.',
+  ],
+  scav_pack: [
+    'An abandoned scavenger pack, straps chewed, still buckled. Its owner is presumably elsewhere, or everywhere.',
+    'A canvas salvage bag wedged under a ledge. Bump it to rummage.',
+  ],
+  urn: [
+    'A sealed clay urn, wax-stoppered and glazed with a Sultanate mark you cannot quite read.',
+    'A tall funerary urn. The wax seal is intact; whatever is inside has been waiting a long time.',
+  ],
   hedge: [
     'A thorn hedge grown thick on purpose. Goats stay in, jackals mostly stay out.',
     'Woven thornbush and dead brush piled shoulder-high: the village\'s only wall, and it bites.',
@@ -807,6 +834,10 @@ export function getTerrainLore(ctx: TerrainLoreContext): string {
 }
 
 const OVERWORLD_LORE: Record<TerrainLoreBiome, string[]> = {
+  salt_canyons: [
+    'The Red-Salt Canyons: a maze of sandstone ravines cut into the dune country, all choke points and sudden sunlit flats.',
+    'Mesa country where the walls hold the day\'s heat into the evening and give it all back by midnight. Ambushers love the narrows.',
+  ],
   brine_reef: [
     'The Brine Reef: a crystalline shelf ringing Brine Mere, rich in luminous minerals and sharp footing.',
     'Evaporite spires and turquoise tide-flats where salt-divers trade fingers for salvage.',

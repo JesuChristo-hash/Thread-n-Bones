@@ -95,6 +95,11 @@ import {
   getDominationStatus,
   getBaseMutationRank,
   performWait,
+  performRest,
+  getRestBlocker,
+  getPlayerAmbientTemp,
+  getPlayerHeatThirstMultiplier,
+  isPlayerChilled,
   performWaterRitual,
   TobAudioCue,
   clearTobSave,
@@ -207,6 +212,8 @@ import {
   getTerrainLore,
   getOverworldLore,
 } from '../utils/tob/tobLore';
+import { getTobTime, formatClockReadout, formatTobDate, TURNS_PER_HOUR } from '../utils/tob/tobTime';
+import { DUNGEON_CONTAINER_META, DungeonContainerKind } from '../utils/tob/tobLoot';
 
 export interface CavernsOfTobScreenProps {
   onExit: () => void;
@@ -968,6 +975,75 @@ const PATH_GRID = [
   '.....P......',
 ];
 const FURNITURE_GRIDS: Record<string, { grid: string[]; palette: Record<string, string> }> = {
+  // Phase 13.1: searchable dungeon containers
+  chest: {
+    grid: [
+      '............',
+      '............',
+      '..IIIIIIII..',
+      '.IWWWWWWWWI.',
+      '.IWWWWWWWWI.',
+      '.IIIIGGIIII.',
+      '.IWWWGGWWWI.',
+      '.IWWWWWWWWI.',
+      '.IWWWWWWWWI.',
+      '.IIIIIIIIII.',
+      '............',
+      '............',
+    ],
+    palette: { W: '#8a5a2b', I: '#57534e', G: '#fbbf24' },
+  },
+  locker: {
+    grid: [
+      '..RRRRRRRR..',
+      '..RMMMMMMR..',
+      '..RMSSSSMR..',
+      '..RMMMMMMR..',
+      '..RMSSSSMR..',
+      '..RMMMMMMR..',
+      '..RMMMMHMR..',
+      '..RMMMMMMR..',
+      '..RMMMMMMR..',
+      '..RMMMMMMR..',
+      '..RRRRRRRR..',
+      '............',
+    ],
+    palette: { R: '#9a3412', M: '#78716c', S: '#292524', H: '#e7e5e4' },
+  },
+  scav_pack: {
+    grid: [
+      '............',
+      '.....SS.....',
+      '....S..S....',
+      '...CCCCCC...',
+      '..CCCCCCCC..',
+      '..CCBBBBCC..',
+      '..CCBKKBCC..',
+      '..CCBBBBCC..',
+      '..CCCCCCCC..',
+      '..CCCCCCCC..',
+      '...CCCCCC...',
+      '............',
+    ],
+    palette: { S: '#a16207', C: '#6b7d4e', B: '#4d5c36', K: '#e7e5e4' },
+  },
+  urn: {
+    grid: [
+      '............',
+      '....WWWW....',
+      '.....CC.....',
+      '....CCCC....',
+      '...CCCCCC...',
+      '..CCDDDDCC..',
+      '..CCCCCCCC..',
+      '..CCDDDDCC..',
+      '...CCCCCC...',
+      '....CCCC....',
+      '...CCCCCC...',
+      '............',
+    ],
+    palette: { W: '#fde68a', C: '#b45309', D: '#0e7490' },
+  },
   bed: {
     grid: [
       '............',
@@ -1778,6 +1854,10 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
           } else if (landmark === 'rust_wells') {
             desired = 'caverns-of-tob-deep';
             play = () => ChiptuneAudio.playCavernsOfTobDeep?.(1.5);
+          } else if (game.depth === 0 && biome === 'salt_canyons') {
+            // Echoing ravine walls: the reverb-heavy secret theme
+            desired = 'dungeon-secret';
+            play = () => ChiptuneAudio.playDungeonSecret?.(1.6);
           } else if (game.depth === 0 && biome === 'settlement') {
             desired = 'caverns-of-tob-oasis';
             play = () => ChiptuneAudio.playCavernsOfTobOasis?.(1.4);
@@ -2522,6 +2602,16 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
 
       if (showPauseMenu || showInventory || showFactions || showJournal || showSkills || showCampfire || showNook) return;
 
+      // Phase 13.1: z = wait one hour, Shift+Z = rest until dawn (both halt on hostiles, damage or critical thirst)
+      if ((e.key === 'z' || e.key === 'Z') && !e.ctrlKey && !e.altKey && game.viewMode === 'local') {
+        e.preventDefault();
+        const restShift = e.shiftKey;
+        applyUpdate((prev) =>
+          performRest(prev, restShift ? { kind: 'phase', phase: 'dawn' } : { kind: 'turns', turns: TURNS_PER_HOUR })
+        );
+        return;
+      }
+
       // Overworld controls
       if (game.viewMode === 'overworld') {
         if (e.key === 'Enter' || e.key === '>' || e.key === '.' || e.code === 'Period') {
@@ -2883,6 +2973,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         settlement: '#0c3042',
         brine_reef: '#07272d',
         glass_steppe: '#201509',
+        salt_canyons: '#26120a',
       };
 
       for (const tile of game.overworld) {
@@ -2933,6 +3024,9 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         } else if (tile.biome === 'glass_steppe') {
           ctx.font = 'bold 14px "DejaVu Sans Mono", monospace';
           ctx.fillText((tile.x + tile.y) % 2 === 0 ? '≡' : '═', cx, cy);
+        } else if (tile.biome === 'salt_canyons') {
+          ctx.font = 'bold 15px "DejaVu Sans Mono", monospace';
+          ctx.fillText((tile.x * 2 + tile.y) % 3 === 0 ? '⊓' : '∩', cx, cy);
         } else if (tile.biome === 'settlement') {
           ctx.fillStyle = '#0e3c52';
           ctx.fillRect(px + 1, py + 1, TILE_W - 2, TILE_H - 2);
@@ -3181,6 +3275,20 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         rubbleFog: { B: '#0d292e', M: '#265c57' },
         pillarVis: { B: '#1d6970', M: '#99f6e4', D: '#0b3036' },
       },
+      salt_canyons: {
+        floorVis: '#22120a',
+        floorFog: '#0f0805',
+        dotVis: '#7c3f1d',
+        dotFog: '#331a0c',
+        dots: ['·', ',', '∙'],
+        wallBgVis: '#2b140a',
+        wallBgFog: '#120905',
+        wallVis: { B: '#5c2410', M: '#e07a45', D: '#9a3f1b' },
+        wallFog: { B: '#260f07', M: '#5e3018', D: '#3d190b' },
+        rubbleVis: { B: '#7a3a1a', M: '#f0a067' },
+        rubbleFog: { B: '#2e160a', M: '#5a2f17' },
+        pillarVis: { B: '#8a3f1c', M: '#f5b083', D: '#3b170a' },
+      },
       glass_steppe: {
         floorVis: '#14100b',
         floorFog: '#090705',
@@ -3343,7 +3451,9 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
           ctx.fillStyle = indoors ? (isVisible ? '#1f170e' : '#0d0a06') : isVisible ? '#14110b' : '#0a0805';
           ctx.fillRect(px, py, TILE_W, TILE_H);
           const fg = FURNITURE_GRIDS[tile.feature ?? 'table'] ?? FURNITURE_GRIDS.table;
-          drawPixelSprite(ctx, fg.grid, fg.palette, px, py, TILE_W, TILE_H, isVisible ? 1 : 0.4);
+          // Searched containers stay put but read as spent.
+          const spent = Boolean(tile.container?.opened);
+          drawPixelSprite(ctx, fg.grid, fg.palette, px, py, TILE_W, TILE_H, (isVisible ? 1 : 0.4) * (spent ? 0.42 : 1));
         } else if (tile.kind === 'pillar') {
           ctx.fillStyle = isVisible ? bp.floorVis : bp.floorFog;
           ctx.fillRect(px, py, TILE_W, TILE_H);
@@ -3775,6 +3885,25 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       ctx.fill();
       ctx.stroke();
       ctx.restore();
+    }
+
+    // Phase 13.1: open-sky light — cool wash at night, warm cast at dawn/dusk and over a desert High Sun.
+    if (game.depth === 0) {
+      const clk = getTobTime(game.turn);
+      const tint =
+        clk.phase === 'midnight'
+          ? 'rgba(8, 14, 48, 0.26)'
+          : clk.phase === 'night'
+            ? 'rgba(10, 18, 56, 0.18)'
+            : clk.phase === 'dusk' || clk.phase === 'dawn'
+              ? 'rgba(120, 52, 24, 0.07)'
+              : clk.phase === 'high_sun' && (localBiomeKey === 'salt_dunes' || localBiomeKey === 'glass_steppe' || localBiomeKey === 'salt_canyons')
+                ? 'rgba(255, 196, 96, 0.05)'
+                : null;
+      if (tint) {
+        ctx.fillStyle = tint;
+        ctx.fillRect(0, 0, MAP_W * TILE_W, MAP_H * TILE_H);
+      }
     }
 
     if (targetingPour) {
@@ -5446,6 +5575,14 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
             arrow: dirArrow(x - p.x, y - p.y),
             label: k === 'stairs_down' ? 'Stairs Down' : game.depth === 0 ? 'Overworld Ridge' : 'Stairs Up',
           });
+        } else if (game.tiles[i].container && !game.tiles[i].container!.opened) {
+          nearbyObjects.push({
+            key: `box-${x}-${y}`,
+            glyph: '¤',
+            color: '#fbbf24',
+            arrow: dirArrow(x - p.x, y - p.y),
+            label: `${DUNGEON_CONTAINER_META[(game.tiles[i].feature ?? 'chest') as DungeonContainerKind]?.name ?? 'Container'} (unsearched)`,
+          });
         }
       }
     }
@@ -5705,6 +5842,30 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                 </span>
               </div>
             </div>
+            {/* Phase 13.1: Tob clock (full date, ambient & heat/cold in the tooltip) */}
+            {(() => {
+              const clk = getTobTime(game.turn);
+              const amb = getPlayerAmbientTemp(game);
+              const heat = getPlayerHeatThirstMultiplier(game);
+              const chilled = isPlayerChilled(game);
+              const tip = [
+                formatTobDate(clk),
+                `${clk.phaseLabel} · ${clk.moonName}`,
+                `Turn ${game.turn}`,
+                amb !== null ? `Open-sky ambient ${amb}°` : 'Underground: no sun, no stars.',
+                heat > 1.01 ? `Heat stress: thirst x${heat.toFixed(2)}` : '',
+                chilled ? 'Chilled: no passive healing until warmer or insulated.' : '',
+              ]
+                .filter(Boolean)
+                .join('\n');
+              return (
+                <span className="shrink-0 whitespace-nowrap text-xs font-bold" style={{ color: clk.color }} title={tip}>
+                  {clk.icon} {formatClockReadout(clk)}
+                  {heat > 1.01 && <span className="ml-1 text-[#fb923c]">HOT</span>}
+                  {chilled && <span className="ml-1 text-[#67e8f9]">COLD</span>}
+                </span>
+              );
+            })()}
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0 whitespace-nowrap text-[11px] font-bold">
@@ -6253,6 +6414,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                     <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">I</span><span className="text-[#d7eef2] text-right">Inventory, Anatomy & Tinker</span></div>
                     <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">K</span><span className="text-[#d7eef2] text-right">Skills & Weapon Trees</span></div>
                     <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">C</span><span className="text-[#d7eef2] text-right">Campfire & Cooking</span></div>
+                    <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">Z / Shift+Z</span><span className="text-[#d7eef2] text-right">Wait 1 Hour / Rest Until Dawn</span></div>
                     <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">J / F</span><span className="text-[#d7eef2] text-right">Journal / Factions & Rituals</span></div>
                     <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">N</span><span className="text-[#d7eef2] text-right">Becoming Nook (when adjacent)</span></div>
                     <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">Hold Alt</span><span className="text-[#d7eef2] text-right">Tactical Threat & AV/DV Overlay</span></div>
@@ -6799,6 +6961,49 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                     [ESC / C] CLOSE
                   </button>
                 </div>
+
+                {(() => {
+                  const clk = getTobTime(game.turn);
+                  const restWhy = getRestBlocker(game);
+                  const restBtn = (label: string, hint: string, run: () => void) => (
+                    <button
+                      type="button"
+                      disabled={Boolean(restWhy)}
+                      title={restWhy ?? hint}
+                      onClick={() => {
+                        run();
+                        setShowCampfire(false);
+                      }}
+                      className={`px-2.5 py-1 text-[11px] font-bold border ${
+                        restWhy
+                          ? 'border-[#1f444f] text-[#4b6b73] cursor-not-allowed'
+                          : 'border-[#2f6370] bg-[#0b1a20] text-[#d7eef2] hover:border-[#5eead4] cursor-pointer'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  );
+                  return (
+                    <div className="flex items-center justify-between gap-3 border-b border-[#1f444f] pb-2">
+                      <div className="text-xs">
+                        <span className="font-bold" style={{ color: clk.color }}>
+                          {clk.icon} {formatClockReadout(clk)}
+                        </span>
+                        <span className="ml-2 text-[#7fa4ad]">{formatTobDate(clk)}</span>
+                        {restWhy && <div className="text-[11px] text-[#f87171] mt-0.5">{restWhy}</div>}
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {restBtn('Wait 10t', 'Wait 10 turns.', () => applyUpdate((prev) => performRest(prev, { kind: 'turns', turns: 10 })))}
+                        {restBtn('Wait 1h [Z]', 'Wait one hour (50 turns).', () =>
+                          applyUpdate((prev) => performRest(prev, { kind: 'turns', turns: TURNS_PER_HOUR }))
+                        )}
+                        {restBtn('Rest until Dawn [Shift+Z]', 'Sleep until 05:00. Halts if a hostile appears, you take damage, or thirst turns critical.', () =>
+                          applyUpdate((prev) => performRest(prev, { kind: 'phase', phase: 'dawn' }))
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 <div className="grid grid-cols-12 gap-4 overflow-y-auto pr-1">
                   <div className="col-span-7 flex flex-col gap-2">

@@ -658,6 +658,7 @@ export const BIOME_TAG_WEIGHTS: Record<string, Partial<Record<LootTag, number>>>
   settlement: { trade: 1.45, salvage: 1.3, mental: 1.25 },
   brine_reef: { brine: 3.5, energy: 1.8, trade: 1.95, salvage: 1.5, tonic: 1.45 },
   glass_steppe: { glass: 3.5, tech: 1.95, energy: 1.85, mental: 1.55, armor: 1.45 },
+  salt_canyons: { desert: 2.7, salvage: 1.95, ammo: 1.7, weapon: 1.5, trade: 1.4 },
 };
 
 export const LANDMARK_TAG_WEIGHTS: Record<string, Partial<Record<LootTag, number>>> = {
@@ -776,4 +777,98 @@ export function weightedPick<T>(items: T[], weightFn: (item: T) => number, randF
     if (roll < 0) return items[i];
   }
   return items[items.length - 1];
+}
+
+// ============================================================================
+// Phase 13.1: Floor loot density & searchable containers
+// ============================================================================
+
+/**
+ * settlement = town centre surface (owned gear lives in stalls/merchants), standard = wilds & strata,
+ * ruins = landmarks, historic sites, kiln ruins and the depth-5+ Sultan vault / Abyss.
+ */
+export type FloorLootProfile = 'settlement' | 'standard' | 'ruins';
+
+export interface FloorLootBudget {
+  looseMin: number;
+  looseMax: number;
+  containerMin: number;
+  containerMax: number;
+}
+
+/**
+ * Pre-13.1 every stratum rolled a flat 5-8 loose items (mean 6.5). Loose clutter is now trimmed and
+ * most of that budget sits inside containers (each spills 1-3 'floor'-mode items, mean 1.95):
+ * standard ~2.5 loose + ~3.9 contained = ~6.4; ruins ~4 + ~2.9 = ~6.9; town centres ~1.5 loose.
+ */
+export const FLOOR_LOOT_BUDGETS: Record<FloorLootProfile, FloorLootBudget> = {
+  settlement: { looseMin: 1, looseMax: 2, containerMin: 0, containerMax: 0 },
+  standard: { looseMin: 2, looseMax: 3, containerMin: 1, containerMax: 3 },
+  ruins: { looseMin: 3, looseMax: 5, containerMin: 1, containerMax: 2 },
+};
+
+export interface FloorLootContext {
+  depth: number;
+  biome?: string;
+  landmarkId?: string;
+  isHistoricSite?: boolean;
+}
+
+export function getFloorLootProfile(ctx: FloorLootContext): FloorLootProfile {
+  if (ctx.depth === 0 && ctx.biome === 'settlement') return 'settlement';
+  // Strata vault rooms already carry guaranteed hidden caches, so a vault door alone doesn't upgrade the floor.
+  if (ctx.landmarkId || ctx.isHistoricSite || ctx.biome === 'kiln_ruins' || ctx.depth >= 5) {
+    return 'ruins';
+  }
+  return 'standard';
+}
+
+export function getFloorLootBudget(ctx: FloorLootContext): FloorLootBudget {
+  return FLOOR_LOOT_BUDGETS[getFloorLootProfile(ctx)];
+}
+
+/** Items one container spills: 1 (30%), 2 (45%), 3 (25%). */
+export function rollContainerSpillCount(randFn: () => number): number {
+  const r = randFn();
+  return r < 0.3 ? 1 : r < 0.75 ? 2 : 3;
+}
+
+export type DungeonContainerKind = 'chest' | 'locker' | 'scav_pack' | 'urn';
+
+export const DUNGEON_CONTAINER_META: Record<
+  DungeonContainerKind,
+  { name: string; openLine: string; emptyLine: string }
+> = {
+  chest: {
+    name: 'Iron-Bound Chest',
+    openLine: 'You pry back the iron-bound lid.',
+    emptyLine: 'The chest holds only dust and a smell of old oil.',
+  },
+  locker: {
+    name: 'Rusted Locker',
+    openLine: 'The rusted locker door shrieks open.',
+    emptyLine: 'The locker is empty except for a stencilled number nobody remembers.',
+  },
+  scav_pack: {
+    name: 'Scavenger Pack',
+    openLine: 'You unbuckle the abandoned scavenger pack.',
+    emptyLine: 'The pack has been picked clean by someone faster.',
+  },
+  urn: {
+    name: 'Sealed Urn',
+    openLine: 'You crack the wax seal on the urn.',
+    emptyLine: 'The urn is full of fine grey ash and nothing else.',
+  },
+};
+
+/** Container dressing by place: packs and urns in the wilds, lockers in ruins, chests down deep. */
+export function pickDungeonContainerKind(
+  randFn: () => number,
+  ctx: { depth: number; biome?: string; profile: FloorLootProfile }
+): DungeonContainerKind {
+  const r = randFn();
+  if (ctx.profile === 'ruins') return r < 0.45 ? 'locker' : r < 0.8 ? 'chest' : 'urn';
+  if (ctx.depth === 0) return r < 0.55 ? 'scav_pack' : r < 0.85 ? 'urn' : 'chest';
+  if (ctx.depth >= 3) return r < 0.45 ? 'chest' : r < 0.75 ? 'locker' : 'urn';
+  return r < 0.35 ? 'urn' : r < 0.65 ? 'scav_pack' : r < 0.85 ? 'chest' : 'locker';
 }

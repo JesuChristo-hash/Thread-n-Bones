@@ -31,7 +31,8 @@ For Caverns of Tob engine/math/spawn changes, also run a quick Node verification
 ## Architecture & Key Files (Caverns of Tob)
 - `src/components/CavernsOfTobScreen.tsx` — monolithic UI/canvas/modal host (~7,500+ lines).
 - `src/utils/tobEngine.ts` — central simulation state, turn loop, actions, and worldgen.
-- `src/utils/tob/` — modular domain helpers (`tobArsenal.ts`, `tobArtifacts.ts`, `tobBestiary.ts`, `tobBuilds.ts`, `tobCatalog.ts`, `tobChrono.ts`, `tobCombat.ts`, `tobCooking.ts`, `tobCrime.ts`, `tobEndgame.ts`, `tobFactions.ts`, `tobGadgets.ts`, `tobHistory.ts`, `tobLiquids.ts`, `tobLoot.ts`, `tobLore.ts`, `tobMind.ts`, `tobMutations.ts`, `tobPathfinding.ts`, `tobStorage.ts`, `tobTrade.ts`, `tobVillages.ts`, `tobZones.ts`).
+- `src/utils/tob/` — modular domain helpers (`tobArsenal.ts`, `tobArtifacts.ts`, `tobBestiary.ts`, `tobBuilds.ts`, `tobCatalog.ts`, `tobChrono.ts`, `tobCombat.ts`, `tobCooking.ts`, `tobCrime.ts`, `tobEndgame.ts`, `tobFactions.ts`, `tobGadgets.ts`, `tobHistory.ts`, `tobLiquids.ts`, `tobLoot.ts`, `tobLore.ts`, `tobMind.ts`, `tobMutations.ts`, `tobPathfinding.ts`, `tobStorage.ts`, `tobTime.ts`, `tobTrade.ts`, `tobVillages.ts`, `tobZones.ts`).
+- `src/utils/tob/tobTime.ts` — pure Tob clock/calendar derived from `state.turn` (50 turns = 1 hour, 1,200 = 1 day, turn 1 = Day 1 08:00), clock phases, overworld step durations, diurnal biome climate (ambient temp, heat-thirst multiplier, chill) and surface night-vision modifiers. Never store clock state; derive it from `turn`.
 
 ## Codebase Conventions & Known Pitfalls
 - **Locate by symbol, never by line number.** `CavernsOfTobScreen.tsx` and `tobEngine.ts` shift constantly; always inspect exact anchors before patching.

@@ -102,7 +102,32 @@ import {
   LootSpawnMode,
   computeLootWeight,
   weightedPick,
+  FLOOR_LOOT_BUDGETS,
+  getFloorLootProfile,
+  rollContainerSpillCount,
+  pickDungeonContainerKind,
+  DUNGEON_CONTAINER_META,
+  DungeonContainerKind,
+  FloorLootProfile,
 } from './tob/tobLoot';
+import {
+  ClockPhase,
+  getClockPhase,
+  getTobTime,
+  formatClockReadout,
+  turnsUntilPhase,
+  didClockPhaseChange,
+  getOverworldStepTurns,
+  getSurfaceAmbientTemp,
+  getExposedBodyTarget,
+  getHeatThirstMultiplier,
+  isChilledAmbient,
+  getSurfaceVisionModifier,
+  getNightTravelLostMultiplier,
+  describePhaseArrival,
+  ThermalProtection,
+  NEUTRAL_TEMP,
+} from './tob/tobTime';
 import {
   CatalogConsumableEffect,
   CatalogGrenadeKind,
@@ -313,7 +338,12 @@ export type TileFeature =
   | 'stall'
   | 'torch'
   | 'standing_stone'
-  | 'old_cistern';
+  | 'old_cistern'
+  // Phase 13.1: searchable dungeon containers (furniture; bump to open)
+  | 'chest'
+  | 'locker'
+  | 'scav_pack'
+  | 'urn';
 
 export type OverworldBiome =
   | 'salt_dunes'
@@ -325,7 +355,8 @@ export type OverworldBiome =
   | 'river'
   | 'settlement'
   | 'brine_reef'
-  | 'glass_steppe';
+  | 'glass_steppe'
+  | 'salt_canyons';
 
 export type LandmarkId = 'rust_wells' | 'golgotha_pit' | 'spindle_spire';
 
@@ -893,6 +924,8 @@ export interface TileCell {
   feature?: TileFeature;
   /** Phase 12.3: settlement cistern/pool water; scooping it under watch is theft. */
   civicWater?: boolean;
+  /** Phase 13.1: searchable container contents (pre-rolled 'floor'-mode loot); emptied once opened. */
+  container?: { loot: TobItem[]; opened?: boolean };
 }
 
 export interface Attributes {
@@ -1049,6 +1082,8 @@ export interface TobActor {
   inventory: TobItem[];
   waterDrams: number;
   thirst: number;
+  /** Phase 13.1: turns of carried flare-light left; lifts the surface night vision penalty. */
+  lightTurns?: number;
   bleedTurns: number;
   ammo: number;
   ammoPool?: Record<AmmoKind, number>;
@@ -2829,6 +2864,7 @@ const BIOME_META: Record<OverworldBiome, { name: string; glyph: string; color: s
   settlement: { name: 'Oakhaven Cistern', glyph: '♦', color: '#38bdf8' },
   brine_reef: { name: 'Brine Reef', glyph: '◊', color: '#2dd4bf' },
   glass_steppe: { name: 'Vitrified Steppe', glyph: '≡', color: '#f59e0b' },
+  salt_canyons: { name: 'Red-Salt Canyons', glyph: '∩', color: '#e07a45' },
 };
 
 // ============================================================================
@@ -3142,6 +3178,84 @@ export function getPlayerFovRadius(player: TobActor, depth?: number): number {
   r += sumEquippedStatBonus(player, 'fovBonus');
   if (depth === 0 && player.defects?.includes('sun_blind')) r -= 3;
   return Math.max(3, r);
+}
+
+/** Phase 13.1: biome of the zone the pilgrim stands in (settlement outskirts resolve to their origin biome). */
+export function getCurrentZoneBiome(state: TobGameState): OverworldBiome | undefined {
+  const ow = state.overworld[owIdxOf(state.owX, state.owY)];
+  if (!ow) return undefined;
+  if (state.viewMode === 'overworld') return ow.biome;
+  return getSubScreenBiome(ow.biome, state.subX ?? 1, state.subY ?? 1, ow.originBiome);
+}
+
+/** Phase 13.1: a torch post, hearth or open flame within 4 tiles, or carried flare-light. */
+export function isPlayerLit(state: TobGameState): boolean {
+  const p = state.player;
+  if ((p.lightTurns ?? 0) > 0) return true;
+  if (state.viewMode !== 'local' || !state.tiles?.length) return false;
+  for (let dy = -4; dy <= 4; dy++) {
+    for (let dx = -4; dx <= 4; dx++) {
+      const x = p.x + dx;
+      const y = p.y + dy;
+      if (!inBounds(x, y)) continue;
+      const t = state.tiles[idxOf(x, y)];
+      if (t && (t.feature === 'torch' || t.feature === 'hearth' || (t.fireTurns ?? 0) > 0)) return true;
+    }
+  }
+  return false;
+}
+
+/** Phase 13.1: open-sky radius modifier from the clock (night, heat-shimmer); 0 underground. */
+export function getSurfaceVisionModForState(state: TobGameState): number {
+  if (state.depth !== 0) return 0;
+  const p = state.player;
+  return getSurfaceVisionModifier({
+    phase: getClockPhase(state.turn),
+    depth: state.depth,
+    biome: getCurrentZoneBiome(state),
+    hasNightVision: hasCybernetic(p, 'night_vision'),
+    hasLightMutation: p.mutations.includes('lantern_eyes'),
+    fovBonus: sumEquippedStatBonus(p, 'fovBonus'),
+    lit: isPlayerLit(state),
+  });
+}
+
+/** Phase 13.1: the pilgrim's sight radius in this state (base radius + clock/biome surface modifier). */
+export function getStateFovRadius(state: TobGameState): number {
+  return Math.max(3, getPlayerFovRadius(state.player, state.depth) + getSurfaceVisionModForState(state));
+}
+
+export function getPlayerThermalProtection(p: TobActor): ThermalProtection {
+  if (hasCybernetic(p, 'dermal_insulation') || p.mealBuff?.id === 'thermal_carapace') return 'insulated';
+  if (hasThermalGear(p)) return 'gear';
+  return 'none';
+}
+
+/** Phase 13.1: surface ambient (°) where the pilgrim stands; null underground. */
+export function getPlayerAmbientTemp(state: TobGameState): number | null {
+  if (state.depth !== 0) return null;
+  return getSurfaceAmbientTemp(getCurrentZoneBiome(state), state.turn);
+}
+
+export function isPlayerChilled(state: TobGameState): boolean {
+  const ambient = getPlayerAmbientTemp(state);
+  return ambient !== null && isChilledAmbient(ambient, getPlayerThermalProtection(state.player));
+}
+
+export function getPlayerHeatThirstMultiplier(state: TobGameState): number {
+  const ambient = getPlayerAmbientTemp(state);
+  return ambient === null ? 1 : getHeatThirstMultiplier(ambient, getPlayerThermalProtection(state.player));
+}
+
+/** Body temperature the pilgrim drifts toward: surface ambient (softened by thermal gear) or a neutral 25. */
+export function getPlayerBodyTempTarget(state: TobGameState): number {
+  const ambient = getPlayerAmbientTemp(state);
+  return ambient === null ? NEUTRAL_TEMP : getExposedBodyTarget(ambient, getPlayerThermalProtection(state.player));
+}
+
+function announceClockPhase(state: TobGameState, biome: string | undefined, placeName: string): void {
+  const t = getTobTime(state.turn);
+  pushLog(state, `${t.icon} ${formatClockReadout(t)} — ${describePhaseArrival(t.phase, biome, placeName)}`, 'system');
 }
 
 export function inferWeaponClass(item: Pick<TobItem, 'name' | 'weaponClass'>): WeaponClass {
@@ -3603,7 +3717,77 @@ function generateOverworld(rng: { rngState: number }): OverworldTile[] {
     chosen.color = BIOME_META.settlement.color;
   }
 
+  // Phase 13.1: Red-Salt Canyons — mesa ravines eroded into the inland rim of the dune sea.
+  // Pure post-pass with no rng draws, run after every settlement/landmark/frontier pick, so the
+  // shared stream and every named site stay exactly where they were.
+  for (const t of tiles) {
+    if (t.biome !== 'salt_dunes' || t.settlementId || t.landmarkId) continue;
+    if (t.y < 4 || t.y > OW_H - 3) continue;
+    const duneEdge = 9 + Math.floor(Math.sin(t.y * 0.4) * 2);
+    if (t.x < duneEdge - 4) continue;
+    if (reservedAnchors.some(([ax, ay]) => Math.hypot(t.x - ax, t.y - ay) < 1.5)) continue;
+    const mesa = Math.sin(t.x * 1.3 + t.y * 0.45) + Math.cos(t.y * 0.8 - t.x * 0.35);
+    if (mesa < 0.15) continue;
+    t.biome = 'salt_canyons';
+    t.name = BIOME_META.salt_canyons.name;
+    t.glyph = BIOME_META.salt_canyons.glyph;
+    t.color = BIOME_META.salt_canyons.color;
+  }
+
   return tiles;
+}
+
+/**
+ * Phase 13.1: Red-Salt Canyons surface geometry — meandering east-west ravines pinching to 1-tile
+ * choke points, north-south slot canyons tying them together, and open sunlit flats.
+ */
+function carveCanyonRavines(rng: { rngState: number }) {
+  const solid = new Uint8Array(MAP_W * MAP_H).fill(1);
+  const carve = (x: number, y: number) => {
+    if (x > 0 && y > 0 && x < MAP_W - 1 && y < MAP_H - 1) solid[idxOf(x, y)] = 0;
+  };
+  const ravines = randInt(rng, 2, 3);
+  for (let r = 0; r < ravines; r++) {
+    let cy = Math.round(((r + 1) * MAP_H) / (ravines + 1)) + randInt(rng, -1, 1);
+    let width = randInt(rng, 2, 3);
+    for (let x = 1; x < MAP_W - 1; x++) {
+      const m = nextRand(rng);
+      if (m < 0.2) cy -= 1;
+      else if (m > 0.8) cy += 1;
+      cy = Math.max(2, Math.min(MAP_H - 3, cy));
+      const w = nextRand(rng);
+      if (w < 0.1) width = 1;
+      else if (w < 0.32) width = randInt(rng, 2, 4);
+      const top = cy - Math.floor((width - 1) / 2);
+      for (let y = top; y < top + width; y++) carve(x, y);
+    }
+  }
+  const slots = randInt(rng, 2, 4);
+  for (let s = 0; s < slots; s++) {
+    let cx = Math.round(((s + 1) * MAP_W) / (slots + 1)) + randInt(rng, -3, 3);
+    const w = randInt(rng, 1, 2);
+    for (let y = 1; y < MAP_H - 1; y++) {
+      const m = nextRand(rng);
+      if (m < 0.25) cx -= 1;
+      else if (m > 0.75) cx += 1;
+      cx = Math.max(2, Math.min(MAP_W - 3, cx));
+      for (let x = cx; x < cx + w; x++) carve(x, y);
+    }
+  }
+  const flats = randInt(rng, 2, 3);
+  for (let f = 0; f < flats; f++) {
+    const fx = randInt(rng, 6, MAP_W - 7);
+    const fy = randInt(rng, 5, MAP_H - 6);
+    const rx = randInt(rng, 3, 5);
+    const ry = randInt(rng, 2, 3);
+    for (let y = fy - ry - 1; y <= fy + ry + 1; y++) {
+      for (let x = fx - rx - 1; x <= fx + rx + 1; x++) {
+        const d = ((x - fx) / rx) ** 2 + ((y - fy) / ry) ** 2;
+        if (d <= 1 + (nextRand(rng) - 0.5) * 0.35) carve(x, y);
+      }
+    }
+  }
+  return solid;
 }
 
 // ============================================================================
@@ -3710,6 +3894,9 @@ function generateStratumMap(
     }
   }
 
+  // Phase 13.1: Red-Salt Canyons swap cave noise for carved ravines (new biome; other biomes' rng untouched).
+  if (depth === 0 && biome === 'salt_canyons') solid = carveCanyonRavines(rng);
+
   const comp = new Int32Array(MAP_W * MAP_H).fill(-1);
   const regions: Array<Array<{ x: number; y: number }>> = [];
 
@@ -3784,7 +3971,9 @@ function generateStratumMap(
                 ? 0.07
                 : biome === 'glass_steppe'
                   ? 0.045
-                  : 0.035;
+                  : biome === 'salt_canyons'
+                    ? 0.02
+                    : 0.035;
         if (roll >= 0.08 && roll < 0.08 + puddleChance) {
           const lRoll = nextRand(rng);
           const lKind: LiquidKind =
@@ -3800,6 +3989,10 @@ function generateStratumMap(
                     : lRoll < 0.85
                       ? 'acid'
                       : 'water'
+                  : biome === 'salt_canyons'
+                    ? lRoll < 0.6
+                      ? 'water'
+                      : 'oil'
                   : lRoll < 0.55
                     ? 'water'
                     : lRoll < 0.78
@@ -4484,7 +4677,15 @@ function populateStratum(
 
   const owTile = state.overworld[owIdxOf(state.owX, state.owY)];
   const landmarkId = owTile?.landmarkId;
-  const itemCount = randInt(state, 5, 8);
+  // Phase 13.1: calibrated loose-floor density; most of the old flat 5-8 budget now sits in containers.
+  const lootProfile = getFloorLootProfile({
+    depth: state.depth,
+    biome,
+    landmarkId,
+    isHistoricSite: Boolean(siteSultan),
+  });
+  const lootBudget = FLOOR_LOOT_BUDGETS[lootProfile];
+  const itemCount = randInt(state, lootBudget.looseMin, lootBudget.looseMax);
   for (let i = 0; i < itemCount; i++) {
     const pt = pickOne(state, floorCoords);
     const tpl = pickWeightedItemTemplate(state, {
@@ -4494,6 +4695,14 @@ function populateStratum(
       mode: 'floor',
     });
     if (tpl) state.groundItems.push(createItemFromTemplate(state, tpl, pt.x, pt.y));
+  }
+  if (lootBudget.containerMax > 0) {
+    const containerCount = randInt(state, lootBudget.containerMin, lootBudget.containerMax);
+    placeDungeonContainers(state, floorCoords, spawn, occupied, containerCount, {
+      biome,
+      landmarkId,
+      profile: lootProfile,
+    });
   }
 
   for (let y = 1; y < MAP_H - 1; y++) {
@@ -4525,6 +4734,96 @@ function populateStratum(
     spawnSultanVaultBoss(state, floorCoords, occupied);
   }
   applyLandmarkAndAbyssHooks(state, floorCoords, occupied);
+}
+
+/**
+ * Phase 13.1: drop searchable containers on open floor. Every neighbour must stay walkable, so a
+ * container never seals a corridor, choke point or stair. Contents are pre-rolled in 'floor' mode,
+ * keeping tobLoot depth curves and rarity ratios identical to loose drops.
+ */
+function placeDungeonContainers(
+  state: TobGameState,
+  floorCoords: Array<{ x: number; y: number }>,
+  spawn: { x: number; y: number },
+  occupied: Set<number>,
+  count: number,
+  ctx: { biome: OverworldBiome; landmarkId?: LandmarkId; profile: FloorLootProfile }
+): number {
+  if (count <= 0) return 0;
+  const itemSpots = new Set(state.groundItems.map((it) => idxOf(it.x ?? -1, it.y ?? -1)));
+  const candidates = floorCoords.filter((pt) => {
+    if (pt.x < 2 || pt.y < 2 || pt.x > MAP_W - 3 || pt.y > MAP_H - 3) return false;
+    const i = idxOf(pt.x, pt.y);
+    const t = state.tiles[i];
+    if (!t || t.kind !== 'floor' || t.liquid || t.feature || t.isHiddenCache || t.isBecomingNook || t.isAscensionPylon) {
+      return false;
+    }
+    if (occupied.has(i) || itemSpots.has(i)) return false;
+    return Math.hypot(pt.x - spawn.x, pt.y - spawn.y) >= 4;
+  });
+  const clearAround = (x: number, y: number): boolean => {
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        if (dx === 0 && dy === 0) continue;
+        const nt = state.tiles[idxOf(x + dx, y + dy)];
+        if (!nt || !isWalkableTile(nt.kind) || nt.kind === 'stairs_down' || nt.kind === 'stairs_up') return false;
+      }
+    }
+    return true;
+  };
+  let placed = 0;
+  while (placed < count && candidates.length > 0) {
+    const pt = candidates.splice(randInt(state, 0, candidates.length - 1), 1)[0];
+    if (!clearAround(pt.x, pt.y)) continue;
+    const kind = pickDungeonContainerKind(() => nextRand(state), {
+      depth: state.depth,
+      biome: ctx.biome,
+      profile: ctx.profile,
+    });
+    const spill = rollContainerSpillCount(() => nextRand(state));
+    const loot: TobItem[] = [];
+    for (let s = 0; s < spill; s++) {
+      const tpl = pickWeightedItemTemplate(state, {
+        depth: state.depth,
+        biome: ctx.biome,
+        landmarkId: ctx.landmarkId,
+        mode: 'floor',
+      });
+      if (tpl) loot.push(createItemFromTemplate(state, tpl, pt.x, pt.y));
+    }
+    const i = idxOf(pt.x, pt.y);
+    state.tiles[i] = { ...state.tiles[i], kind: 'furniture', feature: kind, liquid: null, container: { loot, opened: false } };
+    occupied.add(i);
+    placed++;
+  }
+  return placed;
+}
+
+/** Phase 13.1: bump-open a container; its contents spill at the pilgrim's feet. Copy-on-write tile. */
+function openDungeonContainer(state: TobGameState, cx: number, cy: number): void {
+  const i = idxOf(cx, cy);
+  const tile = state.tiles[i];
+  const box = tile.container;
+  if (!box) return;
+  const kind = (tile.feature ?? 'chest') as DungeonContainerKind;
+  const meta = DUNGEON_CONTAINER_META[kind] ?? DUNGEON_CONTAINER_META.chest;
+  if (box.opened) {
+    pushLog(state, `The ${meta.name} has already been searched.`, 'info');
+    return;
+  }
+  const p = state.player;
+  const spilled = box.loot.map((it) => ({ ...it, x: p.x, y: p.y }));
+  state.tiles = state.tiles.slice();
+  state.tiles[i] = { ...tile, container: { loot: [], opened: true } };
+  if (spilled.length === 0) {
+    pushLog(state, `${meta.openLine} ${meta.emptyLine}`, 'info');
+  } else {
+    state.groundItems.push(...spilled);
+    const names = spilled.map((it) => it.name).join(', ');
+    pushLog(state, `${meta.openLine} Out spills: ${names}. (G to pick up)`, 'loot');
+    state.recentPopups.push({ x: cx, y: cy, text: `+${spilled.length} LOOT`, color: '#fde047' });
+  }
+  state.pendingAudio.push('pickup');
 }
 
 export const PLAY_MODE_DEFS: Record<
@@ -7069,7 +7368,7 @@ export function performUseAbility(
       state.tiles,
       state.player.x,
       state.player.y,
-      getPlayerFovRadius(state.player, state.depth),
+      getStateFovRadius(state),
       state.visible,
       state.explored
     );
@@ -7298,12 +7597,15 @@ export function performBarterTrade(
 /** Per-step odds of getting lost in this biome for the current pilgrim (Phase 12.3). */
 export function getOverworldLostChance(state: TobGameState, biome: string): number {
   const p = state.player;
-  return computeOverworldLostChance(biome, {
+  const base = computeOverworldLostChance(biome, {
     intMod: attrMod(p.attrs.int),
     calling: p.calling,
     mutations: p.mutations,
     cybernetics: p.installedCybernetics ?? (p.cybernetic ? [p.cybernetic] : []),
   });
+  // Phase 13.1: travelling blind by starlight strays off the trail more often.
+  const nightMult = getNightTravelLostMultiplier(getClockPhase(state.turn), hasCybernetic(p, 'night_vision'));
+  return base <= 0 ? base : Math.min(0.6, base * nightMult);
 }
 
 /** Everything on the road that wants the player dead, distilled for tobCrime's encounter roll. */
@@ -7433,6 +7735,20 @@ function spawnOverworldEncounter(state: TobGameState, enc: OverworldEncounter, o
   return spawned.length;
 }
 
+/** Phase 13.1: body temp tracks the open-sky ambient; High Sun desert legs cost extra water. */
+function applyOverworldStepClimate(state: TobGameState, tile: OverworldTile, prevTurn: number): void {
+  const p = state.player;
+  const prot = getPlayerThermalProtection(p);
+  const ambient = getSurfaceAmbientTemp(tile.biome, state.turn);
+  p.temp = getExposedBodyTarget(ambient, prot);
+  const heatMult = getHeatThirstMultiplier(ambient, prot);
+  if (heatMult > 1.05 && p.waterDrams > 0 && nextRand(state) < Math.min(0.6, heatMult - 1)) {
+    p.waterDrams -= 1;
+    pushLog(state, `The High Sun over ${tile.name} bakes the water out of you (-1 extra dram).`, 'water');
+  }
+  if (didClockPhaseChange(prevTurn, state.turn)) announceClockPhase(state, tile.biome, tile.name);
+}
+
 export function performOverworldMove(prev: TobGameState, dx: number, dy: number): TobGameState {
   if (prev.viewMode !== 'overworld' || prev.gameOver) return prev;
   const nx = prev.owX + dx;
@@ -7446,12 +7762,14 @@ export function performOverworldMove(prev: TobGameState, dx: number, dy: number)
     Math.abs(t.x - nx) <= 1 && Math.abs(t.y - ny) <= 1 ? { ...t, visited: true } : t
   );
 
+  const tile = state.overworld[owIdxOf(nx, ny)];
   if (state.player.waterDrams > 0) {
     state.player.waterDrams -= 1;
   }
-  state.turn += 10;
-
-  const tile = state.overworld[owIdxOf(nx, ny)];
+  // Phase 13.1: a parasang step takes 1-2 hours by terrain, so long journeys cross real days and nights.
+  const prevTurn = state.turn;
+  state.turn += getOverworldStepTurns(tile.biome);
+  applyOverworldStepClimate(state, tile, prevTurn);
 
   // Phase 12.3: Qud-style "Get Lost" roll scaled by biome hazard tier, eased by wayfinding.
   const lostChance = getOverworldLostChance(state, tile.biome);
@@ -7524,7 +7842,7 @@ export function performEnterZone(prev: TobGameState): TobGameState {
       state.tiles,
       state.player.x,
       state.player.y,
-      getPlayerFovRadius(state.player, state.depth),
+      getStateFovRadius(state),
       state.visible,
       state.explored
     );
@@ -7574,7 +7892,7 @@ export function performEnterZone(prev: TobGameState): TobGameState {
     state.tiles,
     state.player.x,
     state.player.y,
-    getPlayerFovRadius(state.player, state.depth),
+    getStateFovRadius(state),
     state.visible,
     state.explored
   );
@@ -8140,7 +8458,7 @@ function tickChemistryAndStatuses(state: TobGameState): void {
       }
     }
     // Natural TOU + WIL regen when not actively bleeding/burning/poisoned
-    if (a.isPlayer && a.hp < a.maxHp && a.bleedTurns === 0 && a.burnTurns === 0 && a.poisonTurns === 0) {
+    if (a.isPlayer && a.hp < a.maxHp && a.bleedTurns === 0 && a.burnTurns === 0 && a.poisonTurns === 0 && !isPlayerChilled(state)) {
       const regenInterval = getPassiveRegenInterval(a);
       if (state.turn % regenInterval === 0) {
         a.hp = Math.min(a.maxHp, a.hp + 1);
@@ -8172,9 +8490,10 @@ function tickChemistryAndStatuses(state: TobGameState): void {
       }
     }
 
-    // Drift toward ambient 25C
-    if (a.temp > 25) a.temp = Math.max(25, a.temp - 8);
-    else if (a.temp < 25) a.temp = Math.min(25, a.temp + 8);
+    // Drift toward ambient: the open-sky diurnal temperature for the pilgrim on the surface, 25C otherwise
+    const driftTarget = a.isPlayer ? getPlayerBodyTempTarget(state) : NEUTRAL_TEMP;
+    if (a.temp > driftTarget) a.temp = Math.max(driftTarget, a.temp - 8);
+    else if (a.temp < driftTarget) a.temp = Math.min(driftTarget, a.temp + 8);
 
     if (thermalImmune) {
       a.temp = 25;
@@ -8379,6 +8698,15 @@ function advanceScheduler(state: TobGameState): void {
 
   if (!state.gameOver) {
     state.turn += 1;
+    if (state.depth === 0 && didClockPhaseChange(state.turn - 1, state.turn)) {
+      announceClockPhase(state, getCurrentZoneBiome(state), state.zoneName);
+    }
+    if ((state.player.lightTurns ?? 0) > 0) {
+      state.player.lightTurns = (state.player.lightTurns ?? 1) - 1;
+      if (state.player.lightTurns === 0 && state.depth === 0 && getTobTime(state.turn).isDark) {
+        pushLog(state, 'Your flare-light gutters out. The dark closes back in.', 'info');
+      }
+    }
 
     for (const ab of state.player.abilities) {
       if (ab.cooldownLeft > 0) ab.cooldownLeft -= 1;
@@ -8458,7 +8786,8 @@ function advanceScheduler(state: TobGameState): void {
 
     const thirstRate =
       (hasCybernetic(state.player, 'biodynamic_power_plant') ? 0.22 : 0.35) *
-      (state.player.mutations.includes('brine_gills') ? 0.65 : 1);
+      (state.player.mutations.includes('brine_gills') ? 0.65 : 1) *
+      getPlayerHeatThirstMultiplier(state);
     if (
       state.player.mutations.includes('brine_gills') &&
       state.tiles[idxOf(state.player.x, state.player.y)].liquid?.kind === 'water' &&
@@ -8493,6 +8822,7 @@ function advanceScheduler(state: TobGameState): void {
       state.turn % regenInterval === 0 &&
       state.player.hp < state.player.maxHp &&
       state.player.thirst < 75 &&
+      !isPlayerChilled(state) &&
       (state.player.mutations.includes('regeneration') || !hasVisibleHostile(state))
     ) {
       state.player.hp = Math.min(state.player.maxHp, state.player.hp + 1);
@@ -8502,7 +8832,7 @@ function advanceScheduler(state: TobGameState): void {
       state.tiles,
       state.player.x,
       state.player.y,
-      getPlayerFovRadius(state.player, state.depth),
+      getStateFovRadius(state),
       state.visible,
       state.explored
     );
@@ -8621,7 +8951,7 @@ export function performMoveOrAttack(
       if (nextHp <= 0) {
         fTile.kind = 'floor';
         (fTile as any).wallHp = undefined;
-        computeFov(state.tiles, state.player.x, state.player.y, getPlayerFovRadius(state.player, state.depth), state.visible, state.explored);
+        computeFov(state.tiles, state.player.x, state.player.y, getStateFovRadius(state), state.visible, state.explored);
         state.recentPopups.push({ x: nx, y: ny, text: 'SMASHED', color: '#fb923c' });
         pushLog(state, 'You smash through the barrier!', 'combat');
       } else {
@@ -8652,6 +8982,12 @@ export function performMoveOrAttack(
   }
   if (tile.kind === 'shrine') {
     inspectShrine(state, tile);
+    state.player.energy -= 100;
+    advanceScheduler(state);
+    return state;
+  }
+  if (tile.container) {
+    openDungeonContainer(state, nx, ny);
     state.player.energy -= 100;
     advanceScheduler(state);
     return state;
@@ -8745,6 +9081,82 @@ export function performWait(prev: TobGameState): TobGameState {
   const state = cloneForMutation(prev);
   state.player.energy -= 100;
   advanceScheduler(state);
+  return state;
+}
+
+/** Phase 13.1: thirst level at which resting refuses/halts when the waterskin is dry. */
+export const REST_THIRST_CRITICAL = 75;
+/** Longest single rest: one full day. */
+export const REST_MAX_TURNS = 1200;
+
+export type RestTarget = { kind: 'turns'; turns: number } | { kind: 'phase'; phase: ClockPhase };
+
+/** Why a rest could not start (null = it may). */
+export function getRestBlocker(state: TobGameState): string | null {
+  if (state.gameOver) return 'You are dead.';
+  if (state.viewMode !== 'local') return 'Enter a zone to make camp before resting.';
+  if (hasVisibleHostile(state)) return 'You cannot rest with hostiles in sight.';
+  if (state.player.thirst >= REST_THIRST_CRITICAL && state.player.waterDrams <= 0) {
+    return 'You are too parched to rest — find water first.';
+  }
+  return null;
+}
+
+/**
+ * Phase 13.1: safe wait. Steps whole turns through the normal scheduler and halts the moment a
+ * hostile enters line of sight, the pilgrim loses HP, or thirst turns critical with no water left.
+ */
+export function performRest(prev: TobGameState, target: RestTarget): TobGameState {
+  if (prev.gameOver || prev.viewMode !== 'local') return prev;
+  const state = cloneForMutation(prev);
+  const blocker = getRestBlocker(state);
+  if (blocker) {
+    pushLog(state, blocker, 'info');
+    return state;
+  }
+  const goal =
+    target.kind === 'turns'
+      ? Math.max(1, Math.min(REST_MAX_TURNS, Math.floor(target.turns)))
+      : Math.min(REST_MAX_TURNS, turnsUntilPhase(state.turn, target.phase));
+  const startTurn = state.turn;
+  const startDrams = state.player.waterDrams;
+  const firstRestLogId = state.nextId;
+  let halt: string | null = null;
+  for (let i = 0; i < goal && !state.gameOver; i++) {
+    const hpBefore = state.player.hp;
+    state.player.energy -= 100;
+    advanceScheduler(state);
+    if (state.gameOver) break;
+    if (state.player.hp < hpBefore) {
+      halt = 'Pain jolts you out of your rest!';
+      break;
+    }
+    if (hasVisibleHostile(state)) {
+      halt = 'Something hostile comes into view — you scramble up!';
+      break;
+    }
+    if (state.player.thirst >= REST_THIRST_CRITICAL && state.player.waterDrams <= 0) {
+      halt = 'Your throat is cracking — you cannot rest without water.';
+      break;
+    }
+  }
+  state.pendingAudio = Array.from(new Set(state.pendingAudio));
+  // Fold the per-dram sips of a long rest into one line (the log keeps only the last 140 entries).
+  const SIP_LINE = 'You sip a dram of cool water from your waterskin.';
+  state.logs = state.logs.filter((l) => l.id < firstRestLogId || l.text !== SIP_LINE);
+  if (!state.gameOver) {
+    const t = getTobTime(state.turn);
+    const elapsed = state.turn - startTurn;
+    const drank = startDrams - state.player.waterDrams;
+    if (drank > 0) pushLog(state, `You drank ${drank} dram${drank === 1 ? '' : 's'} of water while resting.`, 'water');
+    pushLog(
+      state,
+      halt
+        ? `${halt} (rested ${elapsed} turns · ${formatClockReadout(t)})`
+        : `You rest for ${elapsed} turns. ${t.icon} ${formatClockReadout(t)}.`,
+      halt ? 'damage' : 'system'
+    );
+  }
   return state;
 }
 
@@ -8880,7 +9292,7 @@ export function performUseOrEquipItem(prev: TobGameState, itemId: string, target
         return state;
       }
       state.player.inventory = state.player.inventory.filter((it) => it.id !== item.id);
-      computeFov(state.tiles, state.player.x, state.player.y, getPlayerFovRadius(state.player, state.depth), state.visible, state.explored);
+      computeFov(state.tiles, state.player.x, state.player.y, getStateFovRadius(state), state.visible, state.explored);
       state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'WALL DEPLOYED!', color: '#cbd5e1' });
       pushLog(state, `Portable Wall expands with a hiss, sealing ${placed} adjacent tiles in solid stone.`, 'mutation');
       state.pendingAudio.push('pickup');
@@ -8970,7 +9382,7 @@ export function performUseOrEquipItem(prev: TobGameState, itemId: string, target
       state.player.inventory = state.player.inventory.filter((it) => it.id !== item.id);
       state.recentPopups.push({ x: wallPos.x, y: wallPos.y, text: 'AWAKENED!', color: '#5eead4' });
       pushLog(state, `The aerosol neuro-slurry takes hold! ${sentient.name} awakens (+25 Newly Sentient rep) and joins your retinue!`, 'mutation');
-      computeFov(state.tiles, state.player.x, state.player.y, getPlayerFovRadius(state.player, state.depth), state.visible, state.explored);
+      computeFov(state.tiles, state.player.x, state.player.y, getStateFovRadius(state), state.visible, state.explored);
       state.pendingAudio.push('mutation');
       return state;
     }
@@ -9456,6 +9868,7 @@ function applyCatalogConsumable(state: TobGameState, item: TobItem): void {
     return;
   }
   if (eff === 'prism_flare') {
+    p.lightTurns = Math.max(p.lightTurns ?? 0, 60);
     const r = 14;
     for (let dy = -r; dy <= r; dy++) {
       for (let dx = -r; dx <= r; dx++) {
@@ -9596,6 +10009,9 @@ function detonateCatalogGrenade(
       for (let dx = -r; dx <= r; dx++) {
         if (inBounds(cx + dx, cy + dy)) state.explored[idxOf(cx + dx, cy + dy)] = 1;
       }
+    }
+    if (Math.max(Math.abs(state.player.x - cx), Math.abs(state.player.y - cy)) <= 6) {
+      state.player.lightTurns = Math.max(state.player.lightTurns ?? 0, 40);
     }
     for (const e of state.enemies) {
       const d = Math.max(Math.abs(e.x - cx), Math.abs(e.y - cy));
@@ -9875,7 +10291,7 @@ function warpPlayerViaVortex(state: TobGameState, targetDepth: number): void {
     state.tiles,
     state.player.x,
     state.player.y,
-    getPlayerFovRadius(state.player, state.depth),
+    getStateFovRadius(state),
     state.visible,
     state.explored
   );
@@ -10017,7 +10433,7 @@ export function performStairs(prev: TobGameState, direction: 'down' | 'up'): Tob
     state.tiles,
     state.player.x,
     state.player.y,
-    getPlayerFovRadius(state.player, state.depth),
+    getStateFovRadius(state),
     state.visible,
     state.explored
   );
@@ -10160,6 +10576,7 @@ export function describeTile(state: TobGameState, x: number, y: number, includeS
     settlement: 'Packed Earth',
     brine_reef: 'Crystal Shelf',
     glass_steppe: 'Vitrified Flat',
+    salt_canyons: 'Redrock Wash',
   };
   const SURFACE_WALL_NAME: Record<OverworldBiome, string> = {
     salt_dunes: 'Salt Hummock',
@@ -10172,6 +10589,7 @@ export function describeTile(state: TobGameState, x: number, y: number, includeS
     settlement: 'Mud-Brick Wall',
     brine_reef: 'Evaporite Reef',
     glass_steppe: 'Obsidian Ridge',
+    salt_canyons: 'Sandstone Cliff',
   };
   let label = terrainName[tile.kind];
   if (tile.kind === 'wall') {
@@ -10205,8 +10623,13 @@ export function describeTile(state: TobGameState, x: number, y: number, includeS
     torch: 'Torch Post',
     standing_stone: 'Standing Stone',
     old_cistern: 'Old Cistern Stair (>)',
+    chest: DUNGEON_CONTAINER_META.chest.name,
+    locker: DUNGEON_CONTAINER_META.locker.name,
+    scav_pack: DUNGEON_CONTAINER_META.scav_pack.name,
+    urn: DUNGEON_CONTAINER_META.urn.name,
   };
   if (tile.feature && FEATURE_NAME[tile.feature]) label = FEATURE_NAME[tile.feature]!;
+  if (tile.container) label = `${label} ${tile.container.opened ? '(searched)' : '(bump to search)'}`;
   if (tile.isBecomingNook) label = 'Becoming Nook (stand adjacent, N)';
   if ((tile.fireTurns ?? 0) > 0) label = `${label} (burning)`;
   else if ((tile.iceTurns ?? 0) > 0) label = `${label} (iced over)`;
@@ -10513,7 +10936,7 @@ export function hydrateTobPayload(parsed: any): TobGameState | null {
       hydrated.tiles,
       hydrated.player.x,
       hydrated.player.y,
-      getPlayerFovRadius(hydrated.player, hydrated.depth),
+      getStateFovRadius(hydrated),
       hydrated.visible,
       hydrated.explored
     );
@@ -11582,7 +12005,7 @@ export function performInstallCybernetic(
     state.tiles,
     state.player.x,
     state.player.y,
-    getPlayerFovRadius(state.player, state.depth),
+    getStateFovRadius(state),
     state.visible,
     state.explored
   );
@@ -13245,7 +13668,7 @@ function performScreenEdgeTransition(
     state.tiles,
     state.player.x,
     state.player.y,
-    getPlayerFovRadius(state.player, state.depth),
+    getStateFovRadius(state),
     state.visible,
     state.explored
   );
@@ -13495,7 +13918,7 @@ function snapBackFromDomination(state: TobGameState, reason: string): boolean {
     state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'RETURNED', color: '#e879f9' });
   }
 
-  computeFov(state.tiles, state.player.x, state.player.y, getPlayerFovRadius(state.player, state.depth), state.visible, state.explored);
+  computeFov(state.tiles, state.player.x, state.player.y, getStateFovRadius(state), state.visible, state.explored);
   pushLog(state, reason, 'mutation');
   state.pendingAudio.push('mutation');
   if (bankedXp > 0) {
@@ -13725,7 +14148,7 @@ export function performCharge(
   state.player.y = landing.y;
   state.lockedTargetId = target.id;
   state.player.combatCooldowns = { ...(state.player.combatCooldowns ?? {}), charge: COMBAT_VERB_DEFS.charge.cooldown };
-  computeFov(state.tiles, state.player.x, state.player.y, getPlayerFovRadius(state.player, state.depth), state.visible, state.explored);
+  computeFov(state.tiles, state.player.x, state.player.y, getStateFovRadius(state), state.visible, state.explored);
   state.recentPopups.push({ x: target.x, y: target.y, text: 'CHARGE +2PV', color: '#facc15' });
   pushLog(state, `You CHARGE across the floor into ${target.name} (+2 PV)!`, 'crit');
   resolveMeleeAttack(state, state.player, target, 2, true);
@@ -13765,7 +14188,7 @@ export function performJuke(prev: TobGameState, dx: number, dy: number): TobGame
   }
 
   state.player.combatCooldowns = { ...(state.player.combatCooldowns ?? {}), juke: COMBAT_VERB_DEFS.juke.cooldown };
-  computeFov(state.tiles, state.player.x, state.player.y, getPlayerFovRadius(state.player, state.depth), state.visible, state.explored);
+  computeFov(state.tiles, state.player.x, state.player.y, getStateFovRadius(state), state.visible, state.explored);
   state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'JUKE', color: '#38bdf8' });
   state.pendingAudio.push('step');
   return state;
