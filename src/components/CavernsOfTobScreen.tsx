@@ -1724,60 +1724,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
 
   const [game, setGame] = useState<TobGameState>(() => createInitialTobState(undefined, DEFAULT_BUILD));
 
-  // tob-dynamic-bgm: shift soundtrack across overworld, landmarks, biomes, and subterranean strata
-  useEffect(() => {
-    if (!ChiptuneAudio.currentTrack) return; // respect muted/stopped audio state
-    const tile = game.overworld[owIdxOf(game.owX, game.owY)];
-    const biome = tile?.biome;
-    const landmark = tile?.landmarkId;
-
-    if (game.viewMode === 'overworld') {
-      if (ChiptuneAudio.currentTrack !== 'caverns-of-tob') {
-        ChiptuneAudio.playCavernsOfTob?.(1.4);
-      }
-      return;
-    }
-
-    if (landmark === 'spindle_spire') {
-      if (ChiptuneAudio.currentTrack !== 'dungeon-postboss') {
-        ChiptuneAudio.playDungeonPostBoss?.(1.6);
-      }
-    } else if (landmark === 'golgotha_pit') {
-      if (game.depth >= 2) {
-        if (ChiptuneAudio.currentTrack !== 'boss-The Begotten') {
-          ChiptuneAudio.playTheBegotten?.(1.8);
-        }
-      } else if (ChiptuneAudio.currentTrack !== 'dungeon') {
-        ChiptuneAudio.playDungeon?.(1.5);
-      }
-    } else if (landmark === 'rust_wells') {
-      if (ChiptuneAudio.currentTrack !== 'caverns-of-tob-deep') {
-        ChiptuneAudio.playCavernsOfTobDeep?.(1.5);
-      }
-    } else if (game.depth === 0 && biome === 'settlement') {
-      if (ChiptuneAudio.currentTrack !== 'caverns-of-tob-oasis') {
-        ChiptuneAudio.playCavernsOfTobOasis?.(1.4);
-      }
-    } else if (game.depth === 0 && (biome === 'kiln_ruins' || biome === 'bone_jungle')) {
-      if (ChiptuneAudio.currentTrack !== 'cabin') {
-        ChiptuneAudio.playCabin?.(1.5);
-      }
-    } else if (game.depth >= 3) {
-      if (ChiptuneAudio.currentTrack !== 'dungeon') {
-        ChiptuneAudio.playDungeon?.(1.6);
-      }
-    } else if (game.depth >= 1) {
-      if (ChiptuneAudio.currentTrack !== 'caverns-of-tob-deep') {
-        ChiptuneAudio.playCavernsOfTobDeep?.(1.6);
-      }
-    } else {
-      if (ChiptuneAudio.currentTrack !== 'caverns-of-tob') {
-        ChiptuneAudio.playCavernsOfTob?.(1.4);
-      }
-    }
-  }, [game.viewMode, game.depth, game.owX, game.owY, game.overworld]);
-
-  // tob-dynamic-bgm: keep tob_theme on title/chargen/surface/overworld, shift in deep strata
+  // Unified dynamic BGM router: handles audio unlock, overlay unduck, and biome/landmark/depth transitions
   useEffect(() => {
     const startDesiredTrack = () => {
       if (bgmVol <= 0) return;
@@ -1787,20 +1734,49 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
           void ChiptuneAudio.ctx.resume().catch(() => {});
         }
         ChiptuneAudio.setOverlayDuck?.(false);
-        const desired =
-          phase !== 'PLAYING' || game.viewMode === 'overworld' || game.depth === 0
-            ? 'caverns-of-tob'
-            : game.depth >= 3
-              ? 'dungeon'
-              : 'dungeon-secret';
-        if (ChiptuneAudio.currentTrack === desired) return;
-        if (desired === 'dungeon') {
-          ChiptuneAudio.playDungeon?.(1.6);
-        } else if (desired === 'dungeon-secret') {
-          ChiptuneAudio.playDungeonSecret?.(1.6);
-        } else {
-          ChiptuneAudio.playCavernsOfTob?.(1.4);
+
+        let desired = 'caverns-of-tob';
+        let play = () => ChiptuneAudio.playCavernsOfTob?.(1.4);
+
+        if (phase === 'PLAYING' && game.viewMode !== 'overworld') {
+          const tile = game.overworld[owIdxOf(game.owX, game.owY)];
+          const biome = tile?.biome;
+          const landmark = tile?.landmarkId;
+
+          if (landmark === 'spindle_spire') {
+            desired = 'dungeon-postboss';
+            play = () => ChiptuneAudio.playDungeonPostBoss?.(1.6);
+          } else if (landmark === 'golgotha_pit') {
+            if (game.depth >= 2) {
+              desired = 'boss-The Begotten';
+              play = () => ChiptuneAudio.playTheBegotten?.(1.8);
+            } else {
+              desired = 'dungeon';
+              play = () => ChiptuneAudio.playDungeon?.(1.5);
+            }
+          } else if (landmark === 'rust_wells') {
+            desired = 'caverns-of-tob-deep';
+            play = () => ChiptuneAudio.playCavernsOfTobDeep?.(1.5);
+          } else if (game.depth === 0 && biome === 'settlement') {
+            desired = 'caverns-of-tob-oasis';
+            play = () => ChiptuneAudio.playCavernsOfTobOasis?.(1.4);
+          } else if (
+            game.depth === 0 &&
+            (biome === 'kiln_ruins' || biome === 'bone_jungle' || biome === 'glass_steppe')
+          ) {
+            desired = 'cabin';
+            play = () => ChiptuneAudio.playCabin?.(1.5);
+          } else if (game.depth >= 3) {
+            desired = 'dungeon';
+            play = () => ChiptuneAudio.playDungeon?.(1.6);
+          } else if (game.depth >= 1) {
+            desired = 'caverns-of-tob-deep';
+            play = () => ChiptuneAudio.playCavernsOfTobDeep?.(1.6);
+          }
         }
+
+        if (ChiptuneAudio.currentTrack === desired) return;
+        play();
       } catch {}
     };
 
@@ -1815,7 +1791,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       window.removeEventListener('pointerdown', unlockOnInteract);
       window.removeEventListener('keydown', unlockOnInteract);
     };
-  }, [phase, bgmVol, game.viewMode, game.depth]);
+  }, [phase, bgmVol, game.viewMode, game.depth, game.owX, game.owY, game.overworld]);
   const [lookCursor, setLookCursor] = useState<{ x: number; y: number } | null>(null);
   const [targetingAbility, setTargetingAbility] = useState<MutationId | null>(null);
   const [targetingMissile, setTargetingMissile] = useState(false);
@@ -2876,13 +2852,16 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
 
     if (game.viewMode === 'overworld') {
       const biomeBg: Record<string, string> = {
-        salt_dunes: '#0b181c',
-        bone_jungle: '#071c15',
-        kiln_ruins: '#1a1214',
-        fungal_marshes: '#130f21',
-        mountains: '#111d24',
-        river: '#082742',
-        settlement: '#0c2d3d',
+        salt_dunes: '#1b170e',
+        bone_jungle: '#071d14',
+        banana_grove: '#14210b',
+        kiln_ruins: '#211112',
+        fungal_marshes: '#181028',
+        mountains: '#141f27',
+        river: '#0a3254',
+        settlement: '#0c3042',
+        brine_reef: '#07272d',
+        glass_steppe: '#201509',
       };
 
       for (const tile of game.overworld) {
@@ -2891,58 +2870,126 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         const cx = px + TILE_W / 2;
         const cy = py + TILE_H / 2 + 1;
         const isCurrent = tile.x === game.owX && tile.y === game.owY;
+        const isHovered = Boolean(hoverTile && hoverTile.x === tile.x && hoverTile.y === tile.y);
+        const isRevealedSite =
+          typeof tile.historicSiteSultanIdx === 'number' && (tile.historicSiteRevealed || tile.visited);
 
         ctx.fillStyle = biomeBg[tile.biome] || '#061013';
         ctx.fillRect(px, py, TILE_W, TILE_H);
 
-        ctx.globalAlpha = tile.visited || isCurrent ? 0.95 : 0.62;
+        // Subtle terrain cell separation for visited tiles
+        if (tile.visited || isCurrent) {
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.045)';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(px + 0.5, py + 0.5, TILE_W - 1, TILE_H - 1);
+        }
+
+        // Base terrain glyph (drawn once per tile)
+        ctx.globalAlpha = tile.visited || isCurrent ? 0.96 : 0.52;
         ctx.fillStyle = tile.color;
 
         if (tile.biome === 'river') {
-          ctx.fillStyle = '#1d6fa5';
+          ctx.fillStyle = '#155e8a';
           ctx.fillRect(px, py, TILE_W, TILE_H);
           ctx.fillStyle = '#7dd3fc';
           ctx.font = 'bold 14px "DejaVu Sans Mono", monospace';
-          ctx.fillText('≈', cx, cy);
+          ctx.fillText((tile.x + tile.y) % 2 === 0 ? '≈' : '~', cx, cy);
         } else if (tile.biome === 'mountains') {
           ctx.font = 'bold 15px "DejaVu Sans Mono", monospace';
-          ctx.fillText('▲', cx, cy);
+          ctx.fillText((tile.x + tile.y) % 3 === 0 ? '▲' : '^', cx, cy);
         } else if (tile.biome === 'bone_jungle') {
           ctx.font = 'bold 15px "DejaVu Sans Mono", monospace';
           ctx.fillText((tile.x + tile.y) % 2 === 0 ? '♣' : '♠', cx, cy);
+        } else if (tile.biome === 'banana_grove') {
+          ctx.font = 'bold 15px "DejaVu Sans Mono", monospace';
+          ctx.fillText('¥', cx, cy);
         } else if (tile.biome === 'salt_dunes') {
           ctx.font = '14px "DejaVu Sans Mono", monospace';
           ctx.fillText((tile.x * 3 + tile.y) % 2 === 0 ? '~' : '≈', cx, cy);
-        } else if (tile.landmarkId) {
-            ctx.strokeStyle = tile.landmarkId === 'rust_wells' ? '#f97316' : tile.landmarkId === 'golgotha_pit' ? '#84cc16' : '#38bdf8';
-            ctx.lineWidth = 1.5;
-            ctx.strokeRect(px + 1, py + 1, TILE_W - 2, TILE_H - 2);
-          }
-          if (tile.biome === 'settlement') {
+        } else if (tile.biome === 'brine_reef') {
+          ctx.font = 'bold 14px "DejaVu Sans Mono", monospace';
+          ctx.fillText((tile.x + tile.y) % 2 === 0 ? '◊' : '♦', cx, cy);
+        } else if (tile.biome === 'glass_steppe') {
+          ctx.font = 'bold 14px "DejaVu Sans Mono", monospace';
+          ctx.fillText((tile.x + tile.y) % 2 === 0 ? '≡' : '═', cx, cy);
+        } else if (tile.biome === 'settlement') {
           ctx.fillStyle = '#0e3c52';
           ctx.fillRect(px + 1, py + 1, TILE_W - 2, TILE_H - 2);
-          ctx.fillStyle = '#38bdf8';
+          ctx.strokeStyle = '#38bdf8';
+          ctx.lineWidth = 1.25;
+          ctx.strokeRect(px + 1.5, py + 1.5, TILE_W - 3, TILE_H - 3);
+          ctx.fillStyle = '#7dd3fc';
           ctx.font = 'bold 17px "DejaVu Sans Mono", monospace';
           ctx.fillText('♦', cx, cy);
         } else {
           ctx.font = 'bold 14px "DejaVu Sans Mono", monospace';
           ctx.fillText(tile.glyph, cx, cy);
         }
+
+        // Uncharted fog veil (keeps biome silhouettes readable without blinding landmarks)
+        if (!tile.visited && !isCurrent && !tile.landmarkId && tile.biome !== 'settlement' && !isRevealedSite) {
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = 'rgba(3, 8, 11, 0.34)';
+          ctx.fillRect(px, py, TILE_W, TILE_H);
+        }
         ctx.globalAlpha = 1;
 
-        if (typeof tile.historicSiteSultanIdx === 'number' && (tile.historicSiteRevealed || tile.visited)) {
-          ctx.fillStyle = 'rgba(250, 204, 21, 0.22)';
+        // Dedicated landmark badge pass (runs independently of host biome)
+        if (tile.landmarkId) {
+          const lmColor =
+            tile.landmarkId === 'rust_wells'
+              ? '#fb923c'
+              : tile.landmarkId === 'golgotha_pit'
+                ? '#a3e635'
+                : '#38bdf8';
+          const lmFill =
+            tile.landmarkId === 'rust_wells'
+              ? 'rgba(249, 115, 22, 0.24)'
+              : tile.landmarkId === 'golgotha_pit'
+                ? 'rgba(132, 204, 22, 0.22)'
+                : 'rgba(56, 189, 248, 0.26)';
+          const lmGlyph =
+            tile.landmarkId === 'rust_wells' ? '╬' : tile.landmarkId === 'golgotha_pit' ? '▼' : '▲';
+          ctx.fillStyle = '#071216';
+          ctx.fillRect(px + 1, py + 1, TILE_W - 2, TILE_H - 2);
+          ctx.fillStyle = lmFill;
+          ctx.fillRect(px + 1, py + 1, TILE_W - 2, TILE_H - 2);
+          ctx.strokeStyle = lmColor;
+          ctx.lineWidth = 1.75;
+          ctx.strokeRect(px + 1.5, py + 1.5, TILE_W - 3, TILE_H - 3);
+          ctx.fillStyle = lmColor;
+          ctx.font = 'bold 16px "DejaVu Sans Mono", monospace';
+          ctx.fillText(lmGlyph, cx, cy);
+        }
+
+        // Charted Sultan Historic Site badge (Ω)
+        if (isRevealedSite) {
+          ctx.fillStyle = 'rgba(12, 10, 4, 0.72)';
+          ctx.fillRect(px + 1, py + 1, TILE_W - 2, TILE_H - 2);
+          ctx.fillStyle = 'rgba(250, 204, 21, 0.24)';
           ctx.fillRect(px + 1, py + 1, TILE_W - 2, TILE_H - 2);
           ctx.strokeStyle = '#facc15';
           ctx.lineWidth = 1.5;
-          ctx.strokeRect(px + 1, py + 1, TILE_W - 2, TILE_H - 2);
+          ctx.strokeRect(px + 1.5, py + 1.5, TILE_W - 3, TILE_H - 3);
           ctx.fillStyle = '#fde047';
           ctx.font = 'bold 16px "DejaVu Sans Mono", monospace';
           ctx.fillText('Ω', cx, cy);
         }
 
+        // Hover reticle on overworld tiles
+        if (isHovered && !isCurrent) {
+          ctx.fillStyle = 'rgba(94, 234, 212, 0.14)';
+          ctx.fillRect(px, py, TILE_W, TILE_H);
+          ctx.strokeStyle = '#5eead4';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(px + 1, py + 1, TILE_W - 2, TILE_H - 2);
+        }
+
+        // High-contrast current player tile (@)
         if (isCurrent) {
-          ctx.fillStyle = 'rgba(253, 224, 71, 0.25)';
+          ctx.fillStyle = 'rgba(10, 14, 16, 0.82)';
+          ctx.fillRect(px + 2, py + 2, TILE_W - 4, TILE_H - 4);
+          ctx.fillStyle = 'rgba(253, 224, 71, 0.22)';
           ctx.fillRect(px, py, TILE_W, TILE_H);
           ctx.strokeStyle = '#fde047';
           ctx.lineWidth = 2;
@@ -2955,7 +3002,192 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       return;
     }
 
-    // Local Zone Render
+    // Local Zone Render — per-biome palettes for surface zones, shifting darker/colder in deep strata
+    const activeOwTile = game.overworld[owIdxOf(game.owX, game.owY)];
+    const rawLocalBiome = activeOwTile?.biome ?? 'salt_dunes';
+    const localBiomeKey =
+      rawLocalBiome === 'settlement' && ((game.subX ?? 1) !== 1 || (game.subY ?? 1) !== 1)
+        ? 'bone_jungle'
+        : rawLocalBiome;
+
+    type LocalBiomePalette = {
+      floorVis: string;
+      floorFog: string;
+      dotVis: string;
+      dotFog: string;
+      dots: [string, string, string];
+      wallBgVis: string;
+      wallBgFog: string;
+      wallVis: { B: string; M: string; D: string };
+      wallFog: { B: string; M: string; D: string };
+      rubbleVis: { B: string; M: string };
+      rubbleFog: { B: string; M: string };
+      pillarVis: { B: string; M: string; D: string };
+    };
+
+    const LOCAL_BIOME_PALETTES: Record<string, LocalBiomePalette> = {
+      salt_dunes: {
+        floorVis: '#1c1810',
+        floorFog: '#0d0b07',
+        dotVis: '#5c4f37',
+        dotFog: '#282217',
+        dots: ['·', ',', '·'],
+        wallBgVis: '#211b11',
+        wallBgFog: '#0e0b07',
+        wallVis: { B: '#3b301d', M: '#e6d5a7', D: '#6b593a' },
+        wallFog: { B: '#1a150d', M: '#574a33', D: '#292114' },
+        rubbleVis: { B: '#6e5c3e', M: '#d6c394' },
+        rubbleFog: { B: '#2a2317', M: '#54472f' },
+        pillarVis: { B: '#6b593a', M: '#e6d5a7', D: '#332919' },
+      },
+      bone_jungle: {
+        floorVis: '#081711',
+        floorFog: '#040c09',
+        dotVis: '#275942',
+        dotFog: '#11291e',
+        dots: ['·', ',', '°'],
+        wallBgVis: '#071b13',
+        wallBgFog: '#030d09',
+        wallVis: { B: '#113022', M: '#86efac', D: '#1d4f38' },
+        wallFog: { B: '#081811', M: '#2c5e42', D: '#0e261b' },
+        rubbleVis: { B: '#3c5446', M: '#cbd5c0' },
+        rubbleFog: { B: '#17241c', M: '#47574c' },
+        pillarVis: { B: '#3a4f43', M: '#d6d3c4', D: '#16261d' },
+      },
+      banana_grove: {
+        floorVis: '#111a0a',
+        floorFog: '#080d05',
+        dotVis: '#4c6626',
+        dotFog: '#202b10',
+        dots: ['·', '"', ','],
+        wallBgVis: '#121f09',
+        wallBgFog: '#080e04',
+        wallVis: { B: '#1f3610', M: '#bef264', D: '#3a5c1c' },
+        wallFog: { B: '#0e1a07', M: '#455c24', D: '#1a290d' },
+        rubbleVis: { B: '#4f5e24', M: '#fde047' },
+        rubbleFog: { B: '#20260f', M: '#61561c' },
+        pillarVis: { B: '#4a5724', M: '#d9f99d', D: '#1e290d' },
+      },
+      kiln_ruins: {
+        floorVis: '#1a1010',
+        floorFog: '#0d0808',
+        dotVis: '#5c3430',
+        dotFog: '#291715',
+        dots: ['·', '▪', ','],
+        wallBgVis: '#201112',
+        wallBgFog: '#0f0708',
+        wallVis: { B: '#3d1c1a', M: '#fca5a5', D: '#6e2f2b' },
+        wallFog: { B: '#1b0c0b', M: '#5c3131', D: '#2b1312' },
+        rubbleVis: { B: '#663430', M: '#d68a7c' },
+        rubbleFog: { B: '#291513', M: '#54322d' },
+        pillarVis: { B: '#6e342f', M: '#f5b7a1', D: '#2e1412' },
+      },
+      fungal_marshes: {
+        floorVis: '#130e1f',
+        floorFog: '#090610',
+        dotVis: '#4f3773',
+        dotFog: '#231836',
+        dots: ['·', '°', '¨'],
+        wallBgVis: '#160f26',
+        wallBgFog: '#0a0712',
+        wallVis: { B: '#291b45', M: '#c084fc', D: '#452b73' },
+        wallFog: { B: '#130c21', M: '#4f3470', D: '#1f1336' },
+        rubbleVis: { B: '#463366', M: '#b794e8' },
+        rubbleFog: { B: '#1d142b', M: '#44355c' },
+        pillarVis: { B: '#49346b', M: '#d8b4fe', D: '#1e1430' },
+      },
+      mountains: {
+        floorVis: '#10171d',
+        floorFog: '#070b0e',
+        dotVis: '#3e5263',
+        dotFog: '#1a242c',
+        dots: ['·', ',', '^'],
+        wallBgVis: '#131d26',
+        wallBgFog: '#080d12',
+        wallVis: { B: '#243442', M: '#cbd5e1', D: '#41586b' },
+        wallFog: { B: '#101820', M: '#4c5e70', D: '#1d2933' },
+        rubbleVis: { B: '#475569', M: '#94a3b8' },
+        rubbleFog: { B: '#1e293b', M: '#3f4f63' },
+        pillarVis: { B: '#475569', M: '#e2e8f0', D: '#1e293b' },
+      },
+      river: {
+        floorVis: '#091924',
+        floorFog: '#040c12',
+        dotVis: '#255c78',
+        dotFog: '#112a38',
+        dots: ['·', '~', ','],
+        wallBgVis: '#0a1e2b',
+        wallBgFog: '#050e14',
+        wallVis: { B: '#153a4f', M: '#7dd3fc', D: '#245875' },
+        wallFog: { B: '#0a1c26', M: '#2c5c75', D: '#112b38' },
+        rubbleVis: { B: '#2d566b', M: '#7cb5cf' },
+        rubbleFog: { B: '#122630', M: '#304e5e' },
+        pillarVis: { B: '#2c5870', M: '#bae6fd', D: '#122936' },
+      },
+      settlement: {
+        floorVis: '#18140d',
+        floorFog: '#0b0906',
+        dotVis: '#524532',
+        dotFog: '#241e15',
+        dots: ['·', '·', ','],
+        wallBgVis: '#1c160e',
+        wallBgFog: '#0d0a06',
+        wallVis: { B: '#3b2e1d', M: '#d6bc8b', D: '#665134' },
+        wallFog: { B: '#1a140c', M: '#544732', D: '#292014' },
+        rubbleVis: { B: '#5e4c34', M: '#b8a07c' },
+        rubbleFog: { B: '#261f15', M: '#4a3f2f' },
+        pillarVis: { B: '#665134', M: '#e6d5a7', D: '#2e2416' },
+      },
+      brine_reef: {
+        floorVis: '#071b1f',
+        floorFog: '#030d0f',
+        dotVis: '#1f646e',
+        dotFog: '#0e2d33',
+        dots: ['·', '∙', '◊'],
+        wallBgVis: '#082126',
+        wallBgFog: '#041012',
+        wallVis: { B: '#104047', M: '#2dd4bf', D: '#1d6970' },
+        wallFog: { B: '#071e21', M: '#1e6661', D: '#0d3136' },
+        rubbleVis: { B: '#1f5e66', M: '#5eead4' },
+        rubbleFog: { B: '#0d292e', M: '#265c57' },
+        pillarVis: { B: '#1d6970', M: '#99f6e4', D: '#0b3036' },
+      },
+      glass_steppe: {
+        floorVis: '#14100b',
+        floorFog: '#090705',
+        dotVis: '#61431b',
+        dotFog: '#291c0b',
+        dots: ['·', '≡', '·'],
+        wallBgVis: '#1a1209',
+        wallBgFog: '#0c0804',
+        wallVis: { B: '#2e1f0e', M: '#f59e0b', D: '#5e3c14' },
+        wallFog: { B: '#140e06', M: '#634310', D: '#261909' },
+        rubbleVis: { B: '#523819', M: '#d99a36' },
+        rubbleFog: { B: '#21160a', M: '#523b18' },
+        pillarVis: { B: '#5c3c16', M: '#fcd34d', D: '#241708' },
+      },
+    };
+
+    const deepStrataPalette: LocalBiomePalette = {
+      floorVis: game.depth >= 3 ? '#070e14' : '#081316',
+      floorFog: '#04090b',
+      dotVis: game.depth >= 3 ? '#223a4c' : '#29454e',
+      dotFog: '#112026',
+      dots: ['·', '·', ','],
+      wallBgVis: game.depth >= 3 ? '#081119' : '#091519',
+      wallBgFog: '#040a0c',
+      wallVis: { B: '#0d1e24', M: game.biomeTint, D: '#10242b' },
+      wallFog: { B: '#060e11', M: '#1e363e', D: '#091418' },
+      rubbleVis: { B: '#334c54', M: '#7fa1ab' },
+      rubbleFog: { B: '#142329', M: '#263f47' },
+      pillarVis: { B: '#475569', M: '#cbd5e1', D: '#1e293b' },
+    };
+
+    const bp =
+      game.depth === 0
+        ? LOCAL_BIOME_PALETTES[localBiomeKey] ?? deepStrataPalette
+        : deepStrataPalette;
+
     for (let y = 0; y < MAP_H; y++) {
       for (let x = 0; x < MAP_W; x++) {
         const i = idxOf(x, y);
@@ -2982,8 +3214,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
               ? '#1f1606'
               : '#0e0a03'
             : isVisible
-              ? '#091519'
-              : '#040a0c';
+              ? bp.wallBgVis
+              : bp.wallBgFog;
           ctx.fillRect(px, py, TILE_W, TILE_H);
           const wg = WALL_GRIDS[tile.glyphVariant % WALL_GRIDS.length];
           const isChromeWall = tile.material === 'chrome' && !isBossSanctumWall;
@@ -3018,8 +3250,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                     ? { B: '#4a3420', M: '#b08a5a', D: '#7a5a36' }
                     : { B: '#20170e', M: '#4a3a26', D: '#33271a' }
                   : isVisible
-                    ? { B: '#0d1e24', M: game.biomeTint, D: '#10242b' }
-                    : { B: '#060e11', M: '#1e363e', D: '#091418' },
+                    ? bp.wallVis
+                    : bp.wallFog,
             px,
             py,
             TILE_W,
@@ -3084,13 +3316,13 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
           const fg = FURNITURE_GRIDS[tile.feature ?? 'table'] ?? FURNITURE_GRIDS.table;
           drawPixelSprite(ctx, fg.grid, fg.palette, px, py, TILE_W, TILE_H, isVisible ? 1 : 0.4);
         } else if (tile.kind === 'pillar') {
-          ctx.fillStyle = isVisible ? '#081316' : '#050b0d';
+          ctx.fillStyle = isVisible ? bp.floorVis : bp.floorFog;
           ctx.fillRect(px, py, TILE_W, TILE_H);
           drawPixelSprite(
             ctx,
             PILLAR_GRID,
             isVisible
-              ? { B: '#475569', M: '#cbd5e1', D: '#1e293b' }
+              ? bp.pillarVis
               : { B: '#1e293b', M: '#334155', D: '#0f172a' },
             px,
             py,
@@ -3099,7 +3331,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
             isVisible ? 0.95 : 0.45
           );
         } else {
-          ctx.fillStyle = isVisible ? '#081316' : '#050b0d';
+          ctx.fillStyle = isVisible ? bp.floorVis : bp.floorFog;
           ctx.fillRect(px, py, TILE_W, TILE_H);
 
           if ((tile.normalityTurns ?? 0) > 0) {
@@ -3202,7 +3434,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
             drawPixelSprite(
               ctx,
               RUBBLE_GRID,
-              isVisible ? { B: '#334c54', M: '#7fa1ab' } : { B: '#142329', M: '#263f47' },
+              isVisible ? bp.rubbleVis : bp.rubbleFog,
               px,
               py,
               TILE_W,
@@ -3230,9 +3462,15 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
               isVisible ? 0.95 : 0.35
             );
           } else {
-            ctx.fillStyle = isVisible ? '#29454e' : '#112026';
-            ctx.font = '14px "DejaVu Sans Mono", monospace';
-            ctx.fillText('·', cx, cy);
+            ctx.fillStyle = isVisible ? bp.dotVis : bp.dotFog;
+            const dotGlyph =
+              (x * 7 + y * 13 + tile.glyphVariant) % 11 === 0
+                ? bp.dots[2]
+                : (x * 5 + y * 3 + tile.glyphVariant) % 5 === 0
+                  ? bp.dots[1]
+                  : bp.dots[0];
+            ctx.font = dotGlyph === '·' ? '14px "DejaVu Sans Mono", monospace' : '11px "DejaVu Sans Mono", monospace';
+            ctx.fillText(dotGlyph, cx, cy);
           }
         }
       }
@@ -3594,11 +3832,21 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   }, [phase, game]);
 
   const handleCanvasMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (game.viewMode === 'overworld') {
+      const gx = Math.floor(((e.clientX - rect.left) / rect.width) * OW_W);
+      const gy = Math.floor(((e.clientY - rect.top) / rect.height) * OW_H);
+      if (gx < 0 || gy < 0 || gx >= OW_W || gy >= OW_H) {
+        if (hoverTile) setHoverTile(null);
+        return;
+      }
+      setHoverTile((prev) => (prev && prev.x === gx && prev.y === gy ? prev : { x: gx, y: gy }));
+      return;
+    }
     if (game.viewMode !== 'local') {
       if (hoverTile) setHoverTile(null);
       return;
     }
-    const rect = e.currentTarget.getBoundingClientRect();
     const gx = Math.floor(((e.clientX - rect.left) / rect.width) * MAP_W);
     const gy = Math.floor(((e.clientY - rect.top) / rect.height) * MAP_H);
     if (!inBounds(gx, gy)) return;
@@ -5153,9 +5401,38 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     }
   }
 
+  const hoveredOw =
+    game.viewMode === 'overworld' &&
+    hoverTile &&
+    hoverTile.x >= 0 &&
+    hoverTile.y >= 0 &&
+    hoverTile.x < OW_W &&
+    hoverTile.y < OW_H
+      ? game.overworld[owIdxOf(hoverTile.x, hoverTile.y)]
+      : null;
+  const focusOw = hoveredOw ?? currentOw;
+  const owInfoStrip = (() => {
+    if (!focusOw) return '';
+    const tags: string[] = [];
+    if (focusOw.landmarkId) tags.push('LANDMARK');
+    else if (focusOw.biome === 'settlement') tags.push('SETTLEMENT');
+    if (typeof focusOw.historicSiteSultanIdx === 'number' && (focusOw.historicSiteRevealed || focusOw.visited)) {
+      tags.push('SULTAN SITE Ω');
+    }
+    const dx = focusOw.x - game.owX;
+    const dy = focusOw.y - game.owY;
+    const steps = Math.max(Math.abs(dx), Math.abs(dy));
+    const status =
+      steps === 0
+        ? 'HERE · Enter/Click @ to descend'
+        : `${steps} ${steps === 1 ? 'tile' : 'tiles'} (${focusOw.visited ? 'charted' : 'uncharted'})`;
+    const tagStr = tags.length > 0 ? ` [${tags.join(' · ')}]` : '';
+    return `${focusOw.name}${tagStr} [${focusOw.x},${focusOw.y}] · ${status}`;
+  })();
+
   const inspectedText =
     game.viewMode === 'overworld'
-      ? `${currentOw.name} [${game.owX},${game.owY}] (move 1 dr, Enter descends)`
+      ? owInfoStrip
       : targetingMissile
         ? `FIRE MISSILE: Click visible foe or press Enter (${AMMO_LABELS[getMissileAmmoKind(getPlayerMissileWeapon(p))]}: ${getActorAmmoCount(p, getMissileAmmoKind(getPlayerMissileWeapon(p)))}) \u2014 Esc cancel`
         : targetingAbility
@@ -5187,7 +5464,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   // Lore for the Look/HERE line: the creature standing there, else the top item, else the ground itself.
   const inspectedLore = (() => {
     if (game.viewMode === 'overworld') {
-      return currentOw ? getOverworldLore(currentOw.biome, currentOw.landmarkId, game.owX, game.owY) : '';
+      return focusOw ? getOverworldLore(focusOw.biome, focusOw.landmarkId, focusOw.x, focusOw.y) : '';
     }
     if (targetingAbility || targetingMissile) return '';
     const at = lookCursor ?? { x: p.x, y: p.y };

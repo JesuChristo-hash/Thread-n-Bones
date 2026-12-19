@@ -383,7 +383,9 @@ export type TerrainLoreBiome =
   | 'fungal_marshes'
   | 'mountains'
   | 'river'
-  | 'settlement';
+  | 'settlement'
+  | 'brine_reef'
+  | 'glass_steppe';
 
 export interface TerrainLoreContext {
   kind: 'wall' | 'floor' | 'rubble' | 'pillar' | 'door' | 'vault_door' | 'stairs_down' | 'stairs_up' | 'shrine' | 'furniture';
@@ -406,6 +408,16 @@ export interface TerrainLoreContext {
 const pickVariant = (pool: string[], seed: string): string => pool[hashText(seed) % pool.length];
 
 const SURFACE_WALLS: Record<TerrainLoreBiome, string[]> = {
+  brine_reef: [
+    'A coral-like spire of precipitated salt crystal, humming faintly in the lake breeze.',
+    'Translucent teal evaporite grown over sunken machinery; tiny gears show through the lattice.',
+    'Razor-edged halite shelves weeping clear brine down their facets.',
+  ],
+  glass_steppe: [
+    'A ridge of black volcanic glass blistered with amber bubbles from some ancient sky-fire.',
+    'Fused obsidian slag tilted like a broken mirror. Your reflection arrives half a heartbeat late.',
+    'Vitrified basalt scored by heat-fractures that still smell faintly of ozone.',
+  ],
   salt_dunes: [
     'A wind-carved hummock of packed salt, glazed hard as porcelain where noon has baked it.',
     'Layered evaporite banded white, rose and bruise-grey; each stripe is a sea that gave up.',
@@ -480,6 +492,16 @@ const DEEP_WALL_NOTE = [
 ];
 
 const SURFACE_FLOORS: Record<TerrainLoreBiome, string[]> = {
+  brine_reef: [
+    'Crunching prism-salt crust over shallow tidal pools. Every footprint fills with turquoise brine.',
+    'Smooth evaporite pavement veined with pale crystal needles.',
+    'Damp reef-flat littered with bleached shells and iridescent mineral flakes.',
+  ],
+  glass_steppe: [
+    'Mirror-black vitrified pan, spiderwebbed with hairline amber cracks.',
+    'Scorched obsidian grit that rings like broken crockery under your boots.',
+    'Heat-warped glass flats where the air shimmers even after dusk.',
+  ],
   salt_dunes: [
     'Fine alkaline sand, blinding white. Each step squeaks like a startled mouse.',
     'Salt-pan crust cracked into hexagons; the gaps hold a little damp if you dig.',
@@ -768,6 +790,14 @@ export function getTerrainLore(ctx: TerrainLoreContext): string {
 }
 
 const OVERWORLD_LORE: Record<TerrainLoreBiome, string[]> = {
+  brine_reef: [
+    'The Brine Reef: a crystalline shelf ringing Brine Mere, rich in luminous minerals and sharp footing.',
+    'Evaporite spires and turquoise tide-flats where salt-divers trade fingers for salvage.',
+  ],
+  glass_steppe: [
+    'The Vitrified Steppe: scorched obsidian flats below the Spindle, baked to mirror-glass in an older age.',
+    'Amber-veined glass plains humming with residual static from the mountain spire above.',
+  ],
   salt_dunes: [
     'The Salt Dunes: white ridges marching west forever, hiding wells and the bones of those who missed them.',
     'Glaring salt-sea where the old water went. Caravans cross by night and still lose a camel or two.',

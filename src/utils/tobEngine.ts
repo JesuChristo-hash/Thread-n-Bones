@@ -284,7 +284,9 @@ export type OverworldBiome =
   | 'fungal_marshes'
   | 'mountains'
   | 'river'
-  | 'settlement';
+  | 'settlement'
+  | 'brine_reef'
+  | 'glass_steppe';
 
 export type LandmarkId = 'rust_wells' | 'golgotha_pit' | 'spindle_spire';
 
@@ -2741,12 +2743,14 @@ const ENEMY_TEMPLATES: EnemyTemplate[] = [
 const BIOME_META: Record<OverworldBiome, { name: string; glyph: string; color: string }> = {
   salt_dunes: { name: 'Salt Dunes', glyph: '~', color: '#e6d5a7' },
   bone_jungle: { name: 'Bone Jungle', glyph: 'T', color: '#86efac' },
-  banana_grove: { name: 'Banana Grove', glyph: '?', color: '#facc15' },
+  banana_grove: { name: 'Banana Grove', glyph: '¥', color: '#facc15' },
   kiln_ruins: { name: 'Kiln Ruins', glyph: 'Π', color: '#fca5a5' },
   fungal_marshes: { name: 'Fungal Marshes', glyph: '"', color: '#c084fc' },
   mountains: { name: 'Spindle Mountains', glyph: '^', color: '#cbd5e1' },
   river: { name: 'Salt River', glyph: '≈', color: '#38bdf8' },
   settlement: { name: 'Oakhaven Cistern', glyph: '♦', color: '#38bdf8' },
+  brine_reef: { name: 'Brine Reef', glyph: '◊', color: '#2dd4bf' },
+  glass_steppe: { name: 'Vitrified Steppe', glyph: '≡', color: '#f59e0b' },
 };
 
 // ============================================================================
@@ -3408,10 +3412,14 @@ function generateOverworld(rng: { rngState: number }): OverworldTile[] {
           customName = lakeDist < 3.6 ? 'Brine Mere' : 'Salt River';
         } else if (y <= 2 + (x % 3 === 0 ? 1 : 0) || (x > 24 && y < 6 && nextRand(rng) < 0.55)) {
           biome = 'mountains';
+        } else if (lakeDist < 5.7) {
+          biome = 'brine_reef';
         } else if (x < 9 + Math.floor(Math.sin(y * 0.4) * 2)) {
           biome = 'salt_dunes';
         } else if (x > 28 + Math.floor(Math.cos(y * 0.35) * 2)) {
           biome = 'fungal_marshes';
+        } else if (y <= 5 + ((x * 7 + 3) % 3 === 0 ? 1 : 0) && x >= 11 && x <= 26) {
+          biome = 'glass_steppe';
         } else {
           // Central basin: Bone Jungle with pockets of Kiln Ruins
           const ruinNoise = Math.sin(x * 0.55) * Math.cos(y * 0.55) + (nextRand(rng) - 0.5) * 0.6;
@@ -3458,9 +3466,15 @@ function generateStratumMap(
       ? 0.14
       : depth === 0 && biome === 'salt_dunes'
         ? 0.28
-        : depth === 0 && biome === 'mountains'
-          ? 0.52
-          : 0.45;
+        : depth === 0 && biome === 'glass_steppe'
+          ? 0.3
+          : depth === 0 && biome === 'brine_reef'
+            ? 0.38
+            : depth === 0 && biome === 'banana_grove'
+              ? 0.4
+              : depth === 0 && biome === 'mountains'
+                ? 0.52
+                : 0.45;
 
   for (let y = 0; y < MAP_H; y++) {
     for (let x = 0; x < MAP_W; x++) {
@@ -3568,19 +3582,38 @@ function generateStratumMap(
         const roll = nextRand(rng);
         const kind: TileKind = roll < 0.08 ? 'rubble' : 'floor';
         let liquid: LiquidPool | null = null;
-        const puddleChance = biome === 'river' ? 0.14 : biome === 'fungal_marshes' ? 0.07 : 0.035;
+        const puddleChance =
+          biome === 'river'
+            ? 0.14
+            : biome === 'brine_reef'
+              ? 0.11
+              : biome === 'fungal_marshes'
+                ? 0.07
+                : biome === 'glass_steppe'
+                  ? 0.045
+                  : 0.035;
         if (roll >= 0.08 && roll < 0.08 + puddleChance) {
           const lRoll = nextRand(rng);
           const lKind: LiquidKind =
             biome === 'settlement'
               ? 'water'
-              : lRoll < 0.55
-                ? 'water'
-                : lRoll < 0.78
-                  ? 'blood'
-                  : lRoll < 0.9
+              : biome === 'brine_reef'
+                ? lRoll < 0.65
+                  ? 'water'
+                  : 'acid'
+                : biome === 'glass_steppe'
+                  ? lRoll < 0.55
                     ? 'oil'
-                    : 'acid';
+                    : lRoll < 0.85
+                      ? 'acid'
+                      : 'water'
+                  : lRoll < 0.55
+                    ? 'water'
+                    : lRoll < 0.78
+                      ? 'blood'
+                      : lRoll < 0.9
+                        ? 'oil'
+                        : 'acid';
           liquid = { kind: lKind, drams: randInt(rng, 5, 16) };
         }
         tiles[i] = { kind, liquid, glyphVariant: randInt(rng, 0, 3) };
@@ -6814,7 +6847,11 @@ export function performOverworldMove(prev: TobGameState, dx: number, dy: number)
       ? 0
       : tile.biome === 'salt_dunes' || tile.biome === 'river'
         ? 0.06
-        : 0.12;
+        : tile.biome === 'glass_steppe'
+          ? 0.08
+          : tile.biome === 'brine_reef'
+            ? 0.1
+            : 0.12;
 
   if (lostChance > 0 && nextRand(state) < lostChance) {
     const dropped = performEnterZone(state);
@@ -9146,6 +9183,8 @@ export function describeTile(state: TobGameState, x: number, y: number, includeS
     mountains: 'Scree',
     river: 'Riverbank',
     settlement: 'Packed Earth',
+    brine_reef: 'Crystal Shelf',
+    glass_steppe: 'Vitrified Flat',
   };
   const SURFACE_WALL_NAME: Record<OverworldBiome, string> = {
     salt_dunes: 'Salt Hummock',
@@ -9156,6 +9195,8 @@ export function describeTile(state: TobGameState, x: number, y: number, includeS
     mountains: 'Rock Face',
     river: 'Bank Stone',
     settlement: 'Mud-Brick Wall',
+    brine_reef: 'Evaporite Reef',
+    glass_steppe: 'Obsidian Ridge',
   };
   let label = terrainName[tile.kind];
   if (tile.kind === 'wall') {
@@ -11386,7 +11427,7 @@ function assignWallMaterials(tiles: TileCell[], depth: number, biome: OverworldB
           const isBossSanctum =
             depth === 5 && x >= cx - 7 && x <= cx + 7 && y >= cy - 4 && y <= cy + 4;
           if (isBossSanctum) t.material = 'chrome';
-          else if (biome === 'salt_dunes' || biome === 'settlement') t.material = 'salt';
+          else if (biome === 'salt_dunes' || biome === 'settlement' || biome === 'brine_reef') t.material = 'salt';
           else t.material = 'stone';
         }
         const defaultHp = t.material === 'chrome' ? 48 : t.material === 'salt' ? 14 : 24;

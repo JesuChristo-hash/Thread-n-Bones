@@ -634,6 +634,8 @@ export const BIOME_TAG_WEIGHTS: Record<string, Partial<Record<LootTag, number>>>
   bone_jungle: { organic: 1.9, weapon: 1.35, tonic: 1.4 },
   river: { organic: 1.75, trade: 1.5, tonic: 1.4 },
   settlement: { trade: 1.4, salvage: 1.3 },
+  brine_reef: { energy: 1.9, trade: 2.0, salvage: 1.6, tonic: 1.5 },
+  glass_steppe: { tech: 2.2, cyber: 1.9, energy: 2.0, armor: 1.55 },
 };
 
 export const LANDMARK_TAG_WEIGHTS: Record<string, Partial<Record<LootTag, number>>> = {

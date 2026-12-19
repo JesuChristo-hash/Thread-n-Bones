@@ -31,7 +31,7 @@ For Caverns of Tob engine/math/spawn changes, also run a quick Node verification
 ## Architecture & Key Files (Caverns of Tob)
 - `src/components/CavernsOfTobScreen.tsx` — monolithic UI/canvas/modal host (~7,500+ lines).
 - `src/utils/tobEngine.ts` — central simulation state, turn loop, actions, and worldgen.
-- `src/utils/tob/` — modular domain helpers (`tobArsenal.ts`, `tobArtifacts.ts`, `tobBestiary.ts`, `tobBuilds.ts`, `tobChrono.ts`, `tobCombat.ts`, `tobCooking.ts`, `tobEndgame.ts`, `tobFactions.ts`, `tobGadgets.ts`, `tobHistory.ts`, `tobLiquids.ts`, `tobLore.ts`, `tobMind.ts`, `tobMutations.ts`, `tobPathfinding.ts`, `tobStorage.ts`, `tobTrade.ts`, `tobVillages.ts`, `tobZones.ts`).
+- `src/utils/tob/` — modular domain helpers (`tobArsenal.ts`, `tobArtifacts.ts`, `tobBestiary.ts`, `tobBuilds.ts`, `tobChrono.ts`, `tobCombat.ts`, `tobCooking.ts`, `tobEndgame.ts`, `tobFactions.ts`, `tobGadgets.ts`, `tobHistory.ts`, `tobLiquids.ts`, `tobLoot.ts`, `tobLore.ts`, `tobMind.ts`, `tobMutations.ts`, `tobPathfinding.ts`, `tobStorage.ts`, `tobTrade.ts`, `tobVillages.ts`, `tobZones.ts`).
 
 ## Codebase Conventions & Known Pitfalls
 - **Locate by symbol, never by line number.** `CavernsOfTobScreen.tsx` and `tobEngine.ts` shift constantly; always inspect exact anchors before patching.
