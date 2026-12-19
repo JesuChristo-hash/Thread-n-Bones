@@ -116,6 +116,18 @@ import {
   isAdjacentToBecomingNook,
   performCookMeal,
   performPourLiquid,
+  performFillVessel,
+  performDrinkVessel,
+  performSplashLiquid,
+  getCarriedLiquidDrams,
+  SPLASH_RANGE,
+  PHIAL_THROW_RANGE,
+  VESSEL_DEFS,
+  isVesselItem,
+  isVolatileLiquid,
+  getVesselDrams,
+  getVesselCapacity,
+  isOpaqueTile,
   performInstallCybernetic,
   performDismissVictory,
   TINKER_RECIPES,
@@ -214,6 +226,7 @@ import {
 } from '../utils/tob/tobLore';
 import { getTobTime, formatClockReadout, formatTobDate, TURNS_PER_HOUR } from '../utils/tob/tobTime';
 import { DUNGEON_CONTAINER_META, DungeonContainerKind } from '../utils/tob/tobLoot';
+import { hasTileLineOfSight } from '../utils/tob/tobFactions';
 
 export interface CavernsOfTobScreenProps {
   onExit: () => void;
@@ -1898,6 +1911,10 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   const [targetingMissile, setTargetingMissile] = useState(false);
   const [targetingGrenadeId, setTargetingGrenadeId] = useState<string | null>(null);
   const [targetingPour, setTargetingPour] = useState<LiquidKind | null>(null);
+  // Phase 13.2: pour from a specific vessel, ranged splash/throw from a vessel, hazardous-drink confirm.
+  const [pourVesselId, setPourVesselId] = useState<string | null>(null);
+  const [targetingSplashId, setTargetingSplashId] = useState<string | null>(null);
+  const [drinkConfirmId, setDrinkConfirmId] = useState<string | null>(null);
   const [hoverTile, setHoverTile] = useState<{ x: number; y: number } | null>(null);
   // One panel at a time: opening any panel replaces whichever was open, so panels can never stack
   // (they share a z-layer, so a second open panel would otherwise land behind the first).
@@ -2257,6 +2274,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     setTargetingMissile(false);
     setTargetingGrenadeId(null);
     setTargetingPour(null);
+    setTargetingSplashId(null);
     setTargetingVerb('charge');
     const candidate = locked ?? game.enemies.find((e) => !e.isFollower && (!e.isMerchant || isHostileToPlayer(game, e)) && game.visible[idxOf(e.x, e.y)] === 1);
     setLookCursor(candidate ? { x: candidate.x, y: candidate.y } : { x: game.player.x, y: game.player.y });
@@ -2271,6 +2289,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     setTargetingMissile(false);
     setTargetingGrenadeId(null);
     setTargetingPour(null);
+    setTargetingSplashId(null);
     setLookCursor(null);
     setTargetingVerb((cur) => (cur === 'juke' ? null : 'juke'));
   }, [game]);
@@ -2326,7 +2345,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   );
 
   const beginPourTargeting = useCallback(
-    (liquid: LiquidKind) => {
+    (liquid: LiquidKind, vesselId?: string) => {
       if (game.viewMode !== 'local') return;
       setAutoExploring(false);
       setShowCampfire(false);
@@ -2338,8 +2357,36 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       setTargetingAbility(null);
       setTargetingMissile(false);
       setTargetingGrenadeId(null);
+      setTargetingSplashId(null);
       setTargetingPour(liquid);
+      setPourVesselId(vesselId ?? null);
       setLookCursor({ x: game.player.x, y: game.player.y });
+    },
+    [game]
+  );
+
+  const beginSplashTargeting = useCallback(
+    (vesselId: string) => {
+      if (game.viewMode !== 'local') return;
+      const v = game.player.inventory.find((i) => i.id === vesselId);
+      if (!v || !isVesselItem(v) || getVesselDrams(v) <= 0) return;
+      const range = VESSEL_DEFS[v.vesselKind].shatters ? PHIAL_THROW_RANGE : SPLASH_RANGE;
+      setAutoExploring(false);
+      setShowCampfire(false);
+      setShowInventory(false);
+      setTargetingAbility(null);
+      setTargetingMissile(false);
+      setTargetingGrenadeId(null);
+      setTargetingPour(null);
+      setTargetingSplashId(vesselId);
+      const foe = game.enemies.find(
+        (e) =>
+          !e.isFollower &&
+          isHostileToPlayer(game, e) &&
+          game.visible[idxOf(e.x, e.y)] === 1 &&
+          Math.hypot(e.x - game.player.x, e.y - game.player.y) <= range + 0.5
+      );
+      setLookCursor(foe ? { x: foe.x, y: foe.y } : { x: game.player.x, y: game.player.y });
     },
     [game]
   );
@@ -2465,8 +2512,12 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         } else if (targetingVerb) {
           setTargetingVerb(null);
           setLookCursor(null);
+        } else if (targetingSplashId) {
+          setTargetingSplashId(null);
+          setLookCursor(null);
         } else if (targetingPour) {
           setTargetingPour(null);
+          setTargetingSplashId(null);
           setLookCursor(null);
         } else if (lookCursor) {
           setLookCursor(null);
@@ -2706,11 +2757,24 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       if (targetingPour && lookCursor && (e.key === 'Enter' || e.key === ' ')) {
         e.preventDefault();
         const liq = targetingPour;
+        const vid = pourVesselId ?? undefined;
         const tx = lookCursor.x;
         const ty = lookCursor.y;
         setTargetingPour(null);
+        setTargetingSplashId(null);
         setLookCursor(null);
-        applyUpdate((prev) => performPourLiquid(prev, liq, tx, ty));
+        applyUpdate((prev) => performPourLiquid(prev, liq, tx, ty, vid));
+        return;
+      }
+
+      if (targetingSplashId && lookCursor && (e.key === 'Enter' || e.key === ' ')) {
+        e.preventDefault();
+        const vid = targetingSplashId;
+        const tx = lookCursor.x;
+        const ty = lookCursor.y;
+        setTargetingSplashId(null);
+        setLookCursor(null);
+        applyUpdate((prev) => performSplashLiquid(prev, vid, tx, ty));
         return;
       }
 
@@ -2927,6 +2991,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     beginGrenadeTargeting,
     targetingGrenadeId,
     targetingPour,
+    pourVesselId,
+    targetingSplashId,
     showPauseMenu,
     showControlsGuide,
     showInventory,
@@ -3930,6 +3996,53 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       );
     }
 
+    const splashVessel = targetingSplashId
+      ? game.player.inventory.find((i) => i.id === targetingSplashId)
+      : undefined;
+    if (splashVessel && isVesselItem(splashVessel)) {
+      // SPLASH / THROW: reach disc, arc line (red when blocked) and impact footprint.
+      const shatters = VESSEL_DEFS[splashVessel.vesselKind].shatters;
+      const range = shatters ? PHIAL_THROW_RANGE : SPLASH_RANGE;
+      const col = splashVessel.liquidKind ? LIQUID_COLORS[splashVessel.liquidKind] : '#bae6fd';
+      const { x: sx, y: sy } = game.player;
+      ctx.fillStyle = col;
+      ctx.globalAlpha = 0.07;
+      for (let dy = -range; dy <= range; dy++) {
+        for (let dx = -range; dx <= range; dx++) {
+          const rx = sx + dx;
+          const ry = sy + dy;
+          if (!inBounds(rx, ry) || Math.hypot(dx, dy) > range + 0.5) continue;
+          if (game.visible[idxOf(rx, ry)] !== 1) continue;
+          ctx.fillRect(rx * TILE_W + 1, ry * TILE_H + 1, TILE_W - 2, TILE_H - 2);
+        }
+      }
+      ctx.globalAlpha = 1;
+      if (lookCursor) {
+        const lt = game.tiles[idxOf(lookCursor.x, lookCursor.y)];
+        const clear =
+          !(lookCursor.x === sx && lookCursor.y === sy) &&
+          Math.hypot(lookCursor.x - sx, lookCursor.y - sy) <= range + 0.5 &&
+          !isOpaqueTile(lt.kind) &&
+          lt.kind !== 'pillar' &&
+          hasTileLineOfSight(game.tiles, MAP_W, MAP_H, sx, sy, lookCursor.x, lookCursor.y, (t) => isOpaqueTile(t.kind));
+        const lineCol = clear ? col : '#ef4444';
+        ctx.strokeStyle = lineCol;
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(sx * TILE_W + TILE_W / 2, sy * TILE_H + TILE_H / 2);
+        ctx.lineTo(lookCursor.x * TILE_W + TILE_W / 2, lookCursor.y * TILE_H + TILE_H / 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        const r = shatters ? 1 : 0;
+        ctx.fillStyle = lineCol;
+        ctx.globalAlpha = 0.26;
+        ctx.fillRect((lookCursor.x - r) * TILE_W, (lookCursor.y - r) * TILE_H, TILE_W * (2 * r + 1), TILE_H * (2 * r + 1));
+        ctx.globalAlpha = 1;
+        ctx.strokeRect((lookCursor.x - r) * TILE_W + 1, (lookCursor.y - r) * TILE_H + 1, TILE_W * (2 * r + 1) - 2, TILE_H * (2 * r + 1) - 2);
+      }
+    }
+
     if (lookCursor) {
       const px = lookCursor.x * TILE_W;
       const py = lookCursor.y * TILE_H;
@@ -3937,13 +4050,13 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         ? '#fb923c'
         : targetingMissile
           ? '#f87171'
-          : targetingPour
-          ? `POURING ${targetingPour.toUpperCase()}: Click self or adjacent tile / press Enter (Esc cancel)`
-        : targetingGrenadeId
-          ? 'THROWING GRENADE: Aim 3x3 blast (max 9 tiles) ? Click or Enter (Esc cancel)'
-        : targetingAbility
-            ? '#d8b4fe'
-            : '#38bdf8';
+          : targetingSplashId
+            ? '#5eead4'
+            : targetingPour
+              ? LIQUID_COLORS[targetingPour]
+              : targetingAbility
+                ? '#d8b4fe'
+                : '#38bdf8';
       ctx.lineWidth = 2;
       ctx.strokeRect(px + 1, py + 1, TILE_W - 2, TILE_H - 2);
     } else if (hoverTile && game.explored[idxOf(hoverTile.x, hoverTile.y)] === 1) {
@@ -3951,7 +4064,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       ctx.lineWidth = 1;
       ctx.strokeRect(hoverTile.x * TILE_W + 1, hoverTile.y * TILE_H + 1, TILE_W - 2, TILE_H - 2);
     }
-  }, [phase, game, lookCursor, hoverTile, targetingAbility, targetingMissile, targetingGrenadeId, targetingPour, getSprite, loadedVersion, altOverlay]);
+  }, [phase, game, lookCursor, hoverTile, targetingAbility, targetingMissile, targetingGrenadeId, targetingPour, targetingSplashId, getSprite, loadedVersion, altOverlay]);
 
   // Zone Minimap Canvas
   useEffect(() => {
@@ -4023,7 +4136,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     const gy = Math.floor(((e.clientY - rect.top) / rect.height) * MAP_H);
     if (!inBounds(gx, gy)) return;
     setHoverTile((prev) => (prev && prev.x === gx && prev.y === gy ? prev : { x: gx, y: gy }));
-    if (targetingGrenadeId || targetingMissile || targetingAbility) {
+    if (targetingGrenadeId || targetingMissile || targetingAbility || targetingPour || targetingSplashId) {
       setLookCursor((prev) => (prev && prev.x === gx && prev.y === gy ? prev : { x: gx, y: gy }));
     }
   };
@@ -4052,6 +4165,23 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       setTargetingGrenadeId(null);
       setLookCursor(null);
       applyUpdate((prev) => performThrowGrenade(prev, gid, gx, gy));
+      return;
+    }
+
+    if (targetingSplashId) {
+      const vid = targetingSplashId;
+      setTargetingSplashId(null);
+      setLookCursor(null);
+      applyUpdate((prev) => performSplashLiquid(prev, vid, gx, gy));
+      return;
+    }
+
+    if (targetingPour) {
+      const liq = targetingPour;
+      const vid = pourVesselId ?? undefined;
+      setTargetingPour(null);
+      setLookCursor(null);
+      applyUpdate((prev) => performPourLiquid(prev, liq, gx, gy, vid));
       return;
     }
 
@@ -5404,6 +5534,11 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
 
   const itemStatLine = (it: TobItem): string => {
     if (it.unidentified) return '';
+    if (isVesselItem(it)) {
+      const held = getVesselDrams(it);
+      const cap = getVesselCapacity(it);
+      return held > 0 && it.liquidKind ? `${LIQUID_DEFS[it.liquidKind].shortLabel} ${held}/${cap}` : `empty 0/${cap}`;
+    }
     if (it.kind === 'weapon') {
       const pv = (it.basePV ?? 4) + (it.mod === 'sharp' ? 1 : 0);
       return `PV${pv} ${it.diceCount ?? 1}d${it.diceSides ?? 4}${(it.dmgBonus ?? 0) > 0 ? `+${it.dmgBonus}` : ''}`;
@@ -5428,6 +5563,12 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   const itemPrimaryLabel = (it: TobItem): string | null =>
     it.unidentified
       ? 'Examine'
+      : isVesselItem(it)
+        ? getVesselDrams(it) > 0
+          ? drinkConfirmId === it.id
+            ? 'Confirm Drink'
+            : 'Drink'
+          : null
       : it.recoilerKind
         ? 'Warp'
         : it.grenadeKind
@@ -5441,7 +5582,28 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
             : it.slot
               ? 'Equip'
               : null;
+  // Hazardous drinks warn first (engine logs the risk, no time passes); the second press commits.
+  const drinkVessel = (it: TobItem) => {
+    if (!isVesselItem(it) || getVesselDrams(it) <= 0) return;
+    const id = it.id;
+    const risky = it.liquidKind !== 'water';
+    const confirmed = !risky || drinkConfirmId === id;
+    setDrinkConfirmId(confirmed ? null : id);
+    applyUpdate((prev) => performDrinkVessel(prev, id, confirmed));
+  };
+  const fillVesselAction = (it: TobItem) => {
+    const id = it.id;
+    applyUpdate((prev) => performFillVessel(prev, id));
+  };
+  const pourVesselAction = (it: TobItem) => {
+    if (!isVesselItem(it) || !it.liquidKind || getVesselDrams(it) <= 0 || game.viewMode !== 'local') return;
+    beginPourTargeting(it.liquidKind, it.id);
+  };
   const doItemPrimary = (it: TobItem) => {
+    if (isVesselItem(it)) {
+      drinkVessel(it);
+      return;
+    }
     if (it.unidentified) applyUpdate((prev) => performExamineItem(prev, it.id));
     else if (it.grenadeKind) beginGrenadeTargeting(it.id);
     else applyUpdate((prev) => performUseOrEquipItem(prev, it.id));
@@ -5531,6 +5693,10 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     else if (cursorItem) {
       const id = cursorItem.id;
       if (k === 'Enter' || k === ' ') doItemPrimary(cursorItem);
+      else if (isVesselItem(cursorItem) && (k === 'f' || k === 'F')) fillVesselAction(cursorItem);
+      else if (isVesselItem(cursorItem) && (k === 'd' || k === 'D')) drinkVessel(cursorItem);
+      else if (isVesselItem(cursorItem) && (k === 'p' || k === 'P')) pourVesselAction(cursorItem);
+      else if (isVesselItem(cursorItem) && (k === 's' || k === 'S')) beginSplashTargeting(id);
       else if ((k === 'x' || k === 'X') && canScrap(cursorItem)) applyUpdate((prev) => performDisassembleItem(prev, id));
       else if ((k === 'r' || k === 'R') && canScrap(cursorItem) && !cursorItem.unidentified)
         applyUpdate((prev) => performReverseEngineerItem(prev, id));
@@ -5624,6 +5790,20 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         ? `FIRE MISSILE: Click visible foe or press Enter (${AMMO_LABELS[getMissileAmmoKind(getPlayerMissileWeapon(p))]}: ${getActorAmmoCount(p, getMissileAmmoKind(getPlayerMissileWeapon(p)))}) \u2014 Esc cancel`
         : targetingAbility
           ? `TARGETING [${MUTATION_DEFS[targetingAbility].name.toUpperCase()}]: Click tile or press Enter (Esc cancel)`
+        : targetingGrenadeId
+          ? 'THROWING GRENADE: Aim the 3x3 blast (max 9 tiles) \u2014 Click or Enter, Esc cancel'
+        : targetingSplashId
+          ? (() => {
+              const sv = p.inventory.find((i) => i.id === targetingSplashId);
+              if (!sv || !isVesselItem(sv)) return 'SPLASH: vessel missing \u2014 Esc cancel';
+              const shat = VESSEL_DEFS[sv.vesselKind].shatters;
+              const liq = sv.liquidKind ? LIQUID_DEFS[sv.liquidKind].label.toUpperCase() : 'NOTHING';
+              return shat
+                ? `THROWING ${sv.name.toUpperCase()} (${liq}): 3x3 burst, max ${PHIAL_THROW_RANGE} tiles, needs a clear line \u2014 Click or Enter, Esc cancel`
+                : `SPLASHING ${liq} from ${sv.name}: one tile, max ${SPLASH_RANGE} tiles, needs a clear line \u2014 Click or Enter, Esc cancel`;
+            })()
+        : targetingPour
+          ? `POURING ${LIQUID_DEFS[targetingPour].label.toUpperCase()}: Click self or an adjacent tile, or Enter \u2014 Esc cancel`
         : lookCursor
           ? describeTile(game, lookCursor.x, lookCursor.y, true)
           : describeTile(game, p.x, p.y);
@@ -6502,6 +6682,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                           setTargetingMissile(false);
                           setTargetingGrenadeId(null);
                           setTargetingPour(null);
+                          setTargetingSplashId(null);
                           setAutoExploring(false);
                         }
                       }}
@@ -6907,14 +7088,14 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
               blood: 'Pools on the tile. Inert, but it mixes with other liquids.',
             };
             const flaskRows = ALL_LIQUID_KINDS.filter(
-              (k) => !LIQUID_DEFS[k].exotic || (p.flasks?.[k] ?? 0) > 0
+              (k) => !LIQUID_DEFS[k].exotic || getCarriedLiquidDrams(p, k) > 0
             ).map((k) => {
               const def = LIQUID_DEFS[k];
               const cost = def.exotic ? 1 : 2;
               return {
                 kind: k,
-                label: k === 'water' ? `${def.label} (waterskin)` : `${def.label} flask`,
-                count: k === 'water' ? p.waterDrams : p.flasks?.[k] ?? 0,
+                label: k === 'water' ? `${def.label} (reserve)` : `${def.label} (vessels)`,
+                count: k === 'water' ? p.waterDrams : getCarriedLiquidDrams(p, k),
                 cost,
                 note: `${POUR_NOTES[k] ?? def.description} Pours ${cost} dr.`,
               };
@@ -7115,10 +7296,10 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
 
                   <div className="col-span-5 flex flex-col gap-2">
                     <div className="text-xs uppercase tracking-wider text-[#5eead4]">
-                      Liquid Flasks (Pour on self / adjacent)
+                      Liquids (Pour on self / adjacent)
                     </div>
                     <div className="text-[11px] text-[#8cb0b8]">
-                      Stand on a puddle and press <strong>G</strong> to bottle it. Pouring costs a turn.
+                      Press <strong>G</strong> on a puddle to bottle it into a safe vessel. Fill, splash or throw single vessels from the pack. Pouring costs a turn.
                     </div>
                     {flaskRows.map((fl) => {
                       const canPour =
@@ -7759,6 +7940,67 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                   )}
                 </div>
                 {inPack && renderGearComparison(it, p)}
+                {inPack && isVesselItem(it) && (() => {
+                  const vdef = VESSEL_DEFS[it.vesselKind];
+                  const held = getVesselDrams(it);
+                  const cap = getVesselCapacity(it);
+                  const liq = held > 0 && it.liquidKind ? it.liquidKind : null;
+                  const volatile = liq ? isVolatileLiquid(liq) : false;
+                  const btn = 'px-2 py-1 border text-[10px] font-bold uppercase cursor-pointer disabled:cursor-not-allowed disabled:opacity-40';
+                  const local = game.viewMode === 'local';
+                  return (
+                    <div className="flex flex-col gap-1.5 pt-1.5 border-t border-[#16313a]">
+                      <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider">
+                        <span className="px-1 border border-[#2f6370] text-[#9ec2cb]">{vdef.label}</span>
+                        <span className="px-1 border border-[#2f6370] text-[#9ec2cb]">{vdef.trait}</span>
+                        {liq && (
+                          <span
+                            className={`px-1 border ${volatile ? 'border-[#f97316] text-[#fdba74]' : 'border-[#22c55e] text-[#86efac]'}`}
+                          >
+                            {volatile ? 'volatile' : 'safe'}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2 text-xs">
+                        <span
+                          className="w-3 h-3 shrink-0 border border-[#2f6370]"
+                          style={{ backgroundColor: liq ? LIQUID_COLORS[liq] : 'transparent' }}
+                        />
+                        <span className="text-[#cfe3e8]">{liq ? LIQUID_DEFS[liq].label : 'Empty'}</span>
+                        <span className="ml-auto text-[#67e8f9] font-bold">
+                          {held}/{cap} dr
+                        </span>
+                      </div>
+                      <div className="h-1 w-full bg-[#061013]">
+                        <div
+                          className="h-full"
+                          style={{ width: `${cap > 0 ? Math.round((held / cap) * 100) : 0}%`, backgroundColor: liq ? LIQUID_COLORS[liq] : '#1f444f' }}
+                        />
+                      </div>
+                      <div className="text-[10px] text-[#7fa4ad]">
+                        Holds: {vdef.safe.map((k) => LIQUID_DEFS[k].shortLabel).join(', ')}
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        <button type="button" onClick={() => fillVesselAction(it)} disabled={held >= cap}
+                          className={`${btn} bg-[#0e2a33] hover:bg-[#164250] border-[#38bdf8] text-[#bae6fd]`}>
+                          <span className="text-[#fde047]">F</span> Fill
+                        </button>
+                        <button type="button" onClick={() => drinkVessel(it)} disabled={!liq}
+                          className={`${btn} ${drinkConfirmId === it.id ? 'bg-[#3a1212] border-[#f87171] text-[#fecaca]' : 'bg-[#0e2a24] hover:bg-[#164238] border-[#4ade80] text-[#bbf7d0]'}`}>
+                          <span className="text-[#fde047]">D</span> {drinkConfirmId === it.id ? 'Confirm Drink' : 'Drink'}
+                        </button>
+                        <button type="button" onClick={() => pourVesselAction(it)} disabled={!liq || !local}
+                          className={`${btn} bg-[#0e2a33] hover:bg-[#164250] border-[#5eead4] text-[#ccfbf1]`}>
+                          <span className="text-[#fde047]">P</span> Pour
+                        </button>
+                        <button type="button" onClick={() => beginSplashTargeting(it.id)} disabled={!liq || !local}
+                          className={`${btn} bg-[#2a1a0e] hover:bg-[#402612] border-[#fb923c] text-[#fed7aa]`}>
+                          <span className="text-[#fde047]">S</span> {vdef.shatters ? `Throw (${PHIAL_THROW_RANGE})` : `Splash (${SPLASH_RANGE})`}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })()}
                 {inPack && (
                   <div className="flex flex-wrap gap-1.5 pt-1">
                     {itemPrimaryLabel(it) && (
@@ -8014,7 +8256,14 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                                     >
                                       {it.unidentified ? `? ${it.unidentifiedName || 'Strange Artifact'}` : it.name}
                                     </span>
-                                    <span className="ml-auto shrink-0 text-[10px] text-[#67e8f9]">{itemStatLine(it)}</span>
+                                    {isVesselItem(it) && (
+                                      <span
+                                        className="ml-auto w-2 h-2 shrink-0 border border-[#2f6370]"
+                                        title={it.liquidKind ? LIQUID_DEFS[it.liquidKind].label : 'Empty'}
+                                        style={{ backgroundColor: it.liquidKind && getVesselDrams(it) > 0 ? LIQUID_COLORS[it.liquidKind] : 'transparent' }}
+                                      />
+                                    )}
+                                    <span className={`${isVesselItem(it) ? '' : 'ml-auto '}shrink-0 text-[10px] text-[#67e8f9]`}>{itemStatLine(it)}</span>
                                     <span className="w-10 text-right shrink-0 text-[11px] text-[#7fa4ad]">{getItemWeight(it)}#</span>
                                   </div>
                                 );
@@ -8159,9 +8408,20 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                             </>
                           ) : (
                             <>
-                              <KeyHint k="⏎">{cursorItem ? itemPrimaryLabel(cursorItem) ?? 'Use' : 'Use'}</KeyHint>
-                              <KeyHint k="X">Scrap</KeyHint>
-                              <KeyHint k="R">RevEng</KeyHint>
+                              {cursorItem && isVesselItem(cursorItem) ? (
+                                <>
+                                  <KeyHint k="F">Fill</KeyHint>
+                                  <KeyHint k="D">Drink</KeyHint>
+                                  <KeyHint k="P">Pour</KeyHint>
+                                  <KeyHint k="S">{VESSEL_DEFS[cursorItem.vesselKind].shatters ? 'Throw' : 'Splash'}</KeyHint>
+                                </>
+                              ) : (
+                                <>
+                                  <KeyHint k="⏎">{cursorItem ? itemPrimaryLabel(cursorItem) ?? 'Use' : 'Use'}</KeyHint>
+                                  <KeyHint k="X">Scrap</KeyHint>
+                                  <KeyHint k="R">RevEng</KeyHint>
+                                </>
+                              )}
                             </>
                           )}
                         </>

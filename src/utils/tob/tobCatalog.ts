@@ -1256,3 +1256,161 @@ export const PHASE12_CATALOG_ITEMS: Phase12ItemTemplate[] = [
   ...BIOME_WEAPONS_AND_SHIELDS,
   ...BIOME_TRADE_GOODS,
 ];
+
+// ── Phase 13.2: utility vessels (empty kit + pre-filled curiosities) ─────────────────────────────
+// Kind 'waterskin' + `vesselKind` routes them into the pack's Liquid Containers section.
+
+export type CatalogVesselKind = 'waterskin' | 'alloy_canteen' | 'glass_phial' | 'lead_thermos';
+export type CatalogLiquidKind =
+  | 'water'
+  | 'blood'
+  | 'oil'
+  | 'acid'
+  | 'cloning_draught'
+  | 'neutron_flux'
+  | 'lava'
+  | 'warm_static';
+
+export interface Phase13VesselTemplate {
+  name: string;
+  kind: 'waterskin';
+  glyph: string;
+  color: string;
+  vesselKind: CatalogVesselKind;
+  liquidKind?: CatalogLiquidKind;
+  liquidDrams?: number;
+  liquidCapacity: number;
+  /** Kept on the exotic curiosities so loot rarity/tagging still recognises them. */
+  exoticPhial?: CatalogLiquidKind;
+  weight: number;
+  valueDrams: number;
+  minDepth: number;
+  rarity?: LootRarity;
+  lootTags?: LootTag[];
+  description: string;
+}
+
+export const PHASE13_VESSEL_ITEMS: Phase13VesselTemplate[] = [
+  {
+    name: 'Waterskin',
+    kind: 'waterskin',
+    glyph: '~',
+    color: '#c08457',
+    vesselKind: 'waterskin',
+    liquidCapacity: 16,
+    weight: 1,
+    valueDrams: 8,
+    minDepth: 0,
+    rarity: 'common',
+    lootTags: ['organic', 'desert', 'trade'],
+    description: 'Empty 16-dram bladder. Fill it at a pool (F in the pack); leather will not hold acid, lava or flux.',
+  },
+  {
+    name: 'Alloy Canteen',
+    kind: 'waterskin',
+    glyph: '~',
+    color: '#94a3b8',
+    vesselKind: 'alloy_canteen',
+    liquidCapacity: 24,
+    weight: 3,
+    valueDrams: 26,
+    minDepth: 1,
+    rarity: 'uncommon',
+    lootTags: ['salvage', 'desert', 'trade'],
+    description: 'Empty 24-dram double-walled canteen. Sturdy enough for warm static; acid still pits it.',
+  },
+  {
+    name: 'Glass Phial',
+    kind: 'waterskin',
+    glyph: '!',
+    color: '#bae6fd',
+    vesselKind: 'glass_phial',
+    liquidCapacity: 4,
+    weight: 0.3,
+    valueDrams: 6,
+    minDepth: 0,
+    rarity: 'common',
+    lootTags: ['tonic', 'glass'],
+    description: 'Empty 4-dram vitrified phial. Holds anything; thrown, it shatters and spatters its contents.',
+  },
+  {
+    name: 'Lead-Lined Thermos',
+    kind: 'waterskin',
+    glyph: '~',
+    color: '#a78bfa',
+    vesselKind: 'lead_thermos',
+    liquidCapacity: 12,
+    weight: 4,
+    valueDrams: 48,
+    minDepth: 2,
+    rarity: 'uncommon',
+    lootTags: ['tech', 'salvage'],
+    description: 'Empty 12-dram lead-sleeved thermos. The only safe bulk carrier for lava and neutron flux.',
+  },
+  {
+    name: 'Phial of Lamp Oil',
+    kind: 'waterskin',
+    glyph: '!',
+    color: '#475569',
+    vesselKind: 'glass_phial',
+    liquidKind: 'oil',
+    liquidDrams: 4,
+    liquidCapacity: 4,
+    weight: 0.3,
+    valueDrams: 12,
+    minDepth: 0,
+    rarity: 'common',
+    lootTags: ['trade', 'salvage'],
+    description: 'Glass phial of crude lamp oil. Pour a slick, or shatter it to coat a 3x3 patch for a torch.',
+  },
+  {
+    name: 'Phial of Corrosive Acid',
+    kind: 'waterskin',
+    glyph: '!',
+    color: '#a3e635',
+    vesselKind: 'glass_phial',
+    liquidKind: 'acid',
+    liquidDrams: 4,
+    liquidCapacity: 4,
+    weight: 0.3,
+    valueDrams: 26,
+    minDepth: 1,
+    rarity: 'uncommon',
+    lootTags: ['biohazard', 'glass', 'tonic'],
+    description: 'Glass phial of fuming acid. Thrown, it bursts and corrodes everything in a 3x3 spatter.',
+  },
+  {
+    name: 'Thermos of Molten Lava',
+    kind: 'waterskin',
+    glyph: '~',
+    color: '#f97316',
+    vesselKind: 'lead_thermos',
+    liquidKind: 'lava',
+    liquidDrams: 6,
+    liquidCapacity: 12,
+    exoticPhial: 'lava',
+    weight: 4,
+    valueDrams: 120,
+    minDepth: 2,
+    rarity: 'rare',
+    lootTags: ['tech', 'biohazard'],
+    description: 'A lead thermos sloshing with 6 drams of magma, still glowing through the seams of its cap.',
+  },
+  {
+    name: 'Thermos of Neutron Flux',
+    kind: 'waterskin',
+    glyph: '~',
+    color: '#e879f9',
+    vesselKind: 'lead_thermos',
+    liquidKind: 'neutron_flux',
+    liquidDrams: 3,
+    liquidCapacity: 12,
+    exoticPhial: 'neutron_flux',
+    weight: 4,
+    valueDrams: 210,
+    minDepth: 3,
+    rarity: 'vault',
+    lootTags: ['tech', 'biohazard'],
+    description: 'Unreasonably heavy for its size. Three drams of degenerate matter lean against the lead.',
+  },
+];

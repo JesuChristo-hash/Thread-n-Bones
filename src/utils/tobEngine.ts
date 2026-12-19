@@ -135,6 +135,7 @@ import {
   PHASE12_TINKER_RECIPES,
   PHASE12_RECIPE_TEMPLATE_NAMES,
   PHASE12_CATALOG_ITEMS,
+  PHASE13_VESSEL_ITEMS,
 } from './tob/tobCatalog';
 
 export type { SultanDomain };
@@ -256,6 +257,20 @@ import {
   getMixtureSummary,
   normalizeMixture,
   isConductiveLiquid,
+  VesselKind,
+  VESSEL_DEFS,
+  HARMFUL_LIQUIDS,
+  isVesselItem,
+  isVolatileLiquid,
+  getVesselDrams,
+  getVesselCapacity,
+  getVesselFreeSpace,
+  getVesselRefusal,
+  fillVessel,
+  drainVessel,
+  takeLiquidFromPool,
+  getLegacyVesselFor,
+  describeVesselContents,
 } from './tob/tobLiquids';
 
 export {
@@ -264,8 +279,14 @@ export {
   addLiquidToPool,
   getLiquidColor,
   getMixtureSummary,
+  VESSEL_DEFS,
+  isVesselItem,
+  isVolatileLiquid,
+  getVesselDrams,
+  getVesselCapacity,
+  describeVesselContents,
 };
-export type { LiquidKind, LiquidMixture, TileLiquid };
+export type { LiquidKind, LiquidMixture, TileLiquid, VesselKind };
 
 import {
   CompressedZoneRecord,
@@ -969,6 +990,11 @@ export interface TobItem {
   dv?: number;
   healHp?: number;
   waterDrams?: number;
+  /** Phase 13.2: utility vessel (kind 'waterskin'). One liquid at a time; see tobLiquids VESSEL_DEFS. */
+  vesselKind?: VesselKind;
+  liquidKind?: LiquidKind | null;
+  liquidDrams?: number;
+  liquidCapacity?: number;
   isRanged?: boolean;
   weaponClass?: WeaponClass;
   ammoKind?: AmmoKind;
@@ -1367,6 +1393,11 @@ interface ItemTemplate {
   dv?: number;
   healHp?: number;
   waterDrams?: number;
+  /** Phase 13.2: utility vessel (kind 'waterskin'). One liquid at a time; see tobLiquids VESSEL_DEFS. */
+  vesselKind?: VesselKind;
+  liquidKind?: LiquidKind | null;
+  liquidDrams?: number;
+  liquidCapacity?: number;
   isRanged?: boolean;
   weaponClass?: WeaponClass;
   ammoKind?: AmmoKind;
@@ -2139,6 +2170,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
   ...PHASE11_ARMOR_PARITY,
   ...PHASE11_DATA_DISKS,
   ...PHASE12_CATALOG_ITEMS,
+  ...PHASE13_VESSEL_ITEMS,
   {
     name: 'Hydraulic Stride Boots',
     kind: 'armor',
@@ -2254,47 +2286,63 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
   },
   {
     name: 'Phial of Cloning Draught',
-    kind: 'consumable',
+    kind: 'waterskin',
+    vesselKind: 'glass_phial',
+    liquidKind: 'cloning_draught',
+    liquidDrams: 2,
+    liquidCapacity: 4,
     glyph: '!',
     color: '#f472b6',
     weight: 0.5,
     exoticPhial: 'cloning_draught',
     valueDrams: 95,
     minDepth: 1,
-    description: 'Adds 2 drams of Cloning Draught to your flasks. Pour on any creature or merchant to clone them.',
+    description: 'Glass phial holding 2 drams of Cloning Draught. Pour or splash it on any creature or merchant to raise a twin.',
   },
   {
     name: 'Phial of Neutron Flux',
-    kind: 'consumable',
+    kind: 'waterskin',
+    vesselKind: 'glass_phial',
+    liquidKind: 'neutron_flux',
+    liquidDrams: 2,
+    liquidCapacity: 4,
     glyph: '!',
     color: '#e879f9',
     weight: 1,
     exoticPhial: 'neutron_flux',
     valueDrams: 110,
     minDepth: 2,
-    description: 'Adds 2 drams of Neutron Flux to your flasks. +1 permanent AV on self (15% collapse) or micro-singularity.',
+    description: 'Glass phial holding 2 drams of Neutron Flux. Pour on self for +1 AV (15% collapse); throw it for a micro-singularity.',
   },
   {
     name: 'Phial of Molten Lava',
-    kind: 'consumable',
+    kind: 'waterskin',
+    vesselKind: 'glass_phial',
+    liquidKind: 'lava',
+    liquidDrams: 2,
+    liquidCapacity: 4,
     glyph: '!',
     color: '#f97316',
     weight: 1,
     exoticPhial: 'lava',
     valueDrams: 45,
     minDepth: 1,
-    description: 'Adds 2 drams of Molten Lava to your flasks. Scorches foes and cools to shale when doused.',
+    description: 'Glass phial holding 2 drams of Molten Lava. Scorches foes, ignites on a shatter, cools to shale when doused.',
   },
   {
     name: 'Phial of Warm Static',
-    kind: 'consumable',
+    kind: 'waterskin',
+    vesselKind: 'glass_phial',
+    liquidKind: 'warm_static',
+    liquidDrams: 2,
+    liquidCapacity: 4,
     glyph: '!',
     color: '#2dd4bf',
     weight: 0.5,
     exoticPhial: 'warm_static',
     valueDrams: 125,
     minDepth: 2,
-    description: 'Adds 2 drams of Warm Static to your flasks. Scrambles reality on whatever it touches.',
+    description: 'Glass phial holding 2 drams of Warm Static. Scrambles reality on whatever it touches.',
   },
   {
     name: 'Cybernetic Credit Wedge',
@@ -4092,6 +4140,10 @@ export function createItemFromTemplate(
     dv: tpl.dv,
     healHp: tpl.healHp,
     waterDrams: tpl.waterDrams,
+    vesselKind: tpl.vesselKind,
+    liquidKind: tpl.vesselKind ? tpl.liquidKind ?? null : undefined,
+    liquidDrams: tpl.vesselKind ? tpl.liquidDrams ?? 0 : undefined,
+    liquidCapacity: tpl.liquidCapacity,
     isRanged: tpl.isRanged,
     weaponClass: tpl.weaponClass,
     ammoKind: tpl.ammoKind,
@@ -4169,8 +4221,10 @@ function buildCaravanStock(
 
   // Specialty signature stock (distinct merchant identity per settlement)
   if (specialty === 'provisions') {
-    const canteenTpl = ITEM_TEMPLATES.find((it) => it.kind === 'waterskin');
+    const canteenTpl = ITEM_TEMPLATES.find((it) => it.kind === 'waterskin' && it.waterDrams);
     if (canteenTpl) stock.push(createItemFromTemplate(state, canteenTpl));
+    const skinTpl = ITEM_TEMPLATES.find((it) => it.vesselKind === 'waterskin' && !it.liquidKind);
+    if (skinTpl) stock.push(createItemFromTemplate(state, skinTpl));
     if (ingTpls.length > 0) stock.push(createItemFromTemplate(state, pickOne(state, ingTpls)));
   } else if (specialty === 'arms') {
     const wepTpl = pickWeightedItemTemplate(state, {
@@ -4541,7 +4595,7 @@ function populateStratum(
       const pickPt = pickNearestDryFloor(bp.pickaxeSpot.x, bp.pickaxeSpot.y) || bp.pickaxeSpot;
       state.groundItems.push(createItemFromTemplate(state, pickTpl, pickPt.x, pickPt.y));
     }
-    const canteenTpl = ITEM_TEMPLATES.find((t) => t.kind === 'waterskin') || ITEM_TEMPLATES[0];
+    const canteenTpl = ITEM_TEMPLATES.find((t) => t.kind === 'waterskin' && t.waterDrams) || ITEM_TEMPLATES[0];
     for (let i = 0; i < 2; i++) {
       const pt = pickOne(state, floorCoords);
       if (!state.tiles[idxOf(pt.x, pt.y)].liquid) {
@@ -5802,6 +5856,11 @@ export function createInitialTobState(
     startingWater += 12;
   }
 
+  // Phase 13.2 starter vessels: same liquid totals as the old flask pool (4 oil, 2 acid / 4 apothecary).
+  inventory.push(makeVesselItem(idGen, 'waterskin'));
+  inventory.push(makeVesselItem(idGen, 'glass_phial', 'oil', 4));
+  inventory.push(makeVesselItem(idGen, 'glass_phial', 'acid', roleId === 'apothecary' ? 4 : 2));
+
   const abilities: ActiveAbilityState[] = mutations
     .filter((m) => MUTATION_DEFS[m].active)
     .map((m) => {
@@ -5873,7 +5932,8 @@ export function createInitialTobState(
           ? [...DEFAULT_KNOWN_TINKER_RECIPES, 'energy_cells']
           : [...DEFAULT_KNOWN_TINKER_RECIPES],
     stance: 'dueling',
-    flasks: { water: 0, oil: 4, acid: roleId === 'apothecary' ? 4 : 2, blood: 0 },
+    // Phase 13.2: liquids live in vessels (seeded into the pack below); flasks stays as a legacy pool.
+    flasks: {},
     mealBuff: null,
     installedCybernetics: cybernetic ? [cybernetic] : [],
     mutationPoints: isTrueKin ? 0 : 1,
@@ -7415,12 +7475,12 @@ export function performWaterRitual(prev: TobGameState, npcId: string): TobGameSt
       return s;
     }
   } else {
-    const flaskAmt = prev.player.flasks?.[proto.liquid] ?? 0;
+    const flaskAmt = getCarriedLiquidDrams(prev.player, proto.liquid);
     if (flaskAmt < 1) {
       const s = cloneForMutation(prev);
       pushLog(
         s,
-        `The ${FACTION_LABELS[factionKey]} observe the ritual in ${proto.liquid} — you need 1 dram in your ${proto.liquid} flask.`,
+        `The ${FACTION_LABELS[factionKey]} observe the ritual in ${proto.liquid} — you need 1 dram of ${proto.liquid} in a vessel.`,
         'water'
       );
       return s;
@@ -7432,8 +7492,7 @@ export function performWaterRitual(prev: TobGameState, npcId: string): TobGameSt
   if (proto.liquid === 'water') {
     state.player.waterDrams -= 1;
   } else {
-    state.player.flasks = { ...(state.player.flasks ?? { water: 0, oil: 0, acid: 0, blood: 0 }) };
-    state.player.flasks[proto.liquid] = Math.max(0, (state.player.flasks[proto.liquid] ?? 0) - 1);
+    drawCarriedLiquid(state, proto.liquid, 1);
   }
 
   npc.waterRitualDone = true;
@@ -8849,7 +8908,9 @@ export function hasVisibleHostile(state: TobGameState): boolean {
 function cloneForMutation(prev: TobGameState): TobGameState {
   return {
     ...prev,
-    tiles: prev.tiles,
+    // Phase 13.2: copy every cell so in-place writes to liquid / fireTurns / iceTurns / kind on the
+    // clone can never leak into `prev.tiles` (React may replay an update against the old state).
+    tiles: prev.tiles.map((c) => ({ ...c })),
     visible: new Uint8Array(prev.visible),
     explored: new Uint8Array(prev.explored),
     factionRep: { ...prev.factionRep },
@@ -8859,7 +8920,9 @@ function cloneForMutation(prev: TobGameState): TobGameState {
       mutations: [...prev.player.mutations],
       abilities: prev.player.abilities.map((a) => ({ ...a })),
       bodyParts: prev.player.bodyParts.map((bp) => ({ ...bp })),
-      inventory: [...prev.player.inventory],
+      // Vessels are replaced copy-on-write by the liquid verbs; copy them anyway so a stray
+      // in-place write cannot reach the previous state.
+      inventory: prev.player.inventory.map((it) => (it.vesselKind ? { ...it } : it)),
       // Mutated in place by pour/scoop/decant and the per-turn meal countdowns; copy so the
       // previous state is never edited (React may replay an update against it).
       flasks: prev.player.flasks ? { ...prev.player.flasks } : prev.player.flasks,
@@ -9168,24 +9231,36 @@ export function performPickup(prev: TobGameState): TobGameState {
     const cell = prev.tiles[idxOf(x, y)];
     if (cell.liquid && cell.liquid.drams > 0) {
       const state = cloneForMutation(prev);
-      const scooped = cell.liquid.drams;
+      const tIdx = idxOf(x, y);
       const lKind = cell.liquid.kind;
-      const isTownWater = lKind === 'water' && Boolean(cell.civicWater);
-      const townName = state.overworld[owIdxOf(state.owX, state.owY)]?.name ?? 'the settlement';
-      const waterScene: CrimeSceneInput = { x, y, victimFaction: 'merchants', thing: `${scooped} drams of cistern water` };
-      if (isTownWater && warnBeforeTheft(state, 'water', waterScene, townName)) return state;
-      state.tiles[idxOf(x, y)].liquid = null;
-      if (isTownWater && reportCrime(state, 'water_theft', waterScene) === 0) {
-        pushLog(state, 'No one sees you dip into the town water.', 'info');
-      }
       if (lKind === 'water') {
+        // Water rejoins the hydration/currency ledger; the whole (possibly mixed) pool is scooped.
+        const scooped = cell.liquid.drams;
+        const isTownWater = Boolean(cell.civicWater);
+        const townName = state.overworld[owIdxOf(state.owX, state.owY)]?.name ?? 'the settlement';
+        const waterScene: CrimeSceneInput = { x, y, victimFaction: 'merchants', thing: `${scooped} drams of cistern water` };
+        if (isTownWater && warnBeforeTheft(state, 'water', waterScene, townName)) return state;
+        // Copy-on-write: never touch the cell object `prev.tiles` still holds.
+        state.tiles[tIdx] = { ...state.tiles[tIdx], liquid: null };
+        if (isTownWater && reportCrime(state, 'water_theft', waterScene) === 0) {
+          pushLog(state, 'No one sees you dip into the town water.', 'info');
+        }
         state.player.waterDrams += scooped;
         pushLog(state, `You collect ${scooped} drams of fresh water from the pool.`, 'water');
       } else {
-        const flasks = state.player.flasks ?? { water: 0, oil: 0, acid: 0, blood: 0 };
-        flasks[lKind] = (flasks[lKind] ?? 0) + scooped;
-        state.player.flasks = flasks;
-        pushLog(state, `You bottle ${scooped} drams of ${lKind} into a utility flask (press C to pour).`, 'loot');
+        // Anything else needs a vessel that can safely hold it; the rest stays on the ground.
+        const avail = normalizeMixture(cell.liquid)[lKind] ?? 0;
+        const res = storeCarriedLiquid(state, lKind, avail);
+        if (res.stored <= 0) {
+          pushLog(state, `${res.refusal} The ${LIQUID_DEFS[lKind]?.label.toLowerCase() ?? lKind} stays where it is.`, 'info');
+          return state;
+        }
+        state.tiles[tIdx] = { ...state.tiles[tIdx], liquid: takeLiquidFromPool(cell.liquid, lKind, res.stored).remaining };
+        pushLog(
+          state,
+          `You bottle ${res.stored} drams of ${LIQUID_DEFS[lKind]?.label.toLowerCase() ?? lKind} into your vessels (pour, splash or throw from the pack).`,
+          'loot'
+        );
       }
       state.pendingAudio.push('drink');
       state.player.energy -= 100;
@@ -9241,6 +9316,7 @@ export function performUseOrEquipItem(prev: TobGameState, itemId: string, target
   const item = prev.player.inventory.find((i) => i.id === itemId);
   if (!item) return prev;
   if (item.recoilerKind) return performActivateRecoiler(prev);
+  if (isVesselItem(item)) return performDrinkVessel(prev, itemId);
 
   const state = cloneForMutation(prev);
 
@@ -9531,14 +9607,19 @@ export function performUseOrEquipItem(prev: TobGameState, itemId: string, target
       advanceScheduler(state);
       return state;
     }
-    if (item.exoticPhial) {
-      const flasks = state.player.flasks ?? { water: 0, oil: 0, acid: 0, blood: 0 };
-      flasks[item.exoticPhial] = (flasks[item.exoticPhial] ?? 0) + 2;
-      state.player.flasks = flasks;
-      state.player.inventory = state.player.inventory.filter((it) => it.id !== item.id);
+    if (item.exoticPhial && !item.vesselKind) {
+      // Legacy consumable phial (pre-13.2 save): it becomes a real Glass Phial vessel in place.
+      const phial: TobItem = {
+        ...item,
+        kind: 'waterskin',
+        vesselKind: 'glass_phial',
+        liquidKind: item.exoticPhial,
+        liquidDrams: 2,
+        liquidCapacity: VESSEL_DEFS.glass_phial.capacity,
+      };
+      replacePlayerItem(state, phial);
       const label = LIQUID_DEFS[item.exoticPhial]?.label ?? item.exoticPhial;
-      pushLog(state, `Decanted 2 drams of ${label} into your flasks. Pour it from the flask bar.`, 'mutation');
-      state.pendingAudio.push('drink');
+      pushLog(state, `You check the seal on ${item.name}: 2 drams of ${label}, ready to pour, splash or throw from your pack.`, 'mutation');
       return state;
     }
     state.player.inventory = state.player.inventory.filter((i) => i.id !== itemId);
@@ -10871,6 +10952,8 @@ export function hydrateTobPayload(parsed: any): TobGameState | null {
   if (!s.player.flasks) {
     s.player.flasks = { water: 0, oil: 4, acid: 2, blood: 0 };
   }
+  // Phase 13.2: loose flask drams and consumable exotic phials become real vessels.
+  migrateLegacyFlasks(s);
   if (!Array.isArray(s.player.installedCybernetics)) {
     s.player.installedCybernetics = s.player.cybernetic ? [s.player.cybernetic] : [];
   }
@@ -11073,6 +11156,7 @@ export function loadTobGame(): TobGameState | null {
       if (glowTpl) s.player.inventory.push(createItemFromTemplate(s, glowTpl));
       if (saltTpl) s.player.inventory.push(createItemFromTemplate(s, saltTpl));
     }
+    migrateLegacyFlasks(s);
     if (!Array.isArray(s.player.installedCybernetics)) {
       s.player.installedCybernetics = s.player.cybernetic ? [s.player.cybernetic] : [];
     }
@@ -11623,82 +11707,263 @@ export function performCookMeal(prev: TobGameState, recipeId: MealBuffId): TobGa
   return state;
 }
 
-export function performPourLiquid(
-  prev: TobGameState,
+// ── Phase 13.2: utility vessels & liquid verbs ───────────────────────────────────────────────
+// Vessels are inventory items (kind 'waterskin' + vesselKind). Every liquid verb replaces vessel
+// items copy-on-write and relies on cloneForMutation's per-cell tile copy, so `prev` is never edited.
+
+/** Drams moved by one pour or splash: 2 for mundane liquids, 1 for exotics. */
+export function getLiquidPourDrams(liquid: LiquidKind): number {
+  return LIQUID_DEFS[liquid]?.exotic ? 1 : 2;
+}
+export const SPLASH_RANGE = 4;
+export const PHIAL_THROW_RANGE = 5;
+
+const roundDrams = (n: number): number => Math.round(n * 10) / 10;
+
+export function getVesselTemplate(kind: VesselKind): ItemTemplate | undefined {
+  return ITEM_TEMPLATES.find((t) => t.vesselKind === kind && !t.liquidKind);
+}
+
+/** A fresh vessel item, optionally pre-filled (contents clamped to capacity and safety). */
+export function makeVesselItem(
+  idSrc: { nextId: number },
+  kind: VesselKind,
+  liquid?: LiquidKind | null,
+  drams = 0
+): TobItem {
+  const tpl = getVesselTemplate(kind)!;
+  const base = createItemFromTemplate(idSrc, tpl);
+  if (!liquid || drams <= 0) return base;
+  return fillVessel(base, liquid, drams).item;
+}
+
+export function getActorVessels(actor: TobActor): TobItem[] {
+  return actor.inventory.filter((it) => isVesselItem(it));
+}
+
+/** Drams of `liquid` carried in vessels plus any un-migrated legacy flask pool (water ledger excluded). */
+export function getCarriedLiquidDrams(actor: TobActor, liquid: LiquidKind): number {
+  let total = actor.flasks?.[liquid] ?? 0;
+  for (const it of actor.inventory) {
+    if (isVesselItem(it) && it.liquidKind === liquid) total += getVesselDrams(it);
+  }
+  return roundDrams(total);
+}
+
+function replacePlayerItem(state: TobGameState, item: TobItem): void {
+  state.player.inventory = state.player.inventory.map((it) => (it.id === item.id ? item : it));
+}
+
+/**
+ * Draw up to `drams` of `liquid`: from the named vessel only, else from vessels in pack order and
+ * then any legacy flask pool. Returns the drams actually drawn.
+ */
+export function drawCarriedLiquid(
+  state: TobGameState,
+  liquid: LiquidKind,
+  drams: number,
+  vesselId?: string
+): number {
+  let need = roundDrams(drams);
+  let drawn = 0;
+  for (const it of state.player.inventory) {
+    if (need <= 0) break;
+    if (!isVesselItem(it) || it.liquidKind !== liquid) continue;
+    if (vesselId && it.id !== vesselId) continue;
+    const r = drainVessel(it, need);
+    if (r.drained > 0) {
+      replacePlayerItem(state, r.item);
+      need = roundDrams(need - r.drained);
+      drawn += r.drained;
+    }
+  }
+  const legacy = state.player.flasks?.[liquid] ?? 0;
+  if (!vesselId && need > 0 && legacy > 0) {
+    const take = Math.min(legacy, need);
+    state.player.flasks = { ...state.player.flasks, [liquid]: roundDrams(legacy - take) };
+    drawn += take;
+  }
+  return roundDrams(drawn);
+}
+
+/**
+ * Store `drams` of `liquid` in the named vessel, else in same-liquid vessels first and then empty
+ * ones. Unsafe vessels are skipped; `refusal` explains a total failure.
+ */
+export function storeCarriedLiquid(
+  state: TobGameState,
+  liquid: LiquidKind,
+  drams: number,
+  vesselId?: string
+): { stored: number; refusal: string | null } {
+  const vessels = state.player.inventory.filter(
+    (it): it is TobItem & { vesselKind: VesselKind } => isVesselItem(it) && (!vesselId || it.id === vesselId)
+  );
+  if (vessels.length === 0) {
+    return { stored: 0, refusal: vesselId ? 'That vessel is no longer in your pack.' : 'You carry no vessel to hold it.' };
+  }
+  const ordered = vesselId
+    ? vessels
+    : [
+        ...vessels.filter((v) => v.liquidKind === liquid && getVesselDrams(v) > 0),
+        ...vessels.filter((v) => getVesselDrams(v) <= 0),
+      ];
+  let left = roundDrams(drams);
+  let stored = 0;
+  let refusal: string | null = null;
+  for (const v of ordered) {
+    if (left <= 0) break;
+    const why = getVesselRefusal(v, liquid);
+    if (why) {
+      refusal = refusal ?? why;
+      continue;
+    }
+    const r = fillVessel(v, liquid, left);
+    if (r.accepted > 0) {
+      replacePlayerItem(state, r.item);
+      left = roundDrams(left - r.accepted);
+      stored += r.accepted;
+    }
+  }
+  if (stored > 0) return { stored: roundDrams(stored), refusal: null };
+  return {
+    stored: 0,
+    refusal: refusal ?? `No vessel in your pack has room for ${LIQUID_DEFS[liquid]?.label.toLowerCase() ?? liquid}.`,
+  };
+}
+
+/**
+ * Legacy saves: move loose `flasks` drams into real vessels (water rejoins the ledger) and turn
+ * old consumable exotic phials into Glass Phial vessels. Idempotent; mutates the hydrating state.
+ */
+export function migrateLegacyFlasks(state: TobGameState): void {
+  const actor = state.player;
+  actor.inventory = actor.inventory.map((it) =>
+    it.exoticPhial && !it.vesselKind && it.kind === 'consumable'
+      ? {
+          ...it,
+          kind: 'waterskin' as const,
+          vesselKind: 'glass_phial' as VesselKind,
+          liquidKind: it.exoticPhial,
+          liquidDrams: 2,
+          liquidCapacity: VESSEL_DEFS.glass_phial.capacity,
+        }
+      : it
+  );
+  const flasks = actor.flasks;
+  if (!flasks) return;
+  for (const kind of ALL_LIQUID_KINDS) {
+    let drams = roundDrams(flasks[kind] ?? 0);
+    if (drams <= 0) continue;
+    if (kind === 'water') {
+      actor.waterDrams += drams;
+      continue;
+    }
+    actor.inventory = actor.inventory.map((it) => {
+      if (drams <= 0 || !isVesselItem(it) || it.liquidKind !== kind) return it;
+      const r = fillVessel(it, kind, drams);
+      drams = roundDrams(drams - r.accepted);
+      return r.item;
+    });
+    while (drams > 0) {
+      const v = makeVesselItem(state, getLegacyVesselFor(kind), kind, drams);
+      const got = getVesselDrams(v);
+      if (got <= 0) break;
+      actor.inventory.push(v);
+      drams = roundDrams(drams - got);
+    }
+  }
+  actor.flasks = {};
+}
+
+type LiquidImpactMode = 'pour' | 'splash' | 'shatter';
+
+interface LiquidImpactOpts {
+  /** Drams delivered to the primary tile. */
+  drams: number;
+  mode: LiquidImpactMode;
+  /** False for the spatter ring around a shattered phial: weaker, quiet, no singular effects. */
+  primary: boolean;
+  /** Collects ids of actors the liquid hurt (for the assault check). */
+  harmed: Set<string>;
+}
+
+function snapshotPeacefulActors(state: TobGameState): Set<string> {
+  return new Set(
+    state.enemies
+      .filter((a) => !a.isFollower && !a.isDormantBody && !isHostileToPlayer(state, a))
+      .map((a) => a.id)
+  );
+}
+
+/**
+ * Shared reaction core for pour / splash / shatter. Potency scales the classic 2-dram pour
+ * numbers (acid 6, lava 14, flux 32) by drams delivered; a shatter hits its centre 25% harder
+ * and spatters the ring at half strength.
+ */
+function applyLiquidImpact(
+  state: TobGameState,
   liquid: LiquidKind,
   targetX: number,
-  targetY: number
-): TobGameState {
-  if (prev.gameOver || prev.viewMode !== 'local' || !inBounds(targetX, targetY)) return prev;
-  const dist = Math.max(Math.abs(targetX - prev.player.x), Math.abs(targetY - prev.player.y));
-  const state = cloneForMutation(prev);
-  if (dist > 1) {
-    pushLog(state, 'You can only pour liquids onto yourself or an adjacent tile.', 'info');
-    return state;
-  }
+  targetY: number,
+  opts: LiquidImpactOpts
+): void {
+  if (!inBounds(targetX, targetY)) return;
   const tile = state.tiles[idxOf(targetX, targetY)];
-  if (tile.kind === 'wall' || tile.kind === 'pillar') {
-    pushLog(state, 'You cannot pour liquid into solid stone.', 'info');
-    return state;
-  }
-
-  const pourAmount = LIQUID_DEFS[liquid]?.exotic ? 1 : 2;
-  if (liquid === 'water') {
-    if (state.player.waterDrams < 2) {
-      pushLog(state, 'Need at least 2 drams of fresh water to pour.', 'water');
-      return state;
-    }
-    state.player.waterDrams -= 2;
-  } else {
-    const flasks = state.player.flasks ?? { water: 0, oil: 0, acid: 0, blood: 0 };
-    const avail = flasks[liquid] ?? 0;
-    if (avail <= 0) {
-      pushLog(state, `Your ${LIQUID_DEFS[liquid]?.label ?? liquid} flask is empty.`, 'info');
-      return state;
-    }
-    flasks[liquid] = Math.max(0, avail - Math.min(pourAmount, avail));
-    state.player.flasks = flasks;
-  }
-
+  if (tile.kind === 'wall' || tile.kind === 'pillar') return;
+  const { primary, mode, harmed } = opts;
+  const quiet = !primary;
+  let potency = Math.max(0.25, Math.min(3, opts.drams / getLiquidPourDrams(liquid)));
+  if (mode === 'shatter') potency *= primary ? 1.25 : 0.5;
+  const poolDrams = roundDrams(primary ? Math.max(0.5, opts.drams) : 0.5);
+  const verb = mode === 'pour' ? 'pour' : mode === 'splash' ? 'splash' : 'spatter';
+  const log = (msg: string, kind: Parameters<typeof pushLog>[2]) => {
+    if (!quiet) pushLog(state, msg, kind);
+  };
+  const hurt = (a: TobActor, dmg: number, text: string, color: string) => {
+    const d = Math.max(1, Math.round(dmg));
+    a.hp -= d;
+    a.hitFlash = 1;
+    harmed.add(a.id);
+    state.recentPopups.push({ x: a.x, y: a.y, text: `-${d} ${text}`, color });
+  };
   const targetActors: TobActor[] = [state.player, ...state.enemies].filter(
-    (a) => a.x === targetX && a.y === targetY
+    (a) => a.x === targetX && a.y === targetY && a.hp > 0
   );
+  const onSelf = targetX === state.player.x && targetY === state.player.y;
 
-  // --- Standard & Mixing Liquids ---
   if (liquid === 'water') {
+    tile.fireTurns = 0;
     if (tile.liquid?.kind === 'lava') {
       tile.liquid = null;
-      tile.fireTurns = 0;
-      pushLog(state, 'Fresh water hisses against molten lava, solidifying it into walkable shale!', 'water');
+      log('Fresh water hisses against molten lava, solidifying it into walkable shale!', 'water');
     } else {
-      tile.fireTurns = 0;
-      tile.liquid = addLiquidToPool(tile.liquid, 'water', 2);
+      const hadAcid = (normalizeMixture(tile.liquid).acid ?? 0) > 0;
+      if (hadAcid) tile.liquid = takeLiquidFromPool(tile.liquid, 'acid', 999).remaining;
+      tile.liquid = addLiquidToPool(tile.liquid, 'water', poolDrams);
+      let doused = false;
       for (const a of targetActors) {
+        if ((a.burnTurns ?? 0) > 0) doused = true;
         a.burnTurns = 0;
         a.temp = Math.min(a.temp ?? 25, 22);
       }
-      pushLog(state, `You pour fresh water (${getMixtureSummary(tile.liquid)}).`, 'water');
+      log(
+        `You ${verb} fresh water${doused ? ', dousing the flames' : ''}${hadAcid ? ' and rinsing the acid away' : ''} (${getMixtureSummary(tile.liquid)}).`,
+        'water'
+      );
     }
   } else if (liquid === 'oil') {
-    tile.liquid = addLiquidToPool(tile.liquid, 'oil', 2);
-    pushLog(state, `You slick the ground with oil (${getMixtureSummary(tile.liquid)}).`, 'info');
+    tile.liquid = addLiquidToPool(tile.liquid, 'oil', poolDrams);
+    log(`You ${verb} a slick of oil (${getMixtureSummary(tile.liquid)}).`, 'info');
   } else if (liquid === 'acid') {
-    tile.liquid = addLiquidToPool(tile.liquid, 'acid', 2);
-    for (const a of targetActors) {
-      if (!a.isPlayer && !a.isFollower && !a.isDormantBody && !isHostileToPlayer(state, a)) registerAssault(state, a);
-      const dmg = 6;
-      a.hp -= dmg;
-      a.hitFlash = 1;
-      state.recentPopups.push({ x: a.x, y: a.y, text: `-${dmg} ACID`, color: '#a3e635' });
-    }
-    pushLog(state, `You splash corrosive acid (${getMixtureSummary(tile.liquid)})!`, 'combat');
+    tile.liquid = addLiquidToPool(tile.liquid, 'acid', poolDrams);
+    for (const a of targetActors) hurt(a, 6 * potency, 'ACID', '#a3e635');
+    log(`You ${verb} corrosive acid (${getMixtureSummary(tile.liquid)})!`, 'combat');
   } else if (liquid === 'blood') {
-    tile.liquid = addLiquidToPool(tile.liquid, 'blood', 2);
-    pushLog(state, `You pour blood (${getMixtureSummary(tile.liquid)}).`, 'info');
-  }
-
-  // --- Phase 4.2: Reality-Breaking Exotic Liquids ---
-  else if (liquid === 'cloning_draught') {
+    tile.liquid = addLiquidToPool(tile.liquid, 'blood', poolDrams);
+    log(`You ${verb} blood (${getMixtureSummary(tile.liquid)}).`, 'info');
+  } else if (liquid === 'cloning_draught') {
+    if (!primary) return;
     if (targetActors.length > 0) {
       const src = targetActors[0];
       const spawnSpot = (() => {
@@ -11760,27 +12025,25 @@ export function performPourLiquid(
       }
     } else {
       tile.liquid = addLiquidToPool(tile.liquid, 'cloning_draught', 1);
-      pushLog(state, 'You pour shimmering Cloning Draught onto the ground.', 'mutation');
+      pushLog(state, `You ${verb} shimmering Cloning Draught onto the ground.`, 'mutation');
     }
   } else if (liquid === 'neutron_flux') {
-    const onSelf = targetX === state.player.x && targetY === state.player.y;
-    if (onSelf) {
+    if (!primary) return;
+    if (onSelf && mode === 'pour') {
       if (nextRand(state) < 0.15) {
         const dmg = 45;
         state.player.hp -= dmg;
         state.player.hitFlash = 1;
         state.recentPopups.push({ x: state.player.x, y: state.player.y, text: `-${dmg} COLLAPSE`, color: '#e879f9' });
         pushLog(state, 'GRAVITATIONAL COLLAPSE! The Neutron Flux crushes your frame for 45 damage!', 'damage');
-        if (state.player.hp <= 0) {
-          killPlayer(state, 'Crushed by a Neutron Flux gravitational collapse');
-        }
       } else {
         state.player.naturalAV = (state.player.naturalAV ?? 0) + 1;
         state.recentPopups.push({ x: state.player.x, y: state.player.y, text: '+1 AV', color: '#e879f9' });
         pushLog(state, 'Your cells condense under degenerate pressure! Permanently gained +1 Natural AV.', 'mutation');
       }
     } else {
-      // Micro-singularity detonation
+      // Micro-singularity detonation (3x3, enemies only, as the classic pour).
+      const dmg = 32 * Math.min(1.5, potency);
       for (let dy = -1; dy <= 1; dy++) {
         for (let dx = -1; dx <= 1; dx++) {
           const tx = targetX + dx;
@@ -11793,11 +12056,7 @@ export function performPourLiquid(
             }
           }
           for (const e of state.enemies) {
-            if (e.x === tx && e.y === ty) {
-              e.hp -= 32;
-              e.hitFlash = 1;
-              state.recentPopups.push({ x: e.x, y: e.y, text: '-32 FLUX', color: '#e879f9' });
-            }
+            if (e.x === tx && e.y === ty && e.hp > 0) hurt(e, dmg, 'FLUX', '#e879f9');
           }
         }
       }
@@ -11807,21 +12066,30 @@ export function performPourLiquid(
     if (tile.liquid?.kind === 'water' || (tile.iceTurns ?? 0) > 0) {
       tile.liquid = null;
       tile.iceTurns = 0;
-      pushLog(state, 'Molten lava hisses against water/ice and cools into walkable shale!', 'info');
+      log('Molten lava hisses against water/ice and cools into walkable shale!', 'info');
+    } else if (!primary) {
+      // Spatter ring: embers ignite whatever they land on.
+      tile.fireTurns = Math.max(tile.fireTurns ?? 0, 4);
+      for (const a of targetActors) {
+        hurt(a, 14 * potency, 'LAVA', '#f97316');
+        a.burnTurns = Math.max(a.burnTurns ?? 0, 3);
+      }
     } else {
-      tile.liquid = addLiquidToPool(tile.liquid, 'lava', 2);
+      tile.liquid = addLiquidToPool(tile.liquid, 'lava', Math.min(4, roundDrams(2 * potency)));
       tile.fireTurns = 8;
       for (const a of targetActors) {
-        a.hp -= 14;
+        hurt(a, 14 * potency, 'LAVA', '#f97316');
         a.burnTurns = Math.max(a.burnTurns ?? 0, 4);
         a.temp = Math.max(a.temp ?? 25, 180);
-        state.recentPopups.push({ x: a.x, y: a.y, text: '-14 LAVA', color: '#f97316' });
       }
-      pushLog(state, 'You pour incandescent Molten Lava!', 'combat');
+      pushLog(state, mode === 'shatter' ? 'The phial bursts into a fan of incandescent lava!' : `You ${verb} incandescent Molten Lava!`, 'combat');
     }
   } else if (liquid === 'warm_static') {
-    const onSelf = targetX === state.player.x && targetY === state.player.y;
-    const targetEnemy = state.enemies.find((e) => e.x === targetX && e.y === targetY);
+    if (!primary) {
+      tile.liquid = addLiquidToPool(tile.liquid, 'warm_static', 0.5);
+      return;
+    }
+    const targetEnemy = state.enemies.find((e) => e.x === targetX && e.y === targetY && e.hp > 0);
     const groundItemIdx = state.groundItems.findIndex((it) => it.x === targetX && it.y === targetY);
 
     if (onSelf) {
@@ -11859,15 +12127,340 @@ export function performPourLiquid(
       pushLog(state, 'Warm Static crackles across the floor in shifting cyan-gold static.', 'mutation');
     }
   }
+}
 
-  // Acid, lava and flux can kill: resolve deaths properly (XP, drops, quest credit) instead of
-  // leaving 0-HP actors standing or silently deleting them.
+/**
+ * After any liquid verb: a peaceful NPC that a harmful liquid hurt but did not kill is assaulted
+ * (crime + provocation); the dead go through handleEnemyDeath (which reports murder for the
+ * wronged); a player killed by their own liquid dies properly.
+ */
+function finishLiquidVerb(
+  state: TobGameState,
+  liquid: LiquidKind,
+  peaceful: Set<string>,
+  harmed: Set<string>,
+  cause: string
+): void {
+  if (HARMFUL_LIQUIDS.has(liquid)) {
+    for (const e of state.enemies) {
+      if (e.hp > 0 && harmed.has(e.id) && peaceful.has(e.id)) registerAssault(state, e);
+    }
+  }
   for (const e of state.enemies.filter((en) => en.hp <= 0)) handleEnemyDeath(state, e, state.player);
-  if (state.player.hp <= 0 && !state.gameOver) {
-    killPlayer(state, `Killed by your own ${LIQUID_DEFS[liquid]?.label ?? liquid} in ${state.zoneName}`);
+  if (state.player.hp <= 0 && !state.gameOver) killPlayer(state, cause);
+}
+
+export function performPourLiquid(
+  prev: TobGameState,
+  liquid: LiquidKind,
+  targetX: number,
+  targetY: number,
+  vesselId?: string
+): TobGameState {
+  if (prev.gameOver || prev.viewMode !== 'local' || !inBounds(targetX, targetY)) return prev;
+  const dist = Math.max(Math.abs(targetX - prev.player.x), Math.abs(targetY - prev.player.y));
+  const state = cloneForMutation(prev);
+  if (dist > 1) {
+    pushLog(state, 'You can only pour liquids onto yourself or an adjacent tile.', 'info');
+    return state;
+  }
+  const tile = state.tiles[idxOf(targetX, targetY)];
+  if (tile.kind === 'wall' || tile.kind === 'pillar') {
+    pushLog(state, 'You cannot pour liquid into solid stone.', 'info');
+    return state;
   }
 
+  const label = LIQUID_DEFS[liquid]?.label ?? liquid;
+  const pourAmount = getLiquidPourDrams(liquid);
+  let drawn = 0;
+  if (vesselId) {
+    const v = state.player.inventory.find((it) => it.id === vesselId);
+    if (!v || !isVesselItem(v) || v.liquidKind !== liquid || getVesselDrams(v) <= 0) {
+      pushLog(state, `That vessel holds no ${label.toLowerCase()}.`, 'info');
+      return state;
+    }
+    drawn = drawCarriedLiquid(state, liquid, pourAmount, vesselId);
+  } else if (liquid === 'water') {
+    if (state.player.waterDrams < 2) {
+      pushLog(state, 'Need at least 2 drams of fresh water to pour.', 'water');
+      return state;
+    }
+    state.player.waterDrams -= 2;
+    drawn = 2;
+  } else {
+    drawn = drawCarriedLiquid(state, liquid, pourAmount);
+    if (drawn <= 0) {
+      pushLog(state, `You carry no ${label.toLowerCase()}.`, 'info');
+      return state;
+    }
+  }
+
+  const peaceful = snapshotPeacefulActors(state);
+  const harmed = new Set<string>();
+  applyLiquidImpact(state, liquid, targetX, targetY, { drams: drawn, mode: 'pour', primary: true, harmed });
+  finishLiquidVerb(state, liquid, peaceful, harmed, `Killed by your own ${label} in ${state.zoneName}`);
+
   state.player.energy -= 100;
+  state.pendingAudio.push('drink');
+  advanceScheduler(state);
+  return state;
+}
+
+/**
+ * Ranged liquid use. A shattering vessel (Glass Phial) is thrown whole (range 5) and bursts over a
+ * 3x3; any other vessel flings one pour's worth (range 4) onto a single tile. Both need a clear
+ * line of sight and a non-solid target.
+ */
+export function performSplashLiquid(
+  prev: TobGameState,
+  vesselId: string,
+  targetX: number,
+  targetY: number
+): TobGameState {
+  if (prev.gameOver || prev.viewMode !== 'local' || !inBounds(targetX, targetY)) return prev;
+  const v = prev.player.inventory.find((it) => it.id === vesselId);
+  if (!v || !isVesselItem(v)) return prev;
+  const state = cloneForMutation(prev);
+  const def = VESSEL_DEFS[v.vesselKind];
+  const held = getVesselDrams(v);
+  const liquid = v.liquidKind;
+  if (!liquid || held <= 0) {
+    pushLog(state, `The ${v.name} is empty.`, 'info');
+    return state;
+  }
+  const label = LIQUID_DEFS[liquid]?.label ?? liquid;
+  const { x: px, y: py } = state.player;
+  if (targetX === px && targetY === py) {
+    pushLog(state, 'To use it on yourself, pour it instead.', 'info');
+    return state;
+  }
+  const range = def.shatters ? PHIAL_THROW_RANGE : SPLASH_RANGE;
+  if (Math.hypot(targetX - px, targetY - py) > range + 0.5) {
+    pushLog(state, `Out of reach: ${def.shatters ? 'a phial carries' : 'a splash carries'} ${range} tiles.`, 'info');
+    return state;
+  }
+  const tile = state.tiles[idxOf(targetX, targetY)];
+  if (isOpaqueTile(tile.kind) || tile.kind === 'pillar') {
+    pushLog(state, 'There is no open ground there to hit.', 'info');
+    return state;
+  }
+  if (!hasTileLineOfSight(state.tiles, MAP_W, MAP_H, px, py, targetX, targetY, (t) => isOpaqueTile(t.kind))) {
+    pushLog(state, 'You have no clear line to that spot.', 'info');
+    return state;
+  }
+
+  const peaceful = snapshotPeacefulActors(state);
+  const harmed = new Set<string>();
+  if (def.shatters) {
+    state.player.inventory = state.player.inventory.filter((it) => it.id !== v.id);
+    pushLog(state, `You hurl the ${v.name}; it bursts in a spray of ${label.toLowerCase()}!`, 'combat');
+    state.recentPopups.push({ x: targetX, y: Math.max(0, targetY - 1), text: 'SHATTER', color: LIQUID_DEFS[liquid]?.color ?? '#bae6fd' });
+    applyLiquidImpact(state, liquid, targetX, targetY, { drams: held, mode: 'shatter', primary: true, harmed });
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        if (dx === 0 && dy === 0) continue;
+        applyLiquidImpact(state, liquid, targetX + dx, targetY + dy, { drams: held, mode: 'shatter', primary: false, harmed });
+      }
+    }
+  } else {
+    const drawn = drawCarriedLiquid(state, liquid, getLiquidPourDrams(liquid), v.id);
+    pushLog(state, `You fling ${drawn} drams of ${label.toLowerCase()} from the ${def.label.toLowerCase()}.`, 'info');
+    applyLiquidImpact(state, liquid, targetX, targetY, { drams: drawn, mode: 'splash', primary: true, harmed });
+  }
+  finishLiquidVerb(state, liquid, peaceful, harmed, `Caught in your own ${label} in ${state.zoneName}`);
+
+  state.player.energy -= 100;
+  state.pendingAudio.push(def.shatters ? 'mutation' : 'drink');
+  advanceScheduler(state);
+  return state;
+}
+
+/**
+ * Fill a vessel from the pool underfoot, else an adjacent pool, else (water only) from the water
+ * reserve. Unsafe liquids are refused with a warning and cost no time; town cistern water is
+ * theft when witnessed (warn first, then report).
+ */
+export function performFillVessel(prev: TobGameState, vesselId: string): TobGameState {
+  if (prev.gameOver) return prev;
+  const v0 = prev.player.inventory.find((it) => it.id === vesselId);
+  if (!v0 || !isVesselItem(v0)) return prev;
+  const state = cloneForMutation(prev);
+  const v = state.player.inventory.find((it) => it.id === vesselId) as TobItem & { vesselKind: VesselKind };
+  const vLabel = v.name;
+  if (getVesselFreeSpace(v) <= 0) {
+    pushLog(state, `The ${vLabel} is full.`, 'info');
+    return state;
+  }
+  const heldKind = getVesselDrams(v) > 0 ? v.liquidKind ?? null : null;
+
+  let refusal: string | null = null;
+  if (state.viewMode === 'local') {
+    const { x: px, y: py } = state.player;
+    const spots: Array<[number, number]> = [[0, 0], [0, -1], [1, 0], [0, 1], [-1, 0], [1, -1], [1, 1], [-1, 1], [-1, -1]];
+    for (const [dx, dy] of spots) {
+      const x = px + dx;
+      const y = py + dy;
+      if (!inBounds(x, y)) continue;
+      const idx = idxOf(x, y);
+      const cell = state.tiles[idx];
+      if (!cell.liquid || cell.liquid.drams <= 0) continue;
+      const kind = heldKind ?? cell.liquid.kind;
+      const avail = normalizeMixture(cell.liquid)[kind] ?? 0;
+      if (avail <= 0) {
+        refusal = refusal ?? `There is no ${LIQUID_DEFS[kind]?.label.toLowerCase() ?? kind} here to top up the ${vLabel}.`;
+        continue;
+      }
+      const why = getVesselRefusal(v, kind);
+      if (why) {
+        refusal = refusal ?? why;
+        continue;
+      }
+      const want = Math.min(getVesselFreeSpace(v), avail);
+      const isTownWater = kind === 'water' && Boolean(cell.civicWater);
+      const townName = state.overworld[owIdxOf(state.owX, state.owY)]?.name ?? 'the settlement';
+      const scene: CrimeSceneInput = { x, y, victimFaction: 'merchants', thing: `${roundDrams(want)} drams of cistern water` };
+      if (isTownWater && warnBeforeTheft(state, 'water', scene, townName)) return state;
+      const { taken, remaining } = takeLiquidFromPool(cell.liquid, kind, want);
+      state.tiles[idx] = { ...cell, liquid: remaining };
+      if (isTownWater && reportCrime(state, 'water_theft', scene) === 0) {
+        pushLog(state, 'No one sees you dip into the town water.', 'info');
+      }
+      const r = fillVessel(v, kind, taken);
+      replacePlayerItem(state, r.item);
+      pushLog(
+        state,
+        `You fill the ${vLabel} with ${r.accepted} drams of ${LIQUID_DEFS[kind]?.label.toLowerCase() ?? kind} [${describeVesselContents(r.item)}].`,
+        isVolatileLiquid(kind) ? 'mutation' : 'water'
+      );
+      state.pendingAudio.push('drink');
+      state.player.energy -= 100;
+      advanceScheduler(state);
+      return state;
+    }
+  }
+
+  if (!refusal && (heldKind === null || heldKind === 'water') && state.player.waterDrams > 0 && !getVesselRefusal(v, 'water')) {
+    const amt = Math.min(getVesselFreeSpace(v), state.player.waterDrams);
+    const r = fillVessel(v, 'water', amt);
+    state.player.waterDrams = roundDrams(state.player.waterDrams - r.accepted);
+    replacePlayerItem(state, r.item);
+    pushLog(state, `You decant ${r.accepted} drams from your water reserve into the ${vLabel} [${describeVesselContents(r.item)}].`, 'water');
+    state.pendingAudio.push('drink');
+    state.player.energy -= 100;
+    advanceScheduler(state);
+    return state;
+  }
+
+  pushLog(state, refusal ?? 'There is no liquid here to collect.', refusal ? 'damage' : 'info');
+  return state;
+}
+
+const DRINK_WARNINGS: Record<LiquidKind, string> = {
+  water: '',
+  blood: 'Your stomach may not keep it down.',
+  oil: 'It will not go down kindly.',
+  acid: 'It will burn all the way down.',
+  cloning_draught: 'Your self may not stay singular.',
+  neutron_flux: 'Degenerate matter does not care about your organs.',
+  lava: 'This is a very bad idea.',
+  warm_static: 'Your timeline will notice.',
+};
+
+/** Drink one dram from a vessel. Anything but water warns first and needs `confirm`. */
+export function performDrinkVessel(prev: TobGameState, vesselId: string, confirm = false): TobGameState {
+  if (prev.gameOver) return prev;
+  const v = prev.player.inventory.find((it) => it.id === vesselId);
+  if (!v || !isVesselItem(v)) return prev;
+  const state = cloneForMutation(prev);
+  const liquid = v.liquidKind;
+  if (!liquid || getVesselDrams(v) <= 0) {
+    pushLog(state, `The ${v.name} is empty.`, 'info');
+    return state;
+  }
+  const label = LIQUID_DEFS[liquid]?.label ?? liquid;
+  if (liquid !== 'water' && !confirm) {
+    pushLog(state, `Drink ${label.toLowerCase()}? ${DRINK_WARNINGS[liquid]} Drink again to commit.`, 'damage');
+    return state;
+  }
+  drawCarriedLiquid(state, liquid, 1, vesselId);
+  const p = state.player;
+  const rng = () => nextRand(state);
+  const hurt = (dmg: number, text: string, color: string) => {
+    const d = Math.max(1, Math.round(dmg));
+    p.hp -= d;
+    p.hitFlash = 1;
+    state.recentPopups.push({ x: p.x, y: p.y, text: `-${d} ${text}`, color });
+  };
+
+  if (liquid === 'water') {
+    p.thirst = 0;
+    pushLog(state, `You drink a dram of water from the ${v.name}.`, 'water');
+    triggerCustomMealEffect(state, 'on_drink');
+    if (p.mealBuff?.id === 'hydration_surge' && p.hp < p.maxHp) {
+      const before = p.hp;
+      p.hp = Math.min(p.maxHp, p.hp + 6);
+      pushLog(state, `Your Spiced Brine Stew surges as you drink (+${p.hp - before} HP)!`, 'mutation');
+    }
+  } else if (liquid === 'blood') {
+    p.thirst = Math.max(0, p.thirst - 10);
+    if (rollToughnessSave(p, 11, rng).success) {
+      pushLog(state, 'Warm and coppery. It wets the throat, at least.', 'info');
+    } else {
+      p.poisonTurns = Math.max(p.poisonTurns ?? 0, 3);
+      pushLog(state, 'You gag on the blood and it sours in your gut (poisoned).', 'damage');
+    }
+  } else if (liquid === 'oil') {
+    if (rollToughnessSave(p, 13, rng).success) {
+      pushLog(state, 'You force the oil down. Nothing good comes of it, but nothing bad either.', 'info');
+    } else {
+      hurt(3, 'OIL', '#475569');
+      p.poisonTurns = Math.max(p.poisonTurns ?? 0, 5);
+      pushLog(state, 'You retch black oil and your guts cramp (poisoned).', 'damage');
+    }
+  } else if (liquid === 'acid') {
+    const save = rollToughnessSave(p, 15, rng);
+    hurt(save.success ? 4 : 9, 'ACID', '#a3e635');
+    pushLog(state, save.success ? 'Acid scalds your throat; you spit most of it out.' : 'Acid sears all the way down!', 'damage');
+  } else if (liquid === 'lava') {
+    const save = rollToughnessSave(p, 18, rng);
+    hurt(save.success ? 11 : 22, 'LAVA', '#f97316');
+    p.burnTurns = Math.max(p.burnTurns ?? 0, 4);
+    p.temp = Math.max(p.temp ?? 25, 180);
+    pushLog(state, 'You swallow molten rock. Your insides glow.', 'damage');
+  } else if (liquid === 'cloning_draught') {
+    if (rollWillpowerSave(p, 15, rng).success) {
+      const harmed = new Set<string>();
+      applyLiquidImpact(state, 'cloning_draught', p.x, p.y, { drams: 1, mode: 'pour', primary: true, harmed });
+    } else {
+      p.stunTurns = Math.max(p.stunTurns ?? 0, 2);
+      pushLog(state, 'Your outline doubles and smears; you lose track of which of you is moving (stunned).', 'mutation');
+    }
+  } else if (liquid === 'neutron_flux') {
+    if (rollToughnessSave(p, 17, rng).success) {
+      p.naturalAV = (p.naturalAV ?? 0) + 1;
+      state.recentPopups.push({ x: p.x, y: p.y, text: '+1 AV', color: '#e879f9' });
+      pushLog(state, 'The flux settles into your bones. Permanently gained +1 Natural AV.', 'mutation');
+    } else {
+      hurt(40, 'COLLAPSE', '#e879f9');
+      pushLog(state, 'The flux collapses inside you!', 'damage');
+    }
+  } else if (liquid === 'warm_static') {
+    if (rollWillpowerSave(p, 14, rng).success) {
+      const keys: Array<keyof Attributes> = ['str', 'agi', 'tou', 'int', 'wil', 'ego'];
+      const up = keys[Math.floor(rng() * keys.length)];
+      p.attrs[up] += 1;
+      state.recentPopups.push({ x: p.x, y: p.y, text: `${up.toUpperCase()} +1`, color: '#2dd4bf' });
+      pushLog(state, `You hold your timeline steady through the static. ${up.toUpperCase()} +1.`, 'mutation');
+    } else {
+      const harmed = new Set<string>();
+      applyLiquidImpact(state, 'warm_static', p.x, p.y, { drams: 1, mode: 'pour', primary: true, harmed });
+      p.stunTurns = Math.max(p.stunTurns ?? 0, 1);
+    }
+  }
+
+  if (p.hp <= 0 && !state.gameOver) killPlayer(state, `Drank ${label.toLowerCase()} in ${state.zoneName}`);
+  for (const e of state.enemies.filter((en) => en.hp <= 0)) handleEnemyDeath(state, e, state.player);
+  p.energy -= 100;
   state.pendingAudio.push('drink');
   advanceScheduler(state);
   return state;
@@ -13446,6 +14039,10 @@ function applyLandmarkAndAbyssHooks(
 // Phase 3.5: Encumbrance (Weight), Trade Goods & Qud Stat Parity Helpers
 // ============================================================================
 export function getItemWeight(item: TobItem): number {
+  if (isVesselItem(item)) {
+    const tare = typeof item.weight === 'number' ? item.weight : VESSEL_DEFS[item.vesselKind].tare;
+    return Math.round((tare + getVesselDrams(item) * 0.25) * 100) / 100;
+  }
   if (typeof item.weight === 'number') return item.weight;
   if (item.isTradeGood) return 0.5;
   if (item.kind === 'armor') return item.slot === 'body' ? 14 : 4;

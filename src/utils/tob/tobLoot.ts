@@ -45,6 +45,8 @@ export interface LootTemplateLike {
   isMetamorphicPolygel?: boolean;
   isCreditWedge?: boolean;
   exoticPhial?: string;
+  /** Phase 13.2: utility vessels are kind 'waterskin' but trade and drop like gear. */
+  vesselKind?: string;
   ammoKind?: string;
   ingredientKind?: string;
   recoilerKind?: string;
@@ -707,7 +709,7 @@ export function computeLootWeight(tpl: LootTemplateLike, opts: LootWeightOptions
   const rarity = classifyItemRarity(tpl);
 
   if (mode === 'merchant') {
-    if (tpl.minDepth > depth || tpl.kind === 'waterskin' || tpl.kind === 'ammo') return 0;
+    if (tpl.minDepth > depth || (tpl.kind === 'waterskin' && !tpl.vesselKind) || tpl.kind === 'ammo') return 0;
   } else if (mode === 'cache') {
     if (tpl.minDepth > depth + 2) return 0;
     const minCacheDepth = Math.min(2, depth);
@@ -742,7 +744,7 @@ export function computeLootWeight(tpl: LootTemplateLike, opts: LootWeightOptions
   }
 
   // Canteens shouldn't crowd deep dungeon floors
-  if (tpl.kind === 'waterskin' && depth >= 2 && mode !== 'merchant') {
+  if (tpl.kind === 'waterskin' && !tpl.vesselKind && depth >= 2 && mode !== 'merchant') {
     depthWeight *= 0.25;
   }
 
