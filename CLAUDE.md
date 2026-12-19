@@ -23,35 +23,26 @@ The repo is worked on from two environments: a local home clone and GitHub Codes
 Always run:
 ```bash
 npx tsc --noEmit && npm run build
+```
 Zero TypeScript errors, zero Vite build failures.
 
 For Caverns of Tob engine/math/spawn changes, also run a quick Node verification script exercising the changed formulas or edge cases (e.g., low vs. high stats, Monte Carlo loot rolls) before committing.
 
-Architecture & Key Files (Caverns of Tob)
-src/components/CavernsOfTobScreen.tsx — monolithic UI/canvas/modal host (~7,500+ lines).
+## Architecture & Key Files (Caverns of Tob)
+- `src/components/CavernsOfTobScreen.tsx` — monolithic UI/canvas/modal host (~7,500+ lines).
+- `src/utils/tobEngine.ts` — central simulation state, turn loop, actions, and worldgen.
+- `src/utils/tob/` — modular domain helpers (`tobArsenal.ts`, `tobArtifacts.ts`, `tobBestiary.ts`, `tobBuilds.ts`, `tobChrono.ts`, `tobCombat.ts`, `tobCooking.ts`, `tobEndgame.ts`, `tobFactions.ts`, `tobGadgets.ts`, `tobHistory.ts`, `tobLiquids.ts`, `tobLore.ts`, `tobMind.ts`, `tobPathfinding.ts`, `tobStorage.ts`, `tobTrade.ts`, `tobVillages.ts`, `tobZones.ts`).
 
-src/utils/tobEngine.ts — central simulation state, turn loop, actions, and worldgen.
+## Codebase Conventions & Known Pitfalls
+- **Locate by symbol, never by line number.** `CavernsOfTobScreen.tsx` and `tobEngine.ts` shift constantly; always inspect exact anchors before patching.
+- **Check `src/utils/tob/*` before adding logic to `tobEngine.ts`.** Keep specialized subsystems modular and avoid writing duplicate helpers or competing `useEffect` hooks.
+- **Deterministic RNG only.** Use the state's seeded RNG (`nextRand`, `randInt`, `pickOne`) for all simulation, combat, and worldgen rolls—never `Math.random()`.
+- **Unified Modal Chrome:** All Tob modals (Inventory, Campfire, Journal, Factions, Trade, Skills) share the dark-teal monospace shell (`bg-[#08151a]`, `#1f444f` dividers, compact `px-3 py-1.5` header bar, independent scroll panes, footer keycap hints, `[ESC]` close). Match this shell on any new or edited modal.
+- **Encoding hygiene:** Preserve UTF-8 cleanly when editing via scripts (watch for mojibake `?` artifacts replacing em-dashes, middots, or glyphs like `Ω`).
 
-src/utils/tob/ — modular domain helpers (tobArsenal.ts, tobArtifacts.ts, tobBestiary.ts, tobBuilds.ts, tobChrono.ts, tobCombat.ts, tobCooking.ts, tobEndgame.ts, tobFactions.ts, tobGadgets.ts, tobHistory.ts, tobLiquids.ts, tobLore.ts, tobMind.ts, tobPathfinding.ts, tobStorage.ts, tobVillages.ts, tobZones.ts).
-
-Codebase Conventions & Known Pitfalls
-Locate by symbol, never by line number. CavernsOfTobScreen.tsx and tobEngine.ts shift constantly; always inspect exact anchors before patching.
-
-Check src/utils/tob/* before adding logic to tobEngine.ts. Keep specialized subsystems modular and avoid writing duplicate helpers or competing useEffect hooks.
-
-Deterministic RNG only. Use the state's seeded RNG (nextRand, randInt, pickOne) for all simulation, combat, and worldgen rolls—never Math.random().
-
-Unified Modal Chrome: All Tob modals (Inventory, Campfire, Journal, Factions, Trade, Skills) share the dark-teal monospace shell (bg-[#08151a], #1f444f dividers, compact px-3 py-1.5 header bar, independent scroll panes, footer keycap hints, [ESC] close). Match this shell on any new or edited modal.
-
-Encoding hygiene: Preserve UTF-8 cleanly when editing via scripts (watch for mojibake ? artifacts replacing em-dashes, middots, or glyphs like Ω).
-
-Multi-Agent Handoff Discipline
+## Multi-Agent Handoff Discipline
 Work alternates between Claude Code and Gemini across separate context windows. When completing a milestone or phase segment, provide a concise handoff summary containing:
-
-Files modified and commit status.
-
-New exported helpers/types and their contracts.
-
-Invariants the next segment must preserve (e.g., avoiding double-applied stat modifiers).
-
-Any out-of-scope bugs spotted along the way.
+1. Files modified and commit status.
+2. New exported helpers/types and their contracts.
+3. Invariants the next segment must preserve (e.g., avoiding double-applied stat modifiers).
+4. Any out-of-scope bugs spotted along the way.
