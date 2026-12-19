@@ -89,6 +89,9 @@ import {
   SKILL_DEFS,
   SkillId,
   performToggleSprint,
+  performReleaseDomination,
+  getDominationStatus,
+  getBaseMutationRank,
   performWait,
   performWaterRitual,
   TobAudioCue,
@@ -2281,7 +2284,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       setTargetingAbility(abId);
       if (MUTATION_DEFS[abId].targetKind === 'enemy') {
         const visibleEnemy = game.enemies.find(
-          (e) => !e.isFollower && !e.isMerchant && game.visible[idxOf(e.x, e.y)] === 1
+          (e) => !e.isFollower && !e.isMerchant && !e.isDormantBody && game.visible[idxOf(e.x, e.y)] === 1
         );
         setLookCursor(
           visibleEnemy ? { x: visibleEnemy.x, y: visibleEnemy.y } : { x: game.player.x, y: game.player.y }
@@ -2417,6 +2420,14 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       if (showControlsGuide) return;
 
       if (game.viewMode === 'local' && !showInventory && !showFactions && !showJournal && !showSkills && !showCampfire && !showNook) {
+        if (game.domination && !e.ctrlKey && !e.altKey && (e.key === 'r' || e.key === 'R')) {
+          e.preventDefault();
+          setTargetingAbility(null);
+          setTargetingMissile(false);
+          setLookCursor(null);
+          applyUpdate((prev) => performReleaseDomination(prev));
+          return;
+        }
         if (e.key === 'Tab') {
           e.preventDefault();
           applyUpdate((prev) => performCycleTargetLock(prev));
@@ -3261,6 +3272,30 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       ctx.restore();
     }
 
+    const drawCreature = (creature: TobActor, tint: string, px: number, py: number) => {
+      const slug = creature.isMerchant ? undefined : creature.spriteSlug;
+      const specialGrid = slug ? SPECIAL_ENEMY_GRIDS[slug] : null;
+      const sprite = !specialGrid && slug ? getSprite(slug, tint) : null;
+      if (specialGrid) {
+        drawPixelSprite(
+          ctx,
+          specialGrid,
+          creature.isBoss
+            ? { G: '#facc15', Y: '#fef08a', C: '#e2e8f0', H: '#38bdf8', M: '#0f172a' }
+            : { M: tint, C: '#cbd5e1', H: '#f8fafc', G: '#22d3ee', E: '#ef4444' },
+          px,
+          py,
+          TILE_W,
+          TILE_H,
+          1
+        );
+      } else if (sprite) {
+        ctx.drawImage(sprite, px, py);
+      } else {
+        drawFallbackEnemySprite(ctx, creature, tint, px, py);
+      }
+    };
+
     for (const enemy of game.enemies) {
       if (game.visible[idxOf(enemy.x, enemy.y)] !== 1) continue;
       const px = enemy.x * TILE_W;
@@ -3327,25 +3362,20 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         ctx.lineWidth = 1;
         ctx.strokeRect(px + 0.5, py + 0.5, TILE_W - 1, TILE_H - 1);
       }
-      const specialGrid = !enemy.isMerchant && enemy.spriteSlug ? SPECIAL_ENEMY_GRIDS[enemy.spriteSlug] : null;
-      const sprite = !specialGrid && !enemy.isMerchant && enemy.spriteSlug ? getSprite(enemy.spriteSlug, tint) : null;
-      if (specialGrid) {
-        drawPixelSprite(
-          ctx,
-          specialGrid,
-          enemy.isBoss
-            ? { G: '#facc15', Y: '#fef08a', C: '#e2e8f0', H: '#38bdf8', M: '#0f172a' }
-            : { M: tint, C: '#cbd5e1', H: '#f8fafc', G: '#22d3ee', E: '#ef4444' },
-          px,
-          py,
-          TILE_W,
-          TILE_H,
-          1
-        );
-      } else if (sprite) {
-        ctx.drawImage(sprite, px, py);
+      if (enemy.isDormantBody || enemy.isTemporalClone) {
+        // Your own body (empty) or an echo of it: same figure, half there.
+        ctx.save();
+        ctx.globalAlpha = enemy.isDormantBody ? 0.6 : 0.75;
+        drawPilgrimOnCanvas(ctx, enemy, px, py, TILE_W, TILE_H);
+        ctx.restore();
+        ctx.save();
+        ctx.setLineDash([2, 3]);
+        ctx.strokeStyle = enemy.isDormantBody ? '#e879f9' : '#a78bfa';
+        ctx.lineWidth = enemy.isDormantBody ? 2 : 1;
+        ctx.strokeRect(px + 1, py + 1, TILE_W - 2, TILE_H - 2);
+        ctx.restore();
       } else {
-        drawFallbackEnemySprite(ctx, enemy, tint, px, py);
+        drawCreature(enemy, tint, px, py);
       }
 
       if (enemy.hp < enemy.maxHp) {
@@ -3364,8 +3394,15 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       const tint = p.hitFlash > 0 ? '#f87171' : p.color;
       ctx.fillStyle = 'rgba(254, 240, 138, 0.12)';
       ctx.fillRect(px + 1, py + 1, TILE_W - 2, TILE_H - 2);
-      void tint;
-      drawPilgrimOnCanvas(ctx, p, px, py, TILE_W, TILE_H);
+      if (p.id === 'player') {
+        drawPilgrimOnCanvas(ctx, p, px, py, TILE_W, TILE_H);
+      } else {
+        // Wearing someone else (dominating, or trapped in a host for good).
+        drawCreature(p, tint, px, py);
+        ctx.strokeStyle = '#e879f9';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(px + 1, py + 1, TILE_W - 2, TILE_H - 2);
+      }
     }
 
     for (const pop of game.recentPopups) {
@@ -5187,6 +5224,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     return { x: inspectTarget.x, y: inspectTarget.y, tile, actor, items, isVis };
   })();
 
+  const dominationStatus = getDominationStatus(game);
+
   const passiveBadges = [
     ...(p.genotype === 'truekin'
       ? getInstalledCybernetics(p).map((cid) => CYBERNETIC_DEFS[cid].name)
@@ -5482,6 +5521,44 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
             className="w-full h-full block cursor-crosshair"
           />
 
+          {/* Domination banner: always visible while piloting, so the player never forgets whose body this is */}
+          {dominationStatus && !game.gameOver && (
+            <div className="absolute top-2.5 left-2.5 z-10 w-[300px] bg-[#140a1c]/95 border border-[#e879f9] px-2.5 py-2 text-[11px] shadow-lg space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold uppercase tracking-wider text-[#f5d0fe] truncate" title={dominationStatus.hostName}>
+                  Piloting: {dominationStatus.hostName}
+                </span>
+                <span className={`font-bold shrink-0 ${dominationStatus.turnsLeft <= 5 ? 'text-[#f87171]' : 'text-[#e879f9]'}`}>
+                  {dominationStatus.turnsLeft}t
+                </span>
+              </div>
+              <div>
+                <div className="flex items-center justify-between text-[10px] text-[#c9a8d6]">
+                  <span>Your body</span>
+                  <span>
+                    HP <strong className="text-white">{dominationStatus.bodyHp}/{dominationStatus.bodyMaxHp}</strong>
+                  </span>
+                </div>
+                <div className="w-full h-1.5 mt-0.5 bg-[#1b0c1e] border border-[#4a2757]">
+                  <div
+                    className="h-full bg-[#e879f9]"
+                    style={{ width: `${Math.max(0, Math.min(100, Math.round((dominationStatus.bodyHp / Math.max(1, dominationStatus.bodyMaxHp)) * 100)))}%` }}
+                  />
+                </div>
+                <div className="text-[10px] text-[#a98ab5] mt-0.5">
+                  {dominationStatus.painLeft} more damage to it breaks the tether
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => applyUpdate((prev) => performReleaseDomination(prev))}
+                className="w-full py-1 bg-[#2b1240] hover:bg-[#3f1b5e] border border-[#e879f9] text-[10px] font-bold uppercase text-[#fae8ff] cursor-pointer"
+              >
+                Return to your body [R]
+              </button>
+            </div>
+          )}
+
           {/* Floating Qud Inspect Card (Hover or Look) */}
           {inspectCardData && !game.gameOver && !showInventory && !showFactions && !showJournal && !showSkills && !showCampfire && !showNook && !tradeNpc && (
             <div className="pointer-events-none absolute top-2.5 right-2.5 z-10 w-[238px] bg-[#061216]/95 border border-[#2d6270] p-2.5 text-[11px] shadow-lg space-y-1.5">
@@ -5526,7 +5603,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                   <div className="space-y-1">
                     <div className="flex items-center justify-between text-[10px]">
                       <span className={`font-bold uppercase ${a.isFollower ? 'text-[#38bdf8]' : a.isMerchant ? 'text-[#5eead4]' : hostile ? 'text-[#f87171]' : 'text-[#fde047]'}`}>
-                        {a.isFollower ? 'Companion' : a.isMerchant ? 'Water-Keeper' : hostile ? 'Hostile' : 'Neutral'}
+                        {a.isDormantBody ? 'Your empty body' : a.isFollower && a.beguiled ? 'Thrall' : a.isFollower ? 'Companion' : a.isMerchant ? 'Water-Keeper' : hostile ? 'Hostile' : 'Neutral'}
                       </span>
                       <span className="text-[#9ec2cb]">
                         HP <strong className="text-white">{a.hp}/{a.maxHp}</strong>
@@ -5828,6 +5905,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                     <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">Shift+C / J / D</span><span className="text-[#d7eef2] text-right">Charge / Juke / Disarm</span></div>
                     <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">P / V</span><span className="text-[#d7eef2] text-right">Sprint (+100 MS) / Blade Stance</span></div>
                     <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">1 / 2 / 3</span><span className="text-[#d7eef2] text-right">Active Mutations / Abilities</span></div>
+                    <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">R</span><span className="text-[#d7eef2] text-right">Return to Own Body (Dominating)</span></div>
                   </div>
 
                   <div className="bg-[#050e11] border border-[#1d3f49] p-3 space-y-1.5">
@@ -6772,7 +6850,9 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                         <div className="flex-1 overflow-y-auto p-3 grid grid-cols-2 gap-2 content-start">
                           {ALL_MUTATIONS.map((mid) => {
                             const def = MUTATION_DEFS[mid];
-                            const rank = getMutationRank(p, mid);
+                            // Rank-ups buy base rank; Ego then bends mental mutations above or below it.
+                            const rank = getBaseMutationRank(p, mid);
+                            const effRank = getMutationRank(p, mid);
                             const owned = rank > 0;
                             const maxed = rank >= 5;
                             const morphLocked =
@@ -6795,8 +6875,12 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                                     <span className={`text-[11px] font-bold truncate ${owned ? 'text-[#f0abfc]' : 'text-[#cbd5e1]'}`}>
                                       {def.name}
                                     </span>
-                                    <span className="text-[10px] font-bold text-[#fde047] shrink-0">
+                                    <span
+                                      className="text-[10px] font-bold text-[#fde047] shrink-0"
+                                      title={owned && effRank !== rank ? `Base rank ${rank}, effective rank ${effRank} from Ego` : undefined}
+                                    >
                                       {owned ? `R${rank}/5` : 'Latent'}
+                                      {owned && effRank !== rank && <span className="text-[#e879f9]"> (eff {effRank})</span>}
                                     </span>
                                   </div>
                                   <div className="text-[10px] text-[#9ec2cb] mt-0.5 leading-snug">{def.summary}</div>
@@ -7662,6 +7746,9 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
           const missileAmmo = getActorAmmoCount(p, missileAmmoKind);
           const stance = p.stance ?? 'dueling';
           const effectChips: EffectChip[] = [
+            ...(dominationStatus
+              ? [{ key: 'dominating', label: `PILOTING ${dominationStatus.turnsLeft}t`, tone: '#e879f9', title: `Dominating ${dominationStatus.hostName}. Press R to return.` }]
+              : []),
             ...(game.isLost ? [{ key: 'lost', label: `LOST ${game.lostTurns}t`, tone: '#f59e0b', title: 'Lost in the wilds' }] : []),
             ...((p.burnTurns ?? 0) > 0 ? [{ key: 'burn', label: `BURN ${p.burnTurns}t`, tone: '#fb923c', title: 'Burning' }] : []),
             ...((p.freezeTurns ?? 0) > 0 ? [{ key: 'frozen', label: `FROZEN ${p.freezeTurns}t`, tone: '#67e8f9', title: 'Frozen' }] : []),

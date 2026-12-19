@@ -118,6 +118,12 @@ export interface ChronoActorLike<
   isBoss?: boolean;
   isTemporalClone?: boolean;
   temporalTurnsLeft?: number;
+  attrs?: object;
+  mutations?: string[];
+  mutationRanks?: object;
+  skills?: string[];
+  abilities?: Array<{ id: string; cooldownLeft: number }>;
+  mealBuff?: object | null;
   forceBubbleTurns?: number;
   phaseTurns?: number;
   shadeTurns: number;
@@ -193,6 +199,13 @@ export function pickPolygelTarget<
   return equippedCandidates[0] ?? null;
 }
 
+/** Abilities an echo must not inherit: they spawn actors, move minds, or spend the caster's own life. */
+const FUGUE_BLOCKED_ABILITIES = new Set(['temporal_fugue', 'domination', 'beguiling', 'borrowed_years']);
+
+/**
+ * Builds one Temporal Fugue echo: same body, gear (fresh item ids), mutations and ready powers,
+ * but none of the caster's ailments, pack, water, or nested object references.
+ */
 export function buildTemporalCloneActor<
   TItem extends ChronoItemLike,
   TPart extends ChronoBodyPartLike<TItem>,
@@ -228,6 +241,36 @@ export function buildTemporalCloneActor<
     bodyParts: clonedParts,
     inventory: [],
     shopStock: undefined,
+    attrs: player.attrs ? { ...player.attrs } : player.attrs,
+    mutations: player.mutations ? [...player.mutations] : player.mutations,
+    mutationRanks: player.mutationRanks ? { ...player.mutationRanks } : player.mutationRanks,
+    skills: player.skills ? [...player.skills] : player.skills,
+    abilities: (player.abilities ?? [])
+      .filter((ab) => !FUGUE_BLOCKED_ABILITIES.has(ab.id))
+      .map((ab) => ({ ...ab, cooldownLeft: 0 })),
+    mealBuff: player.mealBuff ? { ...player.mealBuff } : null,
+    customMeal: null,
+    combatCooldowns: undefined,
+    flasks: undefined,
+    waterDrams: 0,
+    thirst: 0,
+    ammo: 0,
+    ammoPool: undefined,
+    energy: 0,
+    temp: 25,
+    bleedTurns: 0,
+    burnTurns: 0,
+    freezeTurns: 0,
+    poisonTurns: 0,
+    stunTurns: 0,
+    phaseTurns: 0,
+    forceBubbleTurns: 0,
+    shadeTurns: 0,
+    sprintTurns: 0,
+    salveTurns: 0,
+    hitFlash: 0,
+    aiState: 'idle',
+    lastSeenPlayer: null,
   };
 }
 

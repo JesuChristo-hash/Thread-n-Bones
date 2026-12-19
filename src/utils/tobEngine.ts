@@ -10,6 +10,7 @@ import {
   getFactionDisplayName,
   getFactionStanding,
   areActorsHostile,
+  hasTileLineOfSight,
   selectNpcTarget,
 } from './tob/tobFactions';
 
@@ -135,6 +136,25 @@ import {
 } from './tob/tobMind';
 
 export type { DominationLink };
+
+import {
+  findPhaseExit,
+  getBeguilingCooldown,
+  getBeguilingProfile,
+  getBorrowedYearsCooldown,
+  getBorrowedYearsHealFraction,
+  getDischargeStunChance,
+  getDominationCooldown,
+  getDominationDuration,
+  getDowsingCooldown,
+  getElectricalProfile,
+  getFugueCooldownFloor,
+  getFugueProfile,
+  getHornsProfile,
+  getPhasingProfile,
+  getRecallXpMultiplier,
+  getTetherPainThreshold,
+} from './tob/tobMutations';
 
 import {
   COOKING_INGREDIENT_OPTIONS,
@@ -536,7 +556,7 @@ export const MUTATION_DEFS: Record<MutationId, MutationDef> = {
     category: 'physical',
     active: false,
     cooldown: 0,
-    summary: 'Jagged cranial horns that deliver a bonus goring strike (1d6, PV 6) in melee.',
+    summary: 'Jagged cranial horns: a bonus gore in melee that can open a bleed. On a Charge they always swing, pierce deeper and bleed. Dice, PV and bleed grow with rank.',
   },
   light_manipulation: {
     id: 'light_manipulation',
@@ -564,7 +584,7 @@ export const MUTATION_DEFS: Record<MutationId, MutationDef> = {
     active: true,
     targetKind: 'enemy',
     cooldown: 22,
-    summary: 'Enthrall a visible creature into fighting as your loyal follower.',
+    summary: 'Enthrall a visible creature (Ego vs Mental Armor) into fighting for you, toughened by your will. Holds 1 thrall, 2 at effective rank 4, 3 at 8; the oldest slips free.',
   },
 wings: {
     id: 'wings',
@@ -580,8 +600,9 @@ wings: {
     category: 'physical',
     active: true,
     targetKind: 'self',
-    cooldown: 10,
-    summary: 'Discharge arcing volts to every hostile within 3 tiles (2d6+EGO, bypasses AV, stun chance).',
+    cooldown: 3,
+    maxCharges: 4,
+    summary: 'Your body is a capacitor: charge builds by itself. Discharge all of it into every hostile within 3 tiles (1d4+ per charge, bypasses AV, can stun). Resists shock; a full capacitor slowly refills drained power cells.',
   },
   force_bubble: {
     id: 'force_bubble',
@@ -598,8 +619,8 @@ wings: {
     category: 'physical',
     active: true,
     targetKind: 'self',
-    cooldown: 18,
-    summary: 'Shift out of phase for 4+rank turns, drifting through solid walls and sealed vault doors.',
+    cooldown: 28,
+    summary: 'Shift out of phase for 4+rank turns: drift through solid matter, untouched by weapons, bolts and burning ground. Striking a foe pulls you back into phase; ending inside rock shunts you out for damage.',
   },
   domination: {
     id: 'domination',
@@ -608,7 +629,7 @@ wings: {
     active: true,
     targetKind: 'enemy',
     cooldown: 35,
-    summary: 'Project your mind into a target creature for 25 turns. Die in the host to snap back; lose your original body and you are trapped forever.',
+    summary: 'Pilot a creature (Ego vs Mental Armor) while your own body lies dormant. Returning [R], host death, leaving the zone, or pain in your body snaps you back. If your body dies, you are trapped in the host.',
   },
   temporal_fugue: {
     id: 'temporal_fugue',
@@ -617,7 +638,7 @@ wings: {
     active: true,
     targetKind: 'self',
     cooldown: 28,
-    summary: 'Pulls 1–4 armed temporal clones of yourself from adjacent timelines to fight beside you before dissolving.',
+    summary: 'Pulls 1–4 armed temporal clones of yourself from adjacent timelines. They fight with your gear and combat powers, then dissolve before you can call the next set.',
   },
   brine_gills: {
     id: 'brine_gills',
@@ -675,7 +696,7 @@ wings: {
     active: true,
     targetKind: 'self',
     cooldown: 40,
-    summary: 'Listen to where the water wants to go. Reveals every stairway, liquid pool and hidden cache in the zone.',
+    summary: 'Listen to where the water wants to go. Reveals every stairway, liquid pool and hidden cache in the zone. Rank shortens the cooldown.',
   },
   kinetic_lash: {
     id: 'kinetic_lash',
@@ -702,7 +723,7 @@ wings: {
     active: true,
     targetKind: 'self',
     cooldown: 30,
-    summary: 'Spend your future to survive the present: restore 40% Max HP and stop bleeding, but permanently lose 1 Max HP.',
+    summary: 'Spend your future to survive the present: restore 40% Max HP (+5% per rank) and stop bleeding, but permanently lose 1 Max HP.',
   },
   afterimage: {
     id: 'afterimage',
@@ -718,7 +739,7 @@ wings: {
     category: 'mental',
     active: false,
     cooldown: 0,
-    summary: 'Your forebears\' lessons surface when you need them: +25% experience from every kill.',
+    summary: 'Your forebears\' lessons surface when you need them: +25% experience from every kill (+5% per rank).',
   },
 };
 
@@ -1009,6 +1030,8 @@ export interface TobActor {
   bossPhase?: number;
   isTemporalClone?: boolean;
   temporalTurnsLeft?: number;
+  /** Set while held by Beguiling (as opposed to hired, recruited or summoned followers). */
+  beguiled?: { fromFaction: FactionId; sinceTurn: number; bonusHp: number };
 }
 
 export interface LogEntry {
@@ -2712,6 +2735,12 @@ export function getActorEffectiveEgo(actor: TobActor): number {
   return computeEffectiveEgo(actor);
 }
 
+/** Rank as bought with Mutation Points (1-5), before Ego bends mental mutations. */
+export function getBaseMutationRank(actor: TobActor, id: MutationId): number {
+  if (!actor.mutations.includes(id)) return 0;
+  return Math.max(1, actor.mutationRanks?.[id] ?? 1);
+}
+
 export function getEffectiveMutationRank(actor: TobActor, id: MutationId): number {
   if (!actor.mutations.includes(id)) return 0;
   const base = Math.max(1, actor.mutationRanks?.[id] ?? 1);
@@ -3033,6 +3062,11 @@ export interface WeaponProfile {
   canDismember: boolean;
   weaponClass?: WeaponClass;
   mod?: WeaponModKind;
+  /** Chance for a penetrating hit to open a bleed, and how long it runs. */
+  bleedChance?: number;
+  bleedTurns?: number;
+  /** Extra penetration when charging. Weapons with this never skip their swing on a charge. */
+  chargePV?: number;
 }
 
 export function getActorEffectiveQuickness(actor: TobActor): number {
@@ -3148,14 +3182,20 @@ export function getActorWeapons(actor: TobActor): WeaponProfile[] {
   if (actor.mutations.includes('horns')) {
     const head = actor.bodyParts.find((bp) => bp.slot === 'head');
     if (!head || !head.severed) {
+      const horns = getHornsProfile(getMutationRank(actor, 'horns'));
       weapons.push({
         name: 'jagged horns',
         diceCount: 1,
-        diceSides: 6,
-        dmgBonus: 0,
-        pv: Math.max(1, Math.min(9, 6 + strBonus)),
-        hitBonus: 0,
+        diceSides: horns.diceSides,
+        dmgBonus: horns.dmgBonus,
+        pv: Math.max(1, Math.min(horns.maxPV, horns.basePV + strBonus)),
+        maxPV: horns.maxPV,
+        uncappedPV: Math.max(1, horns.basePV + strBonus),
+        hitBonus: horns.hitBonus,
         canDismember: false,
+        bleedChance: horns.bleedChance,
+        bleedTurns: horns.bleedTurns,
+        chargePV: horns.chargePV,
       });
     }
   }
@@ -4812,7 +4852,7 @@ function checkQuestProgress(state: TobGameState): void {
 
     if (progress >= q.targetCount) {
       changed = true;
-      state.player.waterDrams += q.rewardDrams;
+      getPilotBody(state).waterDrams += q.rewardDrams;
       state.player.xp += q.rewardXp;
       state.factionRep.merchants = (state.factionRep.merchants ?? 0) + 50;
       pushLog(
@@ -5286,9 +5326,11 @@ function attemptDismember(
   victimLimb.severed = true;
   victimLimb.regrowTurns = defender.mutations.includes('regeneration') ? 30 : 0;
 
+  // A Fugue echo's gear is a copy of the caster's: it dissolves with the limb, never drops.
+  const isEcho = Boolean(defender.isTemporalClone);
   if (victimLimb.equipped) {
     const droppedEq: TobItem = { ...victimLimb.equipped, x: defender.x, y: defender.y };
-    state.groundItems.push(droppedEq);
+    if (!isEcho) state.groundItems.push(droppedEq);
     victimLimb.equipped = null;
   }
 
@@ -5310,7 +5352,7 @@ function attemptDismember(
     x: defender.x,
     y: defender.y,
   };
-  state.groundItems.push(limbItem);
+  if (!isEcho) state.groundItems.push(limbItem);
 
   defender.bleedTurns = Math.max(defender.bleedTurns, 6);
   const cell = state.tiles[idxOf(defender.x, defender.y)];
@@ -5341,6 +5383,18 @@ function resolveSingleWeaponSwing(
   bonusPV = 0
 ): void {
   if (defender.hp <= 0) return;
+
+  if (isOutOfPhaseWith(defender, attacker) && !weapon.name.toLowerCase().includes('phase cannon')) {
+    if (!isOffhand && (defender.isPlayer || attacker.isPlayer || state.visible[idxOf(defender.x, defender.y)] === 1)) {
+      pushLog(
+        state,
+        `${attacker.isPlayer ? 'Your' : `The ${attacker.name}'s`} ${weapon.name} passes straight through ${defender.isPlayer ? 'your' : `the ${defender.name}'s`} phase-shifted body.`,
+        'mutation'
+      );
+      state.recentPopups.push({ x: defender.x, y: defender.y, text: 'OUT OF PHASE', color: '#c084fc' });
+    }
+    return;
+  }
 
   if ((defender.forceBubbleTurns ?? 0) > 0 && !canPierceForceBubble(attacker, weapon.name)) {
     const label = defender.isPlayer ? 'Your Force Bubble' : `The ${defender.name}'s chrome forcefield`;
@@ -5440,7 +5494,7 @@ function resolveSingleWeaponSwing(
   }
 
   if (weapon.name.includes('Electrified')) {
-    const voltDmg = randInt(state, 1, 4);
+    const voltDmg = absorbShock(state, defender, randInt(state, 1, 4));
     defender.hp -= voltDmg;
     if (isObserved) {
       state.recentPopups.push({ x: defender.x, y: defender.y, text: `-${voltDmg} VOLT`, color: '#38bdf8' });
@@ -5456,7 +5510,7 @@ function resolveSingleWeaponSwing(
           isConductiveLiquid(state.tiles[idxOf(a.x, a.y)]?.liquid)
       );
       for (const arcT of arcTargets) {
-        const arcDmg = randInt(state, 2, 5);
+        const arcDmg = absorbShock(state, arcT, randInt(state, 2, 5));
         arcT.hp -= arcDmg;
         if (isObserved || arcT.isPlayer) {
           pushLog(state, `Current arcs across the liquid pool into ${arcT.isPlayer ? 'you' : arcT.name} (-${arcDmg} HP)!`, 'mutation');
@@ -5469,6 +5523,14 @@ function resolveSingleWeaponSwing(
   if (weapon.name.includes('Serrated') && defender.hp > 0 && nextRand(state) < 0.45) {
     defender.bleedTurns = Math.max(defender.bleedTurns, 3);
     if (isObserved) state.recentPopups.push({ x: defender.x, y: defender.y, text: 'SERRATED BLEED', color: '#f87171' });
+  }
+  if (
+    weapon.bleedChance !== undefined &&
+    defender.hp > 0 &&
+    (weapon.bleedChance >= 1 || nextRand(state) < weapon.bleedChance)
+  ) {
+    defender.bleedTurns = Math.max(defender.bleedTurns, weapon.bleedTurns ?? 3);
+    if (isObserved) state.recentPopups.push({ x: defender.x, y: defender.y, text: 'GORED', color: '#f87171' });
   }
   if (weapon.mod === 'flaming' || weapon.name.includes('Flaming') || weapon.name.includes('Laser')) {
     defender.temp = (defender.temp ?? 25) + 45;
@@ -5596,28 +5658,36 @@ function resolveSingleWeaponSwing(
 
   if (defender.hp <= 0) {
     if (defender.isPlayer) {
-      if (snapBackFromDomination(state, 'Host body destroyed! Your mind snaps violently back to your original frame.')) {
-        return;
+      if (killPlayer(state, `Slain by ${attacker.name} in ${state.zoneName}`)) {
+        pushLog(state, `You perish in the dark. (${state.deathCause})`, 'damage');
       }
-      state.gameOver = true;
-      state.deathCause = `Slain by ${attacker.name} in ${state.zoneName}`;
-      pushLog(state, `You perish in the dark. (${state.deathCause})`, 'damage');
-      state.pendingAudio.push('death');
     } else {
       handleEnemyDeath(state, defender, attacker);
     }
   }
 }
 
+/** True when blows aimed at `target` find nothing solid to land on. */
+function isOutOfPhaseWith(target: TobActor, attacker: TobActor): boolean {
+  return (target.phaseTurns ?? 0) > 0 && (attacker.phaseTurns ?? 0) <= 0;
+}
+
 function resolveMeleeAttack(
   state: TobGameState,
   attacker: TobActor,
   defender: TobActor,
-  bonusPV = 0
+  bonusPV = 0,
+  isCharge = false
 ): void {
   const weapons = getActorWeapons(attacker);
   for (let i = 0; i < weapons.length; i++) {
     if (defender.hp <= 0 || state.gameOver) break;
+    const chargePV = isCharge ? weapons[i].chargePV : undefined;
+    if (chargePV !== undefined) {
+      // Horns lead a charge: they always swing, at full accuracy, and a piercing hit always bleeds.
+      resolveSingleWeaponSwing(state, attacker, defender, { ...weapons[i], bleedChance: 1 }, false, bonusPV + chargePV);
+      continue;
+    }
     const offhandChance =
       i > 0 &&
       attacker.isPlayer &&
@@ -5628,13 +5698,212 @@ function resolveMeleeAttack(
     if (i > 0 && nextRand(state) > offhandChance) continue;
     resolveSingleWeaponSwing(state, attacker, defender, weapons[i], i > 0, bonusPV);
   }
+  endPhaseOnStrike(state, attacker);
+}
+
+/** Landing a blow takes solid hands: attacking from out of phase ends the phase. */
+function endPhaseOnStrike(state: TobGameState, attacker: TobActor): void {
+  if ((attacker.phaseTurns ?? 0) <= 0 || attacker.hp <= 0 || state.gameOver) return;
+  attacker.phaseTurns = 0;
+  if (attacker.isPlayer) pushLog(state, 'The blow drags you back into phase with the world.', 'mutation');
+  settlePhaseExit(state, attacker);
+}
+
+function findOpenTileNear(state: TobGameState, fromX: number, fromY: number): { x: number; y: number } | null {
+  return findPhaseExit(
+    fromX,
+    fromY,
+    MAP_W,
+    MAP_H,
+    (x, y) => isWalkableTile(state.tiles[idxOf(x, y)].kind) && !getActorAt(state, x, y),
+    (x, y) => {
+      const t = state.tiles[idxOf(x, y)];
+      return (t.fireTurns ?? 0) > 0 || t.liquid?.kind === 'acid' || t.liquid?.kind === 'lava';
+    }
+  );
+}
+
+/**
+ * Player and `other` trade tiles. A phased player may be standing in solid rock, where an in-phase
+ * creature cannot go: it steps aside to the nearest open tile instead of being entombed.
+ */
+function swapPlacesWithPlayer(state: TobGameState, other: TobActor): void {
+  const { x: fromX, y: fromY } = state.player;
+  state.player.x = other.x;
+  state.player.y = other.y;
+  other.x = fromX;
+  other.y = fromY;
+  if (isWalkableTile(state.tiles[idxOf(fromX, fromY)].kind) || (other.phaseTurns ?? 0) > 0) return;
+  const aside = findOpenTileNear(state, state.player.x, state.player.y);
+  if (aside) {
+    other.x = aside.x;
+    other.y = aside.y;
+  }
+}
+
+/**
+ * Call whenever an actor's phase ends, for any reason. If they are inside solid matter they are
+ * shunted to the nearest open tile, for rank-reduced damage that can never kill.
+ * Returns true if a shunt happened.
+ */
+function settlePhaseExit(state: TobGameState, actor: TobActor): boolean {
+  const here = state.tiles[idxOf(actor.x, actor.y)];
+  if (isWalkableTile(here.kind)) return false;
+  const exit = findOpenTileNear(state, actor.x, actor.y);
+  if (exit) {
+    actor.x = exit.x;
+    actor.y = exit.y;
+  } else {
+    here.kind = 'rubble';
+  }
+  const rank = Math.max(1, getMutationRank(actor, 'phasing'));
+  const dmg = Math.min(getPhasingProfile(rank).shuntDamage, Math.max(0, actor.hp - 1));
+  actor.hp -= dmg;
+  actor.hitFlash = 1;
+  if (actor.isPlayer) {
+    pushLog(state, `PHASE COLLAPSE! Solid matter closes around you and spits you out (-${dmg} HP)!`, 'damage');
+    state.pendingAudio.push('hurt');
+  }
+  state.recentPopups.push({ x: actor.x, y: actor.y, text: `SHUNT -${dmg}`, color: '#f87171' });
+  return true;
+}
+
+/** Electrical Generation drinks part of any shock and banks it as charge. Returns the damage left. */
+function absorbShock(state: TobGameState, actor: TobActor, dmg: number): number {
+  const rank = getMutationRank(actor, 'electrical_generation');
+  if (rank <= 0 || dmg <= 0) return dmg;
+  const ab = actor.abilities.find((a) => a.id === 'electrical_generation');
+  if (ab && ab.charges < ab.maxCharges) {
+    actor.abilities = actor.abilities.map((a) => (a === ab ? { ...a, charges: a.charges + 1 } : a));
+    state.recentPopups.push({ x: actor.x, y: actor.y, text: '+1 CHARGE', color: '#38bdf8' });
+  }
+  return Math.max(0, Math.round(dmg * (1 - getElectricalProfile(rank).shockResist)));
+}
+
+/** Spends the whole capacitor on every hostile in reach. Returns false (spending nothing) if none are. */
+function dischargeVoltaic(state: TobGameState, source: TobActor): boolean {
+  const ab = source.abilities.find((a) => a.id === 'electrical_generation');
+  if (!ab || ab.charges <= 0) return false;
+  const profile = getElectricalProfile(getMutationRank(source, 'electrical_generation'));
+  const hits = state.enemies.filter(
+    (e) =>
+      e.id !== source.id &&
+      isHostileToPlayer(state, e) &&
+      e.hp > 0 &&
+      Math.max(Math.abs(e.x - source.x), Math.abs(e.y - source.y)) <= profile.radius
+  );
+  if (hits.length === 0) return false;
+
+  const spent = ab.charges;
+  const cooldownLeft = applyWillpowerCooldown(source, profile.cooldown);
+  source.abilities = source.abilities.map((a) =>
+    a === ab ? { ...a, charges: 0, rechargeCounter: 0, cooldownLeft } : a
+  );
+  for (const foe of hits) {
+    let dmg = 0;
+    for (let c = 0; c < spent; c++) dmg += randInt(state, 1, 4) + profile.dmgPerCharge;
+    foe.hp -= dmg;
+    foe.hitFlash = 1;
+    let stunNote = '';
+    if (foe.hp > 0 && nextRand(state) < getDischargeStunChance(spent)) {
+      foe.stunTurns = Math.max(foe.stunTurns ?? 0, 1);
+      stunNote = ' (STUNNED)';
+    }
+    pushLog(
+      state,
+      `${source.isPlayer ? 'Your' : `${source.name}'s`} ${spent}-charge discharge jolts the ${foe.name} for ${dmg} shock damage${stunNote}!`,
+      'crit'
+    );
+    state.recentPopups.push({ x: foe.x, y: foe.y, text: `-${dmg} ZAP`, color: '#38bdf8' });
+    if (foe.hp <= 0) handleEnemyDeath(state, foe, source);
+  }
+  return true;
+}
+
+/** Light Manipulation's lase beam, usable by the player or an echo of them. */
+function fireLaseBeam(state: TobGameState, source: TobActor, target: TobActor): boolean {
+  const ab = source.abilities.find((a) => a.id === 'light_manipulation');
+  if (!ab || ab.charges <= 0) return false;
+  const cooldownLeft = applyWillpowerCooldown(source, MUTATION_DEFS.light_manipulation.cooldown);
+  source.abilities = source.abilities.map((a) =>
+    a === ab ? { ...a, charges: a.charges - 1, cooldownLeft } : a
+  );
+  const lRank = getEffectiveMutationRank(source, 'light_manipulation');
+  const dmg = randInt(state, 1, 6) + randInt(state, 1, 6) + 1 + lRank;
+  target.hp -= dmg;
+  target.hitFlash = 1;
+  pushLog(
+    state,
+    `${source.isPlayer ? 'A' : `${source.name}'s`} searing lase beam strikes the ${target.name} for ${dmg} light damage!`,
+    'mutation'
+  );
+  state.recentPopups.push({ x: target.x, y: target.y, text: `-${dmg} LASE`, color: '#fde047' });
+  state.pendingAudio.push('mutation');
+  if (target.hp <= 0) handleEnemyDeath(state, target, source);
+  return true;
 }
 
 function scaleKillXp(player: TobActor, xp: number): number {
-  return player.mutations.includes('ancestral_recall') ? Math.round(xp * 1.25) : xp;
+  const rank = getEffectiveMutationRank(player, 'ancestral_recall');
+  // Round up so even a 1 XP kill is worth more.
+  return rank > 0 ? Math.ceil(xp * getRecallXpMultiplier(rank)) : xp;
+}
+
+/** Credits a kill and returns the XP actually earned. The pilot's memory counts, not the host's. */
+function awardKillXp(state: TobGameState, xp: number): number {
+  const gained = scaleKillXp(getPilotBody(state), xp);
+  state.player.xp += gained;
+  return gained;
+}
+
+function applyPlayerLevelUp(state: TobGameState): boolean {
+  // A borrowed body learns nothing: XP earned while piloting is banked and goes home with the mind.
+  if (state.domination) return false;
+  const xpNeeded = state.player.level * 100;
+  if (state.player.xp < xpNeeded) return false;
+  state.player.xp -= xpNeeded;
+  state.player.level += 1;
+  const hpGain = Math.max(4, 5 + attrMod(state.player.attrs.tou));
+  state.player.maxHp += hpGain;
+  state.player.hp = Math.min(state.player.maxHp, state.player.hp + hpGain);
+  let retroHp = 0;
+  if (state.player.level % 2 === 0) {
+    state.player.attrs.str += 1;
+    state.player.attrs.agi += 1;
+  } else {
+    const oldMod = attrMod(state.player.attrs.tou);
+    state.player.attrs.tou += 1;
+    if (attrMod(state.player.attrs.tou) > oldMod) {
+      retroHp = state.player.level;
+      state.player.maxHp += retroHp;
+      state.player.hp = Math.min(state.player.maxHp, state.player.hp + retroHp);
+    }
+  }
+  const spRes = computeLevelUpSpGain(state.player.attrs.int, state.player.spRemainder ?? 0);
+  const spGain = spRes.spGain;
+  state.player.spRemainder = spRes.nextRemainder;
+  state.player.skillPoints = (state.player.skillPoints ?? 0) + spGain;
+  const gainedMp = state.player.genotype === 'mutant';
+  if (gainedMp) {
+    state.player.mutationPoints = (state.player.mutationPoints ?? 0) + 1;
+  }
+  pushLog(
+    state,
+    `LEVEL UP! You reach Level ${state.player.level} (+${hpGain + retroHp} Max HP, +${spGain} SP${gainedMp ? ', +1 MP' : ''} — press K).`,
+    'mutation'
+  );
+  if (
+    state.player.genotype === 'mutant' &&
+    (state.player.unstableGenome ?? 0) > 0 &&
+    (nextRand(state) < 0.45 || state.player.level >= 4)
+  ) {
+    triggerUnstableGenomeMutation(state);
+  }
+  return true;
 }
 
 function handleEnemyDeath(state: TobGameState, enemy: TobActor, killer?: TobActor): void {
+  const isOriginalBody = state.domination?.originalBodyId === enemy.id;
   state.enemies = state.enemies.filter((e) => e.id !== enemy.id);
   if (state.lockedTargetId === enemy.id) state.lockedTargetId = null;
 
@@ -5654,7 +5923,7 @@ function handleEnemyDeath(state: TobGameState, enemy: TobActor, killer?: TobActo
   }
 
   if (creditedToPlayer && (enemy.waterBonded || enemy.waterRitualDone)) {
-    state.player.oathbreaker = true;
+    getPilotBody(state).oathbreaker = true;
     for (const f of ALL_NON_PLAYER_FACTIONS) {
       state.factionRep[f] = (state.factionRep[f] ?? 0) - 150;
     }
@@ -5692,6 +5961,7 @@ function handleEnemyDeath(state: TobGameState, enemy: TobActor, killer?: TobActo
     if (droppedPhysicalGear.length > 0) {
       for (const gear of droppedPhysicalGear) {
         if (
+          !isOriginalBody &&
           (gear.kind === 'weapon' || gear.kind === 'armor') &&
           gear.sultanIdx === undefined &&
           state.sultans.length > 0 &&
@@ -5718,10 +5988,15 @@ function handleEnemyDeath(state: TobGameState, enemy: TobActor, killer?: TobActo
     }
   }
 
-  if (!enemy.isFollower && !enemy.isDormantBody && enemy.inventory.length > 0) {
+  if (!enemy.isFollower && (!enemy.isDormantBody || isOriginalBody) && enemy.inventory.length > 0) {
     for (const it of enemy.inventory) state.groundItems.push({ ...it, x: enemy.x, y: enemy.y });
     pushLog(state, `${enemy.name}'s pack spills open: ${enemy.inventory.map((it) => it.name).join(', ')}.`, 'loot');
     enemy.inventory = [];
+  }
+
+  if (isOriginalBody) {
+    markMindTrapped(state);
+    return;
   }
 
   if (enemy.isFollower) {
@@ -5775,51 +6050,11 @@ function handleEnemyDeath(state: TobGameState, enemy: TobActor, killer?: TobActo
     }
   }
   if (!creditedToPlayer) return;
-  state.player.xp += scaleKillXp(state.player, enemy.xpReward);
+  const gainedXp = awardKillXp(state, enemy.xpReward);
   triggerCustomMealEffect(state, 'on_kill');
-  pushLog(state, `The ${enemy.name} collapses! (+${enemy.xpReward} XP)`, 'loot');
+  pushLog(state, `The ${enemy.name} collapses! (+${gainedXp} XP)`, 'loot');
 
-  const xpNeeded = state.player.level * 100;
-  if (state.player.xp >= xpNeeded) {
-    state.player.xp -= xpNeeded;
-    state.player.level += 1;
-    const hpGain = Math.max(4, 5 + attrMod(state.player.attrs.tou));
-    state.player.maxHp += hpGain;
-    state.player.hp = Math.min(state.player.maxHp, state.player.hp + hpGain);
-    let retroHp = 0;
-    if (state.player.level % 2 === 0) {
-      state.player.attrs.str += 1;
-      state.player.attrs.agi += 1;
-    } else {
-      const oldMod = attrMod(state.player.attrs.tou);
-      state.player.attrs.tou += 1;
-      if (attrMod(state.player.attrs.tou) > oldMod) {
-        retroHp = state.player.level;
-        state.player.maxHp += retroHp;
-        state.player.hp = Math.min(state.player.maxHp, state.player.hp + retroHp);
-      }
-    }
-    const spRes = computeLevelUpSpGain(state.player.attrs.int, state.player.spRemainder ?? 0);
-    const spGain = spRes.spGain;
-    state.player.spRemainder = spRes.nextRemainder;
-    state.player.skillPoints = (state.player.skillPoints ?? 0) + spGain;
-    const gainedMp = state.player.genotype === 'mutant';
-    if (gainedMp) {
-      state.player.mutationPoints = (state.player.mutationPoints ?? 0) + 1;
-    }
-    pushLog(
-      state,
-      `LEVEL UP! You reach Level ${state.player.level} (+${hpGain + retroHp} Max HP, +${spGain} SP${gainedMp ? ', +1 MP' : ''} — press K).`,
-      'mutation'
-    );
-    if (
-      state.player.genotype === 'mutant' &&
-      (state.player.unstableGenome ?? 0) > 0 &&
-      (nextRand(state) < 0.45 || state.player.level >= 4)
-    ) {
-      triggerUnstableGenomeMutation(state);
-    }
-  }
+  applyPlayerLevelUp(state);
 }
 
 // ============================================================================
@@ -5866,31 +6101,9 @@ export function performUseAbility(
   }
 
   if (abilityId === 'electrical_generation') {
-    const egoMod = Math.max(0, attrMod(getActorEffectiveEgo(state.player)));
-    const hits = state.enemies.filter(
-      (e) =>
-        isHostileToPlayer(state, e) &&
-        e.hp > 0 &&
-        Math.max(Math.abs(e.x - state.player.x), Math.abs(e.y - state.player.y)) <= 3
-    );
-    const eRank = getMutationRank(state.player, 'electrical_generation');
-    ab.cooldownLeft = applyWillpowerCooldown(state.player, Math.max(4, def.cooldown - (eRank - 1)));
-    if (hits.length === 0) {
-      pushLog(state, 'Arcing static crackles off your fingers, finding no hostiles within 3 tiles.', 'mutation');
-    } else {
-      for (const foe of hits) {
-        const dmg = randInt(state, 1, 6) + randInt(state, 1, 6) + egoMod + (eRank - 1) * 3;
-        foe.hp -= dmg;
-        foe.hitFlash = 1;
-        let stunNote = '';
-        if (foe.hp > 0 && nextRand(state) < 0.35) {
-          foe.stunTurns = Math.max(foe.stunTurns ?? 0, 1);
-          stunNote = ' (STUNNED)';
-        }
-        pushLog(state, `Voltaic arc jolts the ${foe.name} for ${dmg} shock damage${stunNote}!`, 'crit');
-        state.recentPopups.push({ x: foe.x, y: foe.y, text: `-${dmg} ZAP`, color: '#38bdf8' });
-        if (foe.hp <= 0) handleEnemyDeath(state, foe);
-      }
+    if (!dischargeVoltaic(state, state.player)) {
+      pushLog(state, 'Static crawls over your skin, but no hostile is within 3 tiles. You hold the charge.', 'info');
+      return state;
     }
     state.pendingAudio.push('mutation');
     state.player.energy -= 100;
@@ -5900,12 +6113,12 @@ export function performUseAbility(
 
   if (abilityId === 'phasing') {
     const pRank = getMutationRank(state.player, 'phasing');
-    const dur = 4 + pRank;
+    const { duration: dur, cooldown } = getPhasingProfile(pRank);
     state.player.phaseTurns = dur;
-    ab.cooldownLeft = applyWillpowerCooldown(state.player, Math.max(8, def.cooldown - (pRank - 1) * 2));
+    ab.cooldownLeft = Math.max(dur + 6, applyWillpowerCooldown(state.player, cooldown));
     pushLog(
       state,
-      `Your matter desynchronizes for ${dur} turns — you can pass through solid walls and vault doors!`,
+      `Your matter desynchronizes for ${dur} turns — walls, blades and bolts all pass through you. Striking will end it.`,
       'mutation'
     );
     state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'PHASED', color: '#c084fc' });
@@ -5917,8 +6130,7 @@ export function performUseAbility(
 
   if (abilityId === 'temporal_fugue') {
     const fRank = getMutationRank(state.player, 'temporal_fugue');
-    const desiredCount = Math.min(4, 1 + Math.floor(fRank / 2));
-    const duration = 10 + fRank * 2;
+    const { cloneCount: desiredCount, duration, cooldown } = getFugueProfile(fRank);
     const dirs = [
       [1, 0], [-1, 0], [0, 1], [0, -1],
       [1, 1], [-1, 1], [1, -1], [-1, -1],
@@ -5947,7 +6159,7 @@ export function performUseAbility(
       pushLog(state, 'No open space nearby to pull temporal clones through.', 'info');
       return state;
     }
-    ab.cooldownLeft = applyWillpowerCooldown(state.player, Math.max(12, def.cooldown - (fRank - 1) * 2));
+    ab.cooldownLeft = Math.max(getFugueCooldownFloor(duration), applyWillpowerCooldown(state.player, cooldown));
     pushLog(
       state,
       `Timeline bifurcates! ${spawned} armed temporal clone${spawned > 1 ? 's' : ''} step beside you for ${duration} turns.`,
@@ -6027,7 +6239,10 @@ export function performUseAbility(
   }
 
   if (abilityId === 'dowsing') {
-    ab.cooldownLeft = applyWillpowerCooldown(state.player, def.cooldown);
+    ab.cooldownLeft = applyWillpowerCooldown(
+      state.player,
+      getDowsingCooldown(getEffectiveMutationRank(state.player, 'dowsing'))
+    );
     let stairs = 0;
     let pools = 0;
     let caches = 0;
@@ -6041,7 +6256,16 @@ export function performUseAbility(
         pools++;
       }
       if (t.isHiddenCache) {
-        state.explored[i] = 1;
+        // Chart the walls and vault doors ringing the cache too: a lone explored floor tile in the
+        // dark reads as nothing.
+        const cx = i % MAP_W;
+        const cy = Math.floor(i / MAP_W);
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            if (inBounds(cx + dx, cy + dy)) state.explored[idxOf(cx + dx, cy + dy)] = 1;
+          }
+        }
+        state.recentPopups.push({ x: cx, y: cy, text: 'CACHE', color: '#38bdf8' });
         caches++;
       }
     }
@@ -6086,8 +6310,13 @@ export function performUseAbility(
   }
 
   if (abilityId === 'borrowed_years') {
-    ab.cooldownLeft = applyWillpowerCooldown(state.player, def.cooldown);
-    const heal = Math.round(state.player.maxHp * 0.4);
+    if (state.player.hp >= state.player.maxHp && state.player.bleedTurns <= 0) {
+      pushLog(state, 'You are whole. You will not spend a year on nothing.', 'info');
+      return state;
+    }
+    const yRank = getEffectiveMutationRank(state.player, 'borrowed_years');
+    ab.cooldownLeft = applyWillpowerCooldown(state.player, getBorrowedYearsCooldown(yRank));
+    const heal = Math.round(state.player.maxHp * getBorrowedYearsHealFraction(yRank));
     state.player.maxHp = Math.max(10, state.player.maxHp - 1);
     const before = state.player.hp;
     state.player.hp = Math.min(state.player.maxHp, state.player.hp + heal);
@@ -6164,29 +6393,14 @@ export function performUseAbility(
   }
 
   if (abilityId === 'light_manipulation') {
-    const lRank = getEffectiveMutationRank(state.player, 'light_manipulation');
-    const dmg = randInt(state, 1, 6) + randInt(state, 1, 6) + 1 + lRank;
-    targetEnemy.hp -= dmg;
-    targetEnemy.hitFlash = 1;
-    ab.charges -= 1;
-    ab.cooldownLeft = applyWillpowerCooldown(state.player, def.cooldown);
-    pushLog(
-      state,
-      `A searing lase beam strikes the ${targetEnemy.name} for ${dmg} light damage!`,
-      'mutation'
-    );
-    state.recentPopups.push({ x: targetEnemy.x, y: targetEnemy.y, text: `-${dmg} LASE`, color: '#fde047' });
-    state.pendingAudio.push('mutation');
-    if (targetEnemy.hp <= 0) {
-      handleEnemyDeath(state, targetEnemy);
-    }
+    fireLaseBeam(state, state.player, targetEnemy);
     state.player.energy -= 100;
     advanceScheduler(state);
     return state;
   }
 
   if (abilityId === 'beguiling') {
-    if (targetEnemy.isFollower || targetEnemy.isMerchant || targetEnemy.isBoss) {
+    if (targetEnemy.isFollower || targetEnemy.isMerchant || targetEnemy.isBoss || targetEnemy.isDormantBody) {
       pushLog(state, `You cannot beguile ${targetEnemy.name}.`, 'info');
       return state;
     }
@@ -6195,7 +6409,7 @@ export function performUseAbility(
       bonus: Math.max(0, baseRank - 1),
       defenseBonus: Math.floor(Math.max(0, (targetEnemy.level ?? 1) - 1) / 2),
     });
-    ab.cooldownLeft = applyWillpowerCooldown(state.player, def.cooldown);
+    ab.cooldownLeft = applyWillpowerCooldown(state.player, getBeguilingCooldown(baseRank));
     if (!check.success) {
       pushLog(
         state,
@@ -6205,17 +6419,24 @@ export function performUseAbility(
       state.recentPopups.push({ x: targetEnemy.x, y: targetEnemy.y, text: 'MA RESIST', color: '#c084fc' });
       return finishAbility();
     }
-    for (const e of state.enemies) {
-      if (e.isFollower) {
-        e.isFollower = false;
-        e.faction = 'beasts';
-      }
-    }
+    const { followerCap, bonusHp } = getBeguilingProfile(getEffectiveMutationRank(state.player, 'beguiling'));
+    // Only thralls count against the cap. Hired, recruited and summoned followers are untouched.
+    const thralls = state.enemies
+      .filter((e) => e.isFollower && e.beguiled)
+      .sort((a, b) => a.beguiled!.sinceTurn - b.beguiled!.sinceTurn);
+    for (const old of thralls.slice(0, Math.max(0, thralls.length - followerCap + 1))) releaseThrall(state, old);
+    targetEnemy.beguiled = { fromFaction: targetEnemy.faction, sinceTurn: state.turn, bonusHp };
     targetEnemy.isFollower = true;
     targetEnemy.faction = 'player';
+    targetEnemy.maxHp += bonusHp;
+    targetEnemy.hp += bonusHp;
+    targetEnemy.aiState = 'idle';
+    targetEnemy.lastSeenPlayer = null;
+    if (state.lockedTargetId === targetEnemy.id) state.lockedTargetId = null;
+    const held = state.enemies.filter((e) => e.isFollower && e.beguiled).length;
     pushLog(
       state,
-      `Your ego overwhelms the ${targetEnemy.name} (${check.attackScore} vs MA ${check.defenseMA})—it now fights at your side!`,
+      `Your ego overwhelms the ${targetEnemy.name} (${check.attackScore} vs MA ${check.defenseMA})—it now fights at your side, +${bonusHp} HP (thralls ${held}/${followerCap})!`,
       'mutation'
     );
     state.recentPopups.push({ x: targetEnemy.x, y: targetEnemy.y, text: 'BEGUILED', color: '#38bdf8' });
@@ -6231,13 +6452,17 @@ export function performUseAbility(
       pushLog(state, `You cannot dominate ${targetEnemy.name}.`, 'info');
       return state;
     }
+    if (targetEnemy.aiRole === 'turret') {
+      pushLog(state, `There is no mind inside the ${targetEnemy.name} to push out.`, 'info');
+      return state;
+    }
     const baseRank = Math.max(1, state.player.mutationRanks?.domination ?? 1);
     const effRank = getEffectiveMutationRank(state.player, 'domination');
     const check = resolveMentalContest(state.player, targetEnemy, () => nextRand(state), {
       bonus: Math.max(0, baseRank - 1),
       defenseBonus: Math.floor(Math.max(0, (targetEnemy.level ?? 1) - 1) / 2),
     });
-    ab.cooldownLeft = applyWillpowerCooldown(state.player, def.cooldown);
+    ab.cooldownLeft = applyWillpowerCooldown(state.player, getDominationCooldown(baseRank));
     if (!check.success) {
       pushLog(
         state,
@@ -6248,11 +6473,19 @@ export function performUseAbility(
       return finishAbility();
     }
     const origId = state.player.id;
-    const duration = 20 + effRank * 5;
+    const duration = getDominationDuration(effRank);
+    state.domination = {
+      originalBodyId: origId,
+      turnsLeft: duration,
+      bodyHpStart: state.player.hp,
+      hostXpStart: targetEnemy.xp ?? 0,
+    };
     const { nextPlayer, nextEnemies } = swapActorBodies(state.player, targetEnemy, state.enemies, true);
-    state.player = nextPlayer;
+    state.player = detachNestedRefs(nextPlayer);
     state.enemies = nextEnemies;
-    state.domination = { originalBodyId: origId, turnsLeft: duration };
+    // The host starts level; finishAbility() then charges it for the turn the swap took.
+    state.player.energy = 100;
+    state.lockedTargetId = null;
     computeFov(
       state.tiles,
       state.player.x,
@@ -6626,6 +6859,8 @@ export function performExitToOverworld(prev: TobGameState): TobGameState {
     pushLog(s, 'Cannot retreat to the Overworld while hostiles are in sight!', 'damage');
     return s;
   }
+  const recalled = recallMindBeforeLeaving(prev);
+  if (recalled) return recalled;
   const state = cloneForMutation(prev);
   const curSubX = state.subX ?? 1;
   const curSubY = state.subY ?? 1;
@@ -6726,6 +6961,10 @@ function takeNpcTurn(state: TobGameState, npc: TobActor): void {
     }
     const prevFx = npc.x;
     const prevFy = npc.y;
+    if (npc.isTemporalClone && nearest && useEchoAbility(state, npc, hostiles, nearest, bestD)) {
+      npc.energy -= 100;
+      return;
+    }
     if (nearest && bestD === 1) {
       resolveMeleeAttack(state, npc, nearest);
       npc.energy -= 100;
@@ -6743,7 +6982,7 @@ function takeNpcTurn(state: TobGameState, npc: TobActor): void {
   // Phase 6.1/6.4: Decentered N?N Faction AI Targeting + Engraved Sultan Rep Aura
   const effRep = buildEffectiveFactionRep(state.factionRep, state.player, state.sultans);
   const allActors: TobActor[] = [state.player, ...state.enemies];
-  const { target: targetActor, dist, seesTarget } = selectNpcTarget(
+  let { target: targetActor, dist, seesTarget } = selectNpcTarget(
     npc,
     allActors,
     effRep,
@@ -6753,6 +6992,22 @@ function takeNpcTurn(state: TobGameState, npc: TobActor): void {
     (tile) => isOpaqueTile(tile.kind),
     9
   );
+
+  // A dominator's abandoned body is helpless, not invisible: foes of the player will go for it.
+  const emptyBody = getOriginalBody(state);
+  if (emptyBody && emptyBody.hp > 0) {
+    const bodyDist = Math.max(Math.abs(emptyBody.x - npc.x), Math.abs(emptyBody.y - npc.y));
+    if (
+      bodyDist <= 9 &&
+      (!seesTarget || bodyDist < dist) &&
+      areActorsHostile(npc, { ...emptyBody, isDormantBody: false }, effRep) &&
+      hasTileLineOfSight(state.tiles, MAP_W, MAP_H, npc.x, npc.y, emptyBody.x, emptyBody.y, (t) => isOpaqueTile(t.kind))
+    ) {
+      targetActor = emptyBody;
+      dist = bodyDist;
+      seesTarget = true;
+    }
+  }
 
   if (targetActor && seesTarget) {
     npc.aiState = 'hunting';
@@ -6782,6 +7037,7 @@ function takeNpcTurn(state: TobGameState, npc: TobActor): void {
           pushLog(state, 'Your Force Bubble seals out the spore cloud!', 'mutation');
           continue;
         }
+        if (isOutOfPhaseWith(v, npc)) continue;
         const sporeSave = rollToughnessSave(v, 12, () => nextRand(state));
         const sporeDmg = sporeSave.success ? 3 : 5;
         const sporePoison = sporeSave.success ? 1 : 3;
@@ -6803,9 +7059,7 @@ function takeNpcTurn(state: TobGameState, npc: TobActor): void {
             pushLog(state, 'Spores root on your skin — you contract GLOWCRUST (+1 AV, -1 DV)!', 'mutation');
           }
           if (v.hp <= 0) {
-            state.gameOver = true;
-            state.deathCause = `Suffocated by a Spore Puffer in ${state.zoneName}`;
-            state.pendingAudio.push('death');
+            killPlayer(state, `Suffocated by a Spore Puffer in ${state.zoneName}`);
           }
         } else if (v.hp <= 0) {
           handleEnemyDeath(state, v, npc);
@@ -6850,9 +7104,7 @@ function takeNpcTurn(state: TobGameState, npc: TobActor): void {
       st.temp = (st.temp ?? 25) + 40;
       state.recentPopups.push({ x: st.x, y: st.y, text: `-${sdmg} NOVA`, color: '#fb923c' });
       if (st.isPlayer && st.hp <= 0) {
-        state.gameOver = true;
-        state.deathCause = `Vaporized by ${npc.name}'s Phase II shockwave`;
-        state.pendingAudio.push('death');
+        killPlayer(state, `Vaporized by ${npc.name}'s Phase II shockwave`);
       } else if (!st.isPlayer && st.hp <= 0) {
         handleEnemyDeath(state, st, npc);
       }
@@ -6892,9 +7144,7 @@ function takeNpcTurn(state: TobGameState, npc: TobActor): void {
             victim.hitFlash = 1;
             state.recentPopups.push({ x: bx, y: by, text: `-${dmg} SWARM`, color: '#fb923c' });
             if (victim.isPlayer && victim.hp <= 0) {
-              state.gameOver = true;
-              state.deathCause = `Obliterated by a ${npc.name}'s Swarm Rack missile salvo`;
-              state.pendingAudio.push('death');
+              killPlayer(state, `Obliterated by a ${npc.name}'s Swarm Rack missile salvo`);
             } else if (!victim.isPlayer && victim.hp <= 0) {
               handleEnemyDeath(state, victim, npc);
             }
@@ -7060,6 +7310,7 @@ function tickChemistryAndStatuses(state: TobGameState): void {
           `${a.isPlayer ? 'Your' : `${a.name}'s`} ${stripped.join(', ')} is suppressed by normality!`,
           'mutation'
         );
+        if (stripped.includes('Phasing')) settlePhaseExit(state, a);
       }
     }
   }
@@ -7071,7 +7322,8 @@ function tickChemistryAndStatuses(state: TobGameState): void {
     a.poisonTurns = a.poisonTurns ?? 0;
 
     const tile = state.tiles[idxOf(a.x, a.y)];
-    const isFlying = a.mutations.includes('wings');
+    // Winged or out-of-phase actors never touch burning or acid ground.
+    const isFlying = a.mutations.includes('wings') || (a.phaseTurns ?? 0) > 0;
     // Thermal Carapace meal / Dermal Insulation: genuinely immune to fire, burning and freezing.
     const thermalImmune =
       a.isPlayer && (a.mealBuff?.id === 'thermal_carapace' || hasCybernetic(a, 'dermal_insulation'));
@@ -7116,63 +7368,18 @@ function tickChemistryAndStatuses(state: TobGameState): void {
     }
     if ((a.phaseTurns ?? 0) > 0) {
       a.phaseTurns = (a.phaseTurns ?? 1) - 1;
-      if (a.phaseTurns === 0 && a.isPlayer) {
-        const curTile = state.tiles[idxOf(a.x, a.y)];
-        if (!isWalkableTile(curTile.kind)) {
-          let safeSpot: { x: number; y: number } | null = null;
-          for (let rad = 1; rad <= 6 && !safeSpot; rad++) {
-            for (let oy = -rad; oy <= rad && !safeSpot; oy++) {
-              for (let ox = -rad; ox <= rad && !safeSpot; ox++) {
-                const sx = a.x + ox;
-                const sy = a.y + oy;
-                if (!inBounds(sx, sy)) continue;
-                if (isWalkableTile(state.tiles[idxOf(sx, sy)].kind) && !getActorAt(state, sx, sy)) {
-                  safeSpot = { x: sx, y: sy };
-                }
-              }
-            }
-          }
-          a.hp -= 12;
-          a.hitFlash = 1;
-          if (safeSpot) {
-            a.x = safeSpot.x;
-            a.y = safeSpot.y;
-          } else {
-            curTile.kind = 'rubble';
-          }
-          pushLog(
-            state,
-            'PHASE COLLAPSE! You rematerialize inside solid rock and violently shunt free (-12 HP)!',
-            'damage'
-          );
-          state.recentPopups.push({ x: a.x, y: a.y, text: 'SHUNT -12', color: '#f87171' });
-          state.pendingAudio.push('hurt');
-          if (a.hp <= 0) {
-            state.gameOver = true;
-            state.deathCause = `Rematerialized inside solid rock in ${state.zoneName}`;
-            state.pendingAudio.push('death');
-          }
-        } else {
+      if (a.phaseTurns === 0) {
+        if (!settlePhaseExit(state, a) && a.isPlayer) {
           pushLog(state, 'Your phase stabilizes — you return to normal matter.', 'info');
         }
+      } else if (a.isPlayer && a.phaseTurns <= 2 && !isWalkableTile(state.tiles[idxOf(a.x, a.y)].kind)) {
+        pushLog(state, `Your phase is failing (${a.phaseTurns}t) and you are still inside solid matter!`, 'damage');
       }
     }
     if (a.combatCooldowns) {
       if ((a.combatCooldowns.charge ?? 0) > 0) a.combatCooldowns.charge = Math.max(0, (a.combatCooldowns.charge ?? 0) - 1);
       if ((a.combatCooldowns.juke ?? 0) > 0) a.combatCooldowns.juke = Math.max(0, (a.combatCooldowns.juke ?? 0) - 1);
       if ((a.combatCooldowns.disarm ?? 0) > 0) a.combatCooldowns.disarm = Math.max(0, (a.combatCooldowns.disarm ?? 0) - 1);
-    }
-    if (a.isPlayer && state.domination) {
-      const origAlive = state.enemies.some((e) => e.id === state.domination!.originalBodyId);
-      if (!origAlive) {
-        state.domination = null;
-        pushLog(state, 'Your original body has perished! You are permanently trapped in this host.', 'damage');
-      } else {
-        state.domination.turnsLeft -= 1;
-        if (state.domination.turnsLeft <= 0) {
-          snapBackFromDomination(state, 'Domination expires. Your consciousness snaps back to your original body.');
-        }
-      }
     }
     if (a.isPlayer && a.customMeal && a.customMeal.turnsLeft > 0) {
       if (a.customMeal.trigger === 'on_low_hp') {
@@ -7284,24 +7491,105 @@ function tickChemistryAndStatuses(state: TobGameState): void {
   }
 
   // Clean up enemies slain by fire/acid/poison
+  resolveOriginalBodyDeath(state);
   const survivors: TobActor[] = [];
   for (const e of state.enemies) {
     if (e.hp <= 0) {
-      state.player.xp += scaleKillXp(state.player, e.xpReward);
+      const gainedXp = awardKillXp(state, e.xpReward);
       triggerCustomMealEffect(state, 'on_kill');
-      pushLog(state, `The ${e.name} succumbs to the elements (+${e.xpReward} XP).`, 'combat');
+      pushLog(state, `The ${e.name} succumbs to the elements (+${gainedXp} XP).`, 'combat');
     } else {
       survivors.push(e);
     }
   }
   state.enemies = survivors;
 
-  if (state.player.hp <= 0 && !state.gameOver) {
+  if (state.player.hp <= 0 && !state.gameOver && killPlayer(state, 'Claimed by fire, acid, or cavern affliction')) {
     state.player.hp = 0;
-    state.gameOver = true;
-    state.deathCause = 'Claimed by fire, acid, or cavern affliction';
     pushLog(state, 'You collapse in the caverns.', 'damage');
   }
+  tickDominationTether(state);
+}
+
+/** Builds bodily charge; once full, trickles the surplus into the first drained power cell carried. */
+function tickElectricalCapacitor(state: TobGameState, ab: ActiveAbilityState): void {
+  const profile = getElectricalProfile(getMutationRank(state.player, 'electrical_generation'));
+  ab.maxCharges = profile.maxCharges;
+  ab.rechargeCounter += 1;
+  if (ab.charges < ab.maxCharges) {
+    if (ab.rechargeCounter >= profile.chargeInterval) {
+      ab.rechargeCounter = 0;
+      ab.charges += 1;
+    }
+    return;
+  }
+  ab.charges = ab.maxCharges;
+  if (ab.rechargeCounter < profile.cellTrickleInterval) return;
+  ab.rechargeCounter = 0;
+  const drained = state.player.inventory.find(
+    (it) => it.powerCell && (it.cellCharge ?? 0) < POWER_CELL_DEFS[it.powerCell].maxCharge
+  );
+  if (!drained?.powerCell) return;
+  const nextCharge = (drained.cellCharge ?? 0) + 1;
+  state.player.inventory = state.player.inventory.map((it) =>
+    it.id === drained.id ? { ...it, cellCharge: nextCharge } : it
+  );
+  pushLog(
+    state,
+    `Surplus voltage seeps into your ${drained.name} (${nextCharge}/${POWER_CELL_DEFS[drained.powerCell].maxCharge} charge).`,
+    'mutation'
+  );
+}
+
+/** Aligns the stored charge pool with the rank; saves from before 11.3 have no pool at all. */
+function syncElectricalPool(actor: TobActor, refill = false): void {
+  const ab = actor.abilities?.find((a) => a.id === 'electrical_generation');
+  if (!ab) return;
+  const { maxCharges } = getElectricalProfile(getMutationRank(actor, 'electrical_generation'));
+  const hadPool = ab.maxCharges > 0;
+  ab.maxCharges = maxCharges;
+  ab.charges = refill || !hadPool ? maxCharges : Math.min(ab.charges, maxCharges);
+}
+
+/** Lets a Fugue echo use the caster's combat powers. Returns true if it spent its turn. */
+function useEchoAbility(
+  state: TobGameState,
+  echo: TobActor,
+  hostiles: TobActor[],
+  nearest: TobActor,
+  nearestDist: number
+): boolean {
+  if (isActorUnderNormality(state.tiles[idxOf(echo.x, echo.y)], echo)) return false;
+  echo.abilities = echo.abilities.map((a) => (a.cooldownLeft > 0 ? { ...a, cooldownLeft: a.cooldownLeft - 1 } : a));
+  const ready = (id: MutationId) => echo.abilities.some((a) => a.id === id && a.cooldownLeft <= 0 && a.charges > 0);
+  if (ready('electrical_generation')) {
+    const reach = getElectricalProfile(getMutationRank(echo, 'electrical_generation')).radius;
+    const inReach = hostiles.filter((h) => Math.max(Math.abs(h.x - echo.x), Math.abs(h.y - echo.y)) <= reach).length;
+    // Echoes cannot recharge, so they hold the discharge until it is worth a turn.
+    if ((inReach >= 2 || nearestDist === 1) && dischargeVoltaic(state, echo)) return true;
+  }
+  if (
+    nearestDist >= 2 &&
+    nearestDist <= 8 &&
+    ready('light_manipulation') &&
+    hasTileLineOfSight(state.tiles, MAP_W, MAP_H, echo.x, echo.y, nearest.x, nearest.y, (t) => isOpaqueTile(t.kind))
+  ) {
+    return fireLaseBeam(state, echo, nearest);
+  }
+  return false;
+}
+
+/** Frees a beguiled creature: its old allegiance returns and the borrowed vigour leaves. */
+function releaseThrall(state: TobGameState, thrall: TobActor): void {
+  const bond = thrall.beguiled;
+  if (!bond) return;
+  thrall.isFollower = false;
+  thrall.faction = bond.fromFaction;
+  thrall.maxHp = Math.max(1, thrall.maxHp - bond.bonusHp);
+  thrall.hp = Math.min(thrall.hp, thrall.maxHp);
+  thrall.beguiled = undefined;
+  pushLog(state, `Your hold on the ${thrall.name} slips, and it remembers itself.`, 'info');
+  state.recentPopups.push({ x: thrall.x, y: thrall.y, text: 'FREED', color: '#94a3b8' });
 }
 
 function advanceScheduler(state: TobGameState): void {
@@ -7334,8 +7622,10 @@ function advanceScheduler(state: TobGameState): void {
 
     for (const npc of readyNpcs) {
       if (state.gameOver) break;
-      if (npc.hp <= 0) continue;
+      // The second test skips a body the player has snapped back into earlier in this same round.
+      if (npc.hp <= 0 || npc.isPlayer) continue;
       takeNpcTurn(state, npc);
+      checkDominationTether(state);
     }
   }
 
@@ -7344,7 +7634,9 @@ function advanceScheduler(state: TobGameState): void {
 
     for (const ab of state.player.abilities) {
       if (ab.cooldownLeft > 0) ab.cooldownLeft -= 1;
-      if (ab.maxCharges > 0 && ab.charges < ab.maxCharges) {
+      if (ab.id === 'electrical_generation') {
+        tickElectricalCapacitor(state, ab);
+      } else if (ab.maxCharges > 0 && ab.charges < ab.maxCharges) {
         ab.rechargeCounter += 1;
         if (ab.rechargeCounter >= 8) {
           ab.rechargeCounter = 0;
@@ -7396,9 +7688,7 @@ function advanceScheduler(state: TobGameState): void {
         }
       }
       if (state.player.hp <= 0) {
-        state.gameOver = true;
-        state.deathCause = `Bled out in ${state.zoneName}`;
-        state.pendingAudio.push('death');
+        killPlayer(state, `Bled out in ${state.zoneName}`);
         return;
       }
     }
@@ -7445,9 +7735,7 @@ function advanceScheduler(state: TobGameState): void {
       state.player.hp -= 1;
       pushLog(state, 'Your throat cracks from dehydration (-1 HP)!', 'damage');
       if (state.player.hp <= 0) {
-        state.gameOver = true;
-        state.deathCause = `Died of thirst in ${state.zoneName}`;
-        state.pendingAudio.push('death');
+        killPlayer(state, `Died of thirst in ${state.zoneName}`);
         return;
       }
     }
@@ -7499,11 +7787,14 @@ function cloneForMutation(prev: TobGameState): TobGameState {
       flasks: prev.player.flasks ? { ...prev.player.flasks } : prev.player.flasks,
       mealBuff: prev.player.mealBuff ? { ...prev.player.mealBuff } : prev.player.mealBuff,
       customMeal: prev.player.customMeal ? { ...prev.player.customMeal } : prev.player.customMeal,
+      combatCooldowns: prev.player.combatCooldowns ? { ...prev.player.combatCooldowns } : prev.player.combatCooldowns,
     },
     enemies: prev.enemies.map((e) => ({
       ...e,
       bodyParts: e.bodyParts.map((bp) => ({ ...bp })),
       shopStock: e.shopStock ? [...e.shopStock] : undefined,
+      // Present on a dominator's empty body and on bodies they have left.
+      combatCooldowns: e.combatCooldowns ? { ...e.combatCooldowns } : undefined,
     })),
     groundItems: [...prev.groundItems],
     logs: [...prev.logs],
@@ -7527,11 +7818,12 @@ export function performMoveOrAttack(
 
   const occupant = state.enemies.find((e) => e.x === nx && e.y === ny);
   if (occupant) {
+    if (state.domination?.originalBodyId === occupant.id) {
+      snapBackFromDomination(state, 'You lay a borrowed hand on your own brow and fall back into yourself.');
+      return state;
+    }
     if (!forceAttack && occupant.isFollower) {
-      occupant.x = state.player.x;
-      occupant.y = state.player.y;
-      state.player.x = nx;
-      state.player.y = ny;
+      swapPlacesWithPlayer(state, occupant);
       state.player.energy -= getActorMoveCost(state.player);
       state.pendingAudio.push('step');
       advanceScheduler(state);
@@ -8137,11 +8429,12 @@ export function performUseOrEquipItem(prev: TobGameState, itemId: string, target
           }
         }
       }
+      resolveOriginalBodyDeath(state);
       state.enemies = state.enemies.filter((e) => {
         if (e.hp <= 0) {
-          state.player.xp += scaleKillXp(state.player, e.xpReward);
+          const gainedXp = awardKillXp(state, e.xpReward);
           triggerCustomMealEffect(state, 'on_kill');
-          pushLog(state, `The ${e.name} is obliterated (+${e.xpReward} XP).`, 'crit');
+          pushLog(state, `The ${e.name} is obliterated (+${gainedXp} XP).`, 'crit');
           return false;
         }
         return true;
@@ -8311,6 +8604,7 @@ function detonateChronoGrenade(
     for (const a of actors) {
       if (Math.abs(a.x - targetX) <= 1 && Math.abs(a.y - targetY) <= 1) {
         const stripped = suppressAstralEffects(a);
+        if (stripped.includes('Phasing')) settlePhaseExit(state, a);
         if (stripped.length > 0) {
           state.recentPopups.push({ x: a.x, y: a.y, text: 'NORMALITY!', color: '#cbd5e1' });
           pushLog(
@@ -8353,6 +8647,13 @@ function detonateChronoGrenade(
 }
 
 function warpPlayerViaVortex(state: TobGameState, targetDepth: number): void {
+  if (state.domination) {
+    const hostId = state.player.id;
+    if (snapBackFromDomination(state, 'The vortex swallows your host whole. The tether holds, and hauls you home.')) {
+      state.enemies = state.enemies.filter((e) => e.id !== hostId);
+      return;
+    }
+  }
   const curSubX = state.subX ?? 1;
   const curSubY = state.subY ?? 1;
   state.subX = curSubX;
@@ -8474,6 +8775,9 @@ export function performStairs(prev: TobGameState, direction: 'down' | 'up'): Tob
       return s;
     }
   }
+
+  const recalled = recallMindBeforeLeaving(prev);
+  if (recalled) return recalled;
 
   const nextDepth = direction === 'down' ? prev.depth + 1 : Math.max(0, prev.depth - 1);
   const state = cloneForMutation(prev);
@@ -8690,7 +8994,7 @@ export function describeTile(state: TobGameState, x: number, y: number, includeS
     } else {
       const enemy = state.enemies.find((e) => e.x === x && e.y === y);
       if (enemy) {
-        const tag = enemy.isFollower ? 'FOLLOWER' : enemy.isMerchant ? 'MERCHANT' : enemy.faction.toUpperCase();
+        const tag = enemy.isDormantBody ? 'DORMANT BODY' : enemy.isFollower ? 'FOLLOWER' : enemy.isMerchant ? 'MERCHANT' : enemy.faction.toUpperCase();
         parts.push(`${enemy.name} [${tag}] — HP ${enemy.hp}/${enemy.maxHp} | AV ${getActorAV(enemy)} | DV ${getActorDV(enemy)}`);
       }
     }
@@ -8862,6 +9166,7 @@ export function performFireMissile(
   };
 
   resolveSingleWeaponSwing(state, state.player, defender, weapon, false);
+  endPhaseOnStrike(state, state.player);
   state.player.energy -= 100;
   advanceScheduler(state);
   return state;
@@ -9004,6 +9309,7 @@ export function hydrateTobPayload(parsed: any): TobGameState | null {
     s.player.mutationRanks = {};
     for (const m of s.player.mutations) s.player.mutationRanks[m] = 1;
   }
+  syncElectricalPool(s.player);
   ensureBecomingNook(s);
   syncActorDynamicAnatomy(s.player);
 
@@ -9203,6 +9509,7 @@ export function loadTobGame(): TobGameState | null {
       s.player.mutationRanks = {};
       for (const m of s.player.mutations) s.player.mutationRanks[m] = 1;
     }
+    syncElectricalPool(s.player);
     ensureBecomingNook(s);
     const restoredCache: Record<string, CachedZone> = {};
     for (const [k, z] of Object.entries(s.zoneCache || {})) {
@@ -9285,7 +9592,7 @@ export function performExamineItem(prev: TobGameState, itemId: string): TobGameS
     );
     state.pendingAudio.push('mutation');
   } else if (outcome.result === 'arc') {
-    const dmg = outcome.arcDamage ?? 4;
+    const dmg = absorbShock(state, state.player, outcome.arcDamage ?? 4);
     state.player.hp -= dmg;
     state.recentPopups.push({ x: state.player.x, y: state.player.y, text: `-${dmg} ARC`, color: '#38bdf8' });
     pushLog(
@@ -9295,9 +9602,7 @@ export function performExamineItem(prev: TobGameState, itemId: string): TobGameS
     );
     state.pendingAudio.push('hurt');
     if (state.player.hp <= 0) {
-      state.gameOver = true;
-      state.deathCause = `Electrocuted examining ${target.unidentifiedName || 'an artifact'}`;
-      state.pendingAudio.push('death');
+      killPlayer(state, `Electrocuted examining ${target.unidentifiedName || 'an artifact'}`);
     }
   } else if (outcome.result === 'brick') {
     state.player.inventory = state.player.inventory.filter((i) => i.id !== itemId);
@@ -9550,22 +9855,23 @@ export function performThrowGrenade(
     }
   }
 
+  resolveOriginalBodyDeath(state);
   state.enemies = state.enemies.filter((e) => {
     if (e.hp <= 0) {
-      state.player.xp += scaleKillXp(state.player, e.xpReward);
+      const gainedXp = awardKillXp(state, e.xpReward);
       triggerCustomMealEffect(state, 'on_kill');
-      pushLog(state, `The ${e.name} is obliterated (+${e.xpReward} XP).`, 'crit');
+      pushLog(state, `The ${e.name} is obliterated (+${gainedXp} XP).`, 'crit');
       return false;
     }
     return true;
   });
 
   if (state.player.hp <= 0 && !state.gameOver) {
-    state.player.hp = 0;
-    state.gameOver = true;
-    state.deathCause = `Consumed by your own ${item.name}`;
     pushLog(state, 'You are caught in your own blast.', 'damage');
-    return state;
+    if (killPlayer(state, `Consumed by your own ${item.name}`)) {
+      state.player.hp = 0;
+      return state;
+    }
   }
 
   state.player.energy -= 100;
@@ -9866,8 +10172,7 @@ export function performPourLiquid(
         state.recentPopups.push({ x: state.player.x, y: state.player.y, text: `-${dmg} COLLAPSE`, color: '#e879f9' });
         pushLog(state, 'GRAVITATIONAL COLLAPSE! The Neutron Flux crushes your frame for 45 damage!', 'damage');
         if (state.player.hp <= 0) {
-          state.gameOver = true;
-          state.deathCause = 'Crushed by a Neutron Flux gravitational collapse';
+          killPlayer(state, 'Crushed by a Neutron Flux gravitational collapse');
         }
       } else {
         state.player.naturalAV = (state.player.naturalAV ?? 0) + 1;
@@ -9959,8 +10264,7 @@ export function performPourLiquid(
   // leaving 0-HP actors standing or silently deleting them.
   for (const e of state.enemies.filter((en) => en.hp <= 0)) handleEnemyDeath(state, e, state.player);
   if (state.player.hp <= 0 && !state.gameOver) {
-    state.gameOver = true;
-    state.deathCause = `Killed by your own ${LIQUID_DEFS[liquid]?.label ?? liquid} in ${state.zoneName}`;
+    killPlayer(state, `Killed by your own ${LIQUID_DEFS[liquid]?.label ?? liquid} in ${state.zoneName}`);
   }
 
   state.player.energy -= 100;
@@ -9990,6 +10294,8 @@ export function performActivateRecoiler(prev: TobGameState): TobGameState {
     pushLog(s, 'The Oakhaven Recoiler requires 2 Energy Cells to fold space.', 'damage');
     return s;
   }
+  const recalled = recallMindBeforeLeaving(prev);
+  if (recalled) return recalled;
 
   const state = cloneForMutation(prev);
   if (state.viewMode === 'local') {
@@ -10428,6 +10734,17 @@ function fireEnemyBolt(
     state.visible[idxOf(defender.x, defender.y)] === 1;
 
   if (isObserved) state.pendingAudio.push('fire');
+  if (isOutOfPhaseWith(defender, attacker)) {
+    if (isObserved) {
+      pushLog(
+        state,
+        `The ${attacker.name}'s ${boltName} passes through ${defender.isPlayer ? 'your' : `the ${defender.name}'s`} phase-shifted body.`,
+        'mutation'
+      );
+      state.recentPopups.push({ x: defender.x, y: defender.y, text: 'OUT OF PHASE', color: '#c084fc' });
+    }
+    return;
+  }
   if (defender.isPlayer && (defender.forceBubbleTurns ?? 0) > 0) {
     pushLog(state, `Your Force Bubble vaporizes the ${attacker.name}'s ${boltName}!`, 'mutation');
     state.recentPopups.push({ x: defender.x, y: defender.y, text: 'BUBBLE', color: '#22d3ee' });
@@ -10463,9 +10780,7 @@ function fireEnemyBolt(
     if (isPlayerInvolved) state.pendingAudio.push(defender.isPlayer ? 'hurt' : 'hit');
   }
   if (defender.isPlayer && defender.hp <= 0) {
-    state.gameOver = true;
-    state.deathCause = `Incinerated by a ${attacker.name} in ${state.zoneName}`;
-    state.pendingAudio.push('death');
+    killPlayer(state, `Incinerated by a ${attacker.name} in ${state.zoneName}`);
   } else if (!defender.isPlayer && defender.hp <= 0) {
     handleEnemyDeath(state, defender, attacker);
   }
@@ -10576,7 +10891,9 @@ export function performUpgradeOrLearnMutation(prev: TobGameState, mutId: Mutatio
     pushLog(s, 'Espers can only manifest mental mutations.', 'info');
     return s;
   }
-  const currentRank = owned ? getMutationRank(prev.player, mutId) : 0;
+  // Base rank, not effective: the effective one already contains Ego, and storing it back here
+  // would count Ego twice and let a high-Ego esper skip straight to the cap.
+  const currentRank = getBaseMutationRank(prev.player, mutId);
   if (owned && currentRank >= 5) {
     const s = cloneForMutation(prev);
     pushLog(s, `${def.name} is already at maximum Rank 5.`, 'info');
@@ -10605,6 +10922,7 @@ export function performUpgradeOrLearnMutation(prev: TobGameState, mutId: Mutatio
         ab.charges = ab.maxCharges;
       }
     }
+    if (mutId === 'electrical_generation') syncElectricalPool(state.player, true);
     pushLog(state, `Your ${def.name} intensifies to Rank ${nextRank}!`, 'mutation');
     state.recentPopups.push({ x: state.player.x, y: state.player.y, text: `${def.name.toUpperCase()} R${nextRank}`, color: '#d8b4fe' });
   } else {
@@ -11415,6 +11733,8 @@ function performScreenEdgeTransition(
     pushLog(s, 'An impassable salt chasm marks the edge of the known world.', 'info');
     return s;
   }
+  const recalled = recallMindBeforeLeaving(prev);
+  if (recalled) return recalled;
 
   const state = cloneForMutation(prev);
   const fromOwTile = state.overworld[owIdxOf(state.owX, state.owY)];
@@ -11711,22 +12031,166 @@ export function getClickWalkPath(
 // ============================================================================
 // Phase 4.4: Domination Snap-Back Helpers
 // ============================================================================
+/** The player's real body while their mind is elsewhere, or null when they are home. */
+export function getOriginalBody(state: TobGameState): TobActor | null {
+  const id = state.domination?.originalBodyId;
+  return id ? state.enemies.find((e) => e.id === id) ?? null : null;
+}
+
+/** Whoever the player really is: their dormant body while dominating, otherwise the player actor. */
+function getPilotBody(state: TobGameState): TobActor {
+  return getOriginalBody(state) ?? state.player;
+}
+
+export interface DominationStatus {
+  hostName: string;
+  bodyName: string;
+  turnsLeft: number;
+  bodyHp: number;
+  bodyMaxHp: number;
+  /** HP the body can still lose before pain breaks the tether. */
+  painLeft: number;
+}
+
+export function getDominationStatus(state: TobGameState): DominationStatus | null {
+  const body = getOriginalBody(state);
+  if (!state.domination || !body) return null;
+  const start = state.domination.bodyHpStart ?? body.hp;
+  return {
+    hostName: state.player.name,
+    bodyName: body.name,
+    turnsLeft: state.domination.turnsLeft,
+    bodyHp: body.hp,
+    bodyMaxHp: body.maxHp,
+    painLeft: Math.max(0, getTetherPainThreshold(body.maxHp) - Math.max(0, start - body.hp)),
+  };
+}
+
+/**
+ * cloneForMutation() deep-copies the player but only shallow-copies everyone else. An actor
+ * promoted to player mid-action still shares nested objects with the previous state, so copy
+ * them before the turn loop edits them.
+ */
+function detachNestedRefs(actor: TobActor): TobActor {
+  actor.attrs = { ...actor.attrs };
+  actor.mutations = [...actor.mutations];
+  actor.abilities = (actor.abilities ?? []).map((a) => ({ ...a }));
+  actor.inventory = [...(actor.inventory ?? [])];
+  if (actor.flasks) actor.flasks = { ...actor.flasks };
+  if (actor.mealBuff) actor.mealBuff = { ...actor.mealBuff };
+  if (actor.customMeal) actor.customMeal = { ...actor.customMeal };
+  return actor;
+}
+
 function snapBackFromDomination(state: TobGameState, reason: string): boolean {
-  if (!state.domination) return false;
-  const orig = state.enemies.find((e) => e.id === state.domination!.originalBodyId);
-  if (!orig) {
+  const link = state.domination;
+  if (!link) return false;
+  const orig = getOriginalBody(state);
+  if (!orig || orig.hp <= 0) {
     state.domination = null;
     return false;
   }
-  const deadHost = state.player.hp <= 0;
-  const { nextPlayer, nextEnemies } = swapActorBodies(state.player, orig, state.enemies, false);
-  state.player = nextPlayer;
-  state.enemies = deadHost ? nextEnemies.filter((e) => e.id !== state.player.id && e.hp > 0) : nextEnemies;
+  const host = state.player;
+  const hostDied = host.hp <= 0;
+  const bankedXp = Math.max(0, host.xp - (link.hostXpStart ?? host.xp));
+  host.xp -= bankedXp;
+
+  const { nextPlayer, nextEnemies } = swapActorBodies(host, orig, state.enemies, false);
+  state.player = detachNestedRefs(nextPlayer);
+  state.enemies = nextEnemies;
   state.domination = null;
+  state.lockedTargetId = null;
+  state.player.energy = Math.max(100, host.energy);
+
+  if (hostDied) {
+    state.enemies = state.enemies.filter((e) => e.id !== host.id);
+    const worn = host.bodyParts.flatMap((bp) => (!bp.severed && bp.equipped ? [bp.equipped] : []));
+    for (const it of [...worn, ...host.inventory]) state.groundItems.push({ ...it, x: host.x, y: host.y });
+    const backlash = Math.min(Math.max(1, Math.round(state.player.maxHp * 0.1)), Math.max(0, state.player.hp - 1));
+    state.player.hp -= backlash;
+    state.player.hitFlash = 1;
+    state.recentPopups.push({ x: state.player.x, y: state.player.y, text: `-${backlash} BACKLASH`, color: '#e879f9' });
+  } else {
+    // The evicted mind needs a moment before it can act on its grudge.
+    host.stunTurns = Math.max(host.stunTurns ?? 0, 2);
+    host.energy = 0;
+    state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'RETURNED', color: '#e879f9' });
+  }
+
   computeFov(state.tiles, state.player.x, state.player.y, getPlayerFovRadius(state.player, state.depth), state.visible, state.explored);
   pushLog(state, reason, 'mutation');
   state.pendingAudio.push('mutation');
+  if (bankedXp > 0) {
+    state.player.xp += bankedXp;
+    pushLog(state, `What you learned in the borrowed body comes home with you (+${bankedXp} XP).`, 'loot');
+    let levelling = true;
+    while (levelling) levelling = applyPlayerLevelUp(state);
+  }
   return true;
+}
+
+/** Ends the run, unless the body that just died was only a dominated host. Returns true if it ended. */
+function killPlayer(state: TobGameState, cause: string): boolean {
+  if (state.gameOver) return true;
+  if (snapBackFromDomination(state, 'Host body destroyed! Your mind snaps violently back to your original frame.')) {
+    return false;
+  }
+  state.gameOver = true;
+  state.deathCause = cause;
+  state.pendingAudio.push('death');
+  return true;
+}
+
+function markMindTrapped(state: TobGameState): void {
+  state.domination = null;
+  state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'TETHER SEVERED', color: '#ef4444' });
+  pushLog(state, 'Your original body has perished! You are permanently trapped in this host.', 'damage');
+}
+
+/** Area damage sweeps dead actors away as anonymous kills; your own corpse must drop your gear first. */
+function resolveOriginalBodyDeath(state: TobGameState): void {
+  const orig = getOriginalBody(state);
+  if (orig && orig.hp <= 0) handleEnemyDeath(state, orig);
+}
+
+/** Breaks the tether if the empty body has been hurt badly enough, or no longer exists. */
+function checkDominationTether(state: TobGameState): void {
+  if (!state.domination || state.gameOver) return;
+  const orig = getOriginalBody(state);
+  if (!orig) {
+    markMindTrapped(state);
+    return;
+  }
+  const start = state.domination.bodyHpStart;
+  if (start === undefined) {
+    state.domination = { ...state.domination, bodyHpStart: orig.hp };
+    return;
+  }
+  if (orig.hp > 0 && start - orig.hp >= getTetherPainThreshold(orig.maxHp)) {
+    snapBackFromDomination(state, 'Something is hurting your body! Pain hauls your mind home.');
+  }
+}
+
+function tickDominationTether(state: TobGameState): void {
+  checkDominationTether(state);
+  if (!state.domination || state.gameOver) return;
+  // Reassign rather than decrement: the previous state shares this object.
+  const turnsLeft = state.domination.turnsLeft - 1;
+  state.domination = { ...state.domination, turnsLeft };
+  if (turnsLeft <= 0) {
+    snapBackFromDomination(state, 'Domination expires. Your consciousness snaps back to your original body.');
+  } else if (turnsLeft === 5) {
+    pushLog(state, 'The tether to your host is fraying (5 turns left).', 'info');
+  }
+}
+
+/** The tether does not reach between zones: trying to leave returns the mind instead. */
+function recallMindBeforeLeaving(prev: TobGameState): TobGameState | null {
+  if (!prev.domination) return null;
+  const state = cloneForMutation(prev);
+  return snapBackFromDomination(state, 'The tether stretches past breaking at the edge of the zone, and you are dragged home.')
+    ? state
+    : null;
 }
 
 export function performReleaseDomination(prev: TobGameState): TobGameState {
@@ -11886,7 +12350,7 @@ export function performCharge(
   computeFov(state.tiles, state.player.x, state.player.y, getPlayerFovRadius(state.player, state.depth), state.visible, state.explored);
   state.recentPopups.push({ x: target.x, y: target.y, text: 'CHARGE +2PV', color: '#facc15' });
   pushLog(state, `You CHARGE across the floor into ${target.name} (+2 PV)!`, 'crit');
-  resolveMeleeAttack(state, state.player, target, 2);
+  resolveMeleeAttack(state, state.player, target, 2, true);
   state.player.energy -= 100;
   advanceScheduler(state);
   return state;
@@ -11914,10 +12378,7 @@ export function performJuke(prev: TobGameState, dx: number, dy: number): TobGame
   const state = cloneForMutation(prev);
   const occupant = state.enemies.find((e) => e.x === nx && e.y === ny);
   if (occupant) {
-    occupant.x = state.player.x;
-    occupant.y = state.player.y;
-    state.player.x = nx;
-    state.player.y = ny;
+    swapPlacesWithPlayer(state, occupant);
     pushLog(state, `You JUKE and swap places with ${occupant.name} (free action)!`, 'combat');
   } else {
     state.player.x = nx;

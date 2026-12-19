@@ -1,6 +1,10 @@
 ﻿export interface DominationLink {
   originalBodyId: string;
   turnsLeft: number;
+  /** Original body's HP when the mind left it; losing enough of it snaps the mind home. */
+  bodyHpStart?: number;
+  /** Host's own XP at takeover. Anything above this was earned by the pilot and goes home with them. */
+  hostXpStart?: number;
 }
 
 /**
@@ -56,7 +60,9 @@ export function buildSentientWallActor(
 
 /**
  * Swaps consciousness between `player` and `target` inside `enemies`.
- * Returns the new player actor and updated enemies array.
+ * Both actors are updated in place, so references already held by the running turn (the
+ * initiative queue, a blast's victim list) keep pointing at live actors. Callers must pass
+ * actors that belong to the state being built, never to a previous one.
  */
 export function swapActorBodies<T extends { id: string; isPlayer: boolean; isFollower?: boolean; isDormantBody?: boolean; faction: any }>(
   currentPlayer: T,
@@ -64,20 +70,14 @@ export function swapActorBodies<T extends { id: string; isPlayer: boolean; isFol
   enemies: T[],
   markCurrentDormant: boolean
 ): { nextPlayer: T; nextEnemies: T[] } {
-  const vacated: T = {
-    ...currentPlayer,
-    isPlayer: false,
-    isFollower: false,
-    isDormantBody: markCurrentDormant,
+  currentPlayer.isPlayer = false;
+  currentPlayer.isFollower = false;
+  currentPlayer.isDormantBody = markCurrentDormant;
+  targetHost.isPlayer = true;
+  targetHost.isFollower = false;
+  targetHost.isDormantBody = false;
+  return {
+    nextPlayer: targetHost,
+    nextEnemies: enemies.filter((e) => e.id !== targetHost.id).concat(currentPlayer),
   };
-  const nextPlayer: T = {
-    ...targetHost,
-    isPlayer: true,
-    isFollower: false,
-    isDormantBody: false,
-  };
-  const nextEnemies = enemies
-    .filter((e) => e.id !== targetHost.id)
-    .concat(vacated);
-  return { nextPlayer, nextEnemies };
 }
