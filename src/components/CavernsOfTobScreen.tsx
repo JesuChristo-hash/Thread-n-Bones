@@ -64,6 +64,9 @@ import {
   performMoveOrAttack,
   performOverworldMove,
   performPickup,
+  performCloseDoor,
+  getThreatRating,
+  isOpenDoorway,
   performStairs,
   performUnequipPart,
   performUseAbility,
@@ -2106,6 +2109,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         const k = e.key.toLowerCase();
         const isAllowedCtrl =
           k === 'a' ||
+          /^Numpad[1-9]$/.test(e.code) ||
           ['w', 's', 'd', 'q', 'e', 'z', 'c', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', '1', '2', '3', '4', '6', '7', '8', '9'].includes(k);
         if (!isAllowedCtrl) return;
       }
@@ -2443,7 +2447,12 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         return;
       }
 
-      if (!e.location && !e.ctrlKey && e.key >= '1' && e.key <= '9') {
+      // The number pad always moves; the number row fires the ability in that slot (and only moves if the
+      // slot is empty). Read the physical key, so the pad works with NumLock off too (7 arrives as "Home").
+      const padDigit =
+        /^Numpad([1-9])$/.exec(e.code)?.[1] ?? (e.location === 3 && /^[1-9]$/.test(e.key) ? e.key : null);
+
+      if (!padDigit && !e.ctrlKey && e.key >= '1' && e.key <= '9') {
         const idx = Number(e.key) - 1;
         const ab = game.player.abilities[idx];
         if (ab) {
@@ -2499,7 +2508,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
 
       let dx = 0;
       let dy = 0;
-      switch (e.key) {
+      switch (padDigit ?? e.key) {
         case 'w':
         case 'W':
         case 'ArrowUp':
@@ -2608,12 +2617,15 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
           e.preventDefault();
           applyUpdate((prev) => performStairs(prev, 'up'));
         }
-      } else if (e.key === '.' || e.key === ' ' || e.key === '5') {
+      } else if (e.key === '.' || e.key === ' ' || padDigit === '5') {
         e.preventDefault();
         applyUpdate((prev) => performWait(prev));
       } else if (e.key === 'g' || e.key === 'G' || e.key === ',') {
         e.preventDefault();
         applyUpdate((prev) => performPickup(prev));
+      } else if (e.key === 'h' || e.key === 'H') {
+        e.preventDefault();
+        applyUpdate((prev) => performCloseDoor(prev));
       } else if (e.key === 'o' || e.key === 'O') {
         e.preventDefault();
         setAutoExploring(true);
@@ -3257,6 +3269,17 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       ctx.lineWidth = 1.25;
       ctx.stroke();
       ctx.restore();
+    }
+
+    // Doors standing open: timber jambs, so a door that can be shut again reads differently from bare floor.
+    for (let y = 0; y < MAP_H; y++) {
+      for (let x = 0; x < MAP_W; x++) {
+        const i = idxOf(x, y);
+        if (game.explored[i] !== 1 || !isOpenDoorway(game.tiles[i])) continue;
+        ctx.fillStyle = game.visible[i] === 1 ? '#b45309' : '#5c3111';
+        ctx.fillRect(x * TILE_W, y * TILE_H, 2, TILE_H);
+        ctx.fillRect((x + 1) * TILE_W - 2, y * TILE_H, 2, TILE_H);
+      }
     }
 
     const drawCreature = (creature: TobActor, px: number, py: number) => {
@@ -4102,7 +4125,13 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         ? Boolean(build.cybernetic)
         : mutRemaining >= 0 && (build.mutations.length > 0 || unstableGenome > 0));
     const notReadyReason =
-      build.genotype === 'truekin' ? 'Choose a starting implant' : 'Pick at least 1 mutation';
+      attrRemaining < 0
+        ? `Attributes are ${-attrRemaining} point${attrRemaining === -1 ? '' : 's'} over budget`
+        : build.genotype === 'truekin'
+          ? 'Choose a starting implant'
+          : mutRemaining < 0
+            ? `Mutations are ${-mutRemaining} point${mutRemaining === -1 ? '' : 's'} over budget`
+            : 'Pick at least 1 mutation';
 
     const CC_STEPS: Array<{ id: typeof ccStep; num: string; label: string; title: string }> = [
       { id: 'mode', num: '1', label: 'Mode', title: 'Choose Game Mode' },
@@ -4699,7 +4728,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                   <div
                     key={row.key}
                     data-cc-cursor={isCursor ? '1' : undefined}
-                    onMouseEnter={() => setCursor(i)}
+                    // Not onMouseEnter: that also fires when a list appears under a resting pointer.
+                    onMouseMove={isCursor ? undefined : () => setCursor(i)}
                     onClick={() => activateRow(row, false)}
                     onDoubleClick={() => activateRow(row, true)}
                     className={`relative flex items-start gap-2 px-3 py-1 cursor-pointer border-l-2 ${
@@ -5805,6 +5835,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                         ? 'Stone Doorway'
                       : inspectCardData.tile.kind === 'wall'
                         ? `${(inspectCardData.tile.material ?? 'stone').toUpperCase()} Wall (${inspectCardData.tile.wallHp ?? 24}/${inspectCardData.tile.maxWallHp ?? 24})`
+                      : isOpenDoorway(inspectCardData.tile)
+                        ? 'Open Doorway'
                       : (inspectCardData.tile.iceTurns ?? 0) > 0
                         ? `Frozen Ice (${inspectCardData.tile.iceTurns}t)`
                         : (({
@@ -5824,6 +5856,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                 const a = inspectCardData.actor;
                 const hostile = !a.isFollower && isHostileToPlayer(game, a);
                 const calmMerchant = !!a.isMerchant && !hostile;
+                const threat = getThreatRating(game, a);
                 const hpPct = Math.max(0, Math.min(100, Math.round((a.hp / Math.max(1, a.maxHp)) * 100)));
                 return (
                   <div className="space-y-1">
@@ -5853,6 +5886,11 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                       <span>AV:<strong className="text-[#5eead4]">{getActorAV(a)}</strong></span>
                       <span>DV:<strong className="text-[#4ade80]">{getActorDV(a)}</strong></span>
                       <span>T:<strong className="text-[#e4f1f3]">{a.temp ?? 25}°</strong></span>
+                      {threat && (
+                        <strong className="ml-auto uppercase" style={{ color: threat.color }}>
+                          {threat.label}
+                        </strong>
+                      )}
                     </div>
                       </div>
                     </div>
@@ -6110,11 +6148,11 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                 </div>
                 <div className="px-3 py-2.5 space-y-2 text-[11px] leading-snug text-[#d7eef2] overflow-y-auto">
                   {([
-                    ['WASD', 'Walk. Bump into people to talk and trade; bump into enemies to strike.'],
+                    ['WASD', 'Walk, or click a tile to walk there. Bump people to talk and trade; bump enemies to strike.'],
                     ['J', 'Open your journal. Two contracts are already waiting in it.'],
                     ['M', 'Leave for the overworld from any surface zone, then press Enter to explore where you stand.'],
-                    ['O', 'Auto-explore. It opens doors, halts when danger appears, and the log says why it stopped.'],
-                    ['L', 'Look at a tile before you walk into it. Check a creature before you pick a fight.'],
+                    ['O', 'Auto-explore. It opens doors, halts when danger appears, and the log says why it stopped. H shuts a door behind you.'],
+                    ['L', 'Look before you fight. Every creature shows a threat rating against you as you stand.'],
                   ] as const).map(([k, text]) => (
                     <div key={k} className="flex gap-2.5">
                       <span className="w-10 shrink-0 text-right font-bold text-[#fde047]">{k}</span>
@@ -6168,10 +6206,12 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                       Movement & Exploration
                     </div>
                     <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">WASD / Arrows / Num 1-9</span><span className="text-[#d7eef2] text-right">Move / Bump-Attack</span></div>
+                    <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">Click</span><span className="text-[#d7eef2] text-right">Walk There / Hit Adjacent Foe</span></div>
                     <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">Y / U / B / N</span><span className="text-[#d7eef2] text-right">Diagonal Steps ↖ ↗ ↙ ↘</span></div>
                     <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">. / Space / Num 5</span><span className="text-[#d7eef2] text-right">Wait 1 Turn</span></div>
                     <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">O</span><span className="text-[#d7eef2] text-right">Auto-Explore (stops on threat)</span></div>
                     <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">G / ,</span><span className="text-[#d7eef2] text-right">Pick Up Underfoot</span></div>
+                    <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">H</span><span className="text-[#d7eef2] text-right">Shut an Open Door Beside You</span></div>
                     <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">&gt; / &lt; / Enter</span><span className="text-[#d7eef2] text-right">Descend / Ascend Stairs</span></div>
                     <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">M</span><span className="text-[#d7eef2] text-right">Exit to Overworld</span></div>
                     <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">L</span><span className="text-[#d7eef2] text-right">Look Cursor (Enter confirms)</span></div>
@@ -6202,7 +6242,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                     <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">Z / Shift+Z</span><span className="text-[#d7eef2] text-right">Wait 1 Hour / Rest Until Dawn</span></div>
                     <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">J / F</span><span className="text-[#d7eef2] text-right">Journal / Factions & Rituals</span></div>
                     <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">N</span><span className="text-[#d7eef2] text-right">Becoming Nook (when adjacent)</span></div>
-                    <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">Hold Alt</span><span className="text-[#d7eef2] text-right">Tactical Threat & AV/DV Overlay</span></div>
+                    <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">Hold Alt</span><span className="text-[#d7eef2] text-right">Outline Foes, Friends & Loot</span></div>
                     <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">Esc</span><span className="text-[#d7eef2] text-right">Cancel Mode / System Menu</span></div>
                   </div>
 

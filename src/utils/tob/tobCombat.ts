@@ -259,6 +259,47 @@ export function rollQudPenetrations(
   return penetrations;
 }
 
+/** Exact odds that one exploding (1d10 - 2) roll lands above `need`. Mirrors rollExplodingD10Minus2Fn. */
+export function chanceExplodingD10Above(need: number, guard = 0): number {
+  let hits = 0;
+  for (let r = 1; r <= 9; r++) if (r - 2 > need) hits++;
+  const exploded = guard >= 7 ? (8 > need ? 1 : 0) : chanceExplodingD10Above(need - 8, guard + 1);
+  return (hits + exploded) / 10;
+}
+
+/** Mean result of rollQudPenetrations for the same inputs, with no dice rolled. */
+export function expectedQudPenetrations(uncappedPV: number, av: number, maxPV?: number, isVibro = false): number {
+  let pool = isVibro ? av : uncappedPV;
+  const cap = isVibro ? undefined : maxPV;
+  let reach = 1;
+  let mean = 0;
+  for (let tier = 0; tier < 10; tier++) {
+    const p = chanceExplodingD10Above(av - (cap !== undefined ? Math.min(cap, pool) : pool));
+    mean += reach * (1 - (1 - p) ** 3);
+    reach *= p ** 3;
+    pool -= 2;
+  }
+  return mean;
+}
+
+export interface ThreatRating {
+  label: 'Trifling' | 'Easy' | 'Fair' | 'Risky' | 'Deadly' | 'Hopeless';
+  color: string;
+}
+
+/**
+ * Names a one-on-one fight by how many times over the pilgrim would win the race to zero HP:
+ * 1 means both fall together, above 1 favours the pilgrim.
+ */
+export function rateThreat(advantage: number): ThreatRating {
+  if (advantage >= 8) return { label: 'Trifling', color: '#94a3b8' };
+  if (advantage >= 3) return { label: 'Easy', color: '#4ade80' };
+  if (advantage >= 1.6) return { label: 'Fair', color: '#a3e635' };
+  if (advantage >= 1) return { label: 'Risky', color: '#fde047' };
+  if (advantage >= 0.5) return { label: 'Deadly', color: '#fb923c' };
+  return { label: 'Hopeless', color: '#ef4444' };
+}
+
 export function computeEffectiveQuickness(
   baseQuickness: number,
   gearQuicknessBonus: number,

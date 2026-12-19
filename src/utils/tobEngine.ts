@@ -195,6 +195,9 @@ import {
   isManufacturedWeaponName,
   pickApproachStep,
   rollQudPenetrations,
+  expectedQudPenetrations,
+  rateThreat,
+  ThreatRating,
   computeEffectiveQuickness,
   computeEffectiveMoveSpeed,
   computeMoveEnergyCost,
@@ -1103,6 +1106,8 @@ export interface TileCell {
   civicWater?: boolean;
   /** Phase 13.1: searchable container contents (pre-rolled 'floor'-mode loot); emptied once opened. */
   container?: { loot: TobItem[]; opened?: boolean };
+  /** True while a door stands open (kind 'floor') and can be shut again; false once it is smashed. */
+  openDoor?: boolean;
 }
 
 export interface Attributes {
@@ -5468,7 +5473,7 @@ export const STARTING_VILLAGE_DEFS: Record<
   oakhaven: {
     id: 'oakhaven',
     name: 'Oakhaven Cistern',
-    summary: 'Canonical starter oasis ("Jobbo" to locals) with Elder Mehmed, Tinker-Adept Yael\'s artifact quest, and a Becoming Nook.',
+    summary: 'Walled oasis town ("Jobbo" to locals) around a deep cistern. Elder Mehmed heals in the northwest house, Tinker-Adept Yael works the northeast shop, and a Becoming Nook serves True Kin.',
   },
   salt_well: {
     id: 'salt_well',
@@ -5586,7 +5591,7 @@ export const CHARACTER_PRESETS: CharacterPreset[] = [
       morphotype: 'chimera',
       calling: 'marauder',
       caste: 'praetorian',
-      attrs: makeBaseAttrs('mutant', { str: 5, agi: 3, tou: 5, int: 1, wil: 2, ego: 1 }),
+      attrs: makeBaseAttrs('mutant', { str: 5, agi: 3, tou: 5, int: 1, wil: 2, ego: 0 }),
       mutations: ['multiple_arms', 'horns', 'carapace', 'regeneration'],
       defects: ['amphibious'],
       unstableGenome: 0,
@@ -5880,7 +5885,7 @@ function inspectShrine(state: TobGameState, tile: TileCell): void {
 
   pushLog(
     state,
-    `You read the Shrine of ${sultan.name} ${sultan.epithet}: "${deedText}" (+25 XP, +50 ${sultan.faction} rep)`,
+    `You read the Shrine of ${sultan.name} ${sultan.epithet}: "${deedText}" (+25 XP, +50 ${getFactionDisplayName(sultan.faction, state.sultans)} rep)`,
     'mutation'
   );
   state.recentPopups.push({ x: state.player.x, y: state.player.y, text: '+25 XP LORE', color: '#fde047' });
@@ -8207,7 +8212,7 @@ export function performWaterRitual(prev: TobGameState, npcId: string): TobGameSt
 
   pushLog(
     state,
-    `"${proto.greeting}" You bond with ${npc.name} (+${repGain} ${FACTION_LABELS[factionKey] || npc.faction} rep, +2 Max HP${ripples.length ? `; ${ripples.join(', ')}` : ''}).`,
+    `"${proto.greeting}" You bond with ${npc.name} (+${repGain} ${getFactionDisplayName(npc.faction, state.sultans)} rep, +2 Max HP${ripples.length ? `; ${ripples.join(', ')}` : ''}).`,
     'water'
   );
   state.recentPopups.push({ x: npc.x, y: npc.y, text: 'WATER-SIB', color: '#38bdf8' });
@@ -8717,6 +8722,97 @@ function getActorAt(state: TobGameState, x: number, y: number): TobActor | null 
   return state.enemies.find((e) => e.x === x && e.y === y) ?? null;
 }
 
+// ============================================================================
+// Doors: shutting them, and what happens on the other side
+// ============================================================================
+const DOOR_HP = 14;
+/** No hands for a latch: these hammer a shut door down instead of opening it. */
+const LATCHLESS_FACTIONS = new Set<FactionId>(['beasts', 'insects', 'oozes', 'hive']);
+
+/** An open doorway whose door still hangs. Settlement doorways from older saves count by their feature. */
+export function isOpenDoorway(tile: TileCell | undefined): boolean {
+  if (!tile || tile.kind !== 'floor') return false;
+  return tile.openDoor ?? tile.feature === 'hut_door';
+}
+
+/** Shuts an open door beside the pilgrim (one turn). With several in reach, the one nearest a visible foe. */
+export function performCloseDoor(prev: TobGameState): TobGameState {
+  if (prev.gameOver || prev.viewMode !== 'local') return prev;
+  const state = cloneForMutation(prev);
+  const { x: px, y: py } = state.player;
+  const doors: Array<{ x: number; y: number }> = [];
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      if ((dx || dy) && inBounds(px + dx, py + dy) && isOpenDoorway(state.tiles[idxOf(px + dx, py + dy)])) {
+        doors.push({ x: px + dx, y: py + dy });
+      }
+    }
+  }
+  if (doors.length === 0) {
+    pushLog(
+      state,
+      isOpenDoorway(state.tiles[idxOf(px, py)])
+        ? 'You are standing in the doorway. Step through, then shut it behind you.'
+        : 'There is no open door within reach.',
+      'info'
+    );
+    return state;
+  }
+  const free = doors.filter((d) => {
+    const t = state.tiles[idxOf(d.x, d.y)];
+    return (
+      !getActorAt(state, d.x, d.y) &&
+      !state.groundItems.some((it) => it.x === d.x && it.y === d.y) &&
+      (t.fireTurns ?? 0) <= 0 &&
+      (t.forceWallTurns ?? 0) <= 0
+    );
+  });
+  if (free.length === 0) {
+    pushLog(state, 'Something in the doorway keeps the door from shutting.', 'info');
+    return state;
+  }
+  const foe = getVisibleHostiles(state, idxOf, isHostileToPlayer)[0];
+  if (foe) free.sort((a, b) => Math.hypot(a.x - foe.x, a.y - foe.y) - Math.hypot(b.x - foe.x, b.y - foe.y));
+  const tile = state.tiles[idxOf(free[0].x, free[0].y)];
+  tile.kind = 'door';
+  tile.openDoor = undefined;
+  pushLog(state, 'You pull the door shut.', 'info');
+  state.pendingAudio.push('stairs');
+  state.player.energy -= 100;
+  advanceScheduler(state);
+  return state;
+}
+
+/** A pursuer spends its turn on a shut door: hands work the latch, claws take it apart. */
+function workDoor(state: TobGameState, actor: TobActor, x: number, y: number): void {
+  const tile = state.tiles[idxOf(x, y)];
+  const noticed = state.visible[idxOf(x, y)] === 1;
+  const who = state.visible[idxOf(actor.x, actor.y)] === 1 ? `The ${actor.name}` : 'Something';
+  if (actor.isFollower || !LATCHLESS_FACTIONS.has(actor.faction)) {
+    tile.kind = 'floor';
+    tile.openDoor = true;
+    if (noticed) pushLog(state, `${who} opens the door.`, 'combat');
+    return;
+  }
+  const left = (tile.wallHp ?? DOOR_HP) - Math.max(2, randInt(state, 2, 5) + attrMod(actor.attrs.str));
+  if (left > 0) {
+    tile.wallHp = left;
+    if (noticed) {
+      pushLog(state, `${who} hammers at the door!`, 'combat');
+      state.recentPopups.push({ x, y, text: 'THUD', color: '#b45309' });
+      state.pendingAudio.push('clang');
+    }
+    return;
+  }
+  tile.kind = 'floor';
+  tile.openDoor = false;
+  tile.wallHp = undefined;
+  if (noticed) {
+    pushLog(state, `${who} smashes the door to splinters!`, 'damage');
+    state.pendingAudio.push('hit');
+  }
+}
+
 function stepToward(state: TobGameState, actor: TobActor, tx: number, ty: number): void {
   const stepX = Math.sign(tx - actor.x);
   const stepY = Math.sign(ty - actor.y);
@@ -8736,6 +8832,13 @@ function stepToward(state: TobGameState, actor: TobActor, tx: number, ty: number
     actor.x = nx;
     actor.y = ny;
     return;
+  }
+  // No open ground that way: deal with a shut door if one is what stands between.
+  for (const [dx, dy] of candidates) {
+    if ((dx || dy) && inBounds(actor.x + dx, actor.y + dy) && state.tiles[idxOf(actor.x + dx, actor.y + dy)].kind === 'door') {
+      workDoor(state, actor, actor.x + dx, actor.y + dy);
+      return;
+    }
   }
 }
 
@@ -9798,6 +9901,7 @@ export function performMoveOrAttack(
       const dmg = Math.max(4, 5 + attrMod(state.player.attrs.str) * 2);
       const nextHp = curHp - dmg;
       if (nextHp <= 0) {
+        if (fTile.kind === 'door') fTile.openDoor = false;
         fTile.kind = 'floor';
         (fTile as any).wallHp = undefined;
         computeFov(state.tiles, state.player.x, state.player.y, getStateFovRadius(state), state.visible, state.explored);
@@ -9863,7 +9967,8 @@ export function performMoveOrAttack(
     // Standard doors swing open on bump
     if (tile.kind === 'door') {
       tile.kind = 'floor';
-      pushLog(state, 'You push open the doorway.', 'info');
+      tile.openDoor = true;
+      pushLog(state, 'You push open the doorway. (Press H to shut it)', 'info');
       state.pendingAudio.push('stairs');
       state.player.energy -= 100;
       advanceScheduler(state);
@@ -11428,6 +11533,52 @@ export function getAutoExploreStep(state: TobGameState, ignoreActors = false): [
   return [sx - startX, sy - startY];
 }
 
+/** Mean melee damage per 100 ticks: the same hit, penetration and offhand rules as a real swing. */
+function estimateMeleeDamage(attacker: TobActor, defender: TobActor, quickness: number): number {
+  const dv = getActorDV(defender);
+  const av = getActorAV(defender);
+  let total = 0;
+  getActorWeapons(attacker).forEach((w, i) => {
+    const bonus = attrMod(attacker.attrs.agi) + w.hitBonus - (i > 0 ? 2 : 0);
+    const hit = Math.max(0.05, Math.min(0.95, (21 - dv + bonus) / 20));
+    const swing = i === 0 ? 1 : 0.55;
+    const pens = expectedQudPenetrations(w.uncappedPV ?? w.pv, av, w.maxPV, Boolean(w.isVibro));
+    total += swing * hit * pens * ((w.diceCount * (w.diceSides + 1)) / 2 + w.dmgBonus);
+  });
+  return (total * quickness) / 100;
+}
+
+/** Mean damage of an NPC's own bolt per 100 ticks (dice as passed to fireEnemyBolt), 0 if it has none. */
+function estimateBoltDamage(attacker: TobActor, defender: TobActor, quickness: number): number {
+  const bolt =
+    attacker.aiRole === 'turret'
+      ? { mean: 6.5, rate: 1 }
+      : attacker.aiRole === 'boss'
+        ? { mean: 10, rate: 0.3 }
+        : attacker.aiRole === 'skirmisher' && attacker.rangedRange
+          ? { mean: 5.5, rate: 0.6 }
+          : null;
+  if (!bolt) return 0;
+  const hit = Math.max(0, Math.min(1, (21 - getActorDV(defender) + attrMod(attacker.attrs.agi) + 2) / 20));
+  return (bolt.rate * hit * Math.max(1, bolt.mean - Math.floor(getActorAV(defender) / 3)) * quickness) / 100;
+}
+
+/**
+ * How a straight one-on-one fight would go at current health. Melee and innate bolts only: tonics,
+ * abilities, missiles and friends are the pilgrim's to add. Null for followers and empty bodies.
+ */
+export function getThreatRating(state: TobGameState, foe: TobActor): ThreatRating | null {
+  if (foe.isPlayer || foe.isFollower || foe.isDormantBody || foe.hp <= 0) return null;
+  const ctx = { turn: state.turn, depth: state.depth };
+  const foeQn = getActorEffectiveQuickness(foe, ctx);
+  const taken = Math.max(estimateMeleeDamage(foe, state.player, foeQn), estimateBoltDamage(foe, state.player, foeQn));
+  const dealt =
+    (foe.forceBubbleTurns ?? 0) > 0
+      ? 0
+      : estimateMeleeDamage(state.player, foe, getActorEffectiveQuickness(state.player, ctx));
+  return rateThreat((Math.max(1, state.player.hp) * dealt) / (foe.hp * Math.max(0.01, taken)));
+}
+
 export function describeTile(state: TobGameState, x: number, y: number, includeSelf = false): string {
   if (!inBounds(x, y)) return 'Void';
   const i = idxOf(x, y);
@@ -11445,8 +11596,11 @@ export function describeTile(state: TobGameState, x: number, y: number, includeS
     } else {
       const enemy = state.enemies.find((e) => e.x === x && e.y === y);
       if (enemy) {
-        const tag = enemy.isDormantBody ? 'DORMANT BODY' : enemy.isFollower ? 'FOLLOWER' : enemy.isMerchant ? 'MERCHANT' : enemy.faction.toUpperCase();
-        parts.push(`${enemy.name} [${tag}] — HP ${enemy.hp}/${enemy.maxHp} | AV ${getActorAV(enemy)} | DV ${getActorDV(enemy)}`);
+        const tag = enemy.isDormantBody ? 'DORMANT BODY' : enemy.isFollower ? 'FOLLOWER' : enemy.isMerchant ? 'MERCHANT' : getFactionDisplayName(enemy.faction, state.sultans).toUpperCase();
+        const threat = getThreatRating(state, enemy);
+        parts.push(
+          `${enemy.name} [${tag}] — HP ${enemy.hp}/${enemy.maxHp} | AV ${getActorAV(enemy)} | DV ${getActorDV(enemy)}${threat ? ` | Threat: ${threat.label}` : ''}`
+        );
       }
     }
     const items = state.groundItems.filter((it) => it.x === x && it.y === y);
@@ -11532,6 +11686,7 @@ export function describeTile(state: TobGameState, x: number, y: number, includeS
     urn: DUNGEON_CONTAINER_META.urn.name,
   };
   if (tile.feature && FEATURE_NAME[tile.feature]) label = FEATURE_NAME[tile.feature]!;
+  if (tile.openDoor && tile.kind === 'floor') label = 'Open Doorway';
   if (tile.container) label = `${label} ${tile.container.opened ? '(searched)' : '(bump to search)'}`;
   if (tile.isBecomingNook) label = 'Becoming Nook (stand adjacent, N)';
   if ((tile.fireTurns ?? 0) > 0) label = `${label} (burning)`;
@@ -12894,6 +13049,7 @@ function applyLiquidImpact(
           const t = state.tiles[idxOf(tx, ty)];
           if (t.kind === 'wall' || t.kind === 'door' || t.kind === 'vault_door') {
             if (tx > 0 && tx < MAP_W - 1 && ty > 0 && ty < MAP_H - 1) {
+              if (t.kind === 'door') t.openDoor = false;
               t.kind = 'floor';
             }
           }
@@ -14669,7 +14825,7 @@ export function performRitualShareLore(prev: TobGameState, npcId: string): TobGa
   state.factionRep[npc.faction] = (state.factionRep[npc.faction] ?? 0) + 75;
   pushLog(
     state,
-    `You share whispered Sultan history with ${npc.name} (+75 ${FACTION_LABELS[npc.faction as Exclude<FactionId, 'player'>] || npc.faction} rep).`,
+    `You share whispered Sultan history with ${npc.name} (+75 ${getFactionDisplayName(npc.faction, state.sultans)} rep).`,
     'water'
   );
   state.pendingAudio.push('pickup');
