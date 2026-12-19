@@ -269,6 +269,15 @@ export function getSettlementBlueprint(args: {
           specialty: 'produce',
           quote: 'Reed-cord holds tighter than rusted wire once the brine gets into it. Take some cured strips for the road.',
         },
+        {
+          role: 'warden',
+          name: 'Warden Ysolde Sluicekeeper',
+          tx: 20,
+          ty: 13,
+          glyph: 'W',
+          color: '#93c5fd',
+          quote: 'Drink what you are given and the cistern forgets your face. Dip a skin without asking and it never will.',
+        },
       ],
     };
   }

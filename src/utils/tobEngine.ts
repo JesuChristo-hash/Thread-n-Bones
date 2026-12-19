@@ -13,6 +13,22 @@ import {
   hasTileLineOfSight,
   selectNpcTarget,
 } from './tob/tobFactions';
+import {
+  CrimeKind,
+  CrimeRecord,
+  emptyCrimeRecord,
+  getCrimeRepPenalty,
+  selectCrimeWitnesses,
+  describeAccusation,
+  isWardenLike,
+  OATHBREAKER_TRADE_PENALTY,
+  getOverworldHazardTier,
+  computeOverworldLostChance,
+  rollOverworldEncounter,
+  OverworldEncounter,
+  RoadPressure,
+} from './tob/tobCrime';
+export type { CrimeRecord, CrimeKind };
 
 export type { FactionId, NonPlayerFactionId, RitualProtocol };
 export {
@@ -62,6 +78,7 @@ import {
 } from './tob/tobHistory';
 import {
   SettlementId,
+  SettlementNpcSpec,
   FrontierOriginBiome,
   MerchantSpecialty,
   NpcServiceKind,
@@ -864,6 +881,8 @@ export interface TileCell {
   shrineSultanIdx?: number;
   shrineInspected?: boolean;
   feature?: TileFeature;
+  /** Phase 12.3: settlement cistern/pool water; scooping it under watch is theft. */
+  civicWater?: boolean;
 }
 
 export interface Attributes {
@@ -941,6 +960,9 @@ export interface TobItem {
   gadgetKind?: GadgetKind;
   disguiseFaction?: FactionId;
   dataDiskRecipeId?: TinkerRecipeId;
+  /** Phase 12.3: town property lying on the ground. Cleared once it changes hands. */
+  ownerFaction?: FactionId;
+  ownerLabel?: string;
 }
 
 export interface BodyPart {
@@ -1065,6 +1087,10 @@ export interface TobActor {
   temporalTurnsLeft?: number;
   /** Set while held by Beguiling (as opposed to hired, recruited or summoned followers). */
   beguiled?: { fromFaction: FactionId; sinceTurn: number; bonusHp: number };
+  /** Phase 12.3: personally wronged by the player; hostile to the player side whatever its faction thinks. */
+  provoked?: boolean;
+  /** Phase 12.3: crime tally, kept on the pilot body (see getPilotBody). Deep-copied in cloneForMutation. */
+  crimes?: CrimeRecord;
 }
 
 export interface LogEntry {
@@ -1154,6 +1180,8 @@ export interface TobGameState {
   retinue?: TobActor[];
   isLost: boolean;
   lostTurns: number;
+  /** Phase 12.3: "turn:x:y:what" of the last theft warning; a second identical attempt goes through. */
+  theftWarnKey?: string | null;
   depth: number; // 0 = Surface, 1+ = Subterranean Strata
   zoneName: string;
   biomeTint: string;
@@ -1241,7 +1269,7 @@ export function attrMod(score: number): number {
 }
 
 export function isHostileToPlayer(state: TobGameState, actor: TobActor): boolean {
-  if (actor.isPlayer || actor.isFollower || actor.isMerchant || actor.isDormantBody) return false;
+  if (actor.isPlayer || actor.isFollower || actor.isDormantBody) return false;
   const effRep = buildEffectiveFactionRep(state.factionRep, state.player, state.sultans);
   return areActorsHostile(state.player, actor, effRep);
 }
@@ -4014,6 +4042,128 @@ function createMerchantActor(
   };
 }
 
+/** One template creature, physically kitted out. Shared by stratum population and road encounters. */
+function buildTemplateEnemy(state: TobGameState, tpl: EnemyTemplate, x: number, y: number, depthScale: number): TobActor {
+  const pt = { x, y };
+  const maxHp = tpl.hp + depthScale * 4;
+  const spawnedEnemy: TobActor = {
+    id: `enemy-${state.nextId++}`,
+    name: tpl.name,
+    isPlayer: false,
+    isFollower: false,
+    aiRole: tpl.aiRole ?? 'melee',
+    rangedRange: tpl.rangedRange,
+    isBoss: tpl.isBoss,
+    specialCooldown: isChromePyramid(tpl) ? 1 : 0,
+    forceBubbleTurns: isChromePyramid(tpl) ? 99 : 0,
+    faction: tpl.faction,
+    mutations: [],
+    cybernetic: null,
+    abilities: [],
+    bodyParts: buildBodyParts(false),
+    x: pt.x,
+    y: pt.y,
+    hp: maxHp,
+    maxHp,
+    attrs: { str: tpl.str, agi: tpl.agi, tou: 16, int: 12, wil: 14, ego: 12 },
+    baseAV: tpl.av + Math.floor(depthScale / 2),
+    baseDV: tpl.dv,
+    quickness: tpl.quickness,
+    energy: randInt(state, 0, 75),
+    level: Math.max(1, state.depth),
+    xp: 0,
+    xpReward: tpl.xp + depthScale * 10,
+    glyph: tpl.glyph,
+    color: tpl.color,
+    spriteSlug: tpl.spriteSlug,
+    naturalWeapon: {
+      name: tpl.weaponName,
+      diceCount: tpl.diceCount,
+      diceSides: tpl.diceSides,
+      basePV: tpl.basePV + Math.floor(depthScale / 2),
+      maxPV: tpl.maxPV + Math.floor(depthScale / 2),
+    },
+    inventory: [],
+    waterDrams: randInt(state, 1, 5),
+    thirst: 0,
+    bleedTurns: 0,
+    ammo: 0,
+    sprintTurns: 0,
+    sprintCooldown: 0,
+    salveTurns: 0,
+    shadeTurns: 0,
+    temp: 25,
+    burnTurns: 0,
+    freezeTurns: 0,
+    poisonTurns: 0,
+    glotrot: false,
+    glowcrust: false,
+    bits: 0,
+    hitFlash: 0,
+    aiState: 'idle',
+    lastSeenPlayer: null,
+  };
+  physicalizeEnemyLoadout(spawnedEnemy, tpl, depthScale, () => state.nextId++, isManufacturedWeaponName);
+  return spawnedEnemy;
+}
+
+/** A settlement warden (or a bounty warden riding the salt roads, idPrefix 'bounty'). */
+function createWardenActor(
+  state: TobGameState,
+  x: number,
+  y: number,
+  spec: Pick<SettlementNpcSpec, 'name' | 'glyph' | 'color' | 'quote' | 'hp' | 'baseAV' | 'baseDV'>,
+  idPrefix: 'warden' | 'bounty' = 'warden'
+): TobActor {
+  return {
+    id: `${idPrefix}-${state.nextId++}`,
+    name: spec.name,
+    isPlayer: false,
+    isFollower: false,
+    aiRole: 'melee',
+    faction: 'merchants',
+    mutations: [],
+    cybernetic: null,
+    abilities: [],
+    bodyParts: buildBodyParts(false),
+    x,
+    y,
+    hp: spec.hp ?? 75,
+    maxHp: spec.hp ?? 75,
+    attrs: { str: 20, agi: 18, tou: 20, int: 14, wil: 18, ego: 16 },
+    baseAV: spec.baseAV ?? 8,
+    baseDV: spec.baseDV ?? 7,
+    quickness: 108,
+    energy: 0,
+    level: 6,
+    xp: 0,
+    xpReward: 120,
+    glyph: spec.glyph,
+    color: spec.color,
+    npcQuote: spec.quote,
+    naturalWeapon: { name: 'warden halberd', diceCount: 2, diceSides: 6, basePV: 9, maxPV: 12 },
+    inventory: [],
+    waterDrams: 40,
+    thirst: 0,
+    bleedTurns: 0,
+    ammo: 0,
+    bits: 0,
+    sprintTurns: 0,
+    sprintCooldown: 0,
+    salveTurns: 0,
+    shadeTurns: 0,
+    temp: 25,
+    burnTurns: 0,
+    freezeTurns: 0,
+    poisonTurns: 0,
+    glotrot: false,
+    glowcrust: false,
+    hitFlash: 0,
+    aiState: 'idle',
+    lastSeenPlayer: null,
+  };
+}
+
 function populateStratum(
   state: TobGameState,
   floorCoords: Array<{ x: number; y: number }>,
@@ -4077,53 +4227,7 @@ function populateStratum(
       occupied.add(idxOf(pt.x, pt.y));
 
       if (spec.role === 'warden') {
-        state.enemies.push({
-          id: `warden-${state.nextId++}`,
-          name: spec.name,
-          isPlayer: false,
-          isFollower: false,
-          aiRole: 'melee',
-          faction: 'merchants',
-          mutations: [],
-          cybernetic: null,
-          abilities: [],
-          bodyParts: buildBodyParts(false),
-          x: pt.x,
-          y: pt.y,
-          hp: spec.hp ?? 75,
-          maxHp: spec.hp ?? 75,
-          attrs: { str: 20, agi: 18, tou: 20, int: 14, wil: 18, ego: 16 },
-          baseAV: spec.baseAV ?? 8,
-          baseDV: spec.baseDV ?? 7,
-          quickness: 108,
-          energy: 0,
-          level: 6,
-          xp: 0,
-          xpReward: 120,
-          glyph: spec.glyph,
-          color: spec.color,
-          npcQuote: spec.quote,
-          naturalWeapon: { name: 'warden halberd', diceCount: 2, diceSides: 6, basePV: 9, maxPV: 12 },
-          inventory: [],
-          waterDrams: 40,
-          thirst: 0,
-          bleedTurns: 0,
-          ammo: 0,
-          bits: 0,
-          sprintTurns: 0,
-          sprintCooldown: 0,
-          salveTurns: 0,
-          shadeTurns: 0,
-          temp: 25,
-          burnTurns: 0,
-          freezeTurns: 0,
-          poisonTurns: 0,
-          glotrot: false,
-          glowcrust: false,
-          hitFlash: 0,
-          aiState: 'idle',
-          lastSeenPlayer: null,
-        });
+        state.enemies.push(createWardenActor(state, pt.x, pt.y, spec));
         continue;
       }
 
@@ -4161,7 +4265,11 @@ function populateStratum(
     for (let i = 0; i < 2; i++) {
       const pt = pickOne(state, floorCoords);
       if (!state.tiles[idxOf(pt.x, pt.y)].liquid) {
-        state.groundItems.push(createItemFromTemplate(state, canteenTpl, pt.x, pt.y));
+        const canteen = createItemFromTemplate(state, canteenTpl, pt.x, pt.y);
+        canteen.ownerFaction = 'merchants';
+        canteen.ownerLabel = bp.settlementName;
+        canteen.description = `${canteen.description} Town stores: property of ${bp.settlementName}.`;
+        state.groundItems.push(canteen);
       }
     }
 
@@ -4281,65 +4389,7 @@ function populateStratum(
       occupied.add(ti);
       const tpl = pickOne(state, pool);
       const depthScale = Math.max(0, state.depth - tpl.minDepth);
-      const maxHp = tpl.hp + depthScale * 4;
-      const spawnedEnemy: TobActor = {
-        id: `enemy-${state.nextId++}`,
-        name: tpl.name,
-        isPlayer: false,
-        isFollower: false,
-        aiRole: tpl.aiRole ?? 'melee',
-        rangedRange: tpl.rangedRange,
-        isBoss: tpl.isBoss,
-        specialCooldown: isChromePyramid(tpl) ? 1 : 0,
-        forceBubbleTurns: isChromePyramid(tpl) ? 99 : 0,
-        faction: tpl.faction,
-        mutations: [],
-        cybernetic: null,
-        abilities: [],
-        bodyParts: buildBodyParts(false),
-        x: pt.x,
-        y: pt.y,
-        hp: maxHp,
-        maxHp,
-        attrs: { str: tpl.str, agi: tpl.agi, tou: 16, int: 12, wil: 14, ego: 12 },
-        baseAV: tpl.av + Math.floor(depthScale / 2),
-        baseDV: tpl.dv,
-        quickness: tpl.quickness,
-        energy: randInt(state, 0, 75),
-        level: Math.max(1, state.depth),
-        xp: 0,
-        xpReward: tpl.xp + depthScale * 10,
-        glyph: tpl.glyph,
-        color: tpl.color,
-        spriteSlug: tpl.spriteSlug,
-        naturalWeapon: {
-          name: tpl.weaponName,
-          diceCount: tpl.diceCount,
-          diceSides: tpl.diceSides,
-          basePV: tpl.basePV + Math.floor(depthScale / 2),
-          maxPV: tpl.maxPV + Math.floor(depthScale / 2),
-        },
-        inventory: [],
-        waterDrams: randInt(state, 1, 5),
-        thirst: 0,
-        bleedTurns: 0,
-        ammo: 0,
-        sprintTurns: 0,
-        sprintCooldown: 0,
-        salveTurns: 0,
-        shadeTurns: 0,
-        temp: 25,
-        burnTurns: 0,
-        freezeTurns: 0,
-        poisonTurns: 0,
-        glotrot: false,
-        glowcrust: false,
-        bits: 0,
-        hitFlash: 0,
-        aiState: 'idle',
-        lastSeenPlayer: null,
-      };
-      physicalizeEnemyLoadout(spawnedEnemy, tpl, depthScale, () => state.nextId++, isManufacturedWeaponName);
+      const spawnedEnemy = buildTemplateEnemy(state, tpl, pt.x, pt.y, depthScale);
       state.enemies.push(spawnedEnemy);
       placed = true;
     }
@@ -5934,6 +5984,15 @@ function resolveMeleeAttack(
   bonusPV = 0,
   isCharge = false
 ): void {
+  if (
+    attacker.isPlayer &&
+    !defender.isPlayer &&
+    !defender.isFollower &&
+    !defender.isDormantBody &&
+    !isHostileToPlayer(state, defender)
+  ) {
+    registerAssault(state, defender);
+  }
   const weapons = getActorWeapons(attacker);
   for (let i = 0; i < weapons.length; i++) {
     if (defender.hp <= 0 || state.gameOver) break;
@@ -6157,12 +6216,181 @@ function applyPlayerLevelUp(state: TobGameState): boolean {
   return true;
 }
 
+// ============================================================================
+// Phase 12.3: Crime, Witnesses & Provocation
+// ============================================================================
+/** The town screen of a settlement (center parasang, surface). */
+export function isInSettlementTown(state: TobGameState): boolean {
+  if (state.viewMode !== 'local' || state.depth !== 0) return false;
+  if ((state.subX ?? 1) !== 1 || (state.subY ?? 1) !== 1) return false;
+  return state.overworld[owIdxOf(state.owX, state.owY)]?.biome === 'settlement';
+}
+
+/** Crime tally for the pilot body (never the dominated host). */
+export function getCrimeRecord(state: TobGameState): CrimeRecord {
+  return getPilotBody(state).crimes ?? emptyCrimeRecord();
+}
+
+/** Oathbreaking is a stain on the pilot body, not on whatever host it currently wears. */
+export function isPlayerOathbreaker(state: TobGameState): boolean {
+  return Boolean(getPilotBody(state).oathbreaker);
+}
+
+/** Personally hostile to the player from now on; also slams the trade window shut on them. */
+function provokeActor(state: TobGameState, a: TobActor): void {
+  a.provoked = true;
+  a.aiState = 'hunting';
+  a.lastSeenPlayer = { x: state.player.x, y: state.player.y };
+  if (state.activeTradeNpcId === a.id) state.activeTradeNpcId = null;
+}
+
+interface CrimeSceneInput {
+  x: number;
+  y: number;
+  victimFaction: FactionId;
+  victimId?: string;
+  /** Victim or stolen thing, for the accusation line. */
+  thing: string;
+}
+
+function findCrimeWitnesses(state: TobGameState, scene: CrimeSceneInput, kind?: CrimeKind) {
+  return selectCrimeWitnesses(
+    state.enemies,
+    {
+      x: scene.x,
+      y: scene.y,
+      offenderX: state.player.x,
+      offenderY: state.player.y,
+      victimFaction: scene.victimFaction,
+      victimId: scene.victimId,
+      inSettlement: isInSettlementTown(state),
+      rallyWholeTown: kind === 'oathbreaking',
+    },
+    (a) => isHostileToPlayer(state, a),
+    (ax, ay, bx, by) => hasTileLineOfSight(state.tiles, MAP_W, MAP_H, ax, ay, bx, by, (t) => isOpaqueTile(t.kind))
+  );
+}
+
+/**
+ * Records a crime, provokes every witness (plus wardens answering a settlement alarm) and docks
+ * the wronged faction's standing when anyone saw it. Witnesses are judged BEFORE any standing
+ * changes. Returns how many actors were turned against the player.
+ */
+function reportCrime(state: TobGameState, kind: CrimeKind, scene: CrimeSceneInput, victimSawIt = false): number {
+  const { witnesses, alarmed } = findCrimeWitnesses(state, scene, kind);
+  const witnessed = witnesses.length > 0 || victimSawIt;
+  const isTheft = kind === 'theft' || kind === 'water_theft';
+
+  if (!isTheft || witnessed) {
+    const body = getPilotBody(state);
+    const rec: CrimeRecord = { ...(body.crimes ?? emptyCrimeRecord()) };
+    if (kind === 'assault') rec.assaults += 1;
+    else if (isTheft) rec.thefts += 1;
+    else rec.murders += 1;
+    rec.lastCrimeTurn = state.turn;
+    body.crimes = rec;
+  }
+
+  const penalty = getCrimeRepPenalty(kind, witnessed);
+  if (penalty > 0 && scene.victimFaction !== 'player') {
+    state.factionRep[scene.victimFaction] = (state.factionRep[scene.victimFaction] ?? 0) - penalty;
+  }
+
+  for (const a of witnesses) provokeActor(state, a);
+  for (const a of alarmed) provokeActor(state, a);
+
+  if (witnesses.length > 0) {
+    const lead = witnesses[0];
+    const repNote =
+      penalty > 0 && scene.victimFaction !== 'player'
+        ? ` (-${penalty} ${getFactionDisplayName(scene.victimFaction, state.sultans)})`
+        : '';
+    pushLog(state, `${describeAccusation(kind, lead.name, scene.thing)}${repNote}`, 'damage');
+    const others = witnesses.length - 1;
+    if (others > 0) pushLog(state, `${others} other witness${others > 1 ? 'es turn' : ' turns'} on you.`, 'damage');
+    state.recentPopups.push({
+      x: lead.x,
+      y: lead.y,
+      text: isTheft ? 'THIEF!' : kind === 'oathbreaking' ? 'OATHBREAKER!' : 'ALARM!',
+      color: '#f87171',
+    });
+  }
+  if (alarmed.length > 0) {
+    pushLog(
+      state,
+      `${alarmed[0].name} answers the alarm${alarmed.length > 1 ? ` with ${alarmed.length - 1} more` : ''}: "Halt, lawbreaker!"`,
+      'damage'
+    );
+    state.recentPopups.push({
+      x: alarmed[0].x,
+      y: alarmed[0].y,
+      text: isWardenLike(alarmed[0]) ? 'WARDEN AGGRO!' : 'RALLY!',
+      color: '#f87171',
+    });
+  }
+  return witnesses.length + alarmed.length;
+}
+
+/** The player struck a non-hostile actor: the victim and every witness turn on them. */
+function registerAssault(state: TobGameState, victim: TobActor): void {
+  if (victim.provoked) return;
+  const scene: CrimeSceneInput = {
+    x: victim.x,
+    y: victim.y,
+    victimFaction: victim.faction,
+    victimId: victim.id,
+    thing: victim.name,
+  };
+  provokeActor(state, victim);
+  pushLog(state, `${victim.name} turns on you!`, 'damage');
+  reportCrime(state, 'assault', scene, true);
+}
+
+/**
+ * Theft guard: with witnesses watching, the first attempt only warns (no time passes); the same
+ * attempt repeated on the same turn goes through. Returns true when the pickup should stop here.
+ */
+function warnBeforeTheft(state: TobGameState, what: string, scene: CrimeSceneInput, ownerLabel: string): boolean {
+  const { witnesses } = findCrimeWitnesses(state, scene);
+  if (witnesses.length === 0) return false;
+  const key = `${state.turn}:${scene.x}:${scene.y}:${what}`;
+  if (state.theftWarnKey === key) return false;
+  state.theftWarnKey = key;
+  pushLog(
+    state,
+    `${scene.thing} belongs to ${ownerLabel}, and ${witnesses[0].name} is watching. Take it again to steal it anyway.`,
+    'damage'
+  );
+  return true;
+}
+
 function handleEnemyDeath(state: TobGameState, enemy: TobActor, killer?: TobActor): void {
   const isOriginalBody = state.domination?.originalBodyId === enemy.id;
+  // Judged before the corpse leaves the roster and before any standing changes below.
+  const wasWronged =
+    !isOriginalBody &&
+    !enemy.isFollower &&
+    !enemy.isDormantBody &&
+    enemy.faction !== 'player' &&
+    // Cutting down a bounty warden who rode you down is self-defence, not murder.
+    !enemy.id.startsWith('bounty-') &&
+    (Boolean(enemy.provoked) || !isHostileToPlayer(state, enemy));
   state.enemies = state.enemies.filter((e) => e.id !== enemy.id);
   if (state.lockedTargetId === enemy.id) state.lockedTargetId = null;
 
   const creditedToPlayer = !killer || killer.isPlayer || Boolean(killer.isFollower);
+  const isOathbreaking = creditedToPlayer && Boolean(enemy.waterBonded || enemy.waterRitualDone);
+  // A killer-less death (bleed tick, hazard) only counts as murder if the player already wronged them.
+  const isMurder = creditedToPlayer && wasWronged && (Boolean(killer) || Boolean(enemy.provoked));
+  if (isMurder || isOathbreaking) {
+    reportCrime(state, isOathbreaking ? 'oathbreaking' : 'murder', {
+      x: enemy.x,
+      y: enemy.y,
+      victimFaction: enemy.faction,
+      victimId: enemy.id,
+      thing: enemy.name,
+    });
+  }
   const isObserved = creditedToPlayer || state.visible[idxOf(enemy.x, enemy.y)] === 1;
   if (creditedToPlayer) state.pendingAudio.push('kill');
 
@@ -6441,7 +6669,7 @@ export function performUseAbility(
     );
     let pushed = 0;
     for (const foe of state.enemies) {
-      if (foe.isFollower || foe.isMerchant || foe.hp <= 0) continue;
+      if (foe.isFollower || foe.hp <= 0 || (foe.isMerchant && !isHostileToPlayer(state, foe))) continue;
       const dx = foe.x - state.player.x;
       const dy = foe.y - state.player.y;
       if (Math.max(Math.abs(dx), Math.abs(dy)) === 1) {
@@ -6618,7 +6846,7 @@ export function performUseAbility(
   }
 
   if (abilityId === 'kinetic_lash') {
-    if (targetEnemy.isFollower || targetEnemy.isMerchant) {
+    if (targetEnemy.isFollower || (targetEnemy.isMerchant && !isHostileToPlayer(state, targetEnemy))) {
       pushLog(state, `You cannot bring yourself to hurl ${targetEnemy.name}.`, 'info');
       return state;
     }
@@ -6776,6 +7004,20 @@ export function performUseAbility(
 export function performWaterRitual(prev: TobGameState, npcId: string): TobGameState {
   const npcPrev = prev.enemies.find((e) => e.id === npcId);
   if (!npcPrev || npcPrev.waterRitualDone) return prev;
+  if (isHostileToPlayer(prev, npcPrev)) {
+    const s = cloneForMutation(prev);
+    pushLog(s, `${npcPrev.name} spits on the ground. There will be no water shared between you.`, 'damage');
+    return s;
+  }
+  if (getPilotBody(prev).oathbreaker) {
+    const s = cloneForMutation(prev);
+    pushLog(
+      s,
+      `${npcPrev.name} covers the cup with a palm: "Your last water-sib is still drying in the sand, Oathbreaker. No one in Tob will drink with you."`,
+      'damage'
+    );
+    return s;
+  }
 
   const factionKey = (npcPrev.faction === 'player' ? 'merchants' : npcPrev.faction) as Exclude<FactionId, 'player'>;
   const proto = FACTION_RITUAL_PROTOCOLS[factionKey] || FACTION_RITUAL_PROTOCOLS.merchants;
@@ -6849,13 +7091,18 @@ export function getTradeTerms(state: TobGameState, npc: TobActor): TradeTerms {
   return computeTradeTerms(
     attrMod(getActorEffectiveEgo(state.player)),
     effRep[faction] ?? 0,
-    Boolean(npc.waterRitualDone)
+    Boolean(npc.waterRitualDone),
+    getPilotBody(state).oathbreaker ? OATHBREAKER_TRADE_PENALTY : 0
   );
 }
 
-/** Dedicated merchants always barter; any other non-hostile NPC does while carrying something. */
+/**
+ * Non-hostile dedicated merchants always barter; any other non-hostile NPC does while carrying
+ * something. Provoked or faction-hostile traders refuse outright (Phase 12.3).
+ */
 export function canBarterWith(state: TobGameState, npc: TobActor): boolean {
   if (npc.hp <= 0 || npc.isFollower || npc.isDormantBody) return false;
+  if (npc.provoked || isHostileToPlayer(state, npc)) return false;
   if (npc.isMerchant) return true;
   return !isHostileToPlayer(state, npc) && getTradeStock<TobItem>(npc).length > 0;
 }
@@ -6961,6 +7208,144 @@ export function performBarterTrade(
 // ============================================================================
 // Overworld Travel
 // ============================================================================
+/** Per-step odds of getting lost in this biome for the current pilgrim (Phase 12.3). */
+export function getOverworldLostChance(state: TobGameState, biome: string): number {
+  const p = state.player;
+  return computeOverworldLostChance(biome, {
+    intMod: attrMod(p.attrs.int),
+    calling: p.calling,
+    mutations: p.mutations,
+    cybernetics: p.installedCybernetics ?? (p.cybernetic ? [p.cybernetic] : []),
+  });
+}
+
+/** Everything on the road that wants the player dead, distilled for tobCrime's encounter roll. */
+export function buildRoadPressure(state: TobGameState, biome: string): RoadPressure {
+  const crimes = getCrimeRecord(state);
+  let worst: RoadPressure['worstFaction'];
+  for (const f of ALL_NON_PLAYER_FACTIONS) {
+    if (f === 'merchants') continue;
+    if (!ENEMY_TEMPLATES.some((t) => t.faction === f && !t.isBoss)) continue;
+    const rep = state.factionRep[f] ?? 0;
+    if (!worst || rep < worst.rep) worst = { id: f, rep };
+  }
+  return {
+    biome,
+    isOathbreaker: Boolean(getPilotBody(state).oathbreaker),
+    merchantRep: state.factionRep.merchants ?? 0,
+    crimeScore: crimes.assaults + crimes.thefts + crimes.murders * 3,
+    worstFaction: worst,
+  };
+}
+
+/** Ring of open floor 4–8 tiles out (widening if the zone is cramped), nearest-first shuffle via RNG. */
+function pickEncounterSpots(state: TobGameState, count: number): Array<{ x: number; y: number }> {
+  const taken = new Set<number>([idxOf(state.player.x, state.player.y), ...state.enemies.map((e) => idxOf(e.x, e.y))]);
+  const spots: Array<{ x: number; y: number }> = [];
+  for (const [lo, hi] of [[4, 8], [3, 12], [2, 30]] as const) {
+    const ring: Array<{ x: number; y: number }> = [];
+    for (let y = 1; y < MAP_H - 1; y++) {
+      for (let x = 1; x < MAP_W - 1; x++) {
+        const d = Math.max(Math.abs(x - state.player.x), Math.abs(y - state.player.y));
+        if (d < lo || d > hi || taken.has(idxOf(x, y))) continue;
+        const t = state.tiles[idxOf(x, y)];
+        if (t.kind !== 'floor' || t.liquid?.kind === 'lava') continue;
+        ring.push({ x, y });
+      }
+    }
+    while (spots.length < count && ring.length > 0) {
+      const i = randInt(state, 0, ring.length - 1);
+      const [pt] = ring.splice(i, 1);
+      taken.add(idxOf(pt.x, pt.y));
+      spots.push(pt);
+    }
+    if (spots.length >= count) break;
+  }
+  return spots;
+}
+
+/**
+ * Drops a road encounter around the player in the zone they were just pulled into. Ambushes only
+ * draw from factions already hostile to the player (Wander mode stays gentle); bounty wardens and
+ * war-bands arrive hunting (bounty wardens also provoked: their faction may still tolerate you).
+ */
+function spawnOverworldEncounter(state: TobGameState, enc: OverworldEncounter, owTile: OverworldTile): number {
+  const spots = pickEncounterSpots(state, enc.count);
+  const spawned: TobActor[] = [];
+
+  if (enc.kind === 'bounty') {
+    for (let i = 0; i < spots.length; i++) {
+      const w = createWardenActor(
+        state,
+        spots[i].x,
+        spots[i].y,
+        {
+          name: i === 0 ? 'Warden-Captain of the Salt Roads' : 'Salt-Road Bounty Warden',
+          glyph: 'W',
+          color: '#f87171',
+          quote: 'The cisterns keep a ledger of blood. Your line is due.',
+          hp: i === 0 ? 85 : 60,
+          baseAV: i === 0 ? 8 : 6,
+          baseDV: 6,
+        },
+        'bounty'
+      );
+      spawned.push(w);
+    }
+  } else {
+    const effRep = buildEffectiveFactionRep(state.factionRep, state.player, state.sultans);
+    let pool = ENEMY_TEMPLATES.filter(
+      (t) =>
+        !t.isBoss &&
+        enc.factions.includes(t.faction) &&
+        t.minDepth <= enc.maxTemplateDepth &&
+        (enc.kind === 'patrol' || (effRep[t.faction] ?? -100) < 0)
+    );
+    if (pool.length === 0 && enc.kind === 'ambush') return 0;
+    if (pool.length === 0) pool = ENEMY_TEMPLATES.filter((t) => !t.isBoss && enc.factions.includes(t.faction));
+    if (pool.length === 0) return 0;
+    for (const pt of spots) {
+      const tpl = pickOne(state, pool);
+      spawned.push(buildTemplateEnemy(state, tpl, pt.x, pt.y, 0));
+    }
+  }
+
+  for (const a of spawned) {
+    a.aiState = 'hunting';
+    a.lastSeenPlayer = { x: state.player.x, y: state.player.y };
+    // Bounty wardens may serve a faction that still tolerates you: the warrant is personal.
+    if (enc.kind === 'bounty') a.provoked = true;
+    state.enemies.push(a);
+  }
+  if (spawned.length === 0) return 0;
+
+  const lead = spawned[0];
+  if (enc.kind === 'bounty') {
+    pushLog(
+      state,
+      `BOUNTY! ${lead.name} and ${spawned.length - 1} warden${spawned.length > 2 ? 's' : ''} ride you down in ${owTile.name}: "${lead.npcQuote}"`,
+      'damage'
+    );
+  } else if (enc.kind === 'patrol') {
+    pushLog(
+      state,
+      `A ${getFactionDisplayName(lead.faction, state.sultans)} war-band has tracked you across ${owTile.name}! (${spawned.length} hunters)`,
+      'damage'
+    );
+  } else {
+    const names = Array.from(new Set(spawned.map((a) => a.name))).join(', ');
+    pushLog(state, `AMBUSH! ${names} burst from the ${owTile.name}!`, 'damage');
+  }
+  state.recentPopups.push({
+    x: state.player.x,
+    y: state.player.y,
+    text: enc.kind === 'bounty' ? 'BOUNTY!' : enc.kind === 'patrol' ? 'WAR-BAND!' : 'AMBUSH!',
+    color: '#f87171',
+  });
+  state.pendingAudio.push('hit');
+  return spawned.length;
+}
+
 export function performOverworldMove(prev: TobGameState, dx: number, dy: number): TobGameState {
   if (prev.viewMode !== 'overworld' || prev.gameOver) return prev;
   const nx = prev.owX + dx;
@@ -6981,27 +7366,28 @@ export function performOverworldMove(prev: TobGameState, dx: number, dy: number)
 
   const tile = state.overworld[owIdxOf(nx, ny)];
 
-  // Qud "Get Lost" roll in wild biomes
-  const lostChance =
-    tile.biome === 'settlement'
-      ? 0
-      : tile.biome === 'salt_dunes' || tile.biome === 'river'
-        ? 0.06
-        : tile.biome === 'glass_steppe'
-          ? 0.08
-          : tile.biome === 'brine_reef'
-            ? 0.1
-            : 0.12;
+  // Phase 12.3: Qud-style "Get Lost" roll scaled by biome hazard tier, eased by wayfinding.
+  const lostChance = getOverworldLostChance(state, tile.biome);
+  const pressure = buildRoadPressure(state, tile.biome);
 
   if (lostChance > 0 && nextRand(state) < lostChance) {
     const dropped = performEnterZone(state);
     dropped.isLost = true;
-    dropped.lostTurns = randInt(dropped, 14, 24);
+    dropped.lostTurns = randInt(dropped, 14, 24) + getOverworldHazardTier(tile.biome) * 3;
     pushLog(
       dropped,
       `You are LOST in ${tile.name}! Explore the zone to regain your bearings.`,
       'damage'
     );
+    const lostEncounter = rollOverworldEncounter(() => nextRand(dropped), pressure, true);
+    if (lostEncounter) spawnOverworldEncounter(dropped, lostEncounter, tile);
+    return dropped;
+  }
+
+  const encounter = rollOverworldEncounter(() => nextRand(state), pressure, false);
+  if (encounter) {
+    const dropped = performEnterZone(state);
+    spawnOverworldEncounter(dropped, encounter, tile);
     return dropped;
   }
 
@@ -7142,7 +7528,7 @@ export function performExitToOverworld(prev: TobGameState): TobGameState {
     [cacheKey]: {
       zoneName: state.zoneName,
       biomeTint: state.biomeTint,
-      biome: getSubScreenBiome(owTile.biome, curSubX, curSubY),
+      biome: getSubScreenBiome(owTile.biome, curSubX, curSubY, owTile.originBiome),
       owX: state.owX,
       owY: state.owY,
       subX: curSubX,
@@ -7209,7 +7595,8 @@ function takeNpcTurn(state: TobGameState, npc: TobActor): void {
     }
   }
 
-  if (npc.isMerchant || npc.isDormantBody) {
+  // Phase 12.3: traders idle at their stalls until provoked or until their faction turns on you.
+  if (npc.isDormantBody || (npc.isMerchant && !isHostileToPlayer(state, npc))) {
     npc.energy -= 100;
     return;
   }
@@ -8057,6 +8444,7 @@ function cloneForMutation(prev: TobGameState): TobGameState {
       mealBuff: prev.player.mealBuff ? { ...prev.player.mealBuff } : prev.player.mealBuff,
       customMeal: prev.player.customMeal ? { ...prev.player.customMeal } : prev.player.customMeal,
       combatCooldowns: prev.player.combatCooldowns ? { ...prev.player.combatCooldowns } : prev.player.combatCooldowns,
+      crimes: prev.player.crimes ? { ...prev.player.crimes } : prev.player.crimes,
     },
     enemies: prev.enemies.map((e) => ({
       ...e,
@@ -8065,6 +8453,8 @@ function cloneForMutation(prev: TobGameState): TobGameState {
       ammoPool: e.ammoPool ? { ...e.ammoPool } : e.ammoPool,
       // Present on a dominator's empty body and on bodies they have left.
       combatCooldowns: e.combatCooldowns ? { ...e.combatCooldowns } : undefined,
+      // A dominator's empty body carries the crime tally.
+      crimes: e.crimes ? { ...e.crimes } : e.crimes,
     })),
     groundItems: [...prev.groundItems],
     logs: [...prev.logs],
@@ -8099,7 +8489,7 @@ export function performMoveOrAttack(
       advanceScheduler(state);
       return state;
     }
-    if (!forceAttack && (occupant.isMerchant || !isHostileToPlayer(state, occupant))) {
+    if (!forceAttack && !isHostileToPlayer(state, occupant)) {
       if (state.player.glotrot) {
         pushLog(state, 'Your tongue is rotted by Glotrot—you cannot speak to barter! Cure it with a Corpus Draught.', 'damage');
         return state;
@@ -8109,23 +8499,11 @@ export function performMoveOrAttack(
       pushLog(state, `${occupant.name}: "Live and drink, pilgrim."`, 'water');
       return state;
     }
-    if (forceAttack && (occupant.isFollower || occupant.isMerchant || !isHostileToPlayer(state, occupant))) {
+    if (forceAttack && (occupant.isFollower || !isHostileToPlayer(state, occupant))) {
+      // Phase 12.3: the blow itself (resolveMeleeAttack -> registerAssault) provokes the victim and
+      // every witness; no faction-wide hostility is hard-set here.
       occupant.isFollower = false;
-      occupant.isMerchant = false;
-      state.factionRep[occupant.faction] = Math.min(-100, (state.factionRep[occupant.faction] ?? 0) - 75);
-      pushLog(state, `You force-attack ${occupant.name}! They turn hostile!`, 'damage');
-      const wardens = state.enemies.filter(
-        (e) => e.id !== occupant.id && e.hp > 0 && (e.id.startsWith('warden-') || e.name.startsWith('Warden '))
-      );
-      if (wardens.length > 0) {
-        state.factionRep.merchants = Math.min(-150, (state.factionRep.merchants ?? 0) - 150);
-        for (const w of wardens) {
-          w.aiState = 'hunting';
-          w.lastSeenPlayer = { x: state.player.x, y: state.player.y };
-        }
-        pushLog(state, `${wardens[0].name} sounds the settlement alarm: "Halt, lawbreaker!"`, 'damage');
-        state.recentPopups.push({ x: wardens[0].x, y: wardens[0].y, text: 'WARDEN AGGRO!', color: '#f87171' });
-      }
+      pushLog(state, `You force-attack ${occupant.name}!`, 'damage');
     }
     state.lockedTargetId = occupant.id;
     resolveMeleeAttack(state, state.player, occupant);
@@ -8287,7 +8665,14 @@ export function performPickup(prev: TobGameState): TobGameState {
       const state = cloneForMutation(prev);
       const scooped = cell.liquid.drams;
       const lKind = cell.liquid.kind;
+      const isTownWater = lKind === 'water' && Boolean(cell.civicWater);
+      const townName = state.overworld[owIdxOf(state.owX, state.owY)]?.name ?? 'the settlement';
+      const waterScene: CrimeSceneInput = { x, y, victimFaction: 'merchants', thing: `${scooped} drams of cistern water` };
+      if (isTownWater && warnBeforeTheft(state, 'water', waterScene, townName)) return state;
       state.tiles[idxOf(x, y)].liquid = null;
+      if (isTownWater && reportCrime(state, 'water_theft', waterScene) === 0) {
+        pushLog(state, 'No one sees you dip into the town water.', 'info');
+      }
       if (lKind === 'water') {
         state.player.waterDrams += scooped;
         pushLog(state, `You collect ${scooped} drams of fresh water from the pool.`, 'water');
@@ -8307,6 +8692,14 @@ export function performPickup(prev: TobGameState): TobGameState {
 
   const state = cloneForMutation(prev);
   const picked = found[0];
+  if (picked.ownerFaction) {
+    const owner = picked.ownerLabel ?? getFactionDisplayName(picked.ownerFaction, state.sultans);
+    const itemScene: CrimeSceneInput = { x, y, victimFaction: picked.ownerFaction, thing: picked.name };
+    if (warnBeforeTheft(state, picked.id, itemScene, owner)) return state;
+    if (reportCrime(state, 'theft', itemScene) === 0) {
+      pushLog(state, `No one sees you lift the ${picked.name}.`, 'info');
+    }
+  }
   state.groundItems = state.groundItems.filter((it) => it.id !== picked.id);
 
   if (picked.kind === 'waterskin' && picked.waterDrams) {
@@ -8321,7 +8714,8 @@ export function performPickup(prev: TobGameState): TobGameState {
     pushLog(state, `Picked up ${picked.ammoCount} ${AMMO_LABELS[picked.ammoKind]}.`, 'loot');
     state.pendingAudio.push('pickup');
   } else {
-    const cleanItem: TobItem = { ...picked, x: undefined, y: undefined };
+    // Stolen or not, it is yours now: drop it again and nobody owns it.
+    const cleanItem: TobItem = { ...picked, x: undefined, y: undefined, ownerFaction: undefined, ownerLabel: undefined };
     state.player.inventory.push(cleanItem);
     pushLog(state, `Picked up ${cleanItem.name}.`, 'loot');
     state.pendingAudio.push('pickup');
@@ -8671,7 +9065,7 @@ export function performUseOrEquipItem(prev: TobGameState, itemId: string, target
       state.pendingAudio.push('drink');
     } else if (item.grenadeKind) {
       const hostiles = state.enemies
-        .filter((e) => !e.isFollower && !e.isMerchant && state.visible[idxOf(e.x, e.y)] === 1)
+        .filter((e) => !e.isFollower && isHostileToPlayer(state, e) && state.visible[idxOf(e.x, e.y)] === 1)
         .sort((a, b) => Math.hypot(a.x - state.player.x, a.y - state.player.y) - Math.hypot(b.x - state.player.x, b.y - state.player.y));
       const target = hostiles[0];
       const cx = target ? target.x : state.player.x;
@@ -8958,7 +9352,7 @@ function warpPlayerViaVortex(state: TobGameState, targetDepth: number): void {
   state.subX = curSubX;
   state.subY = curSubY;
   const owTile = state.overworld[owIdxOf(state.owX, state.owY)];
-  const subBiome = getSubScreenBiome(owTile.biome, curSubX, curSubY);
+  const subBiome = getSubScreenBiome(owTile.biome, curSubX, curSubY, owTile.originBiome);
   const nextDepth = Math.min(12, Math.max(1, targetDepth));
 
   const migratingFollowers = state.enemies
@@ -9090,7 +9484,7 @@ export function performStairs(prev: TobGameState, direction: 'down' | 'up'): Tob
   state.subX = curSubX;
   state.subY = curSubY;
   const owTile = state.overworld[owIdxOf(state.owX, state.owY)];
-  const subBiome = getSubScreenBiome(owTile.biome, curSubX, curSubY);
+  const subBiome = getSubScreenBiome(owTile.biome, curSubX, curSubY, owTile.originBiome);
 
   // Snapshot departing floor (excluding followers, who travel with you)
   const migratingFollowers = state.enemies.filter((e) => e.isFollower).map((f) => ({ ...f }));
@@ -9462,6 +9856,9 @@ export function performFireMissile(
   state.pendingAudio.push('fire');
 
   const defender = state.enemies.find((e) => e.id === target.id)!;
+  if (!defender.isFollower && !defender.isDormantBody && !isHostileToPlayer(state, defender)) {
+    registerAssault(state, defender);
+  }
   const weapon: WeaponProfile = {
     name: missile.name,
     diceCount: missile.diceCount ?? 1,
@@ -9533,7 +9930,7 @@ export function serializeTobPayload(state: TobGameState): { meta: TobSaveMeta; p
     const subY = z.subY ?? parsedCoords?.subY ?? 1;
     const depth = z.depth ?? parsedCoords?.depth ?? 0;
     const owTile = state.overworld[owIdxOf(owX, owY)];
-    const biome = (z.biome ?? getSubScreenBiome(owTile?.biome || 'bone_jungle', subX, subY)) as OverworldBiome;
+    const biome = (z.biome ?? getSubScreenBiome(owTile?.biome || 'bone_jungle', subX, subY, owTile?.originBiome)) as OverworldBiome;
     const baseTiles = buildBaseTilesForZone(
       state.seed,
       owX,
@@ -10423,6 +10820,7 @@ export function performPourLiquid(
   } else if (liquid === 'acid') {
     tile.liquid = addLiquidToPool(tile.liquid, 'acid', 2);
     for (const a of targetActors) {
+      if (!a.isPlayer && !a.isFollower && !a.isDormantBody && !isHostileToPlayer(state, a)) registerAssault(state, a);
       const dmg = 6;
       a.hp -= dmg;
       a.hitFlash = 1;
@@ -10808,6 +11206,10 @@ function applyArchitecturalSetPieces(
       idxOf,
       nextRand: () => nextRand(rng),
     });
+    // Phase 12.3: every pool the layout lays down belongs to the town.
+    for (const t of tiles) {
+      if (t.liquid?.kind === 'water') t.civicWater = true;
+    }
     assignWallMaterials(tiles, depth, biome);
     return built;
   }
@@ -11575,6 +11977,10 @@ export function performNpcService(prev: TobGameState, npcId: string): TobGameSta
   if (!service) return prev;
 
   const state = cloneForMutation(prev);
+  if (npcPrev.provoked || isHostileToPlayer(prev, npcPrev)) {
+    pushLog(state, `${npcPrev.name} will not lift a finger for you.`, 'damage');
+    return state;
+  }
 
   if (service === 'purgation') {
     const cost = npcPrev.waterRitualDone ? 0 : 6;
@@ -11879,7 +12285,7 @@ function maybePromoteLegendaryEnemy(state: TobGameState): void {
 export function performRitualShareLore(prev: TobGameState, npcId: string): TobGameState {
   if (prev.gameOver) return prev;
   const npcPrev = prev.enemies.find((e) => e.id === npcId);
-  if (!npcPrev || !npcPrev.waterRitualDone || npcPrev.ritualLoreTraded) return prev;
+  if (!npcPrev || !npcPrev.waterRitualDone || npcPrev.ritualLoreTraded || isHostileToPlayer(prev, npcPrev)) return prev;
   if (prev.discoveredLoreIds.length === 0) {
     const s = cloneForMutation(prev);
     pushLog(s, 'You have no discovered Sultan lore to share yet. Inspect a Sultan Shrine first.', 'info');
@@ -11902,7 +12308,7 @@ export function performRitualShareLore(prev: TobGameState, npcId: string): TobGa
 export function performRitualBuySecret(prev: TobGameState, npcId: string): TobGameState {
   if (prev.gameOver) return prev;
   const npcPrev = prev.enemies.find((e) => e.id === npcId);
-  if (!npcPrev || !npcPrev.waterRitualDone) return prev;
+  if (!npcPrev || !npcPrev.waterRitualDone || isHostileToPlayer(prev, npcPrev)) return prev;
   const rep = prev.factionRep[npcPrev.faction] ?? 0;
   if (rep < 50) {
     const s = cloneForMutation(prev);
@@ -11933,7 +12339,7 @@ export function performRitualBuySecret(prev: TobGameState, npcId: string): TobGa
 export function performRitualLearnSkill(prev: TobGameState, npcId: string, skillId: SkillId): TobGameState {
   if (prev.gameOver) return prev;
   const npcPrev = prev.enemies.find((e) => e.id === npcId);
-  if (!npcPrev || !npcPrev.waterRitualDone) return prev;
+  if (!npcPrev || !npcPrev.waterRitualDone || isHostileToPlayer(prev, npcPrev)) return prev;
   if (prev.player.skills?.includes(skillId)) return prev;
 
   const rep = prev.factionRep[npcPrev.faction] ?? 0;
@@ -11960,6 +12366,7 @@ export function performRitualRecruit(prev: TobGameState, npcId: string): TobGame
   if (prev.gameOver) return prev;
   const npcPrev = prev.enemies.find((e) => e.id === npcId);
   if (!npcPrev || !npcPrev.waterRitualDone || npcPrev.isMerchant || npcPrev.isFollower || npcPrev.isBoss) return prev;
+  if (isHostileToPlayer(prev, npcPrev)) return prev;
 
   const rep = prev.factionRep[npcPrev.faction] ?? 0;
   const cost = getRitualRecruitCost(prev.player, npcPrev);
@@ -12258,7 +12665,7 @@ function performScreenEdgeTransition(
 
   const state = cloneForMutation(prev);
   const fromOwTile = state.overworld[owIdxOf(state.owX, state.owY)];
-  const fromBiome = getSubScreenBiome(fromOwTile.biome, curSubX, curSubY);
+  const fromBiome = getSubScreenBiome(fromOwTile.biome, curSubX, curSubY, fromOwTile.originBiome);
   const migratingFollowers = state.enemies.filter((e) => e.isFollower).map((f) => ({ ...f }));
   const departingResidents = state.enemies.filter((e) => !e.isFollower);
 
@@ -12289,7 +12696,7 @@ function performScreenEdgeTransition(
   state.subY = edge.subY;
   const destOwTile = state.overworld[owIdxOf(state.owX, state.owY)];
   destOwTile.visited = true;
-  const destBiome = getSubScreenBiome(destOwTile.biome, state.subX, state.subY);
+  const destBiome = getSubScreenBiome(destOwTile.biome, state.subX, state.subY, destOwTile.originBiome);
 
   const destKey = makeZoneCacheKey(state.owX, state.owY, state.subX, state.subY, state.depth);
   const legacyDestKey =

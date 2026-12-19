@@ -339,6 +339,8 @@ export interface FactionAwareActor {
   isMerchant?: boolean;
   isDormantBody?: boolean;
   isBoss?: boolean;
+  /** Phase 12.3: personally wronged by the player (assault, theft, murder witnessed). */
+  provoked?: boolean;
 }
 
 export function getFactionStanding(
@@ -353,14 +355,16 @@ export function getFactionStanding(
 
   if (aPlayerSide && bPlayerSide) return 200;
 
+  // A provoked NPC wants the player's blood whatever its faction thinks.
+  if (aPlayerSide && actorB.provoked) return -200;
+  if (bPlayerSide && actorA.provoked) return -200;
+
   if (aPlayerSide) {
-    if (actorB.isMerchant) return Math.max(0, playerFactionRep[actorB.faction] ?? 0);
     if (actorB.faction === 'player') return 200;
     return playerFactionRep[actorB.faction] ?? -100;
   }
 
   if (bPlayerSide) {
-    if (actorA.isMerchant) return Math.max(0, playerFactionRep[actorA.faction] ?? 0);
     if (actorA.faction === 'player') return 200;
     return playerFactionRep[actorA.faction] ?? -100;
   }
@@ -381,7 +385,12 @@ export function areActorsHostile(
 ): boolean {
   if (actorA.id === actorB.id) return false;
   if (actorA.isDormantBody || actorB.isDormantBody) return false;
-  if (actorA.isMerchant || actorB.isMerchant) return false;
+  // Phase 12.3: merchants have no hard-coded immunity toward the player side; standing and
+  // provocation decide. Between NPCs, caravaneers stay non-combatants so wildlife does not
+  // butcher every peddler before the player arrives.
+  const aPlayerSide = actorA.isPlayer || Boolean(actorA.isFollower);
+  const bPlayerSide = actorB.isPlayer || Boolean(actorB.isFollower);
+  if (!aPlayerSide && !bPlayerSide && (actorA.isMerchant || actorB.isMerchant)) return false;
   return getFactionStanding(actorA, actorB, playerFactionRep) < 0;
 }
 

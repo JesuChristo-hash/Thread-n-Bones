@@ -46,6 +46,8 @@ import {
   idxOf,
   inBounds,
   isHostileToPlayer,
+  getCrimeRecord,
+  isPlayerOathbreaker,
   LiquidKind,
   LogTone,
   MAP_H,
@@ -2157,7 +2159,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     setTargetingGrenadeId(null);
     setTargetingPour(null);
     setTargetingVerb('charge');
-    const candidate = locked ?? game.enemies.find((e) => !e.isFollower && !e.isMerchant && game.visible[idxOf(e.x, e.y)] === 1);
+    const candidate = locked ?? game.enemies.find((e) => !e.isFollower && (!e.isMerchant || isHostileToPlayer(game, e)) && game.visible[idxOf(e.x, e.y)] === 1);
     setLookCursor(candidate ? { x: candidate.x, y: candidate.y } : { x: game.player.x, y: game.player.y });
   }, [game, applyUpdate]);
 
@@ -2195,7 +2197,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     setTargetingGrenadeId(null);
     setTargetingMissile(true);
     const visibleEnemy = game.enemies.find(
-      (e) => !e.isFollower && !e.isMerchant && game.visible[idxOf(e.x, e.y)] === 1
+      (e) => !e.isFollower && (!e.isMerchant || isHostileToPlayer(game, e)) && game.visible[idxOf(e.x, e.y)] === 1
     );
     setLookCursor(
       visibleEnemy ? { x: visibleEnemy.x, y: visibleEnemy.y } : { x: game.player.x, y: game.player.y }
@@ -2215,7 +2217,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       setTargetingMissile(false);
       setTargetingGrenadeId(itemId);
       const visibleEnemy = game.enemies.find(
-        (e) => !e.isFollower && !e.isMerchant && game.visible[idxOf(e.x, e.y)] === 1
+        (e) => !e.isFollower && (!e.isMerchant || isHostileToPlayer(game, e)) && game.visible[idxOf(e.x, e.y)] === 1
       );
       setLookCursor(
         visibleEnemy ? { x: visibleEnemy.x, y: visibleEnemy.y } : { x: game.player.x, y: game.player.y }
@@ -2261,7 +2263,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       setTargetingAbility(abId);
       if (MUTATION_DEFS[abId].targetKind === 'enemy') {
         const visibleEnemy = game.enemies.find(
-          (e) => !e.isFollower && !e.isMerchant && !e.isDormantBody && game.visible[idxOf(e.x, e.y)] === 1
+          (e) => !e.isFollower && (!e.isMerchant || isHostileToPlayer(game, e)) && !e.isDormantBody && game.visible[idxOf(e.x, e.y)] === 1
         );
         setLookCursor(
           visibleEnemy ? { x: visibleEnemy.x, y: visibleEnemy.y } : { x: game.player.x, y: game.player.y }
@@ -3547,16 +3549,18 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       if (game.visible[idxOf(enemy.x, enemy.y)] !== 1) continue;
       const px = enemy.x * TILE_W;
       const py = enemy.y * TILE_H;
+      // Phase 12.3: a provoked or faction-hostile trader loses the calm blue wash.
+      const calmMerchant = !!enemy.isMerchant && !isHostileToPlayer(game, enemy);
       const tint =
         enemy.hitFlash > 0
           ? '#ffffff'
-          : enemy.isFollower || enemy.isMerchant
+          : enemy.isFollower || calmMerchant
             ? '#38bdf8'
             : enemy.color;
 
       if (altOverlay) {
         const isAlly = !!enemy.isFollower;
-        const isNeutral = !!enemy.isMerchant || ((game.factionRep[enemy.faction] ?? 0) >= 0 && !enemy.isBoss);
+        const isNeutral = calmMerchant || (!enemy.isMerchant && !isHostileToPlayer(game, enemy) && !enemy.isBoss);
         ctx.fillStyle = isAlly
           ? 'rgba(56, 189, 248, 0.34)'
           : isNeutral
@@ -3566,7 +3570,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         ctx.strokeStyle = isAlly ? '#38bdf8' : isNeutral ? '#fbbf24' : '#f87171';
         ctx.lineWidth = 1.5;
         ctx.strokeRect(px + 0.75, py + 0.75, TILE_W - 1.5, TILE_H - 1.5);
-      } else if (enemy.isFollower || enemy.isMerchant) {
+      } else if (enemy.isFollower || calmMerchant) {
         ctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
         ctx.fillRect(px + 1, py + 1, TILE_W - 2, TILE_H - 2);
       }
@@ -3831,7 +3835,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
 
     for (const e of game.enemies) {
       if (game.visible[idxOf(e.x, e.y)] !== 1) continue;
-      ctx.fillStyle = e.isMerchant || e.isFollower ? '#38bdf8' : '#ef4444';
+      ctx.fillStyle = e.isFollower || (e.isMerchant && !isHostileToPlayer(game, e)) ? '#38bdf8' : '#ef4444';
       ctx.fillRect(e.x * scale, e.y * scale, scale, scale);
     }
 
@@ -5375,7 +5379,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       nearbyObjects.push({
         key: e.id,
         glyph: e.glyph,
-        color: e.isMerchant || e.isFollower ? '#38bdf8' : e.color,
+        color: e.isFollower || (e.isMerchant && !isHostileToPlayer(game, e)) ? '#38bdf8' : e.color,
         arrow: dirArrow(e.x - p.x, e.y - p.y),
         label: `${e.name} (${e.hp}/${e.maxHp})`,
       });
@@ -5569,7 +5573,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                 </span>
               );
             })()}
-            {p.oathbreaker && (
+            {isPlayerOathbreaker(game) && (
               <span
                 title="Oathbreaker: You slew a water-sib. All factions distrust you."
                 className="px-1.5 py-0.5 text-[10px] uppercase font-bold border border-[#ef4444] bg-[#2a0a0d] text-[#fca5a5]"
@@ -5892,13 +5896,14 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
 
               {inspectCardData.actor && (() => {
                 const a = inspectCardData.actor;
-                const hostile = !a.isFollower && !a.isMerchant && isHostileToPlayer(game, a);
+                const hostile = !a.isFollower && isHostileToPlayer(game, a);
+                const calmMerchant = !!a.isMerchant && !hostile;
                 const hpPct = Math.max(0, Math.min(100, Math.round((a.hp / Math.max(1, a.maxHp)) * 100)));
                 return (
                   <div className="space-y-1">
                     <div className="flex items-center justify-between text-[10px]">
-                      <span className={`font-bold uppercase ${a.isFollower ? 'text-[#38bdf8]' : a.isMerchant ? 'text-[#5eead4]' : hostile ? 'text-[#f87171]' : 'text-[#fde047]'}`}>
-                        {a.isDormantBody ? 'Your empty body' : a.isFollower && a.beguiled ? 'Thrall' : a.isFollower ? 'Companion' : a.isMerchant ? 'Water-Keeper' : hostile ? 'Hostile' : 'Neutral'}
+                      <span className={`font-bold uppercase ${a.isFollower ? 'text-[#38bdf8]' : calmMerchant ? 'text-[#5eead4]' : hostile ? 'text-[#f87171]' : 'text-[#fde047]'}`}>
+                        {a.isDormantBody ? 'Your empty body' : a.isFollower && a.beguiled ? 'Thrall' : a.isFollower ? 'Companion' : calmMerchant ? 'Water-Keeper' : hostile ? (a.provoked ? 'Provoked' : 'Hostile') : 'Neutral'}
                       </span>
                       <span className="text-[#9ec2cb]">
                         HP <strong className="text-white">{a.hp}/{a.maxHp}</strong>
@@ -5909,7 +5914,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                         className="h-full"
                         style={{
                           width: `${hpPct}%`,
-                          backgroundColor: a.isFollower || a.isMerchant ? '#38bdf8' : hpPct > 40 ? '#f59e0b' : '#ef4444',
+                          backgroundColor: a.isFollower || calmMerchant ? '#38bdf8' : hpPct > 40 ? '#f59e0b' : '#ef4444',
                         }}
                       />
                     </div>
@@ -6333,6 +6338,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
             const nextSkill = (Object.keys(SKILL_DEFS) as SkillId[]).find((sk) => !p.skills?.includes(sk));
             const terms = getTradeTerms(game, tradeNpc);
             const canBarter = canBarterWith(game, tradeNpc);
+            const oathbroken = isPlayerOathbreaker(game);
             const recruitCost = getRitualRecruitCost(p, tradeNpc);
             const traderDrams = tradeNpc.waterDrams ?? 0;
             const restockIn = getMerchantRestockIn(game, tradeNpc);
@@ -6344,7 +6350,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
             const spreadTitle =
               `Ego modifier ${terms.egoMod >= 0 ? '+' : ''}${terms.egoMod} · ` +
               `Reputation ${terms.rep} (${signedPct(terms.repNudge)}) · ` +
-              `Water-Sib ${terms.sibNudge > 0 ? signedPct(terms.sibNudge) : 'not bonded'}`;
+              `Water-Sib ${terms.sibNudge > 0 ? signedPct(terms.sibNudge) : 'not bonded'}` +
+              (terms.oathbreakerPenalty > 0 ? ` · Oathbreaker ${signedPct(-terms.oathbreakerPenalty)}` : '');
             const sellLabel = (it: TobItem) => (it.unidentified ? it.unidentifiedName || 'Strange Artifact' : it.name);
             const tradeGoodBadge = (
               <span className="px-1 border border-[#fde047]/60 bg-[#262009] text-[9px] font-bold uppercase text-[#fef08a] shrink-0">
@@ -6401,7 +6408,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                       </button>
                       <button
                         type="button"
-                        disabled={Boolean(tradeNpc.waterRitualDone) || p.waterDrams < 1}
+                        disabled={Boolean(tradeNpc.waterRitualDone) || oathbroken || p.waterDrams < 1}
+                        title={oathbroken && !tradeNpc.waterRitualDone ? 'No one in Tob shares water with an Oathbreaker.' : undefined}
                         onClick={() => applyUpdate((prev) => performWaterRitual(prev, tradeNpc.id))}
                         className={`px-2 py-0.5 border text-[10px] font-bold uppercase flex items-center gap-1 ${
                           tradeNpc.waterRitualDone
@@ -6410,7 +6418,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                         }`}
                       >
                         <Droplets className="w-3 h-3" />
-                        {tradeNpc.waterRitualDone ? 'Ritual Shared' : 'Water Ritual (1 dr)'}
+                        {tradeNpc.waterRitualDone ? 'Ritual Shared' : oathbroken ? 'Ritual Refused' : 'Water Ritual (1 dr)'}
                       </button>
                       <button
                         type="button"
@@ -7368,6 +7376,9 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
               return r >= 50 && r < 100;
             }).length;
             const hostileCnt = DISPLAY_FACTIONS.filter((f) => (game.factionRep[f] ?? 0) < 0).length;
+            const crimes = getCrimeRecord(game);
+            const oathbroken = isPlayerOathbreaker(game);
+            const crimeTotal = crimes.assaults + crimes.thefts + crimes.murders;
             return (
               <div
                 className="absolute inset-0 bg-black/80 flex items-center justify-center z-20 p-3"
@@ -7399,6 +7410,30 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                       [ESC / F]
                     </button>
                   </div>
+
+                  {/* Phase 12.3: Oathbreaker brand & crime ledger */}
+                  {(oathbroken || crimeTotal > 0) && (
+                    <div className="px-3 py-1.5 border-b border-[#1f444f] bg-[#1a0a0d] flex items-center gap-3 flex-wrap text-[10px] shrink-0">
+                      {oathbroken && (
+                        <span
+                          title="You slew a water-sib. Water Rituals are refused, traders gouge you, and bounty wardens ride the roads."
+                          className="px-1.5 py-0.5 uppercase font-bold border border-[#ef4444] bg-[#2a0a0d] text-[#fca5a5] cursor-help"
+                        >
+                          Oathbreaker
+                        </span>
+                      )}
+                      {crimeTotal > 0 && (
+                        <span className="text-[#c9a3a3]">
+                          Crimes seen: <strong className="text-[#fca5a5]">{crimes.murders}</strong> murder{crimes.murders === 1 ? '' : 's'}
+                          {' · '}<strong className="text-[#fca5a5]">{crimes.assaults}</strong> assault{crimes.assaults === 1 ? '' : 's'}
+                          {' · '}<strong className="text-[#fca5a5]">{crimes.thefts}</strong> theft{crimes.thefts === 1 ? '' : 's'}
+                        </span>
+                      )}
+                      {oathbroken && (
+                        <span className="text-[#8f6f6f] italic">No one in Tob will share water with you.</span>
+                      )}
+                    </div>
+                  )}
 
                   {/* Body */}
                   <div className="flex-1 overflow-y-auto p-3">

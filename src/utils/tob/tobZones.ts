@@ -68,15 +68,18 @@ export function getSubScreenSeed(
 
 /**
  * Settlements occupy the center screen [1,1] of their 3x3 parasang;
- * the 8 surrounding sub-screens render as wild outskirts.
+ * the 8 surrounding sub-screens render as wild outskirts of the town's origin biome
+ * (Salt-Well sits in dunes, Spindle Bazaar in mountains). Falls back to bone jungle for
+ * settlements with no recorded origin (pre-12.2 saves). Cached zones keep their stored biome.
  */
 export function getSubScreenBiome<T extends string>(
   owBiome: T,
   subX: number,
-  subY: number
+  subY: number,
+  originBiome?: T
 ): T {
   if (owBiome === 'settlement' && (subX !== 1 || subY !== 1)) {
-    return 'bone_jungle' as T;
+    return (originBiome && originBiome !== 'settlement' ? originBiome : 'bone_jungle') as T;
   }
   return owBiome;
 }

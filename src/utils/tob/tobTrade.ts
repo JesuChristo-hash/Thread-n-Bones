@@ -35,6 +35,8 @@ export interface TradeTerms {
   rep: number;
   repNudge: number;
   sibNudge: number;
+  /** Phase 12.3: spread charged against an Oathbreaker (0 otherwise). */
+  oathbreakerPenalty: number;
   buyMult: number;
   sellMult: number;
 }
@@ -43,17 +45,38 @@ function clamp(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v));
 }
 
-export function computeTradeTerms(egoMod: number, rep: number, isWaterSib: boolean): TradeTerms {
+/**
+ * Phase 12.3: Oathbreakers pay a flat spread on both sides and lose the Water-Sib nudge (the bond is
+ * void). Their clamps widen past the normal band, so the buy > sell invariant still holds:
+ * OATHBREAKER_BUY_MULT_MIN (1.05) > OATHBREAKER_SELL_MULT_MAX (0.42).
+ */
+export const OATHBREAKER_BUY_MULT_MIN = 1.05;
+export const OATHBREAKER_BUY_MULT_MAX = 1.75;
+export const OATHBREAKER_SELL_MULT_MIN = 0.2;
+export const OATHBREAKER_SELL_MULT_MAX = 0.42;
+
+export function computeTradeTerms(
+  egoMod: number,
+  rep: number,
+  isWaterSib: boolean,
+  oathbreakerPenalty = 0
+): TradeTerms {
   const repNudge = clamp(rep * TRADE_REP_PER_POINT, -TRADE_REP_NUDGE_CAP, TRADE_REP_NUDGE_CAP);
-  const sibNudge = isWaterSib ? TRADE_WATER_SIB_NUDGE : 0;
-  const standing = repNudge + sibNudge;
+  const isOathbreaker = oathbreakerPenalty > 0;
+  const sibNudge = isWaterSib && !isOathbreaker ? TRADE_WATER_SIB_NUDGE : 0;
+  const standing = repNudge + sibNudge - oathbreakerPenalty;
+  const buyLo = isOathbreaker ? OATHBREAKER_BUY_MULT_MIN : TRADE_BUY_MULT_MIN;
+  const buyHi = isOathbreaker ? OATHBREAKER_BUY_MULT_MAX : TRADE_BUY_MULT_MAX;
+  const sellLo = isOathbreaker ? OATHBREAKER_SELL_MULT_MIN : TRADE_SELL_MULT_MIN;
+  const sellHi = isOathbreaker ? OATHBREAKER_SELL_MULT_MAX : TRADE_SELL_MULT_MAX;
   return {
     egoMod,
     rep,
     repNudge,
     sibNudge,
-    buyMult: clamp(1 - egoMod * 0.06 - standing, TRADE_BUY_MULT_MIN, TRADE_BUY_MULT_MAX),
-    sellMult: clamp(0.55 + egoMod * 0.05 + standing, TRADE_SELL_MULT_MIN, TRADE_SELL_MULT_MAX),
+    oathbreakerPenalty,
+    buyMult: clamp(1 - egoMod * 0.06 - standing, buyLo, buyHi),
+    sellMult: clamp(0.55 + egoMod * 0.05 + standing, sellLo, sellHi),
   };
 }
 
