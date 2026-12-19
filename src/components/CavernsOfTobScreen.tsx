@@ -42,6 +42,7 @@ import {
   getActorWeapon,
   getPlayerMissileWeapon,
   getAutoExploreStep,
+  performReportAutoExploreStop,
   hasVisibleHostile,
   idxOf,
   inBounds,
@@ -1328,6 +1329,25 @@ const Stat: React.FC<{ k: string; tone?: string; title?: string; children: React
   </span>
 );
 
+/** Share of the playfield width the docked inspect card (plus a tile of breathing room) covers. */
+const INSPECT_CARD_SPAN = 0.28;
+
+/**
+ * Docks the inspect card on the half of the map away from the inspected tile. It only stays on the
+ * tile's own half when the far side would bury the pilgrim and the near side would hide neither.
+ */
+function pickInspectCardSide(targetX: number, playerX: number): 'left' | 'right' {
+  const t = (targetX + 0.5) / MAP_W;
+  const p = (playerX + 0.5) / MAP_W;
+  const covers = (side: 'left' | 'right', at: number) =>
+    side === 'left' ? at < INSPECT_CARD_SPAN : at > 1 - INSPECT_CARD_SPAN;
+  const far = t >= 0.5 ? 'left' : 'right';
+  const near = far === 'left' ? 'right' : 'left';
+  return covers(far, p) && !covers(near, p) && !covers(near, t) ? near : far;
+}
+
+const TOB_TIPS_SEEN_KEY = 'tob_first_tips_seen';
+
 type TobPanelId = 'inventory' | 'factions' | 'journal' | 'skills' | 'campfire' | 'nook';
 
 type CcRow = {
@@ -1362,6 +1382,13 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   const [saveMeta, setSaveMeta] = useState<TobSaveMeta | null>(() => getTobSaveMeta());
   const [showPauseMenu, setShowPauseMenu] = useState(false);
   const [showControlsGuide, setShowControlsGuide] = useState(false);
+  const [showFirstTips, setShowFirstTips] = useState(false);
+  const dismissFirstTips = useCallback(() => {
+    setShowFirstTips(false);
+    try {
+      window.localStorage.setItem(TOB_TIPS_SEEN_KEY, '1');
+    } catch {}
+  }, []);
   const [showTitleAudio, setShowTitleAudio] = useState(false);
   const [bgmVol, setBgmVol] = useState<number>(() => {
     try {
@@ -1606,6 +1633,9 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       clearTobCheckpoint();
     }
     setShowPauseMenu(false);
+    try {
+      setShowFirstTips(window.localStorage.getItem(TOB_TIPS_SEEN_KEY) !== '1');
+    } catch {}
     setPhase('PLAYING');
     try {
       playSound('ritual_begin');
@@ -2027,18 +2057,25 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     if (phase !== 'PLAYING' || !autoExploring || game.viewMode !== 'local') return;
     if (game.gameOver || hasVisibleHostile(game)) {
       setAutoExploring(false);
+      applyUpdate(performReportAutoExploreStop);
       return;
     }
     const timer = window.setTimeout(() => {
       const step = getAutoExploreStep(game);
       if (!step) {
         setAutoExploring(false);
+        applyUpdate(performReportAutoExploreStop);
         return;
       }
       applyUpdate((prev) => {
         const next = performMoveOrAttack(prev, step[0], step[1]);
         if (next.player.x === prev.player.x && next.player.y === prev.player.y) {
-          setAutoExploring(false);
+          // Bumping a door open spends the turn in place; anything else means the way is blocked.
+          const ahead = idxOf(prev.player.x + step[0], prev.player.y + step[1]);
+          if (next.tiles[ahead]?.kind === prev.tiles[ahead]?.kind) {
+            setAutoExploring(false);
+            return performReportAutoExploreStop(next);
+          }
         }
         return next;
       });
@@ -2052,6 +2089,15 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey || e.altKey) return;
+      if (showFirstTips) {
+        e.preventDefault();
+        if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') dismissFirstTips();
+        else if (e.key === '?') {
+          dismissFirstTips();
+          setShowControlsGuide(true);
+        }
+        return;
+      }
       if (showInventory && !game.gameOver && invKeyRef.current) {
         if (invKeyRef.current(e)) e.preventDefault();
         return;
@@ -2478,24 +2524,32 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         case '6':
           dx = 1;
           break;
+        case 'y':
+        case 'Y':
         case 'q':
         case 'Q':
         case '7':
           dx = -1;
           dy = -1;
           break;
+        case 'u':
+        case 'U':
         case 'e':
         case 'E':
         case '9':
           dx = 1;
           dy = -1;
           break;
+        case 'b':
+        case 'B':
         case 'z':
         case 'Z':
         case '1':
           dx = -1;
           dy = 1;
           break;
+        case 'n':
+        case 'N':
         case 'c':
         case 'C':
         case '3':
@@ -2562,7 +2616,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         applyUpdate((prev) => performPickup(prev));
       } else if (e.key === 'o' || e.key === 'O') {
         e.preventDefault();
-        if (!hasVisibleHostile(game)) setAutoExploring(true);
+        setAutoExploring(true);
       }
     };
 
@@ -2582,6 +2636,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     targetingSplashId,
     showPauseMenu,
     showControlsGuide,
+    showFirstTips,
+    dismissFirstTips,
     showInventory,
     showFactions,
     showJournal,
@@ -3678,14 +3734,11 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       return;
     }
 
-    const dx = Math.sign(gx - game.player.x);
-    const dy = Math.sign(gy - game.player.y);
-    if (dx === 0 && dy === 0) {
+    if (gx === game.player.x && gy === game.player.y) {
       applyUpdate((prev) => performWait(prev));
-    } else {
-      applyUpdate((prev) => performMoveOrAttack(prev, dx, dy));
+      return;
     }
-  
+
     // Phase 4.3: Click-to-walk hazard-aware A* pathfinding
     if (gx !== game.player.x || gy !== game.player.y) {
       const dist = Math.max(Math.abs(gx - game.player.x), Math.abs(gy - game.player.y));
@@ -3696,7 +3749,13 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         const path = getClickWalkPath(game, gx, gy);
         if (path.length > 0) {
           setAutoExploring(false);
-          setWalkPath(path);
+          if (hasVisibleHostile(game)) {
+            // Walking halts on sight of a foe, so a far click then buys exactly one step that way.
+            const { x, y } = path[0];
+            applyUpdate((prev) => performMoveOrAttack(prev, x - game.player.x, y - game.player.y));
+          } else {
+            setWalkPath(path);
+          }
         }
       }
     }
@@ -3706,7 +3765,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   // CHARACTER CREATION SCREEN
   // ============================================================================
   // ============================================================================
-  // CAVERNS OF TOB ? MAIN MENU (TITLE)
+  // CAVERNS OF TOB — MAIN MENU (TITLE)
   // ============================================================================
   if (phase === 'TITLE') {
     const titleAscii = "   █████████    █████████   █████   █████ ██████████ ███████████   ██████   █████  █████████           ███████    ███████████       ███████████    ███████    ███████████ \n  ███▒▒▒▒▒███  ███▒▒▒▒▒███ ▒▒███   ▒▒███ ▒▒███▒▒▒▒▒█▒▒███▒▒▒▒▒███ ▒▒██████ ▒▒███  ███▒▒▒▒▒███        ███▒▒▒▒▒███ ▒▒███▒▒▒▒▒▒█      ▒█▒▒▒███▒▒▒█  ███▒▒▒▒▒███ ▒▒███▒▒▒▒▒███\n ███     ▒▒▒  ▒███    ▒███  ▒███    ▒███  ▒███  █ ▒  ▒███    ▒███  ▒███▒███ ▒███ ▒███    ▒▒▒        ███     ▒▒███ ▒███   █ ▒       ▒   ▒███  ▒  ███     ▒▒███ ▒███    ▒███\n▒███          ▒███████████  ▒███    ▒███  ▒██████    ▒██████████   ▒███▒▒███▒███ ▒▒█████████       ▒███      ▒███ ▒███████             ▒███    ▒███      ▒███ ▒██████████ \n▒███          ▒███▒▒▒▒▒███  ▒▒███   ███   ▒███▒▒█    ▒███▒▒▒▒▒███  ▒███ ▒▒██████  ▒▒▒▒▒▒▒▒███      ▒███      ▒███ ▒███▒▒▒█             ▒███    ▒███      ▒███ ▒███▒▒▒▒▒███\n▒▒███     ███ ▒███    ▒███   ▒▒▒█████▒    ▒███ ▒   █ ▒███    ▒███  ▒███  ▒▒█████  ███    ▒███      ▒▒███     ███  ▒███  ▒              ▒███    ▒▒███     ███  ▒███    ▒███\n ▒▒█████████  █████   █████    ▒▒███      ██████████ █████   █████ █████  ▒▒█████▒▒█████████        ▒▒▒███████▒   █████                █████    ▒▒▒███████▒   ███████████ \n  ▒▒▒▒▒▒▒▒▒  ▒▒▒▒▒   ▒▒▒▒▒      ▒▒▒      ▒▒▒▒▒▒▒▒▒▒ ▒▒▒▒▒   ▒▒▒▒▒ ▒▒▒▒▒    ▒▒▒▒▒  ▒▒▒▒▒▒▒▒▒           ▒▒▒▒▒▒▒    ▒▒▒▒▒                ▒▒▒▒▒       ▒▒▒▒▒▒▒    ▒▒▒▒▒▒▒▒▒▒▒  ";
@@ -5384,6 +5443,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     return { x: inspectTarget.x, y: inspectTarget.y, tile, actor, items, isVis };
   })();
 
+  const inspectCardSide = inspectCardData ? pickInspectCardSide(inspectCardData.x, p.x) : 'right';
+
   const dominationStatus = getDominationStatus(game);
 
   const passiveBadges = [
@@ -5508,8 +5569,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
           <span className="shrink-0 flex items-center gap-1 font-bold" title={`Body temperature ${bodyTemp}°C`}>
             <span className={bodyTemp >= 60 ? 'text-[#fb923c]' : bodyTemp <= 0 ? 'text-[#67e8f9]' : 'text-[#e4f1f3]'}>{bodyTemp}°C</span>
             {heatStress > 1.01 && (
-              <span className="px-1 py-px border border-[#fb923c]/60 bg-[#fb923c]/15 text-[10px] text-[#fb923c]" title={`Heat stress: thirst x${heatStress.toFixed(2)}`}>
-                HOT
+              <span className="px-1 py-px border border-[#fb923c]/60 bg-[#fb923c]/15 text-[10px] text-[#fb923c]" title={`Hot air (${ambientTemp}°C), not your body: you thirst x${heatStress.toFixed(2)} until the day cools or you wear thermal gear.`}>
+                THIRST x{heatStress.toFixed(1)}
               </span>
             )}
             {chilled && (
@@ -5717,7 +5778,15 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
 
           {/* Floating Qud Inspect Card (Hover or Look) */}
           {inspectCardData && !game.gameOver && !showInventory && !showFactions && !showJournal && !showSkills && !showCampfire && !showNook && !tradeNpc && (
-            <div className="pointer-events-none absolute top-2.5 right-2.5 z-10 w-[238px] bg-[#061216]/95 border border-[#2d6270] p-2.5 text-[11px] shadow-lg space-y-1.5">
+            <div
+              data-testid="tob-inspect-card"
+              className={`pointer-events-none absolute z-10 w-[238px] overflow-hidden bg-[#061216]/95 border border-[#2d6270] p-2.5 text-[11px] shadow-lg space-y-1.5 ${
+                inspectCardSide === 'left' ? 'left-2.5' : 'right-2.5'
+              } ${
+                // The domination banner owns the top-left corner while piloting.
+                inspectCardSide === 'left' && dominationStatus ? 'top-[136px] max-h-[calc(100%-146px)]' : 'top-2.5 max-h-[calc(100%-20px)]'
+              }`}
+            >
               <div className="flex items-center justify-between border-b border-[#183842] pb-1">
                 <span className="font-bold tracking-wider text-[#5eead4] uppercase">
                   {inspectCardData.actor
@@ -6022,6 +6091,49 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
             </div>
           )}
 
+          {/* First-run tips: shown once per device, on the first turn of a new pilgrim */}
+          {showFirstTips && !game.gameOver && (
+            <div className="absolute inset-0 bg-black/70 flex items-center justify-center z-40 p-4" onClick={dismissFirstTips}>
+              <div
+                className="w-full max-w-[520px] max-h-full flex flex-col bg-[#08151a] border border-[#2f6370] shadow-2xl"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="px-3 py-1.5 border-b border-[#1f444f] flex items-center justify-between shrink-0">
+                  <span className="text-xs font-bold tracking-[0.14em] text-[#fde047]">FIRST STEPS IN TOB</span>
+                  <button
+                    type="button"
+                    onClick={dismissFirstTips}
+                    className="px-2 py-0.5 bg-[#0a171c] hover:bg-[#13303a] border border-[#2f6370] text-[10px] font-bold text-[#9ab7be] hover:text-white cursor-pointer"
+                  >
+                    [ESC]
+                  </button>
+                </div>
+                <div className="px-3 py-2.5 space-y-2 text-[11px] leading-snug text-[#d7eef2] overflow-y-auto">
+                  {([
+                    ['WASD', 'Walk. Bump into people to talk and trade; bump into enemies to strike.'],
+                    ['J', 'Open your journal. Two contracts are already waiting in it.'],
+                    ['M', 'Leave for the overworld from any surface zone, then press Enter to explore where you stand.'],
+                    ['O', 'Auto-explore. It opens doors, halts when danger appears, and the log says why it stopped.'],
+                    ['L', 'Look at a tile before you walk into it. Check a creature before you pick a fight.'],
+                  ] as const).map(([k, text]) => (
+                    <div key={k} className="flex gap-2.5">
+                      <span className="w-10 shrink-0 text-right font-bold text-[#fde047]">{k}</span>
+                      <span>{text}</span>
+                    </div>
+                  ))}
+                  <div className="border-t border-[#1f444f] pt-2 text-[#9ec2cb]">
+                    Water is both your drink and your coin. Dunes and river banks are the gentlest ground;
+                    kiln ruins, mountains and fungal marshes kill the unready.
+                  </div>
+                </div>
+                <div className="px-3 py-1 border-t border-[#1f444f] bg-[#061115] text-[10px] text-[#6e929c] flex items-center justify-between shrink-0">
+                  <span>[?] All controls</span>
+                  <span>[ENTER] Begin · [ESC] Close</span>
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* Controls & Keybinds Guide Modal */}
           {showControlsGuide && (
             <div
@@ -6056,7 +6168,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                       Movement & Exploration
                     </div>
                     <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">WASD / Arrows / Num 1-9</span><span className="text-[#d7eef2] text-right">Move / Bump-Attack</span></div>
-                    <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">Q / E / Z / C</span><span className="text-[#d7eef2] text-right">Diagonal Steps (Local)</span></div>
+                    <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">Y / U / B / N</span><span className="text-[#d7eef2] text-right">Diagonal Steps ↖ ↗ ↙ ↘</span></div>
                     <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">. / Space / Num 5</span><span className="text-[#d7eef2] text-right">Wait 1 Turn</span></div>
                     <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">O</span><span className="text-[#d7eef2] text-right">Auto-Explore (stops on threat)</span></div>
                     <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">G / ,</span><span className="text-[#d7eef2] text-right">Pick Up Underfoot</span></div>
@@ -7947,6 +8059,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                       ) : (
                         <KeyHint k="⏎">Fabricate</KeyHint>
                       )}
+                      <span className="text-[#fbbf24]" title="Using, equipping, swapping or removing an item lets everyone else act.">Item actions take a turn</span>
                       <KeyHint k="T">Tinker</KeyHint>
                       <KeyHint k="Esc">Close</KeyHint>
                     </div>

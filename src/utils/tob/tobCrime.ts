@@ -273,6 +273,19 @@ export const BIOME_ENCOUNTER_FACTIONS: Record<string, FactionId[]> = {
   fungal_marshes: ['hive', 'oozes', 'insects'],
 };
 
+/**
+ * Early-road mercy: a level 1-2 pilgrim meets shallower, smaller war-bands (so no laser turrets or
+ * Stratum 2 hunters on a first outing). Bounties are earned, so they are never softened.
+ */
+export function easeEncounterForLevel(enc: OverworldEncounter, level: number): OverworldEncounter {
+  if (enc.kind === 'bounty' || level >= 3) return enc;
+  return {
+    ...enc,
+    count: Math.min(enc.count, level <= 1 ? 2 : 3),
+    maxTemplateDepth: Math.min(enc.maxTemplateDepth, Math.max(0, level - 1)),
+  };
+}
+
 export function getBiomeEncounterFactions(biome: string): FactionId[] {
   return BIOME_ENCOUNTER_FACTIONS[biome] ?? ['beasts'];
 }

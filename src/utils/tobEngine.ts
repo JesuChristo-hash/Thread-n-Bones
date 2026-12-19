@@ -25,6 +25,7 @@ import {
   getOverworldHazardTier,
   computeOverworldLostChance,
   rollOverworldEncounter,
+  easeEncounterForLevel,
   OverworldEncounter,
   RoadPressure,
 } from './tob/tobCrime';
@@ -413,7 +414,7 @@ export interface OverworldTile {
 }
 
 
-// FactionId re-exported from ./tob/tobFactions (15-faction N?N matrix)
+// FactionId re-exported from ./tob/tobFactions (15-faction N×N matrix)
 
 export type LogTone =
   | 'info'
@@ -5938,6 +5939,8 @@ function checkQuestProgress(state: TobGameState): void {
   });
 
   if (changed) state.quests = nextQuests;
+  // Runs every turn, so quest, shrine and codex XP (and older saves holding unspent XP) all level here.
+  settleLevelUps(state);
 }
 
 export function performRequestQuest(prev: TobGameState): TobGameState {
@@ -5979,7 +5982,7 @@ export function performRequestQuest(prev: TobGameState): TobGameState {
         };
 
   state.quests = [...(state.quests || []), q];
-  pushLog(state, `Accepted contract: ${q.title} ? ${q.description}`, 'water');
+  pushLog(state, `Accepted contract: ${q.title} — ${q.description}`, 'water');
   state.pendingAudio.push('drink');
   return state;
 }
@@ -6964,6 +6967,13 @@ function awardKillXp(state: TobGameState, xp: number): number {
   return gained;
 }
 
+/** Cashes in every level the pilgrim's XP covers. Call after any XP award, once its own log line is out. */
+function settleLevelUps(state: TobGameState): void {
+  while (applyPlayerLevelUp(state)) {
+    // Each pass spends one level's worth of XP.
+  }
+}
+
 function applyPlayerLevelUp(state: TobGameState): boolean {
   // A borrowed body learns nothing: XP earned while piloting is banked and goes home with the mind.
   if (state.domination) return false;
@@ -7343,11 +7353,13 @@ function handleEnemyDeath(state: TobGameState, enemy: TobActor, killer?: TobActo
         }
         state.groundItems.push(gear);
       }
-      pushLog(
-        state,
-        `${enemy.name} drops ${droppedPhysicalGear.map((g) => g.name).join(', ')}.`,
-        'loot'
-      );
+      if (isObserved) {
+        pushLog(
+          state,
+          `${enemy.name} drops ${droppedPhysicalGear.map((g) => g.name).join(', ')}.`,
+          'loot'
+        );
+      }
     } else if (nextRand(state) < 0.3) {
       const owTile = state.overworld[owIdxOf(state.owX, state.owY)];
       const tpl = pickWeightedItemTemplate(state, {
@@ -7362,7 +7374,7 @@ function handleEnemyDeath(state: TobGameState, enemy: TobActor, killer?: TobActo
 
   if (!enemy.isFollower && (!enemy.isDormantBody || isOriginalBody) && enemy.inventory.length > 0) {
     for (const it of enemy.inventory) state.groundItems.push({ ...it, x: enemy.x, y: enemy.y });
-    pushLog(state, `${enemy.name}'s pack spills open: ${enemy.inventory.map((it) => it.name).join(', ')}.`, 'loot');
+    if (isObserved) pushLog(state, `${enemy.name}'s pack spills open: ${enemy.inventory.map((it) => it.name).join(', ')}.`, 'loot');
     enemy.inventory = [];
   }
 
@@ -7426,7 +7438,7 @@ function handleEnemyDeath(state: TobGameState, enemy: TobActor, killer?: TobActo
   triggerCustomMealEffect(state, 'on_kill');
   pushLog(state, `The ${enemy.name} collapses! (+${gainedXp} XP)`, 'loot');
 
-  applyPlayerLevelUp(state);
+  settleLevelUps(state);
 }
 
 // ============================================================================
@@ -8394,7 +8406,8 @@ function pickEncounterSpots(state: TobGameState, count: number): Array<{ x: numb
  * draw from factions already hostile to the player (Wander mode stays gentle); bounty wardens and
  * war-bands arrive hunting (bounty wardens also provoked: their faction may still tolerate you).
  */
-function spawnOverworldEncounter(state: TobGameState, enc: OverworldEncounter, owTile: OverworldTile): number {
+function spawnOverworldEncounter(state: TobGameState, rolled: OverworldEncounter, owTile: OverworldTile): number {
+  const enc = easeEncounterForLevel(rolled, state.player.level);
   const spots = pickEncounterSpots(state, enc.count);
   const spawned: TobActor[] = [];
 
@@ -8427,7 +8440,12 @@ function spawnOverworldEncounter(state: TobGameState, enc: OverworldEncounter, o
         (enc.kind === 'patrol' || (effRep[t.faction] ?? -100) < 0)
     );
     if (pool.length === 0 && enc.kind === 'ambush') return 0;
-    if (pool.length === 0) pool = ENEMY_TEMPLATES.filter((t) => !t.isBoss && enc.factions.includes(t.faction));
+    if (pool.length === 0) {
+      // Nothing shallow enough serves this faction: send its shallowest members, never its deepest.
+      const kin = ENEMY_TEMPLATES.filter((t) => !t.isBoss && enc.factions.includes(t.faction));
+      const shallowest = Math.min(...kin.map((t) => t.minDepth));
+      pool = kin.filter((t) => t.minDepth === shallowest);
+    }
     if (pool.length === 0) return 0;
     for (const pt of spots) {
       const tpl = pickOne(state, pool);
@@ -8592,6 +8610,7 @@ export function performEnterZone(prev: TobGameState): TobGameState {
       pushLog(state, `WANDER DISCOVERY: Charted ${state.zoneName} (+${bonusXp} XP)!`, 'mutation');
       state.recentPopups.push({ x: state.player.x, y: state.player.y, text: `+${bonusXp} XP`, color: '#4ade80' });
       state.player.xp += bonusXp;
+      settleLevelUps(state);
     }
   }
     pushLog(state, `Returned to ${state.zoneName}.`, 'system');
@@ -8776,7 +8795,7 @@ function takeNpcTurn(state: TobGameState, npc: TobActor): void {
     return;
   }
 
-  // Phase 6.1/6.4: Decentered N?N Faction AI Targeting + Engraved Sultan Rep Aura
+  // Phase 6.1/6.4: Decentered N×N Faction AI Targeting + Engraved Sultan Rep Aura
   const effRep = buildEffectiveFactionRep(state.factionRep, state.player, state.sultans);
   const allActors: TobActor[] = [state.player, ...state.enemies];
   let { target: targetActor, dist, seesTarget } = selectNpcTarget(
@@ -8874,7 +8893,7 @@ function takeNpcTurn(state: TobGameState, npc: TobActor): void {
 
   if (npc.aiRole === 'turret') {
     const maxR = npc.rangedRange ?? 7;
-    if (targetActor && seesTarget && dist <= maxR) {
+    if (targetActor && seesTarget && dist <= maxR && hasFairShot(state, npc, targetActor)) {
       fireEnemyBolt(state, npc, targetActor, 'laser pulse', 1, 8, 2, true);
     }
     npc.energy -= 100;
@@ -8917,7 +8936,7 @@ function takeNpcTurn(state: TobGameState, npc: TobActor): void {
       state.recentPopups.push({ x: npc.x, y: npc.y, text: 'SHIELD UP', color: '#22d3ee' });
       pushLog(state, `The ${npc.name}'s forcefield snaps back online in C-sharp!`, 'crit');
     }
-    if (targetActor && seesTarget && dist <= 8 && (npc.specialCooldown ?? 0) <= 0) {
+    if (targetActor && seesTarget && dist <= 8 && (npc.specialCooldown ?? 0) <= 0 && hasFairShot(state, npc, targetActor)) {
       npc.specialCooldown = 2;
       pushLog(state, `The ${npc.name} unleashes a Swarm Rack missile salvo at (${targetActor.x},${targetActor.y})!`, 'crit');
       state.pendingAudio.push('fire');
@@ -8953,7 +8972,7 @@ function takeNpcTurn(state: TobGameState, npc: TobActor): void {
     }
   }
 
-  if (targetActor && npc.aiRole === 'boss' && seesTarget && dist >= 2 && dist <= 7 && (npc.specialCooldown ?? 0) <= 0) {
+  if (targetActor && npc.aiRole === 'boss' && seesTarget && dist >= 2 && dist <= 7 && (npc.specialCooldown ?? 0) <= 0 && hasFairShot(state, npc, targetActor)) {
     npc.specialCooldown = (npc.bossPhase ?? 1) >= 2 ? 2 : 3;
     fireEnemyBolt(state, npc, targetActor, 'Sultanic Lase Lance', 2, 6, 3, true);
     npc.energy -= 100;
@@ -8966,7 +8985,8 @@ function takeNpcTurn(state: TobGameState, npc: TobActor): void {
     seesTarget &&
     dist >= 2 &&
     dist <= (npc.rangedRange ?? 7) &&
-    (npc.specialCooldown ?? 0) <= 0
+    (npc.specialCooldown ?? 0) <= 0 &&
+    hasFairShot(state, npc, targetActor)
   ) {
     npc.specialCooldown = 3;
     resolveHostileMentalAttack(state, npc, targetActor, 'psionic sunder', 2, 5);
@@ -8974,7 +8994,7 @@ function takeNpcTurn(state: TobGameState, npc: TobActor): void {
     return;
   }
 
-  if (targetActor && npc.aiRole === 'skirmisher' && npc.rangedRange && seesTarget && dist >= 2 && dist <= npc.rangedRange && nextRand(state) < 0.6) {
+  if (targetActor && npc.aiRole === 'skirmisher' && npc.rangedRange && seesTarget && dist >= 2 && dist <= npc.rangedRange && hasFairShot(state, npc, targetActor) && nextRand(state) < 0.6) {
     fireEnemyBolt(state, npc, targetActor, 'sun-bolt', 1, 6, 2, false);
     npc.energy -= 100;
     return;
@@ -11311,12 +11331,34 @@ export function performStairs(prev: TobGameState, direction: 'down' | 'up'): Tob
   return state;
 }
 
-export function getAutoExploreStep(state: TobGameState): [number, number] | null {
+/** Why auto-explore has no next step, phrased for the log. Empty when there is nothing to say. */
+export function getAutoExploreStopReason(state: TobGameState): string {
+  if (state.gameOver || state.viewMode !== 'local') return '';
+  const threat = getVisibleHostiles(state, idxOf, isHostileToPlayer)[0];
+  if (threat) return `Auto-explore stops: ${threat.name} in sight.`;
+  if (getAutoExploreStep(state)) return 'Auto-explore stops: something blocks the way.';
+  if (getAutoExploreStep(state, true)) return 'Auto-explore stops: someone is standing in the only way on.';
+  const sealed = state.tiles.some((t, i) => t.kind === 'vault_door' && state.explored[i] === 1);
+  return sealed
+    ? 'Auto-explore: everything within reach is explored. A sealed vault door remains.'
+    : 'Auto-explore: everything within reach is explored.';
+}
+
+/** Logs why auto-explore halted, so it never stops in silence. Takes no time. */
+export function performReportAutoExploreStop(prev: TobGameState): TobGameState {
+  const reason = getAutoExploreStopReason(prev);
+  if (!reason) return prev;
+  const state = cloneForMutation(prev);
+  pushLog(state, reason, 'info');
+  return state;
+}
+
+export function getAutoExploreStep(state: TobGameState, ignoreActors = false): [number, number] | null {
   if (state.gameOver || state.viewMode !== 'local' || hasVisibleHostile(state)) return null;
 
   const startX = state.player.x;
   const startY = state.player.y;
-  const occupied = new Set<number>(state.enemies.map((e) => idxOf(e.x, e.y)));
+  const occupied = new Set<number>(ignoreActors ? [] : state.enemies.map((e) => idxOf(e.x, e.y)));
   const visited = new Uint8Array(MAP_W * MAP_H);
   const parent = new Int32Array(MAP_W * MAP_H).fill(-1);
   const queue: number[] = [idxOf(startX, startY)];
@@ -11363,7 +11405,9 @@ export function getAutoExploreStep(state: TobGameState): [number, number] | null
       const ni = idxOf(nx, ny);
       if (visited[ni] || occupied.has(ni)) continue;
       const cell = state.tiles[ni];
-      if (!isWalkableTile(cell.kind)) continue;
+      // Plain doors swing open on a bump, so they are part of the route; vault doors are not.
+      if (!isWalkableTile(cell.kind) && cell.kind !== 'door') continue;
+      if ((cell.forceWallTurns ?? 0) > 0) continue;
       if (cell.liquid?.kind === 'acid') continue;
       visited[ni] = 1;
       parent[ni] = cur;
@@ -12125,6 +12169,7 @@ export function performReverseEngineerItem(prev: TobGameState, itemId: string): 
       : `Reverse-engineered ${item.name}! Blueprint permanently logged (+${gain + 1} Bits, +25 XP).`,
     'mutation'
   );
+  settleLevelUps(state);
   state.pendingAudio.push('mutation');
   return state;
 }
@@ -13925,6 +13970,18 @@ function applyArchitecturalSetPieces(
   return { spawn, stairsDown, stairsUp, floorCoords };
 }
 
+/**
+ * Ranged fair play: NPC sight is a Bresenham line while the pilgrim's is a round shadowcast, so the two
+ * can disagree. A shooter may only fire on the pilgrim from a tile the pilgrim's own eyes can reach.
+ * Recomputed from the live position, because `state.visible` is still last turn's while NPCs act.
+ */
+function hasFairShot(state: TobGameState, shooter: TobActor, target: TobActor): boolean {
+  if (!target.isPlayer) return true;
+  const seen = new Uint8Array(MAP_W * MAP_H);
+  computeFov(state.tiles, target.x, target.y, getStateFovRadius(state), seen, new Uint8Array(MAP_W * MAP_H));
+  return seen[idxOf(shooter.x, shooter.y)] === 1;
+}
+
 function fireEnemyBolt(
   state: TobGameState,
   attacker: TobActor,
@@ -14646,6 +14703,7 @@ export function performRitualBuySecret(prev: TobGameState, npcId: string): TobGa
   state.discoveredLoreIds = [...state.discoveredLoreIds, unseen.key];
   state.player.xp += 20;
   pushLog(state, `${npcPrev.name} whispers a secret (-50 rep, +20 XP): ${unseen.text}`, 'mutation');
+  settleLevelUps(state);
   state.pendingAudio.push('mutation');
   return state;
 }
@@ -15116,6 +15174,7 @@ function performScreenEdgeTransition(
       pushLog(state, `WANDER DISCOVERY: Charted ${state.zoneName} (+${bonusXp} XP)!`, 'mutation');
       state.recentPopups.push({ x: state.player.x, y: state.player.y, text: `+${bonusXp} XP`, color: '#4ade80' });
       state.player.xp += bonusXp;
+      settleLevelUps(state);
     }
   }
 
@@ -15379,8 +15438,7 @@ function snapBackFromDomination(state: TobGameState, reason: string): boolean {
   if (bankedXp > 0) {
     state.player.xp += bankedXp;
     pushLog(state, `What you learned in the borrowed body comes home with you (+${bankedXp} XP).`, 'loot');
-    let levelling = true;
-    while (levelling) levelling = applyPlayerLevelUp(state);
+    settleLevelUps(state);
   }
   return true;
 }
@@ -15479,7 +15537,7 @@ export function performCycleTargetLock(prev: TobGameState): TobGameState {
   state.lockedTargetId = next.id;
   pushLog(
     state,
-    `Target locked: ${next.name} (HP ${next.hp}/${next.maxHp} ? AV ${getActorAV(next)} ? DV ${getActorDV(next)}).`,
+    `Target locked: ${next.name} (HP ${next.hp}/${next.maxHp} · AV ${getActorAV(next)} · DV ${getActorDV(next)}).`,
     'info'
   );
   return state;
@@ -15576,7 +15634,7 @@ export function performCharge(
   }
 
   if (!target) {
-    pushLog(state, 'Charge requires a hostile target 2?5 tiles away.', 'info');
+    pushLog(state, 'Charge requires a hostile target 2–5 tiles away.', 'info');
     return state;
   }
 
