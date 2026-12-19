@@ -183,6 +183,9 @@ import {
   getActorEffectiveQuickness,
   getActorMoveSpeed,
   getActorEffectiveEgo,
+  getMentalArmor,
+  canCraftTinkerRecipe,
+  getActorTinkerTier,
 } from '../utils/tobEngine';
 import {
   getCreatureLore,
@@ -4814,6 +4817,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   const p = game.player;
   const av = getActorAV(p);
   const dv = getActorDV(p);
+  const ma = getMentalArmor(p);
   const weapon = getActorWeapon(p);
   const hpPct = Math.max(0, Math.min(100, (p.hp / p.maxHp) * 100));
   const thirstLabel = p.thirst < 30 ? 'Quenched' : p.thirst < 65 ? 'Thirsty' : 'Parched';
@@ -4988,7 +4992,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       if (step) setInvTinkerIdx(clampStep(tkIdx, TINKER_RECIPES.length));
       else if (k === 'Enter' || k === ' ') {
         const rec = TINKER_RECIPES[tkIdx];
-        if (rec && (p.bits ?? 0) >= rec.bitsCost) applyUpdate((prev) => performCraftTinkerItem(prev, rec.id));
+        if (rec && canCraftTinkerRecipe(p, rec).ok) applyUpdate((prev) => performCraftTinkerItem(prev, rec.id));
       } else if (k === 'Tab') setInvTab('gear');
       return true;
     }
@@ -5229,6 +5233,9 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
               </span>
               <span className="text-[#92b8c2]">
                 DV:<strong className="text-[#4ade80] ml-0.5">{dv}</strong>
+              </span>
+              <span className="text-[#92b8c2]" title="Mental Armor (4 + WIL mod + Esper/gear bonuses)">
+                MA:<strong className="text-[#c084fc] ml-0.5">{ma}</strong>
               </span>
               <span className="text-[#92b8c2]">
                 T:<strong className={`ml-0.5 ${(p.temp ?? 25) >= 60 ? 'text-[#fb923c]' : (p.temp ?? 25) <= 0 ? 'text-[#67e8f9]' : 'text-[#e4f1f3]'}`}>{p.temp ?? 25}°</strong>
@@ -5903,32 +5910,80 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
           )}
 
           {/* Trade & Water Ritual Modal */}
-          {tradeNpc && !game.gameOver && (
-            <div
-              className="absolute inset-0 bg-black/80 flex items-center justify-center z-20 p-6"
-              onClick={() => setGame((prev) => ({ ...prev, activeTradeNpcId: null }))}
-            >
+          {tradeNpc && !game.gameOver && (() => {
+            const prof = getNpcProfile(tradeNpc);
+            const fKey = (tradeNpc.faction === 'player' ? 'merchants' : tradeNpc.faction) as Exclude<FactionId, 'player'>;
+            const proto = FACTION_RITUAL_PROTOCOLS[fKey] || FACTION_RITUAL_PROTOCOLS.merchants;
+            const fRep = game.factionRep[tradeNpc.faction] ?? 0;
+            const nextSkill = (Object.keys(SKILL_DEFS) as SkillId[]).find((sk) => !p.skills?.includes(sk));
+            const stock = tradeNpc.shopStock || [];
+
+            return (
               <div
-                className="w-[740px] max-h-[520px] bg-[#08151a] border border-[#38bdf8] p-5 flex flex-col gap-3"
-                onClick={(e) => e.stopPropagation()}
+                className="absolute inset-0 bg-black/80 flex items-center justify-center z-20 p-3"
+                onClick={() => setGame((prev) => ({ ...prev, activeTradeNpcId: null }))}
               >
-                <div className="flex items-center justify-between border-b border-[#1d404a] pb-2.5">
-                  <div>
-                    <div className="text-base font-bold tracking-[0.12em] text-[#38bdf8]">
-                      {tradeNpc.name.toUpperCase()} — WATER EXCHANGE
+                <div
+                  className="relative w-full max-w-[1000px] h-full max-h-[620px] bg-[#08151a] border border-[#38bdf8]/75 flex flex-col font-mono"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  {/* Header */}
+                  <div className="flex items-center justify-between gap-3 px-3 py-1.5 border-b border-[#1f444f] shrink-0">
+                    <div className="flex items-baseline gap-2.5 min-w-0">
+                      <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#38bdf8] truncate">
+                        {tradeNpc.name} — Water Exchange
+                      </span>
+                      <span className="text-[10px] text-[#7fa4ad] shrink-0">
+                        Fresh Water: <strong className="text-[#38bdf8]">{p.waterDrams} dr</strong>
+                      </span>
                     </div>
-                    <div className="text-xs text-[#a3c6cf] mt-0.5">
-                      Your Fresh Water: <strong className="text-[#38bdf8]">{p.waterDrams} drams</strong>
+                    <div className="flex items-center gap-1.5 shrink-0">
                       <button
                         type="button"
                         onClick={() => applyUpdate((prev) => performRequestQuest(prev))}
-                        className="ml-3 px-2 py-0.5 bg-[#1b1433] hover:bg-[#2c2152] border border-[#c084fc] text-[11px] font-bold uppercase text-[#e9d5ff] cursor-pointer"
+                        className="px-2 py-0.5 bg-[#1b1433] hover:bg-[#2c2152] border border-[#c084fc]/80 text-[10px] font-bold uppercase text-[#e9d5ff] cursor-pointer"
                       >
                         + Contract
                       </button>
+                      <button
+                        type="button"
+                        disabled={Boolean(tradeNpc.waterRitualDone) || p.waterDrams < 1}
+                        onClick={() => applyUpdate((prev) => performWaterRitual(prev, tradeNpc.id))}
+                        className={`px-2 py-0.5 border text-[10px] font-bold uppercase flex items-center gap-1 ${
+                          tradeNpc.waterRitualDone
+                            ? 'bg-[#0b1c22] border-[#264b54] text-[#5e828a] cursor-default'
+                            : 'bg-[#0c2d3f] hover:bg-[#124560] border-[#38bdf8] text-[#e0f2fe] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed'
+                        }`}
+                      >
+                        <Droplets className="w-3 h-3" />
+                        {tradeNpc.waterRitualDone ? 'Ritual Shared' : 'Water Ritual (1 dr)'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setGame((prev) => ({ ...prev, activeTradeNpcId: null }))}
+                        className="px-2 py-0.5 bg-[#0a171c] hover:bg-[#13303a] border border-[#2f6370] text-[10px] font-bold text-[#9ab7be] hover:text-white cursor-pointer"
+                      >
+                        [ESC]
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* NPC Quote, Service & Ritual Exchange Strip */}
+                  <div className="px-3 py-2 bg-[#061115] border-b border-[#183640] flex flex-col gap-1.5 shrink-0">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <span className="text-[11px] italic text-[#9ec2cb]">&ldquo;{prof.quote}&rdquo;</span>
+                      {prof.serviceLabel && (
+                        <button
+                          type="button"
+                          onClick={() => applyUpdate((prev) => performNpcService(prev, tradeNpc.id))}
+                          className="px-2 py-0.5 bg-[#0e2a33] hover:bg-[#164250] border border-[#22d3ee] text-[10px] font-bold uppercase text-[#a5f3fc] cursor-pointer shrink-0"
+                        >
+                          {prof.serviceLabel}
+                        </button>
+                      )}
                     </div>
                     {tradeNpc.isLegendary && (
-                      <div className="text-[10px] text-[#f0abfc] mt-0.5">
+                      <div className="text-[10px] text-[#f0abfc]">
                         Legendary &middot; Loved by{' '}
                         <strong>
                           {(tradeNpc.lovedBy ?? []).map((f) => FACTION_LABELS[f as Exclude<FactionId, 'player'>] || f).join(', ')}
@@ -5939,67 +5994,11 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                         </strong>
                       </div>
                     )}
-                    {(() => {
-                      const prof = getNpcProfile(tradeNpc);
-                      return (
-                        <div className="mt-1.5 flex items-center gap-2 flex-wrap">
-                          <span className="text-[11px] italic text-[#9ec2cb]">&ldquo;{prof.quote}&rdquo;</span>
-                          {prof.serviceLabel && (
-                            <button
-                              type="button"
-                              onClick={() => applyUpdate((prev) => performNpcService(prev, tradeNpc.id))}
-                              className="px-2 py-0.5 bg-[#0e2a33] hover:bg-[#164250] border border-[#22d3ee] text-[10px] font-bold uppercase text-[#a5f3fc] cursor-pointer shrink-0"
-                            >
-                              {prof.serviceLabel}
-                            </button>
-                          )}
-                        </div>
-                      );
-                    })()}
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={Boolean(tradeNpc.waterRitualDone) || p.waterDrams < 1}
-                      onClick={() =>
-                        applyUpdate((prev) => performWaterRitual(prev, tradeNpc.id))
-                      }
-                      className={`px-3 py-1.5 border text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 ${
-                        tradeNpc.waterRitualDone
-                          ? 'bg-[#0b1c22] border-[#264b54] text-[#5e828a] cursor-default'
-                          : 'bg-[#0c2d3f] hover:bg-[#124560] border-[#38bdf8] text-[#e0f2fe] cursor-pointer'
-                      }`}
-                    >
-                      <Droplets className="w-3.5 h-3.5" />
-                      {tradeNpc.waterRitualDone
-                        ? 'Water Ritual Shared'
-                        : 'Share Water Ritual (1 dr)'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setGame((prev) => ({ ...prev, activeTradeNpcId: null }))}
-                      className="text-xs font-bold text-[#9ab7be] hover:text-white cursor-pointer px-2"
-                    >
-                      [ESC]
-                    </button>
-                  </div>
-                </div>
-
-                {/* Phase 3.3: Water-Sib Ritual Exchange */}
-                {(() => {
-                  const fKey = (tradeNpc.faction === 'player' ? 'merchants' : tradeNpc.faction) as Exclude<FactionId, 'player'>;
-                  const proto = FACTION_RITUAL_PROTOCOLS[fKey] || FACTION_RITUAL_PROTOCOLS.merchants;
-                  const fRep = game.factionRep[tradeNpc.faction] ?? 0;
-                  const nextSkill = (Object.keys(SKILL_DEFS) as SkillId[]).find((sk) => !p.skills?.includes(sk));
-                  return (
-                    <div className="p-2.5 bg-[#061217] border border-[#1f4d5c] flex flex-col gap-1.5 shrink-0">
-                      <div className="flex items-center justify-between text-[10px] uppercase tracking-wider">
-                        <span className="font-bold text-[#38bdf8]">
-                          WATER-SIB RITUAL EXCHANGE &middot; {FACTION_LABELS[fKey] || fKey} (Rep: {fRep})
-                        </span>
-                        <span className="text-[#9ec2cb]">
-                          Sacred Medium: <strong className="text-[#5eead4]">{proto.liquidLabel}</strong>
-                        </span>
+                    <div className="pt-1 border-t border-[#14303a] flex items-center justify-between gap-2 flex-wrap">
+                      <div className="text-[10px] uppercase tracking-wider text-[#7fa4ad]">
+                        <span className="font-bold text-[#38bdf8]">{FACTION_LABELS[fKey] || fKey}</span>
+                        {' · '}Rep <strong className={fRep >= 50 ? 'text-[#4ade80]' : fRep >= 0 ? 'text-[#38bdf8]' : 'text-[#f87171]'}>{fRep >= 0 ? `+${fRep}` : fRep}</strong>
+                        {' · '}Medium: <strong className="text-[#5eead4]">{proto.liquidLabel}</strong>
                       </div>
                       {tradeNpc.waterRitualDone ? (
                         <div className="flex items-center gap-1.5 flex-wrap">
@@ -6007,24 +6006,24 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                             type="button"
                             disabled={Boolean(tradeNpc.ritualLoreTraded) || game.discoveredLoreIds.length === 0}
                             onClick={() => applyUpdate((prev) => performRitualShareLore(prev, tradeNpc.id))}
-                            className="px-2 py-1 border border-[#38bdf8]/70 bg-[#0b232e] hover:bg-[#13384a] disabled:opacity-40 text-[10px] font-bold uppercase text-[#bae6fd] cursor-pointer disabled:cursor-not-allowed"
+                            className="px-2 py-0.5 border border-[#38bdf8]/70 bg-[#0b232e] hover:bg-[#13384a] disabled:opacity-40 text-[10px] font-bold uppercase text-[#bae6fd] cursor-pointer disabled:cursor-not-allowed"
                           >
-                            {tradeNpc.ritualLoreTraded ? 'Lore Shared' : 'Share Sultan Lore (+75 Rep)'}
+                            {tradeNpc.ritualLoreTraded ? 'Lore Shared' : 'Share Lore (+75 Rep)'}
                           </button>
                           <button
                             type="button"
                             disabled={fRep < 50}
                             onClick={() => applyUpdate((prev) => performRitualBuySecret(prev, tradeNpc.id))}
-                            className="px-2 py-1 border border-[#a855f7]/70 bg-[#1a102b] hover:bg-[#2a1a45] disabled:opacity-40 text-[10px] font-bold uppercase text-[#e9d5ff] cursor-pointer disabled:cursor-not-allowed"
+                            className="px-2 py-0.5 border border-[#a855f7]/70 bg-[#1a102b] hover:bg-[#2a1a45] disabled:opacity-40 text-[10px] font-bold uppercase text-[#e9d5ff] cursor-pointer disabled:cursor-not-allowed"
                           >
-                            Buy Sultan Secret (-50 Rep)
+                            Sultan Secret (-50 Rep)
                           </button>
                           {nextSkill && (
                             <button
                               type="button"
                               disabled={fRep < 100}
                               onClick={() => applyUpdate((prev) => performRitualLearnSkill(prev, tradeNpc.id, nextSkill))}
-                              className="px-2 py-1 border border-[#fde047]/70 bg-[#262009] hover:bg-[#3d330f] disabled:opacity-40 text-[10px] font-bold uppercase text-[#fef08a] cursor-pointer disabled:cursor-not-allowed"
+                              className="px-2 py-0.5 border border-[#fde047]/70 bg-[#262009] hover:bg-[#3d330f] disabled:opacity-40 text-[10px] font-bold uppercase text-[#fef08a] cursor-pointer disabled:cursor-not-allowed"
                             >
                               Learn {SKILL_DEFS[nextSkill].name} (-100 Rep)
                             </button>
@@ -6034,54 +6033,56 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                               type="button"
                               disabled={fRep < 150}
                               onClick={() => applyUpdate((prev) => performRitualRecruit(prev, tradeNpc.id))}
-                              className="px-2 py-1 border border-[#4ade80]/70 bg-[#0e291d] hover:bg-[#16422e] disabled:opacity-40 text-[10px] font-bold uppercase text-[#bbf7d0] cursor-pointer disabled:cursor-not-allowed"
+                              className="px-2 py-0.5 border border-[#4ade80]/70 bg-[#0e291d] hover:bg-[#16422e] disabled:opacity-40 text-[10px] font-bold uppercase text-[#bbf7d0] cursor-pointer disabled:cursor-not-allowed"
                             >
-                              Recruit to Retinue (-150 Rep)
+                              Recruit (-150 Rep)
                             </button>
                           )}
                         </div>
                       ) : (
-                        <div className="text-[11px] text-[#8cb0b8]">
-                          Share the ritual ({proto.liquidLabel}) to unlock reputation bartering, skill instruction, and recruitment.
-                        </div>
+                        <span className="text-[10px] text-[#6e929c] italic">
+                          Share the Water Ritual to unlock lore bartering, skill instruction &amp; recruitment.
+                        </span>
                       )}
                     </div>
-                  );
-                })()}
+                  </div>
 
-                <div className="grid grid-cols-2 gap-4 overflow-y-auto">
-                  <div>
-                    <div className="text-xs uppercase tracking-wider text-[#92b8c2] mb-2">
-                      Merchant Wares (Click to Buy)
-                    </div>
-                    <div className="flex flex-col gap-2 max-h-[360px] overflow-y-auto pr-1">
-                      {(tradeNpc.shopStock || []).length === 0 ? (
-                        <div className="text-xs text-[#5d828a] italic">Sold out.</div>
-                      ) : (
-                        (tradeNpc.shopStock || []).map((item) => (
-                          <button
-                            key={item.id}
-                            type="button"
-                            onClick={() =>
-                              applyUpdate((prev) => performBuyItem(prev, tradeNpc.id, item.id))
-                            }
-                            className="text-left px-3 py-2 bg-[#0c1d24] hover:bg-[#15313b] border border-[#224752] hover:border-[#38bdf8] cursor-pointer"
-                          >
-                            <div className="flex justify-between text-sm">
-                              <span style={{ color: item.color }} className="font-bold">
-                                [{item.glyph}] {item.name}
-                              </span>
-                              <span className="text-[#38bdf8] font-bold">
-                                {item.valueDrams} dr
-                              </span>
-                            </div>
-                            <div className="text-xs text-[#a3c6cf] mt-0.5">
-                              {item.description}
-                            </div>
-                            {(() => {
-                              const prov = getItemProvenance(item, game.sultans);
-                              return (
-                                <div className="text-[10px] text-[#8aaeb8] mt-0.5 space-y-0.5">
+                  {/* Split Trade Panes */}
+                  <div className="grid grid-cols-2 divide-x divide-[#1f444f] flex-1 min-h-0">
+                    {/* Merchant Wares */}
+                    <div className="flex flex-col min-h-0">
+                      <div className="px-3 py-1.5 bg-[#061115] border-b border-[#183640] flex items-center justify-between text-[10px] font-bold uppercase tracking-[0.14em] text-[#38bdf8] shrink-0">
+                        <span>Merchant Wares ({stock.length})</span>
+                        <span className="text-[#6e929c] normal-case tracking-normal font-normal">Click to buy</span>
+                      </div>
+                      <div className="flex-1 overflow-y-auto p-2.5 space-y-1.5">
+                        {stock.length === 0 ? (
+                          <div className="text-xs text-[#5d828a] italic p-1">Sold out.</div>
+                        ) : (
+                          stock.map((item) => {
+                            const canAfford = p.waterDrams >= item.valueDrams;
+                            const prov = getItemProvenance(item, game.sultans);
+                            return (
+                              <button
+                                key={item.id}
+                                type="button"
+                                onClick={() => applyUpdate((prev) => performBuyItem(prev, tradeNpc.id, item.id))}
+                                className={`w-full text-left px-2.5 py-2 border cursor-pointer transition-colors ${
+                                  canAfford
+                                    ? 'bg-[#0a181e] hover:bg-[#132c36] border-[#1f444f] hover:border-[#38bdf8]'
+                                    : 'bg-[#081318] border-[#173038] opacity-65 hover:opacity-90'
+                                }`}
+                              >
+                                <div className="flex justify-between gap-2 text-xs">
+                                  <span style={{ color: item.color }} className="font-bold truncate">
+                                    [{item.glyph}] {item.name}
+                                  </span>
+                                  <span className={`font-bold shrink-0 ${canAfford ? 'text-[#38bdf8]' : 'text-[#f87171]'}`}>
+                                    {item.valueDrams} dr
+                                  </span>
+                                </div>
+                                <div className="text-[11px] text-[#a3c6cf] mt-0.5 leading-snug">{item.description}</div>
+                                <div className="text-[10px] text-[#7fa4ad] mt-0.5 space-y-0.5">
                                   <div className="uppercase tracking-wide text-[#94a3b8]">
                                     {prov.material} · {prov.era} — {prov.makersMark}
                                   </div>
@@ -6091,49 +6092,55 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                                     </div>
                                   )}
                                 </div>
-                              );
-                            })()}
-                                                      {renderGearComparison(item, p)}
-                          </button>
-                        ))
-                      )}
+                                {renderGearComparison(item, p)}
+                              </button>
+                            );
+                          })
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Player Satchel */}
+                    <div className="flex flex-col min-h-0">
+                      <div className="px-3 py-1.5 bg-[#061115] border-b border-[#183640] flex items-center justify-between text-[10px] font-bold uppercase tracking-[0.14em] text-[#4ade80] shrink-0">
+                        <span>Your Satchel ({p.inventory.length})</span>
+                        <span className="text-[#6e929c] normal-case tracking-normal font-normal">Click to sell (70%)</span>
+                      </div>
+                      <div className="flex-1 overflow-y-auto p-2.5 space-y-1.5">
+                        {p.inventory.length === 0 ? (
+                          <div className="text-xs text-[#5d828a] italic p-1">Nothing to sell.</div>
+                        ) : (
+                          p.inventory.map((item) => (
+                            <button
+                              key={item.id}
+                              type="button"
+                              onClick={() => applyUpdate((prev) => performSellItem(prev, tradeNpc.id, item.id))}
+                              className="w-full text-left px-2.5 py-2 bg-[#0a181e] hover:bg-[#132b26] border border-[#1d3d45] hover:border-[#4ade80] cursor-pointer transition-colors"
+                            >
+                              <div className="flex justify-between gap-2 text-xs">
+                                <span style={{ color: item.color }} className="font-bold truncate">
+                                  [{item.glyph}] {item.unidentified ? item.unidentifiedName || 'Strange Artifact' : item.name}
+                                </span>
+                                <span className="text-[#4ade80] font-bold shrink-0">
+                                  +{Math.max(1, Math.floor(item.valueDrams * 0.7))} dr
+                                </span>
+                              </div>
+                            </button>
+                          ))
+                        )}
+                      </div>
                     </div>
                   </div>
 
-                  <div>
-                    <div className="text-xs uppercase tracking-wider text-[#92b8c2] mb-2">
-                      Your Satchel (Click to Sell for 70%)
-                    </div>
-                    <div className="flex flex-col gap-2 max-h-[360px] overflow-y-auto pr-1">
-                      {p.inventory.length === 0 ? (
-                        <div className="text-xs text-[#5d828a] italic">Nothing to sell.</div>
-                      ) : (
-                        p.inventory.map((item) => (
-                          <button
-                            key={item.id}
-                            type="button"
-                            onClick={() =>
-                              applyUpdate((prev) => performSellItem(prev, tradeNpc.id, item.id))
-                            }
-                            className="text-left px-3 py-2 bg-[#0c1b21] hover:bg-[#152e36] border border-[#20424c] hover:border-[#4ade80] cursor-pointer"
-                          >
-                            <div className="flex justify-between text-sm">
-                              <span style={{ color: item.color }} className="font-bold">
-                                [{item.glyph}] {item.name}
-                              </span>
-                              <span className="text-[#4ade80] font-bold">
-                                +{Math.max(1, Math.floor(item.valueDrams * 0.7))} dr
-                              </span>
-                            </div>
-                          </button>
-                        ))
-                      )}
-                    </div>
+                  {/* Footer */}
+                  <div className="px-3 py-1 border-t border-[#1f444f] bg-[#061115] text-[10px] text-[#6e929c] flex items-center justify-between shrink-0">
+                    <span>Fresh water is currency across Tob. Higher Ego improves trade standing.</span>
+                    <span>[ESC] Close</span>
                   </div>
                 </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {/* Campfire Cooking & Utility Flasks Modal */}
           {showCampfire && !game.gameOver && (() => {
@@ -6483,334 +6490,435 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
           )}
 
           {/* Weapon Skills & Stances Modal */}
-          {showSkills && !game.gameOver && (
-            <div
-              className="absolute inset-0 bg-black/80 flex items-center justify-center z-20 p-6"
-              onClick={() => setShowSkills(false)}
-            >
+          {showSkills && !game.gameOver && (() => {
+            const isMutant = p.genotype === 'mutant';
+            const skillIds = Object.keys(SKILL_DEFS) as SkillId[];
+            const learnedCount = skillIds.filter((sid) => p.skills?.includes(sid)).length;
+
+            return (
               <div
-                className="w-[660px] max-h-[540px] bg-[#08151a] border border-[#60a5fa]/80 p-5 flex flex-col gap-3"
-                onClick={(e) => e.stopPropagation()}
+                className="absolute inset-0 bg-black/80 flex items-center justify-center z-20 p-3"
+                onClick={() => setShowSkills(false)}
               >
-                <div className="flex items-center justify-between border-b border-[#1f444f] pb-2">
-                  <div>
-                    <span className="text-base font-bold tracking-[0.14em] text-[#93c5fd]">
-                      WEAPON STYLES &amp; MUTATIONS
-                    </span>
-                    <span className="ml-3 text-xs font-bold text-[#fde047]">
-                      SP: {p.skillPoints ?? 0}
-                    </span>
-                    {p.genotype === 'mutant' && (
-                      <span className="ml-3 text-xs font-bold text-[#e879f9]">
-                        Mutation Pts: {p.mutationPoints ?? 0}
+                <div
+                  className="relative w-full max-w-[980px] h-full max-h-[600px] bg-[#08151a] border border-[#60a5fa]/75 flex flex-col font-mono"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  {/* Header */}
+                  <div className="flex items-center justify-between gap-3 px-3 py-1.5 border-b border-[#1f444f] shrink-0">
+                    <div className="flex items-baseline gap-3 min-w-0">
+                      <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#93c5fd]">
+                        {isMutant ? 'Weapon Styles & Mutations' : 'Weapon Styles & Discipline'}
                       </span>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setShowSkills(false)}
-                    className="text-xs font-bold text-[#9ab7be] hover:text-white cursor-pointer"
-                  >
-                    [ESC / K] CLOSE
-                  </button>
-                </div>
-
-                <div className="text-[11px] text-[#9ec2cb] flex items-center justify-between bg-[#061115] border border-[#1a3942] px-3 py-1.5">
-                  <span>
-                    Ammo Reserves &middot; Arrows: <strong className="text-[#fde047]">{getActorAmmoCount(p, 'arrow')}</strong> &middot; Slugs:{' '}
-                    <strong className="text-[#e2e8f0]">{getActorAmmoCount(p, 'slug')}</strong> &middot; Cells:{' '}
-                    <strong className="text-[#38bdf8]">{getActorAmmoCount(p, 'cell')}</strong>
-                  </span>
-                  {p.skills?.includes('long_blade_stance') && (
-                    <button
-                      type="button"
-                      onClick={() => applyUpdate((prev) => performCycleStance(prev))}
-                      className="px-2 py-0.5 bg-[#13293d] hover:bg-[#1d3f5e] border border-[#60a5fa] text-[10px] font-bold uppercase text-[#dbeafe] cursor-pointer"
-                    >
-                      Stance: {p.stance ?? 'dueling'} [V]
-                    </button>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-1 gap-2.5 overflow-y-auto pr-1">
-                  {(Object.keys(SKILL_DEFS) as SkillId[]).map((sid) => {
-                    const def = SKILL_DEFS[sid];
-                    const owned = Boolean(p.skills?.includes(sid));
-                    const canBuy = !owned && (p.skillPoints ?? 0) >= def.cost;
-                    return (
-                      <div
-                        key={sid}
-                        className={`p-3 border flex items-center justify-between gap-3 ${
-                          owned
-                            ? 'bg-[#0b241b] border-[#4ade80]/70'
-                            : 'bg-[#0b1a20] border-[#244e59]'
-                        }`}
-                      >
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <span className={`text-xs font-bold ${owned ? 'text-[#86efac]' : 'text-[#fde047]'}`}>
-                              {def.name}
-                            </span>
-                            <span className="text-[10px] uppercase px-1.5 py-0.5 bg-[#061013] border border-[#1f444f] text-[#5eead4]">
-                              {def.weaponClass.replace('_', ' ')}
-                            </span>
-                          </div>
-                          <div className="text-[11px] text-[#9ec2cb] mt-1">{def.summary}</div>
-                        </div>
+                      <span className="text-[11px] font-bold text-[#fde047]">
+                        SP: {p.skillPoints ?? 0}
+                      </span>
+                      {isMutant && (
+                        <span className="text-[11px] font-bold text-[#e879f9]">
+                          MP: {p.mutationPoints ?? 0}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {p.skills?.includes('long_blade_stance') && (
                         <button
                           type="button"
-                          disabled={!canBuy}
-                          onClick={() => applyUpdate((prev) => performUnlockSkill(prev, sid))}
-                          className={`px-3 py-1.5 border text-[11px] font-bold uppercase shrink-0 ${
-                            owned
-                              ? 'bg-[#0a1f18] border-[#4ade80]/50 text-[#86efac] cursor-default'
-                              : canBuy
-                                ? 'bg-[#173640] hover:bg-[#1f4a57] border-[#fde047] text-[#fef08a] cursor-pointer'
-                                : 'bg-[#081317] border-[#1b363e] text-[#4d6e75] cursor-not-allowed'
-                          }`}
+                          onClick={() => applyUpdate((prev) => performCycleStance(prev))}
+                          className="px-2 py-0.5 bg-[#13293d] hover:bg-[#1d3f5e] border border-[#60a5fa] text-[10px] font-bold uppercase text-[#dbeafe] cursor-pointer"
                         >
-                          {owned ? 'Learned' : `Learn (${def.cost} SP)`}
+                          Stance: {p.stance ?? 'dueling'} [V]
                         </button>
-                      </div>
-                    );
-                  })}
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setShowSkills(false)}
+                        className="px-2 py-0.5 bg-[#0a171c] hover:bg-[#13303a] border border-[#2f6370] text-[10px] font-bold text-[#9ab7be] hover:text-white cursor-pointer"
+                      >
+                        [ESC / K]
+                      </button>
+                    </div>
+                  </div>
 
-                  {p.genotype === 'mutant' && (
-                    <div className="mt-2 pt-2 border-t border-[#244e59] flex flex-col gap-2">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold uppercase tracking-wider text-[#e879f9]">
-                          GENOME EVOLUTION &amp; MUTATION RANKS
-                        </span>
-                        <span className="text-[10px] text-[#c084fc]">
-                          Rank Up: 1 MP &middot; Manifest New: 2 MP
-                        </span>
+                  {/* Ammo Bar */}
+                  <div className="px-3 py-1.5 bg-[#061115] border-b border-[#183640] text-[10px] text-[#9ec2cb] flex items-center justify-between shrink-0">
+                    <span>
+                      Ammo Reserves &middot; Arrows: <strong className="text-[#fde047]">{getActorAmmoCount(p, 'arrow')}</strong>
+                      {' · '}Slugs: <strong className="text-[#e2e8f0]">{getActorAmmoCount(p, 'slug')}</strong>
+                      {' · '}Cells: <strong className="text-[#38bdf8]">{getActorAmmoCount(p, 'cell')}</strong>
+                    </span>
+                    <span className="text-[#7fa4ad]">
+                      Learned Styles: <strong className="text-[#86efac]">{learnedCount}/{skillIds.length}</strong>
+                    </span>
+                  </div>
+
+                  {/* Body */}
+                  <div className={`${isMutant ? 'grid grid-cols-2 divide-x divide-[#1f444f]' : 'flex flex-col'} flex-1 min-h-0`}>
+                    {/* Weapon Styles Column */}
+                    <div className="flex flex-col min-h-0">
+                      <div className="px-3 py-1.5 bg-[#061115] border-b border-[#183640] text-[10px] font-bold uppercase tracking-[0.14em] text-[#93c5fd] shrink-0">
+                        Martial &amp; Utility Styles
                       </div>
-                      <div className="grid grid-cols-2 gap-2">
-                        {ALL_MUTATIONS.map((mid) => {
-                          const def = MUTATION_DEFS[mid];
-                          const rank = getMutationRank(p, mid);
-                          const owned = rank > 0;
-                          const maxed = rank >= 5;
-                          const morphLocked =
-                            !owned &&
-                            ((p.morphotype === 'chimera' && def.category !== 'physical') ||
-                              (p.morphotype === 'esper' && def.category !== 'mental'));
-                          const cost = owned ? 1 : 2;
-                          const canSpend = !maxed && !morphLocked && (p.mutationPoints ?? 0) >= cost;
+                      <div className={`flex-1 overflow-y-auto p-3 ${isMutant ? 'space-y-2' : 'grid grid-cols-2 gap-2 content-start'}`}>
+                        {skillIds.map((sid) => {
+                          const def = SKILL_DEFS[sid];
+                          const owned = Boolean(p.skills?.includes(sid));
+                          const canBuy = !owned && (p.skillPoints ?? 0) >= def.cost;
                           return (
                             <div
-                              key={mid}
-                              className={`p-2.5 border flex flex-col justify-between gap-2 ${
+                              key={sid}
+                              className={`p-2.5 border flex items-center justify-between gap-2.5 ${
                                 owned
-                                  ? 'bg-[#191026] border-[#c084fc]/70'
-                                  : 'bg-[#09151b] border-[#1f3e47]'
+                                  ? 'bg-[#0b241b]/80 border-[#4ade80]/60'
+                                  : 'bg-[#0a181e] border-[#1f444f]'
                               }`}
                             >
-                              <div>
-                                <div className="flex items-center justify-between gap-1">
-                                  <span className={`text-xs font-bold ${owned ? 'text-[#f0abfc]' : 'text-[#cbd5e1]'}`}>
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <span className={`text-xs font-bold ${owned ? 'text-[#86efac]' : 'text-[#fde047]'}`}>
                                     {def.name}
                                   </span>
-                                  <span className="text-[10px] font-bold text-[#fde047]">
-                                    {owned ? `Rank ${rank}/5` : 'Latent'}
+                                  <span className="text-[9px] uppercase px-1.5 py-0.5 bg-[#061013] border border-[#1f444f] text-[#5eead4]">
+                                    {def.weaponClass.replace('_', ' ')}
                                   </span>
                                 </div>
-                                <div className="text-[10px] text-[#9ec2cb] mt-0.5 leading-snug">{def.summary}</div>
+                                <div className="text-[11px] text-[#9ec2cb] mt-1 leading-snug">{def.summary}</div>
                               </div>
                               <button
                                 type="button"
-                                disabled={!canSpend}
-                                onClick={() => applyUpdate((prev) => performUpgradeOrLearnMutation(prev, mid))}
-                                className={`w-full py-1 border text-[10px] font-bold uppercase ${
-                                  maxed
-                                    ? 'bg-[#120b1c] border-[#581c87] text-[#a855f7] cursor-default'
-                                    : canSpend
-                                      ? 'bg-[#2b1240] hover:bg-[#3f1b5e] border-[#e879f9] text-[#fae8ff] cursor-pointer'
-                                      : 'bg-[#071115] border-[#1a343c] text-[#4d6e75] cursor-not-allowed'
+                                disabled={!canBuy}
+                                onClick={() => applyUpdate((prev) => performUnlockSkill(prev, sid))}
+                                className={`px-2.5 py-1 border text-[10px] font-bold uppercase shrink-0 ${
+                                  owned
+                                    ? 'bg-[#0a1f18] border-[#4ade80]/50 text-[#86efac] cursor-default'
+                                    : canBuy
+                                      ? 'bg-[#173640] hover:bg-[#1f4a57] border-[#fde047] text-[#fef08a] cursor-pointer'
+                                      : 'bg-[#081317] border-[#1b363e] text-[#4d6e75] cursor-not-allowed'
                                 }`}
                               >
-                                {morphLocked ? 'Morphotype Locked' : maxed ? 'Max Rank' : owned ? 'Rank Up (1 MP)' : 'Manifest (2 MP)'}
+                                {owned ? 'Learned' : `${def.cost} SP`}
                               </button>
                             </div>
                           );
                         })}
                       </div>
                     </div>
-                  )}
+
+                    {/* Genome Evolution Column (Mutants Only) */}
+                    {isMutant && (
+                      <div className="flex flex-col min-h-0">
+                        <div className="px-3 py-1.5 bg-[#061115] border-b border-[#183640] flex items-center justify-between text-[10px] font-bold uppercase tracking-[0.14em] text-[#e879f9] shrink-0">
+                          <span>Genome Evolution</span>
+                          <span className="text-[#9ec2cb] normal-case tracking-normal font-normal">Rank Up: 1 MP · Manifest: 2 MP</span>
+                        </div>
+                        <div className="flex-1 overflow-y-auto p-3 grid grid-cols-2 gap-2 content-start">
+                          {ALL_MUTATIONS.map((mid) => {
+                            const def = MUTATION_DEFS[mid];
+                            const rank = getMutationRank(p, mid);
+                            const owned = rank > 0;
+                            const maxed = rank >= 5;
+                            const morphLocked =
+                              !owned &&
+                              ((p.morphotype === 'chimera' && def.category !== 'physical') ||
+                                (p.morphotype === 'esper' && def.category !== 'mental'));
+                            const cost = owned ? 1 : 2;
+                            const canSpend = !maxed && !morphLocked && (p.mutationPoints ?? 0) >= cost;
+                            return (
+                              <div
+                                key={mid}
+                                className={`p-2 border flex flex-col justify-between gap-2 ${
+                                  owned
+                                    ? 'bg-[#191026] border-[#c084fc]/70'
+                                    : 'bg-[#09151b] border-[#1f3e47]'
+                                }`}
+                              >
+                                <div>
+                                  <div className="flex items-center justify-between gap-1">
+                                    <span className={`text-[11px] font-bold truncate ${owned ? 'text-[#f0abfc]' : 'text-[#cbd5e1]'}`}>
+                                      {def.name}
+                                    </span>
+                                    <span className="text-[10px] font-bold text-[#fde047] shrink-0">
+                                      {owned ? `R${rank}/5` : 'Latent'}
+                                    </span>
+                                  </div>
+                                  <div className="text-[10px] text-[#9ec2cb] mt-0.5 leading-snug">{def.summary}</div>
+                                </div>
+                                <button
+                                  type="button"
+                                  disabled={!canSpend}
+                                  onClick={() => applyUpdate((prev) => performUpgradeOrLearnMutation(prev, mid))}
+                                  className={`w-full py-1 border text-[10px] font-bold uppercase ${
+                                    maxed
+                                      ? 'bg-[#120b1c] border-[#581c87] text-[#a855f7] cursor-default'
+                                      : canSpend
+                                        ? 'bg-[#2b1240] hover:bg-[#3f1b5e] border-[#e879f9] text-[#fae8ff] cursor-pointer'
+                                        : 'bg-[#071115] border-[#1a343c] text-[#4d6e75] cursor-not-allowed'
+                                  }`}
+                                >
+                                  {morphLocked ? 'Morph Locked' : maxed ? 'Max Rank' : owned ? 'Rank Up (1 MP)' : 'Manifest (2 MP)'}
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Footer */}
+                  <div className="px-3 py-1 border-t border-[#1f444f] bg-[#061115] text-[10px] text-[#6e929c] flex items-center justify-between shrink-0">
+                    <span>Gain Skill Points &amp; Mutation Points on level-up or via Water-Sib instruction.</span>
+                    <span>[ESC / K] Close</span>
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {/* Sultan Chronicle & Quests Modal */}
-          {showJournal && !game.gameOver && (
-            <div
-              className="absolute inset-0 bg-black/80 flex items-center justify-center z-20 p-6"
-              onClick={() => setShowJournal(false)}
-            >
+          {showJournal && !game.gameOver && (() => {
+            const quests = game.quests || [];
+            const doneCount = quests.filter((q) => q.completed).length;
+            const sultans = game.sultans || [];
+            const loreFound = (game.discoveredLoreIds || []).length;
+            const loreTotal = sultans.length * 2;
+            return (
               <div
-                className="w-[780px] max-h-[540px] bg-[#08151a] border border-[#c084fc]/80 p-5 flex flex-col gap-3"
-                onClick={(e) => e.stopPropagation()}
+                className="absolute inset-0 bg-black/80 flex items-center justify-center z-20 p-3"
+                onClick={() => setShowJournal(false)}
               >
-                <div className="flex items-center justify-between border-b border-[#1f444f] pb-2">
-                  <span className="text-base font-bold tracking-[0.14em] text-[#e9d5ff]">
-                    CHRONICLE OF SULTANS &amp; QUESTS
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setShowJournal(false)}
-                    className="text-xs font-bold text-[#9ab7be] hover:text-white cursor-pointer"
-                  >
-                    [ESC / J] CLOSE
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-2 gap-4 overflow-y-auto pr-1">
-                  {/* Quests Column */}
-                  <div className="flex flex-col gap-2">
-                    <div className="text-xs uppercase tracking-wider text-[#fde047] font-bold">
-                      Pilgrimage Contracts
+                <div
+                  className="relative w-full max-w-[960px] h-full max-h-[600px] bg-[#08151a] border border-[#c084fc]/70 flex flex-col font-mono"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  {/* Header */}
+                  <div className="flex items-center justify-between gap-3 px-3 py-1.5 border-b border-[#1f444f] shrink-0">
+                    <div className="flex items-baseline gap-2.5 min-w-0">
+                      <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#e9d5ff]">
+                        Chronicle of Sultans &amp; Quests
+                      </span>
+                      <span className="text-[10px] text-[#7fa4ad]">
+                        Contracts <strong className="text-[#fde047]">{doneCount}/{quests.length}</strong>
+                        {' · '}
+                        Lore <strong className="text-[#c084fc]">{loreFound}/{loreTotal}</strong>
+                      </span>
                     </div>
-                    {(game.quests || []).map((q) => (
-                      <div
-                        key={q.id}
-                        className={`p-3 border ${
-                          q.completed
-                            ? 'bg-[#0b241b] border-[#4ade80]/70'
-                            : 'bg-[#0b1a20] border-[#244e59]'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className={`text-xs font-bold ${q.completed ? 'text-[#86efac]' : 'text-[#fde047]'}`}>
-                            {q.completed ? '[DONE] ' : ''}{q.title}
-                          </span>
-                          <span className="text-[11px] text-[#5eead4] shrink-0">
-                            {Math.min(q.progress, q.targetCount)}/{q.targetCount}
-                          </span>
-                        </div>
-                        <div className="text-[11px] text-[#9ec2cb] mt-1">{q.description}</div>
-                        <div className="text-[10px] text-[#7fa4ad] mt-1.5 flex justify-between">
-                          <span>From: {q.giver}</span>
-                          <span className="text-[#38bdf8]">+{q.rewardDrams}$ / +{q.rewardXp} XP</span>
-                        </div>
-                      </div>
-                    ))}
+                    <button
+                      type="button"
+                      onClick={() => setShowJournal(false)}
+                      className="px-2 py-0.5 bg-[#0a171c] hover:bg-[#13303a] border border-[#2f6370] text-[10px] font-bold text-[#9ab7be] hover:text-white cursor-pointer"
+                    >
+                      [ESC / J]
+                    </button>
                   </div>
 
-                  {/* Sultan History Column */}
-                  <div className="flex flex-col gap-2">
-                    <div className="text-xs uppercase tracking-wider text-[#c084fc] font-bold">
-                      Seeded Sultan History ({(game.discoveredLoreIds || []).length}/{(game.sultans || []).length * 2} Passages)
-                    </div>
-                    {(game.sultans || []).map((s) => {
-                      const has0 = (game.discoveredLoreIds || []).includes(`sultan-${s.index}-0`);
-                      const has1 = (game.discoveredLoreIds || []).includes(`sultan-${s.index}-1`);
-                      return (
-                        <div
-                          key={s.index}
-                          className="p-3 bg-[#0b1a20] border border-[#2a3f54] space-y-1"
-                        >
-                          <div className="flex items-center justify-between">
-                            <span className="text-xs font-bold text-[#fde047]">
-                              {s.name} {s.epithet}
-                            </span>
-                            <span className="text-[10px] uppercase text-[#5eead4]">{s.era}</span>
+                  {/* Split Body */}
+                  <div className="grid grid-cols-2 divide-x divide-[#1f444f] flex-1 min-h-0">
+                    {/* Quests Column */}
+                    <div className="flex flex-col min-h-0">
+                      <div className="px-3 py-1.5 bg-[#061115] border-b border-[#183640] text-[10px] font-bold uppercase tracking-[0.14em] text-[#fde047] shrink-0">
+                        Pilgrimage Contracts
+                      </div>
+                      <div className="flex-1 overflow-y-auto p-3 space-y-2">
+                        {quests.length === 0 ? (
+                          <div className="text-xs text-[#6e929c] italic">
+                            No active contracts. Speak with Water-Keepers to take on errands.
                           </div>
-                          <div className="text-[10px] text-[#8cb0b8]">
-                            Cult Faction: <strong className="text-[#e4f1f3]">{getFactionDisplayName(s.faction, game.sultans)}</strong> | Relic: <span className="text-[#facc15]">{s.relicName}</span>
-                            {s.historicSiteName && s.historicSiteCoords && (() => {
-                              const siteTile = game.overworld.find(
-                                (ot) => ot.x === s.historicSiteCoords!.x && ot.y === s.historicSiteCoords!.y
-                              );
-                              const charted = Boolean(siteTile?.historicSiteRevealed || siteTile?.visited);
-                              return (
-                                <span className="block text-[10px] text-[#67e8f9] mt-0.5">
-                                  {charted
-                                    ? `Historic Site Ω: ${s.historicSiteName} (${s.historicSiteCoords.x}, ${s.historicSiteCoords.y})`
-                                    : 'Historic Site Ω: Uncharted — inspect Sultan Shrines or Codices to locate'}
-                                  {s.domains?.length ? ` — Domains: ${s.domains.join(' / ')}` : ''}
+                        ) : (
+                          quests.map((q) => {
+                            const pct = Math.max(0, Math.min(100, Math.round((Math.min(q.progress, q.targetCount) / Math.max(1, q.targetCount)) * 100)));
+                            return (
+                              <div
+                                key={q.id}
+                                className={`p-2.5 border ${
+                                  q.completed
+                                    ? 'bg-[#0b241b]/80 border-[#4ade80]/60'
+                                    : 'bg-[#0a181e] border-[#1f444f]'
+                                }`}
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className={`text-xs font-bold truncate ${q.completed ? 'text-[#86efac]' : 'text-[#fde047]'}`}>
+                                    {q.completed ? '[DONE] ' : ''}{q.title}
+                                  </span>
+                                  <span className="text-[10px] font-bold text-[#5eead4] shrink-0">
+                                    {Math.min(q.progress, q.targetCount)}/{q.targetCount}
+                                  </span>
+                                </div>
+                                <div className="w-full h-1 bg-[#061013] mt-1.5 mb-1.5">
+                                  <div
+                                    className="h-full"
+                                    style={{ width: `${pct}%`, backgroundColor: q.completed ? '#4ade80' : '#facc15' }}
+                                  />
+                                </div>
+                                <div className="text-[11px] leading-snug text-[#b7d4dc]">{q.description}</div>
+                                <div className="text-[10px] text-[#7fa4ad] mt-1.5 flex items-center justify-between">
+                                  <span>Giver: {q.giver}</span>
+                                  <span className="text-[#38bdf8]">+{q.rewardDrams}$ · +{q.rewardXp} XP</span>
+                                </div>
+                              </div>
+                            );
+                          })
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Sultan History Column */}
+                    <div className="flex flex-col min-h-0">
+                      <div className="px-3 py-1.5 bg-[#061115] border-b border-[#183640] text-[10px] font-bold uppercase tracking-[0.14em] text-[#c084fc] shrink-0">
+                        Seeded Sultan History
+                      </div>
+                      <div className="flex-1 overflow-y-auto p-3 space-y-2">
+                        {sultans.map((s) => {
+                          const has0 = (game.discoveredLoreIds || []).includes(`sultan-${s.index}-0`);
+                          const has1 = (game.discoveredLoreIds || []).includes(`sultan-${s.index}-1`);
+                          return (
+                            <div
+                              key={s.index}
+                              className="p-2.5 bg-[#0a181e] border border-[#243d4f] space-y-1"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs font-bold text-[#fde047] truncate">
+                                  {s.name} {s.epithet}
                                 </span>
-                              );
-                            })()}
-                          </div>
-                          <div className="text-[11px] text-[#cfe4e8] pt-1 border-t border-[#16313a]">
-                            {has0 ? s.deeds[0] : <span className="text-[#5d828a] italic">[Inspect a Sultan Shrine (&amp;) to uncover passage I]</span>}
-                          </div>
-                          <div className="text-[11px] text-[#cfe4e8]">
-                            {has1 ? s.deeds[1] : <span className="text-[#5d828a] italic">[Inspect a Sultan Shrine (&amp;) to uncover passage II]</span>}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Faction Reputation Modal */}
-          {showFactions && !game.gameOver && (
-            <div
-              className="absolute inset-0 bg-black/80 flex items-center justify-center z-20 p-6"
-              onClick={() => setShowFactions(false)}
-            >
-              <div
-                className="w-[680px] max-h-[540px] bg-[#08151a] border border-[#fde047]/80 p-5 flex flex-col gap-3"
-                onClick={(e) => e.stopPropagation()}
-              >
-                <div className="flex items-center justify-between border-b border-[#1f444f] pb-2">
-                  <div>
-                    <span className="text-base font-bold tracking-[0.14em] text-[#fde047]">
-                      FACTION STANDINGS (14 POLITIES)
-                    </span>
-                    <div className="text-[11px] text-[#9ab7be]">
-                      Cross-faction rivalries are live ? befriending Automata or Apes turns them into cavern allies.
+                                <span className="text-[10px] uppercase text-[#5eead4] shrink-0">{s.era}</span>
+                              </div>
+                              <div className="text-[10px] text-[#8cb0b8]">
+                                Cult: <strong className="text-[#e4f1f3]">{getFactionDisplayName(s.faction, game.sultans)}</strong>
+                                {' · '}
+                                Relic: <span className="text-[#facc15]">{s.relicName}</span>
+                                {s.historicSiteName && s.historicSiteCoords && (() => {
+                                  const siteTile = game.overworld.find(
+                                    (ot) => ot.x === s.historicSiteCoords!.x && ot.y === s.historicSiteCoords!.y
+                                  );
+                                  const charted = Boolean(siteTile?.historicSiteRevealed || siteTile?.visited);
+                                  return (
+                                    <span className="block text-[10px] text-[#67e8f9] mt-0.5">
+                                      {charted
+                                        ? `Historic Site Ω: ${s.historicSiteName} (${s.historicSiteCoords.x}, ${s.historicSiteCoords.y})`
+                                        : 'Historic Site Ω: Uncharted — inspect Sultan Shrines or Codices to locate'}
+                                      {s.domains?.length ? ` · ${s.domains.join(' / ')}` : ''}
+                                    </span>
+                                  );
+                                })()}
+                              </div>
+                              <div className="text-[11px] leading-snug text-[#cfe4e8] pt-1 border-t border-[#16313a]">
+                                {has0 ? s.deeds[0] : <span className="text-[#5d828a] italic">[Inspect a Sultan Shrine (&amp;) to uncover passage I]</span>}
+                              </div>
+                              <div className="text-[11px] leading-snug text-[#cfe4e8]">
+                                {has1 ? s.deeds[1] : <span className="text-[#5d828a] italic">[Inspect a Sultan Shrine (&amp;) to uncover passage II]</span>}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setShowFactions(false)}
-                    className="text-xs font-bold text-[#9ab7be] hover:text-white cursor-pointer"
-                  >
-                    [ESC]
-                  </button>
-                </div>
-                <div className="grid grid-cols-2 gap-2 overflow-y-auto pr-1">
-                  {DISPLAY_FACTIONS.map((fid) => {
-                    const rep = game.factionRep[fid] ?? 0;
-                    const status = rep >= 100 ? 'Allied' : rep >= 50 ? 'Friendly' : rep >= 0 ? 'Neutral' : 'Hostile';
-                    const cls =
-                      rep >= 50
-                        ? 'text-[#4ade80]'
-                        : rep >= 0
-                          ? 'text-[#38bdf8]'
-                          : 'text-[#f87171]';
-                    const ritual = FACTION_RITUAL_PROTOCOLS[fid];
-                    return (
-                      <div
-                        key={fid}
-                        className="flex items-center justify-between gap-2 px-3 py-2 bg-[#0c1d23] border border-[#1d3f49] text-xs"
-                      >
-                        <div className="min-w-0">
-                          <div className="font-bold text-[#e4f1f3] truncate">
-                            {getFactionDisplayName(fid, game.sultans)}
-                          </div>
-                          <div className="text-[10px] text-[#7ea1aa] uppercase tracking-wider">
-                            Ritual: {ritual?.liquid ?? 'water'}
-                          </div>
-                        </div>
-                        <span className={`font-bold shrink-0 ${cls}`}>
-                          {status} ({rep >= 0 ? `+${rep}` : rep})
-                        </span>
-                      </div>
-                    );
-                  })}
+
+                  {/* Footer */}
+                  <div className="px-3 py-1 border-t border-[#1f444f] bg-[#061115] text-[10px] text-[#6e929c] flex items-center justify-between shrink-0">
+                    <span>Inspect Sultan Shrines (&amp;) and Codices to chart Historic Sites (Ω) on the overworld.</span>
+                    <span>[ESC / J] Close</span>
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
-          {/* Inventory & Equipment Screen (Qud-style: limb tree | categorized pack | detail) */}
+          {showFactions && !game.gameOver && (() => {
+            const alliedCnt = DISPLAY_FACTIONS.filter((f) => (game.factionRep[f] ?? 0) >= 100).length;
+            const friendlyCnt = DISPLAY_FACTIONS.filter((f) => {
+              const r = game.factionRep[f] ?? 0;
+              return r >= 50 && r < 100;
+            }).length;
+            const hostileCnt = DISPLAY_FACTIONS.filter((f) => (game.factionRep[f] ?? 0) < 0).length;
+            return (
+              <div
+                className="absolute inset-0 bg-black/80 flex items-center justify-center z-20 p-3"
+                onClick={() => setShowFactions(false)}
+              >
+                <div
+                  className="relative w-full max-w-[860px] h-full max-h-[600px] bg-[#08151a] border border-[#fde047]/70 flex flex-col font-mono"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  {/* Header */}
+                  <div className="flex items-center justify-between gap-3 px-3 py-1.5 border-b border-[#1f444f] shrink-0">
+                    <div className="flex items-baseline gap-2.5 min-w-0">
+                      <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#fde047]">
+                        Faction Standings ({DISPLAY_FACTIONS.length} Polities)
+                      </span>
+                      <span className="text-[10px] text-[#7fa4ad]">
+                        <strong className="text-[#4ade80]">{alliedCnt}</strong> Allied
+                        {' · '}
+                        <strong className="text-[#5eead4]">{friendlyCnt}</strong> Friendly
+                        {' · '}
+                        <strong className="text-[#f87171]">{hostileCnt}</strong> Hostile
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowFactions(false)}
+                      className="px-2 py-0.5 bg-[#0a171c] hover:bg-[#13303a] border border-[#2f6370] text-[10px] font-bold text-[#9ab7be] hover:text-white cursor-pointer"
+                    >
+                      [ESC / F]
+                    </button>
+                  </div>
+
+                  {/* Body */}
+                  <div className="flex-1 overflow-y-auto p-3">
+                    <div className="grid grid-cols-2 gap-2">
+                      {DISPLAY_FACTIONS.map((fid) => {
+                        const rep = game.factionRep[fid] ?? 0;
+                        const status = rep >= 100 ? 'Allied' : rep >= 50 ? 'Friendly' : rep >= 0 ? 'Neutral' : 'Hostile';
+                        const cls =
+                          rep >= 100
+                            ? 'text-[#4ade80]'
+                            : rep >= 50
+                              ? 'text-[#5eead4]'
+                              : rep >= 0
+                                ? 'text-[#38bdf8]'
+                                : 'text-[#f87171]';
+                        const barColor =
+                          rep >= 100 ? '#4ade80' : rep >= 50 ? '#5eead4' : rep >= 0 ? '#38bdf8' : '#f87171';
+                        const barPct = Math.max(0, Math.min(100, Math.round(((rep + 100) / 200) * 100)));
+                        const ritual = FACTION_RITUAL_PROTOCOLS[fid];
+                        return (
+                          <div
+                            key={fid}
+                            className="px-3 py-2 bg-[#0a181e] border border-[#1d3f49] flex flex-col gap-1.5"
+                          >
+                            <div className="flex items-center justify-between gap-2 text-xs">
+                              <span className="font-bold text-[#e4f1f3] truncate">
+                                {getFactionDisplayName(fid, game.sultans)}
+                              </span>
+                              <span className={`text-[11px] font-bold shrink-0 ${cls}`}>
+                                {status} ({rep >= 0 ? `+${rep}` : rep})
+                              </span>
+                            </div>
+                            <div className="relative w-full h-1 bg-[#061013]">
+                              <div className="absolute left-1/2 top-0 bottom-0 w-px bg-[#2f6370]" />
+                              <div
+                                className="h-full"
+                                style={{ width: `${barPct}%`, backgroundColor: barColor }}
+                              />
+                            </div>
+                            <div className="text-[10px] text-[#7ea1aa] uppercase tracking-wider">
+                              Water Ritual: <span className="text-[#b7d4dc]">{ritual?.liquid ?? 'water'}</span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Footer */}
+                  <div className="px-3 py-1 border-t border-[#1f444f] bg-[#061115] text-[10px] text-[#6e929c] flex items-center justify-between shrink-0">
+                    <span>Cross-faction rivalries are live — Hostile &lt; 0 · Neutral 0+ · Friendly 50+ · Allied 100+</span>
+                    <span>[ESC / F] Close</span>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
           {showInventory && !game.gameOver && (() => {
             const fitsCount = (part: InvPart) =>
               p.inventory.filter((it) => !it.unidentified && it.slot === part.slot).length;
@@ -6996,7 +7104,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                           <div className="min-w-0 text-[11px] leading-tight">
                             <div className="text-[#fde047] font-bold truncate">{p.name}</div>
                             <div className="text-[#9ec2cb] mt-0.5">
-                              <span className="text-[#5eead4]">AV</span> {av} · <span className="text-[#5eead4]">DV</span> {dv} · <span className="text-[#f87171]">HP</span> {p.hp}/{p.maxHp}
+                              <span className="text-[#5eead4]">AV</span> {av} · <span className="text-[#5eead4]">DV</span> {dv} · <span className="text-[#c084fc]">MA</span> {ma} · <span className="text-[#f87171]">HP</span> {p.hp}/{p.maxHp}
                             </div>
                             <div className="text-[#9ec2cb] truncate mt-0.5">
                               <span className="text-[#fde68a]">{weapon.name}</span> {weapon.diceCount}d{weapon.diceSides} PV{weapon.pv}
@@ -7148,7 +7256,9 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                         )}
                         <div className="flex-1 min-h-0 overflow-y-auto py-1">
                           {TINKER_RECIPES.map((rec, i) => {
-                            const canMake = (p.bits ?? 0) >= rec.bitsCost;
+                            const gate = canCraftTinkerRecipe(p, rec);
+                            const canMake = gate.ok;
+                            const intMet = p.attrs.int >= rec.minInt;
                             const isCur = i === tkIdx;
                             return (
                               <div
@@ -7161,7 +7271,10 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                                 } ${canMake ? '' : 'opacity-45'}`}
                               >
                                 <span className={isCur ? 'text-[#ecfeff] font-bold' : 'text-[#d8b4fe]'}>{rec.name}</span>
-                                <span className="ml-auto text-[#fde047]">{rec.bitsCost}b</span>
+                                <span className={`ml-auto text-[10px] ${intMet ? 'text-[#7fa4ad]' : 'text-[#f87171]'}`}>
+                                  T{rec.tinkerTier} · INT {rec.minInt}
+                                </span>
+                                <span className="text-[#fde047] w-7 text-right">{rec.bitsCost}b</span>
                               </div>
                             );
                           })}
@@ -7173,6 +7286,9 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                           <div className="text-sm font-bold text-[#d8b4fe]">{TINKER_RECIPES[tkIdx]?.name}</div>
                           <div className="text-[10px] uppercase tracking-wider text-[#fde047]">
                             Costs {TINKER_RECIPES[tkIdx]?.bitsCost} bits · you have {p.bits ?? 0}
+                          </div>
+                          <div className={`text-[10px] uppercase tracking-wider ${p.attrs.int >= (TINKER_RECIPES[tkIdx]?.minInt ?? 0) ? 'text-[#5eead4]' : 'text-[#f87171]'}`}>
+                            Tinker Tier {TINKER_RECIPES[tkIdx]?.tinkerTier} · Requires INT {TINKER_RECIPES[tkIdx]?.minInt} (your INT: {p.attrs.int}, Tier {getActorTinkerTier(p)})
                           </div>
                           <div className="text-xs leading-relaxed text-[#cfe3e8]">{TINKER_RECIPES[tkIdx]?.summary}</div>
                         </div>

@@ -365,18 +365,20 @@ export interface TinkerRecipe {
   id: TinkerRecipeId;
   name: string;
   bitsCost: number;
+  tinkerTier: 1 | 2 | 3;
+  minInt: number;
   summary: string;
 }
 
 export const TINKER_RECIPES: TinkerRecipe[] = [
-  { id: 'thermal_grenade', name: 'Thermal Grenade', bitsCost: 2, summary: '3x3 incendiary blast (+fire).' },
-  { id: 'freeze_grenade', name: 'Freeze Grenade', bitsCost: 2, summary: '3x3 cryogenic flash-freeze.' },
-  { id: 'acid_grenade', name: 'Acid Grenade', bitsCost: 2, summary: '3x3 caustic splash + pools.' },
-  { id: 'energy_cells', name: '+6 Energy Cells', bitsCost: 2, summary: 'Refill energy weapon & Recoiler cells.' },
-  { id: 'lead_slugs', name: '+10 Lead Slugs', bitsCost: 1, summary: 'Press fresh rifle ammunition.' },
-  { id: 'oakhaven_recoiler', name: 'Oakhaven Recoiler', bitsCost: 5, summary: 'Reusable town transponder.' },
-  { id: 'mining_pickaxe', name: 'Mining Pickaxe', bitsCost: 3, summary: 'Dig straight through stone walls & vault doors.' },
-  { id: 'spray_a_brain', name: 'Spray-a-Brain', bitsCost: 4, summary: 'Animate an adjacent stone wall or chrome vault door into a loyal high-AV follower.' },
+  { id: 'thermal_grenade', name: 'Thermal Grenade', bitsCost: 2, tinkerTier: 1, minInt: 12, summary: '3x3 incendiary blast (+fire).' },
+  { id: 'freeze_grenade', name: 'Freeze Grenade', bitsCost: 2, tinkerTier: 1, minInt: 12, summary: '3x3 cryogenic flash-freeze.' },
+  { id: 'acid_grenade', name: 'Acid Grenade', bitsCost: 2, tinkerTier: 2, minInt: 16, summary: '3x3 caustic splash + pools.' },
+  { id: 'energy_cells', name: '+6 Energy Cells', bitsCost: 2, tinkerTier: 2, minInt: 16, summary: 'Refill energy weapon & Recoiler cells.' },
+  { id: 'lead_slugs', name: '+10 Lead Slugs', bitsCost: 1, tinkerTier: 1, minInt: 12, summary: 'Press fresh rifle ammunition.' },
+  { id: 'oakhaven_recoiler', name: 'Oakhaven Recoiler', bitsCost: 5, tinkerTier: 3, minInt: 20, summary: 'Reusable town transponder.' },
+  { id: 'mining_pickaxe', name: 'Mining Pickaxe', bitsCost: 3, tinkerTier: 1, minInt: 12, summary: 'Dig straight through stone walls & vault doors.' },
+  { id: 'spray_a_brain', name: 'Spray-a-Brain', bitsCost: 4, tinkerTier: 3, minInt: 20, summary: 'Animate an adjacent stone wall or chrome vault door into a loyal high-AV follower.' },
 ];
 
 export const COOKING_RECIPES: CookingRecipe[] = [
@@ -940,6 +942,7 @@ export interface TobActor {
   ammo: number;
   ammoPool?: Record<AmmoKind, number>;
   skillPoints?: number;
+  spRemainder?: number;
   skills?: SkillId[];
   stance?: LongBladeStance;
   cleavePenalty?: number;
@@ -1688,7 +1691,7 @@ const ITEM_TEMPLATES: ItemTemplate[] = [
     healHp: 14,
     valueDrams: 10,
     minDepth: 0,
-    description: 'Bitter restorative strip. Chewing recovers 14 HP.',
+    description: 'Bitter restorative strip. Chewing recovers 14 HP (WIL save vs brief stupor).',
   },
   {
     name: 'Canteen (Fresh Water)',
@@ -2693,12 +2696,214 @@ export function getActorEffectiveEgo(actor: TobActor): number {
   return computeEffectiveEgo(actor);
 }
 
-export function getMutationRank(actor: TobActor, id: MutationId): number {
+export function getEffectiveMutationRank(actor: TobActor, id: MutationId): number {
   if (!actor.mutations.includes(id)) return 0;
   const base = Math.max(1, actor.mutationRanks?.[id] ?? 1);
   const isMental = MUTATION_DEFS[id]?.category === 'mental';
   if (!isMental) return base;
+  const egoMod = attrMod(getActorEffectiveEgo(actor));
+  if (egoMod < 0) return Math.max(1, base + egoMod);
   return computeUncappedMentalRank(base, getActorEffectiveEgo(actor), attrMod);
+}
+
+export function getMutationRank(actor: TobActor, id: MutationId): number {
+  return getEffectiveMutationRank(actor, id);
+}
+
+export function getMentalArmor(actor: TobActor): number {
+  let ma = 4 + attrMod(actor.attrs.wil);
+  if (actor.morphotype === 'esper') ma += 1;
+  if (actor.mutations.includes('two_headed')) ma += 1;
+  if ((actor.forceBubbleTurns ?? 0) > 0) ma += 2;
+  for (const bp of actor.bodyParts ?? []) {
+    if (bp.severed || !bp.equipped) continue;
+    const gearMa = (bp.equipped as { maBonus?: number }).maBonus;
+    if (typeof gearMa === 'number' && Number.isFinite(gearMa)) ma += gearMa;
+  }
+  return Math.max(1, ma);
+}
+
+export interface MentalContestResult {
+  success: boolean;
+  roll: number;
+  attackScore: number;
+  defenseMA: number;
+  margin: number;
+}
+
+export function resolveMentalContest(
+  attacker: TobActor,
+  defender: TobActor,
+  rng: () => number = Math.random,
+  opts?: { bonus?: number; defenseBonus?: number }
+): MentalContestResult {
+  const roll = Math.floor(rng() * 8) + 1;
+  const attackScore =
+    (attacker.level ?? 1) +
+    attrMod(getActorEffectiveEgo(attacker)) +
+    (opts?.bonus ?? 0) +
+    roll;
+  const defenseMA = getMentalArmor(defender) + (opts?.defenseBonus ?? 0);
+  const margin = attackScore - defenseMA;
+  return { success: attackScore >= defenseMA, roll, attackScore, defenseMA, margin };
+}
+
+export interface StatSaveResult {
+  success: boolean;
+  roll: number;
+  total: number;
+  dc: number;
+}
+
+export function rollWillpowerSave(
+  actor: TobActor,
+  dc: number,
+  rng: () => number = Math.random
+): StatSaveResult {
+  const roll = Math.floor(rng() * 20) + 1;
+  const total = roll + attrMod(actor.attrs.wil);
+  return { success: total >= dc, roll, total, dc };
+}
+
+export function rollToughnessSave(
+  actor: TobActor,
+  dc: number,
+  rng: () => number = Math.random
+): StatSaveResult {
+  const roll = Math.floor(rng() * 20) + 1;
+  const total = roll + attrMod(actor.attrs.tou);
+  return { success: total >= dc, roll, total, dc };
+}
+
+export function getBrainBrineBacklashChance(actor: TobActor): number {
+  return Math.max(0.05, Math.min(0.65, 0.3 - attrMod(actor.attrs.wil) * 0.06));
+}
+
+export function getDiseaseExposureChance(actor: TobActor, baseChance: number): number {
+  const mult = Math.max(0.25, Math.min(1.75, 1 - attrMod(actor.attrs.tou) * 0.15));
+  return Math.max(0.005, Math.min(0.65, baseChance * mult));
+}
+
+export function getPassiveRegenInterval(actor: TobActor): number {
+  const touMod = attrMod(actor.attrs.tou);
+  const wilHalf = Math.floor(attrMod(actor.attrs.wil) / 2);
+  return Math.max(3, Math.min(14, 10 - touMod - wilHalf));
+}
+
+export function computeLevelUpSpGain(
+  intScore: number,
+  currentRemainder = 0
+): { spGain: number; nextRemainder: number } {
+  const rate = Math.max(1, 1 + (intScore - 14) * 0.125);
+  const total = currentRemainder + rate;
+  const spGain = Math.max(1, Math.floor(total + 1e-9));
+  const nextRemainder = Number(Math.max(0, total - spGain).toFixed(4));
+  return { spGain, nextRemainder };
+}
+
+export function getActorTinkerTier(actor: TobActor): 0 | 1 | 2 | 3 {
+  if (actor.attrs.int >= 20) return 3;
+  if (actor.attrs.int >= 16) return 2;
+  if (actor.attrs.int >= 12) return 1;
+  return 0;
+}
+
+export function canCraftTinkerRecipe(
+  actor: TobActor,
+  recipe: TinkerRecipe
+): { ok: boolean; reason?: 'int' | 'bits'; requiredInt: number; requiredBits: number } {
+  if (actor.attrs.int < recipe.minInt) {
+    return { ok: false, reason: 'int', requiredInt: recipe.minInt, requiredBits: recipe.bitsCost };
+  }
+  if ((actor.bits ?? 0) < recipe.bitsCost) {
+    return { ok: false, reason: 'bits', requiredInt: recipe.minInt, requiredBits: recipe.bitsCost };
+  }
+  return { ok: true, requiredInt: recipe.minInt, requiredBits: recipe.bitsCost };
+}
+
+export function getIntDetectionRadius(actor: TobActor): number {
+  if (actor.attrs.int < 14) return 0;
+  return Math.min(8, Math.floor((actor.attrs.int - 12) / 2) + 1);
+}
+
+export function scanIntPassiveDetection(state: TobGameState): number {
+  const radius = getIntDetectionRadius(state.player);
+  if (radius <= 0) return 0;
+  let found = 0;
+  const px = state.player.x;
+  const py = state.player.y;
+  for (let y = Math.max(1, py - radius); y <= Math.min(MAP_H - 2, py + radius); y++) {
+    for (let x = Math.max(1, px - radius); x <= Math.min(MAP_W - 2, px + radius); x++) {
+      const idx = idxOf(x, y);
+      const t = state.tiles[idx];
+      if (!t?.isHiddenCache || state.explored[idx] === 1) continue;
+      state.explored[idx] = 1;
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const ax = x + dx;
+          const ay = y + dy;
+          if (!inBounds(ax, ay)) continue;
+          const ai = idxOf(ax, ay);
+          if (state.tiles[ai]?.kind === 'vault_door') state.explored[ai] = 1;
+        }
+      }
+      found++;
+      state.recentPopups.push({ x, y, text: 'CACHE SENSED', color: '#38bdf8' });
+    }
+  }
+  if (found > 0) {
+    pushLog(
+      state,
+      `Your sharp intellect catches a hollow seam — ${found} hidden Chrome Cache${found > 1 ? 's' : ''} mapped nearby!`,
+      'system'
+    );
+  }
+  return found;
+}
+
+export function rollStrengthKnockbackResist(
+  defender: TobActor,
+  attacker: TobActor,
+  rng: () => number = Math.random,
+  attackerBonus = 0
+): { resisted: boolean; defScore: number; atkScore: number } {
+  const defScore = Math.floor(rng() * 10) + 1 + attrMod(defender.attrs.str);
+  const atkScore = Math.floor(rng() * 10) + 1 + attrMod(attacker.attrs.str) + attackerBonus;
+  return { resisted: defScore >= atkScore + 2, defScore, atkScore };
+}
+
+export function getStrengthBreachDamage(
+  actor: TobActor,
+  tileKind: TileKind,
+  hasPickaxe: boolean,
+  bestPV: number,
+  material?: WallMaterial
+): number {
+  const strBonus = Math.max(0, attrMod(actor.attrs.str));
+  let dmg = hasPickaxe
+    ? 14 + strBonus * 2
+    : bestPV >= 8
+      ? 6 + strBonus * 2
+      : strBonus >= 2
+        ? 4 + strBonus * 2
+        : 2 + strBonus;
+  if ((material === 'chrome' || tileKind === 'vault_door') && !hasPickaxe) {
+    dmg = Math.max(strBonus >= 2 ? 3 + strBonus : 1, Math.floor(dmg / 2));
+  }
+  return Math.max(1, dmg);
+}
+
+export function getHazardAvoidanceChance(actor: TobActor): number {
+  const agiMod = attrMod(actor.attrs.agi);
+  if (agiMod <= 0) return 0;
+  let chance = Math.min(0.45, agiMod * 0.08);
+  if (isOverburdened(actor)) chance *= 0.5;
+  return chance;
+}
+
+export function getRitualRecruitCost(player: TobActor, npc: TobActor): number {
+  const delta = attrMod(getActorEffectiveEgo(player)) - attrMod(npc.attrs.wil);
+  return Math.max(100, Math.min(175, 150 - delta * 10));
 }
 
 export function getInstalledCybernetics(actor: TobActor): CyberneticId[] {
@@ -5301,7 +5506,10 @@ function resolveSingleWeaponSwing(
     const kdy = Math.sign(defender.y - attacker.y);
     const kx = defender.x + kdx;
     const ky = defender.y + kdy;
-    if (kx > 0 && kx < MAP_W - 1 && ky > 0 && ky < MAP_H - 1) {
+    const kbResist = rollStrengthKnockbackResist(defender, attacker, () => nextRand(state), 1);
+    if (kbResist.resisted) {
+      pushLog(state, `${defender.name} braces hard and resists ${attacker.name}'s slam!`, 'combat');
+    } else if (kx > 0 && kx < MAP_W - 1 && ky > 0 && ky < MAP_H - 1) {
       const kt = state.tiles[idxOf(kx, ky)];
       const occupied = state.enemies.some((e) => e.x === kx && e.y === ky) || (state.player.x === kx && state.player.y === ky);
       if (kt && (kt.kind === 'wall' || kt.kind === 'door' || kt.kind === 'pillar')) {
@@ -5527,7 +5735,9 @@ function handleEnemyDeath(state: TobGameState, enemy: TobActor, killer?: TobActo
         state.player.hp = Math.min(state.player.maxHp, state.player.hp + retroHp);
       }
     }
-    const spGain = state.player.attrs.int >= 20 ? 2 : 1;
+    const spRes = computeLevelUpSpGain(state.player.attrs.int, state.player.spRemainder ?? 0);
+    const spGain = spRes.spGain;
+    state.player.spRemainder = spRes.nextRemainder;
     state.player.skillPoints = (state.player.skillPoints ?? 0) + spGain;
     const gainedMp = state.player.genotype === 'mutant';
     if (gainedMp) {
@@ -5695,6 +5905,11 @@ export function performUseAbility(
       const dx = foe.x - state.player.x;
       const dy = foe.y - state.player.y;
       if (Math.max(Math.abs(dx), Math.abs(dy)) === 1) {
+        const shoveResist = rollStrengthKnockbackResist(foe, state.player, () => nextRand(state), 2);
+        if (shoveResist.resisted) {
+          state.recentPopups.push({ x: foe.x, y: foe.y, text: 'BRACED', color: '#94a3b8' });
+          continue;
+        }
         const nx = foe.x + Math.sign(dx);
         const ny = foe.y + Math.sign(dy);
         if (inBounds(nx, ny) && isWalkableTile(state.tiles[idxOf(nx, ny)].kind) && !getActorAt(state, nx, ny)) {
@@ -5776,17 +5991,19 @@ export function performUseAbility(
   }
 
   if (abilityId === 'dread_hymn') {
-    const rank = getMutationRank(state.player, 'dread_hymn');
+    const baseRank = Math.max(1, state.player.mutationRanks?.dread_hymn ?? 1);
     ab.cooldownLeft = applyWillpowerCooldown(state.player, def.cooldown);
-    const dc = 10 + Math.max(0, attrMod(getActorEffectiveEgo(state.player))) + rank;
     let stunned = 0;
     let resisted = 0;
     for (const foe of state.enemies) {
       if (!isHostileToPlayer(state, foe) || foe.hp <= 0) continue;
       if (Math.max(Math.abs(foe.x - state.player.x), Math.abs(foe.y - state.player.y)) > 5) continue;
       if (state.visible[idxOf(foe.x, foe.y)] !== 1) continue;
-      const save = randInt(state, 1, 20) + attrMod(foe.attrs.wil);
-      if (save >= dc) {
+      const contest = resolveMentalContest(state.player, foe, () => nextRand(state), {
+        bonus: Math.max(0, baseRank - 1),
+        defenseBonus: Math.floor(Math.max(0, (foe.level ?? 1) - 1) / 2),
+      });
+      if (!contest.success) {
         resisted++;
         continue;
       }
@@ -5848,13 +6065,15 @@ export function performUseAbility(
       pushLog(state, `You cannot bring yourself to hurl ${targetEnemy.name}.`, 'info');
       return state;
     }
-    const rank = getMutationRank(state.player, 'kinetic_lash');
+    const rank = getEffectiveMutationRank(state.player, 'kinetic_lash');
     const sx = Math.sign(targetEnemy.x - state.player.x);
     const sy = Math.sign(targetEnemy.y - state.player.y);
     ab.cooldownLeft = applyWillpowerCooldown(state.player, def.cooldown);
+    const brace = rollStrengthKnockbackResist(targetEnemy, state.player, () => nextRand(state), 1);
+    const maxSteps = brace.resisted ? 1 : 3;
     let moved = 0;
     let slammed = false;
-    for (let step = 0; step < 3; step++) {
+    for (let step = 0; step < maxSteps; step++) {
       const nx = targetEnemy.x + sx;
       const ny = targetEnemy.y + sy;
       if (!inBounds(nx, ny) || !isWalkableTile(state.tiles[idxOf(nx, ny)].kind) || getActorAt(state, nx, ny)) {
@@ -5881,8 +6100,8 @@ export function performUseAbility(
   }
 
   if (abilityId === 'light_manipulation') {
-    const egoBonus = Math.max(0, attrMod(getActorEffectiveEgo(state.player)));
-    const dmg = randInt(state, 1, 6) + randInt(state, 1, 6) + 2 + egoBonus;
+    const lRank = getEffectiveMutationRank(state.player, 'light_manipulation');
+    const dmg = randInt(state, 1, 6) + randInt(state, 1, 6) + 1 + lRank;
     targetEnemy.hp -= dmg;
     targetEnemy.hitFlash = 1;
     ab.charges -= 1;
@@ -5907,6 +6126,21 @@ export function performUseAbility(
       pushLog(state, `You cannot beguile ${targetEnemy.name}.`, 'info');
       return state;
     }
+    const baseRank = Math.max(1, state.player.mutationRanks?.beguiling ?? 1);
+    const check = resolveMentalContest(state.player, targetEnemy, () => nextRand(state), {
+      bonus: Math.max(0, baseRank - 1),
+      defenseBonus: Math.floor(Math.max(0, (targetEnemy.level ?? 1) - 1) / 2),
+    });
+    ab.cooldownLeft = applyWillpowerCooldown(state.player, def.cooldown);
+    if (!check.success) {
+      pushLog(
+        state,
+        `${targetEnemy.name}'s mental armor repels your beguiling (${check.attackScore} vs MA ${check.defenseMA})!`,
+        'info'
+      );
+      state.recentPopups.push({ x: targetEnemy.x, y: targetEnemy.y, text: 'MA RESIST', color: '#c084fc' });
+      return finishAbility();
+    }
     for (const e of state.enemies) {
       if (e.isFollower) {
         e.isFollower = false;
@@ -5915,17 +6149,61 @@ export function performUseAbility(
     }
     targetEnemy.isFollower = true;
     targetEnemy.faction = 'player';
-    ab.cooldownLeft = applyWillpowerCooldown(state.player, def.cooldown);
     pushLog(
       state,
-      `Your ego overwhelms the ${targetEnemy.name}—it now fights at your side!`,
+      `Your ego overwhelms the ${targetEnemy.name} (${check.attackScore} vs MA ${check.defenseMA})—it now fights at your side!`,
       'mutation'
     );
     state.recentPopups.push({ x: targetEnemy.x, y: targetEnemy.y, text: 'BEGUILED', color: '#38bdf8' });
-    state.pendingAudio.push('mutation');
-    state.player.energy -= 100;
-    advanceScheduler(state);
-    return state;
+    return finishAbility();
+  }
+
+  if (abilityId === 'domination') {
+    if (state.domination) {
+      pushLog(state, 'Your consciousness is already projected into a host.', 'info');
+      return state;
+    }
+    if (targetEnemy.isFollower || targetEnemy.isMerchant || targetEnemy.isBoss || targetEnemy.isDormantBody) {
+      pushLog(state, `You cannot dominate ${targetEnemy.name}.`, 'info');
+      return state;
+    }
+    const baseRank = Math.max(1, state.player.mutationRanks?.domination ?? 1);
+    const effRank = getEffectiveMutationRank(state.player, 'domination');
+    const check = resolveMentalContest(state.player, targetEnemy, () => nextRand(state), {
+      bonus: Math.max(0, baseRank - 1),
+      defenseBonus: Math.floor(Math.max(0, (targetEnemy.level ?? 1) - 1) / 2),
+    });
+    ab.cooldownLeft = applyWillpowerCooldown(state.player, def.cooldown);
+    if (!check.success) {
+      pushLog(
+        state,
+        `${targetEnemy.name}'s mental armor repels your Domination (${check.attackScore} vs MA ${check.defenseMA})!`,
+        'info'
+      );
+      state.recentPopups.push({ x: targetEnemy.x, y: targetEnemy.y, text: 'MA RESIST', color: '#c084fc' });
+      return finishAbility();
+    }
+    const origId = state.player.id;
+    const duration = 20 + effRank * 5;
+    const { nextPlayer, nextEnemies } = swapActorBodies(state.player, targetEnemy, state.enemies, true);
+    state.player = nextPlayer;
+    state.enemies = nextEnemies;
+    state.domination = { originalBodyId: origId, turnsLeft: duration };
+    computeFov(
+      state.tiles,
+      state.player.x,
+      state.player.y,
+      getPlayerFovRadius(state.player, state.depth),
+      state.visible,
+      state.explored
+    );
+    pushLog(
+      state,
+      `Your mind pierces ${targetEnemy.name}'s mental armor (${check.attackScore} vs MA ${check.defenseMA}) — dominating host for ${duration} turns!`,
+      'mutation'
+    );
+    state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'DOMINATED', color: '#e879f9' });
+    return finishAbility();
   }
 
   return prev;
@@ -5971,8 +6249,13 @@ export function performWaterRitual(prev: TobGameState, npcId: string): TobGameSt
 
   npc.waterRitualDone = true;
   npc.waterBonded = true;
-  const repGain = state.player.oathbreaker ? 50 : 100;
+  const socialCheck = resolveMentalContest(state.player, npc, () => nextRand(state));
+  const persuasionBonus = socialCheck.success ? Math.min(40, 10 + Math.max(0, socialCheck.margin) * 5) : 0;
+  const repGain = (state.player.oathbreaker ? 50 : 100) + persuasionBonus;
   state.factionRep[npc.faction] = (state.factionRep[npc.faction] ?? 0) + repGain;
+  if (persuasionBonus > 0) {
+    pushLog(state, `Your poise impresses ${npc.name} (+${persuasionBonus} persuasion rep).`, 'water');
+  }
   state.player.maxHp += 2;
   state.player.hp = Math.min(state.player.maxHp, state.player.hp + 4);
 
@@ -6362,16 +6645,25 @@ function takeNpcTurn(state: TobGameState, npc: TobActor): void {
           pushLog(state, 'Your Force Bubble seals out the spore cloud!', 'mutation');
           continue;
         }
-        v.hp -= 5;
-        v.poisonTurns = Math.max(v.poisonTurns ?? 0, 3);
+        const sporeSave = rollToughnessSave(v, 12, () => nextRand(state));
+        const sporeDmg = sporeSave.success ? 3 : 5;
+        const sporePoison = sporeSave.success ? 1 : 3;
+        v.hp -= sporeDmg;
+        v.poisonTurns = Math.max(v.poisonTurns ?? 0, sporePoison);
         if (observedBurst || v.isPlayer) {
-          state.recentPopups.push({ x: v.x, y: v.y, text: '-5 SPORES', color: '#d946ef' });
+          state.recentPopups.push({ x: v.x, y: v.y, text: `-${sporeDmg} SPORES`, color: '#d946ef' });
         }
         if (v.isPlayer) {
-          pushLog(state, 'Toxic spores sear your lungs (-5 HP, Poisoned)!', 'damage');
-          if (!v.glowcrust && nextRand(state) < 0.25) {
+          pushLog(
+            state,
+            sporeSave.success
+              ? `Your constitution dulls the spore cloud (-${sporeDmg} HP, brief poison).`
+              : `Toxic spores sear your lungs (-${sporeDmg} HP, Poisoned)!`,
+            'damage'
+          );
+          if (!v.glowcrust && nextRand(state) < getDiseaseExposureChance(v, 0.25)) {
             v.glowcrust = true;
-            pushLog(state, 'Spores root on your skin ? you contract GLOWCRUST (+1 AV, -1 DV)!', 'mutation');
+            pushLog(state, 'Spores root on your skin — you contract GLOWCRUST (+1 AV, -1 DV)!', 'mutation');
           }
           if (v.hp <= 0) {
             state.gameOver = true;
@@ -6648,11 +6940,15 @@ function tickChemistryAndStatuses(state: TobGameState): void {
       a.isPlayer && (a.mealBuff?.id === 'thermal_carapace' || hasCybernetic(a, 'dermal_insulation'));
     if ((tile.fireTurns ?? 0) > 0 && !isFlying) {
       if (!thermalImmune) {
-        a.temp += 35;
-        a.hp -= 3;
-        if (a.isPlayer) {
-          pushLog(state, 'Flames sear you for 3 damage!', 'damage');
-          triggerCustomMealEffect(state, 'on_fire_damage');
+        if (nextRand(state) < getHazardAvoidanceChance(a)) {
+          if (a.isPlayer) pushLog(state, 'You sidestep the licking flames cleanly!', 'info');
+        } else {
+          a.temp += 35;
+          a.hp -= 3;
+          if (a.isPlayer) {
+            pushLog(state, 'Flames sear you for 3 damage!', 'damage');
+            triggerCustomMealEffect(state, 'on_fire_damage');
+          }
         }
       }
     } else if (tile.liquid?.kind === 'water') {
@@ -6662,12 +6958,16 @@ function tickChemistryAndStatuses(state: TobGameState): void {
       }
       if (a.temp > 25) a.temp = Math.max(25, a.temp - 25);
     } else if (tile.liquid?.kind === 'acid' && a.shadeTurns === 0 && !isFlying && !(tile.iceTurns && tile.iceTurns > 0)) {
-      a.hp -= 3;
-      if (a.isPlayer) {
-        pushLog(state, 'Acid burns your feet for 3 damage!', 'damage');
-        if (!a.glotrot && nextRand(state) < 0.08) {
-          a.glotrot = true;
-          pushLog(state, 'Caustic fumes blister your throat — you have contracted GLOTROT!', 'damage');
+      if (nextRand(state) < getHazardAvoidanceChance(a)) {
+        if (a.isPlayer) pushLog(state, 'You pick your footing cleanly over the caustic acid!', 'info');
+      } else {
+        a.hp -= 3;
+        if (a.isPlayer) {
+          pushLog(state, 'Acid burns your feet for 3 damage!', 'damage');
+          if (!a.glotrot && nextRand(state) < getDiseaseExposureChance(a, 0.08)) {
+            a.glotrot = true;
+            pushLog(state, 'Caustic fumes blister your throat — you have contracted GLOTROT!', 'damage');
+          }
         }
       }
     }
@@ -6750,9 +7050,9 @@ function tickChemistryAndStatuses(state: TobGameState): void {
         pushLog(state, 'Your alchemical meal buff fades.', 'info');
       }
     }
-    // Natural TOU regen when not actively bleeding/burning/poisoned
+    // Natural TOU + WIL regen when not actively bleeding/burning/poisoned
     if (a.isPlayer && a.hp < a.maxHp && a.bleedTurns === 0 && a.burnTurns === 0 && a.poisonTurns === 0) {
-      const regenInterval = Math.max(4, 10 - Math.max(0, attrMod(a.attrs.tou)));
+      const regenInterval = getPassiveRegenInterval(a);
       if (state.turn % regenInterval === 0) {
         a.hp = Math.min(a.maxHp, a.hp + 1);
       }
@@ -6831,10 +7131,16 @@ function tickChemistryAndStatuses(state: TobGameState): void {
       a.poisonTurns -= 1;
       a.hp -= 2;
       if (a.isPlayer) pushLog(state, 'Venom courses through your veins (-2 HP).', 'damage');
+      if (a.poisonTurns > 0 && rollToughnessSave(a, 14, () => nextRand(state)).success) {
+        a.poisonTurns = Math.max(0, a.poisonTurns - 1);
+        if (a.isPlayer && a.poisonTurns === 0) {
+          pushLog(state, 'Your constitution burns off the last of the venom.', 'info');
+        }
+      }
     }
 
     // Fungal Marshes spore infection
-    if (a.isPlayer && !a.glowcrust && !hasCybernetic(a, 'filter_lung') && state.zoneName.includes('Fungal Marshes') && nextRand(state) < 0.015) {
+    if (a.isPlayer && !a.glowcrust && !hasCybernetic(a, 'filter_lung') && state.zoneName.includes('Fungal Marshes') && nextRand(state) < getDiseaseExposureChance(a, 0.015)) {
       a.glowcrust = true;
       pushLog(state, 'Luminous spores take root on your skin — you have contracted GLOWCRUST (+1 AV, -1 DV)!', 'mutation');
     }
@@ -6942,6 +7248,16 @@ function advanceScheduler(state: TobGameState): void {
       const bleedLoss = state.player.defects?.includes('thin_blood') ? 2 : 1;
       state.player.hp -= bleedLoss;
       pushLog(state, `Blood trickles from your wound (-${bleedLoss} HP).`, 'damage');
+      if (
+        state.player.bleedTurns > 0 &&
+        !state.player.defects?.includes('thin_blood') &&
+        rollToughnessSave(state.player, 14, () => nextRand(state)).success
+      ) {
+        state.player.bleedTurns = Math.max(0, state.player.bleedTurns - 1);
+        if (state.player.bleedTurns === 0) {
+          pushLog(state, 'Your wound clots cleanly.', 'info');
+        }
+      }
       if (state.player.hp <= 0) {
         state.gameOver = true;
         state.deathCause = `Bled out in ${state.zoneName}`;
@@ -7201,12 +7517,9 @@ export function performMoveOrAttack(
       const alreadyCracked =
         tile.wallHp !== undefined && tile.maxWallHp !== undefined && tile.wallHp < tile.maxWallHp;
 
-      if (hasPickaxe || tile.kind === 'vault_door' || alreadyCracked || (tile.material === 'salt' && bestPV >= 8)) {
-        const strBonus = Math.max(0, attrMod(state.player.attrs.str));
-        let digDmg = hasPickaxe ? 14 + strBonus * 2 : bestPV >= 8 ? 6 + strBonus : 2;
-        if (tile.material === 'chrome' && !hasPickaxe) {
-          digDmg = Math.max(1, Math.floor(digDmg / 2));
-        }
+      const canStrForce = attrMod(state.player.attrs.str) >= 2;
+      if (hasPickaxe || tile.kind === 'vault_door' || alreadyCracked || (tile.material === 'salt' && (bestPV >= 8 || canStrForce))) {
+        const digDmg = getStrengthBreachDamage(state.player, tile.kind, hasPickaxe, bestPV, tile.material);
         damageWallTile(
           state,
           nx,
@@ -7251,6 +7564,7 @@ export function performMoveOrAttack(
     );
   }
 
+  scanIntPassiveDetection(state);
   advanceScheduler(state);
   return state;
 }
@@ -7488,13 +7802,14 @@ export function performUseOrEquipItem(prev: TobGameState, itemId: string, target
         }
         granted = ` Gained mental mutation: ${mDef.name}!`;
       }
-      if (nextRand(state) < 0.3) {
+      const backlashChance = getBrainBrineBacklashChance(state.player);
+      if (nextRand(state) < backlashChance) {
         state.player.attrs.wil = Math.max(8, state.player.attrs.wil - 2);
         state.player.hp = Math.max(1, state.player.hp - 14);
         state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'BRAIN BURN!', color: '#f43f5e' });
         pushLog(
           state,
-          `Brain Brine sears your cortex! (+2 INT, +1 EGO, -2 WIL, -14 HP).${granted}`,
+          `Brain Brine sears your cortex! (Failed WIL resist — +2 INT, +1 EGO, -2 WIL, -14 HP).${granted}`,
           'damage'
         );
       } else {
@@ -7662,20 +7977,25 @@ export function performUseOrEquipItem(prev: TobGameState, itemId: string, target
       const blastActors: TobActor[] = [state.player, ...state.enemies];
       for (const a of blastActors) {
         if (Math.abs(a.x - cx) <= 1 && Math.abs(a.y - cy) <= 1) {
+          const evaded = nextRand(state) < getHazardAvoidanceChance(a);
+          const mult = evaded ? 0.5 : 1;
           if (kind === 'thermal') {
-            a.temp = (a.temp ?? 25) + 85;
-            a.burnTurns = Math.max(a.burnTurns ?? 0, 3);
-            a.hp -= 10;
-            state.recentPopups.push({ x: a.x, y: a.y, text: '-10 FIRE', color: '#fb923c' });
+            const dmg = Math.max(1, Math.round(10 * mult));
+            a.temp = (a.temp ?? 25) + (evaded ? 40 : 85);
+            if (!evaded) a.burnTurns = Math.max(a.burnTurns ?? 0, 3);
+            a.hp -= dmg;
+            state.recentPopups.push({ x: a.x, y: a.y, text: evaded ? `-${dmg} EVADE` : `-${dmg} FIRE`, color: '#fb923c' });
           } else if (kind === 'freeze') {
-            a.temp = (a.temp ?? 25) - 75;
-            a.freezeTurns = Math.max(a.freezeTurns ?? 0, 3);
+            const dmg = Math.max(1, Math.round(6 * mult));
+            a.temp = (a.temp ?? 25) - (evaded ? 35 : 75);
+            if (!evaded) a.freezeTurns = Math.max(a.freezeTurns ?? 0, 3);
             a.burnTurns = 0;
-            a.hp -= 6;
-            state.recentPopups.push({ x: a.x, y: a.y, text: 'FROZEN', color: '#67e8f9' });
+            a.hp -= dmg;
+            state.recentPopups.push({ x: a.x, y: a.y, text: evaded ? `-${dmg} EVADE` : 'FROZEN', color: '#67e8f9' });
           } else if (kind === 'acid') {
-            a.hp -= 8;
-            state.recentPopups.push({ x: a.x, y: a.y, text: '-8 ACID', color: '#a3e635' });
+            const dmg = Math.max(1, Math.round(8 * mult));
+            a.hp -= dmg;
+            state.recentPopups.push({ x: a.x, y: a.y, text: evaded ? `-${dmg} EVADE` : `-${dmg} ACID`, color: '#a3e635' });
           }
         }
       }
@@ -7692,6 +8012,27 @@ export function performUseOrEquipItem(prev: TobGameState, itemId: string, target
       state.player.shadeTurns = 6;
       pushLog(state, 'You inject Shade Oil—your silhouette blurs out of phase (+10 DV for 6 turns)!', 'mutation');
       state.pendingAudio.push('mutation');
+    } else if (item.ingredientKind === 'witchwood') {
+      const before = state.player.hp;
+      state.player.hp = Math.min(state.player.maxHp, state.player.hp + (item.healHp ?? 14));
+      const wilSave = rollWillpowerSave(state.player, 12, () => nextRand(state));
+      if (!wilSave.success) {
+        state.player.stunTurns = Math.max(state.player.stunTurns ?? 0, 2);
+        state.player.energy -= 60;
+        state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'WITCHWOOD DAZE', color: '#c084fc' });
+        pushLog(
+          state,
+          `You chew ${item.name} (+${state.player.hp - before} HP), but the bitter sap clouds your mind (failed WIL save)!`,
+          'damage'
+        );
+      } else {
+        pushLog(
+          state,
+          `You chew ${item.name} (+${state.player.hp - before} HP) and steady your mind against its stupor.`,
+          'mutation'
+        );
+      }
+      state.pendingAudio.push('drink');
     } else if (item.healHp) {
       const before = state.player.hp;
       state.player.hp = Math.min(state.player.maxHp, state.player.hp + item.healHp);
@@ -10164,13 +10505,22 @@ export function performCraftTinkerItem(prev: TobGameState, recipeId: TinkerRecip
   if (prev.gameOver) return prev;
   const recipe = TINKER_RECIPES.find((r) => r.id === recipeId);
   if (!recipe) return prev;
-  const bits = prev.player.bits ?? 0;
-  if (bits < recipe.bitsCost) {
+  const gate = canCraftTinkerRecipe(prev.player, recipe);
+  if (!gate.ok) {
     const s = cloneForMutation(prev);
-    pushLog(s, `Need ${recipe.bitsCost} Tinker Bits to fabricate ${recipe.name}.`, 'info');
+    if (gate.reason === 'int') {
+      pushLog(
+        s,
+        `Tinker Tier ${recipe.tinkerTier} schematic (${recipe.name}) requires INT ${gate.requiredInt} (you have ${prev.player.attrs.int}).`,
+        'info'
+      );
+    } else {
+      pushLog(s, `Need ${recipe.bitsCost} Tinker Bits to fabricate ${recipe.name}.`, 'info');
+    }
     return s;
   }
 
+  const bits = prev.player.bits ?? 0;
   const state = cloneForMutation(prev);
   state.player.bits = bits - recipe.bitsCost;
 
@@ -10181,25 +10531,26 @@ export function performCraftTinkerItem(prev: TobGameState, recipeId: TinkerRecip
     pool[kind] = (pool[kind] ?? 0) + count;
     state.player.ammoPool = pool;
     state.player.ammo = pool.arrow + pool.slug + pool.cell;
-    pushLog(state, `Fabricated +${count} ${AMMO_LABELS[kind]} (- ${recipe.bitsCost} Bits).`, 'loot');
+    pushLog(state, `Fabricated +${count} ${AMMO_LABELS[kind]} (-${recipe.bitsCost} Bits).`, 'loot');
   } else {
     let tpl: ItemTemplate | undefined;
     if (recipeId === 'thermal_grenade') tpl = ITEM_TEMPLATES.find((t) => t.grenadeKind === 'thermal');
     else if (recipeId === 'freeze_grenade') tpl = ITEM_TEMPLATES.find((t) => t.grenadeKind === 'freeze');
     else if (recipeId === 'acid_grenade') tpl = ITEM_TEMPLATES.find((t) => t.grenadeKind === 'acid');
     else if (recipeId === 'oakhaven_recoiler') tpl = ITEM_TEMPLATES.find((t) => t.recoilerKind === 'oakhaven');
-    else if (recipeId === 'spray_a_brain') {
-    const tpl = ITEM_TEMPLATES.find((t) => t.isSprayABrain);
-    if (tpl) {
-      state.player.inventory.push(createItemFromTemplate(state, tpl));
-      pushLog(state, 'Tinkered a Spray-a-Brain Canister! Use it beside any wall or vault door.', 'loot');
-    }
-  } else if (recipeId === 'mining_pickaxe') tpl = ITEM_TEMPLATES.find((t) => t.isPickaxe);
+    else if (recipeId === 'spray_a_brain') tpl = ITEM_TEMPLATES.find((t) => t.isSprayABrain);
+    else if (recipeId === 'mining_pickaxe') tpl = ITEM_TEMPLATES.find((t) => t.isPickaxe);
     if (!tpl) return prev;
     const crafted = createItemFromTemplate(state, tpl);
     crafted.unidentified = false;
     state.player.inventory.push(crafted);
-    pushLog(state, `Fabricated ${crafted.name} at the Tinker Bench (-${recipe.bitsCost} Bits).`, 'mutation');
+    pushLog(
+      state,
+      recipeId === 'spray_a_brain'
+        ? `Tinkered a Spray-a-Brain Canister (-${recipe.bitsCost} Bits)! Use it beside any wall or vault door.`
+        : `Fabricated ${crafted.name} at the Tinker Bench (-${recipe.bitsCost} Bits).`,
+      'mutation'
+    );
   }
 
   state.pendingAudio.push('mutation');
@@ -10635,19 +10986,20 @@ export function performRitualRecruit(prev: TobGameState, npcId: string): TobGame
   if (!npcPrev || !npcPrev.waterRitualDone || npcPrev.isMerchant || npcPrev.isFollower || npcPrev.isBoss) return prev;
 
   const rep = prev.factionRep[npcPrev.faction] ?? 0;
-  if (rep < 150) {
+  const cost = getRitualRecruitCost(prev.player, npcPrev);
+  if (rep < cost) {
     const s = cloneForMutation(prev);
-    pushLog(s, 'Need at least +150 faction reputation to invite a water-sib into your retinue.', 'info');
+    pushLog(s, `Need at least +${cost} faction reputation to invite ${npcPrev.name} into your retinue.`, 'info');
     return s;
   }
 
   const state = cloneForMutation(prev);
   const npc = state.enemies.find((e) => e.id === npcId)!;
-  state.factionRep[npc.faction] = rep - 150;
+  state.factionRep[npc.faction] = rep - cost;
   npc.isFollower = true;
   npc.faction = 'player';
   state.activeTradeNpcId = null;
-  pushLog(state, `${npc.name} swears the road-oath and joins your retinue (-150 rep)!`, 'water');
+  pushLog(state, `${npc.name} swears the road-oath and joins your retinue (-${cost} rep)!`, 'water');
   state.recentPopups.push({ x: npc.x, y: npc.y, text: 'JOINED RETINUE', color: '#38bdf8' });
   state.pendingAudio.push('mutation');
   return state;

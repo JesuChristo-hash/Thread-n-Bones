@@ -43,7 +43,7 @@ export const PHASE8_ENDGAME_ITEMS: Phase8EndgameTemplate[] = [
     valueDrams: 260,
     minDepth: 4,
     description:
-      'Sparkling violet neural distillate. Permanently grants +2 INT, +1 EGO, and a random mental mutation—at a 30% risk of psychic backlash (-2 WIL, 14 dmg).',
+      'Sparkling violet neural distillate. Permanently grants +2 INT, +1 EGO, and a random mental mutation—with a WIL-resisted risk of psychic backlash (-2 WIL, 14 dmg).',
   },
 ];
 
