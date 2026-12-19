@@ -675,11 +675,12 @@ export interface LootWeightOptions {
   depth: number;
   biome?: string;
   landmarkId?: string;
+  tagBoosts?: Partial<Record<LootTag, number>>;
   mode: LootSpawnMode;
 }
 
 export function computeLootWeight(tpl: LootTemplateLike, opts: LootWeightOptions): number {
-  const { depth, biome, landmarkId, mode } = opts;
+  const { depth, biome, landmarkId, tagBoosts, mode } = opts;
   const rarity = classifyItemRarity(tpl);
 
   if (mode === 'merchant') {
@@ -731,7 +732,8 @@ export function computeLootWeight(tpl: LootTemplateLike, opts: LootWeightOptions
     ? Math.max(landmarkMult, 1 + (biomeMult - 1) * 0.3)
     : biomeMult;
 
-  return depthWeight * rarityMult * identityMult;
+  const merchantMult = tagBoosts ? maxTagBias(tags, tagBoosts) : 1;
+  return depthWeight * rarityMult * identityMult * merchantMult;
 }
 
 export function weightedPick<T>(items: T[], weightFn: (item: T) => number, randFn: () => number): T | undefined {

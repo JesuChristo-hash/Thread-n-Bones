@@ -60,7 +60,19 @@ import {
   getDomainHazardLiquid,
   buildEffectiveFactionRep,
 } from './tob/tobHistory';
-import { getSatelliteVillageProfile } from './tob/tobVillages';
+import {
+  SettlementId,
+  FrontierOriginBiome,
+  MerchantSpecialty,
+  NpcServiceKind,
+  MERCHANT_SPECIALTY_TAG_BOOSTS,
+  generateFrontierVillageName,
+  resolveSettlementId,
+  getSettlementBlueprint,
+  buildSettlementLayout,
+  getSatelliteVillageProfile,
+} from './tob/tobVillages';
+export type { SettlementId, FrontierOriginBiome, MerchantSpecialty, NpcServiceKind };
 import { PHASE7_ARSENAL } from './tob/tobArsenal';
 import { PHASE7_BESTIARY } from './tob/tobBestiary';
 import { PHASE7_GADGETS, GadgetKind, buildHologramDecoyActor } from './tob/tobGadgets';
@@ -296,6 +308,8 @@ export interface OverworldTile {
   x: number;
   y: number;
   biome: OverworldBiome;
+  settlementId?: SettlementId;
+  originBiome?: OverworldBiome;
   landmarkId?: LandmarkId;
   historicSiteSultanIdx?: number;
   historicSiteRevealed?: boolean;
@@ -958,6 +972,9 @@ export interface TobActor {
   shopStock?: TobItem[];
   /** Turn this merchant last took on stock; undefined means never (or a pre-11.2 save). */
   lastRestockTurn?: number;
+  merchantSpecialty?: MerchantSpecialty;
+  npcService?: NpcServiceKind;
+  npcQuote?: string;
   faction: FactionId;
   genotype?: Genotype;
   mutations: MutationId[];
@@ -3380,16 +3397,24 @@ function generateOverworld(rng: { rngState: number }): OverworldTile[] {
       let biome: OverworldBiome;
       let customName: string | null = null;
       let landmarkId: LandmarkId | undefined;
+      let settlementId: SettlementId | undefined;
+      let originBiome: OverworldBiome | undefined;
 
       // 3 Named Settlements + 3 Named Destination Landmarks
       if (x === 18 && y === 12) {
         biome = 'settlement';
+        settlementId = 'oakhaven';
+        originBiome = 'bone_jungle';
         customName = 'Oakhaven Cistern';
       } else if (x === 7 && y === 17) {
         biome = 'settlement';
+        settlementId = 'salt_well';
+        originBiome = 'salt_dunes';
         customName = 'Salt-Well Outpost';
       } else if (x === 31 && y === 6) {
         biome = 'settlement';
+        settlementId = 'spindle_bazaar';
+        originBiome = 'mountains';
         customName = 'Spindle Bazaar';
       } else if (x === 13 && y === 15) {
         biome = 'kiln_ruins';
@@ -3437,6 +3462,8 @@ function generateOverworld(rng: { rngState: number }): OverworldTile[] {
         x,
         y,
         biome,
+        settlementId,
+        originBiome,
         landmarkId,
         name: customName || meta.name,
         glyph: meta.glyph,
@@ -3445,16 +3472,75 @@ function generateOverworld(rng: { rngState: number }): OverworldTile[] {
       });
     }
   }
+
+  // 4th Settlement: Seeded Procedural Frontier Hamlet (isolated LCG so shared rng stream stays untouched)
+  const reservedAnchors: Array<[number, number]> = [
+    [18, 12], [7, 17], [31, 6],
+    [13, 15], [25, 16], [29, 3],
+    [9, 6], [34, 12], [19, 21],
+  ];
+  const frontierPool = tiles.filter((t) => {
+    if (t.x < 3 || t.x >= OW_W - 3 || t.y < 3 || t.y >= OW_H - 3) return false;
+    if (t.biome !== 'salt_dunes' && t.biome !== 'kiln_ruins' && t.biome !== 'fungal_marshes') return false;
+    if (t.landmarkId || t.settlementId) return false;
+    return reservedAnchors.every(([ax, ay]) => Math.hypot(t.x - ax, t.y - ay) >= 4.5);
+  });
+  if (frontierPool.length > 0) {
+    let fSeed = (rng.rngState ^ 0x517cc1b7) >>> 0;
+    fSeed = (Math.imul(fSeed, 1664525) + 1013904223) >>> 0;
+    const chosen = frontierPool[fSeed % frontierPool.length];
+    const hostBiome = chosen.biome as FrontierOriginBiome;
+    chosen.originBiome = hostBiome;
+    chosen.biome = 'settlement';
+    chosen.settlementId = 'frontier_village';
+    chosen.name = generateFrontierVillageName(fSeed, hostBiome);
+    chosen.glyph = BIOME_META.settlement.glyph;
+    chosen.color = BIOME_META.settlement.color;
+  }
+
   return tiles;
 }
 
 // ============================================================================
 // Procedural Zone / Stratum Generator
 // ============================================================================
+interface ZoneGenContext {
+  settlementId?: SettlementId;
+  originBiome?: OverworldBiome;
+  landmarkId?: LandmarkId;
+  historicDomain?: SultanDomain;
+  historicSultanIdx?: number;
+  subX?: number;
+  subY?: number;
+}
+
+function buildZoneGenContext(
+  owTile: OverworldTile | undefined,
+  sultans: SultanRecord[] | undefined,
+  subX = 1,
+  subY = 1
+): ZoneGenContext {
+  const isCenter = subX === 1 && subY === 1;
+  const historicSultan =
+    isCenter && typeof owTile?.historicSiteSultanIdx === 'number'
+      ? sultans?.[owTile.historicSiteSultanIdx]
+      : undefined;
+  return {
+    settlementId: isCenter && owTile?.biome === 'settlement' ? resolveSettlementId(owTile) : undefined,
+    originBiome: owTile?.originBiome,
+    landmarkId: isCenter ? owTile?.landmarkId : undefined,
+    historicDomain: historicSultan?.domains?.[0],
+    historicSultanIdx: historicSultan?.index,
+    subX,
+    subY,
+  };
+}
+
 function generateStratumMap(
   rng: { rngState: number },
   depth: number,
-  biome: OverworldBiome
+  biome: OverworldBiome,
+  ctx?: ZoneGenContext
 ): {
   tiles: TileCell[];
   spawn: { x: number; y: number };
@@ -3650,7 +3736,7 @@ function generateStratumMap(
   tiles[idxOf(spawn.x, spawn.y)].kind = 'stairs_up';
   tiles[idxOf(spawn.x, spawn.y)].liquid = null;
 
-  const built = applyArchitecturalSetPieces(rng, tiles, depth, biome, spawn, stairsDown, stairsUp, floorCoords);
+  const built = applyArchitecturalSetPieces(rng, tiles, depth, biome, spawn, stairsDown, stairsUp, floorCoords, ctx);
   return {
     tiles,
     spawn: built.spawn,
@@ -3731,19 +3817,32 @@ function createItemFromTemplate(
 
 export function pickWeightedItemTemplate(
   rng: { rngState: number },
-  opts: { depth: number; biome?: string; landmarkId?: string; mode: LootSpawnMode }
+  opts: {
+    depth: number;
+    biome?: string;
+    landmarkId?: string;
+    tagBoosts?: Partial<Record<LootTag, number>>;
+    mode: LootSpawnMode;
+  }
 ): ItemTemplate | undefined {
   return weightedPick(ITEM_TEMPLATES, (tpl) => computeLootWeight(tpl, opts), () => nextRand(rng));
 }
 
-function buildCaravanStock(state: TobGameState, merchantName?: string): TobItem[] {
+function buildCaravanStock(
+  state: TobGameState,
+  merchantName?: string,
+  specialty?: MerchantSpecialty
+): TobItem[] {
   const stock: TobItem[] = [];
   const owTile = state.overworld[owIdxOf(state.owX, state.owY)];
+  const tagBoosts = specialty ? MERCHANT_SPECIALTY_TAG_BOOSTS[specialty] : undefined;
+  const effectiveBiome = owTile?.originBiome ?? owTile?.biome;
   for (let i = 0; i < 5; i++) {
     const tpl = pickWeightedItemTemplate(state, {
-      depth: state.depth + 1,
-      biome: owTile?.biome,
+      depth: state.depth + (specialty === 'tinker' || specialty === 'arms' ? 2 : 1),
+      biome: effectiveBiome,
       landmarkId: owTile?.landmarkId,
+      tagBoosts,
       mode: 'merchant',
     });
     if (tpl) stock.push(createItemFromTemplate(state, tpl));
@@ -3760,10 +3859,44 @@ function buildCaravanStock(state: TobGameState, merchantName?: string): TobItem[
   }
   stock.push(createCodexItem(state));
 
-  // Tinker Data Disks: Tinker-Adept Yael always stocks schematics; caravans occasionally carry one.
+  // Specialty signature stock (distinct merchant identity per settlement)
+  if (specialty === 'provisions') {
+    const canteenTpl = ITEM_TEMPLATES.find((it) => it.kind === 'waterskin');
+    if (canteenTpl) stock.push(createItemFromTemplate(state, canteenTpl));
+    if (ingTpls.length > 0) stock.push(createItemFromTemplate(state, pickOne(state, ingTpls)));
+  } else if (specialty === 'arms') {
+    const wepTpl = pickWeightedItemTemplate(state, {
+      depth: state.depth + 2,
+      biome: effectiveBiome,
+      tagBoosts: { weapon: 4.0, tech: 1.8 },
+      mode: 'merchant',
+    });
+    if (wepTpl) stock.push(createItemFromTemplate(state, wepTpl));
+  } else if (specialty === 'armor') {
+    const armTpl = pickWeightedItemTemplate(state, {
+      depth: state.depth + 2,
+      biome: effectiveBiome,
+      tagBoosts: { armor: 4.0, salvage: 1.6 },
+      mode: 'merchant',
+    });
+    if (armTpl) stock.push(createItemFromTemplate(state, armTpl));
+  } else if (specialty === 'apothecary') {
+    const tonicTpl = pickWeightedItemTemplate(state, {
+      depth: state.depth + 2,
+      biome: effectiveBiome,
+      tagBoosts: { tonic: 4.0, organic: 2.5 },
+      mode: 'merchant',
+    });
+    if (tonicTpl) stock.push(createItemFromTemplate(state, tonicTpl));
+    if (ingTpls.length > 0) stock.push(createItemFromTemplate(state, pickOne(state, ingTpls)));
+  }
+
+  // Tinker Data Disks: tinker specialists always stock schematics; caravans occasionally carry one.
   const diskTpls = ITEM_TEMPLATES.filter((it) => Boolean(it.dataDiskRecipeId));
   if (diskTpls.length > 0) {
-    if (merchantName && /Yael/i.test(merchantName)) {
+    const isTinkerSpecialist =
+      specialty === 'tinker' || Boolean(merchantName && /Yael|Vex|Tinker/i.test(merchantName));
+    if (isTinkerSpecialist) {
       const t2Disks = diskTpls.filter((d) => d.minDepth <= 2);
       const first = t2Disks.length > 0 ? pickOne(state, t2Disks) : pickOne(state, diskTpls);
       stock.push(createItemFromTemplate(state, first));
@@ -3781,7 +3914,7 @@ function buildCaravanStock(state: TobGameState, merchantName?: string): TobItem[
 const PRODUCE_SELLERS = new Set(['Farmer Odile', 'Goatherd Pell', 'Sefa the Basket-Weaver']);
 
 function sellsProduce(npc: TobActor): boolean {
-  return PRODUCE_SELLERS.has(npc.name.replace(/^Clone of /, ''));
+  return npc.merchantSpecialty === 'produce' || PRODUCE_SELLERS.has(npc.name.replace(/^Clone of /, ''));
 }
 
 function buildProduceStock(state: TobGameState): TobItem[] {
@@ -3807,7 +3940,9 @@ export function getMerchantRestockIn(state: TobGameState, npc: TobActor): number
 function restockMerchantIfDue(state: TobGameState, npc: TobActor): void {
   if (!npc.isMerchant || getMerchantRestockIn(state, npc) > 0) return;
   const hadStock = npc.shopStock !== undefined;
-  npc.shopStock = sellsProduce(npc) ? buildProduceStock(state) : buildCaravanStock(state, npc.name);
+  npc.shopStock = sellsProduce(npc)
+    ? buildProduceStock(state)
+    : buildCaravanStock(state, npc.name, npc.merchantSpecialty);
   // Never confiscate water the player already spent here.
   npc.waterDrams = Math.max(npc.waterDrams ?? 0, getMerchantPurse(npc));
   npc.lastRestockTurn = state.turn;
@@ -3818,9 +3953,10 @@ function createMerchantActor(
   state: TobGameState,
   x: number,
   y: number,
-  name: string
+  name: string,
+  specialty?: MerchantSpecialty
 ): TobActor {
-  const stock = buildCaravanStock(state, name);
+  const stock = buildCaravanStock(state, name, specialty);
   return {
     id: `merchant-${state.nextId++}`,
     name,
@@ -3899,52 +4035,158 @@ function populateStratum(
     }
   }
 
-  // Settlement surface: safe oasis with 2 Water Guild merchants
+  // Settlement surface: unique town roster, themed merchants, warden, and local errand
   if (state.depth === 0 && biome === 'settlement') {
-    // Positions match the village layout in applyArchitecturalSetPieces.
-    const merchantSpecs: Array<{ name: string; tx: number; ty: number; resident?: { glyph: string; color: string } }> = [
-      { name: 'Dromader Water-Keeper', tx: 12, ty: 16 },
-      { name: 'Cistern Factor', tx: 16, ty: 16 },
-      { name: 'Elder Mehmed', tx: 8, ty: 6 },
-      { name: 'Tinker-Adept Yael', tx: 32, ty: 6 },
-      { name: 'Farmer Odile', tx: 26, ty: 17, resident: { glyph: 'f', color: '#a3e635' } },
-      { name: 'Goatherd Pell', tx: 11, ty: 12, resident: { glyph: 'g', color: '#e7d3a1' } },
-      { name: 'Sefa the Basket-Weaver', tx: 34, ty: 18, resident: { glyph: 'w', color: '#fbbf24' } },
-    ];
-    for (const spec of merchantSpecs) {
-      const pt =
-        floorCoords
-          .filter(
-            (c) =>
-              !occupied.has(idxOf(c.x, c.y)) &&
-              !state.tiles[idxOf(c.x, c.y)].liquid &&
-              !state.tiles[idxOf(c.x, c.y)].isBecomingNook &&
-              state.tiles[idxOf(c.x, c.y)].kind === 'floor'
-          )
-          .sort((a, b) => Math.hypot(a.x - spec.tx, a.y - spec.ty) - Math.hypot(b.x - spec.tx, b.y - spec.ty))[0];
-      if (pt) {
-        occupied.add(idxOf(pt.x, pt.y));
-        const npc = createMerchantActor(state, pt.x, pt.y, spec.name);
-        if (spec.resident) {
-          npc.shopStock = buildProduceStock(state);
-          npc.waterDrams = getMerchantPurse(npc);
-          npc.glyph = spec.resident.glyph;
-          npc.color = spec.resident.color;
-          npc.hp = npc.maxHp = 24;
+    const owTileNow = state.overworld[owIdxOf(state.owX, state.owY)];
+    const settlementId = resolveSettlementId(owTileNow);
+    const bp = getSettlementBlueprint({
+      settlementId,
+      settlementName: owTileNow?.name || 'Oakhaven Cistern',
+      originBiome: owTileNow?.originBiome,
+      seed: state.seed,
+      owX: state.owX,
+      owY: state.owY,
+      sultans: state.sultans || [],
+    });
+
+    // Bind any shrine placed inside this settlement to its revered Sultan
+    if (state.sultans && state.sultans.length > 0) {
+      const sIdx = (bp.errand?.reveredSultanIdx ?? 0) % state.sultans.length;
+      for (const t of state.tiles) {
+        if (t.kind === 'shrine' && t.shrineSultanIdx === undefined) {
+          t.shrineSultanIdx = sIdx;
+          t.shrineInspected = false;
         }
-        state.enemies.push(npc);
       }
     }
+
+    const pickNearestDryFloor = (tx: number, ty: number) =>
+      floorCoords
+        .filter(
+          (c) =>
+            !occupied.has(idxOf(c.x, c.y)) &&
+            !state.tiles[idxOf(c.x, c.y)].liquid &&
+            !state.tiles[idxOf(c.x, c.y)].isBecomingNook &&
+            state.tiles[idxOf(c.x, c.y)].kind === 'floor'
+        )
+        .sort((a, b) => Math.hypot(a.x - tx, a.y - ty) - Math.hypot(b.x - tx, b.y - ty))[0];
+
+    for (const spec of bp.npcs) {
+      const pt = pickNearestDryFloor(spec.tx, spec.ty);
+      if (!pt) continue;
+      occupied.add(idxOf(pt.x, pt.y));
+
+      if (spec.role === 'warden') {
+        state.enemies.push({
+          id: `warden-${state.nextId++}`,
+          name: spec.name,
+          isPlayer: false,
+          isFollower: false,
+          aiRole: 'melee',
+          faction: 'merchants',
+          mutations: [],
+          cybernetic: null,
+          abilities: [],
+          bodyParts: buildBodyParts(false),
+          x: pt.x,
+          y: pt.y,
+          hp: spec.hp ?? 75,
+          maxHp: spec.hp ?? 75,
+          attrs: { str: 20, agi: 18, tou: 20, int: 14, wil: 18, ego: 16 },
+          baseAV: spec.baseAV ?? 8,
+          baseDV: spec.baseDV ?? 7,
+          quickness: 108,
+          energy: 0,
+          level: 6,
+          xp: 0,
+          xpReward: 120,
+          glyph: spec.glyph,
+          color: spec.color,
+          npcQuote: spec.quote,
+          naturalWeapon: { name: 'warden halberd', diceCount: 2, diceSides: 6, basePV: 9, maxPV: 12 },
+          inventory: [],
+          waterDrams: 40,
+          thirst: 0,
+          bleedTurns: 0,
+          ammo: 0,
+          bits: 0,
+          sprintTurns: 0,
+          sprintCooldown: 0,
+          salveTurns: 0,
+          shadeTurns: 0,
+          temp: 25,
+          burnTurns: 0,
+          freezeTurns: 0,
+          poisonTurns: 0,
+          glotrot: false,
+          glowcrust: false,
+          hitFlash: 0,
+          aiState: 'idle',
+          lastSeenPlayer: null,
+        });
+        continue;
+      }
+
+      const npc = createMerchantActor(state, pt.x, pt.y, spec.name, spec.specialty);
+      npc.glyph = spec.glyph;
+      npc.color = spec.color;
+      npc.spriteSlug = spec.spriteSlug;
+      npc.merchantSpecialty = spec.specialty;
+      npc.npcService = spec.service;
+      npc.npcQuote = spec.quote;
+
+      if (spec.role === 'mayor') {
+        npc.id = `mayor-${state.nextId++}`;
+        npc.hp = npc.maxHp = spec.hp ?? 55;
+        npc.baseAV = spec.baseAV ?? 4;
+        npc.baseDV = spec.baseDV ?? 6;
+        npc.level = 4;
+        npc.xpReward = 0;
+        npc.waterDrams = 80;
+        npc.naturalWeapon = { name: 'ceremonial staff', diceCount: 1, diceSides: 6, basePV: 5, maxPV: 7 };
+      } else if (spec.role === 'resident') {
+        npc.shopStock = buildProduceStock(state);
+        npc.waterDrams = getMerchantPurse(npc);
+        npc.hp = npc.maxHp = spec.hp ?? 24;
+      }
+      state.enemies.push(npc);
+    }
+
     const pickTpl = ITEM_TEMPLATES.find((t) => t.isPickaxe);
-    if (pickTpl) {
-      const pickSpot = { x: 30, y: 5 };
-      state.groundItems.push(createItemFromTemplate(state, pickTpl, pickSpot.x, pickSpot.y));
+    if (pickTpl && bp.pickaxeSpot) {
+      const pickPt = pickNearestDryFloor(bp.pickaxeSpot.x, bp.pickaxeSpot.y) || bp.pickaxeSpot;
+      state.groundItems.push(createItemFromTemplate(state, pickTpl, pickPt.x, pickPt.y));
     }
     const canteenTpl = ITEM_TEMPLATES.find((t) => t.kind === 'waterskin') || ITEM_TEMPLATES[0];
     for (let i = 0; i < 2; i++) {
       const pt = pickOne(state, floorCoords);
       if (!state.tiles[idxOf(pt.x, pt.y)].liquid) {
         state.groundItems.push(createItemFromTemplate(state, canteenTpl, pt.x, pt.y));
+      }
+    }
+
+    if (bp.errand) {
+      pushLog(state, `${bp.errand.mayorName} greets you: "${bp.errand.errandNote}"`, 'system');
+      const errandId = `errand-${bp.errand.settlementName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+      if (state.quests && !state.quests.some((q) => q.id === errandId)) {
+        const targetSultan = state.sultans[bp.errand.reveredSultanIdx];
+        state.quests = [
+          ...state.quests,
+          {
+            id: errandId,
+            title: `Errand of ${bp.errand.settlementName}`,
+            giver: bp.errand.mayorName,
+            description: bp.errand.errandNote,
+            kind: 'relic',
+            targetCount: 1,
+            progress: 0,
+            rewardDrams: 60,
+            rewardXp: 150,
+            completed: false,
+            targetSultanIdx: targetSultan?.index ?? 0,
+          },
+        ];
+        pushLog(state, `New Village Errand logged in Journal [J]: Errand of ${bp.errand.settlementName}.`, 'loot');
       }
     }
     return;
@@ -4020,132 +4262,8 @@ function populateStratum(
     }
   }
 
-  // Phase 6.3: Satellite Village Mayor & Town Warden (Salt-Well Outpost / Spindle Bazaar)
-  const satVillage = state.depth === 0 && owTileNow ? getSatelliteVillageProfile(owTileNow.name, state.sultans) : null;
-  if (satVillage) {
-    const mPt = floorCoords.find((c) => !occupied.has(idxOf(c.x, c.y)) && Math.hypot(c.x - spawn.x, c.y - spawn.y) >= 3);
-    if (mPt) {
-      occupied.add(idxOf(mPt.x, mPt.y));
-      state.enemies.push({
-        id: `mayor-${state.nextId++}`,
-        name: satVillage.mayorName,
-        isPlayer: false,
-        isFollower: false,
-        isMerchant: true,
-        faction: 'merchants',
-        mutations: [],
-        cybernetic: null,
-        abilities: [],
-        bodyParts: buildBodyParts(false),
-        x: mPt.x,
-        y: mPt.y,
-        hp: 55,
-        maxHp: 55,
-        attrs: { str: 14, agi: 14, tou: 16, int: 18, wil: 18, ego: 20 },
-        baseAV: 4,
-        baseDV: 6,
-        quickness: 100,
-        energy: 0,
-        level: 4,
-        xp: 0,
-        xpReward: 0,
-        glyph: 'M',
-        color: '#fde047',
-        naturalWeapon: { name: 'ceremonial staff', diceCount: 1, diceSides: 6, basePV: 5, maxPV: 7 },
-        inventory: [],
-        waterDrams: 80,
-        thirst: 0,
-        bleedTurns: 0,
-        ammo: 0,
-        bits: 0,
-        sprintTurns: 0,
-        sprintCooldown: 0,
-        salveTurns: 0,
-        shadeTurns: 0,
-        temp: 25,
-        burnTurns: 0,
-        freezeTurns: 0,
-        poisonTurns: 0,
-        glotrot: false,
-        glowcrust: false,
-        hitFlash: 0,
-        aiState: 'idle',
-        lastSeenPlayer: null,
-      });
-    }
-    const wPt = floorCoords.find((c) => !occupied.has(idxOf(c.x, c.y)) && Math.hypot(c.x - spawn.x, c.y - spawn.y) >= 4);
-    if (wPt) {
-      occupied.add(idxOf(wPt.x, wPt.y));
-      state.enemies.push({
-        id: `warden-${state.nextId++}`,
-        name: satVillage.wardenName,
-        isPlayer: false,
-        isFollower: false,
-        aiRole: 'melee',
-        faction: 'merchants',
-        mutations: [],
-        cybernetic: null,
-        abilities: [],
-        bodyParts: buildBodyParts(false),
-        x: wPt.x,
-        y: wPt.y,
-        hp: 75,
-        maxHp: 75,
-        attrs: { str: 20, agi: 18, tou: 20, int: 14, wil: 18, ego: 16 },
-        baseAV: 8,
-        baseDV: 7,
-        quickness: 108,
-        energy: 0,
-        level: 6,
-        xp: 0,
-        xpReward: 120,
-        glyph: 'W',
-        color: '#38bdf8',
-        naturalWeapon: { name: 'warden halberd', diceCount: 2, diceSides: 6, basePV: 9, maxPV: 12 },
-        inventory: [],
-        waterDrams: 40,
-        thirst: 0,
-        bleedTurns: 0,
-        ammo: 0,
-        bits: 0,
-        sprintTurns: 0,
-        sprintCooldown: 0,
-        salveTurns: 0,
-        shadeTurns: 0,
-        temp: 25,
-        burnTurns: 0,
-        freezeTurns: 0,
-        poisonTurns: 0,
-        glotrot: false,
-        glowcrust: false,
-        hitFlash: 0,
-        aiState: 'idle',
-        lastSeenPlayer: null,
-      });
-    }
-    pushLog(state, `${satVillage.mayorName} greets you: "${satVillage.errandNote}"`, 'system');
-    const errandId = `errand-${satVillage.settlementName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
-    if (state.quests && !state.quests.some((q) => q.id === errandId)) {
-      const targetSultan = state.sultans[satVillage.reveredSultanIdx];
-      state.quests = [
-        ...state.quests,
-        {
-          id: errandId,
-          title: `Errand of ${satVillage.settlementName}`,
-          giver: satVillage.mayorName,
-          description: satVillage.errandNote,
-          kind: 'relic',
-          targetCount: 1,
-          progress: 0,
-          rewardDrams: 60,
-          rewardXp: 150,
-          completed: false,
-          targetSultanIdx: targetSultan?.index ?? 0,
-        },
-      ];
-      pushLog(state, `New Village Errand logged in Journal [J]: Errand of ${satVillage.settlementName}.`, 'loot');
-    }
-  }
+  // Keep getSatelliteVillageProfile referenced for backward compatibility; settlement casts spawn above.
+  void getSatelliteVillageProfile;
 
   const eligibleEnemies = ENEMY_TEMPLATES.filter(
     (e) => state.depth >= e.minDepth && state.depth <= e.maxDepth
@@ -4536,7 +4654,7 @@ export const STARTING_VILLAGE_DEFS: Record<
   random_frontier: {
     id: 'random_frontier',
     name: 'Random Frontier',
-    summary: 'Drop directly into a seeded wild dune, marsh, or ruin with extra camp rations.',
+    summary: 'Start in a seeded frontier hamlet perched in the dunes, kiln ruins, or fungal marshes with extra camp rations.',
   },
 };
 
@@ -5060,25 +5178,41 @@ export function createInitialTobState(
     owX = 31;
     owY = 6;
   } else if (village === 'random_frontier') {
-    const frontierCandidates: Array<{ x: number; y: number }> = [];
-    for (let y = 2; y < OW_H - 2; y++) {
-      for (let x = 2; x < OW_W - 2; x++) {
-        const t = overworld[owIdxOf(x, y)];
-        if (t.biome === 'salt_dunes' || t.biome === 'fungal_marshes' || t.biome === 'kiln_ruins') {
-          frontierCandidates.push({ x, y });
+    const frontierTown = overworld.find((t) => t.settlementId === 'frontier_village');
+    if (frontierTown) {
+      owX = frontierTown.x;
+      owY = frontierTown.y;
+    } else {
+      const frontierCandidates: Array<{ x: number; y: number }> = [];
+      for (let y = 2; y < OW_H - 2; y++) {
+        for (let x = 2; x < OW_W - 2; x++) {
+          const t = overworld[owIdxOf(x, y)];
+          if (t.biome === 'salt_dunes' || t.biome === 'fungal_marshes' || t.biome === 'kiln_ruins') {
+            frontierCandidates.push({ x, y });
+          }
         }
       }
+      if (frontierCandidates.length > 0) {
+        const pick = pickOne(rng, frontierCandidates);
+        owX = pick.x;
+        owY = pick.y;
+      }
     }
-    if (frontierCandidates.length > 0) {
-      const pick = pickOne(rng, frontierCandidates);
-      owX = pick.x;
-      owY = pick.y;
-    }
+  }
+
+  for (const t of overworld) {
+    if (Math.hypot(t.x - owX, t.y - owY) <= 2.2) t.visited = true;
   }
 
   const startTile = overworld[owIdxOf(owX, owY)];
   const depth = 0;
-  const map = generateStratumMap(rng, depth, startTile.biome);
+  const startZoneRng = { rngState: hashSeed(getSubScreenSeed(actualSeed, owX, owY, 1, 1, depth)) };
+  const map = generateStratumMap(
+    startZoneRng,
+    depth,
+    startTile.biome,
+    buildZoneGenContext(startTile, undefined, 1, 1)
+  );
 
   const idGen = { nextId: 1 };
   const isTrueKin = build.genotype === 'truekin';
@@ -6940,7 +7074,7 @@ export function performEnterZone(prev: TobGameState): TobGameState {
 
   const owTile = state.overworld[owIdxOf(state.owX, state.owY)];
   const zoneRng = { rngState: hashSeed(`${state.seed}:ow:${state.owX}:${state.owY}:0`) };
-  const map = generateStratumMap(zoneRng, 0, owTile.biome);
+  const map = generateStratumMap(zoneRng, 0, owTile.biome, buildZoneGenContext(owTile, state.sultans, curSubX, curSubY));
 
   state.zoneName = `${owTile.name} (Surface)`;
   state.biomeTint = owTile.color;
@@ -8882,7 +9016,12 @@ function warpPlayerViaVortex(state: TobGameState, targetDepth: number): void {
     const stratumRng = {
       rngState: hashSeed(getSubScreenSeed(state.seed, state.owX, state.owY, curSubX, curSubY, nextDepth)),
     };
-    const map = generateStratumMap(stratumRng, nextDepth, subBiome);
+    const map = generateStratumMap(
+      stratumRng,
+      nextDepth,
+      subBiome,
+      buildZoneGenContext(owTile, state.sultans, curSubX, curSubY)
+    );
     const subTag = curSubX === 1 && curSubY === 1 ? '' : ` [${curSubX},${curSubY}]`;
     state.tiles = map.tiles;
     state.explored = new Uint8Array(MAP_W * MAP_H);
@@ -9016,7 +9155,12 @@ export function performStairs(prev: TobGameState, direction: 'down' | 'up'): Tob
     const stratumRng = {
       rngState: hashSeed(getSubScreenSeed(state.seed, state.owX, state.owY, curSubX, curSubY, nextDepth)),
     };
-    const map = generateStratumMap(stratumRng, nextDepth, subBiome);
+    const map = generateStratumMap(
+      stratumRng,
+      nextDepth,
+      subBiome,
+      buildZoneGenContext(owTile, state.sultans, curSubX, curSubY)
+    );
     const subTag = curSubX === 1 && curSubY === 1 ? '' : ` [${curSubX},${curSubY}]`;
     state.tiles = map.tiles;
     state.explored = new Uint8Array(MAP_W * MAP_H);
@@ -9362,10 +9506,11 @@ function buildBaseTilesForZone(
   subX: number,
   subY: number,
   depth: number,
-  biome: OverworldBiome
+  biome: OverworldBiome,
+  ctx?: ZoneGenContext
 ): TileCell[] {
   const rng = { rngState: hashSeed(getSubScreenSeed(seed, owX, owY, subX, subY, depth)) };
-  return generateStratumMap(rng, depth, biome).tiles;
+  return generateStratumMap(rng, depth, biome, ctx).tiles;
 }
 
 export function serializeTobPayload(state: TobGameState): { meta: TobSaveMeta; payload: Record<string, any> } {
@@ -9389,7 +9534,16 @@ export function serializeTobPayload(state: TobGameState): { meta: TobSaveMeta; p
     const depth = z.depth ?? parsedCoords?.depth ?? 0;
     const owTile = state.overworld[owIdxOf(owX, owY)];
     const biome = (z.biome ?? getSubScreenBiome(owTile?.biome || 'bone_jungle', subX, subY)) as OverworldBiome;
-    const baseTiles = buildBaseTilesForZone(state.seed, owX, owY, subX, subY, depth, biome);
+    const baseTiles = buildBaseTilesForZone(
+      state.seed,
+      owX,
+      owY,
+      subX,
+      subY,
+      depth,
+      biome,
+      buildZoneGenContext(owTile, state.sultans, subX, subY)
+    );
     compressedCache[k] = compressZoneRecord(z, baseTiles, { owX, owY, subX, subY, depth, biome });
   }
 
@@ -9485,6 +9639,7 @@ export function hydrateTobPayload(parsed: any): TobGameState | null {
   const restoredCache: Record<string, CachedZone> = {};
   if (s.zoneCacheCompressed && typeof s.zoneCacheCompressed === 'object') {
     for (const [k, rec] of Object.entries<CompressedZoneRecord>(s.zoneCacheCompressed)) {
+      const owTile = Array.isArray(s.overworld) ? s.overworld[owIdxOf(rec.owX, rec.owY)] : undefined;
       const baseTiles = buildBaseTilesForZone(
         s.seed,
         rec.owX,
@@ -9492,7 +9647,8 @@ export function hydrateTobPayload(parsed: any): TobGameState | null {
         rec.subX,
         rec.subY,
         rec.depth,
-        (rec.biome || 'bone_jungle') as OverworldBiome
+        (rec.biome || 'bone_jungle') as OverworldBiome,
+        buildZoneGenContext(owTile, s.sultans, rec.subX, rec.subY)
       );
       const decompressed = decompressZoneRecord(rec, baseTiles);
       restoredCache[k] = {
@@ -10104,8 +10260,12 @@ export function performCycleStance(prev: TobGameState): TobGameState {
 // ============================================================================
 function ensureBecomingNook(state: TobGameState): void {
   if (state.viewMode !== 'local' || !state.tiles || state.tiles.length === 0) return;
+  const owTileNow = state.overworld?.[owIdxOf(state.owX, state.owY)];
+  const isSettlementCenter =
+    owTileNow?.biome === 'settlement' && (state.subX ?? 1) === 1 && (state.subY ?? 1) === 1;
   const qualifies =
     state.depth >= 1 ||
+    isSettlementCenter ||
     state.zoneName.includes('Oakhaven') ||
     state.zoneName.includes('Ruins');
   if (!qualifies) return;
@@ -10455,7 +10615,10 @@ export function performActivateRecoiler(prev: TobGameState): TobGameState {
   const hasRecoiler = prev.player.inventory.some((i) => i.recoilerKind === 'oakhaven');
   if (!hasRecoiler) return prev;
 
-  const townIdx = prev.overworld.findIndex((t) => t.biome === 'settlement');
+  let townIdx = prev.overworld.findIndex(
+    (t) => t.settlementId === 'oakhaven' || t.name === 'Oakhaven Cistern'
+  );
+  if (townIdx === -1) townIdx = prev.overworld.findIndex((t) => t.biome === 'settlement');
   if (townIdx === -1) return prev;
   const townX = townIdx % OW_W;
   const townY = Math.floor(townIdx / OW_W);
@@ -10623,7 +10786,8 @@ function applyArchitecturalSetPieces(
   spawn: { x: number; y: number },
   stairsDown: { x: number; y: number },
   stairsUp: { x: number; y: number },
-  floorCoords: Array<{ x: number; y: number }>
+  floorCoords: Array<{ x: number; y: number }>,
+  ctx?: ZoneGenContext
 ): {
   spawn: { x: number; y: number };
   stairsDown: { x: number; y: number };
@@ -10633,131 +10797,275 @@ function applyArchitecturalSetPieces(
   const cx = Math.floor(MAP_W / 2);
   const cy = Math.floor(MAP_H / 2);
 
-  // 1. Settlements: an open-air farming village. Separate mud-brick huts with doors and
-  //    furniture, a watering pond at the crossroads, fenced crop plots, a market row,
-  //    a standing-stone shrine and torch posts, ringed by thorn hedge with a south gate.
+  // 1. Settlements: per-settlement layout generator (Oakhaven, Salt-Well, Spindle Bazaar, Frontier)
   if (depth === 0 && biome === 'settlement') {
-    const T = (x: number, y: number) => tiles[idxOf(x, y)];
-    const put = (x: number, y: number, kind: TileKind, feature?: TileFeature) => {
+    const built = buildSettlementLayout({
+      settlementId: ctx?.settlementId ?? 'oakhaven',
+      originBiome: ctx?.originBiome,
+      tiles,
+      mapW: MAP_W,
+      mapH: MAP_H,
+      idxOf,
+      nextRand: () => nextRand(rng),
+    });
+    assignWallMaterials(tiles, depth, biome);
+    return built;
+  }
+
+  // 1b. Named Destination Landmarks (Surface entry architecture)
+  if (depth === 0 && ctx?.landmarkId) {
+    const put = (
+      x: number,
+      y: number,
+      kind: TileKind,
+      feature?: TileFeature,
+      material?: WallMaterial
+    ) => {
       if (x < 0 || y < 0 || x >= MAP_W || y >= MAP_H) return;
       tiles[idxOf(x, y)] = { kind, liquid: null, glyphVariant: (x * 7 + y * 3) % 4, feature };
-      if (kind === 'wall') tiles[idxOf(x, y)].material = 'stone';
+      if (kind === 'wall') tiles[idxOf(x, y)].material = material ?? 'stone';
+    };
+    const collectAllFloors = () => {
+      const out: Array<{ x: number; y: number }> = [];
+      for (let y = 1; y < MAP_H - 1; y++) {
+        for (let x = 1; x < MAP_W - 1; x++) {
+          if (tiles[idxOf(x, y)].kind === 'floor') out.push({ x, y });
+        }
+      }
+      return out;
     };
 
-    // Open ground, hedge ring (ragged on the inside edge)
-    for (let y = 0; y < MAP_H; y++) {
-      for (let x = 0; x < MAP_W; x++) {
-        const border = x === 0 || y === 0 || x === MAP_W - 1 || y === MAP_H - 1;
-        const nearGate = Math.abs(x - cx) <= 2 && y >= MAP_H - 3;
-        const ragged =
-          !nearGate && (x === 1 || y === 1 || x === MAP_W - 2 || y === MAP_H - 2) && nextRand(rng) < 0.35;
-        put(x, y, border || ragged ? 'wall' : 'floor', border || ragged ? 'hedge' : undefined);
-      }
-    }
-
-    // Crossroads footpaths
-    for (let y = 2; y <= MAP_H - 2; y++) put(cx, y, 'floor', 'path');
-    for (let x = 2; x <= MAP_W - 3; x++) put(x, cy, 'floor', 'path');
-
-    // Watering pond at the crossroads, ringed by path
-    for (let y = cy - 3; y <= cy + 3; y++) {
-      for (let x = cx - 5; x <= cx + 5; x++) {
-        const d = Math.hypot((x - cx) / 3.6, (y - cy) / 2.2);
-        if (d <= 1) {
-          tiles[idxOf(x, y)] = { kind: 'floor', liquid: { kind: 'water', drams: 24 }, glyphVariant: 0 };
-        } else if (d <= 1.45) {
-          put(x, y, 'floor', 'path');
+    if (ctx.landmarkId === 'rust_wells') {
+      // Three iron-ringed bore-wells connected by slag catwalks & a scavenger gantry
+      for (let y = 0; y < MAP_H; y++) {
+        for (let x = 0; x < MAP_W; x++) {
+          const border = x === 0 || y === 0 || x === MAP_W - 1 || y === MAP_H - 1;
+          const rim =
+            (x === 1 || y === 1 || x === MAP_W - 2 || y === MAP_H - 2) && nextRand(rng) < 0.55;
+          put(x, y, border || rim ? 'wall' : 'floor', undefined, 'stone');
         }
       }
-    }
+      for (let x = 3; x <= 34; x++) put(x, cy, 'floor', 'path');
+      for (let y = 5; y <= 19; y++) put(15, y, 'floor', 'path');
+      for (let y = 6; y <= 18; y++) put(28, y, 'floor', 'path');
 
-    // Huts: [x1, y1, x2, y2, door side, furniture]
-    type Hut = { x1: number; y1: number; x2: number; y2: number; door: [number, number]; furniture: Array<[number, number, TileFeature]> };
-    const huts: Hut[] = [
-      // Elder's house (north-west)
-      { x1: 4, y1: 3, x2: 11, y2: 8, door: [8, 8], furniture: [[5, 4, 'bed'], [6, 4, 'bed'], [10, 4, 'hearth'], [8, 5, 'table'], [5, 7, 'shelf']] },
-      // Family hut (north)
-      { x1: 13, y1: 3, x2: 17, y2: 7, door: [15, 7], furniture: [[14, 4, 'bed'], [16, 4, 'hearth'], [16, 6, 'shelf']] },
-      // Tinker's workshop (north-east)
-      { x1: 28, y1: 3, x2: 35, y2: 9, door: [28, 6], furniture: [[33, 4, 'workbench'], [34, 4, 'workbench'], [29, 4, 'shelf'], [34, 8, 'shelf'], [31, 8, 'hearth']] },
-      // Family hut (south-west)
-      { x1: 4, y1: 16, x2: 9, y2: 21, door: [9, 18], furniture: [[5, 17, 'bed'], [5, 20, 'bed'], [7, 20, 'table'], [8, 17, 'hearth']] },
-      // Family hut (south-east)
-      { x1: 32, y1: 16, x2: 37, y2: 21, door: [32, 18], furniture: [[36, 17, 'bed'], [34, 20, 'table'], [36, 20, 'shelf']] },
-    ];
-    for (const h of huts) {
-      for (let y = h.y1; y <= h.y2; y++) {
-        for (let x = h.x1; x <= h.x2; x++) {
-          const edge = x === h.x1 || x === h.x2 || y === h.y1 || y === h.y2;
-          put(x, y, edge ? 'wall' : 'floor', edge ? 'hut_wall' : 'hut_floor');
-        }
-      }
-      put(h.door[0], h.door[1], 'door', 'hut_door');
-      for (const [fx, fy, f] of h.furniture) put(fx, fy, 'furniture', f);
-    }
-    // Short paths from each door to the nearest main path
-    for (let y = 9; y < cy; y++) put(8, y, 'floor', 'path');
-    for (let y = 8; y < cy; y++) put(15, y, 'floor', 'path');
-    for (let x = 21; x < 28; x++) put(x, 6, 'floor', 'path');
-    for (let x = 10; x < cx; x++) if (T(x, 18).kind === 'floor' && !T(x, 18).feature) put(x, 18, 'floor', 'path');
-    for (let x = cx + 1; x < 32; x++) if (T(x, 18).kind === 'floor' && !T(x, 18).feature) put(x, 18, 'floor', 'path');
-    tiles[idxOf(33, 7)].isBecomingNook = true;
-
-    // Crop plots: rows of crops between tilled furrows. Two are fenced with a gap.
-    const plot = (x1: number, y1: number, x2: number, y2: number, fenced: boolean, gate: [number, number] | null) => {
-      for (let y = y1; y <= y2; y++) {
-        for (let x = x1; x <= x2; x++) {
-          const edge = fenced && (x === x1 || x === x2 || y === y1 || y === y2);
-          if (edge) {
-            if (gate && x === gate[0] && y === gate[1]) put(x, y, 'floor', 'path');
-            else put(x, y, 'wall', 'fence');
-          } else {
-            const row = fenced ? y - y1 : y - y1 + 1;
-            put(x, y, 'floor', row % 2 === 1 ? (nextRand(rng) < 0.92 ? 'crop' : 'furrow') : 'furrow');
+      const wells: Array<[number, number, LiquidKind]> = [
+        [15, 7, 'water'],
+        [15, 17, 'oil'],
+        [28, cy, 'water'],
+      ];
+      for (const [wx, wy, lq] of wells) {
+        for (let dy = -2; dy <= 2; dy++) {
+          for (let dx = -2; dx <= 2; dx++) {
+            const d = Math.abs(dx) + Math.abs(dy);
+            if (d === 3) {
+              put(wx + dx, wy + dy, 'pillar');
+            } else if (d === 2 && (Math.abs(dx) === 2 || Math.abs(dy) === 2)) {
+              put(wx + dx, wy + dy, 'floor', 'path');
+            } else if (d === 1) {
+              tiles[idxOf(wx + dx, wy + dy)] = { kind: 'floor', liquid: { kind: lq, drams: 10 }, glyphVariant: 0 };
+            }
           }
         }
       }
-    };
-    plot(23, 15, 30, 21, true, [26, 15]);
-    plot(21, 2, 26, 9, true, [23, 9]);
-    plot(12, 19, 17, 21, false, null);
+      for (let y = 4; y <= 8; y++) {
+        for (let x = 4; x <= 9; x++) {
+          const edge = x === 4 || x === 9 || y === 4 || y === 8;
+          put(x, y, edge ? 'wall' : 'floor', edge ? 'hut_wall' : 'hut_floor', 'chrome');
+        }
+      }
+      put(7, 8, 'door', 'hut_door');
+      put(5, 5, 'furniture', 'workbench');
+      put(8, 5, 'furniture', 'shelf');
+      for (let y = 9; y < cy; y++) put(7, y, 'floor', 'path');
 
-    // Market row: stalls with space behind for traders, facing the east-west path
-    for (const sx of [11, 13, 15, 17]) put(sx, 15, 'furniture', 'stall');
-
-    // Standing-stone shrine west of the pond
-    for (const [sx, sy] of [[12, 9], [14, 8], [16, 9]] as Array<[number, number]>) put(sx, sy, 'furniture', 'standing_stone');
-    tiles[idxOf(14, 10)] = { kind: 'shrine', liquid: null, glyphVariant: 0 };
-
-    // Torch posts: gate, pond, and doorsteps
-    for (const [tx, ty] of [
-      [cx - 1, MAP_H - 3],
-      [cx + 1, MAP_H - 3],
-      [cx + 6, cy - 2],
-      [cx - 6, cy + 2],
-      [10, 9],
-      [27, 7],
-      [10, 17],
-      [31, 19],
-    ] as Array<[number, number]>) {
-      if (T(tx, ty).kind === 'floor' && !T(tx, ty).liquid) put(tx, ty, 'furniture', 'torch');
+      put(26, cy, 'floor', 'path');
+      put(27, cy, 'floor', 'path');
+      const newSpawn = { x: 6, y: cy };
+      const newUp = { x: 4, y: cy };
+      const newDown = { x: 28, y: cy };
+      put(newUp.x, newUp.y, 'stairs_up');
+      put(newDown.x, newDown.y, 'stairs_down');
+      assignWallMaterials(tiles, depth, biome);
+      return { spawn: newSpawn, stairsDown: newDown, stairsUp: newUp, floorCoords: collectAllFloors() };
     }
 
-    const newSpawn = { x: cx, y: MAP_H - 5 };
-    const newUp = { x: cx, y: MAP_H - 2 };
-    const newDown = { x: 37, y: 11 };
-    put(newUp.x, newUp.y, 'stairs_up', undefined);
-    put(newDown.x, newDown.y, 'stairs_down', 'old_cistern');
+    if (ctx.landmarkId === 'golgotha_pit') {
+      // Concentric sunken sump with four cardinal chute gates and caustic trenches
+      for (let y = 0; y < MAP_H; y++) {
+        for (let x = 0; x < MAP_W; x++) {
+          const border = x === 0 || y === 0 || x === MAP_W - 1 || y === MAP_H - 1;
+          put(x, y, border ? 'wall' : 'floor', undefined, 'stone');
+        }
+      }
+      for (let y = 5; y <= 19; y++) {
+        for (let x = 8; x <= 32; x++) {
+          const edge = x === 8 || x === 32 || y === 5 || y === 19;
+          if (!edge) continue;
+          const gate =
+            (x === cx && (y === 5 || y === 19)) ||
+            (y === cy && (x === 8 || x === 32));
+          put(x, y, gate ? 'door' : 'wall', undefined, 'stone');
+        }
+      }
+      for (let y = 8; y <= 16; y++) {
+        for (let x = 13; x <= 27; x++) {
+          const onRing = x === 13 || x === 27 || y === 8 || y === 16;
+          if (!onRing) continue;
+          if (x === cx || y === cy) {
+            put(x, y, 'floor', 'path');
+          } else {
+            tiles[idxOf(x, y)] = {
+              kind: 'floor',
+              liquid: { kind: (x + y) % 2 === 0 ? 'acid' : 'oil', drams: 8 },
+              glyphVariant: 0,
+            };
+          }
+        }
+      }
+      for (const [px, py] of [[15, 10], [25, 10], [15, 14], [25, 14], [10, 7], [30, 7], [10, 17], [30, 17]] as Array<[number, number]>) {
+        put(px, py, 'pillar');
+      }
+      for (let y = 2; y <= 22; y++) {
+        if (y !== 5 && y !== 19) put(cx, y, 'floor', 'path');
+      }
+      for (let x = 4; x <= 36; x++) {
+        if (x !== 8 && x !== 32) put(x, cy, 'floor', 'path');
+      }
 
-    const rebuilt: Array<{ x: number; y: number }> = [];
-    for (let y = 2; y < MAP_H - 2; y++) {
-      for (let x = 2; x < MAP_W - 2; x++) {
-        const t = tiles[idxOf(x, y)];
-        if (t.kind === 'floor' && t.feature !== 'crop') rebuilt.push({ x, y });
+      const newSpawn = { x: cx, y: 3 };
+      const newUp = { x: cx, y: 2 };
+      const newDown = { x: cx, y: cy };
+      put(newUp.x, newUp.y, 'stairs_up');
+      put(newDown.x, newDown.y, 'stairs_down');
+      assignWallMaterials(tiles, depth, biome);
+      return { spawn: newSpawn, stairsDown: newDown, stairsUp: newUp, floorCoords: collectAllFloors() };
+    }
+
+    if (ctx.landmarkId === 'spindle_spire') {
+      // Mirrored chrome colonnade leading to an octagonal pre-collapse Spire Plinth
+      for (let y = 0; y < MAP_H; y++) {
+        for (let x = 0; x < MAP_W; x++) {
+          const border = x === 0 || y === 0 || x === MAP_W - 1 || y === MAP_H - 1;
+          const mountainFlank = (x <= 5 || x >= MAP_W - 6) && y <= 14;
+          put(x, y, border || mountainFlank ? 'wall' : 'floor', undefined, mountainFlank ? 'stone' : 'chrome');
+        }
+      }
+      for (let y = 6; y <= MAP_H - 2; y++) {
+        put(cx - 1, y, 'floor', 'path');
+        put(cx, y, 'floor', 'path');
+        put(cx + 1, y, 'floor', 'path');
+      }
+      for (const py of [12, 15, 18, 21]) {
+        put(cx - 4, py, 'pillar');
+        put(cx + 4, py, 'pillar');
+        put(cx - 2, py, 'furniture', 'torch');
+        put(cx + 2, py, 'furniture', 'torch');
+      }
+      for (let y = 3; y <= 11; y++) {
+        for (let x = 13; x <= 27; x++) {
+          const cornerCut =
+            (x <= 14 || x >= 26) && (y <= 4 || y >= 10);
+          if (cornerCut) continue;
+          const edge =
+            x === 13 || x === 27 || y === 3 || y === 11 ||
+            ((x === 15 || x === 25) && (y === 4 || y === 10));
+          const southEntry = y === 11 && Math.abs(x - cx) <= 1;
+          const sideVault = y === 7 && (x === 13 || x === 27);
+          if (sideVault) {
+            tiles[idxOf(x, y)] = {
+              kind: 'vault_door',
+              material: 'chrome',
+              wallHp: 28,
+              maxWallHp: 28,
+              liquid: null,
+              glyphVariant: 0,
+            };
+          } else {
+            put(x, y, edge && !southEntry ? 'wall' : 'floor', undefined, 'chrome');
+          }
+        }
+      }
+      for (const [px, py] of [[16, 6], [24, 6], [16, 9], [24, 9]] as Array<[number, number]>) {
+        put(px, py, 'pillar');
+      }
+      tiles[idxOf(cx, 5)].isBecomingNook = true;
+
+      const newSpawn = { x: cx, y: 20 };
+      const newUp = { x: cx, y: MAP_H - 2 };
+      const newDown = { x: cx, y: 7 };
+      put(newUp.x, newUp.y, 'stairs_up');
+      put(newDown.x, newDown.y, 'stairs_down');
+      assignWallMaterials(tiles, depth, biome);
+      return { spawn: newSpawn, stairsDown: newDown, stairsUp: newUp, floorCoords: collectAllFloors() };
+    }
+  }
+
+  // 1c. Sultan Historic Site surface reliquary dais (distinct domain-themed temple court)
+  if (depth === 0 && ctx?.historicDomain && !ctx.landmarkId && biome !== 'settlement') {
+    const wallMat: WallMaterial =
+      ctx.historicDomain === 'chrome'
+        ? 'chrome'
+        : ctx.historicDomain === 'salt' || ctx.historicDomain === 'frost'
+          ? 'salt'
+          : 'stone';
+    const x1 = cx - 6;
+    const x2 = cx + 6;
+    const y1 = cy - 4;
+    const y2 = cy + 4;
+    for (let y = y1; y <= y2; y++) {
+      for (let x = x1; x <= x2; x++) {
+        const edge = x === x1 || x === x2 || y === y1 || y === y2;
+        const gate =
+          (x === cx && (y === y1 || y === y2)) ||
+          (y === cy && (x === x1 || x === x2));
+        tiles[idxOf(x, y)] = {
+          kind: edge && !gate ? 'wall' : 'floor',
+          material: edge && !gate ? wallMat : undefined,
+          liquid: null,
+          glyphVariant: (x * 5 + y * 3) % 4,
+          feature: !edge ? 'path' : undefined,
+        };
       }
     }
+    for (const [px, py] of [[x1 + 2, y1 + 2], [x2 - 2, y1 + 2], [x1 + 2, y2 - 2], [x2 - 2, y2 - 2]] as Array<[number, number]>) {
+      tiles[idxOf(px, py)] = { kind: 'furniture', liquid: null, glyphVariant: 0, feature: 'standing_stone' };
+    }
+    tiles[idxOf(cx, y1 + 1)] = {
+      kind: 'shrine',
+      liquid: null,
+      glyphVariant: 0,
+      shrineSultanIdx: ctx.historicSultanIdx ?? 0,
+      shrineInspected: false,
+    };
+    let curX = spawn.x;
+    let curY = spawn.y;
+    while (curX !== cx) {
+      if (tiles[idxOf(curX, curY)].kind !== 'stairs_up') {
+        tiles[idxOf(curX, curY)] = { kind: 'floor', liquid: null, glyphVariant: 0, feature: 'path' };
+      }
+      curX += curX < cx ? 1 : -1;
+    }
+    while (curY !== cy) {
+      if (tiles[idxOf(curX, curY)].kind !== 'stairs_up') {
+        tiles[idxOf(curX, curY)] = { kind: 'floor', liquid: null, glyphVariant: 0, feature: 'path' };
+      }
+      curY += curY < cy ? 1 : -1;
+    }
+    if (tiles[idxOf(stairsDown.x, stairsDown.y)].kind === 'stairs_down') {
+      tiles[idxOf(stairsDown.x, stairsDown.y)].kind = 'floor';
+    }
+    const newDown = { x: cx, y: cy + 1 };
+    tiles[idxOf(newDown.x, newDown.y)] = { kind: 'stairs_down', liquid: null, glyphVariant: 0 };
+
     assignWallMaterials(tiles, depth, biome);
-    return { spawn: newSpawn, stairsDown: newDown, stairsUp: newUp, floorCoords: rebuilt };
+    const rebuilt: Array<{ x: number; y: number }> = [];
+    for (let y = 1; y < MAP_H - 1; y++) {
+      for (let x = 1; x < MAP_W - 1; x++) {
+        if (tiles[idxOf(x, y)].kind === 'floor') rebuilt.push({ x, y });
+      }
+    }
+    return { spawn, stairsDown: newDown, stairsUp, floorCoords: rebuilt };
   }
 
   // 2. Stratum -5: Grand Sultan Sanctum Boss Vault
@@ -11207,19 +11515,35 @@ export interface NpcProfile {
 }
 
 export function getNpcProfile(npc: TobActor): NpcProfile {
-  if (npc.name === 'Elder Mehmed') {
+  const service: NpcServiceKind | undefined =
+    npc.npcService ??
+    (npc.name === 'Elder Mehmed'
+      ? 'purgation'
+      : npc.name === 'Tinker-Adept Yael'
+        ? 'tinker'
+        : undefined);
+
+  if (service === 'purgation') {
+    const label = npc.name === 'Elder Mehmed' ? 'Cistern Purgation' : 'Purge & Heal';
     return {
-      quote: 'The cistern keeps our blood cool and the salt keeps the Sultans\' ghosts quiet. Live and drink, pilgrim.',
-      serviceLabel: npc.waterRitualDone ? 'Cistern Purgation (Free)' : 'Cistern Purgation (6$)',
+      quote:
+        npc.npcQuote ||
+        "The cistern keeps our blood cool and the salt keeps the Sultans' ghosts quiet. Live and drink, pilgrim.",
+      serviceLabel: npc.waterRitualDone ? `${label} (Free)` : `${label} (6$)`,
       serviceCost: npc.waterRitualDone ? 0 : 6,
     };
   }
-  if (npc.name === 'Tinker-Adept Yael') {
+  if (service === 'tinker') {
     return {
-      quote: 'Bring me dead chrome and unlabelled relics. Half the things down there bite if you press the wrong stud.',
+      quote:
+        npc.npcQuote ||
+        'Bring me dead chrome and unlabelled relics. Half the things down there bite if you press the wrong stud.',
       serviceLabel: npc.waterRitualDone ? 'Identify All / +3 Bits (Free / 8$)' : 'Identify All (5$)',
       serviceCost: npc.waterRitualDone ? 0 : 5,
     };
+  }
+  if (npc.npcQuote) {
+    return { quote: npc.npcQuote };
   }
   if (npc.name === 'Dromader Water-Keeper') {
     return {
@@ -11241,12 +11565,21 @@ export function performNpcService(prev: TobGameState, npcId: string): TobGameSta
   const npcPrev = prev.enemies.find((e) => e.id === npcId);
   if (!npcPrev) return prev;
 
+  const service: NpcServiceKind | undefined =
+    npcPrev.npcService ??
+    (npcPrev.name === 'Elder Mehmed'
+      ? 'purgation'
+      : npcPrev.name === 'Tinker-Adept Yael'
+        ? 'tinker'
+        : undefined);
+  if (!service) return prev;
+
   const state = cloneForMutation(prev);
 
-  if (npcPrev.name === 'Elder Mehmed') {
+  if (service === 'purgation') {
     const cost = npcPrev.waterRitualDone ? 0 : 6;
     if (state.player.waterDrams < cost) {
-      pushLog(state, `Elder Mehmed asks for ${cost} drams of fresh water (or share the Water Ritual first).`, 'water');
+      pushLog(state, `${npcPrev.name} asks for ${cost} drams of fresh water (or share the Water Ritual first).`, 'water');
       return state;
     }
     state.player.waterDrams -= cost;
@@ -11260,7 +11593,7 @@ export function performNpcService(prev: TobGameState, npcId: string): TobGameSta
     state.player.temp = 25;
     pushLog(
       state,
-      `Elder Mehmed anoints your brow with cold cistern water — full HP restored and all maladies purged!`,
+      `${npcPrev.name} washes your wounds with pure water — full HP restored and all maladies purged!`,
       'water'
     );
     state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'PURIFIED', color: '#38bdf8' });
@@ -11268,29 +11601,29 @@ export function performNpcService(prev: TobGameState, npcId: string): TobGameSta
     return state;
   }
 
-  if (npcPrev.name === 'Tinker-Adept Yael') {
+  if (service === 'tinker') {
     const unidCount = state.player.inventory.filter((i) => i.unidentified).length;
     if (unidCount > 0) {
       const cost = npcPrev.waterRitualDone ? 0 : 5;
       if (state.player.waterDrams < cost) {
-        pushLog(state, `Yael charges ${cost} drams to calibrate and identify your artifacts (free after Water Ritual).`, 'water');
+        pushLog(state, `${npcPrev.name} charges ${cost} drams to calibrate and identify your artifacts (free after Water Ritual).`, 'water');
         return state;
       }
       state.player.waterDrams -= cost;
       state.player.inventory = state.player.inventory.map((i) => (i.unidentified ? { ...i, unidentified: false } : i));
-      pushLog(state, `Tinker-Adept Yael identifies all ${unidCount} mysterious artifact${unidCount > 1 ? 's' : ''} in your satchel!`, 'system');
+      pushLog(state, `${npcPrev.name} identifies all ${unidCount} mysterious artifact${unidCount > 1 ? 's' : ''} in your satchel!`, 'system');
       state.pendingAudio.push('mutation');
       return state;
     }
 
     const bitsCost = 8;
     if (state.player.waterDrams < bitsCost) {
-      pushLog(state, 'All carried gear is already identified. Bring 8 drams if you want Yael to sell +3 Tinker Bits.', 'info');
+      pushLog(state, `All carried gear is already identified. Bring 8 drams if you want ${npcPrev.name} to sell +3 Tinker Bits.`, 'info');
       return state;
     }
     state.player.waterDrams -= bitsCost;
     state.player.bits = (state.player.bits ?? 0) + 3;
-    pushLog(state, `Tinker-Adept Yael swaps 8 drams for +3 salvaged Tinker Bits (Total: ${state.player.bits}).`, 'loot');
+    pushLog(state, `${npcPrev.name} swaps 8 drams for +3 salvaged Tinker Bits (Total: ${state.player.bits}).`, 'loot');
     state.pendingAudio.push('pickup');
     return state;
   }
@@ -11889,7 +12222,7 @@ function applyWillpowerCooldown(actor: TobActor, baseCooldown: number): number {
 }
 
 // ============================================================================
-const BLOCKED_ZONE_TILE_KINDS = new Set<string>(['wall', 'pillar', 'door', 'vault_door', 'furniture']);
+const BLOCKED_ZONE_TILE_KINDS = new Set<string>(['wall', 'pillar', 'shrine', 'door', 'vault_door', 'furniture']);
 function isZoneTileWalkable(tile: TileCell | undefined): boolean {
   return Boolean(tile && !BLOCKED_ZONE_TILE_KINDS.has(tile.kind));
 }
@@ -11976,7 +12309,12 @@ function performScreenEdgeTransition(
     const zoneRng = {
       rngState: hashSeed(getSubScreenSeed(state.seed, state.owX, state.owY, state.subX, state.subY, state.depth)),
     };
-    const map = generateStratumMap(zoneRng, state.depth, destBiome);
+    const map = generateStratumMap(
+      zoneRng,
+      state.depth,
+      destBiome,
+      buildZoneGenContext(destOwTile, state.sultans, state.subX, state.subY)
+    );
     const subTag = state.subX === 1 && state.subY === 1 ? '' : ` [${state.subX},${state.subY}]`;
     state.tiles = map.tiles;
     state.explored = new Uint8Array(MAP_W * MAP_H);
@@ -12526,7 +12864,7 @@ export function performCharge(
   );
 
   if (!landing) {
-    pushLog(state, `Charge path to ${target.name} is obstructed or out of range (2?5 tiles).`, 'info');
+    pushLog(state, `Charge path to ${target.name} is obstructed or out of range (2–5 tiles).`, 'info');
     return state;
   }
 

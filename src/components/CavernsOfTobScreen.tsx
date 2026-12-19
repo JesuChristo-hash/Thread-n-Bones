@@ -3006,8 +3006,16 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     const activeOwTile = game.overworld[owIdxOf(game.owX, game.owY)];
     const rawLocalBiome = activeOwTile?.biome ?? 'salt_dunes';
     const localBiomeKey =
-      rawLocalBiome === 'settlement' && ((game.subX ?? 1) !== 1 || (game.subY ?? 1) !== 1)
-        ? 'bone_jungle'
+      rawLocalBiome === 'settlement'
+        ? (game.subX ?? 1) !== 1 || (game.subY ?? 1) !== 1
+          ? activeOwTile?.originBiome ?? 'bone_jungle'
+          : activeOwTile?.settlementId === 'salt_well' || activeOwTile?.name === 'Salt-Well Outpost'
+            ? 'salt_dunes'
+            : activeOwTile?.settlementId === 'spindle_bazaar' || activeOwTile?.name === 'Spindle Bazaar'
+              ? 'mountains'
+              : activeOwTile?.settlementId === 'frontier_village' && activeOwTile?.originBiome
+                ? activeOwTile.originBiome
+                : 'settlement'
         : rawLocalBiome;
 
     type LocalBiomePalette = {
