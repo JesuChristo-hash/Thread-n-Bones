@@ -103,6 +103,14 @@ import {
   computeLootWeight,
   weightedPick,
 } from './tob/tobLoot';
+import {
+  CatalogConsumableEffect,
+  CatalogGrenadeKind,
+  Phase12TinkerRecipeId,
+  PHASE12_TINKER_RECIPES,
+  PHASE12_RECIPE_TEMPLATE_NAMES,
+  PHASE12_CATALOG_ITEMS,
+} from './tob/tobCatalog';
 
 export type { SultanDomain };
 
@@ -438,7 +446,8 @@ export type TinkerRecipeId =
   | 'lead_slugs'
   | 'oakhaven_recoiler'
   | 'mining_pickaxe'
-  | 'spray_a_brain';
+  | 'spray_a_brain'
+  | Phase12TinkerRecipeId;
 
 export interface TinkerRecipe {
   id: TinkerRecipeId;
@@ -458,6 +467,7 @@ export const TINKER_RECIPES: TinkerRecipe[] = [
   { id: 'oakhaven_recoiler', name: 'Oakhaven Recoiler', bitsCost: 5, tinkerTier: 3, minInt: 20, summary: 'Reusable town transponder.' },
   { id: 'mining_pickaxe', name: 'Mining Pickaxe', bitsCost: 3, tinkerTier: 1, minInt: 12, summary: 'Dig straight through stone walls & vault doors.' },
   { id: 'spray_a_brain', name: 'Spray-a-Brain', bitsCost: 4, tinkerTier: 3, minInt: 20, summary: 'Animate an adjacent stone wall or chrome vault door into a loyal high-AV follower.' },
+  ...PHASE12_TINKER_RECIPES,
 ];
 
 export const COOKING_RECIPES: CookingRecipe[] = [
@@ -934,7 +944,7 @@ export interface TobItem {
   recoilerKind?: 'oakhaven';
   cyberneticId?: CyberneticId;
   tonicKind?: 'salve' | 'ubernostrum' | 'shade' | 'cure';
-  grenadeKind?: 'thermal' | 'freeze' | 'acid' | 'normality' | 'vortex' | 'emp';
+  grenadeKind?: 'thermal' | 'freeze' | 'acid' | 'normality' | 'vortex' | 'emp' | CatalogGrenadeKind;
   isEatersNectar?: boolean;
   isBrainBrine?: boolean;
   isOntologicalAnchor?: boolean;
@@ -956,6 +966,16 @@ export interface TobItem {
   quicknessBonus?: number;
   moveSpeedBonus?: number;
   egoBonus?: number;
+  maBonus?: number;
+  intBonus?: number;
+  wilBonus?: number;
+  touBonus?: number;
+  agiBonus?: number;
+  strBonus?: number;
+  fovBonus?: number;
+  respirator?: boolean;
+  thermalResist?: boolean;
+  consumableEffect?: CatalogConsumableEffect;
   grantsExtraHands?: boolean;
   gadgetKind?: GadgetKind;
   disguiseFaction?: FactionId;
@@ -1320,7 +1340,7 @@ interface ItemTemplate {
   recoilerKind?: 'oakhaven';
   cyberneticId?: CyberneticId;
   tonicKind?: 'salve' | 'ubernostrum' | 'shade' | 'cure';
-  grenadeKind?: 'thermal' | 'freeze' | 'acid' | 'normality' | 'vortex' | 'emp';
+  grenadeKind?: 'thermal' | 'freeze' | 'acid' | 'normality' | 'vortex' | 'emp' | CatalogGrenadeKind;
   isEatersNectar?: boolean;
   isBrainBrine?: boolean;
   isOntologicalAnchor?: boolean;
@@ -1340,6 +1360,16 @@ interface ItemTemplate {
   quicknessBonus?: number;
   moveSpeedBonus?: number;
   egoBonus?: number;
+  maBonus?: number;
+  intBonus?: number;
+  wilBonus?: number;
+  touBonus?: number;
+  agiBonus?: number;
+  strBonus?: number;
+  fovBonus?: number;
+  respirator?: boolean;
+  thermalResist?: boolean;
+  consumableEffect?: CatalogConsumableEffect;
   grantsExtraHands?: boolean;
   gadgetKind?: GadgetKind;
   disguiseFaction?: FactionId;
@@ -2073,6 +2103,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
   ...PHASE11_TRADE_GOODS,
   ...PHASE11_ARMOR_PARITY,
   ...PHASE11_DATA_DISKS,
+  ...PHASE12_CATALOG_ITEMS,
   {
     name: 'Hydraulic Stride Boots',
     kind: 'armor',
@@ -2803,8 +2834,55 @@ const BIOME_META: Record<OverworldBiome, { name: string; glyph: string; color: s
 // ============================================================================
 // Derived Combat Stats
 // ============================================================================
+type GearNumericStatKey =
+  | 'maBonus'
+  | 'intBonus'
+  | 'wilBonus'
+  | 'touBonus'
+  | 'agiBonus'
+  | 'strBonus'
+  | 'fovBonus';
+
+function sumEquippedStatBonus(actor: TobActor, key: GearNumericStatKey): number {
+  let total = 0;
+  for (const bp of actor.bodyParts ?? []) {
+    if (bp.severed || !bp.equipped) continue;
+    const val = bp.equipped[key];
+    if (typeof val === 'number' && Number.isFinite(val)) total += val;
+  }
+  return total;
+}
+
 export function getActorEffectiveEgo(actor: TobActor): number {
   return computeEffectiveEgo(actor);
+}
+
+export function getActorEffectiveInt(actor: TobActor): number {
+  return Math.max(1, actor.attrs.int + sumEquippedStatBonus(actor, 'intBonus'));
+}
+
+export function getActorEffectiveWil(actor: TobActor): number {
+  return Math.max(1, actor.attrs.wil + sumEquippedStatBonus(actor, 'wilBonus'));
+}
+
+export function getActorEffectiveTou(actor: TobActor): number {
+  return Math.max(1, actor.attrs.tou + sumEquippedStatBonus(actor, 'touBonus'));
+}
+
+export function getActorEffectiveAgi(actor: TobActor): number {
+  return Math.max(1, actor.attrs.agi + sumEquippedStatBonus(actor, 'agiBonus'));
+}
+
+export function getActorEffectiveStr(actor: TobActor): number {
+  return Math.max(1, actor.attrs.str + sumEquippedStatBonus(actor, 'strBonus'));
+}
+
+export function hasRespiratorGear(actor: TobActor): boolean {
+  return (actor.bodyParts ?? []).some((bp) => !bp.severed && Boolean(bp.equipped?.respirator));
+}
+
+export function hasThermalGear(actor: TobActor): boolean {
+  return (actor.bodyParts ?? []).some((bp) => !bp.severed && Boolean(bp.equipped?.thermalResist));
 }
 
 /** Rank as bought with Mutation Points (1-5), before Ego bends mental mutations. */
@@ -2828,15 +2906,11 @@ export function getMutationRank(actor: TobActor, id: MutationId): number {
 }
 
 export function getMentalArmor(actor: TobActor): number {
-  let ma = 4 + attrMod(actor.attrs.wil);
+  let ma = 4 + attrMod(getActorEffectiveWil(actor));
   if (actor.morphotype === 'esper') ma += 1;
   if (actor.mutations.includes('two_headed')) ma += 1;
   if ((actor.forceBubbleTurns ?? 0) > 0) ma += 2;
-  for (const bp of actor.bodyParts ?? []) {
-    if (bp.severed || !bp.equipped) continue;
-    const gearMa = (bp.equipped as { maBonus?: number }).maBonus;
-    if (typeof gearMa === 'number' && Number.isFinite(gearMa)) ma += gearMa;
-  }
+  ma += sumEquippedStatBonus(actor, 'maBonus');
   return Math.max(1, ma);
 }
 
@@ -2878,7 +2952,7 @@ export function rollWillpowerSave(
   rng: () => number = Math.random
 ): StatSaveResult {
   const roll = Math.floor(rng() * 20) + 1;
-  const total = roll + attrMod(actor.attrs.wil);
+  const total = roll + attrMod(getActorEffectiveWil(actor));
   return { success: total >= dc, roll, total, dc };
 }
 
@@ -2888,22 +2962,22 @@ export function rollToughnessSave(
   rng: () => number = Math.random
 ): StatSaveResult {
   const roll = Math.floor(rng() * 20) + 1;
-  const total = roll + attrMod(actor.attrs.tou);
+  const total = roll + attrMod(getActorEffectiveTou(actor));
   return { success: total >= dc, roll, total, dc };
 }
 
 export function getBrainBrineBacklashChance(actor: TobActor): number {
-  return Math.max(0.05, Math.min(0.65, 0.3 - attrMod(actor.attrs.wil) * 0.06));
+  return Math.max(0.05, Math.min(0.65, 0.3 - attrMod(getActorEffectiveWil(actor)) * 0.06));
 }
 
 export function getDiseaseExposureChance(actor: TobActor, baseChance: number): number {
-  const mult = Math.max(0.25, Math.min(1.75, 1 - attrMod(actor.attrs.tou) * 0.15));
+  const mult = Math.max(0.25, Math.min(1.75, 1 - attrMod(getActorEffectiveTou(actor)) * 0.15));
   return Math.max(0.005, Math.min(0.65, baseChance * mult));
 }
 
 export function getPassiveRegenInterval(actor: TobActor): number {
-  const touMod = attrMod(actor.attrs.tou);
-  const wilHalf = Math.floor(attrMod(actor.attrs.wil) / 2);
+  const touMod = attrMod(getActorEffectiveTou(actor));
+  const wilHalf = Math.floor(attrMod(getActorEffectiveWil(actor)) / 2);
   return Math.max(3, Math.min(14, 10 - touMod - wilHalf));
 }
 
@@ -2919,9 +2993,10 @@ export function computeLevelUpSpGain(
 }
 
 export function getActorTinkerTier(actor: TobActor): 0 | 1 | 2 | 3 {
-  if (actor.attrs.int >= 20) return 3;
-  if (actor.attrs.int >= 16) return 2;
-  if (actor.attrs.int >= 12) return 1;
+  const effInt = getActorEffectiveInt(actor);
+  if (effInt >= 20) return 3;
+  if (effInt >= 16) return 2;
+  if (effInt >= 12) return 1;
   return 0;
 }
 
@@ -2951,7 +3026,7 @@ export function canCraftTinkerRecipe(
   if (!schematicKnown) {
     return { ok: false, reason: 'schematic', requiredInt: recipe.minInt, requiredBits: recipe.bitsCost, schematicKnown: false };
   }
-  if (actor.attrs.int < recipe.minInt) {
+  if (getActorEffectiveInt(actor) < recipe.minInt) {
     return { ok: false, reason: 'int', requiredInt: recipe.minInt, requiredBits: recipe.bitsCost, schematicKnown: true };
   }
   if ((actor.bits ?? 0) < recipe.bitsCost) {
@@ -2961,8 +3036,9 @@ export function canCraftTinkerRecipe(
 }
 
 export function getIntDetectionRadius(actor: TobActor): number {
-  if (actor.attrs.int < 14) return 0;
-  return Math.min(8, Math.floor((actor.attrs.int - 12) / 2) + 1);
+  const effInt = getActorEffectiveInt(actor);
+  if (effInt < 14) return 0;
+  return Math.min(8, Math.floor((effInt - 12) / 2) + 1);
 }
 
 export function scanIntPassiveDetection(state: TobGameState): number {
@@ -3033,7 +3109,7 @@ export function getStrengthBreachDamage(
 }
 
 export function getHazardAvoidanceChance(actor: TobActor): number {
-  const agiMod = attrMod(actor.attrs.agi);
+  const agiMod = attrMod(getActorEffectiveAgi(actor));
   if (agiMod <= 0) return 0;
   let chance = Math.min(0.45, agiMod * 0.08);
   if (isOverburdened(actor)) chance *= 0.5;
@@ -3041,7 +3117,7 @@ export function getHazardAvoidanceChance(actor: TobActor): number {
 }
 
 export function getRitualRecruitCost(player: TobActor, npc: TobActor): number {
-  const delta = attrMod(getActorEffectiveEgo(player)) - attrMod(npc.attrs.wil);
+  const delta = attrMod(getActorEffectiveEgo(player)) - attrMod(getActorEffectiveWil(npc));
   return Math.max(100, Math.min(175, 150 - delta * 10));
 }
 
@@ -3063,6 +3139,7 @@ export function hasCybernetic(actor: TobActor, id: CyberneticId): boolean {
 export function getPlayerFovRadius(player: TobActor, depth?: number): number {
   let r = hasCybernetic(player, 'night_vision') ? 13 : 9;
   if (player.mutations.includes('lantern_eyes')) r += 3;
+  r += sumEquippedStatBonus(player, 'fovBonus');
   if (depth === 0 && player.defects?.includes('sun_blind')) r -= 3;
   return Math.max(3, r);
 }
@@ -3124,7 +3201,7 @@ export function getActorAV(actor: TobActor): number {
 }
 
 export function getActorDV(actor: TobActor): number {
-  let dv = actor.baseDV + attrMod(actor.attrs.agi) + (actor.shadeTurns > 0 ? 10 : 0) - (actor.glowcrust ? 1 : 0);
+  let dv = actor.baseDV + attrMod(getActorEffectiveAgi(actor)) + (actor.shadeTurns > 0 ? 10 : 0) - (actor.glowcrust ? 1 : 0);
   if (hasCybernetic(actor, 'optical_bioscanner')) dv += 1;
   if (actor.mutations.includes('wings')) dv += 1 + getMutationRank(actor, 'wings');
   if (actor.mutations.includes('prehensile_tail')) dv += 1;
@@ -3777,7 +3854,7 @@ function generateStratumMap(
 // ============================================================================
 // Game Initialization & Zone Population
 // ============================================================================
-function createItemFromTemplate(
+export function createItemFromTemplate(
   state: { nextId: number },
   tpl: ItemTemplate,
   x?: number,
@@ -3800,6 +3877,16 @@ function createItemFromTemplate(
     quicknessBonus: tpl.quicknessBonus,
     moveSpeedBonus: tpl.moveSpeedBonus,
     egoBonus: tpl.egoBonus,
+    maBonus: tpl.maBonus,
+    intBonus: tpl.intBonus,
+    wilBonus: tpl.wilBonus,
+    touBonus: tpl.touBonus,
+    agiBonus: tpl.agiBonus,
+    strBonus: tpl.strBonus,
+    fovBonus: tpl.fovBonus,
+    respirator: tpl.respirator,
+    thermalResist: tpl.thermalResist,
+    consumableEffect: tpl.consumableEffect,
     grantsExtraHands: tpl.grantsExtraHands,
     hitBonus: tpl.hitBonus,
     canDismember: tpl.canDismember,
@@ -7987,10 +8074,13 @@ function tickChemistryAndStatuses(state: TobGameState): void {
         if (nextRand(state) < getHazardAvoidanceChance(a)) {
           if (a.isPlayer) pushLog(state, 'You sidestep the licking flames cleanly!', 'info');
         } else {
-          a.temp += 35;
-          a.hp -= 3;
+          const tGear = hasThermalGear(a);
+          const tSpike = tGear ? 17 : 35;
+          const fDmg = tGear ? 1 : 3;
+          a.temp += tSpike;
+          a.hp -= fDmg;
           if (a.isPlayer) {
-            pushLog(state, 'Flames sear you for 3 damage!', 'damage');
+            pushLog(state, tGear ? 'Insulated gear blunts the flames (-1 HP).' : 'Flames sear you for 3 damage!', 'damage');
             triggerCustomMealEffect(state, 'on_fire_damage');
           }
         }
@@ -8096,10 +8186,11 @@ function tickChemistryAndStatuses(state: TobGameState): void {
 
     if (a.burnTurns > 0) {
       a.burnTurns -= 1;
-      a.hp -= 3;
+      const bDmg = hasThermalGear(a) ? 1 : 3;
+      a.hp -= bDmg;
       if (tile.liquid?.kind === 'oil') tile.fireTurns = Math.max(tile.fireTurns ?? 0, 6);
       if (a.isPlayer) {
-        pushLog(state, 'You burn for 3 damage!', 'damage');
+        pushLog(state, bDmg === 1 ? 'Your insulation dampens the burn (-1 HP).' : 'You burn for 3 damage!', 'damage');
         triggerCustomMealEffect(state, 'on_fire_damage');
       }
     }
@@ -8128,9 +8219,11 @@ function tickChemistryAndStatuses(state: TobGameState): void {
     }
     if (a.poisonTurns > 0) {
       a.poisonTurns -= 1;
-      a.hp -= 2;
-      if (a.isPlayer) pushLog(state, 'Venom courses through your veins (-2 HP).', 'damage');
-      if (a.poisonTurns > 0 && rollToughnessSave(a, 14, () => nextRand(state)).success) {
+      const pGear = hasRespiratorGear(a);
+      const pDmg = pGear ? 1 : 2;
+      a.hp -= pDmg;
+      if (a.isPlayer) pushLog(state, pGear ? 'Respirator filters ease the venom (-1 HP).' : 'Venom courses through your veins (-2 HP).', 'damage');
+      if (a.poisonTurns > 0 && rollToughnessSave(a, pGear ? 10 : 14, () => nextRand(state)).success) {
         a.poisonTurns = Math.max(0, a.poisonTurns - 1);
         if (a.isPlayer && a.poisonTurns === 0) {
           pushLog(state, 'Your constitution burns off the last of the venom.', 'info');
@@ -8139,7 +8232,7 @@ function tickChemistryAndStatuses(state: TobGameState): void {
     }
 
     // Fungal Marshes spore infection
-    if (a.isPlayer && !a.glowcrust && !hasCybernetic(a, 'filter_lung') && state.zoneName.includes('Fungal Marshes') && nextRand(state) < getDiseaseExposureChance(a, 0.015)) {
+    if (a.isPlayer && !a.glowcrust && !hasCybernetic(a, 'filter_lung') && !hasRespiratorGear(a) && state.zoneName.includes('Fungal Marshes') && nextRand(state) < getDiseaseExposureChance(a, 0.015)) {
       a.glowcrust = true;
       pushLog(state, 'Luminous spores take root on your skin — you have contracted GLOWCRUST (+1 AV, -1 DV)!', 'mutation');
     }
@@ -8754,9 +8847,10 @@ export function performUseOrEquipItem(prev: TobGameState, itemId: string, target
       state.player.knownTinkerRecipes = [...getKnownTinkerRecipes(state.player), recipe.id];
       state.player.inventory = state.player.inventory.filter((it) => it.id !== item.id);
       state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'SCHEMATIC LEARNED!', color: '#38bdf8' });
+      const effInt = getActorEffectiveInt(state.player);
       const intNote =
-        state.player.attrs.int < recipe.minInt
-          ? ` Requires INT ${recipe.minInt} to fabricate (your INT: ${state.player.attrs.int}).`
+        effInt < recipe.minInt
+          ? ` Requires INT ${recipe.minInt} to fabricate (your INT: ${effInt}).`
           : ' Ready to fabricate in the Tinkering tab.';
       pushLog(
         state,
@@ -8843,7 +8937,7 @@ export function performUseOrEquipItem(prev: TobGameState, itemId: string, target
         it.id === item.id ? { ...it, cellCharge: Math.max(0, charge - 1) } : it
       );
       state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'FORCEFIELD!', color: '#a855f7' });
-      pushLog(state, `Force Bracelet hums to life?a personal phase-forcefield shields you for 5 turns (${Math.max(0, charge - 1)} charge left).`, 'mutation');
+      pushLog(state, `Force Bracelet hums to life — a personal phase-forcefield shields you for 5 turns (${Math.max(0, charge - 1)} charge left).`, 'mutation');
       state.pendingAudio.push('mutation');
       return state;
     }
@@ -9036,6 +9130,12 @@ export function performUseOrEquipItem(prev: TobGameState, itemId: string, target
       return state;
     }
     state.player.inventory = state.player.inventory.filter((i) => i.id !== itemId);
+    if (item.consumableEffect) {
+      applyCatalogConsumable(state, item);
+      state.player.energy -= 100;
+      advanceScheduler(state);
+      return state;
+    }
     if (item.tonicKind === 'salve') {
       const before = state.player.hp;
       state.player.hp = Math.min(state.player.maxHp, state.player.hp + (item.healHp ?? 8));
@@ -9075,6 +9175,12 @@ export function performUseOrEquipItem(prev: TobGameState, itemId: string, target
       state.pendingAudio.push('mutation');
       if (kind === 'normality' || kind === 'vortex' || kind === 'emp') {
         detonateChronoGrenade(state, kind, cx, cy);
+        state.player.energy -= 100;
+        advanceScheduler(state);
+        return state;
+      }
+      if (kind === 'flare' || kind === 'concussion' || kind === 'brine') {
+        detonateCatalogGrenade(state, kind, cx, cy);
         state.player.energy -= 100;
         advanceScheduler(state);
         return state;
@@ -9202,9 +9308,22 @@ export function performUseOrEquipItem(prev: TobGameState, itemId: string, target
       const glim = getPsychicGlimmer(state.player);
       pushLog(
         state,
-        `Your psyche swells (+${item.egoBonus} EGO ? ${effEgo}${glim > 0 ? `; Glimmer ${glim}` : ''}).`,
+        `Your psyche swells (+${item.egoBonus} EGO → ${effEgo}${glim > 0 ? '; Glimmer ' + glim : ''}).`,
         'mutation'
       );
+    }
+    const statNotes: string[] = [];
+    if (item.maBonus) statNotes.push('MA ' + (item.maBonus > 0 ? '+' : '') + item.maBonus);
+    if (item.intBonus) statNotes.push('INT ' + (item.intBonus > 0 ? '+' : '') + item.intBonus);
+    if (item.wilBonus) statNotes.push('WIL ' + (item.wilBonus > 0 ? '+' : '') + item.wilBonus);
+    if (item.touBonus) statNotes.push('TOU ' + (item.touBonus > 0 ? '+' : '') + item.touBonus);
+    if (item.agiBonus) statNotes.push('AGI ' + (item.agiBonus > 0 ? '+' : '') + item.agiBonus);
+    if (item.strBonus) statNotes.push('STR ' + (item.strBonus > 0 ? '+' : '') + item.strBonus);
+    if (item.fovBonus) statNotes.push('FOV +' + item.fovBonus);
+    if (item.respirator) statNotes.push('Respirator');
+    if (item.thermalResist) statNotes.push('Insulated');
+    if (statNotes.length > 0) {
+      pushLog(state, 'Worn gear online: ' + statNotes.join(', ') + '.', 'info');
     }
     state.pendingAudio.push('pickup');
     state.player.energy -= 100;
@@ -9238,6 +9357,316 @@ export function performUnequipPart(prev: TobGameState, partId: string): TobGameS
   state.player.energy -= 100;
   advanceScheduler(state);
   return state;
+}
+
+function applyCatalogConsumable(state: TobGameState, item: TobItem): void {
+  const p = state.player;
+  const eff = item.consumableEffect;
+  if (!eff) return;
+
+  if (eff === 'thermal_regulator') {
+    const before = p.hp;
+    p.temp = 25;
+    p.burnTurns = 0;
+    p.freezeTurns = 0;
+    p.hp = Math.min(p.maxHp, p.hp + 6);
+    state.recentPopups.push({ x: p.x, y: p.y, text: 'TEMP 25°C', color: '#67e8f9' });
+    pushLog(state, 'Thermal Regulator clicks cool — body temp locked at 25°C, burn/freeze cleared (+' + (p.hp - before) + ' HP).', 'mutation');
+    state.pendingAudio.push('drink');
+    return;
+  }
+  if (eff === 'alkali_purger') {
+    p.poisonTurns = 0;
+    p.bleedTurns = 0;
+    p.thirst = Math.max(0, (p.thirst ?? 0) - 20);
+    const save = rollToughnessSave(p, 12, () => nextRand(state));
+    if (save.success) {
+      const before = p.hp;
+      p.hp = Math.min(p.maxHp, p.hp + 10);
+      pushLog(state, 'Alkali Purger scours venom & bleeding (TOU save passed: +' + (p.hp - before) + ' HP).', 'mutation');
+    } else {
+      p.hp = Math.max(1, p.hp - 2);
+      pushLog(state, 'Alkali Purger purges venom & bleeding, but scalds your gut (TOU save failed: -2 HP).', 'damage');
+    }
+    state.pendingAudio.push('drink');
+    return;
+  }
+  if (eff === 'mycelium_lucid') {
+    const before = p.hp;
+    p.hp = Math.min(p.maxHp, p.hp + 10);
+    const save = rollWillpowerSave(p, 14, () => nextRand(state));
+    if (save.success) {
+      p.stunTurns = 0;
+      p.shadeTurns = Math.max(p.shadeTurns, 4);
+      p.xp += 25;
+      const secrets = scanIntPassiveDetection(state);
+      state.recentPopups.push({ x: p.x, y: p.y, text: 'LUCID +25 XP', color: '#c084fc' });
+      pushLog(
+        state,
+        'Mycelium Lucid Extract opens your sight (+' + (p.hp - before) + ' HP, +25 XP, 4t blur' + (secrets > 0 ? ', ' + secrets + ' secret(s) spotted' : '') + ').',
+        'mutation'
+      );
+    } else {
+      p.stunTurns = Math.max(p.stunTurns ?? 0, 2);
+      state.recentPopups.push({ x: p.x, y: p.y, text: 'SPORE STUPOR', color: '#c084fc' });
+      pushLog(state, 'Mycelium Extract heals +' + (p.hp - before) + ' HP, then overwhelms your mind (WIL save failed: 2t stun).', 'damage');
+    }
+    state.pendingAudio.push('mutation');
+    return;
+  }
+  if (eff === 'mnemon_salt') {
+    for (const ab of p.abilities ?? []) {
+      if (ab.cooldownLeft > 0) ab.cooldownLeft = Math.max(0, ab.cooldownLeft - 3);
+    }
+    const save = rollWillpowerSave(p, 13, () => nextRand(state));
+    if (!save.success) {
+      p.hp = Math.max(1, p.hp - 6);
+      pushLog(state, 'Mnemon-Salt snaps cooldowns down (-3 turns), drawing a sharp cortical nosebleed (WIL fail: -6 HP).', 'damage');
+    } else {
+      pushLog(state, 'Mnemon-Salt snaps all ability cooldowns down by 3 turns cleanly.', 'mutation');
+    }
+    state.pendingAudio.push('mutation');
+    return;
+  }
+  if (eff === 'cortex_grounding') {
+    const before = p.hp;
+    p.stunTurns = 0;
+    p.temp = 25;
+    p.hp = Math.min(p.maxHp, p.hp + 12);
+    for (const ab of p.abilities ?? []) {
+      if (ab.cooldownLeft > 0) ab.cooldownLeft = Math.max(0, ab.cooldownLeft - 2);
+    }
+    pushLog(state, 'Cortex Grounding Tonic settles your nerves (+' + (p.hp - before) + ' HP, stun cleared, cooldowns -2t).', 'mutation');
+    state.pendingAudio.push('drink');
+    return;
+  }
+  if (eff === 'marrow_clot') {
+    const before = p.hp;
+    p.bleedTurns = 0;
+    p.hp = Math.min(p.maxHp, p.hp + 18);
+    const save = rollToughnessSave(p, 12, () => nextRand(state));
+    if (!save.success) {
+      p.temp -= 25;
+      p.stunTurns = Math.max(p.stunTurns ?? 0, 1);
+      pushLog(state, 'Marrow Clot-Spike seals your wounds (+' + (p.hp - before) + ' HP), leaving a brutal bone chill (TOU fail: -25°C, 1t stun).', 'damage');
+    } else {
+      pushLog(state, 'Marrow Clot-Spike knits your torn flesh (+' + (p.hp - before) + ' HP, bleeding stopped).', 'mutation');
+    }
+    state.pendingAudio.push('drink');
+    return;
+  }
+  if (eff === 'prism_flare') {
+    const r = 14;
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        const tx = p.x + dx;
+        const ty = p.y + dy;
+        if (inBounds(tx, ty)) state.explored[idxOf(tx, ty)] = 1;
+      }
+    }
+    const secrets = scanIntPassiveDetection(state);
+    let stunned = 0;
+    for (const e of state.enemies) {
+      if (Math.max(Math.abs(e.x - p.x), Math.abs(e.y - p.y)) <= 3) {
+        e.stunTurns = Math.max(e.stunTurns ?? 0, 2);
+        stunned++;
+      }
+    }
+    state.recentPopups.push({ x: p.x, y: p.y, text: 'FLASH!', color: '#fde047' });
+    pushLog(
+      state,
+      'Prism Flare erupts! Terrain mapped within 14 tiles' + (secrets > 0 ? ', ' + secrets + ' secret(s) exposed' : '') + ', ' + stunned + ' foe(s) dazzled.',
+      'crit'
+    );
+    state.pendingAudio.push('mutation');
+    return;
+  }
+  if (eff === 'voltaic_overcharger') {
+    let recharged = 0;
+    const refillList = (arr: TobItem[]) =>
+      arr.map((it) => {
+        if (!it.powerCell) return it;
+        const maxC = POWER_CELL_DEFS[it.powerCell].maxCharge;
+        if ((it.cellCharge ?? 0) < maxC) {
+          recharged++;
+          return { ...it, cellCharge: maxC };
+        }
+        return it;
+      });
+    p.inventory = refillList(p.inventory);
+    for (const bp of p.bodyParts) {
+      if (bp.equipped && bp.equipped.powerCell) {
+        const maxC = POWER_CELL_DEFS[bp.equipped.powerCell].maxCharge;
+        if ((bp.equipped.cellCharge ?? 0) < maxC) {
+          recharged++;
+          bp.equipped = { ...bp.equipped, cellCharge: maxC };
+        }
+      }
+    }
+    const pool = p.ammoPool ?? { arrow: p.ammo, slug: 0, cell: 0 };
+    pool.cell = (pool.cell ?? 0) + 4;
+    p.ammoPool = pool;
+    p.ammo = pool.arrow + pool.slug + pool.cell;
+    const eg = p.abilities?.find((ab) => ab.id === 'electrical_generation');
+    if (eg && eg.maxCharges > 0) eg.charges = eg.maxCharges;
+    state.recentPopups.push({ x: p.x, y: p.y, text: 'OVERCHARGED!', color: '#38bdf8' });
+    pushLog(state, 'Voltaic Overcharger spikes your pack: ' + recharged + ' device(s) topped to max charge, +4 Energy Cells.', 'mutation');
+    state.pendingAudio.push('mutation');
+    return;
+  }
+  if (eff === 'normality_phial') {
+    p.stunTurns = 0;
+    let stripped = 0;
+    for (const e of state.enemies) {
+      if (Math.max(Math.abs(e.x - p.x), Math.abs(e.y - p.y)) <= 3) {
+        if ((e.forceBubbleTurns ?? 0) > 0 || (e.phaseTurns ?? 0) > 0) {
+          e.forceBubbleTurns = 0;
+          e.phaseTurns = 0;
+          stripped++;
+          state.recentPopups.push({ x: e.x, y: e.y, text: 'ANCHORED!', color: '#cbd5e1' });
+        }
+      }
+    }
+    pushLog(state, 'Normality Phial snaps local space flat — your stun clears, ' + stripped + ' hostile astral effect(s) collapsed.', 'mutation');
+    state.pendingAudio.push('mutation');
+    return;
+  }
+  if (eff === 'nerve_sap') {
+    const save = rollToughnessSave(p, 14, () => nextRand(state));
+    if (save.success) {
+      const before = p.hp;
+      p.sprintTurns = Math.max(p.sprintTurns, 8);
+      p.hp = Math.min(p.maxHp, p.hp + 12);
+      pushLog(state, 'Gilded Nerve-Sap lights your reflexes (TOU passed: 8t Sprint, +' + (p.hp - before) + ' HP).', 'mutation');
+    } else {
+      p.sprintTurns = Math.max(p.sprintTurns, 5);
+      p.poisonTurns = Math.max(p.poisonTurns, 3);
+      pushLog(state, 'Gilded Nerve-Sap spurs a frantic 5t Sprint, tainted with 3t venom (TOU fail).', 'damage');
+    }
+    state.pendingAudio.push('drink');
+    return;
+  }
+  if (eff === 'ambrosia_vault') {
+    p.attrs.wil += 1;
+    p.attrs.tou += 1;
+    p.maxHp += 8;
+    p.hp = Math.min(p.maxHp, p.hp + 8);
+    const save = rollWillpowerSave(p, 16, () => nextRand(state));
+    if (save.success) {
+      p.attrs.ego += 1;
+      state.recentPopups.push({ x: p.x, y: p.y, text: '+WIL +TOU +EGO', color: '#fde68a' });
+      pushLog(state, 'Sovereign Ambrosia crowns your nervous system: permanently +1 WIL, +1 TOU, +1 EGO, +8 Max HP!', 'mutation');
+    } else {
+      p.waterDrams = Math.max(0, p.waterDrams - 6);
+      p.hp = Math.max(1, p.hp - 8);
+      state.recentPopups.push({ x: p.x, y: p.y, text: '+WIL +TOU', color: '#fde68a' });
+      pushLog(state, 'Sovereign Ambrosia burns permanently into +1 WIL, +1 TOU, +8 Max HP (WIL fail: -6 drams water, -8 HP).', 'damage');
+    }
+    state.pendingAudio.push('mutation');
+    return;
+  }
+  if (eff === 'chrono_ampoule') {
+    p.attrs.int += 1;
+    p.attrs.agi += 1;
+    for (const ab of p.abilities ?? []) ab.cooldownLeft = 0;
+    const heal = Math.floor((p.maxHp - p.hp) * 0.5);
+    p.hp = Math.min(p.maxHp, p.hp + heal);
+    const save = rollToughnessSave(p, 15, () => nextRand(state));
+    if (!save.success) {
+      p.stunTurns = Math.max(p.stunTurns ?? 0, 2);
+      state.recentPopups.push({ x: p.x, y: p.y, text: '+INT +AGI (SHEAR)', color: '#f59e0b' });
+      pushLog(state, 'Chrono-Glass Ampoule rewrites your tempo: +1 INT, +1 AGI, cooldowns reset, +' + heal + ' HP (TOU fail: 2t shear stun).', 'damage');
+    } else {
+      state.recentPopups.push({ x: p.x, y: p.y, text: '+INT +AGI', color: '#f59e0b' });
+      pushLog(state, 'Chrono-Glass Ampoule snaps your future forward: +1 INT, +1 AGI, cooldowns reset, +' + heal + ' HP!', 'mutation');
+    }
+    state.pendingAudio.push('mutation');
+  }
+}
+
+function detonateCatalogGrenade(
+  state: TobGameState,
+  kind: CatalogGrenadeKind,
+  cx: number,
+  cy: number
+): void {
+  if (kind === 'flare') {
+    const r = 9;
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (inBounds(cx + dx, cy + dy)) state.explored[idxOf(cx + dx, cy + dy)] = 1;
+      }
+    }
+    for (const e of state.enemies) {
+      const d = Math.max(Math.abs(e.x - cx), Math.abs(e.y - cy));
+      if (d <= 2) {
+        e.stunTurns = Math.max(e.stunTurns ?? 0, 2);
+        if (d <= 1) {
+          e.hp -= 2;
+          e.temp = (e.temp ?? 25) + 10;
+          state.recentPopups.push({ x: e.x, y: e.y, text: '-2 FLARE', color: '#fde047' });
+        } else {
+          state.recentPopups.push({ x: e.x, y: e.y, text: 'DAZZLED', color: '#fde047' });
+        }
+      }
+    }
+    pushLog(state, 'Magnesium brilliance erupts — terrain mapped and close hostiles dazzled!', 'crit');
+  } else if (kind === 'concussion') {
+    const actors: TobActor[] = [state.player, ...state.enemies];
+    for (const a of actors) {
+      if (Math.abs(a.x - cx) <= 1 && Math.abs(a.y - cy) <= 1) {
+        a.hp -= 6;
+        const save = rollToughnessSave(a, 13, () => nextRand(state));
+        if (!save.success) a.stunTurns = Math.max(a.stunTurns ?? 0, 3);
+        const dx = Math.sign(a.x - cx);
+        const dy = Math.sign(a.y - cy);
+        if (dx !== 0 || dy !== 0) {
+          const nx = a.x + dx;
+          const ny = a.y + dy;
+          if (inBounds(nx, ny) && isWalkableTile(state.tiles[idxOf(nx, ny)].kind) && !getActorAt(state, nx, ny)) {
+            a.x = nx;
+            a.y = ny;
+          }
+        }
+        state.recentPopups.push({ x: a.x, y: a.y, text: save.success ? '-6 SHOCK' : 'STUNNED', color: '#e2e8f0' });
+      }
+    }
+    pushLog(state, 'A bone-rattling concussion wave batters everyone in the blast radius!', 'crit');
+  } else if (kind === 'brine') {
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const tx = cx + dx;
+        const ty = cy + dy;
+        if (!inBounds(tx, ty)) continue;
+        const tile = state.tiles[idxOf(tx, ty)];
+        if (tile.kind === 'wall' || tile.kind === 'pillar' || tile.kind === 'shrine') continue;
+        tile.liquid = { kind: 'acid', drams: 2 };
+      }
+    }
+    const actors: TobActor[] = [state.player, ...state.enemies];
+    for (const a of actors) {
+      if (Math.abs(a.x - cx) <= 1 && Math.abs(a.y - cy) <= 1) {
+        const evaded = nextRand(state) < getHazardAvoidanceChance(a);
+        const dmg = evaded ? 5 : 9;
+        a.hp -= dmg;
+        a.temp = (a.temp ?? 25) - 15;
+        a.cleavePenalty = Math.max(a.cleavePenalty ?? 0, 2);
+        state.recentPopups.push({ x: a.x, y: a.y, text: '-' + dmg + ' BRINE', color: '#2dd4bf' });
+      }
+    }
+    pushLog(state, 'Caustic reef brine splashes across the floor, biting armor and flesh!', 'crit');
+  }
+
+  resolveOriginalBodyDeath(state);
+  state.enemies = state.enemies.filter((e) => {
+    if (e.hp <= 0) {
+      const gainedXp = awardKillXp(state, e.xpReward);
+      triggerCustomMealEffect(state, 'on_kill');
+      pushLog(state, 'The ' + e.name + ' is obliterated (+' + gainedXp + ' XP).', 'crit');
+      return false;
+    }
+    return true;
+  });
 }
 
 function detonateChronoGrenade(
@@ -10509,6 +10938,19 @@ export function performThrowGrenade(
 
   if (kind === 'normality' || kind === 'vortex' || kind === 'emp') {
     detonateChronoGrenade(state, kind, targetX, targetY);
+    state.player.energy -= 100;
+    advanceScheduler(state);
+    return state;
+  }
+  if (kind === 'flare' || kind === 'concussion' || kind === 'brine') {
+    detonateCatalogGrenade(state, kind, targetX, targetY);
+    if (state.player.hp <= 0 && !state.gameOver) {
+      pushLog(state, 'You are caught in your own blast.', 'damage');
+      if (killPlayer(state, 'Consumed by your own ' + item.name)) {
+        state.player.hp = 0;
+        return state;
+      }
+    }
     state.player.energy -= 100;
     advanceScheduler(state);
     return state;
@@ -11864,7 +12306,7 @@ export function performCraftTinkerItem(prev: TobGameState, recipeId: TinkerRecip
     } else if (gate.reason === 'int') {
       pushLog(
         s,
-        `Tinker Tier ${recipe.tinkerTier} schematic (${recipe.name}) requires INT ${gate.requiredInt} (you have ${prev.player.attrs.int}).`,
+        `Tinker Tier ${recipe.tinkerTier} schematic (${recipe.name}) requires INT ${gate.requiredInt} (you have ${getActorEffectiveInt(prev.player)}).`,
         'info'
       );
     } else {
@@ -11877,9 +12319,9 @@ export function performCraftTinkerItem(prev: TobGameState, recipeId: TinkerRecip
   const state = cloneForMutation(prev);
   state.player.bits = bits - recipe.bitsCost;
 
-  if (recipeId === 'energy_cells' || recipeId === 'lead_slugs') {
-    const kind: AmmoKind = recipeId === 'energy_cells' ? 'cell' : 'slug';
-    const count = recipeId === 'energy_cells' ? 6 : 10;
+  if (recipeId === 'energy_cells' || recipeId === 'lead_slugs' || recipeId === 'arrows_bundle') {
+    const kind: AmmoKind = recipeId === 'energy_cells' ? 'cell' : recipeId === 'lead_slugs' ? 'slug' : 'arrow';
+    const count = recipeId === 'energy_cells' ? 6 : recipeId === 'lead_slugs' ? 10 : 12;
     const pool = state.player.ammoPool ?? { arrow: state.player.ammo, slug: 0, cell: 0 };
     pool[kind] = (pool[kind] ?? 0) + count;
     state.player.ammoPool = pool;
@@ -11893,6 +12335,10 @@ export function performCraftTinkerItem(prev: TobGameState, recipeId: TinkerRecip
     else if (recipeId === 'oakhaven_recoiler') tpl = ITEM_TEMPLATES.find((t) => t.recoilerKind === 'oakhaven');
     else if (recipeId === 'spray_a_brain') tpl = ITEM_TEMPLATES.find((t) => t.isSprayABrain);
     else if (recipeId === 'mining_pickaxe') tpl = ITEM_TEMPLATES.find((t) => t.isPickaxe);
+    else {
+      const targetName = PHASE12_RECIPE_TEMPLATE_NAMES[recipeId as Phase12TinkerRecipeId];
+      if (targetName) tpl = ITEM_TEMPLATES.find((t) => t.name === targetName);
+    }
     if (!tpl) return prev;
     const crafted = createItemFromTemplate(state, tpl);
     crafted.unidentified = false;
@@ -12597,7 +13043,7 @@ export function getItemWeight(item: TobItem): number {
 }
 
 export function getActorCarryCap(actor: TobActor): number {
-  return Math.max(60, actor.attrs.str * 15) + (actor.mutations.includes('mule_spine') ? 75 : 0);
+  return Math.max(60, getActorEffectiveStr(actor) * 15) + (actor.mutations.includes('mule_spine') ? 75 : 0);
 }
 
 export function getActorCarryWeight(actor: TobActor): number {

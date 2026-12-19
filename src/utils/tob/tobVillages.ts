@@ -69,13 +69,13 @@ export interface SettlementTileLike {
 }
 
 export const MERCHANT_SPECIALTY_TAG_BOOSTS: Record<MerchantSpecialty, Partial<Record<LootTag, number>>> = {
-  balanced: { trade: 1.35, salvage: 1.25, tonic: 1.2 },
-  provisions: { organic: 2.3, tonic: 2.1, trade: 1.65, ammo: 1.4 },
-  tinker: { tech: 2.6, schematic: 2.8, energy: 2.2, cyber: 2.0, salvage: 2.1 },
-  arms: { weapon: 2.5, ammo: 1.9, trade: 1.45, tech: 1.35 },
-  armor: { armor: 2.6, salvage: 1.6, trade: 1.4 },
-  apothecary: { tonic: 2.8, organic: 2.4, biohazard: 1.8 },
-  produce: { organic: 2.5, tonic: 1.8 },
+  balanced: { trade: 1.4, salvage: 1.25, tonic: 1.2, desert: 1.2 },
+  provisions: { organic: 2.3, tonic: 2.1, trade: 1.65, ammo: 1.4, brine: 1.5, desert: 1.4 },
+  tinker: { tech: 2.6, schematic: 2.9, energy: 2.2, cyber: 2.0, salvage: 2.0, mental: 1.85 },
+  arms: { weapon: 2.6, ammo: 1.9, trade: 1.4, tech: 1.35, glass: 1.55, brine: 1.45, bone: 1.35 },
+  armor: { armor: 2.7, salvage: 1.6, trade: 1.35, glass: 1.55, desert: 1.45, mental: 1.35 },
+  apothecary: { tonic: 2.9, organic: 2.4, biohazard: 1.85, fungal: 2.1, mental: 1.75 },
+  produce: { organic: 2.5, tonic: 1.8, fungal: 1.55 },
 };
 
 const FRONTIER_PREFIXES: Record<FrontierOriginBiome, string[]> = {

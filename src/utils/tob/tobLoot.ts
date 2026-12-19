@@ -18,7 +18,13 @@ export type LootTag =
   | 'armor'
   | 'weapon'
   | 'ammo'
-  | 'gadget';
+  | 'gadget'
+  | 'brine'
+  | 'glass'
+  | 'mental'
+  | 'fungal'
+  | 'bone'
+  | 'desert';
 
 export type LootSpawnMode = 'floor' | 'cache' | 'enemy' | 'merchant';
 
@@ -48,6 +54,17 @@ export interface LootTemplateLike {
   powerCell?: string;
   gadgetKind?: string;
   dataDiskRecipeId?: string;
+  maBonus?: number;
+  intBonus?: number;
+  wilBonus?: number;
+  touBonus?: number;
+  agiBonus?: number;
+  strBonus?: number;
+  fovBonus?: number;
+  egoBonus?: number;
+  respirator?: boolean;
+  thermalResist?: boolean;
+  consumableEffect?: string;
   rarity?: LootRarity;
   lootTags?: LootTag[];
 }
@@ -74,6 +91,7 @@ export interface Phase11ArmorTemplate {
   color: string;
   av: number;
   dv: number;
+  respirator?: boolean;
   weight?: number;
   valueDrams: number;
   minDepth: number;
@@ -259,6 +277,7 @@ export const PHASE11_ARMOR_PARITY: Phase11ArmorTemplate[] = [
     color: '#a3e635',
     av: 1,
     dv: 0,
+    respirator: true,
     weight: 1.5,
     valueDrams: 42,
     minDepth: 1,
@@ -612,8 +631,11 @@ export function classifyItemTags(tpl: LootTemplateLike): LootTag[] {
     tags.add('organic');
   }
   if (tpl.tonicKind) tags.add('tonic');
+  if (tpl.respirator) tags.add('biohazard');
+  if (tpl.maBonus || tpl.intBonus || tpl.wilBonus || tpl.egoBonus) tags.add('mental');
   if (
     tpl.grenadeKind === 'acid' ||
+    tpl.grenadeKind === 'brine' ||
     tpl.exoticPhial ||
     tpl.isSprayABrain ||
     tpl.isBrainBrine ||
@@ -626,22 +648,22 @@ export function classifyItemTags(tpl: LootTemplateLike): LootTag[] {
 }
 
 export const BIOME_TAG_WEIGHTS: Record<string, Partial<Record<LootTag, number>>> = {
-  kiln_ruins: { tech: 2.1, energy: 1.9, cyber: 2.0, schematic: 2.0, trade: 1.35 },
-  banana_grove: { organic: 2.5, tonic: 2.3, trade: 1.3 },
-  fungal_marshes: { organic: 2.3, tonic: 2.1, biohazard: 1.9 },
-  salt_dunes: { trade: 1.9, salvage: 1.45, organic: 1.25 },
-  mountains: { trade: 1.8, armor: 1.45, salvage: 1.4 },
-  bone_jungle: { organic: 1.9, weapon: 1.35, tonic: 1.4 },
-  river: { organic: 1.75, trade: 1.5, tonic: 1.4 },
-  settlement: { trade: 1.4, salvage: 1.3 },
-  brine_reef: { energy: 1.9, trade: 2.0, salvage: 1.6, tonic: 1.5 },
-  glass_steppe: { tech: 2.2, cyber: 1.9, energy: 2.0, armor: 1.55 },
+  kiln_ruins: { tech: 2.1, energy: 1.9, cyber: 2.0, schematic: 2.0, trade: 1.35, mental: 1.55 },
+  banana_grove: { organic: 2.6, tonic: 2.4, trade: 1.35, mental: 1.25 },
+  fungal_marshes: { fungal: 3.3, organic: 2.1, tonic: 2.0, biohazard: 1.9 },
+  salt_dunes: { desert: 3.1, trade: 1.9, salvage: 1.4, mental: 1.25 },
+  mountains: { desert: 2.0, trade: 1.8, armor: 1.5, salvage: 1.45, mental: 1.35 },
+  bone_jungle: { bone: 3.2, organic: 1.85, weapon: 1.4, tonic: 1.35 },
+  river: { brine: 1.9, organic: 1.75, trade: 1.55, tonic: 1.4 },
+  settlement: { trade: 1.45, salvage: 1.3, mental: 1.25 },
+  brine_reef: { brine: 3.5, energy: 1.8, trade: 1.95, salvage: 1.5, tonic: 1.45 },
+  glass_steppe: { glass: 3.5, tech: 1.95, energy: 1.85, mental: 1.55, armor: 1.45 },
 };
 
 export const LANDMARK_TAG_WEIGHTS: Record<string, Partial<Record<LootTag, number>>> = {
-  rust_wells: { salvage: 3.0, ammo: 2.0, energy: 1.7, schematic: 1.9 },
-  golgotha_pit: { biohazard: 2.9, salvage: 2.2, cyber: 1.85, schematic: 1.8 },
-  spindle_spire: { tech: 2.6, cyber: 2.7, energy: 2.4, schematic: 2.2, trade: 1.5 },
+  rust_wells: { salvage: 3.0, ammo: 2.1, energy: 1.7, schematic: 2.0 },
+  golgotha_pit: { biohazard: 2.9, salvage: 2.15, cyber: 1.85, schematic: 1.8, fungal: 1.65 },
+  spindle_spire: { tech: 2.6, cyber: 2.7, energy: 2.4, schematic: 2.2, mental: 2.1, glass: 1.6 },
 };
 
 const RARITY_WEIGHTS: Record<LootSpawnMode, Record<LootRarity, number>> = {

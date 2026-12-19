@@ -193,6 +193,7 @@ import {
   getActorEffectiveQuickness,
   getActorMoveSpeed,
   getActorEffectiveEgo,
+  getActorEffectiveInt,
   getMentalArmor,
   canCraftTinkerRecipe,
   hasLearnedTinkerRecipe,
@@ -1532,12 +1533,30 @@ function renderGearComparison(item: TobItem, actor: TobActor): React.ReactNode {
 
   const av = item.av ?? 0;
   const dv = item.dv ?? 0;
+  const extras: string[] = [];
+  if (item.maBonus) extras.push('MA ' + (item.maBonus > 0 ? '+' : '') + item.maBonus);
+  if (item.intBonus) extras.push('INT ' + (item.intBonus > 0 ? '+' : '') + item.intBonus);
+  if (item.wilBonus) extras.push('WIL ' + (item.wilBonus > 0 ? '+' : '') + item.wilBonus);
+  if (item.touBonus) extras.push('TOU ' + (item.touBonus > 0 ? '+' : '') + item.touBonus);
+  if (item.agiBonus) extras.push('AGI ' + (item.agiBonus > 0 ? '+' : '') + item.agiBonus);
+  if (item.strBonus) extras.push('STR ' + (item.strBonus > 0 ? '+' : '') + item.strBonus);
+  if (item.egoBonus) extras.push('EGO ' + (item.egoBonus > 0 ? '+' : '') + item.egoBonus);
+  if (item.fovBonus) extras.push('FOV +' + item.fovBonus);
+  if (item.quicknessBonus) extras.push('QN +' + item.quicknessBonus);
+  if (item.moveSpeedBonus) extras.push('MS +' + item.moveSpeedBonus);
+  if (item.respirator) extras.push('Respirator');
+  if (item.thermalResist) extras.push('Insulated');
   return (
     <div className="flex flex-col gap-1 mt-1">
       <div className="flex flex-wrap items-center gap-1">
         <span className="px-1 py-0.5 text-[10px] bg-[#071419] border border-[#1f444f] text-[#cbd5e1]">
           AV {av >= 0 ? `+${av}` : av} &middot; DV {dv >= 0 ? `+${dv}` : dv}
         </span>
+        {extras.length > 0 && (
+          <span className="px-1 py-0.5 text-[10px] bg-[#0b1f27] border border-[#2c5d6b] text-[#5eead4]">
+            {extras.join(' · ')}
+          </span>
+        )}
       </div>
       {equippedParts.map((bp) => {
         const eq = bp.equipped!;
@@ -3681,6 +3700,12 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                 ? 'rgba(192, 132, 252, 0.30)'
                 : gItem?.grenadeKind === 'emp'
                   ? 'rgba(56, 189, 248, 0.28)'
+                  : gItem?.grenadeKind === 'flare'
+                    ? 'rgba(253, 224, 71, 0.26)'
+                    : gItem?.grenadeKind === 'concussion'
+                      ? 'rgba(226, 232, 240, 0.28)'
+                      : gItem?.grenadeKind === 'brine'
+                        ? 'rgba(45, 212, 191, 0.28)'
                 : 'rgba(251, 146, 60, 0.28)';
       const blastStroke = outOfRange
         ? '#ef4444'
@@ -3694,6 +3719,12 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                 ? '#c084fc'
                 : gItem?.grenadeKind === 'emp'
                   ? '#38bdf8'
+                  : gItem?.grenadeKind === 'flare'
+                    ? '#fde047'
+                    : gItem?.grenadeKind === 'concussion'
+                      ? '#e2e8f0'
+                      : gItem?.grenadeKind === 'brine'
+                        ? '#2dd4bf'
                 : '#fb923c';
 
       for (let dy = -1; dy <= 1; dy++) {
@@ -5248,7 +5279,14 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       const pv = (it.basePV ?? 4) + (it.mod === 'sharp' ? 1 : 0);
       return `PV${pv} ${it.diceCount ?? 1}d${it.diceSides ?? 4}${(it.dmgBonus ?? 0) > 0 ? `+${it.dmgBonus}` : ''}`;
     }
-    if (it.kind === 'armor') return `AV${it.av ?? 0} DV${it.dv ?? 0}`;
+    if (it.kind === 'armor') {
+      const tags: string[] = ['AV' + (it.av ?? 0) + ' DV' + (it.dv ?? 0)];
+      if (it.maBonus) tags.push('MA+' + it.maBonus);
+      if (it.intBonus) tags.push('INT+' + it.intBonus);
+      if (it.wilBonus) tags.push('WIL+' + it.wilBonus);
+      if (it.egoBonus) tags.push('EGO+' + it.egoBonus);
+      return tags.join(' ');
+    }
     if (it.kind === 'ammo' && it.ammoCount !== undefined) return `x${it.ammoCount}`;
     if (it.dataDiskRecipeId) {
       if (hasLearnedTinkerRecipe(p, it.dataDiskRecipeId)) return 'KNOWN';
@@ -7832,7 +7870,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                             const gate = canCraftTinkerRecipe(p, rec);
                             const canMake = gate.ok;
                             const known = gate.schematicKnown;
-                            const intMet = p.attrs.int >= rec.minInt;
+                            const intMet = getActorEffectiveInt(p) >= rec.minInt;
                             const isCur = i === tkIdx;
                             return (
                               <div
@@ -7878,8 +7916,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                               <div className="text-[10px] uppercase tracking-wider text-[#fde047]">
                                 Costs {activeRec?.bitsCost} bits · you have {p.bits ?? 0}
                               </div>
-                              <div className={`text-[10px] uppercase tracking-wider ${p.attrs.int >= (activeRec?.minInt ?? 0) ? 'text-[#5eead4]' : 'text-[#f87171]'}`}>
-                                Tinker Tier {activeRec?.tinkerTier} · Requires INT {activeRec?.minInt} (your INT: {p.attrs.int}, Tier {getActorTinkerTier(p)})
+                              <div className={`text-[10px] uppercase tracking-wider ${getActorEffectiveInt(p) >= (activeRec?.minInt ?? 0) ? 'text-[#5eead4]' : 'text-[#f87171]'}`}>
+                                Tinker Tier {activeRec?.tinkerTier} · Requires INT {activeRec?.minInt} (your INT: {getActorEffectiveInt(p)}, Tier {getActorTinkerTier(p)})
                               </div>
                               <div className="text-xs leading-relaxed text-[#cfe3e8]">{activeRec?.summary}</div>
                             </div>
