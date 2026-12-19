@@ -11,21 +11,25 @@ import {
   STRUCTURE_SPECS,
 } from '../data/laneGeneralsData';
 import {
-  createInitialLaneState,
-  getGeneralEffectiveStats,
-  setInfraLane,
-  skipPlanningPhase,
-  stepLaneGame,
-  swapGenerals,
-  upgradeGeneral,
-} from '../utils/laneGeneralsEngine';
-import {
   buildBakedBoardCanvas,
   drawBoardLiveAtmosphere,
   drawLaneCrest,
   LANE_CREST_POS,
 } from '../utils/laneBoardRenderer';
 import {
+  createInitialLaneState,
+  getGeneralEffectiveStats,
+  setInfraLane,
+  skipPlanningPhase,
+  stepLaneGame,
+  swapGenerals,
+  triggerReconSweep,
+  triggerReinforce,
+  triggerSiegeSurge,
+  upgradeGeneral,
+} from '../utils/laneGeneralsEngine';
+import {
+  BRIDGE_CONTROL_INCOME,
   CombatCategory,
   INTEL_DELAY_SEC,
   LANE_FIXED_DT,
@@ -36,6 +40,9 @@ import {
   LaneSfxEvent,
   LANING_DURATION,
   PLANNING_DURATION,
+  RECON_COST,
+  REINFORCE_COST,
+  SURGE_COST,
 } from '../utils/laneGeneralsTypes';
 
 interface OccultRtsScreenProps {
@@ -88,13 +95,14 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
   const lastPerceivedRef = useRef<{ lanes: Record<LaneId, string>; infra: LaneId | null } | null>(null);
   const intelFlashRef = useRef<Record<LaneId, number>>({ top: 0, mid: 0, bot: 0 });
 
-  // Preload assets
   useEffect(() => {
     const map = imagesRef.current;
     for (const rel of collectLaneAssetPaths()) {
       if (map.has(rel)) continue;
       const img = new Image();
-      img.onload = () => { boardDirtyRef.current = true; };
+      img.onload = () => {
+        boardDirtyRef.current = true;
+      };
       img.src = assetUrl(rel);
       map.set(rel, img);
     }
@@ -107,6 +115,8 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
     const fresh = createInitialLaneState();
     fresh.gameSpeed = gameSpeedRef.current;
     stateRef.current = fresh;
+    lastPerceivedRef.current = null;
+    intelFlashRef.current = { top: 0, mid: 0, bot: 0 };
     setSwapSourceLane(null);
     setShowPauseModal(false);
     setShowRulesModal(false);
@@ -115,7 +125,6 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
     setHudPulse((n) => n + 1);
   }, []);
 
-  // Boot straight into Round 1 Planning so testing is instant
   useEffect(() => {
     resetMatch();
   }, [resetMatch]);
@@ -164,6 +173,9 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
         case 'upgrade':
           ChiptuneAudio.playNachtPurchase?.();
           break;
+        case 'surge':
+          ChiptuneAudio.playNachtPowerUp?.('INSTA_KILL');
+          break;
         case 'attack':
           ChiptuneAudio.playEnemyHit?.(false);
           break;
@@ -180,7 +192,6 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
     } catch {}
   }, []);
 
-  // Resize canvas to container
   useEffect(() => {
     if (!stateReady) return;
     const wrap = canvasWrapRef.current;
@@ -200,7 +211,6 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
     return () => ro.disconnect();
   }, [stateReady]);
 
-  // Keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const st = stateRef.current;
@@ -237,7 +247,6 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [showRulesModal, swapSourceLane, toggleRules]);
 
-  // Fixed-timestep simulation + full-board canvas renderer
   useEffect(() => {
     if (!stateReady) return;
     let rafId = 0;
@@ -270,25 +279,22 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
       ctx.translate(ox, oy);
       ctx.scale(scale, scale);
 
-      // 1. Baked high-detail offscreen terrain (slate, jungle plateaus, winding river, flagstone lanes, bridges)
       if (!bakedBoardRef.current || boardDirtyRef.current) {
         bakedBoardRef.current = buildBakedBoardCanvas(imagesRef.current);
         boardDirtyRef.current = false;
       }
       ctx.drawImage(bakedBoardRef.current, 0, 0);
 
-      // 2. Animated water shimmer, active Infrastructure/Swap highlights, flickering brazier light
       drawBoardLiveAtmosphere(ctx, st, swapSourceLane);
 
-      // 3. Engraved Lane Matchup Crests (positioned clear of bridge fights)
       for (const lane of LANE_IDS) {
         drawLaneCrest(ctx, st, lane, swapSourceLane, intelFlashRef.current[lane] > st.elapsed);
       }
 
-      // 4. Infrastructure Pads (empty & constructed)
       const hover = mouseWorldRef.current;
       let hoverTip: { title: string; detail: string; accent: string } | null = null;
 
+      // Infrastructure Pads
       for (const pad of LANE_PADS) {
         const built = st.structures.find(
           (s) => s.team === pad.team && s.lane === pad.lane && s.padIndex === pad.padIndex
@@ -331,10 +337,10 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
           if (isHovered) {
             const spec = STRUCTURE_SPECS[pad.kind];
             hoverTip = {
-              title: `${pad.team === 'player' ? 'Friendly' : 'Enemy'} Pad ? ${spec.name}`,
+              title: `${pad.team === 'player' ? 'Friendly' : 'Enemy'} Pad \u00b7 ${spec.name}`,
               detail:
                 pad.team === 'player'
-                  ? `Assign Infrastructure to ${LANE_LABELS[pad.lane]} to construct (+${spec.resourcePerSec} Res/s${
+                  ? `Assign Infrastructure to ${LANE_LABELS[pad.lane]} to build (+${spec.resourcePerSec} Res/s${
                       spec.attackDamage > 0 ? `, ${spec.attackDamage} DMG turret` : ''
                     })`
                   : 'Enemy Infrastructure construction pad',
@@ -342,14 +348,14 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
             };
           }
         } else {
-          // Draw turret range on hover
           if (isHovered && built.attackRange > 0) {
             ctx.save();
             ctx.beginPath();
             ctx.arc(built.x, built.y, built.attackRange, 0, Math.PI * 2);
             ctx.fillStyle = 'rgba(74, 222, 128, 0.06)';
             ctx.fill();
-            ctx.strokeStyle = built.team === 'player' ? 'rgba(74, 222, 128, 0.5)' : 'rgba(192, 132, 252, 0.5)';
+            ctx.strokeStyle =
+              built.team === 'player' ? 'rgba(74, 222, 128, 0.5)' : 'rgba(192, 132, 252, 0.5)';
             ctx.setLineDash([5, 5]);
             ctx.stroke();
             ctx.restore();
@@ -364,11 +370,8 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
           ctx.stroke();
 
           const img = getImg(built.asset);
-          if (img) {
-            ctx.drawImage(img, built.x - 16, built.y - 16, 32, 32);
-          }
+          if (img) ctx.drawImage(img, built.x - 16, built.y - 16, 32, 32);
 
-          // Structure HP bar
           const frac = Math.max(0, built.hp / built.maxHp);
           ctx.fillStyle = 'rgba(0,0,0,0.85)';
           ctx.fillRect(built.x - 20, built.y - 29, 40, 5);
@@ -379,8 +382,8 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
             const spec = STRUCTURE_SPECS[built.kind];
             hoverTip = {
               title: `${built.team === 'player' ? 'Friendly' : 'Enemy'} ${spec.name}`,
-              detail: `HP ${Math.ceil(built.hp)}/${built.maxHp} ? +${built.resourcePerSec} Res/s${
-                built.attackDamage > 0 ? ` ? ${built.attackDamage} DMG` : ''
+              detail: `HP ${Math.ceil(built.hp)}/${built.maxHp} \u00b7 +${built.resourcePerSec} Res/s${
+                built.attackDamage > 0 ? ` \u00b7 ${built.attackDamage} DMG` : ''
               }`,
               accent: built.team === 'player' ? '#4ade80' : '#c084fc',
             };
@@ -388,7 +391,7 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
         }
       }
 
-      // 5. Nexuses (Player Bottom-Left, Enemy Top-Right)
+      // Nexuses
       for (const team of ['player', 'enemy'] as const) {
         const nex = st.nexuses[team];
         const isHov = hover.inside && Math.hypot(hover.x - nex.x, hover.y - nex.y) <= 46;
@@ -426,33 +429,39 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
         if (isHov) {
           hoverTip = {
             title: team === 'player' ? 'Your Bone Altar (Nexus)' : 'Enemy Pentagram Nexus',
-            detail: `HP ${Math.ceil(nex.hp)}/${nex.maxHp} ? Destroy the enemy Nexus to win`,
+            detail: `HP ${Math.ceil(nex.hp)}/${nex.maxHp} - Destroy the enemy Nexus to win`,
             accent: team === 'player' ? '#ef4444' : '#c084fc',
           };
         }
       }
 
-      // 6. Units
+      // Units
       const sortedUnits = [...st.units].sort((a, b) => a.y - b.y);
       for (const u of sortedUnits) {
         const catColor = CATEGORY_META[u.category].color;
         const bob = st.phase === 'PLANNING' ? 0 : Math.sin(st.elapsed * 9 + u.x * 0.08) * 1.6;
         const isHov = hover.inside && Math.hypot(hover.x - u.x, hover.y - u.y) <= u.radius + 8;
+        const isSurging = st.teams[u.team].surgeTimer[u.lane] > 0;
 
-        // Shadow
         ctx.fillStyle = 'rgba(0,0,0,0.48)';
         ctx.beginPath();
         ctx.ellipse(u.x, u.y + u.radius * 0.55, u.radius * 0.85, u.radius * 0.42, 0, 0, Math.PI * 2);
         ctx.fill();
 
-        // Team + Category ring
+        if (isSurging) {
+          ctx.beginPath();
+          ctx.arc(u.x, u.y, u.radius + 5, 0, Math.PI * 2);
+          ctx.strokeStyle = 'rgba(251, 191, 36, 0.85)';
+          ctx.lineWidth = 1.75;
+          ctx.stroke();
+        }
+
         ctx.beginPath();
         ctx.ellipse(u.x, u.y + u.radius * 0.4, u.radius + 2.5, u.radius * 0.6, 0, 0, Math.PI * 2);
         ctx.lineWidth = isHov ? 2.5 : 1.6;
         ctx.strokeStyle = u.team === 'player' ? catColor : '#c084fc';
         ctx.stroke();
 
-        // Sprite
         const sz = u.radius * 2.5;
         const img = getImg(u.asset);
         if (img) {
@@ -468,7 +477,6 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
           ctx.fill();
         }
 
-        // Category pip dot + HP bar
         const bw = Math.max(22, u.radius * 2);
         const frac = Math.max(0, u.hp / u.maxHp);
         ctx.fillStyle = 'rgba(0,0,0,0.85)';
@@ -478,6 +486,7 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
 
         ctx.fillStyle = catColor;
         ctx.fillRect(u.x - bw * 0.5 - 5, u.y - u.radius - 10, 4, 4);
+
         const hasRpsAdv = st.units.some(
           (o) =>
             o.team !== u.team &&
@@ -496,14 +505,14 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
         if (isHov) {
           const gen = st.teams[u.team].generals[u.generalId];
           hoverTip = {
-            title: `${u.team === 'enemy' ? 'Enemy ' : ''}${gen?.unitName || 'Unit'} (${CATEGORY_META[u.category].label})`,
-            detail: `HP ${Math.ceil(u.hp)}/${u.maxHp} ? DMG ${u.damage} ? ${LANE_LABELS[u.lane]} Lane`,
+            title: `${u.team === 'enemy' ? 'Enemy ' : ''}${gen?.unitName || 'Unit'} (${CATEGORY_META[u.category].label})${isSurging ? ' [SURGE]' : ''}`,
+            detail: `HP ${Math.ceil(u.hp)}/${u.maxHp} \u00b7 DMG ${u.damage} \u00b7 ${LANE_LABELS[u.lane]} Lane`,
             accent: catColor,
           };
         }
       }
 
-      // 7. Projectiles & FX
+      // Projectiles & FX
       for (const p of st.projectiles) {
         ctx.fillStyle = p.color;
         ctx.beginPath();
@@ -517,24 +526,25 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
         const r = f.radius * (0.4 + 0.9 * t);
         ctx.save();
         ctx.globalAlpha = alpha;
-        ctx.lineWidth = f.kind === 'build' || f.kind === 'nexus' ? 3 : 2;
+        ctx.lineWidth = f.kind === 'build' || f.kind === 'nexus' || f.kind === 'recon' ? 3 : 2;
         ctx.strokeStyle =
           f.kind === 'build'
             ? '#4ade80'
-            : f.kind === 'sacrifice'
-              ? '#f59e0b'
-              : f.kind === 'nexus'
-                ? '#ef4444'
-                : f.kind === 'kill'
-                  ? '#f87171'
-                  : '#e7e5e4';
+            : f.kind === 'sacrifice' || f.kind === 'surge'
+              ? '#fbbf24'
+              : f.kind === 'recon'
+                ? '#38bdf8'
+                : f.kind === 'nexus'
+                  ? '#ef4444'
+                  : f.kind === 'kill'
+                    ? '#f87171'
+                    : '#e7e5e4';
         ctx.beginPath();
         ctx.arc(f.x, f.y, r, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
       }
 
-      // 8. Planning phase translucent overlay watermark
       if (st.phase === 'PLANNING') {
         ctx.save();
         ctx.fillStyle = 'rgba(251, 191, 36, 0.08)';
@@ -543,7 +553,7 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
         ctx.font = 'bold 13px monospace';
         ctx.textAlign = 'center';
         ctx.fillText(
-          `PLANNING PHASE ? SWAP GENERALS FREELY & PICK INFRASTRUCTURE (${st.phaseTimer.toFixed(1)}s) ? [SPACE] TO LAUNCH`,
+          `PLANNING PHASE (PAUSED) - SWAP GENERALS & PICK INFRA (${st.phaseTimer.toFixed(1)}s) \u00b7 [SPACE] TO LAUNCH`,
           LANE_WORLD_W * 0.5,
           25
         );
@@ -553,7 +563,6 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
 
       ctx.restore();
 
-      // Hover inspection card (screen space bottom-left)
       if (hoverTip) {
         ctx.font = 'bold 11px monospace';
         const w1 = ctx.measureText(hoverTip.title).width;
@@ -591,6 +600,7 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
         while (st.pendingSfx.length > 0) {
           playLaneSfx(st.pendingSfx.shift()!);
         }
+
         const curLanes = st.teams.player.perceivedEnemyLanes;
         const curInfra = st.teams.player.perceivedEnemyInfra;
         if (lastPerceivedRef.current && st.phase === 'LANING') {
@@ -604,6 +614,7 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
           }
         }
         lastPerceivedRef.current = { lanes: { ...curLanes }, infra: curInfra };
+
         drawBoard(st, canvas);
 
         hudTimer += dt;
@@ -634,25 +645,6 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
     };
   };
 
-  const handleCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const rect = canvas.getBoundingClientRect();
-    const sx = (e.clientX - rect.left) * (canvas.width / Math.max(1, rect.width));
-    const sy = (e.clientY - rect.top) * (canvas.height / Math.max(1, rect.height));
-    const tf = viewTransformRef.current;
-    const wx = (sx - tf.ox) / Math.max(0.01, tf.scale);
-    const wy = (sy - tf.oy) / Math.max(0.01, tf.scale);
-
-    for (const lane of LANE_IDS) {
-      const pos = LANE_CREST_POS[lane];
-      if (wx >= pos.x - 76 && wx <= pos.x + 76 && wy >= pos.y - 24 && wy <= pos.y + 24) {
-        handleLaneCardClick(lane);
-        return;
-      }
-    }
-  };
-
   const st = stateRef.current;
   if (!st) return null;
 
@@ -663,9 +655,9 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
   const canInfraNow = st.phase === 'PLANNING' || pTeam.infraChangesUsedThisPhase < 1;
   const phaseTotal = st.phase === 'PLANNING' ? PLANNING_DURATION : LANING_DURATION;
   const phasePct = Math.max(0, Math.min(100, (st.phaseTimer / phaseTotal) * 100));
-
-  // Only show player's OWN outgoing delayed intel timers (never spoil enemy hidden swaps!)
   const outgoingCovert = st.delayedIntel.filter((ev) => ev.sourceTeam === 'player');
+  const bridgesHeld = LANE_IDS.filter((l) => st.laneControl[l] === 'player').length;
+  const canRecon = st.phase === 'LANING' && pTeam.reconCd <= 0 && pTeam.resources >= RECON_COST;
 
   const handleLaneCardClick = (lane: LaneId) => {
     if (!canSwapNow || st.winner) {
@@ -686,11 +678,29 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
     setHudPulse((n) => n + 1);
   };
 
+  const handleCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const sx = (e.clientX - rect.left) * (canvas.width / Math.max(1, rect.width));
+    const sy = (e.clientY - rect.top) * (canvas.height / Math.max(1, rect.height));
+    const tf = viewTransformRef.current;
+    const wx = (sx - tf.ox) / Math.max(0.01, tf.scale);
+    const wy = (sy - tf.oy) / Math.max(0.01, tf.scale);
+
+    for (const lane of LANE_IDS) {
+      const pos = LANE_CREST_POS[lane];
+      if (wx >= pos.x - 76 && wx <= pos.x + 76 && wy >= pos.y - 24 && wy <= pos.y + 24) {
+        handleLaneCardClick(lane);
+        return;
+      }
+    }
+  };
+
   return (
     <div className="relative w-full h-full flex-1 min-h-0 flex bg-[#090707] text-stone-200 select-none overflow-hidden">
-      {/* LEFT: TOP PHASE BAR + 3-LANE BATTLEFIELD */}
+      {/* LEFT: TOP PHASE BAR + INTEL STRIP + 3-LANE BATTLEFIELD */}
       <div className="relative flex-1 min-w-0 flex flex-col">
-        {/* Top Phase & Match Header */}
         <div className="h-11 shrink-0 flex items-center justify-between px-3 bg-[#130d0c] border-b border-[#4a2f25] font-mono text-xs gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <span
@@ -700,7 +710,7 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
                   : 'border-red-500 bg-red-950/70 text-red-200'
               }`}
             >
-              R{st.round} ? {st.phase} {st.phaseTimer.toFixed(1)}s
+              R{st.round} {'\u00b7'} {st.phase} {st.phaseTimer.toFixed(1)}s
             </span>
 
             <div className="w-24 h-2 bg-black border border-stone-700 overflow-hidden hidden sm:block">
@@ -724,26 +734,25 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
               </button>
             ) : (
               <div className="flex items-center gap-2 text-[10px]">
-                <span
-                  className={
-                    canSwapNow ? 'text-amber-300' : 'text-stone-500 line-through'
-                  }
-                >
+                <span className={canSwapNow ? 'text-amber-300' : 'text-stone-500 line-through'}>
                   Swap: {canSwapNow ? '1/1' : '0/1'}
                 </span>
                 <span className="text-stone-600">|</span>
-                <span
-                  className={
-                    canInfraNow ? 'text-emerald-300' : 'text-stone-500 line-through'
-                  }
-                >
+                <span className={canInfraNow ? 'text-emerald-300' : 'text-stone-500 line-through'}>
                   Infra: {canInfraNow ? '1/1' : '0/1'}
                 </span>
+                {bridgesHeld > 0 && (
+                  <>
+                    <span className="text-stone-600">|</span>
+                    <span className="text-red-300 font-bold">
+                      +{bridgesHeld * BRIDGE_CONTROL_INCOME}R/s Bridge
+                    </span>
+                  </>
+                )}
               </div>
             )}
           </div>
 
-          {/* Center Nexus HP Readout */}
           <div className="hidden lg:flex items-center gap-3 text-[11px]">
             <span className="text-red-400 font-bold">
               ALTAR {Math.ceil(st.nexuses.player.hp)}
@@ -791,7 +800,7 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
           </div>
         </div>
 
-        {/* Known Enemy Intel Strip (10s Delayed View) */}
+        {/* Known Enemy Intel Strip + Active Recon Sweep */}
         <div className="bg-[#0e0a0a] border-b border-[#2e1c16] px-3 py-1 text-[10px] font-mono flex items-center justify-between gap-2">
           <div className="flex items-center gap-3 flex-wrap">
             <span className="text-purple-300 font-bold uppercase tracking-wider">Known Enemy:</span>
@@ -814,24 +823,36 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
               </span>
             </span>
           </div>
-          <span className="text-stone-500 shrink-0 hidden md:inline">
-            Click lane badges to swap ? 10s intel delay
-          </span>
+          <button
+            type="button"
+            disabled={!canRecon}
+            title="Clear the 10-second intel delay immediately and reveal enemy live lanes"
+            onClick={() => {
+              if (triggerReconSweep(st, 'player')) {
+                setHudPulse((n) => n + 1);
+              }
+            }}
+            className={`px-2 py-0.5 text-[9px] uppercase border shrink-0 ${
+              canRecon
+                ? 'border-sky-500 bg-sky-950/60 hover:bg-sky-900/70 text-sky-200 cursor-pointer'
+                : 'border-stone-800 bg-black/40 text-stone-500 cursor-not-allowed'
+            }`}
+          >
+            {pTeam.reconCd > 0 ? `Recon ${Math.ceil(pTeam.reconCd)}s` : `Recon Sweep (${RECON_COST}R)`}
+          </button>
         </div>
-
-        {/* Covert Move 10s Intel Delay Banner */}
-        {outgoingCovert.length > 0 && (
-          <div className="bg-amber-950/60 border-b border-amber-600/60 px-3 py-1 text-[10px] font-mono text-amber-200 flex items-center justify-between">
-            <span>
-              COVERT MOVE ACTIVE ? Enemy won?t receive intel for{' '}
-              {Math.max(0, outgoingCovert[0].revealAt - st.elapsed).toFixed(1)}s
-            </span>
-            <span className="text-amber-400/80">{INTEL_DELAY_SEC}s Intel Lag</span>
-          </div>
-        )}
 
         {/* 3-Lane MOBA Canvas */}
         <div ref={canvasWrapRef} className="relative flex-1 min-h-0 bg-[#080606] overflow-hidden">
+          {outgoingCovert.length > 0 && (
+            <div className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 z-10 px-3 py-1 bg-amber-950/90 border border-amber-500/80 shadow-[0_6px_18px_rgba(0,0,0,0.85)] text-[10px] font-mono text-amber-200 flex items-center gap-3 whitespace-nowrap">
+              <span>
+                COVERT MOVE ACTIVE - Enemy intel delayed{' '}
+                {Math.max(0, outgoingCovert[0].revealAt - st.elapsed).toFixed(1)}s
+              </span>
+              <span className="text-amber-400/80">({INTEL_DELAY_SEC}s lag)</span>
+            </div>
+          )}
           <canvas
             ref={canvasRef}
             onMouseMove={handleCanvasMouseMove}
@@ -849,8 +870,7 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
       </div>
 
       {/* RIGHT: GENERALS COMMAND DECK & INTEL FEED */}
-      <aside className="w-[336px] shrink-0 flex flex-col bg-[#120c0b] border-l border-[#4a2f25] overflow-hidden">
-        {/* RPS Combat Triangle Strip */}
+      <aside className="w-[344px] shrink-0 flex flex-col bg-[#120c0b] border-l border-[#4a2f25] overflow-hidden">
         <div className="px-3 py-1.5 bg-[#0c0808] border-b border-[#3a241d] text-[10px] font-mono flex items-center justify-between">
           <span className="text-sky-400 font-bold">DEF</span>
           <span className="text-stone-500">&gt;</span>
@@ -859,7 +879,7 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
           <span className="text-red-400 font-bold">ATK</span>
           <span className="text-stone-500">&gt;</span>
           <span className="text-sky-400 font-bold">DEF</span>
-          <span className="text-[9px] text-stone-400 ml-1">(+50% DMG)</span>
+          <span className="text-[9px] text-stone-400 ml-1">(+38% DMG)</span>
         </div>
 
         {/* 3 Lane General Cards */}
@@ -907,6 +927,12 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
                 ? Math.max(0, Math.min(100, (1 - pTeam.waveTimers[lane] / card.spawnInterval) * 100))
                 : 0;
             const intelFlash = intelFlashRef.current[lane] > st.elapsed;
+            const holdsBridge = st.laneControl[lane] === 'player';
+            const canReinforce =
+              st.phase === 'LANING' && pTeam.reinforceCd[lane] <= 0 && pTeam.resources >= REINFORCE_COST;
+            const canSurge =
+              st.phase === 'LANING' && pTeam.surgeCd[lane] <= 0 && pTeam.resources >= SURGE_COST;
+            const isSurging = pTeam.surgeTimer[lane] > 0;
 
             return (
               <div
@@ -915,18 +941,19 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
                   intelFlash
                     ? 'border-amber-400 bg-amber-950/45 ring-1 ring-amber-400'
                     : isPicked
-                    ? 'border-amber-300 bg-amber-950/35 ring-1 ring-amber-300'
-                    : isInfra
-                      ? 'border-emerald-500/80 bg-[#131814]'
-                      : 'border-[#4a3026] bg-[#160f0d]'
+                      ? 'border-amber-300 bg-amber-950/35 ring-1 ring-amber-300'
+                      : isSurging
+                        ? 'border-amber-400 bg-[#1e170e]'
+                        : isInfra
+                          ? 'border-emerald-500/80 bg-[#131814]'
+                          : 'border-[#4a3026] bg-[#160f0d]'
                 }`}
               >
                 <div className="flex items-start gap-2">
-                  {/* Clickable Card Portrait for Swap */}
                   <button
                     type="button"
                     onClick={() => handleLaneCardClick(lane)}
-                    title={canSwapNow ? 'Click to swap this General to another lane' : 'Swap used for this Laning phase'}
+                    title={canSwapNow ? 'Click to swap this General to another lane (1.5s ambush wave in Laning)' : 'Swap used for this Laning phase'}
                     className={`relative w-12 h-14 shrink-0 border overflow-hidden flex items-center justify-center bg-black ${
                       canSwapNow ? 'border-stone-600 hover:border-amber-300 cursor-pointer' : 'border-stone-800 opacity-75 cursor-not-allowed'
                     }`}
@@ -964,7 +991,7 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
 
                     <div className="flex items-center justify-between text-[9px] mt-0.5">
                       <span className="text-stone-400">
-                        {stats.waveCount}x {card.unitName} ? +{stats.resourcePerSec}R/s
+                        {stats.waveCount}x {card.unitName} {'\u00b7'} +{stats.resourcePerSec}R/s
                       </span>
                       <span
                         className={
@@ -979,30 +1006,66 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
                       </span>
                     </div>
 
-                    {/* Actions */}
+                    {/* Active Directives + Rank Upgrade */}
                     <div className="flex items-center justify-between gap-1 mt-1.5">
-                      <span className="text-[8px] text-stone-500">
-                        HP {stats.hp} · DMG {stats.damage}
-                      </span>
                       <div className="flex items-center gap-1">
-                        {upgCost !== null && (
-                          <button
-                            type="button"
-                            disabled={!canUpg}
-                            onClick={() => {
-                              upgradeGeneral(st, 'player', card.id);
-                              setHudPulse((n) => n + 1);
-                            }}
-                            className={`px-1.5 py-0.5 text-[9px] border ${
-                              canUpg
-                                ? 'border-amber-500 bg-amber-950/60 hover:bg-amber-900/70 text-amber-200 cursor-pointer'
-                                : 'border-stone-800 bg-black/40 text-stone-600 cursor-not-allowed'
-                            }`}
-                          >
-                            ↑{upgCost}
-                          </button>
-                        )}
+                        <button
+                          type="button"
+                          disabled={!canReinforce}
+                          title={`Deploy an instant bonus half-wave in ${LANE_LABELS[lane]} (${REINFORCE_COST} Res)`}
+                          onClick={() => {
+                            if (triggerReinforce(st, 'player', lane)) setHudPulse((n) => n + 1);
+                          }}
+                          className={`px-1.5 py-0.5 text-[8px] uppercase border ${
+                            canReinforce
+                              ? 'border-emerald-500/90 bg-emerald-950/60 hover:bg-emerald-900/70 text-emerald-200 cursor-pointer'
+                              : 'border-stone-800 bg-black/40 text-stone-500 cursor-not-allowed'
+                          }`}
+                        >
+                          {pTeam.reinforceCd[lane] > 0
+                            ? `REINF ${Math.ceil(pTeam.reinforceCd[lane])}s`
+                            : `+WAVE ${REINFORCE_COST}`}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!canSurge}
+                          title={`Siege Surge in ${LANE_LABELS[lane]}: +35% speed & +40% structure damage for 8s (${SURGE_COST} Res)`}
+                          onClick={() => {
+                            if (triggerSiegeSurge(st, 'player', lane)) setHudPulse((n) => n + 1);
+                          }}
+                          className={`px-1.5 py-0.5 text-[8px] uppercase border ${
+                            isSurging
+                              ? 'border-amber-300 bg-amber-900/70 text-amber-100 font-bold'
+                              : canSurge
+                                ? 'border-amber-600/90 bg-amber-950/60 hover:bg-amber-900/70 text-amber-200 cursor-pointer'
+                                : 'border-stone-800 bg-black/40 text-stone-500 cursor-not-allowed'
+                          }`}
+                        >
+                          {isSurging
+                            ? `SURGE ${Math.ceil(pTeam.surgeTimer[lane])}s`
+                            : pTeam.surgeCd[lane] > 0
+                              ? `CD ${Math.ceil(pTeam.surgeCd[lane])}s`
+                              : `SURGE ${SURGE_COST}`}
+                        </button>
                       </div>
+
+                      {upgCost !== null && (
+                        <button
+                          type="button"
+                          disabled={!canUpg}
+                          onClick={() => {
+                            upgradeGeneral(st, 'player', card.id);
+                            setHudPulse((n) => n + 1);
+                          }}
+                          className={`px-1.5 py-0.5 text-[9px] border ${
+                            canUpg
+                              ? 'border-amber-500 bg-amber-950/60 hover:bg-amber-900/70 text-amber-200 cursor-pointer'
+                              : 'border-stone-800 bg-black/40 text-stone-600 cursor-not-allowed'
+                          }`}
+                        >
+                          {'\u2191'}{upgCost}
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -1011,8 +1074,18 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
                 <div className="mt-1.5 pt-1 border-t border-stone-800/80 grid grid-cols-2 gap-2 text-[8px] font-mono">
                   <div>
                     <div className="flex justify-between text-stone-400 mb-0.5">
-                      <span>PUSH</span>
-                      <span className={pushPct >= 55 ? 'text-emerald-400' : pushPct <= 45 ? 'text-purple-300' : 'text-stone-400'}>
+                      <span>{holdsBridge ? `BRIDGE +${BRIDGE_CONTROL_INCOME}R/s` : 'PUSH'}</span>
+                      <span
+                        className={
+                          holdsBridge
+                            ? 'text-red-300 font-bold'
+                            : pushPct >= 55
+                              ? 'text-emerald-400'
+                              : pushPct <= 45
+                                ? 'text-purple-300'
+                                : 'text-stone-400'
+                        }
+                      >
                         {pushPct}%
                       </span>
                     </div>
@@ -1033,11 +1106,10 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
                   </div>
                 </div>
 
-                {/* Infrastructure Snowball Meter when active on this lane */}
                 {isInfra && (
                   <div className="mt-1.5 pt-1 border-t border-emerald-900/70 flex items-center justify-between gap-2 text-[9px] font-mono">
                     <span className="text-emerald-300">
-                      INFRA TAX (-40% wave) ? Pads {builtPads}/3
+                      INFRA TAX (-40% wave) {'\u00b7'} Pads {builtPads}/3
                     </span>
                     <div className="w-20 h-1.5 bg-black border border-emerald-800">
                       <div
@@ -1071,7 +1143,7 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
               </div>
             </div>
             <div className="flex items-center gap-1 shrink-0">
-                            {infraCard.rank < 3 && (
+              {infraCard.rank < 3 && (
                 <button
                   type="button"
                   disabled={pTeam.resources < GENERAL_RANK_COSTS[infraCard.rank as 1 | 2]}
@@ -1085,7 +1157,7 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
                       : 'border-stone-800 text-stone-600 cursor-not-allowed'
                   }`}
                 >
-                  ?{GENERAL_RANK_COSTS[infraCard.rank as 1 | 2]}
+                  {'\u2191'}{GENERAL_RANK_COSTS[infraCard.rank as 1 | 2]}
                 </button>
               )}
             </div>
@@ -1120,7 +1192,7 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
         </div>
 
         {/* Delayed Intel & Event Ticker */}
-        <div className="flex-1 min-h-[100px] flex flex-col bg-[#0b0707] overflow-hidden">
+        <div className="flex-1 min-h-[96px] flex flex-col bg-[#0b0707] overflow-hidden">
           <div className="px-2.5 py-1 border-b border-[#2e1c16] text-[9px] font-mono uppercase tracking-widest text-stone-400 flex justify-between">
             <span>Intel &amp; Phase Log</span>
             <span>{formatClock(st.elapsed)}</span>
@@ -1171,25 +1243,21 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
 
             <div className="space-y-2.5 text-[11px] text-stone-300 leading-relaxed max-h-[380px] overflow-y-auto pr-1">
               <div className="bg-black/45 border border-stone-800 p-3">
-                <div className="text-amber-300 font-bold uppercase mb-1">1. Goal &amp; 3 MOBA Lanes</div>
-                Destroy the enemy Nexus in the top-right corner. Your three combat Generals automatically spawn unit waves and generate Resources down TOP, MID, and BOT lanes.
+                <div className="text-amber-300 font-bold uppercase mb-1">1. Goal, Bridge Control &amp; Combat Triangle</div>
+                Destroy the enemy Nexus in the top-right corner.{' '}
+                <span className="text-sky-400 font-bold">Defense</span> &gt;{' '}
+                <span className="text-amber-400 font-bold">Rush</span> &gt;{' '}
+                <span className="text-red-400 font-bold">Attack</span> &gt;{' '}
+                <span className="text-sky-400 font-bold">Defense</span> (+38% damage dealt, -28% taken). Holding a lane past the river bridge pays{' '}
+                <span className="text-red-300 font-bold">+{BRIDGE_CONTROL_INCOME} Res/s</span>.
               </div>
               <div className="bg-black/45 border border-stone-800 p-3">
-                <div className="text-amber-300 font-bold uppercase mb-1">2. Combat Triangle</div>
-                <span className="text-sky-400 font-bold">Defense</span> beats{' '}
-                <span className="text-amber-400 font-bold">Rush</span> ?{' '}
-                <span className="text-amber-400 font-bold">Rush</span> beats{' '}
-                <span className="text-red-400 font-bold">Attack</span> ?{' '}
-                <span className="text-red-400 font-bold">Attack</span> beats{' '}
-                <span className="text-sky-400 font-bold">Defense</span> (+50% damage dealt, -35% taken).
+                <div className="text-emerald-300 font-bold uppercase mb-1">2. Proactive Laning Directives</div>
+                Spend Resources during Laning to seize tempo: <span className="text-emerald-200">+WAVE ({REINFORCE_COST}R)</span> drops an instant bonus half-wave; <span className="text-amber-200">SURGE ({SURGE_COST}R)</span> boosts lane speed (+35%) and siege damage (+40%) for 8s; <span className="text-sky-200">Recon Sweep ({RECON_COST}R)</span> clears the 10-second fog immediately.
               </div>
               <div className="bg-black/45 border border-stone-800 p-3">
-                <div className="text-emerald-300 font-bold uppercase mb-1">3. Infrastructure Snowball</div>
-                Attach Infrastructure to one lane (or none). It sacrifices ~40% of that lane?s spawned units to construct Bone Extractors (+Resources) and Effigy Turrets / Siege Bastions on the 3 lane pads.
-              </div>
-              <div className="bg-black/45 border border-stone-800 p-3">
-                <div className="text-red-300 font-bold uppercase mb-1">4. 15s Planning / 45s Laning &amp; 10s Intel Delay</div>
-                During <span className="text-amber-200">Planning (15s)</span>, swap Generals and pick Infrastructure freely (press Space to skip ahead). During <span className="text-red-200">Laning (45s)</span>, you get 1 General swap and 1 Infrastructure change?and your opponent is only informed <span className="text-amber-200">10 seconds after</span> you make the move. The AI plays by the exact same 10-second delay.
+                <div className="text-red-300 font-bold uppercase mb-1">3. 15s Planning / 45s Laning &amp; 10s Ambush Window</div>
+                <span className="text-amber-200">Planning (15s)</span> freezes combat so you can freely arrange Generals and Infrastructure. During <span className="text-red-200">Laning (45s)</span>, your single General swap triggers an <span className="text-amber-200">Ambush Spike</span> (next wave deploys in 1.5s) while enemy intel lags by 10 seconds.
               </div>
             </div>
           </div>
@@ -1214,6 +1282,33 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
             >
               Resume
             </button>
+            <div className="bg-black/55 border border-stone-800 p-2.5 text-left font-mono space-y-1.5">
+              <div className="flex items-center justify-between text-[10px] uppercase">
+                <span className="text-stone-300">Game Speed</span>
+                <span className="text-amber-300 font-bold">{Math.round(gameSpeed * 100)}%</span>
+              </div>
+              <input
+                type="range"
+                min={50}
+                max={200}
+                step={5}
+                value={Math.round(gameSpeed * 100)}
+                onChange={(e) => {
+                  const val = Number(e.target.value) / 100;
+                  gameSpeedRef.current = val;
+                  setGameSpeed(val);
+                  if (stateRef.current) {
+                    stateRef.current.gameSpeed = val;
+                  }
+                }}
+                className="w-full accent-amber-400 cursor-pointer"
+              />
+              <div className="flex justify-between text-[9px] text-stone-500">
+                <span>50%</span>
+                <span>100%</span>
+                <span>200%</span>
+              </div>
+            </div>
             <button
               type="button"
               onClick={() => {

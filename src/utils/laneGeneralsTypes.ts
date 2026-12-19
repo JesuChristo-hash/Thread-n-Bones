@@ -13,6 +13,15 @@ export const PLANNING_DURATION = 15;
 export const LANING_DURATION = 45;
 export const INTEL_DELAY_SEC = 10;
 
+export const REINFORCE_COST = 55;
+export const REINFORCE_CD = 12;
+export const SURGE_COST = 70;
+export const SURGE_CD = 18;
+export const SURGE_DURATION = 8;
+export const RECON_COST = 45;
+export const RECON_CD = 15;
+export const BRIDGE_CONTROL_INCOME = 3;
+
 export type GeneralModId =
   | 'bloodlust'
   | 'armored'
@@ -126,7 +135,7 @@ export interface LaneFx {
   id: string;
   x: number;
   y: number;
-  kind: 'hit' | 'kill' | 'build' | 'sacrifice' | 'nexus';
+  kind: 'hit' | 'kill' | 'build' | 'sacrifice' | 'nexus' | 'surge' | 'recon';
   age: number;
   duration: number;
   radius: number;
@@ -163,6 +172,7 @@ export type LaneSfxEvent =
   | 'attack'
   | 'kill'
   | 'upgrade'
+  | 'surge'
   | 'victory'
   | 'defeat';
 
@@ -184,6 +194,10 @@ export interface TeamLaneState {
   infraLane: LaneId | null;
   infraProgress: Record<LaneId, number>;
   waveTimers: Record<LaneId, number>;
+  reinforceCd: Record<LaneId, number>;
+  surgeCd: Record<LaneId, number>;
+  surgeTimer: Record<LaneId, number>;
+  reconCd: number;
   swapsUsedThisPhase: number;
   infraChangesUsedThisPhase: number;
   perceivedEnemyLanes: Record<LaneId, string>;
@@ -206,6 +220,7 @@ export interface LaneGameState {
   round: number;
   phase: MatchPhase;
   phaseTimer: number;
+  laneControl: Record<LaneId, Team | 'neutral'>;
   nexuses: Record<Team, NexusState>;
   teams: Record<Team, TeamLaneState>;
   structures: LaneStructure[];

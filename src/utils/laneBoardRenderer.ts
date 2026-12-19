@@ -820,6 +820,43 @@ export function drawBoardLiveAtmosphere(
     ctx.restore();
   }
 
+  // 2b. Bridge Control Territory Glow & Active Siege Surge Lane Rails
+  const laneOrder: LaneId[] = ['top', 'mid', 'bot'];
+  laneOrder.forEach((lane, idx) => {
+    const ctrl = st.laneControl[lane];
+    const br = BRIDGES[idx];
+    if (ctrl !== 'neutral' && br) {
+      ctx.save();
+      ctx.translate(br.x, br.y);
+      ctx.rotate(br.angle);
+      const pulse = 0.55 + Math.sin(t * 3.8 + idx) * 0.25;
+      ctx.strokeStyle =
+        ctrl === 'player'
+          ? `rgba(248, 113, 113, ${pulse.toFixed(2)})`
+          : `rgba(192, 132, 252, ${pulse.toFixed(2)})`;
+      ctx.lineWidth = 3;
+      ctx.strokeRect(-br.length * 0.5 + 2, -br.width * 0.5 + 2, br.length - 4, br.width - 4);
+      ctx.restore();
+    }
+
+    const pSurge = st.teams.player.surgeTimer[lane] > 0;
+    const eSurge = st.teams.enemy.surgeTimer[lane] > 0;
+    if (pSurge || eSurge) {
+      const pts = trimPolyline(LANE_WAYPOINTS[lane], 94, 94);
+      ctx.save();
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+      ctx.strokeStyle = pSurge ? 'rgba(251, 191, 36, 0.55)' : 'rgba(216, 180, 254, 0.45)';
+      ctx.lineWidth = 4;
+      ctx.setLineDash([14, 10]);
+      ctx.lineDashOffset = -t * 48;
+      ctx.stroke();
+      ctx.restore();
+    }
+  });
+
   // 3. Flickering Brazier Firelight & Embers around both Nexuses
   for (let i = 0; i < BRAZIERS.length; i++) {
     const br = BRAZIERS[i];

@@ -13,6 +13,7 @@ import {
   STRUCTURE_SPECS,
 } from '../data/laneGeneralsData';
 import {
+  BRIDGE_CONTROL_INCOME,
   CombatCategory,
   GeneralCard,
   GeneralModId,
@@ -25,6 +26,13 @@ import {
   LaneUnit,
   LANING_DURATION,
   PLANNING_DURATION,
+  RECON_CD,
+  RECON_COST,
+  REINFORCE_CD,
+  REINFORCE_COST,
+  SURGE_CD,
+  SURGE_COST,
+  SURGE_DURATION,
   Team,
   TeamLaneState,
 } from './laneGeneralsTypes';
@@ -88,22 +96,23 @@ function createTeamLaneState(team: Team, enemyGenerals: Record<string, GeneralCa
   const p = team === 'player' ? 'p' : 'e';
   const ep = team === 'player' ? 'e' : 'p';
   const enemyIds = Object.keys(enemyGenerals);
-  const eTop = enemyIds.find((id) => id === `${ep}_defense`) || `${ep}_defense`;
-  const eMid = enemyIds.find((id) => id === `${ep}_attack`) || `${ep}_attack`;
-  const eBot = enemyIds.find((id) => id === `${ep}_rush`) || `${ep}_rush`;
+  const eTop = enemyIds.find((id) => id === `${ep}_rush`) || `${ep}_rush`;
+  const eMid = enemyIds.find((id) => id === `${ep}_defense`) || `${ep}_defense`;
+  const eBot = enemyIds.find((id) => id === `${ep}_attack`) || `${ep}_attack`;
 
   return {
     team,
     resources: 120,
     generals,
-    lanes:
-      team === 'player'
-        ? { top: `${p}_rush`, mid: `${p}_defense`, bot: `${p}_attack` }
-        : { top: `${p}_defense`, mid: `${p}_attack`, bot: `${p}_rush` },
+    lanes: { top: `${p}_rush`, mid: `${p}_defense`, bot: `${p}_attack` },
     infraGeneralId: `${p}_infra`,
     infraLane: null,
     infraProgress: { top: 0, mid: 0, bot: 0 },
-    waveTimers: { top: 1.5, mid: 2.0, bot: 2.5 },
+    waveTimers: { top: 2.0, mid: 2.0, bot: 2.0 },
+    reinforceCd: { top: 0, mid: 0, bot: 0 },
+    surgeCd: { top: 0, mid: 0, bot: 0 },
+    surgeTimer: { top: 0, mid: 0, bot: 0 },
+    reconCd: 0,
     swapsUsedThisPhase: 0,
     infraChangesUsedThisPhase: 0,
     perceivedEnemyLanes:
@@ -130,7 +139,7 @@ export function createInitialLaneState(): LaneGameState {
   playerTeam.generals = playerGens;
   enemyTeam.generals = enemyGens;
 
-  const st: LaneGameState = {
+  return {
     tick: 0,
     elapsed: 0,
     paused: false,
@@ -139,6 +148,7 @@ export function createInitialLaneState(): LaneGameState {
     round: 1,
     phase: 'PLANNING',
     phaseTimer: PLANNING_DURATION,
+    laneControl: { top: 'neutral', mid: 'neutral', bot: 'neutral' },
     nexuses: {
       player: {
         team: 'player',
@@ -170,19 +180,17 @@ export function createInitialLaneState(): LaneGameState {
       {
         id: 'log_0',
         time: 0,
-        text: 'Round 1 Planning (15s): Swap Generals freely & pick 1 Infrastructure lane (or none).',
+        text: 'Round 1 Planning (15s): Set your lanes & optional Infrastructure. Control river bridges for +3 Res/s.',
         tone: 'phase',
       },
     ],
-    aiTimer: 2.2,
+    aiTimer: 1.5,
     aiRandomSwapAt: 15,
     aiPendingReaction: false,
     aiCounterDuration: { top: 0, mid: 0, bot: 0 },
     nextId: 10,
     pendingSfx: [],
   };
-
-  return st;
 }
 
 export function getGeneralEffectiveStats(card: GeneralCard) {
@@ -224,6 +232,13 @@ export function swapGenerals(
 
   if (st.phase === 'LANING') {
     ts.swapsUsedThisPhase += 1;
+
+    // Ambush Tempo Spike: snap both swapped lanes to <= 1.5s so the covert wave hits inside the 10s blind window
+    ts.waveTimers[laneA] = Math.min(ts.waveTimers[laneA], 1.5);
+    ts.waveTimers[laneB] = Math.min(ts.waveTimers[laneB], 1.5);
+    const nex = st.nexuses[team];
+    spawnFx(st, nex.x, nex.y, 'surge', 46, 0.55);
+
     const other: Team = team === 'player' ? 'enemy' : 'player';
     const catA = CATEGORY_META[ts.generals[ts.lanes[laneA]].category].label;
     const catB = CATEGORY_META[ts.generals[ts.lanes[laneB]].category].label;
@@ -238,8 +253,16 @@ export function swapGenerals(
       laneB,
       snapshotLanes: { ...ts.lanes },
       snapshotInfra: ts.infraLane,
-      message: `INTEL (10s delay): Enemy swapped ${LANE_LABELS[laneA]} (${catA}) ? ${LANE_LABELS[laneB]} (${catB}).`,
+      message: `INTEL (10s delay): Enemy swapped ${LANE_LABELS[laneA]} (${catA}) <-> ${LANE_LABELS[laneB]} (${catB}).`,
     });
+
+    if (team === 'player') {
+      pushLog(
+        st,
+        `Ambush swap: ${LANE_LABELS[laneA]} <-> ${LANE_LABELS[laneB]} waves deploying in 1.5s (10s enemy blind window).`,
+        'phase'
+      );
+    }
   }
 
   pushSfx(st, 'swap', team);
@@ -278,6 +301,94 @@ export function setInfraLane(
   }
 
   pushSfx(st, 'infra', team);
+  return true;
+}
+
+export function triggerReinforce(
+  st: LaneGameState,
+  team: Team,
+  lane: LaneId
+): boolean {
+  if (st.winner || st.phase !== 'LANING') return false;
+  const ts = st.teams[team];
+  if (ts.resources < REINFORCE_COST || ts.reinforceCd[lane] > 0) return false;
+  const card = ts.generals[ts.lanes[lane]];
+  if (!card || card.category === 'infrastructure') return false;
+
+  const stats = getGeneralEffectiveStats(card);
+  const count = Math.max(1, Math.ceil(stats.waveCount * 0.5));
+  const deployed = deployLaneUnits(st, team, lane, card, count, 12);
+  if (deployed <= 0) return false;
+
+  ts.resources -= REINFORCE_COST;
+  ts.reinforceCd[lane] = REINFORCE_CD;
+  const nex = st.nexuses[team];
+  spawnFx(st, nex.x, nex.y, 'build', 40, 0.5);
+  pushSfx(st, 'upgrade', team);
+  if (team === 'player') {
+    pushLog(
+      st,
+      `Reinforced ${LANE_LABELS[lane]} with ${deployed}x ${card.unitName} (-${REINFORCE_COST} Res).`,
+      'infra'
+    );
+  }
+  return true;
+}
+
+export function triggerSiegeSurge(
+  st: LaneGameState,
+  team: Team,
+  lane: LaneId
+): boolean {
+  if (st.winner || st.phase !== 'LANING') return false;
+  const ts = st.teams[team];
+  if (ts.resources < SURGE_COST || ts.surgeCd[lane] > 0) return false;
+
+  ts.resources -= SURGE_COST;
+  ts.surgeCd[lane] = SURGE_CD;
+  ts.surgeTimer[lane] = SURGE_DURATION;
+
+  for (const u of st.units) {
+    if (u.team === team && u.lane === lane && u.hp > 0) {
+      spawnFx(st, u.x, u.y, 'surge', 24, 0.5);
+    }
+  }
+  pushSfx(st, 'surge', team);
+  if (team === 'player') {
+    pushLog(
+      st,
+      `Siege Surge active in ${LANE_LABELS[lane]} for ${SURGE_DURATION}s (+35% SPD, +40% Siege DMG).`,
+      'phase'
+    );
+  }
+  return true;
+}
+
+export function triggerReconSweep(st: LaneGameState, team: Team): boolean {
+  if (st.winner || st.phase !== 'LANING') return false;
+  const ts = st.teams[team];
+  if (ts.resources < RECON_COST || ts.reconCd > 0) return false;
+
+  const other: Team = team === 'player' ? 'enemy' : 'player';
+  const enemy = st.teams[other];
+
+  ts.resources -= RECON_COST;
+  ts.reconCd = RECON_CD;
+  ts.perceivedEnemyLanes = { ...enemy.lanes };
+  ts.perceivedEnemyInfra = enemy.infraLane;
+  st.delayedIntel = st.delayedIntel.filter((ev) => ev.forTeam !== team);
+
+  spawnFx(st, 600, 410, 'recon', 110, 0.7);
+  pushSfx(st, 'intel', team);
+
+  if (team === 'player') {
+    const eGens = enemy.generals;
+    pushLog(
+      st,
+      `RECON SWEEP: Live Enemy — TOP ${CATEGORY_META[eGens[enemy.lanes.top].category].label}, MID ${CATEGORY_META[eGens[enemy.lanes.mid].category].label}, BOT ${CATEGORY_META[eGens[enemy.lanes.bot].category].label}${enemy.infraLane ? ` · Infra ${LANE_LABELS[enemy.infraLane]}` : ' · No Infra'}.`,
+      'intel'
+    );
+  }
   return true;
 }
 
@@ -328,12 +439,14 @@ export function setGeneralMod(
 
 export function skipPlanningPhase(st: LaneGameState): void {
   if (st.phase !== 'PLANNING' || st.winner) return;
-  runAiPlanningChoices(st);
   enterLaningPhase(st);
 }
 
 // === PHASE TRANSITIONS ===
 function enterLaningPhase(st: LaneGameState): void {
+  // Lock AI Planning commitments right as Laning starts (no early sneak eco, strictly using prior intel)
+  runAiPlanningChoices(st);
+
   st.phase = 'LANING';
   st.phaseTimer = LANING_DURATION;
 
@@ -353,14 +466,14 @@ function enterLaningPhase(st: LaneGameState): void {
   st.aiRandomSwapAt = 10 + Math.random() * 20;
   st.aiPendingReaction = false;
   st.aiCounterDuration = { top: 0, mid: 0, bot: 0 };
-  st.aiTimer = 1.2;
+  st.aiTimer = 1.5;
 
   const eLanes = st.teams.enemy.lanes;
   const eGens = st.teams.enemy.generals;
   const eInf = st.teams.enemy.infraLane;
   pushLog(
     st,
-    `Round ${st.round} LANING (45s): Enemy opens TOP ${CATEGORY_META[eGens[eLanes.top].category].label}, MID ${CATEGORY_META[eGens[eLanes.mid].category].label}, BOT ${CATEGORY_META[eGens[eLanes.bot].category].label}${eInf ? ` ? Infra ${LANE_LABELS[eInf]}` : ''}.`,
+    `Round ${st.round} LANING (45s): Enemy opens TOP ${CATEGORY_META[eGens[eLanes.top].category].label}, MID ${CATEGORY_META[eGens[eLanes.mid].category].label}, BOT ${CATEGORY_META[eGens[eLanes.bot].category].label}${eInf ? ` · Infra ${LANE_LABELS[eInf]}` : ''}.`,
     'phase'
   );
   pushSfx(st, 'phase');
@@ -370,16 +483,17 @@ function enterPlanningPhase(st: LaneGameState): void {
   st.round += 1;
   st.phase = 'PLANNING';
   st.phaseTimer = PLANNING_DURATION;
-  st.teams.player.swapsUsedThisPhase = 0;
-  st.teams.player.infraChangesUsedThisPhase = 0;
-  st.teams.enemy.swapsUsedThisPhase = 0;
-  st.teams.enemy.infraChangesUsedThisPhase = 0;
+  for (const team of ['player', 'enemy'] as Team[]) {
+    const ts = st.teams[team];
+    ts.swapsUsedThisPhase = 0;
+    ts.infraChangesUsedThisPhase = 0;
+  }
   st.delayedIntel = [];
-  st.aiTimer = 3.0;
+  st.aiTimer = 2.0;
 
   pushLog(
     st,
-    `Round ${st.round} PLANNING (15s): Reassign Generals & Infrastructure freely before the next wave cycle.`,
+    `Round ${st.round} PLANNING (15s): Simulation paused — reassign Generals & Infrastructure before the next wave cycle.`,
     'phase'
   );
   pushSfx(st, 'phase');
@@ -429,7 +543,6 @@ function buildOrRepairInfraPad(st: LaneGameState, team: Team, lane: LaneId): voi
     }
   }
 
-  // All 3 pads built: repair damaged pads and pay a snowball resource dividend
   let repaired = false;
   for (const s of st.structures) {
     if (s.team === team && s.lane === lane && s.hp < s.maxHp) {
@@ -442,37 +555,25 @@ function buildOrRepairInfraPad(st: LaneGameState, team: Team, lane: LaneId): voi
   ts.resources += dividend;
   ts.stats.resourcesEarned += dividend;
   if (team === 'player' && !repaired) {
-    pushLog(st, `${LANE_LABELS[lane]} Infrastructure maxed ? +${dividend} bonus Resources.`, 'infra');
+    pushLog(st, `${LANE_LABELS[lane]} Infrastructure maxed — +${dividend} bonus Resources.`, 'infra');
   }
 }
 
-function spawnLaneWave(st: LaneGameState, team: Team, lane: LaneId): void {
+function deployLaneUnits(
+  st: LaneGameState,
+  team: Team,
+  lane: LaneId,
+  card: GeneralCard,
+  desiredCount: number,
+  laneCap: number
+): number {
   const ts = st.teams[team];
-  const genId = ts.lanes[lane];
-  const card = ts.generals[genId];
-  if (!card || card.category === 'infrastructure') return;
-
   const stats = getGeneralEffectiveStats(card);
-  let count = stats.waveCount;
-
-  // Infrastructure taxes ~40% of spawned units in this lane to construct buildings
-  if (ts.infraLane === lane) {
-    const infraCard = ts.generals[ts.infraGeneralId];
-    const infraStats = getGeneralEffectiveStats(infraCard);
-    const taxed = Math.max(1, Math.round(count * 0.4));
-    count = Math.max(1, count - taxed);
-    ts.stats.unitsTaxedForInfra += taxed;
-
-    const buildGain = 42 * infraStats.buildSpeedMul;
-    ts.infraProgress[lane] += buildGain;
-    const nexus = st.nexuses[team];
-    spawnFx(st, nexus.x, nexus.y, 'sacrifice', 24, 0.45);
-
-    if (ts.infraProgress[lane] >= 100) {
-      ts.infraProgress[lane] -= 100;
-      buildOrRepairInfraPad(st, team, lane);
-    }
-  }
+  const liveInLane = st.units.filter(
+    (u) => u.team === team && u.lane === lane && u.hp > 0
+  ).length;
+  const count = Math.min(desiredCount, Math.max(0, laneCap - liveInLane));
+  if (count <= 0) return 0;
 
   const path = getLanePath(lane, team);
   const start = path[0];
@@ -510,6 +611,61 @@ function spawnLaneWave(st: LaneGameState, team: Team, lane: LaneId): void {
     st.units.push(u);
     ts.stats.unitsSpawned += 1;
   }
+  return count;
+}
+
+function spawnLaneWave(st: LaneGameState, team: Team, lane: LaneId): void {
+  const ts = st.teams[team];
+  const genId = ts.lanes[lane];
+  const card = ts.generals[genId];
+  if (!card || card.category === 'infrastructure') return;
+
+  const stats = getGeneralEffectiveStats(card);
+  let count = stats.waveCount;
+
+  if (ts.infraLane === lane) {
+    const infraCard = ts.generals[ts.infraGeneralId];
+    const infraStats = getGeneralEffectiveStats(infraCard);
+    const taxed = Math.max(1, Math.round(count * 0.4));
+    count = Math.max(1, count - taxed);
+    ts.stats.unitsTaxedForInfra += taxed;
+
+    const buildGain = 42 * infraStats.buildSpeedMul;
+    ts.infraProgress[lane] += buildGain;
+    const nexus = st.nexuses[team];
+    spawnFx(st, nexus.x, nexus.y, 'sacrifice', 24, 0.45);
+
+    if (ts.infraProgress[lane] >= 100) {
+      ts.infraProgress[lane] -= 100;
+      buildOrRepairInfraPad(st, team, lane);
+    }
+  }
+
+  deployLaneUnits(st, team, lane, card, count, 10);
+}
+
+// === MIDPOINT BRIDGE CONTROL ===
+function updateLaneControl(st: LaneGameState): void {
+  const pNex = st.nexuses.player;
+  const eNex = st.nexuses.enemy;
+
+  for (const lane of LANE_IDS) {
+    let playerPast = false;
+    let enemyPast = false;
+
+    for (const u of st.units) {
+      if (u.lane !== lane || u.hp <= 0) continue;
+      const dP = dist(u.x, u.y, pNex.x, pNex.y);
+      const dE = dist(u.x, u.y, eNex.x, eNex.y);
+      const progFromPlayer = dP / Math.max(1, dP + dE);
+      if (u.team === 'player' && progFromPlayer > 0.5) playerPast = true;
+      if (u.team === 'enemy' && progFromPlayer < 0.5) enemyPast = true;
+    }
+
+    if (playerPast && !enemyPast) st.laneControl[lane] = 'player';
+    else if (enemyPast && !playerPast) st.laneControl[lane] = 'enemy';
+    else st.laneControl[lane] = 'neutral';
+  }
 }
 
 // === COMBAT ===
@@ -535,7 +691,7 @@ function applyDamageToUnit(
       attackerUnit.hp = Math.min(attackerUnit.maxHp, attackerUnit.hp + dmg * 0.2);
     }
     if (attackerUnit.range <= 42 && target.mods.includes('sharp_quills')) {
-      attackerUnit.hp -= 10;
+      attackerUnit.hp -= 8;
       if (attackerUnit.hp <= 0) {
         spawnFx(st, attackerUnit.x, attackerUnit.y, 'kill', 16, 0.35);
       }
@@ -558,9 +714,12 @@ function stepUnits(st: LaneGameState, dt: number): void {
     if (u.attackTimer > 0) u.attackTimer = Math.max(0, u.attackTimer - dt);
 
     const enemyTeam: Team = u.team === 'player' ? 'enemy' : 'player';
+    const isSurging = st.teams[u.team].surgeTimer[u.lane] > 0;
+    const effSpeed = isSurging ? u.speed * 1.35 : u.speed;
+    const combatDmgMul = isSurging ? 1.15 : 1;
+    const siegeSurgeMul = isSurging ? 1.4 : 1;
     const aggroR = Math.max(120, u.range + 55);
 
-    // 1. Acquire nearest enemy unit in same lane (or very close)
     let tgtUnit: LaneUnit | null = null;
     let bestUd = aggroR;
     for (const o of st.units) {
@@ -573,7 +732,6 @@ function stepUnits(st: LaneGameState, dt: number): void {
       }
     }
 
-    // 2. Acquire nearest enemy lane structure
     let tgtStr: LaneStructure | null = null;
     if (!tgtUnit) {
       let bestSd = aggroR + 25;
@@ -587,7 +745,6 @@ function stepUnits(st: LaneGameState, dt: number): void {
       }
     }
 
-    // 3. Check enemy Nexus
     const enemyNexus = st.nexuses[enemyTeam];
     const dNexus = dist(u.x, u.y, enemyNexus.x, enemyNexus.y);
 
@@ -611,13 +768,20 @@ function stepUnits(st: LaneGameState, dt: number): void {
               targetId: tgtUnit.id,
               targetKind: 'unit',
               speed: 340,
-              damage: u.damage,
+              damage: u.damage * combatDmgMul,
               attackerCategory: u.category,
-              color: CATEGORY_META[u.category].color,
+              color: isSurging ? '#fbbf24' : CATEGORY_META[u.category].color,
               touchOfDeath: u.mods.includes('touch_of_death'),
             });
           } else {
-            applyDamageToUnit(st, tgtUnit, u.damage, u.category, u, u.mods.includes('touch_of_death'));
+            applyDamageToUnit(
+              st,
+              tgtUnit,
+              u.damage * combatDmgMul,
+              u.category,
+              u,
+              u.mods.includes('touch_of_death')
+            );
           }
           pushSfx(st, 'attack', u.team);
         }
@@ -631,7 +795,7 @@ function stepUnits(st: LaneGameState, dt: number): void {
         u.facing = tgtStr.x >= u.x ? 1 : -1;
         if (u.attackTimer <= 0) {
           u.attackTimer = u.attackCooldown;
-          const siegeBonus = u.category === 'attack' ? 1.35 : 1;
+          const siegeBonus = (u.category === 'attack' ? 1.35 : 1) * siegeSurgeMul;
           tgtStr.hp -= u.damage * siegeBonus;
           spawnFx(st, tgtStr.x, tgtStr.y, 'hit', 14, 0.22);
           if (tgtStr.hp <= 0) {
@@ -649,7 +813,7 @@ function stepUnits(st: LaneGameState, dt: number): void {
       u.facing = enemyNexus.x >= u.x ? 1 : -1;
       if (u.attackTimer <= 0) {
         u.attackTimer = u.attackCooldown;
-        const siegeBonus = u.category === 'attack' ? 1.25 : 1;
+        const siegeBonus = (u.category === 'attack' ? 1.25 : 1) * siegeSurgeMul;
         enemyNexus.hp = Math.max(0, enemyNexus.hp - u.damage * siegeBonus);
         spawnFx(st, enemyNexus.x, enemyNexus.y, 'nexus', 26, 0.3);
         pushSfx(st, 'attack', u.team);
@@ -670,13 +834,12 @@ function stepUnits(st: LaneGameState, dt: number): void {
       const dy = moveGoal.y - u.y;
       const d = Math.hypot(dx, dy);
       if (d > 1) {
-        vx = (dx / d) * u.speed;
-        vy = (dy / d) * u.speed;
+        vx = (dx / d) * effSpeed;
+        vy = (dy / d) * effSpeed;
         u.facing = dx >= 0 ? 1 : -1;
       }
     }
 
-    // Light local separation so waves fan out cleanly in lane
     let sepX = 0;
     let sepY = 0;
     const sepWeight = fighting ? 24 : 52;
@@ -702,7 +865,6 @@ function stepUnits(st: LaneGameState, dt: number): void {
 }
 
 function stepStructuresAndNexuses(st: LaneGameState, dt: number): void {
-  // Lane structures generate resources & defend
   for (const s of st.structures) {
     if (s.hp <= 0) continue;
     if (s.resourcePerSec > 0) {
@@ -745,7 +907,6 @@ function stepStructuresAndNexuses(st: LaneGameState, dt: number): void {
     }
   }
 
-  // Nexuses have light self-defense shots
   for (const team of ['player', 'enemy'] as Team[]) {
     const nex = st.nexuses[team];
     if (nex.hp <= 0) continue;
@@ -837,7 +998,7 @@ function stepDelayedIntel(st: LaneGameState): void {
   st.delayedIntel = remaining;
 }
 
-// === HONEST AI (Reads strictly from perceivedEnemyLanes / perceivedEnemyInfra) ===
+// === HONEST AI (Same rules, same 10s delay, fair Round 1 opening & capped 2-lane Planning counters) ===
 function desiredCounterCategory(enemyCat: CombatCategory): CombatCategory {
   if (enemyCat === 'rush') return 'defense';
   if (enemyCat === 'attack') return 'rush';
@@ -891,26 +1052,42 @@ function runAiPlanningChoices(st: LaneGameState): void {
   const ai = st.teams.enemy;
   const playerGens = st.teams.player.generals;
 
-  // Deterministically counter the player's last known lanes during Planning
-  for (const lane of LANE_IDS) {
+  if (st.round === 1) {
+    // Blind Round 1 shuffle so the bot doesn't open pre-countered or identical every game
+    const shuffled = [...LANE_IDS].sort(() => Math.random() - 0.5);
+    const ids = ['e_rush', 'e_defense', 'e_attack'];
+    ai.lanes[shuffled[0]] = ids[0];
+    ai.lanes[shuffled[1]] = ids[1];
+    ai.lanes[shuffled[2]] = ids[2];
+    // 50% chance to open greedy Infra on a random lane, otherwise stay aggressive on all 3 lanes
+    ai.infraLane = Math.random() < 0.5 ? LANE_IDS[Math.floor(Math.random() * LANE_IDS.length)] : null;
+    return;
+  }
+
+  // Round 2+: counter up to 2 of player's last-known lanes (leaving 1 contested/proactive lane)
+  const shuffledLanes = [...LANE_IDS].sort(() => Math.random() - 0.5);
+  let countered = 0;
+  for (const lane of shuffledLanes) {
+    if (countered >= 2) break;
     const knownPlayerGen = playerGens[ai.perceivedEnemyLanes[lane]];
     if (!knownPlayerGen || knownPlayerGen.category === 'infrastructure') continue;
     const wantCat = desiredCounterCategory(knownPlayerGen.category as CombatCategory);
     const curCat = ai.generals[ai.lanes[lane]].category;
-    if (curCat !== wantCat) {
-      const otherLane = LANE_IDS.find(
-        (l) => l !== lane && ai.generals[ai.lanes[l]].category === wantCat
-      );
-      if (otherLane) {
-        swapGenerals(st, 'enemy', lane, otherLane);
-      }
+    if (curCat === wantCat) {
+      countered += 1;
+      continue;
+    }
+    const otherLane = LANE_IDS.find(
+      (l) => l !== lane && ai.generals[ai.lanes[l]].category === wantCat
+    );
+    if (otherLane) {
+      swapGenerals(st, 'enemy', lane, otherLane);
+      countered += 1;
     }
   }
 
-  // Pick Infrastructure lane (prefer countering lane or safe lane)
   setInfraLane(st, 'enemy', pickAiInfraLane(st, false));
 
-  // Upgrade lowest-rank General if AI has surplus resources
   const upgradeable = Object.values(ai.generals)
     .filter((g) => g.rank < 3)
     .sort((a, b) => a.rank - b.rank);
@@ -954,39 +1131,47 @@ function tryAiLaningSwap(st: LaneGameState, allowRandom: boolean): boolean {
 }
 
 function stepAi(st: LaneGameState, dt: number): void {
+  if (st.phase !== 'LANING') return;
+
   const ai = st.teams.enemy;
   const playerGens = st.teams.player.generals;
 
-  // Track how long each AI lane General has countered the player's perceived General
-  if (st.phase === 'LANING') {
-    for (const lane of LANE_IDS) {
-      const pGen = playerGens[ai.perceivedEnemyLanes[lane]];
-      const aGen = ai.generals[ai.lanes[lane]];
-      const countering =
-        pGen &&
-        pGen.category !== 'infrastructure' &&
-        aGen.category !== 'infrastructure' &&
-        getRpsRelation(aGen.category as CombatCategory, pGen.category as CombatCategory) === 'advantage';
-      st.aiCounterDuration[lane] = countering ? st.aiCounterDuration[lane] + dt : 0;
-    }
+  for (const lane of LANE_IDS) {
+    const pGen = playerGens[ai.perceivedEnemyLanes[lane]];
+    const aGen = ai.generals[ai.lanes[lane]];
+    const countering =
+      pGen &&
+      pGen.category !== 'infrastructure' &&
+      aGen.category !== 'infrastructure' &&
+      getRpsRelation(aGen.category as CombatCategory, pGen.category as CombatCategory) === 'advantage';
+    st.aiCounterDuration[lane] = countering ? st.aiCounterDuration[lane] + dt : 0;
   }
 
   st.aiTimer -= dt;
   if (st.aiTimer > 0) return;
+  st.aiTimer = 1.6;
 
-  if (st.phase === 'PLANNING') {
-    st.aiTimer = 6.5;
-    runAiPlanningChoices(st);
-    return;
-  }
-
-  st.aiTimer = 1.5;
-
-  // Spend surplus resources on General rank upgrades
+  // Spend surplus on General rank upgrades or proactive Laning directives (same rules as player)
   for (const g of Object.values(ai.generals)) {
-    if (g.rank < 3 && ai.resources >= GENERAL_RANK_COSTS[g.rank as 1 | 2] + 40) {
+    if (g.rank < 3 && ai.resources >= GENERAL_RANK_COSTS[g.rank as 1 | 2] + 55) {
       upgradeGeneral(st, 'enemy', g.id);
       break;
+    }
+  }
+
+  if (ai.resources >= SURGE_COST + 45) {
+    const pushLane = LANE_IDS.find(
+      (l) => st.laneControl[l] === 'enemy' && ai.surgeCd[l] <= 0 && st.units.some((u) => u.team === 'enemy' && u.lane === l)
+    );
+    if (pushLane && Math.random() < 0.35) {
+      triggerSiegeSurge(st, 'enemy', pushLane);
+    }
+  } else if (ai.resources >= REINFORCE_COST + 45) {
+    const threatLane = LANE_IDS.find(
+      (l) => isEnemyPastMidpoint(st, l) && ai.reinforceCd[l] <= 0
+    );
+    if (threatLane && Math.random() < 0.3) {
+      triggerReinforce(st, 'enemy', threatLane);
     }
   }
 
@@ -1026,7 +1211,6 @@ export function stepLaneGame(st: LaneGameState, dt: number): void {
   st.elapsed += dt;
   st.phaseTimer -= dt;
 
-  // Phase clock transition (runs in real 1:1 time)
   if (st.phaseTimer <= 0) {
     if (st.phase === 'PLANNING') {
       enterLaningPhase(st);
@@ -1035,23 +1219,28 @@ export function stepLaneGame(st: LaneGameState, dt: number): void {
     }
   }
 
-  // Planning pauses spawning, movement, attacks, building production, and resource generation
+  // Planning pauses spawning, movement, attacks, building production, resource generation & cooldowns
   if (st.phase === 'PLANNING') {
-    stepAi(st, dt);
     return;
   }
 
-  // Scale movement, attack rate, unit production, resource generation, and building production
   const simDt = dt * st.gameSpeed;
 
-  // Passive resource income from Generals
+  updateLaneControl(st);
+
+  // Passive General income + Midpoint Bridge Control income (+3 Res/s per controlled lane)
   for (const team of ['player', 'enemy'] as Team[]) {
     const ts = st.teams[team];
     let income = 0;
     for (const lane of LANE_IDS) {
       const card = ts.generals[ts.lanes[lane]];
       if (card) income += getGeneralEffectiveStats(card).resourcePerSec;
+      if (st.laneControl[lane] === team) income += BRIDGE_CONTROL_INCOME;
+      if (ts.reinforceCd[lane] > 0) ts.reinforceCd[lane] = Math.max(0, ts.reinforceCd[lane] - simDt);
+      if (ts.surgeCd[lane] > 0) ts.surgeCd[lane] = Math.max(0, ts.surgeCd[lane] - simDt);
+      if (ts.surgeTimer[lane] > 0) ts.surgeTimer[lane] = Math.max(0, ts.surgeTimer[lane] - simDt);
     }
+    if (ts.reconCd > 0) ts.reconCd = Math.max(0, ts.reconCd - simDt);
     if (ts.infraLane) {
       income += getGeneralEffectiveStats(ts.generals[ts.infraGeneralId]).resourcePerSec;
     }
@@ -1067,7 +1256,7 @@ export function stepLaneGame(st: LaneGameState, dt: number): void {
       ts.waveTimers[lane] -= simDt;
       if (ts.waveTimers[lane] <= 0) {
         const card = ts.generals[ts.lanes[lane]];
-        ts.waveTimers[lane] = card ? card.spawnInterval : 6.5;
+        ts.waveTimers[lane] = card ? card.spawnInterval : 9.0;
         spawnLaneWave(st, team, lane);
       }
     }
