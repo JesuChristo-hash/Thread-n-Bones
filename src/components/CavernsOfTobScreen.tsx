@@ -193,6 +193,7 @@ import {
   getActorEffectiveEgo,
   getMentalArmor,
   canCraftTinkerRecipe,
+  hasLearnedTinkerRecipe,
   getActorTinkerTier,
 } from '../utils/tobEngine';
 import {
@@ -4950,6 +4951,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     'Grenades',
     'Tonics',
     'Tools & Gadgets',
+    'Data Disks',
     'Consumables',
     'Liquid Containers',
     'Limbs',
@@ -4961,6 +4963,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   const packCategory = (it: TobItem): string => {
     if (it.unidentified) return 'Unidentified';
     if (it.isTradeGood) return 'Trade Goods';
+    if (it.dataDiskRecipeId) return 'Data Disks';
     if (it.kind === 'weapon') return it.slot === 'missile' ? 'Missile Weapons' : 'Melee Weapons';
     if (it.kind === 'armor') return 'Armor';
     if (it.grenadeKind) return 'Grenades';
@@ -4987,6 +4990,11 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     }
     if (it.kind === 'armor') return `AV${it.av ?? 0} DV${it.dv ?? 0}`;
     if (it.kind === 'ammo' && it.ammoCount !== undefined) return `x${it.ammoCount}`;
+    if (it.dataDiskRecipeId) {
+      if (hasLearnedTinkerRecipe(p, it.dataDiskRecipeId)) return 'KNOWN';
+      const rec = TINKER_RECIPES.find((r) => r.id === it.dataDiskRecipeId);
+      return rec ? `T${rec.tinkerTier} DISK` : 'DISK';
+    }
     if (it.powerCell) return `${it.cellCharge ?? 0}⚡`;
     return '';
   };
@@ -4998,9 +5006,11 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         : it.grenadeKind
           ? 'Aim'
           : it.kind === 'consumable'
-            ? it.isBook
-              ? 'Read'
-              : 'Use'
+            ? it.dataDiskRecipeId
+              ? 'Learn'
+              : it.isBook
+                ? 'Read'
+                : 'Use'
             : it.slot
               ? 'Equip'
               : null;
@@ -7501,6 +7511,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                           {TINKER_RECIPES.map((rec, i) => {
                             const gate = canCraftTinkerRecipe(p, rec);
                             const canMake = gate.ok;
+                            const known = gate.schematicKnown;
                             const intMet = p.attrs.int >= rec.minInt;
                             const isCur = i === tkIdx;
                             return (
@@ -7511,12 +7522,20 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                                 onClick={() => canMake && applyUpdate((prev) => performCraftTinkerItem(prev, rec.id))}
                                 className={`flex items-center gap-2 px-3 py-1 text-xs cursor-pointer border-l-2 ${
                                   isCur ? 'bg-[#12303a] border-[#fde047]' : 'border-transparent hover:bg-[#0c2026]'
-                                } ${canMake ? '' : 'opacity-45'}`}
+                                } ${canMake ? '' : 'opacity-50'}`}
                               >
-                                <span className={isCur ? 'text-[#ecfeff] font-bold' : 'text-[#d8b4fe]'}>{rec.name}</span>
-                                <span className={`ml-auto text-[10px] ${intMet ? 'text-[#7fa4ad]' : 'text-[#f87171]'}`}>
-                                  T{rec.tinkerTier} · INT {rec.minInt}
+                                <span className={isCur ? 'text-[#ecfeff] font-bold' : known ? 'text-[#d8b4fe]' : 'text-[#7fa4ad]'}>
+                                  {known ? rec.name : `[LOCKED] ${rec.name}`}
                                 </span>
+                                {!known ? (
+                                  <span className="ml-auto text-[10px] text-[#fbbf24]">
+                                    NEEDS DISK · T{rec.tinkerTier}
+                                  </span>
+                                ) : (
+                                  <span className={`ml-auto text-[10px] ${intMet ? 'text-[#7fa4ad]' : 'text-[#f87171]'}`}>
+                                    T{rec.tinkerTier} · INT {rec.minInt}
+                                  </span>
+                                )}
                                 <span className="text-[#fde047] w-7 text-right">{rec.bitsCost}b</span>
                               </div>
                             );
@@ -7525,16 +7544,27 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                       </div>
                       <div className="w-[290px] shrink-0 flex flex-col min-h-0">
                         {paneHead('Detail', false)}
-                        <div className="p-3 flex flex-col gap-1.5">
-                          <div className="text-sm font-bold text-[#d8b4fe]">{TINKER_RECIPES[tkIdx]?.name}</div>
-                          <div className="text-[10px] uppercase tracking-wider text-[#fde047]">
-                            Costs {TINKER_RECIPES[tkIdx]?.bitsCost} bits · you have {p.bits ?? 0}
-                          </div>
-                          <div className={`text-[10px] uppercase tracking-wider ${p.attrs.int >= (TINKER_RECIPES[tkIdx]?.minInt ?? 0) ? 'text-[#5eead4]' : 'text-[#f87171]'}`}>
-                            Tinker Tier {TINKER_RECIPES[tkIdx]?.tinkerTier} · Requires INT {TINKER_RECIPES[tkIdx]?.minInt} (your INT: {p.attrs.int}, Tier {getActorTinkerTier(p)})
-                          </div>
-                          <div className="text-xs leading-relaxed text-[#cfe3e8]">{TINKER_RECIPES[tkIdx]?.summary}</div>
-                        </div>
+                        {(() => {
+                          const activeRec = TINKER_RECIPES[tkIdx];
+                          const activeKnown = activeRec ? hasLearnedTinkerRecipe(p, activeRec.id) : false;
+                          return (
+                            <div className="p-3 flex flex-col gap-1.5">
+                              <div className="text-sm font-bold text-[#d8b4fe]">{activeRec?.name}</div>
+                              <div className={`text-[10px] uppercase tracking-wider ${activeKnown ? 'text-[#4ade80]' : 'text-[#fbbf24]'}`}>
+                                {activeKnown
+                                  ? 'Schematic: Learned'
+                                  : `Schematic: Locked — Find or buy Data Disk: ${activeRec?.name}`}
+                              </div>
+                              <div className="text-[10px] uppercase tracking-wider text-[#fde047]">
+                                Costs {activeRec?.bitsCost} bits · you have {p.bits ?? 0}
+                              </div>
+                              <div className={`text-[10px] uppercase tracking-wider ${p.attrs.int >= (activeRec?.minInt ?? 0) ? 'text-[#5eead4]' : 'text-[#f87171]'}`}>
+                                Tinker Tier {activeRec?.tinkerTier} · Requires INT {activeRec?.minInt} (your INT: {p.attrs.int}, Tier {getActorTinkerTier(p)})
+                              </div>
+                              <div className="text-xs leading-relaxed text-[#cfe3e8]">{activeRec?.summary}</div>
+                            </div>
+                          );
+                        })()}
                       </div>
                     </div>
                   )}

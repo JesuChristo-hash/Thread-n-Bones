@@ -64,6 +64,16 @@ import { getSatelliteVillageProfile } from './tob/tobVillages';
 import { PHASE7_ARSENAL } from './tob/tobArsenal';
 import { PHASE7_BESTIARY } from './tob/tobBestiary';
 import { PHASE7_GADGETS, GadgetKind, buildHologramDecoyActor } from './tob/tobGadgets';
+import {
+  PHASE11_TRADE_GOODS,
+  PHASE11_ARMOR_PARITY,
+  PHASE11_DATA_DISKS,
+  LootRarity,
+  LootTag,
+  LootSpawnMode,
+  computeLootWeight,
+  weightedPick,
+} from './tob/tobLoot';
 
 export type { SultanDomain };
 
@@ -912,6 +922,7 @@ export interface TobItem {
   grantsExtraHands?: boolean;
   gadgetKind?: GadgetKind;
   disguiseFaction?: FactionId;
+  dataDiskRecipeId?: TinkerRecipeId;
 }
 
 export interface BodyPart {
@@ -981,6 +992,7 @@ export interface TobActor {
   skillPoints?: number;
   spRemainder?: number;
   skills?: SkillId[];
+  knownTinkerRecipes?: TinkerRecipeId[];
   stance?: LongBladeStance;
   cleavePenalty?: number;
   stunTurns?: number;
@@ -1280,9 +1292,14 @@ interface ItemTemplate {
   moveSpeedBonus?: number;
   egoBonus?: number;
   grantsExtraHands?: boolean;
+  gadgetKind?: GadgetKind;
+  disguiseFaction?: FactionId;
+  dataDiskRecipeId?: TinkerRecipeId;
+  rarity?: LootRarity;
+  lootTags?: LootTag[];
 }
 
-const ITEM_TEMPLATES: ItemTemplate[] = [
+export const ITEM_TEMPLATES: ItemTemplate[] = [
   {
     name: 'Bronze Dagger',
     kind: 'weapon',
@@ -2001,8 +2018,12 @@ const ITEM_TEMPLATES: ItemTemplate[] = [
     description: 'Hooked harmonic saber engineered to shear straight through chrome plate.',
   },
   ...PHASE7_ARSENAL,
+  ...PHASE7_GADGETS,
   ...PHASE8_CHRONO_ITEMS,
   ...PHASE8_ENDGAME_ITEMS,
+  ...PHASE11_TRADE_GOODS,
+  ...PHASE11_ARMOR_PARITY,
+  ...PHASE11_DATA_DISKS,
   {
     name: 'Hydraulic Stride Boots',
     kind: 'armor',
@@ -2853,17 +2874,39 @@ export function getActorTinkerTier(actor: TobActor): 0 | 1 | 2 | 3 {
   return 0;
 }
 
+export const DEFAULT_KNOWN_TINKER_RECIPES: TinkerRecipeId[] = [
+  'thermal_grenade',
+  'freeze_grenade',
+  'lead_slugs',
+  'mining_pickaxe',
+];
+
+export function getKnownTinkerRecipes(actor: TobActor): TinkerRecipeId[] {
+  if (!actor.knownTinkerRecipes) return [...DEFAULT_KNOWN_TINKER_RECIPES];
+  return actor.knownTinkerRecipes;
+}
+
+export function hasLearnedTinkerRecipe(actor: TobActor, recipeId: TinkerRecipeId): boolean {
+  const recipe = TINKER_RECIPES.find((r) => r.id === recipeId);
+  if (recipe && recipe.tinkerTier <= 1) return true;
+  return getKnownTinkerRecipes(actor).includes(recipeId);
+}
+
 export function canCraftTinkerRecipe(
   actor: TobActor,
   recipe: TinkerRecipe
-): { ok: boolean; reason?: 'int' | 'bits'; requiredInt: number; requiredBits: number } {
+): { ok: boolean; reason?: 'schematic' | 'int' | 'bits'; requiredInt: number; requiredBits: number; schematicKnown: boolean } {
+  const schematicKnown = hasLearnedTinkerRecipe(actor, recipe.id);
+  if (!schematicKnown) {
+    return { ok: false, reason: 'schematic', requiredInt: recipe.minInt, requiredBits: recipe.bitsCost, schematicKnown: false };
+  }
   if (actor.attrs.int < recipe.minInt) {
-    return { ok: false, reason: 'int', requiredInt: recipe.minInt, requiredBits: recipe.bitsCost };
+    return { ok: false, reason: 'int', requiredInt: recipe.minInt, requiredBits: recipe.bitsCost, schematicKnown: true };
   }
   if ((actor.bits ?? 0) < recipe.bitsCost) {
-    return { ok: false, reason: 'bits', requiredInt: recipe.minInt, requiredBits: recipe.bitsCost };
+    return { ok: false, reason: 'bits', requiredInt: recipe.minInt, requiredBits: recipe.bitsCost, schematicKnown: true };
   }
-  return { ok: true, requiredInt: recipe.minInt, requiredBits: recipe.bitsCost };
+  return { ok: true, requiredInt: recipe.minInt, requiredBits: recipe.bitsCost, schematicKnown: true };
 }
 
 export function getIntDetectionRadius(actor: TobActor): number {
@@ -3641,6 +3684,9 @@ function createItemFromTemplate(
     powerCell: tpl.powerCell,
     cellCharge: tpl.cellCharge,
     isCreditWedge: tpl.isCreditWedge,
+    gadgetKind: tpl.gadgetKind,
+    disguiseFaction: tpl.disguiseFaction,
+    dataDiskRecipeId: tpl.dataDiskRecipeId,
     valueDrams: tpl.valueDrams,
     description: tpl.description,
     x,
@@ -3648,11 +3694,24 @@ function createItemFromTemplate(
   };
 }
 
-function buildCaravanStock(state: TobGameState): TobItem[] {
+export function pickWeightedItemTemplate(
+  rng: { rngState: number },
+  opts: { depth: number; biome?: string; landmarkId?: string; mode: LootSpawnMode }
+): ItemTemplate | undefined {
+  return weightedPick(ITEM_TEMPLATES, (tpl) => computeLootWeight(tpl, opts), () => nextRand(rng));
+}
+
+function buildCaravanStock(state: TobGameState, merchantName?: string): TobItem[] {
   const stock: TobItem[] = [];
-  const pool = ITEM_TEMPLATES.filter((it) => it.minDepth <= state.depth + 1 && it.kind !== 'waterskin' && it.kind !== 'ammo');
+  const owTile = state.overworld[owIdxOf(state.owX, state.owY)];
   for (let i = 0; i < 5; i++) {
-    stock.push(createItemFromTemplate(state, pickOne(state, pool)));
+    const tpl = pickWeightedItemTemplate(state, {
+      depth: state.depth + 1,
+      biome: owTile?.biome,
+      landmarkId: owTile?.landmarkId,
+      mode: 'merchant',
+    });
+    if (tpl) stock.push(createItemFromTemplate(state, tpl));
   }
   const ammoPoolTpls = ITEM_TEMPLATES.filter((it) => it.kind === 'ammo');
   for (const aTpl of ammoPoolTpls) {
@@ -3665,6 +3724,21 @@ function buildCaravanStock(state: TobGameState): TobItem[] {
     stock.push(createItemFromTemplate(state, pickOne(state, ingTpls)));
   }
   stock.push(createCodexItem(state));
+
+  // Tinker Data Disks: Tinker-Adept Yael always stocks schematics; caravans occasionally carry one.
+  const diskTpls = ITEM_TEMPLATES.filter((it) => Boolean(it.dataDiskRecipeId));
+  if (diskTpls.length > 0) {
+    if (merchantName && /Yael/i.test(merchantName)) {
+      const t2Disks = diskTpls.filter((d) => d.minDepth <= 2);
+      const first = t2Disks.length > 0 ? pickOne(state, t2Disks) : pickOne(state, diskTpls);
+      stock.push(createItemFromTemplate(state, first));
+      const others = diskTpls.filter((d) => d.name !== first.name);
+      if (others.length > 0) stock.push(createItemFromTemplate(state, pickOne(state, others)));
+    } else if (nextRand(state) < 0.45) {
+      const eligibleDisks = diskTpls.filter((d) => d.minDepth <= state.depth + 2);
+      if (eligibleDisks.length > 0) stock.push(createItemFromTemplate(state, pickOne(state, eligibleDisks)));
+    }
+  }
   return stock;
 }
 
@@ -3698,7 +3772,7 @@ export function getMerchantRestockIn(state: TobGameState, npc: TobActor): number
 function restockMerchantIfDue(state: TobGameState, npc: TobActor): void {
   if (!npc.isMerchant || getMerchantRestockIn(state, npc) > 0) return;
   const hadStock = npc.shopStock !== undefined;
-  npc.shopStock = sellsProduce(npc) ? buildProduceStock(state) : buildCaravanStock(state);
+  npc.shopStock = sellsProduce(npc) ? buildProduceStock(state) : buildCaravanStock(state, npc.name);
   // Never confiscate water the player already spent here.
   npc.waterDrams = Math.max(npc.waterDrams ?? 0, getMerchantPurse(npc));
   npc.lastRestockTurn = state.turn;
@@ -3711,7 +3785,7 @@ function createMerchantActor(
   y: number,
   name: string
 ): TobActor {
-  const stock = buildCaravanStock(state);
+  const stock = buildCaravanStock(state, name);
   return {
     id: `merchant-${state.nextId++}`,
     name,
@@ -4118,26 +4192,32 @@ function populateStratum(
     }
   }
 
-  const eligibleItems = ITEM_TEMPLATES.filter((it) => it.minDepth <= state.depth);
+  const owTile = state.overworld[owIdxOf(state.owX, state.owY)];
+  const landmarkId = owTile?.landmarkId;
   const itemCount = randInt(state, 5, 8);
   for (let i = 0; i < itemCount; i++) {
     const pt = pickOne(state, floorCoords);
-    const tpl = pickOne(state, eligibleItems);
-    state.groundItems.push(createItemFromTemplate(state, tpl, pt.x, pt.y));
+    const tpl = pickWeightedItemTemplate(state, {
+      depth: state.depth,
+      biome,
+      landmarkId,
+      mode: 'floor',
+    });
+    if (tpl) state.groundItems.push(createItemFromTemplate(state, tpl, pt.x, pt.y));
   }
 
   for (let y = 1; y < MAP_H - 1; y++) {
     for (let x = 1; x < MAP_W - 1; x++) {
       const tile = state.tiles[idxOf(x, y)];
       if (tile.isHiddenCache) {
-        const highTier = ITEM_TEMPLATES.filter(
-          (t) =>
-            (t.kind === 'weapon' || t.kind === 'armor' || t.cyberneticId) &&
-            t.minDepth >= Math.min(3, state.depth) &&
-            t.minDepth <= state.depth + 2
-        );
-        if (highTier.length > 0) {
-          const reward = createItemFromTemplate(state, pickOne(state, highTier), x, y);
+        const cacheTpl = pickWeightedItemTemplate(state, {
+          depth: state.depth,
+          biome,
+          landmarkId,
+          mode: 'cache',
+        });
+        if (cacheTpl) {
+          const reward = createItemFromTemplate(state, cacheTpl, x, y);
           reward.unidentified = false;
           state.groundItems.push(reward);
         }
@@ -5181,6 +5261,12 @@ export function createInitialTobState(
     ammoPool,
     skillPoints: 1,
     skills: starterSkills,
+    knownTinkerRecipes:
+      roleId === 'tinker'
+        ? [...DEFAULT_KNOWN_TINKER_RECIPES, 'acid_grenade']
+        : roleId === 'artifex'
+          ? [...DEFAULT_KNOWN_TINKER_RECIPES, 'energy_cells']
+          : [...DEFAULT_KNOWN_TINKER_RECIPES],
     stance: 'dueling',
     flasks: { water: 0, oil: 4, acid: roleId === 'apothecary' ? 4 : 2, blood: 0 },
     mealBuff: null,
@@ -5982,9 +6068,14 @@ function handleEnemyDeath(state: TobGameState, enemy: TobActor, killer?: TobActo
         'loot'
       );
     } else if (nextRand(state) < 0.3) {
-      const eligible = ITEM_TEMPLATES.filter((it) => it.minDepth <= state.depth);
-      const tpl = pickOne(state, eligible);
-      state.groundItems.push(createItemFromTemplate(state, tpl, enemy.x, enemy.y));
+      const owTile = state.overworld[owIdxOf(state.owX, state.owY)];
+      const tpl = pickWeightedItemTemplate(state, {
+        depth: state.depth,
+        biome: owTile?.biome,
+        landmarkId: owTile?.landmarkId,
+        mode: 'enemy',
+      });
+      if (tpl) state.groundItems.push(createItemFromTemplate(state, tpl, enemy.x, enemy.y));
     }
   }
 
@@ -8076,6 +8167,32 @@ export function performUseOrEquipItem(prev: TobGameState, itemId: string, target
   const state = cloneForMutation(prev);
 
   if (item.kind === 'consumable') {
+    if (item.dataDiskRecipeId) {
+      const recipe = TINKER_RECIPES.find((r) => r.id === item.dataDiskRecipeId);
+      if (!recipe) return state;
+      if (hasLearnedTinkerRecipe(state.player, recipe.id)) {
+        pushLog(
+          state,
+          `You already know the ${recipe.name} schematic. Keep the disk to barter.`,
+          'info'
+        );
+        return state;
+      }
+      state.player.knownTinkerRecipes = [...getKnownTinkerRecipes(state.player), recipe.id];
+      state.player.inventory = state.player.inventory.filter((it) => it.id !== item.id);
+      state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'SCHEMATIC LEARNED!', color: '#38bdf8' });
+      const intNote =
+        state.player.attrs.int < recipe.minInt
+          ? ` Requires INT ${recipe.minInt} to fabricate (your INT: ${state.player.attrs.int}).`
+          : ' Ready to fabricate in the Tinkering tab.';
+      pushLog(
+        state,
+        `Uploaded Data Disk: ${recipe.name} (Tinker Tier ${recipe.tinkerTier}).${intNote}`,
+        'mutation'
+      );
+      state.pendingAudio.push('mutation');
+      return state;
+    }
     if (item.gadgetKind === 'portable_wall') {
       const dirs = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]];
       let placed = 0;
@@ -8178,6 +8295,9 @@ export function performUseOrEquipItem(prev: TobGameState, itemId: string, target
       tile.kind = 'floor';
       if ('wallHp' in tile) (tile as any).wallHp = undefined;
       const sentient = buildSentientWallActor(`wall_${state.nextId++}`, wallPos.x, wallPos.y, wallPos.kind, wallPos.wallHp);
+      if (!Array.isArray((sentient as TobActor).bodyParts) || (sentient as TobActor).bodyParts.length === 0) {
+        (sentient as TobActor).bodyParts = buildBodyParts(false);
+      }
       state.enemies.push(sentient);
       state.factionRep.newly_sentient = (state.factionRep.newly_sentient ?? 50) + 25;
       state.player.inventory = state.player.inventory.filter((it) => it.id !== item.id);
@@ -10964,7 +11084,13 @@ export function performCraftTinkerItem(prev: TobGameState, recipeId: TinkerRecip
   const gate = canCraftTinkerRecipe(prev.player, recipe);
   if (!gate.ok) {
     const s = cloneForMutation(prev);
-    if (gate.reason === 'int') {
+    if (gate.reason === 'schematic') {
+      pushLog(
+        s,
+        `Schematic locked: ${recipe.name} requires a Tinker Data Disk before you can fabricate it.`,
+        'info'
+      );
+    } else if (gate.reason === 'int') {
       pushLog(
         s,
         `Tinker Tier ${recipe.tinkerTier} schematic (${recipe.name}) requires INT ${gate.requiredInt} (you have ${prev.player.attrs.int}).`,

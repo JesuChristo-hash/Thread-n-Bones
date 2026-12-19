@@ -1,0 +1,753 @@
+/**
+ * Phase 11.4: Weighted depth-band loot curves, biome/landmark identity,
+ * trade goods, armor-slot parity, and Tinker Data Disks (pure, no engine imports).
+ */
+
+export type LootRarity = 'common' | 'uncommon' | 'rare' | 'vault';
+
+export type LootTag =
+  | 'salvage'
+  | 'tech'
+  | 'cyber'
+  | 'energy'
+  | 'organic'
+  | 'tonic'
+  | 'biohazard'
+  | 'trade'
+  | 'schematic'
+  | 'armor'
+  | 'weapon'
+  | 'ammo'
+  | 'gadget';
+
+export type LootSpawnMode = 'floor' | 'cache' | 'enemy' | 'merchant';
+
+export interface LootTemplateLike {
+  name: string;
+  kind: 'weapon' | 'armor' | 'consumable' | 'waterskin' | 'relic' | 'limb' | 'ammo';
+  slot?: string;
+  minDepth: number;
+  valueDrams: number;
+  isTradeGood?: boolean;
+  isPickaxe?: boolean;
+  isVibro?: boolean;
+  isSprayABrain?: boolean;
+  isEatersNectar?: boolean;
+  isBrainBrine?: boolean;
+  isOntologicalAnchor?: boolean;
+  isCloningDraught?: boolean;
+  isMetamorphicPolygel?: boolean;
+  isCreditWedge?: boolean;
+  exoticPhial?: string;
+  ammoKind?: string;
+  ingredientKind?: string;
+  recoilerKind?: string;
+  cyberneticId?: string;
+  tonicKind?: string;
+  grenadeKind?: string;
+  powerCell?: string;
+  gadgetKind?: string;
+  dataDiskRecipeId?: string;
+  rarity?: LootRarity;
+  lootTags?: LootTag[];
+}
+
+export interface Phase11TradeGoodTemplate {
+  name: string;
+  kind: 'relic';
+  glyph: string;
+  color: string;
+  weight: number;
+  isTradeGood: true;
+  valueDrams: number;
+  minDepth: number;
+  rarity: LootRarity;
+  lootTags: LootTag[];
+  description: string;
+}
+
+export interface Phase11ArmorTemplate {
+  name: string;
+  kind: 'armor';
+  slot: 'head' | 'face' | 'body' | 'arm' | 'feet' | 'back';
+  glyph: string;
+  color: string;
+  av: number;
+  dv: number;
+  weight?: number;
+  valueDrams: number;
+  minDepth: number;
+  rarity?: LootRarity;
+  lootTags?: LootTag[];
+  description: string;
+}
+
+export interface Phase11DataDiskTemplate {
+  name: string;
+  kind: 'consumable';
+  glyph: string;
+  color: string;
+  weight: number;
+  dataDiskRecipeId: 'acid_grenade' | 'energy_cells' | 'oakhaven_recoiler' | 'spray_a_brain';
+  valueDrams: number;
+  minDepth: number;
+  rarity: LootRarity;
+  lootTags: LootTag[];
+  description: string;
+}
+
+/** Depth-scaled fixed-value haulables for Phase 11.2's 100%-value barter ledger. */
+export const PHASE11_TRADE_GOODS: Phase11TradeGoodTemplate[] = [
+  {
+    name: 'Fossilized Amber',
+    kind: 'relic',
+    glyph: '*',
+    color: '#f59e0b',
+    weight: 0.3,
+    isTradeGood: true,
+    valueDrams: 25,
+    minDepth: 0,
+    rarity: 'common',
+    lootTags: ['trade', 'organic'],
+    description: 'Trade good (0.3 lbs). Ancient resin trapping prehistoric spores; always trades at 25 drams.',
+  },
+  {
+    name: 'Stamped Sultanate Coin',
+    kind: 'relic',
+    glyph: '$',
+    color: '#fbbf24',
+    weight: 0.1,
+    isTradeGood: true,
+    valueDrams: 40,
+    minDepth: 1,
+    rarity: 'common',
+    lootTags: ['trade', 'salvage'],
+    description: 'Trade good (0.1 lbs). Minted brass-alloy token honored at face value (40 drams) by every caravan.',
+  },
+  {
+    name: 'Gold Nugget',
+    kind: 'relic',
+    glyph: '$',
+    color: '#fde047',
+    weight: 0.5,
+    isTradeGood: true,
+    valueDrams: 100,
+    minDepth: 2,
+    rarity: 'uncommon',
+    lootTags: ['trade', 'salvage'],
+    description: 'Trade good (0.5 lbs). Dense river-washed bullion that always buys and sells for 100 drams.',
+  },
+  {
+    name: 'Carved Alabaster Idol',
+    kind: 'relic',
+    glyph: '&',
+    color: '#f1f5f9',
+    weight: 1.0,
+    isTradeGood: true,
+    valueDrams: 160,
+    minDepth: 2,
+    rarity: 'uncommon',
+    lootTags: ['trade'],
+    description: 'Trade good (1.0 lbs). Pre-collapse shrine votive prized by collectors at a fixed 160 drams.',
+  },
+  {
+    name: 'Chrome Filigree Medallion',
+    kind: 'relic',
+    glyph: '$',
+    color: '#38bdf8',
+    weight: 0.3,
+    isTradeGood: true,
+    valueDrams: 220,
+    minDepth: 3,
+    rarity: 'uncommon',
+    lootTags: ['trade', 'tech'],
+    description: 'Trade good (0.3 lbs). Micro-etched Eater seal worth an unshakeable 220 drams.',
+  },
+  {
+    name: 'Sovereign Electrum Ingot',
+    kind: 'relic',
+    glyph: '=',
+    color: '#fef08a',
+    weight: 1.2,
+    isTradeGood: true,
+    valueDrams: 340,
+    minDepth: 4,
+    rarity: 'uncommon',
+    lootTags: ['trade', 'tech'],
+    description: 'Trade good (1.2 lbs). Vault-grade gold-silver bar exchanging cleanly at 340 drams.',
+  },
+  {
+    name: 'Star-Sapphire Cabochon',
+    kind: 'relic',
+    glyph: '*',
+    color: '#818cf8',
+    weight: 0.1,
+    isTradeGood: true,
+    valueDrams: 480,
+    minDepth: 5,
+    rarity: 'rare',
+    lootTags: ['trade'],
+    description: 'Trade good (0.1 lbs). Feather-light asteriated gem always valued at 480 drams.',
+  },
+  {
+    name: 'Prism-Cut Sunstone',
+    kind: 'relic',
+    glyph: '*',
+    color: '#e879f9',
+    weight: 0.1,
+    isTradeGood: true,
+    valueDrams: 650,
+    minDepth: 6,
+    rarity: 'rare',
+    lootTags: ['trade', 'energy'],
+    description: 'Trade good (0.1 lbs). Abyssal optical crystal humming with trapped light; trades flat at 650 drams.',
+  },
+];
+
+/** Mid-to-late armor coverage closing slot gaps across head, face, body, arm, feet, and back. */
+export const PHASE11_ARMOR_PARITY: Phase11ArmorTemplate[] = [
+  // Head (closes d=2, d=3, d=4)
+  {
+    name: 'Carbide Greathelm',
+    kind: 'armor',
+    slot: 'head',
+    glyph: '^',
+    color: '#94a3b8',
+    av: 2,
+    dv: -1,
+    weight: 5,
+    valueDrams: 62,
+    minDepth: 2,
+    lootTags: ['armor', 'salvage'],
+    description: 'Riveted carbide bucket helm with narrow sighting slits.',
+  },
+  {
+    name: 'Fullerite Casque',
+    kind: 'armor',
+    slot: 'head',
+    glyph: '^',
+    color: '#38bdf8',
+    av: 3,
+    dv: -1,
+    weight: 4.5,
+    valueDrams: 95,
+    minDepth: 3,
+    lootTags: ['armor', 'tech'],
+    description: 'Carbon-lattice dome forged to turn heavy rifle slugs.',
+  },
+  {
+    name: 'Crysteel Visored Helm',
+    kind: 'armor',
+    slot: 'head',
+    glyph: '^',
+    color: '#34d399',
+    av: 3,
+    dv: 0,
+    weight: 4,
+    valueDrams: 125,
+    minDepth: 4,
+    lootTags: ['armor', 'tech'],
+    description: 'Faceted emerald-steel helm balanced for unobstructed footwork.',
+  },
+
+  // Face (closes d=1, d=3, d=5, d=6)
+  {
+    name: 'Filter Respirator Mask',
+    kind: 'armor',
+    slot: 'face',
+    glyph: '[',
+    color: '#a3e635',
+    av: 1,
+    dv: 0,
+    weight: 1.5,
+    valueDrams: 42,
+    minDepth: 1,
+    lootTags: ['armor', 'salvage', 'biohazard'],
+    description: 'Charcoal-baffled salvage mask favored by Golgotha scavengers.',
+  },
+  {
+    name: 'Fullerite Half-Mask',
+    kind: 'armor',
+    slot: 'face',
+    glyph: '[',
+    color: '#38bdf8',
+    av: 2,
+    dv: 0,
+    weight: 2,
+    valueDrams: 88,
+    minDepth: 3,
+    lootTags: ['armor', 'tech'],
+    description: 'Segmented fullerite jawplate shielding the lower face without hampering sight.',
+  },
+  {
+    name: 'Crysteel Lattice Visor',
+    kind: 'armor',
+    slot: 'face',
+    glyph: '[',
+    color: '#34d399',
+    av: 2,
+    dv: 1,
+    weight: 1.5,
+    valueDrams: 145,
+    minDepth: 5,
+    lootTags: ['armor', 'tech'],
+    description: 'Refractive crysteel faceplate that breaks up enemy aim.',
+  },
+  {
+    name: 'Zetachrome Facemask',
+    kind: 'armor',
+    slot: 'face',
+    glyph: '[',
+    color: '#e879f9',
+    av: 3,
+    dv: 1,
+    weight: 1.5,
+    valueDrams: 190,
+    minDepth: 6,
+    rarity: 'uncommon',
+    lootTags: ['armor', 'tech', 'energy'],
+    description: 'Prismatic Eater war-mask bent from a single wafer of zetachrome.',
+  },
+
+  // Body (closes d=4)
+  {
+    name: 'Crysteel Brigandine',
+    kind: 'armor',
+    slot: 'body',
+    glyph: '[',
+    color: '#34d399',
+    av: 5,
+    dv: 0,
+    weight: 12,
+    valueDrams: 145,
+    minDepth: 4,
+    lootTags: ['armor', 'tech'],
+    description: 'Overlapping crysteel scales sewn into reinforced canvas—solid defense with zero dodge drag.',
+  },
+
+  // Arm (closes d=1, d=2, d=5, d=6)
+  {
+    name: 'Carbide Vambraces',
+    kind: 'armor',
+    slot: 'arm',
+    glyph: '[',
+    color: '#94a3b8',
+    av: 1,
+    dv: 0,
+    weight: 3,
+    valueDrams: 38,
+    minDepth: 1,
+    lootTags: ['armor', 'salvage'],
+    description: 'Strapped carbide forearm guards hammered out of conduit plating.',
+  },
+  {
+    name: 'Fullerite Gauntlets',
+    kind: 'armor',
+    slot: 'arm',
+    glyph: '[',
+    color: '#38bdf8',
+    av: 2,
+    dv: 0,
+    weight: 3.5,
+    valueDrams: 74,
+    minDepth: 2,
+    lootTags: ['armor', 'tech'],
+    description: 'Articulated fullerite knuckle-plates built to parry heavy cleavers.',
+  },
+  {
+    name: 'Crysteel Pauldrons',
+    kind: 'armor',
+    slot: 'arm',
+    glyph: '[',
+    color: '#34d399',
+    av: 3,
+    dv: 0,
+    weight: 4,
+    valueDrams: 140,
+    minDepth: 5,
+    lootTags: ['armor', 'tech'],
+    description: 'Glassy green shoulder-and-arm guards that shed glancing blows.',
+  },
+  {
+    name: 'Zetachrome Bracers',
+    kind: 'armor',
+    slot: 'arm',
+    glyph: '[',
+    color: '#e879f9',
+    av: 3,
+    dv: 1,
+    weight: 3,
+    valueDrams: 185,
+    minDepth: 6,
+    rarity: 'uncommon',
+    lootTags: ['armor', 'tech', 'energy'],
+    description: 'Iridescent cuff-shields humming with micro-deflector filaments.',
+  },
+
+  // Feet (closes d=1, d=3, d=5)
+  {
+    name: 'Carbide Greaves',
+    kind: 'armor',
+    slot: 'feet',
+    glyph: '[',
+    color: '#94a3b8',
+    av: 1,
+    dv: 0,
+    weight: 4,
+    valueDrams: 40,
+    minDepth: 1,
+    lootTags: ['armor', 'salvage'],
+    description: 'Shin-plated salvage boots built for jagged rubble and scrap heaps.',
+  },
+  {
+    name: 'Fullerite Sabatons',
+    kind: 'armor',
+    slot: 'feet',
+    glyph: '[',
+    color: '#38bdf8',
+    av: 2,
+    dv: 0,
+    weight: 4,
+    valueDrams: 92,
+    minDepth: 3,
+    lootTags: ['armor', 'tech'],
+    description: 'Shock-absorbing fullerite boots with reinforced toe caps.',
+  },
+  {
+    name: 'Crysteel Stride-Boots',
+    kind: 'armor',
+    slot: 'feet',
+    glyph: '[',
+    color: '#34d399',
+    av: 2,
+    dv: 1,
+    weight: 3.5,
+    valueDrams: 148,
+    minDepth: 5,
+    lootTags: ['armor', 'tech'],
+    description: 'Whisper-light crysteel footwear engineered for swift footing in deep strata.',
+  },
+
+  // Back (closes d=1, d=5, d=6)
+  {
+    name: 'Salt-Hide Duster',
+    kind: 'armor',
+    slot: 'back',
+    glyph: ')',
+    color: '#d6d3d1',
+    av: 1,
+    dv: 1,
+    weight: 3,
+    valueDrams: 44,
+    minDepth: 1,
+    lootTags: ['armor', 'organic'],
+    description: 'Brine-cured traveler coat that shrugs off windblown grit and shallow cuts.',
+  },
+  {
+    name: 'Crysteel Lamellar Cape',
+    kind: 'armor',
+    slot: 'back',
+    glyph: ')',
+    color: '#34d399',
+    av: 2,
+    dv: 2,
+    weight: 4,
+    valueDrams: 155,
+    minDepth: 5,
+    lootTags: ['armor', 'tech'],
+    description: 'Shimmering mantle woven with crysteel micro-plates that deflect flank strikes.',
+  },
+  {
+    name: 'Zetachrome Mantle',
+    kind: 'armor',
+    slot: 'back',
+    glyph: ')',
+    color: '#e879f9',
+    av: 3,
+    dv: 2,
+    weight: 3.5,
+    valueDrams: 210,
+    minDepth: 6,
+    rarity: 'uncommon',
+    lootTags: ['armor', 'tech', 'energy'],
+    description: 'Liquid-violet Eater cloak that ripples out of phase with incoming blades.',
+  },
+];
+
+/** Lootable / buyable schematics teaching Tier 2 & Tier 3 Tinkering recipes (respecting 11.1 INT gates). */
+export const PHASE11_DATA_DISKS: Phase11DataDiskTemplate[] = [
+  {
+    name: 'Data Disk: Acid Grenade',
+    kind: 'consumable',
+    glyph: '=',
+    color: '#38bdf8',
+    weight: 0.2,
+    dataDiskRecipeId: 'acid_grenade',
+    valueDrams: 45,
+    minDepth: 1,
+    rarity: 'uncommon',
+    lootTags: ['schematic', 'tech', 'biohazard'],
+    description: 'Optical schematic wafer. Use to learn the Acid Grenade blueprint (Tinker Tier 2, INT 16).',
+  },
+  {
+    name: 'Data Disk: Energy Cells',
+    kind: 'consumable',
+    glyph: '=',
+    color: '#38bdf8',
+    weight: 0.2,
+    dataDiskRecipeId: 'energy_cells',
+    valueDrams: 55,
+    minDepth: 1,
+    rarity: 'uncommon',
+    lootTags: ['schematic', 'tech', 'energy'],
+    description: 'Optical schematic wafer. Use to learn the Energy Cells blueprint (Tinker Tier 2, INT 16).',
+  },
+  {
+    name: 'Data Disk: Oakhaven Recoiler',
+    kind: 'consumable',
+    glyph: '=',
+    color: '#c084fc',
+    weight: 0.2,
+    dataDiskRecipeId: 'oakhaven_recoiler',
+    valueDrams: 110,
+    minDepth: 3,
+    rarity: 'rare',
+    lootTags: ['schematic', 'tech', 'energy'],
+    description: 'High-density schematic wafer. Use to learn the Oakhaven Recoiler blueprint (Tinker Tier 3, INT 20).',
+  },
+  {
+    name: 'Data Disk: Spray-a-Brain',
+    kind: 'consumable',
+    glyph: '=',
+    color: '#c084fc',
+    weight: 0.2,
+    dataDiskRecipeId: 'spray_a_brain',
+    valueDrams: 120,
+    minDepth: 3,
+    rarity: 'rare',
+    lootTags: ['schematic', 'tech', 'biohazard'],
+    description: 'High-density schematic wafer. Use to learn the Spray-a-Brain blueprint (Tinker Tier 3, INT 20).',
+  },
+];
+
+export function classifyItemRarity(tpl: LootTemplateLike): LootRarity {
+  if (tpl.rarity) return tpl.rarity;
+  if (
+    tpl.isEatersNectar ||
+    tpl.isBrainBrine ||
+    tpl.isMetamorphicPolygel ||
+    tpl.isCloningDraught ||
+    tpl.exoticPhial === 'cloning_draught' ||
+    tpl.exoticPhial === 'neutron_flux' ||
+    tpl.exoticPhial === 'warm_static'
+  ) {
+    return 'vault';
+  }
+  if (
+    tpl.grenadeKind === 'emp' ||
+    tpl.grenadeKind === 'vortex' ||
+    tpl.grenadeKind === 'normality' ||
+    tpl.isSprayABrain ||
+    Boolean(tpl.cyberneticId) ||
+    tpl.isCreditWedge ||
+    tpl.isOntologicalAnchor ||
+    tpl.gadgetKind === 'force_bracelet' ||
+    tpl.exoticPhial === 'lava'
+  ) {
+    return 'rare';
+  }
+  if (
+    Boolean(tpl.dataDiskRecipeId) ||
+    Boolean(tpl.powerCell) ||
+    tpl.isVibro ||
+    Boolean(tpl.gadgetKind) ||
+    (tpl.isTradeGood && tpl.minDepth >= 2)
+  ) {
+    return 'uncommon';
+  }
+  return 'common';
+}
+
+export function classifyItemTags(tpl: LootTemplateLike): LootTag[] {
+  const tags = new Set<LootTag>(tpl.lootTags ?? []);
+  const n = tpl.name.toLowerCase();
+
+  if (tpl.isTradeGood) tags.add('trade');
+  if (tpl.dataDiskRecipeId) {
+    tags.add('schematic');
+    tags.add('tech');
+  }
+  if (tpl.kind === 'armor') tags.add('armor');
+  if (tpl.kind === 'weapon') tags.add('weapon');
+  if (tpl.kind === 'ammo') tags.add('ammo');
+  if (tpl.gadgetKind) {
+    tags.add('gadget');
+    tags.add('tech');
+  }
+  if (tpl.cyberneticId || tpl.isCreditWedge) {
+    tags.add('cyber');
+    tags.add('tech');
+  }
+  if (
+    tpl.ammoKind === 'cell' ||
+    tpl.powerCell ||
+    tpl.isVibro ||
+    /laser|electro|phase|eigen|zetachrome|thermo-weave|hydraulic|chrono|recoiler|emp|vortex|normality/.test(n)
+  ) {
+    tags.add('energy');
+    tags.add('tech');
+  }
+  if (
+    tpl.isPickaxe ||
+    tpl.ammoKind === 'slug' ||
+    /copper|iron|bronze|carbide|lead|portable wall|buckler|automaton|mining/.test(n)
+  ) {
+    tags.add('salvage');
+  }
+  if (
+    tpl.ingredientKind ||
+    tpl.tonicKind ||
+    /fungus|bark|jerky|salt|chitin|ape-fur|bone|leather|snapjaw|stalker/.test(n)
+  ) {
+    tags.add('organic');
+  }
+  if (tpl.tonicKind) tags.add('tonic');
+  if (
+    tpl.grenadeKind === 'acid' ||
+    tpl.exoticPhial ||
+    tpl.isSprayABrain ||
+    tpl.isBrainBrine ||
+    /acid|sludge|caustic|respirator|corpus/.test(n)
+  ) {
+    tags.add('biohazard');
+  }
+
+  return [...tags];
+}
+
+export const BIOME_TAG_WEIGHTS: Record<string, Partial<Record<LootTag, number>>> = {
+  kiln_ruins: { tech: 2.1, energy: 1.9, cyber: 2.0, schematic: 2.0, trade: 1.35 },
+  banana_grove: { organic: 2.5, tonic: 2.3, trade: 1.3 },
+  fungal_marshes: { organic: 2.3, tonic: 2.1, biohazard: 1.9 },
+  salt_dunes: { trade: 1.9, salvage: 1.45, organic: 1.25 },
+  mountains: { trade: 1.8, armor: 1.45, salvage: 1.4 },
+  bone_jungle: { organic: 1.9, weapon: 1.35, tonic: 1.4 },
+  river: { organic: 1.75, trade: 1.5, tonic: 1.4 },
+  settlement: { trade: 1.4, salvage: 1.3 },
+};
+
+export const LANDMARK_TAG_WEIGHTS: Record<string, Partial<Record<LootTag, number>>> = {
+  rust_wells: { salvage: 3.0, ammo: 2.0, energy: 1.7, schematic: 1.9 },
+  golgotha_pit: { biohazard: 2.9, salvage: 2.2, cyber: 1.85, schematic: 1.8 },
+  spindle_spire: { tech: 2.6, cyber: 2.7, energy: 2.4, schematic: 2.2, trade: 1.5 },
+};
+
+const RARITY_WEIGHTS: Record<LootSpawnMode, Record<LootRarity, number>> = {
+  floor: { common: 1.0, uncommon: 0.55, rare: 0.16, vault: 0.03 },
+  enemy: { common: 1.0, uncommon: 0.48, rare: 0.12, vault: 0.02 },
+  cache: { common: 0.35, uncommon: 1.0, rare: 1.55, vault: 0.95 },
+  merchant: { common: 1.0, uncommon: 0.72, rare: 0.24, vault: 0.035 },
+};
+
+function maxTagBias(tags: LootTag[], table?: Partial<Record<LootTag, number>>): number {
+  if (!table || tags.length === 0) return 1;
+  let best = 1;
+  for (const tag of tags) {
+    const mult = table[tag];
+    if (mult !== undefined && mult > best) best = mult;
+  }
+  return best;
+}
+
+function isEvergreenUtility(tpl: LootTemplateLike): boolean {
+  return (
+    tpl.kind === 'ammo' ||
+    tpl.tonicKind === 'salve' ||
+    tpl.tonicKind === 'ubernostrum' ||
+    tpl.tonicKind === 'cure' ||
+    Boolean(tpl.ingredientKind)
+  );
+}
+
+export interface LootWeightOptions {
+  depth: number;
+  biome?: string;
+  landmarkId?: string;
+  mode: LootSpawnMode;
+}
+
+export function computeLootWeight(tpl: LootTemplateLike, opts: LootWeightOptions): number {
+  const { depth, biome, landmarkId, mode } = opts;
+  const rarity = classifyItemRarity(tpl);
+
+  if (mode === 'merchant') {
+    if (tpl.minDepth > depth || tpl.kind === 'waterskin' || tpl.kind === 'ammo') return 0;
+  } else if (mode === 'cache') {
+    if (tpl.minDepth > depth + 2) return 0;
+    const minCacheDepth = Math.min(2, depth);
+    if (tpl.minDepth < minCacheDepth && rarity !== 'vault' && !tpl.dataDiskRecipeId) return 0;
+    const cacheEligible =
+      tpl.kind === 'weapon' ||
+      tpl.kind === 'armor' ||
+      Boolean(tpl.cyberneticId) ||
+      Boolean(tpl.dataDiskRecipeId) ||
+      Boolean(tpl.isTradeGood) ||
+      rarity === 'rare' ||
+      rarity === 'vault';
+    if (!cacheEligible) return 0;
+  } else {
+    if (tpl.minDepth > depth) return 0;
+  }
+
+  // Depth-band progression curve (cap effective depth at 6 so Endless Abyss doesn't deflate apex Zetachrome)
+  const effectiveDepth = Math.min(depth, 6);
+  const delta = effectiveDepth - tpl.minDepth;
+  let depthWeight = 1;
+  if (mode === 'cache') {
+    depthWeight = delta <= 0 ? 1.5 : delta === 1 ? 1.15 : Math.max(0.25, Math.pow(0.6, delta - 1));
+  } else if (delta <= 0) {
+    depthWeight = 1.45;
+  } else if (delta === 1) {
+    depthWeight = 1.0;
+  } else if (isEvergreenUtility(tpl)) {
+    depthWeight = Math.max(0.08, Math.pow(0.56, delta - 1));
+  } else {
+    depthWeight = Math.max(0.004, Math.pow(0.35, delta - 1));
+  }
+
+  // Canteens shouldn't crowd deep dungeon floors
+  if (tpl.kind === 'waterskin' && depth >= 2 && mode !== 'merchant') {
+    depthWeight *= 0.25;
+  }
+
+  const rarityMult = RARITY_WEIGHTS[mode][rarity];
+  const tags = classifyItemTags(tpl);
+  const biomeMult = maxTagBias(tags, biome ? BIOME_TAG_WEIGHTS[biome] : undefined);
+  const landmarkMult = maxTagBias(tags, landmarkId ? LANDMARK_TAG_WEIGHTS[landmarkId] : undefined);
+  // Named landmarks override the host biome's primary bias so host tags don't drown out signature loot.
+  const identityMult = landmarkId
+    ? Math.max(landmarkMult, 1 + (biomeMult - 1) * 0.3)
+    : biomeMult;
+
+  return depthWeight * rarityMult * identityMult;
+}
+
+export function weightedPick<T>(items: T[], weightFn: (item: T) => number, randFn: () => number): T | undefined {
+  if (items.length === 0) return undefined;
+  let total = 0;
+  const weights = new Array<number>(items.length);
+  for (let i = 0; i < items.length; i++) {
+    const w = Math.max(0, weightFn(items[i]));
+    weights[i] = w;
+    total += w;
+  }
+  if (total <= 0) {
+    return items[Math.floor(randFn() * items.length) % items.length];
+  }
+  let roll = randFn() * total;
+  for (let i = 0; i < items.length; i++) {
+    roll -= weights[i];
+    if (roll < 0) return items[i];
+  }
+  return items[items.length - 1];
+}
