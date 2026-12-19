@@ -1,0 +1,57 @@
+# CLAUDE.md — Sacrificial Scales / Caverns of Tob
+
+## Project Overview
+Browser-based React + TypeScript + Vite + Tailwind CSS game suite (`Sacrificial-Scales`) with procedural Web Audio (`ChiptuneAudio`) and Supabase integration.
+- **Core mode:** *Sacrificial Scales* (retro tabletop roguelike deckbuilder).
+- **Primary active development:** *Caverns of Tob* — a deep systemic traditional roguelike inspired mechanically by *Caves of Qud* (limb trees, AV/DV/PV penetration math, water economy, faction rituals, seeded Sultan history, mutations/cybernetics, tinkering).
+- **Other modes:** *The Megastructure*, *Sacrificial Pit*, *Bone Stud*, multiplayer word game, and RTS prototypes. Do not break shared shell/audio/routing hooks when working in a single mode.
+
+## Creative & Scope Guardrails
+- *Caverns of Tob* is original work mechanically inspired by *Caves of Qud*, not a clone. Match Qud's systemic depth and interlocking mechanics; keep prose, lore, item flavor, and worldbuilding original to Tob.
+- Respect active phase/segment boundaries. Do not drive-by refactor unrelated systems or adjacent planned segments.
+
+## Git & Dual-Environment Workflow
+The repo is worked on from two environments: a local home clone and GitHub Codespaces, using `main` as the single handoff point.
+1. **Always run `git pull` before starting work** so local/Codespaces states stay synced.
+2. **Commit straight to `main`** unless explicitly asked to branch.
+3. **Never mix source edits and `dist/` in the same commit:**
+   - First commit source changes with a clear conventional commit message (`feat:`, `fix:`, `refactor:`).
+   - Then run a clean build and commit `dist/` separately as `chore: sync stable build`.
+4. **If `dist/` conflicts after switching machines:** do not manually resolve minified bundles—discard the conflict (`git checkout --theirs dist/` or reset) and regenerate cleanly with `npm run build`.
+
+## Verification Gate (Required Before Every Commit)
+Always run:
+```bash
+npx tsc --noEmit && npm run build
+Zero TypeScript errors, zero Vite build failures.
+
+For Caverns of Tob engine/math/spawn changes, also run a quick Node verification script exercising the changed formulas or edge cases (e.g., low vs. high stats, Monte Carlo loot rolls) before committing.
+
+Architecture & Key Files (Caverns of Tob)
+src/components/CavernsOfTobScreen.tsx — monolithic UI/canvas/modal host (~7,500+ lines).
+
+src/utils/tobEngine.ts — central simulation state, turn loop, actions, and worldgen.
+
+src/utils/tob/ — modular domain helpers (tobArsenal.ts, tobArtifacts.ts, tobBestiary.ts, tobBuilds.ts, tobChrono.ts, tobCombat.ts, tobCooking.ts, tobEndgame.ts, tobFactions.ts, tobGadgets.ts, tobHistory.ts, tobLiquids.ts, tobLore.ts, tobMind.ts, tobPathfinding.ts, tobStorage.ts, tobVillages.ts, tobZones.ts).
+
+Codebase Conventions & Known Pitfalls
+Locate by symbol, never by line number. CavernsOfTobScreen.tsx and tobEngine.ts shift constantly; always inspect exact anchors before patching.
+
+Check src/utils/tob/* before adding logic to tobEngine.ts. Keep specialized subsystems modular and avoid writing duplicate helpers or competing useEffect hooks.
+
+Deterministic RNG only. Use the state's seeded RNG (nextRand, randInt, pickOne) for all simulation, combat, and worldgen rolls—never Math.random().
+
+Unified Modal Chrome: All Tob modals (Inventory, Campfire, Journal, Factions, Trade, Skills) share the dark-teal monospace shell (bg-[#08151a], #1f444f dividers, compact px-3 py-1.5 header bar, independent scroll panes, footer keycap hints, [ESC] close). Match this shell on any new or edited modal.
+
+Encoding hygiene: Preserve UTF-8 cleanly when editing via scripts (watch for mojibake ? artifacts replacing em-dashes, middots, or glyphs like Ω).
+
+Multi-Agent Handoff Discipline
+Work alternates between Claude Code and Gemini across separate context windows. When completing a milestone or phase segment, provide a concise handoff summary containing:
+
+Files modified and commit status.
+
+New exported helpers/types and their contracts.
+
+Invariants the next segment must preserve (e.g., avoiding double-applied stat modifiers).
+
+Any out-of-scope bugs spotted along the way.
