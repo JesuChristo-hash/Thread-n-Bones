@@ -279,6 +279,7 @@ export interface VesselLike {
   liquidKind?: LiquidKind | null;
   liquidDrams?: number;
   liquidCapacity?: number;
+  valueDrams?: number;
 }
 
 const roundDram = (n: number): number => Math.round(n * 10) / 10;
@@ -349,29 +350,63 @@ export function getVesselRefusal(item: VesselLike, liquid: LiquidKind): string |
   return null;
 }
 
-/** Copy-on-write fill; renames the vessel for its contents. Returns a new item and how many drams it accepted (0 if refused). */
+/**
+ * Trade value of each dram the player adds, whatever the liquid: the same as water, the currency.
+ * Keep it at or below 1. Poured lava and shattered phials leave more drams than they used, so paying
+ * catalog rates for scooped liquid would be free money.
+ */
+export const SCOOPED_DRAM_VALUE = 1;
+
+/** Value of a vessel after its contents go from `held` to `next` drams; emptied, only the container counts. */
+function getRefilledValue(item: VesselLike & { vesselKind: VesselKind }, held: number, next: number): number {
+  const empty = VESSEL_DEFS[item.vesselKind].valueDrams;
+  const contents = held > 0 ? Math.max(0, (item.valueDrams ?? empty) - empty) : 0;
+  const after = next > held ? contents + (next - held) * SCOOPED_DRAM_VALUE : held > 0 ? (contents * next) / held : 0;
+  return empty + Math.floor(after);
+}
+
+/**
+ * Pre-13.4 saves: drop value left behind by contents that are gone. `original` is the exotic liquid the
+ * vessel was found with, if any. Idempotent, copy-on-write.
+ */
+export function repairVesselValue<T extends VesselLike>(item: T, original?: LiquidKind): T {
+  if (!isVesselItem(item)) return item;
+  const held = getVesselDrams(item);
+  if (held > 0 && (!original || item.liquidKind === original)) return item;
+  const cap = getRefilledValue(item, 0, held);
+  return (item.valueDrams ?? 0) > cap ? { ...item, valueDrams: cap } : item;
+}
+
+/** Copy-on-write fill; renames and revalues the vessel for its contents. Returns a new item and how many drams it accepted (0 if refused). */
 export function fillVessel<T extends VesselLike>(item: T, liquid: LiquidKind, drams: number): { item: T; accepted: number } {
   if (drams <= 0 || getVesselRefusal(item, liquid)) return { item, accepted: 0 };
   const accepted = roundDram(Math.min(drams, getVesselFreeSpace(item)));
-  if (accepted <= 0) return { item, accepted: 0 };
+  if (accepted <= 0 || !isVesselItem(item)) return { item, accepted: 0 };
+  const held = getVesselDrams(item);
+  const total = roundDram(held + accepted);
   return {
-    item: relabelVessel({ ...item, liquidKind: liquid, liquidDrams: roundDram(getVesselDrams(item) + accepted) }),
+    item: relabelVessel({ ...item, liquidKind: liquid, liquidDrams: total, valueDrams: getRefilledValue(item, held, total) }),
     accepted,
   };
 }
 
-/** Copy-on-write drain. An emptied vessel forgets its liquid and goes back to its plain name. */
+/** Copy-on-write drain. An emptied vessel forgets its liquid and goes back to its plain name and value. */
 export function drainVessel<T extends VesselLike>(
   item: T,
   drams: number
 ): { item: T; drained: number; kind: LiquidKind | null } {
   const held = getVesselDrams(item);
   const kind = held > 0 ? item.liquidKind ?? null : null;
-  if (!kind || drams <= 0) return { item, drained: 0, kind };
+  if (!kind || drams <= 0 || !isVesselItem(item)) return { item, drained: 0, kind };
   const drained = roundDram(Math.min(held, drams));
   const left = roundDram(held - drained);
   return {
-    item: relabelVessel({ ...item, liquidKind: left > 0 ? kind : null, liquidDrams: left > 0 ? left : 0 }),
+    item: relabelVessel({
+      ...item,
+      liquidKind: left > 0 ? kind : null,
+      liquidDrams: left > 0 ? left : 0,
+      valueDrams: getRefilledValue(item, held, left),
+    }),
     drained,
     kind,
   };

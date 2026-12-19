@@ -283,6 +283,7 @@ import {
   fillVessel,
   drainVessel,
   relabelVessel,
+  repairVesselValue,
   takeLiquidFromPool,
   getLegacyVesselFor,
   describeVesselContents,
@@ -12629,8 +12630,8 @@ export function storeCarriedLiquid(
 
 /**
  * Legacy saves: move loose `flasks` drams into real vessels (water rejoins the ledger) and turn
- * old consumable exotic phials into Glass Phial vessels, and rename vessels saved under a stale
- * contents name. Idempotent; mutates the hydrating state.
+ * old consumable exotic phials into Glass Phial vessels, and correct vessels saved with the
+ * name or value of contents they no longer hold. Idempotent; mutates the hydrating state.
  */
 export function migrateLegacyFlasks(state: TobGameState): void {
   const actor = state.player;
@@ -12644,7 +12645,7 @@ export function migrateLegacyFlasks(state: TobGameState): void {
           liquidDrams: 2,
           liquidCapacity: VESSEL_DEFS.glass_phial.capacity,
         }
-      : relabelVessel(it)
+      : repairVesselValue(relabelVessel(it), it.exoticPhial)
   );
   const flasks = actor.flasks;
   if (!flasks) return;
