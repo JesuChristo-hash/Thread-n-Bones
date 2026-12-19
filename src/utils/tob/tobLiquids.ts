@@ -199,6 +199,8 @@ export interface VesselDef {
   /** Can be hurled at range; bursts on impact for a stronger splash. */
   shatters: boolean;
   safe: LiquidKind[];
+  /** Set on vessels named for their contents: "Phial" gives "Phial of Molten Lava". Others keep `label`. */
+  filledNoun?: string;
   description: string;
 }
 
@@ -242,6 +244,7 @@ export const VESSEL_DEFS: Record<VesselKind, VesselDef> = {
     trait: 'shatters',
     shatters: true,
     safe: ['water', 'blood', 'oil', 'acid', 'cloning_draught', 'warm_static', 'lava', 'neutron_flux'],
+    filledNoun: 'Phial',
     description: 'Wax-stoppered vitrified glass, 4 drams. Inert to acid and heat. Thrown, it bursts and spatters its contents.',
   },
   lead_thermos: {
@@ -255,6 +258,7 @@ export const VESSEL_DEFS: Record<VesselKind, VesselDef> = {
     trait: 'insulated',
     shatters: false,
     safe: ['water', 'blood', 'oil', 'acid', 'cloning_draught', 'warm_static', 'lava', 'neutron_flux'],
+    filledNoun: 'Thermos',
     description: 'Vacuum-walled cylinder sleeved in lead, 12 drams. Holds magma and degenerate flux without complaint.',
   },
 };
@@ -269,6 +273,8 @@ export function isVolatileLiquid(kind: LiquidKind | null | undefined): boolean {
 }
 
 export interface VesselLike {
+  name?: string;
+  color?: string;
   vesselKind?: VesselKind;
   liquidKind?: LiquidKind | null;
   liquidDrams?: number;
@@ -281,14 +287,6 @@ export function isVesselItem<T extends VesselLike>(item: T | null | undefined): 
   return Boolean(item && item.vesselKind && VESSEL_DEFS[item.vesselKind]);
 }
 
-/**
- * Vessel blurbs describe the container, never its contents (the gauge does that). Items copy their catalog
- * text when created, so vessels in older saves still open with "Empty N-dram"; drop that on display.
- */
-export function getVesselBlurb(description: string): string {
-  return description.replace(/^Empty (?=\d+-dram)/, '');
-}
-
 export function getVesselCapacity(item: VesselLike): number {
   if (typeof item.liquidCapacity === 'number' && item.liquidCapacity > 0) return item.liquidCapacity;
   return item.vesselKind ? VESSEL_DEFS[item.vesselKind]?.capacity ?? 0 : 0;
@@ -296,6 +294,27 @@ export function getVesselCapacity(item: VesselLike): number {
 
 export function getVesselDrams(item: VesselLike): number {
   return item.liquidKind && (item.liquidDrams ?? 0) > 0 ? roundDram(item.liquidDrams ?? 0) : 0;
+}
+
+/** Name and glyph colour for what the vessel holds right now, matching the pre-filled catalog items. */
+function getVesselIdentity(vessel: VesselKind, held: LiquidKind | null): { name: string; color: string } {
+  const def = VESSEL_DEFS[vessel];
+  if (!held || !def.filledNoun) return { name: def.label, color: def.color };
+  const contents = held === 'oil' ? 'Lamp Oil' : LIQUID_DEFS[held].label;
+  return { name: `${def.filledNoun} of ${contents}`, color: LIQUID_DEFS[held].color };
+}
+
+/** Copy-on-write: bring a vessel's stored name and colour in line with its contents. */
+export function relabelVessel<T extends VesselLike>(item: T): T {
+  if (!isVesselItem(item)) return item;
+  const next = getVesselIdentity(item.vesselKind, getVesselDrams(item) > 0 ? item.liquidKind ?? null : null);
+  return item.name === next.name && item.color === next.color ? item : { ...item, ...next };
+}
+
+/** Live description: the container, then whatever it holds. Amounts are left to the gauge. */
+export function getVesselBlurb(item: VesselLike & { vesselKind: VesselKind }): string {
+  const base = VESSEL_DEFS[item.vesselKind].description;
+  return getVesselDrams(item) > 0 && item.liquidKind ? `${base} ${LIQUID_DEFS[item.liquidKind].description}` : base;
 }
 
 export function getVesselFreeSpace(item: VesselLike): number {
@@ -330,18 +349,18 @@ export function getVesselRefusal(item: VesselLike, liquid: LiquidKind): string |
   return null;
 }
 
-/** Copy-on-write fill. Returns a new item and how many drams it accepted (0 if refused). */
+/** Copy-on-write fill; renames the vessel for its contents. Returns a new item and how many drams it accepted (0 if refused). */
 export function fillVessel<T extends VesselLike>(item: T, liquid: LiquidKind, drams: number): { item: T; accepted: number } {
   if (drams <= 0 || getVesselRefusal(item, liquid)) return { item, accepted: 0 };
   const accepted = roundDram(Math.min(drams, getVesselFreeSpace(item)));
   if (accepted <= 0) return { item, accepted: 0 };
   return {
-    item: { ...item, liquidKind: liquid, liquidDrams: roundDram(getVesselDrams(item) + accepted) },
+    item: relabelVessel({ ...item, liquidKind: liquid, liquidDrams: roundDram(getVesselDrams(item) + accepted) }),
     accepted,
   };
 }
 
-/** Copy-on-write drain. An emptied vessel forgets its liquid. */
+/** Copy-on-write drain. An emptied vessel forgets its liquid and goes back to its plain name. */
 export function drainVessel<T extends VesselLike>(
   item: T,
   drams: number
@@ -352,7 +371,7 @@ export function drainVessel<T extends VesselLike>(
   const drained = roundDram(Math.min(held, drams));
   const left = roundDram(held - drained);
   return {
-    item: { ...item, liquidKind: left > 0 ? kind : null, liquidDrams: left > 0 ? left : 0 },
+    item: relabelVessel({ ...item, liquidKind: left > 0 ? kind : null, liquidDrams: left > 0 ? left : 0 }),
     drained,
     kind,
   };

@@ -5545,7 +5545,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     if (it.powerCell) return `${it.cellCharge ?? 0}⚡`;
     return '';
   };
-  const itemBlurb = (it: TobItem): string => (isVesselItem(it) ? getVesselBlurb(it.description) : it.description);
+  const itemBlurb = (it: TobItem): string => (isVesselItem(it) ? getVesselBlurb(it) : it.description);
   const itemPrimaryLabel = (it: TobItem): string | null =>
     it.unidentified
       ? 'Examine'
