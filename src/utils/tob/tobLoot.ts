@@ -664,7 +664,7 @@ export const BIOME_TAG_WEIGHTS: Record<string, Partial<Record<LootTag, number>>>
 };
 
 export const LANDMARK_TAG_WEIGHTS: Record<string, Partial<Record<LootTag, number>>> = {
-  rust_wells: { salvage: 3.0, ammo: 2.1, energy: 1.7, schematic: 2.0 },
+  rust_wells: { salvage: 3.0, ammo: 2.1, energy: 1.7, cyber: 1.75, schematic: 2.0 },
   golgotha_pit: { biohazard: 2.9, salvage: 2.15, cyber: 1.85, schematic: 1.8, fungal: 1.65 },
   spindle_spire: { tech: 2.6, cyber: 2.7, energy: 2.4, schematic: 2.2, mental: 2.1, glass: 1.6 },
 };

@@ -151,6 +151,14 @@ const MUTATION_RULES: Array<[RegExp, string]> = [
   [/afterimage/i, "You arrive slightly before your silhouette does. Blades keep finding the version of you that already left."],
   [/ancestral recall/i, "Every fight wakes a memory that is not yours: a grandmother's footwork, an uncle's dirty trick."],
   [/temporal fugue/i, "You borrow alternate versions of yourself from neighboring seconds; they arrive armed, impatient, and briefly convinced they are the original."],
+  [/multiple legs/i, "A second pair of sinewed haunches turns salt-scree into flat pavement and makes heavy packs feel like pocket lint."],
+  [/photosynthetic skin/i, "Chlorophyll-green veins bloom along your forearms under open sky, turning High Sun glare into steady marrow-heat."],
+  [/cryo glands/i, "Frost-sacs along your collarbones condense cavern humidity into snapping blue sleet at a thought."],
+  [/corrosive gas/i, "Pressurized thoracic vents belch pale green vapor that strips rust, hides, and patience equally fast."],
+  [/sunder mind/i, "You drive a splinter of pure intention straight behind a creature's eyes until its mental guard cracks open."],
+  [/clairvoyance/i, "Stone and basalt turn briefly to smoked glass; you look into the next room without stepping through the door."],
+  [/mental mirror/i, "You polish the outer shell of your mind into curved silver so every hostile thought returns to its sender."],
+  [/force wall/i, "You fold a pane of rigid lilac light across the corridor—clear enough to watch through, stubborn enough to stop a charge."],
 ];
 
 export function getMutationLore(name: string): string {

@@ -220,3 +220,200 @@ export function getBorrowedYearsCooldown(effectiveRank: number): number {
 export function getDowsingCooldown(effectiveRank: number): number {
   return Math.max(15, 45 - 5 * clampRank(effectiveRank));
 }
+
+// ---------------------------------------------------------------------------
+// Phase 13.3: Physical & Mental Mutation Expansion
+// ---------------------------------------------------------------------------
+
+export interface MultipleLegsProfile {
+  moveSpeedBonus: number;
+  carryCapBonus: number;
+  sprintBonusTurns: number;
+  hazardAvoidBonus: number;
+}
+
+export function getMultipleLegsProfile(rank: number): MultipleLegsProfile {
+  const r = clampRank(rank);
+  return {
+    moveSpeedBonus: 15 + 5 * r,
+    carryCapBonus: 25 + 15 * r,
+    sprintBonusTurns: 1 + Math.floor(r / 2),
+    hazardAvoidBonus: Math.min(0.25, 0.06 + 0.03 * r),
+  };
+}
+
+export interface PhotosyntheticProfile {
+  active: boolean;
+  peak: boolean;
+  quicknessBonus: number;
+  thirstMult: number;
+  regenInterval: number;
+}
+
+/** Open-sky daylight photosynthesis tied to tobTime.ts phases; dormant underground or at night. */
+export function getPhotosyntheticProfile(
+  rank: number,
+  phase: string,
+  depth: number
+): PhotosyntheticProfile {
+  if (depth !== 0 || phase === 'night' || phase === 'midnight') {
+    return { active: false, peak: false, quicknessBonus: 0, thirstMult: 1, regenInterval: 0 };
+  }
+  const r = clampRank(rank);
+  if (phase === 'high_sun') {
+    return {
+      active: true,
+      peak: true,
+      quicknessBonus: 8 + 3 * r,
+      thirstMult: Math.max(0.35, Number((0.65 - 0.05 * r).toFixed(2))),
+      regenInterval: Math.max(3, 7 - r),
+    };
+  }
+  return {
+    active: true,
+    peak: false,
+    quicknessBonus: 4 + 2 * r,
+    thirstMult: Math.max(0.45, Number((0.78 - 0.05 * r).toFixed(2))),
+    regenInterval: Math.max(4, 10 - r),
+  };
+}
+
+export interface CryoGlandsProfile {
+  diceCount: number;
+  diceSides: number;
+  dmgBonus: number;
+  tempDelta: number;
+  freezeTurns: number;
+  iceTurns: number;
+  range: number;
+  cooldown: number;
+}
+
+export function getCryoGlandsProfile(rank: number): CryoGlandsProfile {
+  const r = clampRank(rank);
+  return {
+    diceCount: 1 + Math.floor(r / 3),
+    diceSides: 6,
+    dmgBonus: r * 2,
+    tempDelta: -(45 + r * 12),
+    freezeTurns: Math.min(4, 1 + Math.floor((r + 1) / 2)),
+    iceTurns: 8 + r * 3,
+    range: 6,
+    cooldown: Math.max(10, 16 - r),
+  };
+}
+
+export function getCryoGlandsCooldownFloor(freezeTurns: number): number {
+  return freezeTurns + 5;
+}
+
+export interface CorrosiveGasProfile {
+  duration: number;
+  radius: number;
+  dmgPerTurn: number;
+  cooldown: number;
+}
+
+export function getCorrosiveGasProfile(rank: number): CorrosiveGasProfile {
+  const r = clampRank(rank);
+  const duration = Math.min(8, 4 + Math.floor((r + 1) / 2));
+  return {
+    duration,
+    radius: r >= 4 ? 2 : 1,
+    dmgPerTurn: 2 + r,
+    cooldown: Math.max(duration + 6, 20 - r),
+  };
+}
+
+export function getCorrosiveGasCooldownFloor(duration: number): number {
+  return duration + 5;
+}
+
+export interface SunderMindProfile {
+  diceCount: number;
+  diceSides: number;
+  dmgBonus: number;
+  maShred: number;
+  shredTurns: number;
+}
+
+/** Pass effective (Ego-inclusive) rank. */
+export function getSunderMindProfile(effectiveRank: number): SunderMindProfile {
+  const r = clampRank(effectiveRank);
+  return {
+    diceCount: 2,
+    diceSides: 6,
+    dmgBonus: r * 2,
+    maShred: Math.min(6, 2 + Math.floor(r / 2)),
+    shredTurns: 4,
+  };
+}
+
+/** Takes base rank so Ego boosts potency/contests without double-compressing cooldown. */
+export function getSunderMindCooldown(baseRank: number): number {
+  return Math.max(7, 13 - clampRank(baseRank));
+}
+
+export interface ClairvoyanceProfile {
+  radius: number;
+  duration: number;
+  cooldown: number;
+}
+
+export function getClairvoyanceProfile(effectiveRank: number): ClairvoyanceProfile {
+  const r = clampRank(effectiveRank);
+  const duration = Math.min(12, 4 + r);
+  return {
+    radius: Math.min(8, 3 + Math.floor((r + 1) / 2)),
+    duration,
+    cooldown: Math.max(duration + 6, 22 - Math.floor(r / 2)),
+  };
+}
+
+export function getClairvoyanceCooldownFloor(duration: number): number {
+  return duration + 5;
+}
+
+export interface MentalMirrorProfile {
+  passiveMA: number;
+  activeMA: number;
+  reflectDmgBonus: number;
+  duration: number;
+  cooldown: number;
+}
+
+export function getMentalMirrorProfile(effectiveRank: number): MentalMirrorProfile {
+  const r = clampRank(effectiveRank);
+  const duration = Math.min(8, 3 + Math.floor((r + 1) / 2));
+  return {
+    passiveMA: Math.min(6, 2 + Math.floor((r - 1) / 2)),
+    activeMA: 4,
+    reflectDmgBonus: r * 2,
+    duration,
+    cooldown: Math.max(duration + 8, 18),
+  };
+}
+
+export function getMentalMirrorCooldownFloor(duration: number): number {
+  return duration + 5;
+}
+
+export interface ForceWallProfile {
+  length: number;
+  duration: number;
+  cooldown: number;
+}
+
+export function getForceWallProfile(effectiveRank: number): ForceWallProfile {
+  const r = clampRank(effectiveRank);
+  const duration = Math.min(10, 4 + r);
+  return {
+    length: r >= 4 ? 5 : 3,
+    duration,
+    cooldown: Math.max(duration + 7, 17),
+  };
+}
+
+export function getForceWallCooldownFloor(duration: number): number {
+  return duration + 5;
+}

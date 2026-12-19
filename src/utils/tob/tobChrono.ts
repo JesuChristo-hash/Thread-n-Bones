@@ -121,11 +121,13 @@ export interface ChronoActorLike<
   attrs?: object;
   mutations?: string[];
   mutationRanks?: object;
+  installedCybernetics?: string[];
   skills?: string[];
   abilities?: Array<{ id: string; cooldownLeft: number }>;
   mealBuff?: object | null;
   forceBubbleTurns?: number;
   phaseTurns?: number;
+  mentalMirrorTurns?: number;
   shadeTurns: number;
   xpReward: number;
   faction: string;
@@ -155,7 +157,7 @@ export function isActorUnderNormality<
 }
 
 export function suppressAstralEffects(
-  actor: Pick<ChronoActorLike, 'forceBubbleTurns' | 'phaseTurns' | 'shadeTurns'>
+  actor: Pick<ChronoActorLike, 'forceBubbleTurns' | 'phaseTurns' | 'shadeTurns' | 'mentalMirrorTurns'>
 ): string[] {
   const stripped: string[] = [];
   if ((actor.forceBubbleTurns ?? 0) > 0) {
@@ -165,6 +167,10 @@ export function suppressAstralEffects(
   if ((actor.phaseTurns ?? 0) > 0) {
     actor.phaseTurns = 0;
     stripped.push('Phasing');
+  }
+  if ((actor.mentalMirrorTurns ?? 0) > 0) {
+    actor.mentalMirrorTurns = 0;
+    stripped.push('Mental Mirror');
   }
   if ((actor.shadeTurns ?? 0) > 0) {
     actor.shadeTurns = 0;
@@ -200,7 +206,15 @@ export function pickPolygelTarget<
 }
 
 /** Abilities an echo must not inherit: they spawn actors, move minds, or spend the caster's own life. */
-const FUGUE_BLOCKED_ABILITIES = new Set(['temporal_fugue', 'domination', 'beguiling', 'borrowed_years']);
+const FUGUE_BLOCKED_ABILITIES = new Set([
+  'temporal_fugue',
+  'domination',
+  'beguiling',
+  'borrowed_years',
+  'clairvoyance',
+  'force_wall',
+  'mental_mirror',
+]);
 
 /**
  * Builds one Temporal Fugue echo: same body, gear (fresh item ids), mutations and ready powers,
@@ -244,6 +258,7 @@ export function buildTemporalCloneActor<
     attrs: player.attrs ? { ...player.attrs } : player.attrs,
     mutations: player.mutations ? [...player.mutations] : player.mutations,
     mutationRanks: player.mutationRanks ? { ...player.mutationRanks } : player.mutationRanks,
+    installedCybernetics: player.installedCybernetics ? [...player.installedCybernetics] : player.installedCybernetics,
     skills: player.skills ? [...player.skills] : player.skills,
     abilities: (player.abilities ?? [])
       .filter((ab) => !FUGUE_BLOCKED_ABILITIES.has(ab.id))
@@ -265,6 +280,9 @@ export function buildTemporalCloneActor<
     stunTurns: 0,
     phaseTurns: 0,
     forceBubbleTurns: 0,
+    mentalMirrorTurns: 0,
+    maPenalty: 0,
+    maPenaltyTurns: 0,
     shadeTurns: 0,
     sprintTurns: 0,
     salveTurns: 0,
@@ -308,6 +326,7 @@ export function buildCloningDraughtActor<
     attrs: source.attrs ? { ...source.attrs } : source.attrs,
     mutations: source.mutations ? [...source.mutations] : source.mutations,
     mutationRanks: source.mutationRanks ? { ...source.mutationRanks } : source.mutationRanks,
+    installedCybernetics: source.installedCybernetics ? [...source.installedCybernetics] : source.installedCybernetics,
     skills: source.skills ? [...source.skills] : source.skills,
     abilities: (source.abilities ?? []).map((ab) => ({ ...ab, cooldownLeft: 0 })),
     mealBuff: source.mealBuff ? { ...source.mealBuff } : null,

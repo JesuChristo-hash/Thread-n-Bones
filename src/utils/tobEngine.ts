@@ -229,6 +229,20 @@ import {
   getTetherPainThreshold,
   getForceBubbleProfile,
   getForceBubbleCooldownFloor,
+  getMultipleLegsProfile,
+  getPhotosyntheticProfile,
+  getCryoGlandsProfile,
+  getCryoGlandsCooldownFloor,
+  getCorrosiveGasProfile,
+  getCorrosiveGasCooldownFloor,
+  getSunderMindProfile,
+  getSunderMindCooldown,
+  getClairvoyanceProfile,
+  getClairvoyanceCooldownFloor,
+  getMentalMirrorProfile,
+  getMentalMirrorCooldownFloor,
+  getForceWallProfile,
+  getForceWallCooldownFloor,
 } from './tob/tobMutations';
 
 import {
@@ -595,7 +609,15 @@ export type MutationId =
   | 'dread_hymn'
   | 'borrowed_years'
   | 'afterimage'
-  | 'ancestral_recall';
+  | 'ancestral_recall'
+  | 'multiple_legs'
+  | 'photosynthetic_skin'
+  | 'cryo_glands'
+  | 'corrosive_gas'
+  | 'sunder_mind'
+  | 'clairvoyance'
+  | 'mental_mirror'
+  | 'force_wall';
 
 export type CyberneticId =
   | 'night_vision'
@@ -604,7 +626,15 @@ export type CyberneticId =
   | 'dermal_insulation'
   | 'optical_bioscanner'
   | 'filter_lung'
-  | 'spring_tendons';
+  | 'spring_tendons'
+  | 'cranial_faraday_lattice'
+  | 'neural_coprocessor'
+  | 'nocturnal_thermograph'
+  | 'stabilizer_arm_locks'
+  | 'hydraulic_treads'
+  | 'intravenous_med_port'
+  | 'equipment_rack'
+  | 'subdermal_aegis_weave';
 
 export interface MutationDef {
   id: MutationId;
@@ -848,6 +878,76 @@ wings: {
     cooldown: 0,
     summary: 'Your forebears\' lessons surface when you need them: +25% experience from every kill (+5% per rank).',
   },
+  multiple_legs: {
+    id: 'multiple_legs',
+    name: 'Multiple Legs',
+    category: 'physical',
+    active: false,
+    cooldown: 0,
+    summary: 'Grows an extra Feet slot, +20 Move Speed (+5/rank), +40 lbs carry cap (+15/rank), longer Sprints, and surer footing over floor hazards.',
+  },
+  photosynthetic_skin: {
+    id: 'photosynthetic_skin',
+    name: 'Photosynthetic Skin',
+    category: 'physical',
+    active: false,
+    cooldown: 0,
+    summary: 'Under open daylight, gain +QN, slower thirst, and solar HP regen—peaking during High Sun. Dormant underground or at night.',
+  },
+  cryo_glands: {
+    id: 'cryo_glands',
+    name: 'Cryo Glands',
+    category: 'physical',
+    active: true,
+    targetKind: 'tile',
+    cooldown: 15,
+    summary: 'Wards off ambient chill and blasts a 3x3 cryo-burst (range 6) that extinguishes flames, freezes pools, and chills/freezes creatures.',
+  },
+  corrosive_gas: {
+    id: 'corrosive_gas',
+    name: 'Corrosive Gas',
+    category: 'physical',
+    active: true,
+    targetKind: 'self',
+    cooldown: 19,
+    summary: 'Vent a lingering caustic cloud around you (radius 1, radius 2 at Rank 4+). You are immune; respirators halve damage and Filter Lungs scrub it.',
+  },
+  sunder_mind: {
+    id: 'sunder_mind',
+    name: 'Sunder Mind',
+    category: 'mental',
+    active: true,
+    targetKind: 'enemy',
+    cooldown: 12,
+    summary: 'Psychic lance (Ego vs Mental Armor): deals 2d6+2*rank AV-bypassing damage and shreds the target\'s Mental Armor for 4 turns.',
+  },
+  clairvoyance: {
+    id: 'clairvoyance',
+    name: 'Clairvoyance',
+    category: 'mental',
+    active: true,
+    targetKind: 'tile',
+    cooldown: 21,
+    summary: 'Scry any tile in the zone through solid rock, revealing tiles and creatures inside a growing radius for several turns.',
+  },
+  mental_mirror: {
+    id: 'mental_mirror',
+    name: 'Mental Mirror',
+    category: 'mental',
+    active: true,
+    targetKind: 'self',
+    cooldown: 18,
+    summary: 'Passive +MA and half Brain Brine backlash. Activate for +4 bonus MA and reflect hostile psychic attacks back at their caster.',
+  },
+  force_wall: {
+    id: 'force_wall',
+    name: 'Force Wall',
+    category: 'mental',
+    active: true,
+    targetKind: 'tile',
+    cooldown: 17,
+    summary: 'Project a translucent 3-tile force barrier (5 tiles at Rank 4+) that blocks movement while preserving sightlines. Collapses under Normality.',
+  },
 };
 
 export const CYBERNETIC_DEFS: Record<CyberneticId, CyberneticDef> = {
@@ -892,6 +992,54 @@ export const CYBERNETIC_DEFS: Record<CyberneticId, CyberneticDef> = {
     name: 'Spring Tendons',
     slot: 'Feet',
     summary: 'Coiled alloy tendons in both legs: +20 Move Speed.',
+  },
+  cranial_faraday_lattice: {
+    id: 'cranial_faraday_lattice',
+    name: 'Cranial Faraday Lattice',
+    slot: 'Head',
+    summary: 'Copper-silver skull mesh: +4 Mental Armor, half Brain Brine backlash, and shocks hostile psionics back.',
+  },
+  neural_coprocessor: {
+    id: 'neural_coprocessor',
+    name: 'Neural Co-Processor',
+    slot: 'Head',
+    summary: 'Cortex logic co-rail: +3 effective INT (Tinker tiers, SP, secret detection), +2 artifact examine, and +1 Bit on disassemble.',
+  },
+  nocturnal_thermograph: {
+    id: 'nocturnal_thermograph',
+    name: 'Nocturnal Thermograph',
+    slot: 'Face',
+    summary: 'Infrared optics: +2 sight radius, erases night vision & lost penalties, and tracks warm creatures through walls within 8 tiles.',
+  },
+  stabilizer_arm_locks: {
+    id: 'stabilizer_arm_locks',
+    name: 'Stabilizer Arm Locks',
+    slot: 'Arm',
+    summary: 'Gyro-locked wrist braces: +2 missile Hit, +2 missile PV, expanded 19-20 ranged crits, and immune to disarm.',
+  },
+  hydraulic_treads: {
+    id: 'hydraulic_treads',
+    name: 'Hydraulic Treads',
+    slot: 'Feet',
+    summary: 'Piston-driven greave mounts: +15 Move Speed, +2 PV & +1d6 impact on Charge, and heavy knockback resistance.',
+  },
+  intravenous_med_port: {
+    id: 'intravenous_med_port',
+    name: 'Intravenous Med-Port',
+    slot: 'Body',
+    summary: 'Subclavian injector manifold: +50% instant heal and +2 turns duration on tonics, salves, shade oil, and medical vials.',
+  },
+  equipment_rack: {
+    id: 'equipment_rack',
+    name: 'Equipment Rack',
+    slot: 'Back',
+    summary: 'Articulated dorsal frame: adds an extra Back slot and Utility Arm slot, plus +40 lbs carrying capacity.',
+  },
+  subdermal_aegis_weave: {
+    id: 'subdermal_aegis_weave',
+    name: 'Subdermal Aegis Weave',
+    slot: 'Body',
+    summary: 'Ballistic filament mesh: +2 AV, +1 DV, halves bleed duration, and wards limbs against severing.',
   },
 };
 
@@ -939,6 +1087,11 @@ export interface TileCell {
   liquid: LiquidPool | null;
   fireTurns?: number;
   normalityTurns?: number;
+  /** Phase 13.3: translucent solid barrier projected by Force Wall. */
+  forceWallTurns?: number;
+  /** Phase 13.3: lingering caustic cloud emitted by Corrosive Gas. */
+  gasTurns?: number;
+  gasDmg?: number;
   glyphVariant: number;
   shrineSultanIdx?: number;
   shrineInspected?: boolean;
@@ -1053,6 +1206,7 @@ export interface BodyPart {
   regrowTurns: number;
   equipped: TobItem | null;
   grantedByItemId?: string;
+  grantedByCyberneticId?: string;
 }
 
 export interface ActiveAbilityState {
@@ -1132,6 +1286,11 @@ export interface TobActor {
   unstableGenome?: number;
   forceBubbleTurns?: number;
   phaseTurns?: number;
+  /** Phase 13.3: active Mental Mirror turns (+MA and reflects hostile psionics). */
+  mentalMirrorTurns?: number;
+  /** Phase 13.3: temporary Mental Armor shred inflicted by Sunder Mind. */
+  maPenalty?: number;
+  maPenaltyTurns?: number;
   isLegendary?: boolean;
   lovedBy?: FactionId[];
   hatedBy?: FactionId[];
@@ -1289,6 +1448,8 @@ export interface TobGameState {
   domination?: DominationLink | null;
   lockedTargetId?: string | null;
   vortices?: SpaceTimeVortex[];
+  /** Phase 13.3: active Clairvoyance remote scrying window. */
+  clairvoyance?: { x: number; y: number; radius: number; turnsLeft: number } | null;
 }
 
 // ============================================================================
@@ -1358,13 +1519,16 @@ export function isHostileToPlayer(state: TobGameState, actor: TobActor): boolean
 // ============================================================================
 // Body Parts Builder
 // ============================================================================
-export function buildBodyParts(hasMultipleArmsOrMutations: boolean | MutationId[]): BodyPart[] {
+export function buildBodyParts(
+  hasMultipleArmsOrMutations: boolean | MutationId[],
+  cybernetics: readonly CyberneticId[] = []
+): BodyPart[] {
   const muts = Array.isArray(hasMultipleArmsOrMutations)
     ? hasMultipleArmsOrMutations
     : hasMultipleArmsOrMutations
       ? (['multiple_arms'] as MutationId[])
       : [];
-  return buildAnatomyParts(muts) as BodyPart[];
+  return buildAnatomyParts(muts, cybernetics) as BodyPart[];
 }
 
 // ============================================================================
@@ -2077,6 +2241,106 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     valueDrams: 38,
     minDepth: 1,
     description: 'True Kin cybernetic wedge. Install at a Becoming Nook [N] for +2 Hit & +1 DV.',
+  },
+  {
+    name: 'Implant: Filter Lung',
+    kind: 'relic',
+    cyberneticId: 'filter_lung',
+    glyph: '+',
+    color: '#67e8f9',
+    valueDrams: 34,
+    minDepth: 1,
+    description: 'True Kin cybernetic wedge. Install at a Becoming Nook [N] for poison, spore, and corrosive gas immunity.',
+  },
+  {
+    name: 'Implant: Spring Tendons',
+    kind: 'relic',
+    cyberneticId: 'spring_tendons',
+    glyph: '+',
+    color: '#38bdf8',
+    valueDrams: 36,
+    minDepth: 1,
+    description: 'True Kin cybernetic wedge. Install at a Becoming Nook [N] for +20 Move Speed.',
+  },
+  {
+    name: 'Implant: Intravenous Med-Port',
+    kind: 'relic',
+    cyberneticId: 'intravenous_med_port',
+    glyph: '+',
+    color: '#4ade80',
+    valueDrams: 40,
+    minDepth: 1,
+    description: 'True Kin cybernetic wedge. Install at a Becoming Nook [N] for +50% tonic healing & +2t duration.',
+  },
+  {
+    name: 'Implant: Cranial Faraday Lattice',
+    kind: 'relic',
+    cyberneticId: 'cranial_faraday_lattice',
+    glyph: '+',
+    color: '#c084fc',
+    valueDrams: 48,
+    minDepth: 2,
+    description: 'True Kin cybernetic wedge. Install at a Becoming Nook [N] for +4 Mental Armor & psionic feedback.',
+  },
+  {
+    name: 'Implant: Neural Co-Processor',
+    kind: 'relic',
+    cyberneticId: 'neural_coprocessor',
+    glyph: '+',
+    color: '#38bdf8',
+    valueDrams: 52,
+    minDepth: 2,
+    description: 'True Kin cybernetic wedge. Install at a Becoming Nook [N] for +3 effective INT, examine bonus & +1 Bit salvage.',
+  },
+  {
+    name: 'Implant: Nocturnal Thermograph',
+    kind: 'relic',
+    cyberneticId: 'nocturnal_thermograph',
+    glyph: '+',
+    color: '#fb923c',
+    valueDrams: 50,
+    minDepth: 2,
+    description: 'True Kin cybernetic wedge. Install at a Becoming Nook [N] for night vision & 8-tile thermal creature sense.',
+  },
+  {
+    name: 'Implant: Stabilizer Arm Locks',
+    kind: 'relic',
+    cyberneticId: 'stabilizer_arm_locks',
+    glyph: '+',
+    color: '#facc15',
+    valueDrams: 54,
+    minDepth: 2,
+    description: 'True Kin cybernetic wedge. Install at a Becoming Nook [N] for +2 missile Hit/PV, 19-20 crits & disarm immunity.',
+  },
+  {
+    name: 'Implant: Hydraulic Treads',
+    kind: 'relic',
+    cyberneticId: 'hydraulic_treads',
+    glyph: '+',
+    color: '#38bdf8',
+    valueDrams: 56,
+    minDepth: 2,
+    description: 'True Kin cybernetic wedge. Install at a Becoming Nook [N] for +15 Move Speed, stronger Charge & knockback brace.',
+  },
+  {
+    name: 'Implant: Subdermal Aegis Weave',
+    kind: 'relic',
+    cyberneticId: 'subdermal_aegis_weave',
+    glyph: '+',
+    color: '#22d3ee',
+    valueDrams: 64,
+    minDepth: 3,
+    description: 'True Kin cybernetic wedge. Install at a Becoming Nook [N] for +2 AV, +1 DV, bleed & dismember ward.',
+  },
+  {
+    name: 'Implant: Equipment Rack',
+    kind: 'relic',
+    cyberneticId: 'equipment_rack',
+    glyph: '+',
+    color: '#e879f9',
+    valueDrams: 78,
+    minDepth: 3,
+    description: 'True Kin cybernetic wedge. Install at a Becoming Nook [N] for extra Back & Utility Arm slots plus +40 lbs carry cap.',
   },
   {
     name: 'Mining Pickaxe',
@@ -2942,7 +3206,8 @@ export function getActorEffectiveEgo(actor: TobActor): number {
 }
 
 export function getActorEffectiveInt(actor: TobActor): number {
-  return Math.max(1, actor.attrs.int + sumEquippedStatBonus(actor, 'intBonus'));
+  const cyberInt = hasCybernetic(actor, 'neural_coprocessor') ? 3 : 0;
+  return Math.max(1, actor.attrs.int + sumEquippedStatBonus(actor, 'intBonus') + cyberInt);
 }
 
 export function getActorEffectiveWil(actor: TobActor): number {
@@ -2993,8 +3258,17 @@ export function getMentalArmor(actor: TobActor): number {
   let ma = 4 + attrMod(getActorEffectiveWil(actor));
   if (actor.morphotype === 'esper') ma += 1;
   if (actor.mutations.includes('two_headed')) ma += 1;
+  if (actor.mutations.includes('mental_mirror')) {
+    const mm = getMentalMirrorProfile(getEffectiveMutationRank(actor, 'mental_mirror'));
+    ma += mm.passiveMA;
+    if ((actor.mentalMirrorTurns ?? 0) > 0) ma += mm.activeMA;
+  }
+  if (hasCybernetic(actor, 'cranial_faraday_lattice')) ma += 4;
   if ((actor.forceBubbleTurns ?? 0) > 0) ma += 2;
   ma += sumEquippedStatBonus(actor, 'maBonus');
+  if ((actor.maPenaltyTurns ?? 0) > 0 && (actor.maPenalty ?? 0) > 0) {
+    ma -= actor.maPenalty!;
+  }
   return Math.max(1, ma);
 }
 
@@ -3051,7 +3325,11 @@ export function rollToughnessSave(
 }
 
 export function getBrainBrineBacklashChance(actor: TobActor): number {
-  return Math.max(0.05, Math.min(0.65, 0.3 - attrMod(getActorEffectiveWil(actor)) * 0.06));
+  let chance = Math.max(0.05, Math.min(0.65, 0.3 - attrMod(getActorEffectiveWil(actor)) * 0.06));
+  if (actor.mutations.includes('mental_mirror') || hasCybernetic(actor, 'cranial_faraday_lattice')) {
+    chance *= 0.5;
+  }
+  return Math.max(0.02, chance);
 }
 
 export function getDiseaseExposureChance(actor: TobActor, baseChance: number): number {
@@ -3166,8 +3444,9 @@ export function rollStrengthKnockbackResist(
   rng: () => number = Math.random,
   attackerBonus = 0
 ): { resisted: boolean; defScore: number; atkScore: number } {
-  const defScore = Math.floor(rng() * 10) + 1 + attrMod(defender.attrs.str);
-  const atkScore = Math.floor(rng() * 10) + 1 + attrMod(attacker.attrs.str) + attackerBonus;
+  const treadBrace = hasCybernetic(defender, 'hydraulic_treads') ? 4 : 0;
+  const defScore = Math.floor(rng() * 10) + 1 + attrMod(getActorEffectiveStr(defender)) + treadBrace;
+  const atkScore = Math.floor(rng() * 10) + 1 + attrMod(getActorEffectiveStr(attacker)) + attackerBonus;
   return { resisted: defScore >= atkScore + 2, defScore, atkScore };
 }
 
@@ -3194,8 +3473,10 @@ export function getStrengthBreachDamage(
 
 export function getHazardAvoidanceChance(actor: TobActor): number {
   const agiMod = attrMod(getActorEffectiveAgi(actor));
-  if (agiMod <= 0) return 0;
-  let chance = Math.min(0.45, agiMod * 0.08);
+  let chance = agiMod > 0 ? Math.min(0.45, agiMod * 0.08) : 0;
+  if (actor.mutations.includes('multiple_legs')) {
+    chance = Math.min(0.65, chance + getMultipleLegsProfile(getBaseMutationRank(actor, 'multiple_legs')).hazardAvoidBonus);
+  }
   if (isOverburdened(actor)) chance *= 0.5;
   return chance;
 }
@@ -3222,10 +3503,38 @@ export function hasCybernetic(actor: TobActor, id: CyberneticId): boolean {
 
 export function getPlayerFovRadius(player: TobActor, depth?: number): number {
   let r = hasCybernetic(player, 'night_vision') ? 13 : 9;
+  if (hasCybernetic(player, 'nocturnal_thermograph')) r += 2;
   if (player.mutations.includes('lantern_eyes')) r += 3;
   r += sumEquippedStatBonus(player, 'fovBonus');
   if (depth === 0 && player.defects?.includes('sun_blind')) r -= 3;
   return Math.max(3, r);
+}
+
+/** Phase 13.3: Nocturnal Thermograph detects warm living/non-robot creatures through walls within 8 tiles. */
+export function isActorThermallyDetected(state: TobGameState, actor: TobActor): boolean {
+  if (!hasCybernetic(state.player, 'nocturnal_thermograph')) return false;
+  if (actor.hp <= 0 || actor.isPlayer) return false;
+  if (actor.faction === 'robots' || actor.faction === 'newly_sentient' || actor.aiRole === 'turret') return false;
+  const dist = Math.hypot(actor.x - state.player.x, actor.y - state.player.y);
+  return dist <= 8.5;
+}
+
+/** Phase 13.3: Applies active Clairvoyance scrying window into visible & explored arrays. */
+export function applyClairvoyanceToFov(state: TobGameState): void {
+  const cv = state.clairvoyance;
+  if (!cv || cv.turnsLeft <= 0) return;
+  const r2 = cv.radius * cv.radius + 0.5;
+  for (let y = Math.max(0, cv.y - cv.radius); y <= Math.min(MAP_H - 1, cv.y + cv.radius); y++) {
+    for (let x = Math.max(0, cv.x - cv.radius); x <= Math.min(MAP_W - 1, cv.x + cv.radius); x++) {
+      const dx = x - cv.x;
+      const dy = y - cv.y;
+      if (dx * dx + dy * dy <= r2) {
+        const i = idxOf(x, y);
+        state.visible[i] = 1;
+        state.explored[i] = 1;
+      }
+    }
+  }
 }
 
 /** Phase 13.1: biome of the zone the pilgrim stands in (settlement outskirts resolve to their origin biome). */
@@ -3261,7 +3570,7 @@ export function getSurfaceVisionModForState(state: TobGameState): number {
     phase: getClockPhase(state.turn),
     depth: state.depth,
     biome: getCurrentZoneBiome(state),
-    hasNightVision: hasCybernetic(p, 'night_vision'),
+    hasNightVision: hasCybernetic(p, 'night_vision') || hasCybernetic(p, 'nocturnal_thermograph'),
     hasLightMutation: p.mutations.includes('lantern_eyes'),
     fovBonus: sumEquippedStatBonus(p, 'fovBonus'),
     lit: isPlayerLit(state),
@@ -3275,7 +3584,7 @@ export function getStateFovRadius(state: TobGameState): number {
 
 export function getPlayerThermalProtection(p: TobActor): ThermalProtection {
   if (hasCybernetic(p, 'dermal_insulation') || p.mealBuff?.id === 'thermal_carapace') return 'insulated';
-  if (hasThermalGear(p)) return 'gear';
+  if (hasThermalGear(p) || p.mutations.includes('cryo_glands')) return 'gear';
   return 'none';
 }
 
@@ -3345,6 +3654,7 @@ export function getActorAV(actor: TobActor): number {
   if (actor.mutations.includes('carapace')) av += 2 + getMutationRank(actor, 'carapace');
   if (actor.defects?.includes('brittle_bones')) av = Math.max(0, av - 2);
   if (hasCybernetic(actor, 'dermal_insulation')) av += 1;
+  if (hasCybernetic(actor, 'subdermal_aegis_weave')) av += 2;
   if (actor.mealBuff?.id === 'thermal_carapace' || actor.mealBuff?.id === 'vitality_brew') av += 2;
   if (
     actor.isPlayer &&
@@ -3365,6 +3675,7 @@ export function getActorAV(actor: TobActor): number {
 export function getActorDV(actor: TobActor): number {
   let dv = actor.baseDV + attrMod(getActorEffectiveAgi(actor)) + (actor.shadeTurns > 0 ? 10 : 0) - (actor.glowcrust ? 1 : 0);
   if (hasCybernetic(actor, 'optical_bioscanner')) dv += 1;
+  if (hasCybernetic(actor, 'subdermal_aegis_weave')) dv += 1;
   if (actor.mutations.includes('wings')) dv += 1 + getMutationRank(actor, 'wings');
   if (actor.mutations.includes('prehensile_tail')) dv += 1;
   if (actor.mealBuff?.id === 'vitality_brew') dv += 2;
@@ -3402,18 +3713,35 @@ export interface WeaponProfile {
   chargePV?: number;
 }
 
-export function getActorEffectiveQuickness(actor: TobActor): number {
+export function getActorEffectiveQuickness(
+  actor: TobActor,
+  clockCtx?: { turn: number; depth: number }
+): number {
   let gearQn = 0;
   for (const bp of actor.bodyParts) {
     if (!bp.severed && bp.equipped?.quicknessBonus) {
       gearQn += bp.equipped.quicknessBonus;
     }
   }
-  return computeEffectiveQuickness(actor.quickness, gearQn, 0);
+  let solarQn = 0;
+  if (clockCtx && actor.mutations.includes('photosynthetic_skin')) {
+    const photo = getPhotosyntheticProfile(
+      getBaseMutationRank(actor, 'photosynthetic_skin'),
+      getClockPhase(clockCtx.turn),
+      clockCtx.depth
+    );
+    solarQn = photo.quicknessBonus;
+  }
+  return computeEffectiveQuickness(actor.quickness, gearQn + solarQn, 0);
 }
 
 export function getActorMoveSpeed(actor: TobActor): number {
-  let gearMs = hasCybernetic(actor, 'spring_tendons') ? 20 : 0;
+  let gearMs =
+    (hasCybernetic(actor, 'spring_tendons') ? 20 : 0) +
+    (hasCybernetic(actor, 'hydraulic_treads') ? 15 : 0);
+  if (actor.mutations.includes('multiple_legs')) {
+    gearMs += getMultipleLegsProfile(getBaseMutationRank(actor, 'multiple_legs')).moveSpeedBonus;
+  }
   for (const bp of actor.bodyParts) {
     if (!bp.severed && bp.equipped?.moveSpeedBonus) {
       gearMs += bp.equipped.moveSpeedBonus;
@@ -5078,6 +5406,14 @@ export const MUTATION_COSTS: Record<MutationId, number> = {
   borrowed_years: 3,
   afterimage: 4,
   ancestral_recall: 3,
+  multiple_legs: 4,
+  photosynthetic_skin: 3,
+  cryo_glands: 4,
+  corrosive_gas: 4,
+  sunder_mind: 4,
+  clairvoyance: 3,
+  mental_mirror: 3,
+  force_wall: 4,
 };
 
 export const DEFECT_DEFS: Record<
@@ -5737,7 +6073,7 @@ export function createInitialTobState(
   }
 
   const findTpl = (name: string) => ITEM_TEMPLATES.find((t) => t.name === name)!;
-  const bodyParts = buildBodyParts(mutations);
+  const bodyParts = buildBodyParts(mutations, cybernetic ? [cybernetic] : []);
   const rHand = bodyParts.find((bp) => bp.id === 'r_hand');
   const lHand = bodyParts.find((bp) => bp.id === 'l_hand');
   const torso = bodyParts.find((bp) => bp.id === 'body');
@@ -6169,7 +6505,8 @@ function resolveSingleWeaponSwing(
   const targetAV = getActorAV(defender);
 
   const d20 = randInt(state, 1, 20);
-  const isCrit = d20 === 20 || (weapon.mod === 'masterwork' && d20 >= 19);
+  const critFloor = weapon.mod === 'masterwork' || Boolean((weapon as any).expandedCrit) ? 19 : 20;
+  const isCrit = d20 >= critFloor;
   const isFumble = d20 === 1;
   const hitRoll = d20 + agiMod + weapon.hitBonus - (isOffhand ? 2 : 0);
 
@@ -6404,7 +6741,16 @@ function resolveSingleWeaponSwing(
     weapon.canDismember &&
     (isCrit || (pens >= 2 && nextRand(state) < 0.35))
   ) {
-    attemptDismember(state, attacker, defender);
+    const aegisBlocked =
+      hasCybernetic(defender, 'subdermal_aegis_weave') && (!isCrit || nextRand(state) < 0.5);
+    if (aegisBlocked) {
+      if (defender.isPlayer) {
+        pushLog(state, 'Your Subdermal Aegis Weave turns the severing blow!', 'mutation');
+        state.recentPopups.push({ x: defender.x, y: defender.y, text: 'AEGIS WARD', color: '#22d3ee' });
+      }
+    } else {
+      attemptDismember(state, attacker, defender);
+    }
   }
 
   if (defender.hp <= 0) {
@@ -6792,6 +7138,96 @@ function registerAssault(state: TobGameState, victim: TobActor): void {
   reportCrime(state, 'assault', scene, true);
 }
 
+/** Phase 13.3: routes kills to handleEnemyDeath (murder) and surviving peaceful victims to registerAssault. */
+function finalizePlayerOffensiveHit(state: TobGameState, victim: TobActor, wasHostileBefore: boolean): void {
+  if (victim.hp <= 0) {
+    handleEnemyDeath(state, victim, state.player);
+  } else if (!wasHostileBefore && !victim.isFollower && !victim.isDormantBody) {
+    registerAssault(state, victim);
+  }
+}
+
+/**
+ * Phase 13.3: Resolves a hostile psionic attack (Ego vs MA) against a defender,
+ * triggering Mental Mirror reflection or Cranial Faraday Lattice feedback.
+ */
+export function resolveHostileMentalAttack(
+  state: TobGameState,
+  attacker: TobActor,
+  defender: TobActor,
+  attackName: string,
+  diceCount = 2,
+  diceSides = 5
+): { landed: boolean; reflected: boolean; damage: number; reflectedDamage: number } {
+  const check = resolveMentalContest(attacker, defender, () => nextRand(state));
+  const mirrorActive = defender.mutations.includes('mental_mirror') && (defender.mentalMirrorTurns ?? 0) > 0;
+  const faraday = hasCybernetic(defender, 'cranial_faraday_lattice');
+
+  if (mirrorActive) {
+    const mm = getMentalMirrorProfile(getEffectiveMutationRank(defender, 'mental_mirror'));
+    const refDmg = randInt(state, 1, 6) + mm.reflectDmgBonus;
+    attacker.hp -= refDmg;
+    attacker.hitFlash = 1;
+    state.recentPopups.push({ x: defender.x, y: defender.y, text: 'MIRRORED!', color: '#e879f9' });
+    state.recentPopups.push({ x: attacker.x, y: attacker.y, text: `-${refDmg} REFLECT`, color: '#e879f9' });
+    pushLog(
+      state,
+      `${defender.isPlayer ? 'Your' : `${defender.name}'s`} Mental Mirror reflects ${attacker.name}'s ${attackName} back for ${refDmg} psychic damage!`,
+      'mutation'
+    );
+    state.pendingAudio.push('mutation');
+    if (!attacker.isPlayer && attacker.hp <= 0) handleEnemyDeath(state, attacker, defender);
+    return { landed: false, reflected: true, damage: 0, reflectedDamage: refDmg };
+  }
+
+  if (!check.success) {
+    let refDmg = 0;
+    if (faraday) {
+      refDmg = randInt(state, 1, 4) + 2;
+      attacker.hp -= refDmg;
+      attacker.hitFlash = 1;
+      state.recentPopups.push({ x: attacker.x, y: attacker.y, text: `-${refDmg} FARADAY`, color: '#38bdf8' });
+      if (!attacker.isPlayer && attacker.hp <= 0) handleEnemyDeath(state, attacker, defender);
+    }
+    if (defender.isPlayer || state.visible[idxOf(defender.x, defender.y)] === 1) {
+      pushLog(
+        state,
+        `${defender.isPlayer ? 'Your' : `${defender.name}'s`} Mental Armor (${check.defenseMA}) repels ${attacker.name}'s ${attackName}${refDmg > 0 ? ` — Faraday feedback shocks it for ${refDmg}!` : '!'}`,
+        'mutation'
+      );
+      state.recentPopups.push({ x: defender.x, y: defender.y, text: 'MA RESIST', color: '#c084fc' });
+    }
+    return { landed: false, reflected: refDmg > 0, damage: 0, reflectedDamage: refDmg };
+  }
+
+  let dmg = Math.max(0, check.margin);
+  for (let i = 0; i < diceCount; i++) dmg += randInt(state, 1, diceSides);
+  if (faraday) dmg = Math.max(1, Math.floor(dmg * 0.65));
+  defender.hp -= dmg;
+  defender.hitFlash = 1;
+  let refDmg = 0;
+  if (faraday) {
+    refDmg = randInt(state, 1, 4) + 2;
+    attacker.hp -= refDmg;
+    attacker.hitFlash = 1;
+    state.recentPopups.push({ x: attacker.x, y: attacker.y, text: `-${refDmg} FARADAY`, color: '#38bdf8' });
+    if (!attacker.isPlayer && attacker.hp <= 0) handleEnemyDeath(state, attacker, defender);
+  }
+  pushLog(
+    state,
+    `${attacker.name}'s ${attackName} pierces ${defender.isPlayer ? 'your' : `${defender.name}'s`} mind (${check.attackScore} vs MA ${check.defenseMA}) for ${dmg} psychic damage${refDmg > 0 ? ` (Faraday shocks back for ${refDmg})` : ''}!`,
+    defender.isPlayer ? 'damage' : 'combat'
+  );
+  state.recentPopups.push({ x: defender.x, y: defender.y, text: `-${dmg} PSY`, color: '#e879f9' });
+  if (defender.isPlayer) {
+    state.pendingAudio.push('hurt');
+    if (defender.hp <= 0) killPlayer(state, `Mind shattered by ${attacker.name} in ${state.zoneName}`);
+  } else if (defender.hp <= 0) {
+    handleEnemyDeath(state, defender, attacker);
+  }
+  return { landed: true, reflected: refDmg > 0, damage: dmg, reflectedDamage: refDmg };
+}
+
 /**
  * Theft guard: with witnesses watching, the first attempt only warns (no time passes); the same
  * attempt repeated on the same turn goes through. Returns true when the pickup should stop here.
@@ -7005,7 +7441,7 @@ export function performUseAbility(
   if (!abPrev) return prev;
   if (abPrev.cooldownLeft > 0) return prev;
   if (abPrev.maxCharges > 0 && abPrev.charges <= 0) return prev;
-  if (prev.visible[idxOf(targetX, targetY)] !== 1) {
+  if (abilityId !== 'clairvoyance' && prev.visible[idxOf(targetX, targetY)] !== 1) {
     const s = cloneForMutation(prev);
     pushLog(s, 'You can only target tiles within your line of sight.', 'info');
     return s;
@@ -7024,6 +7460,10 @@ export function performUseAbility(
     'domination',
     'kinetic_lash',
     'dread_hymn',
+    'sunder_mind',
+    'clairvoyance',
+    'mental_mirror',
+    'force_wall',
   ]);
   if (
     astralMutSet.has(abilityId) &&
@@ -7270,7 +7710,7 @@ export function performUseAbility(
 
   if (abilityId === 'teleportation') {
     const tile = state.tiles[idxOf(targetX, targetY)];
-    if (!isWalkableTile(tile.kind) || getActorAt(state, targetX, targetY)) {
+    if (!isWalkableTile(tile.kind) || (tile.forceWallTurns ?? 0) > 0 || getActorAt(state, targetX, targetY)) {
       pushLog(state, 'Cannot teleport into an occupied or solid tile.', 'info');
       return state;
     }
@@ -7283,6 +7723,191 @@ export function performUseAbility(
     state.player.energy -= 100;
     advanceScheduler(state);
     return state;
+  }
+
+  if (abilityId === 'cryo_glands') {
+    const rank = getBaseMutationRank(state.player, 'cryo_glands');
+    const prof = getCryoGlandsProfile(rank);
+    const dist = Math.max(Math.abs(targetX - state.player.x), Math.abs(targetY - state.player.y));
+    if (dist > prof.range) {
+      pushLog(state, `Cryo Glands reach up to ${prof.range} tiles.`, 'info');
+      return state;
+    }
+    ab.cooldownLeft = Math.max(
+      getCryoGlandsCooldownFloor(prof.freezeTurns),
+      applyWillpowerCooldown(state.player, prof.cooldown)
+    );
+    let frozenPools = 0;
+    let dousedFires = 0;
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const tx = targetX + dx;
+        const ty = targetY + dy;
+        if (!inBounds(tx, ty)) continue;
+        const t = state.tiles[idxOf(tx, ty)];
+        if (t.kind === 'wall' || t.kind === 'pillar' || t.kind === 'vault_door') continue;
+        if ((t.fireTurns ?? 0) > 0) {
+          t.fireTurns = 0;
+          dousedFires++;
+        }
+        if (t.liquid) {
+          t.iceTurns = Math.max(t.iceTurns ?? 0, prof.iceTurns);
+          frozenPools++;
+        }
+      }
+    }
+    let hitCount = 0;
+    const victims = [...state.enemies].filter(
+      (e) => e.hp > 0 && Math.abs(e.x - targetX) <= 1 && Math.abs(e.y - targetY) <= 1
+    );
+    for (const foe of victims) {
+      if (isOutOfPhaseWith(foe, state.player)) continue;
+      if ((foe.forceBubbleTurns ?? 0) > 0) {
+        state.recentPopups.push({ x: foe.x, y: foe.y, text: 'BUBBLE', color: '#22d3ee' });
+        continue;
+      }
+      const wasHostile = isHostileToPlayer(state, foe);
+      let dmg = prof.dmgBonus;
+      for (let d = 0; d < prof.diceCount; d++) dmg += randInt(state, 1, prof.diceSides);
+      foe.hp -= dmg;
+      foe.hitFlash = 1;
+      foe.burnTurns = 0;
+      foe.temp = (foe.temp ?? 25) + prof.tempDelta;
+      const save = rollToughnessSave(foe, 12 + rank, () => nextRand(state));
+      if (!save.success) {
+        foe.freezeTurns = Math.max(foe.freezeTurns ?? 0, prof.freezeTurns);
+      }
+      hitCount++;
+      state.recentPopups.push({ x: foe.x, y: foe.y, text: `-${dmg} CRYO`, color: '#67e8f9' });
+      finalizePlayerOffensiveHit(state, foe, wasHostile);
+    }
+    const notes: string[] = [];
+    if (hitCount > 0) notes.push(`${hitCount} creature${hitCount === 1 ? '' : 's'} blasted`);
+    if (frozenPools > 0) notes.push(`${frozenPools} pool${frozenPools === 1 ? '' : 's'} frozen`);
+    if (dousedFires > 0) notes.push(`${dousedFires} flame${dousedFires === 1 ? '' : 's'} doused`);
+    pushLog(
+      state,
+      `A howling cone of frost erupts at (${targetX},${targetY})${notes.length > 0 ? `: ${notes.join(', ')}` : ''}.`,
+      'mutation'
+    );
+    return finishAbility();
+  }
+
+  if (abilityId === 'corrosive_gas') {
+    const rank = getBaseMutationRank(state.player, 'corrosive_gas');
+    const prof = getCorrosiveGasProfile(rank);
+    ab.cooldownLeft = Math.max(
+      getCorrosiveGasCooldownFloor(prof.duration),
+      applyWillpowerCooldown(state.player, prof.cooldown)
+    );
+    let cells = 0;
+    for (let dy = -prof.radius; dy <= prof.radius; dy++) {
+      for (let dx = -prof.radius; dx <= prof.radius; dx++) {
+        const tx = state.player.x + dx;
+        const ty = state.player.y + dy;
+        if (!inBounds(tx, ty)) continue;
+        const t = state.tiles[idxOf(tx, ty)];
+        if (!isWalkableTile(t.kind)) continue;
+        t.gasTurns = Math.max(t.gasTurns ?? 0, prof.duration);
+        t.gasDmg = Math.max(t.gasDmg ?? 0, prof.dmgPerTurn);
+        cells++;
+      }
+    }
+    let hitCount = 0;
+    const victims = [...state.enemies].filter(
+      (e) =>
+        e.hp > 0 &&
+        Math.abs(e.x - state.player.x) <= prof.radius &&
+        Math.abs(e.y - state.player.y) <= prof.radius
+    );
+    for (const foe of victims) {
+      if (isOutOfPhaseWith(foe, state.player)) continue;
+      if ((foe.forceBubbleTurns ?? 0) > 0 || hasCybernetic(foe, 'filter_lung') || foe.mutations.includes('corrosive_gas')) continue;
+      const wasHostile = isHostileToPlayer(state, foe);
+      const dmg = hasRespiratorGear(foe) ? Math.max(1, Math.floor(prof.dmgPerTurn / 2)) : prof.dmgPerTurn;
+      foe.hp -= dmg;
+      foe.hitFlash = 1;
+      hitCount++;
+      state.recentPopups.push({ x: foe.x, y: foe.y, text: `-${dmg} GAS`, color: '#a3e635' });
+      finalizePlayerOffensiveHit(state, foe, wasHostile);
+    }
+    pushLog(
+      state,
+      `You vent a hissing corrosive cloud across ${cells} tiles for ${prof.duration} turns${hitCount > 0 ? ` (${hitCount} seared)` : ''}!`,
+      'mutation'
+    );
+    state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'CORROSIVE GAS', color: '#a3e635' });
+    return finishAbility();
+  }
+
+  if (abilityId === 'clairvoyance') {
+    const effRank = getEffectiveMutationRank(state.player, 'clairvoyance');
+    const prof = getClairvoyanceProfile(effRank);
+    ab.cooldownLeft = Math.max(
+      getClairvoyanceCooldownFloor(prof.duration),
+      applyWillpowerCooldown(state.player, prof.cooldown)
+    );
+    state.clairvoyance = { x: targetX, y: targetY, radius: prof.radius, turnsLeft: prof.duration };
+    applyClairvoyanceToFov(state);
+    pushLog(
+      state,
+      `Your mind peels back the stone around (${targetX},${targetY}) — radius ${prof.radius} revealed for ${prof.duration} turns.`,
+      'mutation'
+    );
+    state.recentPopups.push({ x: targetX, y: targetY, text: 'SCRIED', color: '#c084fc' });
+    return finishAbility();
+  }
+
+  if (abilityId === 'mental_mirror') {
+    const effRank = getEffectiveMutationRank(state.player, 'mental_mirror');
+    const prof = getMentalMirrorProfile(effRank);
+    state.player.mentalMirrorTurns = prof.duration;
+    ab.cooldownLeft = Math.max(
+      getMentalMirrorCooldownFloor(prof.duration),
+      applyWillpowerCooldown(state.player, prof.cooldown)
+    );
+    pushLog(
+      state,
+      `You polish your psychic shell into a Mental Mirror for ${prof.duration} turns (+${prof.activeMA} bonus MA, reflects hostile psionics).`,
+      'mutation'
+    );
+    state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'MIRROR UP', color: '#e879f9' });
+    return finishAbility();
+  }
+
+  if (abilityId === 'force_wall') {
+    const effRank = getEffectiveMutationRank(state.player, 'force_wall');
+    const prof = getForceWallProfile(effRank);
+    const dx = targetX - state.player.x;
+    const dy = targetY - state.player.y;
+    const perpX = Math.abs(dx) >= Math.abs(dy) ? 0 : 1;
+    const perpY = Math.abs(dx) >= Math.abs(dy) ? 1 : 0;
+    const half = Math.floor(prof.length / 2);
+    let placed = 0;
+    for (let offset = -half; offset <= half; offset++) {
+      const wx = targetX + perpX * offset;
+      const wy = targetY + perpY * offset;
+      if (!inBounds(wx, wy)) continue;
+      const t = state.tiles[idxOf(wx, wy)];
+      if (!isWalkableTile(t.kind) || (t.normalityTurns ?? 0) > 0 || getActorAt(state, wx, wy)) continue;
+      t.forceWallTurns = Math.max(t.forceWallTurns ?? 0, prof.duration);
+      placed++;
+    }
+    if (placed === 0) {
+      pushLog(state, 'No clear tiles to anchor a Force Wall there.', 'info');
+      return state;
+    }
+    ab.cooldownLeft = Math.max(
+      getForceWallCooldownFloor(prof.duration),
+      applyWillpowerCooldown(state.player, prof.cooldown)
+    );
+    pushLog(
+      state,
+      `A shimmering ${placed}-tile Force Wall snaps across the passage for ${prof.duration} turns.`,
+      'mutation'
+    );
+    state.recentPopups.push({ x: targetX, y: targetY, text: 'FORCE WALL', color: '#22d3ee' });
+    return finishAbility();
   }
 
   const targetEnemy = state.enemies.find((e) => e.x === targetX && e.y === targetY);
@@ -7307,7 +7932,11 @@ export function performUseAbility(
     for (let step = 0; step < maxSteps; step++) {
       const nx = targetEnemy.x + sx;
       const ny = targetEnemy.y + sy;
-      if (!inBounds(nx, ny) || !isWalkableTile(state.tiles[idxOf(nx, ny)].kind) || getActorAt(state, nx, ny)) {
+      if (
+        !inBounds(nx, ny) ||
+        !isZoneTileWalkable(state.tiles[idxOf(nx, ny)]) ||
+        getActorAt(state, nx, ny)
+      ) {
         slammed = true;
         break;
       }
@@ -7335,6 +7964,49 @@ export function performUseAbility(
     state.player.energy -= 100;
     advanceScheduler(state);
     return state;
+  }
+
+  if (abilityId === 'sunder_mind') {
+    if (targetEnemy.isFollower || targetEnemy.isDormantBody) {
+      pushLog(state, `You will not sunder ${targetEnemy.name}'s mind.`, 'info');
+      return state;
+    }
+    if (targetEnemy.aiRole === 'turret') {
+      pushLog(state, `There is no mind inside the ${targetEnemy.name} to sunder.`, 'info');
+      return state;
+    }
+    const baseRank = getBaseMutationRank(state.player, 'sunder_mind');
+    const effRank = getEffectiveMutationRank(state.player, 'sunder_mind');
+    const prof = getSunderMindProfile(effRank);
+    const wasHostile = isHostileToPlayer(state, targetEnemy);
+    ab.cooldownLeft = applyWillpowerCooldown(state.player, getSunderMindCooldown(baseRank));
+    const check = resolveMentalContest(state.player, targetEnemy, () => nextRand(state), {
+      bonus: Math.max(0, baseRank - 1),
+      defenseBonus: Math.floor(Math.max(0, (targetEnemy.level ?? 1) - 1) / 2),
+    });
+    if (!check.success) {
+      pushLog(
+        state,
+        `${targetEnemy.name}'s mental armor shrugs off your Sunder Mind (${check.attackScore} vs MA ${check.defenseMA})!`,
+        'info'
+      );
+      state.recentPopups.push({ x: targetEnemy.x, y: targetEnemy.y, text: 'MA RESIST', color: '#c084fc' });
+      return finishAbility();
+    }
+    let dmg = prof.dmgBonus;
+    for (let d = 0; d < prof.diceCount; d++) dmg += randInt(state, 1, prof.diceSides);
+    targetEnemy.hp -= dmg;
+    targetEnemy.hitFlash = 1;
+    targetEnemy.maPenalty = Math.max(targetEnemy.maPenalty ?? 0, prof.maShred);
+    targetEnemy.maPenaltyTurns = Math.max(targetEnemy.maPenaltyTurns ?? 0, prof.shredTurns);
+    state.recentPopups.push({ x: targetEnemy.x, y: targetEnemy.y, text: `-${dmg} SUNDER`, color: '#e879f9' });
+    pushLog(
+      state,
+      `You drive a psychic lance through ${targetEnemy.name}'s mind (${check.attackScore} vs MA ${check.defenseMA}) for ${dmg} damage (-${prof.maShred} MA for ${prof.shredTurns}t)!`,
+      'mutation'
+    );
+    finalizePlayerOffensiveHit(state, targetEnemy, wasHostile);
+    return finishAbility();
   }
 
   if (abilityId === 'beguiling') {
@@ -7663,7 +8335,10 @@ export function getOverworldLostChance(state: TobGameState, biome: string): numb
     cybernetics: p.installedCybernetics ?? (p.cybernetic ? [p.cybernetic] : []),
   });
   // Phase 13.1: travelling blind by starlight strays off the trail more often.
-  const nightMult = getNightTravelLostMultiplier(getClockPhase(state.turn), hasCybernetic(p, 'night_vision'));
+  const nightMult = getNightTravelLostMultiplier(
+    getClockPhase(state.turn),
+    hasCybernetic(p, 'night_vision') || hasCybernetic(p, 'nocturnal_thermograph')
+  );
   return base <= 0 ? base : Math.min(0.6, base * nightMult);
 }
 
@@ -8034,7 +8709,8 @@ function stepToward(state: TobGameState, actor: TobActor, tx: number, ty: number
     const nx = actor.x + dx;
     const ny = actor.y + dy;
     if (!inBounds(nx, ny)) continue;
-    if (!isWalkableTile(state.tiles[idxOf(nx, ny)].kind)) continue;
+    const stepTile = state.tiles[idxOf(nx, ny)];
+    if (!isWalkableTile(stepTile.kind) || ((stepTile.forceWallTurns ?? 0) > 0 && (actor.phaseTurns ?? 0) <= 0)) continue;
     if (getActorAt(state, nx, ny)) continue;
     actor.x = nx;
     actor.y = ny;
@@ -8282,6 +8958,20 @@ function takeNpcTurn(state: TobGameState, npc: TobActor): void {
     return;
   }
 
+  if (
+    targetActor &&
+    npc.id.startsWith('glimmer-hunter-') &&
+    seesTarget &&
+    dist >= 2 &&
+    dist <= (npc.rangedRange ?? 7) &&
+    (npc.specialCooldown ?? 0) <= 0
+  ) {
+    npc.specialCooldown = 3;
+    resolveHostileMentalAttack(state, npc, targetActor, 'psionic sunder', 2, 5);
+    npc.energy -= 100;
+    return;
+  }
+
   if (targetActor && npc.aiRole === 'skirmisher' && npc.rangedRange && seesTarget && dist >= 2 && dist <= npc.rangedRange && nextRand(state) < 0.6) {
     fireEnemyBolt(state, npc, targetActor, 'sun-bolt', 1, 6, 2, false);
     npc.energy -= 100;
@@ -8313,7 +9003,7 @@ function takeNpcTurn(state: TobGameState, npc: TobActor): void {
     if (
       (dx !== 0 || dy !== 0) &&
       inBounds(nx, ny) &&
-      isWalkableTile(state.tiles[idxOf(nx, ny)].kind) &&
+      isZoneTileWalkable(state.tiles[idxOf(nx, ny)]) &&
       !getActorAt(state, nx, ny)
     ) {
       npc.x = nx;
@@ -8369,6 +9059,17 @@ function tickChemistryAndStatuses(state: TobGameState): void {
       }
       if ((t.normalityTurns ?? 0) > 0) {
         t.normalityTurns = (t.normalityTurns ?? 1) - 1;
+        if ((t.forceWallTurns ?? 0) > 0) t.forceWallTurns = 0;
+      }
+      if ((t.forceWallTurns ?? 0) > 0) {
+        t.forceWallTurns = (t.forceWallTurns ?? 1) - 1;
+      }
+      if ((t.gasTurns ?? 0) > 0) {
+        t.gasTurns = (t.gasTurns ?? 1) - 1;
+        if (t.gasTurns <= 0) {
+          t.gasTurns = 0;
+          t.gasDmg = 0;
+        }
       }
     }
   }
@@ -8482,10 +9183,41 @@ function tickChemistryAndStatuses(state: TobGameState): void {
         }
       }
     }
+    if (
+      (tile.gasTurns ?? 0) > 0 &&
+      (a.phaseTurns ?? 0) <= 0 &&
+      (a.forceBubbleTurns ?? 0) <= 0 &&
+      !a.mutations.includes('corrosive_gas') &&
+      !hasCybernetic(a, 'filter_lung')
+    ) {
+      const baseGas = tile.gasDmg ?? 3;
+      const gDmg = hasRespiratorGear(a) ? Math.max(1, Math.floor(baseGas / 2)) : baseGas;
+      const wasHostile = !a.isPlayer && isHostileToPlayer(state, a);
+      a.hp -= gDmg;
+      a.hitFlash = 1;
+      if (a.isPlayer) {
+        pushLog(state, hasRespiratorGear(a) ? `Respirator dampens the corrosive cloud (-${gDmg} HP).` : `Corrosive gas sears you (-${gDmg} HP)!`, 'damage');
+      } else if (a.hp > 0 && !wasHostile && !a.isFollower && !a.isDormantBody) {
+        registerAssault(state, a);
+      }
+    }
     if ((a.forceBubbleTurns ?? 0) > 0) {
       a.forceBubbleTurns = (a.forceBubbleTurns ?? 1) - 1;
       if (a.forceBubbleTurns === 0 && a.isPlayer) {
         pushLog(state, 'Your Force Bubble flickers and collapses.', 'info');
+      }
+    }
+    if ((a.mentalMirrorTurns ?? 0) > 0) {
+      a.mentalMirrorTurns = (a.mentalMirrorTurns ?? 1) - 1;
+      if (a.mentalMirrorTurns === 0 && a.isPlayer) {
+        pushLog(state, 'Your Mental Mirror dims.', 'info');
+      }
+    }
+    if ((a.maPenaltyTurns ?? 0) > 0) {
+      a.maPenaltyTurns = (a.maPenaltyTurns ?? 1) - 1;
+      if (a.maPenaltyTurns <= 0) {
+        a.maPenaltyTurns = 0;
+        a.maPenalty = 0;
       }
     }
     if ((a.phaseTurns ?? 0) > 0) {
@@ -8729,15 +9461,16 @@ function advanceScheduler(state: TobGameState): void {
     guard++;
     const actors: TobActor[] = [state.player, ...state.enemies];
     let minTicks = Infinity;
+    const clockCtx = { turn: state.turn, depth: state.depth };
     for (const a of actors) {
       const needed = Math.max(0, 100 - a.energy);
-      const effQn = getActorEffectiveQuickness(a);
+      const effQn = getActorEffectiveQuickness(a, clockCtx);
       const ticks = needed / Math.max(25, effQn);
       if (ticks < minTicks) minTicks = ticks;
     }
     if (minTicks > 0 && Number.isFinite(minTicks)) {
       for (const a of actors) {
-        const effQn = getActorEffectiveQuickness(a);
+        const effQn = getActorEffectiveQuickness(a, clockCtx);
         a.energy += effQn * minTicks;
       }
     }
@@ -8764,6 +9497,13 @@ function advanceScheduler(state: TobGameState): void {
       state.player.lightTurns = (state.player.lightTurns ?? 1) - 1;
       if (state.player.lightTurns === 0 && state.depth === 0 && getTobTime(state.turn).isDark) {
         pushLog(state, 'Your flare-light gutters out. The dark closes back in.', 'info');
+      }
+    }
+    if (state.clairvoyance && state.clairvoyance.turnsLeft > 0) {
+      state.clairvoyance.turnsLeft -= 1;
+      if (state.clairvoyance.turnsLeft <= 0) {
+        state.clairvoyance = null;
+        pushLog(state, 'Your Clairvoyance recedes; the stone turns opaque again.', 'info');
       }
     }
 
@@ -8809,6 +9549,9 @@ function advanceScheduler(state: TobGameState): void {
 
     if (state.player.bleedTurns > 0 && state.player.shadeTurns === 0) {
       state.player.bleedTurns -= 1;
+      if (hasCybernetic(state.player, 'subdermal_aegis_weave') && state.player.bleedTurns > 0) {
+        state.player.bleedTurns = Math.max(0, state.player.bleedTurns - 1);
+      }
       const bleedLoss = state.player.defects?.includes('thin_blood') ? 2 : 1;
       state.player.hp -= bleedLoss;
       pushLog(state, `Blood trickles from your wound (-${bleedLoss} HP).`, 'damage');
@@ -8843,10 +9586,27 @@ function advanceScheduler(state: TobGameState): void {
       }
     }
 
+    const photoProfile = state.player.mutations.includes('photosynthetic_skin')
+      ? getPhotosyntheticProfile(
+          getBaseMutationRank(state.player, 'photosynthetic_skin'),
+          getClockPhase(state.turn),
+          state.depth
+        )
+      : null;
     const thirstRate =
       (hasCybernetic(state.player, 'biodynamic_power_plant') ? 0.22 : 0.35) *
       (state.player.mutations.includes('brine_gills') ? 0.65 : 1) *
+      (photoProfile?.active ? photoProfile.thirstMult : 1) *
       getPlayerHeatThirstMultiplier(state);
+    if (
+      photoProfile?.active &&
+      photoProfile.regenInterval > 0 &&
+      state.turn % photoProfile.regenInterval === 0 &&
+      state.player.hp < state.player.maxHp &&
+      !isPlayerChilled(state)
+    ) {
+      state.player.hp = Math.min(state.player.maxHp, state.player.hp + 1);
+    }
     if (
       state.player.mutations.includes('brine_gills') &&
       state.tiles[idxOf(state.player.x, state.player.y)].liquid?.kind === 'water' &&
@@ -8895,6 +9655,7 @@ function advanceScheduler(state: TobGameState): void {
       state.visible,
       state.explored
     );
+    applyClairvoyanceToFov(state);
   }
 }
 
@@ -8918,6 +9679,8 @@ function cloneForMutation(prev: TobGameState): TobGameState {
       ...prev.player,
       attrs: { ...prev.player.attrs },
       mutations: [...prev.player.mutations],
+      mutationRanks: prev.player.mutationRanks ? { ...prev.player.mutationRanks } : prev.player.mutationRanks,
+      installedCybernetics: prev.player.installedCybernetics ? [...prev.player.installedCybernetics] : prev.player.installedCybernetics,
       abilities: prev.player.abilities.map((a) => ({ ...a })),
       bodyParts: prev.player.bodyParts.map((bp) => ({ ...bp })),
       // Vessels are replaced copy-on-write by the liquid verbs; copy them anyway so a stray
@@ -8942,6 +9705,7 @@ function cloneForMutation(prev: TobGameState): TobGameState {
       // A dominator's empty body carries the crime tally.
       crimes: e.crimes ? { ...e.crimes } : e.crimes,
     })),
+    clairvoyance: prev.clairvoyance ? { ...prev.clairvoyance } : prev.clairvoyance,
     groundItems: [...prev.groundItems],
     logs: [...prev.logs],
     pendingAudio: [],
@@ -9056,6 +9820,11 @@ export function performMoveOrAttack(
     return state;
   }
   const isInterior = nx > 0 && ny > 0 && nx < MAP_W - 1 && ny < MAP_H - 1;
+
+  if ((tile.forceWallTurns ?? 0) > 0 && (state.player.phaseTurns ?? 0) <= 0) {
+    pushLog(state, 'A shimmering Force Wall blocks the passage.', 'info');
+    return prev;
+  }
 
   if (!isWalkableTile(tile.kind)) {
     // Phased pilgrims drift straight through solid interior matter
@@ -9629,15 +10398,19 @@ export function performUseOrEquipItem(prev: TobGameState, itemId: string, target
       advanceScheduler(state);
       return state;
     }
+    const medPort = hasCybernetic(state.player, 'intravenous_med_port');
+    const medHeal = (base: number) => (medPort ? Math.ceil(base * 1.5) : base);
+    const medDur = (base: number) => (medPort ? base + 2 : base);
     if (item.tonicKind === 'salve') {
       const before = state.player.hp;
-      state.player.hp = Math.min(state.player.maxHp, state.player.hp + (item.healHp ?? 8));
-      state.player.salveTurns = Math.max(state.player.salveTurns, 4);
-      pushLog(state, `You inject Salve (+${state.player.hp - before} HP, +3 HP/turn for 4 turns).`, 'mutation');
+      const dur = medDur(4);
+      state.player.hp = Math.min(state.player.maxHp, state.player.hp + medHeal(item.healHp ?? 8));
+      state.player.salveTurns = Math.max(state.player.salveTurns, dur);
+      pushLog(state, `You inject Salve (+${state.player.hp - before} HP, +3 HP/turn for ${dur} turns${medPort ? ' via Med-Port' : ''}).`, 'mutation');
       state.pendingAudio.push('drink');
     } else if (item.tonicKind === 'ubernostrum') {
       const before = state.player.hp;
-      state.player.hp = Math.min(state.player.maxHp, state.player.hp + (item.healHp ?? 10));
+      state.player.hp = Math.min(state.player.maxHp, state.player.hp + medHeal(item.healHp ?? 10));
       state.player.bleedTurns = 0;
       const severed = state.player.bodyParts.find((bp) => bp.severed);
       if (severed) {
@@ -9645,12 +10418,12 @@ export function performUseOrEquipItem(prev: TobGameState, itemId: string, target
         severed.regrowTurns = 0;
         pushLog(state, `Ubernostrum surges through you—your severed ${severed.label} regrows instantly!`, 'mutation');
       } else {
-        pushLog(state, `You inject Ubernostrum (+${state.player.hp - before} HP, bleeding stopped).`, 'mutation');
+        pushLog(state, `You inject Ubernostrum (+${state.player.hp - before} HP, bleeding stopped${medPort ? ', Med-Port boosted' : ''}).`, 'mutation');
       }
       state.pendingAudio.push('mutation');
     } else if (item.tonicKind === 'cure') {
       const before = state.player.hp;
-      state.player.hp = Math.min(state.player.maxHp, state.player.hp + (item.healHp ?? 6));
+      state.player.hp = Math.min(state.player.maxHp, state.player.hp + medHeal(item.healHp ?? 6));
       state.player.glotrot = false;
       state.player.glowcrust = false;
       state.player.poisonTurns = 0;
@@ -9732,8 +10505,9 @@ export function performUseOrEquipItem(prev: TobGameState, itemId: string, target
         return true;
       });
     } else if (item.tonicKind === 'shade') {
-      state.player.shadeTurns = 6;
-      pushLog(state, 'You inject Shade Oil—your silhouette blurs out of phase (+10 DV for 6 turns)!', 'mutation');
+      const sDur = medDur(6);
+      state.player.shadeTurns = Math.max(state.player.shadeTurns, sDur);
+      pushLog(state, `You inject Shade Oil—your silhouette blurs out of phase (+10 DV for ${sDur} turns${medPort ? ' via Med-Port' : ''})!`, 'mutation');
       state.pendingAudio.push('mutation');
     } else if (item.ingredientKind === 'witchwood') {
       const before = state.player.hp;
@@ -9856,13 +10630,15 @@ function applyCatalogConsumable(state: TobGameState, item: TobItem): void {
   const p = state.player;
   const eff = item.consumableEffect;
   if (!eff) return;
+  const medBoost = hasCybernetic(p, 'intravenous_med_port');
+  const boostHeal = (n: number) => (medBoost ? Math.ceil(n * 1.5) : n);
 
   if (eff === 'thermal_regulator') {
     const before = p.hp;
     p.temp = 25;
     p.burnTurns = 0;
     p.freezeTurns = 0;
-    p.hp = Math.min(p.maxHp, p.hp + 6);
+    p.hp = Math.min(p.maxHp, p.hp + boostHeal(6));
     state.recentPopups.push({ x: p.x, y: p.y, text: 'TEMP 25°C', color: '#67e8f9' });
     pushLog(state, 'Thermal Regulator clicks cool — body temp locked at 25°C, burn/freeze cleared (+' + (p.hp - before) + ' HP).', 'mutation');
     state.pendingAudio.push('drink');
@@ -10740,9 +11516,13 @@ export function performToggleSprint(prev: TobGameState): TobGameState {
     return s;
   }
   const state = cloneForMutation(prev);
-  state.player.sprintTurns = 6;
+  const legBonus = state.player.mutations.includes('multiple_legs')
+    ? getMultipleLegsProfile(getBaseMutationRank(state.player, 'multiple_legs')).sprintBonusTurns
+    : 0;
+  const sprintDur = 6 + legBonus;
+  state.player.sprintTurns = sprintDur;
   state.player.sprintCooldown = 20;
-  pushLog(state, 'You break into a Sprint (+100 Move Speed for 6 turns)!', 'system');
+  pushLog(state, `You break into a Sprint (+100 Move Speed for ${sprintDur} turns)!`, 'system');
   state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'SPRINT!', color: '#5eead4' });
   state.pendingAudio.push('step');
   return state;
@@ -10792,20 +11572,23 @@ export function performFireMissile(
   if (!defender.isFollower && !defender.isDormantBody && !isHostileToPlayer(state, defender)) {
     registerAssault(state, defender);
   }
-  const weapon: WeaponProfile = {
+  const hasStabilizer = hasCybernetic(state.player, 'stabilizer_arm_locks');
+  const weapon: WeaponProfile & { expandedCrit?: boolean } = {
     name: missile.name,
     diceCount: missile.diceCount ?? 1,
     diceSides: missile.diceSides ?? 6,
     dmgBonus: missile.dmgBonus ?? 0,
-    pv: (missile.basePV ?? 5) + (missile.mod === 'sharp' ? 1 : 0),
+    pv: (missile.basePV ?? 5) + (missile.mod === 'sharp' ? 1 : 0) + (hasStabilizer ? 2 : 0),
     hitBonus:
       (missile.hitBonus ?? 1) +
       (missile.mod === 'masterwork' ? 1 : 0) +
       (hasCybernetic(state.player, 'optical_bioscanner') ? 2 : 0) +
+      (hasStabilizer ? 2 : 0) +
       (state.player.mutations.includes('lantern_eyes') ? 1 : 0) -
       (state.player.defects?.includes('palsied_hands') ? 2 : 0),
     canDismember: false,
     mod: missile.mod,
+    expandedCrit: hasStabilizer,
   };
 
   resolveSingleWeaponSwing(state, state.player, defender, weapon, false);
@@ -11023,6 +11806,7 @@ export function hydrateTobPayload(parsed: any): TobGameState | null {
       hydrated.visible,
       hydrated.explored
     );
+    applyClairvoyanceToFov(hydrated);
   }
   return hydrated;
 }
@@ -11235,8 +12019,17 @@ export function performExamineItem(prev: TobGameState, itemId: string): TobGameS
 
   const state = cloneForMutation(prev);
   const roll = randInt(state, 1, 20);
-  const isTinker = (state.player.bits ?? 0) >= 6 || Boolean(state.player.learnedBlueprints?.length);
-  const outcome = rollArtifactExamine(state.player.attrs.int, isTinker, target.valueDrams, roll);
+  const isTinker =
+    (state.player.bits ?? 0) >= 6 ||
+    Boolean(state.player.learnedBlueprints?.length) ||
+    hasCybernetic(state.player, 'neural_coprocessor');
+  const coprocessorBonus = hasCybernetic(state.player, 'neural_coprocessor') ? 2 : 0;
+  const outcome = rollArtifactExamine(
+    getActorEffectiveInt(state.player),
+    isTinker,
+    target.valueDrams,
+    Math.min(20, roll + coprocessorBonus)
+  );
 
   if (outcome.result === 'success') {
     state.player.inventory = state.player.inventory.map((i) =>
@@ -11290,7 +12083,8 @@ export function performDisassembleItem(prev: TobGameState, itemId: string): TobG
   if (!item || item.kind === 'consumable') return prev;
 
   const state = cloneForMutation(prev);
-  const { bits: gain, tier, tierCount } = computeDisassembleYield(item.valueDrams);
+  const { bits: baseGain, tier, tierCount } = computeDisassembleYield(item.valueDrams);
+  const gain = baseGain + (hasCybernetic(state.player, 'neural_coprocessor') ? 1 : 0);
   const locker = hydrateBitLocker(state.player.bitLocker);
   locker[tier] += tierCount;
   state.player.bitLocker = locker;
@@ -12594,6 +13388,7 @@ export function performInstallCybernetic(
     state.player.quickness = Math.max(state.player.quickness, 115);
   }
 
+  const syncRes = syncActorDynamicAnatomy(state.player);
   computeFov(
     state.tiles,
     state.player.x,
@@ -12602,13 +13397,79 @@ export function performInstallCybernetic(
     state.visible,
     state.explored
   );
+  applyClairvoyanceToFov(state);
 
   pushLog(
     state,
     `Becoming Nook surgical needles hum — ${CYBERNETIC_DEFS[cyberId].name} installed! (${CYBERNETIC_DEFS[cyberId].summary})`,
     'mutation'
   );
+  if (syncRes.addedLabels.length > 0) {
+    pushLog(state, `Chassis expansion online: +${syncRes.addedLabels.join(', ')}!`, 'mutation');
+  }
   state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'BECOMING!', color: '#38bdf8' });
+  state.pendingAudio.push('mutation');
+  return state;
+}
+
+/** Phase 13.3: Safely extract an installed cybernetic at a Becoming Nook, reclaiming it as a wedge and syncing anatomy. */
+export function performUninstallCybernetic(
+  prev: TobGameState,
+  cyberId: CyberneticId
+): TobGameState {
+  if (prev.gameOver || !isAdjacentToBecomingNook(prev)) return prev;
+  if (prev.player.genotype !== 'truekin' || !hasCybernetic(prev.player, cyberId)) return prev;
+
+  const state = cloneForMutation(prev);
+  const remaining = getInstalledCybernetics(state.player).filter((id) => id !== cyberId);
+  state.player.installedCybernetics = remaining;
+  state.player.cybernetic = remaining[0] ?? null;
+
+  if (cyberId === 'biodynamic_power_plant') {
+    state.player.maxHp = Math.max(10, state.player.maxHp - 6);
+    state.player.hp = Math.min(state.player.hp, state.player.maxHp);
+    state.player.quickness = Math.max(100, state.player.quickness - 15);
+  }
+
+  const syncRes = syncActorDynamicAnatomy(state.player);
+  const wedgeTpl = ITEM_TEMPLATES.find((t) => t.cyberneticId === cyberId);
+  const reclaimed: TobItem = wedgeTpl
+    ? createItemFromTemplate(state, wedgeTpl)
+    : {
+        id: `item-${state.nextId++}`,
+        name: `Implant: ${CYBERNETIC_DEFS[cyberId].name}`,
+        kind: 'relic',
+        cyberneticId: cyberId,
+        glyph: '+',
+        color: '#67e8f9',
+        valueDrams: 36,
+        description: `True Kin cybernetic wedge. Install at a Becoming Nook [N]: ${CYBERNETIC_DEFS[cyberId].summary}`,
+      };
+  state.player.inventory.push(reclaimed);
+
+  computeFov(
+    state.tiles,
+    state.player.x,
+    state.player.y,
+    getStateFovRadius(state),
+    state.visible,
+    state.explored
+  );
+  applyClairvoyanceToFov(state);
+
+  pushLog(
+    state,
+    `Becoming Nook extracts ${CYBERNETIC_DEFS[cyberId].name} intact and returns the wedge to your pack (${getUsedLicensePoints(remaining)}/${state.player.licenseTier ?? 4} License).`,
+    'system'
+  );
+  if (syncRes.returnedItems.length > 0) {
+    pushLog(
+      state,
+      `Detached rack gear returned to pack: ${syncRes.returnedItems.map((it) => it.name).join(', ')}.`,
+      'info'
+    );
+  }
+  state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'EXTRACTED', color: '#94a3b8' });
   state.pendingAudio.push('mutation');
   return state;
 }
@@ -13277,13 +14138,7 @@ export function performUpgradeOrLearnMutation(prev: TobGameState, mutId: Mutatio
       state.player.maxHp += 4;
       state.player.hp += 4;
     }
-    if (mutId === 'multiple_arms') {
-      const fullParts = buildBodyParts(true);
-      const existingIds = new Set(state.player.bodyParts.map((bp) => bp.id));
-      for (const part of fullParts) {
-        if (!existingIds.has(part.id)) state.player.bodyParts.push(part);
-      }
-    }
+    syncActorDynamicAnatomy(state.player);
     if (def.active && !state.player.abilities.some((a) => a.id === mutId)) {
       state.player.abilities.push({
         id: mutId,
@@ -13604,13 +14459,7 @@ function triggerUnstableGenomeMutation(state: TobGameState): void {
     state.player.maxHp += 4;
     state.player.hp += 4;
   }
-  if (picked === 'multiple_arms') {
-    const fullParts = buildBodyParts(true);
-    const existingIds = new Set(state.player.bodyParts.map((bp) => bp.id));
-    for (const part of fullParts) {
-      if (!existingIds.has(part.id)) state.player.bodyParts.push(part);
-    }
-  }
+  syncActorDynamicAnatomy(state.player);
   if (def.active && !state.player.abilities.some((a) => a.id === picked)) {
     state.player.abilities.push({
       id: picked,
@@ -14063,7 +14912,13 @@ export function getItemWeight(item: TobItem): number {
 }
 
 export function getActorCarryCap(actor: TobActor): number {
-  return Math.max(60, getActorEffectiveStr(actor) * 15) + (actor.mutations.includes('mule_spine') ? 75 : 0);
+  let cap = Math.max(60, getActorEffectiveStr(actor) * 15);
+  if (actor.mutations.includes('mule_spine')) cap += 75;
+  if (actor.mutations.includes('multiple_legs')) {
+    cap += getMultipleLegsProfile(getBaseMutationRank(actor, 'multiple_legs')).carryCapBonus;
+  }
+  if (hasCybernetic(actor, 'equipment_rack')) cap += 40;
+  return cap;
 }
 
 export function getActorCarryWeight(actor: TobActor): number {
@@ -14097,7 +14952,7 @@ function applyWillpowerCooldown(actor: TobActor, baseCooldown: number): number {
 // ============================================================================
 const BLOCKED_ZONE_TILE_KINDS = new Set<string>(['wall', 'pillar', 'shrine', 'door', 'vault_door', 'furniture']);
 function isZoneTileWalkable(tile: TileCell | undefined): boolean {
-  return Boolean(tile && !BLOCKED_ZONE_TILE_KINDS.has(tile.kind));
+  return Boolean(tile && !BLOCKED_ZONE_TILE_KINDS.has(tile.kind) && (tile.forceWallTurns ?? 0) <= 0);
 }
 
 // Phase 4.1: Seamless 3x3 Parasang Screen-Edge Transition
@@ -14746,9 +15601,24 @@ export function performCharge(
   state.lockedTargetId = target.id;
   state.player.combatCooldowns = { ...(state.player.combatCooldowns ?? {}), charge: COMBAT_VERB_DEFS.charge.cooldown };
   computeFov(state.tiles, state.player.x, state.player.y, getStateFovRadius(state), state.visible, state.explored);
-  state.recentPopups.push({ x: target.x, y: target.y, text: 'CHARGE +2PV', color: '#facc15' });
-  pushLog(state, `You CHARGE across the floor into ${target.name} (+2 PV)!`, 'crit');
-  resolveMeleeAttack(state, state.player, target, 2, true);
+  const hasTreads = hasCybernetic(state.player, 'hydraulic_treads');
+  const chargePV = hasTreads ? 4 : 2;
+  state.recentPopups.push({ x: target.x, y: target.y, text: `CHARGE +${chargePV}PV`, color: '#facc15' });
+  pushLog(
+    state,
+    hasTreads
+      ? `Your Hydraulic Treads thunder into ${target.name} (+${chargePV} PV + piston impact)!`
+      : `You CHARGE across the floor into ${target.name} (+2 PV)!`,
+    'crit'
+  );
+  if (hasTreads && target.hp > 0) {
+    const impact = randInt(state, 1, 6);
+    target.hp -= impact;
+    target.hitFlash = 1;
+    state.recentPopups.push({ x: target.x, y: target.y, text: `-${impact} TREAD`, color: '#38bdf8' });
+    if (target.hp <= 0) handleEnemyDeath(state, target, state.player);
+  }
+  if (target.hp > 0) resolveMeleeAttack(state, state.player, target, chargePV, true);
   state.player.energy -= 100;
   advanceScheduler(state);
   return state;
@@ -14823,6 +15693,11 @@ export function performDisarm(
 
   if (!target) {
     pushLog(state, 'Disarm requires an adjacent enemy.', 'info');
+    return state;
+  }
+  if (hasCybernetic(target, 'stabilizer_arm_locks')) {
+    pushLog(state, `${target.name}'s Stabilizer Arm Locks refuse to release their weapon!`, 'info');
+    state.recentPopups.push({ x: target.x, y: target.y, text: 'LOCKED', color: '#facc15' });
     return state;
   }
 

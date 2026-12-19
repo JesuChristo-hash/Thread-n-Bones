@@ -19,6 +19,7 @@ export interface DynamicBodyPartLike<TItem extends DynamicItemLike = DynamicItem
   regrowTurns: number;
   equipped: TItem | null;
   grantedByItemId?: string;
+  grantedByCyberneticId?: string;
 }
 
 export interface DynamicActorLike<
@@ -28,6 +29,8 @@ export interface DynamicActorLike<
   genotype?: string;
   morphotype?: string;
   mutations: string[];
+  cybernetic?: string | null;
+  installedCybernetics?: string[];
   attrs: { ego: number };
   bodyParts: TPart[];
   inventory: TItem[];
@@ -39,7 +42,10 @@ export interface AnatomySyncResult<TItem extends DynamicItemLike = DynamicItemLi
   returnedItems: TItem[];
 }
 
-export function buildAnatomyParts(mutations: readonly string[]): DynamicBodyPartLike<any>[] {
+export function buildAnatomyParts(
+  mutations: readonly string[],
+  cybernetics: readonly string[] = []
+): DynamicBodyPartLike<any>[] {
   const parts: DynamicBodyPartLike<any>[] = [
     { id: 'head', label: 'Head', slot: 'head', severable: false, severed: false, regrowTurns: 0, equipped: null },
     { id: 'face', label: 'Face', slot: 'face', severable: true, severed: false, regrowTurns: 0, equipped: null },
@@ -69,6 +75,19 @@ export function buildAnatomyParts(mutations: readonly string[]): DynamicBodyPart
     );
   }
 
+  if (mutations.includes('multiple_legs')) {
+    parts.push(
+      { id: 'feet_2', label: 'Hind Feet', slot: 'feet', severable: true, severed: false, regrowTurns: 0, equipped: null }
+    );
+  }
+
+  if (cybernetics.includes('equipment_rack')) {
+    parts.push(
+      { id: 'back_rack', label: 'Mounted Back Harness', slot: 'back', severable: false, severed: false, regrowTurns: 0, equipped: null, grantedByCyberneticId: 'equipment_rack' },
+      { id: 'arm_rack', label: 'Servo Utility Arm', slot: 'arm', severable: true, severed: false, regrowTurns: 0, equipped: null, grantedByCyberneticId: 'equipment_rack' }
+    );
+  }
+
   return parts;
 }
 
@@ -85,7 +104,14 @@ export function syncActorDynamicAnatomy<
   const removedLabels: string[] = [];
   const returnedItems: TItem[] = [];
 
-  const ensurePart = (id: string, label: string, slot: string, severable: boolean, grantedByItemId?: string) => {
+  const ensurePart = (
+    id: string,
+    label: string,
+    slot: string,
+    severable: boolean,
+    grantedByItemId?: string,
+    grantedByCyberneticId?: string
+  ) => {
     if (actor.bodyParts.some((bp) => bp.id === id)) return;
     actor.bodyParts.push({
       id,
@@ -96,6 +122,7 @@ export function syncActorDynamicAnatomy<
       regrowTurns: 0,
       equipped: null,
       ...(grantedByItemId ? { grantedByItemId } : {}),
+      ...(grantedByCyberneticId ? { grantedByCyberneticId } : {}),
     } as TPart);
     addedLabels.push(label);
   };
@@ -112,6 +139,17 @@ export function syncActorDynamicAnatomy<
     ensurePart('face_2', 'Second Face', 'face', true);
   }
 
+  if (actor.mutations.includes('multiple_legs')) {
+    ensurePart('feet_2', 'Hind Feet', 'feet', true);
+  }
+
+  const activeCybers = new Set<string>(actor.installedCybernetics ?? []);
+  if (actor.cybernetic) activeCybers.add(actor.cybernetic);
+  if (activeCybers.has('equipment_rack')) {
+    ensurePart('back_rack', 'Mounted Back Harness', 'back', false, undefined, 'equipment_rack');
+    ensurePart('arm_rack', 'Servo Utility Arm', 'arm', true, undefined, 'equipment_rack');
+  }
+
   const activeGranterIds = new Set<string>();
   for (const bp of actor.bodyParts) {
     if (!bp.severed && bp.equipped?.grantsExtraHands) {
@@ -123,7 +161,9 @@ export function syncActorDynamicAnatomy<
 
   const kept: TPart[] = [];
   for (const bp of actor.bodyParts) {
-    if (bp.grantedByItemId && !activeGranterIds.has(bp.grantedByItemId)) {
+    const itemRetracted = Boolean(bp.grantedByItemId && !activeGranterIds.has(bp.grantedByItemId));
+    const cyberRetracted = Boolean(bp.grantedByCyberneticId && !activeCybers.has(bp.grantedByCyberneticId));
+    if (itemRetracted || cyberRetracted) {
       if (bp.equipped) {
         actor.inventory.push(bp.equipped);
         returnedItems.push(bp.equipped);

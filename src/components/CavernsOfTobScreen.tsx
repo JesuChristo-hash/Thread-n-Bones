@@ -129,6 +129,8 @@ import {
   getVesselCapacity,
   isOpaqueTile,
   performInstallCybernetic,
+  performUninstallCybernetic,
+  isActorThermallyDetected,
   performDismissVictory,
   TINKER_RECIPES,
   getMutationRank,
@@ -280,7 +282,13 @@ function dirArrow(dx: number, dy: number): string {
 
 function renderAbilityIcon(id: MutationId) {
   if (id === 'light_manipulation') return <Zap className="w-4 h-4 text-[#fde047] shrink-0" />;
+  if (id === 'sunder_mind') return <Zap className="w-4 h-4 text-[#e879f9] shrink-0" />;
   if (id === 'teleportation') return <Sparkles className="w-4 h-4 text-[#d8b4fe] shrink-0" />;
+  if (id === 'cryo_glands') return <Sparkles className="w-4 h-4 text-[#67e8f9] shrink-0" />;
+  if (id === 'clairvoyance') return <Sparkles className="w-4 h-4 text-[#c084fc] shrink-0" />;
+  if (id === 'corrosive_gas') return <Droplets className="w-4 h-4 text-[#a3e635] shrink-0" />;
+  if (id === 'mental_mirror') return <Shield className="w-4 h-4 text-[#e879f9] shrink-0" />;
+  if (id === 'force_wall') return <Shield className="w-4 h-4 text-[#22d3ee] shrink-0" />;
   return <Heart className="w-4 h-4 text-[#38bdf8] shrink-0" />;
 }
 
@@ -3549,6 +3557,26 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
             ctx.strokeRect(px + 3.5, py + 3.5, TILE_W - 7, TILE_H - 7);
             ctx.globalAlpha = 1;
           }
+          if ((tile.gasTurns ?? 0) > 0) {
+            ctx.fillStyle = '#a3e635';
+            ctx.globalAlpha = isVisible ? 0.24 : 0.09;
+            ctx.fillRect(px + 1, py + 1, TILE_W - 2, TILE_H - 2);
+            ctx.globalAlpha = isVisible ? 0.6 : 0.22;
+            ctx.strokeStyle = '#bef264';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(px + 2.5, py + 2.5, TILE_W - 5, TILE_H - 5);
+            ctx.globalAlpha = 1;
+          }
+          if ((tile.forceWallTurns ?? 0) > 0) {
+            ctx.fillStyle = '#22d3ee';
+            ctx.globalAlpha = isVisible ? 0.34 : 0.14;
+            ctx.fillRect(px + 1, py + 1, TILE_W - 2, TILE_H - 2);
+            ctx.globalAlpha = isVisible ? 0.92 : 0.4;
+            ctx.strokeStyle = '#a5f3fc';
+            ctx.lineWidth = 1.6;
+            ctx.strokeRect(px + 2, py + 2, TILE_W - 4, TILE_H - 4);
+            ctx.globalAlpha = 1;
+          }
           if ((tile.fireTurns ?? 0) > 0) {
             ctx.fillStyle = '#ea580c';
             ctx.globalAlpha = isVisible ? 0.2 : 0.08;
@@ -3741,7 +3769,25 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     };
 
     for (const enemy of game.enemies) {
-      if (game.visible[idxOf(enemy.x, enemy.y)] !== 1) continue;
+      if (game.visible[idxOf(enemy.x, enemy.y)] !== 1) {
+        if (isActorThermallyDetected(game, enemy)) {
+          const tpx = enemy.x * TILE_W;
+          const tpy = enemy.y * TILE_H;
+          ctx.save();
+          ctx.fillStyle = 'rgba(251, 146, 60, 0.28)';
+          ctx.fillRect(tpx + 2, tpy + 2, TILE_W - 4, TILE_H - 4);
+          ctx.strokeStyle = '#fb923c';
+          ctx.lineWidth = 1.2;
+          ctx.strokeRect(tpx + 2.5, tpy + 2.5, TILE_W - 5, TILE_H - 5);
+          ctx.fillStyle = '#fed7aa';
+          ctx.font = 'bold 12px "DejaVu Sans Mono", monospace';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('◎', tpx + TILE_W / 2, tpy + TILE_H / 2 + 1);
+          ctx.restore();
+        }
+        continue;
+      }
       const px = enemy.x * TILE_W;
       const py = enemy.y * TILE_H;
       // Phase 12.3: a provoked or faction-hostile trader loses the calm blue wash.
@@ -5873,6 +5919,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       tile.kind === 'shrine' ||
       Boolean(tile.isBecomingNook) ||
       (tile.fireTurns ?? 0) > 0 ||
+      (tile.forceWallTurns ?? 0) > 0 ||
+      (tile.gasTurns ?? 0) > 0 ||
       Boolean(tile.liquid);
     if (!lookCursor && !isInteresting) return null;
     return { x: inspectTarget.x, y: inspectTarget.y, tile, actor, items, isVis };
@@ -5957,7 +6005,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
           <div className="flex items-center gap-3 shrink-0">
             <div className="flex items-center gap-2.5 text-xs">
               <span className="text-[#92b8c2]" title="Quickness (action speed)">
-                QN:<strong className="text-[#fde047] ml-0.5">{getActorEffectiveQuickness(p)}</strong>
+                QN:<strong className="text-[#fde047] ml-0.5">{getActorEffectiveQuickness(p, { turn: game.turn, depth: game.depth })}</strong>
               </span>
               <span className="text-[#92b8c2]" title="Move Speed (walking energy cost)">
                 MS:<strong className={`ml-0.5 ${getActorMoveSpeed(p) > 100 ? 'text-[#5eead4]' : getActorMoveSpeed(p) < 100 ? 'text-[#f87171]' : 'text-[#38bdf8]'}`}>{getActorMoveSpeed(p)}</strong>
@@ -6372,6 +6420,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                 const hasHaz =
                   (inspectCardData.tile.fireTurns ?? 0) > 0 ||
                   (inspectCardData.tile.normalityTurns ?? 0) > 0 ||
+                  (inspectCardData.tile.forceWallTurns ?? 0) > 0 ||
+                  (inspectCardData.tile.gasTurns ?? 0) > 0 ||
                   Boolean(inspectCardData.tile.liquid) ||
                   Boolean(vortexHere);
                 if (!hasHaz) return null;
@@ -6382,6 +6432,12 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                     )}
                     {(inspectCardData.tile.normalityTurns ?? 0) > 0 && (
                       <span className="text-[#cbd5e1] font-bold">NORMALITY ({inspectCardData.tile.normalityTurns}t)</span>
+                    )}
+                    {(inspectCardData.tile.forceWallTurns ?? 0) > 0 && (
+                      <span className="text-[#22d3ee] font-bold">FORCE WALL ({inspectCardData.tile.forceWallTurns}t)</span>
+                    )}
+                    {(inspectCardData.tile.gasTurns ?? 0) > 0 && (
+                      <span className="text-[#a3e635] font-bold">CORROSIVE GAS ({inspectCardData.tile.gasTurns}t)</span>
                     )}
                     {vortexHere && (
                       <span className="text-[#e879f9] font-bold">VORTEX (-D{vortexHere.targetDepth}, {vortexHere.turnsLeft}t)</span>
@@ -7397,38 +7453,61 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                       const def = CYBERNETIC_DEFS[cid];
                       const owned = hasCybernetic(p, cid);
                       const wedge = p.inventory.find((it) => it.cyberneticId === cid);
-                      const canFabricate = !owned && p.waterDrams >= 30;
+                      const licCost = getCyberneticLicenseCost(cid);
+                      const licUsed = getUsedLicensePoints(getInstalledCybernetics(p));
+                      const licMax = p.licenseTier ?? 4;
+                      const licOk = licUsed + licCost <= licMax;
+                      const canInstallWedge = !owned && Boolean(wedge) && licOk;
+                      const canFabricate = !owned && !wedge && licOk && p.waterDrams >= 30;
                       return (
                         <div
                           key={cid}
-                          className={`p-3 border flex items-center justify-between gap-3 ${
+                          className={`p-2.5 border flex items-center justify-between gap-3 ${
                             owned
                               ? 'bg-[#0b241b] border-[#4ade80]/70'
                               : 'bg-[#0b1a20] border-[#244e59]'
                           }`}
                         >
-                          <div>
-                            <div className="flex items-center gap-2">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
                               <span className={`text-xs font-bold ${owned ? 'text-[#86efac]' : 'text-[#67e8f9]'}`}>
                                 {def.name}
                               </span>
-                              <span className="text-[10px] uppercase px-1.5 py-0.5 bg-[#061013] border border-[#1f444f] text-[#94a3b8]">
+                              <span className="text-[10px] uppercase px-1.5 py-0.5 bg-[#061013] border border-[#1f444f] text-[#94a3b8] shrink-0">
                                 {def.slot}
+                              </span>
+                              <span className="text-[10px] uppercase px-1.5 py-0.5 bg-[#061013] border border-[#3a3314] text-[#fde047] shrink-0">
+                                Lic {licCost}
                               </span>
                             </div>
                             <div className="text-[11px] text-[#9ec2cb] mt-0.5">{def.summary}</div>
                           </div>
                           {owned ? (
-                            <span className="px-3 py-1.5 border border-[#4ade80]/50 bg-[#0a1f18] text-[#86efac] text-[10px] font-bold uppercase shrink-0">
-                              Installed
-                            </span>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <span className="px-2.5 py-1.5 border border-[#4ade80]/50 bg-[#0a1f18] text-[#86efac] text-[10px] font-bold uppercase shrink-0">
+                                Installed
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => applyUpdate((prev) => performUninstallCybernetic(prev, cid))}
+                                className="px-2.5 py-1.5 border border-[#475569] bg-[#0f172a] hover:bg-[#1e293b] text-[#cbd5e1] text-[10px] font-bold uppercase cursor-pointer shrink-0"
+                                title="Extract implant intact into your pack and free License points"
+                              >
+                                Extract
+                              </button>
+                            </div>
                           ) : wedge ? (
                             <button
                               type="button"
+                              disabled={!canInstallWedge}
                               onClick={() => applyUpdate((prev) => performInstallCybernetic(prev, cid, wedge.id))}
-                              className="px-3 py-1.5 border border-[#22d3ee] bg-[#0e3240] hover:bg-[#164b60] text-[#a5f3fc] text-[10px] font-bold uppercase cursor-pointer shrink-0"
+                              className={`px-3 py-1.5 border text-[10px] font-bold uppercase shrink-0 ${
+                                canInstallWedge
+                                  ? 'border-[#22d3ee] bg-[#0e3240] hover:bg-[#164b60] text-[#a5f3fc] cursor-pointer'
+                                  : 'bg-[#081317] border-[#1b363e] text-[#4d6e75] cursor-not-allowed'
+                              }`}
                             >
-                              Install Wedge
+                              {licOk ? 'Install Wedge' : `Need Lic ${licCost}`}
                             </button>
                           ) : (
                             <button
@@ -7441,7 +7520,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                                   : 'bg-[#081317] border-[#1b363e] text-[#4d6e75] cursor-not-allowed'
                               }`}
                             >
-                              Fabricate (30$)
+                              {licOk ? 'Fabricate (30$)' : `Need Lic ${licCost}`}
                             </button>
                           )}
                         </div>
@@ -8618,6 +8697,12 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
             ...((p.phaseTurns ?? 0) > 0 ? [{ key: 'phased', label: `PHASED ${p.phaseTurns}t`, tone: '#c084fc', title: 'Phased out of reality' }] : []),
             ...((p.forceBubbleTurns ?? 0) > 0
               ? [{ key: 'bubble', label: `BUBBLE ${p.forceBubbleTurns}t`, tone: '#22d3ee', title: 'Force Bubble' }]
+              : []),
+            ...((p.mentalMirrorTurns ?? 0) > 0
+              ? [{ key: 'mirror', label: `MIRROR ${p.mentalMirrorTurns}t`, tone: '#e879f9', title: 'Mental Mirror (+MA & reflects hostile psionics)' }]
+              : []),
+            ...(game.clairvoyance && game.clairvoyance.turnsLeft > 0
+              ? [{ key: 'scry', label: `SCRY ${game.clairvoyance.turnsLeft}t`, tone: '#c084fc', title: 'Clairvoyance scrying window active' }]
               : []),
             ...(p.mealBuff ? [{ key: 'meal', label: `${p.mealBuff.name} ${p.mealBuff.turns}t`, tone: '#fbbf24', title: p.mealBuff.summary }] : []),
             ...(p.customMeal && p.customMeal.turnsLeft > 0

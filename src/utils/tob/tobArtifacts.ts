@@ -195,12 +195,20 @@ export function rollArtifactExamine(
 
 export function getCyberneticLicenseCost(cyberId: string): number {
   switch (cyberId) {
+    case 'equipment_rack':
+      return 3;
     case 'biodynamic_power_plant':
-      return 2;
     case 'carbide_hand_bones':
-      return 2;
+    case 'dermal_insulation':
     case 'dermal_plating':
+    case 'cranial_faraday_lattice':
+    case 'neural_coprocessor':
+    case 'nocturnal_thermograph':
+    case 'stabilizer_arm_locks':
+    case 'hydraulic_treads':
+    case 'subdermal_aegis_weave':
       return 2;
+    case 'intravenous_med_port':
     default:
       return 1;
   }
