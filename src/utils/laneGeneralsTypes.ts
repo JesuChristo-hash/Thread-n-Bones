@@ -201,6 +201,7 @@ export interface LaneGameState {
   tick: number;
   elapsed: number;
   paused: boolean;
+  gameSpeed: number;
   winner: Team | null;
   round: number;
   phase: MatchPhase;

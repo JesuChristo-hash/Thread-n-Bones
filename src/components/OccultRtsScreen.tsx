@@ -65,7 +65,7 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
   const [editingGeneralId, setEditingGeneralId] = useState<string | null>(null);
   const [showRulesModal, setShowRulesModal] = useState(false);
   const [showPauseModal, setShowPauseModal] = useState(false);
-  const [simSpeed, setSimSpeed] = useState<1 | 2>(1);
+  const [gameSpeed, setGameSpeed] = useState<number>(0.75);
   const [, setHudPulse] = useState(0);
 
   const stateRef = useRef<LaneGameState | null>(null);
@@ -84,7 +84,7 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
   });
   const sfxThrottleRef = useRef<Record<string, number>>({});
   const rulesAutoPausedRef = useRef(false);
-  const simSpeedRef = useRef<1 | 2>(1);
+  const gameSpeedRef = useRef<number>(0.75);
   const lastPerceivedRef = useRef<{ lanes: Record<LaneId, string>; infra: LaneId | null } | null>(null);
   const intelFlashRef = useRef<Record<LaneId, number>>({ top: 0, mid: 0, bot: 0 });
 
@@ -103,7 +103,9 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
     try {
       playSound('bone');
     } catch {}
-    stateRef.current = createInitialLaneState();
+    const fresh = createInitialLaneState();
+    fresh.gameSpeed = gameSpeedRef.current;
+    stateRef.current = fresh;
     setSwapSourceLane(null);
     setEditingGeneralId(null);
     setShowPauseModal(false);
@@ -367,9 +369,9 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
           st.phase === 'PLANNING' && st.round === 1
             ? 'PLANNING'
             : rel === 'advantage'
-              ? 'ADV +38%'
+              ? 'ADV +50%'
               : rel === 'disadvantage'
-                ? 'WEAK -26%'
+                ? 'WEAK -35%'
                 : 'EVEN';
         const relColor =
           st.phase === 'PLANNING' && st.round === 1
@@ -565,7 +567,7 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
       const sortedUnits = [...st.units].sort((a, b) => a.y - b.y);
       for (const u of sortedUnits) {
         const catColor = CATEGORY_META[u.category].color;
-        const bob = Math.sin(st.elapsed * 9 + u.x * 0.08) * 1.6;
+        const bob = st.phase === 'PLANNING' ? 0 : Math.sin(st.elapsed * 9 + u.x * 0.08) * 1.6;
         const isHov = hover.inside && Math.hypot(hover.x - u.x, hover.y - u.y) <= u.radius + 8;
 
         // Shadow
@@ -712,7 +714,7 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
       const st = stateRef.current;
       const canvas = canvasRef.current;
       if (st && canvas) {
-        acc += dt * simSpeedRef.current;
+        acc += dt;
         while (acc >= LANE_FIXED_DT) {
           stepLaneGame(st, LANE_FIXED_DT);
           acc -= LANE_FIXED_DT;
@@ -896,18 +898,15 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
             </span>
             <button
               type="button"
+              title="Adjust Game Speed in Menu"
               onClick={() => {
-                const next: 1 | 2 = simSpeed === 1 ? 2 : 1;
-                simSpeedRef.current = next;
-                setSimSpeed(next);
+                st.paused = true;
+                setShowPauseModal(true);
+                setHudPulse((n) => n + 1);
               }}
-              className={`px-2 py-0.5 text-[10px] uppercase border cursor-pointer ${
-                simSpeed === 2
-                  ? 'border-amber-400 bg-amber-950/60 text-amber-200 font-bold'
-                  : 'border-stone-700 text-stone-300 hover:border-amber-400'
-              }`}
+              className="px-2 py-0.5 text-[10px] uppercase border border-stone-700 text-stone-300 hover:border-amber-400 cursor-pointer"
             >
-              {simSpeed}x
+              {Math.round(gameSpeed * 100)}%
             </button>
             <button
               type="button"
@@ -998,7 +997,7 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
           <span className="text-red-400 font-bold">ATK</span>
           <span className="text-stone-500">&gt;</span>
           <span className="text-sky-400 font-bold">DEF</span>
-          <span className="text-[9px] text-stone-400 ml-1">(+38% DMG)</span>
+          <span className="text-[9px] text-stone-400 ml-1">(+50% DMG)</span>
         </div>
 
         {/* 3 Lane General Cards */}
@@ -1440,7 +1439,7 @@ export default function OccultRtsScreen({ onExit }: OccultRtsScreenProps) {
                 <span className="text-amber-400 font-bold">Rush</span> beats{' '}
                 <span className="text-red-400 font-bold">Attack</span> ?{' '}
                 <span className="text-red-400 font-bold">Attack</span> beats{' '}
-                <span className="text-sky-400 font-bold">Defense</span> (+38% damage dealt, -26% taken).
+                <span className="text-sky-400 font-bold">Defense</span> (+50% damage dealt, -35% taken).
               </div>
               <div className="bg-black/45 border border-stone-800 p-3">
                 <div className="text-emerald-300 font-bold uppercase mb-1">3. Infrastructure Snowball</div>

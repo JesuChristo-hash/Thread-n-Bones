@@ -87,8 +87,8 @@ export function getRpsDamageMultiplier(
 ): number {
   if (!attacker) return 1;
   const rel = getRpsRelation(attacker, defender);
-  if (rel === 'advantage') return 1.38;
-  if (rel === 'disadvantage') return 0.74;
+  if (rel === 'advantage') return 1.5;
+  if (rel === 'disadvantage') return 0.65;
   return 1;
 }
 
@@ -121,7 +121,7 @@ export const GENERAL_MODS: Record<GeneralModId, GeneralModDef> = {
     id: 'sharp_quills',
     name: 'Sharp Quills',
     shortTag: 'THORNS',
-    description: 'Reflects 7 damage back onto melee attackers.',
+    description: 'Reflects 10 damage back onto melee attackers.',
     cost: 50,
     iconAsset: 'sigils/sharpquills.png',
   },
@@ -317,13 +317,13 @@ export function createDefaultGenerals(team: Team): Record<string, GeneralCard> {
       unitAsset: 'cardart/grizzly.png',
       unitName: 'Bulwark Bear',
       baseWaveCount: 2,
-      spawnInterval: 6.8,
+      spawnInterval: 6.4,
       resourcePerSec: 5,
-      unitHp: 195,
-      unitDamage: 18,
+      unitHp: 245,
+      unitDamage: 24,
       unitSpeed: 64,
       unitRange: 28,
-      unitAttackCd: 0.92,
+      unitAttackCd: 0.86,
       unitRadius: 14,
       mods: ['armored', 'sharp_quills'],
     },

@@ -134,6 +134,7 @@ export function createInitialLaneState(): LaneGameState {
     tick: 0,
     elapsed: 0,
     paused: false,
+    gameSpeed: 0.75,
     winner: null,
     round: 1,
     phase: 'PLANNING',
@@ -534,7 +535,7 @@ function applyDamageToUnit(
       attackerUnit.hp = Math.min(attackerUnit.maxHp, attackerUnit.hp + dmg * 0.2);
     }
     if (attackerUnit.range <= 42 && target.mods.includes('sharp_quills')) {
-      attackerUnit.hp -= 7;
+      attackerUnit.hp -= 10;
       if (attackerUnit.hp <= 0) {
         spawnFx(st, attackerUnit.x, attackerUnit.y, 'kill', 16, 0.35);
       }
@@ -1025,6 +1026,24 @@ export function stepLaneGame(st: LaneGameState, dt: number): void {
   st.elapsed += dt;
   st.phaseTimer -= dt;
 
+  // Phase clock transition (runs in real 1:1 time)
+  if (st.phaseTimer <= 0) {
+    if (st.phase === 'PLANNING') {
+      enterLaningPhase(st);
+    } else {
+      enterPlanningPhase(st);
+    }
+  }
+
+  // Planning pauses spawning, movement, attacks, building production, and resource generation
+  if (st.phase === 'PLANNING') {
+    stepAi(st, dt);
+    return;
+  }
+
+  // Scale movement, attack rate, unit production, resource generation, and building production
+  const simDt = dt * st.gameSpeed;
+
   // Passive resource income from Generals
   for (const team of ['player', 'enemy'] as Team[]) {
     const ts = st.teams[team];
@@ -1036,39 +1055,28 @@ export function stepLaneGame(st: LaneGameState, dt: number): void {
     if (ts.infraLane) {
       income += getGeneralEffectiveStats(ts.generals[ts.infraGeneralId]).resourcePerSec;
     }
-    const delta = income * dt;
+    const delta = income * simDt;
     ts.resources += delta;
     ts.stats.resourcesEarned += delta;
   }
 
-  // Phase clock transition
-  if (st.phaseTimer <= 0) {
-    if (st.phase === 'PLANNING') {
-      enterLaningPhase(st);
-    } else {
-      enterPlanningPhase(st);
-    }
-  }
-
-  // Spawn waves only during LANING phase
-  if (st.phase === 'LANING') {
-    for (const team of ['player', 'enemy'] as Team[]) {
-      const ts = st.teams[team];
-      for (const lane of LANE_IDS) {
-        ts.waveTimers[lane] -= dt;
-        if (ts.waveTimers[lane] <= 0) {
-          const card = ts.generals[ts.lanes[lane]];
-          ts.waveTimers[lane] = card ? card.spawnInterval : 6.5;
-          spawnLaneWave(st, team, lane);
-        }
+  // Spawn waves & advance Infrastructure building production during LANING
+  for (const team of ['player', 'enemy'] as Team[]) {
+    const ts = st.teams[team];
+    for (const lane of LANE_IDS) {
+      ts.waveTimers[lane] -= simDt;
+      if (ts.waveTimers[lane] <= 0) {
+        const card = ts.generals[ts.lanes[lane]];
+        ts.waveTimers[lane] = card ? card.spawnInterval : 6.5;
+        spawnLaneWave(st, team, lane);
       }
     }
   }
 
   stepDelayedIntel(st);
-  stepUnits(st, dt);
-  stepStructuresAndNexuses(st, dt);
-  stepProjectilesAndFx(st, dt);
+  stepUnits(st, simDt);
+  stepStructuresAndNexuses(st, simDt);
+  stepProjectilesAndFx(st, simDt);
   stepAi(st, dt);
 
   if (st.nexuses.enemy.hp <= 0) {
