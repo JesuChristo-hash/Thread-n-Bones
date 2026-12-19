@@ -179,6 +179,9 @@ export const OVERWORLD_HAZARD_TIER: Record<string, number> = {
   fungal_marshes: 4,
 };
 
+/** What the travel bar and Destinations list call each hazard tier. */
+export const HAZARD_TIER_LABELS = ['Safe', 'Mild', 'Rough', 'Dangerous', 'Deadly'] as const;
+
 export function getOverworldHazardTier(biome: string): number {
   return OVERWORLD_HAZARD_TIER[biome] ?? 3;
 }

@@ -42,6 +42,15 @@ import {
   getActorWeapon,
   getPlayerMissileWeapon,
   getAutoExploreStep,
+  performAutoExploreStep,
+  getTravelPath,
+  getTravelTargets,
+  getOverworldTravelPath,
+  performReportTravelBlocked,
+  performSpendAttribute,
+  performToggleCompanionHold,
+  getOverworldLostChance,
+  getHarvest,
   performReportAutoExploreStop,
   hasVisibleHostile,
   idxOf,
@@ -235,6 +244,8 @@ import {
 import { getTobTime, formatClockReadout, formatTobDate, TURNS_PER_HOUR } from '../utils/tob/tobTime';
 import { DUNGEON_CONTAINER_META, DungeonContainerKind } from '../utils/tob/tobLoot';
 import { hasTileLineOfSight } from '../utils/tob/tobFactions';
+import { HAZARD_TIER_LABELS, getOverworldHazardTier } from '../utils/tob/tobCrime';
+import { REMAPPABLE_KEYS, TobKeymap, bindKey, isAssignableKey, keyForAction, parseKeymap, translateKey } from '../utils/tob/tobKeymap';
 import { getVesselBlurb } from '../utils/tob/tobLiquids';
 import {
   ACTOR_RASTER_W,
@@ -628,6 +639,60 @@ const PATH_GRID = [
   '............',
   '.....P......',
 ];
+/** Wild growth you can harvest; drawn over bare floor. */
+const HARVEST_GRIDS: Record<string, { grid: string[]; palette: Record<string, string> }> = {
+  witchwood_tree: {
+    grid: [
+      '....LLLL....',
+      '..LLLDLLLL..',
+      '.LLDLLLLDLL.',
+      '.LLLLLDLLLL.',
+      '..LDLLLLDL..',
+      '....LBBL....',
+      '.....BB.....',
+      '.....BB.....',
+      '.....RB.....',
+      '.....BB.....',
+      '....BBBB....',
+      '............',
+    ],
+    palette: { L: '#4d7c0f', D: '#84cc16', B: '#78553a', R: '#fb7185' },
+  },
+  glowcap_patch: {
+    grid: [
+      '............',
+      '............',
+      '...CCC......',
+      '..CGCCC.....',
+      '....S...CC..',
+      '....S..CCGC.',
+      '....S....S..',
+      '.CC......S..',
+      'CGCC........',
+      '..S...CCC...',
+      '..S...CGC...',
+      '.......S....',
+    ],
+    palette: { C: '#2dd4bf', G: '#ccfbf1', S: '#94a3b8' },
+  },
+  brine_crust: {
+    grid: [
+      '............',
+      '............',
+      '.......W....',
+      '..W...WWH...',
+      '.WWH..WHH...',
+      '.WHHW.WHH.W.',
+      'WWHHWWWHHWWH',
+      '.WWWHHWWWHH.',
+      '...WWWWW....',
+      '............',
+      '............',
+      '............',
+    ],
+    palette: { W: '#e2e8f0', H: '#94a3b8' },
+  },
+};
 const FURNITURE_GRIDS: Record<string, { grid: string[]; palette: Record<string, string> }> = {
   // Phase 13.1: searchable dungeon containers
   chest: {
@@ -1351,6 +1416,15 @@ function pickInspectCardSide(targetX: number, playerX: number): 'left' | 'right'
 }
 
 const TOB_TIPS_SEEN_KEY = 'tob_first_tips_seen';
+const TOB_KEYMAP_KEY = 'tob_keymap';
+const ATTRIBUTE_ROWS: ReadonlyArray<[keyof Attributes, string]> = [
+  ['str', 'Strength: melee penetration and how much you can carry'],
+  ['agi', 'Agility: aim and dodge'],
+  ['tou', 'Toughness: hit points for every level, and faster healing'],
+  ['int', 'Intelligence: more skill points per level, and finding your way'],
+  ['wil', 'Willpower: shorter cooldowns and a guarded mind'],
+  ['ego', 'Ego: mental mutations and better prices'],
+];
 
 type TobPanelId = 'inventory' | 'factions' | 'journal' | 'skills' | 'campfire' | 'nook';
 
@@ -1595,6 +1669,25 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   }, [showInventory, invPane, invTab, invEquipIdx, invPackIdx, invTinkerIdx, invSwapPartId, invSwapIdx]);
   const [autoExploring, setAutoExploring] = useState(false);
   const [walkPath, setWalkPath] = useState<GridPoint[]>([]);
+  const [owTravel, setOwTravel] = useState<GridPoint | null>(null);
+  const [showDestinations, setShowDestinations] = useState(false);
+  const [showRemap, setShowRemap] = useState(false);
+  const [bindingAction, setBindingAction] = useState<string | null>(null);
+  const [keymap, setKeymap] = useState<TobKeymap>(() => {
+    try {
+      return parseKeymap(window.localStorage.getItem(TOB_KEYMAP_KEY));
+    } catch {
+      return {};
+    }
+  });
+  const saveKeymap = useCallback((next: TobKeymap) => {
+    setKeymap(next);
+    try {
+      window.localStorage.setItem(TOB_KEYMAP_KEY, JSON.stringify(next));
+    } catch {}
+  }, []);
+  /** Keycap for an action, after remapping. */
+  const kc = (action: string) => keyForAction(keymap, action).toUpperCase();
   const [autoAttacking, setAutoAttacking] = useState(false);
   const [altOverlay, setAltOverlay] = useState(false);
   const [targetingVerb, setTargetingVerb] = useState<'charge' | 'juke' | 'disarm' | null>(null);
@@ -1812,6 +1905,16 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       const dx = nextStep.x - game.player.x;
       const dy = nextStep.y - game.player.y;
       if (Math.abs(dx) <= 1 && Math.abs(dy) <= 1 && (dx !== 0 || dy !== 0)) {
+        const i = idxOf(nextStep.x, nextStep.y);
+        if (game.tiles[i].kind === 'door') {
+          // The first bump only opens it; take the same step again unless it refused to budge.
+          applyUpdate((prev) => {
+            const next = performMoveOrAttack(prev, dx, dy);
+            if (next.tiles[i].kind === 'door') setWalkPath([]);
+            return next;
+          });
+          return;
+        }
         applyUpdate((prev) => performMoveOrAttack(prev, dx, dy));
         setWalkPath(rest);
       } else {
@@ -1820,6 +1923,62 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     }, 70);
     return () => window.clearTimeout(timer);
   }, [phase, walkPath, game, applyUpdate]);
+
+  // Overworld travel: one step at a time until arrival, an encounter, or the last dram.
+  useEffect(() => {
+    if (phase !== 'PLAYING' || !owTravel) return;
+    const next = getOverworldTravelPath(game, owTravel.x, owTravel.y)[0];
+    if (!next || game.gameOver || game.player.waterDrams <= 0) {
+      setOwTravel(null);
+      return;
+    }
+    const timer = window.setTimeout(
+      () => applyUpdate((prev) => performOverworldMove(prev, next.x - prev.owX, next.y - prev.owY)),
+      160
+    );
+    return () => window.clearTimeout(timer);
+  }, [phase, owTravel, game, applyUpdate]);
+
+  /** Sets off for a known place; something right beside the pilgrim is simply bumped. */
+  const travelTo = useCallback(
+    (x: number, y: number) => {
+      setAutoExploring(false);
+      if (game.viewMode === 'overworld') {
+        const step = getOverworldTravelPath(game, x, y)[0];
+        if (!step) return;
+        applyUpdate((prev) => performOverworldMove(prev, step.x - prev.owX, step.y - prev.owY));
+        setOwTravel({ x, y });
+        return;
+      }
+      const dx = x - game.player.x;
+      const dy = y - game.player.y;
+      if (dx === 0 && dy === 0) return;
+      const path = hasVisibleHostile(game) ? [] : getTravelPath(game, x, y);
+      if (Math.max(Math.abs(dx), Math.abs(dy)) === 1) applyUpdate((prev) => performMoveOrAttack(prev, dx, dy));
+      else if (path.length > 0) setWalkPath(path);
+      else applyUpdate(performReportTravelBlocked);
+    },
+    [game, applyUpdate]
+  );
+
+  /** > and <: use the stairs underfoot, otherwise walk to a known flight. The surface is left from anywhere. */
+  const takeStairs = useCallback(
+    (dir: 'up' | 'down') => {
+      const kind = dir === 'down' ? 'stairs_down' : 'stairs_up';
+      const leaving = dir === 'up' && game.depth === 0;
+      if (game.viewMode === 'local' && !leaving && !hasVisibleHostile(game)) {
+        const at = game.tiles.findIndex((t, i) => t.kind === kind && game.explored[i] === 1);
+        const x = at % MAP_W;
+        const y = Math.floor(at / MAP_W);
+        if (at >= 0 && (x !== game.player.x || y !== game.player.y) && getClickWalkPath(game, x, y).length > 0) {
+          travelTo(x, y);
+          return;
+        }
+      }
+      applyUpdate((prev) => performStairs(prev, dir));
+    },
+    [game, applyUpdate, travelTo]
+  );
 
   // Phase 5.1: Hold Alt for hostility/loot overlay
   useEffect(() => {
@@ -2072,16 +2231,10 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         return;
       }
       applyUpdate((prev) => {
-        const next = performMoveOrAttack(prev, step[0], step[1]);
-        if (next.player.x === prev.player.x && next.player.y === prev.player.y) {
-          // Bumping a door open spends the turn in place; anything else means the way is blocked.
-          const ahead = idxOf(prev.player.x + step[0], prev.player.y + step[1]);
-          if (next.tiles[ahead]?.kind === prev.tiles[ahead]?.kind) {
-            setAutoExploring(false);
-            return performReportAutoExploreStop(next);
-          }
-        }
-        return next;
+        const { state: next, stuck } = performAutoExploreStep(prev);
+        if (!stuck) return next;
+        setAutoExploring(false);
+        return performReportAutoExploreStop(next);
       });
     }, 65);
     return () => window.clearTimeout(timer);
@@ -2091,8 +2244,44 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   useEffect(() => {
     if (phase !== 'PLAYING') return;
 
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.metaKey || e.altKey) return;
+    const onKeyDown = (raw: KeyboardEvent) => {
+      if (raw.metaKey || raw.altKey) return;
+      if (showRemap) {
+        raw.preventDefault();
+        if (bindingAction) {
+          if (raw.key === 'Escape') setBindingAction(null);
+          else if (isAssignableKey(raw.key)) {
+            saveKeymap(bindKey(keymap, bindingAction, raw.key));
+            setBindingAction(null);
+          }
+        } else if (raw.key === 'Escape') setShowRemap(false);
+        return;
+      }
+      if (showDestinations) {
+        raw.preventDefault();
+        if (raw.key === 'Escape' || raw.key === 'Backspace') setShowDestinations(false);
+        const pick = /^[1-9]$/.test(raw.key) ? getTravelTargets(game)[Number(raw.key) - 1] : undefined;
+        if (pick) {
+          setShowDestinations(false);
+          travelTo(pick.x, pick.y);
+        }
+        return;
+      }
+      // Remapped keys are read as the default key they stand in for. The pack and the trade window have
+      // letter commands of their own, so they always see the real key.
+      const remap = showInventory || game.activeTradeNpcId ? null : translateKey(keymap, raw.key, raw.shiftKey);
+      const e = {
+        key: remap?.key ?? raw.key,
+        code: remap?.code ?? raw.code,
+        location: raw.location,
+        shiftKey: raw.shiftKey,
+        ctrlKey: raw.ctrlKey,
+        altKey: raw.altKey,
+        metaKey: raw.metaKey,
+        preventDefault: () => raw.preventDefault(),
+      } as KeyboardEvent;
+      setWalkPath((path) => (path.length > 0 ? [] : path));
+      setOwTravel(null);
       if (showFirstTips) {
         e.preventDefault();
         if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') dismissFirstTips();
@@ -2186,7 +2375,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
 
       if (showControlsGuide) return;
 
-      if (game.viewMode === 'local' && !showInventory && !showFactions && !showJournal && !showSkills && !showCampfire && !showNook) {
+      if (game.viewMode === 'local' && !showPauseMenu && !showInventory && !showFactions && !showJournal && !showSkills && !showCampfire && !showNook) {
         if (game.domination && !e.ctrlKey && !e.altKey && (e.key === 'r' || e.key === 'R')) {
           e.preventDefault();
           setTargetingAbility(null);
@@ -2290,6 +2479,25 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       }
 
       if (showPauseMenu || showInventory || showFactions || showJournal || showSkills || showCampfire || showNook) return;
+
+      if (e.key === 'Backspace') {
+        e.preventDefault();
+        setAutoExploring(false);
+        setShowDestinations(true);
+        return;
+      }
+
+      if (e.key === '`' && game.viewMode === 'local') {
+        e.preventDefault();
+        applyUpdate((prev) => performRest(prev, { kind: 'healed' }));
+        return;
+      }
+
+      if (e.key === ';' && game.viewMode === 'local') {
+        e.preventDefault();
+        applyUpdate(performToggleCompanionHold);
+        return;
+      }
 
       // Phase 13.1: z = wait one hour, Shift+Z = rest until dawn (both halt on hostiles, damage or critical thirst)
       if ((e.key === 'z' || e.key === 'Z') && !e.ctrlKey && !e.altKey && game.viewMode === 'local') {
@@ -2606,10 +2814,10 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
 
       if (isDescendKey) {
         e.preventDefault();
-        applyUpdate((prev) => performStairs(prev, 'down'));
+        takeStairs('down');
       } else if (isAscendKey) {
         e.preventDefault();
-        applyUpdate((prev) => performStairs(prev, 'up'));
+        takeStairs('up');
       } else if (e.key === 'Enter') {
         if (curTile.kind === 'stairs_down') {
           e.preventDefault();
@@ -2660,7 +2868,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     autoExploring,
     applyUpdate,
     beginTargeting,
-  , autoAttacking, targetingVerb, toggleAutoAttack, triggerChargeVerb, triggerJukeVerb, triggerDisarmVerb]);
+  , keymap, showRemap, bindingAction, saveKeymap, showDestinations, travelTo, takeStairs, autoAttacking, targetingVerb, toggleAutoAttack, triggerChargeVerb, triggerJukeVerb, triggerDisarmVerb]);
 
   // Main Canvas Rendering
   useEffect(() => {
@@ -3208,6 +3416,9 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
             if (tile.feature === 'path') {
               drawPixelSprite(ctx, PATH_GRID, { P: '#6b5f4b' }, px, py, TILE_W, TILE_H, isVisible ? 0.9 : 0.35);
             }
+          } else if (tile.feature && HARVEST_GRIDS[tile.feature]) {
+            const { grid, palette } = HARVEST_GRIDS[tile.feature];
+            drawPixelSprite(ctx, grid, palette, px, py, TILE_W, TILE_H, isVisible ? 1 : 0.35);
           } else if (tile.feature === 'crop' || tile.feature === 'furrow') {
             ctx.fillStyle = isVisible ? '#17120a' : '#0a0805';
             ctx.fillRect(px, py, TILE_W, TILE_H);
@@ -3702,9 +3913,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       if (gx === game.owX && gy === game.owY) {
         applyUpdate((prev) => performEnterZone(prev));
       } else {
-        const dx = Math.sign(gx - game.owX);
-        const dy = Math.sign(gy - game.owY);
-        applyUpdate((prev) => performOverworldMove(prev, dx, dy));
+        travelTo(gx, gy);
       }
       return;
     }
@@ -5270,16 +5479,18 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   };
   if (!showInventory) invKeyRef.current = null;
 
-  const nearbyObjects: Array<{ key: string; glyph: string; color: string; arrow: string; label: string }> = [];
+  const nearbyObjects: Array<{ key: string; glyph: string; color: string; arrow: string; label: string; x: number; y: number }> = [];
   if (game.viewMode === 'local') {
     for (const e of game.enemies) {
       if (game.visible[idxOf(e.x, e.y)] !== 1) continue;
       nearbyObjects.push({
         key: e.id,
+        x: e.x,
+        y: e.y,
         glyph: e.glyph,
         color: e.isFollower || (e.isMerchant && !isHostileToPlayer(game, e)) ? '#38bdf8' : e.color,
         arrow: dirArrow(e.x - p.x, e.y - p.y),
-        label: `${e.name} (${e.hp}/${e.maxHp})`,
+        label: `${e.name} (${e.hp}/${e.maxHp})${e.isFollower && e.holdZone === game.zoneName ? ' · holding' : ''}`,
       });
     }
     for (const it of game.groundItems) {
@@ -5287,6 +5498,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       if (game.visible[idxOf(it.x, it.y)] !== 1) continue;
       nearbyObjects.push({
         key: it.id,
+        x: it.x,
+        y: it.y,
         glyph: it.glyph,
         color: it.color,
         arrow: dirArrow(it.x - p.x, it.y - p.y),
@@ -5301,6 +5514,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         if (k === 'stairs_down' || k === 'stairs_up') {
           nearbyObjects.push({
             key: `stair-${x}-${y}`,
+            x,
+            y,
             glyph: k === 'stairs_down' ? '>' : '<',
             color: k === 'stairs_down' ? '#22d3ee' : '#fde047',
             arrow: dirArrow(x - p.x, y - p.y),
@@ -5309,10 +5524,22 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         } else if (game.tiles[i].container && !game.tiles[i].container!.opened) {
           nearbyObjects.push({
             key: `box-${x}-${y}`,
+            x,
+            y,
             glyph: '¤',
             color: '#fbbf24',
             arrow: dirArrow(x - p.x, y - p.y),
             label: `${DUNGEON_CONTAINER_META[(game.tiles[i].feature ?? 'chest') as DungeonContainerKind]?.name ?? 'Container'} (${isContainerForbidden(game, game.tiles[i]) ? 'owned' : 'unsearched'})`,
+          });
+        } else if (getHarvest(game.tiles[i])) {
+          nearbyObjects.push({
+            key: `plant-${x}-${y}`,
+            x,
+            y,
+            glyph: '♣',
+            color: '#84cc16',
+            arrow: dirArrow(x - p.x, y - p.y),
+            label: getHarvest(game.tiles[i])!.label,
           });
         }
       }
@@ -5345,7 +5572,9 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         ? 'HERE · Enter/Click @ to descend'
         : `${steps} ${steps === 1 ? 'tile' : 'tiles'} (${focusOw.visited ? 'charted' : 'uncharted'})`;
     const tagStr = tags.length > 0 ? ` [${tags.join(' · ')}]` : '';
-    return `${focusOw.name}${tagStr} [${focusOw.x},${focusOw.y}] · ${status}`;
+    const lost = Math.round(getOverworldLostChance(game, focusOw.biome) * 100);
+    const danger = `${HAZARD_TIER_LABELS[getOverworldHazardTier(focusOw.biome)]}${lost > 0 ? `, ${lost}% to get lost` : ''}`;
+    return `${focusOw.name}${tagStr} [${focusOw.x},${focusOw.y}] · ${danger} · ${status}`;
   })();
 
   const inspectedText =
@@ -5546,7 +5775,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   const bodyTemp = p.temp ?? 25;
   const moveSpeed = getActorMoveSpeed(p);
   const openQuests = (game.quests || []).filter((q) => !q.completed).length;
-  const buildPoints = (p.skillPoints ?? 0) + (p.genotype === 'mutant' ? p.mutationPoints ?? 0 : 0);
+  const buildPoints = (p.attributePoints ?? 0) + (p.skillPoints ?? 0) + (p.genotype === 'mutant' ? p.mutationPoints ?? 0 : 0);
   // One dock row until the pilgrim has enough abilities to need a second; keyed on count so the map never jitters.
   const dockRows = p.abilities.length <= 2 ? 1 : 2;
 
@@ -5675,7 +5904,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
           <div className="shrink-0 flex items-center gap-[3px]">
             <NavPill
               icon={<MapIcon className="w-3 h-3" />}
-              k={game.viewMode === 'overworld' ? '⏎' : 'M'}
+              k={game.viewMode === 'overworld' ? '⏎' : kc('m')}
               tone="#38bdf8"
               title={game.viewMode === 'overworld' ? 'Enter Zone (Enter)' : 'Overworld Map (M)'}
               onClick={() =>
@@ -5684,11 +5913,11 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                   : applyUpdate((prev) => performExitToOverworld(prev))
               }
             />
-            <NavPill icon={<Shield className="w-3 h-3" />} k="I" tone="#fde68a" active={showInventory} title="Inventory, Limbs & Gear (I)" onClick={() => setShowInventory((v) => !v)} />
-            <NavPill icon={<Users className="w-3 h-3" />} k="F" tone="#fbbf24" active={showFactions} title="Faction Reputation (F)" onClick={() => setShowFactions((v) => !v)} />
+            <NavPill icon={<Shield className="w-3 h-3" />} k={kc('i')} tone="#fde68a" active={showInventory} title="Inventory, Limbs & Gear (I)" onClick={() => setShowInventory((v) => !v)} />
+            <NavPill icon={<Users className="w-3 h-3" />} k={kc('f')} tone="#fbbf24" active={showFactions} title="Faction Reputation (F)" onClick={() => setShowFactions((v) => !v)} />
             <NavPill
               icon={<BookOpen className="w-3 h-3" />}
-              k="J"
+              k={kc('j')}
               tone="#c084fc"
               active={showJournal}
               badge={openQuests}
@@ -5697,19 +5926,19 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
             />
             <NavPill
               icon={<Swords className="w-3 h-3" />}
-              k="K"
+              k={kc('k')}
               tone="#93c5fd"
               active={showSkills}
               badge={buildPoints}
               className={buildPoints > 0 && !showSkills ? '!bg-[#2a220a] !border-[#fde047]' : ''}
-              title={`Skills, Mutations & Stances (K)${buildPoints > 0 ? ` · ${buildPoints} points to spend` : ''}`}
+              title={`Attributes, Skills, Mutations & Stances (K)${buildPoints > 0 ? ` · ${buildPoints} points to spend` : ''}`}
               onClick={() => setShowSkills((v) => !v)}
             />
-            <NavPill icon={<Flame className="w-3 h-3" />} k="C" tone="#fb923c" active={showCampfire} title="Campfire Cooking & Flasks (C)" onClick={() => setShowCampfire((v) => !v)} />
+            <NavPill icon={<Flame className="w-3 h-3" />} k={kc('c')} tone="#fb923c" active={showCampfire} title="Campfire Cooking & Flasks (C)" onClick={() => setShowCampfire((v) => !v)} />
             {isAdjacentToBecomingNook(game) && (
               <NavPill
                 icon={<Cpu className="w-3 h-3" />}
-                k="N"
+                k={kc('n')}
                 tone="#22d3ee"
                 active={showNook}
                 className="!border-[#22d3ee] animate-pulse"
@@ -5719,7 +5948,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
             )}
             <NavPill
               icon={<Eye className="w-3 h-3" />}
-              k="L"
+              k={kc('l')}
               tone="#5eead4"
               active={Boolean(lookCursor) && !targetPrompt}
               title="Look / Inspect (L)"
@@ -5728,10 +5957,10 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                 setLookCursor((cur) => (cur ? null : { x: p.x, y: p.y }));
               }}
             />
-            <NavPill icon={<Hand className="w-3 h-3" />} k="G" tone="#4ade80" title="Pick up loot or scoop liquid (G)" onClick={() => applyUpdate((prev) => performPickup(prev))} />
+            <NavPill icon={<Hand className="w-3 h-3" />} k={kc('g')} tone="#4ade80" title="Pick up loot, harvest or scoop liquid (G)" onClick={() => applyUpdate((prev) => performPickup(prev))} />
             <NavPill
               icon={<Compass className="w-3 h-3" />}
-              k="O"
+              k={kc('o')}
               tone="#a3e635"
               active={autoExploring}
               className={autoExploring ? 'animate-pulse' : ''}
@@ -5740,17 +5969,17 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
             />
             <NavPill
               icon={<Hourglass className="w-3 h-3" />}
-              k="Z"
+              k={kc('z')}
               tone="#9ab7be"
-              title="Wait one hour (Z) · Shift: rest until dawn (Shift+Z)"
+              title="Wait one hour (Z) · Shift: rest until dawn · Backquote: rest until healed"
               onClick={(e) => {
                 if (game.viewMode !== 'local') return;
                 const untilDawn = e.shiftKey;
                 applyUpdate((prev) => performRest(prev, untilDawn ? { kind: 'phase', phase: 'dawn' } : { kind: 'turns', turns: TURNS_PER_HOUR }));
               }}
             />
-            <NavPill icon={<ArrowUp className="w-3 h-3" />} k="<" tone="#fde047" title="Ascend Stairs / Overworld (<)" onClick={() => applyUpdate((prev) => performStairs(prev, 'up'))} />
-            <NavPill icon={<ArrowDown className="w-3 h-3" />} k=">" tone="#22d3ee" title="Descend Stairs (>)" onClick={() => applyUpdate((prev) => performStairs(prev, 'down'))} />
+            <NavPill icon={<ArrowUp className="w-3 h-3" />} k="<" tone="#fde047" title="Go up: walk to the stairs, then climb; on the surface, leave for the overworld (<)" onClick={() => takeStairs('up')} />
+            <NavPill icon={<ArrowDown className="w-3 h-3" />} k=">" tone="#22d3ee" title="Go down: walk to known stairs, then descend (>)" onClick={() => takeStairs('down')} />
           </div>
         </div>
       </div>
@@ -6152,9 +6381,10 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                 <div className="px-3 py-2.5 space-y-2 text-[11px] leading-snug text-[#d7eef2] overflow-y-auto">
                   {([
                     ['WASD', 'Walk, or click a tile to walk there. Bump people to talk and trade; bump enemies to strike.'],
-                    ['J', 'Open your journal. Two contracts are already waiting in it.'],
+                    ['J', 'Open your journal. Someone in town has work for you, and it names them.'],
                     ['M', 'Leave for the overworld from any surface zone, then press Enter to explore where you stand.'],
-                    ['O', 'Auto-explore. It opens doors, halts when danger appears, and the log says why it stopped. H shuts a door behind you.'],
+                    ['O', 'Auto-explore. It gathers what nobody owns, searches chests, and halts when danger appears. > walks you to stairs you have seen.'],
+                    ['`', 'Rest until healed. Backspace lists every place you know and walks you there.'],
                     ['L', 'Look before you fight. Every creature shows a threat rating against you as you stand.'],
                   ] as const).map(([k, text]) => (
                     <div key={k} className="flex gap-2.5">
@@ -6170,6 +6400,111 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                 <div className="px-3 py-1 border-t border-[#1f444f] bg-[#061115] text-[10px] text-[#6e929c] flex items-center justify-between shrink-0">
                   <span>[?] All controls</span>
                   <span>[ENTER] Begin · [ESC] Close</span>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Destinations: walk or travel to a known place */}
+          {showDestinations && !game.gameOver && (() => {
+            const targets = getTravelTargets(game);
+            return (
+              <div className="absolute inset-0 bg-black/80 flex items-center justify-center z-20 p-3" onClick={() => setShowDestinations(false)}>
+                <div
+                  className="w-full max-w-[460px] max-h-[520px] bg-[#08151a] border border-[#5eead4]/70 flex flex-col font-mono"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="flex items-center justify-between px-3 py-1.5 border-b border-[#1f444f] shrink-0">
+                    <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#99f6e4]">Go to</span>
+                    <button
+                      type="button"
+                      onClick={() => setShowDestinations(false)}
+                      className="px-2 py-0.5 bg-[#0a171c] hover:bg-[#13303a] border border-[#2f6370] text-[10px] font-bold text-[#9ab7be] hover:text-white cursor-pointer"
+                    >
+                      [ESC]
+                    </button>
+                  </div>
+                  <div className="flex-1 min-h-0 overflow-y-auto p-2 space-y-0.5 text-[11px]">
+                    {targets.length === 0 && (
+                      <div className="p-1 italic text-[#7fa4ad]">You know of nowhere to go yet. Explore a little first.</div>
+                    )}
+                    {targets.map((t, n) => (
+                      <button
+                        key={t.key}
+                        type="button"
+                        onClick={() => {
+                          setShowDestinations(false);
+                          travelTo(t.x, t.y);
+                        }}
+                        className="w-full flex items-center gap-2 px-2 py-1 text-left border border-transparent hover:border-[#2f6370] hover:bg-[#13303a] cursor-pointer"
+                      >
+                        <span className="w-3 text-[#fde047] font-bold">{n < 9 ? n + 1 : ''}</span>
+                        <span className="text-[#e4f1f3] flex-1 min-w-0 truncate">{t.label}</span>
+                        <span className="text-[#7fa4ad] shrink-0">{t.note}</span>
+                        <span className="w-8 text-right text-[#5eead4] shrink-0">{t.dist}</span>
+                      </button>
+                    ))}
+                  </div>
+                  <div className="px-3 py-1 border-t border-[#1f444f] bg-[#061115] text-[10px] text-[#6e929c] flex justify-between shrink-0">
+                    <span>[1-9] or click to set off</span>
+                    <span>Any key stops you on the way</span>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* Remap Keys */}
+          {showRemap && (
+            <div className="absolute inset-0 bg-black/85 flex items-center justify-center z-50 p-3" onClick={() => setShowRemap(false)}>
+              <div
+                className="w-full max-w-[680px] max-h-[560px] bg-[#08151a] border border-[#fde047]/70 flex flex-col font-mono"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="flex items-center justify-between px-3 py-1.5 border-b border-[#1f444f] shrink-0">
+                  <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#fde047]">Remap keys</span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBindingAction(null);
+                        saveKeymap({});
+                      }}
+                      className="px-2 py-0.5 bg-[#0a171c] hover:bg-[#13303a] border border-[#2f6370] text-[10px] font-bold text-[#9ab7be] hover:text-white cursor-pointer"
+                    >
+                      Restore defaults
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowRemap(false)}
+                      className="px-2 py-0.5 bg-[#0a171c] hover:bg-[#13303a] border border-[#2f6370] text-[10px] font-bold text-[#9ab7be] hover:text-white cursor-pointer"
+                    >
+                      [ESC]
+                    </button>
+                  </div>
+                </div>
+                <div className="flex-1 min-h-0 overflow-y-auto p-3 grid grid-cols-2 gap-1 content-start text-[11px]">
+                  {REMAPPABLE_KEYS.map(({ key, label }) => {
+                    const waiting = bindingAction === key;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => setBindingAction(waiting ? null : key)}
+                        className={`flex items-center justify-between gap-2 px-2 py-1 border cursor-pointer ${
+                          waiting ? 'bg-[#2a220a] border-[#fde047]' : 'bg-[#0a181e] border-[#1f444f] hover:border-[#5eead4]'
+                        }`}
+                      >
+                        <span className="text-[#d7eef2]">{label}</span>
+                        <span className={`font-bold ${keymap[keyForAction(keymap, key)] ? 'text-[#5eead4]' : 'text-[#fde047]'}`}>
+                          {waiting ? 'press a key' : kc(key)}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="px-3 py-1 border-t border-[#1f444f] bg-[#061115] text-[10px] text-[#6e929c] shrink-0">
+                  Taking a key already in use swaps the two. Shift commands move with their letter. The pack and trade windows keep their own keys.
                 </div>
               </div>
             </div>
@@ -6191,16 +6526,30 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                       PILGRIM FIELD MANUAL // CONTROLS
                     </div>
                     <div className="text-[11px] text-[#7fa4ad]">
-                      Press [?] anytime in play to toggle this reference
+                      {Object.keys(keymap).length > 0
+                        ? 'Default keys are shown below. Your own are under Remap Keys.'
+                        : 'Press [?] anytime in play to toggle this reference'}
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setShowControlsGuide(false)}
-                    className="px-2 py-1 text-xs font-bold text-[#9ab7be] hover:text-white border border-[#244e59] hover:border-[#5eead4] cursor-pointer"
-                  >
-                    CLOSE [ESC]
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBindingAction(null);
+                        setShowRemap(true);
+                      }}
+                      className="px-2 py-1 text-xs font-bold text-[#fde047] hover:text-white border border-[#244e59] hover:border-[#5eead4] cursor-pointer"
+                    >
+                      REMAP KEYS
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowControlsGuide(false)}
+                      className="px-2 py-1 text-xs font-bold text-[#9ab7be] hover:text-white border border-[#244e59] hover:border-[#5eead4] cursor-pointer"
+                    >
+                      CLOSE [ESC]
+                    </button>
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
@@ -6209,13 +6558,14 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                       Movement & Exploration
                     </div>
                     <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">WASD / Arrows / Num 1-9</span><span className="text-[#d7eef2] text-right">Move / Bump-Attack</span></div>
-                    <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">Click</span><span className="text-[#d7eef2] text-right">Walk There / Hit Adjacent Foe</span></div>
+                    <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">Click</span><span className="text-[#d7eef2] text-right">Walk or Travel There / Hit Adjacent Foe</span></div>
+                    <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">Backspace</span><span className="text-[#d7eef2] text-right">Go To: Pick a Known Place</span></div>
                     <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">Y / U / B / N</span><span className="text-[#d7eef2] text-right">Diagonal Steps ↖ ↗ ↙ ↘</span></div>
                     <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">. / Space / Num 5</span><span className="text-[#d7eef2] text-right">Wait 1 Turn</span></div>
-                    <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">O</span><span className="text-[#d7eef2] text-right">Auto-Explore (stops on threat)</span></div>
-                    <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">G / ,</span><span className="text-[#d7eef2] text-right">Pick Up Underfoot</span></div>
+                    <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">O</span><span className="text-[#d7eef2] text-right">Auto-Explore, Gather Loot, Search Chests</span></div>
+                    <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">G / ,</span><span className="text-[#d7eef2] text-right">Pick Up / Harvest Underfoot</span></div>
                     <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">H</span><span className="text-[#d7eef2] text-right">Shut an Open Door Beside You</span></div>
-                    <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">&gt; / &lt; / Enter</span><span className="text-[#d7eef2] text-right">Descend / Ascend Stairs</span></div>
+                    <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">&gt; / &lt;</span><span className="text-[#d7eef2] text-right">Walk to Known Stairs, Then Take Them</span></div>
                     <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">M</span><span className="text-[#d7eef2] text-right">Exit to Overworld</span></div>
                     <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">L</span><span className="text-[#d7eef2] text-right">Look Cursor (Enter confirms)</span></div>
                   </div>
@@ -6224,7 +6574,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                     <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#f472b6] border-b border-[#15313a] pb-1">
                       Tactical Combat & Verbs
                     </div>
-                    <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">Tab</span><span className="text-[#d7eef2] text-right">Cycle Sticky Target Lock</span></div>
+                    <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">Tab</span><span className="text-[#d7eef2] text-right">Lock Target (Companions Attack It)</span></div>
+                    <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">;</span><span className="text-[#d7eef2] text-right">Companions: Hold Here / Follow</span></div>
                     <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">X / Shift+X</span><span className="text-[#d7eef2] text-right">Fire at Lock / Manual Aim</span></div>
                     <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">T</span><span className="text-[#d7eef2] text-right">Throw Grenade</span></div>
                     <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">Shift+A / Ctrl+A</span><span className="text-[#d7eef2] text-right">Attack Nearest / Auto-Attack</span></div>
@@ -6243,6 +6594,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                     <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">K</span><span className="text-[#d7eef2] text-right">Skills & Weapon Trees</span></div>
                     <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">C</span><span className="text-[#d7eef2] text-right">Campfire & Cooking</span></div>
                     <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">Z / Shift+Z</span><span className="text-[#d7eef2] text-right">Wait 1 Hour / Rest Until Dawn</span></div>
+                    <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">` (Backquote)</span><span className="text-[#d7eef2] text-right">Rest Until Healed</span></div>
                     <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">J / F</span><span className="text-[#d7eef2] text-right">Journal / Factions & Rituals</span></div>
                     <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">N</span><span className="text-[#d7eef2] text-right">Becoming Nook (when adjacent)</span></div>
                     <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">Hold Alt</span><span className="text-[#d7eef2] text-right">Outline Foes, Friends & Loot</span></div>
@@ -6620,7 +6972,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                         {p.inventory.length === 0 ? (
                           <div className="text-xs text-[#5d828a] italic p-1">Nothing to sell.</div>
                         ) : (
-                          p.inventory.map((item) => {
+                          p.inventory.filter((item) => !item.questId).map((item) => {
                             const staged = stagedSellIds.includes(item.id);
                             return (
                               <button
@@ -6828,6 +7180,9 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                         {restBtn('Wait 10t', 'Wait 10 turns.', () => applyUpdate((prev) => performRest(prev, { kind: 'turns', turns: 10 })))}
                         {restBtn('Wait 1h [Z]', 'Wait one hour (50 turns).', () =>
                           applyUpdate((prev) => performRest(prev, { kind: 'turns', turns: TURNS_PER_HOUR }))
+                        )}
+                        {restBtn(`Rest until Healed [${kc('`')}]`, 'Sleep until your wounds close. Halts if a hostile appears, you take damage, or thirst turns critical.', () =>
+                          applyUpdate((prev) => performRest(prev, { kind: 'healed' }))
                         )}
                         {restBtn('Rest until Dawn [Shift+Z]', 'Sleep until 05:00. Halts if a hostile appears, you take damage, or thirst turns critical.', () =>
                           applyUpdate((prev) => performRest(prev, { kind: 'phase', phase: 'dawn' }))
@@ -7175,6 +7530,30 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                         [ESC / K]
                       </button>
                     </div>
+                  </div>
+
+                  {/* Attributes: points from levelling are placed here */}
+                  <div className="px-3 py-1.5 border-b border-[#183640] text-[11px] flex items-center gap-2 shrink-0">
+                    <span className={`font-bold ${p.attributePoints ? 'text-[#fde047]' : 'text-[#7fa4ad]'}`}>
+                      {p.attributePoints ? `Attributes: ${p.attributePoints} to place` : 'Attributes'}
+                    </span>
+                    {ATTRIBUTE_ROWS.map(([key, hint]) => (
+                      <button
+                        key={key}
+                        type="button"
+                        disabled={!p.attributePoints}
+                        title={hint}
+                        onClick={() => applyUpdate((prev) => performSpendAttribute(prev, key))}
+                        className={`px-2 py-0.5 border font-bold ${
+                          p.attributePoints
+                            ? 'border-[#fde047]/70 bg-[#2a220a] text-[#fef08a] hover:bg-[#443710] cursor-pointer'
+                            : 'border-[#1f444f] text-[#b7d4dc]'
+                        }`}
+                      >
+                        {key.toUpperCase()} {p.attrs[key]}
+                        {p.attributePoints ? ' +' : ''}
+                      </button>
+                    ))}
                   </div>
 
                   {/* Ammo Bar */}
@@ -8182,15 +8561,28 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
 
               {/* Nearby Objects Radar */}
               <div className="px-2 py-1 border-b border-[#1c3d47] bg-[#0a191e] shrink-0">
-                <div className="text-[10px] uppercase tracking-[0.12em] text-[#7fa4ad] font-bold">
-                  Nearby ({nearbyObjects.length})
+                <div className="flex items-center justify-between text-[10px] uppercase tracking-[0.12em] text-[#7fa4ad] font-bold">
+                  <span>Nearby ({nearbyObjects.length})</span>
+                  <button
+                    type="button"
+                    onClick={() => setShowDestinations(true)}
+                    title="Walk to a place you know (Backspace)"
+                    className="text-[#5eead4] hover:text-white uppercase tracking-[0.08em] cursor-pointer"
+                  >
+                    Go to [⌫]
+                  </button>
                 </div>
                 <div className="max-h-[92px] overflow-y-auto text-[11px] leading-[15px]">
                   {nearbyObjects.length === 0 ? (
                     <div className="text-[#5a7f87] italic">Nothing notable in sight.</div>
                   ) : (
                     nearbyObjects.slice(0, 8).map((obj) => (
-                      <div key={obj.key} className="flex items-center gap-1" title={obj.label}>
+                      <div
+                        key={obj.key}
+                        onClick={() => travelTo(obj.x, obj.y)}
+                        className="flex items-center gap-1 cursor-pointer hover:bg-[#13303a]"
+                        title={`${obj.label} (click to walk there)`}
+                      >
                         <span style={{ color: obj.color }} className="font-bold w-3 text-center">
                           {obj.glyph}
                         </span>

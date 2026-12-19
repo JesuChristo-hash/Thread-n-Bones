@@ -24,6 +24,7 @@ import {
   OATHBREAKER_TRADE_PENALTY,
   getOverworldHazardTier,
   computeOverworldLostChance,
+  HAZARD_TIER_LABELS,
   rollOverworldEncounter,
   easeEncounterForLevel,
   OverworldEncounter,
@@ -163,6 +164,7 @@ import {
 } from './tob/tobChrono';
 export type { SpaceTimeVortex };
 import { generateProceduralCodex } from './tob/tobLore';
+import { FIRST_ERRANDS, compassWord } from './tob/tobErrand';
 import {
   BarterQuote,
   BarterStatus,
@@ -379,6 +381,10 @@ export type TileFeature =
   | 'stall'
   | 'torch'
   | 'standing_stone'
+  // Wild growth underfoot: G harvests it (HARVEST_DEFS)
+  | 'witchwood_tree'
+  | 'glowcap_patch'
+  | 'brine_crust'
   | 'old_cistern'
   // Phase 13.1: searchable dungeon containers (furniture; bump to open)
   | 'chest'
@@ -1210,6 +1216,10 @@ export interface TobItem {
   /** Phase 12.3: town property lying on the ground. Cleared once it changes hands. */
   ownerFaction?: FactionId;
   ownerLabel?: string;
+  /** Worn, it counts as a burning light (see isPlayerLit). */
+  lightSource?: boolean;
+  /** Id of the errand this belongs to. It cannot be sold or broken down. */
+  questId?: string;
 }
 
 export interface BodyPart {
@@ -1237,6 +1247,10 @@ export interface TobActor {
   name: string;
   isPlayer: boolean;
   isFollower?: boolean;
+  /** Companion told to hold. Names the zone, so the order lapses as soon as they leave it. */
+  holdZone?: string;
+  /** Attribute points the pilgrim has earned and not yet spent. */
+  attributePoints?: number;
   isMerchant?: boolean;
   waterRitualDone?: boolean;
   shopStock?: TobItem[];
@@ -1390,7 +1404,13 @@ export interface TobQuest {
   title: string;
   giver: string;
   description: string;
-  kind: 'shrines' | 'relic' | 'depth';
+  /** 'errand' progress: 1 = spoken to the giver, 2 = item in hand, 3 = returned. */
+  kind: 'shrines' | 'relic' | 'depth' | 'errand';
+  /** Errands: what the journal says at each step, and the overworld tile they belong to. */
+  steps?: string[];
+  homeX?: number;
+  homeY?: number;
+  settlementId?: SettlementId;
   targetCount: number;
   progress: number;
   rewardDrams: number;
@@ -3564,6 +3584,7 @@ export function getCurrentZoneBiome(state: TobGameState): OverworldBiome | undef
 export function isPlayerLit(state: TobGameState): boolean {
   const p = state.player;
   if ((p.lightTurns ?? 0) > 0) return true;
+  if (p.bodyParts.some((bp) => !bp.severed && bp.equipped?.lightSource)) return true;
   if (state.viewMode !== 'local' || !state.tiles?.length) return false;
   for (let dy = -4; dy <= 4; dy++) {
     for (let dx = -4; dx <= 4; dx++) {
@@ -4568,6 +4589,7 @@ function buildCaravanStock(
     if (canteenTpl) stock.push(createItemFromTemplate(state, canteenTpl));
     const skinTpl = ITEM_TEMPLATES.find((it) => it.vesselKind === 'waterskin' && !it.liquidKind);
     if (skinTpl) stock.push(createItemFromTemplate(state, skinTpl));
+    stock.push(createBrinefatLamp(state));
     if (ingTpls.length > 0) stock.push(createItemFromTemplate(state, pickOne(state, ingTpls)));
   } else if (specialty === 'arms') {
     const wepTpl = pickWeightedItemTemplate(state, {
@@ -4625,6 +4647,23 @@ function sellsProduce(npc: TobActor): boolean {
 function buildProduceStock(state: TobGameState): TobItem[] {
   const produce = ITEM_TEMPLATES.filter((t) => Boolean(t.ingredientKind));
   return [0, 1, 2].map(() => createItemFromTemplate(state, pickOne(state, produce)));
+}
+
+/** Sold by every provisioner and given for the first errand; kept out of ITEM_TEMPLATES so loot rolls are untouched. */
+export function createBrinefatLamp(state: { nextId: number }): TobItem {
+  return {
+    id: `item-${state.nextId++}`,
+    name: 'Brinefat Lamp',
+    kind: 'armor',
+    slot: 'arm',
+    glyph: '(',
+    color: '#fbbf24',
+    fovBonus: 1,
+    lightSource: true,
+    valueDrams: 14,
+    weight: 2,
+    description: 'Tin lamp fed on rendered brine-fat, strapped to the forearm. Worn, it burns away the sight penalty of night. FOV +1.',
+  };
 }
 
 function getMerchantPurse(npc: TobActor): number {
@@ -4975,6 +5014,7 @@ function populateStratum(
       }
     }
     furnishHomes(state, occupied, { faction: 'merchants', label: bp.settlementName });
+    growWildPlants(state, floorCoords, occupied, ['witchwood_tree'], 2);
     return;
   }
 
@@ -5124,7 +5164,13 @@ function populateStratum(
     }
   }
 
-  if (state.depth >= 1 && state.depth !== 5) {
+  if (getErrandHere(state)) {
+    // A first errand should be winnable: nothing down here is worse than Fair against this very pilgrim.
+    const tooMuch = new Set(['Risky', 'Deadly', 'Hopeless']);
+    state.enemies = state.enemies.filter(
+      (e) => !isHostileToPlayer(state, e) || !tooMuch.has(getThreatRating(state, e)?.label ?? '')
+    );
+  } else if (state.depth >= 1 && state.depth !== 5) {
     maybePromoteLegendaryEnemy(state);
   }
 
@@ -5132,6 +5178,14 @@ function populateStratum(
     spawnSultanVaultBoss(state, floorCoords, occupied);
   }
   if (state.depth === 0) furnishHomes(state, occupied, null);
+  growWildPlants(
+    state,
+    floorCoords,
+    occupied,
+    state.depth > 0 ? ['glowcap_patch'] : BIOME_GROWTH[biome] ?? [],
+    randInt(state, 0, state.depth > 0 ? 1 : 3)
+  );
+  placeErrandItem(state, spawn, occupied);
   applyLandmarkAndAbyssHooks(state, floorCoords, occupied);
 }
 
@@ -5196,6 +5250,165 @@ function placeDungeonContainers(
     placed++;
   }
   return placed;
+}
+
+export type HarvestFeature = 'witchwood_tree' | 'glowcap_patch' | 'brine_crust';
+
+export const HARVEST_DEFS: Record<HarvestFeature, { label: string; ingredient: IngredientKind; line: string }> = {
+  witchwood_tree: { label: 'Ripe Witchwood', ingredient: 'witchwood', line: 'You work a strip of ripe bark off the witchwood.' },
+  glowcap_patch: { label: 'Glow-Cap Patch', ingredient: 'glowcap', line: 'You twist a fat glow-cap loose from its patch.' },
+  brine_crust: { label: 'Brine Crust', ingredient: 'brine_salt', line: 'You crack a clean plate of salt off the crust.' },
+};
+
+export function getHarvest(tile: TileCell | undefined): (typeof HARVEST_DEFS)[HarvestFeature] | null {
+  return tile?.kind === 'floor' && tile.feature ? HARVEST_DEFS[tile.feature as HarvestFeature] ?? null : null;
+}
+
+const BIOME_GROWTH: Partial<Record<string, HarvestFeature[]>> = {
+  river: ['witchwood_tree'],
+  bone_jungle: ['witchwood_tree', 'glowcap_patch'],
+  banana_grove: ['witchwood_tree'],
+  fungal_marshes: ['glowcap_patch'],
+  salt_dunes: ['brine_crust'],
+  salt_canyons: ['brine_crust'],
+  brine_reef: ['brine_crust'],
+  glass_steppe: ['brine_crust'],
+  mountains: ['witchwood_tree'],
+};
+
+/** Scatters harvestable growth on bare open ground. */
+function growWildPlants(
+  state: TobGameState,
+  floorCoords: Array<{ x: number; y: number }>,
+  occupied: Set<number>,
+  kinds: HarvestFeature[],
+  count: number
+): void {
+  if (kinds.length === 0 || count <= 0) return;
+  const spots = floorCoords.filter((pt) => {
+    const i = idxOf(pt.x, pt.y);
+    const t = state.tiles[i];
+    return t.kind === 'floor' && !t.feature && !t.liquid && !t.isHiddenCache && !t.isBecomingNook && !t.isAscensionPylon && !occupied.has(i);
+  });
+  for (let k = 0; k < count && spots.length > 0; k++) {
+    const pt = spots.splice(randInt(state, 0, spots.length - 1), 1)[0];
+    const i = idxOf(pt.x, pt.y);
+    state.tiles[i] = { ...state.tiles[i], feature: pickOne(state, kinds) };
+  }
+}
+
+function getOpenErrand(state: TobGameState): TobQuest | undefined {
+  return (state.quests ?? []).find((q) => q.kind === 'errand' && !q.completed);
+}
+
+/** The open errand, while its item still waits in this very stratum: the first one under its town's centre. */
+function getErrandHere(state: TobGameState): TobQuest | undefined {
+  const q = getOpenErrand(state);
+  if (!q || q.progress >= 2 || state.depth !== 1 || q.homeX !== state.owX || q.homeY !== state.owY) return undefined;
+  return (state.subX ?? 1) === 1 && (state.subY ?? 1) === 1 ? q : undefined;
+}
+
+/** Leaves the first errand's item a fair walk from the stair. */
+function placeErrandItem(state: TobGameState, spawn: { x: number; y: number }, occupied: Set<number>): void {
+  const q = getErrandHere(state);
+  if (!q?.settlementId) return;
+  const order = [idxOf(spawn.x, spawn.y)];
+  const seen = new Set(order);
+  for (let n = 0; n < order.length; n++) {
+    const x = order[n] % MAP_W;
+    const y = Math.floor(order[n] / MAP_W);
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      if (!inBounds(x + dx, y + dy)) continue;
+      const i = idxOf(x + dx, y + dy);
+      const t = state.tiles[i];
+      if (seen.has(i) || (!isWalkableTile(t.kind) && t.kind !== 'door')) continue;
+      if (t.liquid?.kind === 'acid' || t.liquid?.kind === 'lava') continue;
+      seen.add(i);
+      order.push(i);
+    }
+  }
+  // Alone on its tile, so one G is enough to take it.
+  const littered = new Set(state.groundItems.map((it) => (it.x === undefined || it.y === undefined ? -1 : idxOf(it.x, it.y))));
+  const spots = order.filter(
+    (i, n) => n > 0 && state.tiles[i].kind === 'floor' && !state.tiles[i].liquid && !occupied.has(i) && !littered.has(i)
+  );
+  if (spots.length === 0) return;
+  // Breadth-first order is walking distance, so this lands well away from the stair.
+  const at = spots[Math.floor((spots.length - 1) * 0.8)];
+  const def = FIRST_ERRANDS[q.settlementId];
+  state.groundItems.push({
+    id: `item-${state.nextId++}`,
+    name: def.itemName,
+    kind: 'relic',
+    glyph: '*',
+    color: '#5eead4',
+    valueDrams: 0,
+    weight: 1,
+    questId: q.id,
+    description: def.itemDescription,
+    x: at % MAP_W,
+    y: Math.floor(at / MAP_W),
+  });
+}
+
+/** The starting town's elder wants a word. Nothing happens if the pilgrim wakes somewhere without one. */
+function offerFirstErrand(state: TobGameState): void {
+  const giver =
+    state.enemies.find((e) => e.id.startsWith('mayor-')) ??
+    state.enemies.find((e) => e.isMerchant && e.npcService === 'purgation');
+  const town = state.overworld[owIdxOf(state.owX, state.owY)];
+  if (!giver || town?.biome !== 'settlement') return;
+  const settlementId = resolveSettlementId(town);
+  const def = FIRST_ERRANDS[settlementId];
+  const way = compassWord(giver.x - state.player.x, giver.y - state.player.y);
+  const steps = [
+    `${giver.name} wants a word. Look ${way} of where you arrived in ${town.name}, and bump into them to talk.`,
+    `Take the stair down (>) from ${town.name} and search the first stratum for the ${def.itemName}.`,
+    `You have the ${def.itemName}. Carry it back to ${giver.name} in ${town.name}.`,
+    `${giver.name} has the ${def.itemName} back.`,
+  ];
+  state.quests = [
+    {
+      id: 'errand-first',
+      title: def.title,
+      giver: giver.name,
+      description: steps[0],
+      kind: 'errand',
+      steps,
+      homeX: state.owX,
+      homeY: state.owY,
+      settlementId,
+      targetCount: 3,
+      progress: 0,
+      rewardDrams: 30,
+      rewardXp: 120,
+      completed: false,
+    },
+    ...state.quests,
+  ];
+  pushLog(state, `${giver.name}, ${way} of you, is asking after a pair of willing hands. (J for your journal)`, 'loot');
+}
+
+/** Talking to an errand's giver moves it along. Their words land in npcQuote, where the talk window shows them. */
+function talkToErrandGiver(state: TobGameState, npc: TobActor): void {
+  const q = getOpenErrand(state);
+  if (!q?.settlementId || q.giver !== npc.name || q.homeX !== state.owX || q.homeY !== state.owY) return;
+  const def = FIRST_ERRANDS[q.settlementId];
+  const setProgress = (progress: number) => {
+    state.quests = state.quests.map((o) => (o.id === q.id ? { ...o, progress, description: o.steps?.[progress] ?? o.description } : o));
+  };
+  if (state.player.inventory.some((it) => it.questId === q.id)) {
+    state.player.inventory = state.player.inventory.filter((it) => it.questId !== q.id);
+    state.player.inventory.push(createBrinefatLamp(state));
+    setProgress(3);
+    npc.npcQuote = def.thanks;
+    pushLog(state, `${npc.name} takes the ${def.itemName} and presses a Brinefat Lamp into your hands.`, 'loot');
+    checkQuestProgress(state);
+    return;
+  }
+  if (q.progress === 0) pushLog(state, `Errand accepted: ${def.title}. One stratum down the stair.`, 'loot');
+  npc.npcQuote = q.progress === 0 ? def.ask : def.nag;
+  setProgress(1);
 }
 
 /** Bedside chests per town; the rest of a town's goods sit on its shelves. */
@@ -6041,6 +6254,7 @@ function checkQuestProgress(state: TobGameState): void {
     if (q.kind === 'shrines') progress = shrineCount;
     else if (q.kind === 'relic') progress = relicCountFor(q);
     else if (q.kind === 'depth') progress = Math.max(q.progress, state.depth);
+    else if (q.progress < 2 && state.player.inventory.some((i) => i.questId === q.id)) progress = 2;
 
     if (progress >= q.targetCount) {
       changed = true;
@@ -6063,7 +6277,7 @@ function checkQuestProgress(state: TobGameState): void {
     }
     if (progress !== q.progress) {
       changed = true;
-      return { ...q, progress };
+      return { ...q, progress, description: q.steps?.[progress] ?? q.description };
     }
     return q;
   });
@@ -6491,6 +6705,7 @@ export function createInitialTobState(
   } else if (playMode === 'wander') {
     pushLog(state, 'Wander mode active: wild factions hold peace and new discoveries award XP.', 'mutation');
   }
+  offerFirstErrand(state);
   return state;
 }
 export function pushLog(state: TobGameState, text: string, tone: LogTone = 'info'): void {
@@ -7104,6 +7319,22 @@ function settleLevelUps(state: TobGameState): void {
   }
 }
 
+/** Spends one attribute point. A Toughness modifier gained pays out its Max HP for every level already earned. */
+export function performSpendAttribute(prev: TobGameState, key: keyof Attributes): TobGameState {
+  if (prev.gameOver || prev.domination || (prev.player.attributePoints ?? 0) <= 0) return prev;
+  const state = cloneForMutation(prev);
+  const p = state.player;
+  const oldMod = attrMod(p.attrs[key]);
+  p.attrs[key] += 1;
+  p.attributePoints = (p.attributePoints ?? 1) - 1;
+  const retroHp = key === 'tou' && attrMod(p.attrs.tou) > oldMod ? p.level : 0;
+  p.maxHp += retroHp;
+  p.hp = Math.min(p.maxHp, p.hp + retroHp);
+  pushLog(state, `${key.toUpperCase()} rises to ${p.attrs[key]}${retroHp ? ` (+${retroHp} Max HP)` : ''}.`, 'mutation');
+  state.pendingAudio.push('mutation');
+  return state;
+}
+
 function applyPlayerLevelUp(state: TobGameState): boolean {
   // A borrowed body learns nothing: XP earned while piloting is banked and goes home with the mind.
   if (state.domination) return false;
@@ -7114,19 +7345,9 @@ function applyPlayerLevelUp(state: TobGameState): boolean {
   const hpGain = Math.max(4, 5 + attrMod(state.player.attrs.tou));
   state.player.maxHp += hpGain;
   state.player.hp = Math.min(state.player.maxHp, state.player.hp + hpGain);
-  let retroHp = 0;
-  if (state.player.level % 2 === 0) {
-    state.player.attrs.str += 1;
-    state.player.attrs.agi += 1;
-  } else {
-    const oldMod = attrMod(state.player.attrs.tou);
-    state.player.attrs.tou += 1;
-    if (attrMod(state.player.attrs.tou) > oldMod) {
-      retroHp = state.player.level;
-      state.player.maxHp += retroHp;
-      state.player.hp = Math.min(state.player.maxHp, state.player.hp + retroHp);
-    }
-  }
+  // Two points on even levels, one on odd: what levels always granted, now the pilgrim's to place.
+  const apGain = state.player.level % 2 === 0 ? 2 : 1;
+  state.player.attributePoints = (state.player.attributePoints ?? 0) + apGain;
   const spRes = computeLevelUpSpGain(state.player.attrs.int, state.player.spRemainder ?? 0);
   const spGain = spRes.spGain;
   state.player.spRemainder = spRes.nextRemainder;
@@ -7137,7 +7358,7 @@ function applyPlayerLevelUp(state: TobGameState): boolean {
   }
   pushLog(
     state,
-    `LEVEL UP! You reach Level ${state.player.level} (+${hpGain + retroHp} Max HP, +${spGain} SP${gainedMp ? ', +1 MP' : ''} — press K).`,
+    `LEVEL UP! You reach Level ${state.player.level} (+${hpGain} Max HP, +${apGain} AP, +${spGain} SP${gainedMp ? ', +1 MP' : ''} — press K).`,
     'mutation'
   );
   if (
@@ -8376,7 +8597,7 @@ export function quoteBarterTrade(
 ): BarterQuote<TobItem> {
   return computeBarterQuote<TobItem>({
     stock: getTradeStock<TobItem>(npc),
-    satchel: state.player.inventory,
+    satchel: state.player.inventory.filter((it) => !it.questId),
     buyIds,
     sellIds,
     terms: getTradeTerms(state, npc),
@@ -8938,6 +9159,27 @@ function workDoor(state: TobGameState, actor: TobActor, x: number, y: number): v
   }
 }
 
+/** Orders every companion here to hold or, if all of them already are, to follow again. Takes no time. */
+export function performToggleCompanionHold(prev: TobGameState): TobGameState {
+  if (prev.gameOver || prev.viewMode !== 'local') return prev;
+  const state = cloneForMutation(prev);
+  const band = state.enemies.filter((e) => e.isFollower && e.hp > 0);
+  if (band.length === 0) {
+    pushLog(state, 'You have no companions here to order.', 'info');
+    return state;
+  }
+  const release = band.every((e) => e.holdZone === state.zoneName);
+  for (const e of band) e.holdZone = release ? undefined : state.zoneName;
+  const who = band.length === 1 ? band[0].name : 'Your companions';
+  const s = band.length === 1 ? 's' : '';
+  pushLog(
+    state,
+    release ? `${who} fall${s} in behind you again.` : `${who} hold${s} this ground, striking only what comes close.`,
+    'system'
+  );
+  return state;
+}
+
 function stepToward(state: TobGameState, actor: TobActor, tx: number, ty: number): void {
   const stepX = Math.sign(tx - actor.x);
   const stepY = Math.sign(ty - actor.y);
@@ -9002,6 +9244,21 @@ function takeNpcTurn(state: TobGameState, npc: TobActor): void {
         bestD = d;
         nearest = h;
       }
+    }
+    // The pilgrim's target lock is an order: companions close on it before anything else.
+    const marked = hostiles.find((h) => h.id === state.lockedTargetId);
+    const markedD = marked ? Math.max(Math.abs(marked.x - npc.x), Math.abs(marked.y - npc.y)) : Infinity;
+    if (npc.holdZone && npc.holdZone !== state.zoneName) npc.holdZone = undefined;
+    if (npc.holdZone) {
+      // Holding: strike what is adjacent (the marked foe first), never take a step.
+      const struck = markedD === 1 ? marked : bestD === 1 ? nearest : null;
+      if (struck) resolveMeleeAttack(state, npc, struck);
+      npc.energy -= 100;
+      return;
+    }
+    if (marked && markedD <= 8) {
+      nearest = marked;
+      bestD = markedD;
     }
     const prevFx = npc.x;
     const prevFy = npc.y;
@@ -9995,6 +10252,7 @@ export function performMoveOrAttack(
         return state;
       }
       restockMerchantIfDue(state, occupant);
+      talkToErrandGiver(state, occupant);
       state.activeTradeNpcId = occupant.id;
       pushLog(state, `${occupant.name}: "Live and drink, pilgrim."`, 'water');
       return state;
@@ -10173,7 +10431,7 @@ export const REST_THIRST_CRITICAL = 75;
 /** Longest single rest: one full day. */
 export const REST_MAX_TURNS = 1200;
 
-export type RestTarget = { kind: 'turns'; turns: number } | { kind: 'phase'; phase: ClockPhase };
+export type RestTarget = { kind: 'turns'; turns: number } | { kind: 'phase'; phase: ClockPhase } | { kind: 'healed' };
 
 /** Why a rest could not start (null = it may). */
 export function getRestBlocker(state: TobGameState): string | null {
@@ -10198,8 +10456,14 @@ export function performRest(prev: TobGameState, target: RestTarget): TobGameStat
     pushLog(state, blocker, 'info');
     return state;
   }
+  if (target.kind === 'healed' && state.player.hp >= state.player.maxHp) {
+    pushLog(state, 'You have no wounds to sleep off.', 'info');
+    return state;
+  }
   const goal =
-    target.kind === 'turns'
+    target.kind === 'healed'
+      ? REST_MAX_TURNS
+      : target.kind === 'turns'
       ? Math.max(1, Math.min(REST_MAX_TURNS, Math.floor(target.turns)))
       : Math.min(REST_MAX_TURNS, turnsUntilPhase(state.turn, target.phase));
   const startTurn = state.turn;
@@ -10223,6 +10487,7 @@ export function performRest(prev: TobGameState, target: RestTarget): TobGameStat
       halt = 'Your throat is cracking — you cannot rest without water.';
       break;
     }
+    if (target.kind === 'healed' && state.player.hp >= state.player.maxHp) break;
   }
   state.pendingAudio = Array.from(new Set(state.pendingAudio));
   // Fold the per-dram sips of a long rest into one line (the log keeps only the last 140 entries).
@@ -10250,6 +10515,24 @@ export function performPickup(prev: TobGameState): TobGameState {
   const found = prev.groundItems.filter((it) => it.x === x && it.y === y);
   if (found.length === 0) {
     const cell = prev.tiles[idxOf(x, y)];
+    const harvest = getHarvest(cell);
+    const harvestTpl = harvest && ITEM_TEMPLATES.find((t) => t.ingredientKind === harvest.ingredient);
+    if (harvest && harvestTpl) {
+      const state = cloneForMutation(prev);
+      state.tiles[idxOf(x, y)] = { ...state.tiles[idxOf(x, y)], feature: undefined };
+      const item = createItemFromTemplate(state, harvestTpl);
+      state.player.inventory.push(item);
+      pushLog(state, `${harvest.line} (+${item.name})`, 'loot');
+      state.pendingAudio.push('pickup');
+      state.player.energy -= 100;
+      advanceScheduler(state);
+      return state;
+    }
+    if (cell.feature === 'crop') {
+      const state = cloneForMutation(prev);
+      pushLog(state, 'These crops are weeks from ripe, and somebody is counting the rows.', 'info');
+      return state;
+    }
     if (cell.liquid && cell.liquid.drams > 0) {
       const state = cloneForMutation(prev);
       const tIdx = idxOf(x, y);
@@ -11583,6 +11866,49 @@ export function performReportAutoExploreStop(prev: TobGameState): TobGameState {
   return state;
 }
 
+/** Tiles auto-explore will stop to gather from: ripe growth, and loose goods that are unowned, no limb, and light enough. */
+function getAutoGatherTiles(state: TobGameState): Set<number> {
+  const room = getActorCarryCap(state.player) - getActorCarryWeight(state.player);
+  // G takes the first thing in a pile, so only the first thing decides whether the pile is worth a stop.
+  const top = new Map<number, TobItem>();
+  for (const it of state.groundItems) {
+    if (it.x === undefined || it.y === undefined) continue;
+    const i = idxOf(it.x, it.y);
+    if (!top.has(i)) top.set(i, it);
+  }
+  const tiles = new Set<number>();
+  for (const [i, it] of top) {
+    if (state.explored[i] === 1 && !it.ownerFaction && it.kind !== 'limb' && getItemWeight(it) <= room) tiles.add(i);
+  }
+  state.tiles.forEach((t, i) => {
+    if (state.explored[i] === 1 && !top.has(i) && getHarvest(t)) tiles.add(i);
+  });
+  return tiles;
+}
+
+/** One auto-explore action. `stuck` means nothing changed and the caller should stop. */
+export function performAutoExploreStep(prev: TobGameState): { state: TobGameState; stuck: boolean } {
+  const step = getAutoExploreStep(prev);
+  if (!step) return { state: prev, stuck: true };
+  const [dx, dy] = step;
+  const next = dx === 0 && dy === 0 ? performPickup(prev) : performMoveOrAttack(prev, dx, dy);
+  const i = idxOf(prev.player.x + dx, prev.player.y + dy);
+  const before = prev.tiles[i];
+  const after = next.tiles[i];
+  const stuck =
+    next.player.x === prev.player.x &&
+    next.player.y === prev.player.y &&
+    next.groundItems.length === prev.groundItems.length &&
+    before?.kind === after?.kind &&
+    before?.feature === after?.feature &&
+    before?.container?.opened === after?.container?.opened;
+  return { state: next, stuck };
+}
+
+/**
+ * The next auto-explore move: toward the nearest fog, loose item, ripe growth or container that is free to take.
+ * [0, 0] means "gather here" (G). Containers are opened by bumping, so the step may point at furniture.
+ */
 export function getAutoExploreStep(state: TobGameState, ignoreActors = false): [number, number] | null {
   if (state.gameOver || state.viewMode !== 'local' || hasVisibleHostile(state)) return null;
 
@@ -11606,11 +11932,29 @@ export function getAutoExploreStep(state: TobGameState, ignoreActors = false): [
   ];
 
   let targetIdx = -1;
+  const gather = getAutoGatherTiles(state);
 
   while (queue.length > 0) {
     const cur = queue.shift()!;
     const cx = cur % MAP_W;
     const cy = Math.floor(cur / MAP_W);
+
+    if (gather.has(cur)) {
+      if (cur === idxOf(startX, startY)) return [0, 0];
+      targetIdx = cur;
+      break;
+    }
+    const box = dirs.find(([dx, dy]) => {
+      if (!inBounds(cx + dx, cy + dy)) return false;
+      const i = idxOf(cx + dx, cy + dy);
+      const t = state.tiles[i];
+      return t.container && !t.container.opened && state.explored[i] === 1 && !isContainerForbidden(state, t);
+    });
+    if (box) {
+      if (cur === idxOf(startX, startY)) return box;
+      targetIdx = cur;
+      break;
+    }
 
     if (cur !== idxOf(startX, startY)) {
       let touchesFog = false;
@@ -11804,6 +12148,9 @@ export function describeTile(state: TobGameState, x: number, y: number, includeS
     stall: 'Market Stall',
     torch: 'Torch Post',
     standing_stone: 'Standing Stone',
+    witchwood_tree: `${HARVEST_DEFS.witchwood_tree.label} (G to harvest)`,
+    glowcap_patch: `${HARVEST_DEFS.glowcap_patch.label} (G to harvest)`,
+    brine_crust: `${HARVEST_DEFS.brine_crust.label} (G to harvest)`,
     old_cistern: 'Old Cistern Stair (>)',
     chest: DUNGEON_CONTAINER_META.chest.name,
     locker: DUNGEON_CONTAINER_META.locker.name,
@@ -12409,7 +12756,7 @@ export function performExamineItem(prev: TobGameState, itemId: string): TobGameS
 export function performDisassembleItem(prev: TobGameState, itemId: string): TobGameState {
   if (prev.gameOver) return prev;
   const item = prev.player.inventory.find((i) => i.id === itemId);
-  if (!item || item.kind === 'consumable') return prev;
+  if (!item || item.kind === 'consumable' || item.questId) return prev;
 
   const state = cloneForMutation(prev);
   const { bits: baseGain, tier, tierCount } = computeDisassembleYield(item.valueDrams);
@@ -15155,7 +15502,8 @@ function applyLandmarkAndAbyssHooks(
 
   // 3. Psychic Glimmer Hunters for high-Ego Espers (Glimmer >= 20)
   const glimmer = getPsychicGlimmer(state.player);
-  if (glimmer >= 20 && state.depth >= 1 && nextRand(state) < 0.48) {
+  // (They hold off while a first errand is still being run.)
+  if (!getErrandHere(state) && glimmer >= 20 && state.depth >= 1 && nextRand(state) < 0.48) {
     const spots = floorCoords.filter(
       (pt) => !occupied.has(idxOf(pt.x, pt.y)) && Math.hypot(pt.x - state.player.x, pt.y - state.player.y) >= 6
     );
@@ -15588,6 +15936,129 @@ export function performCookCustomMeal(
   return state;
 }
 
+/** Path to a place, or to the nearest open tile beside it when the place itself is filled (people, chests, shrines). */
+export function getTravelPath(state: TobGameState, x: number, y: number): GridPoint[] {
+  const taken = (tx: number, ty: number) => state.enemies.some((e) => !e.isFollower && e.x === tx && e.y === ty);
+  if (!taken(x, y)) {
+    const direct = getClickWalkPath(state, x, y);
+    if (direct.length > 0) return direct;
+  }
+  let best: GridPoint[] = [];
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      if ((!dx && !dy) || taken(x + dx, y + dy)) continue;
+      const path = getClickWalkPath(state, x + dx, y + dy);
+      if (path.length > 0 && (best.length === 0 || path.length < best.length)) best = path;
+    }
+  }
+  return best;
+}
+
+/**
+ * Overworld route that steers round dangerous ground: each step costs 1 plus half its hazard tier. Uncharted
+ * tiles count as tier 2, so the route never gives away what lies under the fog. Excludes the starting tile.
+ */
+export function getOverworldTravelPath(state: TobGameState, x: number, y: number): GridPoint[] {
+  if (state.viewMode !== 'overworld' || x < 0 || y < 0 || x >= OW_W || y >= OW_H) return [];
+  const start = owIdxOf(state.owX, state.owY);
+  const goal = owIdxOf(x, y);
+  const cost = new Array<number>(OW_W * OW_H).fill(Infinity);
+  const parent = new Array<number>(OW_W * OW_H).fill(-1);
+  const open = new Set([start]);
+  cost[start] = 0;
+  while (open.size > 0) {
+    let cur = -1;
+    for (const i of open) if (cur === -1 || cost[i] < cost[cur]) cur = i;
+    open.delete(cur);
+    if (cur === goal) break;
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const nx = (cur % OW_W) + dx;
+        const ny = Math.floor(cur / OW_W) + dy;
+        if ((!dx && !dy) || nx < 0 || ny < 0 || nx >= OW_W || ny >= OW_H) continue;
+        const ni = owIdxOf(nx, ny);
+        const tile = state.overworld[ni];
+        // The sliver for diagonals keeps straight journeys straight.
+        const next = cost[cur] + 1 + (tile.visited ? getOverworldHazardTier(tile.biome) : 2) * 0.5 + (dx && dy ? 0.001 : 0);
+        if (next < cost[ni]) {
+          cost[ni] = next;
+          parent[ni] = cur;
+          open.add(ni);
+        }
+      }
+    }
+  }
+  const path: GridPoint[] = [];
+  for (let i = goal; i !== start && i !== -1; i = parent[i]) path.unshift({ x: i % OW_W, y: Math.floor(i / OW_W) });
+  return path;
+}
+
+/** Says why a chosen destination cannot be walked to. Takes no time. */
+export function performReportTravelBlocked(prev: TobGameState): TobGameState {
+  if (prev.gameOver) return prev;
+  const state = cloneForMutation(prev);
+  pushLog(state, hasVisibleHostile(state) ? 'You cannot travel with hostiles in sight.' : 'You know of no clear way there.', 'info');
+  return state;
+}
+
+export interface TravelTarget {
+  key: string;
+  label: string;
+  note: string;
+  x: number;
+  y: number;
+  dist: number;
+}
+
+/** Places the pilgrim already knows: in a zone, ways out, people, shrines, stores and loot; on the map, every marked site. */
+export function getTravelTargets(state: TobGameState): TravelTarget[] {
+  const out: TravelTarget[] = [];
+  const onMap = state.viewMode === 'overworld';
+  const fromX = onMap ? state.owX : state.player.x;
+  const fromY = onMap ? state.owY : state.player.y;
+  const add = (key: string, label: string, note: string, x: number, y: number) =>
+    out.push({ key, label, note, x, y, dist: Math.max(Math.abs(x - fromX), Math.abs(y - fromY)) });
+  const errand = getOpenErrand(state);
+  if (onMap) {
+    for (const t of state.overworld) {
+      const charted = typeof t.historicSiteSultanIdx === 'number' && Boolean(t.historicSiteRevealed || t.visited);
+      // The map draws settlements and landmarks through the fog; only uncharted Sultan sites are secret.
+      if (!charted && t.biome !== 'settlement' && !t.landmarkId) continue;
+      const isErrandHome = errand?.homeX === t.x && errand?.homeY === t.y;
+      const note = isErrandHome ? 'Errand' : t.biome === 'settlement' ? 'Settlement' : t.landmarkId ? 'Landmark' : 'Sultan site';
+      add(`ow-${t.x}-${t.y}`, t.name, `${note} · ${HAZARD_TIER_LABELS[getOverworldHazardTier(t.biome)]}`, t.x, t.y);
+    }
+  } else {
+    state.tiles.forEach((t, i) => {
+      if (state.explored[i] !== 1) return;
+      const x = i % MAP_W;
+      const y = Math.floor(i / MAP_W);
+      if (t.kind === 'stairs_down') add(`t${i}`, 'Stairs down', 'Way', x, y);
+      else if (t.kind === 'stairs_up') add(`t${i}`, state.depth === 0 ? 'Overworld ridge' : 'Stairs up', 'Way', x, y);
+      else if (t.kind === 'shrine') add(`t${i}`, 'Sultan Shrine', t.shrineInspected ? 'Read' : 'Unread', x, y);
+      else if (t.container && !t.container.opened) {
+        const meta = DUNGEON_CONTAINER_META[(t.feature ?? 'chest') as DungeonContainerKind];
+        add(`t${i}`, meta?.name ?? 'Container', isContainerForbidden(state, t) ? 'Owned' : 'Unsearched', x, y);
+      } else {
+        const harvest = getHarvest(t);
+        if (harvest) add(`t${i}`, harvest.label, 'Harvest', x, y);
+      }
+    });
+    for (const e of state.enemies) {
+      // Traders and elders keep to their posts, so they stay listed once out of sight.
+      const seen = e.isMerchant ? state.explored : state.visible;
+      if (seen[idxOf(e.x, e.y)] !== 1 || isHostileToPlayer(state, e) || e.isDormantBody) continue;
+      add(e.id, e.name, e.name === errand?.giver ? 'Errand' : e.isFollower ? 'Companion' : 'Person', e.x, e.y);
+    }
+    for (const it of state.groundItems) {
+      if (it.x === undefined || it.y === undefined || state.visible[idxOf(it.x, it.y)] !== 1) continue;
+      add(it.id, it.unidentified ? it.unidentifiedName ?? 'Strange Artifact' : it.name, it.ownerFaction ? 'Owned' : 'Item', it.x, it.y);
+    }
+  }
+  const rank = (t: TravelTarget) => (t.note.startsWith('Errand') ? 0 : 1);
+  return out.filter((t) => t.dist > 0).sort((a, b) => rank(a) - rank(b) || a.dist - b.dist || a.label.localeCompare(b.label));
+}
+
 export function getClickWalkPath(
   state: TobGameState,
   goalX: number,
@@ -15609,14 +16080,15 @@ export function getClickWalkPath(
     state.player.y,
     goalX,
     goalY,
-    (tile, x, y) => {
+    (tile) => {
       if (!tile) return false;
-      if (x === goalX && y === goalY && tile.kind === 'door') return true;
+      // Plain doors open on a bump; the walker simply takes the same step again.
+      if (tile.kind === 'door') return (tile.forceWallTurns ?? 0) <= 0;
       return isZoneTileWalkable(tile);
     },
     (tile) => {
       if (!tile) return 0;
-      let cost = 0;
+      let cost = tile.kind === 'door' ? 1 : 0;
       if ((tile.fireTurns ?? 0) > 0) cost += 25;
       if (tile.liquid?.kind === 'lava') cost += 40;
       else if (tile.liquid?.kind === 'acid' && (tile.iceTurns ?? 0) <= 0) cost += 20;
