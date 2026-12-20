@@ -64,6 +64,13 @@ import {
   getItemMods,
   hasItemMod,
   computeDisassembleYield,
+  paySalvage,
+  fitWeaponMod,
+  getModClash,
+  getUnmoddedName,
+  settleModdedItem,
+  getBlueprintCost,
+  BLUEPRINT_MIN_INT,
   rollArtifactExamine,
   getCyberneticLicenseCost,
   getUsedLicensePoints,
@@ -76,6 +83,7 @@ export {
   POWER_CELL_DEFS,
   getItemMods,
   hasItemMod,
+  computeDisassembleYield,
   getCyberneticLicenseCost,
   getUsedLicensePoints,
 };
@@ -1004,7 +1012,7 @@ export const CYBERNETIC_DEFS: Record<CyberneticId, CyberneticDef> = {
     id: 'biodynamic_power_plant',
     name: 'Biodynamic Power Plant',
     slot: 'Body',
-    summary: '+15 Quickness, +6 Max HP, and slower thirst drain.',
+    summary: '+15 Quickness, +6 Max HP, slower thirst drain, and current for Jacked weapons.',
   },
   dermal_insulation: {
     id: 'dermal_insulation',
@@ -1241,6 +1249,8 @@ export interface TobItem {
   /** Phase 12.3: town property lying on the ground. Cleared once it changes hands. */
   ownerFaction?: FactionId;
   ownerLabel?: string;
+  /** Set when fitted mods are fully counted in this item's own stats. */
+  modRules?: number;
   /** Worn, it counts as a burning light (see isPlayerLit). */
   lightSource?: boolean;
   /** Id of the errand this belongs to. It cannot be sold or broken down. */
@@ -3529,7 +3539,7 @@ export function getStrengthBreachDamage(
   bestPV: number,
   material?: WallMaterial
 ): number {
-  const strBonus = Math.max(0, attrMod(actor.attrs.str));
+  const strBonus = Math.max(0, attrMod(getActorEffectiveStr(actor)));
   let dmg = hasPickaxe
     ? 14 + strBonus * 2
     : bestPV >= 8
@@ -3715,6 +3725,71 @@ export function getActorAmmoCount(actor: TobActor, kind: AmmoKind): number {
   return actor.ammo ?? 0;
 }
 
+/** Guns that burn Energy Cells, the Recoiler and the bracelets all take a socketed power cell. */
+export function canHoldPowerCell(item: TobItem): boolean {
+  return (
+    Boolean(item.recoilerKind) ||
+    item.gadgetKind === 'hologram_bracelet' ||
+    item.gadgetKind === 'force_bracelet' ||
+    firesCells(item)
+  );
+}
+
+function firesCells(item: TobItem): boolean {
+  return item.kind === 'weapon' && item.slot === 'missile' && getMissileAmmoKind(item) === 'cell';
+}
+
+/** Shots this shooter can still fire: body current if the gun is Jacked, then its socketed cell, then loose ammunition. */
+export function getShotsLeft(actor: TobActor, missile: TobItem | null): number {
+  const kind = getMissileAmmoKind(missile);
+  const loose = getActorAmmoCount(actor, kind);
+  if (!missile || kind !== 'cell') return loose;
+  const body = !hasItemMod(missile, 'jacked')
+    ? 0
+    : hasCybernetic(actor, 'biodynamic_power_plant')
+      ? Infinity
+      : actor.abilities?.find((a) => a.id === 'electrical_generation')?.charges ?? 0;
+  return body + (missile.powerCell ? missile.cellCharge ?? 0 : 0) + loose;
+}
+
+/** Takes one shot from wherever `getShotsLeft` found it, in the same order. */
+function spendShot(actor: TobActor, missile: TobItem): void {
+  const kind = getMissileAmmoKind(missile);
+  if (kind === 'cell') {
+    if (hasItemMod(missile, 'jacked')) {
+      if (hasCybernetic(actor, 'biodynamic_power_plant')) return;
+      if ((actor.abilities?.find((a) => a.id === 'electrical_generation')?.charges ?? 0) > 0) {
+        actor.abilities = actor.abilities.map((a) =>
+          a.id === 'electrical_generation' ? { ...a, charges: a.charges - 1 } : a
+        );
+        return;
+      }
+    }
+    if (missile.powerCell && (missile.cellCharge ?? 0) > 0) {
+      updateHeldItem(actor, missile.id, (it) => ({ ...it, cellCharge: (it.cellCharge ?? 0) - 1 }));
+      return;
+    }
+  }
+  const pool = { ...(actor.ammoPool ?? { arrow: actor.ammo ?? 0, slug: 0, cell: 0 }) };
+  pool[kind] = Math.max(0, (pool[kind] ?? 0) - 1);
+  actor.ammoPool = pool;
+  if (actor.isPlayer) actor.ammo = pool.arrow + pool.slug + pool.cell;
+}
+
+/** Replaces an item in the pack or in hand with a changed copy. */
+function updateHeldItem(actor: TobActor, itemId: string, change: (item: TobItem) => TobItem): void {
+  actor.inventory = actor.inventory.map((it) => (it.id === itemId ? change(it) : it));
+  for (const bp of actor.bodyParts) if (bp.equipped?.id === itemId) bp.equipped = change(bp.equipped);
+}
+
+function findHeldItem(actor: TobActor, itemId: string): TobItem | undefined {
+  return (
+    actor.inventory.find((it) => it.id === itemId) ??
+    actor.bodyParts.find((bp) => bp.equipped?.id === itemId)?.equipped ??
+    undefined
+  );
+}
+
 export function hasEquippedWeaponClass(actor: TobActor, cls: WeaponClass): boolean {
   return actor.bodyParts.some(
     (bp) => !bp.severed && bp.slot === 'hand' && bp.equipped?.kind === 'weapon' && inferWeaponClass(bp.equipped) === cls
@@ -3778,7 +3853,8 @@ export interface WeaponProfile {
   hitBonus: number;
   canDismember: boolean;
   weaponClass?: WeaponClass;
-  mod?: WeaponModKind;
+  /** Every mod on the weapon. PV, damage and hit bonuses are already in the numbers above. */
+  mods?: WeaponModKind[];
   /** Chance for a penetrating hit to open a bleed, and how long it runs. */
   bleedChance?: number;
   bleedTurns?: number;
@@ -3833,7 +3909,7 @@ export function getActorMoveCost(actor: TobActor): number {
 }
 
 export function getActorWeapons(actor: TobActor): WeaponProfile[] {
-  const strBonus = attrMod(actor.attrs.str);
+  const strBonus = attrMod(getActorEffectiveStr(actor));
   const carbideBonus = hasCybernetic(actor, 'carbide_hand_bones') ? 2 : 0;
   const weapons: WeaponProfile[] = [];
 
@@ -3850,11 +3926,10 @@ export function getActorWeapons(actor: TobActor): WeaponProfile[] {
       const stancePV = lbActive ? (st === 'aggressive' ? 2 : st === 'dueling' ? 1 : 0) : 0;
       const stanceHit = lbActive && st === 'dueling' ? 2 : 0;
       const stanceDmg = lbActive && st === 'aggressive' ? 2 : 0;
-      const sharpBonus = eq.mod === 'sharp' ? 1 : 0;
       const mealPV = actor.mealBuff?.id === 'sand_strider' ? 1 : 0;
       const mealHit = (actor.mealBuff?.id === 'sand_strider' ? 2 : 0) + (hasCybernetic(actor, 'optical_bioscanner') ? 2 : 0);
-      const basePV = (eq.basePV ?? 4) + carbideBonus + sharpBonus + stancePV + mealPV;
-      const maxPV = (eq.maxPV ?? basePV + 2) + carbideBonus + sharpBonus + stancePV + mealPV;
+      const basePV = (eq.basePV ?? 4) + carbideBonus + stancePV + mealPV;
+      const maxPV = (eq.maxPV ?? basePV + 2) + carbideBonus + stancePV + mealPV;
       weapons.push({
         name: eq.name,
         diceCount: eq.diceCount ?? 1,
@@ -3864,10 +3939,10 @@ export function getActorWeapons(actor: TobActor): WeaponProfile[] {
         maxPV,
         uncappedPV: Math.max(1, basePV + strBonus),
         isVibro: Boolean(eq.isVibro),
-        hitBonus: (eq.hitBonus ?? 0) + (eq.mod === 'masterwork' ? 1 : 0) + stanceHit + mealHit,
+        hitBonus: (eq.hitBonus ?? 0) + stanceHit + mealHit,
         canDismember: Boolean(eq.canDismember) || (wClass === 'axe' && Boolean(actor.skills?.includes('axe_cleave'))),
         weaponClass: wClass,
-        mod: eq.mod,
+        mods: getItemMods(eq),
       });
     }
   }
@@ -6898,12 +6973,13 @@ function resolveSingleWeaponSwing(
     }
   }
 
-  const agiMod = attrMod(attacker.attrs.agi);
+  const agiMod = attrMod(getActorEffectiveAgi(attacker));
   const targetDV = getActorDV(defender);
   const targetAV = getActorAV(defender);
 
   const d20 = randInt(state, 1, 20);
-  const critFloor = weapon.mod === 'masterwork' || Boolean((weapon as any).expandedCrit) ? 19 : 20;
+  const modded = (mod: WeaponModKind) => Boolean(weapon.mods?.includes(mod));
+  const critFloor = modded('masterwork') || Boolean((weapon as any).expandedCrit) ? 19 : 20;
   const isCrit = d20 >= critFloor;
   const isFumble = d20 === 1;
   const hitRoll = d20 + agiMod + weapon.hitBonus - (isOffhand ? 2 : 0);
@@ -6979,7 +7055,7 @@ function resolveSingleWeaponSwing(
     if (attacker.hp <= 0) handleEnemyDeath(state, attacker, defender);
   }
 
-  if (weapon.name.includes('Electrified')) {
+  if (modded('electrified')) {
     const voltDmg = absorbShock(state, defender, randInt(state, 1, 4));
     defender.hp -= voltDmg;
     if (isObserved) {
@@ -7006,7 +7082,7 @@ function resolveSingleWeaponSwing(
       }
     }
   }
-  if (weapon.name.includes('Serrated') && defender.hp > 0 && nextRand(state) < 0.45) {
+  if (modded('serrated') && defender.hp > 0 && nextRand(state) < 0.45) {
     defender.bleedTurns = Math.max(defender.bleedTurns, 3);
     if (isObserved) state.recentPopups.push({ x: defender.x, y: defender.y, text: 'SERRATED BLEED', color: '#f87171' });
   }
@@ -7018,7 +7094,7 @@ function resolveSingleWeaponSwing(
     defender.bleedTurns = Math.max(defender.bleedTurns, weapon.bleedTurns ?? 3);
     if (isObserved) state.recentPopups.push({ x: defender.x, y: defender.y, text: 'GORED', color: '#f87171' });
   }
-  if (weapon.mod === 'flaming' || weapon.name.includes('Flaming') || weapon.name.includes('Laser')) {
+  if (modded('flaming') || weapon.name.includes('Laser')) {
     defender.temp = (defender.temp ?? 25) + 45;
     const tileUnder = state.tiles[idxOf(defender.x, defender.y)];
     if (tileUnder.liquid?.kind === 'oil') {
@@ -7029,7 +7105,8 @@ function resolveSingleWeaponSwing(
       defender.burnTurns = Math.max(defender.burnTurns ?? 0, 3);
       pushLog(state, `${defender.isPlayer ? 'You catch' : `The ${defender.name} catches`} fire!`, 'damage');
     }
-  } else if (weapon.mod === 'freezing' || weapon.name.includes('Freezing')) {
+  }
+  if (modded('freezing')) {
     defender.temp = (defender.temp ?? 25) - 45;
     if (defender.temp <= -20) {
       defender.freezeTurns = Math.max(defender.freezeTurns ?? 0, 2);
@@ -7137,7 +7214,7 @@ function resolveSingleWeaponSwing(
   if (
     defender.hp > 0 &&
     weapon.canDismember &&
-    (isCrit || (pens >= 2 && nextRand(state) < 0.35))
+    (isCrit || (pens >= 2 && nextRand(state) < (modded('nanon') ? 0.6 : 0.35)))
   ) {
     const aegisBlocked =
       hasCybernetic(defender, 'subdermal_aegis_weave') && (!isCrit || nextRand(state) < 0.5);
@@ -7838,7 +7915,7 @@ function handleEnemyDeath(state: TobGameState, enemy: TobActor, killer?: TobActo
       dmgBonus: 3,
       basePV: 12,
       maxPV: 16,
-      hitBonus: 3,
+      hitBonus: 4,
       canDismember: true,
       mod: 'masterwork',
       valueDrams: 180,
@@ -8786,7 +8863,7 @@ export function performBarterTrade(
 export function getOverworldLostChance(state: TobGameState, biome: string): number {
   const p = state.player;
   const base = computeOverworldLostChance(biome, {
-    intMod: attrMod(p.attrs.int),
+    intMod: attrMod(getActorEffectiveInt(p)),
     calling: p.calling,
     mutations: p.mutations,
     cybernetics: p.installedCybernetics ?? (p.cybernetic ? [p.cybernetic] : []),
@@ -9369,7 +9446,7 @@ function workDoor(state: TobGameState, actor: TobActor, x: number, y: number): v
     if (noticed) pushLog(state, `${who} opens the door.`, 'combat');
     return;
   }
-  const left = (tile.wallHp ?? DOOR_HP) - Math.max(2, randInt(state, 2, 5) + attrMod(actor.attrs.str));
+  const left = (tile.wallHp ?? DOOR_HP) - Math.max(2, randInt(state, 2, 5) + attrMod(getActorEffectiveStr(actor)));
   if (left > 0) {
     tile.wallHp = left;
     if (noticed) {
@@ -9435,7 +9512,7 @@ export function canTakeFrom(npc: TobActor, item: TobItem): boolean {
 }
 
 function refit(npc: TobActor): RefitResult<TobItem> {
-  return refitCompanion<TobItem, BodyPart>(npc, (missile) => (npc.ammoPool?.[getMissileAmmoKind(missile)] ?? 0) > 0);
+  return refitCompanion<TobItem, BodyPart>(npc, (missile) => getShotsLeft(npc, missile) > 0);
 }
 
 export type GiftVerdict = 'wear' | 'drink' | 'carry' | 'heavy' | 'keep';
@@ -9584,7 +9661,7 @@ function drinkWhenHurt(state: TobGameState, npc: TobActor): boolean {
 function shootAsCompanion(state: TobGameState, npc: TobActor, hostiles: TobActor[], marked?: TobActor): boolean {
   const missile = npc.isTemporalClone ? null : getPlayerMissileWeapon(npc);
   const ammoKind = missile && getMissileAmmoKind(missile);
-  const armed = Boolean(ammoKind && (npc.ammoPool?.[ammoKind] ?? 0) > 0);
+  const armed = Boolean(missile && getShotsLeft(npc, missile) > 0);
   const innate = npc.rangedRange && (npc.aiRole === 'turret' || npc.aiRole === 'skirmisher') ? npc.rangedRange : 0;
   const range = Math.max(armed ? COMPANION_SHOT_RANGE : 0, innate);
   if (range === 0) return false;
@@ -9606,12 +9683,11 @@ function shootAsCompanion(state: TobGameState, npc: TobActor, hostiles: TobActor
     }
   }
   if (!armed || !missile || !ammoKind) return false;
-  const left = (npc.ammoPool?.[ammoKind] ?? 0) - 1;
-  npc.ammoPool = { arrow: 0, slug: 0, cell: 0, ...npc.ammoPool, [ammoKind]: left };
+  spendShot(npc, missile);
   state.pendingAudio.push('fire');
   noteShot(state, npc, target, 'bolt', MISSILE_STREAKS[ammoKind]);
   resolveSingleWeaponSwing(state, npc, target, getMissileProfile(npc, missile), false);
-  if (left === 0) pushLog(state, `${npc.name} is out of ${AMMO_LABELS[ammoKind].toLowerCase()}.`, 'info');
+  if (getShotsLeft(npc, getPlayerMissileWeapon(npc)) <= 0) pushLog(state, `${npc.name} is out of ${AMMO_LABELS[ammoKind].toLowerCase()}.`, 'info');
   return true;
 }
 
@@ -10306,14 +10382,13 @@ function tickElectricalCapacitor(state: TobGameState, ab: ActiveAbilityState): v
   ab.charges = ab.maxCharges;
   if (ab.rechargeCounter < profile.cellTrickleInterval) return;
   ab.rechargeCounter = 0;
-  const drained = state.player.inventory.find(
+  const worn = state.player.bodyParts.flatMap((bp) => (bp.equipped ? [bp.equipped] : []));
+  const drained = [...worn, ...state.player.inventory].find(
     (it) => it.powerCell && (it.cellCharge ?? 0) < POWER_CELL_DEFS[it.powerCell].maxCharge
   );
   if (!drained?.powerCell) return;
   const nextCharge = (drained.cellCharge ?? 0) + 1;
-  state.player.inventory = state.player.inventory.map((it) =>
-    it.id === drained.id ? { ...it, cellCharge: nextCharge } : it
-  );
+  updateHeldItem(state.player, drained.id, (it) => ({ ...it, cellCharge: nextCharge }));
   pushLog(
     state,
     `Surplus voltage seeps into your ${drained.name} (${nextCharge}/${POWER_CELL_DEFS[drained.powerCell].maxCharge} charge).`,
@@ -10703,7 +10778,7 @@ export function performMoveOrAttack(
     ) {
       const baseHp = fTile.kind === 'vault_door' ? 75 : fTile.kind === 'door' ? 14 : 34;
       const curHp = (fTile as any).wallHp ?? baseHp;
-      const dmg = Math.max(4, 5 + attrMod(state.player.attrs.str) * 2);
+      const dmg = Math.max(4, 5 + attrMod(getActorEffectiveStr(state.player)) * 2);
       const nextHp = curHp - dmg;
       if (nextHp <= 0) {
         if (fTile.kind === 'door') fTile.openDoor = false;
@@ -10788,7 +10863,7 @@ export function performMoveOrAttack(
       const alreadyCracked =
         tile.wallHp !== undefined && tile.maxWallHp !== undefined && tile.wallHp < tile.maxWallHp;
 
-      const canStrForce = attrMod(state.player.attrs.str) >= 2;
+      const canStrForce = attrMod(getActorEffectiveStr(state.player)) >= 2;
       if (hasPickaxe || tile.kind === 'vault_door' || alreadyCracked || (tile.material === 'salt' && (bestPV >= 8 || canStrForce))) {
         const digDmg = getStrengthBreachDamage(state.player, tile.kind, hasPickaxe, bestPV, tile.material);
         damageWallTile(
@@ -12414,11 +12489,12 @@ function estimateMeleeDamage(attacker: TobActor, defender: TobActor, quickness: 
   const av = getActorAV(defender);
   let total = 0;
   getActorWeapons(attacker).forEach((w, i) => {
-    const bonus = attrMod(attacker.attrs.agi) + w.hitBonus - (i > 0 ? 2 : 0);
+    const bonus = attrMod(getActorEffectiveAgi(attacker)) + w.hitBonus - (i > 0 ? 2 : 0);
     const hit = Math.max(0.05, Math.min(0.95, (21 - dv + bonus) / 20));
     const swing = i === 0 ? 1 : 0.55;
     const pens = expectedQudPenetrations(w.uncappedPV ?? w.pv, av, w.maxPV, Boolean(w.isVibro));
     total += swing * hit * pens * ((w.diceCount * (w.diceSides + 1)) / 2 + w.dmgBonus);
+    if (w.mods?.includes('electrified')) total += swing * hit * Math.min(1, pens) * 2.5;
   });
   return (total * quickness) / 100;
 }
@@ -12434,7 +12510,7 @@ function estimateBoltDamage(attacker: TobActor, defender: TobActor, quickness: n
           ? { mean: attacker.bolt ? (attacker.bolt.dice * (attacker.bolt.sides + 1)) / 2 + attacker.bolt.bonus : 5.5, rate: 0.6 }
           : null;
   if (!bolt) return 0;
-  const hit = Math.max(0, Math.min(1, (21 - getActorDV(defender) + attrMod(attacker.attrs.agi) + 2) / 20));
+  const hit = Math.max(0, Math.min(1, (21 - getActorDV(defender) + attrMod(getActorEffectiveAgi(attacker)) + 2) / 20));
   return (bolt.rate * hit * Math.max(1, bolt.mean - Math.floor(getActorAV(defender) / 3)) * quickness) / 100;
 }
 
@@ -12594,16 +12670,15 @@ function getMissileProfile(shooter: TobActor, missile: TobItem): WeaponProfile &
     diceCount: missile.diceCount ?? 1,
     diceSides: missile.diceSides ?? 6,
     dmgBonus: missile.dmgBonus ?? 0,
-    pv: (missile.basePV ?? 5) + (missile.mod === 'sharp' ? 1 : 0) + (hasStabilizer ? 2 : 0),
+    pv: (missile.basePV ?? 5) + (hasStabilizer ? 2 : 0),
     hitBonus:
       (missile.hitBonus ?? 1) +
-      (missile.mod === 'masterwork' ? 1 : 0) +
       (hasCybernetic(shooter, 'optical_bioscanner') ? 2 : 0) +
       (hasStabilizer ? 2 : 0) +
       (shooter.mutations.includes('lantern_eyes') ? 1 : 0) -
       (shooter.defects?.includes('palsied_hands') ? 2 : 0),
-    canDismember: false,
-    mod: missile.mod,
+    canDismember: Boolean(missile.canDismember),
+    mods: getItemMods(missile),
     expandedCrit: hasStabilizer,
   };
 }
@@ -12649,7 +12724,7 @@ export function performFireMissile(
     return s;
   }
   const ammoKind = getMissileAmmoKind(missile);
-  if (getActorAmmoCount(prev.player, ammoKind) <= 0) {
+  if (getShotsLeft(prev.player, missile) <= 0) {
     const s = cloneForMutation(prev);
     pushLog(s, `Out of ${AMMO_LABELS[ammoKind]} for ${missile.name}!`, 'damage');
     return s;
@@ -12676,10 +12751,7 @@ export function performFireMissile(
   const state = cloneForMutation(prev);
   const liveTarget = state.enemies.find((e) => e.x === targetX && e.y === targetY);
   if (liveTarget) state.lockedTargetId = liveTarget.id;
-  const pool = state.player.ammoPool ?? { arrow: state.player.ammo, slug: 0, cell: 0 };
-  pool[ammoKind] = Math.max(0, (pool[ammoKind] ?? 0) - 1);
-  state.player.ammoPool = pool;
-  state.player.ammo = pool.arrow + pool.slug + pool.cell;
+  spendShot(state.player, missile);
   state.pendingAudio.push('fire');
 
   const struckId = shot.blocker?.id ?? target.id;
@@ -12783,8 +12855,13 @@ export function serializeTobPayload(state: TobGameState): { meta: TobSaveMeta; p
 export function hydrateTobPayload(parsed: any): TobGameState | null {
   if (!parsed || !parsed.state) return null;
   const s = parsed.state;
+  const settle = (it: any) => (it ? settleModdedItem(it, firesCells(it)) : it);
+  const settleZone = (z: any) => ({ ...z, groundItems: (z.groundItems || []).map(settle) });
   const hydrateActor = (a: any) => ({
     ...a,
+    inventory: (a.inventory || []).map(settle),
+    shopStock: a.shopStock?.map(settle),
+    bodyParts: (a.bodyParts || []).map((bp: any) => (bp.equipped ? { ...bp, equipped: settle(bp.equipped) } : bp)),
     // Holograms and woken walls were once saved without these, and a turn taken without them is lost or fatal.
     naturalWeapon: a.naturalWeapon ?? { name: 'heavy slam', diceCount: 1, diceSides: 6, basePV: 5, maxPV: 7 },
     aiRole: a.name === 'Hologram Decoy' ? 'decoy' : a.aiRole,
@@ -12808,6 +12885,7 @@ export function hydrateTobPayload(parsed: any): TobGameState | null {
   s.player = hydrateActor(s.player);
   s.enemies = (s.enemies || []).map(hydrateActor);
   s.retinue = (s.retinue || []).map(hydrateActor);
+  s.groundItems = (s.groundItems || []).map(settle);
   s.subX = typeof s.subX === 'number' ? s.subX : 1;
   s.subY = typeof s.subY === 'number' ? s.subY : 1;
   if (!Array.isArray(s.sultans) || s.sultans.length === 0) {
@@ -12883,7 +12961,7 @@ export function hydrateTobPayload(parsed: any): TobGameState | null {
       );
       const decompressed = decompressZoneRecord(rec, baseTiles);
       restoredCache[k] = {
-        ...decompressed,
+        ...settleZone(decompressed),
         biome: decompressed.biome as OverworldBiome,
         enemies: (decompressed.enemies || []).map(hydrateActor),
       };
@@ -12891,7 +12969,7 @@ export function hydrateTobPayload(parsed: any): TobGameState | null {
   } else if (s.zoneCache && typeof s.zoneCache === 'object') {
     for (const [k, z] of Object.entries<any>(s.zoneCache)) {
       restoredCache[k] = {
-        ...z,
+        ...settleZone(z),
         explored: new Uint8Array(z.explored || []),
         enemies: (z.enemies || []).map(hydrateActor),
       };
@@ -13005,87 +13083,12 @@ export async function syncTobSaveFromCloudIfNewer(
   };
 }
 
+/** The localStorage copy: saves from before IndexedDB, and roleplay checkpoints. Upgraded like any other save. */
 export function loadTobGame(): TobGameState | null {
   if (typeof window === 'undefined') return null;
   try {
     const raw = window.localStorage.getItem(TOB_SAVE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (!parsed || !parsed.state) return null;
-    const s = parsed.state;
-    const hydrateActor = (a: any) => ({
-      ...a,
-      temp: typeof a.temp === 'number' ? a.temp : 25,
-      burnTurns: a.burnTurns ?? 0,
-      freezeTurns: a.freezeTurns ?? 0,
-      poisonTurns: a.poisonTurns ?? 0,
-      glotrot: Boolean(a.glotrot),
-      glowcrust: Boolean(a.glowcrust),
-      bits: a.bits ?? 0,
-    });
-    s.player = hydrateActor(s.player);
-    s.enemies = (s.enemies || []).map(hydrateActor);
-    if (!Array.isArray(s.sultans) || s.sultans.length === 0) {
-      const hRng = { rngState: hashSeed(`${s.seed || 'tob'}:sultans`) };
-      s.sultans = generateSultanHistory(hRng);
-    }
-    if (!Array.isArray(s.quests) || s.quests.length === 0) {
-      s.quests = generateInitialQuests(s.sultans);
-    }
-    if (!Array.isArray(s.discoveredLoreIds)) {
-      s.discoveredLoreIds = [];
-    }
-    if (!s.player.ammoPool) {
-      const legacy = Math.max(10, s.player.ammo || 12);
-      s.player.ammoPool = { arrow: legacy, slug: legacy, cell: 8 };
-      s.player.ammo = s.player.ammoPool.arrow + s.player.ammoPool.slug + s.player.ammoPool.cell;
-    }
-    if (s.player.skillPoints === undefined) {
-      s.player.skillPoints = Math.max(1, s.player.level || 1);
-    }
-    if (!Array.isArray(s.player.skills)) {
-      s.player.skills = [];
-    }
-    if (!s.player.stance) {
-      s.player.stance = 'dueling';
-    }
-    if (!s.player.flasks) {
-      s.player.flasks = { water: 0, oil: 4, acid: 2, blood: 0 };
-      const glowTpl = ITEM_TEMPLATES.find((it) => it.ingredientKind === 'glowcap');
-      const saltTpl = ITEM_TEMPLATES.find((it) => it.ingredientKind === 'brine_salt');
-      if (glowTpl) s.player.inventory.push(createItemFromTemplate(s, glowTpl));
-      if (saltTpl) s.player.inventory.push(createItemFromTemplate(s, saltTpl));
-    }
-    migrateLegacyFlasks(s);
-    if (!Array.isArray(s.player.installedCybernetics)) {
-      s.player.installedCybernetics = s.player.cybernetic ? [s.player.cybernetic] : [];
-    }
-    if (s.player.mutationPoints === undefined) {
-      s.player.mutationPoints = s.player.genotype === 'mutant' ? Math.max(1, s.player.level || 1) : 0;
-    }
-    if (!s.player.mutationRanks) {
-      s.player.mutationRanks = {};
-      for (const m of s.player.mutations) s.player.mutationRanks[m] = 1;
-    }
-    syncElectricalPool(s.player);
-    ensureBecomingNook(s);
-    const restoredCache: Record<string, CachedZone> = {};
-    for (const [k, z] of Object.entries(s.zoneCache || {})) {
-      const cz = z as any;
-      restoredCache[k] = {
-        ...cz,
-        explored: new Uint8Array(cz.explored || new Array(MAP_W * MAP_H).fill(0)),
-      };
-    }
-    return {
-      ...s,
-      visible: new Uint8Array(s.visible || new Array(MAP_W * MAP_H).fill(0)),
-      explored: new Uint8Array(s.explored || new Array(MAP_W * MAP_H).fill(0)),
-      zoneCache: restoredCache,
-      pendingAudio: [],
-      recentPopups: [],
-      activeTradeNpcId: null,
-    } as TobGameState;
+    return raw ? hydrateTobPayload(JSON.parse(raw)) : null;
   } catch {
     return null;
   }
@@ -13215,28 +13218,55 @@ export function performDisassembleItem(prev: TobGameState, itemId: string): TobG
   return state;
 }
 
+/** What studying an item would teach: a Fabricate recipe if there is one, otherwise a blueprint of its own. */
+function getItemDesign(item: TobItem): { template: ItemTemplate; recipeId?: TinkerRecipeId } | null {
+  if (item.unidentified || (item.kind !== 'weapon' && item.kind !== 'armor')) return null;
+  const find = (name: string) => ITEM_TEMPLATES.find((t) => t.name === name && t.kind === item.kind);
+  const template = find(getUnmoddedName(item.name, (n) => Boolean(find(n))));
+  if (!template) return null;
+  const recipeId = template.isPickaxe
+    ? 'mining_pickaxe'
+    : (Object.entries(PHASE12_RECIPE_TEMPLATE_NAMES).find(([, n]) => n === template.name)?.[0] as TinkerRecipeId | undefined);
+  return { template, recipeId };
+}
+
+/** Why there is nothing to gain from reverse engineering this item, or null. */
+export function getReverseEngineerBar(player: TobActor, item: TobItem): string | null {
+  if (item.unidentified) return 'Examine it first';
+  if (item.questId) return 'It is promised to someone';
+  const design = getItemDesign(item);
+  if (!design) return 'One of a kind: it cannot be copied';
+  const known = design.recipeId
+    ? hasLearnedTinkerRecipe(player, design.recipeId)
+    : getLearnedBlueprints(player).some((bp) => bp.name === design.template.name);
+  return known ? 'You already know how it is made' : null;
+}
+
 export function performReverseEngineerItem(prev: TobGameState, itemId: string): TobGameState {
   if (prev.gameOver) return prev;
   const item = prev.player.inventory.find((i) => i.id === itemId);
-  if (!item || item.unidentified || (item.kind !== 'weapon' && item.kind !== 'armor' && item.kind !== 'relic')) return prev;
-
+  if (!item) return prev;
+  const bar = getReverseEngineerBar(prev.player, item);
+  const design = getItemDesign(item);
   const state = cloneForMutation(prev);
-  const learned = new Set(state.player.learnedBlueprints ?? []);
-  const alreadyKnown = learned.has(item.name);
-  learned.add(item.name);
-  state.player.learnedBlueprints = Array.from(learned);
-  const { bits: gain, tier, tierCount } = computeDisassembleYield(item.valueDrams);
+  if (bar || !design) {
+    pushLog(state, `No point taking ${item.unidentified ? item.unidentifiedName || 'that' : item.name} apart: ${(bar ?? '').toLowerCase()}.`, 'info');
+    return state;
+  }
+
+  const { template, recipeId } = design;
+  if (recipeId) state.player.knownTinkerRecipes = [...getKnownTinkerRecipes(state.player), recipeId];
+  else state.player.learnedBlueprints = [...(state.player.learnedBlueprints ?? []), template.name];
+  // Careful work spares the rare parts but not the loose bits: scrapping pays better, this teaches.
+  const { tier, tierCount } = computeDisassembleYield(item.valueDrams);
   const locker = hydrateBitLocker(state.player.bitLocker);
-  locker[tier] += tierCount + 1;
+  locker[tier] += tierCount;
   state.player.bitLocker = locker;
-  state.player.bits = (state.player.bits ?? 0) + gain + 1;
-  state.player.xp += alreadyKnown ? 10 : 25;
+  state.player.xp += 25;
   state.player.inventory = state.player.inventory.filter((i) => i.id !== itemId);
   pushLog(
     state,
-    alreadyKnown
-      ? `Reverse-engineered duplicate ${item.name} (+${gain + 1} Bits, +${tierCount + 1} Tier-${tier}).`
-      : `Reverse-engineered ${item.name}! Blueprint permanently logged (+${gain + 1} Bits, +25 XP).`,
+    `You take ${item.name} apart piece by piece and learn to build ${template.name} (+${tierCount} ${tier} salvage, +25 XP). See the Tinkering tab.`,
     'mutation'
   );
   settleLevelUps(state);
@@ -13244,85 +13274,127 @@ export function performReverseEngineerItem(prev: TobGameState, itemId: string): 
   return state;
 }
 
+export interface TobBlueprint {
+  name: string;
+  template: ItemTemplate;
+  bitsCost: number;
+  tier: BitTier;
+  tierCost: number;
+  minInt: number;
+}
+
+/** Blueprints the pilgrim has worked out. Old saves logged modded names: those count for the plain item. */
+export function getLearnedBlueprints(player: TobActor): TobBlueprint[] {
+  const find = (name: string) => ITEM_TEMPLATES.find((t) => t.name === name && (t.kind === 'weapon' || t.kind === 'armor'));
+  const names = new Set((player.learnedBlueprints ?? []).map((n) => getUnmoddedName(n, (x) => Boolean(find(x)))));
+  return [...names].flatMap((name) => {
+    const template = find(name);
+    if (!template) return [];
+    const cost = getBlueprintCost(template.valueDrams);
+    return [{ name, template, ...cost, minInt: BLUEPRINT_MIN_INT[cost.tier] }];
+  });
+}
+
+/** Why the pilgrim cannot build this yet, or null. */
+export function getBlueprintBar(player: TobActor, bp: TobBlueprint): string | null {
+  if (getActorEffectiveInt(player) < bp.minInt) return `Needs INT ${bp.minInt}`;
+  return getCostBar(player, bp.bitsCost, bp.tier, bp.tierCost);
+}
+
+function getCostBar(player: TobActor, bits: number, tier: BitTier, count: number): string | null {
+  if ((player.bits ?? 0) < bits) return `Needs ${bits} bits`;
+  if (!paySalvage(player.bitLocker, tier, count)) return `Needs ${count} ${tier} salvage: scrap something finer`;
+  return null;
+}
+
+function payTinkerCost(player: TobActor, bits: number, tier: BitTier, count: number): void {
+  player.bits = (player.bits ?? 0) - bits;
+  player.bitLocker = paySalvage(player.bitLocker, tier, count) ?? player.bitLocker;
+}
+
+export function performBuildBlueprint(prev: TobGameState, name: string): TobGameState {
+  if (prev.gameOver) return prev;
+  const bp = getLearnedBlueprints(prev.player).find((b) => b.name === name);
+  if (!bp) return prev;
+  const state = cloneForMutation(prev);
+  const bar = getBlueprintBar(prev.player, bp);
+  if (bar) {
+    pushLog(state, `You cannot build ${bp.name} yet. ${bar}.`, 'info');
+    return state;
+  }
+  payTinkerCost(state.player, bp.bitsCost, bp.tier, bp.tierCost);
+  const built = createItemFromTemplate(state, bp.template);
+  built.unidentified = false;
+  state.player.inventory.push(built);
+  pushLog(state, `You build ${built.name} from your own blueprint (-${bp.bitsCost} bits, -${bp.tierCost} ${bp.tier} salvage).`, 'mutation');
+  state.pendingAudio.push('mutation');
+  return state;
+}
+
+/** Why this mod cannot go on this weapon now, or null. */
+export function getModBar(player: TobActor, item: TobItem, mod: WeaponModKind): string | null {
+  const def = WEAPON_MOD_DEFS[mod];
+  return getModClash(item, mod, firesCells(item)) ?? getCostBar(player, def.bitsCost, def.tier, 1);
+}
+
+/** Fits a mod to a weapon in the pack or in hand. */
 export function performModItem(
   prev: TobGameState,
   itemId: string,
   mod: WeaponModKind
 ): TobGameState {
   if (prev.gameOver) return prev;
-  const item = prev.player.inventory.find((i) => i.id === itemId);
+  const item = findHeldItem(prev.player, itemId);
   if (!item || item.kind !== 'weapon' || item.unidentified) return prev;
 
-  const existingMods = getItemMods(item);
-  if (existingMods.length >= 3 || existingMods.includes(mod)) return prev;
-
   const def = WEAPON_MOD_DEFS[mod];
-  if ((prev.player.bits ?? 0) < def.bitsCost) {
-    const s = cloneForMutation(prev);
-    pushLog(s, `You need ${def.bitsCost} Tinker Bits to apply ${def.label}.`, 'info');
-    return s;
+  const state = cloneForMutation(prev);
+  const bar = getModBar(prev.player, item, mod);
+  if (bar) {
+    pushLog(state, `${def.label} will not go on ${item.name}. ${bar}.`, 'info');
+    return state;
   }
 
-  const state = cloneForMutation(prev);
-  state.player.bits = (state.player.bits ?? 0) - def.bitsCost;
-  const nextMods = [...existingMods, mod];
-  state.player.inventory = state.player.inventory.map((i) => {
-    if (i.id !== itemId) return i;
-    return {
-      ...i,
-      mod: i.mod ?? mod,
-      mods: nextMods,
-      name: `${def.label} ${i.name}`,
-      basePV: (i.basePV ?? 0) + (mod === 'overloaded' || mod === 'nanon' ? 2 : mod === 'sharp' ? 1 : 0),
-      hitBonus: (i.hitBonus ?? 0) + (mod === 'willowy' || mod === 'masterwork' ? 1 : 0),
-      canDismember: i.canDismember || mod === 'serrated' || mod === 'nanon',
-      weight: mod === 'willowy' ? Math.max(1, Math.round((i.weight ?? 4) / 2)) : i.weight,
-      valueDrams: i.valueDrams + 18,
-    };
-  });
+  payTinkerCost(state.player, def.bitsCost, def.tier, 1);
+  updateHeldItem(state.player, itemId, (it) => fitWeaponMod(it, mod, getItemWeight(it)));
   pushLog(
     state,
-    `Tinkered ${def.label} onto ${item.name} (-${def.bitsCost} Bits, ${nextMods.length}/3 mod slots).`,
+    `Tinkered ${def.label} onto ${item.name} (-${def.bitsCost} bits, -1 ${def.tier} salvage, ${getItemMods(item).length + 1}/3 mod slots).`,
     'mutation'
   );
   state.pendingAudio.push('mutation');
   return state;
 }
 
+/** Why this cell cannot be made and socketed now, or null. */
+export function getPowerCellBar(player: TobActor, cellKind: PowerCellKind): string | null {
+  const def = POWER_CELL_DEFS[cellKind];
+  return getCostBar(player, def.bitsCost, def.tier, 1);
+}
+
+/** Makes a fresh cell and sockets it, in the pack or in hand. Whatever charge the old one held is lost. */
 export function performSwapPowerCell(
   prev: TobGameState,
   itemId: string,
   cellKind: PowerCellKind
 ): TobGameState {
   if (prev.gameOver) return prev;
-  const item = prev.player.inventory.find((i) => i.id === itemId);
-  if (!item || item.unidentified) return prev;
-  if (!item.recoilerKind && item.ammoKind !== 'cell') return prev;
+  const item = findHeldItem(prev.player, itemId);
+  if (!item || item.unidentified || !canHoldPowerCell(item)) return prev;
 
-  const cellCosts: Record<PowerCellKind, number> = {
-    solar: 1,
-    chem: 2,
-    nuclear: 4,
-    antimatter: 6,
-  };
-  const cost = cellCosts[cellKind];
-  if ((prev.player.bits ?? 0) < cost) {
-    const s = cloneForMutation(prev);
-    pushLog(s, `Need ${cost} Tinker Bits to fabricate & socket a ${POWER_CELL_DEFS[cellKind].label}.`, 'info');
-    return s;
+  const def = POWER_CELL_DEFS[cellKind];
+  const state = cloneForMutation(prev);
+  const bar = getPowerCellBar(prev.player, cellKind);
+  if (bar) {
+    pushLog(state, `You cannot make a ${def.label}. ${bar}.`, 'info');
+    return state;
   }
 
-  const state = cloneForMutation(prev);
-  const def = POWER_CELL_DEFS[cellKind];
-  state.player.bits = (state.player.bits ?? 0) - cost;
-  state.player.inventory = state.player.inventory.map((i) =>
-    i.id === itemId
-      ? { ...i, powerCell: cellKind, cellCharge: def.maxCharge }
-      : i
-  );
+  payTinkerCost(state.player, def.bitsCost, def.tier, 1);
+  updateHeldItem(state.player, itemId, (it) => ({ ...it, powerCell: cellKind, cellCharge: def.maxCharge }));
   pushLog(
     state,
-    `Socketed a ${def.label} (${def.maxCharge} charge) into ${item.name} (-${cost} Bits).`,
+    `Socketed a ${def.label} (${def.maxCharge} charge) into ${item.name} (-${def.bitsCost} bits, -1 ${def.tier} salvage).`,
     'mutation'
   );
   state.pendingAudio.push('pickup');
@@ -14381,8 +14453,9 @@ export function performDrinkVessel(prev: TobGameState, vesselId: string, confirm
 
 export function performActivateRecoiler(prev: TobGameState): TobGameState {
   if (prev.gameOver) return prev;
-  const hasRecoiler = prev.player.inventory.some((i) => i.recoilerKind === 'oakhaven');
-  if (!hasRecoiler) return prev;
+  const recoilers = prev.player.inventory.filter((i) => i.recoilerKind === 'oakhaven');
+  if (recoilers.length === 0) return prev;
+  const charged = recoilers.find((i) => i.powerCell && (i.cellCharge ?? 0) >= 2);
 
   let townIdx = prev.overworld.findIndex(
     (t) => t.settlementId === 'oakhaven' || t.name === 'Oakhaven Cistern'
@@ -14398,9 +14471,9 @@ export function performActivateRecoiler(prev: TobGameState): TobGameState {
     return s;
   }
 
-  if (getActorAmmoCount(prev.player, 'cell') < 2) {
+  if (!charged && getActorAmmoCount(prev.player, 'cell') < 2) {
     const s = cloneForMutation(prev);
-    pushLog(s, 'The Oakhaven Recoiler requires 2 Energy Cells to fold space.', 'damage');
+    pushLog(s, 'The Oakhaven Recoiler needs 2 Energy Cells, or a socketed cell with 2 charge, to fold space.', 'damage');
     return s;
   }
   const recalled = recallMindBeforeLeaving(prev);
@@ -14424,10 +14497,14 @@ export function performActivateRecoiler(prev: TobGameState): TobGameState {
     };
   }
 
-  const pool = state.player.ammoPool ?? { arrow: state.player.ammo, slug: 0, cell: 0 };
-  pool.cell = Math.max(0, (pool.cell ?? 0) - 2);
-  state.player.ammoPool = pool;
-  state.player.ammo = pool.arrow + pool.slug + pool.cell;
+  if (charged) {
+    updateHeldItem(state.player, charged.id, (it) => ({ ...it, cellCharge: (it.cellCharge ?? 0) - 2 }));
+  } else {
+    const pool = state.player.ammoPool ?? { arrow: state.player.ammo, slug: 0, cell: 0 };
+    pool.cell = Math.max(0, (pool.cell ?? 0) - 2);
+    state.player.ammoPool = pool;
+    state.player.ammo = pool.arrow + pool.slug + pool.cell;
+  }
 
   state.owX = townX;
   state.owY = townY;
@@ -14441,7 +14518,7 @@ export function performActivateRecoiler(prev: TobGameState): TobGameState {
   ensureBecomingNook(arrived);
   pushLog(
     arrived,
-    'The Oakhaven Recoiler hums and folds space — you materialize in Oakhaven Cistern (-2 Energy Cells)!',
+    `The Oakhaven Recoiler hums and folds space — you materialize in Oakhaven Cistern (-2 ${charged ? 'charge' : 'Energy Cells'})!`,
     'mutation'
   );
   arrived.recentPopups.push({ x: arrived.player.x, y: arrived.player.y, text: 'RECOILED', color: '#22d3ee' });
@@ -15170,7 +15247,7 @@ function fireEnemyBolt(
   }
 
   const targetDV = getActorDV(defender);
-  const roll = randInt(state, 1, 20) + attrMod(attacker.attrs.agi) + 2;
+  const roll = randInt(state, 1, 20) + attrMod(getActorEffectiveAgi(attacker)) + 2;
   if (roll < targetDV) {
     if (isObserved) {
       pushLog(state, `The ${attacker.name}'s ${boltName} streaks past ${defender.isPlayer ? 'you' : `the ${defender.name}`}!`, 'info');
@@ -17075,8 +17152,8 @@ export function performDisarm(
   state.lockedTargetId = target.id;
   state.player.combatCooldowns = { ...(state.player.combatCooldowns ?? {}), disarm: COMBAT_VERB_DEFS.disarm.cooldown };
 
-  const atkRoll = randInt(state, 1, 20) + attrMod(state.player.attrs.agi) + 3;
-  const defDC = 10 + attrMod(target.attrs.str) + Math.floor(target.level / 2);
+  const atkRoll = randInt(state, 1, 20) + attrMod(getActorEffectiveAgi(state.player)) + 3;
+  const defDC = 10 + attrMod(getActorEffectiveStr(target)) + Math.floor(target.level / 2);
 
   if (atkRoll < defDC) {
     state.recentPopups.push({ x: target.x, y: target.y, text: 'RESIST', color: '#94a3b8' });

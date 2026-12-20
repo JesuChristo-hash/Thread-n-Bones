@@ -90,6 +90,18 @@ import {
   POWER_CELL_DEFS,
   PowerCellKind,
   performReverseEngineerItem,
+  performBuildBlueprint,
+  computeDisassembleYield,
+  canHoldPowerCell,
+  getActorEffectiveAgi,
+  getActorEffectiveStr,
+  getActorEffectiveTou,
+  getBlueprintBar,
+  getLearnedBlueprints,
+  getModBar,
+  getPowerCellBar,
+  getReverseEngineerBar,
+  getShotsLeft,
   performRedeemCreditWedge,
   UI_MOD_ORDER,
   WEAPON_MOD_DEFS,
@@ -440,7 +452,7 @@ function renderGearComparison(item: TobItem, actor: TobActor): React.ReactNode {
   const isMultiSlot = item.slot === 'hand' || item.slot === 'arm';
 
   if (item.kind === 'weapon') {
-    const pv = (item.basePV ?? 4) + (item.mod === 'sharp' ? 1 : 0);
+    const pv = item.basePV ?? 4;
     const dice = `${item.diceCount ?? 1}d${item.diceSides ?? 4}${(item.dmgBonus ?? 0) > 0 ? `+${item.dmgBonus}` : ''}`;
     const avg = (item.diceCount ?? 1) * (((item.diceSides ?? 4) + 1) / 2) + (item.dmgBonus ?? 0);
 
@@ -453,7 +465,7 @@ function renderGearComparison(item: TobItem, actor: TobActor): React.ReactNode {
         </div>
         {equippedParts.map((bp) => {
           const eq = bp.equipped!;
-          const eqPv = (eq.basePV ?? 4) + (eq.mod === 'sharp' ? 1 : 0);
+          const eqPv = eq.basePV ?? 4;
           const eqAvg = (eq.diceCount ?? 1) * (((eq.diceSides ?? 4) + 1) / 2) + (eq.dmgBonus ?? 0);
           const pvDiff = pv - eqPv;
           const dmgDiff = Math.round((avg - eqAvg) * 10) / 10;
@@ -664,6 +676,9 @@ const ATTRIBUTE_ROWS: ReadonlyArray<[keyof Attributes, string]> = [
   ['wil', 'Willpower: shorter cooldowns and a guarded mind'],
   ['ego', 'Ego: mental mutations and better prices'],
 ];
+
+/** A Jacked gun on a power plant never runs dry. */
+const shotsText = (n: number) => (Number.isFinite(n) ? String(n) : '∞');
 
 type TobPanelId = 'inventory' | 'factions' | 'journal' | 'skills' | 'campfire' | 'nook' | 'band';
 
@@ -877,7 +892,13 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   const [invPane, setInvPane] = useState<'equip' | 'pack'>('equip');
   const [invTab, setInvTab] = useState<'gear' | 'tinker'>('gear');
   const [invEquipIdx, setInvEquipIdx] = useState(0);
-  const [invPackIdx, setInvPackIdx] = useState(0);
+  const [invPackIdx, setInvPackRow] = useState(0);
+  // A fitted mod renames its weapon and re-sorts the pack: the cursor stays with the weapon until it is moved.
+  const [invFollowId, setInvFollowId] = useState<string | null>(null);
+  const setInvPackIdx = (next: React.SetStateAction<number>) => {
+    setInvFollowId(null);
+    setInvPackRow(next);
+  };
   const [invTinkerIdx, setInvTinkerIdx] = useState(0);
   const [invSwapPartId, setInvSwapPartId] = useState<string | null>(null);
   const [invSwapIdx, setInvSwapIdx] = useState(0);
@@ -1361,7 +1382,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   const beginMissileTargeting = useCallback(() => {
     if (game.viewMode !== 'local') return;
     const mw = getPlayerMissileWeapon(game.player);
-    if (!mw || getActorAmmoCount(game.player, getMissileAmmoKind(mw)) <= 0) return;
+    if (!mw || getShotsLeft(game.player, mw) <= 0) return;
     setAutoExploring(false);
     setShowInventory(false);
     setShowFactions(false);
@@ -1963,7 +1984,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         e.preventDefault();
         const mw = getPlayerMissileWeapon(game.player);
         const lockedMissileTarget = !e.shiftKey ? getLockedHostileTarget(game) : null;
-        if (lockedMissileTarget && mw && getActorAmmoCount(game.player, getMissileAmmoKind(mw)) > 0) {
+        if (lockedMissileTarget && mw && getShotsLeft(game.player, mw) > 0) {
           setAutoExploring(false);
           setAutoAttacking(false);
           applyUpdate((prev) => performFireMissile(prev, lockedMissileTarget.x, lockedMissileTarget.y));
@@ -4257,14 +4278,16 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       return held > 0 && it.liquidKind ? `${LIQUID_DEFS[it.liquidKind].shortLabel} ${held}/${cap}` : `empty 0/${cap}`;
     }
     if (it.kind === 'weapon') {
-      const pv = (it.basePV ?? 4) + (it.mod === 'sharp' ? 1 : 0);
-      return `PV${pv} ${it.diceCount ?? 1}d${it.diceSides ?? 4}${(it.dmgBonus ?? 0) > 0 ? `+${it.dmgBonus}` : ''}`;
+      return `PV${it.basePV ?? 4} ${it.diceCount ?? 1}d${it.diceSides ?? 4}${(it.dmgBonus ?? 0) > 0 ? `+${it.dmgBonus}` : ''}`;
     }
     if (it.kind === 'armor') {
       const tags: string[] = ['AV' + (it.av ?? 0) + ' DV' + (it.dv ?? 0)];
       if (it.maBonus) tags.push('MA+' + it.maBonus);
       if (it.intBonus) tags.push('INT+' + it.intBonus);
       if (it.wilBonus) tags.push('WIL+' + it.wilBonus);
+      if (it.strBonus) tags.push('STR+' + it.strBonus);
+      if (it.agiBonus) tags.push('AGI+' + it.agiBonus);
+      if (it.touBonus) tags.push('TOU+' + it.touBonus);
       if (it.egoBonus) tags.push('EGO+' + it.egoBonus);
       return tags.join(' ');
     }
@@ -4329,8 +4352,11 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   const canScrap = (it: TobItem) => it.kind === 'weapon' || it.kind === 'armor';
 
   const eqIdx = Math.max(0, Math.min(invEquipIdx, equipRows.length - 1));
-  const pkIdx = Math.max(0, Math.min(invPackIdx, packItems.length - 1));
-  const tkIdx = Math.max(0, Math.min(invTinkerIdx, TINKER_RECIPES.length - 1));
+  const followIdx = invFollowId ? packItems.findIndex((it) => it.id === invFollowId) : -1;
+  const pkIdx = followIdx >= 0 ? followIdx : Math.max(0, Math.min(invPackIdx, packItems.length - 1));
+  const blueprints = getLearnedBlueprints(p);
+  const tinkerCount = TINKER_RECIPES.length + blueprints.length;
+  const tkIdx = Math.max(0, Math.min(invTinkerIdx, tinkerCount - 1));
   const cursorPart = equipRows[eqIdx]?.part ?? null;
   const cursorItem = packItems[pkIdx] ?? null;
   const swapPart = invSwapPartId ? p.bodyParts.find((bp) => bp.id === invSwapPartId) ?? null : null;
@@ -4385,9 +4411,11 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       return true;
     }
     if (invTab === 'tinker') {
-      if (step) setInvTinkerIdx(clampStep(tkIdx, TINKER_RECIPES.length));
+      if (step) setInvTinkerIdx(clampStep(tkIdx, tinkerCount));
       else if (k === 'Enter' || k === ' ') {
         const rec = TINKER_RECIPES[tkIdx];
+        const bp = blueprints[tkIdx - TINKER_RECIPES.length];
+        if (bp && !getBlueprintBar(p, bp)) applyUpdate((prev) => performBuildBlueprint(prev, bp.name));
         if (rec && canCraftTinkerRecipe(p, rec).ok) applyUpdate((prev) => performCraftTinkerItem(prev, rec.id));
       } else if (k === 'Tab') setInvTab('gear');
       return true;
@@ -4535,7 +4563,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       if (targetingMissile) {
         const gun = getPlayerMissileWeapon(p);
         const kind = getMissileAmmoKind(gun);
-        return { verb: 'FIRE', detail: `${gun?.name ?? 'No missile'} · ${getActorAmmoCount(p, kind)} ${AMMO_LABELS[kind]}`, go: 'Fire' };
+        return { verb: 'FIRE', detail: `${gun?.name ?? 'No missile'} · ${shotsText(getShotsLeft(p, gun))} ${AMMO_LABELS[kind]}`, go: 'Fire' };
       }
       if (targetingAbility) return { verb: 'USE', detail: MUTATION_DEFS[targetingAbility].name, go: 'Use' };
       if (targetingGrenadeId) {
@@ -4809,11 +4837,11 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         {/* Row 2: attributes & load, status chips (overflow folds into +N), panel and action keys */}
         <div className="h-[22px] px-2 flex items-center gap-3 text-[10px] leading-none whitespace-nowrap overflow-hidden">
           <div className="shrink-0 flex items-center gap-2">
-            <Stat k="STR">{p.attrs.str}</Stat>
-            <Stat k="AGI">{p.attrs.agi}</Stat>
-            <Stat k="TOU">{p.attrs.tou}</Stat>
-            {/* Effective values: worn gear and implants move these three */}
+            {/* Effective values: worn gear and implants move these */}
             {([
+              ['STR', p.attrs.str, getActorEffectiveStr(p)],
+              ['AGI', p.attrs.agi, getActorEffectiveAgi(p)],
+              ['TOU', p.attrs.tou, getActorEffectiveTou(p)],
               ['INT', p.attrs.int, getActorEffectiveInt(p)],
               ['WIL', p.attrs.wil, getActorEffectiveWil(p)],
               ['EGO', p.attrs.ego, getActorEffectiveEgo(p)],
@@ -6974,6 +7002,34 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
           {showInventory && !game.gameOver && (() => {
             const fitsCount = (part: InvPart) =>
               p.inventory.filter((it) => !it.unidentified && it.slot === part.slot).length;
+            const tinkerRow = (
+              key: string,
+              label: string,
+              effect: string,
+              cost: { bitsCost: number; tier: string },
+              bar: string | null,
+              about: string,
+              run: () => void
+            ) => (
+              <button
+                key={key}
+                type="button"
+                disabled={Boolean(bar)}
+                title={bar ? `${bar}. ${about}` : about}
+                onClick={run}
+                className={`flex items-center gap-2 px-1.5 py-px text-[10px] text-left border ${
+                  bar
+                    ? 'bg-[#071216] border-[#18333b] text-[#5b7d86] cursor-not-allowed'
+                    : 'bg-[#0b2028] hover:bg-[#153a47] border-[#38bdf8]/70 text-[#bae6fd] cursor-pointer'
+                }`}
+              >
+                <span className="font-bold shrink-0">{label}</span>
+                <span className="truncate opacity-80">{effect}</span>
+                <span className={`ml-auto shrink-0 ${bar ? '' : 'text-[#fde047]'}`}>
+                  {cost.bitsCost}b {cost.tier}
+                </span>
+              </button>
+            );
             const renderItemDetail = (it: TobItem, inPack: boolean) => (
               <div className="flex flex-col gap-2">
                 <div>
@@ -7071,7 +7127,10 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                       <button
                         type="button"
                         onClick={() => applyUpdate((prev) => performDisassembleItem(prev, it.id))}
-                        title="Scrap into Tinker Bits & Tiered Salvage"
+                        title={(() => {
+                          const y = computeDisassembleYield(it.valueDrams);
+                          return `Scrap for ${y.bits} bits and ${y.tierCount} ${y.tier} salvage`;
+                        })()}
                         className="px-2 py-1 bg-[#1e1528] hover:bg-[#312142] border border-[#7e22ce] text-[10px] font-bold uppercase text-[#d8b4fe] cursor-pointer"
                       >
                         <span className="text-[#fde047]">X</span> Scrap
@@ -7080,65 +7139,47 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                     {canScrap(it) && !it.unidentified && (
                       <button
                         type="button"
+                        disabled={Boolean(getReverseEngineerBar(p, it))}
                         onClick={() => applyUpdate((prev) => performReverseEngineerItem(prev, it.id))}
-                        title="Destroy item to permanently learn its blueprint (+25 XP & bonus bits)"
-                        className="px-2 py-1 bg-[#0e222a] hover:bg-[#163642] border border-[#22d3ee] text-[10px] font-bold uppercase text-[#a5f3fc] cursor-pointer"
+                        title={getReverseEngineerBar(p, it) ?? 'Destroy it to learn how to build it (+25 XP, salvage but no bits)'}
+                        className="px-2 py-1 bg-[#0e222a] hover:bg-[#163642] border border-[#22d3ee] text-[10px] font-bold uppercase text-[#a5f3fc] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                       >
                         <span className="text-[#fde047]">R</span> RevEng
                       </button>
                     )}
                   </div>
                 )}
-                {inPack && !it.unidentified && (it.recoilerKind || it.ammoKind === 'cell') && (
-                  <div className="flex flex-wrap items-center gap-1 pt-1.5 border-t border-[#16313a]">
-                    <span className="text-[10px] text-[#7fa4ad] w-full">
-                      Power cell: {it.powerCell ? POWER_CELL_DEFS[it.powerCell].label : 'empty'}
+                {!it.unidentified && canHoldPowerCell(it) && (
+                  <div className="flex flex-col gap-0.5 pt-1.5 border-t border-[#16313a]" data-cell-panel="1">
+                    <span className="text-[10px] text-[#7fa4ad]">
+                      Power cell: {it.powerCell ? `${POWER_CELL_DEFS[it.powerCell].label}, ${it.cellCharge ?? 0} of ${POWER_CELL_DEFS[it.powerCell].maxCharge} charge` : 'none'}
                     </span>
-                    {(['solar', 'chem', 'nuclear', 'antimatter'] as PowerCellKind[]).map((ck) => {
-                      const cost = ck === 'solar' ? 1 : ck === 'chem' ? 2 : ck === 'nuclear' ? 4 : 6;
-                      const ok = (p.bits ?? 0) >= cost;
-                      return (
-                        <button
-                          key={ck}
-                          type="button"
-                          disabled={!ok}
-                          title={`Socket ${POWER_CELL_DEFS[ck].label} (${POWER_CELL_DEFS[ck].maxCharge} charge, ${cost}b)`}
-                          onClick={() => applyUpdate((prev) => performSwapPowerCell(prev, it.id, ck))}
-                          className={`px-1.5 py-0.5 text-[10px] uppercase border ${
-                            ok
-                              ? 'bg-[#0b232a] hover:bg-[#143d49] border-[#22d3ee]/70 text-[#a5f3fc] cursor-pointer'
-                              : 'bg-[#071216] border-[#18333b] text-[#4b6a72] cursor-not-allowed'
-                          }`}
-                        >
-                          {ck} {cost}b
-                        </button>
+                    {(Object.keys(POWER_CELL_DEFS) as PowerCellKind[]).map((ck) => {
+                      const def = POWER_CELL_DEFS[ck];
+                      const bar = getPowerCellBar(p, ck);
+                      return tinkerRow(ck, def.label, `${def.maxCharge} charge`, def, bar, 'Replaces the cell inside and any charge left in it', () =>
+                        applyUpdate((prev) => performSwapPowerCell(prev, it.id, ck))
                       );
                     })}
                   </div>
                 )}
-                {inPack && it.kind === 'weapon' && !it.unidentified && getItemMods(it).length < 3 && (
-                  <div className="flex flex-wrap items-center gap-1 pt-1.5 border-t border-[#16313a]">
-                    <span className="text-[10px] text-[#7fa4ad] w-full">Mods ({getItemMods(it).length}/3)</span>
-                    {UI_MOD_ORDER.filter((m) => !getItemMods(it).includes(m)).map((m) => {
-                      const mDef = WEAPON_MOD_DEFS[m];
-                      const ok = (p.bits ?? 0) >= mDef.bitsCost;
-                      return (
-                        <button
-                          key={m}
-                          type="button"
-                          disabled={!ok}
-                          title={`${mDef.label} (${mDef.bitsCost}b): ${mDef.summary}`}
-                          onClick={() => applyUpdate((prev) => performModItem(prev, it.id, m))}
-                          className={`px-1.5 py-0.5 text-[10px] uppercase border ${
-                            ok
-                              ? 'bg-[#0b2028] hover:bg-[#153a47] border-[#38bdf8]/70 text-[#bae6fd] cursor-pointer'
-                              : 'bg-[#071216] border-[#18333b] text-[#4b6a72] cursor-not-allowed'
-                          }`}
-                        >
-                          {mDef.shortLabel}
-                        </button>
-                      );
-                    })}
+                {it.kind === 'weapon' && !it.unidentified && (
+                  <div className="flex flex-col gap-0.5 pt-1.5 border-t border-[#16313a]" data-mod-panel="1">
+                    <span className="text-[10px] text-[#7fa4ad]">Mods ({getItemMods(it).length}/3)</span>
+                    {getItemMods(it).map((m) => (
+                      <div key={m} className="flex gap-2 px-1.5 text-[10px] text-[#5eead4]" title={WEAPON_MOD_DEFS[m].summary}>
+                        <span className="font-bold">{WEAPON_MOD_DEFS[m].label}</span>
+                        <span className="text-[#9ec2cb]">{WEAPON_MOD_DEFS[m].effect}</span>
+                      </div>
+                    ))}
+                    {getItemMods(it).length < 3 &&
+                      UI_MOD_ORDER.filter((m) => !getItemMods(it).includes(m)).map((m) => {
+                        const mDef = WEAPON_MOD_DEFS[m];
+                        return tinkerRow(m, mDef.label, mDef.effect, mDef, getModBar(p, it, m), mDef.summary, () => {
+                          if (inPack) setInvFollowId(it.id);
+                          applyUpdate((prev) => performModItem(prev, it.id, m));
+                        });
+                      })}
                   </div>
                 )}
               </div>
@@ -7188,7 +7229,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                       <span className="text-[#38bdf8]">{p.waterDrams}$</span>
                       <span className="text-[#c084fc]">
                         Bits {p.bits ?? 0}{' '}
-                        <span className="text-[#7fa4ad]">
+                        <span className="text-[#7fa4ad]" title="Salvage by grade, from scrapped gear: A is common, D the finest. A finer piece can stand in for a coarser one.">
                           [A{p.bitLocker?.A ?? 0} B{p.bitLocker?.B ?? 0} C{p.bitLocker?.C ?? 0} D{p.bitLocker?.D ?? 0}]
                         </span>
                       </span>
@@ -7415,11 +7456,64 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                               </div>
                             );
                           })}
+                          <div className="px-3 pt-2 pb-1 text-[10px] font-bold uppercase tracking-[0.14em] text-[#22d3ee]">
+                            Your blueprints ({blueprints.length})
+                          </div>
+                          {blueprints.length === 0 && (
+                            <div className="px-3 pb-1 text-[11px] text-[#5e8089] italic">
+                              Reverse engineer a weapon or a piece of armour with [R] to learn how to build it.
+                            </div>
+                          )}
+                          {blueprints.map((bp, j) => {
+                            const i = TINKER_RECIPES.length + j;
+                            const isCur = i === tkIdx;
+                            const bar = getBlueprintBar(p, bp);
+                            return (
+                              <div
+                                key={bp.name}
+                                data-inv-cursor={isCur ? '1' : undefined}
+                                data-blueprint={bp.name}
+                                title={bar ?? undefined}
+                                onMouseEnter={() => setInvTinkerIdx(i)}
+                                onClick={() => !bar && applyUpdate((prev) => performBuildBlueprint(prev, bp.name))}
+                                className={`flex items-center gap-2 px-3 py-1 text-xs cursor-pointer border-l-2 ${
+                                  isCur ? 'bg-[#12303a] border-[#fde047]' : 'border-transparent hover:bg-[#0c2026]'
+                                } ${bar ? 'opacity-50' : ''}`}
+                              >
+                                <span className="font-bold" style={{ color: bp.template.color }}>
+                                  {bp.name}
+                                </span>
+                                <span className="ml-auto text-[10px] text-[#7fa4ad]">INT {bp.minInt}</span>
+                                <span className="text-[#fde047] w-14 text-right">
+                                  {bp.bitsCost}b {bp.tierCost}{bp.tier}
+                                </span>
+                              </div>
+                            );
+                          })}
                         </div>
                       </div>
                       <div className="w-[290px] shrink-0 flex flex-col min-h-0">
                         {paneHead('Detail', false)}
                         {(() => {
+                          const bp = blueprints[tkIdx - TINKER_RECIPES.length];
+                          if (bp) {
+                            const bar = getBlueprintBar(p, bp);
+                            return (
+                              <div className="p-3 flex flex-col gap-1.5">
+                                <div className="text-sm font-bold" style={{ color: bp.template.color }}>{bp.name}</div>
+                                <div className="text-[11px] text-[#67e8f9]">
+                                  {itemStatLine({ ...bp.template, id: bp.name, unidentified: false } as TobItem)}
+                                </div>
+                                <div className="text-[10px] uppercase tracking-wider text-[#fde047]">
+                                  Costs {bp.bitsCost} bits and {bp.tierCost} {bp.tier} salvage · Requires INT {bp.minInt}
+                                </div>
+                                <div className={`text-[10px] uppercase tracking-wider ${bar ? 'text-[#f87171]' : 'text-[#4ade80]'}`}>
+                                  {bar ?? 'Ready to build'}
+                                </div>
+                                <div className="text-xs leading-relaxed text-[#cfe3e8]">{bp.template.description}</div>
+                              </div>
+                            );
+                          }
                           const activeRec = TINKER_RECIPES[tkIdx];
                           const activeKnown = activeRec ? hasLearnedTinkerRecipe(p, activeRec.id) : false;
                           return (
@@ -7700,7 +7794,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
           const heavyTip = 'Overburdened: drop, sell or scrap weight first.';
           const missile = getPlayerMissileWeapon(p);
           const ammoKind = getMissileAmmoKind(missile);
-          const ammo = getActorAmmoCount(p, ammoKind);
+          const ammo = getShotsLeft(p, missile);
           const stance = p.stance ?? 'dueling';
           const hasStance = Boolean(p.skills?.includes('long_blade_stance'));
           const verb = (
@@ -7773,10 +7867,10 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
               id: 'fire',
               k: kc('x'),
               label: 'Fire',
-              status: missile ? String(ammo) : '',
+              status: missile ? shotsText(ammo) : '',
               state: !local || !missile || ammo <= 0 ? 'off' : targetingMissile ? 'active' : 'ready',
               title: missile
-                ? `Fire ${missile.name}: PV${missile.basePV ?? 5} ${formatDice({ diceCount: missile.diceCount ?? 1, diceSides: missile.diceSides ?? 6, dmgBonus: missile.dmgBonus })}, ${ammo} ${AMMO_LABELS[ammoKind]} (${kc('x')})`
+                ? `Fire ${missile.name}: PV${missile.basePV ?? 5} ${formatDice({ diceCount: missile.diceCount ?? 1, diceSides: missile.diceSides ?? 6, dmgBonus: missile.dmgBonus })}, ${shotsText(ammo)} ${AMMO_LABELS[ammoKind]} (${kc('x')})`
                 : 'No missile weapon equipped',
               onClick: beginMissileTargeting,
             },

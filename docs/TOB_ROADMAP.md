@@ -47,13 +47,17 @@ Qud figures come from wiki.cavesofqud.com; match the depth, keep the prose and l
   - A Hologram Decoy, or a wall woken with Spray-a-Brain, crashed the turn when a foe stood beside it.
   - A boss killed by a grenade did not count as beaten.
 
-## Phase 19 — Tinkering that does what it says
+## Phase 19 — Tinkering that does what it says (done)
 
-- **Do mods and reverse engineering work as intended?** Partly.
-  - Sharp and Overloaded never add their promised damage. Jacked does nothing. Masterwork's wider crit and Sharp's extra point only count if it was the first mod fitted.
-  - Reverse engineering logs a "blueprint" nothing ever reads, so you lose the item for bits and XP.
-  - Tiered bits (A/B/C/D) are collected and shown but never spent.
-  - Fix every mod in any slot, for missiles too; make blueprints craftable; make tiers matter or remove them.
+- **Do mods and reverse engineering work as intended?** They do now.
+  - Every mod gives its promised numbers in any of the 3 slots, in melee and on missile weapons. PV mods raise the PV cap too: Overloaded used to give a strong fighter nothing. Sharp and Masterwork no longer count twice when fitted first.
+  - Nanon can be fitted (it was missing from the list) and severs more often. Jacked goes on energy weapons and fires them off a Biodynamic Power Plant, or off Electrical Generation's stored charge. Flaming and Freezing exclude each other.
+  - Reverse engineering teaches a blueprint you can build from in the Tinkering tab, or unlocks the matching recipe. It refuses items you already know or that cannot be copied, instead of destroying them. Scrapping pays more bits.
+  - Salvage grades (A/B/C/D) are spent: one per mod or power cell, two or more per blueprint. A finer piece can stand in for a coarser one. Building never earns more than it costs at any trader.
+- Found and fixed on the way:
+  - Power cells socketed into guns and Recoilers did nothing. One charge is now one shot (a Recoiler jump takes 2), spent before loose cells. Bracelets asked for a fresh cell but could not take one.
+  - Gear that raises Strength or Agility gave no penetration or accuracy. The top bar now shows all six attributes with gear counted.
+  - Roleplay checkpoints skipped every save upgrade since Phase 11. They now load like any other save.
 
 ## Phase 20 — Quests with a spine
 

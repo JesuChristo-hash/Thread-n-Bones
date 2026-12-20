@@ -118,17 +118,16 @@ export interface CompanionBody<TItem, TPart extends CompanionPart<TItem>> {
 
 /** Mean damage of one landed blow or shot against middling armour for this companion's level. */
 export function getWeaponWorth(
-  w: Pick<CompanionItem, 'diceCount' | 'diceSides' | 'dmgBonus' | 'basePV' | 'maxPV' | 'hitBonus' | 'isVibro' | 'mod'>,
+  w: Pick<CompanionItem, 'diceCount' | 'diceSides' | 'dmgBonus' | 'basePV' | 'maxPV' | 'hitBonus' | 'isVibro'>,
   strMod: number,
   level: number
 ): number {
   const av = Math.max(3, Math.min(8, 3 + Math.floor(level / 2)));
-  const sharp = w.mod === 'sharp' ? 1 : 0;
-  const base = (w.basePV ?? 4) + sharp;
-  const max = (w.maxPV ?? (w.basePV ?? 4) + 2) + sharp;
+  const base = w.basePV ?? 4;
+  const max = w.maxPV ?? base + 2;
   const pens = expectedQudPenetrations(Math.max(1, base + strMod), av, max, Boolean(w.isVibro));
   const mean = ((w.diceCount ?? 1) * ((w.diceSides ?? 4) + 1)) / 2 + (w.dmgBonus ?? 0);
-  const aim = 1 + 0.05 * ((w.hitBonus ?? 0) + (w.mod === 'masterwork' ? 1 : 0));
+  const aim = 1 + 0.05 * ((w.hitBonus ?? 0));
   return pens * Math.max(1, mean) * aim;
 }
 
@@ -139,8 +138,8 @@ export function getArmorWorth(it: CompanionItem): number {
     (it.maBonus ?? 0) +
     (it.quicknessBonus ?? 0) * 0.25 +
     (it.moveSpeedBonus ?? 0) * 0.1 +
-    ((it.agiBonus ?? 0) + (it.touBonus ?? 0) + (it.wilBonus ?? 0)) * 0.75 +
-    ((it.strBonus ?? 0) + (it.intBonus ?? 0) + (it.egoBonus ?? 0)) * 0.25 +
+    ((it.strBonus ?? 0) + (it.agiBonus ?? 0) + (it.touBonus ?? 0) + (it.wilBonus ?? 0)) * 0.75 +
+    ((it.intBonus ?? 0) + (it.egoBonus ?? 0)) * 0.25 +
     (it.respirator ? 1 : 0) +
     (it.thermalResist ? 1 : 0) +
     (it.lightSource ? 0.2 : 0) +
