@@ -259,6 +259,8 @@ import {
   compileCombinatorialMeal,
 } from './tob/tobCooking';
 import { GridPoint, findHazardAwarePath } from './tob/tobPathfinding';
+import { traceShot } from './tob/tobLineOfFire';
+import type { ShotStyle, TobShot } from './tob/tobEffects';
 
 export {
   COOKING_INGREDIENT_OPTIONS,
@@ -958,7 +960,7 @@ wings: {
     active: true,
     targetKind: 'tile',
     cooldown: 17,
-    summary: 'Project a translucent 3-tile force barrier (5 tiles at Rank 4+) that blocks movement while preserving sightlines. Collapses under Normality.',
+    summary: 'Project a translucent 3-tile force barrier (5 tiles at Rank 4+) that blocks movement, missiles and throws while preserving sightlines. Light passes through. Collapses under Normality.',
   },
 };
 
@@ -1480,6 +1482,8 @@ export interface TobGameState {
   visitedZoneKeys?: string[];
   pendingAudio: TobAudioCue[];
   recentPopups: Array<{ x: number; y: number; text: string; color: string }>;
+  /** Phase 16: shots loosed by the last action, for the effects layer only. Transient, like recentPopups. */
+  recentShots?: TobShot[];
   domination?: DominationLink | null;
   lockedTargetId?: string | null;
   vortices?: SpaceTimeVortex[];
@@ -7280,6 +7284,7 @@ function dischargeVoltaic(state: TobGameState, source: TobActor): boolean {
 function fireLaseBeam(state: TobGameState, source: TobActor, target: TobActor): boolean {
   const ab = source.abilities.find((a) => a.id === 'light_manipulation');
   if (!ab || ab.charges <= 0) return false;
+  noteShot(state, source, target, 'beam', '#fde047');
   const cooldownLeft = applyWillpowerCooldown(source, MUTATION_DEFS.light_manipulation.cooldown);
   source.abilities = source.abilities.map((a) =>
     a === ab ? { ...a, charges: a.charges - 1, cooldownLeft } : a
@@ -8325,7 +8330,15 @@ export function performUseAbility(
   }
 
   if (abilityId === 'light_manipulation') {
-    fireLaseBeam(state, state.player, targetEnemy);
+    const shot = checkShot(state, state.player, targetX, targetY, 'beam');
+    if (shot.verdict === 'wall' || shot.verdict === 'friend') {
+      pushLog(state, `No clear line for the beam: ${shot.what} is in the way.`, 'info');
+      return state;
+    }
+    const struck = shot.blocker ?? targetEnemy;
+    if (shot.blocker) pushLog(state, `The ${struck.name} stands in the beam's path.`, 'info');
+    if (!struck.isFollower && !struck.isDormantBody && !isHostileToPlayer(state, struck)) registerAssault(state, struck);
+    fireLaseBeam(state, state.player, struck);
     state.player.energy -= 100;
     advanceScheduler(state);
     return state;
@@ -9379,7 +9392,7 @@ function takeNpcTurn(state: TobGameState, npc: TobActor): void {
 
   if (npc.aiRole === 'turret') {
     const maxR = npc.rangedRange ?? 7;
-    if (targetActor && seesTarget && dist <= maxR && hasFairShot(state, npc, targetActor)) {
+    if (targetActor && seesTarget && dist <= maxR && hasClearShot(state, npc, targetActor)) {
       fireEnemyBolt(state, npc, targetActor, 'laser pulse', 1, 8, 2, true);
     }
     npc.energy -= 100;
@@ -9422,10 +9435,11 @@ function takeNpcTurn(state: TobGameState, npc: TobActor): void {
       state.recentPopups.push({ x: npc.x, y: npc.y, text: 'SHIELD UP', color: '#22d3ee' });
       pushLog(state, `The ${npc.name}'s forcefield snaps back online in C-sharp!`, 'crit');
     }
-    if (targetActor && seesTarget && dist <= 8 && (npc.specialCooldown ?? 0) <= 0 && hasFairShot(state, npc, targetActor)) {
+    if (targetActor && seesTarget && dist <= 8 && (npc.specialCooldown ?? 0) <= 0 && checkShot(state, npc, targetActor.x, targetActor.y, 'lob').verdict !== 'wall' && hasFairShot(state, npc, targetActor)) {
       npc.specialCooldown = 2;
       pushLog(state, `The ${npc.name} unleashes a Swarm Rack missile salvo at (${targetActor.x},${targetActor.y})!`, 'crit');
       state.pendingAudio.push('fire');
+      noteShot(state, npc, targetActor, 'lob', '#fb923c');
       for (let dy = -1; dy <= 1; dy++) {
         for (let dx = -1; dx <= 1; dx++) {
           const bx = targetActor.x + dx;
@@ -9458,7 +9472,7 @@ function takeNpcTurn(state: TobGameState, npc: TobActor): void {
     }
   }
 
-  if (targetActor && npc.aiRole === 'boss' && seesTarget && dist >= 2 && dist <= 7 && (npc.specialCooldown ?? 0) <= 0 && hasFairShot(state, npc, targetActor)) {
+  if (targetActor && npc.aiRole === 'boss' && seesTarget && dist >= 2 && dist <= 7 && (npc.specialCooldown ?? 0) <= 0 && hasClearShot(state, npc, targetActor)) {
     npc.specialCooldown = (npc.bossPhase ?? 1) >= 2 ? 2 : 3;
     fireEnemyBolt(state, npc, targetActor, 'Sultanic Lase Lance', 2, 6, 3, true);
     npc.energy -= 100;
@@ -9480,7 +9494,7 @@ function takeNpcTurn(state: TobGameState, npc: TobActor): void {
     return;
   }
 
-  if (targetActor && npc.aiRole === 'skirmisher' && npc.rangedRange && seesTarget && dist >= 2 && dist <= npc.rangedRange && hasFairShot(state, npc, targetActor) && nextRand(state) < 0.6) {
+  if (targetActor && npc.aiRole === 'skirmisher' && npc.rangedRange && seesTarget && dist >= 2 && dist <= npc.rangedRange && hasClearShot(state, npc, targetActor) && nextRand(state) < 0.6) {
     fireEnemyBolt(state, npc, targetActor, 'sun-bolt', 1, 6, 2, false);
     npc.energy -= 100;
     return;
@@ -9938,7 +9952,7 @@ function useEchoAbility(
     nearestDist >= 2 &&
     nearestDist <= 8 &&
     ready('light_manipulation') &&
-    hasTileLineOfSight(state.tiles, MAP_W, MAP_H, echo.x, echo.y, nearest.x, nearest.y, (t) => isOpaqueTile(t.kind))
+    checkShot(state, echo, nearest.x, nearest.y, 'beam').verdict === 'clear'
   ) {
     return fireLaseBeam(state, echo, nearest);
   }
@@ -10218,6 +10232,7 @@ function cloneForMutation(prev: TobGameState): TobGameState {
     logs: [...prev.logs],
     pendingAudio: [],
     recentPopups: [],
+    recentShots: [],
   };
 }
 
@@ -12237,6 +12252,12 @@ export function performFireMissile(
     pushLog(s, 'No creature stands on that tile.', 'info');
     return s;
   }
+  const shot = checkShot(prev, prev.player, targetX, targetY);
+  if (shot.verdict === 'wall' || shot.verdict === 'friend') {
+    const s = cloneForMutation(prev);
+    pushLog(s, `No clear shot at the ${target.name}: ${shot.what} is in the way.`, 'info');
+    return s;
+  }
 
   const state = cloneForMutation(prev);
   const liveTarget = state.enemies.find((e) => e.x === targetX && e.y === targetY);
@@ -12247,7 +12268,10 @@ export function performFireMissile(
   state.player.ammo = pool.arrow + pool.slug + pool.cell;
   state.pendingAudio.push('fire');
 
-  const defender = state.enemies.find((e) => e.id === target.id)!;
+  const struckId = shot.blocker?.id ?? target.id;
+  const defender = state.enemies.find((e) => e.id === struckId)!;
+  if (shot.blocker) pushLog(state, `The ${defender.name} stands between you and the ${target.name}.`, 'info');
+  noteShot(state, state.player, defender, 'bolt', ammoKind === 'cell' ? '#67e8f9' : ammoKind === 'slug' ? '#fbbf24' : '#e7dcc0');
   if (!defender.isFollower && !defender.isDormantBody && !isHostileToPlayer(state, defender)) {
     registerAssault(state, defender);
   }
@@ -12353,6 +12377,7 @@ export function serializeTobPayload(state: TobGameState): { meta: TobSaveMeta; p
       zoneCache: {},
       pendingAudio: [],
       recentPopups: [],
+      recentShots: [],
       activeTradeNpcId: null,
     },
   };
@@ -12911,6 +12936,12 @@ export function performThrowGrenade(
     pushLog(state, 'Target is out of throwing range (max 9 tiles).', 'info');
     return state;
   }
+  const arc = checkShot(state, state.player, targetX, targetY, 'lob');
+  if (arc.verdict === 'wall') {
+    pushLog(state, `You cannot throw past ${arc.what}.`, 'info');
+    return state;
+  }
+  noteShot(state, state.player, { x: targetX, y: targetY }, 'lob', item.color);
 
   state.player.inventory = state.player.inventory.filter((i) => i.id !== itemId);
   const kind = item.grenadeKind;
@@ -13720,10 +13751,12 @@ export function performSplashLiquid(
     pushLog(state, 'There is no open ground there to hit.', 'info');
     return state;
   }
-  if (!hasTileLineOfSight(state.tiles, MAP_W, MAP_H, px, py, targetX, targetY, (t) => isOpaqueTile(t.kind))) {
-    pushLog(state, 'You have no clear line to that spot.', 'info');
+  const arc = checkShot(state, state.player, targetX, targetY, 'lob');
+  if (arc.verdict === 'wall') {
+    pushLog(state, `You have no clear line to that spot: ${arc.what} is in the way.`, 'info');
     return state;
   }
+  noteShot(state, state.player, { x: targetX, y: targetY }, 'lob', LIQUID_DEFS[liquid]?.color ?? '#bae6fd');
 
   const peaceful = snapshotPeacefulActors(state);
   const harmed = new Set<string>();
@@ -14616,6 +14649,83 @@ function hasFairShot(state: TobGameState, shooter: TobActor, target: TobActor): 
   return seen[idxOf(shooter.x, shooter.y)] === 1;
 }
 
+// ============================================================================
+// Phase 16: Line of fire, one rule for every shooter
+// ============================================================================
+export interface ShotCheck {
+  /** Tiles crossed after the shooter's own, ending on the target or on whatever is in the way. */
+  path: GridPoint[];
+  /** 'foe': an enemy of the shooter stands in the line and takes the shot. 'friend' and 'wall' spoil it. */
+  verdict: 'clear' | 'wall' | 'friend' | 'foe';
+  blocker?: TobActor;
+  /** What is in the way, for messages: "a wall", "Warden Ysolde". Empty when clear. */
+  what: string;
+}
+
+const SHOT_WALL_NAMES: Partial<Record<TileKind, string>> = {
+  door: 'a shut door',
+  pillar: 'a pillar',
+  vault_door: 'a vault door',
+};
+
+/**
+ * Traces a shot over the live map. Bolts stop at walls, force walls and bodies; a beam of light passes through
+ * force walls; a lobbed throw clears bodies but not walls. Symmetric: whoever can shoot you, you can shoot back.
+ */
+export function checkShot(
+  state: TobGameState,
+  shooter: TobActor,
+  tx: number,
+  ty: number,
+  style: ShotStyle = 'bolt'
+): ShotCheck {
+  const bodies = new Map<number, TobActor>();
+  if (style !== 'lob') {
+    for (const a of [state.player, ...state.enemies]) {
+      if (a.id !== shooter.id && a.hp > 0 && !isOutOfPhaseWith(a, shooter)) bodies.set(idxOf(a.x, a.y), a);
+    }
+  }
+  const { path, stop } = traceShot(shooter.x, shooter.y, tx, ty, (x, y) => {
+    if (!inBounds(x, y)) return 'wall';
+    const t = state.tiles[idxOf(x, y)];
+    if (isOpaqueTile(t.kind) || (style !== 'beam' && (t.forceWallTurns ?? 0) > 0)) return 'wall';
+    return bodies.has(idxOf(x, y)) ? 'body' : null;
+  });
+  if (!stop) return { path, verdict: 'clear', what: '' };
+  const end = path[path.length - 1];
+  if (stop === 'wall') {
+    const t = inBounds(end.x, end.y) ? state.tiles[idxOf(end.x, end.y)] : null;
+    return { path, verdict: 'wall', what: t && !isOpaqueTile(t.kind) ? 'a force wall' : (t && SHOT_WALL_NAMES[t.kind]) || 'a wall' };
+  }
+  const blocker = bodies.get(idxOf(end.x, end.y))!;
+  const foe = shooter.isPlayer
+    ? isHostileToPlayer(state, blocker)
+    : areActorsHostile(shooter, blocker, buildEffectiveFactionRep(state.factionRep, state.player, state.sultans));
+  return { path, verdict: foe ? 'foe' : 'friend', blocker, what: blocker.isPlayer ? 'you' : blocker.name };
+}
+
+/** The visible hostile an aiming cursor should start on: a clear shot first, then the nearest. */
+export function getAimCandidate(state: TobGameState, style?: ShotStyle): TobActor | undefined {
+  const p = state.player;
+  return state.enemies
+    .filter((e) => e.hp > 0 && state.visible[idxOf(e.x, e.y)] === 1 && isHostileToPlayer(state, e))
+    .map((e) => ({
+      e,
+      spoiled: style && checkShot(state, p, e.x, e.y, style).verdict !== 'clear' ? 1 : 0,
+      d: Math.max(Math.abs(e.x - p.x), Math.abs(e.y - p.y)),
+    }))
+    .sort((a, b) => a.spoiled - b.spoiled || a.d - b.d)[0]?.e;
+}
+
+function noteShot(state: TobGameState, from: GridPoint, to: GridPoint, style: ShotStyle, color: string): void {
+  state.recentShots = [...(state.recentShots ?? []), { x0: from.x, y0: from.y, x1: to.x, y1: to.y, style, color }];
+}
+
+/** An NPC looses a bolt only when the pilgrim could see it coming and nothing at all stands between. */
+function hasClearShot(state: TobGameState, shooter: TobActor, target: TobActor): boolean {
+  return checkShot(state, shooter, target.x, target.y).verdict === 'clear' && hasFairShot(state, shooter, target);
+}
+
 function fireEnemyBolt(
   state: TobGameState,
   attacker: TobActor,
@@ -14633,7 +14743,10 @@ function fireEnemyBolt(
     state.visible[idxOf(attacker.x, attacker.y)] === 1 ||
     state.visible[idxOf(defender.x, defender.y)] === 1;
 
-  if (isObserved) state.pendingAudio.push('fire');
+  if (isObserved) {
+    state.pendingAudio.push('fire');
+    noteShot(state, attacker, defender, 'bolt', isThermal ? '#f87171' : '#fbbf24');
+  }
   if (isOutOfPhaseWith(defender, attacker)) {
     if (isObserved) {
       pushLog(

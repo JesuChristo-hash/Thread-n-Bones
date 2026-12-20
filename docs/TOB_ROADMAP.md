@@ -11,12 +11,14 @@ Qud figures come from wiki.cavesofqud.com; match the depth, keep the prose and l
 - **Barter lists were unsorted.** Both sides now use the pack's categories, then name, with stats and weight on your own goods.
 - **Does ammunition weigh anything?** No, and it does not in Qud either (arrows and slugs are 0 lbs). Left alone; the weight tooltip now says so.
 
-## Phase 16 — Line of fire and motion
+## Phase 16 — Line of fire and motion (done)
 
-- **Missiles fire from angles they should not.** Confirmed. `performFireMissile` only asks whether the target tile is visible. On about 5% of visible tiles in test towns, the straight line crosses something solid, and the shot still lands. Creatures in between are ignored too.
-  - Trace the shot; walls stop it, the first creature on the line takes it. Same rule for enemy bolts and beams, so neither side can shoot what cannot shoot back.
-  - Show the path and what blocks it while aiming.
-- **Crude animations like Qud's.** Today a popup is drawn still until the next action, and `hitFlash` is set by the engine but never drawn. Add a short effects layer over the map: projectile trail, hit flash, rising damage text, flickering fire and water. Visual only, never reads or writes simulation RNG, can be switched off.
+- **Missiles fired from angles they should not.** Confirmed: only the target tile's visibility was checked, so about 5% of shots in test towns crossed something solid, and creatures in between were ignored. Now every shot is traced by one rule, `checkShot`, for both sides.
+  - Walls, pillars, shut doors and force walls stop bolts; light passes force walls; throws clear bodies but not walls.
+  - The first hostile on the line takes your shot. A friend or bystander in the way holds it, at no cost in ammunition or time. Creatures never shoot through anything.
+  - Whoever can shoot you, you can shoot back. Mental powers still need only sight.
+  - Aiming draws the path, marks what blocks it and names it in the prompt. The cursor starts on a clear target.
+- **Crude animations like Qud's.** `TobEffectsLayer` draws shot trails, hit flashes, rising text, and flickering fire and water. Struck creatures no longer stay white until your next action. Switch it off in the System Menu; it starts off if the system asks for reduced motion.
 
 ## Phase 17 — Roads, reputation and living biomes
 

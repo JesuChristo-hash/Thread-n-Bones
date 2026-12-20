@@ -19,6 +19,7 @@ import {
   Flame,
 } from 'lucide-react';
 import { ChiptuneAudio, playSound } from '../audio/ChiptuneAudio';
+import { TobEffectsLayer } from './TobEffectsLayer';
 import { ABILITY_SLOTS, ActionCellSpec, formatDice, shortWeaponName, TobActionBar } from './TobActionBar';
 import {
   CharacterBuildConfig,
@@ -48,6 +49,8 @@ import {
   getHarvest,
   performReportAutoExploreStop,
   hasVisibleHostile,
+  checkShot,
+  getAimCandidate,
   idxOf,
   inBounds,
   isHostileToPlayer,
@@ -239,7 +242,6 @@ import {
 } from '../utils/tob/tobLore';
 import { getTobTime, formatClockReadout, formatTobDate, TURNS_PER_HOUR } from '../utils/tob/tobTime';
 import { DUNGEON_CONTAINER_META, DungeonContainerKind } from '../utils/tob/tobLoot';
-import { hasTileLineOfSight } from '../utils/tob/tobFactions';
 import { HAZARD_TIER_LABELS, getOverworldHazardTier } from '../utils/tob/tobCrime';
 import { REMAPPABLE_KEYS, TobKeymap, bindKey, isAssignableKey, keyForAction, parseKeymap, translateKey } from '../utils/tob/tobKeymap';
 import { getVesselBlurb } from '../utils/tob/tobLiquids';
@@ -646,6 +648,7 @@ function pickInspectCardSide(targetX: number, playerX: number): 'left' | 'right'
   return covers(far, p) && !covers(near, p) && !covers(near, t) ? near : far;
 }
 
+const TOB_MOTION_KEY = 'tob_motion';
 const TOB_TIPS_SEEN_KEY = 'tob_first_tips_seen';
 const TOB_KEYMAP_KEY = 'tob_keymap';
 const ATTRIBUTE_ROWS: ReadonlyArray<[keyof Attributes, string]> = [
@@ -911,6 +914,23 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       return {};
     }
   });
+  // Phase 16: map animation. Off by default only for players whose system asks for reduced motion.
+  const [motionOn, setMotionOn] = useState<boolean>(() => {
+    try {
+      const saved = window.localStorage.getItem(TOB_MOTION_KEY);
+      if (saved) return saved === 'on';
+      return !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    } catch {
+      return true;
+    }
+  });
+  const toggleMotion = () => {
+    const next = !motionOn;
+    setMotionOn(next);
+    try {
+      window.localStorage.setItem(TOB_MOTION_KEY, next ? 'on' : 'off');
+    } catch {}
+  };
   const saveKeymap = useCallback((next: TobKeymap) => {
     setKeymap(next);
     try {
@@ -1333,9 +1353,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     setTargetingAbility(null);
     setTargetingGrenadeId(null);
     setTargetingMissile(true);
-    const visibleEnemy = game.enemies.find(
-      (e) => !e.isFollower && (!e.isMerchant || isHostileToPlayer(game, e)) && game.visible[idxOf(e.x, e.y)] === 1
-    );
+    const visibleEnemy = getAimCandidate(game, 'bolt');
     setLookCursor(
       visibleEnemy ? { x: visibleEnemy.x, y: visibleEnemy.y } : { x: game.player.x, y: game.player.y }
     );
@@ -1353,9 +1371,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       setTargetingAbility(null);
       setTargetingMissile(false);
       setTargetingGrenadeId(itemId);
-      const visibleEnemy = game.enemies.find(
-        (e) => !e.isFollower && (!e.isMerchant || isHostileToPlayer(game, e)) && game.visible[idxOf(e.x, e.y)] === 1
-      );
+      const visibleEnemy = getAimCandidate(game, 'lob');
       setLookCursor(
         visibleEnemy ? { x: visibleEnemy.x, y: visibleEnemy.y } : { x: game.player.x, y: game.player.y }
       );
@@ -1427,9 +1443,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       setShowFactions(false);
       setTargetingAbility(abId);
       if (MUTATION_DEFS[abId].targetKind === 'enemy') {
-        const visibleEnemy = game.enemies.find(
-          (e) => !e.isFollower && (!e.isMerchant || isHostileToPlayer(game, e)) && !e.isDormantBody && game.visible[idxOf(e.x, e.y)] === 1
-        );
+        const visibleEnemy = getAimCandidate(game, abId === 'light_manipulation' ? 'beam' : undefined);
         setLookCursor(
           visibleEnemy ? { x: visibleEnemy.x, y: visibleEnemy.y } : { x: game.player.x, y: game.player.y }
         );
@@ -2109,6 +2123,9 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     beginTargeting,
   , keymap, showRemap, bindingAction, saveKeymap, showDestinations, travelTo, takeStairs, autoAttacking, targetingVerb, toggleAutoAttack, triggerChargeVerb, triggerJukeVerb, triggerDisarmVerb]);
 
+  /** How the thing being aimed flies, or null when nothing that flies is being aimed. */
+  const aimStyle = targetingMissile ? 'bolt' : targetingAbility === 'light_manipulation' ? 'beam' : targetingGrenadeId ? 'lob' : null;
+
   // Main Canvas Rendering
   useEffect(() => {
     if (phase !== 'PLAYING') return;
@@ -2326,8 +2343,10 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       }
     }
 
+    // The effects layer flashes a hit for a moment; only without motion does the struck figure stay white.
+    const settled = (a: TobActor): TobActor => (motionOn && a.hitFlash ? { ...a, hitFlash: 0 } : a);
     const drawCreature = (creature: TobActor, px: number, py: number) => {
-      drawActorSpriteOnCanvas(ctx, creature, px, py, TILE_W, TILE_H);
+      drawActorSpriteOnCanvas(ctx, settled(creature), px, py, TILE_W, TILE_H);
     };
 
     for (const enemy of game.enemies) {
@@ -2421,7 +2440,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       }
       if (enemy.isDormantBody || enemy.isTemporalClone) {
         // Your own body (empty) or an echo of it: same figure, half there.
-        drawActorSpriteOnCanvas(ctx, enemy, px, py, TILE_W, TILE_H);
+        drawCreature(enemy, px, py);
         ctx.save();
         ctx.setLineDash([2, 3]);
         ctx.strokeStyle = enemy.isDormantBody ? '#e879f9' : '#a78bfa';
@@ -2447,7 +2466,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       const py = p.y * TILE_H;
       ctx.fillStyle = 'rgba(254, 240, 138, 0.38)';
       ctx.fillRect(px + 5, py + TILE_H - 2, TILE_W - 10, 1);
-      drawActorSpriteOnCanvas(ctx, p, px, py, TILE_W, TILE_H);
+      drawCreature(p, px, py);
       if (p.id !== 'player') {
         // Wearing someone else (dominating, or trapped in a host for good).
         ctx.strokeStyle = '#e879f9';
@@ -2456,15 +2475,6 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       }
     }
 
-    for (const pop of game.recentPopups) {
-      const cx = pop.x * TILE_W + TILE_W / 2;
-      const cy = pop.y * TILE_H - 2;
-      ctx.font = 'bold 12px "DejaVu Sans Mono", monospace';
-      ctx.fillStyle = '#000000';
-      ctx.fillText(pop.text, cx + 1, cy + 1);
-      ctx.fillStyle = pop.color;
-      ctx.fillText(pop.text, cx, cy);
-    }
 
     if (targetingGrenadeId && lookCursor) {
       const gItem = game.player.inventory.find((i) => i.id === targetingGrenadeId);
@@ -2628,8 +2638,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
           !(lookCursor.x === sx && lookCursor.y === sy) &&
           Math.hypot(lookCursor.x - sx, lookCursor.y - sy) <= range + 0.5 &&
           !isOpaqueTile(lt.kind) &&
-          lt.kind !== 'pillar' &&
-          hasTileLineOfSight(game.tiles, MAP_W, MAP_H, sx, sy, lookCursor.x, lookCursor.y, (t) => isOpaqueTile(t.kind));
+          checkShot(game, game.player, lookCursor.x, lookCursor.y, 'lob').verdict !== 'wall';
         const lineCol = clear ? col : '#ef4444';
         ctx.strokeStyle = lineCol;
         ctx.lineWidth = 1.5;
@@ -2645,6 +2654,45 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         ctx.fillRect((lookCursor.x - r) * TILE_W, (lookCursor.y - r) * TILE_H, TILE_W * (2 * r + 1), TILE_H * (2 * r + 1));
         ctx.globalAlpha = 1;
         ctx.strokeRect((lookCursor.x - r) * TILE_W + 1, (lookCursor.y - r) * TILE_H + 1, TILE_W * (2 * r + 1) - 2, TILE_H * (2 * r + 1) - 2);
+      }
+    }
+
+    if (aimStyle && lookCursor && (lookCursor.x !== game.player.x || lookCursor.y !== game.player.y)) {
+      // SHOT PATH: every tile the shot crosses; red from whatever stops it to where you were aiming.
+      const shot = checkShot(game, game.player, lookCursor.x, lookCursor.y, aimStyle);
+      const spoiled = shot.verdict === 'wall' || shot.verdict === 'friend';
+      const col = aimStyle === 'beam' ? '#fde047' : aimStyle === 'lob' ? '#fdba74' : '#e7dcc0';
+      const end = shot.path[shot.path.length - 1];
+      const mid = (v: number, size: number) => v * size + size / 2;
+      for (const pt of shot.path) {
+        if (pt === end) continue;
+        ctx.fillStyle = '#05080c';
+        ctx.fillRect(mid(pt.x, TILE_W) - 3, mid(pt.y, TILE_H) - 3, 6, 6);
+        ctx.fillStyle = col;
+        ctx.fillRect(mid(pt.x, TILE_W) - 2, mid(pt.y, TILE_H) - 2, 4, 4);
+      }
+      if (shot.verdict !== 'clear') {
+        ctx.strokeStyle = spoiled ? '#ef4444' : '#fb923c';
+        ctx.lineWidth = 2;
+        const ex = end.x * TILE_W;
+        const ey = end.y * TILE_H;
+        ctx.strokeRect(ex + 2, ey + 2, TILE_W - 4, TILE_H - 4);
+        if (spoiled) {
+          ctx.beginPath();
+          ctx.moveTo(ex + 5, ey + 6);
+          ctx.lineTo(ex + TILE_W - 5, ey + TILE_H - 6);
+          ctx.moveTo(ex + TILE_W - 5, ey + 6);
+          ctx.lineTo(ex + 5, ey + TILE_H - 6);
+          ctx.stroke();
+        }
+        ctx.save();
+        ctx.setLineDash([3, 4]);
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(mid(end.x, TILE_W), mid(end.y, TILE_H));
+        ctx.lineTo(mid(lookCursor.x, TILE_W), mid(lookCursor.y, TILE_H));
+        ctx.stroke();
+        ctx.restore();
       }
     }
 
@@ -2669,7 +2717,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       ctx.lineWidth = 1;
       ctx.strokeRect(hoverTile.x * TILE_W + 1, hoverTile.y * TILE_H + 1, TILE_W - 2, TILE_H - 2);
     }
-  }, [phase, game, lookCursor, hoverTile, targetingAbility, targetingMissile, targetingGrenadeId, targetingPour, targetingSplashId, altOverlay, viewportTick]);
+  }, [phase, game, lookCursor, hoverTile, targetingAbility, targetingMissile, targetingGrenadeId, targetingPour, targetingSplashId, aimStyle, motionOn, altOverlay, viewportTick]);
 
   // Zone Minimap Canvas
   useEffect(() => {
@@ -4481,13 +4529,16 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     // Same reach tests the engine applies: square for pour/charge, half-tile-padded circle for throws.
     const tooFar = aim.max !== undefined && (aim.square ? steps > aim.max : Math.hypot(dx, dy) > aim.max + 0.5);
     const tooNear = aim.min !== undefined && steps < aim.min;
+    const shot = aimStyle && seen && (dx || dy) ? checkShot(game, p, lookCursor.x, lookCursor.y, aimStyle) : null;
+    const spoiled = shot?.verdict === 'wall' || shot?.verdict === 'friend';
+    const note = spoiled ? ` · ${shot.what} in the way` : shot?.verdict === 'foe' ? ` · hits ${shot.what} first` : '';
     const reach = aim.max === undefined ? '' : aim.min ? ` (${aim.min}-${aim.max})` : `/${aim.max}`;
     return {
       ...aim,
       target: !seen ? 'Out of sight' : foe ? foe.name : dx || dy ? 'Open tile' : 'Yourself',
       hp: foe ? `${foe.hp}/${foe.maxHp}` : '',
-      range: `${aim.square ? steps : Math.round(Math.hypot(dx, dy))}${reach} tiles`,
-      bad: !seen || tooFar || tooNear,
+      range: `${aim.square ? steps : Math.round(Math.hypot(dx, dy))}${reach} tiles${note}`,
+      bad: !seen || tooFar || tooNear || spoiled,
     };
   })();
 
@@ -4855,6 +4906,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
             onMouseLeave={() => setHoverTile(null)}
             className="w-full h-full block cursor-crosshair"
           />
+          <TobEffectsLayer game={game} tileW={TILE_W} tileH={TILE_H} motion={motionOn} redrawKey={viewportTick} />
 
           {/* Domination banner: always visible while piloting, so the player never forgets whose body this is */}
           {dominationStatus && !game.gameOver && (
@@ -5149,7 +5201,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
 
                 <div className="bg-[#061013] border border-[#1d3f49] p-3 space-y-2.5">
                   <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-[0.14em] text-[#7fa4ad] font-bold">
-                    <Volume2 className="w-3.5 h-3.5 text-[#5eead4]" /> Volume Controls
+                    <Volume2 className="w-3.5 h-3.5 text-[#5eead4]" /> Sound and Motion
                   </div>
                   <label className="flex items-center justify-between gap-3 text-xs text-[#e4f1f3]">
                     <span className="w-24">Music ({Math.round(bgmVol * 100)}%)</span>
@@ -5175,6 +5227,15 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                       className="flex-1 accent-[#fde047] cursor-pointer"
                     />
                   </label>
+                  <button
+                    type="button"
+                    onClick={toggleMotion}
+                    aria-pressed={motionOn}
+                    className="w-full flex items-center justify-between text-xs text-[#e4f1f3] cursor-pointer"
+                  >
+                    <span>Map animation (shots, hits, fire and water)</span>
+                    <strong className={motionOn ? 'text-[#5eead4]' : 'text-[#7fa4ad]'}>{motionOn ? 'ON' : 'OFF'}</strong>
+                  </button>
                 </div>
 
                 <div className="flex flex-col gap-2">
