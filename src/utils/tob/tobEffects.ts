@@ -30,8 +30,12 @@ export type TobEffect =
 export interface EffectGrid {
   tileW: number;
   tileH: number;
+  /** The view's size in tiles (Phase 24A: the camera's, not the map's). */
   cols: number;
   rows: number;
+  /** Map tile at the view's top-left corner; text is kept inside the view. Defaults to 0. */
+  viewX?: number;
+  viewY?: number;
   isVisible: (x: number, y: number) => boolean;
 }
 
@@ -90,10 +94,12 @@ export function drawPopupText(
   ctx.font = 'bold 12px "DejaVu Sans Mono", monospace';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  // Keep the whole message on the map, even for creatures against its edge.
+  // Keep the whole message in view, even for creatures against its edge.
   const half = ctx.measureText(pop.text).width / 2 + 2;
-  const cx = Math.max(half, Math.min(grid.cols * grid.tileW - half, pop.x * grid.tileW + grid.tileW / 2));
-  const cy = Math.max(8, pop.y * grid.tileH - 2 - slot * TEXT_STEP - rise);
+  const left = (grid.viewX ?? 0) * grid.tileW;
+  const top = (grid.viewY ?? 0) * grid.tileH;
+  const cx = Math.max(left + half, Math.min(left + grid.cols * grid.tileW - half, pop.x * grid.tileW + grid.tileW / 2));
+  const cy = Math.max(top + 8, pop.y * grid.tileH - 2 - slot * TEXT_STEP - rise);
   ctx.fillStyle = '#000000';
   ctx.fillText(pop.text, cx + 1, cy + 1);
   ctx.fillStyle = pop.color;

@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { ChiptuneAudio, playSound } from '../audio/ChiptuneAudio';
 import { TobEffectsLayer } from './TobEffectsLayer';
+import { getCamera, getViewBounds, isTileInView, screenToTile, TobCamera, tileToScreen } from '../utils/tob/tobCamera';
 import { ABILITY_SLOTS, ActionCellSpec, formatDice, shortWeaponName, TobActionBar } from './TobActionBar';
 import {
   CharacterBuildConfig,
@@ -63,8 +64,8 @@ import {
   isPlayerOathbreaker,
   LiquidKind,
   LogTone,
-  MAP_H,
-  MAP_W,
+  bindStateMap,
+  getMapDims,
   MUTATION_DEFS,
   MutationId,
   OW_H,
@@ -325,8 +326,11 @@ const TILE_W = 22;
 /** Phase 22: a held key steps at most this often; OS key-repeat is faster than a turn can render. */
 const HELD_KEY_STEP_MS = 80;
 const TILE_H = 26;
-const CANVAS_W = MAP_W * TILE_W;
-const CANVAS_H = MAP_H * TILE_H;
+/** Phase 24A: the playfield shows this many tiles; larger maps scroll under a camera (tobCamera). */
+const VIEW_COLS = 40;
+const VIEW_ROWS = 25;
+const CANVAS_W = VIEW_COLS * TILE_W;
+const CANVAS_H = VIEW_ROWS * TILE_H;
 
 const LIQUID_COLORS: Record<LiquidKind, string> = {
   water: '#38bdf8',
@@ -696,9 +700,9 @@ const INSPECT_CARD_SPAN = 0.28;
  * Docks the inspect card on the half of the map away from the inspected tile. It only stays on the
  * tile's own half when the far side would bury the pilgrim and the near side would hide neither.
  */
-function pickInspectCardSide(targetX: number, playerX: number): 'left' | 'right' {
-  const t = (targetX + 0.5) / MAP_W;
-  const p = (playerX + 0.5) / MAP_W;
+function pickInspectCardSide(targetX: number, playerX: number, cam: TobCamera): 'left' | 'right' {
+  const t = (targetX - cam.x + 0.5) / cam.cols;
+  const p = (playerX - cam.x + 0.5) / cam.cols;
   const covers = (side: 'left' | 'right', at: number) =>
     side === 'left' ? at < INSPECT_CARD_SPAN : at > 1 - INSPECT_CARD_SPAN;
   const far = t >= 0.5 ? 'left' : 'right';
@@ -904,6 +908,18 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   const [drinkConfirmId, setDrinkConfirmId] = useState<string | null>(null);
   const [abandonConfirmId, setAbandonConfirmId] = useState<string | null>(null);
   const [hoverTile, setHoverTile] = useState<{ x: number; y: number } | null>(null);
+  // Phase 24A: bind the engine to this map once per render, then frame it. The camera follows the pilgrim,
+  // and a Look or aiming cursor that leaves the view takes the camera with it.
+  const mapDims = bindStateMap(game);
+  const camFocusX = game.player.x;
+  const camFocusY = game.player.y;
+  const camLookX = lookCursor?.x ?? -1;
+  const camLookY = lookCursor?.y ?? -1;
+  const camera = React.useMemo(() => {
+    const onPlayer = getCamera(camFocusX, camFocusY, mapDims.w, mapDims.h, VIEW_COLS, VIEW_ROWS, TILE_W, TILE_H);
+    if (camLookX < 0 || isTileInView(onPlayer, camLookX, camLookY)) return onPlayer;
+    return getCamera(camLookX, camLookY, mapDims.w, mapDims.h, VIEW_COLS, VIEW_ROWS, TILE_W, TILE_H);
+  }, [camFocusX, camFocusY, camLookX, camLookY, mapDims.w, mapDims.h]);
   // One panel at a time: opening any panel replaces whichever was open, so panels can never stack
   // (they share a z-layer, so a second open panel would otherwise land behind the first).
   const [activePanel, setActivePanel] = useState<TobPanelId | null>(null);
@@ -1365,8 +1381,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       const leaving = dir === 'up' && game.depth === 0;
       if (game.viewMode === 'local' && !leaving && !hasVisibleHostile(game)) {
         const at = game.tiles.findIndex((t, i) => t.kind === kind && game.explored[i] === 1);
-        const x = at % MAP_W;
-        const y = Math.floor(at / MAP_W);
+        const x = at % mapDims.w;
+        const y = Math.floor(at / mapDims.w);
         if (at >= 0 && (x !== game.player.x || y !== game.player.y) && getClickWalkPath(game, x, y).length > 0) {
           travelTo(x, y);
           return;
@@ -2274,8 +2290,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
           setLookCursor((cur) =>
             cur
               ? {
-                  x: Math.max(0, Math.min(MAP_W - 1, cur.x + dx)),
-                  y: Math.max(0, Math.min(MAP_H - 1, cur.y + dy)),
+                  x: Math.max(0, Math.min(mapDims.w - 1, cur.x + dx)),
+                  y: Math.max(0, Math.min(mapDims.h - 1, cur.y + dy)),
                 }
               : null
           );
@@ -2366,6 +2382,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
 
   // Main Canvas Rendering
   useEffect(() => {
+    bindStateMap(game);
     if (phase !== 'PLAYING') return;
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -2418,6 +2435,10 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
 
     ctx.fillStyle = '#040a0c';
     ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+    // Phase 24A: from here on everything is drawn in map pixels; the camera shifts them into the view.
+    const camOrigin = tileToScreen(camera, 0, 0);
+    ctx.setTransform(res, 0, 0, res, camOrigin.x * res, camOrigin.y * res);
+    const cull = getViewBounds(camera);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
@@ -2441,11 +2462,11 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       `${game.seed}:${game.owX},${game.owY}:${game.subX ?? 1},${game.subY ?? 1}:${game.depth}`
     );
     const resolvedBiome = localBiomeKey as OverworldBiome;
-    const vCx = Math.floor(MAP_W / 2);
-    const vCy = Math.floor(MAP_H / 2);
+    const vCx = Math.floor(camera.mapW / 2);
+    const vCy = Math.floor(camera.mapH / 2);
 
-    for (let y = 0; y < MAP_H; y++) {
-      for (let x = 0; x < MAP_W; x++) {
+    for (let y = cull.y0; y <= cull.y1; y++) {
+      for (let x = cull.x0; x <= cull.x1; x++) {
         const i = idxOf(x, y);
         if (game.explored[i] !== 1) continue;
 
@@ -2465,8 +2486,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
           tiles: game.tiles,
           x,
           y,
-          cols: MAP_W,
-          rows: MAP_H,
+          cols: camera.mapW,
+          rows: camera.mapH,
           px,
           py,
           tileW: TILE_W,
@@ -2573,11 +2594,11 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     }
 
     // Doors standing open: oriented timber jambs & swung-open leaf nub.
-    for (let y = 0; y < MAP_H; y++) {
-      for (let x = 0; x < MAP_W; x++) {
+    for (let y = cull.y0; y <= cull.y1; y++) {
+      for (let x = cull.x0; x <= cull.x1; x++) {
         const i = idxOf(x, y);
         if (game.explored[i] !== 1 || !isOpenDoorway(game.tiles[i])) continue;
-        drawOpenDoorwayOnCanvas(ctx, game.tiles, x, y, MAP_W, MAP_H, x * TILE_W, y * TILE_H, TILE_W, TILE_H, game.visible[i] === 1);
+        drawOpenDoorwayOnCanvas(ctx, game.tiles, x, y, camera.mapW, camera.mapH, x * TILE_W, y * TILE_H, TILE_W, TILE_H, game.visible[i] === 1);
       }
     }
 
@@ -2836,7 +2857,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                 : null;
       if (tint) {
         ctx.fillStyle = tint;
-        ctx.fillRect(0, 0, MAP_W * TILE_W, MAP_H * TILE_H);
+        ctx.fillRect(camera.x * TILE_W, camera.y * TILE_H, CANVAS_W, CANVAS_H);
       }
     }
 
@@ -2970,7 +2991,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       ctx.lineWidth = 1;
       ctx.strokeRect(hoverTile.x * TILE_W + 1, hoverTile.y * TILE_H + 1, TILE_W - 2, TILE_H - 2);
     }
-  }, [phase, game, lookCursor, hoverTile, targetingAbility, targetingMissile, targetingGrenadeId, targetingPour, targetingSplashId, aimStyle, motionOn, altOverlay, viewportTick]);
+  }, [phase, game, camera, lookCursor, hoverTile, targetingAbility, targetingMissile, targetingGrenadeId, targetingPour, targetingSplashId, aimStyle, motionOn, altOverlay, viewportTick]);
 
   // Zone Minimap Canvas
   useEffect(() => {
@@ -2980,19 +3001,33 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     const ctx = mini.getContext('2d');
     if (!ctx) return;
 
-    const scale = 6;
-    const w = MAP_W * scale;
-    const h = MAP_H * scale;
+    // Phase 24A: the whole map, unstretched and centred, drawn at device pixels with rounded cell edges so
+    // every size stays crisp; a frame marks what the playfield shows.
+    const dpr = window.devicePixelRatio || 1;
+    const box = mini.getBoundingClientRect();
+    const w = Math.max(1, Math.round(box.width * dpr));
+    const h = Math.max(1, Math.round(box.height * dpr));
     if (mini.width !== w || mini.height !== h) {
       mini.width = w;
       mini.height = h;
     }
-
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#03080a';
     ctx.fillRect(0, 0, w, h);
+    const scale = Math.min(w / camera.mapW, h / camera.mapH);
+    const ox = Math.floor((w - camera.mapW * scale) / 2);
+    const oy = Math.floor((h - camera.mapH * scale) / 2);
+    const edge = (n: number, o: number) => o + Math.round(n * scale);
+    const cell = (x: number, y: number) => {
+      const x0 = edge(x, ox);
+      const y0 = edge(y, oy);
+      ctx.fillRect(x0, y0, edge(x + 1, ox) - x0, edge(y + 1, oy) - y0);
+    };
+    ctx.fillStyle = '#050d10';
+    ctx.fillRect(ox, oy, edge(camera.mapW, 0), edge(camera.mapH, 0));
 
-    for (let y = 0; y < MAP_H; y++) {
-      for (let x = 0; x < MAP_W; x++) {
+    for (let y = 0; y < camera.mapH; y++) {
+      for (let x = 0; x < camera.mapW; x++) {
         const i = idxOf(x, y);
         if (game.explored[i] !== 1) continue;
         const vis = game.visible[i] === 1;
@@ -3008,19 +3043,34 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         } else {
           ctx.fillStyle = vis ? '#102429' : '#081316';
         }
-        ctx.fillRect(x * scale, y * scale, scale, scale);
+        cell(x, y);
       }
     }
 
     for (const e of game.enemies) {
       if (game.visible[idxOf(e.x, e.y)] !== 1) continue;
       ctx.fillStyle = e.isFollower || (e.isMerchant && !isHostileToPlayer(game, e)) ? '#38bdf8' : '#ef4444';
-      ctx.fillRect(e.x * scale, e.y * scale, scale, scale);
+      cell(e.x, e.y);
     }
 
+    if (camera.mapW > camera.cols || camera.mapH > camera.rows) {
+      const lw = Math.max(1, Math.round(dpr));
+      const fx = edge(camera.x, ox);
+      const fy = edge(camera.y, oy);
+      ctx.strokeStyle = 'rgba(94, 234, 212, 0.8)';
+      ctx.lineWidth = lw;
+      ctx.strokeRect(fx + lw / 2, fy + lw / 2, edge(camera.x + camera.cols, ox) - fx - lw, edge(camera.y + camera.rows, oy) - fy - lw);
+    }
+
+    // The pilgrim: a bright cell with a dark ring, so it reads over any ground.
+    const px0 = edge(game.player.x, ox);
+    const py0 = edge(game.player.y, oy);
+    const ring = Math.max(1, Math.round(dpr));
+    ctx.fillStyle = '#020617';
+    ctx.fillRect(px0 - ring, py0 - ring, edge(game.player.x + 1, ox) - px0 + ring * 2, edge(game.player.y + 1, oy) - py0 + ring * 2);
     ctx.fillStyle = '#fef08a';
-    ctx.fillRect(game.player.x * scale, game.player.y * scale, scale, scale);
-  }, [phase, game]);
+    cell(game.player.x, game.player.y);
+  }, [phase, game, camera, viewportTick]);
 
   const handleCanvasMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -3038,9 +3088,9 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       if (hoverTile) setHoverTile(null);
       return;
     }
-    const gx = Math.floor(((e.clientX - rect.left) / rect.width) * MAP_W);
-    const gy = Math.floor(((e.clientY - rect.top) / rect.height) * MAP_H);
-    if (!inBounds(gx, gy)) return;
+    const hit = screenToTile(camera, ((e.clientX - rect.left) / rect.width) * CANVAS_W, ((e.clientY - rect.top) / rect.height) * CANVAS_H);
+    if (!hit) return;
+    const { x: gx, y: gy } = hit;
     setHoverTile((prev) => (prev && prev.x === gx && prev.y === gy ? prev : { x: gx, y: gy }));
     if (targetingGrenadeId || targetingMissile || targetingAbility || targetingPour || targetingSplashId) {
       setLookCursor((prev) => (prev && prev.x === gx && prev.y === gy ? prev : { x: gx, y: gy }));
@@ -3060,9 +3110,9 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       return;
     }
 
-    const gx = Math.floor(((e.clientX - rect.left) / rect.width) * MAP_W);
-    const gy = Math.floor(((e.clientY - rect.top) / rect.height) * MAP_H);
-    if (!inBounds(gx, gy)) return;
+    const hit = screenToTile(camera, ((e.clientX - rect.left) / rect.width) * CANVAS_W, ((e.clientY - rect.top) / rect.height) * CANVAS_H);
+    if (!hit) return;
+    const { x: gx, y: gy } = hit;
 
     if (targetingGrenadeId) {
       const gid = targetingGrenadeId;
@@ -4821,8 +4871,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         label: it.name,
       });
     }
-    for (let y = 0; y < MAP_H; y++) {
-      for (let x = 0; x < MAP_W; x++) {
+    for (let y = 0; y < mapDims.h; y++) {
+      for (let x = 0; x < mapDims.w; x++) {
         const i = idxOf(x, y);
         if (game.visible[i] !== 1) continue;
         const k = game.tiles[i].kind;
@@ -5072,7 +5122,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     return { x: inspectTarget.x, y: inspectTarget.y, tile, actor, items, isVis };
   })();
 
-  const inspectCardSide = inspectCardData ? pickInspectCardSide(inspectCardData.x, p.x) : 'right';
+  const inspectCardSide = inspectCardData ? pickInspectCardSide(inspectCardData.x, p.x, camera) : 'right';
 
   const dominationStatus = getDominationStatus(game);
 
@@ -5375,7 +5425,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
             onMouseLeave={() => setHoverTile(null)}
             className="w-full h-full block cursor-crosshair"
           />
-          <TobEffectsLayer game={game} tileW={TILE_W} tileH={TILE_H} motion={motionOn} redrawKey={viewportTick} />
+          <TobEffectsLayer game={game} camera={camera} motion={motionOn} redrawKey={viewportTick} />
 
           {/* Domination banner: always visible while piloting, so the player never forgets whose body this is */}
           {dominationStatus && !game.gameOver && (

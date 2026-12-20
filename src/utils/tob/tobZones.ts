@@ -18,6 +18,9 @@ export interface CompressedZoneRecord {
   subY: number;
   depth: number;
   tileDeltas: Array<[number, any]>;
+  /** Phase 24A: the zone's map size. Missing in saves from before it, which were all 40x25. */
+  mapW?: number;
+  mapH?: number;
   exploredB64: string;
   exploredLen: number;
   enemies: any[];
@@ -134,7 +137,7 @@ export function compressZoneRecord(
     playerY: number;
   },
   baseTiles: any[],
-  meta: ZoneCoords & { biome: string }
+  meta: ZoneCoords & { biome: string; mapW?: number; mapH?: number }
 ): CompressedZoneRecord {
   const tileDeltas: Array<[number, any]> = [];
   const len = Math.min(zone.tiles.length, baseTiles.length);
@@ -154,6 +157,7 @@ export function compressZoneRecord(
     subX: meta.subX,
     subY: meta.subY,
     depth: meta.depth,
+    ...(meta.mapW && meta.mapH ? { mapW: meta.mapW, mapH: meta.mapH } : {}),
     tileDeltas,
     exploredB64: packBitArray(exploredArr),
     exploredLen: exploredArr.length,
@@ -176,6 +180,8 @@ export function decompressZoneRecord(
   subX: number;
   subY: number;
   depth: number;
+  mapW?: number;
+  mapH?: number;
   tiles: any[];
   explored: Uint8Array;
   enemies: any[];
@@ -200,6 +206,8 @@ export function decompressZoneRecord(
     subX: rec.subX,
     subY: rec.subY,
     depth: rec.depth,
+    mapW: rec.mapW,
+    mapH: rec.mapH,
     tiles,
     explored: unpackBitArray(rec.exploredB64, rec.exploredLen || tiles.length),
     enemies: rec.enemies || [],
@@ -330,4 +338,24 @@ export function placeRetinueNearPlayer<T extends { x: number; y: number }, Tile>
     }
   }
   return placed;
+}
+
+/**
+ * Phase 24A: where a step off one zone's edge lands in a neighbour of another size. The crossed edge maps to
+ * the far edge of the destination; the other coordinate keeps its place along the edge, scaled. With equal
+ * sizes this is exactly `resolveScreenEdgeStep`'s own entry point.
+ */
+export function rescaleEdgeEntry(
+  nx: number,
+  ny: number,
+  srcW: number,
+  srcH: number,
+  dstW: number,
+  dstH: number
+): { x: number; y: number } {
+  const along = (v: number, src: number, dst: number) =>
+    Math.max(1, Math.min(dst - 2, src > 1 ? Math.round((v * (dst - 1)) / (src - 1)) : v));
+  const x = nx < 0 ? dstW - 2 : nx >= srcW ? 1 : along(nx, srcW, dstW);
+  const y = ny < 0 ? dstH - 2 : ny >= srcH ? 1 : along(ny, srcH, dstH);
+  return { x, y };
 }

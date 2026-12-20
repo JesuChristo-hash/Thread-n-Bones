@@ -132,6 +132,15 @@ Qud figures come from wiki.cavesofqud.com; match the depth, keep the prose and l
   - Every change has an `ITEM_RETUNES` row. Old copies catch up in packs, shops, on the ground, inside chests and in cached zones.
 - **The Floating slot was empty for everyone.** Every body with a torso now has a Floating Nearby slot that cannot be struck off and is never a hit location. The Ontological Anchor is worn there (AV 0, was a 1 AV arm bracer), so it no longer costs an arm. In an old save, an Anchor worn on an arm moves into the Floating slot; a second one goes to the pack (`seatFloatingGear`).
 
-Phase 24 (next): 3×3 edge-of-screen zone transitions.
+## Phase 24A — Larger local maps and a scrolling camera (done)
+
+- **Every local map was a 40×25 room.** New surface zones (towns and landmarks included) are 64×40 and new strata are 56×36. The engine reads the live size through `MAP_W`/`MAP_H`, which follow the map in play (`bindStateMap`, `installZoneMap`, `withMapDims`). Each state and cached zone records its own `mapW`/`mapH`, so a zone keeps its size for good. Saves without a size are 40×25 and load as such: old zones stay 40×25, and ground never visited before is generated at the new sizes. Generating a 40×25 zone is byte-identical to the code before Phase 24A (checked across 3,784 zones), because cached zones are saved as changes against a regenerated base.
+- **Towns and landmarks.** Their 40×25 layouts are built unchanged, then set in the middle of the larger map with open wild ground around them (`getSetPieceFrame`). Every pocket of wild ground is carved through to the town, except sealed vaults. Stray stairs and loose water outside a town's frame are cleared, so towns gain no free wells. Folk stand where they always stood, shifted by the frame's offset.
+- **Population.** Creatures, loose items and containers scale with the square root of the map's area (`scaleForZoneSize`): a 64×40 field holds about 1.6 times what a 40×25 one did.
+- **The camera.** The playfield still shows 40×25 tiles, centred on the pilgrim and clamped to the map, so the camera never scrolls on a 40×25 map. A Look or aiming cursor that leaves the view takes the camera with it. `src/utils/tob/tobCamera.ts` is pure. Terrain, items, creatures, cursors, aim lines, the effects layer (trails, flashes, damage numbers, ambient fire and water) and every pointer test convert through `tileToScreen`/`screenToTile`. Only the tiles in view are drawn. The minimap shows the whole map, unstretched, with a frame round the playfield's view.
+- **Screen edges between sizes.** Walking off one map onto a map of another size lands on the matching edge, with the other coordinate scaled (`rescaleEdgeEntry`). Between maps of the same size it lands exactly where it always did.
+- Out of scope, seen along the way: some strata have a down stair walled off from the up stair (2–4% of strata; 40×25 strata had it too). Phase 24B is one-to-one overworld edge-stepping.
+
+Phase 24B (next): one-to-one overworld edge-stepping.
 
 Order: 16 changes combat fairness and 17 changes difficulty, so both come before adding companions, mods and items that would need rebalancing.

@@ -413,6 +413,7 @@ import {
   parseZoneCacheKey,
   placeRetinueNearPlayer,
   resolveScreenEdgeStep,
+  rescaleEdgeEntry,
   unpackBitArray,
 } from './tob/tobZones';
 import {
@@ -438,8 +439,20 @@ export type { TobCloudSyncResult };
 
 // Caverns of Tob — Core Roguelike Engine (Phase 3: Overworld, Strata, Factions, Water Economy & Trading)
 
-export const MAP_W = 40;
-export const MAP_H = 25;
+/**
+ * Phase 24A: the live local map's size. Zones differ in size (saves from before Phase 24A hold 40x25 zones,
+ * new surface zones are 64x40 and strata 56x36), so these are rebound to whichever map the engine is working
+ * on (bindStateMap, installZoneMap, withMapDims, generateStratumMap) and everything reads them through
+ * idxOf / inBounds. Never assign them directly; outside the engine ask getMapDims(state).
+ */
+export let MAP_W = 40;
+export let MAP_H = 25;
+export const LEGACY_MAP_W = 40;
+export const LEGACY_MAP_H = 25;
+export const SURFACE_MAP_W = 64;
+export const SURFACE_MAP_H = 40;
+export const STRATUM_MAP_W = 56;
+export const STRATUM_MAP_H = 36;
 export const OW_W = 40;
 export const OW_H = 25;
 
@@ -1552,6 +1565,9 @@ export interface TobQuest {
 export interface CachedZone {
   zoneName: string;
   biomeTint: string;
+  /** Phase 24A: this zone's map size; missing in older saves (40x25). */
+  mapW?: number;
+  mapH?: number;
   biome?: OverworldBiome;
   owX?: number;
   owY?: number;
@@ -1568,6 +1584,9 @@ export interface CachedZone {
 
 export interface TobGameState {
   seed: string;
+  /** Phase 24A: the live local map's size (see getMapDims; missing in older saves, which were 40x25). */
+  mapW?: number;
+  mapH?: number;
   rngState: number;
   turn: number;
   viewMode: 'overworld' | 'local';
@@ -1672,6 +1691,60 @@ export function owIdxOf(x: number, y: number): number {
 
 export function inBounds(x: number, y: number): boolean {
   return x >= 0 && y >= 0 && x < MAP_W && y < MAP_H;
+}
+
+export interface MapDims {
+  w: number;
+  h: number;
+}
+
+/** Points the engine at a map of this size. */
+export function bindMapDims(w: number, h: number): void {
+  MAP_W = w;
+  MAP_H = h;
+}
+
+/** The size a newly generated zone gets: surface (towns and landmarks included) 64x40, every stratum 56x36. */
+export function getZoneDims(depth: number): MapDims {
+  return depth > 0 ? { w: STRATUM_MAP_W, h: STRATUM_MAP_H } : { w: SURFACE_MAP_W, h: SURFACE_MAP_H };
+}
+
+/** A map's size from its cell count, for saves that never recorded one (all 40x25 before Phase 24A). */
+export function inferMapDims(cells: number | undefined): MapDims {
+  for (const d of [
+    { w: SURFACE_MAP_W, h: SURFACE_MAP_H },
+    { w: STRATUM_MAP_W, h: STRATUM_MAP_H },
+  ]) {
+    if (cells === d.w * d.h) return d;
+  }
+  return { w: LEGACY_MAP_W, h: LEGACY_MAP_H };
+}
+
+/** The live map's size for this state. */
+export function getMapDims(state: { mapW?: number; mapH?: number; tiles?: readonly unknown[] }): MapDims {
+  if (state.mapW && state.mapH && (!state.tiles || state.tiles.length === state.mapW * state.mapH)) {
+    return { w: state.mapW, h: state.mapH };
+  }
+  return inferMapDims(state.tiles?.length);
+}
+
+/** Binds the engine to this state's map. The UI calls it once per render; every action does it on cloning. */
+export function bindStateMap(state: { mapW?: number; mapH?: number; tiles?: readonly unknown[] }): MapDims {
+  const d = getMapDims(state);
+  bindMapDims(d.w, d.h);
+  return d;
+}
+
+/** Runs `fn` against a map of another size and rebinds the previous one afterwards. */
+export function withMapDims<T>(w: number, h: number, fn: () => T): T {
+  const prevW = MAP_W;
+  const prevH = MAP_H;
+  bindMapDims(w, h);
+  try {
+    return fn();
+  } finally {
+    bindMapDims(prevW, prevH);
+  }
 }
 
 export function isWalkableTile(kind: TileKind): boolean {
@@ -4498,7 +4571,7 @@ interface ZoneGenContext {
   subY?: number;
 }
 
-function buildZoneGenContext(
+export function buildZoneGenContext(
   owTile: OverworldTile | undefined,
   sultans: SultanRecord[] | undefined,
   subX = 1,
@@ -4536,14 +4609,19 @@ function generateStratumMap(
   rng: { rngState: number },
   depth: number,
   biome: OverworldBiome,
-  ctx?: ZoneGenContext
+  ctx?: ZoneGenContext,
+  dims: MapDims = getZoneDims(depth)
 ): {
   tiles: TileCell[];
+  mapW: number;
+  mapH: number;
   spawn: { x: number; y: number };
   stairsDown: { x: number; y: number };
   stairsUp: { x: number; y: number } | null;
   floorCoords: Array<{ x: number; y: number }>;
 } {
+  // Phase 24A: the engine now works on the new zone's grid; the caller installs it (installZoneMap).
+  bindMapDims(dims.w, dims.h);
   let solid = new Uint8Array(MAP_W * MAP_H);
   const wallDensity =
     depth === 0 && biome === 'settlement'
@@ -4744,6 +4822,8 @@ function generateStratumMap(
   const built = applyArchitecturalSetPieces(rng, tiles, depth, biome, spawn, stairsDown, stairsUp, floorCoords, ctx);
   return {
     tiles,
+    mapW: dims.w,
+    mapH: dims.h,
     spawn: built.spawn,
     stairsDown: built.stairsDown,
     stairsUp: built.stairsUp,
@@ -5255,6 +5335,16 @@ function createWardenActor(
   };
 }
 
+/**
+ * Phase 24A: a count tuned for a 40x25 zone, for the live map. Grows with the square root of the area
+ * (about 1.6x on the surface, 1.4x in strata) so bigger zones are livelier without every one becoming a swarm.
+ * Exactly the old count on a 40x25 map.
+ */
+export function scaleForZoneSize(count: number): number {
+  const k = Math.sqrt((MAP_W * MAP_H) / (LEGACY_MAP_W * LEGACY_MAP_H));
+  return Math.round(count * k);
+}
+
 function populateStratum(
   state: TobGameState,
   floorCoords: Array<{ x: number; y: number }>,
@@ -5312,8 +5402,9 @@ function populateStratum(
         )
         .sort((a, b) => Math.hypot(a.x - tx, a.y - ty) - Math.hypot(b.x - tx, b.y - ty))[0];
 
+    const frame = getSetPieceFrame();
     for (const spec of bp.npcs) {
-      const pt = pickNearestDryFloor(spec.tx, spec.ty);
+      const pt = pickNearestDryFloor(spec.tx + frame.ox, spec.ty + frame.oy);
       if (!pt) continue;
       occupied.add(idxOf(pt.x, pt.y));
 
@@ -5351,7 +5442,8 @@ function populateStratum(
 
     const pickTpl = ITEM_TEMPLATES.find((t) => t.isPickaxe);
     if (pickTpl && bp.pickaxeSpot) {
-      const pickPt = pickNearestDryFloor(bp.pickaxeSpot.x, bp.pickaxeSpot.y) || bp.pickaxeSpot;
+      const spot = { x: bp.pickaxeSpot.x + frame.ox, y: bp.pickaxeSpot.y + frame.oy };
+      const pickPt = pickNearestDryFloor(spot.x, spot.y) || spot;
       state.groundItems.push(createItemFromTemplate(state, pickTpl, pickPt.x, pickPt.y));
     }
     const canteenTpl = ITEM_TEMPLATES.find((t) => t.kind === 'waterskin' && t.waterDrams) || ITEM_TEMPLATES[0];
@@ -5478,7 +5570,7 @@ function populateStratum(
     (e) => (state.depth >= e.minDepth && state.depth <= e.maxDepth) || climbsUp(e)
   );
   const pool = eligibleEnemies.length > 0 ? eligibleEnemies : ENEMY_TEMPLATES;
-  const enemyCount = Math.min(18, 6 + state.depth * 2);
+  const enemyCount = scaleForZoneSize(Math.min(18, 6 + state.depth * 2));
 
   for (let i = 0; i < enemyCount; i++) {
     let placed = false;
@@ -5506,7 +5598,7 @@ function populateStratum(
     isHistoricSite: Boolean(siteSultan),
   });
   const lootBudget = FLOOR_LOOT_BUDGETS[lootProfile];
-  const itemCount = randInt(state, lootBudget.looseMin, lootBudget.looseMax);
+  const itemCount = scaleForZoneSize(randInt(state, lootBudget.looseMin, lootBudget.looseMax));
   for (let i = 0; i < itemCount; i++) {
     const pt = pickOne(state, floorCoords);
     const tpl = pickWeightedItemTemplate(state, {
@@ -5518,7 +5610,7 @@ function populateStratum(
     if (tpl) state.groundItems.push(createItemFromTemplate(state, tpl, pt.x, pt.y));
   }
   if (lootBudget.containerMax > 0) {
-    const containerCount = randInt(state, lootBudget.containerMin, lootBudget.containerMax);
+    const containerCount = scaleForZoneSize(randInt(state, lootBudget.containerMin, lootBudget.containerMax));
     placeDungeonContainers(state, floorCoords, spawn, occupied, containerCount, {
       biome,
       landmarkId,
@@ -7603,9 +7695,11 @@ export function createInitialTobState(
     biomeTint: startTile.color,
     factionRep,
     activeTradeNpcId: null,
+    mapW: map.mapW,
+    mapH: map.mapH,
     tiles: map.tiles,
-    visible: new Uint8Array(MAP_W * MAP_H),
-    explored: new Uint8Array(MAP_W * MAP_H),
+    visible: new Uint8Array(map.mapW * map.mapH),
+    explored: new Uint8Array(map.mapW * map.mapH),
     player,
     enemies: [],
     groundItems: [],
@@ -10091,7 +10185,7 @@ export function performEnterZone(prev: TobGameState): TobGameState {
   if (cached) {
     state.zoneName = cached.zoneName;
     state.biomeTint = cached.biomeTint;
-    state.tiles = cached.tiles;
+    installZoneMap(state, cached.tiles, cached.mapW, cached.mapH);
     state.explored = new Uint8Array(cached.explored);
     const residentEnemies = (cached.enemies || []).filter((e) => !e.isFollower);
     state.groundItems = cached.groundItems;
@@ -10140,7 +10234,7 @@ export function performEnterZone(prev: TobGameState): TobGameState {
 
   state.zoneName = `${owTile.name} (Surface)`;
   state.biomeTint = owTile.color;
-  state.tiles = map.tiles;
+  installZoneMap(state, map.tiles, map.mapW, map.mapH);
   state.explored = new Uint8Array(MAP_W * MAP_H);
   state.player.x = map.spawn.x;
   state.player.y = map.spawn.y;
@@ -10210,6 +10304,8 @@ export function performExitToOverworld(prev: TobGameState): TobGameState {
       subX: curSubX,
       subY: curSubY,
       depth: state.depth,
+      mapW: MAP_W,
+      mapH: MAP_H,
       tiles: state.tiles,
       explored: new Uint8Array(state.explored),
       enemies: residents,
@@ -11535,7 +11631,21 @@ export function hasVisibleHostile(state: TobGameState): boolean {
 // ============================================================================
 // Player Actions
 // ============================================================================
+/**
+ * Phase 24A: makes `tiles` the live local map, binds the engine to its size and resizes `visible`.
+ * Every zone change goes through here; `explored` is the caller's to set (fresh or from the cache).
+ */
+function installZoneMap(state: TobGameState, tiles: TileCell[], mapW?: number, mapH?: number): void {
+  const d = mapW && mapH && tiles.length === mapW * mapH ? { w: mapW, h: mapH } : inferMapDims(tiles.length);
+  state.tiles = tiles;
+  state.mapW = d.w;
+  state.mapH = d.h;
+  bindMapDims(d.w, d.h);
+  state.visible = new Uint8Array(d.w * d.h);
+}
+
 function cloneForMutation(prev: TobGameState): TobGameState {
+  bindStateMap(prev);
   return {
     ...prev,
     // Phase 13.2: copy every cell so in-place writes to liquid / fireTurns / iceTurns / kind on the
@@ -12969,6 +13079,8 @@ function warpPlayerViaVortex(state: TobGameState, targetDepth: number): void {
       subX: curSubX,
       subY: curSubY,
       depth: state.depth,
+      mapW: MAP_W,
+      mapH: MAP_H,
       tiles: state.tiles,
       explored: new Uint8Array(state.explored),
       enemies: departingResidents,
@@ -12987,7 +13099,7 @@ function warpPlayerViaVortex(state: TobGameState, targetDepth: number): void {
   if (cachedDest) {
     state.zoneName = cachedDest.zoneName;
     state.biomeTint = cachedDest.biomeTint;
-    state.tiles = cachedDest.tiles;
+    installZoneMap(state, cachedDest.tiles, cachedDest.mapW, cachedDest.mapH);
     state.explored = new Uint8Array(cachedDest.explored);
     state.groundItems = cachedDest.groundItems;
     const residentDest = (cachedDest.enemies || []).filter((e) => !e.isFollower);
@@ -13015,7 +13127,7 @@ function warpPlayerViaVortex(state: TobGameState, targetDepth: number): void {
       buildZoneGenContext(owTile, state.sultans, curSubX, curSubY)
     );
     const subTag = curSubX === 1 && curSubY === 1 ? '' : ` [${curSubX},${curSubY}]`;
-    state.tiles = map.tiles;
+    installZoneMap(state, map.tiles, map.mapW, map.mapH);
     state.explored = new Uint8Array(MAP_W * MAP_H);
     state.zoneName =
       nextDepth >= 6
@@ -13099,6 +13211,8 @@ export function performStairs(prev: TobGameState, direction: 'down' | 'up'): Tob
       subX: curSubX,
       subY: curSubY,
       depth: prev.depth,
+      mapW: MAP_W,
+      mapH: MAP_H,
       tiles: state.tiles,
       explored: new Uint8Array(state.explored),
       enemies: departingResidents,
@@ -13118,7 +13232,7 @@ export function performStairs(prev: TobGameState, direction: 'down' | 'up'): Tob
   if (cachedDest) {
     state.zoneName = cachedDest.zoneName;
     state.biomeTint = cachedDest.biomeTint;
-    state.tiles = cachedDest.tiles;
+    installZoneMap(state, cachedDest.tiles, cachedDest.mapW, cachedDest.mapH);
     state.explored = new Uint8Array(cachedDest.explored);
     state.groundItems = cachedDest.groundItems;
     const residentDest = (cachedDest.enemies || []).filter((e) => !e.isFollower);
@@ -13154,7 +13268,7 @@ export function performStairs(prev: TobGameState, direction: 'down' | 'up'): Tob
       buildZoneGenContext(owTile, state.sultans, curSubX, curSubY)
     );
     const subTag = curSubX === 1 && curSubY === 1 ? '' : ` [${curSubX},${curSubY}]`;
-    state.tiles = map.tiles;
+    installZoneMap(state, map.tiles, map.mapW, map.mapH);
     state.explored = new Uint8Array(MAP_W * MAP_H);
     state.zoneName =
       nextDepth === 0
@@ -13271,6 +13385,7 @@ export function performAutoExploreStep(prev: TobGameState): { state: TobGameStat
  * [0, 0] means "gather here" (G). Containers are opened by bumping, so the step may point at furniture.
  */
 export function getAutoExploreStep(state: TobGameState, ignoreActors = false): [number, number] | null {
+  bindStateMap(state);
   if (state.gameOver || state.viewMode !== 'local' || hasVisibleHostile(state)) return null;
 
   const startX = state.player.x;
@@ -13677,7 +13792,7 @@ export interface TobSaveMeta {
   savedAt: number;
 }
 
-function buildBaseTilesForZone(
+export function buildBaseTilesForZone(
   seed: string,
   owX: number,
   owY: number,
@@ -13685,10 +13800,11 @@ function buildBaseTilesForZone(
   subY: number,
   depth: number,
   biome: OverworldBiome,
-  ctx?: ZoneGenContext
+  ctx?: ZoneGenContext,
+  dims: MapDims = getZoneDims(depth)
 ): TileCell[] {
   const rng = { rngState: hashSeed(getSubScreenSeed(seed, owX, owY, subX, subY, depth)) };
-  return generateStratumMap(rng, depth, biome, ctx).tiles;
+  return withMapDims(MAP_W, MAP_H, () => generateStratumMap(rng, depth, biome, ctx, dims).tiles);
 }
 
 export function serializeTobPayload(state: TobGameState): { meta: TobSaveMeta; payload: Record<string, any> } {
@@ -13712,6 +13828,7 @@ export function serializeTobPayload(state: TobGameState): { meta: TobSaveMeta; p
     const depth = z.depth ?? parsedCoords?.depth ?? 0;
     const owTile = state.overworld[owIdxOf(owX, owY)];
     const biome = (z.biome ?? getSubScreenBiome(owTile?.biome || 'bone_jungle', subX, subY, owTile?.originBiome)) as OverworldBiome;
+    const zDims = getMapDims(z);
     const baseTiles = buildBaseTilesForZone(
       state.seed,
       owX,
@@ -13720,9 +13837,10 @@ export function serializeTobPayload(state: TobGameState): { meta: TobSaveMeta; p
       subY,
       depth,
       biome,
-      buildZoneGenContext(owTile, state.sultans, subX, subY)
+      buildZoneGenContext(owTile, state.sultans, subX, subY),
+      zDims
     );
-    compressedCache[k] = compressZoneRecord(z, baseTiles, { owX, owY, subX, subY, depth, biome });
+    compressedCache[k] = compressZoneRecord(z, baseTiles, { owX, owY, subX, subY, depth, biome, mapW: zDims.w, mapH: zDims.h });
   }
 
   const payload = {
@@ -13734,6 +13852,10 @@ export function serializeTobPayload(state: TobGameState): { meta: TobSaveMeta; p
       visible: [],
       exploredB64: packBitArray(state.explored),
       exploredLen: state.explored.length,
+      ...(() => {
+        const d = getMapDims(state);
+        return { mapW: d.w, mapH: d.h };
+      })(),
       explored: [],
       zoneCacheCompressed: compressedCache,
       zoneCache: {},
@@ -13933,6 +14055,11 @@ export function retuneSavedItem<T extends { name?: string; kind?: string }>(it: 
 export function hydrateTobPayload(parsed: any): TobGameState | null {
   if (!parsed || !parsed.state) return null;
   const s = parsed.state;
+  // Phase 24A: bind the saved map's own size first (saves from before it were all 40x25).
+  const liveDims = getMapDims(s);
+  s.mapW = liveDims.w;
+  s.mapH = liveDims.h;
+  bindMapDims(liveDims.w, liveDims.h);
   // Two blades once shared the name Vibrokhopesh; the one that never vibrated is the Resonant Khopesh.
   const rename = (it: any) =>
     it.kind === 'weapon' && !it.isVibro && /(^|\s)Vibrokhopesh$/.test(it.name ?? '') ? { ...it, name: it.name.replace('Vibrokhopesh', 'Resonant Khopesh') } : it;
@@ -14048,19 +14175,26 @@ export function hydrateTobPayload(parsed: any): TobGameState | null {
         rec.subY,
         rec.depth,
         (rec.biome || 'bone_jungle') as OverworldBiome,
-        buildZoneGenContext(owTile, s.sultans, rec.subX, rec.subY)
+        buildZoneGenContext(owTile, s.sultans, rec.subX, rec.subY),
+        rec.mapW && rec.mapH ? { w: rec.mapW, h: rec.mapH } : { w: LEGACY_MAP_W, h: LEGACY_MAP_H }
       );
       const decompressed = decompressZoneRecord(rec, baseTiles);
+      const recDims = getMapDims({ mapW: rec.mapW, mapH: rec.mapH, tiles: baseTiles });
       restoredCache[k] = {
         ...settleZone(decompressed),
+        mapW: recDims.w,
+        mapH: recDims.h,
         biome: decompressed.biome as OverworldBiome,
         enemies: (decompressed.enemies || []).map(hydrateActor),
       };
     }
   } else if (s.zoneCache && typeof s.zoneCache === 'object') {
     for (const [k, z] of Object.entries<any>(s.zoneCache)) {
+      const zDims = getMapDims(z);
       restoredCache[k] = {
         ...settleZone(z),
+        mapW: zDims.w,
+        mapH: zDims.h,
         explored: new Uint8Array(z.explored || []),
         enemies: (z.enemies || []).map(hydrateActor),
       };
@@ -15713,6 +15847,8 @@ export function performActivateRecoiler(prev: TobGameState): TobGameState {
       [curKey]: {
         zoneName: state.zoneName,
         biomeTint: state.biomeTint,
+        mapW: MAP_W,
+        mapH: MAP_H,
         tiles: state.tiles,
         explored: new Uint8Array(state.explored),
         enemies: state.enemies,
@@ -15918,6 +16054,176 @@ export function performRedeemCreditWedge(prev: TobGameState, itemId: string): To
 // ============================================================================
 // Phase 2.4: Built-Out Oakhaven, Architectural Vaults, Ranged AI & Stratum -5 Boss
 // ============================================================================
+/** Phase 24A: whether the live map is larger than the 40x25 frame towns and landmarks are drawn for. */
+function isFramedMap(): boolean {
+  return MAP_W !== LEGACY_MAP_W || MAP_H !== LEGACY_MAP_H;
+}
+
+/**
+ * Phase 24A: where a 40x25 town or landmark frame sits on the live map: centred, or at (0, 0) on a legacy map.
+ * Town residents, the pickaxe and every other spot a layout names in frame coordinates shift by this.
+ */
+export function getSetPieceFrame(): { ox: number; oy: number } {
+  return {
+    ox: Math.max(0, Math.floor((MAP_W - LEGACY_MAP_W) / 2)),
+    oy: Math.max(0, Math.floor((MAP_H - LEGACY_MAP_H) / 2)),
+  };
+}
+
+/**
+ * Phase 24A: draws a town or landmark on a 40x25 frame exactly as before, then sets it in the middle of the
+ * live map. The frame's outermost ring (its old map border) is dropped so the town opens onto the country
+ * around it, every pocket is joined back to the main ground (carving wild rock, never the frame), and a
+ * town's outskirts stay dry: its water is the cistern's, not free puddles.
+ */
+function frameLegacySetPiece(
+  rng: { rngState: number },
+  tiles: TileCell[],
+  depth: number,
+  biome: OverworldBiome,
+  ctx?: ZoneGenContext
+): {
+  spawn: { x: number; y: number };
+  stairsDown: { x: number; y: number };
+  stairsUp: { x: number; y: number };
+  floorCoords: Array<{ x: number; y: number }>;
+} {
+  const W = MAP_W;
+  const H = MAP_H;
+  const FW = LEGACY_MAP_W;
+  const FH = LEGACY_MAP_H;
+  const { ox, oy } = getSetPieceFrame();
+  const sub: TileCell[] = new Array(FW * FH);
+  const subFloors: Array<{ x: number; y: number }> = [];
+  for (let y = 0; y < FH; y++) {
+    for (let x = 0; x < FW; x++) {
+      sub[y * FW + x] = { ...tiles[(y + oy) * W + (x + ox)] };
+      if (sub[y * FW + x].kind === 'floor') subFloors.push({ x, y });
+    }
+  }
+  const mid = { x: Math.floor(FW / 2), y: Math.floor(FH / 2) };
+  const built = withMapDims(FW, FH, () =>
+    applyArchitecturalSetPieces(rng, sub, depth, biome, mid, mid, mid, subFloors, ctx)
+  );
+  const inFrame = (x: number, y: number) => x > ox && y > oy && x < ox + FW - 1 && y < oy + FH - 1;
+  for (let y = 1; y < FH - 1; y++) {
+    for (let x = 1; x < FW - 1; x++) tiles[(y + oy) * W + (x + ox)] = sub[y * FW + x];
+  }
+  for (let i = 0; i < tiles.length; i++) {
+    const x = i % W;
+    const y = Math.floor(i / W);
+    if (inFrame(x, y)) continue;
+    // The country's own stairs were placed before the frame: the frame's stairs are the zone's.
+    if (tiles[i].kind === 'stairs_up' || tiles[i].kind === 'stairs_down') tiles[i] = { ...tiles[i], kind: 'floor' };
+    if (biome === 'settlement' && tiles[i].liquid) tiles[i] = { ...tiles[i], liquid: null };
+  }
+
+  // Join every pocket of open ground to the spawn's, cheapest through wild rock (Dijkstra, no RNG).
+  const spawn = { x: built.spawn.x + ox, y: built.spawn.y + oy };
+  const open = (i: number) => isZoneTileWalkable(tiles[i]) || tiles[i].kind === 'door';
+  const region = new Int32Array(W * H).fill(-1);
+  const flood = (start: number, id: number) => {
+    const q = [start];
+    region[start] = id;
+    for (let k = 0; k < q.length; k++) {
+      const cx = q[k] % W;
+      const cy = Math.floor(q[k] / W);
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = cx + dx;
+        const ny = cy + dy;
+        if (nx <= 0 || ny <= 0 || nx >= W - 1 || ny >= H - 1) continue;
+        const ni = ny * W + nx;
+        if (region[ni] === -1 && open(ni)) {
+          region[ni] = id;
+          q.push(ni);
+        }
+      }
+    }
+  };
+  flood(spawn.y * W + spawn.x, 0);
+  for (let i = 0; i < W * H; i++) {
+    const x = i % W;
+    const y = Math.floor(i / W);
+    if (region[i] !== -1 || x <= 0 || y <= 0 || x >= W - 1 || y >= H - 1 || !open(i)) continue;
+    // Shortest carve from this pocket to ground already joined. Frame cells cost far more than wild rock.
+    const pocket: number[] = [];
+    const pq = [i];
+    const mark = new Uint8Array(W * H);
+    mark[i] = 1;
+    for (let k = 0; k < pq.length; k++) {
+      pocket.push(pq[k]);
+      const px = pq[k] % W;
+      const py = Math.floor(pq[k] / W);
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = px + dx;
+        const ny = py + dy;
+        if (nx <= 0 || ny <= 0 || nx >= W - 1 || ny >= H - 1) continue;
+        const ni = ny * W + nx;
+        if (!mark[ni] && region[ni] === -1 && open(ni)) {
+          mark[ni] = 1;
+          pq.push(ni);
+        }
+      }
+    }
+    if (pocket.every((c) => inFrame(c % W, Math.floor(c / W)))) {
+      // Sealed by the layout itself (a vault behind its door): left as drawn.
+      for (const c of pocket) region[c] = -2;
+      continue;
+    }
+    const dist = new Float64Array(W * H).fill(Infinity);
+    const from = new Int32Array(W * H).fill(-1);
+    const frontier: number[] = [];
+    for (const c of pocket) {
+      dist[c] = 0;
+      frontier.push(c);
+    }
+    let reached = -1;
+    while (frontier.length > 0) {
+      let best = 0;
+      for (let k = 1; k < frontier.length; k++) if (dist[frontier[k]] < dist[frontier[best]]) best = k;
+      const cur = frontier.splice(best, 1)[0];
+      if (region[cur] === 0) {
+        reached = cur;
+        break;
+      }
+      const px = cur % W;
+      const py = Math.floor(cur / W);
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = px + dx;
+        const ny = py + dy;
+        if (nx <= 0 || ny <= 0 || nx >= W - 1 || ny >= H - 1) continue;
+        const ni = ny * W + nx;
+        const step = open(ni) ? 0.01 : inFrame(nx, ny) ? 60 : 1;
+        if (dist[cur] + step < dist[ni]) {
+          if (dist[ni] === Infinity) frontier.push(ni);
+          dist[ni] = dist[cur] + step;
+          from[ni] = cur;
+        }
+      }
+    }
+    for (let c = reached; c !== -1; c = from[c]) {
+      if (!open(c)) tiles[c] = { kind: 'floor', liquid: null, glyphVariant: tiles[c].glyphVariant ?? 0 };
+    }
+    for (const c of pocket) region[c] = 0;
+    flood(spawn.y * W + spawn.x, 0);
+  }
+  assignWallMaterials(tiles, depth, biome);
+
+  const floorCoords: Array<{ x: number; y: number }> = [];
+  for (const f of built.floorCoords) floorCoords.push({ x: f.x + ox, y: f.y + oy });
+  for (let y = 2; y < H - 2; y++) {
+    for (let x = 2; x < W - 2; x++) {
+      if (!inFrame(x, y) && tiles[y * W + x].kind === 'floor') floorCoords.push({ x, y });
+    }
+  }
+  return {
+    spawn,
+    stairsDown: { x: built.stairsDown.x + ox, y: built.stairsDown.y + oy },
+    stairsUp: { x: built.stairsUp.x + ox, y: built.stairsUp.y + oy },
+    floorCoords,
+  };
+}
+
 function applyArchitecturalSetPieces(
   rng: { rngState: number },
   tiles: TileCell[],
@@ -15934,6 +16240,12 @@ function applyArchitecturalSetPieces(
   stairsUp: { x: number; y: number };
   floorCoords: Array<{ x: number; y: number }>;
 } {
+  // Phase 24A: towns and named landmarks are drawn for a 40x25 frame. On a larger map they are drawn at that
+  // size and set in the middle of the wider country around them (identical layouts, just more room).
+  if (depth === 0 && (biome === 'settlement' || ctx?.landmarkId) && isFramedMap()) {
+    return frameLegacySetPiece(rng, tiles, depth, biome, ctx);
+  }
+
   const cx = Math.floor(MAP_W / 2);
   const cy = Math.floor(MAP_H / 2);
 
@@ -16387,6 +16699,7 @@ export function checkShot(
   ty: number,
   style: ShotStyle = 'bolt'
 ): ShotCheck {
+  bindStateMap(state);
   const bodies = new Map<number, TobActor>();
   if (style !== 'lob') {
     for (const a of [state.player, ...state.enemies]) {
@@ -17593,6 +17906,8 @@ function performScreenEdgeTransition(
       subX: curSubX,
       subY: curSubY,
       depth: state.depth,
+      mapW: MAP_W,
+      mapH: MAP_H,
       tiles: state.tiles,
       explored: new Uint8Array(state.explored),
       enemies: departingResidents,
@@ -17602,6 +17917,7 @@ function performScreenEdgeTransition(
     },
   };
 
+  const srcDims = getMapDims(state);
   state.owX = edge.owX;
   state.owY = edge.owY;
   state.subX = edge.subX;
@@ -17620,7 +17936,10 @@ function performScreenEdgeTransition(
   if (cached) {
     state.zoneName = cached.zoneName;
     state.biomeTint = cached.biomeTint;
-    state.tiles = cached.tiles;
+    installZoneMap(state, cached.tiles, cached.mapW, cached.mapH);
+    const landing = rescaleEdgeEntry(nx, ny, srcDims.w, srcDims.h, state.mapW!, state.mapH!);
+    edge.entryX = landing.x;
+    edge.entryY = landing.y;
     state.explored = new Uint8Array(cached.explored);
     state.groundItems = cached.groundItems;
     state.enemies = (cached.enemies || []).filter((e) => !e.isFollower);
@@ -17635,7 +17954,10 @@ function performScreenEdgeTransition(
       buildZoneGenContext(destOwTile, state.sultans, state.subX, state.subY)
     );
     const subTag = state.subX === 1 && state.subY === 1 ? '' : ` [${state.subX},${state.subY}]`;
-    state.tiles = map.tiles;
+    installZoneMap(state, map.tiles, map.mapW, map.mapH);
+    const landing = rescaleEdgeEntry(nx, ny, srcDims.w, srcDims.h, map.mapW, map.mapH);
+    edge.entryX = landing.x;
+    edge.entryY = landing.y;
     state.explored = new Uint8Array(MAP_W * MAP_H);
     state.zoneName =
       state.depth === 0
@@ -17910,6 +18232,7 @@ export interface TravelTarget {
 
 /** Places the pilgrim already knows: in a zone, ways out, people, shrines, stores and loot; on the map, every marked site. */
 export function getTravelTargets(state: TobGameState): TravelTarget[] {
+  bindStateMap(state);
   const out: TravelTarget[] = [];
   const onMap = state.viewMode === 'overworld';
   const fromX = onMap ? state.owX : state.player.x;
@@ -17964,6 +18287,7 @@ export function getClickWalkPath(
   goalX: number,
   goalY: number
 ): GridPoint[] {
+  bindStateMap(state);
   if (state.gameOver || state.viewMode !== 'local' || !inBounds(goalX, goalY)) return [];
   if (state.explored[idxOf(goalX, goalY)] !== 1) return [];
 

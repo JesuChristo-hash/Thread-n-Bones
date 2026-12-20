@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
-import { idxOf, inBounds, isOpaqueTile, MAP_H, MAP_W, TobGameState } from '../utils/tobEngine';
+import { bindStateMap, idxOf, inBounds, isOpaqueTile, TobGameState } from '../utils/tobEngine';
+import { getViewBounds, TobCamera, tileToScreen } from '../utils/tob/tobCamera';
 import {
   addEffects,
   AMBIENT_FRAME_MS,
@@ -20,12 +21,12 @@ const NO_SHOTS: never[] = [];
  */
 export const TobEffectsLayer: React.FC<{
   game: TobGameState;
-  tileW: number;
-  tileH: number;
+  /** Phase 24A: the playfield's camera; effects are drawn in map pixels shifted by it, like the map. */
+  camera: TobCamera;
   motion: boolean;
   /** Changes when the playfield is resized. */
   redrawKey: number;
-}> = ({ game, tileW, tileH, motion, redrawKey }) => {
+}> = ({ game, camera, motion, redrawKey }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const effectsRef = useRef<TobEffect[]>([]);
   const seenRef = useRef<{ popups: unknown; zone: string }>({ popups: null, zone: '' });
@@ -34,22 +35,29 @@ export const TobEffectsLayer: React.FC<{
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext('2d');
     if (!canvas || !ctx) return;
-    const w = MAP_W * tileW;
-    const h = MAP_H * tileH;
+    bindStateMap(game);
+    const { tileW, tileH } = camera;
+    const w = camera.cols * tileW;
+    const h = camera.rows * tileH;
     const shown = canvas.getBoundingClientRect();
     const res = Math.max(1, Math.min(4, Math.ceil((shown.width * (window.devicePixelRatio || 1)) / w - 0.05)));
     if (canvas.width !== w * res || canvas.height !== h * res) {
       canvas.width = w * res;
       canvas.height = h * res;
     }
-    ctx.setTransform(res, 0, 0, res, 0, 0);
+    const origin = tileToScreen(camera, 0, 0);
+    ctx.setTransform(res, 0, 0, res, origin.x * res, origin.y * res);
+    // Clears in map pixels: exactly the rectangle the view shows.
+    const clearView = () => ctx.clearRect(camera.x * tileW, camera.y * tileH, w, h);
 
     const local = game.viewMode === 'local';
     const grid: EffectGrid = {
       tileW,
       tileH,
-      cols: MAP_W,
-      rows: MAP_H,
+      cols: camera.cols,
+      rows: camera.rows,
+      viewX: camera.x,
+      viewY: camera.y,
       isVisible: (x, y) => inBounds(x, y) && game.visible[idxOf(x, y)] === 1,
     };
 
@@ -63,7 +71,7 @@ export const TobEffectsLayer: React.FC<{
 
     if (!local || !motion) {
       effectsRef.current = [];
-      ctx.clearRect(0, 0, w, h);
+      clearView();
       if (local) {
         const stacked = new Map<string, number>();
         for (const pop of game.recentPopups) {
@@ -77,8 +85,9 @@ export const TobEffectsLayer: React.FC<{
     }
 
     const ambient: AmbientTile[] = [];
-    for (let y = 0; y < MAP_H; y++) {
-      for (let x = 0; x < MAP_W; x++) {
+    const cull = getViewBounds(camera);
+    for (let y = cull.y0; y <= cull.y1; y++) {
+      for (let x = cull.x0; x <= cull.x1; x++) {
         const i = idxOf(x, y);
         const t = game.tiles[i];
         if (game.visible[i] !== 1 || isOpaqueTile(t.kind)) continue;
@@ -95,7 +104,7 @@ export const TobEffectsLayer: React.FC<{
     const frame = () => {
       const now = performance.now();
       effectsRef.current = effectsRef.current.filter((e) => e.born + e.life > now);
-      ctx.clearRect(0, 0, w, h);
+      clearView();
       drawAmbient(ctx, grid, ambient, now);
       drawEffects(ctx, grid, effectsRef.current, now);
       if (effectsRef.current.length > 0) raf = requestAnimationFrame(frame);
@@ -106,7 +115,7 @@ export const TobEffectsLayer: React.FC<{
       cancelAnimationFrame(raf);
       window.clearTimeout(timer);
     };
-  }, [game, tileW, tileH, motion, redrawKey]);
+  }, [game, camera, motion, redrawKey]);
 
   return <canvas ref={canvasRef} data-tob-effects="1" className="absolute inset-0 w-full h-full block pointer-events-none" />;
 };
