@@ -32,12 +32,12 @@ export interface NachtWeaponTuning {
 }
 
 export const NACHT_WEAPON_STATS: Record<MegaWeaponId, NachtWeaponTuning> = {
-  PISTOL: { damage: 38, magSize: 10, maxReserve: 90, reloadSec: 1.10, boxWeight: 0 },
-  VOLT_STRIKER: { damage: 44, magSize: 24, maxReserve: 192, reloadSec: 1.50, boxWeight: 24 },
-  DEFRAGMENTER: { damage: 36, magSize: 8, maxReserve: 64, reloadSec: 1.85, boxWeight: 24 },
-  RAIL_MAGNUM: { damage: 155, magSize: 6, maxReserve: 54, reloadSec: 1.65, boxWeight: 22 },
-  ARC_LANCE: { damage: 84, magSize: 14, maxReserve: 112, reloadSec: 1.75, boxWeight: 18 },
-  EDISON_GUN: { damage: 225, magSize: 20, maxReserve: 140, reloadSec: 1.95, isWonder: true, boxWeight: 16 },
+  PISTOL: { damage: 26, magSize: 10, maxReserve: 90, reloadSec: 1.10, boxWeight: 0 },
+  VOLT_STRIKER: { damage: 32, magSize: 24, maxReserve: 192, reloadSec: 1.50, boxWeight: 24 },
+  DEFRAGMENTER: { damage: 28, magSize: 8, maxReserve: 64, reloadSec: 1.85, boxWeight: 24 },
+  RAIL_MAGNUM: { damage: 125, magSize: 6, maxReserve: 54, reloadSec: 1.65, boxWeight: 22 },
+  ARC_LANCE: { damage: 68, magSize: 14, maxReserve: 112, reloadSec: 1.75, boxWeight: 18 },
+  EDISON_GUN: { damage: 210, magSize: 20, maxReserve: 140, reloadSec: 1.95, isWonder: true, boxWeight: 16 },
 };
 
 export const NACHT_PAP_NAMES: Record<MegaWeaponId, string> = {
@@ -207,7 +207,7 @@ export interface NachtWaveConfig {
 export function computeNachtWaveConfig(round: number): NachtWaveConfig {
   const r = Math.max(1, Math.floor(round));
   const isHoundWave = r > 0 && r % 5 === 0;
-  const walkerHp = r <= 10 ? 65 + (r - 1) * 28 : Math.round(317 * Math.pow(1.09, r - 10));
+  const walkerHp = r <= 10 ? 135 + (r - 1) * 70 : Math.round(765 * Math.pow(1.09, r - 10));
   const houndHp = Math.round(walkerHp * 0.52);
   const heavyHp = Math.round(walkerHp * 2.25);
   const total = isHoundWave ? Math.min(16, 5 + Math.floor(r * 0.7)) : Math.min(44, Math.round(5 + r * 1.85));
@@ -373,7 +373,7 @@ export function seedNachtSession(geo: NachtGridLike | null | undefined): {
       nextPopupSeq: 1,
       weapons: ['PISTOL'],
       activeWeaponSlot: 0,
-      ammo: { PISTOL: { mag: pistolStats.magSize, reserve: pistolStats.maxReserve } },
+      ammo: { PISTOL: { mag: pistolStats.magSize, reserve: 30 } },
       mysteryBox: createInitialMysteryBoxState(),
       drops: [],
       nextDropSeq: 0,

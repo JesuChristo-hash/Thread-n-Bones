@@ -2020,11 +2020,11 @@ export default function FirstPersonTestScreen({
     weapons: ['PISTOL'],
     activeWeaponSlot: 0,
     activeMag: NACHT_WEAPON_STATS.PISTOL.magSize,
-    activeReserve: NACHT_WEAPON_STATS.PISTOL.maxReserve,
+    activeReserve: 30,
     weaponAmmos: {
       PISTOL: {
         mag: NACHT_WEAPON_STATS.PISTOL.magSize,
-        reserve: NACHT_WEAPON_STATS.PISTOL.maxReserve,
+        reserve: 30,
       },
     },
     doublePointsTimer: 0,
@@ -2159,11 +2159,11 @@ export default function FirstPersonTestScreen({
         weapons: [...seeded.session.weapons],
         activeWeaponSlot: seeded.session.activeWeaponSlot,
         activeMag: NACHT_WEAPON_STATS.PISTOL.magSize,
-        activeReserve: NACHT_WEAPON_STATS.PISTOL.maxReserve,
+        activeReserve: 30,
         weaponAmmos: {
           PISTOL: {
             mag: NACHT_WEAPON_STATS.PISTOL.magSize,
-            reserve: NACHT_WEAPON_STATS.PISTOL.maxReserve,
+            reserve: 30,
           },
         },
         doublePointsTimer: 0,
