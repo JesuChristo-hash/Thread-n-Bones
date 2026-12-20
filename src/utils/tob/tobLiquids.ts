@@ -1,5 +1,6 @@
 export type LiquidKind =
   | 'water'
+  | 'brackish_water'
   | 'blood'
   | 'oil'
   | 'acid'
@@ -27,6 +28,7 @@ export interface LiquidDef {
 
 export const ALL_LIQUID_KINDS: LiquidKind[] = [
   'water',
+  'brackish_water',
   'oil',
   'acid',
   'blood',
@@ -44,6 +46,14 @@ export const LIQUID_DEFS: Record<LiquidKind, LiquidDef> = {
     color: '#38bdf8',
     exotic: false,
     description: 'Life-giving currency. Extinguishes fire and solidifies lava.',
+  },
+  brackish_water: {
+    id: 'brackish_water',
+    label: 'Brackish Water',
+    shortLabel: 'Brackish',
+    color: '#6b8f71',
+    exotic: false,
+    description: 'Salt-sour and silty. Douses fire like any water, but drinking it parches more than it slakes. Boil it down at a campfire.',
   },
   oil: {
     id: 'oil',
@@ -176,7 +186,22 @@ export function getLiquidColor(liquid: TileLiquid | null | undefined): string {
 export function isConductiveLiquid(liquid: TileLiquid | null | undefined): boolean {
   if (!liquid || liquid.drams <= 0) return false;
   const mix = normalizeMixture(liquid);
-  return (mix.water ?? 0) > 0 || (mix.blood ?? 0) > 0 || (mix.acid ?? 0) > 0;
+  return (mix.water ?? 0) > 0 || (mix.brackish_water ?? 0) > 0 || (mix.blood ?? 0) > 0 || (mix.acid ?? 0) > 0;
+}
+
+/** Water in the physical sense: it douses fire, cools lava, freezes and conducts. Says nothing about drinking. */
+export function isWaterLike(kind: LiquidKind | null | undefined): boolean {
+  return kind === 'water' || kind === 'brackish_water';
+}
+
+/** Only fresh water slakes thirst and joins the hydration/currency ledger (`player.waterDrams`). */
+export function isPotableLiquid(kind: LiquidKind | null | undefined): boolean {
+  return kind === 'water';
+}
+
+/** Fresh drams a campfire boil recovers from brackish drams: half, rounded down, salt and silt left behind. */
+export function getBoiledYield(brackishDrams: number): number {
+  return Math.max(0, Math.floor(brackishDrams / 2));
 }
 
 // ── Phase 13.2: utility vessels ─────────────────────────────────────────────────
@@ -217,7 +242,7 @@ export const VESSEL_DEFS: Record<VesselKind, VesselDef> = {
     color: '#c08457',
     trait: 'standard',
     shatters: false,
-    safe: ['water', 'blood', 'oil', 'cloning_draught'],
+    safe: ['water', 'brackish_water', 'blood', 'oil', 'cloning_draught'],
     description: 'Tanned bladder with a bone stopper. Holds 16 drams of anything that will not eat leather.',
   },
   alloy_canteen: {
@@ -230,7 +255,7 @@ export const VESSEL_DEFS: Record<VesselKind, VesselDef> = {
     color: '#94a3b8',
     trait: 'sturdy',
     shatters: false,
-    safe: ['water', 'blood', 'oil', 'cloning_draught', 'warm_static'],
+    safe: ['water', 'brackish_water', 'blood', 'oil', 'cloning_draught', 'warm_static'],
     description: 'Dented two-wall alloy flask, 24 drams. Grounded seams keep static from crawling out; acid still pits it.',
   },
   glass_phial: {
@@ -243,7 +268,7 @@ export const VESSEL_DEFS: Record<VesselKind, VesselDef> = {
     color: '#bae6fd',
     trait: 'shatters',
     shatters: true,
-    safe: ['water', 'blood', 'oil', 'acid', 'cloning_draught', 'warm_static', 'lava', 'neutron_flux'],
+    safe: ['water', 'brackish_water', 'blood', 'oil', 'acid', 'cloning_draught', 'warm_static', 'lava', 'neutron_flux'],
     filledNoun: 'Phial',
     description: 'Wax-stoppered vitrified glass, 4 drams. Inert to acid and heat. Thrown, it bursts and spatters its contents.',
   },
@@ -257,7 +282,7 @@ export const VESSEL_DEFS: Record<VesselKind, VesselDef> = {
     color: '#a78bfa',
     trait: 'insulated',
     shatters: false,
-    safe: ['water', 'blood', 'oil', 'acid', 'cloning_draught', 'warm_static', 'lava', 'neutron_flux'],
+    safe: ['water', 'brackish_water', 'blood', 'oil', 'acid', 'cloning_draught', 'warm_static', 'lava', 'neutron_flux'],
     filledNoun: 'Thermos',
     description: 'Vacuum-walled cylinder sleeved in lead, 12 drams. Holds magma and degenerate flux without complaint.',
   },

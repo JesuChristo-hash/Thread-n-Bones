@@ -181,7 +181,7 @@ export function drawEffects(ctx: CanvasRenderingContext2D, grid: EffectGrid, eff
 export interface AmbientTile {
   x: number;
   y: number;
-  kind: 'fire' | 'water' | 'lava';
+  kind: 'fire' | 'water' | 'brackish' | 'lava';
 }
 
 function hash3(x: number, y: number, n: number): number {
@@ -199,11 +199,11 @@ export function drawAmbient(ctx: CanvasRenderingContext2D, grid: EffectGrid, til
   for (const { x, y, kind } of tiles) {
     const px = x * grid.tileW;
     const py = y * grid.tileH;
-    if (kind === 'water') {
+    if (kind === 'water' || kind === 'brackish') {
       // About one tile in eight glints, each for three beats, never all together.
       const glint = Math.floor(beat / 3 + hash3(x, y, 0) * 8);
       if (hash3(x, y, glint) > 0.125) continue;
-      ctx.fillStyle = 'rgba(224, 242, 254, 0.55)';
+      ctx.fillStyle = kind === 'water' ? 'rgba(224, 242, 254, 0.55)' : 'rgba(197, 214, 160, 0.4)';
       const gx = px + 3 + Math.floor(hash3(x, y, glint + 1) * (grid.tileW - 11));
       const gy = py + 4 + Math.floor(hash3(x, y, glint + 2) * (grid.tileH - 8));
       ctx.fillRect(gx, gy, 5, 1);

@@ -86,6 +86,17 @@ Qud figures come from wiki.cavesofqud.com; match the depth, keep the prose and l
   - Two blades were both called Vibrokhopesh, so a blueprint from the better one built the cheaper. The one that never vibrated is now the Resonant Khopesh, in old saves too.
   - Carbide Greaves and Vambraces cost three times as much as starter gear for the same 1 AV. They are now 2 AV, -1 DV.
 
+## Phase 22 — Core feel, survival and readability (done)
+
+- **Holding a key chugged.** OS key-repeat arrives faster than a turn renders, so held keys queued and stuttered. Repeats now step at most every 80ms on average, and never while the previous step is still unpainted; single taps are untouched. In tests, a key held 1.2 seconds at 60 repeats a second took 16 steps instead of 65, with no long tasks.
+- **Walking into walls broke them.** A pickaxe, a cracked wall, salt or a vault door was dug by any bump, held keys included. Bumping never digs now. Ctrl + direction, or `-` (Dig) then a direction, digs or smashes; the first workable wall bumped says so once. `-` exists because Ctrl+W closes a browser tab and Ctrl+arrows switch desktops on a Mac.
+- **Fresh water was everywhere.** Over half of all wild puddles were drinkable water, scooped straight into the reserve. Now `brackish_water` fills the marshes, brine reefs, salt canyons and three in four pools underground. It douses fire and cools lava like any water, but drinking it costs 15 thirst and may sicken you. A campfire boils it down to fresh at half yield. Rivers, ordinary surface puddles, landmark wells and every town cistern stay fresh. Seeds keep their layouts; only the water changes.
+- **The overworld started black.** Terrain, rivers and caravan roads are now drawn everywhere from turn 1; walked ground sits a shade brighter. Sultan sites stay hidden until charted, and hovering an uncharted one no longer shows its name (it did before, even in the fog).
+- **The Look card was thin.** It now shows a larger portrait, attitude, faction, difficulty, Lv, HP, AV/DV/MA, what they wield and wear, mutations, implants, severed limbs and status. Liquids say fresh, town water or undrinkable.
+- **Character screens were separate windows.** Skills, Equipment, Tinkering, Journal (the Sultan chronicle), Quests, Reputation and a new full Message Log share one tabbed window: `[`/`]` or a click to move, I/K/J/F to jump straight in. The sidebar's "Message log" heading opens the log tab.
+
+Phase 23 (next): the anatomical equipment screen, interactive containers, numbered dialogue, weapon wear.
+
 Left for later: a few older weapons are still beaten in every way by something cheaper (Brine-Salt Sabre, Coral Flensing Axe, Marrow Jaw-Axe, Obsidian Sun-Axe, Carbide Plate).
 
 Order: 16 changes combat fairness and 17 changes difficulty, so both come before adding companions, mods and items that would need rebalancing.

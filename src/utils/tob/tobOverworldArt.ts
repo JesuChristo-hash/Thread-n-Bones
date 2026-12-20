@@ -193,21 +193,6 @@ export const BIOME_GROUND: Record<OverworldBiome, string> = {
   settlement: '#12100a',
 };
 
-/** Faint survey-ink tint used for uncharted tiles, so the old "rumoured terrain" hint survives. */
-const BIOME_INK: Record<OverworldBiome, string> = {
-  salt_dunes: '#4a4230',
-  salt_canyons: '#4d2f22',
-  glass_steppe: '#3f3a24',
-  brine_reef: '#1e4242',
-  bone_jungle: '#24402f',
-  banana_grove: '#3b421c',
-  fungal_marshes: '#352547',
-  kiln_ruins: '#452a26',
-  mountains: '#38434c',
-  river: '#1c4256',
-  settlement: '#3f3a2c',
-};
-
 function drawDunes(ctx: Ctx, { r }: MotifInput): void {
   const dune = (cx: number, base: number, half: number, h: number) => {
     ctx.fillStyle = '#6f6040';
@@ -845,6 +830,9 @@ export interface OverworldArtView {
   seed: number;
 }
 
+/** Shade laid over overworld tiles the pilgrim has not walked. Terrain shows through; nothing secret is drawn. */
+export const UNWALKED_WASH = 'rgba(4, 7, 9, 0.34)';
+
 /** True once a Sultan site has been charted or walked; until then it must not show on the map. */
 export function isSiteCharted(t: OverworldTile): boolean {
   return typeof t.historicSiteSultanIdx === 'number' && Boolean(t.historicSiteRevealed || t.visited);
@@ -925,7 +913,7 @@ export function makeChannelTest(
 function drawWaterways(ctx: Ctx, v: OverworldArtView): void {
   const isWater = makeChannelTest(v.tiles, v.cols, v.rows);
   const cells = v.tiles
-    .filter((t) => t.visited && t.biome === 'river')
+    .filter((t) => t.biome === 'river')
     .map((t) => {
       const card = cardinalMask(t.x, t.y, v.cols, v.rows, isWater);
       const diag = diagonalMask(t.x, t.y, v.cols, v.rows, isWater);
@@ -975,7 +963,7 @@ function drawWaterways(ctx: Ctx, v: OverworldArtView): void {
 }
 
 function drawCaravanTracks(ctx: Ctx, v: OverworldArtView): void {
-  const walkable = (t: OverworldTile) => t.visited && t.biome !== 'river' && t.biome !== 'mountains';
+  const walkable = (t: OverworldTile) => t.biome !== 'river' && t.biome !== 'mountains';
   for (const track of getCaravanTracks(v.tiles, v.cols, v.rows, v.seed)) {
     for (let i = 0; i + 1 < track.length; i++) {
       const a = v.tiles[track[i]];
@@ -990,34 +978,6 @@ function drawCaravanTracks(ctx: Ctx, v: OverworldArtView): void {
   }
 }
 
-/** Uncharted ground: near-black, a little survey ink, and a sparse graticule. */
-function drawUncharted(ctx: Ctx, v: OverworldArtView, t: OverworldTile): void {
-  enterTile(ctx, v, t.x, t.y);
-  box(ctx, '#04070a', 0, 0, ART_UNITS, ART_UNITS);
-  const r = (n: number) => hashUnit(t.x * 13 + n, t.y * 29 + n, v.seed ^ 0x66);
-  const ink = BIOME_INK[t.biome];
-  ctx.globalAlpha = 0.6;
-  if (t.biome === 'mountains') {
-    const cx = 9 + r(0) * 6;
-    const cy = 9 + r(1) * 5;
-    line(ctx, ink, 1, [
-      [cx - 4.5, cy + 5],
-      [cx, cy - 1],
-      [cx + 4.5, cy + 5],
-    ]);
-  } else if (t.biome === 'river') {
-    curve(ctx, ink, 1, [5, 11], [8.5, 7.5], [12, 11]);
-    curve(ctx, ink, 1, [12, 11], [15.5, 14.5], [19, 11]);
-  } else {
-    for (let i = 0; i < 4; i++) box(ctx, ink, 2 + (i % 2) * 11 + r(i) * 8, 2 + (i >> 1) * 11 + r(10 + i) * 8, 1.3, 1.3);
-  }
-  ctx.globalAlpha = 1;
-  if (t.x % 5 === 0 && t.y % 5 === 0) {
-    box(ctx, '#1b2a31', 0, 0, 3, 0.9);
-    box(ctx, '#1b2a31', 0, 0, 0.9, 3);
-  }
-}
-
 /** The terrain layer: one pass per stage, each tile painted once per stage. Leaves the transform reset. */
 export function drawOverworldTerrain(ctx: Ctx, v: OverworldArtView): void {
   ctx.save();
@@ -1025,8 +985,8 @@ export function drawOverworldTerrain(ctx: Ctx, v: OverworldArtView): void {
   ctx.lineJoin = 'miter';
   const at = (x: number, y: number) => v.tiles[y * v.cols + x];
 
+  // Phase 22: the lie of the land is known from the start; only where you have walked is drawn at full value.
   for (const t of v.tiles) {
-    if (!t.visited) continue;
     enterTile(ctx, v, t.x, t.y);
     let ground = BIOME_GROUND[t.biome];
     if (t.biome === 'river') {
@@ -1061,7 +1021,13 @@ export function drawOverworldTerrain(ctx: Ctx, v: OverworldArtView): void {
   ctx.fillRect(0, 0, v.width, v.height);
   drawCaravanTracks(ctx, v);
 
-  for (const t of v.tiles) if (!t.visited) drawUncharted(ctx, v, t);
+  // Ground not yet walked sits a further step back. Sultan sites stay off the map until charted (isSiteCharted).
+  ctx.fillStyle = UNWALKED_WASH;
+  for (const t of v.tiles) {
+    if (t.visited) continue;
+    const [px, py, w, h] = tilePixelRect(v, t.x, t.y);
+    ctx.fillRect(px, py, w, h);
+  }
 
   for (const t of v.tiles) {
     const emblem = isSiteCharted(t)
@@ -1076,7 +1042,7 @@ export function drawOverworldTerrain(ctx: Ctx, v: OverworldArtView): void {
     drawEmblem(ctx, emblem, t.visited);
   }
 
-  // Survey line wherever charted ground meets the unknown.
+  // Survey line wherever walked ground meets ground not yet walked.
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   const lw = Math.max(1, Math.round(v.width / v.cols / 22));
   ctx.fillStyle = '#3f5c63';

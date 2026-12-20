@@ -369,6 +369,9 @@ import {
   takeLiquidFromPool,
   getLegacyVesselFor,
   describeVesselContents,
+  isWaterLike,
+  isPotableLiquid,
+  getBoiledYield,
 } from './tob/tobLiquids';
 
 export {
@@ -1564,6 +1567,8 @@ export interface TobGameState {
   sultanNames?: number[];
   /** Phase 20: the Chrome Cherub is dead, and with it every Sanctum in Tob stands open. */
   cherubBroken?: boolean;
+  /** Phase 22: the one-time "Ctrl + direction digs" hint has been shown. */
+  digHintShown?: boolean;
   owX: number;
   owY: number;
   subX?: number;
@@ -3330,6 +3335,15 @@ const ENEMY_TEMPLATES: EnemyTemplate[] = [
   ...PHASE7_BESTIARY,
 ];
 
+/**
+ * Phase 22: the name an overworld tile goes by on the map. An uncharted Sultan site answers to its plain
+ * terrain, so hovering the revealed map never names a tomb before a shrine, a codex or a visit charts it.
+ */
+export function getOverworldTileName(t: OverworldTile): string {
+  const hiddenSite = typeof t.historicSiteSultanIdx === 'number' && !(t.historicSiteRevealed || t.visited);
+  return hiddenSite ? BIOME_META[t.biome].name : t.name;
+}
+
 const BIOME_META: Record<OverworldBiome, { name: string; glyph: string; color: string }> = {
   salt_dunes: { name: 'Salt Dunes', glyph: '~', color: '#e6d5a7' },
   bone_jungle: { name: 'Bone Jungle', glyph: 'T', color: '#86efac' },
@@ -4444,6 +4458,18 @@ function buildZoneGenContext(
   };
 }
 
+/**
+ * Phase 22: fresh water is scarce. Wild pools in the fungal marshes, on the brine reefs and in the salt
+ * canyons are brackish, and so are three in four pools underground. Rivers, other surface puddles and every
+ * town cistern stay fresh. Decided from the roll already made for the pool, so seeds keep their layouts.
+ */
+export function getWildWaterKind(depth: number, biome: OverworldBiome, lRoll: number): LiquidKind {
+  if (depth === 0) {
+    return biome === 'fungal_marshes' || biome === 'brine_reef' || biome === 'salt_canyons' ? 'brackish_water' : 'water';
+  }
+  return Math.floor(lRoll * 4096) % 4 === 0 ? 'water' : 'brackish_water';
+}
+
 function generateStratumMap(
   rng: { rngState: number },
   depth: number,
@@ -4619,7 +4645,7 @@ function generateStratumMap(
                       : lRoll < 0.9
                         ? 'oil'
                         : 'acid';
-          liquid = { kind: lKind, drams: randInt(rng, 5, 16) };
+          liquid = { kind: lKind === 'water' ? getWildWaterKind(depth, biome, lRoll) : lKind, drams: randInt(rng, 5, 16) };
         }
         tiles[i] = { kind, liquid, glyphVariant: randInt(rng, 0, 3) };
         floorCoords.push({ x, y });
@@ -10687,7 +10713,7 @@ function tickChemistryAndStatuses(state: TobGameState): void {
         if ((t.iceTurns ?? 0) > 0) {
           t.iceTurns = 0;
         }
-        if (t.liquid?.kind === 'water') {
+        if (isWaterLike(t.liquid?.kind)) {
           t.liquid = null;
           t.fireTurns = 0;
           continue;
@@ -10806,7 +10832,7 @@ function tickChemistryAndStatuses(state: TobGameState): void {
           }
         }
       }
-    } else if (tile.liquid?.kind === 'water') {
+    } else if (isWaterLike(tile.liquid?.kind)) {
       if (a.burnTurns > 0) {
         a.burnTurns = 0;
         if (a.isPlayer) pushLog(state, 'The water douses the flames.', 'info');
@@ -11252,7 +11278,7 @@ function advanceScheduler(state: TobGameState): void {
     }
     if (
       state.player.mutations.includes('brine_gills') &&
-      state.tiles[idxOf(state.player.x, state.player.y)].liquid?.kind === 'water' &&
+      isWaterLike(state.tiles[idxOf(state.player.x, state.player.y)].liquid?.kind) &&
       state.turn % 2 === 0 &&
       state.player.hp < state.player.maxHp
     ) {
@@ -11414,6 +11440,17 @@ export function performMoveOrAttack(
 
   if (forceAttack) {
     const fTile = state.tiles[idxOf(nx, ny)];
+    // Phase 22: digging is deliberate. A wall the pilgrim can work (pickaxe, cracked, salt, vault door) is dug.
+    const dig = getWallDig(state, fTile, nx, ny);
+    if (dig) {
+      damageWallTile(state, nx, ny, dig.damage, dig.source, false, false);
+      if (fTile.kind === 'vault_door' && !dig.hasPickaxe && dig.damage <= 3) {
+        pushLog(state, 'Tip: Wield a Mining Pickaxe, use Acid/Thermal grenades, or Phase through chrome doors.', 'info');
+      }
+      state.player.energy -= 100;
+      advanceScheduler(state);
+      return state;
+    }
     if (
       nx > 0 &&
       nx < MAP_W - 1 &&
@@ -11499,33 +11536,12 @@ export function performMoveOrAttack(
       return state;
     }
 
-    // Digging / breaching interior walls & sealed vault doors
-    if ((tile.kind === 'wall' || tile.kind === 'vault_door') && isInterior) {
-      const hasPickaxe = state.player.bodyParts.some((bp) => !bp.severed && bp.equipped?.isPickaxe);
-      const weapons = getActorWeapons(state.player);
-      const bestPV = weapons.reduce((acc, w) => Math.max(acc, w.pv), 3);
-      const alreadyCracked =
-        tile.wallHp !== undefined && tile.maxWallHp !== undefined && tile.wallHp < tile.maxWallHp;
-
-      const canStrForce = attrMod(getActorEffectiveStr(state.player)) >= 2;
-      if (hasPickaxe || tile.kind === 'vault_door' || alreadyCracked || (tile.material === 'salt' && (bestPV >= 8 || canStrForce))) {
-        const digDmg = getStrengthBreachDamage(state.player, tile.kind, hasPickaxe, bestPV, tile.material);
-        damageWallTile(
-          state,
-          nx,
-          ny,
-          digDmg,
-          hasPickaxe ? 'Your Mining Pickaxe' : 'Your strike',
-          false,
-          false
-        );
-        if (tile.kind === 'vault_door' && !hasPickaxe && digDmg <= 3) {
-          pushLog(state, 'Tip: Wield a Mining Pickaxe, use Acid/Thermal grenades, or Phase through chrome doors.', 'info');
-        }
-        state.player.energy -= 100;
-        advanceScheduler(state);
-        return state;
-      }
+    // Phase 22: walking into a wall never digs it, held keys and all. Digging takes Ctrl + direction (or the
+    // Dig key, then a direction); the first workable wall bumped says so once.
+    if (!state.digHintShown && getWallDig(state, tile, nx, ny)) {
+      state.digHintShown = true;
+      pushLog(state, 'This wall could be dug. Hold Ctrl with a direction (or press - then a direction) to dig or smash.', 'system');
+      return state;
     }
 
     return prev;
@@ -11703,7 +11719,9 @@ export function performPickup(prev: TobGameState): TobGameState {
         state.tiles[tIdx] = { ...state.tiles[tIdx], liquid: takeLiquidFromPool(cell.liquid, lKind, res.stored).remaining };
         pushLog(
           state,
-          `You bottle ${res.stored} drams of ${LIQUID_DEFS[lKind]?.label.toLowerCase() ?? lKind} into your vessels (pour, splash or throw from the pack).`,
+          lKind === 'brackish_water'
+            ? `You bottle ${res.stored} drams of brackish water. Not fit to drink: boil it at a campfire (C) for fresh.`
+            : `You bottle ${res.stored} drams of ${LIQUID_DEFS[lKind]?.label.toLowerCase() ?? lKind} into your vessels (pour, splash or throw from the pack).`,
           'loot'
         );
       }
@@ -13295,7 +13313,8 @@ export function describeTile(state: TobGameState, x: number, y: number, includeS
   parts.push(label);
 
   if (tile.liquid) {
-    parts.push(`${tile.liquid.drams} drams of ${LIQUID_DEFS[tile.liquid.kind]?.label.toLowerCase() ?? tile.liquid.kind}`);
+    const note = tile.liquid.kind === 'brackish_water' ? ' (not fit to drink)' : tile.civicWater ? ' (town water)' : '';
+    parts.push(`${tile.liquid.drams} drams of ${LIQUID_DEFS[tile.liquid.kind]?.label.toLowerCase() ?? tile.liquid.kind}${note}`);
   }
 
   return parts.join(' — ');
@@ -14132,7 +14151,7 @@ export function performThrowGrenade(
       }
       if (kind === 'thermal') {
         tile.iceTurns = 0;
-        if (tile.liquid?.kind === 'water') {
+        if (isWaterLike(tile.liquid?.kind)) {
           tile.liquid = null;
           state.recentPopups.push({ x: tx, y: ty, text: 'STEAM', color: '#e2e8f0' });
         } else {
@@ -14571,15 +14590,17 @@ function applyLiquidImpact(
   );
   const onSelf = targetX === state.player.x && targetY === state.player.y;
 
-  if (liquid === 'water') {
+  if (isWaterLike(liquid)) {
+    // Brackish water is still water to a fire or a lava flow; only a throat can tell the difference.
+    const wetName = liquid === 'water' ? 'fresh water' : 'brackish water';
     tile.fireTurns = 0;
     if (tile.liquid?.kind === 'lava') {
       tile.liquid = null;
-      log('Fresh water hisses against molten lava, solidifying it into walkable shale!', 'water');
+      log(`${liquid === 'water' ? 'Fresh' : 'Brackish'} water hisses against molten lava, solidifying it into walkable shale!`, 'water');
     } else {
       const hadAcid = (normalizeMixture(tile.liquid).acid ?? 0) > 0;
       if (hadAcid) tile.liquid = takeLiquidFromPool(tile.liquid, 'acid', 999).remaining;
-      tile.liquid = addLiquidToPool(tile.liquid, 'water', poolDrams);
+      tile.liquid = addLiquidToPool(tile.liquid, liquid, poolDrams);
       let doused = false;
       for (const a of targetActors) {
         if ((a.burnTurns ?? 0) > 0) doused = true;
@@ -14587,7 +14608,7 @@ function applyLiquidImpact(
         a.temp = Math.min(a.temp ?? 25, 22);
       }
       log(
-        `You ${verb} fresh water${doused ? ', dousing the flames' : ''}${hadAcid ? ' and rinsing the acid away' : ''} (${getMixtureSummary(tile.liquid)}).`,
+        `You ${verb} ${wetName}${doused ? ', dousing the flames' : ''}${hadAcid ? ' and rinsing the acid away' : ''} (${getMixtureSummary(tile.liquid)}).`,
         'water'
       );
     }
@@ -14703,7 +14724,7 @@ function applyLiquidImpact(
       pushLog(state, 'NEUTRON FLUX DETONATION! A micro-singularity shears through stone and flesh!', 'crit');
     }
   } else if (liquid === 'lava') {
-    if (tile.liquid?.kind === 'water' || (tile.iceTurns ?? 0) > 0) {
+    if (isWaterLike(tile.liquid?.kind) || (tile.iceTurns ?? 0) > 0) {
       tile.liquid = null;
       tile.iceTurns = 0;
       log('Molten lava hisses against water/ice and cools into walkable shale!', 'info');
@@ -14999,6 +15020,7 @@ export function performFillVessel(prev: TobGameState, vesselId: string): TobGame
 
 const DRINK_WARNINGS: Record<LiquidKind, string> = {
   water: '',
+  brackish_water: 'Salt and silt: it will leave you thirstier, and may turn your stomach. Boil it at a campfire first.',
   blood: 'Your stomach may not keep it down.',
   oil: 'It will not go down kindly.',
   acid: 'It will burn all the way down.',
@@ -15007,6 +15029,49 @@ const DRINK_WARNINGS: Record<LiquidKind, string> = {
   lava: 'This is a very bad idea.',
   warm_static: 'Your timeline will notice.',
 };
+
+/** Thirst one dram of brackish water adds (a waterskin sip resets at 35). */
+export const BRACKISH_THIRST = 15;
+/** Toughness save against a turned stomach after drinking brackish water. */
+export const BRACKISH_NAUSEA_DC = 12;
+/** Turns a campfire boil takes per fresh dram it yields (at least 10). */
+export const BOIL_TURNS_PER_DRAM = 5;
+
+/**
+ * Boil every dram of brackish water carried in vessels down to fresh water for the reserve, at half yield
+ * (`getBoiledYield`). Needs no hostiles in sight, like any campfire work, and takes time.
+ */
+export function performBoilBrackish(prev: TobGameState): TobGameState {
+  if (prev.gameOver || prev.viewMode !== 'local') return prev;
+  const state = cloneForMutation(prev);
+  if (hasVisibleHostile(prev)) {
+    pushLog(state, 'Cannot spark a campfire while hostiles are in sight!', 'damage');
+    return state;
+  }
+  const held = getCarriedLiquidDrams(state.player, 'brackish_water');
+  const fresh = getBoiledYield(held);
+  if (fresh <= 0) {
+    pushLog(state, 'You need at least 2 drams of brackish water in your vessels to boil anything worth drinking.', 'info');
+    return state;
+  }
+  state.player.inventory = state.player.inventory.map((it) =>
+    isVesselItem(it) && it.liquidKind === 'brackish_water' ? drainVessel(it, getVesselDrams(it)).item : it
+  );
+  if (state.player.flasks?.brackish_water) delete state.player.flasks.brackish_water;
+  state.player.waterDrams += fresh;
+  const turns = Math.max(10, fresh * BOIL_TURNS_PER_DRAM);
+  pushLog(state, `You boil ${held} drams of brackish water down to ${fresh} drams of fresh water, leaving a crust of salt in the pot.`, 'water');
+  state.pendingAudio.push('drink');
+  for (let i = 0; i < turns && !state.gameOver; i++) {
+    state.player.energy -= 100;
+    advanceScheduler(state);
+    if (hasVisibleHostile(state)) {
+      pushLog(state, 'Something hostile comes into view as the pot cools!', 'damage');
+      break;
+    }
+  }
+  return state;
+}
 
 /** Drink one dram from a vessel. Anything but water warns first and needs `confirm`. */
 export function performDrinkVessel(prev: TobGameState, vesselId: string, confirm = false): TobGameState {
@@ -15020,7 +15085,8 @@ export function performDrinkVessel(prev: TobGameState, vesselId: string, confirm
     return state;
   }
   const label = LIQUID_DEFS[liquid]?.label ?? liquid;
-  if (liquid !== 'water' && !confirm) {
+  const gillsDrinkBrine = liquid === 'brackish_water' && prev.player.mutations.includes('brine_gills');
+  if (!isPotableLiquid(liquid) && !gillsDrinkBrine && !confirm) {
     pushLog(state, `Drink ${label.toLowerCase()}? ${DRINK_WARNINGS[liquid]} Drink again to commit.`, 'damage');
     return state;
   }
@@ -15042,6 +15108,20 @@ export function performDrinkVessel(prev: TobGameState, vesselId: string, confirm
       const before = p.hp;
       p.hp = Math.min(p.maxHp, p.hp + 6);
       pushLog(state, `Your Spiced Brine Stew surges as you drink (+${p.hp - before} HP)!`, 'mutation');
+    }
+  } else if (liquid === 'brackish_water') {
+    if (gillsDrinkBrine) {
+      p.thirst = 0;
+      pushLog(state, `Your brine gills sieve the salt out. The ${v.name} gives you a clean dram.`, 'water');
+    } else {
+      // Phase 22: salt water parches. A dram of it costs more thirst than it slakes.
+      p.thirst += BRACKISH_THIRST;
+      if (rollToughnessSave(p, BRACKISH_NAUSEA_DC, rng).success) {
+        pushLog(state, 'Salt-sour and gritty. Your mouth is drier than before you drank.', 'damage');
+      } else {
+        p.poisonTurns = Math.max(p.poisonTurns ?? 0, 2);
+        pushLog(state, 'The brackish water turns your stomach and leaves you parched (nauseous).', 'damage');
+      }
     }
   } else if (liquid === 'blood') {
     p.thirst = Math.max(0, p.thirst - 10);
@@ -16454,6 +16534,33 @@ function assignWallMaterials(tiles: TileCell[], depth: number, biome: OverworldB
   }
 }
 
+/**
+ * Whether the pilgrim can dig the interior wall or vault door at (x, y), and how hard each blow lands.
+ * The same rules bump-digging used before Phase 22: a pickaxe, a vault door, a wall already cracked, or salt
+ * against a strong arm or a keen edge.
+ */
+export function getWallDig(
+  state: TobGameState,
+  tile: TileCell,
+  x: number,
+  y: number
+): { damage: number; source: string; hasPickaxe: boolean } | null {
+  const isInterior = x > 0 && y > 0 && x < MAP_W - 1 && y < MAP_H - 1;
+  if (!isInterior || (tile.kind !== 'wall' && tile.kind !== 'vault_door')) return null;
+  const hasPickaxe = state.player.bodyParts.some((bp) => !bp.severed && bp.equipped?.isPickaxe);
+  const bestPV = getActorWeapons(state.player).reduce((acc, w) => Math.max(acc, w.pv), 3);
+  const alreadyCracked = tile.wallHp !== undefined && tile.maxWallHp !== undefined && tile.wallHp < tile.maxWallHp;
+  const canStrForce = attrMod(getActorEffectiveStr(state.player)) >= 2;
+  const workable =
+    hasPickaxe || tile.kind === 'vault_door' || alreadyCracked || (tile.material === 'salt' && (bestPV >= 8 || canStrForce));
+  if (!workable) return null;
+  return {
+    damage: getStrengthBreachDamage(state.player, tile.kind, hasPickaxe, bestPV, tile.material),
+    source: hasPickaxe ? 'Your Mining Pickaxe' : 'Your strike',
+    hasPickaxe,
+  };
+}
+
 function damageWallTile(
   state: TobGameState,
   x: number,
@@ -17136,7 +17243,7 @@ export function triggerCustomMealEffect(state: TobGameState, trigger: CookingTri
         const ty = state.player.y + dy;
         if (!inBounds(tx, ty)) continue;
         const t = state.tiles[idxOf(tx, ty)];
-        if (t.liquid?.kind === 'water' || t.liquid?.kind === 'acid') {
+        if (isWaterLike(t.liquid?.kind) || t.liquid?.kind === 'acid') {
           t.iceTurns = Math.max(t.iceTurns ?? 0, 8);
         }
         for (const e of state.enemies) {

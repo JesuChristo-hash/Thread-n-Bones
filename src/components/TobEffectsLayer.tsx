@@ -86,6 +86,7 @@ export const TobEffectsLayer: React.FC<{
         else if ((t.iceTurns ?? 0) > 0 || !t.liquid) continue;
         else if (t.liquid.kind === 'lava') ambient.push({ x, y, kind: 'lava' });
         else if (t.liquid.kind === 'water') ambient.push({ x, y, kind: 'water' });
+        else if (t.liquid.kind === 'brackish_water') ambient.push({ x, y, kind: 'brackish' });
       }
     }
 

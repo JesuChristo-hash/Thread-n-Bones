@@ -84,6 +84,7 @@ export const ALL_WALL_MATERIALS: readonly WallMaterial[] = ['salt', 'stone', 'ch
 
 export const ALL_LIQUID_KINDS_ART: readonly LiquidKind[] = [
   'water',
+  'brackish_water',
   'blood',
   'oil',
   'acid',
@@ -472,6 +473,8 @@ export const HUT_WALL_PALETTE: WallArtPalette = {
 
 export const LIQUID_ART_PALETTES: Record<LiquidKind, LiquidArtPalette> = {
   water: { deep: '#092436', mid: '#134b6b', rim: '#38bdf8', glint: '#bae6fd' },
+  // Murky teal-olive: reads as water at a glance, never as the clear blue of a cistern.
+  brackish_water: { deep: '#0c1f1c', mid: '#28463a', rim: '#6b8f71', glint: '#b5c99a' },
   blood: { deep: '#2b090d', mid: '#63131b', rim: '#dc2626', glint: '#fca5a5' },
   oil: { deep: '#121110', mid: '#262321', rim: '#57534e', glint: '#a8a29e' },
   acid: { deep: '#172908', mid: '#345c10', rim: '#84cc16', glint: '#d9f99d' },
@@ -1713,6 +1716,7 @@ function drawLiquidTile(
     else if (v === 1) { pxRect(ctx, rim, 4, 6, 1, 1); pxRect(ctx, mid, 16, 19, 2, 1); }
     else if (v === 2) { pxRect(ctx, rim, 17, 19, 1, 1); pxRect(ctx, mid, 5, 5, 1, 1); }
     else { pxRect(ctx, rim, 16, 5, 2, 1); pxRect(ctx, mid, 4, 19, 1, 1); }
+    if (kind === 'brackish_water') drawBrackishScum(ctx, glint, rim, v, 6, 9, 16, 16);
     return;
   }
 
@@ -1799,6 +1803,28 @@ function drawLiquidTile(
     if (v === 0 || v === 3 || v === 6) {
       pxRect(ctx, glint, Math.max(ix0 + 1, wx2 + 1), wy2 - 1, 2, 1);
     }
+  }
+  if (kind === 'brackish_water') drawBrackishScum(ctx, glint, rim, v, ix0 + 2, iy0 + 2, ix1 - 3, iy1 - 3);
+}
+
+/** Salt scum and silt flecks floating on brackish water, so it never reads as a clean pool. */
+function drawBrackishScum(
+  ctx: Ctx,
+  scum: string,
+  silt: string,
+  variant: number,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number
+): void {
+  if (x1 - x0 < 3 || y1 - y0 < 3) return;
+  const w = x1 - x0;
+  const h = y1 - y0;
+  for (let i = 0; i < 3; i++) {
+    const fx = x0 + ((variant * 5 + i * 7) % w);
+    const fy = y0 + ((variant * 3 + i * 5) % h);
+    pxRect(ctx, i === 0 ? scum : silt, fx, fy, i === 2 ? 1 : 2, 1);
   }
 }
 

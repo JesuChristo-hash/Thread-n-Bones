@@ -2,6 +2,7 @@
  * Key remapping. A keymap is built only from swaps, so it is always a permutation: giving an action another
  * action's key hands that action the old key, and nothing can end up unreachable.
  * Digits, arrows, the number pad, Space, Tab, Enter, Esc, Backspace, comma, period and ? are fixed.
+ * Inside the character window, the physical [ and ] always cycle its tabs, whatever they are bound to.
  */
 export const REMAPPABLE_KEYS: ReadonlyArray<{ key: string; label: string }> = [
   { key: 'w', label: 'Move north' },
@@ -23,6 +24,7 @@ export const REMAPPABLE_KEYS: ReadonlyArray<{ key: string; label: string }> = [
   { key: 't', label: 'Throw grenade' },
   { key: 'p', label: 'Sprint' },
   { key: 'v', label: 'Blade stance' },
+  { key: '-', label: 'Dig / force (then a direction)' },
   { key: ';', label: 'Companions hold / follow' },
   { key: "'", label: 'Companions: gear' },
   { key: 'i', label: 'Inventory' },

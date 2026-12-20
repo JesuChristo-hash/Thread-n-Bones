@@ -160,6 +160,9 @@ import {
   performPourLiquid,
   performFillVessel,
   performDrinkVessel,
+  performBoilBrackish,
+  getOverworldTileName,
+  BOIL_TURNS_PER_DRAM,
   performSplashLiquid,
   getCarriedLiquidDrams,
   SPLASH_RANGE,
@@ -276,7 +279,7 @@ import { HAZARD_TIER_LABELS, PATROL_HATRED_THRESHOLD, getOverworldHazardTier } f
 import { GRUDGE_FADE_PER_DAY } from '../utils/tob/tobFactions';
 import { TobCompanionWindow } from './TobCompanionWindow';
 import { REMAPPABLE_KEYS, TobKeymap, bindKey, isAssignableKey, keyForAction, parseKeymap, translateKey } from '../utils/tob/tobKeymap';
-import { getVesselBlurb } from '../utils/tob/tobLiquids';
+import { getBoiledYield, getVesselBlurb } from '../utils/tob/tobLiquids';
 import { ROAD_KIT_MAX_LEVEL } from '../utils/tob/tobRoadKit';
 import {
   ACTOR_RASTER_W,
@@ -307,12 +310,15 @@ export interface CavernsOfTobScreenProps {
 }
 
 const TILE_W = 22;
+/** Phase 22: a held key steps at most this often; OS key-repeat is faster than a turn can render. */
+const HELD_KEY_STEP_MS = 80;
 const TILE_H = 26;
 const CANVAS_W = MAP_W * TILE_W;
 const CANVAS_H = MAP_H * TILE_H;
 
 const LIQUID_COLORS: Record<LiquidKind, string> = {
   water: '#38bdf8',
+  brackish_water: '#6b8f71',
   blood: '#dc2626',
   oil: '#78716c',
   acid: '#a3e635',
@@ -703,7 +709,22 @@ const ATTRIBUTE_ROWS: ReadonlyArray<[keyof Attributes, string]> = [
 /** A Jacked gun on a power plant never runs dry. */
 const shotsText = (n: number) => (Number.isFinite(n) ? String(n) : '∞');
 
-type TobPanelId = 'inventory' | 'factions' | 'journal' | 'skills' | 'campfire' | 'nook' | 'band';
+type TobPanelId = 'inventory' | 'factions' | 'journal' | 'skills' | 'campfire' | 'nook' | 'band' | 'log';
+
+/**
+ * Phase 22: the character window. One tabbed shell over the core info screens; each tab is a view of an
+ * existing panel (Equipment and Tinkering share the pack, Quests and Journal share the journal).
+ */
+type CharTab = 'skills' | 'equipment' | 'tinkering' | 'journal' | 'quests' | 'reputation' | 'log';
+const CHAR_TABS: ReadonlyArray<{ id: CharTab; label: string; panel: TobPanelId; hotkey?: string; accent: string }> = [
+  { id: 'skills', label: 'Skills', panel: 'skills', hotkey: 'k', accent: '#93c5fd' },
+  { id: 'equipment', label: 'Equipment', panel: 'inventory', hotkey: 'i', accent: '#5eead4' },
+  { id: 'tinkering', label: 'Tinkering', panel: 'inventory', accent: '#38bdf8' },
+  { id: 'journal', label: 'Journal', panel: 'journal', accent: '#c084fc' },
+  { id: 'quests', label: 'Quests', panel: 'journal', hotkey: 'j', accent: '#fde047' },
+  { id: 'reputation', label: 'Reputation', panel: 'factions', hotkey: 'f', accent: '#fbbf24' },
+  { id: 'log', label: 'Message Log', panel: 'log', accent: '#7fa4ad' },
+];
 
 type CcRow = {
   key: string;
@@ -890,6 +911,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       campfire: make('campfire'),
       nook: make('nook'),
       band: make('band'),
+      log: make('log'),
     };
   }, []);
   const showInventory = activePanel === 'inventory';
@@ -899,6 +921,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   const showCampfire = activePanel === 'campfire';
   const showNook = activePanel === 'nook';
   const showBand = activePanel === 'band';
+  const showLog = activePanel === 'log';
   const setShowInventory = panelSetters.inventory;
   const setShowFactions = panelSetters.factions;
   const setShowJournal = panelSetters.journal;
@@ -906,6 +929,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   const setShowCampfire = panelSetters.campfire;
   const setShowNook = panelSetters.nook;
   const setShowBand = panelSetters.band;
+  const setShowLog = panelSetters.log;
   const [ccStep, setCcStep] = useState<'mode' | 'genotype' | 'calling' | 'attributes' | 'mutations' | 'location' | 'summary'>('mode');
   const [ccCursorByStep, setCcCursorByStep] = useState<Partial<Record<string, number>>>({});
   const ccKeyRef = useRef<((e: KeyboardEvent) => boolean) | null>(null);
@@ -915,6 +939,43 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   const [tradeOffer, setTradeOffer] = useState(EMPTY_TRADE_OFFER);
   const [invPane, setInvPane] = useState<'equip' | 'pack'>('equip');
   const [invTab, setInvTab] = useState<'gear' | 'tinker'>('gear');
+  const [journalView, setJournalView] = useState<'quests' | 'chronicle'>('quests');
+  const charTabStripRef = useRef<HTMLDivElement | null>(null);
+  const logModalRef = useRef<HTMLDivElement | null>(null);
+  const charTab: CharTab | null =
+    activePanel === 'inventory'
+      ? invTab === 'tinker'
+        ? 'tinkering'
+        : 'equipment'
+      : activePanel === 'journal'
+        ? journalView === 'chronicle'
+          ? 'journal'
+          : 'quests'
+        : activePanel === 'skills'
+          ? 'skills'
+          : activePanel === 'factions'
+            ? 'reputation'
+            : activePanel === 'log'
+              ? 'log'
+              : null;
+  /** Opens a tab of the character window (null closes it). Setters only, so it is safe in stale closures. */
+  const openCharTab = (tab: CharTab | null) => {
+    if (tab === 'equipment') setInvTab('gear');
+    else if (tab === 'tinkering') setInvTab('tinker');
+    else if (tab === 'quests') setJournalView('quests');
+    else if (tab === 'journal') setJournalView('chronicle');
+    setInvSwapPartId(null);
+    setAbandonConfirmId(null);
+    setActivePanel(tab ? CHAR_TABS.find((t) => t.id === tab)!.panel : null);
+  };
+  /** Opens `tab`, or closes the window if `tab` is what is showing (the I/K/J/F toggles). */
+  const toggleCharTab = (tab: CharTab, alsoClosesOn: CharTab[] = []) =>
+    openCharTab(charTab === tab || (charTab !== null && alsoClosesOn.includes(charTab)) ? null : tab);
+  const cycleCharTab = (step: number) => {
+    if (!charTab) return;
+    const i = CHAR_TABS.findIndex((t) => t.id === charTab);
+    openCharTab(CHAR_TABS[(i + step + CHAR_TABS.length) % CHAR_TABS.length].id);
+  };
   const [invEquipIdx, setInvEquipIdx] = useState(0);
   const [invPackIdx, setInvPackRow] = useState(0);
   // A fitted mod renames its weapon and re-sorts the pack: the cursor stays with the weapon until it is moved.
@@ -995,7 +1056,10 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   const kc = (action: string) => keyForAction(keymap, action).toUpperCase();
   const [autoAttacking, setAutoAttacking] = useState(false);
   const [altOverlay, setAltOverlay] = useState(false);
-  const [targetingVerb, setTargetingVerb] = useState<'charge' | 'juke' | 'disarm' | null>(null);
+  const [targetingVerb, setTargetingVerb] = useState<'charge' | 'juke' | 'disarm' | 'dig' | null>(null);
+  // Phase 22: held-key cadence. Repeats wait for HELD_KEY_STEP_MS and for the last step to reach the screen.
+  const heldKeyAtRef = useRef(0);
+  const heldKeyBusyRef = useRef(false);
   const autoAttackMetaRef = useRef<{ hp: number; hostiles: number }>({ hp: 999, hostiles: 0 });
   const [cookIngA, setCookIngA] = useState<CookingIngredientChoice>('water');
   const [cookIngB, setCookIngB] = useState<CookingIngredientChoice>('brine_salt');
@@ -1291,6 +1355,31 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     [game, applyUpdate, travelTo]
   );
 
+  // Phase 22: the Message Log tab opens at the newest entry.
+  useEffect(() => {
+    if (showLog && logModalRef.current) logModalRef.current.scrollTop = logModalRef.current.scrollHeight;
+  }, [showLog]);
+
+  // Phase 22: keep the active character-window tab in view when the strip is narrower than its tabs.
+  useEffect(() => {
+    const el = charTabStripRef.current?.querySelector<HTMLElement>('[data-active="1"]');
+    el?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [charTab]);
+
+  // Phase 22: releasing keys (or leaving the window) ends a held-key run, so the next tap is never throttled.
+  useEffect(() => {
+    const reset = () => {
+      heldKeyAtRef.current = 0;
+      heldKeyBusyRef.current = false;
+    };
+    window.addEventListener('keyup', reset);
+    window.addEventListener('blur', reset);
+    return () => {
+      window.removeEventListener('keyup', reset);
+      window.removeEventListener('blur', reset);
+    };
+  }, []);
+
   // Phase 5.1: Hold Alt for hostility/loot overlay
   useEffect(() => {
     const onAltDown = (ev: KeyboardEvent) => {
@@ -1559,6 +1648,23 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
 
     const onKeyDown = (raw: KeyboardEvent) => {
       if (raw.metaKey || raw.altKey) return;
+      // A held key steps on a steady beat; taps always go straight through.
+      if (raw.repeat) {
+        const now = performance.now();
+        if (heldKeyBusyRef.current || now - heldKeyAtRef.current < HELD_KEY_STEP_MS) {
+          raw.preventDefault();
+          return;
+        }
+        // Advance by whole slots so the average lands on the step even though repeats arrive every ~33ms,
+        // but never bank more than a fraction of a slot after a stall (no burst of catch-up steps).
+        heldKeyAtRef.current = Math.max(heldKeyAtRef.current + HELD_KEY_STEP_MS, now - HELD_KEY_STEP_MS / 4);
+        heldKeyBusyRef.current = true;
+        requestAnimationFrame(() => {
+          heldKeyBusyRef.current = false;
+        });
+      } else {
+        heldKeyAtRef.current = performance.now();
+      }
       if (showRemap) {
         raw.preventDefault();
         if (bindingAction) {
@@ -1605,6 +1711,18 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         }
         return;
       }
+      // Phase 22: [ and ] page through the character window, read from the physical key so nothing remaps them.
+      if (charTab && !game.gameOver && !raw.ctrlKey && (raw.key === '[' || raw.key === ']')) {
+        raw.preventDefault();
+        cycleCharTab(raw.key === ']' ? 1 : -1);
+        return;
+      }
+      // The pack keeps its own letters, but K and J (unused there) still jump to their tabs.
+      if (showInventory && !game.gameOver && !invSwapPartId && !raw.ctrlKey && /^[kKjJ]$/.test(raw.key)) {
+        raw.preventDefault();
+        openCharTab(/^[kK]$/.test(raw.key) ? 'skills' : 'quests');
+        return;
+      }
       if (showInventory && !game.gameOver && invKeyRef.current) {
         if (invKeyRef.current(e)) e.preventDefault();
         return;
@@ -1635,6 +1753,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
           setShowJournal(false);
         } else if (showSkills) {
           setShowSkills(false);
+        } else if (showLog) {
+          setShowLog(false);
         } else if (showCampfire) {
           setShowCampfire(false);
         } else if (showNook) {
@@ -1696,7 +1816,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
 
       if (showControlsGuide) return;
 
-      if (game.viewMode === 'local' && !showPauseMenu && !showInventory && !showFactions && !showJournal && !showSkills && !showCampfire && !showNook) {
+      if (game.viewMode === 'local' && !showPauseMenu && !showInventory && !showFactions && !showJournal && !showSkills && !showLog && !showCampfire && !showNook) {
         if (game.domination && !e.ctrlKey && !e.altKey && (e.key === 'r' || e.key === 'R')) {
           e.preventDefault();
           setTargetingAbility(null);
@@ -1740,40 +1860,30 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         }
       }
 
+      // The character window: each key opens its own tab, and closes the window from that tab.
       if (e.key === 'i' || e.key === 'I') {
         e.preventDefault();
-        setShowFactions(false);
         setTargetingAbility(null);
         setLookCursor(null);
-        setShowInventory((v) => !v);
+        toggleCharTab('equipment', ['tinkering']);
         return;
       }
 
       if (e.key === 'f' || e.key === 'F') {
         e.preventDefault();
-        setShowInventory(false);
-        setShowJournal(false);
-        setShowFactions((v) => !v);
+        toggleCharTab('reputation');
         return;
       }
 
       if (e.key === 'j' || e.key === 'J') {
         e.preventDefault();
-        setShowInventory(false);
-        setShowFactions(false);
-        setShowSkills(false);
-        setShowJournal((v) => !v);
+        toggleCharTab('quests', ['journal']);
         return;
       }
 
       if (e.key === 'k' || e.key === 'K') {
         e.preventDefault();
-        setShowInventory(false);
-        setShowFactions(false);
-        setShowJournal(false);
-        setShowCampfire(false);
-        setShowNook(false);
-        setShowSkills((v) => !v);
+        toggleCharTab('skills');
         return;
       }
 
@@ -1799,7 +1909,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         return;
       }
 
-      if (showPauseMenu || showInventory || showFactions || showJournal || showSkills || showCampfire || showNook) return;
+      if (showPauseMenu || showInventory || showFactions || showJournal || showSkills || showLog || showCampfire || showNook) return;
 
       if (e.key === 'Backspace') {
         e.preventDefault();
@@ -2039,6 +2149,14 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         return;
       }
 
+      // Phase 22: Dig / force, the browser-safe twin of Ctrl + direction (Ctrl+W closes the tab).
+      if (e.key === '-' && !e.ctrlKey && game.viewMode === 'local') {
+        e.preventDefault();
+        setLookCursor(null);
+        setTargetingVerb((v) => (v === 'dig' ? null : 'dig'));
+        return;
+      }
+
       if (e.key === 'l' || e.key === 'L') {
         e.preventDefault();
         setTargetingAbility(null);
@@ -2117,6 +2235,9 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         if (targetingVerb === 'juke') {
           setTargetingVerb(null);
           applyUpdate((prev) => performJuke(prev, dx, dy));
+        } else if (targetingVerb === 'dig') {
+          setTargetingVerb(null);
+          applyUpdate((prev) => performMoveOrAttack(prev, dx, dy, true));
         } else if (lookCursor) {
           setLookCursor((cur) =>
             cur
@@ -2196,6 +2317,9 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     showFactions,
     showJournal,
     showSkills,
+    showLog,
+    charTab,
+    invSwapPartId,
     showCampfire,
     showNook,
     showBand,
@@ -4581,12 +4705,12 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     const status =
       steps === 0
         ? `HERE · Enter/Click @ to descend${(game.roadCalm ?? 0) > 0 ? ` · road quiet for ${game.roadCalm} legs` : ''}`
-        : `${steps} ${steps === 1 ? 'tile' : 'tiles'} (${focusOw.visited ? 'charted' : 'uncharted'})`;
+        : `${steps} ${steps === 1 ? 'tile' : 'tiles'}${focusOw.visited ? ' (walked)' : ''}`;
     for (const m of getQuestMarkers(game)) if (m.x === focusOw.x && m.y === focusOw.y) tags.push(`QUEST: ${m.title}`);
     const tagStr = tags.length > 0 ? ` [${tags.join(' · ')}]` : '';
     const lost = Math.round(getOverworldLostChance(game, focusOw.biome, focusOw) * 100);
     const danger = `${HAZARD_TIER_LABELS[getOverworldHazardTier(focusOw.biome)]}${lost > 0 ? `, ${lost}% to get lost${isSandEdge(game, focusOw.x, focusOw.y) ? ' (edge of the sands)' : ''}` : ''}`;
-    return `${focusOw.name}${tagStr} [${focusOw.x},${focusOw.y}] · ${danger} · ${status}`;
+    return `${getOverworldTileName(focusOw)}${tagStr} [${focusOw.x},${focusOw.y}] · ${danger} · ${status}`;
   })();
 
   const inspectedText =
@@ -4621,6 +4745,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       if (targetingPour) return { verb: 'POUR', detail: LIQUID_DEFS[targetingPour].label, go: 'Pour', max: 1, square: true };
       if (targetingVerb === 'charge') return { verb: 'CHARGE', detail: '+2PV', go: 'Charge', min: 2, max: 5, square: true };
       if (targetingVerb === 'juke') return { verb: 'JUKE', detail: 'Press a direction', go: '' };
+      if (targetingVerb === 'dig') return { verb: 'DIG', detail: 'Press a direction to dig, smash or force-attack', go: '' };
       return null;
     })();
     if (!aim) return null;
@@ -4688,6 +4813,55 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     }
     return terrainLoreAt(at.x, at.y);
   })();
+
+  /** Phase 22: the shared tab strip at the top of every character-window panel. Never wraps; scrolls sideways. */
+  const renderCharTabs = () => (
+    <div
+      data-testid="tob-char-tabs"
+      className="h-[24px] shrink-0 flex items-stretch border-b border-[#1f444f] bg-[#061115] text-[10px] font-bold uppercase tracking-[0.12em]"
+    >
+      <button
+        type="button"
+        title="Previous tab ([)"
+        onClick={() => cycleCharTab(-1)}
+        className="px-2 shrink-0 border-r border-[#1f444f] text-[#7fa4ad] hover:text-white hover:bg-[#10282f] cursor-pointer"
+      >
+        [ ‹
+      </button>
+      <div
+        ref={charTabStripRef}
+        className="flex-1 min-w-0 flex items-stretch overflow-x-auto overflow-y-hidden whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
+        {CHAR_TABS.map((t) => {
+          const active = charTab === t.id;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              data-char-tab={t.id}
+              data-active={active ? '1' : undefined}
+              onClick={() => openCharTab(t.id)}
+              className={`px-3 shrink-0 flex items-center gap-1.5 border-r border-[#1f444f] cursor-pointer ${
+                active ? 'bg-[#10282f] text-white' : 'text-[#7fa4ad] hover:text-[#d7eef2] hover:bg-[#0b1d23]'
+              }`}
+              style={active ? { boxShadow: `inset 0 -2px 0 ${t.accent}` } : undefined}
+            >
+              <span style={active ? { color: t.accent } : undefined}>{t.label}</span>
+              {t.hotkey && <span className="text-[9px] text-[#4a7c87] normal-case">{kc(t.hotkey)}</span>}
+            </button>
+          );
+        })}
+      </div>
+      <button
+        type="button"
+        title="Next tab (])"
+        onClick={() => cycleCharTab(1)}
+        className="px-2 shrink-0 border-l border-[#1f444f] text-[#7fa4ad] hover:text-white hover:bg-[#10282f] cursor-pointer"
+      >
+        › ]
+      </button>
+    </div>
+  );
 
   const inspectTarget = game.viewMode === 'local' ? lookCursor ?? hoverTile : null;
   const inspectCardData = (() => {
@@ -4926,16 +5100,16 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                   : applyUpdate((prev) => performExitToOverworld(prev))
               }
             />
-            <NavPill icon={<Shield className="w-3 h-3" />} k={kc('i')} tone="#fde68a" active={showInventory} title="Inventory, Limbs & Gear (I)" onClick={() => setShowInventory((v) => !v)} />
-            <NavPill icon={<Users className="w-3 h-3" />} k={kc('f')} tone="#fbbf24" active={showFactions} title="Faction Reputation (F)" onClick={() => setShowFactions((v) => !v)} />
+            <NavPill icon={<Shield className="w-3 h-3" />} k={kc('i')} tone="#fde68a" active={showInventory} title="Equipment, Limbs & Gear (I)" onClick={() => toggleCharTab('equipment', ['tinkering'])} />
+            <NavPill icon={<Users className="w-3 h-3" />} k={kc('f')} tone="#fbbf24" active={showFactions} title="Faction Reputation (F)" onClick={() => toggleCharTab('reputation')} />
             <NavPill
               icon={<BookOpen className="w-3 h-3" />}
               k={kc('j')}
               tone="#c084fc"
               active={showJournal}
               badge={openQuests}
-              title={`Journal: Sultan Lore & Quests (J)${openQuests > 0 ? ` · ${openQuests} open` : ''}`}
-              onClick={() => setShowJournal((v) => !v)}
+              title={`Quests & Journal (J)${openQuests > 0 ? ` · ${openQuests} open` : ''}`}
+              onClick={() => toggleCharTab('quests', ['journal'])}
             />
             <NavPill
               icon={<Swords className="w-3 h-3" />}
@@ -4945,7 +5119,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
               badge={buildPoints}
               className={buildPoints > 0 && !showSkills ? '!bg-[#2a220a] !border-[#fde047]' : ''}
               title={`Attributes, Skills, Mutations & Stances (K)${buildPoints > 0 ? ` · ${buildPoints} points to spend` : ''}`}
-              onClick={() => setShowSkills((v) => !v)}
+              onClick={() => toggleCharTab('skills')}
             />
             <NavPill icon={<Flame className="w-3 h-3" />} k={kc('c')} tone="#fb923c" active={showCampfire} title="Campfire Cooking & Flasks (C)" onClick={() => setShowCampfire((v) => !v)} />
             {game.viewMode === 'local' && getCompanions(game).length > 0 && (
@@ -5062,10 +5236,10 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
           )}
 
           {/* Floating Qud Inspect Card (Hover or Look) */}
-          {inspectCardData && !game.gameOver && !showInventory && !showFactions && !showJournal && !showSkills && !showCampfire && !showNook && !showBand && !tradeNpc && (
+          {inspectCardData && !game.gameOver && !showInventory && !showFactions && !showJournal && !showSkills && !showLog && !showCampfire && !showNook && !showBand && !tradeNpc && (
             <div
               data-testid="tob-inspect-card"
-              className={`pointer-events-none absolute z-10 w-[238px] overflow-hidden bg-[#061216]/95 border border-[#2d6270] p-2.5 text-[11px] shadow-lg space-y-1.5 ${
+              className={`pointer-events-none absolute z-10 w-[264px] overflow-hidden bg-[#061216]/95 border border-[#2d6270] p-2.5 text-[11px] shadow-lg space-y-1.5 ${
                 inspectCardSide === 'left' ? 'left-2.5' : 'right-2.5'
               } ${
                 // The domination banner owns the top-left corner while piloting.
@@ -5096,6 +5270,10 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                         ? 'Open Doorway'
                       : (inspectCardData.tile.iceTurns ?? 0) > 0
                         ? `Frozen Ice (${inspectCardData.tile.iceTurns}t)`
+                      : inspectCardData.tile.liquid
+                        ? inspectCardData.tile.liquid.kind === 'brackish_water'
+                          ? 'Brackish Water — undrinkable'
+                          : LIQUID_DEFS[inspectCardData.tile.liquid.kind]?.label ?? 'Pool'
                         : (({
                             floor: 'Ground',
                             rubble: 'Rubble',
@@ -5115,20 +5293,72 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                 const calmMerchant = !!a.isMerchant && !hostile;
                 const threat = getThreatRating(game, a);
                 const hpPct = Math.max(0, Math.min(100, Math.round((a.hp / Math.max(1, a.maxHp)) * 100)));
+                // Phase 22: a Qud-style dossier. Attitude is what they will do to you; the role says why.
+                const rep = a.faction === 'player' ? 0 : game.factionRep[a.faction] ?? 0;
+                const attitude = hostile ? 'Hostile' : a.isFollower || rep >= 50 ? 'Friendly' : 'Neutral';
+                const attitudeColor = hostile ? '#f87171' : attitude === 'Friendly' ? '#38bdf8' : '#fde047';
+                const role = a.isDormantBody
+                  ? 'your empty body'
+                  : a.isFollower && a.beguiled
+                    ? 'thrall'
+                    : a.isFollower
+                      ? 'companion'
+                      : calmMerchant
+                        ? 'water-keeper'
+                        : hostile && a.provoked
+                          ? 'provoked'
+                          : a.isBoss
+                            ? 'boss'
+                            : a.isLegendary
+                              ? 'legendary'
+                              : '';
+                const factionName = a.faction === 'player' ? 'Your retinue' : getFactionDisplayName(a.faction, game.sultans);
+                const swings = getActorWeapons(a).slice(0, 2).map((w) => `${w.name} ${formatDice(w)}`);
+                const worn = a.bodyParts
+                  .filter((bp) => !bp.severed && bp.equipped && bp.equipped.kind !== 'weapon' && !bp.grantedByCyberneticId)
+                  .map((bp) => bp.equipped!.name);
+                const wornText = worn.length > 3 ? `${worn.slice(0, 3).join(', ')} +${worn.length - 3}` : worn.join(', ');
+                const mutations = (a.mutations ?? []).map((m) => MUTATION_DEFS[m]?.name ?? m);
+                const implants = Array.from(new Set([...(a.installedCybernetics ?? []), ...(a.cybernetic ? [a.cybernetic] : [])])).map(
+                  (c) => CYBERNETIC_DEFS[c]?.name ?? c
+                );
+                const severed = a.bodyParts.filter((bp) => bp.severed).map((bp) => bp.label);
+                const featureRow = (label: string, text: string, color: string) =>
+                  text ? (
+                    <div className="text-[10px] leading-snug">
+                      <span className="text-[#5e8a94] uppercase tracking-wide">{label} </span>
+                      <span style={{ color }}>{text}</span>
+                    </div>
+                  ) : null;
                 return (
                   <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <div className="bg-[#040b0e] border border-[#1f444f] p-1 shrink-0">
-                        <ActorPortrait actor={a} size={28} />
+                    <div className="flex items-start gap-2">
+                      <div className="bg-[#040b0e] border border-[#1f444f] p-1 shrink-0" data-testid="tob-inspect-portrait">
+                        <ActorPortrait actor={a} size={56} />
                       </div>
-                      <div className="flex-1 min-w-0 space-y-1">
-                    <div className="flex items-center justify-between text-[10px]">
-                      <span className={`font-bold uppercase ${a.isFollower ? 'text-[#38bdf8]' : calmMerchant ? 'text-[#5eead4]' : hostile ? 'text-[#f87171]' : 'text-[#fde047]'}`}>
-                        {a.isDormantBody ? 'Your empty body' : a.isFollower && a.beguiled ? 'Thrall' : a.isFollower ? 'Companion' : calmMerchant ? 'Water-Keeper' : hostile ? (a.provoked ? 'Provoked' : 'Hostile') : 'Neutral'}
-                      </span>
-                      <span className="text-[#9ec2cb]">
-                        HP <strong className="text-white">{a.hp}/{a.maxHp}</strong>
-                      </span>
+                      <div className="flex-1 min-w-0 space-y-0.5 text-[10px]">
+                        <div className="flex items-baseline justify-between gap-1">
+                          <span className="font-bold uppercase" style={{ color: attitudeColor }}>
+                            {attitude}
+                          </span>
+                          {role && <span className="text-[#9ec2cb] italic">{role}</span>}
+                        </div>
+                        <div className="text-[#cbd5e1] leading-tight">{factionName}</div>
+                        {threat && (
+                          <div className="flex items-baseline justify-between gap-1">
+                            <span className="text-[#5e8a94] uppercase tracking-wide">Difficulty</span>
+                            <strong className="uppercase" style={{ color: threat.color }}>
+                              {threat.label}
+                            </strong>
+                          </div>
+                        )}
+                        <div className="flex items-baseline justify-between gap-1 text-[#9ec2cb]">
+                          <span>Lv {a.level}</span>
+                          <span>
+                            HP <strong className="text-white">{a.hp}/{a.maxHp}</strong>
+                          </span>
+                        </div>
+                      </div>
                     </div>
                     <div className="w-full h-1.5 bg-[#1b0c0e] border border-[#2c4e57]">
                       <div
@@ -5139,17 +5369,19 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                         }}
                       />
                     </div>
-                    <div className="flex items-center gap-2 text-[10px] text-[#92b8c2]">
-                      <span>AV:<strong className="text-[#5eead4]">{getActorAV(a)}</strong></span>
-                      <span>DV:<strong className="text-[#4ade80]">{getActorDV(a)}</strong></span>
-                      <span>T:<strong className="text-[#e4f1f3]">{a.temp ?? 25}°</strong></span>
-                      {threat && (
-                        <strong className="ml-auto uppercase" style={{ color: threat.color }}>
-                          {threat.label}
-                        </strong>
-                      )}
+                    <div className="flex items-center gap-2.5 text-[10px] text-[#92b8c2]">
+                      <span>AV <strong className="text-[#5eead4]">{getActorAV(a)}</strong></span>
+                      <span>DV <strong className="text-[#4ade80]">{getActorDV(a)}</strong></span>
+                      <span>MA <strong className="text-[#c084fc]">{getMentalArmor(a)}</strong></span>
+                      <span className="ml-auto">T <strong className="text-[#e4f1f3]">{a.temp ?? 25}°</strong></span>
                     </div>
-                      </div>
+                    <div className="space-y-0.5 border-t border-[#183942] pt-1">
+                      {featureRow('Wields', swings.join(' · ') || a.naturalWeapon.name, '#e4f1f3')}
+                      {(a.rangedRange ?? 0) > 0 && featureRow('Shoots', `${a.bolt?.name ?? 'bolts'} to ${a.rangedRange} tiles`, '#fdba74')}
+                      {featureRow('Wears', wornText, '#cbd5e1')}
+                      {featureRow('Mutations', mutations.join(', '), '#e879f9')}
+                      {featureRow('Implants', implants.join(', '), '#67e8f9')}
+                      {featureRow('Severed', severed.join(', '), '#fca5a5')}
                     </div>
                     <div className="text-[10px] italic text-[#9ec2cb] border-t border-[#183942] pt-1.5 mt-1 leading-snug">
                       {getCreatureLore(a.name, a.faction, a.isMerchant)}
@@ -5157,7 +5389,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                     {a.isFollower && a.aiRole !== 'decoy' && (
                       <div className="text-[10px] text-[#38bdf8]">[{kc("'")}] health and gear · [{kc(';')}] hold or follow</div>
                     )}
-                    {((a.burnTurns ?? 0) > 0 || (a.freezeTurns ?? 0) > 0 || (a.stunTurns ?? 0) > 0 || (a.cleavePenalty ?? 0) > 0 || (a.poisonTurns ?? 0) > 0 || a.bleedTurns > 0) && (
+                    {((a.burnTurns ?? 0) > 0 || (a.freezeTurns ?? 0) > 0 || (a.stunTurns ?? 0) > 0 || (a.cleavePenalty ?? 0) > 0 || (a.poisonTurns ?? 0) > 0 || a.bleedTurns > 0 || (a.sprintTurns ?? 0) > 0 || (a.forceBubbleTurns ?? 0) > 0 || (a.phaseTurns ?? 0) > 0 || (a.maPenalty ?? 0) > 0) && (
                       <div className="flex flex-wrap gap-1">
                         {(a.burnTurns ?? 0) > 0 && <span className="px-1 bg-[#3b150c] text-[#fed7aa] text-[9px]">BURN {a.burnTurns}t</span>}
                         {(a.freezeTurns ?? 0) > 0 && <span className="px-1 bg-[#0c2c38] text-[#cffafe] text-[9px]">FROZEN {a.freezeTurns}t</span>}
@@ -5165,6 +5397,10 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                         {(a.cleavePenalty ?? 0) > 0 && <span className="px-1 bg-[#3b190c] text-[#fdba74] text-[9px]">-{a.cleavePenalty} AV</span>}
                         {(a.poisonTurns ?? 0) > 0 && <span className="px-1 bg-[#1b2e0f] text-[#d9f99d] text-[9px]">POISON {a.poisonTurns}t</span>}
                         {a.bleedTurns > 0 && <span className="px-1 bg-[#3b1116] text-[#fecaca] text-[9px]">BLEED {a.bleedTurns}t</span>}
+                        {(a.sprintTurns ?? 0) > 0 && <span className="px-1 bg-[#0f2a1a] text-[#86efac] text-[9px]">SPRINT {a.sprintTurns}t</span>}
+                        {(a.forceBubbleTurns ?? 0) > 0 && <span className="px-1 bg-[#0c2238] text-[#93c5fd] text-[9px]">BUBBLE {a.forceBubbleTurns}t</span>}
+                        {(a.phaseTurns ?? 0) > 0 && <span className="px-1 bg-[#26113a] text-[#e9d5ff] text-[9px]">PHASED {a.phaseTurns}t</span>}
+                        {(a.maPenalty ?? 0) > 0 && <span className="px-1 bg-[#2a1033] text-[#f0abfc] text-[9px]">-{a.maPenalty} MA</span>}
                       </div>
                     )}
                   </div>
@@ -5246,11 +5482,26 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                     {vortexHere && (
                       <span className="text-[#e879f9] font-bold">VORTEX (-D{vortexHere.targetDepth}, {vortexHere.turnsLeft}t)</span>
                     )}
-                    {inspectCardData.tile.liquid && (
-                      <span className="text-[#38bdf8] uppercase">
-                        Pool: {inspectCardData.tile.liquid.kind} ({inspectCardData.tile.liquid.drams} dr)
-                      </span>
-                    )}
+                    {inspectCardData.tile.liquid && (() => {
+                      const lq = inspectCardData.tile.liquid;
+                      const def = LIQUID_DEFS[lq.kind];
+                      const verdict =
+                        lq.kind === 'brackish_water'
+                          ? 'undrinkable'
+                          : lq.kind === 'water'
+                            ? inspectCardData.tile.civicWater
+                              ? 'town water'
+                              : 'fresh, drinkable'
+                            : 'not water';
+                      return (
+                        <span className="uppercase" style={{ color: LIQUID_COLORS[lq.kind] }}>
+                          {def?.label ?? lq.kind} · {lq.drams} dr ·{' '}
+                          <strong className={lq.kind === 'brackish_water' ? 'text-[#fca5a5]' : lq.kind === 'water' ? 'text-[#86efac]' : ''}>
+                            {verdict}
+                          </strong>
+                        </span>
+                      );
+                    })()}
                   </div>
                 );
               })()}
@@ -5617,7 +5868,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                     <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">X / Shift+X</span><span className="text-[#d7eef2] text-right">Fire at Lock / Manual Aim</span></div>
                     <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">T</span><span className="text-[#d7eef2] text-right">Throw Grenade</span></div>
                     <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">Shift+A / Ctrl+A</span><span className="text-[#d7eef2] text-right">Attack Nearest / Auto-Attack</span></div>
-                    <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">Ctrl + Dir</span><span className="text-[#d7eef2] text-right">Force-Attack Neutral / Ally</span></div>
+                    <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">Ctrl + Dir / -</span><span className="text-[#d7eef2] text-right">Dig a wall / Force-Attack</span></div>
                     <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">Shift+C / J / D</span><span className="text-[#d7eef2] text-right">Charge / Juke / Disarm</span></div>
                     <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">P / V</span><span className="text-[#d7eef2] text-right">Sprint (+100 MS) / Blade Stance</span></div>
                     <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">1–9</span><span className="text-[#d7eef2] text-right">Active Mutations / Abilities</span></div>
@@ -6171,6 +6422,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                 : '';
             const POUR_NOTES: Partial<Record<LiquidKind, string>> = {
               water: 'Douses fire, cools whoever it lands on, and hardens lava into shale.',
+              brackish_water: 'Douses fire and hardens lava like fresh water. Not fit to drink.',
               oil: 'Slicks the tile. Inert until a flame finds it, then it burns.',
               acid: '6 damage to whoever stands there, and leaves an acid pool.',
               blood: 'Pools on the tile. Inert, but it mixes with other liquids.',
@@ -6407,6 +6659,25 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                             </div>
                             <div className="text-[10px] text-[#8cb0b8]">{fl.note}</div>
                           </div>
+                          {fl.kind === 'brackish_water' && (() => {
+                            const yieldDr = getBoiledYield(fl.count);
+                            const canBoil = game.viewMode === 'local' && !campHostile && yieldDr > 0;
+                            return (
+                              <button
+                                type="button"
+                                disabled={!canBoil}
+                                title={campHostile ? 'Hostiles in sight' : `Boil all of it down to ${yieldDr} dr of fresh water for the reserve (${Math.max(10, yieldDr * BOIL_TURNS_PER_DRAM)} turns).`}
+                                onClick={() => applyUpdate(performBoilBrackish)}
+                                className={`px-2.5 py-1 border text-[10px] font-bold uppercase shrink-0 ${
+                                  canBoil
+                                    ? 'bg-[#2a1c08] hover:bg-[#3f2a0c] border-[#f59e0b]/70 text-[#fde68a] cursor-pointer'
+                                    : 'bg-[#081317] border-[#1b363e] text-[#4d6e75] cursor-not-allowed'
+                                }`}
+                              >
+                                Boil +{yieldDr}
+                              </button>
+                            );
+                          })()}
                           <button
                             type="button"
                             disabled={!canPour}
@@ -6594,9 +6865,10 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                 onClick={() => setShowSkills(false)}
               >
                 <div
-                  className="relative w-full max-w-[980px] h-full max-h-[600px] bg-[#08151a] border border-[#60a5fa]/75 flex flex-col font-mono"
+                  className="relative w-full max-w-[1100px] h-full max-h-[640px] bg-[#08151a] border border-[#60a5fa]/75 flex flex-col font-mono"
                   onClick={(e) => e.stopPropagation()}
                 >
+                  {renderCharTabs()}
                   {/* Header */}
                   <div className="flex items-center justify-between gap-3 px-3 py-1.5 border-b border-[#1f444f] shrink-0">
                     <div className="flex items-baseline gap-3 min-w-0">
@@ -6862,14 +7134,15 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                 onClick={closeJournal}
               >
                 <div
-                  className="relative w-full max-w-[960px] h-full max-h-[600px] bg-[#08151a] border border-[#c084fc]/70 flex flex-col font-mono"
+                  className="relative w-full max-w-[1100px] h-full max-h-[640px] bg-[#08151a] border border-[#c084fc]/70 flex flex-col font-mono"
                   onClick={(e) => e.stopPropagation()}
                 >
+                  {renderCharTabs()}
                   {/* Header */}
                   <div className="flex items-center justify-between gap-3 px-3 py-1.5 border-b border-[#1f444f] shrink-0">
                     <div className="flex items-baseline gap-2.5 min-w-0">
                       <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#e9d5ff]">
-                        Quests &amp; Chronicle of Sultans
+                        {journalView === 'quests' ? 'Quests' : 'Journal · Chronicle of Sultans'}
                       </span>
                       <span className="text-[10px] text-[#7fa4ad]">
                         Open <strong className="text-[#fde047]">{openWork.length + (mainQuest && !mainQuest.completed ? 1 : 0)}</strong>
@@ -6888,9 +7161,10 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                     </button>
                   </div>
 
-                  {/* Split Body */}
-                  <div className="grid grid-cols-2 divide-x divide-[#1f444f] flex-1 min-h-0">
+                  {/* Body: the Quests tab or the Journal tab (chronicle of the Sultans) */}
+                  <div className="grid grid-cols-1 flex-1 min-h-0">
                     {/* Quests Column */}
+                    {journalView === 'quests' && (
                     <div className="flex flex-col min-h-0">
                       <div className="px-3 py-1.5 bg-[#061115] border-b border-[#183640] text-[10px] font-bold uppercase tracking-[0.14em] text-[#fde047] shrink-0">
                         Quests
@@ -6999,8 +7273,10 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                         )}
                       </div>
                     </div>
+                    )}
 
                     {/* Sultan History Column */}
+                    {journalView === 'chronicle' && (
                     <div className="flex flex-col min-h-0">
                       <div className="px-3 py-1.5 bg-[#061115] border-b border-[#183640] text-[10px] font-bold uppercase tracking-[0.14em] text-[#c084fc] shrink-0">
                         Seeded Sultan History
@@ -7050,6 +7326,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                         })}
                       </div>
                     </div>
+                    )}
                   </div>
 
                   {/* Footer */}
@@ -7078,9 +7355,10 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                 onClick={() => setShowFactions(false)}
               >
                 <div
-                  className="relative w-full max-w-[860px] h-full max-h-[600px] bg-[#08151a] border border-[#fde047]/70 flex flex-col font-mono"
+                  className="relative w-full max-w-[1100px] h-full max-h-[640px] bg-[#08151a] border border-[#fde047]/70 flex flex-col font-mono"
                   onClick={(e) => e.stopPropagation()}
                 >
+                  {renderCharTabs()}
                   {/* Header */}
                   <div className="flex items-center justify-between gap-3 px-3 py-1.5 border-b border-[#1f444f] shrink-0">
                     <div className="flex items-baseline gap-2.5 min-w-0">
@@ -7186,6 +7464,57 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
               </div>
             );
           })()}
+
+          {/* Phase 22: Message Log tab of the character window: the whole kept log, stamped with day and hour. */}
+          {showLog && !game.gameOver && (
+            <div className="absolute inset-0 bg-black/80 flex items-center justify-center z-20 p-3" onClick={() => setShowLog(false)}>
+              <div
+                className="relative w-full max-w-[1100px] h-full max-h-[640px] bg-[#08151a] border border-[#7fa4ad]/70 flex flex-col font-mono"
+                onClick={(e) => e.stopPropagation()}
+              >
+                {renderCharTabs()}
+                <div className="flex items-center justify-between gap-3 px-3 py-1.5 border-b border-[#1f444f] shrink-0">
+                  <div className="flex items-baseline gap-2.5 min-w-0">
+                    <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#d7eef2]">Message Log</span>
+                    <span className="text-[10px] text-[#7fa4ad]">
+                      {game.logs.length} entries kept · newest at the bottom
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowLog(false)}
+                    className="px-2 py-0.5 bg-[#0a171c] hover:bg-[#13303a] border border-[#2f6370] text-[10px] font-bold text-[#9ab7be] hover:text-white cursor-pointer"
+                  >
+                    [ESC]
+                  </button>
+                </div>
+                <div ref={logModalRef} data-testid="tob-log-modal" className="flex-1 min-h-0 overflow-y-auto px-3 py-2 space-y-[3px] text-[11px] leading-[15px]">
+                  {game.logs.map((entry, i) => {
+                    const t = getTobTime(entry.turn);
+                    const prevT = i > 0 ? getTobTime(game.logs[i - 1].turn) : null;
+                    const newDay = !prevT || prevT.day !== t.day;
+                    return (
+                      <React.Fragment key={entry.id}>
+                        {newDay && (
+                          <div className="pt-1 text-[10px] font-bold uppercase tracking-[0.14em] text-[#4a7c87] border-b border-[#16333b]">
+                            Day {t.day}
+                          </div>
+                        )}
+                        <div className={`flex gap-2 ${LOG_TONE_CLASS[entry.tone]}`}>
+                          <span className="shrink-0 w-[42px] text-[#4a7c87] tabular-nums">{t.hhmm}</span>
+                          <span className="min-w-0">{entry.text}</span>
+                        </div>
+                      </React.Fragment>
+                    );
+                  })}
+                </div>
+                <div className="px-3 py-1 border-t border-[#1f444f] bg-[#061115] text-[10px] text-[#6e929c] flex items-center justify-between shrink-0">
+                  <span>The pilgrim remembers the last 140 things that happened.</span>
+                  <span>[ / ] tabs · [ESC] Close</span>
+                </div>
+              </div>
+            </div>
+          )}
 
           {showInventory && !game.gameOver && (() => {
             const fitsCount = (part: InvPart) =>
@@ -7389,6 +7718,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                   className="relative w-full max-w-[1100px] h-full max-h-[640px] bg-[#08151a] border border-[#5eead4]/70 flex flex-col font-mono"
                   onClick={(e) => e.stopPropagation()}
                 >
+                  {renderCharTabs()}
                   {/* Header: tabs + currencies */}
                   <div className="flex items-center justify-between gap-3 px-3 py-1.5 border-b border-[#1f444f] shrink-0">
                     <div className="flex items-center gap-1 text-[11px] font-bold uppercase tracking-[0.14em]">
@@ -7890,9 +8220,14 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
 
           {/* Message Log */}
           <div className="flex-1 flex flex-col min-h-0 px-2 py-1">
-            <div className="text-[10px] uppercase tracking-[0.12em] text-[#7fa4ad] font-bold mb-0.5 shrink-0">
-              Message log
-            </div>
+            <button
+              type="button"
+              title="Open the full Message Log"
+              onClick={() => openCharTab('log')}
+              className="text-left text-[10px] uppercase tracking-[0.12em] text-[#7fa4ad] hover:text-[#d7eef2] font-bold mb-0.5 shrink-0 cursor-pointer"
+            >
+              Message log ›
+            </button>
             <div
               ref={logContainerRef}
               className="flex-1 overflow-y-auto space-y-[3px] text-[11px] leading-[14px]"
