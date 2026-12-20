@@ -33,10 +33,19 @@ Qud figures come from wiki.cavesofqud.com; match the depth, keep the prose and l
   - 13 new surface creatures with their own art and lore, so every biome has some.
   - Two bugs found: baboons and plantains had an AI role the engine ignores and never threw anything (they do now), and two grove plants belonged to factions that do not exist.
 
-## Phase 18 — Companions
+## Phase 18 — Companions (done)
 
-- **How do allies work, can we equip them?** They come from Beguiling, Water Ritual recruiting and a few items. They follow, fight with what they carry, focus your target, and hold on `;`. They cannot be given anything: bumping one swaps places. Qud lets you hand over items, and the companion wears what is better.
-  - Give/take window in the barter shell, automatic equipping of upgrades, a companion panel with health and gear.
+- **How do allies work, can we equip them?** They come from Beguiling, Water Ritual recruiting and a few items. They could not be given anything. Now `'` (or the handshake pill) opens the companion window.
+  - It shows health, AV/DV, weapon, wounds and orders for each companion, their gear, and your pack. One click gives or takes. Each exchange takes a turn and they must stand within 2 tiles.
+  - They wear whatever beats what they have, and each item in your pack says in advance whether they would wear, drink or only carry it. Unidentified gear is carried, not worn.
+  - 30 kinds of creature have no hands. They carry but cannot wear, and their own body parts do not come off.
+  - Companions with a missile weapon shoot it, using shots you pass them ten at a time. Baboons, drones and turrets on your side now use their own bolts. Nobody fires through you.
+  - They drink a healing draught below 40% health, and mend slowly when no foe is in sight (they never healed at all before).
+  - What they wore and carried drops when they die. It used to vanish.
+- Bugs found and fixed on the way:
+  - A recruited companion bleeding to death made you an Oathbreaker (-150 with every faction).
+  - A Hologram Decoy standing beside a foe crashed the turn. A wall woken with Spray-a-Brain never acted.
+  - A boss killed by a grenade did not count as beaten.
 
 ## Phase 19 — Tinkering that does what it says
 

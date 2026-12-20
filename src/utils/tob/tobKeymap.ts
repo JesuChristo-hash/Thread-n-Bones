@@ -24,6 +24,7 @@ export const REMAPPABLE_KEYS: ReadonlyArray<{ key: string; label: string }> = [
   { key: 'p', label: 'Sprint' },
   { key: 'v', label: 'Blade stance' },
   { key: ';', label: 'Companions hold / follow' },
+  { key: "'", label: 'Companions: gear' },
   { key: 'i', label: 'Inventory' },
   { key: 'k', label: 'Skills' },
   { key: 'j', label: 'Journal' },

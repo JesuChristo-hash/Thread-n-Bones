@@ -7,6 +7,7 @@ import {
   Eye,
   Hand,
   Hourglass,
+  HeartHandshake,
   LogOut,
   Map as MapIcon,
   Menu,
@@ -45,6 +46,7 @@ import {
   performReportTravelBlocked,
   performSpendAttribute,
   performToggleCompanionHold,
+  getCompanions,
   getOverworldLostChance,
   getHarvest,
   performReportAutoExploreStop,
@@ -245,6 +247,7 @@ import { getTobTime, formatClockReadout, formatTobDate, TURNS_PER_HOUR } from '.
 import { DUNGEON_CONTAINER_META, DungeonContainerKind } from '../utils/tob/tobLoot';
 import { HAZARD_TIER_LABELS, PATROL_HATRED_THRESHOLD, getOverworldHazardTier } from '../utils/tob/tobCrime';
 import { GRUDGE_FADE_PER_DAY } from '../utils/tob/tobFactions';
+import { TobCompanionWindow } from './TobCompanionWindow';
 import { REMAPPABLE_KEYS, TobKeymap, bindKey, isAssignableKey, keyForAction, parseKeymap, translateKey } from '../utils/tob/tobKeymap';
 import { getVesselBlurb } from '../utils/tob/tobLiquids';
 import {
@@ -662,7 +665,7 @@ const ATTRIBUTE_ROWS: ReadonlyArray<[keyof Attributes, string]> = [
   ['ego', 'Ego: mental mutations and better prices'],
 ];
 
-type TobPanelId = 'inventory' | 'factions' | 'journal' | 'skills' | 'campfire' | 'nook';
+type TobPanelId = 'inventory' | 'factions' | 'journal' | 'skills' | 'campfire' | 'nook' | 'band';
 
 type CcRow = {
   key: string;
@@ -847,6 +850,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       skills: make('skills'),
       campfire: make('campfire'),
       nook: make('nook'),
+      band: make('band'),
     };
   }, []);
   const showInventory = activePanel === 'inventory';
@@ -855,16 +859,19 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   const showSkills = activePanel === 'skills';
   const showCampfire = activePanel === 'campfire';
   const showNook = activePanel === 'nook';
+  const showBand = activePanel === 'band';
   const setShowInventory = panelSetters.inventory;
   const setShowFactions = panelSetters.factions;
   const setShowJournal = panelSetters.journal;
   const setShowSkills = panelSetters.skills;
   const setShowCampfire = panelSetters.campfire;
   const setShowNook = panelSetters.nook;
+  const setShowBand = panelSetters.band;
   const [ccStep, setCcStep] = useState<'mode' | 'genotype' | 'calling' | 'attributes' | 'mutations' | 'location' | 'summary'>('mode');
   const [ccCursorByStep, setCcCursorByStep] = useState<Partial<Record<string, number>>>({});
   const ccKeyRef = useRef<((e: KeyboardEvent) => boolean) | null>(null);
   const invKeyRef = useRef<((e: KeyboardEvent) => boolean) | null>(null);
+  const bandKeyRef = useRef<((e: KeyboardEvent) => boolean) | null>(null);
   const tradeKeyRef = useRef<((e: KeyboardEvent) => boolean) | null>(null);
   const [tradeOffer, setTradeOffer] = useState(EMPTY_TRADE_OFFER);
   const [invPane, setInvPane] = useState<'equip' | 'pack'>('equip');
@@ -1587,6 +1594,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
           setShowCampfire(false);
         } else if (showNook) {
           setShowNook(false);
+        } else if (showBand) {
+          setShowBand(false);
         } else if (targetingMissile) {
           setTargetingMissile(false);
           setLookCursor(null);
@@ -1626,6 +1635,11 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
 
       if (game.activeTradeNpcId) {
         if (tradeKeyRef.current?.(e)) e.preventDefault();
+        return;
+      }
+
+      if (showBand) {
+        if (bandKeyRef.current?.(e)) e.preventDefault();
         return;
       }
 
@@ -1752,6 +1766,13 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       if (e.key === '`' && game.viewMode === 'local') {
         e.preventDefault();
         applyUpdate((prev) => performRest(prev, { kind: 'healed' }));
+        return;
+      }
+
+      if (e.key === "'" && game.viewMode === 'local') {
+        e.preventDefault();
+        setLookCursor(null);
+        setShowBand(true);
         return;
       }
 
@@ -2132,6 +2153,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     showSkills,
     showCampfire,
     showNook,
+    showBand,
     autoExploring,
     applyUpdate,
     beginTargeting,
@@ -4858,6 +4880,17 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
               onClick={() => setShowSkills((v) => !v)}
             />
             <NavPill icon={<Flame className="w-3 h-3" />} k={kc('c')} tone="#fb923c" active={showCampfire} title="Campfire Cooking & Flasks (C)" onClick={() => setShowCampfire((v) => !v)} />
+            {game.viewMode === 'local' && getCompanions(game).length > 0 && (
+              <NavPill
+                icon={<HeartHandshake className="w-3 h-3" />}
+                k={kc("'")}
+                tone="#38bdf8"
+                active={showBand}
+                badge={getCompanions(game).length}
+                title={`Companions: health and gear (${kc("'")}) · ${kc(';')} hold or follow`}
+                onClick={() => setShowBand((v) => !v)}
+              />
+            )}
             {isAdjacentToBecomingNook(game) && (
               <NavPill
                 icon={<Cpu className="w-3 h-3" />}
@@ -4961,7 +4994,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
           )}
 
           {/* Floating Qud Inspect Card (Hover or Look) */}
-          {inspectCardData && !game.gameOver && !showInventory && !showFactions && !showJournal && !showSkills && !showCampfire && !showNook && !tradeNpc && (
+          {inspectCardData && !game.gameOver && !showInventory && !showFactions && !showJournal && !showSkills && !showCampfire && !showNook && !showBand && !tradeNpc && (
             <div
               data-testid="tob-inspect-card"
               className={`pointer-events-none absolute z-10 w-[238px] overflow-hidden bg-[#061216]/95 border border-[#2d6270] p-2.5 text-[11px] shadow-lg space-y-1.5 ${
@@ -5053,6 +5086,9 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                     <div className="text-[10px] italic text-[#9ec2cb] border-t border-[#183942] pt-1.5 mt-1 leading-snug">
                       {getCreatureLore(a.name, a.faction, a.isMerchant)}
                     </div>
+                    {a.isFollower && a.aiRole !== 'decoy' && (
+                      <div className="text-[10px] text-[#38bdf8]">[{kc("'")}] health and gear · [{kc(';')}] hold or follow</div>
+                    )}
                     {((a.burnTurns ?? 0) > 0 || (a.freezeTurns ?? 0) > 0 || (a.stunTurns ?? 0) > 0 || (a.cleavePenalty ?? 0) > 0 || (a.poisonTurns ?? 0) > 0 || a.bleedTurns > 0) && (
                       <div className="flex flex-wrap gap-1">
                         {(a.burnTurns ?? 0) > 0 && <span className="px-1 bg-[#3b150c] text-[#fed7aa] text-[9px]">BURN {a.burnTurns}t</span>}
@@ -5508,7 +5544,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                       Tactical Combat & Verbs
                     </div>
                     <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">Tab</span><span className="text-[#d7eef2] text-right">Lock Target (Companions Attack It)</span></div>
-                    <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">;</span><span className="text-[#d7eef2] text-right">Companions: Hold Here / Follow</span></div>
+                    <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">; / '</span><span className="text-[#d7eef2] text-right">Companions: Hold or Follow / Health &amp; Gear</span></div>
                     <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">X / Shift+X</span><span className="text-[#d7eef2] text-right">Fire at Lock / Manual Aim</span></div>
                     <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">T</span><span className="text-[#d7eef2] text-right">Throw Grenade</span></div>
                     <div className="flex justify-between gap-2"><span className="text-[#fde047] font-mono">Shift+A / Ctrl+A</span><span className="text-[#d7eef2] text-right">Attack Nearest / Auto-Attack</span></div>
@@ -6294,6 +6330,21 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
           })()}
 
           {/* Becoming Nook Surgical Modal */}
+          {showBand && !game.gameOver && (
+            <TobCompanionWindow
+              game={game}
+              applyUpdate={applyUpdate}
+              onClose={() => setShowBand(false)}
+              keyRef={bandKeyRef}
+              openKey={kc("'")}
+              holdKey={kc(';')}
+              portrait={(a, size) => <ActorPortrait actor={a} size={size} />}
+              statLine={itemStatLine}
+              blurb={itemBlurb}
+              pack={packItems}
+            />
+          )}
+
           {showNook && !game.gameOver && (
             <div
               className="absolute inset-0 bg-black/80 flex items-center justify-center z-20 p-6"

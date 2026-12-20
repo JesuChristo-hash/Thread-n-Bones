@@ -105,6 +105,19 @@ import { PHASE7_ARSENAL } from './tob/tobArsenal';
 import { CreatureBolt, PHASE7_BESTIARY } from './tob/tobBestiary';
 import { PHASE7_GADGETS, GadgetKind, buildHologramDecoyActor } from './tob/tobGadgets';
 import {
+  AMMO_HANDFUL,
+  COMPANION_DRINK_AT,
+  COMPANION_MEND_TURNS,
+  COMPANION_REACH,
+  COMPANION_SHOT_RANGE,
+  RefitResult,
+  getCompanionMend,
+  getDraughtHeal,
+  hasHands,
+  pickDraught,
+  refitCompanion,
+} from './tob/tobCompanions';
+import {
   PHASE11_TRADE_GOODS,
   PHASE11_ARMOR_PARITY,
   PHASE11_DATA_DISKS,
@@ -1338,7 +1351,8 @@ export interface TobActor {
   waterBonded?: boolean;
   ritualLoreTraded?: boolean;
   oathbreaker?: boolean;
-  aiRole?: 'melee' | 'turret' | 'puffer' | 'skirmisher' | 'boss';
+  /** A 'decoy' is made of light: it stands where it was cast and never strikes. */
+  aiRole?: 'melee' | 'turret' | 'puffer' | 'skirmisher' | 'boss' | 'decoy';
   /** Phase 17: what a skirmisher looses, if not the zealots' sun-bolt. */
   bolt?: CreatureBolt;
   isBoss?: boolean;
@@ -7644,6 +7658,37 @@ function warnBeforeTheft(state: TobGameState, what: string, scene: CrimeSceneInp
   return true;
 }
 
+/** Everything a fallen companion wore, carried and had to shoot. Echoes and holograms leave nothing. */
+function dropCompanionGear(state: TobGameState, npc: TobActor): void {
+  if (npc.isTemporalClone || npc.aiRole === 'decoy') return;
+  const gear = [...getCompanionWorn(npc), ...npc.inventory];
+  for (const kind of ['arrow', 'slug', 'cell'] as const) {
+    const left = npc.ammoPool?.[kind] ?? 0;
+    const tpl = left > 0 ? ITEM_TEMPLATES.find((t) => t.kind === 'ammo' && t.ammoKind === kind) : undefined;
+    if (tpl) gear.push({ ...createItemFromTemplate(state, tpl), ammoCount: left });
+  }
+  for (const bp of npc.bodyParts) bp.equipped = null;
+  npc.inventory = [];
+  npc.ammoPool = undefined;
+  if (gear.length === 0) return;
+  for (const it of gear) state.groundItems.push({ ...it, x: npc.x, y: npc.y });
+  pushLog(state, `${npc.name} leaves behind ${gear.map((it) => it.name).join(', ')}.`, 'loot');
+}
+
+/** Sweeps up whoever a blast of the pilgrim's killed. Companions leave their gear, and a boss still counts as beaten. */
+function clearBlastDead(state: TobGameState): void {
+  for (const e of state.enemies.filter((a) => a.hp <= 0)) {
+    if (e.isFollower || e.isBoss) {
+      handleEnemyDeath(state, e, state.player);
+      continue;
+    }
+    state.enemies = state.enemies.filter((a) => a.id !== e.id);
+    const gainedXp = awardKillXp(state, e.xpReward);
+    triggerCustomMealEffect(state, 'on_kill');
+    pushLog(state, `The ${e.name} is obliterated (+${gainedXp} XP).`, 'crit');
+  }
+}
+
 function handleEnemyDeath(state: TobGameState, enemy: TobActor, killer?: TobActor): void {
   const isOriginalBody = state.domination?.originalBodyId === enemy.id;
   // Judged before the corpse leaves the roster and before any standing changes below.
@@ -7659,7 +7704,9 @@ function handleEnemyDeath(state: TobGameState, enemy: TobActor, killer?: TobActo
   if (state.lockedTargetId === enemy.id) state.lockedTargetId = null;
 
   const creditedToPlayer = !killer || killer.isPlayer || Boolean(killer.isFollower);
-  const isOathbreaking = creditedToPlayer && Boolean(enemy.waterBonded || enemy.waterRitualDone);
+  // A water-sworn companion who bleeds out or falls to a foe was not slain by you.
+  const isOathbreaking =
+    creditedToPlayer && Boolean(enemy.waterBonded || enemy.waterRitualDone) && (!enemy.isFollower || Boolean(killer?.isPlayer));
   // A killer-less death (bleed tick, hazard) only counts as murder if the player already wronged them.
   const isMurder = creditedToPlayer && wasWronged && (Boolean(killer) || Boolean(enemy.provoked));
   if (isMurder || isOathbreaking) {
@@ -7686,7 +7733,7 @@ function handleEnemyDeath(state: TobGameState, enemy: TobActor, killer?: TobActo
     state.factionRep[enemy.faction] = standing - getKillRepCost(standing, Boolean(enemy.isLegendary));
   }
 
-  if (creditedToPlayer && (enemy.waterBonded || enemy.waterRitualDone)) {
+  if (isOathbreaking) {
     getPilotBody(state).oathbreaker = true;
     for (const f of ALL_NON_PLAYER_FACTIONS) {
       state.factionRep[f] = (state.factionRep[f] ?? 0) - 150;
@@ -7771,7 +7818,8 @@ function handleEnemyDeath(state: TobGameState, enemy: TobActor, killer?: TobActo
   }
 
   if (enemy.isFollower) {
-    pushLog(state, `Your enthralled ${enemy.name} falls in battle!`, 'damage');
+    pushLog(state, `Your companion ${enemy.name} falls in battle!`, 'damage');
+    dropCompanionGear(state, enemy);
     return;
   }
 
@@ -8455,7 +8503,7 @@ export function performUseAbility(
     const held = state.enemies.filter((e) => e.isFollower && e.beguiled).length;
     pushLog(
       state,
-      `Your ego overwhelms the ${targetEnemy.name} (${check.attackScore} vs MA ${check.defenseMA})—it now fights at your side, +${bonusHp} HP (thralls ${held}/${followerCap})!`,
+      `Your ego overwhelms the ${targetEnemy.name} (${check.attackScore} vs MA ${check.defenseMA})—it now fights at your side, +${bonusHp} HP (thralls ${held}/${followerCap})! Press ' to see to its gear.`,
       'mutation'
     );
     state.recentPopups.push({ x: targetEnemy.x, y: targetEnemy.y, text: 'BEGUILED', color: '#38bdf8' });
@@ -9361,6 +9409,130 @@ export function performToggleCompanionHold(prev: TobGameState): TobGameState {
   return state;
 }
 
+// ============================================================================
+// Phase 18: Companion gear
+// ============================================================================
+/** Everyone fighting at the pilgrim's side here. Holograms are light, not company. */
+export function getCompanions(state: TobGameState): TobActor[] {
+  return state.enemies.filter((e) => e.isFollower && e.hp > 0 && !e.isDormantBody && e.aiRole !== 'decoy');
+}
+
+export function getCompanionWorn(npc: TobActor): TobItem[] {
+  return npc.bodyParts.flatMap((bp) => (bp.equipped ? [bp.equipped] : []));
+}
+
+/** Why nothing can change hands with this companion right now, or null when it can. */
+export function getCompanionBar(state: TobGameState, npc: TobActor): string | null {
+  if (npc.isTemporalClone) return 'An echo of you. Its gear is only an image.';
+  const d = Math.max(Math.abs(npc.x - state.player.x), Math.abs(npc.y - state.player.y));
+  if (d > COMPANION_REACH || state.visible[idxOf(npc.x, npc.y)] !== 1) return 'Too far away. Stand closer.';
+  return null;
+}
+
+/** A body without hands was born with what it wears: that cannot be taken. */
+export function canTakeFrom(npc: TobActor, item: TobItem): boolean {
+  return hasHands(npc.name) || npc.inventory.some((it) => it.id === item.id);
+}
+
+function refit(npc: TobActor): RefitResult<TobItem> {
+  return refitCompanion<TobItem, BodyPart>(npc, (missile) => (npc.ammoPool?.[getMissileAmmoKind(missile)] ?? 0) > 0);
+}
+
+export type GiftVerdict = 'wear' | 'drink' | 'carry' | 'heavy' | 'keep';
+
+/** What a companion would do with an item. 'heavy' and 'keep' (errand goods) cannot be given. */
+export function previewGift(npc: TobActor, item: TobItem): GiftVerdict {
+  if (item.questId) return 'keep';
+  if (getActorCarryWeight(npc) + getItemWeight(item) > getActorCarryCap(npc)) return 'heavy';
+  if (getDraughtHeal(item) > 0) return 'drink';
+  const trial = { ...npc, bodyParts: npc.bodyParts.map((bp) => ({ ...bp })), inventory: [...npc.inventory, item] };
+  return refit(trial).donned.some((it) => it.id === item.id) ? 'wear' : 'carry';
+}
+
+/** Shared opening of every exchange: the copied state, and the companion unless something stands in the way. */
+function openExchange(prev: TobGameState, npcId: string): { state: TobGameState; npc: TobActor | null } {
+  const state = cloneForMutation(prev);
+  const npc = getCompanions(state).find((e) => e.id === npcId);
+  const bar = npc && getCompanionBar(state, npc);
+  if (npc && bar) pushLog(state, `${npc.name}: ${bar}`, 'info');
+  return { state, npc: npc && !bar ? npc : null };
+}
+
+/** Lets the companion dress itself again, says what changed, and spends the pilgrim's turn. */
+function closeExchange(state: TobGameState, npc: TobActor, line: string): TobGameState {
+  const { donned, doffed } = refit(npc);
+  const names = (items: TobItem[]) => items.map((it) => it.name).join(', ');
+  const change =
+    donned.length > 0
+      ? ` They put on ${names(donned)}${doffed.length > 0 ? ` in place of ${names(doffed)}` : ''}.`
+      : doffed.length > 0
+        ? ` They put away ${names(doffed)}.`
+        : '';
+  pushLog(state, `${line}${change}`, 'loot');
+  state.pendingAudio.push('pickup');
+  state.player.energy -= 100;
+  advanceScheduler(state);
+  return state;
+}
+
+/** Hands one item to a companion within reach. They wear it if it beats what they have. Takes a turn. */
+export function performGiveToCompanion(prev: TobGameState, npcId: string, itemId: string): TobGameState {
+  if (prev.gameOver || prev.viewMode !== 'local') return prev;
+  const item = prev.player.inventory.find((it) => it.id === itemId);
+  if (!item) return prev;
+  const { state, npc } = openExchange(prev, npcId);
+  if (!npc) return state;
+  const name = item.unidentified ? item.unidentifiedName || 'Strange Artifact' : item.name;
+  const verdict = previewGift(npc, item);
+  if (verdict === 'keep' || verdict === 'heavy') {
+    pushLog(state, verdict === 'keep' ? `${name} is promised to someone. Keep it yourself.` : `${npc.name} cannot carry ${name} as well.`, 'info');
+    return state;
+  }
+  state.player.inventory = state.player.inventory.filter((it) => it.id !== itemId);
+  // A poured twin can hold an item with the same id as yours.
+  const clash = [...npc.inventory, ...getCompanionWorn(npc)].some((it) => it.id === itemId);
+  npc.inventory = [...npc.inventory, { ...item, id: clash ? `item-${state.nextId++}` : itemId, x: undefined, y: undefined }];
+  return closeExchange(state, npc, `You hand ${name} to ${npc.name}.`);
+}
+
+/** Takes back anything a companion wears or carries. Takes a turn. */
+export function performTakeFromCompanion(prev: TobGameState, npcId: string, itemId: string): TobGameState {
+  if (prev.gameOver || prev.viewMode !== 'local') return prev;
+  const { state, npc } = openExchange(prev, npcId);
+  if (!npc) return state;
+  const part = npc.bodyParts.find((bp) => bp.equipped?.id === itemId);
+  const item = part?.equipped ?? npc.inventory.find((it) => it.id === itemId);
+  if (!item) return prev;
+  if (!canTakeFrom(npc, item)) {
+    pushLog(state, `The ${item.name} is part of ${npc.name}. It does not come off.`, 'info');
+    return state;
+  }
+  if (part) part.equipped = null;
+  else npc.inventory = npc.inventory.filter((it) => it.id !== itemId);
+  const clash = state.player.inventory.some((it) => it.id === itemId);
+  state.player.inventory.push({ ...item, id: clash ? `item-${state.nextId++}` : itemId });
+  return closeExchange(state, npc, `You take ${item.name} from ${npc.name}.`);
+}
+
+/** Passes a handful of shots over (`dir` 1) or takes one back (-1). Takes a turn. */
+export function performPassAmmo(prev: TobGameState, npcId: string, kind: AmmoKind, dir: 1 | -1): TobGameState {
+  if (prev.gameOver || prev.viewMode !== 'local') return prev;
+  const { state, npc } = openExchange(prev, npcId);
+  if (!npc) return state;
+  const p = state.player;
+  const mine = { arrow: 0, slug: 0, cell: 0, ...p.ammoPool };
+  const theirs = { arrow: 0, slug: 0, cell: 0, ...npc.ammoPool };
+  const n = Math.min(AMMO_HANDFUL, dir === 1 ? mine[kind] : theirs[kind]);
+  if (n <= 0) return prev;
+  mine[kind] -= dir * n;
+  theirs[kind] += dir * n;
+  p.ammoPool = mine;
+  p.ammo = mine.arrow + mine.slug + mine.cell;
+  npc.ammoPool = theirs;
+  const shots = `${n} ${AMMO_LABELS[kind].toLowerCase()}`;
+  return closeExchange(state, npc, dir === 1 ? `You pass ${npc.name} ${shots}.` : `${npc.name} hands back ${shots}.`);
+}
+
 function stepToward(state: TobGameState, actor: TobActor, tx: number, ty: number): void {
   const stepX = Math.sign(tx - actor.x);
   const stepY = Math.sign(ty - actor.y);
@@ -9390,6 +9562,59 @@ function stepToward(state: TobGameState, actor: TobActor, tx: number, ty: number
   }
 }
 
+/** A badly hurt companion drinks the best draught in its pack. Costs its turn. */
+function drinkWhenHurt(state: TobGameState, npc: TobActor): boolean {
+  if (npc.hp > npc.maxHp * COMPANION_DRINK_AT) return false;
+  const draught = pickDraught(npc.inventory);
+  if (!draught) return false;
+  const before = npc.hp;
+  npc.hp = Math.min(npc.maxHp, npc.hp + getDraughtHeal(draught));
+  npc.bleedTurns = 0;
+  if (draught.tonicKind === 'cure') npc.poisonTurns = 0;
+  npc.inventory = npc.inventory.filter((it) => it.id !== draught.id);
+  pushLog(state, `${npc.name} takes ${draught.name} (+${npc.hp - before} HP).`, 'mutation');
+  state.recentPopups.push({ x: npc.x, y: npc.y, text: `+${npc.hp - before} HP`, color: '#4ade80' });
+  return true;
+}
+
+/**
+ * A companion looses its own bolt, or the missile weapon it holds while the shots it was given last, at the
+ * marked foe first and then the nearest. Only over a clear line: it never fires through anyone.
+ */
+function shootAsCompanion(state: TobGameState, npc: TobActor, hostiles: TobActor[], marked?: TobActor): boolean {
+  const missile = npc.isTemporalClone ? null : getPlayerMissileWeapon(npc);
+  const ammoKind = missile && getMissileAmmoKind(missile);
+  const armed = Boolean(ammoKind && (npc.ammoPool?.[ammoKind] ?? 0) > 0);
+  const innate = npc.rangedRange && (npc.aiRole === 'turret' || npc.aiRole === 'skirmisher') ? npc.rangedRange : 0;
+  const range = Math.max(armed ? COMPANION_SHOT_RANGE : 0, innate);
+  if (range === 0) return false;
+  const far = (h: TobActor) => Math.max(Math.abs(h.x - npc.x), Math.abs(h.y - npc.y));
+  const target = hostiles
+    .filter((h) => far(h) >= 2 && far(h) <= range && checkShot(state, npc, h.x, h.y).verdict === 'clear')
+    .sort((a, b) => Number(b.id === marked?.id) - Number(a.id === marked?.id) || far(a) - far(b))[0];
+  if (!target) return false;
+
+  if (innate > 0 && far(target) <= innate) {
+    if (npc.aiRole === 'turret') {
+      fireEnemyBolt(state, npc, target, 'laser pulse', 1, 8, 2, true);
+      return true;
+    }
+    if (nextRand(state) < 0.6) {
+      const bolt = npc.bolt ?? { name: 'sun-bolt', dice: 1, sides: 6, bonus: 2 };
+      fireEnemyBolt(state, npc, target, bolt.name, bolt.dice, bolt.sides, bolt.bonus, Boolean(bolt.thermal));
+      return true;
+    }
+  }
+  if (!armed || !missile || !ammoKind) return false;
+  const left = (npc.ammoPool?.[ammoKind] ?? 0) - 1;
+  npc.ammoPool = { arrow: 0, slug: 0, cell: 0, ...npc.ammoPool, [ammoKind]: left };
+  state.pendingAudio.push('fire');
+  noteShot(state, npc, target, 'bolt', MISSILE_STREAKS[ammoKind]);
+  resolveSingleWeaponSwing(state, npc, target, getMissileProfile(npc, missile), false);
+  if (left === 0) pushLog(state, `${npc.name} is out of ${AMMO_LABELS[ammoKind].toLowerCase()}.`, 'info');
+  return true;
+}
+
 function takeNpcTurn(state: TobGameState, npc: TobActor): void {
   if ((npc.stunTurns ?? 0) > 0 || (npc.freezeTurns ?? 0) > 0) {
     npc.energy -= 100;
@@ -9414,6 +9639,10 @@ function takeNpcTurn(state: TobGameState, npc: TobActor): void {
   }
 
   if (npc.isFollower) {
+    if (npc.aiRole === 'decoy' || drinkWhenHurt(state, npc)) {
+      npc.energy -= 100;
+      return;
+    }
     const hostiles = state.enemies.filter(
       (e) => e.id !== npc.id && e.hp > 0 && areActorsHostile(npc, e, state.factionRep)
     );
@@ -9431,9 +9660,10 @@ function takeNpcTurn(state: TobGameState, npc: TobActor): void {
     const markedD = marked ? Math.max(Math.abs(marked.x - npc.x), Math.abs(marked.y - npc.y)) : Infinity;
     if (npc.holdZone && npc.holdZone !== state.zoneName) npc.holdZone = undefined;
     if (npc.holdZone) {
-      // Holding: strike what is adjacent (the marked foe first), never take a step.
+      // Holding: strike what is adjacent (the marked foe first) or shoot what is in range, never take a step.
       const struck = markedD === 1 ? marked : bestD === 1 ? nearest : null;
       if (struck) resolveMeleeAttack(state, npc, struck);
+      else shootAsCompanion(state, npc, hostiles, marked);
       npc.energy -= 100;
       return;
     }
@@ -9449,6 +9679,8 @@ function takeNpcTurn(state: TobGameState, npc: TobActor): void {
     }
     if (nearest && bestD === 1) {
       resolveMeleeAttack(state, npc, nearest);
+      npc.energy -= 100;
+    } else if (shootAsCompanion(state, npc, hostiles, marked)) {
       npc.energy -= 100;
     } else if (nearest && bestD <= 8) {
       stepToward(state, npc, nearest.x, nearest.y);
@@ -10337,6 +10569,11 @@ function advanceScheduler(state: TobGameState): void {
     ) {
       state.player.hp = Math.min(state.player.maxHp, state.player.hp + 1);
     }
+    if (state.turn % COMPANION_MEND_TURNS === 0 && !hasVisibleHostile(state)) {
+      for (const e of getCompanions(state)) {
+        if (!e.isTemporalClone && e.bleedTurns <= 0) e.hp = Math.min(e.maxHp, e.hp + getCompanionMend(e.maxHp));
+      }
+    }
 
     computeFov(
       state.tiles,
@@ -11215,15 +11452,7 @@ export function performUseOrEquipItem(prev: TobGameState, itemId: string, target
         }
       }
       resolveOriginalBodyDeath(state);
-      state.enemies = state.enemies.filter((e) => {
-        if (e.hp <= 0) {
-          const gainedXp = awardKillXp(state, e.xpReward);
-          triggerCustomMealEffect(state, 'on_kill');
-          pushLog(state, `The ${e.name} is obliterated (+${gainedXp} XP).`, 'crit');
-          return false;
-        }
-        return true;
-      });
+      clearBlastDead(state);
     } else if (item.tonicKind === 'shade') {
       const sDur = medDur(6);
       state.player.shadeTurns = Math.max(state.player.shadeTurns, sDur);
@@ -11651,15 +11880,7 @@ function detonateCatalogGrenade(
   }
 
   resolveOriginalBodyDeath(state);
-  state.enemies = state.enemies.filter((e) => {
-    if (e.hp <= 0) {
-      const gainedXp = awardKillXp(state, e.xpReward);
-      triggerCustomMealEffect(state, 'on_kill');
-      pushLog(state, 'The ' + e.name + ' is obliterated (+' + gainedXp + ' XP).', 'crit');
-      return false;
-    }
-    return true;
-  });
+  clearBlastDead(state);
 }
 
 function detonateChronoGrenade(
@@ -12363,6 +12584,30 @@ export function describeTile(state: TobGameState, x: number, y: number, includeS
 // ============================================================================
 // Sprint & Missile Weapon Firing (Tier 1)
 // ============================================================================
+const MISSILE_STREAKS: Record<AmmoKind, string> = { arrow: '#e7dcc0', slug: '#fbbf24', cell: '#67e8f9' };
+
+/** A missile weapon as this shooter handles it. Shared by the pilgrim and armed companions. */
+function getMissileProfile(shooter: TobActor, missile: TobItem): WeaponProfile & { expandedCrit?: boolean } {
+  const hasStabilizer = hasCybernetic(shooter, 'stabilizer_arm_locks');
+  return {
+    name: missile.name,
+    diceCount: missile.diceCount ?? 1,
+    diceSides: missile.diceSides ?? 6,
+    dmgBonus: missile.dmgBonus ?? 0,
+    pv: (missile.basePV ?? 5) + (missile.mod === 'sharp' ? 1 : 0) + (hasStabilizer ? 2 : 0),
+    hitBonus:
+      (missile.hitBonus ?? 1) +
+      (missile.mod === 'masterwork' ? 1 : 0) +
+      (hasCybernetic(shooter, 'optical_bioscanner') ? 2 : 0) +
+      (hasStabilizer ? 2 : 0) +
+      (shooter.mutations.includes('lantern_eyes') ? 1 : 0) -
+      (shooter.defects?.includes('palsied_hands') ? 2 : 0),
+    canDismember: false,
+    mod: missile.mod,
+    expandedCrit: hasStabilizer,
+  };
+}
+
 export function getPlayerMissileWeapon(player: TobActor): TobItem | null {
   const slot = player.bodyParts.find((bp) => bp.slot === 'missile' && !bp.severed);
   return slot?.equipped ?? null;
@@ -12440,30 +12685,12 @@ export function performFireMissile(
   const struckId = shot.blocker?.id ?? target.id;
   const defender = state.enemies.find((e) => e.id === struckId)!;
   if (shot.blocker) pushLog(state, `The ${defender.name} stands between you and the ${target.name}.`, 'info');
-  noteShot(state, state.player, defender, 'bolt', ammoKind === 'cell' ? '#67e8f9' : ammoKind === 'slug' ? '#fbbf24' : '#e7dcc0');
+  noteShot(state, state.player, defender, 'bolt', MISSILE_STREAKS[ammoKind]);
   if (!defender.isFollower && !defender.isDormantBody && !isHostileToPlayer(state, defender)) {
     registerAssault(state, defender);
   }
-  const hasStabilizer = hasCybernetic(state.player, 'stabilizer_arm_locks');
-  const weapon: WeaponProfile & { expandedCrit?: boolean } = {
-    name: missile.name,
-    diceCount: missile.diceCount ?? 1,
-    diceSides: missile.diceSides ?? 6,
-    dmgBonus: missile.dmgBonus ?? 0,
-    pv: (missile.basePV ?? 5) + (missile.mod === 'sharp' ? 1 : 0) + (hasStabilizer ? 2 : 0),
-    hitBonus:
-      (missile.hitBonus ?? 1) +
-      (missile.mod === 'masterwork' ? 1 : 0) +
-      (hasCybernetic(state.player, 'optical_bioscanner') ? 2 : 0) +
-      (hasStabilizer ? 2 : 0) +
-      (state.player.mutations.includes('lantern_eyes') ? 1 : 0) -
-      (state.player.defects?.includes('palsied_hands') ? 2 : 0),
-    canDismember: false,
-    mod: missile.mod,
-    expandedCrit: hasStabilizer,
-  };
 
-  resolveSingleWeaponSwing(state, state.player, defender, weapon, false);
+  resolveSingleWeaponSwing(state, state.player, defender, getMissileProfile(state.player, missile), false);
   endPhaseOnStrike(state, state.player);
   state.player.energy -= 100;
   advanceScheduler(state);
@@ -12558,6 +12785,15 @@ export function hydrateTobPayload(parsed: any): TobGameState | null {
   const s = parsed.state;
   const hydrateActor = (a: any) => ({
     ...a,
+    // Holograms and woken walls were once saved without these, and a turn taken without them is lost or fatal.
+    naturalWeapon: a.naturalWeapon ?? { name: 'heavy slam', diceCount: 1, diceSides: 6, basePV: 5, maxPV: 7 },
+    aiRole: a.name === 'Hologram Decoy' ? 'decoy' : a.aiRole,
+    quickness: a.quickness ?? a.speed ?? 100,
+    energy: typeof a.energy === 'number' ? a.energy : 0,
+    baseAV: a.baseAV ?? 0,
+    baseDV: a.baseDV ?? 4,
+    bleedTurns: a.bleedTurns ?? 0,
+    abilities: a.abilities ?? [],
     temp: typeof a.temp === 'number' ? a.temp : 25,
     burnTurns: a.burnTurns ?? 0,
     freezeTurns: a.freezeTurns ?? 0,
@@ -13208,15 +13444,7 @@ export function performThrowGrenade(
   }
 
   resolveOriginalBodyDeath(state);
-  state.enemies = state.enemies.filter((e) => {
-    if (e.hp <= 0) {
-      const gainedXp = awardKillXp(state, e.xpReward);
-      triggerCustomMealEffect(state, 'on_kill');
-      pushLog(state, `The ${e.name} is obliterated (+${gainedXp} XP).`, 'crit');
-      return false;
-    }
-    return true;
-  });
+  clearBlastDead(state);
 
   if (state.player.hp <= 0 && !state.gameOver) {
     pushLog(state, 'You are caught in your own blast.', 'damage');
@@ -15678,7 +15906,7 @@ export function performRitualRecruit(prev: TobGameState, npcId: string): TobGame
   npc.isFollower = true;
   npc.faction = 'player';
   state.activeTradeNpcId = null;
-  pushLog(state, `${npc.name} swears the road-oath and joins your retinue (-${cost} rep)!`, 'water');
+  pushLog(state, `${npc.name} swears the road-oath and joins your retinue (-${cost} rep)! Press ' to see to their gear.`, 'water');
   state.recentPopups.push({ x: npc.x, y: npc.y, text: 'JOINED RETINUE', color: '#38bdf8' });
   state.pendingAudio.push('mutation');
   return state;
