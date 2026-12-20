@@ -1096,11 +1096,32 @@ export function drawOverworldMarkers(
   ctx: Ctx,
   v: OverworldArtView,
   here: { x: number; y: number },
-  hover: { x: number; y: number } | null
+  hover: { x: number; y: number } | null,
+  quests: ReadonlyArray<{ x: number; y: number; isMain: boolean; ready: boolean }> = []
 ): void {
   ctx.save();
   ctx.lineCap = 'butt';
   ctx.lineJoin = 'miter';
+  // Phase 20: a pennant per marked quest tile. Gold is the main quest, teal is other work, and a
+  // green tag means going there finishes it. Main quest last, so it wins a shared tile.
+  for (const m of [...quests].sort((a, b) => Number(a.isMain) - Number(b.isMain))) {
+    if (m.x === here.x && m.y === here.y) continue;
+    enterTile(ctx, v, m.x, m.y);
+    const cloth = m.isMain ? '#fde047' : '#5eead4';
+    ctx.strokeStyle = cloth;
+    ctx.lineWidth = 1.4;
+    ctx.strokeRect(0.7, 0.7, ART_UNITS - 1.4, ART_UNITS - 1.4);
+    box(ctx, '#05080c', 14, 0, 10, 13);
+    box(ctx, '#e7dcc0', 15.2, 1.4, 1.4, 11);
+    ctx.fillStyle = cloth;
+    ctx.beginPath();
+    ctx.moveTo(16.6, 2);
+    ctx.lineTo(23, 4.8);
+    ctx.lineTo(16.6, 7.6);
+    ctx.closePath();
+    ctx.fill();
+    if (m.ready) box(ctx, '#4ade80', 18.4, 8.8, 3.4, 3.4);
+  }
   if (hover && (hover.x !== here.x || hover.y !== here.y)) {
     enterTile(ctx, v, hover.x, hover.y);
     box(ctx, 'rgba(94, 234, 212, 0.12)', 0, 0, ART_UNITS, ART_UNITS);

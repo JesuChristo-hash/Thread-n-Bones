@@ -113,7 +113,8 @@ export function stampHistoricSitesOnOverworld<
     tile.glyph = 'Ω';
     tile.color = '#facc15';
     tile.historicSiteSultanIdx = s.index;
-    tile.historicSiteRevealed = false;
+    // Also runs on every load, so a site already charted must stay charted.
+    tile.historicSiteRevealed = tile.historicSiteRevealed ?? false;
   }
 }
 

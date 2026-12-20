@@ -109,6 +109,18 @@ import {
   getCyberneticLicenseCost,
   getUsedLicensePoints,
   performRequestQuest,
+  performAbandonQuest,
+  performToggleQuestMarker,
+  type TobQuest,
+  getContractOffer,
+  getContractWith,
+  getKnownNames,
+  getOpenContracts,
+  getQuestInterest,
+  getQuestMarkers,
+  getQuestPlace,
+  getQuestTask,
+  isQuestReady,
   performThrowGrenade,
   performUnlockSkill,
   performCycleStance,
@@ -277,6 +289,7 @@ import {
   getOverworldArtKey,
   OverworldArtView,
 } from '../utils/tob/tobOverworldArt';
+import { CONTRACT_ABANDON_REP, CONTRACT_KIND_LABELS, MAIN_STEP, MAIN_STEP_DONE, MAX_OPEN_CONTRACTS, describeWay } from '../utils/tob/tobQuests';
 import type { OverworldBiome } from '../utils/tobEngine';
 import {
   drawLocalGroundItemOnCanvas,
@@ -846,6 +859,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   const [pourVesselId, setPourVesselId] = useState<string | null>(null);
   const [targetingSplashId, setTargetingSplashId] = useState<string | null>(null);
   const [drinkConfirmId, setDrinkConfirmId] = useState<string | null>(null);
+  const [abandonConfirmId, setAbandonConfirmId] = useState<string | null>(null);
   const [hoverTile, setHoverTile] = useState<{ x: number; y: number } | null>(null);
   // One panel at a time: opening any panel replaces whichever was open, so panels can never stack
   // (they share a z-layer, so a second open panel would otherwise land behind the first).
@@ -2222,7 +2236,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       }
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.drawImage(layer.canvas, 0, 0);
-      drawOverworldMarkers(ctx, view, { x: game.owX, y: game.owY }, hoverTile);
+      drawOverworldMarkers(ctx, view, { x: game.owX, y: game.owY }, hoverTile, getQuestMarkers(game));
       return;
     }
 
@@ -2506,6 +2520,21 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         ctx.restore();
       } else {
         drawCreature(enemy, px, py);
+      }
+
+      // Gold mark: speaking to them moves a quest. Teal pip: they have work to offer.
+      const interest = calmMerchant ? getQuestInterest(game, enemy) : null;
+      if (interest === 'act') {
+        ctx.fillStyle = '#05080c';
+        ctx.fillRect(px + TILE_W - 6, py, 6, 11);
+        ctx.fillStyle = '#fde047';
+        ctx.fillRect(px + TILE_W - 4, py + 1, 2, 6);
+        ctx.fillRect(px + TILE_W - 4, py + 8, 2, 2);
+      } else if (interest === 'offer') {
+        ctx.fillStyle = '#05080c';
+        ctx.fillRect(px + TILE_W - 5, py, 5, 5);
+        ctx.fillStyle = '#5eead4';
+        ctx.fillRect(px + TILE_W - 4, py + 1, 3, 3);
       }
 
       if (enemy.hp < enemy.maxHp) {
@@ -4543,6 +4572,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       steps === 0
         ? `HERE · Enter/Click @ to descend${(game.roadCalm ?? 0) > 0 ? ` · road quiet for ${game.roadCalm} legs` : ''}`
         : `${steps} ${steps === 1 ? 'tile' : 'tiles'} (${focusOw.visited ? 'charted' : 'uncharted'})`;
+    for (const m of getQuestMarkers(game)) if (m.x === focusOw.x && m.y === focusOw.y) tags.push(`QUEST: ${m.title}`);
     const tagStr = tags.length > 0 ? ` [${tags.join(' · ')}]` : '';
     const lost = Math.round(getOverworldLostChance(game, focusOw.biome) * 100);
     const danger = `${HAZARD_TIER_LABELS[getOverworldHazardTier(focusOw.biome)]}${lost > 0 ? `, ${lost}% to get lost` : ''}`;
@@ -5378,7 +5408,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                 <div className="px-3 py-2.5 space-y-2 text-[11px] leading-snug text-[#d7eef2] overflow-y-auto">
                   {([
                     ['WASD', 'Walk, or click a tile to walk there. Bump people to talk and trade; bump enemies to strike.'],
-                    ['J', 'Open your journal. Someone in town has work for you, and it names them.'],
+                    ['J', 'Open your journal. Someone in town has work for you, and it names them. A gold mark on a person means a word with them moves a quest.'],
                     ['M', 'Leave for the overworld from any surface zone, then press Enter to explore where you stand.'],
                     ['O', 'Auto-explore. It gathers what nobody owns, searches chests, and halts when danger appears. > walks you to stairs you have seen.'],
                     ['`', 'Rest until healed. Backspace lists every place you know and walks you there.'],
@@ -5622,10 +5652,10 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
             <div className="absolute inset-0 bg-black/80 flex items-center justify-center z-20">
               <div className="w-[480px] bg-[#09161b] border-2 border-[#facc15] p-6 text-center shadow-2xl">
                 <div className="text-xs tracking-[0.28em] text-[#fde047] uppercase mb-1">
-                  Stratum -5 Sanctum Cleared
+                  {game.victorySummary?.includes('Ascension Pylon') ? 'Spindle Ascension' : 'Stratum -5 Sanctum Cleared'}
                 </div>
                 <div className="text-2xl font-bold text-[#fef08a] tracking-[0.12em] mb-3">
-                  SULTAN VAULT CONQUERED
+                  {game.victorySummary?.includes('Ascension Pylon') ? 'RISEN FROM TOB' : 'SULTAN VAULT CONQUERED'}
                 </div>
                 <div className="text-sm text-[#e4f1f3] mb-4">
                   {game.victorySummary || 'The Chrome Cherub lies shattered and the Vault of Tob is yours.'}
@@ -5716,6 +5746,9 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
             const nextSkill = (Object.keys(SKILL_DEFS) as SkillId[]).find((sk) => !p.skills?.includes(sk));
             const terms = getTradeTerms(game, tradeNpc);
             const canBarter = canBarterWith(game, tradeNpc);
+            const workOpen = getContractWith(game, tradeNpc);
+            const workOffer = getContractOffer(game, tradeNpc);
+            const handsFull = getOpenContracts(game).length >= MAX_OPEN_CONTRACTS;
             const oathbroken = isPlayerOathbreaker(game);
             const recruitCost = getRitualRecruitCost(p, tradeNpc);
             const traderDrams = tradeNpc.waterDrams ?? 0;
@@ -5782,13 +5815,6 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                     <div className="flex items-center gap-1.5 shrink-0">
                       <button
                         type="button"
-                        onClick={() => applyUpdate((prev) => performRequestQuest(prev))}
-                        className="px-2 py-0.5 bg-[#1b1433] hover:bg-[#2c2152] border border-[#c084fc]/80 text-[10px] font-bold uppercase text-[#e9d5ff] cursor-pointer"
-                      >
-                        + Contract
-                      </button>
-                      <button
-                        type="button"
                         disabled={Boolean(tradeNpc.waterRitualDone) || oathbroken || p.waterDrams < 1}
                         title={oathbroken && !tradeNpc.waterRitualDone ? 'No one in Tob shares water with an Oathbreaker.' : undefined}
                         onClick={() => applyUpdate((prev) => performWaterRitual(prev, tradeNpc.id))}
@@ -5825,6 +5851,34 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                         </button>
                       )}
                     </div>
+                    {workOffer && (
+                      <div className="pt-1 border-t border-[#14303a] flex items-center justify-between gap-3">
+                        <div className="min-w-0 text-[11px] leading-snug text-[#cfe4e8]">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-[#5eead4]">
+                            Work · {CONTRACT_KIND_LABELS[workOffer.kind]}
+                          </span>{' '}
+                          &ldquo;{workOffer.ask}&rdquo;{' '}
+                          <span className="text-[10px] text-[#38bdf8] whitespace-nowrap">
+                            +{workOffer.rewardDrams} dr · +{workOffer.rewardXp} XP
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={handsFull}
+                          title={handsFull ? `You already carry ${MAX_OPEN_CONTRACTS} contracts. Finish one, or give one up in your journal (J).` : undefined}
+                          onClick={() => applyUpdate((prev) => performRequestQuest(prev, tradeNpc.id))}
+                          className="px-2 py-0.5 bg-[#0c2a2b] hover:bg-[#134244] border border-[#5eead4] text-[10px] font-bold uppercase text-[#ccfbf1] cursor-pointer shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
+                        >
+                          {handsFull ? 'Hands full' : 'Take the work'}
+                        </button>
+                      </div>
+                    )}
+                    {workOpen && (
+                      <div className="pt-1 border-t border-[#14303a] text-[11px] leading-snug text-[#9ec2cb]">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-[#5eead4]">Work in hand</span>{' '}
+                        {getQuestTask(game, workOpen)}
+                      </div>
+                    )}
                     {tradeNpc.isLegendary && (
                       <div className="text-[10px] text-[#f0abfc]">
                         Legendary &middot; Loved by{' '}
@@ -6728,14 +6782,64 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
           {/* Sultan Chronicle & Quests Modal */}
           {showJournal && !game.gameOver && (() => {
             const quests = game.quests || [];
-            const doneCount = quests.filter((q) => q.completed).length;
+            const mainQuest = quests.find((q) => q.kind === 'main');
+            const openWork = quests.filter((q) => q.kind !== 'main' && !q.completed);
+            const doneWork = quests.filter((q) => q.kind !== 'main' && q.completed);
+            const knownNames = getKnownNames(game);
+            const here = { x: game.owX, y: game.owY };
+            const closeJournal = () => {
+              setAbandonConfirmId(null);
+              setShowJournal(false);
+            };
+            /** Where the next step is, and the two things that can be done about it. */
+            const questFooter = (q: TobQuest) => {
+              const place = getQuestPlace(game, q);
+              return (
+                <>
+                  {place && (
+                    <div className="mt-1.5 flex items-center justify-between gap-2 text-[10px]">
+                      <span className="text-[#67e8f9]">
+                        {place.name} ({place.x}, {place.y})
+                        {(place.depth ?? 0) > 0 ? ` · Stratum -${place.depth}` : ''} · {describeWay(here, place)}
+                      </span>
+                      <span className="flex gap-1 shrink-0">
+                        {game.viewMode === 'overworld' && (place.x !== here.x || place.y !== here.y) && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              closeJournal();
+                              travelTo(place.x, place.y);
+                            }}
+                            className="px-1.5 bg-[#0a171c] hover:bg-[#13303a] border border-[#2f6370] font-bold text-[#99f6e4] cursor-pointer"
+                          >
+                            Travel
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          title="Show or hide this quest's pennant on the overworld"
+                          onClick={() => applyUpdate((prev) => performToggleQuestMarker(prev, q.id))}
+                          className={`px-1.5 border font-bold cursor-pointer ${
+                            q.unmarked
+                              ? 'bg-[#0a171c] border-[#264b54] text-[#5e828a] hover:text-[#9ab7be]'
+                              : 'bg-[#0c2a2b] border-[#5eead4]/70 text-[#ccfbf1] hover:bg-[#134244]'
+                          }`}
+                        >
+                          {q.unmarked ? 'Off map' : 'On map'}
+                        </button>
+                      </span>
+                    </div>
+                  )}
+                </>
+              );
+            };
             const sultans = game.sultans || [];
             const loreFound = (game.discoveredLoreIds || []).length;
             const loreTotal = sultans.length * 2;
             return (
               <div
                 className="absolute inset-0 bg-black/80 flex items-center justify-center z-20 p-3"
-                onClick={() => setShowJournal(false)}
+                onClick={closeJournal}
               >
                 <div
                   className="relative w-full max-w-[960px] h-full max-h-[600px] bg-[#08151a] border border-[#c084fc]/70 flex flex-col font-mono"
@@ -6745,17 +6849,19 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                   <div className="flex items-center justify-between gap-3 px-3 py-1.5 border-b border-[#1f444f] shrink-0">
                     <div className="flex items-baseline gap-2.5 min-w-0">
                       <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#e9d5ff]">
-                        Chronicle of Sultans &amp; Quests
+                        Quests &amp; Chronicle of Sultans
                       </span>
                       <span className="text-[10px] text-[#7fa4ad]">
-                        Contracts <strong className="text-[#fde047]">{doneCount}/{quests.length}</strong>
+                        Open <strong className="text-[#fde047]">{openWork.length + (mainQuest && !mainQuest.completed ? 1 : 0)}</strong>
+                        {' · '}
+                        Finished <strong className="text-[#86efac]">{doneWork.length + (mainQuest?.completed ? 1 : 0)}</strong>
                         {' · '}
                         Lore <strong className="text-[#c084fc]">{loreFound}/{loreTotal}</strong>
                       </span>
                     </div>
                     <button
                       type="button"
-                      onClick={() => setShowJournal(false)}
+                      onClick={closeJournal}
                       className="px-2 py-0.5 bg-[#0a171c] hover:bg-[#13303a] border border-[#2f6370] text-[10px] font-bold text-[#9ab7be] hover:text-white cursor-pointer"
                     >
                       [ESC / J]
@@ -6767,47 +6873,91 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                     {/* Quests Column */}
                     <div className="flex flex-col min-h-0">
                       <div className="px-3 py-1.5 bg-[#061115] border-b border-[#183640] text-[10px] font-bold uppercase tracking-[0.14em] text-[#fde047] shrink-0">
-                        Pilgrimage Contracts
+                        Quests
                       </div>
                       <div className="flex-1 overflow-y-auto p-3 space-y-2">
-                        {quests.length === 0 ? (
-                          <div className="text-xs text-[#6e929c] italic">
-                            No active contracts. Speak with Water-Keepers to take on errands.
-                          </div>
-                        ) : (
-                          quests.map((q) => {
-                            const pct = Math.max(0, Math.min(100, Math.round((Math.min(q.progress, q.targetCount) / Math.max(1, q.targetCount)) * 100)));
-                            return (
-                              <div
-                                key={q.id}
-                                className={`p-2.5 border ${
-                                  q.completed
-                                    ? 'bg-[#0b241b]/80 border-[#4ade80]/60'
-                                    : 'bg-[#0a181e] border-[#1f444f]'
-                                }`}
-                              >
-                                <div className="flex items-center justify-between gap-2">
-                                  <span className={`text-xs font-bold truncate ${q.completed ? 'text-[#86efac]' : 'text-[#fde047]'}`}>
-                                    {q.completed ? '[DONE] ' : ''}{q.title}
-                                  </span>
-                                  <span className="text-[10px] font-bold text-[#5eead4] shrink-0">
-                                    {Math.min(q.progress, q.targetCount)}/{q.targetCount}
-                                  </span>
-                                </div>
-                                <div className="w-full h-1 bg-[#061013] mt-1.5 mb-1.5">
-                                  <div
-                                    className="h-full"
-                                    style={{ width: `${pct}%`, backgroundColor: q.completed ? '#4ade80' : '#facc15' }}
-                                  />
-                                </div>
-                                <div className="text-[11px] leading-snug text-[#b7d4dc]">{q.description}</div>
-                                <div className="text-[10px] text-[#7fa4ad] mt-1.5 flex items-center justify-between">
-                                  <span>Giver: {q.giver}</span>
-                                  <span className="text-[#38bdf8]">+{q.rewardDrams}$ · +{q.rewardXp} XP</span>
-                                </div>
+                        {mainQuest && (
+                          <div className={`p-2.5 border ${mainQuest.completed ? 'bg-[#0b241b]/80 border-[#4ade80]/60' : 'bg-[#191607] border-[#fde047]/60'}`}>
+                            <div className="flex items-center justify-between gap-2">
+                              <span className={`text-xs font-bold ${mainQuest.completed ? 'text-[#86efac]' : 'text-[#fde047]'}`}>
+                                {mainQuest.title}
+                              </span>
+                              <span className="text-[10px] uppercase tracking-wider text-[#bfa94a] shrink-0">
+                                Main quest{mainQuest.completed ? ' · done' : ''}
+                              </span>
+                            </div>
+                            {MAIN_STEP_DONE.slice(0, mainQuest.progress).map((line) => (
+                              <div key={line} className="text-[10px] leading-snug text-[#8c9a6e] mt-1">✓ {line}</div>
+                            ))}
+                            <div className="text-[11px] leading-snug text-[#f1ead0] mt-1">{getQuestTask(game, mainQuest)}</div>
+                            {mainQuest.progress >= MAIN_STEP.NAMES && !mainQuest.completed && (
+                              <div className="mt-1.5 flex gap-1 flex-wrap text-[10px]">
+                                {sultans.filter((s) => s.historicSiteCoords).map((s) => {
+                                  const known = knownNames.includes(s.index);
+                                  return (
+                                    <span
+                                      key={s.index}
+                                      className={`px-1.5 border ${known ? 'border-[#fde047]/70 text-[#fef08a]' : 'border-[#3a3a28] text-[#77785c]'}`}
+                                    >
+                                      {known ? `✓ ${s.name}` : 'Name unread'}
+                                    </span>
+                                  );
+                                })}
                               </div>
-                            );
-                          })
+                            )}
+                            {questFooter(mainQuest)}
+                          </div>
+                        )}
+                        {openWork.map((q) => {
+                          const ready = isQuestReady(q);
+                          return (
+                            <div key={q.id} className={`p-2.5 border bg-[#0a181e] ${ready ? 'border-[#4ade80]/60' : 'border-[#1f444f]'}`}>
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs font-bold text-[#99f6e4]">{q.title}</span>
+                                <span className={`text-[10px] font-bold shrink-0 ${ready ? 'text-[#86efac]' : 'text-[#5eead4]'}`}>
+                                  {ready ? 'RETURN' : q.targetCount > 1 && q.kind !== 'errand' ? `${q.progress}/${q.targetCount}` : ''}
+                                </span>
+                              </div>
+                              <div className="text-[11px] leading-snug text-[#b7d4dc] mt-1">{getQuestTask(game, q)}</div>
+                              {questFooter(q)}
+                              <div className="text-[10px] text-[#7fa4ad] mt-1.5 flex items-center justify-between gap-2">
+                                <span>For {q.giver}</span>
+                                <span className="flex items-center gap-2 shrink-0">
+                                  <span className="text-[#38bdf8]">+{q.rewardDrams} dr · +{q.rewardXp} XP</span>
+                                  {q.contract && (
+                                    <button
+                                      type="button"
+                                      title={`Hand the work back: -${CONTRACT_ABANDON_REP} Water Guild rep`}
+                                      onClick={() => {
+                                        if (abandonConfirmId !== q.id) {
+                                          setAbandonConfirmId(q.id);
+                                          return;
+                                        }
+                                        setAbandonConfirmId(null);
+                                        applyUpdate((prev) => performAbandonQuest(prev, q.id));
+                                      }}
+                                      className="px-1.5 bg-[#0a171c] hover:bg-[#2a1214] border border-[#7f3a3f] text-[#fca5a5] cursor-pointer"
+                                    >
+                                      {abandonConfirmId === q.id ? `Sure? (-${CONTRACT_ABANDON_REP} rep)` : 'Give up'}
+                                    </button>
+                                  )}
+                                </span>
+                              </div>
+                            </div>
+                          );
+                        })}
+                        {openWork.length === 0 && (
+                          <div className="text-[11px] text-[#6e929c] italic">
+                            No other work. Townspeople with a teal pip have some to give.
+                          </div>
+                        )}
+                        {doneWork.length > 0 && (
+                          <div className="pt-1 space-y-0.5 text-[10px] text-[#5f8f78]">
+                            <div className="uppercase tracking-wider">Finished</div>
+                            {doneWork.map((q) => (
+                              <div key={q.id}>✓ {q.title}</div>
+                            ))}
+                          </div>
                         )}
                       </div>
                     </div>

@@ -1,0 +1,315 @@
+/**
+ * Phase 20: the main quest's words and the contract board. Pure text, data and arithmetic with no runtime
+ * import of tobEngine; the engine owns every quest's state. Contract offers roll on a private generator
+ * seeded from the world, the giver and the date, so looking at an offer never moves the sim RNG.
+ */
+import { compassWord } from './tobErrand';
+
+// ----------------------------------------------------------------------------
+// Main quest: The Falling Water
+// ----------------------------------------------------------------------------
+export const MAIN_QUEST_ID = 'main-falling-water';
+export const MAIN_QUEST_TITLE = 'The Falling Water';
+
+/** `progress` of the main quest. Each step names what is still to be done. */
+export const MAIN_STEP = { ASK: 0, NAMES: 1, REPORT: 2, CHERUB: 3, WORD: 4, DONE: 5 } as const;
+
+/** Sultans with a tomb on the map. The fourth left no tomb, and the Cherub was never told their name. */
+export const NAMES_NEEDED = 3;
+/** Paid by the elder who hears the three names, ahead of the reward for finishing. */
+export const MAIN_NAMES_DRAMS = 60;
+export const MAIN_NAMES_XP = 200;
+export const MAIN_REWARD_DRAMS = 150;
+export const MAIN_REWARD_XP = 400;
+
+/** What each name spoken in the Cherub's hearing takes off it. */
+export const NAME_AV_LOSS = 1;
+export const NAME_HP_LOSS = 15;
+
+export const MAIN_WORDS = {
+  ask: (site: string, sultan: string, way: string) =>
+    `Put your arm in our cistern and feel how far down the water is. A finger lower each year, in every town. The old tally-sticks say the Sultans never drained Tob, they locked it: the deep water lies behind a thing of chrome, and three names hold that thing together. Three Sultans took a name each to the grave, cut into what they loved best. Begin with ${sultan}, in the ${site}, ${way}.`,
+  askAllKnown:
+    'Put your arm in our cistern and feel how far down the water is. A finger lower each year, in every town. The Sultans locked the deep water behind a thing of chrome, and three names hold it together.',
+  nag: (have: number) =>
+    have === 0
+      ? 'Not one name yet? Then the water is still falling. Look under the tombs, pilgrim, not in front of them.'
+      : `${have === 1 ? 'One name' : 'Two names'} of three. Keep them behind your teeth. The water is still falling.`,
+  names:
+    'Three. Do not say them here! Now listen. Every shaft in Tob that goes five strata down comes out in the same Sanctum, and the Cherub stands in the middle of it. Say the names where it can see you. A plate falls for each. Then break what is left.',
+  nagCherub: 'Five strata down, by any shaft you like. Say the names where it can see you, and then do not stand still.',
+  word:
+    'I notched the stick at dawn, and at noon the notch was under water. I went and did it again, because I am old and I do not trust noon. It is rising, pilgrim. Every town on the map will drink because of you. If you still want somewhere to go, Spindle Spire runs down as far as it runs up. Past the sixth stratum there is a pylon that answers to a hand.',
+  after: 'We had to cut a new tally-stick. The old one was not long enough.',
+};
+
+/** Journal line for each step of the main quest. */
+export function describeMainStep(step: number, names: number): string {
+  switch (step) {
+    case MAIN_STEP.ASK:
+      return 'The wells are dropping in every town. Ask any town elder why.';
+    case MAIN_STEP.NAMES:
+      return `Recover the Sultan relics from under their tombs (Ω), one stratum down. Each has a name cut into it, and reading one shows you the way to the next tomb. ${names} of ${NAMES_NEEDED} names known.`;
+    case MAIN_STEP.REPORT:
+      return 'You know all three names. Ask any town elder what they are for.';
+    case MAIN_STEP.CHERUB:
+      return 'Go five strata down, by any shaft in Tob, and break the Chrome Cherub. Each name you know knocks a plate off it as soon as it sees you.';
+    case MAIN_STEP.WORD:
+      return 'The Cherub is broken. Carry word to any town elder.';
+    default:
+      return 'The water is rising in every town.';
+  }
+}
+
+/** What the journal remembers of the steps already behind the pilgrim. */
+export const MAIN_STEP_DONE = [
+  'An elder told you why the wells are falling.',
+  'You read three names off three dead Sultans.',
+  'You learned what the names are for.',
+  'You broke the Chrome Cherub.',
+  'You carried word that the water is rising.',
+];
+
+// ----------------------------------------------------------------------------
+// Contracts
+// ----------------------------------------------------------------------------
+export type ContractKind = 'hunt' | 'fetch' | 'deliver' | 'depth' | 'shrines';
+
+/** Contracts a pilgrim may have open at once; elders' errands do not count. */
+export const MAX_OPEN_CONTRACTS = 3;
+/** Standing with the Water Guild for finishing a contract, and lost by giving one up. */
+export const CONTRACT_REP = 20;
+export const CONTRACT_ABANDON_REP = 10;
+/** A giver thinks of something else after this many turns (three days). */
+export const CONTRACT_OFFER_TURNS = 3600;
+
+export const CONTRACT_KIND_LABELS: Record<ContractKind, string> = {
+  hunt: 'Hunt',
+  fetch: 'Recovery',
+  deliver: 'Delivery',
+  depth: 'Sounding',
+  shrines: 'Rubbings',
+};
+
+const LOST_THINGS: ReadonlyArray<{ name: string; description: string; ask: string }> = [
+  { name: 'Cracked Tuning Fork', description: 'Rings a quarter-tone flat. Somebody filed it that way on purpose.', ask: 'My teacher tuned a water-clock with that fork.' },
+  { name: 'Tin Box of Teeth', description: 'Milk teeth, eleven of them, each in its own twist of paper.', ask: 'They are my children’s. I will not explain further.' },
+  { name: 'Knotted Debt-Cord', description: 'Forty knots, and every one is an amount somebody owes.', ask: 'Half this town forgot what it owes me the day I lost that cord.' },
+  { name: 'Glass Eye, Grey', description: 'A very good match for somebody.', ask: 'My brother can wear the brown one, but he does not like to.' },
+  { name: 'Folding Survey Rod', description: 'Nine brass joints, the last one bent by something with a grip.', ask: 'It measures true to a hair, and there will never be another.' },
+  { name: 'Waxed Seed Packet', description: 'Sealed against damp. The label only says "not yet".', ask: 'My mother saved that seed through two dry years.' },
+  { name: 'Copper Hearing-Horn', description: 'Dented, green, and still better than shouting.', ask: 'I have been nodding at people for a month.' },
+  { name: 'Half a Marriage Bowl', description: 'Split clean down the glaze. The other half is at home on a shelf.', ask: 'We quarrelled, I threw it down the shaft, and we have stopped quarrelling.' },
+];
+
+const PARCELS: ReadonlyArray<{ name: string; description: string; ask: string }> = [
+  { name: 'Wax-Sealed Cask', description: 'Something inside rolls when you tilt it, and then rolls back.', ask: 'Keep it upright as far as you are able.' },
+  { name: 'Bundle of Letters', description: 'Tied with reed-cord in a knot you would notice if you undid it.', ask: 'They are only letters. Do not read them.' },
+  { name: 'Swaddled Clock', description: 'It still ticks, wrapped in three shawls.', ask: 'If it stops, shake it once. Never twice.' },
+  { name: 'Crate of Cuttings', description: 'Damp sacking round a dozen green sticks.', ask: 'They will live if you do not dawdle.' },
+  { name: 'Lead-Foil Packet', description: 'Heavier than it ought to be and slightly warm.', ask: 'It is quite safe in the foil. Leave it in the foil.' },
+  { name: 'Stoppered Reed Pipe', description: 'Both ends plugged with pitch. It hums when the wind is up.', ask: 'Do not pull the stoppers, however nicely it asks.' },
+];
+
+const THANKS: Record<ContractKind, readonly string[]> = {
+  hunt: ['I heard nothing in the night. Do you know how good nothing sounds? Here.', 'Good. My goats will not thank you, so I will.'],
+  fetch: ['Let me hold it a moment. Yes. Yes! Take your drams before I start crying.', 'I had stopped looking at the door. Here, all of it, as agreed.'],
+  deliver: ['It got here, and so did you. I was only betting on one of those.', 'For me? So they do remember. Here is the carriage, as promised.'],
+  depth: ['So it does go down that far. I will mark it on the wall, with your name by it.', 'Sounded and returned. Most people only manage the first half.'],
+  shrines: ['Read me that last line again. Slower. My grandmother used to say it, and she had it wrong.', 'Good clean passages. I will have them copied before the salt gets them.'],
+};
+
+export interface ContractPlace {
+  x: number;
+  y: number;
+  name: string;
+}
+
+export interface ContractTown extends ContractPlace {
+  /** Who can sign for a parcel there. */
+  people: readonly string[];
+}
+
+export interface ContractDraft {
+  kind: ContractKind;
+  title: string;
+  /** What is asked for, as the journal puts it. */
+  task: string;
+  /** The giver's own words, shown before accepting. */
+  ask: string;
+  thanks: string;
+  targetCount: number;
+  rewardDrams: number;
+  rewardXp: number;
+  place?: ContractPlace;
+  placeDepth?: number;
+  quarry?: string;
+  item?: { name: string; description: string };
+  toName?: string;
+}
+
+export interface ContractBoard {
+  /** Everything that should make one offer differ from another. */
+  seedText: string;
+  /** The town and the date: neighbours are dealt different work from one deck. */
+  deckText: string;
+  /** This giver's seat at that deck. */
+  seat: number;
+  level: number;
+  town: ContractPlace;
+  /** Wild tiles work may send a pilgrim to, already filtered for danger and distance. */
+  wilds: readonly ContractPlace[];
+  /** Creatures native to a wild tile that this pilgrim can be asked to hunt, with the stratum they live on. */
+  getQuarry: (place: ContractPlace) => ReadonlyArray<{ name: string; depth: number }>;
+  otherTowns: readonly ContractTown[];
+}
+
+/** Difficulty band of the work offered, 1 to 4, rising every three levels. */
+export function getContractTier(level: number): number {
+  return Math.max(1, Math.min(4, 1 + Math.floor((level - 1) / 3)));
+}
+
+/** How far from town, in overworld tiles, work of this tier may send someone. */
+export function getContractReach(tier: number): number {
+  return 3 + tier * 2;
+}
+
+function makeRoll(text: string): (n: number) => number {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619) >>> 0;
+  return (n) => {
+    h = (h + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(h ^ (h >>> 15), h | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return Math.floor((((t ^ (t >>> 14)) >>> 0) / 4294967296) * n);
+  };
+}
+
+export function pluralName(name: string, n: number): string {
+  if (n === 1) return name;
+  if (/(s|x|ch|sh)$/i.test(name)) return `${name}es`;
+  return /[^aeiou]y$/i.test(name) ? `${name.slice(0, -1)}ies` : `${name}s`;
+}
+
+const tilesApart = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+
+/** "4 tiles northeast", or "here". */
+export function describeWay(from: { x: number; y: number }, to: { x: number; y: number }): string {
+  const n = tilesApart(from, to);
+  return n === 0 ? 'here' : `${n} tile${n === 1 ? '' : 's'} ${compassWord(to.x - from.x, to.y - from.y)}`;
+}
+
+/**
+ * One person's offer of work. The same board always gives the same offer. Kinds are tried in the town's
+ * dealt order, and rubbings need nothing at all, so there is always something to do.
+ */
+export function draftContract(board: ContractBoard): ContractDraft {
+  const roll = makeRoll(board.seedText);
+  const pick = <T>(list: readonly T[]): T => list[roll(list.length)];
+  const tier = getContractTier(board.level);
+  const deal = makeRoll(board.deckText);
+  const left: ContractKind[] = ['hunt', 'hunt', 'fetch', 'fetch', 'deliver', 'depth', 'shrines'];
+  const deck: ContractKind[] = [];
+  while (left.length > 0) deck.push(left.splice(deal(left.length), 1)[0]);
+  const lost = LOST_THINGS[(deal(LOST_THINGS.length) + board.seat) % LOST_THINGS.length];
+  const parcel = PARCELS[(deal(PARCELS.length) + board.seat) % PARCELS.length];
+  const base = (far: number) => 20 + tier * 12 + far * 2;
+  const xp = 60 + tier * 40;
+
+  for (let n = 0; n < deck.length; n++) {
+    const kind = deck[(board.seat + n) % deck.length];
+    const thanks = pick(THANKS[kind]);
+
+    if (kind === 'deliver') {
+      const towns = board.otherTowns.filter((t) => t.people.length > 0);
+      if (towns.length === 0) continue;
+      const to = pick(towns);
+      const toName = pick(to.people);
+      const far = tilesApart(board.town, to);
+      return {
+        kind,
+        title: `Carry: ${parcel.name}`,
+        task: `Carry the ${parcel.name} to ${toName} in ${to.name}. They pay on delivery.`,
+        ask: `This goes to ${toName} in ${to.name}. ${parcel.ask}`,
+        thanks,
+        targetCount: 1,
+        rewardDrams: 15 + far * 3,
+        rewardXp: 50 + far * 6,
+        place: { x: to.x, y: to.y, name: to.name },
+        item: { name: parcel.name, description: parcel.description },
+        toName,
+      };
+    }
+
+    if (kind === 'shrines') {
+      const count = tier >= 3 ? 3 : 2;
+      return {
+        kind,
+        title: `Rubbings of ${count === 3 ? 'Three' : 'Two'} Shrines`,
+        task: `Read ${count} Sultan Shrines (&) you have not read before, anywhere in Tob.`,
+        ask: `Salt is eating the shrines faster than we can copy them. Read ${count} for me, any ${count}, and remember how they go.`,
+        thanks,
+        targetCount: count,
+        rewardDrams: 20 + count * 15,
+        rewardXp: 60 + count * 40,
+      };
+    }
+
+    if (board.wilds.length === 0) continue;
+    const place = pick(board.wilds);
+    const far = tilesApart(board.town, place);
+    const where = `the ${place.name} at (${place.x}, ${place.y})`;
+
+    if (kind === 'hunt') {
+      const natives = board.getQuarry(place);
+      if (natives.length === 0) continue;
+      const quarry = pick(natives);
+      const count = 2 + roll(Math.min(3, tier + 1));
+      const many = pluralName(quarry.name, count);
+      return {
+        kind,
+        title: `Hunt: ${count} ${many}`,
+        task: `Kill ${count} ${many}. A pack dens in ${where}${quarry.depth > 0 ? `, Stratum -${quarry.depth}` : ''}; any others count too.`,
+        ask: `${many} have been following people home. They den in ${where}${quarry.depth > 0 ? ', below the stair' : ''}. ${count} fewer would do.`,
+        thanks,
+        targetCount: count,
+        rewardDrams: base(far) + count * 5,
+        rewardXp: xp + quarry.depth * 20,
+        place,
+        placeDepth: quarry.depth,
+        quarry: quarry.name,
+      };
+    }
+
+    const depth = 1 + roll(Math.min(kind === 'fetch' ? 3 : 4, tier + (kind === 'fetch' ? 0 : 1)));
+    if (kind === 'fetch') {
+      return {
+        kind,
+        title: `Lost: ${lost.name}`,
+        task: `Find the ${lost.name} on Stratum -${depth}, beneath ${where}.`,
+        ask: `I lost a ${lost.name.toLowerCase()} on Stratum -${depth}, beneath ${where}. ${lost.ask}`,
+        thanks,
+        targetCount: 1,
+        rewardDrams: base(far) + depth * 12,
+        rewardXp: xp + depth * 25,
+        place,
+        placeDepth: depth,
+        item: { name: lost.name, description: lost.description },
+      };
+    }
+    return {
+      kind,
+      title: `Sound the ${place.name}`,
+      task: `Go down to Stratum -${depth} beneath ${where}, and come back able to say so.`,
+      ask: `Nobody knows how far down it goes beneath ${where}. Stand on Stratum -${depth} and come back. That is all. It is enough.`,
+      thanks,
+      targetCount: 1,
+      rewardDrams: base(far) + depth * 10,
+      rewardXp: xp + depth * 25,
+      place,
+      placeDepth: depth,
+    };
+  }
+  // Unreachable: rubbings always qualify.
+  throw new Error('no contract could be drafted');
+}

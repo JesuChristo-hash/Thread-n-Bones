@@ -59,11 +59,17 @@ Qud figures come from wiki.cavesofqud.com; match the depth, keep the prose and l
   - Gear that raises Strength or Agility gave no penetration or accuracy. The top bar now shows all six attributes with gear counted.
   - Roleplay checkpoints skipped every save upgrade since Phase 11. They now load like any other save.
 
-## Phase 20 — Quests with a spine
+## Phase 20 — Quests with a spine (done)
 
-- **How are quests given and tracked, is there a main quest, what should players start with?** New pilgrims start with one errand in their home village plus two standing pilgrimages; merchants hand out contracts from a button; all are tracked in the journal. There is no main quest, although the game has an ending to aim at.
-  - Contracts come in two kinds only and pay out on the spot. Bug: the shrine contract counts shrines visited against a goal taken from lore known, so it can ask for far more than it says.
-  - Add a main quest in original Tob lore, more contract kinds with a return to the giver, and journal markers on the map.
+- **What should players start with?** One errand from their home elder, and the main quest. The two standing pilgrimages are gone; the main quest covers the same ground.
+- **Is there a main quest?** Yes: The Falling Water. Any town elder explains why the wells are dropping. Three Sultan relics, one stratum under their tombs, each carry a name, and reading one charts the next tomb. An elder then says what the names are for: five strata down, each name known takes 1 AV and 15 HP off the Chrome Cherub once it sees you. Breaking it and carrying word back to an elder ends the quest, and points at Spindle Spire for anyone who wants more.
+- **How are contracts given?** Each townsperson (not elders, not travelling peddlers) offers one piece of work in the talk window, with the pay shown: hunts, recoveries, deliveries, soundings and shrine rubbings. Work scales with level, stays within reach of town, and is paid by that person when you return (a delivery pays on arrival). Three open at most; giving one up costs 10 Water Guild rep.
+- **How are they tracked?** The journal shows the next step, where it is, how far and which way, with Travel (on the overworld) and On map. The overworld flies a gold pennant for the main quest and teal for other work, with a green tag where going there finishes it. In town, a gold mark means a word with that person moves a quest; a teal pip means they have work. Go To lists quest places first.
+- Found and fixed on the way:
+  - The shrine contract asked for lore known + 2 but counted shrines read. It now asks for 2 unread shrines from the day it was taken, old saves included.
+  - Every charted Sultan site (Ω) was forgotten when a save was loaded.
+  - Killing the Cherub or riding the Pylon ticked every open quest as done, unpaid. A second Cherub waited five strata under every other tile; now there is one, and the Sanctum stands open after it.
+  - Town elders' errands named a tomb but did not chart it, and paid the moment the relic was picked up. A tomb's relic could fail to appear.
 
 ## Phase 21 — Items and early strategies
 

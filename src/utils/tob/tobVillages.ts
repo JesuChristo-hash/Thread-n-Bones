@@ -164,7 +164,7 @@ export function getSatelliteVillageProfile(
       mayorName: 'Exarch Nima of Spindle',
       wardenName: 'Warden Oren-9',
       reveredSultanIdx: s?.index ?? 1,
-      errandNote: `Investigate the cult murals inside ${target}.`,
+      errandNote: `Bring up the ${s?.relicName || 'lost relic'} from under ${target}. Our scribes want an hour with it.`,
     };
   }
   return null;
