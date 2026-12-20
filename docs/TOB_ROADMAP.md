@@ -44,7 +44,7 @@ Qud figures come from wiki.cavesofqud.com; match the depth, keep the prose and l
   - What they wore and carried drops when they die. It used to vanish.
 - Bugs found and fixed on the way:
   - A recruited companion bleeding to death made you an Oathbreaker (-150 with every faction).
-  - A Hologram Decoy standing beside a foe crashed the turn. A wall woken with Spray-a-Brain never acted.
+  - A Hologram Decoy, or a wall woken with Spray-a-Brain, crashed the turn when a foe stood beside it.
   - A boss killed by a grenade did not count as beaten.
 
 ## Phase 19 — Tinkering that does what it says
