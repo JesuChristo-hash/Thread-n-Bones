@@ -262,6 +262,13 @@ import {
   getOverworldArtKey,
   OverworldArtView,
 } from '../utils/tob/tobOverworldArt';
+import type { OverworldBiome } from '../utils/tobEngine';
+import {
+  drawLocalGroundItemOnCanvas,
+  drawLocalTileOnCanvas,
+  drawOpenDoorwayOnCanvas,
+  localArtSeedFromString,
+} from '../utils/tob/tobLocalTiles';
 
 export interface CavernsOfTobScreenProps {
   onExit: () => void;
@@ -400,756 +407,7 @@ const PilgrimPortrait = ActorPortrait;
 // ============================================================================
 // Phase 2.1: 12x12 Procedural Pixel World, Loot, & Bestiary Sprites
 // ============================================================================
-function drawPixelSprite(
-  ctx: CanvasRenderingContext2D,
-  grid: string[],
-  palette: Record<string, string>,
-  px: number,
-  py: number,
-  w: number,
-  h: number,
-  alpha = 1
-): void {
-  const size = Math.min(w, h) - 1;
-  const cell = size / 12;
-  const ox = px + (w - size) / 2;
-  const oy = py + (h - size) / 2;
-  ctx.save();
-  ctx.globalAlpha = alpha;
-  for (let r = 0; r < 12; r++) {
-    const row = grid[r];
-    for (let c = 0; c < 12; c++) {
-      const ch = row[c];
-      if (ch === '.') continue;
-      ctx.fillStyle = palette[ch] || '#ffffff';
-      ctx.fillRect(
-        Math.floor(ox + c * cell),
-        Math.floor(oy + r * cell),
-        Math.ceil(cell),
-        Math.ceil(cell)
-      );
-    }
-  }
-  ctx.restore();
-}
-
-const WALL_GRIDS: string[][] = [
-  [
-    'BBBBBBBBBBBB',
-    'BMMMDMMMMMMB',
-    'BMMMDMMMMMMB',
-    'BDDDDDDDDDDB',
-    'BMMMMMMMDMMB',
-    'BMMMMMMMDMMB',
-    'BDDDDDDDDDDB',
-    'BMMMDMMMMMMB',
-    'BMMMDMMMMMMB',
-    'BDDDDDDDDDDB',
-    'BMMMMMMMDMMB',
-    'BBBBBBBBBBBB',
-  ],
-  [
-    'BBBBBBBBBBBB',
-    'BMMMMMDMMMMB',
-    'BMMMMMDMMMMB',
-    'BDDDDDDDDDDB',
-    'BMMMDMMMMMMB',
-    'BMMMDMMMMMMB',
-    'BDDDDDDDDDDB',
-    'BMMMMMMMDMMB',
-    'BMMMMMMMDMMB',
-    'BDDDDDDDDDDB',
-    'BMMMDMMMMMMB',
-    'BBBBBBBBBBBB',
-  ],
-];
-
-const PILLAR_GRID = [
-  '..BBBBBBBB..',
-  '.BMMMMMMMMB.',
-  '..BDDDDDDB..',
-  '...BMMMMB...',
-  '...BMDDMB...',
-  '...BMMMMB...',
-  '...BMDDMB...',
-  '...BMMMMB...',
-  '...BMDDMB...',
-  '..BDDDDDDB..',
-  '.BMMMMMMMMB.',
-  '..BBBBBBBB..',
-];
-
-const STAIRS_DOWN_GRID = [
-  '............',
-  '.BBBBBBBBBB.',
-  '.B........B.',
-  '.B.CCCCCC.B.',
-  '.B..CCCCC.B.',
-  '.B...CCCC.B.',
-  '.B....CCC.B.',
-  '.B.....CC.B.',
-  '.B......C.B.',
-  '.B........B.',
-  '.BBBBBBBBBB.',
-  '............',
-];
-
-const STAIRS_UP_GRID = [
-  '............',
-  '.BBBBBBBBBB.',
-  '.B........B.',
-  '.B.C......B.',
-  '.B.CC.....B.',
-  '.B.CCC....B.',
-  '.B.CCCC...B.',
-  '.B.CCCCC..B.',
-  '.B.CCCCCC.B.',
-  '.B........B.',
-  '.BBBBBBBBBB.',
-  '............',
-];
-
-const RUBBLE_GRID = [
-  '............',
-  '............',
-  '...BB.......',
-  '..BMMB......',
-  '...BB...BB..',
-  '.......BMMB.',
-  '........BB..',
-  '..BB........',
-  '.BMMB..BB...',
-  '..BB..BMMB..',
-  '.......BB...',
-  '............',
-];
-
-const LIQUID_GRID = [
-  '............',
-  '............',
-  '..CCC.......',
-  '.CHHCCC.....',
-  '..CCCCCCCC..',
-  '.CCCCCHHCCC.',
-  '.CCCCCCCCCC.',
-  '..CCCCCCCC..',
-  '....CCCCC...',
-  '............',
-  '............',
-  '............',
-];
-
-const FIRE_GRID = [
-  '.....Y......',
-  '....YO......',
-  '....OYY.....',
-  '...OOYYO....',
-  '..ROOYYOR...',
-  '..ROYYYYR...',
-  '.RROYYYYRR..',
-  '.RROOYYORR..',
-  '..RROOORR...',
-  '...RRRRR....',
-  '............',
-  '............',
-];
-
-const NOOK_GRID = [
-  '...CCCCCC...',
-  '..CGGGGGGC..',
-  '.CGWWWWWGGC.',
-  '.CGWGGGGWGC.',
-  '.CGWGGGGWGC.',
-  '.CGWWWWWGGC.',
-  '.CGGGGGGGGC.',
-  '.CCGGGGGGCC.',
-  '..CCCCCCCC..',
-  '..CC.GG.CC..',
-  '.CCC....CCC.',
-  '............',
-];
-
-const HEDGE_GRID = [
-  '..GG..GGG...',
-  '.GLLG.GLLG.G',
-  'GLLGGGGLLGGL',
-  'GGLLGTGGLLGG',
-  '.GGGLLGGGGG.',
-  'GLLGGGLLGLLG',
-  'GGTGGGGGGTGG',
-  '.GGLLGGLLGG.',
-  'GLLGGGGGGLLG',
-  'GGGGLTGGGGGG',
-  '.GGGGGGLLGG.',
-  '..GG.GG.GG..',
-];
-const FENCE_GRID = [
-  '............',
-  '.P...P....P.',
-  '.P...P....P.',
-  'RRRRRRRRRRRR',
-  '.P...P....P.',
-  '.P...P....P.',
-  '.P...P....P.',
-  'RRRRRRRRRRRR',
-  '.P...P....P.',
-  '.P...P....P.',
-  '.P...P....P.',
-  '............',
-];
-const CROP_GRID = [
-  '............',
-  '..G...G...G.',
-  '.GLG.GLG.GLG',
-  '..G...G...G.',
-  '..D...D...D.',
-  'DDDDDDDDDDDD',
-  '............',
-  '..G...G...G.',
-  '.GLG.GLG.GLG',
-  '..G...G...G.',
-  '..D...D...D.',
-  'DDDDDDDDDDDD',
-];
-const FURROW_GRID = [
-  '............',
-  '............',
-  'DDDDDDDDDDDD',
-  '............',
-  '............',
-  '............',
-  'DDDDDDDDDDDD',
-  '............',
-  '............',
-  '............',
-  'DDDDDDDDDDDD',
-  '............',
-];
-const PATH_GRID = [
-  '............',
-  '..P.....P...',
-  '............',
-  '......P.....',
-  '.P..........',
-  '.........P..',
-  '....P.......',
-  '............',
-  '..........P.',
-  '..P....P....',
-  '............',
-  '.....P......',
-];
-/** Wild growth you can harvest; drawn over bare floor. */
-const HARVEST_GRIDS: Record<string, { grid: string[]; palette: Record<string, string> }> = {
-  witchwood_tree: {
-    grid: [
-      '....LLLL....',
-      '..LLLDLLLL..',
-      '.LLDLLLLDLL.',
-      '.LLLLLDLLLL.',
-      '..LDLLLLDL..',
-      '....LBBL....',
-      '.....BB.....',
-      '.....BB.....',
-      '.....RB.....',
-      '.....BB.....',
-      '....BBBB....',
-      '............',
-    ],
-    palette: { L: '#4d7c0f', D: '#84cc16', B: '#78553a', R: '#fb7185' },
-  },
-  glowcap_patch: {
-    grid: [
-      '............',
-      '............',
-      '...CCC......',
-      '..CGCCC.....',
-      '....S...CC..',
-      '....S..CCGC.',
-      '....S....S..',
-      '.CC......S..',
-      'CGCC........',
-      '..S...CCC...',
-      '..S...CGC...',
-      '.......S....',
-    ],
-    palette: { C: '#2dd4bf', G: '#ccfbf1', S: '#94a3b8' },
-  },
-  brine_crust: {
-    grid: [
-      '............',
-      '............',
-      '.......W....',
-      '..W...WWH...',
-      '.WWH..WHH...',
-      '.WHHW.WHH.W.',
-      'WWHHWWWHHWWH',
-      '.WWWHHWWWHH.',
-      '...WWWWW....',
-      '............',
-      '............',
-      '............',
-    ],
-    palette: { W: '#e2e8f0', H: '#94a3b8' },
-  },
-};
-const FURNITURE_GRIDS: Record<string, { grid: string[]; palette: Record<string, string> }> = {
-  // Phase 13.1: searchable dungeon containers
-  chest: {
-    grid: [
-      '............',
-      '............',
-      '..IIIIIIII..',
-      '.IWWWWWWWWI.',
-      '.IWWWWWWWWI.',
-      '.IIIIGGIIII.',
-      '.IWWWGGWWWI.',
-      '.IWWWWWWWWI.',
-      '.IWWWWWWWWI.',
-      '.IIIIIIIIII.',
-      '............',
-      '............',
-    ],
-    palette: { W: '#8a5a2b', I: '#57534e', G: '#fbbf24' },
-  },
-  locker: {
-    grid: [
-      '..RRRRRRRR..',
-      '..RMMMMMMR..',
-      '..RMSSSSMR..',
-      '..RMMMMMMR..',
-      '..RMSSSSMR..',
-      '..RMMMMMMR..',
-      '..RMMMMHMR..',
-      '..RMMMMMMR..',
-      '..RMMMMMMR..',
-      '..RMMMMMMR..',
-      '..RRRRRRRR..',
-      '............',
-    ],
-    palette: { R: '#9a3412', M: '#78716c', S: '#292524', H: '#e7e5e4' },
-  },
-  scav_pack: {
-    grid: [
-      '............',
-      '.....SS.....',
-      '....S..S....',
-      '...CCCCCC...',
-      '..CCCCCCCC..',
-      '..CCBBBBCC..',
-      '..CCBKKBCC..',
-      '..CCBBBBCC..',
-      '..CCCCCCCC..',
-      '..CCCCCCCC..',
-      '...CCCCCC...',
-      '............',
-    ],
-    palette: { S: '#a16207', C: '#6b7d4e', B: '#4d5c36', K: '#e7e5e4' },
-  },
-  urn: {
-    grid: [
-      '............',
-      '....WWWW....',
-      '.....CC.....',
-      '....CCCC....',
-      '...CCCCCC...',
-      '..CCDDDDCC..',
-      '..CCCCCCCC..',
-      '..CCDDDDCC..',
-      '...CCCCCC...',
-      '....CCCC....',
-      '...CCCCCC...',
-      '............',
-    ],
-    palette: { W: '#fde68a', C: '#b45309', D: '#0e7490' },
-  },
-  bed: {
-    grid: [
-      '............',
-      '............',
-      '............',
-      '.WW.........',
-      '.WWBBBBBBBB.',
-      '.WWBBBBBBBB.',
-      '.WWBBBBBBBB.',
-      '.FFFFFFFFFF.',
-      '.F........F.',
-      '............',
-      '............',
-      '............',
-    ],
-    palette: { W: '#e7e5e4', B: '#9a3412', F: '#78350f' },
-  },
-  table: {
-    grid: [
-      '............',
-      '............',
-      '............',
-      '..CC....C...',
-      'FFFFFFFFFFFF',
-      'FFFFFFFFFFFF',
-      '.L........L.',
-      '.L........L.',
-      '.L........L.',
-      '.L........L.',
-      '............',
-      '............',
-    ],
-    palette: { C: '#c2410c', F: '#a16207', L: '#78350f' },
-  },
-  shelf: {
-    grid: [
-      '.FFFFFFFFFF.',
-      '.F.CC.JJ..F.',
-      '.F.CC.JJ..F.',
-      '.FFFFFFFFFF.',
-      '.F.JJ..CCCF.',
-      '.F.JJ..CCCF.',
-      '.FFFFFFFFFF.',
-      '.F.CCC.JJ.F.',
-      '.F.CCC.JJ.F.',
-      '.FFFFFFFFFF.',
-      '.F........F.',
-      '............',
-    ],
-    palette: { F: '#78350f', C: '#c2410c', J: '#a8a29e' },
-  },
-  hearth: {
-    grid: [
-      '............',
-      '............',
-      '.....Y......',
-      '....YOY.....',
-      '...YORRY....',
-      '...ORRRO....',
-      '....RRR.....',
-      '..CCCCCCCC..',
-      '.CKKKKKKKKC.',
-      '.CKKKKKKKKC.',
-      '..CCCCCCCC..',
-      '............',
-    ],
-    palette: { Y: '#fde047', O: '#f97316', R: '#ef4444', C: '#9a3412', K: '#292524' },
-  },
-  workbench: {
-    grid: [
-      '............',
-      '..M.....Y...',
-      '..M....YYY..',
-      '.MMM........',
-      'FFFFFFFFFFFF',
-      'FFFFFFFFFFFF',
-      '.L..MM....L.',
-      '.L..MM....L.',
-      '.L........L.',
-      '.L........L.',
-      '............',
-      '............',
-    ],
-    palette: { M: '#94a3b8', Y: '#38bdf8', F: '#57534e', L: '#44403c' },
-  },
-  stall: {
-    grid: [
-      'AAAAAAAAAAAA',
-      'ASASASASASAS',
-      '.L........L.',
-      '.L........L.',
-      '.L..GG.CC.L.',
-      '.L..GG.CC.L.',
-      'FFFFFFFFFFFF',
-      'FFFFFFFFFFFF',
-      '.L........L.',
-      '.L........L.',
-      '.L........L.',
-      '............',
-    ],
-    palette: { A: '#b91c1c', S: '#fde68a', L: '#78350f', G: '#65a30d', C: '#f59e0b', F: '#a16207' },
-  },
-  torch: {
-    grid: [
-      '.....Y......',
-      '....YOY.....',
-      '....ORO.....',
-      '.....R......',
-      '....FFF.....',
-      '.....F......',
-      '.....F......',
-      '.....F......',
-      '.....F......',
-      '.....F......',
-      '....FFF.....',
-      '...FFFFF....',
-    ],
-    palette: { Y: '#fef08a', O: '#f97316', R: '#dc2626', F: '#57534e' },
-  },
-  standing_stone: {
-    grid: [
-      '....SSSS....',
-      '...SSSSSS...',
-      '...SDSSDS...',
-      '...SSSSSS...',
-      '...SSDSSS...',
-      '...SSSSSS...',
-      '...SDSSDS...',
-      '...SSSSSS...',
-      '...SSSSSS...',
-      '..SSSSSSSS..',
-      '.GGSSSSSSGG.',
-      '............',
-    ],
-    palette: { S: '#a8a29e', D: '#57534e', G: '#4d7c0f' },
-  },
-};
-
-const DOOR_GRID = [
-  'BBBBBBBBBBBB',
-  'BMMMMMMMMMMB',
-  'BMDDDDDDDDMB',
-  'BMDMMMMMMDMB',
-  'BMDMMMMMMDMB',
-  'BMDMMMMHHDMB',
-  'BMDMMMMHHDMB',
-  'BMDMMMMMMDMB',
-  'BMDMMMMMMDMB',
-  'BMDDDDDDDDMB',
-  'BMMMMMMMMMMB',
-  'BBBBBBBBBBBB',
-];
-
-const VAULT_DOOR_GRID = [
-  'CCCCCCCCCCCC',
-  'CBBBBBBBBBBC',
-  'CBHCCCCCCBHC',
-  'CBCMMMMMMCBC',
-  'CBCMGGGGMCBC',
-  'CBCMGGGGMCBC',
-  'CBCMGGGGMCBC',
-  'CBCMMMMMMCBC',
-  'CBHCCCCCCBHC',
-  'CBBBBBBBBBBC',
-  'CCCCCCCCCCCC',
-  'CCCCCCCCCCCC',
-];
-
-const SHRINE_GRID = [
-  '.....GG.....',
-  '....GGGG....',
-  '...GCCCCG...',
-  '...GCGGC....',
-  '...GCCCCG...',
-  '...GCGGC....',
-  '...GCCCCG...',
-  '..GGGGGGGG..',
-  '..GCCCCCC...',
-  '.GGGGGGGGGG.',
-  '.CCCCCCCCCC.',
-  '............',
-];
-
-const ITEM_SPRITES: Record<string, string[]> = {
-  weapon: [
-    '.........MM.',
-    '........MMM.',
-    '.......MMM..',
-    '......MMM...',
-    '.....MMM....',
-    '....MMM.....',
-    '..HHMM......',
-    '...HH.......',
-    '..HH.H......',
-    '.HH.........',
-    '.H..........',
-    '............',
-  ],
-  ranged: [
-    '............',
-    '....CCCC....',
-    '..CC....CC..',
-    '.C..MMMM..C.',
-    '.C.MMMMMM.C.',
-    '..MMMMMMMM..',
-    '....HH......',
-    '...HH.......',
-    '..HH........',
-    '............',
-    '............',
-    '............',
-  ],
-  armor: [
-    '............',
-    '..MM....MM..',
-    '.MMMMMMMMMM.',
-    '.MMHMMMMHMM.',
-    '..MMMMMMMM..',
-    '..MMHHHHMM..',
-    '..MMMMMMMM..',
-    '..MMMMMMMM..',
-    '...MMMMMM...',
-    '...MM..MM...',
-    '............',
-    '............',
-  ],
-  consumable: [
-    '.....HH.....',
-    '....HHHH....',
-    '.....MM.....',
-    '....MMMM....',
-    '...MMCCMM...',
-    '...MCCCCM...',
-    '...MCCCCM...',
-    '...MMMMMM...',
-    '....MMMM....',
-    '............',
-    '............',
-    '............',
-  ],
-  grenade: [
-    '......HH....',
-    '.....H..H...',
-    '....MMMM....',
-    '...MMCCMM...',
-    '..MMCCCCMM..',
-    '..MMCCCCMM..',
-    '..MMMMMMMM..',
-    '...MMMMMM...',
-    '....MMMM....',
-    '............',
-    '............',
-    '............',
-  ],
-  relic: [
-    '.....MM.....',
-    '....MHHM....',
-    '...MHCCMH...',
-    '..MHCCCCMH..',
-    '.MCCCCCCCCM.',
-    '..MHCCCCMH..',
-    '...MHCCMH...',
-    '....MHHM....',
-    '.....MM.....',
-    '............',
-    '............',
-    '............',
-  ],
-  unidentified: [
-    '....CCCC....',
-    '...CC..CC...',
-    '........CC..',
-    '.......CC...',
-    '......CC....',
-    '.....CC.....',
-    '.....CC.....',
-    '............',
-    '.....HH.....',
-    '.....HH.....',
-    '............',
-    '............',
-  ],
-  ammo: [
-    '............',
-    '....H..H....',
-    '...HH..HH...',
-    '...MM..MM...',
-    '...MM..MM...',
-    '...MM..MM...',
-    '...CC..CC...',
-    '...MM..MM...',
-    '...MM..MM...',
-    '...HH..HH...',
-    '............',
-    '............',
-  ],
-  ingredient: [
-    '............',
-    '....MMMM....',
-    '..MMMMMMMM..',
-    '.MMCCMMCCMM.',
-    '..MMMMMMMM..',
-    '....HHHH....',
-    '....HHHH....',
-    '....HHHH....',
-    '...HHHHHH...',
-    '............',
-    '............',
-    '............',
-  ],
-  recoiler: [
-    '.....HH.....',
-    '.....HH.....',
-    '...CCCCCC...',
-    '..CCMMMMCC..',
-    '..CMHHHHMC..',
-    '..CMHCCMHC..',
-    '..CMHHHHMC..',
-    '..CCMMMMCC..',
-    '...CCCCCC...',
-    '....H..H....',
-    '............',
-    '............',
-  ],
-  implant: [
-    '............',
-    '..H......H..',
-    '...CCCCCC...',
-    '..CMMMMMMC..',
-    '.HCMHCCMCH..',
-    '.HCMHCCMCH..',
-    '..CMMMMMMC..',
-    '...CCCCCC...',
-    '..H......H..',
-    '............',
-    '............',
-    '............',
-  ],
-  limb: [
-    '............',
-    '...MM.......',
-    '..MMMM......',
-    '...MMMM.....',
-    '....MMMM....',
-    '.....MMMM...',
-    '......MMHH..',
-    '.......HH...',
-    '............',
-    '............',
-    '............',
-    '............',
-  ],
-};
-
-function drawGroundItemSprite(
-  ctx: CanvasRenderingContext2D,
-  item: TobItem,
-  px: number,
-  py: number
-): void {
-  const key = item.unidentified
-    ? 'unidentified'
-    : item.recoilerKind
-      ? 'recoiler'
-      : item.cyberneticId
-        ? 'implant'
-        : item.ingredientKind
-          ? 'ingredient'
-          : item.grenadeKind
-            ? 'grenade'
-            : item.isRanged
-              ? 'ranged'
-        : ITEM_SPRITES[item.kind]
-          ? item.kind
-          : 'relic';
-  const color = item.unidentified ? '#e879f9' : item.color;
-  drawPixelSprite(
-    ctx,
-    ITEM_SPRITES[key],
-    { M: color, C: '#f8fafc', H: '#fde047' },
-    px,
-    py,
-    TILE_W,
-    TILE_H,
-    0.96
-  );
-}
+// Local 22x26 tiles, autotiled walls/liquids, flora, props & ground items live in src/utils/tob/tobLocalTiles.ts.
 
 function renderGearComparison(item: TobItem, actor: TobActor): React.ReactNode {
   if (item.unidentified || (item.kind !== 'weapon' && item.kind !== 'armor') || !item.slot) {
@@ -2943,197 +2201,12 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                 : 'settlement'
         : rawLocalBiome;
 
-    type LocalBiomePalette = {
-      floorVis: string;
-      floorFog: string;
-      dotVis: string;
-      dotFog: string;
-      dots: [string, string, string];
-      wallBgVis: string;
-      wallBgFog: string;
-      wallVis: { B: string; M: string; D: string };
-      wallFog: { B: string; M: string; D: string };
-      rubbleVis: { B: string; M: string };
-      rubbleFog: { B: string; M: string };
-      pillarVis: { B: string; M: string; D: string };
-    };
-
-    const LOCAL_BIOME_PALETTES: Record<string, LocalBiomePalette> = {
-      salt_dunes: {
-        floorVis: '#1c1810',
-        floorFog: '#0d0b07',
-        dotVis: '#5c4f37',
-        dotFog: '#282217',
-        dots: ['·', ',', '·'],
-        wallBgVis: '#211b11',
-        wallBgFog: '#0e0b07',
-        wallVis: { B: '#3b301d', M: '#e6d5a7', D: '#6b593a' },
-        wallFog: { B: '#1a150d', M: '#574a33', D: '#292114' },
-        rubbleVis: { B: '#6e5c3e', M: '#d6c394' },
-        rubbleFog: { B: '#2a2317', M: '#54472f' },
-        pillarVis: { B: '#6b593a', M: '#e6d5a7', D: '#332919' },
-      },
-      bone_jungle: {
-        floorVis: '#081711',
-        floorFog: '#040c09',
-        dotVis: '#275942',
-        dotFog: '#11291e',
-        dots: ['·', ',', '°'],
-        wallBgVis: '#071b13',
-        wallBgFog: '#030d09',
-        wallVis: { B: '#113022', M: '#86efac', D: '#1d4f38' },
-        wallFog: { B: '#081811', M: '#2c5e42', D: '#0e261b' },
-        rubbleVis: { B: '#3c5446', M: '#cbd5c0' },
-        rubbleFog: { B: '#17241c', M: '#47574c' },
-        pillarVis: { B: '#3a4f43', M: '#d6d3c4', D: '#16261d' },
-      },
-      banana_grove: {
-        floorVis: '#111a0a',
-        floorFog: '#080d05',
-        dotVis: '#4c6626',
-        dotFog: '#202b10',
-        dots: ['·', '"', ','],
-        wallBgVis: '#121f09',
-        wallBgFog: '#080e04',
-        wallVis: { B: '#1f3610', M: '#bef264', D: '#3a5c1c' },
-        wallFog: { B: '#0e1a07', M: '#455c24', D: '#1a290d' },
-        rubbleVis: { B: '#4f5e24', M: '#fde047' },
-        rubbleFog: { B: '#20260f', M: '#61561c' },
-        pillarVis: { B: '#4a5724', M: '#d9f99d', D: '#1e290d' },
-      },
-      kiln_ruins: {
-        floorVis: '#1a1010',
-        floorFog: '#0d0808',
-        dotVis: '#5c3430',
-        dotFog: '#291715',
-        dots: ['·', '▪', ','],
-        wallBgVis: '#201112',
-        wallBgFog: '#0f0708',
-        wallVis: { B: '#3d1c1a', M: '#fca5a5', D: '#6e2f2b' },
-        wallFog: { B: '#1b0c0b', M: '#5c3131', D: '#2b1312' },
-        rubbleVis: { B: '#663430', M: '#d68a7c' },
-        rubbleFog: { B: '#291513', M: '#54322d' },
-        pillarVis: { B: '#6e342f', M: '#f5b7a1', D: '#2e1412' },
-      },
-      fungal_marshes: {
-        floorVis: '#130e1f',
-        floorFog: '#090610',
-        dotVis: '#4f3773',
-        dotFog: '#231836',
-        dots: ['·', '°', '¨'],
-        wallBgVis: '#160f26',
-        wallBgFog: '#0a0712',
-        wallVis: { B: '#291b45', M: '#c084fc', D: '#452b73' },
-        wallFog: { B: '#130c21', M: '#4f3470', D: '#1f1336' },
-        rubbleVis: { B: '#463366', M: '#b794e8' },
-        rubbleFog: { B: '#1d142b', M: '#44355c' },
-        pillarVis: { B: '#49346b', M: '#d8b4fe', D: '#1e1430' },
-      },
-      mountains: {
-        floorVis: '#10171d',
-        floorFog: '#070b0e',
-        dotVis: '#3e5263',
-        dotFog: '#1a242c',
-        dots: ['·', ',', '^'],
-        wallBgVis: '#131d26',
-        wallBgFog: '#080d12',
-        wallVis: { B: '#243442', M: '#cbd5e1', D: '#41586b' },
-        wallFog: { B: '#101820', M: '#4c5e70', D: '#1d2933' },
-        rubbleVis: { B: '#475569', M: '#94a3b8' },
-        rubbleFog: { B: '#1e293b', M: '#3f4f63' },
-        pillarVis: { B: '#475569', M: '#e2e8f0', D: '#1e293b' },
-      },
-      river: {
-        floorVis: '#091924',
-        floorFog: '#040c12',
-        dotVis: '#255c78',
-        dotFog: '#112a38',
-        dots: ['·', '~', ','],
-        wallBgVis: '#0a1e2b',
-        wallBgFog: '#050e14',
-        wallVis: { B: '#153a4f', M: '#7dd3fc', D: '#245875' },
-        wallFog: { B: '#0a1c26', M: '#2c5c75', D: '#112b38' },
-        rubbleVis: { B: '#2d566b', M: '#7cb5cf' },
-        rubbleFog: { B: '#122630', M: '#304e5e' },
-        pillarVis: { B: '#2c5870', M: '#bae6fd', D: '#122936' },
-      },
-      settlement: {
-        floorVis: '#18140d',
-        floorFog: '#0b0906',
-        dotVis: '#524532',
-        dotFog: '#241e15',
-        dots: ['·', '·', ','],
-        wallBgVis: '#1c160e',
-        wallBgFog: '#0d0a06',
-        wallVis: { B: '#3b2e1d', M: '#d6bc8b', D: '#665134' },
-        wallFog: { B: '#1a140c', M: '#544732', D: '#292014' },
-        rubbleVis: { B: '#5e4c34', M: '#b8a07c' },
-        rubbleFog: { B: '#261f15', M: '#4a3f2f' },
-        pillarVis: { B: '#665134', M: '#e6d5a7', D: '#2e2416' },
-      },
-      brine_reef: {
-        floorVis: '#071b1f',
-        floorFog: '#030d0f',
-        dotVis: '#1f646e',
-        dotFog: '#0e2d33',
-        dots: ['·', '∙', '◊'],
-        wallBgVis: '#082126',
-        wallBgFog: '#041012',
-        wallVis: { B: '#104047', M: '#2dd4bf', D: '#1d6970' },
-        wallFog: { B: '#071e21', M: '#1e6661', D: '#0d3136' },
-        rubbleVis: { B: '#1f5e66', M: '#5eead4' },
-        rubbleFog: { B: '#0d292e', M: '#265c57' },
-        pillarVis: { B: '#1d6970', M: '#99f6e4', D: '#0b3036' },
-      },
-      salt_canyons: {
-        floorVis: '#22120a',
-        floorFog: '#0f0805',
-        dotVis: '#7c3f1d',
-        dotFog: '#331a0c',
-        dots: ['·', ',', '∙'],
-        wallBgVis: '#2b140a',
-        wallBgFog: '#120905',
-        wallVis: { B: '#5c2410', M: '#e07a45', D: '#9a3f1b' },
-        wallFog: { B: '#260f07', M: '#5e3018', D: '#3d190b' },
-        rubbleVis: { B: '#7a3a1a', M: '#f0a067' },
-        rubbleFog: { B: '#2e160a', M: '#5a2f17' },
-        pillarVis: { B: '#8a3f1c', M: '#f5b083', D: '#3b170a' },
-      },
-      glass_steppe: {
-        floorVis: '#14100b',
-        floorFog: '#090705',
-        dotVis: '#61431b',
-        dotFog: '#291c0b',
-        dots: ['·', '≡', '·'],
-        wallBgVis: '#1a1209',
-        wallBgFog: '#0c0804',
-        wallVis: { B: '#2e1f0e', M: '#f59e0b', D: '#5e3c14' },
-        wallFog: { B: '#140e06', M: '#634310', D: '#261909' },
-        rubbleVis: { B: '#523819', M: '#d99a36' },
-        rubbleFog: { B: '#21160a', M: '#523b18' },
-        pillarVis: { B: '#5c3c16', M: '#fcd34d', D: '#241708' },
-      },
-    };
-
-    const deepStrataPalette: LocalBiomePalette = {
-      floorVis: game.depth >= 3 ? '#070e14' : '#081316',
-      floorFog: '#04090b',
-      dotVis: game.depth >= 3 ? '#223a4c' : '#29454e',
-      dotFog: '#112026',
-      dots: ['·', '·', ','],
-      wallBgVis: game.depth >= 3 ? '#081119' : '#091519',
-      wallBgFog: '#040a0c',
-      wallVis: { B: '#0d1e24', M: game.biomeTint, D: '#10242b' },
-      wallFog: { B: '#060e11', M: '#1e363e', D: '#091418' },
-      rubbleVis: { B: '#334c54', M: '#7fa1ab' },
-      rubbleFog: { B: '#142329', M: '#263f47' },
-      pillarVis: { B: '#475569', M: '#cbd5e1', D: '#1e293b' },
-    };
-
-    const bp =
-      game.depth === 0
-        ? LOCAL_BIOME_PALETTES[localBiomeKey] ?? deepStrataPalette
-        : deepStrataPalette;
+    const localArtSeed = localArtSeedFromString(
+      `${game.seed}:${game.owX},${game.owY}:${game.subX ?? 1},${game.subY ?? 1}:${game.depth}`
+    );
+    const resolvedBiome = localBiomeKey as OverworldBiome;
+    const vCx = Math.floor(MAP_W / 2);
+    const vCy = Math.floor(MAP_H / 2);
 
     for (let y = 0; y < MAP_H; y++) {
       for (let x = 0; x < MAP_W; x++) {
@@ -3144,67 +2217,33 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         const tile = game.tiles[i];
         const px = x * TILE_W;
         const py = y * TILE_H;
-        const cx = px + TILE_W / 2;
-        const cy = py + TILE_H / 2 + 1;
+        const isBossSanctumWall =
+          tile.kind === 'wall' &&
+          game.depth === 5 &&
+          x >= vCx - 7 &&
+          x <= vCx + 7 &&
+          y >= vCy - 4 &&
+          y <= vCy + 4;
+
+        drawLocalTileOnCanvas(ctx, {
+          tiles: game.tiles,
+          x,
+          y,
+          cols: MAP_W,
+          rows: MAP_H,
+          px,
+          py,
+          tileW: TILE_W,
+          tileH: TILE_H,
+          biome: resolvedBiome,
+          depth: game.depth,
+          biomeTint: game.biomeTint,
+          isVisible,
+          artSeed: localArtSeed,
+          isBossSanctumWall,
+        });
 
         if (tile.kind === 'wall') {
-          const vCx = Math.floor(MAP_W / 2);
-          const vCy = Math.floor(MAP_H / 2);
-          const isBossSanctumWall =
-            game.depth === 5 &&
-            x >= vCx - 7 &&
-            x <= vCx + 7 &&
-            y >= vCy - 4 &&
-            y <= vCy + 4;
-          ctx.fillStyle = isBossSanctumWall
-            ? isVisible
-              ? '#1f1606'
-              : '#0e0a03'
-            : isVisible
-              ? bp.wallBgVis
-              : bp.wallBgFog;
-          ctx.fillRect(px, py, TILE_W, TILE_H);
-          const wg = WALL_GRIDS[tile.glyphVariant % WALL_GRIDS.length];
-          const isChromeWall = tile.material === 'chrome' && !isBossSanctumWall;
-          if (tile.feature === 'hedge' || tile.feature === 'fence') {
-            ctx.fillStyle = isVisible ? '#14110b' : '#0a0805';
-            ctx.fillRect(px, py, TILE_W, TILE_H);
-            drawPixelSprite(
-              ctx,
-              tile.feature === 'hedge' ? HEDGE_GRID : FENCE_GRID,
-              tile.feature === 'hedge'
-                ? { G: '#1f4d23', L: '#3f7a2a', T: '#d6d3c4' }
-                : { P: '#78350f', R: '#a16207' },
-              px,
-              py,
-              TILE_W,
-              TILE_H,
-              isVisible ? 0.95 : 0.4
-            );
-          } else drawPixelSprite(
-            ctx,
-            wg,
-            isBossSanctumWall
-              ? isVisible
-                ? { B: '#3b2808', M: '#facc15', D: '#854d0e' }
-                : { B: '#1a1204', M: '#713f12', D: '#2e1f06' }
-              : isChromeWall
-                ? isVisible
-                  ? { B: '#1e293b', M: '#94a3b8', D: '#334155' }
-                  : { B: '#0f172a', M: '#475569', D: '#1e293b' }
-                : tile.feature === 'hut_wall'
-                  ? isVisible
-                    ? { B: '#4a3420', M: '#b08a5a', D: '#7a5a36' }
-                    : { B: '#20170e', M: '#4a3a26', D: '#33271a' }
-                  : isVisible
-                    ? bp.wallVis
-                    : bp.wallFog,
-            px,
-            py,
-            TILE_W,
-            TILE_H,
-            isVisible ? 0.96 : 0.45
-          );
           if (isVisible && tile.wallHp !== undefined && tile.maxWallHp && tile.wallHp < tile.maxWallHp) {
             ctx.strokeStyle = '#020617';
             ctx.lineWidth = 1.5;
@@ -3219,36 +2258,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
             ctx.fillStyle = '#fbbf24';
             ctx.fillRect(px + 2, py + TILE_H - 3, Math.round((TILE_W - 4) * pct), 2);
           }
-        } else if (tile.kind === 'door') {
-          ctx.fillStyle = isVisible ? '#1c140d' : '#0a0704';
-          ctx.fillRect(px, py, TILE_W, TILE_H);
-          drawPixelSprite(
-            ctx,
-            DOOR_GRID,
-            isVisible
-              ? { B: '#451a03', M: '#b45309', D: '#78350f', H: '#fde047' }
-              : { B: '#271206', M: '#5c3111', D: '#3b1d08', H: '#854d0e' },
-            px,
-            py,
-            TILE_W,
-            TILE_H,
-            isVisible ? 0.96 : 0.48
-          );
         } else if (tile.kind === 'vault_door') {
-          ctx.fillStyle = isVisible ? '#0f172a' : '#060a12';
-          ctx.fillRect(px, py, TILE_W, TILE_H);
-          drawPixelSprite(
-            ctx,
-            VAULT_DOOR_GRID,
-            isVisible
-              ? { C: '#cbd5e1', B: '#334155', M: '#475569', H: '#38bdf8', G: '#facc15' }
-              : { C: '#475569', B: '#1e293b', M: '#334155', H: '#0369a1', G: '#854d0e' },
-            px,
-            py,
-            TILE_W,
-            TILE_H,
-            isVisible ? 0.98 : 0.5
-          );
           if (isVisible && tile.wallHp !== undefined && tile.maxWallHp && tile.wallHp < tile.maxWallHp) {
             const pct = Math.max(0, tile.wallHp / tile.maxWallHp);
             ctx.fillStyle = '#0f172a';
@@ -3256,33 +2266,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
             ctx.fillStyle = '#38bdf8';
             ctx.fillRect(px + 2, py + TILE_H - 3, Math.round((TILE_W - 4) * pct), 2);
           }
-        } else if (tile.kind === 'furniture') {
-          const indoors = tile.feature === 'bed' || tile.feature === 'table' || tile.feature === 'shelf' || tile.feature === 'hearth' || tile.feature === 'workbench';
-          ctx.fillStyle = indoors ? (isVisible ? '#1f170e' : '#0d0a06') : isVisible ? '#14110b' : '#0a0805';
-          ctx.fillRect(px, py, TILE_W, TILE_H);
-          const fg = FURNITURE_GRIDS[tile.feature ?? 'table'] ?? FURNITURE_GRIDS.table;
-          // Searched containers stay put but read as spent.
-          const spent = Boolean(tile.container?.opened);
-          drawPixelSprite(ctx, fg.grid, fg.palette, px, py, TILE_W, TILE_H, (isVisible ? 1 : 0.4) * (spent ? 0.42 : 1));
-        } else if (tile.kind === 'pillar') {
-          ctx.fillStyle = isVisible ? bp.floorVis : bp.floorFog;
-          ctx.fillRect(px, py, TILE_W, TILE_H);
-          drawPixelSprite(
-            ctx,
-            PILLAR_GRID,
-            isVisible
-              ? bp.pillarVis
-              : { B: '#1e293b', M: '#334155', D: '#0f172a' },
-            px,
-            py,
-            TILE_W,
-            TILE_H,
-            isVisible ? 0.95 : 0.45
-          );
-        } else {
-          ctx.fillStyle = isVisible ? bp.floorVis : bp.floorFog;
-          ctx.fillRect(px, py, TILE_W, TILE_H);
-
+        } else if (tile.kind !== 'door' && tile.kind !== 'furniture' && tile.kind !== 'pillar') {
           if ((tile.normalityTurns ?? 0) > 0) {
             ctx.fillStyle = '#cbd5e1';
             ctx.globalAlpha = isVisible ? 0.22 : 0.08;
@@ -3313,137 +2297,6 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
             ctx.strokeRect(px + 2, py + 2, TILE_W - 4, TILE_H - 4);
             ctx.globalAlpha = 1;
           }
-          if ((tile.fireTurns ?? 0) > 0) {
-            ctx.fillStyle = '#ea580c';
-            ctx.globalAlpha = isVisible ? 0.2 : 0.08;
-            ctx.fillRect(px + 1, py + 1, TILE_W - 2, TILE_H - 2);
-            ctx.globalAlpha = 1;
-            drawPixelSprite(
-              ctx,
-              FIRE_GRID,
-              { R: '#ef4444', O: '#f97316', Y: '#fde047' },
-              px,
-              py,
-              TILE_W,
-              TILE_H,
-              isVisible ? 0.96 : 0.35
-            );
-          } else if (tile.liquid) {
-            const lc = LIQUID_COLORS[tile.liquid.kind];
-            ctx.fillStyle = lc;
-            ctx.globalAlpha = isVisible ? 0.14 : 0.05;
-            ctx.fillRect(px + 1, py + 1, TILE_W - 2, TILE_H - 2);
-            ctx.globalAlpha = 1;
-            drawPixelSprite(
-              ctx,
-              LIQUID_GRID,
-              { C: lc, H: '#f8fafc' },
-              px,
-              py,
-              TILE_W,
-              TILE_H,
-              isVisible ? 0.9 : 0.32
-            );
-          } else if (tile.isAscensionPylon) {
-            ctx.fillStyle = 'rgba(250, 204, 21, 0.24)';
-            ctx.fillRect(px + 1, py + 1, TILE_W - 2, TILE_H - 2);
-            ctx.strokeStyle = '#fde047';
-            ctx.lineWidth = 1.8;
-            ctx.strokeRect(px + 2, py + 2, TILE_W - 4, TILE_H - 4);
-            ctx.fillStyle = '#fef08a';
-            ctx.font = 'bold 16px "DejaVu Sans Mono", monospace';
-            ctx.fillText('▲', px + TILE_W / 2, py + TILE_H / 2 + 1);
-          } else if (tile.isBecomingNook) {
-            drawPixelSprite(
-              ctx,
-              NOOK_GRID,
-              { C: '#94a3b8', G: '#22d3ee', W: '#e0f2fe' },
-              px,
-              py,
-              TILE_W,
-              TILE_H,
-              isVisible ? 1 : 0.45
-            );
-          } else if (tile.kind === 'shrine') {
-            drawPixelSprite(
-              ctx,
-              SHRINE_GRID,
-              tile.shrineInspected
-                ? { G: '#5eead4', C: '#155e75' }
-                : { G: '#fde047', C: '#c084fc' },
-              px,
-              py,
-              TILE_W,
-              TILE_H,
-              isVisible ? 1 : 0.4
-            );
-          } else if (tile.kind === 'stairs_down') {
-            drawPixelSprite(
-              ctx,
-              STAIRS_DOWN_GRID,
-              { B: isVisible ? '#155e75' : '#0c303d', C: isVisible ? '#22d3ee' : '#164e63' },
-              px,
-              py,
-              TILE_W,
-              TILE_H,
-              isVisible ? 1 : 0.5
-            );
-          } else if (tile.kind === 'stairs_up') {
-            drawPixelSprite(
-              ctx,
-              STAIRS_UP_GRID,
-              { B: isVisible ? '#854d0e' : '#422006', C: isVisible ? '#fde047' : '#713f12' },
-              px,
-              py,
-              TILE_W,
-              TILE_H,
-              isVisible ? 1 : 0.5
-            );
-          } else if (tile.kind === 'rubble') {
-            drawPixelSprite(
-              ctx,
-              RUBBLE_GRID,
-              isVisible ? bp.rubbleVis : bp.rubbleFog,
-              px,
-              py,
-              TILE_W,
-              TILE_H,
-              isVisible ? 0.9 : 0.4
-            );
-          } else if (tile.feature === 'path' || tile.feature === 'hut_floor' || tile.feature === 'hut_door') {
-            ctx.fillStyle = tile.feature === 'path' ? (isVisible ? '#1c1810' : '#0c0a07') : isVisible ? '#1f170e' : '#0d0a06';
-            ctx.fillRect(px, py, TILE_W, TILE_H);
-            if (tile.feature === 'path') {
-              drawPixelSprite(ctx, PATH_GRID, { P: '#6b5f4b' }, px, py, TILE_W, TILE_H, isVisible ? 0.9 : 0.35);
-            }
-          } else if (tile.feature && HARVEST_GRIDS[tile.feature]) {
-            const { grid, palette } = HARVEST_GRIDS[tile.feature];
-            drawPixelSprite(ctx, grid, palette, px, py, TILE_W, TILE_H, isVisible ? 1 : 0.35);
-          } else if (tile.feature === 'crop' || tile.feature === 'furrow') {
-            ctx.fillStyle = isVisible ? '#17120a' : '#0a0805';
-            ctx.fillRect(px, py, TILE_W, TILE_H);
-            const cropLeaf = ['#65a30d', '#ca8a04', '#15803d', '#a16207'][(x * 3 + y * 5) % 4];
-            drawPixelSprite(
-              ctx,
-              tile.feature === 'crop' ? CROP_GRID : FURROW_GRID,
-              { G: '#3f6212', L: cropLeaf, D: '#44301a' },
-              px,
-              py,
-              TILE_W,
-              TILE_H,
-              isVisible ? 0.95 : 0.35
-            );
-          } else {
-            ctx.fillStyle = isVisible ? bp.dotVis : bp.dotFog;
-            const dotGlyph =
-              (x * 7 + y * 13 + tile.glyphVariant) % 11 === 0
-                ? bp.dots[2]
-                : (x * 5 + y * 3 + tile.glyphVariant) % 5 === 0
-                  ? bp.dots[1]
-                  : bp.dots[0];
-            ctx.font = dotGlyph === '·' ? '14px "DejaVu Sans Mono", monospace' : '11px "DejaVu Sans Mono", monospace';
-            ctx.fillText(dotGlyph, cx, cy);
-          }
         }
       }
     }
@@ -3458,7 +2311,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         ctx.lineWidth = 1;
         ctx.strokeRect(item.x * TILE_W + 0.5, item.y * TILE_H + 0.5, TILE_W - 1, TILE_H - 1);
       }
-      drawGroundItemSprite(ctx, item, item.x * TILE_W, item.y * TILE_H);
+      drawLocalGroundItemOnCanvas(ctx, item, item.x * TILE_W, item.y * TILE_H, TILE_W, TILE_H);
     }
 
     for (const vortex of game.vortices ?? []) {
@@ -3483,14 +2336,12 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       ctx.restore();
     }
 
-    // Doors standing open: timber jambs, so a door that can be shut again reads differently from bare floor.
+    // Doors standing open: oriented timber jambs & swung-open leaf nub.
     for (let y = 0; y < MAP_H; y++) {
       for (let x = 0; x < MAP_W; x++) {
         const i = idxOf(x, y);
         if (game.explored[i] !== 1 || !isOpenDoorway(game.tiles[i])) continue;
-        ctx.fillStyle = game.visible[i] === 1 ? '#b45309' : '#5c3111';
-        ctx.fillRect(x * TILE_W, y * TILE_H, 2, TILE_H);
-        ctx.fillRect((x + 1) * TILE_W - 2, y * TILE_H, 2, TILE_H);
+        drawOpenDoorwayOnCanvas(ctx, game.tiles, x, y, MAP_W, MAP_H, x * TILE_W, y * TILE_H, TILE_W, TILE_H, game.visible[i] === 1);
       }
     }
 
@@ -3535,9 +2386,18 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         ctx.strokeStyle = isAlly ? '#38bdf8' : isNeutral ? '#fbbf24' : '#f87171';
         ctx.lineWidth = 1.5;
         ctx.strokeRect(px + 0.75, py + 0.75, TILE_W - 1.5, TILE_H - 1.5);
-      } else if (enemy.isFollower || calmMerchant) {
-        ctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
-        ctx.fillRect(px + 1, py + 1, TILE_W - 2, TILE_H - 2);
+      } else if (enemy.isFollower) {
+        // Subtle underfoot companion line instead of a boxy tile wash
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.6)';
+        ctx.fillRect(px + 5, py + TILE_H - 2, TILE_W - 10, 1);
+      } else if (calmMerchant) {
+        // Understated ground marker (muted underline + tiny brass coin pip) — never a UI border box
+        ctx.fillStyle = 'rgba(217, 178, 92, 0.45)';
+        ctx.fillRect(px + 6, py + TILE_H - 2, TILE_W - 12, 1);
+        ctx.fillStyle = '#05080c';
+        ctx.fillRect(px + TILE_W - 5, py + TILE_H - 5, 4, 4);
+        ctx.fillStyle = '#d4a64a';
+        ctx.fillRect(px + TILE_W - 4, py + TILE_H - 4, 2, 2);
       }
 
       if ((enemy.forceBubbleTurns ?? 0) > 0) {
@@ -3564,15 +2424,15 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         ctx.stroke();
       }
 
-      if (enemy.isLegendary && !enemy.isBoss) {
-        ctx.fillStyle = 'rgba(232, 121, 249, 0.2)';
+      if (enemy.isLegendary && !enemy.isBoss && !calmMerchant) {
+        ctx.fillStyle = 'rgba(232, 121, 249, 0.16)';
         ctx.fillRect(px, py, TILE_W, TILE_H);
         ctx.strokeStyle = '#e879f9';
         ctx.lineWidth = 1;
         ctx.strokeRect(px + 0.5, py + 0.5, TILE_W - 1, TILE_H - 1);
       }
-      if (enemy.isBoss) {
-        ctx.fillStyle = 'rgba(250, 204, 21, 0.22)';
+      if (enemy.isBoss && !calmMerchant) {
+        ctx.fillStyle = 'rgba(250, 204, 21, 0.18)';
         ctx.fillRect(px, py, TILE_W, TILE_H);
         ctx.strokeStyle = '#fde047';
         ctx.lineWidth = 1;
@@ -3604,8 +2464,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       const p = game.player;
       const px = p.x * TILE_W;
       const py = p.y * TILE_H;
-      ctx.fillStyle = 'rgba(254, 240, 138, 0.12)';
-      ctx.fillRect(px + 1, py + 1, TILE_W - 2, TILE_H - 2);
+      ctx.fillStyle = 'rgba(254, 240, 138, 0.38)';
+      ctx.fillRect(px + 5, py + TILE_H - 2, TILE_W - 10, 1);
       drawActorSpriteOnCanvas(ctx, p, px, py, TILE_W, TILE_H);
       if (p.id !== 'player') {
         // Wearing someone else (dominating, or trapped in a host for good).
