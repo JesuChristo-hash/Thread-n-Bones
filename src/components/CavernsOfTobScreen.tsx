@@ -48,6 +48,9 @@ import {
   performToggleCompanionHold,
   getCompanions,
   getOverworldLostChance,
+  isSandEdge,
+  getRoadKit,
+  getTownAdvice,
   getHarvest,
   performReportAutoExploreStop,
   hasVisibleHostile,
@@ -274,6 +277,7 @@ import { GRUDGE_FADE_PER_DAY } from '../utils/tob/tobFactions';
 import { TobCompanionWindow } from './TobCompanionWindow';
 import { REMAPPABLE_KEYS, TobKeymap, bindKey, isAssignableKey, keyForAction, parseKeymap, translateKey } from '../utils/tob/tobKeymap';
 import { getVesselBlurb } from '../utils/tob/tobLiquids';
+import { ROAD_KIT_MAX_LEVEL } from '../utils/tob/tobRoadKit';
 import {
   ACTOR_RASTER_W,
   ACTOR_RASTER_H,
@@ -466,8 +470,9 @@ function renderGearComparison(item: TobItem, actor: TobActor): React.ReactNode {
 
   if (item.kind === 'weapon') {
     const pv = item.basePV ?? 4;
-    const dice = `${item.diceCount ?? 1}d${item.diceSides ?? 4}${(item.dmgBonus ?? 0) > 0 ? `+${item.dmgBonus}` : ''}`;
-    const avg = (item.diceCount ?? 1) * (((item.diceSides ?? 4) + 1) / 2) + (item.dmgBonus ?? 0);
+    const volley = Math.max(1, item.volley ?? 1);
+    const dice = formatDice(item);
+    const avg = volley * ((item.diceCount ?? 1) * (((item.diceSides ?? 4) + 1) / 2) + (item.dmgBonus ?? 0));
 
     return (
       <div className="flex flex-col gap-1 mt-1">
@@ -475,11 +480,14 @@ function renderGearComparison(item: TobItem, actor: TobActor): React.ReactNode {
           <span className="px-1 py-0.5 text-[10px] bg-[#071419] border border-[#1f444f] text-[#cbd5e1]">
             {dice} &middot; PV {pv}
           </span>
+          {item.offhand && (
+            <span className="px-1 py-0.5 text-[10px] bg-[#0b1f27] border border-[#2c5d6b] text-[#5eead4]">Off-hand blade</span>
+          )}
         </div>
         {equippedParts.map((bp) => {
           const eq = bp.equipped!;
           const eqPv = eq.basePV ?? 4;
-          const eqAvg = (eq.diceCount ?? 1) * (((eq.diceSides ?? 4) + 1) / 2) + (eq.dmgBonus ?? 0);
+          const eqAvg = Math.max(1, eq.volley ?? 1) * ((eq.diceCount ?? 1) * (((eq.diceSides ?? 4) + 1) / 2) + (eq.dmgBonus ?? 0));
           const pvDiff = pv - eqPv;
           const dmgDiff = Math.round((avg - eqAvg) * 10) / 10;
           return (
@@ -516,6 +524,8 @@ function renderGearComparison(item: TobItem, actor: TobActor): React.ReactNode {
   if (item.fovBonus) extras.push('FOV +' + item.fovBonus);
   if (item.quicknessBonus) extras.push('QN +' + item.quicknessBonus);
   if (item.moveSpeedBonus) extras.push('MS +' + item.moveSpeedBonus);
+  if (item.aimBonus) extras.push('AIM +' + item.aimBonus);
+  if (item.wayfinding) extras.push('LOST -' + Math.round(item.wayfinding * 100) + '%');
   if (item.respirator) extras.push('Respirator');
   if (item.thermalResist) extras.push('Insulated');
   return (
@@ -4307,7 +4317,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       return held > 0 && it.liquidKind ? `${LIQUID_DEFS[it.liquidKind].shortLabel} ${held}/${cap}` : `empty 0/${cap}`;
     }
     if (it.kind === 'weapon') {
-      return `PV${it.basePV ?? 4} ${it.diceCount ?? 1}d${it.diceSides ?? 4}${(it.dmgBonus ?? 0) > 0 ? `+${it.dmgBonus}` : ''}`;
+      return `PV${it.basePV ?? 4} ${formatDice(it)}`;
     }
     if (it.kind === 'armor') {
       const tags: string[] = ['AV' + (it.av ?? 0) + ' DV' + (it.dv ?? 0)];
@@ -4574,8 +4584,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         : `${steps} ${steps === 1 ? 'tile' : 'tiles'} (${focusOw.visited ? 'charted' : 'uncharted'})`;
     for (const m of getQuestMarkers(game)) if (m.x === focusOw.x && m.y === focusOw.y) tags.push(`QUEST: ${m.title}`);
     const tagStr = tags.length > 0 ? ` [${tags.join(' · ')}]` : '';
-    const lost = Math.round(getOverworldLostChance(game, focusOw.biome) * 100);
-    const danger = `${HAZARD_TIER_LABELS[getOverworldHazardTier(focusOw.biome)]}${lost > 0 ? `, ${lost}% to get lost` : ''}`;
+    const lost = Math.round(getOverworldLostChance(game, focusOw.biome, focusOw) * 100);
+    const danger = `${HAZARD_TIER_LABELS[getOverworldHazardTier(focusOw.biome)]}${lost > 0 ? `, ${lost}% to get lost${isSandEdge(game, focusOw.x, focusOw.y) ? ' (edge of the sands)' : ''}` : ''}`;
     return `${focusOw.name}${tagStr} [${focusOw.x},${focusOw.y}] · ${danger} · ${status}`;
   })();
 
@@ -5408,11 +5418,12 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                 <div className="px-3 py-2.5 space-y-2 text-[11px] leading-snug text-[#d7eef2] overflow-y-auto">
                   {([
                     ['WASD', 'Walk, or click a tile to walk there. Bump people to talk and trade; bump enemies to strike.'],
-                    ['J', 'Open your journal. Someone in town has work for you, and it names them. A gold mark on a person means a word with them moves a quest.'],
+                    ['J', 'Open your journal. Someone in town has work for you, and it names them. It also lists your road kit: what to own before a long road, and who here sells it.'],
                     ['M', 'Leave for the overworld from any surface zone, then press Enter to explore where you stand.'],
                     ['O', 'Auto-explore. It gathers what nobody owns, searches chests, and halts when danger appears. > walks you to stairs you have seen.'],
                     ['`', 'Rest until healed. Backspace lists every place you know and walks you there.'],
-                    ['L', 'Look before you fight. Every creature shows a threat rating against you as you stand.'],
+                    ['L', 'Look before you fight. Every creature shows a threat rating against you as you stand. From the worst, walk away: break its line of sight, and it only goes to where it last saw you.'],
+                    ['X', 'Fire a missile weapon. Slugs pierce shells that turn a blade, so save them for armoured foes.'],
                   ] as const).map(([k, text]) => (
                     <div key={k} className="flex gap-2.5">
                       <span className="w-10 shrink-0 text-right font-bold text-[#fde047]">{k}</span>
@@ -5421,7 +5432,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                   ))}
                   <div className="border-t border-[#1f444f] pt-2 text-[#9ec2cb]">
                     Water is both your drink and your coin. Dunes and river banks are the gentlest ground;
-                    kiln ruins, mountains and fungal marshes kill the unready.
+                    kiln ruins, mountains and fungal marshes kill the unready. Cross sands by day, along their edges.
                   </div>
                 </div>
                 <div className="px-3 py-1 border-t border-[#1f444f] bg-[#061115] text-[10px] text-[#6e929c] flex items-center justify-between shrink-0">
@@ -5748,6 +5759,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
             const canBarter = canBarterWith(game, tradeNpc);
             const workOpen = getContractWith(game, tradeNpc);
             const workOffer = getContractOffer(game, tradeNpc);
+            const advice = getTownAdvice(game, tradeNpc);
             const handsFull = getOpenContracts(game).length >= MAX_OPEN_CONTRACTS;
             const oathbroken = isPlayerOathbreaker(game);
             const recruitCost = getRitualRecruitCost(p, tradeNpc);
@@ -5851,6 +5863,12 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                         </button>
                       )}
                     </div>
+                    {advice && (
+                      <div className="pt-1 border-t border-[#14303a] text-[11px] leading-snug text-[#cfe4e8]">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-[#fde047]">Advice</span>{' '}
+                        &ldquo;{advice}&rdquo;
+                      </div>
+                    )}
                     {workOffer && (
                       <div className="pt-1 border-t border-[#14303a] flex items-center justify-between gap-3">
                         <div className="min-w-0 text-[11px] leading-snug text-[#cfe4e8]">
@@ -6785,6 +6803,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
             const mainQuest = quests.find((q) => q.kind === 'main');
             const openWork = quests.filter((q) => q.kind !== 'main' && !q.completed);
             const doneWork = quests.filter((q) => q.kind !== 'main' && q.completed);
+            const roadKit = p.level <= ROAD_KIT_MAX_LEVEL ? getRoadKit(game) : [];
+            const kitDone = roadKit.filter((s) => s.done).length;
             const knownNames = getKnownNames(game);
             const here = { x: game.owX, y: game.owY };
             const closeJournal = () => {
@@ -6906,6 +6926,24 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                               </div>
                             )}
                             {questFooter(mainQuest)}
+                          </div>
+                        )}
+                        {kitDone < roadKit.length && (
+                          <div className="p-2.5 border border-[#1f444f] bg-[#0a181e]">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs font-bold text-[#7dd3fc]">Road kit</span>
+                              <span className="text-[10px] text-[#7fa4ad]">{kitDone}/{roadKit.length} before a long road</span>
+                            </div>
+                            {roadKit.map((s) => (
+                              <div key={s.id} className={`mt-1 text-[11px] leading-snug ${s.done ? 'text-[#5f8f78]' : 'text-[#b7d4dc]'}`}>
+                                {s.done ? '✓' : '·'} {s.label} <span className="text-[10px] text-[#7fa4ad]">({s.status})</span>
+                                {s.offer && (
+                                  <span className="block pl-3 text-[10px] text-[#67e8f9]">
+                                    {s.offer.seller}: {s.offer.item}, {s.offer.cost} dr
+                                  </span>
+                                )}
+                              </div>
+                            ))}
                           </div>
                         )}
                         {openWork.map((q) => {
@@ -8020,7 +8058,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
               status: missile ? shotsText(ammo) : '',
               state: !local || !missile || ammo <= 0 ? 'off' : targetingMissile ? 'active' : 'ready',
               title: missile
-                ? `Fire ${missile.name}: PV${missile.basePV ?? 5} ${formatDice({ diceCount: missile.diceCount ?? 1, diceSides: missile.diceSides ?? 6, dmgBonus: missile.dmgBonus })}, ${shotsText(ammo)} ${AMMO_LABELS[ammoKind]} (${kc('x')})`
+                ? `Fire ${missile.name}: PV${missile.basePV ?? 5} ${formatDice(missile)}, ${shotsText(ammo)} ${AMMO_LABELS[ammoKind]} (${kc('x')})`
                 : 'No missile weapon equipped',
               onClick: beginMissileTargeting,
             },

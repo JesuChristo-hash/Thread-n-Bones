@@ -222,7 +222,12 @@ export interface WayfindingProfile {
   calling?: string;
   mutations: string[];
   cybernetics?: string[];
+  /** Phase 21: share of the odds taken away by what is worn (trail boots). */
+  gear?: number;
 }
+
+/** Phase 21: with other country in sight, a desert traveller has something to steer by. */
+export const SAND_EDGE_LOST_MULT = 0.5;
 
 /**
  * Fraction of getting-lost odds shaved off (negative = worse). Sharp minds, road-born callings,
@@ -235,6 +240,7 @@ export function computeWayfindingMitigation(p: WayfindingProfile): number {
   if (p.mutations.includes('dowsing')) m += 0.15;
   if (p.mutations.includes('wings')) m += 0.25;
   if (p.cybernetics?.includes('optical_bioscanner')) m += 0.1;
+  m += p.gear ?? 0;
   return Math.max(-0.3, Math.min(0.75, m));
 }
 

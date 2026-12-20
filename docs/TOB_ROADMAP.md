@@ -71,9 +71,21 @@ Qud figures come from wiki.cavesofqud.com; match the depth, keep the prose and l
   - Killing the Cherub or riding the Pylon ticked every open quest as done, unpaid. A second Cherub waited five strata under every other tile; now there is one, and the Sanctum stands open after it.
   - Town elders' errands named a tomb but did not chart it, and paid the moment the relic was picked up. A tomb's relic could fail to appear.
 
-## Phase 21 — Items and early strategies
+## Phase 21 — Items and early strategies (done)
 
-- **Item count against Qud, can we add more?** Tob has 213 item templates (34 melee weapons, 14 missile, 61 armour, 51 consumables, 37 relics). Qud's wiki gives no reliable total; it is certainly larger. Fill the thin shelves first: missile weapons, gloves, boots, early armour, and at most one new mechanic per family.
-- **Early strategies to recreate** (from the Qud wiki's early-game checklist): reach 6 AV first; get a firearm and save its slugs for armoured foes; stock healing; carry a light; look before you fight and walk away from the worst; break line of sight to escape; carry a way home; cross deserts by day along the edges. Check each is affordable within the first hour in Tob, then teach them through shops, villagers and tips.
+- **Can we add more items?** 28 new ones, 241 in all, on the shelves that were thin: 9 missile weapons, 5 short blades, 4 boots, 3 for the arms, 3 shields, 3 body armours and a sun hat. Four new rules, one per family:
+  - Volley guns fire 2 to 4 slugs a pull. Each shot is rolled and paid for on its own. They beat the aimed weapons of their tier on soft targets and lose to them on plate.
+  - Off-hand blades have no accuracy penalty in an off hand, and strike from there more often (75% against 55%).
+  - Aiming bracers add to hit with missile weapons. Trail boots lower the odds of getting lost.
+- **Do the early strategies work here, and does the game teach them?** Measured, then fixed where they did not:
+  - Four True Kin castes could not reach 6 AV in half the towns at any price. Every settlement now always sells cheap plate for head, face, arm and feet, a Scrap Pistol, a Salve Injector and a Brinefat Lamp; the Recoiler and slugs were already always there. All twelve starts can afford 6 AV with their starting drams.
+  - Crossing sands along their edges now helps: with other country in sight, the odds of getting lost are halved, and the map line says so. By night they were already worse.
+  - Breaking line of sight already worked: a hunter goes to where it last saw you, then gives up.
+  - Taught by a Road kit list in the journal (what you lack, who here sells it, the price), by advice from each town's residents, and by the first-steps card. The list and the advice stop after level 5.
+- Found and fixed on the way:
+  - Two blades were both called Vibrokhopesh, so a blueprint from the better one built the cheaper. The one that never vibrated is now the Resonant Khopesh, in old saves too.
+  - Carbide Greaves and Vambraces cost three times as much as starter gear for the same 1 AV. They are now 2 AV, -1 DV.
+
+Left for later: a few older weapons are still beaten in every way by something cheaper (Brine-Salt Sabre, Coral Flensing Axe, Marrow Jaw-Axe, Obsidian Sun-Axe, Carbide Plate).
 
 Order: 16 changes combat fairness and 17 changes difficulty, so both come before adding companions, mods and items that would need rebalancing.

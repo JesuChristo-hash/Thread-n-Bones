@@ -25,6 +25,7 @@ import {
   OATHBREAKER_TRADE_PENALTY,
   getOverworldHazardTier,
   computeOverworldLostChance,
+  SAND_EDGE_LOST_MULT,
   HAZARD_TIER_LABELS,
   rollOverworldEncounter,
   easeEncounterForLevel,
@@ -154,6 +155,7 @@ import {
   getSurfaceAmbientTemp,
   getExposedBodyTarget,
   getHeatThirstMultiplier,
+  isAridBiome,
   isChilledAmbient,
   getSurfaceVisionModifier,
   getNightTravelLostMultiplier,
@@ -220,6 +222,23 @@ import {
   getContractReach,
   getContractTier,
 } from './tob/tobQuests';
+import {
+  BALANCED_OFFHAND_SWING_CHANCE,
+  OFFHAND_HIT_PENALTY,
+  OFFHAND_SWING_CHANCE,
+  PHASE21_ITEMS,
+} from './tob/tobOutfit';
+import {
+  getMissingEssentials,
+  getRoadAdvice,
+  getRoadKitSteps,
+  pickEssentialSeller,
+  ROAD_KIT_MAX_LEVEL,
+  TOWN_ESSENTIALS,
+  type KitOffer,
+  type RoadKitId,
+  type RoadKitStep,
+} from './tob/tobRoadKit';
 import {
   BarterQuote,
   BarterStatus,
@@ -1253,6 +1272,11 @@ export interface TobItem {
   x?: number;
   y?: number;
   isVibro?: boolean;
+  /** Phase 21 item rules, one per family; see tobOutfit. */
+  volley?: number;
+  offhand?: boolean;
+  aimBonus?: number;
+  wayfinding?: number;
   quicknessBonus?: number;
   moveSpeedBonus?: number;
   egoBonus?: number;
@@ -1722,6 +1746,10 @@ interface ItemTemplate {
   minDepth: number;
   description: string;
   isVibro?: boolean;
+  volley?: number;
+  offhand?: boolean;
+  aimBonus?: number;
+  wayfinding?: number;
   quicknessBonus?: number;
   moveSpeedBonus?: number;
   egoBonus?: number;
@@ -2091,7 +2119,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     description: 'Cryo-projector sidearm. Chills targets solid ([X] Fire).',
   },
   {
-    name: 'Vibrokhopesh',
+    name: 'Resonant Khopesh',
     kind: 'weapon',
     slot: 'hand',
     glyph: '/',
@@ -2569,6 +2597,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
   ...PHASE11_ARMOR_PARITY,
   ...PHASE11_DATA_DISKS,
   ...PHASE12_CATALOG_ITEMS,
+  ...PHASE21_ITEMS,
   ...PHASE13_VESSEL_ITEMS,
   {
     name: 'Hydraulic Stride Boots',
@@ -3909,6 +3938,8 @@ export interface WeaponProfile {
   weaponClass?: WeaponClass;
   /** Every mod on the weapon. PV, damage and hit bonuses are already in the numbers above. */
   mods?: WeaponModKind[];
+  /** Made for the off hand: no accuracy penalty there, and it finds its opening more often. */
+  offhand?: boolean;
   /** Chance for a penetrating hit to open a bleed, and how long it runs. */
   bleedChance?: number;
   bleedTurns?: number;
@@ -3962,6 +3993,15 @@ export function getActorMoveCost(actor: TobActor): number {
   return computeMoveEnergyCost(getActorMoveSpeed(actor));
 }
 
+/** How often an extra hand swings, and the to-hit it gives up when it does. */
+export function getOffhandTerms(attacker: TobActor, weapon: WeaponProfile): { chance: number; penalty: number } {
+  const flurry = attacker.isPlayer && Boolean(attacker.skills?.includes('short_blade_flurry')) && weapon.weaponClass === 'short_blade';
+  return {
+    chance: flurry ? 0.9 : weapon.offhand ? BALANCED_OFFHAND_SWING_CHANCE : OFFHAND_SWING_CHANCE,
+    penalty: weapon.offhand ? 0 : OFFHAND_HIT_PENALTY,
+  };
+}
+
 export function getActorWeapons(actor: TobActor): WeaponProfile[] {
   const strBonus = attrMod(getActorEffectiveStr(actor));
   const carbideBonus = hasCybernetic(actor, 'carbide_hand_bones') ? 2 : 0;
@@ -3996,6 +4036,7 @@ export function getActorWeapons(actor: TobActor): WeaponProfile[] {
         hitBonus: (eq.hitBonus ?? 0) + stanceHit + mealHit,
         canDismember: Boolean(eq.canDismember) || (wClass === 'axe' && Boolean(actor.skills?.includes('axe_cleave'))),
         weaponClass: wClass,
+        offhand: Boolean(eq.offhand),
         mods: getItemMods(eq),
       });
     }
@@ -4645,6 +4686,10 @@ export function createItemFromTemplate(
     basePV: tpl.basePV,
     maxPV: tpl.maxPV,
     isVibro: tpl.isVibro,
+    volley: tpl.volley,
+    offhand: tpl.offhand,
+    aimBonus: tpl.aimBonus,
+    wayfinding: tpl.wayfinding,
     quicknessBonus: tpl.quicknessBonus,
     moveSpeedBonus: tpl.moveSpeedBonus,
     egoBonus: tpl.egoBonus,
@@ -4803,6 +4848,80 @@ function buildCaravanStock(
   return stock;
 }
 
+/**
+ * Phase 21: whatever else its caravans bring, a settlement never runs out of the road kit: cheap plate for
+ * four places, a gun, a salve and a light. With `only`, that trader alone takes on what is missing.
+ */
+function stockTownEssentials(state: TobGameState, only?: TobActor): void {
+  if (state.depth !== 0 || state.overworld[owIdxOf(state.owX, state.owY)]?.biome !== 'settlement') return;
+  const traders = state.enemies.filter((e) => e.isMerchant && e.hp > 0 && !e.isFollower && !e.isTemporalClone && e.shopStock && !sellsProduce(e));
+  for (const need of getMissingEssentials(traders.flatMap((t) => t.shopStock ?? []))) {
+    const seller = only ?? pickEssentialSeller(need, traders);
+    const tpl = ITEM_TEMPLATES.find((t) => t.name === need.stock);
+    if (!seller) continue;
+    const ware = need.kit === 'light' ? createBrinefatLamp(state) : tpl && createItemFromTemplate(state, tpl);
+    if (ware) seller.shopStock = [...(seller.shopStock ?? []), ware];
+  }
+}
+
+export type RoadKitLine = RoadKitStep & { offer?: KitOffer };
+
+/** The cheapest ware in this town that closes a gap in the kit, by the pilgrim's own prices. */
+function findKitOffer(state: TobGameState, kit: RoadKitId, gun: TobItem | undefined): KitOffer | undefined {
+  const p = state.player;
+  const worn = (slot?: string) => {
+    const parts = p.bodyParts.filter((bp) => !bp.severed && bp.slot === slot);
+    return parts.length === 0 ? Infinity : Math.min(...parts.map((bp) => bp.equipped?.av ?? 0));
+  };
+  const fits = (w: TobItem): boolean => {
+    if (kit === 'recall') return Boolean(w.recoilerKind);
+    if (kit === 'gun' && gun) return w.kind === 'ammo' && w.ammoKind === getMissileAmmoKind(gun);
+    return TOWN_ESSENTIALS.some((e) => e.kit === kit && e.fits(w)) && (kit !== 'armor' || (w.av ?? 0) > worn(w.slot));
+  };
+  let best: KitOffer | undefined;
+  for (const npc of state.enemies) {
+    if (!npc.isMerchant || !npc.shopStock?.length || !canBarterWith(state, npc)) continue;
+    const terms = getTradeTerms(state, npc);
+    for (const w of npc.shopStock) {
+      if (!fits(w)) continue;
+      const cost = getTradeBuyPrice(w, terms);
+      if (!best || cost < best.cost) best = { seller: npc.name, item: w.name, cost };
+    }
+  }
+  return best;
+}
+
+/** What a new pilgrim should own before a long road, and who here sells what is missing. Changes nothing. */
+export function getRoadKit(state: TobGameState): RoadKitLine[] {
+  const p = state.player;
+  const guns = [...p.inventory, ...p.bodyParts.flatMap((bp) => (!bp.severed && bp.equipped ? [bp.equipped] : []))].filter(
+    (it) => it.kind === 'weapon' && it.slot === 'missile' && getMissileAmmoKind(it) !== 'arrow'
+  );
+  const gun = [...guns].sort((a, b) => getShotsLeft(p, b) - getShotsLeft(p, a))[0];
+  const steps = getRoadKitSteps({
+    av: getActorAV(p),
+    gunShots: gun ? getShotsLeft(p, gun) : -1,
+    heals: p.inventory.filter((it) => it.tonicKind === 'salve' || it.tonicKind === 'ubernostrum' || it.ingredientKind === 'witchwood').length,
+    hasLight:
+      p.mutations.includes('lantern_eyes') ||
+      hasCybernetic(p, 'night_vision') ||
+      hasCybernetic(p, 'nocturnal_thermograph') ||
+      p.inventory.some((it) => it.lightSource) ||
+      p.bodyParts.some((bp) => !bp.severed && bp.equipped?.lightSource),
+    hasRecall: p.inventory.some((it) => it.recoilerKind),
+  });
+  return steps.map((s) => (s.done ? s : { ...s, offer: findKitOffer(state, s.id, gun) }));
+}
+
+/** Townsfolk who live by their own produce have time to advise a new pilgrim. Null once the kit is outgrown. */
+export function getTownAdvice(state: TobGameState, npc: TobActor): string | null {
+  if (state.player.level > ROAD_KIT_MAX_LEVEL || state.depth !== 0 || !npc.isMerchant || !sellsProduce(npc) || npc.isFollower) return null;
+  const turn = state.enemies.filter((e) => e.isMerchant && sellsProduce(e)).findIndex((e) => e.id === npc.id);
+  if (turn < 0) return null;
+  const kit = getRoadKit(state);
+  return getRoadAdvice(kit, Object.fromEntries(kit.map((s) => [s.id, s.offer])), turn);
+}
+
 /** Residents sell what they grow or make, not the caravan's general stock. */
 const PRODUCE_SELLERS = new Set(['Farmer Odile', 'Goatherd Pell', 'Sefa the Basket-Weaver']);
 
@@ -4853,6 +4972,7 @@ function restockMerchantIfDue(state: TobGameState, npc: TobActor): void {
   npc.shopStock = sellsProduce(npc)
     ? buildProduceStock(state)
     : buildCaravanStock(state, npc.name, npc.merchantSpecialty);
+  if (!sellsProduce(npc)) stockTownEssentials(state, npc);
   // Never confiscate water the player already spent here.
   npc.waterDrams = Math.max(npc.waterDrams ?? 0, getMerchantPurse(npc));
   npc.lastRestockTurn = state.turn;
@@ -5138,6 +5258,8 @@ function populateStratum(
       }
       state.enemies.push(npc);
     }
+
+    stockTownEssentials(state);
 
     const pickTpl = ITEM_TEMPLATES.find((t) => t.isPickaxe);
     if (pickTpl && bp.pickaxeSpot) {
@@ -7498,7 +7620,7 @@ function resolveSingleWeaponSwing(
   const critFloor = modded('masterwork') || Boolean((weapon as any).expandedCrit) ? 19 : 20;
   const isCrit = d20 >= critFloor;
   const isFumble = d20 === 1;
-  const hitRoll = d20 + agiMod + weapon.hitBonus - (isOffhand ? 2 : 0);
+  const hitRoll = d20 + agiMod + weapon.hitBonus - (isOffhand ? getOffhandTerms(attacker, weapon).penalty : 0);
 
   const atkName = attacker.isPlayer ? 'You' : `The ${attacker.name}`;
   const defName = defender.isPlayer ? 'you' : `the ${defender.name}`;
@@ -7785,14 +7907,7 @@ function resolveMeleeAttack(
       resolveSingleWeaponSwing(state, attacker, defender, { ...weapons[i], bleedChance: 1 }, false, bonusPV + chargePV);
       continue;
     }
-    const offhandChance =
-      i > 0 &&
-      attacker.isPlayer &&
-      attacker.skills?.includes('short_blade_flurry') &&
-      weapons[i].weaponClass === 'short_blade'
-        ? 0.9
-        : 0.55;
-    if (i > 0 && nextRand(state) > offhandChance) continue;
+    if (i > 0 && nextRand(state) > getOffhandTerms(attacker, weapons[i]).chance) continue;
     resolveSingleWeaponSwing(state, attacker, defender, weapons[i], i > 0, bonusPV);
   }
   endPhaseOnStrike(state, attacker);
@@ -9375,20 +9490,36 @@ export function performBarterTrade(
 // Overworld Travel
 // ============================================================================
 /** Per-step odds of getting lost in this biome for the current pilgrim (Phase 12.3). */
-export function getOverworldLostChance(state: TobGameState, biome: string): number {
+/** Open sands with other country next to them: there is something on the horizon to steer by. */
+export function isSandEdge(state: TobGameState, x: number, y: number): boolean {
+  const at = (tx: number, ty: number) => state.overworld.find((t) => t.x === tx && t.y === ty);
+  if (!isAridBiome(at(x, y)?.biome)) return false;
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const near = dx || dy ? at(x + dx, y + dy) : undefined;
+      if (near && !isAridBiome(near.biome)) return true;
+    }
+  }
+  return false;
+}
+
+/** Odds of losing the trail on a leg into this country. Give the tile as well, so its surroundings count. */
+export function getOverworldLostChance(state: TobGameState, biome: string, at?: { x: number; y: number }): number {
   const p = state.player;
   const base = computeOverworldLostChance(biome, {
     intMod: attrMod(getActorEffectiveInt(p)),
     calling: p.calling,
     mutations: p.mutations,
     cybernetics: p.installedCybernetics ?? (p.cybernetic ? [p.cybernetic] : []),
+    gear: p.bodyParts.reduce((n, bp) => n + (bp.severed ? 0 : bp.equipped?.wayfinding ?? 0), 0),
   });
+  const edgeMult = base > 0 && at && isSandEdge(state, at.x, at.y) ? SAND_EDGE_LOST_MULT : 1;
   // Phase 13.1: travelling blind by starlight strays off the trail more often.
   const nightMult = getNightTravelLostMultiplier(
     getClockPhase(state.turn),
     hasCybernetic(p, 'night_vision') || hasCybernetic(p, 'nocturnal_thermograph')
   );
-  return base <= 0 ? base : Math.min(0.6, base * nightMult);
+  return base <= 0 ? base : Math.min(0.6, base * nightMult * edgeMult);
 }
 
 /** Everything on the road that wants the player dead, distilled for tobCrime's encounter roll. */
@@ -9688,7 +9819,7 @@ export function performOverworldMove(prev: TobGameState, dx: number, dy: number)
 
   // Phase 12.3: Qud-style "Get Lost" roll scaled by biome hazard tier, eased by wayfinding.
   // Phase 17: nothing interrupts the first few legs after the last interruption.
-  const lostChance = calm > 0 ? 0 : getOverworldLostChance(state, tile.biome);
+  const lostChance = calm > 0 ? 0 : getOverworldLostChance(state, tile.biome, tile);
   const pressure = buildRoadPressure(state, tile.biome);
 
   if (lostChance > 0 && nextRand(state) < lostChance) {
@@ -10198,10 +10329,9 @@ function shootAsCompanion(state: TobGameState, npc: TobActor, hostiles: TobActor
     }
   }
   if (!armed || !missile || !ammoKind) return false;
-  spendShot(npc, missile);
   state.pendingAudio.push('fire');
   noteShot(state, npc, target, 'bolt', MISSILE_STREAKS[ammoKind]);
-  resolveSingleWeaponSwing(state, npc, target, getMissileProfile(npc, missile), false);
+  looseVolley(state, npc, target);
   if (getShotsLeft(npc, getPlayerMissileWeapon(npc)) <= 0) pushLog(state, `${npc.name} is out of ${AMMO_LABELS[ammoKind].toLowerCase()}.`, 'info');
   return true;
 }
@@ -13003,9 +13133,9 @@ function estimateMeleeDamage(attacker: TobActor, defender: TobActor, quickness: 
   const av = getActorAV(defender);
   let total = 0;
   getActorWeapons(attacker).forEach((w, i) => {
-    const bonus = attrMod(getActorEffectiveAgi(attacker)) + w.hitBonus - (i > 0 ? 2 : 0);
+    const bonus = attrMod(getActorEffectiveAgi(attacker)) + w.hitBonus - (i > 0 ? getOffhandTerms(attacker, w).penalty : 0);
     const hit = Math.max(0.05, Math.min(0.95, (21 - dv + bonus) / 20));
-    const swing = i === 0 ? 1 : 0.55;
+    const swing = i === 0 ? 1 : getOffhandTerms(attacker, w).chance;
     const pens = expectedQudPenetrations(w.uncappedPV ?? w.pv, av, w.maxPV, Boolean(w.isVibro));
     total += swing * hit * pens * ((w.diceCount * (w.diceSides + 1)) / 2 + w.dmgBonus);
     if (w.mods?.includes('electrified')) total += swing * hit * Math.min(1, pens) * 2.5;
@@ -13189,12 +13319,24 @@ function getMissileProfile(shooter: TobActor, missile: TobItem): WeaponProfile &
       (missile.hitBonus ?? 1) +
       (hasCybernetic(shooter, 'optical_bioscanner') ? 2 : 0) +
       (hasStabilizer ? 2 : 0) +
-      (shooter.mutations.includes('lantern_eyes') ? 1 : 0) -
+      (shooter.mutations.includes('lantern_eyes') ? 1 : 0) +
+      shooter.bodyParts.reduce((n, bp) => n + (bp.severed ? 0 : bp.equipped?.aimBonus ?? 0), 0) -
       (shooter.defects?.includes('palsied_hands') ? 2 : 0),
     canDismember: Boolean(missile.canDismember),
     mods: getItemMods(missile),
     expandedCrit: hasStabilizer,
   };
+}
+
+/** One pull of the trigger: every shot of the volley is paid for and rolled on its own, until the foe or the pouch gives out. */
+function looseVolley(state: TobGameState, shooter: TobActor, target: TobActor): void {
+  const volley = Math.max(1, getPlayerMissileWeapon(shooter)?.volley ?? 1);
+  for (let i = 0; i < volley; i++) {
+    const missile = getPlayerMissileWeapon(shooter);
+    if (!missile || getShotsLeft(shooter, missile) <= 0 || target.hp <= 0 || state.gameOver) return;
+    spendShot(shooter, missile);
+    resolveSingleWeaponSwing(state, shooter, target, getMissileProfile(shooter, missile), false);
+  }
 }
 
 export function getPlayerMissileWeapon(player: TobActor): TobItem | null {
@@ -13265,7 +13407,6 @@ export function performFireMissile(
   const state = cloneForMutation(prev);
   const liveTarget = state.enemies.find((e) => e.x === targetX && e.y === targetY);
   if (liveTarget) state.lockedTargetId = liveTarget.id;
-  spendShot(state.player, missile);
   state.pendingAudio.push('fire');
 
   const struckId = shot.blocker?.id ?? target.id;
@@ -13276,7 +13417,7 @@ export function performFireMissile(
     registerAssault(state, defender);
   }
 
-  resolveSingleWeaponSwing(state, state.player, defender, getMissileProfile(state.player, missile), false);
+  looseVolley(state, state.player, defender);
   endPhaseOnStrike(state, state.player);
   state.player.energy -= 100;
   advanceScheduler(state);
@@ -13369,7 +13510,10 @@ export function serializeTobPayload(state: TobGameState): { meta: TobSaveMeta; p
 export function hydrateTobPayload(parsed: any): TobGameState | null {
   if (!parsed || !parsed.state) return null;
   const s = parsed.state;
-  const settle = (it: any) => (it ? settleModdedItem(it, firesCells(it)) : it);
+  // Two blades once shared the name Vibrokhopesh; the one that never vibrated is the Resonant Khopesh.
+  const rename = (it: any) =>
+    it.kind === 'weapon' && !it.isVibro && /(^|\s)Vibrokhopesh$/.test(it.name ?? '') ? { ...it, name: it.name.replace('Vibrokhopesh', 'Resonant Khopesh') } : it;
+  const settle = (it: any) => (it ? settleModdedItem(rename(it), firesCells(it)) : it);
   const settleZone = (z: any) => ({ ...z, groundItems: (z.groundItems || []).map(settle) });
   const hydrateActor = (a: any) => ({
     ...a,

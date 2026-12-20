@@ -138,7 +138,8 @@ export function shortWeaponName(name: string): string {
   return word.charAt(0).toUpperCase() + word.slice(1);
 }
 
-export function formatDice(w: { diceCount: number; diceSides: number; dmgBonus?: number }): string {
+/** Weapon dice as the pilgrim reads them everywhere; a volley shows its shots first ("3×1d5"). */
+export function formatDice(w: { diceCount?: number; diceSides?: number; dmgBonus?: number; volley?: number }): string {
   const b = w.dmgBonus ?? 0;
-  return `${w.diceCount}d${w.diceSides}${b > 0 ? `+${b}` : b < 0 ? b : ''}`;
+  return `${(w.volley ?? 1) > 1 ? `${w.volley}×` : ''}${w.diceCount ?? 1}d${w.diceSides ?? 4}${b > 0 ? `+${b}` : b < 0 ? b : ''}`;
 }
