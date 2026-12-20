@@ -1371,7 +1371,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     setTargetingPour(null);
     setTargetingSplashId(null);
     setTargetingVerb('charge');
-    const candidate = locked ?? game.enemies.find((e) => !e.isFollower && (!e.isMerchant || isHostileToPlayer(game, e)) && game.visible[idxOf(e.x, e.y)] === 1);
+    const candidate = locked ?? getAimCandidate(game);
     setLookCursor(candidate ? { x: candidate.x, y: candidate.y } : { x: game.player.x, y: game.player.y });
   }, [game, applyUpdate]);
 

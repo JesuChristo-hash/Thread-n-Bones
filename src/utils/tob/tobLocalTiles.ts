@@ -201,9 +201,9 @@ export function dimHexForFog(hex: string): string {
   const g = parseInt(full.slice(3, 5), 16);
   const b = parseInt(full.slice(5, 7), 16);
   const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-  const dr = Math.round((r * 0.42 + lum * 0.58) * 0.4 + 3);
-  const dg = Math.round((g * 0.42 + lum * 0.58) * 0.42 + 5);
-  const db = Math.round((b * 0.42 + lum * 0.58) * 0.46 + 7);
+  const dr = Math.round((r * 0.46 + lum * 0.54) * 0.52 + 8);
+  const dg = Math.round((g * 0.46 + lum * 0.54) * 0.55 + 11);
+  const db = Math.round((b * 0.46 + lum * 0.54) * 0.6 + 15);
   const clamp = (n: number) => Math.max(0, Math.min(255, n)).toString(16).padStart(2, '0');
   const out = '#' + clamp(dr) + clamp(dg) + clamp(db);
   fogHexCache.set(hex, out);
@@ -514,9 +514,17 @@ export function isHedgeConnected(tile: LocalTileLike | undefined): boolean {
   return tile.feature === 'hedge';
 }
 
-export function isLiquidConnected(tile: LocalTileLike | undefined, kind: LiquidKind): boolean {
+export function isLiquidConnected(
+  tile: LocalTileLike | undefined,
+  kind: LiquidKind,
+  civicWater = false
+): boolean {
   if (!tile || !tile.liquid) return false;
-  return tile.liquid.kind === kind;
+  if (civicWater || tile.civicWater) {
+    return Boolean(tile.civicWater) === civicWater && tile.liquid.kind === kind;
+  }
+  // Natural/dungeon channels (e.g. Golgotha Pit acid/oil moat) bridge seamlessly across liquid kinds.
+  return true;
 }
 
 export function isStructuralWallForDoor(tile: LocalTileLike | undefined): boolean {
@@ -1674,6 +1682,40 @@ function drawLiquidTile(
 
   pxRect(ctx, c(bp.ground, vis), 0, 0, LOCAL_TILE_W, LOCAL_TILE_H);
 
+  if (mask === 0 && !civicWater) {
+    // Organic rounded spill with hash-varied outline & stray droplets (corners stay clear).
+    const v = variant & 3;
+    const spans: ReadonlyArray<readonly [number, number]> =
+      v === 0
+        ? [[7, 15], [5, 17], [4, 18], [3, 19], [3, 19], [3, 19], [3, 19], [4, 19], [4, 18], [5, 18], [5, 17], [6, 16], [8, 14]]
+        : v === 1
+          ? [[8, 15], [6, 17], [4, 18], [4, 19], [3, 19], [3, 19], [3, 18], [3, 18], [4, 18], [5, 17], [6, 16], [7, 15], [9, 13]]
+          : v === 2
+            ? [[6, 14], [5, 16], [4, 18], [3, 18], [3, 19], [3, 19], [4, 19], [4, 19], [4, 18], [5, 17], [6, 17], [7, 15], [8, 14]]
+            : [[7, 15], [5, 16], [4, 18], [4, 19], [3, 19], [3, 19], [3, 19], [4, 18], [4, 18], [5, 17], [6, 16], [7, 15], [8, 14]];
+    const topY = 6;
+    for (let i = 0; i < spans.length; i++) {
+      const [sx, ex] = spans[i];
+      const y = topY + i;
+      pxRect(ctx, rim, sx, y, ex - sx, 1);
+      if (i > 0 && i < spans.length - 1 && ex - sx > 2) {
+        pxRect(ctx, deep, sx + 1, y, ex - sx - 2, 1);
+      }
+      if (i > 1 && i < spans.length - 2 && ex - sx > 4) {
+        pxRect(ctx, mid, sx + 2, y, ex - sx - 4, 1);
+      }
+    }
+    // Subtle interior ripple & highlight pip
+    pxRect(ctx, deep, 7 + (v & 1), 11 + (v >> 1), 5, 1);
+    pxRect(ctx, glint, 8 + (v & 1), 10 + (v >> 1), 2, 1);
+    // 1-2 stray droplet pixels outside the main puddle (never on tile corners)
+    if (v === 0) { pxRect(ctx, rim, 17, 6, 1, 1); pxRect(ctx, mid, 4, 20, 2, 1); }
+    else if (v === 1) { pxRect(ctx, rim, 4, 6, 1, 1); pxRect(ctx, mid, 16, 19, 2, 1); }
+    else if (v === 2) { pxRect(ctx, rim, 17, 19, 1, 1); pxRect(ctx, mid, 5, 5, 1, 1); }
+    else { pxRect(ctx, rim, 16, 5, 2, 1); pxRect(ctx, mid, 4, 19, 1, 1); }
+    return;
+  }
+
   const mN = (mask & DIR_N) !== 0;
   const mE = (mask & DIR_E) !== 0;
   const mS = (mask & DIR_S) !== 0;
@@ -2308,9 +2350,10 @@ export function resolveLocalTileDescriptor(
   }
   if (tile.liquid) {
     const lKind = tile.liquid.kind;
-    const mask = computeCardinalMask(tiles, x, y, cols, rows, (t) => isLiquidConnected(t, lKind));
-    const diag = computeDiagonalMask(tiles, x, y, cols, rows, (t) => isLiquidConnected(t, lKind));
-    const civic = tile.civicWater ? 1 : 0;
+    const isCivic = Boolean(tile.civicWater);
+    const mask = computeCardinalMask(tiles, x, y, cols, rows, (t) => isLiquidConnected(t, lKind, isCivic));
+    const diag = computeDiagonalMask(tiles, x, y, cols, rows, (t) => isLiquidConnected(t, lKind, isCivic));
+    const civic = isCivic ? 1 : 0;
     return {
       cacheKey: `liq|${strataKey}|${lKind}|${civic}|${mask}|${diag}|${variant & 7}|${visBit}`,
       category: `liquid:${lKind}`,

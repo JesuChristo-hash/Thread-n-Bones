@@ -2721,7 +2721,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     liquidCapacity: 4,
     glyph: '!',
     color: '#f472b6',
-    weight: 0.5,
+    weight: 0.3,
     exoticPhial: 'cloning_draught',
     valueDrams: 95,
     minDepth: 1,
@@ -2736,7 +2736,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     liquidCapacity: 4,
     glyph: '!',
     color: '#e879f9',
-    weight: 1,
+    weight: 0.3,
     exoticPhial: 'neutron_flux',
     valueDrams: 110,
     minDepth: 2,
@@ -2751,7 +2751,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     liquidCapacity: 4,
     glyph: '!',
     color: '#f97316',
-    weight: 1,
+    weight: 0.3,
     exoticPhial: 'lava',
     valueDrams: 45,
     minDepth: 1,
@@ -2766,7 +2766,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     liquidCapacity: 4,
     glyph: '!',
     color: '#2dd4bf',
-    weight: 0.5,
+    weight: 0.3,
     exoticPhial: 'warm_static',
     valueDrams: 125,
     minDepth: 2,
@@ -16837,7 +16837,7 @@ function applyLandmarkAndAbyssHooks(
 // ============================================================================
 export function getItemWeight(item: TobItem): number {
   if (isVesselItem(item)) {
-    const tare = typeof item.weight === 'number' ? item.weight : VESSEL_DEFS[item.vesselKind].tare;
+    const tare = VESSEL_DEFS[item.vesselKind].tare;
     return Math.round((tare + getVesselDrams(item) * 0.25) * 100) / 100;
   }
   if (typeof item.weight === 'number') return item.weight;
