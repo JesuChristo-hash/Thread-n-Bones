@@ -1050,6 +1050,21 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     setTradeOffer(EMPTY_TRADE_OFFER);
   }, [game.activeTradeNpcId]);
 
+  // Phase 24B: clear transient targeting, Look cursor, and stale walk paths on any zone change.
+  useEffect(() => {
+    setLookCursor(null);
+    setWalkPath([]);
+    setTargetingAbility(null);
+    setTargetingMissile(false);
+    setTargetingGrenadeId(null);
+    setTargetingPour(null);
+    setPourVesselId(null);
+    setTargetingSplashId(null);
+    setTargetingVerb(null);
+    setAutoExploring(false);
+    setAutoAttacking(false);
+  }, [game.owX, game.owY, game.subX, game.subY, game.depth, game.viewMode]);
+
   useEffect(() => {
     if (!showInventory) return;
     document.querySelectorAll('[data-inv-cursor="1"]').forEach((el) => el.scrollIntoView({ block: 'nearest' }));
@@ -1726,6 +1741,18 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       }
       // Remapped keys are read as the default key they stand in for. The pack and the trade window have
       // letter commands of their own, so they always see the real key.
+      // Phase 24B: held-key repeats stop at the map border; crossing into a neighboring zone requires a fresh tap.
+      const stepLocal = (sdx: number, sdy: number, forceAtk = false) => {
+        applyUpdate((prev) => {
+          if (raw.repeat) {
+            const d = getMapDims(prev);
+            const tnx = prev.player.x + sdx;
+            const tny = prev.player.y + sdy;
+            if (tnx < 0 || tnx >= d.w || tny < 0 || tny >= d.h) return prev;
+          }
+          return performMoveOrAttack(prev, sdx, sdy, forceAtk);
+        });
+      };
       const remap =
         showInventory || game.activeTradeNpcId || talkKeyRef.current || boxKeyRef.current ? null : translateKey(keymap, raw.key, raw.shiftKey);
       const e = {
@@ -2013,49 +2040,49 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       if (e.code === 'Numpad7' || e.key === 'y' || e.key === 'Y') {
         e.preventDefault();
         if (game.viewMode === 'overworld') applyUpdate((prev) => performOverworldMove(prev, -1, -1));
-        else applyUpdate((prev) => performMoveOrAttack(prev, -1, -1));
+        else stepLocal(-1, -1);
         return;
       }
       if (e.code === 'Numpad9' || e.key === 'u' || e.key === 'U') {
         e.preventDefault();
         if (game.viewMode === 'overworld') applyUpdate((prev) => performOverworldMove(prev, 1, -1));
-        else applyUpdate((prev) => performMoveOrAttack(prev, 1, -1));
+        else stepLocal(1, -1);
         return;
       }
       if (e.code === 'Numpad1' || e.key === 'b' || e.key === 'B') {
         e.preventDefault();
         if (game.viewMode === 'overworld') applyUpdate((prev) => performOverworldMove(prev, -1, 1));
-        else applyUpdate((prev) => performMoveOrAttack(prev, -1, 1));
+        else stepLocal(-1, 1);
         return;
       }
       if (e.code === 'Numpad3' || e.key === 'n' || e.key === 'N') {
         e.preventDefault();
         if (game.viewMode === 'overworld') applyUpdate((prev) => performOverworldMove(prev, 1, 1));
-        else applyUpdate((prev) => performMoveOrAttack(prev, 1, 1));
+        else stepLocal(1, 1);
         return;
       }
       if (e.code === 'Numpad8') {
         e.preventDefault();
         if (game.viewMode === 'overworld') applyUpdate((prev) => performOverworldMove(prev, 0, -1));
-        else applyUpdate((prev) => performMoveOrAttack(prev, 0, -1));
+        else stepLocal(0, -1);
         return;
       }
       if (e.code === 'Numpad2') {
         e.preventDefault();
         if (game.viewMode === 'overworld') applyUpdate((prev) => performOverworldMove(prev, 0, 1));
-        else applyUpdate((prev) => performMoveOrAttack(prev, 0, 1));
+        else stepLocal(0, 1);
         return;
       }
       if (e.code === 'Numpad4') {
         e.preventDefault();
         if (game.viewMode === 'overworld') applyUpdate((prev) => performOverworldMove(prev, -1, 0));
-        else applyUpdate((prev) => performMoveOrAttack(prev, -1, 0));
+        else stepLocal(-1, 0);
         return;
       }
       if (e.code === 'Numpad6') {
         e.preventDefault();
         if (game.viewMode === 'overworld') applyUpdate((prev) => performOverworldMove(prev, 1, 0));
-        else applyUpdate((prev) => performMoveOrAttack(prev, 1, 0));
+        else stepLocal(1, 0);
         return;
       }
       if (e.code === 'Numpad5') {
@@ -2297,7 +2324,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
           );
         } else {
           const forceAtk = e.ctrlKey;
-          applyUpdate((prev) => performMoveOrAttack(prev, dx, dy, forceAtk));
+          stepLocal(dx, dy, forceAtk);
         }
         return;
       }

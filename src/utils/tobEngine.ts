@@ -4820,6 +4820,48 @@ function generateStratumMap(
   tiles[idxOf(spawn.x, spawn.y)].liquid = null;
 
   const built = applyArchitecturalSetPieces(rng, tiles, depth, biome, spawn, stairsDown, stairsUp, floorCoords, ctx);
+
+  // Phase 24B: open 64x40 surface outer borders where interior terrain is walkable, plus guaranteed
+  // cardinal trailheads. Legacy 40x25 maps are untouched so they stay byte-identical.
+  if (depth === 0 && dims.w === SURFACE_MAP_W && dims.h === SURFACE_MAP_H) {
+    const openBorderCell = (x: number, y: number) => {
+      const t = tiles[idxOf(x, y)];
+      if (t && t.kind === 'wall') {
+        t.kind = 'floor';
+        t.liquid = null;
+        if ('wallHp' in t) (t as any).wallHp = undefined;
+        built.floorCoords.push({ x, y });
+      }
+    };
+    for (let x = 1; x < MAP_W - 1; x++) {
+      if (isZoneTileWalkable(tiles[idxOf(x, 1)])) openBorderCell(x, 0);
+      if (isZoneTileWalkable(tiles[idxOf(x, MAP_H - 2)])) openBorderCell(x, MAP_H - 1);
+    }
+    for (let y = 1; y < MAP_H - 1; y++) {
+      if (isZoneTileWalkable(tiles[idxOf(1, y)])) openBorderCell(0, y);
+      if (isZoneTileWalkable(tiles[idxOf(MAP_W - 2, y)])) openBorderCell(MAP_W - 1, y);
+    }
+    // Guarantee a 3-tile trailhead on each cardinal edge, carving inward until it meets walkable floor.
+    const cx = Math.floor(MAP_W / 2);
+    const cy = Math.floor(MAP_H / 2);
+    const carveInward = (sx: number, sy: number, dx: number, dy: number) => {
+      for (let step = 0; step < 10; step++) {
+        const tx = sx + dx * step;
+        const ty = sy + dy * step;
+        if (!inBounds(tx, ty)) break;
+        const t = tiles[idxOf(tx, ty)];
+        if (step > 0 && isZoneTileWalkable(t)) break;
+        if (t.kind === 'wall') openBorderCell(tx, ty);
+      }
+    };
+    for (const off of [-1, 0, 1]) {
+      carveInward(cx + off, 0, 0, 1);
+      carveInward(cx + off, MAP_H - 1, 0, -1);
+      carveInward(0, cy + off, 1, 0);
+      carveInward(MAP_W - 1, cy + off, -1, 0);
+    }
+  }
+
   return {
     tiles,
     mapW: dims.w,
@@ -17859,36 +17901,51 @@ function isZoneTileWalkable(tile: TileCell | undefined): boolean {
   return Boolean(tile && !BLOCKED_ZONE_TILE_KINDS.has(tile.kind) && (tile.forceWallTurns ?? 0) <= 0);
 }
 
-// Phase 4.1: Seamless 3x3 Parasang Screen-Edge Transition
+// Phase 24B: 1-to-1 Surface Overworld Edge-Stepping
 // ============================================================================
 function performScreenEdgeTransition(
   prev: TobGameState,
   nx: number,
   ny: number
 ): TobGameState {
-  const curSubX = prev.subX ?? 1;
-  const curSubY = prev.subY ?? 1;
-  const edge = resolveScreenEdgeStep(
-    prev.owX,
-    prev.owY,
-    curSubX,
-    curSubY,
-    nx,
-    ny,
-    MAP_W,
-    MAP_H,
-    OW_W,
-    OW_H
-  );
-  if (!edge) {
+  // Underground strata stay bounded; only surface maps (depth === 0) edge-step across the overworld.
+  if (prev.depth > 0) {
+    const s = cloneForMutation(prev);
+    pushLog(s, 'Solid cavern bedrock bars the way beyond this stratum.', 'info');
+    return s;
+  }
+
+  const srcDims = getMapDims(prev);
+  const dx = nx < 0 ? -1 : nx >= srcDims.w ? 1 : 0;
+  const dy = ny < 0 ? -1 : ny >= srcDims.h ? 1 : 0;
+  const nextOwX = prev.owX + dx;
+  const nextOwY = prev.owY + dy;
+
+  if (nextOwX < 0 || nextOwX >= OW_W || nextOwY < 0 || nextOwY >= OW_H) {
     const s = cloneForMutation(prev);
     pushLog(s, 'An impassable salt chasm marks the edge of the known world.', 'info');
     return s;
   }
+
+  const targetOwTile = prev.overworld[owIdxOf(nextOwX, nextOwY)];
+  if (!targetOwTile || (targetOwTile as { impassable?: boolean }).impassable) {
+    const s = cloneForMutation(prev);
+    pushLog(s, 'Impassable terrain bars the border in that direction.', 'info');
+    return s;
+  }
+
+  if (hasVisibleHostile(prev)) {
+    const s = cloneForMutation(prev);
+    pushLog(s, 'Cannot cross into the next zone while hostiles are in sight!', 'damage');
+    return s;
+  }
+
   const recalled = recallMindBeforeLeaving(prev);
   if (recalled) return recalled;
 
   const state = cloneForMutation(prev);
+  const curSubX = state.subX ?? 1;
+  const curSubY = state.subY ?? 1;
   const fromOwTile = state.overworld[owIdxOf(state.owX, state.owY)];
   const fromBiome = getSubScreenBiome(fromOwTile.biome, curSubX, curSubY, fromOwTile.originBiome);
   const migratingFollowers = state.enemies.filter((e) => e.isFollower).map((f) => ({ ...f }));
@@ -17906,8 +17963,8 @@ function performScreenEdgeTransition(
       subX: curSubX,
       subY: curSubY,
       depth: state.depth,
-      mapW: MAP_W,
-      mapH: MAP_H,
+      mapW: srcDims.w,
+      mapH: srcDims.h,
       tiles: state.tiles,
       explored: new Uint8Array(state.explored),
       enemies: departingResidents,
@@ -17917,90 +17974,98 @@ function performScreenEdgeTransition(
     },
   };
 
-  const srcDims = getMapDims(state);
-  state.owX = edge.owX;
-  state.owY = edge.owY;
-  state.subX = edge.subX;
-  state.subY = edge.subY;
-  const destOwTile = state.overworld[owIdxOf(state.owX, state.owY)];
-  destOwTile.visited = true;
-  const destBiome = getSubScreenBiome(destOwTile.biome, state.subX, state.subY, destOwTile.originBiome);
+  state.owX = nextOwX;
+  state.owY = nextOwY;
+  state.subX = 1;
+  state.subY = 1;
+  state.activeTradeNpcId = null;
+  state.activeTalkNpcId = null;
+  state.openContainer = null;
+  state.lockedTargetId = null;
 
-  const destKey = makeZoneCacheKey(state.owX, state.owY, state.subX, state.subY, state.depth);
-  const legacyDestKey =
-    state.subX === 1 && state.subY === 1 ? `${state.owX}:${state.owY}:${state.depth}` : '';
-  const cached = state.zoneCache[destKey] || (legacyDestKey ? state.zoneCache[legacyDestKey] : undefined);
+  // Clone overworld entry when marking visited (Phase 22: visited strictly charts Sultan sites on arrival).
+  const destIdx = owIdxOf(state.owX, state.owY);
+  state.overworld = state.overworld.map((t, i) => (i === destIdx ? { ...t, visited: true } : t));
+  const destOwTile = state.overworld[destIdx];
+  const destBiome = getSubScreenBiome(destOwTile.biome, 1, 1, destOwTile.originBiome);
 
-  state.visible = new Uint8Array(MAP_W * MAP_H);
+  // Apply surface travel turn/thirst tick on overworld border crossing.
+  if (state.player.waterDrams > 0) {
+    state.player.waterDrams -= 1;
+  }
+  const prevTurn = state.turn;
+  state.turn += getOverworldStepTurns(destOwTile.biome) * (isOverburdened(state.player) ? 2 : 1);
+  applyOverworldStepClimate(state, destOwTile, prevTurn);
+  easeGrudges(state, prevTurn);
 
+  const destKey = makeZoneCacheKey(state.owX, state.owY, 1, 1, state.depth);
+  const legacyDestKey = `${state.owX}:${state.owY}:${state.depth}`;
+  const cached = state.zoneCache[destKey] || state.zoneCache[legacyDestKey];
+
+  let landing: { x: number; y: number };
   if (cached) {
+    const cachedDims = getMapDims(cached);
     state.zoneName = cached.zoneName;
     state.biomeTint = cached.biomeTint;
-    installZoneMap(state, cached.tiles, cached.mapW, cached.mapH);
-    const landing = rescaleEdgeEntry(nx, ny, srcDims.w, srcDims.h, state.mapW!, state.mapH!);
-    edge.entryX = landing.x;
-    edge.entryY = landing.y;
+    installZoneMap(state, cached.tiles, cachedDims.w, cachedDims.h);
+    landing = rescaleEdgeEntry(nx, ny, srcDims.w, srcDims.h, cachedDims.w, cachedDims.h);
     state.explored = new Uint8Array(cached.explored);
     state.groundItems = cached.groundItems;
     state.enemies = (cached.enemies || []).filter((e) => !e.isFollower);
   } else {
     const zoneRng = {
-      rngState: hashSeed(getSubScreenSeed(state.seed, state.owX, state.owY, state.subX, state.subY, state.depth)),
+      rngState: hashSeed(getSubScreenSeed(state.seed, state.owX, state.owY, 1, 1, state.depth)),
     };
     const map = generateStratumMap(
       zoneRng,
       state.depth,
       destBiome,
-      buildZoneGenContext(destOwTile, state.sultans, state.subX, state.subY)
+      buildZoneGenContext(destOwTile, state.sultans, 1, 1),
+      getZoneDims(state.depth)
     );
-    const subTag = state.subX === 1 && state.subY === 1 ? '' : ` [${state.subX},${state.subY}]`;
     installZoneMap(state, map.tiles, map.mapW, map.mapH);
-    const landing = rescaleEdgeEntry(nx, ny, srcDims.w, srcDims.h, map.mapW, map.mapH);
-    edge.entryX = landing.x;
-    edge.entryY = landing.y;
+    landing = rescaleEdgeEntry(nx, ny, srcDims.w, srcDims.h, map.mapW, map.mapH);
     state.explored = new Uint8Array(MAP_W * MAP_H);
-    state.zoneName =
-      state.depth === 0
-        ? `${destOwTile.name}${subTag} (Surface)`
-        : state.depth >= 6
-          ? `${destOwTile.name}${subTag} — Endless Abyss (Stratum -${state.depth})`
-          : `${destOwTile.name}${subTag} — Stratum -${state.depth}`;
+    state.zoneName = `${destOwTile.name} (Surface)`;
     state.biomeTint = destOwTile.color;
-    state.player.x = edge.entryX;
-    state.player.y = edge.entryY;
-    populateStratum(state, map.floorCoords, { x: edge.entryX, y: edge.entryY }, destBiome);
+    state.player.x = landing.x;
+    state.player.y = landing.y;
+    populateStratum(state, map.floorCoords, { x: landing.x, y: landing.y }, destBiome);
   }
 
-  // Carve entry landing tile if solid rock sits on the border so you never step into a wall
-  let landX = edge.entryX;
-  let landY = edge.entryY;
-  const landTile = state.tiles[idxOf(landX, landY)];
-  if (!isZoneTileWalkable(landTile)) {
-    landTile.kind = 'floor';
-    if ('wallHp' in landTile) (landTile as any).wallHp = undefined;
-  }
-  // Nudge if an enemy happens to stand on the exact entry tile
-  if (state.enemies.some((e) => e.x === landX && e.y === landY)) {
-    for (let r = 1; r <= 3; r++) {
-      let nudged = false;
-      for (let dy = -r; dy <= r && !nudged; dy++) {
-        for (let dx = -r; dx <= r && !nudged; dx++) {
-          const tx = landX + dx;
-          const ty = landY + dy;
-          if (
-            inBounds(tx, ty) &&
-            isZoneTileWalkable(state.tiles[idxOf(tx, ty)]) &&
-            !state.enemies.some((e) => e.x === tx && e.y === ty)
-          ) {
+  // Snap to nearest walkable, unoccupied tile near the opposite edge; carve only as a last resort.
+  let landX = landing.x;
+  let landY = landing.y;
+  const isFree = (tx: number, ty: number) =>
+    inBounds(tx, ty) &&
+    isZoneTileWalkable(state.tiles[idxOf(tx, ty)]) &&
+    !state.enemies.some((e) => e.x === tx && e.y === ty);
+
+  if (!isFree(landX, landY)) {
+    let found = false;
+    for (let r = 1; r <= 4 && !found; r++) {
+      for (let oy = -r; oy <= r && !found; oy++) {
+        for (let ox = -r; ox <= r && !found; ox++) {
+          if (Math.max(Math.abs(ox), Math.abs(oy)) !== r) continue;
+          const tx = landX + ox;
+          const ty = landY + oy;
+          if (isFree(tx, ty)) {
             landX = tx;
             landY = ty;
-            nudged = true;
+            found = true;
           }
         }
       }
-      if (nudged) break;
+    }
+    if (!found) {
+      const landTile = state.tiles[idxOf(landX, landY)];
+      if (landTile && !isZoneTileWalkable(landTile)) {
+        landTile.kind = 'floor';
+        if ('wallHp' in landTile) (landTile as any).wallHp = undefined;
+      }
     }
   }
+
   state.player.x = landX;
   state.player.y = landY;
 
@@ -18039,13 +18104,7 @@ function performScreenEdgeTransition(
     state.explored
   );
 
-  pushLog(
-    state,
-    edge.crossedParasang
-      ? `Crossed parasang border into ${state.zoneName}.`
-      : `Stepped into ${state.zoneName}.`,
-    'system'
-  );
+  pushLog(state, `Crossed into ${state.zoneName}.`, 'system');
   state.pendingAudio.push('step');
   return state;
 }
