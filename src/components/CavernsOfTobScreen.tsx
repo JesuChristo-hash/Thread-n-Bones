@@ -264,7 +264,19 @@ import {
   canCraftTinkerRecipe,
   hasLearnedTinkerRecipe,
   getActorTinkerTier,
+  getOpenContainer,
+  performCloseContainer,
+  performEndTalk,
+  performLeaveTrade,
+  performDropItem,
+  performRepairRust,
+  getRustRepairBar,
+  getRustedGear,
 } from '../utils/tobEngine';
+import { TobContainerWindow } from './TobContainerWindow';
+import { getBodyRegions, getPackSection, PACK_SECTIONS, PackSectionId } from '../utils/tob/tobEquipment';
+import { RUST_REPAIR_COST, describeRustPenalty, getRustPenalty, isRustProne } from '../utils/tob/tobRust';
+import { TobTalkCard } from './TobTalkCard';
 import {
   getCreatureLore,
   getItemLore,
@@ -936,6 +948,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   const invKeyRef = useRef<((e: KeyboardEvent) => boolean) | null>(null);
   const bandKeyRef = useRef<((e: KeyboardEvent) => boolean) | null>(null);
   const tradeKeyRef = useRef<((e: KeyboardEvent) => boolean) | null>(null);
+  const talkKeyRef = useRef<((e: KeyboardEvent) => boolean) | null>(null);
+  const boxKeyRef = useRef<((e: KeyboardEvent) => boolean) | null>(null);
   const [tradeOffer, setTradeOffer] = useState(EMPTY_TRADE_OFFER);
   const [invPane, setInvPane] = useState<'equip' | 'pack'>('equip');
   const [invTab, setInvTab] = useState<'gear' | 'tinker'>('gear');
@@ -987,6 +1001,11 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   const [invTinkerIdx, setInvTinkerIdx] = useState(0);
   const [invSwapPartId, setInvSwapPartId] = useState<string | null>(null);
   const [invSwapIdx, setInvSwapIdx] = useState(0);
+  // Phase 23: collapsed pack sections, and the centred item popup (actions, a mod list, or a full look).
+  const [packCollapsed, setPackCollapsed] = useState<PackSectionId[]>([]);
+  const [invPopup, setInvPopup] = useState<{ itemId: string; partId?: string } | null>(null);
+  const [invPopupIdx, setInvPopupIdx] = useState(0);
+  const [invPopupMode, setInvPopupMode] = useState<'actions' | 'mods' | 'look'>('actions');
 
   // Character creation: keyboard driven list navigation (handler is rebuilt each render).
   useEffect(() => {
@@ -1004,7 +1023,10 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   }, [phase, ccStep, ccCursorByStep]);
 
   useEffect(() => {
-    if (!showInventory) setInvSwapPartId(null);
+    if (!showInventory) {
+      setInvSwapPartId(null);
+      setInvPopup(null);
+    }
   }, [showInventory]);
 
   // A staged barter offer never outlives its conversation.
@@ -1015,7 +1037,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   useEffect(() => {
     if (!showInventory) return;
     document.querySelectorAll('[data-inv-cursor="1"]').forEach((el) => el.scrollIntoView({ block: 'nearest' }));
-  }, [showInventory, invPane, invTab, invEquipIdx, invPackIdx, invTinkerIdx, invSwapPartId, invSwapIdx]);
+  }, [showInventory, invPane, invTab, invEquipIdx, invPackIdx, invTinkerIdx, invSwapPartId, invSwapIdx, invPopup, invPopupIdx, invPopupMode]);
   const [autoExploring, setAutoExploring] = useState(false);
   const [walkPath, setWalkPath] = useState<GridPoint[]>([]);
   const [owTravel, setOwTravel] = useState<GridPoint | null>(null);
@@ -1620,7 +1642,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   // Auto-explore interval loop
   useEffect(() => {
     if (phase !== 'PLAYING' || !autoExploring || game.viewMode !== 'local') return;
-    if (game.gameOver || hasVisibleHostile(game)) {
+    if (game.gameOver || hasVisibleHostile(game) || getOpenContainer(game) || talkKeyRef.current) {
       setAutoExploring(false);
       applyUpdate(performReportAutoExploreStop);
       return;
@@ -1688,7 +1710,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       }
       // Remapped keys are read as the default key they stand in for. The pack and the trade window have
       // letter commands of their own, so they always see the real key.
-      const remap = showInventory || game.activeTradeNpcId ? null : translateKey(keymap, raw.key, raw.shiftKey);
+      const remap =
+        showInventory || game.activeTradeNpcId || talkKeyRef.current || boxKeyRef.current ? null : translateKey(keymap, raw.key, raw.shiftKey);
       const e = {
         key: remap?.key ?? raw.key,
         code: remap?.code ?? raw.code,
@@ -1712,19 +1735,28 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         return;
       }
       // Phase 22: [ and ] page through the character window, read from the physical key so nothing remaps them.
-      if (charTab && !game.gameOver && !raw.ctrlKey && (raw.key === '[' || raw.key === ']')) {
+      if (charTab && !game.gameOver && !raw.ctrlKey && !invPopup && !invSwapPartId && (raw.key === '[' || raw.key === ']')) {
         raw.preventDefault();
         cycleCharTab(raw.key === ']' ? 1 : -1);
         return;
       }
       // The pack keeps its own letters, but K and J (unused there) still jump to their tabs.
-      if (showInventory && !game.gameOver && !invSwapPartId && !raw.ctrlKey && /^[kKjJ]$/.test(raw.key)) {
+      if (showInventory && !game.gameOver && !invSwapPartId && !invPopup && !raw.ctrlKey && /^[kKjJ]$/.test(raw.key)) {
         raw.preventDefault();
         openCharTab(/^[kK]$/.test(raw.key) ? 'skills' : 'quests');
         return;
       }
       if (showInventory && !game.gameOver && invKeyRef.current) {
         if (invKeyRef.current(e)) e.preventDefault();
+        return;
+      }
+      // Phase 23: the dialogue card and the container window own every key while they are open.
+      if (!game.gameOver && !game.activeTradeNpcId && game.activeTalkNpcId && talkKeyRef.current) {
+        if (talkKeyRef.current(e)) e.preventDefault();
+        return;
+      }
+      if (!game.gameOver && game.openContainer && boxKeyRef.current) {
+        if (boxKeyRef.current(e)) e.preventDefault();
         return;
       }
       if (e.ctrlKey) {
@@ -1744,7 +1776,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         } else if (showPauseMenu) {
           setShowPauseMenu(false);
         } else if (game.activeTradeNpcId) {
-          setGame((prev) => ({ ...prev, activeTradeNpcId: null }));
+          setGame(performLeaveTrade);
         } else if (showInventory) {
           setShowInventory(false);
         } else if (showFactions) {
@@ -2320,6 +2352,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     showLog,
     charTab,
     invSwapPartId,
+    invPopup,
     showCampfire,
     showNook,
     showBand,
@@ -4322,6 +4355,12 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     ? game.enemies.find((e) => e.id === game.activeTradeNpcId) ?? null
     : null;
   const tradeStock = tradeNpc ? getTradeStock<TobItem>(tradeNpc) : [];
+  // Phase 23: the dialogue card and container window, each only while its subject is still there.
+  const talkNpc =
+    game.activeTalkNpcId && !game.activeTradeNpcId
+      ? game.enemies.find((e) => e.id === game.activeTalkNpcId && e.hp > 0 && !isHostileToPlayer(game, e)) ?? null
+      : null;
+  const openBox = getOpenContainer(game);
   // Drop staged ids whose item has since left either side (services, rituals).
   const stagedBuyIds = tradeOffer.buyIds.filter((id) => tradeStock.some((it) => it.id === id));
   const stagedSellIds = tradeOffer.sellIds.filter((id) => p.inventory.some((it) => it.id === id));
@@ -4351,37 +4390,9 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
 
   // ---- Inventory & Equipment screen model (Qud-style limb tree + categorized pack) ----
   type InvPart = (typeof p.bodyParts)[number];
-  const partParentId = (part: InvPart): string | null => {
-    const has = (id: string) => p.bodyParts.some((bp) => bp.id === id);
-    if (part.id === 'body' || part.id === 'missile') return null;
-    let parent: string | null = null;
-    const faceM = part.id.match(/^face(_\d+)?$/);
-    const handM = part.id.match(/^([rl])_hand(_\d+)?$/);
-    if (faceM) parent = `head${faceM[1] ?? ''}`;
-    else if (handM) parent = `${handM[1]}_arm${handM[2] ?? ''}`;
-    else if (part.grantedByItemId) {
-      parent = p.bodyParts.find((bp) => bp.equipped?.id === part.grantedByItemId)?.id ?? null;
-    }
-    if (parent && has(parent)) return parent;
-    return has('body') ? 'body' : null;
-  };
-  const equipRows: Array<{ part: InvPart; prefix: string }> = [];
-  {
-    const childrenOf = new Map<string | null, InvPart[]>();
-    for (const bp of p.bodyParts) {
-      const par = partParentId(bp);
-      childrenOf.set(par, [...(childrenOf.get(par) ?? []), bp]);
-    }
-    const roots = [...(childrenOf.get(null) ?? [])].sort(
-      (a, b) => (a.id === 'body' ? -1 : b.id === 'body' ? 1 : a.id === 'missile' ? 1 : b.id === 'missile' ? -1 : 0)
-    );
-    const walk = (part: InvPart, lead: string, isLast: boolean, depth: number) => {
-      equipRows.push({ part, prefix: depth === 0 ? '' : `${lead}${isLast ? '└ ' : '├ '}` });
-      const kids = childrenOf.get(part.id) ?? [];
-      kids.forEach((k, i) => walk(k, depth === 0 ? '' : `${lead}${isLast ? '  ' : '│ '}`, i === kids.length - 1, depth + 1));
-    };
-    roots.forEach((r) => walk(r, '', true, 0));
-  }
+  // Phase 23: the body diagram, head to toe; extra limbs land in the region of their slot.
+  const bodyRegions = getBodyRegions(p.bodyParts);
+  const equipRows: Array<{ part: InvPart }> = bodyRegions.flatMap((r) => r.parts.map((part) => ({ part })));
 
   const PACK_CATEGORY_ORDER = [
     'Melee Weapons',
@@ -4432,6 +4443,19 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   );
   const packGroups = groupItems(p.inventory);
   const packItems = packGroups.flatMap((g) => g.items);
+  // Phase 23: the Equipment tab files the pack under nine sections, each one collapsible.
+  const shownItemName = (it: TobItem) => (it.unidentified ? it.unidentifiedName || 'Strange Artifact' : it.name);
+  const packSections = PACK_SECTIONS.map((sec) => {
+    const items = p.inventory.filter((it) => getPackSection(it) === sec.id).sort((a, b) => shownItemName(a).localeCompare(shownItemName(b)));
+    return { ...sec, items, weight: Math.round(items.reduce((n, it) => n + getItemWeight(it), 0) * 10) / 10 };
+  }).filter((sec) => sec.items.length > 0);
+  type PackRow = { kind: 'head'; sec: (typeof packSections)[number] } | { kind: 'item'; it: TobItem };
+  const packRows: PackRow[] = packSections.flatMap((sec): PackRow[] => [
+    { kind: 'head', sec },
+    ...(packCollapsed.includes(sec.id) ? [] : sec.items.map((it): PackRow => ({ kind: 'item', it }))),
+  ]);
+  const togglePackSection = (id: PackSectionId) =>
+    setPackCollapsed((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
 
   const itemStatLine = (it: TobItem): string => {
     if (it.unidentified) return '';
@@ -4440,11 +4464,13 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       const cap = getVesselCapacity(it);
       return held > 0 && it.liquidKind ? `${LIQUID_DEFS[it.liquidKind].shortLabel} ${held}/${cap}` : `empty 0/${cap}`;
     }
+    // Rust is read-time: show what the item does now, not what it did bright.
+    const rust = getRustPenalty(it);
     if (it.kind === 'weapon') {
-      return `PV${it.basePV ?? 4} ${formatDice(it)}`;
+      return `PV${(it.basePV ?? 4) - rust.pv} ${formatDice({ ...it, dmgBonus: (it.dmgBonus ?? 0) - rust.dmg })}`;
     }
     if (it.kind === 'armor') {
-      const tags: string[] = ['AV' + (it.av ?? 0) + ' DV' + (it.dv ?? 0)];
+      const tags: string[] = ['AV' + Math.max(0, (it.av ?? 0) - rust.av) + ' DV' + ((it.dv ?? 0) - rust.dv)];
       if (it.maBonus) tags.push('MA+' + it.maBonus);
       if (it.intBonus) tags.push('INT+' + it.intBonus);
       if (it.wilBonus) tags.push('WIL+' + it.wilBonus);
@@ -4515,13 +4541,15 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   const canScrap = (it: TobItem) => it.kind === 'weapon' || it.kind === 'armor';
 
   const eqIdx = Math.max(0, Math.min(invEquipIdx, equipRows.length - 1));
-  const followIdx = invFollowId ? packItems.findIndex((it) => it.id === invFollowId) : -1;
-  const pkIdx = followIdx >= 0 ? followIdx : Math.max(0, Math.min(invPackIdx, packItems.length - 1));
+  const followIdx = invFollowId ? packRows.findIndex((r) => r.kind === 'item' && r.it.id === invFollowId) : -1;
+  const pkIdx = followIdx >= 0 ? followIdx : Math.max(0, Math.min(invPackIdx, packRows.length - 1));
   const blueprints = getLearnedBlueprints(p);
-  const tinkerCount = TINKER_RECIPES.length + blueprints.length;
+  const rustedGear = getRustedGear(p);
+  const tinkerCount = TINKER_RECIPES.length + blueprints.length + rustedGear.length;
   const tkIdx = Math.max(0, Math.min(invTinkerIdx, tinkerCount - 1));
   const cursorPart = equipRows[eqIdx]?.part ?? null;
-  const cursorItem = packItems[pkIdx] ?? null;
+  const cursorRow = packRows[pkIdx] ?? null;
+  const cursorItem = cursorRow?.kind === 'item' ? cursorRow.it : null;
   const swapPart = invSwapPartId ? p.bodyParts.find((bp) => bp.id === invSwapPartId) ?? null : null;
   const swapOptions: Array<{ key: string; item: TobItem | null }> = swapPart
     ? [
@@ -4550,6 +4578,149 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     setInvSwapPartId(null);
   };
 
+  // ---- Phase 23: the centred item popup ----
+  const popupItem = invPopup
+    ? p.inventory.find((it) => it.id === invPopup.itemId) ??
+      p.bodyParts.find((bp) => bp.equipped?.id === invPopup.itemId)?.equipped ??
+      null
+    : null;
+  const popupPart = invPopup?.partId ? p.bodyParts.find((bp) => bp.id === invPopup.partId && bp.equipped?.id === invPopup.itemId) ?? null : null;
+  const openItemPopup = (it: TobItem, partId?: string) => {
+    setInvPopup({ itemId: it.id, partId });
+    setInvPopupIdx(0);
+    setInvPopupMode('actions');
+  };
+  const closeItemPopup = () => setInvPopup(null);
+  type PopAction = { key: string; hot: string; label: string; bar?: string | null; tone: string; run: () => void; stay?: boolean };
+  const popupActions = (it: TobItem): PopAction[] => {
+    const id = it.id;
+    const inPack = p.inventory.some((x) => x.id === id);
+    const local = game.viewMode === 'local';
+    const acts: PopAction[] = [];
+    if (popupPart) {
+      const part = popupPart;
+      acts.push({ key: 'swap', hot: 'W', label: `Swap ${part.label}…`, tone: '#fde68a', run: () => openSwap(part) });
+      acts.push({ key: 'unequip', hot: 'U', label: 'Unequip', tone: '#fca5a5', run: () => applyUpdate((prev) => performUnequipPart(prev, part.id)) });
+    }
+    if (inPack && !it.unidentified && it.slot && (it.kind === 'weapon' || it.kind === 'armor')) {
+      acts.push({ key: 'equip', hot: 'E', label: 'Equip', tone: '#bbf7d0', run: () => applyUpdate((prev) => performUseOrEquipItem(prev, id)) });
+    }
+    const primary = inPack && !isVesselItem(it) ? itemPrimaryLabel(it) : null;
+    if (primary && primary !== 'Equip') {
+      acts.push({ key: 'use', hot: 'U', label: primary, tone: '#bbf7d0', run: () => doItemPrimary(it) });
+    }
+    if (inPack && isVesselItem(it)) {
+      const held = getVesselDrams(it);
+      const liq = held > 0 ? it.liquidKind : null;
+      const vdef = VESSEL_DEFS[it.vesselKind];
+      acts.push({
+        key: 'drink',
+        hot: 'D',
+        label: drinkConfirmId === id ? 'Confirm drink' : 'Drink',
+        bar: liq ? null : 'Empty',
+        tone: '#bbf7d0',
+        run: () => drinkVessel(it),
+        stay: liq !== 'water' && drinkConfirmId !== id,
+      });
+      if (liq === 'brackish_water') {
+        acts.push({ key: 'boil', hot: 'B', label: `Boil brackish (+${getBoiledYield(held)} fresh)`, bar: local ? null : 'Only in a zone', tone: '#fdba74', run: () => applyUpdate(performBoilBrackish) });
+      }
+      acts.push({ key: 'fill', hot: 'F', label: 'Fill', bar: held >= getVesselCapacity(it) ? 'Full' : null, tone: '#bae6fd', run: () => fillVesselAction(it), stay: true });
+      acts.push({ key: 'pour', hot: 'P', label: 'Pour', bar: !liq ? 'Empty' : !local ? 'Only in a zone' : null, tone: '#ccfbf1', run: () => pourVesselAction(it) });
+      acts.push({
+        key: 'splash',
+        hot: 'S',
+        label: vdef.shatters ? `Throw (${PHIAL_THROW_RANGE})` : `Splash (${SPLASH_RANGE})`,
+        bar: !liq ? 'Empty' : !local ? 'Only in a zone' : null,
+        tone: '#fed7aa',
+        run: () => beginSplashTargeting(id),
+      });
+    }
+    if (it.kind === 'weapon' && !it.unidentified) {
+      acts.push({
+        key: 'mod',
+        hot: 'M',
+        label: `Mod (${getItemMods(it).length}/3)`,
+        bar: getItemMods(it).length >= 3 ? 'No free mod slots' : null,
+        tone: '#bae6fd',
+        run: () => {
+          setInvPopupMode('mods');
+          setInvPopupIdx(0);
+        },
+        stay: true,
+      });
+    }
+    if (it.rusted) {
+      acts.push({
+        key: 'mend',
+        hot: 'N',
+        label: `Mend rust (${RUST_REPAIR_COST.bitsCost}b ${RUST_REPAIR_COST.count}${RUST_REPAIR_COST.tier})`,
+        bar: getRustRepairBar(p, it),
+        tone: '#fdba74',
+        run: () => applyUpdate((prev) => performRepairRust(prev, id)),
+        stay: true,
+      });
+    }
+    if (inPack && canScrap(it)) {
+      const y = computeDisassembleYield(it.valueDrams);
+      acts.push({ key: 'scrap', hot: 'X', label: `Scrap (+${y.bits} bits)`, bar: it.questId ? 'Someone is waiting for it' : null, tone: '#d8b4fe', run: () => applyUpdate((prev) => performDisassembleItem(prev, id)) });
+      if (!it.unidentified) {
+        acts.push({ key: 'reveng', hot: 'R', label: 'Reverse engineer', bar: getReverseEngineerBar(p, it), tone: '#a5f3fc', run: () => applyUpdate((prev) => performReverseEngineerItem(prev, id)) });
+      }
+    }
+    if (inPack) {
+      acts.push({ key: 'drop', hot: 'G', label: 'Drop', bar: !local ? 'Only in a zone' : it.questId ? 'Someone is waiting for it' : null, tone: '#fca5a5', run: () => applyUpdate((prev) => performDropItem(prev, id)) });
+    }
+    acts.push({ key: 'look', hot: 'L', label: 'Look', tone: '#e4f1f3', run: () => setInvPopupMode('look'), stay: true });
+    acts.push({ key: 'cancel', hot: 'Esc', label: 'Cancel', tone: '#9ab7be', run: () => undefined });
+    return acts;
+  };
+  const popupModRows = popupItem && popupItem.kind === 'weapon' ? UI_MOD_ORDER.filter((m) => !getItemMods(popupItem).includes(m)) : [];
+  const runPopupAction = (a: PopAction | undefined) => {
+    if (!a || a.bar) return;
+    a.run();
+    if (!a.stay) closeItemPopup();
+  };
+  const popupKey = (k: string): boolean => {
+    if (!popupItem) {
+      closeItemPopup();
+      return true;
+    }
+    const up = k === 'ArrowUp' || k === '8';
+    const down = k === 'ArrowDown' || k === '2';
+    if (invPopupMode === 'look') {
+      if (k === 'Escape' || k === 'Backspace' || k === 'l' || k === 'L' || k === 'Enter') setInvPopupMode('actions');
+      return true;
+    }
+    if (invPopupMode === 'mods') {
+      const n = popupModRows.length;
+      if (k === 'Escape' || k === 'Backspace') setInvPopupMode('actions');
+      else if (up) setInvPopupIdx((i) => (n ? (i - 1 + n) % n : 0));
+      else if (down) setInvPopupIdx((i) => (n ? (i + 1) % n : 0));
+      else if (k === 'Enter' || k === ' ') {
+        const m = popupModRows[Math.min(invPopupIdx, n - 1)];
+        const id = popupItem.id;
+        if (m && !getModBar(p, popupItem, m)) {
+          setInvFollowId(id);
+          applyUpdate((prev) => performModItem(prev, id, m));
+          setInvPopupMode('actions');
+        }
+      }
+      return true;
+    }
+    const acts = popupActions(popupItem);
+    const n = acts.length;
+    if (k === 'Escape' || k === 'Backspace') closeItemPopup();
+    else if (up) setInvPopupIdx((i) => (i - 1 + n) % n);
+    else if (down) setInvPopupIdx((i) => (i + 1) % n);
+    else if (k === 'Enter' || k === ' ') runPopupAction(acts[Math.min(invPopupIdx, n - 1)]);
+    else {
+      const hit = acts.find((a) => a.hot.length === 1 && a.hot.toLowerCase() === k.toLowerCase());
+      if (hit) runPopupAction(hit);
+    }
+    return true;
+  };
+
   invKeyRef.current = (e: KeyboardEvent) => {
     if (e.ctrlKey) return true;
     const k = e.key;
@@ -4565,6 +4736,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       else if (k === 'Enter' || k === ' ') applySwap(swapOptions[swIdx]);
       return true;
     }
+    if (invPopup) return popupKey(k);
     if (k === 'Escape' || k === 'i' || k === 'I') {
       setShowInventory(false);
       return true;
@@ -4578,6 +4750,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       else if (k === 'Enter' || k === ' ') {
         const rec = TINKER_RECIPES[tkIdx];
         const bp = blueprints[tkIdx - TINKER_RECIPES.length];
+        const rusty = rustedGear[tkIdx - TINKER_RECIPES.length - blueprints.length];
+        if (rusty && !getRustRepairBar(p, rusty)) applyUpdate((prev) => performRepairRust(prev, rusty.id));
         if (bp && !getBlueprintBar(p, bp)) applyUpdate((prev) => performBuildBlueprint(prev, bp.name));
         if (rec && canCraftTinkerRecipe(p, rec).ok) applyUpdate((prev) => performCraftTinkerItem(prev, rec.id));
       } else if (k === 'Tab') setInvTab('gear');
@@ -4591,17 +4765,23 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     }
     if (invPane === 'equip') {
       if (step) setInvEquipIdx(clampStep(eqIdx, equipRows.length));
-      else if ((k === 'Enter' || k === ' ') && cursorPart) openSwap(cursorPart);
+      else if ((k === 'Enter' || k === ' ') && cursorPart) {
+        if (cursorPart.equipped && !cursorPart.severed) openItemPopup(cursorPart.equipped, cursorPart.id);
+        else openSwap(cursorPart);
+      } else if ((k === 'w' || k === 'W') && cursorPart) openSwap(cursorPart);
       else if ((k === 'u' || k === 'U' || k === 'Delete' || k === 'Backspace') && cursorPart?.equipped) {
         const partId = cursorPart.id;
         applyUpdate((prev) => performUnequipPart(prev, partId));
       }
       return true;
     }
-    if (step) setInvPackIdx(clampStep(pkIdx, packItems.length));
+    if (step) setInvPackIdx(clampStep(pkIdx, packRows.length));
+    else if (cursorRow?.kind === 'head' && (k === 'Enter' || k === ' ')) togglePackSection(cursorRow.sec.id);
     else if (cursorItem) {
       const id = cursorItem.id;
-      if (k === 'Enter' || k === ' ') doItemPrimary(cursorItem);
+      if (k === 'Enter' || k === ' ') openItemPopup(cursorItem);
+      else if (k === 'e' || k === 'E') doItemPrimary(cursorItem);
+      else if ((k === 'g' || k === 'G') && game.viewMode === 'local') applyUpdate((prev) => performDropItem(prev, id));
       else if (isVesselItem(cursorItem) && (k === 'f' || k === 'F')) fillVesselAction(cursorItem);
       else if (isVesselItem(cursorItem) && (k === 'd' || k === 'D')) drinkVessel(cursorItem);
       else if (isVesselItem(cursorItem) && (k === 'p' || k === 'P')) pourVesselAction(cursorItem);
@@ -5236,7 +5416,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
           )}
 
           {/* Floating Qud Inspect Card (Hover or Look) */}
-          {inspectCardData && !game.gameOver && !showInventory && !showFactions && !showJournal && !showSkills && !showLog && !showCampfire && !showNook && !showBand && !tradeNpc && (
+          {inspectCardData && !game.gameOver && !showInventory && !showFactions && !showJournal && !showSkills && !showLog && !showCampfire && !showNook && !showBand && !tradeNpc && !talkNpc && !openBox && (
             <div
               data-testid="tob-inspect-card"
               className={`pointer-events-none absolute z-10 w-[264px] overflow-hidden bg-[#061216]/95 border border-[#2d6270] p-2.5 text-[11px] shadow-lg space-y-1.5 ${
@@ -5316,7 +5496,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                 const swings = getActorWeapons(a).slice(0, 2).map((w) => `${w.name} ${formatDice(w)}`);
                 const worn = a.bodyParts
                   .filter((bp) => !bp.severed && bp.equipped && bp.equipped.kind !== 'weapon' && !bp.grantedByCyberneticId)
-                  .map((bp) => bp.equipped!.name);
+                  .map((bp) => `${bp.equipped!.name}${bp.equipped!.rusted ? ' (rusted)' : ''}`);
                 const wornText = worn.length > 3 ? `${worn.slice(0, 3).join(', ')} +${worn.length - 3}` : worn.join(', ');
                 const mutations = (a.mutations ?? []).map((m) => MUTATION_DEFS[m]?.name ?? m);
                 const implants = Array.from(new Set([...(a.installedCybernetics ?? []), ...(a.cybernetic ? [a.cybernetic] : [])])).map(
@@ -6051,7 +6231,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
             return (
               <div
                 className="absolute inset-0 bg-black/80 flex items-center justify-center z-20 p-3"
-                onClick={() => setGame((prev) => ({ ...prev, activeTradeNpcId: null }))}
+                onClick={() => setGame(performLeaveTrade)}
               >
                 <div
                   className="relative w-full max-w-[1000px] h-full max-h-[620px] bg-[#08151a] border border-[#38bdf8]/75 flex flex-col font-mono"
@@ -6092,7 +6272,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                       </button>
                       <button
                         type="button"
-                        onClick={() => setGame((prev) => ({ ...prev, activeTradeNpcId: null }))}
+                        onClick={() => setGame(performLeaveTrade)}
                         className="px-2 py-0.5 bg-[#0a171c] hover:bg-[#13303a] border border-[#2f6370] text-[10px] font-bold text-[#9ab7be] hover:text-white cursor-pointer"
                       >
                         [ESC]
@@ -6104,50 +6284,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                   <div className="px-3 py-2 bg-[#061115] border-b border-[#183640] flex flex-col gap-1.5 shrink-0">
                     <div className="flex items-center justify-between gap-2 flex-wrap">
                       <span className="text-[11px] italic text-[#9ec2cb]">&ldquo;{prof.quote}&rdquo;</span>
-                      {prof.serviceLabel && (
-                        <button
-                          type="button"
-                          onClick={() => applyUpdate((prev) => performNpcService(prev, tradeNpc.id))}
-                          className="px-2 py-0.5 bg-[#0e2a33] hover:bg-[#164250] border border-[#22d3ee] text-[10px] font-bold uppercase text-[#a5f3fc] cursor-pointer shrink-0"
-                        >
-                          {prof.serviceLabel}
-                        </button>
-                      )}
                     </div>
-                    {advice && (
-                      <div className="pt-1 border-t border-[#14303a] text-[11px] leading-snug text-[#cfe4e8]">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-[#fde047]">Advice</span>{' '}
-                        &ldquo;{advice}&rdquo;
-                      </div>
-                    )}
-                    {workOffer && (
-                      <div className="pt-1 border-t border-[#14303a] flex items-center justify-between gap-3">
-                        <div className="min-w-0 text-[11px] leading-snug text-[#cfe4e8]">
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-[#5eead4]">
-                            Work · {CONTRACT_KIND_LABELS[workOffer.kind]}
-                          </span>{' '}
-                          &ldquo;{workOffer.ask}&rdquo;{' '}
-                          <span className="text-[10px] text-[#38bdf8] whitespace-nowrap">
-                            +{workOffer.rewardDrams} dr · +{workOffer.rewardXp} XP
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          disabled={handsFull}
-                          title={handsFull ? `You already carry ${MAX_OPEN_CONTRACTS} contracts. Finish one, or give one up in your journal (J).` : undefined}
-                          onClick={() => applyUpdate((prev) => performRequestQuest(prev, tradeNpc.id))}
-                          className="px-2 py-0.5 bg-[#0c2a2b] hover:bg-[#134244] border border-[#5eead4] text-[10px] font-bold uppercase text-[#ccfbf1] cursor-pointer shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
-                        >
-                          {handsFull ? 'Hands full' : 'Take the work'}
-                        </button>
-                      </div>
-                    )}
-                    {workOpen && (
-                      <div className="pt-1 border-t border-[#14303a] text-[11px] leading-snug text-[#9ec2cb]">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-[#5eead4]">Work in hand</span>{' '}
-                        {getQuestTask(game, workOpen)}
-                      </div>
-                    )}
                     {tradeNpc.isLegendary && (
                       <div className="text-[10px] text-[#f0abfc]">
                         Legendary &middot; Loved by{' '}
@@ -6699,6 +6836,34 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
             </div>
             );
           })()}
+
+          {/* Phase 23: dialogue card (trade opens from it) */}
+          {talkNpc && !tradeNpc && !game.gameOver && (
+            <TobTalkCard
+              game={game}
+              npc={talkNpc}
+              applyUpdate={applyUpdate}
+              onClose={() => setGame(performEndTalk)}
+              keyRef={talkKeyRef}
+              portrait={(a, size) => <ActorPortrait actor={a} size={size} />}
+            />
+          )}
+
+          {/* Phase 23: container window */}
+          {openBox && !talkNpc && !tradeNpc && !game.gameOver && (
+            <TobContainerWindow
+              key={`${openBox.x},${openBox.y}`}
+              game={game}
+              box={openBox}
+              applyUpdate={applyUpdate}
+              onClose={() => setGame(performCloseContainer)}
+              keyRef={boxKeyRef}
+              statLine={itemStatLine}
+              blurb={itemBlurb}
+              pack={packItems}
+              danger={hasVisibleHostile(game)}
+            />
+          )}
 
           {/* Becoming Nook Surgical Modal */}
           {showBand && !game.gameOver && (
@@ -7763,13 +7928,13 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
 
                   {invTab === 'gear' ? (
                     <div className="flex-1 min-h-0 flex">
-                      {/* LEFT: paper doll / limb tree */}
+                      {/* LEFT: body diagram, head to toe (Phase 23) */}
                       <div
-                        className={`w-[300px] shrink-0 flex flex-col min-h-0 border-r ${invPane === 'equip' ? 'border-[#5eead4]/40' : 'border-[#1f444f]'}`}
+                        className={`w-[400px] shrink-0 flex flex-col min-h-0 border-r ${invPane === 'equip' ? 'border-[#5eead4]/40' : 'border-[#1f444f]'}`}
                         onMouseDown={() => setInvPane('equip')}
                       >
-                        {paneHead('Equipment', invPane === 'equip')}
-                        <div className="flex items-center gap-2.5 px-2.5 py-2 border-b border-[#16313a] shrink-0">
+                        {paneHead('Body', invPane === 'equip', <span className="normal-case tracking-normal font-normal text-[#7fa4ad]">{equipRows.length} slots</span>)}
+                        <div className="flex items-center gap-2.5 px-2.5 py-1.5 border-b border-[#16313a] shrink-0">
                           <div className="border border-[#1f444f] bg-[#050d10] p-1">
                             <PilgrimPortrait actor={p} size={34} />
                           </div>
@@ -7781,7 +7946,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                           </div>
                         </div>
                         {/* Every weapon that swings, not just the main hand */}
-                        <div className="px-2.5 py-1.5 border-b border-[#16313a] shrink-0 text-[11px] leading-[15px]" title={weaponsTitle}>
+                        <div className="px-2.5 py-1 border-b border-[#16313a] shrink-0 text-[11px] leading-[15px]" title={weaponsTitle}>
                           {weapons.map((w, i) => (
                             <div key={i} className="flex items-center gap-2">
                               <span className={`min-w-0 truncate ${i === 0 ? 'text-[#fde68a]' : 'text-[#c9b27a]'}`}>{w.name}</span>
@@ -7791,145 +7956,180 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                             </div>
                           ))}
                         </div>
-                        <div className="flex-1 min-h-0 overflow-y-auto py-1">
-                          {equipRows.map(({ part, prefix }, i) => {
-                            const isCur = invPane === 'equip' && i === eqIdx;
+                        <div className="flex-1 min-h-0 overflow-y-auto pb-1" data-body-diagram="1">
+                          {bodyRegions.map((r) => {
+                            const thrown = r.id === 'thrown' ? p.inventory.filter((it) => it.grenadeKind && !it.unidentified) : [];
                             return (
-                              <div
-                                key={part.id}
-                                data-inv-cursor={isCur ? '1' : undefined}
-                                onMouseEnter={() => {
-                                  setInvPane('equip');
-                                  setInvEquipIdx(i);
-                                }}
-                                onClick={() => openSwap(part)}
-                                className={`flex items-center gap-1 px-2 py-[3px] text-xs cursor-pointer border-l-2 ${
-                                  isCur ? 'bg-[#12303a] border-[#fde047]' : i === eqIdx ? 'bg-[#0c1f25] border-transparent' : 'border-transparent hover:bg-[#0c2026]'
-                                }`}
-                              >
-                                <span className="text-[#2f6370] whitespace-pre shrink-0">{prefix}</span>
-                                <span
-                                  className={`shrink-0 ${part.severed ? 'text-[#ef4444] line-through' : isCur ? 'text-[#ecfeff]' : 'text-[#7fa4ad]'}`}
-                                >
-                                  {part.label}
-                                </span>
-                                <span className="flex-1 border-b border-dotted border-[#16313a] mx-1 translate-y-[3px]" />
-                                {part.severed ? (
-                                  <span className="text-[10px] font-bold text-[#ef4444] shrink-0">
-                                    SEVERED{part.regrowTurns > 0 ? ` ${part.regrowTurns}t` : ''}
-                                  </span>
-                                ) : part.equipped ? (
-                                  <span className="truncate font-bold max-w-[150px]" style={{ color: part.equipped.color }}>
-                                    {part.equipped.name}
-                                  </span>
-                                ) : (
-                                  <span className="text-[#3b6570] shrink-0">-</span>
+                              <div key={r.id} data-body-region={r.id}>
+                                <div className="flex items-center gap-2 px-2.5 pt-1 text-[9px] font-bold uppercase tracking-[0.18em] text-[#5e8089]">
+                                  <span>{r.label}</span>
+                                  <span className="flex-1 border-b border-[#16313a]" />
+                                  {r.parts.length > 1 && <span className="font-normal tracking-normal">{r.parts.length}</span>}
+                                </div>
+                                {r.parts.map((part) => {
+                                  const i = equipRows.findIndex((row) => row.part.id === part.id);
+                                  const isCur = invPane === 'equip' && i === eqIdx;
+                                  return (
+                                    <div
+                                      key={part.id}
+                                      data-inv-cursor={isCur ? '1' : undefined}
+                                      data-body-part={part.id}
+                                      onMouseEnter={() => {
+                                        setInvPane('equip');
+                                        setInvEquipIdx(i);
+                                      }}
+                                      onClick={() => (part.equipped && !part.severed ? openItemPopup(part.equipped, part.id) : openSwap(part))}
+                                      className={`flex items-center gap-1 pl-4 pr-2 py-[2px] text-xs cursor-pointer border-l-2 ${
+                                        isCur ? 'bg-[#12303a] border-[#fde047]' : i === eqIdx ? 'bg-[#0c1f25] border-transparent' : 'border-transparent hover:bg-[#0c2026]'
+                                      }`}
+                                    >
+                                      <span className={`shrink-0 ${part.severed ? 'text-[#ef4444] line-through' : isCur ? 'text-[#ecfeff]' : 'text-[#7fa4ad]'}`}>
+                                        {part.label}
+                                      </span>
+                                      <span className="flex-1 border-b border-dotted border-[#16313a] mx-1 translate-y-[3px]" />
+                                      {part.severed ? (
+                                        <span className="text-[10px] font-bold text-[#ef4444] shrink-0">SEVERED{part.regrowTurns > 0 ? ` ${part.regrowTurns}t` : ''}</span>
+                                      ) : part.equipped ? (
+                                        <>
+                                          {part.equipped.rusted && (
+                                            <span className="px-1 border border-[#c2410c] text-[9px] font-bold text-[#fdba74] shrink-0" title={describeRustPenalty(part.equipped)}>
+                                              RUST
+                                            </span>
+                                          )}
+                                          <span className="truncate font-bold max-w-[190px]" style={{ color: part.equipped.color }}>
+                                            {part.equipped.name}
+                                          </span>
+                                        </>
+                                      ) : (
+                                        <span className="text-[#3b6570] shrink-0">-</span>
+                                      )}
+                                    </div>
+                                  );
+                                })}
+                                {r.id === 'floating' && r.parts.length === 0 && (
+                                  <div className="pl-4 pr-2 py-[2px] text-[11px] text-[#3b6570] italic">Nothing floats beside you.</div>
                                 )}
+                                {r.id === 'thrown' &&
+                                  (thrown.length === 0 ? (
+                                    <div className="pl-4 pr-2 py-[2px] text-[11px] text-[#3b6570] italic">No grenades in the pack.</div>
+                                  ) : (
+                                    thrown.map((it) => (
+                                      <div
+                                        key={it.id}
+                                        onClick={() => beginGrenadeTargeting(it.id)}
+                                        title="Aim and throw"
+                                        className="flex items-center gap-1 pl-4 pr-2 py-[2px] text-xs cursor-pointer border-l-2 border-transparent hover:bg-[#0c2026]"
+                                      >
+                                        <span className="truncate font-bold" style={{ color: it.color }}>
+                                          {it.name}
+                                        </span>
+                                        <span className="ml-auto shrink-0 text-[10px] text-[#fde047]">Aim</span>
+                                      </div>
+                                    ))
+                                  ))}
                               </div>
                             );
                           })}
                         </div>
                       </div>
 
-                      {/* CENTER: categorized pack */}
-                      <div
-                        className={`flex-1 min-w-0 flex flex-col min-h-0 border-r ${invPane === 'pack' ? 'border-[#5eead4]/40' : 'border-[#1f444f]'}`}
-                        onMouseDown={() => setInvPane('pack')}
-                      >
+                      {/* RIGHT: the pack, nine collapsible sections (Phase 23) */}
+                      <div className="flex-1 min-w-0 flex flex-col min-h-0" onMouseDown={() => setInvPane('pack')}>
                         {paneHead(
-                          'Inventory',
+                          'Pack',
                           invPane === 'pack',
-                          <span className="normal-case tracking-normal font-normal text-[#7fa4ad]">{p.inventory.length} items</span>
+                          <span className="normal-case tracking-normal font-normal text-[#7fa4ad]">
+                            {p.inventory.length} items · {carryWt}/{carryCap}#
+                          </span>
                         )}
-                        <div className="flex-1 min-h-0 overflow-y-auto py-1">
-                          {packItems.length === 0 && (
-                            <div className="px-3 py-2 text-xs text-[#5d828a] italic">Your pack is empty.</div>
-                          )}
-                          {packGroups.map((g) => (
-                            <div key={g.cat}>
-                              <div className="flex items-center justify-between px-3 pt-1.5 pb-0.5 text-[10px] font-bold uppercase tracking-[0.16em] text-[#5e8089]">
-                                <span>{g.cat}</span>
-                                <span className="font-normal tracking-normal">
-                                  {Math.round(g.items.reduce((s, it) => s + getItemWeight(it), 0) * 10) / 10}#
-                                </span>
-                              </div>
-                              {g.items.map((it) => {
-                                const i = packItems.indexOf(it);
-                                const isCur = invPane === 'pack' && i === pkIdx;
-                                return (
-                                  <div
-                                    key={it.id}
-                                    data-inv-cursor={isCur ? '1' : undefined}
-                                    onMouseEnter={() => {
-                                      setInvPane('pack');
-                                      setInvPackIdx(i);
-                                    }}
-                                    onClick={() => doItemPrimary(it)}
-                                    className={`flex items-center gap-2 pl-3 pr-3 py-[3px] text-xs cursor-pointer border-l-2 ${
-                                      isCur ? 'bg-[#12303a] border-[#fde047]' : i === pkIdx ? 'bg-[#0c1f25] border-transparent' : 'border-transparent hover:bg-[#0c2026]'
-                                    }`}
-                                  >
-                                    <span className="w-4 text-center font-bold shrink-0" style={{ color: it.unidentified ? '#e879f9' : it.color }}>
-                                      {it.glyph}
-                                    </span>
-                                    <span
-                                      className="truncate"
-                                      style={{ color: it.unidentified ? '#e879f9' : isCur ? '#ecfeff' : '#b7d6de' }}
-                                    >
-                                      {it.unidentified ? `? ${it.unidentifiedName || 'Strange Artifact'}` : it.name}
-                                    </span>
-                                    {isVesselItem(it) && (
-                                      <span
-                                        className="ml-auto w-2 h-2 shrink-0 border border-[#2f6370]"
-                                        title={it.liquidKind ? LIQUID_DEFS[it.liquidKind].label : 'Empty'}
-                                        style={{ backgroundColor: it.liquidKind && getVesselDrams(it) > 0 ? LIQUID_COLORS[it.liquidKind] : 'transparent' }}
-                                      />
-                                    )}
-                                    <span className={`${isVesselItem(it) ? '' : 'ml-auto '}shrink-0 text-[10px] text-[#67e8f9]`}>{itemStatLine(it)}</span>
-                                    <span className="w-10 text-right shrink-0 text-[11px] text-[#7fa4ad]">{getItemWeight(it)}#</span>
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-
-                      {/* RIGHT: detail of whatever the cursor is on */}
-                      <div className="w-[290px] shrink-0 flex flex-col min-h-0">
-                        {paneHead('Detail', false)}
-                        <div className="flex-1 min-h-0 overflow-y-auto p-3">
-                          {invPane === 'equip' ? (
-                            cursorPart ? (
-                              <div className="flex flex-col gap-2.5">
-                                <div>
-                                  <div className="text-[10px] uppercase tracking-[0.16em] text-[#7fa4ad]">
-                                    {cursorPart.label} · {cursorPart.slot}
-                                  </div>
-                                  {cursorPart.severed && (
-                                    <div className="text-xs text-[#ef4444] mt-1">
-                                      Severed.{cursorPart.regrowTurns > 0 ? ` Regrows in ${cursorPart.regrowTurns} turns.` : ''}
-                                    </div>
-                                  )}
+                        <div className="flex-1 min-h-0 overflow-y-auto py-1" data-pack-list="1">
+                          {packRows.length === 0 && <div className="px-3 py-2 text-xs text-[#5d828a] italic">Your pack is empty.</div>}
+                          {packRows.map((row, i) => {
+                            const isCur = invPane === 'pack' && i === pkIdx;
+                            if (row.kind === 'head') {
+                              const shut = packCollapsed.includes(row.sec.id);
+                              return (
+                                <div
+                                  key={`sec-${row.sec.id}`}
+                                  data-inv-cursor={isCur ? '1' : undefined}
+                                  data-pack-section={row.sec.id}
+                                  onMouseEnter={() => {
+                                    setInvPane('pack');
+                                    setInvPackIdx(i);
+                                  }}
+                                  onClick={() => togglePackSection(row.sec.id)}
+                                  className={`flex items-center gap-2 px-3 pt-1.5 pb-0.5 text-[10px] font-bold uppercase tracking-[0.16em] cursor-pointer border-l-2 ${
+                                    isCur ? 'bg-[#12303a] border-[#fde047] text-[#ccfbf1]' : 'border-transparent text-[#5e8089] hover:text-[#9ec2cb]'
+                                  }`}
+                                >
+                                  <span className="w-3 text-center">{shut ? '▸' : '▾'}</span>
+                                  <span>{row.sec.label}</span>
+                                  <span className="font-normal tracking-normal">({row.sec.items.length})</span>
+                                  <span className="ml-auto font-normal tracking-normal">{row.sec.weight}#</span>
                                 </div>
-                                {cursorPart.equipped ? (
-                                  renderItemDetail(cursorPart.equipped, false)
-                                ) : (
-                                  !cursorPart.severed && <div className="text-xs text-[#5e8089] italic">Nothing equipped.</div>
+                              );
+                            }
+                            const it = row.it;
+                            return (
+                              <div
+                                key={it.id}
+                                data-inv-cursor={isCur ? '1' : undefined}
+                                data-pack-item={it.id}
+                                onMouseEnter={() => {
+                                  setInvPane('pack');
+                                  setInvPackIdx(i);
+                                }}
+                                onClick={() => openItemPopup(it)}
+                                className={`flex items-center gap-2 pl-7 pr-3 py-[2px] text-xs cursor-pointer border-l-2 ${
+                                  isCur ? 'bg-[#12303a] border-[#fde047]' : i === pkIdx ? 'bg-[#0c1f25] border-transparent' : 'border-transparent hover:bg-[#0c2026]'
+                                }`}
+                              >
+                                <span className="w-4 text-center font-bold shrink-0" style={{ color: it.unidentified ? '#e879f9' : it.color }}>
+                                  {it.glyph}
+                                </span>
+                                <span className="truncate" style={{ color: it.unidentified ? '#e879f9' : isCur ? '#ecfeff' : '#b7d6de' }}>
+                                  {it.unidentified ? `? ${it.unidentifiedName || 'Strange Artifact'}` : it.name}
+                                </span>
+                                {it.rusted && (
+                                  <span className="px-1 border border-[#c2410c] text-[9px] font-bold text-[#fdba74] shrink-0" title={describeRustPenalty(it)}>
+                                    RUST
+                                  </span>
                                 )}
-                                {!cursorPart.severed && (
-                                  <div className="text-[11px] text-[#9ec2cb] border-t border-[#16313a] pt-2">
-                                    {fitsCount(cursorPart)} item{fitsCount(cursorPart) === 1 ? '' : 's'} in your pack fit this slot.
-                                  </div>
+                                {isVesselItem(it) && (
+                                  <span
+                                    className="ml-auto w-2 h-2 shrink-0 border border-[#2f6370]"
+                                    title={it.liquidKind ? LIQUID_DEFS[it.liquidKind].label : 'Empty'}
+                                    style={{ backgroundColor: it.liquidKind && getVesselDrams(it) > 0 ? LIQUID_COLORS[it.liquidKind] : 'transparent' }}
+                                  />
                                 )}
+                                <span className={`${isVesselItem(it) ? '' : 'ml-auto '}shrink-0 text-[10px] text-[#67e8f9]`}>{itemStatLine(it)}</span>
+                                <span className="w-10 text-right shrink-0 text-[11px] text-[#7fa4ad]">{getItemWeight(it)}#</span>
                               </div>
-                            ) : null
-                          ) : cursorItem ? (
-                            renderItemDetail(cursorItem, true)
-                          ) : (
-                            <div className="text-xs text-[#5e8089] italic">Nothing selected.</div>
-                          )}
+                            );
+                          })}
                         </div>
+                        {/* What the cursor is on, in brief; ⏎ opens everything about it */}
+                        {(() => {
+                          const focus = invPane === 'equip' ? cursorPart?.equipped ?? null : cursorItem;
+                          return (
+                            <div className="px-3 py-1 border-t border-[#1f444f] shrink-0 h-[46px] text-[11px] leading-snug overflow-hidden" data-inv-brief="1">
+                              {focus ? (
+                                <>
+                                  <span className="font-bold" style={{ color: focus.unidentified ? '#e879f9' : focus.color }}>
+                                    {focus.unidentified ? focus.unidentifiedName || 'Strange Artifact' : focus.name}
+                                  </span>
+                                  <span className="text-[#67e8f9]"> {itemStatLine(focus)}</span>
+                                  {focus.rusted && <span className="text-[#fdba74]"> · rusted: {describeRustPenalty(focus)}</span>}
+                                  <span className="block truncate text-[#9ec2cb]">{focus.unidentified ? 'An unidentified artifact.' : itemBlurb(focus)}</span>
+                                </>
+                              ) : (
+                                <span className="text-[#5e8089] italic">
+                                  {invPane === 'pack' && cursorRow?.kind === 'head' ? 'Enter folds or opens this section.' : 'Nothing here.'}
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })()}
                       </div>
                     </div>
                   ) : (
@@ -8008,11 +8208,62 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                               </div>
                             );
                           })}
+                          <div className="px-3 pt-2 pb-1 text-[10px] font-bold uppercase tracking-[0.14em] text-[#fdba74]">
+                            Rusted gear ({rustedGear.length})
+                          </div>
+                          {rustedGear.length === 0 && (
+                            <div className="px-3 pb-1 text-[11px] text-[#5e8089] italic">
+                              Nothing you carry is rusted. Acid, corrosive gas, the Rust Wells and some creatures rust metal.
+                            </div>
+                          )}
+                          {rustedGear.map((it, j) => {
+                            const i = TINKER_RECIPES.length + blueprints.length + j;
+                            const isCur = i === tkIdx;
+                            const bar = getRustRepairBar(p, it);
+                            return (
+                              <div
+                                key={`rust-${it.id}`}
+                                data-inv-cursor={isCur ? '1' : undefined}
+                                data-rust-repair={it.id}
+                                title={bar ?? undefined}
+                                onMouseEnter={() => setInvTinkerIdx(i)}
+                                onClick={() => !bar && applyUpdate((prev) => performRepairRust(prev, it.id))}
+                                className={`flex items-center gap-2 px-3 py-1 text-xs cursor-pointer border-l-2 ${
+                                  isCur ? 'bg-[#12303a] border-[#fde047]' : 'border-transparent hover:bg-[#0c2026]'
+                                } ${bar ? 'opacity-50' : ''}`}
+                              >
+                                <span className="font-bold" style={{ color: it.color }}>
+                                  Mend {it.name}
+                                </span>
+                                <span className="ml-auto text-[10px] text-[#fdba74]">{describeRustPenalty(it)}</span>
+                                <span className="text-[#fde047] w-14 text-right">
+                                  {RUST_REPAIR_COST.bitsCost}b {RUST_REPAIR_COST.count}{RUST_REPAIR_COST.tier}
+                                </span>
+                              </div>
+                            );
+                          })}
                         </div>
                       </div>
                       <div className="w-[290px] shrink-0 flex flex-col min-h-0">
                         {paneHead('Detail', false)}
                         {(() => {
+                          const rusty = rustedGear[tkIdx - TINKER_RECIPES.length - blueprints.length];
+                          if (rusty) {
+                            const bar = getRustRepairBar(p, rusty);
+                            return (
+                              <div className="p-3 flex flex-col gap-1.5">
+                                <div className="text-sm font-bold" style={{ color: rusty.color }}>{rusty.name}</div>
+                                <div className="text-[11px] text-[#fdba74]">Rusted: {describeRustPenalty(rusty)}</div>
+                                <div className="text-[10px] uppercase tracking-wider text-[#fde047]">
+                                  Scouring costs {RUST_REPAIR_COST.bitsCost} bits and {RUST_REPAIR_COST.count} {RUST_REPAIR_COST.tier} salvage
+                                </div>
+                                <div className={`text-[10px] uppercase tracking-wider ${bar ? 'text-[#f87171]' : 'text-[#4ade80]'}`}>{bar ?? 'Ready to mend'}</div>
+                                <div className="text-xs leading-relaxed text-[#cfe3e8]">
+                                  A town tinker, smith or armourer will scour it for drams instead.
+                                </div>
+                              </div>
+                            );
+                          }
                           const bp = blueprints[tkIdx - TINKER_RECIPES.length];
                           if (bp) {
                             const bar = getBlueprintBar(p, bp);
@@ -8078,7 +8329,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                           <KeyHint k="←→">Pane</KeyHint>
                           {invPane === 'equip' ? (
                             <>
-                              <KeyHint k="⏎">Swap</KeyHint>
+                              <KeyHint k="⏎">Actions</KeyHint>
+                              <KeyHint k="W">Swap</KeyHint>
                               <KeyHint k="U">Unequip</KeyHint>
                             </>
                           ) : (
@@ -8092,9 +8344,10 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                                 </>
                               ) : (
                                 <>
-                                  <KeyHint k="⏎">{cursorItem ? itemPrimaryLabel(cursorItem) ?? 'Use' : 'Use'}</KeyHint>
+                                  <KeyHint k="⏎">{cursorRow?.kind === 'head' ? 'Fold' : 'Actions'}</KeyHint>
+                                  <KeyHint k="E">{cursorItem ? itemPrimaryLabel(cursorItem) ?? 'Use' : 'Use'}</KeyHint>
+                                  <KeyHint k="G">Drop</KeyHint>
                                   <KeyHint k="X">Scrap</KeyHint>
-                                  <KeyHint k="R">RevEng</KeyHint>
                                 </>
                               )}
                             </>
@@ -8108,6 +8361,117 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                       <KeyHint k="Esc">Close</KeyHint>
                     </div>
                   </div>
+
+                  {/* Phase 23: centred item popup — actions, a mod list, or the full look */}
+                  {popupItem && !swapPart && (() => {
+                    const it = popupItem;
+                    const inPack = p.inventory.some((x) => x.id === it.id);
+                    const acts = popupActions(it);
+                    const at = Math.min(invPopupIdx, acts.length - 1);
+                    return (
+                      <div className="absolute inset-0 bg-black/60 flex items-center justify-center z-10" onClick={closeItemPopup}>
+                        <div
+                          className="w-[480px] max-h-[540px] bg-[#0a1a20] border border-[#5eead4]/70 flex flex-col"
+                          data-item-popup={it.id}
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <div className="px-3 py-1.5 border-b border-[#1f444f] flex items-center justify-between gap-2 shrink-0">
+                            <span className="text-sm font-bold truncate" style={{ color: it.unidentified ? '#e879f9' : it.color }}>
+                              <span className="mr-1.5">{it.unidentified ? '?' : it.glyph}</span>
+                              {it.unidentified ? it.unidentifiedName || 'Strange Artifact' : it.name}
+                            </span>
+                            <button type="button" onClick={closeItemPopup} className="text-[11px] font-bold text-[#9ab7be] hover:text-white cursor-pointer shrink-0">
+                              [Esc]
+                            </button>
+                          </div>
+                          <div className="px-3 py-1.5 border-b border-[#16313a] shrink-0 text-[10px] uppercase tracking-wider text-[#5eead4] flex flex-wrap gap-x-2">
+                            <span>{PACK_SECTIONS.find((sec) => sec.id === getPackSection(it))?.label}</span>
+                            {popupPart && <span className="text-[#fde68a]">worn · {popupPart.label}</span>}
+                            {it.slot && <span>{it.slot}</span>}
+                            <span>{getItemWeight(it)}#</span>
+                            <span>{it.valueDrams}$</span>
+                            {itemStatLine(it) && <span className="text-[#67e8f9] normal-case">{itemStatLine(it)}</span>}
+                            {it.rusted ? (
+                              <span className="text-[#fdba74] font-bold" data-rust-badge="1">Rusted: {describeRustPenalty(it)}</span>
+                            ) : (
+                              isRustProne(it) && <span className="text-[#7fa4ad] normal-case">metal, can rust</span>
+                            )}
+                          </div>
+                          {invPopupMode === 'look' ? (
+                            <div className="flex-1 min-h-0 overflow-y-auto p-3">{renderItemDetail(it, false)}</div>
+                          ) : invPopupMode === 'mods' ? (
+                            <div className="flex-1 min-h-0 overflow-y-auto py-1">
+                              <div className="px-3 pb-1 text-[10px] text-[#7fa4ad]">
+                                Fitted: {getItemMods(it).map((m) => WEAPON_MOD_DEFS[m].label).join(', ') || 'none'} ({getItemMods(it).length}/3)
+                              </div>
+                              {popupModRows.map((m, i) => {
+                                const def = WEAPON_MOD_DEFS[m];
+                                const bar = getModBar(p, it, m);
+                                const isCur = i === Math.min(invPopupIdx, popupModRows.length - 1);
+                                return (
+                                  <div
+                                    key={m}
+                                    data-inv-cursor={isCur ? '1' : undefined}
+                                    onMouseEnter={() => setInvPopupIdx(i)}
+                                    onClick={() => {
+                                      if (bar) return;
+                                      setInvFollowId(it.id);
+                                      applyUpdate((prev) => performModItem(prev, it.id, m));
+                                      setInvPopupMode('actions');
+                                    }}
+                                    title={bar ? `${bar}. ${def.summary}` : def.summary}
+                                    className={`flex items-center gap-2 px-3 py-1 text-xs border-l-2 ${bar ? 'opacity-45 cursor-not-allowed' : 'cursor-pointer'} ${
+                                      isCur ? 'bg-[#12303a] border-[#fde047]' : 'border-transparent hover:bg-[#0c2026]'
+                                    }`}
+                                  >
+                                    <span className="font-bold text-[#bae6fd]">{def.label}</span>
+                                    <span className="truncate text-[#9ec2cb]">{def.effect}</span>
+                                    <span className={`ml-auto shrink-0 text-[10px] ${bar ? 'text-[#f87171]' : 'text-[#fde047]'}`}>{bar ?? `${def.bitsCost}b ${def.tier}`}</span>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          ) : (
+                            <div className="flex-1 min-h-0 overflow-y-auto">
+                              <div className="px-3 py-1.5 text-xs leading-relaxed text-[#cfe3e8] line-clamp-3">
+                                {it.unidentified ? 'An unidentified artifact. Examine it to learn what it is.' : itemBlurb(it)}
+                              </div>
+                              {inPack && <div className="px-3">{renderGearComparison(it, p)}</div>}
+                              <div className="py-1">
+                                {acts.map((a, i) => {
+                                  const isCur = i === at;
+                                  return (
+                                    <div
+                                      key={a.key}
+                                      data-inv-cursor={isCur ? '1' : undefined}
+                                      data-popup-action={a.key}
+                                      onMouseEnter={() => setInvPopupIdx(i)}
+                                      onClick={() => runPopupAction(a)}
+                                      title={a.bar ?? undefined}
+                                      className={`flex items-center gap-2 px-3 py-[3px] text-xs border-l-2 ${a.bar ? 'opacity-45 cursor-not-allowed' : 'cursor-pointer'} ${
+                                        isCur ? 'bg-[#12303a] border-[#fde047]' : 'border-transparent hover:bg-[#0c2026]'
+                                      }`}
+                                    >
+                                      <span className="w-8 text-center shrink-0 px-1 border border-[#2f6370] bg-[#0b1c21] text-[10px] text-[#fde047]">{a.hot}</span>
+                                      <span className="font-bold" style={{ color: a.tone }}>
+                                        {a.label}
+                                      </span>
+                                      {a.bar && <span className="ml-auto shrink-0 text-[10px] text-[#f87171]">{a.bar}</span>}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
+                          <div className="px-3 py-1 border-t border-[#1f444f] shrink-0 flex items-center gap-3 text-[11px]">
+                            <KeyHint k="↑↓">Move</KeyHint>
+                            <KeyHint k="⏎">{invPopupMode === 'actions' ? 'Do' : invPopupMode === 'mods' ? 'Fit' : 'Back'}</KeyHint>
+                            <KeyHint k="Esc">{invPopupMode === 'actions' ? 'Cancel' : 'Back'}</KeyHint>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })()}
 
                   {/* Quick-swap popup for the selected limb */}
                   {swapPart && (

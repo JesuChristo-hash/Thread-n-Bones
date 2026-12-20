@@ -1,0 +1,313 @@
+/**
+ * Phase 23: the dialogue card. Bumping anyone friendly opens it: a portrait, who they are, what
+ * they say, and up to six numbered choices (road talk, work, the water ritual, their service, rust
+ * scouring, trade). Trade is offered only by those who trade (canTradeWith). Contracts still pay
+ * only through conversation, and nothing read here (getContractOffer, getTownAdvice) moves the RNG.
+ */
+import React, { useEffect, useState } from 'react';
+import {
+  FACTION_LABELS,
+  FACTION_RITUAL_PROTOCOLS,
+  FactionId,
+  SKILL_DEFS,
+  SkillId,
+  TobActor,
+  TobGameState,
+  canTradeWith,
+  getContractOffer,
+  getContractWith,
+  getNpcProfile,
+  getOpenContracts,
+  getQuestInterest,
+  getQuestTask,
+  getRitualRecruitCost,
+  getTownAdvice,
+  getTownRepairQuote,
+  isPlayerOathbreaker,
+  isTownElder,
+  performNpcService,
+  performOpenTrade,
+  performRequestQuest,
+  performRitualBuySecret,
+  performRitualLearnSkill,
+  performRitualRecruit,
+  performRitualShareLore,
+  performTownRepair,
+  performWaterRitual,
+} from '../utils/tobEngine';
+import { CONTRACT_KIND_LABELS, MAX_OPEN_CONTRACTS } from '../utils/tob/tobQuests';
+import { getCreatureLore } from '../utils/tob/tobLore';
+
+interface Props {
+  game: TobGameState;
+  npc: TobActor;
+  applyUpdate: (fn: (prev: TobGameState) => TobGameState) => void;
+  onClose: () => void;
+  keyRef: React.MutableRefObject<((e: KeyboardEvent) => boolean) | null>;
+  portrait: (actor: TobActor, size: number) => React.ReactNode;
+}
+
+interface Choice {
+  key: string;
+  label: string;
+  note?: string;
+  bar?: string | null;
+  color: string;
+  run: () => void;
+}
+
+const SPECIALTY_TITLES: Record<string, string> = {
+  balanced: 'Trader',
+  provisions: 'Provisioner',
+  tinker: 'Tinker',
+  arms: 'Arms-dealer',
+  armor: 'Armourer',
+  apothecary: 'Apothecary',
+  produce: 'Grower',
+};
+
+function titleOf(game: TobGameState, npc: TobActor): string {
+  const faction = npc.faction === 'player' ? 'Your retinue' : FACTION_LABELS[npc.faction as Exclude<FactionId, 'player'>] ?? npc.faction;
+  if (npc.isFollower) return `Companion · ${faction}`;
+  if (isTownElder(game, npc)) return `Elder · ${faction}`;
+  if (npc.npcService === 'purgation') return `Water-priest · ${faction}`;
+  if (npc.npcService === 'tinker') return `Tinker · ${faction}`;
+  if (npc.isMerchant) return `${SPECIALTY_TITLES[npc.merchantSpecialty ?? 'balanced'] ?? 'Trader'} · ${faction}`;
+  return faction;
+}
+
+export const TobTalkCard: React.FC<Props> = ({ game, npc, applyUpdate, onClose, keyRef, portrait }) => {
+  const [view, setView] = useState<'main' | 'ritual'>('main');
+  const [said, setSaid] = useState<string | null>(null);
+  const [cursor, setCursor] = useState(0);
+  useEffect(() => {
+    setView('main');
+    setSaid(null);
+    setCursor(0);
+  }, [npc.id]);
+
+  const p = game.player;
+  const id = npc.id;
+  const prof = getNpcProfile(npc);
+  const interest = getQuestInterest(game, npc);
+  const offer = getContractOffer(game, npc);
+  const open = getContractWith(game, npc);
+  const handsFull = getOpenContracts(game).length >= MAX_OPEN_CONTRACTS;
+  const advice = getTownAdvice(game, npc);
+  const repair = getTownRepairQuote(game, npc);
+  const fKey = (npc.faction === 'player' ? 'merchants' : npc.faction) as Exclude<FactionId, 'player'>;
+  const proto = FACTION_RITUAL_PROTOCOLS[fKey] || FACTION_RITUAL_PROTOCOLS.merchants;
+  const rep = game.factionRep[npc.faction] ?? 0;
+  const oathbroken = isPlayerOathbreaker(game);
+  const nextSkill = (Object.keys(SKILL_DEFS) as SkillId[]).find((sk) => !p.skills?.includes(sk));
+
+  const main: Choice[] = [
+    {
+      key: 'talk',
+      label: advice ? 'Ask for advice' : 'Ask about these parts',
+      color: '#fde68a',
+      run: () => setSaid(advice ?? getCreatureLore(npc.name, npc.faction, npc.isMerchant)),
+    },
+  ];
+  if (offer) {
+    main.push({
+      key: 'work',
+      label: `Take the work: ${offer.title}`,
+      note: `+${offer.rewardDrams} dr · +${offer.rewardXp} XP`,
+      bar: handsFull ? `You already carry ${MAX_OPEN_CONTRACTS} contracts` : null,
+      color: '#5eead4',
+      run: () => applyUpdate((prev) => performRequestQuest(prev, id)),
+    });
+  }
+  main.push(
+    npc.waterRitualDone
+      ? { key: 'ritual', label: 'The ritual’s gifts…', note: `Rep ${rep >= 0 ? '+' : ''}${rep}`, color: '#38bdf8', run: () => setView('ritual') }
+      : {
+          key: 'ritual',
+          label: `Share the Water Ritual (${proto.liquidLabel})`,
+          bar: oathbroken ? 'No one in Tob shares water with an Oathbreaker' : null,
+          color: '#38bdf8',
+          run: () => applyUpdate((prev) => performWaterRitual(prev, id)),
+        }
+  );
+  if (prof.serviceLabel) {
+    main.push({ key: 'service', label: prof.serviceLabel, color: '#22d3ee', run: () => applyUpdate((prev) => performNpcService(prev, id)) });
+  }
+  if (repair) {
+    main.push({
+      key: 'rust',
+      label: repair.count > 0 ? `Scour your rust (${repair.count} piece${repair.count === 1 ? '' : 's'})` : 'Scour your rust',
+      note: repair.count > 0 ? `${repair.cost} dr` : undefined,
+      bar: repair.count === 0 ? 'Nothing you carry is rusted' : p.waterDrams < repair.cost ? `Needs ${repair.cost} dr` : null,
+      color: '#fdba74',
+      run: () => applyUpdate((prev) => performTownRepair(prev, id)),
+    });
+  }
+  if (canTradeWith(game, npc)) {
+    main.push({ key: 'trade', label: 'Trade', note: `they hold ${npc.waterDrams ?? 0} dr`, color: '#4ade80', run: () => applyUpdate((prev) => performOpenTrade(prev, id)) });
+  }
+
+  const ritual: Choice[] = [
+    {
+      key: 'lore',
+      label: 'Share lore',
+      note: '+75 rep',
+      bar: npc.ritualLoreTraded ? 'Already shared' : game.discoveredLoreIds.length === 0 ? 'You know no lore worth sharing' : null,
+      color: '#bae6fd',
+      run: () => applyUpdate((prev) => performRitualShareLore(prev, id)),
+    },
+    {
+      key: 'secret',
+      label: 'Ask for a Sultan secret',
+      note: '-50 rep',
+      bar: rep < 50 ? 'Needs 50 rep' : null,
+      color: '#e9d5ff',
+      run: () => applyUpdate((prev) => performRitualBuySecret(prev, id)),
+    },
+  ];
+  if (nextSkill) {
+    ritual.push({
+      key: 'skill',
+      label: `Learn ${SKILL_DEFS[nextSkill].name}`,
+      note: '-100 rep',
+      bar: rep < 100 ? 'Needs 100 rep' : null,
+      color: '#fef08a',
+      run: () => applyUpdate((prev) => performRitualLearnSkill(prev, id, nextSkill)),
+    });
+  }
+  if (!npc.isMerchant && !npc.isFollower && !npc.isBoss) {
+    const cost = getRitualRecruitCost(p, npc);
+    ritual.push({
+      key: 'recruit',
+      label: 'Ask them to walk with you',
+      note: `-${cost} rep`,
+      bar: rep < cost ? `Needs ${cost} rep` : null,
+      color: '#bbf7d0',
+      run: () => applyUpdate((prev) => performRitualRecruit(prev, id)),
+    });
+  }
+
+  const choices = (view === 'main' ? main : ritual).slice(0, 6);
+  const at = Math.max(0, Math.min(choices.length - 1, cursor));
+  const choose = (c: Choice | undefined) => {
+    if (!c || c.bar) return;
+    c.run();
+  };
+
+  keyRef.current = (e) => {
+    const k = e.key;
+    if (k === 'Escape' || k === 'Backspace' || k === '0') {
+      if (view === 'ritual') setView('main');
+      else onClose();
+    } else if (/^[1-6]$/.test(k)) {
+      setCursor(Number(k) - 1);
+      choose(choices[Number(k) - 1]);
+    } else if (k === 'ArrowUp' || k === '8') setCursor(Math.max(0, at - 1));
+    else if (k === 'ArrowDown' || k === '2') setCursor(Math.min(choices.length - 1, at + 1));
+    else if (k === 'Enter' || k === ' ') choose(choices[at]);
+    return true;
+  };
+  useEffect(() => () => void (keyRef.current = null), [keyRef]);
+
+  return (
+    <div className="absolute inset-0 bg-black/70 flex items-center justify-center z-20 p-3" onClick={onClose} data-talk-card={npc.id}>
+      <div
+        className="relative w-full max-w-[680px] max-h-[520px] bg-[#08151a] border border-[#38bdf8]/70 flex flex-col font-mono"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between gap-3 px-3 py-1.5 border-b border-[#1f444f] shrink-0">
+          <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#38bdf8]">Conversation</span>
+          <button type="button" onClick={onClose} className="text-[11px] font-bold text-[#9ab7be] hover:text-white cursor-pointer">
+            [Esc] Leave
+          </button>
+        </div>
+
+        <div className="flex gap-3 px-3 py-3 border-b border-[#183640] shrink-0">
+          <div className="bg-[#040b0e] border border-[#1f444f] p-1.5 shrink-0 self-start relative" data-testid="tob-talk-portrait">
+            {portrait(npc, 96)}
+            {interest === 'act' && (
+              <span className="absolute -top-2 -right-2 px-1 bg-[#1c1606] border border-[#fde047] text-[12px] font-bold text-[#fde047]" title="Has something for you">
+                !
+              </span>
+            )}
+            {interest === 'offer' && (
+              <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-[#2dd4bf] border border-[#04201c]" title="Has work to offer" />
+            )}
+          </div>
+          <div className="min-w-0 flex-1 flex flex-col gap-1.5">
+            <div>
+              <div className="text-base font-bold leading-tight truncate" style={{ color: npc.color }}>
+                {npc.name}
+              </div>
+              <div className="text-[10px] uppercase tracking-wider text-[#7fa4ad]">
+                {titleOf(game, npc)}
+                {npc.waterRitualDone ? ' · water-sib' : ''}
+              </div>
+            </div>
+            <div className="text-xs leading-relaxed text-[#cfe3e8] italic">&ldquo;{prof.quote}&rdquo;</div>
+            {offer && (
+              <div className="text-[11px] leading-snug text-[#cfe4e8]" data-talk-offer="1">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[#5eead4]">Work · {CONTRACT_KIND_LABELS[offer.kind]}</span> &ldquo;{offer.ask}&rdquo;
+              </div>
+            )}
+            {open && (
+              <div className="text-[11px] leading-snug text-[#9ec2cb]">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[#5eead4]">Work in hand</span> {getQuestTask(game, open)}
+              </div>
+            )}
+            {said && (
+              <div className="text-[11px] leading-snug text-[#fde68a] border-l-2 border-[#fde68a]/50 pl-2" data-talk-said="1">
+                &ldquo;{said}&rdquo;
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="flex-1 min-h-0 overflow-y-auto py-1.5">
+          {view === 'ritual' && (
+            <div className="px-3 pb-1 text-[10px] uppercase tracking-wider text-[#7fa4ad]">
+              Water-sib gifts · {FACTION_LABELS[fKey] || fKey} rep {rep >= 0 ? '+' : ''}
+              {rep}
+            </div>
+          )}
+          {choices.map((c, i) => {
+            const isCur = i === at;
+            return (
+              <div
+                key={c.key}
+                data-talk-choice={c.key}
+                onMouseEnter={() => setCursor(i)}
+                onClick={() => choose(c)}
+                title={c.bar ?? undefined}
+                className={`flex items-center gap-2 px-3 py-1 text-xs border-l-2 ${
+                  c.bar ? 'cursor-not-allowed opacity-45' : 'cursor-pointer'
+                } ${isCur ? 'bg-[#12303a] border-[#fde047]' : 'border-transparent hover:bg-[#0c2026]'}`}
+              >
+                <span className="text-[#fde047] font-bold shrink-0">[{i + 1}]</span>
+                <span className="truncate font-bold" style={{ color: c.color }}>
+                  {c.label}
+                </span>
+                {c.note && <span className="ml-auto shrink-0 text-[10px] text-[#7fa4ad]">{c.note}</span>}
+                {c.bar && <span className={`${c.note ? '' : 'ml-auto '}shrink-0 text-[10px] text-[#f87171]`}>{c.bar}</span>}
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="flex items-center justify-between gap-3 px-3 py-1.5 border-t border-[#1f444f] text-[11px] shrink-0">
+          <span className="text-[#5e8089]">{canTradeWith(game, npc) ? '' : 'They keep nothing to sell.'}</span>
+          <div className="flex items-center gap-3">
+            <span className="flex items-center gap-1">
+              <span className="px-1 border border-[#2f6370] bg-[#0b1c21] text-[#fde047]">1-{choices.length}</span>
+              <span className="text-[#8cb0b8]">Choose</span>
+            </span>
+            <span className="flex items-center gap-1">
+              <span className="px-1 border border-[#2f6370] bg-[#0b1c21] text-[#fde047]">Esc</span>
+              <span className="text-[#8cb0b8]">{view === 'ritual' ? 'Back' : 'Leave'}</span>
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

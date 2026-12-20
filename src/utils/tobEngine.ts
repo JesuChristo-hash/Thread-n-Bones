@@ -334,6 +334,18 @@ import {
 } from './tob/tobCooking';
 import { GridPoint, findHazardAwarePath } from './tob/tobPathfinding';
 import { traceShot } from './tob/tobLineOfFire';
+import {
+  RUST_CHANCE,
+  RUST_REPAIR_COST,
+  canScourRust,
+  describeRustPenalty,
+  getRustPenalty,
+  getRustServiceCost,
+  getRustTouchChance,
+  hasRustableGear,
+  isRustProne,
+  pickRustTarget,
+} from './tob/tobRust';
 import type { ShotStyle, TobShot } from './tob/tobEffects';
 
 export {
@@ -1306,6 +1318,8 @@ export interface TobItem {
   lightSource?: boolean;
   /** Id of the errand this belongs to. It cannot be sold or broken down. */
   questId?: string;
+  /** Phase 23: corroded metal. Penalties come from getRustPenalty where stats are read, never baked in. */
+  rusted?: boolean;
 }
 
 export interface BodyPart {
@@ -1589,6 +1603,10 @@ export interface TobGameState {
   biomeTint: string;
   factionRep: Record<FactionId, number>;
   activeTradeNpcId: string | null;
+  /** Phase 23: the person whose dialogue card is open. Trade opens from it (performOpenTrade). */
+  activeTalkNpcId?: string | null;
+  /** Phase 23: the container whose window is open, keyed to the zone it stands in. Never saved. */
+  openContainer?: { x: number; y: number; zoneKey: string } | null;
   tiles: TileCell[];
   visible: Uint8Array;
   explored: Uint8Array;
@@ -3873,6 +3891,44 @@ function spendShot(actor: TobActor, missile: TobItem): void {
   if (actor.isPlayer) actor.ammo = pool.arrow + pool.slug + pool.cell;
 }
 
+/** Phase 23: rusts the item on this limb and says so. The limb must belong to a cloned actor. */
+function rustPart(state: TobGameState, actor: TobActor, part: BodyPart, cause: string): void {
+  if (!part.equipped) return;
+  const it: TobItem = { ...part.equipped, rusted: true };
+  part.equipped = it;
+  if (actor.isPlayer) {
+    pushLog(state, `${cause} eats into your ${it.name}: it rusts (${describeRustPenalty(it)}). A tinker can scour it.`, 'damage');
+    state.recentPopups.push({ x: actor.x, y: actor.y, text: 'RUSTED', color: '#c2410c' });
+  } else if (actor.isFollower || state.visible[idxOf(actor.x, actor.y)] === 1) {
+    pushLog(state, `${cause} rusts ${actor.name}'s ${it.name}.`, actor.isFollower ? 'damage' : 'info');
+  }
+}
+
+/**
+ * Phase 23: may rust one piece of exposed metal on this actor (preferring the given slots).
+ * Draws from the sim RNG only when something on them could rust, so bare or chrome-clad actors
+ * leave every roll where it was.
+ */
+function rustActorGear(state: TobGameState, actor: TobActor, chance: number, prefer: BodyPartSlot[], cause: string): boolean {
+  if (chance <= 0 || actor.hp <= 0 || !hasRustableGear(actor.bodyParts)) return false;
+  if (nextRand(state) >= chance) return false;
+  const partId = pickRustTarget(actor.bodyParts, prefer, nextRand(state));
+  const part = partId ? actor.bodyParts.find((bp) => bp.id === partId) : undefined;
+  if (!part) return false;
+  rustPart(state, actor, part, cause);
+  return true;
+}
+
+/** Phase 23: the weapon that struck a rusting hide may rust in turn. */
+function rustWieldedWeapon(state: TobGameState, actor: TobActor, weaponName: string, chance: number, cause: string): void {
+  const part = actor.bodyParts.find(
+    (bp) => !bp.severed && bp.slot === 'hand' && bp.equipped?.kind === 'weapon' && bp.equipped.name === weaponName
+  );
+  if (!part?.equipped || part.equipped.rusted || !isRustProne(part.equipped) || chance <= 0) return;
+  if (nextRand(state) >= chance) return;
+  rustPart(state, actor, part, cause);
+}
+
 /** Replaces an item in the pack or in hand with a changed copy. */
 function updateHeldItem(actor: TobActor, itemId: string, change: (item: TobItem) => TobItem): void {
   actor.inventory = actor.inventory.map((it) => (it.id === itemId ? change(it) : it));
@@ -3911,7 +3967,7 @@ export function getActorAV(actor: TobActor): number {
   }
   for (const part of actor.bodyParts) {
     if (!part.severed && part.equipped?.av) {
-      av += part.equipped.av;
+      av += Math.max(0, part.equipped.av - getRustPenalty(part.equipped).av);
     }
   }
   return Math.max(0, av);
@@ -3932,7 +3988,7 @@ export function getActorDV(actor: TobActor): number {
   }
   for (const part of actor.bodyParts) {
     if (!part.severed && part.equipped?.dv) {
-      dv += part.equipped.dv;
+      dv += part.equipped.dv - getRustPenalty(part.equipped).dv;
     }
   }
   return Math.max(1, dv);
@@ -4036,13 +4092,15 @@ export function getActorWeapons(actor: TobActor): WeaponProfile[] {
       const stanceDmg = lbActive && st === 'aggressive' ? 2 : 0;
       const mealPV = actor.mealBuff?.id === 'sand_strider' ? 1 : 0;
       const mealHit = (actor.mealBuff?.id === 'sand_strider' ? 2 : 0) + (hasCybernetic(actor, 'optical_bioscanner') ? 2 : 0);
-      const basePV = (eq.basePV ?? 4) + carbideBonus + stancePV + mealPV;
-      const maxPV = (eq.maxPV ?? basePV + 2) + carbideBonus + stancePV + mealPV;
+      const rust = getRustPenalty(eq);
+      const sharpPV = (eq.basePV ?? 4) + carbideBonus + stancePV + mealPV;
+      const basePV = sharpPV - rust.pv;
+      const maxPV = (eq.maxPV ?? sharpPV + 2) + carbideBonus + stancePV + mealPV - rust.pv;
       weapons.push({
         name: eq.name,
         diceCount: eq.diceCount ?? 1,
         diceSides: eq.diceSides ?? 4,
-        dmgBonus: (eq.dmgBonus ?? 0) + stanceDmg,
+        dmgBonus: (eq.dmgBonus ?? 0) + stanceDmg - rust.dmg,
         pv: Math.max(1, Math.min(maxPV, basePV + strBonus)),
         maxPV,
         uncappedPV: Math.max(1, basePV + strBonus),
@@ -6357,8 +6415,9 @@ export function isContainerForbidden(state: TobGameState, tile: TileCell): boole
 }
 
 /**
- * Phase 13.1: bump-open a container; its contents spill at the pilgrim's feet. Copy-on-write tile.
- * Owned stores warn on the first bump (no time passes, returns false) and are stolen on the second.
+ * Phase 13.1 / 23: bump-open a container. Its contents stay inside and its window opens
+ * (state.openContainer); returns true if time passes. Copy-on-write tile. Owned stores warn on the
+ * first bump (no time passes) and are broken into on the second; reopening a searched one is free.
  */
 function openDungeonContainer(state: TobGameState, cx: number, cy: number): boolean {
   const i = idxOf(cx, cy);
@@ -6368,8 +6427,8 @@ function openDungeonContainer(state: TobGameState, cx: number, cy: number): bool
   const kind = (tile.feature ?? 'chest') as DungeonContainerKind;
   const meta = DUNGEON_CONTAINER_META[kind] ?? DUNGEON_CONTAINER_META.chest;
   if (box.opened) {
-    pushLog(state, `The ${meta.name} has already been searched.`, 'info');
-    return true;
+    state.openContainer = { x: cx, y: cy, zoneKey: getZoneKeyHere(state) };
+    return false;
   }
   if (box.owner && isContainerForbidden(state, tile)) {
     const thing = 'household goods';
@@ -6389,20 +6448,104 @@ function openDungeonContainer(state: TobGameState, cx: number, cy: number): bool
   } else if (box.owner) {
     pushLog(state, `${box.owner.label} has shared water with you, and opens the household stores to a friend.`, 'water');
   }
-  const p = state.player;
-  const spilled = box.loot.map((it) => ({ ...it, x: p.x, y: p.y }));
   state.tiles = state.tiles.slice();
-  state.tiles[i] = { ...tile, container: { loot: [], opened: true } };
-  if (spilled.length === 0) {
+  state.tiles[i] = { ...tile, container: { ...box, loot: [...box.loot], opened: true } };
+  state.openContainer = { x: cx, y: cy, zoneKey: getZoneKeyHere(state) };
+  if (box.loot.length === 0) {
     pushLog(state, `${meta.openLine} ${meta.emptyLine}`, 'info');
   } else {
-    state.groundItems.push(...spilled);
-    const names = spilled.map((it) => it.name).join(', ');
-    pushLog(state, `${meta.openLine} Out spills: ${names}. (G to pick up)`, 'loot');
-    state.recentPopups.push({ x: cx, y: cy, text: `+${spilled.length} LOOT`, color: '#fde047' });
+    pushLog(state, `${meta.openLine} Inside: ${box.loot.length} thing${box.loot.length === 1 ? '' : 's'}.`, 'loot');
   }
   state.pendingAudio.push('pickup');
   return true;
+}
+
+/** Phase 23: which zone the pilgrim stands in, so a container window never outlives its zone. */
+function getZoneKeyHere(state: TobGameState): string {
+  return `${state.owX},${state.owY},${state.depth},${state.zoneName}`;
+}
+
+export interface OpenContainerView {
+  x: number;
+  y: number;
+  kind: DungeonContainerKind;
+  name: string;
+  loot: TobItem[];
+  owner?: ContainerOwner;
+}
+
+/** Phase 23: the container whose window is open, if it is still within reach. Changes nothing. */
+export function getOpenContainer(state: TobGameState): OpenContainerView | null {
+  const oc = state.openContainer;
+  if (!oc || state.viewMode !== 'local' || state.gameOver || oc.zoneKey !== getZoneKeyHere(state)) return null;
+  if (Math.max(Math.abs(oc.x - state.player.x), Math.abs(oc.y - state.player.y)) > 1) return null;
+  const tile = state.tiles[idxOf(oc.x, oc.y)];
+  if (!tile?.container) return null;
+  const kind = (tile.feature ?? 'chest') as DungeonContainerKind;
+  const meta = DUNGEON_CONTAINER_META[kind] ?? DUNGEON_CONTAINER_META.chest;
+  return { x: oc.x, y: oc.y, kind, name: meta.name, loot: tile.container.loot, owner: tile.container.owner };
+}
+
+export function performCloseContainer(prev: TobGameState): TobGameState {
+  return prev.openContainer ? { ...prev, openContainer: null } : prev;
+}
+
+/** Puts a found item where it belongs: water into the reserve, ammunition into the pouch, the rest into the pack. */
+function receiveItem(state: TobGameState, found: TobItem): string {
+  const p = state.player;
+  if (found.kind === 'waterskin' && found.waterDrams) {
+    p.waterDrams += found.waterDrams;
+    return `${found.waterDrams} drams of fresh water`;
+  }
+  if (found.kind === 'ammo' && found.ammoKind && found.ammoCount) {
+    const pool = p.ammoPool ?? { arrow: p.ammo, slug: 0, cell: 0 };
+    pool[found.ammoKind] = (pool[found.ammoKind] ?? 0) + found.ammoCount;
+    p.ammoPool = pool;
+    p.ammo = pool.arrow + pool.slug + pool.cell;
+    return `${found.ammoCount} ${AMMO_LABELS[found.ammoKind]}`;
+  }
+  p.inventory.push({ ...found, x: undefined, y: undefined, ownerFaction: undefined, ownerLabel: undefined });
+  return found.unidentified ? found.unidentifiedName || 'a strange artifact' : found.name;
+}
+
+/** Phase 23: take one thing (or 'all') out of the open container. One action, whatever the count. */
+export function performTakeFromContainer(prev: TobGameState, itemId: string | 'all'): TobGameState {
+  const box = getOpenContainer(prev);
+  if (!box) return prev;
+  const taking = itemId === 'all' ? box.loot : box.loot.filter((it) => it.id === itemId);
+  if (taking.length === 0) return prev;
+  const state = cloneForMutation(prev);
+  const i = idxOf(box.x, box.y);
+  const tile = state.tiles[i];
+  const ids = new Set(taking.map((it) => it.id));
+  state.tiles[i] = { ...tile, container: { ...tile.container!, loot: tile.container!.loot.filter((it) => !ids.has(it.id)) } };
+  const got = taking.map((it) => receiveItem(state, it));
+  pushLog(state, `From the ${box.name} you take ${got.join(', ')}.`, 'loot');
+  state.pendingAudio.push('pickup');
+  state.player.energy -= 100;
+  advanceScheduler(state);
+  return state;
+}
+
+/** Phase 23: put something from the pack into the open container. Quest goods stay with you. */
+export function performStoreInContainer(prev: TobGameState, itemId: string): TobGameState {
+  const box = getOpenContainer(prev);
+  const item = prev.player.inventory.find((it) => it.id === itemId);
+  if (!box || !item) return prev;
+  const state = cloneForMutation(prev);
+  if (item.questId) {
+    pushLog(state, `You keep the ${item.name} on you. Someone is waiting for it.`, 'info');
+    return state;
+  }
+  const i = idxOf(box.x, box.y);
+  const tile = state.tiles[i];
+  state.player.inventory = state.player.inventory.filter((it) => it.id !== itemId);
+  state.tiles[i] = { ...tile, container: { ...tile.container!, loot: [...tile.container!.loot, { ...item, x: undefined, y: undefined }] } };
+  pushLog(state, `You stow ${item.unidentified ? item.unidentifiedName || 'a strange artifact' : item.name} in the ${box.name}.`, 'info');
+  state.pendingAudio.push('pickup');
+  state.player.energy -= 100;
+  advanceScheduler(state);
+  return state;
 }
 
 export const PLAY_MODE_DEFS: Record<
@@ -7709,6 +7852,16 @@ function resolveSingleWeaponSwing(
   defender.hp -= totalDmg;
   defender.hitFlash = 1;
 
+  // Phase 23: a rusting touch corrodes the armour it strikes, and the metal that strikes it.
+  if (!attacker.isPlayer) {
+    const touch = getRustTouchChance(attacker.name);
+    if (touch > 0) rustActorGear(state, defender, touch, ['body', 'arm', 'head', 'face', 'back', 'feet'], `The ${attacker.name}'s touch`);
+  }
+  if (!defender.isPlayer) {
+    const hide = getRustTouchChance(defender.name);
+    if (hide > 0) rustWieldedWeapon(state, attacker, weapon.name, hide, `The ${defender.name}'s hide`);
+  }
+
   if (defender.isPlayer && !attacker.isPlayer && defender.mutations.includes('ember_blood') && attacker.hp > 0) {
     const burn = randInt(state, 1, 4) + getMutationRank(defender, 'ember_blood');
     attacker.hp -= burn;
@@ -8180,6 +8333,36 @@ function provokeActor(state: TobGameState, a: TobActor): void {
   a.aiState = 'hunting';
   a.lastSeenPlayer = { x: state.player.x, y: state.player.y };
   if (state.activeTradeNpcId === a.id) state.activeTradeNpcId = null;
+  if (state.activeTalkNpcId === a.id) state.activeTalkNpcId = null;
+}
+
+/** Phase 23: only those who keep goods to sell will barter. Everyone else just talks. */
+export function canTradeWith(state: TobGameState, npc: TobActor): boolean {
+  return Boolean(npc.isMerchant) && !npc.isFollower && !npc.provoked && !isHostileToPlayer(state, npc);
+}
+
+/** Phase 23: the dialogue card's Trade choice. Refuses (and says why) for anyone who does not trade. */
+export function performOpenTrade(prev: TobGameState, npcId: string): TobGameState {
+  const npc = prev.enemies.find((e) => e.id === npcId);
+  if (prev.gameOver || !npc) return prev;
+  if (!canTradeWith(prev, npc)) {
+    const state = cloneForMutation(prev);
+    pushLog(state, `${npc.name} has nothing to sell you.`, 'info');
+    return state;
+  }
+  return { ...prev, activeTradeNpcId: npc.id, activeTalkNpcId: null };
+}
+
+/** Phase 23: leave the barter table and go back to the conversation. */
+export function performLeaveTrade(prev: TobGameState): TobGameState {
+  const id = prev.activeTradeNpcId;
+  if (!id) return prev;
+  const still = prev.enemies.some((e) => e.id === id && e.hp > 0 && !isHostileToPlayer(prev, e));
+  return { ...prev, activeTradeNpcId: null, activeTalkNpcId: still ? id : null };
+}
+
+export function performEndTalk(prev: TobGameState): TobGameState {
+  return prev.activeTalkNpcId || prev.activeTradeNpcId ? { ...prev, activeTalkNpcId: null, activeTradeNpcId: null } : prev;
 }
 
 interface CrimeSceneInput {
@@ -10033,6 +10216,8 @@ export function performExitToOverworld(prev: TobGameState): TobGameState {
   };
   state.viewMode = 'overworld';
   state.activeTradeNpcId = null;
+  state.activeTalkNpcId = null;
+  state.openContainer = null;
   pushLog(state, 'You climb onto the salt ridge and consult the Overworld.', 'system');
   state.pendingAudio.push('stairs');
   return state;
@@ -10838,11 +11023,16 @@ function tickChemistryAndStatuses(state: TobGameState): void {
         if (a.isPlayer) pushLog(state, 'The water douses the flames.', 'info');
       }
       if (a.temp > 25) a.temp = Math.max(25, a.temp - 25);
+      // Phase 23: the Rust Wells bleed orange water that corrodes whatever wades through it.
+      if (!isFlying && state.viewMode === 'local' && state.overworld[owIdxOf(state.owX, state.owY)]?.landmarkId === 'rust_wells') {
+        rustActorGear(state, a, RUST_CHANCE.rustWater, ['feet'], 'The orange water of the Rust Wells');
+      }
     } else if (tile.liquid?.kind === 'acid' && a.shadeTurns === 0 && !isFlying && !(tile.iceTurns && tile.iceTurns > 0)) {
       if (nextRand(state) < getHazardAvoidanceChance(a)) {
         if (a.isPlayer) pushLog(state, 'You pick your footing cleanly over the caustic acid!', 'info');
       } else {
         a.hp -= 3;
+        rustActorGear(state, a, RUST_CHANCE.acidPool, ['feet'], 'The acid underfoot');
         if (a.isPlayer) {
           pushLog(state, 'Acid burns your feet for 3 damage!', 'damage');
           if (!a.glotrot && nextRand(state) < getDiseaseExposureChance(a, 0.08)) {
@@ -10864,6 +11054,7 @@ function tickChemistryAndStatuses(state: TobGameState): void {
       const wasHostile = !a.isPlayer && isHostileToPlayer(state, a);
       a.hp -= gDmg;
       a.hitFlash = 1;
+      rustActorGear(state, a, RUST_CHANCE.gas, ['body', 'head', 'face', 'arm'], 'The corrosive cloud');
       if (a.isPlayer) {
         pushLog(state, hasRespiratorGear(a) ? `Respirator dampens the corrosive cloud (-${gDmg} HP).` : `Corrosive gas sears you (-${gDmg} HP)!`, 'damage');
       } else if (a.hp > 0 && !wasHostile && !a.isFollower && !a.isDormantBody) {
@@ -11421,7 +11612,9 @@ export function performMoveOrAttack(
       }
       restockMerchantIfDue(state, occupant);
       talkToQuestFolk(state, occupant);
-      state.activeTradeNpcId = occupant.id;
+      // Phase 23: a bump opens the dialogue card; trade is one of its choices, for those who trade.
+      state.activeTalkNpcId = occupant.id;
+      state.activeTradeNpcId = null;
       pushLog(state, `${occupant.name}: "Live and drink, pilgrim."`, 'water');
       return state;
     }
@@ -11663,6 +11856,24 @@ export function performRest(prev: TobGameState, target: RestTarget): TobGameStat
       halt ? 'damage' : 'system'
     );
   }
+  return state;
+}
+
+/** Phase 23: set a pack item down at your feet (local zones only). Errand goods stay with you. */
+export function performDropItem(prev: TobGameState, itemId: string): TobGameState {
+  if (prev.gameOver || prev.viewMode !== 'local') return prev;
+  const item = prev.player.inventory.find((it) => it.id === itemId);
+  if (!item) return prev;
+  const state = cloneForMutation(prev);
+  if (item.questId) {
+    pushLog(state, `You keep the ${item.name}. Someone is waiting for it.`, 'info');
+    return state;
+  }
+  state.player.inventory = state.player.inventory.filter((it) => it.id !== itemId);
+  state.groundItems.push({ ...item, x: state.player.x, y: state.player.y });
+  pushLog(state, `You set down ${item.unidentified ? item.unidentifiedName || 'a strange artifact' : item.name}.`, 'info');
+  state.player.energy -= 100;
+  advanceScheduler(state);
   return state;
 }
 
@@ -13305,7 +13516,8 @@ export function describeTile(state: TobGameState, x: number, y: number, includeS
   if (tile.openDoor && tile.kind === 'floor') label = 'Open Doorway';
   if (tile.container) {
     const owner = isContainerForbidden(state, tile) ? tile.container.owner : undefined;
-    label = `${label} ${tile.container.opened ? '(searched)' : owner ? `(belongs to ${owner.label})` : '(bump to search)'}`;
+    const left = tile.container.loot.length;
+    label = `${label} ${tile.container.opened ? (left > 0 ? `(searched, ${left} left inside)` : '(searched, empty)') : owner ? `(belongs to ${owner.label})` : '(bump to search)'}`;
   }
   if (tile.isBecomingNook) label = 'Becoming Nook (stand adjacent, N)';
   if ((tile.fireTurns ?? 0) > 0) label = `${label} (burning)`;
@@ -13328,12 +13540,13 @@ const MISSILE_STREAKS: Record<AmmoKind, string> = { arrow: '#e7dcc0', slug: '#fb
 /** A missile weapon as this shooter handles it. Shared by the pilgrim and armed companions. */
 function getMissileProfile(shooter: TobActor, missile: TobItem): WeaponProfile & { expandedCrit?: boolean } {
   const hasStabilizer = hasCybernetic(shooter, 'stabilizer_arm_locks');
+  const rust = getRustPenalty(missile);
   return {
     name: missile.name,
     diceCount: missile.diceCount ?? 1,
     diceSides: missile.diceSides ?? 6,
-    dmgBonus: missile.dmgBonus ?? 0,
-    pv: (missile.basePV ?? 5) + (hasStabilizer ? 2 : 0),
+    dmgBonus: (missile.dmgBonus ?? 0) - rust.dmg,
+    pv: Math.max(1, (missile.basePV ?? 5) + (hasStabilizer ? 2 : 0) - rust.pv),
     hitBonus:
       (missile.hitBonus ?? 1) +
       (hasCybernetic(shooter, 'optical_bioscanner') ? 2 : 0) +
@@ -13521,6 +13734,8 @@ export function serializeTobPayload(state: TobGameState): { meta: TobSaveMeta; p
       recentPopups: [],
       recentShots: [],
       activeTradeNpcId: null,
+      activeTalkNpcId: null,
+      openContainer: null,
     },
   };
   return { meta, payload };
@@ -13666,6 +13881,8 @@ export function hydrateTobPayload(parsed: any): TobGameState | null {
     pendingAudio: [],
     recentPopups: [],
     activeTradeNpcId: null,
+    activeTalkNpcId: null,
+    openContainer: null,
   };
   if (hydrated.viewMode === 'local' && hydrated.tiles?.length === MAP_W * MAP_H) {
     computeFov(
@@ -14042,6 +14259,74 @@ export function performModItem(
   return state;
 }
 
+/** Phase 23: why this item cannot be scoured of rust at your own bench now, or null. */
+export function getRustRepairBar(player: TobActor, item: TobItem): string | null {
+  if (!item.rusted) return 'Not rusted';
+  return getCostBar(player, RUST_REPAIR_COST.bitsCost, RUST_REPAIR_COST.tier, RUST_REPAIR_COST.count);
+}
+
+/** Phase 23: scour the rust off an item in the pack or in hand, for a few bits and a piece of salvage. */
+export function performRepairRust(prev: TobGameState, itemId: string): TobGameState {
+  if (prev.gameOver) return prev;
+  const item = findHeldItem(prev.player, itemId);
+  if (!item?.rusted) return prev;
+  const state = cloneForMutation(prev);
+  const bar = getRustRepairBar(prev.player, item);
+  if (bar) {
+    pushLog(state, `You cannot scour ${item.name} yet. ${bar}.`, 'info');
+    return state;
+  }
+  payTinkerCost(state.player, RUST_REPAIR_COST.bitsCost, RUST_REPAIR_COST.tier, RUST_REPAIR_COST.count);
+  updateHeldItem(state.player, itemId, (it) => ({ ...it, rusted: false }));
+  pushLog(
+    state,
+    `You scour the rust from ${item.name} and oil it bright (-${RUST_REPAIR_COST.bitsCost} bits, -${RUST_REPAIR_COST.count} ${RUST_REPAIR_COST.tier} salvage).`,
+    'mutation'
+  );
+  state.pendingAudio.push('mutation');
+  return state;
+}
+
+/** Phase 23: every rusted item the pilgrim carries or wears. */
+export function getRustedGear(player: TobActor): TobItem[] {
+  return [
+    ...player.inventory.filter((it) => it.rusted),
+    ...player.bodyParts.flatMap((bp) => (bp.equipped?.rusted ? [bp.equipped] : [])),
+  ];
+}
+
+/** Phase 23: what this townsperson asks to scour all your rust, or null if they do not do the work. */
+export function getTownRepairQuote(state: TobGameState, npc: TobActor): { count: number; cost: number } | null {
+  if (!canScourRust(npc) || isHostileToPlayer(state, npc)) return null;
+  const count = getRustedGear(state.player).length;
+  return { count, cost: getRustServiceCost(count, Boolean(npc.waterRitualDone)) };
+}
+
+/** Phase 23: a town tinker or smith scours every rusted thing you carry, for drams. */
+export function performTownRepair(prev: TobGameState, npcId: string): TobGameState {
+  if (prev.gameOver) return prev;
+  const npc = prev.enemies.find((e) => e.id === npcId);
+  const quote = npc ? getTownRepairQuote(prev, npc) : null;
+  if (!npc || !quote) return prev;
+  const state = cloneForMutation(prev);
+  if (quote.count === 0) {
+    pushLog(state, `${npc.name} turns your gear over in the light. "No rust on any of it. Come back when the wells have had a lick."`, 'info');
+    return state;
+  }
+  if (state.player.waterDrams < quote.cost) {
+    pushLog(state, `${npc.name} wants ${quote.cost} drams to scour ${quote.count} rusted piece${quote.count === 1 ? '' : 's'}.`, 'water');
+    return state;
+  }
+  state.player.waterDrams -= quote.cost;
+  npc.waterDrams = (npc.waterDrams ?? 0) + quote.cost;
+  const p = state.player;
+  p.inventory = p.inventory.map((it) => (it.rusted ? { ...it, rusted: false } : it));
+  for (const bp of p.bodyParts) if (bp.equipped?.rusted) bp.equipped = { ...bp.equipped, rusted: false };
+  pushLog(state, `${npc.name} scours and oils ${quote.count} rusted piece${quote.count === 1 ? '' : 's'} (-${quote.cost} drams).`, 'water');
+  state.pendingAudio.push('pickup');
+  return state;
+}
+
 /** Why this cell cannot be made and socketed now, or null. */
 export function getPowerCellBar(player: TobActor, cellKind: PowerCellKind): string | null {
   const def = POWER_CELL_DEFS[cellKind];
@@ -14187,6 +14472,7 @@ export function performThrowGrenade(
       } else if (kind === 'acid') {
         a.hp -= 8;
         state.recentPopups.push({ x: a.x, y: a.y, text: '-8 ACID', color: '#a3e635' });
+        rustActorGear(state, a, RUST_CHANCE.acidSplash, ['body', 'arm', 'head', 'hand'], 'The acid burst');
       }
     }
   }
@@ -14617,7 +14903,10 @@ function applyLiquidImpact(
     log(`You ${verb} a slick of oil (${getMixtureSummary(tile.liquid)}).`, 'info');
   } else if (liquid === 'acid') {
     tile.liquid = addLiquidToPool(tile.liquid, 'acid', poolDrams);
-    for (const a of targetActors) hurt(a, 6 * potency, 'ACID', '#a3e635');
+    for (const a of targetActors) {
+      hurt(a, 6 * potency, 'ACID', '#a3e635');
+      rustActorGear(state, a, primary ? RUST_CHANCE.acidSplash : RUST_CHANCE.acidSplash / 2, ['body', 'arm', 'head', 'hand'], 'Splashed acid');
+    }
     log(`You ${verb} corrosive acid (${getMixtureSummary(tile.liquid)})!`, 'combat');
   } else if (liquid === 'blood') {
     tile.liquid = addLiquidToPool(tile.liquid, 'blood', poolDrams);
@@ -16403,6 +16692,8 @@ export function saveTobCheckpoint(state: TobGameState): void {
         pendingAudio: [],
         recentPopups: [],
         activeTradeNpcId: null,
+        activeTalkNpcId: null,
+        openContainer: null,
       },
     };
     window.localStorage.setItem(TOB_CHECKPOINT_KEY, JSON.stringify(payload));
@@ -16747,6 +17038,7 @@ export function performRitualRecruit(prev: TobGameState, npcId: string): TobGame
   npc.isFollower = true;
   npc.faction = 'player';
   state.activeTradeNpcId = null;
+  state.activeTalkNpcId = null;
   pushLog(state, `${npc.name} swears the road-oath and joins your retinue (-${cost} rep)! Press ' to see to their gear.`, 'water');
   state.recentPopups.push({ x: npc.x, y: npc.y, text: 'JOINED RETINUE', color: '#38bdf8' });
   state.pendingAudio.push('mutation');
