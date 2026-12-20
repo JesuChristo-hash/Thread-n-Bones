@@ -1,10 +1,14 @@
 /**
- * Post-Phase 23 cleanup checks for Caverns of Tob: the six retuned items are no longer beaten in every way by
- * something cheaper (and no other item became so), old saves pick up the retune, and a forced blow never chews
- * through a wall that getWallDig turns away. Run with `npx tsx scripts/check-tob-cleanup.ts`.
+ * Item and wall checks for Caverns of Tob (Post-Phase 23 cleanup, pre-Phase 24 retune): no weapon or armour is
+ * beaten in every way by a cheaper one, old saves pick up every retune, the Ontological Anchor lives in the
+ * Floating slot, and a forced blow never chews through a wall that getWallDig turns away.
+ * Run with `npx tsx scripts/check-tob-cleanup.ts`.
  */
 import * as E from '../src/utils/tobEngine';
 import { isRustProne } from '../src/utils/tob/tobRust';
+import { isActorNormalityAnchored } from '../src/utils/tob/tobChrono';
+import { getBodyRegions } from '../src/utils/tob/tobEquipment';
+import { seatFloatingGear } from '../src/utils/tob/tobBuilds';
 
 let passed = 0;
 function check(name: string, ok: boolean, detail = ''): void {
@@ -49,20 +53,16 @@ function dominators(a: any, rustAware = false): any[] {
     return vb.every((x, i) => x >= va[i]) && (vb.some((x, i) => x > va[i]) || b.valueDrams < a.valueDrams);
   });
 }
-const SIX = ['Brine-Salt Sabre', 'Coral Flensing Axe', 'Marrow Jaw-Axe', 'Obsidian Sun-Axe', 'Carbide Plate', 'Flawless Crysteel Shardmail'];
-for (const n of SIX) {
-  const beaten = dominators(tpl(n));
-  check(`${n} is not beaten in every way by a cheaper item`, beaten.length === 0, beaten.map((b) => b.name).join(', '));
+// Every retuned item by name first, so a failure names it; then the whole catalogue, which must be clean.
+for (const row of E.ITEM_RETUNES) {
+  const beaten = dominators(tpl(row.name));
+  check(`${row.name} is not beaten in every way by a cheaper item`, beaten.length === 0, beaten.map((b) => b.name).join(', '));
 }
-// Older items still dominated before this pass. The list may shrink but must never grow.
-const KNOWN_DOMINATED = new Set([
-  'Carbide Longsword', 'Electrobow', 'Freezing Ray', 'Snapjaw Visage', 'Ape-Fur Mantle', 'Templar Tabard',
-  'Automaton Chassis Shell', 'Ontological Anchor', 'Crysteel Visored Helm', 'Crysteel Brigandine',
-  'Crysteel Lamellar Cape', 'Dune Carbine',
-]);
-const nowDominated = GEAR.filter((t) => dominators(t).length > 0).map((t) => t.name as string);
-const fresh = nowDominated.filter((n) => !KNOWN_DOMINATED.has(n));
-check('no item newly beaten in every way', fresh.length === 0, fresh.join(', '));
+const nowDominated = GEAR.filter((t) => dominators(t).length > 0).map((t) => `${t.name} <= ${dominators(t).map((b) => b.name).join('/')}`);
+check('no weapon or armour is beaten in every way by a cheaper one', nowDominated.length === 0, `${GEAR.length} checked${nowDominated.length ? `; ${nowDominated.join(', ')}` : ''}`);
+const rustAware = GEAR.filter((t) => dominators(t, true).length > 0).map((t) => t.name);
+check('nor when rust immunity counts as a merit', rustAware.length === 0, rustAware.join(', '));
+check('eighteen items carry a retune row', E.ITEM_RETUNES.length === 18 && new Set(E.ITEM_RETUNES.map((r) => r.name)).size === 18);
 const names = (E.ITEM_TEMPLATES as any[]).map((t) => t.name);
 check('item names stay unique', new Set(names).size === names.length, `${names.length} items`);
 
@@ -99,9 +99,83 @@ for (const row of E.ITEM_RETUNES) {
   const fresher = E.retuneSavedItem({ ...tpl('Brine-Salt Sabre'), id: 'new' });
   check('a fresh copy is left as is', fresher.hitBonus === 3);
   check('a similar name is not retuned', E.retuneSavedItem({ ...tpl('Brine-Salt Sabre'), name: 'Brine-Salt Sabreline', hitBonus: 1, id: 'x' } as any).hitBonus === 1);
+
+  // Every row, through a real save: an old copy of each item in the pack, on the ground and in a chest.
+  const olds = E.ITEM_RETUNES.filter((r) => r.name !== 'Ontological Anchor').map((r) => oldCopy(r.name, `all-${r.name}`));
+  const tiles = s.tiles.slice();
+  const chestAt = tiles.findIndex((t) => t.kind === 'floor');
+  tiles[chestAt] = { ...tiles[chestAt], container: { loot: olds.map((o) => ({ ...o, id: `chest-${o.id}` })), opened: true } };
+  const every: S = {
+    ...s,
+    tiles,
+    groundItems: olds.map((o) => ({ ...o, id: `ground-${o.id}`, x: 3, y: 3 })),
+    player: { ...s.player, inventory: [...s.player.inventory, ...olds] },
+  };
+  const loaded = E.hydrateTobPayload(JSON.parse(JSON.stringify(E.serializeTobPayload(every).payload)))!;
+  const caught = (it: any) => {
+    const row = E.ITEM_RETUNES.find((r) => r.name === it.name)!;
+    return row.fields.every(([f, , nv]) => it[f] === nv);
+  };
+  const packed = loaded.player.inventory.filter((i) => i.id.startsWith('all-'));
+  check('every retuned item catches up in the pack', packed.length === olds.length && packed.every(caught), `${packed.length} items`);
+  check('and on the ground', loaded.groundItems.filter((i) => i.id.startsWith('ground-')).every(caught));
+  const chest = loaded.tiles[chestAt].container!.loot;
+  check('and inside a chest', chest.length === olds.length && chest.every(caught));
+  const twice = E.hydrateTobPayload(JSON.parse(JSON.stringify(E.serializeTobPayload(loaded).payload)))!;
+  check('every retune applies once and only once', JSON.stringify(twice.player.inventory) === JSON.stringify(loaded.player.inventory) && JSON.stringify(twice.tiles[chestAt]) === JSON.stringify(loaded.tiles[chestAt]));
+  const sharpened = { ...oldCopy('Freezing Ray', 'mod-ray'), name: 'Sharpened Freezing Ray', maxPV: 11 };
+  const keptMod = E.retuneSavedItem(sharpened);
+  check('a modded Freezing Ray keeps its own PV cap and takes the new text', keptMod.maxPV === 11 && /PV cap 12/.test(keptMod.description ?? ''));
 }
 
-// ── 3. Forced blows: only getWallDig walls give, and only through damageWallTile ─────
+// ── 3. The Ontological Anchor floats ───────────────────────────────────────────
+{
+  const anchorTpl = tpl('Ontological Anchor');
+  check('the Anchor is worn in the Floating slot', anchorTpl.slot === 'floating');
+  check('the Anchor never rusts', !isRustProne(anchorTpl));
+  const s0 = E.createInitialTobState('CLEANUP-ANCHOR');
+  const floatPart = s0.player.bodyParts.find((bp) => bp.slot === 'floating');
+  check('a new body has a Floating Nearby slot that cannot be struck off', Boolean(floatPart) && floatPart!.severable === false && floatPart!.label === 'Floating Nearby');
+  const regions = getBodyRegions(s0.player.bodyParts);
+  check('the diagram files it under Floating', regions.find((r) => r.id === 'floating')!.parts.length === 1);
+
+  const anchor = E.createItemFromTemplate({ nextId: 9000 }, anchorTpl);
+  const armsBefore = s0.player.bodyParts.filter((bp) => bp.slot === 'arm').map((bp) => bp.equipped?.id ?? null);
+  const avBefore = E.getActorAV(s0.player);
+  const held: S = { ...s0, player: { ...s0.player, inventory: [...s0.player.inventory, anchor] } };
+  const worn = E.performUseOrEquipItem(held, anchor.id);
+  const seat = worn.player.bodyParts.find((bp) => bp.slot === 'floating')!;
+  check('equipping puts it in the Floating slot', seat.equipped?.id === anchor.id && !worn.player.inventory.some((i) => i.id === anchor.id));
+  check('it leaves the arms as they were', JSON.stringify(worn.player.bodyParts.filter((bp) => bp.slot === 'arm').map((bp) => bp.equipped?.id ?? null)) === JSON.stringify(armsBefore));
+  check('it anchors the wearer and adds no AV', isActorNormalityAnchored(worn.player) && E.getActorAV(worn.player) === avBefore);
+  const reloaded = E.hydrateTobPayload(JSON.parse(JSON.stringify(E.serializeTobPayload(worn).payload)))!;
+  const reSeat = reloaded.player.bodyParts.filter((bp) => bp.slot === 'floating');
+  check('a save keeps it floating, once', reSeat.length === 1 && reSeat[0].equipped?.id === anchor.id && isActorNormalityAnchored(reloaded.player));
+  const off = E.performUnequipPart(reloaded, 'floating');
+  check('unequipping returns it to the pack', !off.player.bodyParts.some((bp) => bp.equipped?.id === anchor.id) && off.player.inventory.some((i) => i.id === anchor.id) && !isActorNormalityAnchored(off.player));
+
+  // A save from before: no Floating part, an Anchor (old stats) worn on each arm.
+  const oldAnchor = (id: string) => ({ ...anchor, id, slot: 'arm', av: 1, description: E.ITEM_RETUNES.find((r) => r.name === 'Ontological Anchor')!.fields.find(([f]) => f === 'description')![1] });
+  const oldParts = s0.player.bodyParts
+    .filter((bp) => bp.slot !== 'floating')
+    .map((bp) => (bp.id === 'r_arm' ? { ...bp, equipped: oldAnchor('anchor-r') } : bp.id === 'l_arm' ? { ...bp, equipped: oldAnchor('anchor-l') } : bp));
+  const legacy: S = { ...s0, player: { ...s0.player, bodyParts: oldParts as any } };
+  const up = E.hydrateTobPayload(JSON.parse(JSON.stringify(E.serializeTobPayload(legacy).payload)))!;
+  const ups = up.player.bodyParts;
+  const anchorsWorn = ups.filter((bp) => bp.equipped?.isOntologicalAnchor);
+  const anchorsPacked = up.player.inventory.filter((i) => i.isOntologicalAnchor);
+  check('an old save gains a Floating slot', ups.filter((bp) => bp.slot === 'floating').length === 1);
+  check('an Anchor worn on an arm moves into it', anchorsWorn.length === 1 && anchorsWorn[0].slot === 'floating' && anchorsWorn[0].equipped!.slot === 'floating');
+  check('a second Anchor goes to the pack, not lost or doubled', anchorsPacked.length === 1 && anchorsWorn.length + anchorsPacked.length === 2 && anchorsWorn[0].equipped!.id !== anchorsPacked[0].id);
+  check('both arms are free again', ups.filter((bp) => bp.slot === 'arm').every((bp) => !bp.equipped));
+  check('the moved Anchor takes the new stats', anchorsWorn[0].equipped!.av === 0 && /Floating slot/.test(anchorsWorn[0].equipped!.description ?? ''));
+  const upTwice = E.hydrateTobPayload(JSON.parse(JSON.stringify(E.serializeTobPayload(up).payload)))!;
+  check('loading again changes nothing', JSON.stringify(upTwice.player.bodyParts) === JSON.stringify(up.player.bodyParts) && upTwice.player.inventory.length === up.player.inventory.length);
+  const beast = seatFloatingGear([{ id: 'maw', label: 'Maw', slot: 'face', severable: false, severed: false, regrowTurns: 0, equipped: null }], []);
+  check('a body with no torso gets no Floating slot', beast.parts.length === 1);
+}
+
+// ── 4. Forced blows: only getWallDig walls give, and only through damageWallTile ─────
 const base = E.createInitialTobState('CLEANUP-WALLS');
 const X = 10;
 const Y = 10;

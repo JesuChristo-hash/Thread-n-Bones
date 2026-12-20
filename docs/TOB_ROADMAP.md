@@ -113,7 +113,24 @@ Qud figures come from wiki.cavesofqud.com; match the depth, keep the prose and l
   - Flawless Crysteel Shardmail: AV 7 (was 6).
   - Old saves catch up on load (`ITEM_RETUNES`, `retuneSavedItem`): a field still at its old value takes the new one, so a mod that changed that field keeps its own number.
 - **Ctrl + direction still chewed through any wall.** When `getWallDig` turned a wall away, an older smash took over at a flat 34 HP, on its own scale, and its first blow counted as a crack, so digging then carried on. Chrome bulkheads, the boss sanctum and the chrome caches fell to bare hands. Now such a blow does nothing, costs no time and says what would work (`getWallSmashRefusal`). Pillars never give. Walls lose HP only through `damageWallTile`. Pickaxes, cracked walls, salt and vault doors dig exactly as before, and shut doors still smash on the same 14 HP a pursuer's claws use.
-- Still beaten in every way by something cheaper, left alone: Carbide Longsword, Electrobow, Freezing Ray, Snapjaw Visage, Ape-Fur Mantle, Templar Tabard, Automaton Chassis Shell, Ontological Anchor (special), Crysteel Visored Helm, Crysteel Brigandine, Crysteel Lamellar Cape and Dune Carbine. The check fails if this list grows.
+- Twelve older items were still beaten in every way by something cheaper; the pre-Phase 24 retune below dealt with them.
+
+## Pre-Phase 24 retune (done)
+
+- **No weapon or armour is beaten in every way by a cheaper one any more.** `scripts/check-tob-cleanup.ts` now fails on any such item in the whole catalogue (137 weapons and armour), with or without rust immunity counted. A disguise or an elemental mod does not count as a merit there: each item earns its place on plain stats.
+  - Carbide Longsword: 1d8+2 (was +1), weight 5.5. The longblade's heavier cousin.
+  - Electrobow: PV cap 10 (was 9), weight 5. Lighter and deeper-biting than the Issachar Rifle.
+  - Freezing Ray: PV cap 12 (was 10).
+  - Dune Carbine: 1d10+1 (was 1d9+1), PV cap 11 (was 10), 72 drams (was 92).
+  - Snapjaw Visage: weight 2, a mask rather than a helm.
+  - Ape-Fur Mantle: AV 2, DV 0 (was 1/1). Thick fur that soaks a blow.
+  - Templar Tabard: +1 Ego, weight 6 (cloth, not plate).
+  - Automaton Chassis Shell: AV 3 (was 2).
+  - Crysteel Visored Helm: DV 1 (was 0), as its description always promised.
+  - Crysteel Brigandine: weight 9 (was 12). The lightest 5 AV coat.
+  - Crysteel Lamellar Cape: AV 3, DV 1 (was 2/2).
+  - Every change has an `ITEM_RETUNES` row. Old copies catch up in packs, shops, on the ground, inside chests and in cached zones.
+- **The Floating slot was empty for everyone.** Every body with a torso now has a Floating Nearby slot that cannot be struck off and is never a hit location. The Ontological Anchor is worn there (AV 0, was a 1 AV arm bracer), so it no longer costs an arm. In an old save, an Anchor worn on an arm moves into the Floating slot; a second one goes to the pack (`seatFloatingGear`).
 
 Phase 24 (next): 3×3 edge-of-screen zone transitions.
 

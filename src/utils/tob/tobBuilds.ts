@@ -57,6 +57,8 @@ export function buildAnatomyParts(
     { id: 'l_hand', label: 'Left Hand', slot: 'hand', severable: true, severed: false, regrowTurns: 0, equipped: null },
     { id: 'feet', label: 'Feet', slot: 'feet', severable: true, severed: false, regrowTurns: 0, equipped: null },
     { id: 'missile', label: 'Missile Weapon', slot: 'missile', severable: false, severed: false, regrowTurns: 0, equipped: null },
+    // Gear that hovers beside the body (an Ontological Anchor). Never struck off, never a hit location.
+    { id: 'floating', label: 'Floating Nearby', slot: 'floating', severable: false, severed: false, regrowTurns: 0, equipped: null },
   ];
 
   if (mutations.includes('multiple_arms')) {
@@ -89,6 +91,38 @@ export function buildAnatomyParts(
   }
 
   return parts;
+}
+
+/**
+ * Gives a saved body the Floating Nearby slot it was built without, and moves any floating gear (an
+ * Ontological Anchor, once an arm bracer) off the limb it was worn on: into the floating slot if that is
+ * free, otherwise back into the pack. Returns new arrays only when something changed; never duplicates an item.
+ */
+export function seatFloatingGear<TItem extends DynamicItemLike, TPart extends DynamicBodyPartLike<TItem>>(
+  parts: TPart[],
+  inventory: TItem[]
+): { parts: TPart[]; inventory: TItem[] } {
+  if (!parts.some((bp) => bp.slot === 'body')) return { parts, inventory };
+  let nextParts = parts;
+  let nextInv = inventory;
+  if (!parts.some((bp) => bp.slot === 'floating')) {
+    nextParts = [
+      ...parts,
+      { id: 'floating', label: 'Floating Nearby', slot: 'floating', severable: false, severed: false, regrowTurns: 0, equipped: null } as TPart,
+    ];
+  }
+  const misplaced = nextParts.filter((bp) => bp.slot !== 'floating' && bp.equipped?.slot === 'floating');
+  if (misplaced.length === 0) return { parts: nextParts, inventory: nextInv };
+  nextParts = nextParts.map((bp) => ({ ...bp }));
+  for (const src of nextParts) {
+    if (src.slot === 'floating' || src.equipped?.slot !== 'floating') continue;
+    const item = src.equipped;
+    src.equipped = null;
+    const seat = nextParts.find((bp) => bp.slot === 'floating' && !bp.severed && !bp.equipped);
+    if (seat) seat.equipped = item;
+    else nextInv = [...nextInv, item];
+  }
+  return { parts: nextParts, inventory: nextInv };
 }
 
 /**

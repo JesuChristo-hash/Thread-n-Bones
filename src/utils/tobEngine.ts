@@ -178,6 +178,7 @@ export type { SultanDomain };
 import {
   buildAnatomyParts,
   syncActorDynamicAnatomy,
+  seatFloatingGear,
   computeEffectiveEgo,
   computeUncappedMentalRank,
   computeRecursivePsychicGlimmer,
@@ -682,7 +683,7 @@ export const COOKING_RECIPES: CookingRecipe[] = [
   },
 ];
 
-export type BodyPartSlot = 'head' | 'face' | 'body' | 'back' | 'arm' | 'hand' | 'feet' | 'missile';
+export type BodyPartSlot = 'head' | 'face' | 'body' | 'back' | 'arm' | 'hand' | 'feet' | 'missile' | 'floating';
 
 export type Genotype = 'mutant' | 'truekin';
 
@@ -2042,13 +2043,14 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     color: '#94a3b8',
     diceCount: 1,
     diceSides: 8,
-    dmgBonus: 1,
+    dmgBonus: 2,
     basePV: 7,
     maxPV: 9,
     hitBonus: 1,
+    weight: 5.5,
     valueDrams: 38,
     minDepth: 1,
-    description: 'Folded carbide blade. Cleanly shears iron plate.',
+    description: 'Folded carbide blade, broad and long in the tang. Cleanly shears iron plate and bites harder than a longblade.',
   },
   {
     name: 'Fullerite Battleaxe',
@@ -2119,11 +2121,12 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     diceSides: 8,
     dmgBonus: 1,
     basePV: 7,
-    maxPV: 9,
+    maxPV: 10,
     hitBonus: 2,
+    weight: 5,
     valueDrams: 44,
     minDepth: 1,
-    description: 'Arc-assisted compound bow ([X] Fire).',
+    description: 'Arc-assisted compound bow on a light frame. The charged bolt keeps driving through plate ([X] Fire).',
   },
   {
     name: 'Freezing Ray',
@@ -2136,11 +2139,11 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     diceCount: 1,
     diceSides: 8,
     basePV: 8,
-    maxPV: 10,
+    maxPV: 12,
     hitBonus: 1,
     valueDrams: 62,
     minDepth: 2,
-    description: 'Cryo-projector sidearm. Chills targets solid ([X] Fire).',
+    description: 'Cryo-projector sidearm. Chills targets solid, and frozen plate cracks deeper (PV cap 12) ([X] Fire).',
   },
   {
     name: 'Resonant Khopesh',
@@ -13746,7 +13749,7 @@ export function serializeTobPayload(state: TobGameState): { meta: TobSaveMeta; p
 }
 
 /**
- * Post-Phase 23 retune of six items that something cheaper beat in every way. Each row is [field, old, new].
+ * Item retunes since Post-Phase 23: items that something cheaper beat in every way. Each row is [field, old, new].
  * A saved copy takes the new value only for a field still at the old base value, so a mod that changed that
  * field (Phase 19 bakes mod stats into the item) keeps its own number, and running it twice changes nothing.
  */
@@ -13803,6 +13806,111 @@ export const ITEM_RETUNES: Array<{ name: string; kind: 'weapon' | 'armor'; field
       ['description', 'Interlocking emerald crystal scales (+6 AV, -1 DV).', 'Interlocking emerald crystal scales (+7 AV, -1 DV).'],
     ],
   },
+  // Pre-Phase 24: the last twelve items a cheaper one beat in every way, and the Anchor moved to the Floating slot.
+  {
+    name: 'Carbide Longsword',
+    kind: 'weapon',
+    fields: [
+      ['dmgBonus', 1, 2],
+      ['weight', undefined, 5.5],
+      ['description', 'Folded carbide blade. Cleanly shears iron plate.', 'Folded carbide blade, broad and long in the tang. Cleanly shears iron plate and bites harder than a longblade.'],
+    ],
+  },
+  {
+    name: 'Electrobow',
+    kind: 'weapon',
+    fields: [
+      ['maxPV', 9, 10],
+      ['weight', undefined, 5],
+      ['description', 'Arc-assisted compound bow ([X] Fire).', 'Arc-assisted compound bow on a light frame. The charged bolt keeps driving through plate ([X] Fire).'],
+    ],
+  },
+  {
+    name: 'Freezing Ray',
+    kind: 'weapon',
+    fields: [
+      ['maxPV', 10, 12],
+      ['description', 'Cryo-projector sidearm. Chills targets solid ([X] Fire).', 'Cryo-projector sidearm. Chills targets solid, and frozen plate cracks deeper (PV cap 12) ([X] Fire).'],
+    ],
+  },
+  {
+    name: 'Dune Carbine',
+    kind: 'weapon',
+    fields: [
+      ['diceSides', 9, 10],
+      ['maxPV', 10, 11],
+      ['valueDrams', 92, 72],
+      ['description', 'Short-barreled salt-sealed slug rifle built for caravan outriders.', 'Short-barreled salt-sealed slug rifle built for caravan outriders. Heavy slugs, a long reach into armour (PV cap 11).'],
+    ],
+  },
+  {
+    name: 'Snapjaw Visage',
+    kind: 'armor',
+    fields: [
+      ['weight', undefined, 2],
+      ['description', 'Crude hyena-snout helm. Grants +150 Snapjaw standing while worn.', 'Crude hyena-snout mask of hide and teeth, light on the brow. Grants +150 Snapjaw standing while worn.'],
+    ],
+  },
+  {
+    name: 'Ape-Fur Mantle',
+    kind: 'armor',
+    fields: [
+      ['av', 1, 2],
+      ['dv', 1, 0],
+      ['description', 'Silverback pelt cloak. Grants +150 Ape & Baboon standing while worn.', 'Thick silverback pelt cloak that soaks a blow (+2 AV). Grants +150 Ape & Baboon standing while worn.'],
+    ],
+  },
+  {
+    name: 'Templar Tabard',
+    kind: 'armor',
+    fields: [
+      ['egoBonus', undefined, 1],
+      ['weight', undefined, 6],
+      ['description', 'Burnished Putus-style surcoat. Grants +150 Chrome Templar standing while worn.', 'Burnished Putus-style surcoat whose sigils command a room (+1 Ego). Grants +150 Chrome Templar standing while worn.'],
+    ],
+  },
+  {
+    name: 'Automaton Chassis Shell',
+    kind: 'armor',
+    fields: [
+      ['av', 2, 3],
+      ['description', 'Salvaged servo-carapace emitting IFF beacons. Grants +150 Robot standing while worn.', 'Salvaged servo-carapace emitting IFF beacons, plated like a hull (+3 AV). Grants +150 Robot standing while worn.'],
+    ],
+  },
+  {
+    name: 'Crysteel Visored Helm',
+    kind: 'armor',
+    fields: [
+      ['dv', 0, 1],
+      ['description', 'Faceted emerald-steel helm balanced for unobstructed footwork.', 'Faceted emerald-steel helm balanced for unobstructed footwork; the visor widens your read of a feint (+1 DV).'],
+    ],
+  },
+  {
+    name: 'Crysteel Brigandine',
+    kind: 'armor',
+    fields: [
+      ['weight', 12, 9],
+      ['description', 'Overlapping crysteel scales sewn into reinforced canvas—solid defense with zero dodge drag.', 'Overlapping crysteel scales sewn into reinforced canvas—solid defense with zero dodge drag, and the lightest 5 AV coat there is.'],
+    ],
+  },
+  {
+    name: 'Crysteel Lamellar Cape',
+    kind: 'armor',
+    fields: [
+      ['av', 2, 3],
+      ['dv', 2, 1],
+      ['description', 'Shimmering mantle woven with crysteel micro-plates that deflect flank strikes.', 'Shimmering mantle woven with crysteel micro-plates that turn flank strikes (+3 AV, +1 DV).'],
+    ],
+  },
+  {
+    name: 'Ontological Anchor',
+    kind: 'armor',
+    fields: [
+      ['slot', 'arm', 'floating'],
+      ['av', 1, 0],
+      ['description', 'Dense lead-quartz bracer that pins you to baseline reality: immune to vortices and forced blinks, but suppresses your own astral powers.', 'Dense lead-quartz plumb that floats at your shoulder and pins you to baseline reality: immune to vortices and forced blinks, but suppresses your own astral powers. Worn in the Floating slot, so it leaves your arms free.'],
+    ],
+  },
 ];
 
 /** Brings a saved copy of a retuned item up to its template, field by field (see ITEM_RETUNES). */
@@ -13829,12 +13937,22 @@ export function hydrateTobPayload(parsed: any): TobGameState | null {
   const rename = (it: any) =>
     it.kind === 'weapon' && !it.isVibro && /(^|\s)Vibrokhopesh$/.test(it.name ?? '') ? { ...it, name: it.name.replace('Vibrokhopesh', 'Resonant Khopesh') } : it;
   const settle = (it: any) => (it ? settleModdedItem(retuneSavedItem(rename(it)), firesCells(it)) : it);
-  const settleZone = (z: any) => ({ ...z, groundItems: (z.groundItems || []).map(settle) });
+  // Phase 23 containers keep their loot in the tile, so it is settled like ground items.
+  const settleTiles = (tiles: any) =>
+    Array.isArray(tiles)
+      ? tiles.map((t: any) => (t?.container?.loot?.length ? { ...t, container: { ...t.container, loot: t.container.loot.map(settle) } } : t))
+      : tiles;
+  const settleZone = (z: any) => ({ ...z, tiles: settleTiles(z.tiles), groundItems: (z.groundItems || []).map(settle) });
+  // Bodies saved before the Floating slot get one, and an Anchor worn on an arm moves into it (or the pack).
+  const seatActor = (a: any) =>
+    seatFloatingGear(
+      (a.bodyParts || []).map((bp: any) => (bp.equipped ? { ...bp, equipped: settle(bp.equipped) } : bp)),
+      (a.inventory || []).map(settle)
+    );
   const hydrateActor = (a: any) => ({
     ...a,
-    inventory: (a.inventory || []).map(settle),
+    ...(({ parts, inventory }) => ({ bodyParts: parts, inventory }))(seatActor(a)),
     shopStock: a.shopStock?.map(settle),
-    bodyParts: (a.bodyParts || []).map((bp: any) => (bp.equipped ? { ...bp, equipped: settle(bp.equipped) } : bp)),
     // Holograms and woken walls were once saved without these, and a turn taken without them is lost or fatal.
     naturalWeapon: a.naturalWeapon ?? { name: 'heavy slam', diceCount: 1, diceSides: 6, basePV: 5, maxPV: 7 },
     aiRole: a.name === 'Hologram Decoy' ? 'decoy' : a.aiRole,
@@ -13859,6 +13977,7 @@ export function hydrateTobPayload(parsed: any): TobGameState | null {
   s.enemies = (s.enemies || []).map(hydrateActor);
   s.retinue = (s.retinue || []).map(hydrateActor);
   s.groundItems = (s.groundItems || []).map(settle);
+  s.tiles = settleTiles(s.tiles);
   s.subX = typeof s.subX === 'number' ? s.subX : 1;
   s.subY = typeof s.subY === 'number' ? s.subY : 1;
   if (!Array.isArray(s.sultans) || s.sultans.length === 0) {

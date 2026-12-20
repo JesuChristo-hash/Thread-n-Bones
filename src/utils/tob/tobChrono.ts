@@ -9,7 +9,7 @@ export interface SpaceTimeVortex {
 export interface Phase8ChronoTemplate {
   name: string;
   kind: 'consumable' | 'armor';
-  slot?: 'arm';
+  slot?: 'floating';
   glyph: string;
   color: string;
   av?: number;
@@ -49,16 +49,16 @@ export const PHASE8_CHRONO_ITEMS: Phase8ChronoTemplate[] = [
   {
     name: 'Ontological Anchor',
     kind: 'armor',
-    slot: 'arm',
+    slot: 'floating',
     glyph: '&',
     color: '#cbd5e1',
-    av: 1,
+    av: 0,
     dv: 0,
     isOntologicalAnchor: true,
     valueDrams: 140,
     minDepth: 3,
     description:
-      'Dense lead-quartz bracer that pins you to baseline reality: immune to vortices and forced blinks, but suppresses your own astral powers.',
+      'Dense lead-quartz plumb that floats at your shoulder and pins you to baseline reality: immune to vortices and forced blinks, but suppresses your own astral powers. Worn in the Floating slot, so it leaves your arms free.',
   },
   {
     name: 'Cloning Draught Phial',

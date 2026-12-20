@@ -10,6 +10,8 @@ export interface Phase7GadgetTemplate {
   color: string;
   av?: number;
   dv?: number;
+  egoBonus?: number;
+  weight?: number;
   gadgetKind?: GadgetKind;
   disguiseFaction?: FactionId;
   powerCell?: 'solar' | 'chem' | 'nuclear' | 'antimatter';
@@ -66,9 +68,10 @@ export const PHASE7_GADGETS: Phase7GadgetTemplate[] = [
     av: 1,
     dv: 0,
     disguiseFaction: 'beasts',
+    weight: 2,
     valueDrams: 55,
     minDepth: 1,
-    description: 'Crude hyena-snout helm. Grants +150 Snapjaw standing while worn.',
+    description: 'Crude hyena-snout mask of hide and teeth, light on the brow. Grants +150 Snapjaw standing while worn.',
   },
   {
     name: 'Ape-Fur Mantle',
@@ -76,12 +79,12 @@ export const PHASE7_GADGETS: Phase7GadgetTemplate[] = [
     slot: 'back',
     glyph: ')',
     color: '#e2e8f0',
-    av: 1,
-    dv: 1,
+    av: 2,
+    dv: 0,
     disguiseFaction: 'apes',
     valueDrams: 75,
     minDepth: 2,
-    description: 'Silverback pelt cloak. Grants +150 Ape & Baboon standing while worn.',
+    description: 'Thick silverback pelt cloak that soaks a blow (+2 AV). Grants +150 Ape & Baboon standing while worn.',
   },
   {
     name: 'Templar Tabard',
@@ -91,10 +94,12 @@ export const PHASE7_GADGETS: Phase7GadgetTemplate[] = [
     color: '#f8fafc',
     av: 3,
     dv: 0,
+    egoBonus: 1,
     disguiseFaction: 'chrome_zealots',
+    weight: 6,
     valueDrams: 110,
     minDepth: 3,
-    description: 'Burnished Putus-style surcoat. Grants +150 Chrome Templar standing while worn.',
+    description: 'Burnished Putus-style surcoat whose sigils command a room (+1 Ego). Grants +150 Chrome Templar standing while worn.',
   },
   {
     name: 'Automaton Chassis Shell',
@@ -102,12 +107,12 @@ export const PHASE7_GADGETS: Phase7GadgetTemplate[] = [
     slot: 'back',
     glyph: ')',
     color: '#94a3b8',
-    av: 2,
+    av: 3,
     dv: -1,
     disguiseFaction: 'robots',
     valueDrams: 145,
     minDepth: 4,
-    description: 'Salvaged servo-carapace emitting IFF beacons. Grants +150 Robot standing while worn.',
+    description: 'Salvaged servo-carapace emitting IFF beacons, plated like a hull (+3 AV). Grants +150 Robot standing while worn.',
   },
 ];
 
