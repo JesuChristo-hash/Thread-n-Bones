@@ -31,7 +31,7 @@ export const WITNESS_RADIUS = 10;
 
 /**
  * Standing lost with the victim's (or owner's) faction. Unwitnessed crimes cost nothing: nobody
- * is left to tell. Murder stacks on the flat -25 every kill already costs.
+ * is left to tell. Murder stacks on whatever getKillRepCost charges for the death itself.
  */
 export const CRIME_REP_PENALTY: Record<CrimeKind, number> = {
   assault: 20,
@@ -43,6 +43,23 @@ export const CRIME_REP_PENALTY: Record<CrimeKind, number> = {
 
 export function getCrimeRepPenalty(kind: CrimeKind, witnessed: boolean): number {
   return witnessed ? CRIME_REP_PENALTY[kind] : 0;
+}
+
+/**
+ * Standing lost for a death, murder aside. Nobody mourns a beast that was already at your throat; a faction
+ * at peace with you minds a little, and a storied member is missed either way.
+ */
+export function getKillRepCost(standing: number, isLegendary: boolean): number {
+  if (isLegendary) return 25;
+  return standing < 0 ? 0 : 5;
+}
+
+/** Days of clean living before the wardens' ledger stops sending anyone after old crimes. */
+export const CRIME_FADE_DAYS = 10;
+
+/** How much an old crime still weighs on the road: 1 on the day, 0 once it has faded. */
+export function getCrimeHeat(daysSinceLastCrime: number): number {
+  return Math.max(0, Math.min(1, 1 - daysSinceLastCrime / CRIME_FADE_DAYS));
 }
 
 export interface WitnessCandidate {
@@ -187,11 +204,18 @@ export function getOverworldHazardTier(biome: string): number {
 }
 
 /** Unmitigated per-step odds of getting lost, by hazard tier. */
-export const LOST_CHANCE_BY_TIER = [0, 0.04, 0.09, 0.16, 0.24];
+export const LOST_CHANCE_BY_TIER = [0, 0.02, 0.035, 0.06, 0.09];
 /** Unmitigated per-step odds of a wilderness ambush, by hazard tier. */
-export const AMBUSH_CHANCE_BY_TIER = [0, 0.02, 0.04, 0.065, 0.1];
+export const AMBUSH_CHANCE_BY_TIER = [0, 0.01, 0.015, 0.02, 0.03];
 /** Once lost, odds that something finds you before you find the trail again. */
-export const LOST_AMBUSH_CHANCE_BY_TIER = [0, 0.25, 0.35, 0.5, 0.6];
+export const LOST_AMBUSH_CHANCE_BY_TIER = [0, 0.1, 0.15, 0.25, 0.35];
+/** Per-step odds of sighting something off the trail that can be investigated or passed by. */
+export const SIGHTING_CHANCE_BY_TIER = [0, 0.05, 0.06, 0.07, 0.08];
+
+/** Overworld legs guaranteed quiet after being lost, ambushed or hunted down. */
+export const ROAD_CALM_AFTER_TROUBLE = 5;
+/** Quiet legs after a sighting, so the prompt never nags. */
+export const ROAD_CALM_AFTER_SIGHTING = 2;
 
 export interface WayfindingProfile {
   intMod: number;
@@ -248,39 +272,28 @@ export function computePatrolChance(p: RoadPressure): number {
   if (getOverworldHazardTier(p.biome) === 0 || !p.worstFaction) return 0;
   if (p.worstFaction.rep > PATROL_HATRED_THRESHOLD) return 0;
   const depthOfHate = Math.min(250, PATROL_HATRED_THRESHOLD - p.worstFaction.rep);
-  return 0.04 + (depthOfHate / 250) * 0.06;
+  return 0.03 + (depthOfHate / 250) * 0.05;
 }
 
 export type OverworldEncounterKind = 'ambush' | 'bounty' | 'patrol';
 
 export interface OverworldEncounter {
   kind: OverworldEncounterKind;
-  /** Factions to draw templates from (ambush/patrol); bounty uses wardens. */
+  /** Factions to draw templates from (patrol); ambushes use the biome's natives and bounties use wardens. */
   factions: FactionId[];
   count: number;
   /** Highest template minDepth allowed. */
   maxTemplateDepth: number;
 }
 
-/** Wildlife and war-bands native to each overworld biome. */
-export const BIOME_ENCOUNTER_FACTIONS: Record<string, FactionId[]> = {
-  salt_dunes: ['beasts', 'zealots'],
-  river: ['beasts', 'oozes'],
-  banana_grove: ['apes', 'beasts', 'insects'],
-  glass_steppe: ['robots', 'zealots', 'insects'],
-  salt_canyons: ['beasts', 'zealots', 'insects'],
-  brine_reef: ['oozes', 'beasts', 'insects'],
-  bone_jungle: ['beasts', 'apes', 'insects', 'undead'],
-  mountains: ['beasts', 'apes', 'undead'],
-  kiln_ruins: ['robots', 'chrome_zealots', 'undead'],
-  fungal_marshes: ['hive', 'oozes', 'insects'],
-};
-
 /**
  * Early-road mercy: a level 1-2 pilgrim meets shallower, smaller war-bands (so no laser turrets or
  * Stratum 2 hunters on a first outing). Bounties are earned, so they are never softened.
  */
-export function easeEncounterForLevel(enc: OverworldEncounter, level: number): OverworldEncounter {
+export function easeEncounterForLevel<T extends { kind: string; count: number; maxTemplateDepth: number }>(
+  enc: T,
+  level: number
+): T {
   if (enc.kind === 'bounty' || level >= 3) return enc;
   return {
     ...enc,
@@ -289,8 +302,21 @@ export function easeEncounterForLevel(enc: OverworldEncounter, level: number): O
   };
 }
 
-export function getBiomeEncounterFactions(biome: string): FactionId[] {
-  return BIOME_ENCOUNTER_FACTIONS[biome] ?? ['beasts'];
+/** Something noticed off the trail. Nothing happens unless the pilgrim chooses to look. */
+export interface RoadSighting {
+  kind: 'lair' | 'camp' | 'cache';
+  count: number;
+  maxTemplateDepth: number;
+}
+
+/** Rolled only on a step nothing else interrupted. `tradersShun` swaps friendly camps for abandoned packs. */
+export function rollRoadSighting(rand: () => number, biome: string, tradersShun: boolean): RoadSighting | null {
+  const tier = getOverworldHazardTier(biome);
+  if (rand() >= (SIGHTING_CHANCE_BY_TIER[tier] ?? 0)) return null;
+  const r = rand();
+  const kind = r < 0.5 ? 'lair' : r < 0.75 && !tradersShun ? 'camp' : 'cache';
+  const count = kind === 'lair' ? 1 + Math.ceil(tier / 2) : kind === 'cache' && rand() < 0.5 ? 1 : 0;
+  return { kind, count, maxTemplateDepth: tier >= 4 ? 2 : tier >= 3 ? 1 : 0 };
 }
 
 /**
@@ -315,7 +341,7 @@ export function rollOverworldEncounter(
   const ambushOdds = (lost ? LOST_AMBUSH_CHANCE_BY_TIER : AMBUSH_CHANCE_BY_TIER)[tier] ?? 0;
   if (rand() < ambushOdds) {
     const count = 1 + Math.ceil(tier / 2) + (rand() < 0.5 ? 0 : 1);
-    return { kind: 'ambush', factions: getBiomeEncounterFactions(p.biome), count, maxTemplateDepth };
+    return { kind: 'ambush', factions: [], count, maxTemplateDepth };
   }
   return null;
 }

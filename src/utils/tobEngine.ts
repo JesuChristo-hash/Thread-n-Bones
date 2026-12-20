@@ -7,6 +7,7 @@ import {
   FACTION_RITUAL_PROTOCOLS,
   buildInitialFactionRep,
   hydrateFactionRep,
+  fadeFactionGrudges,
   getFactionDisplayName,
   getFactionStanding,
   areActorsHostile,
@@ -29,7 +30,15 @@ import {
   easeEncounterForLevel,
   OverworldEncounter,
   RoadPressure,
+  RoadSighting,
+  rollRoadSighting,
+  getKillRepCost,
+  getCrimeHeat,
+  PATROL_HATRED_THRESHOLD,
+  ROAD_CALM_AFTER_TROUBLE,
+  ROAD_CALM_AFTER_SIGHTING,
 } from './tob/tobCrime';
+import { getHabitatWeight, isRoadNative } from './tob/tobHabitats';
 export type { CrimeRecord, CrimeKind };
 
 export type { FactionId, NonPlayerFactionId, RitualProtocol };
@@ -93,7 +102,7 @@ import {
 } from './tob/tobVillages';
 export type { SettlementId, FrontierOriginBiome, MerchantSpecialty, NpcServiceKind };
 import { PHASE7_ARSENAL } from './tob/tobArsenal';
-import { PHASE7_BESTIARY } from './tob/tobBestiary';
+import { CreatureBolt, PHASE7_BESTIARY } from './tob/tobBestiary';
 import { PHASE7_GADGETS, GadgetKind, buildHologramDecoyActor } from './tob/tobGadgets';
 import {
   PHASE11_TRADE_GOODS,
@@ -115,6 +124,7 @@ import {
 import {
   ClockPhase,
   getClockPhase,
+  TURNS_PER_DAY,
   getTobTime,
   formatClockReadout,
   turnsUntilPhase,
@@ -1329,6 +1339,8 @@ export interface TobActor {
   ritualLoreTraded?: boolean;
   oathbreaker?: boolean;
   aiRole?: 'melee' | 'turret' | 'puffer' | 'skirmisher' | 'boss';
+  /** Phase 17: what a skirmisher looses, if not the zealots' sun-bolt. */
+  bolt?: CreatureBolt;
   isBoss?: boolean;
   rangedRange?: number;
   specialCooldown?: number;
@@ -1457,6 +1469,12 @@ export interface TobGameState {
   retinue?: TobActor[];
   isLost: boolean;
   lostTurns: number;
+  /** Phase 17: something noticed off the trail on this overworld tile, waiting for the pilgrim to look or walk on. */
+  roadOffer?: RoadOffer | null;
+  /** Phase 17: overworld legs left that nothing may interrupt. */
+  roadCalm?: number;
+  /** Phase 17: which standing rules this save was last played under. */
+  repRules?: number;
   /** Phase 12.3: "turn:x:y:what" of the last theft warning; a second identical attempt goes through. */
   theftWarnKey?: string | null;
   depth: number; // 0 = Surface, 1+ = Subterranean Strata
@@ -2693,6 +2711,7 @@ interface EnemyTemplate {
   canDismember?: boolean;
   aiRole?: TobActor['aiRole'];
   rangedRange?: number;
+  bolt?: CreatureBolt;
   isBoss?: boolean;
 }
 
@@ -3201,7 +3220,7 @@ const ENEMY_TEMPLATES: EnemyTemplate[] = [
     aiRole: 'skirmisher',
     rangedRange: 5,
   },
-  ...(PHASE7_BESTIARY as unknown as EnemyTemplate[]),
+  ...PHASE7_BESTIARY,
 ];
 
 const BIOME_META: Record<OverworldBiome, { name: string; glyph: string; color: string }> = {
@@ -4773,6 +4792,7 @@ function buildTemplateEnemy(state: TobGameState, tpl: EnemyTemplate, x: number, 
     isFollower: false,
     aiRole: tpl.aiRole ?? 'melee',
     rangedRange: tpl.rangedRange,
+    bolt: tpl.bolt,
     isBoss: tpl.isBoss,
     specialCooldown: isChromePyramid(tpl) ? 1 : 0,
     forceBubbleTurns: isChromePyramid(tpl) ? 99 : 0,
@@ -5095,8 +5115,17 @@ function populateStratum(
   // Keep getSatelliteVillageProfile referenced for backward compatibility; settlement casts spawn above.
   void getSatelliteVillageProfile;
 
+  // Phase 17: creatures favour their own country. Under a town, that is the country the town was built in.
+  const place = {
+    biome: (biome === 'settlement' ? owTileNow?.originBiome : undefined) ?? biome,
+    depth: state.depth,
+    landmarkId: owTileNow?.landmarkId,
+  };
+  // In the deadliest country, natives of the first stratum also hunt under the open sky.
+  const climbsUp = (e: EnemyTemplate) =>
+    state.depth === 0 && e.minDepth === 1 && getOverworldHazardTier(place.biome) >= 4 && isRoadNative(e, place.biome);
   const eligibleEnemies = ENEMY_TEMPLATES.filter(
-    (e) => state.depth >= e.minDepth && state.depth <= e.maxDepth
+    (e) => (state.depth >= e.minDepth && state.depth <= e.maxDepth) || climbsUp(e)
   );
   const pool = eligibleEnemies.length > 0 ? eligibleEnemies : ENEMY_TEMPLATES;
   const enemyCount = Math.min(18, 6 + state.depth * 2);
@@ -5109,7 +5138,7 @@ function populateStratum(
       const ti = idxOf(pt.x, pt.y);
       if (dist < 5 || occupied.has(ti)) continue;
       occupied.add(ti);
-      const tpl = pickOne(state, pool);
+      const tpl = weightedPick(pool, (t) => getHabitatWeight(t, place) * (climbsUp(t) ? 0.5 : 1), () => nextRand(state))!;
       const depthScale = Math.max(0, state.depth - tpl.minDepth);
       const spawnedEnemy = buildTemplateEnemy(state, tpl, pt.x, pt.y, depthScale);
       state.enemies.push(spawnedEnemy);
@@ -6668,6 +6697,7 @@ export function createInitialTobState(
     owY,
     isLost: false,
     lostTurns: 0,
+    repRules: REP_RULES,
     depth,
     zoneName: `${startTile.name} (Surface)`,
     biomeTint: startTile.color,
@@ -7652,7 +7682,8 @@ function handleEnemyDeath(state: TobGameState, enemy: TobActor, killer?: TobActo
   }
 
   if (creditedToPlayer && !enemy.isFollower && enemy.faction !== 'player') {
-    state.factionRep[enemy.faction] = (state.factionRep[enemy.faction] ?? 0) - 25;
+    const standing = state.factionRep[enemy.faction] ?? 0;
+    state.factionRep[enemy.faction] = standing - getKillRepCost(standing, Boolean(enemy.isLegendary));
   }
 
   if (creditedToPlayer && (enemy.waterBonded || enemy.waterRitualDone)) {
@@ -8723,6 +8754,7 @@ export function getOverworldLostChance(state: TobGameState, biome: string): numb
 /** Everything on the road that wants the player dead, distilled for tobCrime's encounter roll. */
 export function buildRoadPressure(state: TobGameState, biome: string): RoadPressure {
   const crimes = getCrimeRecord(state);
+  const heat = getCrimeHeat((state.turn - crimes.lastCrimeTurn) / TURNS_PER_DAY);
   let worst: RoadPressure['worstFaction'];
   for (const f of ALL_NON_PLAYER_FACTIONS) {
     if (f === 'merchants') continue;
@@ -8734,16 +8766,20 @@ export function buildRoadPressure(state: TobGameState, biome: string): RoadPress
     biome,
     isOathbreaker: Boolean(getPilotBody(state).oathbreaker),
     merchantRep: state.factionRep.merchants ?? 0,
-    crimeScore: crimes.assaults + crimes.thefts + crimes.murders * 3,
+    crimeScore: (crimes.assaults + crimes.thefts + crimes.murders * 3) * heat,
     worstFaction: worst,
   };
 }
 
 /** Ring of open floor 4–8 tiles out (widening if the zone is cramped), nearest-first shuffle via RNG. */
-function pickEncounterSpots(state: TobGameState, count: number): Array<{ x: number; y: number }> {
+function pickEncounterSpots(
+  state: TobGameState,
+  count: number,
+  rings: ReadonlyArray<readonly [number, number]> = [[4, 8], [3, 12], [2, 30]]
+): Array<{ x: number; y: number }> {
   const taken = new Set<number>([idxOf(state.player.x, state.player.y), ...state.enemies.map((e) => idxOf(e.x, e.y))]);
   const spots: Array<{ x: number; y: number }> = [];
-  for (const [lo, hi] of [[4, 8], [3, 12], [2, 30]] as const) {
+  for (const [lo, hi] of rings) {
     const ring: Array<{ x: number; y: number }> = [];
     for (let y = 1; y < MAP_H - 1; y++) {
       for (let x = 1; x < MAP_W - 1; x++) {
@@ -8765,9 +8801,127 @@ function pickEncounterSpots(state: TobGameState, count: number): Array<{ x: numb
   return spots;
 }
 
+// ============================================================================
+// Phase 17: Roadside sightings and cooling tempers
+// ============================================================================
+const REP_RULES = 17;
+
+/** A sighting with its creatures already chosen, so the prompt names what is really there. */
+export interface RoadOffer extends RoadSighting {
+  creatures: string[];
+  /** Prompt text: "2 Cliff Vultures at rest". */
+  line: string;
+}
+
+/** Creatures native to this biome that may be met on its roads. */
+function getRoadNatives(biome: string, maxDepth: number): EnemyTemplate[] {
+  return ENEMY_TEMPLATES.filter((t) => !t.isBoss && t.minDepth <= maxDepth && isRoadNative(t, biome));
+}
+
+/** Natives that would attack this pilgrim on sight. Empty in Wander mode, where the roads keep the peace. */
+function getAmbushPool(state: TobGameState, biome: string, maxDepth: number): EnemyTemplate[] {
+  const effRep = buildEffectiveFactionRep(state.factionRep, state.player, state.sultans);
+  return getRoadNatives(biome, maxDepth).filter((t) => (effRep[t.faction] ?? -100) < 0);
+}
+
+function pickNative(state: TobGameState, pool: EnemyTemplate[], biome: string): EnemyTemplate {
+  return weightedPick(pool, (t) => getHabitatWeight(t, { biome, depth: 0 }), () => nextRand(state))!;
+}
+
+function buildRoadOffer(state: TobGameState, rolled: RoadSighting, biome: string): RoadOffer {
+  const s = easeEncounterForLevel(rolled, state.player.level);
+  const natives = getRoadNatives(biome, s.maxTemplateDepth);
+  const creatures: string[] = [];
+  if (s.count > 0 && natives.length > 0) {
+    const lead = pickNative(state, natives, biome).name;
+    for (let i = 0; i < s.count; i++) creatures.push(lead);
+  }
+  const kin =
+    creatures.length > 1
+      ? `${creatures.length} ${creatures[0]}s`
+      : `${/^[AEIOU]/.test(creatures[0] ?? '') ? 'an' : 'a'} ${creatures[0]}`;
+  const line =
+    s.kind === 'camp'
+      ? "a trader's cook-smoke"
+      : s.kind === 'cache'
+        ? creatures.length > 0
+          ? `an abandoned pack, and ${kin} beside it`
+          : 'an abandoned pack'
+        : `${kin} at rest`;
+  return { ...s, count: creatures.length, creatures, line };
+}
+
+/** Once a day, standings that fell below where they began creep back. An Oathbreaker is never forgiven. */
+function easeGrudges(state: TobGameState, prevTurn: number): void {
+  const days = Math.floor(state.turn / TURNS_PER_DAY) - Math.floor(prevTurn / TURNS_PER_DAY);
+  if (days <= 0 || isPlayerOathbreaker(state)) return;
+  const before = state.factionRep;
+  state.factionRep = fadeFactionGrudges(before, state.playMode ?? 'classic', days);
+  for (const f of ALL_NON_PLAYER_FACTIONS) {
+    if (before[f] <= PATROL_HATRED_THRESHOLD && state.factionRep[f] > PATROL_HATRED_THRESHOLD) {
+      pushLog(state, `${getFactionDisplayName(f, state.sultans)} war-bands give up your trail.`, 'system');
+    }
+  }
+}
+
+/** Walks on past whatever was sighted. */
+export function performPassBy(prev: TobGameState): TobGameState {
+  return prev.roadOffer ? { ...cloneForMutation(prev), roadOffer: null } : prev;
+}
+
+/** Enter on the overworld: look into a sighting if there is one, otherwise just enter the zone. */
+export function performEnterHere(prev: TobGameState): TobGameState {
+  const offer = prev.roadOffer;
+  if (!offer || prev.viewMode !== 'overworld' || prev.gameOver) return performEnterZone(prev);
+  const state = performEnterZone({ ...prev, roadOffer: null });
+  const tile = state.overworld[owIdxOf(state.owX, state.owY)];
+  const rings = [[8, 14], [5, 20], [3, 40]] as const;
+  const { x: px, y: py } = state.player;
+  let at: { x: number; y: number } | undefined;
+
+  if (offer.kind === 'camp') {
+    at = pickEncounterSpots(state, 1, rings)[0];
+    if (at) state.enemies.push(createMerchantActor(state, at.x, at.y, 'Wayside Salt Peddler'));
+  } else if (offer.kind === 'cache') {
+    const spots = pickEncounterSpots(state, 40, rings);
+    const taken = new Set(state.enemies.map((e) => idxOf(e.x, e.y)));
+    const closed = new Set(spots.filter((s) => state.tiles[idxOf(s.x, s.y)].container).map((s) => idxOf(s.x, s.y)));
+    // The tile array may still be the cached zone's own: never write into it.
+    state.tiles = [...state.tiles];
+    placeDungeonContainers(state, spots, state.player, taken, 1, {
+      biome: tile.biome,
+      landmarkId: tile.landmarkId,
+      profile: 'standard',
+    });
+    at = spots.find((s) => state.tiles[idxOf(s.x, s.y)].container && !closed.has(idxOf(s.x, s.y)));
+  }
+
+  // Whatever is here has not noticed you: the choice of how to begin is yours.
+  const near = at;
+  const spots = near
+    ? pickEncounterSpots(state, 60, [[2, 60]])
+        .sort((a, b) => Math.hypot(a.x - near.x, a.y - near.y) - Math.hypot(b.x - near.x, b.y - near.y))
+        .slice(0, offer.creatures.length)
+    : pickEncounterSpots(state, offer.creatures.length, rings);
+  spots.forEach((pt, i) => {
+    const tpl = ENEMY_TEMPLATES.find((t) => t.name === offer.creatures[i]);
+    if (!tpl) return;
+    state.enemies.push(buildTemplateEnemy(state, tpl, pt.x, pt.y, 0));
+    at ??= pt;
+  });
+  pushLog(
+    state,
+    at
+      ? `You turn off the trail: ${offer.line}, ${compassWord(at.x - px, at.y - py)} of you.`
+      : 'You turn off the trail, but whatever was here has moved on.',
+    'system'
+  );
+  return state;
+}
+
 /**
  * Drops a road encounter around the player in the zone they were just pulled into. Ambushes only
- * draw from factions already hostile to the player (Wander mode stays gentle); bounty wardens and
+ * draw from natives already hostile to the player (Wander mode stays gentle); bounty wardens and
  * war-bands arrive hunting (bounty wardens also provoked: their faction may still tolerate you).
  */
 function spawnOverworldEncounter(state: TobGameState, rolled: OverworldEncounter, owTile: OverworldTile): number {
@@ -8795,14 +8949,12 @@ function spawnOverworldEncounter(state: TobGameState, rolled: OverworldEncounter
       spawned.push(w);
     }
   } else {
-    const effRep = buildEffectiveFactionRep(state.factionRep, state.player, state.sultans);
-    let pool = ENEMY_TEMPLATES.filter(
-      (t) =>
-        !t.isBoss &&
-        enc.factions.includes(t.faction) &&
-        t.minDepth <= enc.maxTemplateDepth &&
-        (enc.kind === 'patrol' || (effRep[t.faction] ?? -100) < 0)
-    );
+    let pool =
+      enc.kind === 'ambush'
+        ? getAmbushPool(state, owTile.biome, enc.maxTemplateDepth)
+        : ENEMY_TEMPLATES.filter(
+            (t) => !t.isBoss && enc.factions.includes(t.faction) && t.minDepth <= enc.maxTemplateDepth
+          );
     if (pool.length === 0 && enc.kind === 'ambush') return 0;
     if (pool.length === 0) {
       // Nothing shallow enough serves this faction: send its shallowest members, never its deepest.
@@ -8812,7 +8964,7 @@ function spawnOverworldEncounter(state: TobGameState, rolled: OverworldEncounter
     }
     if (pool.length === 0) return 0;
     for (const pt of spots) {
-      const tpl = pickOne(state, pool);
+      const tpl = enc.kind === 'ambush' ? pickNative(state, pool, owTile.biome) : pickOne(state, pool);
       spawned.push(buildTemplateEnemy(state, tpl, pt.x, pt.y, 0));
     }
   }
@@ -8876,6 +9028,9 @@ export function performOverworldMove(prev: TobGameState, dx: number, dy: number)
   const state = cloneForMutation(prev);
   state.owX = nx;
   state.owY = ny;
+  state.roadOffer = null;
+  const calm = state.roadCalm ?? 0;
+  state.roadCalm = Math.max(0, calm - 1);
   state.overworld = state.overworld.map((t) =>
     Math.abs(t.x - nx) <= 1 && Math.abs(t.y - ny) <= 1 ? { ...t, visited: true } : t
   );
@@ -8889,13 +9044,16 @@ export function performOverworldMove(prev: TobGameState, dx: number, dy: number)
   // Phase 15: an overburdened pilgrim takes twice as long over every leg.
   state.turn += getOverworldStepTurns(tile.biome) * (isOverburdened(state.player) ? 2 : 1);
   applyOverworldStepClimate(state, tile, prevTurn);
+  easeGrudges(state, prevTurn);
 
   // Phase 12.3: Qud-style "Get Lost" roll scaled by biome hazard tier, eased by wayfinding.
-  const lostChance = getOverworldLostChance(state, tile.biome);
+  // Phase 17: nothing interrupts the first few legs after the last interruption.
+  const lostChance = calm > 0 ? 0 : getOverworldLostChance(state, tile.biome);
   const pressure = buildRoadPressure(state, tile.biome);
 
   if (lostChance > 0 && nextRand(state) < lostChance) {
     const dropped = performEnterZone(state);
+    dropped.roadCalm = ROAD_CALM_AFTER_TROUBLE;
     dropped.isLost = true;
     dropped.lostTurns = randInt(dropped, 14, 24) + getOverworldHazardTier(tile.biome) * 3;
     pushLog(
@@ -8908,14 +9066,23 @@ export function performOverworldMove(prev: TobGameState, dx: number, dy: number)
     return dropped;
   }
 
-  const encounter = rollOverworldEncounter(() => nextRand(state), pressure, false);
-  if (encounter) {
+  const encounter = calm > 0 ? null : rollOverworldEncounter(() => nextRand(state), pressure, false);
+  // An ambush with nobody hostile to spring it is no ambush: walk on.
+  const eased = encounter && easeEncounterForLevel(encounter, state.player.level);
+  if (encounter && (eased?.kind !== 'ambush' || getAmbushPool(state, tile.biome, eased.maxTemplateDepth).length > 0)) {
     const dropped = performEnterZone(state);
+    dropped.roadCalm = ROAD_CALM_AFTER_TROUBLE;
     spawnOverworldEncounter(dropped, encounter, tile);
     return dropped;
   }
 
   pushLog(state, `Traveled to ${tile.name} [${nx},${ny}]. Press Enter or > to enter zone.`, 'system');
+  const sighting = calm > 0 ? null : rollRoadSighting(() => nextRand(state), tile.biome, pressure.merchantRep < 0);
+  if (sighting) {
+    state.roadOffer = buildRoadOffer(state, sighting, tile.biome);
+    state.roadCalm = ROAD_CALM_AFTER_SIGHTING;
+    pushLog(state, `Off the trail you make out ${state.roadOffer.line}.`, 'system');
+  }
   state.pendingAudio.push('step');
   return state;
 }
@@ -9495,7 +9662,8 @@ function takeNpcTurn(state: TobGameState, npc: TobActor): void {
   }
 
   if (targetActor && npc.aiRole === 'skirmisher' && npc.rangedRange && seesTarget && dist >= 2 && dist <= npc.rangedRange && hasClearShot(state, npc, targetActor) && nextRand(state) < 0.6) {
-    fireEnemyBolt(state, npc, targetActor, 'sun-bolt', 1, 6, 2, false);
+    const bolt = npc.bolt ?? { name: 'sun-bolt', dice: 1, sides: 6, bonus: 2 };
+    fireEnemyBolt(state, npc, targetActor, bolt.name, bolt.dice, bolt.sides, bolt.bonus, Boolean(bolt.thermal));
     npc.energy -= 100;
     return;
   }
@@ -10012,6 +10180,7 @@ function advanceScheduler(state: TobGameState): void {
 
   if (!state.gameOver) {
     state.turn += 1;
+    easeGrudges(state, state.turn - 1);
     if (state.depth === 0 && didClockPhaseChange(state.turn - 1, state.turn)) {
       announceClockPhase(state, getCurrentZoneBiome(state), state.zoneName);
     }
@@ -12041,7 +12210,7 @@ function estimateBoltDamage(attacker: TobActor, defender: TobActor, quickness: n
       : attacker.aiRole === 'boss'
         ? { mean: 10, rate: 0.3 }
         : attacker.aiRole === 'skirmisher' && attacker.rangedRange
-          ? { mean: 5.5, rate: 0.6 }
+          ? { mean: attacker.bolt ? (attacker.bolt.dice * (attacker.bolt.sides + 1)) / 2 + attacker.bolt.bonus : 5.5, rate: 0.6 }
           : null;
   if (!bolt) return 0;
   const hit = Math.max(0, Math.min(1, (21 - getActorDV(defender) + attrMod(attacker.attrs.agi) + 2) / 20));
@@ -12422,6 +12591,13 @@ export function hydrateTobPayload(parsed: any): TobGameState | null {
     s.discoveredLoreIds = [];
   }
   s.factionRep = hydrateFactionRep(s.factionRep, s.playMode || 'classic');
+  if (s.repRules !== REP_RULES) {
+    // Before Phase 17 every kill cost 25 standing. Forgive what that piled up, but not an Oathbreaker.
+    if (!s.player.oathbreaker) {
+      for (const f of ALL_NON_PLAYER_FACTIONS) s.factionRep[f] = Math.max(s.factionRep[f], PATROL_HATRED_THRESHOLD + 10);
+    }
+    s.repRules = REP_RULES;
+  }
   if (!s.player.ammoPool) {
     const legacy = Math.max(10, s.player.ammo || 12);
     s.player.ammoPool = { arrow: legacy, slug: legacy, cell: 8 };
@@ -14032,6 +14208,7 @@ export function performActivateRecoiler(prev: TobGameState): TobGameState {
   state.lostTurns = 0;
   state.viewMode = 'overworld';
 
+  state.roadOffer = null;
   const arrived = performEnterZone(state);
   ensureBecomingNook(arrived);
   pushLog(
@@ -14789,11 +14966,11 @@ function fireEnemyBolt(
       `The ${attacker.name} blasts ${defender.isPlayer ? 'you' : `the ${defender.name}`} with a ${boltName} for ${dmg} damage!`,
       defender.isPlayer ? 'damage' : 'combat'
     );
-    state.recentPopups.push({ x: defender.x, y: defender.y, text: `-${dmg} LASE`, color: '#38bdf8' });
+    state.recentPopups.push({ x: defender.x, y: defender.y, text: `-${dmg}${isThermal ? ' LASE' : ''}`, color: '#38bdf8' });
     if (isPlayerInvolved) state.pendingAudio.push(defender.isPlayer ? 'hurt' : 'hit');
   }
   if (defender.isPlayer && defender.hp <= 0) {
-    killPlayer(state, `Incinerated by a ${attacker.name} in ${state.zoneName}`);
+    killPlayer(state, `${isThermal ? 'Incinerated' : 'Struck down'} by a ${attacker.name} in ${state.zoneName}`);
   } else if (!defender.isPlayer && defender.hp <= 0) {
     handleEnemyDeath(state, defender, attacker);
   }

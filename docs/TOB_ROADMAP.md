@@ -20,12 +20,18 @@ Qud figures come from wiki.cavesofqud.com; match the depth, keep the prose and l
   - Aiming draws the path, marks what blocks it and names it in the prompt. The cursor starts on a clear target.
 - **Crude animations like Qud's.** `TobEffectsLayer` draws shot trails, hit flashes, rising text, and flickering fire and water. Struck creatures no longer stay white until your next action. Switch it off in the System Menu; it starts off if the system asks for reduced motion.
 
-## Phase 17 — Roads, reputation and living biomes
+## Phase 17 — Roads, reputation and living biomes (done)
 
-- **Are ambushes, getting lost and war-bands meant to be this common?** No, it is too much. Chance that one step is interrupted, for an average pilgrim: salt and river 6%, grove 13%, jungle/reef/canyon/steppe 21%, mountains/ruins/marsh 32%. Four jungle steps are interrupted 61% of the time. Qud's only forced stop on its map page is getting lost (12% a step, 10% in the dunes); encounters there are an optional prompt.
-  - Cut ambush odds, add a breather after each interruption, and offer "investigate or pass by" for what is not hunting you.
-- **How does reputation work, is it balanced?** Not balanced. Every ordinary kill costs 25 with that faction, and at -250 its war-bands hunt you on every road. Beasts start at -150, so four rats are enough, and hardly anything wins it back. Make ordinary kills cost little or nothing, keep legendary kills, rituals, quests and crimes as the real levers, and let hatred fade.
-- **Are enemies generic across biomes?** Yes. `populateStratum` picks by depth alone; only road ambushes look at the biome. Weight spawns by biome (and landmark) the way loot already is, and fill gaps in the bestiary.
+- **Ambushes, getting lost and war-bands were too common.** One step is now interrupted 2-3% of the time on dunes and river, 4% in groves, 7% in jungle, reef, canyon and steppe, 10% in mountains, ruins and marsh (was 6/13/21/32%). Four jungle steps: 21%, was 61%.
+  - After any interruption the next 5 legs are quiet. The map line says how many are left.
+  - Sightings (5-8% a step) are optional: a resting creature, a trader's camp or an abandoned pack. Enter investigates, Space passes by, walking on also passes by. Go To journeys wait for the answer. Nothing found this way is hunting you.
+  - An ambush nobody hostile could spring no longer drops you into the zone (it did in Wander mode).
+- **Reputation was not balanced.** Killing a creature already hostile to you now costs nothing, a peaceful one 5, a legendary one 25 as before. Rituals, legendary kills, quests and crimes are the real levers.
+  - Standings below their starting point recover 15 a day, except for an Oathbreaker. Old crimes stop drawing bounty wardens after 10 clean days.
+  - War-bands still hunt at -250, but ordinary hunting can no longer get you there. Older saves are lifted to -240 once.
+- **Enemies were generic across biomes.** One table, `CREATURE_HABITATS`, now decides who lives where, for zones and roads alike. 70-90% of surface creatures are natives; each stratum down mixes more. Landmarks keep their own company. In "Deadly" biomes, natives of the first stratum also hunt on the surface.
+  - 13 new surface creatures with their own art and lore, so every biome has some.
+  - Two bugs found: baboons and plantains had an AI role the engine ignores and never threw anything (they do now), and two grove plants belonged to factions that do not exist.
 
 ## Phase 18 — Companions
 

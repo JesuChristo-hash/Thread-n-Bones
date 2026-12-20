@@ -66,7 +66,8 @@ import {
   OW_W,
   owIdxOf,
   performBarterTrade,
-  performEnterZone,
+  performEnterHere,
+  performPassBy,
   performExitToOverworld,
   performMoveOrAttack,
   performOverworldMove,
@@ -242,7 +243,8 @@ import {
 } from '../utils/tob/tobLore';
 import { getTobTime, formatClockReadout, formatTobDate, TURNS_PER_HOUR } from '../utils/tob/tobTime';
 import { DUNGEON_CONTAINER_META, DungeonContainerKind } from '../utils/tob/tobLoot';
-import { HAZARD_TIER_LABELS, getOverworldHazardTier } from '../utils/tob/tobCrime';
+import { HAZARD_TIER_LABELS, PATROL_HATRED_THRESHOLD, getOverworldHazardTier } from '../utils/tob/tobCrime';
+import { GRUDGE_FADE_PER_DAY } from '../utils/tob/tobFactions';
 import { REMAPPABLE_KEYS, TobKeymap, bindKey, isAssignableKey, keyForAction, parseKeymap, translateKey } from '../utils/tob/tobKeymap';
 import { getVesselBlurb } from '../utils/tob/tobLiquids';
 import {
@@ -1178,6 +1180,12 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   // Overworld travel: one step at a time until arrival, an encounter, or the last dram.
   useEffect(() => {
     if (phase !== 'PLAYING' || !owTravel) return;
+    if (game.viewMode !== 'overworld') {
+      setOwTravel(null);
+      return;
+    }
+    // A sighting holds the journey until the pilgrim looks into it or passes by.
+    if (game.roadOffer) return;
     const next = getOverworldTravelPath(game, owTravel.x, owTravel.y)[0];
     if (!next || game.gameOver || game.player.waterDrams <= 0) {
       setOwTravel(null);
@@ -1534,7 +1542,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         preventDefault: () => raw.preventDefault(),
       } as KeyboardEvent;
       setWalkPath((path) => (path.length > 0 ? [] : path));
-      setOwTravel(null);
+      // Any key breaks a journey, except Space to pass by what is holding it up.
+      if (!(e.key === ' ' && game.roadOffer)) setOwTravel(null);
       if (showFirstTips) {
         e.preventDefault();
         if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') dismissFirstTips();
@@ -1766,7 +1775,12 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       if (game.viewMode === 'overworld') {
         if (e.key === 'Enter' || e.key === '>' || e.key === '.' || e.code === 'Period') {
           e.preventDefault();
-          applyUpdate((prev) => performEnterZone(prev));
+          applyUpdate(performEnterHere);
+          return;
+        }
+        if (e.key === ' ' && game.roadOffer) {
+          e.preventDefault();
+          applyUpdate(performPassBy);
           return;
         }
         let dx = 0;
@@ -2800,7 +2814,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       const gx = Math.floor(((e.clientX - rect.left) / rect.width) * OW_W);
       const gy = Math.floor(((e.clientY - rect.top) / rect.height) * OW_H);
       if (gx === game.owX && gy === game.owY) {
-        applyUpdate((prev) => performEnterZone(prev));
+        applyUpdate(performEnterHere);
       } else {
         travelTo(gx, gy);
       }
@@ -4477,7 +4491,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     const steps = Math.max(Math.abs(dx), Math.abs(dy));
     const status =
       steps === 0
-        ? 'HERE · Enter/Click @ to descend'
+        ? `HERE · Enter/Click @ to descend${(game.roadCalm ?? 0) > 0 ? ` · road quiet for ${game.roadCalm} legs` : ''}`
         : `${steps} ${steps === 1 ? 'tile' : 'tiles'} (${focusOw.visited ? 'charted' : 'uncharted'})`;
     const tagStr = tags.length > 0 ? ` [${tags.join(' · ')}]` : '';
     const lost = Math.round(getOverworldLostChance(game, focusOw.biome) * 100);
@@ -4818,7 +4832,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
               title={game.viewMode === 'overworld' ? 'Enter Zone (Enter)' : 'Overworld Map (M)'}
               onClick={() =>
                 game.viewMode === 'overworld'
-                  ? applyUpdate((prev) => performEnterZone(prev))
+                  ? applyUpdate(performEnterHere)
                   : applyUpdate((prev) => performExitToOverworld(prev))
               }
             />
@@ -6875,7 +6889,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                                 {getFactionDisplayName(fid, game.sultans)}
                               </span>
                               <span className={`text-[11px] font-bold shrink-0 ${cls}`}>
-                                {status} ({rep >= 0 ? `+${rep}` : rep})
+                                {rep <= PATROL_HATRED_THRESHOLD && fid !== 'merchants' ? 'Hunting you' : status} ({rep >= 0 ? `+${rep}` : rep})
                               </span>
                             </div>
                             <div className="relative w-full h-1 bg-[#061013]">
@@ -6896,7 +6910,9 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
 
                   {/* Footer */}
                   <div className="px-3 py-1 border-t border-[#1f444f] bg-[#061115] text-[10px] text-[#6e929c] flex items-center justify-between shrink-0">
-                    <span>Cross-faction rivalries are live — Hostile &lt; 0 · Neutral 0+ · Friendly 50+ · Allied 100+</span>
+                    <span title="Legendary kills, rituals, quests and crimes move standing. Killing those already hostile to you costs nothing.">
+                      Hostile &lt; 0 · Friendly 50+ · Allied 100+ · Hunted on the road at {PATROL_HATRED_THRESHOLD} · Grudges ease {GRUDGE_FADE_PER_DAY} a day
+                    </span>
                     <span>[ESC / F] Close</span>
                   </div>
                 </div>
@@ -7569,7 +7585,20 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
             targetPrompt ? 'border-[#7f2d42] bg-[#1a0d12]' : 'border-[#16333b]'
           }`}
         >
-          {targetPrompt ? (
+          {game.viewMode === 'overworld' && game.roadOffer ? (
+            <div className="flex-1 min-w-0 flex items-center gap-3 overflow-hidden" data-road-offer={game.roadOffer.kind}>
+              <span className="shrink-0 px-1 py-0.5 bg-[#fde68a] text-[#1a1608] font-bold">SIGHTED</span>
+              <span className="min-w-0 truncate leading-[16px] text-[#e4f1f3]" title={game.roadOffer.line}>{game.roadOffer.line}</span>
+              <span className="shrink-0 flex items-center gap-2 text-[10px]">
+                <button type="button" className="cursor-pointer" onClick={() => applyUpdate(performEnterHere)}>
+                  <KeyHint k="⏎">Investigate</KeyHint>
+                </button>
+                <button type="button" className="cursor-pointer" onClick={() => applyUpdate(performPassBy)}>
+                  <KeyHint k="SPC">Pass by</KeyHint>
+                </button>
+              </span>
+            </div>
+          ) : targetPrompt ? (
             <div className="flex-1 min-w-0 flex items-center gap-3 overflow-hidden">
               <span className="shrink-0 px-1 py-0.5 bg-[#fda4af] text-[#1a0d12] font-bold">{targetPrompt.verb}</span>
               <span className="min-w-0 truncate leading-[16px] text-[#e4f1f3]">{targetPrompt.detail}</span>

@@ -47,6 +47,19 @@ const CREATURE_RULES: Array<[RegExp, string]> = [
   [/albino ape/i, "Bone-pale muscle moving silently across wet scree. Its pupils catch torchlight like wet glass marbles, waiting for you to drop your guard."],
   [/sunder-banana|banana/i, "Roots knotted in composted epoch-waste, fronds twitching with horticultural resentment. The fruit bruises purple when angered."],
   [/plantain/i, "A plump luminous stalk swaying without wind. Each sigh drifts a veil of chartreuse pollen that tastes suspiciously like forgotten birthdays."],
+  [/dune skitter/i, "A thumbnail appetite on fourteen legs. One is a nuisance, and nobody has ever met just one."],
+  [/sand adder/i, "Buried to the eyes until the footstep it has been waiting for. The fangs are dry; whatever comes off them is not."],
+  [/mud-stilt heron/i, "Stands so still that reed-cutters hang washing on it. The bill arrives well before the rest of the bird has decided anything."],
+  [/brine crab/i, "Wears forty years of salt over a claw built for opening canteens. Files its grievances sideways."],
+  [/weeping jelly/i, "A drifting bell of cold water that forgot to fall. Its trailing veil raises welts in the shape of old handwriting."],
+  [/glassback tick/i, "Grew its shell out of fused steppe-glass, so the sun walks about on its back. Drinks first and apologises never."],
+  [/survey drone/i, "Still measuring a road that was cancelled nine centuries ago. Anything that moves is logged as an obstruction and corrected."],
+  [/cliff vulture/i, "Bald, patient and better informed than most village elders. It has already decided which parts of you it will want."],
+  [/scree ram/i, "Horns like two arguments that were never settled. The slope below it is paved with travellers who did not step aside."],
+  [/tile-sweeper/i, "Polishes the same nine tiles of a floor with no building. Boots, and the feet in them, count as debris."],
+  [/sporeling/i, "Knee-high, barefoot and delighted to see you. Its handshake is how the marsh learns new names."],
+  [/rib crawler/i, "The top half of somebody who would not stop for the bottom half. It rows itself along on borrowed ribs."],
+  [/kiln penitent/i, "Holds live coals in bare hands and calls the smell devotion. Would like very much to share it with you."],
   [/sentient wall|animated/i, "Masonry cursed with self-awareness and an amateur philosopher’s grudge against pickaxes. Every step drops mortar dust like dandruff."],
   [/ooze|slime|gel|jell/i, "A translucent puddle that decided locomotion sounded fashionable. Digests iron buckles, linen cuffs, and bad intentions at equal speed."],
   [/robot|automaton|turret|drone|mech/i, "Riveted remnants of a pre-collapse maintenance guild still executing Ticket #4409-B: sanitize trespassers, preserve tile grout."],
@@ -69,11 +82,11 @@ const FACTION_FALLBACKS: Record<string, string[]> = {
     "Encased in burnished liturgy and absolute certainty that you are cosmetically unacceptable.",
     "Polished visor, rehearsed scowl, and oil-slicked steel ready to settle theological drift.",
   ],
-  fungi: [
+  hive: [
     "Pulses on a slow tide of damp loam and borrowed memories.",
     "A patient colony of pale filaments testing the air for gullible lungs.",
   ],
-  wildlife: [
+  beasts: [
     "Adapted to Tob’s salt and gloom through sheer anatomical stubbornness.",
     "Watches you sideways with eyes calibrated for calorie math.",
   ],

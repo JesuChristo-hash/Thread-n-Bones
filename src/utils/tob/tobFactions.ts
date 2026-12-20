@@ -298,6 +298,23 @@ export function buildInitialFactionRep(
   };
 }
 
+/** Standing a grudge recovers per day, up to where the faction stood when the pilgrimage began. */
+export const GRUDGE_FADE_PER_DAY = 15;
+
+/** Lets every standing below its starting point drift back up. Never lifts anyone above it. */
+export function fadeFactionGrudges(
+  rep: Record<FactionId, number>,
+  playMode: string,
+  days: number
+): Record<FactionId, number> {
+  const start = buildInitialFactionRep(playMode);
+  const next = { ...rep };
+  for (const f of ALL_NON_PLAYER_FACTIONS) {
+    if (next[f] < start[f]) next[f] = Math.min(start[f], next[f] + GRUDGE_FADE_PER_DAY * days);
+  }
+  return next;
+}
+
 export function hydrateFactionRep(
   existing: Partial<Record<FactionId, number>> | undefined,
   playMode = 'classic'
