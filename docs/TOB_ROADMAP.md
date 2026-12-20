@@ -102,8 +102,19 @@ Qud figures come from wiki.cavesofqud.com; match the depth, keep the prose and l
 - **Bumping a townsperson opened the barter table.** Anyone friendly now opens a dialogue card: a portrait, their title, what they say, and up to six numbered choices (advice or lore, work on offer, the Water Ritual and its gifts, their service, scouring rust, Trade). Only merchants offer Trade. Anyone else used to barter away the gear they were wearing. Leaving the barter table returns to the card. Work is still paid only in conversation, and nothing on the card moves the RNG.
 - **Gear never wore.** Metal weapons and armour now rust, but only when something attacks the metal: failing to sidestep acid (boots first), acid splashed or thrown on you, corrosive gas, wading in the Rust Wells' water, a Caustic Ooze or Chrome Beetle landing a blow, or striking one with a metal weapon. Nothing rusts with time. Bone, wood, leather, hide, glass, chrome, crysteel and gold never rust. A rusted weapon loses 1 PV, 1 from its PV cap and 1 damage. Rusted armour loses 1 AV, or 1 DV if it gives no AV. The penalty applies where stats are read, so mods are never counted twice. You can mend rust at your own bench (2 bits and 1 A salvage, in the Tinkering tab or the item popup) or pay a town tinker, smith or armourer 4 drams a piece (2 for a water-sib).
 
-Phase 24 (next): 3×3 edge-of-screen zone transitions.
+## Post-Phase 23 cleanup (done)
 
-Left for later: a few older weapons are still beaten in every way by something cheaper (Brine-Salt Sabre, Coral Flensing Axe, Marrow Jaw-Axe, Obsidian Sun-Axe, Carbide Plate).
+- **Six items were beaten in every way by something cheaper.** Each now has a reason to carry it, and nothing else became dominated (`scripts/check-tob-cleanup.ts` checks every weapon and armour):
+  - Brine-Salt Sabre: +3 to hit (was +1). The accurate long blade.
+  - Coral Flensing Axe: +2 to hit, weight 5.5 (was 6.5), 52 drams (was 74). Coral never rusts.
+  - Marrow Jaw-Axe: weight 5 (was 6), 38 drams (was 72). The cheap bone axe that bites deeper than a Bone Cleaver.
+  - Obsidian Sun-Axe: 1d12+2 (was 1d10+2), PV cap 13 (was 11), 110 drams (was 145).
+  - Carbide Plate: weight 10 (was 14). The lightest 4 AV cuirass; the True Kin start keeps its AV and DV.
+  - Flawless Crysteel Shardmail: AV 7 (was 6).
+  - Old saves catch up on load (`ITEM_RETUNES`, `retuneSavedItem`): a field still at its old value takes the new one, so a mod that changed that field keeps its own number.
+- **Ctrl + direction still chewed through any wall.** When `getWallDig` turned a wall away, an older smash took over at a flat 34 HP, on its own scale, and its first blow counted as a crack, so digging then carried on. Chrome bulkheads, the boss sanctum and the chrome caches fell to bare hands. Now such a blow does nothing, costs no time and says what would work (`getWallSmashRefusal`). Pillars never give. Walls lose HP only through `damageWallTile`. Pickaxes, cracked walls, salt and vault doors dig exactly as before, and shut doors still smash on the same 14 HP a pursuer's claws use.
+- Still beaten in every way by something cheaper, left alone: Carbide Longsword, Electrobow, Freezing Ray, Snapjaw Visage, Ape-Fur Mantle, Templar Tabard, Automaton Chassis Shell, Ontological Anchor (special), Crysteel Visored Helm, Crysteel Brigandine, Crysteel Lamellar Cape and Dune Carbine. The check fails if this list grows.
+
+Phase 24 (next): 3×3 edge-of-screen zone transitions.
 
 Order: 16 changes combat fairness and 17 changes difficulty, so both come before adding companions, mods and items that would need rebalancing.

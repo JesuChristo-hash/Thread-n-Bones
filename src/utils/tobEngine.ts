@@ -2091,9 +2091,10 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     color: '#94a3b8',
     av: 4,
     dv: -1,
+    weight: 10,
     valueDrams: 46,
     minDepth: 1,
-    description: 'Heavy layered carbide cuirass (+4 AV, -1 DV).',
+    description: 'Layered carbide cuirass, thin-rolled and lighter than it looks (+4 AV, -1 DV).',
   },
   {
     name: 'Fullerite Mail',
@@ -11644,28 +11645,31 @@ export function performMoveOrAttack(
       advanceScheduler(state);
       return state;
     }
-    if (
-      nx > 0 &&
-      nx < MAP_W - 1 &&
-      ny > 0 &&
-      ny < MAP_H - 1 &&
-      (fTile.kind === 'wall' || fTile.kind === 'door' || fTile.kind === 'vault_door' || fTile.kind === 'pillar')
-    ) {
-      const baseHp = fTile.kind === 'vault_door' ? 75 : fTile.kind === 'door' ? 14 : 34;
-      const curHp = (fTile as any).wallHp ?? baseHp;
+    const isInterior = nx > 0 && nx < MAP_W - 1 && ny > 0 && ny < MAP_H - 1;
+    // A wall getWallDig turns away does not give to blows: stone wants a pickaxe, chrome a pickaxe or a charge.
+    // Walls only ever lose HP through damageWallTile, on its material scale.
+    const refusal = isInterior ? getWallSmashRefusal(fTile) : null;
+    if (refusal) {
+      pushLog(state, refusal, 'info');
+      state.recentPopups.push({ x: nx, y: ny, text: 'NO GIVE', color: '#64748b' });
+      return state;
+    }
+    if (isInterior && fTile.kind === 'door') {
+      // A shut door is timber: the same DOOR_HP a pursuer's claws work through.
+      const curHp = fTile.wallHp ?? DOOR_HP;
       const dmg = Math.max(4, 5 + attrMod(getActorEffectiveStr(state.player)) * 2);
       const nextHp = curHp - dmg;
       if (nextHp <= 0) {
-        if (fTile.kind === 'door') fTile.openDoor = false;
+        fTile.openDoor = false;
         fTile.kind = 'floor';
-        (fTile as any).wallHp = undefined;
+        fTile.wallHp = undefined;
         computeFov(state.tiles, state.player.x, state.player.y, getStateFovRadius(state), state.visible, state.explored);
         state.recentPopups.push({ x: nx, y: ny, text: 'SMASHED', color: '#fb923c' });
-        pushLog(state, 'You smash through the barrier!', 'combat');
+        pushLog(state, 'You smash the door to splinters!', 'combat');
       } else {
-        (fTile as any).wallHp = nextHp;
+        fTile.wallHp = nextHp;
         state.recentPopups.push({ x: nx, y: ny, text: `-${dmg}`, color: '#cbd5e1' });
-        pushLog(state, `You strike the barrier (${nextHp} HP remaining).`, 'info');
+        pushLog(state, `You batter the door (${nextHp}/${DOOR_HP} HP).`, 'info');
       }
       state.pendingAudio.push('hit');
     } else {
@@ -13741,13 +13745,90 @@ export function serializeTobPayload(state: TobGameState): { meta: TobSaveMeta; p
   return { meta, payload };
 }
 
+/**
+ * Post-Phase 23 retune of six items that something cheaper beat in every way. Each row is [field, old, new].
+ * A saved copy takes the new value only for a field still at the old base value, so a mod that changed that
+ * field (Phase 19 bakes mod stats into the item) keeps its own number, and running it twice changes nothing.
+ */
+export const ITEM_RETUNES: Array<{ name: string; kind: 'weapon' | 'armor'; fields: Array<[keyof TobItem, any, any]> }> = [
+  {
+    name: 'Brine-Salt Sabre',
+    kind: 'weapon',
+    fields: [
+      ['hitBonus', 1, 3],
+      ['description', 'Salt-crusted curved sabre forged along the Brine Reef.', 'Salt-crusted curved sabre forged along the Brine Reef. Light in the hand and quick to find a gap (+3 to hit).'],
+    ],
+  },
+  {
+    name: 'Coral Flensing Axe',
+    kind: 'weapon',
+    fields: [
+      ['hitBonus', undefined, 2],
+      ['weight', 6.5, 5.5],
+      ['valueDrams', 74, 52],
+      ['description', 'Serrated calcified coral cleaver built to sever chitin and hide.', 'Serrated calcified coral cleaver built to sever chitin and hide. Its hooked beard finds purchase (+2 to hit), and coral never rusts.'],
+    ],
+  },
+  {
+    name: 'Marrow Jaw-Axe',
+    kind: 'weapon',
+    fields: [
+      ['weight', 6, 5],
+      ['valueDrams', 72, 38],
+    ],
+  },
+  {
+    name: 'Obsidian Sun-Axe',
+    kind: 'weapon',
+    fields: [
+      ['diceSides', 10, 12],
+      ['maxPV', 11, 13],
+      ['valueDrams', 145, 110],
+      ['description', 'Heavy vitrified crescent axe capable of clean dismemberment.', 'Heavy vitrified crescent axe capable of clean dismemberment. Its glass edge keeps biting where steel turns (PV cap 13).'],
+    ],
+  },
+  {
+    name: 'Carbide Plate',
+    kind: 'armor',
+    fields: [
+      ['weight', undefined, 10],
+      ['description', 'Heavy layered carbide cuirass (+4 AV, -1 DV).', 'Layered carbide cuirass, thin-rolled and lighter than it looks (+4 AV, -1 DV).'],
+    ],
+  },
+  {
+    name: 'Flawless Crysteel Shardmail',
+    kind: 'armor',
+    fields: [
+      ['av', 6, 7],
+      ['description', 'Interlocking emerald crystal scales (+6 AV, -1 DV).', 'Interlocking emerald crystal scales (+7 AV, -1 DV).'],
+    ],
+  },
+];
+
+/** Brings a saved copy of a retuned item up to its template, field by field (see ITEM_RETUNES). */
+export function retuneSavedItem<T extends { name?: string; kind?: string }>(it: T): T {
+  if (!it || (it.kind !== 'weapon' && it.kind !== 'armor')) return it;
+  const name = it.name ?? '';
+  const row = ITEM_RETUNES.find((r) => r.kind === it.kind && (name === r.name || name.endsWith(` ${r.name}`)));
+  if (!row) return it;
+  let next: any = it;
+  for (const [field, oldVal, newVal] of row.fields) {
+    const cur = (next as any)[field];
+    const atOld = oldVal === undefined ? cur == null : cur === oldVal;
+    if (!atOld) continue;
+    if (next === it) next = { ...it };
+    next[field] = newVal;
+  }
+  return next;
+}
+
 export function hydrateTobPayload(parsed: any): TobGameState | null {
   if (!parsed || !parsed.state) return null;
   const s = parsed.state;
   // Two blades once shared the name Vibrokhopesh; the one that never vibrated is the Resonant Khopesh.
   const rename = (it: any) =>
     it.kind === 'weapon' && !it.isVibro && /(^|\s)Vibrokhopesh$/.test(it.name ?? '') ? { ...it, name: it.name.replace('Vibrokhopesh', 'Resonant Khopesh') } : it;
-  const settle = (it: any) => (it ? settleModdedItem(rename(it), firesCells(it)) : it);
+  const settle = (it: any) => (it ? settleModdedItem(retuneSavedItem(rename(it)), firesCells(it)) : it);
   const settleZone = (z: any) => ({ ...z, groundItems: (z.groundItems || []).map(settle) });
   const hydrateActor = (a: any) => ({
     ...a,
@@ -16850,6 +16931,21 @@ export function getWallDig(
     source: hasPickaxe ? 'Your Mining Pickaxe' : 'Your strike',
     hasPickaxe,
   };
+}
+
+/**
+ * Why a forced blow does nothing to a wall, pillar or vault door that getWallDig turned away; null when the tile
+ * is not one. Pure: no RNG, no state.
+ */
+export function getWallSmashRefusal(tile: TileCell): string | null {
+  if (tile.kind === 'pillar') return 'The pillar is solid load-bearing stone. It will not give.';
+  if (tile.kind !== 'wall' && tile.kind !== 'vault_door') return null;
+  const mat: WallMaterial = tile.material ?? (tile.kind === 'vault_door' ? 'chrome' : 'stone');
+  if (mat === 'chrome' || tile.kind === 'vault_door') {
+    return 'The chrome bulkhead does not so much as scratch. A pickaxe, acid or a thermal charge might.';
+  }
+  if (mat === 'salt') return 'The salt crust shrugs off the blow. A stronger arm, a keen edge or a pickaxe would bite.';
+  return 'The stone wall will not yield to blows. A pickaxe, or acid to crack it first, would.';
 }
 
 function damageWallTile(

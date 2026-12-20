@@ -63,11 +63,11 @@ export const PHASE7_ARSENAL: Phase7LootTemplate[] = [
     slot: 'body',
     glyph: '[',
     color: '#34d399',
-    av: 6,
+    av: 7,
     dv: -1,
     valueDrams: 170,
     minDepth: 5,
-    description: 'Interlocking emerald crystal scales (+6 AV, -1 DV).',
+    description: 'Interlocking emerald crystal scales (+7 AV, -1 DV).',
   },
   {
     name: 'Flawless Crysteel Coronet',
