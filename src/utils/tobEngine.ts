@@ -8873,7 +8873,8 @@ export function performOverworldMove(prev: TobGameState, dx: number, dy: number)
   }
   // Phase 13.1: a parasang step takes 1-2 hours by terrain, so long journeys cross real days and nights.
   const prevTurn = state.turn;
-  state.turn += getOverworldStepTurns(tile.biome);
+  // Phase 15: an overburdened pilgrim takes twice as long over every leg.
+  state.turn += getOverworldStepTurns(tile.biome) * (isOverburdened(state.player) ? 2 : 1);
   applyOverworldStepClimate(state, tile, prevTurn);
 
   // Phase 12.3: Qud-style "Get Lost" roll scaled by biome hazard tier, eased by wayfinding.
@@ -12186,6 +12187,8 @@ export function getPlayerMissileWeapon(player: TobActor): TobItem | null {
 export function performToggleSprint(prev: TobGameState): TobGameState {
   if (prev.gameOver || prev.viewMode !== 'local') return prev;
   if (prev.player.sprintTurns > 0) return prev;
+  const tooHeavy = refuseWhenOverburdened(prev, 'Sprint');
+  if (tooHeavy) return tooHeavy;
   if (prev.player.sprintCooldown > 0) {
     const s = cloneForMutation(prev);
     pushLog(s, `Sprint is on cooldown (${prev.player.sprintCooldown} turns).`, 'info');
@@ -15635,6 +15638,35 @@ export function isOverburdened(actor: TobActor): boolean {
   return getActorCarryWeight(actor) > getActorCarryCap(actor);
 }
 
+/** Logs the moment the pilgrim goes over, or back under, their carry limit. Call on every committed update. */
+export function noteBurdenChange(prev: TobGameState, next: TobGameState): TobGameState {
+  if (next === prev || next.gameOver || prev.player.id !== next.player.id) return next;
+  const now = isOverburdened(next.player);
+  if (now === isOverburdened(prev.player)) return next;
+  const state = { ...next, logs: [...next.logs] };
+  const load = `${getActorCarryWeight(state.player)}/${getActorCarryCap(state.player)} lbs`;
+  pushLog(
+    state,
+    now
+      ? `You are OVERBURDENED (${load}): every step takes twice as long, and you cannot Sprint, Charge or Juke.`
+      : `You shed enough weight to move freely again (${load}).`,
+    now ? 'damage' : 'system'
+  );
+  return state;
+}
+
+/** Overburdened pilgrims cannot burst into motion. Returns the refusal, or null when they can. */
+function refuseWhenOverburdened(prev: TobGameState, verb: string): TobGameState | null {
+  if (!isOverburdened(prev.player)) return null;
+  const s = cloneForMutation(prev);
+  pushLog(
+    s,
+    `You carry too much to ${verb} (${getActorCarryWeight(prev.player)}/${getActorCarryCap(prev.player)} lbs). Drop, sell or scrap something.`,
+    'info'
+  );
+  return s;
+}
+
 function applyWillpowerCooldown(actor: TobActor, baseCooldown: number): number {
   const wilOver = Math.max(0, actor.attrs.wil - 16);
   const headMult = actor.mutations.includes('two_headed') ? 0.8 : 1;
@@ -16366,6 +16398,8 @@ export function performCharge(
   targetY?: number
 ): TobGameState {
   if (prev.gameOver || prev.viewMode !== 'local') return prev;
+  const tooHeavy = refuseWhenOverburdened(prev, 'Charge');
+  if (tooHeavy) return tooHeavy;
   const cd = prev.player.combatCooldowns?.charge ?? 0;
   if (cd > 0) {
     const s = cloneForMutation(prev);
@@ -16443,6 +16477,8 @@ export function performCharge(
 
 export function performJuke(prev: TobGameState, dx: number, dy: number): TobGameState {
   if (prev.gameOver || prev.viewMode !== 'local') return prev;
+  const tooHeavy = refuseWhenOverburdened(prev, 'Juke');
+  if (tooHeavy) return tooHeavy;
   const cd = prev.player.combatCooldowns?.juke ?? 0;
   if (cd > 0) {
     const s = cloneForMutation(prev);

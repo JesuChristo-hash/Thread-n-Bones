@@ -6,25 +6,20 @@ import {
   Droplets,
   Eye,
   Hand,
-  Heart,
   Hourglass,
   LogOut,
   Map as MapIcon,
   Menu,
   Volume2,
   Shield,
-  Sparkles,
-  Crosshair,
-  FastForward,
   Swords,
-  User,
   BookOpen,
   Users,
-  Zap,
   Cpu,
   Flame,
 } from 'lucide-react';
 import { ChiptuneAudio, playSound } from '../audio/ChiptuneAudio';
+import { ABILITY_SLOTS, ActionCellSpec, formatDice, shortWeaponName, TobActionBar } from './TobActionBar';
 import {
   CharacterBuildConfig,
   createInitialTobState,
@@ -39,7 +34,7 @@ import {
   Genotype,
   getActorAV,
   getActorDV,
-  getActorWeapon,
+  getActorWeapons,
   getPlayerMissileWeapon,
   getAutoExploreStep,
   performAutoExploreStep,
@@ -190,6 +185,7 @@ import {
   getActorCarryWeight,
   getActorCarryCap,
   isOverburdened,
+  noteBurdenChange,
   getItemWeight,
   getTradeBuyPrice,
   getTradeSellPrice,
@@ -320,17 +316,6 @@ function dirArrow(dx: number, dy: number): string {
   return '↖';
 }
 
-function renderAbilityIcon(id: MutationId) {
-  if (id === 'light_manipulation') return <Zap className="w-4 h-4 text-[#fde047] shrink-0" />;
-  if (id === 'sunder_mind') return <Zap className="w-4 h-4 text-[#e879f9] shrink-0" />;
-  if (id === 'teleportation') return <Sparkles className="w-4 h-4 text-[#d8b4fe] shrink-0" />;
-  if (id === 'cryo_glands') return <Sparkles className="w-4 h-4 text-[#67e8f9] shrink-0" />;
-  if (id === 'clairvoyance') return <Sparkles className="w-4 h-4 text-[#c084fc] shrink-0" />;
-  if (id === 'corrosive_gas') return <Droplets className="w-4 h-4 text-[#a3e635] shrink-0" />;
-  if (id === 'mental_mirror') return <Shield className="w-4 h-4 text-[#e879f9] shrink-0" />;
-  if (id === 'force_wall') return <Shield className="w-4 h-4 text-[#22d3ee] shrink-0" />;
-  return <Heart className="w-4 h-4 text-[#38bdf8] shrink-0" />;
-}
 
 // Actor sprites are rasterized and cached natively in src/utils/tob/tobActorSprites.ts.
 
@@ -587,40 +572,28 @@ const EffectChips: React.FC<{ chips: EffectChip[] }> = ({ chips }) => {
   );
 };
 
-/** Compact action button for the bottom dock: shrinks and truncates rather than pushing siblings off-screen. */
-const DockBtn: React.FC<{
-  icon?: React.ReactNode;
-  label: string;
-  status?: string;
-  hotkey?: string;
-  state: 'ready' | 'active' | 'disabled';
-  accent: string;
-  title?: string;
-  onClick: () => void;
-}> = ({ icon, label, status, hotkey, state, accent, title, onClick }) => (
-  <button
-    type="button"
-    disabled={state === 'disabled'}
-    onClick={onClick}
-    title={title}
-    className={`flex-[0_1_auto] min-w-0 max-w-[210px] h-full px-1.5 border flex items-center gap-1.5 text-left text-[11px] leading-none overflow-hidden transition-colors ${
-      state === 'active'
-        ? 'bg-[#1c2b3a] border-[#fde047] text-white'
-        : state === 'ready'
-          ? 'bg-[#0e2228] hover:bg-[#163640] border-[#2d6270] cursor-pointer'
-          : 'bg-[#081418] border-[#18333b] text-[#4d6e75] cursor-not-allowed'
-    }`}
-  >
-    {icon && <span className={`shrink-0 flex items-center ${state === 'disabled' ? 'opacity-40' : ''}`}>{icon}</span>}
-    <span className="font-bold truncate min-w-0 capitalize" style={state === 'disabled' ? undefined : { color: accent }}>
-      {label}
-    </span>
-    {status && <span className="text-[10px] text-[#92b8c2] shrink-0 whitespace-nowrap">{status}</span>}
-    {hotkey && (
-      <span className="ml-auto shrink-0 text-[9px] px-1 bg-[#071216] border border-[#2a5660] text-[#fde047]">{hotkey}</span>
-    )}
-  </button>
-);
+/** Action-bar names, at most ACTION_LABEL_MAX characters so they always fit; tooltips carry the full name. */
+const ABILITY_BAR_LABELS: Partial<Record<MutationId, string>> = {
+  light_manipulation: 'Light Beam',
+  teleportation: 'Teleport',
+  beguiling: 'Beguile',
+  electrical_generation: 'Discharge',
+  force_bubble: 'Bubble',
+  phasing: 'Phase',
+  domination: 'Dominate',
+  temporal_fugue: 'Fugue',
+  spore_bellows: 'Spores',
+  dowsing: 'Dowse',
+  kinetic_lash: 'Lash',
+  dread_hymn: 'Dread Hymn',
+  borrowed_years: 'Borrow Yrs',
+  cryo_glands: 'Cryo',
+  corrosive_gas: 'Gas Cloud',
+  sunder_mind: 'Sunder',
+  clairvoyance: 'Scry',
+  mental_mirror: 'Mirror',
+  force_wall: 'Force Wall',
+};
 
 /** Icon + keycap pill for the top ribbon; the tooltip carries the full name. */
 const NavPill: React.FC<{
@@ -1143,7 +1116,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
 
   const applyUpdate = useCallback((updater: (prev: TobGameState) => TobGameState) => {
     setGame((prev) => {
-      const next = updater(prev);
+      const next = noteBurdenChange(prev, updater(prev));
       if (next !== prev && next.pendingAudio.length > 0) {
         playTobAudioCues(next.pendingAudio);
       }
@@ -1295,6 +1268,10 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
 
   const triggerChargeVerb = useCallback(() => {
     if (game.viewMode !== 'local' || game.gameOver) return;
+    if (isOverburdened(game.player)) {
+      applyUpdate((prev) => performCharge(prev));
+      return;
+    }
     setAutoExploring(false);
     setAutoAttacking(false);
     setWalkPath([]);
@@ -1320,6 +1297,10 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
 
   const triggerJukeVerb = useCallback(() => {
     if (game.viewMode !== 'local' || game.gameOver) return;
+    if (isOverburdened(game.player)) {
+      applyUpdate((prev) => performJuke(prev, 0, 0));
+      return;
+    }
     setAutoExploring(false);
     setAutoAttacking(false);
     setWalkPath([]);
@@ -1330,7 +1311,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     setTargetingSplashId(null);
     setLookCursor(null);
     setTargetingVerb((cur) => (cur === 'juke' ? null : 'juke'));
-  }, [game]);
+  }, [game, applyUpdate]);
 
   const triggerDisarmVerb = useCallback(() => {
     if (game.viewMode !== 'local' || game.gameOver) return;
@@ -4055,7 +4036,15 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   const av = getActorAV(p);
   const dv = getActorDV(p);
   const ma = getMentalArmor(p);
-  const weapon = getActorWeapon(p);
+  const weapons = getActorWeapons(p);
+  const flurry = Boolean(p.skills?.includes('short_blade_flurry'));
+  const weaponsTitle = weapons
+    .map((w, i) => {
+      const swing =
+        i === 0 ? 'always swings' : `${flurry && w.weaponClass === 'short_blade' ? 90 : 55}% chance to follow, -2 to hit`;
+      return `${w.name}: PV ${w.pv}, ${formatDice(w)} per penetration, ${swing}`;
+    })
+    .join('\n');
   const hpPct = Math.max(0, Math.min(100, (p.hp / p.maxHp) * 100));
   const thirstLabel = p.thirst < 30 ? 'Quenched' : p.thirst < 65 ? 'Thirsty' : 'Parched';
   const thirstColor =
@@ -4159,10 +4148,21 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     if (it.kind === 'limb') return 'Limbs';
     return 'Relics';
   };
-  const packGroups = PACK_CATEGORY_ORDER.map((cat) => ({
-    cat,
-    items: p.inventory.filter((it) => packCategory(it) === cat),
-  })).filter((g) => g.items.length > 0);
+  // One order for every item list (pack and both sides of a barter): category, then name.
+  const groupItems = (items: TobItem[]) => {
+    const shown = (it: TobItem) => (it.unidentified ? it.unidentifiedName || 'Strange Artifact' : it.name);
+    return PACK_CATEGORY_ORDER.map((cat) => ({
+      cat,
+      items: items.filter((it) => packCategory(it) === cat).sort((a, b) => shown(a).localeCompare(shown(b))),
+    })).filter((g) => g.items.length > 0);
+  };
+  const tradeGroupHead = (cat: string, count: number) => (
+    <div className="flex items-center justify-between px-1 pt-1 text-[10px] font-bold uppercase tracking-[0.16em] text-[#5e8089]">
+      <span>{cat}</span>
+      <span className="font-normal tracking-normal">{count}</span>
+    </div>
+  );
+  const packGroups = groupItems(p.inventory);
   const packItems = packGroups.flatMap((g) => g.items);
 
   const itemStatLine = (it: TobItem): string => {
@@ -4581,7 +4581,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       ? [{ key: 'oath', label: 'OATHBREAKER', tone: '#ef4444', title: 'You slew a water-sib. All factions distrust you.' }]
       : []),
     ...(isOverburdened(p)
-      ? [{ key: 'over', label: 'OVERBURDENED', tone: '#ef4444', title: 'Carrying too much: Quickness is halved.' }]
+      ? [{ key: 'over', label: 'OVERBURDENED', tone: '#ef4444', title: 'Carrying too much: every step takes twice as long, overworld legs too. No Sprint, Charge or Juke. Attacks are not slowed.' }]
       : []),
     ...(dominationStatus
       ? [{ key: 'dominating', label: `PILOTING ${dominationStatus.turnsLeft}t`, tone: '#e879f9', title: `Dominating ${dominationStatus.hostName}. Press R to return.` }]
@@ -4636,8 +4636,6 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   const moveSpeed = getActorMoveSpeed(p);
   const openQuests = (game.quests || []).filter((q) => !q.completed).length;
   const buildPoints = (p.attributePoints ?? 0) + (p.skillPoints ?? 0) + (p.genotype === 'mutant' ? p.mutationPoints ?? 0 : 0);
-  // One dock row until the pilgrim has enough abilities to need a second; keyed on count so the map never jitters.
-  const dockRows = p.abilities.length <= 2 ? 1 : 2;
 
   return (
     <div className="w-full h-full bg-[#061013] text-[#e4f1f3] font-mono flex flex-col overflow-hidden select-none relative">
@@ -4747,7 +4745,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
             <Stat
               k="WT"
               tone={isOverburdened(p) ? '#f87171' : carryWt >= carryCap * 0.8 ? '#fde68a' : '#9ec2cb'}
-              title={`Carry Weight: ${carryWt} / ${carryCap} lbs (Water = 0.25 lbs/dram). Overburdened halves Quickness.`}
+              title={`Carry Weight: ${carryWt} / ${carryCap} lbs (water 0.25 lbs a dram, ammunition weighs nothing). Overburdened halves Move Speed and rules out Sprint, Charge and Juke.`}
             >
               {Math.round(carryWt)}/{carryCap}
             </Stat>
@@ -5771,7 +5769,10 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                             {tradeNpc.isMerchant ? 'Sold out.' : `${tradeNpc.name} carries nothing to trade.`}
                           </div>
                         ) : (
-                          tradeStock.map((item) => {
+                          groupItems(tradeStock).map((g) => (
+                          <React.Fragment key={g.cat}>
+                          {tradeGroupHead(g.cat, g.items.length)}
+                          {g.items.map((item) => {
                             const staged = stagedBuyIds.includes(item.id);
                             const prov = getItemProvenance(item, game.sultans);
                             return (
@@ -5817,7 +5818,9 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                                 {renderGearComparison(item, p)}
                               </button>
                             );
-                          })
+                          })}
+                          </React.Fragment>
+                          ))
                         )}
                       </div>
                     </div>
@@ -5826,13 +5829,18 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                     <div className="flex flex-col min-h-0">
                       <div className="px-3 py-1.5 bg-[#061115] border-b border-[#183640] flex items-center justify-between text-[10px] font-bold uppercase tracking-[0.14em] text-[#4ade80] shrink-0">
                         <span>Your Satchel ({p.inventory.length})</span>
-                        <span className="text-[#6e929c] normal-case tracking-normal font-normal">Click to stage</span>
+                        <span className="text-[#6e929c] normal-case tracking-normal font-normal">
+                          <span className={isOverburdened(p) ? 'text-[#f87171]' : undefined}>{carryWt}/{carryCap}#</span> · Click to stage
+                        </span>
                       </div>
                       <div className="flex-1 overflow-y-auto p-2.5 space-y-1.5">
                         {p.inventory.length === 0 ? (
                           <div className="text-xs text-[#5d828a] italic p-1">Nothing to sell.</div>
                         ) : (
-                          p.inventory.filter((item) => !item.questId).map((item) => {
+                          groupItems(p.inventory.filter((item) => !item.questId)).map((g) => (
+                          <React.Fragment key={g.cat}>
+                          {tradeGroupHead(g.cat, g.items.length)}
+                          {g.items.map((item) => {
                             const staged = stagedSellIds.includes(item.id);
                             return (
                               <button
@@ -5854,13 +5862,19 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                                     </span>
                                     {item.isTradeGood && tradeGoodBadge}
                                   </span>
-                                  <span className="text-[#4ade80] font-bold shrink-0">
-                                    {staged ? '✓ ' : ''}+{getTradeSellPrice(item, terms)} dr
+                                  <span className="flex items-center gap-2 shrink-0">
+                                    <span className="text-[10px] text-[#67e8f9]">{itemStatLine(item)}</span>
+                                    <span className="text-[10px] text-[#7fa4ad]">{getItemWeight(item)}#</span>
+                                    <span className="text-[#4ade80] font-bold">
+                                      {staged ? '✓ ' : ''}+{getTradeSellPrice(item, terms)} dr
+                                    </span>
                                   </span>
                                 </div>
                               </button>
                             );
-                          })
+                          })}
+                          </React.Fragment>
+                          ))
                         )}
                       </div>
                     </div>
@@ -7077,10 +7091,18 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                             <div className="text-[#9ec2cb] mt-0.5">
                               <span className="text-[#5eead4]">AV</span> {av} · <span className="text-[#5eead4]">DV</span> {dv} · <span className="text-[#c084fc]">MA</span> {ma} · <span className="text-[#f87171]">HP</span> {p.hp}/{p.maxHp}
                             </div>
-                            <div className="text-[#9ec2cb] truncate mt-0.5">
-                              <span className="text-[#fde68a]">{weapon.name}</span> {weapon.diceCount}d{weapon.diceSides} PV{weapon.pv}
-                            </div>
                           </div>
+                        </div>
+                        {/* Every weapon that swings, not just the main hand */}
+                        <div className="px-2.5 py-1.5 border-b border-[#16313a] shrink-0 text-[11px] leading-[15px]" title={weaponsTitle}>
+                          {weapons.map((w, i) => (
+                            <div key={i} className="flex items-center gap-2">
+                              <span className={`min-w-0 truncate ${i === 0 ? 'text-[#fde68a]' : 'text-[#c9b27a]'}`}>{w.name}</span>
+                              <span className="ml-auto shrink-0 text-[#9ec2cb]">
+                                PV<span className="text-[#5eead4]">{w.pv}</span> {formatDice(w)}
+                              </span>
+                            </div>
+                          ))}
                         </div>
                         <div className="flex-1 min-h-0 overflow-y-auto py-1">
                           {equipRows.map(({ part, prefix }, i) => {
@@ -7517,163 +7539,138 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
               {inspectedLore && <span className="ml-2 italic text-[#7aa4af]">— {inspectedLore}</span>}
             </div>
           )}
-          <div className="shrink-0 flex items-center gap-1.5 text-[#a3c6cf]">
-            <Swords className="w-3.5 h-3.5 text-[#fde68a]" />
-            <strong className="text-[#fde68a]">{weapon.name}</strong> · PV{' '}
-            <strong className="text-[#5eead4]">{weapon.pv}</strong> · {weapon.diceCount}d
-            {weapon.diceSides}
+          <div className="shrink-0 max-w-[62%] overflow-hidden flex items-center gap-2 text-[10px] text-[#a3c6cf]" title={weaponsTitle}>
+            <Swords className="shrink-0 w-3.5 h-3.5 text-[#fde68a]" />
+            {weapons.map((w, i) => (
+              <span key={i} className="shrink-0" data-weapon={i}>
+                <strong className={i === 0 ? 'text-[#fde68a]' : 'text-[#c9b27a]'}>{shortWeaponName(w.name)}</strong>{' '}
+                PV<strong className="text-[#5eead4]">{w.pv}</strong> {formatDice(w)}
+              </span>
+            ))}
           </div>
         </div>
 
-        {/* Action dock: abilities, then weapon, target lock and combat verbs. Pills shrink, never overflow. */}
+        {/* Action bar (Phase 15): fixed two-row grid of identical cells, see TobActionBar. */}
         {(() => {
-          const lockedT = getLockedHostileTarget(game);
-          const chargeCd = p.combatCooldowns?.charge ?? 0;
-          const jukeCd = p.combatCooldowns?.juke ?? 0;
-          const disarmCd = p.combatCooldowns?.disarm ?? 0;
+          const local = game.viewMode === 'local' && !game.gameOver;
+          const lockedT = local ? getLockedHostileTarget(game) : null;
+          const hostileSeen = local && hasVisibleHostile(game);
+          const heavy = isOverburdened(p);
+          const heavyTip = 'Overburdened: drop, sell or scrap weight first.';
           const missile = getPlayerMissileWeapon(p);
-          const missileAmmoKind = getMissileAmmoKind(missile);
-          const missileAmmo = getActorAmmoCount(p, missileAmmoKind);
+          const ammoKind = getMissileAmmoKind(missile);
+          const ammo = getActorAmmoCount(p, ammoKind);
           const stance = p.stance ?? 'dueling';
-          return (
-            <div className={`px-2 py-[3px] flex gap-1 overflow-hidden ${dockRows === 1 ? 'h-[28px]' : 'h-[50px] flex-col'}`}>
-                {/* Abilities */}
-                <div className={dockRows === 1 ? 'contents' : 'flex-1 min-h-0 flex gap-1'}>
-                  {p.abilities.map((ab, idx) => {
-                    const def = MUTATION_DEFS[ab.id];
-                    const ready = ab.cooldownLeft === 0 && (ab.maxCharges === 0 || ab.charges > 0);
-                    return (
-                      <DockBtn
-                        key={ab.id}
-                        icon={renderAbilityIcon(ab.id)}
-                        label={def.name}
-                        status={ab.cooldownLeft > 0 ? `CD ${ab.cooldownLeft}t` : ab.maxCharges > 0 ? `${ab.charges}/${ab.maxCharges}` : ''}
-                        hotkey={idx < 9 ? String(idx + 1) : undefined}
-                        state={targetingAbility === ab.id ? 'active' : ready ? 'ready' : 'disabled'}
-                        accent="#d8b4fe"
-                        title={`${def.name}: ${def.summary}`}
-                        onClick={() => beginTargeting(ab.id)}
-                      />
-                    );
-                  })}
-                </div>
-
-                {/* Missile weapon, stance, target lock, combat verbs, movement */}
-                <div className={dockRows === 1 ? 'contents' : 'flex-1 min-h-0 flex gap-1'}>
-                  <DockBtn
-                    icon={<Crosshair className="w-3.5 h-3.5 text-[#f87171] shrink-0" />}
-                    label={missile?.name || 'No Missile'}
-                    status={
-                      missile
-                        ? `${missileAmmo} ${missileAmmoKind === 'arrow' ? 'arr' : missileAmmoKind === 'slug' ? 'slugs' : 'cells'}`
-                        : ''
-                    }
-                    hotkey="X"
-                    state={targetingMissile ? 'active' : missile && missileAmmo > 0 ? 'ready' : 'disabled'}
-                    accent="#f87171"
-                    title={
-                      missile
-                        ? `Fire ${missile.name} — ${missileAmmo} ${AMMO_LABELS[missileAmmoKind]} (X)`
-                        : 'No missile weapon equipped (X)'
-                    }
-                    onClick={beginMissileTargeting}
-                  />
-                  {p.skills?.includes('long_blade_stance') && (
-                    <DockBtn
-                      icon={<Swords className="w-3.5 h-3.5 text-[#93c5fd] shrink-0" />}
-                      label={stance}
-                      status={stance === 'defensive' ? '+1AV +2DV' : stance === 'dueling' ? '+2Hit +1PV' : '+2PV +2DMG'}
-                      hotkey="V"
-                      state="ready"
-                      accent="#93c5fd"
-                      title="Cycle Long Blade Stance (V)"
-                      onClick={() => applyUpdate((prev) => performCycleStance(prev))}
-                    />
-                  )}
-                  <div
-                    className="flex-[0_1_auto] min-w-[150px] max-w-[240px] h-full px-1.5 border border-[#4c2432] bg-[#160b10] flex items-center gap-1 text-[10px]"
-                    title={lockedT ? `${lockedT.name} ${lockedT.hp}/${lockedT.maxHp}` : 'No target locked (Tab to cycle, Alt for overlay)'}
-                  >
-                    <span className="font-bold uppercase text-[#fda4af] truncate min-w-0">
-                      {lockedT ? lockedT.name : 'No Target'}
-                    </span>
-                    {lockedT && <span className="text-[#cbd5e1] shrink-0">{lockedT.hp}/{lockedT.maxHp}</span>}
-                    <span className="ml-auto flex items-center gap-0.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => applyUpdate((prev) => performCycleTargetLock(prev))}
-                        className="px-1 bg-[#2a1219] hover:bg-[#3f1a24] border border-[#7f2d42] text-[#fda4af] cursor-pointer"
-                        title="Cycle Sticky Target Lock (Tab)"
-                      >
-                        TAB
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => applyUpdate((prev) => performAttackNearest(prev))}
-                        className="px-1 bg-[#1e293b] hover:bg-[#334155] border border-[#475569] text-[#f8fafc] cursor-pointer"
-                        title="Attack Nearest Visible Hostile (Shift+A)"
-                      >
-                        ⇧A
-                      </button>
-                      <button
-                        type="button"
-                        onClick={toggleAutoAttack}
-                        className={`px-1 border cursor-pointer ${autoAttacking ? 'bg-[#7f1d1d] border-[#f87171] text-white font-bold' : 'bg-[#1e293b] hover:bg-[#334155] border-[#475569] text-[#fca5a5]'}`}
-                        title="Toggle Auto-Attack Locked Target (Ctrl+A)"
-                      >
-                        ^A
-                      </button>
-                    </span>
-                  </div>
-                  <DockBtn
-                    label="Charge"
-                    status={chargeCd > 0 ? `CD ${chargeCd}t` : '+2PV'}
-                    hotkey="⇧C"
-                    state={targetingVerb === 'charge' ? 'active' : chargeCd > 0 ? 'disabled' : 'ready'}
-                    accent="#fef08a"
-                    title={COMBAT_VERB_DEFS.charge.summary}
-                    onClick={triggerChargeVerb}
-                  />
-                  <DockBtn
-                    label="Juke"
-                    status={targetingVerb === 'juke' ? 'Dir?' : jukeCd > 0 ? `CD ${jukeCd}t` : '0t'}
-                    hotkey="⇧J"
-                    state={targetingVerb === 'juke' ? 'active' : jukeCd > 0 ? 'disabled' : 'ready'}
-                    accent="#bae6fd"
-                    title={COMBAT_VERB_DEFS.juke.summary}
-                    onClick={triggerJukeVerb}
-                  />
-                  <DockBtn
-                    label="Disarm"
-                    status={disarmCd > 0 ? `CD ${disarmCd}t` : ''}
-                    hotkey="⇧D"
-                    state={targetingVerb === 'disarm' ? 'active' : disarmCd > 0 ? 'disabled' : 'ready'}
-                    accent="#fdba74"
-                    title={COMBAT_VERB_DEFS.disarm.summary}
-                    onClick={triggerDisarmVerb}
-                  />
-                  <DockBtn
-                    icon={<FastForward className="w-3.5 h-3.5 text-[#5eead4] shrink-0" />}
-                    label="Sprint"
-                    status={p.sprintTurns > 0 ? `${p.sprintTurns}t` : p.sprintCooldown > 0 ? `CD ${p.sprintCooldown}t` : ''}
-                    hotkey="P"
-                    state={p.sprintTurns > 0 ? 'active' : p.sprintCooldown === 0 ? 'ready' : 'disabled'}
-                    accent="#5eead4"
-                    title="Toggle Sprint (P)"
-                    onClick={() => applyUpdate((prev) => performToggleSprint(prev))}
-                  />
-                  <DockBtn
-                    icon={<Hourglass className="w-3.5 h-3.5 text-[#9ab7be] shrink-0" />}
-                    label="Wait"
-                    hotkey="SPC"
-                    state="ready"
-                    accent="#e4f1f3"
-                    title="Pass 1 turn (Space)"
-                    onClick={() => applyUpdate((prev) => performWait(prev))}
-                  />
-                </div>
-            </div>
-          );
+          const hasStance = Boolean(p.skills?.includes('long_blade_stance'));
+          const verb = (
+            id: 'charge' | 'juke' | 'disarm',
+            label: string,
+            k: string,
+            idle: string,
+            onClick: () => void
+          ): ActionCellSpec => {
+            const cd = p.combatCooldowns?.[id] ?? 0;
+            const tooHeavy = heavy && id !== 'disarm';
+            const aiming = targetingVerb === id;
+            return {
+              id,
+              k,
+              label,
+              status: tooHeavy ? 'heavy' : aiming ? 'aim' : cd > 0 ? `${cd}t` : idle,
+              state: !local || tooHeavy ? 'off' : aiming ? 'active' : cd > 0 ? 'cooling' : 'ready',
+              title: `${COMBAT_VERB_DEFS[id].summary}${tooHeavy ? ` ${heavyTip}` : ''} (${k})`,
+              onClick,
+            };
+          };
+          const abilities: ActionCellSpec[] = p.abilities.map((ab, i) => {
+            const def = MUTATION_DEFS[ab.id];
+            const cooling = ab.cooldownLeft > 0 || (ab.maxCharges > 0 && ab.charges <= 0);
+            return {
+              id: ab.id,
+              k: i < ABILITY_SLOTS ? String(i + 1) : '',
+              label: ABILITY_BAR_LABELS[ab.id] ?? def.name,
+              status: ab.cooldownLeft > 0 ? `${ab.cooldownLeft}t` : ab.maxCharges > 0 ? `${ab.charges}/${ab.maxCharges}` : '',
+              state: !local ? 'off' : targetingAbility === ab.id ? 'active' : cooling ? 'cooling' : 'ready',
+              kind: 'ability',
+              title: `${def.name}: ${def.summary}`,
+              onClick: () => beginTargeting(ab.id),
+            };
+          });
+          const commands: ActionCellSpec[] = [
+            {
+              id: 'target',
+              k: 'TAB',
+              span: 2,
+              label: lockedT ? lockedT.name : 'No target',
+              status: lockedT ? `${lockedT.hp}/${lockedT.maxHp}` : '',
+              state: lockedT || hostileSeen ? 'ready' : 'off',
+              kind: lockedT ? 'target' : undefined,
+              gauge: lockedT ? lockedT.hp / Math.max(1, lockedT.maxHp) : undefined,
+              title: lockedT
+                ? `Target: ${lockedT.name} ${lockedT.hp}/${lockedT.maxHp}. Next target (Tab), overlay (Alt)`
+                : 'No target locked. Cycle targets (Tab), overlay (Alt)',
+              onClick: () => applyUpdate((prev) => performCycleTargetLock(prev)),
+            },
+            {
+              id: 'attack',
+              k: '⇧A',
+              label: 'Attack',
+              state: hostileSeen ? 'ready' : 'off',
+              title: 'Attack or close on the nearest visible hostile (Shift+A)',
+              onClick: () => applyUpdate((prev) => performAttackNearest(prev)),
+            },
+            {
+              id: 'auto',
+              k: '^A',
+              label: 'Auto',
+              status: autoAttacking ? 'on' : '',
+              state: autoAttacking ? 'active' : hostileSeen ? 'ready' : 'off',
+              title: 'Keep attacking the locked target until something changes (Ctrl+A)',
+              onClick: toggleAutoAttack,
+            },
+            {
+              id: 'fire',
+              k: kc('x'),
+              label: 'Fire',
+              status: missile ? String(ammo) : '',
+              state: !local || !missile || ammo <= 0 ? 'off' : targetingMissile ? 'active' : 'ready',
+              title: missile
+                ? `Fire ${missile.name}: PV${missile.basePV ?? 5} ${formatDice({ diceCount: missile.diceCount ?? 1, diceSides: missile.diceSides ?? 6, dmgBonus: missile.dmgBonus })}, ${ammo} ${AMMO_LABELS[ammoKind]} (${kc('x')})`
+                : 'No missile weapon equipped',
+              onClick: beginMissileTargeting,
+            },
+            {
+              id: 'stance',
+              k: kc('v'),
+              label: hasStance ? stance.charAt(0).toUpperCase() + stance.slice(1) : 'Stance',
+              state: local && hasStance ? 'ready' : 'off',
+              title: hasStance
+                ? `${stance} stance: ${stance === 'defensive' ? '+1 AV, +2 DV' : stance === 'dueling' ? '+2 Hit, +1 PV' : '+2 PV, +2 damage, -2 DV'} with long blades. Next stance (${kc('v')})`
+                : 'Learn Long Blade Stances in Skills to use this',
+              onClick: () => applyUpdate((prev) => performCycleStance(prev)),
+            },
+            verb('charge', 'Charge', '⇧C', '+2PV', triggerChargeVerb),
+            verb('juke', 'Juke', '⇧J', 'free', triggerJukeVerb),
+            verb('disarm', 'Disarm', '⇧D', '', triggerDisarmVerb),
+            {
+              id: 'sprint',
+              k: kc('p'),
+              label: 'Sprint',
+              status: heavy ? 'heavy' : p.sprintTurns > 0 ? `${p.sprintTurns}t` : p.sprintCooldown > 0 ? `${p.sprintCooldown}t` : '',
+              state: !local || heavy ? 'off' : p.sprintTurns > 0 ? 'active' : p.sprintCooldown > 0 ? 'cooling' : 'ready',
+              title: heavy ? `Sprint. ${heavyTip}` : `Sprint: +100 Move Speed for a few turns (${kc('p')})`,
+              onClick: () => applyUpdate((prev) => performToggleSprint(prev)),
+            },
+          ];
+          const wait: ActionCellSpec = {
+            id: 'wait',
+            k: 'SPC',
+            label: 'Wait',
+            state: local ? 'ready' : 'off',
+            title: 'Pass one turn (Space)',
+            onClick: () => applyUpdate((prev) => performWait(prev)),
+          };
+          return <TobActionBar abilities={abilities} wait={wait} commands={commands} />;
         })()}
       </div>
     </div>
