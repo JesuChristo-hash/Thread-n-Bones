@@ -1,31 +1,19 @@
-const CACHE_NAME = 'thread-bones-assets-v6';
-
-self.addEventListener('install', () => self.skipWaiting());
-self.addEventListener('activate', (e) => {
-  e.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
-    ).then(() => self.clients.claim())
-  );
+self.addEventListener('install', () => {
+  self.skipWaiting();
 });
 
-self.addEventListener('fetch', (e) => {
-  if (e.request.method !== 'GET') return;
-  const url = new URL(e.request.url);
+self.addEventListener('activate', (event) => {
+  event.waitUntil(self.clients.claim());
+});
 
-  if (url.pathname.startsWith('/assets/')) {
-    e.respondWith(
-      caches.open(CACHE_NAME).then(async (cache) => {
-        const cached = await cache.match(e.request, { ignoreSearch: true });
-        if (cached) return cached;
-        let fresh = await fetch(e.request);
-        if (fresh.status === 503 || fresh.status === 429) {
-          await new Promise((r) => setTimeout(r, 300 + Math.random() * 400));
-          fresh = await fetch(e.request);
-        }
-        if (fresh.ok) cache.put(e.request, fresh.clone());
-        return fresh;
-      }).catch(() => new Response('', { status: 408 }))
-    );
-  }
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+      for (const client of clients) {
+        if ('focus' in client) return client.focus();
+      }
+      if (self.clients.openWindow) return self.clients.openWindow('/?tiles');
+    })
+  );
 });

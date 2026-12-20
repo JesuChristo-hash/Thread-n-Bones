@@ -54,6 +54,29 @@ type TileRecord = Record<string, Tile>;
 
 const STORAGE_KEY = 'tnb_scrabble_recent_v1';
 
+async function sendTurnNotification(title: string, body: string, tag: string) {
+  if (typeof window === 'undefined' || !('Notification' in window) || Notification.permission !== 'granted') {
+    return;
+  }
+  try {
+    if ('serviceWorker' in navigator) {
+      const reg =
+        (await navigator.serviceWorker.getRegistration('/sw.js')) ||
+        (await navigator.serviceWorker.register('/sw.js'));
+      await navigator.serviceWorker.ready;
+      await reg.showNotification(title, { body, tag });
+      return;
+    }
+  } catch {
+    // fall through to desktop Notification constructor
+  }
+  try {
+    new Notification(title, { body, tag });
+  } catch {
+    // ignore restricted contexts
+  }
+}
+
 function playTurnChime() {
   try {
     const AudioCtx =
@@ -411,6 +434,7 @@ export default function ScrabbleScreen({ onExit, initialRoomCode }: ScrabbleScre
     if (Notification.permission === 'granted') {
       setNotifyEnabled(true);
       showToast('Turn alerts enabled.');
+      sendTurnNotification('Bone & Tile', 'Turn alerts are active.', 'scrabble-test');
       return;
     }
     if (Notification.permission === 'denied') {
@@ -422,6 +446,7 @@ export default function ScrabbleScreen({ onExit, initialRoomCode }: ScrabbleScre
       if (perm === 'granted') {
         setNotifyEnabled(true);
         showToast('Turn alerts enabled.');
+        sendTurnNotification('Bone & Tile', 'Turn alerts are active.', 'scrabble-test');
       } else {
         showToast('Notifications not granted.');
       }
@@ -452,15 +477,12 @@ export default function ScrabbleScreen({ onExit, initialRoomCode }: ScrabbleScre
           : `${last.playerName}: ${last.words.join(', ')}`;
       showToast(gameState.status === 'FINISHED' ? `Game Over — ${summary}` : `${summary} — Your turn!`);
 
-      if (notifyEnabled && 'Notification' in window && Notification.permission === 'granted') {
-        try {
-          new Notification(
-            gameState.status === 'FINISHED' ? 'Bone & Tile — Match Complete' : 'Bone & Tile — Your Turn',
-            { body: summary, tag: `scrabble-${roomCode}` }
-          );
-        } catch {
-          // ignore notification constructor errors on restricted mobile contexts
-        }
+      if (notifyEnabled) {
+        sendTurnNotification(
+          gameState.status === 'FINISHED' ? 'Bone & Tile — Match Complete' : 'Bone & Tile — Your Turn',
+          summary,
+          `scrabble-${roomCode}`
+        );
       }
     }
   }, [mode, gameState, mySeat, notifyEnabled, roomCode, showToast]);
@@ -1445,9 +1467,6 @@ export default function ScrabbleScreen({ onExit, initialRoomCode }: ScrabbleScre
                 {copiedCode ? 'COPIED' : roomCode}
               </button>
             )}
-            <span className="text-[11px] text-stone-400 whitespace-nowrap">
-              Bag: <strong className="text-stone-200">{gameState.bag.length}</strong>
-            </span>
           </div>
 
           <div className="flex items-center gap-1.5">
@@ -1510,7 +1529,12 @@ export default function ScrabbleScreen({ onExit, initialRoomCode }: ScrabbleScre
         <div
           className={`${isDesktop ? 'hidden' : 'flex'} shrink-0 bg-stone-950 border-b border-stone-800/80 px-2.5 py-1 items-center justify-between gap-2 text-[11px] z-20`}
         >
-          <div className="truncate text-stone-300">
+          <div className="flex items-center gap-2 min-w-0 text-stone-300">
+            <span className="text-stone-400 whitespace-nowrap shrink-0">
+              Bag: <strong className="text-stone-200">{gameState.bag.length}</strong>
+            </span>
+            <span className="text-stone-700 shrink-0">•</span>
+            <div className="truncate">
             {gameState.status === 'FINISHED' ? (
               <span className="text-amber-300 font-semibold">
                 {gameState.winner === 'TIE'
@@ -1526,6 +1550,7 @@ export default function ScrabbleScreen({ onExit, initialRoomCode }: ScrabbleScre
                 Waiting on <strong className="text-stone-200">{activePlayer.name}</strong>
               </span>
             )}
+            </div>
           </div>
 
           <div className="flex items-center gap-1 shrink-0">
