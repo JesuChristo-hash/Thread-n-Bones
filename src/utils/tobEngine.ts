@@ -4860,6 +4860,9 @@ function generateStratumMap(
       carveInward(0, cy + off, 1, 0);
       carveInward(MAP_W - 1, cy + off, -1, 0);
     }
+    // A trailhead or border opening can end short of open ground and leave a stub cut off from the map.
+    // Join every such pocket to the largest region of open ground.
+    for (const c of joinStrandedBorderPockets(tiles)) built.floorCoords.push(c);
   }
 
   return {
@@ -17899,6 +17902,136 @@ function applyWillpowerCooldown(actor: TobActor, baseCooldown: number): number {
 const BLOCKED_ZONE_TILE_KINDS = new Set<string>(['wall', 'pillar', 'shrine', 'door', 'vault_door', 'furniture']);
 function isZoneTileWalkable(tile: TileCell | undefined): boolean {
   return Boolean(tile && !BLOCKED_ZONE_TILE_KINDS.has(tile.kind) && (tile.forceWallTurns ?? 0) <= 0);
+}
+
+/**
+ * Phase 24B: joins every open pocket that touches the map's border to the largest region of open ground,
+ * by the cheapest carve through plain walls (open ground ~0, rock 1, a framed town's footprint 60). Only
+ * `wall` tiles are carved and never on the border itself. No RNG. Returns the cells it opened.
+ */
+function joinStrandedBorderPockets(tiles: TileCell[]): GridPoint[] {
+  const W = MAP_W;
+  const H = MAP_H;
+  const n = W * H;
+  const open = (i: number) => isWalkableTile(tiles[i].kind) || tiles[i].kind === 'door';
+  const onBorder = (i: number) => {
+    const x = i % W;
+    const y = Math.floor(i / W);
+    return x === 0 || y === 0 || x === W - 1 || y === H - 1;
+  };
+  const steps = [1, -1, W, -W];
+  const neighbours = (i: number) => {
+    const x = i % W;
+    return steps.filter((d) => {
+      const j = i + d;
+      return j >= 0 && j < n && !(d === 1 && x === W - 1) && !(d === -1 && x === 0);
+    }).map((d) => i + d);
+  };
+  const region = new Int32Array(n).fill(-1);
+  const sizes: number[] = [];
+  for (let i = 0; i < n; i++) {
+    if (region[i] !== -1 || !open(i)) continue;
+    const id = sizes.length;
+    let count = 0;
+    const stack = [i];
+    region[i] = id;
+    while (stack.length) {
+      const c = stack.pop()!;
+      count++;
+      for (const j of neighbours(c)) {
+        if (region[j] === -1 && open(j)) {
+          region[j] = id;
+          stack.push(j);
+        }
+      }
+    }
+    sizes.push(count);
+  }
+  if (sizes.length < 2) return [];
+  const main = sizes.indexOf(Math.max(...sizes));
+  const frame = isFramedMap() ? getSetPieceFrame() : null;
+  const inFrame = (i: number) => {
+    if (!frame) return false;
+    const x = i % W;
+    const y = Math.floor(i / W);
+    return x >= frame.ox && y >= frame.oy && x < frame.ox + LEGACY_MAP_W && y < frame.oy + LEGACY_MAP_H;
+  };
+  const stepCost = (i: number) => {
+    if (open(i)) return 0.01;
+    if (tiles[i].kind !== 'wall' || onBorder(i)) return Infinity;
+    return inFrame(i) ? 60 : 1;
+  };
+  const carved: GridPoint[] = [];
+  const done = new Set<number>([main]);
+  for (let i = 0; i < n; i++) {
+    const id = region[i];
+    if (id < 0 || done.has(id) || !onBorder(i)) continue;
+    done.add(id);
+    // Dijkstra from the whole pocket to the first cell of the main region.
+    const dist = new Float64Array(n).fill(Infinity);
+    const from = new Int32Array(n).fill(-1);
+    const heap: Array<[number, number]> = [];
+    const push = (d: number, c: number) => {
+      heap.push([d, c]);
+      let k = heap.length - 1;
+      while (k > 0) {
+        const p = (k - 1) >> 1;
+        if (heap[p][0] <= heap[k][0]) break;
+        [heap[p], heap[k]] = [heap[k], heap[p]];
+        k = p;
+      }
+    };
+    const pop = (): [number, number] => {
+      const top = heap[0];
+      const last = heap.pop()!;
+      if (heap.length) {
+        heap[0] = last;
+        let k = 0;
+        for (;;) {
+          const l = 2 * k + 1;
+          const r = l + 1;
+          let m = k;
+          if (l < heap.length && heap[l][0] < heap[m][0]) m = l;
+          if (r < heap.length && heap[r][0] < heap[m][0]) m = r;
+          if (m === k) break;
+          [heap[m], heap[k]] = [heap[k], heap[m]];
+          k = m;
+        }
+      }
+      return top;
+    };
+    for (let c = 0; c < n; c++) {
+      if (region[c] === id) {
+        dist[c] = 0;
+        push(0, c);
+      }
+    }
+    let reached = -1;
+    while (heap.length) {
+      const [d, c] = pop();
+      if (d > dist[c]) continue;
+      if (region[c] === main) {
+        reached = c;
+        break;
+      }
+      for (const j of neighbours(c)) {
+        const nd = d + stepCost(j);
+        if (nd < dist[j]) {
+          dist[j] = nd;
+          from[j] = c;
+          push(nd, j);
+        }
+      }
+    }
+    if (reached < 0) continue;
+    for (let c = reached; c !== -1; c = from[c]) {
+      if (!open(c)) {
+        tiles[c] = { ...tiles[c], kind: 'floor', liquid: null, wallHp: undefined, maxWallHp: undefined };
+        carved.push({ x: c % W, y: Math.floor(c / W) });
+      }
+    }
+  }
+  return carved;
 }
 
 // Phase 24B: 1-to-1 Surface Overworld Edge-Stepping

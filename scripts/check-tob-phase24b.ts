@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import {
   bindStateMap,
+  buildBaseTilesForZone,
+  buildZoneGenContext,
   createInitialTobState,
   DEFAULT_BUILD,
   getMapDims,
@@ -15,7 +17,7 @@ import {
   type TobActor,
   type TobGameState,
 } from "../src/utils/tobEngine";
-import { makeZoneCacheKey, rescaleEdgeEntry } from "../src/utils/tob/tobZones";
+import { getSubScreenBiome, makeZoneCacheKey, rescaleEdgeEntry } from "../src/utils/tob/tobZones";
 
 let passed = 0;
 function check(name: string, fn: () => void) {
@@ -213,6 +215,63 @@ check("Entering a new tile marks only that tile visited and preserves zone delta
   next.player.x = 0;
   const back = performMoveOrAttack(next, -1, 0);
   assert.equal(back.tiles[markIdx].kind, "rubble", "Origin zone delta preserved on return");
+});
+
+check("Every open border cell of a 64x40 surface map reaches the main open ground, and every edge has one", () => {
+  const s = createInitialTobState("PHASE24B-REACH", DEFAULT_BUILD);
+  const W = SURFACE_MAP_W;
+  const H = SURFACE_MAP_H;
+  const open = (k: string) => isWalkableTile(k as never) || k === "door";
+  let zones = 0;
+  for (let i = 0; i < s.overworld.length; i++) {
+    const t = s.overworld[i];
+    if (i % 3 !== 0 && t.biome !== "settlement" && !t.landmarkId && t.biome !== "mountains") continue;
+    const owX = i % OW_W;
+    const owY = Math.floor(i / OW_W);
+    const biome = getSubScreenBiome(t.biome, 1, 1, t.originBiome) as typeof t.biome;
+    const tiles = buildBaseTilesForZone(s.seed, owX, owY, 1, 1, 0, biome, buildZoneGenContext(t, s.sultans, 1, 1), { w: W, h: H });
+    const region = new Int32Array(W * H).fill(-1);
+    const sizes: number[] = [];
+    for (let k = 0; k < W * H; k++) {
+      if (region[k] !== -1 || !open(tiles[k].kind)) continue;
+      const id = sizes.length;
+      let count = 0;
+      const stack = [k];
+      region[k] = id;
+      while (stack.length) {
+        const c = stack.pop()!;
+        count++;
+        const x = c % W;
+        const y = Math.floor(c / W);
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const ax = x + dx;
+          const ay = y + dy;
+          if (ax < 0 || ay < 0 || ax >= W || ay >= H) continue;
+          const a = ay * W + ax;
+          if (region[a] === -1 && open(tiles[a].kind)) {
+            region[a] = id;
+            stack.push(a);
+          }
+        }
+      }
+      sizes.push(count);
+    }
+    const main = sizes.indexOf(Math.max(...sizes));
+    const edges = [0, 0, 0, 0];
+    for (let k = 0; k < W * H; k++) {
+      const x = k % W;
+      const y = Math.floor(k / W);
+      if (!(x === 0 || y === 0 || x === W - 1 || y === H - 1) || !open(tiles[k].kind)) continue;
+      assert.equal(region[k], main, `Stranded border cell ${x},${y} in ${t.biome} zone ${owX},${owY}`);
+      if (y === 0) edges[0]++;
+      if (y === H - 1) edges[1]++;
+      if (x === 0) edges[2]++;
+      if (x === W - 1) edges[3]++;
+    }
+    assert.ok(edges.every((e) => e > 0), `Zone ${owX},${owY} (${t.biome}) lacks a reachable edge: N/S/W/E ${edges.join("/")}`);
+    zones++;
+  }
+  assert.ok(zones > 300, `sampled ${zones} zones`);
 });
 
 console.log(`\nPhase 24B: ${passed}/${passed} checks passed.`);

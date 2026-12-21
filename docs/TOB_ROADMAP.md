@@ -141,6 +141,12 @@ Qud figures come from wiki.cavesofqud.com; match the depth, keep the prose and l
 - **Screen edges between sizes.** Walking off one map onto a map of another size lands on the matching edge, with the other coordinate scaled (`rescaleEdgeEntry`). Between maps of the same size it lands exactly where it always did.
 - Out of scope, seen along the way: some strata have a down stair walled off from the up stair (2–4% of strata; 40×25 strata had it too). Phase 24B is one-to-one overworld edge-stepping.
 
-Phase 24B (next): one-to-one overworld edge-stepping.
+## Phase 24B — One-to-one overworld edge-stepping (done)
+
+- **The surface was a 3×3 grid of screens per overworld tile.** Walking off a surface map now enters the neighbouring overworld tile directly; there are no more sub-screens for new ground. Strata stay walled in. You cannot cross at the edge of the world or with a hostile in sight. A crossing costs one overworld step of time and water, the same as travelling there on the map. You land on the matching spot of the far edge, nudged to open ground nearby, and your companions come with you. A held key stops at the border, so crossing takes a deliberate tap.
+- **Borders.** 64×40 surface maps are open wherever the ground inside reaches the edge, with a 3-wide trail at the middle of every side. In about 3% of zones (mostly mountains), a trail used to stop short of open ground and leave a dead-end stub. Arriving there left you nowhere to go but back. Every such pocket is now joined to the main ground through plain rock, never through a town or landmark (`joinStrandedBorderPockets`). 40×25 maps and strata are untouched.
+- Out of scope, seen along the way: a crossing charges a full overworld step on top of the turns spent walking the map, so hiking costs more time and water than travelling on the map does; worth judging in a real run. The guard against impassable overworld tiles never fires, since no tile is marked impassable.
+
+Next: a full unassisted run before the next phase is chosen.
 
 Order: 16 changes combat fairness and 17 changes difficulty, so both come before adding companions, mods and items that would need rebalancing.
