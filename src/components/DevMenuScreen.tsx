@@ -1135,7 +1135,7 @@ export default function DevMenuScreen({
                   <div className="text-[10.5px] text-[#9c92a8] mt-0.5">
                     {vowsUnlocked
                       ? 'Unbound — Ritual Vows & Lineage unlocks are active.'
-                      : 'Sealed — Seed 6 deck clears + Bone Lord kill to unseal all 10 vows.'}
+                      : 'Sealed — Seed 6 deck clears + Bone Lord kill to unseal every vow.'}
                   </div>
                 </div>
                 <button
@@ -1183,7 +1183,7 @@ export default function DevMenuScreen({
                         return next;
                       });
                       triggerSfx('victory');
-                      addLog('[DEV] All 10 Ritual Vows unbound (6 deck clears seeded).');
+                      addLog('[DEV] All Ritual Vows unbound (6 deck clears seeded).');
                     }
                   }}
                   className={`px-3.5 py-1.5 border text-[10px] font-bold uppercase tracking-[0.16em] transition-colors cursor-pointer ${
@@ -1204,8 +1204,8 @@ export default function DevMenuScreen({
                   </div>
                   <div className="text-[10.5px] text-[#9c92a8] mt-0.5">
                     {ascended
-                      ? '18/18 Unsealed — Ascended Splash Screen & 8th Forbidden Lineage active.'
-                      : `${unlockedAchievementCount}/${ACHIEVEMENTS.length} unsealed — Unlocks Ascended Splash & Forbidden Deck at 100%.`}
+                      ? `${ACHIEVEMENTS.length}/${ACHIEVEMENTS.length} Unsealed — Ascended Splash Screen, Soundtrack & Forbidden Lineage active.`
+                      : `${unlockedAchievementCount}/${ACHIEVEMENTS.length} unsealed — Ascended Splash & Soundtrack at 100%; the Forbidden Deck comes with Master of Lineages.`}
                   </div>
                 </div>
                 <button
@@ -1248,7 +1248,7 @@ export default function DevMenuScreen({
                         return next;
                       });
                       triggerSfx('victory');
-                      addLog('[DEV] All 18 Achievements unsealed (100% Ascended).');
+                      addLog(`[DEV] All ${ACHIEVEMENTS.length} Achievements unsealed (100% Ascended).`);
                     }
                   }}
                   className={`px-3.5 py-1.5 border text-[10px] font-bold uppercase tracking-[0.16em] transition-colors cursor-pointer ${

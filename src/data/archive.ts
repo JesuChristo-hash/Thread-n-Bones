@@ -192,6 +192,24 @@ export function recordBossVictory(
   return next;
 }
 
+/**
+ * Credits the deck and its vows the moment the Bone Lord falls, so the clear survives whatever
+ * happens next (a severed New Game +, say). Run totals still wait for the run's end.
+ */
+export function recordFinalClear(
+  prev: PersistentArchive,
+  lineageId: string | null | undefined,
+  activeVowCount: number
+): PersistentArchive {
+  const next: PersistentArchive = {
+    ...prev,
+    clearedLineages: lineageId ? Array.from(new Set([...prev.clearedLineages, lineageId])) : prev.clearedLineages,
+    maxVowsCleared: Math.max(prev.maxVowsCleared || 0, activeVowCount || 0),
+  };
+  saveArchive(next);
+  return next;
+}
+
 export function recordArchiveMilestone(
   prev: PersistentArchive,
   patch: Partial<

@@ -14,7 +14,7 @@ import {
   getCardTribeLabel,
 } from '../data/gameData';
 import { type PersistentArchive } from '../data/archive';
-import { ACHIEVEMENTS, getUnlockedAchievementIds, isAscendedArchive } from '../data/achievements';
+import { ACHIEVEMENTS, getUnlockedAchievementIds, hasMasteredLineages, isAscendedArchive } from '../data/achievements';
 import { renderAchievementIcon } from './AchievementToast';
 import { RitualReliquaryShell } from './BattleFlankUI';
 import { SoundtrackPlayer, type SoundtrackEntry } from './SoundtrackPlayer';
@@ -67,6 +67,7 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
   const unlockedAchievementIds = useMemo(() => getUnlockedAchievementIds(archive), [archive]);
   const unlockedAchievementSet = useMemo(() => new Set(unlockedAchievementIds), [unlockedAchievementIds]);
   const ascendedComplete = useMemo(() => isAscendedArchive(archive), [archive]);
+  const lineagesMastered = useMemo(() => hasMasteredLineages(archive), [archive]);
   const canShowSoundtrack = Boolean(isMainMenu && ascendedComplete);
 
   useEffect(() => {
@@ -565,7 +566,7 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
           const achCount = unlockedAchievementIds.length;
           const achTotal = ACHIEVEMENTS.length;
           const achPct = Math.round((achCount / Math.max(1, achTotal)) * 100);
-          const displayLineages = ascendedComplete
+          const displayLineages = lineagesMastered
             ? [...LINEAGE_LIST, { id: 'forbidden', label: 'Forbidden' }]
             : LINEAGE_LIST;
 
@@ -818,7 +819,7 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
                     /{LINEAGE_LIST.length}
                   </span>
                 </div>
-                <div className={`grid grid-cols-4 ${ascendedComplete ? 'sm:grid-cols-8' : 'sm:grid-cols-7'} gap-1.5`}>
+                <div className={`grid grid-cols-4 ${lineagesMastered ? 'sm:grid-cols-8' : 'sm:grid-cols-7'} gap-1.5`}>
                   {displayLineages.map((lin) => {
                     const proven = archive.clearedLineages.includes(lin.id);
                     const isForbidden = lin.id === 'forbidden';
@@ -880,8 +881,8 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
                     </div>
                     <div className={`text-[11.5px] font-mono mt-0.5 ${ascendedComplete ? 'text-[#e9c881]' : 'text-[#9e94ad]'}`}>
                       {ascendedComplete
-                        ? 'The Ascended Altar shines on the Title Screen, and the 8th Forbidden Lineage is unsealed.'
-                        : 'Unseal all 18 achievements to ascend the Title Altar and unlock the 8th Forbidden Lineage.'}
+                        ? 'The Ascended Altar shines on the Title Screen, and the Soundtrack is unsealed.'
+                        : `Unseal all ${achTotal} achievements to ascend the Title Altar and unlock the Soundtrack.`}
                     </div>
                   </div>
                   <div className={`font-mono text-sm font-bold ${ascendedComplete ? 'text-[#fde68a]' : 'text-[#e2be7d]'}`}>

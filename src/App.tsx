@@ -169,6 +169,7 @@ import {
   loadArchive,
   recordArchiveMilestone,
   recordBossVictory,
+  recordFinalClear,
   recordDiscoveredCards,
   recordRunCompletion,
   resetArchive,
@@ -280,6 +281,8 @@ export interface RunSaveData {
   otkCooldown?: number;
   actMap?: ActMapData | null;
   runSeed?: string;
+  /** The starting deck: a win credits it, so a resumed run has to remember it. */
+  lineage?: string | null;
   activeVows?: VowId[];
   isCampfireSafe?: boolean;
   flockUsedOptions?: string[];
@@ -1504,11 +1507,19 @@ export default function App() {
     if (newlyUnlocked.length > 0) {
       setArchive(next);
       const toasts: AchievementToastPayload[] = newlyUnlocked.map(toToastPayload);
+      if (newlyUnlocked.some((def) => def.id === 'all_lineages')) {
+        toasts.push({
+          id: 'forbidden_lineage_unsealed',
+          title: 'The Forbidden Lineage',
+          description: 'Every Lineage mastered! An 8th deck awaits: choose any three starting creatures.',
+          icon: 'crown',
+        });
+      }
       if (becameAscended) {
         toasts.push({
           id: 'ascended_100_finale',
-          title: 'Ascended Altar & Forbidden Lineage',
-          description: '100% Achievements unsealed! The Title Altar has ascended and the 8th Forbidden Deck awaits.',
+          title: 'The Ascended Altar',
+          description: '100% Achievements unsealed! The Title Altar has ascended and the Soundtrack is yours.',
           icon: 'crown',
           isAscensionFinale: true,
         });
@@ -1518,8 +1529,8 @@ export default function App() {
       enqueueAchievementToasts([
         {
           id: 'ascended_100_finale',
-          title: 'Ascended Altar & Forbidden Lineage',
-          description: '100% Achievements unsealed! The Title Altar has ascended and the 8th Forbidden Deck awaits.',
+          title: 'The Ascended Altar',
+          description: '100% Achievements unsealed! The Title Altar has ascended and the Soundtrack is yours.',
           icon: 'crown',
           isAscensionFinale: true,
         },
@@ -1705,6 +1716,7 @@ export default function App() {
           otkCooldown,
           actMap: bannerUp && actMapRef.current ? { ...actMapRef.current, completedBoss: true } : actMapRef.current,
           runSeed: runSeedRef.current,
+          lineage: selectedLineage,
           activeVows: activeVowsRef.current,
           isCampfireSafe,
           flockUsedOptions,
@@ -1736,7 +1748,7 @@ export default function App() {
         console.warn("Auto-save failed:", e);
       }
     }
-  }, [masterDeck, items, totalOverkillDamage, highestOverkill, stage, level, duelsCompleted, totemPieces, activeTotem, currentStageName, startingBones, ouroborosBuffs, catSacrifices, runStats, permanentScaleDebuff, consecutiveOneTurnWins, otkCooldown, actMap, runSeed, activeVows, isCampfireSafe, flockUsedOptions, flockDisappearingRelics, flockBoneDrain, flockScaleDebtBattles, flockExtraSquirrel, flockNoSquirrelTurns, flockStartingScaleBonus, flockHandPenalty, flockSquirrelHealthBonus, flockExtraOpeningCard, flockStartingScalePenalty, flockWorthySquirrels, flockNoStartingSquirrel, bloodPacts, screen, dungeonSession?.mode, megaLockDepth, choiceCards, choiceRerollsLeft]);
+  }, [masterDeck, items, totalOverkillDamage, highestOverkill, stage, level, duelsCompleted, totemPieces, activeTotem, currentStageName, startingBones, ouroborosBuffs, catSacrifices, runStats, permanentScaleDebuff, consecutiveOneTurnWins, otkCooldown, actMap, runSeed, selectedLineage, activeVows, isCampfireSafe, flockUsedOptions, flockDisappearingRelics, flockBoneDrain, flockScaleDebtBattles, flockExtraSquirrel, flockNoSquirrelTurns, flockStartingScaleBonus, flockHandPenalty, flockSquirrelHealthBonus, flockExtraOpeningCard, flockStartingScalePenalty, flockWorthySquirrels, flockNoStartingSquirrel, bloodPacts, screen, dungeonSession?.mode, megaLockDepth, choiceCards, choiceRerollsLeft]);
 
   // --- Item Restock & Blood Bank Pricing ---
   const ITEM_COSTS: Record<ItemId, number> = {
@@ -3006,6 +3018,9 @@ export default function App() {
     if (isBossMatch) {
       if (!wasForcedDevBoss) {
         setArchive(prev => recordBossVictory(prev, bossState.type));
+        if (bossState.type === 'BoneLord') {
+          setArchive(prev => recordFinalClear(prev, selectedLineage, activeVowsRef.current.length));
+        }
       }
     }
 
@@ -3244,6 +3259,7 @@ export default function App() {
     handleTalismanPrick,
   } = useDuelInteraction({
     activeTotem,
+    activeVowsRef,
     addLog,
     animateCardDestroy,
     audioEnabled,

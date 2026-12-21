@@ -18,7 +18,7 @@ import { ALL_ITEMS , getCardDisplayName , getCardTribeLabel , getItemArtUrl } fr
 import MapScreen from '../components/MapScreen';
 import { getLapName } from '../engine/gameRules';
 import { generateActMap, getBossForAct } from '../data/mapGenerator';
-import { createSeededRng } from '../utils/seededRng';
+import { createSeededRng, RITUAL_VOWS } from '../utils/seededRng';
 import { ALL_CARD_LOOKUP, SIGIL_DESCRIPTIONS, getSigilDisplayName, SIGIL_MAPPING, getSigilArtUrl } from '../data/gameData';
 
 export default function EventScreens({ ctx }: { ctx: {
@@ -1291,7 +1291,12 @@ export default function EventScreens({ ctx }: { ctx: {
                       <span className="px-2 lg:px-3 py-0.5 lg:py-1 rounded-[2px] bg-[#1a0d09]/92 border border-[#783422]/80 text-[10.5px] lg:text-[11px] font-mono font-bold uppercase tracking-[0.18em] lg:tracking-[0.22em] text-[#f2b886]">
                         Blessing: {campfireBuffType === 'attack' ? '+1 Power' : '+2 Health'}
                       </span>
-                      {campfireStage > 0 && (
+                      {activeVows.includes('no_safe_campfire') && (
+                        <span className="px-2 py-0.5 lg:py-1 rounded-[2px] border bg-[#240b09]/92 border-red-700/80 text-red-300 text-[10.5px] lg:text-[11px] font-mono font-bold uppercase tracking-[0.14em] lg:tracking-[0.18em]">
+                          Vow — Single Baptism Only
+                        </span>
+                      )}
+                      {campfireStage > 0 && !activeVows.includes('no_safe_campfire') && (
                         <span
                           className={`px-2 py-0.5 lg:py-1 rounded-[2px] border text-[10.5px] lg:text-[11px] font-mono font-bold uppercase tracking-[0.14em] lg:tracking-[0.18em] ${
                             isCampfireSafe
@@ -1512,18 +1517,20 @@ export default function EventScreens({ ctx }: { ctx: {
 
                   {/* Action Buttons — pinned shrink-0 above bottom edge so NEVER clipped on mobile */}
                   <div className="relative z-30 flex flex-wrap items-center justify-center gap-2 lg:gap-3 shrink-0 pb-0.5">
-                    <button
-                      data-campfire-action="baptize"
-                      onClick={applyCampfireWarm}
-                      disabled={campfireCardIdx === null || isEventBusy}
-                      className="px-4 lg:px-7 py-1.5 lg:py-2.5 rounded-[2px] bg-gradient-to-b from-[#3b1610] to-[#1d0a07] hover:from-[#521e15] hover:to-[#290e0a] active:translate-y-[1px] border border-[#b85b3d]/90 hover:border-[#eb8a64] text-[#f7d6bf] hover:text-white font-['Cinzel',_serif] font-bold text-[11.5px] lg:text-xs uppercase tracking-[0.15em] lg:tracking-[0.2em] cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed shadow-[0_8px_20px_rgba(0,0,0,0.88)] transition-all select-none"
-                    >
-                      {campfireHolding
-                        ? 'Submerging...'
-                        : campfireStage === 0
-                          ? `Baptize Creature (${campfireBuffType === 'attack' ? '+1 Power' : '+2 Health'})`
-                          : `Bathe Again (${campfireBuffType === 'attack' ? '+1 Power' : '+2 Health'})`}
-                    </button>
+                    {!(campfireStage > 0 && activeVows.includes('no_safe_campfire')) && (
+                      <button
+                        data-campfire-action="baptize"
+                        onClick={applyCampfireWarm}
+                        disabled={campfireCardIdx === null || isEventBusy}
+                        className="px-4 lg:px-7 py-1.5 lg:py-2.5 rounded-[2px] bg-gradient-to-b from-[#3b1610] to-[#1d0a07] hover:from-[#521e15] hover:to-[#290e0a] active:translate-y-[1px] border border-[#b85b3d]/90 hover:border-[#eb8a64] text-[#f7d6bf] hover:text-white font-['Cinzel',_serif] font-bold text-[11.5px] lg:text-xs uppercase tracking-[0.15em] lg:tracking-[0.2em] cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed shadow-[0_8px_20px_rgba(0,0,0,0.88)] transition-all select-none"
+                      >
+                        {campfireHolding
+                          ? 'Submerging...'
+                          : campfireStage === 0
+                            ? `Baptize Creature (${campfireBuffType === 'attack' ? '+1 Power' : '+2 Health'})`
+                            : `Bathe Again (${campfireBuffType === 'attack' ? '+1 Power' : '+2 Health'})`}
+                      </button>
+                    )}
                     {campfireStage > 0 && (
                       <button
                         data-campfire-action="flee"
@@ -5917,7 +5924,7 @@ export default function EventScreens({ ctx }: { ctx: {
                     const activePacts = flockUsedOptions
                       .map((id) => (FLOCK_OPTIONS as Record<string, any>)[id])
                       .filter(Boolean);
-                    const totalOathCount = activePacts.length + (flockSquirrelHealthBonus > 0 ? 1 : 0);
+                    const totalOathCount = activeVows.length + activePacts.length + (flockSquirrelHealthBonus > 0 ? 1 : 0);
                     return (
                       <div className="flex items-center gap-2.5">
                         <div className="flex items-center bg-[#090605]/95 border border-[#5c4329]/75 p-0.5 rounded-[2px]">
@@ -5975,15 +5982,17 @@ export default function EventScreens({ ctx }: { ctx: {
                       const activePacts = flockUsedOptions
                         .map((id) => (FLOCK_OPTIONS as Record<string, any>)[id])
                         .filter(Boolean);
-                      const hasEntries = activePacts.length > 0 || flockSquirrelHealthBonus > 0;
+                      const swornVows = RITUAL_VOWS.filter((vow) => activeVows.includes(vow.id));
+                      const hasFlockEntries = activePacts.length > 0 || flockSquirrelHealthBonus > 0;
+                      const hasEntries = swornVows.length > 0 || hasFlockEntries;
                       if (!hasEntries) {
                         return (
                           <div className="flex-1 flex flex-col items-center justify-center gap-1.5 text-center px-6">
                             <div className="font-['Cinzel',_serif] italic text-sm text-[#9a8062]">
-                              No flock pacts sworn yet.
+                              No vows or flock pacts sworn.
                             </div>
                             <div className="text-[11px] font-mono text-[#73614d]">
-                              Visit The Zealot&apos;s Flock to bind Blessings and Curses to this run.
+                              Swear Ritual Vows before a run, or visit The Zealot&apos;s Flock to bind Blessings and Curses to this one.
                             </div>
                           </div>
                         );
@@ -5993,6 +6002,34 @@ export default function EventScreens({ ctx }: { ctx: {
                           {flockScaleDebtBattles > 0 && (
                             <div className="shrink-0 self-center px-3.5 py-1.5 rounded-[2px] bg-[#1a0909]/90 border border-[#8a2828]/70 font-['Cinzel',_serif] text-[11.5px] uppercase tracking-[0.2em] text-[#f0b4ac]">
                               Active Debt: -2 Blood Gauge for {flockScaleDebtBattles} more {flockScaleDebtBattles === 1 ? 'battle' : 'battles'}
+                            </div>
+                          )}
+                          {swornVows.length > 0 && (
+                            <div className="shrink-0 flex flex-col gap-2.5">
+                              <div className="text-center font-['Cinzel',_serif] text-[11.5px] font-bold uppercase tracking-[0.26em] text-[#e58b7d]">
+                                Ritual Vows
+                              </div>
+                              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                                {swornVows.map((vow) => (
+                                  <div
+                                    key={vow.id}
+                                    className="relative px-3 py-2 rounded-[2px] bg-[#0f0808]/94 border border-[#6b2a24]/75 text-center overflow-hidden"
+                                  >
+                                    <div className="pointer-events-none absolute inset-x-0 top-0 h-8 bg-[radial-gradient(ellipse_at_50%_0%,rgba(165,24,24,0.22)_0%,transparent_75%)]" />
+                                    <div className="relative font-['Cinzel',_serif] text-[11.5px] font-bold uppercase tracking-[0.14em] text-[#f0b4ac] mb-0.5">
+                                      {vow.numeral} · {vow.name}
+                                    </div>
+                                    <div className="relative font-['Cinzel',_serif] text-[11.5px] text-[#dcc3b4] leading-snug">
+                                      {vow.desc}
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                          {swornVows.length > 0 && hasFlockEntries && (
+                            <div className="shrink-0 -mb-1.5 text-center font-['Cinzel',_serif] text-[11.5px] font-bold uppercase tracking-[0.26em] text-[#e6c378]">
+                              The Zealot&apos;s Flock
                             </div>
                           )}
                           <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">

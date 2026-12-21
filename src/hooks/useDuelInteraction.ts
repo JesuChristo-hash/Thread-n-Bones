@@ -1,10 +1,12 @@
 import React, { useEffect, useCallback, useRef } from 'react';
-import { isCardNamed } from '../engine/gameRules';
+import { getSacrificeBones, isCardNamed } from '../engine/gameRules';
+import type { VowId } from '../utils/seededRng';
 import { CardDef, Totem, GamePhase, ScreenState, RunStats, BossCombatState, TOKEN_SQUIRREL, TOKEN_RABBIT, TOKEN_CHIME, TOKEN_DAM, ALL_CARD_LOOKUP, CARD_FLAMING_SKELETON, ItemId, ALL_ITEMS, cloneCard, transformAmorphous, applyPlayerTotem, getCardDisplayName, getSigilDisplayName, cardMatchesTribe } from '../data/gameData';
 import { ChiptuneAudio } from '../audio/ChiptuneAudio';
 
 export interface DuelInteractionCtx {
   activeTotem: Totem;
+  activeVowsRef: React.MutableRefObject<VowId[]>;
   audioEnabled: boolean;
   backupState: { playerBoard: (CardDef | null)[]; blood: number; bones: number; hand: CardDef[]; morselStats: { attack: number; health: number }; } | null;
   battleDragRef: React.MutableRefObject<{ pointerId: number; cardIndex: number; card: CardDef; x: number; y: number; isTouch: boolean; hoveredLane: number | null; markedLanes: number[]; } | null>;
@@ -118,6 +120,7 @@ export interface DuelInteractionCtx {
 export function useDuelInteraction(ctx: DuelInteractionCtx) {
   const {
     activeTotem,
+    activeVowsRef,
     addLog,
     animateCardDestroy,
     audioEnabled,
@@ -526,7 +529,7 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
         }
 
         const bloodYield = existingCard.sigils.includes('Worthy Sacrifice') ? 3 : 1;
-        const boneYield = existingCard.sigils.includes('Bone King') ? 4 : 1;
+        const boneYield = getSacrificeBones(existingCard, activeVowsRef.current);
 
         setBlood(b => b + bloodYield);
         setBones(b => b + boneYield);
@@ -534,7 +537,7 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
           ...prev,
           cardsSacrificed: prev.cardsSacrificed + 1,
         }));
-        addLog(`Sacrificed ${getCardDisplayName(existingCard.name)}. Gained ${bloodYield} Blood and ${boneYield} Bone(s).`);
+        addLog(`Sacrificed ${getCardDisplayName(existingCard.name)}. Gained ${bloodYield} Blood${boneYield > 0 ? ` and ${boneYield} Bone(s)` : ', and its marrow is dry'}.`);
 
         if (isTutorialDuel && !tutorialSacrificeTriggered) {
           setTutorialSacrificeTriggered(true);
@@ -941,10 +944,10 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
       }
 
       const bloodYield = existingCard.sigils.includes('Worthy Sacrifice') ? 3 : 1;
-      const boneYield = existingCard.sigils.includes('Bone King') ? 4 : 1;
+      const boneYield = getSacrificeBones(existingCard, activeVowsRef.current);
       gainedBlood += bloodYield;
       gainedBones += boneYield;
-      addLog(`Sacrificed ${getCardDisplayName(existingCard.name)}. Gained ${bloodYield} Blood and ${boneYield} Bone(s).`);
+      addLog(`Sacrificed ${getCardDisplayName(existingCard.name)}. Gained ${bloodYield} Blood${boneYield > 0 ? ` and ${boneYield} Bone(s)` : ', and its marrow is dry'}.`);
 
       const cardIdentifier = existingCard.id || existingCard.name || '';
       let catAscended = false;

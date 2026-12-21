@@ -1,4 +1,4 @@
-import { ALL_CARD_LOOKUP, SIGIL_MAPPING, cloneCard, CardDef, RunStats } from '../data/gameData';
+import { ALL_CARD_LOOKUP, SIGIL_MAPPING, TOKEN_CHIME, TOKEN_DAM, cloneCard, CardDef, RunStats } from '../data/gameData';
 import { RITUAL_VOW_MAP, VowId } from '../utils/seededRng';
 
 export const isCardNamed = (name: string | undefined, target: string): boolean =>
@@ -75,6 +75,41 @@ export const applyBegottenStamp = (card: CardDef, rng: () => number): CardDef =>
     }
   }
   return stamped;
+};
+
+/** Bones a sacrifice pays out: Marrow Lord pays 4, and the vow of Dry Marrow pays none at all. */
+export const getSacrificeBones = (card: CardDef, activeVows: VowId[] = []): number =>
+  activeVows.includes('dry_marrow') ? 0 : card.sigils.includes('Bone King') ? 4 : 1;
+
+/**
+ * Enemy side of Demon Spawn (Imps) and Dam Builder (Dams). Finds every bearer on the enemy
+ * front line that has not spawned yet, marks it, and returns the tokens for the empty lanes
+ * beside it. Tokens inherit the bearer's other crests, exactly as the player's do.
+ */
+export const spawnEnemyAdjacentTokens = (
+  board: (CardDef | null)[]
+): { lane: number; token: CardDef }[] => {
+  const spawns: { lane: number; token: CardDef }[] = [];
+  const isOpen = (lane: number) =>
+    lane >= 0 && lane < board.length && !board[lane] && !spawns.some(s => s.lane === lane);
+  board.forEach((card, lane) => {
+    if (!card || (card as any).hasSpawnedTokens) return;
+    const makesImps = card.sigils.includes('Demon Spawn');
+    if (!makesImps && !card.sigils.includes('Dam Builder')) return;
+    (card as any).hasSpawnedTokens = true;
+    const crest = makesImps ? 'Demon Spawn' : 'Dam Builder';
+    [lane - 1, lane + 1].filter(isOpen).forEach(target => {
+      const token = cloneCard(makesImps ? TOKEN_CHIME : TOKEN_DAM);
+      if (makesImps) {
+        token.artUrl = `${import.meta.env.BASE_URL || './'}assets/cardart/chime${target < lane ? 2 : 1}.png`;
+      }
+      card.sigils.filter(s => s !== crest).forEach(s => {
+        if (!token.sigils.includes(s)) token.sigils.push(s);
+      });
+      spawns.push({ lane: target, token });
+    });
+  });
+  return spawns;
 };
 
 export const buildStrikeTargets = (lane: number, sigils: string[]): number[] => {

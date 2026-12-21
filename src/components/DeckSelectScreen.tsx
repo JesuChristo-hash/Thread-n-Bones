@@ -3,7 +3,7 @@ import { Lock, Search, X } from 'lucide-react';
 import { ALL_CARD_LOOKUP, MAIN_DECK_POOL, cardMatchesTribe, getCardDisplayName } from '../data/gameData';
 import { RitualSlateButton, RitualReliquaryShell } from './BattleFlankUI';
 import { getUnlockedVowCount, getRequiredClearsForVow } from '../utils/seededRng';
-import { ACHIEVEMENTS, getUnlockedAchievementIds, isAscendedArchive } from '../data/achievements';
+import { STANDARD_LINEAGE_IDS, hasMasteredLineages } from '../data/achievements';
 
 export interface DeckSelectScreenProps {
   normalizeSeed: any;
@@ -116,16 +116,15 @@ export default function DeckSelectScreen({
       id: 'forbidden',
       name: 'Forbidden',
       desc: 'Omniscient',
-      unlockTier: 'ascended' as const,
+      unlockTier: 'mastered' as const,
       cards: [] as string[],
     },
   ];
 
-  const ALL_LINEAGE_IDS = ['witchcraft', 'infestation', 'skeleton', 'eldritch', 'paleozoic', 'ossuary', 'randomizer'];
+  const ALL_LINEAGE_IDS = STANDARD_LINEAGE_IDS;
   const clearedCount = ALL_LINEAGE_IDS.filter((id) => (archive.clearedLineages || []).includes(id)).length;
   const seedsUnlocked = clearedCount >= ALL_LINEAGE_IDS.length;
-  const unlockedAchievementCount = getUnlockedAchievementIds(archive).length;
-  const ascendedComplete = isAscendedArchive(archive);
+  const lineagesMastered = hasMasteredLineages(archive);
 
   const FORBIDDEN_EXCLUDED = React.useMemo(
     () =>
@@ -180,18 +179,18 @@ export default function DeckSelectScreen({
   const unlockedVowIdSet = new Set(RITUAL_VOWS.slice(0, unlockedVowCount).map((v: any) => v.id));
   const activeUnlockedVows = activeVows.filter((id: string) => unlockedVowIdSet.has(id));
 
-  const isLineageUnlocked = (tier: 'default' | 'act1' | 'final' | 'ascended') => {
+  const isLineageUnlocked = (tier: 'default' | 'act1' | 'final' | 'mastered') => {
     if (tier === 'default') return true;
     if (tier === 'act1') return act1BossDefeated;
     if (tier === 'final') return finalBossDefeated;
-    return ascendedComplete;
+    return lineagesMastered;
   };
 
-  const getLockHint = (tier: 'default' | 'act1' | 'final' | 'ascended') => {
+  const getLockHint = (tier: 'default' | 'act1' | 'final' | 'mastered') => {
     if (tier === 'act1') return 'Defeat an Act I Boss to unseal this lineage.';
     if (tier === 'final') return 'Defeat the Bone Lord to unseal this lineage.';
-    if (tier === 'ascended') {
-      return `Unseal 100% of Achievements in the Ritual Ledger (${unlockedAchievementCount}/${ACHIEVEMENTS.length}).`;
+    if (tier === 'mastered') {
+      return `Defeat the Bone Lord with every other Lineage to unseal this one (${clearedCount}/${ALL_LINEAGE_IDS.length}).`;
     }
     return '';
   };
@@ -283,6 +282,13 @@ export default function DeckSelectScreen({
             <circle cx="20" cy="26" r="1" fill={stroke} />
           </svg>
         );
+      case 'no_safe_campfire':
+        return (
+          <svg viewBox="0 0 40 40" className="w-8 h-8" fill="none" stroke={stroke} strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M20 6 C23 12, 28 15, 27 22 C26 27, 22 30, 20 30 C17 30, 13 26, 14 21 C15 17, 18 14, 17 11 C19 12, 20 9, 20 6 Z" fill={accent} />
+            <path d="M11 33 L29 29 M11 29 L29 33" />
+          </svg>
+        );
       case 'forced_hand':
         return (
           <svg viewBox="0 0 40 40" className="w-8 h-8" fill="none" stroke={stroke} strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
@@ -331,6 +337,13 @@ export default function DeckSelectScreen({
           <svg viewBox="0 0 40 40" className="w-8 h-8" fill="none" stroke={stroke} strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
             <path d="M20 8 C25 16, 28 20, 28 24.5 C28 29, 24.4 32, 20 32 C15.6 32, 12 29, 12 24.5 C12 20, 15 16, 20 8 Z" fill={accent} />
             <path d="M16 18 L22 23 L18 28" stroke="#ef4444" strokeWidth="1.6" />
+          </svg>
+        );
+      case 'dry_marrow':
+        return (
+          <svg viewBox="0 0 40 40" className="w-8 h-8" fill="none" stroke={stroke} strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M12.4 24.4 L24.4 12.4 A3.7 3.7 0 1 1 29.6 10.4 A3.7 3.7 0 1 1 27.6 15.6 L15.6 27.6 A3.7 3.7 0 1 1 10.4 29.6 A3.7 3.7 0 1 1 12.4 24.4 Z" fill={accent} />
+            <path d="M17 17 L20 20 L18.5 22.5 L23 23" stroke="#ef4444" strokeWidth="1.8" />
           </svg>
         );
       case 'open_veins':
@@ -641,7 +654,7 @@ export default function DeckSelectScreen({
               ) : !activeUnlocked ? (
                 <span className="font-bold text-amber-500/85">LOCKED</span>
               ) : activeLineage.id === 'forbidden' ? (
-                <span className="font-bold text-[#fde68a]">◆ 100% SECRET</span>
+                <span className="font-bold text-[#fde68a]">◆ MASTERED</span>
               ) : (
                 <span className="text-stone-500">UNSEALED</span>
               )}
@@ -877,7 +890,7 @@ export default function DeckSelectScreen({
                     Ritual Vows
                   </h2>
                   <span className="text-[11.5px] font-mono uppercase tracking-[0.18em] text-[#b89f7e]">
-                    {unlockedVowCount}/{RITUAL_VOWS.length} Unsealed · {effectiveDeckClears}/6 Decks Cleared
+                    {unlockedVowCount}/{RITUAL_VOWS.length} Unsealed · {Math.min(effectiveDeckClears, 6)}/6 Decks Cleared
                   </span>
                 </div>
               </div>
@@ -922,7 +935,7 @@ export default function DeckSelectScreen({
                 </span>
               ) : (
                 <span className="text-[11px] font-mono uppercase tracking-[0.16em] text-emerald-300/90">
-                  ◆ All Ten Vows Unsealed
+                  ◆ All Vows Unsealed
                 </span>
               )}
             </div>
@@ -1100,7 +1113,7 @@ export default function DeckSelectScreen({
       )}
 
       {/* 8th Forbidden Lineage: Custom 3-Card Starter Picker Modal */}
-      {showForbiddenModal && ascendedComplete && (
+      {showForbiddenModal && lineagesMastered && (
         <div
           data-forbidden-picker="true"
           onClick={() => setShowForbiddenModal(false)}
@@ -1118,7 +1131,7 @@ export default function DeckSelectScreen({
             <div className="relative z-10 flex items-center justify-between px-6 sm:px-8 pt-4 pb-3 border-b border-[#8c6428]/75 bg-[#160b07]/75 shrink-0">
               <div>
                 <div className="text-[11px] font-mono uppercase tracking-[0.28em] text-[#f5cf76]">
-                  ◆ 100% Ascended Secret · 8th Lineage ◆
+                  ◆ Every Lineage Mastered · 8th Lineage ◆
                 </div>
                 <h2 className="font-['Cinzel',_serif] text-base sm:text-lg font-black uppercase tracking-[0.2em] text-[#fef0c7]">
                   Forge Your Forbidden Lineage

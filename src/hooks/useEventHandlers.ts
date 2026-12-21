@@ -254,6 +254,12 @@ export function useEventHandlers(ctx: EventHandlersCtx) {
       return;
     }
 
+    // Vow of Boiling Zeal: no second bath, so no creature can be drowned to thin the deck,
+    // poison the flock (which makes every later bath safe) or bring out the grey sheep.
+    if (campfireStage > 0 && activeVowsRef.current.includes('no_safe_campfire')) {
+      setIsEventBusy(false);
+      return;
+    }
     const isSecondDip = campfireStage > 0;
     const buffType = campfireBuffType;
     const safe = isCampfireSafe;

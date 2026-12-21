@@ -1,5 +1,5 @@
 import type React from 'react';
-import { isCardNamed, applyBegottenStamp, buildStrikeTargets, getEnemyAttackCaps, isLeftFacingCard } from '../engine/gameRules';
+import { spawnEnemyAdjacentTokens, isCardNamed, applyBegottenStamp, buildStrikeTargets, getEnemyAttackCaps, isLeftFacingCard } from '../engine/gameRules';
 import { type VowId } from '../utils/seededRng';
 import { Tribe, CardDef, Totem, GamePhase, RunStats, BossCombatState, TOKEN_TAIL, TOKEN_VERTIBRAE, TOKEN_BEE, CARD_GRIZZLY, ALL_CARD_LOOKUP, EVOLUTION_MAP, ENEMY_MAIN_DECK_POOL, cloneCard, transformAmorphous, applyPlayerTotem, getCardDisplayName, getSigilDisplayName, cardMatchesTribe } from '../data/gameData';
 import { ChiptuneAudio } from '../audio/ChiptuneAudio';
@@ -1419,6 +1419,25 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
           }
         }
       }
+    }
+
+    // Enemy Demon Spawn / Dam Builder: spawn once the queue has landed, so an Imp or Dam
+    // never takes the lane of a foe that was about to step into it.
+    const enemySpawns = spawnEnemyAdjacentTokens(currEBoard);
+    if (enemySpawns.length > 0) {
+      enemySpawns.forEach(({ lane, token }) => {
+        triggerSummonWipe(token.id);
+        currEBoard[lane] = token;
+      });
+      setEnemyBoard([...currEBoard]);
+      triggerSfx('play');
+      if (enemySpawns.some(({ token }) => token.name === 'Chime')) {
+        addLog("Imps cackled, materializing at the enemy's side!");
+      }
+      if (enemySpawns.some(({ token }) => token.name === 'Dam')) {
+        addLog("The enemy raised Dams in the empty spaces beside it!");
+      }
+      await sleep(300);
     }
 
     // Enemy Frontline Strikes

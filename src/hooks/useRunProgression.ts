@@ -8,6 +8,7 @@ import { ActMapData, generateActMap, getBossForAct, getOrInitBossOrder } from '.
 import type { ActBossType } from '../data/mapGenerator';
 import { RITUAL_VOW_MAP, createSeededRng, deriveNextRunSeed, generateRandomSeed, normalizeSeed, type VowId } from '../utils/seededRng';
 import { Tribe, CardDef, Totem, GamePhase, ScreenState, RunStats, BossCombatState, TOKEN_SQUIRREL, TOKEN_PELT, CARD_STONE_WALL, CARD_FELLED_TREE, MAIN_DECK_POOL, ALL_CARD_LOOKUP, ItemId, WOODCARVER_BOSS_TOTEM_SIGILS, ENEMY_MAIN_DECK_POOL, cloneCard, transformAmorphous, applyPlayerTotem, getSigilDisplayName, cardMatchesTribe } from '../data/gameData';
+import { LINEAGE_STARTERS, inferLineageFromDeck } from '../data/lineages';
 import { ChiptuneAudio } from '../audio/ChiptuneAudio';
 import { readMegastructureLockSync } from '../utils/megastructureLock';
 import { type PersistentArchive } from '../data/archive';
@@ -409,6 +410,8 @@ export function useRunProgression(ctx: RunProgressionCtx) {
       applyBloodPacts(sanitizeBloodPacts(data.bloodPacts));
       const inferredBossesDefeated = data.runStats?.bossesDefeated ?? Math.max(0, restoredStage - 1);
 
+      // The win is credited to this deck, so it must come back with the run
+      setSelectedLineage(data.lineage ?? inferLineageFromDeck(data.masterDeck));
       setMasterDeck(data.masterDeck);
       if (typeof masterDeckRef !== 'undefined' && masterDeckRef?.current) {
         masterDeckRef.current = data.masterDeck;
@@ -1369,12 +1372,7 @@ export function useRunProgression(ctx: RunProgressionCtx) {
     let isRandomizer = false;
 
     if (lineageId === 'vanilla') starters = ["Stoat", "Bullfrog", "Wolf"];
-    else if (lineageId === 'witchcraft') starters = ["Black Goat", "Moose Buck", "Mole"];
-    else if (lineageId === 'eldritch') starters = ["Cat", "Tadpole", "Raven"];
-    else if (lineageId === 'skeleton') starters = ["Warren", "Red Stray", "Dire Wolf Pup"];
-    else if (lineageId === 'infestation') starters = ["Silkworm", "Ant Queen", "Flying Ant"];
-    else if (lineageId === 'paleozoic') starters = ["Hyphae", "Iguana", "Mud Turtle"];
-    else if (lineageId === 'ossuary') starters = ["Rat King", "Cockroach", "Arachnid"];
+    else if (LINEAGE_STARTERS[lineageId]) starters = [...LINEAGE_STARTERS[lineageId]];
     else if (lineageId === 'randomizer') {
       starters = ["Geck", "Trade Pelt", "Trade Pelt"];
       isRandomizer = true;

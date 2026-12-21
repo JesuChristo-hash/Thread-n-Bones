@@ -1,5 +1,6 @@
 export type VowId =
   | 'weathered_tablet'
+  | 'no_safe_campfire'
   | 'forced_hand'
   | 'thinner_draft'
   | 'heavier_scale_debt'
@@ -7,6 +8,7 @@ export type VowId =
   | 'swarming_dark'
   | 'blood_famine'
   | 'all_elite_row2'
+  | 'dry_marrow'
   | 'open_veins'
   | 'too_fast_too_soon';
 
@@ -29,8 +31,16 @@ export const RITUAL_VOWS: RitualVowDef[] = [
     scoreBonus: 10,
   },
   {
-    id: 'forced_hand',
+    id: 'no_safe_campfire',
     numeral: 'II',
+    name: 'Boiling Zeal',
+    shortTag: '1 Baptism Only',
+    desc: 'The Zealot will not lose his flock again; second immersions are forbidden.',
+    scoreBonus: 25,
+  },
+  {
+    id: 'forced_hand',
+    numeral: 'III',
     name: 'Forced Hand',
     shortTag: 'Predestined Path',
     desc: 'Your route across each Act tablet is carved in advance; branching forks are sealed.',
@@ -38,7 +48,7 @@ export const RITUAL_VOWS: RitualVowDef[] = [
   },
   {
     id: 'thinner_draft',
-    numeral: 'III',
+    numeral: 'IV',
     name: 'Lean Offering',
     shortTag: 'Thinner Draft',
     desc: 'Draft pool shrinks to 5 cards with 1 fewer Pelt trade.',
@@ -46,7 +56,7 @@ export const RITUAL_VOWS: RitualVowDef[] = [
   },
   {
     id: 'heavier_scale_debt',
-    numeral: 'IV',
+    numeral: 'V',
     name: 'Sanguine Debt',
     shortTag: 'Runnel Debt -1',
     desc: 'Begin every duel drained of -1 Oz of Blood in the Vial.',
@@ -54,7 +64,7 @@ export const RITUAL_VOWS: RitualVowDef[] = [
   },
   {
     id: 'empty_satchel',
-    numeral: 'V',
+    numeral: 'VI',
     name: 'Empty Satchel',
     shortTag: 'Barren Satchel',
     desc: 'Begin with no starting relics, and Merchant relics cost 1.5x Blood.',
@@ -62,7 +72,7 @@ export const RITUAL_VOWS: RitualVowDef[] = [
   },
   {
     id: 'swarming_dark',
-    numeral: 'VI',
+    numeral: 'VII',
     name: 'Swarming Dark',
     shortTag: '+1 Foe Queued',
     desc: 'Standard duels are significantly more perilous; one more foe is always waiting.',
@@ -70,15 +80,23 @@ export const RITUAL_VOWS: RitualVowDef[] = [
   },
   {
     id: 'blood_famine',
-    numeral: 'VII',
+    numeral: 'VIII',
     name: 'Blood Famine',
     shortTag: 'Frail Recruits',
     desc: 'Every creature added to your deck after the opening draft enters with -1 Health (min 1).',
     scoreBonus: 40,
   },
   {
+    id: 'dry_marrow',
+    numeral: 'IX',
+    name: 'Dry Marrow',
+    shortTag: 'No Altar Bones',
+    desc: 'Creatures you sacrifice leave no Bones; only those slain in battle do.',
+    scoreBonus: 40,
+  },
+  {
     id: 'all_elite_row2',
-    numeral: 'VIII',
+    numeral: 'X',
     name: 'Bloodied Vanguard',
     shortTag: 'Cursed Foes',
     desc: 'Every non-boss encounter and every Boss except The Weaver wields an active Effigy.',
@@ -86,7 +104,7 @@ export const RITUAL_VOWS: RitualVowDef[] = [
   },
   {
     id: 'open_veins',
-    numeral: 'IX',
+    numeral: 'XI',
     name: 'Open Veins',
     shortTag: 'Bleed Out',
     desc: 'Lost Blood makes you Bleed Out even in a first run; New Game + duels begin already bleeding.',
@@ -94,7 +112,7 @@ export const RITUAL_VOWS: RitualVowDef[] = [
   },
   {
     id: 'too_fast_too_soon',
-    numeral: 'X',
+    numeral: 'XII',
     name: 'Too Fast, Too Soon',
     shortTag: 'Kodiak Wall',
     desc: 'Every Act Boss Phase 2 opens with a frontline wall of 4/6 Vaulting Kodiaks.',
@@ -110,26 +128,14 @@ export const RITUAL_VOW_MAP: Record<VowId, RitualVowDef> = RITUAL_VOWS.reduce(
   {} as Record<VowId, RitualVowDef>
 );
 
-// Progressive unlock schedule across 6 Starter Deck completions:
-// 1st clear: +2 (2 total) | 2nd: +2 (4) | 3rd: +2 (6) | 4th: +1 (7) | 5th: +1 (8) | 6th: remaining 2 (all 10 unlocked)
-export const getUnlockedVowCount = (deckCompletions: number): number => {
-  if (deckCompletions <= 0) return 0;
-  if (deckCompletions === 1) return 2;
-  if (deckCompletions === 2) return 4;
-  if (deckCompletions === 3) return 6;
-  if (deckCompletions === 4) return 7;
-  if (deckCompletions === 5) return 8;
-  return RITUAL_VOWS.length;
-};
+// Two vows unseal with each distinct Starter Deck cleared: all 12 after six decks.
+const VOWS_PER_CLEAR = 2;
 
-export const getRequiredClearsForVow = (index: number): number => {
-  if (index < 2) return 1;
-  if (index < 4) return 2;
-  if (index < 6) return 3;
-  if (index === 6) return 4;
-  if (index === 7) return 5;
-  return 6;
-};
+export const getUnlockedVowCount = (deckCompletions: number): number =>
+  Math.min(RITUAL_VOWS.length, Math.max(0, deckCompletions) * VOWS_PER_CLEAR);
+
+export const getRequiredClearsForVow = (index: number): number =>
+  Math.floor(index / VOWS_PER_CLEAR) + 1;
 
 const SEED_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 

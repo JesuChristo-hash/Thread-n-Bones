@@ -1284,7 +1284,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                               />
                             </defs>
                             <text
-                              className={`font-mono text-[10px] font-bold select-none tracking-[0.03em] transition-all duration-200 ${
+                              className={`font-mono text-[3.7px] font-bold select-none tracking-[0.03em] transition-all duration-200 ${
                                 isTalismanPricked
                                   ? 'fill-[#ef4444] drop-shadow-[0_0_3px_rgba(239,68,68,0.7)]'
                                   : 'fill-[#0a090b] group-hover:fill-[#ef4444] group-hover:drop-shadow-[0_0_3px_rgba(239,68,68,0.6)]'
@@ -1374,7 +1374,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
 
                             {/* Inner Ring: 360-Degree Zalgo Inscription Loop */}
                             <text
-                              className={`font-mono text-[10px] font-bold select-none tracking-[0.04em] transition-all duration-200 ${
+                              className={`font-mono text-[4.1px] font-bold select-none tracking-[0.04em] transition-all duration-200 ${
                                 isTalismanPricked
                                   ? 'fill-[#ef4444] drop-shadow-[0_0_3px_rgba(239,68,68,0.75)]'
                                   : 'fill-[#0a090b] group-hover:fill-[#ef4444] group-hover:drop-shadow-[0_0_3px_rgba(239,68,68,0.6)]'
@@ -1398,7 +1398,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
 
                       <pre
                         style={{ fontFamily: '"ArtMono", "DejaVu Sans Mono", monospace', letterSpacing: '0px' }}
-                        className={`text-[10px] leading-[4.5px] whitespace-pre select-none pointer-events-none origin-top mt-2 -mb-3 transition-all duration-200 text-center ${
+                        className={`text-[5px] leading-[4.5px] whitespace-pre select-none pointer-events-none origin-top mt-4 -mb-4 transition-all duration-200 text-center ${
                           isTalismanPricked
                             ? 'scale-[0.38] text-red-400 font-bold drop-shadow-[0_0_8px_rgba(239,68,68,0.95)]'
                             : phase === 'PLAY'

@@ -1,7 +1,7 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ActWeather } from './ActWeather';
 import { ChiptuneAudio } from '../audio/ChiptuneAudio';
-import { RITUAL_VOW_MAP, createSeededRng, type VowId } from '../utils/seededRng';
+import { createSeededRng, type VowId } from '../utils/seededRng';
 import { getSigilDisplayName } from '../data/gameData';
 import {
   ActMapData,
@@ -2623,22 +2623,6 @@ const MapScreen: React.FC<MapScreenProps> = ({
                   </span>
                 )}
               </div>
-
-              {activeVows.length > 0 && (
-                <div className="mt-2.5 pt-2 border-t border-dashed border-[#c99b56]/28 flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
-                  {activeVows.map((vId, idx) => (
-                    <React.Fragment key={vId}>
-                      {idx > 0 && <span className="text-[#a87e46]/60 text-[10.5px] select-none">·</span>}
-                      <span
-                        title={RITUAL_VOW_MAP[vId]?.desc}
-                        className="text-[11px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.15em] text-[#f5b4a8] drop-shadow-[0_1px_4px_rgba(0,0,0,0.96)]"
-                      >
-                        {RITUAL_VOW_MAP[vId]?.shortTag || vId}
-                      </span>
-                    </React.Fragment>
-                  ))}
-                </div>
-              )}
             </div>
           </div>
           </div>

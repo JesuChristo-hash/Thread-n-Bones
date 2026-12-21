@@ -1,4 +1,5 @@
 import type { PersistentArchive } from './archive';
+import { RITUAL_VOWS } from '../utils/seededRng';
 
 export type AchievementCategory = 'RITUAL' | 'CARNAGE' | 'HORRORS' | 'CRAFT' | 'ARCHIVE';
 
@@ -92,7 +93,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: 'all_lineages',
     title: 'Master of Lineages',
-    description: 'Ascend through the final act with all 7 standard Lineages.',
+    description: 'Fell the Bone Lord with all 7 standard Lineages. Unseals the Forbidden Lineage.',
     category: 'RITUAL',
     icon: 'compass',
     check: (a) => STANDARD_LINEAGE_IDS.every((id) => (a.clearedLineages || []).includes(id)),
@@ -125,6 +126,18 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     icon: 'award',
     check: (a) => (a.maxVowsCleared || 0) >= 3,
     progress: (a) => ({ current: Math.min(3, a.maxVowsCleared || 0), target: 3 }),
+  },
+  {
+    id: 'vow_all_clear',
+    title: 'Every Oath Kept',
+    description: 'Conclude a full ritual with every Ritual Vow sworn at once.',
+    category: 'HORRORS',
+    icon: 'flame',
+    check: (a) => (a.maxVowsCleared || 0) >= RITUAL_VOWS.length,
+    progress: (a) => ({
+      current: Math.min(RITUAL_VOWS.length, a.maxVowsCleared || 0),
+      target: RITUAL_VOWS.length,
+    }),
   },
   {
     id: 'sacrifices_50',
@@ -212,6 +225,12 @@ export function getUnlockedAchievementIds(archive: PersistentArchive): string[] 
   const existing = Array.isArray(archive.unlockedAchievements) ? archive.unlockedAchievements : [];
   const validSet = new Set(existing.filter((id) => Boolean(ACHIEVEMENT_MAP[id])));
   return ACHIEVEMENTS.filter((def) => validSet.has(def.id)).map((def) => def.id);
+}
+
+/** Every standard Lineage has felled the Bone Lord: this is what unseals the Forbidden Lineage. */
+export function hasMasteredLineages(archive: PersistentArchive): boolean {
+  return getUnlockedAchievementIds(archive).includes('all_lineages') ||
+    STANDARD_LINEAGE_IDS.every((id) => (archive.clearedLineages || []).includes(id));
 }
 
 export function isAscendedArchive(archive: PersistentArchive): boolean {
