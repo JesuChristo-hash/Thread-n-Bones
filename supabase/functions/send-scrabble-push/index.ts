@@ -6,12 +6,6 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
-webpush.setVapidDetails(
-  Deno.env.get('VAPID_SUBJECT') ?? 'mailto:admin@myfriendsaretulpas.com',
-  Deno.env.get('VAPID_PUBLIC_KEY') ?? '',
-  Deno.env.get('VAPID_PRIVATE_KEY') ?? ''
-);
-
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
@@ -19,6 +13,15 @@ Deno.serve(async (req) => {
 
   try {
     const { roomId, targetSeat, title, body, url } = await req.json();
+
+    const vapidPub = Deno.env.get('VAPID_PUBLIC_KEY') ?? '';
+    const vapidPriv = Deno.env.get('VAPID_PRIVATE_KEY') ?? '';
+    const vapidSub = Deno.env.get('VAPID_SUBJECT') ?? 'mailto:admin@myfriendsaretulpas.com';
+    if (!vapidPub || !vapidPriv) {
+      throw new Error('Missing VAPID_PUBLIC_KEY or VAPID_PRIVATE_KEY secret');
+    }
+    webpush.setVapidDetails(vapidSub, vapidPub, vapidPriv);
+
     const supabase = createClient(
       Deno.env.get('SUPABASE_URL') ?? '',
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
@@ -30,7 +33,7 @@ Deno.serve(async (req) => {
       .eq('room_id', roomId)
       .eq('seat', targetSeat);
 
-    if (error) throw error;
+    if (error) throw new Error(`DB query failed: ${error.message}`);
 
     const payload = JSON.stringify({
       title: title || 'Bone & Tile — Your Turn',
@@ -39,29 +42,34 @@ Deno.serve(async (req) => {
       tag: `scrabble-${roomId}`,
     });
 
-    await Promise.all(
-      (subs ?? []).map(async (row) => {
-        try {
-          await webpush.sendNotification(row.subscription, payload);
-        } catch (err: unknown) {
-          const status = (err as { statusCode?: number })?.statusCode;
-          if (status === 404 || status === 410) {
-            await supabase
-              .from('scrabble_push_subs')
-              .delete()
-              .eq('room_id', roomId)
-              .eq('seat', targetSeat)
-              .eq('endpoint', row.endpoint);
-          }
+    const results: Array<{ endpoint: string; ok: boolean; error?: string }> = [];
+    for (const row of subs ?? []) {
+      try {
+        await webpush.sendNotification(row.subscription, payload);
+        results.push({ endpoint: row.endpoint.slice(0, 40), ok: true });
+      } catch (err: unknown) {
+        const status = (err as { statusCode?: number })?.statusCode;
+        const msg = err instanceof Error ? err.message : JSON.stringify(err);
+        console.error('webpush failed:', status, msg);
+        results.push({ endpoint: row.endpoint.slice(0, 40), ok: false, error: `${status ?? ''} ${msg}` });
+        if (status === 404 || status === 410) {
+          await supabase
+            .from('scrabble_push_subs')
+            .delete()
+            .eq('room_id', roomId)
+            .eq('seat', targetSeat)
+            .eq('endpoint', row.endpoint);
         }
-      })
-    );
+      }
+    }
 
-    return new Response(JSON.stringify({ sent: subs?.length ?? 0 }), {
+    return new Response(JSON.stringify({ sent: subs?.length ?? 0, results }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
   } catch (err) {
-    return new Response(JSON.stringify({ error: String(err) }), {
+    const msg = err instanceof Error ? err.stack || err.message : JSON.stringify(err);
+    console.error('send-scrabble-push error:', msg);
+    return new Response(JSON.stringify({ error: msg }), {
       status: 500,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
