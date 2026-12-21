@@ -7,6 +7,7 @@ import { TribeAttackVfx, type TribeStrikeEvent } from './TribeAttackVfx';
 import { ItemVfxOverlay, type ItemVfxEvent } from './ItemVfxOverlay';
 import { StageDepthPlaque, EffigySpecimenTag, EffigyInspectionPlaque, RitualSlateButton, RitualCardDeck } from './BattleFlankUI';
 import { ActMapData } from '../data/mapGenerator';
+import { getLapName, getWinTargetForLap } from '../engine/gameRules';
 import { Flame, X, Layers, Menu } from 'lucide-react';
 import { Tribe, CardDef, Totem, GamePhase, BossCombatState, BASE, getSigilArtUrl, getArenaBackground, SIGIL_DESCRIPTIONS, getTutorialDialoguePosition, TRIBE_EMBROIDERY, ALL_CARD_LOOKUP, ItemId, ALL_ITEMS, cloneCard, getCardDisplayName } from '../data/gameData';
 import { ChiptuneAudio } from '../audio/ChiptuneAudio';
@@ -88,6 +89,9 @@ export interface DuelScreenCtx {
   setShowPauseMenu: React.Dispatch<React.SetStateAction<boolean>>;
   setSigilDetailModal: React.Dispatch<React.SetStateAction<{ name: string; desc: string } | null>>;
   setZealotParalyzedBanner: React.Dispatch<React.SetStateAction<boolean>>;
+  bleedNext: number;
+  bleedPulse: { id: number; oz: number };
+  finalBossesDefeated: number;
   shuntPulseId: number;
   shuntVentedOz: number;
   sigilBadges: Array<{ id: number; isPlayer: boolean; lane: number; text: string; tone: 'gold' | 'bone' | 'blood' | 'emerald' | 'violet'; }>;
@@ -200,6 +204,9 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
     setSigilDetailModal,
     setZealotParalyzedBanner,
     showDevTools,
+    bleedNext,
+    bleedPulse,
+    finalBossesDefeated,
     shuntPulseId,
     shuntVentedOz,
     sigilBadges,
@@ -766,7 +773,11 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                   The Bone Lord Lies Bound
                 </h2>
                 <p className="font-['Cinzel',_serif] italic text-xs sm:text-sm text-[#d4bea0]/90 mb-7 leading-relaxed">
-                  The sacred ritual has been completed. Will you seal the archive, or descend further into madness?
+                  {finalBossesDefeated >= 3
+                    ? 'Three times bound. No higher mark is carved in the archive: S++ is yours.'
+                    : finalBossesDefeated === 2
+                      ? 'Twice bound: S+ is yours. One more would carve S++, the highest mark there is.'
+                      : 'The sacred ritual has been completed. Will you seal the archive, or descend further into madness?'}
                 </p>
 
                 <div className="flex flex-col gap-3">
@@ -780,8 +791,12 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                     onClick={handleContinueRitual}
                     className="bg-[#18120e] hover:bg-[#241a14] active:translate-y-[1px] border border-[#5a422c]/85 hover:border-[#c99b56] rounded-[2px] shadow-[0_2px_0_#0a0807] transition-all duration-100 font-['Cinzel',_serif] font-bold text-xs uppercase tracking-[0.2em] text-[#cbb28d] hover:text-[#f6e8cc] px-6 py-2.5 cursor-pointer select-none"
                   >
-                    Continue the Ritual · Endless Descent
+                    Continue the Ritual · {getLapName(finalBossesDefeated)}
                   </button>
+                  <p className="text-[10px] leading-relaxed text-[#a98f6d]">
+                    A new seed from Act I. Your deck, relics and blood come with you. Foes fight at full
+                    strength and take <span className="text-[#fecaca] font-bold">+{getWinTargetForLap(finalBossesDefeated)}</span> to fell; you still fall at -5.
+                  </p>
                 </div>
               </div>
             </div>
@@ -2176,6 +2191,8 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
       turnNumber={turnNumber}
       shuntPulseId={shuntPulseId}
       shuntVentedOz={shuntVentedOz}
+      bleedNext={bleedNext}
+      bleedPulse={bleedPulse}
     />
 
   {/* 2. TURN (ROMAN) & RELICS BANNER + BLOOD/BONES COLUMN (Right of Runnel) */}

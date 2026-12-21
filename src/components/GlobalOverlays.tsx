@@ -1,5 +1,6 @@
 import React, { type JSX } from 'react';
 import MapScreen from './MapScreen';
+import { getLapName } from '../engine/gameRules';
 import { type RenderCardOptions } from './CardView';
 import ActCutscene from './ActCutscene';
 import { RitualSlateButton, SigilInspectionModal, RitualReliquaryShell, RitualBrassSlider } from './BattleFlankUI';
@@ -372,6 +373,7 @@ export interface ViewportPreFpsOverlaysCtx {
   postBossReveal: { bossKey: 'The Weaver' | 'Zealot' | 'The Begotten' | 'BoneLord'; mapSnapshot: ActMapData; phase: 'WIPE' | 'GLYPH' | 'SLIDE' | 'ENTER'; } | null;
   renderCard: (card: CardDef | null, options?: RenderCardOptions) => JSX.Element | null;
   runSeed: string;
+  finalBossesDefeated: number;
   scale: number;
   setActCutscene: React.Dispatch<React.SetStateAction<number | null>>;
   startingBones: number;
@@ -403,6 +405,7 @@ export function ViewportPreFpsOverlays({ ctx }: { ctx: ViewportPreFpsOverlaysCtx
     postBossReveal,
     renderCard,
     runSeed,
+    finalBossesDefeated,
     scale,
     setActCutscene,
     startingBones,
@@ -583,6 +586,7 @@ export function ViewportPreFpsOverlays({ ctx }: { ctx: ViewportPreFpsOverlaysCtx
             startingBones={startingBones}
             activeTotem={activeTotem}
             runSeed={runSeed}
+            lapName={getLapName(finalBossesDefeated)}
             activeVows={activeVows}
             liteMode={liteMode}
             postBossPortal={{
@@ -649,6 +653,9 @@ export interface ViewportPostFpsOverlaysCtx {
   ouroborosBuffs: number;
   permanentScaleDebuff: number;
   preDuelMapRef: React.MutableRefObject<ActMapData | null>;
+  runLiveRef: React.MutableRefObject<boolean>;
+  bossAftermathRef: React.MutableRefObject<'REWARD' | 'ROOM' | 'RITUAL' | null>;
+  leaveWithoutRun: () => void;
   runSeed: string;
   runSeedRef: React.MutableRefObject<string>;
   runStats: RunStats;
@@ -701,6 +708,9 @@ export function ViewportPostFpsOverlays({ ctx }: { ctx: ViewportPostFpsOverlaysC
     portraitHoldGlow,
     preDuelMapRef,
     RUN_SAVE_KEY,
+    runLiveRef,
+    bossAftermathRef,
+    leaveWithoutRun,
     runSeed,
     runSeedRef,
     runStats,
@@ -886,6 +896,22 @@ export function ViewportPostFpsOverlays({ ctx }: { ctx: ViewportPostFpsOverlaysC
                 {/* Resume Ritual */}
                 <RitualSlateButton onClick={() => setShowPauseMenu(false)} label="Resume Ritual" block />
 
+                {/* Before a run begins there is nothing to save and nothing to end */}
+                {!runLiveRef.current && !(screen === 'FIRST_PERSON_TEST' && dungeonSession?.mode === 'SANDBOX') ? (
+                  <RitualSlateButton
+                    onClick={() => {
+                      try {
+                        ChiptuneAudio.playAmbient();
+                      } catch (e) {
+                        console.warn("Audio switch blocked:", e);
+                      }
+                      leaveWithoutRun();
+                    }}
+                    label="Return to Title"
+                    block
+                  />
+                ) : (
+                <>
                 {/* Postpone Ritual (Save & Return to Title) */}
                 <RitualSlateButton
                   onClick={() => {
@@ -894,11 +920,16 @@ export function ViewportPostFpsOverlays({ ctx }: { ctx: ViewportPostFpsOverlaysC
                       const locked = writeMegastructureLock(megaDepthRef.current);
                       setMegaLockDepth(locked);
                     }
-                    if (masterDeck && masterDeck.length > 0) {
-                      const isMidDuel = preDuelMapRef.current !== null;
-                      if (!isMidDuel || !localStorage.getItem(RUN_SAVE_KEY) || inMega) {
+                    if (runLiveRef.current && masterDeck && masterDeck.length > 0) {
+                      // Mid-duel, or with a boss's spoils still unclaimed, the autosave already holds the right moment
+                      const keepAutosave = preDuelMapRef.current !== null || bossAftermathRef.current !== null;
+                      if (!keepAutosave || !localStorage.getItem(RUN_SAVE_KEY) || inMega) {
                         try {
+                          // Build on this run's autosave: it holds fields not listed here (flock bargains, jar tier, cat count)
+                          const autosave = JSON.parse(localStorage.getItem(RUN_SAVE_KEY) || 'null');
+                          const base = autosave && autosave.runSeed === runSeedRef.current ? autosave : {};
                           localStorage.setItem(RUN_SAVE_KEY, JSON.stringify({
+                            ...base,
                             masterDeck,
                             items,
                             totalOverkillDamage,
@@ -929,6 +960,8 @@ export function ViewportPostFpsOverlays({ ctx }: { ctx: ViewportPostFpsOverlaysC
                         }
                       }
                     }
+                    runLiveRef.current = false; // the save now owns the run until it is resumed
+                    bossAftermathRef.current = null;
                     preDuelMapRef.current = null;
                     try {
                       ChiptuneAudio.playAmbient();
@@ -966,6 +999,8 @@ export function ViewportPostFpsOverlays({ ctx }: { ctx: ViewportPostFpsOverlaysC
                   label="End Ritual"
                   block
                 />
+                </>
+                )}
               </div>
             </div>
           </RitualReliquaryShell>

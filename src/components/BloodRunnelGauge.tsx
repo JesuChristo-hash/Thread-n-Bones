@@ -11,6 +11,10 @@ export interface BloodRunnelGaugeProps {
   turnNumber?: number;
   shuntPulseId?: number;
   shuntVentedOz?: number;
+  /** Ounces the open wound will leak at this turn's end (0 = no wound). */
+  bleedNext?: number;
+  /** Last leak taken: `id` restarts the callout, `oz` is what was lost. */
+  bleedPulse?: { id: number; oz: number };
 }
 
 // Architectural gothic chamfered-slate monolith silhouette (clean beveled crown, shaft waist, equilibrium flare, and pedestal foot)
@@ -34,6 +38,8 @@ export const BloodRunnelGauge: React.FC<BloodRunnelGaugeProps> = ({
   turnNumber = 1,
   shuntPulseId = 0,
   shuntVentedOz = 0,
+  bleedNext = 0,
+  bleedPulse,
 }) => {
   const uid = useId().replace(/:/g, '');
   const baseUrl = import.meta.env.BASE_URL || './';
@@ -177,7 +183,7 @@ export const BloodRunnelGauge: React.FC<BloodRunnelGaugeProps> = ({
         </svg>
       </div>
 
-      {/* 2. ESCALATED CYCLE RITUAL WAX & BRASS SEAL (+7 / +13) */}
+      {/* 2. ESCALATED CYCLE RITUAL WAX & BRASS SEAL (+10 / +15) */}
       {winTarget > 5 && (
         <div
           className="absolute -top-3.5 left-1/2 -translate-x-1/2 z-30 pointer-events-none flex items-center justify-center"
@@ -206,6 +212,59 @@ export const BloodRunnelGauge: React.FC<BloodRunnelGaugeProps> = ({
               +{winTarget}
             </span>
           </div>
+        </div>
+      )}
+
+      {/* 2b. BLEED OUT: weeping wax seal at the foot of the runnel, naming the coming leak */}
+      {bleedNext > 0 && (
+        <div
+          className="absolute -bottom-3.5 left-1/2 -translate-x-1/2 z-30 flex items-center justify-center"
+          title={`Bleeding Out: the runnel leaks -${bleedNext} Blood at turn's end, and one more every turn after. Win the duel to close the wound.`}
+        >
+          <span
+            className="pointer-events-none absolute left-[8px] top-[13px] w-[3.6px] h-[5.5px] rounded-full bg-gradient-to-b from-[#fda4af] via-[#dc2626] to-[#450a0a] will-change-transform"
+            style={{ animation: 'shuntDripA 2.2s ease-in infinite' }}
+          />
+          <span
+            className="pointer-events-none absolute right-[9px] top-[13px] w-[2.8px] h-[4.4px] rounded-full bg-gradient-to-b from-[#fecaca] via-[#b91c1c] to-[#3a0709] will-change-transform"
+            style={{ animation: 'shuntDripB 2.75s ease-in infinite 0.95s' }}
+          />
+          <div className="relative flex items-center justify-center px-2.5 py-0.5">
+            <svg viewBox="0 0 42 20" className="absolute inset-0 w-full h-full overflow-visible drop-shadow-[0_0_7px_rgba(220,38,38,0.75)]" aria-hidden="true">
+              <path
+                d="M 4 10 C 3 5, 7 2, 13 2.5 C 18 1, 24 1, 29 2.5 C 35 2, 39 5, 38 10 C 39 15, 35 18, 29 17.5 C 24 19, 18 19, 13 17.5 C 7 18, 3 15, 4 10 Z"
+                fill="#5c0b10"
+                stroke="#ef4444"
+                strokeWidth="1"
+              />
+            </svg>
+            <span
+              className="relative font-mono text-[10px] font-black tracking-wider text-[#fecaca] leading-none animate-pulse"
+              style={{ textShadow: '0 0 6px rgba(220,38,38,0.95), 0 1px 2px rgba(0,0,0,1)' }}
+            >
+              -{bleedNext}
+            </span>
+          </div>
+        </div>
+      )}
+      {bleedPulse && bleedPulse.id > 0 && (
+        <div
+          key={`bleed-callout-${bleedPulse.id}`}
+          className="animate-shunt-callout pointer-events-none absolute right-full mr-2.5 bottom-3 flex flex-col items-end whitespace-nowrap leading-none z-40"
+        >
+          <span
+            className="font-mono text-[8.5px] font-bold uppercase tracking-[0.22em] text-[#e5c185]"
+            style={{ textShadow: '0 1px 4px rgba(0,0,0,1), 0 0 8px rgba(180,83,9,0.55)' }}
+          >
+            BLEEDING OUT
+          </span>
+          <div className="w-full h-[1px] my-[2.5px] bg-gradient-to-l from-[#ef4444] via-[#c49a5c]/75 to-transparent" />
+          <span
+            className="font-mono text-[10.5px] font-black uppercase tracking-[0.12em] text-[#fecaca]"
+            style={{ textShadow: '0 1px 5px rgba(0,0,0,1), 0 0 10px rgba(220,38,38,0.95)' }}
+          >
+            LEAKED <span className="text-[#fde68a]">-{bleedPulse.oz} OZ</span>
+          </span>
         </div>
       )}
 

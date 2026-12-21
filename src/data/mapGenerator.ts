@@ -64,7 +64,7 @@ export const MAP_NODE_META: Record<MapNodeType, NodeMeta> = {
   start: {
     title: 'Trailhead',
     tag: 'Origin',
-    desc: 'Where your pyrric journey continues.',
+    desc: 'Where your pyrrhic journey continues.',
     tone: 'neutral',
   },
   combat: {

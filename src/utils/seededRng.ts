@@ -97,7 +97,7 @@ export const RITUAL_VOWS: RitualVowDef[] = [
     numeral: 'X',
     name: 'Too Fast, Too Soon',
     shortTag: 'Grizzly Wall',
-    desc: 'Every Act Boss Phase 2 opens with a frontline wall of 4/6 Mighty Leap Grizzlies.',
+    desc: 'Every Act Boss Phase 2 opens with a frontline wall of 4/6 Vaulting Grizzlies.',
     scoreBonus: 80,
   },
 ];
@@ -140,6 +140,18 @@ export const normalizeSeed = (raw: string): string => {
     .replace(/^-+|-+$/g, '')
     .slice(0, 14);
   return cleaned;
+};
+
+// New Game + moves the run to a fresh seed. It is derived from the old one, so replaying
+// a seed from the start always leads through the same chain of worlds.
+export const deriveNextRunSeed = (seed: string, lap: number): string => {
+  const rng = createSeededRng(`${seed || 'UNSEEDED'}:new-game-plus:${lap}`);
+  let out = '';
+  for (let i = 0; i < 8; i++) {
+    if (i === 4) out += '-';
+    out += SEED_ALPHABET[Math.floor(rng() * SEED_ALPHABET.length)];
+  }
+  return out;
 };
 
 export const generateRandomSeed = (): string => {

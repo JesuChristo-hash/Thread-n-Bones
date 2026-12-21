@@ -8,6 +8,7 @@ import {
   getCardArtUrl,
   getCardDisplayName,
   getCardTribeLabel,
+  getSigilDisplayName,
 } from '../data/gameData';
 import type { CardDef } from '../data/gameData';
 import { ChiptuneAudio, playSound } from '../audio/ChiptuneAudio';
@@ -143,6 +144,9 @@ export interface FirstPersonTestScreenProps {
   onSwapDeckCard?: (deckIndex: number, offeredCard: CardDef) => void;
   onGrantStartingBones?: (amount: number) => void;
   onBestowRandomSigil?: (deckIndex: number, sigil: string) => void;
+  /** Altars already spent on an earlier visit (a resumed post-boss room) */
+  initialUsedShrineIds?: string[];
+  onShrineUsed?: (shrineId: string) => void;
   liteMode?: boolean;
   isPaused?: boolean;
   showDevTools?: boolean;
@@ -875,6 +879,8 @@ export default function FirstPersonTestScreen({
   onSwapDeckCard,
   onGrantStartingBones,
   onBestowRandomSigil,
+  initialUsedShrineIds,
+  onShrineUsed,
   liteMode = false,
   isPaused = false,
   showDevTools = false,
@@ -2587,6 +2593,8 @@ export default function FirstPersonTestScreen({
   // Latest state mirrors for the 60 FPS RAF loop
   const entitiesRef = useRef(entities);
   entitiesRef.current = entities;
+  const initialUsedShrineIdsRef = useRef(initialUsedShrineIds);
+  initialUsedShrineIdsRef.current = initialUsedShrineIds;
   const usedShrinesRef = useRef(usedShrineIds);
   usedShrinesRef.current = usedShrineIds;
   const wayfinderRef = useRef(wayfinderLit);
@@ -2853,7 +2861,7 @@ export default function FirstPersonTestScreen({
 
     const ents = buildEntitiesForLayout(layout, layout.act || act);
     setEntities(ents);
-    setUsedShrineIds(new Set());
+    setUsedShrineIds(new Set(initialUsedShrineIdsRef.current ?? []));
     setOfferingEntity(null);
     setActiveShrine(null);
     setActiveTerminal(null);
@@ -6162,6 +6170,7 @@ export default function FirstPersonTestScreen({
 
   const handleGrantBones = () => {
     if (!activeShrine) return;
+    onShrineUsed?.(activeShrine.id);
     onGrantStartingBones?.(2);
     setUsedShrineIds((prev) => new Set(prev).add(activeShrine.id));
     setActiveShrine(null);
@@ -6177,10 +6186,11 @@ export default function FirstPersonTestScreen({
     if (!target) return;
     const available = BESTOWABLE_SIGILS.filter((s) => !(target.sigils || []).includes(s));
     const chosen = available[Math.floor(Math.random() * available.length)] || 'Unkillable';
+    onShrineUsed?.(activeShrine.id);
     onBestowRandomSigil?.(deckIndex, chosen);
     setUsedShrineIds((prev) => new Set(prev).add(activeShrine.id));
     setActiveShrine(null);
-    showWhisper(`Carved [${chosen}] onto ${getCardDisplayName(target.name)}.`);
+    showWhisper(`Carved [${getSigilDisplayName(chosen)}] onto ${getCardDisplayName(target.name)}.`);
     try {
       playSound('victory');
     } catch {}
@@ -14521,7 +14531,7 @@ export default function FirstPersonTestScreen({
                       {card.attack} ATK / {card.health} HP
                     </div>
                     {card.sigils?.length > 0 && (
-                      <div className="text-[9px] text-amber-300/90 truncate">{card.sigils.join(', ')}</div>
+                      <div className="text-[9px] text-amber-300/90 truncate">{card.sigils.map(getSigilDisplayName).join(', ')}</div>
                     )}
                   </div>
                 </button>
@@ -14566,7 +14576,7 @@ export default function FirstPersonTestScreen({
                   <div className="text-xs text-stone-300 mt-1">
                     {getCardTribeLabel(offeringEntity.card)} · {offeringEntity.card.attack} ATK / {offeringEntity.card.health} HP
                     {offeringEntity.card.sigils?.length > 0 && (
-                      <span className="text-amber-300"> · {offeringEntity.card.sigils.join(', ')}</span>
+                      <span className="text-amber-300"> · {offeringEntity.card.sigils.map(getSigilDisplayName).join(', ')}</span>
                     )}
                   </div>
                 </div>
@@ -14614,7 +14624,7 @@ export default function FirstPersonTestScreen({
                         {card.attack} ATK / {card.health} HP
                       </div>
                       {card.sigils?.length > 0 && (
-                        <div className="text-[9px] text-amber-300/90 truncate">{card.sigils.join(', ')}</div>
+                        <div className="text-[9px] text-amber-300/90 truncate">{card.sigils.map(getSigilDisplayName).join(', ')}</div>
                       )}
                     </div>
                   </button>

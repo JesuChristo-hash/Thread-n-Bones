@@ -1,7 +1,7 @@
 import type React from 'react';
 import { isCardNamed, applyBegottenStamp, buildStrikeTargets, isLeftFacingCard } from '../engine/gameRules';
 import { type VowId } from '../utils/seededRng';
-import { Tribe, CardDef, Totem, GamePhase, RunStats, BossCombatState, TOKEN_TAIL, TOKEN_VERTIBRAE, TOKEN_BEE, CARD_GRIZZLY, ALL_CARD_LOOKUP, EVOLUTION_MAP, ENEMY_MAIN_DECK_POOL, cloneCard, transformAmorphous, applyPlayerTotem, getCardDisplayName, cardMatchesTribe } from '../data/gameData';
+import { Tribe, CardDef, Totem, GamePhase, RunStats, BossCombatState, TOKEN_TAIL, TOKEN_VERTIBRAE, TOKEN_BEE, CARD_GRIZZLY, ALL_CARD_LOOKUP, EVOLUTION_MAP, ENEMY_MAIN_DECK_POOL, cloneCard, transformAmorphous, applyPlayerTotem, getCardDisplayName, getSigilDisplayName, cardMatchesTribe } from '../data/gameData';
 import { ChiptuneAudio } from '../audio/ChiptuneAudio';
 
 export interface CombatEngineCtx {
@@ -61,6 +61,9 @@ export interface CombatEngineCtx {
   setIsBoardRumbling: React.Dispatch<React.SetStateAction<boolean>>;
   setIsEnemyRetracting: React.Dispatch<React.SetStateAction<boolean>>;
   setIsGrizzlyShaking: React.Dispatch<React.SetStateAction<boolean>>;
+  openBleed: (openedTurn: number) => void;
+  staunchBleed: () => void;
+  takeBleedLeak: (turn: number) => number;
   setIsHeavyRecoil: React.Dispatch<React.SetStateAction<boolean>>;
   setIsLossSequenceActive: React.Dispatch<React.SetStateAction<boolean>>;
   setIsOverkill: React.Dispatch<React.SetStateAction<boolean>>;
@@ -86,6 +89,49 @@ export interface CombatEngineCtx {
   seededShuffle: <T>(arr: T[], rng: any) => T[];
   [key: string]: any;
 }
+
+const LOSS_QUOTES = [
+  "Nice Job.",
+  "You didn't think that through.",
+  "Really?",
+  "I've never seen someone lose that badly before.",
+  "↑ ↑ ↓ ↓ ← → ← → B A",
+  "One last explosion marks your fate as your ship is torn apart.",
+  "Player is out of useable Creatures! Player whited out!",
+  "SNAKE IS DEAD",
+  "Snake? Snake! SNAAAAKE!",
+  "This Planet has killed you.",
+  "So, how are things?",
+  "Hyperion wishes to remind you that heroes die many deaths; cowards taste but one. Or something.",
+  "Continue?",
+  "What is wrong with you?",
+  "Misplay.",
+  "Whats the matter? Bad at video games?",
+  "Sure bud, keep telling yourself that.",
+  "Oh! Well Bless your heart, sweetie.",
+  "That wasn't your fault, it never is.",
+  "Try Again?",
+  "Okay, now for real this time.",
+  "This loss is gonna bother you for a while.",
+  "You can always lower the difficulty in the settings.",
+  "Maybe one of these is the secret password?",
+  "Did you see where you misplayed now?",
+  "Ouch.",
+  "Are you feeling well?",
+  "You've played Inscryption before right?",
+  "ur ded lol.",
+  "That never gets old.",
+  "Just one more run, then to bed with you.",
+  "Were you expecting a taunt?",
+  "Too bad.",
+];
+
+const BLEED_OUT_QUOTES = [
+  "You had one more turn. You did not have the blood for it.",
+  "No beast struck the final blow. You simply ran out.",
+  "The wound was small. You let it stay open.",
+  "Drop by drop, the runnel forgets you.",
+];
 
 export function useCombatEngine(ctx: CombatEngineCtx) {
   const {
@@ -157,6 +203,9 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
     setIsBoardRumbling,
     setIsEnemyRetracting,
     setIsGrizzlyShaking,
+    openBleed,
+    staunchBleed,
+    takeBleedLeak,
     setIsHeavyRecoil,
     setIsLossSequenceActive,
     setIsOverkill,
@@ -421,6 +470,23 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
     }
 
     return nextBoard;
+  };
+
+  const playLossSequence = async (quotes: string[]) => {
+    const sleep = (ms: number) => new Promise(res => setTimeout(res, ms));
+    setPhase('GAME_OVER');
+    setLossQuote(quotes[Math.floor(Math.random() * quotes.length)]);
+    setIsHeavyRecoil(true);
+    setIsLossSequenceActive(true);
+    triggerSfx('defeat');
+    if (audioEnabled && ChiptuneAudio.currentTrack !== 'gameover') {
+      ChiptuneAudio.playGameOver?.(1.6);
+    }
+    await sleep(420);
+    setIsHeavyRecoil(false);
+    await sleep(2800);
+    setIsLossSequenceActive(false);
+    handleLossMatch();
   };
 
   // --- Complete Combat Execution with Visual Pacing ---
@@ -886,6 +952,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
           setIsBoardRumbling(false);
 
           setScale(-permanentScaleDebuff - (activeVowsRef.current.includes('heavier_scale_debt') ? 1 : 0));
+          staunchBleed(); // each boss phase is won on a fresh gauge
           setBossPhase(nextPhase);
           setIsPhaseTransition(true);
           triggerSfx('victory');
@@ -971,7 +1038,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
             }));
 
             addLog("=== THE WEAVER: PHASE 2 INITIALIZED ===");
-            addLog(`The Weaver carves a deadly totem: [${p2Tribe}] denizens gain [${chosenLethalSigil}]!`);
+            addLog(`The Weaver carves a deadly totem: [${p2Tribe}] denizens gain [${getSigilDisplayName(chosenLethalSigil)}]!`);
           } else if (bossState.type === 'Zealot') {
             // 1. Fadeout and wipe both frontline and queue
             setEnemyBoard(prev => prev.map(c => c ? { ...c, isDying: true } : null));
@@ -1620,6 +1687,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
                 }
                 setRunStats(s => ({ ...s, scaleDamageTaken: s.scaleDamageTaken + excess }));
                 addLog(`Enemy ${getCardDisplayName(eCard.name)}'s Trample drove ${excess} excess damage directly into your runnel!`);
+                openBleed(turnNumber);
               }
             }
           }
@@ -1634,6 +1702,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
           }
           setRunStats(s => ({ ...s, scaleDamageTaken: s.scaleDamageTaken + eAtk }));
           addLog(`Enemy ${getCardDisplayName(eCard.name)} struck you directly for ${eAtk}!`);
+          openBleed(turnNumber);
         }
 
         // Sequential async pause between each hit
@@ -1644,54 +1713,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
           setScale(currentScale);
           setPlayerBoard(currPBoard);
           setEnemyBoard(currEBoard);
-          setPhase('GAME_OVER');
-          const lossQuotes = [
-            "Nice Job.",
-            "You didn't think that through.",
-            "Really?",
-            "I've never seen someone lose that badly before.",
-            "↑ ↑ ↓ ↓ ← → ← → B A",
-            "One last explosion marks your fate as your ship is torn apart.",
-            "Player is out of useable Creatures! Player whited out!",
-            "SNAKE IS DEAD",
-            "Snake? Snake! SNAAAAKE!",
-            "This Planet has killed you.",
-            "So, how are things?",
-            "Hyperion wishes to remind you that heroes die many deaths; cowards taste but one. Or something.",
-            "Continue?",
-            "What is wrong with you?",
-            "Misplay.",
-            "Whats the matter? Bad at video games?",
-            "Sure bud, keep telling yourself that.",
-            "Oh! Well Bless your heart, sweetie.",
-            "That wasn't your fault, it never is.",
-            "Try Again?",
-            "Okay, now for real this time.",
-            "This loss is gonna bother you for a while.",
-            "You can always lower the difficulty in the settings.",
-            "Maybe one of these is the secret password?",
-            "Did you see where you misplayed now?",
-            "Ouch.",
-            "Are you feeling well?",
-            "You've played Inscryption before right?",
-            "ur ded lol.",
-            "That never gets old.",
-            "Just one more run, then to bed with you.",
-            "Were you expecting a taunt?",
-            "Too bad.",
-          ];
-          setLossQuote(lossQuotes[Math.floor(Math.random() * lossQuotes.length)]);
-          setIsHeavyRecoil(true);
-          setIsLossSequenceActive(true);
-          triggerSfx('defeat');
-          if (audioEnabled && ChiptuneAudio.currentTrack !== 'gameover') {
-            ChiptuneAudio.playGameOver?.(1.6);
-          }
-          await sleep(420);
-          setIsHeavyRecoil(false);
-          await sleep(2800);
-          setIsLossSequenceActive(false);
-          handleLossMatch();
+          await playLossSequence(LOSS_QUOTES);
           return;
         }
       }
@@ -1886,11 +1908,13 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
           let maxSpawnsThisTurn: number;
           let maxCardThreat: number;
 
-          if (duelsCompleted === 0) {
+          // New Game + never softens: it opens at the hardest reinforcement rules
+          const isNewGamePlus = getRequiredScaleWinDamage() > 5;
+          if (duelsCompleted === 0 && !isNewGamePlus) {
             maxAllowedTotalCards = 2; // Strict 2-card cap across front + back combined
             maxSpawnsThisTurn = 1;    // Max 1 card queued per turn
             maxCardThreat = 2;        // Multi-strikers & lethal cards banned
-          } else if (duelsCompleted === 1) {
+          } else if (duelsCompleted === 1 && !isNewGamePlus) {
             maxAllowedTotalCards = 3;
             maxSpawnsThisTurn = 1;
             maxCardThreat = 3;
@@ -1953,7 +1977,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
               return atk * mult;
             };
 
-            const encNum = typeof encounter !== 'undefined' ? encounter : 1;
+            const encNum = isNewGamePlus ? 4 : encounter;
             // Strict ceiling on total attack across field + queue to protect the 5-point scale
             const maxAllowedTotalFieldAtk = encNum <= 1 ? 3 : encNum <= 2 ? 4 : encNum <= 3 ? 5 : 7;
             const activeFrontlineAtk = currEBoard.reduce((acc, c) => acc + getEffectiveAtk(c), 0);
@@ -2027,6 +2051,25 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
       currBones = Math.max(0, currBones - 2);
       addLog(`The Zealot's curse drains ${lost} Bone${lost === 1 ? '' : 's'} at turn's end.`);
     }
+
+    // Bleed Out: an open wound drains the runnel at turn's end, one ounce worse every turn
+    const leakedOz = takeBleedLeak(turnNumber);
+    if (leakedOz > 0) {
+      addLog(`You are Bleeding Out! The runnel leaks -${leakedOz} Blood (next turn: -${leakedOz + 1}).`);
+      for (let oz = 0; oz < leakedOz && currentScale > -5; oz++) {
+        currentScale -= 1;
+        setScale(currentScale);
+        triggerSfx('blood_drain');
+        await sleep(110);
+      }
+      await sleep(350);
+      if (checkScaleMatch(currentScale) === 'LOSS') {
+        addLog("Your Blood Runnel ran dry. You bled out.");
+        await playLossSequence(BLEED_OUT_QUOTES);
+        return;
+      }
+    }
+
     setScale(currentScale);
     setBones(currBones);
     if (handAdditions.length > 0) {

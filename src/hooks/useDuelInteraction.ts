@@ -105,6 +105,9 @@ export interface DuelInteractionCtx {
   showPauseMenu: boolean;
   showViewDeck: boolean;
   sigilDetailModal: { name: string; desc: string } | null;
+  openBleed: (openedTurn: number) => void;
+  staunchBleed: () => void;
+  turnNumber: number;
   squirrelsDrawnRef: React.MutableRefObject<number>;
   suppressBattleClickRef: React.MutableRefObject<boolean>;
   tutorialSacrificeTriggered: boolean;
@@ -225,6 +228,9 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
     sigilDetailModal,
     spawnSigilBadge,
     SQUIRREL_FREE_LIMIT,
+    openBleed,
+    staunchBleed,
+    turnNumber,
     squirrelsDrawnRef,
     suppressBattleClickRef,
     triggerBoneShake,
@@ -286,6 +292,7 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
         triggerBloodDebtDefeat();
         return true;
       }
+      openBleed(turnNumber);
     }
     return false;
   };
@@ -1688,6 +1695,7 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
           window.setTimeout(() => setBossPhaseBreaking(null), 900);
           addLog("The Bronze Crucifix radiates blinding radiance! Phase 1 is severed.");
           setScale(0);
+          staunchBleed();
 
           const nextEBoard: (CardDef | null)[] = [null, null, null, null];
           const nextEQueue: (CardDef | null)[] = [null, null, null, null];
@@ -1755,6 +1763,7 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
           window.setTimeout(() => setBossPhaseBreaking(null), 900);
           addLog("The Bronze Crucifix radiates blinding radiance! Phase 2 is severed.");
           setScale(0);
+          staunchBleed();
 
           const bloodMoonCard = {
             ...cloneCard(ALL_CARD_LOOKUP['BLOOD MOON'], 0),
@@ -2063,6 +2072,11 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
 
       if (e.key === 'Escape') {
         if (e.repeat) return;
+        if (s.sigilDetailModal) {
+          e.preventDefault();
+          s.setSigilDetailModal(null);
+          return;
+        }
         if (s.showAudioSettings) {
           e.preventDefault();
           s.setShowAudioSettings(false);

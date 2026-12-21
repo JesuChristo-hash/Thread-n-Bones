@@ -15,6 +15,7 @@ import React, { useState } from 'react';
 import type { CardDef, Tribe } from '../data/gameData';
 import { ALL_ITEMS , getCardDisplayName , getCardTribeLabel , getItemArtUrl } from '../data/gameData';
 import MapScreen from '../components/MapScreen';
+import { getLapName } from '../engine/gameRules';
 import { generateActMap, getBossForAct } from '../data/mapGenerator';
 import { createSeededRng } from '../utils/seededRng';
 import { ALL_CARD_LOOKUP, SIGIL_DESCRIPTIONS, getSigilDisplayName, SIGIL_MAPPING, getSigilArtUrl } from '../data/gameData';
@@ -27,6 +28,7 @@ export default function EventScreens({ ctx }: { ctx: {
   masterDeck: any[];
   flockSheepList: any[];
   flockUsedOptions?: string[];
+  finalBossesDefeated: number;
   flockSquirrelHealthBonus?: number;
   flockScaleDebtBattles?: number;
   carvingTribes: any[];
@@ -159,6 +161,7 @@ export default function EventScreens({ ctx }: { ctx: {
     renderCard,
     rerollCardChoice,
     returnToMap,
+    finalBossesDefeated,
     runSeed,
     scale,
     scheduleEventTimer,
@@ -803,6 +806,7 @@ export default function EventScreens({ ctx }: { ctx: {
           startingBones={startingBones}
           activeTotem={activeTotem}
           runSeed={runSeed}
+          lapName={getLapName(finalBossesDefeated)}
           activeVows={activeVows}
           liteMode={liteMode}
           postBossPortal={ctx.postBossPortal || null}
@@ -4899,7 +4903,7 @@ export default function EventScreens({ ctx }: { ctx: {
                           Torso Crest
                         </div>
                         <div className={`text-[11px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.12em] truncate mt-0.5 ${previewBody ? 'text-[#f2a69c]' : 'text-[#665647]'}`}>
-                          {previewBody || 'Unbound'}
+                          {previewBody ? getSigilDisplayName(previewBody) : 'Unbound'}
                         </div>
                       </div>
                     </div>
@@ -4908,7 +4912,7 @@ export default function EventScreens({ ctx }: { ctx: {
                       {previewHead && previewBody ? (
                         <p className="text-[11px] text-[#e8d6ba] leading-snug">
                           All <span className="text-[#f4d78b] font-bold">{previewHead}</span> creatures gain{' '}
-                          <span className="text-[#f5a399] font-bold">{previewBody}</span>.
+                          <span className="text-[#f5a399] font-bold">{getSigilDisplayName(previewBody)}</span>.
                         </p>
                       ) : previewHead ? (
                         <p className="text-[10.5px] italic text-[#9e8970]">
@@ -5057,7 +5061,7 @@ export default function EventScreens({ ctx }: { ctx: {
                                   {/* Piece Name */}
                                   <div className="w-full pt-1.5 border-t border-[#3b291d]/75 text-center">
                                     <div className="font-['Cinzel',_serif] font-bold text-[9px] sm:text-xs uppercase tracking-[0.08em] sm:tracking-[0.14em] text-[#f3dfb8] group-hover:text-white leading-tight break-words sm:truncate">
-                                      {tc.value}
+                                      {tc.type === 'head' ? tc.value : getSigilDisplayName(tc.value)}
                                     </div>
                                   </div>
                                 </button>
@@ -5309,7 +5313,7 @@ export default function EventScreens({ ctx }: { ctx: {
                                       style={{ filter: 'brightness(1.12) sepia(0.2)' }}
                                     />
                                   </div>
-                                  <span className="relative z-10 pr-0.5">{p.value}</span>
+                                  <span className="relative z-10 pr-0.5">{getSigilDisplayName(p.value)}</span>
                                   {isPicked && (
                                     <span
                                       aria-hidden="true"

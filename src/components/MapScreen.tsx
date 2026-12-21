@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 're
 import { ActWeather } from './ActWeather';
 import { ChiptuneAudio } from '../audio/ChiptuneAudio';
 import { RITUAL_VOW_MAP, createSeededRng, type VowId } from '../utils/seededRng';
+import { getSigilDisplayName } from '../data/gameData';
 import {
   ActMapData,
   BOSS_DISPLAY_META,
@@ -23,6 +24,7 @@ interface MapScreenProps {
   startingBones: number;
   activeTotem: { head: string | null; body: string | null };
   runSeed?: string;
+  lapName?: string;
   activeVows?: VowId[];
   liteMode?: boolean;
   postBossPortal?: {
@@ -103,6 +105,7 @@ const MapScreen: React.FC<MapScreenProps> = ({
   startingBones,
   activeTotem,
   runSeed,
+  lapName = '',
   activeVows = [],
   liteMode = true,
   postBossPortal = null,
@@ -776,7 +779,7 @@ const MapScreen: React.FC<MapScreenProps> = ({
         <div className="flex items-center gap-3.5">
           <div className="h-px w-16 sm:w-24 bg-gradient-to-r from-transparent via-[#7a2420]/60 to-[#9c8870]/85" />
           <span className="text-[10px] font-mono font-bold uppercase tracking-[0.34em] text-[#bfa78b]">
-            {mapData.actSubtitle}
+            {lapName ? `${lapName} · ` : ''}{mapData.actSubtitle}
           </span>
           <div className="h-px w-16 sm:w-24 bg-gradient-to-l from-transparent via-[#7a2420]/60 to-[#9c8870]/85" />
         </div>
@@ -2611,7 +2614,7 @@ const MapScreen: React.FC<MapScreenProps> = ({
                     </span>
                     <span className="w-1.5 h-1.5 rotate-45 bg-[#c94a3c] shadow-[0_0_5px_rgba(201,74,60,0.75)] shrink-0" aria-hidden="true" />
                     <span className="font-['Cinzel',_serif] font-bold text-[11.5px] text-[#f8e1b4] tracking-[0.12em] uppercase drop-shadow-[0_1px_4px_rgba(0,0,0,0.96)]">
-                      {activeTotem.body}
+                      {getSigilDisplayName(activeTotem.body)}
                     </span>
                   </div>
                 ) : (

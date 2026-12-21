@@ -7,7 +7,7 @@ import React, { useState, useEffect, useRef, useCallback, type JSX } from 'react
 
 import MapScreen from './components/MapScreen';
 import { TalismanEye, BattleTransitionOverlay, SmokeTransitionOverlay } from './components/TransitionOverlays';
-import { isCardNamed, getStageBgClass, applyBegottenStamp, buildStrikeTargets, isLeftFacingCard, calculateGrade, isStarterDraftEligible, getBaseSigilCount, hasMoreSigilsThanOriginal, getBloodToBoneCost, getBoneToBloodCost, canAnvilBloodToBone, canAnvilHollow } from './engine/gameRules';
+import { isCardNamed, getStageBgClass, applyBegottenStamp, buildStrikeTargets, isLeftFacingCard, calculateGrade, isStarterDraftEligible, getWinTargetForLap, getBaseSigilCount, hasMoreSigilsThanOriginal, getBloodToBoneCost, getBoneToBloodCost, canAnvilBloodToBone, canAnvilHollow } from './engine/gameRules';
 export { getStageBgClass };
 import CardView, { type RenderCardOptions } from './components/CardView';
 import ActWeather from './components/ActWeather';
@@ -285,8 +285,17 @@ export interface RunSaveData {
   flockNoStartingSquirrel?: boolean;
   inMegastructure?: boolean;
   megaDepth?: number;
+  /** Set between a boss's fall and the next act: which step the player still has to finish. */
+  aftermath?: BossAftermath | null;
+  /** The rare cards on offer, once dealt, and the rerolls left (so a resume cannot refresh them). */
+  aftermathReward?: { cards: CardDef[]; rerollsLeft: number };
+  /** Altars already spent in the post-boss room. */
+  aftermathShrines?: string[];
   savedAt: number;
 }
+
+/** REWARD: boss felled, rare card not yet taken. ROOM: in the post-boss room. RITUAL: Bone Lord felled, claim or continue not yet chosen. */
+export type BossAftermath = 'REWARD' | 'ROOM' | 'RITUAL';
 
 export default function App() {
   // Preload all art and backgrounds generated at build time
@@ -482,6 +491,7 @@ export default function App() {
 
   const enterMegastructure = useCallback((initialDepth?: number) => {
     megaExitingRef.current = false;
+    bossAftermathRef.current = null;
     postBossTimersRef.current.forEach((id) => window.clearTimeout(id));
     postBossTimersRef.current = [];
     const resolved = writeMegastructureLock(initialDepth ?? megaDepthRef.current ?? 0);
@@ -710,12 +720,11 @@ export default function App() {
     ritualEndedVoluntarily: false,
   });
 
-  // Calculate required scale damage to defeat opponent (base 5; 7 on run 2; 13 on run 3+)
-  const getRequiredScaleWinDamage = useCallback((): number => {
-    if (runStats.finalBossesDefeated >= 2) return 13;
-    if (runStats.finalBossesDefeated === 1) return 7;
-    return 5;
-  }, [runStats.finalBossesDefeated]);
+  // Scale damage needed to defeat the opponent: 5, then 10 in New Game +, then 15 in New Game ++
+  const getRequiredScaleWinDamage = useCallback(
+    (): number => getWinTargetForLap(runStats.finalBossesDefeated),
+    [runStats.finalBossesDefeated]
+  );
 
   // --- Duel Match State ---
   const [scale, setScale] = useState<number>(0); // player wins at >= getRequiredScaleWinDamage(), loses at <= -5
@@ -836,6 +845,11 @@ export default function App() {
   const ampouleCrackedRef = useRef<boolean>(false);
   const lastShuntBurstTimeRef = useRef<number>(0);
   const shuntResetTimerRef = useRef<number | null>(null);
+  // Bleed Out: the first blood lost in a duel opens a wound. From the following turn the
+  // runnel leaks at each turn's end: -1, then -2, -3... `next` is the coming leak (0 = no wound).
+  const bleedRef = useRef<{ next: number; openedTurn: number }>({ next: 0, openedTurn: 0 });
+  const [bleedNext, setBleedNext] = useState<number>(0);
+  const [bleedPulse, setBleedPulse] = useState<{ id: number; oz: number }>({ id: 0, oz: 0 });
   const SQUIRREL_FREE_LIMIT = 13;
   const [squirrelsDrawnThisDuel, setSquirrelsDrawnThisDuel] = useState<number>(0);
   const squirrelsDrawnRef = useRef<number>(0);
@@ -951,28 +965,28 @@ export default function App() {
     const base = import.meta.env.BASE_URL || './';
     const metaMap = {
       BoneLord: {
-        eyebrow: 'Final Reckoning Â· Act IV',
+        eyebrow: 'Final Reckoning · Act IV',
         subtitle: 'Pitch-black eye sockets turn toward the runnel.',
         img: `${base}assets/text/bone-lord-final-boss.png`,
         silhouette: `${base}assets/props/bonelord.png`,
         accent: 'crimson' as const,
       },
       'The Weaver': {
-        eyebrow: 'Act Boss Â· The Loom',
+        eyebrow: 'Act Boss · The Loom',
         subtitle: 'Hunched over sinew and burlap, threading your doom.',
         img: `${base}assets/text/weaver.png`,
         silhouette: `${base}assets/props/weaver.png`,
         accent: 'violet' as const,
       },
       Zealot: {
-        eyebrow: 'Act Boss Â· The Steeple',
+        eyebrow: 'Act Boss · The Steeple',
         subtitle: 'The Altar of the Old One remembers every drop spilled.',
         img: `${base}assets/text/zealot.png`,
         silhouette: `${base}assets/props/zealot.png`,
         accent: 'amber' as const,
       },
       'The Begotten': {
-        eyebrow: 'Act Boss Â· The Rotary Press',
+        eyebrow: 'Act Boss · The Rotary Press',
         subtitle: 'Wet ink and living caricatures spill across the slab.',
         img: `${base}assets/text/begotten.png`,
         silhouette: `${base}assets/props/begotten.png`,
@@ -1174,8 +1188,8 @@ export default function App() {
     },
     touch_of_death_brittle: {
       id: 'touch_of_death_brittle',
-      blessing: 'All cards in your current deck gain Touch of Death',
-      curse: 'All cards in your deck also gain Brittle.',
+      blessing: 'All cards in your current deck gain Fatal Venom',
+      curse: 'All cards in your deck also gain Fragile.',
     },
     two_squirrels_locked_draw: {
       id: 'two_squirrels_locked_draw',
@@ -1189,8 +1203,8 @@ export default function App() {
     },
     airborne_waterborne: {
       id: 'airborne_waterborne',
-      blessing: 'All cards in your current deck gain Airborne',
-      curse: 'All cards in your current deck gain Waterborne.',
+      blessing: 'All cards in your current deck gain Soaring',
+      curse: 'All cards in your current deck gain Submerged.',
     },
     glass_cannon: {
       id: 'glass_cannon',
@@ -1209,12 +1223,12 @@ export default function App() {
     },
     unkillable_strip_relics: {
       id: 'unkillable_strip_relics',
-      blessing: '2 random cards in your deck gain Unkillable',
+      blessing: '2 random cards in your deck gain Undying',
       curse: 'Destroy all Relics and lose all Overkill Blood.',
     },
     worthy_squirrels_no_free_squirrel: {
       id: 'worthy_squirrels_no_free_squirrel',
-      blessing: 'Your Squirrels gain Worthy Sacrifice',
+      blessing: 'Your Squirrels gain High Offering',
       curse: 'Start each battle without a free Squirrel in hand.',
     },
     mild_starting_bones: {
@@ -1590,9 +1604,18 @@ export default function App() {
   const RUN_SAVE_KEY = 'thread_bones_run_save';
 
   const [showContinueModal, setShowContinueModal] = useState<boolean>(false);
+  // True only while a real run is under way: from the end of the draft (or a resume) until it is
+  // ended, severed, lost or postponed. Leftover decks from the tutorial or a dead run are not runs.
+  const runLiveRef = useRef<boolean>(false);
+  const bossAftermathRef = useRef<BossAftermath | null>(null);
+  const postBossShrinesRef = useRef<string[]>([]);
   const [savedRunExists, setSavedRunExists] = useState<boolean>(() => {
     try {
-      return typeof window !== 'undefined' && localStorage.getItem('thread_bones_run_save') !== null;
+      const raw = localStorage.getItem('thread_bones_run_save');
+      const save: RunSaveData | null = raw ? JSON.parse(raw) : null;
+      if (!save || !Array.isArray(save.masterDeck) || save.masterDeck.length === 0) return false;
+      // A save with no map and nothing fought came from the tutorial, not from a run
+      return Boolean(save.actMap || save.inMegastructure || (save.duelsCompleted ?? 0) > 0);
     } catch {
       return false;
     }
@@ -1628,6 +1651,8 @@ export default function App() {
   };
 
   const clearRunSave = () => {
+    runLiveRef.current = false;
+    bossAftermathRef.current = null;
     preDuelMapRef.current = null;
     try {
       localStorage.removeItem(RUN_SAVE_KEY);
@@ -1638,19 +1663,23 @@ export default function App() {
   };
 
   useEffect(() => {
-    if (screen === 'SPLASH' || screen === 'OCCULT_RTS' || screen === 'CAVERNS_OF_TOB' || screen === 'SCRABBLE' || screen === 'DECK_SELECT' || screen === 'DRAFT' || screen === 'DUEL' || screen === 'GAME_OVER' || preDuelMapRef.current !== null) {
+    if (!runLiveRef.current) return;
+    if (screen === 'SPLASH' || screen === 'OCCULT_RTS' || screen === 'CAVERNS_OF_TOB' || screen === 'SCRABBLE' || screen === 'DECK_SELECT' || screen === 'DRAFT' || (screen === 'DUEL' && !bossAftermathRef.current) || screen === 'GAME_OVER' || preDuelMapRef.current !== null) {
       return;
     }
     if (masterDeck && masterDeck.length > 0) {
       try {
+        const aftermath = bossAftermathRef.current;
+        // The act only turns over when the victory banner is dismissed; a save made before that counts it already
+        const bannerUp = aftermath === 'REWARD' && Boolean(actMapRef.current) && !actMapRef.current?.completedBoss;
         const payload: RunSaveData = {
           masterDeck,
           items,
           totalOverkillDamage,
           highestOverkill,
           jarTier: pendingJarTierRef.current,
-          stage,
-          level,
+          stage: bannerUp ? stage + 1 : stage,
+          level: bannerUp ? 1 : level,
           duelsCompleted,
           totemPieces,
           activeTotem,
@@ -1664,7 +1693,7 @@ export default function App() {
           permanentScaleDebuff,
           consecutiveOneTurnWins,
           otkCooldown,
-          actMap: actMapRef.current,
+          actMap: bannerUp && actMapRef.current ? { ...actMapRef.current, completedBoss: true } : actMapRef.current,
           runSeed: runSeedRef.current,
           activeVows: activeVowsRef.current,
           isCampfireSafe,
@@ -1683,6 +1712,11 @@ export default function App() {
       flockNoStartingSquirrel,
           inMegastructure: !megaExitingRef.current && screen === 'FIRST_PERSON_TEST' && dungeonSession?.mode === 'SANDBOX' && !dungeonSession?.initialNacht && !dungeonSession?.nachtCoop && !dungeonSession?.initialCombatRange,
           megaDepth: megaDepthRef.current,
+          aftermath,
+          aftermathReward: aftermath === 'REWARD' && screen !== 'DUEL' && choiceIsRare && choiceCards.length > 0
+            ? { cards: choiceCards, rerollsLeft: choiceRerollsLeft }
+            : undefined,
+          aftermathShrines: aftermath === 'ROOM' ? postBossShrinesRef.current : undefined,
           savedAt: Date.now(),
         };
         localStorage.setItem(RUN_SAVE_KEY, JSON.stringify(payload));
@@ -1691,7 +1725,7 @@ export default function App() {
         console.warn("Auto-save failed:", e);
       }
     }
-  }, [masterDeck, items, totalOverkillDamage, highestOverkill, stage, level, duelsCompleted, totemPieces, activeTotem, currentStageName, startingBones, ouroborosBuffs, catSacrifices, runStats, permanentScaleDebuff, consecutiveOneTurnWins, otkCooldown, actMap, runSeed, activeVows, isCampfireSafe, flockUsedOptions, flockDisappearingRelics, flockBoneDrain, flockScaleDebtBattles, flockExtraSquirrel, flockNoSquirrelTurns, flockStartingScaleBonus, flockHandPenalty, flockSquirrelHealthBonus, flockExtraOpeningCard, flockStartingScalePenalty, flockWorthySquirrels, flockNoStartingSquirrel, screen, dungeonSession?.mode, megaLockDepth]);
+  }, [masterDeck, items, totalOverkillDamage, highestOverkill, stage, level, duelsCompleted, totemPieces, activeTotem, currentStageName, startingBones, ouroborosBuffs, catSacrifices, runStats, permanentScaleDebuff, consecutiveOneTurnWins, otkCooldown, actMap, runSeed, activeVows, isCampfireSafe, flockUsedOptions, flockDisappearingRelics, flockBoneDrain, flockScaleDebtBattles, flockExtraSquirrel, flockNoSquirrelTurns, flockStartingScaleBonus, flockHandPenalty, flockSquirrelHealthBonus, flockExtraOpeningCard, flockStartingScalePenalty, flockWorthySquirrels, flockNoStartingSquirrel, screen, dungeonSession?.mode, megaLockDepth, choiceCards, choiceRerollsLeft]);
 
   // --- Item Restock & Blood Bank Pricing ---
   const ITEM_COSTS: Record<ItemId, number> = {
@@ -1968,7 +2002,7 @@ export default function App() {
       const minBootMs = 900;
       const start = performance.now();
 
-      // Stage 1: Critical boot assets (splash + immediate menus) â€” unlocks Begin Duel fast
+      // Stage 1: Critical boot assets (splash + immediate menus) — unlocks Begin Duel fast
       const criticalUrls = Array.from(new Set<string>([
         `${BASE}/assets/text/pentagram.png`,
         `${BASE}/assets/backgrounds/splash.jpg`,
@@ -1982,7 +2016,7 @@ export default function App() {
         `${BASE}/assets/cardbases/cardbacks.png`,
       ])).filter(Boolean);
 
-      // Stage 2: Background warmup (battle/map/cards/sigils) â€” streams quietly after boot
+      // Stage 2: Background warmup (battle/map/cards/sigils) — streams quietly after boot
       const backgroundUrls = Array.from(new Set<string>([
         `${BASE}/assets/backgrounds/draft.jpg`,
         `${BASE}/assets/backgrounds/battlebg1.jpg`,
@@ -2108,7 +2142,31 @@ export default function App() {
     }
   }, [scale]);
 
+  const staunchBleed = useCallback(() => {
+    bleedRef.current = { next: 0, openedTurn: 0 };
+    setBleedNext(0);
+    setBleedPulse({ id: 0, oz: 0 });
+  }, []);
+
+  const openBleed = (openedTurn: number) => {
+    if (isTutorialDuel || bleedRef.current.next > 0) return;
+    bleedRef.current = { next: 1, openedTurn };
+    setBleedNext(1);
+    addLog("First blood is lost and the wound will not close. End this next turn, or begin to Bleed Out.");
+  };
+
+  // Spends the pending leak and arms the next, one ounce worse. Returns the ounces lost.
+  const takeBleedLeak = (turn: number): number => {
+    const { next, openedTurn } = bleedRef.current;
+    if (next <= 0 || openedTurn >= turn) return 0;
+    bleedRef.current = { next: next + 1, openedTurn };
+    setBleedNext(next + 1);
+    setBleedPulse(prev => ({ id: prev.id + 1, oz: next }));
+    return next;
+  };
+
   const resetArterialShunt = useCallback(() => {
+    staunchBleed();
     ampouleCrackedRef.current = false;
     lastShuntBurstTimeRef.current = 0;
     squirrelsDrawnRef.current = 0;
@@ -2351,17 +2409,78 @@ export default function App() {
     setScreen('DEV_MENU');
   };
 
-  const handleRestartRun = (replaySeed?: unknown) => {
-    const seedToReplay = typeof replaySeed === 'string' ? normalizeSeed(replaySeed) : '';
-    isForcedDevBossRef.current = false;
-    setRunSeedInput(seedToReplay);
-    setScreen(seedToReplay ? 'DECK_SELECT' : 'SPLASH');
-    setScale(0);
-    setBlood(0);
+  // Everything that belongs to one run only: the blood bank, relics, flock bargains and
+  // anti-OTK penalties. Called whenever a run ends and again as a new one begins, so a
+  // tutorial or an abandoned run can never leak into the next.
+  const resetRunModifiers = () => {
     setTotalOverkillDamage(0);
     pendingJarTierRef.current = 1;
     setJarTier(1);
     setHighestOverkill(0);
+    setPermanentScaleDebuff(0);
+    setConsecutiveOneTurnWins(0);
+    setOtkCooldown(0);
+    setIsCampfireSafe(false);
+    setFlockUsedOptions([]);
+    setFlockDisappearingRelics(false);
+    flockDisappearingRelicsRef.current = false;
+    setFlockBoneDrain(false);
+    flockBoneDrainRef.current = false;
+    setFlockScaleDebtBattles(0);
+    flockScaleDebtBattlesRef.current = 0;
+    setFlockExtraSquirrel(false);
+    flockExtraSquirrelRef.current = false;
+    setFlockNoSquirrelTurns(false);
+    flockNoSquirrelTurnsRef.current = false;
+    setFlockSquirrelLockDraws(0);
+    setFlockStartingScaleBonus(false);
+    flockStartingScaleBonusRef.current = false;
+    setFlockHandPenalty(false);
+    flockHandPenaltyRef.current = false;
+    setFlockSquirrelHealthBonus(0);
+    flockSquirrelHealthBonusRef.current = 0;
+    setFlockExtraOpeningCard(false);
+    flockExtraOpeningCardRef.current = false;
+    setFlockStartingScalePenalty(false);
+    flockStartingScalePenaltyRef.current = false;
+    setFlockWorthySquirrels(false);
+    flockWorthySquirrelsRef.current = false;
+    setFlockNoStartingSquirrel(false);
+    flockNoStartingSquirrelRef.current = false;
+    setFlockSheepList([]);
+    setFlockSelectedSheepId(null);
+    setFlockRepicksUsed(0);
+    setFlockPendingRemovals(0);
+    setFlockRemovalSelectedIds([]);
+    setItems(activeVowsRef.current.includes('empty_satchel') ? [null, null, null] : ['coin_purse', 'magical_hat', 'large_matchbook']);
+  };
+
+  const handleRestartRun = (replaySeed?: unknown) => {
+    const seedToReplay = typeof replaySeed === 'string' ? normalizeSeed(replaySeed) : '';
+    clearRunSave(); // a finished run is never resumable
+    setRunSeedInput(seedToReplay);
+    setScreen(seedToReplay ? 'DECK_SELECT' : 'SPLASH');
+    resetRunState();
+  };
+
+  // Severing from the title: forget the saved run and everything it left in memory
+  const severRun = () => {
+    clearRunSave();
+    resetRunState();
+  };
+
+  // Leaving before a run has begun (deck choice, draft, tutorial): no game over, nothing recorded
+  const leaveWithoutRun = () => {
+    setIsTutorialDuel(false);
+    setDialogueQueue([]);
+    resetRunState();
+    setScreen('SPLASH');
+  };
+
+  const resetRunState = () => {
+    isForcedDevBossRef.current = false;
+    setScale(0);
+    setBlood(0);
     setIsOverkill(false);
     setShowOverkill(false);
     setBones(startingBones);
@@ -2404,39 +2523,7 @@ export default function App() {
     setEffigyStitchingAnim(false);
     setAnvilSelectedId(null);
     setAnvilStrikeAnim('idle');
-    setIsCampfireSafe(false);
-    setFlockUsedOptions([]);
-    setFlockDisappearingRelics(false);
-    flockDisappearingRelicsRef.current = false;
-    setFlockBoneDrain(false);
-    flockBoneDrainRef.current = false;
-    setFlockScaleDebtBattles(0);
-    flockScaleDebtBattlesRef.current = 0;
-    setFlockExtraSquirrel(false);
-    flockExtraSquirrelRef.current = false;
-    setFlockNoSquirrelTurns(false);
-    flockNoSquirrelTurnsRef.current = false;
-    setFlockSquirrelLockDraws(0);
-    setFlockStartingScaleBonus(false);
-    flockStartingScaleBonusRef.current = false;
-    setFlockHandPenalty(false);
-    flockHandPenaltyRef.current = false;
-    setFlockSquirrelHealthBonus(0);
-    flockSquirrelHealthBonusRef.current = 0;
-    setFlockExtraOpeningCard(false);
-    flockExtraOpeningCardRef.current = false;
-    setFlockStartingScalePenalty(false);
-    flockStartingScalePenaltyRef.current = false;
-    setFlockWorthySquirrels(false);
-    flockWorthySquirrelsRef.current = false;
-    setFlockNoStartingSquirrel(false);
-    flockNoStartingSquirrelRef.current = false;
-    setFlockSheepList([]);
-    setFlockSelectedSheepId(null);
-    setFlockRepicksUsed(0);
-    setFlockPendingRemovals(0);
-    setFlockRemovalSelectedIds([]);
-    setItems(activeVowsRef.current.includes('empty_satchel') ? [null, null, null] : ['coin_purse', 'magical_hat', 'large_matchbook']);
+    resetRunModifiers();
     setItemTargetMode(null);
     setItemTargetSourceSlot(null);
     setCrucifixUsedThisDuel(false);
@@ -2670,6 +2757,7 @@ export default function App() {
     return card;
   };
 
+  // New Game +: everything won so far is carried into Act I of a new seed
   const handleContinueRitual = () => {
     setBossState({
       type: null,
@@ -2682,20 +2770,28 @@ export default function App() {
       isRitualComplete: false,
       ritualEndedVoluntarily: false,
     });
-    setDuelsCompleted(0);
-    setStage(1);
-    setLevel(1);
-    setScreen('DUEL');
-    startNextDuel(false);
+    startNewGamePlus();
+  };
+
+  // Resuming into the boss reward: the same cards and rerolls as before, or a fresh deal if none had been dealt
+  const resumeBossReward = (reward?: RunSaveData['aftermathReward']) => {
+    if (!reward || !Array.isArray(reward.cards) || reward.cards.length === 0) {
+      initCardChoice(true);
+      return;
+    }
+    setChoiceIsRare(true);
+    setChoiceCards(reward.cards);
+    setChoiceSelectedIdx(null);
+    setChoiceRerollsLeft(reward.rerollsLeft ?? 0);
+    setChoiceDealGen(prev => prev + 1);
+    setScreen('EVENT_CARD_CHOICE');
   };
 
   const handleEndRitual = () => {
     if (audioEnabled && ChiptuneAudio.currentTrack !== 'victory') {
       ChiptuneAudio.playVictory?.(1.4);
     }
-    try {
-      localStorage.removeItem(RUN_SAVE_KEY);
-    } catch (_) {}
+    clearRunSave();
     setBossState(prev => ({
       ...prev,
       isRitualComplete: false,
@@ -2744,6 +2840,7 @@ export default function App() {
   };
 
   const handleWinMatch = () => {
+    staunchBleed(); // victory closes the wound
     if (isTutorialDuel) {
       setEnemyBoard(prev => prev.map(c => (c ? { ...c, isDying: true } : null)));
       setEnemyQueue(prev => prev.map(c => (c ? { ...c, isDying: true } : null)));
@@ -2785,6 +2882,10 @@ export default function App() {
     }));
 
     preDuelMapRef.current = null;
+    if (isBossMatch && !isForcedDevBossRef.current) {
+      // From here the kill is saved, and a resume returns to whatever is still owed for it
+      bossAftermathRef.current = bossState.type === 'BoneLord' ? 'RITUAL' : 'REWARD';
+    }
     const nextDuels = duelsCompleted + 1;
     setDuelsCompleted(nextDuels);
 
@@ -2842,13 +2943,23 @@ export default function App() {
     if (isBossMatch) {
       if (!wasForcedDevBoss) {
         setArchive(prev => recordBossVictory(prev, bossState.type));
+      }
+    }
+
+    // Advance the stage/depth only when the victory is claimed, so the plaque
+    // keeps naming the battle that was just won while its banner is showing.
+    let stageProgressApplied = false;
+    const applyStageProgress = () => {
+      if (stageProgressApplied) return;
+      stageProgressApplied = true;
+      if (!isBossMatch) {
+        // Within a stage, level/depth advances with each regular encounter
+        setLevel(prev => prev + 1);
+      } else if (!wasForcedDevBoss) {
         setStage(prev => prev + 1);
         setLevel(1);
       }
-    } else {
-      // Within a stage, level/depth advances with each regular encounter
-      setLevel(prev => prev + 1);
-    }
+    };
 
     // Run trackers update (skip Dev Sandbox forced bosses so Endless thresholds never trigger accidentally)
     if (!wasForcedDevBoss) {
@@ -2879,6 +2990,7 @@ export default function App() {
 
     // Final Boss Victory triggers the Ritual Completion Screen (skipped in Dev Sandbox)
     if (isBossMatch && bossState.type === 'BoneLord' && !wasForcedDevBoss) {
+      applyStageProgress();
       setBossState(prev => ({ ...prev, isRitualComplete: true }));
       return;
     }
@@ -2890,7 +3002,7 @@ export default function App() {
       } else if (bossState.type === 'The Begotten' || (bossState.type as any) === 'Goobert') {
         winMessage = "The Begotten wriggles and writhes in the dirt, crying a woeful wail as he wallows.";
       } else if (bossState.type === 'The Weaver' || (bossState.type as any) === 'Woodcarver') {
-        winMessage = "The Weaver gravely grasped her poppet, violently rending it usunder before vanishing.";
+        winMessage = "The Weaver gravely grasped her poppet, violently rending it asunder before vanishing.";
         setHasDefeatedWeaver(true);
       }
     }
@@ -2902,6 +3014,7 @@ export default function App() {
       btnText: "Press Forward",
       onAction: () => {
         setModalAlert(null);
+        applyStageProgress();
         if (isBossMatch && !wasForcedDevBoss) {
           setActMap(prev => {
             const updated = prev ? { ...prev, completedBoss: true } : prev;
@@ -2911,7 +3024,7 @@ export default function App() {
           initCardChoice(true);
         } else {
           if (wasForcedDevBoss) {
-            addLog("[DEV] Sandbox boss cleared â€” Act map & Ledger preserved.");
+            addLog("[DEV] Sandbox boss cleared — Act map & Ledger preserved.");
           }
           returnToMap();
         }
@@ -3039,6 +3152,9 @@ export default function App() {
     spawnSigilBadge,
     spawnTribeStrikeVfx,
     stage,
+    openBleed,
+    staunchBleed,
+    takeBleedLeak,
     triggerArterialShunt,
     triggerHpFlash,
     triggerLateralMove,
@@ -3176,6 +3292,9 @@ export default function App() {
     sigilDetailModal,
     spawnSigilBadge,
     SQUIRREL_FREE_LIMIT,
+    openBleed,
+    staunchBleed,
+    turnNumber,
     squirrelsDrawnRef,
     suppressBattleClickRef,
     triggerBoneShake,
@@ -3190,6 +3309,7 @@ export default function App() {
     handleContinueRun,
     handleResumeMegastructure,
     startNextDuel,
+    startNewGamePlus,
     startTutorialDuel,
     handleSelectLineage,
     executeDraftTrade,
@@ -3270,7 +3390,12 @@ export default function App() {
     prevScreenRef,
     recoverStrandedMap,
     resetArterialShunt,
+    resetRunModifiers,
     RUN_SAVE_KEY,
+    runLiveRef,
+    bossAftermathRef,
+    postBossShrinesRef,
+    resumeBossReward,
     runSeed,
     runSeedInput,
     runSeedRef,
@@ -3672,6 +3797,7 @@ export default function App() {
       allEliteRow2: activeVowsRef.current.includes('all_elite_row2'),
       forcedHand: activeVowsRef.current.includes('forced_hand'),
     };
+    bossAftermathRef.current = null;
     const currentDeckSize = masterDeckRef.current.length || masterDeck.length;
     const nextMap = generateActMap(targetAct, getBossForAct(targetAct, mapOpts.seed), currentDeckSize, mapOpts);
     setStage(targetAct);
@@ -3989,7 +4115,7 @@ export default function App() {
         <React.Suspense fallback={null}>
           <SplashScreen
             discordGif={discordGif}
-            clearRunSave={clearRunSave}
+            severRun={severRun}
             discordError={discordError}
             discordInput={discordInput}
             getScreenBgStyle={getScreenBgStyle}
@@ -4198,6 +4324,7 @@ export default function App() {
               renderCard,
               rerollCardChoice,
               returnToMap,
+              finalBossesDefeated: runStats.finalBossesDefeated,
               runSeed,
               scale,
               scheduleEventTimer,
@@ -4281,6 +4408,8 @@ export default function App() {
             handleDevJumpAct={handleDevJumpAct}
             handleDevNewHand={handleDevNewHand}
             handleWinMatch={handleWinMatch}
+            staunchBleed={staunchBleed}
+            severRun={severRun}
             isBossMatch={isBossMatch}
             masterDeck={masterDeck}
             menuFadingOut={menuFadingOut}
@@ -4474,6 +4603,9 @@ export default function App() {
             setSigilDetailModal,
             setZealotParalyzedBanner,
             showDevTools,
+            bleedNext,
+            bleedPulse,
+            finalBossesDefeated: runStats.finalBossesDefeated,
             shuntPulseId,
             shuntVentedOz,
             sigilBadges,
@@ -4543,6 +4675,7 @@ export default function App() {
         playerBoard,
         postBossReveal,
         renderCard,
+        finalBossesDefeated: runStats.finalBossesDefeated,
         runSeed,
         scale,
         setActCutscene,
@@ -4618,7 +4751,12 @@ export default function App() {
                 masterDeckRef.current = next;
                 return next;
               });
-              addLog(`Traded vessel for ${offeredCard.name} in the subterranean labyrinth.`);
+              addLog(`Traded vessel for ${getCardDisplayName(offeredCard.name)} in the subterranean labyrinth.`);
+            }}
+            initialUsedShrineIds={dungeonSession?.mode === 'POST_BOSS' && bossAftermathRef.current === 'ROOM' ? postBossShrinesRef.current : undefined}
+            onShrineUsed={(id) => {
+              if (dungeonSession?.mode !== 'POST_BOSS' || bossAftermathRef.current !== 'ROOM') return;
+              if (!postBossShrinesRef.current.includes(id)) postBossShrinesRef.current = [...postBossShrinesRef.current, id];
             }}
             onGrantStartingBones={(amount) => {
               setStartingBones((prev) => prev + amount);
@@ -4632,7 +4770,7 @@ export default function App() {
                 masterDeckRef.current = next;
                 return next;
               });
-              addLog(`Carved [${sigil}] onto a vessel at the subterranean Bone Altar.`);
+              addLog(`Carved [${getSigilDisplayName(sigil)}] onto a vessel at the subterranean Bone Altar.`);
             }}
             onExit={(outcome) => {
               const activeSession = dungeonSession;
@@ -4651,6 +4789,7 @@ export default function App() {
               }
               if (activeSession?.mode === 'POST_BOSS' && activeSession.pendingNextMap && activeSession.pendingNextAct) {
                 const nextMap = activeSession.pendingNextMap;
+                bossAftermathRef.current = null;
                 setActMap(nextMap);
                 actMapRef.current = nextMap;
                 setCurrentStageName(nextMap.actTitle);
@@ -4732,6 +4871,9 @@ export default function App() {
           portraitHoldGlow,
           preDuelMapRef,
           RUN_SAVE_KEY,
+          runLiveRef,
+          bossAftermathRef,
+          leaveWithoutRun,
           runSeed,
           runSeedRef,
           runStats,

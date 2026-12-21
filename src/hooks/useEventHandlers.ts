@@ -718,7 +718,7 @@ export function useEventHandlers(ctx: EventHandlersCtx) {
       });
       setMasterDeck(nextDeck);
       masterDeckRef.current = nextDeck;
-      msg = 'Every creature in your deck now bears Touch of Death—and turns Brittle.';
+      msg = 'Every creature in your deck now bears Fatal Venom—and turns Fragile.';
     } else if (optId === 'two_squirrels_locked_draw') {
       flockExtraSquirrelRef.current = true;
       setFlockExtraSquirrel(true);
@@ -740,7 +740,7 @@ export function useEventHandlers(ctx: EventHandlersCtx) {
       });
       setMasterDeck(nextDeck);
       masterDeckRef.current = nextDeck;
-      msg = 'Every creature in your deck takes wing with Airborne—and slips beneath the surface with Waterborne.';
+      msg = 'Every creature in your deck takes wing with Soaring—and slips beneath the surface with Submerged.';
     } else if (optId === 'glass_cannon') {
       nextDeck = masterDeck.map(c => ({
         ...c,
@@ -789,13 +789,13 @@ export function useEventHandlers(ctx: EventHandlersCtx) {
       masterDeckRef.current = nextDeck;
       setItems([null, null, null]);
       setTotalOverkillDamage(0);
-      msg = 'Two creatures in your deck become Unkillable, but your Relics shatter and your Overkill Blood drains dry.';
+      msg = 'Two creatures in your deck become Undying, but your Relics shatter and your Overkill Blood drains dry.';
     } else if (optId === 'worthy_squirrels_no_free_squirrel') {
       flockWorthySquirrelsRef.current = true;
       setFlockWorthySquirrels(true);
       flockNoStartingSquirrelRef.current = true;
       setFlockNoStartingSquirrel(true);
-      msg = 'Your Squirrels now bear Worthy Sacrifice, but you no longer start battles with a free Squirrel in hand.';
+      msg = 'Your Squirrels now bear High Offering, but you no longer start battles with a free Squirrel in hand.';
     } else if (optId === 'mild_starting_bones') {
       const nextBones = (startingBonesRef.current ?? startingBones) + 2;
       startingBonesRef.current = nextBones;
@@ -1342,10 +1342,10 @@ export function useEventHandlers(ctx: EventHandlersCtx) {
       },
     },
     'Trial of Wisdom': {
-      requirement: 'Combined Sigils ≥ 3',
+      requirement: 'Combined Crests ≥ 3',
       evaluate: (drawn) => {
         const total = drawn.reduce((acc, c) => acc + (c.sigils?.length || 0), 0);
-        return { passed: total >= 3, detail: `Total Sigils: ${total} / 3` };
+        return { passed: total >= 3, detail: `Total Crests: ${total} / 3` };
       },
     },
     'Trial of Kin': {

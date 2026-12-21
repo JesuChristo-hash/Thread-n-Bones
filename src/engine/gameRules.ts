@@ -106,6 +106,21 @@ export const isLeftFacingCard = (name?: string): boolean => {
   if (!name) return false;
   return !isRightFacingCard(name);
 };
+// --- New Game + ---
+// Blood needed to tip the runnel: 5 in the first run, 10 in New Game +, 15 in New Game ++ and beyond.
+// The pilgrim always dies at -5.
+export const getWinTargetForLap = (finalBossesDefeated: number): number => {
+  if (finalBossesDefeated >= 2) return 15;
+  if (finalBossesDefeated === 1) return 10;
+  return 5;
+};
+
+export const getLapName = (finalBossesDefeated: number): string => {
+  if (finalBossesDefeated >= 2) return 'New Game ++';
+  if (finalBossesDefeated === 1) return 'New Game +';
+  return '';
+};
+
 export const calculateGrade = (
   stats: RunStats,
   activeVows: VowId[] = []
@@ -151,7 +166,8 @@ export const calculateGrade = (
   let baseGrade = 'F';
   let color = 'text-red-600';
 
-  if (rawScore >= 95) {
+  // A second or third Final Boss always earns S+ / S++, however bloody the road there was
+  if (rawScore >= 95 || stats.finalBossesDefeated >= 2) {
     baseGrade = 'S';
     color = 'text-amber-400';
   } else if (rawScore >= 80) {

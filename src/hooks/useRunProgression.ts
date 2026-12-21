@@ -1,11 +1,11 @@
 import React, { useCallback } from 'react';
-import type { RunSaveData } from '../App';
+import type { BossAftermath, RunSaveData } from '../App';
 import type { FlockOptionId } from '../App';
-import { applyBegottenStamp, isStarterDraftEligible } from '../engine/gameRules';
+import { applyBegottenStamp, getLapName, getWinTargetForLap, isStarterDraftEligible } from '../engine/gameRules';
 import type { NachtCoopConfig } from '../utils/nachtCoop';
 import { ActMapData, generateActMap, getBossForAct, getOrInitBossOrder } from '../data/mapGenerator';
 import type { ActBossType } from '../data/mapGenerator';
-import { createSeededRng, generateRandomSeed, normalizeSeed, type VowId } from '../utils/seededRng';
+import { createSeededRng, deriveNextRunSeed, generateRandomSeed, normalizeSeed, type VowId } from '../utils/seededRng';
 import { Tribe, CardDef, Totem, GamePhase, ScreenState, RunStats, BossCombatState, TOKEN_SQUIRREL, TOKEN_PELT, CARD_STONE_WALL, CARD_FELLED_TREE, MAIN_DECK_POOL, ALL_CARD_LOOKUP, ItemId, WOODCARVER_BOSS_TOTEM_SIGILS, ENEMY_MAIN_DECK_POOL, cloneCard, transformAmorphous, applyPlayerTotem, getSigilDisplayName, cardMatchesTribe } from '../data/gameData';
 import { ChiptuneAudio } from '../audio/ChiptuneAudio';
 import { readMegastructureLockSync } from '../utils/megastructureLock';
@@ -79,6 +79,10 @@ export interface RunProgressionCtx {
   postBossTimersRef: React.MutableRefObject<number[]>;
   preDuelMapRef: React.MutableRefObject<ActMapData | null>;
   prevScreenRef: React.MutableRefObject<ScreenState>;
+  runLiveRef: React.MutableRefObject<boolean>;
+  bossAftermathRef: React.MutableRefObject<BossAftermath | null>;
+  postBossShrinesRef: React.MutableRefObject<string[]>;
+  resumeBossReward: (reward?: RunSaveData['aftermathReward']) => void;
   runSeed: string;
   runSeedInput: string;
   runSeedRef: React.MutableRefObject<string>;
@@ -258,7 +262,12 @@ export function useRunProgression(ctx: RunProgressionCtx) {
     prevScreenRef,
     recoverStrandedMap,
     resetArterialShunt,
+    resetRunModifiers,
     RUN_SAVE_KEY,
+    runLiveRef,
+    bossAftermathRef,
+    postBossShrinesRef,
+    resumeBossReward,
     runSeed,
     runSeedInput,
     runSeedRef,
@@ -365,7 +374,7 @@ export function useRunProgression(ctx: RunProgressionCtx) {
     triggerSfx,
   } = ctx;
 
-  const applySavedRunData = (data: RunSaveData) => {
+  const applySavedRunData = (data: RunSaveData, intoMegastructure = false) => {
       const restoredDuels = data.duelsCompleted ?? 0;
       const restoredStage = data.stage ?? 1;
       setIsCampfireSafe(Boolean(data.isCampfireSafe));
@@ -470,7 +479,19 @@ export function useRunProgression(ctx: RunProgressionCtx) {
         data.actMap ||
         generateActMap(restoredAct, getBossForAct(restoredAct, restoredSeed), data.masterDeck?.length, restoredMapOpts);
       preDuelMapRef.current = null;
-      const restoredMap = rawRestoredMap.completedBoss
+      // A felled boss still owes its reward, its room, or the final choice; the map stays on that boss
+      // until they are done. Saves from before these were recorded go to the room.
+      const owed: BossAftermath | null =
+        data.aftermath === 'RITUAL'
+          ? 'RITUAL'
+          : rawRestoredMap.completedBoss && rawRestoredMap.act < 4 && rawRestoredMap.bossType !== 'BoneLord'
+            ? (data.aftermath === 'REWARD' ? 'REWARD' : 'ROOM')
+            : null;
+      bossAftermathRef.current = intoMegastructure ? null : owed;
+      postBossShrinesRef.current = Array.isArray(data.aftermathShrines) ? data.aftermathShrines : [];
+      const restoredMap = owed
+        ? rawRestoredMap
+        : rawRestoredMap.completedBoss
         ? generateActMap(
             Math.min(4, rawRestoredMap.act + 1),
             getBossForAct(Math.min(4, rawRestoredMap.act + 1), restoredMapOpts.seed),
@@ -478,9 +499,55 @@ export function useRunProgression(ctx: RunProgressionCtx) {
             restoredMapOpts
           )
         : recoverStrandedMap(rawRestoredMap, data.masterDeck?.length || 5, restoredMapOpts);
+      runLiveRef.current = true;
       setActMap(restoredMap);
       actMapRef.current = restoredMap;
       setCurrentStageName(restoredMap.actTitle);
+  };
+
+  // The room behind a felled boss, holding the next act's map until the player walks out
+  const openPostBossRoom = (bossMap: ActMapData) => {
+    const nextAct = Math.min(4, bossMap.act + 1);
+    const seed = runSeedRef.current || undefined;
+    bossAftermathRef.current = 'ROOM';
+    setDungeonSession({
+      mode: 'POST_BOSS',
+      bossKey: bossMap.bossType,
+      act: bossMap.act,
+      pendingNextAct: nextAct,
+      pendingNextMap: generateActMap(nextAct, getBossForAct(nextAct, seed), masterDeckRef.current.length || masterDeck.length, {
+        seed,
+        allEliteRow2: activeVowsRef.current.includes('all_elite_row2'),
+        forcedHand: activeVowsRef.current.includes('forced_hand'),
+      }),
+    });
+  };
+
+  // Back to the choice after the Bone Lord's fall: claim the victory or carry on
+  const openRitualChoice = () => {
+    setPlayerBoard([null, null, null, null]);
+    setEnemyBoard([null, null, null, null]);
+    setEnemyQueue([null, null, null, null]);
+    setHand([]);
+    setScale(0);
+    setPhase('PLAY');
+    setDialogueQueue([]);
+    setBattleWonAction(null);
+    setIsBossMatch(true);
+    setBossPhase(3);
+    setBossState({
+      type: 'BoneLord',
+      phase: 3,
+      phase1CardsPlayed: 0,
+      skipNextPlayerTurn: false,
+      activeDialogue: null,
+      bgHex: '#0b0f19',
+      bgTransitionDuration: 0,
+      isRitualComplete: true,
+      ritualEndedVoluntarily: false,
+      ritualSurrendered: false,
+    });
+    setScreen('DUEL');
   };
 
   const handleContinueRun = () => {
@@ -498,9 +565,10 @@ export function useRunProgression(ctx: RunProgressionCtx) {
       }
 
       const data: RunSaveData = JSON.parse(raw);
-      applySavedRunData(data);
+      const intoMegastructure = Boolean(data.inMegastructure) || megaLockDepth !== null || readMegastructureLockSync() !== null;
+      applySavedRunData(data, intoMegastructure);
 
-      if (data.inMegastructure || megaLockDepth !== null || readMegastructureLockSync() !== null) {
+      if (intoMegastructure) {
         const targetDepth = megaLockDepth ?? readMegastructureLockSync() ?? data.megaDepth ?? 0;
         setShowContinueModal(false);
         enterMegastructure(targetDepth);
@@ -510,7 +578,16 @@ export function useRunProgression(ctx: RunProgressionCtx) {
       setShowContinueModal(false);
       triggerSfx('play');
       addLog("Expedition restored from the occult seal.");
-      setScreen('EVENT_CROSSROADS');
+      if (bossAftermathRef.current === 'REWARD') {
+        resumeBossReward(data.aftermathReward);
+      } else if (bossAftermathRef.current === 'ROOM' && actMapRef.current) {
+        openPostBossRoom(actMapRef.current);
+        setScreen('FIRST_PERSON_TEST');
+      } else if (bossAftermathRef.current === 'RITUAL') {
+        openRitualChoice();
+      } else {
+        setScreen('EVENT_CROSSROADS');
+      }
     } catch (err) {
       console.error("Failed to load save file:", err);
       clearRunSave();
@@ -530,7 +607,7 @@ export function useRunProgression(ctx: RunProgressionCtx) {
       const raw = localStorage.getItem(RUN_SAVE_KEY);
       if (raw) {
         const data: RunSaveData = JSON.parse(raw);
-        applySavedRunData(data);
+        applySavedRunData(data, true);
         if (typeof data.megaDepth === 'number' && megaLockDepth === null) {
           resumeDepth = data.megaDepth;
         }
@@ -551,6 +628,7 @@ export function useRunProgression(ctx: RunProgressionCtx) {
   ) => {
     // When advancing directly from an active duel, close curtains before swapping the board
     isForcedDevBossRef.current = Boolean(progressOverride?.isDevSandboxBoss);
+    bossAftermathRef.current = null;
     if (prevScreenRef.current === 'DUEL') {
       triggerBattleWipe();
       await new Promise(res => setTimeout(res, 320));
@@ -864,7 +942,7 @@ export function useRunProgression(ctx: RunProgressionCtx) {
         initBoard[1] = makeFrontlineBeast();
         initBoard[2] = makeFrontlineBeast();
         initQueue[duelRng() < 0.5 ? 0 : 3] = makeFrontlineBeast();
-        addLog(`=== BOSS BATTLE: The Weaver appears wielding [${bossTribe}] + [${chosenSigil}]! ===`);
+        addLog(`=== BOSS BATTLE: The Weaver appears wielding [${bossTribe}] + [${getSigilDisplayName(chosenSigil)}]! ===`);
       }
 
       if (activeVowsRef.current.includes('all_elite_row2') && bossType !== 'The Weaver') {
@@ -889,9 +967,11 @@ export function useRunProgression(ctx: RunProgressionCtx) {
       // Tier 4: Stage 3 second half (Battles 3+)
       // Tier 5: Stage 4 first half (Battles 1-2, directly after Boss 3)
       // Tier 6: Stage 4 second half (Battles 3+, Final Difficulty) & post-boss endless runs
+      const isNewGamePlus = runStatsRef.current.finalBossesDefeated >= 1;
+      const threatEncounter = isNewGamePlus ? 4 : encounter;
       const getEnemyDifficultyTier = (): number => {
-        // Runs continued past final boss lock at max difficulty
-        if (stage >= 5) return 6;
+        // New Game + and beyond stay locked at max difficulty, even back in Act I
+        if (isNewGamePlus || stage >= 5) return 6;
 
         if (stage === 1) {
           // Persist Tier 1 for the first 4 battles; jump to Tier 2 on battle 5
@@ -1047,9 +1127,9 @@ export function useRunProgression(ctx: RunProgressionCtx) {
       });
 
       // Encounter-scaled damage ceilings to prevent early turn-1/turn-2 OTKs
-      const maxTotalOpeningAtk = encounter <= 1 ? 2 : encounter <= 2 ? 3 : encounter <= 3 ? 4 : 5;
-      const maxSingleCardAtk = encounter <= 1 ? 2 : encounter <= 2 ? 2 : encounter <= 3 ? 3 : 4;
-      const maxZeroAtkCards = encounter <= 1 ? 0 : 1; // Zero-attack meat shields banned in stage 1, max 1 later
+      const maxTotalOpeningAtk = threatEncounter <= 1 ? 2 : threatEncounter <= 2 ? 3 : threatEncounter <= 3 ? 4 : 5;
+      const maxSingleCardAtk = threatEncounter <= 1 ? 2 : threatEncounter <= 2 ? 2 : threatEncounter <= 3 ? 3 : 4;
+      const maxZeroAtkCards = threatEncounter <= 1 ? 0 : 1; // Zero-attack meat shields banned in stage 1, max 1 later
 
       let currentBackRowThreat = 0;
       let currentBackRowAtk = 0;
@@ -1076,7 +1156,7 @@ export function useRunProgression(ctx: RunProgressionCtx) {
           if (atk === 0 && zeroAtkCount >= maxZeroAtkCards) return false;
           if (atk > maxSingleCardAtk) return false;
           if (effectiveAtk > atkBudgetRemaining) return false;
-          if (encounter <= 1 && c.sigils?.includes('Airborne') && atk > 1) return false;
+          if (threatEncounter <= 1 && c.sigils?.includes('Airborne') && atk > 1) return false;
 
           return true;
         });
@@ -1465,6 +1545,8 @@ export function useRunProgression(ctx: RunProgressionCtx) {
     setBossTotem(null);
     setHasDefeatedWeaver(false);
     delete (window as any).__standardBossOrder;
+    // Nothing from the tutorial or an abandoned run may carry over; also applies Empty Satchel
+    resetRunModifiers();
     setRunStats({
       bossesDefeated: 0,
       scaleDamageDealt: 0,
@@ -1488,6 +1570,8 @@ export function useRunProgression(ctx: RunProgressionCtx) {
       allEliteRow2: activeVowsRef.current.includes('all_elite_row2'),
       forcedHand: activeVowsRef.current.includes('forced_hand'),
     });
+    runLiveRef.current = true;
+    bossAftermathRef.current = null;
     setActMap(firstActMap);
     preDuelMapRef.current = null;
     actMapRef.current = firstActMap;
@@ -1496,8 +1580,44 @@ export function useRunProgression(ctx: RunProgressionCtx) {
     setScreen('EVENT_CROSSROADS');
   };
 
+  // --- New Game + ---
+  // The Bone Lord is beaten and the pilgrim walks on: back to Act I of a fresh seed with a new
+  // boss order. Deck, relics, effigy, blood, bones, bargains, vows and run stats all carry over;
+  // finalBossesDefeated alone raises the win target and pins enemy difficulty at its peak.
+  const startNewGamePlus = () => {
+    const lap = runStatsRef.current.finalBossesDefeated;
+    bossAftermathRef.current = null;
+    const nextSeed = deriveNextRunSeed(runSeedRef.current || runSeed, lap);
+    preDuelMapRef.current = null;
+    clearEventTimers();
+    setRunSeed(nextSeed);
+    runSeedRef.current = nextSeed;
+    setDuelsCompleted(0);
+    setStage(1);
+    setLevel(1);
+
+    const actOneMap = generateActMap(
+      1,
+      getBossForAct(1, nextSeed),
+      masterDeckRef.current.length || masterDeck.length,
+      {
+        seed: nextSeed,
+        allEliteRow2: activeVowsRef.current.includes('all_elite_row2'),
+        forcedHand: activeVowsRef.current.includes('forced_hand'),
+      }
+    );
+    setActMap(actOneMap);
+    actMapRef.current = actOneMap;
+    setCurrentStageName(actOneMap.actTitle);
+    addLog(`=== ${getLapName(lap).toUpperCase()} === A new world opens on seed ${nextSeed}. Every foe now takes ${getWinTargetForLap(lap)} Blood to fell.`);
+    setActCutscene(1);
+    setScreen('EVENT_CROSSROADS');
+  };
+
   // --- Return to Branching Parchment Map ---
   const returnToMap = (deckOverride?: CardDef[], totemOverride?: Totem | null) => {
+    runLiveRef.current = true;
+    bossAftermathRef.current = null;
     preDuelMapRef.current = null;
     clearEventTimers();
     setCampfireHolding(false);
@@ -1527,18 +1647,18 @@ export function useRunProgression(ctx: RunProgressionCtx) {
       return;
     }
 
+    if (currMap.completedBoss && currMap.act >= 4) {
+      startNewGamePlus();
+      return;
+    }
+
     if (currMap.completedBoss) {
       const nextAct = Math.min(4, currMap.act + 1);
       const nextMap = generateActMap(nextAct, getBossForAct(nextAct, mapOpts.seed), currentDeckSize, mapOpts);
       if (currMap.act < 4 && currMap.bossType !== 'BoneLord') {
         const portalBoss = currMap.bossType;
-        setDungeonSession({
-          mode: 'POST_BOSS',
-          bossKey: portalBoss,
-          act: currMap.act,
-          pendingNextAct: nextAct,
-          pendingNextMap: nextMap,
-        });
+        postBossShrinesRef.current = [];
+        openPostBossRoom(currMap);
         setSmokePhase('IDLE');
         postBossTimersRef.current.forEach((id) => window.clearTimeout(id));
         postBossTimersRef.current = [];
@@ -1592,6 +1712,7 @@ export function useRunProgression(ctx: RunProgressionCtx) {
     handleSelectLineage,
     executeDraftTrade,
     finalizeDraft,
+    startNewGamePlus,
     returnToMap,
   };
 }

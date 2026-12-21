@@ -684,7 +684,7 @@ export const ALL_ITEMS: Record<ItemId, ItemDef> = {
     id: 'joker_stamp',
     name: 'Joker Stamp',
     emoji: '🃏',
-    description: 'Submerges an enemy front-row card: replaces sigils with Waterborne, sets stats to 0/1.'
+    description: 'Submerges an enemy front-row card: replaces sigils with Submerged, sets stats to 0/1.'
   },
   large_matchbook: {
     id: 'large_matchbook',

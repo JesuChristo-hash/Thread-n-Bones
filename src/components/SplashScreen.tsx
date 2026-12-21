@@ -6,7 +6,7 @@ import { ShakyText } from './ShakyText';
 
 export interface SplashScreenProps {
   discordGif: any;
-  clearRunSave: any;
+  severRun: () => void;
   discordError: any;
   discordInput: any;
   getScreenBgStyle: any;
@@ -36,7 +36,7 @@ export interface SplashScreenProps {
 
 export default function SplashScreen({
   discordGif,
-  clearRunSave,
+  severRun,
   discordError,
   discordInput,
   getScreenBgStyle,
@@ -1052,7 +1052,7 @@ export default function SplashScreen({
             <button
               type="button"
               onClick={() => {
-                clearRunSave();
+                severRun();
                 setShowContinueModal(false);
                 if (hasCompletedTutorial || !startTutorialDuel) { setScreen('DECK_SELECT'); } else { startTutorialDuel(); }
               }}

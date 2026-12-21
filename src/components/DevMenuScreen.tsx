@@ -62,6 +62,8 @@ export interface DevMenuScreenProps {
   handleDevJumpAct: any;
   handleDevNewHand: any;
   handleWinMatch: any;
+  staunchBleed: () => void;
+  severRun: () => void;
   isBossMatch: any;
   masterDeck: any[];
   menuFadingOut: any;
@@ -187,6 +189,8 @@ export default function DevMenuScreen({
   handleDevJumpAct,
   handleDevNewHand,
   handleWinMatch,
+  staunchBleed,
+  severRun,
   isBossMatch,
   masterDeck,
   menuFadingOut,
@@ -257,6 +261,7 @@ export default function DevMenuScreen({
     if (isBossMatch && (bossPhase === 1 || isBoneLordP2)) {
       const nextPhase = bossPhase + 1;
       setScale(0);
+      staunchBleed();
       setBossPhase(nextPhase);
       setIsPhaseTransition(true);
       triggerSfx('victory');
@@ -539,6 +544,7 @@ export default function DevMenuScreen({
                 setStartingBones(0);
                 startingBonesRef.current = 0;
                 setBones(0);
+                severRun();
                 setScreen('SPLASH');
                 addLog('[DEV] Run restarted.');
               }}
