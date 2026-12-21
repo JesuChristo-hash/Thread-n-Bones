@@ -40,16 +40,16 @@ export interface LineageGift {
 }
 
 export const LINEAGE_GIFTS: Record<string, LineageGift> = {
-  witchcraft: { name: 'Thick Hide', text: 'Hooved creatures fight with +1 Health.' },
-  infestation: { name: 'The Swarm', text: 'Every duel opens with a Worker Ant in hand.' },
+  witchcraft: { name: 'Thick Hide', text: 'The herd grows thick hides; hooved beasts endure more in battle.' },
+  infestation: { name: 'The Swarm', text: 'The colony never fights alone; a drone answers every call to battle.' },
   skeleton: {
     name: 'Pack Hunger',
     text: 'The Red Bloodline matures faster, and its final form demands less Blood.',
   },
-  eldritch: { name: 'Favored Rite', text: 'Every duel begins with the Blood Gauge tipped 1 your way.' },
-  ossuary: { name: 'Marrow Hoard', text: 'Every duel begins with 3 Bones.' },
-  paleozoic: { name: 'Deep Time', text: 'The opening trader lays out 2 more creatures.' },
-  randomizer: { name: 'Spare Hide', text: 'Begin the run with an extra Trade Pelt.' },
+  eldritch: { name: 'Favored Rite', text: 'The ritual leans your way before the first blood is spilled.' },
+  ossuary: { name: 'Marrow Hoard', text: 'Every duel begins with marrow already gathered.' },
+  paleozoic: { name: 'Deep Time', text: 'The opening trader unearths more from the deep past.' },
+  randomizer: { name: 'Spare Hide', text: 'You carry one more hide to the trader.' },
 };
 
 export const hasLineageGift = (lineage: string | null | undefined, id: string): boolean => lineage === id;

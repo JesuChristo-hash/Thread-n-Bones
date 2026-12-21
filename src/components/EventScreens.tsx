@@ -6141,10 +6141,10 @@ export default function EventScreens({ ctx }: { ctx: {
                     {activeDetailCard ? (
                       <>
                         {/* Specimen Pedestal with Engraved Brass Ritual Halo */}
-                        <div className="shrink-0 flex flex-col items-center justify-center py-3 relative">
+                        <div className="shrink-0 flex flex-col items-center justify-center py-12 relative">
                           <div
                             aria-hidden="true"
-                            className="pointer-events-none absolute w-44 h-44 rounded-full"
+                            className="pointer-events-none absolute w-60 h-60 rounded-full"
                             style={{
                               background:
                                 'radial-gradient(circle, rgba(185,28,28,0.22) 0%, rgba(196,154,92,0.12) 45%, transparent 72%)',
@@ -6152,13 +6152,13 @@ export default function EventScreens({ ctx }: { ctx: {
                           />
                           <svg
                             viewBox="0 0 180 180"
-                            className="pointer-events-none absolute w-44 h-44 opacity-35"
+                            className="pointer-events-none absolute w-60 h-60 opacity-35"
                             aria-hidden="true"
                           >
                             <circle cx="90" cy="90" r="78" fill="none" stroke="#c49a5c" strokeWidth="0.9" strokeDasharray="3 4" />
                             <circle cx="90" cy="90" r="66" fill="none" stroke="#991b1b" strokeWidth="0.7" />
                           </svg>
-                          <div className="relative z-10 scale-[1.14] transform transition-transform drop-shadow-[0_14px_22px_rgba(0,0,0,0.92)]">
+                          <div className="relative z-10 scale-[1.5] transform transition-transform drop-shadow-[0_14px_22px_rgba(0,0,0,0.92)]">
                             {renderCard(activeDetailCard, { showCost: true, isClickable: false, disableHoverScale: true })}
                           </div>
                         </div>
