@@ -83,7 +83,7 @@ export default function DeckSelectScreen({
       name: 'Scavengers',
       desc: 'Ravenous',
       unlockTier: 'act1' as const,
-      cards: ['Warren', 'Dire Wolf Pup', 'Red Stray'],
+      cards: ['Warren', 'Red Stray', 'Dire Wolf Pup'],
     },
     {
       id: 'eldritch',

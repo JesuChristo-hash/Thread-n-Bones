@@ -44,7 +44,7 @@ export const LINEAGE_GIFTS: Record<string, LineageGift> = {
   infestation: { name: 'The Swarm', text: 'Every duel opens with a Worker Ant in hand.' },
   skeleton: {
     name: 'Pack Hunger',
-    text: 'The Red Stray grows a duel sooner at every stage, and its Red Colossus costs 3 Blood.',
+    text: 'The Red Bloodline matures faster, and its final form demands less Blood.',
   },
   eldritch: { name: 'Favored Rite', text: 'Every duel begins with the Blood Gauge tipped 1 your way.' },
   ossuary: { name: 'Marrow Hoard', text: 'Every duel begins with 3 Bones.' },
