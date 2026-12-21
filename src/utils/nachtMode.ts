@@ -99,6 +99,7 @@ export interface NachtBarrierState extends MegaBreachBarrierDef {
 
 export interface NachtDoorState extends NachtDoorDef {
   unlocked: boolean;
+  openProgress?: number;
 }
 
 export interface NachtEnemyMeta {
@@ -312,12 +313,25 @@ export function syncNachtBarrierTile(
 
 export function syncNachtDoorTiles(
   geo: NachtGridLike | null | undefined,
-  d: { tiles: Array<{ x: number; y: number }>; unlocked: boolean }
+  d: { tiles: Array<{ x: number; y: number }>; unlocked: boolean; kind?: 'DOOR' | 'DEBRIS'; openProgress?: number }
 ): void {
   if (!geo?.grid) return;
+  const isDebris = d.kind === 'DEBRIS';
+  const tileCode = isDebris ? 18 : 16;
+  const p = d.openProgress ?? (d.unlocked ? 1 : 0);
   for (const t of d.tiles) {
-    if (geo.grid[t.y]) {
-      geo.grid[t.y][t.x] = d.unlocked ? 0 : 16;
+    if (!geo.grid[t.y]) continue;
+    if (!d.unlocked) {
+      geo.grid[t.y][t.x] = tileCode;
+      if (geo.wallH?.[t.y]) geo.wallH[t.y][t.x] = isDebris ? 1.65 : 0;
+    } else if (p < 1) {
+      geo.grid[t.y][t.x] = tileCode;
+      if (geo.wallH?.[t.y]) {
+        geo.wallH[t.y][t.x] = isDebris ? Math.max(0.06, 1.65 * (1 - p)) : Math.max(0.01, p);
+      }
+    } else {
+      geo.grid[t.y][t.x] = 0;
+      if (geo.wallH?.[t.y]) geo.wallH[t.y][t.x] = 0;
     }
   }
 }
@@ -338,6 +352,7 @@ export function seedNachtSession(geo: NachtGridLike | null | undefined): {
   const doors: NachtDoorState[] = NACHT_DOOR_DEFS.map((d) => ({
     ...d,
     unlocked: false,
+    openProgress: 0,
   }));
   for (const d of doors) {
     syncNachtDoorTiles(geo, d);
@@ -867,6 +882,7 @@ export function unlockNachtDoor(
   }
 
   door.unlocked = true;
+  door.openProgress = 0.01;
   syncNachtDoorTiles(geo, door);
 
   const wasZoneUnlocked = session.unlockedZones[door.unlocksZone];
@@ -1017,6 +1033,14 @@ export function stepNachtWaveSystem(params: {
     } else if (curVis !== b.planks) {
       b.visualPlanks = b.planks;
       syncNachtBarrierTile(geo, b);
+    }
+  }
+
+  // Smoothly animate unlocked blast doors (lift up) & debris piles (crumble down)
+  for (const d of session.doors) {
+    if (d.unlocked && (d.openProgress ?? 1) < 1) {
+      d.openProgress = Math.min(1, (d.openProgress ?? 0) + dt / 0.85);
+      syncNachtDoorTiles(geo, d);
     }
   }
 

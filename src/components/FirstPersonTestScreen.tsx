@@ -6847,6 +6847,17 @@ export default function FirstPersonTestScreen({
           const nOffX = (W - sliceW * nCellPx) * 0.5;
           const nOffY = (H - sliceH * nCellPx) * 0.5;
           const cw = Math.ceil(nCellPx);
+          const getNachtZoneForPos = (px: number, py: number): 'SPAWN' | 'HELP_ROOM' | 'UPSTAIRS' | 'EXTERIOR' => {
+            if (px < 32) {
+              if (px >= 4 && px < 16.2 && py >= 9.5 && py < 17) return 'HELP_ROOM';
+              if (px >= 16.8 && px < 27 && py >= 3.5 && py < 25) return 'SPAWN';
+              return 'EXTERIOR';
+            }
+            if ((px >= 47.5 && px < 59 && py >= 2.5 && py < 25) || (px >= 35.5 && px < 48 && py >= 19.5 && py < 25)) {
+              return 'UPSTAIRS';
+            }
+            return 'EXTERIOR';
+          };
 
           for (let y = 0; y < sliceH; y++) {
             for (let lx = 0; lx < sliceW; lx++) {
@@ -6855,11 +6866,17 @@ export default function FirstPersonTestScreen({
               const cx = nOffX + lx * nCellPx;
               const cy = nOffY + y * nCellPx;
               const tileFh = fh ? (fh[y]?.[x] ?? 0) : 0;
-              if (cell === 15) {
+              const tileZone = getNachtZoneForPos(x + 0.5, y + 0.5);
+              const zoneLocked = tileZone !== 'EXTERIOR' && !ns.unlockedZones[tileZone];
+              if (cell === 16) {
+                mctx.fillStyle = '#f97316';
+              } else if (cell === 18) {
+                mctx.fillStyle = '#fb923c';
+              } else if (zoneLocked) {
+                mctx.fillStyle = isSolidDungeonTile(cell) ? '#20262e' : '#0f1318';
+              } else if (cell === 15) {
                 const bar = ns.barriers.find((b) => b.x === x && b.y === y);
                 mctx.fillStyle = bar && bar.planks === 0 ? '#ef4444' : '#fbbf24';
-              } else if (cell === 16) {
-                mctx.fillStyle = '#f97316';
               } else if (cell === 17) {
                 mctx.fillStyle = '#22d3ee';
               } else if (cell === 6) {
@@ -6879,7 +6896,7 @@ export default function FirstPersonTestScreen({
             }
           }
 
-          if (curFloor === NACHT_MYSTERY_BOX_POS.floor) {
+          if (curFloor === NACHT_MYSTERY_BOX_POS.floor && ns.unlockedZones[getNachtZoneForPos(NACHT_MYSTERY_BOX_POS.x + 0.5, NACHT_MYSTERY_BOX_POS.y + 0.5) as 'HELP_ROOM']) {
             const bx = nOffX + (NACHT_MYSTERY_BOX_POS.x - xStart + 0.5) * nCellPx;
             const by = nOffY + (NACHT_MYSTERY_BOX_POS.y + 0.5) * nCellPx;
             const boxGlow =
@@ -6897,6 +6914,8 @@ export default function FirstPersonTestScreen({
 
           for (const pk of NACHT_PERK_DEFS) {
             if (pk.floor !== curFloor) continue;
+            const pkZone = getNachtZoneForPos(pk.x + 0.5, pk.y + 0.5);
+            if (pkZone !== 'EXTERIOR' && !ns.unlockedZones[pkZone]) continue;
             const pxp = nOffX + (pk.x - xStart + 0.5) * nCellPx;
             const pyp = nOffY + (pk.y + 0.5) * nCellPx;
             const owned = Boolean(ns.perks[pk.id]);
@@ -6910,7 +6929,7 @@ export default function FirstPersonTestScreen({
             }
           }
 
-          if (curFloor === NACHT_PAP_POS.floor) {
+          if (curFloor === NACHT_PAP_POS.floor && ns.unlockedZones.UPSTAIRS) {
             const papX = nOffX + (NACHT_PAP_POS.x - xStart + 0.5) * nCellPx;
             const papY = nOffY + (NACHT_PAP_POS.y + 0.5) * nCellPx;
             const papSz = Math.max(4, nCellPx * 0.65);
@@ -6970,10 +6989,12 @@ export default function FirstPersonTestScreen({
             }
           }
 
+          const playerZone = getNachtZoneForPos(camRef.current.x, camRef.current.y);
           for (const en of megaEnemiesRef.current) {
             if (en.state === 'DEAD') continue;
             const eFloor: 1 | 2 = en.x < 32 ? 1 : 2;
             if (eFloor !== curFloor) continue;
+            if (getNachtZoneForPos(en.x, en.y) !== playerZone) continue;
             const ex = nOffX + (en.x - xStart) * nCellPx;
             const ey = nOffY + en.y * nCellPx;
             mctx.fillStyle =

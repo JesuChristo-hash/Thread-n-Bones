@@ -1914,6 +1914,45 @@ function endPixelLayer(target: CanvasRenderingContext2D, state: FpsRendererState
 
 let PAP_SHEEN_CANVAS: HTMLCanvasElement | null = null;
 let PAP_SHEEN_CTX: CanvasRenderingContext2D | null = null;
+const PAP_MASK_CACHE = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
+
+function getPapWeaponOnlyMask(spr: HTMLCanvasElement): HTMLCanvasElement {
+  const cached = PAP_MASK_CACHE.get(spr);
+  if (cached && cached.width === spr.width && cached.height === spr.height) return cached;
+  const mc = document.createElement('canvas');
+  mc.width = spr.width;
+  mc.height = spr.height;
+  const mctx = mc.getContext('2d');
+  if (mctx) {
+    mctx.drawImage(spr, 0, 0);
+    try {
+      const img = mctx.getImageData(0, 0, mc.width, mc.height);
+      const d = img.data;
+      const w = mc.width;
+      const h = mc.height;
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const i = (y * w + x) * 4;
+          const a = d[i + 3];
+          if (a === 0) continue;
+          const r = d[i];
+          const g = d[i + 1];
+          const b = d[i + 2];
+          // Exclude player hand/glove/forearm regions & warm skin/glove tones so PaP camo only coats the weapon
+          const inBottomHandZone = y > h * 0.72 && (x < w * 0.34 || x > w * 0.68);
+          const isSkinTone = r > b + 20 && r > g + 8 && g >= b && r > 75;
+          const isOliveGlove = g > b + 12 && r > b + 8 && r < 145 && g < 145 && y > h * 0.56;
+          if (inBottomHandZone || isSkinTone || isOliveGlove) {
+            d[i + 3] = 0;
+          }
+        }
+      }
+      mctx.putImageData(img, 0, 0);
+    } catch {}
+  }
+  PAP_MASK_CACHE.set(spr, mc);
+  return mc;
+}
 
 function drawPapSheenOverSprite(
   ctx: CanvasRenderingContext2D,
@@ -1938,24 +1977,33 @@ function drawPapSheenOverSprite(
   }
   const w = sCanvas.width;
   const h = sCanvas.height;
+  const mask = getPapWeaponOnlyMask(spr);
   sctx.globalCompositeOperation = 'copy';
   sctx.imageSmoothingEnabled = false;
-  sctx.drawImage(spr, 0, 0, w, h);
+  sctx.drawImage(mask, 0, 0, w, h);
   sctx.globalCompositeOperation = 'source-in';
-  const shift = ((t * 0.55) % 1) * w;
-  const grad = sctx.createLinearGradient(shift - w * 0.5, 0, shift + w * 0.7, h);
-  grad.addColorStop(0.0, '#6b21a8');
-  grad.addColorStop(0.32, '#d946ef');
-  grad.addColorStop(0.50, '#38bdf8');
-  grad.addColorStop(0.68, '#e879f9');
-  grad.addColorStop(1.0, '#581c87');
+  const shift = ((t * 0.72) % 1) * w;
+  const grad = sctx.createLinearGradient(shift - w * 0.55, 0, shift + w * 0.75, h);
+  grad.addColorStop(0.0, '#581c87');
+  grad.addColorStop(0.24, '#c026d3');
+  grad.addColorStop(0.44, '#22d3ee');
+  grad.addColorStop(0.56, '#f0abfc');
+  grad.addColorStop(0.76, '#7e22ce');
+  grad.addColorStop(1.0, '#38bdf8');
   sctx.fillStyle = grad;
   sctx.fillRect(0, 0, w, h);
+  // Crisp scrolling neon circuit lines across the weapon chassis
+  sctx.fillStyle = 'rgba(240, 249, 255, 0.55)';
+  const bandY = Math.floor(((t * 28) % h));
+  for (let k = -1; k <= 2; k++) {
+    const yy = (bandY + k * 14 + h) % h;
+    sctx.fillRect(0, yy, w, 1);
+  }
 
   ctx.save();
   ctx.imageSmoothingEnabled = false;
   ctx.globalCompositeOperation = 'screen';
-  ctx.globalAlpha = 0.24 + 0.08 * Math.sin(t * 4.6);
+  ctx.globalAlpha = 0.58 + 0.16 * Math.sin(t * 5.2);
   ctx.drawImage(sCanvas, dx, dy, dw, dh);
   ctx.restore();
 }
@@ -4020,6 +4068,7 @@ function drawHeightmapWallSpan(
   else if (cell === 13) featTex = activeTexSet.breakerOff || null;
   else if (cell === 14) featTex = activeTexSet.breakerOn || null;
   else if (cell === 16) featTex = activeTexSet.nachtDoorDebris || null;
+  else if (cell === 18) featTex = activeTexSet.nachtStairDebris || activeTexSet.nachtDoorDebris || null;
   else if (cell === 17) {
     if (fc.layout.id === 'mega-nacht-test') {
       const wbMatch = NACHT_WALLBUY_DEFS.find((wb) => wb.x === wx && wb.y === wy);
@@ -4514,10 +4563,10 @@ function compositeBarricadeSlats(
       }
     }
 
-    // Horizontal reinforced planks with see-through sightline gaps (supports fractional plank animation)
-    const grain = Math.sin(wX * 36) * 8;
-    const isClamp = wX < 0.17 || wX > 0.83;
-    const isLedCol = Math.abs(wX - 0.12) < 0.025 || Math.abs(wX - 0.88) < 0.025;
+    // Weathered timber barricade planks with alternating tilt, iron nail plates & splintered grain
+    const grain = Math.sin(wX * 36) * 11;
+    const isClamp = wX < 0.16 || wX > 0.84;
+    const isNailBolt = (Math.abs(wX - 0.11) < 0.022 || Math.abs(wX - 0.89) < 0.022);
     const fullPlanks = Math.floor(planks);
     const animFrac = planks - fullPlanks;
     const drawCount = Math.min(NACHT_PLANK_BANDS.length, animFrac > 0.02 ? fullPlanks + 1 : fullPlanks);
@@ -4525,10 +4574,11 @@ function compositeBarricadeSlats(
       const band = NACHT_PLANK_BANDS[p];
       if (!band) break;
       const isAnimPlank = p === fullPlanks && animFrac > 0.02;
-      const animDrop = isAnimPlank ? (1 - animFrac) * 0.30 : 0;
-      const snapEm = isAnimPlank && animFrac > 0.84 ? 0.35 : 0;
-      const yTopF = halfHBuf + ((sEyeZ - (band[1] - animDrop)) * fc.projH) / sDist;
-      const yBotF = halfHBuf + ((sEyeZ - (band[0] - animDrop)) * fc.projH) / sDist;
+      const animDrop = isAnimPlank ? (1 - animFrac) * 0.34 : 0;
+      const snapEm = isAnimPlank && animFrac > 0.80 ? 0.55 : 0;
+      const tilt = (p % 2 === 0 ? 1 : -1) * (wX - 0.5) * 0.044;
+      const yTopF = halfHBuf + ((sEyeZ - (band[1] - animDrop + tilt)) * fc.projH) / sDist;
+      const yBotF = halfHBuf + ((sEyeZ - (band[0] - animDrop + tilt)) * fc.projH) / sDist;
       const invSpan = 1 / Math.max(1, yBotF - yTopF);
       const yTop = Math.max(cTop, Math.floor(yTopF));
       const yBot = Math.min(cBot, Math.ceil(yBotF));
@@ -4541,23 +4591,25 @@ function compositeBarricadeSlats(
         let bb: number;
         let em = snapEm;
         if (isClamp) {
-          if (isLedCol && vNorm > 0.34 && vNorm < 0.66) {
-            br = 58;
-            bg = 212;
-            bb = 250;
-            em = Math.max(em, 0.85);
+          if (isNailBolt && (Math.abs(vNorm - 0.28) < 0.14 || Math.abs(vNorm - 0.72) < 0.14)) {
+            br = 128;
+            bg = 132;
+            bb = 138;
           } else {
-            const cShade = vNorm < 0.18 ? 1.2 : vNorm > 0.82 ? 0.62 : 1.0;
-            br = 68 * cShade;
-            bg = 78 * cShade;
-            bb = 90 * cShade;
+            const cShade = vNorm < 0.16 ? 1.15 : vNorm > 0.84 ? 0.52 : 0.92;
+            const rust = Math.sin(wX * 40 + p * 3) > 0.3 ? 12 : 0;
+            br = (48 + rust) * cShade;
+            bg = 50 * cShade;
+            bb = (54 - rust * 0.4) * cShade;
           }
         } else {
-          const woodGrain = grain + Math.sin(vNorm * 14 + p * 1.9 + wX * 9) * 7;
-          const bevel = vNorm < 0.18 ? 1.24 : vNorm > 0.82 ? 0.56 : 1.0;
-          br = Math.max(24, Math.min(220, (128 + woodGrain) * bevel));
-          bg = Math.max(18, Math.min(180, (92 + woodGrain * 0.72) * bevel));
-          bb = Math.max(12, Math.min(130, (56 + woodGrain * 0.45) * bevel));
+          const woodGrain = grain + Math.sin(vNorm * 16 + p * 2.1 + wX * 11) * 9;
+          const knot = Math.abs(wX - (0.34 + p * 0.11)) < 0.04 && Math.abs(vNorm - 0.5) < 0.22 ? -28 : 0;
+          const bevel = vNorm < 0.16 ? 1.26 : vNorm > 0.80 ? 0.46 : 1.0;
+          const tone = 0.86 + (p % 2) * 0.14;
+          br = Math.max(20, Math.min(220, (118 + woodGrain + knot) * bevel * tone));
+          bg = Math.max(15, Math.min(180, (82 + woodGrain * 0.7 + knot * 0.7) * bevel * tone));
+          bb = Math.max(10, Math.min(130, (48 + woodGrain * 0.45 + knot * 0.5) * bevel * tone));
         }
         const wr = br * (slr + em);
         const wg = bg * (slg + em);
@@ -5523,6 +5575,40 @@ function renderHeightmapDda(fc: FramePassContext): void {
               curH = SILL_H;
               curCeilH = LINTEL_H;
               curCeilTop = 99;
+              continue;
+            }
+            if (cell === 16 && curWallHGrid && curWallHGrid[wy][wx] > 0.005) {
+              const doorCeil = curCeilH < 50 ? curCeilH : theme.wallHeightScale;
+              const doorLift = curWallHGrid[wy][wx] * Math.max(1.2, doorCeil - curH);
+              const doorBotH = curH + doorLift;
+              if (doorBotH < doorCeil - 0.01 && yClipTop <= yClipBottom) {
+                const dTop = Math.max(yClipTop, Math.floor(halfHBuf + ((curEyeZ - doorCeil) * fc.projH) / nextDist));
+                const dBot = Math.min(yClipBottom, Math.floor(halfHBuf + ((curEyeZ - doorBotH) * fc.projH) / nextDist));
+                if (dTop <= dBot) {
+                  drawHeightmapWallSpan(
+                    fc,
+                    i,
+                    wx,
+                    wy,
+                    16,
+                    side,
+                    nextDist,
+                    dTop,
+                    dBot,
+                    doorCeil,
+                    doorBotH,
+                    curEyeZ,
+                    curCamX,
+                    curCamY,
+                    curRayDirX,
+                    curRayDirY,
+                    curLanX,
+                    curLanY,
+                    curLights
+                  );
+                }
+                yClipTop = Math.max(yClipTop, dBot + 1);
+              }
               continue;
             }
             const tileWallH = curWallHGrid && curWallHGrid[wy][wx] > 0 ? curWallHGrid[wy][wx] : theme.wallHeightScale;
@@ -9056,10 +9142,10 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
         : reloadPose * 140;
       const cooldownTilt = hasCooldownArt ? reloadPose * 0.11 : reloadPose * 0.26;
       const ventJitterX =
-        (isReloading ? Math.sin(t * 46) * (isManualVent ? 1.5 : 2.6) * heatFrac : 0) +
+        (isReloading ? Math.sin(t * 54) * (isManualVent ? 3.2 : 5.2) * heatFrac : 0) +
         Math.sin(t * 82) * 5.2 * lockedDryRattle;
       const ventJitterY =
-        (isReloading ? Math.cos(t * 39) * (isManualVent ? 1.2 : 2.1) * heatFrac : 0) +
+        (isReloading ? Math.cos(t * 46) * (isManualVent ? 2.4 : 4.0) * heatFrac : 0) +
         Math.cos(t * 68) * 3.4 * lockedDryRattle;
       let drawX: number;
       let drawY: number;
@@ -9101,15 +9187,16 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
       if (isReloading && heatFrac > 0.02) {
         const vx = drawX + sw * 0.48;
         const vy = drawY + sh * 0.42;
-        const pulse = 0.65 + 0.35 * Math.sin(t * (isManualVent ? 12 : 18));
-        const glowR = sw * (0.34 + 0.08 * pulse);
-        const glow = ctx.createRadialGradient(vx, vy, 6, vx, vy, glowR);
+        const pulse = 0.65 + 0.35 * Math.sin(t * (isManualVent ? 14 : 20));
+        const glowR = sw * (0.48 + 0.12 * pulse);
+        const glow = ctx.createRadialGradient(vx, vy, 8, vx, vy, glowR);
         if (isManualVent) {
-          glow.addColorStop(0, 'rgba(125, 211, 252, ' + (0.34 * heatFrac * pulse).toFixed(3) + ')');
-          glow.addColorStop(0.55, 'rgba(56, 189, 248, ' + (0.14 * heatFrac).toFixed(3) + ')');
+          glow.addColorStop(0, 'rgba(186, 230, 253, ' + (0.62 * heatFrac * pulse).toFixed(3) + ')');
+          glow.addColorStop(0.5, 'rgba(56, 189, 248, ' + (0.30 * heatFrac).toFixed(3) + ')');
         } else {
-          glow.addColorStop(0, 'rgba(251, 146, 60, ' + (0.42 * heatFrac * pulse).toFixed(3) + ')');
-          glow.addColorStop(0.55, 'rgba(239, 68, 68, ' + (0.18 * heatFrac).toFixed(3) + ')');
+          glow.addColorStop(0, 'rgba(254, 215, 170, ' + (0.68 * heatFrac * pulse).toFixed(3) + ')');
+          glow.addColorStop(0.45, 'rgba(249, 115, 22, ' + (0.38 * heatFrac).toFixed(3) + ')');
+          glow.addColorStop(0.75, 'rgba(220, 38, 38, ' + (0.18 * heatFrac).toFixed(3) + ')');
         }
         glow.addColorStop(1, 'rgba(0,0,0,0)');
         ctx.save();
@@ -9124,21 +9211,26 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
         ctx.save();
         ctx.globalCompositeOperation = 'screen';
         const px = Math.max(3, Math.round(3 * (vmScale / 1.45)));
-        const wispCount = 7;
+        const wispCount = 14;
         for (let i = 0; i < wispCount; i++) {
-          const cycle = (t * (isManualVent ? 1.6 : 2.05) + i * (1 / wispCount)) % 1;
+          const cycle = (t * (isManualVent ? 2.15 : 2.35) + i * (1 / wispCount)) % 1;
           const fade = Math.sin(cycle * Math.PI) * heatFrac;
           if (fade <= 0.03) continue;
-          const rawX = drawX + sw * (0.34 + i * 0.045) + Math.sin(t * 6.5 + i * 2.3) * 10 * cycle;
-          const rawY = drawY + sh * 0.40 - cycle * (sh * 0.36);
+          const sideDir = isManualVent ? (i % 2 === 0 ? -1 : 1) : 0;
+          const rawX =
+            drawX +
+            sw * (0.30 + (i % 7) * 0.065) +
+            sideDir * cycle * sw * 0.28 +
+            Math.sin(t * 7.5 + i * 2.3) * 14 * cycle;
+          const rawY = drawY + sh * 0.44 - cycle * (sh * (isManualVent ? 0.30 : 0.48));
           const gx = Math.round(rawX / px) * px;
           const gy = Math.round(rawY / px) * px;
           const stage = cycle < 0.28 ? 1 : cycle < 0.68 ? 2 : 3;
-          const outerAlpha = ((isManualVent ? 0.26 : 0.28) * fade).toFixed(3);
-          const coreAlpha = ((isManualVent ? 0.38 : 0.40) * fade).toFixed(3);
+          const outerAlpha = ((isManualVent ? 0.52 : 0.56) * fade).toFixed(3);
+          const coreAlpha = ((isManualVent ? 0.72 : 0.76) * fade).toFixed(3);
           ctx.fillStyle = isManualVent
-            ? 'rgba(125, 211, 252, ' + outerAlpha + ')'
-            : 'rgba(251, 146, 60, ' + outerAlpha + ')';
+            ? 'rgba(56, 189, 248, ' + outerAlpha + ')'
+            : 'rgba(249, 115, 22, ' + outerAlpha + ')';
           if (stage === 1) {
             ctx.fillRect(gx - px, gy, px * 3, px);
             ctx.fillRect(gx, gy - px, px, px * 3);
@@ -9151,7 +9243,7 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
             ctx.fillRect(gx - px, gy - px * 3, px * 2, px);
           }
           ctx.fillStyle = isManualVent
-            ? 'rgba(224, 242, 254, ' + coreAlpha + ')'
+            ? 'rgba(240, 249, 255, ' + coreAlpha + ')'
             : 'rgba(254, 240, 138, ' + coreAlpha + ')';
           ctx.fillRect(gx - (stage > 1 ? px : 0), gy - (stage > 1 ? px : 0), px * (stage > 1 ? 2 : 1), px * (stage > 1 ? 2 : 1));
         }
@@ -9630,10 +9722,10 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
       const ventShiftX = ventPose * 12;
       const ventDropY = ventPose * 68 + Math.sin(t * 2.7) * 4.5 * ventPose;
       const ventJitterX =
-        (isOverheated ? Math.sin(t * 43) * 2.0 * heatFrac : 0) +
+        (isOverheated ? Math.sin(t * 50) * (isManualVent ? 3.0 : 4.8) * heatFrac : 0) +
         Math.sin(t * 78) * 5.0 * lockedDryRattle;
       const ventJitterY =
-        (isOverheated ? Math.cos(t * 37) * 1.6 * heatFrac : 0) +
+        (isOverheated ? Math.cos(t * 43) * (isManualVent ? 2.2 : 3.6) * heatFrac : 0) +
         Math.cos(t * 64) * 3.0 * lockedDryRattle;
 
       let rawLeft: number;
@@ -10037,21 +10129,25 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
       // 4E. Foreground U-Shaped Rear Iron Sight — always occludes top LED cells & glow halos
       ctx.drawImage(rearSightSpr, snapX, snapY, sw, sh);
 
-      // 4F. Rising Pixel Steam Wisps from Vents & Copper Coils During 4s Overheat Cooldown
+      // 4F. Dramatic Steam/Coolant Jets from Vents & Coils During Overheat / Manual Vent
       if (isOverheated && heatFrac > 0.04) {
         ctx.save();
-        for (let si = 0; si < 7; si += vmLite ? 2 : 1) {
-          const phase = (t * 1.45 + si * 0.173) % 1;
+        ctx.globalCompositeOperation = 'screen';
+        for (let si = 0; si < 14; si += vmLite ? 2 : 1) {
+          const phase = (t * (isManualVent ? 2.1 : 1.85) + si * 0.137) % 1;
           if (!meta.vents.length) break;
           const vAnchor = meta.vents[si % meta.vents.length];
+          const sideBlast = isManualVent ? (si % 2 === 0 ? -1 : 1) * phase * 22 : 0;
           const sx =
             snapX +
-            Math.round(vAnchor[0] - 4 + Math.sin(t * 3.2 + si * 2.1) * 7 - phase * 10) * arcPxScale;
-          const sy = snapY + Math.round(vAnchor[1] - 4 - phase * 42) * arcPxScale;
-          const pSize = (3 + Math.floor(phase * 4)) * arcPxScale;
-          const alpha = (1 - phase) * Math.min(1, heatFrac * 1.6) * 0.42;
+            Math.round(vAnchor[0] - 4 + sideBlast + Math.sin(t * 4.2 + si * 2.1) * 9 - phase * 10) * arcPxScale;
+          const sy = snapY + Math.round(vAnchor[1] - 4 - phase * (isManualVent ? 34 : 52)) * arcPxScale;
+          const pSize = (3.5 + Math.floor(phase * 5)) * arcPxScale;
+          const alpha = (1 - phase) * Math.min(1, heatFrac * 1.8) * 0.68;
           ctx.globalAlpha = alpha;
-          ctx.fillStyle = phase < 0.25 ? '#fed7aa' : '#cbd5e1';
+          ctx.fillStyle = isManualVent
+            ? phase < 0.3 ? '#e0f2fe' : '#38bdf8'
+            : phase < 0.25 ? '#fef08a' : phase < 0.6 ? '#fb923c' : '#cbd5e1';
           ctx.fillRect(sx, sy, pSize, pSize);
         }
         ctx.restore();

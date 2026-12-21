@@ -173,7 +173,7 @@ export interface MegaLayerVariant {
 }
 
 export function isSolidDungeonTile(code: number): boolean {
-  return code === 1 || (code >= 4 && code <= 17);
+  return code === 1 || (code >= 4 && code <= 18);
 }
 
 export interface DungeonLayout {
@@ -5117,7 +5117,10 @@ export function getMegaNachtTestMap(): DungeonLayout {
 
   for (const d of NACHT_DOOR_DEFS) {
     for (const t of d.tiles) {
-      g[t.y][t.x] = 16;
+      g[t.y][t.x] = d.kind === 'DEBRIS' ? 18 : 16;
+      if (d.kind === 'DEBRIS') {
+        wH[t.y][t.x] = 1.65;
+      }
     }
   }
 

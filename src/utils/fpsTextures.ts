@@ -27,6 +27,7 @@ export interface BiomeTextureSet {
   weaponLocker?: ProceduralTexture;
   medStation?: ProceduralTexture;
   nachtDoorDebris?: ProceduralTexture;
+  nachtStairDebris?: ProceduralTexture;
   nachtWallBuy?: ProceduralTexture;
   nachtWallBuyVolt?: ProceduralTexture;
   nachtWallBuyDefrag?: ProceduralTexture;
@@ -2819,58 +2820,92 @@ export function buildMegastructureTextures(style: MegaStyle = 'SUMP', corrupted 
     }
   }
 
-  // 6. NACHT DOOR / DEBRIS (tile === 16): gritty industrial quarantine barricade w/ rusted I-beams, rubble & dark hazard plating
+  // 6. NACHT BLAST DOOR (tile === 16): heavy twin-leaf armored quarantine bulkhead door
   const nachtDoorDebris = cloneWallABase();
-  for (let y = 10; y < 126; y++) {
+  for (let y = 8; y < 126; y++) {
     for (let x = 8; x < 120; x++) {
       const inFrame = x <= 14 || x >= 113 || y <= 14 || y >= 120;
       const dx = x - 64;
-      const dy = y - 68;
-      const onBeamA = Math.abs(dx - dy * 0.82) <= 5 && y >= 18 && y <= 116;
-      const onBeamB = Math.abs(dx + dy * 0.82) <= 5 && y >= 18 && y <= 116;
-      const onCrossBar = y >= 58 && y <= 70 && x >= 16 && x <= 111;
-      const rubbleH = hash2d(x >> 2, y >> 2, 907);
-      const inRubbleHeap = y >= 86 && rubbleH > 0.34;
-      const inDimBeacon = x >= 56 && x <= 71 && y >= 61 && y <= 67;
-      let r = 30;
-      let g = 33;
-      let b = 34;
+      const seam = Math.abs(dx) <= 1 && y >= 15 && y <= 119;
+      const inStripe = ((y >= 16 && y <= 23) || (y >= 110 && y <= 118)) && x >= 15 && x <= 112;
+      const inPanel = ((x >= 22 && x <= 56) || (x >= 72 && x <= 105)) && ((y >= 28 && y <= 58) || (y >= 72 && y <= 104));
+      const inLock = Math.abs(dx) <= 7 && y >= 58 && y <= 72;
+      let r = 42;
+      let g = 48;
+      let b = 46;
       let em = 0;
       if (inFrame) {
         const rivet = (x === 11 || x === 116) && (y % 18 === 4 || y % 18 === 5);
-        r = rivet ? 104 : 44;
-        g = rivet ? 108 : 48;
-        b = rivet ? 102 : 46;
-      } else if (inDimBeacon) {
-        const core = x >= 59 && x <= 68 && y >= 63 && y <= 65;
-        r = core ? 210 : 120;
-        g = core ? 95 : 44;
-        b = core ? 38 : 22;
-        em = core ? 150 : 75;
-      } else if (onCrossBar) {
+        r = rivet ? 112 : 30;
+        g = rivet ? 116 : 34;
+        b = rivet ? 110 : 34;
+      } else if (seam) {
+        r = 14; g = 16; b = 18;
+      } else if (inLock) {
+        const core = Math.abs(dx) <= 3 && y >= 62 && y <= 68;
+        r = core ? 235 : 22;
+        g = core ? 96 : 26;
+        b = core ? 32 : 28;
+        em = core ? 175 : 0;
+      } else if (inStripe) {
         const stripe = ((x + y) >> 3) & 1;
-        const wear = hash2d(x, y, 913) > 0.72 ? 0.58 : 1.0;
-        r = (stripe ? 158 : 24) * wear;
-        g = (stripe ? 108 : 26) * wear;
-        b = (stripe ? 26 : 26) * wear;
-        em = stripe ? 32 : 0;
-      } else if (onBeamA || onBeamB) {
-        const rust = hash2d(x, y, 911) > 0.65;
-        r = rust ? 96 : 64;
-        g = rust ? 60 : 70;
-        b = rust ? 40 : 72;
-      } else if (inRubbleHeap) {
-        const chunk = (rubbleH - 0.34) * 55;
-        r = 52 + chunk;
-        g = 56 + chunk;
-        b = 50 + chunk;
+        r = stripe ? 176 : 24;
+        g = stripe ? 116 : 26;
+        b = stripe ? 26 : 26;
+        em = stripe ? 38 : 0;
+      } else if (inPanel) {
+        const grit = (hash2d(x, y, 919) - 0.5) * 10;
+        r = 52 + grit; g = 58 + grit; b = 56 + grit;
       } else {
-        const grit = (hash2d(x, y, 919) - 0.5) * 14;
-        r = 34 + grit;
-        g = 37 + grit;
-        b = 36 + grit;
+        const grit = (hash2d(x, y, 919) - 0.5) * 12;
+        r = 38 + grit; g = 43 + grit; b = 42 + grit;
       }
       setTexPx(nachtDoorDebris, x, y, r, g, b, em, 0);
+    }
+  }
+
+  // 6B. NACHT STAIRCASE DEBRIS (tile === 18): jagged concrete rubble, rusted girders, crates & hazard tape
+  const nachtStairDebris = createEmptyTexture();
+  for (let y = 0; y < TEX_SIZE; y++) {
+    for (let x = 0; x < TEX_SIZE; x++) {
+      const dx = x - 64;
+      const dy = y - 64;
+      const beam1 = Math.abs((x - 16) - (127 - y) * 0.78) <= 6;
+      const beam2 = Math.abs((x - 110) + (127 - y) * 0.72) <= 5;
+      const crate = x >= 22 && x <= 56 && y >= 66 && y <= 112;
+      const crateSlats = crate && (y % 12 < 2 || x === 22 || x === 56);
+      const rubbleH = hash2d(x >> 2, y >> 2, 947);
+      const inRubble = y >= 54 + Math.sin(x * 0.11) * 12 + (rubbleH - 0.5) * 14;
+      const onTape = y >= 52 && y <= 58 && x >= 14 && x <= 114 && hash2d(x >> 3, 2, 953) > 0.25;
+      let r = 24;
+      let g = 27;
+      let b = 26;
+      let em = 0;
+      if (onTape) {
+        const stripe = ((x + y) >> 3) & 1;
+        r = stripe ? 168 : 26;
+        g = stripe ? 112 : 26;
+        b = stripe ? 24 : 26;
+      } else if (beam1 || beam2) {
+        const rust = hash2d(x, y, 911) > 0.55;
+        r = rust ? 104 : 66;
+        g = rust ? 62 : 70;
+        b = rust ? 38 : 72;
+      } else if (crate) {
+        const wood = (hash2d(x, y, 961) - 0.5) * 14;
+        r = (crateSlats ? 54 : 88) + wood;
+        g = (crateSlats ? 40 : 66) + wood * 0.8;
+        b = (crateSlats ? 28 : 44) + wood * 0.6;
+      } else if (inRubble) {
+        const chunk = (rubbleH - 0.3) * 48;
+        r = 58 + chunk;
+        g = 62 + chunk;
+        b = 56 + chunk;
+      } else {
+        // Dark tangled cable / shadow gap
+        r = 16; g = 18; b = 18;
+      }
+      setTexPx(nachtStairDebris, x, y, r, g, b, em, 0);
     }
   }
 
@@ -2986,6 +3021,7 @@ export function buildMegastructureTextures(style: MegaStyle = 'SUMP', corrupted 
     weaponLocker,
     medStation,
     nachtDoorDebris,
+    nachtStairDebris,
     nachtWallBuy,
     nachtWallBuyVolt,
     nachtWallBuyDefrag,
