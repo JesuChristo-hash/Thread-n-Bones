@@ -4,6 +4,40 @@ import { RITUAL_VOW_MAP, VowId } from '../utils/seededRng';
 export const isCardNamed = (name: string | undefined, target: string): boolean =>
 (name || '').replace(/^Elder\s+/i, '').trim().toLowerCase() === target.toLowerCase();
 
+export interface EnemyAttackCaps {
+  /** Most attack the opening back row may hold between all its creatures. */
+  openingTotal: number;
+  /** Most printed attack on any one opening creature. */
+  openingSingle: number;
+  /** 0-attack walls allowed in the opening back row. */
+  openingWalls: number;
+  /** Most attack on an Airborne opening creature, which flies past blockers. */
+  openingAirborne: number;
+  /** Most attack across the enemy's board and queue when reinforcements are added. */
+  fieldTotal: number;
+  /** Single creatures striking for this much or more are never queued as reinforcements. */
+  bannedSingle: number;
+}
+
+const ENEMY_ATTACK_CAPS: EnemyAttackCaps[] = [
+  { openingTotal: 2, openingSingle: 2, openingWalls: 0, openingAirborne: 1, fieldTotal: 3, bannedSingle: 4 },
+  { openingTotal: 3, openingSingle: 2, openingWalls: 1, openingAirborne: Infinity, fieldTotal: 4, bannedSingle: 4 },
+  { openingTotal: 4, openingSingle: 3, openingWalls: 1, openingAirborne: Infinity, fieldTotal: 5, bannedSingle: Infinity },
+  // Act IV eases in: its first two fights sit halfway, then the full ceiling
+  { openingTotal: 4, openingSingle: 4, openingWalls: 1, openingAirborne: Infinity, fieldTotal: 6, bannedSingle: Infinity },
+  { openingTotal: 5, openingSingle: 4, openingWalls: 1, openingAirborne: Infinity, fieldTotal: 7, bannedSingle: Infinity },
+];
+
+/**
+ * Attack ceilings for a regular enemy: they rise with each act, and once more after Act IV's second
+ * fight (`level` is the fight within the act, from 1). New Game + keeps the highest.
+ */
+export const getEnemyAttackCaps = (stage: number, level: number, finalBossesDefeated: number): EnemyAttackCaps => {
+  const act = Math.max(1, Math.floor(stage) || 1);
+  const step = finalBossesDefeated >= 1 || act >= 5 || (act === 4 && level > 2) ? 5 : act;
+  return ENEMY_ATTACK_CAPS[step - 1];
+};
+
 export const getStageBgClass = (s: number, isBoss: boolean): string => {
 if (isBoss) return 'bg-gradient-to-b from-[#26080e] via-[#150508] to-[#080204]';
 const cycle = ((s - 1) % 4) + 1;

@@ -206,7 +206,7 @@ export const BloodRunnelGauge: React.FC<BloodRunnelGaugeProps> = ({
               />
             </svg>
             <span
-              className="relative font-mono text-[9.5px] font-black tracking-wider text-[#fcd9a0] leading-none"
+              className="relative font-mono text-[11px] font-black tracking-wider text-[#fcd9a0] leading-none"
               style={{ textShadow: '0 0 6px rgba(220,38,38,0.85), 0 1px 2px rgba(0,0,0,1)' }}
             >
               +{winTarget}
@@ -219,7 +219,7 @@ export const BloodRunnelGauge: React.FC<BloodRunnelGaugeProps> = ({
       {bleedNext > 0 && (
         <div
           className="absolute -bottom-3.5 left-1/2 -translate-x-1/2 z-30 flex items-center justify-center"
-          title={`Bleeding Out: the runnel leaks -${bleedNext} Blood at turn's end, and one more every turn after. Win the duel to close the wound.`}
+          title={`Bleeding Out: the runnel leaks -${bleedNext} Blood at turn's end, and worsens the longer it stays open. Win the duel to close the wound.`}
         >
           <span
             className="pointer-events-none absolute left-[8px] top-[13px] w-[3.6px] h-[5.5px] rounded-full bg-gradient-to-b from-[#fda4af] via-[#dc2626] to-[#450a0a] will-change-transform"
@@ -239,7 +239,7 @@ export const BloodRunnelGauge: React.FC<BloodRunnelGaugeProps> = ({
               />
             </svg>
             <span
-              className="relative font-mono text-[10px] font-black tracking-wider text-[#fecaca] leading-none animate-pulse"
+              className="relative font-mono text-[11.5px] font-black tracking-wider text-[#fecaca] leading-none animate-pulse"
               style={{ textShadow: '0 0 6px rgba(220,38,38,0.95), 0 1px 2px rgba(0,0,0,1)' }}
             >
               -{bleedNext}
@@ -253,14 +253,14 @@ export const BloodRunnelGauge: React.FC<BloodRunnelGaugeProps> = ({
           className="animate-shunt-callout pointer-events-none absolute right-full mr-2.5 bottom-3 flex flex-col items-end whitespace-nowrap leading-none z-40"
         >
           <span
-            className="font-mono text-[8.5px] font-bold uppercase tracking-[0.22em] text-[#e5c185]"
+            className="font-mono text-[10.5px] font-bold uppercase tracking-[0.22em] text-[#e5c185]"
             style={{ textShadow: '0 1px 4px rgba(0,0,0,1), 0 0 8px rgba(180,83,9,0.55)' }}
           >
             BLEEDING OUT
           </span>
           <div className="w-full h-[1px] my-[2.5px] bg-gradient-to-l from-[#ef4444] via-[#c49a5c]/75 to-transparent" />
           <span
-            className="font-mono text-[10.5px] font-black uppercase tracking-[0.12em] text-[#fecaca]"
+            className="font-mono text-[11.5px] font-black uppercase tracking-[0.12em] text-[#fecaca]"
             style={{ textShadow: '0 1px 5px rgba(0,0,0,1), 0 0 10px rgba(220,38,38,0.95)' }}
           >
             LEAKED <span className="text-[#fde68a]">-{bleedPulse.oz} OZ</span>
@@ -965,14 +965,14 @@ export const BloodRunnelGauge: React.FC<BloodRunnelGaugeProps> = ({
                 >
                   <div className="flex flex-col items-end leading-none">
                     <span
-                      className="font-mono text-[8.5px] font-bold uppercase tracking-[0.22em] text-[#e5c185]"
+                      className="font-mono text-[10.5px] font-bold uppercase tracking-[0.22em] text-[#e5c185]"
                       style={{ textShadow: '0 1px 4px rgba(0,0,0,1), 0 0 8px rgba(180,83,9,0.55)' }}
                     >
                       TURN I SEAL
                     </span>
                     <div className="w-full h-[1px] my-[2.5px] bg-gradient-to-l from-[#ef4444] via-[#c49a5c]/75 to-transparent" />
                     <span
-                      className="font-mono text-[10.5px] font-black uppercase tracking-[0.12em] text-[#fecaca]"
+                      className="font-mono text-[11.5px] font-black uppercase tracking-[0.12em] text-[#fecaca]"
                       style={{ textShadow: '0 1px 5px rgba(0,0,0,1), 0 0 10px rgba(220,38,38,0.95)' }}
                     >
                       {shuntVentedOz > 0 ? (

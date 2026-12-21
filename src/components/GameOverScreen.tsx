@@ -71,7 +71,7 @@ export default function GameOverScreen({
               }`}
             />
             <span
-              className={`text-[10px] font-mono font-bold uppercase tracking-[0.34em] ${
+              className={`text-[11.5px] font-mono font-bold uppercase tracking-[0.34em] ${
                 isVictory ? 'text-[#f2d282]' : 'text-red-500'
               }`}
               style={isVictory ? undefined : { textShadow: '0 0 10px rgba(239,68,68,0.65)' }}
@@ -138,7 +138,7 @@ export default function GameOverScreen({
                     <div className="font-['Cinzel',_serif] text-xs font-bold uppercase tracking-[0.22em] text-[#ede3d2]">
                       Final Ledger
                     </div>
-                    <div className="text-[9.5px] font-mono text-red-400/75 uppercase tracking-[0.2em] mt-0.5">
+                    <div className="text-[11px] font-mono text-red-400/75 uppercase tracking-[0.2em] mt-0.5">
                       Judgment
                     </div>
                   </div>
@@ -216,15 +216,15 @@ export default function GameOverScreen({
 
                 <div className="relative z-10 space-y-2.5 font-mono text-xs">
                   <div className="flex justify-between items-center">
-                    <span className="text-stone-400 uppercase tracking-[0.14em] text-[10.5px]">Stages Cleared</span>
+                    <span className="text-stone-400 uppercase tracking-[0.14em] text-[11.5px]">Stages Cleared</span>
                     <span className="text-[#f0dfc2] font-bold text-sm">{runStats.clearedStages}</span>
                   </div>
                   <div className="flex justify-between items-center">
-                    <span className="text-stone-400 uppercase tracking-[0.14em] text-[10.5px]">Allies Sacrificed</span>
+                    <span className="text-stone-400 uppercase tracking-[0.14em] text-[11.5px]">Allies Sacrificed</span>
                     <span className="text-red-400 font-bold text-sm">{runStats.cardsSacrificed}</span>
                   </div>
                   <div className="flex justify-between items-center">
-                    <span className="text-stone-400 uppercase tracking-[0.14em] text-[10.5px]">
+                    <span className="text-stone-400 uppercase tracking-[0.14em] text-[11.5px]">
                       Blood Extracted / Lost
                     </span>
                     <span className="text-stone-100 font-bold text-sm">
@@ -233,11 +233,11 @@ export default function GameOverScreen({
                     </span>
                   </div>
                   <div className="flex justify-between items-center">
-                    <span className="text-stone-400 uppercase tracking-[0.14em] text-[10.5px]">Horrors Felled</span>
+                    <span className="text-stone-400 uppercase tracking-[0.14em] text-[11.5px]">Horrors Felled</span>
                     <span className="text-red-300 font-bold text-sm">{runStats.bossesDefeated}</span>
                   </div>
                   <div className="flex justify-between items-center">
-                    <span className="text-stone-400 uppercase tracking-[0.14em] text-[10.5px]">High Score</span>
+                    <span className="text-stone-400 uppercase tracking-[0.14em] text-[11.5px]">High Score</span>
                     <span className="text-[#f2e2ca] font-bold text-sm">{highestScore || 0}</span>
                   </div>
                 </div>
@@ -245,7 +245,7 @@ export default function GameOverScreen({
             </div>
 
             {((seedsUnlocked && runSeed) || activeVows.length > 0) && (
-              <div className="relative shrink-0 px-4 py-2.5 rounded-[2px] bg-[#100708]/92 border border-[#3a1719] flex flex-col gap-2 text-[10px] font-mono text-left overflow-hidden">
+              <div className="relative shrink-0 px-4 py-2.5 rounded-[2px] bg-[#100708]/92 border border-[#3a1719] flex flex-col gap-2 text-[11.5px] font-mono text-left overflow-hidden">
                 <div
                   className="pointer-events-none absolute inset-0 opacity-20 mix-blend-multiply bg-cover bg-center"
                   style={{ backgroundImage: slateBg }}
@@ -276,7 +276,7 @@ export default function GameOverScreen({
                   );
                   return (
                     <div className="relative z-10 flex flex-col gap-1.5">
-                      <div className="flex items-center justify-between text-[9px] uppercase tracking-[0.2em]">
+                      <div className="flex items-center justify-between text-[11px] uppercase tracking-[0.2em]">
                         <span className="text-red-400/85 font-bold">Sworn Vows ({activeVows.length})</span>
                         {totalVowPts > 0 && (
                           <span className="text-[#e8c166] font-bold">+{totalVowPts} Ledger Pts</span>
@@ -287,7 +287,7 @@ export default function GameOverScreen({
                           <span
                             key={vId}
                             title={RITUAL_VOW_MAP[vId]?.desc}
-                            className="px-1.5 py-0.5 rounded-[1px] bg-[#2e090b] border border-red-800/80 text-[8.5px] font-bold uppercase tracking-[0.12em] text-red-200"
+                            className="px-1.5 py-0.5 rounded-[1px] bg-[#2e090b] border border-red-800/80 text-[10.5px] font-bold uppercase tracking-[0.12em] text-red-200"
                           >
                             ◆ {RITUAL_VOW_MAP[vId]?.shortTag || vId}
                           </span>
@@ -320,7 +320,7 @@ export default function GameOverScreen({
                 <span className="text-[11px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.24em] text-[#ede3d2]">
                   Final Grimoire
                 </span>
-                <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-red-300/80">
+                <span className="text-[11.5px] font-mono uppercase tracking-[0.2em] text-red-300/80">
                   {masterDeck.length} Vessels
                 </span>
               </div>
@@ -376,7 +376,7 @@ export default function GameOverScreen({
                         >
                           {badge && (
                             <span
-                              className={`absolute -top-2 left-1/2 -translate-x-1/2 z-30 px-1.5 py-0.5 rounded-[1px] border text-[7.5px] font-mono font-bold uppercase tracking-[0.14em] whitespace-nowrap shadow-md ${badge.cls}`}
+                              className={`absolute -top-2 left-1/2 -translate-x-1/2 z-30 px-1.5 py-0.5 rounded-[1px] border text-[10px] font-mono font-bold uppercase tracking-[0.14em] whitespace-nowrap shadow-md ${badge.cls}`}
                             >
                               {badge.label}
                             </span>

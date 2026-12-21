@@ -199,7 +199,7 @@ export function StageOverlays({ ctx }: { ctx: StageOverlaysCtx }) {
 
             {/* Top Crest Eyebrow */}
             <div
-              className={`relative z-10 text-[9.5px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.28em] mb-1.5 ${
+              className={`relative z-10 text-[11px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.28em] mb-1.5 ${
                 modalAlert.isWin ? 'text-[#c99b56]/90' : 'text-red-400/85'
               }`}
             >
@@ -230,7 +230,7 @@ export function StageOverlays({ ctx }: { ctx: StageOverlaysCtx }) {
                   modalAlert.isWin ? 'to-[#a67c42]/80' : 'to-red-700/80'
                 }`}
               />
-              <span className={`text-[9px] ${modalAlert.isWin ? 'text-[#d4af37]' : 'text-red-400'}`}>❖</span>
+              <span className={`text-[11px] ${modalAlert.isWin ? 'text-[#d4af37]' : 'text-red-400'}`}>❖</span>
               <span
                 className={`h-px flex-1 max-w-[90px] bg-gradient-to-l from-transparent ${
                   modalAlert.isWin ? 'to-[#a67c42]/80' : 'to-red-700/80'
@@ -430,7 +430,7 @@ export function ViewportPreFpsOverlays({ ctx }: { ctx: ViewportPreFpsOverlaysCtx
           }}
         >
           <div className="px-2 py-0.5 rounded-[2px] bg-[#140a08]/95 border border-[#c8a363]/75 shadow-[0_6px_18px_rgba(0,0,0,0.92)]">
-            <div className="text-[8px] font-mono uppercase tracking-[0.2em] text-[#f4dfb6] text-center leading-none">
+            <div className="text-[10.5px] font-mono uppercase tracking-[0.2em] text-[#f4dfb6] text-center leading-none">
               Hold to Drag
             </div>
             <div className="mt-1 h-[3px] w-16 rounded-full bg-black/80 overflow-hidden border border-[#6e5235]/50">
@@ -475,7 +475,7 @@ export function ViewportPreFpsOverlays({ ctx }: { ctx: ViewportPreFpsOverlaysCtx
           >
             {reqBlood > 0 && (
               <div
-                className={`mb-1.5 px-2 py-0.5 rounded-[2px] border font-mono text-[9px] font-bold uppercase tracking-[0.14em] whitespace-nowrap flex items-center gap-1.5 shadow-[0_4px_12px_rgba(0,0,0,0.95)] ${
+                className={`mb-1.5 px-2 py-0.5 rounded-[2px] border font-mono text-[11px] font-bold uppercase tracking-[0.14em] whitespace-nowrap flex items-center gap-1.5 shadow-[0_4px_12px_rgba(0,0,0,0.95)] ${
                   bloodSatisfied
                     ? 'bg-[#1a1308]/95 border-amber-400/90 text-amber-200'
                     : 'bg-[#200708]/95 border-red-500/85 text-red-200'
@@ -770,7 +770,7 @@ export function ViewportPostFpsOverlays({ ctx }: { ctx: ViewportPostFpsOverlaysC
             <div className="px-7 pt-7 pb-6">
               {/* Engraved Crown Eyebrow & Title */}
               <div
-                className="text-[9.5px] font-['Cinzel',_serif] font-bold text-[#c49a5c]/90 tracking-[0.3em] uppercase mb-1"
+                className="text-[11px] font-['Cinzel',_serif] font-bold text-[#c49a5c]/90 tracking-[0.3em] uppercase mb-1"
                 style={{ textShadow: '0 1px 3px rgba(0,0,0,0.95)' }}
               >
                 ◆ Ritual Paused ◆
@@ -825,10 +825,10 @@ export function ViewportPostFpsOverlays({ ctx }: { ctx: ViewportPostFpsOverlaysC
                   {/* Lite Mode (Weather & Ambient FX Density Toggle) */}
                   <div className="flex items-center justify-between gap-3">
                     <div className="min-w-0">
-                      <div className="font-['Cinzel',_serif] text-[10.5px] font-bold uppercase tracking-[0.16em] text-[#e6d2b1]">
+                      <div className="font-['Cinzel',_serif] text-[11.5px] font-bold uppercase tracking-[0.16em] text-[#e6d2b1]">
                         Lite Mode
                       </div>
-                      <div className="text-[9.5px] font-mono text-[#9d8b74] leading-tight mt-0.5">
+                      <div className="text-[11px] font-mono text-[#9d8b74] leading-tight mt-0.5">
                         {liteMode ? 'Reduced FX & 320×180 dungeon' : 'Full storm & ember FX'}
                       </div>
                     </div>
@@ -841,7 +841,7 @@ export function ViewportPostFpsOverlays({ ctx }: { ctx: ViewportPostFpsOverlaysC
                         triggerSfx('draw');
                         toggleLiteMode();
                       }}
-                      className={`shrink-0 flex items-center gap-2 px-2.5 py-1 rounded-[2px] border font-['Cinzel',_serif] text-[9.5px] font-bold uppercase tracking-[0.18em] transition-all cursor-pointer ${
+                      className={`shrink-0 flex items-center gap-2 px-2.5 py-1 rounded-[2px] border font-['Cinzel',_serif] text-[11px] font-bold uppercase tracking-[0.18em] transition-all cursor-pointer ${
                         liteMode
                           ? 'bg-[#25120d] border-[#c99b56]/90 text-[#f5dfb3] shadow-[inset_0_0_10px_rgba(201,155,86,0.2)]'
                           : 'bg-[#120b0a] border-[#4a372a]/85 text-[#9c8b78] hover:border-[#806342] hover:text-[#dfd0ba]'
@@ -1045,7 +1045,7 @@ export function ViewportPostFpsOverlays({ ctx }: { ctx: ViewportPostFpsOverlaysC
         >
           Ritual Requires Landscape
         </p>
-        <p className="font-mono text-[10px] tracking-widest uppercase text-stone-500">
+        <p className="font-mono text-[11.5px] tracking-widest uppercase text-stone-500">
           Rotate your device to begin your ritual
         </p>
       </div>

@@ -417,6 +417,12 @@ export const generateActMap = (
       }
     } else if (r === prepRow) {
       types = pickWeightedDistinctEvents(PREP_EVENT_WEIGHTS, count, prevRowTypes, effectiveDeckSize, rng);
+      // Act IV always closes on the Peddler, in the middle lane where every route can turn in
+      if (clampedAct === 4 && count === 3) {
+        const at = types.indexOf('items');
+        if (at >= 0) types[at] = types[1];
+        types[1] = 'items';
+      }
     } else if (r === lateCombatRow) {
       types = Array.from({ length: count }, (_, i) =>
         clampedAct >= 2 && (i === count - 1 || rng() < 0.4) ? 'elite_combat' : 'combat'
@@ -544,6 +550,15 @@ export const generateActMap = (
         }
       }
     }
+  }
+
+  if (clampedAct === 4 && rowNodeGrid[prepRow].length === 3) {
+    // Fan the last battles into the Peddler's lane: outer lanes keep their own flank, none cross
+    const [left, peddler, right] = rowNodeGrid[prepRow].map(n => n.id);
+    const battles = rowNodeGrid[lateCombatRow];
+    battles.forEach((node, i) => {
+      node.nextIds = i === 0 ? [left, peddler] : i === battles.length - 1 ? [peddler, right] : [peddler];
+    });
   }
 
   if (forcedHand) {

@@ -441,7 +441,7 @@ export default function DeckSelectScreen({
           <div className="relative z-10 flex flex-wrap items-center justify-center gap-3">
             {seedsUnlocked ? (
               <div className="flex items-center gap-1.5">
-                <span className="text-[9px] uppercase tracking-[0.24em] text-red-400/90 font-bold">Seed</span>
+                <span className="text-[11px] uppercase tracking-[0.24em] text-red-400/90 font-bold">Seed</span>
                 <input
                   type="text"
                   value={runSeedInput}
@@ -450,7 +450,7 @@ export default function DeckSelectScreen({
                   placeholder="RANDOM"
                   maxLength={14}
                   aria-label="Run Seed"
-                  className="w-28 px-2 py-0.5 rounded-[1px] bg-[#0b0405] border border-[#4a1a1c] focus:border-red-500 outline-none text-[10px] font-mono font-bold uppercase tracking-[0.16em] text-[#f3e8d8] placeholder:text-stone-600"
+                  className="w-28 px-2 py-0.5 rounded-[1px] bg-[#0b0405] border border-[#4a1a1c] focus:border-red-500 outline-none text-[11.5px] font-mono font-bold uppercase tracking-[0.16em] text-[#f3e8d8] placeholder:text-stone-600"
                 />
                 <button
                   type="button"
@@ -459,7 +459,7 @@ export default function DeckSelectScreen({
                     triggerSfx('draw');
                   }}
                   title="Roll a fresh deterministic seed"
-                  className="px-2 py-0.5 rounded-[1px] bg-[#1a090a] hover:bg-[#2c0e10] border border-[#5c1f22] hover:border-red-500/80 text-[9px] font-mono font-bold uppercase tracking-[0.16em] text-[#e7d6c1] hover:text-white cursor-pointer transition-colors"
+                  className="px-2 py-0.5 rounded-[1px] bg-[#1a090a] hover:bg-[#2c0e10] border border-[#5c1f22] hover:border-red-500/80 text-[11px] font-mono font-bold uppercase tracking-[0.16em] text-[#e7d6c1] hover:text-white cursor-pointer transition-colors"
                 >
                   Roll
                 </button>
@@ -468,7 +468,7 @@ export default function DeckSelectScreen({
                     type="button"
                     onClick={() => setRunSeedInput('')}
                     title="Clear custom seed"
-                    className="px-1.5 py-0.5 text-[9px] text-stone-500 hover:text-red-300 cursor-pointer"
+                    className="px-1.5 py-0.5 text-[11px] text-stone-500 hover:text-red-300 cursor-pointer"
                   >
                     ✕
                   </button>
@@ -477,7 +477,7 @@ export default function DeckSelectScreen({
             ) : (
               <span
                 title={`Seal the Bone Lord with all ${ALL_LINEAGE_IDS.length} Lineages to unlock custom Run Seeds.`}
-                className="text-[9px] font-mono uppercase tracking-[0.18em] text-stone-400"
+                className="text-[11px] font-mono uppercase tracking-[0.18em] text-stone-400"
               >
                 Seeds Locked ({clearedCount}/{ALL_LINEAGE_IDS.length})
               </span>
@@ -498,7 +498,7 @@ export default function DeckSelectScreen({
                     : 'bg-[#19090a] hover:bg-[#280d10] border-[#5c2324] hover:border-[#b88b46] text-[#dfd0bc] hover:text-white'
                 }`}
               >
-                <span className="font-['Cinzel',_serif] font-bold text-[10px] uppercase tracking-[0.22em]">
+                <span className="font-['Cinzel',_serif] font-bold text-[11.5px] uppercase tracking-[0.22em]">
                   Ritual Vows
                 </span>
                 <span className="flex items-center gap-1">
@@ -520,11 +520,11 @@ export default function DeckSelectScreen({
                   })}
                 </span>
                 {activeUnlockedVows.length > 0 ? (
-                  <span className="text-[9px] font-mono font-bold uppercase tracking-[0.14em] text-[#f4d78b]">
+                  <span className="text-[11px] font-mono font-bold uppercase tracking-[0.14em] text-[#f4d78b]">
                     {activeUnlockedVows.length}/{unlockedVowCount} · +{totalScoreBonus} PTS
                   </span>
                 ) : (
-                  <span className="text-[9px] font-mono uppercase tracking-[0.16em] text-stone-400 group-hover:text-[#e5cfa8]">
+                  <span className="text-[11px] font-mono uppercase tracking-[0.16em] text-stone-400 group-hover:text-[#e5cfa8]">
                     {unlockedVowCount}/{RITUAL_VOWS.length} Unsealed
                   </span>
                 )}
@@ -532,7 +532,7 @@ export default function DeckSelectScreen({
             ) : (
               <span
                 title="Complete a run with any Starter Deck to unseal the Ritual Vows."
-                className="text-[9px] font-mono uppercase tracking-[0.18em] text-stone-400"
+                className="text-[11px] font-mono uppercase tracking-[0.18em] text-stone-400"
               >
                 Vows Sealed
               </span>
@@ -626,7 +626,7 @@ export default function DeckSelectScreen({
             )}
 
             {/* Index & Sealed Status */}
-            <div className="relative z-20 w-full flex items-center justify-between text-[9.5px] font-mono uppercase tracking-[0.2em]">
+            <div className="relative z-20 w-full flex items-center justify-between text-[11px] font-mono uppercase tracking-[0.2em]">
               <span className="text-stone-400/80">
                 Lineage {selectedIdx + 1} / {lineages.length}
               </span>
@@ -686,7 +686,7 @@ export default function DeckSelectScreen({
                             <span className="font-['Cinzel',_serif] text-2xl font-black text-[#f5cf76] mb-2">
                               {numeral}
                             </span>
-                            <span className="text-[9px] font-mono uppercase tracking-[0.2em] text-[#d6be96]">
+                            <span className="text-[11px] font-mono uppercase tracking-[0.2em] text-[#d6be96]">
                               {activeUnlocked ? 'Custom Vessel' : 'Forbidden Seal'}
                             </span>
                           </div>
@@ -730,7 +730,7 @@ export default function DeckSelectScreen({
                     <div className="font-['Cinzel',_serif] text-xs font-bold uppercase tracking-[0.24em] text-[#e5cfa8]">
                       Lineage Sealed
                     </div>
-                    <div className="mt-1 text-[10px] font-mono text-stone-400">
+                    <div className="mt-1 text-[11.5px] font-mono text-stone-400">
                       {getLockHint(activeLineage.unlockTier)}
                     </div>
                   </div>
@@ -746,7 +746,7 @@ export default function DeckSelectScreen({
                   <h2 className={`text-lg sm:text-xl font-['Cinzel',_serif] font-bold uppercase tracking-[0.24em] transition-colors drop-shadow-[0_2px_6px_rgba(0,0,0,0.95)] ${activeLineage.id === 'forbidden' && activeUnlocked ? 'text-[#fef0c7] group-hover:text-white' : 'text-[#efe5d5] group-hover:text-white'}`}>
                     {activeLineage.name}
                   </h2>
-                  <span className={`text-[10px] font-mono tracking-[0.22em] uppercase transition-colors ${activeLineage.id === 'forbidden' && activeUnlocked ? 'text-[#f5cf76]' : 'text-red-400/80 group-hover:text-red-300'}`}>
+                  <span className={`text-[11.5px] font-mono tracking-[0.22em] uppercase transition-colors ${activeLineage.id === 'forbidden' && activeUnlocked ? 'text-[#f5cf76]' : 'text-red-400/80 group-hover:text-red-300'}`}>
                     {activeLineage.desc}
                   </span>
                 </div>
@@ -755,7 +755,7 @@ export default function DeckSelectScreen({
                     {activeLineage.id === 'forbidden' ? '[ CHOOSE 3 STARTING VESSELS ]' : '[ BEGIN ]'}
                   </div>
                 ) : (
-                  <div className="mt-1.5 text-[10px] font-mono uppercase tracking-[0.22em] text-stone-500">
+                  <div className="mt-1.5 text-[11.5px] font-mono uppercase tracking-[0.22em] text-stone-500">
                     [ SEALED ]
                   </div>
                 )}
@@ -808,12 +808,12 @@ export default function DeckSelectScreen({
             >
               <div className="flex items-center gap-1">
                 {!unlocked && (
-                  <span className="text-[9px] text-amber-500/80" title={getLockHint(d.unlockTier)}>
+                  <span className="text-[11px] text-amber-500/80" title={getLockHint(d.unlockTier)}>
                     ⊘
                   </span>
                 )}
                 <span
-                  className={`font-['Cinzel',_serif] text-[10px] sm:text-[10.5px] font-bold uppercase tracking-[0.12em] truncate ${
+                  className={`font-['Cinzel',_serif] text-[11.5px] sm:text-[11.5px] font-bold uppercase tracking-[0.12em] truncate ${
                     isSelected
                       ? 'text-[#fff1d6]'
                       : unlocked
@@ -827,7 +827,7 @@ export default function DeckSelectScreen({
                 </span>
               </div>
               <span
-                className={`mt-0.5 text-[8px] font-mono uppercase tracking-[0.16em] ${
+                className={`mt-0.5 text-[10.5px] font-mono uppercase tracking-[0.16em] ${
                   cleared
                     ? 'text-red-400/90'
                     : unlocked
@@ -868,14 +868,14 @@ export default function DeckSelectScreen({
             {/* Top Engraved Header (Fixed — matches Compendium & Ledger) */}
             <div className="relative z-10 flex items-center justify-between gap-3 px-6 sm:px-8 pt-5 pb-3.5 border-b border-[#543a27]/70 bg-[#110808]/65 shrink-0">
               <div className="text-left min-w-0">
-                <div className="text-[9px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.28em] text-[#c79d5a]">
+                <div className="text-[11px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.28em] text-[#c79d5a]">
                   ◆ Covenant of Pain ◆
                 </div>
                 <div className="flex items-baseline gap-3 flex-wrap">
                   <h2 className="text-lg sm:text-xl font-['Cinzel',_serif] font-bold uppercase tracking-[0.2em] text-[#f3dfb8]">
                     Ritual Vows
                   </h2>
-                  <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-[#b89f7e]">
+                  <span className="text-[11.5px] font-mono uppercase tracking-[0.18em] text-[#b89f7e]">
                     {unlockedVowCount}/{RITUAL_VOWS.length} Unsealed · {effectiveDeckClears}/6 Decks Cleared
                   </span>
                 </div>
@@ -885,14 +885,14 @@ export default function DeckSelectScreen({
                 {/* Live Oath Stakes Plaque */}
                 <div className="hidden sm:flex items-center gap-3 px-3.5 py-1.5 bg-[#0c0606] border border-[#5a3d26]/80">
                   <div className="text-left">
-                    <div className="text-[8px] uppercase tracking-[0.22em] text-[#8d7a66]">Oath State</div>
+                    <div className="text-[10.5px] uppercase tracking-[0.22em] text-[#8d7a66]">Oath State</div>
                     <div className={`font-['Cinzel',_serif] text-[11px] font-bold uppercase tracking-[0.16em] ${threatRank.cls}`}>
                       {threatRank.label} ({activeUnlockedVows.length}/{unlockedVowCount})
                     </div>
                   </div>
                   <div className="h-6 w-px bg-[#3f281c]" />
                   <div className="text-right">
-                    <div className="text-[8px] uppercase tracking-[0.22em] text-[#8d7a66]">Stakes</div>
+                    <div className="text-[10.5px] uppercase tracking-[0.22em] text-[#8d7a66]">Stakes</div>
                     <div className="font-['Cinzel',_serif] text-xs font-black tracking-[0.12em] text-[#f3d184]">
                       +{totalScoreBonus} PTS
                     </div>
@@ -912,15 +912,15 @@ export default function DeckSelectScreen({
 
             {/* Sub-bar: Guidance & Unlock Progression Strip */}
             <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 px-6 sm:px-8 py-2.5 bg-[#0a0606]/75 border-b border-[#4a3524]/65 shrink-0">
-              <p className="text-[10.5px] font-mono text-[#cbb89e]/88">
+              <p className="text-[11.5px] font-mono text-[#cbb89e]/88">
                 Bind curses to your descent to elevate final ledger judgment.
               </p>
               {unlockedVowCount < RITUAL_VOWS.length ? (
-                <span className="text-[9.5px] font-mono uppercase tracking-[0.16em] text-[#d4ad6a]">
+                <span className="text-[11px] font-mono uppercase tracking-[0.16em] text-[#d4ad6a]">
                   Clear additional Starter Decks to unseal remaining vows
                 </span>
               ) : (
-                <span className="text-[9.5px] font-mono uppercase tracking-[0.16em] text-emerald-300/90">
+                <span className="text-[11px] font-mono uppercase tracking-[0.16em] text-emerald-300/90">
                   ◆ All Ten Vows Unsealed
                 </span>
               )}
@@ -987,7 +987,7 @@ export default function DeckSelectScreen({
                       <div className="relative z-10 flex-1 min-w-0">
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-1.5 min-w-0">
-                            <span className={`text-[9.5px] font-['Cinzel',_serif] font-bold ${isUnlocked ? 'text-[#c79d5a]' : 'text-[#615247]'}`}>
+                            <span className={`text-[11px] font-['Cinzel',_serif] font-bold ${isUnlocked ? 'text-[#c79d5a]' : 'text-[#615247]'}`}>
                               {vow.numeral}.
                             </span>
                             <span
@@ -1004,7 +1004,7 @@ export default function DeckSelectScreen({
                           </div>
 
                           <span
-                            className={`shrink-0 px-1.5 py-0.5 border text-[9px] font-mono font-bold uppercase tracking-[0.12em] ${
+                            className={`shrink-0 px-1.5 py-0.5 border text-[11px] font-mono font-bold uppercase tracking-[0.12em] ${
                               !isUnlocked
                                 ? 'bg-[#100c0b] border-[#2e241f] text-[#6d5e52]'
                                 : isActive
@@ -1020,7 +1020,7 @@ export default function DeckSelectScreen({
                           {isUnlocked ? (
                             <>
                               <span
-                                className={`text-[8.5px] font-mono font-bold uppercase tracking-[0.18em] ${
+                                className={`text-[10.5px] font-mono font-bold uppercase tracking-[0.18em] ${
                                   isActive ? 'text-red-400' : 'text-red-400/75'
                                 }`}
                               >
@@ -1028,7 +1028,7 @@ export default function DeckSelectScreen({
                               </span>
                               <span className="text-stone-600">•</span>
                               <span
-                                className={`text-[8.5px] font-mono font-bold uppercase tracking-[0.18em] ${
+                                className={`text-[10.5px] font-mono font-bold uppercase tracking-[0.18em] ${
                                   isActive ? 'text-emerald-300' : 'text-[#7e6f60]'
                                 }`}
                               >
@@ -1036,7 +1036,7 @@ export default function DeckSelectScreen({
                               </span>
                             </>
                           ) : (
-                            <span className="text-[8.5px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.18em] text-[#8a755c]">
+                            <span className="text-[10.5px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.18em] text-[#8a755c]">
                               Sealed · Clear {reqClears} {reqClears === 1 ? 'Deck' : 'Decks'}
                             </span>
                           )}
@@ -1065,7 +1065,7 @@ export default function DeckSelectScreen({
                       if (activeUnlockedVows.includes(v.id)) toggleRitualVow(v.id);
                     });
                   }}
-                  className="px-3.5 py-1.5 bg-[#160708] hover:bg-[#240b0d] disabled:opacity-35 border border-[#5a2420] hover:border-red-700/85 text-[10px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.18em] text-red-300/90 cursor-pointer disabled:cursor-not-allowed transition-colors"
+                  className="px-3.5 py-1.5 bg-[#160708] hover:bg-[#240b0d] disabled:opacity-35 border border-[#5a2420] hover:border-red-700/85 text-[11.5px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.18em] text-red-300/90 cursor-pointer disabled:cursor-not-allowed transition-colors"
                 >
                   Sever All
                 </button>
@@ -1077,7 +1077,7 @@ export default function DeckSelectScreen({
                       if (!activeUnlockedVows.includes(v.id)) toggleRitualVow(v.id);
                     });
                   }}
-                  className="px-3.5 py-1.5 bg-[#1a0d08] hover:bg-[#2a160c] disabled:opacity-35 border border-[#6e4b28] hover:border-[#d4af37] text-[10px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.18em] text-[#e5cfa8] cursor-pointer disabled:cursor-not-allowed transition-colors"
+                  className="px-3.5 py-1.5 bg-[#1a0d08] hover:bg-[#2a160c] disabled:opacity-35 border border-[#6e4b28] hover:border-[#d4af37] text-[11.5px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.18em] text-[#e5cfa8] cursor-pointer disabled:cursor-not-allowed transition-colors"
                 >
                   Swear All Unsealed
                 </button>
@@ -1116,7 +1116,7 @@ export default function DeckSelectScreen({
             {/* Header */}
             <div className="relative z-10 flex items-center justify-between px-6 sm:px-8 pt-4 pb-3 border-b border-[#8c6428]/75 bg-[#160b07]/75 shrink-0">
               <div>
-                <div className="text-[9px] font-mono uppercase tracking-[0.28em] text-[#f5cf76]">
+                <div className="text-[11px] font-mono uppercase tracking-[0.28em] text-[#f5cf76]">
                   ◆ 100% Ascended Secret · 8th Lineage ◆
                 </div>
                 <h2 className="font-['Cinzel',_serif] text-base sm:text-lg font-black uppercase tracking-[0.2em] text-[#fef0c7]">
@@ -1156,7 +1156,7 @@ export default function DeckSelectScreen({
                           : 'bg-[#090606]/85 border-[#3a281d] border-dashed text-[#786555] cursor-default'
                       }`}
                     >
-                      <div className="text-[8px] uppercase tracking-[0.2em] text-[#c49a5c]">
+                      <div className="text-[10.5px] uppercase tracking-[0.2em] text-[#c49a5c]">
                         Vessel {slotIdx + 1}
                       </div>
                       <div className="text-[11px] font-['Cinzel',_serif] font-bold truncate">
@@ -1175,7 +1175,7 @@ export default function DeckSelectScreen({
                       triggerSfx('draw');
                       setForbiddenPicks([]);
                     }}
-                    className="px-3 py-1.5 bg-[#160808] hover:bg-[#240c0c] border border-[#5a2420] text-[10px] font-mono uppercase tracking-[0.16em] text-red-300 cursor-pointer"
+                    className="px-3 py-1.5 bg-[#160808] hover:bg-[#240c0c] border border-[#5a2420] text-[11.5px] font-mono uppercase tracking-[0.16em] text-red-300 cursor-pointer"
                   >
                     Clear
                   </button>
@@ -1197,7 +1197,7 @@ export default function DeckSelectScreen({
 
             {/* Search & Tribe Filter */}
             <div className="relative z-10 flex flex-wrap items-center justify-between gap-2.5 px-6 sm:px-8 py-2 bg-[#0b0606]/75 border-b border-[#3f2b1e]/70 shrink-0">
-              <div className="text-[10px] font-mono text-[#c5b092] uppercase tracking-[0.16em]">
+              <div className="text-[11.5px] font-mono text-[#c5b092] uppercase tracking-[0.16em]">
                 Pick any 3 starting vessels ({forbiddenPool.length} available)
               </div>
               <div className="flex items-center gap-2">
@@ -1254,7 +1254,7 @@ export default function DeckSelectScreen({
                       }`}
                     >
                       {countSelected > 0 && (
-                        <span className="absolute -top-1.5 -right-1.5 z-20 px-1.5 py-0.5 text-[9px] font-mono font-bold bg-[#b45309] border border-[#fde68a] text-white">
+                        <span className="absolute -top-1.5 -right-1.5 z-20 px-1.5 py-0.5 text-[11px] font-mono font-bold bg-[#b45309] border border-[#fde68a] text-white">
                           ×{countSelected}
                         </span>
                       )}

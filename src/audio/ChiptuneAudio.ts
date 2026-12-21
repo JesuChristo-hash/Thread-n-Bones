@@ -248,17 +248,8 @@ export const ChiptuneAudio: any = {
         sampleBus.gain.setValueAtTime(this.musicVolume * MUSIC_HEADROOM, now);
         sampleBus.connect(this.musicDuckFilter || this.ctx.destination);
         this.sampleMusicGain = sampleBus;
+        // Only the menu/map theme up front; every other track fetches itself when first played
         void this.loadSampleBuffer('assets/audio/map_theme.ogg');
-        void this.loadSampleBuffer('assets/audio/duel_theme.ogg');
-        void this.loadSampleBuffer('assets/audio/parlor_theme.ogg');
-        void this.loadSampleBuffer('assets/audio/arena_theme.ogg');
-        void this.loadSampleBuffer('assets/audio/arena_bout_theme.ogg');
-        void this.loadSampleBuffer('assets/audio/dungeon_theme.ogg');
-        void this.loadSampleBuffer('assets/audio/dungeon_postboss_theme.ogg');
-        void this.loadSampleBuffer('assets/audio/dungeon_secret_theme.ogg');
-        void this.loadSampleBuffer('assets/audio/tob_theme.ogg');
-        void this.loadSampleBuffer('assets/audio/tob_caverns.ogg');
-        void this.loadSampleBuffer('assets/audio/tob_oasis.ogg');
       }
       if (this.ctx && !this.sfxBus) {
         const now = this.ctx.currentTime;
@@ -3311,6 +3302,7 @@ export const ChiptuneAudio: any = {
   },
 
   playArena(fadeTime = 1.0) {
+    void this.loadSampleBuffer('assets/audio/arena_bout_theme.ogg');
     this.transitionToSample(
       'arena',
       'assets/audio/arena_theme.ogg',
@@ -3383,6 +3375,7 @@ export const ChiptuneAudio: any = {
   },
 
   playCavernsOfTob(fadeTime = 1.8) {
+    void this.loadSampleBuffer('assets/audio/tob_caverns.ogg');
     this.transitionToSample(
       'caverns-of-tob',
       'assets/audio/tob_theme.ogg',
@@ -3573,6 +3566,7 @@ export const ChiptuneAudio: any = {
   },
 
   playCabin(fadeTime = 1.8) {
+    void this.loadSampleBuffer('assets/audio/duel_theme.ogg');
     this.transitionToSample('cabin', 'assets/audio/map_theme.ogg', (inst: TrackInstance) => {
       if (!this.ctx) return;
 

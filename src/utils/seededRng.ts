@@ -96,8 +96,8 @@ export const RITUAL_VOWS: RitualVowDef[] = [
     id: 'too_fast_too_soon',
     numeral: 'X',
     name: 'Too Fast, Too Soon',
-    shortTag: 'Grizzly Wall',
-    desc: 'Every Act Boss Phase 2 opens with a frontline wall of 4/6 Vaulting Grizzlies.',
+    shortTag: 'Kodiak Wall',
+    desc: 'Every Act Boss Phase 2 opens with a frontline wall of 4/6 Vaulting Kodiaks.',
     scoreBonus: 80,
   },
 ];

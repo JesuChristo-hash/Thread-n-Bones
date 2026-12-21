@@ -1,5 +1,5 @@
 import type React from 'react';
-import { isCardNamed, applyBegottenStamp, buildStrikeTargets, isLeftFacingCard } from '../engine/gameRules';
+import { isCardNamed, applyBegottenStamp, buildStrikeTargets, getEnemyAttackCaps, isLeftFacingCard } from '../engine/gameRules';
 import { type VowId } from '../utils/seededRng';
 import { Tribe, CardDef, Totem, GamePhase, RunStats, BossCombatState, TOKEN_TAIL, TOKEN_VERTIBRAE, TOKEN_BEE, CARD_GRIZZLY, ALL_CARD_LOOKUP, EVOLUTION_MAP, ENEMY_MAIN_DECK_POOL, cloneCard, transformAmorphous, applyPlayerTotem, getCardDisplayName, getSigilDisplayName, cardMatchesTribe } from '../data/gameData';
 import { ChiptuneAudio } from '../audio/ChiptuneAudio';
@@ -17,7 +17,6 @@ export interface CombatEngineCtx {
   deck: CardDef[];
   duelRngRef: React.MutableRefObject<() => number>;
   duelsCompleted: number;
-  encounter: number;
   enemyBoard: (CardDef | null)[];
   enemyCardsPlayedRef: React.MutableRefObject<number>;
   enemyMaxDuelCards: number;
@@ -63,7 +62,7 @@ export interface CombatEngineCtx {
   setIsGrizzlyShaking: React.Dispatch<React.SetStateAction<boolean>>;
   openBleed: (openedTurn: number) => void;
   staunchBleed: () => void;
-  takeBleedLeak: (turn: number) => number;
+  takeBleedLeak: (turn: number) => { oz: number; next: number };
   setIsHeavyRecoil: React.Dispatch<React.SetStateAction<boolean>>;
   setIsLossSequenceActive: React.Dispatch<React.SetStateAction<boolean>>;
   setIsOverkill: React.Dispatch<React.SetStateAction<boolean>>;
@@ -82,6 +81,7 @@ export interface CombatEngineCtx {
   setTutorialQueueTriggered: React.Dispatch<React.SetStateAction<boolean>>;
   setTutorialTurn2Triggered: React.Dispatch<React.SetStateAction<boolean>>;
   stage: number;
+  level: number;
   turnNumber: number;
   tutorialQueueTriggered: boolean;
   tutorialTurn2Triggered: boolean;
@@ -153,7 +153,6 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
     deck,
     duelRngRef,
     duelsCompleted,
-    encounter,
     enemyBoard,
     enemyCardsPlayedRef,
     enemyMaxDuelCards,
@@ -226,6 +225,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
     spawnSigilBadge,
     spawnTribeStrikeVfx,
     stage,
+    level,
     triggerArterialShunt,
     triggerHpFlash,
     triggerLateralMove,
@@ -588,7 +588,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
         if (pAtk <= 0) {
           await animateZeroPowerAttack(true, lane);
           if (eCard?.sigils.includes('Stinky')) {
-            addLog(`${getCardDisplayName(pCard.name)}'s attack was reduced to 0 by ${getCardDisplayName(eCard.name)}'s Stinky!`);
+            addLog(`${getCardDisplayName(pCard.name)}'s attack was reduced to 0 by ${getCardDisplayName(eCard.name)}'s Miasma!`);
           }
           await sleep(150);
           break;
@@ -672,7 +672,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
               await triggerSigilJitter(true, lane);
               spawnSigilBadge(false, effectiveEnemyLane, 'DEATHTOUCH', 'blood');
               eCard.health = 0;
-              addLog(`Touch of Death! Enemy ${getCardDisplayName(eCard.name)} perishes instantly.`);
+              addLog(`Fatal Venom! Enemy ${getCardDisplayName(eCard.name)} perishes instantly.`);
             } else {
               eCard.health -= pAtk;
               addLog(`${getCardDisplayName(pCard.name)} dealt ${pAtk} damage to enemy ${getCardDisplayName(eCard.name)}.`);
@@ -746,12 +746,12 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
               pCard.health -= 1;
               triggerHpFlash(true, lane);
               setPlayerBoard([...currPBoard]);
-              addLog(`Enemy ${getCardDisplayName(eCard.name)}'s Sharp Quills dealt 1 damage back to ${getCardDisplayName(pCard.name)}!`);
+              addLog(`Enemy ${getCardDisplayName(eCard.name)}'s Barbed Hide dealt 1 damage back to ${getCardDisplayName(pCard.name)}!`);
 
               if (pCard.sigils.includes('Bees Within')) {
                 await triggerSigilJitter(true, lane);
                 handAdditions.push(applyPlayerTotem(cloneCard(TOKEN_BEE), activeTotem));
-                addLog(`Your ${getCardDisplayName(pCard.name)}'s Bees Within stirred a ${getCardDisplayName('Bee')} into hand!`);
+                addLog(`Your ${getCardDisplayName(pCard.name)}'s Swarm Host stirred a ${getCardDisplayName('Bee')} into hand!`);
               }
 
               if (pCard.health <= 0) {
@@ -760,7 +760,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
                 const bYield = pCard.sigils.includes('Bone King') ? 4 : 1;
                 currBones += bYield;
                 setBones(currBones);
-                addLog(`Your ${getCardDisplayName(pCard.name)} perished from Sharp Quills. (+${bYield} Bones)`);
+                addLog(`Your ${getCardDisplayName(pCard.name)} perished from Barbed Hide. (+${bYield} Bones)`);
 
                 if (isCardNamed(pCard.name, "Ouroboros")) {
                   setOuroborosBuffs(prev => prev + 1);
@@ -790,7 +790,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
                   triggerSigilJitter(true, cIdx);
                   currBones += 1;
                   setBones(currBones);
-                  addLog(`Scavenger gained 1 Bone from the slaughter.`);
+                  addLog(`Bonepicker gained 1 Bone from the slaughter.`);
                 }
               });
 
@@ -813,7 +813,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
                 }
 
                 setPlayerBoard([...currPBoard]);
-                addLog(`${getCardDisplayName(pCard.name)}'s Bloodlust surged (+1 ATK)!`);
+                addLog(`${getCardDisplayName(pCard.name)}'s Sanguine Thirst surged (+1 ATK)!`);
               }
 
               // Rule 1: Excess / Trample Damage
@@ -876,7 +876,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
                           triggerSigilJitter(true, cIdx);
                           currBones += 1;
                           setBones(currBones);
-                          addLog(`Scavenger gained 1 Bone from the slaughter.`);
+                          addLog(`Bonepicker gained 1 Bone from the slaughter.`);
                         }
                       });
                     } else {
@@ -980,7 +980,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
               sigils: ['Mighty Leap'],
               id: `grizzly-boss-back-${Date.now()}-${i}`
             }));
-            addLog("TOO FAST. TOO SOON. The Grizzly Wall floods the boss arena!");
+            addLog("TOO FAST. TOO SOON. The Kodiak Wall floods the boss arena!");
           } else if (bossState.type === 'The Weaver' || (bossState.type as any) === 'Woodcarver') {
             // 1. Fadeout and wipe both frontline and queue
             setEnemyBoard(prev => prev.map(c => c ? { ...c, isDying: true } : null));
@@ -1038,7 +1038,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
             }));
 
             addLog("=== THE WEAVER: PHASE 2 INITIALIZED ===");
-            addLog(`The Weaver carves a deadly totem: [${p2Tribe}] denizens gain [${getSigilDisplayName(chosenLethalSigil)}]!`);
+            addLog(`The Weaver stitches a deadly effigy: [${p2Tribe}] denizens gain [${getSigilDisplayName(chosenLethalSigil)}]!`);
           } else if (bossState.type === 'Zealot') {
             // 1. Fadeout and wipe both frontline and queue
             setEnemyBoard(prev => prev.map(c => c ? { ...c, isDying: true } : null));
@@ -1078,7 +1078,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
             }));
 
             addLog("=== THE ZEALOT: PHASE 2 INITIALIZED ===");
-            addLog("The battlefield is cleansed! Stone Walls encase your field, and an Adder coils in the queue!");
+            addLog("The battlefield is cleansed! Boulders encase your field, and a Komodo coils in the queue!");
           } else if (bossState.type === 'The Begotten' || (bossState.type as any) === 'Goobert') {
             // 1. Clear both frontline and queue into paint splatters
             setEnemyBoard(prev => prev.map(c => c ? { ...c, isDying: true } : null));
@@ -1139,7 +1139,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
               bgTransitionDuration: 6,
             }));
             addLog("=== THE BEGOTTEN: PHASE 2 - ROTARY PRESS INITIALIZED ===");
-            addLog(`The Press slams down: Mirror Print in lane ${targetCol + 1} and Stamped Amalgams flank the board!`);
+            addLog(`The Press slams down: Mirror Print in lane ${targetCol + 1} and Stamped Chimeras flank the board!`);
           } else if (bossState.type === 'BoneLord') {
             // Fadeout existing cards before Phase 2 or Phase 3 setup
             setEnemyBoard(prev => prev.map(c => c ? { ...c, isDying: true } : null));
@@ -1271,7 +1271,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
         bonesDug += 1;
         currBones += 1;
         spawnSigilBadge(true, c, '+1 BONE', 'bone');
-        addLog(`${getCardDisplayName(card.name)}'s Bone Digger unearthed 1 Bone.`);
+        addLog(`${getCardDisplayName(card.name)}'s Grave Digger unearthed 1 Bone.`);
       }
       if (card && card.sigils.includes('Brittle') && card.hasAttackedThisTurn) {
         const brittleYield = (card.sigils.includes('Bone King') ? 4 : 1) + 1;
@@ -1283,7 +1283,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
           setHand(prev => [...prev, applyPlayerTotem(cloneCard(m || card, ouroborosBuffs), activeTotem)]);
           addLog(`Your ${getCardDisplayName(card.name)} shed its brittle husk and returned to your hand (+${brittleYield} Bones)!`);
         } else {
-          addLog(`Your ${getCardDisplayName(card.name)} perished from Brittle (+${brittleYield} Bones).`);
+          addLog(`Your ${getCardDisplayName(card.name)} perished, Fragile to the last (+${brittleYield} Bones).`);
         }
       } else if (card) {
         card.hasAttackedThisTurn = false;
@@ -1382,7 +1382,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
       if (tidalPurged) {
         setPlayerBoard([...currPBoard]);
         setBones(currBones);
-        addLog("Tidal Lock pulled the tides! All Squirrels and Rabbits on your field were consumed.");
+        addLog("Undertow pulled the tides! All Squirrels and Rabbits on your field were consumed.");
         await sleep(400);
       }
     }
@@ -1483,7 +1483,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
         if (eAtk <= 0) {
           await animateZeroPowerAttack(false, lane);
           if (pCard?.sigils.includes('Stinky')) {
-            addLog(`Enemy ${getCardDisplayName(eCard.name)}'s attack was reduced to 0 by ${getCardDisplayName(pCard.name)}'s Stinky!`);
+            addLog(`Enemy ${getCardDisplayName(eCard.name)}'s attack was reduced to 0 by ${getCardDisplayName(pCard.name)}'s Miasma!`);
           }
           await sleep(150);
           break;
@@ -1562,7 +1562,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
             if (isTouchOfDeath) {
               await triggerSigilJitter(false, lane);
               pCard.health = 0;
-              addLog(`Enemy ${getCardDisplayName(eCard.name)} struck with Touch of Death! Your ${getCardDisplayName(pCard.name)} perished.`);
+              addLog(`Enemy ${getCardDisplayName(eCard.name)} struck with Fatal Venom! Your ${getCardDisplayName(pCard.name)} perished.`);
             } else {
               pCard.health -= eAtk;
               addLog(`Enemy ${getCardDisplayName(eCard.name)} dealt ${eAtk} damage to your ${getCardDisplayName(pCard.name)}.`);
@@ -1617,7 +1617,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
               await animateCardDamage(false, lane);
               eCard.health -= 1;
               triggerHpFlash(false, lane);
-              addLog(`Your ${getCardDisplayName(pCard.name)}'s Sharp Quills dealt 1 damage back to enemy ${getCardDisplayName(eCard.name)}!`);
+              addLog(`Your ${getCardDisplayName(pCard.name)}'s Barbed Hide dealt 1 damage back to enemy ${getCardDisplayName(eCard.name)}!`);
               if (eCard.health <= 0) {
                 await animateCardDestroy(false, lane);
                 currEBoard[lane] = null;
@@ -1629,7 +1629,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
             if (pCard.sigils.includes('Bees Within')) {
               await triggerSigilJitter(true, effectivePlayerLane);
               handAdditions.push(applyPlayerTotem(cloneCard(TOKEN_BEE), activeTotem));
-              addLog(`Your ${getCardDisplayName(pCard.name)}'s Bees Within yielded a ${getCardDisplayName('Bee')} to hand!`);
+              addLog(`Your ${getCardDisplayName(pCard.name)}'s Swarm Host yielded a ${getCardDisplayName('Bee')} to hand!`);
             }
 
             if (pCard.health <= 0) {
@@ -1669,7 +1669,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
                   triggerSummonWipe(ceCard.id);
                   currPBoard[effectivePlayerLane] = ceCard;
                   spawnSigilBadge(true, effectivePlayerLane, 'CORPSE EATER', 'violet');
-                  addLog(`Corpse Eater triggered! ${getCardDisplayName(ceCard.name)} leaped into the fray!`);
+                  addLog(`Carrion Feeder triggered! ${getCardDisplayName(ceCard.name)} leaped into the fray!`);
                 } else {
                   currPBoard[effectivePlayerLane] = null;
                 }
@@ -1729,7 +1729,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
       if (card && card.sigils.includes('Brittle') && card.hasAttackedThisTurn) {
         await animateCardDestroy(false, lane);
         currEBoard[lane] = null;
-        addLog(`Enemy ${getCardDisplayName(card.name)} perished from Brittle.`);
+        addLog(`Enemy ${getCardDisplayName(card.name)} perished, Fragile to the last.`);
       } else if (card) {
         card.hasAttackedThisTurn = false;
       }
@@ -1977,9 +1977,9 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
               return atk * mult;
             };
 
-            const encNum = isNewGamePlus ? 4 : encounter;
+            const attackCaps = getEnemyAttackCaps(stage, level, isNewGamePlus ? 1 : 0);
             // Strict ceiling on total attack across field + queue to protect the 5-point scale
-            const maxAllowedTotalFieldAtk = encNum <= 1 ? 3 : encNum <= 2 ? 4 : encNum <= 3 ? 5 : 7;
+            const maxAllowedTotalFieldAtk = attackCaps.fieldTotal;
             const activeFrontlineAtk = currEBoard.reduce((acc, c) => acc + getEffectiveAtk(c), 0);
             let currentQueueAtk = currEQueue.reduce((acc, c) => acc + getEffectiveAtk(c), 0);
             let queuedZeroAtkCount = currEQueue.filter(c => c && (c.attack || 0) === 0).length;
@@ -1997,7 +1997,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
                 // Disallow spamming 0-power cards when a wall/egg is already in queue
                 if (effAtk === 0 && queuedZeroAtkCount >= 1) return false;
                 // Never queue heavy single-card nukes into early encounters mid-turn
-                if (encNum <= 2 && effAtk >= 4) return false;
+                if (effAtk >= attackCaps.bannedSingle) return false;
                 return true;
               });
 
@@ -2052,10 +2052,10 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
       addLog(`The Zealot's curse drains ${lost} Bone${lost === 1 ? '' : 's'} at turn's end.`);
     }
 
-    // Bleed Out: an open wound drains the runnel at turn's end, one ounce worse every turn
-    const leakedOz = takeBleedLeak(turnNumber);
+    // Bleed Out: an open wound drains the runnel at turn's end, worsening as it goes
+    const { oz: leakedOz, next: nextLeakOz } = takeBleedLeak(turnNumber);
     if (leakedOz > 0) {
-      addLog(`You are Bleeding Out! The runnel leaks -${leakedOz} Blood (next turn: -${leakedOz + 1}).`);
+      addLog(`You are Bleeding Out! The runnel leaks -${leakedOz} Blood (next turn: -${nextLeakOz}).`);
       for (let oz = 0; oz < leakedOz && currentScale > -5; oz++) {
         currentScale -= 1;
         setScale(currentScale);

@@ -122,7 +122,7 @@ export const StageDepthPlaque: React.FC<StageDepthPlaqueProps> = ({
 
         {/* Engraved Lit Typography */}
         <span
-          className={`relative z-10 inline-flex items-center gap-1.5 font-['Cinzel',_serif] font-bold text-[9.5px] leading-none tracking-[0.22em] pl-[0.22em] uppercase whitespace-nowrap ${
+          className={`relative z-10 inline-flex items-center gap-1.5 font-['Cinzel',_serif] font-bold text-[11px] leading-none tracking-[0.22em] pl-[0.22em] uppercase whitespace-nowrap ${
             isBoneLord
               ? 'text-[#fecaca]'
               : isBoss
@@ -281,7 +281,7 @@ export const StageDepthPlaque: React.FC<StageDepthPlaqueProps> = ({
           </div>
           {breakingPhase !== null && (
             <span
-              className="mt-1 font-['Cinzel',_serif] text-[8.5px] font-bold uppercase tracking-[0.24em] text-[#fecaca] animate-pulse"
+              className="mt-1 font-['Cinzel',_serif] text-[10.5px] font-bold uppercase tracking-[0.24em] text-[#fecaca] animate-pulse"
               style={{ textShadow: '0 0 10px rgba(239,68,68,0.95), 0 1px 2px #000' }}
             >
               Seal Shattered
@@ -435,7 +435,7 @@ export const EffigySpecimenTag: React.FC<EffigySpecimenTagProps> = ({
 
       {/* Crisp Legible Specimen Readout */}
       <div
-        className="relative z-10 font-['Cinzel',_serif] font-black text-[7.5px] uppercase tracking-[0.14em] leading-tight whitespace-nowrap"
+        className="relative z-10 font-['Cinzel',_serif] font-black text-[10px] uppercase tracking-[0.14em] leading-tight whitespace-nowrap"
         style={{
           color: pal.roleColor,
           textShadow: `0 0 6px ${pal.accentGlow}, 0 1px 2px rgba(0,0,0,1)`,
@@ -450,7 +450,7 @@ export const EffigySpecimenTag: React.FC<EffigySpecimenTagProps> = ({
         }}
       />
       <div
-        className="relative z-10 font-mono text-[7.5px] font-bold leading-[1.2] break-words"
+        className="relative z-10 font-mono text-[10px] font-bold leading-[1.2] break-words"
         style={{
           color: pal.titleColor,
           textShadow: '0 1px 2px rgba(0,0,0,1)',
@@ -589,7 +589,7 @@ export const EffigyInspectionPlaque: React.FC<EffigyInspectionPlaqueProps> = ({
           )}
           <div className="min-w-0 flex-1">
             <div
-              className="font-['Cinzel',_serif] text-[8.5px] font-black uppercase tracking-[0.22em] leading-none"
+              className="font-['Cinzel',_serif] text-[10.5px] font-black uppercase tracking-[0.22em] leading-none"
               style={{
                 color: pal.roleColor,
                 textShadow: `0 0 6px ${pal.accentGlow}, 0 1px 2px rgba(0,0,0,1)`,
@@ -626,7 +626,7 @@ export const EffigyInspectionPlaque: React.FC<EffigyInspectionPlaqueProps> = ({
         </div>
 
         {/* Crest Rule Description */}
-        <p className="relative z-10 font-mono text-[9.5px] text-[#d9c7ad] leading-relaxed">
+        <p className="relative z-10 font-mono text-[11px] text-[#d9c7ad] leading-relaxed">
           {crestDesc}
         </p>
 
@@ -639,7 +639,7 @@ export const EffigyInspectionPlaque: React.FC<EffigyInspectionPlaqueProps> = ({
                 background: `linear-gradient(90deg, transparent 0%, ${pal.dividerColor} 50%, transparent 100%)`,
               }}
             />
-            <p className="relative z-10 font-mono text-[9.2px] text-[#efe0c8]/95 leading-relaxed">
+            <p className="relative z-10 font-mono text-[11px] text-[#efe0c8]/95 leading-relaxed">
               <span
                 className="font-bold uppercase tracking-wider"
                 style={{ color: pal.roleColor }}
@@ -829,7 +829,7 @@ export const RitualSlateButton: React.FC<RitualSlateButtonProps> = ({
           isDanger
             ? 'text-[#eab4aa] group-hover/rbtn:text-[#ffe2dc]'
             : 'text-[#d6c2a5] group-hover/rbtn:text-[#fff1d6]'
-        } ${compact ? 'text-[9.5px] sm:text-[10px]' : 'text-[10.5px] sm:text-[11px]'}`}
+        } ${compact ? 'text-[11px] sm:text-[11.5px]' : 'text-[11.5px] sm:text-[11px]'}`}
         style={{
           textShadow: '0 1px 3px rgba(0,0,0,1)',
         }}
@@ -1138,7 +1138,7 @@ export const RitualCardDeck: React.FC<RitualCardDeckProps> = ({
             <ellipse cx="3.6" cy="8.2" rx="0.8" ry="1.4" fill="#fecaca" opacity="0.65" />
           </svg>
           <span
-            className="font-mono text-[9.5px] font-black uppercase tracking-[0.14em] text-[#fecaca]"
+            className="font-mono text-[11px] font-black uppercase tracking-[0.14em] text-[#fecaca]"
             style={{ textShadow: '0 1px 4px rgba(0,0,0,1), 0 0 8px rgba(220,38,38,0.95)' }}
           >
             -1 BLOOD
@@ -1354,7 +1354,7 @@ export const SigilInspectionModal: React.FC<SigilInspectionModalProps> = ({
 
         {/* 4. EYEBROW, ENGRAVED TITLE & CRIMSON-BRASS DIVIDER */}
         <div
-          className="font-['Cinzel',_serif] text-[9.5px] font-bold uppercase tracking-[0.28em] text-[#c49a5c]/90 mb-1"
+          className="font-['Cinzel',_serif] text-[11px] font-bold uppercase tracking-[0.28em] text-[#c49a5c]/90 mb-1"
           style={{ textShadow: '0 1px 3px rgba(0,0,0,0.95)' }}
         >
           ◆ Crest Inscription ◆
@@ -1542,7 +1542,7 @@ export const RitualBrassSlider: React.FC<RitualBrassSliderProps> = ({
 
   return (
     <div className="flex flex-col gap-1.5">
-      <div className="flex items-center justify-between text-[10px] font-mono uppercase tracking-[0.18em]">
+      <div className="flex items-center justify-between text-[11.5px] font-mono uppercase tracking-[0.18em]">
         <span className="text-[#d6c6ae]">{label}</span>
         <span
           className="font-bold text-[#ecc987]"

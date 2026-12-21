@@ -1,7 +1,8 @@
 import React, { useCallback } from 'react';
 import type { BossAftermath, RunSaveData } from '../App';
 import type { FlockOptionId } from '../App';
-import { applyBegottenStamp, getLapName, getWinTargetForLap, isStarterDraftEligible } from '../engine/gameRules';
+import { sanitizeBloodPacts, type BloodPactId } from '../data/bloodPacts';
+import { applyBegottenStamp, getEnemyAttackCaps, getLapName, getWinTargetForLap, isStarterDraftEligible } from '../engine/gameRules';
 import type { NachtCoopConfig } from '../utils/nachtCoop';
 import { ActMapData, generateActMap, getBossForAct, getOrInitBossOrder } from '../data/mapGenerator';
 import type { ActBossType } from '../data/mapGenerator';
@@ -32,7 +33,6 @@ export interface RunProgressionCtx {
   draftTradesLeft: number;
   duelRngRef: React.MutableRefObject<() => number>;
   duelsCompleted: number;
-  encounter: number;
   enemyCardsPlayedRef: React.MutableRefObject<number>;
   flockBoneDrain: boolean;
   flockBoneDrainRef: React.MutableRefObject<boolean>;
@@ -48,6 +48,8 @@ export interface RunProgressionCtx {
   flockNoSquirrelTurnsRef: React.MutableRefObject<boolean>;
   flockNoStartingSquirrel: boolean;
   flockNoStartingSquirrelRef: React.MutableRefObject<boolean>;
+  applyBloodPacts: (next: BloodPactId[]) => void;
+  bloodPactsRef: React.MutableRefObject<BloodPactId[]>;
   flockScaleDebtBattles: number;
   flockScaleDebtBattlesRef: React.MutableRefObject<number>;
   flockSquirrelHealthBonus: number;
@@ -119,7 +121,6 @@ export interface RunProgressionCtx {
   setDraftTradesLeft: React.Dispatch<React.SetStateAction<number>>;
   setDuelsCompleted: React.Dispatch<React.SetStateAction<number>>;
   setDungeonSession: React.Dispatch<React.SetStateAction<{ mode: 'POST_BOSS' | 'NODE_MAZE' | 'SANDBOX'; bossKey?: ActBossType; seedKey?: string; act?: number; pendingNextAct?: number; pendingNextMap?: ActMapData; initialMegaDepth?: number; initialCombatRange?: boolean; initialNacht?: boolean; nachtCoop?: NachtCoopConfig | null; } | null>>;
-  setEncounter: React.Dispatch<React.SetStateAction<number>>;
   setEnemyBoard: React.Dispatch<React.SetStateAction<(CardDef | null)[]>>;
   setEnemyCardsPlayed: React.Dispatch<React.SetStateAction<number>>;
   setEnemyMaxDuelCards: React.Dispatch<React.SetStateAction<number>>;
@@ -211,7 +212,6 @@ export function useRunProgression(ctx: RunProgressionCtx) {
     draftTradesLeft,
     duelRngRef,
     duelsCompleted,
-    encounter,
     enemyCardsPlayedRef,
     enterMegastructure,
     flockBoneDrain,
@@ -228,6 +228,8 @@ export function useRunProgression(ctx: RunProgressionCtx) {
     flockNoSquirrelTurnsRef,
     flockNoStartingSquirrel,
     flockNoStartingSquirrelRef,
+    applyBloodPacts,
+    bloodPactsRef,
     flockScaleDebtBattles,
     flockScaleDebtBattlesRef,
     flockSquirrelHealthBonus,
@@ -304,7 +306,6 @@ export function useRunProgression(ctx: RunProgressionCtx) {
     setDraftTradesLeft,
     setDuelsCompleted,
     setDungeonSession,
-    setEncounter,
     setEnemyBoard,
     setEnemyCardsPlayed,
     setEnemyMaxDuelCards,
@@ -403,6 +404,7 @@ export function useRunProgression(ctx: RunProgressionCtx) {
       flockWorthySquirrelsRef.current = Boolean(data.flockWorthySquirrels);
       setFlockNoStartingSquirrel(Boolean(data.flockNoStartingSquirrel));
       flockNoStartingSquirrelRef.current = Boolean(data.flockNoStartingSquirrel);
+      applyBloodPacts(sanitizeBloodPacts(data.bloodPacts));
       const inferredBossesDefeated = data.runStats?.bossesDefeated ?? Math.max(0, restoredStage - 1);
 
       setMasterDeck(data.masterDeck);
@@ -651,7 +653,8 @@ export function useRunProgression(ctx: RunProgressionCtx) {
       );
     }
     const flockBonusThisDuel = (flockStartingScaleBonusRef.current ? 2 : 0) - (flockStartingScalePenaltyRef.current ? 2 : 0);
-    setScale(-permanentScaleDebuff - vowScaleDebt - flockDebtThisDuel + flockBonusThisDuel);
+    const pactTithe = bloodPactsRef.current.includes('standing_tithe') ? 1 : 0;
+    setScale(-permanentScaleDebuff - vowScaleDebt - flockDebtThisDuel + flockBonusThisDuel + pactTithe);
     setFlockSquirrelLockDraws(flockNoSquirrelTurnsRef.current ? 2 : 0);
     setBattleWonAction(null);
     // Jar upgrades apply between battles only, never mid-fight
@@ -672,7 +675,7 @@ export function useRunProgression(ctx: RunProgressionCtx) {
       setCurrentStageName(getRandomStageName());
     }
     setBlood(0);
-    setBones(startingBonesRef.current !== undefined ? startingBonesRef.current : startingBones);
+    setBones((startingBonesRef.current ?? startingBones) + (bloodPactsRef.current.includes('marrow_font') ? 2 : 0));
     setHand([]);
     setSelectedHandIndex(null);
     setSacrificedUnkillableCardIds([]);
@@ -968,7 +971,7 @@ export function useRunProgression(ctx: RunProgressionCtx) {
       // Tier 5: Stage 4 first half (Battles 1-2, directly after Boss 3)
       // Tier 6: Stage 4 second half (Battles 3+, Final Difficulty) & post-boss endless runs
       const isNewGamePlus = runStatsRef.current.finalBossesDefeated >= 1;
-      const threatEncounter = isNewGamePlus ? 4 : encounter;
+      const attackCaps = getEnemyAttackCaps(stage, level, runStatsRef.current.finalBossesDefeated);
       const getEnemyDifficultyTier = (): number => {
         // New Game + and beyond stay locked at max difficulty, even back in Act I
         if (isNewGamePlus || stage >= 5) return 6;
@@ -1126,10 +1129,10 @@ export function useRunProgression(ctx: RunProgressionCtx) {
         return aBlocked - bBlocked; // Unblocked player lanes come first; ties retain random order
       });
 
-      // Encounter-scaled damage ceilings to prevent early turn-1/turn-2 OTKs
-      const maxTotalOpeningAtk = threatEncounter <= 1 ? 2 : threatEncounter <= 2 ? 3 : threatEncounter <= 3 ? 4 : 5;
-      const maxSingleCardAtk = threatEncounter <= 1 ? 2 : threatEncounter <= 2 ? 2 : threatEncounter <= 3 ? 3 : 4;
-      const maxZeroAtkCards = threatEncounter <= 1 ? 0 : 1; // Zero-attack meat shields banned in stage 1, max 1 later
+      // Act-scaled damage ceilings to prevent early turn-1/turn-2 OTKs
+      const maxTotalOpeningAtk = attackCaps.openingTotal;
+      const maxSingleCardAtk = attackCaps.openingSingle;
+      const maxZeroAtkCards = attackCaps.openingWalls; // Zero-attack meat shields banned in stage 1, max 1 later
 
       let currentBackRowThreat = 0;
       let currentBackRowAtk = 0;
@@ -1156,7 +1159,7 @@ export function useRunProgression(ctx: RunProgressionCtx) {
           if (atk === 0 && zeroAtkCount >= maxZeroAtkCards) return false;
           if (atk > maxSingleCardAtk) return false;
           if (effectiveAtk > atkBudgetRemaining) return false;
-          if (threatEncounter <= 1 && c.sigils?.includes('Airborne') && atk > 1) return false;
+          if (c.sigils?.includes('Airborne') && atk > attackCaps.openingAirborne) return false;
 
           return true;
         });
@@ -1202,9 +1205,9 @@ export function useRunProgression(ctx: RunProgressionCtx) {
       enemyCardsPlayedRef.current = playedCount;
       setEnemyCardsPlayed(playedCount);
       setEnemyWavesLeft(2);
-      addLog(`Encounter ${encounter} started [Tier ${difficultyTier}] (Enemy card quota: ${maxRegularCards}). Prepare your defenses.`);
+      addLog(`Encounter ${effectiveDuelsCompleted + 1} started [Tier ${difficultyTier}] (Enemy card quota: ${maxRegularCards}). Prepare your defenses.`);
       if (activeEncounterTotem) {
-        addLog(`Cursed Battle! The adversary wields a [${activeEncounterTotem.class}] + [${getSigilDisplayName(activeEncounterTotem.sigil)}] totem.`);
+        addLog(`Cursed Battle! The adversary wields a [${activeEncounterTotem.class}] + [${getSigilDisplayName(activeEncounterTotem.sigil)}] effigy.`);
       }
     }
 
@@ -1535,7 +1538,6 @@ export function useRunProgression(ctx: RunProgressionCtx) {
       return;
     }
     setMasterDeck(draftPlayerDeck.map(c => cloneCard(c)));
-    setEncounter(1);
     setDuelsCompleted(0);
     setStage(1);
     setLevel(1);

@@ -128,7 +128,7 @@ export const AchievementToast: React.FC<AchievementToastProps> = ({ toast }) => 
               }`}
             />
             <span
-              className={`font-mono text-[8.5px] font-bold uppercase tracking-[0.26em] ${
+              className={`font-mono text-[10.5px] font-bold uppercase tracking-[0.26em] ${
                 isFinale ? 'text-[#fde68a]' : 'text-[#d4af6a]'
               }`}
             >
@@ -141,7 +141,7 @@ export const AchievementToast: React.FC<AchievementToastProps> = ({ toast }) => 
           >
             {toast.title}
           </div>
-          <div className="mt-0.5 font-mono text-[10px] leading-snug text-[#c5b5a0] line-clamp-2">
+          <div className="mt-0.5 font-mono text-[11.5px] leading-snug text-[#c5b5a0] line-clamp-2">
             {toast.description}
           </div>
         </div>

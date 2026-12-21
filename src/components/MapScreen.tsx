@@ -778,7 +778,7 @@ const MapScreen: React.FC<MapScreenProps> = ({
       <div className="relative z-10 w-full flex flex-col items-center justify-center text-center shrink-0 pt-0.5">
         <div className="flex items-center gap-3.5">
           <div className="h-px w-16 sm:w-24 bg-gradient-to-r from-transparent via-[#7a2420]/60 to-[#9c8870]/85" />
-          <span className="text-[10px] font-mono font-bold uppercase tracking-[0.34em] text-[#bfa78b]">
+          <span className="text-[11.5px] font-mono font-bold uppercase tracking-[0.34em] text-[#bfa78b]">
             {lapName ? `${lapName} · ` : ''}{mapData.actSubtitle}
           </span>
           <div className="h-px w-16 sm:w-24 bg-gradient-to-l from-transparent via-[#7a2420]/60 to-[#9c8870]/85" />
@@ -1310,7 +1310,7 @@ const MapScreen: React.FC<MapScreenProps> = ({
 
                 {/* Faint Chiseled Act Numeral in Upper Right Stone */}
                 <div
-                  className="pointer-events-none absolute top-6 right-7 text-[10px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.3em] text-[#0c0a0c]/85 z-0"
+                  className="pointer-events-none absolute top-6 right-7 text-[11.5px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.3em] text-[#0c0a0c]/85 z-0"
                   style={{ textShadow: '1px 1px 0 rgba(235,220,195,0.2)' }}
                 >
                   ACT {['I', 'II', 'III', 'IV'][mapData.act - 1] || mapData.act}
@@ -1742,7 +1742,7 @@ const MapScreen: React.FC<MapScreenProps> = ({
                         >
                           {isCurrent && !isBoss && (
                             <span
-                              className="px-3 py-[1px] font-['Cinzel',_serif] text-[9.5px] font-bold uppercase tracking-[0.26em] text-[#ffd4c9]"
+                              className="px-3 py-[1px] font-['Cinzel',_serif] text-[11px] font-bold uppercase tracking-[0.26em] text-[#ffd4c9]"
                               style={{
                                 background:
                                   'linear-gradient(90deg, rgba(6,3,4,0) 0%, rgba(8,4,5,0.92) 22%, rgba(8,4,5,0.94) 78%, rgba(6,3,4,0) 100%)',
@@ -2241,16 +2241,16 @@ const MapScreen: React.FC<MapScreenProps> = ({
                               : 'bg-[#b79258]/60'
                           }`}
                         />
-                        <span className="text-[9px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.26em] text-[#ecd7b2] drop-shadow-[0_1px_4px_rgba(0,0,0,0.96)]">
+                        <span className="text-[11px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.26em] text-[#ecd7b2] drop-shadow-[0_1px_4px_rgba(0,0,0,0.96)]">
                           {statusLabel}
                         </span>
                         {inspectedMeta && (
                           <>
-                            <span className="text-[#9e7740]/70 text-[8px] select-none">|</span>
+                            <span className="text-[#9e7740]/70 text-[10.5px] select-none">|</span>
                             <span
                               key={`tag-${inspectedNode?.id || 'none'}`}
                               style={{ animation: 'mapOmenReveal 200ms ease-out both' }}
-                              className={`text-[9px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.24em] drop-shadow-[0_1px_4px_rgba(0,0,0,0.96)] ${
+                              className={`text-[11px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.24em] drop-shadow-[0_1px_4px_rgba(0,0,0,0.96)] ${
                                 isDangerTone ? 'text-[#f29b8e]' : 'text-[#d9b26e]'
                               }`}
                             >
@@ -2396,7 +2396,7 @@ const MapScreen: React.FC<MapScreenProps> = ({
                         {/* Engraved Contextual Footer Cue */}
                         <div className="shrink-0 w-full pt-2 mt-1 border-t border-[#c99e5a]/20 flex items-center justify-center">
                           <span
-                            className={`text-[9px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.24em] drop-shadow-[0_1px_4px_rgba(0,0,0,0.96)] ${
+                            className={`text-[11px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.24em] drop-shadow-[0_1px_4px_rgba(0,0,0,0.96)] ${
                               isInspectedReachable
                                 ? isDangerTone
                                   ? 'text-[#f7aea1]'
@@ -2508,7 +2508,7 @@ const MapScreen: React.FC<MapScreenProps> = ({
               <div className="flex flex-col items-center text-center pt-1 pb-2.5">
                 <div className="flex items-center justify-center gap-2 w-full mb-1 px-1">
                   <span className="h-px flex-1 bg-gradient-to-r from-transparent to-[#c89e5a]/55" />
-                  <span className="text-[8.5px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.3em] text-[#dec089] drop-shadow-[0_1px_4px_rgba(0,0,0,0.96)] whitespace-nowrap">
+                  <span className="text-[10.5px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.3em] text-[#dec089] drop-shadow-[0_1px_4px_rgba(0,0,0,0.96)] whitespace-nowrap">
                     Act Boss
                   </span>
                   <span className="h-px flex-1 bg-gradient-to-l from-transparent to-[#c89e5a]/55" />
@@ -2555,7 +2555,7 @@ const MapScreen: React.FC<MapScreenProps> = ({
                   >
                     {deckSize}
                   </span>
-                  <span className="mt-1 text-[7.5px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.24em] text-[#cbb38d]/90">
+                  <span className="mt-1 text-[10px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.24em] text-[#cbb38d]/90">
                     Deck
                   </span>
                 </div>
@@ -2578,9 +2578,9 @@ const MapScreen: React.FC<MapScreenProps> = ({
                     style={{ filter: 'drop-shadow(0 2px 3px rgba(0,0,0,0.96))' }}
                   >
                     {overkillBlood}
-                    <span className="text-[9.5px] ml-0.5 font-bold tracking-normal">oz</span>
+                    <span className="text-[11px] ml-0.5 font-bold tracking-normal">oz</span>
                   </span>
-                  <span className="mt-1 text-[7.5px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.24em] text-[#cbb38d]/90">
+                  <span className="mt-1 text-[10px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.24em] text-[#cbb38d]/90">
                     Blood
                   </span>
                 </div>
@@ -2596,7 +2596,7 @@ const MapScreen: React.FC<MapScreenProps> = ({
                   >
                     {startingBones}
                   </span>
-                  <span className="mt-1 text-[7.5px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.24em] text-[#cbb38d]/90">
+                  <span className="mt-1 text-[10px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.24em] text-[#cbb38d]/90">
                     Bones
                   </span>
                 </div>
@@ -2604,7 +2604,7 @@ const MapScreen: React.FC<MapScreenProps> = ({
 
               {/* Woven Effigy Stitched Band */}
               <div className="flex flex-col items-center text-center pt-0.5">
-                <span className="text-[8px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.3em] text-[#cbb188]/85 mb-1">
+                <span className="text-[10.5px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.3em] text-[#cbb188]/85 mb-1">
                   Woven Effigy
                 </span>
                 {activeTotem?.head && activeTotem?.body ? (
@@ -2628,10 +2628,10 @@ const MapScreen: React.FC<MapScreenProps> = ({
                 <div className="mt-2.5 pt-2 border-t border-dashed border-[#c99b56]/28 flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
                   {activeVows.map((vId, idx) => (
                     <React.Fragment key={vId}>
-                      {idx > 0 && <span className="text-[#a87e46]/60 text-[8px] select-none">·</span>}
+                      {idx > 0 && <span className="text-[#a87e46]/60 text-[10.5px] select-none">·</span>}
                       <span
                         title={RITUAL_VOW_MAP[vId]?.desc}
-                        className="text-[9px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.15em] text-[#f5b4a8] drop-shadow-[0_1px_4px_rgba(0,0,0,0.96)]"
+                        className="text-[11px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.15em] text-[#f5b4a8] drop-shadow-[0_1px_4px_rgba(0,0,0,0.96)]"
                       >
                         {RITUAL_VOW_MAP[vId]?.shortTag || vId}
                       </span>

@@ -107,6 +107,7 @@ export interface DuelInteractionCtx {
   sigilDetailModal: { name: string; desc: string } | null;
   openBleed: (openedTurn: number) => void;
   staunchBleed: () => void;
+  bleedNext: number;
   turnNumber: number;
   squirrelsDrawnRef: React.MutableRefObject<number>;
   suppressBattleClickRef: React.MutableRefObject<boolean>;
@@ -230,6 +231,7 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
     SQUIRREL_FREE_LIMIT,
     openBleed,
     staunchBleed,
+    bleedNext,
     turnNumber,
     squirrelsDrawnRef,
     suppressBattleClickRef,
@@ -482,7 +484,7 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
 
       const cardIdentifier = existingCard.id || existingCard.name || '';
       if (existingCard.sigils.includes('Unkillable') && sacrificedUnkillableCardIds.includes(cardIdentifier)) {
-        addLog(`${getCardDisplayName(existingCard.name)} (Unkillable) has already been sacrificed for this summon attempt.`);
+        addLog(`${getCardDisplayName(existingCard.name)} (Undying) has already been sacrificed for this summon attempt.`);
         return;
       }
 
@@ -512,7 +514,7 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
             }
             return c;
           }));
-          addLog("Ouroboros was sacrificed! Its eternal form grows stronger (+1/+1).");
+          addLog("Jörmungandr was sacrificed! Its eternal form grows stronger (+1/+1).");
         }
 
         if (existingCard.sigils.includes('Morsel')) {
@@ -520,7 +522,7 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
             attack: prev.attack + (existingCard.attack || 0),
             health: prev.health + (existingCard.health || 0)
           }));
-          addLog(`Sacrificed ${getCardDisplayName(existingCard.name)}! Morsel buffs (+${existingCard.attack || 0}/+${existingCard.health || 0}) ready for next creature.`);
+          addLog(`Sacrificed ${getCardDisplayName(existingCard.name)}! Nourishing buffs (+${existingCard.attack || 0}/+${existingCard.health || 0}) ready for next creature.`);
         }
 
         const bloodYield = existingCard.sigils.includes('Worthy Sacrifice') ? 3 : 1;
@@ -583,7 +585,7 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
                   return copy;
                 });
                 spawnSigilBadge(true, laneIndex, 'ANUBIS', 'gold');
-                addLog("Cat's nine lives are spent—it ascends into Anubis and retains Many Lives!");
+                addLog("Felis's nine lives are spent—it ascends into Anubis and remains Ninefold!");
                 return;
               }
             }
@@ -622,11 +624,11 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
               });
               addLog(
                 nextTransformed
-                  ? `${getCardDisplayName(existingCard.name)} convulses under the knife—sprouting wings (+2 ATK, Airborne)!`
-                  : `${getCardDisplayName(existingCard.name)} collapses back into its docile form (-2 ATK, lost Airborne).`
+                  ? `${getCardDisplayName(existingCard.name)} convulses under the knife—sprouting wings (+2 ATK, Soaring)!`
+                  : `${getCardDisplayName(existingCard.name)} collapses back into its docile form (-2 ATK, lost Soaring).`
               );
             } else {
-              addLog(`${getCardDisplayName(existingCard.name)} was sacrificed but remains on the board thanks to Many Lives!`);
+              addLog(`${getCardDisplayName(existingCard.name)} was sacrificed but remains on the board thanks to Ninefold!`);
             }
             return;
           }
@@ -651,7 +653,7 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
               returned.health = (existingCard.health || 0) + 1;
             }
             setHand(prev => [...prev, applyPlayerTotem(transformAmorphous(returned, duelRngRef.current), activeTotem)]);
-            addLog(`${getCardDisplayName(existingCard.name)} returned to hand (Unkillable)!`);
+            addLog(`${getCardDisplayName(existingCard.name)} returned to hand (Undying)!`);
           } else if (existingCard.sigils.includes('Pack-Animal')) {
             const masterCard = masterDeck.find(c => c.id === existingCard.id);
             const returned = cloneCard(masterCard || existingCard, ouroborosBuffs);
@@ -709,7 +711,7 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
         playedCard.attack = (playedCard.attack || 0) + morselStats.attack;
         playedCard.health = (playedCard.health || 0) + morselStats.health;
         spawnSigilBadge(true, laneIndex, `MORSEL +${morselStats.attack}/+${morselStats.health}`, 'emerald');
-        addLog(`${getCardDisplayName(playedCard.name)} consumed the Morsel, gaining +${morselStats.attack}/+${morselStats.health}!`);
+        addLog(`${getCardDisplayName(playedCard.name)} consumed the offering, gaining +${morselStats.attack}/+${morselStats.health}!`);
         setMorselStats({ attack: 0, health: 0 });
       }
 
@@ -743,12 +745,12 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
           if (!rabbit.sigils.includes(s)) rabbit.sigils.push(s);
         });
         setHand(prev => [...prev, applyPlayerTotem(rabbit, activeTotem)]);
-        addLog(`A Rabbit emerged from the Warren into your hand!${extraSigils.length > 0 ? ` (Inherited [${extraSigils.map(getSigilDisplayName).join(', ')}])` : ''}`);
+        addLog(`A Rabbit emerged from the Coneygree into your hand!${extraSigils.length > 0 ? ` (Inherited [${extraSigils.map(getSigilDisplayName).join(', ')}])` : ''}`);
       }
       if (playedCard.sigils.includes('Ant Spawner')) {
         const ant = cloneCard(ALL_CARD_LOOKUP['Worker Ant']);
         setHand(prev => [...prev, applyPlayerTotem(ant, activeTotem)]);
-        addLog("A Worker Ant scurried into your hand!");
+        addLog("A Drone Ant scurried into your hand!");
       }
       if (playedCard.sigils.includes('Demon Spawn')) {
         const extraSigils = playedCard.sigils.filter(s => s !== 'Demon Spawn');
@@ -772,7 +774,7 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
           }
           return nextBoard;
         });
-        addLog(`Chimes sounded, materializing in adjacent spaces!${extraSigils.length > 0 ? ` (Inherited [${extraSigils.map(getSigilDisplayName).join(', ')}])` : ''}`);
+        addLog(`Imps cackled, materializing in adjacent spaces!${extraSigils.length > 0 ? ` (Inherited [${extraSigils.map(getSigilDisplayName).join(', ')}])` : ''}`);
       }
       if (playedCard.sigils.includes('Dam Builder')) {
         const extraSigils = playedCard.sigils.filter(s => s !== 'Dam Builder');
@@ -929,13 +931,13 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
 
       if (isCardNamed(existingCard.name, 'Ouroboros')) {
         batchOuroborosInc += 1;
-        addLog("Ouroboros was sacrificed! Its eternal form grows stronger (+1/+1).");
+        addLog("Jörmungandr was sacrificed! Its eternal form grows stronger (+1/+1).");
       }
 
       if (existingCard.sigils.includes('Morsel')) {
         batchMorselAtk += existingCard.attack || 0;
         batchMorselHp += existingCard.health || 0;
-        addLog(`Sacrificed ${getCardDisplayName(existingCard.name)}! Morsel buffs (+${existingCard.attack || 0}/+${existingCard.health || 0}) ready for next creature.`);
+        addLog(`Sacrificed ${getCardDisplayName(existingCard.name)}! Nourishing buffs (+${existingCard.attack || 0}/+${existingCard.health || 0}) ready for next creature.`);
       }
 
       const bloodYield = existingCard.sigils.includes('Worthy Sacrifice') ? 3 : 1;
@@ -971,7 +973,7 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
             if (cardIdentifier) nextUnkillableIds.push(cardIdentifier);
             updatedBoard[laneIdx] = applyPlayerTotem(buildAnubis(existingCard), activeTotem);
             spawnSigilBadge(true, laneIdx, 'ANUBIS', 'gold');
-            addLog("Cat's nine lives are spent—it ascends into Anubis and retains Many Lives!");
+            addLog("Felis's nine lives are spent—it ascends into Anubis and remains Ninefold!");
             continue;
           }
         }
@@ -1004,11 +1006,11 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
           }
           addLog(
             nextTransformed
-              ? `${getCardDisplayName(existingCard.name)} convulses under the knife—sprouting wings (+2 ATK, Airborne)!`
-              : `${getCardDisplayName(existingCard.name)} collapses back into its docile form (-2 ATK, lost Airborne).`
+              ? `${getCardDisplayName(existingCard.name)} convulses under the knife—sprouting wings (+2 ATK, Soaring)!`
+              : `${getCardDisplayName(existingCard.name)} collapses back into its docile form (-2 ATK, lost Soaring).`
           );
         } else {
-          addLog(`${getCardDisplayName(existingCard.name)} was sacrificed but remains on the board thanks to Many Lives!`);
+          addLog(`${getCardDisplayName(existingCard.name)} was sacrificed but remains on the board thanks to Ninefold!`);
         }
         continue;
       }
@@ -1025,7 +1027,7 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
           returned.health = (existingCard.health || 0) + 1;
         }
         returnedToHand.push(applyPlayerTotem(transformAmorphous(returned, duelRngRef.current), activeTotem));
-        addLog(`${getCardDisplayName(existingCard.name)} returned to hand (Unkillable)!`);
+        addLog(`${getCardDisplayName(existingCard.name)} returned to hand (Undying)!`);
       } else if (existingCard.sigils.includes('Pack-Animal')) {
         const masterCard = masterDeck.find(c => c.id === existingCard.id);
         const returned = cloneCard(masterCard || existingCard, ouroborosBuffs + batchOuroborosInc);
@@ -1149,7 +1151,7 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
       playedCard.attack = (playedCard.attack || 0) + totalMorselAtk;
       playedCard.health = (playedCard.health || 0) + totalMorselHp;
       spawnSigilBadge(true, dropLane, `MORSEL +${totalMorselAtk}/+${totalMorselHp}`, 'emerald');
-      addLog(`${getCardDisplayName(playedCard.name)} consumed the Morsel, gaining +${totalMorselAtk}/+${totalMorselHp}!`);
+      addLog(`${getCardDisplayName(playedCard.name)} consumed the offering, gaining +${totalMorselAtk}/+${totalMorselHp}!`);
       setMorselStats({ attack: 0, health: 0 });
     }
 
@@ -1172,7 +1174,7 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
       };
       if (dropLane > 0 && !updatedBoard[dropLane - 1]) updatedBoard[dropLane - 1] = createChime(2);
       if (dropLane < 3 && !updatedBoard[dropLane + 1]) updatedBoard[dropLane + 1] = createChime(1);
-      addLog(`Chimes sounded, materializing in adjacent spaces!${extraSigils.length > 0 ? ` (Inherited [${extraSigils.map(getSigilDisplayName).join(', ')}])` : ''}`);
+      addLog(`Imps cackled, materializing in adjacent spaces!${extraSigils.length > 0 ? ` (Inherited [${extraSigils.map(getSigilDisplayName).join(', ')}])` : ''}`);
     }
     if (playedCard.sigils.includes('Dam Builder')) {
       const extraSigils = playedCard.sigils.filter(s => s !== 'Dam Builder');
@@ -1202,12 +1204,12 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
       const rabbit = cloneCard(TOKEN_RABBIT);
       extraSigils.forEach(s => { if (!rabbit.sigils.includes(s)) rabbit.sigils.push(s); });
       extraHandAdds.push(applyPlayerTotem(rabbit, activeTotem));
-      addLog(`A Rabbit emerged from the Warren into your hand!${extraSigils.length > 0 ? ` (Inherited [${extraSigils.map(getSigilDisplayName).join(', ')}])` : ''}`);
+      addLog(`A Rabbit emerged from the Coneygree into your hand!${extraSigils.length > 0 ? ` (Inherited [${extraSigils.map(getSigilDisplayName).join(', ')}])` : ''}`);
     }
     if (playedCard.sigils.includes('Ant Spawner')) {
       const ant = cloneCard(ALL_CARD_LOOKUP['Worker Ant']);
       extraHandAdds.push(applyPlayerTotem(ant, activeTotem));
-      addLog("A Worker Ant scurried into your hand!");
+      addLog("A Drone Ant scurried into your hand!");
     }
 
     setHand(prev => [...prev.filter((_, idx) => idx !== cardIndex), ...extraHandAdds]);
@@ -1601,7 +1603,7 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
               await animateCardDestroy(true, lane);
               addLog(`The Magical Hat drops a ${getCardDisplayName('Stone Wall')} into lane ${lane + 1}, crushing your ${getCardDisplayName(existingVictim.name)}!`);
             } else {
-              addLog(`The Magical Hat manifests a Stone Wall in lane ${lane + 1}.`);
+              addLog(`The Magical Hat manifests a Boulder in lane ${lane + 1}.`);
             }
 
             const wallId = `stone-hat-${Date.now()}`;
@@ -1829,6 +1831,18 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
         break;
       }
 
+      case 'wax_tourniquet': {
+        if (bleedNext <= 0) {
+          addLog("You have no open wound to bind.");
+          return;
+        }
+        nextItems[slotIndex] = null;
+        triggerItemVfx('wax_tourniquet', undefined, 940);
+        staunchBleed();
+        addLog("The Wax Tourniquet binds your wound. You stop Bleeding Out until you next lose Blood.");
+        break;
+      }
+
       case 'bronze_acorn': {
         nextItems[slotIndex] = null;
         triggerSfx('play');
@@ -1898,14 +1912,14 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
         }
         return next;
       });
-      addLog(`The Joker Stamp brands enemy ${getCardDisplayName(targetCard.name)} with Waterborne, reducing it to 0/1.`);
+      addLog(`The Joker Stamp brands enemy ${getCardDisplayName(targetCard.name)} with Submerged, reducing it to 0/1.`);
     } else if (mode === 'large_matchbook') {
       const affectedCols = [laneIndex - 1, laneIndex, laneIndex + 1].filter(c => c >= 0 && c <= 3);
       if (targetCard.name === 'Stone Wall') {
         triggerItemVfx('large_matchbook', { lane: laneIndex, lanes: affectedCols, variant: 'stone_deflect' }, 860);
         setIsBoardShaking(true);
         setTimeout(() => setIsBoardShaking(false), 500);
-        addLog("The Stone Wall remains unscathed by the matchbook's flame!");
+        addLog("The Boulder remains unscathed by the matchbook's flame!");
       } else if (targetCard.name === 'Skeleton') {
         triggerSfx('hit');
         triggerItemVfx('large_matchbook', { lane: laneIndex, lanes: affectedCols, variant: 'flaming_skeleton' }, 940);
@@ -2059,6 +2073,8 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
+      // The Compendium / Ledger covers the table and closes itself on Escape
+      if (document.querySelector('[data-archive-modal]')) return;
       const s = hotkeyRef.current;
       const target = e.target as HTMLElement | null;
       const isTyping = Boolean(

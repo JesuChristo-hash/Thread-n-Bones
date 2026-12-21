@@ -240,7 +240,7 @@ export const DuelTelemetryBanner: React.FC<DuelTelemetryBannerProps> = ({
           <div className="w-full flex flex-col items-center pb-2 border-b border-[#7c2620]/80">
             <div className="flex items-center justify-center gap-1.5 w-full">
               <span className="h-[1px] flex-1 bg-gradient-to-r from-transparent to-[#c49a5c]/70" />
-              <span className="font-['Cinzel',_serif] text-[8.5px] font-bold uppercase tracking-[0.28em] text-[#d8b482] leading-none">
+              <span className="font-['Cinzel',_serif] text-[10.5px] font-bold uppercase tracking-[0.28em] text-[#d8b482] leading-none">
                 Turn
               </span>
               <span className="h-[1px] flex-1 bg-gradient-to-l from-transparent to-[#c49a5c]/70" />
@@ -255,7 +255,7 @@ export const DuelTelemetryBanner: React.FC<DuelTelemetryBannerProps> = ({
 
           {/* 2. RELICS (3-SLOT STACK) */}
           <div className="w-full flex flex-col items-center gap-2 pb-3">
-            <span className="text-[8px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.24em] text-[#e6cca8]/90 leading-none">
+            <span className="text-[10.5px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.24em] text-[#e6cca8]/90 leading-none">
               Relics
             </span>
             {items.map((item, idx) => {
@@ -398,7 +398,7 @@ export const DuelTelemetryBanner: React.FC<DuelTelemetryBannerProps> = ({
                             )}
                           </div>
                           <div className="min-w-0 flex-1">
-                            <div className="text-[7.5px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.26em] text-[#c79d5a]">
+                            <div className="text-[10px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.26em] text-[#c79d5a]">
                               {isTargetingThis ? 'Targeting Active' : 'Relic'}
                             </div>
                             <div className="font-['Cinzel',_serif] font-bold text-[12px] uppercase tracking-[0.1em] text-[#faebc8] leading-tight whitespace-normal break-words drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
@@ -408,12 +408,12 @@ export const DuelTelemetryBanner: React.FC<DuelTelemetryBannerProps> = ({
                         </div>
 
                         {/* Relic Description */}
-                        <p className="relative z-10 text-[10.5px] font-['Cinzel',_serif] italic leading-[1.48] text-[#e8dac0]/95">
+                        <p className="relative z-10 text-[11.5px] font-['Cinzel',_serif] italic leading-[1.48] text-[#e8dac0]/95">
                           {item.description}
                         </p>
 
                         {/* Action Status Footer */}
-                        <div className="relative z-10 mt-2 pt-1.5 border-t border-[#7a5832]/30 flex items-center justify-between text-[8px] font-mono uppercase tracking-[0.18em]">
+                        <div className="relative z-10 mt-2 pt-1.5 border-t border-[#7a5832]/30 flex items-center justify-between text-[10.5px] font-mono uppercase tracking-[0.18em]">
                           <span className={phase === 'PLAY' ? 'text-[#f2c97d]' : 'text-[#8e7a63]'}>
                             {isTargetingThis
                               ? 'Select Foe · Click to Cancel'
@@ -1149,7 +1149,7 @@ export const BloodBankVessel: React.FC<{ displayBloodOz: number; isOverkill?: bo
           <div className="flex items-center gap-1 mt-0.5">
             <span className="w-1.5 h-[1px] bg-gradient-to-r from-transparent to-[#f87171]/60" />
             <span
-              className="font-mono text-[8px] font-bold uppercase tracking-[0.18em] text-[#fca5a5]"
+              className="font-mono text-[10.5px] font-bold uppercase tracking-[0.18em] text-[#fca5a5]"
               style={{
                 textShadow: '0 0 6px rgba(220,38,38,0.85), 0 1px 3px rgba(0,0,0,1), 0 0 4px rgba(0,0,0,0.98)',
               }}
@@ -1164,7 +1164,7 @@ export const BloodBankVessel: React.FC<{ displayBloodOz: number; isOverkill?: bo
       {/* Floating Overkill Increment Telemetry */}
       {delta !== null && (
         <span
-          className="pointer-events-none absolute -top-2.5 -right-2 z-30 text-[10.5px] font-mono font-black text-[#fecaca] animate-telemetry-pop whitespace-nowrap"
+          className="pointer-events-none absolute -top-2.5 -right-2 z-30 text-[11.5px] font-mono font-black text-[#fecaca] animate-telemetry-pop whitespace-nowrap"
           style={{ textShadow: '0 0 8px rgba(239,68,68,0.95), 0 1px 4px rgba(0,0,0,1)' }}
         >
           +{delta} oz
@@ -1354,7 +1354,7 @@ export const BoneOssuaryPlaque: React.FC<{ bones: number; boneShaking: boolean }
 
       {delta !== null && (
         <span
-          className={`pointer-events-none absolute -top-3 right-1 text-[10.5px] font-mono font-black animate-telemetry-pop ${
+          className={`pointer-events-none absolute -top-3 right-1 text-[11.5px] font-mono font-black animate-telemetry-pop ${
             delta > 0 ? 'text-[#fef08a]' : 'text-[#fca5a5]'
           }`}
           style={{ textShadow: '0 0 8px rgba(0,0,0,1), 0 1px 4px rgba(0,0,0,1)' }}

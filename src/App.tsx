@@ -55,6 +55,16 @@ import {
   normalizeSeed,
   type VowId,
 } from './utils/seededRng';
+import { hasDevAccess } from './utils/devAccess';
+import {
+  ALL_BLOOD_PACT_IDS,
+  BLOOD_PACTS,
+  NO_BLEED,
+  advanceBleed,
+  arePactsOffered,
+  type BleedState,
+  type BloodPactId,
+} from './data/bloodPacts';
 
 import {
   Skull,
@@ -123,7 +133,8 @@ import {
   ItemDef,
   ALL_ITEMS,
   BOSS_EXCLUSIVE_CARDS,
-  preloadCoreAssets,
+  getEventBackgroundFile,
+  preloadActAssets,
   EvolutionTarget,
   EVOLUTION_MAP,
   WOODCARVER_BOSS_TOTEM_SIGILS,
@@ -283,6 +294,7 @@ export interface RunSaveData {
   flockStartingScalePenalty?: boolean;
   flockWorthySquirrels?: boolean;
   flockNoStartingSquirrel?: boolean;
+  bloodPacts?: BloodPactId[];
   inMegastructure?: boolean;
   megaDepth?: number;
   /** Set between a boss's fall and the next act: which step the player still has to finish. */
@@ -298,19 +310,6 @@ export interface RunSaveData {
 export type BossAftermath = 'REWARD' | 'ROOM' | 'RITUAL';
 
 export default function App() {
-  // Preload all art and backgrounds generated at build time
-  useEffect(() => {
-    fetch('/asset-manifest.json')
-      .then(res => res.json())
-      .then((files: string[]) => {
-        files.forEach(file => {
-          const img = new Image();
-          img.src = file.startsWith('/') ? file : `/${file}`;
-        });
-      })
-      .catch(() => {});
-  }, []);
-
   // --- Game Flow & Navigation ---
   const [initialScrabbleRoom, setInitialScrabbleRoom] = useState<string | undefined>(() => {
     try {
@@ -403,7 +402,10 @@ export default function App() {
   const [devTapCount, setDevTapCount] = useState(0);
   const devTapTimerRef = useRef<number | null>(null);
 
+  // Read once at load so `?dev=1` is remembered even if the menu is not opened on that visit
+  const [devAccess] = useState<boolean>(hasDevAccess);
   const handleSecretDevTap = () => {
+    if (!devAccess) return;
     if (devTapTimerRef.current) clearTimeout(devTapTimerRef.current);
     const nextCount = devTapCount + 1;
     if (nextCount >= 5) {
@@ -659,7 +661,6 @@ export default function App() {
   const [tutorialSacrificeTriggered, setTutorialSacrificeTriggered] = useState<boolean>(false);
   const [tutorialQueueTriggered, setTutorialQueueTriggered] = useState<boolean>(false);
   const [tutorialTurn2Triggered, setTutorialTurn2Triggered] = useState<boolean>(false);
-  const [encounter, setEncounter] = useState<number>(1);
   const [duelsCompleted, setDuelsCompleted] = useState<number>(0);
   const [stage, setStage] = useState<number>(1);
   const [level, setLevel] = useState<number>(1);
@@ -847,7 +848,14 @@ export default function App() {
   const shuntResetTimerRef = useRef<number | null>(null);
   // Bleed Out: the first blood lost in a duel opens a wound. From the following turn the
   // runnel leaks at each turn's end: -1, then -2, -3... `next` is the coming leak (0 = no wound).
-  const bleedRef = useRef<{ next: number; openedTurn: number }>({ next: 0, openedTurn: 0 });
+  const bleedRef = useRef<BleedState>(NO_BLEED);
+  const sparedWoundTurnRef = useRef<number | null>(null); // Cauterized Heart: the turn it held this duel
+  const [bloodPacts, setBloodPacts] = useState<BloodPactId[]>([]);
+  const bloodPactsRef = useRef<BloodPactId[]>([]);
+  const applyBloodPacts = useCallback((next: BloodPactId[]) => {
+    bloodPactsRef.current = next;
+    setBloodPacts(next);
+  }, []);
   const [bleedNext, setBleedNext] = useState<number>(0);
   const [bleedPulse, setBleedPulse] = useState<{ id: number; oz: number }>({ id: 0, oz: 0 });
   const SQUIRREL_FREE_LIMIT = 13;
@@ -924,6 +932,7 @@ export default function App() {
         bronze_crucifix_inert: 'item_crucifix_inert',
         loaded_die_roll: 'item_loaded_die',
         bronze_acorn: 'item_bronze_acorn',
+        wax_tourniquet: 'item_coin_purse',
       };
       playSound(sfxMap[kind]);
       itemVfxTimerRef.current = window.setTimeout(() => {
@@ -1710,6 +1719,7 @@ export default function App() {
       flockStartingScalePenalty,
       flockWorthySquirrels,
       flockNoStartingSquirrel,
+          bloodPacts,
           inMegastructure: !megaExitingRef.current && screen === 'FIRST_PERSON_TEST' && dungeonSession?.mode === 'SANDBOX' && !dungeonSession?.initialNacht && !dungeonSession?.nachtCoop && !dungeonSession?.initialCombatRange,
           megaDepth: megaDepthRef.current,
           aftermath,
@@ -1725,7 +1735,7 @@ export default function App() {
         console.warn("Auto-save failed:", e);
       }
     }
-  }, [masterDeck, items, totalOverkillDamage, highestOverkill, stage, level, duelsCompleted, totemPieces, activeTotem, currentStageName, startingBones, ouroborosBuffs, catSacrifices, runStats, permanentScaleDebuff, consecutiveOneTurnWins, otkCooldown, actMap, runSeed, activeVows, isCampfireSafe, flockUsedOptions, flockDisappearingRelics, flockBoneDrain, flockScaleDebtBattles, flockExtraSquirrel, flockNoSquirrelTurns, flockStartingScaleBonus, flockHandPenalty, flockSquirrelHealthBonus, flockExtraOpeningCard, flockStartingScalePenalty, flockWorthySquirrels, flockNoStartingSquirrel, screen, dungeonSession?.mode, megaLockDepth, choiceCards, choiceRerollsLeft]);
+  }, [masterDeck, items, totalOverkillDamage, highestOverkill, stage, level, duelsCompleted, totemPieces, activeTotem, currentStageName, startingBones, ouroborosBuffs, catSacrifices, runStats, permanentScaleDebuff, consecutiveOneTurnWins, otkCooldown, actMap, runSeed, activeVows, isCampfireSafe, flockUsedOptions, flockDisappearingRelics, flockBoneDrain, flockScaleDebtBattles, flockExtraSquirrel, flockNoSquirrelTurns, flockStartingScaleBonus, flockHandPenalty, flockSquirrelHealthBonus, flockExtraOpeningCard, flockStartingScalePenalty, flockWorthySquirrels, flockNoStartingSquirrel, bloodPacts, screen, dungeonSession?.mode, megaLockDepth, choiceCards, choiceRerollsLeft]);
 
   // --- Item Restock & Blood Bank Pricing ---
   const ITEM_COSTS: Record<ItemId, number> = {
@@ -1736,10 +1746,13 @@ export default function App() {
     bone_lords_horn: 6,
     loaded_die: 6,
     joker_stamp: 8,
+    wax_tourniquet: 8,
     large_matchbook: 8,
   };
 
   const [itemChoices, setItemChoices] = useState<ItemId[]>([]);
+  const [pactChoices, setPactChoices] = useState<BloodPactId[]>([]);
+  const [pactNotice, setPactNotice] = useState<string | null>(null);
   const [cacheConsolationCard, setCacheConsolationCard] = useState<CardDef | null>(null);
   const [hasPurchasedItemThisEvent, setHasPurchasedItemThisEvent] = useState<boolean>(false);
 
@@ -1753,10 +1766,19 @@ export default function App() {
       'large_matchbook',
       'coin_purse',
       'loaded_die',
-      'bronze_acorn'
+      'bronze_acorn',
+      'wax_tourniquet'
     ];
     const shuffled = seededShuffle(pool, getEventRng('items:pool')).slice(0, 3);
     setItemChoices(shuffled);
+    const act = actMapRef.current?.act ?? stage;
+    const unstruck = ALL_BLOOD_PACT_IDS.filter(id => !bloodPactsRef.current.includes(id));
+    setPactChoices(
+      arePactsOffered(act, runStatsRef.current.finalBossesDefeated)
+        ? seededShuffle(unstruck, getEventRng('items:pacts')).slice(0, 3)
+        : []
+    );
+    setPactNotice(null);
     setScreen('EVENT_ITEMS');
   };
 
@@ -1785,6 +1807,35 @@ export default function App() {
     setItemChoices(prev => prev.filter(id => id !== selectedId));
     triggerSfx('draw');
     addLog(`Extracted ${ALL_ITEMS[selectedId].name} for ${cost} oz of blood.`);
+  };
+
+  const handleStrikePact = (id: BloodPactId) => {
+    const pact = BLOOD_PACTS[id];
+    if (bloodPactsRef.current.includes(id) || totalOverkillDamage < pact.cost) return;
+
+    let notice = `${pact.name} is struck. It holds until this run ends.`;
+    if (id === 'red_litany') {
+      const nextDeck = masterDeckRef.current.map(c => ({ ...c, health: (c.health || 1) + 1 }));
+      setMasterDeck(nextDeck);
+      masterDeckRef.current = nextDeck;
+      notice = 'The Red Litany is sung. Every creature in your deck gains +1 Health.';
+    } else if (id === 'willing_vessel') {
+      const rng = getEventRng('items:vessel');
+      const rolled = RARE_CARD_POOL[Math.floor(rng() * RARE_CARD_POOL.length)];
+      const vessel = applyBloodFamineIfActive(transformAmorphous(cloneCard(rolled, ouroborosBuffs), rng));
+      const nextDeck = [...masterDeckRef.current, vessel];
+      setMasterDeck(nextDeck);
+      masterDeckRef.current = nextDeck;
+      notice = `${getCardDisplayName(vessel.name)} climbs out of the jar and joins your deck.`;
+    }
+
+    applyBloodPacts([...bloodPactsRef.current, id]);
+    setHasPurchasedItemThisEvent(true);
+    setTotalOverkillDamage(prev => Math.max(0, prev - pact.cost));
+    setPactChoices(prev => prev.filter(p => p !== id));
+    setPactNotice(notice);
+    triggerSfx('blood_drain');
+    addLog(`Blood Pact (-${pact.cost} oz): ${notice}`);
   };
 
   const handleLeaveCache = () => {
@@ -2021,8 +2072,6 @@ export default function App() {
         `${BASE}/assets/backgrounds/draft.jpg`,
         `${BASE}/assets/backgrounds/battlebg1.jpg`,
         `${BASE}/assets/props/fullbg1.jpeg`,
-        `${BASE}/assets/props/fullbg23.jpeg`,
-        `${BASE}/assets/props/fullbg4.jpeg`,
         `${BASE}/assets/text/plinth.png`,
         `${BASE}/assets/text/symbols.png`,
         `${BASE}/assets/text/blood01.png`,
@@ -2041,12 +2090,6 @@ export default function App() {
         `${BASE}/assets/cardart/chime2.png`,
         `${BASE}/assets/props/cemeteryback.jpeg`,
         `${BASE}/assets/props/cemeteryfront.png`,
-        `${BASE}/assets/props/ossuaryback.jpeg`,
-        `${BASE}/assets/props/ossuaryfront.png`,
-        `${BASE}/assets/props/chapelback.jpeg`,
-        `${BASE}/assets/props/chapelfront.png`,
-        `${BASE}/assets/props/endback.jpeg`,
-        `${BASE}/assets/props/endfront.png`,
         ...Object.values(ALL_CARD_LOOKUP)
           .filter((c) => c.name !== 'BLOOD MOON' && c.name !== 'Chime')
           .map((c) => getCardArtUrl(c)),
@@ -2114,6 +2157,13 @@ export default function App() {
       if (interval) clearInterval(interval);
     };
   }, []);
+  // Once a run has a map, stream that act's own art; the other acts' stays on the server
+  const preloadAct = actMap?.act;
+  const preloadBoss = actMap?.bossType;
+  useEffect(() => {
+    if (!preloadAct || !isRitualReady) return;
+    return preloadActAssets(preloadAct, preloadBoss);
+  }, [preloadAct, preloadBoss, isRitualReady]);
   const [devInspectCard, setDevInspectCard] = useState<CardDef | null>(null);
   const [devAlterCard, setDevAlterCard] = useState<CardDef | null>(null);
 
@@ -2143,30 +2193,38 @@ export default function App() {
   }, [scale]);
 
   const staunchBleed = useCallback(() => {
-    bleedRef.current = { next: 0, openedTurn: 0 };
+    bleedRef.current = NO_BLEED;
     setBleedNext(0);
     setBleedPulse({ id: 0, oz: 0 });
   }, []);
 
   const openBleed = (openedTurn: number) => {
     if (isTutorialDuel || bleedRef.current.next > 0) return;
-    bleedRef.current = { next: 1, openedTurn };
+    if (bloodPactsRef.current.includes('cauterized_heart')) {
+      if (sparedWoundTurnRef.current === null) {
+        sparedWoundTurnRef.current = openedTurn;
+        addLog("The Cauterized Heart sears your first wound shut. The next will not close.");
+      }
+      if (sparedWoundTurnRef.current === openedTurn) return;
+    }
+    bleedRef.current = { ...NO_BLEED, next: 1, openedTurn };
     setBleedNext(1);
     addLog("First blood is lost and the wound will not close. End this next turn, or begin to Bleed Out.");
   };
 
-  // Spends the pending leak and arms the next, one ounce worse. Returns the ounces lost.
-  const takeBleedLeak = (turn: number): number => {
+  // Spends the pending leak and arms the next. Returns the ounces lost and what the next turn will take.
+  const takeBleedLeak = (turn: number): { oz: number; next: number } => {
     const { next, openedTurn } = bleedRef.current;
-    if (next <= 0 || openedTurn >= turn) return 0;
-    bleedRef.current = { next: next + 1, openedTurn };
-    setBleedNext(next + 1);
+    if (next <= 0 || openedTurn >= turn) return { oz: 0, next: 0 };
+    bleedRef.current = advanceBleed(bleedRef.current, bloodPactsRef.current.includes('clotted_vein'));
+    setBleedNext(bleedRef.current.next);
     setBleedPulse(prev => ({ id: prev.id + 1, oz: next }));
-    return next;
+    return { oz: next, next: bleedRef.current.next };
   };
 
   const resetArterialShunt = useCallback(() => {
     staunchBleed();
+    sparedWoundTurnRef.current = null;
     ampouleCrackedRef.current = false;
     lastShuntBurstTimeRef.current = 0;
     squirrelsDrawnRef.current = 0;
@@ -2447,6 +2505,7 @@ export default function App() {
     flockWorthySquirrelsRef.current = false;
     setFlockNoStartingSquirrel(false);
     flockNoStartingSquirrelRef.current = false;
+    applyBloodPacts([]);
     setFlockSheepList([]);
     setFlockSelectedSheepId(null);
     setFlockRepicksUsed(0);
@@ -2645,23 +2704,9 @@ export default function App() {
   // Duel interaction, drag-and-drop, items, and hotkeys extracted to src/hooks/useDuelInteraction.ts
 
   // --- Movement Resolution with Lateral Translation Animations ---
-  const ACT4_FIRE_EVENT_BGS: Record<string, string> = {
-    'altarevent.jpg': 'fire_altarevent.jpg',
-    'bonelordevent.jpg': 'fire_bonelordevent.jpg',
-    'campfireevent.jpg': 'fire_campfireevent.jpg',
-    'choiceevent.jpg': 'fire_choiceevent.jpg',
-    'costeventbg.jpg': 'fire_costeventbg.jpg',
-    'crossroads-select.jpg': 'fire_crossroads-select.jpg',
-    'merchant_event.jpg': 'fire_merchant_event.jpg',
-    'trialevent.jpg': 'fire_trialevent.jpg',
-    'tribeeventbg.jpg': 'fire_tribeevent.jpg',
-    'weaverevent.jpg': 'fire_weaverevent.jpg',
-    'zealotboss.jpg': 'fire_zealotboss.jpg',
-  };
   const getEventScreenBgStyle = (filename: string): React.CSSProperties => {
     const currentAct = actMap?.act ?? displayStage;
-    const resolved = currentAct === 4 && ACT4_FIRE_EVENT_BGS[filename] ? ACT4_FIRE_EVENT_BGS[filename] : filename;
-    return getScreenBgStyle(resolved);
+    return getScreenBgStyle(getEventBackgroundFile(filename, currentAct));
   };
 
   const renderActWeather = (posClass: string, keyPrefix: string) => (
@@ -2978,7 +3023,7 @@ export default function App() {
       setOtkCooldown(2);
       setPermanentScaleDebuff(prev => Math.min(4, prev + 1));
       setGrizzlyWallActiveInDuel(false);
-      addLog("Surviving the Grizzly Wall granted a reprieve. Anti-OTK paused for 2 duels. Runnel penalty increased.");
+      addLog("Surviving the Kodiak Wall granted a reprieve. Anti-OTK paused for 2 duels. Runnel penalty increased.");
     } else if (otkCooldown > 0) {
       setOtkCooldown(prev => prev - 1);
       setConsecutiveOneTurnWins(0);
@@ -3082,7 +3127,6 @@ export default function App() {
     deck,
     duelRngRef,
     duelsCompleted,
-    encounter,
     enemyBoard,
     enemyCardsPlayedRef,
     enemyMaxDuelCards,
@@ -3151,6 +3195,7 @@ export default function App() {
     setTutorialTurn2Triggered,
     spawnSigilBadge,
     spawnTribeStrikeVfx,
+    level,
     stage,
     openBleed,
     staunchBleed,
@@ -3293,6 +3338,7 @@ export default function App() {
     spawnSigilBadge,
     SQUIRREL_FREE_LIMIT,
     openBleed,
+    bleedNext,
     staunchBleed,
     turnNumber,
     squirrelsDrawnRef,
@@ -3339,7 +3385,6 @@ export default function App() {
     draftTradesLeft,
     duelRngRef,
     duelsCompleted,
-    encounter,
     enemyCardsPlayedRef,
     enterMegastructure,
     flockBoneDrain,
@@ -3355,6 +3400,8 @@ export default function App() {
     flockNoSquirrelTurns,
     flockNoSquirrelTurnsRef,
     flockNoStartingSquirrel,
+    applyBloodPacts,
+    bloodPactsRef,
     flockNoStartingSquirrelRef,
     flockScaleDebtBattles,
     flockScaleDebtBattlesRef,
@@ -3432,7 +3479,6 @@ export default function App() {
     setDraftTradesLeft,
     setDuelsCompleted,
     setDungeonSession,
-    setEncounter,
     setEnemyBoard,
     setEnemyCardsPlayed,
     setEnemyMaxDuelCards,
@@ -4299,6 +4345,9 @@ export default function App() {
               handleFlockRepick,
               handleLeaveCache,
               handleSelectItem,
+              handleStrikePact,
+              pactChoices,
+              pactNotice,
               handleSelectMapNode,
               hasMoreSigilsThanOriginal,
               hoarderSelectedIdx,
@@ -4397,7 +4446,7 @@ export default function App() {
             devInspectCard={devInspectCard}
             devTab={devTab}
             displayStage={displayStage}
-            encounter={encounter}
+            encounter={duelsCompleted + 1}
             enemyBoard={enemyBoard}
             enemyCardsPlayed={enemyCardsPlayed}
             enemyMaxDuelCards={enemyMaxDuelCards}
@@ -4831,7 +4880,7 @@ export default function App() {
               } else if (activeSession?.mode === 'SANDBOX' && (outcome === 'RETURN' || outcome === 'NEXT_ACT')) {
                 setScreen(showDevTools ? 'DEV_MENU' : 'SPLASH');
               } else {
-                setScreen('DEV_MENU');
+                setScreen(showDevTools ? 'DEV_MENU' : actMapRef.current ? 'EVENT_CROSSROADS' : 'SPLASH');
               }
             }}
           />

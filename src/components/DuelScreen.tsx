@@ -457,7 +457,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                   <div className="flex items-center justify-center gap-3.5 mb-2.5">
                     <span className="h-px w-14 sm:w-24 bg-gradient-to-r from-transparent via-[#c49a5c]/80 to-[#f4d78b]" />
                     <span
-                      className={`font-mono text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.34em] ${
+                      className={`font-mono text-[11.5px] sm:text-[11px] font-bold uppercase tracking-[0.34em] ${
                         bossIntroBanner.accent === 'crimson'
                           ? 'text-red-400'
                           : bossIntroBanner.accent === 'violet'
@@ -532,7 +532,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                   <p className="mt-2.5 font-['Cinzel',_serif] italic text-xs sm:text-sm tracking-[0.1em] text-[#e6d1b0]/90">
                     {bossIntroBanner.subtitle}
                   </p>
-                  <div className="mt-2.5 text-[9px] font-mono uppercase tracking-[0.28em] text-[#9b8265]/75">
+                  <div className="mt-2.5 text-[11px] font-mono uppercase tracking-[0.28em] text-[#9b8265]/75">
                     Click or press Space to face the altar
                   </div>
                 </div>
@@ -584,7 +584,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                 <div className="edge-band edge-band--full edge-band--red w-full relative py-7 px-6 text-center animate-menu-fade-in">
                   <div className="flex items-center justify-center gap-3 mb-1.5">
                     <span className="h-px w-12 sm:w-20 bg-gradient-to-r from-transparent to-red-500/80" />
-                    <span className="font-mono text-[10px] font-bold uppercase tracking-[0.34em] text-red-400">
+                    <span className="font-mono text-[11.5px] font-bold uppercase tracking-[0.34em] text-red-400">
                       Phase {phaseRoman}
                     </span>
                     <span className="h-px w-12 sm:w-20 bg-gradient-to-l from-transparent to-red-500/80" />
@@ -595,7 +595,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                   <p className="mt-1.5 font-['Cinzel',_serif] italic text-xs sm:text-sm tracking-[0.08em] text-[#d6b79c]/90">
                     {phaseSub}
                   </p>
-                  <div className="mt-3 text-[9px] font-mono uppercase tracking-[0.28em] text-[#9b8265]/80">
+                  <div className="mt-3 text-[11px] font-mono uppercase tracking-[0.28em] text-[#9b8265]/80">
                     Click or press Space to continue
                   </div>
                 </div>
@@ -612,7 +612,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
               className="fixed inset-0 z-[59] pointer-events-auto cursor-pointer bg-black/45 flex items-center justify-center select-none"
             >
               <div className="edge-band edge-band--full edge-band--red w-full relative py-6 px-6 text-center animate-menu-fade-in">
-                <div className="font-mono text-[10px] font-bold uppercase tracking-[0.34em] text-red-400 mb-1">
+                <div className="font-mono text-[11.5px] font-bold uppercase tracking-[0.34em] text-red-400 mb-1">
                   ✦ The Zealot&rsquo;s Grace ✦
                 </div>
                 <div className="font-['Cinzel',_serif] font-black text-xl sm:text-3xl uppercase tracking-[0.22em] text-[#f5e6cc] drop-shadow-[0_2px_16px_rgba(220,38,38,0.8)]">
@@ -621,7 +621,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                 <p className="mt-1 font-['Cinzel',_serif] italic text-xs sm:text-sm tracking-[0.08em] text-stone-300/90">
                   Paralyzed in stone — the serpent strikes unopposed.
                 </p>
-                <div className="mt-3 text-[9px] font-mono uppercase tracking-[0.28em] text-[#9b8265]/80">
+                <div className="mt-3 text-[11px] font-mono uppercase tracking-[0.28em] text-[#9b8265]/80">
                   Click or press Space to continue
                 </div>
               </div>
@@ -631,7 +631,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
           {tutorialOutro && (
             <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 pointer-events-auto select-none animate-menu-fade-in">
               <div className="w-[92%] max-w-md p-5 rounded-[3px] border border-[#8c6747]/80 bg-[#120c08]/95 shadow-[0_8px_25px_rgba(0,0,0,0.95)] flex flex-col items-center text-center font-mono">
-                <div className="text-[10px] tracking-[0.26em] uppercase mb-2 font-bold text-amber-700/80">
+                <div className="text-[11.5px] tracking-[0.26em] uppercase mb-2 font-bold text-amber-700/80">
                   {tutorialOutro.won ? '+-- THE DUEL IS WON --+' : '+-- THE DUEL IS LOST --+'}
                 </div>
                 <p className="text-sm sm:text-base italic font-mono text-amber-100 mb-4 leading-snug">
@@ -667,7 +667,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                   ? 'border-red-800/90 bg-[radial-gradient(ellipse_at_top,#21080a_0%,#0d0506_75%)] shadow-[0_14px_40px_rgba(0,0,0,0.96),0_0_26px_rgba(185,28,28,0.35)]'
                   : 'border-[#8c6747]/80 bg-[#120c08]/95 shadow-[0_8px_25px_rgba(0,0,0,0.95)]'
               }`}>
-                <div className={`text-[10px] tracking-[0.26em] uppercase mb-2 font-bold ${
+                <div className={`text-[11.5px] tracking-[0.26em] uppercase mb-2 font-bold ${
                   bossState.type === 'BoneLord' && !isTutorialDuel
                     ? 'text-red-400/95'
                     : 'text-amber-700/80'
@@ -763,7 +763,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
 
                 <div className="flex items-center justify-center gap-3 mb-2">
                   <span className="h-px w-10 sm:w-16 bg-gradient-to-r from-transparent to-[#d4af37]/85" />
-                  <span className="text-[10px] font-mono font-bold uppercase tracking-[0.32em] text-[#e5c16b]">
+                  <span className="text-[11.5px] font-mono font-bold uppercase tracking-[0.32em] text-[#e5c16b]">
                     Sanctuary Seal Broken
                   </span>
                   <span className="h-px w-10 sm:w-16 bg-gradient-to-l from-transparent to-[#d4af37]/85" />
@@ -793,7 +793,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                   >
                     Continue the Ritual · {getLapName(finalBossesDefeated)}
                   </button>
-                  <p className="text-[10px] leading-relaxed text-[#a98f6d]">
+                  <p className="text-[11.5px] leading-relaxed text-[#a98f6d]">
                     A new seed from Act I. Your deck, relics and blood come with you. Foes fight at full
                     strength and take <span className="text-[#fecaca] font-bold">+{getWinTargetForLap(finalBossesDefeated)}</span> to fell; you still fall at -5.
                   </p>
@@ -1067,7 +1067,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                                     className="w-full h-full flex items-center justify-center [&>svg]:w-full [&>svg]:h-full [&>svg]:text-[#f5dfa8]"
                                     style={{ filter: 'drop-shadow(0 1px 1.5px rgba(0,0,0,0.95)) drop-shadow(0 0 2px rgba(240,204,132,0.35))' }}
                                   >
-                                    {TRIBE_EMBROIDERY[tribeName as Tribe] || <span className="text-[10px]">✦</span>}
+                                    {TRIBE_EMBROIDERY[tribeName as Tribe] || <span className="text-[11.5px]">✦</span>}
                                   </div>
                                 </div>
                               )}
@@ -1276,7 +1276,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                               />
                             </defs>
                             <text
-                              className={`font-mono text-[3.7px] font-bold select-none tracking-[0.03em] transition-all duration-200 ${
+                              className={`font-mono text-[10px] font-bold select-none tracking-[0.03em] transition-all duration-200 ${
                                 isTalismanPricked
                                   ? 'fill-[#ef4444] drop-shadow-[0_0_3px_rgba(239,68,68,0.7)]'
                                   : 'fill-[#0a090b] group-hover:fill-[#ef4444] group-hover:drop-shadow-[0_0_3px_rgba(239,68,68,0.6)]'
@@ -1366,7 +1366,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
 
                             {/* Inner Ring: 360-Degree Zalgo Inscription Loop */}
                             <text
-                              className={`font-mono text-[4.1px] font-bold select-none tracking-[0.04em] transition-all duration-200 ${
+                              className={`font-mono text-[10px] font-bold select-none tracking-[0.04em] transition-all duration-200 ${
                                 isTalismanPricked
                                   ? 'fill-[#ef4444] drop-shadow-[0_0_3px_rgba(239,68,68,0.75)]'
                                   : 'fill-[#0a090b] group-hover:fill-[#ef4444] group-hover:drop-shadow-[0_0_3px_rgba(239,68,68,0.6)]'
@@ -1390,7 +1390,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
 
                       <pre
                         style={{ fontFamily: '"ArtMono", "DejaVu Sans Mono", monospace', letterSpacing: '0px' }}
-                        className={`text-[5px] leading-[4.5px] whitespace-pre select-none pointer-events-none origin-top mt-2 -mb-3 transition-all duration-200 text-center ${
+                        className={`text-[10px] leading-[4.5px] whitespace-pre select-none pointer-events-none origin-top mt-2 -mb-3 transition-all duration-200 text-center ${
                           isTalismanPricked
                             ? 'scale-[0.38] text-red-400 font-bold drop-shadow-[0_0_8px_rgba(239,68,68,0.95)]'
                             : phase === 'PLAY'
@@ -1739,7 +1739,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                                      )}
 
                                      {(!card || isAttackingThisLane) && (
-                                       <span className="absolute text-[10px] font-mono text-amber-900/30 select-none pointer-events-none">
+                                       <span className="absolute text-[11.5px] font-mono text-amber-900/30 select-none pointer-events-none">
                                          •
                                        </span>
                                      )}
@@ -1784,7 +1784,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                                           <div
                                             key={b.id}
                                             style={{ top: `${6 - bIdx * 18}px` }}
-                                            className={`pointer-events-none absolute left-1/2 z-[60] px-2 py-0.5 rounded-[2px] border font-mono font-bold text-[9px] uppercase tracking-[0.16em] whitespace-nowrap shadow-[0_4px_12px_rgba(0,0,0,0.92)] animate-sigil-badge ${
+                                            className={`pointer-events-none absolute left-1/2 z-[60] px-2 py-0.5 rounded-[2px] border font-mono font-bold text-[11px] uppercase tracking-[0.16em] whitespace-nowrap shadow-[0_4px_12px_rgba(0,0,0,0.92)] animate-sigil-badge ${
                                               b.tone === 'bone'
                                                 ? 'bg-[#1c1813]/95 border-[#cbb794]/90 text-[#f3e6cf]'
                                                 : b.tone === 'blood'
@@ -1808,7 +1808,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                                    onClick={battleWonAction}
                                    className="edge-band edge-band--gold absolute inset-x-0 top-1/2 -translate-y-1/2 mx-auto w-full max-w-3xl z-[60] py-4 px-8 flex flex-col items-center justify-center gap-1 cursor-pointer select-none group"
                                  >
-                                   <span className="font-mono text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.38em] text-[#f3cf7a] drop-shadow-[0_0_10px_rgba(234,179,8,0.75)] whitespace-nowrap">
+                                   <span className="font-mono text-[11.5px] sm:text-[11px] font-bold uppercase tracking-[0.38em] text-[#f3cf7a] drop-shadow-[0_0_10px_rgba(234,179,8,0.75)] whitespace-nowrap">
                                      ✦ {bossState.type === 'Zealot' ? 'The Zealot' : bossState.type} Felled ✦
                                    </span>
                                    <span
@@ -1872,7 +1872,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                       <div className="relative w-full mt-0.5 mb-0 overflow-visible z-30">
                         {showSelectionBanner && activeSelectedCard && (
                           <div
-                            className={`absolute -top-5 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2 px-2.5 py-0.5 rounded-[2px] border backdrop-blur-sm shadow-[0_4px_14px_rgba(0,0,0,0.75)] whitespace-nowrap font-mono text-[10px] tracking-[0.14em] uppercase ${
+                            className={`absolute -top-5 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2 px-2.5 py-0.5 rounded-[2px] border backdrop-blur-sm shadow-[0_4px_14px_rgba(0,0,0,0.75)] whitespace-nowrap font-mono text-[11.5px] tracking-[0.14em] uppercase ${
                               needsSacrifice
                                 ? 'bg-[#1b0808]/95 border-red-500/70'
                                 : showPlacePrompt
@@ -2005,7 +2005,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                                   <span
                                     className={`absolute font-mono select-none pointer-events-none transition-colors ${
                                       canPlaceHere
-                                        ? 'text-[10px] text-amber-300/90 tracking-[0.18em] animate-pulse font-bold'
+                                        ? 'text-[11.5px] text-amber-300/90 tracking-[0.18em] animate-pulse font-bold'
                                         : 'text-[11px] text-amber-900/40 tracking-widest'
                                     }`}
                                   >
@@ -2034,14 +2034,14 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                                 {isMarkedForDragSacrifice && card && (
                                   <>
                                     <div className="pointer-events-none absolute inset-0 z-30 rounded-[2px] bg-red-950/45 border-2 border-red-400/90 flex items-center justify-center">
-                                      <span className="px-1.5 py-0.5 rounded-[2px] bg-[#2a0505]/95 border border-red-400/90 text-[#fecaca] font-mono text-[9px] font-bold tracking-[0.15em] uppercase shadow-[0_0_12px_rgba(239,68,68,0.9)]">
+                                      <span className="px-1.5 py-0.5 rounded-[2px] bg-[#2a0505]/95 border border-red-400/90 text-[#fecaca] font-mono text-[11px] font-bold tracking-[0.15em] uppercase shadow-[0_0_12px_rgba(239,68,68,0.9)]">
                                         {isDropHovered && willVacateOnDrop ? '† SUMMON HERE' : `† MARKED ${markedIdx + 1}`}
                                       </span>
                                     </div>
                                   </>
                                 )}
                                 {canSacrificeThis && card && !isMarkedForDragSacrifice && (
-                                  <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 z-30 pointer-events-none px-1.5 py-0.5 rounded-[2px] bg-[#240606]/95 border border-red-400/80 text-red-100 font-mono text-[8px] sm:text-[9px] tracking-[0.14em] uppercase whitespace-nowrap shadow-[0_2px_8px_rgba(0,0,0,0.85)]">
+                                  <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 z-30 pointer-events-none px-1.5 py-0.5 rounded-[2px] bg-[#240606]/95 border border-red-400/80 text-red-100 font-mono text-[10.5px] sm:text-[11px] tracking-[0.14em] uppercase whitespace-nowrap shadow-[0_2px_8px_rgba(0,0,0,0.85)]">
                                     {card.sigils.includes('Worthy Sacrifice') ? '† +3 BLOOD' : '† SACRIFICE'}
                                   </div>
                                 )}
@@ -2056,7 +2056,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                                           <div
                                             key={b.id}
                                             style={{ top: `${6 - bIdx * 18}px` }}
-                                            className={`pointer-events-none absolute left-1/2 z-[60] px-2 py-0.5 rounded-[2px] border font-mono font-bold text-[9px] uppercase tracking-[0.16em] whitespace-nowrap shadow-[0_4px_12px_rgba(0,0,0,0.92)] animate-sigil-badge ${
+                                            className={`pointer-events-none absolute left-1/2 z-[60] px-2 py-0.5 rounded-[2px] border font-mono font-bold text-[11px] uppercase tracking-[0.16em] whitespace-nowrap shadow-[0_4px_12px_rgba(0,0,0,0.92)] animate-sigil-badge ${
                                               b.tone === 'bone'
                                                 ? 'bg-[#1c1813]/95 border-[#cbb794]/90 text-[#f3e6cf]'
                                                 : b.tone === 'blood'

@@ -188,6 +188,7 @@ export const ITEM_ART_FILES: Partial<Record<ItemId, string>> = {
   bronze_crucifix: 'bronzecrucifix.png',
   loaded_die: 'loadeddie.png',
   bronze_acorn: 'bronzeacorn.png',
+  wax_tourniquet: 'waxtourniquet.png',
   bone_lords_horn: 'bonelordhorn.png',
 };
 
@@ -199,6 +200,7 @@ const ITEM_ART_BY_SLUG: Record<string, string> = {
   bronzecrucifix: 'bronzecrucifix.png',
   loadeddie: 'loadeddie.png',
   bronzeacorn: 'bronzeacorn.png',
+  waxtourniquet: 'waxtourniquet.png',
   bonelordshorn: 'bonelordhorn.png',
 };
 
@@ -658,7 +660,8 @@ export type ItemId =
   | 'coin_purse'
   | 'bronze_crucifix'
   | 'loaded_die'
-  | 'bronze_acorn';
+  | 'bronze_acorn'
+  | 'wax_tourniquet';
 
 export interface ItemDef {
   id: ItemId;
@@ -672,7 +675,7 @@ export const ALL_ITEMS: Record<ItemId, ItemDef> = {
     id: 'magical_hat',
     name: 'Magical Hat',
     emoji: '🎩',
-    description: '50% chance to summon a Rabbit to hand, or crush a player slot with a Stone Wall.'
+    description: '50% chance to summon a Rabbit to hand, or crush a player slot with a Boulder.'
   },
   bone_lords_horn: {
     id: 'bone_lords_horn',
@@ -715,6 +718,12 @@ export const ALL_ITEMS: Record<ItemId, ItemDef> = {
     name: 'Bronze Acorn',
     emoji: '🌰',
     description: 'Infuses all Squirrels with +1 Power and +1 Health for this duel.'
+  },
+  wax_tourniquet: {
+    id: 'wax_tourniquet',
+    name: 'Wax Tourniquet',
+    emoji: '🩹',
+    description: 'Binds an open wound: you stop Bleeding Out until you next lose Blood.'
   }
 };
 
@@ -740,55 +749,6 @@ BOSS_EXCLUSIVE_CARDS.forEach(c => {
 // Pre-warm & pin decoded bitmaps in memory so textures, map plates, and card art never pop in
 const PRELOADED_IMAGE_CACHE = new Map<string, HTMLImageElement>();
 
-const PRELOAD_PRIORITY_TEXT_FILES = [
-  'pentagram.png',
-  'wood.jpg',
-  'slate.jpg',
-  'cloth.jpg',
-  'fullmapbg.jpg',
-  'mapbg.jpg',
-  'symbols.png',
-  'plinth.png',
-  'effigy.png',
-  'patches.jpg',
-];
-
-const PRELOAD_PRIORITY_BG_FILES = [
-  'splash.jpg',
-  'deck-selection.jpg',
-  'draft.jpg',
-  'battlebg1.jpg',
-];
-
-const PRELOAD_SECONDARY_TEXT_FILES = [
-  'blood01.png',
-  'blood02.png',
-  'blood03.png',
-  'blood04.png',
-  'bloodbath.png',
-];
-
-const PRELOAD_BACKGROUND_FILES = [
-  'battlebg2.jpg',
-  'battlebg3.jpg',
-  'battlebg4.jpg',
-  'gameover.jpg',
-  'crossroads-select.jpg',
-  'campfireevent.jpg',
-  'altarevent.jpg',
-  'tribeeventbg.jpg',
-  'costeventbg.jpg',
-  'bonelordevent.jpg',
-  'weaverevent.jpg',
-  'trialevent.jpg',
-  'choiceevent.jpg',
-  'merchant_event.jpg',
-  'zealotboss.jpg',
-  'begottenboss.jpg',
-  'weaverboss.jpg',
-  'finalboss.jpg',
-];
-
 const preloadAssetUrl = (url: string): Promise<void> => {
   if (PRELOADED_IMAGE_CACHE.has(url)) return Promise.resolve();
   return new Promise(resolve => {
@@ -803,47 +763,87 @@ const preloadAssetUrl = (url: string): Promise<void> => {
       }
     };
     img.onload = finish;
-    img.onerror = () => resolve();
+    img.onerror = () => {
+      PRELOADED_IMAGE_CACHE.delete(url);
+      resolve();
+    };
     img.src = url;
   });
 };
 
-const preloadBatch = async (urls: string[], batchSize: number) => {
-  for (let i = 0; i < urls.length; i += batchSize) {
-    await Promise.all(urls.slice(i, i + batchSize).map(url => preloadAssetUrl(url)));
-  }
+/** Act IV burns: these event backdrops swap for their fire-lit versions there. */
+const ACT4_FIRE_EVENT_BGS: Record<string, string> = {
+  'altarevent.jpg': 'fire_altarevent.jpg',
+  'bonelordevent.jpg': 'fire_bonelordevent.jpg',
+  'campfireevent.jpg': 'fire_campfireevent.jpg',
+  'choiceevent.jpg': 'fire_choiceevent.jpg',
+  'costeventbg.jpg': 'fire_costeventbg.jpg',
+  'crossroads-select.jpg': 'fire_crossroads-select.jpg',
+  'merchant_event.jpg': 'fire_merchant_event.jpg',
+  'trialevent.jpg': 'fire_trialevent.jpg',
+  'tribeeventbg.jpg': 'fire_tribeevent.jpg',
+  'weaverevent.jpg': 'fire_weaverevent.jpg',
+  'zealotboss.jpg': 'fire_zealotboss.jpg',
 };
 
-export const preloadCoreAssets = async () => {
-  // 1. Prioritize splash + core UI/stone/map/deck textures so early screens never pop in
-  await preloadAssetUrl(`${BASE}/assets/backgrounds/splash.jpg`);
+export const getEventBackgroundFile = (filename: string, act: number): string =>
+  (act === 4 && ACT4_FIRE_EVENT_BGS[filename]) || filename;
 
-  const priorityUrls = [
-    ...PRELOAD_PRIORITY_TEXT_FILES.map(f => `${BASE}/assets/text/${f}`),
-    ...Object.values(ITEM_ART_FILES).map(f => `${BASE}/assets/text/${f}`),
-    ...PRELOAD_PRIORITY_BG_FILES.filter(f => f !== 'splash.jpg').map(f => `${BASE}/assets/backgrounds/${f}`),
-  ];
-  await preloadBatch(priorityUrls, 6);
+// Backdrops any act can call for, in the order a run tends to meet them
+const EVENT_BACKGROUND_FILES = [
+  'crossroads-select.jpg',
+  'campfireevent.jpg',
+  'altarevent.jpg',
+  'bonelordevent.jpg',
+  'choiceevent.jpg',
+  'tribeeventbg.jpg',
+  'costeventbg.jpg',
+  'merchant_event.jpg',
+  'weaverevent.jpg',
+  'trialevent.jpg',
+  'zealotboss.jpg',
+  'begottenboss.jpg',
+];
 
-  // 2. Preload & decode card sprites (skip 9MB blood_moon.gif until final boss)
-  const cardUrls = Array.from(
-    new Set(
-      Object.values(ALL_CARD_LOOKUP)
-        .filter(card => card.name !== 'BLOOD MOON')
-        .map(card => getCardArtUrl(card))
-        .filter((url): url is string => Boolean(url))
-    )
-  );
-  cardUrls.push(`${BASE}/assets/cardart/experimentB.png?v=${ASSET_SESSION_VERSION}`);
-  await preloadBatch(cardUrls, 8);
-
-  // 3. Preload remaining battle/event plates & blood overlays in parallel batches
-  const secondaryUrls = [
-    ...PRELOAD_SECONDARY_TEXT_FILES.map(f => `${BASE}/assets/text/${f}`),
-    ...PRELOAD_BACKGROUND_FILES.map(f => `${BASE}/assets/backgrounds/${f}`),
-  ];
-  await preloadBatch(secondaryUrls, 4);
+// The painted plates of the cutscene that opens each act
+const ACT_CUTSCENE_PLATES: Record<number, string[]> = {
+  1: ['cemeteryback.jpeg', 'cemetarymid.png', 'cemeterymid.png', 'cemeteryfront.png'],
+  2: ['ossuaryback.jpeg', 'ossuarymid.png', 'ossuaryfront.png'],
+  3: ['chapelback.jpeg', 'chapelmid.png', 'chapelfront.png'],
+  4: ['endback.jpeg', 'endmid.png', 'endfront.png'],
 };
+
+const getActMapPlate = (act: number): string =>
+  act <= 1 ? 'fullbg1.jpeg' : act >= 4 ? 'fullbg4.jpeg' : 'fullbg23.jpeg';
+
+/** Everything one act draws that the shared boot art does not cover, then the plates that open the next act. */
+export const getActAssetUrls = (act: number, bossType?: string): string[] => {
+  const a = Math.max(1, Math.min(4, act));
+  const next = a === 4 ? 1 : a + 1;
+  const urls = [
+    getArenaBackground(a, false),
+    `${BASE}/assets/props/${getActMapPlate(a)}`,
+    ...EVENT_BACKGROUND_FILES.map(f => `${BASE}/assets/backgrounds/${getEventBackgroundFile(f, a)}`),
+    getArenaBackground(a, true, bossType),
+    `${BASE}/assets/backgrounds/gameover.jpg`,
+    ...ACT_CUTSCENE_PLATES[next].map(f => `${BASE}/assets/props/${f}`),
+  ];
+  return Array.from(new Set(urls));
+};
+
+/** Streams an act's art two files at a time so it never competes with play. Returns a cancel function. */
+export const preloadActAssets = (act: number, bossType?: string): (() => void) => {
+  let cancelled = false;
+  const queue = getActAssetUrls(act, bossType);
+  const worker = async () => {
+    while (queue.length > 0 && !cancelled) await preloadAssetUrl(queue.shift()!);
+  };
+  void Promise.all([worker(), worker()]);
+  return () => {
+    cancelled = true;
+  };
+};
+
 export type EvolutionTarget = string | { target: string; chance: number }[];
 
 export const EVOLUTION_MAP: Record<string, EvolutionTarget> = {

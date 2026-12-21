@@ -147,7 +147,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: 'mycologist_fuse',
     title: 'Stitched Abomination',
-    description: 'Stitch two twin creatures into one at the Mycologist.',
+    description: 'Stitch two twin creatures into one at the Weaver’s Stitching.',
     category: 'CRAFT',
     icon: 'scissors',
     check: (a) => Boolean(a.hadMycoFuse),
@@ -163,7 +163,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: 'totem_forged',
     title: 'Effigy Artisan',
-    description: 'Bind both a Head and Body to assemble a complete Effigy.',
+    description: 'Bind both a Patch and Crest to assemble a complete Effigy.',
     category: 'CRAFT',
     icon: 'sparkles',
     check: (a) => Boolean(a.hadTotemForged),
@@ -179,7 +179,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: 'ouroboros_power',
     title: 'Eternal Coil',
-    description: 'Temper Ouroboros to 5 or more Attack within a ritual.',
+    description: 'Temper Jörmungandr to 5 or more Attack within a ritual.',
     category: 'CARNAGE',
     icon: 'infinity',
     check: (a) => Boolean(a.hadOuroboros5),

@@ -262,7 +262,7 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setSubTab('CARDS')}
-                  className={`px-3 py-1.5 font-['Cinzel',_serif] text-[10.5px] uppercase tracking-[0.18em] border transition-colors cursor-pointer ${
+                  className={`px-3 py-1.5 font-['Cinzel',_serif] text-[11.5px] uppercase tracking-[0.18em] border transition-colors cursor-pointer ${
                     subTab === 'CARDS'
                       ? 'border-[#b91c1c]/85 bg-[#29090b]/85 text-[#fce2d9] font-bold shadow-[inset_0_0_10px_rgba(185,28,28,0.3)]'
                       : 'border-[#3d2d22]/80 bg-[#100a08]/70 text-[#a89682] hover:text-[#e6d5bc] hover:border-[#6e523a]'
@@ -273,7 +273,7 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setSubTab('SIGILS')}
-                  className={`px-3 py-1.5 font-['Cinzel',_serif] text-[10.5px] uppercase tracking-[0.18em] border transition-colors cursor-pointer ${
+                  className={`px-3 py-1.5 font-['Cinzel',_serif] text-[11.5px] uppercase tracking-[0.18em] border transition-colors cursor-pointer ${
                     subTab === 'SIGILS'
                       ? 'border-[#b91c1c]/85 bg-[#29090b]/85 text-[#fce2d9] font-bold shadow-[inset_0_0_10px_rgba(185,28,28,0.3)]'
                       : 'border-[#3d2d22]/80 bg-[#100a08]/70 text-[#a89682] hover:text-[#e6d5bc] hover:border-[#6e523a]'
@@ -345,7 +345,7 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
                               {discovered ? getCardDisplayName(card.name) : '???'}
                             </span>
                             {discovered && (
-                              <span className="inline-flex items-center gap-1 text-[10px] text-[#e2be7d] shrink-0 font-bold">
+                              <span className="inline-flex items-center gap-1 text-[11.5px] text-[#e2be7d] shrink-0 font-bold">
                                 {card.boneCost ? (
                                   <>
                                     <span>{card.boneCost}</span>
@@ -414,9 +414,9 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
 
                         {discovered ? (
                           <div className="space-y-1.5">
-                            <div className="flex items-center justify-between text-[10.5px] border-t border-[#3b291e]/80 pt-1.5">
+                            <div className="flex items-center justify-between text-[11.5px] border-t border-[#3b291e]/80 pt-1.5">
                               <span className="text-[#f0c878] font-bold">ATK {card.attack}</span>
-                              <span className="text-[#a89682] text-[9.5px] truncate px-1">
+                              <span className="text-[#a89682] text-[11px] truncate px-1">
                                 {TRIBE_ICONS[card.class as Tribe] || ''} {getCardTribeLabel(card)}
                               </span>
                               <span className="text-[#f28b82] font-bold">HP {card.health}</span>
@@ -427,7 +427,7 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
                                   <span
                                     key={s}
                                     title={SIGIL_DESCRIPTIONS[s] || s}
-                                    className="text-[9px] px-1.5 py-0.5 bg-[#160e0b] border border-[#543c29]/80 text-[#e6d5bc] truncate"
+                                    className="text-[11px] px-1.5 py-0.5 bg-[#160e0b] border border-[#543c29]/80 text-[#e6d5bc] truncate"
                                   >
                                     {getSigilDisplayName(s)}
                                   </span>
@@ -436,7 +436,7 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
                             )}
                           </div>
                         ) : (
-                          <div className="text-[9.5px] font-['Cinzel',_serif] text-[#63564c] uppercase tracking-[0.2em] text-center pt-1">
+                          <div className="text-[11px] font-['Cinzel',_serif] text-[#63564c] uppercase tracking-[0.2em] text-center pt-1">
                             Unseen Specimen
                           </div>
                         )}
@@ -488,7 +488,7 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
                               {getSigilDisplayName(sigil)}
                             </span>
                             <span
-                              className={`text-[8.5px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.18em] ${
+                              className={`text-[10.5px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.18em] ${
                                 discovered ? 'text-[#d9b46e]' : 'text-[#6c5f55]'
                               }`}
                             >
@@ -577,7 +577,7 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setLedgerSubTab('CHRONICLE')}
-                  className={`px-3 py-1.5 font-['Cinzel',_serif] text-[10.5px] uppercase tracking-[0.18em] border transition-colors cursor-pointer ${
+                  className={`px-3 py-1.5 font-['Cinzel',_serif] text-[11.5px] uppercase tracking-[0.18em] border transition-colors cursor-pointer ${
                     ledgerSubTab === 'CHRONICLE'
                       ? 'border-[#b2a8be]/80 bg-[#1f1a29]/90 text-[#f3edf9] font-bold shadow-[inset_0_0_10px_rgba(148,136,178,0.28)]'
                       : 'border-[#352f3f]/80 bg-[#0d0b12]/70 text-[#9c92a8] hover:text-[#e5dcf0] hover:border-[#695f7a]'
@@ -588,7 +588,7 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setLedgerSubTab('ACHIEVEMENTS')}
-                  className={`px-3 py-1.5 font-['Cinzel',_serif] text-[10.5px] uppercase tracking-[0.18em] border transition-colors cursor-pointer ${
+                  className={`px-3 py-1.5 font-['Cinzel',_serif] text-[11.5px] uppercase tracking-[0.18em] border transition-colors cursor-pointer ${
                     ledgerSubTab === 'ACHIEVEMENTS'
                       ? ascendedComplete
                         ? 'border-[#f0c56b]/90 bg-[#2b1a09]/90 text-[#fef0c7] font-bold shadow-[inset_0_0_12px_rgba(245,196,81,0.34)]'
@@ -602,7 +602,7 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setLedgerSubTab('SOUNDTRACK')}
-                    className={`px-3 py-1.5 font-['Cinzel',_serif] text-[10.5px] uppercase tracking-[0.18em] border transition-colors cursor-pointer ${
+                    className={`px-3 py-1.5 font-['Cinzel',_serif] text-[11.5px] uppercase tracking-[0.18em] border transition-colors cursor-pointer ${
                       ledgerSubTab === 'SOUNDTRACK'
                         ? 'border-[#f0c56b]/90 bg-[#2b1a09]/90 text-[#fef0c7] font-bold shadow-[inset_0_0_12px_rgba(245,196,81,0.34)]'
                         : 'border-[#352f3f]/80 bg-[#0d0b12]/70 text-[#9c92a8] hover:text-[#e5dcf0] hover:border-[#695f7a]'
@@ -613,7 +613,7 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
                 )}
               </div>
 
-              <div className="flex items-center gap-2 text-[10px] font-mono uppercase tracking-[0.18em]">
+              <div className="flex items-center gap-2 text-[11.5px] font-mono uppercase tracking-[0.18em]">
                 {ascendedComplete ? (
                   <span className="text-[#f5cf76] font-bold">◆ 100% Ascended ◆</span>
                 ) : (
@@ -646,7 +646,7 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
             <div className="text-center mb-2.5">
               <div className="flex items-center justify-center gap-3 mb-0.5">
                 <div className="h-px w-12 sm:w-20 bg-gradient-to-r from-transparent to-[#9e94ad]/60" />
-                <span className="text-[9px] font-['Cinzel',_serif] font-bold text-[#bdb3c9]/90 uppercase tracking-[0.28em]">
+                <span className="text-[11px] font-['Cinzel',_serif] font-bold text-[#bdb3c9]/90 uppercase tracking-[0.28em]">
                   ◆ A Monument to All Your Sins ◆
                 </span>
                 <div className="h-px w-12 sm:w-20 bg-gradient-to-l from-transparent to-[#9e94ad]/60" />
@@ -664,7 +664,7 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
               <div className={`col-span-2 sm:col-span-3 ${ledgerPlaqueCls} px-4 py-2 flex items-center justify-around text-center`}>
                 {renderCornerTicks('border-[#a69cb5]/45')}
                 <div className="flex flex-col items-center">
-                  <div className="text-[9px] font-['Cinzel',_serif] text-[#a69db0] uppercase tracking-[0.2em] mb-0.5">
+                  <div className="text-[11px] font-['Cinzel',_serif] text-[#a69db0] uppercase tracking-[0.2em] mb-0.5">
                     Highest Rank
                   </div>
                   <div className="h-7 flex items-center justify-center">
@@ -689,7 +689,7 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
                 </div>
                 <div className="h-8 w-px bg-gradient-to-b from-transparent via-[#585063] to-transparent" />
                 <div>
-                  <div className="text-[9px] font-['Cinzel',_serif] text-[#a69db0] uppercase tracking-[0.2em] mb-0.5">
+                  <div className="text-[11px] font-['Cinzel',_serif] text-[#a69db0] uppercase tracking-[0.2em] mb-0.5">
                     Highest Score
                   </div>
                   <div className="h-7 flex items-center justify-center text-xl font-bold text-[#f3dfb8]">
@@ -698,7 +698,7 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
                 </div>
                 <div className="h-8 w-px bg-gradient-to-b from-transparent via-[#585063] to-transparent" />
                 <div>
-                  <div className="text-[9px] font-['Cinzel',_serif] text-[#a69db0] uppercase tracking-[0.2em] mb-0.5">
+                  <div className="text-[11px] font-['Cinzel',_serif] text-[#a69db0] uppercase tracking-[0.2em] mb-0.5">
                     Record Seed
                   </div>
                   <div className="h-7 flex items-center justify-center">
@@ -724,7 +724,7 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
 
               <div className={`${ledgerPlaqueCls} px-3 py-2 text-center`}>
                 {renderCornerTicks('border-[#7c738a]/35')}
-                <div className="text-[9px] font-['Cinzel',_serif] text-[#a69db0] uppercase tracking-[0.16em] mb-0.5">
+                <div className="text-[11px] font-['Cinzel',_serif] text-[#a69db0] uppercase tracking-[0.16em] mb-0.5">
                   Rituals Concluded
                 </div>
                 <div className="text-xl font-bold text-[#f3dfb8]">
@@ -737,7 +737,7 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
 
               <div className={`${ledgerPlaqueCls} px-3 py-2 text-center`}>
                 {renderCornerTicks('border-[#8f2e2e]/45')}
-                <div className="text-[9px] font-['Cinzel',_serif] text-[#a69db0] uppercase tracking-[0.16em] mb-0.5">
+                <div className="text-[11px] font-['Cinzel',_serif] text-[#a69db0] uppercase tracking-[0.16em] mb-0.5">
                   Peak Blood / Turn
                 </div>
                 <div className="text-xl font-bold text-[#f27b73]">
@@ -747,7 +747,7 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
 
               <div className={`${ledgerPlaqueCls} px-3 py-2 text-center`}>
                 {renderCornerTicks('border-[#7c738a]/35')}
-                <div className="text-[9px] font-['Cinzel',_serif] text-[#a69db0] uppercase tracking-[0.16em] mb-0.5">
+                <div className="text-[11px] font-['Cinzel',_serif] text-[#a69db0] uppercase tracking-[0.16em] mb-0.5">
                   Horrors Slain
                 </div>
                 <div className="text-xl font-bold text-[#d5c3ee]">
@@ -757,7 +757,7 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
 
               <div className={`${ledgerPlaqueCls} px-3 py-2 text-center`}>
                 {renderCornerTicks('border-[#8f2e2e]/45')}
-                <div className="text-[9px] font-['Cinzel',_serif] text-[#a69db0] uppercase tracking-[0.16em] mb-0.5">
+                <div className="text-[11px] font-['Cinzel',_serif] text-[#a69db0] uppercase tracking-[0.16em] mb-0.5">
                   Allies Sacrificed
                 </div>
                 <div className="text-xl font-bold text-[#efa099]">
@@ -767,7 +767,7 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
 
               <div className={`${ledgerPlaqueCls} px-3 py-2 text-center`}>
                 {renderCornerTicks('border-[#7c738a]/35')}
-                <div className="text-[9px] font-['Cinzel',_serif] text-[#a69db0] uppercase tracking-[0.16em] mb-0.5">
+                <div className="text-[11px] font-['Cinzel',_serif] text-[#a69db0] uppercase tracking-[0.16em] mb-0.5">
                   Creatures Felled
                 </div>
                 <div className="text-xl font-bold text-[#f0eae0]">
@@ -777,7 +777,7 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
 
               <div className={`${ledgerPlaqueCls} px-3 py-2 text-center`}>
                 {renderCornerTicks('border-[#7c738a]/35')}
-                <div className="text-[9px] font-['Cinzel',_serif] text-[#a69db0] uppercase tracking-[0.16em] mb-0.5">
+                <div className="text-[11px] font-['Cinzel',_serif] text-[#a69db0] uppercase tracking-[0.16em] mb-0.5">
                   Stages Traversed
                 </div>
                 <div className="text-xl font-bold text-[#dfd0b8]">
@@ -788,7 +788,7 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
               <div className={`col-span-2 sm:col-span-3 ${ledgerPlaqueCls} px-4 py-2 flex items-center justify-around text-center`}>
                 {renderCornerTicks('border-[#7c738a]/35')}
                 <div>
-                  <div className="text-[9px] font-['Cinzel',_serif] text-[#a69db0] uppercase tracking-[0.18em] mb-0.5">
+                  <div className="text-[11px] font-['Cinzel',_serif] text-[#a69db0] uppercase tracking-[0.18em] mb-0.5">
                     Blood Extracted
                   </div>
                   <div className="text-lg font-bold text-[#f3dfb8]">
@@ -797,7 +797,7 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
                 </div>
                 <div className="h-7 w-px bg-gradient-to-b from-transparent via-[#585063] to-transparent" />
                 <div>
-                  <div className="text-[9px] font-['Cinzel',_serif] text-[#a69db0] uppercase tracking-[0.18em] mb-0.5">
+                  <div className="text-[11px] font-['Cinzel',_serif] text-[#a69db0] uppercase tracking-[0.18em] mb-0.5">
                     Blood Lost
                   </div>
                   <div className="text-lg font-bold text-[#f27b73]">
@@ -810,10 +810,10 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
               <div className={`col-span-2 sm:col-span-3 ${ledgerPlaqueCls} px-4 py-2`}>
                 {renderCornerTicks('border-[#a69cb5]/45')}
                 <div className="flex items-center justify-between mb-1.5">
-                  <span className="text-[9.5px] font-['Cinzel',_serif] font-bold text-[#cfc3d9] uppercase tracking-[0.22em]">
+                  <span className="text-[11px] font-['Cinzel',_serif] font-bold text-[#cfc3d9] uppercase tracking-[0.22em]">
                     ◆ Lineages Proven
                   </span>
-                  <span className="text-[10.5px] font-bold text-[#e2be7d]">
+                  <span className="text-[11.5px] font-bold text-[#e2be7d]">
                     {LINEAGE_LIST.filter((l) => archive.clearedLineages.includes(l.id)).length}
                     /{LINEAGE_LIST.length}
                   </span>
@@ -835,11 +835,11 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
                               : 'bg-[#07060a]/90 border-[#2b2633]/80 text-[#605969]'
                         }`}
                       >
-                        <div className="text-[9.5px] font-['Cinzel',_serif] font-bold tracking-wide truncate">
+                        <div className="text-[11px] font-['Cinzel',_serif] font-bold tracking-wide truncate">
                           {lin.label}
                         </div>
                         <div
-                          className={`text-[7.5px] uppercase tracking-[0.14em] mt-0.5 ${
+                          className={`text-[10px] uppercase tracking-[0.14em] mt-0.5 ${
                             proven
                               ? isForbidden
                                 ? 'text-[#fde68a]'
@@ -878,7 +878,7 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
                     >
                       {ascendedComplete ? '◆ 100% Ascended · Master of the Loom ◆' : 'Seals of Devotion'}
                     </div>
-                    <div className={`text-[10px] font-mono mt-0.5 ${ascendedComplete ? 'text-[#e9c881]' : 'text-[#9e94ad]'}`}>
+                    <div className={`text-[11.5px] font-mono mt-0.5 ${ascendedComplete ? 'text-[#e9c881]' : 'text-[#9e94ad]'}`}>
                       {ascendedComplete
                         ? 'The Ascended Altar shines on the Title Screen, and the 8th Forbidden Lineage is unsealed.'
                         : 'Unseal all 18 achievements to ascend the Title Altar and unlock the 8th Forbidden Lineage.'}
@@ -936,20 +936,20 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
                             {ach.title}
                           </div>
                           {unlocked ? (
-                            <span className="shrink-0 text-[8px] font-mono font-bold uppercase tracking-[0.18em] px-1.5 py-0.5 bg-[#2a190c] border border-[#c49a5c]/65 text-[#f3cf80]">
+                            <span className="shrink-0 text-[10.5px] font-mono font-bold uppercase tracking-[0.18em] px-1.5 py-0.5 bg-[#2a190c] border border-[#c49a5c]/65 text-[#f3cf80]">
                               Unsealed
                             </span>
                           ) : prog ? (
-                            <span className="shrink-0 text-[9px] font-mono text-[#8e849e]">
+                            <span className="shrink-0 text-[11px] font-mono text-[#8e849e]">
                               {prog.current}/{prog.target}
                             </span>
                           ) : (
-                            <span className="shrink-0 text-[8px] font-mono uppercase tracking-[0.16em] text-[#5e566b]">
+                            <span className="shrink-0 text-[10.5px] font-mono uppercase tracking-[0.16em] text-[#5e566b]">
                               Sealed
                             </span>
                           )}
                         </div>
-                        <div className={`text-[10.5px] font-mono leading-snug mt-1 ${unlocked ? 'text-[#cbbca6]' : 'text-[#736b80]'}`}>
+                        <div className={`text-[11.5px] font-mono leading-snug mt-1 ${unlocked ? 'text-[#cbbca6]' : 'text-[#736b80]'}`}>
                           {ach.description}
                         </div>
                       </div>

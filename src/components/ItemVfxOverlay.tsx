@@ -12,7 +12,8 @@ export type ItemVfxKind =
   | 'bronze_crucifix_eclipse'
   | 'bronze_crucifix_inert'
   | 'loaded_die_roll'
-  | 'bronze_acorn';
+  | 'bronze_acorn'
+  | 'wax_tourniquet';
 
 export interface ItemVfxEvent {
   id: number;
@@ -571,6 +572,32 @@ export const ItemVfxOverlay: React.FC<{ vfx: ItemVfxEvent | null }> = React.memo
           </>
         );
       })()}
+
+      {/* 9. WAX TOURNIQUET — THE WOUND AT THE FOOT OF THE RUNNEL IS BOUND SHUT */}
+      {vfx.kind === 'wax_tourniquet' && (
+        <>
+          <div
+            className="absolute -translate-x-1/2 -translate-y-1/2 w-[340px] h-[340px] rounded-full border-2 border-[#d9b98a]/80"
+            style={{
+              left: '74%',
+              top: '62%',
+              background:
+                'radial-gradient(circle, rgba(245,225,190,0.34) 0%, rgba(153,27,27,0.24) 46%, transparent 72%)',
+              animation: 'itemVfxHornWave 880ms cubic-bezier(0.16, 1, 0.3, 1) forwards',
+            }}
+          />
+          <div
+            className="absolute left-1/2 -translate-x-1/2 -translate-y-1/2 font-['Cinzel',_serif] font-black text-base tracking-[0.2em] text-[#f5e1be] whitespace-nowrap"
+            style={{
+              top: '62%',
+              textShadow: '0 2px 10px rgba(0,0,0,0.98), 0 0 16px rgba(185,28,28,0.85)',
+              animation: 'itemVfxFloatFade 920ms ease-out forwards',
+            }}
+          >
+            WOUND BOUND
+          </div>
+        </>
+      )}
 
       {/* 8. BRONZE ACORN — GOLDEN ROOT & LEAF INFUSION FOR ALL SQUIRRELS (+1/+1) */}
       {vfx.kind === 'bronze_acorn' && (

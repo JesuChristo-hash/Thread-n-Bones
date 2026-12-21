@@ -51,7 +51,6 @@ import {
   ItemDef,
   ALL_ITEMS,
   BOSS_EXCLUSIVE_CARDS,
-  preloadCoreAssets,
   EvolutionTarget,
   EVOLUTION_MAP,
   WOODCARVER_BOSS_TOTEM_SIGILS,
@@ -1076,7 +1075,7 @@ export function useEventHandlers(ctx: EventHandlersCtx) {
       setModalAlert({
         title: "THE BONE LORD REJOICES",
         message: isGoat
-          ? "The Lord of Bones greedily accepts the Black Goat, bestowing a Miracle (+3 Starting Bones permanently)."
+          ? "The Lord of Bones greedily accepts Judas, bestowing a Miracle (+3 Starting Bones permanently)."
           : `The Bone Lord accepts ${getCardDisplayName(card.name)}, bestowing a Blessing (+1 Starting Bone permanently).`,
         isWin: true,
         btnText: "Accept Favor",

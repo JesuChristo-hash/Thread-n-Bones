@@ -11432,10 +11432,10 @@ function getMegaPixelSprites(): MegaPixelSpriteBank {
             pistolAdsMeta,
             extraWeapons,
           };
-          loadPistolPngInto(pistolBundle.pistolIdle, '/assets/weapons/pistol_hip_idle.png', 'hip', pistolBundle.pistolRearSight);
-          loadPistolPngInto(pistolBundle.pistolFire, '/assets/weapons/pistol_hip_fire.png', 'hip');
-          loadPistolPngInto(pistolBundle.pistolAdsIdle, '/assets/weapons/pistol_ads_idle.png', 'ads');
-          loadPistolPngInto(pistolBundle.pistolAdsFire, '/assets/weapons/pistol_ads_fire.png', 'ads');
+          loadPistolPngInto(pistolBundle.pistolIdle, '/assets/weapons/pistol_hip_idle_px.png', 'hip', pistolBundle.pistolRearSight);
+          loadPistolPngInto(pistolBundle.pistolFire, '/assets/weapons/pistol_hip_fire_px.png', 'hip');
+          loadPistolPngInto(pistolBundle.pistolAdsIdle, '/assets/weapons/pistol_ads_idle_px.png', 'ads');
+          loadPistolPngInto(pistolBundle.pistolAdsFire, '/assets/weapons/pistol_ads_fire_px.png', 'ads');
           if (typeof window !== 'undefined') {
             (window as unknown as Record<string, unknown>).__exportPistolPngs = () => {
               const items: [string, HTMLCanvasElement][] = [
