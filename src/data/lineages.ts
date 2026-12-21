@@ -2,7 +2,7 @@ import type { CardDef } from './gameData';
 
 /** The three creatures each fixed Lineage starts with, before its Trade Pelts are spent. */
 export const LINEAGE_STARTERS: Record<string, string[]> = {
-  witchcraft: ['Black Goat', 'Moose Buck', 'Mole'],
+  witchcraft: ['Black Goat', 'Moose Buck', 'Elk Fawn'],
   infestation: ['Silkworm', 'Ant Queen', 'Flying Ant'],
   skeleton: ['Warren', 'Red Stray', 'Dire Wolf Pup'],
   eldritch: ['Cat', 'Tadpole', 'Raven'],

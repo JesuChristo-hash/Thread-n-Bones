@@ -68,7 +68,7 @@ export default function DeckSelectScreen({
       name: 'Taiga',
       desc: 'Reliable',
       unlockTier: 'default' as const,
-      cards: ['Mole', 'Moose Buck', 'Black Goat'],
+      cards: ['Elk Fawn', 'Moose Buck', 'Black Goat'],
     },
     {
       id: 'infestation',
