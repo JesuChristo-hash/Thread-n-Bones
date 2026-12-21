@@ -466,7 +466,10 @@ export default function ScrabbleScreen({ onExit, initialRoomCode }: ScrabbleScre
       showToast('Turn alerts enabled.');
       if (mode === 'ONLINE' && roomCode) {
           const res = await subscribeToScrabblePush(roomCode, mySeat);
-          if (!res.ok) showToast(`Push failed: ${res.reason}`);
+          if (!res.ok) {
+            showToast(`Push failed: ${res.reason}`);
+            return;
+          }
         }
         sendTurnNotification('Bone & Tile', 'Turn alerts are active.', 'scrabble-test');
       return;
