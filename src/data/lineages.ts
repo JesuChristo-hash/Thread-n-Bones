@@ -29,3 +29,10 @@ export function inferLineageFromDeck(deck: CardDef[]): string | null {
     .sort((a, b) => b.held - a.held);
   return ranked[0].held >= 2 && ranked[0].held > ranked[1].held ? ranked[0].id : null;
 }
+
+/** What each new depth opens, for the notice shown when it happens. */
+export const LINEAGE_UNLOCK_NOTICES: Record<number, string> = {
+  1: 'Colony and Scavengers may now begin a run.',
+  2: 'Eldritch and Ossuary may now begin a run.',
+  3: 'Paleozoic may now begin a run.',
+};

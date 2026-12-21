@@ -65,6 +65,8 @@ export interface AchievementToastPayload {
   description: string;
   icon: AchievementIconKey;
   isAscensionFinale?: boolean;
+  /** Replaces the "Achievement Unsealed" line for notices that are not achievements. */
+  label?: string;
 }
 
 export function toToastPayload(def: AchievementDef): AchievementToastPayload {
@@ -132,7 +134,7 @@ export const AchievementToast: React.FC<AchievementToastProps> = ({ toast }) => 
                 isFinale ? 'text-[#fde68a]' : 'text-[#d4af6a]'
               }`}
             >
-              {isFinale ? '100% Ascended · Final Seal Broken' : 'Achievement Unsealed'}
+              {isFinale ? '100% Ascended · Final Seal Broken' : toast.label || 'Achievement Unsealed'}
             </span>
           </div>
           <div

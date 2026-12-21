@@ -88,22 +88,22 @@ export default function DeckSelectScreen({
       id: 'eldritch',
       name: 'Eldritch',
       desc: 'Ordained',
-      unlockTier: 'act1' as const,
+      unlockTier: 'act2' as const,
       cards: ['Tadpole', 'Cat', 'Raven'],
-    },
-    {
-      id: 'paleozoic',
-      name: 'Paleozoic',
-      desc: 'Deceitful',
-      unlockTier: 'act1' as const,
-      cards: ['Hyphae', 'Iguana', 'Mud Turtle'],
     },
     {
       id: 'ossuary',
       name: 'Ossuary',
       desc: 'Skeletal',
-      unlockTier: 'act1' as const,
+      unlockTier: 'act2' as const,
       cards: ['Rat King', 'Cockroach', 'Arachnid'],
+    },
+    {
+      id: 'paleozoic',
+      name: 'Paleozoic',
+      desc: 'Deceitful',
+      unlockTier: 'act3' as const,
+      cards: ['Hyphae', 'Iguana', 'Mud Turtle'],
     },
     {
       id: 'randomizer',
@@ -165,29 +165,31 @@ export default function DeckSelectScreen({
       .sort((a, b) => getCardDisplayName(a.name).localeCompare(getCardDisplayName(b.name)));
   }, [forbiddenSearch, forbiddenTribe, FORBIDDEN_EXCLUDED]);
 
-  const act1BossDefeated =
-    (archive.totalBossesDefeated || 0) > 0 ||
-    (archive.defeatedBosses || []).length > 0 ||
-    (archive.runsWon || 0) > 0;
   const finalBossDefeated =
     clearedCount > 0 ||
     (archive.runsWon || 0) > 0 ||
     (archive.defeatedBosses || []).includes('BoneLord');
+  // A Bone Lord kill implies the three bosses before him
+  const bossDepth = finalBossDefeated ? 3 : archive.furthestBoss || 0;
   const effectiveDeckClears = Math.max(clearedCount, finalBossDefeated ? 1 : 0);
   const unlockedVowCount = getUnlockedVowCount(effectiveDeckClears);
   const vowsUnlocked = unlockedVowCount > 0;
   const unlockedVowIdSet = new Set(RITUAL_VOWS.slice(0, unlockedVowCount).map((v: any) => v.id));
   const activeUnlockedVows = activeVows.filter((id: string) => unlockedVowIdSet.has(id));
 
-  const isLineageUnlocked = (tier: 'default' | 'act1' | 'final' | 'mastered') => {
+  const isLineageUnlocked = (tier: 'default' | 'act1' | 'act2' | 'act3' | 'final' | 'mastered') => {
     if (tier === 'default') return true;
-    if (tier === 'act1') return act1BossDefeated;
+    if (tier === 'act1') return bossDepth >= 1;
+    if (tier === 'act2') return bossDepth >= 2;
+    if (tier === 'act3') return bossDepth >= 3;
     if (tier === 'final') return finalBossDefeated;
     return lineagesMastered;
   };
 
-  const getLockHint = (tier: 'default' | 'act1' | 'final' | 'mastered') => {
-    if (tier === 'act1') return 'Defeat an Act I Boss to unseal this lineage.';
+  const getLockHint = (tier: 'default' | 'act1' | 'act2' | 'act3' | 'final' | 'mastered') => {
+    if (tier === 'act1') return 'Defeat the Act I Boss to unseal this lineage.';
+    if (tier === 'act2') return 'Defeat the Act II Boss to unseal this lineage.';
+    if (tier === 'act3') return 'Defeat the Act III Boss to unseal this lineage.';
     if (tier === 'final') return 'Defeat the Bone Lord to unseal this lineage.';
     if (tier === 'mastered') {
       return `Defeat the Bone Lord with every other Lineage to unseal this one (${clearedCount}/${ALL_LINEAGE_IDS.length}).`;

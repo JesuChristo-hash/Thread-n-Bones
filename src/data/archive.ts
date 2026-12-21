@@ -7,6 +7,8 @@ export interface PersistentArchive {
   seenCards: string[];
   seenSigils: string[];
   defeatedBosses: string[];
+  /** Most act bosses felled in a single run: this is what opens the starting decks. */
+  furthestBoss: number;
   clearedLineages: string[];
   runsStarted: number;
   runsWon: number;
@@ -36,6 +38,7 @@ const DEFAULT_ARCHIVE: PersistentArchive = {
   seenCards: [],
   seenSigils: [],
   defeatedBosses: [],
+  furthestBoss: 0,
   clearedLineages: [],
   runsStarted: 0,
   runsWon: 0,
@@ -94,6 +97,17 @@ export function evaluateArchiveAchievements(
   return { next, newlyUnlocked };
 }
 
+/**
+ * Archives from before `furthestBoss` existed opened five decks at the first boss kill, so anyone
+ * who had felled one keeps them all.
+ */
+function inferFurthestBoss(parsed: Partial<PersistentArchive>): number {
+  if (typeof parsed.furthestBoss === 'number') return parsed.furthestBoss;
+  const felledAny =
+    (parsed.totalBossesDefeated || 0) > 0 || (parsed.defeatedBosses || []).length > 0 || (parsed.runsWon || 0) > 0;
+  return felledAny ? 3 : 0;
+}
+
 export function loadArchive(): PersistentArchive {
   try {
     const raw = localStorage.getItem(ARCHIVE_STORAGE_KEY);
@@ -105,6 +119,7 @@ export function loadArchive(): PersistentArchive {
       seenCards: Array.isArray(parsed.seenCards) ? parsed.seenCards : [],
       seenSigils: Array.isArray(parsed.seenSigils) ? parsed.seenSigils : [],
       defeatedBosses: Array.isArray(parsed.defeatedBosses) ? parsed.defeatedBosses : [],
+      furthestBoss: inferFurthestBoss(parsed),
       clearedLineages: Array.isArray(parsed.clearedLineages) ? parsed.clearedLineages : [],
       unlockedAchievements: Array.isArray(parsed.unlockedAchievements) ? parsed.unlockedAchievements : [],
       achievementTimestamps:
@@ -180,13 +195,16 @@ export function normalizeBossArchiveId(rawBoss: string | null | undefined): stri
 
 export function recordBossVictory(
   prev: PersistentArchive,
-  rawBoss: string | null | undefined
+  rawBoss: string | null | undefined,
+  bossesThisRun: number
 ): PersistentArchive {
   const id = normalizeBossArchiveId(rawBoss);
-  if (!id || prev.defeatedBosses.includes(id)) return prev;
+  const furthestBoss = Math.max(prev.furthestBoss || 0, bossesThisRun || 0);
+  if (!id || (prev.defeatedBosses.includes(id) && furthestBoss === prev.furthestBoss)) return prev;
   const next: PersistentArchive = {
     ...prev,
-    defeatedBosses: [...prev.defeatedBosses, id],
+    defeatedBosses: prev.defeatedBosses.includes(id) ? prev.defeatedBosses : [...prev.defeatedBosses, id],
+    furthestBoss,
   };
   saveArchive(next);
   return next;

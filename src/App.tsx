@@ -176,6 +176,7 @@ import {
   type PersistentArchive,
 } from './data/archive';
 import { isAscendedArchive } from './data/achievements';
+import { LINEAGE_UNLOCK_NOTICES } from './data/lineages';
 import AchievementToast, { toToastPayload, type AchievementToastPayload } from './components/AchievementToast';
 import { ArchiveModal } from './components/ArchiveModal';
 const chiptuneAudio = ChiptuneAudio;
@@ -1511,6 +1512,7 @@ export default function App() {
         toasts.push({
           id: 'forbidden_lineage_unsealed',
           title: 'The Forbidden Lineage',
+          label: 'Lineage Unsealed',
           description: 'Every Lineage mastered! An 8th deck awaits: choose any three starting creatures.',
           icon: 'crown',
         });
@@ -1537,6 +1539,24 @@ export default function App() {
       ]);
     }
   }, [archive, enqueueAchievementToasts]);
+
+  // Felling a boss for the first time opens the next starting decks
+  const prevFurthestBossRef = useRef<number>(archive.furthestBoss || 0);
+  useEffect(() => {
+    const before = prevFurthestBossRef.current;
+    const now = archive.furthestBoss || 0;
+    prevFurthestBossRef.current = now;
+    const opened = [1, 2, 3].filter(n => n > before && n <= now);
+    if (opened.length > 0) {
+      enqueueAchievementToasts(opened.map(n => ({
+        id: `lineages_unsealed_${n}`,
+        title: n === 3 ? 'A New Deck Awaits' : 'New Decks Await',
+        description: LINEAGE_UNLOCK_NOTICES[n],
+        icon: 'compass' as const,
+        label: 'Lineage Unsealed',
+      })));
+    }
+  }, [archive.furthestBoss, enqueueAchievementToasts]);
 
   // Live in-run milestone hooks so achievements pop the moment they are earned
   useEffect(() => {
@@ -3017,7 +3037,7 @@ export default function App() {
 
     if (isBossMatch) {
       if (!wasForcedDevBoss) {
-        setArchive(prev => recordBossVictory(prev, bossState.type));
+        setArchive(prev => recordBossVictory(prev, bossState.type, (runStatsRef.current?.bossesDefeated || 0) + 1));
         if (bossState.type === 'BoneLord') {
           setArchive(prev => recordFinalClear(prev, selectedLineage, activeVowsRef.current.length));
         }
