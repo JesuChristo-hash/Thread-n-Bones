@@ -3039,7 +3039,12 @@ export default function App() {
       if (!wasForcedDevBoss) {
         setArchive(prev => recordBossVictory(prev, bossState.type, (runStatsRef.current?.bossesDefeated || 0) + 1));
         if (bossState.type === 'BoneLord') {
-          setArchive(prev => recordFinalClear(prev, selectedLineage, activeVowsRef.current.length));
+          setArchive(prev => recordFinalClear(
+            prev,
+            selectedLineage,
+            activeVowsRef.current.length,
+            (runStatsRef.current?.finalBossesDefeated || 0) + 1
+          ));
         }
       }
     }

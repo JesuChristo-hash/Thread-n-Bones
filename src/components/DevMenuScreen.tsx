@@ -1218,6 +1218,7 @@ export default function DevMenuScreen({
                           unlockedAchievements: [],
                           achievementTimestamps: {},
                           maxVowsCleared: 0,
+                          mostRitualLoops: 0,
                           hadDuelWin: false,
                           hadMycoFuse: false,
                           hadCampfireDouble: false,

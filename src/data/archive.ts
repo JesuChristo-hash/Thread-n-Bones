@@ -9,6 +9,8 @@ export interface PersistentArchive {
   defeatedBosses: string[];
   /** Most act bosses felled in a single run: this is what opens the starting decks. */
   furthestBoss: number;
+  /** Most Bone Lord kills in a single run: 2 completes New Game +, 3 New Game ++. */
+  mostRitualLoops: number;
   clearedLineages: string[];
   runsStarted: number;
   runsWon: number;
@@ -39,6 +41,7 @@ const DEFAULT_ARCHIVE: PersistentArchive = {
   seenSigils: [],
   defeatedBosses: [],
   furthestBoss: 0,
+  mostRitualLoops: 0,
   clearedLineages: [],
   runsStarted: 0,
   runsWon: 0,
@@ -108,6 +111,15 @@ function inferFurthestBoss(parsed: Partial<PersistentArchive>): number {
   return felledAny ? 3 : 0;
 }
 
+/** Older archives never counted loops, but only a second or third Bone Lord kill grades S+ or S++. */
+function inferRitualLoops(parsed: Partial<PersistentArchive>): number {
+  if (typeof parsed.mostRitualLoops === 'number') return parsed.mostRitualLoops;
+  const rank = parsed.highestRank || '';
+  if (rank.endsWith('++')) return 3;
+  if (rank.endsWith('+')) return 2;
+  return (parsed.runsWon || 0) > 0 ? 1 : 0;
+}
+
 export function loadArchive(): PersistentArchive {
   try {
     const raw = localStorage.getItem(ARCHIVE_STORAGE_KEY);
@@ -120,6 +132,7 @@ export function loadArchive(): PersistentArchive {
       seenSigils: Array.isArray(parsed.seenSigils) ? parsed.seenSigils : [],
       defeatedBosses: Array.isArray(parsed.defeatedBosses) ? parsed.defeatedBosses : [],
       furthestBoss: inferFurthestBoss(parsed),
+      mostRitualLoops: inferRitualLoops(parsed),
       clearedLineages: Array.isArray(parsed.clearedLineages) ? parsed.clearedLineages : [],
       unlockedAchievements: Array.isArray(parsed.unlockedAchievements) ? parsed.unlockedAchievements : [],
       achievementTimestamps:
@@ -217,12 +230,14 @@ export function recordBossVictory(
 export function recordFinalClear(
   prev: PersistentArchive,
   lineageId: string | null | undefined,
-  activeVowCount: number
+  activeVowCount: number,
+  finalBossesThisRun: number
 ): PersistentArchive {
   const next: PersistentArchive = {
     ...prev,
     clearedLineages: lineageId ? Array.from(new Set([...prev.clearedLineages, lineageId])) : prev.clearedLineages,
     maxVowsCleared: Math.max(prev.maxVowsCleared || 0, activeVowCount || 0),
+    mostRitualLoops: Math.max(prev.mostRitualLoops || 0, finalBossesThisRun || 0),
   };
   saveArchive(next);
   return next;
