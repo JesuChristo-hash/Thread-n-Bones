@@ -3,6 +3,7 @@
  * and targeted rust. Run with `npx tsx scripts/check-tob-phase23.ts`; exits non-zero on the first failed check.
  */
 import { readFileSync } from 'node:fs';
+import { isCommittedLf } from './tobSourceEol';
 import * as E from '../src/utils/tobEngine';
 import { getBodyRegions, getPackSection, PACK_SECTIONS, BODY_REGIONS } from '../src/utils/tob/tobEquipment';
 import {
@@ -37,7 +38,7 @@ const make = (name: string): E.TobItem => ({ ...(tpl(name) as unknown as E.TobIt
 // ── 1. Pure helpers ─────────────────────────────────────────────────────────────
 for (const f of ['tobRust.ts', 'tobEquipment.ts']) {
   const src = readFileSync(new URL(`../src/utils/tob/${f}`, import.meta.url), 'utf8');
-  check(`${f} is LF only`, !src.includes('\r'));
+  check(`${f} is LF only`, isCommittedLf(`src/utils/tob/${f}`));
   const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
   check(`${f} never calls Math.random`, !/Math\.random\s*\(/.test(code));
   check(`${f} has no runtime tobEngine import`, !/^import (?!type)[^;]*from '\.\.\/tobEngine'/m.test(src));

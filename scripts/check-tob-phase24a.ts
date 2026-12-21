@@ -4,6 +4,7 @@
  * exits non-zero on the first failed check.
  */
 import { readFileSync } from 'node:fs';
+import { isCommittedLf } from './tobSourceEol';
 import * as E from '../src/utils/tobEngine';
 import { clampCameraAxis, getCamera, getViewBounds, isTileInView, screenToTile, tileToScreen } from '../src/utils/tob/tobCamera';
 import { compressZoneRecord, rescaleEdgeEntry, resolveScreenEdgeStep, getSubScreenBiome } from '../src/utils/tob/tobZones';
@@ -37,12 +38,12 @@ const clone = (s: S): S => ({
 // ── 1. The camera module is pure ────────────────────────────────────────────────
 {
   const src = readFileSync(new URL('../src/utils/tob/tobCamera.ts', import.meta.url), 'utf8');
-  check('tobCamera.ts is LF only', !src.includes('\r'));
+  check('tobCamera.ts is LF only', isCommittedLf('src/utils/tob/tobCamera.ts'));
   check('tobCamera.ts never imports the engine', !/from ['"][^'"]*tobEngine['"]/.test(src));
   check('tobCamera.ts never calls Math.random', !src.includes('Math.random'));
   for (const f of ['tobLocalTiles.ts', 'tobActorSprites.ts', 'tobRust.ts', 'tobEquipment.ts']) {
     const s = readFileSync(new URL(`../src/utils/tob/${f}`, import.meta.url), 'utf8');
-    check(`${f} stays LF and engine-free`, !s.includes('\r') && !/import (?!type)[^;]*from ['"][^'"]*tobEngine['"]/.test(s));
+    check(`${f} stays LF and engine-free`, isCommittedLf(`src/utils/tob/${f}`) && !/import (?!type)[^;]*from ['"][^'"]*tobEngine['"]/.test(s));
   }
 }
 

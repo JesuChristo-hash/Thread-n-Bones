@@ -286,6 +286,7 @@ export { COMBAT_VERB_DEFS };
 import {
   DominationLink,
   buildSentientWallActor,
+  getGlimmerHunterChance,
   swapActorBodies,
 } from './tob/tobMind';
 
@@ -900,7 +901,7 @@ wings: {
     category: 'physical',
     active: false,
     cooldown: 0,
-    summary: 'Feathery gill-slits along the neck. Thirst builds 35% slower, and standing in water mends 1 HP every other turn.',
+    summary: 'Feathery gill-slits along the neck. Thirst builds 35% slower, brackish water from a vessel drinks as clean as fresh, and standing in water mends 1 HP every other turn.',
   },
   prehensile_tail: {
     id: 'prehensile_tail',
@@ -11260,9 +11261,6 @@ function tickChemistryAndStatuses(state: TobGameState): void {
         a.hp = Math.min(a.maxHp, a.hp + 1);
       }
     }
-    if (a.isPlayer && a.defects?.includes('amphibious') && state.turn % 2 === 0) {
-      a.thirst += 1;
-    }
     if (a.isPlayer && a.hitFlash >= 0.9 && a.defects?.includes('blinking_tic') && nextRand(state) < 0.18) {
       const candidates: Array<{ x: number; y: number }> = [];
       for (let dy = -4; dy <= 4; dy++) {
@@ -11601,6 +11599,7 @@ function advanceScheduler(state: TobGameState): void {
     const thirstRate =
       (hasCybernetic(state.player, 'biodynamic_power_plant') ? 0.22 : 0.35) *
       (state.player.mutations.includes('brine_gills') ? 0.65 : 1) *
+      (state.player.defects?.includes('amphibious') ? 1.5 : 1) *
       (photoProfile?.active ? photoProfile.thirstMult : 1) *
       getPlayerHeatThirstMultiplier(state);
     if (
@@ -17727,10 +17726,11 @@ function applyLandmarkAndAbyssHooks(
     );
   }
 
-  // 3. Psychic Glimmer Hunters for high-Ego Espers (Glimmer >= 20)
+  // 3. Psychic Glimmer Hunters for seasoned Espers (Glimmer 20+, level 6+; see getGlimmerHunterChance)
   const glimmer = getPsychicGlimmer(state.player);
   // (They hold off while a first errand is still being run.)
-  if (!getErrandHere(state) && glimmer >= 20 && state.depth >= 1 && nextRand(state) < 0.48) {
+  const hunterChance = getGlimmerHunterChance(glimmer, state.player.level);
+  if (!getErrandHere(state) && hunterChance > 0 && state.depth >= 1 && nextRand(state) < hunterChance) {
     const spots = floorCoords.filter(
       (pt) => !occupied.has(idxOf(pt.x, pt.y)) && Math.hypot(pt.x - state.player.x, pt.y - state.player.y) >= 6
     );

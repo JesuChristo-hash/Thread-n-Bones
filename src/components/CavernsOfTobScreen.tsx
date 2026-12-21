@@ -5337,7 +5337,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
             </Stat>
             <Stat k="BITS" tone="#c084fc" title="Tinkering bits">{p.bits ?? 0}</Stat>
             {getPsychicGlimmer(p) > 0 && (
-              <Stat k="GLIM" tone="#e879f9" title="Psychic Glimmer: radiates across dimensions as your mental mutations & Ego grow">
+              <Stat k="GLIM" tone="#e879f9" title="Psychic Glimmer: grows with your mental mutations & Ego. At 20 or more, hunters may come for you underground from level 6 on">
                 {getPsychicGlimmer(p)}
               </Stat>
             )}
@@ -5529,7 +5529,9 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                         ? `Frozen Ice (${inspectCardData.tile.iceTurns}t)`
                       : inspectCardData.tile.liquid
                         ? inspectCardData.tile.liquid.kind === 'brackish_water'
-                          ? 'Brackish Water — undrinkable'
+                          ? p.mutations.includes('brine_gills')
+                            ? 'Brackish Water — your gills can drink it'
+                            : 'Brackish Water — undrinkable'
                           : LIQUID_DEFS[inspectCardData.tile.liquid.kind]?.label ?? 'Pool'
                         : (({
                             floor: 'Ground',
@@ -5744,7 +5746,9 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                       const def = LIQUID_DEFS[lq.kind];
                       const verdict =
                         lq.kind === 'brackish_water'
-                          ? 'undrinkable'
+                          ? p.mutations.includes('brine_gills')
+                            ? 'drinkable with gills'
+                            : 'undrinkable'
                           : lq.kind === 'water'
                             ? inspectCardData.tile.civicWater
                               ? 'town water'

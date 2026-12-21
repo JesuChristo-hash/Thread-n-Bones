@@ -147,6 +147,16 @@ Qud figures come from wiki.cavesofqud.com; match the depth, keep the prose and l
 - **Borders.** 64×40 surface maps are open wherever the ground inside reaches the edge, with a 3-wide trail at the middle of every side. In about 3% of zones (mostly mountains), a trail used to stop short of open ground and leave a dead-end stub. Arriving there left you nowhere to go but back. Every such pocket is now joined to the main ground through plain rock, never through a town or landmark (`joinStrandedBorderPockets`). 40×25 maps and strata are untouched.
 - Out of scope, seen along the way: a crossing charges a full overworld step on top of the turns spent walking the map, so hiking costs more time and water than travelling on the map does; worth judging in a real run. The guard against impassable overworld tiles never fires, since no tile is marked impassable.
 
+## Pre-playtest fixes (done)
+
+Found by a simple bot (192 early runs: no shopping, refills, powers or retreats) sent ahead of the full playtest.
+
+- **Amphibious drained water about 2.4 times as fast, not 1.5.** A flat extra point every other turn sat on top of the normal rate. It is now a x1.5 factor in the same sum as heat and Brine Gills. Of 32 bot hikes with the two presets that have it, 16 used to end in death by thirst; none do now.
+- **Glimmer hunters came for level 2 espers.** Past 20 glimmer every new stratum had a 48% chance of one, at any level. They now start at level 6 with 12%, rising 9% a level to 48% at level 10 (`getGlimmerHunterChance`). The GLIM readout says so.
+- **Brine Gills never said they let you drink brackish water.** The card and the Look card now do.
+- **Three check suites failed on Windows** because git checks files out as CRLF there. They now ask whether the file is committed as LF (`scripts/tobSourceEol.ts`).
+- To judge in the playtest: surface foes are nearly all Trifling for armoured starts, while most bot delves ended on strata 2-4, often to foes rated Hopeless.
+
 Next: a full unassisted run before the next phase is chosen.
 
 Order: 16 changes combat fairness and 17 changes difficulty, so both come before adding companions, mods and items that would need rebalancing.

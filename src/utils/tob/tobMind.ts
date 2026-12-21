@@ -7,6 +7,16 @@
   hostXpStart?: number;
 }
 
+/** Psychic Glimmer that draws hunters, and the level below which none come. */
+export const GLIMMER_HUNTER_MIN_GLIMMER = 20;
+export const GLIMMER_HUNTER_MIN_LEVEL = 6;
+
+/** Odds that a new stratum holds a Glimmer hunter: 12% at level 6, 9% more each level, 48% from level 10. */
+export function getGlimmerHunterChance(glimmer: number, level: number): number {
+  if (glimmer < GLIMMER_HUNTER_MIN_GLIMMER || level < GLIMMER_HUNTER_MIN_LEVEL) return 0;
+  return Math.min(0.48, 0.12 + (level - GLIMMER_HUNTER_MIN_LEVEL) * 0.09);
+}
+
 /**
  * Promotes a wall, pillar, or vault door tile into a sentient, high-AV follower.
  */
