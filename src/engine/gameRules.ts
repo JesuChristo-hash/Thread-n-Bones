@@ -149,6 +149,18 @@ export const getWinTargetForLap = (finalBossesDefeated: number): number => {
   return 5;
 };
 
+/**
+ * How wounds behave. 'none': a normal run. 'wounds': New Game +, where losing blood starts you
+ * Bleeding Out. 'open': New Game ++ and beyond, where every duel begins already bleeding.
+ * The Open Veins vow brings each of these on one loop sooner.
+ */
+export type BleedRule = 'none' | 'wounds' | 'open';
+export const getBleedRule = (finalBossesDefeated: number, activeVows: VowId[] = []): BleedRule => {
+  const loops = finalBossesDefeated + (activeVows.includes('open_veins') ? 1 : 0);
+  if (loops >= 2) return 'open';
+  return loops === 1 ? 'wounds' : 'none';
+};
+
 export const getLapName = (finalBossesDefeated: number): string => {
   if (finalBossesDefeated >= 2) return 'New Game ++';
   if (finalBossesDefeated === 1) return 'New Game +';

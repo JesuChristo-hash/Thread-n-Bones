@@ -140,6 +140,7 @@ export default function EventScreens({ ctx }: { ctx: {
     handleStrikePact,
     pactChoices,
     pactNotice,
+    vesselChoices,
     handleSelectMapNode,
     hasMoreSigilsThanOriginal,
     hoarderSelectedIdx,
@@ -246,8 +247,12 @@ export default function EventScreens({ ctx }: { ctx: {
   const [eventDrag, setEventDrag] = React.useState<EventDragState | null>(null);
   const [eventHold, setEventHold] = React.useState<EventHoldState | null>(null);
   const [showPacts, setShowPacts] = React.useState(false);
+  const [vesselOpen, setVesselOpen] = React.useState(false);
   React.useEffect(() => {
-    if (ctx.screen !== 'EVENT_ITEMS') setShowPacts(false);
+    if (ctx.screen !== 'EVENT_ITEMS') {
+      setShowPacts(false);
+      setVesselOpen(false);
+    }
   }, [ctx.screen]);
   const [grimoireTab, setGrimoireTab] = React.useState<'vessels' | 'oaths'>('vessels');
   const eventDragRef = React.useRef<EventDragState | null>(null);
@@ -835,6 +840,8 @@ export default function EventScreens({ ctx }: { ctx: {
         const pactsOnOffer: BloodPactId[] = pactChoices || [];
         const pactsVisible = pactsOnOffer.length > 0 || Boolean(pactNotice);
         const underCounter = pactsVisible && showPacts;
+        const vessels: CardDef[] = vesselChoices || [];
+        const choosingVessel = vesselOpen && pactsOnOffer.includes('willing_vessel') && vessels.length > 0;
         const canAffordPact = pactsOnOffer.some(id => totalOverkillDamage >= BLOOD_PACTS[id].cost);
         const cannotBuyMore = (satchelFull || !canAffordAny || itemChoices.length === 0) && !canAffordPact;
 
@@ -964,7 +971,7 @@ export default function EventScreens({ ctx }: { ctx: {
                               key={label}
                               type="button"
                               aria-pressed={underCounter === below}
-                              onClick={() => setShowPacts(below)}
+                              onClick={() => { setShowPacts(below); setVesselOpen(false); }}
                               className={`px-3 py-1 rounded-[2px] border font-['Cinzel',_serif] text-xs uppercase tracking-[0.18em] transition-colors cursor-pointer ${
                                 underCounter === below
                                   ? 'border-[#b48844]/90 bg-[#2b1a10] text-[#f3dfb6]'
@@ -1000,9 +1007,37 @@ export default function EventScreens({ ctx }: { ctx: {
                     {underCounter ? (
                       <div className="w-full flex flex-col items-center gap-3">
                         <p className="h-5 font-['Cinzel',_serif] text-sm italic tracking-[0.06em] text-[#e5cfa8] text-center" aria-live="polite">
-                          {pactNotice || 'Blood for a promise. Each is struck once, and holds until the run ends.'}
+                          {choosingVessel
+                            ? 'Three stir in the jar. Only one may climb out.'
+                            : pactNotice || 'Blood for a promise. Each is struck once, and holds until the run ends.'}
                         </p>
-                        {pactsOnOffer.length === 0 ? (
+                        {choosingVessel ? (
+                          <div className="w-full flex flex-col items-center gap-3">
+                            <div className="flex items-start justify-center gap-8">
+                              {vessels.map((card, idx) => (
+                                <button
+                                  key={card.id || idx}
+                                  type="button"
+                                  data-vessel={idx}
+                                  aria-label={`Take ${getCardDisplayName(card.name)}`}
+                                  onClick={() => { handleStrikePact('willing_vessel', idx); setVesselOpen(false); }}
+                                  className="relative rounded-[3px] cursor-pointer transition-transform duration-200 hover:-translate-y-1.5 hover:drop-shadow-[0_0_14px_rgba(239,68,68,0.6)] focus-visible:-translate-y-1.5"
+                                >
+                                  <div className="pointer-events-none">
+                                    {renderCard(card, { isClickable: false, disableHoverScale: true })}
+                                  </div>
+                                </button>
+                              ))}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setVesselOpen(false)}
+                              className="px-4 py-1 rounded-[2px] border border-[#4a3322]/80 bg-[#140e0a]/80 text-[#b59c80] hover:text-[#f3dfb6] font-['Cinzel',_serif] text-xs uppercase tracking-[0.18em] cursor-pointer"
+                            >
+                              Not Yet
+                            </button>
+                          </div>
+                        ) : pactsOnOffer.length === 0 ? (
                           <div className="py-10 font-['Cinzel',_serif] text-base tracking-[0.14em] text-[#a89074]/80 italic">
                             Nothing left to promise.
                           </div>
@@ -1016,7 +1051,7 @@ export default function EventScreens({ ctx }: { ctx: {
                                   key={id}
                                   type="button"
                                   disabled={!canAfford}
-                                  onClick={() => handleStrikePact(id)}
+                                  onClick={() => (id === 'willing_vessel' ? setVesselOpen(true) : handleStrikePact(id))}
                                   className={`relative p-4 sm:p-5 rounded-[3px] border flex flex-col items-center justify-between text-center transition-all duration-200 overflow-hidden ${
                                     canAfford
                                       ? 'border-[#6e241d]/90 hover:border-[#ef4444] hover:-translate-y-1.5 shadow-[inset_0_12px_28px_rgba(0,0,0,0.85),0_12px_26px_rgba(0,0,0,0.9)] hover:shadow-[0_16px_34px_rgba(185,28,28,0.3)] group cursor-pointer'
@@ -1256,11 +1291,6 @@ export default function EventScreens({ ctx }: { ctx: {
                       <span className="px-2 lg:px-3 py-0.5 lg:py-1 rounded-[2px] bg-[#1a0d09]/92 border border-[#783422]/80 text-[10.5px] lg:text-[11px] font-mono font-bold uppercase tracking-[0.18em] lg:tracking-[0.22em] text-[#f2b886]">
                         Blessing: {campfireBuffType === 'attack' ? '+1 Power' : '+2 Health'}
                       </span>
-                      {activeVows.includes('no_safe_campfire') && (
-                        <span className="px-2 py-0.5 lg:py-1 rounded-[2px] border bg-[#240b09]/92 border-red-700/80 text-red-300 text-[10.5px] lg:text-[11px] font-mono font-bold uppercase tracking-[0.14em] lg:tracking-[0.18em]">
-                          Vow — Single Baptism Only
-                        </span>
-                      )}
                       {campfireStage > 0 && (
                         <span
                           className={`px-2 py-0.5 lg:py-1 rounded-[2px] border text-[10.5px] lg:text-[11px] font-mono font-bold uppercase tracking-[0.14em] lg:tracking-[0.18em] ${
@@ -1482,20 +1512,18 @@ export default function EventScreens({ ctx }: { ctx: {
 
                   {/* Action Buttons — pinned shrink-0 above bottom edge so NEVER clipped on mobile */}
                   <div className="relative z-30 flex flex-wrap items-center justify-center gap-2 lg:gap-3 shrink-0 pb-0.5">
-                    {!(campfireStage > 0 && activeVows.includes('no_safe_campfire')) && (
-                      <button
-                        data-campfire-action="baptize"
-                        onClick={applyCampfireWarm}
-                        disabled={campfireCardIdx === null || isEventBusy}
-                        className="px-4 lg:px-7 py-1.5 lg:py-2.5 rounded-[2px] bg-gradient-to-b from-[#3b1610] to-[#1d0a07] hover:from-[#521e15] hover:to-[#290e0a] active:translate-y-[1px] border border-[#b85b3d]/90 hover:border-[#eb8a64] text-[#f7d6bf] hover:text-white font-['Cinzel',_serif] font-bold text-[11.5px] lg:text-xs uppercase tracking-[0.15em] lg:tracking-[0.2em] cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed shadow-[0_8px_20px_rgba(0,0,0,0.88)] transition-all select-none"
-                      >
-                        {campfireHolding
-                          ? 'Submerging...'
-                          : campfireStage === 0
-                            ? `Baptize Creature (${campfireBuffType === 'attack' ? '+1 Power' : '+2 Health'})`
-                            : `Bathe Again (${campfireBuffType === 'attack' ? '+1 Power' : '+2 Health'})`}
-                      </button>
-                    )}
+                    <button
+                      data-campfire-action="baptize"
+                      onClick={applyCampfireWarm}
+                      disabled={campfireCardIdx === null || isEventBusy}
+                      className="px-4 lg:px-7 py-1.5 lg:py-2.5 rounded-[2px] bg-gradient-to-b from-[#3b1610] to-[#1d0a07] hover:from-[#521e15] hover:to-[#290e0a] active:translate-y-[1px] border border-[#b85b3d]/90 hover:border-[#eb8a64] text-[#f7d6bf] hover:text-white font-['Cinzel',_serif] font-bold text-[11.5px] lg:text-xs uppercase tracking-[0.15em] lg:tracking-[0.2em] cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed shadow-[0_8px_20px_rgba(0,0,0,0.88)] transition-all select-none"
+                    >
+                      {campfireHolding
+                        ? 'Submerging...'
+                        : campfireStage === 0
+                          ? `Baptize Creature (${campfireBuffType === 'attack' ? '+1 Power' : '+2 Health'})`
+                          : `Bathe Again (${campfireBuffType === 'attack' ? '+1 Power' : '+2 Health'})`}
+                    </button>
                     {campfireStage > 0 && (
                       <button
                         data-campfire-action="flee"

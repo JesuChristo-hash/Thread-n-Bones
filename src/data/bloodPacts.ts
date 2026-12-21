@@ -15,6 +15,8 @@ export interface BloodPactDef {
   name: string;
   cost: number;
   description: string;
+  /** Only worth selling while wounds can bleed. */
+  needsBleed?: boolean;
 }
 
 export const BLOOD_PACTS: Record<BloodPactId, BloodPactDef> = {
@@ -23,12 +25,14 @@ export const BLOOD_PACTS: Record<BloodPactId, BloodPactDef> = {
     name: 'Clotted Vein',
     cost: 60,
     description: 'Your wounds seep slowly. While you Bleed Out, the leak worsens only every other turn.',
+    needsBleed: true,
   },
   cauterized_heart: {
     id: 'cauterized_heart',
     name: 'Cauterized Heart',
     cost: 90,
-    description: 'The first turn you lose Blood in each duel opens no wound.',
+    description: 'The first wound of each duel sears shut, even one you began with.',
+    needsBleed: true,
   },
   standing_tithe: {
     id: 'standing_tithe',
@@ -52,9 +56,18 @@ export const BLOOD_PACTS: Record<BloodPactId, BloodPactDef> = {
     id: 'willing_vessel',
     name: 'A Willing Vessel',
     cost: 100,
-    description: 'A rare creature climbs out of the jar and joins your deck.',
+    description: 'Choose one of three rare creatures. It joins your deck at +1/+2 and costs nothing to play.',
   },
 };
+
+/** The rare creature A Willing Vessel hands over: stronger, and already paid for. */
+export const makeVessel = <T extends { attack: number; health: number; cost?: number; boneCost?: number }>(card: T): T => ({
+  ...card,
+  attack: card.attack + 1,
+  health: card.health + 2,
+  cost: 0,
+  boneCost: 0,
+});
 
 export const ALL_BLOOD_PACT_IDS = Object.keys(BLOOD_PACTS) as BloodPactId[];
 

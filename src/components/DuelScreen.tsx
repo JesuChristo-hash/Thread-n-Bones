@@ -7,7 +7,8 @@ import { TribeAttackVfx, type TribeStrikeEvent } from './TribeAttackVfx';
 import { ItemVfxOverlay, type ItemVfxEvent } from './ItemVfxOverlay';
 import { StageDepthPlaque, EffigySpecimenTag, EffigyInspectionPlaque, RitualSlateButton, RitualCardDeck } from './BattleFlankUI';
 import { ActMapData } from '../data/mapGenerator';
-import { getLapName, getWinTargetForLap } from '../engine/gameRules';
+import { getBleedRule, getLapName, getWinTargetForLap } from '../engine/gameRules';
+import type { VowId } from '../utils/seededRng';
 import { Flame, X, Layers, Menu } from 'lucide-react';
 import { Tribe, CardDef, Totem, GamePhase, BossCombatState, BASE, getSigilArtUrl, getArenaBackground, SIGIL_DESCRIPTIONS, getTutorialDialoguePosition, TRIBE_EMBROIDERY, ALL_CARD_LOOKUP, ItemId, ALL_ITEMS, cloneCard, getCardDisplayName } from '../data/gameData';
 import { ChiptuneAudio } from '../audio/ChiptuneAudio';
@@ -92,6 +93,7 @@ export interface DuelScreenCtx {
   bleedNext: number;
   bleedPulse: { id: number; oz: number };
   finalBossesDefeated: number;
+  activeVows: VowId[];
   shuntPulseId: number;
   shuntVentedOz: number;
   sigilBadges: Array<{ id: number; isPlayer: boolean; lane: number; text: string; tone: 'gold' | 'bone' | 'blood' | 'emerald' | 'violet'; }>;
@@ -207,6 +209,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
     bleedNext,
     bleedPulse,
     finalBossesDefeated,
+    activeVows,
     shuntPulseId,
     shuntVentedOz,
     sigilBadges,
@@ -795,7 +798,12 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                   </button>
                   <p className="text-[11.5px] leading-relaxed text-[#a98f6d]">
                     A new seed from Act I. Your deck, relics and blood come with you. Foes fight at full
-                    strength and take <span className="text-[#fecaca] font-bold">+{getWinTargetForLap(finalBossesDefeated)}</span> to fell; you still fall at -5.
+                    strength and take <span className="text-[#fecaca] font-bold">+{getWinTargetForLap(finalBossesDefeated)}</span> to fell; you still fall at -5.{' '}
+                    <span className="text-[#fecaca]">
+                      {getBleedRule(finalBossesDefeated, activeVows) === 'open'
+                        ? 'You begin every duel already Bleeding Out.'
+                        : 'Lose Blood in a duel and you Bleed Out, leaking more each turn.'}
+                    </span>
                   </p>
                 </div>
               </div>

@@ -254,17 +254,11 @@ export function useEventHandlers(ctx: EventHandlersCtx) {
       return;
     }
 
-    const noSafeCampfire = activeVowsRef.current.includes('no_safe_campfire');
-    if (noSafeCampfire && campfireStage > 0) {
-      setIsEventBusy(false);
-      return;
-    }
-    const isPerilousFirstDip = false;
     const isSecondDip = campfireStage > 0;
     const buffType = campfireBuffType;
     const safe = isCampfireSafe;
 
-    const devourChance = isPerilousFirstDip ? 0.35 : isSecondDip && !safe ? 0.50 : 0;
+    const devourChance = isSecondDip && !safe ? 0.50 : 0;
     const willDevour = devourChance > 0 && getEventRng(`campfire:devour:${campfireStage}`)() < devourChance;
 
     setCampfireHolding(true);
@@ -287,13 +281,9 @@ export function useEventHandlers(ctx: EventHandlersCtx) {
           setCampfireAnimState('idle');
           setModalAlert({
             title: "DROWNED BY THE ZEALOT",
-            message: isPerilousFirstDip
-              ? (poisonedSurvivors
-                  ? `Under the Vow of Boiling Zeal, the Zealot plunged ${getCardDisplayName(targetCard.name)} into the font on the first dip—yet its Unholy Crest poisoned the flock!`
-                  : `Under the Vow of Boiling Zeal, the Zealot snatched ${getCardDisplayName(targetCard.name)} into the boiling blood on the very first dip!`)
-              : (poisonedSurvivors
+            message: poisonedSurvivors
                   ? `The Zealot plunged the ${getCardDisplayName(targetCard.name)} into the boiling blood! In its demise, its Unholy Crest cursed the Zealot's flock.`
-                  : `The Zealot plunged the ${getCardDisplayName(targetCard.name)} into the boiling blood! You watch helplessly...`),
+                  : `The Zealot plunged the ${getCardDisplayName(targetCard.name)} into the boiling blood! You watch helplessly...`,
             isWin: false,
             btnText: "Flee the Chapel",
             onAction: () => {
@@ -315,7 +305,7 @@ export function useEventHandlers(ctx: EventHandlersCtx) {
       if (!isSecondDip) {
         setCampfireStage(1);
         triggerSfx('play');
-        addLog(isPerilousFirstDip ? `${getCardDisplayName(targetCard.name)} survived the perilous first baptism.` : `Warmed ${getCardDisplayName(targetCard.name)} safely.`);
+        addLog(`Warmed ${getCardDisplayName(targetCard.name)} safely.`);
         scheduleEventTimer(() => {
           setCampfireAnimState('idle');
           setIsEventBusy(false);

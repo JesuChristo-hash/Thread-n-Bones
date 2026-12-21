@@ -283,13 +283,6 @@ export default function DeckSelectScreen({
             <circle cx="20" cy="26" r="1" fill={stroke} />
           </svg>
         );
-      case 'no_safe_campfire':
-        return (
-          <svg viewBox="0 0 40 40" className="w-8 h-8" fill="none" stroke={stroke} strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M20 6 C23 12, 28 15, 27 22 C26 27, 22 30, 20 30 C17 30, 13 26, 14 21 C15 17, 18 14, 17 11 C19 12, 20 9, 20 6 Z" fill={accent} />
-            <path d="M11 33 L29 29 M11 29 L29 33" />
-          </svg>
-        );
       case 'forced_hand':
         return (
           <svg viewBox="0 0 40 40" className="w-8 h-8" fill="none" stroke={stroke} strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
@@ -338,6 +331,14 @@ export default function DeckSelectScreen({
           <svg viewBox="0 0 40 40" className="w-8 h-8" fill="none" stroke={stroke} strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
             <path d="M20 8 C25 16, 28 20, 28 24.5 C28 29, 24.4 32, 20 32 C15.6 32, 12 29, 12 24.5 C12 20, 15 16, 20 8 Z" fill={accent} />
             <path d="M16 18 L22 23 L18 28" stroke="#ef4444" strokeWidth="1.6" />
+          </svg>
+        );
+      case 'open_veins':
+        return (
+          <svg viewBox="0 0 40 40" className="w-8 h-8" fill="none" stroke={stroke} strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M7 14 C13 9, 27 9, 33 14 C27 20, 13 20, 7 14 Z" fill={accent} />
+            <path d="M12 9.5 L13.5 12 M20 7.5 V10.5 M28 9.5 L26.5 12" />
+            <path d="M15 18.5 V25 M20 19 V32 M25 18.5 V27" stroke="#ef4444" strokeWidth="1.8" />
           </svg>
         );
       case 'too_fast_too_soon':

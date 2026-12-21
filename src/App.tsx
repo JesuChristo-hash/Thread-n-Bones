@@ -7,7 +7,7 @@ import React, { useState, useEffect, useRef, useCallback, type JSX } from 'react
 
 import MapScreen from './components/MapScreen';
 import { TalismanEye, BattleTransitionOverlay, SmokeTransitionOverlay } from './components/TransitionOverlays';
-import { isCardNamed, getStageBgClass, applyBegottenStamp, buildStrikeTargets, isLeftFacingCard, calculateGrade, isStarterDraftEligible, getWinTargetForLap, getBaseSigilCount, hasMoreSigilsThanOriginal, getBloodToBoneCost, getBoneToBloodCost, canAnvilBloodToBone, canAnvilHollow } from './engine/gameRules';
+import { isCardNamed, getStageBgClass, applyBegottenStamp, buildStrikeTargets, isLeftFacingCard, calculateGrade, isStarterDraftEligible, getBleedRule, getWinTargetForLap, getBaseSigilCount, hasMoreSigilsThanOriginal, getBloodToBoneCost, getBoneToBloodCost, canAnvilBloodToBone, canAnvilHollow } from './engine/gameRules';
 export { getStageBgClass };
 import CardView, { type RenderCardOptions } from './components/CardView';
 import ActWeather from './components/ActWeather';
@@ -62,6 +62,7 @@ import {
   NO_BLEED,
   advanceBleed,
   arePactsOffered,
+  makeVessel,
   type BleedState,
   type BloodPactId,
 } from './data/bloodPacts';
@@ -1753,6 +1754,7 @@ export default function App() {
   const [itemChoices, setItemChoices] = useState<ItemId[]>([]);
   const [pactChoices, setPactChoices] = useState<BloodPactId[]>([]);
   const [pactNotice, setPactNotice] = useState<string | null>(null);
+  const [vesselChoices, setVesselChoices] = useState<CardDef[]>([]);
   const [cacheConsolationCard, setCacheConsolationCard] = useState<CardDef | null>(null);
   const [hasPurchasedItemThisEvent, setHasPurchasedItemThisEvent] = useState<boolean>(false);
 
@@ -1766,19 +1768,30 @@ export default function App() {
       'large_matchbook',
       'coin_purse',
       'loaded_die',
-      'bronze_acorn',
-      'wax_tourniquet'
+      'bronze_acorn'
     ];
+    // Nothing that binds a wound is sold in a run where wounds never bleed
+    const canBleed = getBleedRule(runStatsRef.current.finalBossesDefeated, activeVowsRef.current) !== 'none';
+    if (canBleed) pool.push('wax_tourniquet');
     const shuffled = seededShuffle(pool, getEventRng('items:pool')).slice(0, 3);
     setItemChoices(shuffled);
     const act = actMapRef.current?.act ?? stage;
-    const unstruck = ALL_BLOOD_PACT_IDS.filter(id => !bloodPactsRef.current.includes(id));
+    const unstruck = ALL_BLOOD_PACT_IDS.filter(
+      id => !bloodPactsRef.current.includes(id) && (canBleed || !BLOOD_PACTS[id].needsBleed)
+    );
     setPactChoices(
       arePactsOffered(act, runStatsRef.current.finalBossesDefeated)
         ? seededShuffle(unstruck, getEventRng('items:pacts')).slice(0, 3)
         : []
     );
     setPactNotice(null);
+    // Free creatures make a poor prize for a pact whose gift is a free creature
+    const vesselRng = getEventRng('items:vessel');
+    setVesselChoices(
+      seededShuffle(RARE_CARD_POOL.filter(c => (c.cost || 0) + (c.boneCost || 0) > 0), vesselRng)
+        .slice(0, 3)
+        .map(c => makeVessel(applyBloodFamineIfActive(transformAmorphous(cloneCard(c, ouroborosBuffs), vesselRng))))
+    );
     setScreen('EVENT_ITEMS');
   };
 
@@ -1809,7 +1822,7 @@ export default function App() {
     addLog(`Extracted ${ALL_ITEMS[selectedId].name} for ${cost} oz of blood.`);
   };
 
-  const handleStrikePact = (id: BloodPactId) => {
+  const handleStrikePact = (id: BloodPactId, vesselIdx = 0) => {
     const pact = BLOOD_PACTS[id];
     if (bloodPactsRef.current.includes(id) || totalOverkillDamage < pact.cost) return;
 
@@ -1820,9 +1833,8 @@ export default function App() {
       masterDeckRef.current = nextDeck;
       notice = 'The Red Litany is sung. Every creature in your deck gains +1 Health.';
     } else if (id === 'willing_vessel') {
-      const rng = getEventRng('items:vessel');
-      const rolled = RARE_CARD_POOL[Math.floor(rng() * RARE_CARD_POOL.length)];
-      const vessel = applyBloodFamineIfActive(transformAmorphous(cloneCard(rolled, ouroborosBuffs), rng));
+      const vessel = vesselChoices[vesselIdx];
+      if (!vessel) return;
       const nextDeck = [...masterDeckRef.current, vessel];
       setMasterDeck(nextDeck);
       masterDeckRef.current = nextDeck;
@@ -2198,8 +2210,10 @@ export default function App() {
     setBleedPulse({ id: 0, oz: 0 });
   }, []);
 
-  const openBleed = (openedTurn: number) => {
+  const openBleed = (openedTurn: number, atDuelStart = false) => {
     if (isTutorialDuel || bleedRef.current.next > 0) return;
+    const rule = getBleedRule(runStatsRef.current.finalBossesDefeated, activeVowsRef.current);
+    if (rule === 'none' || (atDuelStart && rule !== 'open')) return;
     if (bloodPactsRef.current.includes('cauterized_heart')) {
       if (sparedWoundTurnRef.current === null) {
         sparedWoundTurnRef.current = openedTurn;
@@ -2209,7 +2223,11 @@ export default function App() {
     }
     bleedRef.current = { ...NO_BLEED, next: 1, openedTurn };
     setBleedNext(1);
-    addLog("First blood is lost and the wound will not close. End this next turn, or begin to Bleed Out.");
+    addLog(
+      atDuelStart
+        ? "Your old wounds never closed. You begin this duel already Bleeding Out."
+        : "First blood is lost and the wound will not close. End this next turn, or begin to Bleed Out."
+    );
   };
 
   // Spends the pending leak and arms the next. Returns the ounces lost and what the next turn will take.
@@ -3402,6 +3420,7 @@ export default function App() {
     flockNoStartingSquirrel,
     applyBloodPacts,
     bloodPactsRef,
+    openBleed,
     flockNoStartingSquirrelRef,
     flockScaleDebtBattles,
     flockScaleDebtBattlesRef,
@@ -4348,6 +4367,7 @@ export default function App() {
               handleStrikePact,
               pactChoices,
               pactNotice,
+              vesselChoices,
               handleSelectMapNode,
               hasMoreSigilsThanOriginal,
               hoarderSelectedIdx,
@@ -4655,6 +4675,7 @@ export default function App() {
             bleedNext,
             bleedPulse,
             finalBossesDefeated: runStats.finalBossesDefeated,
+            activeVows,
             shuntPulseId,
             shuntVentedOz,
             sigilBadges,

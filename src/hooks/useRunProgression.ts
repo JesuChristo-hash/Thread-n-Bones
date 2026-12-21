@@ -2,11 +2,11 @@ import React, { useCallback } from 'react';
 import type { BossAftermath, RunSaveData } from '../App';
 import type { FlockOptionId } from '../App';
 import { sanitizeBloodPacts, type BloodPactId } from '../data/bloodPacts';
-import { applyBegottenStamp, getEnemyAttackCaps, getLapName, getWinTargetForLap, isStarterDraftEligible } from '../engine/gameRules';
+import { applyBegottenStamp, getBleedRule, getEnemyAttackCaps, getLapName, getWinTargetForLap, isStarterDraftEligible } from '../engine/gameRules';
 import type { NachtCoopConfig } from '../utils/nachtCoop';
 import { ActMapData, generateActMap, getBossForAct, getOrInitBossOrder } from '../data/mapGenerator';
 import type { ActBossType } from '../data/mapGenerator';
-import { createSeededRng, deriveNextRunSeed, generateRandomSeed, normalizeSeed, type VowId } from '../utils/seededRng';
+import { RITUAL_VOW_MAP, createSeededRng, deriveNextRunSeed, generateRandomSeed, normalizeSeed, type VowId } from '../utils/seededRng';
 import { Tribe, CardDef, Totem, GamePhase, ScreenState, RunStats, BossCombatState, TOKEN_SQUIRREL, TOKEN_PELT, CARD_STONE_WALL, CARD_FELLED_TREE, MAIN_DECK_POOL, ALL_CARD_LOOKUP, ItemId, WOODCARVER_BOSS_TOTEM_SIGILS, ENEMY_MAIN_DECK_POOL, cloneCard, transformAmorphous, applyPlayerTotem, getSigilDisplayName, cardMatchesTribe } from '../data/gameData';
 import { ChiptuneAudio } from '../audio/ChiptuneAudio';
 import { readMegastructureLockSync } from '../utils/megastructureLock';
@@ -49,6 +49,7 @@ export interface RunProgressionCtx {
   flockNoStartingSquirrel: boolean;
   flockNoStartingSquirrelRef: React.MutableRefObject<boolean>;
   applyBloodPacts: (next: BloodPactId[]) => void;
+  openBleed: (openedTurn: number, atDuelStart?: boolean) => void;
   bloodPactsRef: React.MutableRefObject<BloodPactId[]>;
   flockScaleDebtBattles: number;
   flockScaleDebtBattlesRef: React.MutableRefObject<number>;
@@ -230,6 +231,7 @@ export function useRunProgression(ctx: RunProgressionCtx) {
     flockNoStartingSquirrelRef,
     applyBloodPacts,
     bloodPactsRef,
+    openBleed,
     flockScaleDebtBattles,
     flockScaleDebtBattlesRef,
     flockSquirrelHealthBonus,
@@ -465,7 +467,9 @@ export function useRunProgression(ctx: RunProgressionCtx) {
       }
 
       const restoredSeed = data.runSeed || data.actMap?.seed || '';
-      const restoredVows: VowId[] = Array.isArray(data.activeVows) ? data.activeVows : [];
+      const restoredVows: VowId[] = Array.isArray(data.activeVows)
+        ? data.activeVows.filter(id => RITUAL_VOW_MAP[id]) // drops vows that no longer exist
+        : [];
       setRunSeed(restoredSeed);
       runSeedRef.current = restoredSeed;
       setActiveVows(restoredVows);
@@ -1275,6 +1279,7 @@ export function useRunProgression(ctx: RunProgressionCtx) {
 
     setTurnNumber(1);
     resetArterialShunt();
+    openBleed(1, true); // New Game ++ begins every duel with the wound open
     setScreen('DUEL');
   };
 
@@ -1612,6 +1617,11 @@ export function useRunProgression(ctx: RunProgressionCtx) {
     actMapRef.current = actOneMap;
     setCurrentStageName(actOneMap.actTitle);
     addLog(`=== ${getLapName(lap).toUpperCase()} === A new world opens on seed ${nextSeed}. Every foe now takes ${getWinTargetForLap(lap)} Blood to fell.`);
+    addLog(
+      getBleedRule(lap, activeVowsRef.current) === 'open'
+        ? "Your wounds no longer close. You will begin every duel already Bleeding Out."
+        : "Your wounds no longer close on their own. Lose Blood in a duel and you will Bleed Out."
+    );
     setActCutscene(1);
     setScreen('EVENT_CROSSROADS');
   };

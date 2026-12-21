@@ -1,6 +1,5 @@
 export type VowId =
   | 'weathered_tablet'
-  | 'no_safe_campfire'
   | 'forced_hand'
   | 'thinner_draft'
   | 'heavier_scale_debt'
@@ -8,6 +7,7 @@ export type VowId =
   | 'swarming_dark'
   | 'blood_famine'
   | 'all_elite_row2'
+  | 'open_veins'
   | 'too_fast_too_soon';
 
 export interface RitualVowDef {
@@ -29,16 +29,8 @@ export const RITUAL_VOWS: RitualVowDef[] = [
     scoreBonus: 10,
   },
   {
-    id: 'no_safe_campfire',
-    numeral: 'II',
-    name: 'Boiling Zeal',
-    shortTag: '1 Baptism Only',
-    desc: 'The Zealot will not lose his flock again; second immersions are forbidden.',
-    scoreBonus: 25,
-  },
-  {
     id: 'forced_hand',
-    numeral: 'III',
+    numeral: 'II',
     name: 'Forced Hand',
     shortTag: 'Predestined Path',
     desc: 'Your route across each Act tablet is carved in advance; branching forks are sealed.',
@@ -46,7 +38,7 @@ export const RITUAL_VOWS: RitualVowDef[] = [
   },
   {
     id: 'thinner_draft',
-    numeral: 'IV',
+    numeral: 'III',
     name: 'Lean Offering',
     shortTag: 'Thinner Draft',
     desc: 'Draft pool shrinks to 5 cards with 1 fewer Pelt trade.',
@@ -54,7 +46,7 @@ export const RITUAL_VOWS: RitualVowDef[] = [
   },
   {
     id: 'heavier_scale_debt',
-    numeral: 'V',
+    numeral: 'IV',
     name: 'Sanguine Debt',
     shortTag: 'Runnel Debt -1',
     desc: 'Begin every duel drained of -1 Oz of Blood in the Vial.',
@@ -62,7 +54,7 @@ export const RITUAL_VOWS: RitualVowDef[] = [
   },
   {
     id: 'empty_satchel',
-    numeral: 'VI',
+    numeral: 'V',
     name: 'Empty Satchel',
     shortTag: 'Barren Satchel',
     desc: 'Begin with no starting relics, and Merchant relics cost 1.5x Blood.',
@@ -70,15 +62,15 @@ export const RITUAL_VOWS: RitualVowDef[] = [
   },
   {
     id: 'swarming_dark',
-    numeral: 'VII',
+    numeral: 'VI',
     name: 'Swarming Dark',
     shortTag: '+1 Foe Queued',
-    desc: 'Standard duels are significantly more perilous; .',
+    desc: 'Standard duels are significantly more perilous; one more foe is always waiting.',
     scoreBonus: 35,
   },
   {
     id: 'blood_famine',
-    numeral: 'VIII',
+    numeral: 'VII',
     name: 'Blood Famine',
     shortTag: 'Frail Recruits',
     desc: 'Every creature added to your deck after the opening draft enters with -1 Health (min 1).',
@@ -86,11 +78,19 @@ export const RITUAL_VOWS: RitualVowDef[] = [
   },
   {
     id: 'all_elite_row2',
-    numeral: 'IX',
+    numeral: 'VIII',
     name: 'Bloodied Vanguard',
     shortTag: 'Cursed Foes',
     desc: 'Every non-boss encounter and every Boss except The Weaver wields an active Effigy.',
     scoreBonus: 45,
+  },
+  {
+    id: 'open_veins',
+    numeral: 'IX',
+    name: 'Open Veins',
+    shortTag: 'Bleed Out',
+    desc: 'Lost Blood makes you Bleed Out even in a first run; New Game + duels begin already bleeding.',
+    scoreBonus: 60,
   },
   {
     id: 'too_fast_too_soon',
