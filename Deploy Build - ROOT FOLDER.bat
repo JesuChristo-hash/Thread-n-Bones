@@ -1,45 +1,51 @@
 @echo off
 setlocal
+:: Double-click launcher for deploy.sh. All the deploy steps and safety checks live there;
+:: do not add git push commands here.
+cd /d "%~dp0"
 
-:: 1. Lock down the custom domain (avoids trailing spaces)
-if not exist public mkdir public
-(echo www.myfriendsaretulpas.com)>public\CNAME
-
-:: 2. Compile production bundle
-echo [*] Building client bundle...
-call npm run build
-if %ERRORLEVEL% NEQ 0 (
-    echo [!] Build failed. Halting deployment.
+if not exist deploy.sh (
+    echo [!] deploy.sh is not in this folder. Nothing was deployed.
     pause
-    exit /b %ERRORLEVEL%
+    exit /b 1
 )
 
-:: 3. Ship static assets to gh-pages
-echo [*] Deploying dist to gh-pages...
-cd dist
-git init -q
-git checkout -B gh-pages -q
-git add -A
-git commit -m "deploy: nightly update" -q
-git push -f https://github.com/JesuChristo-hash/Sacrificial-Scales.git gh-pages
-if %ERRORLEVEL% NEQ 0 (
-    echo [!] Failed to push to gh-pages. Halting deployment.
-    cd ..
-    pause
-    exit /b %ERRORLEVEL%
+:: Find Git Bash next to git itself, so Windows' own WSL bash is never picked up.
+set "GITBASH="
+for /f "delims=" %%G in ('where git 2^>nul') do (
+    if not defined GITBASH if exist "%%~dpG..\bin\bash.exe" set "GITBASH=%%~dpG..\bin\bash.exe"
+    if not defined GITBASH if exist "%%~dpG..\..\bin\bash.exe" set "GITBASH=%%~dpG..\..\bin\bash.exe"
 )
-cd ..
-
-:: 4. Back up source code to main (force overwrite remote)
-echo [*] Syncing source code to origin/main (forced)...
-git add .
-git commit -m "chore: sync stable build" -q
-git push -f origin main
-if %ERRORLEVEL% NEQ 0 (
-    echo [!] Failed to force push to origin/main.
+if not defined GITBASH (
+    echo [!] Git Bash was not found. Nothing was deployed.
     pause
-    exit /b %ERRORLEVEL%
+    exit /b 1
 )
 
-echo [✓] Deployment complete. Site will reflect changes shortly.
+set "BRANCH="
+for /f "delims=" %%B in ('git branch --show-current 2^>nul') do set "BRANCH=%%B"
+if not "%BRANCH%"=="main" (
+    echo [!] You are on branch "%BRANCH%", not main. Nothing was deployed.
+    pause
+    exit /b 1
+)
+
+echo This builds the game, puts it live on www.myfriendsaretulpas.com,
+echo and commits and pushes everything in this folder to main:
+echo.
+git status --short
+echo.
+set "ANSWER="
+set /p "ANSWER=Deploy now? Type Y and press Enter: "
+if /i not "%ANSWER%"=="Y" (
+    echo Cancelled. Nothing was deployed.
+    pause
+    exit /b 0
+)
+
+"%GITBASH%" ./deploy.sh
+set "RESULT=%ERRORLEVEL%"
+echo.
+if not "%RESULT%"=="0" echo [!] Deploy stopped with an error. Read the message above.
 pause
+exit /b %RESULT%
