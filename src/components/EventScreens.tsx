@@ -1,5 +1,8 @@
 import { createPortal } from 'react-dom';
 
+// The deck view enlarges the chosen card so its art can be studied up close.
+const DECK_PREVIEW_SCALE = 2.4;
+
 // The game stage is scaled with a CSS transform, so fixed ghosts portaled to <body> apply the stage scale themselves.
 const getStageScale = (): number => {
   const el = typeof document !== 'undefined' ? document.getElementById('game-container') : null;
@@ -6100,13 +6103,13 @@ export default function EventScreens({ ctx }: { ctx: {
                 /* Two-Column Split: Scrollable Deck Tray Left, Enlarged Specimen & Crests Right */
                 <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
                   {/* Left Column: Recessed Carved-Obsidian Vessel Tray */}
-                  <div className="relative lg:col-span-7 min-h-0 flex flex-col bg-[#080505]/78 border border-[#4a3524]/75 shadow-[inset_0_4px_18px_rgba(0,0,0,0.95)] overflow-hidden">
+                  <div className="relative lg:col-span-6 min-h-0 flex flex-col bg-[#080505]/78 border border-[#4a3524]/75 shadow-[inset_0_4px_18px_rgba(0,0,0,0.95)] overflow-hidden">
                     <span className="pointer-events-none absolute top-1 left-1 w-2.5 h-2.5 border-t border-l border-[#b08749]/60 z-10" />
                     <span className="pointer-events-none absolute top-1 right-1 w-2.5 h-2.5 border-t border-r border-[#b08749]/60 z-10" />
                     <span className="pointer-events-none absolute bottom-1 left-1 w-2.5 h-2.5 border-b border-l border-[#b08749]/60 z-10" />
                     <span className="pointer-events-none absolute bottom-1 right-1 w-2.5 h-2.5 border-b border-r border-[#b08749]/60 z-10" />
 
-                    <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5">
+                    <div className="flex-1 min-h-0 overflow-y-auto p-3">
                       <div className="flex flex-wrap gap-3.5 justify-center content-start">
                         {masterDeck.map((c, idx) => {
                           const isSelected = activeDetailCard?.id === c.id || (!selectedDeckCardDetail && idx === 0);
@@ -6132,19 +6135,19 @@ export default function EventScreens({ ctx }: { ctx: {
                   </div>
 
                   {/* Right Column: Enlarged Specimen Pedestal & Bound Crest Inscriptions */}
-                  <div className="relative lg:col-span-5 min-h-0 flex flex-col justify-between bg-[#090505]/84 border border-[#4a3524]/80 p-5 shadow-[inset_0_4px_18px_rgba(0,0,0,0.95)] overflow-hidden">
+                  <div className="relative lg:col-span-6 min-h-0 flex flex-col justify-between bg-[#090505]/84 border border-[#4a3524]/80 p-5 shadow-[inset_0_4px_18px_rgba(0,0,0,0.95)] overflow-hidden">
                     <span className="pointer-events-none absolute top-1 left-1 w-2.5 h-2.5 border-t border-l border-[#b08749]/60 z-10" />
                     <span className="pointer-events-none absolute top-1 right-1 w-2.5 h-2.5 border-t border-r border-[#b08749]/60 z-10" />
                     <span className="pointer-events-none absolute bottom-1 left-1 w-2.5 h-2.5 border-b border-l border-[#b08749]/60 z-10" />
                     <span className="pointer-events-none absolute bottom-1 right-1 w-2.5 h-2.5 border-b border-r border-[#b08749]/60 z-10" />
 
                     {activeDetailCard ? (
-                      <>
+                      <div className="flex-1 min-h-0 flex gap-4 items-center">
                         {/* Specimen Pedestal with Engraved Brass Ritual Halo */}
-                        <div className="shrink-0 flex flex-col items-center justify-center py-12 relative">
+                        <div className="shrink-0 relative flex items-center justify-center" style={{ width: 112 * DECK_PREVIEW_SCALE, height: 160 * DECK_PREVIEW_SCALE }}>
                           <div
                             aria-hidden="true"
-                            className="pointer-events-none absolute w-60 h-60 rounded-full"
+                            className="pointer-events-none absolute w-[320px] h-[320px] rounded-full"
                             style={{
                               background:
                                 'radial-gradient(circle, rgba(185,28,28,0.22) 0%, rgba(196,154,92,0.12) 45%, transparent 72%)',
@@ -6152,19 +6155,20 @@ export default function EventScreens({ ctx }: { ctx: {
                           />
                           <svg
                             viewBox="0 0 180 180"
-                            className="pointer-events-none absolute w-60 h-60 opacity-35"
+                            className="pointer-events-none absolute w-[320px] h-[320px] opacity-35"
                             aria-hidden="true"
                           >
                             <circle cx="90" cy="90" r="78" fill="none" stroke="#c49a5c" strokeWidth="0.9" strokeDasharray="3 4" />
                             <circle cx="90" cy="90" r="66" fill="none" stroke="#991b1b" strokeWidth="0.7" />
                           </svg>
-                          <div className="relative z-10 scale-[1.5] transform transition-transform drop-shadow-[0_14px_22px_rgba(0,0,0,0.92)]">
+                          <div style={{ transform: `scale(${DECK_PREVIEW_SCALE})` }} className="relative z-10 transition-transform drop-shadow-[0_14px_22px_rgba(0,0,0,0.92)]">
                             {renderCard(activeDetailCard, { showCost: true, isClickable: false, disableHoverScale: true })}
                           </div>
                         </div>
 
+                        <div className="flex-1 min-w-0 self-stretch min-h-0 flex flex-col">
                         {/* Vessel Title, Lineage & Sculpted Stat Cartouche */}
-                        <div className="shrink-0 border-t border-b border-[#4a3524]/70 py-2.5 my-2.5 flex items-center justify-between gap-2 text-left">
+                        <div className="shrink-0 border-b border-[#4a3524]/70 pb-2.5 mb-2.5 flex flex-col items-start gap-2 text-left">
                           <div>
                             <h2
                               className="text-lg font-['Cinzel',_serif] font-bold uppercase tracking-[0.16em] text-[#f3dfb8]"
@@ -6228,7 +6232,8 @@ export default function EventScreens({ ctx }: { ctx: {
                             </div>
                           )}
                         </div>
-                      </>
+                        </div>
+                      </div>
                     ) : (
                       <div className="flex-1 flex items-center justify-center font-['Cinzel',_serif] italic text-sm text-[#8a7257]">
                         No creatures bound.
