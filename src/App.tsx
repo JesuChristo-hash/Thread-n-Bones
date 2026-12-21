@@ -176,7 +176,7 @@ import {
   type PersistentArchive,
 } from './data/archive';
 import { isAscendedArchive } from './data/achievements';
-import { LINEAGE_UNLOCK_NOTICES } from './data/lineages';
+import { LINEAGE_UNLOCK_NOTICES, PACK_HUNGER_COLOSSUS_COST } from './data/lineages';
 import AchievementToast, { toToastPayload, type AchievementToastPayload } from './components/AchievementToast';
 import { ArchiveModal } from './components/ArchiveModal';
 const chiptuneAudio = ChiptuneAudio;
@@ -2998,7 +2998,9 @@ export default function App() {
       };
 
       const nextForm = RED_EVOLUTION_CHAIN[card.name];
-      const requiredBattles = card.name === "Red Stray" ? 2 : 3;
+      // Pack Hunger (Scavengers): every stage comes one duel sooner
+      const packHunger = selectedLineageRef.current === 'skeleton';
+      const requiredBattles = (card.name === "Red Stray" ? 2 : 3) - (packHunger ? 1 : 0);
       if (battles >= requiredBattles && nextForm) {
         const template = ALL_CARD_LOOKUP[nextForm] || MAIN_DECK_POOL.find(p => p.name === nextForm);
         if (template) {
@@ -3017,6 +3019,7 @@ export default function App() {
           const transferredSigils = (card.sigils || []).filter((s: any) => !prevBaseSigils.includes(s));
           evolved.sigils = Array.from(new Set([...(template.sigils || []), ...transferredSigils]));
 
+          if (packHunger && nextForm === 'Red Colossus') evolved.cost = PACK_HUNGER_COLOSSUS_COST;
           evolved.wasPlayedThisDuel = false;
           (evolved as any).battlesPlayed = 0;
           addLog(`The carnage transformed your ${getCardDisplayName(card.name)} into ${getCardDisplayName(nextForm)}!`);
@@ -3170,7 +3173,6 @@ export default function App() {
 
   const { executeCombatPhase } = useCombatEngine({
     activeTotem,
-    selectedLineageRef,
     activeVowsRef,
     addLog,
     animateAttackLunge,

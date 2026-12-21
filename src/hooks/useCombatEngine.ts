@@ -5,7 +5,6 @@ import { Tribe, CardDef, Totem, GamePhase, RunStats, BossCombatState, TOKEN_TAIL
 import { ChiptuneAudio } from '../audio/ChiptuneAudio';
 
 export interface CombatEngineCtx {
-  selectedLineageRef: React.MutableRefObject<string | null>;
   activeTotem: Totem;
   activeVowsRef: React.MutableRefObject<VowId[]>;
   audioEnabled: boolean;
@@ -137,7 +136,6 @@ const BLEED_OUT_QUOTES = [
 export function useCombatEngine(ctx: CombatEngineCtx) {
   const {
     activeTotem,
-    selectedLineageRef,
     activeVowsRef,
     addLog,
     animateAttackLunge,
@@ -795,11 +793,6 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
                   addLog(`Bonepicker gained 1 Bone from the slaughter.`);
                 }
               });
-              if (selectedLineageRef.current === 'skeleton') {
-                currBones += 1;
-                setBones(currBones);
-                addLog('Carrion Feast: the Scavengers pick 1 Bone from the fallen.');
-              }
 
               if (pCard.health > 0 && pCard.sigils.includes('Bloodlust')) {
                 await triggerSigilJitter(true, lane);
@@ -886,11 +879,6 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
                           addLog(`Bonepicker gained 1 Bone from the slaughter.`);
                         }
                       });
-                      if (selectedLineageRef.current === 'skeleton') {
-                        currBones += 1;
-                        setBones(currBones);
-                        addLog('Carrion Feast: the Scavengers pick 1 Bone from the fallen.');
-                      }
                     } else {
                       setEnemyQueue([...currEQueue]);
                     }

@@ -8,7 +8,7 @@ import { ActMapData, generateActMap, getBossForAct, getOrInitBossOrder } from '.
 import type { ActBossType } from '../data/mapGenerator';
 import { RITUAL_VOW_MAP, createSeededRng, deriveNextRunSeed, generateRandomSeed, normalizeSeed, type VowId } from '../utils/seededRng';
 import { Tribe, CardDef, Totem, GamePhase, ScreenState, RunStats, BossCombatState, TOKEN_SQUIRREL, TOKEN_PELT, CARD_STONE_WALL, CARD_FELLED_TREE, MAIN_DECK_POOL, ALL_CARD_LOOKUP, ItemId, WOODCARVER_BOSS_TOTEM_SIGILS, ENEMY_MAIN_DECK_POOL, cloneCard, transformAmorphous, applyPlayerTotem, getSigilDisplayName, cardMatchesTribe } from '../data/gameData';
-import { LINEAGE_STARTERS, inferLineageFromDeck } from '../data/lineages';
+import { LINEAGE_STARTERS, PACK_HUNGER_COLOSSUS_COST, inferLineageFromDeck } from '../data/lineages';
 import { ChiptuneAudio } from '../audio/ChiptuneAudio';
 import { readMegastructureLockSync } from '../utils/megastructureLock';
 import { type PersistentArchive } from '../data/archive';
@@ -724,6 +724,8 @@ export function useRunProgression(ctx: RunProgressionCtx) {
         (cloned as any).masterId = (c as any).masterId || c.id;
         // Thick Hide: lasts only for this duel's copy, never the master deck
         if (lineage === 'witchcraft' && cardMatchesTribe(cloned, 'Hooved')) cloned.health = (cloned.health || 1) + 1;
+        // Pack Hunger, for a Colossus that reached the deck some other way
+        if (lineage === 'skeleton' && cloned.name === 'Red Colossus') cloned.cost = Math.min(cloned.cost ?? 4, PACK_HUNGER_COLOSSUS_COST);
         return cloned;
       }),
       duelRng
