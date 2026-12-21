@@ -407,6 +407,34 @@ export default function ScrabbleScreen({ onExit, initialRoomCode }: ScrabbleScre
     }
   }, [initialRoomCode, openRoomByCode]);
 
+  // Auto-register push subscription for this room & auto-sync board on mobile app resume
+  useEffect(() => {
+    if (mode !== 'ONLINE' || !roomCode) return;
+    if (notifyEnabled && 'Notification' in window && Notification.permission === 'granted') {
+      subscribeToScrabblePush(roomCode, mySeat);
+    }
+    const handleResume = () => {
+      if (document.visibilityState !== 'visible') return;
+      fetchScrabbleRoom(roomCode).then((res) => {
+        if (res.data) {
+          setRoomVersion((prevVer) => {
+            if (res.data!.version >= prevVer) {
+              setGameState(res.data!.state);
+              return res.data!.version;
+            }
+            return prevVer;
+          });
+        }
+      });
+    };
+    document.addEventListener('visibilitychange', handleResume);
+    window.addEventListener('focus', handleResume);
+    return () => {
+      document.removeEventListener('visibilitychange', handleResume);
+      window.removeEventListener('focus', handleResume);
+    };
+  }, [mode, roomCode, mySeat, notifyEnabled]);
+
   // Subscribe to Realtime updates while in an online room
   useEffect(() => {
     if (mode !== 'ONLINE' || !roomCode) return;
@@ -436,7 +464,10 @@ export default function ScrabbleScreen({ onExit, initialRoomCode }: ScrabbleScre
     if (Notification.permission === 'granted') {
       setNotifyEnabled(true);
       showToast('Turn alerts enabled.');
-      if (mode === 'ONLINE' && roomCode) subscribeToScrabblePush(roomCode, mySeat);
+      if (mode === 'ONLINE' && roomCode) {
+          const res = await subscribeToScrabblePush(roomCode, mySeat);
+          if (!res.ok) showToast(`Push failed: ${res.reason}`);
+        }
         sendTurnNotification('Bone & Tile', 'Turn alerts are active.', 'scrabble-test');
       return;
     }
@@ -449,7 +480,10 @@ export default function ScrabbleScreen({ onExit, initialRoomCode }: ScrabbleScre
       if (perm === 'granted') {
         setNotifyEnabled(true);
         showToast('Turn alerts enabled.');
-        if (mode === 'ONLINE' && roomCode) subscribeToScrabblePush(roomCode, mySeat);
+        if (mode === 'ONLINE' && roomCode) {
+          const res = await subscribeToScrabblePush(roomCode, mySeat);
+          if (!res.ok) showToast(`Push failed: ${res.reason}`);
+        }
         sendTurnNotification('Bone & Tile', 'Turn alerts are active.', 'scrabble-test');
       } else {
         showToast('Notifications not granted.');
