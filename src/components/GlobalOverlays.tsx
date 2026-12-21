@@ -752,7 +752,14 @@ export function ViewportPostFpsOverlays({ ctx }: { ctx: ViewportPostFpsOverlaysC
 
       {showPauseMenu && (
         <div
-          onClick={() => setShowPauseMenu(false)}
+          onClick={() => {
+            setShowPauseMenu(false);
+            try {
+              const fpsEl = document.querySelector('canvas[data-fps-canvas="1"]') as HTMLCanvasElement | null;
+              const p = fpsEl?.requestPointerLock?.() as unknown as Promise<void> | undefined;
+              if (p && typeof p.catch === 'function') p.catch(() => {});
+            } catch {}
+          }}
           className="fixed inset-0 bg-black/84 z-[140] flex items-center justify-center p-4 backdrop-blur-[3px] select-none"
           role="dialog"
           aria-modal="true"
@@ -894,7 +901,18 @@ export function ViewportPostFpsOverlays({ ctx }: { ctx: ViewportPostFpsOverlaysC
                 <div className="h-px w-full my-0.5 bg-gradient-to-r from-transparent via-[#9f773d]/45 to-transparent" />
 
                 {/* Resume Ritual */}
-                <RitualSlateButton onClick={() => setShowPauseMenu(false)} label="Resume Ritual" block />
+                <RitualSlateButton
+                  onClick={() => {
+                    setShowPauseMenu(false);
+                    try {
+                      const fpsEl = document.querySelector('canvas[data-fps-canvas="1"]') as HTMLCanvasElement | null;
+                      const p = fpsEl?.requestPointerLock?.() as unknown as Promise<void> | undefined;
+                      if (p && typeof p.catch === 'function') p.catch(() => {});
+                    } catch {}
+                  }}
+                  label="Resume Ritual"
+                  block
+                />
 
                 {/* Before a run begins there is nothing to save and nothing to end */}
                 {!runLiveRef.current && !(screen === 'FIRST_PERSON_TEST' && dungeonSession?.mode === 'SANDBOX') ? (

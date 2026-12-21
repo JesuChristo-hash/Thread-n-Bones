@@ -4840,6 +4840,7 @@ export default function App() {
             masterDeck={masterDeck}
             liteMode={liteMode}
             showDevTools={showDevTools}
+            openDevMenu={openDevMenu}
             megaDebugEnabled={megaDebugEnabled}
             setMegaDebugEnabled={setMegaDebugEnabled}
             stalkerEnabled={megaStalkerEnabled}
@@ -4855,6 +4856,7 @@ export default function App() {
               setMegaLockDepth(normalized);
             }}
             isPaused={showPauseMenu || showViewDeck || showAudioSettings}
+            onRequestPause={() => setShowPauseMenu(true)}
             onSwapDeckCard={(deckIndex, offeredCard) => {
               const cloned = cloneCard(offeredCard, ouroborosBuffs);
               setMasterDeck((prev) => {

@@ -141,7 +141,7 @@ export interface MegaBulkhead {
   isCoreEnd?: boolean;
 }
 
-export type MegaStyle = 'SUMP' | 'TRENCH' | 'GALLERY' | 'LABYRINTH' | 'HELIX' | 'ABYSS' | 'FIREWALL';
+export type MegaStyle = 'SUMP' | 'TRENCH' | 'GALLERY' | 'LABYRINTH' | 'HELIX' | 'ABYSS' | 'FIREWALL' | 'NACHT';
 
 export interface MegaLayerVariant {
   id: string;
@@ -4556,7 +4556,7 @@ export interface NachtWallBuyDef {
   floor: 1 | 2;
 }
 
-export const NACHT_MYSTERY_BOX_POS = { x: 6, y: 11, floor: 1 as const };
+export const NACHT_MYSTERY_BOX_POS = { x: 5, y: 11, floor: 1 as const };
 
 export type NachtPerkId = 'VITAL_CORE' | 'SERVO_LOADER' | 'OVERDRIVE_AMP';
 
@@ -4582,7 +4582,7 @@ export const NACHT_PERK_DEFS: NachtPerkDef[] = [
     subtitle: 'MAX HEALTH 200 // FASTER RECOVERY',
     cost: 2500,
     color: '#ef4444',
-    x: 15,
+    x: 14,
     y: 10,
     floor: 1,
   },
@@ -4594,8 +4594,8 @@ export const NACHT_PERK_DEFS: NachtPerkDef[] = [
     subtitle: '2X RELOAD SPEED // RAPID SWAP',
     cost: 3000,
     color: '#22c55e',
-    x: 49,
-    y: 12,
+    x: 48,
+    y: 13,
     floor: 2,
   },
   {
@@ -4606,13 +4606,13 @@ export const NACHT_PERK_DEFS: NachtPerkDef[] = [
     subtitle: '+33% FIRE RATE // +30% WEAPON DAMAGE',
     cost: 2000,
     color: '#f59e0b',
-    x: 47,
-    y: 23,
+    x: 46,
+    y: 24,
     floor: 2,
   },
 ];
 
-export const NACHT_PAP_POS = { x: 51, y: 3, floor: 2 as const };
+export const NACHT_PAP_POS = { x: 50, y: 3, floor: 2 as const };
 export const NACHT_PAP_COST = 5000;
 export const NACHT_RADIO_POS = { x: 18, y: 11, floor: 1 as const };
 
@@ -4622,8 +4622,9 @@ export const NACHT_DOOR_DEFS: NachtDoorDef[] = [
     label: 'HELP ROOM BLAST DOOR',
     cost: 1000,
     tiles: [
-      { x: 17, y: 12 },
-      { x: 17, y: 13 },
+      { x: 16, y: 13 },
+      { x: 16, y: 14 },
+      { x: 16, y: 15 },
     ],
     unlocksZone: 'HELP_ROOM',
     kind: 'DOOR',
@@ -4635,6 +4636,7 @@ export const NACHT_DOOR_DEFS: NachtDoorDef[] = [
     tiles: [
       { x: 23, y: 9 },
       { x: 24, y: 9 },
+      { x: 25, y: 9 },
     ],
     unlocksZone: 'UPSTAIRS',
     kind: 'DEBRIS',
@@ -4644,8 +4646,9 @@ export const NACHT_DOOR_DEFS: NachtDoorDef[] = [
     label: 'SW STAIRCASE DEBRIS',
     cost: 1000,
     tiles: [
-      { x: 8, y: 16 },
-      { x: 9, y: 16 },
+      { x: 7, y: 17 },
+      { x: 8, y: 17 },
+      { x: 9, y: 17 },
     ],
     unlocksZone: 'UPSTAIRS',
     kind: 'DEBRIS',
@@ -4659,8 +4662,8 @@ export const NACHT_WALLBUY_DEFS: NachtWallBuyDef[] = [
     weaponKey: 'VOLT_STRIKER',
     cost: 1000,
     ammoCost: 500,
-    x: 25,
-    y: 19,
+    x: 27,
+    y: 18,
     floor: 1,
   },
   {
@@ -4670,7 +4673,7 @@ export const NACHT_WALLBUY_DEFS: NachtWallBuyDef[] = [
     cost: 1250,
     ammoCost: 625,
     x: 12,
-    y: 16,
+    y: 17,
     floor: 1,
   },
   {
@@ -4679,8 +4682,8 @@ export const NACHT_WALLBUY_DEFS: NachtWallBuyDef[] = [
     weaponKey: 'ARC_LANCE',
     cost: 1800,
     ammoCost: 900,
-    x: 58,
-    y: 19,
+    x: 59,
+    y: 18,
     floor: 2,
   },
   {
@@ -4715,14 +4718,14 @@ export const NACHT_BARRIER_DEFS: MegaBreachBarrierDef[] = [
   {
     id: 'nacht-win-e2',
     label: 'SE FLANK WINDOW',
-    x: 25,
+    x: 27,
     y: 21,
-    outX: 26.55,
+    outX: 28.55,
     outY: 21.5,
-    inX: 24.45,
+    inX: 26.45,
     inY: 21.5,
-    spawnX: 29.0,
-    spawnY: 22.0,
+    spawnX: 30.0,
+    spawnY: 21.5,
     maxPlanks: 4,
     zone: 'SPAWN',
     floor: 1,
@@ -4730,13 +4733,13 @@ export const NACHT_BARRIER_DEFS: MegaBreachBarrierDef[] = [
   {
     id: 'nacht-win-e1',
     label: 'EAST TRENCH BREACH',
-    x: 25,
+    x: 27,
     y: 14,
-    outX: 26.55,
+    outX: 28.55,
     outY: 14.5,
-    inX: 24.45,
+    inX: 26.45,
     inY: 14.5,
-    spawnX: 29.0,
+    spawnX: 30.0,
     spawnY: 14.5,
     maxPlanks: 4,
     zone: 'SPAWN',
@@ -4745,11 +4748,11 @@ export const NACHT_BARRIER_DEFS: MegaBreachBarrierDef[] = [
   {
     id: 'nacht-win-w2',
     label: 'SW COURTYARD WINDOW',
-    x: 17,
+    x: 16,
     y: 22,
-    outX: 16.35,
+    outX: 15.35,
     outY: 22.5,
-    inX: 18.45,
+    inX: 17.45,
     inY: 22.5,
     spawnX: 12.5,
     spawnY: 24.5,
@@ -4760,14 +4763,14 @@ export const NACHT_BARRIER_DEFS: MegaBreachBarrierDef[] = [
   {
     id: 'nacht-win-w1',
     label: 'WEST HALL WINDOW',
-    x: 17,
-    y: 17,
-    outX: 16.35,
-    outY: 17.5,
-    inX: 18.45,
-    inY: 17.5,
-    spawnX: 13.0,
-    spawnY: 17.5,
+    x: 16,
+    y: 18,
+    outX: 15.35,
+    outY: 18.5,
+    inX: 17.45,
+    inY: 18.5,
+    spawnX: 12.5,
+    spawnY: 18.5,
     maxPlanks: 4,
     zone: 'SPAWN',
     floor: 1,
@@ -4776,13 +4779,13 @@ export const NACHT_BARRIER_DEFS: MegaBreachBarrierDef[] = [
   {
     id: 'nacht-win-hn',
     label: 'HELP ROOM NORTH WINDOW',
-    x: 13,
+    x: 10,
     y: 9,
-    outX: 13.5,
+    outX: 10.5,
     outY: 8.35,
-    inX: 13.5,
+    inX: 10.5,
     inY: 10.45,
-    spawnX: 13.5,
+    spawnX: 10.5,
     spawnY: 4.0,
     maxPlanks: 4,
     zone: 'HELP_ROOM',
@@ -4791,14 +4794,14 @@ export const NACHT_BARRIER_DEFS: MegaBreachBarrierDef[] = [
   {
     id: 'nacht-win-hw',
     label: 'HELP ROOM WEST WINDOW',
-    x: 4,
-    y: 12,
-    outX: 3.35,
-    outY: 12.5,
-    inX: 5.45,
-    inY: 12.5,
-    spawnX: 1.8,
-    spawnY: 12.5,
+    x: 3,
+    y: 13,
+    outX: 2.35,
+    outY: 13.5,
+    inX: 4.45,
+    inY: 13.5,
+    spawnX: 1.5,
+    spawnY: 13.5,
     maxPlanks: 4,
     zone: 'HELP_ROOM',
     floor: 1,
@@ -4807,13 +4810,13 @@ export const NACHT_BARRIER_DEFS: MegaBreachBarrierDef[] = [
   {
     id: 'nacht-win-u-e',
     label: '2F EAST BALCONY WINDOW',
-    x: 58,
+    x: 59,
     y: 14,
-    outX: 59.45,
+    outX: 60.45,
     outY: 14.5,
-    inX: 57.45,
+    inX: 58.45,
     inY: 14.5,
-    spawnX: 61.5,
+    spawnX: 62.0,
     spawnY: 14.5,
     maxPlanks: 4,
     zone: 'UPSTAIRS',
@@ -4823,13 +4826,13 @@ export const NACHT_BARRIER_DEFS: MegaBreachBarrierDef[] = [
     id: 'nacht-win-u-s',
     label: '2F OVERLOOK WINDOW',
     x: 53,
-    y: 24,
+    y: 25,
     outX: 53.5,
-    outY: 25.45,
+    outY: 26.45,
     inX: 53.5,
-    inY: 23.45,
+    inY: 24.45,
     spawnX: 53.5,
-    spawnY: 28.0,
+    spawnY: 29.0,
     maxPlanks: 4,
     zone: 'UPSTAIRS',
     floor: 2,
@@ -4837,13 +4840,13 @@ export const NACHT_BARRIER_DEFS: MegaBreachBarrierDef[] = [
   {
     id: 'nacht-win-u-w',
     label: '2F SNIPER WING WINDOW',
-    x: 36,
+    x: 35,
     y: 22,
-    outX: 35.45,
+    outX: 34.45,
     outY: 22.5,
-    inX: 37.45,
+    inX: 36.45,
     inY: 22.5,
-    spawnX: 34.5,
+    spawnX: 33.5,
     spawnY: 22.5,
     maxPlanks: 4,
     zone: 'UPSTAIRS',
@@ -4880,69 +4883,80 @@ export function getMegaNachtTestMap(): DungeonLayout {
   }
 
   // =========================================================================
-  // 1F GROUND FLOOR (x = 0..31): Spawn Hall + Help Room + 2 Staircases
+  // 1F GROUND FLOOR (x = 0..31): Widened Spawn Hall + Help Room + 3-Tile Staircases
   // =========================================================================
-  // Spawn Hall interior (x=18..24, y=10..24)
+  // Spawn Hall interior (x=17..26, y=10..24) — vaulted 3.2m bunker ceiling + structural crossbeams
   for (let y = 10; y <= 24; y++) {
-    for (let x = 18; x <= 24; x++) {
+    for (let x = 17; x <= 26; x++) {
       fH[y][x] = 0.0;
-      cH[y][x] = 2.6;
+      cH[y][x] = y === 14 || y === 19 ? 2.55 : 3.2;
       cTopH[y][x] = 99;
     }
   }
-  // Help Room interior (x=5..16, y=10..15)
-  for (let y = 10; y <= 15; y++) {
-    for (let x = 5; x <= 16; x++) {
+  // Small bombed-out roof skylight in Spawn Hall center
+  for (let y = 16; y <= 18; y++) {
+    for (let x = 21; x <= 22; x++) {
+      cH[y][x] = 99;
+    }
+  }
+
+  // Help Room interior (x=4..15, y=10..16) — 3.0m ceiling + crossbeam soffits
+  for (let y = 10; y <= 16; y++) {
+    for (let x = 4; x <= 15; x++) {
       fH[y][x] = 0.0;
-      cH[y][x] = 2.6;
+      cH[y][x] = x === 8 || x === 12 ? 2.45 : 3.0;
       cTopH[y][x] = 99;
+    }
+  }
+  // Raised concrete Mystery Box dais in NW Help Room corner
+  for (let y = 10; y <= 12; y++) {
+    for (let x = 4; x <= 6; x++) {
+      fH[y][x] = 0.10;
     }
   }
 
   // 1F Exterior shell walls
-  for (let x = 4; x <= 25; x++) g[9][x] = 1; // North wall
-  for (let y = 9; y <= 16; y++) g[y][4] = 1; // West Help Room wall
-  for (let x = 4; x <= 17; x++) g[16][x] = 1; // South Help Room wall
-  for (let y = 16; y <= 25; y++) g[y][17] = 1; // West Spawn Hall wall
-  for (let x = 17; x <= 25; x++) g[25][x] = 1; // South Spawn Hall wall
-  for (let y = 9; y <= 25; y++) g[y][25] = 1; // East Spawn Hall wall
+  for (let x = 3; x <= 27; x++) g[9][x] = 1; // North wall
+  for (let y = 9; y <= 17; y++) g[y][3] = 1; // West Help Room wall
+  for (let x = 3; x <= 16; x++) g[17][x] = 1; // South Help Room wall
+  for (let y = 17; y <= 25; y++) g[y][16] = 1; // West Spawn Hall wall
+  for (let x = 16; x <= 27; x++) g[25][x] = 1; // South Spawn Hall wall
+  for (let y = 9; y <= 25; y++) g[y][27] = 1; // East Spawn Hall wall
 
-  // Interior partition between Spawn Hall & Help Room (x=17, y=9..16) + Doorway (17,12..13)
-  for (let y = 9; y <= 16; y++) g[y][17] = 1;
-  for (const dy of [12, 13]) {
-    fH[dy][17] = 0.0;
-    cH[dy][17] = 2.15;
-    cTopH[dy][17] = 99;
+  // Interior partition between Spawn Hall & Help Room (x=16, y=9..17) + 3-tile Doorway (16,13..15)
+  for (let y = 9; y <= 17; y++) g[y][16] = 1;
+  for (const dy of [13, 14, 15]) {
+    fH[dy][16] = 0.0;
+    cH[dy][16] = 2.25;
+    cTopH[dy][16] = 99;
   }
 
-  // 1F Support pillars
+  // 1F Support pillars (placed off centerlines for smooth figure-8 kiting loops)
   const pillars1F: [number, number][] = [
-    [21, 13],
-    [21, 17],
-    [21, 22],
-    [11, 11],
-    [14, 11],
-    [14, 14],
+    [20, 14],
+    [23, 20],
+    [11, 13],
   ];
   for (const [px, py] of pillars1F) {
     g[py][px] = 1;
   }
 
-  // 1F NE Staircase (x=23..24, climbing NORTH y=9 -> 5)
-  for (let y = 4; y <= 9; y++) {
+  // 1F NE Staircase (3-tile wide x=23..25, climbing NORTH y=9 -> 4)
+  for (let y = 3; y <= 9; y++) {
     g[y][22] = 1;
-    g[y][25] = 1;
+    g[y][26] = 1;
   }
-  for (let x = 22; x <= 25; x++) g[4][x] = 1;
+  for (let x = 22; x <= 26; x++) g[3][x] = 1;
   const neSteps: Array<[number, number, number]> = [
-    [9, 0.3, 2.9],
-    [8, 0.6, 3.2],
-    [7, 0.9, 3.5],
-    [6, 1.2, 3.8],
-    [5, 1.2, 3.8], // Open 1-tile buffer behind portal plane y=6 (dir=-1)
+    [9, 0.24, 3.0],
+    [8, 0.48, 3.3],
+    [7, 0.72, 3.6],
+    [6, 0.96, 3.9],
+    [5, 1.20, 4.1],
+    [4, 1.20, 4.1], // Open 1-tile buffer behind portal plane y=5 (dir=-1)
   ];
   for (const [sy, sfh, sch] of neSteps) {
-    for (const sx of [23, 24]) {
+    for (const sx of [23, 24, 25]) {
       g[sy][sx] = 0;
       fH[sy][sx] = sfh;
       cH[sy][sx] = sch;
@@ -4950,21 +4964,22 @@ export function getMegaNachtTestMap(): DungeonLayout {
     }
   }
 
-  // 1F SW Staircase (x=8..9, climbing SOUTH y=16 -> 20)
-  for (let y = 16; y <= 21; y++) {
-    g[y][7] = 1;
+  // 1F SW Staircase (3-tile wide x=7..9, climbing SOUTH y=17 -> 22)
+  for (let y = 17; y <= 23; y++) {
+    g[y][6] = 1;
     g[y][10] = 1;
   }
-  for (let x = 7; x <= 10; x++) g[21][x] = 1;
+  for (let x = 6; x <= 10; x++) g[23][x] = 1;
   const swSteps: Array<[number, number, number]> = [
-    [16, 0.3, 2.9],
-    [17, 0.6, 3.2],
-    [18, 0.9, 3.5],
-    [19, 1.2, 3.8],
-    [20, 1.2, 3.8], // Open 1-tile buffer behind portal plane y=20 (dir=+1)
+    [17, 0.24, 3.0],
+    [18, 0.48, 3.3],
+    [19, 0.72, 3.6],
+    [20, 0.96, 3.9],
+    [21, 1.20, 4.1],
+    [22, 1.20, 4.1], // Open 1-tile buffer behind portal plane y=22 (dir=+1)
   ];
   for (const [sy, sfh, sch] of swSteps) {
-    for (const sx of [8, 9]) {
+    for (const sx of [7, 8, 9]) {
       g[sy][sx] = 0;
       fH[sy][sx] = sfh;
       cH[sy][sx] = sch;
@@ -4972,12 +4987,18 @@ export function getMegaNachtTestMap(): DungeonLayout {
     }
   }
 
-  // 1F Exterior low yard cover blocks
+  // 1F Exterior low bunker ruins & yard cover (off zombie approach lanes)
   const yardBlocks1F: [number, number, number][] = [
-    [12, 3, 1.1],
-    [18, 4, 1.1],
-    [11, 20, 1.2],
-    [28, 17, 1.2],
+    [6, 5, 1.25],
+    [14, 4, 1.15],
+    [19, 5, 1.05],
+    [29, 7, 1.30],
+    [29, 17, 1.15],
+    [29, 25, 1.35],
+    [18, 28, 1.10],
+    [25, 28, 1.20],
+    [13, 27, 1.05],
+    [2, 18, 1.35],
   ];
   for (const [bx, by, bh] of yardBlocks1F) {
     g[by][bx] = 1;
@@ -4987,94 +5008,97 @@ export function getMegaNachtTestMap(): DungeonLayout {
   // =========================================================================
   // 2F SECOND FLOOR (x = 32..63): North Foyer + Upper Main Hall + Sniper Wing
   // =========================================================================
-  for (let y = 3; y <= 5; y++) {
-    for (let x = 49; x <= 57; x++) {
+  // North Foyer (y=3..4, x=48..58) + Upper Main Hall (y=5..24, x=48..58)
+  for (let y = 3; y <= 24; y++) {
+    for (let x = 48; x <= 58; x++) {
       fH[y][x] = 0.0;
-      cH[y][x] = 2.6;
+      cH[y][x] = y === 9 || y === 18 ? 2.45 : 3.0;
       cTopH[y][x] = 99;
     }
   }
-  for (let y = 6; y <= 7; y++) {
-    for (let x = 49; x <= 53; x++) {
-      fH[y][x] = 0.0;
-      cH[y][x] = 2.6;
-      cTopH[y][x] = 99;
+  // Iconic bombed-out open-sky roof breach over Upper Main Hall
+  for (let y = 11; y <= 16; y++) {
+    for (let x = 51; x <= 55; x++) {
+      cH[y][x] = 99;
     }
   }
-  for (let y = 8; y <= 23; y++) {
-    for (let x = 49; x <= 57; x++) {
-      fH[y][x] = 0.0;
-      cH[y][x] = 2.6;
-      cTopH[y][x] = 99;
+  // Raised Overclock Forge (Pack-a-Punch) dais in North Foyer
+  for (let y = 3; y <= 4; y++) {
+    for (let x = 49; x <= 51; x++) {
+      fH[y][x] = 0.14;
     }
   }
-  for (let y = 20; y <= 23; y++) {
-    for (let x = 37; x <= 48; x++) {
+  // Sniper Wing (x=36..47, y=20..24)
+  for (let y = 20; y <= 24; y++) {
+    for (let x = 36; x <= 47; x++) {
       fH[y][x] = 0.0;
-      cH[y][x] = 2.6;
+      cH[y][x] = x === 44 ? 2.45 : 3.0;
       cTopH[y][x] = 99;
     }
   }
 
   // 2F Perimeter shell walls
-  for (let x = 48; x <= 58; x++) g[2][x] = 1; // North
-  for (let y = 2; y <= 24; y++) g[y][58] = 1; // East
-  for (let x = 36; x <= 58; x++) g[24][x] = 1; // South
-  for (let y = 2; y <= 19; y++) g[y][48] = 1; // Main Hall West (open at y=20..23)
-  for (let x = 36; x <= 48; x++) g[19][x] = 1; // West Wing North
-  for (let y = 19; y <= 24; y++) g[y][36] = 1; // West Wing West
+  for (let x = 47; x <= 59; x++) g[2][x] = 1; // North
+  for (let y = 2; y <= 25; y++) g[y][59] = 1; // East
+  for (let x = 35; x <= 59; x++) g[25][x] = 1; // South
+  for (let y = 2; y <= 19; y++) g[y][47] = 1; // Main Hall West (open at y=20..24)
+  for (let x = 35; x <= 47; x++) g[19][x] = 1; // Sniper Wing North
+  for (let y = 19; y <= 25; y++) g[y][35] = 1; // Sniper Wing West
 
-  // 2F NE Stairwell Hood (buffer x=55..56, y=6 behind y=6 dir=+1)
-  for (const bx of [55, 56]) {
-    g[6][bx] = 0;
-    fH[6][bx] = 0.0;
-    cH[6][bx] = 2.6;
-    cTopH[6][bx] = 99;
+  // 2F NE Stairwell Hood (buffer x=55..57, y=5 behind portal plane y=5 dir=+1)
+  for (const bx of [55, 56, 57]) {
+    g[5][bx] = 0;
+    fH[5][bx] = 0.0;
+    cH[5][bx] = 2.9;
+    cTopH[5][bx] = 99;
   }
+  g[5][54] = 1;
   g[6][54] = 1;
-  g[7][54] = 1;
-  g[6][57] = 1;
-  g[7][57] = 1;
-  for (let x = 54; x <= 57; x++) g[7][x] = 1;
+  g[5][58] = 1;
+  g[6][58] = 1;
+  for (let x = 54; x <= 58; x++) g[6][x] = 1;
 
-  // 2F SW Stairwell Hood (buffer x=40..41, y=19 behind y=20 dir=-1)
-  for (const bx of [40, 41]) {
-    g[19][bx] = 0;
-    fH[19][bx] = 0.0;
-    cH[19][bx] = 2.6;
-    cTopH[19][bx] = 99;
+  // 2F SW Stairwell Hood (buffer x=39..41, y=21 behind portal plane y=22 dir=-1)
+  for (const bx of [39, 40, 41]) {
+    g[21][bx] = 0;
+    fH[21][bx] = 0.0;
+    cH[21][bx] = 2.9;
+    cTopH[21][bx] = 99;
   }
-  g[18][39] = 1;
-  g[19][39] = 1;
-  g[18][42] = 1;
-  g[19][42] = 1;
-  for (let x = 39; x <= 42; x++) g[18][x] = 1;
+  g[20][38] = 1;
+  g[21][38] = 1;
+  g[20][42] = 1;
+  g[21][42] = 1;
+  for (let x = 38; x <= 42; x++) g[20][x] = 1;
 
-  // 2F Support pillars
+  // 2F Support pillars & low concrete parapet cover
   for (const [px, py] of [
-    [53, 12],
-    [53, 18],
-    [45, 21],
+    [52, 10],
+    [52, 17],
   ] as [number, number][]) {
     g[py][px] = 1;
   }
+  g[20][55] = 1;
+  wH[20][55] = 0.92;
 
   // 2F Exterior breach catwalks (fH=0.0, cH=99) over the -2.4m lower courtyard
   for (let y = 13; y <= 16; y++) {
-    for (let x = 59; x <= 62; x++) fH[y][x] = 0.0;
+    for (let x = 60; x <= 62; x++) fH[y][x] = 0.0;
   }
-  for (let y = 25; y <= 29; y++) {
+  for (let y = 26; y <= 29; y++) {
     for (let x = 51; x <= 55; x++) fH[y][x] = 0.0;
   }
   for (let y = 20; y <= 24; y++) {
-    for (let x = 33; x <= 35; x++) fH[y][x] = 0.0;
+    for (let x = 33; x <= 34; x++) fH[y][x] = 0.0;
   }
   for (const [px, py, ph] of [
     [62, 12, 0.85],
     [62, 17, 0.85],
-    [50, 28, 0.85],
-    [56, 28, 0.85],
+    [50, 29, 0.85],
+    [56, 29, 0.85],
     [33, 19, 0.85],
+    [43, 10, 1.35],
+    [41, 14, 1.10],
   ] as [number, number, number][]) {
     g[py][px] = 1;
     wH[py][px] = ph;
@@ -5087,7 +5111,7 @@ export function getMegaNachtTestMap(): DungeonLayout {
     g[b.y][b.x] = 15;
     wH[b.y][b.x] = b.maxPlanks;
     fH[b.y][b.x] = 0.0;
-    cH[b.y][b.x] = 1.85;
+    cH[b.y][b.x] = 1.95;
     cTopH[b.y][b.x] = 99;
   }
 
@@ -5101,17 +5125,14 @@ export function getMegaNachtTestMap(): DungeonLayout {
     g[wb.y][wb.x] = 17;
   }
 
-  // Bunker Wave Reset Console on south Spawn Hall wall (tile 6)
-  g[25][23] = 6;
-
   // 4 Seamless Same-Layer Stairwell Portals linking 1F <-> 2F
   const portalSwaps: MegaPortalSwap[] = [
     {
       id: 'nacht-ne-up',
       x0: 23,
-      y0: 5.8,
-      x1: 25,
-      y1: 6.2,
+      y0: 4.8,
+      x1: 26,
+      y1: 5.2,
       targetLayerId: 'nacht-base',
       offsetX: 32,
       offsetY: 0,
@@ -5119,27 +5140,27 @@ export function getMegaNachtTestMap(): DungeonLayout {
       silent: true,
       visualPlane: {
         axis: 'Y',
-        coord: 6,
+        coord: 5,
         minSpan: 23,
-        maxSpan: 25,
+        maxSpan: 26,
         dir: -1,
         apertureMinZ: 1.2,
-        apertureMaxZ: 3.8,
+        apertureMaxZ: 4.1,
       },
       exitPlane: {
         axis: 'Y',
-        coord: 6,
+        coord: 5,
         minSpan: 55,
-        maxSpan: 57,
+        maxSpan: 58,
         dir: -1,
       },
     },
     {
       id: 'nacht-ne-down',
       x0: 55,
-      y0: 5.8,
-      x1: 57,
-      y1: 6.2,
+      y0: 4.8,
+      x1: 58,
+      y1: 5.2,
       targetLayerId: 'nacht-base',
       offsetX: -32,
       offsetY: 0,
@@ -5147,27 +5168,27 @@ export function getMegaNachtTestMap(): DungeonLayout {
       silent: true,
       visualPlane: {
         axis: 'Y',
-        coord: 6,
+        coord: 5,
         minSpan: 55,
-        maxSpan: 57,
+        maxSpan: 58,
         dir: 1,
         apertureMinZ: 0.0,
-        apertureMaxZ: 2.6,
+        apertureMaxZ: 2.9,
       },
       exitPlane: {
         axis: 'Y',
-        coord: 6,
+        coord: 5,
         minSpan: 23,
-        maxSpan: 25,
+        maxSpan: 26,
         dir: 1,
       },
     },
     {
       id: 'nacht-sw-up',
-      x0: 8,
-      y0: 19.8,
+      x0: 7,
+      y0: 21.8,
       x1: 10,
-      y1: 20.2,
+      y1: 22.2,
       targetLayerId: 'nacht-base',
       offsetX: 32,
       offsetY: 0,
@@ -5175,27 +5196,27 @@ export function getMegaNachtTestMap(): DungeonLayout {
       silent: true,
       visualPlane: {
         axis: 'Y',
-        coord: 20,
-        minSpan: 8,
+        coord: 22,
+        minSpan: 7,
         maxSpan: 10,
         dir: 1,
         apertureMinZ: 1.2,
-        apertureMaxZ: 3.8,
+        apertureMaxZ: 4.1,
       },
       exitPlane: {
         axis: 'Y',
-        coord: 20,
-        minSpan: 40,
+        coord: 22,
+        minSpan: 39,
         maxSpan: 42,
         dir: 1,
       },
     },
     {
       id: 'nacht-sw-down',
-      x0: 40,
-      y0: 19.8,
+      x0: 39,
+      y0: 21.8,
       x1: 42,
-      y1: 20.2,
+      y1: 22.2,
       targetLayerId: 'nacht-base',
       offsetX: -32,
       offsetY: 0,
@@ -5203,17 +5224,17 @@ export function getMegaNachtTestMap(): DungeonLayout {
       silent: true,
       visualPlane: {
         axis: 'Y',
-        coord: 20,
-        minSpan: 40,
+        coord: 22,
+        minSpan: 39,
         maxSpan: 42,
         dir: -1,
         apertureMinZ: 0.0,
-        apertureMaxZ: 2.6,
+        apertureMaxZ: 2.9,
       },
       exitPlane: {
         axis: 'Y',
-        coord: 20,
-        minSpan: 8,
+        coord: 22,
+        minSpan: 7,
         maxSpan: 10,
         dir: -1,
       },
@@ -5233,42 +5254,41 @@ export function getMegaNachtTestMap(): DungeonLayout {
     wallH: wH,
     start: { x: 21, y: 19, dir: 0 },
     ascentStart: { x: 21, y: 19, dir: 0 },
-    exit: { x: 18, y: 24, label: 'EXIT NACHT OUTPOST' },
+    exit: { x: 19, y: 24, label: 'EXIT NACHT OUTPOST' },
     inscriptions: [],
     entitySlots: [],
     shrines: [],
     scenery: [
       { x: NACHT_MYSTERY_BOX_POS.x, y: NACHT_MYSTERY_BOX_POS.y, kind: 'MYSTERY_BOX' },
       { x: NACHT_RADIO_POS.x, y: NACHT_RADIO_POS.y, kind: 'NACHT_RADIO' },
-      { x: 15, y: 10, kind: 'PERK_VITAL' },
-      { x: 49, y: 12, kind: 'PERK_RELOAD' },
-      { x: 47, y: 23, kind: 'PERK_OVERDRIVE' },
+      { x: 14, y: 10, kind: 'PERK_VITAL' },
+      { x: 48, y: 13, kind: 'PERK_RELOAD' },
+      { x: 46, y: 24, kind: 'PERK_OVERDRIVE' },
       { x: NACHT_PAP_POS.x, y: NACHT_PAP_POS.y, kind: 'PAP_MACHINE' },
-      { x: 19, y: 11, kind: 'SIGNAL_PYLON' },
-      { x: 23, y: 23, kind: 'SIGNAL_PYLON' },
-      { x: 6, y: 14, kind: 'CONDUIT_STACK' },
-      { x: 56, y: 10, kind: 'SIGNAL_PYLON' },
-      { x: 50, y: 22, kind: 'SIGNAL_PYLON' },
-      { x: 38, y: 21, kind: 'CONDUIT_STACK' },
+      // 1F Interior bunker props
+      { x: 18, y: 23, kind: 'SIGNAL_PYLON' },
+      { x: 25, y: 11, kind: 'SIGNAL_PYLON' },
+      { x: 5, y: 15, kind: 'CONDUIT_STACK' },
+      // 2F Interior bunker props
+      { x: 57, y: 10, kind: 'SIGNAL_PYLON' },
+      { x: 50, y: 23, kind: 'SIGNAL_PYLON' },
+      { x: 37, y: 23, kind: 'CONDUIT_STACK' },
+      // Exterior ruins & yard landmarks (off zombie paths)
+      { x: 7, y: 4, kind: 'DEAD_TREE' },
+      { x: 28, y: 5, kind: 'DEAD_TREE' },
+      { x: 14, y: 28, kind: 'DEAD_TREE' },
+      { x: 2, y: 23, kind: 'HEADSTONE' },
+      { x: 29, y: 28, kind: 'PILLAR' },
+      { x: 43, y: 8, kind: 'SIGNAL_PYLON' },
     ],
     wrapAround: false,
     megastructure: true,
     megaDepth: -2,
-    megaStyle: 'SUMP',
+    megaStyle: 'NACHT',
     megaLayerId: 'nacht-base',
     portalSwaps,
     stalkerProfile: 'PASSIVE',
-    terminals: [
-      {
-        id: 'term-nacht-respawn',
-        x: 23,
-        y: 25,
-        label: 'BUNKER CONSOLE // RESET OUTPOST',
-        header: 'OUTPOST // PERIMETER CONTROL',
-        kind: 'LOG',
-        entries: [],
-      },
-    ],
+    terminals: [],
     bulkheads: [],
   };
 }

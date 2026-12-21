@@ -3484,8 +3484,9 @@ export const ChiptuneAudio: any = {
   },
 
   playNachtRadio(fadeTime = 0.9) {
-    this.transitionTo(
+    this.transitionToSample(
       'nacht-radio',
+      'assets/audio/boss_bloodmoon.ogg',
       (inst: TrackInstance) => {
         if (!this.ctx) return;
         const echo = this.createEchoBus(inst, 0.34, 0.24, 1500);

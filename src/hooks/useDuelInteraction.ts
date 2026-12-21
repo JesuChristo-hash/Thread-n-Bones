@@ -2109,6 +2109,13 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
         if (s.showPauseMenu) {
           e.preventDefault();
           s.setShowPauseMenu(false);
+          if (s.screen === 'FIRST_PERSON_TEST') {
+            try {
+              const fpsEl = document.querySelector('canvas[data-fps-canvas="1"]') as HTMLCanvasElement | null;
+              const p = fpsEl?.requestPointerLock?.() as unknown as Promise<void> | undefined;
+              if (p && typeof p.catch === 'function') p.catch(() => {});
+            } catch {}
+          }
           return;
         }
         if (s.screen === 'DUEL' && s.phase === 'PLAY' && s.selectedHandIndex !== null) {

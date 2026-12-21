@@ -13,6 +13,7 @@ import {
 import type { CardDef } from '../data/gameData';
 import { ChiptuneAudio, playSound } from '../audio/ChiptuneAudio';
 import {
+  NACHT_DOOR_DEFS,
   NACHT_MYSTERY_BOX_POS,
   NACHT_PAP_COST,
   NACHT_PAP_POS,
@@ -87,6 +88,7 @@ import {
   claimNachtMysteryBox,
   claimNachtPackAPunch,
   createEmptyNachtSession,
+  findNachtBarrierTarget,
   findNachtInteractTarget,
   formatNachtRoundBadge,
   getNachtTerminalPrompt,
@@ -116,8 +118,11 @@ import {
 import {
   buildMegaSectorEnemies,
   createMegaEnemyAiMap,
+  filterSameLayerPortals,
+  intersectSameLayerPortalSegment,
   stepMegaEnemiesAi,
   stepMegaProjectiles,
+  tryCrossSameLayerPortal,
   type MegaEnemyAiState,
 } from '../utils/megaCombat';
 
@@ -149,7 +154,9 @@ export interface FirstPersonTestScreenProps {
   onShrineUsed?: (shrineId: string) => void;
   liteMode?: boolean;
   isPaused?: boolean;
+  onRequestPause?: () => void;
   showDevTools?: boolean;
+  openDevMenu?: () => void;
   megaDebugEnabled?: boolean;
   setMegaDebugEnabled?: React.Dispatch<React.SetStateAction<boolean>>;
   stalkerEnabled?: boolean;
@@ -506,12 +513,15 @@ function resolveBiomeConfig(layout: DungeonLayout, bossKey?: ActBossType): Biome
         ...MEGASTRUCTURE_CONFIG,
         id: 'biome-mega-nacht-test',
         label: 'OUTPOST // CYBORG RISING',
-        megaStyle: 'SUMP',
+        megaStyle: 'NACHT',
         wallHeightScale: 4.0,
-        megaFogDensity: 0.052,
-        baseAmbientOverride: 0.48,
-        ceilTop: '#0b0f14',
-        ceilBottom: '#1e2733',
+        megaFogDensity: 0.068,
+        baseAmbientOverride: 0.42,
+        megaFogRgb: [16, 21, 18],
+        megaLanternRgb: [0.95, 0.88, 0.72],
+        megaLanternStrength: 0.56,
+        ceilTop: '#070a09',
+        ceilBottom: '#1a221f',
       };
     }
     if (layout.id === 'mega-map-lab') {
@@ -883,7 +893,9 @@ export default function FirstPersonTestScreen({
   onShrineUsed,
   liteMode = false,
   isPaused = false,
+  onRequestPause,
   showDevTools = false,
+  openDevMenu,
   megaDebugEnabled = false,
   setMegaDebugEnabled,
   stalkerEnabled = true,
@@ -1192,11 +1204,13 @@ export default function FirstPersonTestScreen({
     label: string;
     direction: 'ASCEND' | 'DESCEND' | 'SURFACE';
   } | null>(null);
+  const [showNachtDevPanel, setShowNachtDevPanel] = useState<boolean>(false);
   const [megaDebugFlags, setMegaDebugFlags] = useState<{
     showBoundaries: boolean;
     highlightStalker: boolean;
     disableEnemies: boolean;
-  }>({ showBoundaries: false, highlightStalker: false, disableEnemies: false });
+    freePurchases: boolean;
+  }>({ showBoundaries: false, highlightStalker: false, disableEnemies: false, freePurchases: false });
   const helixPassesRef = useRef<{ asc: number; desc: number }>({ asc: 0, desc: 0 });
 
   useEffect(() => {
@@ -1283,7 +1297,7 @@ export default function FirstPersonTestScreen({
 
   useEffect(() => {
     if (!megaDebugEnabled && !combatRangeActive && !nachtTestActive) {
-      const reset = { showBoundaries: false, highlightStalker: false, disableEnemies: false };
+      const reset = { showBoundaries: false, highlightStalker: false, disableEnemies: false, freePurchases: false };
       megaDebugFlagsRef.current = reset;
       setMegaDebugFlags(reset);
     }
@@ -2599,6 +2613,13 @@ export default function FirstPersonTestScreen({
   usedShrinesRef.current = usedShrineIds;
   const wayfinderRef = useRef(wayfinderLit);
   wayfinderRef.current = wayfinderLit;
+  const onRequestPauseRef = useRef(onRequestPause);
+  onRequestPauseRef.current = onRequestPause;
+  const isPausedRef = useRef(isPaused);
+  isPausedRef.current = isPaused;
+  const wasPointerLockedRef = useRef(false);
+  const suppressNextUnlockPauseRef = useRef(false);
+  const lastUnlockPauseAtRef = useRef(0);
   const coopMenuOpenRef = useRef(false);
   coopMenuOpenRef.current = Boolean(isPaused && nachtCoop?.mode === 'COOP');
   const modalPausedRef = useRef(false);
@@ -2608,6 +2629,7 @@ export default function FirstPersonTestScreen({
       activeTerminal ||
       mapExpanded ||
       showDepthSelector ||
+      showNachtDevPanel ||
       nachtGameOver ||
       (isPaused && nachtCoop?.mode !== 'COOP') ||
       floorTransition?.phase === 'ARMING' ||
@@ -3134,7 +3156,7 @@ export default function FirstPersonTestScreen({
   // Exit pointer lock & clear stuck keys/ADS on modal open; auto-resume pointer lock on close
   useEffect(() => {
     const anyModal = Boolean(
-      offeringEntity || activeShrine || activeTerminal || mapExpanded || showDepthSelector || showMapEditor || showGvConfrontation || showRangeMenu || nachtGameOver || isPaused
+      offeringEntity || activeShrine || activeTerminal || mapExpanded || showDepthSelector || showNachtDevPanel || showMapEditor || showGvConfrontation || showRangeMenu || nachtGameOver || isPaused
     );
     if (anyModal) {
       wasModalOpenRef.current = true;
@@ -3149,6 +3171,7 @@ export default function FirstPersonTestScreen({
       mouseFireHeldRef.current = false;
       setStickKnob({ x: 0, y: 0, active: false });
       if (document.pointerLockElement === canvasRef.current) {
+        suppressNextUnlockPauseRef.current = true;
         try {
           document.exitPointerLock?.();
         } catch {}
@@ -3157,12 +3180,30 @@ export default function FirstPersonTestScreen({
       wasModalOpenRef.current = false;
       resumePointerLock();
     }
-  }, [offeringEntity, activeShrine, activeTerminal, mapExpanded, showDepthSelector, showMapEditor, showGvConfrontation, showRangeMenu, nachtGameOver, isPaused, resumePointerLock]);
+  }, [offeringEntity, activeShrine, activeTerminal, mapExpanded, showDepthSelector, showNachtDevPanel, showMapEditor, showGvConfrontation, showRangeMenu, nachtGameOver, isPaused, resumePointerLock]);
 
-  // Pointer lock state listener
+  // Pointer lock state listener — also triggers pause menu on single ESC exit from pointer lock
   useEffect(() => {
     const onLockChange = () => {
-      setIsPointerLocked(document.pointerLockElement === canvasRef.current);
+      const locked = document.pointerLockElement === canvasRef.current;
+      const wasLocked = wasPointerLockedRef.current;
+      wasPointerLockedRef.current = locked;
+      setIsPointerLocked(locked);
+      if (wasLocked && !locked) {
+        if (suppressNextUnlockPauseRef.current) {
+          suppressNextUnlockPauseRef.current = false;
+          return;
+        }
+        if (
+          !modalPausedRef.current &&
+          !stealthModeRef.current &&
+          !isPausedRef.current &&
+          !simRef.current.exited
+        ) {
+          lastUnlockPauseAtRef.current = performance.now();
+          onRequestPauseRef.current?.();
+        }
+      }
     };
     document.addEventListener('pointerlockchange', onLockChange);
     return () => document.removeEventListener('pointerlockchange', onLockChange);
@@ -3173,6 +3214,7 @@ export default function FirstPersonTestScreen({
     simRef.current.exited = true;
     leavingMegaRef.current = true;
     if (document.pointerLockElement === canvasRef.current) {
+      suppressNextUnlockPauseRef.current = true;
       try {
         document.exitPointerLock?.();
       } catch {}
@@ -3397,6 +3439,7 @@ export default function FirstPersonTestScreen({
       adsHeldRef.current = false;
       setIsAds(false);
       if (document.pointerLockElement) {
+        suppressNextUnlockPauseRef.current = true;
         try { document.exitPointerLock?.(); } catch {}
       }
       try {
@@ -3463,6 +3506,7 @@ export default function FirstPersonTestScreen({
     }>
   >([]);
   const reviveKeyHeldRef = useRef(false);
+  const barrierHoldTimerRef = useRef(0);
   const [coopCombatHud, setCoopCombatHud] = useState({
     downed: false,
     dead: false,
@@ -3781,9 +3825,12 @@ export default function FirstPersonTestScreen({
           if (!en || en.state === 'DEAD') return;
           const dmg = ns.instaKillTimer > 0 ? en.hp + 999 : intent.damage;
           en.hp = Math.max(0, en.hp - dmg);
+          en.hurtFlash = 1.0;
           en.flinch = Math.min(1, (en.flinch ?? 0) + 0.65);
           if (en.hp <= 0) {
             en.state = 'DEAD';
+            en.deathTimer = 4.5;
+            en.headshotKilled = Boolean(intent.headshot);
           }
         } else if (intent.type === 'REPAIR_BARRIER') {
           const prevPts = ns.points;
@@ -4142,6 +4189,7 @@ export default function FirstPersonTestScreen({
         for (const tid of transitionTimersRef.current) window.clearTimeout(tid);
         transitionTimersRef.current = [];
         if (document.pointerLockElement === canvasRef.current) {
+          suppressNextUnlockPauseRef.current = true;
           try {
             document.exitPointerLock?.();
           } catch {}
@@ -4245,6 +4293,7 @@ export default function FirstPersonTestScreen({
           stalkerRef.current.blackoutAlpha = Math.max(stalkerRef.current.blackoutAlpha, 0.35);
         }
         if (document.pointerLockElement === canvasRef.current) {
+          suppressNextUnlockPauseRef.current = true;
           try {
             document.exitPointerLock?.();
           } catch {}
@@ -4389,14 +4438,7 @@ export default function FirstPersonTestScreen({
     } else if (tgt.kind === 'SHRINE') {
       activateShrine(tgt.shrine);
     } else if (tgt.kind === 'BARRIER') {
-      const cCfgB = nachtCoopRef.current;
-      if (repairNachtBarrier(nachtSessionRef.current, tgt.barrierIdx, liveGeoRef.current, megaEnemiesRef.current)) {
-        if (cCfgB && cCfgB.mode === 'COOP' && !cCfgB.isHost) {
-          sendCoopIntent({ type: 'REPAIR_BARRIER', barrierIdx: tgt.barrierIdx, senderId: cCfgB.playerId });
-        }
-        simRef.current.lastPromptKey = PROMPT_KEY_DIRTY;
-        try { ChiptuneAudio.playBulkheadClunk?.(); } catch {}
-      }
+      // Barriers are reinforced by holding [E] (handled in the 60 FPS loop)
       return;
     } else if (tgt.kind === 'NACHT_DOOR') {
       const ns = nachtSessionRef.current;
@@ -4419,7 +4461,8 @@ export default function FirstPersonTestScreen({
           ChiptuneAudio.playNachtPurchase?.();
           ChiptuneAudio.playBulkheadUnseal?.();
         } catch {}
-        showWhisper(`UNSEALED // ${res.door.label} (-${door.cost} PTS)`, 2200, 'CRITICAL');
+        const spentDoorPts = ns.freePurchases ? 0 : door.cost;
+        showWhisper(`UNSEALED // ${res.door.label} (-${spentDoorPts} PTS)`, 2200, 'CRITICAL');
         const cCfgD = nachtCoopRef.current;
         if (cCfgD && cCfgD.mode === 'COOP') {
           if (!cCfgD.isHost) {
@@ -4461,7 +4504,8 @@ export default function FirstPersonTestScreen({
         }
         simRef.current.lastPromptKey = PROMPT_KEY_DIRTY;
         try { ChiptuneAudio.playNachtPurchase?.(); } catch {}
-        showWhisper(`AMMO RESUPPLIED // ${dispLabel} (-${effAmmoCost} PTS)`, 1800, 'DEFAULT');
+        const spentAmmoPts = ns.freePurchases ? 0 : effAmmoCost;
+        showWhisper(`AMMO RESUPPLIED // ${dispLabel} (-${spentAmmoPts} PTS)`, 1800, 'DEFAULT');
         return;
       }
       if (!spendNachtPoints(ns, wb.cost, wb.label)) {
@@ -4480,7 +4524,8 @@ export default function FirstPersonTestScreen({
         ChiptuneAudio.playNachtPurchase?.();
         ChiptuneAudio.playWeaponEquip?.();
       } catch {}
-      showWhisper(`PURCHASED // ${wb.label} (-${wb.cost} PTS)`, 2200, 'DEFAULT');
+      const spentBuyPts = ns.freePurchases ? 0 : wb.cost;
+      showWhisper(`PURCHASED // ${wb.label} (-${spentBuyPts} PTS)`, 2200, 'DEFAULT');
       return;
     } else if (tgt.kind === 'NACHT_BOX') {
       const ns = nachtSessionRef.current;
@@ -4498,7 +4543,8 @@ export default function FirstPersonTestScreen({
           ChiptuneAudio.playNachtPurchase?.();
           ChiptuneAudio.playMysteryBoxJingle?.();
         } catch {}
-        showWhisper(`MYSTERY BOX // ROLLING (-${NACHT_MYSTERY_BOX_COST} PTS)`, 2600, 'CRITICAL');
+        const spentBoxPts = ns.freePurchases ? 0 : NACHT_MYSTERY_BOX_COST;
+        showWhisper(`MYSTERY BOX // ROLLING (-${spentBoxPts} PTS)`, 2600, 'CRITICAL');
         const cCfgBox = nachtCoopRef.current;
         if (cCfgBox && cCfgBox.mode === 'COOP' && !cCfgBox.isHost) {
           sendCoopIntent({ type: 'ROLL_BOX', senderId: cCfgBox.playerId, senderName: cCfgBox.playerName });
@@ -4555,7 +4601,8 @@ export default function FirstPersonTestScreen({
         ChiptuneAudio.playNachtPurchase?.();
         ChiptuneAudio.playNachtPerkJingle?.(pk.id);
       } catch {}
-      showWhisper(`${pk.name} // ${pk.subtitle} (-${pk.cost} PTS)`, 2600, 'CRITICAL');
+      const spentPerkPts = ns.freePurchases ? 0 : pk.cost;
+      showWhisper(`${pk.name} // ${pk.subtitle} (-${spentPerkPts} PTS)`, 2600, 'CRITICAL');
       return;
     } else if (tgt.kind === 'NACHT_PAP') {
       const ns = nachtSessionRef.current;
@@ -5984,9 +6031,33 @@ export default function FirstPersonTestScreen({
       }
     }
     const dRatio = spawnDist / 0.72;
-    const sx = cam.x + dirX * spawnDist + rightX * (0.072 * dRatio);
-    const sy = cam.y + dirY * spawnDist + rightY * (0.072 * dRatio);
-    const sz = eyeZ + aimPitch * spawnDist - 0.048 * dRatio;
+    let sx = cam.x + dirX * spawnDist + rightX * (0.072 * dRatio);
+    let sy = cam.y + dirY * spawnDist + rightY * (0.072 * dRatio);
+    let sz = eyeZ + aimPitch * spawnDist - 0.048 * dRatio;
+    const sameLayerPortals = filterSameLayerPortals(
+      liveGeoRef.current.portalSwaps,
+      liveGeoRef.current.layerId
+    );
+    let spawnPortalCd = 0;
+    if (sameLayerPortals.length > 0) {
+      const spawnCross = intersectSameLayerPortalSegment(
+        cam.x,
+        cam.y,
+        eyeZ,
+        sx,
+        sy,
+        sz,
+        sameLayerPortals,
+        0.015
+      );
+      if (spawnCross.crossed) {
+        const remFrac = 1 - spawnCross.t;
+        sx = spawnCross.exitX + (sx - cam.x) * remFrac;
+        sy = spawnCross.exitY + (sy - cam.y) * remFrac;
+        sz = (spawnCross.exitZ ?? sz) + (sz - eyeZ) * remFrac;
+        spawnPortalCd = 0.08;
+      }
+    }
     const range = ARC_LANCE_CONVERGE_RANGE;
     const projDamage = nEff ? nEff.damage : def.damage;
     const spread = adsBlendRef.current > 0.45 ? def.spreadAds : def.spreadHip;
@@ -5997,7 +6068,7 @@ export default function FirstPersonTestScreen({
       const tx = cam.x + Math.cos(pAng) * range;
       const ty = cam.y + Math.sin(pAng) * range;
       const tz = eyeZ + (aimPitch + pitchOff) * range;
-      const hLen = Math.hypot(tx - sx, ty - sy) || 1;
+      const hLen = Math.hypot(tx - cam.x, ty - cam.y) || 1;
       megaProjectilesRef.current.push({
         id: `p-${performance.now()}-${pIdx}-${Math.random()}`,
         owner: 'PLAYER',
@@ -6006,10 +6077,11 @@ export default function FirstPersonTestScreen({
         x: sx,
         y: sy,
         z: sz,
-        vx: ((tx - sx) / hLen) * def.projectileSpeed,
-        vy: ((ty - sy) / hLen) * def.projectileSpeed,
-        vz: ((tz - sz) / hLen) * def.projectileSpeed,
+        vx: ((tx - cam.x) / hLen) * def.projectileSpeed,
+        vy: ((ty - cam.y) / hLen) * def.projectileSpeed,
+        vz: ((tz - eyeZ) / hLen) * def.projectileSpeed,
         life: def.projectileLife,
+        ...(spawnPortalCd > 0 ? { portalCd: spawnPortalCd } : {}),
         ...(nEff?.upgraded ? { upgraded: true } : {}),
       });
     }
@@ -6202,6 +6274,7 @@ export default function FirstPersonTestScreen({
     switchWeapon: switchMegaWeapon,
     togglePause: () => {
       if (document.pointerLockElement) {
+        suppressNextUnlockPauseRef.current = true;
         try { document.exitPointerLock(); } catch {}
       }
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
@@ -6220,6 +6293,19 @@ export default function FirstPersonTestScreen({
       const k = e.key.toLowerCase();
 
       if (k === 'escape') {
+        if (performance.now() - lastUnlockPauseAtRef.current < 160) {
+          e.preventDefault();
+          e.stopPropagation();
+          e.stopImmediatePropagation();
+          return;
+        }
+        if (showNachtDevPanel) {
+          e.preventDefault();
+          e.stopPropagation();
+          setShowNachtDevPanel(false);
+          resumePointerLock();
+          return;
+        }
         if (showDepthSelector) {
           e.preventDefault();
           e.stopPropagation();
@@ -6382,6 +6468,22 @@ export default function FirstPersonTestScreen({
           megaDebugFlagsRef.current = next;
           setMegaDebugFlags(next);
           showWhisper(`DEBUG [K] // ENEMY AI ${nextVal ? 'FROZEN' : 'ACTIVE'}`, 2000, 'CRITICAL');
+          return;
+        }
+        if (k === 'l' && layoutRef.current.id === 'mega-nacht-test') {
+          e.preventDefault();
+          const nextVal = !megaDebugFlagsRef.current.freePurchases;
+          const next = { ...megaDebugFlagsRef.current, freePurchases: nextVal };
+          megaDebugFlagsRef.current = next;
+          setMegaDebugFlags(next);
+          nachtSessionRef.current.freePurchases = nextVal;
+          simRef.current.lastPromptKey = PROMPT_KEY_DIRTY;
+          showWhisper(`DEBUG [L] // $0 PURCHASES ${nextVal ? 'ON' : 'OFF'}`, 2000, 'CRITICAL');
+          return;
+        }
+        if (k === 'o' && layoutRef.current.id === 'mega-nacht-test') {
+          e.preventDefault();
+          setShowNachtDevPanel((prev) => !prev);
           return;
         }
         if (k === 'g') {
@@ -8806,6 +8908,7 @@ export default function FirstPersonTestScreen({
           }
           if (isNacht && !isCoopClient && !nachtGameOverRef.current) {
             const ns = nachtSessionRef.current;
+            ns.freePurchases = Boolean(megaDebugFlagsRef.current.freePurchases);
             const waveRes = stepNachtWaveSystem({
               session: ns,
               dt,
@@ -9651,21 +9754,29 @@ export default function FirstPersonTestScreen({
 
             // Step thrown frag grenades
             const gGrid = liveGeoRef.current.grid;
+            const gPortals = filterSameLayerPortals(liveGeoRef.current.portalSwaps, liveGeoRef.current.layerId);
             for (let gi = liveGrenadesRef.current.length - 1; gi >= 0; gi--) {
               const gr = liveGrenadesRef.current[gi];
               gr.fuse -= dt;
               gr.vz -= 9.8 * dt;
               const nx = gr.x + gr.vx * dt;
               const ny = gr.y + gr.vy * dt;
-              if (isGridWall(gGrid, Math.floor(nx), Math.floor(gr.y), Boolean(layout.wrapAround))) {
-                gr.vx = -gr.vx * 0.45;
+              const gCross = gPortals.length > 0 ? tryCrossSameLayerPortal(gr.x, gr.y, nx, ny, gPortals, 0.025) : null;
+              if (gCross?.crossed) {
+                gr.x = gCross.x;
+                gr.y = gCross.y;
+                if (gCross.offsetZ) gr.z = Math.max(0.14, gr.z + gCross.offsetZ);
               } else {
-                gr.x = nx;
-              }
-              if (isGridWall(gGrid, Math.floor(gr.x), Math.floor(ny), Boolean(layout.wrapAround))) {
-                gr.vy = -gr.vy * 0.45;
-              } else {
-                gr.y = ny;
+                if (isGridWall(gGrid, Math.floor(nx), Math.floor(gr.y), Boolean(layout.wrapAround))) {
+                  gr.vx = -gr.vx * 0.45;
+                } else {
+                  gr.x = nx;
+                }
+                if (isGridWall(gGrid, Math.floor(gr.x), Math.floor(ny), Boolean(layout.wrapAround))) {
+                  gr.vy = -gr.vy * 0.45;
+                } else {
+                  gr.y = ny;
+                }
               }
               gr.z += gr.vz * dt;
               if (gr.z < 0.14) {
@@ -9805,6 +9916,27 @@ export default function FirstPersonTestScreen({
                   ds.reviveProgress = 0;
                 }
               }
+            }
+
+            if (reviveKeyHeldRef.current && !modalPausedRef.current && !ds.downed && !ds.dead && !nachtGameOverRef.current) {
+              const barMatch = findNachtBarrierTarget(ns4, cam.x, cam.y, 0, 0, Infinity);
+              if (barMatch) {
+                barrierHoldTimerRef.current += dt;
+                if (barrierHoldTimerRef.current >= 0.62) {
+                  barrierHoldTimerRef.current = 0;
+                  if (repairNachtBarrier(ns4, barMatch.target.barrierIdx, liveGeoRef.current, megaEnemiesRef.current)) {
+                    if (isClient4 && cCfg4) {
+                      sendCoopIntent({ type: 'REPAIR_BARRIER', barrierIdx: barMatch.target.barrierIdx, senderId: cCfg4.playerId });
+                    }
+                    simRef.current.lastPromptKey = PROMPT_KEY_DIRTY;
+                    try { ChiptuneAudio.playBulkheadClunk?.(); } catch {}
+                  }
+                }
+              } else {
+                barrierHoldTimerRef.current = 0;
+              }
+            } else {
+              barrierHoldTimerRef.current = 0;
             }
 
             if (now - coopHudLastPushRef.current > 65) {
@@ -11651,6 +11783,9 @@ export default function FirstPersonTestScreen({
                       nachtSessionRef.current.mysteryBox.phase === 'READY'
                         ? 1
                         : Math.max(0, Math.min(1, (3.2 - nachtSessionRef.current.mysteryBox.timer) / 2.2)),
+                    urgent:
+                      nachtSessionRef.current.mysteryBox.phase === 'READY' &&
+                      nachtSessionRef.current.mysteryBox.timer <= 3.0,
                   }
                 : null,
             nachtPapState:
@@ -12037,7 +12172,13 @@ export default function FirstPersonTestScreen({
           : interactTarget?.kind === 'NACHT_DOOR'
             ? '#f97316'
             : interactTarget?.kind === 'NACHT_WALLBUY'
-              ? '#22d3ee'
+              ? interactTarget.verb === 'AMMO FULL'
+                ? '#64748b'
+                : interactTarget.verb.startsWith('NEED')
+                  ? '#f87171'
+                  : interactTarget.verb === 'BUY AMMO'
+                    ? '#34d399'
+                    : '#22d3ee'
               : interactTarget?.kind === 'NACHT_BOX'
                 ? '#fbbf24'
                 : interactTarget?.kind === 'NACHT_PERK'
@@ -12108,6 +12249,7 @@ export default function FirstPersonTestScreen({
       {/* Main 3D Raycasted Viewport */}
       <canvas
         ref={canvasRef}
+        data-fps-canvas="1"
         width={1280}
         height={720}
         className="absolute inset-0 w-full h-full block cursor-crosshair [image-rendering:pixelated]"
@@ -12982,7 +13124,15 @@ export default function FirstPersonTestScreen({
         </div>
       )}
 
-      {isMega && (megaDebugEnabled || combatRangeActive || mapLabActive) && (
+      {isMega &&
+        (megaDebugEnabled ||
+          combatRangeActive ||
+          mapLabActive ||
+          (nachtTestActive &&
+            (showDevTools ||
+              megaDebugFlags.disableEnemies ||
+              megaDebugFlags.freePurchases ||
+              megaDebugFlags.showBoundaries))) && (
         <div className="absolute top-[48px] left-1/2 -translate-x-1/2 z-20 pointer-events-none flex items-center gap-1 whitespace-nowrap px-2 py-0.5 bg-[#06090d]/82 border border-[#1e293b] font-mono text-[8px] sm:text-[9px] font-bold uppercase tracking-[0.12em]">
           <span className="text-[#64748b] mr-0.5">DEV //</span>
           <span
@@ -13012,6 +13162,28 @@ export default function FirstPersonTestScreen({
           >
             [K] PEACEFUL
           </span>
+          {nachtTestActive && (
+            <>
+              <span
+                className={
+                  megaDebugFlags.freePurchases
+                    ? 'px-1.5 py-0.5 bg-[#422006]/95 border border-[#fbbf24] text-[#fde68a]'
+                    : 'px-1.5 py-0.5 bg-[#0a0e13]/85 border border-[#334155] text-[#64748b]'
+                }
+              >
+                [L] $0 SHOP
+              </span>
+              <span
+                className={
+                  showNachtDevPanel
+                    ? 'px-1.5 py-0.5 bg-[#082f49]/95 border border-[#38bdf8] text-[#bae6fd]'
+                    : 'px-1.5 py-0.5 bg-[#0a0e13]/85 border border-[#334155] text-[#64748b]'
+                }
+              >
+                [O] NACHT DEV
+              </span>
+            </>
+          )}
           {showDevTools && (
             <span
               className={
@@ -15574,6 +15746,174 @@ export default function FirstPersonTestScreen({
                   </div>
                 );
               })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Nacht Testing Controls [O] Modal */}
+      {isMega && nachtTestActive && showNachtDevPanel && (
+        <div
+          onPointerDown={(e) => e.stopPropagation()}
+          onWheel={(e) => e.stopPropagation()}
+          className="fixed inset-0 z-50 bg-black/78 flex items-center justify-center p-4 font-mono select-none"
+          onClick={() => {
+            setShowNachtDevPanel(false);
+            resumePointerLock();
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md bg-[#0a0e13] border border-[#334155] border-t-2 border-t-[#38bdf8] p-4 shadow-[0_0_32px_rgba(56,189,248,0.22)]"
+          >
+            <div className="flex items-center justify-between border-b border-[#1e293b] pb-2.5">
+              <div>
+                <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#38bdf8]">
+                  NACHT TESTING // DEV CONTROLS [O]
+                </div>
+                <div className="text-[10px] text-[#64748b] mt-0.5">
+                  HOTKEYS: [K] PEACEFUL AI &bull; [L] $0 PURCHASES &bull; [J] BOUNDARIES
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowNachtDevPanel(false);
+                  resumePointerLock();
+                }}
+                className="px-2 py-1 bg-[#11161d] hover:bg-[#1e293b] border border-[#334155] text-[10px] font-bold uppercase tracking-[0.12em] text-[#cbd5e1] cursor-pointer"
+              >
+                ESC
+              </button>
+            </div>
+
+            <div className="mt-3 grid grid-cols-1 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const nextVal = !megaDebugFlagsRef.current.disableEnemies;
+                  const next = { ...megaDebugFlagsRef.current, disableEnemies: nextVal };
+                  megaDebugFlagsRef.current = next;
+                  setMegaDebugFlags(next);
+                  showWhisper(`DEBUG [K] // ENEMY AI ${nextVal ? 'FROZEN' : 'ACTIVE'}`, 2000, 'CRITICAL');
+                }}
+                className={`px-3 py-2 border text-left text-[11px] font-bold uppercase tracking-[0.14em] cursor-pointer transition-colors flex items-center justify-between ${
+                  megaDebugFlags.disableEnemies
+                    ? 'bg-[#052e16] border-[#4ade80] text-[#86efac]'
+                    : 'bg-[#0d1117] border-[#334155] hover:border-[#64748b] text-[#cbd5e1]'
+                }`}
+              >
+                <span>PEACEFUL AI (FREEZE ZOMBIES) [K]</span>
+                <span>{megaDebugFlags.disableEnemies ? 'ON' : 'OFF'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const nextVal = !megaDebugFlagsRef.current.freePurchases;
+                  const next = { ...megaDebugFlagsRef.current, freePurchases: nextVal };
+                  megaDebugFlagsRef.current = next;
+                  setMegaDebugFlags(next);
+                  nachtSessionRef.current.freePurchases = nextVal;
+                  simRef.current.lastPromptKey = PROMPT_KEY_DIRTY;
+                  showWhisper(`DEBUG [L] // $0 PURCHASES ${nextVal ? 'ON' : 'OFF'}`, 2000, 'CRITICAL');
+                }}
+                className={`px-3 py-2 border text-left text-[11px] font-bold uppercase tracking-[0.14em] cursor-pointer transition-colors flex items-center justify-between ${
+                  megaDebugFlags.freePurchases
+                    ? 'bg-[#422006] border-[#fbbf24] text-[#fde68a]'
+                    : 'bg-[#0d1117] border-[#334155] hover:border-[#64748b] text-[#cbd5e1]'
+                }`}
+              >
+                <span>$0 PURCHASES (ALL SHOPS FREE) [L]</span>
+                <span>{megaDebugFlags.freePurchases ? 'ON' : 'OFF'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const nextVal = !megaDebugFlagsRef.current.showBoundaries;
+                  const next = { ...megaDebugFlagsRef.current, showBoundaries: nextVal };
+                  megaDebugFlagsRef.current = next;
+                  setMegaDebugFlags(next);
+                  showWhisper(`DEBUG [J] // BOUNDARIES ${nextVal ? 'ON' : 'OFF'}`, 2000, 'CRITICAL');
+                }}
+                className={`px-3 py-2 border text-left text-[11px] font-bold uppercase tracking-[0.14em] cursor-pointer transition-colors flex items-center justify-between ${
+                  megaDebugFlags.showBoundaries
+                    ? 'bg-[#082f49] border-[#22d3ee] text-[#67e8f9]'
+                    : 'bg-[#0d1117] border-[#334155] hover:border-[#64748b] text-[#cbd5e1]'
+                }`}
+              >
+                <span>SHOW PORTAL &amp; LAYER BOUNDARIES [J]</span>
+                <span>{megaDebugFlags.showBoundaries ? 'ON' : 'OFF'}</span>
+              </button>
+
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    addNachtPoints(nachtSessionRef.current, 5000, 'DEV GRANT', false);
+                    simRef.current.lastPromptKey = PROMPT_KEY_DIRTY;
+                    showWhisper('DEV // +5,000 PTS GRANTED', 1600, 'CRITICAL');
+                  }}
+                  className="px-3 py-2 bg-[#0f172a] hover:bg-[#1e293b] border border-[#334155] hover:border-[#fbbf24] text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#fde68a] cursor-pointer"
+                >
+                  +5,000 PTS
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const ns = nachtSessionRef.current;
+                    const prevFree = ns.freePurchases;
+                    ns.freePurchases = true;
+                    let opened = 0;
+                    for (const d of NACHT_DOOR_DEFS) {
+                      const doorSt = ns.doors.find((x) => x.id === d.id);
+                      if (doorSt && !doorSt.unlocked) {
+                        const r = unlockNachtDoor(ns, d.id, liveGeoRef.current, megaEnemiesRef.current);
+                        if (r.door) {
+                          opened++;
+                          if (r.spawnedEnemies.length > 0) {
+                            megaEnemiesRef.current = [...megaEnemiesRef.current, ...r.spawnedEnemies];
+                            Object.assign(megaEnemyAiRef.current, createMegaEnemyAiMap(r.spawnedEnemies));
+                          }
+                        }
+                      }
+                    }
+                    ns.freePurchases = prevFree;
+                    simRef.current.lastAutomapLayer = '';
+                    simRef.current.lastPromptKey = PROMPT_KEY_DIRTY;
+                    showWhisper(opened > 0 ? `DEV // UNSEALED ${opened} DOORS` : 'DEV // ALL DOORS ALREADY OPEN', 1800, 'CRITICAL');
+                  }}
+                  className="px-3 py-2 bg-[#0f172a] hover:bg-[#1e293b] border border-[#334155] hover:border-[#38bdf8] text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#bae6fd] cursor-pointer"
+                >
+                  OPEN ALL DOORS
+                </button>
+              </div>
+
+              <div className="flex items-center gap-2 pt-2 border-t border-[#1e293b]">
+                {openDevMenu && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowNachtDevPanel(false);
+                      openDevMenu();
+                    }}
+                    className="flex-1 px-3 py-2 bg-[#111827] hover:bg-[#1f2937] border border-[#475569] text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#e2e8f0] cursor-pointer"
+                  >
+                    OPEN FULL DEV MENU
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowNachtDevPanel(false);
+                    resumePointerLock();
+                  }}
+                  className="flex-1 px-3 py-2 bg-[#082f49] hover:bg-[#0c4a6e] border border-[#38bdf8] text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#f0f9ff] cursor-pointer"
+                >
+                  RESUME GAME
+                </button>
+              </div>
             </div>
           </div>
         </div>

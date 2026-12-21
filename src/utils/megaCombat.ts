@@ -61,6 +61,154 @@ export function filterSameLayerPortals(
   );
 }
 
+export function intersectSameLayerPortalSegment(
+  x0: number,
+  y0: number,
+  z0: number | undefined,
+  x1: number,
+  y1: number,
+  z1: number | undefined,
+  portals: MegaPortalSwap[],
+  pushPast = 0.015
+): {
+  crossed: boolean;
+  t: number;
+  hitX: number;
+  hitY: number;
+  hitZ: number | undefined;
+  exitX: number;
+  exitY: number;
+  exitZ: number | undefined;
+  offsetX: number;
+  offsetY: number;
+  offsetZ: number;
+} {
+  const eps = 0.02;
+  let bestT = 2;
+  let bestRes: {
+    crossed: boolean;
+    t: number;
+    hitX: number;
+    hitY: number;
+    hitZ: number | undefined;
+    exitX: number;
+    exitY: number;
+    exitZ: number | undefined;
+    offsetX: number;
+    offsetY: number;
+    offsetZ: number;
+  } | null = null;
+
+  for (const ps of portals) {
+    const vp = ps.visualPlane;
+    if (!vp) continue;
+    const ep = ps.exitPlane;
+    if (vp.axis === 'X') {
+      const crossedDir =
+        vp.dir < 0 ? x0 >= vp.coord - eps && x1 < vp.coord : x0 <= vp.coord + eps && x1 > vp.coord;
+      if (!crossedDir) continue;
+      const denom = x1 - x0;
+      const t = Math.abs(denom) > 1e-6 ? Math.max(0, Math.min(1, (vp.coord - x0) / denom)) : 0.5;
+      if (t >= bestT) continue;
+      const hitY = y0 + (y1 - y0) * t;
+      if (hitY < vp.minSpan || hitY > vp.maxSpan) continue;
+      const hitZ = z0 !== undefined && z1 !== undefined ? z0 + (z1 - z0) * t : z0;
+      if (
+        hitZ !== undefined &&
+        vp.apertureMinZ !== undefined &&
+        vp.apertureMaxZ !== undefined &&
+        (hitZ < vp.apertureMinZ - 0.28 || hitZ > vp.apertureMaxZ + 0.28)
+      ) {
+        continue;
+      }
+      const offX = ps.offsetX ?? (ep && ep.axis === 'X' ? ep.coord - vp.coord : 0);
+      const offY = ps.offsetY ?? 0;
+      const offZ = ps.offsetZ ?? 0;
+      let exitX = vp.coord + offX;
+      const exitY = hitY + offY;
+      const exitZ = hitZ !== undefined ? hitZ + offZ : undefined;
+      const dstCoord = ep && ep.axis === 'X' ? ep.coord : vp.coord + offX;
+      const dstDir = ep ? ep.dir : vp.dir;
+      if ((dstCoord - exitX) * dstDir > -pushPast) {
+        exitX = dstCoord + pushPast * dstDir;
+      }
+      bestT = t;
+      bestRes = {
+        crossed: true,
+        t,
+        hitX: vp.coord,
+        hitY,
+        hitZ,
+        exitX,
+        exitY,
+        exitZ,
+        offsetX: offX,
+        offsetY: offY,
+        offsetZ: offZ,
+      };
+    } else {
+      const crossedDir =
+        vp.dir < 0 ? y0 >= vp.coord - eps && y1 < vp.coord : y0 <= vp.coord + eps && y1 > vp.coord;
+      if (!crossedDir) continue;
+      const denom = y1 - y0;
+      const t = Math.abs(denom) > 1e-6 ? Math.max(0, Math.min(1, (vp.coord - y0) / denom)) : 0.5;
+      if (t >= bestT) continue;
+      const hitX = x0 + (x1 - x0) * t;
+      if (hitX < vp.minSpan || hitX > vp.maxSpan) continue;
+      const hitZ = z0 !== undefined && z1 !== undefined ? z0 + (z1 - z0) * t : z0;
+      if (
+        hitZ !== undefined &&
+        vp.apertureMinZ !== undefined &&
+        vp.apertureMaxZ !== undefined &&
+        (hitZ < vp.apertureMinZ - 0.28 || hitZ > vp.apertureMaxZ + 0.28)
+      ) {
+        continue;
+      }
+      const offX = ps.offsetX ?? 0;
+      const offY = ps.offsetY ?? (ep && ep.axis === 'Y' ? ep.coord - vp.coord : 0);
+      const offZ = ps.offsetZ ?? 0;
+      const exitX = hitX + offX;
+      let exitY = vp.coord + offY;
+      const exitZ = hitZ !== undefined ? hitZ + offZ : undefined;
+      const dstCoord = ep && ep.axis === 'Y' ? ep.coord : vp.coord + offY;
+      const dstDir = ep ? ep.dir : vp.dir;
+      if ((dstCoord - exitY) * dstDir > -pushPast) {
+        exitY = dstCoord + pushPast * dstDir;
+      }
+      bestT = t;
+      bestRes = {
+        crossed: true,
+        t,
+        hitX,
+        hitY: vp.coord,
+        hitZ,
+        exitX,
+        exitY,
+        exitZ,
+        offsetX: offX,
+        offsetY: offY,
+        offsetZ: offZ,
+      };
+    }
+  }
+
+  return (
+    bestRes ?? {
+      crossed: false,
+      t: 1,
+      hitX: x1,
+      hitY: y1,
+      hitZ: z1,
+      exitX: x1,
+      exitY: y1,
+      exitZ: z1,
+      offsetX: 0,
+      offsetY: 0,
+      offsetZ: 0,
+    }
+  );
+}
+
 export function tryCrossSameLayerPortal(
   prevX: number,
   prevY: number,
@@ -734,365 +882,410 @@ export function stepMegaProjectiles(params: {
       nextProjs.push(pr);
       continue;
     }
-    let prevX = pr.x;
-    let prevY = pr.y;
-    let prevZ = pr.z;
+    const prevX = pr.x;
+    const prevY = pr.y;
+    const prevZ = pr.z;
     if (pr.portalCd && pr.portalCd > 0) pr.portalCd = Math.max(0, pr.portalCd - dt);
-    pr.x += pr.vx * dt;
-    pr.y += pr.vy * dt;
-    if (pr.z !== undefined || pr.vz !== undefined) {
-      pr.z = (pr.z ?? 0.45) + (pr.vz ?? 0) * dt;
-    }
-    if (sameLayerPortals.length > 0 && (!pr.portalCd || pr.portalCd <= 0)) {
-      const cross = tryCrossSameLayerPortal(prevX, prevY, pr.x, pr.y, sameLayerPortals, 0.015);
-      if (cross.crossed) {
-        pr.x = cross.x;
-        pr.y = cross.y;
-        if (cross.offsetZ && pr.z !== undefined) pr.z += cross.offsetZ;
-        prevX += cross.offsetX;
-        prevY += cross.offsetY;
-        if (cross.offsetZ && prevZ !== undefined) prevZ += cross.offsetZ;
-        pr.portalCd = 0.08;
-      }
-    }
-    // Sub-step wall & floor-cover checks so high-velocity Arc-Lance bolts never tunnel through 1-tile walls
-    // and clamp the travel segment before entity hits so wall-adjacent targets still register.
-    const stepDist = Math.hypot(pr.x - prevX, pr.y - prevY);
-    const geoSteps = Math.max(1, Math.ceil(stepDist / 0.30));
+    const fullX = prevX + pr.vx * dt;
+    const fullY = prevY + pr.vy * dt;
+    const fullZ =
+      pr.z !== undefined || pr.vz !== undefined
+        ? (prevZ ?? 0.45) + (pr.vz ?? 0) * dt
+        : undefined;
+
+    const portalCross =
+      sameLayerPortals.length > 0 && (!pr.portalCd || pr.portalCd <= 0)
+        ? intersectSameLayerPortalSegment(prevX, prevY, prevZ, fullX, fullY, fullZ, sameLayerPortals, 0.015)
+        : null;
+
+    const segments: Array<{
+      x0: number;
+      y0: number;
+      z0: number | undefined;
+      x1: number;
+      y1: number;
+      z1: number | undefined;
+    }> = portalCross?.crossed
+      ? [
+          {
+            x0: prevX,
+            y0: prevY,
+            z0: prevZ,
+            x1: portalCross.hitX,
+            y1: portalCross.hitY,
+            z1: portalCross.hitZ,
+          },
+          {
+            x0: portalCross.exitX,
+            y0: portalCross.exitY,
+            z0: portalCross.exitZ,
+            x1: portalCross.exitX + (fullX - prevX) * (1 - portalCross.t),
+            y1: portalCross.exitY + (fullY - prevY) * (1 - portalCross.t),
+            z1:
+              portalCross.exitZ !== undefined && fullZ !== undefined && prevZ !== undefined
+                ? portalCross.exitZ + (fullZ - prevZ) * (1 - portalCross.t)
+                : portalCross.exitZ,
+          },
+        ]
+      : [{ x0: prevX, y0: prevY, z0: prevZ, x1: fullX, y1: fullY, z1: fullZ }];
+
     const curWallH = geo.wallH;
+    let hit = false;
     let geoBlocked = false;
     let geoSilent = false;
     let geoSparkX = prevX;
     let geoSparkY = prevY;
     let geoSparkZ = prevZ;
-    let lastSafeX = prevX;
-    let lastSafeY = prevY;
-    let lastSafeZ = prevZ;
-    const fullX = pr.x;
-    const fullY = pr.y;
-    const fullZ = pr.z;
-    for (let stIdx = 1; stIdx <= geoSteps; stIdx++) {
-      const frac = stIdx / geoSteps;
-      const sx = prevX + (fullX - prevX) * frac;
-      const sy = prevY + (fullY - prevY) * frac;
-      const sz = fullZ !== undefined ? (prevZ ?? fullZ) + (fullZ - (prevZ ?? fullZ)) * frac : undefined;
-      const gx = Math.floor(sx);
-      const gy = Math.floor(sy);
-      if (gx < 0 || gy < 0 || gx >= mw || gy >= mh) {
-        pr.x = sx;
-        pr.y = sy;
-        if (sz !== undefined) pr.z = sz;
-        geoBlocked = true;
-        geoSilent = true;
-        break;
+
+    for (let segIdx = 0; segIdx < segments.length; segIdx++) {
+      const seg = segments[segIdx];
+      if (segIdx > 0) {
+        pr.portalCd = 0.08;
       }
-      const tile = curGrid[gy]?.[gx] ?? 1;
-      const tileLowH = tile === 1 && curWallH ? (curWallH[gy]?.[gx] ?? 0) : 0;
-      const clearsLowBarrier =
-        (tile === 15 && (sz ?? 0.5) > 0.34) ||
-        (tileLowH > 0 && tileLowH < 1.15 && (sz ?? 0.5) > tileLowH - 0.22);
-      if (tile !== 0 && tile !== 3 && !clearsLowBarrier) {
-        pr.x = sx;
-        pr.y = sy;
-        if (sz !== undefined) pr.z = sz;
-        geoBlocked = true;
-        geoSparkX = lastSafeX;
-        geoSparkY = lastSafeY;
-        geoSparkZ = lastSafeZ;
-        break;
-      }
-      if (sz !== undefined) {
-        const tileFhCover = curFloorH ? (curFloorH[gy]?.[gx] ?? 0) : 0;
-        if (pr.owner === 'PLAYER') {
-          if (tileFhCover > -5.5 && sz <= tileFhCover + 0.03) {
-            pr.x = sx;
-            pr.y = sy;
-            pr.z = sz;
-            geoBlocked = true;
-            geoSparkX = sx;
-            geoSparkY = sy;
-            geoSparkZ = tileFhCover + 0.08;
-            break;
-          }
-        } else if (tileFhCover > 0.45 && sz <= tileFhCover + 0.10) {
-          pr.x = sx;
-          pr.y = sy;
-          pr.z = sz;
+      const segOriginX = seg.x0;
+      const segOriginY = seg.y0;
+      const segOriginZ = seg.z0;
+      let segEndX = seg.x1;
+      let segEndY = seg.y1;
+      let segEndZ = seg.z1;
+
+      const stepDist = Math.hypot(seg.x1 - seg.x0, seg.y1 - seg.y0);
+      const geoSteps = Math.max(1, Math.ceil(stepDist / 0.30));
+      let lastSafeX = seg.x0;
+      let lastSafeY = seg.y0;
+      let lastSafeZ = seg.z0;
+
+      for (let stIdx = 1; stIdx <= geoSteps; stIdx++) {
+        const frac = stIdx / geoSteps;
+        const sx = seg.x0 + (seg.x1 - seg.x0) * frac;
+        const sy = seg.y0 + (seg.y1 - seg.y0) * frac;
+        const sz =
+          seg.z1 !== undefined ? (seg.z0 ?? seg.z1) + (seg.z1 - (seg.z0 ?? seg.z1)) * frac : undefined;
+        const gx = Math.floor(sx);
+        const gy = Math.floor(sy);
+        if (gx < 0 || gy < 0 || gx >= mw || gy >= mh) {
+          segEndX = sx;
+          segEndY = sy;
+          segEndZ = sz;
+          geoBlocked = true;
+          geoSilent = true;
+          break;
+        }
+        const tile = curGrid[gy]?.[gx] ?? 1;
+        const tileLowH = tile === 1 && curWallH ? (curWallH[gy]?.[gx] ?? 0) : 0;
+        const clearsLowBarrier =
+          (tile === 15 && (sz ?? 0.5) > 0.34) ||
+          (tileLowH > 0 && tileLowH < 1.15 && (sz ?? 0.5) > tileLowH - 0.22);
+        if (tile !== 0 && tile !== 3 && !clearsLowBarrier) {
+          segEndX = sx;
+          segEndY = sy;
+          segEndZ = sz;
           geoBlocked = true;
           geoSparkX = lastSafeX;
           geoSparkY = lastSafeY;
-          geoSparkZ = sz;
+          geoSparkZ = lastSafeZ;
           break;
         }
-      }
-      lastSafeX = sx;
-      lastSafeY = sy;
-      lastSafeZ = sz;
-    }
-
-    let hit = false;
-    if (pr.owner === 'PLAYER') {
-      const segDx = pr.x - prevX;
-      const segDy = pr.y - prevY;
-      const segLenSq = segDx * segDx + segDy * segDy;
-
-      // Check Surveyor stagger
-      if (stalkerEnabled && stalker.active && stalker.phase !== 'DORMANT') {
-        const st = stalker;
-        const tSt =
-          segLenSq > 1e-6
-            ? Math.max(0, Math.min(1, ((st.x - prevX) * segDx + (st.y - prevY) * segDy) / segLenSq))
-            : 1;
-        const stCx = prevX + segDx * tSt;
-        const stCy = prevY + segDy * tSt;
-        const stCz =
-          pr.z !== undefined ? (prevZ ?? pr.z) + (pr.z - (prevZ ?? pr.z)) * tSt : undefined;
-        const stFloorZ = curFloorH ? (curFloorH[Math.floor(st.y)]?.[Math.floor(st.x)] ?? 0) : 0;
-        if (
-          Math.hypot(st.x - stCx, st.y - stCy) < 0.52 &&
-          (stCz === undefined || (stCz >= stFloorZ && stCz <= stFloorZ + 2.95))
-        ) {
-          if ((c.stalkerStunImmuneTimer ?? 0) > 0) {
-            c.hitmarker = 1.0;
-            c.hitmarkerKill = false;
-            c.hitmarkerCrit = false;
-            spawnSpark(stCx, stCy, stCz);
-            try { ChiptuneAudio.playEnemyHit?.(false); } catch {}
-            showWhisper('SURVEYOR OPTIC SHIELDED // KEEP MOVING', 1300);
-          } else {
-            c.stalkerStunTimer = 2.4;
-            c.stalkerStunImmuneTimer = 4.8;
-            st.phase = 'FROZEN';
-            st.alertMode = 'LENS';
-            st.agitation = Math.min(1, st.agitation + 0.18);
-            c.hitmarker = 1.0;
-            c.hitmarkerKill = false;
-            c.hitmarkerCrit = false;
-            spawnSpark(stCx, stCy, stCz);
-            try { ChiptuneAudio.playEnemyHit?.(false); } catch {}
-            showWhisper('SURVEYOR OPTIC STAGGERED // BREAK LINE OF SIGHT', 1800, 'CRITICAL');
+        if (sz !== undefined) {
+          const tileFhCover = curFloorH ? (curFloorH[gy]?.[gx] ?? 0) : 0;
+          if (pr.owner === 'PLAYER') {
+            if (tileFhCover > -5.5 && sz <= tileFhCover + 0.03) {
+              segEndX = sx;
+              segEndY = sy;
+              segEndZ = sz;
+              geoBlocked = true;
+              geoSparkX = sx;
+              geoSparkY = sy;
+              geoSparkZ = tileFhCover + 0.08;
+              break;
+            }
+          } else if (tileFhCover > 0.45 && sz <= tileFhCover + 0.10) {
+            segEndX = sx;
+            segEndY = sy;
+            segEndZ = sz;
+            geoBlocked = true;
+            geoSparkX = lastSafeX;
+            geoSparkY = lastSafeY;
+            geoSparkZ = sz;
+            break;
           }
+        }
+        lastSafeX = sx;
+        lastSafeY = sy;
+        lastSafeZ = sz;
+      }
+
+      pr.x = segEndX;
+      pr.y = segEndY;
+      if (segEndZ !== undefined) pr.z = segEndZ;
+
+      if (pr.owner === 'PLAYER') {
+        const segDx = segEndX - segOriginX;
+        const segDy = segEndY - segOriginY;
+        const segLenSq = segDx * segDx + segDy * segDy;
+
+        // Check Surveyor stagger
+        if (stalkerEnabled && stalker.active && stalker.phase !== 'DORMANT') {
+          const st = stalker;
+          const tSt =
+            segLenSq > 1e-6
+              ? Math.max(0, Math.min(1, ((st.x - segOriginX) * segDx + (st.y - segOriginY) * segDy) / segLenSq))
+              : 1;
+          const stCx = segOriginX + segDx * tSt;
+          const stCy = segOriginY + segDy * tSt;
+          const stCz =
+            segEndZ !== undefined ? (segOriginZ ?? segEndZ) + (segEndZ - (segOriginZ ?? segEndZ)) * tSt : undefined;
+          const stFloorZ = curFloorH ? (curFloorH[Math.floor(st.y)]?.[Math.floor(st.x)] ?? 0) : 0;
+          if (
+            Math.hypot(st.x - stCx, st.y - stCy) < 0.52 &&
+            (stCz === undefined || (stCz >= stFloorZ && stCz <= stFloorZ + 2.95))
+          ) {
+            if ((c.stalkerStunImmuneTimer ?? 0) > 0) {
+              c.hitmarker = 1.0;
+              c.hitmarkerKill = false;
+              c.hitmarkerCrit = false;
+              spawnSpark(stCx, stCy, stCz);
+              try { ChiptuneAudio.playEnemyHit?.(false); } catch {}
+              showWhisper('SURVEYOR OPTIC SHIELDED // KEEP MOVING', 1300);
+            } else {
+              c.stalkerStunTimer = 2.4;
+              c.stalkerStunImmuneTimer = 4.8;
+              st.phase = 'FROZEN';
+              st.alertMode = 'LENS';
+              st.agitation = Math.min(1, st.agitation + 0.18);
+              c.hitmarker = 1.0;
+              c.hitmarkerKill = false;
+              c.hitmarkerCrit = false;
+              spawnSpark(stCx, stCy, stCz);
+              try { ChiptuneAudio.playEnemyHit?.(false); } catch {}
+              showWhisper('SURVEYOR OPTIC STAGGERED // BREAK LINE OF SIGHT', 1800, 'CRITICAL');
+            }
+            hit = true;
+          }
+        }
+
+        if (!hit) {
+          for (const en of enemies) {
+            if (en.state === 'DEAD' || (en.kind === 'FIREWALL_CORE' && en.hp <= 0)) continue;
+            const tEn =
+              segLenSq > 1e-6
+                ? Math.max(0, Math.min(1, ((en.x - segOriginX) * segDx + (en.y - segOriginY) * segDy) / segLenSq))
+                : 1;
+            const closestX = segOriginX + segDx * tEn;
+            const closestY = segOriginY + segDy * tEn;
+            const closestZ =
+              segEndZ !== undefined ? (segOriginZ ?? segEndZ) + (segEndZ - (segOriginZ ?? segEndZ)) * tEn : undefined;
+            const enFh = curFloorH ? (curFloorH[Math.floor(en.y)]?.[Math.floor(en.x)] ?? 0) : 0;
+            const enFloorZ = enFh < -5.5 ? 0 : enFh;
+            const hitRadius =
+              en.kind === 'FIREWALL_CORE'
+                ? 0.88
+                : en.kind === 'CONSTRUCT'
+                  ? 0.42
+                  : en.kind === 'CYBORG_HEAVY'
+                    ? 0.46
+                    : en.kind === 'CYBORG_HOUND'
+                      ? 0.50
+                      : en.kind === 'CYBORG_WALKER'
+                        ? 0.38
+                        : 0.36;
+            const hoverZ =
+              en.kind === 'CONSTRUCT'
+                ? (en.hoverOffset ?? 0.28) + Math.sin(en.animPhase * 2.4) * 0.06
+                : en.kind === 'CYBORG_WALKER' || en.kind === 'CYBORG_HOUND' || en.kind === 'CYBORG_HEAVY'
+                  ? en.hoverOffset ?? 0
+                  : 0;
+            const bodyH =
+              en.kind === 'FIREWALL_CORE'
+                ? 2.45
+                : en.kind === 'CONSTRUCT'
+                  ? 0.90
+                  : en.kind === 'CYBORG_HEAVY'
+                    ? 1.38
+                    : en.kind === 'CYBORG_HOUND'
+                      ? 0.96
+                      : en.kind === 'CYBORG_WALKER'
+                        ? 1.14
+                        : 1.04;
+            const minHitZ = enFloorZ + hoverZ - (en.kind === 'CONSTRUCT' ? 0.06 : 0);
+            const maxHitZ = minHitZ + bodyH;
+            if (
+              Math.hypot(en.x - closestX, en.y - closestY) < hitRadius &&
+              (closestZ === undefined || (closestZ >= minHitZ && closestZ <= maxHitZ))
+            ) {
+              const isFwCore = en.kind === 'FIREWALL_CORE';
+              const isCyborg =
+                en.kind === 'CYBORG_WALKER' || en.kind === 'CYBORG_HOUND' || en.kind === 'CYBORG_HEAVY';
+              const headshotOffset =
+                en.kind === 'CYBORG_HEAVY'
+                  ? 0.96
+                  : en.kind === 'CYBORG_HOUND'
+                    ? 0.60
+                    : 0.78;
+              const isHeadshot = isCyborg && closestZ !== undefined && closestZ >= minHitZ + headshotOffset;
+              if (isFwCore && (en.shielded || en.invulnerable)) {
+                en.hurtFlash = Math.max(en.hurtFlash, 0.42);
+                c.hitmarker = 0.4;
+                c.hitmarkerKill = false;
+                c.hitmarkerCrit = false;
+                spawnSpark(closestX, closestY, closestZ);
+                try { ChiptuneAudio.playShieldLow?.(); } catch {}
+                showWhisper(
+                  en.id.startsWith('s09-relay-')
+                    ? 'OPTICAL RELAY SHIELDED // NO SECTOR 06 BREACH WARRANT ON RECORD'
+                    : en.shielded
+                      ? 'SUPRA FIREWALL SHIELDED // PURGE ANTIBODIES FIRST'
+                      : 'SUPRA FIREWALL INITIALIZING // ARMOR LOCKED',
+                  1600,
+                  'CRITICAL'
+                );
+              } else {
+                const baseDmg = pr.damage ?? 1;
+                const rawAppliedDmg = isHeadshot ? Math.round(baseDmg * 2.2) : baseDmg;
+                const appliedDmg =
+                  isNacht && nachtInstaKill && isCyborg
+                    ? Math.max(rawAppliedDmg, en.hp)
+                    : rawAppliedDmg;
+                en.hp = Math.max(0, en.hp - appliedDmg);
+                en.hurtFlash = 1.0;
+                en.flinch = isFwCore ? 0.65 : 1.0;
+                c.hitmarker = 1.0;
+                c.hitmarkerKill = en.hp <= 0;
+                c.hitmarkerCrit = isHeadshot;
+                spawnSpark(closestX, closestY, closestZ, isHeadshot);
+                if (!isFwCore) {
+                  // Pit-safe & catwalk-safe knockback along bolt vector
+                  const kbDist = isCyborg
+                    ? en.kind === 'CYBORG_HEAVY'
+                      ? 0.05
+                      : en.kind === 'CYBORG_HOUND'
+                        ? 0.14
+                        : 0.20
+                    : 0.36;
+                  const bLen = Math.hypot(pr.vx, pr.vy) || 1;
+                  const kxRaw = en.x + (pr.vx / bLen) * kbDist;
+                  const kyRaw = en.y + (pr.vy / bLen) * kbDist;
+                  const kCross =
+                    sameLayerPortals.length > 0
+                      ? tryCrossSameLayerPortal(en.x, en.y, kxRaw, kyRaw, sameLayerPortals)
+                      : { x: kxRaw, y: kyRaw, crossed: false, offsetX: 0, offsetY: 0, offsetZ: 0 };
+                  const kCurX = kCross.crossed ? en.x + kCross.offsetX : en.x;
+                  const kCurY = kCross.crossed ? en.y + kCross.offsetY : en.y;
+                  const kgx = Math.floor(kCross.x);
+                  const kgy = Math.floor(kCross.y);
+                  const catwalkOk =
+                    !isCyborg ||
+                    ((curGrid[kgy]?.[kgx] ?? 1) === 0 && (!curFloorH || (curFloorH[kgy]?.[kgx] ?? 0) >= -1.0));
+                  const kSafe =
+                    catwalkOk &&
+                    (en.kind === 'CONSTRUCT'
+                      ? isConstructStepSafe(kCross.x, kCross.y, en.id, kCurX, kCurY)
+                      : isSpecimenStepSafe(kCross.x, kCross.y, en.id, kCurX, kCurY));
+                  if (kSafe) {
+                    en.x = kCross.x;
+                    en.y = kCross.y;
+                  }
+                }
+                if (isNacht) {
+                  onNachtEnemyHit?.({
+                    enemy: en,
+                    headshot: isHeadshot,
+                    killed: en.hp <= 0,
+                    damage: appliedDmg,
+                  });
+                }
+              }
+              let ai = enemyAi[en.id];
+              if (!ai) {
+                ai = {
+                  attackCd: 0.4,
+                  telegraphTimer: 0,
+                  telegraphMax: 0.6,
+                  strafeDir: 1,
+                  strafeSwapTimer: 1.6,
+                  lastSeenX: cam.x,
+                  lastSeenY: cam.y,
+                  memoryTimer: 5.0,
+                  stuckTimer: 0,
+                  volleyCount: 0,
+                  aggroed: true,
+                };
+                enemyAi[en.id] = ai;
+              }
+              ai.aggroed = true;
+              ai.lastSeenX = cam.x;
+              ai.lastSeenY = cam.y;
+              ai.memoryTimer = 5.0;
+              if (en.state === 'TELEGRAPH') {
+                en.state = 'ALERT';
+                en.telegraphCharge = 0;
+                en.attackMode = undefined;
+                ai.telegraphTimer = 0;
+                ai.attackCd = Math.max(ai.attackCd, 0.55);
+              } else {
+                ai.attackCd = Math.max(ai.attackCd, 0.25);
+              }
+              c.enemyTimers[en.id] = ai.attackCd;
+              if (en.hp <= 0) {
+                const isS09Relay = en.id.startsWith('s09-relay-');
+                if (en.kind !== 'FIREWALL_CORE' || isS09Relay) {
+                  en.state = 'DEAD';
+                }
+                if (isCyborg) {
+                  en.deathTimer = 4.5;
+                  en.headshotKilled = isHeadshot;
+                }
+                en.telegraphCharge = 0;
+                en.attackMode = undefined;
+                try {
+                  if (isHeadshot) ChiptuneAudio.playHeadshotHit?.(true);
+                  else ChiptuneAudio.playEnemyHit?.(true);
+                } catch {}
+                if (isNacht) {
+                  if (en.kind === 'CYBORG_HEAVY') {
+                    showWhisper(
+                      isHeadshot ? 'HEAVY CYBORG SCRAPPED // HEADSHOT' : 'HEAVY CYBORG SCRAPPED',
+                      1400,
+                      'CRITICAL'
+                    );
+                  }
+                } else {
+                  showWhisper(
+                    isS09Relay
+                      ? 'OPTICAL RELAY SHATTERED'
+                      : en.kind === 'CONSTRUCT'
+                        ? 'CONSTRUCT CHASSIS DISCHARGED'
+                        : 'SPECIMEN NEUTRALIZED',
+                    1400,
+                    isS09Relay ? 'CRITICAL' : 'DEFAULT'
+                  );
+                }
+              } else {
+                en.state = 'ALERT';
+                try {
+                  if (isHeadshot) ChiptuneAudio.playHeadshotHit?.(false);
+                  else ChiptuneAudio.playEnemyHit?.(false);
+                } catch {}
+              }
+              if (pr.kind === 'EDISON_EMP') detonateEdisonEmp(closestX, closestY, closestZ, pr.damage ?? 1.35, en.id);
+              hit = true;
+              break;
+            }
+          }
+        }
+      } else {
+        // ENEMY bile / shock orb vs player
+        if (
+          Math.hypot(wrapRel(cam.x - pr.x, mw, wrapAround), wrapRel(cam.y - pr.y, mh, wrapAround)) < 0.56 &&
+          (pr.z === undefined || Math.abs(pr.z - (cam.eyeZ ?? 0.5)) < 1.25)
+        ) {
+          applyPlayerDamage(c, pr.damage ?? 14, pr.x, pr.y, cam.x, cam.y, 0.95, 0.62);
+          spawnSpark(pr.x, pr.y, pr.z ?? cam.eyeZ);
           hit = true;
         }
       }
 
-      if (!hit) {
-        for (const en of enemies) {
-          if (en.state === 'DEAD' || (en.kind === 'FIREWALL_CORE' && en.hp <= 0)) continue;
-          const tEn =
-            segLenSq > 1e-6
-              ? Math.max(0, Math.min(1, ((en.x - prevX) * segDx + (en.y - prevY) * segDy) / segLenSq))
-              : 1;
-          const closestX = prevX + segDx * tEn;
-          const closestY = prevY + segDy * tEn;
-          const closestZ =
-            pr.z !== undefined ? (prevZ ?? pr.z) + (pr.z - (prevZ ?? pr.z)) * tEn : undefined;
-          const enFh = curFloorH ? (curFloorH[Math.floor(en.y)]?.[Math.floor(en.x)] ?? 0) : 0;
-          const enFloorZ = enFh < -5.5 ? 0 : enFh;
-          const hitRadius =
-            en.kind === 'FIREWALL_CORE'
-              ? 0.88
-              : en.kind === 'CONSTRUCT'
-                ? 0.42
-                : en.kind === 'CYBORG_HEAVY'
-                  ? 0.46
-                  : en.kind === 'CYBORG_HOUND'
-                    ? 0.40
-                    : en.kind === 'CYBORG_WALKER'
-                      ? 0.38
-                      : 0.36;
-          const hoverZ =
-            en.kind === 'CONSTRUCT'
-              ? (en.hoverOffset ?? 0.28) + Math.sin(en.animPhase * 2.4) * 0.06
-              : 0;
-          const bodyH =
-            en.kind === 'FIREWALL_CORE'
-              ? 2.45
-              : en.kind === 'CONSTRUCT'
-                ? 0.90
-                : en.kind === 'CYBORG_HEAVY'
-                  ? 1.38
-                  : en.kind === 'CYBORG_HOUND'
-                    ? 0.66
-                    : en.kind === 'CYBORG_WALKER'
-                      ? 1.14
-                      : 1.04;
-          const minHitZ = enFloorZ + hoverZ - (en.kind === 'CONSTRUCT' ? 0.06 : 0);
-          const maxHitZ = minHitZ + bodyH;
-          if (
-            Math.hypot(en.x - closestX, en.y - closestY) < hitRadius &&
-            (closestZ === undefined || (closestZ >= minHitZ && closestZ <= maxHitZ))
-          ) {
-            const isFwCore = en.kind === 'FIREWALL_CORE';
-            const isCyborg =
-              en.kind === 'CYBORG_WALKER' || en.kind === 'CYBORG_HOUND' || en.kind === 'CYBORG_HEAVY';
-            const headshotOffset =
-              en.kind === 'CYBORG_HEAVY'
-                ? 0.96
-                : en.kind === 'CYBORG_HOUND'
-                  ? 0.40
-                  : 0.78;
-            const isHeadshot = isCyborg && closestZ !== undefined && closestZ >= minHitZ + headshotOffset;
-            if (isFwCore && (en.shielded || en.invulnerable)) {
-              en.hurtFlash = Math.max(en.hurtFlash, 0.42);
-              c.hitmarker = 0.4;
-              c.hitmarkerKill = false;
-              c.hitmarkerCrit = false;
-              spawnSpark(closestX, closestY, closestZ);
-              try { ChiptuneAudio.playShieldLow?.(); } catch {}
-              showWhisper(
-                en.id.startsWith('s09-relay-')
-                  ? 'OPTICAL RELAY SHIELDED // NO SECTOR 06 BREACH WARRANT ON RECORD'
-                  : en.shielded
-                    ? 'SUPRA FIREWALL SHIELDED // PURGE ANTIBODIES FIRST'
-                    : 'SUPRA FIREWALL INITIALIZING // ARMOR LOCKED',
-                1600,
-                'CRITICAL'
-              );
-            } else {
-              const baseDmg = pr.damage ?? 1;
-              const rawAppliedDmg = isHeadshot ? Math.round(baseDmg * 2.2) : baseDmg;
-              const appliedDmg =
-                isNacht && nachtInstaKill && isCyborg
-                  ? Math.max(rawAppliedDmg, en.hp)
-                  : rawAppliedDmg;
-              en.hp = Math.max(0, en.hp - appliedDmg);
-              en.hurtFlash = 1.0;
-              en.flinch = isFwCore ? 0.65 : 1.0;
-              c.hitmarker = 1.0;
-              c.hitmarkerKill = en.hp <= 0;
-              c.hitmarkerCrit = isHeadshot;
-              spawnSpark(closestX, closestY, closestZ, isHeadshot);
-              if (!isFwCore) {
-                // Pit-safe & catwalk-safe knockback along bolt vector
-                const kbDist = isCyborg
-                  ? en.kind === 'CYBORG_HEAVY'
-                    ? 0.05
-                    : en.kind === 'CYBORG_HOUND'
-                      ? 0.14
-                      : 0.20
-                  : 0.36;
-                const bLen = Math.hypot(pr.vx, pr.vy) || 1;
-                const kxRaw = en.x + (pr.vx / bLen) * kbDist;
-                const kyRaw = en.y + (pr.vy / bLen) * kbDist;
-                const kCross =
-                  sameLayerPortals.length > 0
-                    ? tryCrossSameLayerPortal(en.x, en.y, kxRaw, kyRaw, sameLayerPortals)
-                    : { x: kxRaw, y: kyRaw, crossed: false, offsetX: 0, offsetY: 0, offsetZ: 0 };
-                const kCurX = kCross.crossed ? en.x + kCross.offsetX : en.x;
-                const kCurY = kCross.crossed ? en.y + kCross.offsetY : en.y;
-                const kgx = Math.floor(kCross.x);
-                const kgy = Math.floor(kCross.y);
-                const catwalkOk =
-                  !isCyborg ||
-                  ((curGrid[kgy]?.[kgx] ?? 1) === 0 && (!curFloorH || (curFloorH[kgy]?.[kgx] ?? 0) >= -1.0));
-                const kSafe =
-                  catwalkOk &&
-                  (en.kind === 'CONSTRUCT'
-                    ? isConstructStepSafe(kCross.x, kCross.y, en.id, kCurX, kCurY)
-                    : isSpecimenStepSafe(kCross.x, kCross.y, en.id, kCurX, kCurY));
-                if (kSafe) {
-                  en.x = kCross.x;
-                  en.y = kCross.y;
-                }
-              }
-              if (isNacht) {
-                onNachtEnemyHit?.({
-                  enemy: en,
-                  headshot: isHeadshot,
-                  killed: en.hp <= 0,
-                  damage: appliedDmg,
-                });
-              }
-            }
-            let ai = enemyAi[en.id];
-            if (!ai) {
-              ai = {
-                attackCd: 0.4,
-                telegraphTimer: 0,
-                telegraphMax: 0.6,
-                strafeDir: 1,
-                strafeSwapTimer: 1.6,
-                lastSeenX: cam.x,
-                lastSeenY: cam.y,
-                memoryTimer: 5.0,
-                stuckTimer: 0,
-                volleyCount: 0,
-                aggroed: true,
-              };
-              enemyAi[en.id] = ai;
-            }
-            ai.aggroed = true;
-            ai.lastSeenX = cam.x;
-            ai.lastSeenY = cam.y;
-            ai.memoryTimer = 5.0;
-            if (en.state === 'TELEGRAPH') {
-              en.state = 'ALERT';
-              en.telegraphCharge = 0;
-              en.attackMode = undefined;
-              ai.telegraphTimer = 0;
-              ai.attackCd = Math.max(ai.attackCd, 0.55);
-            } else {
-              ai.attackCd = Math.max(ai.attackCd, 0.25);
-            }
-            c.enemyTimers[en.id] = ai.attackCd;
-            if (en.hp <= 0) {
-              const isS09Relay = en.id.startsWith('s09-relay-');
-              if (en.kind !== 'FIREWALL_CORE' || isS09Relay) {
-                en.state = 'DEAD';
-              }
-              if (isCyborg) {
-                en.deathTimer = 4.5;
-                en.headshotKilled = isHeadshot;
-              }
-              en.telegraphCharge = 0;
-              en.attackMode = undefined;
-              try {
-                if (isHeadshot) ChiptuneAudio.playHeadshotHit?.(true);
-                else ChiptuneAudio.playEnemyHit?.(true);
-              } catch {}
-              if (isNacht) {
-                if (en.kind === 'CYBORG_HEAVY') {
-                  showWhisper(
-                    isHeadshot ? 'HEAVY CYBORG SCRAPPED // HEADSHOT' : 'HEAVY CYBORG SCRAPPED',
-                    1400,
-                    'CRITICAL'
-                  );
-                }
-              } else {
-                showWhisper(
-                  isS09Relay
-                    ? 'OPTICAL RELAY SHATTERED'
-                    : en.kind === 'CONSTRUCT'
-                      ? 'CONSTRUCT CHASSIS DISCHARGED'
-                      : 'SPECIMEN NEUTRALIZED',
-                  1400,
-                  isS09Relay ? 'CRITICAL' : 'DEFAULT'
-                );
-              }
-            } else {
-              en.state = 'ALERT';
-              try {
-                if (isHeadshot) ChiptuneAudio.playHeadshotHit?.(false);
-                else ChiptuneAudio.playEnemyHit?.(false);
-              } catch {}
-            }
-            if (pr.kind === 'EDISON_EMP') detonateEdisonEmp(closestX, closestY, closestZ, pr.damage ?? 1.35, en.id);
-            hit = true;
-            break;
-          }
-        }
-      }
-    } else {
-      // ENEMY bile / shock orb vs player
-      if (
-        Math.hypot(wrapRel(cam.x - pr.x, mw, wrapAround), wrapRel(cam.y - pr.y, mh, wrapAround)) < 0.56 &&
-        (pr.z === undefined || Math.abs(pr.z - (cam.eyeZ ?? 0.5)) < 1.25)
-      ) {
-        applyPlayerDamage(c, pr.damage ?? 14, pr.x, pr.y, cam.x, cam.y, 0.95, 0.62);
-        spawnSpark(pr.x, pr.y, pr.z ?? cam.eyeZ);
-        hit = true;
-      }
+      if (hit || geoBlocked) break;
     }
     if (!hit) {
       if (geoBlocked) {

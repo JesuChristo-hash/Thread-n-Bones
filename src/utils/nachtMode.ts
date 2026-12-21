@@ -94,6 +94,7 @@ export interface NachtPackAPunchState {
 
 export interface NachtBarrierState extends MegaBreachBarrierDef {
   planks: number;
+  visualPlanks?: number;
 }
 
 export interface NachtDoorState extends NachtDoorDef {
@@ -155,6 +156,7 @@ export interface NachtSessionState {
   packAPunch: NachtPackAPunchState;
   radioOn: boolean;
   ambientGroanTimer: number;
+  freePurchases?: boolean;
 }
 
 export interface NachtGridLike {
@@ -299,12 +301,12 @@ export function createEmptyNachtSession(): NachtSessionState {
 
 export function syncNachtBarrierTile(
   geo: NachtGridLike | null | undefined,
-  b: { x: number; y: number; planks: number; maxPlanks: number }
+  b: { x: number; y: number; planks: number; visualPlanks?: number; maxPlanks: number }
 ): void {
   if (!geo?.grid?.[b.y]) return;
   geo.grid[b.y][b.x] = 15;
   if (geo.wallH?.[b.y]) {
-    geo.wallH[b.y][b.x] = Math.max(0, Math.min(b.maxPlanks, b.planks));
+    geo.wallH[b.y][b.x] = Math.max(0, Math.min(b.maxPlanks, b.visualPlanks ?? b.planks));
   }
 }
 
@@ -327,6 +329,7 @@ export function seedNachtSession(geo: NachtGridLike | null | undefined): {
   const barriers: NachtBarrierState[] = NACHT_BARRIER_DEFS.map((d) => ({
     ...d,
     planks: d.maxPlanks,
+    visualPlanks: d.maxPlanks,
   }));
   for (const b of barriers) {
     syncNachtBarrierTile(geo, b);
@@ -387,6 +390,7 @@ export function seedNachtSession(geo: NachtGridLike | null | undefined): {
       packAPunch: createInitialPackAPunchState(),
       radioOn: false,
       ambientGroanTimer: 6.0,
+      freePurchases: false,
     },
     enemies: [],
   };
@@ -419,6 +423,7 @@ export function spendNachtPoints(
   cost: number,
   label?: string
 ): boolean {
+  if (session.freePurchases) return true;
   if (session.points < cost) return false;
   session.points -= cost;
   const id = session.nextPopupSeq++;
@@ -997,17 +1002,25 @@ export function stepNachtWaveSystem(params: {
     }
   }
 
-  if (!combatActive || session.wavePhase === 'GAME_OVER') {
+  if (session.wavePhase === 'GAME_OVER') {
     return out;
   }
 
-  // Step 3 active power-up timers, flash & cooldowns
-  session.doublePointsTimer = Math.max(0, session.doublePointsTimer - dt);
-  session.instaKillTimer = Math.max(0, session.instaKillTimer - dt);
-  session.nukeFlashTimer = Math.max(0, session.nukeFlashTimer - dt);
-  session.dropCooldown = Math.max(0, session.dropCooldown - dt);
+  // Smoothly animate barrier plank placement / tear-down
+  for (const b of session.barriers) {
+    const curVis = b.visualPlanks ?? b.planks;
+    if (Math.abs(curVis - b.planks) > 0.005) {
+      const step = 5.5 * dt;
+      b.visualPlanks =
+        curVis < b.planks ? Math.min(b.planks, curVis + step) : Math.max(b.planks, curVis - step);
+      syncNachtBarrierTile(geo, b);
+    } else if (curVis !== b.planks) {
+      b.visualPlanks = b.planks;
+      syncNachtBarrierTile(geo, b);
+    }
+  }
 
-  // Mystery Box state machine
+  // Mystery Box state machine (ticks even when Peaceful AI freezes zombies)
   const box = session.mysteryBox;
   if (box.phase === 'ROLLING') {
     box.timer -= dt;
@@ -1044,7 +1057,7 @@ export function stepNachtWaveSystem(params: {
     }
   }
 
-  // Step 4 Pack-a-Punch Overclock Forge state machine
+  // Step 4 Pack-a-Punch Overclock Forge state machine (ticks even when Peaceful AI freezes zombies)
   const pap = session.packAPunch;
   if (pap.phase === 'FORGING') {
     pap.timer -= dt;
@@ -1062,6 +1075,16 @@ export function stepNachtWaveSystem(params: {
       }
     }
   }
+
+  if (!combatActive) {
+    return out;
+  }
+
+  // Step 3 active power-up timers, flash & cooldowns
+  session.doublePointsTimer = Math.max(0, session.doublePointsTimer - dt);
+  session.instaKillTimer = Math.max(0, session.instaKillTimer - dt);
+  session.nukeFlashTimer = Math.max(0, session.nukeFlashTimer - dt);
+  session.dropCooldown = Math.max(0, session.dropCooldown - dt);
 
   // Tick Power-Up drops and check player pickups on the same floor
   const playerFloor: 1 | 2 = camX < 32 ? 1 : 2;
@@ -1323,7 +1346,7 @@ export function stepNachtEnemyAi(params: {
       : 'CYBORG_WALKER';
 
   if (isHound) {
-    en.animPhase += dt * 3.8;
+    en.animPhase += dt * 5.6;
   } else if (en.kind === 'CYBORG_WALKER' && en.speedTier === 'SPRINTER') {
     en.animPhase += dt * 2.1;
   } else if (isHeavy) {
@@ -1333,16 +1356,16 @@ export function stepNachtEnemyAi(params: {
   const cfg = computeNachtWaveConfig(session.round);
   const speedMult = meta?.speedMult ?? 1.0;
   const chaseSpeed = isHound
-    ? 2.65 * speedMult
+    ? 3.85 * speedMult
     : isHeavy
       ? 1.28 * speedMult
       : cfg.walkerBaseSpeed * speedMult;
   const approachSpeed = isHound
-    ? 2.35 * speedMult
+    ? 3.40 * speedMult
     : isHeavy
       ? 1.18 * speedMult
       : Math.max(1.32, cfg.walkerBaseSpeed * 0.9) * speedMult;
-  const breachInterval = isHeavy ? 1.95 : isHound ? 1.25 : 1.55;
+  const breachInterval = isHeavy ? 1.95 : isHound ? 0.95 : 1.55;
   const planksPerSwing = isHeavy && session.round >= 12 ? 2 : 1;
 
   const isCellOk = (px: number, py: number, door?: { x: number; y: number }) => {
@@ -1489,14 +1512,20 @@ export function stepNachtEnemyAi(params: {
         en.telegraphCharge = 0;
       }
       if (barrier.planks > 0) {
+        en.hoverOffset = 0;
         meta.phase = 'BREACH';
       } else if (Math.hypot(barrier.inX - en.x, barrier.inY - en.y) > 0.32) {
         stepSlide(barrier.inX, barrier.inY, chaseSpeed * dt, { x: barrier.x, y: barrier.y });
+        const totalSpan = Math.max(0.5, Math.hypot(barrier.inX - barrier.outX, barrier.inY - barrier.outY));
+        const prog = 1 - Math.hypot(barrier.inX - en.x, barrier.inY - en.y) / totalSpan;
+        en.hoverOffset = Math.sin(Math.max(0, Math.min(1, prog)) * Math.PI) * 0.58;
       } else {
+        en.hoverOffset = 0;
         meta.phase = 'CHASE';
       }
     }
   } else {
+    if (en.hoverOffset) en.hoverOffset = 0;
     const meleeRange = isHound ? 1.38 : isHeavy ? 1.44 : 1.28;
     const windupDur = isHound ? 0.30 : isHeavy ? 0.62 : 0.42;
     const meleeDmg = isHound ? 16 : isHeavy ? 34 : 22;
@@ -1668,8 +1697,8 @@ export function findNachtBarrierTarget(
   session: NachtSessionState,
   camX: number,
   camY: number,
-  dirX: number,
-  dirY: number,
+  _dirX: number,
+  _dirY: number,
   bestScore: number
 ): {
   score: number;
@@ -1677,25 +1706,24 @@ export function findNachtBarrierTarget(
 } | null {
   let score = bestScore;
   let match: Extract<NachtInteractTargetMatch, { kind: 'BARRIER' }> | null = null;
+  const curFloor: 1 | 2 = camX < 32 ? 1 : 2;
 
   session.barriers.forEach((b, bi) => {
     if (b.planks >= b.maxPlanks) return;
+    if (b.floor !== curFloor) return;
     const bDx = b.x + 0.5 - camX;
     const bDy = b.y + 0.5 - camY;
     const bDist = Math.hypot(bDx, bDy);
-    if (bDist < 2.05) {
-      const dot = (bDx * dirX + bDy * dirY) / Math.max(0.01, bDist);
-      if (dot > 0.28 && bDist < score) {
-        score = bDist;
-        match = {
-          kind: 'BARRIER',
-          id: `${b.id}-${b.planks}`,
-          title: `${b.label} [${b.planks}/${b.maxPlanks}]`,
-          subtitle: b.planks === 0 ? 'BREACHED PERIMETER' : 'DAMAGED BARRICADE',
-          verb: 'REINFORCE BARRIER',
-          barrierIdx: bi,
-        };
-      }
+    if (bDist < 2.35 && bDist < score) {
+      score = bDist;
+      match = {
+        kind: 'BARRIER',
+        id: `${b.id}-${b.planks}`,
+        title: `${b.label} [${b.planks}/${b.maxPlanks}]`,
+        subtitle: b.planks === 0 ? 'BREACHED PERIMETER' : 'DAMAGED BARRICADE',
+        verb: 'HOLD [E] REINFORCE BARRIER',
+        barrierIdx: bi,
+      };
     }
   });
 
@@ -1738,13 +1766,14 @@ export function findNachtInteractTarget(
     }
     if (minTileDist < 2.30 && bestTileDot > 0.28 && minTileDist < score) {
       score = minTileDist;
-      const canAfford = session.points >= door.cost;
+      const effDoorCost = session.freePurchases ? 0 : door.cost;
+      const canAfford = session.freePurchases || session.points >= effDoorCost;
       best = {
         kind: 'NACHT_DOOR',
-        id: `${door.id}-${canAfford ? '1' : '0'}`,
-        title: `${door.label} [${door.cost} PTS]`,
+        id: `${door.id}-${canAfford ? '1' : '0'}-${effDoorCost}`,
+        title: `${door.label} [${effDoorCost} PTS]`,
         subtitle: `QUARANTINE ${door.kind} // ZONE: ${door.unlocksZone.replace('_', ' ')}`,
-        verb: canAfford ? (door.kind === 'DOOR' ? 'OPEN BLAST DOOR' : 'CLEAR DEBRIS') : `NEED ${door.cost} PTS`,
+        verb: canAfford ? (door.kind === 'DOOR' ? 'OPEN BLAST DOOR' : 'CLEAR DEBRIS') : `NEED ${effDoorCost} PTS`,
         doorId: door.id,
       };
     }
@@ -1764,28 +1793,30 @@ export function findNachtInteractTarget(
         if (owned) {
           const isPap = Boolean(session.upgradedWeapons[wb.weaponKey]);
           const stats = getNachtWeaponEffectiveStats(session, wb.weaponKey);
-          const effAmmoCost = isPap ? Math.max(1500, wb.ammoCost * 2) : wb.ammoCost;
+          const rawAmmoCost = isPap ? Math.max(1500, wb.ammoCost * 2) : wb.ammoCost;
+          const effAmmoCost = session.freePurchases ? 0 : rawAmmoCost;
           const ammoState = session.ammo[wb.weaponKey];
           const isFull = ammoState
             ? ammoState.mag >= stats.magSize && ammoState.reserve >= stats.maxReserve
             : false;
-          const canAfford = session.points >= effAmmoCost;
+          const canAfford = session.freePurchases || session.points >= effAmmoCost;
           best = {
             kind: 'NACHT_WALLBUY',
-            id: `${wb.id}-ammo-${isPap ? 'pap' : 'std'}-${isFull ? 'full' : canAfford ? '1' : '0'}`,
+            id: `${wb.id}-ammo-${isPap ? 'pap' : 'std'}-${isFull ? 'full' : canAfford ? '1' : '0'}-${effAmmoCost}`,
             title: `${isPap ? 'OVERCLOCKED ' : ''}${wb.label} AMMO [${effAmmoCost} PTS]`,
             subtitle: 'WALL BUY // AMMO RESUPPLY',
             verb: isFull ? 'AMMO FULL' : canAfford ? 'BUY AMMO' : `NEED ${effAmmoCost} PTS`,
             wallBuy: wb,
           };
         } else {
-          const canAfford = session.points >= wb.cost;
+          const effBuyCost = session.freePurchases ? 0 : wb.cost;
+          const canAfford = session.freePurchases || session.points >= effBuyCost;
           best = {
             kind: 'NACHT_WALLBUY',
-            id: `${wb.id}-buy-${canAfford ? '1' : '0'}`,
-            title: `${wb.label} [${wb.cost} PTS]`,
+            id: `${wb.id}-buy-${canAfford ? '1' : '0'}-${effBuyCost}`,
+            title: `${wb.label} [${effBuyCost} PTS]`,
             subtitle: 'WALL BUY // CYBER ARMS',
-            verb: canAfford ? `BUY ${wb.label}` : `NEED ${wb.cost} PTS`,
+            verb: canAfford ? `BUY ${wb.label}` : `NEED ${effBuyCost} PTS`,
             wallBuy: wb,
           };
         }
@@ -1803,13 +1834,14 @@ export function findNachtInteractTarget(
       if (dot > 0.25 && d < score) {
         score = d;
         const owned = Boolean(session.perks[perk.id]);
-        const canAfford = session.points >= perk.cost;
+        const effPerkCost = session.freePurchases ? 0 : perk.cost;
+        const canAfford = session.freePurchases || session.points >= effPerkCost;
         best = {
           kind: 'NACHT_PERK',
-          id: `nacht-perk-${perk.id}-${owned ? 'owned' : canAfford ? '1' : '0'}`,
-          title: `${perk.name} [${perk.cost} PTS]`,
+          id: `nacht-perk-${perk.id}-${owned ? 'owned' : canAfford ? '1' : '0'}-${effPerkCost}`,
+          title: `${perk.name} [${effPerkCost} PTS]`,
           subtitle: perk.subtitle,
-          verb: owned ? 'CYBER-MOD INSTALLED' : canAfford ? `INSTALL ${perk.name}` : `NEED ${perk.cost} PTS`,
+          verb: owned ? 'CYBER-MOD INSTALLED' : canAfford ? `INSTALL ${perk.name}` : `NEED ${effPerkCost} PTS`,
           perk,
         };
       }
@@ -1846,14 +1878,15 @@ export function findNachtInteractTarget(
         } else {
           const activeWid = (session.weapons[session.activeWeaponSlot] ?? session.weapons[0] ?? 'PISTOL') as MegaWeaponId;
           const alreadyPap = Boolean(session.upgradedWeapons[activeWid]);
-          const canAfford = session.points >= NACHT_PAP_COST;
+          const effPapCost = session.freePurchases ? 0 : NACHT_PAP_COST;
+          const canAfford = session.freePurchases || session.points >= effPapCost;
           const baseName = WEAPON_DEFS[activeWid].hudName;
           best = {
             kind: 'NACHT_PAP',
-            id: `nacht-pap-idle-${activeWid}-${alreadyPap ? 'max' : canAfford ? '1' : '0'}`,
-            title: `OVERCLOCK FORGE [${NACHT_PAP_COST} PTS]`,
+            id: `nacht-pap-idle-${activeWid}-${alreadyPap ? 'max' : canAfford ? '1' : '0'}-${effPapCost}`,
+            title: `OVERCLOCK FORGE [${effPapCost} PTS]`,
             subtitle: alreadyPap ? `${NACHT_PAP_NAMES[activeWid]} // MAX TIER` : `PACK-A-PUNCH // UPGRADE ${baseName}`,
-            verb: alreadyPap ? 'ALREADY OVERCLOCKED' : canAfford ? `UPGRADE ${baseName}` : `NEED ${NACHT_PAP_COST} PTS`,
+            verb: alreadyPap ? 'ALREADY OVERCLOCKED' : canAfford ? `UPGRADE ${baseName}` : `NEED ${effPapCost} PTS`,
           };
         }
       }
@@ -1889,13 +1922,14 @@ export function findNachtInteractTarget(
       if (dot > 0.28 && d < score) {
         score = d;
         if (box.phase === 'IDLE') {
-          const canAfford = session.points >= NACHT_MYSTERY_BOX_COST;
+          const effBoxCost = session.freePurchases ? 0 : NACHT_MYSTERY_BOX_COST;
+          const canAfford = session.freePurchases || session.points >= effBoxCost;
           best = {
             kind: 'NACHT_BOX',
-            id: `nacht-box-idle-${canAfford ? '1' : '0'}`,
-            title: `MYSTERY BOX [${NACHT_MYSTERY_BOX_COST} PTS]`,
+            id: `nacht-box-idle-${canAfford ? '1' : '0'}-${effBoxCost}`,
+            title: `MYSTERY BOX [${effBoxCost} PTS]`,
             subtitle: 'QUARANTINE CACHE // RANDOM ARMAMENT',
-            verb: canAfford ? 'OPEN MYSTERY BOX' : `NEED ${NACHT_MYSTERY_BOX_COST} PTS`,
+            verb: canAfford ? 'OPEN MYSTERY BOX' : `NEED ${effBoxCost} PTS`,
           };
         } else if (box.phase === 'ROLLING') {
           const disp = WEAPON_DEFS[box.displayWeapon ?? 'EDISON_GUN'].hudName;
