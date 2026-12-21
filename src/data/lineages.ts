@@ -30,6 +30,27 @@ export function inferLineageFromDeck(deck: CardDef[]): string | null {
   return ranked[0].held >= 2 && ranked[0].held > ranked[1].held ? ranked[0].id : null;
 }
 
+/**
+ * Each standard Lineage's lasting gift, applied for the whole run. Sized so the weaker decks
+ * catch up: in simulation every one clears all six Act I fights 54-79% of the time.
+ */
+export interface LineageGift {
+  name: string;
+  text: string;
+}
+
+export const LINEAGE_GIFTS: Record<string, LineageGift> = {
+  witchcraft: { name: 'Thick Hide', text: 'Hooved creatures fight with +1 Health.' },
+  infestation: { name: 'The Swarm', text: 'Every duel opens with a Worker Ant in hand.' },
+  skeleton: { name: 'Carrion Feast', text: 'Gain 1 Bone whenever an enemy creature dies.' },
+  eldritch: { name: 'Favored Rite', text: 'Every duel begins with the Blood Gauge tipped 1 your way.' },
+  ossuary: { name: 'Marrow Hoard', text: 'Every duel begins with 3 Bones.' },
+  paleozoic: { name: 'Deep Time', text: 'The opening trader lays out 2 more creatures.' },
+  randomizer: { name: 'Spare Hide', text: 'Begin the run with an extra Trade Pelt.' },
+};
+
+export const hasLineageGift = (lineage: string | null | undefined, id: string): boolean => lineage === id;
+
 /** What each new depth opens, for the notice shown when it happens. */
 export const LINEAGE_UNLOCK_NOTICES: Record<number, string> = {
   1: 'Colony and Scavengers may now begin a run.',

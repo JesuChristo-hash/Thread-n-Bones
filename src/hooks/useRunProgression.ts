@@ -52,6 +52,7 @@ export interface RunProgressionCtx {
   applyBloodPacts: (next: BloodPactId[]) => void;
   openBleed: (openedTurn: number, atDuelStart?: boolean) => void;
   bloodPactsRef: React.MutableRefObject<BloodPactId[]>;
+  selectedLineageRef: React.MutableRefObject<string | null>;
   flockScaleDebtBattles: number;
   flockScaleDebtBattlesRef: React.MutableRefObject<number>;
   flockSquirrelHealthBonus: number;
@@ -192,6 +193,7 @@ export interface RunProgressionCtx {
 export function useRunProgression(ctx: RunProgressionCtx) {
   const {
     activeTotem,
+    selectedLineageRef,
     activeVows,
     activeVowsRef,
     actMap,
@@ -661,7 +663,9 @@ export function useRunProgression(ctx: RunProgressionCtx) {
     }
     const flockBonusThisDuel = (flockStartingScaleBonusRef.current ? 2 : 0) - (flockStartingScalePenaltyRef.current ? 2 : 0);
     const pactTithe = bloodPactsRef.current.includes('standing_tithe') ? 1 : 0;
-    setScale(-permanentScaleDebuff - vowScaleDebt - flockDebtThisDuel + flockBonusThisDuel + pactTithe);
+    const lineage = selectedLineageRef.current;
+    const favoredRite = lineage === 'eldritch' ? 1 : 0;
+    setScale(-permanentScaleDebuff - vowScaleDebt - flockDebtThisDuel + flockBonusThisDuel + pactTithe + favoredRite);
     setFlockSquirrelLockDraws(flockNoSquirrelTurnsRef.current ? 2 : 0);
     setBattleWonAction(null);
     // Jar upgrades apply between battles only, never mid-fight
@@ -682,7 +686,11 @@ export function useRunProgression(ctx: RunProgressionCtx) {
       setCurrentStageName(getRandomStageName());
     }
     setBlood(0);
-    setBones((startingBonesRef.current ?? startingBones) + (bloodPactsRef.current.includes('marrow_font') ? 2 : 0));
+    setBones(
+      (startingBonesRef.current ?? startingBones) +
+        (bloodPactsRef.current.includes('marrow_font') ? 2 : 0) +
+        (lineage === 'ossuary' ? 3 : 0)
+    );
     setHand([]);
     setSelectedHandIndex(null);
     setSacrificedUnkillableCardIds([]);
@@ -714,6 +722,8 @@ export function useRunProgression(ctx: RunProgressionCtx) {
       activeDeck.map(c => {
         const cloned = currentTotem ? applyPlayerTotem(cloneCard(c, ouroborosBuffs), currentTotem) : cloneCard(c, ouroborosBuffs);
         (cloned as any).masterId = (c as any).masterId || c.id;
+        // Thick Hide: lasts only for this duel's copy, never the master deck
+        if (lineage === 'witchcraft' && cardMatchesTribe(cloned, 'Hooved')) cloned.health = (cloned.health || 1) + 1;
         return cloned;
       }),
       duelRng
@@ -1239,6 +1249,8 @@ export function useRunProgression(ctx: RunProgressionCtx) {
     if (flockExtraSquirrelRef.current) {
       initialHand.push(makeDuelSquirrel());
     }
+    const swarmAnt = lineage === 'infestation' && ALL_CARD_LOOKUP['Worker Ant'] ? cloneCard(ALL_CARD_LOOKUP['Worker Ant']) : null;
+    if (swarmAnt) initialHand.push(swarmAnt);
     const nukeSigils = ['Bifurcated Strike', 'Trifurcated Strike', 'Double Strike'];
     const isStarterCost = (c: CardDef) =>
       c.cost === 1 || ((c.cost === 0 || c.cost === undefined) && (!c.boneCost || c.boneCost === 0));
@@ -1262,7 +1274,7 @@ export function useRunProgression(ctx: RunProgressionCtx) {
 
     const targetOpeningHandSize = Math.max(
       1,
-      4 + (flockExtraSquirrelRef.current ? 1 : 0) + (flockExtraOpeningCardRef.current ? 1 : 0) - (flockHandPenaltyRef.current ? 1 : 0) - (flockNoStartingSquirrelRef.current ? 1 : 0)
+      4 + (swarmAnt ? 1 : 0) + (flockExtraSquirrelRef.current ? 1 : 0) + (flockExtraOpeningCardRef.current ? 1 : 0) - (flockHandPenaltyRef.current ? 1 : 0) - (flockNoStartingSquirrelRef.current ? 1 : 0)
     );
     while (initialHand.length < targetOpeningHandSize && shuffledDeck.length > 0) {
       initialHand.push(transformAmorphous(shuffledDeck.pop()!, duelRng));
@@ -1398,8 +1410,9 @@ export function useRunProgression(ctx: RunProgressionCtx) {
     if (!isThinnerDraft) {
       pDeck.push(cloneCard(TOKEN_PELT));
     }
+    if (lineageId === 'randomizer') pDeck.push(cloneCard(TOKEN_PELT)); // Spare Hide
 
-    const poolTarget = isThinnerDraft ? 5 : 8;
+    const poolTarget = (isThinnerDraft ? 5 : 8) + (lineageId === 'paleozoic' ? 2 : 0); // Deep Time
     const pool: CardDef[] = [];
     const seen = new Set<string>();
     const eligiblePool = MAIN_DECK_POOL.filter(isStarterDraftEligible);
@@ -1427,7 +1440,7 @@ export function useRunProgression(ctx: RunProgressionCtx) {
     isRandomizerDraftRef.current = isRandomizer;
     setDraftPlayerDeck(pDeck);
     setDraftTradePool(pool);
-    setDraftTradesLeft(isRandomizer ? (isThinnerDraft ? 3 : 4) : (isThinnerDraft ? 1 : 2));
+    setDraftTradesLeft(isRandomizer ? (isThinnerDraft ? 3 : 4) + 1 : (isThinnerDraft ? 1 : 2)); // +1: Spare Hide
     setDraftSelectedDeckIdx(null);
     setDraftSelectedTradeIdx(null);
     setDraftRevealedIndices(Array.from({ length: pool.length }, (_, idx) => idx));

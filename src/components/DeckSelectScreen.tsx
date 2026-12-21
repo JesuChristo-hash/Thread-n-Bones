@@ -4,6 +4,7 @@ import { ALL_CARD_LOOKUP, MAIN_DECK_POOL, cardMatchesTribe, getCardDisplayName }
 import { RitualSlateButton, RitualReliquaryShell } from './BattleFlankUI';
 import { getUnlockedVowCount, getRequiredClearsForVow } from '../utils/seededRng';
 import { STANDARD_LINEAGE_IDS, hasMasteredLineages } from '../data/achievements';
+import { LINEAGE_GIFTS } from '../data/lineages';
 
 export interface DeckSelectScreenProps {
   normalizeSeed: any;
@@ -766,6 +767,13 @@ export default function DeckSelectScreen({
                     {activeLineage.desc}
                   </span>
                 </div>
+                {LINEAGE_GIFTS[activeLineage.id] && (
+                  <div className="mt-1 text-[11.5px] font-mono text-stone-400">
+                    <span className="font-bold uppercase tracking-[0.16em] text-[#d4af6a]">{LINEAGE_GIFTS[activeLineage.id].name}</span>
+                    {' · '}
+                    {LINEAGE_GIFTS[activeLineage.id].text}
+                  </div>
+                )}
                 {activeUnlocked ? (
                   <div className={`mt-1.5 text-[11px] font-mono font-bold uppercase tracking-[0.28em] transition-all duration-200 ${activeLineage.id === 'forbidden' ? 'text-[#f5cf76] group-hover:text-[#fef08a]' : 'text-stone-300 group-hover:text-red-400 group-hover:drop-shadow-[0_0_8px_rgba(239,68,68,0.75)]'}`}>
                     {activeLineage.id === 'forbidden' ? '[ CHOOSE 3 STARTING VESSELS ]' : '[ BEGIN ]'}

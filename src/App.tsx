@@ -374,6 +374,8 @@ export default function App() {
   const [archiveModalTab, setArchiveModalTab] = useState<'COMPENDIUM' | 'LEDGER' | null>(null);
   const recordedGameOverRef = useRef<boolean>(false);
   const [selectedLineage, setSelectedLineage] = useState<string | null>(null);
+  const selectedLineageRef = useRef<string | null>(null);
+  useEffect(() => { selectedLineageRef.current = selectedLineage; }, [selectedLineage]);
   const [showAudioSettings, setShowAudioSettings] = useState<boolean>(false);
   const chiptuneAudio = ChiptuneAudio;
   const [previousScreen, setPreviousScreen] = useState<ScreenState>('DUEL');
@@ -3168,6 +3170,7 @@ export default function App() {
 
   const { executeCombatPhase } = useCombatEngine({
     activeTotem,
+    selectedLineageRef,
     activeVowsRef,
     addLog,
     animateAttackLunge,
@@ -3422,6 +3425,7 @@ export default function App() {
     returnToMap,
   } = useRunProgression({
     activeTotem,
+    selectedLineageRef,
     activeVows,
     activeVowsRef,
     actMap,
@@ -4431,6 +4435,7 @@ export default function App() {
               openViewDeck,
               previousScreen,
               renderActWeather,
+              selectedLineage,
               renderCard,
               rerollCardChoice,
               returnToMap,

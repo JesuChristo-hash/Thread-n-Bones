@@ -19,6 +19,7 @@ import MapScreen from '../components/MapScreen';
 import { getLapName } from '../engine/gameRules';
 import { generateActMap, getBossForAct } from '../data/mapGenerator';
 import { createSeededRng, RITUAL_VOWS } from '../utils/seededRng';
+import { LINEAGE_GIFTS } from '../data/lineages';
 import { ALL_CARD_LOOKUP, SIGIL_DESCRIPTIONS, getSigilDisplayName, SIGIL_MAPPING, getSigilArtUrl } from '../data/gameData';
 
 export default function EventScreens({ ctx }: { ctx: {
@@ -27,6 +28,7 @@ export default function EventScreens({ ctx }: { ctx: {
   items: any[];
   itemChoices: any[];
   masterDeck: any[];
+  selectedLineage?: string | null;
   flockSheepList: any[];
   flockUsedOptions?: string[];
   finalBossesDefeated: number;
@@ -163,6 +165,7 @@ export default function EventScreens({ ctx }: { ctx: {
     openViewDeck,
     previousScreen,
     renderActWeather,
+    selectedLineage,
     renderCard,
     rerollCardChoice,
     returnToMap,
@@ -729,10 +732,14 @@ export default function EventScreens({ ctx }: { ctx: {
 
                   <div className="relative z-10 flex flex-col items-center justify-center gap-1 sm:gap-2 lg:gap-3 my-auto">
                     <div className="flex justify-center items-center gap-1 sm:gap-2 lg:gap-2">
-                      {draftTradePool.slice(0, 4).map((c, idx) => renderMerchantDraftSlot(c, idx))}
+                      {draftTradePool.slice(0, Math.max(4, Math.ceil(draftTradePool.length / 2))).map((c, idx) => renderMerchantDraftSlot(c, idx))}
                     </div>
                     <div className="flex justify-center items-center gap-1 sm:gap-2 lg:gap-2">
-                      {draftTradePool.slice(4, 8).map((c, sliceIdx) => renderMerchantDraftSlot(c, sliceIdx + 4))}
+                      {(() => {
+                        // Deep Time lays out 10; every other draft keeps its two rows of four
+                        const perRow = Math.max(4, Math.ceil(draftTradePool.length / 2));
+                        return draftTradePool.slice(perRow).map((c, sliceIdx) => renderMerchantDraftSlot(c, sliceIdx + perRow));
+                      })()}
                     </div>
                   </div>
                 </div>
@@ -5924,7 +5931,11 @@ export default function EventScreens({ ctx }: { ctx: {
                     const activePacts = flockUsedOptions
                       .map((id) => (FLOCK_OPTIONS as Record<string, any>)[id])
                       .filter(Boolean);
-                    const totalOathCount = activeVows.length + activePacts.length + (flockSquirrelHealthBonus > 0 ? 1 : 0);
+                    const totalOathCount =
+                      activeVows.length +
+                      activePacts.length +
+                      (flockSquirrelHealthBonus > 0 ? 1 : 0) +
+                      (selectedLineage && LINEAGE_GIFTS[selectedLineage] ? 1 : 0);
                     return (
                       <div className="flex items-center gap-2.5">
                         <div className="flex items-center bg-[#090605]/95 border border-[#5c4329]/75 p-0.5 rounded-[2px]">
@@ -5984,7 +5995,8 @@ export default function EventScreens({ ctx }: { ctx: {
                         .filter(Boolean);
                       const swornVows = RITUAL_VOWS.filter((vow) => activeVows.includes(vow.id));
                       const hasFlockEntries = activePacts.length > 0 || flockSquirrelHealthBonus > 0;
-                      const hasEntries = swornVows.length > 0 || hasFlockEntries;
+                      const gift = selectedLineage ? LINEAGE_GIFTS[selectedLineage] : undefined;
+                      const hasEntries = swornVows.length > 0 || hasFlockEntries || Boolean(gift);
                       if (!hasEntries) {
                         return (
                           <div className="flex-1 flex flex-col items-center justify-center gap-1.5 text-center px-6">
@@ -6002,6 +6014,14 @@ export default function EventScreens({ ctx }: { ctx: {
                           {flockScaleDebtBattles > 0 && (
                             <div className="shrink-0 self-center px-3.5 py-1.5 rounded-[2px] bg-[#1a0909]/90 border border-[#8a2828]/70 font-['Cinzel',_serif] text-[11.5px] uppercase tracking-[0.2em] text-[#f0b4ac]">
                               Active Debt: -2 Blood Gauge for {flockScaleDebtBattles} more {flockScaleDebtBattles === 1 ? 'battle' : 'battles'}
+                            </div>
+                          )}
+                          {gift && (
+                            <div className="shrink-0 self-center flex items-baseline gap-2 px-3.5 py-1.5 rounded-[2px] bg-[#120c06]/90 border border-[#8a6a35]/70 text-[11.5px] font-mono text-[#cdbb9c]">
+                              <span className="font-['Cinzel',_serif] font-bold uppercase tracking-[0.2em] text-[#e9c77f]">
+                                Lineage Gift · {gift.name}
+                              </span>
+                              <span>{gift.text}</span>
                             </div>
                           )}
                           {swornVows.length > 0 && (
