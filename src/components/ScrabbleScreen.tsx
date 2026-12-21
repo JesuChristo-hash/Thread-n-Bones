@@ -1,5 +1,6 @@
 ﻿import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isSupabaseConfigured } from '../lib/supabaseClient';
+import { subscribeToScrabblePush, unsubscribeFromScrabblePush, triggerScrabblePush } from '../utils/scrabblePush';
 import {
   BOARD_SIZE,
   BONUS_GRID,
@@ -428,13 +429,15 @@ export default function ScrabbleScreen({ onExit, initialRoomCode }: ScrabbleScre
     }
     if (notifyEnabled) {
       setNotifyEnabled(false);
+      if (mode === 'ONLINE' && roomCode) unsubscribeFromScrabblePush(roomCode, mySeat);
       showToast('Turn alerts muted.');
       return;
     }
     if (Notification.permission === 'granted') {
       setNotifyEnabled(true);
       showToast('Turn alerts enabled.');
-      sendTurnNotification('Bone & Tile', 'Turn alerts are active.', 'scrabble-test');
+      if (mode === 'ONLINE' && roomCode) subscribeToScrabblePush(roomCode, mySeat);
+        sendTurnNotification('Bone & Tile', 'Turn alerts are active.', 'scrabble-test');
       return;
     }
     if (Notification.permission === 'denied') {
@@ -446,6 +449,7 @@ export default function ScrabbleScreen({ onExit, initialRoomCode }: ScrabbleScre
       if (perm === 'granted') {
         setNotifyEnabled(true);
         showToast('Turn alerts enabled.');
+        if (mode === 'ONLINE' && roomCode) subscribeToScrabblePush(roomCode, mySeat);
         sendTurnNotification('Bone & Tile', 'Turn alerts are active.', 'scrabble-test');
       } else {
         showToast('Notifications not granted.');
@@ -818,6 +822,7 @@ export default function ScrabbleScreen({ onExit, initialRoomCode }: ScrabbleScre
     setMode('ONLINE');
     setTilesQueryParam(res.data.id);
     resetView();
+    showToast(`Coin flip: ${initial.turn === 0 ? initial.players[0].name : 'Player 2'} goes first`);
   };
 
   // Claim a seat in a fetched online room
@@ -875,6 +880,7 @@ export default function ScrabbleScreen({ onExit, initialRoomCode }: ScrabbleScre
     setPassCurtain(false);
     setTilesQueryParam(null);
     resetView();
+    showToast(`Coin flip: ${initial.players[initial.turn].name} goes first`);
   };
 
   // Commit state (online or local)
@@ -895,6 +901,15 @@ export default function ScrabbleScreen({ onExit, initialRoomCode }: ScrabbleScre
     if (res.data) {
       setGameState(res.data.state);
       setRoomVersion(res.data.version);
+      const targetSeat: 0 | 1 = mySeat === 0 ? 1 : 0;
+      const last = res.data.state.lastMove;
+      const pushTitle =
+        res.data.state.status === 'FINISHED' ? 'Bone & Tile — Match Complete' : 'Bone & Tile — Your Turn';
+      const pushBody =
+        last && last.score > 0
+          ? `${last.playerName} played ${last.words.join(', ')} (+${last.score})`
+          : notice || 'Your opponent made a move.';
+      triggerScrabblePush(roomCode, targetSeat, pushTitle, pushBody);
       if (notice) showToast(notice);
       return;
     }
@@ -1034,13 +1049,28 @@ export default function ScrabbleScreen({ onExit, initialRoomCode }: ScrabbleScre
 
   const handleRematch = async () => {
     if (!gameState) return;
+    const hasLoser = gameState.winner === 0 || gameState.winner === 1;
+    const nextFirst: 0 | 1 = hasLoser
+      ? gameState.winner === 0
+        ? 1
+        : 0
+      : Math.random() < 0.5
+        ? 0
+        : 1;
+    const reason = hasLoser ? 'REMATCH_LOSER' : 'COIN_FLIP';
     const fresh = createInitialGameState(
       gameState.players[0].name,
       gameState.players[1].name,
       gameState.strictDictionary,
-      false
+      false,
+      nextFirst,
+      reason
     );
-    await commitNextState(fresh, 'Fresh bag dealt.');
+    const starter = fresh.players[fresh.turn].name;
+    const notice = hasLoser
+      ? `Rematch: ${starter} goes first`
+      : `Coin flip: ${starter} goes first`;
+    await commitNextState(fresh, notice);
   };
 
   const handleLeaveGame = () => {
@@ -1387,6 +1417,19 @@ export default function ScrabbleScreen({ onExit, initialRoomCode }: ScrabbleScre
     }
     if (selectedTileId) {
       return <span className="text-amber-200">Tap an empty board square to place tile</span>;
+    }
+    if (gameState.turnNumber === 0) {
+      const starterLabel =
+        gameState.status === 'WAITING' && gameState.turn === 1
+          ? 'Player 2'
+          : activePlayer.name;
+      return (
+        <span className="text-amber-200 font-medium">
+          {gameState.firstTurnReason === 'REMATCH_LOSER'
+            ? `Rematch — ${starterLabel} goes first`
+            : `Coin flip — ${starterLabel} goes first`}
+        </span>
+      );
     }
     return (
       <span className="text-stone-400">

@@ -38,6 +38,7 @@ export interface ScrabbleGameState {
   bag: Tile[];
   players: [PlayerState, PlayerState];
   turn: 0 | 1;
+  firstTurnReason?: 'COIN_FLIP' | 'REMATCH_LOSER';
   turnNumber: number;
   consecutivePasses: number;
   strictDictionary: boolean;
@@ -198,12 +199,12 @@ export function drawTiles(bag: Tile[], count: number): { drawn: Tile[]; remainin
   };
 }
 
-export function createInitialGameState(
-  p1Name = 'Player 1',
+export function createInitialGameState(p1Name = 'Player 1',
   p2Name = 'Player 2',
   strictDictionary = true,
-  isOnlineLobby = false
-): ScrabbleGameState {
+  isOnlineLobby = false, firstTurn?: 0 | 1, firstTurnReason?: 'COIN_FLIP' | 'REMATCH_LOSER'): ScrabbleGameState {
+  const chosenTurn: 0 | 1 = firstTurn ?? (Math.random() < 0.5 ? 0 : 1);
+  const chosenReason: 'COIN_FLIP' | 'REMATCH_LOSER' = firstTurnReason ?? 'COIN_FLIP';
   const fullBag = createTileBag();
   const p1Draw = drawTiles(fullBag, 7);
   const p2Draw = drawTiles(p1Draw.remainingBag, 7);
@@ -215,7 +216,8 @@ export function createInitialGameState(
       { name: p1Name.trim() || 'Player 1', rack: p1Draw.drawn, score: 0 },
       { name: p2Name.trim() || 'Player 2', rack: p2Draw.drawn, score: 0 },
     ],
-    turn: 0,
+    turn: chosenTurn,
+    firstTurnReason: chosenReason,
     turnNumber: 1,
     consecutivePasses: 0,
     strictDictionary,
