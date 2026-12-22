@@ -8849,7 +8849,9 @@ export default function FirstPersonTestScreen({
             !modalPausedRef.current &&
             c.fireCooldown <= 0 &&
             !w.overheated &&
-            WEAPON_DEFS[w.weaponId ?? 'ARC_LANCE'].isAuto &&
+            (isNacht
+              ? getNachtWeaponEffectiveStats(nachtSessionRef.current, w.weaponId ?? 'ARC_LANCE').isAuto
+              : WEAPON_DEFS[w.weaponId ?? 'ARC_LANCE'].isAuto) &&
             w.charge >= 1
           ) {
             combatRangeActionsRef.current.fire();

@@ -468,6 +468,7 @@ export function getNachtWeaponEffectiveStats(
   maxReserve: number;
   reloadSec: number;
   fireCd: number;
+  isAuto: boolean;
   upgraded: boolean;
 } {
   const base = NACHT_WEAPON_STATS[weaponId];
@@ -480,7 +481,8 @@ export function getNachtWeaponEffectiveStats(
   const maxReserve = isPap ? Math.round(base.maxReserve * 1.75) : base.maxReserve;
   const reloadSec = +(base.reloadSec * (isPap ? 0.85 : 1.0) * (hasServo ? 0.52 : 1.0)).toFixed(2);
   const fireCd = +(WEAPON_DEFS[weaponId].fireCd * (hasOverdrive ? 0.75 : 1.0)).toFixed(3);
-  return { damage, magSize, maxReserve, reloadSec, fireCd, upgraded: isPap };
+  const isAuto = WEAPON_DEFS[weaponId].isAuto || (isPap && weaponId === 'PISTOL');
+  return { damage, magSize, maxReserve, reloadSec, fireCd, isAuto, upgraded: isPap };
 }
 
 export function grantNachtWeapon(
