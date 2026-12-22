@@ -2504,23 +2504,39 @@ const MapScreen: React.FC<MapScreenProps> = ({
                 className="pointer-events-none absolute -top-0.5 -right-1 w-2.5 h-2.5 border-t border-r border-[#d8b06c]/55"
               />
 
-              {/* Act Boss Crest */}
-              <div className="flex flex-col items-center text-center pt-1 pb-2.5">
-                <div className="flex items-center justify-center gap-2 w-full mb-1 px-1">
-                  <span className="h-px flex-1 bg-gradient-to-r from-transparent to-[#c89e5a]/55" />
-                  <span className="text-[10.5px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.3em] text-[#dec089] drop-shadow-[0_1px_4px_rgba(0,0,0,0.96)] whitespace-nowrap">
-                    Act Boss
-                  </span>
-                  <span className="h-px flex-1 bg-gradient-to-l from-transparent to-[#c89e5a]/55" />
+              {/* Act Boss Crest: figurine niche beside eyebrow, name and epithet, then the boss's omen */}
+              <div className="flex flex-col pt-1 pb-2.5">
+                <div className="flex items-center gap-3">
+                  <div
+                    className="relative shrink-0 w-[58px] h-[58px] rounded-full flex items-center justify-center"
+                    style={{
+                      background: 'radial-gradient(circle at 50% 40%, rgba(176,112,74,0.55) 0%, rgba(84,22,20,0.82) 52%, rgba(20,5,6,0.92) 100%)',
+                      boxShadow: 'inset 0 3px 10px rgba(0,0,0,0.9), 0 1px 0 rgba(226,190,128,0.18)',
+                    }}
+                  >
+                    <span aria-hidden="true" className="pointer-events-none absolute inset-[4px] rounded-full border border-dashed border-[#d9b26e]/35" />
+                    <span className="relative drop-shadow-[0_4px_6px_rgba(0,0,0,0.96)] drop-shadow-[0_0_7px_rgba(255,214,160,0.55)]">
+                      <MapFigurineToken kind={resolveBossFigurineKind(mapData.bossType)} className="w-[36px] h-[45px]" />
+                    </span>
+                  </div>
+                  <div className="flex-1 min-w-0 flex flex-col items-start text-left">
+                    <span className="text-[10px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.3em] text-[#dec089] drop-shadow-[0_1px_4px_rgba(0,0,0,0.96)] whitespace-nowrap">
+                      Act Boss
+                    </span>
+                    <span
+                      className="max-w-full truncate font-['Cinzel',_serif] font-black text-[17px] lg:text-[19px] uppercase tracking-[0.14em] leading-tight bg-gradient-to-b from-[#fff2ee] via-[#f7c8bd] to-[#c96a58] bg-clip-text text-transparent"
+                      style={{ filter: 'drop-shadow(0 2px 4px rgba(0,0,0,0.96)) drop-shadow(0 0 10px rgba(185,28,28,0.42))' }}
+                    >
+                      {bossMeta.name}
+                    </span>
+                    <span className="max-w-full truncate text-[10.5px] font-['Cinzel',_serif] italic tracking-[0.06em] text-[#e9c9a8]/85 drop-shadow-[0_1px_4px_rgba(0,0,0,0.96)]">
+                      {bossMeta.title}
+                    </span>
+                  </div>
                 </div>
-                <span
-                  className="font-['Cinzel',_serif] font-black text-[17px] lg:text-[19px] uppercase tracking-[0.17em] leading-tight bg-gradient-to-b from-[#fff2ee] via-[#f7c8bd] to-[#c96a58] bg-clip-text text-transparent"
-                  style={{
-                    filter: 'drop-shadow(0 2px 4px rgba(0,0,0,0.96)) drop-shadow(0 0 10px rgba(185,28,28,0.42))',
-                  }}
-                >
-                  {bossMeta.name}
-                </span>
+                <p className="mt-2 text-center text-[11px] leading-snug font-['Cinzel',_serif] italic text-[#f1dcc0]/80 drop-shadow-[0_1px_4px_rgba(0,0,0,0.96)]">
+                  {bossMeta.desc}
+                </p>
               </div>
 
               {/* Recessed 3-Column Carved War-Ledger Strip (Deck | Blood | Bones) */}
