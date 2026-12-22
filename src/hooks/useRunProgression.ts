@@ -534,7 +534,7 @@ export function useRunProgression(ctx: RunProgressionCtx) {
     });
   };
 
-  // Back to the choice after the Bone Lord's fall: claim the victory or carry on
+  // Back to the choice after the Ossifex's fall: claim the victory or carry on
   const openRitualChoice = () => {
     setPlayerBoard([null, null, null, null]);
     setEnemyBoard([null, null, null, null]);
@@ -786,7 +786,7 @@ export function useRunProgression(ctx: RunProgressionCtx) {
           ? 'The Weaver'
           : forcedBoss as any;
     } else if (isBoss) {
-      // Boss #4 (Duel 36 or 3 standard bosses defeated in current cycle) is locked to The Bone Lord
+      // Boss #4 (Duel 36 or 3 standard bosses defeated in current cycle) is locked to The Ossifex
       const standardBossesInCycle = effectiveBossesDefeated % 4;
       if (duelNum === 36 || standardBossesInCycle === 3) {
         bossType = 'BoneLord';
@@ -920,7 +920,7 @@ export function useRunProgression(ctx: RunProgressionCtx) {
         }
 
         triggerBossIntroBanner('BoneLord');
-        addLog('=== BOSS BATTLE: The Bone Lord rises! ===');
+        addLog('=== BOSS BATTLE: The Ossifex rises! ===');
       } else if (bossType === 'The Weaver') {
         const tribes: Tribe[] = ["Canine", "Avian", "Reptile", "Insect", "Hooved", "Vermin"];
         const shuffledTribes = seededShuffle(tribes, duelRng);
@@ -1578,7 +1578,7 @@ export function useRunProgression(ctx: RunProgressionCtx) {
       finalBossesDefeated: 0,
     });
 
-    // Initialize shuffled boss order and Act I parchment map (Row 1 preserves Altar / Campfire / Bone Lord fork)
+    // Initialize shuffled boss order and Act I parchment map (Row 1 preserves Altar / Campfire / Ossifex fork)
     const seedForRun = runSeedRef.current || generateRandomSeed();
     if (!runSeedRef.current) {
       setRunSeed(seedForRun);
@@ -1601,7 +1601,7 @@ export function useRunProgression(ctx: RunProgressionCtx) {
   };
 
   // --- New Game + ---
-  // The Bone Lord is beaten and the pilgrim walks on: back to Act I of a fresh seed with a new
+  // The Ossifex is beaten and the pilgrim walks on: back to Act I of a fresh seed with a new
   // boss order. Deck, relics, effigy, blood, bones, bargains, vows and run stats all carry over;
   // finalBossesDefeated alone raises the win target and pins enemy difficulty at its peak.
   const startNewGamePlus = () => {

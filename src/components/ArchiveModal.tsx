@@ -84,7 +84,7 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
       { id: 'zealot', icon: 'zealot', title: 'Pyre of the Faithful', subtitle: 'The Zealot', src: `${base}assets/audio/boss_zealot.ogg` },
       { id: 'begotten', icon: 'begotten', title: 'Cradle of Hollows', subtitle: 'The Begotten', src: `${base}assets/audio/boss_begotten.ogg` },
       { id: 'weaver', icon: 'weaver', title: 'Loom of Sinew', subtitle: 'The Weaver', src: `${base}assets/audio/boss_weaver.ogg` },
-      { id: 'bonelord', icon: 'bonelord', title: 'Ossuary Sovereign', subtitle: 'The Bone Lord', src: `${base}assets/audio/boss_bonelord.ogg` },
+      { id: 'bonelord', icon: 'bonelord', title: 'Ossuary Sovereign', subtitle: 'The Ossifex', src: `${base}assets/audio/boss_bonelord.ogg` },
       { id: 'bloodmoon', icon: 'bloodmoon', title: 'Blood Moon', subtitle: 'Ascended Finale', src: `${base}assets/audio/boss_bloodmoon.ogg` },
       { id: 'parlor', icon: 'parlor', title: 'Velvet & Bone', subtitle: 'The Parlor', src: `${base}assets/audio/parlor_theme.ogg` },
       { id: 'arena', icon: 'arena', title: 'The Iron Ring', subtitle: 'Sacrificial Pit', src: `${base}assets/audio/arena_theme.ogg` },

@@ -170,7 +170,7 @@ export default function DeckSelectScreen({
     clearedCount > 0 ||
     (archive.runsWon || 0) > 0 ||
     (archive.defeatedBosses || []).includes('BoneLord');
-  // A Bone Lord kill implies the three bosses before him
+  // An Ossifex kill implies the three bosses before him
   const bossDepth = finalBossDefeated ? 3 : archive.furthestBoss || 0;
   const effectiveDeckClears = Math.max(clearedCount, finalBossDefeated ? 1 : 0);
   const unlockedVowCount = getUnlockedVowCount(effectiveDeckClears);
@@ -191,9 +191,9 @@ export default function DeckSelectScreen({
     if (tier === 'act1') return 'Defeat the Act I Boss to unseal this lineage.';
     if (tier === 'act2') return 'Defeat the Act II Boss to unseal this lineage.';
     if (tier === 'act3') return 'Defeat the Act III Boss to unseal this lineage.';
-    if (tier === 'final') return 'Defeat the Bone Lord to unseal this lineage.';
+    if (tier === 'final') return 'Defeat the Ossifex to unseal this lineage.';
     if (tier === 'mastered') {
-      return `Defeat the Bone Lord with every other Lineage to unseal this one (${clearedCount}/${ALL_LINEAGE_IDS.length}).`;
+      return `Defeat the Ossifex with every other Lineage to unseal this one (${clearedCount}/${ALL_LINEAGE_IDS.length}).`;
     }
     return '';
   };
@@ -493,7 +493,7 @@ export default function DeckSelectScreen({
               </div>
             ) : (
               <span
-                title={`Seal the Bone Lord with all ${ALL_LINEAGE_IDS.length} Lineages to unlock custom Run Seeds.`}
+                title={`Seal the Ossifex with all ${ALL_LINEAGE_IDS.length} Lineages to unlock custom Run Seeds.`}
                 className="text-[11px] font-mono uppercase tracking-[0.18em] text-stone-400"
               >
                 Seeds Locked ({clearedCount}/{ALL_LINEAGE_IDS.length})

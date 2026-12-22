@@ -1279,7 +1279,7 @@ export const MapFigurineToken: React.FC<MapFigurineTokenProps> = ({
         );
 
       /* =====================================================================
-         BOSS 4: THE BONE LORD — Towering hooded ossuary sovereign crowned with
+         BOSS 4: THE OSSIFEX — Towering hooded ossuary sovereign crowned with
          massive branching bone antlers, rib-like shoulder prongs & heavy chains
          (mirrors bonelord.png; also default fallback for generic 'boss')
          ===================================================================== */

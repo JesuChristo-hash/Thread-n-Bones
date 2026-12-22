@@ -311,7 +311,7 @@ export interface RunSaveData {
   savedAt: number;
 }
 
-/** REWARD: boss felled, rare card not yet taken. ROOM: in the post-boss room. RITUAL: Bone Lord felled, claim or continue not yet chosen. */
+/** REWARD: boss felled, rare card not yet taken. ROOM: in the post-boss room. RITUAL: Ossifex felled, claim or continue not yet chosen. */
 export type BossAftermath = 'REWARD' | 'ROOM' | 'RITUAL';
 
 export default function App() {
@@ -983,7 +983,7 @@ export default function App() {
       BoneLord: {
         eyebrow: 'Final Reckoning · Act IV',
         subtitle: 'Pitch-black eye sockets turn toward the runnel.',
-        img: `${base}assets/text/bone-lord-final-boss.png`,
+        img: `${base}assets/text/ossifex-final-boss.png`,
         silhouette: `${base}assets/props/bonelord.png`,
         accent: 'crimson' as const,
       },
@@ -1333,7 +1333,7 @@ export default function App() {
   const [flockPendingRemovals, setFlockPendingRemovals] = useState<number>(0);
   const [flockRemovalSelectedIds, setFlockRemovalSelectedIds] = useState<string[]>([]);
 
-  // Bone Lord Event
+  // Ossifex Event
   const [boneLordSelectedIdx, setBoneLordSelectedIdx] = useState<number | null>(null);
   const [boneLordAnimPhase, setBoneLordAnimPhase] = useState<'idle' | 'offering' | 'blessed'>('idle');
   const [boneLordStageData, setBoneLordStageData] = useState<{ card: CardDef; bonus: number } | null>(null);

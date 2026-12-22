@@ -125,7 +125,7 @@ const BOSS_TRIGGERS = [
   { id: 'boss-woodcarver', label: 'The Weaver', accent: 'text-amber-300 border-amber-800/70 hover:border-amber-500' },
   { id: 'boss-zealot', label: 'The Zealot', accent: 'text-red-300 border-red-900/70 hover:border-red-500' },
   { id: 'boss-goobert', label: 'The Begotten', accent: 'text-emerald-300 border-emerald-900/70 hover:border-emerald-500' },
-  { id: 'boss-bonelord', label: 'Bone Lord', accent: 'text-stone-200 border-stone-600/80 hover:border-stone-300' },
+  { id: 'boss-bonelord', label: 'Ossifex', accent: 'text-stone-200 border-stone-600/80 hover:border-stone-300' },
 ] as const;
 
 const BOSS_DUNGEON_TRIGGERS = [
@@ -351,7 +351,7 @@ export default function DevMenuScreen({
             })
           );
           setBossState((prev: any) => ({ ...prev, phase: 2, activeDialogue: null, bgHex: '#230618', bgTransitionDuration: 4 }));
-          addLog('=== THE BONE LORD: PHASE 2 INITIALIZED ===');
+          addLog('=== THE OSSIFEX: PHASE 2 INITIALIZED ===');
         } else if (bossPhase === 2) {
           setEnemyBoard([null, null, null, null]);
           setEnemyQueue([null, null, null, null]);
@@ -379,7 +379,7 @@ export default function DevMenuScreen({
               setIsBloodMoonDropping(false);
             }, 2400);
           }, 1800);
-          addLog('=== THE BONE LORD: PHASE 3 INITIALIZED ===');
+          addLog('=== THE OSSIFEX: PHASE 3 INITIALIZED ===');
         }
       }
 
@@ -1135,7 +1135,7 @@ export default function DevMenuScreen({
                   <div className="text-[10.5px] text-[#9c92a8] mt-0.5">
                     {vowsUnlocked
                       ? 'Unbound — Ritual Vows & Lineage unlocks are active.'
-                      : 'Sealed — Seed 6 deck clears + Bone Lord kill to unseal every vow.'}
+                      : 'Sealed — Seed 6 deck clears + Ossifex kill to unseal every vow.'}
                   </div>
                 </div>
                 <button

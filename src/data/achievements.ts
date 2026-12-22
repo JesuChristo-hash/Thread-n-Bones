@@ -55,7 +55,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: 'first_clear',
     title: 'Threadbound',
-    description: 'Shatter the Bone Lord and conclude a complete ritual.',
+    description: 'Shatter the Ossifex and conclude a complete ritual.',
     category: 'RITUAL',
     icon: 'crown',
     check: (a) => (a.runsWon || 0) >= 1 || (a.defeatedBosses || []).includes('BoneLord'),
@@ -81,7 +81,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: 'bosses_all',
     title: "The Loom's Witness",
-    description: 'Vanquish all four Horrors: The Weaver, The Zealot, The Begotten, and the Bone Lord.',
+    description: 'Vanquish all four Horrors: The Weaver, The Zealot, The Begotten, and the Ossifex.',
     category: 'HORRORS',
     icon: 'skull',
     check: (a) => ALL_FOUR_BOSSES.every((b) => (a.defeatedBosses || []).includes(b)),
@@ -93,7 +93,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: 'all_lineages',
     title: 'Master of Lineages',
-    description: 'Fell the Bone Lord with all 7 standard Lineages. Unseals the Forbidden Lineage.',
+    description: 'Fell the Ossifex with all 7 standard Lineages. Unseals the Forbidden Lineage.',
     category: 'RITUAL',
     icon: 'compass',
     check: (a) => STANDARD_LINEAGE_IDS.every((id) => (a.clearedLineages || []).includes(id)),
@@ -151,7 +151,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: 'ng_plus_clear',
     title: 'The Thread Unbroken',
-    description: 'Fell the Bone Lord twice in one run, completing New Game +.',
+    description: 'Fell the Ossifex twice in one run, completing New Game +.',
     category: 'RITUAL',
     icon: 'infinity',
     check: (a) => (a.mostRitualLoops || 0) >= 2,
@@ -160,7 +160,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: 'ng_plus_plus_clear',
     title: 'Loom Without End',
-    description: 'Fell the Bone Lord three times in one run, completing New Game ++.',
+    description: 'Fell the Ossifex three times in one run, completing New Game ++.',
     category: 'RITUAL',
     icon: 'eye',
     check: (a) => (a.mostRitualLoops || 0) >= 3,
@@ -254,7 +254,7 @@ export function getUnlockedAchievementIds(archive: PersistentArchive): string[] 
   return ACHIEVEMENTS.filter((def) => validSet.has(def.id)).map((def) => def.id);
 }
 
-/** Every standard Lineage has felled the Bone Lord: this is what unseals the Forbidden Lineage. */
+/** Every standard Lineage has felled the Ossifex: this is what unseals the Forbidden Lineage. */
 export function hasMasteredLineages(archive: PersistentArchive): boolean {
   return getUnlockedAchievementIds(archive).includes('all_lineages') ||
     STANDARD_LINEAGE_IDS.every((id) => (archive.clearedLineages || []).includes(id));

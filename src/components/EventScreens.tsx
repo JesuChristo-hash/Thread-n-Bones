@@ -2969,7 +2969,7 @@ export default function EventScreens({ ctx }: { ctx: {
       })()}
 
       {/* =========================================================================
-          BONE LORD SCREEN
+          OSSIFEX SCREEN
          ========================================================================= */}
       {screen === 'EVENT_BONE_LORD' && (() => {
         const selectedCard = boneLordStageData
@@ -2995,7 +2995,7 @@ export default function EventScreens({ ctx }: { ctx: {
                 <div className="hidden lg:flex items-center gap-3">
                   <div className="h-px w-16 bg-gradient-to-r from-transparent via-[#8a8275]/70 to-[#d9d0c1]/85" />
                   <span className="text-[11.5px] font-mono font-bold uppercase tracking-[0.3em] text-[#c7beb0]">
-                    The Bone Lord
+                    The Ossifex
                   </span>
                   <div className="h-px w-16 bg-gradient-to-l from-transparent via-[#8a8275]/70 to-[#d9d0c1]/85" />
                 </div>
@@ -3031,7 +3031,7 @@ export default function EventScreens({ ctx }: { ctx: {
                     <span className="pointer-events-none absolute bottom-1.5 left-1.5 lg:bottom-2 lg:left-2 w-2.5 h-2.5 lg:w-3 lg:h-3 border-b border-l border-[#a89f90]/70" />
                     <span className="pointer-events-none absolute bottom-1.5 right-1.5 lg:bottom-2 lg:right-2 w-2.5 h-2.5 lg:w-3 lg:h-3 border-b border-r border-[#a89f90]/70" />
 
-                    {/* Centerpiece: Offering Card Seated on the Horned Bone Lord Altar Summit (831x1089), height-clamped! */}
+                    {/* Centerpiece: Offering Card Seated on the Horned Ossifex Altar Summit (831x1089), height-clamped! */}
                     <div className="relative z-10 flex flex-col items-center justify-end w-full my-auto pt-[136px]">
                       <div className="relative w-[272px] aspect-[831/1089] select-none">
                         {/* Rising Bone Tokens Emerging from the Summit Circle */}
@@ -3098,10 +3098,10 @@ export default function EventScreens({ ctx }: { ctx: {
                           )}
                         </div>
 
-                        {/* Illustrated Horned Bone Lord Ossuary Altar Prop */}
+                        {/* Illustrated Horned Ossifex Ossuary Altar Prop */}
                         <img
                           src={`${import.meta.env.BASE_URL || './'}assets/props/bonelordaltar.png`}
-                          alt="Ancient Altar of the Bone Lord"
+                          alt="Ancient Altar of the Ossifex"
                           draggable={false}
                           className={`pointer-events-none relative z-10 w-full h-full object-contain transition-all duration-500 ${
                             boneLordAnimPhase === 'blessed'
@@ -3135,7 +3135,7 @@ export default function EventScreens({ ctx }: { ctx: {
                       disabled={boneLordSelectedIdx === null || isEventBusy || isAnimating}
                       className="px-5 lg:px-8 py-1.5 lg:py-2.5 rounded-[2px] bg-gradient-to-b from-[#2e2620] to-[#171310] hover:from-[#3d322a] hover:to-[#211b17] active:translate-y-[1px] border border-[#b5a994]/85 hover:border-[#efe5d5] text-[#f2eadc] hover:text-white font-['Cinzel',_serif] font-bold text-[11.5px] lg:text-xs uppercase tracking-[0.16em] lg:tracking-[0.22em] cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed shadow-[0_8px_22px_rgba(0,0,0,0.88)] transition-all select-none"
                     >
-                      {isAnimating ? 'The Bone Lord Consumes...' : 'Offer Sacrifice'}
+                      {isAnimating ? 'The Ossifex Consumes...' : 'Offer Sacrifice'}
                     </button>
                   </div>
                 </div>

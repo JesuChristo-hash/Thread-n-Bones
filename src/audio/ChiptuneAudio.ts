@@ -3984,7 +3984,7 @@ export const ChiptuneAudio: any = {
   },
 
   // =========================================================================
-  // 4. THE BONE LORD: DRAWN-OUT OSSUARY PROCESSION (52 BPM, 37s Full Arc)
+  // 4. THE OSSIFEX: DRAWN-OUT OSSUARY PROCESSION (52 BPM, 37s Full Arc)
   // =========================================================================
   playFinalBoss(fadeTime = 2.0) {
     void this.loadSampleBuffer('assets/audio/boss_bloodmoon.ogg');

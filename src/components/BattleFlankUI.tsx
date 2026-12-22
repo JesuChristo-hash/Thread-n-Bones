@@ -155,7 +155,7 @@ export const StageDepthPlaque: React.FC<StageDepthPlaqueProps> = ({
         </span>
       </div>
 
-      {/* Sculpted Boss Phase Seals (All Bosses: 2 Seals, Bone Lord: 3 Seals) */}
+      {/* Sculpted Boss Phase Seals (All Bosses: 2 Seals, Ossifex: 3 Seals) */}
       {isBoss && (
         <div
           className="mt-2 flex flex-col items-center"

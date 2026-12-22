@@ -360,7 +360,7 @@ export const SIGIL_DESCRIPTIONS: Record<string, string> = {
   'Stinky': "Reduces the Attack of the opposing creature by 1.",
   'Made of Stone': "Immune to Fatal Venom and Miasma debuffs.",
   'Tidal Lock': "Pulls celestial gravity; forces all incoming attacks directly into itself.",
-  'Shadow': "Stats are inverted under the Bone Lord's eclipse.",
+  'Shadow': "Stats are inverted under the Ossifex's eclipse.",
   'Omnistrike': "Attacks all Creatures in zones. Can only attack directly on an empty board.",
   'Ant Spawner': "When played, a Drone Ant is added to your hand.",
   'Rampager': "Moves to an adjacent space, swapping positions with whatever stands there.",
@@ -679,7 +679,7 @@ export const ALL_ITEMS: Record<ItemId, ItemDef> = {
   },
   bone_lords_horn: {
     id: 'bone_lords_horn',
-    name: "Bone Lord's Horn",
+    name: "Ossifex's Horn",
     emoji: '📯',
     description: 'Evolves all allied creatures into their tribal skeletal equivalents.'
   },
@@ -705,7 +705,7 @@ export const ALL_ITEMS: Record<ItemId, ItemDef> = {
     id: 'bronze_crucifix',
     name: 'Bronze Crucifix',
     emoji: '✝️',
-    description: 'Bypasses Bone Lord phases or dims the Blood Moon.'
+    description: 'Bypasses Ossifex phases or dims the Blood Moon.'
   },
   loaded_die: {
     id: 'loaded_die',

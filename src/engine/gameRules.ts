@@ -236,7 +236,7 @@ export const calculateGrade = (
       } else if (stats.bossesDefeated === 1) {
         score = Math.min(score, 74 + capRelief);
       } else {
-        // Reached or died at Bone Lord without felling him -> Hard capped at high A
+        // Reached or died at Ossifex without felling him -> Hard capped at high A
         score = Math.min(score, Math.min(94, 89 + capRelief));
       }
     }

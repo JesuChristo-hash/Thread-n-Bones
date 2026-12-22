@@ -1026,7 +1026,7 @@ export function useEventHandlers(ctx: EventHandlersCtx) {
     }, 1900);
   };
 
-  // --- Bone Lord Event ---
+  // --- Ossifex Event ---
   const initBoneLord = () => {
     clearEventTimers();
     setIsEventBusy(false);
@@ -1069,10 +1069,10 @@ export function useEventHandlers(ctx: EventHandlersCtx) {
     // Beat 2 (2200ms): Pause on the glowing Bone Boon medallion before modal opens
     scheduleEventTimer(() => {
       setModalAlert({
-        title: "THE BONE LORD REJOICES",
+        title: "THE OSSIFEX REJOICES",
         message: isGoat
           ? "The Lord of Bones greedily accepts Judas, bestowing a Miracle (+3 Starting Bones permanently)."
-          : `The Bone Lord accepts ${getCardDisplayName(card.name)}, bestowing a Blessing (+1 Starting Bone permanently).`,
+          : `The Ossifex accepts ${getCardDisplayName(card.name)}, bestowing a Blessing (+1 Starting Bone permanently).`,
         isWin: true,
         btnText: "Accept Favor",
         onAction: () => {

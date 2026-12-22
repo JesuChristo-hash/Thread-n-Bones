@@ -112,7 +112,7 @@ export default function GameOverScreen({
             }`}
           >
             {isVictory
-              ? 'The Bone Lord lies bound beneath stone, and your lineage is etched into the ledger.'
+              ? 'The Ossifex lies bound beneath stone, and your lineage is etched into the ledger.'
               : bossState.ritualSurrendered
                 ? 'You turned away before the altar.'
                 : 'Your blood runs cold.'}

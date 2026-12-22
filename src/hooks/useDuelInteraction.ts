@@ -1760,7 +1760,7 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
             bgHex: '#230618',
             bgTransitionDuration: 4,
           }));
-          addLog("=== THE BONE LORD: PHASE 2 INITIALIZED ===");
+          addLog("=== THE OSSIFEX: PHASE 2 INITIALIZED ===");
           addLog("Shadow envelops your creatures! Power and health inverted!");
         } else if (bossPhase === 2) {
           triggerItemVfx('bronze_crucifix_sever', undefined, 980);
@@ -1793,7 +1793,7 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
             setIsBoardRumbling(false);
             setIsBloodMoonDropping(false);
           }, 1400);
-          addLog("=== THE BONE LORD: PHASE 3 - THE BLOOD MOON DESCENDS ===");
+          addLog("=== THE OSSIFEX: PHASE 3 - THE BLOOD MOON DESCENDS ===");
         } else if (bossPhase === 3) {
           triggerItemVfx('bronze_crucifix_eclipse', undefined, 1020);
           setEnemyBoard([null, null, null, null]);
@@ -1801,7 +1801,7 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
           setBossState(prev => ({ ...prev, isBloodMoonDarkened: true }));
           addLog("...the moon turns dark...");
           setModalAlert({
-            title: 'The Bone Lord Speaks',
+            title: 'The Ossifex Speaks',
             message: '....fool.....',
             btnText: 'Witness',
             onAction: () => {

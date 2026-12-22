@@ -1205,7 +1205,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
                 bgTransitionDuration: 4,
               }));
 
-              addLog("=== THE BONE LORD: PHASE 2 INITIALIZED ===");
+              addLog("=== THE OSSIFEX: PHASE 2 INITIALIZED ===");
               addLog("Shadow envelops your creatures! Power and health inverted!");
             } else if (bossPhase === 2) {
               // Phase 3: Battlefield is stripped clean & the Blood Moon descends immediately
@@ -1235,7 +1235,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
                 setIsBloodMoonDropping(false);
               }, 2400);
 
-              addLog("=== THE BONE LORD: PHASE 3 - THE BLOOD MOON DESCENDS ===");
+              addLog("=== THE OSSIFEX: PHASE 3 - THE BLOOD MOON DESCENDS ===");
             }
           }
 

@@ -9,7 +9,7 @@ export interface PersistentArchive {
   defeatedBosses: string[];
   /** Most act bosses felled in a single run: this is what opens the starting decks. */
   furthestBoss: number;
-  /** Most Bone Lord kills in a single run: 2 completes New Game +, 3 New Game ++. */
+  /** Most Ossifex kills in a single run: 2 completes New Game +, 3 New Game ++. */
   mostRitualLoops: number;
   clearedLineages: string[];
   runsStarted: number;
@@ -111,7 +111,7 @@ function inferFurthestBoss(parsed: Partial<PersistentArchive>): number {
   return felledAny ? 3 : 0;
 }
 
-/** Older archives never counted loops, but only a second or third Bone Lord kill grades S+ or S++. */
+/** Older archives never counted loops, but only a second or third Ossifex kill grades S+ or S++. */
 function inferRitualLoops(parsed: Partial<PersistentArchive>): number {
   if (typeof parsed.mostRitualLoops === 'number') return parsed.mostRitualLoops;
   const rank = parsed.highestRank || '';
@@ -224,7 +224,7 @@ export function recordBossVictory(
 }
 
 /**
- * Credits the deck and its vows the moment the Bone Lord falls, so the clear survives whatever
+ * Credits the deck and its vows the moment the Ossifex falls, so the clear survives whatever
  * happens next (a severed New Game +, say). Run totals still wait for the run's end.
  */
 export function recordFinalClear(

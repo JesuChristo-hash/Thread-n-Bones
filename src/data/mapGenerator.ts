@@ -188,7 +188,7 @@ export const BOSS_DISPLAY_META: Record<ActBossType, { name: string; title: strin
     desc: 'A once-Great Seamstress, Now reduced to ferality.',
   },
   BoneLord: {
-    name: 'The Bone Lord',
+    name: 'The Ossifex',
     title: 'Darkness within Darkness',
     desc: 'Lord of the Ossuary. All debts are settled here.',
   },

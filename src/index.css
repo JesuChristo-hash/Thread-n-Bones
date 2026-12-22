@@ -1037,7 +1037,7 @@
   100% { opacity: 0.54; filter: drop-shadow(0 0 4px rgba(185,28,28,0.6)); }
 }
 
-/* --- Event Props: Bone Lord Ossuary, Tribal Tapestry, Steeple Scales, Effigy Stand --- */
+/* --- Event Props: Ossifex Ossuary, Tribal Tapestry, Steeple Scales, Effigy Stand --- */
 @keyframes boneOfferDissolve {
   0%   { transform: scale(1) translateY(0); filter: brightness(1) grayscale(0); opacity: 1; }
   35%  { transform: scale(1.04) translateY(-6px); filter: brightness(1.7) contrast(1.3) grayscale(0.75); opacity: 0.95; }

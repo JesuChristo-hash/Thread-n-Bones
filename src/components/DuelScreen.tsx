@@ -502,7 +502,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                           <span className="relative inline-block" style={{ isolation: 'isolate' }}>
                             <img
                               src={bossIntroBanner.img}
-                              alt={bossIntroBanner.type}
+                              alt={bossIntroBanner.type === 'BoneLord' ? 'The Ossifex' : bossIntroBanner.type}
                               draggable={false}
                               className={`block w-auto object-contain ${
                                 bossIntroBanner.type === 'BoneLord'
@@ -574,7 +574,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
             const phaseSub = isBL
               ? (bossPhase === 3
                   ? 'The ossuary sky splits open — endure the Eclipse.'
-                  : 'Power and flesh invert beneath the Bone Lord’s gaze.')
+                  : 'Power and flesh invert beneath the Ossifex’s gaze.')
               : bossState.type === 'Zealot'
                 ? 'Stone walls encase your field. Your next turn is seized.'
                 : 'The gauge resets. Brace for the second movement.';
@@ -678,7 +678,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                   {isTutorialDuel
                     ? `+-- THEMS THE RULES (${dialogueTotalSteps - dialogueQueue.length}/${dialogueTotalSteps}) --+`
                     : bossState.type === 'BoneLord'
-                      ? '✦ THE BONE LORD ✦'
+                      ? '✦ THE OSSIFEX ✦'
                       : '+-- OCCULT WHISPERS --+'}
                 </div>
                 <p className="text-sm sm:text-base italic font-mono text-amber-100 mb-3 leading-snug">
@@ -755,7 +755,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
           </div>
         )}
 
-          {/* Post-Bone-Lord Triumph Overlay */}
+          {/* Post-Ossifex Triumph Overlay */}
           {bossState.isRitualComplete && (
             <div className="fixed inset-0 z-[65] flex items-center justify-center bg-black/88 backdrop-blur-sm p-4 font-mono select-none animate-menu-fade-in">
               <div className="relative max-w-lg w-full text-center rounded-[3px] border border-[#c89d4c]/85 bg-[radial-gradient(ellipse_at_top,#26160b_0%,#110a07_58%,#090605_100%)] p-7 sm:p-9 shadow-[0_28px_70px_rgba(0,0,0,0.98),0_0_60px_rgba(212,175,55,0.22)] overflow-hidden">
@@ -773,7 +773,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                 </div>
 
                 <h2 className="font-['Cinzel',_serif] text-2xl sm:text-3xl font-black uppercase tracking-[0.2em] text-[#fae7b8] drop-shadow-[0_2px_18px_rgba(234,179,8,0.45)] mb-2">
-                  The Bone Lord Lies Bound
+                  The Ossifex Lies Bound
                 </h2>
                 <p className="font-['Cinzel',_serif] italic text-xs sm:text-sm text-[#d4bea0]/90 mb-7 leading-relaxed">
                   {finalBossesDefeated >= 3
@@ -837,7 +837,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                             : bossState.type === 'The Begotten' || (bossState.type as any) === 'Goobert'
                               ? "The Begotten"
                               : bossState.type === 'BoneLord'
-                                ? "The Bone Lord"
+                                ? "The Ossifex"
                                 : "The Weaver")
                         : currentStageName}
                     </h2>

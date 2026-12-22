@@ -144,7 +144,7 @@ export const ItemVfxOverlay: React.FC<{ vfx: ItemVfxEvent | null }> = React.memo
         </div>
       )}
 
-      {/* 2. BONE LORD'S HORN — NECROMANTIC SHOCKWAVE ACROSS ALLIED FRONTLINE */}
+      {/* 2. OSSIFEX'S HORN — NECROMANTIC SHOCKWAVE ACROSS ALLIED FRONTLINE */}
       {vfx.kind === 'bone_lords_horn' && (
         <>
           {/* Sweeping Acoustic Bone-Ivory Blast Rings */}
@@ -436,7 +436,7 @@ export const ItemVfxOverlay: React.FC<{ vfx: ItemVfxEvent | null }> = React.memo
         </div>
       )}
 
-      {/* 6A. BRONZE CRUCIFIX — DIVINE PHASE SEVER BEAM (BONE LORD P1 / P2) */}
+      {/* 6A. BRONZE CRUCIFIX — DIVINE PHASE SEVER BEAM (OSSIFEX P1 / P2) */}
       {vfx.kind === 'bronze_crucifix_sever' && (
         <>
           {/* Full-Height Vertical Golden Beam */}
@@ -470,7 +470,7 @@ export const ItemVfxOverlay: React.FC<{ vfx: ItemVfxEvent | null }> = React.memo
         </>
       )}
 
-      {/* 6B. BRONZE CRUCIFIX — BLOOD MOON ECLIPSE (BONE LORD P3) */}
+      {/* 6B. BRONZE CRUCIFIX — BLOOD MOON ECLIPSE (OSSIFEX P3) */}
       {vfx.kind === 'bronze_crucifix_eclipse' && (
         <div
           className="absolute -translate-x-1/2 -translate-y-1/2"
@@ -493,7 +493,7 @@ export const ItemVfxOverlay: React.FC<{ vfx: ItemVfxEvent | null }> = React.memo
         </div>
       )}
 
-      {/* 6C. BRONZE CRUCIFIX — INERT BRASS GLINT OUTSIDE BONE LORD */}
+      {/* 6C. BRONZE CRUCIFIX — INERT BRASS GLINT OUTSIDE OSSIFEX */}
       {vfx.kind === 'bronze_crucifix_inert' && (
         <div
           className="absolute -translate-x-1/2 -translate-y-1/2"
