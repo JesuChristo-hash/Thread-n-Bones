@@ -3843,13 +3843,15 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       gIntro[wy][19] = code;
       gIntro[wy][25] = code;
     }
-    // Subtle raised center processional runner (+0.08m), baked center strip & North threshold steps
+    // Subtle raised center processional runner (+0.08m), baked center strip & flush North threshold
     stampRect9(fhIntro, 21, 9, 3, 30, 0.08);
-    for (let y = 9; y <= 38; y++) fhIntro[y][22] = -0.04;
-    stampRect9(fhIntro, 20, 6, 5, 3, 0.16);
-    // North cathedral portal frame (y=5..6)
+    stampRect9(fhIntro, 20, 5, 5, 4, 0.0);
+    for (let y = 5; y <= 38; y++) fhIntro[y][22] = -0.04;
+    // Open North cathedral portal frame (y=5..6)
+    stampRect9(gIntro, 20, 5, 5, 2, 0);
+    stampRect9(chIntro, 20, 5, 5, 2, 6.8);
     gIntro[6][19] = 5; gIntro[6][25] = 5;
-    gIntro[5][20] = 8; gIntro[5][21] = 5; gIntro[5][22] = 0; gIntro[5][23] = 5; gIntro[5][24] = 8;
+    gIntro[5][19] = 8; gIntro[5][25] = 8;
     // South sealed arrival bulkhead behind player
     gIntro[42][21] = 5; gIntro[42][22] = 8; gIntro[42][23] = 5;
 
@@ -3892,15 +3894,31 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
         {
           id: 's09-intro-enter',
           x0: 20.0,
-          y0: 6.0,
+          y0: 6.8,
           x1: 25.0,
-          y1: 7.8,
+          y1: 7.2,
           targetLayerId: '09-A',
           offsetX: 0,
           offsetY: 32.0,
           offsetZ: 0,
           silent: false,
           telemetryText: 'SECTOR 09 // INJECTION CORE — ENTERING CATHEDRAL',
+          visualPlane: {
+            axis: 'Y',
+            coord: 7,
+            minSpan: 20,
+            maxSpan: 25,
+            dir: -1,
+            apertureMinZ: 0.0,
+            apertureMaxZ: 6.8,
+          },
+          exitPlane: {
+            axis: 'Y',
+            coord: 39,
+            minSpan: 20,
+            maxSpan: 25,
+            dir: -1,
+          },
         },
       ],
       customLights: lightsIntro,

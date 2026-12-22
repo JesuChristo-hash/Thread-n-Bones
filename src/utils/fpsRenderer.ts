@@ -3353,7 +3353,7 @@ export function renderDungeonFrame({
       }
       state.skyEnclosedResult = enclosed;
     }
-    skipSky = state.skyEnclosedResult;
+    skipSky = baseCompiledPortals.length === 0 && state.skyEnclosedResult;
   }
 
   if (theme.openSky && !skipSky) {
