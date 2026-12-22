@@ -2461,7 +2461,7 @@ function pushUniqueLight(list: DynamicLight[], nl: DynamicLight): void {
 }
 
 function buildStaticWallLights(layout: DungeonLayout, theme: FpsBiomeTheme): DynamicLight[] {
-  return buildStaticWallLightsFromParts(layout.grid, layout.scenery, layout.bulkheads, theme);
+  return buildStaticWallLightsFromParts(layout.grid, layout.scenery, layout.bulkheads, theme, layout.customLights);
 }
 
 // ============================================================================

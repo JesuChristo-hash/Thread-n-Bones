@@ -141,7 +141,7 @@ export interface MegaBulkhead {
   isCoreEnd?: boolean;
 }
 
-export type MegaStyle = 'SUMP' | 'TRENCH' | 'GALLERY' | 'LABYRINTH' | 'HELIX' | 'ABYSS' | 'FIREWALL' | 'NACHT';
+export type MegaStyle = 'SUMP' | 'TRENCH' | 'GALLERY' | 'LABYRINTH' | 'HELIX' | 'ABYSS' | 'FIREWALL' | 'NACHT' | 'FOUNDRY_YARD';
 
 export interface MegaLayerVariant {
   id: string;
@@ -212,6 +212,15 @@ export interface DungeonLayout {
   turnBackZones?: MegaTurnBackZone[];
   shiftZones?: MegaShiftZone[];
   stalkerProfile?: 'PASSIVE' | 'CAT_AND_MOUSE';
+  customLights?: Array<{
+    x: number;
+    y: number;
+    r: number;
+    g: number;
+    b: number;
+    radius: number;
+    intensity: number;
+  }>;
 }
 
 export function getBiomeForAct(act: number): DungeonBiome {
@@ -5747,7 +5756,7 @@ export function getMegaNachtTestMap(mapId?: NachtMapId | null): DungeonLayout {
 }
 
 // ============================================================================
-// CYBORG ZOMBIES MAP 02: CRYO-FOUNDRY // REACTOR RING (64x32 Dual-Floor)
+// CYBORG ZOMBIES MAP 02: BLACKSITE // PROVING GROUNDS (64x32 Surface + B1)
 // ============================================================================
 export const REACTOR_PERK_DEFS: NachtPerkDef[] = [
   {
@@ -5758,8 +5767,8 @@ export const REACTOR_PERK_DEFS: NachtPerkDef[] = [
     subtitle: 'MAX HEALTH 200 // FASTER RECOVERY',
     cost: 2500,
     color: '#ef4444',
-    x: 7,
-    y: 9,
+    x: 6,
+    y: 5,
     floor: 1,
   },
   {
@@ -5770,8 +5779,8 @@ export const REACTOR_PERK_DEFS: NachtPerkDef[] = [
     subtitle: '2X RELOAD SPEED // RAPID SWAP',
     cost: 3000,
     color: '#22c55e',
-    x: 56,
-    y: 14,
+    x: 57,
+    y: 15,
     floor: 2,
   },
   {
@@ -5782,49 +5791,57 @@ export const REACTOR_PERK_DEFS: NachtPerkDef[] = [
     subtitle: '+33% FIRE RATE // +30% WEAPON DAMAGE',
     cost: 2000,
     color: '#f59e0b',
-    x: 46,
+    x: 47,
     y: 25,
     floor: 2,
   },
 ];
 
-export const REACTOR_MYSTERY_BOX_POS = { x: 5, y: 9, floor: 1 as const };
-export const REACTOR_PAP_POS = { x: 48, y: 4, floor: 2 as const };
-export const REACTOR_RADIO_POS = { x: 19, y: 18, floor: 1 as const };
+export const REACTOR_MYSTERY_BOX_POS = { x: 15, y: 5, floor: 1 as const };
+export const REACTOR_PAP_POS = { x: 47, y: 15, floor: 2 as const };
+export const REACTOR_RADIO_POS = { x: 14, y: 19, floor: 1 as const };
 
 export const REACTOR_DOOR_DEFS: NachtDoorDef[] = [
   {
-    id: 'reactor-door-cryo',
-    label: 'CRYO BAY BLAST DOOR',
-    cost: 1000,
+    id: 'yard-hangar-west',
+    label: 'WEST HANGAR GATE',
+    cost: 750,
     tiles: [
-      { x: 9, y: 15 },
-      { x: 9, y: 16 },
-      { x: 9, y: 17 },
+      { x: 8, y: 12 },
+      { x: 9, y: 12 },
     ],
     unlocksZone: 'HELP_ROOM',
     kind: 'DOOR',
   },
   {
-    id: 'reactor-debris-north-stairs',
-    label: 'NORTH GANTRY DEBRIS',
+    id: 'yard-hangar-east',
+    label: 'EAST HANGAR DEBRIS',
     cost: 1000,
     tiles: [
-      { x: 21, y: 9 },
-      { x: 22, y: 9 },
-      { x: 23, y: 9 },
+      { x: 20, y: 12 },
+      { x: 21, y: 12 },
     ],
-    unlocksZone: 'UPSTAIRS',
+    unlocksZone: 'HELP_ROOM',
     kind: 'DEBRIS',
   },
   {
-    id: 'reactor-debris-south-stairs',
-    label: 'SOUTH CRYO DEBRIS',
+    id: 'yard-tunnel-east',
+    label: 'EAST BLAST TUNNEL (B1)',
+    cost: 1250,
+    tiles: [
+      { x: 27, y: 17 },
+      { x: 27, y: 18 },
+    ],
+    unlocksZone: 'UPSTAIRS',
+    kind: 'DOOR',
+  },
+  {
+    id: 'hangar-tunnel-descent',
+    label: 'HANGAR DESCENT HATCH (B1)',
     cost: 1000,
     tiles: [
-      { x: 5, y: 23 },
-      { x: 6, y: 23 },
-      { x: 7, y: 23 },
+      { x: 27, y: 7 },
+      { x: 27, y: 8 },
     ],
     unlocksZone: 'UPSTAIRS',
     kind: 'DEBRIS',
@@ -5838,8 +5855,8 @@ export const REACTOR_WALLBUY_DEFS: NachtWallBuyDef[] = [
     weaponKey: 'VOLT_STRIKER',
     cost: 1000,
     ammoCost: 500,
-    x: 25,
-    y: 13,
+    x: 15,
+    y: 12,
     floor: 1,
   },
   {
@@ -5848,8 +5865,8 @@ export const REACTOR_WALLBUY_DEFS: NachtWallBuyDef[] = [
     weaponKey: 'DEFRAGMENTER',
     cost: 1250,
     ammoCost: 625,
-    x: 3,
-    y: 16,
+    x: 12,
+    y: 3,
     floor: 1,
   },
   {
@@ -5858,8 +5875,8 @@ export const REACTOR_WALLBUY_DEFS: NachtWallBuyDef[] = [
     weaponKey: 'ARC_LANCE',
     cost: 1800,
     ammoCost: 900,
-    x: 59,
-    y: 12,
+    x: 47,
+    y: 3,
     floor: 2,
   },
   {
@@ -5868,147 +5885,162 @@ export const REACTOR_WALLBUY_DEFS: NachtWallBuyDef[] = [
     weaponKey: 'RAIL_MAGNUM',
     cost: 2000,
     ammoCost: 1000,
-    x: 49,
-    y: 30,
+    x: 59,
+    y: 10,
     floor: 2,
   },
 ];
 
 export const REACTOR_BARRIER_DEFS: MegaBreachBarrierDef[] = [
-  // 1F Reactor Atrium (4 perimeter breaches)
+  // Surface: Open-Air Proving Yard (4 perimeter breaches)
   {
-    id: 'reactor-win-n',
-    label: 'NORTH ATRIUM BREACH',
-    x: 15,
-    y: 9,
-    outX: 15.5,
-    outY: 8.35,
-    inX: 15.5,
-    inY: 10.45,
-    spawnX: 15.5,
-    spawnY: 4.0,
+    id: 'yard-south-west',
+    label: 'SW PERIMETER BREACH',
+    x: 11,
+    y: 28,
+    outX: 11.5,
+    outY: 29.55,
+    inX: 11.5,
+    inY: 27.45,
+    spawnX: 11.5,
+    spawnY: 30.2,
     maxPlanks: 4,
     zone: 'SPAWN',
     floor: 1,
   },
   {
-    id: 'reactor-win-s',
-    label: 'SOUTH REACTOR BREACH',
-    x: 17,
+    id: 'yard-south-east',
+    label: 'SE PERIMETER BREACH',
+    x: 20,
+    y: 28,
+    outX: 20.5,
+    outY: 29.55,
+    inX: 20.5,
+    inY: 27.45,
+    spawnX: 20.5,
+    spawnY: 30.2,
+    maxPlanks: 4,
+    zone: 'SPAWN',
+    floor: 1,
+  },
+  {
+    id: 'yard-west',
+    label: 'WEST GATE BREACH',
+    x: 4,
+    y: 20,
+    outX: 2.45,
+    outY: 20.5,
+    inX: 5.45,
+    inY: 20.5,
+    spawnX: 1.8,
+    spawnY: 20.5,
+    maxPlanks: 4,
+    zone: 'SPAWN',
+    floor: 1,
+  },
+  {
+    id: 'yard-east-south',
+    label: 'EAST LOADING BREACH',
+    x: 27,
     y: 23,
-    outX: 17.5,
-    outY: 24.55,
-    inX: 17.5,
-    inY: 22.45,
-    spawnX: 17.5,
-    spawnY: 28.0,
+    outX: 28.55,
+    outY: 23.5,
+    inX: 26.45,
+    inY: 23.5,
+    spawnX: 29.5,
+    spawnY: 23.5,
     maxPlanks: 4,
     zone: 'SPAWN',
     floor: 1,
   },
+  // Surface: West Hangar (2 north breaches)
   {
-    id: 'reactor-win-e1',
-    label: 'EAST TURBINE BREACH',
-    x: 25,
-    y: 16,
-    outX: 26.55,
-    outY: 16.5,
-    inX: 24.45,
-    inY: 16.5,
-    spawnX: 29.0,
-    spawnY: 16.5,
-    maxPlanks: 4,
-    zone: 'SPAWN',
-    floor: 1,
-  },
-  {
-    id: 'reactor-win-e2',
-    label: 'SE COOLANT BREACH',
-    x: 25,
-    y: 20,
-    outX: 26.55,
-    outY: 20.5,
-    inX: 24.45,
-    inY: 20.5,
-    spawnX: 29.0,
-    spawnY: 20.5,
-    maxPlanks: 4,
-    zone: 'SPAWN',
-    floor: 1,
-  },
-  // 1F Cryo Storage Bay (2 west breaches)
-  {
-    id: 'reactor-win-cw1',
-    label: 'CRYO NORTH INTAKE',
-    x: 3,
-    y: 12,
-    outX: 2.35,
-    outY: 12.5,
-    inX: 4.45,
-    inY: 12.5,
-    spawnX: 1.5,
-    spawnY: 12.5,
+    id: 'hangar-north-west',
+    label: 'HANGAR NW BREACH',
+    x: 9,
+    y: 3,
+    outX: 9.5,
+    outY: 1.45,
+    inX: 9.5,
+    inY: 4.45,
+    spawnX: 9.5,
+    spawnY: 1.2,
     maxPlanks: 4,
     zone: 'HELP_ROOM',
     floor: 1,
   },
   {
-    id: 'reactor-win-cw2',
-    label: 'CRYO SOUTH INTAKE',
-    x: 3,
-    y: 20,
-    outX: 2.35,
-    outY: 20.5,
-    inX: 4.45,
-    inY: 20.5,
-    spawnX: 1.5,
-    spawnY: 20.5,
+    id: 'hangar-north-east',
+    label: 'HANGAR NE BREACH',
+    x: 22,
+    y: 3,
+    outX: 22.5,
+    outY: 1.45,
+    inX: 22.5,
+    inY: 4.45,
+    spawnX: 22.5,
+    spawnY: 1.2,
     maxPlanks: 4,
     zone: 'HELP_ROOM',
     floor: 1,
   },
-  // 2F Upper Foundry Deck (3 breaches)
+  // B1 Sublevel Vault (4 underground perimeter breaches)
   {
-    id: 'reactor-win-u1',
-    label: '2F EAST GANTRY BREACH',
+    id: 'sub-north-west',
+    label: 'B1 NW VENT BREACH',
+    x: 41,
+    y: 3,
+    outX: 41.5,
+    outY: 1.45,
+    inX: 41.5,
+    inY: 4.45,
+    spawnX: 41.5,
+    spawnY: 1.2,
+    maxPlanks: 4,
+    zone: 'UPSTAIRS',
+    floor: 2,
+  },
+  {
+    id: 'sub-north-east',
+    label: 'B1 NE VENT BREACH',
+    x: 53,
+    y: 3,
+    outX: 53.5,
+    outY: 1.45,
+    inX: 53.5,
+    inY: 4.45,
+    spawnX: 53.5,
+    spawnY: 1.2,
+    maxPlanks: 4,
+    zone: 'UPSTAIRS',
+    floor: 2,
+  },
+  {
+    id: 'sub-east-south',
+    label: 'B1 EAST CONDUIT BREACH',
     x: 59,
-    y: 19,
+    y: 21,
     outX: 60.55,
-    outY: 19.5,
+    outY: 21.5,
     inX: 58.45,
-    inY: 19.5,
+    inY: 21.5,
     spawnX: 61.5,
-    spawnY: 19.5,
+    spawnY: 21.5,
     maxPlanks: 4,
     zone: 'UPSTAIRS',
     floor: 2,
   },
   {
-    id: 'reactor-win-u2',
-    label: '2F FORGE WEST BREACH',
-    x: 45,
-    y: 6,
-    outX: 44.35,
-    outY: 6.5,
-    inX: 46.45,
-    inY: 6.5,
-    spawnX: 42.5,
-    spawnY: 6.5,
-    maxPlanks: 4,
-    zone: 'UPSTAIRS',
-    floor: 2,
-  },
-  {
-    id: 'reactor-win-u3',
-    label: '2F OVERLOOK BRIDGE BREACH',
-    x: 42,
-    y: 23,
-    outX: 42.5,
-    outY: 22.35,
-    inX: 42.5,
-    inY: 24.45,
-    spawnX: 42.5,
-    spawnY: 20.5,
+    id: 'sub-south-west',
+    label: 'B1 SOUTH EXHAUST BREACH',
+    x: 41,
+    y: 27,
+    outX: 41.5,
+    outY: 28.55,
+    inX: 41.5,
+    inY: 26.45,
+    spawnX: 41.5,
+    spawnY: 29.5,
     maxPlanks: 4,
     zone: 'UPSTAIRS',
     floor: 2,
@@ -6018,362 +6050,365 @@ export const REACTOR_BARRIER_DEFS: MegaBreachBarrierDef[] = [
 export function getMegaReactorYardMap(): DungeonLayout {
   const W = 64;
   const H = 32;
-  const g: number[][] = Array.from({ length: H }, () => Array(W).fill(0));
-  const fH: number[][] = Array.from({ length: H }, () => Array(W).fill(-0.05));
+  const g: number[][] = Array.from({ length: H }, () => Array(W).fill(1));
+  const fH: number[][] = Array.from({ length: H }, () => Array(W).fill(0.0));
   const cH: number[][] = Array.from({ length: H }, () => Array(W).fill(99));
   const cTopH: number[][] = Array.from({ length: H }, () => Array(W).fill(99));
   const wH: number[][] = Array.from({ length: H }, () => Array(W).fill(0));
 
   for (let y = 0; y < H; y++) {
     for (let x = 32; x < W; x++) {
-      fH[y][x] = -2.4;
+      cH[y][x] = 4.2;
     }
   }
 
-  for (let x = 0; x < W; x++) {
-    g[0][x] = 1;
-    g[H - 1][x] = 1;
-  }
-  for (let y = 0; y < H; y++) {
-    g[y][0] = 1;
-    g[y][31] = 1;
-    g[y][32] = 1;
-    g[y][W - 1] = 1;
-  }
-
   // =========================================================================
-  // 1F GROUND FLOOR (x = 0..31): Reactor Atrium (360° Ring) + Cryo Bay
+  // SURFACE (x = 0..31): OPEN-AIR PROVING YARD + SKYLIT WEST HANGAR
   // =========================================================================
-  // Reactor Atrium (x=10..24, y=10..22) — vaulted 3.2m ceiling with open skylight over core
-  for (let y = 10; y <= 22; y++) {
-    for (let x = 10; x <= 24; x++) {
+  // 1. Open-Air Proving Yard (x=5..26, y=13..27) — full open sky (cH=99)
+  for (let y = 13; y <= 27; y++) {
+    for (let x = 5; x <= 26; x++) {
+      g[y][x] = 0;
       fH[y][x] = 0.0;
-      cH[y][x] = 3.2;
-      cTopH[y][x] = 99;
-    }
-  }
-  // Open night-sky vent shaft above central Reactor Core
-  for (let y = 14; y <= 18; y++) {
-    for (let x = 15; x <= 19; x++) {
       cH[y][x] = 99;
     }
   }
-  // Central 3x3 Reactor Core pillar (x=16..18, y=15..17) for 360-degree kiting
-  for (let y = 15; y <= 17; y++) {
-    for (let x = 16; x <= 18; x++) {
-      g[y][x] = 1;
+
+  // Stepped Central Helipad Dais
+  for (let y = 18; y <= 22; y++) {
+    for (let x = 13; x <= 18; x++) {
+      fH[y][x] = 0.22;
+    }
+  }
+  for (let y = 19; y <= 21; y++) {
+    for (let x = 14; x <= 17; x++) {
+      fH[y][x] = 0.44;
     }
   }
 
-  // Cryo Storage Bay (x=4..8, y=8..22) — 2.9m ceiling
-  for (let y = 8; y <= 22; y++) {
-    for (let x = 4; x <= 8; x++) {
-      fH[y][x] = 0.0;
-      cH[y][x] = 2.9;
-      cTopH[y][x] = 99;
-    }
-  }
-  // Raised Cryo Mystery Box dais (x=4..6, y=8..10)
-  for (let y = 8; y <= 10; y++) {
-    for (let x = 4; x <= 6; x++) {
-      fH[y][x] = 0.10;
-    }
-  }
-
-  // 1F Exterior & partition walls
-  for (let x = 9; x <= 25; x++) g[9][x] = 1; // Atrium North
-  for (let x = 9; x <= 25; x++) g[23][x] = 1; // Atrium South
-  for (let y = 9; y <= 23; y++) g[y][25] = 1; // Atrium East
-  for (let y = 7; y <= 23; y++) g[y][9] = 1; // Partition between Atrium & Cryo Bay
-  for (let x = 3; x <= 9; x++) g[7][x] = 1; // Cryo North
-  for (let y = 7; y <= 23; y++) g[y][3] = 1; // Cryo West
-  for (let x = 3; x <= 9; x++) g[23][x] = 1; // Cryo South
-
-  // 3-tile Cryo Blast Doorway (x=9, y=15..17)
-  for (const dy of [15, 16, 17]) {
-    fH[dy][9] = 0.0;
-    cH[dy][9] = 2.3;
-    cTopH[dy][9] = 99;
-  }
-
-  // 1F North Gantry Staircase (3-tile wide x=21..23, climbing NORTH y=9 -> 4)
-  for (let y = 3; y <= 9; y++) {
-    g[y][20] = 1;
-    g[y][24] = 1;
-  }
-  for (let x = 20; x <= 24; x++) g[3][x] = 1;
-  const northSteps: Array<[number, number, number]> = [
-    [9, 0.24, 3.0],
-    [8, 0.48, 3.3],
-    [7, 0.72, 3.6],
-    [6, 0.96, 3.9],
-    [5, 1.20, 4.1],
-    [4, 1.20, 4.1],
-  ];
-  for (const [sy, sfh, sch] of northSteps) {
-    for (const sx of [21, 22, 23]) {
-      g[sy][sx] = 0;
-      fH[sy][sx] = sfh;
-      cH[sy][sx] = sch;
-      cTopH[sy][sx] = 99;
-    }
-  }
-
-  // 1F South Cryo Staircase (3-tile wide x=5..7, climbing SOUTH y=23 -> 28)
-  for (let y = 23; y <= 29; y++) {
-    g[y][4] = 1;
-    g[y][8] = 1;
-  }
-  for (let x = 4; x <= 8; x++) g[29][x] = 1;
-  const southSteps: Array<[number, number, number]> = [
-    [23, 0.24, 3.0],
-    [24, 0.48, 3.3],
-    [25, 0.72, 3.6],
-    [26, 0.96, 3.9],
-    [27, 1.20, 4.1],
-    [28, 1.20, 4.1],
-  ];
-  for (const [sy, sfh, sch] of southSteps) {
-    for (const sx of [5, 6, 7]) {
-      g[sy][sx] = 0;
-      fH[sy][sx] = sfh;
-      cH[sy][sx] = sch;
-      cTopH[sy][sx] = 99;
-    }
-  }
-
-  // 1F Exterior foundry ruins (off zombie paths)
-  for (const [bx, by, bh] of [
-    [11, 5, 1.25],
-    [18, 5, 1.15],
-    [28, 12, 1.30],
-    [28, 23, 1.25],
-    [13, 27, 1.20],
-    [22, 27, 1.15],
-  ] as [number, number, number][]) {
+  // 4 Waist-High Tactical Blast Barriers (wH=0.92 — shoot over & kite around)
+  for (const [bx, by] of [
+    [8, 23],
+    [9, 23],
+    [22, 23],
+    [23, 23],
+    [8, 16],
+    [9, 16],
+    [22, 16],
+    [23, 16],
+  ]) {
     g[by][bx] = 1;
-    wH[by][bx] = bh;
+    wH[by][bx] = 0.92;
   }
 
-  // =========================================================================
-  // 2F SECOND FLOOR (x = 32..63): North Forge + East Catwalk + South Bridge
-  // =========================================================================
-  // North Forge Hall (x=46..58, y=3..10)
-  for (let y = 3; y <= 10; y++) {
-    for (let x = 46; x <= 58; x++) {
+  // 4 Towering Corner Guard Bastions (wH=5.4)
+  for (const [px, py] of [
+    [5, 27],
+    [26, 27],
+    [5, 13],
+    [26, 13],
+  ]) {
+    g[py][px] = 2;
+    wH[py][px] = 5.4;
+  }
+
+  // Dividing Hangar Wall (y=12, x=4..27)
+  for (let x = 4; x <= 27; x++) {
+    g[12][x] = 1;
+    wH[12][x] = 3.8;
+  }
+
+  // 2. Skylit West Hangar (x=5..26, y=4..11) — corrugated steel roof (cH=3.6) + 3 skylight shafts (cH=99)
+  for (let y = 4; y <= 11; y++) {
+    for (let x = 5; x <= 26; x++) {
+      g[y][x] = 0;
       fH[y][x] = 0.0;
-      cH[y][x] = 2.95;
-      cTopH[y][x] = 99;
+      cH[y][x] = 3.6;
     }
   }
-  // Raised Pack-a-Punch Forge dais (x=47..49, y=3..5)
-  for (let y = 3; y <= 5; y++) {
-    for (let x = 47; x <= 49; x++) {
+  for (const [x0, x1] of [
+    [7, 10],
+    [14, 17],
+    [21, 23],
+  ]) {
+    for (let y = 6; y <= 9; y++) {
+      for (let x = x0; x <= x1; x++) {
+        cH[y][x] = 99;
+      }
+    }
+  }
+  // Raised Mystery Box pad (x=14..17, y=4..5)
+  for (let y = 4; y <= 5; y++) {
+    for (let x = 14; x <= 17; x++) {
       fH[y][x] = 0.14;
     }
   }
-  // East Foundry Catwalk (x=51..58, y=10..29)
-  for (let y = 10; y <= 29; y++) {
-    for (let x = 51; x <= 58; x++) {
-      fH[y][x] = 0.0;
-      cH[y][x] = 2.95;
-      cTopH[y][x] = 99;
-    }
+  // Hangar steel support pillars
+  for (const [px, py] of [
+    [12, 7],
+    [19, 7],
+  ]) {
+    g[py][px] = 2;
+    wH[py][px] = 3.6;
   }
-  // Open skylight over East Foundry Catwalk middle
-  for (let y = 15; y <= 19; y++) {
-    for (let x = 53; x <= 56; x++) {
-      cH[y][x] = 99;
-    }
+
+  // Surface Exterior Breach Approach Bays
+  for (let y = 29; y <= 30; y++) {
+    for (let x = 10; x <= 12; x++) g[y][x] = 0;
+    for (let x = 19; x <= 21; x++) g[y][x] = 0;
   }
-  // South Overlook Bridge (x=36..58, y=24..29)
-  for (let y = 24; y <= 29; y++) {
+  for (let y = 19; y <= 21; y++) {
+    for (let x = 1; x <= 3; x++) g[y][x] = 0;
+  }
+  for (let y = 22; y <= 24; y++) {
+    for (let x = 28; x <= 30; x++) g[y][x] = 0;
+  }
+  for (let y = 1; y <= 2; y++) {
+    for (let x = 8; x <= 10; x++) g[y][x] = 0;
+    for (let x = 21; x <= 23; x++) g[y][x] = 0;
+  }
+
+  // =========================================================================
+  // DESCENDING BLAST TUNNELS (x=27..31 -> portal at x=30.5 <-> 34.5 -> x=33..35)
+  // =========================================================================
+  const carveDescendingTunnel = (y0: number, y1: number) => {
+    const steps = [0.0, -0.2, -0.4, -0.6, -0.6]; // x = 27, 28, 29, 30, 31
+    for (let i = 0; i < steps.length; i++) {
+      const tx = 27 + i;
+      for (let ty = y0; ty <= y1; ty++) {
+        g[ty][tx] = 0;
+        fH[ty][tx] = steps[i];
+        cH[ty][tx] = 2.8 + steps[i];
+      }
+      g[y0 - 1][tx] = 1;
+      wH[y0 - 1][tx] = 3.6;
+      g[y1 + 1][tx] = 1;
+      wH[y1 + 1][tx] = 3.6;
+    }
+    // Sublevel receiving vestibule (x=33..35)
+    for (let tx = 33; tx <= 35; tx++) {
+      for (let ty = y0; ty <= y1; ty++) {
+        g[ty][tx] = 0;
+        fH[ty][tx] = 0.0;
+        cH[ty][tx] = 2.8;
+      }
+      g[y0 - 1][tx] = 1;
+      g[y1 + 1][tx] = 1;
+    }
+  };
+  carveDescendingTunnel(17, 18); // Tunnel A (Courtyard East Descent)
+  carveDescendingTunnel(7, 8);   // Tunnel B (Hangar East Descent)
+
+  // =========================================================================
+  // B1 // SUBLEVEL VAULT (x = 36..58, y = 4..26): Octagonal Chamber + PaP Shaft
+  // =========================================================================
+  for (let y = 4; y <= 26; y++) {
     for (let x = 36; x <= 58; x++) {
+      g[y][x] = 0;
       fH[y][x] = 0.0;
-      cH[y][x] = 2.95;
-      cTopH[y][x] = 99;
+      const outerRing = x <= 37 || x >= 57 || y <= 5 || y >= 25;
+      cH[y][x] = outerRing ? 3.4 : 4.2;
     }
   }
-
-  // 2F Perimeter shell walls
-  for (let x = 45; x <= 59; x++) g[2][x] = 1; // North Forge North
-  for (let y = 2; y <= 11; y++) g[y][45] = 1; // North Forge West
-  for (let x = 45; x <= 50; x++) g[11][x] = 1; // North Forge South ledge
-  for (let y = 11; y <= 23; y++) g[y][50] = 1; // East Catwalk West
-  for (let x = 35; x <= 50; x++) g[23][x] = 1; // South Bridge North
-  for (let y = 23; y <= 30; y++) g[y][35] = 1; // South Bridge West
-  for (let x = 35; x <= 59; x++) g[30][x] = 1; // South Bridge South
-  for (let y = 2; y <= 30; y++) g[y][59] = 1; // East Perimeter
-
-  // 2F North Gantry Stairwell Hood (buffer x=53..55, y=5 behind portal plane y=5 dir=+1)
-  for (const bx of [53, 54, 55]) {
-    g[5][bx] = 0;
-    fH[5][bx] = 0.0;
-    cH[5][bx] = 2.95;
-    cTopH[5][bx] = 99;
-  }
-  g[5][52] = 1;
-  g[6][52] = 1;
-  g[5][56] = 1;
-  g[6][56] = 1;
-  for (let x = 52; x <= 56; x++) g[6][x] = 1;
-
-  // 2F South Cryo Stairwell Hood (buffer x=37..39, y=27 behind portal plane y=28 dir=-1)
-  for (const bx of [37, 38, 39]) {
-    g[27][bx] = 0;
-    fH[27][bx] = 0.0;
-    cH[27][bx] = 2.95;
-    cTopH[27][bx] = 99;
-  }
-  g[26][36] = 1;
-  g[27][36] = 1;
-  g[26][40] = 1;
-  g[27][40] = 1;
-  for (let x = 36; x <= 40; x++) g[26][x] = 1;
-
-  // 2F Exterior breach catwalks (fH=0.0, cH=99)
-  for (let y = 17; y <= 21; y++) {
-    for (let x = 60; x <= 62; x++) fH[y][x] = 0.0;
-  }
-  for (let y = 4; y <= 8; y++) {
-    for (let x = 41; x <= 44; x++) fH[y][x] = 0.0;
-  }
-  for (let y = 19; y <= 22; y++) {
-    for (let x = 40; x <= 44; x++) fH[y][x] = 0.0;
-  }
-
-  // Interactive feature tiles
-  for (const b of REACTOR_BARRIER_DEFS) {
-    g[b.y][b.x] = 15;
-    wH[b.y][b.x] = b.maxPlanks;
-    fH[b.y][b.x] = 0.0;
-    cH[b.y][b.x] = 1.95;
-    cTopH[b.y][b.x] = 99;
-  }
-
-  for (const d of REACTOR_DOOR_DEFS) {
-    for (const t of d.tiles) {
-      g[t.y][t.x] = d.kind === 'DEBRIS' ? 18 : 16;
-      if (d.kind === 'DEBRIS') {
-        wH[t.y][t.x] = 1.65;
+  // Octagonal chamfered bulkhead corners
+  for (const [x0, x1, y0, y1] of [
+    [36, 38, 4, 5],
+    [56, 58, 4, 5],
+    [36, 38, 25, 26],
+    [56, 58, 25, 26],
+  ]) {
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        g[y][x] = 1;
       }
     }
   }
 
-  for (const wb of REACTOR_WALLBUY_DEFS) {
-    g[wb.y][wb.x] = 17;
+  // Central Pack-a-Punch Island (x=44..50, y=12..18, fH=0.22) + Open-Sky Exhaust Shaft (cH=99)
+  for (let y = 12; y <= 18; y++) {
+    for (let x = 44; x <= 50; x++) {
+      fH[y][x] = 0.22;
+    }
+  }
+  for (let y = 13; y <= 17; y++) {
+    for (let x = 45; x <= 49; x++) {
+      cH[y][x] = 99;
+    }
   }
 
+  // 4 Fluted Reactor Columns framing the PaP Island
+  for (const [px, py] of [
+    [43, 11],
+    [51, 11],
+    [43, 19],
+    [51, 19],
+  ]) {
+    g[py][px] = 2;
+    wH[py][px] = 4.4;
+  }
+
+  // East Gun-Deck Overlook (Servo-Loader)
+  for (let y = 11; y <= 19; y++) {
+    fH[y][55] = 0.2;
+    for (let x = 56; x <= 58; x++) {
+      fH[y][x] = 0.4;
+    }
+  }
+
+  // South Gun-Deck Overlook (Overdrive-Amp)
+  for (let x = 44; x <= 50; x++) {
+    fH[24][x] = 0.2;
+    for (let y = 25; y <= 26; y++) {
+      fH[y][x] = 0.4;
+    }
+  }
+
+  // B1 Sublevel Exterior Breach Approach Bays
+  for (let y = 1; y <= 2; y++) {
+    for (let x = 40; x <= 42; x++) { g[y][x] = 0; cH[y][x] = 3.2; }
+    for (let x = 52; x <= 54; x++) { g[y][x] = 0; cH[y][x] = 3.2; }
+  }
+  for (let y = 20; y <= 22; y++) {
+    for (let x = 60; x <= 62; x++) { g[y][x] = 0; cH[y][x] = 3.2; }
+  }
+  for (let y = 28; y <= 30; y++) {
+    for (let x = 40; x <= 42; x++) { g[y][x] = 0; cH[y][x] = 3.2; }
+  }
+
+  // Stamp barriers, doors/debris, and wallbuys
+  for (const b of REACTOR_BARRIER_DEFS) {
+    g[b.y][b.x] = 15;
+    wH[b.y][b.x] = b.maxPlanks;
+    fH[b.y][b.x] = 0.0;
+    cH[b.y][b.x] = 2.2;
+    cTopH[b.y][b.x] = 99;
+  }
+  for (const d of REACTOR_DOOR_DEFS) {
+    for (const t of d.tiles) {
+      g[t.y][t.x] = d.kind === 'DEBRIS' ? 18 : 16;
+      fH[t.y][t.x] = 0.0;
+      if (d.kind === 'DEBRIS') {
+        wH[t.y][t.x] = 1.65;
+      }
+      cH[t.y][t.x] = t.y === 12 ? 3.4 : 2.8;
+    }
+  }
+  for (const wb of REACTOR_WALLBUY_DEFS) {
+    g[wb.y][wb.x] = 17;
+    if (wb.y === 12) wH[wb.y][wb.x] = 3.8;
+  }
+
+  // 4 Seamless Same-Layer Descending Tunnel Portals (Surface x=30.5 <-> B1 x=34.5)
   const portalSwaps: MegaPortalSwap[] = [
     {
-      id: 'reactor-ne-up',
-      x0: 21,
-      y0: 4.8,
-      x1: 24,
-      y1: 5.2,
+      id: 'proving-tunnel-a-down',
+      x0: 30.3,
+      y0: 17,
+      x1: 30.7,
+      y1: 19,
       targetLayerId: 'nacht-base',
-      offsetX: 32,
+      offsetX: 4,
       offsetY: 0,
-      offsetZ: -1.2,
+      offsetZ: 0.6,
       silent: true,
       visualPlane: {
-        axis: 'Y',
-        coord: 5,
-        minSpan: 21,
-        maxSpan: 24,
-        dir: -1,
-        apertureMinZ: 1.2,
-        apertureMaxZ: 4.1,
-      },
-      exitPlane: {
-        axis: 'Y',
-        coord: 5,
-        minSpan: 53,
-        maxSpan: 56,
-        dir: -1,
-      },
-    },
-    {
-      id: 'reactor-ne-down',
-      x0: 53,
-      y0: 4.8,
-      x1: 56,
-      y1: 5.2,
-      targetLayerId: 'nacht-base',
-      offsetX: -32,
-      offsetY: 0,
-      offsetZ: 1.2,
-      silent: true,
-      visualPlane: {
-        axis: 'Y',
-        coord: 5,
-        minSpan: 53,
-        maxSpan: 56,
+        axis: 'X',
+        coord: 30.5,
+        minSpan: 17,
+        maxSpan: 19,
         dir: 1,
-        apertureMinZ: 0.0,
-        apertureMaxZ: 2.9,
+        apertureMinZ: -0.6,
+        apertureMaxZ: 2.2,
       },
       exitPlane: {
-        axis: 'Y',
-        coord: 5,
-        minSpan: 21,
-        maxSpan: 24,
+        axis: 'X',
+        coord: 34.5,
+        minSpan: 17,
+        maxSpan: 19,
         dir: 1,
       },
     },
     {
-      id: 'reactor-sw-up',
-      x0: 5,
-      y0: 27.8,
-      x1: 8,
-      y1: 28.2,
+      id: 'proving-tunnel-a-up',
+      x0: 34.3,
+      y0: 17,
+      x1: 34.7,
+      y1: 19,
       targetLayerId: 'nacht-base',
-      offsetX: 32,
+      offsetX: -4,
       offsetY: 0,
-      offsetZ: -1.2,
+      offsetZ: -0.6,
       silent: true,
       visualPlane: {
-        axis: 'Y',
-        coord: 28,
-        minSpan: 5,
-        maxSpan: 8,
-        dir: 1,
-        apertureMinZ: 1.2,
-        apertureMaxZ: 4.1,
-      },
-      exitPlane: {
-        axis: 'Y',
-        coord: 28,
-        minSpan: 37,
-        maxSpan: 40,
-        dir: 1,
-      },
-    },
-    {
-      id: 'reactor-sw-down',
-      x0: 37,
-      y0: 27.8,
-      x1: 40,
-      y1: 28.2,
-      targetLayerId: 'nacht-base',
-      offsetX: -32,
-      offsetY: 0,
-      offsetZ: 1.2,
-      silent: true,
-      visualPlane: {
-        axis: 'Y',
-        coord: 28,
-        minSpan: 37,
-        maxSpan: 40,
+        axis: 'X',
+        coord: 34.5,
+        minSpan: 17,
+        maxSpan: 19,
         dir: -1,
         apertureMinZ: 0.0,
-        apertureMaxZ: 2.9,
+        apertureMaxZ: 2.8,
       },
       exitPlane: {
-        axis: 'Y',
-        coord: 28,
-        minSpan: 5,
-        maxSpan: 8,
+        axis: 'X',
+        coord: 30.5,
+        minSpan: 17,
+        maxSpan: 19,
+        dir: -1,
+      },
+    },
+    {
+      id: 'proving-tunnel-b-down',
+      x0: 30.3,
+      y0: 7,
+      x1: 30.7,
+      y1: 9,
+      targetLayerId: 'nacht-base',
+      offsetX: 4,
+      offsetY: 0,
+      offsetZ: 0.6,
+      silent: true,
+      visualPlane: {
+        axis: 'X',
+        coord: 30.5,
+        minSpan: 7,
+        maxSpan: 9,
+        dir: 1,
+        apertureMinZ: -0.6,
+        apertureMaxZ: 2.2,
+      },
+      exitPlane: {
+        axis: 'X',
+        coord: 34.5,
+        minSpan: 7,
+        maxSpan: 9,
+        dir: 1,
+      },
+    },
+    {
+      id: 'proving-tunnel-b-up',
+      x0: 34.3,
+      y0: 7,
+      x1: 34.7,
+      y1: 9,
+      targetLayerId: 'nacht-base',
+      offsetX: -4,
+      offsetY: 0,
+      offsetZ: -0.6,
+      silent: true,
+      visualPlane: {
+        axis: 'X',
+        coord: 34.5,
+        minSpan: 7,
+        maxSpan: 9,
+        dir: -1,
+        apertureMinZ: 0.0,
+        apertureMaxZ: 2.8,
+      },
+      exitPlane: {
+        axis: 'X',
+        coord: 30.5,
+        minSpan: 7,
+        maxSpan: 9,
         dir: -1,
       },
     },
@@ -6382,8 +6417,8 @@ export function getMegaReactorYardMap(): DungeonLayout {
   return {
     id: 'mega-nacht-test',
     nachtMapId: 'REACTOR_YARD',
-    title: 'CRYO-FOUNDRY // REACTOR RING',
-    subtitle: '2-Story Industrial Reactor Ring & Upper Forge',
+    title: 'BLACKSITE // PROVING GROUNDS',
+    subtitle: 'Open-Air Courtyard, Skylit Hangar & B1 Sublevel Vault',
     mode: 'SANDBOX',
     biome: 'CRYPT',
     grid: g,
@@ -6391,38 +6426,51 @@ export function getMegaReactorYardMap(): DungeonLayout {
     ceilH: cH,
     ceilTopH: cTopH,
     wallH: wH,
-    start: { x: 17, y: 20, dir: 0 },
-    ascentStart: { x: 17, y: 20, dir: 0 },
-    exit: { x: 17, y: 22, label: 'EXIT CRYO-FOUNDRY' },
+    start: { x: 15, y: 24, dir: -Math.PI / 2 },
+    ascentStart: { x: 15, y: 24, dir: -Math.PI / 2 },
+    exit: { x: 15, y: 26, label: 'EXIT PROVING GROUNDS' },
     inscriptions: [],
     entitySlots: [],
     shrines: [],
     scenery: [
       { x: REACTOR_MYSTERY_BOX_POS.x, y: REACTOR_MYSTERY_BOX_POS.y, kind: 'MYSTERY_BOX' },
       { x: REACTOR_RADIO_POS.x, y: REACTOR_RADIO_POS.y, kind: 'NACHT_RADIO' },
-      { x: 7, y: 9, kind: 'PERK_VITAL' },
-      { x: 56, y: 14, kind: 'PERK_RELOAD' },
-      { x: 46, y: 25, kind: 'PERK_OVERDRIVE' },
+      { x: 6, y: 5, kind: 'PERK_VITAL' },
+      { x: 57, y: 15, kind: 'PERK_RELOAD' },
+      { x: 47, y: 25, kind: 'PERK_OVERDRIVE' },
       { x: REACTOR_PAP_POS.x, y: REACTOR_PAP_POS.y, kind: 'PAP_MACHINE' },
-      // 1F Industrial Reactor Atrium & Cryo Bay props
-      { x: 14, y: 11, kind: 'SIGNAL_PYLON' },
-      { x: 22, y: 21, kind: 'SIGNAL_PYLON' },
-      { x: 11, y: 11, kind: 'CONDUIT_STACK' },
-      { x: 5, y: 21, kind: 'CONDUIT_STACK' },
-      // 2F Foundry Catwalk props
-      { x: 57, y: 4, kind: 'SIGNAL_PYLON' },
-      { x: 52, y: 27, kind: 'SIGNAL_PYLON' },
-      { x: 52, y: 12, kind: 'CONDUIT_STACK' },
-      // Exterior landmarks
-      { x: 12, y: 3, kind: 'DEAD_TREE' },
-      { x: 28, y: 7, kind: 'DEAD_TREE' },
-      { x: 21, y: 29, kind: 'DEAD_TREE' },
-      { x: 42, y: 15, kind: 'SIGNAL_PYLON' },
+      // Surface Proving Yard & Hangar industrial landmarks
+      { x: 7, y: 25, kind: 'SIGNAL_PYLON' },
+      { x: 24, y: 25, kind: 'SIGNAL_PYLON' },
+      { x: 24, y: 5, kind: 'CONDUIT_STACK' },
+      { x: 7, y: 10, kind: 'CONDUIT_STACK' },
+      // Exterior dusk landmarks visible over low perimeter walls
+      { x: 2, y: 26, kind: 'DEAD_TREE' },
+      { x: 29, y: 27, kind: 'DEAD_TREE' },
+      { x: 16, y: 1, kind: 'DEAD_TREE' },
+      // B1 Sublevel Vault conduits
+      { x: 38, y: 10, kind: 'CONDUIT_STACK' },
+      { x: 38, y: 20, kind: 'CONDUIT_STACK' },
+      { x: 56, y: 7, kind: 'SIGNAL_PYLON' },
+    ],
+    customLights: [
+      // Warm crimson-amber industrial floodlights across Surface Proving Yard & Hangar
+      { x: 15.5, y: 20.5, r: 1.0, g: 0.62, b: 0.34, radius: 9.5, intensity: 0.92 },
+      { x: 8.5, y: 21.5, r: 0.98, g: 0.50, b: 0.28, radius: 7.5, intensity: 0.72 },
+      { x: 23.5, y: 21.5, r: 0.98, g: 0.50, b: 0.28, radius: 7.5, intensity: 0.72 },
+      { x: 15.5, y: 7.5, r: 1.0, g: 0.66, b: 0.38, radius: 8.5, intensity: 0.85 },
+      { x: 7.5, y: 6.5, r: 0.95, g: 0.45, b: 0.28, radius: 6.5, intensity: 0.72 },
+      // Cool cryo-cyan & violet illumination inside B1 Sublevel Vault
+      { x: 47.5, y: 15.5, r: 0.72, g: 0.38, b: 1.0, radius: 8.5, intensity: 0.95 },
+      { x: 40.5, y: 15.5, r: 0.25, g: 0.82, b: 1.0, radius: 7.5, intensity: 0.78 },
+      { x: 55.5, y: 15.5, r: 0.25, g: 0.85, b: 0.72, radius: 7.0, intensity: 0.75 },
+      { x: 47.5, y: 7.5, r: 0.32, g: 0.78, b: 1.0, radius: 7.5, intensity: 0.72 },
+      { x: 47.5, y: 24.5, r: 0.95, g: 0.62, b: 0.24, radius: 7.0, intensity: 0.75 },
     ],
     wrapAround: false,
     megastructure: true,
     megaDepth: -2,
-    megaStyle: 'NACHT',
+    megaStyle: 'FOUNDRY_YARD',
     megaLayerId: 'nacht-base',
     portalSwaps,
     stalkerProfile: 'PASSIVE',
@@ -6439,6 +6487,9 @@ export interface NachtMapConfig {
   tag: string;
   description: string;
   arrivalWhisper: string;
+  floorLabels?: [string, string];
+  floorShortLabels?: [string, string];
+  zoneLabels?: Record<'SPAWN' | 'HELP_ROOM' | 'UPSTAIRS', string>;
   barriers: MegaBreachBarrierDef[];
   doors: NachtDoorDef[];
   wallBuys: NachtWallBuyDef[];
@@ -6459,6 +6510,13 @@ export const NACHT_MAP_LIST: NachtMapConfig[] = [
     tag: 'CLASSIC',
     description: 'Tight holdout halls, Help Room box dais, dual stairwells, and bombed-out 2F roof breach.',
     arrivalWhisper: 'OUTPOST // CYBORG RISING — 1F SPAWN HALL',
+    floorLabels: ['1F // GROUND', '2F // UPPER'],
+    floorShortLabels: ['1F', '2F'],
+    zoneLabels: {
+      SPAWN: 'SPAWN HALL',
+      HELP_ROOM: 'HELP ROOM',
+      UPSTAIRS: '2F UPPER',
+    },
     barriers: NACHT_BARRIER_DEFS,
     doors: NACHT_DOOR_DEFS,
     wallBuys: NACHT_WALLBUY_DEFS,
@@ -6481,12 +6539,19 @@ export const NACHT_MAP_LIST: NachtMapConfig[] = [
   },
   {
     id: 'REACTOR_YARD',
-    name: 'CRYO-FOUNDRY // REACTOR RING',
-    shortName: 'CRYO-FOUNDRY',
-    subtitle: 'INDUSTRIAL REACTOR CORE // 2F FOUNDRY CIRCUIT',
-    tag: 'TACTICAL',
-    description: '360° central Reactor Core training ring, Cryo Storage Bay, and full 2F foundry catwalk loop.',
-    arrivalWhisper: 'CRYO-FOUNDRY // REACTOR RING — 1F ATRIUM',
+    name: 'BLACKSITE // PROVING GROUNDS',
+    shortName: 'PROVING GROUNDS',
+    subtitle: 'OPEN-AIR COURTYARD // B1 SUBLEVEL VAULT',
+    tag: 'OPEN-AIR',
+    description: 'Sun-scorched crimson twilight courtyard with stepped Helipad Dais, skylit West Hangar, and descending blast tunnels into an octagonal B1 Pack-a-Punch vault.',
+    arrivalWhisper: 'BLACKSITE // PROVING GROUNDS — OPEN-AIR YARD',
+    floorLabels: ['SURFACE // YARD', 'B1 // SUBLEVEL'],
+    floorShortLabels: ['SUR', 'B1'],
+    zoneLabels: {
+      SPAWN: 'PROVING YARD',
+      HELP_ROOM: 'WEST HANGAR',
+      UPSTAIRS: 'B1 SUBLEVEL',
+    },
     barriers: REACTOR_BARRIER_DEFS,
     doors: REACTOR_DOOR_DEFS,
     wallBuys: REACTOR_WALLBUY_DEFS,
@@ -6496,15 +6561,15 @@ export const NACHT_MAP_LIST: NachtMapConfig[] = [
     radioPos: REACTOR_RADIO_POS,
     zoneAt: (px, py) => {
       if (px < 32) {
-        if (px >= 3.5 && px < 9.2 && py >= 7.5 && py < 23) return 'HELP_ROOM';
-        if (px >= 9.5 && px < 25.2 && py >= 3.5 && py < 23.2) return 'SPAWN';
+        if ((px >= 4.5 && px < 27 && py >= 3.5 && py < 12.2) || (px >= 27 && px < 31.8 && py >= 6.5 && py < 9.5)) {
+          return 'HELP_ROOM';
+        }
+        if ((px >= 4.5 && px < 27 && py >= 12.8 && py < 28) || (px >= 27 && px < 31.8 && py >= 16.5 && py < 19.5)) {
+          return 'SPAWN';
+        }
         return 'EXTERIOR';
       }
-      if (
-        (px >= 45.5 && px < 59 && py >= 2.5 && py < 11) ||
-        (px >= 50.5 && px < 59 && py >= 10 && py < 30) ||
-        (px >= 35.5 && px < 59 && py >= 23.5 && py < 30)
-      ) {
+      if (px >= 32.5 && px < 59.5 && py >= 3.5 && py < 27.5) {
         return 'UPSTAIRS';
       }
       return 'EXTERIOR';

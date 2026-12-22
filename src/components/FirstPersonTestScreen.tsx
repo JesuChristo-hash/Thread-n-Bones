@@ -507,6 +507,22 @@ function resolveBiomeConfig(layout: DungeonLayout, bossKey?: ActBossType): Biome
       };
     }
     if (layout.id === 'mega-nacht-test') {
+      if (layout.nachtMapId === 'REACTOR_YARD') {
+        return {
+          ...MEGASTRUCTURE_CONFIG,
+          id: 'biome-mega-nacht-reactor',
+          label: 'BLACKSITE // PROVING GROUNDS',
+          megaStyle: 'FOUNDRY_YARD',
+          wallHeightScale: 4.0,
+          megaFogDensity: 0.044,
+          baseAmbientOverride: 0.48,
+          megaFogRgb: [36, 17, 16],
+          megaLanternRgb: [1.0, 0.80, 0.58],
+          megaLanternStrength: 0.58,
+          ceilTop: '#14060b',
+          ceilBottom: '#5e231a',
+        };
+      }
       return {
         ...MEGASTRUCTURE_CONFIG,
         id: 'biome-mega-nacht-test',
@@ -7146,7 +7162,11 @@ export default function FirstPersonTestScreen({
           mctx.fillStyle = '#94a3b8';
           mctx.font = fullMode ? 'bold 10px monospace' : 'bold 7.5px monospace';
           mctx.textAlign = 'left';
-          mctx.fillText(curFloor === 2 ? '2F // UPPER' : '1F // GROUND', 6, fullMode ? 14 : 10);
+          mctx.fillText(
+            mapCfg.floorLabels?.[curFloor === 2 ? 1 : 0] ?? (curFloor === 2 ? '2F // UPPER' : '1F // GROUND'),
+            6,
+            fullMode ? 14 : 10
+          );
           return;
         }
 
@@ -12015,9 +12035,11 @@ export default function FirstPersonTestScreen({
             layout.id === 'mega-combat-test-range'
               ? `ELEV ${relElev}M // SANDBOX RANGE-01`
               : layout.id === 'mega-nacht-test'
-                ? cam.x >= 32
-                  ? '2F UPPER DECK // OUTPOST NACHT'
-                  : '1F GROUND // OUTPOST NACHT'
+                ? (() => {
+                    const mapCfg = getNachtMapConfig(layout.nachtMapId);
+                    const fl = mapCfg.floorLabels?.[cam.x >= 32 ? 1 : 0] ?? (cam.x >= 32 ? '2F UPPER DECK' : '1F GROUND');
+                    return `${fl} // ${mapCfg.shortName}`;
+                  })()
                 : `ELEV ${relElev}M // LAYER ${activeGeo.layerId}`;
         }
       }
@@ -13362,7 +13384,9 @@ export default function FirstPersonTestScreen({
                 className="w-[116px] h-[116px] sm:w-[136px] sm:h-[136px] block [image-rendering:pixelated]"
               />
               <div className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 bg-[#090d12]/90 border border-[#334155] text-[8.5px] font-bold uppercase tracking-[0.14em] text-[#94a3b8] group-hover:text-[#cbd5e1]">
-                {nachtHud.curFloor === 2 ? '2F' : '1F'} [M]
+                {getNachtMapConfig(layout.nachtMapId).floorShortLabels?.[nachtHud.curFloor === 2 ? 1 : 0] ??
+                  (nachtHud.curFloor === 2 ? '2F' : '1F')}{' '}
+                [M]
               </div>
             </button>
           </div>
@@ -15653,10 +15677,11 @@ export default function FirstPersonTestScreen({
       {/* Nacht der Untoten Non-Pausing Scoreboard / Stats Overlay [TAB] */}
       {isMega && nachtTestActive && nachtStatsOpen && !nachtGameOver && (() => {
         const hsPct = nachtHud.kills > 0 ? Math.round((nachtHud.headshots / nachtHud.kills) * 100) : 0;
+        const mapCfg = getNachtMapConfig(layout.nachtMapId);
         const zoneList = [
-          { label: 'SPAWN HALL', open: true },
-          { label: 'HELP ROOM', open: nachtHud.unlockedZones.HELP_ROOM },
-          { label: '2F UPPER', open: nachtHud.unlockedZones.UPSTAIRS },
+          { label: mapCfg.zoneLabels?.SPAWN ?? 'SPAWN HALL', open: true },
+          { label: mapCfg.zoneLabels?.HELP_ROOM ?? 'HELP ROOM', open: nachtHud.unlockedZones.HELP_ROOM },
+          { label: mapCfg.zoneLabels?.UPSTAIRS ?? '2F UPPER', open: nachtHud.unlockedZones.UPSTAIRS },
         ];
         return (
           <div
@@ -15667,7 +15692,7 @@ export default function FirstPersonTestScreen({
               <div className="flex items-baseline justify-between gap-3 border-b border-[#1e293b] pb-2 mb-3">
                 <div>
                   <div className="text-[9.5px] font-bold uppercase tracking-[0.22em] text-[#ef4444]">
-                    OUTPOST // CYBORG RISING
+                    {mapCfg.name}
                   </div>
                   <h3 className="text-base font-black uppercase tracking-[0.18em] text-[#f8fafc] mt-0.5">
                     COMBAT TELEMETRY — WAVE {nachtHud.roundBadge}
@@ -15676,7 +15701,8 @@ export default function FirstPersonTestScreen({
                 <div className="text-right">
                   <div className="text-[9px] tracking-[0.16em] text-[#64748b]">FLOOR</div>
                   <div className="text-xs font-black text-[#38bdf8]">
-                    {nachtHud.curFloor === 2 ? '2F UPPER' : '1F GROUND'}
+                    {mapCfg.floorLabels?.[nachtHud.curFloor === 2 ? 1 : 0] ??
+                      (nachtHud.curFloor === 2 ? '2F UPPER' : '1F GROUND')}
                   </div>
                 </div>
               </div>

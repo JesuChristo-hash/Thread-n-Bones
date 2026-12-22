@@ -1767,7 +1767,9 @@ export function buildMegastructureTextures(style: MegaStyle = 'SUMP', corrupted 
               ? 283
               : style === 'FIREWALL'
                 ? 331
-                : 307;
+                : style === 'FOUNDRY_YARD'
+                  ? 409
+                  : 307;
 
   for (let y = 0; y < TEX_SIZE; y++) {
     const plankBand = Math.floor(y / 16);
@@ -1851,6 +1853,32 @@ export function buildMegastructureTextures(style: MegaStyle = 'SUMP', corrupted 
             if (px64 === 0 || py64 === 0) v -= 12;
             if (cracks > 0.77) v -= (cracks - 0.77) * 85;
             rMul = 0.92; gMul = 0.96; bMul = 0.88;
+          }
+        } else if (style === 'FOUNDRY_YARD') {
+          // Proving Grounds: weathered burnt-rust & dark forged-iron blast plating + amber/black caution chevron dado
+          const px64 = x & 63;
+          const py64 = y & 63;
+          const cracks = valNoise(x * 1.3, y * 0.8, 7, 907);
+          if (y >= 86) {
+            // Lower riveted forged-iron blast skirt
+            v = 52 + coarse * 0.45 + fine * 0.45;
+            if ((x & 31) === 0) v -= 16;
+            if ((x & 31) === 1) v += 8;
+            if ((x & 15) === 8 && (y === 91 || y === 121)) v += 24;
+            if (y > 112) v -= ((y - 112) / 16) * 16 * (0.5 + damp * 0.5);
+            rMul = 0.92; gMul = 0.88; bMul = 0.86;
+          } else if (y >= 78 && y <= 85) {
+            // Bold industrial amber/black caution chevron dado stripe
+            const stripe = (((x + y) >> 3) & 1) === 0;
+            v = stripe ? 104 : 26;
+            rMul = stripe ? 1.28 : 0.92; gMul = stripe ? 0.90 : 0.88; bMul = stripe ? 0.34 : 0.86;
+          } else {
+            // Upper warm terracotta/oxide industrial concrete panels
+            v = 92 + plankTone * 0.6 + coarse * 0.8 + fine * 0.65;
+            if (plankEdge) v -= 11;
+            if (px64 === 0 || py64 === 0) v -= 14;
+            if (cracks > 0.78) v -= (cracks - 0.78) * 80;
+            rMul = 1.08; gMul = 0.88; bMul = 0.80;
           }
         } else if (style === 'FIREWALL') {
           // Clinical quarantine titanium bulkhead panels with recessed louvers & cyan Port-443 bus strip
@@ -1937,6 +1965,15 @@ export function buildMegastructureTextures(style: MegaStyle = 'SUMP', corrupted 
           const streak = valNoise(x, y * 0.25, 8, 457 + styleSeed);
           if (streak > 0.62) v -= (streak - 0.62) * 56;
           setTexPx(wallB, x, y, v * 0.91, v * 0.95, v * 0.87, 0, 0);
+        } else if (style === 'FOUNDRY_YARD') {
+          // Heavy corrugated dark-crimson/rust-iron hangar ribbing + horizontal steel tie-band
+          const ribPhase = x % 16;
+          const ribShade = ribPhase < 2 ? -22 : ribPhase < 5 ? 10 : ribPhase < 12 ? 2 : -12;
+          let v = 80 + ribShade + coarse * 0.7 + fine * 0.55;
+          if (y >= 56 && y <= 64) v = 40 + fine * 0.3;
+          const streak = valNoise(x, y * 0.25, 8, 457 + styleSeed);
+          if (streak > 0.64) v -= (streak - 0.64) * 50;
+          setTexPx(wallB, x, y, v * 1.04, v * 0.82, v * 0.76, 0, 0);
         } else {
           const ribPhase = x % 16;
           const ribShade = ribPhase < 2 ? -24 : ribPhase < 5 ? 10 : ribPhase < 12 ? 2 : -14;
@@ -1974,21 +2011,27 @@ export function buildMegastructureTextures(style: MegaStyle = 'SUMP', corrupted 
         const inHousing = x >= 14 && x <= 113 && y >= 16 && y <= 111;
         const onFrame = inHousing && (x <= 18 || x >= 109 || y <= 20 || y >= 107);
         let r = 80 + coarse * 0.65 + fine * 0.55;
-        let g = style === 'NACHT' ? r * 1.01 : r * 1.03;
-        let b = style === 'NACHT' ? r * 0.92 : r * 1.09;
+        let g = style === 'NACHT' ? r * 1.01 : style === 'FOUNDRY_YARD' ? r * 0.88 : r * 1.03;
+        let b = style === 'NACHT' ? r * 0.92 : style === 'FOUNDRY_YARD' ? r * 0.82 : r * 1.09;
         let em = 0;
 
         if (onFrame) {
-          r = 44 + fine * 0.4; g = 48 + fine * 0.4; b = style === 'NACHT' ? 44 + fine * 0.4 : 56 + fine * 0.4;
+          r = 44 + fine * 0.4;
+          g = style === 'FOUNDRY_YARD' ? 40 + fine * 0.4 : 48 + fine * 0.4;
+          b = style === 'NACHT' ? 44 + fine * 0.4 : style === 'FOUNDRY_YARD' ? 38 + fine * 0.4 : 56 + fine * 0.4;
         } else if (inHousing) {
           const slat = y % 9;
           const v = slat < 3 ? 20 : slat < 6 ? 44 : 30;
-          r = v + fine * 0.3; g = v + 3 + fine * 0.3; b = v + (style === 'NACHT' ? 1 : 7) + fine * 0.3;
+          r = v + fine * 0.3;
+          g = v + (style === 'FOUNDRY_YARD' ? 1 : 3) + fine * 0.3;
+          b = v + (style === 'NACHT' ? 1 : style === 'FOUNDRY_YARD' ? 0 : 7) + fine * 0.3;
           if (x >= 62 && x <= 65) { r = 40; g = 44; b = 46; }
         }
         if (y >= 8 && y <= 10 && x >= 56 && x <= 71) {
           if (style === 'NACHT') {
             r = 44; g = 178; b = 165; em = 135;
+          } else if (style === 'FOUNDRY_YARD') {
+            r = 225; g = 135; b = 36; em = 165;
           } else {
             r = 185; g = 34; b = 38; em = 155;
           }
@@ -2031,6 +2074,8 @@ export function buildMegastructureTextures(style: MegaStyle = 'SUMP', corrupted 
             if ((y & 1) === 0) { dr = 44; dg = 195; db = 225; dem = 140; }
           }
           setTexPx(wallD, x, y, dr, dg, db, dem, damp > 0.58 ? 35 : 10);
+        } else if (style === 'FOUNDRY_YARD') {
+          setTexPx(wallD, x, y, v * 1.02, v * 0.86, v * 0.80, 0, damp > 0.58 ? 30 : 8);
         } else {
           setTexPx(wallD, x, y, v * 0.90, v * 0.96, v * 1.05, 0, damp > 0.58 ? 35 : 10);
         }
@@ -2178,6 +2223,29 @@ export function buildMegastructureTextures(style: MegaStyle = 'SUMP', corrupted 
           if (floorEm === 0) {
             r = v * 0.94; g = v * 0.96; b = v * 0.89;
           }
+        } else if (style === 'FOUNDRY_YARD') {
+          // Sun-baked outdoor asphalt/concrete courtyard tarmac with 64x64 slab joints, amber bay stripe & recessed storm grate
+          const slabX = x & 63;
+          const slabY = y & 63;
+          const slabTone = (hash2d(x >> 6, y >> 6, 919) - 0.5) * 9;
+          let v = 64 + slabTone + coarse * 0.65 + fine * 0.85;
+          const isJoint = slabX === 0 || slabY === 0 || slabX === 63 || slabY === 63;
+          if (isJoint) v -= 24;
+          else if (slabX === 1 || slabY === 1) v += 5;
+          if (x >= 116 && x <= 122) {
+            // Muted amber airfield / bay striping
+            const stripe = ((y >> 4) & 1) === 0;
+            if (stripe) {
+              r = 128 + fine * 0.35; g = 86 + fine * 0.25; b = 34 + fine * 0.2;
+            } else {
+              r = v * 0.96; g = v * 0.88; b = v * 0.84;
+            }
+          } else if (x >= 102 && x <= 110 && (y & 7) < 3) {
+            // Flush recessed iron storm grate
+            r = 26; g = 24; b = 24;
+          } else {
+            r = v * 0.98; g = v * 0.90; b = v * 0.85;
+          }
         } else {
           // Clean ABYSS (Sector 00, etc.): Perforated steel catwalk grating with bolted edge stringers
           const border = x < 6 || x >= 122 || y < 6 || y >= 122;
@@ -2208,6 +2276,8 @@ export function buildMegastructureTextures(style: MegaStyle = 'SUMP', corrupted 
         if ((cx === 3 || cx === 60) && (cy === 3 || cy === 60)) v += 22;
         if (style === 'NACHT') {
           setTexPx(soffit, x, y, v * 0.92, v * 0.94, v * 0.86, 0, 0);
+        } else if (style === 'FOUNDRY_YARD') {
+          setTexPx(soffit, x, y, v * 0.96, v * 0.86, v * 0.82, 0, 0);
         } else {
           setTexPx(soffit, x, y, v * 0.90, v * 0.96, v * 1.05, 0, 0);
         }
