@@ -4469,6 +4469,8 @@ export type SoundEffectType =
   | 'play'
   | 'hit'
   | 'heavy_hit'
+  | 'gut_punch'
+  | 'drive_home'
   | 'bell'
   | 'bone'
   | 'defeat'
@@ -4721,6 +4723,21 @@ export const playSound = (type: SoundEffectType) => {
       crispNoise(0.036, 'bandpass', 1480 * jitter, 680 * jitter, 3.2, 0.74, 0.034, false, 0.002);
       // 4. Wet gore/sinew tear tail
       crispNoise(0.095, 'bandpass', 1380 * jitter, 440 * jitter, 4.2, 0.48, 0.038, false, 0.008);
+    } else if (type === 'gut_punch') {
+      // Laid under a hit that reaches the player: a deep body blow, the breath knocked out, one hard heartbeat after
+      ChiptuneAudio.duckMusic?.(0.3, 0.42);
+      dryTone('sine', 148 * jitter, 62 * jitter, 0.26, 0.95, 0); // the bus cuts below 95Hz, so the weight sits just above
+      dryTone('triangle', 190 * jitter, 62 * jitter, 0.09, 0.5, 0, 420);
+      crispNoise(0.2, 'lowpass', 240 * jitter, 90 * jitter, 0.8, 0.85, 0, true, 0.002);
+      crispNoise(0.15, 'bandpass', 620 * jitter, 260 * jitter, 1.3, 0.22, 0.05, false, 0.03);
+      dryTone('sine', 118 * jitter, 78 * jitter, 0.13, 0.7, 0.27);
+    } else if (type === 'drive_home') {
+      // Laid under the player's own direct hit: shorter and tighter, a stake struck into hard ground
+      ChiptuneAudio.duckMusic?.(0.42, 0.26);
+      dryTone('sine', 150 * jitter, 52 * jitter, 0.17, 0.9, 0);
+      dryTone('triangle', 330 * jitter, 120 * jitter, 0.05, 0.42, 0, 900);
+      crispNoise(0.11, 'lowpass', 420 * jitter, 130 * jitter, 0.9, 0.8, 0, true, 0.001);
+      crispNoise(0.03, 'bandpass', 1900 * jitter, 900 * jitter, 2.6, 0.4, 0.004, false, 0.001);
     } else if (type === 'blood_fill') {
       // Wet liquidy/bubbling blood pulse surging up the glass tube (Minnaert bubbles + wet fizz, zero woody knock)
       ChiptuneAudio.duckMusic?.(0.76, 0.1);

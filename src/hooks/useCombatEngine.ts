@@ -783,7 +783,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
 
                 if (pCard.sigils.includes('Trample')) {
                   await triggerSigilJitter(true, lane);
-                  await animateDirectDamageRumble(excess, currentScale + excess >= 5);
+                  await animateDirectDamageRumble(excess, currentScale + excess >= 5, false, lane);
                   let trampleVented = 0;
                   for (let pt = 0; pt < excess; pt++) {
                     if (turnNumber === 1 && currentScale >= 4) {
@@ -851,7 +851,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
           }
         } else {
           // Direct Player Damage with scaled hitstop & blood-runnel weight
-          await animateDirectDamageRumble(pAtk, currentScale + pAtk >= 5);
+          await animateDirectDamageRumble(pAtk, currentScale + pAtk >= 5, false, lane);
 
           // Step gauge 1 point at a time with tick sound
           let ventedThisStrike = 0;
@@ -1662,7 +1662,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
               if (eCard.sigils.includes('Trample') && eAtk > prevPHealth && prevPHealth > 0) {
                 const excess = eAtk - prevPHealth;
                 await triggerSigilJitter(false, lane);
-                await animateDirectDamageRumble(excess, currentScale - excess <= -5);
+                await animateDirectDamageRumble(excess, currentScale - excess <= -5, true, lane);
                 for (let pt = 0; pt < excess; pt++) {
                   currentScale -= 1;
                   setScale(currentScale);
@@ -1677,7 +1677,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
           }
         } else {
           // Direct Enemy Damage with scaled hitstop & blood-runnel weight
-          await animateDirectDamageRumble(eAtk, currentScale - eAtk <= -5);
+          await animateDirectDamageRumble(eAtk, currentScale - eAtk <= -5, true, tLane);
           for (let pt = 0; pt < eAtk; pt++) {
             currentScale -= 1;
             setScale(currentScale);

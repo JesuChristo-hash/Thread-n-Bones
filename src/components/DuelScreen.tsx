@@ -6,6 +6,7 @@ import DuelTelemetryBanner, { BloodBankVessel, BoneOssuaryPlaque } from './DuelT
 import BloodRunnelGauge from './BloodRunnelGauge';
 import { TribeAttackVfx, type TribeStrikeEvent } from './TribeAttackVfx';
 import { HandFlight, LaneFlight, useHandGlide } from './CardFlight';
+import { DirectBlowLayer } from './DirectBlowLayer';
 import BrittleShatter, { type ShatterEvent } from './BrittleShatter';
 import { MarrowFall, RiteDrop, SwarmGather, ThickHide } from './LineageGiftFx';
 import { ItemVfxOverlay, type ItemVfxEvent } from './ItemVfxOverlay';
@@ -262,6 +263,8 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
             isGrizzlyShaking ? 'animate-grizzly-shake' : ''
           }`}
         >
+
+          <DirectBlowLayer fieldRef={duelFieldRef} />
 
           {/* Heavy Vignette Overlay */}
           <div

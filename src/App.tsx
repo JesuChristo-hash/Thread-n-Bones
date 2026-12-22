@@ -157,6 +157,7 @@ import {
 
 
 import { forgetDealt } from './utils/cardFlights';
+import { getBlowHold, getBlowReel, holdLunge, landDirectBlow, weighBlow } from './utils/directBlow';
 import { ChiptuneAudio, playSound, getAudioEngine, type SoundEffectType } from './audio/ChiptuneAudio';
 import {
   writeMegastructureLock,
@@ -1949,7 +1950,11 @@ export default function App() {
   // LUNGE_MS and LUNGE_IMPACT_MS follow the lunge keyframes in index.css (0.3s, peak at 62%)
   const LUNGE_MS = 300;
   const LUNGE_IMPACT_MS = 185;
-  const lungeSeqRef = useRef(0);
+  const lungeTimerRef = useRef<number | undefined>(undefined);
+  const endLungeIn = (ms: number) => {
+    window.clearTimeout(lungeTimerRef.current);
+    lungeTimerRef.current = window.setTimeout(() => setActiveAttacker(null), ms);
+  };
   const animateAttackLunge = async (attacker: {
     isPlayer: boolean;
     lane: number;
@@ -1961,11 +1966,8 @@ export default function App() {
   }) => {
     const { power: _power, ...lungeState } = attacker;
     // Resolves at the moment of impact, so the wound lands with the blow; the recoil plays out under it
-    const lunge = ++lungeSeqRef.current;
     setActiveAttacker(lungeState);
-    window.setTimeout(() => {
-      if (lungeSeqRef.current === lunge) setActiveAttacker(null);
-    }, LUNGE_MS);
+    endLungeIn(LUNGE_MS);
     await new Promise(res => setTimeout(res, LUNGE_IMPACT_MS));
   };
 
@@ -2052,21 +2054,18 @@ export default function App() {
     window.setTimeout(() => setShatteringCards(prev => prev.filter(s => s.id !== id)), 740);
   };
 
-  const animateDirectDamageRumble = async (dmgAmount = 1, isLethalSwing = false) => {
-    const isHeavy = dmgAmount >= 3 || isLethalSwing;
-    triggerSfx(dmgAmount >= 2 || isLethalSwing ? 'heavy_hit' : 'hit');
-    const hitstopMs = isLethalSwing || dmgAmount >= 5 ? 65 : dmgAmount >= 3 ? 54 : dmgAmount === 2 ? 45 : 40;
-    await triggerMicroHitstop(hitstopMs);
-    if (isHeavy) {
-      setIsHeavyRecoil(true);
-      triggerScaleHeavySlam();
-      window.setTimeout(() => setIsHeavyRecoil(false), 180);
-    } else {
-      setIsBoardRumbling(true);
-      window.setTimeout(() => setIsBoardRumbling(false), dmgAmount === 2 ? 185 : 150);
-    }
-    // The gauge starts moving while the board is still shaking
-    await new Promise(res => setTimeout(res, 90));
+  /** A blow that reaches a duelist: it lands, everything hangs for an instant, then the table reels */
+  const animateDirectDamageRumble = async (dmgAmount: number, isLethalSwing: boolean, onPlayer: boolean, lane: number) => {
+    const weight = weighBlow(dmgAmount, isLethalSwing);
+    const hold = getBlowHold(weight);
+    triggerSfx(weight >= 2 ? 'heavy_hit' : 'hit');
+    triggerSfx(onPlayer ? 'gut_punch' : 'drive_home');
+    if (holdLunge(LUNGE_IMPACT_MS, hold)) endLungeIn(hold + LUNGE_MS - LUNGE_IMPACT_MS);
+    landDirectBlow({ onPlayer, lane, weight, hold });
+    await new Promise(res => setTimeout(res, hold));
+    if (weight >= 3) triggerScaleHeavySlam();
+    // The gauge starts moving while the table is still settling
+    await new Promise(res => setTimeout(res, getBlowReel(weight, onPlayer)));
   };
 
   const triggerSigilJitter = async (isPlayer: boolean, lane: number) => {
