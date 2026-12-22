@@ -24,6 +24,7 @@ import {
 
 export interface NachtWeaponTuning {
   damage: number;
+  papDamage: number;
   magSize: number;
   maxReserve: number;
   reloadSec: number;
@@ -32,12 +33,12 @@ export interface NachtWeaponTuning {
 }
 
 export const NACHT_WEAPON_STATS: Record<MegaWeaponId, NachtWeaponTuning> = {
-  PISTOL: { damage: 26, magSize: 10, maxReserve: 90, reloadSec: 1.10, boxWeight: 0 },
-  VOLT_STRIKER: { damage: 32, magSize: 24, maxReserve: 192, reloadSec: 1.50, boxWeight: 24 },
-  DEFRAGMENTER: { damage: 28, magSize: 8, maxReserve: 64, reloadSec: 1.85, boxWeight: 24 },
-  RAIL_MAGNUM: { damage: 125, magSize: 6, maxReserve: 54, reloadSec: 1.65, boxWeight: 22 },
-  ARC_LANCE: { damage: 68, magSize: 14, maxReserve: 112, reloadSec: 1.75, boxWeight: 18 },
-  EDISON_GUN: { damage: 210, magSize: 20, maxReserve: 140, reloadSec: 1.95, isWonder: true, boxWeight: 16 },
+  PISTOL: { damage: 24, papDamage: 185, magSize: 10, maxReserve: 90, reloadSec: 1.10, boxWeight: 0 },
+  VOLT_STRIKER: { damage: 36, papDamage: 98, magSize: 24, maxReserve: 192, reloadSec: 1.50, boxWeight: 24 },
+  DEFRAGMENTER: { damage: 42, papDamage: 118, magSize: 8, maxReserve: 64, reloadSec: 1.85, boxWeight: 24 },
+  RAIL_MAGNUM: { damage: 195, papDamage: 540, magSize: 6, maxReserve: 54, reloadSec: 1.65, boxWeight: 22 },
+  ARC_LANCE: { damage: 92, papDamage: 250, magSize: 14, maxReserve: 112, reloadSec: 1.75, boxWeight: 18 },
+  EDISON_GUN: { damage: 340, papDamage: 920, magSize: 20, maxReserve: 140, reloadSec: 1.95, isWonder: true, boxWeight: 16 },
 };
 
 export const NACHT_PAP_NAMES: Record<MegaWeaponId, string> = {
@@ -473,8 +474,8 @@ export function getNachtWeaponEffectiveStats(
   const isPap = Boolean(session.upgradedWeapons[weaponId]);
   const hasOverdrive = Boolean(session.perks.OVERDRIVE_AMP);
   const hasServo = Boolean(session.perks.SERVO_LOADER);
-  const papDmgMul = isPap ? (weaponId === 'PISTOL' ? 3.0 : 2.2) : 1.0;
-  const damage = Math.round(base.damage * papDmgMul * (hasOverdrive ? 1.3 : 1.0));
+  const rawDamage = isPap ? base.papDamage : base.damage;
+  const damage = Math.round(rawDamage * (hasOverdrive ? 1.3 : 1.0));
   const magSize = isPap ? Math.round(base.magSize * 1.65) : base.magSize;
   const maxReserve = isPap ? Math.round(base.maxReserve * 1.75) : base.maxReserve;
   const reloadSec = +(base.reloadSec * (isPap ? 0.85 : 1.0) * (hasServo ? 0.52 : 1.0)).toFixed(2);

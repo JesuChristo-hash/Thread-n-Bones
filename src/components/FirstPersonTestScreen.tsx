@@ -9786,7 +9786,7 @@ export default function FirstPersonTestScreen({
                 bestEn = en;
               }
               if (bestEn) {
-                const dmg = ns4.instaKillTimer > 0 ? bestEn.hp + 999 : 65;
+                const dmg = ns4.instaKillTimer > 0 ? bestEn.hp + 999 : 140;
                 bestEn.hp = Math.max(0, bestEn.hp - dmg);
                 bestEn.flinch = 0.95;
                 const killed = bestEn.hp <= 0;
