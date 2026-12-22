@@ -1212,15 +1212,16 @@ export default function FirstPersonTestScreen({
   useEffect(() => {
     if (!showDevTools) setShowDepthSelector(false);
   }, [showDevTools]);
-  const [combatRangeActive, setCombatRangeActive] = useState<boolean>(() => Boolean(initialCombatRange));
-  const [nachtTestActive, setNachtTestActive] = useState<boolean>(false);
+  const startInNacht = mode === 'SANDBOX' && (Boolean(initialNacht) || Boolean(nachtCoop));
+  const [combatRangeActive, setCombatRangeActive] = useState<boolean>(() => Boolean(initialCombatRange) && !startInNacht);
+  const [nachtTestActive, setNachtTestActive] = useState<boolean>(() => startInNacht);
   const [mapLabActive, setMapLabActive] = useState<boolean>(false);
   const [showMapEditor, setShowMapEditor] = useState<boolean>(false);
   const [showGvConfrontation, setShowGvConfrontation] = useState<boolean>(false);
   const [showRangeMenu, setShowRangeMenu] = useState<boolean>(false);
   const [rangeWave, setRangeWave] = useState<number>(1);
-  const [rangeArmed, setRangeArmed] = useState<boolean>(() => Boolean(initialCombatRange));
-  const rangeArmedRef = useRef<boolean>(Boolean(initialCombatRange));
+  const [rangeArmed, setRangeArmed] = useState<boolean>(() => Boolean(initialCombatRange) || startInNacht);
+  const rangeArmedRef = useRef<boolean>(Boolean(initialCombatRange) || startInNacht);
   const [floorTransition, setFloorTransition] = useState<{
     phase: 'ARMING' | 'CLOSING' | 'HOLD' | 'OPENING';
     label: string;
@@ -1237,14 +1238,21 @@ export default function FirstPersonTestScreen({
 
   useEffect(() => {
     setMegaDepth(mode === 'SANDBOX' ? Math.max(0, Math.min(9, Math.floor(initialMegaDepth ?? 0))) : 0);
-    const useRange = mode === 'SANDBOX' && Boolean(initialCombatRange);
+    const useNacht = mode === 'SANDBOX' && (Boolean(initialNacht) || Boolean(nachtCoop));
+    const useRange = mode === 'SANDBOX' && Boolean(initialCombatRange) && !useNacht;
     setCombatRangeActive(useRange);
-    if (!initialNacht) setNachtTestActive(false);
+    if (useNacht) {
+      setNachtTestActive(true);
+      rangeArmedRef.current = true;
+      setRangeArmed(true);
+    } else if (!megaStoryRef.current.thirdEndingNachtLocked) {
+      setNachtTestActive(false);
+    }
     if (useRange) {
       rangeArmedRef.current = false;
       setRangeArmed(false);
     }
-  }, [mode, bossKey, seedKey, initialMegaDepth, initialCombatRange, initialNacht]);
+  }, [mode, bossKey, seedKey, initialMegaDepth, initialCombatRange, initialNacht, nachtCoop]);
 
   const layout = useMemo<DungeonLayout>(() => {
     if (mode === 'POST_BOSS') return getPostBossDungeon(bossKey || 'Zealot');
@@ -1885,16 +1893,16 @@ export default function FirstPersonTestScreen({
   const PISTOL_BOLT_LIFE = 0.85;
   const megaLoadoutRef = useRef<Record<MegaWeaponId, MegaWeaponRuntimeState>>(createInitialMegaLoadout());
   const megaWeaponRef = useRef<FpsMegaWeaponState>({
-    equipped: Boolean(initialCombatRange) || megaStory.hasMegaWeapon,
-    weaponId: 'ARC_LANCE',
+    equipped: startInNacht || Boolean(initialCombatRange) || megaStory.hasMegaWeapon,
+    weaponId: startInNacht ? 'PISTOL' : 'ARC_LANCE',
     fireFlash: 0,
     recoil: 0,
-    charge: ARC_LANCE_MAX_CHARGE,
-    maxCharge: ARC_LANCE_MAX_CHARGE,
+    charge: startInNacht ? NACHT_WEAPON_STATS.PISTOL.magSize : ARC_LANCE_MAX_CHARGE,
+    maxCharge: startInNacht ? NACHT_WEAPON_STATS.PISTOL.magSize : ARC_LANCE_MAX_CHARGE,
     overheated: false,
     manualVent: false,
     overheatTimer: 0,
-    overheatDuration: ARC_LANCE_OVERHEAT_SEC,
+    overheatDuration: startInNacht ? NACHT_WEAPON_STATS.PISTOL.reloadSec : ARC_LANCE_OVERHEAT_SEC,
     ads: 0,
     equipAnim: 1,
   });
@@ -1931,8 +1939,8 @@ export default function FirstPersonTestScreen({
   const megaCombatRef = useRef({
     hp: 100,
     maxHp: 100,
-    shield: 100,
-    maxShield: 100,
+    shield: startInNacht ? 0 : 100,
+    maxShield: startInNacht ? 0 : 100,
     hpRegenDelay: 0,
     hpRegenerating: false,
     equipBoot: 0,
@@ -1980,14 +1988,14 @@ export default function FirstPersonTestScreen({
   }>({
     hp: 100,
     maxHp: 100,
-    shield: 100,
-    weaponId: 'ARC_LANCE',
-    charge: ARC_LANCE_MAX_CHARGE,
-    maxCharge: ARC_LANCE_MAX_CHARGE,
+    shield: startInNacht ? 0 : 100,
+    weaponId: startInNacht ? 'PISTOL' : 'ARC_LANCE',
+    charge: startInNacht ? NACHT_WEAPON_STATS.PISTOL.magSize : ARC_LANCE_MAX_CHARGE,
+    maxCharge: startInNacht ? NACHT_WEAPON_STATS.PISTOL.magSize : ARC_LANCE_MAX_CHARGE,
     overheated: false,
     manualVent: false,
     overheatTimer: 0,
-    overheatDuration: ARC_LANCE_OVERHEAT_SEC,
+    overheatDuration: startInNacht ? NACHT_WEAPON_STATS.PISTOL.reloadSec : ARC_LANCE_OVERHEAT_SEC,
     hurtFlash: 0,
     hitmarker: 0,
     hpRegenerating: false,
@@ -4044,16 +4052,23 @@ export default function FirstPersonTestScreen({
     };
   }, [nachtTestActive, nachtCoop]);
   useEffect(() => {
-    if (
-      !initialNachtBootedRef.current &&
-      layout.megastructure &&
-      !nachtCoop &&
-      (initialNacht || megaStoryRef.current.thirdEndingNachtLocked)
-    ) {
+    const wantInitialNacht =
+      mode === 'SANDBOX' &&
+      (Boolean(initialNacht) ||
+        Boolean(nachtCoop) ||
+        (layout.megastructure && !combatRangeActive && !nachtCoop && Boolean(megaStoryRef.current.thirdEndingNachtLocked)));
+    if (!initialNachtBootedRef.current && wantInitialNacht) {
       initialNachtBootedRef.current = true;
-      enterNachtTest(true);
+      if (nachtTestActive) {
+        try {
+          ChiptuneAudio.playBulkheadClunk?.();
+          ChiptuneAudio.playNachtBunker?.(0.8);
+        } catch {}
+      } else {
+        enterNachtTest(true);
+      }
     }
-  }, [initialNacht, layout.megastructure, nachtCoop, enterNachtTest]);
+  }, [mode, initialNacht, nachtCoop, layout.megastructure, combatRangeActive, nachtTestActive, enterNachtTest]);
 
   const enterMapLab = useCallback(() => {
     for (const tid of transitionTimersRef.current) window.clearTimeout(tid);
