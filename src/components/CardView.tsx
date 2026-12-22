@@ -18,7 +18,7 @@ function getTribeMarks(card: CardDef): string[] {
 const FRAME_W = 250;
 const FRAME_H = 364;
 const ARCH_CENTRE = 124.5;
-const KEYSTONE = { w: 47, h: 52, top: 56, spacing: 44 };
+const KEYSTONE = { w: 39, h: 42, top: 56, spacing: 37 };
 
 const TribeKeystones: React.FC<{ tribes: string[]; base: string }> = ({ tribes, base }) => (
   <>
@@ -29,7 +29,7 @@ const TribeKeystones: React.FC<{ tribes: string[]; base: string }> = ({ tribes, 
         src={`${base}/assets/cardbases/keystones/${tribe === 'ALL Classes' ? 'all' : tribe.toLowerCase()}.png`}
         alt=""
         draggable={false}
-        className="absolute z-[15] max-w-none pointer-events-none select-none"
+        className="absolute z-10 max-w-none pointer-events-none select-none"
         style={{
           left: `${((ARCH_CENTRE + (i - (tribes.length - 1) / 2) * KEYSTONE.spacing - KEYSTONE.w / 2) / FRAME_W) * 100}%`,
           top: `${(KEYSTONE.top / FRAME_H) * 100}%`,
@@ -579,13 +579,17 @@ function CardViewInner({
           })()}
 
          {/* --- ARCH WINDOW (Aligned to updated card_base.png stone recess) --- */}
-          <div className="absolute top-[19.5%] left-[14%] w-[72%] h-[51.5%] rounded-t-full flex items-center justify-center overflow-hidden pointer-events-none z-10">
+          <div className="absolute top-[19.5%] left-[14%] w-[72%] h-[51.5%] rounded-t-full overflow-hidden pointer-events-none z-10">
             <div
               className="pointer-events-none absolute inset-0 mix-blend-screen"
               style={{
                 background: 'radial-gradient(ellipse 90% 85% at 50% 56%, rgba(238,225,198,0.52) 0%, rgba(208,190,158,0.34) 62%, rgba(175,155,125,0.12) 92%, transparent 100%)',
               }}
             />
+          </div>
+          {/* --- TRIBE KEYSTONE (crown of the arch): behind the creature, so tall ones rise in front of it --- */}
+          <TribeKeystones tribes={tribeMarks} base={BASE} />
+          <div className="absolute top-[19.5%] left-[14%] w-[72%] h-[51.5%] rounded-t-full flex items-center justify-center overflow-hidden pointer-events-none z-10">
             <img
               src={getCardArtUrl(card)}
               alt={getCardDisplayName(card.name)}
@@ -635,8 +639,6 @@ function CardViewInner({
               }}
             />
           </div>
-          {/* --- TRIBE KEYSTONE (crown of the arch) --- */}
-          <TribeKeystones tribes={tribeMarks} base={BASE} />
           {/* --- ACTIVE SIGIL CRESTS (Large centered #1 between stats; flanking arc in 4 - 2 - 1 - 3 - 5 order) --- */}
             <div className="absolute inset-0 z-20 pointer-events-none">
             {displaySigils.map((s, idx) => {
