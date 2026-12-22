@@ -7517,24 +7517,37 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
           : teleCharge > 0
             ? Math.sin(t * 54) * teleCharge * 0.015 * projScale
             : 0;
-      const baseW = isWalker
-        ? 0.76
-        : isHound
-          ? 1.14
-          : isHeavy
+      const isDeadCyborg = en.state === 'DEAD' && (isWalker || isHound || isHeavy);
+      const baseW = isDeadCyborg
+        ? isWalker
+          ? 1.32
+          : isHound
+            ? 1.24
+            : 1.56
+        : isWalker
+          ? 1.02
+          : isHound
+            ? 1.14
+            : isHeavy
+              ? 1.26
+              : isConstruct
+                ? 0.70
+                : 0.72;
+      const baseH = isDeadCyborg
+        ? isWalker
+          ? 0.66
+          : isHound
+            ? 0.62
+            : 0.78
+        : isWalker
+          ? 1.15
+          : isHound
             ? 0.96
-            : isConstruct
-              ? 0.70
-              : 0.72;
-      const baseH = isWalker
-        ? 1.12
-        : isHound
-          ? 0.92
-          : isHeavy
-            ? 1.34
-            : isConstruct
-              ? 0.78
-              : 1.04;
+            : isHeavy
+              ? 1.38
+              : isConstruct
+                ? 0.78
+                : 1.04;
       const drawW = flinch > 0 ? baseW * (1 + flinch * 0.06) : baseW;
       const drawH = flinch > 0 ? baseH * (1 - flinch * 0.08) : baseH;
       const hf = Math.max(en.hurtFlash, flinch);
@@ -7720,15 +7733,20 @@ function drawWorldPropSprite(
   const y1 = Math.min(BUF_H - 1, Math.floor(y1F - 0.5));
   if (x0 > x1 || y0 > y1) return;
 
-  const sw = spr.w;
-  const sh = spr.h;
+  let activeSpr = spr;
+  if (spr.mips) {
+    if (spanH < spr.h * 0.34 && spr.mips[1]) activeSpr = spr.mips[1];
+    else if (spanH < spr.h * 0.68 && spr.mips[0]) activeSpr = spr.mips[0];
+  }
+  const sw = activeSpr.w;
+  const sh = activeSpr.h;
   const invSpanW = 1 / Math.max(1e-4, spanW);
   const invSpanH = 1 / Math.max(1e-4, spanH);
-  const sprR = spr.r;
-  const sprG = spr.g;
-  const sprB = spr.b;
-  const sprA = spr.a;
-  const sprEm = spr.em;
+  const sprR = activeSpr.r;
+  const sprG = activeSpr.g;
+  const sprB = activeSpr.b;
+  const sprA = activeSpr.a;
+  const sprEm = activeSpr.em;
   const isEnergy = blendMode === 'ENERGY';
 
   if (portalSlot) {

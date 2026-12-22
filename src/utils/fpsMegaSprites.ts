@@ -10,6 +10,7 @@ export interface MegaRawSprite {
   b: Uint8Array;
   a: Uint8Array;
   em: Uint8Array;
+  mips?: MegaRawSprite[];
 }
 
 export interface MegaPixelSpriteBank {
@@ -7349,6 +7350,49 @@ export function getMegaPixelSprites(): MegaPixelSpriteBank {
     stalkerLensRaw,
     stalkerChaseRaw,
   };
+  const buildHalfMip = (src: MegaRawSprite): MegaRawSprite => {
+    const mw = Math.max(1, src.w >> 1);
+    const mh = Math.max(1, src.h >> 1);
+    const mn = mw * mh;
+    const mr = new Uint8Array(mn);
+    const mg = new Uint8Array(mn);
+    const mb = new Uint8Array(mn);
+    const ma = new Uint8Array(mn);
+    const mem = new Uint8Array(mn);
+    for (let y = 0; y < mh; y++) {
+      const sy0 = y * 2;
+      const sy1 = Math.min(src.h - 1, sy0 + 1);
+      for (let x = 0; x < mw; x++) {
+        const sx0 = x * 2;
+        const sx1 = Math.min(src.w - 1, sx0 + 1);
+        const idxs = [sy0 * src.w + sx0, sy0 * src.w + sx1, sy1 * src.w + sx0, sy1 * src.w + sx1];
+        let sr = 0;
+        let sg = 0;
+        let sb = 0;
+        let sem = 0;
+        let cnt = 0;
+        for (let k = 0; k < 4; k++) {
+          const si = idxs[k];
+          if (src.a[si] >= 128) {
+            sr += src.r[si];
+            sg += src.g[si];
+            sb += src.b[si];
+            if (src.em[si] > sem) sem = src.em[si];
+            cnt++;
+          }
+        }
+        if (cnt >= 2) {
+          const di = y * mw + x;
+          mr[di] = (sr / cnt) | 0;
+          mg[di] = (sg / cnt) | 0;
+          mb[di] = (sb / cnt) | 0;
+          ma[di] = 255;
+          mem[di] = sem;
+        }
+      }
+    }
+    return { w: mw, h: mh, r: mr, g: mg, b: mb, a: ma, em: mem };
+  };
   const loadMegaRawPngInto = (target: MegaRawSprite, url: string) => {
     if (typeof Image === 'undefined' || typeof document === 'undefined') return;
     const im = new Image();
@@ -7373,14 +7417,14 @@ export function getMegaPixelSprites(): MegaPixelSpriteBank {
       for (let i = 0; i < n; i++) {
         const o = i * 4;
         const a = data[o + 3];
-        if (a === 0) continue;
+        if (a < 128) continue;
         const r = data[o];
         const g = data[o + 1];
         const b = data[o + 2];
         rArr[i] = r;
         gArr[i] = g;
         bArr[i] = b;
-        aArr[i] = a;
+        aArr[i] = 255;
         const isCyanOptic = b > 175 && g > 160 && b - r > 65;
         const isHotCore = r > 200 && r - b > 100 && r - g > 45;
         const isWhiteHot = r > 235 && g > 235 && b > 200;
@@ -7395,6 +7439,9 @@ export function getMegaPixelSprites(): MegaPixelSpriteBank {
       target.b = bArr;
       target.a = aArr;
       target.em = emArr;
+      const mip1 = buildHalfMip(target);
+      const mip2 = buildHalfMip(mip1);
+      target.mips = [mip1, mip2];
     };
     im.src = url;
   };
