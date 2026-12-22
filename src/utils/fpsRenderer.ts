@@ -1887,11 +1887,11 @@ function getPapWeaponOnlyMask(spr: HTMLCanvasElement): HTMLCanvasElement | null 
         const r = d[i];
         const g = d[i + 1];
         const b = d[i + 2];
-        // Keep only gun-metal & upper-receiver accents so PaP camo never tints gloves, cuffs, or sleeves
+        // Keep only gun-metal & magenta plasma cores so PaP camo never tints gloves, sleeves, or molten overheat glow
         const maxC = r > g ? (r > b ? r : b) : (g > b ? g : b);
         const isGunMetal = maxC >= 36 && b > r + 4 && g >= r - 2 && b >= g - 2;
-        const isUpperAccent = y < mh * 0.50 && maxC >= 105 && !(g < r - 6 && g < b - 4);
-        if (!isGunMetal && !isUpperAccent) {
+        const isPlasmaCore = r > 185 && b > 95 && r > g + 55;
+        if (!isGunMetal && !isPlasmaCore) {
           d[i + 3] = 0;
         } else {
           hasPixels = true;
@@ -9512,6 +9512,9 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
       }
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(spr, Math.round(drawX), Math.round(drawY), sw, sh);
+      if (mw?.upgraded) {
+        drawPapSheenOverSprite(ctx, spr, Math.round(drawX), Math.round(drawY), sw, sh, t);
+      }
       if (isReloading && heatFrac > 0.03) {
         ctx.save();
         ctx.globalCompositeOperation = 'screen';
@@ -9553,9 +9556,6 @@ function renderForegroundAndDebug(fc: FramePassContext): void {
           ctx.fillRect(gx - (stage > 1 ? px : 0), gy - (stage > 1 ? px : 0), px * (stage > 1 ? 2 : 1), px * (stage > 1 ? 2 : 1));
         }
         ctx.restore();
-      }
-      if (mw?.upgraded) {
-        drawPapSheenOverSprite(ctx, spr, Math.round(drawX), Math.round(drawY), sw, sh, t);
       }
       ctx.restore();
     } else if (hasLance && mw!.weaponId === 'PISTOL') {
