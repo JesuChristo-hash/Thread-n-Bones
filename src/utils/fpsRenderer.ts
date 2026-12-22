@@ -291,6 +291,19 @@ interface FramePassContext {
   fogG: number;
   fogB: number;
   fogDensity: number;
+  staticLmW: number;
+  staticLmH: number;
+  staticLmR: Float32Array | null;
+  staticLmG: Float32Array | null;
+  staticLmB: Float32Array | null;
+  dynOnlyLights: DynamicLight[];
+  megaStripEnabled: boolean;
+  megaStripR: number;
+  megaStripG: number;
+  megaStripB: number;
+  megaStripEm: number;
+  megaStripPulse: number;
+  megaStripMask: Uint8Array | null;
 }
 
 export interface FpsRendererState {
@@ -338,6 +351,20 @@ export interface FpsRendererState {
   megaTrussCut: Uint8Array;
   megaCableCol: Uint8Array;
   megaBeaconCol: Uint8Array;
+  megaSpireTop: Int16Array;
+  megaWinMask: Uint8Array;
+  megaGantryRib: Uint8Array;
+  skyEnclosedCacheKey: string;
+  skyEnclosedResult: boolean;
+  staticLmKey: string;
+  staticLmLightsRef: unknown;
+  staticLmW: number;
+  staticLmH: number;
+  staticLmR: Float32Array;
+  staticLmG: Float32Array;
+  staticLmB: Float32Array;
+  stripMaskGridRef: number[][] | null;
+  stripMask: Uint8Array;
   beamEnter: Float32Array;
   beamExit: Float32Array;
   beamCeilH: Float32Array;
@@ -2100,6 +2127,20 @@ export function createFpsRendererState(): FpsRendererState {
     megaTrussCut: new Uint8Array(BUF_W),
     megaCableCol: new Uint8Array(BUF_W),
     megaBeaconCol: new Uint8Array(BUF_W),
+    megaSpireTop: new Int16Array(BUF_W),
+    megaWinMask: new Uint8Array(BUF_W),
+    megaGantryRib: new Uint8Array(BUF_W),
+    skyEnclosedCacheKey: '',
+    skyEnclosedResult: false,
+    staticLmKey: '',
+    staticLmLightsRef: null,
+    staticLmW: 0,
+    staticLmH: 0,
+    staticLmR: new Float32Array(0),
+    staticLmG: new Float32Array(0),
+    staticLmB: new Float32Array(0),
+    stripMaskGridRef: null,
+    stripMask: new Uint8Array(0),
     beamEnter: new Float32Array(4),
     beamExit: new Float32Array(4),
     beamCeilH: new Float32Array(4),
@@ -2668,6 +2709,9 @@ export function renderDungeonFrame({
     state.megaTrussCut = new Uint8Array(targetW);
     state.megaCableCol = new Uint8Array(targetW);
     state.megaBeaconCol = new Uint8Array(targetW);
+    state.megaSpireTop = new Int16Array(targetW);
+    state.megaWinMask = new Uint8Array(targetW);
+    state.megaGantryRib = new Uint8Array(targetW);
     state.colDirectMaxDist = new Float32Array(targetW).fill(999);
     state.colDirectPortalTop = new Int16Array(targetW);
     state.colDirectPortalBot = new Int16Array(targetW);
@@ -3026,8 +3070,22 @@ export function renderDungeonFrame({
     fogG,
     fogB,
     fogDensity,
+    staticLmW: 0,
+    staticLmH: 0,
+    staticLmR: null,
+    staticLmG: null,
+    staticLmB: null,
+    dynOnlyLights: [],
+    megaStripEnabled: false,
+    megaStripR: 238,
+    megaStripG: 66,
+    megaStripB: 28,
+    megaStripEm: 1.05,
+    megaStripPulse: 1,
+    megaStripMask: null,
   };
   fc.activeLights = getLayerLightsForFrameModule(fc, activeBaseKey, camX, camY);
+  const dynOnly: DynamicLight[] = [];
   if (
     theme.megastructure &&
     stalker &&
@@ -3054,6 +3112,7 @@ export function renderDungeonFrame({
           : 0.42 + 0.08 * Math.sin(t * 5.2),
     };
     fc.activeLights = [...fc.activeLights, scanLight];
+    dynOnly.push(scanLight);
   }
   if (theme.megastructure && megaEnemies.length > 0) {
     const fwLights: DynamicLight[] = [];
@@ -3122,11 +3181,178 @@ export function renderDungeonFrame({
     }
     if (fwLights.length > 0) {
       fc.activeLights = [...fc.activeLights, ...fwLights];
+      for (let fwi = 0; fwi < fwLights.length; fwi++) dynOnly.push(fwLights[fwi]);
     }
   }
   fc.numLights = fc.activeLights.length;
+  fc.dynOnlyLights = dynOnly;
 
-  if (theme.openSky) {
+  // Bake 2x sub-tile static lightmap for Megastructure sectors (excl. S03 pulsing red & Nacht)
+  if (
+    theme.megastructure &&
+    floorHGrid &&
+    !theme.wrapAround &&
+    layout.id !== 'megastructure-03' &&
+    layout.id !== 'mega-nacht-test'
+  ) {
+    const lmKey = `${layout.id}|${activeBaseKey}|${mapW}x${mapH}`;
+    const customRef = (activeBaseKey && layout.megaLayers?.[activeBaseKey]?.customLights) ?? null;
+    if (state.staticLmKey !== lmKey || state.staticLmLightsRef !== customRef) {
+      state.staticLmKey = lmKey;
+      state.staticLmLightsRef = customRef;
+      const lmW = mapW * 2;
+      const lmH = mapH * 2;
+      const lmLen = lmW * lmH;
+      if (state.staticLmR.length !== lmLen) {
+        state.staticLmR = new Float32Array(lmLen);
+        state.staticLmG = new Float32Array(lmLen);
+        state.staticLmB = new Float32Array(lmLen);
+      } else {
+        state.staticLmR.fill(0);
+        state.staticLmG.fill(0);
+        state.staticLmB.fill(0);
+      }
+      state.staticLmW = lmW;
+      state.staticLmH = lmH;
+      const sLights = state.staticLights;
+      for (let li = 0; li < sLights.length; li++) {
+        const sl = sLights[li];
+        const minLx = Math.max(0, Math.floor((sl.x - sl.radius) * 2));
+        const maxLx = Math.min(lmW - 1, Math.ceil((sl.x + sl.radius) * 2));
+        const minLy = Math.max(0, Math.floor((sl.y - sl.radius) * 2));
+        const maxLy = Math.min(lmH - 1, Math.ceil((sl.y + sl.radius) * 2));
+        for (let ly = minLy; ly <= maxLy; ly++) {
+          const wy = (ly + 0.5) * 0.5;
+          const ldy = wy - sl.y;
+          const rowOff = ly * lmW;
+          for (let lx = minLx; lx <= maxLx; lx++) {
+            const wx = (lx + 0.5) * 0.5;
+            const ldx = wx - sl.x;
+            const d2 = ldx * ldx + ldy * ldy;
+            const frac = d2 * sl.invRadiusSq;
+            if (frac < 1) {
+              const att = (1 - frac) * sl.intensity;
+              const idx = rowOff + lx;
+              state.staticLmR[idx] += sl.r * att;
+              state.staticLmG[idx] += sl.g * att;
+              state.staticLmB[idx] += sl.b * att;
+            }
+          }
+        }
+      }
+    }
+    fc.staticLmW = state.staticLmW;
+    fc.staticLmH = state.staticLmH;
+    fc.staticLmR = state.staticLmR;
+    fc.staticLmG = state.staticLmG;
+    fc.staticLmB = state.staticLmB;
+  }
+
+  // Hoist Megastructure baked floor-strip palette + neighbor bitmask outside per-pixel loop
+  const lid = layout.id;
+  if (
+    floorHGrid &&
+    (lid === 'megastructure-00' ||
+      lid === 'megastructure-01' ||
+      lid === 'megastructure-02' ||
+      lid === 'megastructure-04' ||
+      lid === 'megastructure-05' ||
+      lid === 'megastructure-06' ||
+      lid === 'megastructure-09')
+  ) {
+    fc.megaStripEnabled = true;
+    const isS06 = lid === 'megastructure-06';
+    const isS06Amber = isS06 && layout.megaLayerId === '06-AMBER';
+    fc.megaStripPulse = 0.78 + 0.22 * Math.sin(t * (isS06Amber ? 5.2 : isS06 ? 2.6 : 2.2));
+    if (isS06) {
+      fc.megaStripR = isS06Amber ? 255 : 238;
+      fc.megaStripG = isS06Amber ? 172 : 66;
+      fc.megaStripB = isS06Amber ? 42 : 28;
+      fc.megaStripEm = isS06Amber ? 1.25 : 1.05;
+    } else if (lid === 'megastructure-00') {
+      fc.megaStripR = 72; fc.megaStripG = 198; fc.megaStripB = 244; fc.megaStripEm = 0.92;
+    } else if (lid === 'megastructure-01') {
+      const s01Ready = layout.megaLayerId === '01-L3' || layout.megaLayerId === '01-OPEN';
+      fc.megaStripR = s01Ready ? 48 : 235;
+      fc.megaStripG = s01Ready ? 224 : 168;
+      fc.megaStripB = s01Ready ? 152 : 56;
+      fc.megaStripEm = s01Ready ? 1.05 : 0.88;
+    } else if (lid === 'megastructure-02') {
+      const mId = layout.megaLayerId;
+      if (mId === '02-ALARM' || mId === '02-COMBAT-OPEN' || mId === '02-COMBAT-LOCKED') {
+        fc.megaStripR = 238; fc.megaStripG = 60; fc.megaStripB = 52; fc.megaStripEm = 1.05;
+      } else if (mId === '02-STANDBY' || mId === '02-RETURN' || mId === '02-ELEVATOR') {
+        fc.megaStripR = 48; fc.megaStripG = 224; fc.megaStripB = 132; fc.megaStripEm = 0.98;
+      } else {
+        fc.megaStripR = 56; fc.megaStripG = 189; fc.megaStripB = 248; fc.megaStripEm = 0.90;
+      }
+    } else if (lid === 'megastructure-04') {
+      const s04Red = layout.megaLayerId === '04-OPEN' || layout.megaLayerId === '04-ABYSS';
+      fc.megaStripR = s04Red ? 238 : 235;
+      fc.megaStripG = s04Red ? 54 : 164;
+      fc.megaStripB = s04Red ? 48 : 48;
+      fc.megaStripEm = s04Red ? 1.08 : 0.92;
+    } else if (lid === 'megastructure-05') {
+      fc.megaStripR = 52; fc.megaStripG = 212; fc.megaStripB = 240; fc.megaStripEm = 0.96;
+    } else {
+      fc.megaStripR = 82; fc.megaStripG = 218; fc.megaStripB = 255; fc.megaStripEm = 1.04;
+    }
+
+    if (state.stripMaskGridRef !== floorHGrid || state.stripMask.length !== mapW * mapH) {
+      state.stripMaskGridRef = floorHGrid;
+      if (state.stripMask.length !== mapW * mapH) {
+        state.stripMask = new Uint8Array(mapW * mapH);
+      } else {
+        state.stripMask.fill(0);
+      }
+      const isStripTile = (v: number | undefined) => v !== undefined && v < -0.02 && v > -0.15;
+      for (let gy = 0; gy < mapH; gy++) {
+        const row = floorHGrid[gy];
+        if (!row) continue;
+        for (let gx = 0; gx < mapW; gx++) {
+          if (!isStripTile(row[gx])) continue;
+          let m = 0;
+          if (isStripTile(row[gx + 1])) m |= 1;
+          if (isStripTile(row[gx - 1])) m |= 2;
+          if (isStripTile(floorHGrid[gy + 1]?.[gx])) m |= 4;
+          if (isStripTile(floorHGrid[gy - 1]?.[gx])) m |= 8;
+          state.stripMask[gy * mapW + gx] = m;
+        }
+      }
+    }
+    fc.megaStripMask = state.stripMask;
+  }
+
+  let skipSky = false;
+  if (theme.openSky && floorHGrid && layout.ceilH) {
+    const skyKey = `${layout.id}|${activeBaseKey}|${mapW}x${mapH}`;
+    if (state.skyEnclosedCacheKey !== skyKey) {
+      state.skyEnclosedCacheKey = skyKey;
+      let enclosed = true;
+      const cGrid = layout.ceilH;
+      const ctGrid = layout.ceilTopH || null;
+      for (let sy = 0; sy < mapH && enclosed; sy++) {
+        const gRow = layout.grid[sy];
+        const cRow = cGrid[sy];
+        const ctRow = ctGrid?.[sy];
+        if (!gRow || !cRow) continue;
+        for (let sx = 0; sx < mapW; sx++) {
+          if (!isSolidDungeonTile(gRow[sx])) {
+            const chVal = cRow[sx] ?? 99;
+            const cthVal = ctRow ? (ctRow[sx] ?? 99) : 99;
+            if (chVal >= 50 || cthVal < 50) {
+              enclosed = false;
+              break;
+            }
+          }
+        }
+      }
+      state.skyEnclosedResult = enclosed;
+    }
+    skipSky = state.skyEnclosedResult;
+  }
+
+  if (theme.openSky && !skipSky) {
     renderSkyBackdrop(fc);
   }
   const probeOn = fpsPerfProbe.enabled;
@@ -3217,9 +3443,9 @@ function renderSkyBackdrop(fc: FramePassContext): void {
                 ? 983
                 : 991;
 
-    const spireTop = new Int16Array(BUF_W);
-    const winMask = new Uint8Array(BUF_W);
-    const gantryRib = new Uint8Array(BUF_W);
+    const spireTop = state.megaSpireTop;
+    const winMask = state.megaWinMask;
+    const gantryRib = state.megaGantryRib;
 
     for (let x = 0; x < BUF_W; x++) {
       let az = (camAngle + (x * invBufW - 0.5) * 1.35) % twoPi;
@@ -3716,7 +3942,8 @@ function drawHeightmapFloorSpan(
   curRayDirY: number,
   curLanX: number,
   curLanY: number,
-  curLights: DynamicLight[]
+  curLights: DynamicLight[],
+  useLightmap = false
 ): void {
   const {
     state,
@@ -3732,20 +3959,23 @@ function drawHeightmapFloorSpan(
     fogR,
     fogG,
     fogB,
+    staticLmW,
+    staticLmH,
+    staticLmR,
+    staticLmG,
+    staticLmB,
+    megaStripEnabled,
+    megaStripR,
+    megaStripG,
+    megaStripB,
+    megaStripEm,
+    megaStripPulse,
+    megaStripMask,
+    mapW,
+    mapH,
   } = fc;
   const { depthBuf, acuityFogLut, acuityFlatLut } = state;
-  const lid = fc.layout.id;
-  const isS06FloorStrip = lid === 'megastructure-06' && curH < -0.02 && curH > -0.15;
-  const isMegaFloorStrip =
-    (isS06FloorStrip ||
-      ((lid === 'megastructure-00' ||
-        lid === 'megastructure-01' ||
-        lid === 'megastructure-02' ||
-        lid === 'megastructure-04' ||
-        lid === 'megastructure-05' ||
-        lid === 'megastructure-09') &&
-        curH < -0.02 &&
-        curH > -0.15));
+  const isMegaFloorStrip = megaStripEnabled && curH < -0.02 && curH > -0.15;
   const isS07Floor = fc.layout.id === 'megastructure-07';
   const isS07DarkBridge = isS07Floor && curH < -0.015 && curH > -0.08;
   const isS07LitBridgeNS = isS07Floor && curH > 0.015 && curH < 0.045;
@@ -3761,11 +3991,6 @@ function drawHeightmapFloorSpan(
   const s07BridgePulse = isS07LitBridge
     ? 0.84 + 0.16 * Math.sin(fc.t * 1.9) - s07SagWave * 0.16
     : 1;
-  const isS06Amber = isS06FloorStrip && fc.layout.megaLayerId === '06-AMBER';
-  const s06StripPulse = isMegaFloorStrip
-    ? 0.78 + 0.22 * Math.sin(fc.t * (isS06Amber ? 5.2 : isS06FloorStrip ? 2.6 : 2.2))
-    : 1;
-  const s06FhGrid = isMegaFloorStrip ? fc.layout.floorH || null : null;
   const hDiff = curEyeZ - curH;
   const elevShade = curH < -0.5 ? 0.84 : curH > 0.5 ? 1.08 : 1.0;
   const curNumLights = curLights.length;
@@ -3791,6 +4016,14 @@ function drawHeightmapFloorSpan(
       lr = (baseAmbient + lanFalloff * lanR) * elevShade;
       lg = (baseAmbient + lanFalloff * lanG) * elevShade;
       lb = (baseAmbient + lanFalloff * lanB) * elevShade;
+      if (useLightmap && staticLmR && staticLmG && staticLmB && horizFog < 0.90) {
+        const lx = Math.max(0, Math.min(staticLmW - 1, (fx * 2) | 0));
+        const ly = Math.max(0, Math.min(staticLmH - 1, (fy * 2) | 0));
+        const lIdx = ly * staticLmW + lx;
+        lr += staticLmR[lIdx] * elevShade;
+        lg += staticLmG[lIdx] * elevShade;
+        lb += staticLmB[lIdx] * elevShade;
+      }
       if (curNumLights > 0 && horizFog < 0.90) {
         for (let l = 0; l < curNumLights; l++) {
           const lt = curLights[l];
@@ -3858,14 +4091,14 @@ function drawHeightmapFloorSpan(
         tb = Math.min(255, tb * s07Breath);
         em = Math.min(0.65, em * s07Breath);
       }
-    } else if (isMegaFloorStrip && s06FhGrid) {
+    } else if (isMegaFloorStrip && megaStripMask) {
       const gx = Math.floor(fx);
       const gy = Math.floor(fy);
-      const isStripTile = (v: number | undefined) => v !== undefined && v < -0.02 && v > -0.15;
-      const hasE = isStripTile(s06FhGrid[gy]?.[gx + 1]);
-      const hasW = isStripTile(s06FhGrid[gy]?.[gx - 1]);
-      const hasS = isStripTile(s06FhGrid[gy + 1]?.[gx]);
-      const hasN = isStripTile(s06FhGrid[gy - 1]?.[gx]);
+      const m = gx >= 0 && gx < mapW && gy >= 0 && gy < mapH ? megaStripMask[gy * mapW + gx] : 0;
+      const hasE = (m & 1) !== 0;
+      const hasW = (m & 2) !== 0;
+      const hasS = (m & 4) !== 0;
+      const hasN = (m & 8) !== 0;
       const inH =
         (ty >= 56 && ty <= 71) &&
         ((hasW && tx <= 71) || (hasE && tx >= 56) || (!hasN && !hasS));
@@ -3878,58 +4111,19 @@ function drawHeightmapFloorSpan(
         const coreV = inV && tx >= 60 && tx <= 67;
         const coreHub = tx >= 60 && tx <= 67 && ty >= 60 && ty <= 67;
         if (coreH || coreV || coreHub) {
-          // Emissive channel strip core flush in the floor trench
           const dash = (((tx + ty) >> 3) & 3) !== 0 ? 1.0 : 0.72;
-          let sr = 238;
-          let sg = 66;
-          let sb = 28;
-          let sEm = 1.05;
-          if (isS06FloorStrip) {
-            sr = isS06Amber ? 255 : 238;
-            sg = isS06Amber ? 172 : 66;
-            sb = isS06Amber ? 42 : 28;
-            sEm = isS06Amber ? 1.25 : 1.05;
-          } else if (lid === 'megastructure-00') {
-            sr = 72; sg = 198; sb = 244; sEm = 0.92;
-          } else if (lid === 'megastructure-01') {
-            const s01Ready = fc.layout.megaLayerId === '01-L3' || fc.layout.megaLayerId === '01-OPEN';
-            sr = s01Ready ? 48 : 235;
-            sg = s01Ready ? 224 : 168;
-            sb = s01Ready ? 152 : 56;
-            sEm = s01Ready ? 1.05 : 0.88;
-          } else if (lid === 'megastructure-02') {
-            const mId = fc.layout.megaLayerId;
-            if (mId === '02-ALARM' || mId === '02-COMBAT-OPEN' || mId === '02-COMBAT-LOCKED') {
-              sr = 238; sg = 60; sb = 52; sEm = 1.05;
-            } else if (mId === '02-STANDBY' || mId === '02-RETURN' || mId === '02-ELEVATOR') {
-              sr = 48; sg = 224; sb = 132; sEm = 0.98;
-            } else {
-              sr = 56; sg = 189; sb = 248; sEm = 0.90;
-            }
-          } else if (lid === 'megastructure-04') {
-            const s04Red = fc.layout.megaLayerId === '04-OPEN' || fc.layout.megaLayerId === '04-ABYSS';
-            sr = s04Red ? 238 : 235;
-            sg = s04Red ? 54 : 164;
-            sb = s04Red ? 48 : 48;
-            sEm = s04Red ? 1.08 : 0.92;
-          } else if (lid === 'megastructure-05') {
-            sr = 52; sg = 212; sb = 240; sEm = 0.96;
-          } else if (lid === 'megastructure-09') {
-            sr = 82; sg = 218; sb = 255; sEm = 1.04;
-          }
-          tr = sr * s06StripPulse * dash;
-          tg = sg * s06StripPulse * dash;
-          tb = sb * s06StripPulse * dash;
-          em = sEm * s06StripPulse;
+          const mul = megaStripPulse * dash;
+          tr = megaStripR * mul;
+          tg = megaStripG * mul;
+          tb = megaStripB * mul;
+          em = megaStripEm * megaStripPulse;
         } else {
-          // Dark steel armored channel rail flanking the glowing strip
           tr = 24;
           tg = 28;
           tb = 34;
           em = 0;
         }
       } else {
-        // Darkened recessed floor channel bed
         tr *= 0.62;
         tg *= 0.64;
         tb *= 0.68;
@@ -3968,7 +4162,8 @@ function drawHeightmapCeilSpan(
   curRayDirY: number,
   curLanX: number,
   curLanY: number,
-  curLights: DynamicLight[]
+  curLights: DynamicLight[],
+  useLightmap = false
 ): void {
   const {
     state,
@@ -3984,6 +4179,11 @@ function drawHeightmapCeilSpan(
     fogR,
     fogG,
     fogB,
+    staticLmW,
+    staticLmH,
+    staticLmR,
+    staticLmG,
+    staticLmB,
   } = fc;
   const { depthBuf, acuityFogLut, acuityFlatLut } = state;
   const cDiff = curCeilH - curEyeZ;
@@ -4010,6 +4210,14 @@ function drawHeightmapCeilSpan(
       lr = baseAmbient * 0.85 + lanFalloff * lanR * 0.72;
       lg = baseAmbient * 0.85 + lanFalloff * lanG * 0.72;
       lb = baseAmbient * 0.85 + lanFalloff * lanB * 0.72;
+      if (useLightmap && staticLmR && staticLmG && staticLmB && horizFog < 0.90) {
+        const lx = Math.max(0, Math.min(staticLmW - 1, (cx * 2) | 0));
+        const ly = Math.max(0, Math.min(staticLmH - 1, (cy * 2) | 0));
+        const lIdx = ly * staticLmW + lx;
+        lr += staticLmR[lIdx] * 0.72;
+        lg += staticLmG[lIdx] * 0.72;
+        lb += staticLmB[lIdx] * 0.72;
+      }
       if (curNumLights > 0 && horizFog < 0.90) {
         for (let l = 0; l < curNumLights; l++) {
           const lt = curLights[l];
@@ -5166,8 +5374,36 @@ function renderHeightmapDda(fc: FramePassContext): void {
             s03OpenSeg = -1;
           }
 
+          let deferFloor = false;
+          let deferCeil = false;
+          if (
+            !isSector03Helix &&
+            curPortals.length === 0 &&
+            guard < maxDdaSteps &&
+            (theme.wrapAround || (mapX >= 0 && mapX < mapW && mapY >= 0 && mapY < mapH))
+          ) {
+            const pwx = ((mapX % mapW) + mapW) % mapW;
+            const pwy = ((mapY % mapH) + mapH) % mapH;
+            if (!isSolidDungeonTile(curGrid[pwy][pwx])) {
+              const pH = getCellFloorH(curFloorHGrid, pwx, pwy, mapW, mapH);
+              const pCh = getCellCeilH(curCeilHGrid, pwx, pwy, mapW, mapH);
+              const pCth = getCellCeilTop(curCeilTopGrid, pwx, pwy, mapW, mapH);
+              deferFloor = Math.abs(pH - curH) < 0.001;
+              deferCeil =
+                Math.abs(pCh - curCeilH) < 0.001 &&
+                (pCth >= 50) === (curCeilTop >= 50);
+            }
+          }
+
+          if (deferFloor && deferCeil) {
+            continue;
+          }
+
+          const useLm = curLayerId === baseLayerKey && fc.staticLmR !== null;
+          const spanLights = useLm ? fc.dynOnlyLights : curLights;
+
           // 1. Draw walkable floor span of the cell we are exiting (curH, pre-portal transform!)
-          if (curH > -5.5 && curEyeZ > curH + 0.01) {
+          if (!deferFloor && curH > -5.5 && curEyeZ > curH + 0.01) {
             const yFar = Math.floor(halfHBuf + ((curEyeZ - curH) * fc.projH) / nextDist);
             const yTop = Math.max(yClipTop, Math.ceil(halfHBuf) + 1, yFar);
             if (yTop <= yClipBottom) {
@@ -5185,14 +5421,15 @@ function renderHeightmapDda(fc: FramePassContext): void {
                 curRayDirY,
                 curLanX,
                 curLanY,
-                curLights
+                spanLights,
+                useLm
               );
               yClipBottom = yTop - 1;
             }
           }
 
           // 2. Draw enclosed ceiling soffit of cell we are exiting (when ceilTopH >= 50)
-          if (curCeilH < 50 && curCeilTop >= 50 && curCeilH > curEyeZ + 0.01 && yClipTop <= yClipBottom) {
+          if (!deferCeil && curCeilH < 50 && curCeilTop >= 50 && curCeilH > curEyeZ + 0.01 && yClipTop <= yClipBottom) {
             const yCeilFar = Math.ceil(halfHBuf + ((curEyeZ - curCeilH) * fc.projH) / nextDist);
             const yCeilBot = Math.min(yClipBottom, Math.floor(halfHBuf) - 1, yCeilFar);
             if (yClipTop <= yCeilBot) {
@@ -5210,7 +5447,8 @@ function renderHeightmapDda(fc: FramePassContext): void {
                 curRayDirY,
                 curLanX,
                 curLanY,
-                curLights
+                spanLights,
+                useLm
               );
               yClipTop = yCeilBot + 1;
             }
