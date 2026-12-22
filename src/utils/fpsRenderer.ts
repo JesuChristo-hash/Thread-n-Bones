@@ -2972,7 +2972,7 @@ export function renderDungeonFrame({
     fogDensity = theme.megaFogDensity ?? 0.105;
   }
   const maxHits = theme.openSky && !theme.megastructure ? 3 : 1;
-  const maxDdaSteps = layout.id === 'megastructure-07' || layout.id === 'megastructure-08' || layout.id === 'megastructure-09' ? 76 : theme.megastructure ? 52 : 42;
+  const maxDdaSteps = layout.id === 'megastructure-07' || layout.id === 'megastructure-08' ? 76 : layout.id === 'megastructure-09' ? 56 : theme.megastructure ? 52 : 42;
   let s07CleanMask = 0;
   if (layout.id === 'megastructure-07' && floorHGrid) {
     if ((floorHGrid[33]?.[24] ?? -12) > 0.015) s07CleanMask |= 1;
@@ -3181,7 +3181,11 @@ export function renderDungeonFrame({
     }
     if (fwLights.length > 0) {
       fc.activeLights = [...fc.activeLights, ...fwLights];
-      for (let fwi = 0; fwi < fwLights.length; fwi++) dynOnly.push(fwLights[fwi]);
+      for (let fwi = 0; fwi < fwLights.length; fwi++) {
+        const srcEn = megaEnemies.find((e) => e.kind === 'FIREWALL_CORE' && e.x === fwLights[fwi].x && e.y === fwLights[fwi].y);
+        if (srcEn && srcEn.id.startsWith('s09-relay-') && srcEn.destroyProgress === undefined) continue;
+        dynOnly.push(fwLights[fwi]);
+      }
     }
   }
   fc.numLights = fc.activeLights.length;
@@ -3521,7 +3525,7 @@ function renderSkyBackdrop(fc: FramePassContext): void {
       const rowOff = y * BUF_W;
       const bayerRow = (y & 3) * 4;
 
-      for (let x = 0; x < BUF_W; x++) {
+      for (let x = 0; x < BUF_W; x += 2) {
         const sx = s07TearShift !== 0 ? Math.max(0, Math.min(BUF_W - 1, x + s07TearShift)) : x;
         let r = baseR;
         let g = baseG;
@@ -3617,7 +3621,9 @@ function renderSkyBackdrop(fc: FramePassContext): void {
         }
 
         const dither = BAYER_4X4[bayerRow + (x & 3)] * 0.55;
-        u32[rowOff + x] = packRgba(r + dither, g + dither, b + dither);
+        const skyCol = packRgba(r + dither, g + dither, b + dither);
+        u32[rowOff + x] = skyCol;
+        if (x + 1 < BUF_W) u32[rowOff + x + 1] = skyCol;
       }
     }
   } else if (theme.openSky) {
@@ -3943,7 +3949,8 @@ function drawHeightmapFloorSpan(
   curLanX: number,
   curLanY: number,
   curLights: DynamicLight[],
-  useLightmap = false
+  useLightmap = false,
+  curFloorHGrid: number[][] | null = null
 ): void {
   const {
     state,
@@ -4091,14 +4098,26 @@ function drawHeightmapFloorSpan(
         tb = Math.min(255, tb * s07Breath);
         em = Math.min(0.65, em * s07Breath);
       }
-    } else if (isMegaFloorStrip && megaStripMask) {
+    } else if (isMegaFloorStrip && (curFloorHGrid === fc.floorHGrid ? megaStripMask : curFloorHGrid)) {
       const gx = Math.floor(fx);
       const gy = Math.floor(fy);
-      const m = gx >= 0 && gx < mapW && gy >= 0 && gy < mapH ? megaStripMask[gy * mapW + gx] : 0;
-      const hasE = (m & 1) !== 0;
-      const hasW = (m & 2) !== 0;
-      const hasS = (m & 4) !== 0;
-      const hasN = (m & 8) !== 0;
+      let hasE = false;
+      let hasW = false;
+      let hasS = false;
+      let hasN = false;
+      if (curFloorHGrid === fc.floorHGrid && megaStripMask) {
+        const m = gx >= 0 && gx < mapW && gy >= 0 && gy < mapH ? megaStripMask[gy * mapW + gx] : 0;
+        hasE = (m & 1) !== 0;
+        hasW = (m & 2) !== 0;
+        hasS = (m & 4) !== 0;
+        hasN = (m & 8) !== 0;
+      } else if (curFloorHGrid) {
+        const isStripTile = (v: number | undefined) => v !== undefined && v < -0.02 && v > -0.15;
+        hasE = isStripTile(curFloorHGrid[gy]?.[gx + 1]);
+        hasW = isStripTile(curFloorHGrid[gy]?.[gx - 1]);
+        hasS = isStripTile(curFloorHGrid[gy + 1]?.[gx]);
+        hasN = isStripTile(curFloorHGrid[gy - 1]?.[gx]);
+      }
       const inH =
         (ty >= 56 && ty <= 71) &&
         ((hasW && tx <= 71) || (hasE && tx >= 56) || (!hasN && !hasS));
@@ -4163,7 +4182,8 @@ function drawHeightmapCeilSpan(
   curLanX: number,
   curLanY: number,
   curLights: DynamicLight[],
-  useLightmap = false
+  useLightmap = false,
+  curFloorHGrid: number[][] | null = null
 ): void {
   const {
     state,
@@ -5422,7 +5442,8 @@ function renderHeightmapDda(fc: FramePassContext): void {
                 curLanX,
                 curLanY,
                 spanLights,
-                useLm
+                useLm,
+                curFloorHGrid
               );
               yClipBottom = yTop - 1;
             }
@@ -5448,7 +5469,8 @@ function renderHeightmapDda(fc: FramePassContext): void {
                 curLanX,
                 curLanY,
                 spanLights,
-                useLm
+                useLm,
+                curFloorHGrid
               );
               yClipTop = yCeilBot + 1;
             }

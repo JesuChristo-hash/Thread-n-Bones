@@ -11527,12 +11527,13 @@ export default function FirstPersonTestScreen({
           c.rechargeDelay = 0;
         }
 
+        const inS04Abyss = layout.id === 'megastructure-04' && liveGeoRef.current.layerId === '04-ABYSS';
         megaProjectilesRef.current = stepMegaProjectiles({
           dt,
           cam,
           geo: liveGeoRef.current,
           combat: c,
-          enemies: megaEnemiesRef.current,
+          enemies: inS04Abyss ? [] : megaEnemiesRef.current,
           enemyAi: megaEnemyAiRef.current,
           projectiles: megaProjectilesRef.current,
           stalkerEnabled: false,
@@ -11545,23 +11546,25 @@ export default function FirstPersonTestScreen({
 
         const aiFrozen = Boolean(megaDebugFlagsRef.current.disableEnemies);
         const combatActive = hasWeaponNow && !aiFrozen;
-        stepMegaEnemiesAi({
-          dt,
-          cam,
-          geo: liveGeoRef.current,
-          combat: c,
-          enemies: megaEnemiesRef.current,
-          enemyAi: megaEnemyAiRef.current,
-          projectiles: megaProjectilesRef.current,
-          isNacht: false,
-          nachtSession: nachtSessionRef.current,
-          combatActive,
-          aiFrozen,
-          hasLineOfSight,
-          wrapAround: Boolean(layout.wrapAround),
-          portalSwaps: liveGeoRef.current.portalSwaps,
-          activeLayerId: liveGeoRef.current.layerId,
-        });
+        if (!inS04Abyss) {
+          stepMegaEnemiesAi({
+            dt,
+            cam,
+            geo: liveGeoRef.current,
+            combat: c,
+            enemies: megaEnemiesRef.current,
+            enemyAi: megaEnemyAiRef.current,
+            projectiles: megaProjectilesRef.current,
+            isNacht: false,
+            nachtSession: nachtSessionRef.current,
+            combatActive,
+            aiFrozen,
+            hasLineOfSight,
+            wrapAround: Boolean(layout.wrapAround),
+            portalSwaps: liveGeoRef.current.portalSwaps,
+            activeLayerId: liveGeoRef.current.layerId,
+          });
+        }
 
         tickSector02Pressure(dt, aiFrozen);
         tickSector05Siege(dt, aiFrozen);
@@ -11834,7 +11837,10 @@ export default function FirstPersonTestScreen({
             spriteCache: spriteCacheRef.current,
             liteMode,
             stalker: layout.megastructure && stalkerEnabledRef.current ? stalkerRef.current : null,
-            megaEnemies: layout.megastructure ? megaEnemiesRef.current : [],
+            megaEnemies:
+              layout.megastructure && !(layout.id === 'megastructure-04' && activeGeo.layerId === '04-ABYSS')
+                ? megaEnemiesRef.current
+                : [],
             megaProjectiles: layout.megastructure ? megaProjectilesRef.current : [],
             megaWeapon: layout.megastructure
               ? (() => {

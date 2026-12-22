@@ -722,11 +722,9 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       const cth = makeCeil(99);
       const wh = makeWallH(0);
 
-      // Central vaulted hub (7x7: x=13..19, y=13..19) with stepped coffered ceiling & subtle plinth
+      // Central vaulted hub (7x7: x=13..19, y=13..19, uniform ceilH=4.20) & subtle plinth
       stampRect(g, 13, 13, 7, 7, 0);
-      stampRect(ch, 13, 13, 7, 7, 3.55);
-      stampRect(ch, 14, 14, 5, 5, 4.35);
-      stampRect(ch, 15, 15, 3, 3, 5.25);
+      stampRect(ch, 13, 13, 7, 7, 4.20);
       stampRect(cth, 13, 13, 7, 7, 99);
       stampRect(fh, 15, 15, 3, 3, 0.08);
       // Baked-in cardinal floor strip lines leading into central plinth
@@ -1208,11 +1206,9 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       const cth = makeCeil(99);
       const wh = makeWallH(0);
 
-      // Main vaulted core chamber (x=6..24, y=13..26) with stepped gallery ceiling & central plinth
+      // Main vaulted core chamber (x=6..24, y=13..26, uniform ceilH=5.20) & central plinth
       stampRect(g, 6, 13, 19, 14, 0);
-      stampRect(ch, 6, 13, 19, 14, 4.25);
-      stampRect(ch, 8, 15, 15, 10, 4.95);
-      stampRect(ch, 12, 16, 7, 7, 5.20);
+      stampRect(ch, 6, 13, 19, 14, 5.20);
       stampRect(cth, 6, 13, 19, 14, 99);
       stampRect(fh, 13, 17, 5, 5, 0.10);
       // Baked-in continuous wayfinding floor strip from Core North through Z-bend to Uplink Office
@@ -1260,10 +1256,9 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       g[9][25] = 8;
       g[5][22] = 7;
 
-      // Little Uplink & Med Office (x=21..26, y=2..5) with stepped ceiling
+      // Little Uplink & Med Office (x=21..26, y=2..5, ceilH=2.85)
       stampRect(g, 21, 2, 6, 4, 0);
       stampRect(ch, 21, 2, 6, 4, 2.85);
-      stampRect(ch, 22, 3, 4, 2, 3.15);
       stampRect(cth, 21, 2, 6, 4, 99);
 
       // Office wall fixtures: GV Uplink + Arc-Lance console (23,1) & Med-Station (27,3)
@@ -2502,7 +2497,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       bulkheads: [],
       turnBackZones: [],
       portalSwaps: [gantryEnterPortal],
-      elevLabelOverride: 'ELEV -05 // EMERGENCY RED ? CORE BREACH OPEN',
+      elevLabelOverride: 'ELEV -05 // EMERGENCY RED — CORE BREACH OPEN',
       customLights: lightsOpen,
     };
 
@@ -3646,9 +3641,6 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     stampRect9(grid, 19, 41, 7, 1, 1);
     for (let x = 19; x <= 25; x++) wallH[41][x] = 10.5;
     grid[41][21] = 5; grid[41][22] = 8; grid[41][23] = 5;
-    // Overhead ceremonial gateway arch at South causeway entry
-    stampRect9(ceilH, 20, 37, 5, 2, 6.5);
-    stampRect9(ceilTopH, 20, 37, 5, 2, 9.2);
     // Slight step-up landing onto the central dais
     stampRect9(floorH, 20, 27, 5, 2, 0.18);
 
@@ -3680,10 +3672,6 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
 
     // North Extraction Causeway leading to Bulkhead 09-B
     stampRect9(floorH, 20, 2, 5, 13, 0.35);
-    stampRect9(ceilH, 20, 11, 5, 1, 5.5);
-    stampRect9(ceilTopH, 20, 11, 5, 1, 8.5);
-    stampRect9(ceilH, 20, 6, 5, 1, 5.5);
-    stampRect9(ceilTopH, 20, 6, 5, 1, 8.5);
     stampRect9(grid, 19, 1, 7, 1, 1);
     for (let x = 19; x <= 25; x++) wallH[1][x] = 11.5;
     grid[1][20] = 5; grid[1][21] = 8;
@@ -4029,11 +4017,9 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
   for (let x = 9; x <= 13; x++) floorH[16][x] = -0.04;
   for (let x = 19; x <= 22; x++) floorH[16][x] = -0.04;
 
-  // Sterile overhead lighting gantry ribs & stepped vault ceiling over core
-  stampRect(ceilH, 11, 11, 11, 11, 5.0);
+  // Sterile overhead lighting gantry ribs
   stampRect(ceilH, 6, 21, 20, 1, 3.4);
   stampRect(ceilH, 6, 10, 20, 1, 3.4);
-  stampRect(ceilH, 13, 13, 7, 7, 5.8);
 
   const wardScenery: DungeonSceneryProp[] = [
     { x: 13, y: 13, kind: 'SIGNAL_PYLON' },
