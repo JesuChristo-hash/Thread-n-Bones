@@ -95,6 +95,10 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
       { id: 'tob', icon: 'tob', title: 'Salt & Kiln', subtitle: 'Caverns of Tob', src: `${base}assets/audio/tob_theme.ogg` },
       { id: 'tob_deep', icon: 'tob_deep', title: 'Beneath the Spindle', subtitle: 'Deep Tob', src: `${base}assets/audio/tob_caverns.ogg` },
       { id: 'tob_oasis', icon: 'tob_oasis', title: 'Cistern at Dusk', subtitle: 'Water Guild Oasis', src: `${base}assets/audio/tob_oasis.ogg` },
+      { id: 'tob_kiln', icon: 'tob_kiln', title: 'Kiln Mirage', subtitle: 'Kiln Ruins', src: `${base}assets/audio/tob_kiln.ogg` },
+      { id: 'tob_jungle', icon: 'tob_jungle', title: 'Bone Canopy', subtitle: 'Bone Jungle', src: `${base}assets/audio/tob_jungle.ogg` },
+      { id: 'tob_spindle', icon: 'tob_spindle', title: 'The Spindle Rite', subtitle: 'Spindle Spire', src: `${base}assets/audio/tob_spindle.ogg` },
+      { id: 'tob_abyss', icon: 'tob_abyss', title: 'Golgotha Low', subtitle: 'Golgotha & Deep Strata', src: `${base}assets/audio/tob_abyss.ogg` },
     ];
   }, []);
 

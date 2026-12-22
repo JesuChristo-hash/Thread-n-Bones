@@ -848,35 +848,29 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
           const landmark = tile?.landmarkId;
 
           if (landmark === 'spindle_spire') {
-            desired = 'dungeon-postboss';
-            play = () => ChiptuneAudio.playDungeonPostBoss?.(1.6);
+            desired = 'caverns-of-tob-spindle';
+            play = () => ChiptuneAudio.playCavernsOfTobSpindle?.(1.6);
           } else if (landmark === 'golgotha_pit') {
-            if (game.depth >= 2) {
-              desired = 'boss-The Begotten';
-              play = () => ChiptuneAudio.playTheBegotten?.(1.8);
-            } else {
-              desired = 'dungeon';
-              play = () => ChiptuneAudio.playDungeon?.(1.5);
-            }
+            desired = 'caverns-of-tob-abyss';
+            play = () => ChiptuneAudio.playCavernsOfTobAbyss?.(1.6);
           } else if (landmark === 'rust_wells') {
             desired = 'caverns-of-tob-deep';
             play = () => ChiptuneAudio.playCavernsOfTobDeep?.(1.5);
           } else if (game.depth === 0 && biome === 'salt_canyons') {
-            // Echoing ravine walls: the reverb-heavy secret theme
-            desired = 'dungeon-secret';
-            play = () => ChiptuneAudio.playDungeonSecret?.(1.6);
+            desired = 'caverns-of-tob-deep';
+            play = () => ChiptuneAudio.playCavernsOfTobDeep?.(1.6);
           } else if (game.depth === 0 && biome === 'settlement') {
             desired = 'caverns-of-tob-oasis';
             play = () => ChiptuneAudio.playCavernsOfTobOasis?.(1.4);
-          } else if (
-            game.depth === 0 &&
-            (biome === 'kiln_ruins' || biome === 'bone_jungle' || biome === 'glass_steppe')
-          ) {
-            desired = 'cabin';
-            play = () => ChiptuneAudio.playCabin?.(1.5);
+          } else if (game.depth === 0 && (biome === 'kiln_ruins' || biome === 'glass_steppe')) {
+            desired = 'caverns-of-tob-kiln';
+            play = () => ChiptuneAudio.playCavernsOfTobKiln?.(1.5);
+          } else if (game.depth === 0 && biome === 'bone_jungle') {
+            desired = 'caverns-of-tob-jungle';
+            play = () => ChiptuneAudio.playCavernsOfTobJungle?.(1.5);
           } else if (game.depth >= 3) {
-            desired = 'dungeon';
-            play = () => ChiptuneAudio.playDungeon?.(1.6);
+            desired = 'caverns-of-tob-abyss';
+            play = () => ChiptuneAudio.playCavernsOfTobAbyss?.(1.6);
           } else if (game.depth >= 1) {
             desired = 'caverns-of-tob-deep';
             play = () => ChiptuneAudio.playCavernsOfTobDeep?.(1.6);

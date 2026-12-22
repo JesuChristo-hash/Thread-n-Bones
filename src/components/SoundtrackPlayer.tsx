@@ -42,7 +42,7 @@ export type SoundtrackIconKey =
   | 'dungeon_postboss'
   | 'dungeon_secret'
   | 'tob'
-  | 'tob_deep' | 'tob_oasis';
+  | 'tob_deep' | 'tob_oasis' | 'tob_kiln' | 'tob_jungle' | 'tob_spindle' | 'tob_abyss';
 
 export interface SoundtrackEntry {
   id: string;
@@ -85,9 +85,41 @@ const renderTrackIcon = (icon?: SoundtrackIconKey, active = false) => {
     case 'dungeon_postboss': return <Radio className={cls} />;
     case 'dungeon_secret': return <Sparkles className={cls} />;
     case 'tob': return <Compass className={cls} />;
+    case 'tob_kiln':
+      return (
+        <svg viewBox="0 0 24 24" className={cls} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="12" cy="10" r="4" />
+          <path d="M3 18c3-2 6 2 9 0s6 2 9 0" />
+          <path d="M5 21h14" />
+        </svg>
+      );
+    case 'tob_jungle':
+      return (
+        <svg viewBox="0 0 24 24" className={cls} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M12 21V9" />
+          <path d="M12 13C7 13 5 9 5 5c4 0 7 2 7 8z" />
+          <path d="M12 11c5 0 7-4 7-7-4 0-7 2-7 7z" />
+        </svg>
+      );
+    case 'tob_spindle':
+      return (
+        <svg viewBox="0 0 24 24" className={cls} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M12 2l2.5 18h-5L12 2z" />
+          <ellipse cx="12" cy="11" rx="7" ry="2.5" />
+        </svg>
+      );
+    case 'tob_abyss':
+      return (
+        <svg viewBox="0 0 24 24" className={cls} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <ellipse cx="12" cy="7" rx="8" ry="3" />
+          <path d="M6 12c1.5 1.2 3.6 2 6 2s4.5-.8 6-2" />
+          <path d="M8.5 16.5c1 .8 2.2 1.2 3.5 1.2s2.5-.4 3.5-1.2" />
+          <path d="M12 10v11" />
+        </svg>
+      );
     case 'tob_oasis':
       return (
-        <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <svg viewBox="0 0 24 24" className={cls} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
           <path d="M12 3.5C12 3.5 6.5 10 6.5 14a5.5 5.5 0 0 0 11 0C17.5 10 12 3.5 12 3.5z" />
           <path d="M9.5 14.5a2.5 2.5 0 0 0 2.5 2.5" />
         </svg>
