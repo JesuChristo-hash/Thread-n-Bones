@@ -213,6 +213,12 @@ import {
   MAIN_REWARD_XP,
   MAIN_STEP,
   MAIN_WORDS,
+  ACT2_QUEST_ID,
+  ACT2_QUEST_TITLE,
+  ACT2_STEP,
+  ACT2_WORDS,
+  PylonEnding,
+  describeAct2Step,
   MAX_OPEN_CONTRACTS,
   NAMES_NEEDED,
   NAME_AV_LOSS,
@@ -1431,6 +1437,8 @@ export interface TobItem {
   /** Phase 12.3: town property lying on the ground. Cleared once it changes hands. */
   ownerFaction?: FactionId;
   ownerLabel?: string;
+  /** Set when the pilgrim drops this item so auto-explore leaves it where it lies. */
+  droppedByPlayer?: boolean;
   /** Set when fitted mods are fully counted in this item's own stats. */
   modRules?: number;
   /** Worn, it counts as a burning light (see isPlayerLit). */
@@ -1631,7 +1639,7 @@ export interface TobQuest {
   giver: string;
   description: string;
   /** 'errand' progress: 1 = spoken to the giver, 2 = item in hand, 3 = returned. 'main' progress: see MAIN_STEP. */
-  kind: 'main' | 'errand' | 'relic' | 'shrines' | 'depth' | 'hunt' | 'fetch' | 'deliver';
+  kind: 'main' | 'act2' | 'errand' | 'relic' | 'shrines' | 'depth' | 'hunt' | 'fetch' | 'deliver';
   /** Phase 20: taken from a townsperson, who pays when you come back (a delivery pays on arrival). */
   contract?: boolean;
   /** Phase 20: overworld tile and stratum the work is at, until it is done and the way leads home. */
@@ -1706,6 +1714,14 @@ export interface TobGameState {
   sultanNames?: number[];
   /** Phase 20: the Chrome Cherub is dead, and with it every Sanctum in Tob stands open. */
   cherubBroken?: boolean;
+  /** Act II: the Fourth Sultan's override name has been uncovered. */
+  fourthNameKnown?: boolean;
+  /** Act II: player bumped the Ascension Pylon and is choosing an ending. */
+  pylonPromptOpen?: boolean;
+  /** Act II: which ending the pilgrim chose at the Ascension Pylon. */
+  pylonEnding?: PylonEnding | null;
+  /** When true, auto-explore skips heavy mundane gear (>= 8#) on the floor. */
+  autoLootSkipHeavy?: boolean;
   /** Phase 22: the one-time "Ctrl + direction digs" hint has been shown. */
   digHintShown?: boolean;
   owX: number;
@@ -5303,8 +5319,8 @@ export function createBrinefatLamp(state: { nextId: number }): TobItem {
 }
 
 function getMerchantPurse(npc: TobActor): number {
-  if (sellsProduce(npc)) return 40;
-  return npc.id.startsWith('mayor-') ? 80 : 120;
+  if (sellsProduce(npc)) return 25;
+  return npc.id.startsWith('mayor-') ? 50 : 70;
 }
 
 /** Turns until this merchant's next restock; 0 means it happens the next time you talk. */
@@ -5374,7 +5390,7 @@ function createMerchantActor(
       maxPV: 7,
     },
     inventory: [],
-    waterDrams: 120,
+    waterDrams: 70,
     thirst: 0,
     bleedTurns: 0,
     ammo: 12,
@@ -5497,7 +5513,7 @@ function createWardenActor(
     npcQuote: spec.quote,
     naturalWeapon: { name: 'warden halberd', diceCount: 2, diceSides: 6, basePV: 9, maxPV: 12 },
     inventory: [],
-    waterDrams: 40,
+    waterDrams: 25,
     thirst: 0,
     bleedTurns: 0,
     ammo: 0,
@@ -5611,7 +5627,7 @@ function populateStratum(
         npc.baseDV = spec.baseDV ?? 6;
         npc.level = 4;
         npc.xpReward = 0;
-        npc.waterDrams = 80;
+        npc.waterDrams = 50;
         npc.naturalWeapon = { name: 'ceremonial staff', diceCount: 1, diceSides: 6, basePV: 5, maxPV: 7 };
       } else if (spec.role === 'resident') {
         npc.shopStock = buildProduceStock(state);
@@ -5707,14 +5723,20 @@ function populateStratum(
     typeof owTileNow?.historicSiteSultanIdx === 'number'
       ? state.sultans[owTileNow.historicSiteSultanIdx]
       : undefined;
+  const tombRank = siteSultan ? getSultanTombRank(state, siteSultan.index) : -1;
+  const tombDepth = siteSultan ? getSultanTombDepth(state, siteSultan.index) : 1;
 
   if (siteSultan) {
     const hazardLiquid = getDomainHazardLiquid(siteSultan.domains?.[0]);
-    for (let h = 0; h < 6; h++) {
+    const poolCount = tombRank === 1 && state.depth === tombDepth ? 12 : 6;
+    for (let h = 0; h < poolCount; h++) {
       const hPt = pickOne(state, floorCoords);
       if (hPt && state.tiles[idxOf(hPt.x, hPt.y)].kind === 'floor') {
         state.tiles[idxOf(hPt.x, hPt.y)].liquid = { kind: hazardLiquid, drams: 5 };
       }
+    }
+    if (state.depth >= 1 && state.depth < tombDepth) {
+      pushLog(state, `The inner vault of ${siteSultan.name} lies deeper — descend to Stratum -${tombDepth} for the relic.`, 'info');
     }
   } else {
     // Tier 4: Spawn an engraved Sultan Relic in Stratum 1+ or Kiln Ruins
@@ -5822,17 +5844,18 @@ function populateStratum(
     }
   }
 
+  const isSpireSanctum = state.depth === 5 && landmarkId === 'spindle_spire';
   if (getErrandHere(state)) {
     // A first errand should be winnable: nothing down here is worse than Fair against this very pilgrim.
     const tooMuch = new Set(['Risky', 'Deadly', 'Hopeless']);
     state.enemies = state.enemies.filter(
       (e) => !isHostileToPlayer(state, e) || !tooMuch.has(getThreatRating(state, e)?.label ?? '')
     );
-  } else if (state.depth >= 1 && state.depth !== 5) {
+  } else if (state.depth >= 1 && !isSpireSanctum) {
     maybePromoteLegendaryEnemy(state);
   }
 
-  if (state.depth === 5) {
+  if (isSpireSanctum) {
     if (state.cherubBroken) pushLog(state, 'The Sanctum stands open. Somewhere under the floor, water is running.', 'water');
     else spawnSultanVaultBoss(state, floorCoords, occupied);
   }
@@ -5845,11 +5868,43 @@ function populateStratum(
     randInt(state, 0, state.depth > 0 ? 1 : 3)
   );
   placeErrandItem(state, spawn, occupied);
-  if (siteSultan && state.depth >= 1) {
+  if (siteSultan && state.depth === tombDepth) {
     // The main quest hangs on this relic, so it always lies somewhere the pilgrim can walk to.
     const spots = getReachableFloor(state, spawn, occupied);
     const at = spots[Math.floor(spots.length * (0.5 + nextRand(state) * 0.5))];
-    if (at !== undefined) state.groundItems.push(createSultanRelic(state, siteSultan, at % MAP_W, Math.floor(at / MAP_W)));
+    if (at !== undefined) {
+      const rx = at % MAP_W;
+      const ry = Math.floor(at / MAP_W);
+      state.groundItems.push(createSultanRelic(state, siteSultan, rx, ry));
+      if (tombRank >= 2) {
+        const bonusTpl = pickWeightedItemTemplate(state, { depth: state.depth, biome, landmarkId, mode: 'cache' });
+        if (bonusTpl) {
+          const bonusItem = createItemFromTemplate(state, bonusTpl, rx, ry);
+          bonusItem.unidentified = false;
+          state.groundItems.push(bonusItem);
+        }
+      }
+      const guardSpot = floorCoords.find(
+        (c) => !occupied.has(idxOf(c.x, c.y)) && Math.hypot(c.x - rx, c.y - ry) <= 3 && Math.hypot(c.x - spawn.x, c.y - spawn.y) >= 4
+      );
+      const guardTpl = pool[0];
+      if (guardSpot && guardTpl) {
+        occupied.add(idxOf(guardSpot.x, guardSpot.y));
+        const guard = buildTemplateEnemy(state, guardTpl, guardSpot.x, guardSpot.y, Math.max(0, state.depth - guardTpl.minDepth));
+        const titles = [`${siteSultan.name}'s Vault-Warden`, `${siteSultan.name}'s Reliquary-Keeper`, `${siteSultan.name}'s Chrome-Sworn Sentinel`];
+        const hpBoost = [15, 30, 45][Math.min(2, Math.max(0, tombRank))];
+        const avBoost = [1, 2, 3][Math.min(2, Math.max(0, tombRank))];
+        const dvBoost = [0, 1, 2][Math.min(2, Math.max(0, tombRank))];
+        guard.name = titles[Math.min(2, Math.max(0, tombRank))];
+        guard.isLegendary = true;
+        guard.maxHp += hpBoost;
+        guard.hp = guard.maxHp;
+        guard.baseAV += avBoost;
+        guard.baseDV += dvBoost;
+        guard.color = '#fde047';
+        state.enemies.push(guard);
+      }
+    }
   }
   applyLandmarkAndAbyssHooks(state, floorCoords, occupied);
 }
@@ -6110,6 +6165,16 @@ function updateQuest(state: TobGameState, id: string, change: Partial<TobQuest>)
   state.quests = state.quests.map((q) => (q.id === id ? { ...q, ...change } : q));
 }
 
+/** 0-based order of a Sultan's tomb among the 3 historic sites on the overworld. */
+export function getSultanTombRank(state: TobGameState, sultanIdx: number): number {
+  return state.sultans.filter((s) => s.historicSiteCoords).findIndex((s) => s.index === sultanIdx);
+}
+
+/** Stratum depth where this Sultan's tomb relic rests (1 for the 1st tomb, 2 for the 2nd & 3rd). */
+export function getSultanTombDepth(state: TobGameState, sultanIdx: number): number {
+  return getSultanTombRank(state, sultanIdx) >= 1 ? 2 : 1;
+}
+
 /** Names the pilgrim can speak, counting only Sultans who have a tomb. */
 export function getKnownNames(state: TobGameState): number[] {
   return (state.sultanNames ?? []).filter((i) => Boolean(state.sultans[i]?.historicSiteCoords));
@@ -6144,6 +6209,22 @@ export function isTownElder(state: TobGameState, npc: TobActor): boolean {
   return npc.id.startsWith('mayor-') || npc.name === 'Elder Mehmed';
 }
 
+/** Post-Cherub Act II main quest: The Souring Tide. */
+export const ENDGAME_PYLON_QUEST_ID = ACT2_QUEST_ID;
+
+/** True when this elder still wants their starter errand finished before starting the main quest. */
+export function isElderWaitingOnErrand(state: TobGameState, npc: TobActor): boolean {
+  const q = getMainQuest(state);
+  const errand = getOpenErrand(state);
+  return Boolean(
+    q &&
+      q.progress === MAIN_STEP.ASK &&
+      errand &&
+      errand.giver === npc.name &&
+      isQuestHome(state, errand)
+  );
+}
+
 /** The main quest's answer to an elder. True if it moved. */
 function talkToElder(state: TobGameState, npc: TobActor): boolean {
   const q = getMainQuest(state);
@@ -6156,6 +6237,29 @@ function talkToElder(state: TobGameState, npc: TobActor): boolean {
     say(MAIN_WORDS.word);
     const done = completeQuest(state, { ...q, progress: MAIN_STEP.DONE });
     updateQuest(state, q.id, done);
+    if (!state.quests.some((o) => o.id === ACT2_QUEST_ID)) {
+      const rust = state.overworld.find((t) => t.landmarkId === 'rust_wells');
+      state.quests = [
+        ...state.quests,
+        {
+          id: ACT2_QUEST_ID,
+          title: ACT2_QUEST_TITLE,
+          giver: npc.name,
+          description: describeAct2Step(ACT2_STEP.PARTS, false, false),
+          kind: 'act2',
+          placeX: rust?.x,
+          placeY: rust?.y,
+          placeDepth: 2,
+          targetCount: ACT2_STEP.DONE,
+          progress: ACT2_STEP.PARTS,
+          rewardDrams: 0,
+          rewardXp: 600,
+          completed: false,
+        },
+      ];
+      pushLog(state, ACT2_WORDS.start, 'water');
+      pushLog(state, `Act II begun: ${ACT2_QUEST_TITLE} (J for your journal).`, 'loot');
+    }
     settleLevelUps(state);
   };
   const tellNames = (before = '') => {
@@ -6169,6 +6273,10 @@ function talkToElder(state: TobGameState, npc: TobActor): boolean {
   };
 
   if (q.progress === MAIN_STEP.ASK) {
+    if (isElderWaitingOnErrand(state, npc)) {
+      say('Bring me what I asked for from the first stratum first, pilgrim — then I will tell you why the wells are falling.');
+      return false;
+    }
     pushLog(state, `Main quest begun: ${MAIN_QUEST_TITLE}. (J for your journal)`, 'loot');
     const tomb = chartNextTomb(state);
     if (!tomb) {
@@ -6223,11 +6331,20 @@ function talkToQuestFolk(state: TobGameState, npc: TobActor): void {
   if (npc.homeQuote === undefined) npc.homeQuote = npc.npcQuote ?? '';
   npc.npcQuote = npc.homeQuote || undefined;
   const closing = getQuestsToClose(state, npc);
+  const errandBefore = getOpenErrand(state);
+  const errandWasNag = Boolean(errandBefore && errandBefore.progress > 0 && !carriesQuestItem(state, errandBefore));
   const onErrand = talkToErrandGiver(state, npc);
   const errandWords = npc.npcQuote;
-  // An elder who also gave the first errand still answers the main quest; both are said, errand first.
+  // An elder who also gave the first errand still answers the main quest; both are said, errand first,
+  // unless the errand was only nagging ("Still dropping") while the main quest moved or finished.
   const mainMoved = talkToElder(state, npc);
-  if (onErrand) npc.npcQuote = mainMoved && npc.npcQuote ? `${errandWords ?? ''} ${npc.npcQuote}`.trim() : errandWords;
+  if (onErrand) {
+    if (mainMoved && npc.npcQuote) {
+      npc.npcQuote = errandWasNag ? npc.npcQuote : `${errandWords ?? ''} ${npc.npcQuote}`.trim();
+    } else {
+      npc.npcQuote = errandWords;
+    }
+  }
   for (const q of closing) {
     if (q.kind === 'fetch' || q.kind === 'deliver') {
       state.player.inventory = state.player.inventory.filter((it) => it.questId !== q.id);
@@ -6477,11 +6594,34 @@ export function getQuestPlace(state: TobGameState, q: TobQuest): QuestPlace | nu
     const t = x === undefined || y === undefined ? undefined : state.overworld[owIdxOf(x, y)];
     return t ? { x: t.x, y: t.y, name: t.name, depth } : null;
   };
+  if (q.kind === 'act2') {
+    const hasReg = state.player.inventory.some((i) => i.id === 'act2-regulator');
+    const hasHeart = state.player.inventory.some((i) => i.id === 'act2-filter-heart');
+    if (q.progress === ACT2_STEP.PARTS) {
+      const lm = hasReg ? 'golgotha_pit' : 'rust_wells';
+      const t = state.overworld.find((o) => o.landmarkId === lm);
+      return t ? at(t.x, t.y, hasReg ? 3 : 2) : null;
+    }
+    if (q.progress === ACT2_STEP.NAME) {
+      const far = (t: OverworldTile) => Math.max(Math.abs(t.x - state.owX), Math.abs(t.y - state.owY));
+      const town = state.overworld.filter((t) => t.biome === 'settlement').sort((a, b) => far(a) - far(b))[0];
+      return town ? at(town.x, town.y) : null;
+    }
+    if (q.progress === ACT2_STEP.PYLON) {
+      const spire = state.overworld.find((o) => o.landmarkId === 'spindle_spire');
+      return spire ? at(spire.x, spire.y, 6) : null;
+    }
+    void hasHeart;
+    return null;
+  }
   if (q.kind === 'main') {
-    if (q.progress === MAIN_STEP.CHERUB) return null;
+    if (q.progress === MAIN_STEP.CHERUB) {
+      const spire = state.overworld.find((t) => t.landmarkId === 'spindle_spire');
+      return spire ? at(spire.x, spire.y, 5) : null;
+    }
     if (q.progress === MAIN_STEP.NAMES) {
       const tomb = getUnreadTombs(state).find((s) => isTombCharted(state, s));
-      return tomb ? at(tomb.historicSiteCoords!.x, tomb.historicSiteCoords!.y, 1) : null;
+      return tomb ? at(tomb.historicSiteCoords!.x, tomb.historicSiteCoords!.y, getSultanTombDepth(state, tomb.index)) : null;
     }
     const far = (t: OverworldTile) => Math.max(Math.abs(t.x - state.owX), Math.abs(t.y - state.owY));
     const town = state.overworld.filter((t) => t.biome === 'settlement').sort((a, b) => far(a) - far(b))[0];
@@ -6491,7 +6631,7 @@ export function getQuestPlace(state: TobGameState, q: TobQuest): QuestPlace | nu
   if (isQuestReady(q)) return at(q.homeX, q.homeY);
   if (q.kind === 'relic' && q.homeX !== undefined) {
     const s = state.sultans[q.targetSultanIdx ?? 0];
-    return s?.historicSiteCoords && isTombCharted(state, s) ? at(s.historicSiteCoords.x, s.historicSiteCoords.y, 1) : null;
+    return s?.historicSiteCoords && isTombCharted(state, s) ? at(s.historicSiteCoords.x, s.historicSiteCoords.y, getSultanTombDepth(state, s.index)) : null;
   }
   return at(q.placeX, q.placeY, q.placeDepth);
 }
@@ -6499,6 +6639,11 @@ export function getQuestPlace(state: TobGameState, q: TobQuest): QuestPlace | nu
 /** What the journal says is to be done now. */
 export function getQuestTask(state: TobGameState, q: TobQuest): string {
   if (q.kind === 'main') return describeMainStep(q.progress, getKnownNames(state).length);
+  if (q.kind === 'act2') {
+    const hasReg = state.player.inventory.some((i) => i.id === 'act2-regulator');
+    const hasHeart = state.player.inventory.some((i) => i.id === 'act2-filter-heart');
+    return describeAct2Step(q.progress, hasReg, hasHeart);
+  }
   if (q.completed || q.homeX === undefined || q.homeY === undefined || q.kind === 'errand') return q.description;
   const home = state.overworld[owIdxOf(q.homeX, q.homeY)]?.name ?? 'town';
   if (isQuestReady(q)) {
@@ -6563,7 +6708,8 @@ function noteSultanNames(state: TobGameState): void {
     const next = chartNextTomb(state);
     if (next) {
       const way = describeWay({ x: state.owX, y: state.owY }, next.historicSiteCoords!);
-      pushLog(state, `The next name lies under the ${next.historicSiteName}, ${way}.`, 'loot');
+      const nextDepth = getSultanTombDepth(state, next.index);
+      pushLog(state, `The next name lies on Stratum -${nextDepth} under the ${next.historicSiteName}, ${way}.`, 'loot');
     }
   }
 }
@@ -7494,6 +7640,16 @@ function completeQuest(state: TobGameState, q: TobQuest): TobQuest {
   return { ...q, progress: q.targetCount, completed: true };
 }
 
+/** Unlocks the Fourth Sultan's override name during Act II if not yet known. */
+function unlockFourthName(state: TobGameState, sourceLine: string): void {
+  if (state.fourthNameKnown) return;
+  const act2 = state.quests?.find((q) => q.kind === 'act2' && !q.completed);
+  if (!act2 || act2.progress !== ACT2_STEP.NAME) return;
+  state.fourthNameKnown = true;
+  pushLog(state, sourceLine, 'mutation');
+  state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'FOURTH NAME KNOWN', color: '#fde047' });
+}
+
 function checkQuestProgress(state: TobGameState): void {
   if (!state.quests) return;
   noteSultanNames(state);
@@ -7519,9 +7675,35 @@ function checkQuestProgress(state: TobGameState): void {
     if (q.kind === 'main') {
       if (progress === MAIN_STEP.NAMES && getUnreadTombs(state).length === 0) progress = MAIN_STEP.REPORT;
       else if (progress === MAIN_STEP.CHERUB && state.cherubBroken) progress = MAIN_STEP.WORD;
+    } else if (q.kind === 'act2') {
+      const hasReg = state.player.inventory.some((i) => i.id === 'act2-regulator');
+      const hasHeart = state.player.inventory.some((i) => i.id === 'act2-filter-heart');
+      if (progress === ACT2_STEP.PARTS && hasReg && hasHeart) {
+        progress = ACT2_STEP.NAME;
+        if (!state.player.inventory.some((i) => i.id === 'act2-fourth-slate') && !state.fourthNameKnown) {
+          state.player.inventory.push({
+            id: 'act2-fourth-slate',
+            name: 'Fourth-Reign Override Slate',
+            kind: 'relic',
+            glyph: '*',
+            color: '#c084fc',
+            weight: 1,
+            valueDrams: 35,
+            unidentified: true,
+            unidentifiedName: 'Corrupted Fourth-Reign Slate',
+            questId: ACT2_QUEST_ID,
+            description: 'A salt-corroded slate etched with the Fourth Sultan’s override cipher.',
+          });
+        }
+        pushLog(state, ACT2_WORDS.needName, 'mutation');
+      } else if (progress === ACT2_STEP.NAME && state.fourthNameKnown) {
+        progress = ACT2_STEP.PYLON;
+        pushLog(state, ACT2_WORDS.pylon, 'loot');
+      }
     } else if (q.kind === 'shrines') progress = shrineCount - (q.baseline ?? 0);
     else if (q.kind === 'relic') progress = relicCountFor(q);
     else if (q.kind === 'depth') {
+      if (q.id === ENDGAME_PYLON_QUEST_ID) return q;
       if (!q.contract) progress = Math.max(q.progress, state.depth);
       else if (state.owX === q.placeX && state.owY === q.placeY && state.viewMode === 'local' && state.depth >= (q.placeDepth ?? 1)) progress = q.targetCount;
     } else if (q.kind === 'fetch') progress = carriesQuestItem(state, q) ? 1 : 0;
@@ -9080,7 +9262,7 @@ function handleEnemyDeath(state: TobGameState, enemy: TobActor, killer?: TobActo
     state.groundItems.push(mythicBlade);
     state.victory = true;
     state.victoryDismissed = false;
-    state.victorySummary = `You shattered ${enemy.name} in the Stratum -5 Sultan Vault and claimed ${mythicBlade.name}. Under the floor, for the first time in living memory, water is running.`;
+    state.victorySummary = `You shattered ${enemy.name} in the Stratum -5 Sultan Vault; ${mythicBlade.name} lies on the sanctum floor. Under the floor, for the first time in living memory, water is running.`;
     state.cherubBroken = true;
     pushLog(
       state,
@@ -9098,6 +9280,9 @@ function handleEnemyDeath(state: TobGameState, enemy: TobActor, killer?: TobActo
     }
   }
   if (!creditedToPlayer) return;
+  if (enemy.isLegendary || enemy.name.includes('Chrome Pyramid')) {
+    unlockFourthName(state, `From the fallen ${enemy.name}, you recover the Fourth Sultan’s override name!`);
+  }
   const gainedXp = awardKillXp(state, enemy.xpReward);
   triggerCustomMealEffect(state, 'on_kill');
   pushLog(state, `The ${enemy.name} collapses! (+${gainedXp} XP)`, 'loot');
@@ -9864,6 +10049,10 @@ export function performWaterRitual(prev: TobGameState, npcId: string): TobGameSt
   }
   state.player.maxHp += 2;
   state.player.hp = Math.min(state.player.maxHp, state.player.hp + 4);
+  const ritualCount = state.enemies.filter((e) => e.waterRitualDone).length;
+  if (ritualCount >= 2) {
+    unlockFourthName(state, `Across shared water-bonds, ${npc.name} pieces together the Fourth Sultan’s override name for you!`);
+  }
 
   const ripples: string[] = [];
   if (npc.isLegendary) {
@@ -11118,9 +11307,10 @@ function takeNpcTurn(state: TobGameState, npc: TobActor): void {
     }
   }
 
-  if (targetActor && npc.aiRole === 'boss' && seesTarget && dist >= 2 && dist <= 7 && (npc.specialCooldown ?? 0) <= 0 && hasClearShot(state, npc, targetActor)) {
+  const bossMinDist = (npc.bossPhase ?? 1) >= 2 ? 1 : 2;
+  if (targetActor && npc.aiRole === 'boss' && seesTarget && dist >= bossMinDist && dist <= 7 && (npc.specialCooldown ?? 0) <= 0 && hasClearShot(state, npc, targetActor)) {
     npc.specialCooldown = (npc.bossPhase ?? 1) >= 2 ? 2 : 3;
-    fireEnemyBolt(state, npc, targetActor, 'Sultanic Lase Lance', 2, 6, 3, true);
+    fireEnemyBolt(state, npc, targetActor, 'Sultanic Lase Lance', 2, 6, 4, true);
     npc.energy -= 100;
     return;
   }
@@ -12009,12 +12199,7 @@ export function performMoveOrAttack(
 
   const tile = state.tiles[idxOf(nx, ny)];
   if (tile.isAscensionPylon) {
-    state.victory = true;
-    state.victoryDismissed = false;
-    state.victorySummary = `You activated the Spindle Ascension Pylon on Stratum -${state.depth} and rose above the salt-crusted heavens of Tob.`;
-    pushLog(state, 'ASCENSION! The Spindle Pylon locks onto your signal and lifts you into the upper firmament!', 'crit');
-    state.recentPopups.push({ x: nx, y: ny, text: 'ASCENDED!', color: '#fde047' });
-    state.pendingAudio.push('mutation');
+    state.pylonPromptOpen = true;
     return state;
   }
   if (tile.kind === 'shrine') {
@@ -12200,7 +12385,7 @@ export function performDropItem(prev: TobGameState, itemId: string): TobGameStat
     return state;
   }
   state.player.inventory = state.player.inventory.filter((it) => it.id !== itemId);
-  state.groundItems.push({ ...item, x: state.player.x, y: state.player.y });
+  state.groundItems.push({ ...item, x: state.player.x, y: state.player.y, droppedByPlayer: true });
   pushLog(state, `You set down ${item.unidentified ? item.unidentifiedName || 'a strange artifact' : item.name}.`, 'info');
   state.player.energy -= 100;
   advanceScheduler(state);
@@ -12299,7 +12484,7 @@ export function performPickup(prev: TobGameState): TobGameState {
     state.pendingAudio.push('pickup');
   } else {
     // Stolen or not, it is yours now: drop it again and nobody owns it.
-    const cleanItem: TobItem = { ...picked, x: undefined, y: undefined, ownerFaction: undefined, ownerLabel: undefined };
+    const cleanItem: TobItem = { ...picked, x: undefined, y: undefined, ownerFaction: undefined, ownerLabel: undefined, droppedByPlayer: undefined };
     state.player.inventory.push(cleanItem);
     pushLog(state, `Picked up ${cleanItem.name}.`, 'loot');
     state.pendingAudio.push('pickup');
@@ -13566,7 +13751,16 @@ function getAutoGatherTiles(state: TobGameState): Set<number> {
   }
   const tiles = new Set<number>();
   for (const [i, it] of top) {
-    if (state.explored[i] === 1 && !it.ownerFaction && it.kind !== 'limb' && getItemWeight(it) <= room) tiles.add(i);
+    if (
+      state.explored[i] === 1 &&
+      !it.ownerFaction &&
+      !it.droppedByPlayer &&
+      it.kind !== 'limb' &&
+      getItemWeight(it) <= room &&
+      !(state.autoLootSkipHeavy && isScrapJunk(it) && getItemWeight(it) >= 8)
+    ) {
+      tiles.add(i);
+    }
   }
   state.tiles.forEach((t, i) => {
     if (state.explored[i] === 1 && !top.has(i) && getHarvest(t)) tiles.add(i);
@@ -14602,6 +14796,9 @@ export function performExamineItem(prev: TobGameState, itemId: string): TobGameS
       `You examine the ${target.unidentifiedName || 'artifact'} (Roll ${outcome.rollTotal} vs DC ${outcome.difficulty}) and identify: ${target.name}! (+15 XP)`,
       'mutation'
     );
+    if (target.id === 'act2-fourth-slate') {
+      unlockFourthName(state, 'You decode the Fourth-Reign Override Slate — the Fourth Sultan’s name is yours!');
+    }
     state.pendingAudio.push('mutation');
   } else if (outcome.result === 'arc') {
     const dmg = absorbShock(state, state.player, outcome.arcDamage ?? 4);
@@ -14657,6 +14854,67 @@ export function performDisassembleItem(prev: TobGameState, itemId: string): TobG
     'system'
   );
   state.pendingAudio.push('pickup');
+  return state;
+}
+
+/** True for unmodded, identified, non-quest, non-utility mundane weapons and armor safe to bulk-scrap. */
+export function isScrapJunk(item: TobItem): boolean {
+  if (item.kind !== 'weapon' && item.kind !== 'armor') return false;
+  if (
+    item.questId ||
+    item.unidentified ||
+    item.isPickaxe ||
+    item.isVibro ||
+    item.recoilerKind ||
+    item.grantsExtraHands ||
+    item.lightSource ||
+    item.disguiseFaction ||
+    typeof item.sultanIdx === 'number'
+  ) {
+    return false;
+  }
+  return getItemMods(item).length === 0;
+}
+
+/** Bulk-scrap all mundane unequipped weapons/armor in the pack into Bits & salvage. */
+export function performScrapAllJunk(prev: TobGameState): TobGameState {
+  if (prev.gameOver) return prev;
+  const junk = prev.player.inventory.filter(isScrapJunk);
+  if (junk.length === 0) return prev;
+
+  const state = cloneForMutation(prev);
+  const locker = hydrateBitLocker(state.player.bitLocker);
+  const coproc = hasCybernetic(state.player, 'neural_coprocessor') ? 1 : 0;
+  let totalBits = 0;
+  for (const it of junk) {
+    const { bits: baseGain, tier, tierCount } = computeDisassembleYield(it.valueDrams);
+    totalBits += baseGain + coproc;
+    locker[tier] += tierCount;
+  }
+  const junkIds = new Set(junk.map((j) => j.id));
+  state.player.bitLocker = locker;
+  state.player.inventory = state.player.inventory.filter((i) => !junkIds.has(i.id));
+  state.player.bits = (state.player.bits ?? 0) + totalBits;
+  pushLog(
+    state,
+    `Scrapped ${junk.length} mundane item${junk.length === 1 ? '' : 's'} into +${totalBits} Bits & salvage.`,
+    'system'
+  );
+  state.pendingAudio.push('pickup');
+  return state;
+}
+
+/** Toggle whether Auto-Explore (O) skips heavy (>= 8#) mundane gear on the floor. */
+export function performToggleAutoLootFilter(prev: TobGameState): TobGameState {
+  const state = cloneForMutation(prev);
+  state.autoLootSkipHeavy = !prev.autoLootSkipHeavy;
+  pushLog(
+    state,
+    state.autoLootSkipHeavy
+      ? 'Auto-Loot: Light & Valuables (skipping heavy mundane gear >= 8#).'
+      : 'Auto-Loot: All (gathering all unowned gear).',
+    'system'
+  );
   return state;
 }
 
@@ -17067,10 +17325,10 @@ function spawnSultanVaultBoss(
     bodyParts: buildBodyParts(false),
     x: spot.x,
     y: spot.y,
-    hp: 145,
-    maxHp: 145,
+    hp: 195,
+    maxHp: 195,
     attrs: { str: 24, agi: 20, tou: 24, int: 18, wil: 20, ego: 20 },
-    baseAV: 9,
+    baseAV: 11,
     baseDV: 8,
     quickness: 110,
     energy: 0,
@@ -17084,8 +17342,8 @@ function spawnSultanVaultBoss(
       name: 'sultanic halberd',
       diceCount: 2,
       diceSides: 8,
-      basePV: 10,
-      maxPV: 14,
+      basePV: 13,
+      maxPV: 17,
     },
     inventory: [],
     waterDrams: 0,
@@ -17120,6 +17378,70 @@ export function performDismissVictory(prev: TobGameState): TobGameState {
   const state = cloneForMutation(prev);
   state.victoryDismissed = true;
   pushLog(state, 'You choose to remain in the deep strata. The cavern remembers your triumph.', 'system');
+  return state;
+}
+
+export function performDismissPylonPrompt(prev: TobGameState): TobGameState {
+  if (!prev.pylonPromptOpen) return prev;
+  const state = cloneForMutation(prev);
+  state.pylonPromptOpen = false;
+  return state;
+}
+
+/** Resolve the Ascension Pylon choice: re-key Tob's weir, ascend, or shatter the counterweight. */
+export function performResolvePylon(prev: TobGameState, choice: PylonEnding): TobGameState {
+  if (prev.gameOver) return prev;
+  const state = cloneForMutation(prev);
+  const act2 = state.quests?.find((q) => q.kind === 'act2' && !q.completed);
+  const canWeir = Boolean(
+    act2 &&
+      act2.progress >= ACT2_STEP.PYLON &&
+      state.player.inventory.some((i) => i.id === 'act2-regulator') &&
+      state.player.inventory.some((i) => i.id === 'act2-filter-heart') &&
+      state.fourthNameKnown
+  );
+
+  if (choice === 'weir') {
+    if (!canWeir) {
+      pushLog(state, 'Re-keying the weir requires the Regulator, the Filter-Heart, and the Fourth Name.', 'info');
+      return state;
+    }
+    const consumed = new Set(['act2-regulator', 'act2-filter-heart', 'act2-fourth-slate']);
+    state.player.inventory = state.player.inventory.filter((i) => !consumed.has(i.id));
+    state.pylonPromptOpen = false;
+    state.pylonEnding = 'weir';
+    state.victory = true;
+    state.victoryDismissed = false;
+    state.victorySummary =
+      'You fit the Chrome-Lined Regulator and Mycelial Filter-Heart into the Spindle Pylon and spoke the Fourth Name. Sweet, clear water rises in every cistern across Tob.';
+    state.quests = state.quests.map((q) =>
+      q.kind === 'act2' ? completeQuest(state, { ...q, progress: ACT2_STEP.DONE }) : q
+    );
+    settleLevelUps(state);
+    pushLog(state, 'THE WEIR HOLDS! Sweet water surges back up the Spindle shaft!', 'crit');
+    state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'WEIR RESTORED!', color: '#4ade80' });
+    state.pendingAudio.push('mutation');
+    return state;
+  }
+
+  state.pylonPromptOpen = false;
+  state.pylonEnding = choice;
+  state.victory = true;
+  state.victoryDismissed = false;
+  if (choice === 'ascend') {
+    state.victorySummary = `You activated the Spindle Ascension Pylon on Stratum -${state.depth} and rose above the salt-crusted heavens of Tob.`;
+    pushLog(state, 'ASCENSION! The Spindle Pylon locks onto your signal and lifts you into the upper firmament!', 'crit');
+    state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'ASCENDED!', color: '#fde047' });
+  } else {
+    state.victorySummary = `You shattered the Fourth Sultan’s counterweight on Stratum -${state.depth}, drowning the old chrome order in a wild, rising deep flood.`;
+    pushLog(state, 'THE DEEP FLOOD! The Pylon fractures, unleashing the untamed abyssal tide!', 'crit');
+    state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'COUNTERWEIGHT SHATTERED!', color: '#38bdf8' });
+  }
+  state.quests = state.quests.map((q) =>
+    q.kind === 'act2' && !q.completed ? completeQuest(state, { ...q, progress: ACT2_STEP.DONE }) : q
+  );
+  settleLevelUps(state);
+  state.pendingAudio.push('mutation');
   return state;
 }
 
@@ -17732,6 +18054,7 @@ export function performRitualBuySecret(prev: TobGameState, npcId: string): TobGa
   state.discoveredLoreIds = [...state.discoveredLoreIds, unseen.key];
   state.player.xp += 20;
   pushLog(state, `${npcPrev.name} whispers a secret (-50 rep, +20 XP): ${unseen.text}`, 'mutation');
+  unlockFourthName(state, `${npcPrev.name} also whispers the Fourth Sultan’s suppressed override name!`);
   settleLevelUps(state);
   state.pendingAudio.push('mutation');
   return state;
@@ -17810,6 +18133,32 @@ function applyLandmarkAndAbyssHooks(
         state.groundItems.push(createItemFromTemplate(state, cellTpl, pt.x, pt.y));
       }
     }
+    if (state.depth === 2) {
+      const act2 = state.quests?.find((q) => q.kind === 'act2' && !q.completed && q.progress === ACT2_STEP.PARTS);
+      const hasReg =
+        state.player.inventory.some((i) => i.id === 'act2-regulator') ||
+        state.groundItems.some((i) => i.id === 'act2-regulator');
+      if (act2 && !hasReg && floorCoords.length > 0) {
+        const spots = getReachableFloor(state, { x: state.player.x, y: state.player.y }, occupied);
+        const at = spots[Math.floor(spots.length * 0.75)] ?? spots[0];
+        if (at !== undefined) {
+          state.groundItems.push({
+            id: 'act2-regulator',
+            name: 'Chrome-Lined Regulator',
+            kind: 'relic',
+            glyph: '*',
+            color: '#38bdf8',
+            weight: 4,
+            valueDrams: 0,
+            questId: ACT2_QUEST_ID,
+            description: 'Corrosion-proof chrome valve assembly tuned to stabilize Tob’s deep weir.',
+            x: at % MAP_W,
+            y: Math.floor(at / MAP_W),
+          });
+          pushLog(state, 'A Chrome-Lined Regulator hums somewhere on Stratum -2 of The Rust Wells.', 'loot');
+        }
+      }
+    }
     pushLog(
       state,
       state.depth === 0
@@ -17831,6 +18180,32 @@ function applyLandmarkAndAbyssHooks(
       if (implants.length > 0 && floorCoords.length > 4) {
         const pt = pickOne(state, floorCoords);
         state.groundItems.push(createItemFromTemplate(state, pickOne(state, implants), pt.x, pt.y));
+      }
+    }
+    if (state.depth === 3) {
+      const act2 = state.quests?.find((q) => q.kind === 'act2' && !q.completed && q.progress === ACT2_STEP.PARTS);
+      const hasHeart =
+        state.player.inventory.some((i) => i.id === 'act2-filter-heart') ||
+        state.groundItems.some((i) => i.id === 'act2-filter-heart');
+      if (act2 && !hasHeart && floorCoords.length > 0) {
+        const spots = getReachableFloor(state, { x: state.player.x, y: state.player.y }, occupied);
+        const at = spots[Math.floor(spots.length * 0.75)] ?? spots[0];
+        if (at !== undefined) {
+          state.groundItems.push({
+            id: 'act2-filter-heart',
+            name: 'Mycelial Filter-Heart',
+            kind: 'relic',
+            glyph: '*',
+            color: '#4ade80',
+            weight: 3,
+            valueDrams: 0,
+            questId: ACT2_QUEST_ID,
+            description: 'Living fungal bio-core that purges iron-salt brine from deep aquifers.',
+            x: at % MAP_W,
+            y: Math.floor(at / MAP_W),
+          });
+          pushLog(state, 'A Mycelial Filter-Heart pulses somewhere in the sludge of Golgotha Pit Stratum -3.', 'loot');
+        }
       }
     }
     pushLog(

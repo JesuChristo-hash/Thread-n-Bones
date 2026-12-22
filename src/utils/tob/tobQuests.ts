@@ -17,9 +17,9 @@ export const MAIN_STEP = { ASK: 0, NAMES: 1, REPORT: 2, CHERUB: 3, WORD: 4, DONE
 /** Sultans with a tomb on the map. The fourth left no tomb, and the Cherub was never told their name. */
 export const NAMES_NEEDED = 3;
 /** Paid by the elder who hears the three names, ahead of the reward for finishing. */
-export const MAIN_NAMES_DRAMS = 60;
+export const MAIN_NAMES_DRAMS = 35;
 export const MAIN_NAMES_XP = 200;
-export const MAIN_REWARD_DRAMS = 150;
+export const MAIN_REWARD_DRAMS = 80;
 export const MAIN_REWARD_XP = 400;
 
 /** What each name spoken in the Cherub's hearing takes off it. */
@@ -36,8 +36,8 @@ export const MAIN_WORDS = {
       ? 'Not one name yet? Then the water is still falling. Look under the tombs, pilgrim, not in front of them.'
       : `${have === 1 ? 'One name' : 'Two names'} of three. Keep them behind your teeth. The water is still falling.`,
   names:
-    'Three. Do not say them here! Now listen. Every shaft in Tob that goes five strata down comes out in the same Sanctum, and the Cherub stands in the middle of it. Say the names where it can see you. A plate falls for each. Then break what is left.',
-  nagCherub: 'Five strata down, by any shaft you like. Say the names where it can see you, and then do not stand still.',
+    'Three. Do not say them here! Now listen. Go to Spindle Spire in the northeast mountains and take its shaft five strata down into the Sanctum, where the Cherub stands. Say the names where it can see you. A plate falls for each. Then break what is left.',
+  nagCherub: 'Five strata down beneath Spindle Spire. Say the names where the Cherub can see you, and then do not stand still.',
   word:
     'I notched the stick at dawn, and at noon the notch was under water. I went and did it again, because I am old and I do not trust noon. It is rising, pilgrim. Every town on the map will drink because of you. If you still want somewhere to go, Spindle Spire runs down as far as it runs up. Past the sixth stratum there is a pylon that answers to a hand.',
   after: 'We had to cut a new tally-stick. The old one was not long enough.',
@@ -49,11 +49,11 @@ export function describeMainStep(step: number, names: number): string {
     case MAIN_STEP.ASK:
       return 'The wells are dropping in every town. Ask any town elder why.';
     case MAIN_STEP.NAMES:
-      return `Recover the Sultan relics from under their tombs (Ω), one stratum down. Each has a name cut into it, and reading one shows you the way to the next tomb. ${names} of ${NAMES_NEEDED} names known.`;
+      return `Recover the Sultan relics from under their tombs (Ω). Each has a name cut into it, and reading one shows you the way to the next tomb. ${names} of ${NAMES_NEEDED} names known.`;
     case MAIN_STEP.REPORT:
       return 'You know all three names. Ask any town elder what they are for.';
     case MAIN_STEP.CHERUB:
-      return 'Go five strata down, by any shaft in Tob, and break the Chrome Cherub. Each name you know knocks a plate off it as soon as it sees you.';
+      return 'Go five strata down beneath Spindle Spire and break the Chrome Cherub. Each name you know knocks a plate off it as soon as it sees you.';
     case MAIN_STEP.WORD:
       return 'The Cherub is broken. Carry word to any town elder.';
     default:
@@ -68,6 +68,48 @@ export const MAIN_STEP_DONE = [
   'You learned what the names are for.',
   'You broke the Chrome Cherub.',
   'You carried word that the water is rising.',
+];
+
+// ----------------------------------------------------------------------------
+// Act II: The Souring Tide
+// ----------------------------------------------------------------------------
+export const ACT2_QUEST_ID = 'main-souring-tide';
+export const ACT2_QUEST_TITLE = 'The Souring Tide';
+export const ACT2_STEP = { PARTS: 0, NAME: 1, PYLON: 2, DONE: 3 } as const;
+export type PylonEnding = 'weir' | 'ascend' | 'flood';
+
+export const ACT2_WORDS = {
+  start:
+    'Wait—taste that. The rising cistern water is turning iron-red and brackish. The Cherub was not hoarding the aquifer; it was the regulator. To stabilize Tob’s weir without sealing it again, recover the Chrome-Lined Regulator from The Rust Wells (Stratum -2) and the Mycelial Filter-Heart from Golgotha Pit (Stratum -3).',
+  needName:
+    'Both parts are in hand, along with a Corrupted Fourth-Reign Slate. Re-keying the weir demands the Fourth Sultan’s override name: decode the slate (Examine in Pack), share water/secrets with two factions, or claim it from a Legendary foe or Chrome Pyramid.',
+  pylon:
+    'You hold the Fourth Name, the Regulator, and the Filter-Heart. Descend beneath Spindle Spire past Stratum -6 and touch the Ascension Pylon to decide Tob’s fate.',
+};
+
+export function describeAct2Step(step: number, hasRegulator: boolean, hasFilterHeart: boolean): string {
+  switch (step) {
+    case ACT2_STEP.PARTS: {
+      const need: string[] = [];
+      if (!hasRegulator) need.push('Chrome-Lined Regulator (The Rust Wells, Stratum -2)');
+      if (!hasFilterHeart) need.push('Mycelial Filter-Heart (Golgotha Pit, Stratum -3)');
+      return need.length > 0
+        ? `The rising water is souring. Recover: ${need.join(' & ')}.`
+        : 'Both parts recovered.';
+    }
+    case ACT2_STEP.NAME:
+      return 'Learn the Fourth Sultan’s override name: Examine the Corrupted Fourth-Reign Slate (INT/Tinker), share water/secrets with 2 factions, or slay a Legendary foe / Chrome Pyramid.';
+    case ACT2_STEP.PYLON:
+      return 'Descend beneath Spindle Spire past Stratum -6 and use the Ascension Pylon to re-key the weir, ascend, or shatter the counterweight.';
+    default:
+      return 'The souring tide is settled.';
+  }
+}
+
+export const ACT2_STEP_DONE = [
+  'You recovered the Regulator from The Rust Wells and the Filter-Heart from Golgotha Pit.',
+  'You uncovered the Fourth Sultan’s override name.',
+  'You reached the Ascension Pylon beneath Spindle Spire.',
 ];
 
 // ----------------------------------------------------------------------------

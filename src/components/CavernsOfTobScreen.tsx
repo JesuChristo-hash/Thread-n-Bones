@@ -87,6 +87,9 @@ import {
   performUseAbility,
   performUseOrEquipItem,
   performDisassembleItem,
+  isScrapJunk,
+  performScrapAllJunk,
+  performToggleAutoLootFilter,
   performExamineItem,
   performFireMissile,
   performModItem,
@@ -181,6 +184,8 @@ import {
   performUninstallCybernetic,
   isActorThermallyDetected,
   performDismissVictory,
+  performDismissPylonPrompt,
+  performResolvePylon,
   TINKER_RECIPES,
   getMutationRank,
   getNpcProfile,
@@ -312,7 +317,7 @@ import {
   getOverworldArtKey,
   OverworldArtView,
 } from '../utils/tob/tobOverworldArt';
-import { CONTRACT_ABANDON_REP, CONTRACT_KIND_LABELS, MAIN_STEP, MAIN_STEP_DONE, MAX_OPEN_CONTRACTS, describeWay } from '../utils/tob/tobQuests';
+import { ACT2_STEP, ACT2_STEP_DONE, CONTRACT_ABANDON_REP, CONTRACT_KIND_LABELS, MAIN_STEP, MAIN_STEP_DONE, MAX_OPEN_CONTRACTS, PylonEnding, describeWay } from '../utils/tob/tobQuests';
 import type { OverworldBiome } from '../utils/tobEngine';
 import {
   drawLocalGroundItemOnCanvas,
@@ -1892,6 +1897,12 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         return;
       }
 
+      if (game.pylonPromptOpen) {
+        e.preventDefault();
+        if (e.key === 'Escape') applyUpdate((prev) => performDismissPylonPrompt(prev));
+        return;
+      }
+
       if (showControlsGuide) return;
 
       if (game.viewMode === 'local' && !showPauseMenu && !showInventory && !showFactions && !showJournal && !showSkills && !showLog && !showCampfire && !showNook) {
@@ -2406,6 +2417,51 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     applyUpdate,
     beginTargeting,
   , keymap, showRemap, bindingAction, saveKeymap, showDestinations, travelTo, takeStairs, autoAttacking, targetingVerb, toggleAutoAttack, triggerChargeVerb, triggerJukeVerb, triggerDisarmVerb]);
+
+  // Clear lingering button focus when all modals close so Enter/Space drive the game cleanly.
+  useEffect(() => {
+    if (phase !== 'PLAYING') return;
+    const anyModal =
+      showPauseMenu ||
+      showInventory ||
+      showFactions ||
+      showJournal ||
+      showSkills ||
+      showLog ||
+      showCampfire ||
+      showNook ||
+      showBand ||
+      showControlsGuide ||
+      showRemap ||
+      showDestinations ||
+      showFirstTips ||
+      Boolean(game.activeTalkNpcId) ||
+      Boolean(game.activeTradeNpcId) ||
+      Boolean(game.openContainer) ||
+      Boolean(game.pylonPromptOpen);
+    if (!anyModal && document.activeElement instanceof HTMLButtonElement) {
+      document.activeElement.blur();
+    }
+  }, [
+    phase,
+    showPauseMenu,
+    showInventory,
+    showFactions,
+    showJournal,
+    showSkills,
+    showLog,
+    showCampfire,
+    showNook,
+    showBand,
+    showControlsGuide,
+    showRemap,
+    showDestinations,
+    showFirstTips,
+    game.activeTalkNpcId,
+    game.activeTradeNpcId,
+    game.openContainer,
+    game.pylonPromptOpen,
+  ]);
 
   /** How the thing being aimed flies, or null when nothing that flies is being aimed. */
   const aimStyle = targetingMissile ? 'bolt' : targetingAbility === 'light_manipulation' ? 'beam' : targetingGrenadeId ? 'lob' : null;
@@ -6173,15 +6229,100 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
             </div>
           )}
 
+          {/* Ascension Pylon 3-Choice Modal (Act II Climax) */}
+          {game.pylonPromptOpen && !game.gameOver && (() => {
+            const act2 = (game.quests ?? []).find((q) => q.kind === 'act2' && !q.completed);
+            const canWeir = Boolean(
+              act2 &&
+                act2.progress >= ACT2_STEP.PYLON &&
+                p.inventory.some((i) => i.id === 'act2-regulator') &&
+                p.inventory.some((i) => i.id === 'act2-filter-heart') &&
+                game.fourthNameKnown
+            );
+            const choose = (c: PylonEnding) => applyUpdate((prev) => performResolvePylon(prev, c));
+            return (
+              <div className="absolute inset-0 bg-black/80 flex items-center justify-center z-20 p-3">
+                <div className="w-[520px] bg-[#08151b] border-2 border-[#38bdf8] p-5 shadow-2xl space-y-3">
+                  <div className="flex items-center justify-between border-b border-[#1b3d4a] pb-2">
+                    <span className="text-sm font-bold uppercase tracking-[0.2em] text-[#7dd3fc]">
+                      Ascension Pylon · Stratum -{game.depth}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => applyUpdate((prev) => performDismissPylonPrompt(prev))}
+                      className="text-xs font-bold text-[#9ab7be] hover:text-white cursor-pointer"
+                    >
+                      [ESC]
+                    </button>
+                  </div>
+                  <p className="text-xs text-[#cfe3e8] leading-relaxed">
+                    The Fourth Sultan’s counterweight hums in the dark, balancing Tob’s deep aquifer against the upper firmament.
+                  </p>
+                  <div className="space-y-2">
+                    <button
+                      type="button"
+                      disabled={!canWeir}
+                      onClick={() => choose('weir')}
+                      className={`w-full text-left p-2.5 border ${
+                        canWeir
+                          ? 'bg-[#0b241b] hover:bg-[#12382b] border-[#4ade80] text-[#bbf7d0] cursor-pointer'
+                          : 'bg-[#081216] border-[#1f3b44] text-[#5c7d85] cursor-not-allowed'
+                      }`}
+                    >
+                      <div className="text-xs font-bold uppercase tracking-wider">1. Re-key the Weir (Save Tob)</div>
+                      <div className="text-[11px] mt-0.5">
+                        {canWeir
+                          ? 'Fit the Regulator & Filter-Heart and speak the Fourth Name. Sweet water rises forever.'
+                          : 'Requires Chrome-Lined Regulator, Mycelial Filter-Heart, and the Fourth Name.'}
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => choose('ascend')}
+                      className="w-full text-left p-2.5 border bg-[#1f1b0a] hover:bg-[#2e2810] border-[#facc15] text-[#fef08a] cursor-pointer"
+                    >
+                      <div className="text-xs font-bold uppercase tracking-wider">2. Ride the Spindle Beam (Ascend)</div>
+                      <div className="text-[11px] mt-0.5 text-[#e6dc9c]">
+                        Lock onto the Spindle signal and rise above the salt-crusted heavens of Tob.
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => choose('flood')}
+                      className="w-full text-left p-2.5 border bg-[#0d1c2b] hover:bg-[#142c44] border-[#38bdf8] text-[#bae6fd] cursor-pointer"
+                    >
+                      <div className="text-xs font-bold uppercase tracking-wider">3. Shatter the Counterweight (The Deep Flood)</div>
+                      <div className="text-[11px] mt-0.5 text-[#9fd3f0]">
+                        Break the fourth Sultan’s machine completely, drowning the old chrome order in a wild tide.
+                      </div>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
           {/* Death Overlay */}
           {game.victory && !game.victoryDismissed && !game.gameOver && (
             <div className="absolute inset-0 bg-black/80 flex items-center justify-center z-20">
               <div className="w-[480px] bg-[#09161b] border-2 border-[#facc15] p-6 text-center shadow-2xl">
                 <div className="text-xs tracking-[0.28em] text-[#fde047] uppercase mb-1">
-                  {game.victorySummary?.includes('Ascension Pylon') ? 'Spindle Ascension' : 'Stratum -5 Sanctum Cleared'}
+                  {game.pylonEnding === 'weir'
+                    ? 'The Souring Tide · Restored'
+                    : game.pylonEnding === 'flood'
+                      ? 'The Souring Tide · Unbound'
+                      : game.pylonEnding === 'ascend' || game.victorySummary?.includes('Ascension Pylon')
+                        ? 'Spindle Ascension'
+                        : 'Stratum -5 Sanctum Cleared'}
                 </div>
                 <div className="text-2xl font-bold text-[#fef08a] tracking-[0.12em] mb-3">
-                  {game.victorySummary?.includes('Ascension Pylon') ? 'RISEN FROM TOB' : 'SULTAN VAULT CONQUERED'}
+                  {game.pylonEnding === 'weir'
+                    ? 'THE WEIR HOLDS'
+                    : game.pylonEnding === 'flood'
+                      ? 'THE DEEP FLOOD'
+                      : game.pylonEnding === 'ascend' || game.victorySummary?.includes('Ascension Pylon')
+                        ? 'RISEN FROM TOB'
+                        : 'SULTAN VAULT CONQUERED'}
                 </div>
                 <div className="text-sm text-[#e4f1f3] mb-4">
                   {game.victorySummary || 'The Chrome Cherub lies shattered and the Vault of Tob is yours.'}
@@ -7436,6 +7577,27 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                         Quests
                       </div>
                       <div className="flex-1 overflow-y-auto p-3 space-y-2">
+                        {(() => {
+                          const act2 = quests.find((q) => q.kind === 'act2');
+                          if (!act2) return null;
+                          return (
+                            <div className={`p-2.5 border ${act2.completed ? 'bg-[#0b241b]/80 border-[#4ade80]/60' : 'bg-[#0d1924] border-[#38bdf8]/60'}`}>
+                              <div className="flex items-center justify-between gap-2">
+                                <span className={`text-xs font-bold ${act2.completed ? 'text-[#86efac]' : 'text-[#38bdf8]'}`}>
+                                  {act2.title}
+                                </span>
+                                <span className="text-[10px] uppercase tracking-wider text-[#7dd3fc] shrink-0">
+                                  Act II{act2.completed ? ' · done' : ''}
+                                </span>
+                              </div>
+                              {ACT2_STEP_DONE.slice(0, act2.progress).map((line) => (
+                                <div key={line} className="text-[10px] leading-snug text-[#7aa89e] mt-1">✓ {line}</div>
+                              ))}
+                              <div className="text-[11px] leading-snug text-[#e2f1f8] mt-1">{getQuestTask(game, act2)}</div>
+                              {questFooter(act2)}
+                            </div>
+                          );
+                        })()}
                         {mainQuest && (
                           <div className={`p-2.5 border ${mainQuest.completed ? 'bg-[#0b241b]/80 border-[#4ade80]/60' : 'bg-[#191607] border-[#fde047]/60'}`}>
                             <div className="flex items-center justify-between gap-2">
@@ -8139,9 +8301,44 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                         {paneHead(
                           'Pack',
                           invPane === 'pack',
-                          <span className="normal-case tracking-normal font-normal text-[#7fa4ad]">
-                            {p.inventory.length} items · {carryWt}/{carryCap}#
-                          </span>
+                          (() => {
+                            const junkCount = p.inventory.filter(isScrapJunk).length;
+                            return (
+                              <span className="flex items-center gap-2 normal-case tracking-normal font-normal text-[#7fa4ad]">
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    applyUpdate((prev) => performToggleAutoLootFilter(prev));
+                                  }}
+                                  title="Toggle whether Auto-Explore (O) skips heavy (>= 8#) mundane armor & weapons"
+                                  className={`px-1.5 py-0.5 border text-[10px] font-bold cursor-pointer ${
+                                    game.autoLootSkipHeavy
+                                      ? 'bg-[#102b35] border-[#38bdf8]/60 text-[#7dd3fc]'
+                                      : 'bg-[#08151a] border-[#1f444f] text-[#7fa4ad] hover:text-[#cfe3e8]'
+                                  }`}
+                                >
+                                  Auto-Loot: {game.autoLootSkipHeavy ? 'Light' : 'All'}
+                                </button>
+                                {junkCount > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      applyUpdate((prev) => performScrapAllJunk(prev));
+                                    }}
+                                    title="Scrap all unmodded, identified, non-relic, non-quest gear in pack (spares relics, quests, unidentified, modded & utility items)"
+                                    className="px-1.5 py-0.5 bg-[#20132e] hover:bg-[#2f1c45] border border-[#c084fc]/60 text-[10px] font-bold text-[#e9d5ff] cursor-pointer"
+                                  >
+                                    Scrap Junk ({junkCount})
+                                  </button>
+                                )}
+                                <span>
+                                  {p.inventory.length} items · {carryWt}/{carryCap}#
+                                </span>
+                              </span>
+                            );
+                          })()
                         )}
                         <div className="flex-1 min-h-0 overflow-y-auto py-1" data-pack-list="1">
                           {packRows.length === 0 && <div className="px-3 py-2 text-xs text-[#5d828a] italic">Your pack is empty.</div>}

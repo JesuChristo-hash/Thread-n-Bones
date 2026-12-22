@@ -265,7 +265,7 @@ export const PHASE11_ARMOR_PARITY: Phase11ArmorTemplate[] = [
     dv: 1,
     weight: 4,
     valueDrams: 125,
-    minDepth: 4,
+    minDepth: 5,
     lootTags: ['armor', 'tech'],
     description: 'Faceted emerald-steel helm balanced for unobstructed footwork; the visor widens your read of a feint (+1 DV).',
   },
@@ -341,7 +341,7 @@ export const PHASE11_ARMOR_PARITY: Phase11ArmorTemplate[] = [
     dv: 0,
     weight: 9,
     valueDrams: 145,
-    minDepth: 4,
+    minDepth: 5,
     lootTags: ['armor', 'tech'],
     description: 'Overlapping crysteel scales sewn into reinforced canvas—solid defense with zero dodge drag, and the lightest 5 AV coat there is.',
   },
@@ -711,7 +711,7 @@ export function computeLootWeight(tpl: LootTemplateLike, opts: LootWeightOptions
   if (mode === 'merchant') {
     if (tpl.minDepth > depth || (tpl.kind === 'waterskin' && !tpl.vesselKind) || tpl.kind === 'ammo') return 0;
   } else if (mode === 'cache') {
-    if (tpl.minDepth > depth + 2) return 0;
+    if (tpl.minDepth > depth + 1) return 0;
     const minCacheDepth = Math.min(2, depth);
     if (tpl.minDepth < minCacheDepth && rarity !== 'vault' && !tpl.dataDiskRecipeId) return 0;
     const cacheEligible =
@@ -805,8 +805,8 @@ export interface FloorLootBudget {
  */
 export const FLOOR_LOOT_BUDGETS: Record<FloorLootProfile, FloorLootBudget> = {
   settlement: { looseMin: 1, looseMax: 2, containerMin: 0, containerMax: 0 },
-  standard: { looseMin: 2, looseMax: 3, containerMin: 1, containerMax: 3 },
-  ruins: { looseMin: 3, looseMax: 5, containerMin: 1, containerMax: 2 },
+  standard: { looseMin: 1, looseMax: 2, containerMin: 1, containerMax: 2 },
+  ruins: { looseMin: 2, looseMax: 3, containerMin: 1, containerMax: 2 },
 };
 
 export interface FloorLootContext {

@@ -25,6 +25,7 @@ import {
   getTownRepairQuote,
   isPlayerOathbreaker,
   isTownElder,
+  isElderWaitingOnErrand,
   isSkillUnlockable,
   performNpcService,
   performOpenTrade,
@@ -116,6 +117,7 @@ export const TobTalkCard: React.FC<Props> = ({ game, npc, applyUpdate, onClose, 
     main.push({
       key: 'main',
       label: `Ask about ${MAIN_QUEST_TITLE}`,
+      note: isElderWaitingOnErrand(game, npc) ? 'finish errand first' : undefined,
       color: '#fde047',
       run: () => {
         setSaid(null);
