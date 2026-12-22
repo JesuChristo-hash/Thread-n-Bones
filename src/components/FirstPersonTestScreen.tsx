@@ -6040,13 +6040,17 @@ export default function FirstPersonTestScreen({
         const remRes = nachtSessionRef.current.ammo[wid]?.reserve ?? 0;
         if (remRes > 0) {
           w.overheated = true;
-          w.manualVent = true;
+          w.manualVent = !def.usesOverheat;
           w.overheatDuration = reloadSec;
           w.overheatTimer = reloadSec;
           try {
             ChiptuneAudio.playArcLanceOverheat?.(def.reloadPitch, 0.96);
           } catch {}
-          showWhisper(`${dispName} // RELOADING (${reloadSec.toFixed(1)}s)`, 1300, 'DEFAULT');
+          if (!def.usesOverheat) {
+            showWhisper(`${dispName} // RELOADING (${reloadSec.toFixed(1)}s)`, 1300, 'DEFAULT');
+          } else {
+            showWhisper(`${dispName} // THERMAL OVERLOAD (${reloadSec.toFixed(1)}s)`, 2000, 'CRITICAL');
+          }
         } else {
           w.overheated = false;
           w.manualVent = false;
@@ -8881,7 +8885,16 @@ export default function FirstPersonTestScreen({
                 try {
                   ChiptuneAudio.playArcLanceCoolComplete?.(doneDef.reloadPitch);
                 } catch {}
-                showWhisper(`${getNachtWeaponDisplayName(ns, doneWid)} // MAGAZINE LOADED`, 1200, 'DEFAULT');
+                const disp = getNachtWeaponDisplayName(ns, doneWid);
+                showWhisper(
+                  !doneDef.usesOverheat
+                    ? `${disp} // MAGAZINE LOADED`
+                    : wasManual
+                      ? `${disp} // CAPACITOR PURGED`
+                      : `${disp} // COOLED & READY`,
+                  1200,
+                  'DEFAULT'
+                );
               } else {
                 w.charge = w.maxCharge;
                 w.recoil = Math.max(w.recoil, 0.20);
