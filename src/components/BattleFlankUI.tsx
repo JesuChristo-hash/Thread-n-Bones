@@ -909,7 +909,7 @@ export const RitualCardDeck: React.FC<RitualCardDeckProps> = ({
   };
 
   return (
-    <div className="group/deck relative flex flex-col items-center">
+    <div data-draw-pile={glyphAlt} className="group/deck relative flex flex-col items-center">
       {/* Grounded Card Stack Footprint */}
       <div className="relative w-[84px] h-[119px] sm:w-[88px] sm:h-[125px]">
         {/* Deep Grounded Tabletop Cast Shadow (masked to exact ragged card silhouette) */}

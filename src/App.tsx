@@ -156,6 +156,7 @@ import {
 // --- Built-in Chiptune Audio Synthesizer ---
 
 
+import { forgetDealt } from './utils/cardFlights';
 import { ChiptuneAudio, playSound, getAudioEngine, type SoundEffectType } from './audio/ChiptuneAudio';
 import {
   writeMegastructureLock,
@@ -2462,6 +2463,11 @@ export default function App() {
     }
   }, [screen, audioEnabled, archive, isBossMatch, bossState.type, bossState.ritualEndedVoluntarily, bossPhase, smokePhase, showContinueModal, isLossSequenceActive, dungeonSession?.mode]);
 
+  // Every duel deals its opening hand afresh; the Seeker's search is only a pause within one
+  useEffect(() => {
+    if (screen !== 'DUEL' && screen !== 'EVENT_HOARDER_SEARCH') forgetDealt();
+  }, [screen]);
+
   // Wake suspended AudioContext on first user interaction so Main Menu BGM starts cleanly
   useEffect(() => {
     if (!audioEnabled || screen !== 'SPLASH') return;
@@ -4674,6 +4680,7 @@ export default function App() {
         <DuelScreen
           ctx={{
             activeAttacker,
+            smokePhase,
             activeDefendingLane,
             activeItemVfx,
             activeTotem,

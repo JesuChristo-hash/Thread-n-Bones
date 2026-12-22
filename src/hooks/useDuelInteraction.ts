@@ -3,6 +3,7 @@ import { getSacrificeBones, isCardNamed } from '../engine/gameRules';
 import type { VowId } from '../utils/seededRng';
 import { CardDef, Totem, GamePhase, ScreenState, RunStats, BossCombatState, TOKEN_SQUIRREL, TOKEN_RABBIT, TOKEN_CHIME, TOKEN_DAM, ALL_CARD_LOOKUP, CARD_FLAMING_SKELETON, ItemId, ALL_ITEMS, cloneCard, transformAmorphous, applyPlayerTotem, getCardDisplayName, getSigilDisplayName, cardMatchesTribe } from '../data/gameData';
 import { ChiptuneAudio } from '../audio/ChiptuneAudio';
+import { captureHandCard, fromLane, noteOrigin, PLAY_FLIGHT_MS } from '../utils/cardFlights';
 
 export interface DuelInteractionCtx {
   activeTotem: Totem;
@@ -655,6 +656,7 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
               returned.attack = (existingCard.attack || 0) + 1;
               returned.health = (existingCard.health || 0) + 1;
             }
+            fromLane(returned, laneIndex);
             setHand(prev => [...prev, applyPlayerTotem(transformAmorphous(returned, duelRngRef.current), activeTotem)]);
             addLog(`${getCardDisplayName(existingCard.name)} returned to hand (Undying)!`);
           } else if (existingCard.sigils.includes('Pack-Animal')) {
@@ -699,7 +701,7 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
       const playedCard = cloneCard(cardToPlay, ouroborosBuffs);
       if (!playedCard.id) playedCard.id = `card-${Date.now()}-${Math.random()}`;
       (playedCard as any).masterId = (cardToPlay as any).masterId || cardToPlay.id;
-      triggerSummonWipe(playedCard.id);
+      noteOrigin(playedCard.id, captureHandCard(activeHandIndex));
 
       if (playedCard.name.startsWith("Red ")) {
         playedCard.wasPlayedThisDuel = true;
@@ -731,13 +733,14 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
       setSelectedHandIndex(null);
       setBackupState(null);
       setSacrificedUnkillableCardIds([]);
-      triggerSfx('play');
+      window.setTimeout(() => triggerSfx('play'), PLAY_FLIGHT_MS - 10);
       addLog(`Played ${getCardDisplayName(playedCard.name)} in lane ${laneIndex + 1}.`);
 
       // On-play sigil triggers
       if (playedCard.sigils.includes('Fecundity')) {
         const fecundityCopy = cloneCard(playedCard, ouroborosBuffs);
         fecundityCopy.sigils = fecundityCopy.sigils.filter(s => s !== 'Fecundity');
+        fromLane(fecundityCopy, laneIndex, PLAY_FLIGHT_MS);
         setHand(prev => [...prev, applyPlayerTotem(fecundityCopy, activeTotem)]);
         addLog(`${getCardDisplayName(playedCard.name)} duplicated into your hand!`);
       }
@@ -747,11 +750,13 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
         extraSigils.forEach(s => {
           if (!rabbit.sigils.includes(s)) rabbit.sigils.push(s);
         });
+        fromLane(rabbit, laneIndex, PLAY_FLIGHT_MS);
         setHand(prev => [...prev, applyPlayerTotem(rabbit, activeTotem)]);
         addLog(`A Rabbit emerged from the Coneygree into your hand!${extraSigils.length > 0 ? ` (Inherited [${extraSigils.map(getSigilDisplayName).join(', ')}])` : ''}`);
       }
       if (playedCard.sigils.includes('Ant Spawner')) {
         const ant = cloneCard(ALL_CARD_LOOKUP['Worker Ant']);
+        fromLane(ant, laneIndex, PLAY_FLIGHT_MS);
         setHand(prev => [...prev, applyPlayerTotem(ant, activeTotem)]);
         addLog("A Drone Ant scurried into your hand!");
       }
@@ -766,7 +771,7 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
             extraSigils.forEach(s => {
               if (!chime.sigils.includes(s)) chime.sigils.push(s);
             });
-            triggerSummonWipe(chime.id);
+            fromLane(chime, laneIndex, PLAY_FLIGHT_MS);
             return applyPlayerTotem(chime, activeTotem);
           };
           if (laneIndex > 0 && !nextBoard[laneIndex - 1]) {
@@ -789,7 +794,7 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
             extraSigils.forEach(s => {
               if (!dam.sigils.includes(s)) dam.sigils.push(s);
             });
-            triggerSummonWipe(dam.id);
+            fromLane(dam, laneIndex, PLAY_FLIGHT_MS);
             return applyPlayerTotem(dam, activeTotem);
           };
           if (laneIndex > 0 && !nextBoard[laneIndex - 1]) {
@@ -877,6 +882,8 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
     const cardToPlay = hand[cardIndex];
     if (!cardToPlay) return;
 
+    // The dragged card is gone by the time the sacrifices are paid, so remember where it was let go
+    const takeOff = captureHandCard(cardIndex);
     const reqBlood = cardToPlay.cost || 0;
     const reqBones = cardToPlay.boneCost || 0;
 
@@ -1029,6 +1036,7 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
           returned.attack = (existingCard.attack || 0) + 1;
           returned.health = (existingCard.health || 0) + 1;
         }
+        fromLane(returned, laneIdx);
         returnedToHand.push(applyPlayerTotem(transformAmorphous(returned, duelRngRef.current), activeTotem));
         addLog(`${getCardDisplayName(existingCard.name)} returned to hand (Undying)!`);
       } else if (existingCard.sigils.includes('Pack-Animal')) {
@@ -1137,7 +1145,7 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
     const playedCard = cloneCard(cardToPlay, ouroborosBuffs + batchOuroborosInc);
     if (!playedCard.id) playedCard.id = `card-${Date.now()}-${Math.random()}`;
     (playedCard as any).masterId = (cardToPlay as any).masterId || cardToPlay.id;
-    triggerSummonWipe(playedCard.id);
+    noteOrigin(playedCard.id, takeOff);
 
     if (playedCard.name.startsWith("Red ")) {
       playedCard.wasPlayedThisDuel = true;
@@ -1172,7 +1180,7 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
         chime.artUrl = `${import.meta.env.BASE_URL || './'}assets/cardart/chime${variant}.png`;
         chime.id = `chime-${Date.now()}-${Math.random()}`;
         extraSigils.forEach(s => { if (!chime.sigils.includes(s)) chime.sigils.push(s); });
-        triggerSummonWipe(chime.id);
+        fromLane(chime, dropLane, PLAY_FLIGHT_MS);
         return applyPlayerTotem(chime, activeTotem);
       };
       if (dropLane > 0 && !updatedBoard[dropLane - 1]) updatedBoard[dropLane - 1] = createChime(2);
@@ -1185,7 +1193,7 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
         const dam = cloneCard(TOKEN_DAM);
         dam.id = `dam-${Date.now()}-${Math.random()}`;
         extraSigils.forEach(s => { if (!dam.sigils.includes(s)) dam.sigils.push(s); });
-        triggerSummonWipe(dam.id);
+        fromLane(dam, dropLane, PLAY_FLIGHT_MS);
         return applyPlayerTotem(dam, activeTotem);
       };
       if (dropLane > 0 && !updatedBoard[dropLane - 1]) updatedBoard[dropLane - 1] = createDam();
@@ -1199,19 +1207,19 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
     if (playedCard.sigils.includes('Fecundity')) {
       const fecundityCopy = cloneCard(playedCard, ouroborosBuffs + batchOuroborosInc);
       fecundityCopy.sigils = fecundityCopy.sigils.filter(s => s !== 'Fecundity');
-      extraHandAdds.push(applyPlayerTotem(fecundityCopy, activeTotem));
+      extraHandAdds.push(applyPlayerTotem(fromLane(fecundityCopy, dropLane, PLAY_FLIGHT_MS), activeTotem));
       addLog(`${getCardDisplayName(playedCard.name)} duplicated into your hand!`);
     }
     if (playedCard.sigils.includes('Rabbit Hole')) {
       const extraSigils = playedCard.sigils.filter(s => s !== 'Rabbit Hole');
       const rabbit = cloneCard(TOKEN_RABBIT);
       extraSigils.forEach(s => { if (!rabbit.sigils.includes(s)) rabbit.sigils.push(s); });
-      extraHandAdds.push(applyPlayerTotem(rabbit, activeTotem));
+      extraHandAdds.push(applyPlayerTotem(fromLane(rabbit, dropLane, PLAY_FLIGHT_MS), activeTotem));
       addLog(`A Rabbit emerged from the Coneygree into your hand!${extraSigils.length > 0 ? ` (Inherited [${extraSigils.map(getSigilDisplayName).join(', ')}])` : ''}`);
     }
     if (playedCard.sigils.includes('Ant Spawner')) {
       const ant = cloneCard(ALL_CARD_LOOKUP['Worker Ant']);
-      extraHandAdds.push(applyPlayerTotem(ant, activeTotem));
+      extraHandAdds.push(applyPlayerTotem(fromLane(ant, dropLane, PLAY_FLIGHT_MS), activeTotem));
       addLog("A Drone Ant scurried into your hand!");
     }
 
@@ -1219,7 +1227,7 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
     setSelectedHandIndex(null);
     setBackupState(null);
     setSacrificedUnkillableCardIds([]);
-    triggerSfx('play');
+    window.setTimeout(() => triggerSfx('play'), PLAY_FLIGHT_MS - 10);
     addLog(`Played ${getCardDisplayName(playedCard.name)} in lane ${dropLane + 1}.`);
 
     if (!enemyBoard[dropLane]) {
@@ -1584,6 +1592,7 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
         if (duelRngRef.current() < 0.5) {
           triggerItemVfx('magical_hat_rabbit', undefined, 860);
           const rab = cloneCard(TOKEN_RABBIT);
+          noteOrigin(rab.id, null);
           setHand(prev => [...prev, rab]);
           addLog("You reach into the Magical Hat... and pull out a Rabbit!");
         } else {
@@ -1822,6 +1831,7 @@ export function useDuelInteraction(ctx: DuelInteractionCtx) {
           setHand(prev => {
             const count = prev.length;
             const rabbits = Array.from({ length: count }, () => cloneCard(TOKEN_RABBIT));
+            rabbits.forEach(r => noteOrigin(r.id, null));
             addLog(`You rolled a 5! Your entire hand turns into ${count} Rabbits!`);
             return rabbits;
           });

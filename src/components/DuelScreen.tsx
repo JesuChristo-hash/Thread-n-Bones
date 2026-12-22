@@ -5,6 +5,7 @@ import EvolutionReveal, { type EvolutionPair } from './EvolutionReveal';
 import DuelTelemetryBanner, { BloodBankVessel, BoneOssuaryPlaque } from './DuelTelemetryBanner';
 import BloodRunnelGauge from './BloodRunnelGauge';
 import { TribeAttackVfx, type TribeStrikeEvent } from './TribeAttackVfx';
+import { HandFlight, LaneFlight, useHandGlide } from './CardFlight';
 import BrittleShatter, { type ShatterEvent } from './BrittleShatter';
 import { MarrowFall, RiteDrop, SwarmGather, ThickHide } from './LineageGiftFx';
 import { ItemVfxOverlay, type ItemVfxEvent } from './ItemVfxOverlay';
@@ -29,6 +30,7 @@ export interface DuelScreenCtx {
   battleWonAction: (() => void) | null;
   evolutionReveal: { pairs: EvolutionPair[]; onDone: () => void } | null;
   triggerSfx: (type: any) => void;
+  smokePhase: 'IDLE' | 'IN' | 'OUT';
   lineageGift: string | null;
   battleWonIsBoss: boolean;
   blood: number;
@@ -230,6 +232,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
     totalOverkillDamage,
     tribeStrikeVfx,
     triggerSfx,
+    smokePhase,
     turnNumber,
     tutorialOutro,
     zealotParalyzedBanner,
@@ -237,6 +240,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
   } = ctx;
 
   // The Lineage's gift is acted out once, as the duel opens
+  const handRowRef = useHandGlide(hand);
   const giftOpening = turnNumber === 1 && !bossIntroBanner ? lineageGift : null;
 
   return (
@@ -1478,7 +1482,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
               </div> {/* Closes FIXED LEFT FLANK */}
 
               {/* FIXED-WIDTH CENTER BATTLEFIELD: Absolute dead-center in the arena */}
-                    <div className="absolute left-1/2 -translate-x-1/2 -top-[79px] w-[500px] sm:w-[512px] max-w-full z-10 origin-top scale-[1.02]">
+                    <div data-table-column className="absolute left-1/2 -translate-x-1/2 -top-[79px] w-[500px] sm:w-[512px] max-w-full z-10 origin-top scale-[1.02]">
                   <div className={`w-full flex flex-col items-center justify-start ${isHeavyRecoil ? 'animate-heavy-recoil' : isBoardRumbling ? 'animate-board-rumble' : ''} ${isHitStop ? 'hitstop-freeze' : ''}`}>
                       {/* Opponent Field: Massive Boss 8-Zone Monolith OR Standard Rows 1 & 2 */}
                     {(() => {
@@ -1904,7 +1908,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                     const isSacrificeBusy = sacrificingLane !== null || sacrificingLanes.length > 0;
 
                     return (
-                      <div className="relative w-full mt-0.5 mb-0 overflow-visible z-30">
+                      <div data-player-row className="relative w-full mt-0.5 mb-0 overflow-visible z-30">
                         {showSelectionBanner && activeSelectedCard && (
                           <div
                             className={`absolute -top-5 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2 px-2.5 py-0.5 rounded-[2px] border backdrop-blur-sm shadow-[0_4px_14px_rgba(0,0,0,0.75)] whitespace-nowrap font-mono text-[11.5px] tracking-[0.14em] uppercase ${
@@ -2049,7 +2053,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                                   </span>
                                 )}
                                 {card ? (
-                                  renderCard(card, {
+                                  <LaneFlight card={card}>{renderCard(card, {
                                     laneIndex: idx,
                                     isSacrificing: sacrificingLane === idx || sacrificingLanes.includes(idx),
                                     isClickable: !isDimmedTarget,
@@ -2065,7 +2069,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                                     isSigilJittering: isSigilJitterThisLane,
                                     isDefending: isDefendingThisLane,
                                     isZeroPowerShaking: isZeroPowerThisLane,
-                                  })
+                                  })}</LaneFlight>
                                 ) : null}
                                 {isMarkedForDragSacrifice && card && (
                                   <>
@@ -2121,6 +2125,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                   })()}
                       {/* Row 4: Player Hand */}
                 <div
+                  ref={handRowRef}
                   className="relative w-full flex items-start justify-center min-h-[148px] sm:min-h-[156px] mt-3 pb-0 px-1 overflow-visible z-40 origin-top scale-[1.11] sm:scale-[1.13]"
                 >
                   {hand.map((card, idx) => {
@@ -2160,6 +2165,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                             <div
                               key={card.id || `hand-${card.name}-${idx}`}
                               data-battle-hand-idx={idx}
+                              data-fan={fanAngle}
                               onPointerDown={(e) => handleHandCardPointerDown(e, idx)}
                               onClick={() => {
                                 if (suppressBattleClickRef.current) return;
@@ -2184,12 +2190,11 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                                  style={{
                                    transition: 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1), filter 220ms cubic-bezier(0.22, 1, 0.36, 1), z-index 0ms',
                                    transitionDelay: '30ms',
-                                   animationDelay: `${idx * 40}ms`,
                                    ...(isCinematic
                                      ? { transformStyle: 'preserve-3d' }
                                      : { backfaceVisibility: 'hidden', transform: 'translateZ(0)' }),
                                  }}
-                                 className={`relative origin-top animate-card-draw group-hover/handcard:transition-delay-[0ms] ${
+                                 className={`relative origin-top group-hover/handcard:transition-delay-[0ms] ${
                                    isHoldingThis
                                      ? 'z-40 card-hold-charging'
                                      : isSelected
@@ -2197,13 +2202,15 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                                        : 'group-hover/handcard:z-30 group-hover/handcard:-translate-y-2 group-hover/handcard:scale-[1.04]'
                                  }`}
                                >
-                          {renderCard(card, {
-                            isSelected,
-                            isClickable: phase === 'PLAY',
-                            disableHoverScale: true,
-                          })}
-                          {lineageGift === 'witchcraft' && !bossIntroBanner && cardMatchesTribe(card, 'Hooved') && <ThickHide />}
-                          {giftOpening === 'infestation' && (card as any).isSwarmGift && <SwarmGather />}
+                          <HandFlight card={card} fanAngle={fanAngle} held={Boolean(bossIntroBanner) || smokePhase === 'IN'} onLeavePile={() => triggerSfx('draw')}>
+                            {renderCard(card, {
+                              isSelected,
+                              isClickable: phase === 'PLAY',
+                              disableHoverScale: true,
+                            })}
+                            {lineageGift === 'witchcraft' && !bossIntroBanner && cardMatchesTribe(card, 'Hooved') && <ThickHide />}
+                            {giftOpening === 'infestation' && (card as any).isSwarmGift && <SwarmGather />}
+                          </HandFlight>
                         </div>
                       </div>
                     );

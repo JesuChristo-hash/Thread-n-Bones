@@ -3,6 +3,7 @@ import { spawnEnemyAdjacentTokens, isCardNamed, applyBegottenStamp, buildStrikeT
 import { type VowId } from '../utils/seededRng';
 import { Tribe, CardDef, Totem, GamePhase, RunStats, BossCombatState, TOKEN_TAIL, TOKEN_VERTIBRAE, TOKEN_BEE, CARD_GRIZZLY, ALL_CARD_LOOKUP, EVOLUTION_MAP, ENEMY_MAIN_DECK_POOL, cloneCard, transformAmorphous, applyPlayerTotem, getCardDisplayName, getSigilDisplayName, cardMatchesTribe } from '../data/gameData';
 import { ChiptuneAudio } from '../audio/ChiptuneAudio';
+import { fromLane } from '../utils/cardFlights';
 
 // How long each beat of a fight lasts, in ms
 const BEAT_MS = 90;        // breath between two blows
@@ -709,7 +710,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
 
               if (pCard.sigils.includes('Bees Within')) {
                 await triggerSigilJitter(true, lane);
-                handAdditions.push(applyPlayerTotem(cloneCard(TOKEN_BEE), activeTotem));
+                handAdditions.push(applyPlayerTotem(fromLane(cloneCard(TOKEN_BEE), lane), activeTotem));
                 addLog(`Your ${getCardDisplayName(pCard.name)}'s Swarm Host stirred a ${getCardDisplayName('Bee')} into hand!`);
               }
 
@@ -728,7 +729,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
 
                 if (pCard.sigils.includes('Unkillable')) {
                   const m = masterDeck.find(c => c.id === pCard.id);
-                  handAdditions.push(applyPlayerTotem(cloneCard(m || pCard, ouroborosBuffs), activeTotem));
+                  handAdditions.push(applyPlayerTotem(fromLane(cloneCard(m || pCard, ouroborosBuffs), lane), activeTotem));
                 }
 
                 currPBoard[lane] = null;
@@ -1242,7 +1243,8 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
         spawnSigilBadge(true, c, `+${brittleYield} BONES`, 'bone');
         if (isCardNamed(card.name, 'Arachnid')) {
           const m = masterDeck.find(mc => mc.id === card.id);
-          setHand(prev => [...prev, applyPlayerTotem(cloneCard(m || card, ouroborosBuffs), activeTotem)]);
+          const shed = fromLane(cloneCard(m || card, ouroborosBuffs), c);
+          setHand(prev => [...prev, applyPlayerTotem(shed, activeTotem)]);
           addLog(`Your ${getCardDisplayName(card.name)} shed its brittle husk and returned to your hand (+${brittleYield} Bones)!`);
         } else {
           addLog(`Your ${getCardDisplayName(card.name)} perished, Fragile to the last (+${brittleYield} Bones).`);
@@ -1610,7 +1612,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
 
             if (pCard.sigils.includes('Bees Within')) {
               await triggerSigilJitter(true, effectivePlayerLane);
-              handAdditions.push(applyPlayerTotem(cloneCard(TOKEN_BEE), activeTotem));
+              handAdditions.push(applyPlayerTotem(fromLane(cloneCard(TOKEN_BEE), effectivePlayerLane), activeTotem));
               addLog(`Your ${getCardDisplayName(pCard.name)}'s Swarm Host yielded a ${getCardDisplayName('Bee')} to hand!`);
             }
 
@@ -1637,7 +1639,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
                 restoredDef.health = m?.health ?? baseLookup?.health ?? dying.health;
                 restoredDef.attack = m?.attack ?? baseLookup?.attack ?? dying.attack;
 
-                handAdditions.push(applyPlayerTotem(restoredDef, activeTotem));
+                handAdditions.push(applyPlayerTotem(fromLane(restoredDef, effectivePlayerLane), activeTotem));
               }
 
               // Only pull a Corpse Eater from hand if that specific card instance hasn't already leaped onto the board this turn
