@@ -84,6 +84,7 @@ export interface ChiptuneAudioType {
   playDungeonSecret: (fadeTime?: number) => void;
   playNachtBunker?: (fadeTime?: number) => void;
   playNachtRadio?: (fadeTime?: number) => void;
+  playVelvetTide?: (fadeTime?: number) => void;
   playArena: (fadeTime?: number) => void;
   playArenaBout: (fadeTime?: number) => void;
   playBattle: (fadeTime?: number) => void;
@@ -3411,6 +3412,22 @@ export const ChiptuneAudio: any = {
     this.transitionToSample(
       'caverns-of-tob-oasis',
       'assets/audio/tob_oasis.ogg',
+      (inst: TrackInstance) => {
+        const echo = this.createEchoBus(inst, 0.72, 0.52, 750);
+        const notes = [369.99, 523.25, 392.0, 554.37];
+        this.scheduleLoop(inst, 1.15, 16, (step: number, when: number) => {
+          if (step % 8 === 0) this.playSwell(92.5, inst.bus, 8.5, 0.12, when);
+          if (step % 4 === 1) this.playMusicBox(notes[(step / 4) | 0], echo, 2.8, 0.09, when);
+        });
+      },
+      fadeTime
+    );
+  },
+
+  playVelvetTide(fadeTime = 1.8) {
+    this.transitionToSample(
+      'velvet-tide',
+      'assets/audio/velvet_tide.ogg',
       (inst: TrackInstance) => {
         const echo = this.createEchoBus(inst, 0.72, 0.52, 750);
         const notes = [369.99, 523.25, 392.0, 554.37];

@@ -2451,12 +2451,16 @@ export default function App() {
       } else if (ChiptuneAudio.currentTrack !== 'dungeon') {
         ChiptuneAudio.playDungeon?.(1.4);
       }
+    } else if (screen === 'SPLASH' && isAscendedArchive(archive)) {
+      if (ChiptuneAudio.currentTrack !== 'velvet-tide') {
+        ChiptuneAudio.playVelvetTide?.(1.4);
+      }
     } else {
       if (ChiptuneAudio.currentTrack !== 'cabin') {
         ChiptuneAudio.playCabin();
       }
     }
-  }, [screen, audioEnabled, isBossMatch, bossState.type, bossState.ritualEndedVoluntarily, bossPhase, smokePhase, showContinueModal, isLossSequenceActive, dungeonSession?.mode]);
+  }, [screen, audioEnabled, archive, isBossMatch, bossState.type, bossState.ritualEndedVoluntarily, bossPhase, smokePhase, showContinueModal, isLossSequenceActive, dungeonSession?.mode]);
 
   // Wake suspended AudioContext on first user interaction so Main Menu BGM starts cleanly
   useEffect(() => {
@@ -2470,7 +2474,11 @@ export default function App() {
         if (ev instanceof KeyboardEvent && ev.altKey && ev.shiftKey && ev.key.toLowerCase() === 't') {
           return;
         }
-        if (ChiptuneAudio.currentTrack !== 'cabin') {
+        if (isAscendedArchive(archive)) {
+          if (ChiptuneAudio.currentTrack !== 'velvet-tide') {
+            ChiptuneAudio.playVelvetTide?.(1.4);
+          }
+        } else if (ChiptuneAudio.currentTrack !== 'cabin') {
           ChiptuneAudio.playCabin();
         }
         ChiptuneAudio.setOverlayDuck?.(true);
@@ -2482,7 +2490,7 @@ export default function App() {
       window.removeEventListener('pointerdown', unlockMenuAudio);
       window.removeEventListener('keydown', unlockMenuAudio);
     };
-  }, [audioEnabled, screen, showContinueModal]);
+  }, [audioEnabled, screen, showContinueModal, archive]);
 
   const [showViewDeck, setShowViewDeck] = useState<boolean>(false);
 

@@ -644,7 +644,7 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
                     ChiptuneAudio.stopAll?.(0.15);
                     ChiptuneAudio.stop(0.15);
                   }}
-                  onRestoreBgm={() => ChiptuneAudio.playMenu(0.8)}
+                  onRestoreBgm={() => (isAscendedArchive(archive) ? ChiptuneAudio.playVelvetTide?.(0.8) : ChiptuneAudio.playMenu(0.8))}
                 />
               </div>
             </div>
