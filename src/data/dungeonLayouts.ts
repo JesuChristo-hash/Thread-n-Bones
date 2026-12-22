@@ -5336,26 +5336,20 @@ export function getMegaNachtTestMap(): DungeonLayout {
   // =========================================================================
   // 1F GROUND FLOOR (x = 0..31): Widened Spawn Hall + Help Room + 3-Tile Staircases
   // =========================================================================
-  // Spawn Hall interior (x=17..26, y=10..24) — vaulted 3.2m bunker ceiling + structural crossbeams
+  // Spawn Hall interior (x=17..26, y=10..24) — vaulted 3.1m bunker ceiling
   for (let y = 10; y <= 24; y++) {
     for (let x = 17; x <= 26; x++) {
       fH[y][x] = 0.0;
-      cH[y][x] = y === 14 || y === 19 ? 2.55 : 3.2;
+      cH[y][x] = 3.1;
       cTopH[y][x] = 99;
     }
   }
-  // Small bombed-out roof skylight in Spawn Hall center
-  for (let y = 16; y <= 18; y++) {
-    for (let x = 21; x <= 22; x++) {
-      cH[y][x] = 99;
-    }
-  }
 
-  // Help Room interior (x=4..15, y=10..16) — 3.0m ceiling + crossbeam soffits
+  // Help Room interior (x=4..15, y=10..16) — 2.9m ceiling
   for (let y = 10; y <= 16; y++) {
     for (let x = 4; x <= 15; x++) {
       fH[y][x] = 0.0;
-      cH[y][x] = x === 8 || x === 12 ? 2.45 : 3.0;
+      cH[y][x] = 2.9;
       cTopH[y][x] = 99;
     }
   }
@@ -5463,7 +5457,7 @@ export function getMegaNachtTestMap(): DungeonLayout {
   for (let y = 3; y <= 24; y++) {
     for (let x = 48; x <= 58; x++) {
       fH[y][x] = 0.0;
-      cH[y][x] = y === 9 || y === 18 ? 2.45 : 3.0;
+      cH[y][x] = 2.9;
       cTopH[y][x] = 99;
     }
   }
@@ -5483,7 +5477,7 @@ export function getMegaNachtTestMap(): DungeonLayout {
   for (let y = 20; y <= 24; y++) {
     for (let x = 36; x <= 47; x++) {
       fH[y][x] = 0.0;
-      cH[y][x] = x === 44 ? 2.45 : 3.0;
+      cH[y][x] = 2.9;
       cTopH[y][x] = 99;
     }
   }

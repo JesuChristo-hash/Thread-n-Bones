@@ -1943,39 +1943,45 @@ let PAP_SHEEN_CANVAS: HTMLCanvasElement | null = null;
 let PAP_SHEEN_CTX: CanvasRenderingContext2D | null = null;
 const PAP_MASK_CACHE = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
 
-function getPapWeaponOnlyMask(spr: HTMLCanvasElement): HTMLCanvasElement {
+function getPapWeaponOnlyMask(spr: HTMLCanvasElement): HTMLCanvasElement | null {
+  const mw = Math.min(240, spr.width);
+  const mh = Math.min(160, spr.height);
   const cached = PAP_MASK_CACHE.get(spr);
-  if (cached && cached.width === spr.width && cached.height === spr.height) return cached;
+  if (cached && cached.width === mw && cached.height === mh) return cached;
   const mc = document.createElement('canvas');
-  mc.width = spr.width;
-  mc.height = spr.height;
+  mc.width = mw;
+  mc.height = mh;
   const mctx = mc.getContext('2d');
-  if (mctx) {
-    mctx.drawImage(spr, 0, 0);
-    try {
-      const img = mctx.getImageData(0, 0, mc.width, mc.height);
-      const d = img.data;
-      const w = mc.width;
-      const h = mc.height;
-      for (let y = 0; y < h; y++) {
-        for (let x = 0; x < w; x++) {
-          const i = (y * w + x) * 4;
-          const a = d[i + 3];
-          if (a === 0) continue;
-          const r = d[i];
-          const g = d[i + 1];
-          const b = d[i + 2];
-          // Exclude player hand/glove/forearm regions & warm skin/glove tones so PaP camo only coats the weapon
-          const inBottomHandZone = y > h * 0.72 && (x < w * 0.34 || x > w * 0.68);
-          const isSkinTone = r > b + 20 && r > g + 8 && g >= b && r > 75;
-          const isOliveGlove = g > b + 12 && r > b + 8 && r < 145 && g < 145 && y > h * 0.56;
-          if (inBottomHandZone || isSkinTone || isOliveGlove) {
-            d[i + 3] = 0;
-          }
+  if (!mctx) return null;
+  mctx.imageSmoothingEnabled = false;
+  mctx.drawImage(spr, 0, 0, mw, mh);
+  let hasPixels = false;
+  try {
+    const img = mctx.getImageData(0, 0, mw, mh);
+    const d = img.data;
+    for (let y = 0; y < mh; y++) {
+      for (let x = 0; x < mw; x++) {
+        const i = (y * mw + x) * 4;
+        const a = d[i + 3];
+        if (a === 0) continue;
+        const r = d[i];
+        const g = d[i + 1];
+        const b = d[i + 2];
+        // Exclude player hand/glove/forearm regions & warm skin/glove tones so PaP camo only coats the weapon
+        const inBottomHandZone = y > mh * 0.72 && (x < mw * 0.34 || x > mw * 0.68);
+        const isSkinTone = r > b + 20 && r > g + 8 && g >= b && r > 75;
+        const isOliveGlove = g > b + 12 && r > b + 8 && r < 145 && g < 145 && y > mh * 0.56;
+        if (inBottomHandZone || isSkinTone || isOliveGlove) {
+          d[i + 3] = 0;
+        } else {
+          hasPixels = true;
         }
       }
-      mctx.putImageData(img, 0, 0);
-    } catch {}
+    }
+    if (!hasPixels) return null;
+    mctx.putImageData(img, 0, 0);
+  } catch {
+    return null;
   }
   PAP_MASK_CACHE.set(spr, mc);
   return mc;
@@ -1991,6 +1997,10 @@ function drawPapSheenOverSprite(
   t: number
 ): void {
   if (typeof document === 'undefined' || spr.width <= 0 || spr.height <= 0) return;
+  const mask = getPapWeaponOnlyMask(spr);
+  if (!mask) return;
+  const w = mask.width;
+  const h = mask.height;
   if (!PAP_SHEEN_CANVAS) {
     PAP_SHEEN_CANVAS = document.createElement('canvas');
     PAP_SHEEN_CTX = PAP_SHEEN_CANVAS.getContext('2d');
@@ -1998,13 +2008,10 @@ function drawPapSheenOverSprite(
   const sCanvas = PAP_SHEEN_CANVAS;
   const sctx = PAP_SHEEN_CTX;
   if (!sctx) return;
-  if (sCanvas.width !== spr.width || sCanvas.height !== spr.height) {
-    sCanvas.width = spr.width;
-    sCanvas.height = spr.height;
+  if (sCanvas.width !== w || sCanvas.height !== h) {
+    sCanvas.width = w;
+    sCanvas.height = h;
   }
-  const w = sCanvas.width;
-  const h = sCanvas.height;
-  const mask = getPapWeaponOnlyMask(spr);
   sctx.globalCompositeOperation = 'copy';
   sctx.imageSmoothingEnabled = false;
   sctx.drawImage(mask, 0, 0, w, h);
@@ -2019,9 +2026,10 @@ function drawPapSheenOverSprite(
   grad.addColorStop(1.0, '#38bdf8');
   sctx.fillStyle = grad;
   sctx.fillRect(0, 0, w, h);
-  // Crisp scrolling neon circuit lines across the weapon chassis
+  // Crisp scrolling neon circuit lines drawn OVER the masked gradient (source-atop preserves mask)
+  sctx.globalCompositeOperation = 'source-atop';
   sctx.fillStyle = 'rgba(240, 249, 255, 0.55)';
-  const bandY = Math.floor(((t * 28) % h));
+  const bandY = Math.floor((t * 28) % h);
   for (let k = -1; k <= 2; k++) {
     const yy = (bandY + k * 14 + h) % h;
     sctx.fillRect(0, yy, w, 1);
@@ -4276,6 +4284,10 @@ function drawHeightmapCeilSpan(
   }
 }
 
+const NACHT_WALLBUY_BY_COORD = new Map<number, MegaWeaponId>(
+  NACHT_WALLBUY_DEFS.map((wb) => [(wb.y << 8) | wb.x, wb.weaponKey])
+);
+
 function drawHeightmapWallSpan(
   fc: FramePassContext,
   i: number,
@@ -4347,11 +4359,11 @@ function drawHeightmapWallSpan(
   else if (cell === 18) featTex = activeTexSet.nachtStairDebris || activeTexSet.nachtDoorDebris || null;
   else if (cell === 17) {
     if (fc.layout.id === 'mega-nacht-test') {
-      const wbMatch = NACHT_WALLBUY_DEFS.find((wb) => wb.x === wx && wb.y === wy);
-      if (wbMatch?.weaponKey === 'VOLT_STRIKER') featTex = activeTexSet.nachtWallBuyVolt || activeTexSet.nachtWallBuy || null;
-      else if (wbMatch?.weaponKey === 'DEFRAGMENTER') featTex = activeTexSet.nachtWallBuyDefrag || activeTexSet.nachtWallBuy || null;
-      else if (wbMatch?.weaponKey === 'ARC_LANCE') featTex = activeTexSet.nachtWallBuyArc || activeTexSet.nachtWallBuy || null;
-      else if (wbMatch?.weaponKey === 'RAIL_MAGNUM') featTex = activeTexSet.nachtWallBuyRail || activeTexSet.nachtWallBuy || null;
+      const wbKey = NACHT_WALLBUY_BY_COORD.get((wy << 8) | wx);
+      if (wbKey === 'VOLT_STRIKER') featTex = activeTexSet.nachtWallBuyVolt || activeTexSet.nachtWallBuy || null;
+      else if (wbKey === 'DEFRAGMENTER') featTex = activeTexSet.nachtWallBuyDefrag || activeTexSet.nachtWallBuy || null;
+      else if (wbKey === 'ARC_LANCE') featTex = activeTexSet.nachtWallBuyArc || activeTexSet.nachtWallBuy || null;
+      else if (wbKey === 'RAIL_MAGNUM') featTex = activeTexSet.nachtWallBuyRail || activeTexSet.nachtWallBuy || null;
       else featTex = activeTexSet.nachtWallBuy || null;
     } else {
       featTex = activeTexSet.nachtWallBuy || null;
@@ -4853,6 +4865,9 @@ function compositeBarricadeSlats(
       const animDrop = isAnimPlank ? (1 - animFrac) * 0.34 : 0;
       const snapEm = isAnimPlank && animFrac > 0.80 ? 0.55 : 0;
       const tilt = (p % 2 === 0 ? 1 : -1) * (wX - 0.5) * 0.044;
+      const clampRust = isClamp && Math.sin(wX * 40 + p * 3) > 0.3 ? 12 : 0;
+      const knotMatch = !isClamp && Math.abs(wX - (0.34 + p * 0.11)) < 0.04;
+      const plankTone = 0.86 + (p % 2) * 0.14;
       const yTopF = halfHBuf + ((sEyeZ - (band[1] - animDrop + tilt)) * fc.projH) / sDist;
       const yBotF = halfHBuf + ((sEyeZ - (band[0] - animDrop + tilt)) * fc.projH) / sDist;
       const invSpan = 1 / Math.max(1, yBotF - yTopF);
@@ -4873,19 +4888,17 @@ function compositeBarricadeSlats(
             bb = 138;
           } else {
             const cShade = vNorm < 0.16 ? 1.15 : vNorm > 0.84 ? 0.52 : 0.92;
-            const rust = Math.sin(wX * 40 + p * 3) > 0.3 ? 12 : 0;
-            br = (48 + rust) * cShade;
+            br = (48 + clampRust) * cShade;
             bg = 50 * cShade;
-            bb = (54 - rust * 0.4) * cShade;
+            bb = (54 - clampRust * 0.4) * cShade;
           }
         } else {
-          const woodGrain = grain + Math.sin(vNorm * 16 + p * 2.1 + wX * 11) * 9;
-          const knot = Math.abs(wX - (0.34 + p * 0.11)) < 0.04 && Math.abs(vNorm - 0.5) < 0.22 ? -28 : 0;
+          const woodGrain = grain + (((((y + p * 3) ^ ((wX * 32) | 0)) & 7) - 3.5) * 2.5);
+          const knot = knotMatch && Math.abs(vNorm - 0.5) < 0.22 ? -28 : 0;
           const bevel = vNorm < 0.16 ? 1.26 : vNorm > 0.80 ? 0.46 : 1.0;
-          const tone = 0.86 + (p % 2) * 0.14;
-          br = Math.max(20, Math.min(220, (118 + woodGrain + knot) * bevel * tone));
-          bg = Math.max(15, Math.min(180, (82 + woodGrain * 0.7 + knot * 0.7) * bevel * tone));
-          bb = Math.max(10, Math.min(130, (48 + woodGrain * 0.45 + knot * 0.5) * bevel * tone));
+          br = Math.max(20, Math.min(220, (118 + woodGrain + knot) * bevel * plankTone));
+          bg = Math.max(15, Math.min(180, (82 + woodGrain * 0.7 + knot * 0.7) * bevel * plankTone));
+          bb = Math.max(10, Math.min(130, (48 + woodGrain * 0.45 + knot * 0.5) * bevel * plankTone));
         }
         const wr = br * (slr + em);
         const wg = bg * (slg + em);

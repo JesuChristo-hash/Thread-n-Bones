@@ -12015,7 +12015,8 @@ export default function FirstPersonTestScreen({
           Math.abs(cam.x - sim.lastAutomapX) > 0.002 ||
           Math.abs(cam.y - sim.lastAutomapY) > 0.002 ||
           Math.abs(normalizeAngleDiff(cam.angle, sim.lastAutomapAng)) > 0.002;
-        if (moved || now - sim.lastAutomapAt >= 100 || automapLayerKey !== sim.lastAutomapLayer) {
+        const minimapIntervalMs = layout.id === 'mega-nacht-test' ? 65 : 0;
+        if ((moved && now - sim.lastAutomapAt >= minimapIntervalMs) || now - sim.lastAutomapAt >= 100 || automapLayerKey !== sim.lastAutomapLayer) {
           sim.lastAutomapAt = now;
           sim.lastAutomapX = cam.x;
           sim.lastAutomapY = cam.y;
