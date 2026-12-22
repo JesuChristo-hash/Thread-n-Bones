@@ -104,6 +104,7 @@ export interface NachtEnemyMeta {
   phase: 'APPROACH' | 'BREACH' | 'ENTER' | 'CHASE';
   swingTimer: number;
   meleeWindup: number;
+  meleeStrike?: number;
   speedMult: number;
   stuckTimer: number;
   lastX: number;
@@ -815,8 +816,10 @@ export function collectNachtPowerUp(
             m.phase = 'BREACH';
             m.swingTimer = 1.25;
             m.meleeWindup = 0;
+            m.meleeStrike = 0;
             en.state = 'ALERT';
             en.telegraphCharge = 0;
+            en.attackMode = undefined;
           }
         }
       }
@@ -955,8 +958,10 @@ export function repairNachtBarrier(
         m.phase = 'BREACH';
         m.swingTimer = 1.25;
         m.meleeWindup = 0;
+        m.meleeStrike = 0;
         en.state = 'ALERT';
         en.telegraphCharge = 0;
+        en.attackMode = undefined;
       }
     }
   }
@@ -1245,6 +1250,7 @@ export function stepNachtWaveSystem(params: {
             phase: 'APPROACH',
             swingTimer: 0.65 + (seq % 4) * 0.14,
             meleeWindup: 0,
+            meleeStrike: 0,
             speedMult: 0.94 + Math.random() * 0.14,
             stuckTimer: 0,
             lastX: sx,
@@ -1377,7 +1383,7 @@ export function stepNachtEnemyAi(params: {
       : 'CYBORG_WALKER';
 
   if (isHound) {
-    en.animPhase += dt * 5.6;
+    en.animPhase += dt * 1.15;
   } else if (en.kind === 'CYBORG_WALKER' && en.speedTier === 'SPRINTER') {
     en.animPhase += dt * 2.1;
   } else if (isHeavy) {
@@ -1516,15 +1522,30 @@ export function stepNachtEnemyAi(params: {
         meta.swingTimer = Math.min(meta.swingTimer, 0.75);
       }
     } else if (meta.phase === 'BREACH') {
-      if (barrier.planks > 0) {
+      const breachStrikeDur = 0.24;
+      if (meta.meleeStrike && meta.meleeStrike > 0) {
+        meta.meleeStrike -= dt;
+        en.state = 'TELEGRAPH';
+        en.attackMode = 'STRIKE';
+        en.telegraphCharge = Math.max(0.25, meta.meleeStrike / breachStrikeDur);
+        if (meta.meleeStrike <= 0) {
+          meta.meleeStrike = 0;
+          en.state = 'ALERT';
+          en.attackMode = undefined;
+          en.telegraphCharge = 0;
+        }
+      } else if (barrier.planks > 0) {
         meta.swingTimer -= dt;
         if (meta.swingTimer > 0 && meta.swingTimer <= 0.34) {
           en.state = 'TELEGRAPH';
+          en.attackMode = 'MELEE';
           en.telegraphCharge = Math.min(1, Math.max(0, (0.34 - meta.swingTimer) / 0.34));
         } else if (meta.swingTimer <= 0) {
           meta.swingTimer = breachInterval;
-          en.state = 'ALERT';
-          en.telegraphCharge = 0;
+          meta.meleeStrike = breachStrikeDur;
+          en.state = 'TELEGRAPH';
+          en.attackMode = 'STRIKE';
+          en.telegraphCharge = 1;
           barrier.planks = Math.max(0, barrier.planks - planksPerSwing);
           syncNachtBarrierTile(geo, barrier);
           en.animPhase += 1.4;
@@ -1532,14 +1553,18 @@ export function stepNachtEnemyAi(params: {
           result.playClunk = true;
         }
       } else {
+        meta.meleeStrike = 0;
         en.state = 'ALERT';
+        en.attackMode = undefined;
         en.telegraphCharge = 0;
         meta.phase = 'ENTER';
       }
     } else if (meta.phase === 'ENTER') {
-      if (meta.meleeWindup > 0) {
+      if (meta.meleeWindup > 0 || (meta.meleeStrike && meta.meleeStrike > 0)) {
         meta.meleeWindup = 0;
+        meta.meleeStrike = 0;
         en.state = 'ALERT';
+        en.attackMode = undefined;
         en.telegraphCharge = 0;
       }
       if (barrier.planks > 0) {
@@ -1559,17 +1584,32 @@ export function stepNachtEnemyAi(params: {
     if (en.hoverOffset) en.hoverOffset = 0;
     const meleeRange = isHound ? 1.38 : isHeavy ? 1.44 : 1.28;
     const windupDur = isHound ? 0.30 : isHeavy ? 0.62 : 0.42;
+    const strikeDur = isHound ? 0.24 : isHeavy ? 0.36 : 0.28;
     const meleeDmg = isHound ? 16 : isHeavy ? 34 : 22;
     const meleeCd = isHound ? 1.15 : isHeavy ? 1.75 : 1.35;
 
-    if (meta && meta.meleeWindup > 0) {
+    if (meta && meta.meleeStrike && meta.meleeStrike > 0) {
+      meta.meleeStrike -= dt;
+      en.state = 'TELEGRAPH';
+      en.attackMode = 'STRIKE';
+      en.telegraphCharge = Math.max(0.25, meta.meleeStrike / strikeDur);
+      if (meta.meleeStrike <= 0) {
+        meta.meleeStrike = 0;
+        en.state = 'ALERT';
+        en.attackMode = undefined;
+        en.telegraphCharge = 0;
+      }
+    } else if (meta && meta.meleeWindup > 0) {
       meta.meleeWindup -= dt;
       en.state = 'TELEGRAPH';
+      en.attackMode = 'MELEE';
       en.telegraphCharge = Math.min(1, Math.max(0, 1 - meta.meleeWindup / windupDur));
       if (meta.meleeWindup <= 0) {
         meta.meleeWindup = 0;
-        en.state = 'ALERT';
-        en.telegraphCharge = 0;
+        meta.meleeStrike = strikeDur;
+        en.state = 'TELEGRAPH';
+        en.attackMode = 'STRIKE';
+        en.telegraphCharge = 1;
         c.enemyTimers[en.id] = meleeCd;
         result.attackSfxKind = sfxKind;
         if ((hasLos ?? true) && dist <= meleeRange + 0.42) {
@@ -1583,6 +1623,7 @@ export function stepNachtEnemyAi(params: {
           if (meta) {
             meta.meleeWindup = windupDur;
             en.state = 'TELEGRAPH';
+            en.attackMode = 'MELEE';
             en.telegraphCharge = 0;
           } else {
             c.enemyTimers[en.id] = meleeCd;

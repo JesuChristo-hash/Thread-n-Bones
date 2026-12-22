@@ -153,16 +153,21 @@ export interface MegaPixelSpriteBank {
   cyborgWalkerAlertRaw: MegaRawSprite;
   cyborgWalkerAlert2Raw: MegaRawSprite;
   cyborgWalkerTelegraphRaw: MegaRawSprite;
+  cyborgWalkerStrikeRaw: MegaRawSprite;
   cyborgWalkerDeadRaw: MegaRawSprite;
   cyborgHoundIdleRaw: MegaRawSprite;
   cyborgHoundAlertRaw: MegaRawSprite;
   cyborgHoundAlert2Raw: MegaRawSprite;
+  cyborgHoundAlert3Raw: MegaRawSprite;
+  cyborgHoundAlert4Raw: MegaRawSprite;
   cyborgHoundTelegraphRaw: MegaRawSprite;
+  cyborgHoundStrikeRaw: MegaRawSprite;
   cyborgHoundDeadRaw: MegaRawSprite;
   cyborgHeavyIdleRaw: MegaRawSprite;
   cyborgHeavyAlertRaw: MegaRawSprite;
   cyborgHeavyAlert2Raw: MegaRawSprite;
   cyborgHeavyTelegraphRaw: MegaRawSprite;
+  cyborgHeavyStrikeRaw: MegaRawSprite;
   cyborgHeavyDeadRaw: MegaRawSprite;
   firewallStage1Raw: MegaRawSprite;
   firewallStage2Raw: MegaRawSprite;
@@ -6723,16 +6728,21 @@ export function getMegaPixelSprites(): MegaPixelSpriteBank {
         cyborgWalkerAlertRaw: makeRaw(48, 64, (g) => drawCyborgWalker(g, 'ALERT'), true),
         cyborgWalkerAlert2Raw: makeRaw(48, 64, (g) => drawCyborgWalker(g, 'ALERT2'), true),
         cyborgWalkerTelegraphRaw: makeRaw(48, 64, (g) => drawCyborgWalker(g, 'TELEGRAPH'), true),
+        cyborgWalkerStrikeRaw: makeRaw(48, 64, (g) => drawCyborgWalker(g, 'TELEGRAPH'), true),
         cyborgWalkerDeadRaw: makeRaw(48, 64, (g) => drawCyborgWalker(g, 'DEAD'), true),
         cyborgHoundIdleRaw: makeRaw(48, 40, (g) => drawCyborgHound(g, 'IDLE'), true),
         cyborgHoundAlertRaw: makeRaw(48, 40, (g) => drawCyborgHound(g, 'ALERT'), true),
         cyborgHoundAlert2Raw: makeRaw(48, 40, (g) => drawCyborgHound(g, 'ALERT2'), true),
+        cyborgHoundAlert3Raw: makeRaw(48, 40, (g) => drawCyborgHound(g, 'ALERT'), true),
+        cyborgHoundAlert4Raw: makeRaw(48, 40, (g) => drawCyborgHound(g, 'ALERT2'), true),
         cyborgHoundTelegraphRaw: makeRaw(48, 40, (g) => drawCyborgHound(g, 'TELEGRAPH'), true),
+        cyborgHoundStrikeRaw: makeRaw(48, 40, (g) => drawCyborgHound(g, 'TELEGRAPH'), true),
         cyborgHoundDeadRaw: makeRaw(48, 40, (g) => drawCyborgHound(g, 'DEAD'), true),
         cyborgHeavyIdleRaw: makeRaw(56, 72, (g) => drawCyborgHeavy(g, 'IDLE'), true),
         cyborgHeavyAlertRaw: makeRaw(56, 72, (g) => drawCyborgHeavy(g, 'ALERT'), true),
         cyborgHeavyAlert2Raw: makeRaw(56, 72, (g) => drawCyborgHeavy(g, 'ALERT2'), true),
         cyborgHeavyTelegraphRaw: makeRaw(56, 72, (g) => drawCyborgHeavy(g, 'TELEGRAPH'), true),
+        cyborgHeavyStrikeRaw: makeRaw(56, 72, (g) => drawCyborgHeavy(g, 'TELEGRAPH'), true),
         cyborgHeavyDeadRaw: makeRaw(56, 72, (g) => drawCyborgHeavy(g, 'DEAD'), true),
         firewallStage1Raw,
         firewallStage2Raw,
@@ -7449,16 +7459,21 @@ export function getMegaPixelSprites(): MegaPixelSpriteBank {
   loadMegaRawPngInto(MEGA_PIXEL_SPRITES.cyborgWalkerAlertRaw, '/assets/enemies/cyborg_walker_alert1.png');
   loadMegaRawPngInto(MEGA_PIXEL_SPRITES.cyborgWalkerAlert2Raw, '/assets/enemies/cyborg_walker_alert2.png');
   loadMegaRawPngInto(MEGA_PIXEL_SPRITES.cyborgWalkerTelegraphRaw, '/assets/enemies/cyborg_walker_telegraph.png');
+  loadMegaRawPngInto(MEGA_PIXEL_SPRITES.cyborgWalkerStrikeRaw, '/assets/enemies/cyborg_walker_strike.png');
   loadMegaRawPngInto(MEGA_PIXEL_SPRITES.cyborgWalkerDeadRaw, '/assets/enemies/cyborg_walker_dead.png');
   loadMegaRawPngInto(MEGA_PIXEL_SPRITES.cyborgHoundIdleRaw, '/assets/enemies/cyborg_hound_idle.png');
   loadMegaRawPngInto(MEGA_PIXEL_SPRITES.cyborgHoundAlertRaw, '/assets/enemies/cyborg_hound_alert1.png');
   loadMegaRawPngInto(MEGA_PIXEL_SPRITES.cyborgHoundAlert2Raw, '/assets/enemies/cyborg_hound_alert2.png');
+  loadMegaRawPngInto(MEGA_PIXEL_SPRITES.cyborgHoundAlert3Raw, '/assets/enemies/cyborg_hound_alert3.png');
+  loadMegaRawPngInto(MEGA_PIXEL_SPRITES.cyborgHoundAlert4Raw, '/assets/enemies/cyborg_hound_alert4.png');
   loadMegaRawPngInto(MEGA_PIXEL_SPRITES.cyborgHoundTelegraphRaw, '/assets/enemies/cyborg_hound_telegraph.png');
+  loadMegaRawPngInto(MEGA_PIXEL_SPRITES.cyborgHoundStrikeRaw, '/assets/enemies/cyborg_hound_strike.png');
   loadMegaRawPngInto(MEGA_PIXEL_SPRITES.cyborgHoundDeadRaw, '/assets/enemies/cyborg_hound_dead.png');
   loadMegaRawPngInto(MEGA_PIXEL_SPRITES.cyborgHeavyIdleRaw, '/assets/enemies/cyborg_heavy_idle.png');
   loadMegaRawPngInto(MEGA_PIXEL_SPRITES.cyborgHeavyAlertRaw, '/assets/enemies/cyborg_heavy_alert1.png');
   loadMegaRawPngInto(MEGA_PIXEL_SPRITES.cyborgHeavyAlert2Raw, '/assets/enemies/cyborg_heavy_alert2.png');
   loadMegaRawPngInto(MEGA_PIXEL_SPRITES.cyborgHeavyTelegraphRaw, '/assets/enemies/cyborg_heavy_telegraph.png');
+  loadMegaRawPngInto(MEGA_PIXEL_SPRITES.cyborgHeavyStrikeRaw, '/assets/enemies/cyborg_heavy_strike.png');
   loadMegaRawPngInto(MEGA_PIXEL_SPRITES.cyborgHeavyDeadRaw, '/assets/enemies/cyborg_heavy_dead.png');
   return MEGA_PIXEL_SPRITES;
 }

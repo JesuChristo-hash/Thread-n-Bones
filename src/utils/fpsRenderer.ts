@@ -2483,7 +2483,7 @@ export interface FpsMegaEnemy {
   telegraphCharge?: number;
   flinch?: number;
   hoverOffset?: number;
-  attackMode?: 'MELEE' | 'SPIT';
+  attackMode?: 'MELEE' | 'SPIT' | 'STRIKE';
   deathDropZ?: number;
   speedTier?: 'WALKER' | 'RUNNER' | 'SPRINTER';
   headshotKilled?: boolean;
@@ -7446,6 +7446,8 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
       const isHound = en.kind === 'CYBORG_HOUND';
       const isHeavy = en.kind === 'CYBORG_HEAVY';
       const altFrame = Math.sin(en.animPhase * 4.2) >= 0;
+      const houndFrame = ((Math.floor(en.animPhase * 2.15) % 4) + 4) % 4;
+      const isStrike = en.state === 'TELEGRAPH' && en.attackMode === 'STRIKE';
       const spr =
         en.state === 'DEAD'
           ? isWalker
@@ -7459,11 +7461,17 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
                   : megaSprites.specimenDeadRaw
           : en.state === 'TELEGRAPH'
             ? isWalker
-              ? megaSprites.cyborgWalkerTelegraphRaw
+              ? isStrike
+                ? megaSprites.cyborgWalkerStrikeRaw
+                : megaSprites.cyborgWalkerTelegraphRaw
               : isHound
-                ? megaSprites.cyborgHoundTelegraphRaw
+                ? isStrike
+                  ? megaSprites.cyborgHoundStrikeRaw
+                  : megaSprites.cyborgHoundTelegraphRaw
                 : isHeavy
-                  ? megaSprites.cyborgHeavyTelegraphRaw
+                  ? isStrike
+                    ? megaSprites.cyborgHeavyStrikeRaw
+                    : megaSprites.cyborgHeavyTelegraphRaw
                   : isConstruct
                     ? megaSprites.constructTelegraphRaw
                     : megaSprites.specimenTelegraphRaw
@@ -7473,9 +7481,13 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
                   ? megaSprites.cyborgWalkerAlertRaw
                   : megaSprites.cyborgWalkerAlert2Raw
                 : isHound
-                  ? altFrame
+                  ? houndFrame === 0
                     ? megaSprites.cyborgHoundAlertRaw
-                    : megaSprites.cyborgHoundAlert2Raw
+                    : houndFrame === 1
+                      ? megaSprites.cyborgHoundAlert2Raw
+                      : houndFrame === 2
+                        ? megaSprites.cyborgHoundAlert3Raw
+                        : megaSprites.cyborgHoundAlert4Raw
                   : isHeavy
                     ? altFrame
                       ? megaSprites.cyborgHeavyAlertRaw
@@ -7502,7 +7514,7 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
           : isConstruct
             ? (en.hoverOffset ?? 0.28) + Math.sin(en.animPhase * 2.4) * 0.06
             : isHound
-              ? (en.hoverOffset ?? 0) + Math.abs(Math.sin(en.animPhase * 6.0)) * 0.06
+              ? (en.hoverOffset ?? 0) + Math.max(0, Math.sin(en.animPhase * 2.15 * Math.PI * 0.5)) * 0.05
               : isHeavy
                 ? (en.hoverOffset ?? 0) + Math.abs(Math.sin(en.animPhase * 2.2)) * 0.018
                 : isWalker
@@ -7548,8 +7560,9 @@ function renderMegastructureBufProps(fc: FramePassContext): void {
               : isConstruct
                 ? 0.78
                 : 1.04;
-      const drawW = flinch > 0 ? baseW * (1 + flinch * 0.06) : baseW;
-      const drawH = flinch > 0 ? baseH * (1 - flinch * 0.08) : baseH;
+      const lungeMul = isStrike ? 1 + 0.07 * teleCharge : 1;
+      const drawW = (flinch > 0 ? baseW * (1 + flinch * 0.06) : baseW) * lungeMul;
+      const drawH = (flinch > 0 ? baseH * (1 - flinch * 0.08) : baseH) * lungeMul;
       const hf = Math.max(en.hurtFlash, flinch);
       let tintR = lr;
       let tintG = lg;
