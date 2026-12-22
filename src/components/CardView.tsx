@@ -10,24 +10,35 @@ function getTribeMarks(card: CardDef): string[] {
   return [...new Set<string>(tribes)].filter((t) => TRIBE_EMBROIDERY[t]).slice(0, 3);
 }
 
-/** A keystone set in the crown of the stone arch, with the tribe's effigy emblem cut into it */
-const TribeKeystone: React.FC<{ tribe: string }> = ({ tribe }) => (
-  <div data-tribe-mark={tribe} className="relative w-[21px] h-[22px] drop-shadow-[0_1px_1px_rgba(0,0,0,0.7)]">
-    <svg viewBox="0 0 21 22" className="absolute inset-0 w-full h-full" aria-hidden="true">
-      <path d="M1 1 H20 L17.6 19 L10.5 21.2 L3.4 19 Z" fill="#b9ad8e" stroke="#1b1611" strokeWidth="1.3" strokeLinejoin="round" />
-      <path d="M2.3 2.2 H18.7" stroke="#efe6cb" strokeWidth="1.1" />
-      <path d="M18.4 3 L16.6 18.2 L10.5 20" fill="none" stroke="#7d7259" strokeWidth="1.1" />
-    </svg>
-    <div className="absolute left-1/2 top-[2.5px] -translate-x-1/2 w-[15px] h-[15px] text-[#2a1c12] drop-shadow-[0_0.6px_0_rgba(255,246,220,0.75)] [&_[fill='#140d08']]:fill-[#cfc4a5]">
-      {tribe === 'ALL Classes' ? (
-        <svg viewBox="0 0 24 24" className="w-full h-full" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden="true">
-          <path d="M12 2.5 V21.5 M3.8 7.2 L20.2 16.8 M20.2 7.2 L3.8 16.8" fill="none" />
-        </svg>
-      ) : (
-        React.cloneElement(TRIBE_EMBROIDERY[tribe], { className: 'w-full h-full' })
-      )}
-    </div>
-  </div>
+/**
+ * Keystones set in the crown of the stone arch, each with a tribe's effigy emblem cut into it.
+ * The art is baked at the card frame's own 250x364 resolution and placed in frame pixels: the
+ * arch is centred on x = 124.5, not on the middle of the card.
+ */
+const FRAME_W = 250;
+const FRAME_H = 364;
+const ARCH_CENTRE = 124.5;
+const KEYSTONE = { w: 47, h: 52, top: 56, spacing: 44 };
+
+const TribeKeystones: React.FC<{ tribes: string[]; base: string }> = ({ tribes, base }) => (
+  <>
+    {tribes.map((tribe, i) => (
+      <img
+        key={tribe}
+        data-tribe-mark={tribe}
+        src={`${base}/assets/cardbases/keystones/${tribe === 'ALL Classes' ? 'all' : tribe.toLowerCase()}.png`}
+        alt=""
+        draggable={false}
+        className="absolute z-[15] max-w-none pointer-events-none select-none"
+        style={{
+          left: `${((ARCH_CENTRE + (i - (tribes.length - 1) / 2) * KEYSTONE.spacing - KEYSTONE.w / 2) / FRAME_W) * 100}%`,
+          top: `${(KEYSTONE.top / FRAME_H) * 100}%`,
+          width: `${(KEYSTONE.w / FRAME_W) * 100}%`,
+          height: `${(KEYSTONE.h / FRAME_H) * 100}%`,
+        }}
+      />
+    ))}
+  </>
 );
 
 export type RenderCardOptions = {
@@ -625,11 +636,7 @@ function CardViewInner({
             />
           </div>
           {/* --- TRIBE KEYSTONE (crown of the arch) --- */}
-          {tribeMarks.length > 0 && (
-            <div className="absolute top-[14.8%] left-1/2 -translate-x-1/2 z-[15] flex justify-center gap-[1px] pointer-events-none">
-              {tribeMarks.map((t) => <TribeKeystone key={t} tribe={t} />)}
-            </div>
-          )}
+          <TribeKeystones tribes={tribeMarks} base={BASE} />
           {/* --- ACTIVE SIGIL CRESTS (Large centered #1 between stats; flanking arc in 4 - 2 - 1 - 3 - 5 order) --- */}
             <div className="absolute inset-0 z-20 pointer-events-none">
             {displaySigils.map((s, idx) => {
