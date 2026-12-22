@@ -42,7 +42,7 @@ export type SoundtrackIconKey =
   | 'dungeon_postboss'
   | 'dungeon_secret'
   | 'tob'
-  | 'tob_deep' | 'tob_oasis' | 'tob_kiln' | 'tob_jungle' | 'tob_spindle' | 'tob_abyss';
+  | 'tob_deep' | 'tob_oasis' | 'tob_kiln' | 'tob_jungle' | 'tob_spindle' | 'tob_abyss' | 'nacht_radio';
 
 export interface SoundtrackEntry {
   id: string;
@@ -125,6 +125,15 @@ const renderTrackIcon = (icon?: SoundtrackIconKey, active = false) => {
         </svg>
       );
     case 'tob_deep': return <Mountain className={cls} />;
+    case 'nacht_radio':
+      return (
+        <svg viewBox="0 0 24 24" className={cls} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M5 9l12-4" />
+          <rect x="3" y="9" width="18" height="11" rx="1.5" />
+          <circle cx="16.5" cy="14.5" r="2.2" />
+          <path d="M7 13h4M7 16h4" />
+        </svg>
+      );
     default: return <Music className={cls} />;
   }
 };
@@ -139,6 +148,8 @@ export const SoundtrackPlayer: React.FC<SoundtrackPlayerProps> = ({
   const [isPlaying, setIsPlaying] = useState(false);
   const [repeatMode, setRepeatMode] = useState<RepeatMode>('PLAYLIST');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [trackRepeats, setTrackRepeats] = useState<Record<string, number>>({});
+  const [currentPass, setCurrentPass] = useState<number>(1);
   const [volume, setVolume] = useState<number>(() => Math.max(0, Math.min(1, initialVolume)));
   const [muted, setMuted] = useState(false);
   const [progress, setProgress] = useState({ current: 0, duration: 0 });
@@ -155,6 +166,11 @@ export const SoundtrackPlayer: React.FC<SoundtrackPlayerProps> = ({
   volumeRef.current = volume;
   const mutedRef = useRef<boolean>(muted);
   mutedRef.current = muted;
+  const selectedIdsRef = useRef<string[]>(selectedIds);
+  selectedIdsRef.current = selectedIds;
+  const trackRepeatsRef = useRef<Record<string, number>>(trackRepeats);
+  trackRepeatsRef.current = trackRepeats;
+  const currentPassRef = useRef<number>(1);
 
   const effectiveQueue = useMemo(() => {
     if (selectedIds.length === 0) return tracks;
@@ -202,6 +218,9 @@ export const SoundtrackPlayer: React.FC<SoundtrackPlayerProps> = ({
       audioRef.current.ontimeupdate = null;
     }
 
+    currentPassRef.current = 1;
+    setCurrentPass(1);
+
     const audio = new Audio(track.src);
     audio.volume = mutedRef.current ? 0 : volumeRef.current;
     audio.loop = false;
@@ -215,6 +234,15 @@ export const SoundtrackPlayer: React.FC<SoundtrackPlayerProps> = ({
     audio.onended = () => {
       const mode = repeatModeRef.current;
       if (mode === 'SINGLE') {
+        audio.currentTime = 0;
+        audio.play().catch(() => {});
+        return;
+      }
+      const isSel = selectedIdsRef.current.includes(id);
+      const targetRepeats = isSel ? Math.max(1, trackRepeatsRef.current[id] ?? 1) : 1;
+      if (currentPassRef.current < targetRepeats) {
+        currentPassRef.current += 1;
+        setCurrentPass(currentPassRef.current);
         audio.currentTime = 0;
         audio.play().catch(() => {});
         return;
@@ -273,6 +301,14 @@ export const SoundtrackPlayer: React.FC<SoundtrackPlayerProps> = ({
     );
   };
 
+  const adjustTrackRepeat = (id: string, delta: number, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setTrackRepeats((prev) => {
+      const next = Math.max(1, Math.min(20, (prev[id] ?? 1) + delta));
+      return { ...prev, [id]: next };
+    });
+  };
+
   const cycleRepeatMode = () => {
     setRepeatMode((m) =>
       m === 'PLAYTHROUGH' ? 'PLAYLIST' : m === 'PLAYLIST' ? 'SINGLE' : 'PLAYTHROUGH'
@@ -301,6 +337,14 @@ export const SoundtrackPlayer: React.FC<SoundtrackPlayerProps> = ({
               {activeTrack.title}
             </span>
           )}
+          {activeTrack &&
+            repeatMode !== 'SINGLE' &&
+            selectedIds.includes(activeTrack.id) &&
+            (trackRepeats[activeTrack.id] ?? 1) > 1 && (
+              <span className="px-1.5 py-0.5 border border-[#f0c56b]/45 bg-[#2b1a09]/70 text-[#f0c56b] text-[10px] tabular-nums shrink-0">
+                {currentPass}/{trackRepeats[activeTrack.id] ?? 1}
+              </span>
+            )}
         </div>
         <div className="flex items-center gap-2">
           {selectedIds.length > 0 ? (
@@ -310,7 +354,7 @@ export const SoundtrackPlayer: React.FC<SoundtrackPlayerProps> = ({
               </span>
               <button
                 type="button"
-                onClick={() => setSelectedIds([])}
+                onClick={() => { setSelectedIds([]); setTrackRepeats({}); }}
                 className="px-2 py-0.5 border border-[#4a3f57] bg-[#14101c] text-[#bfb5cc] hover:text-white hover:border-[#7c6d91] text-[10px] uppercase tracking-[0.12em] cursor-pointer"
               >
                 Clear
@@ -329,6 +373,7 @@ export const SoundtrackPlayer: React.FC<SoundtrackPlayerProps> = ({
         {tracks.map((t) => {
           const isActive = activeId === t.id;
           const isSelected = selectedIds.includes(t.id);
+          const repeatCount = trackRepeats[t.id] ?? 1;
           return (
             <div
               key={t.id}
@@ -359,15 +404,46 @@ export const SoundtrackPlayer: React.FC<SoundtrackPlayerProps> = ({
                   {t.title}
                 </span>
               </div>
-              {t.subtitle && (
-                <span
-                  className={`text-[10.5px] tracking-wide shrink-0 ${
-                    isActive ? 'text-[#d9b873]' : 'text-[#7e748c]'
-                  }`}
-                >
-                  {t.subtitle}
-                </span>
-              )}
+              <div className="flex items-center gap-2 shrink-0">
+                {isSelected && (
+                  <div
+                    onClick={(e) => e.stopPropagation()}
+                    className="flex items-center border border-[#f0c56b]/45 bg-[#120d1a] text-[10px] tabular-nums"
+                    title="Plays before moving to the next selected track"
+                  >
+                    <button
+                      type="button"
+                      onClick={(e) => adjustTrackRepeat(t.id, -1, e)}
+                      disabled={repeatCount <= 1}
+                      className="px-1.5 py-0.5 text-[#bfb5cc] hover:text-[#fef0c7] hover:bg-[#2b1a09]/80 disabled:opacity-30 cursor-pointer"
+                      title="Decrease repeats"
+                    >
+                      -
+                    </button>
+                    <span className="px-1 text-[#f5d58c] min-w-[24px] text-center">
+                      {repeatCount}x
+                    </span>
+                    <button
+                      type="button"
+                      onClick={(e) => adjustTrackRepeat(t.id, 1, e)}
+                      disabled={repeatCount >= 20}
+                      className="px-1.5 py-0.5 text-[#bfb5cc] hover:text-[#fef0c7] hover:bg-[#2b1a09]/80 disabled:opacity-30 cursor-pointer"
+                      title="Increase repeats"
+                    >
+                      +
+                    </button>
+                  </div>
+                )}
+                {t.subtitle && (
+                  <span
+                    className={`text-[10.5px] tracking-wide shrink-0 ${
+                      isActive ? 'text-[#d9b873]' : 'text-[#7e748c]'
+                    }`}
+                  >
+                    {t.subtitle}
+                  </span>
+                )}
+              </div>
             </div>
           );
         })}

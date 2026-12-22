@@ -99,6 +99,7 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
       { id: 'tob_jungle', icon: 'tob_jungle', title: 'Bone Canopy', subtitle: 'Bone Jungle', src: `${base}assets/audio/tob_jungle.ogg` },
       { id: 'tob_spindle', icon: 'tob_spindle', title: 'The Spindle Rite', subtitle: 'Spindle Spire', src: `${base}assets/audio/tob_spindle.ogg` },
       { id: 'tob_abyss', icon: 'tob_abyss', title: 'Golgotha Low', subtitle: 'Golgotha & Deep Strata', src: `${base}assets/audio/tob_abyss.ogg` },
+      { id: 'nacht_radio', icon: 'nacht_radio', title: 'Spinning Static', subtitle: 'Nacht Radio', src: `${base}assets/audio/nacht_radio.ogg` },
     ];
   }, []);
 
