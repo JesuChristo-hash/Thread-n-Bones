@@ -1,7 +1,34 @@
 import React, { useRef } from 'react';
 import type { CardDef } from '../data/gameData';
 import { MOVEMENT_CRESTS, artFacesLeft, getMoveDir } from '../engine/gameRules';
-import { ALL_CARD_LOOKUP, RARE_CARD_NAMES, RARE_FRAME_ONLY_NAMES, SIGIL_DESCRIPTIONS, SIGIL_MAPPING, CARD_ART_OFFSETS, getCardArtUrl, getSigilArtUrl, toAssetSlug , getCardDisplayName, getSigilDisplayName , cardMatchesTribe } from '../data/gameData';
+import { ALL_CARD_LOOKUP, RARE_CARD_NAMES, RARE_FRAME_ONLY_NAMES, SIGIL_DESCRIPTIONS, SIGIL_MAPPING, CARD_ART_OFFSETS, getCardArtUrl, getSigilArtUrl, toAssetSlug , getCardDisplayName, getSigilDisplayName , cardMatchesTribe, TRIBE_EMBROIDERY } from '../data/gameData';
+
+/** The tribes carved into a card's arch. Creatures without a tribe have a bare arch. */
+function getTribeMarks(card: CardDef): string[] {
+  const tribes = [card.class, ...(card.extraClasses || [])];
+  if (tribes.includes('ALL Classes')) return ['ALL Classes'];
+  return [...new Set<string>(tribes)].filter((t) => TRIBE_EMBROIDERY[t]).slice(0, 3);
+}
+
+/** A keystone set in the crown of the stone arch, with the tribe's effigy emblem cut into it */
+const TribeKeystone: React.FC<{ tribe: string }> = ({ tribe }) => (
+  <div data-tribe-mark={tribe} className="relative w-[21px] h-[22px] drop-shadow-[0_1px_1px_rgba(0,0,0,0.7)]">
+    <svg viewBox="0 0 21 22" className="absolute inset-0 w-full h-full" aria-hidden="true">
+      <path d="M1 1 H20 L17.6 19 L10.5 21.2 L3.4 19 Z" fill="#b9ad8e" stroke="#1b1611" strokeWidth="1.3" strokeLinejoin="round" />
+      <path d="M2.3 2.2 H18.7" stroke="#efe6cb" strokeWidth="1.1" />
+      <path d="M18.4 3 L16.6 18.2 L10.5 20" fill="none" stroke="#7d7259" strokeWidth="1.1" />
+    </svg>
+    <div className="absolute left-1/2 top-[2.5px] -translate-x-1/2 w-[15px] h-[15px] text-[#2a1c12] drop-shadow-[0_0.6px_0_rgba(255,246,220,0.75)] [&_[fill='#140d08']]:fill-[#cfc4a5]">
+      {tribe === 'ALL Classes' ? (
+        <svg viewBox="0 0 24 24" className="w-full h-full" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden="true">
+          <path d="M12 2.5 V21.5 M3.8 7.2 L20.2 16.8 M20.2 7.2 L3.8 16.8" fill="none" />
+        </svg>
+      ) : (
+        React.cloneElement(TRIBE_EMBROIDERY[tribe], { className: 'w-full h-full' })
+      )}
+    </div>
+  </div>
+);
 
 export type RenderCardOptions = {
 isSelected?: boolean;
@@ -388,6 +415,7 @@ function CardViewInner({
           : (card.boneCost ?? 0) > 0
             ? 'BONECOST'
             : 'NOCOST';
+    const tribeMarks = getTribeMarks(card);
     const activeCardBase = `${BASE}/assets/cardbases/${isRareBase ? 'RARE_' : ''}${baseVariant}_${costSuffix}.png`;
 
     return (
@@ -596,6 +624,12 @@ function CardViewInner({
               }}
             />
           </div>
+          {/* --- TRIBE KEYSTONE (crown of the arch) --- */}
+          {tribeMarks.length > 0 && (
+            <div className="absolute top-[14.8%] left-1/2 -translate-x-1/2 z-[15] flex justify-center gap-[1px] pointer-events-none">
+              {tribeMarks.map((t) => <TribeKeystone key={t} tribe={t} />)}
+            </div>
+          )}
           {/* --- ACTIVE SIGIL CRESTS (Large centered #1 between stats; flanking arc in 4 - 2 - 1 - 3 - 5 order) --- */}
             <div className="absolute inset-0 z-20 pointer-events-none">
             {displaySigils.map((s, idx) => {
@@ -753,6 +787,7 @@ function cardsVisuallyEqual(a: CardDef | null, b: CardDef | null): boolean {
     (a as any).bloodCost === (b as any).bloodCost &&
     (a as any).boneCost === (b as any).boneCost &&
     a.class === b.class &&
+    shallowSigilsEqual(a.extraClasses, b.extraClasses) &&
     (a as any).isMycologistCombined === (b as any).isMycologistCombined &&
     (a as any).hasEvolved === (b as any).hasEvolved &&
     (a as any).isTransformed === (b as any).isTransformed &&

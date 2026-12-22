@@ -5,13 +5,15 @@ import EvolutionReveal, { type EvolutionPair } from './EvolutionReveal';
 import DuelTelemetryBanner, { BloodBankVessel, BoneOssuaryPlaque } from './DuelTelemetryBanner';
 import BloodRunnelGauge from './BloodRunnelGauge';
 import { TribeAttackVfx, type TribeStrikeEvent } from './TribeAttackVfx';
+import BrittleShatter, { type ShatterEvent } from './BrittleShatter';
+import { MarrowFall, RiteDrop, SwarmGather, ThickHide } from './LineageGiftFx';
 import { ItemVfxOverlay, type ItemVfxEvent } from './ItemVfxOverlay';
 import { StageDepthPlaque, EffigySpecimenTag, EffigyInspectionPlaque, RitualSlateButton, RitualCardDeck } from './BattleFlankUI';
 import { ActMapData } from '../data/mapGenerator';
 import { getBleedRule, getLapName, getWinTargetForLap } from '../engine/gameRules';
 import type { VowId } from '../utils/seededRng';
 import { Flame, X, Layers, Menu } from 'lucide-react';
-import { Tribe, CardDef, Totem, GamePhase, BossCombatState, BASE, getSigilArtUrl, getArenaBackground, SIGIL_DESCRIPTIONS, getTutorialDialoguePosition, TRIBE_EMBROIDERY, ALL_CARD_LOOKUP, ItemId, ALL_ITEMS, cloneCard, getCardDisplayName } from '../data/gameData';
+import { Tribe, CardDef, Totem, GamePhase, BossCombatState, BASE, getSigilArtUrl, getArenaBackground, SIGIL_DESCRIPTIONS, getTutorialDialoguePosition, TRIBE_EMBROIDERY, ALL_CARD_LOOKUP, ItemId, ALL_ITEMS, cloneCard, getCardDisplayName, cardMatchesTribe } from '../data/gameData';
 import { ChiptuneAudio } from '../audio/ChiptuneAudio';
 import { type PersistentArchive } from '../data/archive';
 
@@ -42,6 +44,7 @@ export interface DuelScreenCtx {
   damagedCard: { isPlayer: boolean; lane: number } | null;
   deck: CardDef[];
   destroyedCard: { isPlayer: boolean; lane: number } | null;
+  shatteringCards: ShatterEvent[];
   dialogueQueue: string[];
   dialogueTotalSteps: number;
   droppingQueueLane: number | null;
@@ -140,6 +143,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
     damagedCard,
     deck,
     destroyedCard,
+    shatteringCards,
     dialogueQueue,
     dialogueTotalSteps,
     dismissPhaseTransition,
@@ -231,6 +235,9 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
     zealotParalyzedBanner,
     zeroPowerShakingCard,
   } = ctx;
+
+  // The Lineage's gift is acted out once, as the duel opens
+  const giftOpening = turnNumber === 1 && !bossIntroBanner ? lineageGift : null;
 
   return (
         <div
@@ -404,15 +411,6 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
               renderCard={renderCard}
               triggerSfx={triggerSfx}
             />
-          )}
-          {/* The Lineage's gift names itself once as the duel opens, then fades */}
-          {lineageGift && turnNumber === 1 && !bossIntroBanner && (
-            <div
-              className="lineage-gift-cue pointer-events-none absolute left-1/2 bottom-[286px] z-[70] font-['Cinzel',_serif] font-bold text-[15px] uppercase tracking-[0.3em] text-[#f3cf7a] whitespace-nowrap"
-              style={{ textShadow: '0 0 12px rgba(0,0,0,1), 0 2px 4px rgba(0,0,0,1)' }}
-            >
-              ✦ {lineageGift} ✦
-            </div>
           )}
           {bossIntroBanner && (
             <div
@@ -1697,6 +1695,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                                  const isZeroPowerThisLane = zeroPowerShakingCard?.isPlayer === false && zeroPowerShakingCard?.lane === idx;
                                  const movingDeltaThisLane = card?.id ? lateralMovements[card.id] : undefined;
                                  const isMovingThisLane = movingDeltaThisLane !== undefined;
+                                 const isShatteringThisLane = shatteringCards.some(s => !s.isPlayer && s.lane === idx);
                                  const movingLaneZ = movingDeltaThisLane !== undefined
                                    ? (movingDeltaThisLane > 0 ? ['z-[46]', 'z-[44]', 'z-[42]', 'z-[40]'][idx] : ['z-[40]', 'z-[42]', 'z-[44]', 'z-[46]'][idx])
                                    : '';
@@ -1709,7 +1708,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                                        }
                                      }}
                                      className={`w-24 sm:w-28 h-36 sm:h-40 shrink-0 rounded-[2px] flex items-center justify-center relative box-border border border-black/75 bg-[#0d0c0e]/52 shadow-[inset_0_2px_14px_rgba(0,0,0,0.86)] overflow-visible ${
-                                       isAttackingThisLane ? 'z-50' : isMovingThisLane ? movingLaneZ : card ? 'z-20' : 'z-0'
+                                       isAttackingThisLane ? 'z-50' : isMovingThisLane ? movingLaneZ : isShatteringThisLane ? 'z-30' : card ? 'z-20' : 'z-0'
                                      } ${
                                        itemTargetMode && card
                                          ? 'ring-2 ring-red-500/80 animate-pulse cursor-crosshair scale-[1.02]'
@@ -1808,6 +1807,11 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                                         .filter(v => v.targetIsPlayer === false && !v.isMassiveTarget && v.targetLane === idx)
                                         .map(v => (
                                           <TribeAttackVfx key={v.id} styleType={v.style} direction={v.direction} />
+                                        ))}
+                                      {shatteringCards
+                                        .filter(s => !s.isPlayer && s.lane === idx)
+                                        .map(s => (
+                                          <BrittleShatter key={s.id} card={s.card} isPlayer={false} renderCard={renderCard} />
                                         ))}
                                       {sigilBadges
                                         .filter(b => b.isPlayer === false && b.lane === idx)
@@ -1986,6 +1990,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                             const isZeroPowerThisLane = zeroPowerShakingCard?.isPlayer === true && zeroPowerShakingCard?.lane === idx;
                             const movingDeltaThisLane = card?.id ? lateralMovements[card.id] : undefined;
                             const isMovingThisLane = movingDeltaThisLane !== undefined;
+                            const isShatteringThisLane = shatteringCards.some(s => s.isPlayer && s.lane === idx);
                             const movingLaneZ = movingDeltaThisLane !== undefined
                               ? (movingDeltaThisLane > 0 ? ['z-[46]', 'z-[44]', 'z-[42]', 'z-[40]'][idx] : ['z-[40]', 'z-[42]', 'z-[44]', 'z-[46]'][idx])
                               : '';
@@ -2016,7 +2021,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                                 data-battle-sacrifice-marked={isMarkedForDragSacrifice ? 'true' : 'false'}
                                 onClick={() => handlePlayerSlotClick(idx)}
                                 className={`w-24 sm:w-28 h-36 sm:h-40 shrink-0 rounded-[2px] flex items-center justify-center relative box-border border transition-all duration-150 overflow-visible ${slotStyle} ${dragSlotHighlight} ${
-                                  isAttackingThisLane ? 'z-50' : isMovingThisLane ? movingLaneZ : card ? 'z-20' : 'z-0'
+                                  isAttackingThisLane ? 'z-50' : isMovingThisLane ? movingLaneZ : isShatteringThisLane ? 'z-30' : card ? 'z-20' : 'z-0'
                                 }`}
                               >
                                 <div
@@ -2079,7 +2084,12 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                                       {tribeStrikeVfx
                                         .filter(v => v.targetIsPlayer === true && v.targetLane === idx)
                                         .map(v => (
-                                          <TribeAttackVfx key={v.id} styleType={v.style} direction={v.direction} />
+                                          <TribeAttackVfx key={v.id} styleType={v.style} direction={v.direction} fromAbove />
+                                        ))}
+                                      {shatteringCards
+                                        .filter(s => s.isPlayer && s.lane === idx)
+                                        .map(s => (
+                                          <BrittleShatter key={s.id} card={s.card} isPlayer renderCard={renderCard} />
                                         ))}
                                       {sigilBadges
                                         .filter(b => b.isPlayer === true && b.lane === idx)
@@ -2192,6 +2202,8 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
                             isClickable: phase === 'PLAY',
                             disableHoverScale: true,
                           })}
+                          {lineageGift === 'witchcraft' && !bossIntroBanner && cardMatchesTribe(card, 'Hooved') && <ThickHide />}
+                          {giftOpening === 'infestation' && (card as any).isSwarmGift && <SwarmGather />}
                         </div>
                       </div>
                     );
@@ -2211,6 +2223,8 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
     )}
 
     {/* 1. THE BLEEDING STONE RUNNEL (Carved Aged Slate Monolith & Blown-Glass Ampoule) */}
+    <div className="relative shrink-0">
+    {giftOpening === 'eldritch' && <RiteDrop scale={scale} winTarget={getRequiredScaleWinDamage()} />}
     <BloodRunnelGauge
       scale={scale}
       winTarget={getRequiredScaleWinDamage()}
@@ -2225,6 +2239,7 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
       bleedNext={bleedNext}
       bleedPulse={bleedPulse}
     />
+    </div>
 
   {/* 2. TURN (ROMAN) & RELICS BANNER + BLOOD/BONES COLUMN (Right of Runnel) */}
   <div className="flex flex-col items-center gap-2 w-[84px] sm:w-[90px] h-full overflow-visible">
@@ -2250,7 +2265,8 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
 
   {/* Lower Flank: Centered Bones Counter directly above lowered S & C Decks */}
   <div className="flex flex-col items-center gap-2.5 w-full relative mt-3 sm:mt-4 translate-y-4 sm:translate-y-5 translate-x-2.5 sm:translate-x-3.5">
-    <div className="w-[88px] sm:w-[94px]">
+    <div className={`relative w-[88px] sm:w-[94px] ${giftOpening === 'ossuary' ? 'gift-knock' : ''}`}>
+      {giftOpening === 'ossuary' && <MarrowFall />}
       <BoneOssuaryPlaque bones={bones} boneShaking={boneShaking} />
     </div>
     <div className="flex items-center justify-center gap-5 w-full min-w-[184px] sm:min-w-[196px] relative font-mono translate-y-3 sm:translate-y-4">

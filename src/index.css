@@ -576,15 +576,98 @@
   animation: lane-stride 0.2s ease-out both;
 }
 
-/* Lineage gift, named once as a duel opens */
-@keyframes lineage-gift-cue {
-  0% { opacity: 0; transform: translate(-50%, 8px); }
-  18%, 70% { opacity: 1; transform: translate(-50%, 0); }
-  100% { opacity: 0; transform: translate(-50%, -6px); }
+/* Lineage gifts: each plays once on the thing it changes */
+@keyframes gift-bone {
+  0% { opacity: 0; transform: translate(var(--gx), -170px) rotate(var(--gr)); animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6); }
+  12% { opacity: 1; }
+  58% { opacity: 1; transform: translate(var(--gx), -4px) rotate(0deg); animation-timing-function: ease-out; }
+  74% { opacity: 1; transform: translate(var(--gx), -20px) rotate(-18deg); animation-timing-function: ease-in; }
+  90% { opacity: 1; transform: translate(var(--gx), -2px) rotate(6deg); }
+  100% { opacity: 0; transform: translate(var(--gx), 4px) rotate(6deg) scale(0.7); }
 }
-.lineage-gift-cue {
-  animation: lineage-gift-cue 2.2s ease-out 0.9s both;
+.gift-bone { animation: gift-bone 0.72s both; }
+@keyframes gift-knock {
+  0%, 100% { transform: translateY(0); }
+  40% { transform: translateY(3px); }
 }
+.gift-knock { animation: gift-knock 0.17s ease-out 1.3s 3; }
+
+@keyframes gift-drop {
+  0% { opacity: 0; transform: translateY(-46px) scale(0.6); animation-timing-function: ease-out; }
+  30% { opacity: 1; transform: translateY(-34px) scale(1.1); animation-timing-function: cubic-bezier(0.55, 0, 0.95, 0.5); }
+  96% { opacity: 1; transform: translateY(var(--fall)) scale(0.9, 1.25); }
+  100% { opacity: 0; transform: translateY(var(--fall)) scale(1.6, 0.3); }
+}
+.gift-drop { animation: gift-drop 0.62s 0.7s both; }
+@keyframes gift-ripple {
+  0% { opacity: 0; transform: translateY(var(--fall)) scale(0.2); }
+  20% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(var(--fall)) scale(1.35); }
+}
+.gift-ripple { animation: gift-ripple 0.5s ease-out both; }
+
+@keyframes gift-ant {
+  0% { opacity: 0; transform: rotate(var(--ga)) translateX(calc(var(--gd) * -1)); }
+  20% { opacity: 1; }
+  85% { opacity: 1; }
+  100% { opacity: 0; transform: rotate(var(--ga)) translateX(-12px) scale(0.7); }
+}
+.gift-ant { animation: gift-ant 0.62s ease-in both; }
+@keyframes gift-rim {
+  0%, 100% { opacity: 0; }
+  35% { opacity: 1; }
+}
+.gift-rim {
+  box-shadow: 0 0 16px 3px rgba(243, 176, 74, 0.85), inset 0 0 14px rgba(243, 176, 74, 0.7);
+  animation: gift-rim 0.6s ease-out both;
+}
+
+@keyframes gift-hide {
+  0% { opacity: 0; transform: scale(1.28); animation-timing-function: ease-in; }
+  45% { opacity: 1; transform: scale(1); }
+  55% { opacity: 1; transform: scale(0.97); }
+  70% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1); }
+}
+.gift-hide {
+  box-shadow: inset 0 0 0 9px rgba(92, 50, 24, 0.95), inset 0 0 20px 14px rgba(70, 36, 16, 0.7), 0 2px 6px rgba(0, 0, 0, 0.7);
+  animation: gift-hide 0.8s 0.55s both;
+}
+@keyframes gift-health {
+  0% { opacity: 0; transform: scale(0.7); }
+  30% { opacity: 1; transform: scale(1.15); }
+  100% { opacity: 0; transform: scale(2); }
+}
+.gift-health { animation: gift-health 0.55s ease-out 1.05s both; }
+
+/* Fragile: the card pales, cracks from the blow outward, then drops in pieces */
+@keyframes brittle-husk {
+  0% { filter: none; transform: translateX(0); }
+  8% { transform: translateX(-2px); }
+  16% { transform: translateX(2px); }
+  24%, 100% { filter: grayscale(0.75) brightness(1.3); transform: translateX(0); }
+}
+.brittle-husk { animation: brittle-husk 0.7s linear both; }
+@keyframes brittle-cracks {
+  0% { opacity: 0; transform: scale(0.1); }
+  6% { opacity: 1; }
+  22%, 27% { opacity: 1; transform: scale(1); }
+  32%, 100% { opacity: 0; transform: scale(1.04); }
+}
+.brittle-cracks { transform-origin: 52% 46%; animation: brittle-cracks 0.7s ease-out both; }
+@keyframes brittle-shard {
+  0%, 26% { opacity: 1; transform: none; animation-timing-function: ease-out; }
+  46% { opacity: 1; transform: translate(calc(var(--sx) * 0.7), calc(var(--sy) * 0.8 - 5px)) rotate(calc(var(--sr) * 0.45)); animation-timing-function: ease-in; }
+  80% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--sx), calc(var(--sy) + 66px)) rotate(var(--sr)) scale(0.88); }
+}
+.brittle-shard { animation: brittle-shard 0.7s both; }
+@keyframes brittle-splinter {
+  0% { opacity: 1; transform: translate(-50%, -50%); animation-timing-function: ease-out; }
+  50% { opacity: 1; transform: translate(var(--sx), var(--sy)) rotate(var(--sr)); animation-timing-function: ease-in; }
+  100% { opacity: 0; transform: translate(calc(var(--sx) * 1.3), calc(var(--sy) + 70px)) rotate(calc(var(--sr) * 1.8)); }
+}
+.brittle-splinter { animation: brittle-splinter 0.52s both; }
 
 /* Evolution reveal: a creature that grew between duels, turned over large */
 @keyframes evo-veil { from { opacity: 0; } to { opacity: 1; } }
@@ -1916,20 +1999,15 @@ html[data-wx-pause="1"] .wx-flash { visibility: hidden; }
   100% { opacity: 0; transform: translateY(28px) scale(0.88); }
 }
 
-@keyframes tribePincerLeft {
-  0%   { opacity: 0; transform: rotate(-38deg) translateX(-14px); }
-  28%  { opacity: 1; transform: rotate(9deg) translateX(4px); }
-  45%  { opacity: 1; transform: rotate(4deg) translateX(2px); }
-  76%  { opacity: 0.92; transform: rotate(4deg) translateX(2px); }
-  100% { opacity: 0; transform: rotate(-8deg) translateX(-4px); }
-}
-
-@keyframes tribePincerRight {
-  0%   { opacity: 0; transform: rotate(38deg) translateX(14px); }
-  28%  { opacity: 1; transform: rotate(-9deg) translateX(-4px); }
-  45%  { opacity: 1; transform: rotate(-4deg) translateX(-2px); }
-  76%  { opacity: 0.92; transform: rotate(-4deg) translateX(-2px); }
-  100% { opacity: 0; transform: rotate(8deg) translateX(4px); }
+/* Mandible: opens wide on its hinge, snaps shut, springs back, bites down again */
+@keyframes tribeMandible {
+  0%   { opacity: 0; transform: rotate(-22deg); animation-timing-function: ease-out; }
+  14%  { opacity: 1; transform: rotate(-38deg); animation-timing-function: ease-in; }
+  30%  { opacity: 1; transform: rotate(4deg); animation-timing-function: ease-out; }
+  42%  { opacity: 1; transform: rotate(-12deg); animation-timing-function: ease-in; }
+  54%  { opacity: 1; transform: rotate(2deg); }
+  78%  { opacity: 0.95; transform: rotate(2deg); }
+  100% { opacity: 0; transform: rotate(-8deg); }
 }
 
 @keyframes tribeTailWhip {

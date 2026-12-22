@@ -61,8 +61,10 @@ export interface TribeStrikeEvent {
 export const TribeAttackVfx: React.FC<{
   styleType: TribeAttackStyle;
   direction?: 'left' | 'right' | 'straight';
+  /** The attacker stands above the target (an enemy striking down), so jaws hinge on that side */
+  fromAbove?: boolean;
   className?: string;
-}> = ({ styleType, direction = 'straight', className = '' }) => {
+}> = ({ styleType, direction = 'straight', fromAbove = false, className = '' }) => {
   const uid = useId().replace(/:/g, '');
   const flipX = direction === 'left' ? -1 : 1;
 
@@ -401,61 +403,46 @@ export const TribeAttackVfx: React.FC<{
           </g>
         )}
 
-        {/* 5. INSECT: Two short side-by-side inward translucent white/red pincer scissor slices */}
+        {/* 5. INSECT: Two mandibles on one shared hinge at the attacker's side, swinging shut on the target */}
         {styleType === 'insect' && (
-          <g>
-            {/* Central luminous crossing hit-flash */}
+          <g transform={fromAbove ? 'rotate(180 60 60)' : undefined}>
             <ellipse
               cx="60"
-              cy="58"
-              rx="22"
+              cy="54"
+              rx="18"
               ry="26"
               fill={`url(#hitFlash-${uid})`}
-              opacity="0.78"
-              style={{ transformOrigin: '60px 58px', animation: 'tribeImpactFlash 380ms ease-out 75ms both' }}
+              opacity="0.6"
+              style={{ transformOrigin: '60px 54px', animation: 'tribeImpactFlash 340ms ease-out 90ms both' }}
             />
-            {/* Left inward translucent crescent shear */}
-            <g style={{ transformOrigin: '24px 86px', animation: 'tribePincerLeft 400ms cubic-bezier(0.22, 1, 0.36, 1) both' }}>
-              <path
-                d="M 18 90 C 12 62, 26 36, 65 25 C 47 38, 36 53, 35 76 L 26 89 Z"
-                fill="rgba(239,68,68,0.44)"
-                filter={`url(#fxGlow-${uid})`}
-              />
-              <path
-                d="M 20 88 C 16 62, 29 38, 65 26 C 47 39, 37 52, 40 57 L 34 62 L 40 67 L 32 76 C 28 82, 24 87, 20 88 Z"
-                fill="rgba(239,68,68,0.58)"
-              />
-              <path
-                d="M 22 85 C 21 61, 34 40, 65 27"
-                fill="none"
-                stroke="rgba(255,255,255,0.94)"
-                strokeWidth="2.4"
-                strokeLinecap="round"
-              />
-            </g>
-            {/* Right inward translucent crescent shear */}
-            <g style={{ transformOrigin: '96px 86px', animation: 'tribePincerRight 400ms cubic-bezier(0.22, 1, 0.36, 1) both' }}>
-              <path
-                d="M 102 90 C 108 62, 94 36, 55 25 C 73 38, 84 53, 85 76 L 94 89 Z"
-                fill="rgba(239,68,68,0.44)"
-                filter={`url(#fxGlow-${uid})`}
-              />
-              <path
-                d="M 100 88 C 104 62, 91 38, 55 26 C 73 39, 83 52, 80 57 L 86 62 L 80 67 L 88 76 C 92 82, 96 87, 100 88 Z"
-                fill="rgba(239,68,68,0.58)"
-              />
-              <path
-                d="M 98 85 C 99 61, 86 40, 55 27"
-                fill="none"
-                stroke="rgba(255,255,255,0.94)"
-                strokeWidth="2.4"
-                strokeLinecap="round"
-              />
-            </g>
-            {/* Crisp white-hot X snip flash at intersection */}
-            <g style={{ transformOrigin: '60px 56px', animation: 'tribeImpactFlash 320ms ease-out 90ms both' }}>
-              <path d="M 44 40 L 76 72 M 76 40 L 44 72" stroke="rgba(239,68,68,0.72)" strokeWidth="4" strokeLinecap="round" />
-              <path d="M 44 40 L 76 72 M 76 40 L 44 72" stroke="rgba(255,255,255,0.96)" strokeWidth="1.6" strokeLinecap="round" />
+            {/* The right jaw is the left one mirrored, so both close on the same swing */}
+            {[undefined, 'translate(120 0) scale(-1 1)'].map((mirror, i) => (
+              <g key={i} transform={mirror}>
+                <g style={{ transformOrigin: '58px 106px', animation: 'tribeMandible 460ms both' }}>
+                  <path
+                    d="M 58 107 C 38 98, 24 76, 28 50 C 31 34, 43 22, 63 15 C 48 28, 39 38, 38 50 L 49 56 L 38 62 C 39 78, 48 91, 62 99 Z"
+                    fill="rgba(239,68,68,0.3)"
+                    filter={`url(#fxGlow-${uid})`}
+                  />
+                  <path
+                    d="M 58 107 C 38 98, 24 76, 28 50 C 31 34, 43 22, 63 15 C 48 28, 39 38, 38 50 L 49 56 L 38 62 C 39 78, 48 91, 62 99 Z"
+                    fill="rgba(150,18,24,0.88)"
+                  />
+                  <path
+                    d="M 63 15 C 48 28, 39 38, 38 50 L 49 56 L 38 62 C 39 78, 48 91, 60 98"
+                    fill="none"
+                    stroke="rgba(255,255,255,0.95)"
+                    strokeWidth="2.4"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </g>
+              </g>
+            ))}
+            {/* Sparks where the tips clash */}
+            <g style={{ transformOrigin: '60px 18px', animation: 'tribeImpactFlash 300ms ease-out 100ms both' }}>
+              <path d="M 60 12 L 60 -2 M 51 15 L 40 5 M 69 15 L 80 5" stroke="rgba(239,68,68,0.72)" strokeWidth="4" strokeLinecap="round" />
+              <path d="M 60 12 L 60 -2 M 51 15 L 40 5 M 69 15 L 80 5" stroke="rgba(255,255,255,0.96)" strokeWidth="1.6" strokeLinecap="round" />
             </g>
           </g>
         )}

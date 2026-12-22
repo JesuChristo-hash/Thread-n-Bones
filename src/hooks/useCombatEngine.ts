@@ -10,6 +10,7 @@ const LANE_GAP_MS = 40;    // on top of a beat, between one attacker and the nex
 const BLOOD_TICK_MS = 55;  // one ounce moving on the gauge
 const TURN_MS = 140;       // a mover swinging round (matches CardView's turn)
 const LAND_MS = 70;        // a mover settling into its new lane
+const SHATTER_MS = 260;    // a Fragile card cracking, before its pieces fall
 
 export interface CombatEngineCtx {
   activeTotem: Totem;
@@ -148,6 +149,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
     animateAttackLunge,
     animateCardDamage,
     animateCardDestroy,
+    shatterCard,
     animateDirectDamageRumble,
     animateZeroPowerAttack,
     audioEnabled,
@@ -1222,6 +1224,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
 
     // End of player attack turn: Bone Digger generation and Brittle destruction
     let bonesDug = 0;
+    let shattered = 0;
     for (let c = 0; c < 4; c++) {
       const card = currPBoard[c];
       if (card && card.sigils.includes('Bone Digger')) {
@@ -1234,7 +1237,9 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
         const brittleYield = (card.sigils.includes('Bone King') ? 4 : 1) + 1;
         currBones += brittleYield;
         currPBoard[c] = null;
-        spawnSigilBadge(true, c, `BRITTLE +${brittleYield} BONES`, 'bone');
+        shattered += 1;
+        shatterCard(true, c, card);
+        spawnSigilBadge(true, c, `+${brittleYield} BONES`, 'bone');
         if (isCardNamed(card.name, 'Arachnid')) {
           const m = masterDeck.find(mc => mc.id === card.id);
           setHand(prev => [...prev, applyPlayerTotem(cloneCard(m || card, ouroborosBuffs), activeTotem)]);
@@ -1247,12 +1252,13 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
       }
     }
 
-    if (bonesDug > 0) {
+    if (bonesDug > 0 || shattered > 0) {
       triggerSfx('bone');
     }
 
     setBones(currBones);
     setPlayerBoard([...currPBoard]);
+    if (shattered > 0) await new Promise(res => setTimeout(res, SHATTER_MS));
 
     // ALL attacks have completed — evaluate dynamic scale victory and overkill
     const targetWinDamage = getRequiredScaleWinDamage();
@@ -1700,10 +1706,12 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
     setActiveDefendingLane(null);
 
     // End of enemy attack turn: Brittle destruction
+    let enemyShattered = false;
     for (let lane = 0; lane < 4; lane++) {
       const card = currEBoard[lane];
       if (card && card.sigils.includes('Brittle') && card.hasAttackedThisTurn) {
-        await animateCardDestroy(false, lane);
+        enemyShattered = true;
+        shatterCard(false, lane, card);
         currEBoard[lane] = null;
         addLog(`Enemy ${getCardDisplayName(card.name)} perished, Fragile to the last.`);
       } else if (card) {
@@ -1711,6 +1719,10 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
       }
     }
     setEnemyBoard([...currEBoard]);
+    if (enemyShattered) {
+      triggerSfx('bone');
+      await new Promise(res => setTimeout(res, SHATTER_MS));
+    }
 
     currEBoard = await resolveMovements(false, currEBoard);
     setEnemyBoard([...currEBoard]);

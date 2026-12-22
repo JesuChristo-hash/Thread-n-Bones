@@ -14,6 +14,7 @@ import ActWeather from './components/ActWeather';
 import ActCutscene from './components/ActCutscene';
 import DuelTelemetryBanner, { BloodBankVessel, BoneOssuaryPlaque } from './components/DuelTelemetryBanner';
 import BloodRunnelGauge from './components/BloodRunnelGauge';
+import type { ShatterEvent } from './components/BrittleShatter';
 import { TribeAttackVfx, resolveTribeAttackStyle, type TribeStrikeEvent } from './components/TribeAttackVfx';
 import { ItemVfxOverlay, type ItemVfxEvent, type ItemVfxKind } from './components/ItemVfxOverlay';
 import {
@@ -1423,6 +1424,8 @@ export default function App() {
   const [damagedCard, setDamagedCard] = useState<{ isPlayer: boolean; lane: number } | null>(null);
   const [evolvingCards, setEvolvingCards] = useState<Array<{ isPlayer: boolean; lane: number; phase: 'up' | 'down' }>>([]);
   const [destroyedCard, setDestroyedCard] = useState<{ isPlayer: boolean; lane: number } | null>(null);
+  const [shatteringCards, setShatteringCards] = useState<ShatterEvent[]>([]);
+  const shatterIdRef = useRef<number>(1);
   const [incineratingLane, setIncineratingLane] = useState<number | null>(null);
   const [sacrificingLane, setSacrificingLane] = useState<number | null>(null);
   const [sacrificingLanes, setSacrificingLanes] = useState<number[]>([]);
@@ -2039,6 +2042,13 @@ export default function App() {
     setDestroyedCard({ isPlayer, lane });
     await new Promise(res => setTimeout(res, 200));
     setDestroyedCard(null);
+  };
+
+  /** Break a Fragile card where it stood. The pieces fall on their own, so the lane can be emptied at once. */
+  const shatterCard = (isPlayer: boolean, lane: number, card: CardDef) => {
+    const id = shatterIdRef.current++;
+    setShatteringCards(prev => [...prev, { id, isPlayer, lane, card }]);
+    window.setTimeout(() => setShatteringCards(prev => prev.filter(s => s.id !== id)), 740);
   };
 
   const animateDirectDamageRumble = async (dmgAmount = 1, isLethalSwing = false) => {
@@ -3208,6 +3218,7 @@ export default function App() {
     animateAttackLunge,
     animateCardDamage,
     animateCardDestroy,
+    shatterCard,
     animateDirectDamageRumble,
     animateZeroPowerAttack,
     audioEnabled,
@@ -4665,7 +4676,7 @@ export default function App() {
             battleWonAction,
             battleWonIsBoss,
             evolutionReveal,
-            lineageGift: isTutorialDuel ? null : getDuelGift(selectedLineage, masterDeck),
+            lineageGift: isTutorialDuel ? null : getDuelGift(selectedLineage),
             blood,
             bones,
             boneShaking,
@@ -4679,6 +4690,7 @@ export default function App() {
             damagedCard,
             deck,
             destroyedCard,
+            shatteringCards,
             dialogueQueue,
             dialogueTotalSteps,
             dismissPhaseTransition,

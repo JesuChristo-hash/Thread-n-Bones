@@ -67,9 +67,7 @@ export const LINEAGE_UNLOCK_NOTICES: Record<number, string> = {
 /** Gifts that act the moment a duel opens; the rest show themselves elsewhere (the draft, or a creature growing). */
 const DUEL_GIFT_IDS = ['witchcraft', 'infestation', 'eldritch', 'ossuary'];
 
-/** The name to flash as a duel opens, or null when this Lineage's gift has nothing to do in it. */
-export function getDuelGift(lineage: string | null, deck: CardDef[]): string | null {
-  if (!lineage || !DUEL_GIFT_IDS.includes(lineage)) return null;
-  if (lineage === 'witchcraft' && !deck.some((c) => c && cardMatchesTribe(c, 'Hooved'))) return null;
-  return LINEAGE_GIFTS[lineage].name;
+/** The gift to act out in a duel, or null when this Lineage's gift shows itself elsewhere. */
+export function getDuelGift(lineage: string | null): string | null {
+  return lineage && DUEL_GIFT_IDS.includes(lineage) ? lineage : null;
 }

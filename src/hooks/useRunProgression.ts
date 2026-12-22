@@ -1252,7 +1252,10 @@ export function useRunProgression(ctx: RunProgressionCtx) {
       initialHand.push(makeDuelSquirrel());
     }
     const swarmAnt = lineage === 'infestation' && ALL_CARD_LOOKUP['Worker Ant'] ? cloneCard(ALL_CARD_LOOKUP['Worker Ant']) : null;
-    if (swarmAnt) initialHand.push(swarmAnt);
+    if (swarmAnt) {
+      (swarmAnt as any).isSwarmGift = true; // the colony is seen arriving on this card
+      initialHand.push(swarmAnt);
+    }
     const nukeSigils = ['Bifurcated Strike', 'Trifurcated Strike', 'Double Strike'];
     const isStarterCost = (c: CardDef) =>
       c.cost === 1 || ((c.cost === 0 || c.cost === undefined) && (!c.boneCost || c.boneCost === 0));
