@@ -4044,11 +4044,16 @@ export default function FirstPersonTestScreen({
     };
   }, [nachtTestActive, nachtCoop]);
   useEffect(() => {
-    if (initialNacht && !initialNachtBootedRef.current) {
+    if (
+      !initialNachtBootedRef.current &&
+      layout.megastructure &&
+      !nachtCoop &&
+      (initialNacht || megaStoryRef.current.thirdEndingNachtLocked)
+    ) {
       initialNachtBootedRef.current = true;
       enterNachtTest(true);
     }
-  }, [initialNacht, enterNachtTest]);
+  }, [initialNacht, layout.megastructure, nachtCoop, enterNachtTest]);
 
   const enterMapLab = useCallback(() => {
     for (const tid of transitionTimersRef.current) window.clearTimeout(tid);
@@ -15329,6 +15334,9 @@ export default function FirstPersonTestScreen({
                   onClick={() => {
                     setShowGvConfrontation(false);
                     if (isThird) {
+                      const next = writeMegaStoryState({ thirdEndingNachtLocked: true });
+                      megaStoryRef.current = next;
+                      setMegaStory(next);
                       enterNachtTest(false);
                       return;
                     }
@@ -15886,18 +15894,20 @@ export default function FirstPersonTestScreen({
               >
                 DEPLOY AGAIN
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  nachtGameOverRef.current = false;
-                  setNachtGameOver(null);
-                  if (showDevTools && nachtCoop?.mode !== 'COOP') setShowDepthSelector(true);
-                  else triggerSafeExit();
-                }}
-                className="px-3 py-2.5 bg-[#0f172a] hover:bg-[#1e293b] border border-[#475569] text-[11px] font-bold uppercase tracking-[0.16em] text-[#cbd5e1] cursor-pointer transition-colors"
-              >
-                {nachtCoop?.mode === 'COOP' ? 'MAIN MENU' : showDevTools ? 'DEPTH SELECTOR' : 'EXIT OUTPOST'}
-              </button>
+              {!(Boolean(megaStory.thirdEndingNachtLocked) && !initialNacht && nachtCoop?.mode !== 'COOP') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    nachtGameOverRef.current = false;
+                    setNachtGameOver(null);
+                    if (showDevTools && nachtCoop?.mode !== 'COOP') setShowDepthSelector(true);
+                    else triggerSafeExit();
+                  }}
+                  className="px-3 py-2.5 bg-[#0f172a] hover:bg-[#1e293b] border border-[#475569] text-[11px] font-bold uppercase tracking-[0.16em] text-[#cbd5e1] cursor-pointer transition-colors"
+                >
+                  {nachtCoop?.mode === 'COOP' ? 'MAIN MENU' : showDevTools ? 'DEPTH SELECTOR' : 'EXIT OUTPOST'}
+                </button>
+              )}
             </div>
           </div>
         </div>

@@ -452,6 +452,7 @@ export interface MegaStoryState {
   zealotBulkheadLocked: boolean;
   s06BreachLogDecoded: boolean;
   s06FinalTerminalId: string | null;
+  thirdEndingNachtLocked: boolean;
 }
 
 const LS_STORY_KEY = 'tb_mega_story_v1';
@@ -467,6 +468,7 @@ const DEFAULT_STORY_STATE: MegaStoryState = {
   zealotBulkheadLocked: false,
   s06BreachLogDecoded: false,
   s06FinalTerminalId: null,
+  thirdEndingNachtLocked: false,
 };
 
 export function readMegaStoryState(): MegaStoryState {
@@ -498,6 +500,7 @@ export function readMegaStoryState(): MegaStoryState {
       zealotBulkheadLocked: Boolean(parsed?.zealotBulkheadLocked),
       s06BreachLogDecoded: Boolean(parsed?.s06BreachLogDecoded),
       s06FinalTerminalId: typeof parsed?.s06FinalTerminalId === 'string' ? parsed.s06FinalTerminalId : null,
+      thirdEndingNachtLocked: Boolean(parsed?.thirdEndingNachtLocked),
     };
   } catch {
     return { ...DEFAULT_STORY_STATE, readLogs: [], relaysUnlocked: {} };
@@ -622,6 +625,7 @@ export function buildMegaStoryForDepth(
     zealotBulkheadLocked: false,
     s06BreachLogDecoded: wantS06Decode,
     s06FinalTerminalId: wantS06Decode ? (prev?.s06FinalTerminalId || 'term-06-d4') : null,
+    thirdEndingNachtLocked: false,
   };
 }
 
