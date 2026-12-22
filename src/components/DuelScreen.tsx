@@ -1,6 +1,7 @@
 import React from 'react';
 import { TalismanEye } from './TransitionOverlays';
 import ActWeather from './ActWeather';
+import EvolutionReveal, { type EvolutionPair } from './EvolutionReveal';
 import DuelTelemetryBanner, { BloodBankVessel, BoneOssuaryPlaque } from './DuelTelemetryBanner';
 import BloodRunnelGauge from './BloodRunnelGauge';
 import { TribeAttackVfx, type TribeStrikeEvent } from './TribeAttackVfx';
@@ -24,6 +25,9 @@ export interface DuelScreenCtx {
   battleDrag: { pointerId: number; cardIndex: number; card: CardDef; x: number; y: number; isTouch: boolean; hoveredLane: number | null; markedLanes: number[]; } | null;
   battleHold: { cardIndex: number; x: number; y: number; isTouch: boolean; } | null;
   battleWonAction: (() => void) | null;
+  evolutionReveal: { pairs: EvolutionPair[]; onDone: () => void } | null;
+  triggerSfx: (type: any) => void;
+  lineageGift: string | null;
   battleWonIsBoss: boolean;
   blood: number;
   bones: number;
@@ -120,6 +124,8 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
     battleDrag,
     battleHold,
     battleWonAction,
+    evolutionReveal,
+    lineageGift,
     battleWonIsBoss,
     blood,
     bones,
@@ -391,6 +397,23 @@ export default function DuelScreen({ ctx }: { ctx: DuelScreenCtx }) {
           })()}
 
           {/* Pre-Fight Boss Ritual Intro Banner */}
+          {evolutionReveal && (
+            <EvolutionReveal
+              pairs={evolutionReveal.pairs}
+              onDone={evolutionReveal.onDone}
+              renderCard={renderCard}
+              triggerSfx={triggerSfx}
+            />
+          )}
+          {/* The Lineage's gift names itself once as the duel opens, then fades */}
+          {lineageGift && turnNumber === 1 && !bossIntroBanner && (
+            <div
+              className="lineage-gift-cue pointer-events-none absolute left-1/2 bottom-[286px] z-[70] font-['Cinzel',_serif] font-bold text-[15px] uppercase tracking-[0.3em] text-[#f3cf7a] whitespace-nowrap"
+              style={{ textShadow: '0 0 12px rgba(0,0,0,1), 0 2px 4px rgba(0,0,0,1)' }}
+            >
+              ✦ {lineageGift} ✦
+            </div>
+          )}
           {bossIntroBanner && (
             <div
               onClick={() => {

@@ -45,7 +45,7 @@ import { useEventHandlers } from './hooks/useEventHandlers';
 import { useCombatEngine } from './hooks/useCombatEngine';
 import { useDuelInteraction } from './hooks/useDuelInteraction';
 import { useRunProgression } from './hooks/useRunProgression';
-import { ActMapData, MapNode, generateActMap, getBossForAct, getOrInitBossOrder } from './data/mapGenerator';
+import { ActMapData, BOSS_DISPLAY_META, MapNode, generateActMap, getBossForAct, getOrInitBossOrder } from './data/mapGenerator';
 import type { ActBossType } from './data/mapGenerator';
 import {
   RITUAL_VOWS,
@@ -176,9 +176,10 @@ import {
   type PersistentArchive,
 } from './data/archive';
 import { isAscendedArchive } from './data/achievements';
-import { LINEAGE_UNLOCK_NOTICES, PACK_HUNGER_COLOSSUS_COST } from './data/lineages';
+import { LINEAGE_UNLOCK_NOTICES, PACK_HUNGER_COLOSSUS_COST, getDuelGift } from './data/lineages';
 import AchievementToast, { toToastPayload, type AchievementToastPayload } from './components/AchievementToast';
 import { ArchiveModal } from './components/ArchiveModal';
+import { type EvolutionPair } from './components/EvolutionReveal';
 const chiptuneAudio = ChiptuneAudio;
 
 
@@ -982,28 +983,28 @@ export default function App() {
     const metaMap = {
       BoneLord: {
         eyebrow: 'Final Reckoning · Act IV',
-        subtitle: 'Pitch-black eye sockets turn toward the runnel.',
+        subtitle: BOSS_DISPLAY_META.BoneLord.glimpse,
         img: `${base}assets/text/ossifex-final-boss.png`,
         silhouette: `${base}assets/props/bonelord.png`,
         accent: 'crimson' as const,
       },
       'The Weaver': {
         eyebrow: 'Act Boss · The Loom',
-        subtitle: 'Hunched over sinew and burlap, threading your doom.',
+        subtitle: BOSS_DISPLAY_META['The Weaver'].glimpse,
         img: `${base}assets/text/weaver.png`,
         silhouette: `${base}assets/props/weaver.png`,
         accent: 'violet' as const,
       },
       Zealot: {
         eyebrow: 'Act Boss · The Steeple',
-        subtitle: 'The Altar of the Old One remembers every drop spilled.',
+        subtitle: BOSS_DISPLAY_META.Zealot.glimpse,
         img: `${base}assets/text/zealot.png`,
         silhouette: `${base}assets/props/zealot.png`,
         accent: 'amber' as const,
       },
       'The Begotten': {
         eyebrow: 'Act Boss · The Rotary Press',
-        subtitle: 'Wet ink and living caricatures spill across the slab.',
+        subtitle: BOSS_DISPLAY_META['The Begotten'].glimpse,
         img: `${base}assets/text/begotten.png`,
         silhouette: `${base}assets/props/begotten.png`,
         accent: 'emerald' as const,
@@ -1017,6 +1018,9 @@ export default function App() {
   // Non-boss victory: CONTINUE prompt on the board replaces the "Enemy Felled" modal
   const [battleWonAction, setBattleWonAction] = useState<(() => void) | null>(null);
   const [battleWonIsBoss, setBattleWonIsBoss] = useState<boolean>(false);
+  // Creatures that grew at the end of the duel just won, waiting for their reveal
+  const pendingEvolutionsRef = useRef<EvolutionPair[]>([]);
+  const [evolutionReveal, setEvolutionReveal] = useState<{ pairs: EvolutionPair[]; onDone: () => void } | null>(null);
   const [zealotParalyzedBanner, setZealotParalyzedBanner] = useState<boolean>(false);
 
   useEffect(() => {
@@ -1938,6 +1942,10 @@ export default function App() {
   }, [phase]);
 
   // Combat Animation Async Helpers returning Promises
+  // LUNGE_MS and LUNGE_IMPACT_MS follow the lunge keyframes in index.css (0.3s, peak at 62%)
+  const LUNGE_MS = 300;
+  const LUNGE_IMPACT_MS = 185;
+  const lungeSeqRef = useRef(0);
   const animateAttackLunge = async (attacker: {
     isPlayer: boolean;
     lane: number;
@@ -1947,16 +1955,19 @@ export default function App() {
     direction: 'left' | 'right' | 'straight';
     power?: number;
   }) => {
-    const { power = 1, ...lungeState } = attacker;
-    const windupMs = power >= 3 ? 90 : power === 2 ? 65 : 40;
+    const { power: _power, ...lungeState } = attacker;
+    // Resolves at the moment of impact, so the wound lands with the blow; the recoil plays out under it
+    const lunge = ++lungeSeqRef.current;
     setActiveAttacker(lungeState);
-    await new Promise(res => setTimeout(res, windupMs + 340));
-    setActiveAttacker(null);
+    window.setTimeout(() => {
+      if (lungeSeqRef.current === lunge) setActiveAttacker(null);
+    }, LUNGE_MS);
+    await new Promise(res => setTimeout(res, LUNGE_IMPACT_MS));
   };
 
   const animateZeroPowerAttack = async (isPlayer: boolean, lane: number) => {
     setZeroPowerShakingCard({ isPlayer, lane });
-    await new Promise(res => setTimeout(res, 350));
+    await new Promise(res => setTimeout(res, 230));
     setZeroPowerShakingCard(null);
   };
 
@@ -2038,13 +2049,13 @@ export default function App() {
     if (isHeavy) {
       setIsHeavyRecoil(true);
       triggerScaleHeavySlam();
-      await new Promise(res => setTimeout(res, 180));
-      setIsHeavyRecoil(false);
+      window.setTimeout(() => setIsHeavyRecoil(false), 180);
     } else {
       setIsBoardRumbling(true);
-      await new Promise(res => setTimeout(res, dmgAmount === 2 ? 185 : 150));
-      setIsBoardRumbling(false);
+      window.setTimeout(() => setIsBoardRumbling(false), dmgAmount === 2 ? 185 : 150);
     }
+    // The gauge starts moving while the board is still shaking
+    await new Promise(res => setTimeout(res, 90));
   };
 
   const triggerSigilJitter = async (isPlayer: boolean, lane: number) => {
@@ -2062,7 +2073,7 @@ export default function App() {
 
   const triggerLateralMove = async (cardId: string, deltaLanes: number) => {
     setLateralMovements(prev => ({ ...prev, [cardId]: deltaLanes }));
-    await new Promise(res => setTimeout(res, 250));
+    await new Promise(res => setTimeout(res, 200)); // matches .lane-stride
     setLateralMovements(prev => {
       const next = { ...prev };
       delete next[cardId];
@@ -2987,7 +2998,9 @@ export default function App() {
     setDuelsCompleted(nextDuels);
 
     // Resolve multi-battle evolutions for the Red series
-    setMasterDeck(prev => prev.map(card => {
+    setMasterDeck(prev => {
+      const grown: EvolutionPair[] = [];
+      const next = prev.map(card => {
       if (!card.wasPlayedThisDuel) return card;
 
       const battles = ((card as any).battlesPlayed || 0) + 1;
@@ -3023,6 +3036,7 @@ export default function App() {
           evolved.wasPlayedThisDuel = false;
           (evolved as any).battlesPlayed = 0;
           addLog(`The carnage transformed your ${getCardDisplayName(card.name)} into ${getCardDisplayName(nextForm)}!`);
+          grown.push({ from: { ...card, sigils: [...card.sigils] }, to: { ...evolved, sigils: [...evolved.sigils] } });
           return evolved;
         }
       }
@@ -3032,7 +3046,10 @@ export default function App() {
         wasPlayedThisDuel: false,
         battlesPlayed: battles
       };
-    }));
+      });
+      pendingEvolutionsRef.current = grown;
+      return next;
+    });
     const newStage = Math.floor(nextDuels / 2) + 1;
     const newLevel = (nextDuels % 2) + 1;
 
@@ -3149,7 +3166,20 @@ export default function App() {
     setBattleWonIsBoss(false);
     setZealotParalyzedBanner(false);
         setBattleWonIsBoss(false);
-        felledAlert.onAction();
+        // Anything that grew in this duel is shown before the road goes on
+        const grown = pendingEvolutionsRef.current;
+        pendingEvolutionsRef.current = [];
+        if (grown.length > 0) {
+          setEvolutionReveal({
+            pairs: grown,
+            onDone: () => {
+              setEvolutionReveal(null);
+              felledAlert.onAction();
+            },
+          });
+        } else {
+          felledAlert.onAction();
+        }
       });
     }, 450);
   };
@@ -3985,7 +4015,6 @@ export default function App() {
         getCardAttack={getCardAttack}
         hasMoreSigilsThanOriginal={hasMoreSigilsThanOriginal}
         isCardNamed={isCardNamed}
-        isLeftFacingCard={isLeftFacingCard}
         setSigilDetailModal={setSigilDetailModal}
       />
     );
@@ -4635,6 +4664,8 @@ export default function App() {
             battleHold,
             battleWonAction,
             battleWonIsBoss,
+            evolutionReveal,
+            lineageGift: isTutorialDuel ? null : getDuelGift(selectedLineage, masterDeck),
             blood,
             bones,
             boneShaking,

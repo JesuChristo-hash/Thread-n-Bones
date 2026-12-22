@@ -6171,7 +6171,9 @@ export default function EventScreens({ ctx }: { ctx: {
                         <div className="shrink-0 border-b border-[#4a3524]/70 pb-2.5 mb-2.5 flex flex-col items-start gap-2 text-left">
                           <div>
                             <h2
-                              className="text-lg font-['Cinzel',_serif] font-bold uppercase tracking-[0.16em] text-[#f3dfb8]"
+                              className={`font-['Cinzel',_serif] font-bold uppercase leading-snug text-[#f3dfb8] ${
+                                getCardDisplayName(activeDetailCard.name).length > 13 ? 'text-[15px] tracking-[0.06em]' : 'text-lg tracking-[0.16em]'
+                              }`}
                               style={{ textShadow: '0 1px 4px rgba(0,0,0,1)' }}
                             >
                               {getCardDisplayName(activeDetailCard.name)}

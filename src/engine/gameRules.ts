@@ -150,8 +150,7 @@ export const RIGHT_FACING_CARD_NAMES = new Set<string>([
   'vertibrae',
   'pronghorn',
   'silkworm',
-  'chime',
-  'chime2',
+  'sparrow',
   'cat',
   'anubis',
   'experiment',
@@ -174,6 +173,49 @@ export const isRightFacingCard = (name?: string): boolean => {
 export const isLeftFacingCard = (name?: string): boolean => {
   if (!name) return false;
   return !isRightFacingCard(name);
+};
+
+// --- Movement Crests (Strider, Juggernaut, Stampede) ---
+export const MOVEMENT_CRESTS = ['Sprinter', 'Hefty', 'Rampager'];
+export type MoveDir = 1 | -1;
+
+/** Which way the sprite was drawn. Imps are drawn both ways, so their art decides, not their name. */
+export const artFacesLeft = (card: CardDef): boolean =>
+  isCardNamed(card.name, 'Chime') ? !String(card.artUrl || '').includes('chime2') : isLeftFacingCard(card.name);
+
+/** The way a mover is pointing: 1 is right, -1 is left. One that has not moved yet never points off the table. */
+export const getMoveDir = (card: CardDef, lane: number): MoveDir => {
+  if (card.sprintDir === 1 || card.sprintDir === -1) return card.sprintDir;
+  if (lane <= 0) return 1;
+  if (lane >= 3) return -1;
+  return artFacesLeft(card) ? -1 : 1;
+};
+
+/**
+ * One rule for every movement crest: go the way you are pointing; if that way is shut, turn around
+ * and go the other way in the same turn; if both are shut, stay put, still pointing the same way.
+ * `gap` is the empty lane a Juggernaut's shove closes up. Null means no move.
+ */
+export const planLaneMove = (
+  board: (CardDef | null)[],
+  lane: number
+): { dir: MoveDir; to: number; gap: number | null } | null => {
+  const card = board[lane];
+  if (!card) return null;
+  const facing = getMoveDir(card, lane);
+  for (const dir of [facing, -facing as MoveDir]) {
+    const to = lane + dir;
+    if (to < 0 || to > 3) continue;
+    if (card.sigils.includes('Rampager')) return { dir, to, gap: null };
+    if (card.sigils.includes('Hefty')) {
+      let gap = to;
+      while (gap >= 0 && gap <= 3 && board[gap] !== null) gap += dir;
+      if (gap >= 0 && gap <= 3) return { dir, to, gap };
+      continue;
+    }
+    if (board[to] === null) return { dir, to, gap: null };
+  }
+  return null;
 };
 // --- New Game + ---
 // Blood needed to tip the runnel: 5 in the first run, 10 in New Game +, 15 in New Game ++ and beyond.

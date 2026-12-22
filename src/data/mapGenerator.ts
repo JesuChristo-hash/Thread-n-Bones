@@ -171,26 +171,31 @@ export const MAP_NODE_META: Record<MapNodeType, NodeMeta> = {
   },
 };
 
-export const BOSS_DISPLAY_META: Record<ActBossType, { name: string; title: string; desc: string }> = {
+/** `desc` is the omen on the map banner; `glimpse` is the line shown when it is inspected and when it arrives. */
+export const BOSS_DISPLAY_META: Record<ActBossType, { name: string; title: string; desc: string; glimpse: string }> = {
   Zealot: {
     name: 'The Zealot',
     title: 'Chaplain of the Flock',
     desc: 'Preaches fanatic verdicts and demands blood tribute at the steeple.',
+    glimpse: 'The Altar of the Old One remembers every drop spilled.',
   },
   'The Begotten': {
     name: 'The Begotten',
     title: 'A Child With his Toys',
     desc: 'Stamps warped clones and floods the board with viscous filth.',
+    glimpse: 'Wet ink and living caricatures spill across the slab.',
   },
   'The Weaver': {
     name: 'The Weaver',
     title: 'Mistress of the Loom',
     desc: 'A once-Great Seamstress, Now reduced to ferality.',
+    glimpse: 'Hunched over sinew and burlap, threading your doom.',
   },
   BoneLord: {
     name: 'The Ossifex',
     title: 'Darkness within Darkness',
     desc: 'Lord of the Ossuary. All debts are settled here.',
+    glimpse: 'Pitch-black eye sockets turn toward the runnel.',
   },
 };
 

@@ -598,7 +598,7 @@ const MapScreen: React.FC<MapScreenProps> = ({
         ? {
             title: bossMeta.name,
             tag: bossMeta.title,
-            desc: bossMeta.desc,
+            desc: bossMeta.glimpse, // the banner below already carries the omen
             tone: 'boss' as const,
           }
         : MAP_NODE_META[inspectedNode.type]

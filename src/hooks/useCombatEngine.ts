@@ -1,8 +1,15 @@
 import type React from 'react';
-import { spawnEnemyAdjacentTokens, isCardNamed, applyBegottenStamp, buildStrikeTargets, getEnemyAttackCaps, isLeftFacingCard } from '../engine/gameRules';
+import { spawnEnemyAdjacentTokens, isCardNamed, applyBegottenStamp, buildStrikeTargets, getEnemyAttackCaps, getMoveDir, planLaneMove, MOVEMENT_CRESTS } from '../engine/gameRules';
 import { type VowId } from '../utils/seededRng';
 import { Tribe, CardDef, Totem, GamePhase, RunStats, BossCombatState, TOKEN_TAIL, TOKEN_VERTIBRAE, TOKEN_BEE, CARD_GRIZZLY, ALL_CARD_LOOKUP, EVOLUTION_MAP, ENEMY_MAIN_DECK_POOL, cloneCard, transformAmorphous, applyPlayerTotem, getCardDisplayName, getSigilDisplayName, cardMatchesTribe } from '../data/gameData';
 import { ChiptuneAudio } from '../audio/ChiptuneAudio';
+
+// How long each beat of a fight lasts, in ms
+const BEAT_MS = 90;        // breath between two blows
+const LANE_GAP_MS = 40;    // on top of a beat, between one attacker and the next
+const BLOOD_TICK_MS = 55;  // one ounce moving on the gauge
+const TURN_MS = 140;       // a mover swinging round (matches CardView's turn)
+const LAND_MS = 70;        // a mover settling into its new lane
 
 export interface CombatEngineCtx {
   activeTotem: Totem;
@@ -241,129 +248,78 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
 
   const resolveMovements = async (isPlayer: boolean, board: (CardDef | null)[]): Promise<(CardDef | null)[]> => {
     const nextBoard = [...board];
-    const movedSet = new Set<string>();
+    const whose = isPlayer ? 'Your' : 'Enemy';
+    const pause = (ms: number) => new Promise(res => setTimeout(res, ms));
+    const showBoard = () => (isPlayer ? setPlayerBoard([...nextBoard]) : setEnemyBoard([...nextBoard]));
 
-    for (let i = 0; i < 4; i++) {
-      const card = nextBoard[i];
-      if (!card || !card.id || movedSet.has(card.id)) continue;
+    const isMover = (c: CardDef | null): c is CardDef => Boolean(c?.id && c.sigils.some(s => MOVEMENT_CRESTS.includes(s)));
 
-      const hasSprint = card.sigils.includes('Sprinter');
-      const hasRampager = card.sigils.includes('Rampager');
-      const hasHefty = card.sigils.includes('Hefty');
-      if (!hasSprint && !hasRampager && !hasHefty) continue;
+    // Each mover goes once, left to right, from wherever an earlier one has pushed it
+    for (const card of nextBoard.filter(isMover)) {
+      const i = nextBoard.indexOf(card);
+      if (i === -1 || !card.id) continue;
 
-      movedSet.add(card.id);
-      let dir = card.sprintDir ?? (isLeftFacingCard(card.name) ? -1 : 1);
-        let target = i + dir;
+      const facing = getMoveDir(card, i);
+      const move = planLaneMove(nextBoard, i);
+      if (!move) {
+        card.sprintDir = facing;
+        addLog(`${whose} ${getCardDisplayName(card.name)} was hemmed in and held its ground.`);
+        continue;
+      }
+      const { dir, to, gap } = move;
 
-        // 1. SPRINTER: Moves into open space; bounces immediately off board edges
-        if (hasSprint && !hasHefty && !hasRampager) {
-          if (target < 0 || target > 3) {
-            dir = -dir;
-            target = i + dir;
-          }
+      // 1. Turn: the creature and its crest swing round before a single step is taken
+      card.sprintDir = dir;
+      if (dir !== facing) {
+        showBoard();
+        await pause(TURN_MS);
+      }
 
-          const canMove = target >= 0 && target <= 3 && nextBoard[target] === null;
-
-          if (canMove) {
-            await triggerSigilJitter(isPlayer, i);
-            await new Promise(res => setTimeout(res, 65));
-            await triggerLateralMove(card.id, target - i);
-            nextBoard[target] = card;
-            if (isCardNamed(card.name, "Demon Elk")) {
-              nextBoard[i] = isPlayer ? applyPlayerTotem(cloneCard(TOKEN_VERTIBRAE), activeTotem) : cloneCard(TOKEN_VERTIBRAE);
-            } else {
-              nextBoard[i] = null;
-            }
-            card.sprintDir = dir;
-            addLog(`${isPlayer ? 'Your' : 'Enemy'} ${getCardDisplayName(card.name)} stepped into lane ${target + 1}.`);
-            if (isPlayer) setPlayerBoard([...nextBoard]);
-            else setEnemyBoard([...nextBoard]);
-            await new Promise(res => setTimeout(res, 100));
-          } else {
-            card.sprintDir = -dir;
-            addLog(`${isPlayer ? 'Your' : 'Enemy'} ${getCardDisplayName(card.name)} was blocked and turned around.`);
-            if (isPlayer) setPlayerBoard([...nextBoard]);
-            else setEnemyBoard([...nextBoard]);
-          }
+      // 2. Go: Stampede swaps places, Juggernaut shoves the line along, Strider takes the open lane
+      if (card.sigils.includes('Rampager')) {
+        const swapped = nextBoard[to];
+        await Promise.all([
+          triggerLateralMove(card.id, dir),
+          swapped?.id ? triggerLateralMove(swapped.id, -dir) : Promise.resolve(),
+        ]);
+        nextBoard[to] = card;
+        nextBoard[i] = swapped;
+        addLog(`${whose} ${getCardDisplayName(card.name)} rampaged, displacing ${swapped ? getCardDisplayName(swapped.name) : 'empty space'}.`);
+      } else {
+        const lastOpen = gap ?? to;
+        const slides: Promise<void>[] = [];
+        for (let j = lastOpen; j !== i; j -= dir) {
+          const pushed = nextBoard[j - dir];
+          if (pushed?.id) slides.push(triggerLateralMove(pushed.id, dir));
         }
-
-        // 2. RAMPAGER: Displaces target card; bounces immediately off board edges
-        else if (hasRampager) {
-          if (target < 0 || target > 3) {
-            dir = -dir;
-            target = i + dir;
-          }
-
-          const canMove = target >= 0 && target <= 3;
-
-          if (canMove) {
-            const swapped = nextBoard[target];
-            await Promise.all([
-              triggerLateralMove(card.id, target - i),
-              swapped?.id ? triggerLateralMove(swapped.id, i - target) : Promise.resolve(),
-            ]);
-            nextBoard[target] = card;
-            nextBoard[i] = swapped;
-            card.sprintDir = dir;
-            addLog(`${isPlayer ? 'Your' : 'Enemy'} ${getCardDisplayName(card.name)} rampaged, displacing ${swapped ? getCardDisplayName(swapped.name) : 'empty space'}.`);
-            if (isPlayer) setPlayerBoard([...nextBoard]);
-            else setEnemyBoard([...nextBoard]);
-            await new Promise(res => setTimeout(res, 100));
-          } else {
-            card.sprintDir = -dir;
-            addLog(`${isPlayer ? 'Your' : 'Enemy'} ${getCardDisplayName(card.name)} hit the edge and turned around.`);
-            if (isPlayer) setPlayerBoard([...nextBoard]);
-            else setEnemyBoard([...nextBoard]);
-          }
+        await Promise.all(slides);
+        for (let j = lastOpen; j !== i; j -= dir) {
+          nextBoard[j] = nextBoard[j - dir];
         }
-
-        // 3. HEFTY: Shoves line toward nearest empty slot; bounces immediately off board edges
-        else if (hasHefty) {
-          if (target < 0 || target > 3) {
-            dir = -dir;
-            target = i + dir;
-          }
-
-          let emptySlot = -1;
-          for (let j = target; j >= 0 && j <= 3; j += dir) {
-            if (nextBoard[j] === null) {
-              emptySlot = j;
-              break;
-            }
-          }
-
-          if (emptySlot !== -1) {
-            const shiftPromises: Promise<void>[] = [];
-            for (let j = emptySlot; j !== i; j -= dir) {
-              const shiftCard = nextBoard[j - dir];
-              if (shiftCard?.id) {
-                shiftPromises.push(triggerLateralMove(shiftCard.id, dir));
-              }
-            }
-            if (card.id) shiftPromises.push(triggerLateralMove(card.id, dir));
-            await Promise.all(shiftPromises);
-            for (let j = emptySlot; j !== i; j -= dir) {
-              nextBoard[j] = nextBoard[j - dir];
-            }
-            nextBoard[target] = card;
-            if (isCardNamed(card.name, "Demon Elk")) {
-              nextBoard[i] = isPlayer ? applyPlayerTotem(cloneCard(TOKEN_VERTIBRAE), activeTotem) : cloneCard(TOKEN_VERTIBRAE);
-            } else {
-              nextBoard[i] = null;
-            }
-            card.sprintDir = dir;
-            addLog(`${getCardDisplayName(card.name)} shoved the line toward lane ${emptySlot + 1}.`);
-            if (isPlayer) setPlayerBoard([...nextBoard]);
-            else setEnemyBoard([...nextBoard]);
-            await new Promise(res => setTimeout(res, 100));
-          } else {
-            card.sprintDir = -dir;
-            addLog(`${getCardDisplayName(card.name)} could not shove and turned around.`);
-            if (isPlayer) setPlayerBoard([...nextBoard]);
-            else setEnemyBoard([...nextBoard]);
-          }
+        if (isCardNamed(card.name, "Demon Elk")) {
+          nextBoard[i] = isPlayer ? applyPlayerTotem(cloneCard(TOKEN_VERTIBRAE), activeTotem) : cloneCard(TOKEN_VERTIBRAE);
+        } else {
+          nextBoard[i] = null;
         }
+        addLog(
+          lastOpen === to
+            ? `${whose} ${getCardDisplayName(card.name)} stepped into lane ${to + 1}.`
+            : `${whose} ${getCardDisplayName(card.name)} shoved the line toward lane ${lastOpen + 1}.`
+        );
+      }
+      showBoard();
+      await pause(LAND_MS);
+
+      // 3. Settle: any mover now facing off the table's edge turns back inward, pushed there or not
+      let turned = false;
+      nextBoard.forEach((c, lane) => {
+        if (!isMover(c)) return;
+        const next = lane + getMoveDir(c, lane);
+        if (next >= 0 && next <= 3) return;
+        c.sprintDir = lane === 0 ? 1 : -1;
+        turned = true;
+      });
+      if (turned) showBoard();
     }
 
     return nextBoard;
@@ -412,6 +368,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
         if (evoName && ALL_CARD_LOOKUP[evoName]) {
             const evolved = cloneCard(ALL_CARD_LOOKUP[evoName], ouroborosBuffs);
             evolved.id = card.id;
+            evolved.sprintDir = card.sprintDir;
             evolved.attack = (evolved.attack || 0) + Math.max(0, (card.attack || 0) - (ALL_CARD_LOOKUP[card.name]?.attack || 0));
             evolved.health = (evolved.health || 0) + Math.max(0, (card.health || 0) - (ALL_CARD_LOOKUP[card.name]?.health || 0));
             if (card.isGoobertClone) evolved.isGoobertClone = true;
@@ -489,7 +446,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
     handleLossMatch();
   };
 
-  // --- Complete Combat Execution with Visual Pacing ---
+  // --- Complete Combat Execution with Visual Pacing (beats are named at the top of the file) ---
   const executeCombatPhase = async (forceSkipPlayerStrikes: boolean = false) => {
     const sleep = (ms: number) => new Promise(res => setTimeout(res, ms));
     let currentScale = scale;
@@ -538,7 +495,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
       if (pAtk <= 0) {
         // Cards with 0 power apply a shake animation in place of an attack, as they can not deal damage
         await animateZeroPowerAttack(true, lane);
-        await sleep(150);
+        await sleep(BEAT_MS);
         continue;
       }
 
@@ -579,7 +536,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
             eCard = currEBoard[tLane];
             addLog(`Enemy ${getCardDisplayName(eCard?.name)} burrowed to block lane ${tLane + 1}!`);
             setEnemyBoard([...currEBoard]);
-            await sleep(150);
+            await sleep(BEAT_MS);
           }
         }
 
@@ -590,7 +547,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
           if (eCard?.sigils.includes('Stinky')) {
             addLog(`${getCardDisplayName(pCard.name)}'s attack was reduced to 0 by ${getCardDisplayName(eCard.name)}'s Miasma!`);
           }
-          await sleep(150);
+          await sleep(BEAT_MS);
           break;
         }
 
@@ -627,7 +584,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
                 eCard = currEBoard[tLane];
                 addLog(`Enemy ${getCardDisplayName(currEBoard[esc]?.name)} shed its tail and slipped away!`);
                 setEnemyBoard([...currEBoard]);
-                await sleep(150);
+                await sleep(BEAT_MS);
               }
             }
           }
@@ -831,12 +788,12 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
                       trampleVented += 1;
                       setTotalOverkillDamage(prev => (prev || 0) + 1);
                       triggerArterialShunt(1, trampleVented === 1);
-                      await sleep(60);
+                      await sleep(BLOOD_TICK_MS);
                     } else {
                       currentScale += 1;
                       setScale(currentScale);
                       triggerSfx('blood_fill');
-                      await sleep(80);
+                      await sleep(BLOOD_TICK_MS);
                     }
                   }
                   spawnSigilBadge(true, lane, `TRAMPLE +${excess}`, 'gold');
@@ -903,12 +860,12 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
               ventedThisStrike += 1;
               setTotalOverkillDamage(prev => (prev || 0) + 1);
               triggerArterialShunt(1, ventedThisStrike === 1);
-              await sleep(60);
+              await sleep(BLOOD_TICK_MS);
             } else {
               currentScale += 1;
               setScale(currentScale);
               triggerSfx('blood_fill');
-              await sleep(80);
+              await sleep(BLOOD_TICK_MS);
             }
           }
 
@@ -935,7 +892,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
         }
 
         // Sequential async pause between each hit
-        await sleep(150);
+        await sleep(BEAT_MS);
 
         // Only Phase Shift interrupts immediately; normal WIN lets all lane attacks finish
         const matchStatus = checkScaleMatch(currentScale);
@@ -1254,7 +1211,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
           return;
         }
       }
-      await sleep(150);
+      await sleep(LANE_GAP_MS);
     }
 
     setActiveAttacker(null);
@@ -1349,23 +1306,23 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
       setPhase('GAME_OVER');
       triggerSfx('victory');
 
-      await sleep(400);
+      await sleep(250);
       handleWinMatch();
       return;
     }
 
     currPBoard = await resolveMovements(true, currPBoard);
     setPlayerBoard([...currPBoard]);
-    await sleep(250);
+    await sleep(BEAT_MS);
 
     currPBoard = await resolveEvolutions(true, currPBoard);
     setPlayerBoard([...currPBoard]);
-    await sleep(250);
+    await sleep(BEAT_MS);
 
     // 2. ENEMY COUNTERATTACK WITH PACING
     setPhase('ENEMY');
     addLog("=== COMBAT: Opponent Counter-Attack ===");
-    await sleep(350);
+    await sleep(220);
 
     // Tidal Lock: Purges Squirrels and Rabbits on the player's side
     const enemyHasTidalLock = [...currEBoard, ...currEQueue].some(c => c?.sigils.includes('Tidal Lock') && c?.isMassive);
@@ -1392,7 +1349,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
       if (!currEBoard[i] && currEQueue[i]) {
         // Animate visual translation from queue slot to destination slot before re-parenting
         setDroppingQueueLane(i);
-        await sleep(300);
+        await sleep(210);
 
         currEBoard[i] = currEQueue[i];
         currEQueue[i] = null;
@@ -1402,7 +1359,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
         triggerSfx('play');
         setEnemyBoard([...currEBoard]);
         setEnemyQueue([...currEQueue]);
-        await sleep(150);
+        await sleep(BEAT_MS);
 
         if (!currPBoard[i]) {
           const pGuardianIdx = currPBoard.findIndex(c => c?.sigils.includes('Guardian'));
@@ -1415,7 +1372,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
             currPBoard[pGuardianIdx] = null;
             addLog(`Your ${getCardDisplayName(currPBoard[i]?.name)} leaped to block lane ${i + 1}!`);
             setPlayerBoard([...currPBoard]);
-            await sleep(150);
+            await sleep(BEAT_MS);
           }
         }
       }
@@ -1437,7 +1394,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
       if (enemySpawns.some(({ token }) => token.name === 'Dam')) {
         addLog("The enemy raised Dams in the empty spaces beside it!");
       }
-      await sleep(300);
+      await sleep(220);
     }
 
     // Enemy Frontline Strikes
@@ -1455,7 +1412,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
       if (eAtk <= 0) {
         // Cards with 0 power apply a shake animation in place of an attack, as they can not deal damage
         await animateZeroPowerAttack(false, lane);
-        await sleep(150);
+        await sleep(BEAT_MS);
         continue;
       }
 
@@ -1493,7 +1450,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
             pCard = currPBoard[tLane];
             addLog(`Your ${getCardDisplayName(pCard?.name)} burrowed to defend lane ${tLane + 1}!`);
             setPlayerBoard([...currPBoard]);
-            await sleep(150);
+            await sleep(BEAT_MS);
           }
         }
 
@@ -1504,7 +1461,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
           if (pCard?.sigils.includes('Stinky')) {
             addLog(`Enemy ${getCardDisplayName(eCard.name)}'s attack was reduced to 0 by ${getCardDisplayName(pCard.name)}'s Miasma!`);
           }
-          await sleep(150);
+          await sleep(BEAT_MS);
           break;
         }
 
@@ -1538,7 +1495,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
               pCard = currPBoard[tLane];
               addLog(`Your ${getCardDisplayName(currPBoard[esc]?.name)} slipped away, leaving its tail behind!`);
               setPlayerBoard([...currPBoard]);
-              await sleep(150);
+              await sleep(BEAT_MS);
             }
           }
 
@@ -1626,7 +1583,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
                   setRunStats(s => ({ ...s, enemyCardsDestroyed: s.enemyCardsDestroyed + 1 }));
                 }
                 setEnemyBoard([...currEBoard]);
-                await sleep(150);
+                await sleep(BEAT_MS);
               }
             }
 
@@ -1702,7 +1659,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
                   currentScale -= 1;
                   setScale(currentScale);
                   triggerSfx('blood_drain');
-                  await sleep(80);
+                  await sleep(BLOOD_TICK_MS);
                 }
                 setRunStats(s => ({ ...s, scaleDamageTaken: s.scaleDamageTaken + excess }));
                 addLog(`Enemy ${getCardDisplayName(eCard.name)}'s Trample drove ${excess} excess damage directly into your runnel!`);
@@ -1717,7 +1674,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
             currentScale -= 1;
             setScale(currentScale);
             triggerSfx('blood_drain');
-            await sleep(80);
+            await sleep(BLOOD_TICK_MS);
           }
           setRunStats(s => ({ ...s, scaleDamageTaken: s.scaleDamageTaken + eAtk }));
           addLog(`Enemy ${getCardDisplayName(eCard.name)} struck you directly for ${eAtk}!`);
@@ -1725,7 +1682,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
         }
 
         // Sequential async pause between each hit
-        await sleep(150);
+        await sleep(BEAT_MS);
 
         const matchStatus = checkScaleMatch(currentScale);
         if (matchStatus === 'LOSS') {
@@ -1736,7 +1693,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
           return;
         }
       }
-      await sleep(150);
+      await sleep(LANE_GAP_MS);
     }
 
     setActiveAttacker(null);
@@ -1757,11 +1714,11 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
 
     currEBoard = await resolveMovements(false, currEBoard);
     setEnemyBoard([...currEBoard]);
-    await sleep(250);
+    await sleep(BEAT_MS);
 
     currEBoard = await resolveEvolutions(false, currEBoard);
     setEnemyBoard([...currEBoard]);
-    await sleep(250);
+    await sleep(BEAT_MS);
 
     // Wave / Reinforcement Placement with Boss-specific rules
     let canSpawn = false;
@@ -1919,7 +1876,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
           }
 
           setEnemyQueue([...currEQueue]);
-          await sleep(300);
+          await sleep(220);
           
         } else {
           // --- Scaled Turn Reinforcement Rules ---
@@ -2056,7 +2013,7 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
               enemyCardsPlayedRef.current += newlySpawned;
               setEnemyCardsPlayed(enemyCardsPlayedRef.current);
               setEnemyQueue([...currEQueue]);
-              await sleep(300);
+              await sleep(220);
             }
           }
         }
@@ -2079,9 +2036,9 @@ export function useCombatEngine(ctx: CombatEngineCtx) {
         currentScale -= 1;
         setScale(currentScale);
         triggerSfx('blood_drain');
-        await sleep(110);
+        await sleep(80);
       }
-      await sleep(350);
+      await sleep(220);
       if (checkScaleMatch(currentScale) === 'LOSS') {
         addLog("Your Blood Runnel ran dry. You bled out.");
         await playLossSequence(BLEED_OUT_QUOTES);

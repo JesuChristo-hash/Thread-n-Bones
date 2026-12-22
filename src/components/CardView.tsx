@@ -1,5 +1,6 @@
 import React, { useRef } from 'react';
 import type { CardDef } from '../data/gameData';
+import { MOVEMENT_CRESTS, artFacesLeft, getMoveDir } from '../engine/gameRules';
 import { ALL_CARD_LOOKUP, RARE_CARD_NAMES, RARE_FRAME_ONLY_NAMES, SIGIL_DESCRIPTIONS, SIGIL_MAPPING, CARD_ART_OFFSETS, getCardArtUrl, getSigilArtUrl, toAssetSlug , getCardDisplayName, getSigilDisplayName , cardMatchesTribe } from '../data/gameData';
 
 export type RenderCardOptions = {
@@ -47,7 +48,6 @@ export interface CardViewProps {
   getCardAttack: any;
   hasMoreSigilsThanOriginal: any;
   isCardNamed: any;
-  isLeftFacingCard: any;
   setSigilDetailModal: any;
 }
 
@@ -67,7 +67,6 @@ function CardViewInner({
   getCardAttack,
   hasMoreSigilsThanOriginal,
   isCardNamed,
-  isLeftFacingCard,
   setSigilDetailModal
 }: CardViewProps) {
   const onClickRef = useRef(options?.onClick);
@@ -205,11 +204,14 @@ function CardViewInner({
       borderStyle += ' ring-2 ring-red-600/70 shadow-[0_0_15px_rgba(239,68,68,0.7)]';
     }
 
-    const cardStyle: React.CSSProperties = lateralDelta !== undefined ? {
-        transform: `translateX(calc((100% + 0.5rem) * ${lateralDelta}))`,
-        transition: 'transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1)',
-        zIndex: 35,
-      } : {};
+    const strideClass = lateralDelta !== undefined ? 'lane-stride' : '';
+    const cardStyle = (lateralDelta !== undefined
+      ? { '--stride': lateralDelta, '--lean': Math.sign(lateralDelta), zIndex: 35 }
+      : {}) as React.CSSProperties;
+
+    // Movement crests: the creature and its crest both point the way it will go next
+    const moveDir =
+      laneIndex !== undefined && card.sigils?.some(s => MOVEMENT_CRESTS.includes(s)) ? getMoveDir(card, laneIndex) : null;
 
     // Resurface animation plays strictly when entering owner's turn phase, never during combat
     const waterborneClass =
@@ -270,7 +272,7 @@ function CardViewInner({
           key={card.id || `${card.name}-${options?.laneIndex ?? 0}`}
           onClick={() => onClickRef.current?.()}
           style={cardStyle}
-          className={`relative inline-block w-[112px] h-[160px] shrink-0 select-none ${
+          className={`relative inline-block w-[112px] h-[160px] shrink-0 select-none ${strideClass} ${
             options?.onClick || options?.isClickable ? 'cursor-pointer' : ''
           } ${options?.customScale || ''}`}
         >
@@ -350,7 +352,7 @@ function CardViewInner({
           key={`${card.id || card.name}-submerged-${options?.laneIndex ?? laneIndex ?? 0}`}
           onClick={() => onClickRef.current?.()}
           style={cardStyle}
-          className={`relative inline-block w-[112px] h-[160px] shrink-0 select-none ${
+          className={`relative inline-block w-[112px] h-[160px] shrink-0 select-none ${strideClass} ${
             options?.onClick || options?.isClickable ? 'cursor-pointer' : ''
           } ${options?.customScale || ''}`}
         >
@@ -393,7 +395,7 @@ function CardViewInner({
         key={card.id || `${card.name}-${options?.laneIndex ?? 0}`}
         onClick={() => onClickRef.current?.()}
         style={cardStyle}
-        className={`relative inline-block w-[112px] h-[160px] shrink-0 select-none ${
+        className={`relative inline-block w-[112px] h-[160px] shrink-0 select-none ${strideClass} ${
           options?.onClick || options?.isClickable ? 'cursor-pointer' : ''
         } ${options?.customScale || ''}`}
       >
@@ -555,18 +557,7 @@ function CardViewInner({
                 CARD_ART_OFFSETS[card.name] || ''
               }`}
               style={(() => {
-                const hasMovementCrest = Boolean(
-                  card.sigils?.some(s => s === 'Sprinter' || s === 'Hefty' || s === 'Rampager')
-                );
-                const isLeftFacingBase = isLeftFacingCard(card.name);
-                let shouldFlip = false;
-                if (hasMovementCrest && options?.laneIndex !== undefined) {
-                  const defaultDir = isLeftFacingBase
-                    ? (options.laneIndex === 0 ? 1 : -1)
-                    : (options.laneIndex === 3 ? -1 : 1);
-                  const currentDir = card.sprintDir ?? defaultDir;
-                  shouldFlip = isLeftFacingBase ? currentDir === 1 : currentDir === -1;
-                }
+                const shouldFlip = moveDir !== null && moveDir !== (artFacesLeft(card) ? -1 : 1);
                 const baseScale = card.isMycologistCombined ? 1.1 : 1;
                 const caimanScale =
                   isCardNamed(card.name, 'Caiman') && ((card as any).caimanPermHpGained || 0) >= 1
@@ -578,7 +569,8 @@ function CardViewInner({
                 return {
                   imageRendering: 'pixelated' as const,
                   filter: 'drop-shadow(0 2px 3px rgba(0,0,0,0.5))',
-                  transform: sx !== 1 || sy !== 1 ? `scale(${sx}, ${sy})` : undefined,
+                  transform: moveDir !== null || sx !== 1 || sy !== 1 ? `scale(${sx}, ${sy})` : undefined,
+                  transition: 'transform 140ms ease-in-out',
                 };
               })()}
               draggable={false}
@@ -657,7 +649,14 @@ function CardViewInner({
                       src={getSigilArtUrl(s)}
                       alt={getSigilDisplayName(s)}
                       className="w-full h-full object-contain"
-                      style={{ imageRendering: 'pixelated', filter: 'drop-shadow(1px 0 0 #22130c) drop-shadow(-1px 0 0 #22130c) drop-shadow(0 1px 0 #22130c) drop-shadow(0 -1px 0 #22130c)' }}
+                      style={{
+                        // Strider's wind is drawn blowing right, Stampede's boar charging left
+                        transform:
+                          moveDir !== null && MOVEMENT_CRESTS.includes(s)
+                            ? `scaleX(${s === 'Rampager' ? -moveDir : moveDir})`
+                            : undefined,
+                        transition: 'transform 140ms ease-in-out',
+                        imageRendering: 'pixelated', filter: 'drop-shadow(1px 0 0 #22130c) drop-shadow(-1px 0 0 #22130c) drop-shadow(0 1px 0 #22130c) drop-shadow(0 -1px 0 #22130c)' }}
                       onError={(e) => {
                         const target = e.target as HTMLElement;
                         target.style.display = 'none';
@@ -761,6 +760,7 @@ function cardsVisuallyEqual(a: CardDef | null, b: CardDef | null): boolean {
     (a as any).caimanPermHpGained === (b as any).caimanPermHpGained &&
     (a as any).permanentHealthBonus === (b as any).permanentHealthBonus &&
     a.artUrl === b.artUrl &&
+    a.sprintDir === b.sprintDir &&
     (a as any).artOverride === (b as any).artOverride &&
     (a as any).facing === (b as any).facing &&
     shallowSigilsEqual(a.sigils, b.sigils)

@@ -414,120 +414,120 @@
 }
 
 /* Attack Lunges & Recoil:
-   - Slower attack lunge with weight: forward lunge takes ~280ms (70% of 0.4s) with ease-out curve
-   - Return/recoil completes at 100% (0.4s)
+   - Drawn back, then snapped forward: impact at 62% of 0.3s (~185ms, LUNGE_IMPACT_MS in App.tsx)
+   - Return/recoil completes at 100% (0.3s, LUNGE_MS) under the target's wound
    - Targeted: ~20px toward target opposing zone vector (straight or diagonal)
    - Empty Lane / Direct: 3x distance (60px) forward past opposing slot before recoiling
    - Airborne: 60px forward, elevated z-index: 50, deep drop-shadow
 */
 @keyframes lunge-p-straight {
   0% { transform: translateY(0) scale(1); }
-  22% { transform: translateY(6px) scale(0.97); }
-  70% { transform: translateY(-20px) scale(1.05); }
+  22% { transform: translateY(6px) scale(0.97); animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6); }
+  62% { transform: translateY(-20px) scale(1.05); }
   100% { transform: translateY(0) scale(1); }
 }
 .animate-lunge-p-straight {
-  animation: lunge-p-straight 0.4s cubic-bezier(0, 0, 0.2, 1) both;
+  animation: lunge-p-straight 0.3s cubic-bezier(0, 0, 0.2, 1) both;
   z-index: 50 !important;
 }
 
 @keyframes lunge-p-left {
   0% { transform: translate(0, 0) rotate(0deg); }
-  22% { transform: translate(4px, 6px) scale(0.97) rotate(2deg); }
-  70% { transform: translate(-20px, -20px) scale(1.05) rotate(-5deg); }
+  22% { transform: translate(4px, 6px) scale(0.97) rotate(2deg); animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6); }
+  62% { transform: translate(-20px, -20px) scale(1.05) rotate(-5deg); }
   100% { transform: translate(0, 0) rotate(0deg); }
 }
 .animate-lunge-p-left {
-  animation: lunge-p-left 0.4s cubic-bezier(0, 0, 0.2, 1) both;
+  animation: lunge-p-left 0.3s cubic-bezier(0, 0, 0.2, 1) both;
   z-index: 50 !important;
 }
 
 @keyframes lunge-p-right {
   0% { transform: translate(0, 0) rotate(0deg); }
-  22% { transform: translate(-4px, 6px) scale(0.97) rotate(-2deg); }
-  70% { transform: translate(20px, -20px) scale(1.05) rotate(5deg); }
+  22% { transform: translate(-4px, 6px) scale(0.97) rotate(-2deg); animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6); }
+  62% { transform: translate(20px, -20px) scale(1.05) rotate(5deg); }
   100% { transform: translate(0, 0) rotate(0deg); }
 }
 .animate-lunge-p-right {
-  animation: lunge-p-right 0.4s cubic-bezier(0, 0, 0.2, 1) both;
+  animation: lunge-p-right 0.3s cubic-bezier(0, 0, 0.2, 1) both;
   z-index: 50 !important;
 }
 
 @keyframes lunge-p-direct {
   0% { transform: translateY(0) scale(1); }
-  22% { transform: translateY(8px) scale(0.96); }
-  70% { transform: translateY(-60px) scale(1.08); filter: drop-shadow(0 16px 22px rgba(0, 0, 0, 0.95)); }
+  22% { transform: translateY(8px) scale(0.96); animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6); }
+  62% { transform: translateY(-60px) scale(1.08); filter: drop-shadow(0 16px 22px rgba(0, 0, 0, 0.95)); }
   100% { transform: translateY(0) scale(1); }
 }
 .animate-lunge-p-direct {
-  animation: lunge-p-direct 0.4s cubic-bezier(0, 0, 0.2, 1) both;
+  animation: lunge-p-direct 0.3s cubic-bezier(0, 0, 0.2, 1) both;
   z-index: 50 !important;
 }
 
 @keyframes lunge-p-airborne {
   0% { transform: translateY(0) scale(1); filter: drop-shadow(0 0 0 rgba(0,0,0,0)); }
-  22% { transform: translateY(7px) scale(0.96); filter: drop-shadow(0 4px 8px rgba(0,0,0,0.6)); }
-  70% { transform: translateY(-60px) scale(1.12); filter: drop-shadow(0 24px 28px rgba(0, 0, 0, 0.95)); }
+  22% { transform: translateY(7px) scale(0.96); filter: drop-shadow(0 4px 8px rgba(0,0,0,0.6)); animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6); }
+  62% { transform: translateY(-60px) scale(1.12); filter: drop-shadow(0 24px 28px rgba(0, 0, 0, 0.95)); }
   100% { transform: translateY(0) scale(1); filter: drop-shadow(0 0 0 rgba(0,0,0,0)); }
 }
 .animate-lunge-p-airborne {
-  animation: lunge-p-airborne 0.4s cubic-bezier(0, 0, 0.2, 1) both;
+  animation: lunge-p-airborne 0.3s cubic-bezier(0, 0, 0.2, 1) both;
   z-index: 50 !important;
 }
 
 /* Enemy Lunges */
 @keyframes lunge-e-straight {
   0% { transform: translateY(0) scale(1); }
-  22% { transform: translateY(-6px) scale(0.97); }
-  70% { transform: translateY(20px) scale(1.04); }
+  22% { transform: translateY(-6px) scale(0.97); animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6); }
+  62% { transform: translateY(20px) scale(1.04); }
   100% { transform: translateY(0) scale(1); }
 }
 .animate-lunge-e-straight {
-  animation: lunge-e-straight 0.4s cubic-bezier(0, 0, 0.2, 1) both;
+  animation: lunge-e-straight 0.3s cubic-bezier(0, 0, 0.2, 1) both;
   z-index: 50 !important;
 }
 
 @keyframes lunge-e-left {
   0% { transform: translate(0, 0) rotate(0deg); }
-  22% { transform: translate(4px, -6px) scale(0.97) rotate(-2deg); }
-  70% { transform: translate(-20px, 20px) scale(1.04) rotate(5deg); }
+  22% { transform: translate(4px, -6px) scale(0.97) rotate(-2deg); animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6); }
+  62% { transform: translate(-20px, 20px) scale(1.04) rotate(5deg); }
   100% { transform: translate(0, 0) rotate(0deg); }
 }
 .animate-lunge-e-left {
-  animation: lunge-e-left 0.4s cubic-bezier(0, 0, 0.2, 1) both;
+  animation: lunge-e-left 0.3s cubic-bezier(0, 0, 0.2, 1) both;
   z-index: 50 !important;
 }
 
 @keyframes lunge-e-right {
   0% { transform: translate(0, 0) rotate(0deg); }
-  22% { transform: translate(-4px, -6px) scale(0.97) rotate(2deg); }
-  70% { transform: translate(20px, 20px) scale(1.04) rotate(-5deg); }
+  22% { transform: translate(-4px, -6px) scale(0.97) rotate(2deg); animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6); }
+  62% { transform: translate(20px, 20px) scale(1.04) rotate(-5deg); }
   100% { transform: translate(0, 0) rotate(0deg); }
 }
 .animate-lunge-e-right {
-  animation: lunge-e-right 0.4s cubic-bezier(0, 0, 0.2, 1) both;
+  animation: lunge-e-right 0.3s cubic-bezier(0, 0, 0.2, 1) both;
   z-index: 50 !important;
 }
 
 @keyframes lunge-e-direct {
   0% { transform: translateY(0) scale(1); }
-  22% { transform: translateY(-8px) scale(0.96); }
-  70% { transform: translateY(60px) scale(1.08); filter: drop-shadow(0 16px 22px rgba(0, 0, 0, 0.95)); }
+  22% { transform: translateY(-8px) scale(0.96); animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6); }
+  62% { transform: translateY(60px) scale(1.08); filter: drop-shadow(0 16px 22px rgba(0, 0, 0, 0.95)); }
   100% { transform: translateY(0) scale(1); }
 }
 .animate-lunge-e-direct {
-  animation: lunge-e-direct 0.4s cubic-bezier(0, 0, 0.2, 1) both;
+  animation: lunge-e-direct 0.3s cubic-bezier(0, 0, 0.2, 1) both;
   z-index: 50 !important;
 }
 
 @keyframes lunge-e-airborne {
   0% { transform: translateY(0) scale(1); filter: drop-shadow(0 0 0 rgba(0,0,0,0)); }
-  22% { transform: translateY(-7px) scale(0.96); filter: drop-shadow(0 4px 8px rgba(0,0,0,0.6)); }
-  70% { transform: translateY(60px) scale(1.12); filter: drop-shadow(0 22px 26px rgba(0, 0, 0, 0.95)) drop-shadow(0 0 18px rgba(248, 113, 113, 0.85)); }
+  22% { transform: translateY(-7px) scale(0.96); filter: drop-shadow(0 4px 8px rgba(0,0,0,0.6)); animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6); }
+  62% { transform: translateY(60px) scale(1.12); filter: drop-shadow(0 22px 26px rgba(0, 0, 0, 0.95)) drop-shadow(0 0 18px rgba(248, 113, 113, 0.85)); }
   100% { transform: translateY(0) scale(1); filter: drop-shadow(0 0 0 rgba(0,0,0,0)); }
 }
 .animate-lunge-e-airborne {
-  animation: lunge-e-airborne 0.4s cubic-bezier(0, 0, 0.2, 1) both;
+  animation: lunge-e-airborne 0.3s cubic-bezier(0, 0, 0.2, 1) both;
   z-index: 50 !important;
 }
 
@@ -540,7 +540,7 @@
   100% { transform: translate(0, 0); }
 }
 .animate-zero-power-shake {
-  animation: zero-power-shake 0.35s ease-in-out both !important;
+  animation: zero-power-shake 0.23s ease-in-out both !important;
 }
 
 /* Bone Counter Emoji Shake Animation */
@@ -560,9 +560,68 @@
 /* Enemy Lane Drop (Queue to Frontline) */
 .card-dropping-queue {
   transform: translateY(108px) !important;
-  transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1) !important;
+  transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1) !important;
   z-index: 35 !important;
 }
+
+/* Lane Stride: a step to another lane, with a hop and a lean the way it is going.
+   --stride is the number of lanes (signed), --lean its sign. The gap matches the lanes' gap-2.5. */
+@keyframes lane-stride {
+  0% { transform: translate(0, 0) rotate(0deg); }
+  40% { transform: translate(calc((100% + 0.625rem) * var(--stride) * 0.45), -9px) rotate(calc(var(--lean) * 4deg)); }
+  78% { transform: translate(calc((100% + 0.625rem) * var(--stride) * 1.02), 1px) rotate(calc(var(--lean) * -1.5deg)); }
+  100% { transform: translate(calc((100% + 0.625rem) * var(--stride)), 0) rotate(0deg); }
+}
+.lane-stride {
+  animation: lane-stride 0.2s ease-out both;
+}
+
+/* Lineage gift, named once as a duel opens */
+@keyframes lineage-gift-cue {
+  0% { opacity: 0; transform: translate(-50%, 8px); }
+  18%, 70% { opacity: 1; transform: translate(-50%, 0); }
+  100% { opacity: 0; transform: translate(-50%, -6px); }
+}
+.lineage-gift-cue {
+  animation: lineage-gift-cue 2.2s ease-out 0.9s both;
+}
+
+/* Evolution reveal: a creature that grew between duels, turned over large */
+@keyframes evo-veil { from { opacity: 0; } to { opacity: 1; } }
+.evo-veil {
+  background: radial-gradient(circle at 50% 46%, rgba(38, 10, 8, 0.86) 0%, rgba(5, 3, 4, 0.95) 70%);
+  animation: evo-veil 0.2s ease-out both;
+}
+@keyframes evo-lift {
+  0% { transform: translateY(26px) scale(0.86); opacity: 0; }
+  45% { transform: translateY(0) scale(1); opacity: 1; }
+  60%, 80% { transform: rotate(-1.2deg); }
+  70%, 90% { transform: rotate(1.2deg); }
+  100% { transform: rotate(0deg); }
+}
+.evo-lift { animation: evo-lift 0.65s ease-out both; }
+@keyframes evo-back {
+  0% { transform: perspective(600px) rotateY(-90deg); }
+  45% { transform: perspective(600px) rotateY(0deg) scale(1); }
+  65% { transform: perspective(600px) translateX(-2px) scale(1.03); }
+  80% { transform: perspective(600px) translateX(2px) scale(1.05); }
+  100% { transform: perspective(600px) rotateY(0deg) scale(1.06); }
+}
+.evo-back { animation: evo-back 0.48s ease-out both; }
+@keyframes evo-burst {
+  0% { transform: translate(-50%, -50%) scale(0.4); opacity: 0; }
+  25% { opacity: 1; }
+  100% { transform: translate(-50%, -50%) scale(1.15); opacity: 0.45; }
+}
+.evo-burst {
+  background: radial-gradient(circle, rgba(243, 207, 122, 0.6) 0%, rgba(185, 28, 28, 0.38) 38%, transparent 68%);
+  animation: evo-burst 0.7s ease-out both;
+}
+@keyframes evo-ring {
+  0% { transform: translate(-50%, -50%) scale(0.5); opacity: 0.9; }
+  100% { transform: translate(-50%, -50%) scale(2.1); opacity: 0; }
+}
+.evo-ring { animation: evo-ring 0.65s cubic-bezier(0.16, 1, 0.3, 1) both; }
 
 /* Opponent Backrow Entry Slide */
 @keyframes queueSlideIn {
