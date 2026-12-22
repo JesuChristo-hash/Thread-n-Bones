@@ -566,86 +566,6 @@ function getLayerLightsForFrameModule(
       }
     }
     for (const sc of scList) {
-      if (sc.kind === 'MYSTERY_BOX') {
-        const dx = isBase ? wrapRel(sc.x + 0.5 - refX, mapW, theme.wrapAround) : sc.x + 0.5 - refX;
-        const dy = isBase ? wrapRel(sc.y + 0.5 - refY, mapH, theme.wrapAround) : sc.y + 0.5 - refY;
-        if (dx * dx + dy * dy < 160) {
-          const boxGlow = fc.nachtBoxGlow ?? 0;
-          const pulse = boxGlow > 0
-            ? 0.92 + 0.25 * Math.sin(t * 7.5)
-            : 0.72 + 0.28 * Math.sin(t * 2.6 + sc.x * 1.1 + sc.y * 0.9);
-          const isReady = fc.nachtBoxWeapon?.phase === 'READY';
-          list.push({
-            x: isBase ? refX + dx : sc.x + 0.5,
-            y: isBase ? refY + dy : sc.y + 0.5,
-            r: isReady ? 0.96 : 0.28,
-            g: isReady ? 0.78 : 0.82,
-            b: isReady ? 0.28 : 1.0,
-            radius: boxGlow > 0 ? 6.4 : 4.8,
-            invRadiusSq: boxGlow > 0 ? 1 / (6.4 * 6.4) : 1 / (4.8 * 4.8),
-            intensity: (boxGlow > 0 ? 1.12 : 0.72) * pulse,
-          });
-        }
-        continue;
-      }
-      if (sc.kind === 'PERK_VITAL' || sc.kind === 'PERK_RELOAD' || sc.kind === 'PERK_OVERDRIVE') {
-        const dx = isBase ? wrapRel(sc.x + 0.5 - refX, mapW, theme.wrapAround) : sc.x + 0.5 - refX;
-        const dy = isBase ? wrapRel(sc.y + 0.5 - refY, mapH, theme.wrapAround) : sc.y + 0.5 - refY;
-        if (dx * dx + dy * dy < 160) {
-          const pulse = 0.86 + 0.14 * Math.sin(t * 3.1 + sc.x * 0.9);
-          const [lr, lg, lb] =
-            sc.kind === 'PERK_VITAL'
-              ? [0.98, 0.24, 0.26]
-              : sc.kind === 'PERK_RELOAD'
-                ? [0.22, 0.95, 0.46]
-                : [0.98, 0.72, 0.20];
-          list.push({
-            x: isBase ? refX + dx : sc.x + 0.5,
-            y: isBase ? refY + dy : sc.y + 0.5,
-            r: lr,
-            g: lg,
-            b: lb,
-            radius: 4.8,
-            invRadiusSq: 1 / (4.8 * 4.8),
-            intensity: 0.82 * pulse,
-          });
-        }
-        continue;
-      }
-      if (sc.kind === 'PAP_MACHINE') {
-        const dx = isBase ? wrapRel(sc.x + 0.5 - refX, mapW, theme.wrapAround) : sc.x + 0.5 - refX;
-        const dy = isBase ? wrapRel(sc.y + 0.5 - refY, mapH, theme.wrapAround) : sc.y + 0.5 - refY;
-        if (dx * dx + dy * dy < 160) {
-          list.push({
-            x: isBase ? refX + dx : sc.x + 0.5,
-            y: isBase ? refY + dy : sc.y + 0.5,
-            r: 0.76,
-            g: 0.28,
-            b: 1.0,
-            radius: 5.2,
-            invRadiusSq: 1 / (5.2 * 5.2),
-            intensity: 0.82,
-          });
-        }
-        continue;
-      }
-      if (sc.kind === 'NACHT_RADIO') {
-        const dx = isBase ? wrapRel(sc.x + 0.5 - refX, mapW, theme.wrapAround) : sc.x + 0.5 - refX;
-        const dy = isBase ? wrapRel(sc.y + 0.5 - refY, mapH, theme.wrapAround) : sc.y + 0.5 - refY;
-        if (dx * dx + dy * dy < 160) {
-          list.push({
-            x: isBase ? refX + dx : sc.x + 0.5,
-            y: isBase ? refY + dy : sc.y + 0.5,
-            r: 0.25,
-            g: 0.92,
-            b: 0.55,
-            radius: 3.2,
-            invRadiusSq: 1 / (3.2 * 3.2),
-            intensity: 0.48,
-          });
-        }
-        continue;
-      }
       if (sc.kind !== 'SIGNAL_PYLON') continue;
       const dx = isBase ? wrapRel(sc.x + 0.5 - refX, mapW, theme.wrapAround) : sc.x + 0.5 - refX;
       const dy = isBase ? wrapRel(sc.y + 0.5 - refY, mapH, theme.wrapAround) : sc.y + 0.5 - refY;
@@ -2356,6 +2276,17 @@ function buildStaticWallLightsFromParts(
             invRadiusSq: 1 / (5.2 * 5.2),
             intensity: 0.78,
           });
+        } else if (sc.kind === 'MYSTERY_BOX') {
+          lights.push({
+            x: sc.x + 0.5,
+            y: sc.y + 0.5,
+            r: 0.28,
+            g: 0.82,
+            b: 1.0,
+            radius: 4.8,
+            invRadiusSq: 1 / (4.8 * 4.8),
+            intensity: 0.68,
+          });
         } else if (sc.kind === 'NACHT_RADIO') {
           lights.push({
             x: sc.x + 0.5,
@@ -3196,16 +3127,34 @@ export function renderDungeonFrame({
       }
     }
   }
+  if (layout.id === 'mega-nacht-test' && (fc.nachtBoxGlow ?? 0) > 0) {
+    const boxSc = (layout.scenery || []).find((s) => s.kind === 'MYSTERY_BOX');
+    if (boxSc) {
+      const isReady = fc.nachtBoxWeapon?.phase === 'READY';
+      const pulse = 0.92 + 0.25 * Math.sin(t * 7.5);
+      const boxLight: DynamicLight = {
+        x: boxSc.x + 0.5,
+        y: boxSc.y + 0.5,
+        r: isReady ? 0.96 : 0.28,
+        g: isReady ? 0.78 : 0.82,
+        b: isReady ? 0.28 : 1.0,
+        radius: 6.4,
+        invRadiusSq: 1 / (6.4 * 6.4),
+        intensity: 0.68 * pulse,
+      };
+      fc.activeLights = [...fc.activeLights, boxLight];
+      dynOnly.push(boxLight);
+    }
+  }
   fc.numLights = fc.activeLights.length;
   fc.dynOnlyLights = dynOnly;
 
-  // Bake 2x sub-tile static lightmap for Megastructure sectors (excl. S03 pulsing red & Nacht)
+  // Bake 2x sub-tile static lightmap for Megastructure sectors (excl. S03 pulsing red)
   if (
     theme.megastructure &&
     floorHGrid &&
     !theme.wrapAround &&
-    layout.id !== 'megastructure-03' &&
-    layout.id !== 'mega-nacht-test'
+    layout.id !== 'megastructure-03'
   ) {
     const lmKey = `${layout.id}|${activeBaseKey}|${mapW}x${mapH}`;
     const customRef = (activeBaseKey && layout.megaLayers?.[activeBaseKey]?.customLights) ?? null;
@@ -4307,7 +4256,8 @@ function drawHeightmapWallSpan(
   curRayDirY: number,
   curLanX: number,
   curLanY: number,
-  curLights: DynamicLight[]
+  curLights: DynamicLight[],
+  useLightmap = false
 ): void {
   const {
     state,
@@ -4389,6 +4339,14 @@ function drawHeightmapWallSpan(
   const aIdxWall = nextDist <= 0 ? 0 : nextDist >= 47.9375 ? 767 : (nextDist * 16) | 0;
   const horizFog = acuityFogLut[aIdxWall];
   const flatMix = acuityFlatLut[aIdxWall];
+  if (useLightmap && fc.staticLmR && fc.staticLmG && fc.staticLmB && horizFog < 0.92) {
+    const lx = Math.max(0, Math.min(fc.staticLmW - 1, ((worldHitX - curRayDirX * 0.05) * 2) | 0));
+    const ly = Math.max(0, Math.min(fc.staticLmH - 1, ((worldHitY - curRayDirY * 0.05) * 2) | 0));
+    const lIdx = ly * fc.staticLmW + lx;
+    lr += fc.staticLmR[lIdx] * sideShade;
+    lg += fc.staticLmG[lIdx] * sideShade;
+    lb += fc.staticLmB[lIdx] * sideShade;
+  }
   const curNumLights = curLights.length;
   if (curNumLights > 0 && horizFog < 0.92) {
     for (let l = 0; l < curNumLights; l++) {
@@ -4970,7 +4928,8 @@ function drawSector03HelixColumn(
   curRayDirY: number,
   curLanX: number,
   curLanY: number,
-  curLights: DynamicLight[]
+  curLights: DynamicLight[],
+  useLightmap = false
 ): void {
   if (segCount <= 0) return;
   const {
@@ -5407,11 +5366,28 @@ function renderHeightmapDda(fc: FramePassContext): void {
             s03OpenSeg = -1;
           }
 
+          let mayCrossPortal = false;
+          let checkAxis: 'X' | 'Y' = 'X';
+          let checkDir = 0;
+          let planeCoord = 0;
+          if (curPortals.length > 0 && portalBounces < 4) {
+            checkAxis = side === 0 ? 'X' : 'Y';
+            checkDir = side === 0 ? stepX : stepY;
+            planeCoord = side === 0 ? (stepX > 0 ? mapX : mapX + 1) : (stepY > 0 ? mapY : mapY + 1);
+            for (let pi = 0; pi < curPortals.length; pi++) {
+              const pl = curPortals[pi].src;
+              if (pl.axis === checkAxis && pl.dir === checkDir && planeCoord === pl.coord) {
+                mayCrossPortal = true;
+                break;
+              }
+            }
+          }
+
           let deferFloor = false;
           let deferCeil = false;
           if (
             !isSector03Helix &&
-            curPortals.length === 0 &&
+            !mayCrossPortal &&
             guard < maxDdaSteps &&
             (theme.wrapAround || (mapX >= 0 && mapX < mapW && mapY >= 0 && mapY < mapH))
           ) {
@@ -5493,10 +5469,7 @@ function renderHeightmapDda(fc: FramePassContext): void {
 
           // 3. Visual non-Euclidean rigid portal intercept
           let portalWarped = false;
-          if (curPortals.length > 0 && portalBounces < 4) {
-            const checkAxis = side === 0 ? 'X' : 'Y';
-            const checkDir = side === 0 ? stepX : stepY;
-            const planeCoord = side === 0 ? (stepX > 0 ? mapX : mapX + 1) : (stepY > 0 ? mapY : mapY + 1);
+          if (mayCrossPortal) {
             const hitX = curCamX + curRayDirX * nextDist;
             const hitY = curCamY + curRayDirY * nextDist;
             const hitSpan = side === 0 ? hitY : hitX;
@@ -5810,7 +5783,8 @@ function renderHeightmapDda(fc: FramePassContext): void {
                     curRayDirY,
                     curLanX,
                     curLanY,
-                    curLights
+                    spanLights,
+                    useLm
                   );
                 }
                 if (nextDist < zBufferLowDist[i]) {
@@ -5868,8 +5842,16 @@ function renderHeightmapDda(fc: FramePassContext): void {
                 const aIdxW = nextDist <= 0 ? 0 : nextDist >= 47.9375 ? 767 : (nextDist * 16) | 0;
                 const sFog = state.acuityFogLut[aIdxW];
                 if (sFog < 0.92) {
-                  for (let l = 0; l < curLights.length; l++) {
-                    const lt = curLights[l];
+                  if (useLm && fc.staticLmR && fc.staticLmG && fc.staticLmB) {
+                    const lx = Math.max(0, Math.min(fc.staticLmW - 1, ((worldHitX - curRayDirX * 0.05) * 2) | 0));
+                    const ly = Math.max(0, Math.min(fc.staticLmH - 1, ((worldHitY - curRayDirY * 0.05) * 2) | 0));
+                    const lIdx = ly * fc.staticLmW + lx;
+                    slr += fc.staticLmR[lIdx] * sideShade;
+                    slg += fc.staticLmG[lIdx] * sideShade;
+                    slb += fc.staticLmB[lIdx] * sideShade;
+                  }
+                  for (let l = 0; l < spanLights.length; l++) {
+                    const lt = spanLights[l];
                     const ldx = worldHitX - lt.x;
                     const ldy = worldHitY - lt.y;
                     const d2 = ldx * ldx + ldy * ldy;
@@ -5925,7 +5907,8 @@ function renderHeightmapDda(fc: FramePassContext): void {
                     curRayDirY,
                     curLanX,
                     curLanY,
-                    curLights
+                    spanLights,
+                    useLm
                   );
                 }
                 yClipTop = Math.max(yClipTop, dBot + 1);
@@ -5972,7 +5955,8 @@ function renderHeightmapDda(fc: FramePassContext): void {
                 curRayDirY,
                 curLanX,
                 curLanY,
-                curLights
+                spanLights,
+                useLm
               );
             }
 
