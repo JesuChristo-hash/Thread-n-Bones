@@ -3652,22 +3652,32 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     stampRect9(grid, 0, 0, 1, S9, 1);
     stampRect9(grid, S9 - 1, 0, 1, S9, 1);
 
-    // Monumental nave buttress ribs rising out of the -12.0m abyss
+    // Monumental nave buttress ribs & outer abyssal colonnade towers rising out of -12.0m void
     const naveButtresses: Array<[number, number]> = [
       [15, 36], [29, 36],
       [15, 30], [29, 30],
       [13, 12], [31, 12],
       [15, 6], [29, 6],
+      [9, 34], [35, 34],
+      [9, 26], [35, 26],
+      [9, 14], [35, 14],
+      [9, 6], [35, 6],
     ];
     for (const [bx, by] of naveButtresses) {
       stampRect9(grid, bx, by, 2, 2, 1);
       stampRect9(wallH, bx, by, 2, 2, 15.0);
+      grid[by][bx] = 5;
+      grid[by + 1][bx + 1] = 8;
     }
 
     // Sealed South arrival threshold & ceremonial nave causeway (y=27..41)
     stampRect9(floorH, 20, 27, 5, 14, 0.0);
     stampRect9(grid, 19, 41, 7, 1, 1);
     for (let x = 19; x <= 25; x++) wallH[41][x] = 10.5;
+    grid[41][21] = 5; grid[41][22] = 8; grid[41][23] = 5;
+    // Overhead ceremonial gateway arch at South causeway entry
+    stampRect9(ceilH, 20, 37, 5, 2, 6.5);
+    stampRect9(ceilTopH, 20, 37, 5, 2, 9.2);
     // Slight step-up landing onto the central dais
     stampRect9(floorH, 20, 27, 5, 2, 0.18);
 
@@ -3699,9 +3709,15 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
 
     // North Extraction Causeway leading to Bulkhead 09-B
     stampRect9(floorH, 20, 2, 5, 13, 0.35);
+    stampRect9(ceilH, 20, 11, 5, 1, 5.5);
+    stampRect9(ceilTopH, 20, 11, 5, 1, 8.5);
+    stampRect9(ceilH, 20, 6, 5, 1, 5.5);
+    stampRect9(ceilTopH, 20, 6, 5, 1, 8.5);
     stampRect9(grid, 19, 1, 7, 1, 1);
     for (let x = 19; x <= 25; x++) wallH[1][x] = 11.5;
+    grid[1][20] = 5; grid[1][21] = 8;
     grid[1][22] = 9; // Bulkhead 09-B // Surface Extraction
+    grid[1][23] = 8; grid[1][24] = 5;
 
     const bh09B: MegaBulkhead = {
       id: 'bh-09b',
@@ -3794,6 +3810,21 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       { x: 24, y: 10, kind: 'SIGNAL_PYLON' },
       { x: 20, y: 4, kind: 'MEGA_CHAIN' },
       { x: 24, y: 4, kind: 'MEGA_CHAIN' },
+      // Dais vents & ceremonial floor conduits
+      { x: 19, y: 17, kind: 'MEGA_VENT' },
+      { x: 25, y: 17, kind: 'MEGA_VENT' },
+      { x: 19, y: 25, kind: 'MEGA_VENT' },
+      { x: 25, y: 25, kind: 'MEGA_VENT' },
+      { x: 22, y: 38, kind: 'FLOOR_CONDUIT' },
+      { x: 22, y: 34, kind: 'FLOOR_CONDUIT' },
+      { x: 22, y: 30, kind: 'FLOOR_CONDUIT' },
+      { x: 12, y: 21, kind: 'FLOOR_CONDUIT' },
+      { x: 14, y: 21, kind: 'FLOOR_CONDUIT' },
+      { x: 30, y: 21, kind: 'FLOOR_CONDUIT' },
+      { x: 32, y: 21, kind: 'FLOOR_CONDUIT' },
+      { x: 22, y: 12, kind: 'FLOOR_CONDUIT' },
+      { x: 22, y: 8, kind: 'FLOOR_CONDUIT' },
+      { x: 22, y: 4, kind: 'FLOOR_CONDUIT' },
     ];
 
     const inscriptions9: DungeonInscription[] = [
@@ -3838,6 +3869,103 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       elevLabelOverride: 'ELEV -10.0 // INJECTION CORE',
     };
 
+    // --- Layer 09-INTRO (Long Ceremonial Processional Hallway -> Cathedral 09-A) ---
+    const gIntro = makeGrid9(1);
+    const fhIntro = makeFloor9(0.0);
+    const chIntro = makeCeil9(99);
+    const cthIntro = makeCeil9(99);
+    const whIntro = makeWallH9(0);
+
+    // 5-wide ceremonial processional hall (x=20..24, y=6..41)
+    stampRect9(gIntro, 20, 6, 5, 36, 0);
+    stampRect9(chIntro, 20, 6, 5, 36, 6.8);
+    // Low arrival airlock ceiling at South end (y=39..41)
+    stampRect9(chIntro, 20, 39, 5, 3, 3.2);
+    // Grand stepped transverse arch ribs every 4 tiles along the hall
+    for (const ry of [10, 14, 18, 22, 26, 30, 34, 38]) {
+      stampRect9(chIntro, 20, ry, 5, 1, 4.6);
+      stampRect9(cthIntro, 20, ry, 5, 1, 6.8);
+      gIntro[ry][19] = 5;
+      gIntro[ry][25] = 5;
+    }
+    // Alternating architectural wall panels along the processional walls
+    for (const wy of [8, 12, 16, 20, 24, 28, 32, 36]) {
+      const code = wy % 8 === 0 ? 7 : 8;
+      gIntro[wy][19] = code;
+      gIntro[wy][25] = code;
+    }
+    // Subtle raised center processional runner (+0.08m) & North threshold steps
+    stampRect9(fhIntro, 21, 9, 3, 30, 0.08);
+    stampRect9(fhIntro, 20, 6, 5, 3, 0.16);
+    // North cathedral portal frame (y=5..6)
+    gIntro[6][19] = 5; gIntro[6][25] = 5;
+    gIntro[5][20] = 8; gIntro[5][21] = 5; gIntro[5][22] = 0; gIntro[5][23] = 5; gIntro[5][24] = 8;
+    // South sealed arrival bulkhead behind player
+    gIntro[42][21] = 5; gIntro[42][22] = 8; gIntro[42][23] = 5;
+
+    const sceneryIntro: DungeonSceneryProp[] = [
+      { x: 20, y: 37, kind: 'SIGNAL_PYLON' },
+      { x: 24, y: 37, kind: 'SIGNAL_PYLON' },
+      { x: 20, y: 29, kind: 'CONDUIT_STACK' },
+      { x: 24, y: 29, kind: 'CONDUIT_STACK' },
+      { x: 20, y: 21, kind: 'SIGNAL_PYLON' },
+      { x: 24, y: 21, kind: 'SIGNAL_PYLON' },
+      { x: 20, y: 13, kind: 'CONDUIT_STACK' },
+      { x: 24, y: 13, kind: 'CONDUIT_STACK' },
+      { x: 20, y: 8, kind: 'SIGNAL_PYLON' },
+      { x: 24, y: 8, kind: 'SIGNAL_PYLON' },
+      { x: 22, y: 36, kind: 'FLOOR_CONDUIT' },
+      { x: 22, y: 32, kind: 'FLOOR_CONDUIT' },
+      { x: 22, y: 28, kind: 'FLOOR_CONDUIT' },
+      { x: 22, y: 24, kind: 'FLOOR_CONDUIT' },
+      { x: 22, y: 20, kind: 'FLOOR_CONDUIT' },
+      { x: 22, y: 16, kind: 'FLOOR_CONDUIT' },
+      { x: 22, y: 12, kind: 'FLOOR_CONDUIT' },
+      { x: 22, y: 8, kind: 'FLOOR_CONDUIT' },
+    ];
+
+    const lightsIntro = [
+      { x: 22.5, y: 39.5, r: 0.42, g: 0.68, b: 0.92, radius: 6.5, intensity: 0.72 },
+      { x: 22.5, y: 32.0, r: 0.46, g: 0.76, b: 0.96, radius: 7.5, intensity: 0.76 },
+      { x: 22.5, y: 24.0, r: 0.50, g: 0.82, b: 0.98, radius: 7.5, intensity: 0.80 },
+      { x: 22.5, y: 16.0, r: 0.56, g: 0.88, b: 1.0, radius: 8.0, intensity: 0.88 },
+      { x: 22.5, y: 8.0, r: 0.66, g: 0.94, b: 1.0, radius: 9.0, intensity: 1.15 },
+    ];
+
+    const layer09Intro: MegaLayerVariant = {
+      id: '09-INTRO',
+      grid: gIntro,
+      floorH: fhIntro,
+      ceilH: chIntro,
+      ceilTopH: cthIntro,
+      wallH: whIntro,
+      scenery: sceneryIntro,
+      terminals: [],
+      inscriptions: [
+        { x: 22, y: 38, text: 'ELEV -10 // PROCESSIONAL APPROACH — PROCEED NORTH TO INJECTION CORE' },
+      ],
+      exit: { x: 22, y: 7, label: 'CATHEDRAL THRESHOLD' },
+      bulkheads: [],
+      portalSwaps: [
+        {
+          id: 's09-intro-enter',
+          x0: 20.0,
+          y0: 6.0,
+          x1: 25.0,
+          y1: 7.8,
+          targetLayerId: '09-A',
+          offsetX: 0,
+          offsetY: 32.0,
+          offsetZ: 0,
+          silent: false,
+          telemetryText: 'SECTOR 09 // INJECTION CORE — ENTERING CATHEDRAL',
+        },
+      ],
+      customLights: lightsIntro,
+      wallHeightScaleOverride: 7.2,
+      elevLabelOverride: 'ELEV -10.0 // PROCESSIONAL APPROACH',
+    };
+
     return {
       id: 'megastructure-09',
       title: 'SECTOR 09 // INJECTION CORE',
@@ -3845,28 +3973,28 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       mode: 'SANDBOX',
       biome: 'CRYPT',
       act: 1,
-      grid,
-      floorH,
-      ceilH,
-      ceilTopH,
-      wallH,
+      grid: layer09Intro.grid,
+      floorH: layer09Intro.floorH,
+      ceilH: layer09Intro.ceilH,
+      ceilTopH: layer09Intro.ceilTopH,
+      wallH: layer09Intro.wallH,
       wrapAround: false,
       megastructure: true,
       megaDepth: 9,
       megaStyle: 'ABYSS',
-      megaLayerId: '09-A',
-      megaLayers: { '09-A': layer09A },
-      portalSwaps: [],
-      terminals: terminals9,
-      bulkheads: bulkheads9,
+      megaLayerId: '09-INTRO',
+      megaLayers: { '09-INTRO': layer09Intro, '09-A': layer09A },
+      portalSwaps: layer09Intro.portalSwaps,
+      terminals: [],
+      bulkheads: [],
       stalkerProfile: 'PASSIVE',
-      start: { x: 22, y: 39, dir: 0 },
+      start: { x: 22, y: 40, dir: 0 },
       ascentStart: { x: 22, y: 4, dir: 2 },
-      exit: { x: bh09B.x, y: bh09B.y, label: bh09B.label },
-      inscriptions: inscriptions9,
+      exit: layer09Intro.exit,
+      inscriptions: layer09Intro.inscriptions,
       entitySlots: [],
       shrines: [],
-      scenery: scenery9,
+      scenery: layer09Intro.scenery,
     };
   }
 

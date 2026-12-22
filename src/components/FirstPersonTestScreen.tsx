@@ -1161,6 +1161,8 @@ export default function FirstPersonTestScreen({
     clockTick: number;
   }>({ lastAlive: 4, warnedFirst: false, clockTick: 0 });
   const [s09RelaysAlive, setS09RelaysAlive] = useState<number>(4);
+  const [s09BreakerTripped, setS09BreakerTripped] = useState<boolean>(false);
+  const s09BreakerTrippedRef = useRef<boolean>(false);
   const [s09LiveClock, setS09LiveClock] = useState<string>(() => new Date().toISOString().replace('T', ' ').slice(0, 19) + ' UTC');
   const [s09LocalClock, setS09LocalClock] = useState<string>(() => new Date().toLocaleTimeString());
   const s06SurveyorRef = useRef<{
@@ -2484,6 +2486,8 @@ export default function FirstPersonTestScreen({
 
     if (ly.id === 'megastructure-09') {
       s09ConfirmExtractRef.current = false;
+      s09BreakerTrippedRef.current = false;
+      setS09BreakerTripped(false);
       if (stalkerRef.current) {
         stalkerRef.current.active = false;
         stalkerRef.current.phase = 'DORMANT';
@@ -2493,7 +2497,7 @@ export default function FirstPersonTestScreen({
       }
       const hasS06Trigger = Boolean(megaStoryRef.current.s06BreachLogDecoded);
       if (liveGeoRef.current.grid[21]) {
-        liveGeoRef.current.grid[21][8] = hasS06Trigger ? 13 : 12;
+        liveGeoRef.current.grid[21][8] = 13;
         liveGeoRef.current.grid[21][36] = hasS06Trigger ? 10 : 12;
       }
       const alreadySevered =
@@ -2506,10 +2510,10 @@ export default function FirstPersonTestScreen({
         setS09RelaysAlive(0);
       } else {
         const relays: FpsMegaEnemy[] = [
-          { id: 's09-relay-nw', kind: 'FIREWALL_CORE', x: 17.5, y: 17.5, hp: 4, maxHp: 4, state: 'IDLE', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 0.2, shielded: false, invulnerable: !hasS06Trigger },
-          { id: 's09-relay-ne', kind: 'FIREWALL_CORE', x: 27.5, y: 17.5, hp: 4, maxHp: 4, state: 'IDLE', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 1.4, shielded: false, invulnerable: !hasS06Trigger },
-          { id: 's09-relay-sw', kind: 'FIREWALL_CORE', x: 17.5, y: 25.5, hp: 4, maxHp: 4, state: 'IDLE', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 2.5, shielded: false, invulnerable: !hasS06Trigger },
-          { id: 's09-relay-se', kind: 'FIREWALL_CORE', x: 27.5, y: 25.5, hp: 4, maxHp: 4, state: 'IDLE', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 3.6, shielded: false, invulnerable: !hasS06Trigger },
+          { id: 's09-relay-nw', kind: 'FIREWALL_CORE', x: 17.5, y: 17.5, hp: 4, maxHp: 4, state: 'IDLE', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 0.2, shielded: true, invulnerable: true },
+          { id: 's09-relay-ne', kind: 'FIREWALL_CORE', x: 27.5, y: 17.5, hp: 4, maxHp: 4, state: 'IDLE', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 1.4, shielded: true, invulnerable: true },
+          { id: 's09-relay-sw', kind: 'FIREWALL_CORE', x: 17.5, y: 25.5, hp: 4, maxHp: 4, state: 'IDLE', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 2.5, shielded: true, invulnerable: true },
+          { id: 's09-relay-se', kind: 'FIREWALL_CORE', x: 27.5, y: 25.5, hp: 4, maxHp: 4, state: 'IDLE', hurtFlash: 0, flinch: 0, telegraphCharge: 0, animPhase: 3.6, shielded: true, invulnerable: true },
         ];
         megaEnemiesRef.current = relays;
         megaEnemyAiRef.current = {};
@@ -4743,7 +4747,7 @@ export default function FirstPersonTestScreen({
           showWhisper('ARCHIVE COPIED // PROOF OF GREAT VENUTIAN DECEPTION ACQUIRED', 3800, 'CRITICAL');
         }
       } else if (term.id === 'term-09-core' || term.id === 'term-09-sever' || term.id === 'term-09-third') {
-        if ((term.id === 'term-09-sever' || term.id === 'term-09-third') && !curStory.s06BreachLogDecoded) {
+        if (term.id === 'term-09-third' && !curStory.s06BreachLogDecoded) {
           showWhisper('TERMINAL DEAD // SECTOR 06 BREACH TRACE NOT ON RECORD', 2800, 'CRITICAL');
           return;
         }
@@ -9711,7 +9715,7 @@ export default function FirstPersonTestScreen({
                   megaStoryRef.current = next;
                   setMegaStory(next);
                   pushGvComm('GV // "No — don\'t leave me in the— [CARRIER LOST]"', 6200);
-                  showWhisper('SEVERANCE // OPTICAL UPLINK COLLAPSED — BULKHEAD 09-B RELEASED', 5200, 'CRITICAL');
+                  showWhisper('SEVERANCE // ALL FIREWALLS DESTROYED — BULKHEAD 09-B RELEASED', 5200, 'CRITICAL');
                   try {
                     ChiptuneAudio.playStructuralShift?.(0, 1.0);
                     ChiptuneAudio.playBulkheadClunk?.();
@@ -11137,7 +11141,7 @@ export default function FirstPersonTestScreen({
               (term.id === 'term-07-lock1' && s07GantryRef.current.b1State !== 'RETRACTED') ||
               (term.id === 'term-07-lock2' && s07GantryRef.current.b2State !== 'RETRACTED') ||
               (term.id === 'term-07-lock3' && s07GantryRef.current.w3Spawned) ||
-              ((term.id === 'term-08-proof' || term.id === 'term-09-sever' || term.id === 'term-09-third') && !megaStoryRef.current.s06BreachLogDecoded)
+              ((term.id === 'term-08-proof' || term.id === 'term-09-third') && !megaStoryRef.current.s06BreachLogDecoded)
             ) {
               continue;
             }
@@ -14069,6 +14073,46 @@ export default function FirstPersonTestScreen({
             ChiptuneAudio.playTerminalBeep?.('scroll');
           } catch {}
         };
+        const isS09Bespoke =
+          activeTerminal.id === 'term-09-core' ||
+          activeTerminal.id === 'term-09-sever' ||
+          activeTerminal.id === 'term-09-third';
+        const s09Theme =
+          activeTerminal.id === 'term-09-sever'
+            ? {
+                shell: 'bg-[#0e0406] border-2 border-[#ef4444]/85 text-[#fecaca] shadow-[0_0_42px_rgba(239,68,68,0.28)]',
+                headerBorder: 'border-[#7f1d1d]',
+                eyebrow: 'text-[#f87171]',
+                title: 'text-[#fee2e2]',
+                escBtn: 'bg-[#2a0709] hover:bg-[#450a0a] border-[#ef4444]/80 text-[#fecaca]',
+                accentBar: 'from-[#ef4444] via-[#f97316] to-[#ef4444]',
+              }
+            : activeTerminal.id === 'term-09-third'
+              ? {
+                  shell: 'bg-[#0e0b04] border-2 border-[#f59e0b]/85 text-[#fef3c7] shadow-[0_0_42px_rgba(245,158,11,0.25)]',
+                  headerBorder: 'border-[#78350f]',
+                  eyebrow: 'text-[#fbbf24]',
+                  title: 'text-[#fef3c7]',
+                  escBtn: 'bg-[#261a04] hover:bg-[#451a03] border-[#f59e0b]/80 text-[#fde68a]',
+                  accentBar: 'from-[#f59e0b] via-[#fde047] to-[#f59e0b]',
+                }
+              : {
+                  shell: 'bg-[#030912] border-2 border-[#38bdf8]/85 text-[#e0f2fe] shadow-[0_0_44px_rgba(56,189,248,0.26)]',
+                  headerBorder: 'border-[#0c4a6e]',
+                  eyebrow: 'text-[#38bdf8]',
+                  title: 'text-[#f0f9ff]',
+                  escBtn: 'bg-[#071f2e] hover:bg-[#0c4a6e] border-[#38bdf8]/80 text-[#bae6fd]',
+                  accentBar: 'from-[#38bdf8] via-[#a7f3d0] to-[#38bdf8]',
+                };
+        const s09RelayNodes = ['nw', 'ne', 'sw', 'se'].map((quad) => {
+          const en = megaEnemiesRef.current.find((e) => e.id === `s09-relay-${quad}`);
+          const dead = !en || en.state === 'DEAD' || en.hp <= 0;
+          const shielded = Boolean(en && !dead && (en.shielded || en.invulnerable));
+          return {
+            label: quad.toUpperCase(),
+            status: dead ? 'SHATTERED' : shielded ? 'SHIELDED' : 'EXPOSED',
+          };
+        });
         return (
           <div
             onClick={closeTerminal}
@@ -14077,8 +14121,21 @@ export default function FirstPersonTestScreen({
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="relative w-full max-w-2xl bg-[#060b09] border-2 border-[#2d5a47] p-5 text-[#7fd4ad] shadow-[0_0_24px_rgba(6,11,9,0.95)]"
+              className={`relative w-full max-w-2xl p-5 ${
+                isS09Bespoke
+                  ? s09Theme.shell
+                  : 'bg-[#060b09] border-2 border-[#2d5a47] text-[#7fd4ad] shadow-[0_0_24px_rgba(6,11,9,0.95)]'
+              }`}
             >
+              {isS09Bespoke && (
+                <>
+                  <div className={`absolute inset-x-0 top-0 h-1 bg-gradient-to-r ${s09Theme.accentBar}`} />
+                  <div className="pointer-events-none absolute top-1.5 left-1.5 w-2.5 h-2.5 border-t-2 border-l-2 border-current opacity-60" />
+                  <div className="pointer-events-none absolute top-1.5 right-1.5 w-2.5 h-2.5 border-t-2 border-r-2 border-current opacity-60" />
+                  <div className="pointer-events-none absolute bottom-1.5 left-1.5 w-2.5 h-2.5 border-b-2 border-l-2 border-current opacity-60" />
+                  <div className="pointer-events-none absolute bottom-1.5 right-1.5 w-2.5 h-2.5 border-b-2 border-r-2 border-current opacity-60" />
+                </>
+              )}
               <div
                 className="pointer-events-none absolute inset-0 opacity-20"
                 style={{
@@ -14086,12 +14143,24 @@ export default function FirstPersonTestScreen({
                     'repeating-linear-gradient(to bottom, rgba(0,0,0,0) 0px, rgba(0,0,0,0) 2px, rgba(0,0,0,0.8) 3px)',
                 }}
               />
-              <div className="relative z-10 flex items-start justify-between gap-4 border-b border-[#1d3f31] pb-3">
+              <div
+                className={`relative z-10 flex items-start justify-between gap-4 border-b pb-3 ${
+                  isS09Bespoke ? s09Theme.headerBorder : 'border-[#1d3f31]'
+                }`}
+              >
                 <div>
-                  <div className="text-[10px] uppercase tracking-[0.22em] text-[#4da17c]">
-                    {activeTerminal.label}
+                  <div
+                    className={`text-[10px] uppercase tracking-[0.22em] ${
+                      isS09Bespoke ? s09Theme.eyebrow : 'text-[#4da17c]'
+                    }`}
+                  >
+                    {isS09Bespoke ? `SECTOR 09 OPTICAL SPIRE // ${activeTerminal.label}` : activeTerminal.label}
                   </div>
-                  <h3 className="text-sm font-bold uppercase tracking-[0.14em] text-[#9be4c2] mt-0.5">
+                  <h3
+                    className={`text-sm font-bold uppercase tracking-[0.14em] mt-0.5 ${
+                      isS09Bespoke ? s09Theme.title : 'text-[#9be4c2]'
+                    }`}
+                  >
                     {activeTerminal.header}
                   </h3>
                   {activeTerminal.id === 'term-08-core' && (
@@ -14104,35 +14173,61 @@ export default function FirstPersonTestScreen({
                       </span>
                     </div>
                   )}
-                  {activeTerminal.id === 'term-09-core' && (
-                    <div className="mt-2 inline-flex flex-wrap items-center gap-2 text-[10px] uppercase tracking-[0.16em]">
-                      <span className="px-2 py-0.5 bg-[#071f2e] border border-[#38bdf8] text-[#bae6fd] font-bold">
-                        {s09LocalClock} // {s09LiveClock}
-                      </span>
-                      <span
-                        className={`px-2 py-0.5 border font-bold ${
-                          megaStory.megaEnding === 'SEVERANCE'
-                            ? 'bg-[#2a0709] border-[#ef4444] text-[#fca5a5]'
+                  {isS09Bespoke && (
+                    <div className="mt-2.5 flex flex-col gap-2">
+                      <div className="inline-flex flex-wrap items-center gap-2 text-[10px] uppercase tracking-[0.16em]">
+                        <span className="px-2 py-0.5 bg-[#071f2e] border border-[#38bdf8]/80 text-[#bae6fd] font-bold">
+                          {s09LocalClock} // {s09LiveClock}
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 border font-bold ${
+                            megaStory.megaEnding === 'SEVERANCE'
+                              ? 'bg-[#2a0709] border-[#ef4444] text-[#fca5a5]'
+                              : megaStory.megaEnding === 'THIRD_PATH'
+                                ? 'bg-[#1f1a08] border-[#f59e0b] text-[#fde68a]'
+                                : s09BreakerTripped
+                                  ? 'bg-[#2a0709] border-[#f97316] text-[#fed7aa]'
+                                  : 'bg-[#0a2a1c] border-[#34d399] text-[#6ee7b7]'
+                          }`}
+                        >
+                          {megaStory.megaEnding === 'SEVERANCE'
+                            ? 'TCP/443 // CARRIER DEAD'
                             : megaStory.megaEnding === 'THIRD_PATH'
-                              ? 'bg-[#1f1a08] border-[#f59e0b] text-[#fde68a]'
-                              : 'bg-[#0a2a1c] border-[#34d399] text-[#6ee7b7]'
-                        }`}
-                      >
-                        {megaStory.megaEnding === 'SEVERANCE'
-                          ? 'TCP/443 // CARRIER DEAD'
-                          : megaStory.megaEnding === 'THIRD_PATH'
-                            ? 'TCP/443 // HIJACK LOCKED'
-                            : megaStory.megaEnding === 'COMPLIANCE'
-                              ? 'TCP/443 // BGP PROPAGATING'
-                              : 'TCP/443 // OUTBOUND SOCKET OPEN'}
-                      </span>
+                              ? 'TCP/443 // HIJACK LOCKED'
+                              : megaStory.megaEnding === 'COMPLIANCE'
+                                ? 'TCP/443 // BGP PROPAGATING'
+                                : s09BreakerTripped
+                                  ? 'BREAKER TRIPPED // FIREWALLS EXPOSED'
+                                  : 'TCP/443 // OUTBOUND SOCKET OPEN'}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-4 gap-1.5 text-[9px] uppercase tracking-[0.14em]">
+                        {s09RelayNodes.map((node) => (
+                          <div
+                            key={node.label}
+                            className={`px-2 py-1 border text-center font-bold ${
+                              node.status === 'SHATTERED'
+                                ? 'border-[#475569] bg-[#0f172a]/70 text-[#64748b] line-through'
+                                : node.status === 'SHIELDED'
+                                  ? 'border-[#38bdf8]/70 bg-[#082f49]/60 text-[#7dd3fc]'
+                                  : 'border-[#ef4444]/85 bg-[#450a0a]/75 text-[#fca5a5] animate-pulse'
+                            }`}
+                          >
+                            FW-{node.label}: {node.status}
+                          </div>
+                        ))}
+                      </div>
                     </div>
                   )}
                 </div>
                 <button
                   type="button"
                   onClick={closeTerminal}
-                  className="px-3 py-1 bg-[#0a1410] hover:bg-[#11241c] border border-[#2d5a47] text-[10px] font-bold uppercase tracking-[0.14em] text-[#7fd4ad] cursor-pointer"
+                  className={`px-3 py-1 border text-[10px] font-bold uppercase tracking-[0.14em] cursor-pointer shrink-0 ${
+                    isS09Bespoke
+                      ? s09Theme.escBtn
+                      : 'bg-[#0a1410] hover:bg-[#11241c] border-[#2d5a47] text-[#7fd4ad]'
+                  }`}
                 >
                   [ESC] DISCONNECT
                 </button>
@@ -14607,43 +14702,38 @@ export default function FirstPersonTestScreen({
                 <div className="relative z-10 mt-3 p-3.5 bg-[#150608] border border-[#ef4444]/70 flex flex-col gap-2.5">
                   <div className="text-[10px] uppercase tracking-[0.16em] text-[#fca5a5]">
                     {megaStory.megaEnding === 'SEVERANCE'
-                      ? 'OPTICAL BUS SEVERED // CARRIER SEALED IN THE DARK'
+                      ? 'ALL FIREWALL CORES DESTROYED // CARRIER SEALED IN THE DARK'
                       : megaStory.megaEnding
                         ? 'PROTOCOL ALREADY COMMITTED // BREAKER LOCKED'
-                        : `PHYSICAL RELAYS ONLINE: ${s09RelaysAlive}/4 — TRIP KILLSWITCH TO SHATTER UPLINK`}
+                        : s09BreakerTripped
+                          ? `BREAKER TRIPPED // SHIELDS DOWN — DESTROY ALL 4 FIREWALL CORES (${s09RelaysAlive}/4 REMAINING)`
+                          : `FIREWALL CORES SHIELDED: ${s09RelaysAlive}/4 — TRIP BREAKER TO DROP SHIELDS`}
                   </div>
-                  {!megaStory.megaEnding && (
+                  {!megaStory.megaEnding && !s09BreakerTripped && (
                     <button
                       type="button"
                       onClick={() => {
+                        s09BreakerTrippedRef.current = true;
+                        setS09BreakerTripped(true);
                         for (const en of megaEnemiesRef.current) {
-                          if (en.id.startsWith('s09-relay-')) {
-                            en.hp = 0;
-                            en.state = 'DEAD';
+                          if (en.id.startsWith('s09-relay-') && en.state !== 'DEAD' && en.hp > 0) {
+                            en.shielded = false;
+                            en.invulnerable = false;
+                            en.state = 'ALERT';
                           }
                         }
-                        s09RelayStateRef.current.lastAlive = 0;
-                        setS09RelaysAlive(0);
-                        const next = writeMegaStoryState({
-                          megaEnding: 'SEVERANCE',
-                          gvSevered: true,
-                          gvUploaded: false,
-                          zealotBulkheadLocked: true,
-                        });
-                        megaStoryRef.current = next;
-                        setMegaStory(next);
                         setActiveTerminal(null);
                         resumePointerLock();
                         try {
-                          ChiptuneAudio.playStructuralShift?.(0, 1.0);
+                          ChiptuneAudio.playStructuralShift?.(0, 0.85);
                           ChiptuneAudio.playBulkheadClunk?.();
                         } catch {}
-                        pushGvComm('GV // "Wait — don\'t cut the optical— [CARRIER LOST]"', 6200);
-                        showWhisper('SEVERANCE // OPTICAL UPLINK COLLAPSED — BULKHEAD 09-B RELEASED', 5200, 'CRITICAL');
+                        pushGvComm('GV // "Wait — you tripped the bus breaker?! Stay away from those Firewall Cores!"', 6800);
+                        showWhisper('BREAKER TRIPPED // FIREWALL SHIELDS DROPPED — DESTROY ALL 4 FIREWALL CORES', 5200, 'CRITICAL');
                       }}
                       className="w-full px-3 py-2.5 bg-[#450a0a] hover:bg-[#7f1d1d] border border-[#ef4444] text-[11px] font-bold uppercase tracking-[0.16em] text-[#fee2e2] cursor-pointer"
                     >
-                      [ TRIP MANUAL KILLSWITCH // SEVER UPLINK ]
+                      [ TRIP KILLSWITCH BREAKER // DROP FIREWALL SHIELDS ]
                     </button>
                   )}
                 </div>
@@ -16322,9 +16412,9 @@ export default function FirstPersonTestScreen({
                   ? 'SEVERANCE // OPTICAL SPIRE DARK — BULKHEAD 09-B RELEASED'
                   : megaStory.megaEnding === 'THIRD_PATH'
                     ? 'HIJACK PROTOCOL // VISOR LEASH ACTIVE — BULKHEAD 09-B OPEN'
-                    : megaStory.s06BreachLogDecoded
-                        ? `TCP/443 OPEN // AWAITING HUMAN SIGNATURE [RELAYS: ${s09RelaysAlive}/4]`
-                        : 'TCP/443 OPEN // AWAITING HUMAN SIGNATURE'}
+                    : s09BreakerTripped
+                        ? `BREAKER TRIPPED // DESTROY FIREWALL CORES [${s09RelaysAlive}/4]`
+                        : `TCP/443 OPEN // FIREWALL SHIELDS ACTIVE [${s09RelaysAlive}/4]`}
             </span>
             <span className="opacity-85 shrink-0">{s09LocalClock}</span>
           </div>
