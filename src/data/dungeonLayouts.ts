@@ -277,14 +277,70 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       // Raised Access Terminal dais (x=13..19, y=4..6, +1.25m)
       stampRect(fh, 13, 4, 7, 3, 1.25);
 
-      // Terminal console housing on North rim of dais (x=15..17, y=3)
-      stampRect(fh, 15, 3, 3, 1, 1.25);
+      // Terminal console housing on North rim of dais (x=15..17, y=3) & flanking wings
+      stampRect(fh, 14, 3, 5, 1, 1.25);
+      g[3][14] = 7;
       g[3][15] = 5;
       g[3][16] = 6; // TERM-00-SYSADMIN (faces South toward player)
       g[3][17] = 5;
+      g[3][18] = 7;
+      wh[3][14] = 3.20;
       wh[3][15] = 2.65;
       wh[3][16] = 2.65;
       wh[3][17] = 2.65;
+      wh[3][18] = 3.20;
+
+      // Subtle raised corner curb tiles on main platform & spawn pad
+      fh[10][11] = 0.12;
+      fh[10][21] = 0.12;
+      fh[18][11] = 0.12;
+      fh[18][21] = 0.12;
+      fh[28][14] = 0.12;
+      fh[28][18] = 0.12;
+
+      // 3D Bridge Gantry Arch at y=21 (flanking pillars in abyss + overhead lintel)
+      g[21][14] = 5;
+      wh[21][14] = 4.20;
+      g[21][18] = 5;
+      wh[21][18] = 4.20;
+      stampRect(ch, 15, 21, 3, 1, 3.25);
+      stampRect(cth, 15, 21, 3, 1, 4.10);
+
+      // Abyss Monolith Piers & Buttresses rising from the void (floorH = -12.0)
+      g[21][13] = 5; wh[21][13] = 4.60;
+      g[21][19] = 5; wh[21][19] = 4.60;
+
+      // Outer abyss towers flanking bridge
+      stampRect(g, 7, 20, 2, 2, 1);
+      stampRect(wh, 7, 20, 2, 2, 7.20);
+      g[20][8] = 8;
+      g[21][8] = 5;
+      stampRect(g, 24, 20, 2, 2, 1);
+      stampRect(wh, 24, 20, 2, 2, 7.20);
+      g[20][24] = 8;
+      g[21][24] = 5;
+
+      // Mid-abyss flanking monoliths
+      stampRect(g, 6, 11, 2, 3, 1);
+      stampRect(wh, 6, 11, 2, 3, 8.40);
+      g[11][7] = 5;
+      g[12][7] = 8;
+      g[13][7] = 5;
+      stampRect(g, 25, 11, 2, 3, 1);
+      stampRect(wh, 25, 11, 2, 3, 8.40);
+      g[11][25] = 5;
+      g[12][25] = 8;
+      g[13][25] = 5;
+
+      // Rear dais monolith wings
+      stampRect(g, 11, 2, 2, 3, 1);
+      stampRect(wh, 11, 2, 2, 3, 6.50);
+      g[3][12] = 7;
+      g[4][12] = 5;
+      stampRect(g, 20, 2, 2, 3, 1);
+      stampRect(wh, 20, 2, 2, 3, 6.50);
+      g[3][20] = 7;
+      g[4][20] = 5;
 
       // Freestanding 360-walkable concrete building on main platform (x=14..18, y=13..16)
       if (includeBuilding) {
@@ -341,11 +397,44 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     };
 
     const sceneryLoaded: DungeonSceneryProp[] = [
-      // Chains hanging in the void flanking the abyss bridge
-      { x: 13, y: 21, kind: 'MEGA_CHAIN' },
-      { x: 19, y: 21, kind: 'MEGA_CHAIN' },
+      // Chains hanging in the void flanking the abyss bridge and outer monoliths
+      { x: 12, y: 22, kind: 'MEGA_CHAIN' },
+      { x: 20, y: 22, kind: 'MEGA_CHAIN' },
       { x: 10, y: 14, kind: 'MEGA_CHAIN' },
       { x: 22, y: 14, kind: 'MEGA_CHAIN' },
+      { x: 9, y: 18, kind: 'MEGA_CHAIN' },
+      { x: 23, y: 18, kind: 'MEGA_CHAIN' },
+      { x: 11, y: 7, kind: 'MEGA_CHAIN' },
+      { x: 21, y: 7, kind: 'MEGA_CHAIN' },
+      // Main platform corner conduit stacks
+      { x: 11, y: 10, kind: 'CONDUIT_STACK' },
+      { x: 21, y: 10, kind: 'CONDUIT_STACK' },
+      { x: 11, y: 18, kind: 'CONDUIT_STACK' },
+      { x: 21, y: 18, kind: 'CONDUIT_STACK' },
+      // Signal pylons framing bridge entry and dais corners
+      { x: 14, y: 24, kind: 'SIGNAL_PYLON' },
+      { x: 18, y: 24, kind: 'SIGNAL_PYLON' },
+      { x: 13, y: 4, kind: 'SIGNAL_PYLON' },
+      { x: 19, y: 4, kind: 'SIGNAL_PYLON' },
+      // Deck & dais vents
+      { x: 12, y: 14, kind: 'MEGA_VENT' },
+      { x: 20, y: 14, kind: 'MEGA_VENT' },
+      { x: 14, y: 5, kind: 'MEGA_VENT' },
+      { x: 18, y: 5, kind: 'MEGA_VENT' },
+      // Non-blocking floor conduit cable runs
+      { x: 16, y: 24, kind: 'FLOOR_CONDUIT' },
+      { x: 16, y: 22, kind: 'FLOOR_CONDUIT' },
+      { x: 16, y: 20, kind: 'FLOOR_CONDUIT' },
+      { x: 16, y: 18, kind: 'FLOOR_CONDUIT' },
+      { x: 16, y: 11, kind: 'FLOOR_CONDUIT' },
+      { x: 16, y: 10, kind: 'FLOOR_CONDUIT' },
+    ];
+
+    const lights00Base = [
+      { x: 16.5, y: 26.5, r: 0.92, g: 0.66, b: 0.34, radius: 4.5, intensity: 0.45 },
+      { x: 16.5, y: 21.5, r: 0.46, g: 0.74, b: 0.94, radius: 5.2, intensity: 0.62 },
+      { x: 16.5, y: 14.5, r: 0.42, g: 0.72, b: 0.92, radius: 6.4, intensity: 0.56 },
+      { x: 16.5, y: 4.5, r: 0.24, g: 0.90, b: 0.76, radius: 5.6, intensity: 0.78 },
     ];
 
     // --- Layer 00-BLANK (Initial spawn during Error 803 glitch cutscene) ---
@@ -371,6 +460,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     const bA = buildLoadedExterior(false);
     const layer00A: MegaLayerVariant = {
       id: '00-A',
+      customLights: lights00Base,
       grid: bA.g,
       floorH: bA.fh,
       ceilH: bA.ch,
@@ -418,6 +508,10 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
 
     const layer00Unlocked: MegaLayerVariant = {
       id: '00-UNLOCKED',
+      customLights: [
+        ...lights00Base,
+        { x: 16.5, y: 12.8, r: 0.96, g: 0.26, b: 0.24, radius: 5.5, intensity: 0.85 },
+      ],
       grid: bUnlocked.g,
       floorH: bUnlocked.fh,
       ceilH: bUnlocked.ch,
@@ -483,7 +577,17 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     stampRect(bB.ch, 13, 21, 7, 5, 99);
     stampRect(bB.cth, 13, 21, 7, 5, 99);
 
-    // Vault accents + Descent Bulkhead 00-B on South wall (16, 26)
+    // Vault accents + stairwell wall detailing + Descent Bulkhead 00-B on South wall (16, 26)
+    bB.g[16][14] = 5;
+    bB.g[18][14] = 7;
+    bB.g[20][14] = 8;
+    bB.g[16][18] = 5;
+    bB.g[18][18] = 7;
+    bB.g[20][18] = 8;
+    bB.g[21][12] = 5;
+    bB.g[25][12] = 8;
+    bB.g[21][20] = 5;
+    bB.g[25][20] = 8;
     bB.g[26][15] = 5;
     bB.g[26][16] = 9; // DESCENT BULKHEAD 00-B
     bB.g[26][17] = 5;
@@ -505,6 +609,15 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     const sceneryB: DungeonSceneryProp[] = [
       { x: 14, y: 23, kind: 'MEGA_CHAIN' },
       { x: 18, y: 23, kind: 'MEGA_CHAIN' },
+      { x: 13, y: 21, kind: 'CONDUIT_STACK' },
+      { x: 19, y: 21, kind: 'CONDUIT_STACK' },
+      { x: 13, y: 25, kind: 'CONDUIT_STACK' },
+      { x: 19, y: 25, kind: 'CONDUIT_STACK' },
+      { x: 15, y: 24, kind: 'MEGA_VENT' },
+      { x: 17, y: 24, kind: 'MEGA_VENT' },
+      { x: 16, y: 21, kind: 'FLOOR_CONDUIT' },
+      { x: 16, y: 23, kind: 'FLOOR_CONDUIT' },
+      { x: 16, y: 24, kind: 'FLOOR_CONDUIT' },
     ];
 
     const portalSwapsB: MegaPortalSwap[] = [
@@ -537,6 +650,10 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
 
     const layer00B: MegaLayerVariant = {
       id: '00-B',
+      customLights: [
+        { x: 16.5, y: 17.5, r: 0.34, g: 0.62, b: 0.88, radius: 5.0, intensity: 0.65 },
+        { x: 16.5, y: 24.5, r: 0.95, g: 0.18, b: 0.22, radius: 6.2, intensity: 0.88 },
+      ],
       grid: bB.g,
       floorH: bB.fh,
       ceilH: bB.ch,
@@ -609,10 +726,13 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       const cth = makeCeil(99);
       const wh = makeWallH(0);
 
-      // Central vaulted hub (7x7: x=13..19, y=13..19, ceilH=4.20)
+      // Central vaulted hub (7x7: x=13..19, y=13..19) with stepped coffered ceiling & subtle plinth
       stampRect(g, 13, 13, 7, 7, 0);
-      stampRect(ch, 13, 13, 7, 7, 4.20);
+      stampRect(ch, 13, 13, 7, 7, 3.55);
+      stampRect(ch, 14, 14, 5, 5, 4.35);
+      stampRect(ch, 15, 15, 3, 3, 5.25);
       stampRect(cth, 13, 13, 7, 7, 99);
+      stampRect(fh, 15, 15, 3, 3, 0.08);
 
       // South arrival / loop corridor (1-tile wide: x=16, y=20..28, ceilH=2.35)
       stampRect(g, 16, 20, 1, 9, 0);
@@ -634,11 +754,15 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       stampRect(ch, 5, 16, 8, 1, 2.35);
       stampRect(cth, 5, 16, 8, 1, 99);
 
-      // Hub mouth framing & corner stencil landmarks
+      // Hub mouth framing, perimeter conduit panels & corner stencil landmarks
       g[12][15] = 5; g[12][17] = 5;
       g[20][15] = 5; g[20][17] = 5;
       g[15][12] = 5; g[17][12] = 5;
       g[15][20] = 5; g[17][20] = 5;
+      g[14][12] = 7; g[18][12] = 7;
+      g[14][20] = 7; g[18][20] = 7;
+      g[12][14] = 7; g[12][18] = 7;
+      g[20][14] = 7; g[20][18] = 7;
       g[12][13] = 8; g[12][19] = 8;
       g[20][13] = 8; g[20][19] = 8;
 
@@ -647,22 +771,38 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       g[28][17] = 5;
       g[29][16] = 8;
 
-      // Phase-aligned alternating corridor wall ribs (seamless across all 17-tile portal shifts)
+      // Phase-aligned alternating corridor wall ribs & conduit panels (seamless across all 17-tile portal shifts)
       for (const rx of [21, 23, 25]) {
         g[15][rx] = 5;
         g[17][rx] = 5;
+      }
+      for (const rx of [22, 24]) {
+        g[15][rx] = 7;
+        g[17][rx] = 7;
       }
       for (const rx of [6, 8, 10, 12]) {
         g[15][rx] = 5;
         g[17][rx] = 5;
       }
+      for (const rx of [7, 9, 11]) {
+        g[15][rx] = 7;
+        g[17][rx] = 7;
+      }
       for (const ry of [6, 8, 10, 12]) {
         g[ry][15] = 5;
         g[ry][17] = 5;
       }
+      for (const ry of [7, 9, 11]) {
+        g[ry][15] = 7;
+        g[ry][17] = 7;
+      }
       for (const ry of [21, 23, 25, 27]) {
         g[ry][15] = 5;
         g[ry][17] = 5;
+      }
+      for (const ry of [22, 24, 26]) {
+        g[ry][15] = 7;
+        g[ry][17] = 7;
       }
 
       // Freestanding central Access Terminal kiosk (appears in 01-L3 and 01-OPEN)
@@ -725,6 +865,26 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       { x: 19, y: 13, kind: 'MEGA_CHAIN' },
       { x: 13, y: 19, kind: 'MEGA_CHAIN' },
       { x: 19, y: 19, kind: 'MEGA_CHAIN' },
+      { x: 13, y: 14, kind: 'CONDUIT_STACK' },
+      { x: 19, y: 14, kind: 'CONDUIT_STACK' },
+      { x: 13, y: 18, kind: 'CONDUIT_STACK' },
+      { x: 19, y: 18, kind: 'CONDUIT_STACK' },
+      { x: 14, y: 14, kind: 'MEGA_VENT' },
+      { x: 18, y: 14, kind: 'MEGA_VENT' },
+      { x: 14, y: 18, kind: 'MEGA_VENT' },
+      { x: 18, y: 18, kind: 'MEGA_VENT' },
+      { x: 16, y: 14, kind: 'FLOOR_CONDUIT' },
+      { x: 16, y: 18, kind: 'FLOOR_CONDUIT' },
+      { x: 14, y: 16, kind: 'FLOOR_CONDUIT' },
+      { x: 18, y: 16, kind: 'FLOOR_CONDUIT' },
+    ];
+
+    const lights01Base = [
+      { x: 16.5, y: 16.5, r: 0.78, g: 0.74, b: 0.64, radius: 5.8, intensity: 0.56 },
+      { x: 16.5, y: 11.5, r: 0.48, g: 0.62, b: 0.76, radius: 4.0, intensity: 0.42 },
+      { x: 16.5, y: 21.5, r: 0.48, g: 0.62, b: 0.76, radius: 4.0, intensity: 0.42 },
+      { x: 11.5, y: 16.5, r: 0.48, g: 0.62, b: 0.76, radius: 4.0, intensity: 0.42 },
+      { x: 21.5, y: 16.5, r: 0.48, g: 0.62, b: 0.76, radius: 4.0, intensity: 0.42 },
     ];
 
     type LoopTargets = { n?: string; s?: string; e: string; w: string };
@@ -864,6 +1024,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       elevLabelOverride: string
     ): MegaLayerVariant => ({
       id,
+      customLights: lights01Base,
       grid: bNoTerm.g,
       floorH: bNoTerm.fh,
       ceilH: bNoTerm.ch,
@@ -946,6 +1107,10 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     const bL3 = buildSpatialLoopBase(true, false);
     const layer01L3: MegaLayerVariant = {
       id: '01-L3',
+      customLights: [
+        ...lights01Base,
+        { x: 16.5, y: 16.5, r: 0.18, g: 0.94, b: 0.72, radius: 5.6, intensity: 0.85 },
+      ],
       grid: bL3.g,
       floorH: bL3.fh,
       ceilH: bL3.ch,
@@ -964,6 +1129,11 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     const bOpen = buildSpatialLoopBase(true, true);
     const layer01Open: MegaLayerVariant = {
       id: '01-OPEN',
+      customLights: [
+        ...lights01Base,
+        { x: 16.5, y: 16.5, r: 0.18, g: 0.94, b: 0.72, radius: 5.6, intensity: 0.85 },
+        { x: 16.5, y: 6.0, r: 0.96, g: 0.20, b: 0.24, radius: 5.8, intensity: 0.92 },
+      ],
       grid: bOpen.g,
       floorH: bOpen.fh,
       ceilH: bOpen.ch,
@@ -1049,10 +1219,25 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       const cth = makeCeil(99);
       const wh = makeWallH(0);
 
-      // Main vaulted core chamber (x=6..24, y=13..26, ceilH=5.20)
+      // Main vaulted core chamber (x=6..24, y=13..26) with stepped gallery ceiling & central plinth
       stampRect(g, 6, 13, 19, 14, 0);
-      stampRect(ch, 6, 13, 19, 14, 5.20);
+      stampRect(ch, 6, 13, 19, 14, 4.25);
+      stampRect(ch, 8, 15, 15, 10, 4.95);
+      stampRect(ch, 12, 16, 7, 7, 5.20);
       stampRect(cth, 6, 13, 19, 14, 99);
+      stampRect(fh, 13, 17, 5, 5, 0.10);
+
+      // Gallery wall architectural rhythm (alternating observation slits, conduit panels, stencils)
+      const galleryWallCodes = [5, 7, 8];
+      [14, 16, 18, 20, 22, 24].forEach((gy, idx) => {
+        const code = galleryWallCodes[idx % 3];
+        g[gy][5] = code;
+        g[gy][25] = galleryWallCodes[(idx + 1) % 3];
+      });
+      [8, 10, 12, 18, 20, 22].forEach((gx, idx) => {
+        g[12][gx] = galleryWallCodes[idx % 3];
+        g[27][gx] = galleryWallCodes[(idx + 2) % 3];
+      });
 
       // Sealed arrival bulkhead behind spawn (non-interactive)
       g[27][14] = 5;
@@ -1073,15 +1258,19 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       stampRect(ch, 23, 6, 2, 3, 2.55);
       stampRect(cth, 23, 6, 2, 3, 99);
 
-      // Corridor doorway framing & wall ribs
+      // Corridor doorway framing, wall ribs & Z-bend focal turn accents
       g[12][14] = 5; g[12][17] = 5;
       g[6][22] = 5; g[6][25] = 5;
       g[7][17] = 5; g[7][19] = 5; g[7][21] = 5;
       g[10][18] = 5; g[10][20] = 5; g[10][22] = 5;
+      g[8][14] = 7;
+      g[9][25] = 8;
+      g[5][22] = 7;
 
-      // Little Uplink & Med Office (x=21..26, y=2..5, ceilH=2.85)
+      // Little Uplink & Med Office (x=21..26, y=2..5) with stepped ceiling
       stampRect(g, 21, 2, 6, 4, 0);
       stampRect(ch, 21, 2, 6, 4, 2.85);
+      stampRect(ch, 22, 3, 4, 2, 3.15);
       stampRect(cth, 21, 2, 6, 4, 99);
 
       // Office wall fixtures: GV Uplink + Arc-Lance console (23,1) & Med-Station (27,3)
@@ -1232,10 +1421,49 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       { x: 23, y: 14, kind: 'CONDUIT_STACK' },
       { x: 7, y: 25, kind: 'CONDUIT_STACK' },
       { x: 23, y: 25, kind: 'CONDUIT_STACK' },
+      { x: 12, y: 26, kind: 'CONDUIT_STACK' },
+      { x: 18, y: 26, kind: 'CONDUIT_STACK' },
       { x: 11, y: 14, kind: 'MEGA_CHAIN' },
       { x: 19, y: 14, kind: 'MEGA_CHAIN' },
       { x: 11, y: 25, kind: 'MEGA_CHAIN' },
       { x: 19, y: 25, kind: 'MEGA_CHAIN' },
+      { x: 6, y: 19, kind: 'MEGA_VENT' },
+      { x: 24, y: 19, kind: 'MEGA_VENT' },
+      { x: 6, y: 22, kind: 'MEGA_VENT' },
+      { x: 24, y: 22, kind: 'MEGA_VENT' },
+      { x: 8, y: 13, kind: 'SIGNAL_PYLON' },
+      { x: 22, y: 13, kind: 'SIGNAL_PYLON' },
+      // Non-blocking wayfinding floor conduits from Core through Z-bend to Uplink Office
+      { x: 15, y: 16, kind: 'FLOOR_CONDUIT' },
+      { x: 15, y: 14, kind: 'FLOOR_CONDUIT' },
+      { x: 15, y: 12, kind: 'FLOOR_CONDUIT' },
+      { x: 15, y: 10, kind: 'FLOOR_CONDUIT' },
+      { x: 17, y: 9, kind: 'FLOOR_CONDUIT' },
+      { x: 20, y: 9, kind: 'FLOOR_CONDUIT' },
+      { x: 23, y: 8, kind: 'FLOOR_CONDUIT' },
+      { x: 23, y: 6, kind: 'FLOOR_CONDUIT' },
+      { x: 23, y: 4, kind: 'FLOOR_CONDUIT' },
+    ];
+
+    const lights02Calm = [
+      { x: 15.5, y: 19.5, r: 0.36, g: 0.72, b: 0.94, radius: 6.5, intensity: 0.70 },
+      { x: 23.5, y: 3.5, r: 0.82, g: 0.92, b: 0.96, radius: 4.8, intensity: 0.72 },
+      { x: 19.5, y: 9.0, r: 0.45, g: 0.68, b: 0.85, radius: 4.2, intensity: 0.48 },
+    ];
+
+    const lights02Alert = [
+      { x: 16.0, y: 13.1, r: 1.0, g: 0.16, b: 0.16, radius: 5.4, intensity: 0.98 },
+      { x: 9.5, y: 19.5, r: 0.96, g: 0.16, b: 0.18, radius: 6.0, intensity: 0.76 },
+      { x: 21.5, y: 19.5, r: 0.96, g: 0.16, b: 0.18, radius: 6.0, intensity: 0.76 },
+      { x: 15.5, y: 24.5, r: 0.96, g: 0.16, b: 0.18, radius: 6.0, intensity: 0.76 },
+      { x: 23.5, y: 3.5, r: 0.56, g: 0.68, b: 0.74, radius: 4.2, intensity: 0.45 },
+    ];
+
+    const lights02Standby = [
+      { x: 16.0, y: 12.6, r: 0.12, g: 1.0, b: 0.42, radius: 7.0, intensity: 1.25 },
+      { x: 16.0, y: 11.4, r: 0.14, g: 0.96, b: 0.46, radius: 5.2, intensity: 0.9 },
+      { x: 15.5, y: 19.5, r: 0.18, g: 0.90, b: 0.56, radius: 6.8, intensity: 0.72 },
+      { x: 23.5, y: 3.5, r: 0.82, g: 0.92, b: 0.96, radius: 4.8, intensity: 0.65 },
     ];
 
     const sceneryElevator: DungeonSceneryProp[] = [
@@ -1247,6 +1475,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     const sInit = buildSector02Shell({ hasCore: true, hasCoverBanks: false, hallwaySealed: false, hasElevator: false });
     const layer02Init: MegaLayerVariant = {
       id: '02-INIT',
+      customLights: lights02Calm,
       grid: sInit.g,
       floorH: sInit.fh,
       ceilH: sInit.ch,
@@ -1266,6 +1495,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     const sArmed = buildSector02Shell({ hasCore: true, hasCoverBanks: false, hallwaySealed: false, hasElevator: false });
     const layer02Armed: MegaLayerVariant = {
       id: '02-ARMED',
+      customLights: lights02Calm,
       grid: sArmed.g,
       floorH: sArmed.fh,
       ceilH: sArmed.ch,
@@ -1297,6 +1527,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     const sAlarm = buildSector02Shell({ hasCore: true, hasCoverBanks: false, hallwaySealed: false, hasElevator: false });
     const layer02Alarm: MegaLayerVariant = {
       id: '02-ALARM',
+      customLights: lights02Alert,
       grid: sAlarm.g,
       floorH: sAlarm.fh,
       ceilH: sAlarm.ch,
@@ -1328,6 +1559,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     const sCombatOpen = buildSector02Shell({ hasCore: true, hasCoverBanks: true, hallwaySealed: false, hasElevator: false });
     const layer02CombatOpen: MegaLayerVariant = {
       id: '02-COMBAT-OPEN',
+      customLights: lights02Alert,
       grid: sCombatOpen.g,
       floorH: sCombatOpen.fh,
       ceilH: sCombatOpen.ch,
@@ -1359,9 +1591,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     const sCombatLocked = buildSector02Shell({ hasCore: true, hasCoverBanks: true, hallwaySealed: true, hasElevator: false });
     const layer02CombatLocked: MegaLayerVariant = {
       id: '02-COMBAT-LOCKED',
-      customLights: [
-        { x: 16.0, y: 13.1, r: 1.0, g: 0.16, b: 0.16, radius: 5.4, intensity: 0.98 },
-      ],
+      customLights: lights02Alert,
       grid: sCombatLocked.g,
       floorH: sCombatLocked.fh,
       ceilH: sCombatLocked.ch,
@@ -1381,10 +1611,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     const sStandby = buildSector02Shell({ hasCore: true, hasCoverBanks: true, hallwaySealed: false, hasElevator: false });
     const layer02Standby: MegaLayerVariant = {
       id: '02-STANDBY',
-      customLights: [
-        { x: 16.0, y: 12.6, r: 0.12, g: 1.0, b: 0.42, radius: 7.0, intensity: 1.25 },
-        { x: 16.0, y: 11.4, r: 0.14, g: 0.96, b: 0.46, radius: 5.2, intensity: 0.9 },
-      ],
+      customLights: lights02Standby,
       grid: sStandby.g,
       floorH: sStandby.fh,
       ceilH: sStandby.ch,
@@ -1416,10 +1643,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     const sReturn = buildSector02Shell({ hasCore: true, hasCoverBanks: true, hallwaySealed: false, hasElevator: false });
     const layer02Return: MegaLayerVariant = {
       id: '02-RETURN',
-      customLights: [
-        { x: 16.0, y: 12.6, r: 0.12, g: 1.0, b: 0.42, radius: 7.0, intensity: 1.25 },
-        { x: 16.0, y: 11.4, r: 0.14, g: 0.96, b: 0.46, radius: 5.2, intensity: 0.9 },
-      ],
+      customLights: lights02Standby,
       grid: sReturn.g,
       floorH: sReturn.fh,
       ceilH: sReturn.ch,
@@ -1454,6 +1678,8 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       customLights: [
         { x: 16.0, y: 12.6, r: 0.12, g: 1.0, b: 0.42, radius: 7.0, intensity: 1.25 },
         { x: 16.0, y: 11.4, r: 0.14, g: 0.96, b: 0.46, radius: 5.2, intensity: 0.9 },
+        { x: 23.5, y: 3.5, r: 0.82, g: 0.92, b: 0.96, radius: 4.8, intensity: 0.65 },
+        { x: 15.5, y: 18.2, r: 0.96, g: 0.32, b: 0.24, radius: 6.2, intensity: 0.88 },
       ],
       grid: sElevator.g,
       floorH: sElevator.fh,

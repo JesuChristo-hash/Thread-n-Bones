@@ -546,10 +546,13 @@ function resolveBiomeConfig(layout: DungeonLayout, bossKey?: ActBossType): Biome
         label: 'SECTOR 01 // SPATIAL LOOP',
         megaStyle: layout.megaStyle ?? 'TRENCH',
         wallHeightScale: 4.5,
-        megaFogDensity: 0.115,
-        baseAmbientOverride: 0.44,
-        ceilTop: '#05070a',
-        ceilBottom: '#1c222b',
+        megaFogDensity: 0.105,
+        baseAmbientOverride: 0.46,
+        megaFogRgb: [14, 18, 22],
+        megaLanternRgb: [0.86, 0.80, 0.70],
+        megaLanternStrength: 0.44,
+        ceilTop: '#040609',
+        ceilBottom: '#1a222b',
       };
     }
     if (depth === 2) {
@@ -560,10 +563,13 @@ function resolveBiomeConfig(layout: DungeonLayout, bossKey?: ActBossType): Biome
         label: 'SECTOR 02 // UPLINK RELAY DECK',
         megaStyle: layout.megaStyle ?? 'GALLERY',
         wallHeightScale: 5.4,
-        megaFogDensity: 0.088,
-        baseAmbientOverride: 0.44,
-        ceilTop: '#07090d',
-        ceilBottom: '#202630',
+        megaFogDensity: 0.078,
+        baseAmbientOverride: 0.46,
+        megaFogRgb: [16, 21, 28],
+        megaLanternRgb: [0.82, 0.90, 0.98],
+        megaLanternStrength: 0.44,
+        ceilTop: '#06090e',
+        ceilBottom: '#222b38',
       };
     }
     if (depth === 3) {
@@ -673,11 +679,14 @@ function resolveBiomeConfig(layout: DungeonLayout, bossKey?: ActBossType): Biome
         label: 'SECTOR 00 // ERROR 803: UNDEFINED STATE',
         megaStyle: layout.megaStyle ?? 'ABYSS',
         wallHeightScale: 9.2,
-        megaFogDensity: 0.082,
-        baseAmbientOverride: 0.48,
-        voidColor: '#05070a',
-        ceilTop: '#030406',
-        ceilBottom: '#131820',
+        megaFogDensity: 0.068,
+        baseAmbientOverride: 0.50,
+        megaFogRgb: [8, 12, 18],
+        megaLanternRgb: [0.76, 0.88, 1.0],
+        megaLanternStrength: 0.42,
+        voidColor: '#04060a',
+        ceilTop: '#020408',
+        ceilBottom: '#141e2b',
       };
     }
     return {
@@ -1660,7 +1669,7 @@ export default function FirstPersonTestScreen({
     }
   }, []);
   const [gvInstallAnim, setGvInstallAnim] = useState<boolean>(false);
-  const [sector00Boot, setSector00Boot] = useState<'NONE' | 'GLITCH' | 'BLANK' | 'FLASH'>('NONE');
+  const [sector00Boot, setSector00Boot] = useState<'NONE' | 'CRASH' | 'SCAN' | 'VOID_HOLD' | 'REBUILD' | 'FLASH'>('NONE');
   const sector00BootTimersRef = useRef<number[]>([]);
   const [relayGame, setRelayGame] = useState<{
     pos: number;
@@ -3002,22 +3011,38 @@ export default function FirstPersonTestScreen({
       const depth = layout.megaDepth ?? 0;
       if (layout.id === 'megastructure-00' && depth === 0) {
         const targetLayer = megaStoryRef.current.relaysUnlocked['sysadmin-00'] ? '00-UNLOCKED' : '00-A';
-        setSector00Boot('GLITCH');
+        setSector00Boot('CRASH');
+        screenShakeRef.current = { timer: 0.42, duration: 0.42, intensity: 10 };
         try {
           ChiptuneAudio.playStructuralShift?.(0, 0.9);
           ChiptuneAudio.playTerminalBeep?.('close');
         } catch {}
 
-        const tBlank = window.setTimeout(() => {
-          setSector00Boot('BLANK');
-        }, 2600);
+        const tScan = window.setTimeout(() => {
+          setSector00Boot('SCAN');
+          try {
+            ChiptuneAudio.playTerminalBeep?.('open');
+          } catch {}
+        }, 1100);
+
+        const tVoid = window.setTimeout(() => {
+          setSector00Boot('VOID_HOLD');
+        }, 2700);
 
         const tGv = window.setTimeout(() => {
           pushGvComm(GV_SECTOR_COMMS[0], 9200);
         }, 3100);
 
+        const tRebuild = window.setTimeout(() => {
+          setSector00Boot('REBUILD');
+          try {
+            ChiptuneAudio.playTerminalBeep?.('open');
+          } catch {}
+        }, 6350);
+
         const tLoad = window.setTimeout(() => {
           setSector00Boot('FLASH');
+          screenShakeRef.current = { timer: 0.25, duration: 0.25, intensity: 7 };
           const resolvedGeo = buildLiveGeoForLayer(layoutRef.current, targetLayer);
           liveGeoRef.current = resolvedGeo;
           simRef.current.shiftStates = resolvedGeo.shiftStates;
@@ -3027,14 +3052,14 @@ export default function FirstPersonTestScreen({
             ChiptuneAudio.playStructuralShift?.(0, 0.72);
             ChiptuneAudio.playBulkheadClunk?.();
           } catch {}
-        }, 6600);
+        }, 6650);
 
         const tDone = window.setTimeout(() => {
           setSector00Boot('NONE');
           showWhisper('SECTOR 00 // ERROR 803: UNDEFINED STATE', 4800, 'CRITICAL');
-        }, 7150);
+        }, 7200);
 
-        sector00BootTimersRef.current = [tBlank, tGv, tLoad, tDone];
+        sector00BootTimersRef.current = [tScan, tVoid, tGv, tRebuild, tLoad, tDone];
       } else {
         if (
           layout.id === 'megastructure-01' &&
@@ -13496,6 +13521,28 @@ export default function FirstPersonTestScreen({
               96% { transform: translate(calc(-50% - 2px), -50%) skewX(3deg); text-shadow: 2px 0 rgba(52,211,153,0.9), -2px 0 rgba(56,189,248,0.75); }
               98% { transform: translate(-50%, calc(-50% + 1px)) skewX(0deg); text-shadow: 0 0 12px rgba(74,222,128,0.85); }
             }
+            @keyframes err803Jitter {
+              0%, 100% { transform: translate(0px, 0px) skewX(0deg); text-shadow: -2px 0 rgba(248,113,113,0.85), 2px 0 rgba(56,189,248,0.75); }
+              22% { transform: translate(3px, -1px) skewX(-3deg); text-shadow: 3px 0 rgba(248,113,113,0.95), -3px 0 rgba(56,189,248,0.85); }
+              48% { transform: translate(-3px, 1px) skewX(4deg); text-shadow: -3px 0 rgba(239,68,68,0.95), 3px 0 rgba(34,211,238,0.9); }
+              74% { transform: translate(1px, 0px) skewX(-1deg); text-shadow: 2px 0 rgba(248,113,113,0.85), -2px 0 rgba(56,189,248,0.8); }
+            }
+            @keyframes err803Tear {
+              0%, 60%, 100% { transform: translateX(0px); opacity: 0.16; }
+              65% { transform: translateX(-18px) skewX(-8deg); opacity: 0.72; }
+              75% { transform: translateX(22px) skewX(6deg); opacity: 0.85; }
+              85% { transform: translateX(-8px); opacity: 0.4; }
+            }
+            @keyframes err803ScanSweep {
+              0% { top: -8%; }
+              100% { top: 108%; }
+            }
+            @keyframes err803Flicker {
+              0%, 100% { opacity: 0.86; }
+              45% { opacity: 0.42; }
+              52% { opacity: 0.96; }
+              78% { opacity: 0.65; }
+            }
           `}</style>}
       {isMega && (megaStory.gvUploaded || layout.id === 'megastructure-06') && (
         <>
@@ -15940,30 +15987,109 @@ export default function FirstPersonTestScreen({
         </div>
       )}
 
-      {/* Sector 00 Error 803 Corrupted Glitch Cutscene Overlay */}
-      {(sector00Boot === 'GLITCH' || sector00Boot === 'FLASH') && (
+      {/* Sector 00 Error 803 Multi-Stage Corrupted Boot Sequence Overlay */}
+      {sector00Boot !== 'NONE' && (
         <div
           className="absolute inset-0 z-40 pointer-events-none overflow-hidden font-mono select-none"
           style={{
-            backgroundColor: sector00Boot === 'FLASH' ? 'rgba(203,213,225,0.22)' : '#040507',
+            backgroundColor:
+              sector00Boot === 'FLASH'
+                ? 'rgba(226,232,240,0.34)'
+                : sector00Boot === 'REBUILD'
+                  ? 'rgba(14,165,233,0.14)'
+                  : sector00Boot === 'VOID_HOLD'
+                    ? 'transparent'
+                    : sector00Boot === 'SCAN'
+                      ? '#05070b'
+                      : '#040507',
             backgroundImage:
-              'repeating-linear-gradient(0deg, rgba(220,38,38,0.10) 0px, rgba(220,38,38,0.10) 2px, transparent 2px, transparent 6px)',
+              sector00Boot === 'REBUILD'
+                ? 'linear-gradient(to right, rgba(56,189,248,0.12) 1px, transparent 1px), linear-gradient(to bottom, rgba(56,189,248,0.12) 1px, transparent 1px)'
+                : sector00Boot === 'VOID_HOLD'
+                  ? 'radial-gradient(circle at center, transparent 58%, rgba(4,6,10,0.68) 100%), repeating-linear-gradient(0deg, rgba(148,163,184,0.04) 0px, rgba(148,163,184,0.04) 1px, transparent 1px, transparent 4px)'
+                  : 'repeating-linear-gradient(0deg, rgba(220,38,38,0.10) 0px, rgba(220,38,38,0.10) 2px, transparent 2px, transparent 6px)',
+            backgroundSize: sector00Boot === 'REBUILD' ? '28px 28px' : undefined,
           }}
         >
-          {sector00Boot === 'GLITCH' && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center px-6 text-center">
+          {sector00Boot === 'CRASH' && (
+            <>
               <div
-                className="px-6 py-4 bg-[#07090d]/95 border border-[#dc2626]/80 shadow-[0_0_32px_rgba(220,38,38,0.35)]"
-                style={{ animation: 'gvGlitch 0.28s steps(2, end) infinite' }}
+                className="absolute inset-x-0 top-[24%] h-4 bg-[#ef4444]/35 border-y border-[#38bdf8]/40"
+                style={{ animation: 'err803Tear 0.22s steps(2, end) infinite' }}
+              />
+              <div
+                className="absolute inset-x-0 top-[68%] h-3 bg-[#38bdf8]/25 border-y border-[#ef4444]/50"
+                style={{ animation: 'err803Tear 0.19s steps(3, end) infinite reverse' }}
+              />
+              <div className="absolute inset-0 flex flex-col items-center justify-center px-6 text-center">
+                <div
+                  className="max-w-lg w-full px-6 py-5 bg-[#07090d]/95 border border-[#ef4444]/85 shadow-[0_0_38px_rgba(220,38,38,0.45)]"
+                  style={{ animation: 'err803Jitter 0.24s steps(2, end) infinite' }}
+                >
+                  <div className="text-xs sm:text-sm font-bold uppercase tracking-[0.26em] text-[#f87171]">
+                    ERR_803 // KERNEL_FAULT // GEOMETRY POINTER NULL
+                  </div>
+                  <div className="mt-2.5 text-[10px] tracking-[0.18em] text-[#94a3b8] uppercase space-y-1">
+                    <div>0x00000323 : SEG_FAULT AT SECTOR_00_TABLE+0x803</div>
+                    <div className="text-[#38bdf8]/80">0x803F00A0 : 7F 45 4C 46 // MESH_BUFFER CORRUPT</div>
+                    <div className="text-[#f87171]/80">DUMPING STACK -&gt; EMERGENCY RECOVERY MODE</div>
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
+
+          {sector00Boot === 'SCAN' && (
+            <>
+              <div
+                className="absolute inset-x-0 h-10 bg-gradient-to-b from-transparent via-[#38bdf8]/25 to-[#ef4444]/20"
+                style={{ animation: 'err803ScanSweep 1.15s linear infinite' }}
+              />
+              <div className="absolute inset-0 flex flex-col items-center justify-center px-6 text-center">
+                <div className="max-w-lg w-full px-6 py-5 bg-[#070a10]/95 border border-[#dc2626]/75 shadow-[0_0_32px_rgba(220,38,38,0.3)]">
+                  <div className="text-xs sm:text-sm font-bold uppercase tracking-[0.28em] text-[#f87171]">
+                    ERROR 803 // UNDEFINED STATE
+                  </div>
+                  <div className="mt-2.5 text-[10px] tracking-[0.2em] text-[#cbd5e1] uppercase">
+                    0x00000323 // SECTOR_GEOMETRY: NULL
+                  </div>
+                  <div className="mt-1 text-[10px] tracking-[0.16em] text-[#64748b] uppercase">
+                    TCP/443: UNREACHABLE // HOST_ROUTE: INTERRUPTED
+                  </div>
+                  <div className="mt-3 text-[10px] tracking-[0.18em] text-[#38bdf8] uppercase">
+                    ALLOCATING FALLBACK MESH [00-BLANK]...
+                  </div>
+                  <div className="mt-3 w-full h-2 bg-[#0f172a] border border-[#334155] overflow-hidden">
+                    <div
+                      className="h-full bg-gradient-to-r from-[#dc2626] via-[#f87171] to-[#38bdf8]"
+                      style={{ width: '80.3%', animation: 'err803Flicker 0.35s steps(2, end) infinite' }}
+                    />
+                  </div>
+                  <div className="mt-1.5 flex justify-between text-[9px] tracking-[0.18em] text-[#94a3b8]">
+                    <span>RECOVERY_PASS</span>
+                    <span className="text-[#f87171]">80.3% [STALLED]</span>
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
+
+          {sector00Boot === 'VOID_HOLD' && (
+            <div className="absolute inset-x-0 bottom-8 flex justify-center px-4">
+              <div
+                className="px-4 py-1.5 bg-[#05080d]/80 border border-[#475569]/70 text-[10px] tracking-[0.22em] text-[#94a3b8] uppercase"
+                style={{ animation: 'err803Flicker 0.9s ease-in-out infinite' }}
               >
-                <div className="text-xs sm:text-sm font-bold uppercase tracking-[0.28em] text-[#f87171]">
-                  ERROR 803 // UNDEFINED STATE
-                </div>
-                <div className="mt-2 text-[10px] tracking-[0.2em] text-[#94a3b8] uppercase">
-                  0x00000323 // SECTOR_GEOMETRY: NULL // FALLBACK ALLOCATING
-                </div>
-                <div className="mt-1.5 text-[10px] tracking-[0.16em] text-[#475569]">
-                  TCP/443: UNREACHABLE // HOST_ROUTE: INTERRUPTED
+                ERR 803 // FALLBACK PAD ACTIVE // AWAITING GEOMETRY RESOLUTION...
+              </div>
+            </div>
+          )}
+
+          {sector00Boot === 'REBUILD' && (
+            <div className="absolute inset-0 flex flex-col items-center justify-center px-6 text-center">
+              <div className="px-6 py-3.5 bg-[#06101c]/90 border border-[#38bdf8]/80 shadow-[0_0_32px_rgba(56,189,248,0.35)]">
+                <div className="text-xs sm:text-sm font-bold uppercase tracking-[0.26em] text-[#7dd3fc]">
+                  GEOMETRY TABLE RESOLVED // MATERIALIZING SECTOR 00
                 </div>
               </div>
             </div>

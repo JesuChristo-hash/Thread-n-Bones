@@ -13,7 +13,7 @@ Browser-based React + TypeScript + Vite + Tailwind CSS game suite (`Sacrificial-
 ## Git & Dual-Environment Workflow
 The repo is worked on from two environments: a local home clone and GitHub Codespaces, using `main` as the single handoff point.
 1. **Always run `git pull` before starting work** so local/Codespaces states stay synced.
-2. **Commit straight to `main`** unless explicitly asked to branch.
+2. **Run deploy.sh after a set of tasks are complete to commit and send the current build to the live website
 3. **Never mix source edits and `dist/` in the same commit:**
    - First commit source changes with a clear conventional commit message (`feat:`, `fix:`, `refactor:`).
    - Then run a clean build and commit `dist/` separately as `chore: sync stable build`.
