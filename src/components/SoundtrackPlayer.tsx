@@ -42,7 +42,7 @@ export type SoundtrackIconKey =
   | 'dungeon_postboss'
   | 'dungeon_secret'
   | 'tob'
-  | 'tob_deep' | 'tob_oasis' | 'tob_kiln' | 'tob_jungle' | 'tob_spindle' | 'tob_abyss' | 'nacht_radio';
+  | 'tob_deep' | 'tob_oasis' | 'tob_kiln' | 'tob_jungle' | 'tob_spindle' | 'tob_abyss' | 'nacht_radio' | 'velvet_tide';
 
 export interface SoundtrackEntry {
   id: string;
@@ -125,6 +125,15 @@ const renderTrackIcon = (icon?: SoundtrackIconKey, active = false) => {
         </svg>
       );
     case 'tob_deep': return <Mountain className={cls} />;
+    case 'velvet_tide':
+      return (
+        <svg viewBox="0 0 24 24" className={cls} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="12" cy="12" r="9" />
+          <circle cx="12" cy="12" r="2.2" />
+          <path d="M7.5 12a4.5 4.5 0 0 1 4.5-4.5" />
+          <path d="M16.5 12a4.5 4.5 0 0 1-4.5 4.5" />
+        </svg>
+      );
     case 'nacht_radio':
       return (
         <svg viewBox="0 0 24 24" className={cls} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
