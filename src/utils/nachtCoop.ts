@@ -1,3 +1,5 @@
+import type { NachtMapId } from '../data/dungeonLayouts';
+
 export const NACHT_COOP_MAX_PLAYERS = 4;
 
 export const NACHT_COOP_COLORS = [
@@ -25,6 +27,7 @@ export interface NachtCoopConfig {
   slot: number;
   isHost: boolean;
   roster: NachtCoopPlayer[];
+  mapId?: NachtMapId;
 }
 
 const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';

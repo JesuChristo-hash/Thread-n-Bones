@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
+import { NACHT_MAP_LIST, getNachtMapConfig, type NachtMapId } from '../data/dungeonLayouts';
 import {
   NACHT_COOP_COLORS,
   NACHT_COOP_MAX_PLAYERS,
@@ -24,6 +25,7 @@ interface PresenceMeta {
   isHost: boolean;
   ready: boolean;
   joinedAt: number;
+  mapId?: NachtMapId;
 }
 
 export default function NachtCoopLobby({ onExit, onLaunch }: NachtCoopLobbyProps) {
@@ -32,6 +34,7 @@ export default function NachtCoopLobby({ onExit, onLaunch }: NachtCoopLobbyProps
   const [roomCode, setRoomCode] = useState<string | null>(null);
   const [isHost, setIsHost] = useState<boolean>(false);
   const [isReady, setIsReady] = useState<boolean>(false);
+  const [selectedMapId, setSelectedMapId] = useState<NachtMapId>('OUTPOST_NACHT');
   const [roster, setRoster] = useState<NachtCoopPlayer[]>([]);
   const [status, setStatus] = useState<string>(
     isSupabaseConfigured ? 'RELAY STANDBY ? SELECT DEPLOYMENT' : 'RELAY OFFLINE ? MISSING SUPABASE ENV KEYS'
@@ -42,6 +45,8 @@ export default function NachtCoopLobby({ onExit, onLaunch }: NachtCoopLobbyProps
   const joinedAtRef = useRef<number>(Date.now());
   const channelRef = useRef<RealtimeChannel | null>(null);
   const launchedRef = useRef<boolean>(false);
+  const selectedMapIdRef = useRef<NachtMapId>(selectedMapId);
+  selectedMapIdRef.current = selectedMapId;
 
   const cleanupChannel = useCallback(() => {
     const ch = channelRef.current;
@@ -119,6 +124,16 @@ export default function NachtCoopLobby({ onExit, onLaunch }: NachtCoopLobbyProps
       ch.on('presence', { event: 'sync' }, () => {
         const nextRoster = rebuildRosterFromPresence(ch);
         setRoster(nextRoster);
+        if (!hostFlag) {
+          const pState = ch.presenceState<PresenceMeta>();
+          for (const key of Object.keys(pState)) {
+            const latest = pState[key]?.[pState[key].length - 1];
+            if (latest?.isHost && latest.mapId) {
+              setSelectedMapId(latest.mapId);
+              break;
+            }
+          }
+        }
         const meInRoster = nextRoster.some((p) => p.id === playerIdRef.current);
         if (!meInRoster && nextRoster.length >= NACHT_COOP_MAX_PLAYERS) {
           setStatus('SQUAD FULL (4/4) ? DISCONNECTING');
@@ -127,6 +142,12 @@ export default function NachtCoopLobby({ onExit, onLaunch }: NachtCoopLobbyProps
           return;
         }
         setStatus(`CHANNEL ${cleanCode} LOCKED ? ${nextRoster.length}/${NACHT_COOP_MAX_PLAYERS} OPERATIVES`);
+      });
+
+      ch.on('broadcast', { event: 'MAP_SELECT' }, ({ payload }) => {
+        if (!hostFlag && payload?.mapId) {
+          setSelectedMapId(payload.mapId as NachtMapId);
+        }
       });
 
       ch.on('broadcast', { event: 'NACHT_START' }, ({ payload }) => {
@@ -144,6 +165,7 @@ export default function NachtCoopLobby({ onExit, onLaunch }: NachtCoopLobbyProps
           slot: me.slot,
           isHost: me.isHost,
           roster: incomingRoster,
+          mapId: (payload?.mapId as NachtMapId | undefined) ?? selectedMapIdRef.current,
         });
       });
 
@@ -155,6 +177,7 @@ export default function NachtCoopLobby({ onExit, onLaunch }: NachtCoopLobbyProps
             isHost: hostFlag,
             ready: hostFlag,
             joinedAt: joinedAtRef.current,
+            ...(hostFlag ? { mapId: selectedMapIdRef.current } : {}),
           } satisfies PresenceMeta);
         } else if (subStatus === 'CHANNEL_ERROR' || subStatus === 'TIMED_OUT') {
           setStatus(`RELAY ERROR (${subStatus}) ? RETRY OR DEPLOY SOLO`);
@@ -179,6 +202,32 @@ export default function NachtCoopLobby({ onExit, onLaunch }: NachtCoopLobbyProps
     } satisfies PresenceMeta);
   }, [callsign, isHost, isReady]);
 
+  const handleSelectMap = useCallback(
+    async (nextMapId: NachtMapId) => {
+      setSelectedMapId(nextMapId);
+      const ch = channelRef.current;
+      if (ch && isHost) {
+        const cleanName = callsign.trim().toUpperCase().slice(0, 14) || 'OPERATIVE';
+        try {
+          await ch.track({
+            id: playerIdRef.current,
+            name: cleanName,
+            isHost: true,
+            ready: true,
+            joinedAt: joinedAtRef.current,
+            mapId: nextMapId,
+          } satisfies PresenceMeta);
+          await ch.send({
+            type: 'broadcast',
+            event: 'MAP_SELECT',
+            payload: { mapId: nextMapId },
+          });
+        } catch {}
+      }
+    },
+    [callsign, isHost]
+  );
+
   const handleHostLaunch = useCallback(async () => {
     if (!roomCode || !channelRef.current || launchedRef.current) return;
     const finalRoster =
@@ -199,7 +248,7 @@ export default function NachtCoopLobby({ onExit, onLaunch }: NachtCoopLobbyProps
     await channelRef.current.send({
       type: 'broadcast',
       event: 'NACHT_START',
-      payload: { roomCode, roster: finalRoster },
+      payload: { roomCode, roster: finalRoster, mapId: selectedMapId },
     });
     const me = finalRoster.find((p) => p.id === playerIdRef.current) || finalRoster[0];
     cleanupChannel();
@@ -211,8 +260,9 @@ export default function NachtCoopLobby({ onExit, onLaunch }: NachtCoopLobbyProps
       slot: me.slot,
       isHost: true,
       roster: finalRoster,
+      mapId: selectedMapId,
     });
-  }, [callsign, cleanupChannel, onLaunch, roomCode, roster]);
+  }, [callsign, cleanupChannel, onLaunch, roomCode, roster, selectedMapId]);
 
   const handleSoloDeploy = useCallback(() => {
     const cleanName = callsign.trim().toUpperCase().slice(0, 14) || 'OPERATIVE';
@@ -235,8 +285,9 @@ export default function NachtCoopLobby({ onExit, onLaunch }: NachtCoopLobbyProps
       slot: 0,
       isHost: true,
       roster: [soloPlayer],
+      mapId: selectedMapId,
     });
-  }, [callsign, cleanupChannel, onLaunch]);
+  }, [callsign, cleanupChannel, onLaunch, selectedMapId]);
 
   const handleLeaveRoom = useCallback(() => {
     cleanupChannel();
@@ -282,7 +333,7 @@ export default function NachtCoopLobby({ onExit, onLaunch }: NachtCoopLobbyProps
               BLACKSITE UPLINK // SECRET FREQUENCY
             </div>
             <h1 className="text-2xl font-bold tracking-[0.14em] text-red-100 mt-1">
-              OUTPOST // CYBORG RISING
+              {getNachtMapConfig(selectedMapId).name}
             </h1>
             <div className="text-[11px] text-stone-400 mt-1">
               1?4 PLAYER CO-OP SURVIVAL ? NACHT DER UNTOTEN PROTOCOL
@@ -330,6 +381,45 @@ export default function NachtCoopLobby({ onExit, onLaunch }: NachtCoopLobbyProps
               />
             </div>
 
+            <div>
+              <div className="text-[10px] tracking-[0.22em] text-stone-400 uppercase mb-1.5">
+                DEPLOYMENT MAP
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {NACHT_MAP_LIST.map((m) => {
+                  const active = selectedMapId === m.id;
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => setSelectedMapId(m.id)}
+                      className={`text-left p-3 border transition-colors cursor-pointer ${
+                        active
+                          ? 'border-red-500 bg-red-950/35 shadow-[0_0_18px_rgba(220,38,38,0.2)]'
+                          : 'border-stone-800 bg-black/45 hover:border-stone-600'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className={`text-xs font-bold tracking-[0.16em] ${active ? 'text-red-100' : 'text-stone-200'}`}>
+                          {m.shortName}
+                        </span>
+                        <span
+                          className={`text-[9px] px-1.5 py-0.5 border tracking-widest ${
+                            active
+                              ? 'border-red-400/70 bg-red-900/50 text-red-200'
+                              : 'border-stone-700 bg-stone-900/60 text-stone-400'
+                          }`}
+                        >
+                          {m.tag}
+                        </span>
+                      </div>
+                      <div className="text-[10px] text-stone-400 mt-1 leading-relaxed">{m.description}</div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="p-4 border border-red-900/50 bg-black/40 flex flex-col justify-between gap-3">
                 <div>
@@ -370,7 +460,9 @@ export default function NachtCoopLobby({ onExit, onLaunch }: NachtCoopLobbyProps
             </div>
 
             <div className="pt-2 border-t border-stone-800/80 flex items-center justify-between gap-3">
-              <span className="text-[11px] text-stone-500">No squad? Drop straight into 1F Spawn Hall solo.</span>
+              <span className="text-[11px] text-stone-500">
+                No squad? Drop straight into {getNachtMapConfig(selectedMapId).shortName} solo.
+              </span>
               <button
                 onClick={handleSoloDeploy}
                 className="px-4 py-2 text-xs font-bold tracking-[0.18em] border border-stone-700 hover:border-amber-500/70 text-amber-200 bg-black/50 transition-colors cursor-pointer"
@@ -399,6 +491,40 @@ export default function NachtCoopLobby({ onExit, onLaunch }: NachtCoopLobbyProps
                 >
                   LEAVE
                 </button>
+              </div>
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between text-[10px] tracking-[0.22em] text-stone-400 uppercase mb-1.5">
+                <span>DEPLOYMENT MAP</span>
+                {!isHost && <span className="text-stone-500">HOST CONTROLLED</span>}
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {NACHT_MAP_LIST.map((m) => {
+                  const active = selectedMapId === m.id;
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      disabled={!isHost}
+                      onClick={() => handleSelectMap(m.id)}
+                      className={`text-left px-3 py-2 border transition-colors ${
+                        isHost ? 'cursor-pointer' : 'cursor-default opacity-85'
+                      } ${
+                        active
+                          ? 'border-red-500 bg-red-950/35'
+                          : 'border-stone-800 bg-black/40 hover:border-stone-700'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className={`text-[11px] font-bold tracking-[0.16em] ${active ? 'text-red-100' : 'text-stone-300'}`}>
+                          {m.shortName}
+                        </span>
+                        <span className="text-[9px] text-stone-400 tracking-widest">{m.tag}</span>
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 

@@ -1,15 +1,11 @@
 import {
-  NACHT_BARRIER_DEFS,
-  NACHT_DOOR_DEFS,
-  NACHT_MYSTERY_BOX_POS,
   NACHT_PAP_COST,
-  NACHT_PAP_POS,
   NACHT_PERK_DEFS,
-  NACHT_RADIO_POS,
-  NACHT_WALLBUY_DEFS,
+  getNachtMapConfig,
   type MegaBreachBarrierDef,
   type MegaPortalSwap,
   type NachtDoorDef,
+  type NachtMapId,
   type NachtPerkDef,
   type NachtPerkId,
   type NachtWallBuyDef,
@@ -117,6 +113,7 @@ export interface NachtEnemyMeta {
 export type NachtWavePhase = 'INTRO' | 'ACTIVE' | 'INTERMISSION' | 'GAME_OVER';
 
 export interface NachtSessionState {
+  mapId?: NachtMapId;
   barriers: NachtBarrierState[];
   doors: NachtDoorState[];
   unlockedZones: Record<'SPAWN' | 'HELP_ROOM' | 'UPSTAIRS', boolean>;
@@ -257,6 +254,7 @@ function createInitialPackAPunchState(): NachtPackAPunchState {
 export function createEmptyNachtSession(): NachtSessionState {
   const pistolStats = NACHT_WEAPON_STATS.PISTOL;
   return {
+    mapId: 'OUTPOST_NACHT',
     barriers: [],
     doors: [],
     unlockedZones: { SPAWN: true, HELP_ROOM: false, UPSTAIRS: false },
@@ -337,11 +335,15 @@ export function syncNachtDoorTiles(
   }
 }
 
-export function seedNachtSession(geo: NachtGridLike | null | undefined): {
+export function seedNachtSession(
+  geo: NachtGridLike | null | undefined,
+  mapId: NachtMapId = 'OUTPOST_NACHT'
+): {
   session: NachtSessionState;
   enemies: FpsMegaEnemy[];
 } {
-  const barriers: NachtBarrierState[] = NACHT_BARRIER_DEFS.map((d) => ({
+  const mapCfg = getNachtMapConfig(mapId);
+  const barriers: NachtBarrierState[] = mapCfg.barriers.map((d) => ({
     ...d,
     planks: d.maxPlanks,
     visualPlanks: d.maxPlanks,
@@ -350,7 +352,7 @@ export function seedNachtSession(geo: NachtGridLike | null | undefined): {
     syncNachtBarrierTile(geo, b);
   }
 
-  const doors: NachtDoorState[] = NACHT_DOOR_DEFS.map((d) => ({
+  const doors: NachtDoorState[] = mapCfg.doors.map((d) => ({
     ...d,
     unlocked: false,
     openProgress: 0,
@@ -365,6 +367,7 @@ export function seedNachtSession(geo: NachtGridLike | null | undefined): {
 
   return {
     session: {
+      mapId: mapCfg.id,
       barriers,
       doors,
       unlockedZones: { SPAWN: true, HELP_ROOM: false, UPSTAIRS: false },
@@ -596,7 +599,8 @@ export function buyNachtPerk(
   reason?: 'OWNED' | 'INSUFFICIENT_POINTS';
   def: NachtPerkDef;
 } {
-  const def = NACHT_PERK_DEFS.find((p) => p.id === perkId) ?? NACHT_PERK_DEFS[0];
+  const mapPerks = getNachtMapConfig(session.mapId).perks;
+  const def = mapPerks.find((p) => p.id === perkId) ?? mapPerks[0] ?? NACHT_PERK_DEFS[0];
   if (session.perks[perkId]) {
     return { ok: false, reason: 'OWNED', def };
   }
@@ -1806,8 +1810,9 @@ export function findNachtInteractTarget(
     }
   }
 
+  const mapCfg = getNachtMapConfig(session.mapId);
   const curFloor: 1 | 2 = camX < 32 ? 1 : 2;
-  for (const wb of NACHT_WALLBUY_DEFS) {
+  for (const wb of mapCfg.wallBuys) {
     if (wb.floor !== curFloor) continue;
     const dx = wb.x + 0.5 - camX;
     const dy = wb.y + 0.5 - camY;
@@ -1851,7 +1856,7 @@ export function findNachtInteractTarget(
     }
   }
 
-  for (const perk of NACHT_PERK_DEFS) {
+  for (const perk of mapCfg.perks) {
     if (perk.floor !== curFloor) continue;
     const dx = perk.x + 0.5 - camX;
     const dy = perk.y + 0.5 - camY;
@@ -1876,9 +1881,9 @@ export function findNachtInteractTarget(
   }
 
   const pap = session.packAPunch;
-  if (curFloor === NACHT_PAP_POS.floor) {
-    const dx = NACHT_PAP_POS.x + 0.5 - camX;
-    const dy = NACHT_PAP_POS.y + 0.5 - camY;
+  if (curFloor === mapCfg.papPos.floor) {
+    const dx = mapCfg.papPos.x + 0.5 - camX;
+    const dy = mapCfg.papPos.y + 0.5 - camY;
     const d = Math.hypot(dx, dy);
     if (d < 2.45) {
       const dot = (dx * dirX + dy * dirY) / Math.max(0.01, d);
@@ -1920,9 +1925,9 @@ export function findNachtInteractTarget(
     }
   }
 
-  if (curFloor === NACHT_RADIO_POS.floor) {
-    const dx = NACHT_RADIO_POS.x + 0.5 - camX;
-    const dy = NACHT_RADIO_POS.y + 0.5 - camY;
+  if (curFloor === mapCfg.radioPos.floor) {
+    const dx = mapCfg.radioPos.x + 0.5 - camX;
+    const dy = mapCfg.radioPos.y + 0.5 - camY;
     const d = Math.hypot(dx, dy);
     if (d < 2.25) {
       const dot = (dx * dirX + dy * dirY) / Math.max(0.01, d);
@@ -1940,9 +1945,9 @@ export function findNachtInteractTarget(
   }
 
   const box = session.mysteryBox;
-  if (box.phase !== 'COOLDOWN' && curFloor === NACHT_MYSTERY_BOX_POS.floor) {
-    const dx = NACHT_MYSTERY_BOX_POS.x + 0.5 - camX;
-    const dy = NACHT_MYSTERY_BOX_POS.y + 0.5 - camY;
+  if (box.phase !== 'COOLDOWN' && curFloor === mapCfg.mysteryBoxPos.floor) {
+    const dx = mapCfg.mysteryBoxPos.x + 0.5 - camX;
+    const dy = mapCfg.mysteryBoxPos.y + 0.5 - camY;
     const d = Math.hypot(dx, dy);
     if (d < 2.35) {
       const dot = (dx * dirX + dy * dirY) / Math.max(0.01, d);

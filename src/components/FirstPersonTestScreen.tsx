@@ -13,12 +13,9 @@ import {
 import type { CardDef } from '../data/gameData';
 import { ChiptuneAudio, playSound } from '../audio/ChiptuneAudio';
 import {
-  NACHT_DOOR_DEFS,
-  NACHT_MYSTERY_BOX_POS,
   NACHT_PAP_COST,
-  NACHT_PAP_POS,
   NACHT_PERK_DEFS,
-  NACHT_RADIO_POS,
+  getNachtMapConfig,
   getMegastructureSector,
   getMegaCombatTestRange,
   getMegaNachtTestMap,
@@ -30,6 +27,7 @@ import {
   type DungeonInscription,
   type DungeonLayout,
   type DungeonMode,
+  type NachtMapId,
   type DungeonSceneryProp,
   type DungeonShrine,
   type MegaBulkhead,
@@ -1254,14 +1252,16 @@ export default function FirstPersonTestScreen({
     }
   }, [mode, bossKey, seedKey, initialMegaDepth, initialCombatRange, initialNacht, nachtCoop]);
 
+  const activeNachtMapId: NachtMapId = nachtCoop?.mapId ?? 'OUTPOST_NACHT';
+
   const layout = useMemo<DungeonLayout>(() => {
     if (mode === 'POST_BOSS') return getPostBossDungeon(bossKey || 'Zealot');
     if (mode === 'NODE_MAZE') return generateProceduralDungeon(seedKey || `act-${act}-maze`, act);
     if (mapLabActive) return getMegaMapLab();
-    if (nachtTestActive) return getMegaNachtTestMap();
+    if (nachtTestActive) return getMegaNachtTestMap(activeNachtMapId);
     if (combatRangeActive) return getMegaCombatTestRange();
     return getMegastructureSector(megaDepth);
-  }, [mode, bossKey, seedKey, act, megaDepth, combatRangeActive, nachtTestActive, mapLabActive]);
+  }, [mode, bossKey, seedKey, act, megaDepth, combatRangeActive, nachtTestActive, mapLabActive, activeNachtMapId]);
 
   const leavingMegaRef = useRef<boolean>(false);
   const onMegaDepthChangeRef = useRef(onMegaDepthChange);
@@ -2196,7 +2196,7 @@ export default function FirstPersonTestScreen({
     }
     let list: FpsMegaEnemy[] = [];
     if (ly.id === 'mega-nacht-test') {
-      const seeded = seedNachtSession(liveGeoRef.current);
+      const seeded = seedNachtSession(liveGeoRef.current, ly.nachtMapId ?? 'OUTPOST_NACHT');
       nachtSessionRef.current = seeded.session;
       list = seeded.enemies;
       nachtGameOverRef.current = false;
@@ -3173,7 +3173,7 @@ export default function FirstPersonTestScreen({
           layout.id === 'mega-combat-test-range'
             ? 'DEV // COMBAT TEST RANGE — EQUIP ARC-LANCE AT LOCKER [13,24]'
             : layout.id === 'mega-nacht-test'
-              ? 'OUTPOST // CYBORG RISING — 1F SPAWN HALL'
+              ? getNachtMapConfig(layout.nachtMapId).arrivalWhisper
               : depth === 1
                 ? 'SECTOR 01 // SPATIAL LOOP'
                 : depth === 2
@@ -3475,9 +3475,9 @@ export default function FirstPersonTestScreen({
       setMapLabActive(false);
       if (nachtTestActive) setSectorResetTick((v) => v + 1);
       else setNachtTestActive(true);
-      showWhisper('OUTPOST // CYBORG RISING — 1F SPAWN HALL', 2800, 'CRITICAL');
+      showWhisper(getNachtMapConfig(activeNachtMapId).arrivalWhisper, 2800, 'CRITICAL');
     },
-    [nachtTestActive, showWhisper]
+    [nachtTestActive, activeNachtMapId, showWhisper]
   );
 
   const initialNachtBootedRef = useRef<boolean>(false);
@@ -6944,17 +6944,8 @@ export default function FirstPersonTestScreen({
           const nOffX = (W - sliceW * nCellPx) * 0.5;
           const nOffY = (H - sliceH * nCellPx) * 0.5;
           const cw = Math.ceil(nCellPx);
-          const getNachtZoneForPos = (px: number, py: number): 'SPAWN' | 'HELP_ROOM' | 'UPSTAIRS' | 'EXTERIOR' => {
-            if (px < 32) {
-              if (px >= 4 && px < 16.2 && py >= 9.5 && py < 17) return 'HELP_ROOM';
-              if (px >= 16.8 && px < 27 && py >= 3.5 && py < 25) return 'SPAWN';
-              return 'EXTERIOR';
-            }
-            if ((px >= 47.5 && px < 59 && py >= 2.5 && py < 25) || (px >= 35.5 && px < 48 && py >= 19.5 && py < 25)) {
-              return 'UPSTAIRS';
-            }
-            return 'EXTERIOR';
-          };
+          const mapCfg = getNachtMapConfig(ns.mapId);
+          const getNachtZoneForPos = mapCfg.zoneAt;
 
           for (let y = 0; y < sliceH; y++) {
             for (let lx = 0; lx < sliceW; lx++) {
@@ -6993,9 +6984,9 @@ export default function FirstPersonTestScreen({
             }
           }
 
-          if (curFloor === NACHT_MYSTERY_BOX_POS.floor && ns.unlockedZones[getNachtZoneForPos(NACHT_MYSTERY_BOX_POS.x + 0.5, NACHT_MYSTERY_BOX_POS.y + 0.5) as 'HELP_ROOM']) {
-            const bx = nOffX + (NACHT_MYSTERY_BOX_POS.x - xStart + 0.5) * nCellPx;
-            const by = nOffY + (NACHT_MYSTERY_BOX_POS.y + 0.5) * nCellPx;
+          if (curFloor === mapCfg.mysteryBoxPos.floor && ns.unlockedZones[getNachtZoneForPos(mapCfg.mysteryBoxPos.x + 0.5, mapCfg.mysteryBoxPos.y + 0.5) as 'HELP_ROOM']) {
+            const bx = nOffX + (mapCfg.mysteryBoxPos.x - xStart + 0.5) * nCellPx;
+            const by = nOffY + (mapCfg.mysteryBoxPos.y + 0.5) * nCellPx;
             const boxGlow =
               ns.mysteryBox.phase === 'ROLLING' || ns.mysteryBox.phase === 'READY'
                 ? '#67e8f9'
@@ -7009,7 +7000,7 @@ export default function FirstPersonTestScreen({
             );
           }
 
-          for (const pk of NACHT_PERK_DEFS) {
+          for (const pk of mapCfg.perks) {
             if (pk.floor !== curFloor) continue;
             const pkZone = getNachtZoneForPos(pk.x + 0.5, pk.y + 0.5);
             if (pkZone !== 'EXTERIOR' && !ns.unlockedZones[pkZone]) continue;
@@ -7026,17 +7017,17 @@ export default function FirstPersonTestScreen({
             }
           }
 
-          if (curFloor === NACHT_PAP_POS.floor && ns.unlockedZones.UPSTAIRS) {
-            const papX = nOffX + (NACHT_PAP_POS.x - xStart + 0.5) * nCellPx;
-            const papY = nOffY + (NACHT_PAP_POS.y + 0.5) * nCellPx;
+          if (curFloor === mapCfg.papPos.floor && ns.unlockedZones.UPSTAIRS) {
+            const papX = nOffX + (mapCfg.papPos.x - xStart + 0.5) * nCellPx;
+            const papY = nOffY + (mapCfg.papPos.y + 0.5) * nCellPx;
             const papSz = Math.max(4, nCellPx * 0.65);
             mctx.fillStyle = ns.packAPunch.phase !== 'IDLE' ? '#f0abfc' : '#c084fc';
             mctx.fillRect(papX - papSz * 0.5, papY - papSz * 0.5, papSz, papSz);
           }
 
-          if (curFloor === NACHT_RADIO_POS.floor) {
-            const radX = nOffX + (NACHT_RADIO_POS.x - xStart + 0.5) * nCellPx;
-            const radY = nOffY + (NACHT_RADIO_POS.y + 0.5) * nCellPx;
+          if (curFloor === mapCfg.radioPos.floor) {
+            const radX = nOffX + (mapCfg.radioPos.x - xStart + 0.5) * nCellPx;
+            const radY = nOffY + (mapCfg.radioPos.y + 0.5) * nCellPx;
             mctx.fillStyle = ns.radioOn && Math.sin(tSec * 8) > 0 ? '#86efac' : '#22c55e';
             mctx.beginPath();
             mctx.arc(radX, radY, Math.max(2, nCellPx * 0.28), 0, Math.PI * 2);
@@ -16374,10 +16365,9 @@ export default function FirstPersonTestScreen({
                     const prevFree = ns.freePurchases;
                     ns.freePurchases = true;
                     let opened = 0;
-                    for (const d of NACHT_DOOR_DEFS) {
-                      const doorSt = ns.doors.find((x) => x.id === d.id);
-                      if (doorSt && !doorSt.unlocked) {
-                        const r = unlockNachtDoor(ns, d.id, liveGeoRef.current, megaEnemiesRef.current);
+                    for (const doorSt of ns.doors) {
+                      if (!doorSt.unlocked) {
+                        const r = unlockNachtDoor(ns, doorSt.id, liveGeoRef.current, megaEnemiesRef.current);
                         if (r.door) {
                           opened++;
                           if (r.spawnedEnemies.length > 0) {

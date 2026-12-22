@@ -21,7 +21,8 @@ import {
   type MegaPixelSpriteBank,
 } from './fpsMegaSprites';
 import {
-  NACHT_WALLBUY_DEFS,
+  getNachtMapConfig,
+  type NachtMapId,
   isSolidDungeonTile,
   type DungeonBiome,
   type DungeonLayout,
@@ -4233,9 +4234,16 @@ function drawHeightmapCeilSpan(
   }
 }
 
-const NACHT_WALLBUY_BY_COORD = new Map<number, MegaWeaponId>(
-  NACHT_WALLBUY_DEFS.map((wb) => [(wb.y << 8) | wb.x, wb.weaponKey])
-);
+const NACHT_WALLBUY_BY_MAP = new Map<NachtMapId, Map<number, MegaWeaponId>>();
+function getNachtWallBuyMap(mapId?: NachtMapId): Map<number, MegaWeaponId> {
+  const key: NachtMapId = mapId ?? 'OUTPOST_NACHT';
+  let cached = NACHT_WALLBUY_BY_MAP.get(key);
+  if (!cached) {
+    cached = new Map(getNachtMapConfig(key).wallBuys.map((wb) => [(wb.y << 8) | wb.x, wb.weaponKey]));
+    NACHT_WALLBUY_BY_MAP.set(key, cached);
+  }
+  return cached;
+}
 
 function drawHeightmapWallSpan(
   fc: FramePassContext,
@@ -4309,7 +4317,7 @@ function drawHeightmapWallSpan(
   else if (cell === 18) featTex = activeTexSet.nachtStairDebris || activeTexSet.nachtDoorDebris || null;
   else if (cell === 17) {
     if (fc.layout.id === 'mega-nacht-test') {
-      const wbKey = NACHT_WALLBUY_BY_COORD.get((wy << 8) | wx);
+      const wbKey = getNachtWallBuyMap(fc.layout.nachtMapId).get((wy << 8) | wx);
       if (wbKey === 'VOLT_STRIKER') featTex = activeTexSet.nachtWallBuyVolt || activeTexSet.nachtWallBuy || null;
       else if (wbKey === 'DEFRAGMENTER') featTex = activeTexSet.nachtWallBuyDefrag || activeTexSet.nachtWallBuy || null;
       else if (wbKey === 'ARC_LANCE') featTex = activeTexSet.nachtWallBuyArc || activeTexSet.nachtWallBuy || null;
