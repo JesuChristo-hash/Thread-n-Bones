@@ -2585,43 +2585,30 @@ const MapScreen: React.FC<MapScreenProps> = ({
                   </span>
                 </div>
 
-                {/* Column 3: Starting Bones (solid sculpted femur silhouette) */}
-                <div className="flex flex-col items-center justify-center px-1">
+                {/* Column 3: Woven Effigy (stitched poppet; head over crest, or Unstitched) */}
+                <div className="flex flex-col items-center justify-center px-1 min-w-0">
                   <svg viewBox="0 0 24 24" className="w-4 h-4 text-[#ede0c8] mb-1 drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]" fill="currentColor" aria-hidden="true">
-                    <path d="M18.6 5.4a2.35 2.35 0 0 0-3.57 2.02l-7.6 7.6a2.35 2.35 0 1 0-1.99 3.61 2.35 2.35 0 1 0 3.61-1.99l7.6-7.6a2.35 2.35 0 1 0 1.95-3.64Z" />
+                    <circle cx="12" cy="5.6" r="3.4" />
+                    <path d="M8.4 9.6h7.2l3.6 3.2-1.4 1.6-2.2-1.7.6 8.3h-2.6L12 16l-1.6 5h-2.6l.6-8.3-2.2 1.7-1.4-1.6Z" />
+                    <path d="M10.2 12.4l3.6 3.2M13.8 12.4l-3.6 3.2" stroke="#2a0a0c" strokeWidth="1.2" strokeLinecap="round" />
                   </svg>
-                  <span
-                    className="font-['Cinzel',_serif] font-black text-[19px] leading-none bg-gradient-to-b from-[#fff5df] via-[#f0d8a8] to-[#b88f52] bg-clip-text text-transparent"
-                    style={{ filter: 'drop-shadow(0 2px 3px rgba(0,0,0,0.96))' }}
-                  >
-                    {startingBones}
-                  </span>
+                  {activeTotem?.head && activeTotem?.body ? (
+                    <span
+                      className="flex flex-col items-center w-full min-w-0 font-['Cinzel',_serif] font-bold text-[9.5px] leading-[10px] uppercase tracking-[0.06em] text-[#f8e1b4] drop-shadow-[0_1px_4px_rgba(0,0,0,0.96)]"
+                      title={`${activeTotem.head} · ${getSigilDisplayName(activeTotem.body)}`}
+                    >
+                      <span className="block max-w-full truncate">{activeTotem.head}</span>
+                      <span className="block max-w-full truncate text-[#f6aba0]">{getSigilDisplayName(activeTotem.body)}</span>
+                    </span>
+                  ) : (
+                    <span className="h-5 flex items-center font-['Cinzel',_serif] italic text-[10.5px] leading-none text-[#cbb593]/70 tracking-[0.04em] drop-shadow-[0_1px_4px_rgba(0,0,0,0.95)]">
+                      Unstitched
+                    </span>
+                  )}
                   <span className="mt-1 text-[10px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.24em] text-[#cbb38d]/90">
-                    Bones
+                    Effigy
                   </span>
                 </div>
-              </div>
-
-              {/* Woven Effigy Stitched Band */}
-              <div className="flex flex-col items-center text-center pt-0.5">
-                <span className="text-[10.5px] font-['Cinzel',_serif] font-bold uppercase tracking-[0.3em] text-[#cbb188]/85 mb-1">
-                  Woven Effigy
-                </span>
-                {activeTotem?.head && activeTotem?.body ? (
-                  <div className="inline-flex items-center justify-center gap-2 px-3 py-1 rounded-[2px] bg-[#0b0405]/45 border border-[#c9a05c]/24 shadow-[inset_0_1px_6px_rgba(0,0,0,0.65)]">
-                    <span className="font-['Cinzel',_serif] font-bold text-[11.5px] text-[#f8e1b4] tracking-[0.12em] uppercase drop-shadow-[0_1px_4px_rgba(0,0,0,0.96)]">
-                      {activeTotem.head}
-                    </span>
-                    <span className="w-1.5 h-1.5 rotate-45 bg-[#c94a3c] shadow-[0_0_5px_rgba(201,74,60,0.75)] shrink-0" aria-hidden="true" />
-                    <span className="font-['Cinzel',_serif] font-bold text-[11.5px] text-[#f8e1b4] tracking-[0.12em] uppercase drop-shadow-[0_1px_4px_rgba(0,0,0,0.96)]">
-                      {getSigilDisplayName(activeTotem.body)}
-                    </span>
-                  </div>
-                ) : (
-                  <span className="font-['Cinzel',_serif] italic text-[11.5px] text-[#cbb593]/65 tracking-[0.08em] drop-shadow-[0_1px_4px_rgba(0,0,0,0.95)]">
-                    Unstitched
-                  </span>
-                )}
               </div>
             </div>
           </div>
