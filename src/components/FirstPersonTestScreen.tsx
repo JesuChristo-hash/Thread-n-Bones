@@ -13330,15 +13330,19 @@ export default function FirstPersonTestScreen({
             type="button"
             onClick={() => setMapExpanded((prev) => !prev)}
             title="Expand Auxiliary Sensor [M]"
-            className="group relative block p-1 bg-[#0a0e13]/92 border border-[#334155] hover:border-[#64748b] transition-colors cursor-pointer"
+            className="group relative block p-1.5 bg-[#070b10]/94 border border-[#2a3b4f] hover:border-[#38bdf8]/80 shadow-[0_6px_22px_rgba(0,0,0,0.85)] transition-all cursor-pointer"
           >
+            <div className="pointer-events-none absolute top-0.5 left-0.5 w-1.5 h-1.5 border-t border-l border-[#38bdf8]/60" />
+            <div className="pointer-events-none absolute top-0.5 right-0.5 w-1.5 h-1.5 border-t border-r border-[#38bdf8]/60" />
+            <div className="pointer-events-none absolute bottom-0.5 left-0.5 w-1.5 h-1.5 border-b border-l border-[#38bdf8]/60" />
+            <div className="pointer-events-none absolute bottom-0.5 right-0.5 w-1.5 h-1.5 border-b border-r border-[#38bdf8]/60" />
             <canvas
               ref={minimapCanvasRef}
               width={136}
               height={136}
               className="w-[116px] h-[116px] sm:w-[136px] sm:h-[136px] block [image-rendering:pixelated]"
             />
-            <div className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 bg-[#090d12] border border-[#334155] text-[8.5px] font-bold uppercase tracking-[0.14em] text-[#94a3b8] group-hover:text-[#cbd5e1]">
+            <div className="absolute bottom-2 right-2 px-1.5 py-0.5 bg-[#05090e]/95 border border-[#334155] group-hover:border-[#38bdf8]/60 text-[8.5px] font-bold uppercase tracking-[0.14em] text-[#94a3b8] group-hover:text-[#bae6fd] transition-colors">
               AUX [M]
             </div>
           </button>
@@ -13714,7 +13718,7 @@ export default function FirstPersonTestScreen({
             <button
               type="button"
               onClick={interactWithCurrentTarget}
-              className="pointer-events-auto group px-4 py-2 bg-[#0a0e13]/94 hover:bg-[#111822] border text-center transition-colors cursor-pointer font-mono"
+              className="pointer-events-auto group relative px-5 py-2.5 bg-[#070b10]/95 hover:bg-[#0d141d] border text-center transition-all cursor-pointer font-mono shadow-[0_8px_28px_rgba(0,0,0,0.9)]"
               style={{ borderColor: interactAccent }}
             >
               <div
@@ -13723,12 +13727,12 @@ export default function FirstPersonTestScreen({
               >
                 {interactTarget.subtitle}
               </div>
-              <div className="mt-0.5 flex items-center justify-center gap-2.5">
-                <span className="text-xs font-bold uppercase tracking-[0.14em] text-[#cbd5e1]">
+              <div className="mt-1 flex items-center justify-center gap-2.5">
+                <span className="text-xs font-bold uppercase tracking-[0.14em] text-[#e2e8f0]">
                   {interactTarget.title}
                 </span>
                 <span
-                  className="px-2 py-0.5 bg-[#06090d] border text-[9.5px] font-bold uppercase tracking-[0.14em]"
+                  className="px-2 py-0.5 bg-[#04070b] border text-[9.5px] font-bold uppercase tracking-[0.14em] shadow-[0_0_8px_rgba(0,0,0,0.6)]"
                   style={{ borderColor: interactAccent, color: interactAccent }}
                 >
                   {isTouchMode ? interactTarget.verb : `[E] ${interactTarget.verb}`}
@@ -13947,18 +13951,18 @@ export default function FirstPersonTestScreen({
               resumePointerLock();
             }}
             onPointerDown={(e) => e.stopPropagation()}
-            className="absolute inset-0 z-40 bg-black/85 flex items-center justify-center p-6 font-mono"
+            className="absolute inset-0 z-40 bg-black/86 backdrop-blur-[2px] flex items-center justify-center p-6 font-mono"
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-lg bg-[#0a0e13] border border-[#334155] p-5"
+              className="relative w-full max-w-lg bg-[#070b10] border border-[#2a3b4f] border-t-2 border-t-[#38bdf8] p-5 shadow-[0_0_40px_rgba(0,0,0,0.95)]"
             >
               <div className="flex items-start justify-between gap-4 border-b border-[#1e293b] pb-3">
                 <div>
-                  <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#dc2626]">
-                    AUXILIARY SENSOR // NO CARTOGRAPHY LOCK
+                  <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#38bdf8]">
+                    AUXILIARY SENSOR // SUBSURFACE TELEMETRY
                   </div>
-                  <h3 className="text-sm font-bold uppercase tracking-[0.16em] text-[#cbd5e1] mt-1">
+                  <h3 className="text-sm font-bold uppercase tracking-[0.16em] text-[#e2e8f0] mt-1">
                     {layout.title}
                   </h3>
                 </div>
@@ -13968,23 +13972,26 @@ export default function FirstPersonTestScreen({
                     setMapExpanded(false);
                     resumePointerLock();
                   }}
-                  className="px-3 py-1.5 bg-[#090d12] hover:bg-[#141c26] border border-[#475569] text-[10px] font-bold uppercase tracking-[0.16em] text-[#cbd5e1] cursor-pointer"
+                  className="px-3 py-1.5 bg-[#090d12] hover:bg-[#141c26] border border-[#475569] hover:border-[#38bdf8] text-[10px] font-bold uppercase tracking-[0.16em] text-[#cbd5e1] cursor-pointer transition-colors"
                 >
                   [M / ESC] CLOSE
                 </button>
               </div>
 
-              <div className="mt-4 flex justify-center">
-                <canvas
-                  ref={expandedMapCanvasRef}
-                  width={380}
-                  height={380}
-                  className="w-[300px] h-[300px] sm:w-[360px] sm:h-[360px] border border-[#334155] bg-[#090d12] [image-rendering:pixelated]"
-                />
+              <div className="relative mt-4 flex justify-center">
+                <div className="relative p-1.5 bg-[#04070b] border border-[#1e293b]">
+                  <canvas
+                    ref={expandedMapCanvasRef}
+                    width={380}
+                    height={380}
+                    className="w-[300px] h-[300px] sm:w-[360px] sm:h-[360px] bg-[#06090e] [image-rendering:pixelated]"
+                  />
+                </div>
               </div>
 
-              <div className="mt-3 text-center text-[10px] uppercase tracking-[0.14em] text-[#64748b]">
-                STATUS: BOUNDARY ECHO NULL // LAYER DRIFT UNCOMPENSATED
+              <div className="mt-3 flex items-center justify-between text-[9.5px] uppercase tracking-[0.14em] text-[#64748b] border-t border-[#1e293b] pt-2.5">
+                <span>LAYER: {liveGeoRef.current.layerId || 'BASE'}</span>
+                <span className="text-[#ef4444]/85">BOUNDARY ECHO NULL // DRIFT ACTIVE</span>
               </div>
             </div>
           </div>
@@ -14124,16 +14131,23 @@ export default function FirstPersonTestScreen({
               className={`relative w-full max-w-2xl p-5 ${
                 isS09Bespoke
                   ? s09Theme.shell
-                  : 'bg-[#060b09] border-2 border-[#2d5a47] text-[#7fd4ad] shadow-[0_0_24px_rgba(6,11,9,0.95)]'
+                  : 'bg-[#050a08] border-2 border-[#2d5a47] border-t-[#4ade80]/75 text-[#7fd4ad] shadow-[0_0_36px_rgba(16,185,129,0.16)]'
               }`}
             >
-              {isS09Bespoke && (
+              {isS09Bespoke ? (
                 <>
                   <div className={`absolute inset-x-0 top-0 h-1 bg-gradient-to-r ${s09Theme.accentBar}`} />
                   <div className="pointer-events-none absolute top-1.5 left-1.5 w-2.5 h-2.5 border-t-2 border-l-2 border-current opacity-60" />
                   <div className="pointer-events-none absolute top-1.5 right-1.5 w-2.5 h-2.5 border-t-2 border-r-2 border-current opacity-60" />
                   <div className="pointer-events-none absolute bottom-1.5 left-1.5 w-2.5 h-2.5 border-b-2 border-l-2 border-current opacity-60" />
                   <div className="pointer-events-none absolute bottom-1.5 right-1.5 w-2.5 h-2.5 border-b-2 border-r-2 border-current opacity-60" />
+                </>
+              ) : (
+                <>
+                  <div className="pointer-events-none absolute top-1.5 left-1.5 w-2 h-2 border-t border-l border-[#4ade80]/55" />
+                  <div className="pointer-events-none absolute top-1.5 right-1.5 w-2 h-2 border-t border-r border-[#4ade80]/55" />
+                  <div className="pointer-events-none absolute bottom-1.5 left-1.5 w-2 h-2 border-b border-l border-[#4ade80]/55" />
+                  <div className="pointer-events-none absolute bottom-1.5 right-1.5 w-2 h-2 border-b border-r border-[#4ade80]/55" />
                 </>
               )}
               <div
@@ -14254,34 +14268,40 @@ export default function FirstPersonTestScreen({
                         ? 'border-[#f87171] shadow-[0_0_18px_rgba(248,113,113,0.35)]'
                         : 'border-[#fbbf24]/60';
                   return (
-                    <div className={`relative z-10 mt-3 mb-4 p-3.5 bg-[#09120e] border transition-all ${boxBorder}`}>
+                    <div className={`relative z-10 mt-3 mb-4 p-3.5 bg-[#07100c] border transition-all ${boxBorder}`}>
                       <div className="flex items-center justify-between text-[10px] tracking-[0.18em] uppercase text-[#fcd34d]">
-                        <span>
+                        <span className="font-bold">
                           {isSysAdmin
                             ? `SYSADMIN SPOOF // CREDENTIAL OVERRIDE (${relayGame.locks}/2)`
                             : `RELAY CALIBRATION // PHASE LOCK (${relayGame.locks}/2)`}
                         </span>
                         <div className="flex items-center gap-2">
-                          <span className={relayGame.locks >= 1 ? 'px-1.5 py-0.5 bg-[#064e3b] border border-[#34d399] text-[#6ee7b7]' : 'px-1.5 py-0.5 bg-[#0f172a] border border-[#334155] text-[#64748b]'}>
+                          <span className={relayGame.locks >= 1 ? 'px-1.5 py-0.5 bg-[#064e3b] border border-[#34d399] text-[#6ee7b7] font-bold' : 'px-1.5 py-0.5 bg-[#0f172a] border border-[#334155] text-[#64748b]'}>
                             P1
                           </span>
-                          <span className={relayGame.locks >= 2 ? 'px-1.5 py-0.5 bg-[#064e3b] border border-[#34d399] text-[#6ee7b7]' : 'px-1.5 py-0.5 bg-[#0f172a] border border-[#334155] text-[#64748b]'}>
+                          <span className={relayGame.locks >= 2 ? 'px-1.5 py-0.5 bg-[#064e3b] border border-[#34d399] text-[#6ee7b7] font-bold' : 'px-1.5 py-0.5 bg-[#0f172a] border border-[#334155] text-[#64748b]'}>
                             P2
                           </span>
-                          <span>BAND: {bandMin}?{bandMax}%</span>
+                          <span className="px-1.5 py-0.5 bg-[#040806] border border-[#334155] text-[#94a3b8]">
+                            BAND: {bandMin}-{bandMax}%
+                          </span>
                         </div>
                       </div>
-                      <div className="relative mt-2.5 h-7 w-full bg-[#040806] border border-[#334155] overflow-hidden">
+                      <div className="relative mt-2.5 h-8 w-full bg-[#030705] border border-[#334155] overflow-hidden">
+                        {/* Oscilloscope graduation ticks */}
+                        <div className="pointer-events-none absolute inset-y-0 left-1/4 w-px bg-[#1e293b]" />
+                        <div className="pointer-events-none absolute inset-y-0 left-1/2 w-px bg-[#334155]" />
+                        <div className="pointer-events-none absolute inset-y-0 left-3/4 w-px bg-[#1e293b]" />
                         <div
-                          className={inZoneNow ? 'absolute top-0 bottom-0 bg-[#10b981]/55 border-x-2 border-[#6ee7b7]' : 'absolute top-0 bottom-0 bg-[#10b981]/30 border-x border-[#34d399]'}
+                          className={inZoneNow ? 'absolute top-0 bottom-0 bg-[#10b981]/55 border-x-2 border-[#6ee7b7]' : 'absolute top-0 bottom-0 bg-[#10b981]/28 border-x border-[#34d399]'}
                           style={{ left: bandMin + '%', width: (bandMax - bandMin) + '%' }}
                         />
                         <div
-                          className={inZoneNow ? 'absolute top-0 bottom-0 w-2 -ml-[4px] bg-[#6ee7b7] shadow-[0_0_12px_#34d399]' : 'absolute top-0 bottom-0 w-1.5 -ml-[3px] bg-[#fde047] shadow-[0_0_8px_#fde047]'}
+                          className={inZoneNow ? 'absolute top-0 bottom-0 w-2 -ml-[4px] bg-[#6ee7b7] shadow-[0_0_14px_#34d399]' : 'absolute top-0 bottom-0 w-1.5 -ml-[3px] bg-[#fde047] shadow-[0_0_10px_#fde047]'}
                           style={{ left: relayGame.pos + '%' }}
                         />
                       </div>
-                      <div className="mt-3 flex items-center justify-between">
+                      <div className="mt-3 flex items-center justify-between gap-2">
                         <span
                           className={
                             relayGame.flash === 'HIT'
@@ -14293,12 +14313,12 @@ export default function FirstPersonTestScreen({
                         >
                           {relayGame.flash === 'MISS'
                             ? isSysAdmin
-                              ? 'AUTH REJECTED ? SPOOF RESET'
-                              : 'PHASE MISMATCH ? SIGNAL RESET'
+                              ? 'AUTH REJECTED // SPOOF RESET'
+                              : 'PHASE MISMATCH // SIGNAL RESET'
                             : relayGame.flash === 'HIT'
                               ? isSysAdmin
-                                ? 'TOKEN 01 SPOOFED ? ALIGN SECOND SIGNATURE'
-                                : 'PHASE 01 LOCKED ? ALIGN SHIFTED BAND'
+                                ? 'TOKEN 01 SPOOFED // ALIGN SECOND SIGNATURE'
+                                : 'PHASE 01 LOCKED // ALIGN SHIFTED BAND'
                               : isSysAdmin
                                 ? 'INJECT CREDENTIAL WHEN NEEDLE CROSSES GREEN BAND'
                                 : 'ENGAGE WHEN NEEDLE CROSSES GREEN BAND'}
@@ -14642,12 +14662,40 @@ export default function FirstPersonTestScreen({
                   );
                 })()}
 
-                            <div className="relative z-10 mt-4 bg-[#040807] border border-[#1d3f31] p-4 min-h-[168px]">
-                <div className="flex items-center justify-between text-[10px] uppercase tracking-[0.16em] text-[#4da17c] border-b border-[#152d23] pb-2">
+              <div className={`relative z-10 mt-4 p-4 min-h-[168px] border ${
+                isS09Bespoke
+                  ? 'bg-[#04070d]/90 border-[#1e293b]'
+                  : 'bg-[#040807] border-[#1d3f31]'
+              }`}>
+                <div className={`flex items-center justify-between text-[10px] uppercase tracking-[0.16em] border-b pb-2 ${
+                  isS09Bespoke ? 'text-[#94a3b8] border-[#1e293b]' : 'text-[#4da17c] border-[#152d23]'
+                }`}>
                   <span>{curEntry ? curEntry.stamp : 'NO DATA'}</span>
-                  <span>{`ENTRY 0${safeIdx + 1} / 0${Math.max(1, entries.length)}`}</span>
+                  <div className="flex items-center gap-2">
+                    {entries.length > 1 && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => stepTerminal(-1)}
+                          className="px-1.5 py-0.5 bg-[#0a1410] hover:bg-[#11241c] border border-[#2d5a47] text-[9px] text-[#7fd4ad] cursor-pointer"
+                        >
+                          PREV
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => stepTerminal(1)}
+                          className="px-1.5 py-0.5 bg-[#0a1410] hover:bg-[#11241c] border border-[#2d5a47] text-[9px] text-[#7fd4ad] cursor-pointer"
+                        >
+                          NEXT
+                        </button>
+                      </>
+                    )}
+                    <span>{`ENTRY 0${safeIdx + 1} / 0${Math.max(1, entries.length)}`}</span>
+                  </div>
                 </div>
-                <div className="mt-3 space-y-2 text-xs leading-relaxed tracking-[0.06em] text-[#7fd4ad]">
+                <div className={`mt-3 space-y-2 text-xs leading-relaxed tracking-[0.06em] ${
+                  isS09Bespoke ? 'text-[#e2e8f0]' : 'text-[#7fd4ad]'
+                }`}>
                   {curEntry?.lines.map((line, li) => (
                     <div key={li}>{`> ${line}`}</div>
                   ))}
@@ -15635,7 +15683,7 @@ export default function FirstPersonTestScreen({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-2xl max-h-full flex flex-col bg-[#0a0e13] border border-[#334155] border-l-2 border-l-[#22d3ee] p-3 sm:p-4 shadow-[0_0_32px_rgba(0,0,0,0.9)] overflow-hidden"
+            className="relative w-full max-w-2xl max-h-full flex flex-col bg-[#070b10] border border-[#2a3b4f] border-l-2 border-l-[#22d3ee] p-3 sm:p-4 shadow-[0_0_40px_rgba(0,0,0,0.95)] overflow-hidden"
           >
             <div className="shrink-0 flex items-start justify-between gap-3 border-b border-[#1e293b] pb-2.5">
               <div>
