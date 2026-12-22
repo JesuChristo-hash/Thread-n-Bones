@@ -3734,8 +3734,18 @@ function drawHeightmapFloorSpan(
     fogB,
   } = fc;
   const { depthBuf, acuityFogLut, acuityFlatLut } = state;
-  const isS06FloorStrip =
-    fc.layout.id === 'megastructure-06' && curH < -0.02 && curH > -0.15;
+  const lid = fc.layout.id;
+  const isS06FloorStrip = lid === 'megastructure-06' && curH < -0.02 && curH > -0.15;
+  const isMegaFloorStrip =
+    (isS06FloorStrip ||
+      ((lid === 'megastructure-00' ||
+        lid === 'megastructure-01' ||
+        lid === 'megastructure-02' ||
+        lid === 'megastructure-04' ||
+        lid === 'megastructure-05' ||
+        lid === 'megastructure-09') &&
+        curH < -0.02 &&
+        curH > -0.15));
   const isS07Floor = fc.layout.id === 'megastructure-07';
   const isS07DarkBridge = isS07Floor && curH < -0.015 && curH > -0.08;
   const isS07LitBridgeNS = isS07Floor && curH > 0.015 && curH < 0.045;
@@ -3752,10 +3762,10 @@ function drawHeightmapFloorSpan(
     ? 0.84 + 0.16 * Math.sin(fc.t * 1.9) - s07SagWave * 0.16
     : 1;
   const isS06Amber = isS06FloorStrip && fc.layout.megaLayerId === '06-AMBER';
-  const s06StripPulse = isS06FloorStrip
-    ? 0.78 + 0.22 * Math.sin(fc.t * (isS06Amber ? 5.2 : 2.6))
+  const s06StripPulse = isMegaFloorStrip
+    ? 0.78 + 0.22 * Math.sin(fc.t * (isS06Amber ? 5.2 : isS06FloorStrip ? 2.6 : 2.2))
     : 1;
-  const s06FhGrid = isS06FloorStrip ? fc.layout.floorH || null : null;
+  const s06FhGrid = isMegaFloorStrip ? fc.layout.floorH || null : null;
   const hDiff = curEyeZ - curH;
   const elevShade = curH < -0.5 ? 0.84 : curH > 0.5 ? 1.08 : 1.0;
   const curNumLights = curLights.length;
@@ -3848,13 +3858,14 @@ function drawHeightmapFloorSpan(
         tb = Math.min(255, tb * s07Breath);
         em = Math.min(0.65, em * s07Breath);
       }
-    } else if (isS06FloorStrip && s06FhGrid) {
+    } else if (isMegaFloorStrip && s06FhGrid) {
       const gx = Math.floor(fx);
       const gy = Math.floor(fy);
-      const hasE = (s06FhGrid[gy]?.[gx + 1] ?? 0) < -0.02;
-      const hasW = (s06FhGrid[gy]?.[gx - 1] ?? 0) < -0.02;
-      const hasS = (s06FhGrid[gy + 1]?.[gx] ?? 0) < -0.02;
-      const hasN = (s06FhGrid[gy - 1]?.[gx] ?? 0) < -0.02;
+      const isStripTile = (v: number | undefined) => v !== undefined && v < -0.02 && v > -0.15;
+      const hasE = isStripTile(s06FhGrid[gy]?.[gx + 1]);
+      const hasW = isStripTile(s06FhGrid[gy]?.[gx - 1]);
+      const hasS = isStripTile(s06FhGrid[gy + 1]?.[gx]);
+      const hasN = isStripTile(s06FhGrid[gy - 1]?.[gx]);
       const inH =
         (ty >= 56 && ty <= 71) &&
         ((hasW && tx <= 71) || (hasE && tx >= 56) || (!hasN && !hasS));
@@ -3867,12 +3878,49 @@ function drawHeightmapFloorSpan(
         const coreV = inV && tx >= 60 && tx <= 67;
         const coreHub = tx >= 60 && tx <= 67 && ty >= 60 && ty <= 67;
         if (coreH || coreV || coreHub) {
-          // Emissive emergency strip core flush in the floor trench
+          // Emissive channel strip core flush in the floor trench
           const dash = (((tx + ty) >> 3) & 3) !== 0 ? 1.0 : 0.72;
-          tr = (isS06Amber ? 255 : 238) * s06StripPulse * dash;
-          tg = (isS06Amber ? 172 : 66) * s06StripPulse * dash;
-          tb = (isS06Amber ? 42 : 28) * s06StripPulse * dash;
-          em = (isS06Amber ? 1.25 : 1.05) * s06StripPulse;
+          let sr = 238;
+          let sg = 66;
+          let sb = 28;
+          let sEm = 1.05;
+          if (isS06FloorStrip) {
+            sr = isS06Amber ? 255 : 238;
+            sg = isS06Amber ? 172 : 66;
+            sb = isS06Amber ? 42 : 28;
+            sEm = isS06Amber ? 1.25 : 1.05;
+          } else if (lid === 'megastructure-00') {
+            sr = 72; sg = 198; sb = 244; sEm = 0.92;
+          } else if (lid === 'megastructure-01') {
+            const s01Ready = fc.layout.megaLayerId === '01-L3' || fc.layout.megaLayerId === '01-OPEN';
+            sr = s01Ready ? 48 : 235;
+            sg = s01Ready ? 224 : 168;
+            sb = s01Ready ? 152 : 56;
+            sEm = s01Ready ? 1.05 : 0.88;
+          } else if (lid === 'megastructure-02') {
+            const mId = fc.layout.megaLayerId;
+            if (mId === '02-ALARM' || mId === '02-COMBAT-OPEN' || mId === '02-COMBAT-LOCKED') {
+              sr = 238; sg = 60; sb = 52; sEm = 1.05;
+            } else if (mId === '02-STANDBY' || mId === '02-RETURN' || mId === '02-ELEVATOR') {
+              sr = 48; sg = 224; sb = 132; sEm = 0.98;
+            } else {
+              sr = 56; sg = 189; sb = 248; sEm = 0.90;
+            }
+          } else if (lid === 'megastructure-04') {
+            const s04Red = fc.layout.megaLayerId === '04-OPEN' || fc.layout.megaLayerId === '04-ABYSS';
+            sr = s04Red ? 238 : 235;
+            sg = s04Red ? 54 : 164;
+            sb = s04Red ? 48 : 48;
+            sEm = s04Red ? 1.08 : 0.92;
+          } else if (lid === 'megastructure-05') {
+            sr = 52; sg = 212; sb = 240; sEm = 0.96;
+          } else if (lid === 'megastructure-09') {
+            sr = 82; sg = 218; sb = 255; sEm = 1.04;
+          }
+          tr = sr * s06StripPulse * dash;
+          tg = sg * s06StripPulse * dash;
+          tb = sb * s06StripPulse * dash;
+          em = sEm * s06StripPulse;
         } else {
           // Dark steel armored channel rail flanking the glowing strip
           tr = 24;

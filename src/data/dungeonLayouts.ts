@@ -269,6 +269,12 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       // Wide central concrete platform over abyss (x=11..21, y=10..18)
       stampRect(fh, 11, 10, 11, 9, 0.0);
 
+      // Baked-in glowing floor guide strip along bridge & main deck (avoiding 00-UNLOCKED building at y=13..16)
+      for (let y = 19; y <= 24; y++) fh[y][16] = -0.04;
+      fh[17][16] = -0.04;
+      fh[18][16] = -0.04;
+      for (let y = 10; y <= 12; y++) fh[y][16] = -0.04;
+
       // North stairs climbing up from main platform to Access Terminal dais
       stampRect(fh, 15, 9, 3, 1, 0.35);
       stampRect(fh, 15, 8, 3, 1, 0.70);
@@ -421,13 +427,6 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       { x: 20, y: 14, kind: 'MEGA_VENT' },
       { x: 14, y: 5, kind: 'MEGA_VENT' },
       { x: 18, y: 5, kind: 'MEGA_VENT' },
-      // Non-blocking floor conduit cable runs
-      { x: 16, y: 24, kind: 'FLOOR_CONDUIT' },
-      { x: 16, y: 22, kind: 'FLOOR_CONDUIT' },
-      { x: 16, y: 20, kind: 'FLOOR_CONDUIT' },
-      { x: 16, y: 18, kind: 'FLOOR_CONDUIT' },
-      { x: 16, y: 11, kind: 'FLOOR_CONDUIT' },
-      { x: 16, y: 10, kind: 'FLOOR_CONDUIT' },
     ];
 
     const lights00Base = [
@@ -615,9 +614,6 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       { x: 19, y: 25, kind: 'CONDUIT_STACK' },
       { x: 15, y: 24, kind: 'MEGA_VENT' },
       { x: 17, y: 24, kind: 'MEGA_VENT' },
-      { x: 16, y: 21, kind: 'FLOOR_CONDUIT' },
-      { x: 16, y: 23, kind: 'FLOOR_CONDUIT' },
-      { x: 16, y: 24, kind: 'FLOOR_CONDUIT' },
     ];
 
     const portalSwapsB: MegaPortalSwap[] = [
@@ -733,6 +729,11 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       stampRect(ch, 15, 15, 3, 3, 5.25);
       stampRect(cth, 13, 13, 7, 7, 99);
       stampRect(fh, 15, 15, 3, 3, 0.08);
+      // Baked-in cardinal floor strip lines leading into central plinth
+      fh[13][16] = -0.04; fh[14][16] = -0.04;
+      fh[18][16] = -0.04; fh[19][16] = -0.04;
+      fh[16][13] = -0.04; fh[16][14] = -0.04;
+      fh[16][18] = -0.04; fh[16][19] = -0.04;
 
       // South arrival / loop corridor (1-tile wide: x=16, y=20..28, ceilH=2.35)
       stampRect(g, 16, 20, 1, 9, 0);
@@ -865,18 +866,6 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       { x: 19, y: 13, kind: 'MEGA_CHAIN' },
       { x: 13, y: 19, kind: 'MEGA_CHAIN' },
       { x: 19, y: 19, kind: 'MEGA_CHAIN' },
-      { x: 13, y: 14, kind: 'CONDUIT_STACK' },
-      { x: 19, y: 14, kind: 'CONDUIT_STACK' },
-      { x: 13, y: 18, kind: 'CONDUIT_STACK' },
-      { x: 19, y: 18, kind: 'CONDUIT_STACK' },
-      { x: 14, y: 14, kind: 'MEGA_VENT' },
-      { x: 18, y: 14, kind: 'MEGA_VENT' },
-      { x: 14, y: 18, kind: 'MEGA_VENT' },
-      { x: 18, y: 18, kind: 'MEGA_VENT' },
-      { x: 16, y: 14, kind: 'FLOOR_CONDUIT' },
-      { x: 16, y: 18, kind: 'FLOOR_CONDUIT' },
-      { x: 14, y: 16, kind: 'FLOOR_CONDUIT' },
-      { x: 18, y: 16, kind: 'FLOOR_CONDUIT' },
     ];
 
     const lights01Base = [
@@ -1226,6 +1215,10 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       stampRect(ch, 12, 16, 7, 7, 5.20);
       stampRect(cth, 6, 13, 19, 14, 99);
       stampRect(fh, 13, 17, 5, 5, 0.10);
+      // Baked-in continuous wayfinding floor strip from Core North through Z-bend to Uplink Office
+      for (let y = 9; y <= 16; y++) fh[y][15] = -0.04;
+      for (let x = 16; x <= 23; x++) fh[9][x] = -0.04;
+      for (let y = 4; y <= 8; y++) fh[y][23] = -0.04;
 
       // Gallery wall architectural rhythm (alternating observation slits, conduit panels, stencils)
       const galleryWallCodes = [5, 7, 8];
@@ -1433,16 +1426,6 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       { x: 24, y: 22, kind: 'MEGA_VENT' },
       { x: 8, y: 13, kind: 'SIGNAL_PYLON' },
       { x: 22, y: 13, kind: 'SIGNAL_PYLON' },
-      // Non-blocking wayfinding floor conduits from Core through Z-bend to Uplink Office
-      { x: 15, y: 16, kind: 'FLOOR_CONDUIT' },
-      { x: 15, y: 14, kind: 'FLOOR_CONDUIT' },
-      { x: 15, y: 12, kind: 'FLOOR_CONDUIT' },
-      { x: 15, y: 10, kind: 'FLOOR_CONDUIT' },
-      { x: 17, y: 9, kind: 'FLOOR_CONDUIT' },
-      { x: 20, y: 9, kind: 'FLOOR_CONDUIT' },
-      { x: 23, y: 8, kind: 'FLOOR_CONDUIT' },
-      { x: 23, y: 6, kind: 'FLOOR_CONDUIT' },
-      { x: 23, y: 4, kind: 'FLOOR_CONDUIT' },
     ];
 
     const lights02Calm = [
@@ -1895,12 +1878,6 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       { x: 17, y: 15, kind: 'MEGA_CHAIN' },
       { x: 14, y: 16, kind: 'MEGA_CHAIN' },
       { x: 17, y: 16, kind: 'MEGA_CHAIN' },
-      { x: 12, y: 12, kind: 'FLOOR_CONDUIT' },
-      { x: 19, y: 12, kind: 'FLOOR_CONDUIT' },
-      { x: 12, y: 19, kind: 'FLOOR_CONDUIT' },
-      { x: 19, y: 19, kind: 'FLOOR_CONDUIT' },
-      { x: 13, y: 16, kind: 'FLOOR_CONDUIT' },
-      { x: 18, y: 16, kind: 'FLOOR_CONDUIT' },
     ];
 
     const ringAmbientLights = [
@@ -2054,6 +2031,12 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       stampRect(cth, 5, 24, 22, 3, 99);
       stampRect(cth, 5, 5, 3, 22, 99);
       stampRect(cth, 24, 5, 3, 22, 99);
+      // Baked-in perimeter floor guide strips along South, West, and East corridors
+      for (let x = 6; x <= 25; x++) fh[25][x] = -0.04;
+      for (let y = 8; y <= 24; y++) {
+        fh[y][6] = -0.04;
+        fh[y][25] = -0.04;
+      }
 
       // Exact 5-tile repeating beam & rib cadence along North back hallway (seamless x=12 <-> x=22)
       for (const bx of [6, 11, 16, 21]) {
@@ -2174,6 +2157,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       // Suspended 18m gantry spanning across the void (x=15..16, y=10..27)
       stampRect(g, 15, 10, 2, 18, 0);
       stampRect(fh, 15, 10, 2, 18, 0);
+      for (let y = 10; y <= 27; y++) fh[y][15] = -0.04;
 
       // 3 Overhead Gantry Arches along the suspended walkway
       for (const ay of [23, 17, 11]) {
@@ -2304,15 +2288,6 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       { x: 5, y: 21, kind: 'MEGA_VENT' },
       { x: 26, y: 10, kind: 'MEGA_VENT' },
       { x: 26, y: 21, kind: 'MEGA_VENT' },
-      { x: 15, y: 25, kind: 'FLOOR_CONDUIT' },
-      { x: 10, y: 25, kind: 'FLOOR_CONDUIT' },
-      { x: 21, y: 25, kind: 'FLOOR_CONDUIT' },
-      { x: 6, y: 20, kind: 'FLOOR_CONDUIT' },
-      { x: 6, y: 11, kind: 'FLOOR_CONDUIT' },
-      { x: 25, y: 20, kind: 'FLOOR_CONDUIT' },
-      { x: 25, y: 11, kind: 'FLOOR_CONDUIT' },
-      { x: 12, y: 6, kind: 'FLOOR_CONDUIT' },
-      { x: 22, y: 6, kind: 'FLOOR_CONDUIT' },
     ];
 
     const sceneryAbyss: DungeonSceneryProp[] = [
@@ -2332,11 +2307,6 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       { x: 18, y: 9, kind: 'SIGNAL_PYLON' },
       { x: 13, y: 6, kind: 'CONDUIT_STACK' },
       { x: 18, y: 6, kind: 'CONDUIT_STACK' },
-      { x: 15, y: 26, kind: 'FLOOR_CONDUIT' },
-      { x: 16, y: 20, kind: 'FLOOR_CONDUIT' },
-      { x: 15, y: 14, kind: 'FLOOR_CONDUIT' },
-      { x: 16, y: 10, kind: 'FLOOR_CONDUIT' },
-      { x: 15, y: 8, kind: 'FLOOR_CONDUIT' },
     ];
 
     const lightsR0 = [
@@ -3672,6 +3642,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
 
     // Sealed South arrival threshold & ceremonial nave causeway (y=27..41)
     stampRect9(floorH, 20, 27, 5, 14, 0.0);
+    for (let y = 29; y <= 39; y++) floorH[y][22] = -0.04;
     stampRect9(grid, 19, 41, 7, 1, 1);
     for (let x = 19; x <= 25; x++) wallH[41][x] = 10.5;
     grid[41][21] = 5; grid[41][22] = 8; grid[41][23] = 5;
@@ -3810,21 +3781,11 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       { x: 24, y: 10, kind: 'SIGNAL_PYLON' },
       { x: 20, y: 4, kind: 'MEGA_CHAIN' },
       { x: 24, y: 4, kind: 'MEGA_CHAIN' },
-      // Dais vents & ceremonial floor conduits
+      // Dais vents
       { x: 19, y: 17, kind: 'MEGA_VENT' },
       { x: 25, y: 17, kind: 'MEGA_VENT' },
       { x: 19, y: 25, kind: 'MEGA_VENT' },
       { x: 25, y: 25, kind: 'MEGA_VENT' },
-      { x: 22, y: 38, kind: 'FLOOR_CONDUIT' },
-      { x: 22, y: 34, kind: 'FLOOR_CONDUIT' },
-      { x: 22, y: 30, kind: 'FLOOR_CONDUIT' },
-      { x: 12, y: 21, kind: 'FLOOR_CONDUIT' },
-      { x: 14, y: 21, kind: 'FLOOR_CONDUIT' },
-      { x: 30, y: 21, kind: 'FLOOR_CONDUIT' },
-      { x: 32, y: 21, kind: 'FLOOR_CONDUIT' },
-      { x: 22, y: 12, kind: 'FLOOR_CONDUIT' },
-      { x: 22, y: 8, kind: 'FLOOR_CONDUIT' },
-      { x: 22, y: 4, kind: 'FLOOR_CONDUIT' },
     ];
 
     const inscriptions9: DungeonInscription[] = [
@@ -3894,8 +3855,9 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       gIntro[wy][19] = code;
       gIntro[wy][25] = code;
     }
-    // Subtle raised center processional runner (+0.08m) & North threshold steps
+    // Subtle raised center processional runner (+0.08m), baked center strip & North threshold steps
     stampRect9(fhIntro, 21, 9, 3, 30, 0.08);
+    for (let y = 9; y <= 38; y++) fhIntro[y][22] = -0.04;
     stampRect9(fhIntro, 20, 6, 5, 3, 0.16);
     // North cathedral portal frame (y=5..6)
     gIntro[6][19] = 5; gIntro[6][25] = 5;
@@ -3914,14 +3876,6 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       { x: 24, y: 13, kind: 'CONDUIT_STACK' },
       { x: 20, y: 8, kind: 'SIGNAL_PYLON' },
       { x: 24, y: 8, kind: 'SIGNAL_PYLON' },
-      { x: 22, y: 36, kind: 'FLOOR_CONDUIT' },
-      { x: 22, y: 32, kind: 'FLOOR_CONDUIT' },
-      { x: 22, y: 28, kind: 'FLOOR_CONDUIT' },
-      { x: 22, y: 24, kind: 'FLOOR_CONDUIT' },
-      { x: 22, y: 20, kind: 'FLOOR_CONDUIT' },
-      { x: 22, y: 16, kind: 'FLOOR_CONDUIT' },
-      { x: 22, y: 12, kind: 'FLOOR_CONDUIT' },
-      { x: 22, y: 8, kind: 'FLOOR_CONDUIT' },
     ];
 
     const lightsIntro = [
@@ -4069,6 +4023,11 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
   // Stepped central Firewall Core plinth (+0.25m collar; 3x3 lift pad starts recessed at -2.55m)
   stampRect(floorH, 14, 14, 5, 5, 0.25);
   stampRect(floorH, 15, 15, 3, 3, -2.55);
+  // Baked-in clinical floor strips radiating from central core collar
+  for (let y = 19; y <= 23; y++) floorH[y][16] = -0.04;
+  for (let y = 9; y <= 13; y++) floorH[y][16] = -0.04;
+  for (let x = 9; x <= 13; x++) floorH[16][x] = -0.04;
+  for (let x = 19; x <= 22; x++) floorH[16][x] = -0.04;
 
   // Sterile overhead lighting gantry ribs & stepped vault ceiling over core
   stampRect(ceilH, 11, 11, 11, 11, 5.0);
@@ -4095,12 +4054,6 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     { x: 18, y: 14, kind: 'MEGA_CHAIN' },
     { x: 14, y: 18, kind: 'MEGA_CHAIN' },
     { x: 18, y: 18, kind: 'MEGA_CHAIN' },
-    { x: 16, y: 22, kind: 'FLOOR_CONDUIT' },
-    { x: 16, y: 20, kind: 'FLOOR_CONDUIT' },
-    { x: 16, y: 12, kind: 'FLOOR_CONDUIT' },
-    { x: 16, y: 10, kind: 'FLOOR_CONDUIT' },
-    { x: 11, y: 16, kind: 'FLOOR_CONDUIT' },
-    { x: 21, y: 16, kind: 'FLOOR_CONDUIT' },
   ];
 
   const wardClinicalLights = [

@@ -1690,6 +1690,11 @@ export default function FirstPersonTestScreen({
     locks: number;
     flash: 'NONE' | 'HIT' | 'MISS';
   }>({ pos: 15, dir: 1, locks: 0, flash: 'NONE' });
+  const [s00SpoofReg, setS00SpoofReg] = useState<[number, number, number, number]>([0, 0, 0, 0]);
+  const [s01LoopBreak, setS01LoopBreak] = useState<{
+    broken: string[];
+    flash: 'NONE' | 'HIT' | 'MISS';
+  }>({ broken: [], flash: 'NONE' });
 
   const pushGvComm = useCallback((line: string, durationMs = 6800) => {
     setGvCommLine(line);
@@ -1748,6 +1753,14 @@ export default function FirstPersonTestScreen({
       !activeTerminal.relayId ||
       megaStory.relaysUnlocked[activeTerminal.relayId]
     ) {
+      return;
+    }
+    if (activeTerminal.relayId === 'sysadmin-00') {
+      setS00SpoofReg([0, 0, 0, 0]);
+      return;
+    }
+    if (activeTerminal.relayId === 'loop-01') {
+      setS01LoopBreak({ broken: [], flash: 'NONE' });
       return;
     }
     setRelayGame({ pos: 12, dir: 1, locks: 0, flash: 'NONE' });
@@ -14247,8 +14260,219 @@ export default function FirstPersonTestScreen({
                 </button>
               </div>
               {activeTerminal.kind === 'RELAY_LOCK' &&
+                activeTerminal.relayId === 'sysadmin-00' &&
+                !megaStory.relaysUnlocked['sysadmin-00'] && (() => {
+                  const regs = [
+                    { label: 'UID', opts: ['GUEST', 'ANON', 'ROOT', 'NULL'], target: 2 },
+                    { label: 'KEY', opts: ['0x000', '0x443', '0x7FF', '0x803'], target: 3 },
+                    { label: 'BUS', opts: ['EXT', 'LOCAL', 'LOOP', 'VOID'], target: 1 },
+                    { label: 'CRC', opts: ['FAIL', 'WARN', 'PASS', 'HALT'], target: 2 },
+                  ];
+                  const matchedCount = regs.reduce((acc, r, i) => acc + (s00SpoofReg[i] === r.target ? 1 : 0), 0);
+                  const allMatched = matchedCount === regs.length;
+                  return (
+                    <div
+                      className={`relative z-10 mt-3 mb-4 p-3.5 bg-[#060d14] border transition-all ${
+                        allMatched
+                          ? 'border-[#34d399] shadow-[0_0_20px_rgba(52,211,153,0.3)]'
+                          : 'border-[#38bdf8]/60'
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] tracking-[0.16em] uppercase">
+                        <span className="font-bold text-[#7dd3fc]">
+                          SYSADMIN TOKEN SPOOF // REGISTER ALIGNMENT ({matchedCount}/4)
+                        </span>
+                        <span className="px-2 py-0.5 bg-[#04080e] border border-[#1e293b] text-[#94a3b8]">
+                          TARGET: [ROOT] [0x803] [LOCAL] [PASS]
+                        </span>
+                      </div>
+                      <div className="mt-2.5 grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        {regs.map((r, idx) => {
+                          const curIdx = s00SpoofReg[idx];
+                          const isMatch = curIdx === r.target;
+                          return (
+                            <button
+                              key={r.label}
+                              type="button"
+                              onClick={() => {
+                                try { ChiptuneAudio.playTerminalBeep?.('scroll'); } catch {}
+                                setS00SpoofReg((prev) => {
+                                  const next: [number, number, number, number] = [...prev] as [number, number, number, number];
+                                  next[idx] = (prev[idx] + 1) % r.opts.length;
+                                  return next;
+                                });
+                              }}
+                              className={`p-2.5 border text-left cursor-pointer transition-all ${
+                                isMatch
+                                  ? 'bg-[#062a1d] border-[#34d399] text-[#6ee7b7] shadow-[0_0_12px_rgba(52,211,153,0.22)]'
+                                  : 'bg-[#0a131f] hover:bg-[#101e30] border-[#334155] hover:border-[#38bdf8] text-[#cbd5e1]'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between text-[9px] tracking-[0.18em] uppercase opacity-80">
+                                <span>REG_{r.label}</span>
+                                <span>{isMatch ? 'LOCK' : 'CYCLE'}</span>
+                              </div>
+                              <div className="mt-1 text-xs font-bold tracking-[0.16em]">
+                                {r.opts[curIdx]}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                        <span className={`text-[10px] tracking-[0.14em] uppercase ${allMatched ? 'text-[#34d399] font-bold' : 'text-[#94a3b8]'}`}>
+                          {allMatched
+                            ? 'SIGNATURE VALIDATED // READY TO INJECT'
+                            : 'CLICK REGISTERS TO MATCH INTERCEPTED SYSADMIN TOKEN'}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={!allMatched}
+                          onClick={() => {
+                            const nextStory = writeMegaStoryState({
+                              relaysUnlocked: { 'sysadmin-00': true },
+                            });
+                            megaStoryRef.current = nextStory;
+                            setMegaStory(nextStory);
+                            if (layoutRef.current.megaLayers?.['00-UNLOCKED']) {
+                              const unlockedGeo = buildLiveGeoForLayer(layoutRef.current, '00-UNLOCKED');
+                              liveGeoRef.current = unlockedGeo;
+                              simRef.current.shiftStates = unlockedGeo.shiftStates;
+                              simRef.current.lastAutomapLayer = '';
+                              simRef.current.lastPromptKey = PROMPT_KEY_DIRTY;
+                            }
+                            try {
+                              ChiptuneAudio.playBulkheadClunk?.();
+                              ChiptuneAudio.playStructuralShift?.(0, 0.78);
+                            } catch {}
+                            showWhisper('SYSADMIN SPOOF ACCEPTED // BULKHEAD UNLOCKED', 3800, 'CRITICAL');
+                            window.setTimeout(() => {
+                              setActiveTerminal((cur) => (cur?.id === 'term-00-sysadmin' ? null : cur));
+                            }, 550);
+                          }}
+                          className="px-3 py-1.5 bg-[#064e3b] hover:bg-[#047857] disabled:bg-[#0f172a] border border-[#34d399] disabled:border-[#334155] text-[#ecfdf5] disabled:text-[#64748b] text-[10px] font-bold uppercase tracking-[0.16em] cursor-pointer disabled:cursor-not-allowed transition-colors"
+                        >
+                          INJECT SPOOFED TOKEN
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })()}
+
+              {activeTerminal.kind === 'RELAY_LOCK' &&
+                activeTerminal.relayId === 'loop-01' &&
+                !megaStory.relaysUnlocked['loop-01'] && (() => {
+                  const seq = ['W', 'S', 'E', 'N'] as const;
+                  const dirLabels: Record<string, string> = {
+                    N: 'NORTH [01-B]',
+                    W: 'WEST FOLD',
+                    E: 'EAST FOLD',
+                    S: 'SOUTH ENTRY',
+                  };
+                  const handleGate = (dir: string) => {
+                    const expected = seq[s01LoopBreak.broken.length];
+                    if (dir === expected) {
+                      const nextBroken = [...s01LoopBreak.broken, dir];
+                      try { ChiptuneAudio.playBulkheadClunk?.(); } catch {}
+                      if (nextBroken.length >= seq.length) {
+                        const nextStory = writeMegaStoryState({
+                          relaysUnlocked: { 'loop-01': true },
+                        });
+                        megaStoryRef.current = nextStory;
+                        setMegaStory(nextStory);
+                        if (layoutRef.current.megaLayers?.['01-OPEN']) {
+                          const openGeo = buildLiveGeoForLayer(layoutRef.current, '01-OPEN');
+                          liveGeoRef.current = openGeo;
+                          simRef.current.shiftStates = openGeo.shiftStates;
+                          simRef.current.lastAutomapLayer = '';
+                          simRef.current.lastPromptKey = PROMPT_KEY_DIRTY;
+                        }
+                        try {
+                          ChiptuneAudio.playBulkheadClunk?.();
+                          ChiptuneAudio.playStructuralShift?.(0, 0.78);
+                        } catch {}
+                        showWhisper('SPATIAL LOCK RELEASED // NORTH BULKHEAD 01-B EXPOSED', 4200, 'CRITICAL');
+                        window.setTimeout(() => {
+                          setActiveTerminal((cur) => (cur?.id === 'term-01-loop' ? null : cur));
+                        }, 550);
+                      } else {
+                        setS01LoopBreak({ broken: nextBroken, flash: 'HIT' });
+                      }
+                    } else if (!s01LoopBreak.broken.includes(dir)) {
+                      try { ChiptuneAudio.playTerminalBeep?.('close'); } catch {}
+                      setS01LoopBreak({ broken: [], flash: 'MISS' });
+                    }
+                  };
+                  const renderGateBtn = (dir: string) => {
+                    const severed = s01LoopBreak.broken.includes(dir);
+                    return (
+                      <button
+                        type="button"
+                        disabled={severed}
+                        onClick={() => handleGate(dir)}
+                        className={`p-2 border text-center cursor-pointer transition-all ${
+                          severed
+                            ? 'bg-[#062a1d] border-[#34d399] text-[#6ee7b7] cursor-default'
+                            : 'bg-[#0c131d] hover:bg-[#142030] border-[#475569] hover:border-[#fbbf24] text-[#e2e8f0]'
+                        }`}
+                      >
+                        <div className="text-[10px] font-bold tracking-[0.16em]">{dirLabels[dir]}</div>
+                        <div className="text-[9px] mt-0.5 tracking-[0.14em] opacity-80">
+                          {severed ? 'SEVERED' : 'ACTIVE LOOP'}
+                        </div>
+                      </button>
+                    );
+                  };
+                  return (
+                    <div
+                      className={`relative z-10 mt-3 mb-4 p-3.5 bg-[#080d14] border transition-all ${
+                        s01LoopBreak.flash === 'MISS'
+                          ? 'border-[#ef4444] shadow-[0_0_18px_rgba(239,68,68,0.3)]'
+                          : s01LoopBreak.flash === 'HIT'
+                            ? 'border-[#34d399] shadow-[0_0_18px_rgba(52,211,153,0.28)]'
+                            : 'border-[#fbbf24]/60'
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] tracking-[0.16em] uppercase">
+                        <span className="font-bold text-[#fcd34d]">
+                          SPATIAL ROUTING MATRIX // CARDINAL FOLD BREAKER ({s01LoopBreak.broken.length}/4)
+                        </span>
+                        <span className="px-2 py-0.5 bg-[#04070c] border border-[#334155] text-[#94a3b8]">
+                          SEVER ORDER: W → S → E → N
+                        </span>
+                      </div>
+                      <div className="mt-3 grid grid-cols-3 gap-2 items-center">
+                        <div />
+                        {renderGateBtn('N')}
+                        <div />
+                        {renderGateBtn('W')}
+                        <div className="p-2 bg-[#04070c] border border-[#1e293b] text-center">
+                          <div className="text-[9px] font-bold tracking-[0.18em] text-[#38bdf8]">HUB [16,16]</div>
+                          <div className="text-[8.5px] text-[#64748b] mt-0.5">CORE NODE</div>
+                        </div>
+                        {renderGateBtn('E')}
+                        <div />
+                        {renderGateBtn('S')}
+                        <div />
+                      </div>
+                      <div className="mt-2.5 text-[10px] uppercase tracking-[0.14em]">
+                        <span className={s01LoopBreak.flash === 'MISS' ? 'text-[#f87171] font-bold' : s01LoopBreak.flash === 'HIT' ? 'text-[#34d399]' : 'text-[#94a3b8]'}>
+                          {s01LoopBreak.flash === 'MISS'
+                            ? 'ROUTING FAULT // WRONG FOLD ORDER — ALL GATES RE-ARMED'
+                            : s01LoopBreak.flash === 'HIT'
+                              ? `FOLD SEVERED // NEXT GATE: ${seq[s01LoopBreak.broken.length]}`
+                              : 'SEVER CARDINAL CORRIDOR FOLDS IN ORDER: W → S → E → N'}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })()}
+
+              {activeTerminal.kind === 'RELAY_LOCK' &&
                 activeTerminal.relayId &&
                 activeTerminal.relayId !== 'core-02' &&
+                activeTerminal.relayId !== 'sysadmin-00' &&
+                activeTerminal.relayId !== 'loop-01' &&
                 !megaStory.relaysUnlocked[activeTerminal.relayId] && (() => {
                   const bands: Record<string, [[number, number], [number, number]]> = {
                     'sysadmin-00': [[34, 62], [44, 70]],
