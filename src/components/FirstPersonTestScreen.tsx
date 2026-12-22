@@ -579,7 +579,11 @@ function resolveBiomeConfig(layout: DungeonLayout, bossKey?: ActBossType): Biome
         label: 'SECTOR 03 // HELIX SHAFT',
         megaStyle: layout.megaStyle ?? 'LABYRINTH',
         wallHeightScale: 13.5,
-        megaFogDensity: 0.112,
+        megaFogDensity: 0.095,
+        baseAmbientOverride: 0.44,
+        megaFogRgb: [10, 14, 22],
+        megaLanternRgb: [0.76, 0.84, 0.96],
+        megaLanternStrength: 0.42,
         ceilTop: '#04060a',
         ceilBottom: '#151c26',
       };
@@ -591,7 +595,11 @@ function resolveBiomeConfig(layout: DungeonLayout, bossKey?: ActBossType): Biome
         label: 'SECTOR 04 // HELIX SHAFT',
         megaStyle: layout.megaStyle ?? 'HELIX',
         wallHeightScale: 12.0,
-        megaFogDensity: 0.115,
+        megaFogDensity: 0.092,
+        baseAmbientOverride: 0.42,
+        megaFogRgb: [12, 14, 20],
+        megaLanternRgb: [0.84, 0.78, 0.72],
+        megaLanternStrength: 0.42,
         ceilTop: '#04060a',
         ceilBottom: '#19202a',
       };
@@ -603,8 +611,11 @@ function resolveBiomeConfig(layout: DungeonLayout, bossKey?: ActBossType): Biome
         label: 'SECTOR 05 // QUARANTINE WARD',
         megaStyle: layout.megaStyle ?? 'FIREWALL',
         wallHeightScale: 9.6,
-        megaFogDensity: 0.048,
+        megaFogDensity: 0.044,
         baseAmbientOverride: 0.56,
+        megaFogRgb: [12, 24, 34],
+        megaLanternRgb: [0.78, 0.94, 1.0],
+        megaLanternStrength: 0.46,
         ceilTop: '#0a1926',
         ceilBottom: '#213c50',
       };
@@ -2217,6 +2228,16 @@ export default function FirstPersonTestScreen({
     megaEnemyAiRef.current = createMegaEnemyAiMap(list);
     megaProjectilesRef.current = [];
     if (ly.id === 'megastructure-05') {
+      if (ly.megaLayers?.['05-WARD']) {
+        ly.megaLayers['05-WARD'].customLights = [
+          { x: 16.5, y: 27.0, r: 0.68, g: 0.88, b: 0.96, radius: 5.5, intensity: 0.65 },
+          { x: 16.5, y: 16.5, r: 0.34, g: 0.82, b: 0.98, radius: 7.5, intensity: 0.78 },
+          { x: 10.5, y: 16.5, r: 0.56, g: 0.78, b: 0.92, radius: 6.5, intensity: 0.52 },
+          { x: 22.5, y: 16.5, r: 0.56, g: 0.78, b: 0.92, radius: 6.5, intensity: 0.52 },
+          { x: 16.5, y: 10.0, r: 0.56, g: 0.78, b: 0.92, radius: 6.5, intensity: 0.52 },
+          { x: 16.5, y: 22.0, r: 0.56, g: 0.78, b: 0.92, radius: 6.5, intensity: 0.52 },
+        ];
+      }
       s05SiegeRef.current = {
         lockedIn: false,
         rising: false,
@@ -5629,6 +5650,16 @@ export default function FirstPersonTestScreen({
       st.shockCharge = 0;
       core.state = 'ALERT';
       core.telegraphCharge = 0;
+      if (layoutRef.current.megaLayers?.['05-WARD']) {
+        layoutRef.current.megaLayers['05-WARD'].customLights = [
+          { x: 16.5, y: 16.5, r: 0.98, g: 0.16, b: 0.14, radius: 8.5, intensity: 1.18 },
+          { x: 10.5, y: 16.5, r: 0.98, g: 0.18, b: 0.14, radius: 8.0, intensity: 0.96 },
+          { x: 22.5, y: 16.5, r: 0.98, g: 0.18, b: 0.14, radius: 8.0, intensity: 0.96 },
+          { x: 16.5, y: 10.0, r: 0.98, g: 0.22, b: 0.14, radius: 8.0, intensity: 0.96 },
+          { x: 16.5, y: 22.0, r: 0.98, g: 0.22, b: 0.14, radius: 8.0, intensity: 0.96 },
+        ];
+      }
+      screenShakeRef.current = { timer: 0.45, duration: 0.45, intensity: 11 };
       spawnS05AntibodyWave(2);
       showWhisper('SUPRA FIREWALL 33% // HARD SHIELD ENGAGED -- PURGE ANTIBODIES', 3600, 'CRITICAL');
       try { ChiptuneAudio.playBulkheadClunk?.(); } catch {}
@@ -16299,6 +16330,24 @@ export default function FirstPersonTestScreen({
           </div>
         </div>
       )}
+
+      {isMega &&
+        layout.id === 'megastructure-05' &&
+        s05HudState &&
+        s05HudState.tone === 'LOCKDOWN' &&
+        (s05HudState.destroying || s05HudState.coreHp / Math.max(1, s05HudState.coreMaxHp) <= 0.34) && (
+          <div
+            className="pointer-events-none absolute inset-0 z-20 select-none"
+            style={{
+              background:
+                'radial-gradient(circle at center, transparent 48%, rgba(220,38,38,0.28) 100%), repeating-linear-gradient(0deg, rgba(239,68,68,0.05) 0px, rgba(239,68,68,0.05) 2px, transparent 2px, transparent 6px)',
+              animation: 'err803Flicker 0.85s ease-in-out infinite',
+            }}
+          >
+            <div className="absolute inset-x-0 top-0 h-1 bg-[#ef4444]/80 shadow-[0_0_16px_rgba(239,68,68,0.9)]" />
+            <div className="absolute inset-x-0 bottom-0 h-1 bg-[#ef4444]/80 shadow-[0_0_16px_rgba(239,68,68,0.9)]" />
+          </div>
+        )}
 
       {isMega && layout.id === 'megastructure-05' && s05HudState && (
         <div className="pointer-events-none absolute top-14 left-1/2 -translate-x-1/2 z-30 flex flex-col items-center gap-1.5 font-mono select-none w-[min(92vw,540px)]">

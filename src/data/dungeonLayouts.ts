@@ -1804,13 +1804,18 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
         }
       }
 
-      // Outer structural wall ribs on corners & midpoints
+      // Outer structural wall ribs on corners & midpoints + alternating conduit/observation rhythm
       for (const c of [12, 19]) {
         g[11][c] = 5;
         g[20][c] = 5;
         g[c][11] = 5;
         g[c][20] = 5;
       }
+      g[11][14] = 7; g[11][18] = 7;
+      g[20][14] = 7; g[20][18] = 7;
+      g[13][11] = 7; g[18][11] = 7;
+      g[14][20] = 7; g[18][20] = 7;
+      g[13][20] = 5; g[19][20] = 5;
 
       // West-side dying facility terminal at (11,16) facing East onto West landing (12..13, 15..16)
       g[15][11] = 5;
@@ -1888,6 +1893,14 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     const sceneryBase: DungeonSceneryProp[] = [
       { x: 14, y: 15, kind: 'MEGA_CHAIN' },
       { x: 17, y: 15, kind: 'MEGA_CHAIN' },
+      { x: 14, y: 16, kind: 'MEGA_CHAIN' },
+      { x: 17, y: 16, kind: 'MEGA_CHAIN' },
+      { x: 12, y: 12, kind: 'FLOOR_CONDUIT' },
+      { x: 19, y: 12, kind: 'FLOOR_CONDUIT' },
+      { x: 12, y: 19, kind: 'FLOOR_CONDUIT' },
+      { x: 19, y: 19, kind: 'FLOOR_CONDUIT' },
+      { x: 13, y: 16, kind: 'FLOOR_CONDUIT' },
+      { x: 18, y: 16, kind: 'FLOOR_CONDUIT' },
     ];
 
     const ringAmbientLights = [
@@ -1895,6 +1908,16 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       { x: 18.8, y: 16.0, r: 0.56, g: 0.70, b: 0.88, radius: 6.5, intensity: 0.55 },
       { x: 16.0, y: 13.0, r: 0.56, g: 0.70, b: 0.88, radius: 6.5, intensity: 0.55 },
       { x: 13.0, y: 16.0, r: 0.56, g: 0.70, b: 0.88, radius: 6.5, intensity: 0.52 },
+      { x: 16.0, y: 16.0, r: 0.22, g: 0.44, b: 0.72, radius: 5.2, intensity: 0.58 },
+    ];
+
+    const ringDeadLights = [
+      { x: 16.0, y: 18.8, r: 0.42, g: 0.52, b: 0.66, radius: 6.2, intensity: 0.38 },
+      { x: 18.8, y: 16.0, r: 0.38, g: 0.48, b: 0.62, radius: 6.2, intensity: 0.36 },
+      { x: 16.0, y: 13.0, r: 0.38, g: 0.48, b: 0.62, radius: 6.2, intensity: 0.36 },
+      { x: 13.0, y: 16.0, r: 0.38, g: 0.48, b: 0.62, radius: 6.2, intensity: 0.34 },
+      { x: 16.0, y: 16.0, r: 0.18, g: 0.36, b: 0.58, radius: 5.0, intensity: 0.42 },
+      { x: 12.1, y: 16.5, r: 0.24, g: 0.58, b: 0.72, radius: 3.2, intensity: 0.34 },
     ];
 
     const sLive = buildSpiralShell({ termAlive: true, hasBridge: false });
@@ -1936,7 +1959,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       shiftZones: [],
       portalSwaps: [],
       elevLabelOverride: 'ELEV -04.0 // DESCENT LOOP',
-      customLights: ringAmbientLights,
+      customLights: ringDeadLights,
     };
 
     const sBridge = buildSpiralShell({ termAlive: false, hasBridge: true });
@@ -1959,6 +1982,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
         ...ringAmbientLights,
         { x: 16.0, y: 17.6, r: 0.14, g: 0.98, b: 0.46, radius: 5.5, intensity: 1.15 },
         { x: 15.5, y: 16.4, r: 0.16, g: 0.98, b: 0.50, radius: 5.5, intensity: 1.15 },
+        { x: 15.5, y: 15.8, r: 0.96, g: 0.22, b: 0.24, radius: 4.5, intensity: 0.78 },
       ],
     };
 
@@ -2040,6 +2064,12 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       g[4][11] = 8;
       g[4][21] = 8;
       g[4][16] = 13; // Relay 04-2 flush on North wall (repeats every 10m inside infinite loop)
+      g[4][8] = 7;
+      g[4][18] = 7;
+      g[8][8] = 7;
+      g[8][13] = 7;
+      g[8][18] = 7;
+      g[8][23] = 7;
 
       // South, West, and East architectural beams & wall ribs
       for (const bx of [10, 21]) {
@@ -2047,6 +2077,8 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
         stampRect(cth, bx, 24, 1, 3, 3.8);
         g[23][bx] = 5;
       }
+      g[27][8] = 5; g[27][11] = 7; g[27][20] = 7; g[27][23] = 5;
+      g[23][12] = 7; g[23][19] = 7;
       for (const by of [10, 15, 21]) {
         stampRect(ch, 5, by, 3, 1, 2.95);
         stampRect(cth, 5, by, 3, 1, 3.8);
@@ -2055,6 +2087,12 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
         g[by][8] = 5;
         g[by][23] = 5;
       }
+      for (const wy of [8, 12, 19, 23]) {
+        g[wy][4] = wy % 2 === 0 ? 5 : 7;
+        g[wy][27] = wy % 2 === 0 ? 5 : 7;
+      }
+      g[12][8] = 7; g[18][8] = 7;
+      g[12][23] = 7; g[18][23] = 7;
 
       // South entry stub (x=15..16, y=27..29), sealed at y=30
       stampRect(g, 15, 27, 2, 3, 0);
@@ -2109,12 +2147,19 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       stampRect(ch, 3, 3, 26, 26, 99);
       stampRect(cth, 3, 3, 26, 26, 99);
 
-      // Towering ribbed cavern walls around perimeter
+      // Towering ribbed cavern walls around perimeter + alternating conduit/stencil panels
       for (const rib of [6, 11, 16, 21, 26]) {
         g[2][rib] = 5;
         g[29][rib] = 5;
         g[rib][2] = 5;
         g[rib][29] = 5;
+      }
+      for (const p of [8, 13, 19, 24]) {
+        const code = p === 13 || p === 19 ? 8 : 7;
+        g[2][p] = code;
+        g[29][p] = code;
+        g[p][2] = code;
+        g[p][29] = code;
       }
 
       // South return portal vestibule (x=15..16, y=28..29) matching 04-OPEN doorway (3.4m ceiling)
@@ -2129,6 +2174,24 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       // Suspended 18m gantry spanning across the void (x=15..16, y=10..27)
       stampRect(g, 15, 10, 2, 18, 0);
       stampRect(fh, 15, 10, 2, 18, 0);
+
+      // 3 Overhead Gantry Arches along the suspended walkway
+      for (const ay of [23, 17, 11]) {
+        g[ay][14] = 5; g[ay][17] = 5;
+        wh[ay][14] = 4.60; wh[ay][17] = 4.60;
+        stampRect(ch, 15, ay, 2, 1, 3.55);
+        stampRect(cth, 15, ay, 2, 1, 4.50);
+      }
+
+      // Floating abyssal buttress monoliths rising from -14.0m void on both flanks
+      g[22][10] = 5; wh[22][10] = 9.50;
+      g[14][10] = 8; wh[14][10] = 10.50;
+      g[18][7] = 1; wh[18][7] = 11.50;
+      g[9][6] = 5; wh[9][6] = 10.00;
+      g[22][21] = 5; wh[22][21] = 9.50;
+      g[14][21] = 8; wh[14][21] = 10.50;
+      g[18][24] = 1; wh[18][24] = 11.50;
+      g[9][25] = 5; wh[9][25] = 10.00;
 
       // Far North monolith island (x=13..18, y=6..9) holding Bulkhead 04-B
       stampRect(g, 13, 6, 6, 4, 0);
@@ -2235,6 +2298,21 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       { x: 26, y: 26, kind: 'CONDUIT_STACK' },
       { x: 6, y: 15, kind: 'SIGNAL_PYLON' },
       { x: 25, y: 15, kind: 'SIGNAL_PYLON' },
+      { x: 9, y: 26, kind: 'MEGA_VENT' },
+      { x: 22, y: 26, kind: 'MEGA_VENT' },
+      { x: 5, y: 10, kind: 'MEGA_VENT' },
+      { x: 5, y: 21, kind: 'MEGA_VENT' },
+      { x: 26, y: 10, kind: 'MEGA_VENT' },
+      { x: 26, y: 21, kind: 'MEGA_VENT' },
+      { x: 15, y: 25, kind: 'FLOOR_CONDUIT' },
+      { x: 10, y: 25, kind: 'FLOOR_CONDUIT' },
+      { x: 21, y: 25, kind: 'FLOOR_CONDUIT' },
+      { x: 6, y: 20, kind: 'FLOOR_CONDUIT' },
+      { x: 6, y: 11, kind: 'FLOOR_CONDUIT' },
+      { x: 25, y: 20, kind: 'FLOOR_CONDUIT' },
+      { x: 25, y: 11, kind: 'FLOOR_CONDUIT' },
+      { x: 12, y: 6, kind: 'FLOOR_CONDUIT' },
+      { x: 22, y: 6, kind: 'FLOOR_CONDUIT' },
     ];
 
     const sceneryAbyss: DungeonSceneryProp[] = [
@@ -2244,6 +2322,21 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       { x: 22, y: 18, kind: 'MEGA_CHAIN' },
       { x: 11, y: 24, kind: 'MEGA_CHAIN' },
       { x: 20, y: 24, kind: 'MEGA_CHAIN' },
+      { x: 13, y: 25, kind: 'MEGA_CHAIN' },
+      { x: 18, y: 25, kind: 'MEGA_CHAIN' },
+      { x: 13, y: 19, kind: 'MEGA_CHAIN' },
+      { x: 18, y: 19, kind: 'MEGA_CHAIN' },
+      { x: 13, y: 13, kind: 'MEGA_CHAIN' },
+      { x: 18, y: 13, kind: 'MEGA_CHAIN' },
+      { x: 13, y: 9, kind: 'SIGNAL_PYLON' },
+      { x: 18, y: 9, kind: 'SIGNAL_PYLON' },
+      { x: 13, y: 6, kind: 'CONDUIT_STACK' },
+      { x: 18, y: 6, kind: 'CONDUIT_STACK' },
+      { x: 15, y: 26, kind: 'FLOOR_CONDUIT' },
+      { x: 16, y: 20, kind: 'FLOOR_CONDUIT' },
+      { x: 15, y: 14, kind: 'FLOOR_CONDUIT' },
+      { x: 16, y: 10, kind: 'FLOOR_CONDUIT' },
+      { x: 15, y: 8, kind: 'FLOOR_CONDUIT' },
     ];
 
     const lightsR0 = [
@@ -2283,6 +2376,8 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
       { x: 16.0, y: 20.0, r: 0.98, g: 0.14, b: 0.14, radius: 9.0, intensity: 0.92 },
       { x: 16.0, y: 13.0, r: 0.98, g: 0.16, b: 0.16, radius: 9.0, intensity: 0.96 },
       { x: 15.5, y: 7.5,  r: 0.98, g: 0.24, b: 0.18, radius: 8.5, intensity: 1.18 },
+      { x: 8.5,  y: 18.5, r: 0.24, g: 0.36, b: 0.58, radius: 9.0, intensity: 0.55 },
+      { x: 23.5, y: 18.5, r: 0.24, g: 0.36, b: 0.58, radius: 9.0, intensity: 0.55 },
     ];
 
     const buildNorthLoopPortals = (layerId: string): MegaPortalSwap[] => [
@@ -3797,22 +3892,37 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
   // South airlock vestibule (x = 14..18, y = 25..30)
   stampRect(grid, 1, 25, 13, 6, 1);
   stampRect(grid, 19, 25, 12, 6, 1);
+  grid[27][13] = 5; grid[27][19] = 5;
+  grid[29][13] = 8; grid[29][19] = 8;
   // Entry blast bulkhead frame at y = 24 (doorway x = 15..17 starts OPEN)
   stampRect(grid, 1, 24, 14, 1, 1);
   stampRect(grid, 18, 24, 13, 1, 1);
+  grid[24][14] = 5; grid[24][18] = 5;
+  grid[24][10] = 7; grid[24][22] = 7;
+  grid[24][7] = 8; grid[24][25] = 8;
   stampRect(ceilH, 14, 24, 5, 7, 2.85);
 
-  // North blast wall framing (y = 1..4)
+  // North blast wall framing (y = 1..4) with clinical observation/conduit/stencil rhythm
   stampRect(grid, 1, 1, 30, 4, 1);
+  const s05NorthCodes = [5, 7, 8];
+  [7, 10, 13, 16, 19, 22, 25].forEach((nx, idx) => {
+    grid[4][nx] = s05NorthCodes[idx % 3];
+  });
 
   // West (x = 2..4, y = 13..19) & East (x = 27..29, y = 13..19) Antibody Containment Bays
-  // Bay blast doors at x = 5 and x = 26 start SEALED until wave deployment
+  // Bay blast doors at x = 5 and x = 26 start SEALED until wave deployment (y=15..17 remain code 1)
   stampRect(grid, 1, 5, 5, 8, 1);
   stampRect(grid, 1, 20, 5, 4, 1);
   stampRect(grid, 26, 5, 5, 8, 1);
   stampRect(grid, 26, 20, 5, 4, 1);
   stampRect(grid, 5, 13, 1, 7, 1);
   stampRect(grid, 26, 13, 1, 7, 1);
+  grid[13][5] = 5; grid[19][5] = 5;
+  grid[14][5] = 8; grid[18][5] = 8;
+  grid[13][26] = 5; grid[19][26] = 5;
+  grid[14][26] = 8; grid[18][26] = 8;
+  grid[8][5] = 7; grid[11][5] = 5; grid[22][5] = 7;
+  grid[8][26] = 7; grid[11][26] = 5; grid[22][26] = 7;
   stampRect(ceilH, 1, 13, 5, 7, 2.95);
   stampRect(ceilH, 26, 13, 5, 7, 2.95);
 
@@ -3824,17 +3934,21 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
   stampRect(grid, 8, 15, 1, 2, 1);
   stampRect(grid, 23, 15, 1, 2, 1);
   stampRect(grid, 15, 8, 3, 1, 1);
+  grid[19][10] = 5; grid[19][21] = 5;
+  grid[11][10] = 5; grid[11][21] = 5;
+  grid[8][16] = 8;
 
   // Stepped central Firewall Core plinth (+0.25m collar; 3x3 lift pad starts recessed at -2.55m)
   stampRect(floorH, 14, 14, 5, 5, 0.25);
   stampRect(floorH, 15, 15, 3, 3, -2.55);
 
-  // Sterile overhead lighting gantry ribs
+  // Sterile overhead lighting gantry ribs & stepped vault ceiling over core
+  stampRect(ceilH, 11, 11, 11, 11, 5.0);
   stampRect(ceilH, 6, 21, 20, 1, 3.4);
   stampRect(ceilH, 6, 10, 20, 1, 3.4);
-  stampRect(ceilH, 13, 13, 7, 7, 5.2);
+  stampRect(ceilH, 13, 13, 7, 7, 5.8);
 
-  const wardScenery: Array<{ x: number; y: number; kind: 'SIGNAL_PYLON' | 'CONDUIT_STACK' }> = [
+  const wardScenery: DungeonSceneryProp[] = [
     { x: 13, y: 13, kind: 'SIGNAL_PYLON' },
     { x: 19, y: 13, kind: 'SIGNAL_PYLON' },
     { x: 13, y: 19, kind: 'SIGNAL_PYLON' },
@@ -3843,6 +3957,31 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     { x: 21, y: 6, kind: 'CONDUIT_STACK' },
     { x: 7, y: 22, kind: 'CONDUIT_STACK' },
     { x: 24, y: 22, kind: 'CONDUIT_STACK' },
+    { x: 14, y: 23, kind: 'MEGA_VENT' },
+    { x: 18, y: 23, kind: 'MEGA_VENT' },
+    { x: 7, y: 13, kind: 'MEGA_VENT' },
+    { x: 24, y: 13, kind: 'MEGA_VENT' },
+    { x: 7, y: 19, kind: 'MEGA_VENT' },
+    { x: 24, y: 19, kind: 'MEGA_VENT' },
+    { x: 14, y: 14, kind: 'MEGA_CHAIN' },
+    { x: 18, y: 14, kind: 'MEGA_CHAIN' },
+    { x: 14, y: 18, kind: 'MEGA_CHAIN' },
+    { x: 18, y: 18, kind: 'MEGA_CHAIN' },
+    { x: 16, y: 22, kind: 'FLOOR_CONDUIT' },
+    { x: 16, y: 20, kind: 'FLOOR_CONDUIT' },
+    { x: 16, y: 12, kind: 'FLOOR_CONDUIT' },
+    { x: 16, y: 10, kind: 'FLOOR_CONDUIT' },
+    { x: 11, y: 16, kind: 'FLOOR_CONDUIT' },
+    { x: 21, y: 16, kind: 'FLOOR_CONDUIT' },
+  ];
+
+  const wardClinicalLights = [
+    { x: 16.5, y: 27.0, r: 0.68, g: 0.88, b: 0.96, radius: 5.5, intensity: 0.65 },
+    { x: 16.5, y: 16.5, r: 0.34, g: 0.82, b: 0.98, radius: 7.5, intensity: 0.78 },
+    { x: 10.5, y: 16.5, r: 0.56, g: 0.78, b: 0.92, radius: 6.5, intensity: 0.52 },
+    { x: 22.5, y: 16.5, r: 0.56, g: 0.78, b: 0.92, radius: 6.5, intensity: 0.52 },
+    { x: 16.5, y: 10.0, r: 0.56, g: 0.78, b: 0.92, radius: 6.5, intensity: 0.52 },
+    { x: 16.5, y: 22.0, r: 0.56, g: 0.78, b: 0.92, radius: 6.5, intensity: 0.52 },
   ];
 
   const bh05DropHatch: MegaBulkhead = {
@@ -3876,6 +4015,7 @@ export function getMegastructureSector(depth = 0): DungeonLayout {
     megaLayers: {
       '05-WARD': {
         id: '05-WARD',
+        customLights: wardClinicalLights,
         grid,
         floorH,
         ceilH,
