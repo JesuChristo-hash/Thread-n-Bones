@@ -1887,11 +1887,11 @@ function getPapWeaponOnlyMask(spr: HTMLCanvasElement): HTMLCanvasElement | null 
         const r = d[i];
         const g = d[i + 1];
         const b = d[i + 2];
-        // Exclude player hand/glove/forearm regions & warm skin/glove tones so PaP camo only coats the weapon
-        const inBottomHandZone = y > mh * 0.72 && (x < mw * 0.34 || x > mw * 0.68);
-        const isSkinTone = r > b + 20 && r > g + 8 && g >= b && r > 75;
-        const isOliveGlove = g > b + 12 && r > b + 8 && r < 145 && g < 145 && y > mh * 0.56;
-        if (inBottomHandZone || isSkinTone || isOliveGlove) {
+        // Keep only gun-metal & upper-receiver accents so PaP camo never tints gloves, cuffs, or sleeves
+        const maxC = r > g ? (r > b ? r : b) : (g > b ? g : b);
+        const isGunMetal = maxC >= 36 && b > r + 4 && g >= r - 2 && b >= g - 2;
+        const isUpperAccent = y < mh * 0.50 && maxC >= 105 && !(g < r - 6 && g < b - 4);
+        if (!isGunMetal && !isUpperAccent) {
           d[i + 3] = 0;
         } else {
           hasPixels = true;
