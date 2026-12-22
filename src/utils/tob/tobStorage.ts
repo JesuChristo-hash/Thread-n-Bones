@@ -25,6 +25,8 @@ export interface TobCloudSyncResult {
  * alter table public.tob_saves enable row level security;
  * create policy "tob_saves_anon_all" on public.tob_saves
  *   for all using (true) with check (true);
+ * -- Without these grants PostgREST answers "permission denied for table tob_saves".
+ * grant select, insert, update on public.tob_saves to anon, authenticated;
  */
 
 function openTobDb(): Promise<IDBDatabase | null> {

@@ -25,9 +25,11 @@ import {
   getTownRepairQuote,
   isPlayerOathbreaker,
   isTownElder,
+  isSkillUnlockable,
   performNpcService,
   performOpenTrade,
   performRequestQuest,
+  performAskElder,
   performRitualBuySecret,
   performRitualLearnSkill,
   performRitualRecruit,
@@ -35,7 +37,7 @@ import {
   performTownRepair,
   performWaterRitual,
 } from '../utils/tobEngine';
-import { CONTRACT_KIND_LABELS, MAX_OPEN_CONTRACTS } from '../utils/tob/tobQuests';
+import { CONTRACT_KIND_LABELS, MAIN_QUEST_TITLE, MAX_OPEN_CONTRACTS } from '../utils/tob/tobQuests';
 import { getCreatureLore } from '../utils/tob/tobLore';
 
 interface Props {
@@ -99,7 +101,7 @@ export const TobTalkCard: React.FC<Props> = ({ game, npc, applyUpdate, onClose, 
   const proto = FACTION_RITUAL_PROTOCOLS[fKey] || FACTION_RITUAL_PROTOCOLS.merchants;
   const rep = game.factionRep[npc.faction] ?? 0;
   const oathbroken = isPlayerOathbreaker(game);
-  const nextSkill = (Object.keys(SKILL_DEFS) as SkillId[]).find((sk) => !p.skills?.includes(sk));
+  const nextSkill = (Object.keys(SKILL_DEFS) as SkillId[]).find((sk) => isSkillUnlockable(p, sk));
 
   const main: Choice[] = [
     {
@@ -109,6 +111,18 @@ export const TobTalkCard: React.FC<Props> = ({ game, npc, applyUpdate, onClose, 
       run: () => setSaid(advice ?? getCreatureLore(npc.name, npc.faction, npc.isMerchant)),
     },
   ];
+  const mainQuest = (game.quests ?? []).find((q) => q.kind === 'main');
+  if (mainQuest && !mainQuest.completed && isTownElder(game, npc)) {
+    main.push({
+      key: 'main',
+      label: `Ask about ${MAIN_QUEST_TITLE}`,
+      color: '#fde047',
+      run: () => {
+        setSaid(null);
+        applyUpdate((prev) => performAskElder(prev, id));
+      },
+    });
+  }
   if (offer) {
     main.push({
       key: 'work',

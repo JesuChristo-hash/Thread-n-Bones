@@ -7349,6 +7349,70 @@ export function getMegaPixelSprites(): MegaPixelSpriteBank {
     stalkerLensRaw,
     stalkerChaseRaw,
   };
+  const loadMegaRawPngInto = (target: MegaRawSprite, url: string) => {
+    if (typeof Image === 'undefined' || typeof document === 'undefined') return;
+    const im = new Image();
+    im.onload = () => {
+      const w = im.naturalWidth || im.width;
+      const h = im.naturalHeight || im.height;
+      if (w <= 0 || h <= 0) return;
+      const cv = document.createElement('canvas');
+      cv.width = w;
+      cv.height = h;
+      const c2 = cv.getContext('2d');
+      if (!c2) return;
+      c2.imageSmoothingEnabled = false;
+      c2.drawImage(im, 0, 0, w, h);
+      const data = c2.getImageData(0, 0, w, h).data;
+      const n = w * h;
+      const rArr = new Uint8Array(n);
+      const gArr = new Uint8Array(n);
+      const bArr = new Uint8Array(n);
+      const aArr = new Uint8Array(n);
+      const emArr = new Uint8Array(n);
+      for (let i = 0; i < n; i++) {
+        const o = i * 4;
+        const a = data[o + 3];
+        if (a === 0) continue;
+        const r = data[o];
+        const g = data[o + 1];
+        const b = data[o + 2];
+        rArr[i] = r;
+        gArr[i] = g;
+        bArr[i] = b;
+        aArr[i] = a;
+        const isCyanOptic = b > 175 && g > 160 && b - r > 65;
+        const isHotCore = r > 200 && r - b > 100 && r - g > 45;
+        const isWhiteHot = r > 235 && g > 235 && b > 200;
+        if (isCyanOptic || isHotCore || isWhiteHot) {
+          emArr[i] = isWhiteHot ? 235 : isCyanOptic ? 220 : 210;
+        }
+      }
+      target.w = w;
+      target.h = h;
+      target.r = rArr;
+      target.g = gArr;
+      target.b = bArr;
+      target.a = aArr;
+      target.em = emArr;
+    };
+    im.src = url;
+  };
+  loadMegaRawPngInto(MEGA_PIXEL_SPRITES.cyborgWalkerIdleRaw, '/assets/enemies/cyborg_walker_idle.png');
+  loadMegaRawPngInto(MEGA_PIXEL_SPRITES.cyborgWalkerAlertRaw, '/assets/enemies/cyborg_walker_alert1.png');
+  loadMegaRawPngInto(MEGA_PIXEL_SPRITES.cyborgWalkerAlert2Raw, '/assets/enemies/cyborg_walker_alert2.png');
+  loadMegaRawPngInto(MEGA_PIXEL_SPRITES.cyborgWalkerTelegraphRaw, '/assets/enemies/cyborg_walker_telegraph.png');
+  loadMegaRawPngInto(MEGA_PIXEL_SPRITES.cyborgWalkerDeadRaw, '/assets/enemies/cyborg_walker_dead.png');
+  loadMegaRawPngInto(MEGA_PIXEL_SPRITES.cyborgHoundIdleRaw, '/assets/enemies/cyborg_hound_idle.png');
+  loadMegaRawPngInto(MEGA_PIXEL_SPRITES.cyborgHoundAlertRaw, '/assets/enemies/cyborg_hound_alert1.png');
+  loadMegaRawPngInto(MEGA_PIXEL_SPRITES.cyborgHoundAlert2Raw, '/assets/enemies/cyborg_hound_alert2.png');
+  loadMegaRawPngInto(MEGA_PIXEL_SPRITES.cyborgHoundTelegraphRaw, '/assets/enemies/cyborg_hound_telegraph.png');
+  loadMegaRawPngInto(MEGA_PIXEL_SPRITES.cyborgHoundDeadRaw, '/assets/enemies/cyborg_hound_dead.png');
+  loadMegaRawPngInto(MEGA_PIXEL_SPRITES.cyborgHeavyIdleRaw, '/assets/enemies/cyborg_heavy_idle.png');
+  loadMegaRawPngInto(MEGA_PIXEL_SPRITES.cyborgHeavyAlertRaw, '/assets/enemies/cyborg_heavy_alert1.png');
+  loadMegaRawPngInto(MEGA_PIXEL_SPRITES.cyborgHeavyAlert2Raw, '/assets/enemies/cyborg_heavy_alert2.png');
+  loadMegaRawPngInto(MEGA_PIXEL_SPRITES.cyborgHeavyTelegraphRaw, '/assets/enemies/cyborg_heavy_telegraph.png');
+  loadMegaRawPngInto(MEGA_PIXEL_SPRITES.cyborgHeavyDeadRaw, '/assets/enemies/cyborg_heavy_dead.png');
   return MEGA_PIXEL_SPRITES;
 }
 

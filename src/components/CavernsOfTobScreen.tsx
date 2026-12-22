@@ -132,6 +132,9 @@ import {
   getMissileAmmoKind,
   AMMO_LABELS,
   SKILL_DEFS,
+  SKILL_TREE_LABELS,
+  SKILL_TREE_ORDER,
+  isSkillUnlockable,
   SkillId,
   performToggleSprint,
   performReleaseDomination,
@@ -1701,6 +1704,12 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
 
     const onKeyDown = (raw: KeyboardEvent) => {
       if (raw.metaKey || raw.altKey) return;
+      // Typing in a text box (cloud sync handle, character name, search) never drives the game.
+      const typingIn = raw.target as HTMLElement | null;
+      if (typingIn && (typingIn.tagName === 'INPUT' || typingIn.tagName === 'TEXTAREA' || typingIn.isContentEditable)) {
+        if (raw.key === 'Escape' || raw.key === 'Enter') typingIn.blur();
+        return;
+      }
       // A held key steps on a steady beat; taps always go straight through.
       if (raw.repeat) {
         const now = performance.now();
@@ -6266,7 +6275,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
             const fKey = (tradeNpc.faction === 'player' ? 'merchants' : tradeNpc.faction) as Exclude<FactionId, 'player'>;
             const proto = FACTION_RITUAL_PROTOCOLS[fKey] || FACTION_RITUAL_PROTOCOLS.merchants;
             const fRep = game.factionRep[tradeNpc.faction] ?? 0;
-            const nextSkill = (Object.keys(SKILL_DEFS) as SkillId[]).find((sk) => !p.skills?.includes(sk));
+            const nextSkill = (Object.keys(SKILL_DEFS) as SkillId[]).find((sk) => isSkillUnlockable(p, sk));
             const terms = getTradeTerms(game, tradeNpc);
             const canBarter = canBarterWith(game, tradeNpc);
             const workOpen = getContractWith(game, tradeNpc);
@@ -7191,13 +7200,24 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                     {/* Weapon Styles Column */}
                     <div className="flex flex-col min-h-0">
                       <div className="px-3 py-1.5 bg-[#061115] border-b border-[#183640] text-[10px] font-bold uppercase tracking-[0.14em] text-[#93c5fd] shrink-0">
-                        Martial &amp; Utility Styles
+                        Skill Trees · costs rise deeper in each tree
                       </div>
-                      <div className={`flex-1 overflow-y-auto p-3 ${isMutant ? 'space-y-2' : 'grid grid-cols-2 gap-2 content-start'}`}>
-                        {skillIds.map((sid) => {
+                      <div className="flex-1 overflow-y-auto p-3 space-y-3">
+                        {SKILL_TREE_ORDER.map((tree) => {
+                          const ids = skillIds.filter((sid) => SKILL_DEFS[sid].tree === tree);
+                          const have = ids.filter((sid) => p.skills?.includes(sid)).length;
+                          return (
+                            <div key={tree}>
+                              <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-[0.14em] text-[#5eead4] mb-1">
+                                <span>{SKILL_TREE_LABELS[tree]}</span>
+                                <span className="text-[#7fa4ad] font-normal">{have}/{ids.length}</span>
+                              </div>
+                              <div className={isMutant ? 'space-y-1.5' : 'grid grid-cols-2 gap-1.5'}>
+                        {ids.map((sid) => {
                           const def = SKILL_DEFS[sid];
                           const owned = Boolean(p.skills?.includes(sid));
-                          const canBuy = !owned && (p.skillPoints ?? 0) >= def.cost;
+                          const locked = !owned && !isSkillUnlockable(p, sid);
+                          const canBuy = !owned && !locked && (p.skillPoints ?? 0) >= def.cost;
                           return (
                             <div
                               key={sid}
@@ -7212,9 +7232,11 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                                   <span className={`text-xs font-bold ${owned ? 'text-[#86efac]' : 'text-[#fde047]'}`}>
                                     {def.name}
                                   </span>
-                                  <span className="text-[9px] uppercase px-1.5 py-0.5 bg-[#061013] border border-[#1f444f] text-[#5eead4]">
-                                    {def.weaponClass.replace('_', ' ')}
-                                  </span>
+                                  {def.requires && !owned && (
+                                    <span className={`text-[9px] uppercase px-1.5 py-0.5 bg-[#061013] border border-[#1f444f] ${locked ? 'text-[#f87171]' : 'text-[#7fa4ad]'}`}>
+                                      needs {SKILL_DEFS[def.requires].name}
+                                    </span>
+                                  )}
                                 </div>
                                 <div className="text-[11px] text-[#9ec2cb] mt-1 leading-snug">{def.summary}</div>
                               </div>
@@ -7230,8 +7252,12 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                                       : 'bg-[#081317] border-[#1b363e] text-[#4d6e75] cursor-not-allowed'
                                 }`}
                               >
-                                {owned ? 'Learned' : `${def.cost} SP`}
+                                {owned ? 'Learned' : locked ? `Locked · ${def.cost} SP` : `${def.cost} SP`}
                               </button>
+                            </div>
+                          );
+                        })}
+                              </div>
                             </div>
                           );
                         })}

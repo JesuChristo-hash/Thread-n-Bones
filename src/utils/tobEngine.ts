@@ -548,48 +548,152 @@ export type LongBladeStance = 'defensive' | 'dueling' | 'aggressive';
 export type AmmoKind = 'arrow' | 'slug' | 'cell';
 export type SkillId =
   | 'long_blade_stance'
+  | 'lb_discipline'
+  | 'lb_parry'
+  | 'lb_master'
   | 'axe_cleave'
+  | 'axe_hew'
+  | 'axe_berserk'
+  | 'axe_headsman'
   | 'short_blade_flurry'
-  | 'cudgel_slam';
+  | 'sb_quick_hands'
+  | 'sb_backstab'
+  | 'sb_rapid_jab'
+  | 'cudgel_slam'
+  | 'cg_bonecrusher'
+  | 'cg_concussive'
+  | 'cg_shatterer'
+  | 'ar_steady_aim'
+  | 'ar_deep_draw'
+  | 'ar_sharpshooter'
+  | 'ar_kill_shot'
+  | 'tac_footwork'
+  | 'tac_steel_skin'
+  | 'tac_fleet'
+  | 'tac_veteran'
+  | 'sv_hardy'
+  | 'sv_salt_tough'
+  | 'sv_last_stand';
+
+export type SkillTree = 'long_blade' | 'axe' | 'short_blade' | 'cudgel' | 'archery' | 'tactics' | 'survival';
+
+export const SKILL_TREE_LABELS: Record<SkillTree, string> = {
+  long_blade: 'Long Blade',
+  axe: 'Axe',
+  short_blade: 'Short Blade',
+  cudgel: 'Cudgel',
+  archery: 'Archery & Firearms',
+  tactics: 'Tactics',
+  survival: 'Survival',
+};
+
+export const SKILL_TREE_ORDER: SkillTree[] = ['long_blade', 'axe', 'short_blade', 'cudgel', 'archery', 'tactics', 'survival'];
 
 export interface SkillDef {
   id: SkillId;
   name: string;
-  weaponClass: WeaponClass;
+  tree: SkillTree;
+  /** The weapon the skill works through, if any. */
+  weaponClass?: WeaponClass;
   cost: number;
+  /** Skill that must be known first. */
+  requires?: SkillId;
   summary: string;
 }
 
+const skill = (d: SkillDef): SkillDef => d;
+
 export const SKILL_DEFS: Record<SkillId, SkillDef> = {
-  long_blade_stance: {
-    id: 'long_blade_stance',
-    name: 'Long Blade Stances',
-    weaponClass: 'long_blade',
-    cost: 1,
-    summary: 'Cycle Defensive (+1 AV/+2 DV), Dueling (+2 Hit/+1 PV), or Aggressive (+2 PV/+2 DMG/-2 DV) via [V].',
-  },
-  axe_cleave: {
-    id: 'axe_cleave',
-    name: 'Axe Cleave',
-    weaponClass: 'axe',
-    cost: 1,
-    summary: 'Axe penetrations have a 55% chance to cleave -1 AV (stacks to -5) and boost dismemberment.',
-  },
-  short_blade_flurry: {
-    id: 'short_blade_flurry',
-    name: 'Short Blade Flurry',
-    weaponClass: 'short_blade',
-    cost: 1,
-    summary: 'Offhand short blades strike 90% of the time and inflict 3-turn bleeding on 45% of hits.',
-  },
-  cudgel_slam: {
-    id: 'cudgel_slam',
-    name: 'Cudgel Slam',
-    weaponClass: 'cudgel',
-    cost: 1,
-    summary: 'Cudgels, warhammers, and mauls have a 40% chance on penetration to stun foes for 2 turns.',
-  },
+  // Long Blade
+  long_blade_stance: skill({ id: 'long_blade_stance', name: 'Long Blade Stances', tree: 'long_blade', weaponClass: 'long_blade', cost: 1,
+    summary: 'Cycle Defensive (+1 AV/+2 DV), Dueling (+2 Hit/+1 PV), or Aggressive (+2 PV/+2 DMG/-2 DV) via [V].' }),
+  lb_discipline: skill({ id: 'lb_discipline', name: 'Blade Discipline', tree: 'long_blade', weaponClass: 'long_blade', cost: 1, requires: 'long_blade_stance',
+    summary: '+1 Hit and +1 PV with long blades in every stance.' }),
+  lb_parry: skill({ id: 'lb_parry', name: 'Parry', tree: 'long_blade', weaponClass: 'long_blade', cost: 2, requires: 'long_blade_stance',
+    summary: 'With a long blade in hand, turn aside 15% of melee blows (25% in Defensive stance).' }),
+  lb_master: skill({ id: 'lb_master', name: 'Swordmaster', tree: 'long_blade', weaponClass: 'long_blade', cost: 3, requires: 'lb_discipline',
+    summary: 'Long blades crit on a natural 19-20 and gain +2 damage.' }),
+  // Axe
+  axe_cleave: skill({ id: 'axe_cleave', name: 'Axe Cleave', tree: 'axe', weaponClass: 'axe', cost: 1,
+    summary: 'Axe penetrations have a 55% chance to cleave -1 AV (stacks to -5) and boost dismemberment.' }),
+  axe_hew: skill({ id: 'axe_hew', name: 'Hew', tree: 'axe', weaponClass: 'axe', cost: 1, requires: 'axe_cleave',
+    summary: '+2 damage with axes.' }),
+  axe_berserk: skill({ id: 'axe_berserk', name: 'Berserk', tree: 'axe', weaponClass: 'axe', cost: 2, requires: 'axe_cleave',
+    summary: 'Below half HP, axes gain +2 PV and +2 damage.' }),
+  axe_headsman: skill({ id: 'axe_headsman', name: 'Headsman', tree: 'axe', weaponClass: 'axe', cost: 3, requires: 'axe_hew',
+    summary: 'Cleave triggers 80% of the time and stacks to -8 AV.' }),
+  // Short Blade
+  short_blade_flurry: skill({ id: 'short_blade_flurry', name: 'Short Blade Flurry', tree: 'short_blade', weaponClass: 'short_blade', cost: 1,
+    summary: 'Offhand short blades strike 90% of the time and inflict 3-turn bleeding on 45% of hits.' }),
+  sb_quick_hands: skill({ id: 'sb_quick_hands', name: 'Quick Hands', tree: 'short_blade', weaponClass: 'short_blade', cost: 1, requires: 'short_blade_flurry',
+    summary: '+2 Hit with short blades.' }),
+  sb_backstab: skill({ id: 'sb_backstab', name: 'Find the Gap', tree: 'short_blade', weaponClass: 'short_blade', cost: 2, requires: 'short_blade_flurry',
+    summary: 'Short blades deal +3 damage to bleeding, stunned or frozen foes.' }),
+  sb_rapid_jab: skill({ id: 'sb_rapid_jab', name: 'Rapid Jab', tree: 'short_blade', weaponClass: 'short_blade', cost: 3, requires: 'sb_quick_hands',
+    summary: 'Short blades crit on a natural 19-20, and Flurry bleeds on 70% of hits.' }),
+  // Cudgel
+  cudgel_slam: skill({ id: 'cudgel_slam', name: 'Cudgel Slam', tree: 'cudgel', weaponClass: 'cudgel', cost: 1,
+    summary: 'Cudgels, warhammers, and mauls have a 40% chance on penetration to stun foes for 2 turns.' }),
+  cg_bonecrusher: skill({ id: 'cg_bonecrusher', name: 'Bonecrusher', tree: 'cudgel', weaponClass: 'cudgel', cost: 1, requires: 'cudgel_slam',
+    summary: '+1 PV with cudgels.' }),
+  cg_concussive: skill({ id: 'cg_concussive', name: 'Concussive Blows', tree: 'cudgel', weaponClass: 'cudgel', cost: 2, requires: 'cudgel_slam',
+    summary: 'Slam stuns 60% of the time, for 3 turns.' }),
+  cg_shatterer: skill({ id: 'cg_shatterer', name: 'Shatterer', tree: 'cudgel', weaponClass: 'cudgel', cost: 3, requires: 'cg_bonecrusher',
+    summary: 'Cudgels deal +3 damage to stunned foes and crit on a natural 19-20.' }),
+  // Archery & Firearms
+  ar_steady_aim: skill({ id: 'ar_steady_aim', name: 'Steady Aim', tree: 'archery', cost: 1,
+    summary: '+2 Hit with bows and guns.' }),
+  ar_deep_draw: skill({ id: 'ar_deep_draw', name: 'Deep Draw', tree: 'archery', cost: 1, requires: 'ar_steady_aim',
+    summary: '+1 PV with bows and guns.' }),
+  ar_sharpshooter: skill({ id: 'ar_sharpshooter', name: 'Sharpshooter', tree: 'archery', cost: 2, requires: 'ar_steady_aim',
+    summary: 'Bows and guns crit on a natural 19-20.' }),
+  ar_kill_shot: skill({ id: 'ar_kill_shot', name: 'Kill Shot', tree: 'archery', cost: 3, requires: 'ar_deep_draw',
+    summary: 'Shots deal +3 damage to foes below half HP.' }),
+  // Tactics
+  tac_footwork: skill({ id: 'tac_footwork', name: 'Footwork', tree: 'tactics', cost: 1,
+    summary: '+1 DV.' }),
+  tac_steel_skin: skill({ id: 'tac_steel_skin', name: 'Brace', tree: 'tactics', cost: 1,
+    summary: '+1 AV.' }),
+  tac_fleet: skill({ id: 'tac_fleet', name: 'Fleet-Footed', tree: 'tactics', cost: 2, requires: 'tac_footwork',
+    summary: '+10 Move Speed.' }),
+  tac_veteran: skill({ id: 'tac_veteran', name: 'Battle-Hardened', tree: 'tactics', cost: 3, requires: 'tac_steel_skin',
+    summary: '+1 AV and +1 DV.' }),
+  // Survival
+  sv_hardy: skill({ id: 'sv_hardy', name: 'Hardy', tree: 'survival', cost: 1,
+    summary: '+8 Max HP.' }),
+  sv_salt_tough: skill({ id: 'sv_salt_tough', name: 'Salt-Tough', tree: 'survival', cost: 2, requires: 'sv_hardy',
+    summary: '+12 Max HP.' }),
+  sv_last_stand: skill({ id: 'sv_last_stand', name: 'Last Stand', tree: 'survival', cost: 3, requires: 'sv_hardy',
+    summary: 'Below a quarter HP, gain +3 DV and +2 AV.' }),
 };
+
+/** Max HP a skill grants the moment it is learned. */
+const SKILL_MAX_HP: Partial<Record<SkillId, number>> = { sv_hardy: 8, sv_salt_tough: 12 };
+
+/** Player-only: NPCs never hold skills, so every hook can ask this. */
+export function hasSkill(actor: TobActor, id: SkillId): boolean {
+  return Boolean(actor.isPlayer && actor.skills?.includes(id));
+}
+
+/** Whether this skill could be learned now (prerequisite known, not already owned). Points are checked separately. */
+export function isSkillUnlockable(actor: TobActor, id: SkillId): boolean {
+  const def = SKILL_DEFS[id];
+  if (!def || actor.skills?.includes(id)) return false;
+  return !def.requires || Boolean(actor.skills?.includes(def.requires));
+}
+
+/** Adds a skill and applies its one-off effects. The caller pays for it. */
+function grantSkill(actor: TobActor, id: SkillId): void {
+  actor.skills = [...(actor.skills ?? []), id];
+  const hp = SKILL_MAX_HP[id] ?? 0;
+  if (hp) {
+    actor.maxHp += hp;
+    actor.hp = Math.min(actor.maxHp, actor.hp + hp);
+  }
+  if (id === 'long_blade_stance' && !actor.stance) actor.stance = 'dueling';
+}
+
+const isBelowHpFraction = (a: TobActor, f: number): boolean => a.maxHp > 0 && a.hp < a.maxHp * f;
 
 export const AMMO_LABELS: Record<AmmoKind, string> = {
   arrow: 'Arrows',
@@ -4043,6 +4147,9 @@ export function getActorAV(actor: TobActor): number {
   ) {
     av += 1;
   }
+  if (hasSkill(actor, 'tac_steel_skin')) av += 1;
+  if (hasSkill(actor, 'tac_veteran')) av += 1;
+  if (hasSkill(actor, 'sv_last_stand') && isBelowHpFraction(actor, 0.25)) av += 2;
   for (const part of actor.bodyParts) {
     if (!part.severed && part.equipped?.av) {
       av += Math.max(0, part.equipped.av - getRustPenalty(part.equipped).av);
@@ -4064,6 +4171,9 @@ export function getActorDV(actor: TobActor): number {
     if (st === 'defensive') dv += 2;
     else if (st === 'aggressive') dv -= 2;
   }
+  if (hasSkill(actor, 'tac_footwork')) dv += 1;
+  if (hasSkill(actor, 'tac_veteran')) dv += 1;
+  if (hasSkill(actor, 'sv_last_stand') && isBelowHpFraction(actor, 0.25)) dv += 3;
   for (const part of actor.bodyParts) {
     if (!part.severed && part.equipped?.dv) {
       dv += part.equipped.dv - getRustPenalty(part.equipped).dv;
@@ -4084,6 +4194,10 @@ export interface WeaponProfile {
   hitBonus: number;
   canDismember: boolean;
   weaponClass?: WeaponClass;
+  /** Fired from a bow or gun (archery skills apply). */
+  isMissile?: boolean;
+  /** Crits on a natural 19-20. */
+  expandedCrit?: boolean;
   /** Every mod on the weapon. PV, damage and hit bonuses are already in the numbers above. */
   mods?: WeaponModKind[];
   /** Made for the off hand: no accuracy penalty there, and it finds its opening more often. */
@@ -4120,7 +4234,8 @@ export function getActorEffectiveQuickness(
 export function getActorMoveSpeed(actor: TobActor): number {
   let gearMs =
     (hasCybernetic(actor, 'spring_tendons') ? 20 : 0) +
-    (hasCybernetic(actor, 'hydraulic_treads') ? 15 : 0);
+    (hasCybernetic(actor, 'hydraulic_treads') ? 15 : 0) +
+    (hasSkill(actor, 'tac_fleet') ? 10 : 0);
   if (actor.mutations.includes('multiple_legs')) {
     gearMs += getMultipleLegsProfile(getBaseMutationRank(actor, 'multiple_legs')).moveSpeedBonus;
   }
@@ -4150,6 +4265,26 @@ export function getOffhandTerms(attacker: TobActor, weapon: WeaponProfile): { ch
   };
 }
 
+/** Flat bonuses the skill trees give a melee weapon of this class (player only). */
+function getWeaponSkillBonus(actor: TobActor, wClass: WeaponClass | undefined): { hit: number; pv: number; dmg: number; expandedCrit: boolean } {
+  const out = { hit: 0, pv: 0, dmg: 0, expandedCrit: false };
+  if (!actor.isPlayer || !wClass) return out;
+  if (wClass === 'long_blade') {
+    if (hasSkill(actor, 'lb_discipline')) { out.hit += 1; out.pv += 1; }
+    if (hasSkill(actor, 'lb_master')) { out.dmg += 2; out.expandedCrit = true; }
+  } else if (wClass === 'axe') {
+    if (hasSkill(actor, 'axe_hew')) out.dmg += 2;
+    if (hasSkill(actor, 'axe_berserk') && isBelowHpFraction(actor, 0.5)) { out.pv += 2; out.dmg += 2; }
+  } else if (wClass === 'short_blade') {
+    if (hasSkill(actor, 'sb_quick_hands')) out.hit += 2;
+    if (hasSkill(actor, 'sb_rapid_jab')) out.expandedCrit = true;
+  } else if (wClass === 'cudgel') {
+    if (hasSkill(actor, 'cg_bonecrusher')) out.pv += 1;
+    if (hasSkill(actor, 'cg_shatterer')) out.expandedCrit = true;
+  }
+  return out;
+}
+
 export function getActorWeapons(actor: TobActor): WeaponProfile[] {
   const strBonus = attrMod(getActorEffectiveStr(actor));
   const carbideBonus = hasCybernetic(actor, 'carbide_hand_bones') ? 2 : 0;
@@ -4168,8 +4303,9 @@ export function getActorWeapons(actor: TobActor): WeaponProfile[] {
       const stancePV = lbActive ? (st === 'aggressive' ? 2 : st === 'dueling' ? 1 : 0) : 0;
       const stanceHit = lbActive && st === 'dueling' ? 2 : 0;
       const stanceDmg = lbActive && st === 'aggressive' ? 2 : 0;
-      const mealPV = actor.mealBuff?.id === 'sand_strider' ? 1 : 0;
-      const mealHit = (actor.mealBuff?.id === 'sand_strider' ? 2 : 0) + (hasCybernetic(actor, 'optical_bioscanner') ? 2 : 0);
+      const sk = getWeaponSkillBonus(actor, wClass);
+      const mealPV = (actor.mealBuff?.id === 'sand_strider' ? 1 : 0) + sk.pv;
+      const mealHit = (actor.mealBuff?.id === 'sand_strider' ? 2 : 0) + (hasCybernetic(actor, 'optical_bioscanner') ? 2 : 0) + sk.hit;
       const rust = getRustPenalty(eq);
       const sharpPV = (eq.basePV ?? 4) + carbideBonus + stancePV + mealPV;
       const basePV = sharpPV - rust.pv;
@@ -4178,7 +4314,8 @@ export function getActorWeapons(actor: TobActor): WeaponProfile[] {
         name: eq.name,
         diceCount: eq.diceCount ?? 1,
         diceSides: eq.diceSides ?? 4,
-        dmgBonus: (eq.dmgBonus ?? 0) + stanceDmg - rust.dmg,
+        dmgBonus: (eq.dmgBonus ?? 0) + stanceDmg + sk.dmg - rust.dmg,
+        expandedCrit: sk.expandedCrit,
         pv: Math.max(1, Math.min(maxPV, basePV + strBonus)),
         maxPV,
         uncappedPV: Math.max(1, basePV + strBonus),
@@ -5936,7 +6073,6 @@ function talkToErrandGiver(state: TobGameState, npc: TobActor): boolean {
     npc.npcQuote = def.thanks;
     pushLog(state, `${npc.name} takes the ${def.itemName} and presses a Brinefat Lamp into your hands.`, 'loot');
     checkQuestProgress(state);
-    if (getMainQuest(state)?.progress === MAIN_STEP.ASK) pushLog(state, `${npc.name} has something else on their mind. Speak to them again.`, 'loot');
     return true;
   }
   if (q.progress === 0) pushLog(state, `Errand accepted: ${def.title}. One stratum down the stair.`, 'loot');
@@ -6089,8 +6225,9 @@ function talkToQuestFolk(state: TobGameState, npc: TobActor): void {
   const closing = getQuestsToClose(state, npc);
   const onErrand = talkToErrandGiver(state, npc);
   const errandWords = npc.npcQuote;
-  const mainMoved = !onErrand || (getMainQuest(state)?.progress ?? 0) > MAIN_STEP.ASK ? talkToElder(state, npc) : false;
-  if (onErrand && !mainMoved) npc.npcQuote = errandWords;
+  // An elder who also gave the first errand still answers the main quest; both are said, errand first.
+  const mainMoved = talkToElder(state, npc);
+  if (onErrand) npc.npcQuote = mainMoved && npc.npcQuote ? `${errandWords ?? ''} ${npc.npcQuote}`.trim() : errandWords;
   for (const q of closing) {
     if (q.kind === 'fetch' || q.kind === 'deliver') {
       state.player.inventory = state.player.inventory.filter((it) => it.questId !== q.id);
@@ -6179,6 +6316,16 @@ export function getContractOffer(state: TobGameState, npc: TobActor): ContractDr
 }
 
 /** Take the work a townsperson is offering. */
+/** The talk card's "ask about the main quest" choice: the elder answers (and moves the quest) without a fresh bump. */
+export function performAskElder(prev: TobGameState, npcId: string): TobGameState {
+  const npc = prev.enemies.find((e) => e.id === npcId);
+  if (prev.gameOver || !npc || !isTownElder(prev, npc)) return prev;
+  const state = cloneForMutation(prev);
+  const live = state.enemies.find((e) => e.id === npcId)!;
+  talkToElder(state, live);
+  return state;
+}
+
 export function performRequestQuest(prev: TobGameState, npcId: string): TobGameState {
   const npc = prev.enemies.find((e) => e.id === npcId);
   if (prev.gameOver || !npc) return prev;
@@ -6395,7 +6542,7 @@ export function getQuestInterest(state: TobGameState, npc: TobActor): 'act' | 'o
   if (errandIsTheirs && (errand!.progress === 0 || carriesQuestItem(state, errand!))) return 'act';
   if (isTownElder(state, npc)) {
     const step = getMainQuest(state)?.progress;
-    if (step === MAIN_STEP.REPORT || step === MAIN_STEP.WORD || (step === MAIN_STEP.ASK && !errandIsTheirs)) return 'act';
+    if (step === MAIN_STEP.ASK || step === MAIN_STEP.REPORT || step === MAIN_STEP.WORD) return 'act';
     return null;
   }
   return getOpenContracts(state).length < MAX_OPEN_CONTRACTS && givesWork(state, npc) && !getContractWith(state, npc) ? 'offer' : null;
@@ -7928,9 +8075,23 @@ function resolveSingleWeaponSwing(
   const targetDV = getActorDV(defender);
   const targetAV = getActorAV(defender);
 
+  // Skill: Parry. A long blade in the player's hand turns aside some melee blows.
+  if (
+    !weapon.isMissile &&
+    !attacker.isPlayer &&
+    hasSkill(defender, 'lb_parry') &&
+    hasEquippedWeaponClass(defender, 'long_blade') &&
+    nextRand(state) < ((defender.stance ?? 'dueling') === 'defensive' ? 0.25 : 0.15)
+  ) {
+    pushLog(state, `You parry the ${attacker.name}'s ${weapon.name}!`, 'combat');
+    state.recentPopups.push({ x: defender.x, y: defender.y, text: 'PARRY', color: '#93c5fd' });
+    state.pendingAudio.push('clang');
+    return;
+  }
+
   const d20 = randInt(state, 1, 20);
   const modded = (mod: WeaponModKind) => Boolean(weapon.mods?.includes(mod));
-  const critFloor = modded('masterwork') || Boolean((weapon as any).expandedCrit) ? 19 : 20;
+  const critFloor = modded('masterwork') || Boolean(weapon.expandedCrit) ? 19 : 20;
   const isCrit = d20 >= critFloor;
   const isFumble = d20 === 1;
   const hitRoll = d20 + agiMod + weapon.hitBonus - (isOffhand ? getOffhandTerms(attacker, weapon).penalty : 0);
@@ -7990,6 +8151,13 @@ function resolveSingleWeaponSwing(
       totalDmg += randInt(state, 1, weapon.diceSides);
     }
     totalDmg += weapon.dmgBonus;
+  }
+  // Skill trees: damage against a foe already in trouble.
+  if (attacker.isPlayer) {
+    const reeling = defender.bleedTurns > 0 || (defender.stunTurns ?? 0) > 0 || (defender.freezeTurns ?? 0) > 0;
+    if (weapon.weaponClass === 'short_blade' && hasSkill(attacker, 'sb_backstab') && reeling) totalDmg += 3;
+    if (weapon.weaponClass === 'cudgel' && hasSkill(attacker, 'cg_shatterer') && (defender.stunTurns ?? 0) > 0) totalDmg += 3;
+    if (weapon.isMissile && hasSkill(attacker, 'ar_kill_shot') && isBelowHpFraction(defender, 0.5)) totalDmg += 3;
   }
   totalDmg = Math.max(1, totalDmg);
 
@@ -8084,8 +8252,8 @@ function resolveSingleWeaponSwing(
 
   // Phase 2.2: Weapon-Class Skill Procs
   if (defender.hp > 0 && attacker.isPlayer) {
-    if (weapon.weaponClass === 'axe' && attacker.skills?.includes('axe_cleave') && nextRand(state) < 0.55) {
-      const nextPen = Math.min(5, (defender.cleavePenalty ?? 0) + 1);
+    if (weapon.weaponClass === 'axe' && attacker.skills?.includes('axe_cleave') && nextRand(state) < (hasSkill(attacker, 'axe_headsman') ? 0.8 : 0.55)) {
+      const nextPen = Math.min(hasSkill(attacker, 'axe_headsman') ? 8 : 5, (defender.cleavePenalty ?? 0) + 1);
       if (nextPen > (defender.cleavePenalty ?? 0)) {
         defender.cleavePenalty = nextPen;
         pushLog(state, `Your ${weapon.name} cleaves ${defName}'s armor (-1 AV, total -${nextPen})!`, 'crit');
@@ -8094,7 +8262,7 @@ function resolveSingleWeaponSwing(
     } else if (
       weapon.weaponClass === 'short_blade' &&
       attacker.skills?.includes('short_blade_flurry') &&
-      nextRand(state) < 0.45
+      nextRand(state) < (hasSkill(attacker, 'sb_rapid_jab') ? 0.7 : 0.45)
     ) {
       defender.bleedTurns = Math.max(defender.bleedTurns, 3);
       pushLog(state, `Your ${weapon.name} opens a bleeding gash on ${defName}!`, 'combat');
@@ -8102,10 +8270,11 @@ function resolveSingleWeaponSwing(
     } else if (
       weapon.weaponClass === 'cudgel' &&
       attacker.skills?.includes('cudgel_slam') &&
-      nextRand(state) < 0.4
+      nextRand(state) < (hasSkill(attacker, 'cg_concussive') ? 0.6 : 0.4)
     ) {
-      defender.stunTurns = Math.max(defender.stunTurns ?? 0, 2);
-      pushLog(state, `Your ${weapon.name} slams ${defName}, stunning them for 2 turns!`, 'crit');
+      const stun = hasSkill(attacker, 'cg_concussive') ? 3 : 2;
+      defender.stunTurns = Math.max(defender.stunTurns ?? 0, stun);
+      pushLog(state, `Your ${weapon.name} slams ${defName}, stunning them for ${stun} turns!`, 'crit');
       state.recentPopups.push({ x: defender.x, y: defender.y, text: 'STUNNED!', color: '#fde047' });
     }
   }
@@ -13704,7 +13873,7 @@ export function describeTile(state: TobGameState, x: number, y: number, includeS
 const MISSILE_STREAKS: Record<AmmoKind, string> = { arrow: '#e7dcc0', slug: '#fbbf24', cell: '#67e8f9' };
 
 /** A missile weapon as this shooter handles it. Shared by the pilgrim and armed companions. */
-function getMissileProfile(shooter: TobActor, missile: TobItem): WeaponProfile & { expandedCrit?: boolean } {
+function getMissileProfile(shooter: TobActor, missile: TobItem): WeaponProfile {
   const hasStabilizer = hasCybernetic(shooter, 'stabilizer_arm_locks');
   const rust = getRustPenalty(missile);
   return {
@@ -13712,9 +13881,10 @@ function getMissileProfile(shooter: TobActor, missile: TobItem): WeaponProfile &
     diceCount: missile.diceCount ?? 1,
     diceSides: missile.diceSides ?? 6,
     dmgBonus: (missile.dmgBonus ?? 0) - rust.dmg,
-    pv: Math.max(1, (missile.basePV ?? 5) + (hasStabilizer ? 2 : 0) - rust.pv),
+    pv: Math.max(1, (missile.basePV ?? 5) + (hasStabilizer ? 2 : 0) + (hasSkill(shooter, 'ar_deep_draw') ? 1 : 0) - rust.pv),
     hitBonus:
       (missile.hitBonus ?? 1) +
+      (hasSkill(shooter, 'ar_steady_aim') ? 2 : 0) +
       (hasCybernetic(shooter, 'optical_bioscanner') ? 2 : 0) +
       (hasStabilizer ? 2 : 0) +
       (shooter.mutations.includes('lantern_eyes') ? 1 : 0) +
@@ -13722,7 +13892,8 @@ function getMissileProfile(shooter: TobActor, missile: TobItem): WeaponProfile &
       (shooter.defects?.includes('palsied_hands') ? 2 : 0),
     canDismember: Boolean(missile.canDismember),
     mods: getItemMods(missile),
-    expandedCrit: hasStabilizer,
+    expandedCrit: hasStabilizer || hasSkill(shooter, 'ar_sharpshooter'),
+    isMissile: true,
   };
 }
 
@@ -14880,19 +15051,21 @@ export function performUnlockSkill(prev: TobGameState, skillId: SkillId): TobGam
   if (!def) return prev;
   const currentSkills = prev.player.skills ?? [];
   if (currentSkills.includes(skillId)) return prev;
+  if (def.requires && !currentSkills.includes(def.requires)) {
+    const s = cloneForMutation(prev);
+    pushLog(s, `Learn ${SKILL_DEFS[def.requires].name} before ${def.name}.`, 'info');
+    return s;
+  }
   const sp = prev.player.skillPoints ?? 0;
   if (sp < def.cost) {
     const s = cloneForMutation(prev);
-    pushLog(s, `Need ${def.cost} Skill Point to learn ${def.name}.`, 'info');
+    pushLog(s, `Need ${def.cost} Skill Point${def.cost === 1 ? '' : 's'} to learn ${def.name}.`, 'info');
     return s;
   }
 
   const state = cloneForMutation(prev);
   state.player.skillPoints = sp - def.cost;
-  state.player.skills = [...currentSkills, skillId];
-  if (skillId === 'long_blade_stance' && !state.player.stance) {
-    state.player.stance = 'dueling';
-  }
+  grantSkill(state.player, skillId);
   pushLog(state, `Learned skill: ${def.name} — ${def.summary}`, 'mutation');
   state.recentPopups.push({ x: state.player.x, y: state.player.y, text: def.name.toUpperCase(), color: '#fde047' });
   state.pendingAudio.push('mutation');
@@ -17568,7 +17741,7 @@ export function performRitualLearnSkill(prev: TobGameState, npcId: string, skill
   if (prev.gameOver) return prev;
   const npcPrev = prev.enemies.find((e) => e.id === npcId);
   if (!npcPrev || !npcPrev.waterRitualDone || isHostileToPlayer(prev, npcPrev)) return prev;
-  if (prev.player.skills?.includes(skillId)) return prev;
+  if (!isSkillUnlockable(prev.player, skillId)) return prev;
 
   const rep = prev.factionRep[npcPrev.faction] ?? 0;
   if (rep < 100) {
@@ -17579,7 +17752,7 @@ export function performRitualLearnSkill(prev: TobGameState, npcId: string, skill
 
   const state = cloneForMutation(prev);
   state.factionRep[npcPrev.faction] = rep - 100;
-  state.player.skills = [...(state.player.skills ?? []), skillId];
+  grantSkill(state.player, skillId);
   pushLog(
     state,
     `${npcPrev.name} instructs you in ${SKILL_DEFS[skillId].name} through the water-bond (-100 rep)!`,
