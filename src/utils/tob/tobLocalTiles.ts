@@ -109,6 +109,7 @@ export type LocalTileLike = Pick<
   | 'isAscensionPylon'
   | 'fireTurns'
   | 'iceTurns'
+  | 'scorched'
 >;
 
 export interface LocalGroundItemInput {
@@ -2434,7 +2435,8 @@ export function resolveLocalTileDescriptor(
     return { cacheKey: `furrow|${variant & 3}|${visBit}`, category: 'furrow', mask: 0, diag: 0, variant: variant & 3 };
   }
   const ice = (tile.iceTurns ?? 0) > 0 ? 1 : 0;
-  return { cacheKey: `floor|${strataKey}|${variant}|${ice}|${visBit}`, category: 'floor', mask: 0, diag: 0, variant };
+  const ash = tile.scorched ? 1 : 0;
+  return { cacheKey: `floor|${strataKey}|${variant}|${ice}|${ash}|${visBit}`, category: 'floor', mask: 0, diag: 0, variant };
 }
 
 function rasterizeTileCanvas(
@@ -2626,7 +2628,19 @@ function rasterizeTileCanvas(
     return off;
   }
 
-  drawGroundBase(ctx, bp, desc.variant, isVisible);
+  if (tile.scorched) pxRect(ctx, c('#0e0c0a', isVisible), 0, 0, LOCAL_TILE_W, LOCAL_TILE_H);
+  else drawGroundBase(ctx, bp, desc.variant, isVisible);
+  if (tile.scorched) {
+    // Burned out: blackened ground, grey ash and a few charred stubs.
+    const ash = c('#4a4744', isVisible);
+    const char = c('#121110', isVisible);
+    const v = desc.variant;
+    pxRect(ctx, ash, 3 + (v % 5), 5, 3, 1);
+    pxRect(ctx, ash, 11 - (v % 4), 13, 4, 1);
+    pxRect(ctx, ash, 6 + (v % 3), 20, 3, 1);
+    pxRect(ctx, char, 15 - (v % 3), 7, 1, 3);
+    pxRect(ctx, char, 4 + (v % 4), 16, 1, 2);
+  }
   if ((tile.iceTurns ?? 0) > 0) {
     const frost = c('#67e8f9', isVisible);
     const frostDark = c('#0e7490', isVisible);

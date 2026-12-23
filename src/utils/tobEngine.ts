@@ -199,6 +199,7 @@ import {
 } from './tob/tobChrono';
 export type { SpaceTimeVortex };
 import { generateProceduralCodex } from './tob/tobLore';
+import { FIRE_SPREAD_AT, UNDERGROWTH_BIOMES, burnOut, getFuel, survivesFire } from './tob/tobFire';
 import { FIRST_ERRANDS, compassWord } from './tob/tobErrand';
 import {
   CONTRACT_ABANDON_REP,
@@ -1352,6 +1353,8 @@ export interface TileCell {
   container?: { loot: TobItem[]; opened?: boolean; owner?: ContainerOwner };
   /** True while a door stands open (kind 'floor') and can be shut again; false once it is smashed. */
   openDoor?: boolean;
+  /** Burned out (tobFire): ash that will not catch again. */
+  scorched?: boolean;
 }
 
 export interface Attributes {
@@ -12079,11 +12082,41 @@ function takeNpcTurn(state: TobGameState, npc: TobActor): void {
 }
 
 
+/** Whether bare ground here is dry undergrowth that burns (tobFire). */
+function isUndergrowthHere(state: TobGameState): boolean {
+  if (state.viewMode !== 'local' || state.depth !== 0) return false;
+  return UNDERGROWTH_BIOMES.has(state.overworld[owIdxOf(state.owX, state.owY)]?.biome ?? '');
+}
+
+/** A tile whose fuel is spent: what is left, and what of a container's contents comes through. */
+function burnOutTile(state: TobGameState, i: number, undergrowth: boolean): void {
+  const t = state.tiles[i];
+  const x = i % MAP_W;
+  const y = Math.floor(i / MAP_W);
+  const loot = t.container?.loot ?? [];
+  state.tiles[i] = burnOut(t, undergrowth);
+  if (loot.length === 0) return;
+  const kept = loot.filter(survivesFire);
+  for (const it of kept) state.groundItems.push({ ...it, x, y });
+  if (state.visible[i] === 1) {
+    pushLog(
+      state,
+      kept.length > 0
+        ? `The ${t.feature ?? 'store'} burns away; ${kept.map((it) => it.name).join(', ')} come${kept.length === 1 ? 's' : ''} through the fire.`
+        : `The ${t.feature ?? 'store'} burns away with everything in it.`,
+      'damage'
+    );
+  }
+}
+
 function tickChemistryAndStatuses(state: TobGameState): void {
   ensureBecomingNook(state);
+  const undergrowth = isUndergrowthHere(state);
 
-  // 1. Spread fire across oil & tick down burning tiles
+  // 1. Spread fire across oil (at once) and anything else that burns (on a clock), tick down burning tiles
   const newlyIgnited: number[] = [];
+  const catching = new Map<number, number>();
+  const burnedOut: number[] = [];
   for (let y = 0; y < MAP_H; y++) {
     for (let x = 0; x < MAP_W; x++) {
       const i = idxOf(x, y);
@@ -12114,9 +12147,19 @@ function tickChemistryAndStatuses(state: TobGameState): void {
           continue;
         }
         t.fireTurns = (t.fireTurns ?? 1) - 1;
+        if (t.fireTurns === FIRE_SPREAD_AT) {
+          for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            if (!inBounds(x + dx, y + dy)) continue;
+            const ni = idxOf(x + dx, y + dy);
+            const nt = state.tiles[ni];
+            const fuel = (nt.fireTurns ?? 0) > 0 ? 0 : getFuel(nt, undergrowth);
+            if (fuel > 0) catching.set(ni, fuel);
+          }
+        }
         if (t.fireTurns <= 0) {
           t.fireTurns = 0;
           if (t.liquid?.kind === 'oil') t.liquid = null;
+          if (getFuel(t, undergrowth) > 0) burnedOut.push(i);
         }
       } else if ((t.iceTurns ?? 0) > 0) {
         t.iceTurns = (t.iceTurns ?? 1) - 1;
@@ -12140,6 +12183,10 @@ function tickChemistryAndStatuses(state: TobGameState): void {
   for (const ni of newlyIgnited) {
     state.tiles[ni].fireTurns = 6;
   }
+  for (const [ni, fuel] of catching) {
+    if ((state.tiles[ni].fireTurns ?? 0) === 0) state.tiles[ni].fireTurns = fuel;
+  }
+  for (const i of burnedOut) burnOutTile(state, i, undergrowth);
 
   // 1b. Tick Temporal Fugue clones, Normality suppression, and Space-Time Vortices
   state.enemies = state.enemies.filter((e) => {
@@ -12369,6 +12416,11 @@ function tickChemistryAndStatuses(state: TobGameState): void {
       const bDmg = hasThermalGear(a) ? 1 : 3;
       a.hp -= bDmg;
       if (tile.liquid?.kind === 'oil') tile.fireTurns = Math.max(tile.fireTurns ?? 0, 6);
+      // A burning creature sets what it stands on alight, if it will burn.
+      else if ((tile.fireTurns ?? 0) === 0) {
+        const fuel = getFuel(tile, isUndergrowthHere(state));
+        if (fuel > 0) tile.fireTurns = fuel;
+      }
       if (a.isPlayer) {
         pushLog(state, bDmg === 1 ? 'Your insulation dampens the burn (-1 HP).' : 'You burn for 3 damage!', 'damage');
         triggerCustomMealEffect(state, 'on_fire_damage');
@@ -14759,6 +14811,7 @@ export function describeTile(state: TobGameState, x: number, y: number, includeS
   }
   if (tile.isBecomingNook) label = 'Becoming Nook (stand adjacent, N)';
   if ((tile.fireTurns ?? 0) > 0) label = `${label} (burning)`;
+  else if (tile.scorched) label = `${label} (scorched)`;
   else if ((tile.iceTurns ?? 0) > 0) label = `${label} (iced over)`;
   parts.push(label);
 

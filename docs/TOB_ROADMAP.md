@@ -226,3 +226,9 @@ Pass 2 of three. `docs/TOB_QUIRK_AUDIT.md` lists every verb against the systems 
 - **A host among its kind.** While the pilgrim pilots a dominated host, the host's own faction takes them for one of theirs until one of them is wronged (`isKinOfHost` in `areActorsHostile`); bumping kin trades places. Bosses and guardians are never fooled.
 - `scripts/check-tob-quirks.ts` (14 checks).
 
+## Qud-style quirk, batch 2: fire that travels (done)
+
+- `src/utils/tob/tobFire.ts` (pure, no RNG): `getFuel`, `burnOut`, `survivesFire`, `hasUndergrowth`. Jungle and grove surfaces have dry undergrowth on three ground tiles in four; wood burns anywhere. Fire spreads on a clock (`FIRE_SPREAD_AT`), about a tile every two turns, and a test fire burns about half a jungle zone's dry ground before it dies, leaving islands. Wet, frozen, paved and scorched tiles never catch.
+- Burned out: scorched ground (drawn black with ash), doors become doorways that cannot be shut, chests keep only fireproof contents (quest goods always). A burning creature lights the undergrowth under it; a quarry the fire kills counts for a hunt.
+- `scripts/check-tob-quirks.ts` now 33 checks.
+
