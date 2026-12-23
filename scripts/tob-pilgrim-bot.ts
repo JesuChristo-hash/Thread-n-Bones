@@ -745,6 +745,34 @@ export class Pilgrim {
   }
 
   /** Steps next to an actor and bumps it. */
+  /** A path to the charted, walkable tile nearest (x, y) that can be reached, other than where we stand. */
+  nearestChartedPath(
+    x: number,
+    y: number,
+  ): Array<{ x: number; y: number }> | null {
+    const { w } = E.getMapDims(this.s);
+    const p = this.s.player;
+    const near = this.s.tiles
+      .map((t, i) => ({ t, i, x: i % w, y: Math.floor(i / w) }))
+      .filter(
+        (c) =>
+          this.s.explored[c.i] === 1 &&
+          (E.isWalkableTile(c.t.kind) || c.t.kind === "door") &&
+          !(c.x === p.x && c.y === p.y),
+      )
+      .sort(
+        (a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y),
+      )
+      .slice(0, 12);
+    const here = Math.hypot(p.x - x, p.y - y);
+    for (const c of near) {
+      if (Math.hypot(c.x - x, c.y - y) >= here) break;
+      const path = E.getClickWalkPath(this.s, c.x, c.y);
+      if (path.length > 0) return path;
+    }
+    return null;
+  }
+
   bump(actorId: string): boolean {
     for (let i = 0; i < 300; i++) {
       const a = this.s.enemies.find((e) => e.id === actorId);
@@ -775,8 +803,26 @@ export class Pilgrim {
       if (!next) {
         // Not yet seen a way there: look around a little first.
         const { state, stuck } = E.performAutoExploreStep(this.s);
-        if (stuck || state === this.s) this.act(E.performWait);
-        else this.act(() => state);
+        if (!stuck && state !== this.s) {
+          this.act(() => state);
+          continue;
+        }
+        // Nothing left to explore that way (someone in the road, or they are indoors): head for the charted
+        // ground or door nearest them; a closed door opens when walked into.
+        const near = this.nearestChartedPath(a.x, a.y);
+        const n = near
+          ? near[0].x === this.s.player.x && near[0].y === this.s.player.y
+            ? near[1]
+            : near[0]
+          : undefined;
+        if (
+          !n ||
+          !this.act((s) =>
+            E.performMoveOrAttack(s, n.x - s.player.x, n.y - s.player.y),
+          )
+        )
+          this.act(E.performWait);
+        if (this.s.activeTalkNpcId) this.act(E.performEndTalk);
         continue;
       }
       this.act((s) =>

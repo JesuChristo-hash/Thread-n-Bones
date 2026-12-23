@@ -1675,6 +1675,8 @@ export interface TobQuest {
   baseline?: number;
   /** The lost thing or the pack has been put in its stratum. */
   placed?: boolean;
+  /** Times a hunt's den has been restocked after wildlife killed the quarry (at most HUNT_DEN_REFILLS). */
+  refills?: number;
   /** Standing with the Water Guild on completion (50 unless set). */
   rewardRep?: number;
   /** Left off the map by the pilgrim. */
@@ -6633,8 +6635,19 @@ function placeContractThings(state: TobGameState): void {
     if (q.placed || (q.kind !== 'fetch' && q.kind !== 'hunt')) continue;
     if (q.placeX !== state.owX || q.placeY !== state.owY || q.placeDepth !== state.depth) continue;
     const busy = new Set(state.enemies.map((e) => idxOf(e.x, e.y)));
-    const spots = getReachableFloor(state, state.player, busy).filter((i) => state.visible[i] !== 1);
+    let spots = getReachableFloor(state, state.player, busy).filter((i) => state.visible[i] !== 1);
     if (spots.length === 0) continue;
+    if (q.kind === 'hunt') {
+      // Nothing that cannot be driven off (a legendary, a boss, a guardian) may be camped by the den: a
+      // Legendary Silverback ate a whole pack of hounds before the pilgrim found them.
+      const tpl = ENEMY_TEMPLATES.find((t) => t.name === q.quarry);
+      const pack = { id: 'contract-pack', faction: tpl?.faction ?? 'beasts' } as TobActor;
+      const strong = state.enemies.filter(
+        (e) => (e.isLegendary || e.isBoss || e.isGuardian) && e.name !== q.quarry && areActorsHostile(pack, e, state.factionRep)
+      );
+      const clear = spots.filter((i) => strong.every((e) => Math.hypot(e.x - (i % MAP_W), e.y - Math.floor(i / MAP_W)) >= 10));
+      if (clear.length > 0) spots = clear;
+    }
     const at = spots[Math.floor(spots.length * (0.6 + nextRand(state) * 0.35))];
     const ax = at % MAP_W;
     const ay = Math.floor(at / MAP_W);
@@ -6643,13 +6656,23 @@ function placeContractThings(state: TobGameState): void {
     } else {
       const tpl = ENEMY_TEMPLATES.find((t) => t.name === q.quarry);
       if (!tpl) continue;
-      const need = Math.max(0, q.targetCount - q.progress);
+      // A restock tops the den up to what is still owed, counting the quarry still about.
+      const about = q.refills ? state.enemies.filter((e) => e.name === q.quarry).length : 0;
+      const need = Math.max(0, q.targetCount - q.progress - about);
       // The pack has driven off as many of the usual creatures, so the place is no more crowded for it.
       const ordinary = state.enemies.filter(
         (e) => !e.isMerchant && !e.isFollower && !e.isLegendary && !e.isBoss && !e.isDormantBody && e.name !== q.quarry &&
           isHostileToPlayer(state, e) && state.visible[idxOf(e.x, e.y)] !== 1
       );
-      const driven = new Set(ordinary.slice(0, need).map((e) => e.id));
+      // A pack that has taken a den has cleared it: anything near that would prey on it goes first (Banana
+      // Groves' roaming Sunder-Banana Trees ate whole packs of rats before the pilgrim arrived), then the
+      // nearest of the rest, as many as the pack is strong.
+      const pack = { id: 'contract-pack', faction: tpl.faction } as TobActor;
+      const fromDen = (e: TobActor) => Math.hypot(e.x - ax, e.y - ay);
+      const preys = (e: TobActor) => areActorsHostile(pack, e, state.factionRep);
+      const predators = ordinary.filter((e) => preys(e) && fromDen(e) <= 12);
+      const rest = ordinary.filter((e) => !predators.includes(e)).sort((a, b) => fromDen(a) - fromDen(b));
+      const driven = new Set([...predators, ...rest.slice(0, Math.max(0, need - predators.length))].map((e) => e.id));
       state.enemies = state.enemies.filter((e) => !driven.has(e.id));
       const den = [...spots].sort(
         (a, b) => Math.hypot((a % MAP_W) - ax, Math.floor(a / MAP_W) - ay) - Math.hypot((b % MAP_W) - ax, Math.floor(b / MAP_W) - ay)
@@ -6782,6 +6805,24 @@ function restoreLostCherub(state: TobGameState): void {
 /** The hottest and coldest a body gets: about 18 turns of burning, or 13 of freezing, once the source is gone. */
 export const BODY_TEMP_MAX = 240;
 export const BODY_TEMP_MIN = -120;
+
+/** How often a hunt's den restocks after something else killed the quarry. */
+const HUNT_DEN_REFILLS = 2;
+
+/**
+ * The quarry died at its den by another hand (a carnivorous tree, a rival pack): that kill is not the
+ * pilgrim's, so the den restocks out of sight, a couple of times at most, rather than leave the job
+ * unfinishable.
+ */
+function noteQuarryLostToWild(state: TobGameState, dead: TobActor): void {
+  if (state.viewMode !== 'local') return;
+  for (const q of getOpenContracts(state)) {
+    if (q.kind !== 'hunt' || !q.placed || q.progress >= q.targetCount || (q.refills ?? 0) >= HUNT_DEN_REFILLS) continue;
+    if (dead.name !== q.quarry) continue;
+    if (q.placeX !== state.owX || q.placeY !== state.owY || q.placeDepth !== state.depth) continue;
+    updateQuest(state, q.id, { placed: false, refills: (q.refills ?? 0) + 1 });
+  }
+}
 
 /** Counts a kill toward every hunt for that creature, wherever it fell. */
 function noteQuarryKill(state: TobGameState, dead: TobActor): void {
@@ -9473,6 +9514,7 @@ function handleEnemyDeath(state: TobGameState, enemy: TobActor, killer?: TobActo
     state.factionRep[enemy.faction] = standing - getKillRepCost(standing, Boolean(enemy.isLegendary));
     if (!enemy.isTemporalClone) noteQuarryKill(state, enemy);
   }
+  if (!creditedToPlayer && !enemy.isTemporalClone && !enemy.isFollower) noteQuarryLostToWild(state, enemy);
 
   if (isOathbreaking) {
     getPilotBody(state).oathbreaker = true;
