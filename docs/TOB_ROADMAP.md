@@ -232,3 +232,10 @@ Pass 2 of three. `docs/TOB_QUIRK_AUDIT.md` lists every verb against the systems 
 - Burned out: scorched ground (drawn black with ash), doors become doorways that cannot be shut, chests keep only fireproof contents (quest goods always). A burning creature lights the undergrowth under it; a quarry the fire kills counts for a hunt.
 - `scripts/check-tob-quirks.ts` now 33 checks.
 
+## Qud-style quirk, batch 3: feuds (done)
+
+- The wild already fought itself (beasts against apes in nearly every zone; about a quarter of a zone's creatures died to each other within 100 turns). What was missing was sapient war the pilgrim could walk into and take a side in.
+- `src/utils/tob/tobFeuds.ts` (pure, hash-only): `FEUDS`, `pickFeud`, `getFeudBandSize`, `getFeudAid`. `placeFeud` in `populateStratum` (after legendary promotion, never with an errand or in the Sanctum) sets two bands of two to four in sight of each other, clears the wildlife around their camps, and logs what the pilgrim hears. Standoff until the pilgrim is within 12 or their side draws blood; taking a side pays standing while the other band still stands.
+- Batches 4 to 7 reordered to the design note: water-ritual teaching, verb collisions, pickpocketing, corpses. Liquid mixing and trigger cooking stay out.
+- `scripts/check-tob-quirks.ts` now 48 checks.
+

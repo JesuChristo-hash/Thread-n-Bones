@@ -200,6 +200,7 @@ import {
 export type { SpaceTimeVortex };
 import { generateProceduralCodex } from './tob/tobLore';
 import { FIRE_SPREAD_AT, UNDERGROWTH_BIOMES, burnOut, getFuel, survivesFire } from './tob/tobFire';
+import { FEUD_WAKE_RANGE, feudRoll, getFeudAid, getFeudBandSize, getFeudLine, pickFeud } from './tob/tobFeuds';
 import { FIRST_ERRANDS, compassWord } from './tob/tobErrand';
 import {
   CONTRACT_ABANDON_REP,
@@ -1608,6 +1609,8 @@ export interface TobActor {
   bossPhase?: number;
   /** Carries an Act II part: always hostile to the pilgrim, whatever their standing, but not a boss. */
   isGuardian?: boolean;
+  /** Fights in a stratum's feud (tobFeuds): the rival side, and the feud's key in `state.feudAid`. */
+  feud?: { rival: FactionId; key: string; waiting?: boolean; heard?: string };
   /** The Cherub's telegraphed Gilded Reaping: the tiles it will strike, and the turn it raised the halberd. */
   windup?: { turn: number; tiles: number[] } | null;
   /** Cherub turns until it can raise the Gilded Reaping again. */
@@ -1753,6 +1756,8 @@ export interface TobGameState {
   shrinesInspected?: number;
   /** Codices read for the first time (they count toward rubbings contracts). */
   codicesRead?: number;
+  /** Standing each feud (by key) has paid the pilgrim for taking its side (tobFeuds). */
+  feudAid?: Record<string, number>;
   /** Phase 20: Sultans (by index) whose relic has been held and whose name is therefore known for good. */
   sultanNames?: number[];
   /** Phase 20: the Chrome Cherub is dead, and with it every Sanctum in Tob stands open. */
@@ -5975,6 +5980,7 @@ function populateStratum(
     );
   } else if (state.depth >= 1 && !isSpireSanctum) {
     maybePromoteLegendaryEnemy(state);
+    placeFeud(state, spawn, occupied);
   }
 
   if (isSpireSanctum) {
@@ -6656,6 +6662,81 @@ function createQuestItem(state: TobGameState, q: TobQuest, at?: { x: number; y: 
     description: q.itemDescription ?? '',
     ...at,
   };
+}
+
+/**
+ * Two rival bands already at war on this stratum (tobFeuds), set within sight of each other and well away
+ * from the pilgrim's arrival. Hash-chosen: no RNG, so the rest of the zone is as it would have been.
+ */
+function placeFeud(state: TobGameState, spawn: { x: number; y: number }, occupied: Set<number>): void {
+  const fighters = (f: FactionId) =>
+    ENEMY_TEMPLATES.filter(
+      (t) => t.faction === f && !t.isBoss && t.aiRole !== 'turret' && !isChromePyramid(t) && state.depth >= t.minDepth && state.depth <= t.maxDepth
+    );
+  const feud = pickFeud(state.seed, state.owX, state.owY, state.depth, (f) => fighters(f).length > 0);
+  if (!feud) return;
+  const roll = (salt: string) => feudRoll(state.seed, state.owX, state.owY, state.depth, salt);
+  const reach = getReachableFloor(state, spawn, occupied).filter(
+    (i) => Math.max(Math.abs((i % MAP_W) - spawn.x), Math.abs(Math.floor(i / MAP_W) - spawn.y)) >= 14
+  );
+  if (reach.length < 12) return;
+  const at = (i: number) => ({ x: i % MAP_W, y: Math.floor(i / MAP_W) });
+  const cheb = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+  // Two camps six to eight tiles apart with a clear line between them, so each side sees the other at once.
+  let camps: [number, number] | null = null;
+  const start = roll('camp') % reach.length;
+  for (let n = 0; n < Math.min(80, reach.length) && !camps; n++) {
+    const ia = reach[(start + n * 37) % reach.length];
+    const a = at(ia);
+    const ib = reach.find((j) => {
+      const d = cheb(a, at(j));
+      return d >= 6 && d <= 8 && hasTileLineOfSight(state.tiles, MAP_W, MAP_H, a.x, a.y, at(j).x, at(j).y, (t) => isOpaqueTile(t.kind));
+    });
+    if (ib !== undefined) camps = [ia, ib];
+  }
+  if (!camps) return;
+  const key = `${state.owX},${state.owY},${state.depth}`;
+  const free = new Set(reach.filter((i) => !occupied.has(i)));
+  // The fighting has scattered whatever usually lives by the camps.
+  const centres = camps.map(at);
+  state.enemies = state.enemies.filter(
+    (e) => e.isFollower || e.isMerchant || e.isLegendary || e.isBoss || e.isGuardian || centres.every((c) => cheb(c, e) > 5)
+  );
+  for (const [side, campIdx, rival, facing] of [
+    ['a', camps[0], feud.b, centres[1]],
+    ['b', camps[1], feud.a, centres[0]],
+  ] as const) {
+    const faction = side === 'a' ? feud.a : feud.b;
+    const pool = fighters(faction);
+    const c = at(campIdx);
+    const spots = [...free]
+      .filter((i) => cheb(c, at(i)) <= 2 && !state.enemies.some((e) => e.x === at(i).x && e.y === at(i).y))
+      .sort((i, j) => cheb(c, at(i)) - cheb(c, at(j)) || i - j);
+    const size = getFeudBandSize(state.seed, state.owX, state.owY, state.depth, side);
+    for (let k = 0; k < Math.min(size, spots.length); k++) {
+      const tpl = pool[roll(`member-${side}-${k}`) % pool.length];
+      const p = at(spots[k]);
+      const fighter = buildTemplateEnemy(state, tpl, p.x, p.y, Math.max(0, state.depth - tpl.minDepth));
+      fighter.aiState = 'hunting';
+      fighter.lastSeenPlayer = { x: facing.x, y: facing.y };
+      fighter.feud = { rival, key, waiting: true };
+      state.enemies.push(fighter);
+      occupied.add(spots[k]);
+      free.delete(spots[k]);
+    }
+  }
+  // Told once the pilgrim has arrived (announceFeud), not in the middle of the descent.
+  const first = state.enemies.find((e) => e.feud?.key === key);
+  if (first?.feud) first.feud.heard = getFeudLine(feud, (f) => getFactionDisplayName(f, state.sultans));
+}
+
+/** What the pilgrim hears of a feud on arriving: said once, after the arrival line. */
+function announceFeud(state: TobGameState): void {
+  for (const e of state.enemies) {
+    if (!e.feud?.heard) continue;
+    pushLog(state, e.feud.heard, 'combat');
+    e.feud = { ...e.feud, heard: undefined };
+  }
 }
 
 /**
@@ -8201,6 +8282,7 @@ function decodeSlateNearby(state: TobGameState): void {
 function checkQuestProgress(state: TobGameState): void {
   if (!state.quests) return;
   noteSultanNames(state);
+  announceFeud(state);
   placeContractThings(state);
   placeAct2Parts(state);
   restoreLostCherub(state);
@@ -9723,6 +9805,19 @@ function handleEnemyDeath(state: TobGameState, enemy: TobActor, killer?: TobActo
 
   if (!creditedToPlayer && killer && isObserved) {
     pushLog(state, `The ${killer.name} slays the ${enemy.name}!`, 'combat');
+  }
+
+  // Taking a side in a feud: the other band sees whose side you are on, while any of them still stand.
+  if (creditedToPlayer && enemy.feud && enemy.feud.rival !== 'player') {
+    const { rival, key } = enemy.feud;
+    const earned = state.feudAid?.[key] ?? 0;
+    const aid = getFeudAid(earned);
+    const witnesses = state.enemies.some((e) => e.hp > 0 && e.faction === rival && e.feud?.key === key);
+    if (aid > 0 && witnesses) {
+      state.factionRep[rival] = (state.factionRep[rival] ?? 0) + aid;
+      state.feudAid = { ...(state.feudAid ?? {}), [key]: earned + aid };
+      pushLog(state, `The ${getFactionDisplayName(rival, state.sultans)} saw whose side you took (+${aid} standing).`, 'info');
+    }
   }
 
   if (creditedToPlayer && !enemy.isFollower && enemy.faction !== 'player') {
@@ -11764,6 +11859,17 @@ function takeNpcTurn(state: TobGameState, npc: TobActor): void {
       handleEnemyDeath(state, npc);
       return;
     }
+  }
+
+  // A feud holds its standoff until the pilgrim comes near enough to see it, or someone draws blood.
+  if (npc.feud?.waiting) {
+    if (Math.max(Math.abs(npc.x - state.player.x), Math.abs(npc.y - state.player.y)) > FEUD_WAKE_RANGE && npc.hp >= npc.maxHp) {
+      npc.energy -= 100;
+      return;
+    }
+    const key = npc.feud.key;
+    for (const e of state.enemies) if (e.feud?.key === key) e.feud = { ...e.feud, waiting: false };
+    pushLog(state, 'The standoff breaks: the two bands fall on each other.', 'combat');
   }
 
   // Phase 12.3: traders idle at their stalls until provoked or until their faction turns on you.
@@ -14470,6 +14576,7 @@ export function performStairs(prev: TobGameState, direction: 'down' | 'up'): Tob
   if (migratingFollowers.length > 0) {
     pushLog(state, `Your retinue (${migratingFollowers.length}) follows you across the stairs.`, 'info');
   }
+  announceFeud(state);
   state.pendingAudio.push('stairs');
   return state;
 }

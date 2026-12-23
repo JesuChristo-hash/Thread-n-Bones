@@ -8,6 +8,8 @@
 import * as E from '../src/utils/tobEngine';
 import { areActorsHostile, isKinOfHost } from '../src/utils/tob/tobFactions';
 import { getFuel, survivesFire, UNDERGROWTH_FUEL } from '../src/utils/tob/tobFire';
+import { FEUD_AID_CAP, FEUD_AID_REP, FEUD_ODDS, FEUD_WAKE_RANGE, FEUDS, getFeudAid, pickFeud } from '../src/utils/tob/tobFeuds';
+import { getBaselinePairwiseStanding } from '../src/utils/tob/tobFactions';
 
 let passed = 0;
 function check(name: string, ok: boolean, detail = ''): void {
@@ -238,6 +240,103 @@ function lightAndWait(s: E.TobGameState, at: number, turns: number): E.TobGameSt
   for (let i = 0; i < 6; i++) s = E.performWait(s);
   check('the fire kills it', !s.enemies.some((e) => e.id === 'burning-beast'));
   check('...and the kill counts toward the hunt', (s.quests.find((q) => q.id === 'contract-fire')?.progress ?? 0) === 1);
+}
+
+// ---- Batch 3: feuds ----
+{
+  check('every feud pairs factions already at war', FEUDS.every((f) => getBaselinePairwiseStanding(f.a, f.b) < 0));
+  let found = 0, surface = 0, again = true;
+  for (let x = 0; x < 40; x++)
+    for (let d = 0; d < 7; d++) {
+      const f = pickFeud('FEUD-ODDS', x, x % 5, d, () => true);
+      if (f && d === 0) surface++;
+      if (f && d > 0) found++;
+      if (f?.id !== pickFeud('FEUD-ODDS', x, x % 5, d, () => true)?.id) again = false;
+    }
+  check('feuds are never on the surface', surface === 0);
+  check('about one stratum in five holds one', found > 240 / FEUD_ODDS / 2 && found < (240 / FEUD_ODDS) * 2, `${found} of 240`);
+  check('a place always has the same feud', again);
+  check('a feud pays standing up to its cap, then nothing', getFeudAid(0) === FEUD_AID_REP && getFeudAid(FEUD_AID_CAP - 3) === 3 && getFeudAid(FEUD_AID_CAP) === 0);
+}
+
+/** The first stratum (of a few seeds' wild tiles) that holds a feud, entered by the stairs. */
+function feudStratum(): E.TobGameState | null {
+  for (const seed of ['F1', 'F2', 'F3']) {
+    const s0 = E.createInitialTobState(seed, { ...E.DEFAULT_BUILD, playMode: 'roleplay' });
+    for (const t of s0.overworld.filter((o) => !o.settlementId && !o.landmarkId).filter((_, i) => i % 29 === 0).slice(0, 6)) {
+      let s = E.performEnterZone({ ...s0, viewMode: 'overworld', owX: t.x, owY: t.y } as E.TobGameState);
+      for (let d = 1; d <= 3; d++) {
+        const st = s.tiles.findIndex((c) => c.kind === 'stairs_down');
+        if (st < 0) break;
+        const { w } = E.getMapDims(s);
+        s = E.performStairs({ ...s, player: { ...s.player, x: st % w, y: Math.floor(st / w) } }, 'down');
+        if (s.enemies.some((e) => e.feud)) return s;
+      }
+    }
+  }
+  return null;
+}
+
+{
+  const arrived = feudStratum();
+  check('a feud is found within a few strata', arrived !== null);
+  if (arrived) {
+    const s0 = { ...arrived, player: { ...arrived.player, hp: 9999, maxHp: 9999 } };
+    const band = s0.enemies.filter((e) => e.feud);
+    const sides = [...new Set(band.map((e) => e.faction))];
+    const cheb = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+    check('two bands, two or more each, rivals of each other', sides.length === 2 && sides.every((f) => band.filter((e) => e.faction === f).length >= 2) &&
+      band.every((e) => e.feud!.rival !== e.faction && sides.includes(e.feud!.rival as typeof sides[number])));
+    check('...set well away from where the pilgrim arrives', band.every((e) => cheb(e, s0.player) > FEUD_WAKE_RANGE));
+    check('...and their arrival is heard', s0.logs.some((l) => /fighting|breaking|laying|settling|war here|sentence|salvaging/.test(l.text)));
+    const beast = { id: 'b', faction: 'beasts' as const, isPlayer: false, x: 0, y: 0, hp: 1 };
+    check('the wild leaves a standoff be', !areActorsHostile(beast, band[0], s0.factionRep) && !areActorsHostile(band[0], beast, s0.factionRep));
+
+    let waited = s0;
+    for (let i = 0; i < 30; i++) waited = { ...E.performWait(waited), player: { ...waited.player, hp: 9999 } };
+    const still = waited.enemies.filter((e) => e.feud);
+    check('with the pilgrim far off, the standoff holds', still.length === band.length && still.every((e) => e.hp === e.maxHp && e.feud!.waiting));
+
+    // Walk up (teleport) to the edge of hearing: the fight breaks and blood is drawn.
+    const { w } = E.getMapDims(waited);
+    const c = band[0];
+    const near = waited.tiles.findIndex((cell, i) => cell.kind === 'floor' && !cell.liquid && cheb({ x: i % w, y: Math.floor(i / w) }, c) === 10 &&
+      !waited.enemies.some((e) => e.x === i % w && e.y === Math.floor(i / w)));
+    let fight: E.TobGameState = { ...waited, player: { ...waited.player, x: near % w, y: Math.floor(near / w) } };
+    for (let i = 0; i < 30; i++) fight = { ...E.performWait(fight), player: { ...fight.player, hp: 9999 } };
+    const after = fight.enemies.filter((e) => e.feud);
+    check('the pilgrim near, the bands fall on each other', after.every((e) => !e.feud!.waiting) &&
+      (after.length < band.length || after.some((e) => e.hp < e.maxHp)), `${band.length} -> ${after.length}`);
+
+    // Taking a side: kill a member of one band while the other still stands.
+    const victim = band.find((e) => e.faction === sides[1])!;
+    const rival = sides[0];
+    let side: E.TobGameState = {
+      ...s0,
+      enemies: s0.enemies.map((e) => (e.id === victim.id ? { ...e, hp: 1, baseDV: -20, baseAV: 0, x: s0.player.x + 1, y: s0.player.y } : e)),
+    };
+    const tiles = side.tiles.slice();
+    tiles[side.player.y * w + side.player.x + 1] = { ...tiles[side.player.y * w + side.player.x + 1], kind: 'floor', liquid: null };
+    side = { ...side, tiles };
+    const before = side.factionRep[rival] ?? 0;
+    for (let i = 0; i < 20 && side.enemies.some((e) => e.id === victim.id); i++) {
+      side = E.performMoveOrAttack({ ...side, player: { ...side.player, hp: 9999 } }, 1, 0, true);
+    }
+    check('killing one side earns standing with the other', !side.enemies.some((e) => e.id === victim.id) && (side.factionRep[rival] ?? 0) - before === FEUD_AID_REP,
+      `${before} -> ${side.factionRep[rival]}`);
+    check('...and says so', side.logs.some((l) => /saw whose side you took/.test(l.text)));
+    // With the rival band gone, there is no one left to see it.
+    const noWitness: E.TobGameState = { ...side, enemies: side.enemies.filter((e) => e.faction !== rival) };
+    const victim2 = noWitness.enemies.find((e) => e.feud && e.faction === sides[1]);
+    if (victim2) {
+      let lone: E.TobGameState = { ...noWitness, enemies: noWitness.enemies.map((e) => (e.id === victim2.id ? { ...e, hp: 1, baseDV: -20, x: side.player.x + 1, y: side.player.y } : e)) };
+      const repBefore = lone.factionRep[rival] ?? 0;
+      for (let i = 0; i < 20 && lone.enemies.some((e) => e.id === victim2.id); i++) {
+        lone = E.performMoveOrAttack({ ...lone, player: { ...lone.player, hp: 9999 } }, 1, 0, true);
+      }
+      check('...but only while the other side still stands to see it', (lone.factionRep[rival] ?? 0) === repBefore);
+    }
+  }
 }
 
 console.log(`\nQuirks: ${passed} checks passed`);
