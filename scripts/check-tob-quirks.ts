@@ -18,7 +18,8 @@ import {
   BOND_BREAK_REP, DARK_SPOT_RANGE, DISTRACTED_SPOT_RANGE, EYELESS_SPOT_RANGE, PURSE_CAP, SPOT_RANGE,
   dealArchiveRubbings, dealSleepSpots, getLiftChance, getRoutine, getSpotRange, isQuietMissile, spreadNoise,
 } from '../src/utils/tob/tobStealth';
-import { ACT2_QUEST_ID, ACT2_STEP } from '../src/utils/tob/tobQuests';
+import { ACT2_QUEST_ID, ACT2_STEP, FOURTH_NAME_PRICE } from '../src/utils/tob/tobQuests';
+import { CHROME_WARMTH, SLATE_DECODE_INT, TEMPLAR_SNEER_CAP, TEMPLAR_SNEER_PER_MARK, TEMPLAR_TRUEKIN_WARMTH, canDecodeSlateAnywhere, getBodyRemark, getBodyStanding, getMindPullChance, getTalkDownChance, getVisibleMarks } from '../src/utils/tob/tobReactions';
 
 let passed = 0;
 function check(name: string, ok: boolean, detail = ''): void {
@@ -1158,6 +1159,140 @@ function clearAround(s: E.TobGameState, r: number, far: number): E.TobGameState 
     s.player.inventory.some((it) => it.id === 'act2-regulator') && g.hp > 0 && E.isHostileToPlayer(s, g));
   const hound = { ...ooze, id: 'guardian-act2-filter-heart', name: 'Marrowgrin the Chute-Stalker (Legendary Ossuary Hound)', faction: 'beasts' as E.FactionId };
   check('Marrowgrin keeps the Filter-Heart in its jaws: no pocket to pick', /jaws/.test(E.getLiftRefusal(s, hound) ?? ''));
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Batch 7: how people answer the pilgrim's body and mind.
+// ---------------------------------------------------------------------------------------------------------
+/** Tries one roll at a time from shifted RNG states until `ok` holds (each act has one honest roll). */
+function rollUntil(s: E.TobGameState, act: (t: E.TobGameState) => E.TobGameState, ok: (t: E.TobGameState) => boolean): E.TobGameState {
+  for (let k = 0; k < 40; k++) {
+    const r = act({ ...s, rngState: s.rngState + k * 7919 });
+    if (ok(r)) return r;
+  }
+  return act(s);
+}
+const withBody = (s: E.TobGameState, patch: Partial<E.TobActor>): E.TobGameState => ({ ...s, player: { ...s.player, cybernetic: null, installedCybernetics: [], ...patch } });
+
+// The rules.
+{
+  const body = (mutations: string[], disguised = false, implants: string[] = [], trueKin = false) => ({ mutations, implants, disguised, trueKin });
+  const mutant = ['horns', 'carapace', 'two_headed', 'photosynthetic_skin'];
+  check('a stranger sees horns, carapace, glowing skin and a second head', getVisibleMarks(body(mutant)).join(',') === 'second_head,horns,carapace,glowing_skin', getVisibleMarks(body(mutant)).join(','));
+  check('...a disguise hides what cloth hides, never the second head', getVisibleMarks(body(mutant, true)).join(',') === 'second_head');
+  check('...nor extra arms or wings', getVisibleMarks(body(['multiple_arms', 'wings'], true)).join(',') === 'extra_arms,wings');
+  check('...and chrome worn outside the skin shows; a coprocessor does not', getVisibleMarks(body([], true, ['equipment_rack'])).includes('chrome') && getVisibleMarks(body([], false, ['neural_coprocessor'])).length === 0);
+  check('Chrome Templars sneer at each visible mutation, to a floor', getBodyStanding('chrome_zealots', ['horns'], false) === -TEMPLAR_SNEER_PER_MARK &&
+    getBodyStanding('chrome_zealots', getVisibleMarks(body(mutant)), false) === -TEMPLAR_SNEER_CAP);
+  check('...warm to True Kin and to chrome', getBodyStanding('chrome_zealots', [], true) === TEMPLAR_TRUEKIN_WARMTH && getBodyStanding('chrome_zealots', ['chrome'], false) === CHROME_WARMTH);
+  check('...machines warm to chrome; the Guild does not care', getBodyStanding('robots', ['chrome'], false) === CHROME_WARMTH && getBodyStanding('merchants', ['second_head', 'horns'], false) === 0);
+  const r1 = getBodyRemark('S', { name: 'Exarch', faction: 'chrome_zealots' }, ['horns'], false);
+  check('a Templar remarks on a mutation, the same way every time', Boolean(r1) && r1 === getBodyRemark('S', { name: 'Exarch', faction: 'chrome_zealots' }, ['horns'], false));
+  check('...and nobody remarks on a plain body', getBodyRemark('S', { name: 'Hassan', faction: 'merchants' }, [], false) === null);
+  check('Will and Ego contests are clamped and rise with the stat', getMindPullChance(30, 16, 5, 3) > getMindPullChance(16, 16, 5, 3) && getMindPullChance(99, 1, 30, 1) === 0.9 && getTalkDownChance(1, 99, 1, 30) === 0.05);
+  check('Intelligence 24 or an implant reads the slate anywhere; 23 does not', canDecodeSlateAnywhere(SLATE_DECODE_INT, []) && !canDecodeSlateAnywhere(SLATE_DECODE_INT - 1, []) &&
+    canDecodeSlateAnywhere(10, ['neural_coprocessor']) && canDecodeSlateAnywhere(10, ['optical_bioscanner']));
+}
+
+// In town: remarks, standing, the telepath's trade, the Exarch's gate.
+{
+  const town = townOf('spindle_bazaar');
+  const plain = withBody(town.s, { mutations: [], mutationRanks: {}, genotype: 'mutant' });
+  const folk = plain.enemies.filter((e) => e.isMerchant && e.faction === 'merchants');
+  const twoHead = withBody(plain, { mutations: ['two_headed'] });
+  const remarks = folk.map((e) => E.getBodyRemarkFor(twoHead, e)).filter(Boolean);
+  check('townsfolk flinch at a second head (some of them)', remarks.length > 0 && remarks.length < folk.length, `${remarks.length}/${folk.length}`);
+  check('...and say nothing to a plain body', folk.every((e) => E.getBodyRemarkFor(plain, e) === null));
+  const horned = withBody(plain, { mutations: ['horns', 'two_headed'] });
+  check('a horned, two-headed pilgrim stands 60 lower with the Templars', E.getBodyStandingWith(horned, 'chrome_zealots') === -60);
+  const tabard = { ...E.createItemFromTemplate({ nextId: 9100 }, E.ITEM_TEMPLATES.find((t) => t.name === 'Templar Tabard')!), id: 'tabard' };
+  const disguised = { ...horned, player: { ...horned.player, bodyParts: horned.player.bodyParts.map((bp) => (bp.slot === 'body' && !bp.equipped ? { ...bp, equipped: tabard } : bp.slot === 'body' ? { ...bp, equipped: tabard } : bp)) } };
+  check('...in a tabard the horns are hidden, the second head is not', E.getBodyStandingWith(disguised, 'chrome_zealots') === -30, `${E.getBodyStandingWith(disguised, 'chrome_zealots')}`);
+  const trader = folk.find((e) => !E.isTownElder(plain, e))!;
+  const base = E.getTradeTerms(plain, trader);
+  const tele = E.getTradeTerms(withBody(plain, { mutations: ['clairvoyance'] }), trader);
+  check('a telepath hears the merchant\'s real floor: better terms both ways', tele.mindNudge > 0 && tele.buyMult < base.buyMult && tele.sellMult > base.sellMult, `${base.buyMult.toFixed(2)}/${base.sellMult.toFixed(2)} -> ${tele.buyMult.toFixed(2)}/${tele.sellMult.toFixed(2)}`);
+  check('...and still never buys low and sells high', tele.buyMult > tele.sellMult);
+  const exarch = plain.enemies.find((e) => E.getArtOffersFrom(plain, e).some((o) => o.art.id === 'rustless_hand'))!;
+  const atGate = (s: E.TobGameState) => ({
+    ...s,
+    factionRep: { ...s.factionRep, merchants: 400, chrome_zealots: 20 },
+    enemies: s.enemies.map((e) => (e.id === exarch.id ? { ...e, waterRitualDone: true } : e)),
+  });
+  const barOf = (s: E.TobGameState) => E.getArtOffersFrom(s, s.enemies.find((e) => e.id === exarch.id)!).find((o) => o.art.id === 'rustless_hand')!.bar;
+  check('the Exarch will set a plain pilgrim the trial', Boolean(exarch) && barOf(atGate(plain)) === null, `${barOf(atGate(plain))}`);
+  check('...but the Templars\' scorn of a horned, two-headed one bars it', /Templar/.test(barOf(atGate(horned)) ?? ''), `${barOf(atGate(horned))}`);
+  check('...and a tabard over the horns still leaves the second head showing', /Templar/.test(barOf(atGate(disguised)) ?? ''));
+  check('...while a single horn under the tabard passes', barOf(atGate(withBody(disguised, { mutations: ['horns'] }))) === null);
+}
+
+// The Ego talk-down.
+{
+  const town = townOf('oakhaven');
+  const fence = E.getTownFence(town.s)!;
+  const mark = town.s.enemies.find((e) => e.isMerchant && e.faction === 'merchants' && !e.npcService && !E.isTownElder(town.s, e) && e.id !== fence.id)!;
+  const base0 = emptyYard(town, [mark]);
+  const { x: px, y: py } = base0.player;
+  const sore = (s: E.TobGameState, patch: Partial<E.TobActor> = {}, ego = 30): E.TobGameState => ({
+    ...s,
+    player: { ...s.player, attrs: { ...s.player.attrs, ego } },
+    enemies: s.enemies.map((e) => (e.id === mark.id ? { ...e, x: px + 1, y: py, provoked: true, aiState: 'hunting', talkDownTried: false, talkDownOffered: false, hp: e.maxHp, ...patch } : e)),
+  });
+  const m = (s: E.TobGameState) => s.enemies.find((e) => e.id === mark.id)!;
+  const s = sore(base0);
+  check('someone provoked over a quarrel may be talked down', E.isHostileToPlayer(s, m(s)) && E.canTalkDown(s, m(s)));
+  check('...not once they are hurt', !E.canTalkDown(s, { ...m(s), hp: m(s).maxHp - 1 }));
+  check('...nor a beast, a boss or a companion', !E.canTalkDown(s, { ...m(s), faction: 'beasts', isMerchant: false }) && !E.canTalkDown(s, { ...m(s), isBoss: true }) && !E.canTalkDown(s, { ...m(s), isFollower: true }));
+  const bumped = E.performMoveOrAttack(s, 1, 0);
+  check('the first bump opens the card instead of striking', bumped.activeTalkNpcId === mark.id && m(bumped).hp === m(bumped).maxHp);
+  const again = E.performMoveOrAttack({ ...bumped, activeTalkNpcId: null }, 1, 0);
+  check('...the next bump strikes', again.activeTalkNpcId !== mark.id && (m(again)?.hp ?? 0) <= m(bumped).maxHp && again.logs.slice(-4).some((l) => /hit|miss|strike|fail/i.test(l.text)));
+  const calmed = rollUntil(bumped, (t) => E.performTalkDown(t, mark.id), (t) => !m(t).provoked);
+  check('a strong Ego talks them down: no longer hostile', !m(calmed).provoked && !E.isHostileToPlayer(calmed, m(calmed)), calmed.logs.slice(-1)[0]?.text);
+  const weak = sore(base0, {}, 1);
+  const failed = rollUntil(E.performMoveOrAttack(weak, 1, 0), (t) => E.performTalkDown(t, mark.id), (t) => Boolean(m(t).provoked));
+  check('...a weak one does not, and there is no second try', Boolean(m(failed).provoked) && !E.canTalkDown(failed, m(failed)) && failed.activeTalkNpcId === null);
+}
+
+// The telepath's pull, the slate read on the spot.
+{
+  const town = townOf('oakhaven');
+  const mark = town.s.enemies.find((e) => e.isMerchant && e.faction === 'merchants' && !e.npcService && !E.isTownElder(town.s, e))!;
+  const base0 = emptyYard(town, [mark]);
+  const { x: px, y: py } = base0.player;
+  const mind = (s: E.TobGameState, wil: number, mutations: E.MutationId[] = ['clairvoyance']): E.TobGameState => ({
+    ...s,
+    quests: [...s.quests.filter((q) => q.kind !== 'act2'), act2At(ACT2_STEP.NAME)],
+    fourthNameKnown: false,
+    player: { ...s.player, mutations, attrs: { ...s.player.attrs, wil } },
+    enemies: s.enemies.map((e) => (e.id === mark.id ? { ...e, x: px + 1, y: py, mindPulled: false } : e)),
+  });
+  const m = (s: E.TobGameState) => s.enemies.find((e) => e.id === mark.id)!;
+  check('without a telepath\'s gift the choice is hidden', E.getMindPullRefusal(mind(base0, 30, []), mark) === 'Not now');
+  check('...with it, anyone with a mind may be read while Act II asks', E.getMindPullRefusal(mind(base0, 30), m(mind(base0, 30))) === null);
+  check('...but not once the Name is known', E.getMindPullRefusal({ ...mind(base0, 30), fourthNameKnown: true }, mark) === 'Not now');
+  const strong = mind(base0, 40);
+  const pulled = rollUntil(strong, (t) => E.performPullFourthName(t, mark.id), (t) => Boolean(t.fourthNameKnown));
+  check('telepath-pulls-name: a strong Will draws the Fourth Name out', Boolean(pulled.fourthNameKnown) && pulled.fourthNamePath === 'pulled' && !m(pulled).provoked);
+  const weak = mind(base0, 1);
+  const zealots = weak.factionRep.zealots ?? 0;
+  const shut = rollUntil(weak, (t) => E.performPullFourthName(t, mark.id), (t) => !t.fourthNameKnown);
+  check('...a weak one is felt: they turn on you, and the Zealots hear', !shut.fourthNameKnown && Boolean(m(shut).provoked) && (shut.factionRep.zealots ?? 0) === zealots - FOURTH_NAME_PRICE.zealotRep);
+  check('...and that mind stays shut', E.getMindPullRefusal({ ...shut, enemies: shut.enemies.map((e) => (e.id === mark.id ? { ...e, provoked: false, aiState: 'idle' } : e)) }, { ...m(shut), provoked: false }) === 'Their mind is shut to you');
+
+  const slate = { id: 'act2-fourth-slate', name: 'Fourth-Reign Slate', kind: 'relic', glyph: '=', color: '#94a3b8', valueDrams: 0, weight: 1, description: '', questId: ACT2_QUEST_ID } as E.TobItem;
+  const withSlate = (int: number, implants: E.CyberneticId[] = []) => ({
+    ...mind(base0, 16, []),
+    player: { ...mind(base0, 16, []).player, cybernetic: null, installedCybernetics: implants, attrs: { ...base0.player.attrs, int }, inventory: [...base0.player.inventory, slate] },
+  });
+  check('an ordinary mind cannot read the slate away from a shrine', !E.performWait(withSlate(18)).fourthNameKnown);
+  const sharp = E.performWait(withSlate(24));
+  check('int-decodes-slate: Intelligence 24 reads it where it stands', Boolean(sharp.fourthNameKnown) && sharp.fourthNamePath === 'slate');
+  check('...so does a coprocessor in a duller head', Boolean(E.performWait(withSlate(12, ['neural_coprocessor'])).fourthNameKnown));
+  const hidden = { ...slate, unidentified: true, unidentifiedName: 'Salt-Crusted Tablet' } as E.TobItem;
+  const keen = { ...withSlate(20), player: { ...withSlate(20).player, inventory: [...base0.player.inventory, hidden] } };
+  const looked = rollUntil(keen, (t) => E.performExamineItem(t, slate.id), (t) => !t.player.inventory.find((i) => i.id === slate.id)?.unidentified);
+  check('a keen mind (INT 18+) that identifies the slate sees how near it came', looked.logs.some((l) => /almost follow it yourself/.test(l.text)) && !looked.fourthNameKnown);
 }
 
 console.log(`\nQuirks: ${passed} checks passed`);

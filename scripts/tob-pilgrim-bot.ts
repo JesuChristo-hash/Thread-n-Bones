@@ -807,7 +807,34 @@ export class Pilgrim {
     return null;
   }
 
+  /** A charted doorway near (x, y) not yet tried: someone abed indoors is reached through their door. */
+  doorPathNear(x: number, y: number, tried: Set<number>): Array<{ x: number; y: number }> | null {
+    const { w } = E.getMapDims(this.s);
+    const p = this.s.player;
+    const doors = this.s.tiles
+      .map((t, i) => ({ t, i, x: i % w, y: Math.floor(i / w) }))
+      .filter(
+        (c) =>
+          this.s.explored[c.i] === 1 &&
+          (c.t.kind === "door" || Boolean(c.t.openDoor)) &&
+          !tried.has(c.i) &&
+          Math.max(Math.abs(c.x - x), Math.abs(c.y - y)) <= 8,
+      )
+      .sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y));
+    for (const c of doors) {
+      if (c.x === p.x && c.y === p.y) {
+        tried.add(c.i);
+        continue;
+      }
+      const path = E.getClickWalkPath(this.s, c.x, c.y);
+      if (path.length > 0) return path;
+      tried.add(c.i);
+    }
+    return null;
+  }
+
   bump(actorId: string): boolean {
+    const triedDoors = new Set<number>();
     for (let i = 0; i < 300; i++) {
       const a = this.s.enemies.find((e) => e.id === actorId);
       if (!a) return false;
@@ -835,6 +862,13 @@ export class Pilgrim {
           : path[0]
         : undefined;
       if (!next) {
+        // Someone abed behind a door: go through the door (standing in it charts the room).
+        const door = a.asleep ? this.doorPathNear(a.x, a.y, triedDoors) : null;
+        const dn = door ? (door[0].x === this.s.player.x && door[0].y === this.s.player.y ? door[1] : door[0]) : undefined;
+        if (dn && this.act((s) => E.performMoveOrAttack(s, dn.x - s.player.x, dn.y - s.player.y))) {
+          if (this.s.activeTalkNpcId) this.act(E.performEndTalk);
+          continue;
+        }
         // Not yet seen a way there: look around a little first.
         const { state, stuck } = E.performAutoExploreStep(this.s);
         if (!stuck && state !== this.s) {

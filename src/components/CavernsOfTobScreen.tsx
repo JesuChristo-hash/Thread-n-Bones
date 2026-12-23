@@ -65,6 +65,7 @@ import {
   idxOf,
   inBounds,
   isHostileToPlayer,
+  canTalkDown,
   getCrimeRecord,
   isPlayerOathbreaker,
   LiquidKind,
@@ -4556,7 +4557,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   // Phase 23: the dialogue card and container window, each only while its subject is still there.
   const talkNpc =
     game.activeTalkNpcId && !game.activeTradeNpcId
-      ? game.enemies.find((e) => e.id === game.activeTalkNpcId && e.hp > 0 && !isHostileToPlayer(game, e)) ?? null
+      ? game.enemies.find((e) => e.id === game.activeTalkNpcId && e.hp > 0 && (!isHostileToPlayer(game, e) || canTalkDown(game, e))) ?? null
       : null;
   const openBox = getOpenContainer(game);
   // Drop staged ids whose item has since left either side (services, rituals).
@@ -6531,7 +6532,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
               `Ego modifier ${terms.egoMod >= 0 ? '+' : ''}${terms.egoMod} · ` +
               `Reputation ${terms.rep} (${signedPct(terms.repNudge)}) · ` +
               `Water-Sib ${terms.sibNudge > 0 ? signedPct(terms.sibNudge) : 'not bonded'}` +
-              (terms.oathbreakerPenalty > 0 ? ` · Oathbreaker ${signedPct(-terms.oathbreakerPenalty)}` : '');
+              (terms.oathbreakerPenalty > 0 ? ` · Oathbreaker ${signedPct(-terms.oathbreakerPenalty)}` : '') +
+              (terms.mindNudge > 0 ? ` · Their real floor, heard ${signedPct(terms.mindNudge)}` : '');
             const sellLabel = (it: TobItem) => (it.unidentified ? it.unidentifiedName || 'Strange Artifact' : it.name);
             const tradeGoodBadge = (
               <span className="px-1 border border-[#fde047]/60 bg-[#262009] text-[9px] font-bold uppercase text-[#fef08a] shrink-0">

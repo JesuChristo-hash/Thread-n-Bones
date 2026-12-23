@@ -239,6 +239,20 @@ import {
   spreadNoise,
   type Routine,
 } from './tob/tobStealth';
+import {
+  type BodyLike,
+  type BodyMark,
+  MIND_TRADE_NUDGE,
+  SLATE_NOTE_INT,
+  SLATE_DECODE_INT,
+  canDecodeSlateAnywhere,
+  getBodyRemark,
+  getBodyStanding,
+  getMindPullChance,
+  getTalkDownChance,
+  getVisibleMarks,
+  readsMinds,
+} from './tob/tobReactions';
 import { getCurriculum, getTeachLine, type Lesson, type TeachSchematic, type Teacher } from './tob/tobTeaching';
 import { FEUD_WAKE_RANGE, feudRoll, getFeudAid, getFeudBandSize, getFeudLine, pickFeud } from './tob/tobFeuds';
 import { FIRST_ERRANDS, compassWord } from './tob/tobErrand';
@@ -1681,6 +1695,12 @@ export interface TobActor {
   purseLifted?: boolean;
   /** A water-bond broken by a caught hand: they will never pour for the pilgrim again. */
   bondBroken?: boolean;
+  /** Quirk batch 7: the pilgrim has tried once to talk this provoked person down. */
+  talkDownTried?: boolean;
+  /** Quirk batch 7: the standoff card has opened once for them; after that a bump strikes. */
+  talkDownOffered?: boolean;
+  /** Quirk batch 7: the pilgrim has reached into this mind once for the Fourth Name. */
+  mindPulled?: boolean;
   /** A score to settle with this actor id, stronger than any standing (areActorsHostile). */
   grudgeId?: string;
   /** Quirk batch 5: provoked by a crime done in this host's body; forgiven when the pilgrim goes home. */
@@ -8470,8 +8490,157 @@ export function isSlateReadingSpot(state: TobGameState): boolean {
 function decodeSlateNearby(state: TobGameState): void {
   if (state.fourthNameKnown) return;
   const slate = state.player.inventory.find((i) => i.id === 'act2-fourth-slate');
-  if (!slate || slate.unidentified || !isSlateReadingSpot(state)) return;
-  unlockFourthName(state, 'In a Sultan’s presence the Fourth-Reign Slate wakes: its cipher unfolds, and the Fourth Sultan’s name is yours!', 'slate');
+  if (!slate || slate.unidentified) return;
+  if (isSlateReadingSpot(state)) {
+    unlockFourthName(state, 'In a Sultan’s presence the Fourth-Reign Slate wakes: its cipher unfolds, and the Fourth Sultan’s name is yours!', 'slate');
+  } else if (canReadSlateHere(state)) {
+    // Quirk batch 7: a sharp enough mind, or chrome that reads glyphs, needs no Sultan to wake it.
+    unlockFourthName(state, 'You need no Sultan to wake it: row by row you walk the cipher yourself, and the Fourth Sultan’s name is yours!', 'slate');
+  }
+}
+
+/** Quirk batch 7: Intelligence 24, or a coprocessor or bioscanner, reads the slate anywhere. Render-safe. */
+export function canReadSlateHere(state: TobGameState): boolean {
+  return canDecodeSlateAnywhere(getActorEffectiveInt(state.player), getPilgrimImplants(state.player));
+}
+
+function getPilgrimImplants(p: TobActor): CyberneticId[] {
+  return [...new Set([...(p.installedCybernetics ?? []), ...(p.cybernetic ? [p.cybernetic] : [])])];
+}
+
+/** Quirk batch 7: the body a stranger sees: the host's while dominating. */
+function getPilgrimBodyLike(state: TobGameState): BodyLike {
+  const p = state.player;
+  return {
+    mutations: p.mutations ?? [],
+    implants: getPilgrimImplants(p),
+    disguised: (p.bodyParts ?? []).some((bp) => !bp.severed && Boolean(bp.equipped?.disguiseFaction)),
+    trueKin: p.genotype === 'truekin',
+  };
+}
+
+/** What strangers see of the pilgrim's body. Render-safe. */
+export function getPilgrimMarks(state: TobGameState): BodyMark[] {
+  return getVisibleMarks(getPilgrimBodyLike(state));
+}
+
+/** How a faction's standing bends for the body in front of them, where they choose how to deal with you. Render-safe. */
+export function getBodyStandingWith(state: TobGameState, faction: FactionId): number {
+  const body = getPilgrimBodyLike(state);
+  return getBodyStanding(faction, getVisibleMarks(body), body.trueKin);
+}
+
+function withBodyStanding(state: TobGameState, rep: Record<FactionId, number>): Record<FactionId, number> {
+  const out = { ...rep };
+  for (const f of ['chrome_zealots', 'robots'] as FactionId[]) out[f] = (out[f] ?? 0) + getBodyStandingWith(state, f);
+  return out;
+}
+
+/** A remark on the pilgrim's body from this speaker, or null. Render-safe (a hash, never the RNG). */
+export function getBodyRemarkFor(state: TobGameState, npc: TobActor): string | null {
+  if (npc.isFollower || npc.isBoss || npc.provoked) return null;
+  const body = getPilgrimBodyLike(state);
+  return getBodyRemark(state.seed, npc, getVisibleMarks(body), body.trueKin);
+}
+
+/** A mental mutation that hears thoughts (beguiling, domination, sunder mind, clairvoyance, mental mirror). */
+export function pilgrimReadsMinds(state: TobGameState): boolean {
+  return readsMinds(state.player.mutations ?? []);
+}
+
+/** Anyone with a mind to read or a temper to cool: not a beast, insect, machine, hive or ooze. */
+function hasTalkingMind(npc: TobActor): boolean {
+  return !POCKETLESS.has(npc.faction) && npc.faction !== 'oozes' && !npc.isBoss && !npc.isGuardian && !npc.isFollower;
+}
+
+/**
+ * Quirk batch 7: someone who turned on the pilgrim over a quarrel, not by nature, may be talked down,
+ * once, before blood is drawn. A bump opens the card instead of a blow. Render-safe.
+ */
+export function canTalkDown(state: TobGameState, npc: TobActor): boolean {
+  if (!npc.provoked || npc.talkDownTried || npc.hp < npc.maxHp || !hasTalkingMind(npc) || npc.isDormantBody) return false;
+  const calm = { ...npc, provoked: false, grudgeId: undefined };
+  return !areActorsHostile(state.player, calm, buildEffectiveFactionRep(state.factionRep, state.player, state.sultans));
+}
+
+/** Ego against their Willpower, and the levels between you. Render-safe. */
+export function getTalkDownOdds(state: TobGameState, npc: TobActor): number {
+  return getTalkDownChance(getActorEffectiveEgo(state.player), getActorEffectiveWil(npc), state.player.level, npc.level ?? 1);
+}
+
+export function performTalkDown(prev: TobGameState, npcId: string): TobGameState {
+  const before = prev.enemies.find((e) => e.id === npcId);
+  if (prev.gameOver || !before || !canTalkDown(prev, before)) return prev;
+  const state = cloneForMutation(prev);
+  const npc = state.enemies.find((e) => e.id === npcId)!;
+  const odds = getTalkDownOdds(state, npc);
+  const pct = Math.round(odds * 100);
+  npc.talkDownTried = true;
+  if (nextRand(state) < odds) {
+    npc.provoked = false;
+    npc.aiState = 'idle';
+    npc.lastSeenPlayer = null;
+    if (state.lockedTargetId === npc.id) state.lockedTargetId = null;
+    pushLog(state, `You hold ${npc.name}’s eye and talk them down (Ego, ${pct}%). "...Fine. Keep your hands where I can see them."`, 'water');
+    state.recentPopups.push({ x: npc.x, y: npc.y, text: 'TALKED DOWN', color: '#fde68a' });
+  } else {
+    state.activeTalkNpcId = null;
+    pushLog(state, `${npc.name} will not hear a word of it (Ego, ${pct}%).`, 'damage');
+    state.recentPopups.push({ x: npc.x, y: npc.y, text: 'UNMOVED', color: '#f87171' });
+  }
+  state.player.energy -= 100;
+  advanceScheduler(state);
+  return state;
+}
+
+/**
+ * Quirk batch 7: a telepath may reach into anyone with a mind for the Fourth Name, once each, while Act II
+ * asks for it. 'Not now' hides the choice. Render-safe.
+ */
+export function getMindPullRefusal(state: TobGameState, npc: TobActor): string | null {
+  const act2 = state.quests?.find((q) => q.kind === 'act2' && !q.completed);
+  if (!act2 || act2.progress !== ACT2_STEP.NAME || state.fourthNameKnown) return 'Not now';
+  if (!pilgrimReadsMinds(state) || !hasTalkingMind(npc) || isHostileToPlayer(state, npc)) return 'Not now';
+  if (npc.mindPulled) return 'Their mind is shut to you';
+  return null;
+}
+
+/** Your Willpower against theirs. Render-safe. */
+export function getMindPullOdds(state: TobGameState, npc: TobActor): number {
+  return getMindPullChance(getActorEffectiveWil(state.player), getActorEffectiveWil(npc), state.player.level, npc.level ?? 1);
+}
+
+export function performPullFourthName(prev: TobGameState, npcId: string): TobGameState {
+  const before = prev.enemies.find((e) => e.id === npcId);
+  if (prev.gameOver || !before) return prev;
+  const refusal = getMindPullRefusal(prev, before);
+  if (refusal) {
+    if (refusal === 'Not now') return prev;
+    const s = cloneForMutation(prev);
+    pushLog(s, `${before.name}: ${refusal.toLowerCase()}.`, 'info');
+    return s;
+  }
+  const state = cloneForMutation(prev);
+  const npc = state.enemies.find((e) => e.id === npcId)!;
+  const odds = getMindPullOdds(state, npc);
+  const pct = Math.round(odds * 100);
+  npc.mindPulled = true;
+  if (nextRand(state) < odds) {
+    unlockFourthName(state, `You slip past ${npc.name}’s words into the quiet behind them (Will, ${pct}%). The Fourth Sultan’s name is lying there, unguarded, and now it is yours!`, 'pulled');
+    state.pendingAudio.push('mutation');
+  } else {
+    state.factionRep.zealots = (state.factionRep.zealots ?? 0) - FOURTH_NAME_PRICE.zealotRep;
+    provokeActor(state, npc);
+    pushLog(
+      state,
+      `${npc.name} feels you in their head and wrenches free (Will, ${pct}%). They turn on you, and somewhere the Zealots of the Spire hear of a mind forced (-${FOURTH_NAME_PRICE.zealotRep} Zealot rep).`,
+      'damage'
+    );
+    state.recentPopups.push({ x: npc.x, y: npc.y, text: 'MIND SHUT', color: '#f87171' });
+  }
+  state.player.energy -= 100;
+  advanceScheduler(state);
+  return state;
 }
 
 function checkQuestProgress(state: TobGameState): void {
@@ -11464,11 +11633,14 @@ export function getTradeTerms(state: TobGameState, npc: TobActor): TradeTerms {
   const faction: FactionId = npc.faction === 'player' ? 'merchants' : npc.faction;
   // Quirk batch 5: speaking through a host, its own kind deal with one of their own, not with the pilgrim.
   const kin = Boolean(state.domination) && isKinOfHost(state.player, npc);
+  // Quirk batch 7: what they make of the body in front of them, and a telepath hearing their real floor.
+  const seen = (effRep[faction] ?? 0) + getBodyStandingWith(state, faction);
   return computeTradeTerms(
     attrMod(getActorEffectiveEgo(state.player)),
-    kin ? Math.max(effRep[faction] ?? 0, KIN_TRADE_REP) : effRep[faction] ?? 0,
+    kin ? Math.max(seen, KIN_TRADE_REP) : seen,
     Boolean(npc.waterRitualDone),
-    !kin && getPilotBody(state).oathbreaker ? OATHBREAKER_TRADE_PENALTY : 0
+    !kin && getPilotBody(state).oathbreaker ? OATHBREAKER_TRADE_PENALTY : 0,
+    pilgrimReadsMinds(state) ? MIND_TRADE_NUDGE : 0
   );
 }
 
@@ -13800,6 +13972,14 @@ export function performMoveOrAttack(
         groggy ? `${occupant.name} startles awake and blinks at you: "Mm? At this hour? ...Speak, then."` : `${occupant.name}: "Live and drink, pilgrim."`,
         'water'
       );
+      return state;
+    }
+    // Quirk batch 7: one who turned on you over a quarrel may yet be talked down: the first bump opens the card.
+    if (!forceAttack && !occupant.talkDownOffered && canTalkDown(state, occupant)) {
+      occupant.talkDownOffered = true;
+      state.activeTalkNpcId = occupant.id;
+      state.activeTradeNpcId = null;
+      pushLog(state, `${occupant.name} squares up to you, but has not struck yet. There may still be words for this.`, 'info');
       return state;
     }
     if (forceAttack && (occupant.isFollower || !isHostileToPlayer(state, occupant))) {
@@ -16500,7 +16680,17 @@ export function performExamineItem(prev: TobGameState, itemId: string): TobGameS
       'mutation'
     );
     if (target.id === 'act2-fourth-slate' && !state.fourthNameKnown) {
-      pushLog(state, 'The cipher is legible now, but it is keyed to a Sultan’s presence: carry the slate to a Sultan Shrine or a Becoming Nook and it will read.', 'mutation');
+      if (!canReadSlateHere(state)) {
+        pushLog(state, 'The cipher is legible now, but it is keyed to a Sultan’s presence: carry the slate to a Sultan Shrine or a Becoming Nook and it will read.', 'mutation');
+        // Quirk batch 7: a keen mind sees how near it came.
+        if (getActorEffectiveInt(state.player) >= SLATE_NOTE_INT) {
+          pushLog(
+            state,
+            `You can almost follow it yourself: the rows repeat in fours, a liturgy one turn of thought from plain. A mind of Intelligence ${SLATE_DECODE_INT}, or a coprocessor or bioscanner, would read it anywhere.`,
+            'mutation'
+          );
+        }
+      }
       decodeSlateNearby(state);
     }
     state.pendingAudio.push('mutation');
@@ -19892,7 +20082,7 @@ export function isHostKin(state: TobGameState, npc: TobActor): boolean {
 
 /** The standing a seller weighs: the pilgrim's, or kin standing for a host of their own kind. */
 function getSellerStanding(state: TobGameState, npc: TobActor): number {
-  const rep = state.factionRep[npc.faction] ?? 0;
+  const rep = (state.factionRep[npc.faction] ?? 0) + getBodyStandingWith(state, npc.faction);
   return isHostKin(state, npc) ? Math.max(rep, KIN_TRADE_REP) : rep;
 }
 
@@ -19959,7 +20149,7 @@ export function getArtOffersFrom(state: TobGameState, npc: TobActor): ArtOffer[]
   return arts.map((art) => {
     if (hasArt(state.player, art.id)) return { art, status: 'known', bar: 'You know it' };
     const trial = state.quests.find((q) => q.kind === 'trial' && q.artId === art.id);
-    const standingBar = getArtStandingBar(art, state.factionRep, (f) => getFactionDisplayName(f, state.sultans));
+    const standingBar = getArtStandingBar(art, withBodyStanding(state, state.factionRep), (f) => getFactionDisplayName(f, state.sultans));
     const notSib = !npc.waterRitualDone ? 'Share water first' : isHostileToPlayer(state, npc) ? 'They will not teach you' : null;
     if (!trial) return { art, status: 'ask', bar: notSib ?? standingBar };
     if (!trial.completed) return { art, status: 'trial', bar: `Trial ${trial.progress}/${trial.targetCount}`, trial };

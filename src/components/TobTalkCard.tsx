@@ -47,6 +47,14 @@ import {
   performRitualBuyFourthName,
   getFourthNameRefusal,
   isHostKin,
+  canTalkDown,
+  getTalkDownOdds,
+  performTalkDown,
+  getMindPullRefusal,
+  getMindPullOdds,
+  performPullFourthName,
+  getBodyRemarkFor,
+  pilgrimReadsMinds,
   performRitualLearnSkill,
   performRitualRecruit,
   performRitualShareLore,
@@ -122,13 +130,27 @@ export const TobTalkCard: React.FC<Props> = ({ game, npc, applyUpdate, onClose, 
   const lessons = getLessonsFrom(game, npc);
   const arts = getArtOffersFrom(game, npc);
 
+  // Quirk batch 7: a telepath may reach for the Fourth Name while Act II asks for it, in the advice slot
+  // (the card keeps its six), and anyone who turned on you over a quarrel gets a standoff instead.
+  const pull = getMindPullRefusal(game, npc);
+  const standoff = canTalkDown(game, npc);
+  const remark = standoff ? null : getBodyRemarkFor(game, npc);
   const main: Choice[] = [
-    {
-      key: 'talk',
-      label: advice ? 'Ask for advice' : 'Ask about these parts',
-      color: '#fde68a',
-      run: () => setSaid(advice ?? getCreatureLore(npc.name, npc.faction, npc.isMerchant)),
-    },
+    pull !== 'Not now'
+      ? {
+          key: 'pull',
+          label: 'Reach into their mind for the Fourth Name',
+          note: `Will ${Math.round(getMindPullOdds(game, npc) * 100)}% · fail: hostile, -${FOURTH_NAME_PRICE.zealotRep} Zealots`,
+          bar: pull,
+          color: '#c4b5fd',
+          run: () => applyUpdate((prev) => performPullFourthName(prev, id)),
+        }
+      : {
+          key: 'talk',
+          label: advice ? 'Ask for advice' : 'Ask about these parts',
+          color: '#fde68a',
+          run: () => setSaid(advice ?? getCreatureLore(npc.name, npc.faction, npc.isMerchant)),
+        },
   ];
   const mainQuest = (game.quests ?? []).find((q) => q.kind === 'main');
   if (mainQuest && !mainQuest.completed && isTownElder(game, npc)) {
@@ -211,7 +233,7 @@ export const TobTalkCard: React.FC<Props> = ({ game, npc, applyUpdate, onClose, 
     main.push({ key: 'past', label: 'Step past them', note: 'one step', color: '#9ab7be', run: () => applyUpdate((prev) => performStepPast(prev, id)) });
   }
   if (canTradeWith(game, npc)) {
-    main.push({ key: 'trade', label: 'Trade', note: `they hold ${npc.waterDrams ?? 0} dr`, color: '#4ade80', run: () => applyUpdate((prev) => performOpenTrade(prev, id)) });
+    main.push({ key: 'trade', label: 'Trade', note: `they hold ${npc.waterDrams ?? 0} dr${pilgrimReadsMinds(game) ? ' · you hear their real floor' : ''}`, color: '#4ade80', run: () => applyUpdate((prev) => performOpenTrade(prev, id)) });
   }
 
   const ritual: Choice[] = [
@@ -286,7 +308,16 @@ export const TobTalkCard: React.FC<Props> = ({ game, npc, applyUpdate, onClose, 
     });
   }
 
-  const choices = (view === 'main' ? main : view === 'teach' ? teach : ritual).slice(0, 6);
+  const standoffChoices: Choice[] = [
+    {
+      key: 'talkdown',
+      label: 'Talk them down',
+      note: `Ego ${Math.round(getTalkDownOdds(game, npc) * 100)}% · once`,
+      color: '#fde68a',
+      run: () => applyUpdate((prev) => performTalkDown(prev, id)),
+    },
+  ];
+  const choices = (standoff ? standoffChoices : view === 'main' ? main : view === 'teach' ? teach : ritual).slice(0, 6);
   const at = Math.max(0, Math.min(choices.length - 1, cursor));
   const choose = (c: Choice | undefined) => {
     if (!c || c.bar) return;
@@ -344,7 +375,14 @@ export const TobTalkCard: React.FC<Props> = ({ game, npc, applyUpdate, onClose, 
                 {npc.waterRitualDone ? ' · water-sib' : ''}
               </div>
             </div>
-            <div className="text-xs leading-relaxed text-[#cfe3e8] italic">&ldquo;{prof.quote}&rdquo;</div>
+            <div className="text-xs leading-relaxed text-[#cfe3e8] italic">
+              &ldquo;{standoff ? 'Give me one reason not to.' : prof.quote}&rdquo;
+            </div>
+            {remark && (
+              <div className="text-[11px] leading-snug text-[#fca5a5] italic" data-talk-remark="1">
+                &ldquo;{remark}&rdquo;
+              </div>
+            )}
             {arts.length > 0 && (
               <div className="text-[11px] leading-snug text-[#fde047]" data-talk-art="1">
                 <span className="text-[10px] font-bold uppercase tracking-wider">Master of {arts.map((o) => o.art.name).join(', ')}</span>
@@ -407,7 +445,7 @@ export const TobTalkCard: React.FC<Props> = ({ game, npc, applyUpdate, onClose, 
         </div>
 
         <div className="flex items-center justify-between gap-3 px-3 py-1.5 border-t border-[#1f444f] text-[11px] shrink-0">
-          <span className="text-[#5e8089]">{canTradeWith(game, npc) ? '' : 'They keep nothing to sell.'}</span>
+          <span className="text-[#5e8089]">{standoff ? 'They have not struck yet.' : canTradeWith(game, npc) ? '' : 'They keep nothing to sell.'}</span>
           <div className="flex items-center gap-3">
             <span className="flex items-center gap-1">
               <span className="px-1 border border-[#2f6370] bg-[#0b1c21] text-[#fde047]">1-{choices.length}</span>

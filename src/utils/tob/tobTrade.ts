@@ -37,6 +37,8 @@ export interface TradeTerms {
   sibNudge: number;
   /** Phase 12.3: spread charged against an Oathbreaker (0 otherwise). */
   oathbreakerPenalty: number;
+  /** Quirk batch 7: a telepath hears the merchant's real floor (0 otherwise). Inside the usual clamps. */
+  mindNudge: number;
   buyMult: number;
   sellMult: number;
 }
@@ -59,12 +61,13 @@ export function computeTradeTerms(
   egoMod: number,
   rep: number,
   isWaterSib: boolean,
-  oathbreakerPenalty = 0
+  oathbreakerPenalty = 0,
+  mindNudge = 0
 ): TradeTerms {
   const repNudge = clamp(rep * TRADE_REP_PER_POINT, -TRADE_REP_NUDGE_CAP, TRADE_REP_NUDGE_CAP);
   const isOathbreaker = oathbreakerPenalty > 0;
   const sibNudge = isWaterSib && !isOathbreaker ? TRADE_WATER_SIB_NUDGE : 0;
-  const standing = repNudge + sibNudge - oathbreakerPenalty;
+  const standing = repNudge + sibNudge + mindNudge - oathbreakerPenalty;
   const buyLo = isOathbreaker ? OATHBREAKER_BUY_MULT_MIN : TRADE_BUY_MULT_MIN;
   const buyHi = isOathbreaker ? OATHBREAKER_BUY_MULT_MAX : TRADE_BUY_MULT_MAX;
   const sellLo = isOathbreaker ? OATHBREAKER_SELL_MULT_MIN : TRADE_SELL_MULT_MIN;
@@ -75,6 +78,7 @@ export function computeTradeTerms(
     repNudge,
     sibNudge,
     oathbreakerPenalty,
+    mindNudge,
     buyMult: clamp(1 - egoMod * 0.06 - standing, buyLo, buyHi),
     sellMult: clamp(0.55 + egoMod * 0.05 + standing, sellLo, sellHi),
   };

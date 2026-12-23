@@ -5,13 +5,14 @@ import type { PylonEnding } from './tobQuests';
 import { hashTile, hashUnit } from './tobOverworldArt';
 
 /** How the pilgrim came by the Fourth Name, for the ending card and the epitaph. */
-export type FourthNamePath = 'water' | 'slate' | 'bought' | 'stolen';
+export type FourthNamePath = 'water' | 'slate' | 'bought' | 'stolen' | 'pulled';
 
 export const FOURTH_NAME_PATH_LABELS: Record<FourthNamePath, string> = {
   water: 'pieced together by two who shared their water',
   slate: 'read from the Fourth-Reign Slate in a Sultan’s presence',
   bought: 'bought in a whisper, at the Zealots’ cost',
   stolen: 'lifted off a water-sib on a strip of liturgy',
+  pulled: 'drawn out of a stranger’s mind',
 };
 
 /** What each ending changes, in the words the ending card shows. Only what the rules really do. */
