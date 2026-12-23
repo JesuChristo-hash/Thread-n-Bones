@@ -10,6 +10,8 @@ import { areActorsHostile, isKinOfHost } from '../src/utils/tob/tobFactions';
 import { getFuel, survivesFire, UNDERGROWTH_FUEL } from '../src/utils/tob/tobFire';
 import { FEUD_AID_CAP, FEUD_AID_REP, FEUD_ODDS, FEUD_WAKE_RANGE, FEUDS, getFeudAid, pickFeud } from '../src/utils/tob/tobFeuds';
 import { getBaselinePairwiseStanding } from '../src/utils/tob/tobFactions';
+import { getCurriculum, getKnownSchematics, getSkillLessonPrice, getTeachTrees, type TeachSchematic, type Teacher } from '../src/utils/tob/tobTeaching';
+import { getBlueprintCost } from '../src/utils/tob/tobArtifacts';
 
 let passed = 0;
 function check(name: string, ok: boolean, detail = ''): void {
@@ -337,6 +339,55 @@ function feudStratum(): E.TobGameState | null {
       check('...but only while the other side still stands to see it', (lone.factionRep[rival] ?? 0) === repBefore);
     }
   }
+}
+
+// ---- Batch 4: water-ritual teaching ----
+{
+  const skills = Object.values(E.SKILL_DEFS);
+  const schematics: TeachSchematic[] = E.ITEM_TEMPLATES.filter((t) => t.kind === 'weapon' || t.kind === 'armor').map((t) => ({
+    name: t.name, kind: t.kind as 'weapon' | 'armor', slot: t.slot, weaponClass: t.weaponClass, isRanged: t.isRanged, tier: getBlueprintCost(t.valueDrams).tier,
+  }));
+  const zealot: Teacher = { id: 'z-1', faction: 'zealots' };
+  const elder: Teacher = { id: 'mayor-1', faction: 'merchants', isElder: true };
+  const beast: Teacher = { id: 'b-1', faction: 'beasts' };
+  check('a teacher teaches their own kind\'s trees', getTeachTrees(zealot).includes('long_blade') && !getTeachTrees(zealot).includes('axe') && getTeachTrees(beast).join() === 'survival');
+  check('elders also teach survival and tactics', ['survival', 'tactics'].every((t) => getTeachTrees(elder).includes(t as never)));
+  check('beasts teach no schematics', getKnownSchematics('S', beast, schematics).length === 0);
+  const zs = getKnownSchematics('S', zealot, schematics);
+  check('a zealot knows two blades or helms, none of the finest', zs.length === 2 &&
+    zs.every((x) => x.tier !== 'D' && (x.weaponClass === 'long_blade' || x.slot === 'head' || x.slot === 'face')), zs.map((x) => x.name).join(', '));
+  check('...the same two every time, and another zealot knows others', getKnownSchematics('S', zealot, schematics).map((x) => x.name).join() === zs.map((x) => x.name).join() &&
+    ['z-2', 'z-3', 'z-4'].some((id) => getKnownSchematics('S', { ...zealot, id }, schematics).map((x) => x.name).join() !== zs.map((x) => x.name).join()));
+  const fresh = getCurriculum('S', zealot, skills, [], schematics, []);
+  check('a curriculum starts at the root of each tree', fresh.filter((l) => l.kind === 'skill').every((l) => !E.SKILL_DEFS[l.id as E.SkillId].requires) && fresh.length <= 6,
+    fresh.map((l) => l.name).join(', '));
+  const deep = getCurriculum('S', zealot, skills, ['long_blade_stance', 'lb_discipline'], schematics, []);
+  check('only a master teaches the third tier', !deep.some((l) => l.id === 'lb_master') &&
+    getCurriculum('S', { ...zealot, isLegendary: true }, skills, ['long_blade_stance', 'lb_discipline'], schematics, []).some((l) => l.id === 'lb_master'));
+  check('what is known is not taught again', !getCurriculum('S', zealot, skills, ['long_blade_stance'], schematics, [zs[0].name]).some((l) => l.id === 'long_blade_stance' || l.id === zs[0].name));
+  check('lessons cost more the deeper they go', getSkillLessonPrice(1) < getSkillLessonPrice(2) && getSkillLessonPrice(2) < getSkillLessonPrice(3));
+
+  // In the engine: a water-sib in town.
+  const t0 = E.createInitialTobState('QUIRKS-TEACH', { ...E.DEFAULT_BUILD, playMode: 'roleplay' });
+  const sib = t0.enemies.find((e) => e.isMerchant && !e.isFollower)!;
+  check('a stranger teaches nothing', E.getLessonsFrom(t0, sib).length === 0);
+  const bonded: E.TobGameState = { ...t0, enemies: t0.enemies.map((e) => (e.id === sib.id ? { ...e, waterRitualDone: true } : e)), factionRep: { ...t0.factionRep, [sib.faction]: 300 } };
+  const lessons = E.getLessonsFrom(bonded, bonded.enemies.find((e) => e.id === sib.id)!);
+  check('a water-sib has lessons', lessons.length > 0, lessons.map((l) => `${l.name} ${l.price}`).join(', '));
+  const sk = lessons.find((l) => l.kind === 'skill')!;
+  const taught = E.performRitualLearnSkill(bonded, sib.id, sk.id as E.SkillId);
+  check('a skill lesson teaches the skill and costs its price in standing', (taught.player.skills ?? []).includes(sk.id as E.SkillId) && taught.factionRep[sib.faction] === 300 - sk.price);
+  const outside = (Object.keys(E.SKILL_DEFS) as E.SkillId[]).find((id) => !lessons.some((l) => l.id === id) && !E.SKILL_DEFS[id].requires && !(bonded.player.skills ?? []).includes(id))!;
+  const refused = E.performRitualLearnSkill(bonded, sib.id, outside);
+  check('...but nothing outside what they know', !(refused.player.skills ?? []).includes(outside) && refused.factionRep[sib.faction] === 300, outside);
+  const bp = lessons.find((l) => l.kind === 'schematic');
+  if (bp) {
+    const made = E.performRitualLearnSchematic(bonded, sib.id, bp.id);
+    check('a schematic lesson gives the blueprint', E.getLearnedBlueprints(made.player).some((b) => b.name === bp.id) && made.factionRep[sib.faction] === 300 - bp.price);
+  }
+  const poor: E.TobGameState = { ...bonded, factionRep: { ...bonded.factionRep, [sib.faction]: sk.price - 1 } };
+  const tooPoor = E.performRitualLearnSkill(poor, sib.id, sk.id as E.SkillId);
+  check('too little standing buys no lesson', !(tooPoor.player.skills ?? []).includes(sk.id as E.SkillId) && tooPoor.factionRep[sib.faction] === sk.price - 1);
 }
 
 console.log(`\nQuirks: ${passed} checks passed`);

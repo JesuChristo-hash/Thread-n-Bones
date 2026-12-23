@@ -200,6 +200,7 @@ import {
 export type { SpaceTimeVortex };
 import { generateProceduralCodex } from './tob/tobLore';
 import { FIRE_SPREAD_AT, UNDERGROWTH_BIOMES, burnOut, getFuel, survivesFire } from './tob/tobFire';
+import { getCurriculum, getTeachLine, type Lesson, type TeachSchematic, type Teacher } from './tob/tobTeaching';
 import { FEUD_WAKE_RANGE, feudRoll, getFeudAid, getFeudBandSize, getFeudLine, pickFeud } from './tob/tobFeuds';
 import { FIRST_ERRANDS, compassWord } from './tob/tobErrand';
 import {
@@ -11524,9 +11525,9 @@ export function getCompanionOrder(state: TobGameState, npc: TobActor): Companion
 }
 
 export const COMPANION_ORDER_LABELS: Record<CompanionOrder, string> = {
-  follow: 'following',
-  hold: 'holding',
-  stand_down: 'standing down',
+  follow: 'follow',
+  hold: 'hold',
+  stand_down: 'yield',
 };
 
 /** Names of quarry the pilgrim's open runaway hunts want brought round alive. Pure. */
@@ -19028,30 +19029,90 @@ export function performRitualBuyFourthName(prev: TobGameState, npcId: string): T
   return state;
 }
 
-export function performRitualLearnSkill(prev: TobGameState, npcId: string, skillId: SkillId): TobGameState {
+/** Who this water-sib is as a teacher (tobTeaching). */
+function getTeacher(state: TobGameState, npc: TobActor): Teacher {
+  return {
+    id: npc.id,
+    faction: (npc.faction === 'player' ? 'merchants' : npc.faction) as NonPlayerFactionId,
+    isElder: isTownElder(state, npc),
+    isLegendary: npc.isLegendary,
+    service: npc.npcService ?? (npc.name === 'Elder Mehmed' ? 'purgation' : npc.name === 'Tinker-Adept Yael' ? 'tinker' : undefined),
+    specialty: npc.isMerchant ? npc.merchantSpecialty : undefined,
+  };
+}
+
+let teachSchematicsCache: TeachSchematic[] | null = null;
+/** Every weapon and armour that can be taught as a schematic. */
+function getTeachSchematics(): TeachSchematic[] {
+  if (!teachSchematicsCache) {
+    teachSchematicsCache = ITEM_TEMPLATES.filter((t) => t.kind === 'weapon' || t.kind === 'armor').map((t) => ({
+      name: t.name,
+      kind: t.kind as 'weapon' | 'armor',
+      slot: t.slot,
+      weaponClass: t.weaponClass,
+      isRanged: t.isRanged,
+      tier: getBlueprintCost(t.valueDrams).tier,
+    }));
+  }
+  return teachSchematicsCache;
+}
+
+/**
+ * What a water-sib can teach the pilgrim now (tobTeaching). Runs on every render of the talk card: no RNG,
+ * no `nextId`. Empty unless the water is shared and they are not hostile.
+ */
+export function getLessonsFrom(state: TobGameState, npc: TobActor): Lesson[] {
+  if (!npc.waterRitualDone || isHostileToPlayer(state, npc)) return [];
+  return getCurriculum(
+    state.seed,
+    getTeacher(state, npc),
+    Object.values(SKILL_DEFS),
+    state.player.skills ?? [],
+    getTeachSchematics(),
+    getLearnedBlueprints(state.player).map((bp) => bp.name)
+  );
+}
+
+/** How this water-sib's lessons are described on the talk card. */
+export function getTeachLineFor(state: TobGameState, npc: TobActor): string {
+  return getTeachLine(getTeacher(state, npc));
+}
+
+/** A lesson from a water-sib, paid in their faction's standing: a skill or a schematic. */
+function learnFrom(prev: TobGameState, npcId: string, kind: Lesson['kind'], lessonId: string): TobGameState {
   if (prev.gameOver) return prev;
   const npcPrev = prev.enemies.find((e) => e.id === npcId);
-  if (!npcPrev || !npcPrev.waterRitualDone || isHostileToPlayer(prev, npcPrev)) return prev;
-  if (!isSkillUnlockable(prev.player, skillId)) return prev;
-
+  if (!npcPrev) return prev;
+  const lesson = getLessonsFrom(prev, npcPrev).find((l) => l.kind === kind && l.id === lessonId);
+  if (!lesson) return prev;
   const rep = prev.factionRep[npcPrev.faction] ?? 0;
-  if (rep < 100) {
+  if (rep < lesson.price) {
     const s = cloneForMutation(prev);
-    pushLog(s, 'Need at least +100 faction reputation to learn a skill through the Water Ritual.', 'info');
+    pushLog(s, `${npcPrev.name} will teach ${lesson.name} to a closer friend of their kind (needs +${lesson.price} standing).`, 'info');
     return s;
   }
-
   const state = cloneForMutation(prev);
-  state.factionRep[npcPrev.faction] = rep - 100;
-  grantSkill(state.player, skillId);
+  state.factionRep[npcPrev.faction] = rep - lesson.price;
+  if (kind === 'skill') grantSkill(state.player, lessonId as SkillId);
+  else state.player.learnedBlueprints = [...(state.player.learnedBlueprints ?? []), lessonId];
   pushLog(
     state,
-    `${npcPrev.name} instructs you in ${SKILL_DEFS[skillId].name} through the water-bond (-100 rep)!`,
+    kind === 'skill'
+      ? `${npcPrev.name} teaches you ${lesson.name} through the water-bond (-${lesson.price} standing).`
+      : `${npcPrev.name} shows you how a ${lesson.name} is made: the schematic is yours (-${lesson.price} standing).`,
     'mutation'
   );
-  state.recentPopups.push({ x: state.player.x, y: state.player.y, text: `LEARNED: ${SKILL_DEFS[skillId].name.toUpperCase()}`, color: '#fde047' });
+  state.recentPopups.push({ x: state.player.x, y: state.player.y, text: `LEARNED: ${lesson.name.toUpperCase()}`, color: '#fde047' });
   state.pendingAudio.push('mutation');
   return state;
+}
+
+export function performRitualLearnSkill(prev: TobGameState, npcId: string, skillId: SkillId): TobGameState {
+  return learnFrom(prev, npcId, 'skill', skillId);
+}
+
+export function performRitualLearnSchematic(prev: TobGameState, npcId: string, templateName: string): TobGameState {
+  return learnFrom(prev, npcId, 'schematic', templateName);
 }
 
 export function performRitualRecruit(prev: TobGameState, npcId: string): TobGameState {

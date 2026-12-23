@@ -9,7 +9,6 @@ import {
   FACTION_LABELS,
   FACTION_RITUAL_PROTOCOLS,
   FactionId,
-  SKILL_DEFS,
   SkillId,
   TobActor,
   TobGameState,
@@ -29,7 +28,9 @@ import {
   isPlayerOathbreaker,
   isTownElder,
   isElderWaitingOnErrand,
-  isSkillUnlockable,
+  getLessonsFrom,
+  getTeachLineFor,
+  performRitualLearnSchematic,
   performNpcService,
   performOpenTrade,
   performStepPast,
@@ -88,7 +89,7 @@ function titleOf(game: TobGameState, npc: TobActor): string {
 }
 
 export const TobTalkCard: React.FC<Props> = ({ game, npc, applyUpdate, onClose, keyRef, portrait }) => {
-  const [view, setView] = useState<'main' | 'ritual'>('main');
+  const [view, setView] = useState<'main' | 'ritual' | 'teach'>('main');
   const [said, setSaid] = useState<string | null>(null);
   const [cursor, setCursor] = useState(0);
   useEffect(() => {
@@ -111,7 +112,7 @@ export const TobTalkCard: React.FC<Props> = ({ game, npc, applyUpdate, onClose, 
   const proto = FACTION_RITUAL_PROTOCOLS[fKey] || FACTION_RITUAL_PROTOCOLS.merchants;
   const rep = game.factionRep[npc.faction] ?? 0;
   const oathbroken = isPlayerOathbreaker(game);
-  const nextSkill = (Object.keys(SKILL_DEFS) as SkillId[]).find((sk) => isSkillUnlockable(p, sk));
+  const lessons = getLessonsFrom(game, npc);
 
   const main: Choice[] = [
     {
@@ -214,16 +215,26 @@ export const TobTalkCard: React.FC<Props> = ({ game, npc, applyUpdate, onClose, 
       run: () => applyUpdate((prev) => performRitualBuyFourthName(prev, id)),
     });
   }
-  if (nextSkill) {
-    ritual.push({
-      key: 'skill',
-      label: `Learn ${SKILL_DEFS[nextSkill].name}`,
-      note: '-100 rep',
-      bar: rep < 100 ? 'Needs 100 rep' : null,
-      color: '#fef08a',
-      run: () => applyUpdate((prev) => performRitualLearnSkill(prev, id, nextSkill)),
-    });
-  }
+  ritual.push({
+    key: 'teach',
+    label: 'Be taught…',
+    note: lessons.length > 0 ? `${lessons.length} lesson${lessons.length === 1 ? '' : 's'}` : undefined,
+    bar: lessons.length === 0 ? 'Nothing more they can teach you' : null,
+    color: '#fef08a',
+    run: () => {
+      setView('teach');
+      setCursor(0);
+    },
+  });
+  const teach: Choice[] = lessons.map((l) => ({
+    key: `${l.kind}-${l.id}`,
+    label: l.kind === 'skill' ? `Skill: ${l.name}` : `Schematic: ${l.name}`,
+    note: `-${l.price} rep`,
+    bar: rep < l.price ? `Needs ${l.price} rep` : null,
+    color: l.kind === 'skill' ? '#fef08a' : '#fdba74',
+    run: () =>
+      applyUpdate((prev) => (l.kind === 'skill' ? performRitualLearnSkill(prev, id, l.id as SkillId) : performRitualLearnSchematic(prev, id, l.id))),
+  }));
   if (!npc.isMerchant && !npc.isFollower && !npc.isBoss) {
     const cost = getRitualRecruitCost(p, npc);
     ritual.push({
@@ -236,7 +247,7 @@ export const TobTalkCard: React.FC<Props> = ({ game, npc, applyUpdate, onClose, 
     });
   }
 
-  const choices = (view === 'main' ? main : ritual).slice(0, 6);
+  const choices = (view === 'main' ? main : view === 'teach' ? teach : ritual).slice(0, 6);
   const at = Math.max(0, Math.min(choices.length - 1, cursor));
   const choose = (c: Choice | undefined) => {
     if (!c || c.bar) return;
@@ -246,7 +257,8 @@ export const TobTalkCard: React.FC<Props> = ({ game, npc, applyUpdate, onClose, 
   keyRef.current = (e) => {
     const k = e.key;
     if (k === 'Escape' || k === 'Backspace' || k === '0') {
-      if (view === 'ritual') setView('main');
+      if (view === 'teach') setView('ritual');
+      else if (view === 'ritual') setView('main');
       else onClose();
     } else if (/^[1-6]$/.test(k)) {
       setCursor(Number(k) - 1);
@@ -313,6 +325,12 @@ export const TobTalkCard: React.FC<Props> = ({ game, npc, applyUpdate, onClose, 
         </div>
 
         <div className="flex-1 min-h-0 overflow-y-auto py-1.5">
+          {view === 'teach' && (
+            <div className="px-3 pb-1 text-[10px] uppercase tracking-wider text-[#7fa4ad]">
+              Lessons · {npc.name} {getTeachLineFor(game, npc)} · rep {rep >= 0 ? '+' : ''}
+              {rep}
+            </div>
+          )}
           {view === 'ritual' && (
             <div className="px-3 pb-1 text-[10px] uppercase tracking-wider text-[#7fa4ad]">
               Water-sib gifts · {FACTION_LABELS[fKey] || fKey} rep {rep >= 0 ? '+' : ''}
@@ -352,7 +370,7 @@ export const TobTalkCard: React.FC<Props> = ({ game, npc, applyUpdate, onClose, 
             </span>
             <span className="flex items-center gap-1">
               <span className="px-1 border border-[#2f6370] bg-[#0b1c21] text-[#fde047]">Esc</span>
-              <span className="text-[#8cb0b8]">{view === 'ritual' ? 'Back' : 'Leave'}</span>
+              <span className="text-[#8cb0b8]">{view === 'main' ? 'Leave' : 'Back'}</span>
             </span>
           </div>
         </div>

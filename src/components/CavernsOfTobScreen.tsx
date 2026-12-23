@@ -6458,7 +6458,6 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
             const fKey = (tradeNpc.faction === 'player' ? 'merchants' : tradeNpc.faction) as Exclude<FactionId, 'player'>;
             const proto = FACTION_RITUAL_PROTOCOLS[fKey] || FACTION_RITUAL_PROTOCOLS.merchants;
             const fRep = game.factionRep[tradeNpc.faction] ?? 0;
-            const nextSkill = (Object.keys(SKILL_DEFS) as SkillId[]).find((sk) => isSkillUnlockable(p, sk));
             const terms = getTradeTerms(game, tradeNpc);
             const canBarter = canBarterWith(game, tradeNpc);
             const workOpen = getContractWith(game, tradeNpc);
@@ -6594,16 +6593,6 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                           >
                             Sultan Secret (-50 Rep)
                           </button>
-                          {nextSkill && (
-                            <button
-                              type="button"
-                              disabled={fRep < 100}
-                              onClick={() => applyUpdate((prev) => performRitualLearnSkill(prev, tradeNpc.id, nextSkill))}
-                              className="px-2 py-0.5 border border-[#fde047]/70 bg-[#262009] hover:bg-[#3d330f] disabled:opacity-40 text-[10px] font-bold uppercase text-[#fef08a] cursor-pointer disabled:cursor-not-allowed"
-                            >
-                              Learn {SKILL_DEFS[nextSkill].name} (-100 Rep)
-                            </button>
-                          )}
                           {!tradeNpc.isMerchant && !tradeNpc.isFollower && !tradeNpc.isBoss && (
                             <button
                               type="button"

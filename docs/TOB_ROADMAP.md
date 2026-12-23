@@ -239,3 +239,10 @@ Pass 2 of three. `docs/TOB_QUIRK_AUDIT.md` lists every verb against the systems 
 - Batches 4 to 7 reordered to the design note: water-ritual teaching, verb collisions, pickpocketing, corpses. Liquid mixing and trigger cooking stay out.
 - `scripts/check-tob-quirks.ts` now 48 checks.
 
+## Qud-style quirk, batch 4: water-ritual teaching (done)
+
+- Before: any water-sib taught the first unlockable skill in the list (always Long Blade Stances first) for 100 standing.
+- `src/utils/tob/tobTeaching.ts` (pure): curricula by faction and by trade, masters for third-tier skills and the finest schematics, two or three hash-picked schematics per teacher, prices by depth. Engine: `getLessonsFrom` (render-safe), `performRitualLearnSkill` (now only what the teacher knows), `performRitualLearnSchematic`. Talk card: The ritual's gifts, then Be taught (up to six lessons). The trade window's old Learn button is gone.
+- Companion orders read follow / hold / yield in the sidebar.
+- `scripts/check-tob-quirks.ts` now 63 checks.
+
