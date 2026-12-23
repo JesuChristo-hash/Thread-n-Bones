@@ -15,6 +15,8 @@ import {
   canTradeWith,
   getContractOffer,
   getFenceOffer,
+  getStolenGoodsOffer,
+  performFenceStolenGoods,
   performSellToFence,
   FENCED_PARCEL_REP,
   getContractWith,
@@ -107,6 +109,7 @@ export const TobTalkCard: React.FC<Props> = ({ game, npc, applyUpdate, onClose, 
   const interest = getQuestInterest(game, npc);
   const offer = getContractOffer(game, npc);
   const fence = getFenceOffer(game, npc);
+  const stolen = getStolenGoodsOffer(game, npc);
   const open = getContractWith(game, npc);
   const handsFull = getOpenContracts(game).length >= MAX_OPEN_CONTRACTS;
   const advice = getTownAdvice(game, npc);
@@ -156,6 +159,15 @@ export const TobTalkCard: React.FC<Props> = ({ game, npc, applyUpdate, onClose, 
       note: `+${fence.drams} dr · -${FENCED_PARCEL_REP} Guild`,
       color: '#fca5a5',
       run: () => applyUpdate((prev) => performSellToFence(prev, id)),
+    });
+  }
+  if (stolen) {
+    main.push({
+      key: 'stolen',
+      label: `Sell what isn’t yours (${stolen.items.length})`,
+      note: `+${stolen.drams} dr · no questions`,
+      color: '#fca5a5',
+      run: () => applyUpdate((prev) => performFenceStolenGoods(prev, id)),
     });
   }
   main.push(

@@ -247,3 +247,15 @@ Pass 2 of three. `docs/TOB_QUIRK_AUDIT.md` lists every verb against the systems 
 - Companion orders read follow / hold / yield in the sidebar.
 - `scripts/check-tob-quirks.ts` now 82 checks.
 
+## Qud-style quirk, batch 5: verb collisions (done)
+
+`src/utils/tob/tobCollisions.ts` (pure, hash-only) holds the rules; the engine applies them where two verbs meet.
+- Stolen goods: `TobItem.stolenFrom` marks anything lifted from guarded stores (owned floor goods, a store broken into, `container.forced`). It survives the pack, a drop, a companion and being worn. Merchants of that faction will not buy it (`isKnownStolen`, filtered in `quoteBarterTrade`; the trade window says so and names the fence). Every town has one fence (`getTownFence`, picked by hash among stallholders who are not elders, wardens, healers, tinkers, art masters or water-keepers) who buys it at half its worth with no record (`getStolenGoodsOffer`, `performFenceStolenGoods`). Putting it back in its owners' store clears the mark. Scrapping or reverse-engineering it in front of its owners is theft (`judgeStolenBreakup`, warns first); out of sight it is only a waste. Scrap Junk leaves it alone.
+- No arson-laundering: a burned or acid-melted guarded store leaves its survivors on the floor still owned (`spillStore`), so lifting them is theft.
+- Acid: poured on a door it eats it; on a wall or vault door it does `ACID_WALL_DAMAGE` per pour (a vault door takes 3 pours, a chrome bulkhead 5); poured or thrown on a store it melts it (`meltContainer`, `survivesAcid`). Never on the map's border.
+- Steam: water on a burning tile, a burning creature or lava, a burning creature stepping into water and a thermal blast on water raise `TileCell.steamTurns` (`STEAM_TURNS` 4) over a plus shape. `isSightBlocked` is what the FOV, crime witnesses and creature targeting ask; shots pass. Drawn on the main canvas, so it shows with motion off.
+- Water as manners (`answerWater`): fresh water poured beside a beast or insect calms it for `WATER_CALM_TURNS` (`calmTurns`, read by `areActorsHostile`); striking it ends that without a crime. Water thrown in a dry, peaceful person's face costs `WATER_INSULT_REP` and provokes them; thrown on a burning one it is a rescue.
+- Hosts: a crime done in a dominated body records nothing on the pilgrim and costs no standing; its witnesses carry `blamesHost` and forget the pilgrim on the way home. A merchant of the host's own kind talks and trades at kin terms (`KIN_TRADE_REP`). Stallholders still cannot be dominated; wardens can.
+- Rustless Hand now also guards `rustWieldedWeapon` (a rusting hide no longer rusts the blade).
+- `scripts/check-tob-quirks.ts` now 129 checks.
+

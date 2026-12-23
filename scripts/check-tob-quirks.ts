@@ -13,6 +13,7 @@ import { getBaselinePairwiseStanding } from '../src/utils/tob/tobFactions';
 import { getCurriculum, getKnownSchematics, getSkillLessonPrice, getTeachTrees, type TeachSchematic, type Teacher } from '../src/utils/tob/tobTeaching';
 import { getBlueprintCost } from '../src/utils/tob/tobArtifacts';
 import { ARTS, getArtsTaughtBy, type ArtId } from '../src/utils/tob/tobArts';
+import { ACID_WALL_DAMAGE, getFencePrice, survivesAcid, STEAM_TURNS, WATER_CALM_TURNS, WATER_INSULT_REP } from '../src/utils/tob/tobCollisions';
 
 let passed = 0;
 function check(name: string, ok: boolean, detail = ''): void {
@@ -456,6 +457,335 @@ function feudStratum(): E.TobGameState | null {
   const bleeding = E.performWait({ ...plain, player: { ...withArt('stanching'), bleedTurns: 6, hp: 40 } });
   const bleedingPlain = E.performWait({ ...plain, player: { ...plain.player, bleedTurns: 6, hp: 40 } });
   check('Stanching Hands: a wound closes after one turn', bleeding.player.bleedTurns === 0 && bleedingPlain.player.bleedTurns > 0);
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Batch 5: verb collisions. Stolen goods, acid, steam, water as manners, hosts.
+// ---------------------------------------------------------------------------------------------------------
+type Town = { s: E.TobGameState; w: number; at: (x: number, y: number) => number };
+function townOf(settlement: string, seed = 'QUIRKS-B5'): Town {
+  const s0 = E.createInitialTobState(seed, { ...E.DEFAULT_BUILD, playMode: 'roleplay' });
+  const t = s0.overworld.find((o) => o.settlementId === settlement)!;
+  const s = E.performEnterZone({ ...s0, viewMode: 'overworld', owX: t.x, owY: t.y } as E.TobGameState);
+  const { w } = E.getMapDims(s);
+  return { s, w, at: (x, y) => y * w + x };
+}
+/** Clears a 7x7 yard round the pilgrim and sends everyone else away, so nothing is witnessed by accident. */
+function emptyYard(town: Town, keep: E.TobActor[] = []): E.TobGameState {
+  const { s, w } = town;
+  const { x: px, y: py } = s.player;
+  const tiles = s.tiles.map((t, i) => {
+    const x = i % w, y = Math.floor(i / w);
+    return Math.abs(x - px) <= 3 && Math.abs(y - py) <= 3 ? { ...t, kind: 'floor', liquid: null, feature: undefined, container: undefined, fireTurns: 0, steamTurns: 0 } : t;
+  }) as E.TileCell[];
+  const enemies = s.enemies.map((e) => (keep.some((k) => k.id === e.id) ? e : { ...e, x: 1 + (e.x % 3), y: 1 + (e.y % 3) }));
+  return E.performWait({ ...s, tiles, enemies, groundItems: [] });
+}
+const tpl = (re: RegExp) => E.ITEM_TEMPLATES.find((t) => re.test(t.name) && (t.kind === 'weapon' || t.kind === 'armor'))!;
+const make = (s: E.TobGameState, re: RegExp) => E.createItemFromTemplate({ nextId: s.nextId }, tpl(re));
+const acidPhial = (s: E.TobGameState, id: string) => ({ ...E.makeVesselItem({ nextId: 9000 }, 'glass_phial', 'acid', 4), id });
+
+// The fence.
+{
+  const towns = ['oakhaven', 'spindle_bazaar', 'salt_well'].map((t) => townOf(t));
+  const fences = towns.map((t) => E.getTownFence(t.s));
+  check('every town has a fence, and it is nobody official', fences.every((f, i) => f && !f.npcService && !E.isTownElder(towns[i].s, f) && !/Warden/.test(f.name) && f.faction === 'merchants'),
+    fences.map((f) => f?.name).join(', '));
+  const t = towns[0];
+  const rng = t.s.rngState, id = t.s.nextId;
+  check('...the same one each time, asked without a roll', E.getTownFence(t.s)?.id === fences[0]!.id && t.s.rngState === rng && t.s.nextId === id);
+  const wildTile = t.s.overworld.find((o) => o.biome !== 'settlement' && !o.landmarkId)!;
+  const wild = E.performEnterZone({ ...t.s, viewMode: 'overworld', owX: wildTile.x, owY: wildTile.y } as E.TobGameState);
+  check('...and none in the wild', E.getTownFence(wild) === null);
+}
+
+// Owned stores: forced open, taken from, put back; burned; melted.
+{
+  const town = townOf('oakhaven');
+  let s = emptyYard(town);
+  const { x: px, y: py } = s.player;
+  const box = town.at(px + 1, py);
+  const dagger = make(s, /Iron|Bronze|Steel/);
+  const burnsTpl = E.ITEM_TEMPLATES.find((t) => t.kind === 'armor' && !survivesFire({ name: t.name }) && !survivesAcid({ name: t.name }))!;
+  const coat = E.createItemFromTemplate({ nextId: s.nextId + 50 }, burnsTpl);
+  const owner = { faction: 'merchants' as E.FactionId, label: 'Oakhaven', npcId: 'nobody' };
+  const withBox = (st: E.TobGameState, loot: E.TobItem[], extra: Partial<E.TileCell> = {}) => {
+    const tiles = st.tiles.slice();
+    tiles[box] = { ...tiles[box], kind: 'floor', feature: 'chest', container: { loot, owner }, ...extra } as E.TileCell;
+    return { ...st, tiles };
+  };
+  s = withBox(s, [dagger, coat]);
+  s = E.performMoveOrAttack(s, 1, 0);
+  s = E.performMoveOrAttack(s, 1, 0);
+  check('breaking into a guarded store marks it forced', s.tiles[box].container?.forced === true && s.tiles[box].container?.opened === true);
+  s = E.performTakeFromContainer(s, dagger.id);
+  const taken = s.player.inventory.find((it) => it.id === dagger.id);
+  check('...and what comes out of it is stolen', taken?.stolenFrom === 'merchants');
+  s = E.performStoreInContainer(s, dagger.id);
+  check('putting it back in its owners\' store makes it theirs again', !s.tiles[box].container?.loot.find((it) => it.id === dagger.id)?.stolenFrom);
+
+  // Arson: a guarded chest burns; metal comes through, still the town's, and lifting it is theft.
+  let b = withBox(emptyYard(town), [dagger, coat], { fireTurns: 1 });
+  for (let i = 0; i < 3 && b.tiles[box].container; i++) b = E.performWait(b);
+  const ash = b.groundItems.filter((it) => it.x === px + 1 && it.y === py);
+  check('a burned store spills its metal, still owned by the town', ash.some((it) => it.id === dagger.id && it.ownerFaction === 'merchants') && !ash.some((it) => it.id === coat.id),
+    ash.map((it) => `${it.name}:${it.ownerFaction}`).join(', '));
+  b = E.performMoveOrAttack(b, 1, 0);
+  b = E.performPickup(b);
+  check('...so lifting it from the ashes is still theft', b.player.inventory.find((it) => it.id === dagger.id)?.stolenFrom === 'merchants');
+
+  // Acid: the same store melted.
+  let a = withBox(emptyYard(town), [dagger, coat, make(s, /Glass|Crysteel/)]);
+  a = { ...a, player: { ...a.player, inventory: [...a.player.inventory, acidPhial(a, 'acid-a')] } };
+  a = E.performPourLiquid(a, 'acid', px + 1, py, 'acid-a');
+  const slag = a.groundItems.filter((it) => it.x === px + 1 && it.y === py);
+  check('acid eats a store away and spills only what acid cannot eat', !a.tiles[box].container && slag.length === 1 && /Glass|Crysteel/.test(slag[0].name) && slag[0].ownerFaction === 'merchants',
+    slag.map((it) => it.name).join(', '));
+  const quest = { ...coat, id: 'q-coat', questId: 'q1' };
+  let qa = withBox(emptyYard(town), [quest]);
+  qa = { ...qa, player: { ...qa.player, inventory: [...qa.player.inventory, acidPhial(qa, 'acid-q')] } };
+  qa = E.performPourLiquid(qa, 'acid', px + 1, py, 'acid-q');
+  check('...and never a quest\'s goods', qa.groundItems.some((it) => it.id === 'q-coat'));
+
+  // Stolen goods: their owners will not buy them; the fence will, and keeps no record.
+  const fence = E.getTownFence(town.s)!;
+  const merchant = town.s.enemies.find((e) => e.isMerchant && e.faction === 'merchants' && e.id !== fence.id)!;
+  const stolen = { ...dagger, id: 'hot-1', stolenFrom: 'merchants' as E.FactionId };
+  let f = { ...town.s, player: { ...town.s.player, inventory: [...town.s.player.inventory, stolen] } };
+  const q = E.quoteBarterTrade(f, merchant, [], ['hot-1']);
+  check('a Guild merchant will not buy the Guild\'s own goods', q.sells.length === 0);
+  check('...not even the fence, at their stall', E.quoteBarterTrade(f, fence, [], ['hot-1']).sells.length === 0);
+  const offer = E.getStolenGoodsOffer(f, fence);
+  check('the fence offers half its worth', offer?.items.length === 1 && offer.drams === getFencePrice(stolen.valueDrams), `${offer?.drams}`);
+  check('...and nobody else does', E.getStolenGoodsOffer(f, merchant) === null);
+  const crimes = JSON.stringify(f.player.crimes ?? null), rep = f.factionRep.merchants, drams = f.player.waterDrams;
+  f = E.performFenceStolenGoods(f, fence.id);
+  check('fencing pays, clears the goods, and leaves no record', !f.player.inventory.some((it) => it.id === 'hot-1') && f.player.waterDrams === drams + offer!.drams &&
+    f.factionRep.merchants === rep && JSON.stringify(f.player.crimes ?? null) === crimes);
+
+  // Breaking up stolen goods: out of sight it is only a waste; in sight it is theft again.
+  let alone = emptyYard(town);
+  alone = { ...alone, player: { ...alone.player, inventory: [...alone.player.inventory, stolen] } };
+  const repAlone = alone.factionRep.merchants;
+  alone = E.performDisassembleItem(alone, 'hot-1');
+  check('scrapping stolen goods unseen is allowed', !alone.player.inventory.some((it) => it.id === 'hot-1') && alone.factionRep.merchants === repAlone);
+  const watcher = town.s.enemies.find((e) => e.faction === 'merchants' && !/Warden/.test(e.name) && e.id !== fence.id && !E.isTownElder(town.s, e))!;
+  let seen = emptyYard(town, [watcher]);
+  seen = { ...seen, enemies: seen.enemies.map((e) => (e.id === watcher.id ? { ...e, x: px - 2, y: py } : e)),
+    player: { ...seen.player, inventory: [...seen.player.inventory, stolen] } };
+  const repSeen = seen.factionRep.merchants;
+  seen = E.performDisassembleItem(seen, 'hot-1');
+  check('scrapping it in front of its owners warns first', seen.player.inventory.some((it) => it.id === 'hot-1') && seen.factionRep.merchants === repSeen);
+  seen = E.performDisassembleItem(seen, 'hot-1');
+  check('...then it is theft', !seen.player.inventory.some((it) => it.id === 'hot-1') && seen.factionRep.merchants < repSeen &&
+    Boolean(seen.enemies.find((e) => e.id === watcher.id)?.provoked));
+  check('Scrap Junk leaves stolen goods alone', E.performScrapAllJunk({ ...town.s, player: { ...town.s.player, inventory: [stolen] } }).player.inventory.length === 1);
+}
+
+// Acid on doors, walls and vault doors; never on the world's edge.
+{
+  const town = townOf('oakhaven');
+  const base = emptyYard(town);
+  const { x: px, y: py } = base.player;
+  const pourUntil = (kind: E.TileCell['kind'], extra: Partial<E.TileCell> = {}) => {
+    let st = base;
+    const tiles = st.tiles.slice();
+    tiles[town.at(px + 1, py)] = { ...tiles[town.at(px + 1, py)], kind, liquid: null, ...extra } as E.TileCell;
+    st = { ...st, tiles };
+    let pours = 0;
+    while (st.tiles[town.at(px + 1, py)].kind === kind && pours < 10) {
+      st = { ...st, player: { ...st.player, inventory: [...st.player.inventory, acidPhial(st, `acid-${pours}`)] } };
+      st = E.performPourLiquid(st, 'acid', px + 1, py, `acid-${pours}`);
+      pours++;
+    }
+    return { pours, after: st.tiles[town.at(px + 1, py)].kind };
+  };
+  const door = pourUntil('door');
+  check('acid eats a door at once', door.pours === 1 && door.after === 'rubble');
+  const vault = pourUntil('vault_door', { material: 'chrome' });
+  check('acid opens a vault door in a few pours, no pickaxe', vault.after === 'rubble' && vault.pours === Math.ceil(28 / ACID_WALL_DAMAGE.vault), `${vault.pours}`);
+  const stone = pourUntil('wall', { material: 'stone' });
+  check('...and a stone wall', stone.after === 'rubble' && stone.pours === 2, `${stone.pours}`);
+  const chrome = pourUntil('wall', { material: 'chrome' });
+  check('...and, slowly, a chrome bulkhead', chrome.after === 'rubble' && chrome.pours === Math.ceil(48 / ACID_WALL_DAMAGE.chrome), `${chrome.pours}`);
+  const edgeTiles = base.tiles.slice();
+  edgeTiles[town.at(0, 5)] = { ...edgeTiles[town.at(0, 5)], kind: 'wall', material: 'stone', liquid: null } as E.TileCell;
+  edgeTiles[town.at(1, 5)] = { ...edgeTiles[town.at(1, 5)], kind: 'floor', liquid: null } as E.TileCell;
+  const edge = { ...base, tiles: edgeTiles, player: { ...base.player, x: 1, y: 5, inventory: [...base.player.inventory, acidPhial(base, 'acid-e')] } };
+  const edged = E.performPourLiquid(edge, 'acid', 0, 5, 'acid-e');
+  check('the world\'s edge does not dissolve, and costs nothing', edged.tiles[town.at(0, 5)].kind === edge.tiles[town.at(0, 5)].kind &&
+    edged.player.inventory.some((it) => it.id === 'acid-e' && (it.liquidDrams ?? 0) === 4) && edged.turn === edge.turn);
+  // Through the breach: the vault behind it is reachable on foot.
+  const sealed = (() => {
+    const tiles = base.tiles.slice();
+    for (let dy = -2; dy <= 2; dy++) for (let dx = 2; dx <= 6; dx++) {
+      const edgeTile = Math.abs(dy) === 2 || dx === 2 || dx === 6;
+      tiles[town.at(px + dx, py + dy)] = { ...tiles[town.at(px + dx, py + dy)], kind: edgeTile ? 'wall' : 'floor', material: 'chrome', liquid: null } as E.TileCell;
+    }
+    tiles[town.at(px + 2, py)] = { ...tiles[town.at(px + 2, py)], kind: 'vault_door', material: 'chrome' } as E.TileCell;
+    return { ...base, player: { ...base.player, x: px + 1 }, tiles };
+  })();
+  let dig = sealed;
+  for (let i = 0; i < 5 && dig.tiles[town.at(px + 2, py)].kind === 'vault_door'; i++) {
+    dig = { ...dig, player: { ...dig.player, inventory: [...dig.player.inventory, acidPhial(dig, `acid-v${i}`)] } };
+    dig = E.performPourLiquid(dig, 'acid', px + 2, py, `acid-v${i}`);
+  }
+  for (let i = 0; i < 6; i++) dig = E.performWait(dig);
+  const path = E.getClickWalkPath(dig, px + 4, py);
+  check('a vault opened with acid can be walked into', dig.tiles[town.at(px + 2, py)].kind === 'rubble' && Array.isArray(path) && path.length > 0, `${path?.length}`);
+}
+
+// Steam: water on fire hides what lies behind it, then clears.
+{
+  const town = townOf('oakhaven');
+  let s = emptyYard(town);
+  const { x: px, y: py } = s.player;
+  const tiles = s.tiles.slice();
+  tiles[town.at(px + 1, py)] = { ...tiles[town.at(px + 1, py)], fireTurns: 6 };
+  s = { ...s, tiles, player: { ...s.player, waterDrams: 40 } };
+  const behind = town.at(px + 3, py);
+  check('before: the ground past the fire is in sight', E.performWait(s).visible[behind] === 1);
+  s = E.performPourLiquid(s, 'water', px + 1, py);
+  check('water on fire puts it out in a cloud of steam', (s.tiles[town.at(px + 1, py)].fireTurns ?? 0) === 0 && (s.tiles[town.at(px + 1, py)].steamTurns ?? 0) > 0 &&
+    E.isSightBlocked(s.tiles[town.at(px + 2, py)]));
+  check('...that hides what lies behind it', s.visible[behind] !== 1);
+  for (let i = 0; i < STEAM_TURNS; i++) s = E.performWait(s);
+  check('...and clears in a few turns', (s.tiles[town.at(px + 1, py)].steamTurns ?? 0) === 0 && s.visible[behind] === 1);
+
+  // A burning creature doused: the steam rises where it stood.
+  const { s: y0, foe } = yard();
+  const fx = y0.player.x + 1, fy = y0.player.y;
+  let y1 = { ...y0, enemies: y0.enemies.filter((e) => e.id === foe).map((e) => ({ ...e, x: fx, y: fy, burnTurns: 4 })), player: { ...y0.player, waterDrams: 40 } };
+  y1 = E.performPourLiquid(y1, 'water', fx, fy);
+  const { w } = E.getMapDims(y1);
+  check('dousing a burning creature raises steam too', (y1.enemies[0]?.burnTurns ?? 0) === 0 && (y1.tiles[fy * w + fx].steamTurns ?? 0) > 0);
+}
+
+// Water as manners: a dram calms a beast; a splash insults a person.
+{
+  const { s: y0, foe } = yard();
+  const { x: px, y: py } = y0.player;
+  const beast = { ...y0.enemies.find((e) => e.id === foe)!, x: px + 1, y: py, provoked: false, aiState: 'hunting' as const };
+  let s: E.TobGameState = { ...y0, enemies: [beast as E.TobActor], player: { ...y0.player, waterDrams: 40 } };
+  check('the beast starts hostile', E.isHostileToPlayer(s, s.enemies[0]));
+  const brackish = E.performPourLiquid({ ...s, player: { ...s.player, inventory: [...s.player.inventory, { ...E.makeVesselItem({ nextId: 9100 }, 'waterskin', 'brackish_water', 8), id: 'br' }] } }, 'brackish_water', px + 1, py, 'br');
+  check('brackish water does not calm it', !brackish.enemies[0]?.calmTurns);
+  s = E.performPourLiquid(s, 'water', px + 1, py);
+  check('fresh water poured for it calms it', s.enemies[0].calmTurns !== undefined && s.enemies[0].calmTurns >= WATER_CALM_TURNS - 2 && !E.isHostileToPlayer(s, s.enemies[0]));
+  const hp = s.player.hp;
+  s = waitTurns(s, 6);
+  check('...and it leaves you be', s.player.hp >= hp && s.enemies[0].hp > 0);
+  const beastRep = s.factionRep.beasts;
+  const bx = s.enemies[0].x - s.player.x, by = s.enemies[0].y - s.player.y;
+  check('...and it stays within reach to test', Math.max(Math.abs(bx), Math.abs(by)) === 1, `${bx},${by}`);
+  s = E.performMoveOrAttack(s, bx, by, true);
+  check('strike it and it remembers, at no cost in standing', E.isHostileToPlayer(s, s.enemies[0]) && !s.enemies[0].calmTurns && s.factionRep.beasts === beastRep);
+
+  const town = townOf('oakhaven');
+  const person = town.s.enemies.find((e) => e.faction === 'merchants' && !/Warden/.test(e.name) && !E.isTownElder(town.s, e))!;
+  let t = emptyYard(town, [person]);
+  const { x: tx, y: ty } = t.player;
+  const skin = { ...E.makeVesselItem({ nextId: 9200 }, 'waterskin', 'water', 8), id: 'skin' };
+  t = { ...t, enemies: t.enemies.map((e) => (e.id === person.id ? { ...e, x: tx + 2, y: ty } : e)), player: { ...t.player, inventory: [...t.player.inventory, skin] } };
+  const rep = t.factionRep.merchants;
+  const burning = E.performSplashLiquid({ ...t, enemies: t.enemies.map((e) => (e.id === person.id ? { ...e, burnTurns: 3 } : e)) }, 'skin', tx + 2, ty);
+  check('water thrown on a burning townsman is a rescue', burning.factionRep.merchants === rep && !burning.enemies.find((e) => e.id === person.id)?.provoked);
+  t = E.performSplashLiquid(t, 'skin', tx + 2, ty);
+  check('water thrown in a dry face is an insult', t.factionRep.merchants === rep - WATER_INSULT_REP && Boolean(t.enemies.find((e) => e.id === person.id)?.provoked));
+}
+
+// A host is judged as itself, and its own kind trade with it as kin.
+{
+  const town = townOf('oakhaven');
+  // Stallholders cannot be dominated; a town's warden can.
+  const hostNpc = town.s.enemies.find((e) => /Warden/.test(e.name) && !e.isMerchant)!;
+  const witness = town.s.enemies.find((e) => e.faction === 'merchants' && !e.npcService && !/Warden/.test(e.name) && !E.isTownElder(town.s, e))!;
+  const merchant = town.s.enemies.find((e) => e.isMerchant && e.faction === 'merchants' && e.id !== hostNpc.id && e.id !== witness.id && !E.isTownElder(town.s, e))!;
+  let s = emptyYard(town, [hostNpc, witness, merchant]);
+  const { x: px, y: py } = s.player;
+  s = {
+    ...s,
+    enemies: s.enemies.map((e) =>
+      e.id === hostNpc.id ? { ...e, x: px + 2, y: py } : e.id === witness.id ? { ...e, x: px + 2, y: py + 2 } : e.id === merchant.id ? { ...e, x: 1, y: 1 } : e
+    ),
+    player: {
+      ...s.player,
+      mutations: [...s.player.mutations, 'domination'],
+      mutationRanks: { ...(s.player.mutationRanks ?? {}), domination: 10 },
+      abilities: [...s.player.abilities, { id: 'domination', cooldownLeft: 0, charges: 0, maxCharges: 0, rechargeCounter: 0 }],
+    },
+  };
+  let d = s;
+  for (let k = 0; k < 40 && !d.domination; k++) d = E.performUseAbility({ ...s, rngState: s.rngState + k * 7919 }, 'domination', px + 2, py);
+  check('the pilgrim can take a town warden as host', Boolean(d.domination) && d.player.id === hostNpc.id);
+  // In the host: steal from the town, under the witness's eyes.
+  const pilgrimRep = d.factionRep.merchants, pilgrimCrimes = E.getCrimeRecord(d).thefts;
+  const hx = d.player.x, hy = d.player.y;
+  const loot = { ...make(d, /Iron|Bronze|Steel/), id: 'town-loot', x: hx, y: hy, ownerFaction: 'merchants' as E.FactionId, ownerLabel: 'Oakhaven' };
+  d = { ...d, groundItems: [loot] };
+  d = E.performPickup(d);
+  d = E.performPickup(d);
+  const w = d.enemies.find((e) => e.id === witness.id)!;
+  check('a theft done in a host is blamed on the host', d.player.inventory.some((it) => it.id === 'town-loot') && Boolean(w.provoked) && w.blamesHost === hostNpc.id &&
+    d.factionRep.merchants === pilgrimRep && E.getCrimeRecord(d).thefts === pilgrimCrimes);
+  // A pilgrim the Guild has turned away still trades in a warden's body.
+  const hated = { ...d, factionRep: { ...d.factionRep, merchants: -150 } };
+  const mHated = hated.enemies.find((e) => e.id === merchant.id)!;
+  const asSelf = { ...s, factionRep: { ...s.factionRep, merchants: -150 } };
+  check('a host\'s own kind trade with it as kin, whatever they think of the pilgrim',
+    E.canTradeWith(hated, mHated) && E.getTradeTerms(hated, mHated).repNudge > 0 && !E.canTradeWith(asSelf, asSelf.enemies.find((e) => e.id === merchant.id)!),
+    `${E.getTradeTerms(hated, mHated).repNudge}`);
+  const m = d.enemies.find((e) => e.id === merchant.id)!;
+  const beside = E.performMoveOrAttack({ ...d, enemies: d.enemies.map((e) => (e.id === merchant.id ? { ...e, x: hx + 1, y: hy } : e)) }, 1, 0);
+  check('bumping a merchant of its kind opens talk, not a shuffle', beside.activeTalkNpcId === m.id && beside.player.x === hx);
+  const home = E.performReleaseDomination(d);
+  const w2 = home.enemies.find((e) => e.id === witness.id)!;
+  check('going home, the pilgrim leaves the blame with the host', !home.domination && !w2.provoked && !w2.blamesHost && home.factionRep.merchants === pilgrimRep);
+  check('...and the host keeps what it carried', home.enemies.find((e) => e.id === hostNpc.id)?.inventory.some((it) => it.id === 'town-loot') === true);
+}
+
+// Rustless Hand, against every way rust is dealt.
+{
+  const { s: y0, foe } = yard('Caustic Ooze');
+  const metal = (s: E.TobGameState) => s.player.bodyParts.filter((bp) => bp.equipped && isRustProneName(bp.equipped.name));
+  const rustedCount = (s: E.TobGameState) => s.player.bodyParts.filter((bp) => bp.equipped?.rusted).length + s.player.inventory.filter((it) => it.rusted).length;
+  function isRustProneName(n: string) { return /iron|steel|bronze|copper|tin|lead|brass/i.test(n); }
+  const armour = make(y0, /Iron|Steel|Bronze/);
+  const dressed = (art: boolean): E.TobGameState => ({
+    ...y0,
+    player: {
+      ...y0.player,
+      arts: art ? ['rustless_hand'] : [],
+      hp: 900, maxHp: 900,
+      bodyParts: y0.player.bodyParts.map((bp) => (bp.slot === 'body' || bp.slot === 'feet' || bp.slot === 'hand' ? { ...bp, equipped: { ...armour, id: `arm-${bp.id}` } } : bp)),
+    },
+  });
+  const sources: Array<[string, (s: E.TobGameState) => E.TobGameState]> = [
+    ['an acid pool', (s) => {
+      const { w } = E.getMapDims(s);
+      const tiles = s.tiles.slice();
+      tiles[s.player.y * w + s.player.x] = { ...tiles[s.player.y * w + s.player.x], liquid: { kind: 'acid', drams: 8 } };
+      return waitTurns({ ...s, tiles, enemies: [] }, 12);
+    }],
+    ['acid splashed on you', (s) => {
+      let t = { ...s, enemies: [] as E.TobActor[] };
+      for (let i = 0; i < 12; i++) {
+        t = { ...t, player: { ...t.player, hp: 900, inventory: [...t.player.inventory, acidPhial(t, `ac${i}`)] } };
+        t = E.performPourLiquid(t, 'acid', t.player.x, t.player.y, `ac${i}`);
+      }
+      return t;
+    }],
+    ['a corrosive creature', (s) => {
+      let t = { ...s, enemies: s.enemies.filter((e) => e.id === foe).map((e) => ({ ...e, x: s.player.x + 1, y: s.player.y, hp: 900, maxHp: 900 })) };
+      for (let i = 0; i < 25; i++) t = E.performMoveOrAttack({ ...t, player: { ...t.player, hp: 900 } }, 1, 0);
+      return t;
+    }],
+  ];
+  for (const [name, run] of sources) {
+    const without = run(dressed(false));
+    const withArt = run(dressed(true));
+    check(`Rustless Hand: no rust from ${name}`, rustedCount(withArt) === 0 && (rustedCount(without) > 0 || metal(without).length === 0), `${rustedCount(without)} without the art`);
+  }
 }
 
 console.log(`\nQuirks: ${passed} checks passed`);

@@ -108,6 +108,7 @@ export type LocalTileLike = Pick<
   | 'isBecomingNook'
   | 'isAscensionPylon'
   | 'fireTurns'
+  | 'steamTurns'
   | 'iceTurns'
   | 'scorched'
 >;
@@ -1186,6 +1187,40 @@ const LANDMARK_SPRITES: Record<'shrine' | 'shrine_done' | 'nook' | 'pylon' | 'ol
     ],
   },
 };
+
+/** Quirk batch 5: a cloud of steam, pale and thick enough to hide what lies behind it. */
+const STEAM_STAMPS: StampSpec[] = [
+  {
+    halo: false,
+    palette: { 1: '#64748b', 2: '#94a3b8', 3: '#cbd5e1', 4: '#f1f5f9' },
+    grid: [
+      '.....1221.......',
+      '...12333221.....',
+      '..1234443321....',
+      '.123344443321...',
+      '.1233344433221..',
+      '..12233333321...',
+      '...1223332221...',
+      '....12222211....',
+      '.....111111.....',
+    ],
+  },
+  {
+    halo: false,
+    palette: { 1: '#64748b', 2: '#94a3b8', 3: '#cbd5e1', 4: '#f1f5f9' },
+    grid: [
+      '.......1221.....',
+      '.....1233321....',
+      '...12334443321..',
+      '..123444443321..',
+      '..12333444332...',
+      '.1223333333221..',
+      '..122233322211..',
+      '...1122222111...',
+      '.....11111......',
+    ],
+  },
+];
 
 const FIRE_STAMP: StampSpec = {
   halo: false,
@@ -2372,6 +2407,9 @@ export function resolveLocalTileDescriptor(
     return { cacheKey: `pillar|${strataKey}|${variant & 3}|${visBit}`, category: 'pillar', mask: 0, diag: 0, variant: variant & 3 };
   }
 
+  if ((tile.steamTurns ?? 0) > 0) {
+    return { cacheKey: `steam|${strataKey}|${variant & 1}|${visBit}`, category: 'steam', mask: 0, diag: 0, variant: variant & 1 };
+  }
   if ((tile.fireTurns ?? 0) > 0) {
     return { cacheKey: `fire|${strataKey}|${variant & 3}|${visBit}`, category: 'fire', mask: 0, diag: 0, variant: variant & 3 };
   }
@@ -2535,6 +2573,12 @@ function rasterizeTileCanvas(
 
   if (tile.kind === 'pillar') {
     drawPillarTile(ctx, bp, desc.variant, isVisible);
+    return off;
+  }
+
+  if ((tile.steamTurns ?? 0) > 0) {
+    pxRect(ctx, c('#1b2228', isVisible), 0, 0, LOCAL_TILE_W, LOCAL_TILE_H);
+    drawStamp(ctx, STEAM_STAMPS[desc.variant & 1], isVisible);
     return off;
   }
 

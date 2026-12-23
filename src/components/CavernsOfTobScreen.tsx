@@ -1,4 +1,5 @@
 import { ARTS } from '../utils/tob/tobArts';
+import { isKnownStolen } from '../utils/tob/tobCollisions';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowDown,
@@ -245,6 +246,7 @@ import {
   getTradeSellPrice,
   getTradeStock,
   getTradeTerms,
+  getTownFence,
   getMerchantRestockIn,
   canBarterWith,
   quoteBarterTrade,
@@ -5813,6 +5815,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                 );
                 const hasHaz =
                   (inspectCardData.tile.fireTurns ?? 0) > 0 ||
+                  (inspectCardData.tile.steamTurns ?? 0) > 0 ||
                   (inspectCardData.tile.normalityTurns ?? 0) > 0 ||
                   (inspectCardData.tile.forceWallTurns ?? 0) > 0 ||
                   (inspectCardData.tile.gasTurns ?? 0) > 0 ||
@@ -5823,6 +5826,9 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                   <div className="flex flex-wrap gap-1.5 text-[10px]">
                     {(inspectCardData.tile.fireTurns ?? 0) > 0 && (
                       <span className="text-[#fb923c] font-bold">BURNING ({inspectCardData.tile.fireTurns}t)</span>
+                    )}
+                    {(inspectCardData.tile.steamTurns ?? 0) > 0 && (
+                      <span className="text-[#e2e8f0] font-bold">STEAM ({inspectCardData.tile.steamTurns}t)</span>
                     )}
                     {(inspectCardData.tile.normalityTurns ?? 0) > 0 && (
                       <span className="text-[#cbd5e1] font-bold">NORMALITY ({inspectCardData.tile.normalityTurns}t)</span>
@@ -6461,6 +6467,10 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
             const fRep = game.factionRep[tradeNpc.faction] ?? 0;
             const terms = getTradeTerms(game, tradeNpc);
             const canBarter = canBarterWith(game, tradeNpc);
+            // Quirk batch 5: a merchant knows its own faction's stolen goods, and names who might buy them.
+            const knownStolen = (it: TobItem) => isKnownStolen(it, tradeNpc.faction);
+            const refusedCount = p.inventory.filter((it) => !it.questId && knownStolen(it)).length;
+            const fenceName = refusedCount > 0 ? getTownFence(game)?.name ?? null : null;
             const workOpen = getContractWith(game, tradeNpc);
             const workOffer = getContractOffer(game, tradeNpc);
             const advice = getTownAdvice(game, tradeNpc);
@@ -6696,6 +6706,12 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                         </span>
                       </div>
                       <div className="flex-1 overflow-y-auto p-2.5 space-y-1.5">
+                        {refusedCount > 0 && (
+                          <div className="text-[10px] text-[#fca5a5] px-1">
+                            {tradeNpc.name} knows {refusedCount === 1 ? 'one thing' : `${refusedCount} things`} here for their own stores and will not buy {refusedCount === 1 ? 'it' : 'them'} back.
+                            {fenceName === tradeNpc.name ? ' Not over the stall, anyway: ask them quietly.' : fenceName ? ` ${fenceName} buys what the stalls will not.` : ''}
+                          </div>
+                        )}
                         {p.inventory.length === 0 ? (
                           <div className="text-xs text-[#5d828a] italic p-1">Nothing to sell.</div>
                         ) : (
@@ -6704,12 +6720,13 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                           {tradeGroupHead(g.cat, g.items.length)}
                           {g.items.map((item) => {
                             const staged = stagedSellIds.includes(item.id);
+                            const refused = knownStolen(item);
                             return (
                               <button
                                 key={item.id}
                                 type="button"
                                 aria-pressed={staged}
-                                disabled={!canBarter}
+                                disabled={!canBarter || refused}
                                 onClick={() => toggleTradeItem('sellIds', item.id)}
                                 className={`w-full text-left px-2.5 py-2 border cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
                                   staged
@@ -6727,9 +6744,13 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                                   <span className="flex items-center gap-2 shrink-0">
                                     <span className="text-[10px] text-[#67e8f9]">{itemStatLine(item)}</span>
                                     <span className="text-[10px] text-[#7fa4ad]">{getItemWeight(item)}#</span>
-                                    <span className="text-[#4ade80] font-bold">
-                                      {staged ? '✓ ' : ''}+{getTradeSellPrice(item, terms)} dr
-                                    </span>
+                                    {refused ? (
+                                      <span className="text-[#fca5a5] font-bold">stolen</span>
+                                    ) : (
+                                      <span className="text-[#4ade80] font-bold">
+                                        {staged ? '✓ ' : ''}+{getTradeSellPrice(item, terms)} dr
+                                      </span>
+                                    )}
                                   </span>
                                 </div>
                               </button>
@@ -8773,6 +8794,11 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                               <span className="text-[#fdba74] font-bold" data-rust-badge="1">Rusted: {describeRustPenalty(it)}</span>
                             ) : (
                               isRustProne(it) && <span className="text-[#7fa4ad] normal-case">metal, can rust</span>
+                            )}
+                            {it.stolenFrom && (
+                              <span className="text-[#fca5a5] font-bold" data-stolen-badge="1">
+                                Stolen from {getFactionDisplayName(it.stolenFrom, game.sultans)}
+                              </span>
                             )}
                           </div>
                           {invPopupMode === 'look' ? (

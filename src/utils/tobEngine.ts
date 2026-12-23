@@ -201,6 +201,20 @@ export type { SpaceTimeVortex };
 import { generateProceduralCodex } from './tob/tobLore';
 import { FIRE_SPREAD_AT, UNDERGROWTH_BIOMES, burnOut, getFuel, survivesFire } from './tob/tobFire';
 import { getArt, getArtStandingBar, getArtsTaughtBy, type ArtDef, type ArtId } from './tob/tobArts';
+import {
+  ACID_WALL_DAMAGE,
+  CALMED_BY_WATER,
+  KIN_TRADE_REP,
+  STEAM_TURNS,
+  WATER_CALM_TURNS,
+  WATER_INDIFFERENT,
+  WATER_INSULT_REP,
+  getFencePrice,
+  isFenceNever,
+  isKnownStolen,
+  pickTownFence,
+  survivesAcid,
+} from './tob/tobCollisions';
 import { getCurriculum, getTeachLine, type Lesson, type TeachSchematic, type Teacher } from './tob/tobTeaching';
 import { FEUD_WAKE_RANGE, feudRoll, getFeudAid, getFeudBandSize, getFeudLine, pickFeud } from './tob/tobFeuds';
 import { FIRST_ERRANDS, compassWord } from './tob/tobErrand';
@@ -1351,6 +1365,8 @@ export interface TileCell {
   /** Phase 13.3: lingering caustic cloud emitted by Corrosive Gas. */
   gasTurns?: number;
   gasDmg?: number;
+  /** Quirk batch 5: steam from water meeting fire or lava. Blocks sight (isSightBlocked), never steps or shots. */
+  steamTurns?: number;
   glyphVariant: number;
   shrineSultanIdx?: number;
   shrineInspected?: boolean;
@@ -1358,7 +1374,7 @@ export interface TileCell {
   /** Phase 12.3: settlement cistern/pool water; scooping it under watch is theft. */
   civicWater?: boolean;
   /** Phase 13.1: searchable container contents (pre-rolled 'floor'-mode loot); emptied once opened. */
-  container?: { loot: TobItem[]; opened?: boolean; owner?: ContainerOwner };
+  container?: { loot: TobItem[]; opened?: boolean; owner?: ContainerOwner; forced?: boolean };
   /** True while a door stands open (kind 'floor') and can be shut again; false once it is smashed. */
   openDoor?: boolean;
   /** Burned out (tobFire): ash that will not catch again. */
@@ -1463,6 +1479,11 @@ export interface TobItem {
   /** Phase 12.3: town property lying on the ground. Cleared once it changes hands. */
   ownerFaction?: FactionId;
   ownerLabel?: string;
+  /**
+   * Quirk batch 5: taken from this faction's stores. It stays through the pack, a drop, a companion's hands and
+   * being worn; only a fence, or putting it back in that faction's own store, clears it.
+   */
+  stolenFrom?: FactionId;
   /** Set when the pilgrim drops this item so auto-explore leaves it where it lies. */
   droppedByPlayer?: boolean;
   /** Set when fitted mods are fully counted in this item's own stats. */
@@ -1620,6 +1641,10 @@ export interface TobActor {
   isGuardian?: boolean;
   /** Fights in a stratum's feud (tobFeuds): the rival side, and the feud's key in `state.feudAid`. */
   feud?: { rival: FactionId; key: string; waiting?: boolean; heard?: string };
+  /** Quirk batch 5: turns left at peace with the player side after drinking fresh water poured for it. */
+  calmTurns?: number;
+  /** Quirk batch 5: provoked by a crime done in this host's body; forgiven when the pilgrim goes home. */
+  blamesHost?: string;
   /** The Cherub's telegraphed Gilded Reaping: the tiles it will strike, and the turn it raised the halberd. */
   windup?: { turn: number; tiles: number[] } | null;
   /** Cherub turns until it can raise the Gilded Reaping again. */
@@ -1946,6 +1971,11 @@ export function isWalkableTile(kind: TileKind): boolean {
 
 export function isOpaqueTile(kind: TileKind): boolean {
   return kind === 'wall' || kind === 'pillar' || kind === 'door' || kind === 'vault_door';
+}
+
+/** Quirk batch 5: what stops an eye: anything opaque, or a cloud of steam. */
+export function isSightBlocked(tile: TileCell): boolean {
+  return isOpaqueTile(tile.kind) || (tile.steamTurns ?? 0) > 0;
 }
 
 export function attrMod(score: number): number {
@@ -4185,6 +4215,7 @@ function rustActorGear(state: TobGameState, actor: TobActor, chance: number, pre
 
 /** Phase 23: the weapon that struck a rusting hide may rust in turn. */
 function rustWieldedWeapon(state: TobGameState, actor: TobActor, weaponName: string, chance: number, cause: string): void {
+  if (hasArt(actor, 'rustless_hand')) return;
   const part = actor.bodyParts.find(
     (bp) => !bp.severed && bp.slot === 'hand' && bp.equipped?.kind === 'weapon' && bp.equipped.name === weaponName
   );
@@ -4550,7 +4581,7 @@ export function computeFov(
             explored[i] = 1;
           }
 
-          const opaque = isOpaqueTile(tiles[idxOf(mapX, mapY)].kind);
+          const opaque = isSightBlocked(tiles[idxOf(mapX, mapY)]);
           if (blocked) {
             if (opaque) {
               nextStart = rSlope;
@@ -7169,6 +7200,67 @@ export function getFenceOffer(state: TobGameState, npc: TobActor): { questId: st
   return null;
 }
 
+/**
+ * Quirk batch 5: the one stallholder in this town who also buys what should not be sold, or null. Picked by hash
+ * among ordinary townsfolk (never an elder, warden, healer, tinker, master of an art or keeper of the town's
+ * water), so it is stable for a seed. Render-safe: no RNG, no nextId.
+ */
+export function getTownFence(state: TobGameState): TobActor | null {
+  if (!isInSettlementTown(state)) return null;
+  const town = state.overworld[owIdxOf(state.owX, state.owY)];
+  const settlement = resolveSettlementId(town);
+  const people = state.enemies.filter(
+    (e) =>
+      e.hp > 0 &&
+      e.faction === 'merchants' &&
+      !e.npcService &&
+      !isFenceNever(e.name) &&
+      getArtsTaughtBy(settlement, e.name, false).length === 0 &&
+      !e.isFollower &&
+      !e.isDormantBody &&
+      !e.isBoss &&
+      !e.isGuardian &&
+      !e.id.startsWith('bounty-') &&
+      !isWardenLike(e) &&
+      !isTownElder(state, e)
+  );
+  return pickTownFence(people, state.seed, state.zoneName);
+}
+
+export interface StolenGoodsOffer {
+  items: TobItem[];
+  drams: number;
+}
+
+/** What the town fence would give for the stolen goods in the pack, or null. Render-safe. */
+export function getStolenGoodsOffer(state: TobGameState, npc: TobActor): StolenGoodsOffer | null {
+  if (state.gameOver || npc.provoked || isHostileToPlayer(state, npc)) return null;
+  if (getTownFence(state)?.id !== npc.id) return null;
+  const items = state.player.inventory.filter((it) => it.stolenFrom && !it.questId);
+  if (items.length === 0) return null;
+  return { items, drams: items.reduce((n, it) => n + getFencePrice(it.valueDrams), 0) };
+}
+
+/** Sells every stolen thing in the pack to the town fence, at half its worth, with no questions and no record. */
+export function performFenceStolenGoods(prev: TobGameState, npcId: string): TobGameState {
+  const npcPrev = prev.enemies.find((e) => e.id === npcId);
+  const offer = npcPrev ? getStolenGoodsOffer(prev, npcPrev) : null;
+  if (!npcPrev || !offer) return prev;
+  const state = cloneForMutation(prev);
+  const ids = new Set(offer.items.map((it) => it.id));
+  state.player.inventory = state.player.inventory.filter((it) => !ids.has(it.id));
+  getPilotBody(state).waterDrams += offer.drams;
+  const names = offer.items.map((it) => it.name);
+  pushLog(
+    state,
+    `${npcPrev.name} turns over ${names.length > 3 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : names.join(', ')} and pays ${offer.drams} drams. Whatever they were, they are nobody's now.`,
+    'water'
+  );
+  state.enemies.find((e) => e.id === npcId)!.npcQuote = 'Never saw them. Never saw you.';
+  state.pendingAudio.push('drink');
+  return state;
+}
+
 /** Standing lost with the Water Guild when a parcel is fenced. */
 export const FENCED_PARCEL_REP = CONTRACT_ABANDON_REP * 3;
 
@@ -7440,8 +7532,21 @@ function furnishHomes(state: TobGameState, occupied: Set<number>, town: Containe
 export function isContainerForbidden(state: TobGameState, tile: TileCell): boolean {
   const owner = tile.container?.owner;
   if (!owner || tile.container?.opened) return false;
+  return isStoreGuarded(state, owner);
+}
+
+/** Whether these stores' keeper would call taking from them theft: anyone but a water-sib still at peace with you. */
+function isStoreGuarded(state: TobGameState, owner: ContainerOwner): boolean {
   const keeper = owner.npcId ? state.enemies.find((e) => e.id === owner.npcId && e.hp > 0) : undefined;
   return !(keeper?.waterRitualDone && !isHostileToPlayer(state, keeper));
+}
+
+/** Quirk batch 5: what a store spills when it is burned or melted. Guarded goods stay their owners' on the floor. */
+function spillStore(state: TobGameState, x: number, y: number, owner: ContainerOwner | undefined, items: TobItem[]): void {
+  const owned = owner && isStoreGuarded(state, owner) ? owner : undefined;
+  for (const it of items) {
+    state.groundItems.push(owned ? { ...it, x, y, ownerFaction: owned.faction, ownerLabel: owned.label } : { ...it, x, y });
+  }
 }
 
 /**
@@ -7460,6 +7565,7 @@ function openDungeonContainer(state: TobGameState, cx: number, cy: number): bool
     state.openContainer = { x: cx, y: cy, zoneKey: getZoneKeyHere(state) };
     return false;
   }
+  let forced = false;
   if (box.owner && isContainerForbidden(state, tile)) {
     const thing = 'household goods';
     const scene: CrimeSceneInput = { x: cx, y: cy, victimFaction: box.owner.faction, thing };
@@ -7474,12 +7580,13 @@ function openDungeonContainer(state: TobGameState, cx: number, cy: number): bool
       );
       return false;
     }
+    forced = true;
     if (reportCrime(state, 'theft', scene) === 0) pushLog(state, 'No one sees you at it.', 'info');
   } else if (box.owner) {
     pushLog(state, `${box.owner.label} has shared water with you, and opens the household stores to a friend.`, 'water');
   }
   state.tiles = state.tiles.slice();
-  state.tiles[i] = { ...tile, container: { ...box, loot: [...box.loot], opened: true } };
+  state.tiles[i] = { ...tile, container: { ...box, loot: [...box.loot], opened: true, ...(forced ? { forced: true } : {}) } };
   state.openContainer = { x: cx, y: cy, zoneKey: getZoneKeyHere(state) };
   if (box.loot.length === 0) {
     pushLog(state, `${meta.openLine} ${meta.emptyLine}`, 'info');
@@ -7521,7 +7628,7 @@ export function performCloseContainer(prev: TobGameState): TobGameState {
 }
 
 /** Puts a found item where it belongs: water into the reserve, ammunition into the pouch, the rest into the pack. */
-function receiveItem(state: TobGameState, found: TobItem): string {
+function receiveItem(state: TobGameState, found: TobItem, stolenFrom?: FactionId): string {
   const p = state.player;
   if (found.kind === 'waterskin' && found.waterDrams) {
     p.waterDrams += found.waterDrams;
@@ -7534,7 +7641,7 @@ function receiveItem(state: TobGameState, found: TobItem): string {
     p.ammo = pool.arrow + pool.slug + pool.cell;
     return `${found.ammoCount} ${AMMO_LABELS[found.ammoKind]}`;
   }
-  p.inventory.push({ ...found, x: undefined, y: undefined, ownerFaction: undefined, ownerLabel: undefined });
+  p.inventory.push({ ...found, x: undefined, y: undefined, ownerFaction: undefined, ownerLabel: undefined, stolenFrom: stolenFrom ?? found.stolenFrom });
   return found.unidentified ? found.unidentifiedName || 'a strange artifact' : found.name;
 }
 
@@ -7549,7 +7656,10 @@ export function performTakeFromContainer(prev: TobGameState, itemId: string | 'a
   const tile = state.tiles[i];
   const ids = new Set(taking.map((it) => it.id));
   state.tiles[i] = { ...tile, container: { ...tile.container!, loot: tile.container!.loot.filter((it) => !ids.has(it.id)) } };
-  const got = taking.map((it) => receiveItem(state, it));
+  // Goods taken from a store that was broken into are stolen goods, wherever they go next.
+  const owner = tile.container!.owner;
+  const stolenFrom = owner && tile.container!.forced ? owner.faction : undefined;
+  const got = taking.map((it) => receiveItem(state, it, stolenFrom));
   pushLog(state, `From the ${box.name} you take ${got.join(', ')}.`, 'loot');
   state.pendingAudio.push('pickup');
   state.player.energy -= 100;
@@ -7570,8 +7680,17 @@ export function performStoreInContainer(prev: TobGameState, itemId: string): Tob
   const i = idxOf(box.x, box.y);
   const tile = state.tiles[i];
   state.player.inventory = state.player.inventory.filter((it) => it.id !== itemId);
-  state.tiles[i] = { ...tile, container: { ...tile.container!, loot: [...tile.container!.loot, { ...item, x: undefined, y: undefined }] } };
-  pushLog(state, `You stow ${item.unidentified ? item.unidentifiedName || 'a strange artifact' : item.name} in the ${box.name}.`, 'info');
+  // Stolen goods put back in their owners' own store are theirs again.
+  const returned = Boolean(item.stolenFrom) && item.stolenFrom === tile.container!.owner?.faction;
+  const stored: TobItem = { ...item, x: undefined, y: undefined, stolenFrom: returned ? undefined : item.stolenFrom };
+  state.tiles[i] = { ...tile, container: { ...tile.container!, loot: [...tile.container!.loot, stored] } };
+  pushLog(
+    state,
+    returned
+      ? `You put the ${item.name} back where it belongs.`
+      : `You stow ${item.unidentified ? item.unidentifiedName || 'a strange artifact' : item.name} in the ${box.name}.`,
+    'info'
+  );
   state.pendingAudio.push('pickup');
   state.player.energy -= 100;
   advanceScheduler(state);
@@ -9482,6 +9601,7 @@ export function isPlayerOathbreaker(state: TobGameState): boolean {
 /** Personally hostile to the player from now on; also slams the trade window shut on them. */
 function provokeActor(state: TobGameState, a: TobActor): void {
   a.provoked = true;
+  a.calmTurns = 0;
   a.aiState = 'hunting';
   a.lastSeenPlayer = { x: state.player.x, y: state.player.y };
   if (state.activeTradeNpcId === a.id) state.activeTradeNpcId = null;
@@ -9567,7 +9687,7 @@ function findCrimeWitnesses(state: TobGameState, scene: CrimeSceneInput, kind?: 
       rallyWholeTown: kind === 'oathbreaking',
     },
     (a) => isHostileToPlayer(state, a),
-    (ax, ay, bx, by) => hasTileLineOfSight(state.tiles, MAP_W, MAP_H, ax, ay, bx, by, (t) => isOpaqueTile(t.kind))
+    (ax, ay, bx, by) => hasTileLineOfSight(state.tiles, MAP_W, MAP_H, ax, ay, bx, by, isSightBlocked)
   );
 }
 
@@ -9580,8 +9700,10 @@ function reportCrime(state: TobGameState, kind: CrimeKind, scene: CrimeSceneInpu
   const { witnesses, alarmed } = findCrimeWitnesses(state, scene, kind);
   const witnessed = witnesses.length > 0 || victimSawIt;
   const isTheft = kind === 'theft' || kind === 'water_theft';
+  // Quirk batch 5: done in a dominated host's body, it is the host they saw, and the host they blame.
+  const host = state.domination ? state.player : null;
 
-  if (!isTheft || witnessed) {
+  if (!host && (!isTheft || witnessed)) {
     const body = getPilotBody(state);
     const rec: CrimeRecord = { ...(body.crimes ?? emptyCrimeRecord()) };
     if (kind === 'assault') rec.assaults += 1;
@@ -9591,13 +9713,16 @@ function reportCrime(state: TobGameState, kind: CrimeKind, scene: CrimeSceneInpu
     body.crimes = rec;
   }
 
-  const penalty = getCrimeRepPenalty(kind, witnessed);
+  const penalty = host ? 0 : getCrimeRepPenalty(kind, witnessed);
   if (penalty > 0 && scene.victimFaction !== 'player') {
     state.factionRep[scene.victimFaction] = (state.factionRep[scene.victimFaction] ?? 0) - penalty;
   }
 
-  for (const a of witnesses) provokeActor(state, a);
-  for (const a of alarmed) provokeActor(state, a);
+  for (const a of [...witnesses, ...alarmed]) {
+    provokeActor(state, a);
+    if (host) a.blamesHost = host.id;
+  }
+  if (host && witnesses.length > 0) pushLog(state, `They know the ${host.name}'s face, not yours.`, 'mutation');
 
   if (witnesses.length > 0) {
     const lead = witnesses[0];
@@ -9634,6 +9759,12 @@ function reportCrime(state: TobGameState, kind: CrimeKind, scene: CrimeSceneInpu
 /** The player struck a non-hostile actor: the victim and every witness turn on them. */
 function registerAssault(state: TobGameState, victim: TobActor): void {
   if (victim.provoked) return;
+  // A beast that drank your water and was struck for it is no victim of a crime, only of a lesson.
+  if ((victim.calmTurns ?? 0) > 0) {
+    provokeActor(state, victim);
+    pushLog(state, `The ${victim.name} remembers what your water was worth, and turns on you.`, 'damage');
+    return;
+  }
   const scene: CrimeSceneInput = {
     x: victim.x,
     y: victim.y,
@@ -9740,7 +9871,13 @@ export function resolveHostileMentalAttack(
  * Theft guard: with witnesses watching, the first attempt only warns (no time passes); the same
  * attempt repeated on the same turn goes through. Returns true when the pickup should stop here.
  */
-function warnBeforeTheft(state: TobGameState, what: string, scene: CrimeSceneInput, ownerLabel: string): boolean {
+function warnBeforeTheft(
+  state: TobGameState,
+  what: string,
+  scene: CrimeSceneInput,
+  ownerLabel: string,
+  retry = 'Take it again to steal it anyway.'
+): boolean {
   const { witnesses } = findCrimeWitnesses(state, scene);
   if (witnesses.length === 0) return false;
   const key = `${state.turn}:${scene.x}:${scene.y}:${what}`;
@@ -9748,10 +9885,22 @@ function warnBeforeTheft(state: TobGameState, what: string, scene: CrimeSceneInp
   state.theftWarnKey = key;
   pushLog(
     state,
-    `${scene.thing} belongs to ${ownerLabel}, and ${witnesses[0].name} is watching. Take it again to steal it anyway.`,
+    `${scene.thing} belongs to ${ownerLabel}, and ${witnesses[0].name} is watching. ${retry}`,
     'damage'
   );
   return true;
+}
+
+/**
+ * Quirk batch 5: breaking up stolen goods where their owners can see is theft all over again; out of sight it
+ * is only a waste. Warns first. Returns true when the act should stop here.
+ */
+function judgeStolenBreakup(state: TobGameState, item: TobItem, retry: string): boolean {
+  if (!item.stolenFrom) return false;
+  const scene: CrimeSceneInput = { x: state.player.x, y: state.player.y, victimFaction: item.stolenFrom, thing: `The ${item.name}` };
+  if (warnBeforeTheft(state, `breakup:${item.id}`, scene, getFactionDisplayName(item.stolenFrom, state.sultans), retry)) return true;
+  reportCrime(state, 'theft', scene);
+  return false;
 }
 
 /** Everything a fallen companion wore, carried and had to shoot. Echoes and holograms leave nothing. */
@@ -10785,11 +10934,13 @@ export function performWaterRitual(prev: TobGameState, npcId: string): TobGameSt
 export function getTradeTerms(state: TobGameState, npc: TobActor): TradeTerms {
   const effRep = buildEffectiveFactionRep(state.factionRep, state.player, state.sultans);
   const faction: FactionId = npc.faction === 'player' ? 'merchants' : npc.faction;
+  // Quirk batch 5: speaking through a host, its own kind deal with one of their own, not with the pilgrim.
+  const kin = Boolean(state.domination) && isKinOfHost(state.player, npc);
   return computeTradeTerms(
     attrMod(getActorEffectiveEgo(state.player)),
-    effRep[faction] ?? 0,
+    kin ? Math.max(effRep[faction] ?? 0, KIN_TRADE_REP) : effRep[faction] ?? 0,
     Boolean(npc.waterRitualDone),
-    getPilotBody(state).oathbreaker ? OATHBREAKER_TRADE_PENALTY : 0
+    !kin && getPilotBody(state).oathbreaker ? OATHBREAKER_TRADE_PENALTY : 0
   );
 }
 
@@ -10812,7 +10963,7 @@ export function quoteBarterTrade(
 ): BarterQuote<TobItem> {
   return computeBarterQuote<TobItem>({
     stock: getTradeStock<TobItem>(npc),
-    satchel: state.player.inventory.filter((it) => !it.questId),
+    satchel: state.player.inventory.filter((it) => !it.questId && !isKnownStolen(it, npc.faction)),
     buyIds,
     sellIds,
     terms: getTradeTerms(state, npc),
@@ -11968,7 +12119,7 @@ function takeNpcTurn(state: TobGameState, npc: TobActor): void {
     state.tiles,
     MAP_W,
     MAP_H,
-    (tile) => isOpaqueTile(tile.kind),
+    isSightBlocked,
     9
   );
 
@@ -11980,7 +12131,7 @@ function takeNpcTurn(state: TobGameState, npc: TobActor): void {
       bodyDist <= 9 &&
       (!seesTarget || bodyDist < dist) &&
       areActorsHostile(npc, { ...emptyBody, isDormantBody: false }, effRep) &&
-      hasTileLineOfSight(state.tiles, MAP_W, MAP_H, npc.x, npc.y, emptyBody.x, emptyBody.y, (t) => isOpaqueTile(t.kind))
+      hasTileLineOfSight(state.tiles, MAP_W, MAP_H, npc.x, npc.y, emptyBody.x, emptyBody.y, isSightBlocked)
     ) {
       targetActor = emptyBody;
       dist = bodyDist;
@@ -12223,7 +12374,7 @@ function burnOutTile(state: TobGameState, i: number, undergrowth: boolean): void
   state.tiles[i] = burnOut(t, undergrowth);
   if (loot.length === 0) return;
   const kept = loot.filter(survivesFire);
-  for (const it of kept) state.groundItems.push({ ...it, x, y });
+  spillStore(state, x, y, t.container?.owner, kept);
   if (state.visible[i] === 1) {
     pushLog(
       state,
@@ -12233,6 +12384,64 @@ function burnOutTile(state: TobGameState, i: number, undergrowth: boolean): void
       'damage'
     );
   }
+}
+
+/** Quirk batch 5: acid eats a store and spills what it cannot eat. A guarded store's goods stay owned on the floor. */
+function meltContainer(state: TobGameState, x: number, y: number): void {
+  const i = idxOf(x, y);
+  const t = state.tiles[i];
+  if (!t.container) return;
+  const loot = t.container.loot;
+  const kept = loot.filter(survivesAcid);
+  state.tiles[i] = { ...t, kind: 'floor', feature: undefined, container: undefined };
+  spillStore(state, x, y, t.container.owner, kept);
+  if (state.openContainer?.x === x && state.openContainer?.y === y) state.openContainer = null;
+  if (state.visible[i] === 1) {
+    const name = t.feature ?? 'store';
+    pushLog(
+      state,
+      kept.length > 0
+        ? `The acid eats the ${name} away; ${kept.map((it) => it.name).join(', ')} come${kept.length === 1 ? 's' : ''} through it.`
+        : loot.length > 0
+          ? `The acid eats the ${name} away, and all it held.`
+          : `The acid eats the empty ${name} away.`,
+      'damage'
+    );
+  }
+}
+
+/** Quirk batch 5: water on fire or lava throws up a cloud that hides what is behind it for a few turns. */
+function raiseSteam(state: TobGameState, x: number, y: number): void {
+  for (const [dx, dy] of [
+    [0, 0],
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+  ]) {
+    const tx = x + dx;
+    const ty = y + dy;
+    if (!inBounds(tx, ty)) continue;
+    const t = state.tiles[idxOf(tx, ty)];
+    if (isOpaqueTile(t.kind) || t.kind === 'pillar') continue;
+    t.steamTurns = Math.max(t.steamTurns ?? 0, STEAM_TURNS);
+  }
+  state.recentPopups.push({ x, y, text: 'STEAM', color: '#e2e8f0' });
+}
+
+/** Quirk batch 5: acid poured on a door, wall or vault door. Doors go at once; walls lose HP by material. */
+function corrodeWithAcid(state: TobGameState, x: number, y: number, potency: number): void {
+  const i = idxOf(x, y);
+  const tile = state.tiles[i];
+  if (tile.kind === 'door') {
+    state.tiles[i] = { ...tile, kind: 'rubble', liquid: { kind: 'acid', drams: 1 } };
+    pushLog(state, 'The acid eats the door off its hinges.', 'combat');
+    state.recentPopups.push({ x, y, text: 'EATEN', color: '#a3e635' });
+    return;
+  }
+  const mat = tile.kind === 'vault_door' ? 'vault' : tile.material ?? 'stone';
+  const dmg = Math.max(1, Math.round(ACID_WALL_DAMAGE[mat] * Math.max(0.25, Math.min(3, potency))));
+  damageWallTile(state, x, y, dmg, 'The acid', true, false);
 }
 
 function tickChemistryAndStatuses(state: TobGameState): void {
@@ -12247,6 +12456,7 @@ function tickChemistryAndStatuses(state: TobGameState): void {
     for (let x = 0; x < MAP_W; x++) {
       const i = idxOf(x, y);
       const t = state.tiles[i];
+      if ((t.steamTurns ?? 0) > 0) t.steamTurns = (t.steamTurns ?? 1) - 1;
       if ((t.fireTurns ?? 0) > 0) {
         const dirs = [
           [1, 0],
@@ -12377,6 +12587,7 @@ function tickChemistryAndStatuses(state: TobGameState): void {
     a.burnTurns = a.burnTurns ?? 0;
     a.freezeTurns = a.freezeTurns ?? 0;
     a.poisonTurns = a.poisonTurns ?? 0;
+    if ((a.calmTurns ?? 0) > 0) a.calmTurns = (a.calmTurns ?? 1) - 1;
 
     const tile = state.tiles[idxOf(a.x, a.y)];
     // Winged or out-of-phase actors never touch burning or acid ground.
@@ -12403,7 +12614,8 @@ function tickChemistryAndStatuses(state: TobGameState): void {
     } else if (isWaterLike(tile.liquid?.kind)) {
       if (a.burnTurns > 0) {
         a.burnTurns = 0;
-        if (a.isPlayer) pushLog(state, 'The water douses the flames.', 'info');
+        raiseSteam(state, a.x, a.y);
+        if (a.isPlayer) pushLog(state, 'The water douses the flames in a gout of steam.', 'info');
       }
       if (a.temp > 25) a.temp = Math.max(25, a.temp - 25);
       // Phase 23: the Rust Wells bleed orange water that corrodes whatever wades through it.
@@ -13002,7 +13214,8 @@ export function performMoveOrAttack(
       return state;
     }
     // Companions, and a dominated host's own kind, make way: the host moves through its herd.
-    if (!forceAttack && (occupant.isFollower || isKinOfHost(state.player, occupant))) {
+    // A merchant of the host's own kind talks and trades instead (getTradeTerms prices it as kin).
+    if (!forceAttack && (occupant.isFollower || (isKinOfHost(state.player, occupant) && !occupant.isMerchant))) {
       swapPlacesWithPlayer(state, occupant);
       state.player.energy -= getActorMoveCost(state.player);
       state.pendingAudio.push('step');
@@ -13370,8 +13583,16 @@ export function performPickup(prev: TobGameState): TobGameState {
     pushLog(state, `Picked up ${picked.ammoCount} ${AMMO_LABELS[picked.ammoKind]}.`, 'loot');
     state.pendingAudio.push('pickup');
   } else {
-    // Stolen or not, it is yours now: drop it again and nobody owns it.
-    const cleanItem: TobItem = { ...picked, x: undefined, y: undefined, ownerFaction: undefined, ownerLabel: undefined, droppedByPlayer: undefined };
+    // Stolen goods stay stolen (stolenFrom) whoever holds them; only a fence or the owners' own store clears it.
+    const cleanItem: TobItem = {
+      ...picked,
+      x: undefined,
+      y: undefined,
+      ownerFaction: undefined,
+      ownerLabel: undefined,
+      droppedByPlayer: undefined,
+      stolenFrom: picked.ownerFaction ?? picked.stolenFrom,
+    };
     state.player.inventory.push(cleanItem);
     pushLog(state, `Picked up ${cleanItem.name}.`, 'loot');
     state.pendingAudio.push('pickup');
@@ -14944,6 +15165,7 @@ export function describeTile(state: TobGameState, x: number, y: number, includeS
   if (tile.isBecomingNook) label = 'Becoming Nook (stand adjacent, N)';
   if ((tile.fireTurns ?? 0) > 0) label = `${label} (burning)`;
   else if (tile.scorched) label = `${label} (scorched)`;
+  if ((tile.steamTurns ?? 0) > 0) label = `${label}, veiled in steam`;
   else if ((tile.iceTurns ?? 0) > 0) label = `${label} (iced over)`;
   parts.push(label);
 
@@ -15751,6 +15973,7 @@ export function performDisassembleItem(prev: TobGameState, itemId: string): TobG
   if (!item || item.kind === 'consumable' || item.questId) return prev;
 
   const state = cloneForMutation(prev);
+  if (judgeStolenBreakup(state, item, 'Scrap it again to break it up anyway.')) return state;
   const { bits: baseGain, tier, tierCount } = computeDisassembleYield(item.valueDrams);
   const gain = baseGain + (hasCybernetic(state.player, 'neural_coprocessor') ? 1 : 0);
   const locker = hydrateBitLocker(state.player.bitLocker);
@@ -15797,7 +16020,8 @@ export function isScrapJunk(item: TobItem): boolean {
 /** Bulk-scrap all mundane unequipped weapons/armor in the pack into Bits & salvage. */
 export function performScrapAllJunk(prev: TobGameState): TobGameState {
   if (prev.gameOver) return prev;
-  const junk = prev.player.inventory.filter(isScrapJunk);
+  // Stolen goods are left for the pilgrim to decide about one at a time.
+  const junk = prev.player.inventory.filter((it) => isScrapJunk(it) && !it.stolenFrom);
   if (junk.length === 0) return prev;
 
   const state = cloneForMutation(prev);
@@ -15872,6 +16096,7 @@ export function performReverseEngineerItem(prev: TobGameState, itemId: string): 
     return state;
   }
 
+  if (judgeStolenBreakup(state, item, 'Take it apart again to do it anyway.')) return state;
   const { template, recipeId } = design;
   if (recipeId) state.player.knownTinkerRecipes = [...getKnownTinkerRecipes(state.player), recipeId];
   else state.player.learnedBlueprints = [...(state.player.learnedBlueprints ?? []), template.name];
@@ -16163,6 +16388,7 @@ export function performThrowGrenade(
         tile.iceTurns = 0;
         if (isWaterLike(tile.liquid?.kind)) {
           tile.liquid = null;
+          tile.steamTurns = Math.max(tile.steamTurns ?? 0, STEAM_TURNS);
           state.recentPopups.push({ x: tx, y: ty, text: 'STEAM', color: '#e2e8f0' });
         } else {
           tile.fireTurns = Math.max(tile.fireTurns ?? 0, 5);
@@ -16549,6 +16775,46 @@ export function migrateLegacyFlasks(state: TobGameState): void {
 
 type LiquidImpactMode = 'pour' | 'splash' | 'shatter';
 
+/**
+ * Quirk batch 5: how a creature takes water that lands on it. A beast drinks fresh water set down for it and
+ * forgets its quarrel (calmTurns); a person who was not on fire takes water in the face as an insult.
+ */
+function answerWater(state: TobGameState, a: TobActor, liquid: LiquidKind, mode: LiquidImpactMode, wasBurning: boolean, wasPeaceful: boolean): void {
+  if (a.isPlayer || a.isFollower || a.isDormantBody || a.hp <= 0) return;
+  const seen = state.visible[idxOf(a.x, a.y)] === 1;
+  if (CALMED_BY_WATER.has(a.faction)) {
+    if (mode !== 'pour') return;
+    if (liquid !== 'water') {
+      if (seen) pushLog(state, `The ${a.name} sniffs the brackish water and turns away.`, 'info');
+      return;
+    }
+    if (a.isBoss || a.isGuardian || a.isLegendary || a.provoked) {
+      if (seen) pushLog(state, `The ${a.name} pays the water no mind.`, 'info');
+      return;
+    }
+    a.calmTurns = WATER_CALM_TURNS;
+    a.aiState = 'idle';
+    a.lastSeenPlayer = null;
+    state.recentPopups.push({ x: a.x, y: a.y, text: 'CALMED', color: '#7dd3fc' });
+    pushLog(state, `The ${a.name} laps at the water and loses interest in you.`, 'water');
+    return;
+  }
+  if (WATER_INDIFFERENT.has(a.faction) || a.faction === 'player') return;
+  if (wasBurning) {
+    if (wasPeaceful) pushLog(state, `The ${a.name} gasps, steaming, and thanks you.`, 'water');
+    return;
+  }
+  if (mode === 'pour' || !wasPeaceful || a.isBoss || a.isGuardian) return;
+  state.factionRep[a.faction] = (state.factionRep[a.faction] ?? 0) - WATER_INSULT_REP;
+  provokeActor(state, a);
+  state.recentPopups.push({ x: a.x, y: a.y, text: 'INSULTED', color: '#f87171' });
+  pushLog(
+    state,
+    `The ${a.name} splutters, dripping: "Water is for drinking, salt-rat!" (-${WATER_INSULT_REP} ${getFactionDisplayName(a.faction, state.sultans)})`,
+    'damage'
+  );
+}
+
 interface LiquidImpactOpts {
   /** Drams delivered to the primary tile. */
   drams: number;
@@ -16606,11 +16872,15 @@ function applyLiquidImpact(
   if (isWaterLike(liquid)) {
     // Brackish water is still water to a fire or a lava flow; only a throat can tell the difference.
     const wetName = liquid === 'water' ? 'fresh water' : 'brackish water';
+    const wasBurning = (tile.fireTurns ?? 0) > 0;
     tile.fireTurns = 0;
     if (tile.liquid?.kind === 'lava') {
       tile.liquid = null;
+      raiseSteam(state, targetX, targetY);
       log(`${liquid === 'water' ? 'Fresh' : 'Brackish'} water hisses against molten lava, solidifying it into walkable shale!`, 'water');
     } else {
+      const burning = new Set(targetActors.filter((a) => (a.burnTurns ?? 0) > 0).map((a) => a.id));
+      const peacefulHere = new Set(targetActors.filter((a) => !a.isPlayer && !isHostileToPlayer(state, a)).map((a) => a.id));
       const hadAcid = (normalizeMixture(tile.liquid).acid ?? 0) > 0;
       if (hadAcid) tile.liquid = takeLiquidFromPool(tile.liquid, 'acid', 999).remaining;
       tile.liquid = addLiquidToPool(tile.liquid, liquid, poolDrams);
@@ -16620,16 +16890,21 @@ function applyLiquidImpact(
         a.burnTurns = 0;
         a.temp = Math.min(a.temp ?? 25, 22);
       }
+      if (wasBurning || doused) raiseSteam(state, targetX, targetY);
       log(
-        `You ${verb} ${wetName}${doused ? ', dousing the flames' : ''}${hadAcid ? ' and rinsing the acid away' : ''} (${getMixtureSummary(tile.liquid)}).`,
+        `You ${verb} ${wetName}${doused ? ', dousing the flames' : ''}${hadAcid ? ' and rinsing the acid away' : ''}${wasBurning || doused ? ' in a cloud of steam' : ''} (${getMixtureSummary(tile.liquid)}).`,
         'water'
       );
+      if (primary) {
+        for (const a of targetActors) answerWater(state, a, liquid, mode, burning.has(a.id), peacefulHere.has(a.id));
+      }
     }
   } else if (liquid === 'oil') {
     tile.liquid = addLiquidToPool(tile.liquid, 'oil', poolDrams);
     log(`You ${verb} a slick of oil (${getMixtureSummary(tile.liquid)}).`, 'info');
   } else if (liquid === 'acid') {
     tile.liquid = addLiquidToPool(tile.liquid, 'acid', poolDrams);
+    if (primary && tile.container) meltContainer(state, targetX, targetY);
     for (const a of targetActors) {
       hurt(a, 6 * potency, 'ACID', '#a3e635');
       rustActorGear(state, a, primary ? RUST_CHANCE.acidSplash : RUST_CHANCE.acidSplash / 2, ['body', 'arm', 'head', 'hand'], 'Splashed acid');
@@ -16842,7 +17117,10 @@ export function performPourLiquid(
     return state;
   }
   const tile = state.tiles[idxOf(targetX, targetY)];
-  if (tile.kind === 'wall' || tile.kind === 'pillar') {
+  const interior = targetX > 0 && targetY > 0 && targetX < MAP_W - 1 && targetY < MAP_H - 1;
+  // Quirk batch 5: acid is a key for anything a pickaxe would open, and for a door.
+  const corrodes = liquid === 'acid' && interior && (tile.kind === 'wall' || tile.kind === 'vault_door' || tile.kind === 'door');
+  if (!corrodes && (tile.kind === 'wall' || tile.kind === 'pillar' || tile.kind === 'vault_door')) {
     pushLog(state, 'You cannot pour liquid into solid stone.', 'info');
     return state;
   }
@@ -16872,10 +17150,14 @@ export function performPourLiquid(
     }
   }
 
-  const peaceful = snapshotPeacefulActors(state);
-  const harmed = new Set<string>();
-  applyLiquidImpact(state, liquid, targetX, targetY, { drams: drawn, mode: 'pour', primary: true, harmed });
-  finishLiquidVerb(state, liquid, peaceful, harmed, `Killed by your own ${label} in ${state.zoneName}`);
+  if (corrodes) {
+    corrodeWithAcid(state, targetX, targetY, drawn / pourAmount);
+  } else {
+    const peaceful = snapshotPeacefulActors(state);
+    const harmed = new Set<string>();
+    applyLiquidImpact(state, liquid, targetX, targetY, { drams: drawn, mode: 'pour', primary: true, harmed });
+    finishLiquidVerb(state, liquid, peaceful, harmed, `Killed by your own ${label} in ${state.zoneName}`);
+  }
 
   state.player.energy -= 100;
   state.pendingAudio.push('drink');
@@ -20334,6 +20616,17 @@ function snapBackFromDomination(state: TobGameState, reason: string): boolean {
   state.player = detachNestedRefs(nextPlayer);
   state.enemies = nextEnemies;
   state.domination = null;
+  // What they saw the host do, they hold against the host: the pilgrim walks away clean.
+  let forgiven = 0;
+  for (const e of state.enemies) {
+    if (e.blamesHost !== host.id) continue;
+    e.blamesHost = undefined;
+    e.provoked = false;
+    e.aiState = 'idle';
+    e.lastSeenPlayer = null;
+    forgiven++;
+  }
+  if (forgiven > 0) pushLog(state, `Those who saw the ${host.name} at it look for the ${host.name}, not for you.`, 'mutation');
   state.lockedTargetId = null;
   state.player.energy = Math.max(100, host.energy);
 

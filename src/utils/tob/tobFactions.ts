@@ -362,6 +362,8 @@ export interface FactionAwareActor {
   provoked?: boolean;
   /** In a feud's standoff (tobFeuds): only the pilgrim's side counts as a foe until it breaks. */
   feud?: { waiting?: boolean };
+  /** Quirk batch 5: at peace with the player side while it lasts (fresh water poured for a beast). */
+  calmTurns?: number;
 }
 
 export function getFactionStanding(
@@ -426,6 +428,8 @@ export function areActorsHostile(
   if ((aPlayerSide && (actorB.isBoss || actorB.isGuardian)) || (bPlayerSide && (actorA.isBoss || actorA.isGuardian))) return true;
   // A feud's standoff: the bands watch only each other, and the wild gives armed men a wide berth.
   if ((actorA.feud?.waiting && !bPlayerSide) || (actorB.feud?.waiting && !aPlayerSide)) return false;
+  // A beast that drank the pilgrim's water leaves the pilgrim's side alone, until struck.
+  if (((actorA.calmTurns ?? 0) > 0 && bPlayerSide) || ((actorB.calmTurns ?? 0) > 0 && aPlayerSide)) return false;
   // A dominated host walks among its own kind: they see one of theirs, until it strikes one of them.
   if (isKinOfHost(actorA, actorB) || isKinOfHost(actorB, actorA)) return false;
   return getFactionStanding(actorA, actorB, playerFactionRep) < 0;
