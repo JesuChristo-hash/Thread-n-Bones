@@ -2365,6 +2365,10 @@ export function resolveActorSpriteId(actor: ActorSpriteInput): ActorSpriteId {
   const lower = baseName.toLowerCase();
 
   // 2. Special entities & Bosses
+  // Quirk batch 8: a corpse stood up by Spray-a-Brain still looks like what it was.
+  if (actor.faction === 'newly_sentient' && /^risen\s+/i.test(baseName)) {
+    return resolveActorSpriteId({ ...actor, faction: undefined, name: baseName.replace(/^risen\s+/i, '') });
+  }
   if (id.startsWith('holo_') || lower === 'hologram decoy') return 'special_hologram_decoy';
   if (lower.includes('sentient chrome vault door') || (actor.faction === 'newly_sentient' && actor.glyph === '+')) {
     return 'special_sentient_vault_door';

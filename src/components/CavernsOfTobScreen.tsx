@@ -135,7 +135,11 @@ import {
   getQuestPlace,
   getQuestTask,
   isQuestReady,
-  performThrowGrenade,
+  performThrowItem,
+  performSprayABrain,
+  performButcherCorpse,
+  getCorpseFreshness,
+  getCorpseThrowRange,
   performUnlockSkill,
   performCycleStance,
   getActorAmmoCount,
@@ -1131,7 +1135,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   const kc = (action: string) => keyForAction(keymap, action).toUpperCase();
   const [autoAttacking, setAutoAttacking] = useState(false);
   const [altOverlay, setAltOverlay] = useState(false);
-  const [targetingVerb, setTargetingVerb] = useState<'charge' | 'juke' | 'disarm' | 'dig' | 'lift' | null>(null);
+  const [targetingVerb, setTargetingVerb] = useState<'charge' | 'juke' | 'disarm' | 'dig' | 'lift' | 'spray' | null>(null);
+  const [sprayItemId, setSprayItemId] = useState<string | null>(null);
   // Phase 22: held-key cadence. Repeats wait for HELD_KEY_STEP_MS and for the last step to reach the screen.
   const heldKeyAtRef = useRef(0);
   const heldKeyBusyRef = useRef(false);
@@ -1584,7 +1589,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   const beginGrenadeTargeting = useCallback(
     (itemId: string) => {
       if (game.viewMode !== 'local') return;
-      const g = game.player.inventory.find((i) => i.id === itemId && i.grenadeKind);
+      // Quirk batch 8: a corpse is thrown through the same cursor, to one tile, as bait.
+      const g = game.player.inventory.find((i) => i.id === itemId && (i.grenadeKind || i.corpse));
       if (!g) return;
       setAutoExploring(false);
       setShowInventory(false);
@@ -1597,6 +1603,24 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       setLookCursor(
         visibleEnemy ? { x: visibleEnemy.x, y: visibleEnemy.y } : { x: game.player.x, y: game.player.y }
       );
+    },
+    [game]
+  );
+
+  // Quirk batch 8: Spray-a-Brain is aimed like Lift and Dig: use it, then press a direction.
+  const beginSprayTargeting = useCallback(
+    (itemId: string) => {
+      if (game.viewMode !== 'local') return;
+      setAutoExploring(false);
+      setShowInventory(false);
+      setShowFactions(false);
+      setShowJournal(false);
+      setTargetingAbility(null);
+      setTargetingMissile(false);
+      setTargetingGrenadeId(null);
+      setLookCursor(null);
+      setSprayItemId(itemId);
+      setTargetingVerb('spray');
     },
     [game]
   );
@@ -2188,7 +2212,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         const ty = lookCursor.y;
         setTargetingGrenadeId(null);
         setLookCursor(null);
-        applyUpdate((prev) => performThrowGrenade(prev, gid, tx, ty));
+        applyUpdate((prev) => performThrowItem(prev, gid, tx, ty));
         return;
       }
 
@@ -2363,6 +2387,10 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         } else if (targetingVerb === 'lift') {
           setTargetingVerb(null);
           applyUpdate((prev) => performLift(prev, dx, dy));
+        } else if (targetingVerb === 'spray') {
+          setTargetingVerb(null);
+          const sid = sprayItemId;
+          if (sid) applyUpdate((prev) => performSprayABrain(prev, sid, dx, dy));
         } else if (lookCursor) {
           setLookCursor((cur) =>
             cur
@@ -2452,7 +2480,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     autoExploring,
     applyUpdate,
     beginTargeting,
-  , keymap, showRemap, bindingAction, saveKeymap, showDestinations, travelTo, takeStairs, autoAttacking, targetingVerb, toggleAutoAttack, triggerChargeVerb, triggerJukeVerb, triggerDisarmVerb]);
+  , keymap, showRemap, bindingAction, saveKeymap, showDestinations, travelTo, takeStairs, autoAttacking, targetingVerb, sprayItemId, toggleAutoAttack, triggerChargeVerb, triggerJukeVerb, triggerDisarmVerb]);
 
   // Clear lingering button focus when all modals close so Enter/Space drive the game cleanly.
   useEffect(() => {
@@ -2901,7 +2929,9 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
 
     if (targetingGrenadeId && lookCursor) {
       const gItem = game.player.inventory.find((i) => i.id === targetingGrenadeId);
-      const outOfRange = Math.hypot(lookCursor.x - game.player.x, lookCursor.y - game.player.y) > 9.5;
+      const throwR = gItem?.corpse ? getCorpseThrowRange(gItem) : 9;
+      const blastR = gItem?.corpse ? 0 : 1;
+      const outOfRange = Math.hypot(lookCursor.x - game.player.x, lookCursor.y - game.player.y) > throwR + 0.5;
       const blastFill = outOfRange
         ? 'rgba(239, 68, 68, 0.28)'
         : gItem?.grenadeKind === 'freeze'
@@ -2941,8 +2971,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                         ? '#2dd4bf'
                 : '#fb923c';
 
-      for (let dy = -1; dy <= 1; dy++) {
-        for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -blastR; dy <= blastR; dy++) {
+        for (let dx = -blastR; dx <= blastR; dx++) {
           const bx = lookCursor.x + dx;
           const by = lookCursor.y + dy;
           if (!inBounds(bx, by)) continue;
@@ -2953,10 +2983,10 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       ctx.strokeStyle = blastStroke;
       ctx.lineWidth = 1.5;
       ctx.strokeRect(
-        (lookCursor.x - 1) * TILE_W + 1,
-        (lookCursor.y - 1) * TILE_H + 1,
-        TILE_W * 3 - 2,
-        TILE_H * 3 - 2
+        (lookCursor.x - blastR) * TILE_W + 1,
+        (lookCursor.y - blastR) * TILE_H + 1,
+        TILE_W * (2 * blastR + 1) - 2,
+        TILE_H * (2 * blastR + 1) - 2
       );
     }
 
@@ -3267,7 +3297,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       const gid = targetingGrenadeId;
       setTargetingGrenadeId(null);
       setLookCursor(null);
-      applyUpdate((prev) => performThrowGrenade(prev, gid, gx, gy));
+      applyUpdate((prev) => performThrowItem(prev, gid, gx, gy));
       return;
     }
 
@@ -4686,6 +4716,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       return rec ? `T${rec.tinkerTier} DISK` : 'DISK';
     }
     if (it.powerCell) return `${it.cellCharge ?? 0}⚡`;
+    if (it.corpse) return getCorpseFreshness(game, it) ?? '';
     return '';
   };
   const itemBlurb = (it: TobItem): string => (isVesselItem(it) ? getVesselBlurb(it) : it.description);
@@ -4702,6 +4733,10 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         ? 'Warp'
         : it.grenadeKind
           ? 'Aim'
+          : it.corpse
+            ? 'Eat raw'
+            : it.isSprayABrain
+              ? 'Spray'
           : it.kind === 'consumable'
             ? it.dataDiskRecipeId
               ? 'Learn'
@@ -4735,6 +4770,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
     }
     if (it.unidentified) applyUpdate((prev) => performExamineItem(prev, it.id));
     else if (it.grenadeKind) beginGrenadeTargeting(it.id);
+    else if (it.isSprayABrain && game.viewMode === 'local') beginSprayTargeting(it.id);
     else applyUpdate((prev) => performUseOrEquipItem(prev, it.id));
   };
   const canScrap = (it: TobItem) => it.kind === 'weapon' || it.kind === 'armor';
@@ -4859,6 +4895,10 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         run: () => applyUpdate((prev) => performRepairRust(prev, id)),
         stay: true,
       });
+    }
+    if (inPack && it.corpse) {
+      acts.push({ key: 'throw', hot: 'T', label: `Throw as bait (${getCorpseThrowRange(it)})`, bar: !local ? 'Only in a zone' : null, tone: '#fed7aa', run: () => beginGrenadeTargeting(id) });
+      acts.push({ key: 'butcher', hot: 'B', label: 'Butcher at a campfire', bar: !local ? 'Only in a zone' : null, tone: '#fdba74', run: () => applyUpdate((prev) => performButcherCorpse(prev, id)) });
     }
     if (inPack && canOpenParcel(game, it)) {
       acts.push({ key: 'open', hot: 'O', label: 'Open the parcel', tone: '#fca5a5', run: () => applyUpdate((prev) => performOpenParcel(prev, id)) });
@@ -5114,6 +5154,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       if (targetingAbility) return { verb: 'USE', detail: MUTATION_DEFS[targetingAbility].name, go: 'Use' };
       if (targetingGrenadeId) {
         const g = p.inventory.find((i) => i.id === targetingGrenadeId);
+        if (g?.corpse) return { verb: 'THROW', detail: `${g.name} · bait`, go: 'Throw', max: getCorpseThrowRange(g) };
         return { verb: 'THROW', detail: `${g?.name ?? 'Grenade'} · 3x3 blast`, go: 'Throw', max: 9 };
       }
       if (targetingSplashId) {
@@ -5129,6 +5170,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       if (targetingVerb === 'juke') return { verb: 'JUKE', detail: 'Press a direction', go: '' };
       if (targetingVerb === 'dig') return { verb: 'DIG', detail: 'Press a direction to dig, smash or force-attack', go: '' };
       if (targetingVerb === 'lift') return { verb: 'LIFT', detail: 'Press a direction to pick a pocket', go: '' };
+      if (targetingVerb === 'spray') return { verb: 'SPRAY', detail: 'Press a direction to wake what is there', go: '' };
       return null;
     })();
     if (!aim) return null;

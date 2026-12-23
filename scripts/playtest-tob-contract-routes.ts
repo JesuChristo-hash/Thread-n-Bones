@@ -219,8 +219,12 @@ const ROUTES: Record<string, (seed: string) => Outcome> = {
     if (!beguile(bot, carrier.id)) return `${carrier.name} would not be beguiled`;
     const item = bot.s.enemies.find((e) => e.id === carrier.id)!.inventory.find((it) => it.questId === q.id);
     if (!item) return "the companion no longer has it";
-    const c = bot.s.enemies.find((e) => e.id === carrier.id)!;
-    bot.walkTo(c.x, c.y);
+    // A companion steps off after anything hostile, so close on where it is now until it is in reach.
+    for (let k = 0; k < 6; k++) {
+      const c = bot.s.enemies.find((e) => e.id === carrier.id);
+      if (!c || Math.max(Math.abs(c.x - bot.s.player.x), Math.abs(c.y - bot.s.player.y)) <= 1) break;
+      bot.walkTo(c.x, c.y);
+    }
     bot.act((s) => E.performTakeFromCompanion(s, carrier.id, item.id));
     bot.act(E.performWait);
     if (!E.isQuestReady(live(bot, q.id))) return "took it, but the contract is not ready";

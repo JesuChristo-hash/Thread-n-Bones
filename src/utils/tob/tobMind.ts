@@ -1,4 +1,6 @@
-﻿export interface DominationLink {
+﻿import type { AnimateMaterial, AnimatedBody } from './tobAnimate';
+
+export interface DominationLink {
   originalBodyId: string;
   turnsLeft: number;
   /** Original body's HP when the mind left it; losing enough of it snaps the mind home. */
@@ -18,39 +20,32 @@ export function getGlimmerHunterChance(glimmer: number, level: number): number {
 }
 
 /**
- * Promotes a wall, pillar, or vault door tile into a sentient, high-AV follower.
+ * Quirk batch 8: a thing woken by Spray-a-Brain (tobAnimate's body), as an actor of its own: a Newly Sentient
+ * Being, nobody's follower. `animated` marks it (material for fire, rooted, a risen corpse's last turn).
  */
-export function buildSentientWallActor(
+export function buildAnimatedActor(
   id: string,
   x: number,
   y: number,
-  tileKind: string,
-  wallHp?: number
+  body: AnimatedBody,
+  animated: { material: AnimateMaterial; rooted?: boolean; crumblesAt?: number }
 ): any {
-  const isVault = tileKind === 'vault_door';
-  const maxHp = Math.max(35, wallHp ?? (isVault ? 85 : 55));
   return {
     id,
-    name: isVault ? 'Sentient Chrome Vault Door' : 'Animated Basalt Wall',
-    glyph: isVault ? '+' : '#',
-    color: isVault ? '#5eead4' : '#a8a29e',
+    name: body.name,
+    glyph: body.glyph,
+    color: body.color,
     x,
     y,
     isPlayer: false,
-    isFollower: true,
+    isFollower: false,
     faction: 'newly_sentient',
-    hp: maxHp,
-    maxHp,
-    baseAV: 0,
-    baseDV: 4,
-    quickness: 85,
-    naturalWeapon: {
-      name: isVault ? 'bolt-studded slam' : 'basalt slam',
-      diceCount: 2,
-      diceSides: isVault ? 6 : 4,
-      basePV: isVault ? 8 : 6,
-      maxPV: isVault ? 12 : 9,
-    },
+    hp: body.hp,
+    maxHp: body.hp,
+    baseAV: body.av,
+    baseDV: body.dv,
+    quickness: body.quickness,
+    naturalWeapon: { ...body.weapon },
     cybernetic: null,
     abilities: [],
     bodyParts: [],
@@ -64,11 +59,10 @@ export function buildSentientWallActor(
     hitFlash: 0,
     aiState: 'idle',
     lastSeenPlayer: null,
-    naturalAV: isVault ? 9 : 6,
-    level: isVault ? 6 : 4,
+    level: body.level,
     xp: 0,
-    xpReward: 0,
-    attrs: { str: isVault ? 24 : 20, agi: 10, tou: 24, int: 12, wil: 16, ego: 14 },
+    xpReward: 4 * body.level,
+    attrs: { ...body.attrs },
     energy: 0,
     mutations: [],
     mutationRanks: {},
@@ -82,6 +76,7 @@ export function buildSentientWallActor(
     glowcrust: false,
     bits: 0,
     aiRole: 'melee',
+    animated,
   };
 }
 

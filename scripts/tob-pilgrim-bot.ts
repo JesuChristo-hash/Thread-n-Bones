@@ -11,6 +11,7 @@
  * ring, then triage (a tonic or a Force Bubble when hurt), then shoot a foe it cannot reach, then melee.
  * Between fights it puts on strict gear upgrades and keeps its water reserve from running dry.
  */
+import { isCarrionFeeder } from "../src/utils/tob/tobCorpses";
 import { writeFileSync } from "node:fs";
 import * as E from "../src/utils/tobEngine";
 import {
@@ -30,6 +31,11 @@ export interface BotOptions {
   assist: boolean;
   /** Hard cap on actions for one run. */
   maxActions?: number;
+  /**
+   * Quirk batch 8: take an Act II part from a carrion-eating guardian by throwing it meat, not by killing it.
+   * The function hands over the meat on the guardian's stratum (a body three days old is gone when it lands).
+   */
+  bait?: (s: E.TobGameState) => E.TobItem;
 }
 
 const sign = (n: number) => (n > 0 ? 1 : n < 0 ? -1 : 0);
@@ -506,6 +512,7 @@ export class Pilgrim {
 
   /** Fetches an Act II part on this stratum: each is carried by a named guardian, run down and looted. */
   fetchAct2Part(want: string): boolean {
+    if (this.opts.bait && this.baitPart(want)) return true;
     let got = this.fetchHere((it) => it.id === want, want);
     const holder = () =>
       this.s.enemies.find(
@@ -519,6 +526,161 @@ export class Pilgrim {
       got = this.fetchHere((it) => it.id === want, want);
     }
     return got;
+  }
+
+  /** Baited parts taken so far, with the guardian left alive: the bait route's proof. */
+  baited: string[] = [];
+  /** Parts whose guardian died to something else before any meat was thrown: the bait was never on offer. */
+  baitMoot: string[] = [];
+
+  /**
+   * Quirk batch 8: finds the guardian carrying `want`, throws a carried corpse beside it while it is still a
+   * few tiles off, then walks past the feeding guardian to the part it set down. Never strikes it. False if
+   * the guardian is no carrion eater, there is no meat, or the moment passes; the caller then fights for it.
+   */
+  baitPart(want: string): boolean {
+    const has = () => this.s.player.inventory.some((it) => it.id === want);
+    const holder = () => this.s.enemies.find((e) => e.isGuardian && e.inventory.some((it) => it.id === want));
+    this.act(E.performWait);
+    const h0 = holder();
+    if (!h0 || !isCarrionFeeder(h0.name)) {
+      if (want === 'act2-filter-heart') this.note(`bait: ${h0 ? `${h0.name} eats no carrion` : 'no guardian holds it here'}`);
+      return false;
+    }
+    if (!this.s.player.inventory.some((it) => it.corpse) && this.opts.bait) {
+      const meat = this.opts.bait(this.s);
+      this.s = { ...this.s, player: { ...this.s.player, inventory: [...this.s.player.inventory, meat] } };
+    }
+    const guardId = h0.id;
+    const { w } = E.getMapDims(this.s);
+    const cheb = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+    const stepTo = (x: number, y: number): boolean => {
+      const p = this.s.player;
+      const path = E.getClickWalkPath(this.s, x, y);
+      // Uncharted dark ground between it and a target in sight has no path: then a straight step, if it is
+      // open. Never toward a target out of sight, or it undoes every step the explorer takes round a wall.
+      const greedy = { x: p.x + Math.sign(x - p.x), y: p.y + Math.sign(y - p.y) };
+      const inSight = this.s.visible[y * w + x] === 1;
+      const next =
+        (path[0]?.x === p.x && path[0]?.y === p.y ? path[1] : path[0]) ??
+        (inSight && E.isWalkableTile(this.s.tiles[greedy.y * w + greedy.x]?.kind) ? greedy : null);
+      if (!next || this.s.enemies.some((e) => e.x === next.x && e.y === next.y)) return false;
+      const turn = this.s.turn;
+      this.act((s) => E.performMoveOrAttack(s, next.x - s.player.x, next.y - s.player.y));
+      return this.s.turn !== turn;
+    };
+    let waited = 0;
+    let beats = 0;
+    let thrown = false;
+    /**
+     * One step of exploring that never strikes the guardian: an auto-explore step, or one beat of fighting
+     * while the guardian is out of sight, or a wait. False once nothing works for a long while.
+     */
+    const recent: string[] = [];
+    const approach = (): boolean => {
+      // Two tiles, back and forth (a foe seen from one and lost from the other): hunt that foe down if it is
+      // not the guardian, else force a few exploring steps, as breakBounce does.
+      recent.push(`${this.s.player.x},${this.s.player.y}`);
+      if (recent.length > 12) recent.shift();
+      if (recent.length === 12 && new Set(recent).size <= 2) {
+        recent.length = 0;
+        this.bounces++;
+        const p = this.s.player;
+        const near = (e: E.TobActor) => Math.max(Math.abs(e.x - p.x), Math.abs(e.y - p.y));
+        const foe = this.s.enemies
+          .filter((e) => e.id !== guardId && E.isHostileToPlayer(this.s, e) && near(e) <= 8)
+          .sort((a, b) => near(a) - near(b))[0];
+        if (foe) this.hunt((e) => e.id === foe.id, () => !this.s.enemies.some((e) => e.id === foe.id), 80);
+        for (let k = 0; k < 6; k++) {
+          const step = E.getAutoExploreStep(this.s, true);
+          if (!step || !this.act((s) => E.performMoveOrAttack(s, step[0], step[1]))) break;
+        }
+        return ++beats < 400;
+      }
+      // Auto-explore walks to loose goods; a player picks them up (a corpse last) or it walks there again.
+      const p0 = this.s.player;
+      if (this.s.groundItems.some((it) => it.x === p0.x && it.y === p0.y && !it.corpse)) {
+        const n = this.s.player.inventory.length;
+        this.act(E.performPickup);
+        if (this.s.player.inventory.length !== n) return true;
+      }
+      const r = E.performAutoExploreStep(this.s);
+      if (!r.stuck) return this.act(() => r.state) || true;
+      const g = holder();
+      const guardSeen = Boolean(g) && this.s.visible[g!.y * w + g!.x] === 1;
+      if (this.hostileInSight() && !guardSeen && ++beats < 400) {
+        this.fight(1);
+        return true;
+      }
+      this.act(E.performWait);
+      return ++beats < 400;
+    };
+    for (let i = 0; i < 3000 && !has(); i++) {
+      const lying = this.s.groundItems.find((it) => it.id === want);
+      if (lying && !thrown && !this.s.enemies.some((e) => e.id === guardId)) {
+        this.baitMoot.push(want);
+        this.note('bait: the guardian died to something else before the pilgrim came; nothing to bait');
+        return false;
+      }
+      if (lying) {
+        if (this.s.player.x === lying.x && this.s.player.y === lying.y) this.act(E.performPickup);
+        else if (!stepTo(lying.x!, lying.y!)) approach();
+        continue;
+      }
+      const h = holder();
+      if (!h) {
+        if (!thrown) this.baitMoot.push(want);
+        this.note('bait: the guardian is gone');
+        return false;
+      }
+      const bait = this.s.player.inventory.find((it) => it.corpse);
+      if (!bait) {
+        if (++waited > 30) {
+          this.note(`bait: thrown, but ${h.name} would not eat (d ${cheb(h, this.s.player)}, feeding ${Boolean(h.feeding)})`);
+          return false;
+        }
+        this.act(E.performWait);
+        continue;
+      }
+      const d = cheb(h, this.s.player);
+      const seen = this.s.visible[h.y * w + h.x] === 1;
+      if (seen && d >= 1 && d <= E.getCorpseThrowRange(bait) + 1) {
+        // At its very feet first (it stops for meat there even mid-fight), else beside it.
+        const spot = [{ x: h.x, y: h.y }, ...DIRS.map(([dx, dy]) => ({ x: h.x + dx, y: h.y + dy }))].find(
+          (c) =>
+            E.isWalkableTile(this.s.tiles[c.y * w + c.x]?.kind) &&
+            !this.s.enemies.some((e) => e.x === c.x && e.y === c.y && e.id !== h.id) &&
+            cheb(c, this.s.player) >= 1 &&
+            Math.hypot(c.x - this.s.player.x, c.y - this.s.player.y) <= E.getCorpseThrowRange(bait) + 0.5 &&
+            cheb(c, h) < cheb(this.s.player, h) &&
+            E.checkShot(this.s, this.s.player, c.x, c.y, 'lob').verdict !== 'wall',
+        );
+        if (spot) {
+          this.act((s) => E.performThrowItem(s, bait.id, spot.x, spot.y));
+          if (this.s.player.inventory.some((it) => it.id === bait.id)) this.act(E.performWait);
+          else thrown = true;
+          continue;
+        }
+      }
+      if (seen && d <= 1) {
+        this.note('bait: it closed before the meat was thrown');
+        return false;
+      }
+      if (seen) {
+        // In sight but no clean throw yet: close in while it is far, hold still once it is near.
+        if (d > 3 && stepTo(h.x, h.y)) continue;
+        this.act(E.performWait);
+        continue;
+      }
+      if (!stepTo(h.x, h.y) && !approach()) {
+        this.note('bait: could not find a way to it');
+        return false;
+      }
+    }
+    if (has() && this.s.enemies.some((e) => e.id === guardId)) this.baited.push(want);
+    else if (!thrown && !this.s.enemies.some((e) => e.id === guardId)) this.baitMoot.push(want);
+    else this.note(`bait: ${has() ? 'took it, but the guardian died' : 'ran out of time'}`);
+    return has();
   }
 
   /** Carries a legible Fourth-Reign Slate to the nearest town's shrine (or Nook) and stands beside it. */
@@ -1076,7 +1238,10 @@ export class Pilgrim {
     const ok = this.explore(has, 9000);
     if (!ok) {
       const lying = this.s.groundItems.find(test);
-      if (lying && this.walkTo(lying.x!, lying.y!)) this.act(E.performPickup);
+      // A pile takes one pick-up per thing: keep at it until the part is in hand.
+      if (lying && this.walkTo(lying.x!, lying.y!))
+        for (let k = 0; k < 8 && !has() && this.s.groundItems.some((it) => it.x === lying.x && it.y === lying.y); k++)
+          this.act(E.performPickup);
     }
     if (!has() && process.env.PILGRIM_DUMP) {
       writeFileSync(

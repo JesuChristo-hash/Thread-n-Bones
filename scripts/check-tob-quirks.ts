@@ -19,6 +19,23 @@ import {
   dealArchiveRubbings, dealSleepSpots, getLiftChance, getRoutine, getSpotRange, isQuietMissile, spreadNoise,
 } from '../src/utils/tob/tobStealth';
 import { ACT2_QUEST_ID, ACT2_STEP, FOURTH_NAME_PRICE } from '../src/utils/tob/tobQuests';
+import {
+  CARRION_SCENT,
+  CORPSE_GONE_AT,
+  CORPSE_ROTTEN_AT,
+  CORPSE_STALE_AT,
+  FEED_TURNS,
+  getButcherYield,
+  getCorpseChance,
+  getCorpseState,
+  getRawMeal,
+  isCarrionFeeder,
+  leavesCorpse,
+  type CorpseInfo,
+} from '../src/utils/tob/tobCorpses';
+import { CHROME_REFUSAL, EDGE_REFUSAL, FEATURE_ANIMATION, KIND_ANIMATION, TOWN_WALL_REFUSAL, getAnimateRule, getAnimatedBody } from '../src/utils/tob/tobAnimate';
+import { hasHands } from '../src/utils/tob/tobCompanions';
+import { resolveActorSpriteId } from '../src/utils/tob/tobActorSprites';
 import { CHROME_WARMTH, SLATE_DECODE_INT, TEMPLAR_SNEER_CAP, TEMPLAR_SNEER_PER_MARK, TEMPLAR_TRUEKIN_WARMTH, canDecodeSlateAnywhere, getBodyRemark, getBodyStanding, getMindPullChance, getTalkDownChance, getVisibleMarks } from '../src/utils/tob/tobReactions';
 
 let passed = 0;
@@ -1293,6 +1310,248 @@ const withBody = (s: E.TobGameState, patch: Partial<E.TobActor>): E.TobGameState
   const keen = { ...withSlate(20), player: { ...withSlate(20).player, inventory: [...base0.player.inventory, hidden] } };
   const looked = rollUntil(keen, (t) => E.performExamineItem(t, slate.id), (t) => !t.player.inventory.find((i) => i.id === slate.id)?.unidentified);
   check('a keen mind (INT 18+) that identifies the slate sees how near it came', looked.logs.some((l) => /almost follow it yourself/.test(l.text)) && !looked.fourthNameKnown);
+}
+
+
+// ---------------------------------------------------------------------------------------------------------
+// Batch 8: corpses, carrion, and Spray-a-Brain.
+// ---------------------------------------------------------------------------------------------------------
+const corpseOf = (id: string, base: string, maxHp: number, diedTurn: number, at?: { x: number; y: number }): E.TobItem => ({
+  id, name: `${base} Corpse`, kind: 'consumable', glyph: '%', color: '#d6d3d1', weight: Math.round(maxHp / 3), valueDrams: 0, description: '',
+  corpse: { base, faction: 'beasts', level: 3, maxHp, glyph: 'c', color: '#d6d3d1', weapon: { name: 'bite', diceCount: 1, diceSides: 6, basePV: 5, maxPV: 8 }, av: 2, dv: 4, quickness: 110, diedTurn } as CorpseInfo,
+  ...(at ?? {}),
+});
+/** The yard with nobody in it but what is passed, at depth `depth` (0 = Oakhaven's own ground). */
+function bareYard(depth = 2, keep: Partial<E.TobActor>[] = []): E.TobGameState {
+  const { s } = yard();
+  const proto = s.enemies[1];
+  const enemies = keep.map((k, i) => ({ ...proto, id: `b8-${i}`, isFollower: false, provoked: false, inventory: [], feeding: undefined, aiState: 'idle', lastSeenPlayer: null, ...k }) as E.TobActor);
+  return { ...s, depth, enemies, groundItems: [] };
+}
+const tileAt = (s: E.TobGameState, x: number, y: number) => s.tiles[y * E.getMapDims(s).w + x];
+const setTile = (s: E.TobGameState, x: number, y: number, patch: Partial<E.TileCell>): E.TobGameState => {
+  const tiles = s.tiles.slice();
+  const i = y * E.getMapDims(s).w + x;
+  tiles[i] = { ...tiles[i], ...patch } as E.TileCell;
+  return { ...s, tiles };
+};
+const canister = (id = 'spray-1'): E.TobItem => ({ ...E.createItemFromTemplate({ nextId: 7777 }, E.ITEM_TEMPLATES.find((t) => t.isSprayABrain)!), id });
+const withCan = (s: E.TobGameState): E.TobGameState => ({ ...s, player: { ...s.player, inventory: [...s.player.inventory, canister()] } });
+const hasCan = (s: E.TobGameState) => s.player.inventory.some((i) => i.id === 'spray-1');
+
+// The rules.
+{
+  check('no corpse from machines, oozes, bones or anything woken', [
+    { faction: 'robots' }, { faction: 'oozes' }, { faction: 'undead' }, { faction: 'beasts', animated: { material: 'stone' } },
+  ].every((p) => getCorpseChance({ id: 'x', name: 'X', maxHp: 20, ...p } as any) === 0));
+  check('a guardian always leaves its body; most things do, small things half the time',
+    getCorpseChance({ id: 'g', name: 'G', faction: 'beasts', maxHp: 60, isGuardian: true }) === 100 &&
+    getCorpseChance({ id: 'r', name: 'Cave Rat', faction: 'beasts', maxHp: 6 }) === 50 &&
+    getCorpseChance({ id: 'c', name: 'Salt Coyote', faction: 'beasts', maxHp: 20 }) === 70);
+  const ids = Array.from({ length: 2000 }, (_, i) => `enemy-${i}`);
+  const rate = ids.filter((id) => leavesCorpse('SEED', { id, name: 'Salt Coyote', faction: 'beasts', maxHp: 20 })).length / ids.length;
+  check('corpse odds come from a hash of seed and id: same answer twice, about 70% over many deaths',
+    ids.every((id) => leavesCorpse('SEED', { id, name: 'C', faction: 'beasts', maxHp: 20 }) === leavesCorpse('SEED', { id, name: 'C', faction: 'beasts', maxHp: 20 })) && rate > 0.66 && rate < 0.74, `${(rate * 100).toFixed(1)}%`);
+  check('fresh for half a day, turning to a day and a half, then rotten',
+    getCorpseState(0, CORPSE_STALE_AT - 1) === 'fresh' && getCorpseState(0, CORPSE_STALE_AT) === 'stale' && getCorpseState(0, CORPSE_ROTTEN_AT) === 'rotten');
+  check('raw meat: fresh heals and rarely sickens, rotten heals nothing and may carry glotrot',
+    getRawMeal('fresh', 30).heal > 0 && getRawMeal('fresh', 30).diseaseChance === 0 && getRawMeal('rotten', 30).heal === 0 && getRawMeal('rotten', 30).diseaseChance > 0 && getRawMeal('rotten', 30).saveDc > getRawMeal('fresh', 30).saveDc);
+  check('butchering: up to 4 strips fresh, fewer turning, none rotten', getButcherYield('fresh', 60) === 4 && getButcherYield('stale', 60) === 2 && getButcherYield('rotten', 60) === 0 && getButcherYield('fresh', 6) === 1);
+  check('carrion feeders: hounds, coyotes, vultures, rats; legendaries and risen keep their kind', isCarrionFeeder('Marrowgrin the Chute-Stalker (Legendary Ossuary Hound)') && isCarrionFeeder('Cliff Vulture') && !isCarrionFeeder('Mantis Stalker'));
+
+  check('every tile kind and every feature has a row', Object.keys(KIND_ANIMATION).length === 10 && Object.keys(FEATURE_ANIMATION).length >= 25);
+  const r = (t: Partial<E.TileCell>, edge = false, town = false) => getAnimateRule({ kind: 'wall', ...t } as any, edge, town);
+  const fence = r({ feature: 'fence' });
+  check('a fence wakes as a fence (wood), not as basalt', fence.wakes && fence.noun === 'Fence' && fence.material === 'wood');
+  check('a hedge has a mind but no feet', (() => { const h = r({ feature: 'hedge' }); return h.wakes && h.shape === 'rooted'; })());
+  check('chests, lockers and packs keep their contents; doors are quick', (['chest', 'locker', 'scav_pack', 'urn', 'shelf'] as const).every((f) => { const x = FEATURE_ANIMATION[f]; return x.wakes && x.shape === 'chest'; }) && (KIND_ANIMATION.door.wakes && KIND_ANIMATION.door.shape === 'door'));
+  check('refused: vault doors, chrome, stairs, shrines, floor, rubble, crops, the conduit',
+    [r({ kind: 'vault_door' }), r({ material: 'chrome' }), r({ kind: 'stairs_down' }), r({ kind: 'shrine' }), r({ kind: 'floor' }), r({ kind: 'rubble' }), r({ kind: 'floor', feature: 'crop' }), r({ kind: 'furniture', feature: 'conduit' })].every((x) => !x.wakes));
+  check('...the chrome refusal is the chrome line', (() => { const x = r({ material: 'chrome' }); return !x.wakes && x.why === CHROME_REFUSAL; })());
+  check("refused: the map's edge, and a town's own wall (but not a fence in town)",
+    (() => { const e = r({}, true); const t = r({}, false, true); return !e.wakes && e.why === EDGE_REFUSAL && !t.wakes && t.why === TOWN_WALL_REFUSAL; })() && r({ feature: 'fence' }, false, false).wakes);
+  const shallow = getAnimatedBody(KIND_ANIMATION.wall as any, 0);
+  const deep = getAnimatedBody(KIND_ANIMATION.wall as any, 6);
+  check('a wall woken deep is worth waking there', deep.hp > shallow.hp * 2 && deep.level > shallow.level && deep.weapon.basePV > shallow.weapon.basePV, `${shallow.hp}/${shallow.level} -> ${deep.hp}/${deep.level}`);
+  check('woken things have no hands to wield with', !hasHands('Animated Fence') && !hasHands('Animated Chest') && !hasHands('Risen Cave Rat'));
+  check('a risen corpse looks like what it was', resolveActorSpriteId({ name: 'Risen Salt Coyote', faction: 'newly_sentient' }) === resolveActorSpriteId({ name: 'Salt Coyote', faction: 'beasts' }) && resolveActorSpriteId({ name: 'Animated Fence', faction: 'newly_sentient' }) === 'special_animated_wall');
+  const oldCan = { ...canister(), description: 'Aerosolized neuro-slurry. Use next to any interior wall or chrome vault door to animate it into a sentient follower.' };
+  check('old canisters say what they do now', E.retuneSavedItem(oldCan).description === E.SPRAY_A_BRAIN_TEXT);
+}
+
+// Corpses in play.
+{
+  const base = bareYard(2);
+  const { x: px, y: py } = base.player;
+  const idWith = (want: boolean) => Array.from({ length: 50 }, (_, i) => `skitter-${i}`).find((id) => leavesCorpse(base.seed, { id, name: 'Dune Skitter', faction: 'beasts', maxHp: 30 }) === want)!;
+  const foeAt = (id: string): E.TobGameState => ({
+    ...base,
+    enemies: [{ ...bareYard(2, [{}]).enemies[0], id, name: 'Dune Skitter', faction: 'beasts', x: px + 1, y: py, hp: 1, maxHp: 30, baseDV: -20, provoked: true }],
+    factionRep: { ...base.factionRep, beasts: -200 },
+  });
+  const kill = (s: E.TobGameState) => rollUntil(s, (t) => E.performMoveOrAttack(t, 1, 0), (t) => t.enemies.length === 0);
+  const withBody = kill(foeAt(idWith(true)));
+  const without = kill(foeAt(idWith(false)));
+  const body = withBody.groundItems.find((it) => it.corpse);
+  check('a kill can leave a corpse where it fell', Boolean(body) && body!.x === px + 1 && body!.name === 'Dune Skitter Corpse' && body!.corpse!.diedTurn <= withBody.turn, body?.name);
+  check('...or not, by the hash', !without.groundItems.some((it) => it.corpse));
+  check('...and the corpse draws nothing from the RNG', withBody.rngState === without.rngState);
+  check('...it is fresh, and the pack says so', E.getCorpseFreshness(withBody, body!) === 'fresh');
+
+  const knife = { ...make(base, /Knife|Dagger/), x: px, y: py };
+  const pile = { ...base, groundItems: [corpseOf('c1', 'Salt Coyote', 24, base.turn, { x: px, y: py }), knife] };
+  const picked = E.performPickup(pile);
+  check('G takes the gear before the body', picked.player.inventory.some((i) => i.id === knife.id) && picked.groundItems.some((i) => i.id === 'c1'));
+
+  const hungry = { ...base, player: { ...base.player, hp: 10, inventory: [...base.player.inventory, corpseOf('c2', 'Salt Coyote', 30, base.turn)] } };
+  const ate = rollUntil(hungry, (t) => E.performUseOrEquipItem(t, 'c2'), (t) => (t.player.poisonTurns ?? 0) === 0);
+  check('eating a fresh corpse raw heals', ate.player.hp > 10 && !ate.player.inventory.some((i) => i.id === 'c2'), `${ate.player.hp}`);
+  const rotten = { ...hungry, player: { ...hungry.player, inventory: [...base.player.inventory, corpseOf('c3', 'Salt Coyote', 30, base.turn - CORPSE_ROTTEN_AT)] } };
+  const sick = rollUntil(rotten, (t) => E.performUseOrEquipItem(t, 'c3'), (t) => (t.player.poisonTurns ?? 0) > 0);
+  check('...a rotten one heals nothing and will likely sicken you', sick.player.hp <= 10 + 1 && (sick.player.poisonTurns ?? 0) > 0);
+
+  const cook = { ...base, player: { ...base.player, inventory: [corpseOf('c4', 'Ossuary Hound', 60, base.turn)] } };
+  const cut = E.performButcherCorpse(cook, 'c4');
+  check('butchered at a campfire: four strips of jerky, and time passes', cut.player.inventory.filter((i) => i.ingredientKind === 'jerky').length === 4 && cut.turn > cook.turn + 10);
+  const tooOld = { ...base, player: { ...base.player, inventory: [corpseOf('c5', 'Ossuary Hound', 60, base.turn - CORPSE_ROTTEN_AT)] } };
+  const refused = E.performButcherCorpse(tooOld, 'c5');
+  check('...a rotten one is past cutting, and costs nothing', refused.turn === tooOld.turn && refused.player.inventory.some((i) => i.id === 'c5'));
+
+  const lying = { ...base, groundItems: [corpseOf('old', 'Cave Rat', 6, base.turn - CORPSE_GONE_AT, { x: px + 2, y: py }), corpseOf('new', 'Cave Rat', 6, base.turn, { x: px + 2, y: py + 1 })] };
+  const later = waitTurns(lying, 50);
+  check('bodies left three days are gone; fresh ones stay', !later.groundItems.some((i) => i.id === 'old') && later.groundItems.some((i) => i.id === 'new'));
+
+  const thrower = { ...base, player: { ...base.player, inventory: [corpseOf('c6', 'Salt Coyote', 24, base.turn)] } };
+  const thrown = E.performThrowItem(thrower, 'c6', px + 2, py);
+  check('a corpse can be thrown as bait', thrown.groundItems.some((i) => i.id === 'c6' && i.x === px + 2 && i.y === py) && !thrown.player.inventory.some((i) => i.id === 'c6'));
+  const tooFar = E.performThrowItem({ ...base, player: { ...base.player, inventory: [corpseOf('c7', 'Ox', 120, base.turn)] } }, 'c7', px + 3, py);
+  check('...a heavy one not far', E.getCorpseThrowRange(corpseOf('c7', 'Ox', 120, 0)) === 2 && tooFar.player.inventory.some((i) => i.id === 'c7'));
+}
+
+// Carrion: feeders leave the chase for meat, and Marrowgrin sets the Filter-Heart down to eat.
+{
+  const s0 = bareYard(3);
+  const { x: px, y: py } = s0.player;
+  const heart: E.TobItem = { id: 'act2-filter-heart', name: 'Mycelial Filter-Heart', kind: 'relic', glyph: '*', color: '#4ade80', weight: 3, valueDrams: 0, description: '', questId: ACT2_QUEST_ID };
+  const hound = { id: 'guardian-act2-filter-heart', name: 'Marrowgrin the Chute-Stalker (Legendary Ossuary Hound)', faction: 'beasts' as E.FactionId, isGuardian: true, x: px + 3, y: py, hp: 200, maxHp: 200, inventory: [heart] };
+  const meat = corpseOf('bait', 'Salt Coyote', 24, s0.turn, { x: px + 3, y: py + 1 });
+  const s = { ...s0, enemies: bareYard(3, [hound]).enemies, groundItems: [meat], factionRep: { ...s0.factionRep, beasts: -200 } };
+  const g = (t: E.TobGameState) => t.enemies.find((e) => e.id === hound.id)!;
+  let t = waitTurns(s, 2);
+  check('a hound three tiles off goes for the meat beside it, not for you', Boolean(g(t).feeding) && g(t).x === px + 3 && g(t).y === py + 1 && t.player.hp === s.player.hp);
+  const dropped = t.groundItems.find((i) => i.id === heart.id);
+  check('Marrowgrin drops the Filter-Heart beside its meal', Boolean(dropped) && g(t).inventory.length === 0 && !(dropped!.x === g(t).x && dropped!.y === g(t).y), dropped ? `${dropped.x},${dropped.y}` : '');
+  t = E.performWait({ ...t, player: { ...t.player, x: px + 2, y: py + 1 } });
+  check('...and keeps eating with you right beside it', Boolean(g(t).feeding) && t.player.hp === s.player.hp);
+  const left = waitTurns(t, FEED_TURNS);
+  check('...until the meat is gone; it heals on it', !g(left).feeding && !left.groundItems.some((i) => i.id === 'bait'));
+  check('...and, fed, takes the Filter-Heart up again if no one took it', g(left).inventory.some((i) => i.id === heart.id) && !left.groundItems.some((i) => i.id === heart.id));
+  const snatched = waitTurns({ ...t, groundItems: t.groundItems.filter((i) => i.id !== heart.id), player: { ...t.player, inventory: [...t.player.inventory, heart] } }, FEED_TURNS);
+  check('...but what you snatched during the meal is yours', snatched.player.inventory.some((i) => i.id === heart.id) && !g(snatched).inventory.some((i) => i.id === heart.id));
+  const fed = waitTurns(s, 2);
+  const stung = E.performWait({ ...fed, enemies: fed.enemies.map((e) => (e.id === hound.id ? { ...e, hp: e.hp - 5 } : e)) });
+  check('a wound breaks the meal', !g(stung).feeding);
+  const brawl = { ...s, player: { ...s.player, x: px + 2, y: py }, enemies: s.enemies.map((e) => (e.id === hound.id ? { ...e, x: px + 3, y: py, aiState: 'hunting' as const } : e)), groundItems: [corpseOf('face', 'Salt Coyote', 24, s0.turn, { x: px + 3, y: py })] };
+  const faced = E.performWait(brawl);
+  check('meat thrown at its very feet stops it even mid-fight', g(faced).feeding?.corpseId === 'face' && faced.player.hp === brawl.player.hp);
+  const beside = { ...brawl, groundItems: [corpseOf('side', 'Salt Coyote', 24, s0.turn, { x: px + 3, y: py + 1 })] };
+  check('...meat beside it does not, while you stand at its throat', !g(E.performWait(beside)).feeding);
+  const far = { ...s, groundItems: [corpseOf('far', 'Salt Coyote', 24, s0.turn, { x: px + 3 + CARRION_SCENT + 1, y: py })] };
+  check('meat beyond its nose is no lure', !g(E.performWait(far)).feeding);
+}
+
+// Spray-a-Brain: aimed, independent, never a free key.
+{
+  const deep = withCan(bareYard(3));
+  const { x: px, y: py } = deep.player;
+  const floorTry = E.performSprayABrain(deep, 'spray-1', 0, 1);
+  check('nothing on bare floor, at no cost: canister kept, no time', hasCan(floorTry) && floorTry.turn === deep.turn && floorTry.logs.some((l) => /nothing standing there/.test(l.text)));
+
+  const walled = setTile(deep, px + 1, py, { kind: 'wall', feature: undefined, material: 'stone' });
+  const rep0 = walled.factionRep.newly_sentient;
+  const woke = E.performSprayABrain(walled, 'spray-1', 1, 0);
+  const wall = woke.enemies.find((e) => e.animated);
+  check('a wall wakes where it stood, as a Newly Sentient Being of its own', Boolean(wall) && wall!.x === px + 1 && wall!.faction === 'newly_sentient' && !wall!.isFollower && tileAt(woke, px + 1, py).kind === 'floor' && !hasCan(woke));
+  check('...the spray buys no standing', woke.factionRep.newly_sentient === rep0);
+  check('...at the starting standing it is calm', !E.isHostileToPlayer(woke, wall!));
+  const scorned = E.performSprayABrain({ ...walled, factionRep: { ...walled.factionRep, newly_sentient: -50 } }, 'spray-1', 1, 0);
+  check('...after you have hurt its kind, it is not', E.isHostileToPlayer(scorned, scorned.enemies.find((e) => e.animated)!));
+  check('...scaled for its depth', wall!.maxHp === getAnimatedBody(KIND_ANIMATION.wall as any, 3).hp);
+
+  const vault = E.performSprayABrain(setTile(deep, px + 1, py, { kind: 'vault_door' }), 'spray-1', 1, 0);
+  check('a vault door refuses it: Spray-a-Brain is no key', hasCan(vault) && tileAt(vault, px + 1, py).kind === 'vault_door' && vault.enemies.length === 0);
+  const chrome = E.performSprayABrain(setTile(deep, px + 1, py, { kind: 'wall', material: 'chrome' }), 'spray-1', 1, 0);
+  check('...nor a chrome bulkhead', hasCan(chrome) && tileAt(chrome, px + 1, py).kind === 'wall');
+
+  const loot = [make(deep, /Knife|Dagger/)];
+  const chested = setTile(deep, px, py + 1, { kind: 'furniture', feature: 'chest', container: { opened: false, loot } as any });
+  const chest = E.performSprayABrain(chested, 'spray-1', 0, 1).enemies.find((e) => e.animated);
+  check('a chest walks off with what was in it', chest?.name === 'Animated Chest' && chest.inventory.length === 1 && chest.inventory[0].id === loot[0].id);
+
+  const hedged = E.performSprayABrain(setTile(deep, px - 1, py, { kind: 'wall', feature: 'hedge' }), 'spray-1', -1, 0);
+  const hedge = hedged.enemies.find((e) => e.animated)!;
+  check('a hedge wakes rooted', hedge.name === 'Animated Hedge' && Boolean(hedge.animated?.rooted));
+  const stays = waitTurns({ ...hedged, factionRep: { ...hedged.factionRep, newly_sentient: -50 }, player: { ...hedged.player, x: px + 2 } }, 6);
+  check('...and never takes a step', stays.enemies.find((e) => e.id === hedge.id)!.x === px - 1);
+  const asked = E.performRitualRecruit({ ...hedged, factionRep: { ...hedged.factionRep, newly_sentient: 500 }, enemies: hedged.enemies.map((e) => (e.id === hedge.id ? { ...e, waterRitualDone: true } : e)) }, hedge.id);
+  check('...and cannot be recruited to walk with you', !asked.enemies.find((e) => e.id === hedge.id)!.isFollower && asked.logs.some((l) => /rooted/.test(l.text)));
+  const doorWoke = E.performSprayABrain(setTile(deep, px + 1, py, { kind: 'door', feature: undefined }), 'spray-1', 1, 0).enemies.find((e) => e.animated)!;
+  const recruited = E.performRitualRecruit({ ...deep, enemies: [{ ...doorWoke, waterRitualDone: true }], factionRep: { ...deep.factionRep, newly_sentient: 500 } }, doorWoke.id);
+  check('a woken door, once it has shared water, can be asked to walk with you', recruited.enemies.find((e) => e.id === doorWoke.id)!.isFollower === true);
+
+  const dead = { ...deep, groundItems: [corpseOf('stiff', 'Salt Coyote', 24, deep.turn, { x: px + 1, y: py })] };
+  const risen = E.performSprayABrain(dead, 'spray-1', 1, 0);
+  const walker = risen.enemies.find((e) => e.animated);
+  check('a corpse rises as what it was, at half its health, and only for a while',
+    walker?.name === 'Risen Salt Coyote' && walker.maxHp === 12 && (walker.animated?.crumblesAt ?? 0) > risen.turn && !risen.groundItems.some((i) => i.id === 'stiff'));
+  const gone = waitTurns({ ...risen, turn: walker!.animated!.crumblesAt! - 1 }, 3);
+  check('...then it falls, and leaves no second corpse', !gone.enemies.some((e) => e.id === walker!.id) && !gone.groundItems.some((i) => i.corpse));
+  check("...and its falling is nobody's murder", (gone.factionRep.newly_sentient ?? 0) === (risen.factionRep.newly_sentient ?? 0));
+
+  const occupied = E.performSprayABrain({ ...deep, enemies: bareYard(3, [{ x: px + 1, y: py }]).enemies }, 'spray-1', 1, 0);
+  check('something already standing there has a mind', hasCan(occupied) && occupied.logs.some((l) => /already has a mind/.test(l.text)));
+  check('the refusal reads without acting (safe to show)', E.getSprayRefusal(deep, 0, 1) !== null && E.getSprayRefusal(walled, 1, 0) === null);
+
+  // A torch walks off and sets alight what will burn behind it.
+  const jungle = surfaceOf('bone_jungle');
+  const ring = patchFar(jungle, 6);
+  if (ring.length > 0) {
+    const { w } = E.getMapDims(jungle);
+    const c = ring[4];
+    const torch = { ...bareYard(0, [{}]).enemies[0], id: 'torch', name: 'Animated Torch', faction: 'newly_sentient' as E.FactionId, x: c % w, y: Math.floor(c / w), hp: 30, maxHp: 30, animated: { material: 'flame' as const }, provoked: false, aiState: 'idle' as const, lastSeenPlayer: null, inventory: [] };
+    let burn: E.TobGameState = { ...jungle, enemies: [torch] };
+    let lit = false;
+    for (let k = 0; k < 40 && !lit; k++) {
+      const before = burn.enemies.find((e) => e.id === 'torch');
+      burn = E.performWait(burn);
+      const after = burn.enemies.find((e) => e.id === 'torch');
+      if (before && after && (before.x !== after.x || before.y !== after.y)) {
+        const left = tileAt(burn, before.x, before.y);
+        lit = (left.fireTurns ?? 0) > 0 || Boolean(left.scorched);
+      }
+    }
+    check('a woken torch sets the undergrowth alight where it walks', lit);
+  }
+}
+
+// Spray-a-Brain in town: someone's fence is someone's property.
+{
+  const town = townOf('oakhaven');
+  const { x: px, y: py } = town.s.player;
+  const quiet = withCan(setTile(emptyYard(town), px + 1, py, { kind: 'wall', feature: 'fence' }));
+  const woke = E.performSprayABrain(quiet, 'spray-1', 1, 0);
+  check('an unwatched fence wakes as a fence, and no one sees', woke.enemies.some((e) => e.name === 'Animated Fence') && woke.logs.some((l) => /No one sees you/.test(l.text)));
+  const plainWall = E.performSprayABrain(withCan(setTile(emptyYard(town), px + 1, py, { kind: 'wall', feature: undefined })), 'spray-1', 1, 0);
+  check("the town's own wall will not take it", hasCan(plainWall) && plainWall.logs.some((l) => /Guild salt/.test(l.text)));
+  const folk = town.s.enemies.find((e) => !e.isMerchant && e.faction === 'merchants' && !e.isFollower) ?? town.s.enemies[0];
+  const watcher = { ...folk, x: px - 2, y: py, asleep: false, provoked: false, aiState: 'idle' as const };
+  const seen0 = emptyYard(town, [watcher]);
+  const seen = withCan(setTile({ ...seen0, enemies: seen0.enemies.map((e) => (e.id === watcher.id ? watcher : e)) }, px + 1, py, { kind: 'wall', feature: 'fence' }));
+  const warned = E.performSprayABrain(seen, 'spray-1', 1, 0);
+  check('watched: a warning first, canister kept', hasCan(warned) && warned.enemies.every((e) => !e.animated) && warned.logs.some((l) => /^The fence belongs to/.test(l.text)));
+  const done = E.performSprayABrain(warned, 'spray-1', 1, 0);
+  check('...again, and it is theft', done.enemies.some((e) => e.name === 'Animated Fence') && (done.factionRep.merchants ?? 0) < (seen.factionRep.merchants ?? 0));
+  check('...and the cry names it once ("Put back the fence")', !done.logs.some((l) => /the The /i.test(l.text)));
 }
 
 console.log(`\nQuirks: ${passed} checks passed`);

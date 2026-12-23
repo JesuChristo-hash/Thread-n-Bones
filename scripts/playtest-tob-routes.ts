@@ -52,6 +52,24 @@ function bondHere(bot: Pilgrim, skipFactions: Set<string>): string | null {
 }
 
 const SCENARIOS: Record<string, Scenario> = {
+  /** Quirk batch 8: Marrowgrin is thrown meat, drops the Filter-Heart to eat, and is left alive. */
+  "filter-heart-baited": (bot) => {
+    // The meat stands in for something killed on the way down: handed over fresh on Marrowgrin's stratum.
+    (bot.opts as { bait?: (s: E.TobGameState) => E.TobItem }).bait = (s) => ({
+      id: `bait-meat-${s.turn}`, name: "Salt Coyote Corpse", kind: "consumable", glyph: "%", color: "#d6d3d1", weight: 8, valueDrams: 0,
+      description: "", corpse: { base: "Salt Coyote", faction: "beasts", level: 3, maxHp: 24, glyph: "c", color: "#d6d3d1",
+        weapon: { name: "bite", diceCount: 1, diceSides: 6, basePV: 5, maxPV: 8 }, av: 1, dv: 4, quickness: 110, diedTurn: s.turn },
+    });
+    runMainline(bot);
+    // Act II's guardians are contested: on some seeds the stratum kills Marrowgrin before the pilgrim arrives.
+    if (bot.baitMoot.includes("act2-filter-heart")) {
+      bot.mark("not on offer: Marrowgrin died to the stratum before the pilgrim came (Filter-Heart picked up)");
+      return;
+    }
+    if (!bot.baited.includes("act2-filter-heart")) throw new PilgrimStuck("the Filter-Heart was taken by force, not by bait");
+    bot.mark("Filter-Heart baited out of Marrowgrin's jaws; Marrowgrin left alive");
+  },
+
   /** Rust Wells -2 and Golgotha Pit -3 explored long before Act II asks for them. */
   "parts-explored-early": (bot) => {
     doErrand(bot);

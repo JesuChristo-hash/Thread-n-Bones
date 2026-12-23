@@ -52,6 +52,8 @@ export const HANDLESS_CREATURES: readonly string[] = [
   'Worker Ant',
   'Animated Basalt Wall',
   'Sentient Chrome Vault Door',
+  // Quirk batch 8: anything Spray-a-Brain wakes ("Animated Fence", "Animated Chest"...).
+  'Animated ',
 ];
 
 export function hasHands(name: string): boolean {
