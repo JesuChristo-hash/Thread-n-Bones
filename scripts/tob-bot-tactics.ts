@@ -34,6 +34,8 @@ export function pickTelegraphEscapeStep(
   telegraphed: ReadonlySet<number>,
   hostiles: readonly Point[],
   isWalkableAndSafe: (x: number, y: number) => boolean,
+  /** The strike is two turns off (a Pyramid's lock): a marked tile with a clear one beside it will do. */
+  twoSteps = false,
 ): Point | null {
   if (!telegraphed.has(player.y * mapW + player.x)) return null;
   let best: Point | null = null;
@@ -46,8 +48,12 @@ export function pickTelegraphEscapeStep(
     const minDist = hostiles.length
       ? Math.min(...hostiles.map((h) => Math.hypot(nx - h.x, ny - h.y)))
       : 0;
-    // Any tile outside the ring beats any inside; then the furthest from the nearest foe.
-    const score = (inDanger ? -1000 : 1000) + minDist * 10;
+    // Any tile outside the ring beats any inside; then the furthest from the nearest foe. With two turns, a
+    // marked tile one step from clear ground is the way out.
+    const edge =
+      twoSteps && inDanger &&
+      STEPS.some((e) => !telegraphed.has((ny + e.y) * mapW + nx + e.x) && isWalkableAndSafe(nx + e.x, ny + e.y));
+    const score = (inDanger ? (edge ? 500 : -1000) : 1000) + minDist * 10;
     if (score > bestScore) {
       bestScore = score;
       best = d;

@@ -222,6 +222,7 @@ import {
   EYELESS,
   FIGHT_NOISE,
   LIFT_NOISE,
+  LID_NOISE,
   OOZE_REACH_BURN,
   OOZE_REACH_RUST,
   POCKETLESS,
@@ -1429,6 +1430,9 @@ export interface TileCell {
   isAscensionPylon?: boolean;
   liquid: LiquidPool | null;
   fireTurns?: number;
+  /** Post-audit: the creature (never the pilgrim's side) that lit this fire, carried as it spreads. Absent: the
+   *  pilgrim's fire, or nobody's. Read only while `fireTurns` is up. */
+  fireBy?: string;
   normalityTurns?: number;
   /** Phase 13.3: translucent solid barrier projected by Force Wall. */
   forceWallTurns?: number;
@@ -1693,6 +1697,8 @@ export interface TobActor {
   shadeTurns: number;
   temp: number;
   burnTurns: number;
+  /** Post-audit: who set this creature alight, when it was not the pilgrim's side (see `TileCell.fireBy`). */
+  burnBy?: string;
   freezeTurns: number;
   poisonTurns: number;
   glotrot: boolean;
@@ -7690,14 +7696,21 @@ function openDungeonContainer(state: TobGameState, cx: number, cy: number): bool
     if (state.theftWarnKey !== key) {
       state.theftWarnKey = key;
       const watcher = findCrimeWitnesses(state, scene).witnesses[0];
+      const sleepers = getSleepersInEarshot(state, cx, cy, LID_NOISE);
+      const earshot = sleepers.length === 0 ? '' : sleepers.length === 1 ? ` ${sleepers[0].name} sleeps within earshot of the lid.` : ` ${sleepers.length} sleepers lie within earshot of the lid.`;
       pushLog(
         state,
-        `This ${meta.name} belongs to ${box.owner.label}${watcher ? `, and ${watcher.name} is watching` : '. No one is watching'}. Bump it again to steal from it.`,
-        watcher ? 'damage' : 'info'
+        `This ${meta.name} belongs to ${box.owner.label}${watcher ? `, and ${watcher.name} is watching` : '. No one is watching'}.${earshot} Bump it again to steal from it.`,
+        watcher || sleepers.length > 0 ? 'damage' : 'info'
       );
       return false;
     }
     forced = true;
+    // Post-audit: a forced lid is loud. It wakes the household first, and whoever wakes in sight of it is a witness.
+    if (getSleepersInEarshot(state, cx, cy, LID_NOISE).length > 0) {
+      pushLog(state, `The ${meta.name}'s lid gives with a groan of old hinges.`, 'damage');
+      makeNoise(state, cx, cy, LID_NOISE, false);
+    }
     if (reportCrime(state, 'theft', scene) === 0) pushLog(state, 'No one sees you at it.', 'info');
   } else if (box.owner) {
     pushLog(state, `${box.owner.label} has shared water with you, and opens the household stores to a friend.`, 'water');
@@ -9455,9 +9468,12 @@ function resolveSingleWeaponSwing(
   }
   if (modded('flaming') || weapon.name.includes('Laser')) {
     defender.temp = (defender.temp ?? 25) + 45;
+    const lit = attacker.isPlayer || attacker.isFollower ? undefined : attacker.id;
+    defender.burnBy = lit;
     const tileUnder = state.tiles[idxOf(defender.x, defender.y)];
     if (tileUnder.liquid?.kind === 'oil') {
       tileUnder.fireTurns = Math.max(tileUnder.fireTurns ?? 0, 6);
+      tileUnder.fireBy = lit;
       pushLog(state, 'The oil pool beneath them erupts into flame!', 'crit');
     }
     if (defender.temp >= 100) {
@@ -10155,6 +10171,13 @@ function settleRoutines(state: TobGameState): void {
  * reaches wake; with `alertHostiles`, hostiles that had not noticed the pilgrim come to look. A feud's
  * standoff keeps to its own earshot rule.
  */
+/** Post-audit: sleepers a noise this many steps from (x, y) would wake. Changes nothing; render-safe. */
+export function getSleepersInEarshot(state: TobGameState, x: number, y: number, steps: number): TobActor[] {
+  if (state.viewMode !== 'local' || !state.enemies.some((a) => a.asleep && a.hp > 0)) return [];
+  const reach = spreadNoise(MAP_W, MAP_H, x, y, steps, (i) => isWalkableTile(state.tiles[i].kind));
+  return state.enemies.filter((a) => a.asleep && a.hp > 0 && reach.has(idxOf(a.x, a.y)));
+}
+
 function makeNoise(state: TobGameState, x: number, y: number, steps: number, alertHostiles: boolean): void {
   if (state.viewMode !== 'local') return;
   const reach = spreadNoise(MAP_W, MAP_H, x, y, steps, (i) => isWalkableTile(state.tiles[i].kind));
@@ -12709,6 +12732,30 @@ export function getCherubReapTiles(x: number, y: number): number[] {
   return out;
 }
 
+/** Turns between a Chrome Pyramid's lock-on and its salvo: two steps clear a 3x3 from its middle. */
+export const PYRAMID_LOCK_TURNS = 2;
+/** The 3x3 a Chrome Pyramid's Swarm Rack locks round its mark, centre in the middle of the list. */
+export function getPyramidSalvoTiles(x: number, y: number): number[] {
+  const out: number[] = [];
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (inBounds(x + dx, y + dy)) out.push(idxOf(x + dx, y + dy));
+  return out;
+}
+
+/**
+ * Post-audit: whoever lit the fire that killed a burning creature, when it was not the pilgrim's side: a woken
+ * torch's trail and everything it spread to are the torch's, so they pay no hunt, feud or standing to the
+ * pilgrim. Gone already (a torch that guttered out), it stands in as 'wildfire'. Undefined: the pilgrim's fire,
+ * or nobody's, credited as before.
+ */
+function getFireKiller(state: TobGameState, e: TobActor): TobActor | undefined {
+  if (!e.burnBy) return undefined;
+  const t = state.tiles[idxOf(e.x, e.y)];
+  if (!(e.burnTurns > 0 || (t.fireTurns ?? 0) > 0 || e.temp >= 100)) return undefined;
+  const lit = state.enemies.find((o) => o.id === e.burnBy && o.id !== e.id);
+  if (lit) return lit;
+  return { ...e, id: e.burnBy, name: 'wildfire', isPlayer: false, isFollower: false };
+}
+
 /** Tiles under a Cherub's raised halberd in the zone in play, for the playfield and the Look card. */
 export function getTelegraphedTiles(state: TobGameState): Set<number> {
   const out = new Set<number>();
@@ -12846,7 +12893,7 @@ function trailFire(state: TobGameState, npc: TobActor, fx: number, fy: number): 
   const t = state.tiles[i];
   if ((t.fireTurns ?? 0) > 0) return;
   const fuel = getFuel(t, isUndergrowthHere(state));
-  if (fuel > 0) state.tiles[i] = { ...t, fireTurns: fuel };
+  if (fuel > 0) state.tiles[i] = { ...t, fireTurns: fuel, fireBy: npc.id };
 }
 
 /**
@@ -13404,35 +13451,53 @@ function takeNpcTurn(state: TobGameState, npc: TobActor): void {
         pushLog(state, `The ${npc.name}'s forcefield snaps back online in C-sharp!`, 'crit');
       }
     }
-    if (targetActor && seesTarget && dist <= 8 && (npc.specialCooldown ?? 0) <= 0 && checkShot(state, npc, targetActor.x, targetActor.y, 'lob').verdict !== 'wall' && hasFairShot(state, npc, targetActor)) {
+    // Post-audit: the salvo is telegraphed like the Gilded Reaping. Unwarned, it killed five honest pilgrims
+    // in eight at Spindle Spire -5. It locks the 3x3 round its mark and fires two turns later: the mark stands
+    // in the middle, so getting clear takes two steps. What still stands there is hit. A stale lock lapses.
+    if (npc.windup && state.turn - npc.windup.turn > PYRAMID_LOCK_TURNS + 2) npc.windup = null;
+    if (npc.windup && state.turn - npc.windup.turn < PYRAMID_LOCK_TURNS) {
+      npc.energy -= 100;
+      return;
+    }
+    if (!npc.windup && targetActor && seesTarget && dist <= 8 && (npc.specialCooldown ?? 0) <= 0 && checkShot(state, npc, targetActor.x, targetActor.y, 'lob').verdict !== 'wall' && hasFairShot(state, npc, targetActor)) {
+      npc.windup = { turn: state.turn, tiles: getPyramidSalvoTiles(targetActor.x, targetActor.y) };
+      if (state.visible[idxOf(npc.x, npc.y)] === 1 || targetActor.isPlayer) {
+        pushLog(state, `The ${npc.name}'s Swarm Rack whirs and locks on${targetActor.isPlayer ? ' to you' : ` to the ${targetActor.name}`}: the ground around ${targetActor.isPlayer ? 'you' : 'it'} is marked. Get clear!`, 'crit');
+        state.recentPopups.push({ x: npc.x, y: npc.y, text: 'LOCKING ON', color: '#fb923c' });
+      }
+      npc.energy -= 100;
+      return;
+    }
+    if (npc.windup) {
+      const locked = npc.windup.tiles;
+      npc.windup = null;
       npc.specialCooldown = 2;
-      pushLog(state, `The ${npc.name} unleashes a Swarm Rack missile salvo at (${targetActor.x},${targetActor.y})!`, 'crit');
+      const mid = locked[Math.floor(locked.length / 2)] ?? locked[0];
+      const aim = { x: mid % MAP_W, y: Math.floor(mid / MAP_W) };
+      if (state.visible[idxOf(npc.x, npc.y)] === 1 || locked.some((i) => state.visible[i] === 1)) pushLog(state, `The ${npc.name} unleashes a Swarm Rack missile salvo!`, 'crit');
       state.pendingAudio.push('fire');
-      noteShot(state, npc, targetActor, 'lob', '#fb923c');
-      for (let dy = -1; dy <= 1; dy++) {
-        for (let dx = -1; dx <= 1; dx++) {
-          const bx = targetActor.x + dx;
-          const by = targetActor.y + dy;
-          if (!inBounds(bx, by)) continue;
-          const bTile = state.tiles[idxOf(bx, by)];
-          if (bTile.kind === 'wall' && bTile.material !== 'chrome') {
-            bTile.kind = 'rubble';
+      noteShot(state, npc, aim, 'lob', '#fb923c');
+      for (const ti of locked) {
+        const bx = ti % MAP_W;
+        const by = Math.floor(ti / MAP_W);
+        const bTile = state.tiles[idxOf(bx, by)];
+        if (bTile.kind === 'wall' && bTile.material !== 'chrome') {
+          bTile.kind = 'rubble';
+        }
+        const victim = getActorAt(state, bx, by);
+        if (victim && victim.id !== npc.id) {
+          if ((victim.forceBubbleTurns ?? 0) > 0) {
+            state.recentPopups.push({ x: bx, y: by, text: 'BUBBLE', color: '#22d3ee' });
+            continue;
           }
-          const victim = getActorAt(state, bx, by);
-          if (victim && victim.id !== npc.id) {
-            if ((victim.forceBubbleTurns ?? 0) > 0) {
-              state.recentPopups.push({ x: bx, y: by, text: 'BUBBLE', color: '#22d3ee' });
-              continue;
-            }
-            const dmg = randInt(state, 2, 16) + 4;
-            victim.hp -= dmg;
-            victim.hitFlash = 1;
-            state.recentPopups.push({ x: bx, y: by, text: `-${dmg} SWARM`, color: '#fb923c' });
-            if (victim.isPlayer && victim.hp <= 0) {
-              killPlayer(state, `Obliterated by a ${npc.name}'s Swarm Rack missile salvo`);
-            } else if (!victim.isPlayer && victim.hp <= 0) {
-              handleEnemyDeath(state, victim, npc);
-            }
+          const dmg = randInt(state, 2, 16) + 4;
+          victim.hp -= dmg;
+          victim.hitFlash = 1;
+          state.recentPopups.push({ x: bx, y: by, text: `-${dmg} SWARM`, color: '#fb923c' });
+          if (victim.isPlayer && victim.hp <= 0) {
+            killPlayer(state, `Obliterated by a ${npc.name}'s Swarm Rack missile salvo`);
+          } else if (!victim.isPlayer && victim.hp <= 0) {
+            handleEnemyDeath(state, victim, npc);
           }
         }
       }
@@ -13611,12 +13676,14 @@ function tickChemistryAndStatuses(state: TobGameState): void {
   // 1. Spread fire across oil (at once) and anything else that burns (on a clock), tick down burning tiles
   const newlyIgnited: number[] = [];
   const catching = new Map<number, number>();
+  const spreadBy = new Map<number, string | undefined>();
   const burnedOut: number[] = [];
   for (let y = 0; y < MAP_H; y++) {
     for (let x = 0; x < MAP_W; x++) {
       const i = idxOf(x, y);
       const t = state.tiles[i];
       if ((t.steamTurns ?? 0) > 0) t.steamTurns = (t.steamTurns ?? 1) - 1;
+      if (t.fireBy && !((t.fireTurns ?? 0) > 0)) t.fireBy = undefined;
       if ((t.fireTurns ?? 0) > 0) {
         const dirs = [
           [1, 0],
@@ -13632,6 +13699,7 @@ function tickChemistryAndStatuses(state: TobGameState): void {
           const nt = state.tiles[ni];
           if (nt.liquid?.kind === 'oil' && !(nt.fireTurns && nt.fireTurns > 0)) {
             newlyIgnited.push(ni);
+            spreadBy.set(ni, t.fireBy);
           }
         }
         if ((t.iceTurns ?? 0) > 0) {
@@ -13640,6 +13708,7 @@ function tickChemistryAndStatuses(state: TobGameState): void {
         if (isWaterLike(t.liquid?.kind)) {
           t.liquid = null;
           t.fireTurns = 0;
+          t.fireBy = undefined;
           continue;
         }
         t.fireTurns = (t.fireTurns ?? 1) - 1;
@@ -13649,11 +13718,15 @@ function tickChemistryAndStatuses(state: TobGameState): void {
             const ni = idxOf(x + dx, y + dy);
             const nt = state.tiles[ni];
             const fuel = (nt.fireTurns ?? 0) > 0 ? 0 : getFuel(nt, undergrowth);
-            if (fuel > 0) catching.set(ni, fuel);
+            if (fuel > 0) {
+              catching.set(ni, fuel);
+              if (!spreadBy.has(ni)) spreadBy.set(ni, t.fireBy);
+            }
           }
         }
         if (t.fireTurns <= 0) {
           t.fireTurns = 0;
+          t.fireBy = undefined;
           if (t.liquid?.kind === 'oil') t.liquid = null;
           if (getFuel(t, undergrowth) > 0) burnedOut.push(i);
         }
@@ -13678,9 +13751,13 @@ function tickChemistryAndStatuses(state: TobGameState): void {
   }
   for (const ni of newlyIgnited) {
     state.tiles[ni].fireTurns = 6;
+    state.tiles[ni].fireBy = spreadBy.get(ni);
   }
   for (const [ni, fuel] of catching) {
-    if ((state.tiles[ni].fireTurns ?? 0) === 0) state.tiles[ni].fireTurns = fuel;
+    if ((state.tiles[ni].fireTurns ?? 0) === 0) {
+      state.tiles[ni].fireTurns = fuel;
+      state.tiles[ni].fireBy = spreadBy.get(ni);
+    }
   }
   for (const i of burnedOut) burnOutTile(state, i, undergrowth);
 
@@ -13751,7 +13828,9 @@ function tickChemistryAndStatuses(state: TobGameState): void {
 
     const tile = state.tiles[idxOf(a.x, a.y)];
     // Winged or out-of-phase actors never touch burning or acid ground.
-    const isFlying = a.mutations.includes('wings') || (a.phaseTurns ?? 0) > 0;
+    // Post-audit: the Cherub strides through its Sanctum's braziers unhurt. Idling over them, it once burned
+    // itself to half its HP with no one in the room.
+    const isFlying = a.mutations.includes('wings') || (a.phaseTurns ?? 0) > 0 || Boolean(a.isBoss);
     // Thermal Carapace meal / Dermal Insulation: genuinely immune to fire, burning and freezing.
     const thermalImmune =
       a.isPlayer && (a.mealBuff?.id === 'thermal_carapace' || hasCybernetic(a, 'dermal_insulation'));
@@ -13765,6 +13844,7 @@ function tickChemistryAndStatuses(state: TobGameState): void {
           const fDmg = tGear ? 1 : 3;
           a.temp += tSpike;
           a.hp -= fDmg;
+          a.burnBy = tile.fireBy;
           if (a.isPlayer) {
             pushLog(state, tGear ? 'Insulated gear blunts the flames (-1 HP).' : 'Flames sear you for 3 damage!', 'damage');
             triggerCustomMealEffect(state, 'on_fire_damage');
@@ -13913,11 +13993,17 @@ function tickChemistryAndStatuses(state: TobGameState): void {
       a.burnTurns -= 1;
       const bDmg = hasThermalGear(a) ? 1 : 3;
       a.hp -= bDmg;
-      if (tile.liquid?.kind === 'oil') tile.fireTurns = Math.max(tile.fireTurns ?? 0, 6);
+      if (tile.liquid?.kind === 'oil') {
+        if (!((tile.fireTurns ?? 0) > 0)) tile.fireBy = a.burnBy;
+        tile.fireTurns = Math.max(tile.fireTurns ?? 0, 6);
+      }
       // A burning creature sets what it stands on alight, if it will burn.
       else if ((tile.fireTurns ?? 0) === 0) {
         const fuel = getFuel(tile, isUndergrowthHere(state));
-        if (fuel > 0) tile.fireTurns = fuel;
+        if (fuel > 0) {
+          tile.fireTurns = fuel;
+          tile.fireBy = a.burnBy;
+        }
       }
       if (a.isPlayer) {
         pushLog(state, bDmg === 1 ? 'Your insulation dampens the burn (-1 HP).' : 'You burn for 3 damage!', 'damage');
@@ -13974,7 +14060,7 @@ function tickChemistryAndStatuses(state: TobGameState): void {
   resolveOriginalBodyDeath(state);
   for (const e of state.enemies.filter((en) => en.hp <= 0)) {
     if (state.visible[idxOf(e.x, e.y)] === 1) pushLog(state, `The ${e.name} succumbs to the elements.`, 'combat');
-    handleEnemyDeath(state, e);
+    handleEnemyDeath(state, e, getFireKiller(state, e));
   }
 
   if (state.player.hp <= 0 && !state.gameOver && killPlayer(state, 'Claimed by fire, acid, or cavern affliction')) {
@@ -15156,6 +15242,7 @@ export function performUseOrEquipItem(prev: TobGameState, itemId: string, target
           if (tile.kind === 'wall' || tile.kind === 'pillar') continue;
           if (kind === 'thermal') {
             tile.fireTurns = Math.max(tile.fireTurns ?? 0, 5);
+            tile.fireBy = undefined;
           } else if (kind === 'freeze') {
             tile.fireTurns = 0;
           } else if (kind === 'acid') {
@@ -17574,6 +17661,7 @@ export function performThrowGrenade(
           state.recentPopups.push({ x: tx, y: ty, text: 'STEAM', color: '#e2e8f0' });
         } else {
           tile.fireTurns = Math.max(tile.fireTurns ?? 0, 5);
+          tile.fireBy = undefined;
         }
       } else if (kind === 'freeze') {
         tile.fireTurns = 0;
@@ -18204,6 +18292,7 @@ function applyLiquidImpact(
     } else if (!primary) {
       // Spatter ring: embers ignite whatever they land on.
       tile.fireTurns = Math.max(tile.fireTurns ?? 0, 4);
+      tile.fireBy = undefined;
       for (const a of targetActors) {
         hurt(a, 14 * potency, 'LAVA', '#f97316');
         a.burnTurns = Math.max(a.burnTurns ?? 0, 3);
@@ -18211,6 +18300,7 @@ function applyLiquidImpact(
     } else {
       tile.liquid = addLiquidToPool(tile.liquid, 'lava', Math.min(4, roundDrams(2 * potency)));
       tile.fireTurns = 8;
+      tile.fireBy = undefined;
       for (const a of targetActors) {
         hurt(a, 14 * potency, 'LAVA', '#f97316');
         a.burnTurns = Math.max(a.burnTurns ?? 0, 4);

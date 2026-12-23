@@ -348,6 +348,12 @@ export class Pilgrim {
           return false;
         return !this.s.enemies.some((e) => e.x === x && e.y === y);
       },
+      this.s.enemies.some(
+        (e) =>
+          e.windup &&
+          /Chrome Pyramid/.test(e.name) &&
+          this.s.turn - e.windup.turn < E.PYRAMID_LOCK_TURNS,
+      ),
     );
     if (step) {
       this.dodges++;

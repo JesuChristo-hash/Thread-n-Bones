@@ -55,6 +55,8 @@ export const FIGHT_NOISE = 8;
 export const LIFT_NOISE = 4;
 /** A loud shot (anything but a bow, sling or thrown thing). */
 export const SHOT_NOISE = 8;
+/** Post-audit: forcing an owned chest, crate or wardrobe: enough to rouse the household, not the street. */
+export const LID_NOISE = 5;
 
 export function isQuietMissile(name: string): boolean {
   return /\b(bow|sling|dart|javelin|throwing|blowgun)\b/i.test(name);

@@ -1521,6 +1521,7 @@ const hasCan = (s: E.TobGameState) => s.player.inventory.some((i) => i.id === 's
     const torch = { ...bareYard(0, [{}]).enemies[0], id: 'torch', name: 'Animated Torch', faction: 'newly_sentient' as E.FactionId, x: c % w, y: Math.floor(c / w), hp: 30, maxHp: 30, animated: { material: 'flame' as const }, provoked: false, aiState: 'idle' as const, lastSeenPlayer: null, inventory: [] };
     let burn: E.TobGameState = { ...jungle, enemies: [torch] };
     let lit = false;
+    let torchTag: string | undefined;
     for (let k = 0; k < 40 && !lit; k++) {
       const before = burn.enemies.find((e) => e.id === 'torch');
       burn = E.performWait(burn);
@@ -1528,9 +1529,11 @@ const hasCan = (s: E.TobGameState) => s.player.inventory.some((i) => i.id === 's
       if (before && after && (before.x !== after.x || before.y !== after.y)) {
         const left = tileAt(burn, before.x, before.y);
         lit = (left.fireTurns ?? 0) > 0 || Boolean(left.scorched);
+        if ((left.fireTurns ?? 0) > 0) torchTag = left.fireBy;
       }
     }
     check('a woken torch sets the undergrowth alight where it walks', lit);
+    check('...and the fire is the torch\'s, not the pilgrim\'s', torchTag === undefined ? lit : torchTag === 'torch', String(torchTag));
   }
 }
 
@@ -1552,6 +1555,67 @@ const hasCan = (s: E.TobGameState) => s.player.inventory.some((i) => i.id === 's
   const done = E.performSprayABrain(warned, 'spray-1', 1, 0);
   check('...again, and it is theft', done.enemies.some((e) => e.name === 'Animated Fence') && (done.factionRep.merchants ?? 0) < (seen.factionRep.merchants ?? 0));
   check('...and the cry names it once ("Put back the fence")', !done.logs.some((l) => /the The /i.test(l.text)));
+}
+
+// Post-audit friction: the Pyramid's salvo is telegraphed, fires belong to whoever lit them, lids are loud.
+{
+  const base = bareYard(5, []);
+  const { x: px, y: py } = base.player;
+  const { w } = E.getMapDims(base);
+  const pyr = { ...bareYard(5, [{}]).enemies[0], id: 'pyr', name: 'Chrome Pyramid', faction: 'robots' as E.FactionId, x: px + 3, y: py, hp: 220, maxHp: 220,
+    specialCooldown: 0, forceBubbleTurns: 0, stunTurns: 0, provoked: true, aiState: 'hunting' as const, lastSeenPlayer: { x: px, y: py }, energy: 100, quickness: 100, aiRole: 'melee' as const, windup: null };
+  const start: E.TobGameState = { ...base, enemies: [pyr], player: { ...base.player, hp: 200, maxHp: 200, forceBubbleTurns: 0 } };
+  const locked = E.performWait(start);
+  const lockedOn = locked.enemies.find((e) => e.id === 'pyr')!;
+  check('the Pyramid locks its salvo on first: the 3x3 round the pilgrim is marked, nothing lands yet',
+    Boolean(lockedOn.windup) && E.getTelegraphedTiles(locked).has(py * w + px) && E.getTelegraphedTiles(locked).size === 9 &&
+      locked.player.hp === start.player.hp && locked.logs.some((l) => /locks on to you/.test(l.text)));
+  let ran = E.performMoveOrAttack(locked, -1, 0);
+  ran = E.performMoveOrAttack(ran, -1, 0);
+  for (let i = 0; i < 2 && ran.enemies.find((e) => e.id === 'pyr')?.windup; i++) ran = E.performWait(ran);
+  const swarmedAt = (st: E.TobGameState) => st.recentPopups.some((p) => /SWARM/.test(p.text) && p.x === st.player.x && p.y === st.player.y);
+  check('...two steps clear it before it fires', !ran.enemies.find((e) => e.id === 'pyr')?.windup && ran.logs.some((l) => /unleashes a Swarm Rack/.test(l.text)) && !ran.logs.some((l) => /SWARM/.test(l.text)) && ran.player.hp === start.player.hp,
+    `hp ${ran.player.hp}/${start.player.hp}`);
+  let stood = locked;
+  let hit = false;
+  for (let i = 0; i < 3 && !hit; i++) {
+    stood = E.performWait(stood);
+    hit = swarmedAt(stood);
+  }
+  check('...and standing in it is a hit', hit && stood.player.hp < start.player.hp, `hp ${stood.player.hp}`);
+
+  // A creature burning to death in a torch's fire is the torch's kill, not the pilgrim's.
+  const fy = bareYard(2, [{ id: 'quarry', x: px + 3, y: py, hp: 1, maxHp: 30 }]);
+  const burning = (by?: string) =>
+    E.performWait({ ...fy, enemies: fy.enemies.map((e) => ({ ...e, burnTurns: 3, temp: 150, burnBy: by })) });
+  const byTorch = burning('torch-gone');
+  const byNobody = burning(undefined);
+  const dead = (st: E.TobGameState) => !st.enemies.some((e) => e.id === 'quarry');
+  check('a creature burned to death in a torch\'s fire pays the pilgrim nothing', dead(byTorch) && byTorch.player.xp === fy.player.xp,
+    `${fy.player.xp} -> ${byTorch.player.xp}`);
+  check('...while one burned in an unowned fire is still the pilgrim\'s, as before', dead(byNobody) && byNobody.player.xp > fy.player.xp,
+    `${fy.player.xp} -> ${byNobody.player.xp}`);
+  const oiled = setTile(setTile({ ...fy, enemies: [] }, px + 2, py, { kind: 'floor', fireTurns: 5, fireBy: 'torch-x' }), px + 3, py, { kind: 'floor', liquid: { kind: 'oil', drams: 3 }, fireTurns: 0 });
+  const spread = E.performWait(oiled);
+  check('...and a torch\'s fire stays the torch\'s as it spreads', (tileAt(spread, px + 3, py).fireTurns ?? 0) > 0 && tileAt(spread, px + 3, py).fireBy === 'torch-x');
+
+  // A forced lid wakes the household, and whoever wakes in sight of it is a witness.
+  const town = townOf('oakhaven');
+  const tw = town.w;
+  const { x: tx, y: ty } = town.s.player;
+  const folk = town.s.enemies.find((e) => !e.isMerchant && e.faction === 'merchants' && !e.isFollower && !E.isTownElder(town.s, e))!;
+  const yardT = emptyYard(town, [folk]);
+  const box = ty * tw + tx + 1;
+  const owner = { faction: 'merchants' as E.FactionId, label: 'Oakhaven', npcId: 'nobody' };
+  const tiles = yardT.tiles.slice();
+  tiles[box] = { ...tiles[box], kind: 'floor', feature: 'chest', container: { loot: [make(yardT, /Iron|Bronze|Steel/)], owner } } as E.TileCell;
+  const abed: E.TobGameState = { ...yardT, tiles, enemies: yardT.enemies.map((e) => (e.id === folk.id ? { ...e, x: tx - 2, y: ty, asleep: true, wokeUntil: undefined, post: ty * tw + tx - 2, provoked: false, aiState: 'idle' as const } : e)) };
+  const thefts0 = E.getCrimeRecord(abed).thefts;
+  const warned = E.performMoveOrAttack(abed, 1, 0);
+  check('the theft warning names a sleeper within earshot of the lid', warned.logs.some((l) => /sleeps within earshot/.test(l.text)) && E.getSleepersInEarshot(abed, tx + 1, ty, 5).length === 1);
+  const forced = E.performMoveOrAttack(warned, 1, 0);
+  check('...forcing it wakes them, and they see it done', forced.enemies.find((e) => e.id === folk.id)?.asleep === false && E.getCrimeRecord(forced).thefts > thefts0,
+    `thefts ${thefts0} -> ${E.getCrimeRecord(forced).thefts}`);
 }
 
 console.log(`\nQuirks: ${passed} checks passed`);
