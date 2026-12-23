@@ -1,0 +1,298 @@
+/**
+ * Off-script routes through the main questline, each played by the engine-level pilgrim with assist on.
+ * Run: npx tsx scripts/playtest-tob-routes.ts [scenario] [seed]
+ */
+import * as E from "../src/utils/tobEngine";
+import { ACT2_STEP, MAIN_STEP } from "../src/utils/tob/tobQuests";
+import { Pilgrim, PilgrimDied, PilgrimStuck } from "./tob-pilgrim-bot";
+import { runMainline, summarize } from "./playtest-tob-questline";
+
+type Scenario = (bot: Pilgrim) => void;
+
+const landmark = (bot: Pilgrim, id: string) =>
+  bot.s.overworld.find((t) => t.landmarkId === id)!;
+
+function doErrand(bot: Pilgrim): void {
+  const errand = bot.quest("errand");
+  if (!errand || errand.completed) return;
+  const home = bot.homeTown();
+  bot.goTo({ x: home.x, y: home.y });
+  const talk = () => {
+    const g = bot.s.enemies.find((e) => e.name === errand.giver);
+    if (g) {
+      bot.bump(g.id);
+      bot.act(E.performEndTalk);
+    }
+  };
+  talk();
+  bot.goTo({ x: home.x, y: home.y, depth: 1 });
+  bot.fetchHere((it) => it.questId === errand.id, "errand item");
+  bot.goTo({ x: home.x, y: home.y });
+  talk();
+  bot.mark("errand done");
+}
+
+/** Water-bonds with the first friendly townsfolk of a faction not yet bonded, in this town. */
+function bondHere(bot: Pilgrim, skipFactions: Set<string>): string | null {
+  const folk = bot.s.enemies.find(
+    (e) =>
+      !E.isHostileToPlayer(bot.s, e) &&
+      !e.waterRitualDone &&
+      !e.isFollower &&
+      !skipFactions.has(e.faction) &&
+      !E.isTownElder(bot.s, e),
+  );
+  if (!folk) return null;
+  bot.bump(folk.id);
+  bot.act((s) => E.performWaterRitual(s, folk.id));
+  bot.act(E.performEndTalk);
+  return bot.s.enemies.find((e) => e.id === folk.id)?.waterRitualDone
+    ? folk.faction
+    : null;
+}
+
+const SCENARIOS: Record<string, Scenario> = {
+  /** Rust Wells -2 and Golgotha Pit -3 explored long before Act II asks for them. */
+  "parts-explored-early": (bot) => {
+    doErrand(bot);
+    for (const [id, depth] of [
+      ["rust_wells", 2],
+      ["golgotha_pit", 3],
+    ] as const) {
+      const t = landmark(bot, id);
+      bot.goTo({ x: t.x, y: t.y, depth });
+      bot.explore(() => false, 3000);
+      bot.mark(`explored ${id} -${depth} early`);
+    }
+    runMainline(bot);
+  },
+
+  /** The Cherub broken before a single name is known. */
+  "cherub-first": (bot) => {
+    doErrand(bot);
+    const spire = landmark(bot, "spindle_spire");
+    bot.goTo({ x: spire.x, y: spire.y, depth: 5 });
+    bot.explore(() => Boolean(bot.s.cherubBroken), 12000);
+    // Explore passes a wounded Cherub that has wandered off; go after it.
+    bot.hunt(
+      (e) => /Chrome Cherub/.test(e.name),
+      () => Boolean(bot.s.cherubBroken),
+    );
+    if (bot.s.victory && !bot.s.victoryDismissed)
+      bot.act(E.performDismissVictory);
+    bot.mark(
+      `Cherub ${bot.s.cherubBroken ? "broken" : "STANDING"} with ${E.getKnownNames(bot.s).length} names`,
+    );
+    const town = bot.nearestTown();
+    bot.goTo({ x: town.x, y: town.y });
+    bot.askElder();
+    bot.mark(
+      `elder after the Cherub: main step ${bot.quest("main")!.progress} (${bot.quest("main")!.completed ? "DONE" : "open"})`,
+    );
+    runMainline(bot);
+  },
+
+  /** Every tomb robbed before any elder is asked. */
+  "names-before-elder": (bot) => {
+    doErrand(bot);
+    for (const sul of bot.s.sultans.filter((x) => x.historicSiteCoords)) {
+      const c = sul.historicSiteCoords!;
+      const before = E.getKnownNames(bot.s).length;
+      bot.goTo({
+        x: c.x,
+        y: c.y,
+        depth: E.getSultanTombDepth(bot.s, sul.index),
+      });
+      bot.explore(() => E.getKnownNames(bot.s).length > before, 9000);
+      bot.mark(
+        `unasked tomb of ${sul.name}: names ${E.getKnownNames(bot.s).length}`,
+      );
+    }
+    runMainline(bot);
+  },
+
+  /** Two water-bonds made in the home town long before Act II, then no slate examined at all. */
+  "fourth-name-by-water": (bot) => {
+    doErrand(bot);
+    let bonds = 0;
+    for (let k = 0; k < 2; k++) if (bondHere(bot, new Set())) bonds++;
+    bot.mark(
+      `water-bonded with ${bonds} townsfolk before the main quest (count ${bot.s.waterBondCount ?? 0})`,
+    );
+    runUntilName(bot);
+  },
+
+  /** The Fourth Name bought as a secret from a water-bonded townsperson. */
+  "fourth-name-by-secret": (bot) => {
+    runUntilName(bot);
+    const town = bot.nearestTown();
+    bot.goTo({ x: town.x, y: town.y });
+    bot.explore(() => false, 400);
+    const folk = bot.s.enemies.find(
+      (e) =>
+        !E.isHostileToPlayer(bot.s, e) &&
+        !e.isFollower &&
+        !E.isTownElder(bot.s, e),
+    );
+    if (folk) {
+      bot.bump(folk.id);
+      if (!folk.waterRitualDone)
+        bot.act((s) => E.performWaterRitual(s, folk.id));
+      bot.act((s) => E.performRitualBuySecret(s, folk.id));
+      bot.act(E.performEndTalk);
+    }
+    bot.mark(
+      `secret bought: name ${bot.s.fourthNameKnown ? "known" : "UNKNOWN"}`,
+    );
+    finishFromName(bot);
+  },
+
+  /** The Fourth-Reign Slate examined by a dull, untrained pilgrim until something gives. */
+  "slate-fumbled": (bot) => {
+    runUntilName(bot);
+    bot.s = {
+      ...bot.s,
+      player: { ...bot.s.player, attrs: { ...bot.s.player.attrs, int: 4 } },
+    };
+    let tries = 0;
+    for (; tries < 200 && !bot.s.fourthNameKnown; tries++) {
+      const slate = bot.s.player.inventory.find(
+        (it) => it.id === "act2-fourth-slate",
+      );
+      if (!slate) break;
+      bot.act((s) => E.performExamineItem(s, slate.id));
+      if (bot.s.player.hp < bot.s.player.maxHp * 0.5) bot.heal();
+    }
+    const still = bot.s.player.inventory.some(
+      (it) => it.id === "act2-fourth-slate",
+    );
+    bot.mark(
+      `after ${tries} examines: name ${bot.s.fourthNameKnown ? "known" : "UNKNOWN"}, slate ${still ? "in pack" : "GONE"}`,
+    );
+    finishFromName(bot);
+  },
+
+  /** The Pylon reached before the main quest is even asked. */
+  "pylon-first": (bot) => {
+    doErrand(bot);
+    const spire = landmark(bot, "spindle_spire");
+    bot.goTo({ x: spire.x, y: spire.y, depth: 6 });
+    const pylon = () => bot.findTile((t) => Boolean(t.isAscensionPylon));
+    bot.explore(() => pylon() >= 0, 9000);
+    const at = pylon();
+    const { w } = E.getMapDims(bot.s);
+    const [px, py] = [at % w, Math.floor(at / w)];
+    [
+      [0, -1],
+      [1, 0],
+      [0, 1],
+      [-1, 0],
+      [1, 1],
+      [-1, -1],
+      [1, -1],
+      [-1, 1],
+    ]
+      .map(([dx, dy]) => [px + dx, py + dy])
+      .find(([x, y]) => bot.walkTo(x, y));
+    bot.act((s) => E.performMoveOrAttack(s, px - s.player.x, py - s.player.y));
+    const wasVictory = bot.s.victory;
+    bot.act((s) => E.performResolvePylon(s, "weir"));
+    bot.mark(
+      `weir refused before Act II: ${bot.s.pylonEnding !== "weir"} (victory already ${wasVictory} from the Cherub)`,
+    );
+    bot.act((s) => E.performResolvePylon(s, "ascend"));
+    bot.mark(
+      `ascend with main step ${bot.quest("main")?.progress}: victory=${bot.s.victory} ending=${bot.s.pylonEnding}`,
+    );
+  },
+};
+
+/** The ordinary road up to Act II's name step. */
+function runUntilName(bot: Pilgrim): void {
+  doErrand(bot);
+  const main = () => bot.quest("main")!;
+  bot.askElder();
+  for (let g = 0; g < 8 && main().progress === MAIN_STEP.NAMES; g++) {
+    const place = E.getQuestPlace(bot.s, main())!;
+    const before = E.getKnownNames(bot.s).length;
+    bot.goTo(place);
+    bot.explore(() => E.getKnownNames(bot.s).length > before, 9000);
+  }
+  const town = () => bot.nearestTown();
+  bot.goTo({ x: town().x, y: town().y });
+  bot.askElder();
+  bot.mark(
+    `names ${E.getKnownNames(bot.s).length}, reported at ${bot.s.zoneName} (main step ${main().progress})`,
+  );
+  const spire = landmark(bot, "spindle_spire");
+  bot.goTo({ x: spire.x, y: spire.y, depth: 5 });
+  bot.explore(() => Boolean(bot.s.cherubBroken), 12000);
+  // Explore passes a wounded Cherub that has wandered off; go after it.
+  bot.hunt(
+    (e) => /Chrome Cherub/.test(e.name),
+    () => Boolean(bot.s.cherubBroken),
+  );
+  {
+    const c = bot.s.enemies.find((e) => /Chrome Cherub/.test(e.name));
+    const seen = bot.s.explored.reduce((a, b) => a + b, 0);
+    bot.mark(
+      `Cherub ${bot.s.cherubBroken ? "broken" : "STILL STANDING"} (main step ${main().progress}) in ${bot.s.zoneName}; cherub ${c ? `${c.x},${c.y} hp ${c.hp}` : "absent"}; explored ${seen}; step ${JSON.stringify(E.getAutoExploreStep(bot.s))}`,
+    );
+  }
+  if (bot.s.victory && !bot.s.victoryDismissed)
+    bot.act(E.performDismissVictory);
+  bot.goTo({ x: town().x, y: town().y });
+  bot.askElder();
+  for (
+    let g = 0;
+    g < 4 && bot.quest("act2")?.progress === ACT2_STEP.PARTS;
+    g++
+  ) {
+    const place = E.getQuestPlace(bot.s, bot.quest("act2")!)!;
+    bot.goTo(place);
+    bot.fetchHere(
+      (it) =>
+        it.id === (place.depth === 2 ? "act2-regulator" : "act2-filter-heart"),
+      "part",
+    );
+    bot.act(E.performWait);
+  }
+  bot.mark(
+    `reached Act II step ${bot.quest("act2")?.progress} (name known: ${Boolean(bot.s.fourthNameKnown)})`,
+  );
+  const step = bot.quest("act2")?.progress;
+  if (step !== ACT2_STEP.NAME && step !== ACT2_STEP.PYLON)
+    throw new PilgrimStuck("never reached the Fourth Name step");
+}
+
+function finishFromName(bot: Pilgrim): void {
+  runMainline(bot);
+}
+
+const name = process.argv[2] ?? "all";
+const seed = process.argv[3] ?? "QUESTLINE-1";
+for (const [key, play] of Object.entries(SCENARIOS)) {
+  if (name !== "all" && name !== key) continue;
+  const bot = new Pilgrim(
+    E.createInitialTobState(seed, { ...E.DEFAULT_BUILD, playMode: "roleplay" }),
+    { assist: true },
+  );
+  let outcome = "complete";
+  try {
+    play(bot);
+  } catch (err) {
+    outcome =
+      err instanceof PilgrimDied
+        ? `DIED: ${err.message}`
+        : err instanceof PilgrimStuck
+          ? `STUCK: ${err.message}`
+          : `ERROR: ${(err as Error).stack}`;
+  }
+  console.log(`\n=== ${key} (${seed}) ===`);
+  console.log(
+    summarize(bot, outcome)
+      .split("\n")
+      .filter((l) => !l.includes("road trouble"))
+      .join("\n"),
+  );
+}

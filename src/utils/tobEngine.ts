@@ -1718,6 +1718,8 @@ export interface TobGameState {
   relicsMinted?: number[];
   /** Act II: the Fourth Sultan's override name has been uncovered. */
   fourthNameKnown?: boolean;
+  /** How many souls the pilgrim has shared water with, ever. Two give the Fourth Name in Act II. */
+  waterBondCount?: number;
   /** Act II: player bumped the Ascension Pylon and is choosing an ending. */
   pylonPromptOpen?: boolean;
   /** Act II: which ending the pilgrim chose at the Ascension Pylon. */
@@ -5021,6 +5023,15 @@ function generateStratumMap(
     for (const c of joinStrandedBorderPockets(tiles)) built.floorCoords.push(c);
   }
 
+  // A cave pocket can wall the arrival point off from the way down, and a cached stratum never re-rolls.
+  // New-size maps only (56x36 strata, 64x40 surface): legacy 40x25 maps stay byte-identical.
+  if (
+    (depth >= 1 && dims.w === STRATUM_MAP_W && dims.h === STRATUM_MAP_H) ||
+    (depth === 0 && dims.w === SURFACE_MAP_W && dims.h === SURFACE_MAP_H)
+  ) {
+    joinStairsToArrival(tiles, built.spawn, built.stairsDown);
+  }
+
   return {
     tiles,
     mapW: dims.w,
@@ -5703,12 +5714,23 @@ function populateStratum(
   // Tier 4: Spawn an inspectable Sultan Shrine (&) in wild zones & ruins
   const shrineChance = biome === 'kiln_ruins' || state.depth >= 1 ? 0.9 : 0.65;
   if (state.sultans && state.sultans.length > 0 && nextRand(state) < shrineChance) {
-    const sPt = floorCoords.find(
-      (c) =>
-        !occupied.has(idxOf(c.x, c.y)) &&
-        Math.hypot(c.x - spawn.x, c.y - spawn.y) >= 4 &&
-        state.tiles[idxOf(c.x, c.y)].kind === 'floor'
-    );
+    const shrineSpot = (c: { x: number; y: number }) =>
+      !occupied.has(idxOf(c.x, c.y)) &&
+      Math.hypot(c.x - spawn.x, c.y - spawn.y) >= 4 &&
+      state.tiles[idxOf(c.x, c.y)].kind === 'floor';
+    // Open ground all round, so a shrine never plugs a corridor or the way to the stairs.
+    const inTheOpen = (c: { x: number; y: number }) => {
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          if (dx === 0 && dy === 0) continue;
+          if (!inBounds(c.x + dx, c.y + dy)) return false;
+          const nt = state.tiles[idxOf(c.x + dx, c.y + dy)];
+          if (!isWalkableTile(nt.kind) || nt.kind === 'stairs_down' || nt.kind === 'stairs_up') return false;
+        }
+      }
+      return true;
+    };
+    const sPt = floorCoords.find((c) => shrineSpot(c) && inTheOpen(c)) ?? floorCoords.find(shrineSpot);
     if (sPt) {
       const si = idxOf(sPt.x, sPt.y);
       occupied.add(si);
@@ -5785,6 +5807,12 @@ function populateStratum(
   );
   const pool = eligibleEnemies.length > 0 ? eligibleEnemies : ENEMY_TEMPLATES;
   const enemyCount = scaleForZoneSize(Math.min(18, 6 + state.depth * 2));
+  // The Chrome Pyramid is the deep's nightmare, not its rank and file: it spawns shielded for 99 turns and
+  // only EMP, Normality or a Phase Cannon touch it. Uncapped, Spindle Spire -6 held three on average (up to
+  // seven). One beside the Cherub in its Sanctum, two anywhere else; the rest roll again among the others.
+  const pyramidCap = state.depth === 5 && owTileNow?.landmarkId === 'spindle_spire' ? 1 : 2;
+  let pyramids = 0;
+  const notPyramid = pool.filter((t) => !isChromePyramid(t));
 
   for (let i = 0; i < enemyCount; i++) {
     let placed = false;
@@ -5794,7 +5822,12 @@ function populateStratum(
       const ti = idxOf(pt.x, pt.y);
       if (dist < 5 || occupied.has(ti)) continue;
       occupied.add(ti);
-      const tpl = weightedPick(pool, (t) => getHabitatWeight(t, place) * (climbsUp(t) ? 0.5 : 1), () => nextRand(state))!;
+      const weigh = (t: EnemyTemplate) => getHabitatWeight(t, place) * (climbsUp(t) ? 0.5 : 1);
+      let tpl = weightedPick(pool, weigh, () => nextRand(state))!;
+      if (isChromePyramid(tpl) && pyramids >= pyramidCap && notPyramid.length > 0) {
+        tpl = weightedPick(notPyramid, weigh, () => nextRand(state)) ?? tpl;
+      }
+      if (isChromePyramid(tpl)) pyramids++;
       const depthScale = Math.max(0, state.depth - tpl.minDepth);
       const spawnedEnemy = buildTemplateEnemy(state, tpl, pt.x, pt.y, depthScale);
       state.enemies.push(spawnedEnemy);
@@ -6290,6 +6323,11 @@ function talkToElder(state: TobGameState, npc: TobActor): boolean {
       return false;
     }
     pushLog(state, `Main quest begun: ${MAIN_QUEST_TITLE}. (J for your journal)`, 'loot');
+    if (state.cherubBroken) {
+      finish();
+      say(MAIN_WORDS.brokenFirst);
+      return true;
+    }
     const tomb = chartNextTomb(state);
     if (!tomb) {
       tellNames(`${MAIN_WORDS.askAllKnown} `);
@@ -6573,6 +6611,94 @@ function placeContractThings(state: TobGameState): void {
   }
 }
 
+const ACT2_PARTS = [
+  {
+    id: 'act2-regulator',
+    landmark: 'rust_wells' as LandmarkId,
+    depth: 2,
+    name: 'Chrome-Lined Regulator',
+    color: '#38bdf8',
+    weight: 4,
+    description: 'Corrosion-proof chrome valve assembly tuned to stabilize Tob’s deep weir.',
+    line: 'A Chrome-Lined Regulator hums somewhere on Stratum -2 of The Rust Wells.',
+  },
+  {
+    id: 'act2-filter-heart',
+    landmark: 'golgotha_pit' as LandmarkId,
+    depth: 3,
+    name: 'Mycelial Filter-Heart',
+    color: '#4ade80',
+    weight: 3,
+    description: 'Living fungal bio-core that purges iron-salt brine from deep aquifers.',
+    line: 'A Mycelial Filter-Heart pulses somewhere in the sludge of Golgotha Pit Stratum -3.',
+  },
+];
+
+/** Whether an item with this id is anywhere in the run: carried, worn, lying, boxed or in a cached zone. */
+function isItemInWorld(state: TobGameState, id: string): boolean {
+  const has = (list?: TobItem[] | null) => Boolean(list?.some((it) => it.id === id));
+  const carried = (a: TobActor) => has(a.inventory) || Boolean(a.bodyParts?.some((bp) => bp.equipped?.id === id));
+  const boxed = (tiles: TileCell[]) => tiles.some((t) => has(t.container?.loot));
+  if (carried(state.player) || has(state.groundItems) || state.enemies.some(carried) || boxed(state.tiles)) return true;
+  if ((state.retinue ?? []).some(carried)) return true;
+  return Object.values(state.zoneCache ?? {}).some((z) => has(z.groundItems) || z.enemies.some(carried) || boxed(z.tiles));
+}
+
+/**
+ * Act II's two parts wait on their strata whenever the pilgrim arrives there and the part is nowhere else in
+ * the world, so ground explored before Act II began (and cached without them) still yields them.
+ */
+function placeAct2Parts(state: TobGameState): void {
+  if (state.viewMode !== 'local' || state.depth < 2) return;
+  const act2 = state.quests.find((q) => q.kind === 'act2' && !q.completed && q.progress === ACT2_STEP.PARTS);
+  if (!act2) return;
+  const lm = state.overworld[owIdxOf(state.owX, state.owY)]?.landmarkId;
+  const part = ACT2_PARTS.find((p) => p.landmark === lm && p.depth === state.depth);
+  if (!part || isItemInWorld(state, part.id)) return;
+  const busy = new Set(state.enemies.map((e) => idxOf(e.x, e.y)));
+  const spots = getReachableFloor(state, state.player, busy);
+  const unseen = spots.filter((i) => state.visible[i] !== 1);
+  const pool = unseen.length > 0 ? unseen : spots;
+  const at = pool[Math.floor(pool.length * 0.75)];
+  if (at === undefined) return;
+  state.groundItems = [
+    ...state.groundItems,
+    {
+      id: part.id,
+      name: part.name,
+      kind: 'relic',
+      glyph: '*',
+      color: part.color,
+      weight: part.weight,
+      valueDrams: 0,
+      questId: ACT2_QUEST_ID,
+      description: part.description,
+      x: at % MAP_W,
+      y: Math.floor(at / MAP_W),
+    },
+  ];
+  pushLog(state, part.line, 'loot');
+}
+
+/**
+ * Before deaths from the elements went through handleEnemyDeath, a Cherub that bled or burned out vanished
+ * unbroken and its Sanctum was cached without it. A pilgrim standing in such a Sanctum finds it guarded again.
+ */
+function restoreLostCherub(state: TobGameState): void {
+  if (state.cherubBroken || state.viewMode !== 'local' || state.depth !== 5) return;
+  if (state.overworld[owIdxOf(state.owX, state.owY)]?.landmarkId !== 'spindle_spire') return;
+  if (state.enemies.some((e) => e.isBoss)) return;
+  const occupied = new Set(state.enemies.map((e) => idxOf(e.x, e.y)));
+  const floor = getReachableFloor(state, state.player, occupied).map((i) => ({ x: i % MAP_W, y: Math.floor(i / MAP_W) }));
+  if (floor.length === 0) return;
+  spawnSultanVaultBoss(state, floor, occupied);
+  pushLog(state, 'Something gilded unfolds from the Sanctum wall. The Cherub was never broken; it was only waiting.', 'combat');
+}
+
+/** The hottest and coldest a body gets: about 18 turns of burning, or 13 of freezing, once the source is gone. */
+export const BODY_TEMP_MAX = 240;
+export const BODY_TEMP_MIN = -120;
+
 /** Counts a kill toward every hunt for that creature, wherever it fell. */
 function noteQuarryKill(state: TobGameState, dead: TobActor): void {
   for (const q of getOpenContracts(state)) {
@@ -6748,6 +6874,11 @@ function speakNamesAtCherub(state: TobGameState): void {
 
 /** Saves from before Phase 20: give them the main quest, and their open work a fair goal and a home. */
 function migrateQuests(state: TobGameState): void {
+  if (state.waterBondCount === undefined) {
+    // Saves from before: count every water-bonded soul the save still holds.
+    const zonesB = [...Object.values(state.zoneCache ?? {}), ...Object.values((state as any).zoneCacheCompressed ?? {})] as Array<{ enemies?: TobActor[] }>;
+    state.waterBondCount = [...state.enemies, ...zonesB.flatMap((z) => z.enemies ?? [])].filter((a) => a?.waterRitualDone).length;
+  }
   if (state.relicsMinted === undefined) {
     // Saves from before relics were unique: every Sultan relic already in the world counts as made.
     const seen = new Set<number>(state.sultanNames ?? []);
@@ -7699,7 +7830,13 @@ function checkQuestProgress(state: TobGameState): void {
   if (!state.quests) return;
   noteSultanNames(state);
   placeContractThings(state);
+  placeAct2Parts(state);
+  restoreLostCherub(state);
   speakNamesAtCherub(state);
+  // Two water-bonds, made anywhere and at any time, give the Fourth Name once Act II asks for it.
+  if ((state.waterBondCount ?? 0) >= 2 && !state.fourthNameKnown) {
+    unlockFourthName(state, 'Those you share water with piece the Fourth Sultan’s override name together for you!');
+  }
   // Shrines: only physically inspected Sultan Shrines count (books and lore trades add the same
   // sultan-* lore keys, so the lore list is not a shrine tally).
   const shrineCount = state.shrinesInspected ?? 0;
@@ -7718,8 +7855,9 @@ function checkQuestProgress(state: TobGameState): void {
     if (q.completed) return q;
     let progress = q.progress;
     if (q.kind === 'main') {
-      if (progress === MAIN_STEP.NAMES && getUnreadTombs(state).length === 0) progress = MAIN_STEP.REPORT;
-      else if (progress === MAIN_STEP.CHERUB && state.cherubBroken) progress = MAIN_STEP.WORD;
+      // Broken without every name (or without any): the names are moot, and word is all that is left.
+      if ((progress === MAIN_STEP.NAMES || progress === MAIN_STEP.CHERUB) && state.cherubBroken) progress = MAIN_STEP.WORD;
+      else if (progress === MAIN_STEP.NAMES && getUnreadTombs(state).length === 0) progress = MAIN_STEP.REPORT;
     } else if (q.kind === 'act2') {
       const hasReg = state.player.inventory.some((i) => i.id === 'act2-regulator');
       const hasHeart = state.player.inventory.some((i) => i.id === 'act2-filter-heart');
@@ -8903,6 +9041,33 @@ export function performLeaveTrade(prev: TobGameState): TobGameState {
 
 export function performEndTalk(prev: TobGameState): TobGameState {
   return prev.activeTalkNpcId || prev.activeTradeNpcId ? { ...prev, activeTalkNpcId: null, activeTradeNpcId: null } : prev;
+}
+
+/** Whether the pilgrim may squeeze past this peaceful soul: beside them, and not someone who keeps a stall. */
+export function canStepPast(state: TobGameState, npc: TobActor): boolean {
+  if (state.gameOver || state.viewMode !== 'local' || npc.isMerchant || npc.isFollower || npc.isBoss) return false;
+  if (isHostileToPlayer(state, npc) || isTownElder(state, npc)) return false;
+  return Math.max(Math.abs(npc.x - state.player.x), Math.abs(npc.y - state.player.y)) === 1;
+}
+
+/**
+ * Trades places with a peaceful creature, for one step's time. A bump on anyone peaceful opens the talk card,
+ * so without this a docile baboon in a one-tile corridor could stand between the pilgrim and the stairs for
+ * good, with only a force-attack (and the grudge it earns) to get by.
+ */
+export function performStepPast(prev: TobGameState, npcId: string): TobGameState {
+  const npc = prev.enemies.find((e) => e.id === npcId);
+  if (!npc || !canStepPast(prev, npc)) return prev;
+  const state = cloneForMutation(prev);
+  const live = state.enemies.find((e) => e.id === npcId)!;
+  swapPlacesWithPlayer(state, live);
+  state.activeTalkNpcId = null;
+  state.activeTradeNpcId = null;
+  pushLog(state, `You squeeze past the ${live.name}.`, 'info');
+  state.player.energy -= getActorMoveCost(state.player);
+  state.pendingAudio.push('step');
+  advanceScheduler(state);
+  return state;
 }
 
 interface CrimeSceneInput {
@@ -10094,8 +10259,8 @@ export function performWaterRitual(prev: TobGameState, npcId: string): TobGameSt
   }
   state.player.maxHp += 2;
   state.player.hp = Math.min(state.player.maxHp, state.player.hp + 4);
-  const ritualCount = state.enemies.filter((e) => e.waterRitualDone).length;
-  if (ritualCount >= 2) {
+  state.waterBondCount = (state.waterBondCount ?? 0) + 1;
+  if (state.waterBondCount >= 2) {
     unlockFourthName(state, `Across shared water-bonds, ${npc.name} pieces together the Fourth Sultan’s override name for you!`);
   }
 
@@ -11693,6 +11858,9 @@ function tickChemistryAndStatuses(state: TobGameState): void {
 
     // Drift toward ambient: the open-sky diurnal temperature for the pilgrim on the surface, 25C otherwise
     const driftTarget = a.isPlayer ? getPlayerBodyTempTarget(state) : NEUTRAL_TEMP;
+    // A body holds only so much heat or cold. Uncapped, a turret's laser (+85 a hit against 8 a turn of
+    // cooling) stacked a pilgrim to tens of thousands of degrees, to burn for thousands of turns after.
+    a.temp = Math.max(BODY_TEMP_MIN, Math.min(BODY_TEMP_MAX, a.temp));
     if (a.temp > driftTarget) a.temp = Math.max(driftTarget, a.temp - 8);
     else if (a.temp < driftTarget) a.temp = Math.min(driftTarget, a.temp + 8);
 
@@ -11758,19 +11926,14 @@ function tickChemistryAndStatuses(state: TobGameState): void {
     }
   }
 
-  // Clean up enemies slain by fire/acid/poison
+  // Clean up enemies slain by fire/acid/poison. Every death goes through handleEnemyDeath, as a bleed does:
+  // a Cherub that burned or bled out here once left the roster unbroken, and its Sanctum was cached without
+  // it for good (Act I could never end), and companions dying this way dropped none of their gear.
   resolveOriginalBodyDeath(state);
-  const survivors: TobActor[] = [];
-  for (const e of state.enemies) {
-    if (e.hp <= 0) {
-      const gainedXp = awardKillXp(state, e.xpReward);
-      triggerCustomMealEffect(state, 'on_kill');
-      pushLog(state, `The ${e.name} succumbs to the elements (+${gainedXp} XP).`, 'combat');
-    } else {
-      survivors.push(e);
-    }
+  for (const e of state.enemies.filter((en) => en.hp <= 0)) {
+    if (state.visible[idxOf(e.x, e.y)] === 1) pushLog(state, `The ${e.name} succumbs to the elements.`, 'combat');
+    handleEnemyDeath(state, e);
   }
-  state.enemies = survivors;
 
   if (state.player.hp <= 0 && !state.gameOver && killPlayer(state, 'Claimed by fire, acid, or cavern affliction')) {
     state.player.hp = 0;
@@ -13771,7 +13934,10 @@ export function getAutoExploreStopReason(state: TobGameState): string {
   const threat = getVisibleHostiles(state, idxOf, isHostileToPlayer)[0];
   if (threat) return `Auto-explore stops: ${threat.name} in sight.`;
   if (getAutoExploreStep(state)) return 'Auto-explore stops: something blocks the way.';
-  if (getAutoExploreStep(state, true)) return 'Auto-explore stops: someone is standing in the only way on.';
+  if (getAutoExploreStep(state, true)) return 'Auto-explore stops: someone is standing in the only way on. Bump them to step past.';
+  if (getAutoExploreStep(state, false, true) || getAutoExploreStep(state, true, true)) {
+    return 'Auto-explore stops at acid: the rest of this floor lies past it. Wade it yourself, or find another way.';
+  }
   const sealed = state.tiles.some((t, i) => t.kind === 'vault_door' && state.explored[i] === 1);
   return sealed
     ? 'Auto-explore: everything within reach is explored. A sealed vault door remains.'
@@ -13838,8 +14004,9 @@ export function performAutoExploreStep(prev: TobGameState): { state: TobGameStat
 /**
  * The next auto-explore move: toward the nearest fog, loose item, ripe growth or container that is free to take.
  * [0, 0] means "gather here" (G). Containers are opened by bumping, so the step may point at furniture.
+ * Auto-explore never wades acid; `crossAcid` asks only whether fog would be in reach if it did.
  */
-export function getAutoExploreStep(state: TobGameState, ignoreActors = false): [number, number] | null {
+export function getAutoExploreStep(state: TobGameState, ignoreActors = false, crossAcid = false): [number, number] | null {
   bindStateMap(state);
   if (state.gameOver || state.viewMode !== 'local' || hasVisibleHostile(state)) return null;
 
@@ -13913,7 +14080,7 @@ export function getAutoExploreStep(state: TobGameState, ignoreActors = false): [
       // Plain doors swing open on a bump, so they are part of the route; vault doors are not.
       if (!isWalkableTile(cell.kind) && cell.kind !== 'door') continue;
       if ((cell.forceWallTurns ?? 0) > 0) continue;
-      if (cell.liquid?.kind === 'acid') continue;
+      if (cell.liquid?.kind === 'acid' && !crossAcid) continue;
       visited[ni] = 1;
       parent[ni] = cur;
       queue.push(ni);
@@ -14533,9 +14700,18 @@ export function hydrateTobPayload(parsed: any): TobGameState | null {
       (a.bodyParts || []).map((bp: any) => (bp.equipped ? { ...bp, equipped: settle(bp.equipped) } : bp)),
       (a.inventory || []).map(settle)
     );
+  // The Chrome Pyramid's salvo once struck at 3d8 PV 16/22, eight or nine times a blow; saved ones catch up.
+  const retunePyramid = (a: any, parts: any[]) =>
+    isChromePyramid(a)
+      ? parts.map((bp: any) =>
+          bp.equipped && bp.equipped.basePV === 16 && /Swarm Rack/i.test(bp.equipped.name ?? '')
+            ? { ...bp, equipped: { ...bp.equipped, diceCount: 2, diceSides: 8, basePV: 10, maxPV: 13 } }
+            : bp
+        )
+      : parts;
   const hydrateActor = (a: any) => ({
     ...a,
-    ...(({ parts, inventory }) => ({ bodyParts: parts, inventory }))(seatActor(a)),
+    ...(({ parts, inventory }) => ({ bodyParts: retunePyramid(a, parts), inventory }))(seatActor(a)),
     shopStock: a.shopStock?.map(settle),
     // Holograms and woken walls were once saved without these, and a turn taken without them is lost or fatal.
     naturalWeapon: a.naturalWeapon ?? { name: 'heavy slam', diceCount: 1, diceSides: 6, basePV: 5, maxPV: 7 },
@@ -14863,7 +15039,7 @@ export function performExamineItem(prev: TobGameState, itemId: string): TobGameS
     if (state.player.hp <= 0) {
       killPlayer(state, `Electrocuted examining ${target.unidentifiedName || 'an artifact'}`);
     }
-  } else if (outcome.result === 'brick') {
+  } else if (outcome.result === 'brick' && !target.questId) {
     state.player.inventory = state.player.inventory.filter((i) => i.id !== itemId);
     state.player.bits = (state.player.bits ?? 0) + 1;
     pushLog(
@@ -18192,32 +18368,6 @@ function applyLandmarkAndAbyssHooks(
         state.groundItems.push(createItemFromTemplate(state, cellTpl, pt.x, pt.y));
       }
     }
-    if (state.depth === 2) {
-      const act2 = state.quests?.find((q) => q.kind === 'act2' && !q.completed && q.progress === ACT2_STEP.PARTS);
-      const hasReg =
-        state.player.inventory.some((i) => i.id === 'act2-regulator') ||
-        state.groundItems.some((i) => i.id === 'act2-regulator');
-      if (act2 && !hasReg && floorCoords.length > 0) {
-        const spots = getReachableFloor(state, { x: state.player.x, y: state.player.y }, occupied);
-        const at = spots[Math.floor(spots.length * 0.75)] ?? spots[0];
-        if (at !== undefined) {
-          state.groundItems.push({
-            id: 'act2-regulator',
-            name: 'Chrome-Lined Regulator',
-            kind: 'relic',
-            glyph: '*',
-            color: '#38bdf8',
-            weight: 4,
-            valueDrams: 0,
-            questId: ACT2_QUEST_ID,
-            description: 'Corrosion-proof chrome valve assembly tuned to stabilize Tob’s deep weir.',
-            x: at % MAP_W,
-            y: Math.floor(at / MAP_W),
-          });
-          pushLog(state, 'A Chrome-Lined Regulator hums somewhere on Stratum -2 of The Rust Wells.', 'loot');
-        }
-      }
-    }
     pushLog(
       state,
       state.depth === 0
@@ -18239,32 +18389,6 @@ function applyLandmarkAndAbyssHooks(
       if (implants.length > 0 && floorCoords.length > 4) {
         const pt = pickOne(state, floorCoords);
         state.groundItems.push(createItemFromTemplate(state, pickOne(state, implants), pt.x, pt.y));
-      }
-    }
-    if (state.depth === 3) {
-      const act2 = state.quests?.find((q) => q.kind === 'act2' && !q.completed && q.progress === ACT2_STEP.PARTS);
-      const hasHeart =
-        state.player.inventory.some((i) => i.id === 'act2-filter-heart') ||
-        state.groundItems.some((i) => i.id === 'act2-filter-heart');
-      if (act2 && !hasHeart && floorCoords.length > 0) {
-        const spots = getReachableFloor(state, { x: state.player.x, y: state.player.y }, occupied);
-        const at = spots[Math.floor(spots.length * 0.75)] ?? spots[0];
-        if (at !== undefined) {
-          state.groundItems.push({
-            id: 'act2-filter-heart',
-            name: 'Mycelial Filter-Heart',
-            kind: 'relic',
-            glyph: '*',
-            color: '#4ade80',
-            weight: 3,
-            valueDrams: 0,
-            questId: ACT2_QUEST_ID,
-            description: 'Living fungal bio-core that purges iron-salt brine from deep aquifers.',
-            x: at % MAP_W,
-            y: Math.floor(at / MAP_W),
-          });
-          pushLog(state, 'A Mycelial Filter-Heart pulses somewhere in the sludge of Golgotha Pit Stratum -3.', 'loot');
-        }
       }
     }
     pushLog(
@@ -18516,6 +18640,105 @@ function isZoneTileWalkable(tile: TileCell | undefined): boolean {
  * by the cheapest carve through plain walls (open ground ~0, rock 1, a framed town's footprint 60). Only
  * `wall` tiles are carved and never on the border itself. No RNG. Returns the cells it opened.
  */
+/**
+ * Makes sure the down-stairs can be walked to from where the pilgrim arrives. If they cannot, carves the
+ * cheapest four-way corridor through plain rock (open ground ~0, wall 1; the border, doors, vault doors and
+ * every other fixture are never cut). No RNG. Returns the cells carved.
+ */
+function joinStairsToArrival(tiles: TileCell[], from: GridPoint, to: GridPoint): GridPoint[] {
+  const W = MAP_W;
+  const H = MAP_H;
+  const n = W * H;
+  const start = from.y * W + from.x;
+  const goal = to.y * W + to.x;
+  const open = (i: number) => isWalkableTile(tiles[i].kind) || tiles[i].kind === 'door';
+  const onBorder = (i: number) => {
+    const x = i % W;
+    const y = Math.floor(i / W);
+    return x === 0 || y === 0 || x === W - 1 || y === H - 1;
+  };
+  // Already joined (eight-way, as the pilgrim walks)?
+  const seen = new Uint8Array(n);
+  const stack = [start];
+  seen[start] = 1;
+  while (stack.length) {
+    const c = stack.pop()!;
+    if (c === goal) return [];
+    const cx = c % W;
+    const cy = Math.floor(c / W);
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const x = cx + dx;
+        const y = cy + dy;
+        if (x < 0 || y < 0 || x >= W || y >= H) continue;
+        const j = y * W + x;
+        if (!seen[j] && open(j)) {
+          seen[j] = 1;
+          stack.push(j);
+        }
+      }
+    }
+  }
+  const stepCost = (i: number) => (open(i) ? 0.01 : tiles[i].kind === 'wall' && !onBorder(i) ? 1 : Infinity);
+  const dist = new Float64Array(n).fill(Infinity);
+  const prev = new Int32Array(n).fill(-1);
+  const heap: Array<[number, number]> = [[0, start]];
+  dist[start] = 0;
+  const push = (d: number, c: number) => {
+    heap.push([d, c]);
+    let k = heap.length - 1;
+    while (k > 0) {
+      const p = (k - 1) >> 1;
+      if (heap[p][0] <= heap[k][0]) break;
+      [heap[p], heap[k]] = [heap[k], heap[p]];
+      k = p;
+    }
+  };
+  const pop = (): [number, number] => {
+    const top = heap[0];
+    const last = heap.pop()!;
+    if (heap.length) {
+      heap[0] = last;
+      let k = 0;
+      for (;;) {
+        const l = 2 * k + 1;
+        const r = l + 1;
+        let m = k;
+        if (l < heap.length && heap[l][0] < heap[m][0]) m = l;
+        if (r < heap.length && heap[r][0] < heap[m][0]) m = r;
+        if (m === k) break;
+        [heap[m], heap[k]] = [heap[k], heap[m]];
+        k = m;
+      }
+    }
+    return top;
+  };
+  while (heap.length) {
+    const [d, c] = pop();
+    if (d > dist[c]) continue;
+    if (c === goal) break;
+    const x = c % W;
+    for (const j of [c + 1, c - 1, c + W, c - W]) {
+      if (j < 0 || j >= n || (j === c + 1 && x === W - 1) || (j === c - 1 && x === 0)) continue;
+      const nd = d + stepCost(j);
+      if (nd < dist[j]) {
+        dist[j] = nd;
+        prev[j] = c;
+        push(nd, j);
+      }
+    }
+  }
+  if (!Number.isFinite(dist[goal])) return [];
+  const carved: GridPoint[] = [];
+  for (let c = goal; c !== -1 && c !== start; c = prev[c]) {
+    if (tiles[c].kind === 'wall') {
+      tiles[c] = { ...tiles[c], kind: 'floor', liquid: null };
+      carved.push({ x: c % W, y: Math.floor(c / W) });
+    }
+  }
+  return carved;
+}
+
 function joinStrandedBorderPockets(tiles: TileCell[]): GridPoint[] {
   const W = MAP_W;
   const H = MAP_H;

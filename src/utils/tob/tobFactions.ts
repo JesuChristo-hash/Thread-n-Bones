@@ -408,6 +408,9 @@ export function areActorsHostile(
   const aPlayerSide = actorA.isPlayer || Boolean(actorA.isFollower);
   const bPlayerSide = actorB.isPlayer || Boolean(actorB.isFollower);
   if (!aPlayerSide && !bPlayerSide && (actorA.isMerchant || actorB.isMerchant)) return false;
+  // A Sultan's guardian answers to no standing: however well the Zealots think of the pilgrim, the Cherub
+  // is the quest's last door, and it must never greet them or turn a bump into small talk.
+  if ((aPlayerSide && actorB.isBoss) || (bPlayerSide && actorA.isBoss)) return true;
   return getFactionStanding(actorA, actorB, playerFactionRep) < 0;
 }
 

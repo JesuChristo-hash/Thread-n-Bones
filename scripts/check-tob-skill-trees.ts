@@ -207,7 +207,7 @@ let rw: E.TobGameState = { ...wordTest, owX: 13, owY: 15, viewMode: 'local', dep
 const rwAt = rw.player.y * E.MAP_W + rw.player.x;
 rw.tiles = rw.tiles.slice();
 rw.tiles[rwAt] = { ...rw.tiles[rwAt], kind: 'stairs_down' };
-rw = E.performStairs(rw, 'down');
+rw = E.performWait(E.performStairs(rw, 'down')); // parts are set down on arrival's first action
 const reg = rw.groundItems.find((i) => i.id === 'act2-regulator');
 check('Rust Wells Stratum -2 spawns Chrome-Lined Regulator', Boolean(reg));
 
@@ -215,7 +215,7 @@ let gp: E.TobGameState = { ...rw, owX: 25, owY: 16, viewMode: 'local', depth: 2 
 const gpAt = gp.player.y * E.MAP_W + gp.player.x;
 gp.tiles = gp.tiles.slice();
 gp.tiles[gpAt] = { ...gp.tiles[gpAt], kind: 'stairs_down' };
-gp = E.performStairs(gp, 'down');
+gp = E.performWait(E.performStairs(gp, 'down'));
 const heart = gp.groundItems.find((i) => i.id === 'act2-filter-heart');
 check('Golgotha Pit Stratum -3 spawns Mycelial Filter-Heart', Boolean(heart));
 

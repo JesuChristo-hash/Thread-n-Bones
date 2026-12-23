@@ -172,10 +172,12 @@ export const PHASE7_BESTIARY: Phase7EnemyTemplate[] = [
     agi: 14,
     xp: 650,
     weaponName: 'Swarm Rack missile salvo',
-    diceCount: 3,
+    // Was 3d8 at PV 16/22: against any armour a pilgrim can wear, one blow landed 8 or 9 times (~120 HP).
+    // Still the hardest swing in Tob; the forcefield, the hull and the salvo are what make it a wall.
+    diceCount: 2,
     diceSides: 8,
-    basePV: 16,
-    maxPV: 22,
+    basePV: 10,
+    maxPV: 13,
     aiRole: 'melee',
   },
 

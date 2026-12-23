@@ -41,6 +41,8 @@ export const MAIN_WORDS = {
   word:
     'I notched the stick at dawn, and at noon the notch was under water. I went and did it again, because I am old and I do not trust noon. It is rising, pilgrim. Every town on the map will drink because of you. If you still want somewhere to go, Spindle Spire runs down as far as it runs up. Past the sixth stratum there is a pylon that answers to a hand.',
   after: 'We had to cut a new tally-stick. The old one was not long enough.',
+  brokenFirst:
+    'The water came up the stick at dawn and nobody here could say why. You can, then. No names, no one sent you: you went down under Spindle Spire and broke the thing with its plates still on. The tombs can keep their names. Every town on the map will drink because of you. If you still want somewhere to go, Spindle Spire runs down as far as it runs up.',
 };
 
 /** Journal line for each step of the main quest. */
@@ -82,7 +84,7 @@ export const ACT2_WORDS = {
   start:
     'Wait—taste that. The rising cistern water is turning iron-red and brackish. The Cherub was not hoarding the aquifer; it was the regulator. To stabilize Tob’s weir without sealing it again, recover the Chrome-Lined Regulator from The Rust Wells (Stratum -2) and the Mycelial Filter-Heart from Golgotha Pit (Stratum -3).',
   needName:
-    'Both parts are in hand, along with a Corrupted Fourth-Reign Slate. Re-keying the weir demands the Fourth Sultan’s override name: decode the slate (Examine in Pack), share water/secrets with two factions, or claim it from a Legendary foe or Chrome Pyramid.',
+    'Both parts are in hand, along with a Corrupted Fourth-Reign Slate. Re-keying the weir demands the Fourth Sultan’s override name: decode the slate (Examine in Pack), share water with two people (or buy a secret from one you already have), or claim it from a Legendary foe or Chrome Pyramid.',
   pylon:
     'You hold the Fourth Name, the Regulator, and the Filter-Heart. Descend beneath Spindle Spire past Stratum -6 and touch the Ascension Pylon to decide Tob’s fate.',
 };
@@ -98,7 +100,7 @@ export function describeAct2Step(step: number, hasRegulator: boolean, hasFilterH
         : 'Both parts recovered.';
     }
     case ACT2_STEP.NAME:
-      return 'Learn the Fourth Sultan’s override name: Examine the Corrupted Fourth-Reign Slate (INT/Tinker), share water/secrets with 2 factions, or slay a Legendary foe / Chrome Pyramid.';
+      return 'Learn the Fourth Sultan’s override name: Examine the Corrupted Fourth-Reign Slate (INT/Tinker), share water with 2 people (bonds made earlier count), buy a secret from someone you share water with, or slay a Legendary foe / Chrome Pyramid.';
     case ACT2_STEP.PYLON:
       return 'Descend beneath Spindle Spire past Stratum -6 and use the Ascension Pylon to re-key the weir, ascend, or shatter the counterweight.';
     default:

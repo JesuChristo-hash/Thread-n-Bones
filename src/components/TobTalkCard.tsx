@@ -29,6 +29,8 @@ import {
   isSkillUnlockable,
   performNpcService,
   performOpenTrade,
+  performStepPast,
+  canStepPast,
   performRequestQuest,
   performAskElder,
   performRitualBuySecret,
@@ -158,6 +160,9 @@ export const TobTalkCard: React.FC<Props> = ({ game, npc, applyUpdate, onClose, 
       color: '#fdba74',
       run: () => applyUpdate((prev) => performTownRepair(prev, id)),
     });
+  }
+  if (canStepPast(game, npc)) {
+    main.push({ key: 'past', label: 'Step past them', note: 'one step', color: '#9ab7be', run: () => applyUpdate((prev) => performStepPast(prev, id)) });
   }
   if (canTradeWith(game, npc)) {
     main.push({ key: 'trade', label: 'Trade', note: `they hold ${npc.waterDrams ?? 0} dr`, color: '#4ade80', run: () => applyUpdate((prev) => performOpenTrade(prev, id)) });

@@ -168,6 +168,24 @@ Found in the first full run to the end of Act II.
 - **Duplicate named relics.** A stray stratum relic picked any of four Sultans on 65% of strata, so one world held about 19 copies of each. Every relic is now made once (`relicsMinted`), tomb Sultans' relics lie only in their tombs (`isFloorRelicFree`), and a drop with no free relic becomes an ordinary cache find (5.22 loose items a stratum, against 5.33 before). Old saves count the relics already in the world.
 - **Mend rows were not buttons.** They are now `<button>`s, `aria-disabled` when unaffordable.
 
+## Questline playtest (done)
+
+The main questline, Act I and Act II, was played end to end by an engine-level pilgrim (`scripts/tob-pilgrim-bot.ts`): the conventional order (`scripts/playtest-tob-questline.ts`) and seven out-of-order routes (`scripts/playtest-tob-routes.ts`), on five seeds. Before the fixes, 12 of 35 route runs ended in a soft-lock or a lost quest. After them, 31 of 35 finish; the other four are deaths when the Cherub is rushed under-levelled, which is a fight, not a lock. The conventional order takes about 12,500 to 14,300 turns (10 to 12 days), level 14 to 17. `scripts/check-tob-questline.ts` (26 checks, including one whole run) keeps it so.
+
+- **The Cherub could vanish unbroken.** Deaths from the elements (fire, acid, poison) skipped `handleEnemyDeath`, so a Cherub that burned out left the roster with no victory and no `cherubBroken`, and its Sanctum was cached without it: Act I could never end. Those deaths now go through `handleEnemyDeath` like a bleed (companions dying this way no longer lose their gear either), and `restoreLostCherub` re-guards a Sanctum lost this way in an old save.
+- **The Cherub greeted Zealot friends.** It is filed under `zealots`, so good standing made it peaceful and a bump opened small talk. `areActorsHostile` now keeps any `isBoss` hostile to the player side.
+- **Act II parts never appeared on ground explored early.** They were placed only when Rust Wells -2 and Golgotha Pit -3 were first generated during the PARTS step. `placeAct2Parts` now sets a part down on arrival whenever it is nowhere in the world (pack, ground, boxes, actors, cached zones), with no RNG.
+- **A fumbled examine could slag the Fourth-Reign Slate.** A failed examine never destroys an item with a `questId`.
+- **Water-bonds counted only in the zone in play.** The text promised bonds anywhere. `waterBondCount` counts every bond in the run, and two give the Fourth Name as soon as Act II asks for it, whenever they were made. Old saves count the bonds they hold.
+- **The Cherub broken first still sent the pilgrim to three tombs.** An elder asked afterwards ends Act I, and breaking it mid-hunt skips to carrying word.
+- **Stairs walled off from the arrival.** 49 of 3,636 new-size zones (Spire -5 on one seed) had no walk from the arrival to the way down; `joinStairsToArrival` carves the cheapest wall path (new-size maps only, so legacy 40x25 generation is byte-identical). A Sultan shrine no longer plugs a one-tile corridor (it prefers a spot with all eight neighbours open). 0 of 4,848 cut off now.
+- **Chrome Pyramids.** The Swarm Rack landed 8 to 9 penetrations a blow (75 a turn on average, 166 at worst); it is now 2d8 PV 10/13 (`retunePyramid` updates saved ones), and a zone holds at most two (one in the Cherub's Sanctum), where Spire -6 held three on average and up to seven. Capped picks reroll among the other deep creatures, so the enemy count is unchanged.
+- **Body heat had no ceiling.** A turret's laser (+85 a hit) against 8 a turn of cooling stacked a pilgrim to 117,360 degrees, burning for thousands of turns. `BODY_TEMP_MAX`/`BODY_TEMP_MIN` (240 / -120) hold it to about 18 turns of burning once the source is gone.
+- **A peaceful creature in a one-tile corridor or on the stairs blocked the way for good.** A bump only opens the talk card. The card now offers "Step past them" (`canStepPast`/`performStepPast`: trade places for one step) to anyone peaceful who is not a merchant, elder, companion or boss.
+- **Auto-explore said "everything within reach is explored" with acid in the only way on.** It still never wades acid, but now says the rest of the floor lies past it.
+
+Still open (design, not bugs): the three endings differ only in text; Act II's parts are plain fetches at announced places; the Fourth Name by slate or by buying a secret takes a turn or two; the ascend and flood endings are open at the Pylon before Act II (weir is refused).
+
 Next: a full unassisted run before the next phase is chosen.
 
 Order: 16 changes combat fairness and 17 changes difficulty, so both come before adding companions, mods and items that would need rebalancing.

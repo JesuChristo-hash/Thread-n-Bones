@@ -1,0 +1,210 @@
+/**
+ * Plays the main questline end to end with the engine-level pilgrim (scripts/tob-pilgrim-bot.ts).
+ * Run: npx tsx scripts/playtest-tob-questline.ts [seed] [preset] [honest]
+ */
+import * as E from "../src/utils/tobEngine";
+import { ACT2_STEP, MAIN_STEP } from "../src/utils/tob/tobQuests";
+import { Pilgrim, PilgrimDied, PilgrimStuck } from "./tob-pilgrim-bot";
+
+export function runMainline(
+  bot: Pilgrim,
+  ending: "weir" | "ascend" | "flood" = "weir",
+): void {
+  const main = () => bot.quest("main")!;
+  const act2 = () => bot.quest("act2");
+
+  // ── The errand: the home elder will not talk about the wells until it is done.
+  const errand = bot.quest("errand");
+  if (errand && !errand.completed) {
+    const home = bot.homeTown();
+    bot.goTo({ x: home.x, y: home.y });
+    const giver = bot.s.enemies.find((e) => e.name === errand.giver);
+    if (giver) {
+      bot.bump(giver.id);
+      bot.act(E.performEndTalk);
+    }
+    bot.goTo({ x: home.x, y: home.y, depth: 1 });
+    bot.fetchHere((it) => it.questId === errand.id, "errand item");
+    bot.goTo({ x: home.x, y: home.y });
+    const again = bot.s.enemies.find((e) => e.name === errand.giver);
+    if (again) {
+      bot.bump(again.id);
+      bot.act(E.performEndTalk);
+    }
+    bot.mark(`errand ${bot.quest("errand")?.completed ? "done" : "NOT done"}`);
+  }
+
+  // ── Act I
+  if (
+    bot.quest("main")!.progress === MAIN_STEP.ASK ||
+    !bot.local ||
+    bot.s.depth > 0 ||
+    !bot.elder()
+  ) {
+    const town = bot.nearestTown();
+    bot.goTo({ x: town.x, y: town.y });
+  }
+  bot.askElder();
+  bot.mark(`elder asked (main step ${main().progress})`);
+  if (main().progress === MAIN_STEP.ASK)
+    throw new PilgrimStuck(
+      `the elder would not start the main quest: "${bot.elder()?.npcQuote ?? ""}"`,
+    );
+  for (
+    let guard = 0;
+    guard < 8 && main().progress === MAIN_STEP.NAMES;
+    guard++
+  ) {
+    const place = E.getQuestPlace(bot.s, main());
+    if (!place) throw new PilgrimStuck("NAMES step with no tomb charted");
+    bot.goTo(place);
+    const before = E.getKnownNames(bot.s).length;
+    const got = bot.explore(() => E.getKnownNames(bot.s).length > before, 9000);
+    if (!got) bot.note(`no new name under ${place.name}`);
+    bot.act(E.performWait);
+    bot.mark(
+      `tomb ${place.name}: names ${before} -> ${E.getKnownNames(bot.s).length}`,
+    );
+  }
+  if (main().progress === MAIN_STEP.REPORT) {
+    const town = bot.nearestTown();
+    bot.goTo({ x: town.x, y: town.y });
+    bot.askElder();
+    bot.mark(`names reported (main step ${main().progress})`);
+  }
+  if (main().progress === MAIN_STEP.CHERUB) {
+    const place = E.getQuestPlace(bot.s, main())!;
+    bot.goTo(place);
+    bot.explore(() => Boolean(bot.s.cherubBroken), 12000);
+    // Explore passes a wounded Cherub that has wandered off; go after it.
+    bot.hunt(
+      (e) => /Chrome Cherub/.test(e.name),
+      () => Boolean(bot.s.cherubBroken),
+    );
+    bot.mark(`Cherub ${bot.s.cherubBroken ? "broken" : "STILL STANDING"}`);
+    if (bot.s.victory && !bot.s.victoryDismissed)
+      bot.act(E.performDismissVictory);
+    bot.act(E.performWait);
+  }
+  if (main().progress === MAIN_STEP.WORD) {
+    const town = bot.nearestTown();
+    bot.goTo({ x: town.x, y: town.y });
+    bot.askElder();
+    bot.mark(
+      `word carried (main ${main().completed ? "DONE" : main().progress}, act2 ${act2() ? "begun" : "missing"})`,
+    );
+  }
+
+  // ── Act II
+  for (
+    let guard = 0;
+    guard < 4 && act2() && act2()!.progress === ACT2_STEP.PARTS;
+    guard++
+  ) {
+    const place = E.getQuestPlace(bot.s, act2()!)!;
+    bot.goTo(place);
+    const want = place.depth === 2 ? "act2-regulator" : "act2-filter-heart";
+    const got = bot.fetchHere((it) => it.id === want, want);
+    bot.act(E.performWait);
+    bot.mark(
+      `${want} ${got ? "in hand" : "MISSING"} at ${place.name} -${place.depth}`,
+    );
+    if (!got) break;
+  }
+  if (act2()?.progress === ACT2_STEP.NAME) {
+    for (let i = 0; i < 40 && !bot.s.fourthNameKnown; i++) {
+      const slate = bot.s.player.inventory.find(
+        (it) => it.id === "act2-fourth-slate",
+      );
+      if (!slate) {
+        bot.note("the Fourth-Reign Slate is gone");
+        break;
+      }
+      bot.act((s) => E.performExamineItem(s, slate.id));
+      if (bot.s.player.hp < bot.s.player.maxHp * 0.5) bot.heal();
+    }
+    bot.act(E.performWait);
+    bot.mark(
+      `fourth name ${bot.s.fourthNameKnown ? "known" : "UNKNOWN"} (act2 step ${act2()?.progress})`,
+    );
+  }
+  const spire = bot.s.overworld.find((t) => t.landmarkId === "spindle_spire")!;
+  bot.goTo({ x: spire.x, y: spire.y, depth: 6 });
+  const pylon = () => bot.findTile((t) => Boolean(t.isAscensionPylon));
+  bot.explore(() => pylon() >= 0, 9000);
+  const at = pylon();
+  if (at < 0)
+    throw new PilgrimStuck("no Ascension Pylon found on Spindle Spire -6");
+  const { w } = E.getMapDims(bot.s);
+  const px = at % w;
+  const py = Math.floor(at / w);
+  // Step next to it, then into it.
+  const near = [
+    [0, -1],
+    [1, 0],
+    [0, 1],
+    [-1, 0],
+    [1, 1],
+    [-1, -1],
+    [1, -1],
+    [-1, 1],
+  ]
+    .map(([dx, dy]) => [px + dx, py + dy])
+    .find(([x, y]) => bot.walkTo(x, y));
+  if (!near) throw new PilgrimStuck("cannot reach the Pylon");
+  bot.act((s) => E.performMoveOrAttack(s, px - s.player.x, py - s.player.y));
+  if (!bot.s.pylonPromptOpen)
+    throw new PilgrimStuck("bumping the Pylon opened nothing");
+  bot.act((s) => E.performResolvePylon(s, ending));
+  bot.mark(
+    `pylon: ${bot.s.pylonEnding ?? "no ending"}; victory=${bot.s.victory}; act2 ${act2()?.completed ? "DONE" : "open"}`,
+  );
+}
+
+export function summarize(bot: Pilgrim, outcome: string): string {
+  const lines = [
+    `outcome: ${outcome}`,
+    `turn ${bot.s.turn}, level ${bot.s.player.level}, ${bot.actions} actions, ${bot.assists} assists, hp ${bot.s.player.hp}/${bot.s.player.maxHp}`,
+    `worst single action: -${bot.worstHit.dmg} in ${bot.worstHit.where}`,
+    ...bot.milestones.map(
+      (m) =>
+        `  T${String(m.turn).padStart(6)} L${String(m.level).padStart(2)}  ${m.what}`,
+    ),
+    ...bot.notes.slice(-12).map((n) => `  note ${n}`),
+  ];
+  return lines.join("\n");
+}
+
+const isMain = process.argv[1]?.endsWith("playtest-tob-questline.ts");
+if (isMain) {
+  const seed = process.argv[2] ?? "QUESTLINE-1";
+  const presetId = process.argv[3];
+  const honest = process.argv[4] === "honest";
+  const preset = presetId
+    ? E.CHARACTER_PRESETS.find((p) => p.id === presetId)?.build
+    : undefined;
+  const bot = new Pilgrim(
+    E.createInitialTobState(
+      seed,
+      preset
+        ? { ...preset, playMode: "roleplay" }
+        : { ...E.DEFAULT_BUILD, playMode: "roleplay" },
+    ),
+    { assist: !honest },
+  );
+  let outcome = "complete";
+  try {
+    runMainline(bot);
+  } catch (err) {
+    outcome =
+      err instanceof PilgrimDied
+        ? `DIED: ${err.message}`
+        : err instanceof PilgrimStuck
+          ? `STUCK: ${err.message}`
+          : `ERROR: ${(err as Error).stack}`;
+  }
+  console.log(
+    `seed ${seed} preset ${presetId ?? "default"} ${honest ? "honest" : "assisted"}`,
+  );
+  console.log(summarize(bot, outcome));
+}
