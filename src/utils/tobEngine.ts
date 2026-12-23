@@ -1714,6 +1714,8 @@ export interface TobGameState {
   sultanNames?: number[];
   /** Phase 20: the Chrome Cherub is dead, and with it every Sanctum in Tob stands open. */
   cherubBroken?: boolean;
+  /** Sultans (by index) whose named relic has been made this run. Each exists once (see `isFloorRelicFree`). */
+  relicsMinted?: number[];
   /** Act II: the Fourth Sultan's override name has been uncovered. */
   fourthNameKnown?: boolean;
   /** Act II: player bumped the Ascension Pylon and is choosing an ending. */
@@ -5744,8 +5746,15 @@ function populateStratum(
     if (state.sultans && state.sultans.length > 0 && nextRand(state) < relicChance) {
       const rPt = pickOne(state, floorCoords);
       if (rPt && !occupied.has(idxOf(rPt.x, rPt.y))) {
-        const sultan = state.sultans[randInt(state, 0, state.sultans.length - 1)];
-        state.groundItems.push(createSultanRelic(state, sultan, rPt.x, rPt.y));
+        // Same draws as ever, so seeds keep their rolls; a taken or tomb-bound Sultan yields to a free one.
+        const rolled = state.sultans[randInt(state, 0, state.sultans.length - 1)];
+        const sultan = isFloorRelicFree(state, rolled) ? rolled : state.sultans.find((s) => isFloorRelicFree(state, s));
+        if (sultan) state.groundItems.push(createSultanRelic(state, sultan, rPt.x, rPt.y));
+        else {
+          // Every relic is spoken for: the find is an ordinary cache piece instead, so strata stay as rich.
+          const tpl = pickWeightedItemTemplate(state, { depth: state.depth, biome, landmarkId: owTileNow?.landmarkId, mode: 'cache' });
+          if (tpl) state.groundItems.push(createItemFromTemplate(state, tpl, rPt.x, rPt.y));
+        }
       }
     }
   }
@@ -5868,7 +5877,10 @@ function populateStratum(
     randInt(state, 0, state.depth > 0 ? 1 : 3)
   );
   placeErrandItem(state, spawn, occupied);
-  if (siteSultan && state.depth === tombDepth) {
+  // An old save may already hold this tomb's relic from a stray floor; once its name is read, no second copy.
+  const tombRelicSpent =
+    Boolean(siteSultan) && (state.relicsMinted ?? []).includes(siteSultan!.index) && (state.sultanNames ?? []).includes(siteSultan!.index);
+  if (siteSultan && state.depth === tombDepth && !tombRelicSpent) {
     // The main quest hangs on this relic, so it always lies somewhere the pilgrim can walk to.
     const spots = getReachableFloor(state, spawn, occupied);
     const at = spots[Math.floor(spots.length * (0.5 + nextRand(state) * 0.5))];
@@ -6736,6 +6748,30 @@ function speakNamesAtCherub(state: TobGameState): void {
 
 /** Saves from before Phase 20: give them the main quest, and their open work a fair goal and a home. */
 function migrateQuests(state: TobGameState): void {
+  if (state.relicsMinted === undefined) {
+    // Saves from before relics were unique: every Sultan relic already in the world counts as made.
+    const seen = new Set<number>(state.sultanNames ?? []);
+    const note = (it: TobItem | null | undefined) => {
+      if (it?.kind === 'relic' && typeof it.sultanIdx === 'number') seen.add(it.sultanIdx);
+    };
+    const noteActor = (a: TobActor) => {
+      (a.inventory ?? []).forEach(note);
+      (a.bodyParts ?? []).forEach((bp) => note(bp.equipped));
+    };
+    noteActor(state.player);
+    state.enemies.forEach(noteActor);
+    state.groundItems.forEach(note);
+    // Runs on the raw save, so the cached zones may still be in their compressed form.
+    const zones = [...Object.values(state.zoneCache ?? {}), ...Object.values((state as any).zoneCacheCompressed ?? {})] as Array<{
+      groundItems?: TobItem[];
+      enemies?: TobActor[];
+    }>;
+    for (const z of zones) {
+      (z.groundItems ?? []).forEach(note);
+      (z.enemies ?? []).forEach(noteActor);
+    }
+    state.relicsMinted = [...seen].sort((a, b) => a - b);
+  }
   if (state.cherubBroken === undefined && (state.victorySummary ?? '').startsWith('You shattered')) state.cherubBroken = true;
   state.quests = state.quests.map((q) => {
     if (q.completed) return q;
@@ -7528,12 +7564,21 @@ function generateSultanHistory(rng: { rngState: number }): SultanRecord[] {
   return enrichSultanRecords(list, rng);
 }
 
+/**
+ * Whether a stray stratum floor may hold this Sultan's relic. A Sultan with a tomb keeps the relic there
+ * (the main quest, the errand and relic contracts all send you for it), and no relic is ever made twice.
+ */
+export function isFloorRelicFree(state: TobGameState, sultan: SultanRecord | undefined): boolean {
+  return Boolean(sultan) && !sultan!.historicSiteCoords && !(state.relicsMinted ?? []).includes(sultan!.index);
+}
+
 function createSultanRelic(
   state: TobGameState,
   sultan: SultanRecord,
   x: number,
   y: number
 ): TobItem {
+  if (!(state.relicsMinted ?? []).includes(sultan.index)) state.relicsMinted = [...(state.relicsMinted ?? []), sultan.index];
   return {
     id: `item-${state.nextId++}`,
     name: sultan.relicName,
@@ -11267,8 +11312,11 @@ function takeNpcTurn(state: TobGameState, npc: TobActor): void {
     const underNorm = isActorUnderNormality(state.tiles[idxOf(npc.x, npc.y)], npc);
     if (!underNorm && (npc.forceBubbleTurns ?? 0) <= 0 && (npc.stunTurns ?? 0) <= 0 && nextRand(state) < 0.35) {
       npc.forceBubbleTurns = 6;
-      state.recentPopups.push({ x: npc.x, y: npc.y, text: 'SHIELD UP', color: '#22d3ee' });
-      pushLog(state, `The ${npc.name}'s forcefield snaps back online in C-sharp!`, 'crit');
+      // Only worth a line when you can see it; out of sight it crowded the log every few turns.
+      if (state.visible[idxOf(npc.x, npc.y)] === 1) {
+        state.recentPopups.push({ x: npc.x, y: npc.y, text: 'SHIELD UP', color: '#22d3ee' });
+        pushLog(state, `The ${npc.name}'s forcefield snaps back online in C-sharp!`, 'crit');
+      }
     }
     if (targetActor && seesTarget && dist <= 8 && (npc.specialCooldown ?? 0) <= 0 && checkShot(state, npc, targetActor.x, targetActor.y, 'lob').verdict !== 'wall' && hasFairShot(state, npc, targetActor)) {
       npc.specialCooldown = 2;
@@ -14641,7 +14689,8 @@ export function hydrateTobPayload(parsed: any): TobGameState | null {
   return hydrated;
 }
 
-export function saveTobGame(state: TobGameState): void {
+/** Saves the run; with `checkpoint`, the same payload also becomes the roleplay checkpoint (one serialize). */
+export function saveTobGame(state: TobGameState, checkpoint = false): void {
   if (typeof window === 'undefined' || state.gameOver) return;
   try {
     const { meta, payload } = serializeTobPayload(state);
@@ -14649,6 +14698,7 @@ export function saveTobGame(state: TobGameState): void {
     window.localStorage.setItem(TOB_META_KEY, JSON.stringify(meta));
     // Hot async write to IndexedDB (no 5MB localStorage wall, delta-compressed)
     void idbWriteSave('active', payload);
+    if (checkpoint) writeTobCheckpointPayload(meta, payload);
   } catch {}
 }
 
@@ -14857,9 +14907,17 @@ export function performDisassembleItem(prev: TobGameState, itemId: string): TobG
   return state;
 }
 
-/** True for unmodded, identified, non-quest, non-utility mundane weapons and armor safe to bulk-scrap. */
+/** Bulk scrapping never touches deep-strata materials or gear worth selling rather than breaking down. */
+export const SCRAP_JUNK_SPARED_MATERIAL = /crysteel|zetachrome/i;
+export const SCRAP_JUNK_MAX_VALUE = 150;
+
+/**
+ * True for unmodded, identified, non-quest, non-utility mundane weapons and armor safe to bulk-scrap.
+ * Crysteel, zetachrome and anything worth `SCRAP_JUNK_MAX_VALUE` drams or more is never junk.
+ */
 export function isScrapJunk(item: TobItem): boolean {
   if (item.kind !== 'weapon' && item.kind !== 'armor') return false;
+  if (SCRAP_JUNK_SPARED_MATERIAL.test(item.name) || (item.valueDrams ?? 0) >= SCRAP_JUNK_MAX_VALUE) return false;
   if (
     item.questId ||
     item.unidentified ||
@@ -17726,36 +17784,34 @@ export function performNpcService(prev: TobGameState, npcId: string): TobGameSta
 // ============================================================================
 export const TOB_CHECKPOINT_KEY = 'caverns_of_tob_checkpoint_v1';
 
+/**
+ * Roleplay checkpoints live in IndexedDB, delta-compressed like the main save (`serializeTobPayload`). They
+ * used to be raw JSON in localStorage, which overflowed its 5 MB after about 23 cached 64x40 zones; every
+ * later write failed silently and reloading brought back a far older run. A small marker stays in
+ * localStorage so the death screen can ask synchronously whether a checkpoint exists.
+ */
+export const TOB_CHECKPOINT_META_KEY = 'caverns_of_tob_checkpoint_meta_v2';
+const TOB_CHECKPOINT_SLOT = 'checkpoint';
+
+function writeTobCheckpointPayload(meta: TobSaveMeta, payload: Record<string, any>): void {
+  window.localStorage.setItem(TOB_CHECKPOINT_META_KEY, JSON.stringify(meta));
+  void idbWriteSave(TOB_CHECKPOINT_SLOT, payload);
+  // The old raw checkpoint only eats the quota the main save's meta needs.
+  window.localStorage.removeItem(TOB_CHECKPOINT_KEY);
+}
+
 export function saveTobCheckpoint(state: TobGameState): void {
   if (typeof window === 'undefined' || state.gameOver) return;
   try {
-    const serializedCache: Record<string, any> = {};
-    for (const [k, z] of Object.entries(state.zoneCache || {})) {
-      serializedCache[k] = { ...z, explored: Array.from(z.explored) };
-    }
-    const payload = {
-      version: 1,
-      savedAt: Date.now(),
-      state: {
-        ...state,
-        visible: Array.from(state.visible),
-        explored: Array.from(state.explored),
-        zoneCache: serializedCache,
-        pendingAudio: [],
-        recentPopups: [],
-        activeTradeNpcId: null,
-        activeTalkNpcId: null,
-        openContainer: null,
-      },
-    };
-    window.localStorage.setItem(TOB_CHECKPOINT_KEY, JSON.stringify(payload));
+    const { meta, payload } = serializeTobPayload(state);
+    writeTobCheckpointPayload(meta, payload);
   } catch {}
 }
 
 export function hasTobCheckpoint(): boolean {
   if (typeof window === 'undefined') return false;
   try {
-    return Boolean(window.localStorage.getItem(TOB_CHECKPOINT_KEY));
+    return Boolean(window.localStorage.getItem(TOB_CHECKPOINT_META_KEY) || window.localStorage.getItem(TOB_CHECKPOINT_KEY));
   } catch {
     return false;
   }
@@ -17764,30 +17820,33 @@ export function hasTobCheckpoint(): boolean {
 export function clearTobCheckpoint(): void {
   if (typeof window === 'undefined') return;
   try {
+    window.localStorage.removeItem(TOB_CHECKPOINT_META_KEY);
     window.localStorage.removeItem(TOB_CHECKPOINT_KEY);
+    void idbDeleteSave(TOB_CHECKPOINT_SLOT);
   } catch {}
 }
 
-export function loadTobCheckpoint(): TobGameState | null {
+/** The checkpoint, read from IndexedDB, or from the old localStorage copy for runs saved before. */
+export async function loadTobCheckpoint(): Promise<TobGameState | null> {
   if (typeof window === 'undefined') return null;
+  let loaded: TobGameState | null = null;
   try {
-    const raw = window.localStorage.getItem(TOB_CHECKPOINT_KEY);
-    if (!raw) return null;
-    const prevSave = window.localStorage.getItem(TOB_SAVE_KEY);
-    window.localStorage.setItem(TOB_SAVE_KEY, raw);
-    const loaded = loadTobGame();
-    if (prevSave !== null) window.localStorage.setItem(TOB_SAVE_KEY, prevSave);
-    else window.localStorage.removeItem(TOB_SAVE_KEY);
-    if (loaded) {
-      loaded.gameOver = false;
-      loaded.deathCause = null;
-      loaded.player.hp = Math.max(1, loaded.player.maxHp);
-      pushLog(loaded, 'Roleplay Checkpoint restored. Time rewinds to your last safe settlement.', 'water');
-    }
-    return loaded;
-  } catch {
-    return null;
+    const stored = await idbReadSave(TOB_CHECKPOINT_SLOT);
+    if (stored) loaded = hydrateTobPayload(stored);
+  } catch {}
+  if (!loaded) {
+    try {
+      const raw = window.localStorage.getItem(TOB_CHECKPOINT_KEY);
+      if (raw) loaded = hydrateTobPayload(JSON.parse(raw));
+    } catch {}
   }
+  if (loaded) {
+    loaded.gameOver = false;
+    loaded.deathCause = null;
+    loaded.player.hp = Math.max(1, loaded.player.maxHp);
+    pushLog(loaded, 'Roleplay Checkpoint restored. Time rewinds to your last safe settlement.', 'water');
+  }
+  return loaded;
 }
 
 function sproutChimeraLimb(state: TobGameState): string {

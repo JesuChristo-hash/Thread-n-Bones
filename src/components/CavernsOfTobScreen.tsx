@@ -88,6 +88,7 @@ import {
   performUseOrEquipItem,
   performDisassembleItem,
   isScrapJunk,
+  SCRAP_JUNK_MAX_VALUE,
   performScrapAllJunk,
   performToggleAutoLootFilter,
   performExamineItem,
@@ -1295,15 +1296,13 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       }
       setSaveMeta(null);
     } else {
-      saveTobGame(game);
-      if (
+      saveTobGame(
+        game,
         game.playMode === 'roleplay' &&
-        game.viewMode === 'local' &&
-        game.depth === 0 &&
-        game.overworld[owIdxOf(game.owX, game.owY)]?.biome === 'settlement'
-      ) {
-        saveTobCheckpoint(game);
-      }
+          game.viewMode === 'local' &&
+          game.depth === 0 &&
+          game.overworld[owIdxOf(game.owX, game.owY)]?.biome === 'settlement'
+      );
     }
   }, [phase, game]);
 
@@ -1708,6 +1707,13 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       if (typingIn && (typingIn.tagName === 'INPUT' || typingIn.tagName === 'TEXTAREA' || typingIn.isContentEditable)) {
         if (raw.key === 'Escape' || raw.key === 'Enter') typingIn.blur();
         return;
+      }
+      // A button keeps focus after a click (the Auto-Explore pill, a Mend button, a closed window's last
+      // button). Space and Enter would then press it as well as drive the game: auto-explore toggled back
+      // on, or a key seemed to be eaten. The game reads its own keys, so let the button go.
+      if (typingIn && typingIn !== document.body && typingIn.tagName !== 'SELECT' && raw.key !== 'Tab') {
+        if (raw.key === ' ' || raw.key === 'Enter') raw.preventDefault();
+        typingIn.blur();
       }
       // A held key steps on a steady beat; taps always go straight through.
       if (raw.repeat) {
@@ -6367,8 +6373,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                   {game.playMode === 'roleplay' && hasTobCheckpoint() && (
                     <button
                       type="button"
-                      onClick={() => {
-                        const restored = loadTobCheckpoint();
+                      onClick={async () => {
+                        const restored = await loadTobCheckpoint();
                         if (restored) {
                           setGame(restored);
                           setLookCursor(null);
@@ -8327,7 +8333,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                                       e.stopPropagation();
                                       applyUpdate((prev) => performScrapAllJunk(prev));
                                     }}
-                                    title="Scrap all unmodded, identified, non-relic, non-quest gear in pack (spares relics, quests, unidentified, modded & utility items)"
+                                    title={`Scrap all unmodded, identified, non-relic, non-quest gear in pack (spares relics, quests, unidentified, modded & utility items, crysteel, zetachrome, and anything worth ${SCRAP_JUNK_MAX_VALUE}+ drams)`}
                                     className="px-1.5 py-0.5 bg-[#20132e] hover:bg-[#2f1c45] border border-[#c084fc]/60 text-[10px] font-bold text-[#e9d5ff] cursor-pointer"
                                   >
                                     Scrap Junk ({junkCount})
@@ -8519,16 +8525,18 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                             const isCur = i === tkIdx;
                             const bar = getRustRepairBar(p, it);
                             return (
-                              <div
+                              <button
+                                type="button"
                                 key={`rust-${it.id}`}
                                 data-inv-cursor={isCur ? '1' : undefined}
                                 data-rust-repair={it.id}
-                                title={bar ?? undefined}
+                                title={bar ?? `Mend ${it.name}`}
+                                aria-disabled={bar ? true : undefined}
                                 onMouseEnter={() => setInvTinkerIdx(i)}
                                 onClick={() => !bar && applyUpdate((prev) => performRepairRust(prev, it.id))}
-                                className={`flex items-center gap-2 px-3 py-1 text-xs cursor-pointer border-l-2 ${
-                                  isCur ? 'bg-[#12303a] border-[#fde047]' : 'border-transparent hover:bg-[#0c2026]'
-                                } ${bar ? 'opacity-50' : ''}`}
+                                className={`w-full text-left flex items-center gap-2 px-3 py-1 text-xs border-l-2 ${
+                                  bar ? 'cursor-not-allowed' : 'cursor-pointer'
+                                } ${isCur ? 'bg-[#12303a] border-[#fde047]' : 'border-transparent hover:bg-[#0c2026]'} ${bar ? 'opacity-50' : ''}`}
                               >
                                 <span className="font-bold" style={{ color: it.color }}>
                                   Mend {it.name}
@@ -8537,7 +8545,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                                 <span className="text-[#fde047] w-14 text-right">
                                   {RUST_REPAIR_COST.bitsCost}b {RUST_REPAIR_COST.count}{RUST_REPAIR_COST.tier}
                                 </span>
-                              </div>
+                              </button>
                             );
                           })}
                         </div>

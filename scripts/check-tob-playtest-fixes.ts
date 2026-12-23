@@ -1,5 +1,7 @@
 /**
  * Pre-playtest fixes: the Amphibious thirst rate, when Glimmer hunters come, and what Brine Gills say.
+ * Post-playtest fixes: Scrap Junk spares deep-strata gear, the Chrome Pyramid is quiet out of sight, and
+ * every Sultan relic exists once (tomb relics only at their tombs), old saves included.
  * Run: npx tsx scripts/check-tob-playtest-fixes.ts
  */
 import * as E from '../src/utils/tobEngine';
@@ -58,5 +60,95 @@ check('A level 10 esper still is', seasoned > 0.33 && seasoned < 0.63, `${Math.r
 
 // ── 3. Brine Gills ──────────────────────────────────────────────────────────────
 check('The Brine Gills card mentions brackish water', /brackish/i.test(E.MUTATION_DEFS.brine_gills.summary));
+
+// ── 4. Scrap Junk ───────────────────────────────────────────────────────────────
+const tpl = (name: string) => {
+  const t = E.ITEM_TEMPLATES.find((x) => x.name === name);
+  if (!t) throw new Error(`no template ${name}`);
+  return E.createItemFromTemplate(E.createInitialTobState('JUNK'), t, 0, 0);
+};
+check('A Crysteel Kite is not junk', !E.isScrapJunk(tpl('Crysteel Kite')));
+check('Neither is zetachrome', !E.isScrapJunk(tpl('Zetachrome Dagger')));
+check('Nor a cheap crysteel blade', !E.isScrapJunk(tpl('Crysteel Dagger')));
+check('Anything worth 150 drams is spared', !E.isScrapJunk({ ...tpl('Carbide Plate'), valueDrams: E.SCRAP_JUNK_MAX_VALUE }));
+check('Plain carbide still scraps', E.isScrapJunk(tpl('Carbide Plate')));
+
+// ── 5. The Chrome Pyramid out of sight ──────────────────────────────────────────
+/** Forcefield lines logged over 120 waits, with a Pyramid walled off in a far corner or three tiles away. */
+const pyramidLines = (inView: boolean): number => {
+  let s = E.createInitialTobState('PYRAMID-RIG');
+  const { w } = E.getMapDims(s);
+  const px = inView ? Math.min(w - 2, s.player.x + 3) : 2;
+  const py = inView ? s.player.y : 2;
+  const tiles = s.tiles.slice();
+  if (!inView) {
+    if (Math.max(s.player.x, s.player.y) < 8) throw new Error('pilgrim starts inside the rig');
+    for (let y = 0; y < 6; y++)
+      for (let x = 0; x < 6; x++)
+        tiles[y * w + x] = { ...tiles[y * w + x], kind: x === 0 || y === 0 || x === 5 || y === 5 ? 'wall' : 'floor', feature: undefined, container: undefined } as E.TileCell;
+  } else tiles[py * w + px] = { ...tiles[py * w + px], kind: 'floor' } as E.TileCell;
+  const pyr = { ...structuredClone(s.enemies[0]), id: 'pyr', name: 'Chrome Pyramid', faction: 'robots', x: px, y: py, hp: 999, maxHp: 999, forceBubbleTurns: 0, stunTurns: 0, aiRole: undefined, isBoss: false, specialCooldown: 99 } as E.TobActor;
+  s = { ...s, tiles, enemies: [...s.enemies.filter((e) => e.x !== px || e.y !== py), pyr], player: { ...s.player, hp: 9999, maxHp: 9999 } };
+  let lines = 0;
+  for (let i = 0; i < 120; i++) {
+    const before = s.logs.length;
+    s = E.performWait(s);
+    lines += s.logs.slice(before).filter((l) => /snaps back online/.test(l.text)).length;
+    const p = s.enemies.find((e) => e.id === 'pyr');
+    if (p) {
+      p.forceBubbleTurns = 0;
+      p.hp = 999;
+    }
+  }
+  return lines;
+};
+check('A walled-off Pyramid never logs its forcefield', pyramidLines(false) === 0);
+const seenLines = pyramidLines(true);
+check('One in view still does', seenLines > 0, `${seenLines} lines`);
+
+// ── 6. One relic per Sultan ─────────────────────────────────────────────────────
+/** Every Sultan relic made while walking strata -1 to -3 under many tiles of one world. */
+const relicSweep = (seed: string) => {
+  const s0 = E.createInitialTobState(seed);
+  const made: Array<{ idx: number; tomb: boolean; atOwnTomb: boolean }> = [];
+  let s = s0;
+  const tiles = s0.overworld.filter((t) => t.biome !== 'settlement' && t.biome !== 'river');
+  for (const t of tiles.filter((_, i) => i % 3 === 0).slice(0, 40)) {
+    s = E.performEnterZone({ ...s, viewMode: 'overworld', owX: t.x, owY: t.y, zoneCache: {}, relicsMinted: s.relicsMinted });
+    for (let d = 1; d <= 3; d++) {
+      const at = s.tiles.findIndex((c) => c.kind === 'stairs_down');
+      if (at < 0) break;
+      const w = E.getMapDims(s).w;
+      const before = new Set(s.groundItems.map((i) => i.id));
+      s = E.performStairs({ ...s, player: { ...s.player, x: at % w, y: Math.floor(at / w) } }, 'down');
+      for (const it of s.groundItems) {
+        if (before.has(it.id) || it.kind !== 'relic' || typeof it.sultanIdx !== 'number') continue;
+        const sul = s.sultans[it.sultanIdx];
+        const home = sul.historicSiteCoords;
+        made.push({ idx: it.sultanIdx, tomb: Boolean(home), atOwnTomb: Boolean(home && home.x === s.owX && home.y === s.owY) });
+      }
+    }
+    s = { ...s, depth: 0 };
+  }
+  return made;
+};
+const made = ['RELIC-A', 'RELIC-B', 'RELIC-C'].flatMap((seed) => relicSweep(seed).map((m) => ({ ...m, seed })));
+const perSultan = new Map<string, number>();
+for (const m of made) perSultan.set(`${m.seed}:${m.idx}`, (perSultan.get(`${m.seed}:${m.idx}`) ?? 0) + 1);
+check('Strata still turn up Sultan relics', made.length >= 3, `${made.length} relics over 3 worlds`);
+check('No Sultan relic is ever made twice in a run', [...perSultan.values()].every((n) => n === 1), [...perSultan.entries()].filter(([, n]) => n > 1).join(' '));
+check('A tomb Sultan\'s relic only ever lies at its own tomb', made.every((m) => !m.tomb || m.atOwnTomb));
+
+// ── 7. Old saves count the relics they already hold ─────────────────────────────
+{
+  const s = E.createInitialTobState('RELIC-MIGRATE');
+  const sul = s.sultans.find((x) => !x.historicSiteCoords) ?? s.sultans[0];
+  const relic = { id: 'old-relic', name: sul.relicName, kind: 'relic', glyph: '*', color: '#facc15', valueDrams: 95, description: '', sultanIdx: sul.index } as E.TobItem;
+  const old = E.serializeTobPayload({ ...s, player: { ...s.player, inventory: [...s.player.inventory, relic] } }).payload;
+  delete (old.state as { relicsMinted?: number[] }).relicsMinted;
+  const back = E.hydrateTobPayload(JSON.parse(JSON.stringify(old)));
+  check('A save from before counts the relic it holds as made', Boolean(back?.relicsMinted?.includes(sul.index)));
+  check('So the floor can no longer roll it again', back ? !E.isFloorRelicFree(back, sul) : false);
+}
 
 console.log(`\nPlaytest fixes: ${passed} checks passed.`);

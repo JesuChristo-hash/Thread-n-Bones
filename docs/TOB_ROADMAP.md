@@ -157,6 +157,17 @@ Found by a simple bot (192 early runs: no shopping, refills, powers or retreats)
 - **Three check suites failed on Windows** because git checks files out as CRLF there. They now ask whether the file is committed as LF (`scripts/tobSourceEol.ts`).
 - To judge in the playtest: surface foes are nearly all Trifling for armoured starts, while most bot delves ended on strata 2-4, often to foes rated Hopeless.
 
+## Post-playtest fixes (done)
+
+Found in the first full run to the end of Act II.
+
+- **Reloading a Roleplay checkpoint brought the Chrome Cherub back.** Checkpoints were raw JSON in localStorage, which a 64x40 run overflows after about 23 cached zones; every later write failed silently, so a reload restored a much older run. They now go through the main save's compressed IndexedDB path (`saveTobGame(state, true)`), with a small marker key for the death screen. A 34-zone run's checkpoint went from 7.0M characters (over the quota) to 0.43M.
+- **Scrap Junk broke down a Crysteel Kite.** Crysteel, zetachrome and anything worth 150 drams or more is never junk (`SCRAP_JUNK_SPARED_MATERIAL`, `SCRAP_JUNK_MAX_VALUE`).
+- **The Chrome Pyramid filled the log from out of sight.** Its forcefield line and popup now need the tile in view, like the puffer's spores; the roll itself is unchanged.
+- **Auto-explore stuck on, keys seemed eaten.** A clicked button kept focus, so Space or Enter pressed it as well as driving the game. The key handler now lets go of a focused button first. The same fix covers Escape out of the pack.
+- **Duplicate named relics.** A stray stratum relic picked any of four Sultans on 65% of strata, so one world held about 19 copies of each. Every relic is now made once (`relicsMinted`), tomb Sultans' relics lie only in their tombs (`isFloorRelicFree`), and a drop with no free relic becomes an ordinary cache find (5.22 loose items a stratum, against 5.33 before). Old saves count the relics already in the world.
+- **Mend rows were not buttons.** They are now `<button>`s, `aria-disabled` when unaffordable.
+
 Next: a full unassisted run before the next phase is chosen.
 
 Order: 16 changes combat fairness and 17 changes difficulty, so both come before adding companions, mods and items that would need rebalancing.
