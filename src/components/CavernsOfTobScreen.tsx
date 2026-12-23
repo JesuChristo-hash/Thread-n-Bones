@@ -284,6 +284,8 @@ import {
   performEndTalk,
   performLeaveTrade,
   performDropItem,
+  performOpenParcel,
+  canOpenParcel,
   performRepairRust,
   getRustRepairBar,
   getRustedGear,
@@ -4823,6 +4825,9 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         run: () => applyUpdate((prev) => performRepairRust(prev, id)),
         stay: true,
       });
+    }
+    if (inPack && canOpenParcel(game, it)) {
+      acts.push({ key: 'open', hot: 'O', label: 'Open the parcel', tone: '#fca5a5', run: () => applyUpdate((prev) => performOpenParcel(prev, id)) });
     }
     if (inPack && canScrap(it)) {
       const y = computeDisassembleYield(it.valueDrams);

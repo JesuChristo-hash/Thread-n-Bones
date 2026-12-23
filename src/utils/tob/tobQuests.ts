@@ -149,7 +149,7 @@ const LOST_THINGS: ReadonlyArray<{ name: string; description: string; ask: strin
   { name: 'Half a Marriage Bowl', description: 'Split clean down the glaze. The other half is at home on a shelf.', ask: 'We quarrelled, I threw it down the shaft, and we have stopped quarrelling.' },
 ];
 
-const PARCELS: ReadonlyArray<{ name: string; description: string; ask: string }> = [
+export const PARCELS: ReadonlyArray<{ name: string; description: string; ask: string }> = [
   { name: 'Wax-Sealed Cask', description: 'Something inside rolls when you tilt it, and then rolls back.', ask: 'Keep it upright as far as you are able.' },
   { name: 'Bundle of Letters', description: 'Tied with reed-cord in a knot you would notice if you undid it.', ask: 'They are only letters. Do not read them.' },
   { name: 'Swaddled Clock', description: 'It still ticks, wrapped in three shawls.', ask: 'If it stops, shake it once. Never twice.' },
@@ -193,7 +193,17 @@ export interface ContractDraft {
   quarry?: string;
   item?: { name: string; description: string };
   toName?: string;
+  /** Hunt: the pack is someone's runaway animals; each one spared (beguiled or recruited) pays this much more. */
+  sparedBonus?: number;
+  /** Recovery: where the lost thing is now. On the stratum's floor, carried by something there, or on a stall. */
+  whereLost?: RecoveryVariant;
+  /** Recovery on a stall: what the trader asks for it (the reward covers it). */
+  stallPrice?: number;
+  /** Delivery: someone in a third town who pays better for parcels that never arrive. */
+  fence?: { name: string; x: number; y: number; town: string; drams: number };
 }
+
+export type RecoveryVariant = 'floor' | 'carried' | 'stall';
 
 export interface ContractBoard {
   /** Everything that should make one offer differ from another. */
@@ -207,7 +217,7 @@ export interface ContractBoard {
   /** Wild tiles work may send a pilgrim to, already filtered for danger and distance. */
   wilds: readonly ContractPlace[];
   /** Creatures native to a wild tile that this pilgrim can be asked to hunt, with the stratum they live on. */
-  getQuarry: (place: ContractPlace) => ReadonlyArray<{ name: string; depth: number }>;
+  getQuarry: (place: ContractPlace) => ReadonlyArray<{ name: string; depth: number; faction?: string }>;
   otherTowns: readonly ContractTown[];
 }
 
@@ -273,18 +283,28 @@ export function draftContract(board: ContractBoard): ContractDraft {
       const to = pick(towns);
       const toName = pick(to.people);
       const far = tilesApart(board.town, to);
+      const rewardDrams = 15 + far * 3;
+      // Half the time, word has it that someone in a third town pays better for parcels that never arrive.
+      const fenceTowns = towns.filter((t) => t !== to);
+      const fenceTown = fenceTowns.length > 0 && roll(2) === 0 ? pick(fenceTowns) : null;
+      const fence = fenceTown
+        ? { name: pick(fenceTown.people), x: fenceTown.x, y: fenceTown.y, town: fenceTown.name, drams: Math.round(rewardDrams * 1.6) + 10 }
+        : undefined;
       return {
         kind,
         title: `Carry: ${parcel.name}`,
-        task: `Carry the ${parcel.name} to ${toName} in ${to.name}. They pay on delivery.`,
+        task:
+          `Carry the ${parcel.name} to ${toName} in ${to.name}. They pay on delivery.` +
+          (fence ? ` Word is that ${fence.name} in ${fence.town} pays better for parcels that never arrive.` : ''),
         ask: `This goes to ${toName} in ${to.name}. ${parcel.ask}`,
         thanks,
         targetCount: 1,
-        rewardDrams: 15 + far * 3,
+        rewardDrams,
         rewardXp: 50 + far * 6,
         place: { x: to.x, y: to.y, name: to.name },
         item: { name: parcel.name, description: parcel.description },
         toName,
+        fence,
       };
     }
 
@@ -293,7 +313,7 @@ export function draftContract(board: ContractBoard): ContractDraft {
       return {
         kind,
         title: `Rubbings of ${count === 3 ? 'Three' : 'Two'} Shrines`,
-        task: `Read ${count} Sultan Shrines (&) you have not read before, anywhere in Tob.`,
+        task: `Read ${count} Sultan Shrines (&) or codices you have not read before, anywhere in Tob.`,
         ask: `Salt is eating the shrines faster than we can copy them. Read ${count} for me, any ${count}, and remember how they go.`,
         thanks,
         targetCount: count,
@@ -313,14 +333,34 @@ export function draftContract(board: ContractBoard): ContractDraft {
       const quarry = pick(natives);
       const count = 2 + roll(Math.min(3, tier + 1));
       const many = pluralName(quarry.name, count);
+      const den = `${where}${quarry.depth > 0 ? `, Stratum -${quarry.depth}` : ''}`;
+      const rewardDrams = base(far) + count * 5;
+      // A third of the beasts are somebody's animals gone wild: spared ones are worth more than dead ones.
+      if (quarry.faction === 'beasts' && roll(3) === 0) {
+        const sparedBonus = Math.round(rewardDrams / count) + 5;
+        return {
+          kind,
+          title: `Runaways: ${count} ${many}`,
+          task: `Deal with ${count} ${many} that ran wild from a pen; they den in ${den}. Each one beguiled or recruited instead of killed pays ${sparedBonus} drams more.`,
+          ask: `${count} of my ${many} got out and went feral. They den in ${where}${quarry.depth > 0 ? ', below the stair' : ''}. Put them down if you must, but I raised them, and I pay more for any you bring round alive.`,
+          thanks,
+          targetCount: count,
+          rewardDrams,
+          rewardXp: xp + quarry.depth * 20,
+          place,
+          placeDepth: quarry.depth,
+          quarry: quarry.name,
+          sparedBonus,
+        };
+      }
       return {
         kind,
         title: `Hunt: ${count} ${many}`,
-        task: `Kill ${count} ${many}. A pack dens in ${where}${quarry.depth > 0 ? `, Stratum -${quarry.depth}` : ''}; any others count too.`,
+        task: `Kill ${count} ${many}. A pack dens in ${den}; any others count too, and so does one beguiled or recruited.`,
         ask: `${many} have been following people home. They den in ${where}${quarry.depth > 0 ? ', below the stair' : ''}. ${count} fewer would do.`,
         thanks,
         targetCount: count,
-        rewardDrams: base(far) + count * 5,
+        rewardDrams,
         rewardXp: xp + quarry.depth * 20,
         place,
         placeDepth: quarry.depth,
@@ -330,11 +370,40 @@ export function draftContract(board: ContractBoard): ContractDraft {
 
     const depth = 1 + roll(Math.min(kind === 'fetch' ? 3 : 4, tier + (kind === 'fetch' ? 0 : 1)));
     if (kind === 'fetch') {
+      const way = roll(4);
+      const stallTowns = board.otherTowns.filter((t) => t.people.length > 0);
+      // A quarter of the time somebody fished it out and sold it on: it is on a stall in another town.
+      if (way === 0 && stallTowns.length > 0) {
+        const stall = pick(stallTowns);
+        const stallPrice = 20 + tier * 10;
+        return {
+          kind,
+          title: `Lost: ${lost.name}`,
+          task: `Buy the ${lost.name} back from a trader in ${stall.name}; it was fished out of Stratum -${depth} beneath ${where} and sold on. The pay covers the price.`,
+          ask: `I lost a ${lost.name.toLowerCase()} on Stratum -${depth}, beneath ${where}, and now I hear it is on a stall in ${stall.name}. ${lost.ask} I will cover what they ask.`,
+          thanks,
+          targetCount: 1,
+          rewardDrams: base(far) + stallPrice + 10,
+          rewardXp: xp + 25,
+          place: { x: stall.x, y: stall.y, name: stall.name },
+          placeDepth: 0,
+          item: { name: lost.name, description: lost.description },
+          whereLost: 'stall',
+          stallPrice,
+        };
+      }
+      // A quarter of the time something down there picked it up, and still carries it.
+      const carried = way === 1;
       return {
         kind,
         title: `Lost: ${lost.name}`,
-        task: `Find the ${lost.name} on Stratum -${depth}, beneath ${where}.`,
-        ask: `I lost a ${lost.name.toLowerCase()} on Stratum -${depth}, beneath ${where}. ${lost.ask}`,
+        whereLost: carried ? 'carried' : 'floor',
+        task: carried
+          ? `Find the ${lost.name} on Stratum -${depth}, beneath ${where}. Something down there took it, and it is still carrying it.`
+          : `Find the ${lost.name} on Stratum -${depth}, beneath ${where}.`,
+        ask: carried
+          ? `I lost a ${lost.name.toLowerCase()} on Stratum -${depth}, beneath ${where}, and something picked it up and walked off with it. ${lost.ask}`
+          : `I lost a ${lost.name.toLowerCase()} on Stratum -${depth}, beneath ${where}. ${lost.ask}`,
         thanks,
         targetCount: 1,
         rewardDrams: base(far) + depth * 12,
@@ -347,7 +416,7 @@ export function draftContract(board: ContractBoard): ContractDraft {
     return {
       kind,
       title: `Sound the ${place.name}`,
-      task: `Go down to Stratum -${depth} beneath ${where}, and come back able to say so.`,
+      task: `Go down to Stratum -${depth} beneath ${where}, and come back able to say so. A fall or a chute there counts, and so does a mind that can see that far down.`,
       ask: `Nobody knows how far down it goes beneath ${where}. Stand on Stratum -${depth} and come back. That is all. It is enough.`,
       thanks,
       targetCount: 1,
@@ -360,3 +429,48 @@ export function draftContract(board: ContractBoard): ContractDraft {
   // Unreachable: rubbings always qualify.
   throw new Error('no contract could be drafted');
 }
+
+/** What a parcel holds when opened, and whether its recipient can tell. Each matches its own description. */
+export interface ParcelContents {
+  /** Said as it is opened. */
+  line: string;
+  /** What comes out: an item by template name, the next Sultan secret, a creature by name, or nothing. */
+  gives: { item: string } | { secret: true } | { creature: string } | null;
+  /** The recipient can tell it was opened: they pay half, and the Guild hears of it. */
+  noticed: boolean;
+}
+
+export const PARCEL_CONTENTS: Record<string, ParcelContents> = {
+  'Wax-Sealed Cask': {
+    line: 'You ease the bung out. Inside, a stoppered phial rolls in straw, and something in it crackles. The wax goes back over the bung well enough.',
+    gives: { item: 'Phial of Warm Static' },
+    noticed: false,
+  },
+  'Bundle of Letters': {
+    line: 'You undo the reed-cord and read. Most of it is family. One letter is not: it tells something about a Sultan that nobody was meant to write down. The knot will not go back the way it was.',
+    gives: { secret: true },
+    noticed: true,
+  },
+  'Swaddled Clock': {
+    line: 'You unwrap the shawls. The clock stops at once. Shaking it twice does nothing; a chem cell drops out of the back.',
+    gives: { item: 'Chem Energy Cell' },
+    noticed: true,
+  },
+  'Crate of Cuttings': {
+    line: 'You lift the sacking. A dozen green sticks, damp and alive. Nobody will miss one strip of bark.',
+    gives: { item: 'Witchwood Bark' },
+    noticed: false,
+  },
+  'Lead-Foil Packet': {
+    line: 'You peel back the foil. A gem sits inside, warm as a hand. The foil does not fold back flat.',
+    gives: { item: 'Crystalline Gem' },
+    noticed: true,
+  },
+  'Stoppered Reed Pipe': {
+    line: 'You pull the stoppers. The humming stops, and something folds itself out of the pipe and unfolds into the room.',
+    gives: { creature: 'Cracked Survey Drone' },
+    noticed: true,
+  },
+};
+
+export const PARCEL_OPENED_SUFFIX = ' (Opened)';

@@ -15,6 +15,9 @@ import {
   TobGameState,
   canTradeWith,
   getContractOffer,
+  getFenceOffer,
+  performSellToFence,
+  FENCED_PARCEL_REP,
   getContractWith,
   getNpcProfile,
   getOpenContracts,
@@ -99,6 +102,7 @@ export const TobTalkCard: React.FC<Props> = ({ game, npc, applyUpdate, onClose, 
   const prof = getNpcProfile(npc);
   const interest = getQuestInterest(game, npc);
   const offer = getContractOffer(game, npc);
+  const fence = getFenceOffer(game, npc);
   const open = getContractWith(game, npc);
   const handsFull = getOpenContracts(game).length >= MAX_OPEN_CONTRACTS;
   const advice = getTownAdvice(game, npc);
@@ -138,6 +142,15 @@ export const TobTalkCard: React.FC<Props> = ({ game, npc, applyUpdate, onClose, 
       bar: handsFull ? `You already carry ${MAX_OPEN_CONTRACTS} contracts` : null,
       color: '#5eead4',
       run: () => applyUpdate((prev) => performRequestQuest(prev, id)),
+    });
+  }
+  if (fence) {
+    main.push({
+      key: 'fence',
+      label: `Sell them the ${fence.itemName}`,
+      note: `+${fence.drams} dr · -${FENCED_PARCEL_REP} Guild`,
+      color: '#fca5a5',
+      run: () => applyUpdate((prev) => performSellToFence(prev, id)),
     });
   }
   main.push(

@@ -204,4 +204,16 @@ Next: a full unassisted run before the next phase is chosen.
 - **Contracts played through** (`scripts/playtest-tob-contracts.ts`): every kind, at levels 1, 5 and 9, on six seeds: 89 of 90 paid (the bot once failed to find its way into a recipient's house). Recovery, sounding, rubbings and delivery all pay. Hunts could become unfinishable: the pack was dropped wherever, and Banana Groves' roaming Sunder-Banana Trees or a Legendary Silverback camped nearby ate it before the pilgrim arrived, and only the pilgrim's kills count. Now the den keeps clear of legendaries, bosses and guardians that would prey on it, the pack drives off predators near it first, and a pack lost to the wild restocks (twice at most).
 - **Honest benchmark** (`playtest-tob-questline.ts bench`): every unassisted death so far is a Chrome Pyramid on Spindle Spire -5 or -6, mostly its Swarm Rack salvo, at L10 to L16 and AV 18 to 22. That is the next balance question: the salvo, or teaching the bot to break line of sight.
 
+## Contracts that listen (done)
+
+Pass 1 of three (contracts, then Qud-style quirk, then an Act III plan). Every kind of side work now has a second way through, and some a twist, so it listens to the systems around it:
+
+- **Hunt.** A quarry beguiled or recruited counts as one fewer (`noteQuarrySpared`, `TobQuest.spared`); kills by companions were already credited. A third of beast hunts are **runaways** (`sparedBonus`): the giver raised them and pays more for each one spared.
+- **Recovery.** A quarter of the time something on the stratum **carries** the lost thing (`whereLost: 'carried'`, `carrierName`): only a creature on walkable ground that the threat rating does not call Risky or worse. Kill it and it spills, or beguile it and take it as from any companion. A quarter of the time it was **sold on** to a stall in another town (`whereLost: 'stall'`): buy it back; the pay covers the price. Quest goods survive a merchant's restock and spill if the merchant dies.
+- **Delivery.** A parcel can be **opened** (item popup, O): each has its own contents (`PARCEL_CONTENTS`: a phial, a Sultan secret in the letters, a chem cell, witchwood bark, a gem, a survey drone let out of the reed pipe). Four of the six show it, and their recipient pays half and tells the Guild. Half of deliveries name a **fence** in a third town who pays better (`getFenceOffer`, `performSellToFence`): the contract is dropped, the Guild loses `FENCED_PARCEL_REP` and it counts as a theft.
+- **Sounding.** A fall counts (it always did); so does Clairvoyance cast above the place within `SCRY_SOUNDING_REACH` strata.
+- **Rubbings.** Codices read for the first time count as well as shrines (`codicesRead`).
+- **Fixed on the way:** a thing bought or taken counted only after the next turn, so going straight to the giver was not paid. Trading and talking to a giver now count first.
+- `scripts/playtest-tob-contract-routes.ts [route|all] [seed]` plays each other way (eight routes) and checks the pay; `scripts/check-tob-contracts.ts` checks the parcels and how often the variants are offered.
+
 Order: 16 changes combat fairness and 17 changes difficulty, so both come before adding companions, mods and items that would need rebalancing.

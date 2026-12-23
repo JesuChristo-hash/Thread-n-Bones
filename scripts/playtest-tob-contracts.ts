@@ -24,12 +24,12 @@ export interface ContractResult {
 const KINDS = ["hunt", "fetch", "deliver", "depth", "shrines"] as const;
 
 /** Townsfolk here who would offer work, if bumped. */
-function workGivers(bot: Pilgrim): E.TobActor[] {
+export function workGivers(bot: Pilgrim): E.TobActor[] {
   return bot.s.enemies.filter((e) => E.getContractOffer(bot.s, e));
 }
 
 /** Bumps a giver and takes their offer; the contract taken, if any. */
-function takeFrom(bot: Pilgrim, npc: E.TobActor): E.TobQuest | undefined {
+export function takeFrom(bot: Pilgrim, npc: E.TobActor): E.TobQuest | undefined {
   const before = new Set(bot.s.quests.map((q) => q.id));
   bot.bump(npc.id);
   bot.act((s) => E.performRequestQuest(s, npc.id));
@@ -37,7 +37,7 @@ function takeFrom(bot: Pilgrim, npc: E.TobActor): E.TobQuest | undefined {
   return bot.s.quests.find((q) => !before.has(q.id));
 }
 
-const live = (bot: Pilgrim, id: string) =>
+export const live = (bot: Pilgrim, id: string) =>
   bot.s.quests.find((q) => q.id === id)!;
 
 /** Reads Sultan Shrines (&) not yet read, town by town, until the contract is ready. */
@@ -82,8 +82,21 @@ function readShrines(bot: Pilgrim, id: string): void {
   }
 }
 
+/** Buys a contract's lost thing off the stall it was sold to (already in town). */
+export function buyBack(bot: Pilgrim, id: string): void {
+  bot.act(E.performWait);
+  const stall = bot.s.enemies.find((e) => e.shopStock?.some((it) => it.questId === id));
+  if (!stall) throw new PilgrimStuck(`no stall in ${bot.s.zoneName} has it`);
+  const item = stall.shopStock!.find((it) => it.questId === id)!;
+  bot.bump(stall.id);
+  bot.act((s) => E.performOpenTrade(s, stall.id));
+  bot.act((s) => E.performBarterTrade(s, stall.id, [item.id], []));
+  if (bot.s.activeTradeNpcId) bot.act((s) => E.performLeaveTrade(s));
+  if (bot.s.activeTalkNpcId) bot.act(E.performEndTalk);
+}
+
 /** Does the work of one contract, short of being paid. */
-function work(bot: Pilgrim, id: string): void {
+export function work(bot: Pilgrim, id: string): void {
   const q = live(bot, id);
   const place =
     q.placeX !== undefined
@@ -102,6 +115,10 @@ function work(bot: Pilgrim, id: string): void {
   bot.goTo(place!);
   if (q.kind === "depth") {
     bot.act(E.performWait);
+    return;
+  }
+  if (q.kind === "fetch" && q.whereLost === "stall") {
+    buyBack(bot, id);
     return;
   }
   if (q.kind === "fetch") {
@@ -127,7 +144,7 @@ function work(bot: Pilgrim, id: string): void {
 }
 
 /** Goes home and bumps the giver to be paid. */
-function collect(bot: Pilgrim, id: string): void {
+export function collect(bot: Pilgrim, id: string): void {
   const q = live(bot, id);
   bot.goTo({ x: q.homeX!, y: q.homeY! });
   const giver = () => bot.s.enemies.find((e) => e.name === q.giver);

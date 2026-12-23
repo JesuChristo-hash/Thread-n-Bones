@@ -695,9 +695,9 @@ export class Pilgrim {
       }
       const path = E.getClickWalkPath(this.s, x, y);
       const next =
-        path[0]?.x === this.s.player.x && path[0]?.y === this.s.player.y
+        (path[0]?.x === this.s.player.x && path[0]?.y === this.s.player.y
           ? path[1]
-          : path[0];
+          : path[0]) ?? this.stepThroughActors(x, y);
       if (!next) return false;
       // Someone peaceful in the way (on the stairs, in a corridor): bump, then "Step past them".
       const inWay = this.s.enemies.find(
@@ -716,6 +716,40 @@ export class Pilgrim {
       if (this.s.activeTalkNpcId) this.act(E.performEndTalk);
     }
     return false;
+  }
+
+  /**
+   * The first step of a walk over charted ground to (x, y) that goes through creatures rather than round
+   * them: a sleeping Cavern Silverback filling a one-tile corridor, out of sight, closes every path the
+   * click-walk will offer. The step then bumps (fights, or steps past) whoever is in the way.
+   */
+  stepThroughActors(x: number, y: number): { x: number; y: number } | null {
+    const { w, h } = E.getMapDims(this.s);
+    const start = this.s.player.y * w + this.s.player.x;
+    const goal = y * w + x;
+    const from = new Map<number, number>([[start, -1]]);
+    const queue = [start];
+    for (let n = 0; n < queue.length; n++) {
+      const i = queue[n];
+      if (i === goal) {
+        let at = i;
+        while (from.get(at) !== start) at = from.get(at)!;
+        return { x: at % w, y: Math.floor(at / w) };
+      }
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+        const nx = (i % w) + dx;
+        const ny = Math.floor(i / w) + dy;
+        if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+        const j = ny * w + nx;
+        const t = this.s.tiles[j];
+        if (from.has(j) || this.s.explored[j] !== 1) continue;
+        if (!(E.isWalkableTile(t.kind) || t.kind === "door")) continue;
+        if (t.liquid?.kind === "acid" || t.liquid?.kind === "lava") continue;
+        from.set(j, i);
+        queue.push(j);
+      }
+    }
+    return null;
   }
 
   /** Walks to the first actor this test picks and bumps it until it falls or `done` holds. */
