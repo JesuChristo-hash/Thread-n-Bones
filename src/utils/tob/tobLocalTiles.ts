@@ -79,6 +79,10 @@ export const ALL_TILE_FEATURES: readonly TileFeature[] = [
   'locker',
   'scav_pack',
   'urn',
+  'flotsam',
+  'bio_plug',
+  'lease_stone',
+  'pressure_gate',
 ];
 
 export const ALL_WALL_MATERIALS: readonly WallMaterial[] = ['salt', 'stone', 'chrome'];
@@ -643,7 +647,42 @@ const CROP_VARIANTS: readonly (readonly string[])[] = [
   ],
 ];
 
-const HARVEST_SPRITES: Record<'witchwood_tree' | 'glowcap_patch' | 'brine_crust', readonly StampSpec[]> = {
+const HARVEST_SPRITES: Record<'witchwood_tree' | 'glowcap_patch' | 'brine_crust' | 'flotsam', readonly StampSpec[]> = {
+  // Act III: dry flood-wrack heaped against the Sump's collar (it burns).
+  flotsam: [
+    {
+      halo: true,
+      palette: { 1: '#5b4a33', 2: '#8a7352', 3: '#c2a878', 4: '#3b3128' },
+      grid: [
+        '................',
+        '.......3........',
+        '..3....32...3...',
+        '...3..322..32...',
+        '.2232.2212.21...',
+        '.122213221122...',
+        '41112211211112..',
+        '4411411111114...',
+        '.44444444444....',
+        '................',
+      ],
+    },
+    {
+      halo: true,
+      palette: { 1: '#5b4a33', 2: '#8a7352', 3: '#c2a878', 4: '#3b3128' },
+      grid: [
+        '................',
+        '....3......3....',
+        '....23....32....',
+        '.3..223..322.3..',
+        '.23.2112.212.2..',
+        '.2211112211122..',
+        '4111211112111...',
+        '44114111111144..',
+        '..444444444444..',
+        '................',
+      ],
+    },
+  ],
   witchwood_tree: [
     {
       halo: true,
@@ -947,7 +986,64 @@ const CONTAINER_SPRITES: Record<'chest' | 'locker' | 'scav_pack' | 'urn' | 'shel
 
 export const CONTAINER_SPRITE_IDS = Object.keys(CONTAINER_SPRITES) as Array<keyof typeof CONTAINER_SPRITES>;
 
-const FURNITURE_SPRITES: Record<'bed' | 'table' | 'hearth' | 'workbench' | 'stall' | 'torch' | 'standing_stone' | 'conduit', StampSpec> = {
+const FURNITURE_SPRITES: Record<
+  'bed' | 'table' | 'hearth' | 'workbench' | 'stall' | 'torch' | 'standing_stone' | 'conduit' | 'bio_plug' | 'lease_stone' | 'pressure_gate',
+  StampSpec
+> = {
+  // Act III: the Deep Sump's three seals.
+  bio_plug: {
+    halo: true,
+    palette: { 1: '#3f2a4a', 2: '#7c4f8a', 3: '#c084fc', 4: '#e9d5ff', 5: '#86efac' },
+    grid: [
+      '....5.....5.....',
+      '...525...525....',
+      '..22122222122...',
+      '.2113312213312..',
+      '.2134431134312..',
+      '.2133312213312..',
+      '.2211122221122..',
+      '.2133122213312..',
+      '.2134312134431..',
+      '.2133312213312..',
+      '..22111211122...',
+      '...222222222....',
+    ],
+  },
+  lease_stone: {
+    halo: true,
+    palette: { 1: '#3f4648', 2: '#6b7577', 3: '#a3adaf', 4: '#fde047', 5: '#1f2526' },
+    grid: [
+      '....22222222....',
+      '...2333333332...',
+      '...2355335532...',
+      '...2344335532...',
+      '...2344335532...',
+      '...2355335532...',
+      '...2333333332...',
+      '...2333333332...',
+      '..222222222222..',
+      '..211111111112..',
+      '..255555555552..',
+    ],
+  },
+  pressure_gate: {
+    halo: true,
+    palette: { 1: '#334155', 2: '#64748b', 3: '#cbd5e1', 4: '#f1f5f9', 5: '#0f172a' },
+    grid: [
+      '2222222222222222',
+      '2333333333333332',
+      '2311111111111132',
+      '2312222442222132',
+      '2312224554222132',
+      '2312245335422132',
+      '2312245335422132',
+      '2312224554222132',
+      '2312222442222132',
+      '2311111111111132',
+      '2333333333333332',
+      '2222222222222222',
+    ],
+  },
   conduit: {
     halo: true,
     palette: { 1: '#334155', 2: '#94a3b8', 3: '#e2e8f0', 4: '#fde047', 5: '#f59e0b' },
@@ -2475,7 +2571,8 @@ export function resolveLocalTileDescriptor(
   if (
     tile.feature === 'witchwood_tree' ||
     tile.feature === 'glowcap_patch' ||
-    tile.feature === 'brine_crust'
+    tile.feature === 'brine_crust' ||
+    tile.feature === 'flotsam'
   ) {
     return {
       cacheKey: `harv|${strataKey}|${tile.feature}|${variant & 1}|${visBit}`,
@@ -2582,7 +2679,10 @@ function rasterizeTileCanvas(
       feat === 'stall' ||
       feat === 'torch' ||
       feat === 'standing_stone' ||
-      feat === 'conduit'
+      feat === 'conduit' ||
+      feat === 'bio_plug' ||
+      feat === 'lease_stone' ||
+      feat === 'pressure_gate'
     ) {
       drawStamp(ctx, FURNITURE_SPRITES[feat], isVisible);
     } else {
@@ -2674,7 +2774,8 @@ function rasterizeTileCanvas(
   if (
     tile.feature === 'witchwood_tree' ||
     tile.feature === 'glowcap_patch' ||
-    tile.feature === 'brine_crust'
+    tile.feature === 'brine_crust' ||
+    tile.feature === 'flotsam'
   ) {
     drawGroundBase(ctx, bp, desc.variant, isVisible);
     const variants = HARVEST_SPRITES[tile.feature];

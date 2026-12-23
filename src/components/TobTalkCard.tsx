@@ -5,7 +5,10 @@
  * only through conversation, and nothing read here (getContractOffer, getTownAdvice) moves the RNG.
  */
 import React, { useEffect, useState } from 'react';
+import { CLEARANCE_DRAMS, CLEARANCE_GUILD_REP } from '../utils/tob/tobSump';
 import {
+  getClearanceOffer,
+  performBuyClearance,
   FACTION_LABELS,
   FACTION_RITUAL_PROTOCOLS,
   FactionId,
@@ -133,6 +136,8 @@ export const TobTalkCard: React.FC<Props> = ({ game, npc, applyUpdate, onClose, 
   // Quirk batch 7: a telepath may reach for the Fourth Name while Act II asks for it, in the advice slot
   // (the card keeps its six), and anyone who turned on you over a quarrel gets a standoff instead.
   const pull = getMindPullRefusal(game, npc);
+  // Act III: the Lead Auditor sells inspection clearance, in the same slot.
+  const clearance = getClearanceOffer(game, npc);
   const standoff = canTalkDown(game, npc);
   const remark = standoff ? null : getBodyRemarkFor(game, npc);
   const main: Choice[] = [
@@ -144,6 +149,15 @@ export const TobTalkCard: React.FC<Props> = ({ game, npc, applyUpdate, onClose, 
           bar: pull,
           color: '#c4b5fd',
           run: () => applyUpdate((prev) => performPullFourthName(prev, id)),
+        }
+      : clearance !== 'Not now'
+      ? {
+          key: 'clearance',
+          label: 'Ask for inspection clearance',
+          note: `-${CLEARANCE_DRAMS} dr · -${CLEARANCE_GUILD_REP} Water Guild`,
+          bar: clearance,
+          color: '#e2e8f0',
+          run: () => applyUpdate((prev) => performBuyClearance(prev, id)),
         }
       : {
           key: 'talk',

@@ -66,6 +66,11 @@ export const FEATURE_ANIMATION: Record<TileFeature, AnimateRule> = {
   scav_pack: wake('Scavenger Pack', 'wood', 'chest'),
   urn: wake('Urn', 'clay', 'chest'),
   conduit: refuse('The conduit is already full of something older than slurry.'),
+  // Act III: the Deep Sump's collar. The gate refuses like any chrome; the stone beside it does not.
+  flotsam: refuse('Reed and rag and driftwood: a hundred small things, not one.'),
+  bio_plug: refuse('The plug is alive already, after its fashion. It closes round the slurry and goes on growing.'),
+  lease_stone: refuse('The lease-stone answers to a signature, not to slurry. The panels stay blank.'),
+  pressure_gate: refuse('Chrome bulkhead: the slurry beads on it and runs off. The stone either side is another matter.'),
 };
 
 /** Bare tiles, read when the tile carries no feature. */

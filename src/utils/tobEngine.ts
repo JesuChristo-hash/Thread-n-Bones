@@ -98,7 +98,37 @@ import {
   getDomainHazardLiquid,
   buildEffectiveFactionRep,
 } from './tob/tobHistory';
-import { DEEDS_VERSION, drawLaterDeeds, type LeaseRecord, type SultanDeed } from './tob/tobDeeds';
+import { DEEDS_VERSION, drawLaterDeeds, getCounterSignatory, getKnownLeaseFragments, getLaterDeeds, type LeaseRecord, type SultanDeed } from './tob/tobDeeds';
+import {
+  ACT3_QUEST_ID,
+  ACT3_QUEST_TITLE,
+  ACT3_STEP,
+  ACT3_WORDS,
+  AUDIT_ENGINEER_NAME,
+  CLEARANCE_DRAMS,
+  CLEARANCE_EGO,
+  CLEARANCE_GUILD_REP,
+  CORDON_BROKEN,
+  CORDON_WARNING,
+  FRAGMENTS_NEEDED,
+  FRAGMENTS_WITH_INSIGHT,
+  GATE_TINKER_BITS,
+  GATE_TINKER_INT,
+  KEY_ROD,
+  KEY_ROD_ID,
+  LEAD_AUDITOR_NAME,
+  LEASE_FOLIO,
+  LEASE_FOLIO_ID,
+  PLUG_HP,
+  PLUG_SPORE_DAMAGE,
+  PLUG_SPORE_POISON,
+  SUMP_CHIME_TURNS,
+  SUMP_LAYOUT,
+  describeAct3Step,
+  getClearanceRefusal,
+  isInCordon,
+  type SumpSeals,
+} from './tob/tobSump';
 import {
   SettlementId,
   SettlementNpcSpec,
@@ -607,7 +637,12 @@ export type TileFeature =
   | 'scav_pack'
   | 'urn'
   // Quirk batch 6: the conduit behind a chrome bulkhead on the Cherub's stratum
-  | 'conduit';
+  | 'conduit'
+  // Act III: the Deep Sump's collar (tobSump). Flotsam is walkable; the other three are furniture.
+  | 'flotsam'
+  | 'bio_plug'
+  | 'lease_stone'
+  | 'pressure_gate';
 
 export type OverworldBiome =
   | 'salt_dunes'
@@ -1723,6 +1758,8 @@ export interface TobActor {
   bossPhase?: number;
   /** Carries an Act II part: always hostile to the pilgrim, whatever their standing, but not a boss. */
   isGuardian?: boolean;
+  /** Act III: a Templar auditor under the audit's truce, at peace with the pilgrim's side until provoked. */
+  auditTruce?: boolean;
   /** Quirk batch 8: woken by Spray-a-Brain. `material` for fire, `crumblesAt` for a risen corpse's last turn. */
   animated?: { material: AnimateMaterial; rooted?: boolean; crumblesAt?: number };
   /**
@@ -1808,13 +1845,34 @@ export interface SultanRecord {
   laterDeeds?: SultanDeed[];
 }
 
+/** Act III: where the Weir's reckoning stands. Every flag only ever goes from unset to true. */
+export interface SumpState {
+  /** The turn the chime sounds and the Deep Sump is charted. */
+  chimeAt: number;
+  charted?: boolean;
+  /** The audit band and the plug's keeper are placed (on first arrival). */
+  bandPlaced?: boolean;
+  /** Inspection clearance bought: the cordon lets the pilgrim through. */
+  cleared?: boolean;
+  /** The cordon's one warning has been given. */
+  warned?: boolean;
+  /** What is left of the Bio-Plug, once it has been cut at. */
+  plugHp?: number;
+  plugOpen?: boolean;
+  nameKnown?: boolean;
+  namePath?: 'deeds' | 'insight' | 'folio';
+  /** The lease-stone heard the name: the shaft is drained. */
+  drained?: boolean;
+  gateOpen?: boolean;
+}
+
 export interface TobQuest {
   id: string;
   title: string;
   giver: string;
   description: string;
   /** 'errand' progress: 1 = spoken to the giver, 2 = item in hand, 3 = returned. 'main' progress: see MAIN_STEP. */
-  kind: 'main' | 'act2' | 'errand' | 'relic' | 'shrines' | 'depth' | 'hunt' | 'fetch' | 'deliver' | 'trial';
+  kind: 'main' | 'act2' | 'act3' | 'errand' | 'relic' | 'shrines' | 'depth' | 'hunt' | 'fetch' | 'deliver' | 'trial';
   /** Trials (tobArts): the art a master teaches once the trial's deeds are done. */
   artId?: ArtId;
   /** Phase 20: taken from a townsperson, who pays when you come back (a delivery pays on arrival). */
@@ -1929,6 +1987,8 @@ export interface TobGameState {
   pylonPromptOpen?: boolean;
   /** Act II: which ending the pilgrim chose at the Ascension Pylon. */
   pylonEnding?: PylonEnding | null;
+  /** Act III (tobSump): the Deep Sump's chime, audit and seals. Copy-on-write: replace, never mutate. */
+  sump?: SumpState;
   /** When true, auto-explore skips heavy mundane gear (>= 8#) on the floor. */
   autoLootSkipHeavy?: boolean;
   /** Phase 22: the one-time "Ctrl + direction digs" hint has been shown. */
@@ -5297,7 +5357,8 @@ function generateStratumMap(
     (depth >= 1 && dims.w === STRATUM_MAP_W && dims.h === STRATUM_MAP_H) ||
     (depth === 0 && dims.w === SURFACE_MAP_W && dims.h === SURFACE_MAP_H)
   ) {
-    joinStairsToArrival(tiles, built.spawn, built.stairsDown);
+    // The Deep Sump's shaft is sealed on purpose: its seals are the way down, never a carved corridor.
+    if (ctx?.landmarkId !== 'deep_sump') joinStairsToArrival(tiles, built.spawn, built.stairsDown);
   }
 
   return {
@@ -7212,6 +7273,10 @@ export function getQuestPlace(state: TobGameState, q: TobQuest): QuestPlace | nu
     const t = x === undefined || y === undefined ? undefined : state.overworld[owIdxOf(x, y)];
     return t ? { x: t.x, y: t.y, name: t.name, depth } : null;
   };
+  if (q.kind === 'act3') {
+    const sump = state.overworld.find((o) => o.landmarkId === 'deep_sump');
+    return sump ? at(sump.x, sump.y) : null;
+  }
   if (q.kind === 'act2') {
     const hasReg = state.player.inventory.some((i) => i.id === 'act2-regulator');
     const hasHeart = state.player.inventory.some((i) => i.id === 'act2-filter-heart');
@@ -7443,6 +7508,7 @@ export function performSellToFence(prev: TobGameState, npcId: string): TobGameSt
 
 export function getQuestTask(state: TobGameState, q: TobQuest): string {
   if (q.kind === 'main') return describeMainStep(q.progress, getKnownNames(state).length);
+  if (q.kind === 'act3') return describeAct3Step(q.progress, getSumpSeals(state));
   if (q.kind === 'act2') {
     const hasReg = state.player.inventory.some((i) => i.id === 'act2-regulator');
     const hasHeart = state.player.inventory.some((i) => i.id === 'act2-filter-heart');
@@ -8796,12 +8862,390 @@ export function performPullFourthName(prev: TobGameState, npcId: string): TobGam
   return state;
 }
 
+// ============================================================================
+// Act III: the Aquifer's Reply (Weir slice). Words and numbers live in tobSump.
+// ============================================================================
+
+export function getAct3Quest(state: TobGameState): TobQuest | undefined {
+  return state.quests?.find((q) => q.kind === 'act3' && !q.completed);
+}
+
+function patchSump(state: TobGameState, change: Partial<SumpState>): SumpState {
+  state.sump = { ...(state.sump ?? { chimeAt: state.turn }), ...change };
+  return state.sump;
+}
+
+/** The pilgrim stands on the Deep Sump's surface ground. */
+export function isInDeepSump(state: TobGameState): boolean {
+  return state.viewMode === 'local' && state.depth === 0 && state.overworld[owIdxOf(state.owX, state.owY)]?.landmarkId === 'deep_sump';
+}
+
+/** A Sump layout point on the live map (the collar is drawn on the 40x25 frame and set in the middle). */
+function sumpAt(p: { x: number; y: number }): { x: number; y: number } {
+  const { ox, oy } = getSetPieceFrame();
+  return { x: p.x + ox, y: p.y + oy };
+}
+
+function inSumpRect(x: number, y: number, r: { x0: number; y0: number; x1: number; y1: number }): boolean {
+  const { ox, oy } = getSetPieceFrame();
+  return x - ox > r.x0 && x - ox < r.x1 && y - oy > r.y0 && y - oy < r.y1;
+}
+
+/** Lease fragments the pilgrim has heard, and whether their mind reads ciphers (the slate's thresholds). */
+export function getLeaseFragmentCount(state: TobGameState): number {
+  return getKnownLeaseFragments(state.sultans ?? [], state.discoveredLoreIds ?? []).length;
+}
+
+/** The seals as the journal tells them. Render-safe. */
+export function getSumpSeals(state: TobGameState): SumpSeals {
+  const s = state.sump;
+  return {
+    plugOpen: Boolean(s?.plugOpen),
+    nameKnown: Boolean(s?.nameKnown),
+    drained: Boolean(s?.drained),
+    gateOpen: Boolean(s?.gateOpen),
+    fragments: getLeaseFragmentCount(state),
+  };
+}
+
+/** The Counter-Signatory, once the pilgrim knows them; null before. Render-safe. */
+export function getKnownCounterSignatory(state: TobGameState): string | null {
+  return state.sump?.nameKnown && state.lease ? getCounterSignatory(state.lease) : null;
+}
+
+/** The chime, the quest, the audit on arrival, the name and the seals. Runs with every quest check. */
+function advanceAct3(state: TobGameState): void {
+  if (!state.sump) return;
+  if (!state.sump.charted && state.turn >= state.sump.chimeAt) {
+    // No free ground (every tile walked): the chime waits for the map to change, which it will not; never fires.
+    if (!chartDeepSump(state)) return;
+    const t = state.overworld.find((o) => o.landmarkId === 'deep_sump')!;
+    patchSump(state, { charted: true });
+    state.quests = [
+      ...state.quests,
+      {
+        id: ACT3_QUEST_ID,
+        title: ACT3_QUEST_TITLE,
+        giver: 'the chime',
+        description: describeAct3Step(ACT3_STEP.REACH, getSumpSeals(state)),
+        kind: 'act3',
+        placeX: t.x,
+        placeY: t.y,
+        placeDepth: 0,
+        targetCount: ACT3_STEP.DONE,
+        progress: ACT3_STEP.REACH,
+        rewardDrams: 0,
+        rewardXp: 800,
+        completed: false,
+      },
+    ];
+    pushLog(state, ACT3_WORDS.chime, 'crit');
+    pushLog(state, ACT3_WORDS.start, 'water');
+    pushLog(state, `Act III begun: ${ACT3_QUEST_TITLE}. The Deep Sump is charted at (${t.x}, ${t.y}) (J for your journal).`, 'loot');
+    state.pendingAudio.push('mutation');
+  }
+  const q = getAct3Quest(state);
+  if (!q) return;
+  const here = isInDeepSump(state);
+  if (here) placeSumpAudit(state);
+  resolveCounterSignatory(state);
+  if (here) {
+    const { x, y } = state.player;
+    const insideCollar = inSumpRect(x, y, SUMP_LAYOUT.collar);
+    const plugGone = !state.tiles.some((t) => t.feature === 'bio_plug');
+    if (!state.sump.plugOpen && (plugGone || insideCollar)) {
+      patchSump(state, { plugOpen: true });
+      if (plugGone) pushLog(state, 'The Sump’s throat is clear: what was left of the Bio-Plug sloughs away into the dark.', 'loot');
+    }
+    const gateGone = !state.tiles.some((t) => t.feature === 'pressure_gate');
+    if (!state.sump.gateOpen && (gateGone || inSumpRect(x, y, SUMP_LAYOUT.gateRoom))) {
+      patchSump(state, { gateOpen: true });
+      if (!gateGone) pushLog(state, 'You are past the Pressure Gate without ever turning its valve.', 'loot');
+    }
+    // An audit is one body: strike one auditor and the band answers as one.
+    if (state.enemies.some((e) => e.auditTruce && e.provoked)) {
+      for (const e of state.enemies) if (e.auditTruce && !e.provoked) provokeActor(state, e);
+    }
+  }
+  let progress = q.progress;
+  if (progress === ACT3_STEP.REACH && here) {
+    progress = ACT3_STEP.SEALS;
+    pushLog(state, ACT3_WORDS.seals, 'water');
+  }
+  const seals = getSumpSeals(state);
+  if (progress === ACT3_STEP.SEALS && seals.plugOpen && seals.drained && seals.gateOpen) {
+    progress = ACT3_STEP.DESCEND;
+    state.player.xp += 400;
+    pushLog(state, 'The collar is open: throat clear, shaft drained, gate behind you (+400 XP).', 'crit');
+    state.pendingAudio.push('mutation');
+    settleLevelUps(state);
+  }
+  if (progress !== q.progress || q.description !== describeAct3Step(progress, seals)) {
+    updateQuest(state, q.id, { progress, description: describeAct3Step(progress, seals) });
+  }
+}
+
+/** Puts the name together once the pilgrim has enough of it: three fragments, two for a cipher-reading mind, or the folio. */
+function resolveCounterSignatory(state: TobGameState): void {
+  if (!state.sump || state.sump.nameKnown || !state.lease) return;
+  const frags = getLeaseFragmentCount(state);
+  const insight = canReadSlateHere(state);
+  const folio = state.player.inventory.some((i) => i.id === LEASE_FOLIO_ID);
+  const path: SumpState['namePath'] = folio ? 'folio' : frags >= FRAGMENTS_NEEDED ? 'deeds' : insight && frags >= FRAGMENTS_WITH_INSIGHT ? 'insight' : undefined;
+  if (!path) return;
+  patchSump(state, { nameKnown: true, namePath: path });
+  const who = getCounterSignatory(state.lease);
+  const how =
+    path === 'folio'
+      ? 'You break the folio’s wax. The second signature on the Fourth Sultan’s water-lease is written out plain'
+      : path === 'deeds'
+        ? 'The three fragments fit: a title, the head of a name and its tail. The Fourth Sultan leased the basin'
+        : 'Two fragments are enough for a mind that reads ciphers: the rest of the name falls into place. The Fourth Sultan leased the basin';
+  pushLog(state, `${how}: from ${who}. Speak it at the Sump’s lease-stone.`, 'mutation');
+  state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'COUNTER-SIGNATORY', color: '#fde047' });
+  state.pendingAudio.push('mutation');
+}
+
+/** First arrival at the Sump: the Templar audit takes up its posts, and the plug's keeper waits inside. */
+function placeSumpAudit(state: TobGameState): void {
+  if (!state.sump || state.sump.bandPlaced) return;
+  patchSump(state, { bandPlaced: true });
+  // The ground was rolled moments ago: the wild that spawned inside the sealed collar, or in the audit's
+  // camp, was never there. The keeper is the collar's only tenant, and the camp starts quiet.
+  const { ox, oy } = getSetPieceFrame();
+  const c = SUMP_LAYOUT.collar;
+  const lead = sumpAt(SUMP_LAYOUT.lead);
+  state.enemies = state.enemies.filter(
+    (e) =>
+      e.isFollower ||
+      e.isMerchant ||
+      !(
+        (e.x - ox >= c.x0 && e.x - ox <= c.x1 && e.y - oy >= c.y0 && e.y - oy <= c.y1) ||
+        Math.max(Math.abs(e.x - lead.x), Math.abs(e.y - lead.y)) <= 8
+      )
+  );
+  const tpl = ENEMY_TEMPLATES.find((t) => t.name === 'Chrome Templar Squire');
+  const occupied = new Set([idxOf(state.player.x, state.player.y), ...state.enemies.map((e) => idxOf(e.x, e.y))]);
+  const near = (p: { x: number; y: number }): { x: number; y: number } | null => {
+    const at = sumpAt(p);
+    for (let r = 0; r <= 3; r++)
+      for (let dy = -r; dy <= r; dy++)
+        for (let dx = -r; dx <= r; dx++) {
+          const x = at.x + dx;
+          const y = at.y + dy;
+          if (!inBounds(x, y) || occupied.has(idxOf(x, y))) continue;
+          const t = state.tiles[idxOf(x, y)];
+          if (t.kind !== 'floor' || t.feature || t.liquid) continue;
+          occupied.add(idxOf(x, y));
+          return { x, y };
+        }
+    return null;
+  };
+  const audit = (p: { x: number; y: number }, name?: string, carry?: { id: string; name: string; description: string }, lead = false): void => {
+    const at = near(p);
+    if (!tpl || !at) return;
+    const a = buildTemplateEnemy(state, tpl, at.x, at.y, 2);
+    a.auditTruce = true;
+    a.post = idxOf(at.x, at.y);
+    if (name) a.name = name;
+    if (lead) {
+      a.maxHp = Math.round(a.maxHp * 1.6);
+      a.hp = a.maxHp;
+      a.baseAV += 1;
+      a.color = '#fde047';
+    }
+    if (carry) {
+      a.inventory = [
+        ...(a.inventory ?? []),
+        { id: carry.id, name: carry.name, kind: 'relic', glyph: '~', color: '#e2e8f0', weight: 0.5, valueDrams: 0, questId: ACT3_QUEST_ID, description: carry.description },
+      ];
+    }
+    state.enemies.push(a);
+  };
+  audit(SUMP_LAYOUT.lead, LEAD_AUDITOR_NAME, isItemInWorld(state, LEASE_FOLIO_ID) ? undefined : LEASE_FOLIO, true);
+  audit(SUMP_LAYOUT.engineer, AUDIT_ENGINEER_NAME, isItemInWorld(state, KEY_ROD_ID) ? undefined : KEY_ROD);
+  for (const post of SUMP_LAYOUT.posts) audit(post);
+  // The plug's keeper, shut in the collar with it: whoever opens the throat meets it.
+  const keeperTpl = ENEMY_TEMPLATES.find((t) => t.name === 'Mycelial Stalker');
+  const kAt = state.tiles.some((t) => t.feature === 'bio_plug') ? near(SUMP_LAYOUT.keeper) : null;
+  if (keeperTpl && kAt) {
+    const k = buildTemplateEnemy(state, keeperTpl, kAt.x, kAt.y, 3);
+    k.name = 'Sump-Keeper (Mycelial Stalker)';
+    state.enemies.push(k);
+  }
+  pushLog(state, `A Chrome Templar audit has staked the Sump: survey flags, a folding desk, and ${LEAD_AUDITOR_NAME} with a ledger open.`, 'info');
+}
+
+/** An auditor at truce sees the pilgrim (fixed sight: range and line, no dice). */
+function auditorSeesPilgrim(state: TobGameState): boolean {
+  return state.enemies.some(
+    (e) =>
+      e.auditTruce &&
+      !e.provoked &&
+      e.hp > 0 &&
+      !e.asleep &&
+      Math.max(Math.abs(e.x - state.player.x), Math.abs(e.y - state.player.y)) <= getNpcSpotRange(state, e) &&
+      hasTileLineOfSight(state.tiles, MAP_W, MAP_H, e.x, e.y, state.player.x, state.player.y, isSightBlocked)
+  );
+}
+
+/**
+ * The cordon: stepping into the collar's ground while an auditor at truce can see you, without clearance.
+ * The first time is a warning and the step is refused at no cost; after that the step is taken and the band
+ * draws. Returns a state to hand back (the refusal), or null to let the move go on.
+ */
+function checkSumpCordon(state: TobGameState, nx: number, ny: number): TobGameState | null {
+  if (!state.sump?.bandPlaced || state.sump.cleared || !isInDeepSump(state) || !getAct3Quest(state)) return null;
+  const { ox, oy } = getSetPieceFrame();
+  if (!isInCordon(nx - ox, ny - oy) || isInCordon(state.player.x - ox, state.player.y - oy)) return null;
+  if (!auditorSeesPilgrim(state)) return null;
+  if (!state.sump.warned) {
+    patchSump(state, { warned: true });
+    pushLog(state, `${LEAD_AUDITOR_NAME}: ${CORDON_WARNING}`, 'damage');
+    return state;
+  }
+  for (const e of state.enemies) if (e.auditTruce && !e.provoked) provokeActor(state, e);
+  pushLog(state, CORDON_BROKEN, 'crit');
+  return null;
+}
+
+/** Whether the Lead Auditor sells clearance, and if not why; 'Not now' hides the choice. Render-safe. */
+export function getClearanceOffer(state: TobGameState, npc: TobActor): string | null {
+  return getClearanceRefusal({
+    isLeadAuditor: Boolean(npc.auditTruce) && npc.name === LEAD_AUDITOR_NAME && isInDeepSump(state),
+    questOpen: Boolean(getAct3Quest(state)),
+    cleared: Boolean(state.sump?.cleared),
+    provoked: Boolean(npc.provoked) || isHostileToPlayer(state, npc),
+    templarRep: (state.factionRep.chrome_zealots ?? 0) + getBodyStandingWith(state, 'chrome_zealots'),
+    ego: getActorEffectiveEgo(state.player),
+    drams: getPilotBody(state).waterDrams,
+  });
+}
+
+export function performBuyClearance(prev: TobGameState, npcId: string): TobGameState {
+  const npc = prev.enemies.find((e) => e.id === npcId);
+  if (prev.gameOver || !npc) return prev;
+  const why = getClearanceOffer(prev, npc);
+  const state = cloneForMutation(prev);
+  if (why) {
+    pushLog(state, why === 'Not now' ? `${npc.name} has nothing to sell you.` : `${npc.name} closes the ledger: ${why}.`, 'info');
+    return state;
+  }
+  getPilotBody(state).waterDrams -= CLEARANCE_DRAMS;
+  state.factionRep.merchants = (state.factionRep.merchants ?? 0) - CLEARANCE_GUILD_REP;
+  patchSump(state, { cleared: true });
+  const talked = (state.factionRep.chrome_zealots ?? 0) < 0 && getActorEffectiveEgo(state.player) >= CLEARANCE_EGO;
+  const who = state.enemies.find((e) => e.id === npcId);
+  if (who) who.npcQuote = talked ? 'Hm. You do not sound like a thief. Clearance granted; mind the plug.' : 'Clearance granted. The intake is yours to inspect. Mind the plug.';
+  pushLog(
+    state,
+    `You pay the Templars’ tithe on the basin’s water (-${CLEARANCE_DRAMS} drams, -${CLEARANCE_GUILD_REP} Water Guild): inspection clearance${talked ? ', talked out of a sceptic' : ''}.`,
+    'water'
+  );
+  return state;
+}
+
+/** Bumping one of the Sump's seals. Returns the state to hand back, or null if the tile is not a seal. */
+function workSumpSeal(state: TobGameState, nx: number, ny: number): TobGameState | null {
+  const i = idxOf(nx, ny);
+  const tile = state.tiles[i];
+  if (tile.kind !== 'furniture') return null;
+  const spend = () => {
+    state.player.energy -= 100;
+    advanceScheduler(state);
+    checkQuestProgress(state);
+    return state;
+  };
+  if (tile.feature === 'bio_plug') {
+    const w = getActorWeapons(state.player)[0];
+    let dmg = w ? w.dmgBonus : 0;
+    for (let d = 0; d < (w?.diceCount ?? 1); d++) dmg += randInt(state, 1, w?.diceSides ?? 3);
+    dmg = Math.max(1, dmg);
+    const left = Math.max(0, (state.sump?.plugHp ?? PLUG_HP) - dmg);
+    patchSump(state, { plugHp: left });
+    state.recentPopups.push({ x: nx, y: ny, text: `-${dmg}`, color: '#c084fc' });
+    if (left <= 0) {
+      state.tiles[i] = { ...tile, kind: 'floor', feature: undefined, liquid: null };
+      pushLog(state, 'You cut the last of the Bio-Plug out of the throat. It slumps, wet and grey, and the Sump breathes cold air at you.', 'crit');
+      state.pendingAudio.push('clang');
+    } else {
+      const spore = randInt(state, PLUG_SPORE_DAMAGE[0], PLUG_SPORE_DAMAGE[1]);
+      state.player.hp -= spore;
+      state.player.poisonTurns = (state.player.poisonTurns ?? 0) + PLUG_SPORE_POISON;
+      state.recentPopups.push({ x: state.player.x, y: state.player.y, text: `-${spore} SPORES`, color: '#86efac' });
+      pushLog(state, `You hack at the Bio-Plug (-${dmg}, ${left} left). It coughs spores in your face (-${spore} HP, poisoned).`, 'combat');
+      if (state.player.hp <= 0 && killPlayer(state, 'Choked by the Bio-Plug’s spores')) return state;
+    }
+    return spend();
+  }
+  if (tile.feature === 'lease_stone') {
+    resolveCounterSignatory(state);
+    if (!state.sump?.nameKnown || !state.lease) {
+      pushLog(state, 'The lease-stone’s first panel bears the Fourth Sultan’s seal. The second waits blank for the other party’s name, and you do not have it.', 'info');
+      return state;
+    }
+    if (state.sump.drained) {
+      pushLog(state, 'Both panels of the lease-stone are lit. It has heard the name.', 'info');
+      return state;
+    }
+    patchSump(state, { drained: true });
+    state.player.xp += 150;
+    state.recentPopups.push({ x: nx, y: ny, text: 'SHAFT DRAINS', color: '#38bdf8' });
+    pushLog(state, `You speak ${getCounterSignatory(state.lease)} to the lease-stone. The second panel lights, and somewhere below the collar a great volume of water goes down a drain it has waited a dynasty to use (+150 XP).`, 'crit');
+    state.pendingAudio.push('mutation');
+    settleLevelUps(state);
+    return spend();
+  }
+  if (tile.feature === 'pressure_gate') {
+    const rod = state.player.inventory.some((it) => it.id === KEY_ROD_ID);
+    const sharp = getActorEffectiveInt(state.player) >= GATE_TINKER_INT;
+    const bar = sharp ? getCostBar(state.player, GATE_TINKER_BITS, 'C', 1) : `Needs INT ${GATE_TINKER_INT}`;
+    if (!rod && bar) {
+      pushLog(state, `The Pressure Gate’s valve takes a hexagonal key-rod, which a Templar engineer would carry; or a tinker’s hand (INT ${GATE_TINKER_INT} and ${GATE_TINKER_BITS} bits: ${bar}). The walls either side are only stone.`, 'info');
+      return state;
+    }
+    if (rod) {
+      state.player.inventory = state.player.inventory.filter((it) => it.id !== KEY_ROD_ID);
+      pushLog(state, 'You seat the key-rod and lean on it. The valve cycles with a sigh, and the Pressure Gate swings up off the shaft. The rod stays in the housing.', 'crit');
+    } else {
+      payTinkerCost(state.player, GATE_TINKER_BITS, 'C', 1);
+      pushLog(state, `You open the valve housing and bridge its cycle by hand (-${GATE_TINKER_BITS} bits). The Pressure Gate swings up off the shaft.`, 'crit');
+    }
+    state.tiles[i] = { ...tile, kind: 'floor', feature: undefined };
+    patchSump(state, { gateOpen: true });
+    state.pendingAudio.push('clang');
+    return spend();
+  }
+  return null;
+}
+
+/** Act III: the Sump's later deeds, told during Act III. Lease lines first, favours once all else is told. */
+function getNextLaterDeed(state: TobGameState, npc: TobActor, kind: 'lease' | 'favour') {
+  const order = [...(state.sultans ?? [])].sort(
+    (a, b) => Number(b.faction === npc.faction) - Number(a.faction === npc.faction) || a.index - b.index
+  );
+  for (const s of order)
+    for (const d of getLaterDeeds(s))
+      if (d.kind === kind && !state.discoveredLoreIds.includes(d.key)) return { key: d.key, sultanIdx: s.index, kind: 'deed' as const, text: d.text };
+  return null;
+}
+
+/** A codex of a Sultan who keeps a lease fragment, read (or read again) during Act III, gives it up. */
+function readLeaseMargin(state: TobGameState, sultanIdx: number | undefined): void {
+  if (typeof sultanIdx !== 'number' || !getAct3Quest(state)) return;
+  const d = getLaterDeeds(state.sultans?.[sultanIdx] ?? {}).find((x) => x.leaseFragment !== undefined);
+  if (!d || state.discoveredLoreIds.includes(d.key)) return;
+  state.discoveredLoreIds = [...state.discoveredLoreIds, d.key];
+  pushLog(state, `Read with the lease in mind, a later hand in the margin: “${d.text}”`, 'mutation');
+}
+
 function checkQuestProgress(state: TobGameState): void {
   if (!state.quests) return;
   noteSultanNames(state);
   announceFeud(state);
   placeContractThings(state);
   placeAct2Parts(state);
+  advanceAct3(state);
   restoreLostCherub(state);
   placeCherubConduit(state);
   settleRoutines(state);
@@ -13382,6 +13826,18 @@ function takeNpcTurn(state: TobGameState, npc: TobActor): void {
     npc.energy -= 100;
     return;
   }
+  // Act III: an auditor at truce keeps its post, unless something it would fight comes within three steps.
+  if (npc.auditTruce && !npc.provoked && !isHostileToPlayer(state, npc)) {
+    const threat = state.enemies.some(
+      (e) => e.id !== npc.id && e.hp > 0 && Math.max(Math.abs(e.x - npc.x), Math.abs(e.y - npc.y)) <= 3 && areActorsHostile(npc, e, state.factionRep)
+    );
+    if (!threat) {
+      // Back to the post after seeing something off.
+      if (npc.post !== undefined && npc.post !== idxOf(npc.x, npc.y)) walkTowardTile(state, npc, npc.post);
+      npc.energy -= 100;
+      return;
+    }
+  }
 
   if (npc.isFollower) {
     if (npc.aiRole === 'decoy' || drinkWhenHurt(state, npc)) {
@@ -14607,6 +15063,13 @@ export function performMoveOrAttack(
     advanceScheduler(state);
     return state;
   }
+  // Act III: the Sump's seals answer a bump, and its cordon answers a step in sight of the audit.
+  const sealed = workSumpSeal(state, nx, ny);
+  if (sealed) return sealed;
+  if (!getActorAt(state, nx, ny)) {
+    const stopped = checkSumpCordon(state, nx, ny);
+    if (stopped) return stopped;
+  }
 
   const occupant = state.enemies.find((e) => e.x === nx && e.y === ny);
   if (occupant) {
@@ -15238,10 +15701,14 @@ export function performUseOrEquipItem(prev: TobGameState, itemId: string, target
           if (addKey) state.discoveredLoreIds = [...state.discoveredLoreIds, addKey];
           revealHistoricSiteForSultan(state, item.sultanIdx);
         }
+        readLeaseMargin(state, item.sultanIdx);
         state.pendingAudio.push('mutation');
         checkQuestProgress(state);
       } else {
-        pushLog(state, '(Already studied—you can still barter this volume to merchants.)', 'info');
+        const before = state.discoveredLoreIds.length;
+        readLeaseMargin(state, item.sultanIdx);
+        if (state.discoveredLoreIds.length > before) checkQuestProgress(state);
+        else pushLog(state, '(Already studied—you can still barter this volume to merchants.)', 'info');
       }
       return state;
     }
@@ -16085,6 +16552,19 @@ export function performStairs(prev: TobGameState, direction: 'down' | 'up'): Tob
     }
   }
 
+  // Act III: the Sump's shaft is the end of this road for now.
+  if (direction === 'down' && isInDeepSump(prev)) {
+    const s = cloneForMutation(prev);
+    pushLog(
+      s,
+      prev.sump?.drained
+        ? 'The drained shaft drops into a dark that breathes. There is no way down it yet: the Deep Sump’s strata open in a later build.'
+        : 'Black water stands in the shaft to the lip. The collar holds it there until the lease-stone hears the other party’s name.',
+      'info'
+    );
+    return s;
+  }
+
   const recalled = recallMindBeforeLeaving(prev);
   if (recalled) return recalled;
 
@@ -16542,6 +17022,10 @@ export function describeTile(state: TobGameState, x: number, y: number, includeS
     torch: 'Torch Post',
     standing_stone: 'Standing Stone',
     conduit: 'Chrome Conduit (bump to tear it open)',
+    flotsam: 'Dry Flotsam (it would burn)',
+    bio_plug: 'Bio-Plug (bump to cut at it; it burns)',
+    lease_stone: 'Lease-Stone (bump to speak a name)',
+    pressure_gate: 'Pressure Gate (bump to work the valve)',
     witchwood_tree: `${HARVEST_DEFS.witchwood_tree.label} (G to harvest)`,
     glowcap_patch: `${HARVEST_DEFS.glowcap_patch.label} (G to harvest)`,
     brine_crust: `${HARVEST_DEFS.brine_crust.label} (G to harvest)`,
@@ -17057,6 +17541,8 @@ export function hydrateTobPayload(parsed: any): TobGameState | null {
     stampHistoricSitesOnOverworld(s.overworld, s.sultans, owIdxOf);
   }
   layerLaterDeeds(s);
+  // Act III: a Weir run saved before it existed hears the chime an hour after it loads.
+  if (s.pylonEnding === 'weir' && !s.sump) s.sump = { chimeAt: (s.turn ?? 1) + SUMP_CHIME_TURNS };
   if (!Array.isArray(s.quests)) s.quests = [];
   if (Array.isArray(s.overworld)) migrateQuests(s);
   if (!Array.isArray(s.discoveredLoreIds)) {
@@ -19494,6 +19980,60 @@ function applyArchitecturalSetPieces(
       return { spawn: newSpawn, stairsDown: newDown, stairsUp: newUp, floorCoords: collectAllFloors() };
     }
 
+    if (ctx.landmarkId === 'deep_sump') {
+      // Act III: the Deep Sump's collar (tobSump.SUMP_LAYOUT), the audit camp before it, wet ground all round.
+      const L = SUMP_LAYOUT;
+      for (let y = 0; y < MAP_H; y++) {
+        for (let x = 0; x < MAP_W; x++) {
+          const border = x === 0 || y === 0 || x === MAP_W - 1 || y === MAP_H - 1;
+          put(x, y, border ? 'wall' : 'floor', undefined, 'stone');
+        }
+      }
+      const pool = (x: number, y: number, kind: LiquidKind, drams: number) => {
+        tiles[idxOf(x, y)] = { kind: 'floor', liquid: { kind, drams }, glyphVariant: (x * 7 + y * 3) % 4 };
+      };
+      for (const [x, y] of [[5, 4], [6, 4], [5, 5], [8, 19], [9, 19], [9, 20], [29, 21], [30, 21], [31, 20], [17, 3], [18, 3]] as Array<[number, number]>) {
+        pool(x, y, 'brackish_water', 6);
+      }
+      const c = L.collar;
+      for (let y = c.y0; y <= c.y1; y++) {
+        for (let x = c.x0; x <= c.x1; x++) {
+          // The west wall is two thick: the throat runs through both.
+          const wall = x <= c.x0 + 1 || x === c.x1 || y === c.y0 || y === c.y1;
+          put(x, y, wall ? 'wall' : 'floor', undefined, 'chrome');
+        }
+      }
+      for (const [x, y] of [[25, 8], [25, 16], [34, 8], [34, 16], [27, 15]] as Array<[number, number]>) pool(x, y, 'brackish_water', 5);
+      const g = L.gateRoom;
+      for (let y = g.y0; y <= g.y1; y++) {
+        for (let x = g.x0; x <= g.x1; x++) {
+          const wall = x === g.x0 || x === g.x1 || y === g.y0 || y === g.y1;
+          put(x, y, wall ? 'wall' : 'floor', undefined, 'stone');
+        }
+      }
+      for (const f of L.flotsam) put(f.x, f.y, 'floor', 'flotsam');
+      put(L.plug.x, L.plug.y, 'furniture', 'bio_plug');
+      put(L.leaseStone.x, L.leaseStone.y, 'furniture', 'lease_stone');
+      put(L.gate.x, L.gate.y, 'furniture', 'pressure_gate');
+      // The audit camp: a folding desk, a survey bench, a stake.
+      put(12, 13, 'furniture', 'table');
+      put(16, 10, 'furniture', 'workbench');
+      put(17, 14, 'furniture', 'standing_stone');
+      put(L.up.x, L.up.y, 'stairs_up');
+      put(L.shaft.x, L.shaft.y, 'stairs_down');
+      assignWallMaterials(tiles, depth, biome);
+      // The collar is Sultanate chrome; the shaft room and its gate frame are plain stone (dig or melt round it).
+      for (let y = c.y0; y <= c.y1; y++) {
+        for (let x = c.x0; x <= c.x1; x++) {
+          const t = tiles[idxOf(x, y)];
+          if (t.kind !== 'wall') continue;
+          const inGateRoom = x >= g.x0 && x <= g.x1 && y >= g.y0 && y <= g.y1;
+          t.material = inGateRoom && x !== c.x1 ? 'stone' : 'chrome';
+        }
+      }
+      return { spawn: { ...L.spawn }, stairsDown: { ...L.shaft }, stairsUp: { ...L.up }, floorCoords: collectAllFloors() };
+    }
+
     if (ctx.landmarkId === 'spindle_spire') {
       // Mirrored chrome colonnade leading to an octagonal pre-collapse Spire Plinth
       for (let y = 0; y < MAP_H; y++) {
@@ -20079,6 +20619,8 @@ export function performResolvePylon(prev: TobGameState, choice: PylonEnding): To
     state.victorySummary =
       'You fit the Chrome-Lined Regulator and Mycelial Filter-Heart into the Spindle Pylon and spoke the Fourth Name. Sweet, clear water rises in every cistern across Tob.';
     state.factionRep.zealots = Math.max(0, state.factionRep.zealots ?? 0);
+    // Act III: re-keying the weir countersigned the lease. The Sump will call to collect.
+    if (!state.sump) state.sump = { chimeAt: state.turn + SUMP_CHIME_TURNS };
     pushLog(state, 'THE WEIR HOLDS! Sweet water surges back up the Spindle shaft!', 'crit');
     state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'WEIR RESTORED!', color: '#4ade80' });
   } else if (choice === 'ascend') {
@@ -20684,7 +21226,13 @@ export function performRitualShareLore(prev: TobGameState, npcId: string): TobGa
 
 /** What this water-sibling would whisper next (their own cult's Sultan first), or null once all is known. Pure. */
 export function getNextSecretFrom(state: TobGameState, npc: TobActor) {
-  return getNextSecret(state.sultans, state.discoveredLoreIds, npc.faction, (sul) => getSultanSecretsIn(state, sul));
+  // Act III: while the Sump asks who signed the lease, the lease's own lines come first, and once every older
+  // secret is told the Sultans' favours follow.
+  const act3 = Boolean(getAct3Quest(state));
+  const lease = act3 ? getNextLaterDeed(state, npc, 'lease') : null;
+  if (lease) return lease;
+  const next = getNextSecret(state.sultans, state.discoveredLoreIds, npc.faction, (sul) => getSultanSecretsIn(state, sul));
+  return next ?? (act3 ? getNextLaterDeed(state, npc, 'favour') : null);
 }
 
 export function performRitualBuySecret(prev: TobGameState, npcId: string): TobGameState {

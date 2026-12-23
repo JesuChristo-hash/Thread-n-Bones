@@ -27,6 +27,9 @@ const FEATURE_FUEL: Record<string, number> = {
   chest: 7,
   scav_pack: 5,
   hut_door: 6,
+  // Act III: the Sump's flood-wrack and the living plug it chokes, dry enough to burn on stone strata.
+  flotsam: 4,
+  bio_plug: 8,
 };
 const KIND_FUEL: Record<string, number> = { ...FEATURE_FUEL, door: 6 };
 

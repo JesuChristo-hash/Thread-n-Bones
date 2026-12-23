@@ -200,6 +200,7 @@ import {
   getPylonMissing,
   PYLON_DEAF_LINE,
   getTelegraphedTiles,
+  getKnownCounterSignatory,
   getStrikeTurn,
   getSultanSecretsIn,
   TINKER_RECIPES,
@@ -342,6 +343,7 @@ import {
   getOverworldArtKey,
   OverworldArtView,
 } from '../utils/tob/tobOverworldArt';
+import { ACT3_STEP_DONE } from '../utils/tob/tobSump';
 import { ACT2_STEP, ACT2_STEP_DONE, CONTRACT_ABANDON_REP, CONTRACT_KIND_LABELS, MAIN_STEP, MAIN_STEP_DONE, MAX_OPEN_CONTRACTS, PylonEnding, describeWay } from '../utils/tob/tobQuests';
 import type { OverworldBiome } from '../utils/tobEngine';
 import {
@@ -7647,8 +7649,10 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
           {showJournal && !game.gameOver && (() => {
             const quests = game.quests || [];
             const mainQuest = quests.find((q) => q.kind === 'main');
-            const openWork = quests.filter((q) => q.kind !== 'main' && !q.completed);
-            const doneWork = quests.filter((q) => q.kind !== 'main' && q.completed);
+            // The acts have cards of their own above the work list.
+            const isAct = (q: TobQuest) => q.kind === 'main' || q.kind === 'act2' || q.kind === 'act3';
+            const openWork = quests.filter((q) => !isAct(q) && !q.completed);
+            const doneWork = quests.filter((q) => !isAct(q) && q.completed);
             const roadKit = p.level <= ROAD_KIT_MAX_LEVEL ? getRoadKit(game) : [];
             const kitDone = roadKit.filter((s) => s.done).length;
             const knownNames = getKnownNames(game);
@@ -7745,6 +7749,27 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                         Quests
                       </div>
                       <div className="flex-1 overflow-y-auto p-3 space-y-2">
+                        {(() => {
+                          const act3 = quests.find((q) => q.kind === 'act3');
+                          if (!act3) return null;
+                          const who = getKnownCounterSignatory(game);
+                          return (
+                            <div className={`p-2.5 border ${act3.completed ? 'bg-[#0b241b]/80 border-[#4ade80]/60' : 'bg-[#0b1d1f] border-[#2dd4bf]/60'}`}>
+                              <div className="flex items-center justify-between gap-2">
+                                <span className={`text-xs font-bold ${act3.completed ? 'text-[#86efac]' : 'text-[#5eead4]'}`}>{act3.title}</span>
+                                <span className="text-[10px] uppercase tracking-wider text-[#99f6e4] shrink-0">
+                                  Act III{act3.completed ? ' · done' : ''}
+                                </span>
+                              </div>
+                              {ACT3_STEP_DONE.slice(0, act3.progress).map((line) => (
+                                <div key={line} className="text-[10px] leading-snug text-[#7aa89e] mt-1">✓ {line}</div>
+                              ))}
+                              <div className="text-[11px] leading-snug text-[#e2f1f8] mt-1">{getQuestTask(game, act3)}</div>
+                              {who && <div className="text-[10px] text-[#fde68a] mt-1">The other party to the lease: {who}</div>}
+                              {questFooter(act3)}
+                            </div>
+                          );
+                        })()}
                         {(() => {
                           const act2 = quests.find((q) => q.kind === 'act2');
                           if (!act2) return null;

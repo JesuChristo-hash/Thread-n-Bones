@@ -1,3 +1,5 @@
+import { SUMP_LORE } from './tobSump';
+
 export interface LoreEntry {
   title?: string;
   desc: string;
@@ -793,6 +795,10 @@ const FEATURE_LORE: Record<string, string[]> = {
   old_cistern: [
     'The old cistern stair: steps cut down into the dark where the village once kept its water.',
   ],
+  flotsam: [SUMP_LORE.flotsam],
+  bio_plug: [SUMP_LORE.bio_plug],
+  lease_stone: [SUMP_LORE.lease_stone],
+  pressure_gate: [SUMP_LORE.pressure_gate],
 };
 
 export function getTerrainLore(ctx: TerrainLoreContext): string {

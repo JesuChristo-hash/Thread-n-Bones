@@ -366,6 +366,8 @@ export interface FactionAwareActor {
   calmTurns?: number;
   /** Quirk batch 6: an actor this one has a score to settle with, whatever their factions think. */
   grudgeId?: string;
+  /** Act III: a Templar auditor under the audit's truce: at peace with the pilgrim's side until provoked. */
+  auditTruce?: boolean;
 }
 
 export function getFactionStanding(
@@ -435,6 +437,8 @@ export function areActorsHostile(
   if ((aPlayerSide && (actorB.isBoss || actorB.isGuardian)) || (bPlayerSide && (actorA.isBoss || actorA.isGuardian))) return true;
   // A feud's standoff: the bands watch only each other, and the wild gives armed men a wide berth.
   if ((actorA.feud?.waiting && !bPlayerSide) || (actorB.feud?.waiting && !aPlayerSide)) return false;
+  // Act III: an audit keeps its truce with the pilgrim's side whatever the Templars think of them, until provoked.
+  if ((actorA.auditTruce && !actorA.provoked && bPlayerSide) || (actorB.auditTruce && !actorB.provoked && aPlayerSide)) return false;
   // A beast that drank the pilgrim's water leaves the pilgrim's side alone, until struck.
   if (((actorA.calmTurns ?? 0) > 0 && bPlayerSide) || ((actorB.calmTurns ?? 0) > 0 && aPlayerSide)) return false;
   // A dominated host walks among its own kind: they see one of theirs, until it strikes one of them.
