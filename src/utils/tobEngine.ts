@@ -98,6 +98,7 @@ import {
   getDomainHazardLiquid,
   buildEffectiveFactionRep,
 } from './tob/tobHistory';
+import { DEEDS_VERSION, drawLaterDeeds, type LeaseRecord, type SultanDeed } from './tob/tobDeeds';
 import {
   SettlementId,
   SettlementNpcSpec,
@@ -329,7 +330,7 @@ import {
   FourthNamePath,
   getFloodBasins,
 } from './tob/tobEndings';
-import { isSiteCharted } from './tob/tobOverworldArt';
+import { hashTile, isSiteCharted } from './tob/tobOverworldArt';
 import { getNextSecret, getSecretSalt, getSultanSecrets, SultanSecret } from './tob/tobSecrets';
 import {
   BALANCED_OFFHAND_SWING_CHANCE,
@@ -621,7 +622,8 @@ export type OverworldBiome =
   | 'glass_steppe'
   | 'salt_canyons';
 
-export type LandmarkId = 'rust_wells' | 'golgotha_pit' | 'spindle_spire';
+/** `deep_sump` (Act III) is never on the map at worldgen: `chartDeepSump` places it when Act III opens. */
+export type LandmarkId = 'rust_wells' | 'golgotha_pit' | 'spindle_spire' | 'deep_sump';
 
 export interface OverworldTile {
   x: number;
@@ -1689,6 +1691,8 @@ export interface TobActor {
   /** Phase 17: what a skirmisher looses, if not the zealots' sun-bolt. */
   bolt?: CreatureBolt;
   isBoss?: boolean;
+  /** Which boss this is (Act III groundwork). Missing on a boss means the Cherub (saves before it). */
+  bossId?: BossId;
   rangedRange?: number;
   specialCooldown?: number;
   sprintTurns: number;
@@ -1751,7 +1755,8 @@ export interface TobActor {
   /** Quirk batch 5: provoked by a crime done in this host's body; forgiven when the pilgrim goes home. */
   blamesHost?: string;
   /** The Cherub's telegraphed Gilded Reaping: the tiles it will strike, and the turn it raised the halberd. */
-  windup?: { turn: number; tiles: number[] } | null;
+  /** A telegraphed blow: raised on `turn`, lands on `firesAt` (read `getStrikeTurn`; missing means turn + 1). */
+  windup?: { turn: number; tiles: number[]; firesAt?: number } | null;
   /** Cherub turns until it can raise the Gilded Reaping again. */
   reapCooldown?: number;
   isTemporalClone?: boolean;
@@ -1799,6 +1804,8 @@ export interface SultanRecord {
   hatedFaction?: FactionId;
   historicSiteName?: string;
   historicSiteCoords?: { x: number; y: number };
+  /** Act III groundwork (tobDeeds): favours with strings attached, and the lease lines. */
+  laterDeeds?: SultanDeed[];
 }
 
 export interface TobQuest {
@@ -1891,6 +1898,8 @@ export interface TobGameState {
   overworld: OverworldTile[];
   zoneCache: Record<string, CachedZone>;
   sultans: SultanRecord[];
+  /** Act III groundwork: the water-lease the Fourth Sultan signed, and with whom (tobDeeds). */
+  lease?: LeaseRecord | null;
   quests: TobQuest[];
   discoveredLoreIds: string[];
   /** Count of Sultan Shrines the player has inspected (quest progress). */
@@ -7126,7 +7135,7 @@ function buildAct2Guardian(state: TobGameState, tpl: EnemyTemplate, part: (typeo
 function restoreLostCherub(state: TobGameState): void {
   if (state.cherubBroken || state.viewMode !== 'local' || state.depth !== 5) return;
   if (state.overworld[owIdxOf(state.owX, state.owY)]?.landmarkId !== 'spindle_spire') return;
-  if (state.enemies.some((e) => e.isBoss)) return;
+  if (state.enemies.some((e) => isCherub(e))) return;
   const occupied = new Set(state.enemies.map((e) => idxOf(e.x, e.y)));
   const floor = getReachableFloor(state, state.player, occupied).map((i) => ({ x: i % MAP_W, y: Math.floor(i / MAP_W) }));
   if (floor.length === 0) return;
@@ -7521,7 +7530,7 @@ function speakNamesAtCherub(state: TobGameState): void {
   if ((getMainQuest(state)?.progress ?? 0) < MAIN_STEP.CHERUB) return;
   const names = getKnownNames(state);
   for (const boss of state.enemies) {
-    if (!boss.isBoss || boss.isFollower || state.visible[idxOf(boss.x, boss.y)] !== 1) continue;
+    if (!isCherub(boss) || boss.isFollower || state.visible[idxOf(boss.x, boss.y)] !== 1) continue;
     const spoken = boss.namesSpoken ?? 0;
     if (spoken >= names.length) continue;
     for (const idx of names.slice(spoken)) {
@@ -8365,6 +8374,77 @@ const SULTAN_DEEDS_B = [
 const SULTAN_CULT_FACTIONS: FactionId[] = ['cult_1', 'cult_2', 'cult_3'];
 const SULTAN_EXTRA_FACTIONS: FactionId[] = ['merchants', 'robots', 'zealots', 'chrome_zealots', 'apes'];
 
+/** Where the Deep Sump opens: wet low ground first, never a town, a landmark or a Sultan's site. */
+const DEEP_SUMP_BIOMES: readonly OverworldBiome[] = ['fungal_marshes', 'brine_reef', 'salt_canyons', 'river'];
+
+/**
+ * Act III groundwork: the tile the Deep Sump would open on, or null. Pure (hash of the seed, no RNG, no
+ * `nextId`). It refuses any tile whose ground has ever been cached at any depth, so the Sump is always
+ * generated fresh on first entry and never written into a zone the pilgrim has seen; and the pilgrim's own
+ * tile and those around it, so it never opens underfoot.
+ */
+export function pickDeepSumpTile(state: TobGameState): { x: number; y: number } | null {
+  const placed = state.overworld.find((t) => t.landmarkId === 'deep_sump');
+  if (placed) return { x: placed.x, y: placed.y };
+  const seen = new Set<string>();
+  const keys = [...Object.keys(state.zoneCache ?? {}), ...Object.keys((state as { zoneCacheCompressed?: object }).zoneCacheCompressed ?? {})];
+  for (const k of keys) {
+    const p = k.split(':');
+    seen.add(`${p[0]},${p[1]}`);
+  }
+  const salt = hashSeed(`${state.seed || 'tob'}:deep-sump`);
+  const free = state.overworld.filter(
+    (t) =>
+      t.biome !== 'settlement' &&
+      !t.settlementId &&
+      !t.landmarkId &&
+      t.historicSiteSultanIdx === undefined &&
+      !seen.has(`${t.x},${t.y}`) &&
+      Math.max(Math.abs(t.x - state.owX), Math.abs(t.y - state.owY)) > 1
+  );
+  const wet = free.filter((t) => DEEP_SUMP_BIOMES.includes(t.originBiome ?? t.biome));
+  const pool = wet.length > 0 ? wet : free;
+  let best: OverworldTile | null = null;
+  let bestH = Infinity;
+  for (const t of pool) {
+    const h = hashTile(t.x, t.y, salt);
+    if (h < bestH) {
+      bestH = h;
+      best = t;
+    }
+  }
+  return best ? { x: best.x, y: best.y } : null;
+}
+
+/**
+ * Act III groundwork: puts the Deep Sump on the map (copy-on-write on `overworld`; call it on a mutable
+ * state). Charting names it on screen; the ground itself is only built when the pilgrim first enters.
+ * Returns whether it is on the map afterwards.
+ */
+export function chartDeepSump(state: TobGameState): boolean {
+  const at = pickDeepSumpTile(state);
+  if (!at) return false;
+  const i = owIdxOf(at.x, at.y);
+  const t = state.overworld[i];
+  if (t.landmarkId === 'deep_sump') return true;
+  state.overworld = state.overworld.slice();
+  state.overworld[i] = { ...t, landmarkId: 'deep_sump', originBiome: t.originBiome ?? t.biome, name: 'The Deep Sump' };
+  return true;
+}
+
+/**
+ * Act III groundwork: lays the later deeds and the lease onto the run's Sultans, drawn from their own
+ * stream (hashSeed(`${seed}:deeds`)), never the run's. A save without them, or drawn from older tables,
+ * gains exactly what a fresh run of its seed would have.
+ */
+export function layerLaterDeeds(state: TobGameState): void {
+  if (!Array.isArray(state.sultans) || state.sultans.length === 0) return;
+  if (state.lease?.version === DEEDS_VERSION && state.sultans.every((s) => Array.isArray(s.laterDeeds))) return;
+  const { deeds, lease } = drawLaterDeeds(state.sultans, { rngState: hashSeed(`${state.seed || 'tob'}:deeds`) });
+  state.sultans = state.sultans.map((s) => ({ ...s, laterDeeds: deeds.get(s.index) ?? [] }));
+  state.lease = lease;
+}
+
 function generateSultanHistory(rng: { rngState: number }): SultanRecord[] {
   const usedNames = new Set<string>();
   const list: SultanRecord[] = [];
@@ -9191,6 +9271,7 @@ export function createInitialTobState(
     pushLog(state, 'Wander mode active: wild factions hold peace and new discoveries award XP.', 'mutation');
   }
   offerFirstErrand(state);
+  layerLaterDeeds(state);
   return state;
 }
 export function pushLog(state: TobGameState, text: string, tone: LogTone = 'info'): void {
@@ -10414,7 +10495,7 @@ function placeArchiveRubbing(state: TobGameState): void {
 function placeCherubConduit(state: TobGameState): void {
   if (state.conduitPlaced || state.cherubBroken || state.viewMode !== 'local' || state.depth !== 5) return;
   if (state.overworld[owIdxOf(state.owX, state.owY)]?.landmarkId !== 'spindle_spire') return;
-  if (!state.enemies.some((e) => e.isBoss)) return;
+  if (!state.enemies.some((e) => isCherub(e))) return;
   const dirs: Array<[number, number]> = [[1, 0], [-1, 0], [0, 1], [0, -1]];
   const spots: Array<{ wall: number; cell: number }> = [];
   for (const f of getReachableFloor(state, state.player, new Set())) {
@@ -10882,7 +10963,7 @@ function handleEnemyDeath(state: TobGameState, enemy: TobActor, killer?: TobActo
     return;
   }
 
-  if (enemy.isBoss) {
+  if (isCherub(enemy)) {
     const sultanName = state.sultans[0]?.name || 'the Ancient Sultan';
     const mythicBlade: TobItem = {
       id: `item-${state.nextId++}`,
@@ -12757,6 +12838,17 @@ export const CHERUB_REAP_PHASE2_BONUS = 10;
 /** Cherub turns between one Reaping and the next wind-up. */
 export const CHERUB_REAP_COOLDOWN = 4;
 
+/** The bosses Tob knows (Act III groundwork). Each answers to its own rules; `isBoss` alone is any boss. */
+export type BossId = 'cherub' | 'cistern_mind';
+
+/**
+ * The Chrome Cherub of Act I: its Reaping, its names, its conduit and its death breaking Act I. Never ask
+ * `isBoss` for these. A boss with no `bossId` is the Cherub (every boss before Act III was).
+ */
+export function isCherub(a: { isBoss?: boolean; bossId?: BossId }): boolean {
+  return Boolean(a.isBoss) && (a.bossId ?? 'cherub') === 'cherub';
+}
+
 /** Every tile the Gilded Reaping will strike: the eight around the Cherub. */
 export function getCherubReapTiles(x: number, y: number): number[] {
   const out: number[] = [];
@@ -12789,11 +12881,27 @@ function getFireKiller(state: TobGameState, e: TobActor): TobActor | undefined {
   return { ...e, id: e.burnBy, name: 'wildfire', isPlayer: false, isFollower: false };
 }
 
-/** Tiles under a Cherub's raised halberd in the zone in play, for the playfield and the Look card. */
+/** The turn a telegraphed blow lands. A wind-up from before Act III's groundwork lands the turn after. */
+export function getStrikeTurn(w: { turn: number; firesAt?: number }): number {
+  return w.firesAt ?? w.turn + 1;
+}
+
+/** Tiles under any telegraphed blow in the zone in play (a Reaping, a Swarm Rack lock), for the playfield and the Look card. */
 export function getTelegraphedTiles(state: TobGameState): Set<number> {
   const out = new Set<number>();
   for (const e of state.enemies) for (const i of e.windup?.tiles ?? []) out.add(i);
   return out;
+}
+
+/**
+ * Every telegraph in the zone, with the pilgrim's moves left before it lands (1: one step, then it
+ * lands). One contract for the playfield, the pilgrim and the bot: a new burst sets `firesAt` and needs
+ * nothing else to be read right.
+ */
+export function getTelegraphs(state: TobGameState): Array<{ by: string; tiles: number[]; movesLeft: number }> {
+  return state.enemies
+    .filter((e) => e.windup && e.hp > 0)
+    .map((e) => ({ by: e.id, tiles: e.windup!.tiles, movesLeft: Math.max(0, getStrikeTurn(e.windup!) - state.turn + 1) }));
 }
 
 /**
@@ -12806,13 +12914,13 @@ export function getTelegraphedTiles(state: TobGameState): Set<number> {
 function runCherubReaping(state: TobGameState, npc: TobActor, target: TobActor | null | undefined, sees: boolean, dist: number): boolean {
   if ((npc.reapCooldown ?? 0) > 0 && !npc.windup) npc.reapCooldown = (npc.reapCooldown ?? 1) - 1;
   if (npc.windup) {
-    const waited = state.turn - npc.windup.turn;
-    if (waited > 3) {
+    const firesAt = getStrikeTurn(npc.windup);
+    if (state.turn > firesAt + 2) {
       npc.windup = null;
       return false;
     }
     // Holds the stance until the pilgrim has had their turn.
-    if (waited < 1) {
+    if (state.turn < firesAt) {
       npc.energy -= 100;
       return true;
     }
@@ -12850,7 +12958,7 @@ function runCherubReaping(state: TobGameState, npc: TobActor, target: TobActor |
     return true;
   }
   if (!target || !sees || dist !== 1 || (npc.reapCooldown ?? 0) > 0) return false;
-  npc.windup = { turn: state.turn, tiles: getCherubReapTiles(npc.x, npc.y) };
+  npc.windup = { turn: state.turn, tiles: getCherubReapTiles(npc.x, npc.y), firesAt: state.turn + 1 };
   pushLog(state, `${npc.name} raises its halberd high: the tiles around it are marked. Step away!`, 'crit');
   state.recentPopups.push({ x: npc.x, y: npc.y, text: 'WINDING UP', color: '#fde047' });
   npc.energy -= 100;
@@ -13445,7 +13553,7 @@ function takeNpcTurn(state: TobGameState, npc: TobActor): void {
     return;
   }
 
-  if (npc.isBoss && npc.hp <= Math.floor(npc.maxHp / 2) && (npc.bossPhase ?? 1) < 2) {
+  if (isCherub(npc) && npc.hp <= Math.floor(npc.maxHp / 2) && (npc.bossPhase ?? 1) < 2) {
     npc.bossPhase = 2;
     npc.quickness += 20;
     npc.specialCooldown = 0;
@@ -13487,13 +13595,13 @@ function takeNpcTurn(state: TobGameState, npc: TobActor): void {
     // Post-audit: the salvo is telegraphed like the Gilded Reaping. Unwarned, it killed five honest pilgrims
     // in eight at Spindle Spire -5. It locks the 3x3 round its mark and fires two turns later: the mark stands
     // in the middle, so getting clear takes two steps. What still stands there is hit. A stale lock lapses.
-    if (npc.windup && state.turn - npc.windup.turn > PYRAMID_LOCK_TURNS + 2) npc.windup = null;
-    if (npc.windup && state.turn - npc.windup.turn < PYRAMID_LOCK_TURNS) {
+    if (npc.windup && state.turn > getStrikeTurn(npc.windup) + 2) npc.windup = null;
+    if (npc.windup && state.turn < getStrikeTurn(npc.windup)) {
       npc.energy -= 100;
       return;
     }
     if (!npc.windup && targetActor && seesTarget && dist <= 8 && (npc.specialCooldown ?? 0) <= 0 && checkShot(state, npc, targetActor.x, targetActor.y, 'lob').verdict !== 'wall' && hasFairShot(state, npc, targetActor)) {
-      npc.windup = { turn: state.turn, tiles: getPyramidSalvoTiles(targetActor.x, targetActor.y) };
+      npc.windup = { turn: state.turn, tiles: getPyramidSalvoTiles(targetActor.x, targetActor.y), firesAt: state.turn + PYRAMID_LOCK_TURNS };
       if (state.visible[idxOf(npc.x, npc.y)] === 1 || targetActor.isPlayer) {
         pushLog(state, `The ${npc.name}'s Swarm Rack whirs and locks on${targetActor.isPlayer ? ' to you' : ` to the ${targetActor.name}`}: the ground around ${targetActor.isPlayer ? 'you' : 'it'} is marked. Get clear!`, 'crit');
         state.recentPopups.push({ x: npc.x, y: npc.y, text: 'LOCKING ON', color: '#fb923c' });
@@ -13539,10 +13647,10 @@ function takeNpcTurn(state: TobGameState, npc: TobActor): void {
     }
   }
 
-  if (npc.isBoss && runCherubReaping(state, npc, targetActor, seesTarget, dist)) return;
+  if (isCherub(npc) && runCherubReaping(state, npc, targetActor, seesTarget, dist)) return;
 
   const bossMinDist = (npc.bossPhase ?? 1) >= 2 ? 1 : 2;
-  if (targetActor && npc.aiRole === 'boss' && seesTarget && dist >= bossMinDist && dist <= 7 && (npc.specialCooldown ?? 0) <= 0 && hasClearShot(state, npc, targetActor)) {
+  if (targetActor && isCherub(npc) && npc.aiRole === 'boss' && seesTarget && dist >= bossMinDist && dist <= 7 && (npc.specialCooldown ?? 0) <= 0 && hasClearShot(state, npc, targetActor)) {
     npc.specialCooldown = (npc.bossPhase ?? 1) >= 2 ? 2 : 3;
     fireEnemyBolt(state, npc, targetActor, 'Sultanic Lase Lance', 2, 6, 4, true);
     npc.energy -= 100;
@@ -16909,7 +17017,7 @@ export function hydrateTobPayload(parsed: any): TobGameState | null {
     // Holograms and woken walls were once saved without these, and a turn taken without them is lost or fatal.
     // The Cherub's everyday halberd once struck at PV 13/17; its burst is now the telegraphed Reaping.
     naturalWeapon:
-      a.isBoss && a.naturalWeapon?.name === 'sultanic halberd' && a.naturalWeapon.basePV === 13
+      isCherub(a) && a.naturalWeapon?.name === 'sultanic halberd' && a.naturalWeapon.basePV === 13
         ? { ...a.naturalWeapon, basePV: 9, maxPV: 12 }
         : a.naturalWeapon ?? { name: 'heavy slam', diceCount: 1, diceSides: 6, basePV: 5, maxPV: 7 },
     aiRole: a.name === 'Hologram Decoy' ? 'decoy' : a.aiRole,
@@ -16929,6 +17037,7 @@ export function hydrateTobPayload(parsed: any): TobGameState | null {
     bitLocker: hydrateBitLocker(a.bitLocker),
     licenseTier: typeof a.licenseTier === 'number' ? a.licenseTier : 4,
     learnedBlueprints: Array.isArray(a.learnedBlueprints) ? a.learnedBlueprints : [],
+    ...(a.isBoss && !a.bossId ? { bossId: 'cherub' as BossId } : {}),
   });
   s.player = hydrateActor(s.player);
   s.enemies = (s.enemies || []).map(hydrateActor);
@@ -16947,6 +17056,7 @@ export function hydrateTobPayload(parsed: any): TobGameState | null {
   if (Array.isArray(s.overworld) && s.overworld.length > 0) {
     stampHistoricSitesOnOverworld(s.overworld, s.sultans, owIdxOf);
   }
+  layerLaterDeeds(s);
   if (!Array.isArray(s.quests)) s.quests = [];
   if (Array.isArray(s.overworld)) migrateQuests(s);
   if (!Array.isArray(s.discoveredLoreIds)) {
@@ -19834,6 +19944,7 @@ function spawnSultanVaultBoss(
     isPlayer: false,
     isFollower: false,
     isBoss: true,
+    bossId: 'cherub',
     aiRole: 'boss',
     rangedRange: 7,
     specialCooldown: 1,

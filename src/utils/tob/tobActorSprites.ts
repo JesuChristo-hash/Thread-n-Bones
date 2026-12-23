@@ -44,6 +44,7 @@ export interface ActorSpriteInput {
   isMerchant?: boolean;
   isFollower?: boolean;
   isBoss?: boolean;
+  bossId?: string;
   isLegendary?: boolean;
   isDormantBody?: boolean;
   isTemporalClone?: boolean;
@@ -2376,7 +2377,8 @@ export function resolveActorSpriteId(actor: ActorSpriteInput): ActorSpriteId {
   if (lower.includes('animated basalt wall') || actor.faction === 'newly_sentient') {
     return 'special_animated_wall';
   }
-  if (actor.isBoss || id.startsWith('boss-') || lower.includes('chrome cherub') || actor.spriteSlug === 'cherub') {
+  // Only the Cherub draws as the Cherub: another boss falls through to a silhouette of its own name or slug.
+  if ((actor.isBoss && (actor.bossId ?? 'cherub') === 'cherub') || id.startsWith('boss-') || lower.includes('chrome cherub') || actor.spriteSlug === 'cherub') {
     return 'boss_chrome_cherub';
   }
   if (id.startsWith('glimmer-hunter-') || lower.includes('glimmer assassin')) {

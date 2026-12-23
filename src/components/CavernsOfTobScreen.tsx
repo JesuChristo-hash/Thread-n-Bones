@@ -200,6 +200,7 @@ import {
   getPylonMissing,
   PYLON_DEAF_LINE,
   getTelegraphedTiles,
+  getStrikeTurn,
   getSultanSecretsIn,
   TINKER_RECIPES,
   getMutationRank,
@@ -5834,7 +5835,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                       <div className="flex flex-wrap gap-1">
                         {(a.burnTurns ?? 0) > 0 && <span className="px-1 bg-[#3b150c] text-[#fed7aa] text-[9px]">BURN {a.burnTurns}t</span>}
                         {(a.freezeTurns ?? 0) > 0 && <span className="px-1 bg-[#0c2c38] text-[#cffafe] text-[9px]">FROZEN {a.freezeTurns}t</span>}
-                        {a.windup && <span className="px-1 bg-[#3b0d0d] text-[#fde047] text-[9px] font-bold">WINDING UP: STEP AWAY</span>}
+                        {a.windup && (() => { const left = Math.max(1, getStrikeTurn(a.windup) - game.turn + 1); return <span className="px-1 bg-[#3b0d0d] text-[#fde047] text-[9px] font-bold">{left > 1 ? `STRIKES IN ${left} MOVES: STEP AWAY` : 'WINDING UP: STEP AWAY'}</span>; })()}
                         {(a.stunTurns ?? 0) > 0 && <span className="px-1 bg-[#362c0b] text-[#fde047] text-[9px]">STUN {a.stunTurns}t</span>}
                         {(a.cleavePenalty ?? 0) > 0 && <span className="px-1 bg-[#3b190c] text-[#fdba74] text-[9px]">-{a.cleavePenalty} AV</span>}
                         {(a.poisonTurns ?? 0) > 0 && <span className="px-1 bg-[#1b2e0f] text-[#d9f99d] text-[9px]">POISON {a.poisonTurns}t</span>}

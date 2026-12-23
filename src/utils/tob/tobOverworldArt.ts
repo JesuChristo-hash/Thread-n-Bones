@@ -720,6 +720,32 @@ export const LANDMARK_EMBLEMS: Record<LandmarkId, Emblem> = {
       box(ctx, '#7ff6ff', 11.1, 6, 1.8, 2.6);
     },
   },
+  // Act III: a drowned intake, a ring of sluice teeth round dark water sinking out of sight
+  deep_sump: {
+    accent: '#4fd1c5',
+    draw: (ctx) => {
+      blob(ctx, '#123c3f', 12, 13, 10.4, 8.6);
+      ring(ctx, '#2f7c7a', 1.4, 12, 13, 9.6, 7.8);
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2;
+        const c = Math.cos(a);
+        const s = Math.sin(a);
+        box(ctx, i % 2 ? '#6b7f80' : '#9fb4b5', 12 + c * 8.2 - 0.7, 13 + s * 6.6 - 0.7, 1.4, 1.4);
+      }
+      blob(ctx, '#0b2a2c', 12, 13.6, 6.6, 5.2);
+      ring(ctx, '#4fd1c5', 0.9, 12, 13.6, 5.2, 4);
+      ring(ctx, '#2a8f88', 0.7, 12, 14.1, 3.2, 2.4);
+      blob(ctx, '#020809', 12, 14.4, 2.2, 1.6);
+      line(ctx, '#9fb4b5', 1.1, [
+        [3, 3],
+        [8, 6.4],
+      ]);
+      line(ctx, '#9fb4b5', 1.1, [
+        [21, 3],
+        [16, 6.4],
+      ]);
+    },
+  },
 };
 
 /** Gilded Ω sigil on an obelisk plinth, for charted Sultan Historic Sites. */
@@ -841,7 +867,8 @@ export function isSiteCharted(t: OverworldTile): boolean {
 /** Everything that changes the terrain layer, so callers can cache it between hovers and turns. */
 export function getOverworldArtKey(v: OverworldArtView): string {
   let bits = '';
-  for (const t of v.tiles) bits += (t.visited ? 1 : 0) + (isSiteCharted(t) ? 2 : 0);
+  // Landmarks count too: the Deep Sump is charted mid-run (Act III).
+  for (const t of v.tiles) bits += (t.visited ? 1 : 0) + (isSiteCharted(t) ? 2 : 0) + (t.landmarkId ? 4 : 0);
   return `${v.width}x${v.height}:${v.seed}:${bits}`;
 }
 

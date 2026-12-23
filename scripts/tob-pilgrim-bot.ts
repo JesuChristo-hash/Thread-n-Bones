@@ -348,11 +348,9 @@ export class Pilgrim {
           return false;
         return !this.s.enemies.some((e) => e.x === x && e.y === y);
       },
-      this.s.enemies.some(
-        (e) =>
-          e.windup &&
-          /Chrome Pyramid/.test(e.name) &&
-          this.s.turn - e.windup.turn < E.PYRAMID_LOCK_TURNS,
+      // Two moves or more before the blow lands: a marked tile next to clear ground will do for now.
+      E.getTelegraphs(this.s).some(
+        (t) => t.tiles.includes(p.y * w + p.x) && t.movesLeft >= 2,
       ),
     );
     if (step) {
