@@ -1,3 +1,4 @@
+import { ARTS } from '../utils/tob/tobArts';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowDown,
@@ -7433,6 +7434,26 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                             </div>
                           );
                         })}
+                        {/* Arts: taught only by their masters, after a trial (tobArts). */}
+                        <div data-arts="1">
+                          <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#fde047] mb-1">
+                            Arts · taught by masters, never bought
+                          </div>
+                          {ARTS.map((art) => {
+                            const known = p.arts?.includes(art.id);
+                            const trial = game.quests.find((q) => q.kind === 'trial' && q.artId === art.id);
+                            return (
+                              <div key={art.id} className={`text-[11px] leading-snug py-0.5 ${known ? 'text-[#fef08a]' : 'text-[#5e8089]'}`}>
+                                <span className="font-bold">{known ? art.name : trial ? art.name : '? ? ?'}</span>
+                                {known
+                                  ? ` · ${art.rule}`
+                                  : trial
+                                    ? ` · ${trial.completed ? `trial done: return to ${trial.giver}` : `trial ${trial.progress}/${trial.targetCount} for ${trial.giver}`}`
+                                    : ' · a master somewhere knows it'}
+                              </div>
+                            );
+                          })}
+                        </div>
                       </div>
                     </div>
 

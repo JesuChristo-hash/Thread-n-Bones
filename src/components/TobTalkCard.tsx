@@ -29,6 +29,9 @@ import {
   isTownElder,
   isElderWaitingOnErrand,
   getLessonsFrom,
+  getArtOffersFrom,
+  performAskForTrial,
+  performLearnArt,
   getTeachLineFor,
   performRitualLearnSchematic,
   performNpcService,
@@ -113,6 +116,7 @@ export const TobTalkCard: React.FC<Props> = ({ game, npc, applyUpdate, onClose, 
   const rep = game.factionRep[npc.faction] ?? 0;
   const oathbroken = isPlayerOathbreaker(game);
   const lessons = getLessonsFrom(game, npc);
+  const arts = getArtOffersFrom(game, npc);
 
   const main: Choice[] = [
     {
@@ -226,6 +230,16 @@ export const TobTalkCard: React.FC<Props> = ({ game, npc, applyUpdate, onClose, 
       setCursor(0);
     },
   });
+  for (const o of arts) {
+    if (o.status === 'known') continue;
+    ritual.push(
+      o.status === 'ask'
+        ? { key: `art-${o.art.id}`, label: `Ask to learn ${o.art.name}`, note: 'a trial', bar: o.bar, color: '#fde047', run: () => applyUpdate((prev) => performAskForTrial(prev, id, o.art.id)) }
+        : o.status === 'trial'
+          ? { key: `art-${o.art.id}`, label: `${o.art.name}: the trial`, bar: o.bar, color: '#fde047', run: () => undefined }
+          : { key: `art-${o.art.id}`, label: `Learn ${o.art.name}`, note: `-${o.art.price} rep`, bar: o.bar, color: '#fde047', run: () => applyUpdate((prev) => performLearnArt(prev, id, o.art.id)) }
+    );
+  }
   const teach: Choice[] = lessons.map((l) => ({
     key: `${l.kind}-${l.id}`,
     label: l.kind === 'skill' ? `Skill: ${l.name}` : `Schematic: ${l.name}`,
@@ -306,6 +320,12 @@ export const TobTalkCard: React.FC<Props> = ({ game, npc, applyUpdate, onClose, 
               </div>
             </div>
             <div className="text-xs leading-relaxed text-[#cfe3e8] italic">&ldquo;{prof.quote}&rdquo;</div>
+            {arts.length > 0 && (
+              <div className="text-[11px] leading-snug text-[#fde047]" data-talk-art="1">
+                <span className="text-[10px] font-bold uppercase tracking-wider">Master of {arts.map((o) => o.art.name).join(', ')}</span>
+                {arts.some((o) => o.status !== 'known') && <span className="text-[#c9b25a]"> · shares it only with a water-sib, after a trial</span>}
+              </div>
+            )}
             {offer && (
               <div className="text-[11px] leading-snug text-[#cfe4e8]" data-talk-offer="1">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-[#5eead4]">Work · {CONTRACT_KIND_LABELS[offer.kind]}</span> &ldquo;{offer.ask}&rdquo;

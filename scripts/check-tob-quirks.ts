@@ -12,6 +12,7 @@ import { FEUD_AID_CAP, FEUD_AID_REP, FEUD_ODDS, FEUD_WAKE_RANGE, FEUDS, getFeudA
 import { getBaselinePairwiseStanding } from '../src/utils/tob/tobFactions';
 import { getCurriculum, getKnownSchematics, getSkillLessonPrice, getTeachTrees, type TeachSchematic, type Teacher } from '../src/utils/tob/tobTeaching';
 import { getBlueprintCost } from '../src/utils/tob/tobArtifacts';
+import { ARTS, getArtsTaughtBy, type ArtId } from '../src/utils/tob/tobArts';
 
 let passed = 0;
 function check(name: string, ok: boolean, detail = ''): void {
@@ -388,6 +389,73 @@ function feudStratum(): E.TobGameState | null {
   const poor: E.TobGameState = { ...bonded, factionRep: { ...bonded.factionRep, [sib.faction]: sk.price - 1 } };
   const tooPoor = E.performRitualLearnSkill(poor, sib.id, sk.id as E.SkillId);
   check('too little standing buys no lesson', !(tooPoor.player.skills ?? []).includes(sk.id as E.SkillId) && tooPoor.factionRep[sib.faction] === sk.price - 1);
+}
+
+// ---- Batch 4: arts ----
+{
+  // Every master is someone who lives in their town, whatever the seed.
+  for (const seed of ['ARTS-1', 'ARTS-2', 'ARTS-3']) {
+    const s0 = E.createInitialTobState(seed, { ...E.DEFAULT_BUILD, playMode: 'roleplay' });
+    const found = new Set<string>();
+    for (const t of s0.overworld.filter((o) => o.biome === 'settlement')) {
+      const s = E.performEnterZone({ ...s0, viewMode: 'overworld', owX: t.x, owY: t.y } as E.TobGameState);
+      for (const e of s.enemies) for (const o of E.getArtOffersFrom(s, e)) found.add(o.art.id);
+    }
+    check(`every art has its master in ${seed}`, ARTS.every((a) => found.has(a.id)), [...found].join(', '));
+  }
+  check('no one teaches an art outside their town', getArtsTaughtBy('salt_well', 'Elder Mehmed', false).length === 0 && getArtsTaughtBy(undefined, 'Elder Mehmed', false).length === 0);
+
+  // The Dry Fast, start to finish.
+  const s0 = E.createInitialTobState('ARTS-1', { ...E.DEFAULT_BUILD, playMode: 'roleplay' });
+  const oak = s0.overworld.find((o) => o.settlementId === 'oakhaven')!;
+  let s = E.performEnterZone({ ...s0, viewMode: 'overworld', owX: oak.x, owY: oak.y } as E.TobGameState);
+  const elder = s.enemies.find((e) => e.name === 'Elder Mehmed')!;
+  const { w } = E.getMapDims(s);
+  const beside = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => ({ x: elder.x + dx, y: elder.y + dy, dx: -dx, dy: -dy }))
+    .find((p) => s.tiles[p.y * w + p.x].kind === 'floor' && !s.enemies.some((e) => e.x === p.x && e.y === p.y))!;
+  s = { ...s, player: { ...s.player, x: beside.x, y: beside.y } };
+  const offer = () => E.getArtOffersFrom(s, s.enemies.find((e) => e.id === elder.id)!).find((o) => o.art.id === 'dry_fast')!;
+  check('a stranger is told to share water first', offer().status === 'ask' && offer().bar === 'Share water first');
+  s = { ...s, enemies: s.enemies.map((e) => (e.id === elder.id ? { ...e, waterRitualDone: true } : e)) };
+  check('a water-sib without the standing is turned away', offer().bar !== null && /Water Guild|Merchant|\+250/.test(offer().bar ?? ''), offer().bar ?? '');
+  s = { ...s, factionRep: { ...s.factionRep, merchants: 400 } };
+  check('with the standing, the master offers a trial', offer().status === 'ask' && offer().bar === null);
+  s = E.performAskForTrial(s, elder.id, 'dry_fast');
+  const trial = () => s.quests.find((q) => q.kind === 'trial' && q.artId === 'dry_fast');
+  check('...which is set as a quest of three deeds', trial()?.targetCount === 3 && trial()?.progress === 0 && offer().status === 'trial');
+  check('the journal says what to do', /three pieces of work/i.test(E.getQuestTask(s, trial()!)));
+  // Work done for another town does not count; work for Oakhaven does.
+  const done = (homeX: number, homeY: number, n: number): E.TobQuest => ({
+    id: `c-${homeX}-${n}`, title: 'x', giver: 'y', description: '', kind: 'hunt', contract: true, homeX, homeY, targetCount: 1, progress: 1,
+    rewardDrams: 0, rewardXp: 0, completed: true,
+  });
+  s = { ...s, quests: [...s.quests, done(oak.x + 7, oak.y, 1)] };
+  s = E.performWait(s);
+  check('work for another town does not count', trial()?.progress === 0);
+  s = { ...s, quests: [...s.quests, done(oak.x, oak.y, 1), done(oak.x, oak.y, 2), done(oak.x, oak.y, 3)] };
+  s = E.performWait(s);
+  check('three for Oakhaven make the trial ready', trial()?.progress === 3 && E.isQuestReady(trial()!));
+  s = E.performMoveOrAttack(s, beside.dx, beside.dy);
+  check('reporting back closes the trial', trial()?.completed === true && offer().status === 'learn', `${trial()?.completed} ${offer().status}`);
+  const before = s.factionRep.merchants;
+  s = E.performLearnArt(s, elder.id, 'dry_fast');
+  check('the master teaches the art for its price', (s.player.arts ?? []).includes('dry_fast') && s.factionRep.merchants === before - 100 && offer().status === 'known');
+  check('...and it is not taught twice', E.performLearnArt(s, elder.id, 'dry_fast') === s);
+
+  // Each rule does what it says.
+  const plain = { ...s, player: { ...s.player, arts: [] as ArtId[], thirst: 0 } };
+  const thirstOf = (st: E.TobGameState) => { let t = { ...st, player: { ...st.player, thirst: 0 } }; for (let i = 0; i < 40; i++) t = E.performWait(t); return t.player.thirst + t.player.waterDrams * 1000; };
+  const tPlain = thirstOf(plain), tFast = thirstOf({ ...plain, player: { ...plain.player, arts: ['dry_fast'] } });
+  check('The Dry Fast slows thirst', tFast < tPlain, `${tFast} < ${tPlain}`);
+  const withArt = (a: ArtId) => ({ ...plain.player, arts: [a] });
+  check('Brine Ward: +2 AV and +2 DV', E.getActorAV(withArt('brine_ward')) - E.getActorAV(plain.player) === 2 && E.getActorDV(withArt('brine_ward')) - E.getActorDV(plain.player) === 2);
+  check('Salt-Road Stride: +15 move speed and never lost', E.getActorMoveSpeed(withArt('salt_road')) - E.getActorMoveSpeed(plain.player) === 15 &&
+    E.getOverworldLostChance({ ...plain, player: withArt('salt_road') }, 'salt_dunes') === 0 && E.getOverworldLostChance(plain, 'salt_dunes') > 0);
+  const w0 = E.getActorWeapons(plain.player)[0], w1 = E.getActorWeapons(withArt('rustless_hand'))[0];
+  check('Rustless Hand: +1 hit and +1 PV in melee', w1.hitBonus - w0.hitBonus === 1 && w1.pv - w0.pv === 1, `${w0.hitBonus}/${w0.pv} -> ${w1.hitBonus}/${w1.pv}`);
+  const bleeding = E.performWait({ ...plain, player: { ...withArt('stanching'), bleedTurns: 6, hp: 40 } });
+  const bleedingPlain = E.performWait({ ...plain, player: { ...plain.player, bleedTurns: 6, hp: 40 } });
+  check('Stanching Hands: a wound closes after one turn', bleeding.player.bleedTurns === 0 && bleedingPlain.player.bleedTurns > 0);
 }
 
 console.log(`\nQuirks: ${passed} checks passed`);

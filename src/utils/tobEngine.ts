@@ -200,6 +200,7 @@ import {
 export type { SpaceTimeVortex };
 import { generateProceduralCodex } from './tob/tobLore';
 import { FIRE_SPREAD_AT, UNDERGROWTH_BIOMES, burnOut, getFuel, survivesFire } from './tob/tobFire';
+import { getArt, getArtStandingBar, getArtsTaughtBy, type ArtDef, type ArtId } from './tob/tobArts';
 import { getCurriculum, getTeachLine, type Lesson, type TeachSchematic, type Teacher } from './tob/tobTeaching';
 import { FEUD_WAKE_RANGE, feudRoll, getFeudAid, getFeudBandSize, getFeudLine, pickFeud } from './tob/tobFeuds';
 import { FIRST_ERRANDS, compassWord } from './tob/tobErrand';
@@ -693,6 +694,11 @@ export const SKILL_DEFS: Record<SkillId, SkillDef> = {
 
 /** Max HP a skill grants the moment it is learned. */
 const SKILL_MAX_HP: Partial<Record<SkillId, number>> = { sv_hardy: 8, sv_salt_tough: 12 };
+
+/** Player-only: an art (tobArts) the pilgrim has been taught. Every rule in ARTS is applied where this is asked. */
+export function hasArt(actor: TobActor, id: ArtId): boolean {
+  return Boolean(actor.isPlayer && actor.arts?.includes(id));
+}
 
 /** Player-only: NPCs never hold skills, so every hook can ask this. */
 export function hasSkill(actor: TobActor, id: SkillId): boolean {
@@ -1600,6 +1606,8 @@ export interface TobActor {
   bitLocker?: BitLocker;
   licenseTier?: number;
   learnedBlueprints?: string[];
+  /** Arts (tobArts): taught only by their masters, after a trial. */
+  arts?: ArtId[];
   hitFlash: number;
   aiState: 'idle' | 'hunting';
   lastSeenPlayer: { x: number; y: number } | null;
@@ -1669,7 +1677,9 @@ export interface TobQuest {
   giver: string;
   description: string;
   /** 'errand' progress: 1 = spoken to the giver, 2 = item in hand, 3 = returned. 'main' progress: see MAIN_STEP. */
-  kind: 'main' | 'act2' | 'errand' | 'relic' | 'shrines' | 'depth' | 'hunt' | 'fetch' | 'deliver';
+  kind: 'main' | 'act2' | 'errand' | 'relic' | 'shrines' | 'depth' | 'hunt' | 'fetch' | 'deliver' | 'trial';
+  /** Trials (tobArts): the art a master teaches once the trial's deeds are done. */
+  artId?: ArtId;
   /** Phase 20: taken from a townsperson, who pays when you come back (a delivery pays on arrival). */
   contract?: boolean;
   /** Phase 20: overworld tile and stratum the work is at, until it is done and the way leads home. */
@@ -4163,6 +4173,7 @@ function rustPart(state: TobGameState, actor: TobActor, part: BodyPart, cause: s
  * leave every roll where it was.
  */
 function rustActorGear(state: TobGameState, actor: TobActor, chance: number, prefer: BodyPartSlot[], cause: string): boolean {
+  if (hasArt(actor, 'rustless_hand')) return false;
   if (chance <= 0 || actor.hp <= 0 || !hasRustableGear(actor.bodyParts)) return false;
   if (nextRand(state) >= chance) return false;
   const partId = pickRustTarget(actor.bodyParts, prefer, nextRand(state));
@@ -4221,6 +4232,7 @@ export function getActorAV(actor: TobActor): number {
   if (hasSkill(actor, 'tac_steel_skin')) av += 1;
   if (hasSkill(actor, 'tac_veteran')) av += 1;
   if (hasSkill(actor, 'sv_last_stand') && isBelowHpFraction(actor, 0.25)) av += 2;
+  if (hasArt(actor, 'brine_ward')) av += 2;
   for (const part of actor.bodyParts) {
     if (!part.severed && part.equipped?.av) {
       av += Math.max(0, part.equipped.av - getRustPenalty(part.equipped).av);
@@ -4245,6 +4257,7 @@ export function getActorDV(actor: TobActor): number {
   if (hasSkill(actor, 'tac_footwork')) dv += 1;
   if (hasSkill(actor, 'tac_veteran')) dv += 1;
   if (hasSkill(actor, 'sv_last_stand') && isBelowHpFraction(actor, 0.25)) dv += 3;
+  if (hasArt(actor, 'brine_ward')) dv += 2;
   for (const part of actor.bodyParts) {
     if (!part.severed && part.equipped?.dv) {
       dv += part.equipped.dv - getRustPenalty(part.equipped).dv;
@@ -4306,7 +4319,8 @@ export function getActorMoveSpeed(actor: TobActor): number {
   let gearMs =
     (hasCybernetic(actor, 'spring_tendons') ? 20 : 0) +
     (hasCybernetic(actor, 'hydraulic_treads') ? 15 : 0) +
-    (hasSkill(actor, 'tac_fleet') ? 10 : 0);
+    (hasSkill(actor, 'tac_fleet') ? 10 : 0) +
+    (hasArt(actor, 'salt_road') ? 15 : 0);
   if (actor.mutations.includes('multiple_legs')) {
     gearMs += getMultipleLegsProfile(getBaseMutationRank(actor, 'multiple_legs')).moveSpeedBonus;
   }
@@ -4339,7 +4353,9 @@ export function getOffhandTerms(attacker: TobActor, weapon: WeaponProfile): { ch
 /** Flat bonuses the skill trees give a melee weapon of this class (player only). */
 function getWeaponSkillBonus(actor: TobActor, wClass: WeaponClass | undefined): { hit: number; pv: number; dmg: number; expandedCrit: boolean } {
   const out = { hit: 0, pv: 0, dmg: 0, expandedCrit: false };
-  if (!actor.isPlayer || !wClass) return out;
+  if (!actor.isPlayer) return out;
+  if (hasArt(actor, 'rustless_hand')) { out.hit += 1; out.pv += 1; }
+  if (!wClass) return out;
   if (wClass === 'long_blade') {
     if (hasSkill(actor, 'lb_discipline')) { out.hit += 1; out.pv += 1; }
     if (hasSkill(actor, 'lb_master')) { out.dmg += 2; out.expandedCrit = true; }
@@ -7202,6 +7218,7 @@ export function getQuestTask(state: TobGameState, q: TobQuest): string {
     return `Bring up the ${s?.relicName ?? 'lost relic'} from under the ${s?.historicSiteName ?? 'old tomb'}, and show it to ${q.giver} in ${home}.`;
   }
   if (q.kind === 'deliver' && !carriesQuestItem(state, q)) return `${q.description} You are not carrying it.`;
+  if (q.kind === 'trial') return `${q.description} (${q.progress}/${q.targetCount}), then return to ${q.giver} in ${home}.`;
   if (q.kind === 'fetch' && q.carrierName) {
     return `${q.description} It is a ${q.carrierName} that has it: kill it, or make it a companion and take it.`;
   }
@@ -8341,6 +8358,7 @@ function checkQuestProgress(state: TobGameState): void {
       }
     } else if (q.kind === 'shrines') progress = shrineCount + (q.contract ? state.codicesRead ?? 0 : 0) - (q.baseline ?? 0);
     else if (q.kind === 'relic') progress = relicCountFor(q);
+    else if (q.kind === 'trial') progress = getArtDeedCount(state, q) - (q.baseline ?? 0);
     else if (q.kind === 'depth') {
       if (q.id === ENDGAME_PYLON_QUEST_ID) return q;
       if (!q.contract) progress = Math.max(q.progress, state.depth);
@@ -10919,6 +10937,7 @@ export function getOverworldLostChance(state: TobGameState, biome: string, at?: 
     getClockPhase(state.turn),
     hasCybernetic(p, 'night_vision') || hasCybernetic(p, 'nocturnal_thermograph')
   );
+  if (hasArt(p, 'salt_road')) return 0;
   return base <= 0 ? base : Math.min(0.6, base * nightMult * edgeMult);
 }
 
@@ -12779,6 +12798,10 @@ function advanceScheduler(state: TobGameState): void {
       const bleedLoss = state.player.defects?.includes('thin_blood') ? 2 : 1;
       state.player.hp -= bleedLoss;
       pushLog(state, `Blood trickles from your wound (-${bleedLoss} HP).`, 'damage');
+      if (hasArt(state.player, 'stanching') && state.player.bleedTurns > 0) {
+        state.player.bleedTurns = 0;
+        pushLog(state, 'Your hands find the wound and close it.', 'info');
+      }
       if (
         state.player.bleedTurns > 0 &&
         !state.player.defects?.includes('thin_blood') &&
@@ -12822,7 +12845,8 @@ function advanceScheduler(state: TobGameState): void {
       (state.player.mutations.includes('brine_gills') ? 0.65 : 1) *
       (state.player.defects?.includes('amphibious') ? 1.5 : 1) *
       (photoProfile?.active ? photoProfile.thirstMult : 1) *
-      getPlayerHeatThirstMultiplier(state);
+      getPlayerHeatThirstMultiplier(state) *
+      (hasArt(state.player, 'dry_fast') ? 0.6 : 1);
     if (
       photoProfile?.active &&
       photoProfile.regenInterval > 0 &&
@@ -19025,6 +19049,105 @@ export function performRitualBuyFourthName(prev: TobGameState, npcId: string): T
     'water'
   );
   unlockFourthName(state, `${npcPrev.name} whispers the Fourth Sultan’s suppressed override name!`, 'bought');
+  state.pendingAudio.push('mutation');
+  return state;
+}
+
+/** Deeds a trial counts, done anywhere in the run (the trial counts from its baseline). */
+function getArtDeedCount(state: TobGameState, q: Pick<TobQuest, 'artId' | 'homeX' | 'homeY'>): number {
+  const art = getArt(q.artId ?? '');
+  if (!art) return 0;
+  const done = state.quests.filter((x) => x.contract && x.completed);
+  switch (art.trial.deed) {
+    case 'town_contracts':
+      return done.filter((x) => x.homeX === q.homeX && x.homeY === q.homeY).length;
+    case 'deliveries':
+      return done.filter((x) => x.kind === 'deliver').length;
+    case 'water_bonds':
+      return state.waterBondCount ?? 0;
+    case 'feud_aid':
+      return Object.values(state.feudAid ?? {}).reduce((a, b) => a + b, 0);
+  }
+}
+
+export interface ArtOffer {
+  art: ArtDef;
+  /** ask: set the trial; trial: under way; learn: trial done, can be taught; known: already taught. */
+  status: 'ask' | 'trial' | 'learn' | 'known';
+  /** Why it cannot be chosen now, or null. */
+  bar: string | null;
+  trial?: TobQuest;
+}
+
+/** The arts this person teaches and where the pilgrim stands with each. Render-safe: no RNG, no `nextId`. */
+export function getArtOffersFrom(state: TobGameState, npc: TobActor): ArtOffer[] {
+  if (state.viewMode !== 'local' || state.depth !== 0) return [];
+  const town = state.overworld[owIdxOf(state.owX, state.owY)];
+  if (town?.biome !== 'settlement') return [];
+  const arts = getArtsTaughtBy(resolveSettlementId(town), npc.name, isTownElder(state, npc));
+  return arts.map((art) => {
+    if (hasArt(state.player, art.id)) return { art, status: 'known', bar: 'You know it' };
+    const trial = state.quests.find((q) => q.kind === 'trial' && q.artId === art.id);
+    const standingBar = getArtStandingBar(art, state.factionRep, (f) => getFactionDisplayName(f, state.sultans));
+    const notSib = !npc.waterRitualDone ? 'Share water first' : isHostileToPlayer(state, npc) ? 'They will not teach you' : null;
+    if (!trial) return { art, status: 'ask', bar: notSib ?? standingBar };
+    if (!trial.completed) return { art, status: 'trial', bar: `Trial ${trial.progress}/${trial.targetCount}`, trial };
+    const cannotPay = (state.factionRep[npc.faction] ?? 0) < art.price ? `Needs ${art.price} rep` : null;
+    return { art, status: 'learn', bar: notSib ?? standingBar ?? cannotPay, trial };
+  });
+}
+
+/** A master sets the trial for their art. */
+export function performAskForTrial(prev: TobGameState, npcId: string, artId: ArtId): TobGameState {
+  if (prev.gameOver) return prev;
+  const npcPrev = prev.enemies.find((e) => e.id === npcId);
+  const offer = npcPrev ? getArtOffersFrom(prev, npcPrev).find((o) => o.art.id === artId) : undefined;
+  if (!npcPrev || !offer || offer.status !== 'ask' || offer.bar) return prev;
+  const state = cloneForMutation(prev);
+  const npc = state.enemies.find((e) => e.id === npcId)!;
+  const { art } = offer;
+  const base: Pick<TobQuest, 'artId' | 'homeX' | 'homeY'> = { artId: art.id, homeX: state.owX, homeY: state.owY };
+  state.quests = [
+    ...state.quests,
+    {
+      id: `trial-${art.id}`,
+      title: `Trial: ${art.name}`,
+      giver: npc.name,
+      description: art.trial.ask,
+      kind: 'trial',
+      artId: art.id,
+      targetCount: art.trial.count,
+      progress: 0,
+      baseline: getArtDeedCount(state, base),
+      rewardDrams: 0,
+      rewardXp: 100,
+      rewardRep: 0,
+      completed: false,
+      homeX: state.owX,
+      homeY: state.owY,
+    } as TobQuest,
+  ];
+  npc.npcQuote = `${art.quote} ${art.trial.ask}`;
+  pushLog(state, `${npc.name} sets you a trial before teaching ${art.name}: ${art.trial.ask}`, 'mutation');
+  return state;
+}
+
+/** A master teaches their art, once the trial is done. Paid in their people's standing. */
+export function performLearnArt(prev: TobGameState, npcId: string, artId: ArtId): TobGameState {
+  if (prev.gameOver) return prev;
+  const npcPrev = prev.enemies.find((e) => e.id === npcId);
+  const offer = npcPrev ? getArtOffersFrom(prev, npcPrev).find((o) => o.art.id === artId) : undefined;
+  if (!npcPrev || !offer || offer.status !== 'learn' || offer.bar) return prev;
+  const state = cloneForMutation(prev);
+  const { art } = offer;
+  state.factionRep[npcPrev.faction] = (state.factionRep[npcPrev.faction] ?? 0) - art.price;
+  state.player.arts = [...(state.player.arts ?? []), art.id];
+  if (art.id === 'stanching') {
+    state.player.maxHp += 10;
+    state.player.hp += 10;
+  }
+  pushLog(state, `${npcPrev.name} teaches you ${art.name}. ${art.rule} (-${art.price} standing)`, 'mutation');
+  state.recentPopups.push({ x: state.player.x, y: state.player.y, text: `ART: ${art.name.toUpperCase()}`, color: '#fde047' });
   state.pendingAudio.push('mutation');
   return state;
 }
