@@ -46,6 +46,7 @@ import {
   getNextSecretFrom,
   performRitualBuyFourthName,
   getFourthNameRefusal,
+  isHostKin,
   performRitualLearnSkill,
   performRitualRecruit,
   performRitualShareLore,
@@ -170,13 +171,25 @@ export const TobTalkCard: React.FC<Props> = ({ game, npc, applyUpdate, onClose, 
       run: () => applyUpdate((prev) => performFenceStolenGoods(prev, id)),
     });
   }
+  // Quirk batch 6: wearing a host of their own kind, the Fourth Name is asked for as one of theirs, in the
+  // ritual's own slot (a host shares no water).
+  const hostName = isHostKin(game, npc) ? getFourthNameRefusal(game, npc) : 'Not now';
   main.push(
-    npc.waterRitualDone
+    hostName !== 'Not now'
+      ? {
+          key: 'name',
+          label: 'Ask for the Fourth Name, as one of their own',
+          note: `-${FOURTH_NAME_PRICE.drams} dr (yours), -${FOURTH_NAME_PRICE.zealotRep} Zealots`,
+          bar: hostName,
+          color: '#fde047',
+          run: () => applyUpdate((prev) => performRitualBuyFourthName(prev, id)),
+        }
+      : npc.waterRitualDone
       ? { key: 'ritual', label: 'The ritual’s gifts…', note: `Rep ${rep >= 0 ? '+' : ''}${rep}`, color: '#38bdf8', run: () => setView('ritual') }
       : {
           key: 'ritual',
           label: `Share the Water Ritual (${proto.liquidLabel})`,
-          bar: oathbroken ? 'No one in Tob shares water with an Oathbreaker' : null,
+          bar: npc.bondBroken ? 'They will never pour for you again' : oathbroken ? 'No one in Tob shares water with an Oathbreaker' : null,
           color: '#38bdf8',
           run: () => applyUpdate((prev) => performWaterRitual(prev, id)),
         }

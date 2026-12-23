@@ -193,8 +193,10 @@ const ROUTES: Record<string, (seed: string) => Outcome> = {
     for (let i = 0; i < 800; i++) {
       const c = bot.s.enemies.find((e) => e.id === carrier.id);
       if (!c) break;
-      const next = Math.max(Math.abs(c.x - bot.s.player.x), Math.abs(c.y - bot.s.player.y)) <= 1 ? c : trueStep(bot, c.x, c.y);
-      if (next) bot.act((s) => E.performMoveOrAttack(s, next.x - s.player.x, next.y - s.player.y));
+      const adjacent = Math.max(Math.abs(c.x - bot.s.player.x), Math.abs(c.y - bot.s.player.y)) <= 1;
+      const next = adjacent ? c : trueStep(bot, c.x, c.y);
+      // A peaceful carrier only talks when bumped: strike it on purpose (Ctrl + direction).
+      if (next) bot.act((s) => E.performMoveOrAttack(s, next.x - s.player.x, next.y - s.player.y, adjacent));
       else bot.act(E.performWait);
     }
     if (bot.s.enemies.some((e) => e.id === carrier.id)) return `${carrier.name} still alive`;

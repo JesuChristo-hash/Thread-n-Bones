@@ -70,6 +70,7 @@ export const ALL_TILE_FEATURES: readonly TileFeature[] = [
   'stall',
   'torch',
   'standing_stone',
+  'conduit',
   'witchwood_tree',
   'glowcap_patch',
   'brine_crust',
@@ -946,7 +947,25 @@ const CONTAINER_SPRITES: Record<'chest' | 'locker' | 'scav_pack' | 'urn' | 'shel
 
 export const CONTAINER_SPRITE_IDS = Object.keys(CONTAINER_SPRITES) as Array<keyof typeof CONTAINER_SPRITES>;
 
-const FURNITURE_SPRITES: Record<'bed' | 'table' | 'hearth' | 'workbench' | 'stall' | 'torch' | 'standing_stone', StampSpec> = {
+const FURNITURE_SPRITES: Record<'bed' | 'table' | 'hearth' | 'workbench' | 'stall' | 'torch' | 'standing_stone' | 'conduit', StampSpec> = {
+  conduit: {
+    halo: true,
+    palette: { 1: '#334155', 2: '#94a3b8', 3: '#e2e8f0', 4: '#fde047', 5: '#f59e0b' },
+    grid: [
+      '....22222222....',
+      '...2133333312...',
+      '...2134444312...',
+      '...2145555412...',
+      '...2134444312...',
+      '...2133333312...',
+      '...2134444312...',
+      '...2145555412...',
+      '...2134444312...',
+      '...2133333312...',
+      '..221111111122..',
+      '..222222222222..',
+    ],
+  },
   bed: {
     halo: true,
     palette: { 1: '#6e421e', 2: '#a16735', 3: '#e7e2d3', 4: '#1d6b78', 5: '#2d9cb0' },
@@ -2562,7 +2581,8 @@ function rasterizeTileCanvas(
       feat === 'workbench' ||
       feat === 'stall' ||
       feat === 'torch' ||
-      feat === 'standing_stone'
+      feat === 'standing_stone' ||
+      feat === 'conduit'
     ) {
       drawStamp(ctx, FURNITURE_SPRITES[feat], isVisible);
     } else {

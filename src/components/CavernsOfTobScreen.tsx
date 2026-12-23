@@ -247,6 +247,11 @@ import {
   getTradeStock,
   getTradeTerms,
   getTownFence,
+  getLiftRefusal,
+  getLiftOdds,
+  getRoutineOf,
+  isAtWork,
+  performLift,
   getMerchantRestockIn,
   canBarterWith,
   quoteBarterTrade,
@@ -1125,7 +1130,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
   const kc = (action: string) => keyForAction(keymap, action).toUpperCase();
   const [autoAttacking, setAutoAttacking] = useState(false);
   const [altOverlay, setAltOverlay] = useState(false);
-  const [targetingVerb, setTargetingVerb] = useState<'charge' | 'juke' | 'disarm' | 'dig' | null>(null);
+  const [targetingVerb, setTargetingVerb] = useState<'charge' | 'juke' | 'disarm' | 'dig' | 'lift' | null>(null);
   // Phase 22: held-key cadence. Repeats wait for HELD_KEY_STEP_MS and for the last step to reach the screen.
   const heldKeyAtRef = useRef(0);
   const heldKeyBusyRef = useRef(false);
@@ -2265,6 +2270,14 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         return;
       }
 
+      // Quirk batch 6: Lift, then a direction: pick the pocket of whoever stands there.
+      if ((e.key === '=' || e.key === '+') && !e.ctrlKey && game.viewMode === 'local') {
+        e.preventDefault();
+        setLookCursor(null);
+        setTargetingVerb((v) => (v === 'lift' ? null : 'lift'));
+        return;
+      }
+
       if (e.key === 'l' || e.key === 'L') {
         e.preventDefault();
         setTargetingAbility(null);
@@ -2346,6 +2359,9 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         } else if (targetingVerb === 'dig') {
           setTargetingVerb(null);
           applyUpdate((prev) => performMoveOrAttack(prev, dx, dy, true));
+        } else if (targetingVerb === 'lift') {
+          setTargetingVerb(null);
+          applyUpdate((prev) => performLift(prev, dx, dy));
         } else if (lookCursor) {
           setLookCursor((cur) =>
             cur
@@ -2777,6 +2793,18 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         ctx.fillRect(px + TILE_W - 5, py + TILE_H - 5, 4, 4);
         ctx.fillStyle = '#d4a64a';
         ctx.fillRect(px + TILE_W - 4, py + TILE_H - 4, 2, 2);
+      }
+
+      if (enemy.asleep) {
+        ctx.save();
+        ctx.fillStyle = '#05080c';
+        ctx.fillRect(px + TILE_W - 8, py, 8, 9);
+        ctx.fillStyle = '#c7d2fe';
+        ctx.font = 'bold 9px "DejaVu Sans Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.fillText('z', px + TILE_W - 4, py);
+        ctx.restore();
       }
 
       if ((enemy.forceBubbleTurns ?? 0) > 0) {
@@ -5099,6 +5127,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
       if (targetingVerb === 'charge') return { verb: 'CHARGE', detail: '+2PV', go: 'Charge', min: 2, max: 5, square: true };
       if (targetingVerb === 'juke') return { verb: 'JUKE', detail: 'Press a direction', go: '' };
       if (targetingVerb === 'dig') return { verb: 'DIG', detail: 'Press a direction to dig, smash or force-attack', go: '' };
+      if (targetingVerb === 'lift') return { verb: 'LIFT', detail: 'Press a direction to pick a pocket', go: '' };
       return null;
     })();
     if (!aim) return null;
@@ -5737,6 +5766,20 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                       {featureRow('Mutations', mutations.join(', '), '#e879f9')}
                       {featureRow('Implants', implants.join(', '), '#67e8f9')}
                       {featureRow('Severed', severed.join(', '), '#fca5a5')}
+                      {(() => {
+                        // Quirk batch 6: what they are about, and the odds of a lift, all render-safe.
+                        const about = a.asleep
+                          ? 'Asleep'
+                          : isAtWork(game, a)
+                            ? 'At work, head down'
+                            : hostile && !a.isBoss
+                              ? a.aiState === 'hunting' || a.hp < a.maxHp ? 'Has seen you' : 'Has not noticed you'
+                              : getRoutineOf(game, a) === 'sleep'
+                                ? 'Bound for bed'
+                                : '';
+                        const lift = getLiftRefusal(game, a) ? '' : `lift ${Math.round(getLiftOdds(game, a) * 100)}% [${kc('=')}]`;
+                        return featureRow('Aware', [about, lift].filter(Boolean).join(' · '), '#a5f3fc');
+                      })()}
                     </div>
                     <div className="text-[10px] italic text-[#9ec2cb] border-t border-[#183942] pt-1.5 mt-1 leading-snug">
                       {getCreatureLore(a.name, a.faction, a.isMerchant)}

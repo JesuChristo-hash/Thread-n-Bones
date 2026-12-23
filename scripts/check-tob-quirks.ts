@@ -14,6 +14,11 @@ import { getCurriculum, getKnownSchematics, getSkillLessonPrice, getTeachTrees, 
 import { getBlueprintCost } from '../src/utils/tob/tobArtifacts';
 import { ARTS, getArtsTaughtBy, type ArtId } from '../src/utils/tob/tobArts';
 import { ACID_WALL_DAMAGE, getFencePrice, survivesAcid, STEAM_TURNS, WATER_CALM_TURNS, WATER_INSULT_REP } from '../src/utils/tob/tobCollisions';
+import {
+  BOND_BREAK_REP, DARK_SPOT_RANGE, DISTRACTED_SPOT_RANGE, EYELESS_SPOT_RANGE, PURSE_CAP, SPOT_RANGE,
+  dealArchiveRubbings, dealSleepSpots, getLiftChance, getRoutine, getSpotRange, isQuietMissile, spreadNoise,
+} from '../src/utils/tob/tobStealth';
+import { ACT2_QUEST_ID, ACT2_STEP } from '../src/utils/tob/tobQuests';
 
 let passed = 0;
 function check(name: string, ok: boolean, detail = ''): void {
@@ -786,6 +791,373 @@ const acidPhial = (s: E.TobGameState, id: string) => ({ ...E.makeVesselItem({ ne
     const withArt = run(dressed(true));
     check(`Rustless Hand: no rust from ${name}`, rustedCount(withArt) === 0 && (rustedCount(without) > 0 || metal(without).length === 0), `${rustedCount(without)} without the art`);
   }
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Batch 6: noticing, town routines, lifting, and the Act I/II routes they open.
+// ---------------------------------------------------------------------------------------------------------
+/** The turn at which day `day` (1-based) reads `hour`:00. Turn 1 is Day 1 08:00. */
+const turnAt = (day: number, hour: number) => (day - 1) * 1200 + hour * 50 - 400 + 1;
+const act2At = (progress: number): E.TobQuest => ({
+  id: ACT2_QUEST_ID, title: 'The Souring Tide', giver: 'Elder Mehmed', description: '', kind: 'act2',
+  targetCount: ACT2_STEP.DONE, progress, rewardDrams: 0, rewardXp: 0, completed: false,
+});
+const near = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+/** Clears a rectangle round the pilgrim (dx -r..+far, dy -r..+r) to bare floor. */
+function clearAround(s: E.TobGameState, r: number, far: number): E.TobGameState {
+  const { w } = E.getMapDims(s);
+  const { x: px, y: py } = s.player;
+  const tiles = s.tiles.map((t, i) => {
+    const x = i % w, y = Math.floor(i / w);
+    return x >= px - r && x <= px + far && Math.abs(y - py) <= r
+      ? { ...t, kind: 'floor', liquid: null, feature: undefined, container: undefined, fireTurns: 0, steamTurns: 0 }
+      : t;
+  }) as E.TileCell[];
+  return { ...s, tiles, groundItems: [] };
+}
+
+// Noticing: the rules.
+{
+  check('a creature picks you out at 9 in the light', getSpotRange({ faction: 'beasts', dark: false, lit: false }) === SPOT_RANGE);
+  check('...at 5 in the dark, with no light on you', getSpotRange({ faction: 'beasts', dark: true, lit: false }) === DARK_SPOT_RANGE);
+  check('...carry a light and the dark hides nothing', getSpotRange({ faction: 'beasts', dark: true, lit: true }) === SPOT_RANGE);
+  check('...machines see as well in the dark', getSpotRange({ faction: 'robots', dark: true, lit: false }) === SPOT_RANGE);
+  check('...an ooze feels for you at 3, light or dark', getSpotRange({ faction: 'oozes', dark: false, lit: true }) === EYELESS_SPOT_RANGE && getSpotRange({ faction: 'oozes', dark: true, lit: false }) === EYELESS_SPOT_RANGE);
+  check('...someone at their work at 3', getSpotRange({ faction: 'merchants', dark: false, lit: true, distracted: true }) === DISTRACTED_SPOT_RANGE);
+  check('bows, slings and darts are quiet; guns are not', isQuietMissile('Short Bow') && isQuietMissile('Hunter Sling') && !isQuietMissile('Issachar Rifle') && !isQuietMissile('Laser Pistol'));
+  // A 9x5 room cut by a wall at x=4; once with no gap, once with a doorway at (4,2).
+  const wall = new Set([4, 13, 22, 31, 40]);
+  const shut = spreadNoise(9, 5, 1, 2, 8, (i) => !wall.has(i));
+  const open = spreadNoise(9, 5, 1, 2, 8, (i) => !wall.has(i) || i === 22);
+  check('noise never passes a wall', shut.has(2 * 9 + 3) && !shut.has(2 * 9 + 5));
+  check('...but goes round through an open door, by walking distance', open.get(2 * 9 + 5) === 4, `${open.get(2 * 9 + 5)}`);
+}
+
+// Noticing in play: an unhurt beast seven tiles off, in the wild, by night.
+{
+  const s0 = E.createInitialTobState('QUIRKS-B6', { ...E.DEFAULT_BUILD, playMode: 'roleplay' });
+  const wildTile = s0.overworld.find((o) => o.biome !== 'settlement' && !o.landmarkId)!;
+  const wild = E.performEnterZone({ ...s0, viewMode: 'overworld', owX: wildTile.x, owY: wildTile.y } as E.TobGameState);
+  const base = clearAround({ ...wild, enemies: [] }, 3, 9);
+  const proto = s0.enemies.find((e) => !e.isMerchant)!;
+  const { x: px, y: py } = base.player;
+  const beast: E.TobActor = {
+    ...proto, id: 'skulk', name: 'Dune Skitter', faction: 'beasts', isMerchant: false, npcService: undefined, isLegendary: false,
+    aiState: 'idle', provoked: false, x: px + 7, y: py, hp: 30, maxHp: 30, quickness: 100, energy: 0, inventory: [],
+  };
+  const at = (turn: number, extra: Partial<E.TobGameState> = {}, foe: Partial<E.TobActor> = {}) =>
+    E.performWait({ ...base, turn, enemies: [{ ...beast, ...foe }], ...extra });
+  const hunting = (s: E.TobGameState) => s.enemies.find((e) => e.id === 'skulk')?.aiState === 'hunting';
+  check('the beast is hostile to begin with', E.isHostileToPlayer(base, beast));
+  const night = turnAt(2, 1);
+  check('by night a beast 7 off does not pick out a pilgrim with no light', !hunting(at(night)) && E.isPilgrimInShadow({ ...base, turn: night }));
+  check('...carrying a light, it does', hunting(at(night, { player: { ...base.player, lightTurns: 40 } })));
+  check('...and by day there is nowhere to hide', hunting(at(turnAt(2, 12))));
+  check('...and a hurt creature looks for whoever hurt it', hunting(at(night, {}, { hp: 29 })));
+  check('a creature already hunting keeps you in sight', hunting(at(night, {}, { aiState: 'hunting', lastSeenPlayer: { x: px, y: py } })));
+}
+
+// Town routines.
+{
+  const sleepers = ['Goatherd Pell', 'Elder Mehmed', 'Brine-Curer Soraya', 'Lens-Grinder Miri', 'Tinker-Adept Yael'];
+  check('at 2 in the morning everyone is abed', sleepers.every((n) => getRoutine('S', n, turnAt(2, 2)) === 'sleep'));
+  check('...at noon nobody is', sleepers.every((n) => getRoutine('S', n, turnAt(2, 12)) !== 'sleep'));
+  const dealt = dealSleepSpots([30, 10, 20], ['c', 'a', 'b', 'd']);
+  check('beds are dealt by town index, one each', dealt.get('a') === 10 && dealt.get('b') === 20 && dealt.get('c') === 30 && !dealt.has('d'));
+
+  const town = townOf('oakhaven');
+  const { w } = town;
+  const folkOf = (s: E.TobGameState) => s.enemies.filter((e) => e.isMerchant && !e.isFollower);
+  let n = E.performWait({ ...town.s, turn: turnAt(2, 2), routineZoneKey: undefined });
+  const asleep = folkOf(n).filter((e) => e.asleep);
+  check('arriving at 2 in the morning, the town is abed', asleep.length >= Math.ceil(folkOf(n).length / 2), `${asleep.length}/${folkOf(n).length}`);
+  check('...no two on one pillow', new Set(asleep.map((e) => `${e.x},${e.y}`)).size === asleep.length);
+  const besideFitting = (e: E.TobActor) => {
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++) {
+        const t = n.tiles[(e.y + dy) * w + e.x + dx];
+        if (t && t.kind === 'furniture' && (t.feature === 'bed' || t.feature === 'hearth')) return true;
+      }
+    return e.post === e.y * w + e.x;
+  };
+  check('...each beside a bed or a hearth (or at their post, if none is left)', asleep.every(besideFitting));
+  const morning = E.performWait({ ...n, turn: turnAt(3, 10), routineZoneKey: undefined });
+  check('by mid-morning they are back at their posts', folkOf(morning).every((e) => e.post === e.y * w + e.x));
+  // At dusk they walk to bed themselves.
+  let walk: E.TobGameState = { ...morning, turn: turnAt(3, 20) + 30 };
+  const from = new Map(folkOf(walk).map((e) => [e.id, `${e.x},${e.y}`]));
+  for (let i = 0; i < 180; i++) walk = E.performWait(walk);
+  const walked = folkOf(walk).filter((e) => e.asleep && from.get(e.id) !== `${e.x},${e.y}`);
+  check('...and at night walk to bed on their own feet', walked.length >= 1, `${walked.length} walked`);
+
+  // A bump wakes a sleeper gently.
+  const sleeper = asleep.find((e) => !E.isTownElder(n, e))!;
+  const spot = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]].find(([dx, dy]) => {
+    const t = n.tiles[(sleeper.y + dy) * w + sleeper.x + dx];
+    return t && E.isWalkableTile(t.kind) && !n.enemies.some((e) => e.x === sleeper.x + dx && e.y === sleeper.y + dy);
+  })!;
+  const by = { ...n, player: { ...n.player, x: sleeper.x + spot[0], y: sleeper.y + spot[1] } };
+  const crimes = E.getCrimeRecord(by);
+  const woke = E.performMoveOrAttack(by, -spot[0], -spot[1]);
+  const after = woke.enemies.find((e) => e.id === sleeper.id)!;
+  check('a bump wakes a sleeper gently: the talk card opens, no grudge, no crime',
+    woke.activeTalkNpcId === sleeper.id && !after.asleep && !after.provoked && E.getCrimeRecord(woke).assaults === crimes.assaults &&
+      woke.logs.some((l) => /startles awake/.test(l.text)));
+
+  // Sleepers see nothing: a theft at the bedside goes unwitnessed.
+  const alone = (s: E.TobGameState, awake: boolean) => ({
+    ...s,
+    enemies: s.enemies.map((e) => (e.id === sleeper.id ? { ...e, asleep: !awake, wokeUntil: awake ? s.turn + 500 : undefined } : { ...e, x: 1 + (e.x % 3), y: 1 + (e.y % 3) })),
+    groundItems: [{ ...make(s, /Iron|Bronze|Steel/), id: 'bedside', x: s.player.x, y: s.player.y, ownerFaction: 'merchants' as E.FactionId, ownerLabel: 'Oakhaven' }],
+  });
+  const quiet = E.performPickup(E.performPickup(alone(by, false)));
+  check('a theft beside a sleeper goes unseen', quiet.player.inventory.some((it) => it.id === 'bedside') && !quiet.enemies.find((e) => e.id === sleeper.id)?.provoked && E.getCrimeRecord(quiet).thefts === crimes.thefts);
+  const seen = E.performPickup(E.performPickup(alone(by, true)));
+  check('...the same theft beside them awake does not', Boolean(seen.enemies.find((e) => e.id === sleeper.id)?.provoked));
+}
+
+// Lifting.
+{
+  const town = townOf('oakhaven');
+  const fence = E.getTownFence(town.s)!;
+  const mark = town.s.enemies.find((e) => e.isMerchant && e.faction === 'merchants' && !e.npcService && !E.isTownElder(town.s, e) && e.id !== fence.id)!;
+  const base0 = emptyYard(town, [mark]);
+  const { x: px, y: py } = base0.player;
+  const { w } = town;
+  const dagger = { ...make(base0, /Iron|Bronze|Steel/), id: 'pocket-knife' };
+  const put = (s: E.TobGameState, patch: Partial<E.TobActor>, agi?: number, turn = turnAt(2, 18)): E.TobGameState => ({
+    ...s,
+    turn,
+    enemies: s.enemies.map((e) => (e.id === mark.id ? { ...e, x: px + 1, y: py, post: py * w + px + 1, asleep: false, wokeUntil: undefined, ...patch } : e)),
+    player: agi === undefined ? s.player : { ...s.player, attrs: { ...s.player.attrs, agi } },
+  });
+  const m = (s: E.TobGameState) => s.enemies.find((e) => e.id === mark.id)!;
+  const base = put(base0, { inventory: [dagger], waterDrams: 30, purseLifted: false });
+
+  check('a companion\'s pocket is not picked', /companion/.test(E.getLiftRefusal(base, { ...m(base), isFollower: true }) ?? ''));
+  check('...nor a boss\'s', Boolean(E.getLiftRefusal(base, { ...m(base), isBoss: true })));
+  check('...a hound carries its prize in its jaws', /jaws/.test(E.getLiftRefusal(base, { ...m(base), faction: 'beasts', isMerchant: false, inventory: [{ ...dagger, questId: 'q' }] }) ?? ''));
+  check('...and a hostile that has seen you is out of reach', Boolean(E.getLiftRefusal(base, { ...m(base), isMerchant: false, faction: 'beasts', provoked: true, aiState: 'hunting' })));
+  check('...but an unaware one is not', E.getLiftRefusal(base, { ...m(base), isMerchant: false, faction: 'apes', provoked: true, aiState: 'idle' }) === null);
+  const awake = E.getLiftOdds(base, m(base));
+  const asleepOdds = E.getLiftOdds(base, { ...m(base), asleep: true });
+  check('a sleeper is far easier to lift from', asleepOdds - awake >= 0.3, `${awake.toFixed(2)} -> ${asleepOdds.toFixed(2)}`);
+  check('the dark helps the hand, and extra hands help more', getLiftChance({ agi: 18, wil: 18, level: 1, dark: true }) > getLiftChance({ agi: 18, wil: 18, level: 1 }) &&
+    getLiftChance({ agi: 18, wil: 18, level: 1, extraHands: 2 }) > getLiftChance({ agi: 18, wil: 18, level: 1 }));
+  check('render-safe: asking the odds draws no roll', (() => { const r = base.rngState; E.getLiftOdds(base, m(base)); E.getLiftRefusal(base, m(base)); return base.rngState === r; })());
+
+  // Clean lifts: from the pocket and the purse, never the shelves.
+  let c = put(base, {}, 60);
+  const shelf = (m(c).shopStock ?? []).length;
+  const drams0 = c.player.waterDrams;
+  // One roll per act: at 95% a botch is still possible, so each attempt takes the first roll that lands clean.
+  const cleanLift = (st: E.TobGameState) => {
+    for (let k = 0; k < 20; k++) {
+      const r = E.performLift(put({ ...st, rngState: st.rngState + k * 7919 }, {}, 60), 1, 0);
+      if (!m(r).provoked) return r;
+    }
+    return E.performLift(put(st, {}, 60), 1, 0);
+  };
+  for (let i = 0; i < 12 && !m(c).provoked && (m(c).inventory.length > 0 || !m(c).purseLifted); i++) c = cleanLift(c);
+  const lifted = c.player.inventory.find((it) => it.id === 'pocket-knife');
+  check('a clean lift takes from their own pocket, marked as theirs', lifted?.stolenFrom === 'merchants' && !m(c).provoked, c.logs.slice(-4).map((l) => l.text).join(' | '));
+  check('...and a slice of the purse, once', c.player.waterDrams - drams0 > 0 && c.player.waterDrams - drams0 <= PURSE_CAP && Boolean(m(c).purseLifted), `${c.player.waterDrams - drams0}`);
+  check('...and never the stall\'s shelves', (m(c).shopStock ?? []).length === shelf);
+  check('...and nobody calls it a crime', E.getCrimeRecord(c).thefts === E.getCrimeRecord(base).thefts);
+
+  // A botch: caught in the act, with the room hearing it.
+  const sleeperNear = town.s.enemies.find((e) => e.isMerchant && e.id !== mark.id && e.id !== fence.id && !E.isTownElder(town.s, e))!;
+  const botchBase = {
+    ...put(base, {}, 1, turnAt(2, 18)),
+  };
+  const withSleeper = { ...botchBase, enemies: botchBase.enemies.map((e) => (e.id === sleeperNear.id ? { ...e, x: px - 2, y: py, asleep: true, post: py * w + px - 2 } : e)) };
+  let b = withSleeper;
+  for (let i = 0; i < 6 && !m(b).provoked; i++) b = E.performLift({ ...b, enemies: b.enemies.map((e) => (e.id === sleeperNear.id ? { ...e, asleep: true } : e)) }, 1, 0);
+  check('a botched lift turns the mark and is a theft on your record', Boolean(m(b).provoked) && E.getCrimeRecord(b).thefts === E.getCrimeRecord(base).thefts + 1);
+  check('...and wakes a sleeper close by', b.enemies.find((e) => e.id === sleeperNear.id)?.asleep === false);
+  const plainDrop = (base.factionRep.merchants ?? 0) - (b.factionRep.merchants ?? 0);
+
+  // bond-break-no-refarm: a water-sib who catches your hand never pours again, and the tally stays put.
+  const sibBase: E.TobGameState = { ...put(base, { waterRitualDone: true }, 1, turnAt(2, 18)), waterBondCount: 1 };
+  let sb = sibBase;
+  for (let i = 0; i < 6 && !m(sb).provoked; i++) sb = E.performLift(sb, 1, 0);
+  const sib = m(sb);
+  const sibDrop = (sibBase.factionRep.merchants ?? 0) - (sb.factionRep.merchants ?? 0);
+  check('a water-sib who catches your hand breaks the bond for good', Boolean(sib.bondBroken) && !sib.waterRitualDone && sibDrop - plainDrop === BOND_BREAK_REP, `${sibDrop} vs ${plainDrop}`);
+  check('...and waterBondCount keeps its tally', sb.waterBondCount === 1);
+  const forgiven = { ...sb, enemies: sb.enemies.map((e) => (e.id === mark.id ? { ...e, provoked: false, aiState: 'idle' as const } : e)), player: { ...sb.player, waterDrams: 40 } };
+  const again = E.performWaterRitual(forgiven, mark.id);
+  check('bond-break-no-refarm: forgiven or not, they will not drink with you again', !m(again).waterRitualDone && again.waterBondCount === 1 && again.logs.some((l) => /never pour/.test(l.text)));
+
+  // The liturgy strip: lifted off a water-sib while Act II asks for the name.
+  const lit0 = { ...put(base, { waterRitualDone: true, inventory: [], waterDrams: 0 }, 60), quests: [...base.quests, act2At(ACT2_STEP.NAME)] };
+  let ls = lit0;
+  for (let i = 0; i < 6 && !ls.fourthNameKnown; i++) ls = cleanLift(ls);
+  check('burglarize-fourth-name: the liturgy strip lifted off a water-sib gives the Fourth Name', Boolean(ls.fourthNameKnown) && ls.fourthNamePath === 'stolen' && !m(ls).provoked);
+  const notYet = E.performLift({ ...lit0, quests: base.quests }, 1, 0);
+  check('...and no strip is carried before Act II asks for it', !notYet.player.inventory.some((it) => it.id === 'act2-liturgy-strip'));
+}
+
+// The Fourth Name bought through a warden's face (host-buy-fourth-name).
+{
+  const town = townOf('oakhaven');
+  const hostNpc = town.s.enemies.find((e) => /Warden/.test(e.name) && !e.isMerchant)!;
+  const seller = town.s.enemies.find((e) => e.isMerchant && e.faction === 'merchants' && !e.npcService && !E.isTownElder(town.s, e))!;
+  let s = emptyYard(town, [hostNpc, seller]);
+  const { x: px, y: py } = s.player;
+  s = {
+    ...s,
+    quests: [...s.quests, act2At(ACT2_STEP.NAME)],
+    factionRep: { ...s.factionRep, merchants: -150 },
+    enemies: s.enemies.map((e) => (e.id === hostNpc.id ? { ...e, x: px + 2, y: py } : e.id === seller.id ? { ...e, x: px + 2, y: py + 1, post: (py + 1) * town.w + px + 2 } : e)),
+    player: {
+      ...s.player,
+      waterDrams: 120,
+      mutations: [...s.player.mutations, 'domination'],
+      mutationRanks: { ...(s.player.mutationRanks ?? {}), domination: 10 },
+      abilities: [...s.player.abilities, { id: 'domination', cooldownLeft: 0, charges: 0, maxCharges: 0, rechargeCounter: 0 }],
+    },
+  };
+  const sellerOf = (t: E.TobGameState) => t.enemies.find((e) => e.id === seller.id)!;
+  check('as yourself, a stranger who hates you will not sell the Name', E.getFourthNameRefusal(s, sellerOf(s)) === 'Not now');
+  let d = s;
+  for (let k = 0; k < 40 && !d.domination; k++) d = E.performUseAbility({ ...s, rngState: s.rngState + k * 7919 }, 'domination', px + 2, py);
+  check('...in a warden\'s body, one of their own may ask', Boolean(d.domination) && E.isHostKin(d, sellerOf(d)) && E.getFourthNameRefusal(d, sellerOf(d)) === null, `${E.getFourthNameRefusal(d, sellerOf(d))}`);
+  const zealots = d.factionRep.zealots ?? 0;
+  const bought = E.performRitualBuyFourthName(d, seller.id);
+  check('...and buys it with the pilgrim\'s own water, at the Zealots\' cost', Boolean(bought.fourthNameKnown) && E.getOriginalBody(bought)?.waterDrams === 120 - 80 &&
+    (bought.factionRep.zealots ?? 0) === zealots - 100);
+}
+
+// Act I: archive rubbings (rubbings-three-towns).
+{
+  for (const seed of ['RUB-1', 'RUB-2', 'QUIRKS-B5']) {
+    const s0 = E.createInitialTobState(seed);
+    const towns = s0.overworld.filter((t) => t.biome === 'settlement').map((t) => `${t.x},${t.y}`);
+    const tombs = s0.sultans.filter((x) => x.historicSiteCoords).map((x) => x.index);
+    const deal = dealArchiveRubbings(seed, towns, tombs);
+    const names = [...deal.values()];
+    check(`${seed}: three archives, three different tomb names`, names.length === Math.min(3, towns.length) && new Set(names).size === names.length && names.every((i) => tombs.includes(i)), names.join(','));
+  }
+  const found: number[] = [];
+  let carried: E.TobGameState | null = null;
+  const allTowns = E.createInitialTobState('QUIRKS-B5').overworld.filter((o) => o.biome === 'settlement').map((o) => o.settlementId!);
+  for (const t of allTowns) {
+    const town = townOf(t);
+    const s = E.performWait(town.s);
+    const store = s.tiles.findIndex((c) => c.container?.loot.some((it) => typeof it.rubbingOf === 'number'));
+    const rub = store >= 0 ? s.tiles[store].container!.loot.find((it) => typeof it.rubbingOf === 'number')! : null;
+    if (!rub) continue;
+    found.push(rub.rubbingOf!);
+    check(`${t}: the archive rubbing waits in a guarded store`, Boolean(s.tiles[store].container!.owner && rub.questId), rub.name);
+    if (!carried && rub) {
+      // Break in with nobody about, take it, and the name is known.
+      const x = store % town.w, y = Math.floor(store / town.w);
+      const side = [[1, 0], [-1, 0], [0, 1], [0, -1]].find(([dx, dy]) => E.isWalkableTile(s.tiles[(y + dy) * town.w + x + dx].kind))!;
+      let b: E.TobGameState = { ...s, player: { ...s.player, x: x + side[0], y: y + side[1] }, enemies: s.enemies.map((e) => ({ ...e, x: 1 + (e.x % 3), y: 1 + (e.y % 3) })) };
+      b = E.performMoveOrAttack(b, -side[0], -side[1]);
+      b = E.performMoveOrAttack(b, -side[0], -side[1]);
+      b = E.performTakeFromContainer(b, rub.id);
+      b = E.performWait(b);
+      carried = b;
+      const held = b.player.inventory.find((it) => it.id === rub.id);
+      check('a rubbing taken from a broken store is stolen, and its name is known', held?.stolenFrom === 'merchants' && (b.sultanNames ?? []).includes(rub.rubbingOf!));
+      check('...without the relic\'s pull on the Sultan\'s faction', held?.sultanIdx === undefined);
+    }
+  }
+  check('rubbings-three-towns: three towns, three different names (the fourth town keeps none)', found.length === 3 && new Set(found).size === 3 && allTowns.length === 4, found.join(','));
+}
+
+// Act I: the Cherub's Reaping makes enemies, and a conduit slows it.
+{
+  const s0 = E.createInitialTobState('Q-CHERUB-REAP');
+  const spire = s0.overworld.find((t) => t.landmarkId === 'spindle_spire')!;
+  let s = E.performEnterZone({ ...s0, viewMode: 'overworld', owX: spire.x, owY: spire.y } as E.TobGameState);
+  for (let dep = 1; dep <= 5; dep++) {
+    const { w } = E.getMapDims(s);
+    const at = s.tiles.findIndex((c) => c.kind === 'stairs_down');
+    s = E.performStairs({ ...s, player: { ...s.player, x: at % w, y: Math.floor(at / w) } }, 'down');
+  }
+  const { w } = E.getMapDims(s);
+  const conduitAt = s.tiles.findIndex((c) => c.feature === 'conduit');
+  check('the Cherub\'s stratum hides a conduit, sealed in stone behind one chrome bulkhead', s.conduitPlaced === true && conduitAt >= 0 && (() => {
+    const cx = conduitAt % w, cy = Math.floor(conduitAt / w);
+    const around = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]].map(([dx, dy]) => s.tiles[(cy + dy) * w + cx + dx]);
+    return around.every((t) => t.kind === 'wall') && around.some((t) => t.material === 'chrome');
+  })());
+  check('...and the log says where to dig', s.logs.some((l) => /chrome bulkhead/.test(l.text)));
+
+  const cherub = s.enemies.find((e) => e.isBoss)!;
+  const zealot = s.enemies.find((e) => !e.isBoss && e.faction === cherub.faction) ?? s.enemies.find((e) => !e.isBoss)!;
+  const far = s.tiles.findIndex((c, i) => E.isWalkableTile(c.kind) && near({ x: i % w, y: Math.floor(i / w) }, cherub) > 12);
+  const ring = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]
+    .map(([dx, dy]) => ({ x: cherub.x + dx, y: cherub.y + dy }))
+    .filter((p) => E.isWalkableTile(s.tiles[p.y * w + p.x].kind));
+  const spot = ring[0];
+  const staged = (t: E.TobGameState, extra: Partial<E.TobActor> = {}): E.TobGameState => ({
+    ...t,
+    player: { ...t.player, x: far % w, y: Math.floor(far / w), hp: 999, maxHp: 999 },
+    enemies: t.enemies
+      .filter((e) => e.isBoss || e.id === zealot.id)
+      .map((e) =>
+        e.isBoss
+          ? { ...e, windup: { turn: t.turn - 1, tiles: ring.map((p) => p.y * w + p.x) }, reapCooldown: 0, energy: 100 }
+          : { ...e, x: spot.x, y: spot.y, hp: 400, maxHp: 400, aiState: 'idle' as const, ...extra }
+      ),
+  });
+  const friendsBefore = staged(s);
+  const by = friendsBefore.enemies.find((e) => e.id === zealot.id)!;
+  const boss = friendsBefore.enemies.find((e) => e.isBoss)!;
+  const reaped = E.performWait(friendsBefore);
+  const cut = reaped.enemies.find((e) => e.id === zealot.id)!;
+  const bossAfter = reaped.enemies.find((e) => e.isBoss)!;
+  check('cherub-reap-civil-war: what the Reaping cuts and leaves standing turns on the Cherub',
+    cut.hp < 400 && cut.grudgeId === boss.id && areActorsHostile(cut, bossAfter, reaped.factionRep) && !areActorsHostile(by, boss, friendsBefore.factionRep),
+    `${cut.name} ${cut.hp}/400`);
+  const unhindered = bossAfter.reapCooldown ?? 0;
+
+  // Tear the conduit open from its bulkhead, then the Reaping comes half as often.
+  const cx = conduitAt % w, cy = Math.floor(conduitAt / w);
+  const bulk = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => ({ x: cx + dx, y: cy + dy, dx, dy })).find((p) => s.tiles[p.y * w + p.x].material === 'chrome')!;
+  const tiles = s.tiles.slice();
+  tiles[bulk.y * w + bulk.x] = { ...tiles[bulk.y * w + bulk.x], kind: 'floor', material: undefined };
+  let k = E.performMoveOrAttack({ ...s, tiles, player: { ...s.player, x: bulk.x, y: bulk.y } }, -bulk.dx, -bulk.dy);
+  check('torn open, the conduit is gone', k.conduitBroken === true && k.tiles[conduitAt].feature !== 'conduit');
+  const slowed = E.performWait(staged(k));
+  const slowCd = slowed.enemies.find((e) => e.isBoss)!.reapCooldown ?? 0;
+  check('...and the Reaping comes half as often', slowCd - unhindered === E.CHERUB_REAP_COOLDOWN, `${unhindered} -> ${slowCd}`);
+
+  // The grudge can finish the Cherub, and its death still breaks Act I.
+  let war = staged(s, { grudgeId: cherub.id, aiState: 'hunting', hp: 4000, maxHp: 4000 });
+  war = { ...war, enemies: war.enemies.map((e) => (e.isBoss ? { ...e, hp: 3, windup: null, reapCooldown: 9 } : e)) };
+  for (let i = 0; i < 30 && !war.cherubBroken; i++) war = E.performWait({ ...war, player: { ...war.player, hp: 999 } });
+  check('...and whatever finishes the Cherub, its death breaks Act I', Boolean(war.cherubBroken));
+}
+
+// Act II: reaching into Oxblood (steal-regulator-unaware).
+{
+  const s0 = E.createInitialTobState('QUIRKS-B6', { ...E.DEFAULT_BUILD, playMode: 'roleplay' });
+  const wildTile = s0.overworld.find((o) => o.biome !== 'settlement' && !o.landmarkId)!;
+  const wild = clearAround(E.performEnterZone({ ...s0, viewMode: 'overworld', owX: wildTile.x, owY: wildTile.y } as E.TobGameState), 3, 3);
+  const proto = s0.enemies.find((e) => !e.isMerchant)!;
+  const regulator: E.TobItem = { id: 'act2-regulator', name: 'Chrome-Lined Regulator', kind: 'relic', glyph: '*', color: '#38bdf8', weight: 4, valueDrams: 0, questId: ACT2_QUEST_ID, description: '' };
+  const ooze: E.TobActor = {
+    ...proto, id: 'guardian-act2-regulator', name: 'Oxblood the Rust-Warden (Legendary Caustic Ooze)', faction: 'oozes', isGuardian: true, isMerchant: false,
+    npcService: undefined, aiState: 'idle', provoked: false, x: wild.player.x + 1, y: wild.player.y, hp: 200, maxHp: 200, inventory: [regulator], quickness: 40,
+  };
+  const reach = (s: E.TobGameState) =>
+    E.performLift({ ...s, enemies: [{ ...(s.enemies.find((e) => e.id === ooze.id) ?? ooze), aiState: 'idle' as const }] }, 1, 0);
+  let s: E.TobGameState = { ...wild, enemies: [ooze], player: { ...wild.player, hp: 400, maxHp: 400, attrs: { ...wild.player.attrs, agi: 40 } } };
+  check('Oxblood unaware: no refusal', E.getLiftRefusal(s, ooze) === null);
+  const one = reach(s);
+  const burn = s.player.hp - one.player.hp;
+  check('reaching into Oxblood burns, clean or not', burn >= 3 && burn <= 7, `${burn}`);
+  for (let i = 0; i < 10 && !s.player.inventory.some((it) => it.id === 'act2-regulator'); i++) s = reach(s);
+  const g = s.enemies.find((e) => e.id === ooze.id)!;
+  check('steal-regulator-unaware: the Regulator comes out, its guardian still alive and hostile',
+    s.player.inventory.some((it) => it.id === 'act2-regulator') && g.hp > 0 && E.isHostileToPlayer(s, g));
+  const hound = { ...ooze, id: 'guardian-act2-filter-heart', name: 'Marrowgrin the Chute-Stalker (Legendary Ossuary Hound)', faction: 'beasts' as E.FactionId };
+  check('Marrowgrin keeps the Filter-Heart in its jaws: no pocket to pick', /jaws/.test(E.getLiftRefusal(s, hound) ?? ''));
 }
 
 console.log(`\nQuirks: ${passed} checks passed`);

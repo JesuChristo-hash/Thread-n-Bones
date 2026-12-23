@@ -364,6 +364,8 @@ export interface FactionAwareActor {
   feud?: { waiting?: boolean };
   /** Quirk batch 5: at peace with the player side while it lasts (fresh water poured for a beast). */
   calmTurns?: number;
+  /** Quirk batch 6: an actor this one has a score to settle with, whatever their factions think. */
+  grudgeId?: string;
 }
 
 export function getFactionStanding(
@@ -416,6 +418,8 @@ export function areActorsHostile(
 ): boolean {
   if (actorA.id === actorB.id) return false;
   if (actorA.isDormantBody || actorB.isDormantBody) return false;
+  // A score to settle (the Cherub's Reaping cut them): personal, and stronger than any standing.
+  if ((actorA.grudgeId && actorA.grudgeId === actorB.id) || (actorB.grudgeId && actorB.grudgeId === actorA.id)) return true;
   // Phase 12.3: merchants have no hard-coded immunity toward the player side; standing and
   // provocation decide. Between NPCs, caravaneers stay non-combatants so wildlife does not
   // butcher every peddler before the player arrives.
@@ -479,7 +483,9 @@ export function selectNpcTarget<TActor extends FactionAwareActor, Tile>(
   width: number,
   height: number,
   isOpaqueTileFn: (tile: Tile) => boolean,
-  visionRange = 9
+  visionRange = 9,
+  /** Quirk batch 6: how far this NPC picks out a given candidate (darkness, distraction); default visionRange. */
+  rangeFor?: (cand: TActor) => number
 ): { target: TActor | null; dist: number; seesTarget: boolean } {
   let bestVisible: TActor | null = null;
   let bestVisibleDist = Infinity;
@@ -495,7 +501,7 @@ export function selectNpcTarget<TActor extends FactionAwareActor, Tile>(
       bestNearbyDist = d;
       bestNearby = cand;
     }
-    if (d <= visionRange && d < bestVisibleDist) {
+    if (d <= (rangeFor ? rangeFor(cand) : visionRange) && d < bestVisibleDist) {
       if (hasTileLineOfSight(tiles, width, height, npc.x, npc.y, cand.x, cand.y, isOpaqueTileFn)) {
         bestVisibleDist = d;
         bestVisible = cand;

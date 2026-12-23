@@ -787,6 +787,9 @@ const FEATURE_LORE: Record<string, string[]> = {
     'A standing stone carved with spirals and handprints. Pilgrims leave salt on its shoulder.',
     'An upright stone older than the village, its carvings rubbed soft by generations of palms.',
   ],
+  conduit: [
+    'A chrome conduit thick as a thigh, humming. Gold light pulses through it toward the Cherub’s vault, one beat to each swing of a halberd.',
+  ],
   old_cistern: [
     'The old cistern stair: steps cut down into the dark where the village once kept its water.',
   ],

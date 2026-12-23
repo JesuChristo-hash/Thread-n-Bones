@@ -122,7 +122,9 @@ export function selectCrimeWitnesses<T extends WitnessCandidate>(
   actors: T[],
   scene: CrimeScene,
   isAlreadyHostile: (a: T) => boolean,
-  hasLos: (ax: number, ay: number, bx: number, by: number) => boolean
+  hasLos: (ax: number, ay: number, bx: number, by: number) => boolean,
+  /** Quirk batch 6: how far this witness sees (darkness, work); default WITNESS_RADIUS. */
+  radiusFor?: (a: T) => number
 ): WitnessResult<T> {
   const witnesses: T[] = [];
   const bystanders: T[] = [];
@@ -134,9 +136,10 @@ export function selectCrimeWitnesses<T extends WitnessCandidate>(
     if (!cares) continue;
     const dOff = Math.max(Math.abs(a.x - scene.offenderX), Math.abs(a.y - scene.offenderY));
     const dScene = Math.max(Math.abs(a.x - scene.x), Math.abs(a.y - scene.y));
+    const r = radiusFor ? radiusFor(a) : WITNESS_RADIUS;
     const sees =
-      (dOff <= WITNESS_RADIUS && hasLos(a.x, a.y, scene.offenderX, scene.offenderY)) ||
-      (dScene <= WITNESS_RADIUS && hasLos(a.x, a.y, scene.x, scene.y));
+      (dOff <= r && hasLos(a.x, a.y, scene.offenderX, scene.offenderY)) ||
+      (dScene <= r && hasLos(a.x, a.y, scene.x, scene.y));
     if (sees) witnesses.push(a);
     else bystanders.push(a);
   }
