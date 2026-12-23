@@ -268,4 +268,8 @@ if (isMain && process.argv[2] === "bench") {
     `seed ${seed} preset ${presetId ?? "default"} ${honest ? "honest" : "assisted"}`,
   );
   console.log(summarize(bot, outcome));
+  // PILGRIM_LOG=n prints the game's last n log lines: how a death or a stall actually went.
+  if (process.env.PILGRIM_LOG)
+    for (const l of bot.s.logs.slice(-Number(process.env.PILGRIM_LOG)))
+      console.log(`  | ${l.text}`);
 }

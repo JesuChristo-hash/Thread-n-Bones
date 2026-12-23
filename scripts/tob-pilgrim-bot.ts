@@ -1099,8 +1099,11 @@ export class Pilgrim {
         );
       const { w } = E.getMapDims(this.s);
       if (!this.walkTo(at % w, Math.floor(at / w))) continue;
-      this.fight();
+      // On the stair, take it: fighting first could chase a foe a tile off it, and the descent then failed
+      // from the wrong tile, attempt after attempt (BENCH-7, an Ossuary Hound at the Rust Wells).
       this.act((s) => E.performStairs(s, dir));
+      if (this.s.depth !== depth) break;
+      this.fight();
     }
     if (this.s.depth === depth && process.env.PILGRIM_DUMP)
       writeFileSync(

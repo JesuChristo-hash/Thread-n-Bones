@@ -174,4 +174,24 @@ check('A tomb Sultan\'s relic only ever lies at its own tomb', made.every((m) =>
   check('Every stratum -5 keeps its up- and down-stairs', lost.length === 0, lost.length ? lost.slice(0, 4).join('; ') : `${zones} strata`);
 }
 
+// ── Bench fixes: a severed arm takes its hand; no hands, no fists ─────────────────
+{
+  const s = E.createInitialTobState('ARMLESS', { ...E.DEFAULT_BUILD });
+  const sword = E.createItemFromTemplate({ nextId: 900 }, E.ITEM_TEMPLATES.find((t) => t.kind === 'weapon' && /Sword|Blade|Dagger/.test(t.name))!);
+  const p = s.player;
+  p.bodyParts = p.bodyParts.map((bp) => ({ ...bp, severable: bp.id === 'l_arm', equipped: bp.id === 'l_hand' ? sword : bp.equipped }));
+  const items = s.groundItems.length;
+  E.attemptDismember(s, s.enemies[0], p);
+  const lHand = p.bodyParts.find((bp) => bp.id === 'l_hand')!;
+  check('A severed arm takes its hand, and what the hand held falls', p.bodyParts.find((bp) => bp.id === 'l_arm')!.severed && lHand.severed && !lHand.equipped && s.groundItems.some((it) => it.id === sword.id) && s.groundItems.length > items);
+  check('...the other hand still fights as a hand', !E.isArmless(p) && !E.getActorWeapons(p).some((w) => /kick|headbutt/.test(w.name)));
+  for (const bp of p.bodyParts) if (bp.slot === 'hand' || bp.slot === 'arm') { bp.severed = true; bp.equipped = null; }
+  const kicks = E.getActorWeapons(p).map((w) => w.name);
+  check('No hands: no fists, a kick instead', !kicks.some((n) => /fist/.test(n)) && kicks.includes('a desperate kick'), kicks.join(', '));
+  for (const bp of p.bodyParts) if (bp.slot === 'feet') bp.severed = true;
+  check('...and no feet either: the forehead', E.getActorWeapons(p).some((w) => w.name === 'a headbutt'));
+  const beast = s.enemies.find((e) => !e.bodyParts.some((bp) => bp.slot === 'hand'));
+  check('A beast without hands keeps its own weapon', !beast || !E.isArmless(beast));
+}
+
 console.log(`\nPlaytest fixes: ${passed} checks passed.`);

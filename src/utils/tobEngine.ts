@@ -4513,6 +4513,12 @@ function getWeaponSkillBonus(actor: TobActor, wClass: WeaponClass | undefined): 
   return out;
 }
 
+/** A body that has hands, and every one of them severed. Beasts without hands are never armless. */
+export function isArmless(actor: TobActor): boolean {
+  const hands = actor.bodyParts.filter((bp) => bp.slot === 'hand');
+  return hands.length > 0 && hands.every((bp) => bp.severed);
+}
+
 export function getActorWeapons(actor: TobActor): WeaponProfile[] {
   const strBonus = attrMod(getActorEffectiveStr(actor));
   const carbideBonus = hasCybernetic(actor, 'carbide_hand_bones') ? 2 : 0;
@@ -4558,7 +4564,7 @@ export function getActorWeapons(actor: TobActor): WeaponProfile[] {
   }
 
   if (weapons.length === 0) {
-    if (hasCybernetic(actor, 'carbide_hand_bones')) {
+    if (hasCybernetic(actor, 'carbide_hand_bones') && !isArmless(actor)) {
       weapons.push({
         name: 'carbide fists',
         diceCount: 1,
@@ -4568,6 +4574,21 @@ export function getActorWeapons(actor: TobActor): WeaponProfile[] {
         maxPV: 10,
         uncappedPV: Math.max(1, 7 + strBonus),
         hitBonus: 1,
+        canDismember: false,
+      });
+    } else if (isArmless(actor) && /fist/i.test(actor.naturalWeapon.name)) {
+      // No hand left to make a fist: a kick while there are feet, else the forehead. A torso once went on
+      // punching "with bare fists" after a Mantis Stalker took both arms.
+      const feet = actor.bodyParts.some((bp) => bp.slot === 'feet' && !bp.severed);
+      weapons.push({
+        name: feet ? 'a desperate kick' : 'a headbutt',
+        diceCount: 1,
+        diceSides: feet ? 3 : 2,
+        dmgBonus: 0,
+        pv: Math.max(1, Math.min(feet ? 4 : 3, (feet ? 2 : 1) + strBonus)),
+        maxPV: feet ? 4 : 3,
+        uncappedPV: Math.max(1, (feet ? 2 : 1) + strBonus),
+        hitBonus: -2,
         canDismember: false,
       });
     } else {
@@ -9215,7 +9236,7 @@ function rollPenetrations(
   );
 }
 
-function attemptDismember(
+export function attemptDismember(
   state: TobGameState,
   attacker: TobActor,
   defender: TobActor
@@ -9226,6 +9247,18 @@ function attemptDismember(
   const victimLimb = pickOne(state, intact);
   victimLimb.severed = true;
   victimLimb.regrowTurns = defender.mutations.includes('regeneration') ? 30 : 0;
+  // An arm takes its hand with it (and what the hand held): a pilgrim once lost the arm and kept the hand.
+  if (victimLimb.slot === 'arm') {
+    const hand = defender.bodyParts.find((bp) => bp.slot === 'hand' && !bp.severed && bp.label === victimLimb.label.replace(/Arm$/, 'Hand'));
+    if (hand) {
+      hand.severed = true;
+      hand.regrowTurns = victimLimb.regrowTurns;
+      if (hand.equipped) {
+        if (!defender.isTemporalClone) state.groundItems.push({ ...hand.equipped, x: defender.x, y: defender.y });
+        hand.equipped = null;
+      }
+    }
+  }
 
   // A Fugue echo's gear is a copy of the caster's: it dissolves with the limb, never drops.
   const isEcho = Boolean(defender.isTemporalClone);
