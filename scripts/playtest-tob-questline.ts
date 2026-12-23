@@ -104,7 +104,7 @@ export function runMainline(
     const place = E.getQuestPlace(bot.s, act2()!)!;
     bot.goTo(place);
     const want = place.depth === 2 ? "act2-regulator" : "act2-filter-heart";
-    const got = fetchAct2Part(bot, want);
+    const got = bot.fetchAct2Part(want);
     bot.act(E.performWait);
     bot.mark(
       `${want} ${got ? "in hand" : "MISSING"} at ${place.name} -${place.depth}`,
@@ -121,7 +121,7 @@ export function runMainline(
     if (!slate()) bot.note("the Fourth-Reign Slate is gone");
     // Legible, it reads only beside a Sultan Shrine or a Becoming Nook: every town keeps a shrine.
     if (slate() && !slate()!.unidentified && !bot.s.fourthNameKnown) {
-      readSlateAtShrine(bot);
+      bot.readSlateAtShrine();
     }
     bot.act(E.performWait);
     bot.mark(
@@ -152,59 +152,26 @@ export function runMainline(
     .map(([dx, dy]) => [px + dx, py + dy])
     .find(([x, y]) => bot.walkTo(x, y));
   if (!near) throw new PilgrimStuck("cannot reach the Pylon");
+  // Someone peaceful may be standing on the Pylon itself: wait for them to wander off, as a player would.
+  for (let i = 0; i < 40; i++) {
+    const on = bot.s.enemies.find((e) => e.x === px && e.y === py);
+    if (!on) break;
+    if (bot.s.activeTalkNpcId) bot.act(E.performEndTalk);
+    bot.act(E.performWait);
+  }
   bot.act((s) => E.performMoveOrAttack(s, px - s.player.x, py - s.player.y));
+  if (bot.s.activeTalkNpcId) bot.act(E.performEndTalk);
   if (!bot.s.pylonPromptOpen)
-    throw new PilgrimStuck("bumping the Pylon opened nothing");
+    throw new PilgrimStuck(
+      `bumping the Pylon opened nothing (from ${bot.s.player.x},${bot.s.player.y} at ${px},${py}: ${bot.s.logs
+        .slice(-3)
+        .map((l) => l.text)
+        .join(" | ")})`,
+    );
   bot.act((s) => E.performResolvePylon(s, ending));
   bot.mark(
     `pylon: ${bot.s.pylonEnding ?? "no ending"}; victory=${bot.s.victory}; act2 ${act2()?.completed ? "DONE" : "open"}`,
   );
-}
-
-/** Fetches an Act II part on this stratum: each is carried by a named guardian, run down and looted. */
-export function fetchAct2Part(bot: Pilgrim, want: string): boolean {
-  let got = bot.fetchHere((it) => it.id === want, want);
-  const holder = () =>
-    bot.s.enemies.find(
-      (e) => e.isGuardian && e.inventory.some((it) => it.id === want),
-    );
-  if (!got && holder()) {
-    bot.hunt(
-      (e) => e === holder(),
-      () => !holder(),
-    );
-    got = bot.fetchHere((it) => it.id === want, want);
-  }
-  return got;
-}
-
-/** Carries an identified slate to the nearest town's shrine (or Nook) and stands beside it. */
-export function readSlateAtShrine(bot: Pilgrim): void {
-  const town = bot.nearestTown();
-  bot.goTo({ x: town.x, y: town.y });
-  const at = bot.findTile(
-    (t) => t.kind === "shrine" || Boolean(t.isBecomingNook),
-  );
-  if (at < 0) {
-    bot.note(`no shrine or Nook in ${town.name}`);
-    return;
-  }
-  const { w } = E.getMapDims(bot.s);
-  const sx = at % w;
-  const sy = Math.floor(at / w);
-  for (const [dx, dy] of [
-    [0, 1],
-    [1, 0],
-    [-1, 0],
-    [0, -1],
-    [1, 1],
-    [-1, 1],
-    [1, -1],
-    [-1, -1],
-  ]) {
-    if (bot.walkTo(sx + dx, sy + dy)) break;
-  }
-  bot.act(E.performWait);
 }
 
 export function summarize(bot: Pilgrim, outcome: string): string {
@@ -212,6 +179,7 @@ export function summarize(bot: Pilgrim, outcome: string): string {
     `outcome: ${outcome}`,
     `turn ${bot.s.turn}, level ${bot.s.player.level}, ${bot.actions} actions, ${bot.assists} assists, hp ${bot.s.player.hp}/${bot.s.player.maxHp}`,
     `worst single action: -${bot.worstHit.dmg} in ${bot.worstHit.where}`,
+    `tactics: ${bot.dodges} dodges, ${bot.tonics} tonics, ${bot.shots} shots, ${bot.drinks} vessel drinks, ${bot.upgrades} upgrades, ${bot.bounces} bounces broken`,
     ...bot.milestones.map(
       (m) =>
         `  T${String(m.turn).padStart(6)} L${String(m.level).padStart(2)}  ${m.what}`,
@@ -221,11 +189,39 @@ export function summarize(bot: Pilgrim, outcome: string): string {
   return lines.join("\n");
 }
 
-const isMain = process.argv[1]?.endsWith("playtest-tob-questline.ts");
-if (isMain) {
-  const seed = process.argv[2] ?? "QUESTLINE-1";
-  const presetId = process.argv[3];
-  const honest = process.argv[4] === "honest";
+/** One line for a benchmark table: seed | preset | result | turns | level | AV/DV | cause. */
+export function benchLine(
+  bot: Pilgrim,
+  seed: string,
+  preset: string,
+  outcome: string,
+): string {
+  const p = bot.s.player;
+  const result = outcome === "complete" ? "complete" : outcome.split(":")[0];
+  const cause =
+    outcome === "complete"
+      ? "-"
+      : outcome
+          .slice(outcome.indexOf(":") + 1)
+          .trim()
+          .slice(0, 80);
+  const where = outcome === "complete" ? "" : ` @ ${bot.s.zoneName}`;
+  return [
+    seed,
+    preset,
+    result,
+    `T${bot.s.turn}`,
+    `L${p.level}`,
+    `AV${E.getActorAV(p)}/DV${E.getActorDV(p)}`,
+    cause + where,
+  ].join(" | ");
+}
+
+function playOnce(
+  seed: string,
+  presetId: string | undefined,
+  honest: boolean,
+): { bot: Pilgrim; outcome: string } {
   const preset = presetId
     ? E.CHARACTER_PRESETS.find((p) => p.id === presetId)?.build
     : undefined;
@@ -249,6 +245,25 @@ if (isMain) {
           ? `STUCK: ${err.message}`
           : `ERROR: ${(err as Error).stack}`;
   }
+  return { bot, outcome };
+}
+
+const isMain = process.argv[1]?.endsWith("playtest-tob-questline.ts");
+if (isMain && process.argv[2] === "bench") {
+  // Honest (unassisted) benchmark: npx tsx scripts/playtest-tob-questline.ts bench [runs] [preset]
+  const runs = Number(process.argv[3] ?? 8);
+  const presetId = process.argv[4];
+  console.log("seed | preset | result | turns | level | AV/DV | cause");
+  for (let i = 1; i <= runs; i++) {
+    const seed = `BENCH-${i}`;
+    const { bot, outcome } = playOnce(seed, presetId, true);
+    console.log(benchLine(bot, seed, presetId ?? "default", outcome));
+  }
+} else if (isMain) {
+  const seed = process.argv[2] ?? "QUESTLINE-1";
+  const presetId = process.argv[3];
+  const honest = process.argv[4] === "honest";
+  const { bot, outcome } = playOnce(seed, presetId, honest);
   console.log(
     `seed ${seed} preset ${presetId ?? "default"} ${honest ? "honest" : "assisted"}`,
   );

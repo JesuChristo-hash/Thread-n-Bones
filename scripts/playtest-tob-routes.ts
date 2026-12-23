@@ -5,12 +5,7 @@
 import * as E from "../src/utils/tobEngine";
 import { ACT2_STEP, MAIN_STEP } from "../src/utils/tob/tobQuests";
 import { Pilgrim, PilgrimDied, PilgrimStuck } from "./tob-pilgrim-bot";
-import {
-  fetchAct2Part,
-  readSlateAtShrine,
-  runMainline,
-  summarize,
-} from "./playtest-tob-questline";
+import { runMainline, summarize } from "./playtest-tob-questline";
 
 type Scenario = (bot: Pilgrim) => void;
 
@@ -181,7 +176,7 @@ const SCENARIOS: Record<string, Scenario> = {
     bot.mark(
       `after ${tries} examines: slate ${slate() ? (slate()!.unidentified ? "still corrupted" : "legible") : "GONE"}, name ${bot.s.fourthNameKnown ? "known" : "not yet"}`,
     );
-    if (slate() && !slate()!.unidentified) readSlateAtShrine(bot);
+    if (slate() && !slate()!.unidentified) bot.readSlateAtShrine();
     bot.mark(
       `slate read at ${bot.s.zoneName}: name ${bot.s.fourthNameKnown ? `known via ${bot.s.fourthNamePath}` : "UNKNOWN"}`,
     );
@@ -266,8 +261,7 @@ function runUntilName(bot: Pilgrim): void {
   ) {
     const place = E.getQuestPlace(bot.s, bot.quest("act2")!)!;
     bot.goTo(place);
-    fetchAct2Part(
-      bot,
+    bot.fetchAct2Part(
       place.depth === 2 ? "act2-regulator" : "act2-filter-heart",
     );
     bot.act(E.performWait);

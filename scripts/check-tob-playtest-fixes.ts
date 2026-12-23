@@ -151,4 +151,27 @@ check('A tomb Sultan\'s relic only ever lies at its own tomb', made.every((m) =>
   check('So the floor can no longer roll it again', back ? !E.isFloorRelicFree(back, sul) : false);
 }
 
+// ── The stratum -5 vault keeps both stairs ─────────────────────────────────────
+// It was carved over whatever lay there: about one stratum -5 in five lost its up-stair to the vault's door.
+{
+  let zones = 0;
+  const lost: string[] = [];
+  for (const seed of ['VAULT-A', 'VAULT-B', 'BENCH-8']) {
+    const s = E.createInitialTobState(seed);
+    for (let i = 0; i < s.overworld.length; i += 5) {
+      const t = s.overworld[i];
+      const owX = i % E.OW_W;
+      const owY = Math.floor(i / E.OW_W);
+      for (const dims of [undefined, { w: 40, h: 25 }]) {
+        const ctx = E.buildZoneGenContext(t, s.sultans, 1, 1);
+        const tiles = E.buildBaseTilesForZone(seed, owX, owY, 1, 1, 5, t.biome, ctx, dims);
+        zones += 1;
+        if (!tiles.some((x) => x.kind === 'stairs_up') || !tiles.some((x) => x.kind === 'stairs_down'))
+          lost.push(`${seed} ${owX},${owY}${dims ? ' 40x25' : ''}`);
+      }
+    }
+  }
+  check('Every stratum -5 keeps its up- and down-stairs', lost.length === 0, lost.length ? lost.slice(0, 4).join('; ') : `${zones} strata`);
+}
+
 console.log(`\nPlaytest fixes: ${passed} checks passed.`);

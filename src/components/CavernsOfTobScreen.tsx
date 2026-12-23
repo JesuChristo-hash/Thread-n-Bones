@@ -191,6 +191,7 @@ import {
   getPylonMissing,
   PYLON_DEAF_LINE,
   getTelegraphedTiles,
+  getSultanSecretsIn,
   TINKER_RECIPES,
   getMutationRank,
   getNpcProfile,
@@ -287,6 +288,7 @@ import {
   getRustRepairBar,
   getRustedGear,
 } from '../utils/tobEngine';
+import { SECRET_KINDS } from '../utils/tob/tobSecrets';
 import { TobContainerWindow } from './TobContainerWindow';
 import { getBodyRegions, getPackSection, PACK_SECTIONS, PackSectionId } from '../utils/tob/tobEquipment';
 import { RUST_REPAIR_COST, describeRustPenalty, getRustPenalty, isRustProne } from '../utils/tob/tobRust';
@@ -7572,8 +7574,9 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
               );
             };
             const sultans = game.sultans || [];
-            const loreFound = (game.discoveredLoreIds || []).length;
-            const loreTotal = sultans.length * 2;
+            // Lore = each Sultan's two deeds and its secrets.
+            const loreFound = (game.discoveredLoreIds || []).filter((k) => k.startsWith('sultan-') || k.startsWith('secret-')).length;
+            const loreTotal = sultans.length * (2 + SECRET_KINDS.length);
             return (
               <div
                 className="absolute inset-0 bg-black/80 flex items-center justify-center z-20 p-3"
@@ -7788,6 +7791,25 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                               <div className="text-[11px] leading-snug text-[#cfe4e8]">
                                 {has1 ? s.deeds[1] : <span className="text-[#5d828a] italic">[Inspect a Sultan Shrine (&amp;) to uncover passage II]</span>}
                               </div>
+                              {(() => {
+                                const secrets = getSultanSecretsIn(game, s);
+                                const known = secrets.filter((x) => (game.discoveredLoreIds || []).includes(x.key));
+                                return (
+                                  <div className="pt-1 border-t border-[#16313a] space-y-0.5">
+                                    <div className="text-[10px] uppercase tracking-wider text-[#c084fc]">
+                                      Secrets {known.length}/{secrets.length}
+                                      {known.length < secrets.length && (
+                                        <span className="normal-case tracking-normal text-[#5d828a] italic"> · bought from those you share water with</span>
+                                      )}
+                                    </div>
+                                    {known.map((x) => (
+                                      <div key={x.key} className="text-[11px] leading-snug text-[#e9d5ff]">
+                                        {x.text}
+                                      </div>
+                                    ))}
+                                  </div>
+                                );
+                              })()}
                             </div>
                           );
                         })}

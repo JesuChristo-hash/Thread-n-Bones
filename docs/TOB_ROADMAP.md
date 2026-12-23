@@ -196,4 +196,11 @@ The design issues the playtest left open, worked from a four-module plan. On fiv
 
 Next: a full unassisted run before the next phase is chosen.
 
+## Pilgrim tactics and Sultan secrets (done)
+
+- **Sultan secrets.** The "Ask for a Sultan secret" ritual choice ran dry after two deeds a Sultan. Each Sultan now also has five secrets (`src/utils/tob/tobSecrets.ts`): two lines of its domain, its relic's pull on its cult (a true rule: carrying the relic is worth +100 standing with them), where its tomb lies (buying it charts the site) and how it fell. A sibling speaks of their own cult's Sultan first. 28 in a four-Sultan run, no line twice; when all are known the choice says so. The Chronicle shows each Sultan's secrets as they are learned.
+- **The pilgrim bot fights in order** (`scripts/tob-bot-tactics.ts`, Gemini's priority stack fitted to the engine): dodge a telegraphed ring, triage, shoot what it cannot reach, then melee; strict gear upgrades and water upkeep between fights; it breaks out of two-tile bounces against a foe it can see but not reach. Assisted runs: 5 of 5 conventional and 21 of 21 routes complete.
+- **Found by the bot:** the stratum -5 vault was carved over the stairs, and about one stratum -5 in five had no way back up (BENCH-8 was stranded in Spindle Spire after breaking the Cherub). The vault now puts both stairs back; legacy depth -5 zones change only by the restored stair.
+- **Honest benchmark** (`playtest-tob-questline.ts bench`): every unassisted death so far is a Chrome Pyramid on Spindle Spire -5 or -6, mostly its Swarm Rack salvo, at L10 to L16 and AV 18 to 22. That is the next balance question: the salvo, or teaching the bot to break line of sight.
+
 Order: 16 changes combat fairness and 17 changes difficulty, so both come before adding companions, mods and items that would need rebalancing.

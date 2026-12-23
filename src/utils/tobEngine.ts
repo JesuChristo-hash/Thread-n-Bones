@@ -239,6 +239,7 @@ import {
   getFloodBasins,
 } from './tob/tobEndings';
 import { isSiteCharted } from './tob/tobOverworldArt';
+import { getNextSecret, getSecretSalt, getSultanSecrets, SultanSecret } from './tob/tobSecrets';
 import {
   BALANCED_OFFHAND_SWING_CHANCE,
   OFFHAND_HIT_PENALTY,
@@ -7830,6 +7831,15 @@ function createCodexItem(state: TobGameState, x?: number, y?: number): TobItem {
     x,
     y,
   };
+}
+
+/** A Sultan's secrets as this run tells them (the tomb secret knows how deep the tomb lies). */
+export function getSultanSecretsIn(state: TobGameState, sultan: SultanRecord): SultanSecret[] {
+  return getSultanSecrets(sultan, {
+    tombDepth: sultan.historicSiteCoords ? getSultanTombDepth(state, sultan.index) : undefined,
+    sultans: state.sultans,
+    runSalt: getSecretSalt(state.seed),
+  });
 }
 
 function revealHistoricSiteForSultan(state: TobGameState, sultanIdx: number): boolean {
@@ -17463,6 +17473,14 @@ function applyArchitecturalSetPieces(
     tiles[idxOf(cx, y1 + 1)].kind = 'shrine';
     tiles[idxOf(cx - 2, cy - 2)].fireTurns = 99;
     tiles[idxOf(cx + 2, cy - 2)].fireTurns = 99;
+    // The vault is carved over whatever lay there: put back a stair it covered (a pilgrim who arrived on
+    // the vault's door had no way back up, and a lost down-stair cut off the sixth stratum).
+    for (const [at, kind] of [
+      [stairsUp, 'stairs_up'],
+      [stairsDown, 'stairs_down'],
+    ] as const) {
+      if (at && tiles[idxOf(at.x, at.y)].kind !== kind) tiles[idxOf(at.x, at.y)] = { kind, liquid: null, glyphVariant: 0 };
+    }
     assignWallMaterials(tiles, depth, biome);
 
     const rebuilt: Array<{ x: number; y: number }> = [];
@@ -18479,6 +18497,11 @@ export function performRitualShareLore(prev: TobGameState, npcId: string): TobGa
   return state;
 }
 
+/** What this water-sibling would whisper next (their own cult's Sultan first), or null once all is known. Pure. */
+export function getNextSecretFrom(state: TobGameState, npc: TobActor) {
+  return getNextSecret(state.sultans, state.discoveredLoreIds, npc.faction, (sul) => getSultanSecretsIn(state, sul));
+}
+
 export function performRitualBuySecret(prev: TobGameState, npcId: string): TobGameState {
   if (prev.gameOver) return prev;
   const npcPrev = prev.enemies.find((e) => e.id === npcId);
@@ -18491,14 +18514,9 @@ export function performRitualBuySecret(prev: TobGameState, npcId: string): TobGa
   }
 
   const state = cloneForMutation(prev);
-  const allLoreKeys: Array<{ key: string; text: string }> = [];
-  state.sultans.forEach((sul, idx) => {
-    allLoreKeys.push({ key: `sultan-${idx}-0`, text: `${sul.name} ${sul.epithet}: "${sul.deeds[0]}"` });
-    allLoreKeys.push({ key: `sultan-${idx}-1`, text: `${sul.name} ${sul.epithet}: "${sul.deeds[1]}"` });
-  });
-  const unseen = allLoreKeys.find((entry) => !state.discoveredLoreIds.includes(entry.key));
+  const unseen = getNextSecretFrom(state, npcPrev);
   if (!unseen) {
-    pushLog(state, 'You already know every recorded Sultan secret in this chronicle.', 'info');
+    pushLog(state, 'You already know every secret the Sultans left behind.', 'info');
     return state;
   }
 
@@ -18506,6 +18524,8 @@ export function performRitualBuySecret(prev: TobGameState, npcId: string): TobGa
   state.discoveredLoreIds = [...state.discoveredLoreIds, unseen.key];
   state.player.xp += 20;
   pushLog(state, `${npcPrev.name} whispers a secret (-50 rep, +20 XP): ${unseen.text}`, 'mutation');
+  // The tomb secret is a map: it charts the Sultan's site, as a shrine would.
+  if (unseen.kind === 'tomb') revealHistoricSiteForSultan(state, unseen.sultanIdx);
   settleLevelUps(state);
   state.pendingAudio.push('mutation');
   return state;

@@ -4,11 +4,24 @@
  * elders, examining and the Ascension Pylon. Nothing is placed or teleported for it.
  *
  * `assist` starts every action at full health and counts each top-up, so the quest logic can be walked end
- * to end even where the bot's tactics (bump, rest, repeat) would lose the fight; only a single action worth
- * more than the pilgrim's whole health can still kill it. With assist off, the first death ends the run.
+ * to end even where the bot's tactics would lose the fight; only a single action worth more than the
+ * pilgrim's whole health can still kill it. With assist off, the first death ends the run.
+ *
+ * In a fight it keeps a fixed order each beat (scripts/tob-bot-tactics.ts): step out of a telegraphed
+ * ring, then triage (a tonic or a Force Bubble when hurt), then shoot a foe it cannot reach, then melee.
+ * Between fights it puts on strict gear upgrades and keeps its water reserve from running dry.
  */
 import { writeFileSync } from "node:fs";
 import * as E from "../src/utils/tobEngine";
+import {
+  BotGearItem,
+  pickRangedTarget,
+  pickSlotUpgrade,
+  pickSurvivalAction,
+  pickTelegraphEscapeStep,
+  scoreGear,
+} from "./tob-bot-tactics";
+import { getVesselDrams } from "../src/utils/tob/tobLiquids";
 
 export class PilgrimDied extends Error {}
 export class PilgrimStuck extends Error {}
@@ -36,6 +49,13 @@ export class Pilgrim {
   actions = 0;
   assists = 0;
   kills = 0;
+  /** Tactics used, for the run summary. */
+  dodges = 0;
+  tonics = 0;
+  shots = 0;
+  drinks = 0;
+  upgrades = 0;
+  bounces = 0;
   /** Largest HP loss over one action, and what did it. */
   worstHit = { dmg: 0, where: "" };
   readonly notes: string[] = [];
@@ -163,7 +183,18 @@ export class Pilgrim {
   /** Fights until nothing hostile is in sight. */
   fight(limit = 400): void {
     let quarry: string | null = null;
+    const recent: string[] = [];
     for (let i = 0; i < limit; i++) {
+      // Two tiles, back and forth with no blow landing: a foe seen from one and lost from the other that
+      // cannot be reached (behind a peaceful body in a corridor). Leave it; the caller walks on.
+      recent.push(
+        `${this.s.player.x},${this.s.player.y},${this.s.enemies.reduce((n, e) => n + e.hp, 0)}`,
+      );
+      if (recent.length > 12) recent.shift();
+      if (recent.length === 12 && new Set(recent).size <= 2) {
+        this.bounces++;
+        return;
+      }
       if (!this.hostileInSight()) {
         // A foe that slipped out of sight (a turret round a corner) is still there: keep after it a while.
         const last = quarry
@@ -191,6 +222,7 @@ export class Pilgrim {
           return;
         continue;
       }
+      if (this.combatBeat()) continue;
       {
         const { w } = E.getMapDims(this.s);
         const p0 = this.s.player;
@@ -263,6 +295,250 @@ export class Pilgrim {
     }
   }
 
+  /** Hostiles in sight, nearest first. */
+  visibleHostiles(): E.TobActor[] {
+    if (!this.local) return [];
+    const { w } = E.getMapDims(this.s);
+    const p = this.s.player;
+    const d = (e: E.TobActor) =>
+      Math.max(Math.abs(e.x - p.x), Math.abs(e.y - p.y));
+    return this.s.enemies
+      .filter(
+        (e) =>
+          this.s.visible[e.y * w + e.x] === 1 && E.isHostileToPlayer(this.s, e),
+      )
+      .sort((a, b) => d(a) - d(b));
+  }
+
+  /**
+   * One combat beat in priority order: dodge a telegraph, triage, shoot. True when it acted; false leaves
+   * the beat to melee. `huntOnly` (chasing one quarry) skips the shooting, so a hunt still closes in.
+   */
+  combatBeat(huntOnly = false): boolean {
+    if (this.dodge()) return true;
+    if (this.triage()) return true;
+    if (!huntOnly && this.shoot()) return true;
+    return false;
+  }
+
+  /** Steps out of a telegraphed ring (the Gilded Reaping); boxed in, raises a Force Bubble if it can. */
+  dodge(): boolean {
+    if (!this.local) return false;
+    const marked = E.getTelegraphedTiles(this.s);
+    if (marked.size === 0) return false;
+    const { w } = E.getMapDims(this.s);
+    const p = this.s.player;
+    if (!marked.has(p.y * w + p.x)) return false;
+    const step = pickTelegraphEscapeStep(
+      p,
+      w,
+      marked,
+      this.visibleHostiles(),
+      (x, y) => {
+        const t = this.s.tiles[y * w + x];
+        if (!t || x < 0 || y < 0 || x >= w || !E.isWalkableTile(t.kind))
+          return false;
+        if (t.liquid && (t.liquid.kind === "acid" || t.liquid.kind === "lava"))
+          return false;
+        return !this.s.enemies.some((e) => e.x === x && e.y === y);
+      },
+    );
+    if (step) {
+      this.dodges++;
+      return this.act((s) => E.performMoveOrAttack(s, step.x, step.y));
+    }
+    return this.raiseBubble();
+  }
+
+  private raiseBubble(): boolean {
+    const ab = this.s.player.abilities.find((a) => a.id === "force_bubble");
+    if (!ab || ab.cooldownLeft > 0 || (this.s.player.forceBubbleTurns ?? 0) > 0)
+      return false;
+    return this.act((s) =>
+      E.performUseAbility(s, "force_bubble", s.player.x, s.player.y),
+    );
+  }
+
+  /** Hurt with foes in sight: the strongest tonic in the pack, else a Force Bubble. */
+  triage(): boolean {
+    const p = this.s.player;
+    const tonic = p.inventory
+      .filter((it) => it.kind === "consumable" && (it.healHp ?? 0) > 0)
+      .sort((a, b) => (b.healHp ?? 0) - (a.healHp ?? 0))[0];
+    const bubble = p.abilities.find((a) => a.id === "force_bubble");
+    const choice = pickSurvivalAction({
+      hp: p.hp,
+      maxHp: p.maxHp,
+      reserveDrams: p.waterDrams,
+      hostilesVisible: this.hostileInSight(),
+      hasHealTonic: Boolean(tonic),
+      canForceBubble: Boolean(
+        bubble && bubble.cooldownLeft <= 0 && (p.forceBubbleTurns ?? 0) <= 0,
+      ),
+      hasFreshVessel: false,
+    });
+    if (choice === "heal_tonic" && tonic) {
+      this.tonics++;
+      return this.act((s) => E.performUseOrEquipItem(s, tonic.id));
+    }
+    if (choice === "force_bubble") return this.raiseBubble();
+    return false;
+  }
+
+  /** A foe in sight but out of reach, a missile weapon loaded and a clear shot: fire. */
+  shoot(): boolean {
+    const missile = E.getPlayerMissileWeapon(this.s.player);
+    if (!missile || E.getShotsLeft(this.s.player, missile) <= 0) return false;
+    const foes = this.visibleHostiles();
+    if (foes.length === 0) return false;
+    const p = this.s.player;
+    if (
+      foes.some((e) => Math.max(Math.abs(e.x - p.x), Math.abs(e.y - p.y)) <= 1)
+    )
+      return false;
+    const target = pickRangedTarget(
+      p,
+      foes.map((e) => ({
+        id: e.id,
+        x: e.x,
+        y: e.y,
+        hp: e.hp,
+        maxHp: e.maxHp,
+        isBoss: e.isBoss,
+        isRangedOrTurret:
+          e.aiRole === "skirmisher" ||
+          Boolean(e.rangedRange) ||
+          /turret/i.test(e.name),
+      })),
+      12,
+      (x, y) => {
+        const v = E.checkShot(this.s, this.s.player, x, y).verdict;
+        return v === "clear" || v === "foe";
+      },
+    );
+    if (!target) return false;
+    const before = this.s;
+    this.act((s) => E.performFireMissile(s, target.x, target.y));
+    // A refusal (out of sight, no shot) logs a line but spends no time: let melee take the beat.
+    if (this.s.turn === before.turn) return false;
+    this.shots++;
+    return true;
+  }
+
+  /** Puts on strict upgrades from the pack, slot by slot (never quest goods). */
+  upgradeGear(): void {
+    if (!this.local || this.hostileInSight()) return;
+    const slots = [
+      ...new Set(
+        this.s.player.bodyParts
+          .filter((bp) => !bp.severed && bp.slot)
+          .map((bp) => bp.slot as string),
+      ),
+    ];
+    for (const slot of slots) {
+      const parts = this.s.player.bodyParts.filter(
+        (bp) => !bp.severed && bp.slot === slot,
+      );
+      const empty = parts.find((bp) => !bp.equipped);
+      const weakest =
+        empty ??
+        [...parts].sort(
+          (a, b) =>
+            scoreGear(a.equipped as BotGearItem) -
+            scoreGear(b.equipped as BotGearItem),
+        )[0];
+      if (!weakest) continue;
+      const worn = (weakest.equipped ?? null) as BotGearItem | null;
+      const pack = this.s.player.inventory.filter(
+        (it) => !worn || it.kind === worn.kind,
+      ) as BotGearItem[];
+      const pick = pickSlotUpgrade(slot, worn, pack);
+      if (!pick) continue;
+      const before = this.s;
+      this.act((s) => E.performUseOrEquipItem(s, pick.id, weakest.id));
+      if (this.s !== before) {
+        this.upgrades++;
+        this.note(
+          `equipped ${this.s.player.bodyParts.find((bp) => bp.id === weakest.id)?.equipped?.name ?? pick.id} on ${weakest.label}`,
+        );
+      }
+    }
+  }
+
+  /**
+   * Keeps the water reserve from running dry (the engine sips from it on its own): a vessel of fresh water
+   * when it is low, and any fresh pool underfoot.
+   */
+  keepWatered(): void {
+    if (!this.local || this.hostileInSight()) return;
+    const p = this.s.player;
+    const { w } = E.getMapDims(this.s);
+    const here = this.s.tiles[p.y * w + p.x];
+    if (
+      p.waterDrams < 30 &&
+      here?.liquid?.kind === "water" &&
+      !here.civicWater &&
+      !this.s.groundItems.some((it) => it.x === p.x && it.y === p.y)
+    ) {
+      this.act(E.performPickup);
+      return;
+    }
+    const vessel = p.inventory.find(
+      (it) =>
+        it.kind === "waterskin" &&
+        it.liquidKind === "water" &&
+        getVesselDrams(it) > 0,
+    );
+    const choice = pickSurvivalAction({
+      hp: p.hp,
+      maxHp: p.maxHp,
+      reserveDrams: p.waterDrams,
+      hostilesVisible: false,
+      hasHealTonic: false,
+      canForceBubble: false,
+      hasFreshVessel: Boolean(vessel),
+    });
+    if (choice === "drink_vessel" && vessel) {
+      this.drinks++;
+      this.act((s) => E.performDrinkVessel(s, vessel.id));
+    }
+  }
+
+  /** Fetches an Act II part on this stratum: each is carried by a named guardian, run down and looted. */
+  fetchAct2Part(want: string): boolean {
+    let got = this.fetchHere((it) => it.id === want, want);
+    const holder = () =>
+      this.s.enemies.find(
+        (e) => e.isGuardian && e.inventory.some((it) => it.id === want),
+      );
+    if (!got && holder()) {
+      this.hunt(
+        (e) => e === holder(),
+        () => !holder(),
+      );
+      got = this.fetchHere((it) => it.id === want, want);
+    }
+    return got;
+  }
+
+  /** Carries a legible Fourth-Reign Slate to the nearest town's shrine (or Nook) and stands beside it. */
+  readSlateAtShrine(): void {
+    const town = this.nearestTown();
+    this.goTo({ x: town.x, y: town.y });
+    const at = this.findTile(
+      (t) => t.kind === "shrine" || Boolean(t.isBecomingNook),
+    );
+    if (at < 0) {
+      this.note(`no shrine or Nook in ${town.name}`);
+      return;
+    }
+    const { w } = E.getMapDims(this.s);
+    const sx = at % w;
+    const sy = Math.floor(at / w);
+    for (const [dx, dy] of DIRS) if (this.walkTo(sx + dx, sy + dy)) break;
+    this.act(E.performWait);
+  }
+
   /** Rests while wounded and safe; fights whatever interrupts. */
   heal(): void {
     for (
@@ -308,14 +584,29 @@ export class Pilgrim {
   /** Auto-explores until `done` or the map is spent. True when `done` was met. */
   explore(done: () => boolean, limit = 6000): boolean {
     let idle = 0;
+    const recent: string[] = [];
     for (let i = 0; i < limit; i++) {
       if (done()) return true;
+      // Two tiles, back and forth: a foe seen from one and lost from the other (behind a wall corner).
+      recent.push(`${this.s.player.x},${this.s.player.y}`);
+      if (recent.length > 12) recent.shift();
+      if (recent.length === 12 && new Set(recent).size <= 2) {
+        recent.length = 0;
+        this.breakBounce();
+        continue;
+      }
       if (this.hostileInSight()) {
         this.fight();
         continue;
       }
       if (this.s.player.hp < this.s.player.maxHp * 0.5) this.heal();
-      if (i % 25 === 0) this.lighten();
+      if (i % 25 === 0) {
+        this.lighten();
+        this.upgradeGear();
+      }
+      this.keepWatered();
+      // Upkeep can change what is in sight (a lamp put on, a turn spent drinking): look again first.
+      if (this.hostileInSight()) continue;
       if (this.s.openContainer) {
         this.act((s) => E.performTakeFromContainer(s, "all"));
         this.act(E.performCloseContainer);
@@ -353,12 +644,53 @@ export class Pilgrim {
     return done();
   }
 
+  /**
+   * Out of a bounce: hunt the nearest hostile it knows of (seen or not) a while; if that settles nothing,
+   * take a few auto-explore steps that ignore actors, to carry on past it.
+   */
+  breakBounce(): void {
+    this.bounces++;
+    const p = this.s.player;
+    const near = (e: E.TobActor) =>
+      Math.max(Math.abs(e.x - p.x), Math.abs(e.y - p.y));
+    const foe = this.s.enemies
+      .filter((e) => E.isHostileToPlayer(this.s, e) && near(e) <= 8)
+      .sort((a, b) => near(a) - near(b))[0];
+    if (foe) {
+      this.hunt(
+        (e) => e.id === foe.id,
+        () => !this.s.enemies.some((e) => e.id === foe.id),
+        80,
+      );
+      if (!this.s.enemies.some((e) => e.id === foe.id)) return;
+    }
+    for (let k = 0; k < 6; k++) {
+      const step = E.getAutoExploreStep(this.s, true);
+      if (!step || !this.act((s) => E.performMoveOrAttack(s, step[0], step[1])))
+        break;
+    }
+  }
+
   /** Walks to a tile, fighting on the way. */
   walkTo(x: number, y: number, limit = 600): boolean {
+    const recent: string[] = [];
+    let ignoreFoes = 0;
     for (let i = 0; i < limit; i++) {
       if (this.s.player.x === x && this.s.player.y === y) return true;
-      if (this.hostileInSight()) {
+      // A foe seen from one tile and lost from the next (behind someone, round a corner) can bounce the
+      // walk between fighting and walking: then walk on regardless for a few steps.
+      recent.push(`${this.s.player.x},${this.s.player.y}`);
+      if (recent.length > 12) recent.shift();
+      if (recent.length === 12 && new Set(recent).size <= 2) {
+        recent.length = 0;
+        this.bounces++;
+        ignoreFoes = 8;
+      }
+      if (ignoreFoes > 0) ignoreFoes--;
+      else if (this.hostileInSight()) {
+        const before = this.bounces;
         this.fight();
+        if (this.bounces > before) ignoreFoes = 8;
         continue;
       }
       const path = E.getClickWalkPath(this.s, x, y);
@@ -395,6 +727,7 @@ export class Pilgrim {
     for (let i = 0; i < limit && !done(); i++) {
       const prey = this.s.enemies.find(test);
       if (!prey) return done();
+      if (this.combatBeat(true)) continue;
       if (
         this.hostileInSight() &&
         !this.s.enemies.some(
@@ -416,6 +749,7 @@ export class Pilgrim {
     for (let i = 0; i < 300; i++) {
       const a = this.s.enemies.find((e) => e.id === actorId);
       if (!a) return false;
+      if (this.dodge()) continue;
       const dx = a.x - this.s.player.x;
       const dy = a.y - this.s.player.y;
       if (Math.max(Math.abs(dx), Math.abs(dy)) <= 1) {
@@ -472,6 +806,11 @@ export class Pilgrim {
         this.explore(() => this.findTile((t) => t.kind === kind) >= 0);
         at = this.findTile((t) => t.kind === kind);
       }
+      if (at < 0 && process.env.PILGRIM_DUMP)
+        writeFileSync(
+          process.env.PILGRIM_DUMP,
+          JSON.stringify(E.serializeTobPayload(this.s).payload),
+        );
       if (at < 0)
         throw new PilgrimStuck(
           `no ${kind} on depth ${depth} of ${this.s.zoneName} (${E.getAutoExploreStopReason(this.s)} at ${this.s.player.x},${this.s.player.y}, T${this.s.turn})`,
