@@ -23,6 +23,8 @@ import {
   performPassAmmo,
   performTakeFromCompanion,
   performToggleCompanionHold,
+  getCompanionOrder,
+  COMPANION_ORDER_LABELS,
   previewGift,
 } from '../utils/tobEngine';
 import { AMMO_HANDFUL, hasHands } from '../utils/tob/tobCompanions';
@@ -277,7 +279,7 @@ export const TobCompanionWindow: React.FC<Props> = ({
                         </span>
                         <span className="block text-[10px] text-[#7fa4ad]">
                           {c.isTemporalClone ? 'Echo' : c.beguiled ? 'Thrall' : 'Companion'} ·{' '}
-                          {c.holdZone === game.zoneName ? 'holding' : 'following'}
+                          {COMPANION_ORDER_LABELS[getCompanionOrder(game, c)]}
                         </span>
                       </span>
                     </div>
@@ -324,7 +326,7 @@ export const TobCompanionWindow: React.FC<Props> = ({
             {bar ?? (npc && !hasHands(npc.name) ? `${npc.name} has no hands: it carries, but cannot wear.` : '[ENTER] give or take  [←→] side  [↑↓] item')}
           </span>
           <span className="shrink-0">
-            [TAB] next companion{'  '}[{holdKey}] hold / follow{'  '}[{openKey}] close
+            [TAB] next companion{'  '}[{holdKey}] follow / hold / stand down{'  '}[{openKey}] close
           </span>
         </div>
       </div>

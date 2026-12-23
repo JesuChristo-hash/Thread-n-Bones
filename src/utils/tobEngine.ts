@@ -11,6 +11,7 @@ import {
   getFactionDisplayName,
   getFactionStanding,
   areActorsHostile,
+  isKinOfHost,
   hasTileLineOfSight,
   selectNpcTarget,
 } from './tob/tobFactions';
@@ -1490,6 +1491,8 @@ export interface TobActor {
   isFollower?: boolean;
   /** Companion told to hold. Names the zone, so the order lapses as soon as they leave it. */
   holdZone?: string;
+  /** Companion order: strike only what the pilgrim marks (target lock), wherever they go. */
+  standDown?: boolean;
   /** Attribute points the pilgrim has earned and not yet spent. */
   attributePoints?: number;
   isMerchant?: boolean;
@@ -11414,6 +11417,30 @@ function workDoor(state: TobGameState, actor: TobActor, x: number, y: number): v
 }
 
 /** Orders every companion here to hold or, if all of them already are, to follow again. Takes no time. */
+export type CompanionOrder = 'follow' | 'hold' | 'stand_down';
+
+/** The band's standing order, read from its first member. Pure. */
+export function getCompanionOrder(state: TobGameState, npc: TobActor): CompanionOrder {
+  if (npc.holdZone === state.zoneName) return 'hold';
+  return npc.standDown ? 'stand_down' : 'follow';
+}
+
+export const COMPANION_ORDER_LABELS: Record<CompanionOrder, string> = {
+  follow: 'following',
+  hold: 'holding',
+  stand_down: 'standing down',
+};
+
+/** Names of quarry the pilgrim's open runaway hunts want brought round alive. Pure. */
+function getSparedQuarryNames(state: TobGameState): Set<string> {
+  const names = new Set<string>();
+  for (const q of getOpenContracts(state)) {
+    if (q.kind === 'hunt' && q.sparedBonus && q.quarry && q.progress < q.targetCount) names.add(q.quarry);
+  }
+  return names;
+}
+
+/** Cycles the band's order: follow (fight what is near), hold this ground, stand down (only the marked foe). */
 export function performToggleCompanionHold(prev: TobGameState): TobGameState {
   if (prev.gameOver || prev.viewMode !== 'local') return prev;
   const state = cloneForMutation(prev);
@@ -11422,15 +11449,20 @@ export function performToggleCompanionHold(prev: TobGameState): TobGameState {
     pushLog(state, 'You have no companions here to order.', 'info');
     return state;
   }
-  const release = band.every((e) => e.holdZone === state.zoneName);
-  for (const e of band) e.holdZone = release ? undefined : state.zoneName;
+  const now = getCompanionOrder(state, band[0]);
+  const next: CompanionOrder = now === 'follow' ? 'hold' : now === 'hold' ? 'stand_down' : 'follow';
+  for (const e of band) {
+    e.holdZone = next === 'hold' ? state.zoneName : undefined;
+    e.standDown = next === 'stand_down' ? true : undefined;
+  }
   const who = band.length === 1 ? band[0].name : 'Your companions';
   const s = band.length === 1 ? 's' : '';
-  pushLog(
-    state,
-    release ? `${who} fall${s} in behind you again.` : `${who} hold${s} this ground, striking only what comes close.`,
-    'system'
-  );
+  const words: Record<CompanionOrder, string> = {
+    follow: `${who} fall${s} in behind you, ready to fight what comes near.`,
+    hold: `${who} hold${s} this ground, striking only what comes close.`,
+    stand_down: `${who} stand${s} down: they follow, and strike only what you mark.`,
+  };
+  pushLog(state, words[next], 'system');
   return state;
 }
 
@@ -11742,8 +11774,13 @@ function takeNpcTurn(state: TobGameState, npc: TobActor): void {
       npc.energy -= 100;
       return;
     }
+    // Companions know the pilgrim's work: runaways to be brought round alive are left alone unless marked,
+    // and a companion told to stand down strikes only the marked foe.
+    const spare = getSparedQuarryNames(state);
     const hostiles = state.enemies.filter(
-      (e) => e.id !== npc.id && e.hp > 0 && areActorsHostile(npc, e, state.factionRep)
+      (e) =>
+        e.id !== npc.id && e.hp > 0 && areActorsHostile(npc, e, state.factionRep) &&
+        (e.id === state.lockedTargetId || (!npc.standDown && !spare.has(e.name)))
     );
     let nearest: TobActor | null = null;
     let bestD = Infinity;
@@ -12781,7 +12818,8 @@ export function performMoveOrAttack(
       snapBackFromDomination(state, 'You lay a borrowed hand on your own brow and fall back into yourself.');
       return state;
     }
-    if (!forceAttack && occupant.isFollower) {
+    // Companions, and a dominated host's own kind, make way: the host moves through its herd.
+    if (!forceAttack && (occupant.isFollower || isKinOfHost(state.player, occupant))) {
       swapPlacesWithPlayer(state, occupant);
       state.player.energy -= getActorMoveCost(state.player);
       state.pendingAudio.push('step');

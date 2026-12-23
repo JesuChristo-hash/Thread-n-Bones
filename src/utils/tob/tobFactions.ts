@@ -397,6 +397,14 @@ export function getFactionStanding(
   return getBaselinePairwiseStanding(actorA.faction, actorB.faction);
 }
 
+/**
+ * The pilgrim's mind in a dominated host (the player actor keeps the host's own faction) and `other` is of
+ * the host's kind and has not been wronged. Pure.
+ */
+export function isKinOfHost(pilot: FactionAwareActor, other: FactionAwareActor): boolean {
+  return pilot.isPlayer && pilot.faction !== 'player' && other.faction === pilot.faction && !other.isPlayer && !other.isFollower && !other.provoked;
+}
+
 export function areActorsHostile(
   actorA: FactionAwareActor,
   actorB: FactionAwareActor,
@@ -414,6 +422,8 @@ export function areActorsHostile(
   // is the quest's last door, and it must never greet them or turn a bump into small talk.
   // Act II's part guardians likewise.
   if ((aPlayerSide && (actorB.isBoss || actorB.isGuardian)) || (bPlayerSide && (actorA.isBoss || actorA.isGuardian))) return true;
+  // A dominated host walks among its own kind: they see one of theirs, until it strikes one of them.
+  if (isKinOfHost(actorA, actorB) || isKinOfHost(actorB, actorA)) return false;
   return getFactionStanding(actorA, actorB, playerFactionRep) < 0;
 }
 

@@ -217,3 +217,12 @@ Pass 1 of three (contracts, then Qud-style quirk, then an Act III plan). Every k
 - `scripts/playtest-tob-contract-routes.ts [route|all] [seed]` plays each other way (eight routes) and checks the pay; `scripts/check-tob-contracts.ts` checks the parcels and how often the variants are offered.
 
 Order: 16 changes combat fairness and 17 changes difficulty, so both come before adding companions, mods and items that would need rebalancing.
+
+## Qud-style quirk, batch 1 (done)
+
+Pass 2 of three. `docs/TOB_QUIRK_AUDIT.md` lists every verb against the systems it could touch and orders the silent pairs into batches (fire that travels, corpses, water as a social verb, speaking through a host). Batch 1:
+
+- **Companion orders.** `;` cycles follow, hold and stand down (`getCompanionOrder`, `COMPANION_ORDER_LABELS`); standing down, companions follow and strike only the marked foe (target lock). Whatever the order, they leave an open runaway hunt's quarry alone unless it is marked, so they no longer kill what the pilgrim is paid to spare.
+- **A host among its kind.** While the pilgrim pilots a dominated host, the host's own faction takes them for one of theirs until one of them is wronged (`isKinOfHost` in `areActorsHostile`); bumping kin trades places. Bosses and guardians are never fooled.
+- `scripts/check-tob-quirks.ts` (14 checks).
+

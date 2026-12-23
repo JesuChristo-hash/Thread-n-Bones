@@ -48,6 +48,8 @@ import {
   performReportTravelBlocked,
   performSpendAttribute,
   performToggleCompanionHold,
+  getCompanionOrder,
+  COMPANION_ORDER_LABELS,
   getCompanions,
   getOverworldLostChance,
   isSandEdge,
@@ -4973,7 +4975,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
         glyph: e.glyph,
         color: e.isFollower || (e.isMerchant && !isHostileToPlayer(game, e)) ? '#38bdf8' : e.color,
         arrow: dirArrow(e.x - p.x, e.y - p.y),
-        label: `${e.name} (${e.hp}/${e.maxHp})${e.isFollower && e.holdZone === game.zoneName ? ' · holding' : ''}`,
+        label: `${e.name} (${e.hp}/${e.maxHp})${e.isFollower && getCompanionOrder(game, e) !== 'follow' ? ` · ${COMPANION_ORDER_LABELS[getCompanionOrder(game, e)]}` : ''}`,
       });
     }
     for (const it of game.groundItems) {
@@ -5477,7 +5479,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                 tone="#38bdf8"
                 active={showBand}
                 badge={getCompanions(game).length}
-                title={`Companions: health and gear (${kc("'")}) · ${kc(';')} hold or follow`}
+                title={`Companions: health and gear (${kc("'")}) · ${kc(';')} follow, hold or stand down`}
                 onClick={() => setShowBand((v) => !v)}
               />
             )}
@@ -5737,7 +5739,7 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                       {getCreatureLore(a.name, a.faction, a.isMerchant)}
                     </div>
                     {a.isFollower && a.aiRole !== 'decoy' && (
-                      <div className="text-[10px] text-[#38bdf8]">[{kc("'")}] health and gear · [{kc(';')}] hold or follow</div>
+                      <div className="text-[10px] text-[#38bdf8]">[{kc("'")}] health and gear · [{kc(';')}] follow / hold / stand down</div>
                     )}
                     {(Boolean(a.windup) || (a.burnTurns ?? 0) > 0 || (a.freezeTurns ?? 0) > 0 || (a.stunTurns ?? 0) > 0 || (a.cleavePenalty ?? 0) > 0 || (a.poisonTurns ?? 0) > 0 || a.bleedTurns > 0 || (a.sprintTurns ?? 0) > 0 || (a.forceBubbleTurns ?? 0) > 0 || (a.phaseTurns ?? 0) > 0 || (a.maPenalty ?? 0) > 0) && (
                       <div className="flex flex-wrap gap-1">
