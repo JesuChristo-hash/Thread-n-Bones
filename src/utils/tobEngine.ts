@@ -217,6 +217,7 @@ import {
   ACT2_QUEST_TITLE,
   ACT2_STEP,
   ACT2_WORDS,
+  FOURTH_NAME_PRICE,
   PylonEnding,
   describeAct2Step,
   MAX_OPEN_CONTRACTS,
@@ -229,6 +230,15 @@ import {
   getContractReach,
   getContractTier,
 } from './tob/tobQuests';
+import {
+  buildAscensionEpitaph,
+  EpitaphInput,
+  FLOOD_SPAWN_FACTOR,
+  floodZoneSeed,
+  FourthNamePath,
+  getFloodBasins,
+} from './tob/tobEndings';
+import { isSiteCharted } from './tob/tobOverworldArt';
 import {
   BALANCED_OFFHAND_SWING_CHANCE,
   OFFHAND_HIT_PENALTY,
@@ -1586,6 +1596,12 @@ export interface TobActor {
   isDormantBody?: boolean;
   combatCooldowns?: CombatCooldowns;
   bossPhase?: number;
+  /** Carries an Act II part: always hostile to the pilgrim, whatever their standing, but not a boss. */
+  isGuardian?: boolean;
+  /** The Cherub's telegraphed Gilded Reaping: the tiles it will strike, and the turn it raised the halberd. */
+  windup?: { turn: number; tiles: number[] } | null;
+  /** Cherub turns until it can raise the Gilded Reaping again. */
+  reapCooldown?: number;
   isTemporalClone?: boolean;
   temporalTurnsLeft?: number;
   /** Set while held by Beguiling (as opposed to hired, recruited or summoned followers). */
@@ -1718,6 +1734,8 @@ export interface TobGameState {
   relicsMinted?: number[];
   /** Act II: the Fourth Sultan's override name has been uncovered. */
   fourthNameKnown?: boolean;
+  /** How the Fourth Name was learned (water-bonds, the slate at a shrine, or bought). */
+  fourthNamePath?: FourthNamePath | null;
   /** How many souls the pilgrim has shared water with, ever. Two give the Fourth Name in Act II. */
   waterBondCount?: number;
   /** Act II: player bumped the Ascension Pylon and is choosing an ending. */
@@ -4756,6 +4774,36 @@ export function buildZoneGenContext(
  * canyons are brackish, and so are three in four pools underground. Rivers, other surface puddles and every
  * town cistern stay fresh. Decided from the roll already made for the pool, so seeds keep their layouts.
  */
+/** Brine drinks clean for brine gills, and for everyone once the Flood has salted their blood. */
+export function drinksBrineClean(state: TobGameState): boolean {
+  return state.player.mutations.includes('brine_gills') || state.pylonEnding === 'flood';
+}
+
+/**
+ * What an Act II ending does to a surface zone generated after it (never to one already walked, which keeps
+ * its cache). Weir: wild brackish pools run fresh. Flood: hash-picked brackish basins on open floor.
+ * Draws no RNG, so the zone's spawns and loot roll exactly as they would have.
+ */
+function applyEndingToFreshZone(state: TobGameState, spawn: { x: number; y: number }): void {
+  if (state.depth !== 0 || !state.pylonEnding) return;
+  if (state.pylonEnding === 'weir') {
+    state.tiles.forEach((t, i) => {
+      if (t.liquid?.kind === 'brackish_water') state.tiles[i] = { ...t, liquid: { ...t.liquid, kind: 'water' } };
+    });
+  } else if (state.pylonEnding === 'flood') {
+    const owTile = state.overworld[owIdxOf(state.owX, state.owY)];
+    if (owTile?.biome === 'settlement' || owTile?.landmarkId) return;
+    const open = (i: number) => {
+      const t = state.tiles[i];
+      if (!t || t.kind !== 'floor' || t.liquid || t.feature || t.isHiddenCache || t.isBecomingNook || t.container) return false;
+      return Math.max(Math.abs((i % MAP_W) - spawn.x), Math.abs(Math.floor(i / MAP_W) - spawn.y)) > 2;
+    };
+    for (const { i, drams } of getFloodBasins(MAP_W, MAP_H, floodZoneSeed(state.seed, state.owX, state.owY), open)) {
+      state.tiles[i] = { ...state.tiles[i], liquid: { kind: 'brackish_water', drams } };
+    }
+  }
+}
+
 export function getWildWaterKind(depth: number, biome: OverworldBiome, lRoll: number): LiquidKind {
   if (depth === 0) {
     return biome === 'fungal_marshes' || biome === 'brine_reef' || biome === 'salt_canyons' ? 'brackish_water' : 'water';
@@ -5563,6 +5611,7 @@ function populateStratum(
   spawn: { x: number; y: number },
   biome: OverworldBiome
 ): void {
+  applyEndingToFreshZone(state, spawn);
   const occupied = new Set<number>([idxOf(spawn.x, spawn.y)]);
   const existingFollowers = state.enemies.filter((e) => e.isFollower);
   state.enemies = [];
@@ -5806,7 +5855,8 @@ function populateStratum(
     (e) => (state.depth >= e.minDepth && state.depth <= e.maxDepth) || climbsUp(e)
   );
   const pool = eligibleEnemies.length > 0 ? eligibleEnemies : ENEMY_TEMPLATES;
-  const enemyCount = scaleForZoneSize(Math.min(18, 6 + state.depth * 2));
+  const floodWild = state.depth === 0 && state.pylonEnding === 'flood' ? FLOOD_SPAWN_FACTOR : 1;
+  const enemyCount = scaleForZoneSize(Math.round(Math.min(18, 6 + state.depth * 2) * floodWild));
   // The Chrome Pyramid is the deep's nightmare, not its rank and file: it spawns shielded for 99 turns and
   // only EMP, Normality or a Phase Cannon touch it. Uncapped, Spindle Spire -6 held three on average (up to
   // seven). One beside the Cherub in its Sanctum, two anywhere else; the rest roll again among the others.
@@ -6621,6 +6671,11 @@ const ACT2_PARTS = [
     weight: 4,
     description: 'Corrosion-proof chrome valve assembly tuned to stabilize Tob’s deep weir.',
     line: 'A Chrome-Lined Regulator hums somewhere on Stratum -2 of The Rust Wells.',
+    guardianBase: 'Caustic Ooze',
+    guardianName: 'Oxblood the Rust-Warden',
+    guardianColor: '#fb923c',
+    guardianLine:
+      'Something on this stratum has swallowed the Chrome-Lined Regulator whole: Oxblood the Rust-Warden, a slow red tide that rusts whatever it touches.',
   },
   {
     id: 'act2-filter-heart',
@@ -6631,6 +6686,11 @@ const ACT2_PARTS = [
     weight: 3,
     description: 'Living fungal bio-core that purges iron-salt brine from deep aquifers.',
     line: 'A Mycelial Filter-Heart pulses somewhere in the sludge of Golgotha Pit Stratum -3.',
+    guardianBase: 'Ossuary Hound',
+    guardianName: 'Marrowgrin the Chute-Stalker',
+    guardianColor: '#e2e8f0',
+    guardianLine:
+      'Something quick is carrying the Mycelial Filter-Heart through the chutes of this stratum: Marrowgrin the Chute-Stalker, and it will not stand still to be caught.',
   },
 ];
 
@@ -6646,7 +6706,9 @@ function isItemInWorld(state: TobGameState, id: string): boolean {
 
 /**
  * Act II's two parts wait on their strata whenever the pilgrim arrives there and the part is nowhere else in
- * the world, so ground explored before Act II began (and cached without them) still yields them.
+ * the world, so ground explored before Act II began (and cached without them) still yields them. Each is
+ * carried by a named guardian (`isGuardian`: always hostile, never a boss), placed out of sight on the far
+ * side of the reachable floor; killing it spills the part like any pack. Placement itself draws no RNG.
  */
 function placeAct2Parts(state: TobGameState): void {
   if (state.viewMode !== 'local' || state.depth < 2) return;
@@ -6661,23 +6723,44 @@ function placeAct2Parts(state: TobGameState): void {
   const pool = unseen.length > 0 ? unseen : spots;
   const at = pool[Math.floor(pool.length * 0.75)];
   if (at === undefined) return;
-  state.groundItems = [
-    ...state.groundItems,
-    {
-      id: part.id,
-      name: part.name,
-      kind: 'relic',
-      glyph: '*',
-      color: part.color,
-      weight: part.weight,
-      valueDrams: 0,
-      questId: ACT2_QUEST_ID,
-      description: part.description,
-      x: at % MAP_W,
-      y: Math.floor(at / MAP_W),
-    },
-  ];
-  pushLog(state, part.line, 'loot');
+  const thing: TobItem = {
+    id: part.id,
+    name: part.name,
+    kind: 'relic',
+    glyph: '*',
+    color: part.color,
+    weight: part.weight,
+    valueDrams: 0,
+    questId: ACT2_QUEST_ID,
+    description: part.description,
+  };
+  const x = at % MAP_W;
+  const y = Math.floor(at / MAP_W);
+  const tpl = ENEMY_TEMPLATES.find((t) => t.name === part.guardianBase);
+  if (!tpl) {
+    state.groundItems = [...state.groundItems, { ...thing, x, y }];
+    pushLog(state, part.line, 'loot');
+    return;
+  }
+  state.enemies.push(buildAct2Guardian(state, tpl, part, x, y, thing));
+  pushLog(state, part.guardianLine, 'crit');
+}
+
+/** A named guardian for an Act II part: the base creature, made tougher, carrying the part. */
+function buildAct2Guardian(state: TobGameState, tpl: EnemyTemplate, part: (typeof ACT2_PARTS)[number], x: number, y: number, thing: TobItem): TobActor {
+  const g = buildTemplateEnemy(state, tpl, x, y, Math.max(0, state.depth - tpl.minDepth));
+  g.id = `guardian-${part.id}`;
+  g.name = `${part.guardianName} (Legendary ${tpl.name})`;
+  g.isGuardian = true;
+  g.color = part.guardianColor;
+  g.maxHp = Math.round(g.maxHp * 2.4) + 30;
+  g.hp = g.maxHp;
+  g.baseAV += 2;
+  g.baseDV += 1;
+  g.quickness += 10;
+  g.xpReward = Math.round(g.xpReward * 3);
+  g.inventory = [...(g.inventory ?? []), thing];
+  return g;
 }
 
 /**
@@ -7817,13 +7900,35 @@ function completeQuest(state: TobGameState, q: TobQuest): TobQuest {
 }
 
 /** Unlocks the Fourth Sultan's override name during Act II if not yet known. */
-function unlockFourthName(state: TobGameState, sourceLine: string): void {
+function unlockFourthName(state: TobGameState, sourceLine: string, path: FourthNamePath): void {
   if (state.fourthNameKnown) return;
   const act2 = state.quests?.find((q) => q.kind === 'act2' && !q.completed);
   if (!act2 || act2.progress !== ACT2_STEP.NAME) return;
   state.fourthNameKnown = true;
+  state.fourthNamePath = path;
   pushLog(state, sourceLine, 'mutation');
   state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'FOURTH NAME KNOWN', color: '#fde047' });
+}
+
+/** Where an identified Fourth-Reign Slate reads: beside (or on) a Sultan Shrine or a Becoming Nook. */
+export function isSlateReadingSpot(state: TobGameState): boolean {
+  if (state.viewMode !== 'local') return false;
+  const { x, y } = state.player;
+  for (let dy = -1; dy <= 1; dy++)
+    for (let dx = -1; dx <= 1; dx++) {
+      if (!inBounds(x + dx, y + dy)) continue;
+      const t = state.tiles[idxOf(x + dx, y + dy)];
+      if (t?.kind === 'shrine' || t?.isBecomingNook) return true;
+    }
+  return false;
+}
+
+/** The slate path to the Fourth Name: identified (by Examine) and brought to a shrine or Nook. */
+function decodeSlateNearby(state: TobGameState): void {
+  if (state.fourthNameKnown) return;
+  const slate = state.player.inventory.find((i) => i.id === 'act2-fourth-slate');
+  if (!slate || slate.unidentified || !isSlateReadingSpot(state)) return;
+  unlockFourthName(state, 'In a Sultan’s presence the Fourth-Reign Slate wakes: its cipher unfolds, and the Fourth Sultan’s name is yours!', 'slate');
 }
 
 function checkQuestProgress(state: TobGameState): void {
@@ -7835,8 +7940,9 @@ function checkQuestProgress(state: TobGameState): void {
   speakNamesAtCherub(state);
   // Two water-bonds, made anywhere and at any time, give the Fourth Name once Act II asks for it.
   if ((state.waterBondCount ?? 0) >= 2 && !state.fourthNameKnown) {
-    unlockFourthName(state, 'Those you share water with piece the Fourth Sultan’s override name together for you!');
+    unlockFourthName(state, 'Those you share water with piece the Fourth Sultan’s override name together for you!', 'water');
   }
+  decodeSlateNearby(state);
   // Shrines: only physically inspected Sultan Shrines count (books and lore trades add the same
   // sultan-* lore keys, so the lore list is not a shrine tally).
   const shrineCount = state.shrinesInspected ?? 0;
@@ -9305,6 +9411,8 @@ function clearBlastDead(state: TobGameState): void {
       continue;
     }
     state.enemies = state.enemies.filter((a) => a.id !== e.id);
+    // Packs survive the blast (an Act II guardian's part above all), as they do any other death.
+    if (e.inventory.length > 0) state.groundItems.push(...e.inventory.map((it) => ({ ...it, x: e.x, y: e.y })));
     const gainedXp = awardKillXp(state, e.xpReward);
     triggerCustomMealEffect(state, 'on_kill');
     pushLog(state, `The ${e.name} is obliterated (+${gainedXp} XP).`, 'crit');
@@ -9490,9 +9598,6 @@ function handleEnemyDeath(state: TobGameState, enemy: TobActor, killer?: TobActo
     }
   }
   if (!creditedToPlayer) return;
-  if (enemy.isLegendary || enemy.name.includes('Chrome Pyramid')) {
-    unlockFourthName(state, `From the fallen ${enemy.name}, you recover the Fourth Sultan’s override name!`);
-  }
   const gainedXp = awardKillXp(state, enemy.xpReward);
   triggerCustomMealEffect(state, 'on_kill');
   pushLog(state, `The ${enemy.name} collapses! (+${gainedXp} XP)`, 'loot');
@@ -10261,7 +10366,7 @@ export function performWaterRitual(prev: TobGameState, npcId: string): TobGameSt
   state.player.hp = Math.min(state.player.maxHp, state.player.hp + 4);
   state.waterBondCount = (state.waterBondCount ?? 0) + 1;
   if (state.waterBondCount >= 2) {
-    unlockFourthName(state, `Across shared water-bonds, ${npc.name} pieces together the Fourth Sultan’s override name for you!`);
+    unlockFourthName(state, `Across shared water-bonds, ${npc.name} pieces together the Fourth Sultan’s override name for you!`, 'water');
   }
 
   const ripples: string[] = [];
@@ -11261,6 +11366,82 @@ function shootAsCompanion(state: TobGameState, npc: TobActor, hostiles: TobActor
   return true;
 }
 
+/** Raw damage of the Gilded Reaping, before the victim's AV: telegraphed, so it may hit as hard as the old spike. */
+export const CHERUB_REAP_DAMAGE: readonly [number, number] = [40, 60];
+/** Extra raw damage once the Cherub's carapace has cracked (phase II). */
+export const CHERUB_REAP_PHASE2_BONUS = 10;
+/** Cherub turns between one Reaping and the next wind-up. */
+export const CHERUB_REAP_COOLDOWN = 4;
+
+/** Every tile the Gilded Reaping will strike: the eight around the Cherub. */
+export function getCherubReapTiles(x: number, y: number): number[] {
+  const out: number[] = [];
+  for (let dy = -1; dy <= 1; dy++)
+    for (let dx = -1; dx <= 1; dx++) if ((dx || dy) && inBounds(x + dx, y + dy)) out.push(idxOf(x + dx, y + dy));
+  return out;
+}
+
+/** Tiles under a Cherub's raised halberd in the zone in play, for the playfield and the Look card. */
+export function getTelegraphedTiles(state: TobGameState): Set<number> {
+  const out = new Set<number>();
+  for (const e of state.enemies) for (const i of e.windup?.tiles ?? []) out.add(i);
+  return out;
+}
+
+/**
+ * The Cherub's heavy blow, on a two-step cycle. Beside its target and off cooldown, it raises the halberd and
+ * locks the eight tiles around it (logged, drawn and shown on the Look card). It strikes on its next action,
+ * but never before the pilgrim has had a turn to step out, cover or raise a Force Bubble; whatever is still
+ * on a locked tile is hit. A wind-up older than three turns (the pilgrim left and came back) lapses unswung.
+ * Deaths go through handleEnemyDeath. True when the Cherub spent its action here.
+ */
+function runCherubReaping(state: TobGameState, npc: TobActor, target: TobActor | null | undefined, sees: boolean, dist: number): boolean {
+  if ((npc.reapCooldown ?? 0) > 0 && !npc.windup) npc.reapCooldown = (npc.reapCooldown ?? 1) - 1;
+  if (npc.windup) {
+    const waited = state.turn - npc.windup.turn;
+    if (waited > 3) {
+      npc.windup = null;
+      return false;
+    }
+    // Holds the stance until the pilgrim has had their turn.
+    if (waited < 1) {
+      npc.energy -= 100;
+      return true;
+    }
+    const tiles = new Set(npc.windup.tiles);
+    npc.windup = null;
+    npc.reapCooldown = CHERUB_REAP_COOLDOWN;
+    const seen = state.visible[idxOf(npc.x, npc.y)] === 1;
+    if (seen) pushLog(state, `${npc.name} brings the halberd round in a gilded arc!`, 'crit');
+    const bonus = (npc.bossPhase ?? 1) >= 2 ? CHERUB_REAP_PHASE2_BONUS : 0;
+    const struck = [state.player, ...state.enemies].filter((a) => a.id !== npc.id && a.hp > 0 && tiles.has(idxOf(a.x, a.y)));
+    for (const v of struck) {
+      if ((v.forceBubbleTurns ?? 0) > 0) {
+        state.recentPopups.push({ x: v.x, y: v.y, text: 'BUBBLE', color: '#22d3ee' });
+        continue;
+      }
+      const dmg = Math.max(8, randInt(state, CHERUB_REAP_DAMAGE[0], CHERUB_REAP_DAMAGE[1]) + bonus - getActorAV(v));
+      v.hp -= dmg;
+      v.hitFlash = 1;
+      state.recentPopups.push({ x: v.x, y: v.y, text: `-${dmg} REAP`, color: '#fde047' });
+      if (v.isPlayer) {
+        pushLog(state, `The Gilded Reaping cuts into you for ${dmg} damage!`, 'damage');
+        if (v.hp <= 0) killPlayer(state, `Reaped by ${npc.name}'s gilded halberd`);
+      } else if (v.hp <= 0) handleEnemyDeath(state, v, npc);
+    }
+    if (struck.length === 0 && seen) pushLog(state, 'The arc cuts only air.', 'info');
+    state.pendingAudio.push('clang');
+    npc.energy -= 100;
+    return true;
+  }
+  if (!target || !sees || dist !== 1 || (npc.reapCooldown ?? 0) > 0) return false;
+  npc.windup = { turn: state.turn, tiles: getCherubReapTiles(npc.x, npc.y) };
+  pushLog(state, `${npc.name} raises its halberd high: the tiles around it are marked. Step away!`, 'crit');
+  state.recentPopups.push({ x: npc.x, y: npc.y, text: 'WINDING UP', color: '#fde047' });
+  npc.energy -= 100;
+  return true;
+}
+
 function takeNpcTurn(state: TobGameState, npc: TobActor): void {
   if ((npc.stunTurns ?? 0) > 0 || (npc.freezeTurns ?? 0) > 0) {
     npc.energy -= 100;
@@ -11519,6 +11700,8 @@ function takeNpcTurn(state: TobGameState, npc: TobActor): void {
       return;
     }
   }
+
+  if (npc.isBoss && runCherubReaping(state, npc, targetActor, seesTarget, dist)) return;
 
   const bossMinDist = (npc.bossPhase ?? 1) >= 2 ? 1 : 2;
   if (targetActor && npc.aiRole === 'boss' && seesTarget && dist >= bossMinDist && dist <= 7 && (npc.specialCooldown ?? 0) <= 0 && hasClearShot(state, npc, targetActor)) {
@@ -14714,7 +14897,11 @@ export function hydrateTobPayload(parsed: any): TobGameState | null {
     ...(({ parts, inventory }) => ({ bodyParts: retunePyramid(a, parts), inventory }))(seatActor(a)),
     shopStock: a.shopStock?.map(settle),
     // Holograms and woken walls were once saved without these, and a turn taken without them is lost or fatal.
-    naturalWeapon: a.naturalWeapon ?? { name: 'heavy slam', diceCount: 1, diceSides: 6, basePV: 5, maxPV: 7 },
+    // The Cherub's everyday halberd once struck at PV 13/17; its burst is now the telegraphed Reaping.
+    naturalWeapon:
+      a.isBoss && a.naturalWeapon?.name === 'sultanic halberd' && a.naturalWeapon.basePV === 13
+        ? { ...a.naturalWeapon, basePV: 9, maxPV: 12 }
+        : a.naturalWeapon ?? { name: 'heavy slam', diceCount: 1, diceSides: 6, basePV: 5, maxPV: 7 },
     aiRole: a.name === 'Hologram Decoy' ? 'decoy' : a.aiRole,
     quickness: a.quickness ?? a.speed ?? 100,
     energy: typeof a.energy === 'number' ? a.energy : 0,
@@ -15022,8 +15209,9 @@ export function performExamineItem(prev: TobGameState, itemId: string): TobGameS
       `You examine the ${target.unidentifiedName || 'artifact'} (Roll ${outcome.rollTotal} vs DC ${outcome.difficulty}) and identify: ${target.name}! (+15 XP)`,
       'mutation'
     );
-    if (target.id === 'act2-fourth-slate') {
-      unlockFourthName(state, 'You decode the Fourth-Reign Override Slate — the Fourth Sultan’s name is yours!');
+    if (target.id === 'act2-fourth-slate' && !state.fourthNameKnown) {
+      pushLog(state, 'The cipher is legible now, but it is keyed to a Sultan’s presence: carry the slate to a Sultan Shrine or a Becoming Nook and it will read.', 'mutation');
+      decodeSlateNearby(state);
     }
     state.pendingAudio.push('mutation');
   } else if (outcome.result === 'arc') {
@@ -16417,7 +16605,7 @@ export function performDrinkVessel(prev: TobGameState, vesselId: string, confirm
     return state;
   }
   const label = LIQUID_DEFS[liquid]?.label ?? liquid;
-  const gillsDrinkBrine = liquid === 'brackish_water' && prev.player.mutations.includes('brine_gills');
+  const gillsDrinkBrine = liquid === 'brackish_water' && drinksBrineClean(prev);
   if (!isPotableLiquid(liquid) && !gillsDrinkBrine && !confirm) {
     pushLog(state, `Drink ${label.toLowerCase()}? ${DRINK_WARNINGS[liquid]} Drink again to commit.`, 'damage');
     return state;
@@ -16444,7 +16632,13 @@ export function performDrinkVessel(prev: TobGameState, vesselId: string, confirm
   } else if (liquid === 'brackish_water') {
     if (gillsDrinkBrine) {
       p.thirst = 0;
-      pushLog(state, `Your brine gills sieve the salt out. The ${v.name} gives you a clean dram.`, 'water');
+      pushLog(
+        state,
+        p.mutations.includes('brine_gills')
+          ? `Your brine gills sieve the salt out. The ${v.name} gives you a clean dram.`
+          : `Since the Flood, salt sits in your blood like a native's. The ${v.name} gives you a clean dram.`,
+        'water'
+      );
     } else {
       // Phase 22: salt water parches. A dram of it costs more thirst than it slakes.
       p.thirst += BRACKISH_THIRST;
@@ -17576,8 +17770,10 @@ function spawnSultanVaultBoss(
       name: 'sultanic halberd',
       diceCount: 2,
       diceSides: 8,
-      basePV: 13,
-      maxPV: 17,
+      // Trimmed from PV 13/17 (37 a turn on average, 113 at worst, against AV 3): the burst now comes
+      // from the telegraphed Gilded Reaping, which a pilgrim can see coming and step out of.
+      basePV: 9,
+      maxPV: 12,
     },
     inventory: [],
     waterDrams: 0,
@@ -17608,7 +17804,8 @@ function spawnSultanVaultBoss(
 }
 
 export function performDismissVictory(prev: TobGameState): TobGameState {
-  if (!prev.victory) return prev;
+  // The Ascension ends the run: there is no Tob left to delve.
+  if (!prev.victory || prev.pylonEnding === 'ascend') return prev;
   const state = cloneForMutation(prev);
   state.victoryDismissed = true;
   pushLog(state, 'You choose to remain in the deep strata. The cavern remembers your triumph.', 'system');
@@ -17622,48 +17819,68 @@ export function performDismissPylonPrompt(prev: TobGameState): TobGameState {
   return state;
 }
 
+/**
+ * What the Ascension Pylon still lacks before it will answer at all. Every ending (weir, ascend, flood) needs
+ * Act II at its PYLON step with both parts in hand and the Fourth Name known: before that, the lattice is deaf.
+ */
+export function getPylonMissing(state: TobGameState): string[] {
+  const act2 = state.quests?.find((q) => q.kind === 'act2' && !q.completed);
+  const has = (id: string) => state.player.inventory.some((i) => i.id === id);
+  const missing: string[] = [];
+  if (!act2) missing.push('the word of the souring tide (Act II)');
+  if (!has('act2-regulator')) missing.push('the Chrome-Lined Regulator');
+  if (!has('act2-filter-heart')) missing.push('the Mycelial Filter-Heart');
+  if (!state.fourthNameKnown || (act2 && act2.progress < ACT2_STEP.PYLON)) missing.push('the Fourth Name');
+  return missing;
+}
+
+export const PYLON_DEAF_LINE = 'The lattice is deaf. Without the Fourth Name and the missing hardware, the Pylon answers nothing you could ask of it.';
+
+/** What the Ascension's epitaph is written from. */
+export function getEpitaphInput(state: TobGameState): EpitaphInput {
+  const p = state.player;
+  const sultanName = (i: number | undefined) => (typeof i === 'number' ? state.sultans?.[i]?.name : undefined);
+  return {
+    name: p.name,
+    level: p.level,
+    turn: state.turn,
+    mutations: p.mutations.map((m) => MUTATION_DEFS[m]?.name ?? m),
+    cybernetics: (p.installedCybernetics ?? []).map((c) => CYBERNETIC_DEFS[c]?.name ?? c),
+    chartedSultans: state.overworld
+      .filter((t) => isSiteCharted(t))
+      .map((t) => sultanName(t.historicSiteSultanIdx))
+      .filter((n): n is string => Boolean(n)),
+    namesSpoken: state.sultanNames?.length ?? 0,
+    fourthNamePath: state.fourthNamePath ?? null,
+    cherubBroken: Boolean(state.cherubBroken),
+  };
+}
+
 /** Resolve the Ascension Pylon choice: re-key Tob's weir, ascend, or shatter the counterweight. */
 export function performResolvePylon(prev: TobGameState, choice: PylonEnding): TobGameState {
   if (prev.gameOver) return prev;
   const state = cloneForMutation(prev);
-  const act2 = state.quests?.find((q) => q.kind === 'act2' && !q.completed);
-  const canWeir = Boolean(
-    act2 &&
-      act2.progress >= ACT2_STEP.PYLON &&
-      state.player.inventory.some((i) => i.id === 'act2-regulator') &&
-      state.player.inventory.some((i) => i.id === 'act2-filter-heart') &&
-      state.fourthNameKnown
-  );
-
-  if (choice === 'weir') {
-    if (!canWeir) {
-      pushLog(state, 'Re-keying the weir requires the Regulator, the Filter-Heart, and the Fourth Name.', 'info');
-      return state;
-    }
-    const consumed = new Set(['act2-regulator', 'act2-filter-heart', 'act2-fourth-slate']);
-    state.player.inventory = state.player.inventory.filter((i) => !consumed.has(i.id));
-    state.pylonPromptOpen = false;
-    state.pylonEnding = 'weir';
-    state.victory = true;
-    state.victoryDismissed = false;
-    state.victorySummary =
-      'You fit the Chrome-Lined Regulator and Mycelial Filter-Heart into the Spindle Pylon and spoke the Fourth Name. Sweet, clear water rises in every cistern across Tob.';
-    state.quests = state.quests.map((q) =>
-      q.kind === 'act2' ? completeQuest(state, { ...q, progress: ACT2_STEP.DONE }) : q
-    );
-    settleLevelUps(state);
-    pushLog(state, 'THE WEIR HOLDS! Sweet water surges back up the Spindle shaft!', 'crit');
-    state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'WEIR RESTORED!', color: '#4ade80' });
-    state.pendingAudio.push('mutation');
+  const missing = getPylonMissing(state);
+  if (missing.length > 0) {
+    pushLog(state, `${PYLON_DEAF_LINE} (Missing: ${missing.join(', ')}.)`, 'info');
     return state;
   }
 
+  // Every ending spends the hardware: fitted into the weir, burned to ride the beam, or lost in the breach.
+  const consumed = new Set(['act2-regulator', 'act2-filter-heart', 'act2-fourth-slate']);
+  state.player.inventory = state.player.inventory.filter((i) => !consumed.has(i.id));
   state.pylonPromptOpen = false;
   state.pylonEnding = choice;
   state.victory = true;
   state.victoryDismissed = false;
-  if (choice === 'ascend') {
-    state.victorySummary = `You activated the Spindle Ascension Pylon on Stratum -${state.depth} and rose above the salt-crusted heavens of Tob.`;
+  if (choice === 'weir') {
+    state.victorySummary =
+      'You fit the Chrome-Lined Regulator and Mycelial Filter-Heart into the Spindle Pylon and spoke the Fourth Name. Sweet, clear water rises in every cistern across Tob.';
+    state.factionRep.zealots = Math.max(0, state.factionRep.zealots ?? 0);
+    pushLog(state, 'THE WEIR HOLDS! Sweet water surges back up the Spindle shaft!', 'crit');
+    state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'WEIR RESTORED!', color: '#4ade80' });
+  } else if (choice === 'ascend') {
+    state.victorySummary = buildAscensionEpitaph(getEpitaphInput(state));
     pushLog(state, 'ASCENSION! The Spindle Pylon locks onto your signal and lifts you into the upper firmament!', 'crit');
     state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'ASCENDED!', color: '#fde047' });
   } else {
@@ -18289,8 +18506,43 @@ export function performRitualBuySecret(prev: TobGameState, npcId: string): TobGa
   state.discoveredLoreIds = [...state.discoveredLoreIds, unseen.key];
   state.player.xp += 20;
   pushLog(state, `${npcPrev.name} whispers a secret (-50 rep, +20 XP): ${unseen.text}`, 'mutation');
-  unlockFourthName(state, `${npcPrev.name} also whispers the Fourth Sultan’s suppressed override name!`);
   settleLevelUps(state);
+  state.pendingAudio.push('mutation');
+  return state;
+}
+
+/** Whether the Fourth Name is for sale from this water-sibling, and if not, why not (null = they will sell). */
+export function getFourthNameRefusal(state: TobGameState, npc: TobActor): string | null {
+  const act2 = state.quests?.find((q) => q.kind === 'act2' && !q.completed);
+  if (!act2 || act2.progress !== ACT2_STEP.NAME || state.fourthNameKnown) return 'Not now';
+  if ((state.factionRep[npc.faction] ?? 0) < FOURTH_NAME_PRICE.sellerRep) return `Needs ${FOURTH_NAME_PRICE.sellerRep} rep`;
+  if (state.player.waterDrams < FOURTH_NAME_PRICE.drams) return `Needs ${FOURTH_NAME_PRICE.drams} drams`;
+  return null;
+}
+
+/**
+ * The third path to the Fourth Name: buy it from someone you share water with. It costs drams and the
+ * Zealots' standing (the name is theirs to keep sealed, and they hear of the sale), not the seller's.
+ */
+export function performRitualBuyFourthName(prev: TobGameState, npcId: string): TobGameState {
+  if (prev.gameOver) return prev;
+  const npcPrev = prev.enemies.find((e) => e.id === npcId);
+  if (!npcPrev || !npcPrev.waterRitualDone || isHostileToPlayer(prev, npcPrev)) return prev;
+  const refusal = getFourthNameRefusal(prev, npcPrev);
+  if (refusal) {
+    const s = cloneForMutation(prev);
+    pushLog(s, `${npcPrev.name} will not part with that name. (${refusal}.)`, 'info');
+    return s;
+  }
+  const state = cloneForMutation(prev);
+  state.player.waterDrams -= FOURTH_NAME_PRICE.drams;
+  state.factionRep.zealots = (state.factionRep.zealots ?? 0) - FOURTH_NAME_PRICE.zealotRep;
+  pushLog(
+    state,
+    `You pour out ${FOURTH_NAME_PRICE.drams} drams, and ${npcPrev.name} leans close. Somewhere, the Zealots of the Spire hear it spoken (-${FOURTH_NAME_PRICE.zealotRep} Zealot rep).`,
+    'water'
+  );
+  unlockFourthName(state, `${npcPrev.name} whispers the Fourth Sultan’s suppressed override name!`, 'bought');
   state.pendingAudio.push('mutation');
   return state;
 }

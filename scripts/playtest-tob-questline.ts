@@ -104,7 +104,7 @@ export function runMainline(
     const place = E.getQuestPlace(bot.s, act2()!)!;
     bot.goTo(place);
     const want = place.depth === 2 ? "act2-regulator" : "act2-filter-heart";
-    const got = bot.fetchHere((it) => it.id === want, want);
+    const got = fetchAct2Part(bot, want);
     bot.act(E.performWait);
     bot.mark(
       `${want} ${got ? "in hand" : "MISSING"} at ${place.name} -${place.depth}`,
@@ -112,16 +112,16 @@ export function runMainline(
     if (!got) break;
   }
   if (act2()?.progress === ACT2_STEP.NAME) {
-    for (let i = 0; i < 40 && !bot.s.fourthNameKnown; i++) {
-      const slate = bot.s.player.inventory.find(
-        (it) => it.id === "act2-fourth-slate",
-      );
-      if (!slate) {
-        bot.note("the Fourth-Reign Slate is gone");
-        break;
-      }
-      bot.act((s) => E.performExamineItem(s, slate.id));
+    const slate = () =>
+      bot.s.player.inventory.find((it) => it.id === "act2-fourth-slate");
+    for (let i = 0; i < 40 && slate()?.unidentified; i++) {
+      bot.act((s) => E.performExamineItem(s, slate()!.id));
       if (bot.s.player.hp < bot.s.player.maxHp * 0.5) bot.heal();
+    }
+    if (!slate()) bot.note("the Fourth-Reign Slate is gone");
+    // Legible, it reads only beside a Sultan Shrine or a Becoming Nook: every town keeps a shrine.
+    if (slate() && !slate()!.unidentified && !bot.s.fourthNameKnown) {
+      readSlateAtShrine(bot);
     }
     bot.act(E.performWait);
     bot.mark(
@@ -159,6 +159,52 @@ export function runMainline(
   bot.mark(
     `pylon: ${bot.s.pylonEnding ?? "no ending"}; victory=${bot.s.victory}; act2 ${act2()?.completed ? "DONE" : "open"}`,
   );
+}
+
+/** Fetches an Act II part on this stratum: each is carried by a named guardian, run down and looted. */
+export function fetchAct2Part(bot: Pilgrim, want: string): boolean {
+  let got = bot.fetchHere((it) => it.id === want, want);
+  const holder = () =>
+    bot.s.enemies.find(
+      (e) => e.isGuardian && e.inventory.some((it) => it.id === want),
+    );
+  if (!got && holder()) {
+    bot.hunt(
+      (e) => e === holder(),
+      () => !holder(),
+    );
+    got = bot.fetchHere((it) => it.id === want, want);
+  }
+  return got;
+}
+
+/** Carries an identified slate to the nearest town's shrine (or Nook) and stands beside it. */
+export function readSlateAtShrine(bot: Pilgrim): void {
+  const town = bot.nearestTown();
+  bot.goTo({ x: town.x, y: town.y });
+  const at = bot.findTile(
+    (t) => t.kind === "shrine" || Boolean(t.isBecomingNook),
+  );
+  if (at < 0) {
+    bot.note(`no shrine or Nook in ${town.name}`);
+    return;
+  }
+  const { w } = E.getMapDims(bot.s);
+  const sx = at % w;
+  const sy = Math.floor(at / w);
+  for (const [dx, dy] of [
+    [0, 1],
+    [1, 0],
+    [-1, 0],
+    [0, -1],
+    [1, 1],
+    [-1, 1],
+    [1, -1],
+    [-1, -1],
+  ]) {
+    if (bot.walkTo(sx + dx, sy + dy)) break;
+  }
+  bot.act(E.performWait);
 }
 
 export function summarize(bot: Pilgrim, outcome: string): string {

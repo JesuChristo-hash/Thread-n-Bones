@@ -34,13 +34,15 @@ import {
   performRequestQuest,
   performAskElder,
   performRitualBuySecret,
+  performRitualBuyFourthName,
+  getFourthNameRefusal,
   performRitualLearnSkill,
   performRitualRecruit,
   performRitualShareLore,
   performTownRepair,
   performWaterRitual,
 } from '../utils/tobEngine';
-import { CONTRACT_KIND_LABELS, MAIN_QUEST_TITLE, MAX_OPEN_CONTRACTS } from '../utils/tob/tobQuests';
+import { CONTRACT_KIND_LABELS, FOURTH_NAME_PRICE, MAIN_QUEST_TITLE, MAX_OPEN_CONTRACTS } from '../utils/tob/tobQuests';
 import { getCreatureLore } from '../utils/tob/tobLore';
 
 interface Props {
@@ -186,6 +188,18 @@ export const TobTalkCard: React.FC<Props> = ({ game, npc, applyUpdate, onClose, 
       run: () => applyUpdate((prev) => performRitualBuySecret(prev, id)),
     },
   ];
+  // Act II: the Fourth Name, bought outright. Shown only while the quest asks for it.
+  const nameRefusal = getFourthNameRefusal(game, npc);
+  if (nameRefusal !== 'Not now') {
+    ritual.unshift({
+      key: 'name',
+      label: 'Buy the Fourth Name',
+      note: `-${FOURTH_NAME_PRICE.drams} dr, -${FOURTH_NAME_PRICE.zealotRep} Zealots`,
+      bar: nameRefusal,
+      color: '#fde047',
+      run: () => applyUpdate((prev) => performRitualBuyFourthName(prev, id)),
+    });
+  }
   if (nextSkill) {
     ritual.push({
       key: 'skill',

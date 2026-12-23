@@ -198,26 +198,28 @@ spireSanctum.tiles = spireSanctum.tiles.slice();
 spireSanctum.tiles[sAt] = { ...spireSanctum.tiles[sAt], kind: 'stairs_down' };
 spireSanctum = E.performStairs(spireSanctum, 'down');
 const cherub = spireSanctum.enemies.find((e) => e.isBoss);
-check('Spindle Spire Stratum -5 spawns toughened Chrome Cherub (195 HP, 11 AV, 13 PV)', Boolean(cherub && cherub.maxHp === 195 && cherub.baseAV === 11 && cherub.naturalWeapon?.basePV === 13));
+// Its everyday halberd is PV 9: the burst is the telegraphed Gilded Reaping (check-tob-questline.ts).
+check('Spindle Spire Stratum -5 spawns toughened Chrome Cherub (195 HP, 11 AV, 9 PV)', Boolean(cherub && cherub.maxHp === 195 && cherub.baseAV === 11 && cherub.naturalWeapon?.basePV === 9));
 check('Elemental weapon mods are more accessible (2/2/3 bits)', WEAPON_MOD_DEFS.flaming.bitsCost === 2 && WEAPON_MOD_DEFS.freezing.bitsCost === 2 && WEAPON_MOD_DEFS.electrified.bitsCost === 3);
 
 // ── Act II: The Souring Tide full pipeline ───────────────────────────────────
-// 1. Rust Wells -2 spawns Chrome-Lined Regulator; Golgotha Pit -3 spawns Mycelial Filter-Heart.
+// 1. Rust Wells -2 and Golgotha Pit -3 each set a guardian over their part (it spills when the guardian dies).
+const carried = (st: E.TobGameState, id: string) => st.enemies.find((e) => e.isGuardian)?.inventory.find((i) => i.id === id);
 let rw: E.TobGameState = { ...wordTest, owX: 13, owY: 15, viewMode: 'local', depth: 1 };
 const rwAt = rw.player.y * E.MAP_W + rw.player.x;
 rw.tiles = rw.tiles.slice();
 rw.tiles[rwAt] = { ...rw.tiles[rwAt], kind: 'stairs_down' };
 rw = E.performWait(E.performStairs(rw, 'down')); // parts are set down on arrival's first action
-const reg = rw.groundItems.find((i) => i.id === 'act2-regulator');
-check('Rust Wells Stratum -2 spawns Chrome-Lined Regulator', Boolean(reg));
+const reg = carried(rw, 'act2-regulator');
+check('Rust Wells Stratum -2 spawns Chrome-Lined Regulator, guarded', Boolean(reg));
 
 let gp: E.TobGameState = { ...rw, owX: 25, owY: 16, viewMode: 'local', depth: 2 };
 const gpAt = gp.player.y * E.MAP_W + gp.player.x;
 gp.tiles = gp.tiles.slice();
 gp.tiles[gpAt] = { ...gp.tiles[gpAt], kind: 'stairs_down' };
 gp = E.performWait(E.performStairs(gp, 'down'));
-const heart = gp.groundItems.find((i) => i.id === 'act2-filter-heart');
-check('Golgotha Pit Stratum -3 spawns Mycelial Filter-Heart', Boolean(heart));
+const heart = carried(gp, 'act2-filter-heart');
+check('Golgotha Pit Stratum -3 spawns Mycelial Filter-Heart, guarded', Boolean(heart));
 
 // 2. Holding both advances Act II to ACT2_STEP.NAME and grants Corrupted Fourth-Reign Slate.
 let act2Mid: E.TobGameState = {

@@ -80,15 +80,43 @@ const upToSurface = (s: E.TobGameState): E.TobGameState => {
     Object.keys(s.zoneCache).length > 0,
   );
   s = E.performWait(s);
+  const guard = s.enemies.find(
+    (e) => e.isGuardian && e.inventory.some((i) => i.id === "act2-regulator"),
+  );
+  check(
+    "Once Act II asks, a named guardian holds the Regulator there",
+    Boolean(guard) && !s.groundItems.some((i) => i.id === "act2-regulator"),
+    guard?.name,
+  );
+  check(
+    "...hostile however well its kind thinks of you",
+    E.isHostileToPlayer(
+      { ...s, factionRep: { ...s.factionRep, [guard!.faction]: 1000 } },
+      guard!,
+    ),
+  );
+  // Bled out, it spills the part like any pack.
+  s = {
+    ...s,
+    enemies: s.enemies.map((e) =>
+      e === guard ? { ...e, hp: 1, bleedTurns: 3 } : e,
+    ),
+  };
+  for (let i = 0; i < 6 && s.enemies.some((e) => e.isGuardian); i++)
+    s = E.performWait(s);
   const reg = s.groundItems.filter((i) => i.id === "act2-regulator");
-  check("Once Act II asks, the Regulator waits there", reg.length === 1);
+  check("Its death spills the Regulator", reg.length === 1);
   // Take it up to -1 and leave it there (quest goods cannot be dropped, so it goes into -1's cache by hand,
   // as a box or a companion would hold it), then come back down: no second Regulator.
   const w = E.getMapDims(s).w;
-  s = E.performPickup({
-    ...s,
-    player: { ...s.player, x: reg[0].x!, y: reg[0].y! },
-  });
+  // Whatever else it dropped lies on the same tile: lift things until the Regulator comes up.
+  s = { ...s, player: { ...s.player, x: reg[0].x!, y: reg[0].y! } };
+  for (
+    let i = 0;
+    i < 8 && !s.player.inventory.some((it) => it.id === "act2-regulator");
+    i++
+  )
+    s = E.performPickup(s);
   check(
     "It can be picked up",
     s.player.inventory.some((i) => i.id === "act2-regulator"),
@@ -126,8 +154,32 @@ const upToSurface = (s: E.TobGameState): E.TobGameState => {
   };
   s = E.performWait(s);
   check(
-    "Lost from the world altogether, it comes back",
-    s.groundItems.filter((i) => i.id === "act2-regulator").length === 1,
+    "Lost from the world altogether, it comes back with a guardian",
+    s.enemies.filter(
+      (e) => e.isGuardian && e.inventory.some((i) => i.id === "act2-regulator"),
+    ).length === 1,
+  );
+}
+
+// ── 1b. The Filter-Heart's guardian on a floor first walked in Act II ───────────
+{
+  const s0 = E.createInitialTobState("Q-HEART");
+  const gp = s0.overworld.find((t) => t.landmarkId === "golgotha_pit")!;
+  let s = enterAt(
+    { ...s0, quests: [...s0.quests, act2Quest(ACT2_STEP.PARTS)] },
+    gp.x,
+    gp.y,
+  );
+  for (let d = 1; d <= 3; d++) s = descend(s);
+  s = E.performWait(s);
+  const g = s.enemies.filter(
+    (e) =>
+      e.isGuardian && e.inventory.some((i) => i.id === "act2-filter-heart"),
+  );
+  check(
+    "A fresh Golgotha Pit -3 puts the Filter-Heart in one guardian's keeping",
+    g.length === 1 && !g[0].isBoss,
+    g[0]?.name,
   );
 }
 
@@ -135,6 +187,7 @@ const upToSurface = (s: E.TobGameState): E.TobGameState => {
 {
   let slagged = 0;
   let decoded = 0;
+  let legible = 0;
   for (let i = 0; i < 200; i++) {
     const s0 = E.createInitialTobState(`Q-SLATE-${i}`);
     const slate = {
@@ -159,14 +212,102 @@ const upToSurface = (s: E.TobGameState): E.TobGameState => {
         inventory: [...s0.player.inventory, slate],
       },
     };
-    s = E.performExamineItem(s, slate.id);
+    // Out in the dunes, well away from any shrine.
+    s = E.performExamineItem(E.performExitToOverworld(s), slate.id);
     if (!s.player.inventory.some((it) => it.id === slate.id)) slagged++;
+    if (s.player.inventory.some((it) => it.id === slate.id && !it.unidentified))
+      legible++;
     if (s.fourthNameKnown) decoded++;
   }
   check(
     "A fumbled examine never slags the Slate",
     slagged === 0,
-    `${decoded}/200 decoded at INT 1`,
+    `${legible}/200 made legible at INT 1`,
+  );
+  check("Legible, it does not read away from a shrine", decoded === 0);
+  // Beside a town's shrine, it reads.
+  const s0 = E.createInitialTobState("Q-SLATE-SHRINE");
+  const { w } = E.getMapDims(s0);
+  const shrine = s0.tiles.findIndex((t) => t.kind === "shrine");
+  const beside = [1, -1, w, -w, w + 1, w - 1, -w + 1, -w - 1]
+    .map((d) => shrine + d)
+    .find(
+      (i) =>
+        E.isWalkableTile(s0.tiles[i].kind) &&
+        !s0.enemies.some((e) => e.y * w + e.x === i),
+    );
+  const s = E.performWait({
+    ...s0,
+    quests: [...s0.quests, act2Quest(ACT2_STEP.NAME)],
+    player: {
+      ...s0.player,
+      x: beside! % w,
+      y: Math.floor(beside! / w),
+      inventory: [
+        ...s0.player.inventory,
+        {
+          id: "act2-fourth-slate",
+          name: "Fourth-Reign Override Slate",
+          kind: "relic",
+          glyph: "*",
+          color: "#c084fc",
+          valueDrams: 35,
+          questId: ACT2_QUEST_ID,
+        } as E.TobItem,
+      ],
+    },
+  });
+  check(
+    "Beside a Sultan Shrine, the legible Slate gives the Fourth Name",
+    Boolean(s.fourthNameKnown) && s.fourthNamePath === "slate",
+  );
+}
+
+// ── 2b. The Fourth Name bought ───────────────────────────────────────────────
+{
+  const s0 = E.createInitialTobState("Q-BUY");
+  const folk = s0.enemies.find(
+    (e) =>
+      !E.isHostileToPlayer(s0, e) &&
+      !e.isFollower &&
+      !E.isTownElder(s0, e) &&
+      !e.isMerchant,
+  )!;
+  const base: E.TobGameState = {
+    ...s0,
+    quests: [...s0.quests, act2Quest(ACT2_STEP.NAME)],
+    factionRep: { ...s0.factionRep, [folk.faction]: 60, zealots: 0 },
+    enemies: s0.enemies.map((e) =>
+      e.id === folk.id ? { ...e, waterRitualDone: true } : e,
+    ),
+  };
+  const poor = E.performRitualBuyFourthName(
+    { ...base, player: { ...base.player, waterDrams: 10 } },
+    folk.id,
+  );
+  check("Too poor, the name is not sold", !poor.fourthNameKnown);
+  const rich = E.performRitualBuyFourthName(
+    { ...base, player: { ...base.player, waterDrams: 100 } },
+    folk.id,
+  );
+  check(
+    "Bought, it costs 80 drams and 100 Zealot standing",
+    Boolean(rich.fourthNameKnown) &&
+      rich.player.waterDrams === 20 &&
+      rich.factionRep.zealots === -100 &&
+      rich.fourthNamePath === "bought",
+  );
+  check(
+    "It is not on offer before Act II asks for it",
+    E.getFourthNameRefusal({ ...base, quests: s0.quests }, folk) === "Not now",
+  );
+  const secret = E.performRitualBuySecret(
+    { ...base, player: { ...base.player, waterDrams: 100 } },
+    folk.id,
+  );
+  check(
+    "An ordinary secret no longer carries the name",
+    !secret.fourthNameKnown,
   );
 }
 
@@ -451,6 +592,222 @@ const upToSurface = (s: E.TobGameState): E.TobGameState => {
     `${worstSpire5}`,
   );
   check("At most two on the Pylon's floor", worstDeep <= 2, `${worstDeep}`);
+}
+
+// ── 6c. The Cherub telegraphs its Gilded Reaping ─────────────────────────────────
+{
+  const s0 = E.createInitialTobState("Q-REAP-SRC");
+  const spire = s0.overworld.find((t) => t.landmarkId === "spindle_spire")!;
+  let z = enterAt(s0, spire.x, spire.y);
+  for (let d = 1; d <= 5; d++) z = descend(z);
+  const cherub = z.enemies.find((e) => e.isBoss)!;
+  check(
+    "The Cherub's everyday halberd is trimmed to PV 9/12",
+    cherub.naturalWeapon?.basePV === 9 && cherub.naturalWeapon?.maxPV === 12,
+  );
+  const arena = (seed: string): E.TobGameState => {
+    const s = E.createInitialTobState(seed);
+    const { w } = E.getMapDims(s);
+    const p = s.player;
+    const tiles = s.tiles.slice();
+    for (let y = p.y - 3; y <= p.y + 3; y++)
+      for (let x = p.x - 3; x <= p.x + 4; x++)
+        tiles[y * w + x] = { kind: "floor", glyphVariant: 0 } as E.TileCell;
+    return {
+      ...s,
+      tiles,
+      enemies: [
+        {
+          ...cherub,
+          id: "cher",
+          x: p.x + 1,
+          y: p.y,
+          specialCooldown: 99,
+          hp: 999,
+          maxHp: 999,
+        },
+      ],
+      player: { ...p, hp: 400, maxHp: 400 },
+    };
+  };
+  let s = arena("Q-REAP");
+  const { w } = E.getMapDims(s);
+  let raisedAt = -1;
+  for (let i = 0; i < 12 && raisedAt < 0; i++) {
+    s = E.performWait(s);
+    if (s.enemies[0].windup) raisedAt = i;
+  }
+  const here = s.player.y * w + s.player.x;
+  check(
+    "Beside its prey, the Cherub raises the halberd and marks the tiles around it",
+    raisedAt >= 0 &&
+      E.getTelegraphedTiles(s).has(here) &&
+      s.logs.some((l) => l.text.includes("raises its halberd")),
+  );
+  check(
+    "...and does not strike in the same turn",
+    s.player.hp > 400 - 30 ||
+      !s.logs.slice(-3).some((l) => l.text.includes("gilded arc")),
+  );
+  // Step out of the marked ring: the arc cuts air.
+  const out = E.performMoveOrAttack(s, -1, 0);
+  const swung = E.performWait(out);
+  check(
+    "A pilgrim who steps away takes nothing from the Reaping",
+    !swung.enemies[0].windup &&
+      !swung.logs.some((l) => l.text.includes("Gilded Reaping cuts")),
+  );
+  const stood = E.performWait(E.performWait(s));
+  const reapLine = stood.logs.find((l) =>
+    l.text.includes("Gilded Reaping cuts"),
+  );
+  check(
+    "One who stands in it is struck, and the marks clear",
+    Boolean(reapLine) && E.getTelegraphedTiles(stood).size === 0,
+    reapLine?.text,
+  );
+}
+
+// ── 6d. The Pylon answers nothing before Act II is done ───────────────────────────
+{
+  const s0 = E.createInitialTobState("Q-PYLON");
+  const part = (id: string) =>
+    ({
+      id,
+      name: id,
+      kind: "relic",
+      glyph: "*",
+      color: "#fff",
+      valueDrams: 0,
+      questId: ACT2_QUEST_ID,
+    }) as E.TobItem;
+  const ready: E.TobGameState = {
+    ...s0,
+    quests: [...s0.quests, act2Quest(ACT2_STEP.PYLON)],
+    fourthNameKnown: true,
+    player: {
+      ...s0.player,
+      inventory: [
+        ...s0.player.inventory,
+        part("act2-regulator"),
+        part("act2-filter-heart"),
+      ],
+    },
+  };
+  for (const ending of ["weir", "ascend", "flood"] as const) {
+    const early = E.performResolvePylon(s0, ending);
+    const nameless = E.performResolvePylon(
+      { ...ready, fourthNameKnown: false },
+      ending,
+    );
+    check(
+      `${ending}: refused before Act II and without the Fourth Name`,
+      !early.pylonEnding &&
+        !nameless.pylonEnding &&
+        early.logs.some((l) => l.text.includes("lattice is deaf")),
+    );
+    const done = E.performResolvePylon(ready, ending);
+    check(
+      `${ending}: taken once ready, spending the hardware`,
+      done.pylonEnding === ending &&
+        !done.player.inventory.some((i) => i.id === "act2-regulator"),
+    );
+  }
+  check("Nothing is missing once ready", E.getPylonMissing(ready).length === 0);
+
+  // What the endings leave behind, in surface ground first walked after them.
+  const wild = s0.overworld.filter(
+    (t) =>
+      !t.landmarkId &&
+      t.biome !== "settlement" &&
+      typeof t.historicSiteSultanIdx !== "number",
+  );
+  const salty = wild.filter(
+    (t) =>
+      t.biome === "fungal_marshes" ||
+      t.biome === "brine_reef" ||
+      t.biome === "salt_canyons",
+  );
+  const brackish = (s: E.TobGameState) =>
+    s.tiles.filter((t) => t.liquid?.kind === "brackish_water").length;
+  const weir = E.performResolvePylon(
+    { ...ready, factionRep: { ...ready.factionRep, zealots: -300 } },
+    "weir",
+  );
+  let saltyBefore = 0;
+  let saltyAfter = 0;
+  for (const t of salty.slice(0, 6)) {
+    saltyBefore += brackish(enterAt(ready, t.x, t.y));
+    saltyAfter += brackish(enterAt(weir, t.x, t.y));
+  }
+  check(
+    "Weir: new surface ground's wild pools run fresh",
+    saltyBefore > 0 && saltyAfter === 0,
+    `${saltyBefore} -> ${saltyAfter} brackish pools`,
+  );
+  check(
+    "Weir: the Zealots forgive (standing at least neutral)",
+    (weir.factionRep.zealots ?? 0) >= 0,
+  );
+
+  const flood = E.performResolvePylon(ready, "flood");
+  let dryBefore = 0;
+  let dryAfter = 0;
+  let foesBefore = 0;
+  let foesAfter = 0;
+  for (const t of wild.slice(0, 8)) {
+    const a = enterAt(ready, t.x, t.y);
+    const b = enterAt(flood, t.x, t.y);
+    dryBefore += brackish(a);
+    dryAfter += brackish(b);
+    foesBefore += a.enemies.length;
+    foesAfter += b.enemies.length;
+  }
+  check(
+    "Flood: new surface ground holds brackish basins",
+    dryAfter > dryBefore + 20,
+    `${dryBefore} -> ${dryAfter}`,
+  );
+  check(
+    "Flood: and more creatures roam it",
+    foesAfter > foesBefore,
+    `${foesBefore} -> ${foesAfter}`,
+  );
+  const skin = E.makeVesselItem(
+    { nextId: 9001 },
+    "waterskin",
+    "brackish_water",
+    4,
+  );
+  const sip = (st: E.TobGameState) =>
+    E.performDrinkVessel(
+      {
+        ...st,
+        player: {
+          ...st.player,
+          thirst: 50,
+          waterDrams: 0,
+          mutations: [],
+          inventory: [...st.player.inventory, skin],
+        },
+      },
+      skin.id,
+      true,
+    );
+  check(
+    "Flood: brine drinks clean",
+    sip(flood).logs.some((l) => l.text.includes("clean dram")) &&
+      !sip(ready).logs.some((l) => l.text.includes("clean dram")),
+  );
+
+  const asc = E.performResolvePylon(ready, "ascend");
+  check(
+    "Ascend: the run ends there, with the pilgrim's epitaph",
+    Boolean(asc.victory) &&
+      !E.performDismissVictory(asc).victoryDismissed &&
+      (asc.victorySummary ?? "").includes(asc.player.name),
+    asc.victorySummary?.slice(0, 90),
+  );
 }
 
 // ── 7. One whole run, start to finish, with real actions ─────────────────────────

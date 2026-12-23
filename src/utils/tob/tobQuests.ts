@@ -82,9 +82,9 @@ export type PylonEnding = 'weir' | 'ascend' | 'flood';
 
 export const ACT2_WORDS = {
   start:
-    'Wait—taste that. The rising cistern water is turning iron-red and brackish. The Cherub was not hoarding the aquifer; it was the regulator. To stabilize Tob’s weir without sealing it again, recover the Chrome-Lined Regulator from The Rust Wells (Stratum -2) and the Mycelial Filter-Heart from Golgotha Pit (Stratum -3).',
+    'Wait—taste that. The rising cistern water is turning iron-red and brackish. The Cherub was not hoarding the aquifer; it was the regulator. To stabilize Tob’s weir without sealing it again, recover the Chrome-Lined Regulator from The Rust Wells (Stratum -2) and the Mycelial Filter-Heart from Golgotha Pit (Stratum -3). Neither lies loose: something down there has taken each of them for its own.',
   needName:
-    'Both parts are in hand, along with a Corrupted Fourth-Reign Slate. Re-keying the weir demands the Fourth Sultan’s override name: decode the slate (Examine in Pack), share water with two people (or buy a secret from one you already have), or claim it from a Legendary foe or Chrome Pyramid.',
+    'Both parts are in hand, along with a Corrupted Fourth-Reign Slate. The Pylon will not answer without the Fourth Sultan’s override name. Three ways lead to it: make the slate legible (Examine in Pack) and carry it to a Sultan Shrine or a Becoming Nook, where it reads; share water with two people, who piece the name together between them; or buy it outright from someone you already share water with, at a price the Zealots will not forgive.',
   pylon:
     'You hold the Fourth Name, the Regulator, and the Filter-Heart. Descend beneath Spindle Spire past Stratum -6 and touch the Ascension Pylon to decide Tob’s fate.',
 };
@@ -100,13 +100,16 @@ export function describeAct2Step(step: number, hasRegulator: boolean, hasFilterH
         : 'Both parts recovered.';
     }
     case ACT2_STEP.NAME:
-      return 'Learn the Fourth Sultan’s override name: Examine the Corrupted Fourth-Reign Slate (INT/Tinker), share water with 2 people (bonds made earlier count), buy a secret from someone you share water with, or slay a Legendary foe / Chrome Pyramid.';
+      return 'Learn the Fourth Sultan’s override name: identify the slate (Examine, INT/Tinker) and stand by a Sultan Shrine or Becoming Nook with it; or share water with 2 people (bonds made earlier count); or buy the name from someone you share water with (drams and Zealot standing).';
     case ACT2_STEP.PYLON:
       return 'Descend beneath Spindle Spire past Stratum -6 and use the Ascension Pylon to re-key the weir, ascend, or shatter the counterweight.';
     default:
       return 'The souring tide is settled.';
   }
 }
+
+/** Buying the Fourth Name through the water ritual: drams paid, Zealot standing lost, standing needed with the seller. */
+export const FOURTH_NAME_PRICE = { drams: 80, zealotRep: 100, sellerRep: 50 } as const;
 
 export const ACT2_STEP_DONE = [
   'You recovered the Regulator from The Rust Wells and the Filter-Heart from Golgotha Pit.',

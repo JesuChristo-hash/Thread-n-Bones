@@ -356,6 +356,8 @@ export interface FactionAwareActor {
   isMerchant?: boolean;
   isDormantBody?: boolean;
   isBoss?: boolean;
+  /** Guards an Act II part: always hostile to the player side. */
+  isGuardian?: boolean;
   /** Phase 12.3: personally wronged by the player (assault, theft, murder witnessed). */
   provoked?: boolean;
 }
@@ -410,7 +412,8 @@ export function areActorsHostile(
   if (!aPlayerSide && !bPlayerSide && (actorA.isMerchant || actorB.isMerchant)) return false;
   // A Sultan's guardian answers to no standing: however well the Zealots think of the pilgrim, the Cherub
   // is the quest's last door, and it must never greet them or turn a bump into small talk.
-  if ((aPlayerSide && actorB.isBoss) || (bPlayerSide && actorA.isBoss)) return true;
+  // Act II's part guardians likewise.
+  if ((aPlayerSide && (actorB.isBoss || actorB.isGuardian)) || (bPlayerSide && (actorA.isBoss || actorA.isGuardian))) return true;
   return getFactionStanding(actorA, actorB, playerFactionRep) < 0;
 }
 

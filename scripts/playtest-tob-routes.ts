@@ -5,7 +5,12 @@
 import * as E from "../src/utils/tobEngine";
 import { ACT2_STEP, MAIN_STEP } from "../src/utils/tob/tobQuests";
 import { Pilgrim, PilgrimDied, PilgrimStuck } from "./tob-pilgrim-bot";
-import { runMainline, summarize } from "./playtest-tob-questline";
+import {
+  fetchAct2Part,
+  readSlateAtShrine,
+  runMainline,
+  summarize,
+} from "./playtest-tob-questline";
 
 type Scenario = (bot: Pilgrim) => void;
 
@@ -122,7 +127,7 @@ const SCENARIOS: Record<string, Scenario> = {
     runUntilName(bot);
   },
 
-  /** The Fourth Name bought as a secret from a water-bonded townsperson. */
+  /** The Fourth Name bought outright from a water-bonded townsperson (drams and Zealot standing). */
   "fourth-name-by-secret": (bot) => {
     runUntilName(bot);
     const town = bot.nearestTown();
@@ -134,15 +139,27 @@ const SCENARIOS: Record<string, Scenario> = {
         !e.isFollower &&
         !E.isTownElder(bot.s, e),
     );
+    const zealotsBefore = bot.s.factionRep.zealots ?? 0;
     if (folk) {
       bot.bump(folk.id);
       if (!folk.waterRitualDone)
         bot.act((s) => E.performWaterRitual(s, folk.id));
-      bot.act((s) => E.performRitualBuySecret(s, folk.id));
+      const price = 80;
+      if (bot.s.player.waterDrams < price) {
+        bot.note(
+          `topped up ${bot.s.player.waterDrams} -> ${price} drams to test the purchase`,
+        );
+        bot.s = { ...bot.s, player: { ...bot.s.player, waterDrams: price } };
+      }
+      const now = bot.s.enemies.find((e) => e.id === folk.id)!;
+      bot.note(
+        `refusal before buying: ${E.getFourthNameRefusal(bot.s, now) ?? "none"}`,
+      );
+      bot.act((s) => E.performRitualBuyFourthName(s, folk.id));
       bot.act(E.performEndTalk);
     }
     bot.mark(
-      `secret bought: name ${bot.s.fourthNameKnown ? "known" : "UNKNOWN"}`,
+      `name bought: ${bot.s.fourthNameKnown ? "known" : "UNKNOWN"} via ${bot.s.fourthNamePath}; Zealots ${zealotsBefore} -> ${bot.s.factionRep.zealots ?? 0}`,
     );
     finishFromName(bot);
   },
@@ -155,19 +172,18 @@ const SCENARIOS: Record<string, Scenario> = {
       player: { ...bot.s.player, attrs: { ...bot.s.player.attrs, int: 4 } },
     };
     let tries = 0;
-    for (; tries < 200 && !bot.s.fourthNameKnown; tries++) {
-      const slate = bot.s.player.inventory.find(
-        (it) => it.id === "act2-fourth-slate",
-      );
-      if (!slate) break;
-      bot.act((s) => E.performExamineItem(s, slate.id));
+    const slate = () =>
+      bot.s.player.inventory.find((it) => it.id === "act2-fourth-slate");
+    for (; tries < 200 && slate()?.unidentified; tries++) {
+      bot.act((s) => E.performExamineItem(s, slate()!.id));
       if (bot.s.player.hp < bot.s.player.maxHp * 0.5) bot.heal();
     }
-    const still = bot.s.player.inventory.some(
-      (it) => it.id === "act2-fourth-slate",
-    );
     bot.mark(
-      `after ${tries} examines: name ${bot.s.fourthNameKnown ? "known" : "UNKNOWN"}, slate ${still ? "in pack" : "GONE"}`,
+      `after ${tries} examines: slate ${slate() ? (slate()!.unidentified ? "still corrupted" : "legible") : "GONE"}, name ${bot.s.fourthNameKnown ? "known" : "not yet"}`,
+    );
+    if (slate() && !slate()!.unidentified) readSlateAtShrine(bot);
+    bot.mark(
+      `slate read at ${bot.s.zoneName}: name ${bot.s.fourthNameKnown ? `known via ${bot.s.fourthNamePath}` : "UNKNOWN"}`,
     );
     finishFromName(bot);
   },
@@ -196,14 +212,14 @@ const SCENARIOS: Record<string, Scenario> = {
       .find(([x, y]) => bot.walkTo(x, y));
     bot.act((s) => E.performMoveOrAttack(s, px - s.player.x, py - s.player.y));
     const wasVictory = bot.s.victory;
-    bot.act((s) => E.performResolvePylon(s, "weir"));
-    bot.mark(
-      `weir refused before Act II: ${bot.s.pylonEnding !== "weir"} (victory already ${wasVictory} from the Cherub)`,
-    );
-    bot.act((s) => E.performResolvePylon(s, "ascend"));
-    bot.mark(
-      `ascend with main step ${bot.quest("main")?.progress}: victory=${bot.s.victory} ending=${bot.s.pylonEnding}`,
-    );
+    for (const ending of ["weir", "ascend", "flood"] as const) {
+      bot.act((s) => E.performResolvePylon(s, ending));
+      bot.mark(
+        `${ending} before Act II: ${bot.s.pylonEnding ? `TAKEN (${bot.s.pylonEnding})` : "refused"} (victory already ${wasVictory} from the Cherub)`,
+      );
+    }
+    if (bot.s.pylonEnding)
+      throw new PilgrimStuck("the Pylon answered before Act II");
   },
 };
 
@@ -250,10 +266,9 @@ function runUntilName(bot: Pilgrim): void {
   ) {
     const place = E.getQuestPlace(bot.s, bot.quest("act2")!)!;
     bot.goTo(place);
-    bot.fetchHere(
-      (it) =>
-        it.id === (place.depth === 2 ? "act2-regulator" : "act2-filter-heart"),
-      "part",
+    fetchAct2Part(
+      bot,
+      place.depth === 2 ? "act2-regulator" : "act2-filter-heart",
     );
     bot.act(E.performWait);
   }

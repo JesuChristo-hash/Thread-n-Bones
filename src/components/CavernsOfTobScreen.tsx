@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { ChiptuneAudio, playSound } from '../audio/ChiptuneAudio';
 import { TobEffectsLayer } from './TobEffectsLayer';
+import { ENDING_CONSEQUENCES, FOURTH_NAME_PATH_LABELS } from '../utils/tob/tobEndings';
 import { getCamera, getViewBounds, isTileInView, screenToTile, TobCamera, tileToScreen } from '../utils/tob/tobCamera';
 import { ABILITY_SLOTS, ActionCellSpec, formatDice, shortWeaponName, TobActionBar } from './TobActionBar';
 import {
@@ -187,6 +188,9 @@ import {
   performDismissVictory,
   performDismissPylonPrompt,
   performResolvePylon,
+  getPylonMissing,
+  PYLON_DEAF_LINE,
+  getTelegraphedTiles,
   TINKER_RECIPES,
   getMutationRank,
   getNpcProfile,
@@ -2648,6 +2652,21 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
           }
         }
       }
+    }
+
+    // The Cherub's raised halberd: the tiles its Gilded Reaping will strike on its next action.
+    for (const i of getTelegraphedTiles(game)) {
+      if (game.visible[i] !== 1) continue;
+      const tx = i % camera.mapW;
+      const ty = Math.floor(i / camera.mapW);
+      ctx.fillStyle = '#ef4444';
+      ctx.globalAlpha = 0.28;
+      ctx.fillRect(tx * TILE_W + 1, ty * TILE_H + 1, TILE_W - 2, TILE_H - 2);
+      ctx.globalAlpha = 0.9;
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 1.4;
+      ctx.strokeRect(tx * TILE_W + 1.5, ty * TILE_H + 1.5, TILE_W - 3, TILE_H - 3);
+      ctx.globalAlpha = 1;
     }
 
     for (const item of game.groundItems) {
@@ -5713,10 +5732,11 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                     {a.isFollower && a.aiRole !== 'decoy' && (
                       <div className="text-[10px] text-[#38bdf8]">[{kc("'")}] health and gear · [{kc(';')}] hold or follow</div>
                     )}
-                    {((a.burnTurns ?? 0) > 0 || (a.freezeTurns ?? 0) > 0 || (a.stunTurns ?? 0) > 0 || (a.cleavePenalty ?? 0) > 0 || (a.poisonTurns ?? 0) > 0 || a.bleedTurns > 0 || (a.sprintTurns ?? 0) > 0 || (a.forceBubbleTurns ?? 0) > 0 || (a.phaseTurns ?? 0) > 0 || (a.maPenalty ?? 0) > 0) && (
+                    {(Boolean(a.windup) || (a.burnTurns ?? 0) > 0 || (a.freezeTurns ?? 0) > 0 || (a.stunTurns ?? 0) > 0 || (a.cleavePenalty ?? 0) > 0 || (a.poisonTurns ?? 0) > 0 || a.bleedTurns > 0 || (a.sprintTurns ?? 0) > 0 || (a.forceBubbleTurns ?? 0) > 0 || (a.phaseTurns ?? 0) > 0 || (a.maPenalty ?? 0) > 0) && (
                       <div className="flex flex-wrap gap-1">
                         {(a.burnTurns ?? 0) > 0 && <span className="px-1 bg-[#3b150c] text-[#fed7aa] text-[9px]">BURN {a.burnTurns}t</span>}
                         {(a.freezeTurns ?? 0) > 0 && <span className="px-1 bg-[#0c2c38] text-[#cffafe] text-[9px]">FROZEN {a.freezeTurns}t</span>}
+                        {a.windup && <span className="px-1 bg-[#3b0d0d] text-[#fde047] text-[9px] font-bold">WINDING UP: STEP AWAY</span>}
                         {(a.stunTurns ?? 0) > 0 && <span className="px-1 bg-[#362c0b] text-[#fde047] text-[9px]">STUN {a.stunTurns}t</span>}
                         {(a.cleavePenalty ?? 0) > 0 && <span className="px-1 bg-[#3b190c] text-[#fdba74] text-[9px]">-{a.cleavePenalty} AV</span>}
                         {(a.poisonTurns ?? 0) > 0 && <span className="px-1 bg-[#1b2e0f] text-[#d9f99d] text-[9px]">POISON {a.poisonTurns}t</span>}
@@ -6237,14 +6257,8 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
 
           {/* Ascension Pylon 3-Choice Modal (Act II Climax) */}
           {game.pylonPromptOpen && !game.gameOver && (() => {
-            const act2 = (game.quests ?? []).find((q) => q.kind === 'act2' && !q.completed);
-            const canWeir = Boolean(
-              act2 &&
-                act2.progress >= ACT2_STEP.PYLON &&
-                p.inventory.some((i) => i.id === 'act2-regulator') &&
-                p.inventory.some((i) => i.id === 'act2-filter-heart') &&
-                game.fourthNameKnown
-            );
+            const pylonMissing = getPylonMissing(game);
+            const canWeir = pylonMissing.length === 0;
             const choose = (c: PylonEnding) => applyUpdate((prev) => performResolvePylon(prev, c));
             return (
               <div className="absolute inset-0 bg-black/80 flex items-center justify-center z-20 p-3">
@@ -6264,6 +6278,11 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                   <p className="text-xs text-[#cfe3e8] leading-relaxed">
                     The Fourth Sultan’s counterweight hums in the dark, balancing Tob’s deep aquifer against the upper firmament.
                   </p>
+                  {!canWeir && (
+                    <p className="text-[11px] text-[#fca5a5] leading-relaxed border border-[#4b1d1d] bg-[#1a0b0b] px-2 py-1.5">
+                      {PYLON_DEAF_LINE} Missing: {pylonMissing.join(', ')}.
+                    </p>
+                  )}
                   <div className="space-y-2">
                     <button
                       type="button"
@@ -6284,22 +6303,24 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                     </button>
                     <button
                       type="button"
+                      disabled={!canWeir}
                       onClick={() => choose('ascend')}
-                      className="w-full text-left p-2.5 border bg-[#1f1b0a] hover:bg-[#2e2810] border-[#facc15] text-[#fef08a] cursor-pointer"
+                      className={`w-full text-left p-2.5 border ${canWeir ? 'bg-[#1f1b0a] hover:bg-[#2e2810] border-[#facc15] text-[#fef08a] cursor-pointer' : 'bg-[#081216] border-[#1f3b44] text-[#5c7d85] cursor-not-allowed'}`}
                     >
                       <div className="text-xs font-bold uppercase tracking-wider">2. Ride the Spindle Beam (Ascend)</div>
-                      <div className="text-[11px] mt-0.5 text-[#e6dc9c]">
-                        Lock onto the Spindle signal and rise above the salt-crusted heavens of Tob.
+                      <div className={`text-[11px] mt-0.5 ${canWeir ? 'text-[#e6dc9c]' : ''}`}>
+                        Lock onto the Spindle signal and rise above the salt-crusted heavens of Tob. Ends the run.
                       </div>
                     </button>
                     <button
                       type="button"
+                      disabled={!canWeir}
                       onClick={() => choose('flood')}
-                      className="w-full text-left p-2.5 border bg-[#0d1c2b] hover:bg-[#142c44] border-[#38bdf8] text-[#bae6fd] cursor-pointer"
+                      className={`w-full text-left p-2.5 border ${canWeir ? 'bg-[#0d1c2b] hover:bg-[#142c44] border-[#38bdf8] text-[#bae6fd] cursor-pointer' : 'bg-[#081216] border-[#1f3b44] text-[#5c7d85] cursor-not-allowed'}`}
                     >
                       <div className="text-xs font-bold uppercase tracking-wider">3. Shatter the Counterweight (The Deep Flood)</div>
-                      <div className="text-[11px] mt-0.5 text-[#9fd3f0]">
-                        Break the fourth Sultan’s machine completely, drowning the old chrome order in a wild tide.
+                      <div className={`text-[11px] mt-0.5 ${canWeir ? 'text-[#9fd3f0]' : ''}`}>
+                        Break the fourth Sultan’s machine completely, drowning the old chrome order in a wild tide. The surface floods and grows wilder.
                       </div>
                     </button>
                   </div>
@@ -6333,17 +6354,29 @@ export const CavernsOfTobScreen: React.FC<CavernsOfTobScreenProps> = ({ onExit }
                 <div className="text-sm text-[#e4f1f3] mb-4">
                   {game.victorySummary || 'The Chrome Cherub lies shattered and the Vault of Tob is yours.'}
                 </div>
+                {game.pylonEnding && (
+                  <ul className="text-[11px] text-left text-[#bfe3ea] mb-4 space-y-1 border-t border-[#1f444f] pt-2">
+                    {ENDING_CONSEQUENCES[game.pylonEnding].map((line) => (
+                      <li key={line}>· {line}</li>
+                    ))}
+                    {game.fourthNamePath && game.pylonEnding !== 'ascend' && (
+                      <li className="text-[#8cb0b8]">· The Fourth Name was {FOURTH_NAME_PATH_LABELS[game.fourthNamePath]}.</li>
+                    )}
+                  </ul>
+                )}
                 <div className="text-xs text-[#92b8c2] mb-5">
                   Level {p.level} &middot; Turn {game.turn} &middot; Water: {p.waterDrams}$
                 </div>
                 <div className="flex items-center justify-center gap-3">
-                  <button
-                    type="button"
-                    onClick={() => applyUpdate((prev) => performDismissVictory(prev))}
-                    className="px-4 py-2 bg-[#0e2a24] hover:bg-[#164238] border border-[#4ade80] text-[#bbf7d0] text-xs font-bold uppercase tracking-wider cursor-pointer"
-                  >
-                    Continue Delving
-                  </button>
+                  {game.pylonEnding !== 'ascend' && (
+                    <button
+                      type="button"
+                      onClick={() => applyUpdate((prev) => performDismissVictory(prev))}
+                      className="px-4 py-2 bg-[#0e2a24] hover:bg-[#164238] border border-[#4ade80] text-[#bbf7d0] text-xs font-bold uppercase tracking-wider cursor-pointer"
+                    >
+                      Continue Delving
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => setPhase('CHARGEN')}
