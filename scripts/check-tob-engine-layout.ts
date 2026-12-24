@@ -1,13 +1,14 @@
 /**
  * The engine is split over src/utils/tob/engine/ behind one door, src/utils/tobEngine.ts. This keeps it that way:
  * nobody outside goes round the door, the files read while others load import nothing that leads back to them, and no
- * file grows back into the old one.
+ * file grows back into the old one. The screen's windows, in src/components/tob/, are held to the same.
  * Run: npx tsx scripts/check-tob-engine-layout.ts
  */
 import { readFileSync, readdirSync } from 'node:fs';
 import { isCommittedLf } from './tobSourceEol';
 
 const MAX_LINES = 1600;
+const MAX_SCREEN_LINES = 3600;
 /** Tables and types: read by other files while they load, so they may import only what is listed. */
 const GROUND: Record<string, readonly string[]> = {
   model: [],
@@ -50,5 +51,11 @@ check(`No engine file is over ${MAX_LINES} lines`, files.map((f) => [f, read(dir
 check('Engine files are LF', files.filter((f) => !isCommittedLf(dir + f)).concat(isCommittedLf('src/utils/tobEngine.ts') ? [] : ['tobEngine.ts']));
 const readme = read(`${dir}README.md`);
 check('Every engine file has its line in the README', files.filter((f) => !readme.includes(`\`${f}\``)));
+
+const ui = 'src/components/tob/';
+const windows = readdirSync(new URL(ui, root)).filter((f) => /\.tsx?$/.test(f));
+check('No window imports the screen that hosts it', windows.filter((f) => importsOf(read(ui + f)).some((i) => /CavernsOfTobScreen$/.test(i))));
+check(`No window is over ${MAX_LINES} lines, nor the screen over ${MAX_SCREEN_LINES}`, windows.filter((f) => read(ui + f).split('\n').length > MAX_LINES).concat(read('src/components/CavernsOfTobScreen.tsx').split('\n').length > MAX_SCREEN_LINES ? ['CavernsOfTobScreen.tsx'] : []));
+check('Window files are LF', windows.filter((f) => !isCommittedLf(ui + f)));
 
 console.log(`\nEngine layout: ${passed} checks passed.`);

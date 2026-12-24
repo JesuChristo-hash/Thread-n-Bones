@@ -121,7 +121,7 @@ The Supabase keys live in `.env.local`, which is not in git. A build made in the
 `src/utils/tobEngine.ts` was 24,384 lines. It is now a door that re-exports the public names; the rules are in `src/utils/tob/engine/`. The code was moved by a script that copies each statement word for word, in ten commits, and nothing was rewritten. Eight whole playthroughs (about 43,000 actions, one per build and a Fugitive) gave the same turn, RNG state, health, position and log line after every action, and the same final save.
 
 - An unpushed change to the old `tobEngine.ts` will not merge by itself: find each symbol in the engine folder and apply the change there. Never restore the old file.
-- `CavernsOfTobScreen.tsx` (9,482 lines) has not been split.
+- `CavernsOfTobScreen.tsx` was split the same way: 9,482 lines to about 3,300, with its windows in `src/components/tob/`. State, keys and pointer handling stayed in the screen. The old and new builds were driven through every window with a frozen clock and fixed dice, and gave the same page and canvases. The same warning applies to unpushed changes to it.
 
 ## Where we are
 
@@ -153,7 +153,7 @@ Before Act III, the same window landed the audit fixes `31d6ec1c` and `a693640e`
    ```bash
    for c in cleanup phase22 phase23 phase24a phase24b playtest-fixes skill-trees questline secrets contracts quirks act3-groundwork act3-weir act3-sump act3-verdict act3-flood act3-fugitive engine-layout; do echo -n "$c: "; npx tsx scripts/check-tob-$c.ts 2>&1 | tail -1; done
    ```
-   Expected counts: 83, 48, 68, 94, 7/7, 38, 44, 67, 17, 24, 307, 33, 53, 73, 27, 59, 84, 7.
+   Expected counts: 83, 48, 68, 94, 7/7, 38, 44, 67, 17, 24, 307, 33, 53, 73, 27, 59, 84, 10.
    They are independent: `ls scripts/check-tob-*.ts | xargs -P 7 -I{} npx tsx {}` is much quicker.
 4. Playtests (long; run in the background):
    - `npx tsx scripts/playtest-tob-contract-routes.ts all CONTRACTS-8`: count `| ok |`, expect 8.
