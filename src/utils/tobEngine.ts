@@ -32,12 +32,7 @@ import {
   settleModdedItem,
 } from './tob/tobArtifacts';
 import { type ArtDef, type ArtId, getArt, getArtStandingBar, getArtsTaughtBy } from './tob/tobArts';
-import {
-  buildSeveredFaceMeta,
-  computeRecursivePsychicGlimmer,
-  seatFloatingGear,
-  syncActorDynamicAnatomy,
-} from './tob/tobBuilds';
+import { buildSeveredFaceMeta, seatFloatingGear, syncActorDynamicAnatomy } from './tob/tobBuilds';
 import { type CatalogGrenadeKind, PHASE12_RECIPE_TEMPLATE_NAMES, type Phase12TinkerRecipeId } from './tob/tobCatalog';
 import {
   buildCloningDraughtActor,
@@ -135,16 +130,10 @@ import {
   rollRoadSighting,
   selectCrimeWitnesses,
 } from './tob/tobCrime';
-import {
-  DEEDS_VERSION,
-  drawLaterDeeds,
-  getCounterSignatory,
-  getKnownLeaseFragments,
-  getLaterDeeds,
-} from './tob/tobDeeds';
+import { getCounterSignatory, getKnownLeaseFragments, getLaterDeeds } from './tob/tobDeeds';
 import type { ShotStyle } from './tob/tobEffects';
 import { canPierceForceBubble, isChromePyramid } from './tob/tobEndgame';
-import { type EpitaphInput, type FourthNamePath, buildAscensionEpitaph } from './tob/tobEndings';
+import { type EpitaphInput, buildAscensionEpitaph } from './tob/tobEndings';
 import { FIRST_ERRANDS, compassWord } from './tob/tobErrand';
 import {
   ALL_NON_PLAYER_FACTIONS,
@@ -154,7 +143,6 @@ import {
   GRUDGE_FADE_PER_DAY,
   type NonPlayerFactionId,
   areActorsHostile,
-  buildInitialFactionRep,
   fadeFactionGrudges,
   getFactionDisplayName,
   hasTileLineOfSight,
@@ -173,7 +161,6 @@ import {
   CORDON_ARRIVAL,
   CORDON_DRONE,
   EVICTED_ROBOT_CAP,
-  FUGITIVE_ARRIVAL,
   FUGITIVE_START_REP,
   FUGITIVE_VERDICT_PROMPT,
   MASK_LINE,
@@ -181,10 +168,8 @@ import {
   PURGE_HEARD,
   SIGNATORY_SEAL,
   SPENT_SHARD_TEXT,
-  UNINDEXED_SHARD,
   USURP_REFUSAL,
   USURP_ROBOT_REP,
-  ZEALOT_SIGNATORY_LINE,
   getFugitiveVerdictRep,
 } from './tob/tobFugitive';
 import { buildHologramDecoyActor } from './tob/tobGadgets';
@@ -219,7 +204,6 @@ import {
   takeLiquidFromPool,
 } from './tob/tobLiquids';
 import { DUNGEON_CONTAINER_META, type DungeonContainerKind, weightedPick } from './tob/tobLoot';
-import { generateProceduralCodex } from './tob/tobLore';
 import { buildAnimatedActor, swapActorBodies } from './tob/tobMind';
 import {
   findPhaseExit,
@@ -254,7 +238,7 @@ import {
   getSunderMindProfile,
   getTetherPainThreshold,
 } from './tob/tobMutations';
-import { hashTile, isSiteCharted } from './tob/tobOverworldArt';
+import { isSiteCharted } from './tob/tobOverworldArt';
 import { type GridPoint, findHazardAwarePath } from './tob/tobPathfinding';
 import {
   ACT2_QUEST_ID,
@@ -290,20 +274,7 @@ import {
   getContractReach,
   getContractTier,
 } from './tob/tobQuests';
-import {
-  type BodyLike,
-  type BodyMark,
-  MIND_TRADE_NUDGE,
-  SLATE_DECODE_INT,
-  SLATE_NOTE_INT,
-  canDecodeSlateAnywhere,
-  getBodyRemark,
-  getBodyStanding,
-  getMindPullChance,
-  getTalkDownChance,
-  getVisibleMarks,
-  readsMinds,
-} from './tob/tobReactions';
+import { MIND_TRADE_NUDGE, SLATE_DECODE_INT, SLATE_NOTE_INT, readsMinds } from './tob/tobReactions';
 import {
   RUST_CHANCE,
   RUST_REPAIR_COST,
@@ -312,7 +283,7 @@ import {
   getRustServiceCost,
   getRustTouchChance,
 } from './tob/tobRust';
-import { type SultanSecret, getNextSecret, getSecretSalt, getSultanSecrets } from './tob/tobSecrets';
+import { getNextSecret } from './tob/tobSecrets';
 import {
   BOND_BREAK_REP,
   CONDUIT_REAP_FACTOR,
@@ -326,13 +297,11 @@ import {
   type Routine,
   SHOT_NOISE,
   SPOT_RANGE,
-  dealArchiveRubbings,
   dealSleepSpots,
   getLiftChance,
   getPurseTake,
   getRoutine,
   getSpotRange,
-  hashText as hashStealth,
   isDarkAt,
   isQuietMissile,
   spreadNoise,
@@ -482,26 +451,18 @@ import type {
   BodyPartSlot,
   BossId,
   CachedZone,
-  CallingId,
-  CasteId,
-  CharacterBuildConfig,
   ContainerOwner,
   CyberneticId,
-  DefectId,
-  Genotype,
   LandmarkId,
   LogTone,
   LongBladeStance,
   MealBuffId,
-  Morphotype,
   MutationDef,
   MutationId,
   OverworldBiome,
   OverworldTile,
-  PlayMode,
   RoadOffer,
   SkillId,
-  StartingVillageId,
   SultanRecord,
   SumpState,
   TileCell,
@@ -559,7 +520,6 @@ import {
 import { ITEM_TEMPLATES, type ItemTemplate, SPRAY_A_BRAIN_TEXT } from './tob/engine/itemTemplates';
 import { ENEMY_TEMPLATES, type EnemyTemplate } from './tob/engine/enemyTemplates';
 import {
-  DEFAULT_KNOWN_TINKER_RECIPES,
   type WeaponProfile,
   announceClockPhase,
   applyClairvoyanceToFov,
@@ -581,7 +541,6 @@ import {
   getActorEffectiveInt,
   getActorEffectiveQuickness,
   getActorEffectiveStr,
-  getActorEffectiveWil,
   getActorMoveCost,
   getActorWeapons,
   getBaseMutationRank,
@@ -598,7 +557,6 @@ import {
   getOffhandTerms,
   getPassiveRegenInterval,
   getPlayerBodyTempTarget,
-  getPlayerFovRadius,
   getPlayerHeatThirstMultiplier,
   getPlayerThermalProtection,
   getRitualRecruitCost,
@@ -643,9 +601,29 @@ import {
   bearsSeal,
   buildZoneGenContext,
   drinksBrineClean,
-  generateOverworld,
   generateStratumMap,
 } from './tob/engine/worldgen';
+import { getPsychicGlimmer } from './tob/engine/chargen';
+import {
+  canReadSlateHere,
+  canTalkDown,
+  chartDeepSump,
+  completeQuest,
+  decodeSlateNearby,
+  generateSultanHistory,
+  getBodyStandingWith,
+  getMindPullOdds,
+  getSultanSecretsIn,
+  hasTalkingMind,
+  inspectShrine,
+  layerLaterDeeds,
+  pilgrimReadsMinds,
+  placeArchiveRubbing,
+  placeCherubConduit,
+  revealHistoricSiteForSultan,
+  unlockFourthName,
+  withBodyStanding,
+} from './tob/engine/sultans';
 export type { CrimeKind, CrimeRecord } from './tob/tobCrime';
 export type { FactionId, NonPlayerFactionId, RitualProtocol } from './tob/tobFactions';
 export {
@@ -874,6 +852,49 @@ export {
   getOverworldTileName,
   getWildWaterKind,
 } from './tob/engine/worldgen';
+export {
+  CALLING_DEFS,
+  CASTE_DEFS,
+  CHARACTER_PRESETS,
+  CHARGEN_ATTR_KEYS,
+  CHARGEN_ATTR_MAX,
+  CHARGEN_ATTR_POOL,
+  DEFAULT_BUILD,
+  DEFECT_DEFS,
+  MORPHOTYPE_DEFS,
+  MUTATION_COSTS,
+  PLAY_MODE_DEFS,
+  STARTING_VILLAGE_DEFS,
+  getChargenAttrBase,
+  getChargenAttrSpent,
+  getChargenStepCost,
+  getDailyTobSeed,
+  getMutationBudget,
+  getMutationSpend,
+  getPsychicGlimmer,
+  makeBaseAttrs,
+} from './tob/engine/chargen';
+export type { CharacterPreset } from './tob/engine/chargen';
+export { createInitialTobState } from './tob/engine/newGame';
+export {
+  canReadSlateHere,
+  canTalkDown,
+  chartDeepSump,
+  getBodyRemarkFor,
+  getBodyStandingWith,
+  getMindPullOdds,
+  getMindPullRefusal,
+  getPilgrimMarks,
+  getSultanSecretsIn,
+  getTalkDownOdds,
+  isFloorRelicFree,
+  isSlateReadingSpot,
+  layerLaterDeeds,
+  performPullFourthName,
+  performTalkDown,
+  pickDeepSumpTile,
+  pilgrimReadsMinds,
+} from './tob/engine/sultans';
 
 function getOpenErrand(state: TobGameState): TobQuest | undefined {
   return (state.quests ?? []).find((q) => q.kind === 'errand' && !q.completed);
@@ -911,7 +932,7 @@ export function placeErrandItem(state: TobGameState, spawn: { x: number; y: numb
 }
 
 /** The starting town's elder wants a word. Nothing happens if the pilgrim wakes somewhere without one. */
-function offerFirstErrand(state: TobGameState): void {
+export function offerFirstErrand(state: TobGameState): void {
   const giver =
     state.enemies.find((e) => e.id.startsWith('mayor-')) ??
     state.enemies.find((e) => e.isMerchant && e.npcService === 'purgation');
@@ -974,7 +995,7 @@ function talkToErrandGiver(state: TobGameState, npc: TobActor): boolean {
 // ============================================================================
 // Phase 20: the main quest, contracts and where they point
 // ============================================================================
-function createMainQuest(homeX: number, homeY: number): TobQuest {
+export function createMainQuest(homeX: number, homeY: number): TobQuest {
   return {
     id: MAIN_QUEST_ID,
     title: MAIN_QUEST_TITLE,
@@ -992,7 +1013,7 @@ function createMainQuest(homeX: number, homeY: number): TobQuest {
   };
 }
 
-function getMainQuest(state: TobGameState): TobQuest | undefined {
+export function getMainQuest(state: TobGameState): TobQuest | undefined {
   return (state.quests ?? []).find((q) => q.kind === 'main');
 }
 
@@ -1529,7 +1550,7 @@ const ACT2_PARTS = [
 ];
 
 /** Whether an item with this id is anywhere in the run: carried, worn, lying, boxed or in a cached zone. */
-function isItemInWorld(state: TobGameState, id: string): boolean {
+export function isItemInWorld(state: TobGameState, id: string): boolean {
   const has = (list?: TobItem[] | null) => Boolean(list?.some((it) => it.id === id));
   const carried = (a: TobActor) => has(a.inventory) || Boolean(a.bodyParts?.some((bp) => bp.equipped?.id === id));
   const boxed = (tiles: TileCell[]) => tiles.some((t) => has(t.container?.loot));
@@ -2348,946 +2369,6 @@ export function performStoreInContainer(prev: TobGameState, itemId: string): Tob
     'info'
   );
   state.pendingAudio.push('pickup');
-  state.player.energy -= 100;
-  advanceScheduler(state);
-  return state;
-}
-
-export const PLAY_MODE_DEFS: Record<
-  PlayMode,
-  { id: PlayMode; name: string; tag: string; summary: string }
-> = {
-  classic: {
-    id: 'classic',
-    name: 'Classic',
-    tag: 'Permadeath',
-    summary: 'True roguelike stakes. Death erases the pilgrim and ends the chronicle.',
-  },
-  roleplay: {
-    id: 'roleplay',
-    name: 'Roleplay',
-    tag: 'Checkpoints',
-    summary: 'Automatically checkpoints at settlements so you can reload on death.',
-  },
-  wander: {
-    id: 'wander',
-    name: 'Wander',
-    tag: 'Discovery XP',
-    summary: 'Wild factions start neutral. Exploring new zones and strata grants bonus XP.',
-  },
-  daily: {
-    id: 'daily',
-    name: 'Daily',
-    tag: 'Fixed Seed',
-    summary: 'One shared seeded world for today across every run. Classic permadeath rules.',
-  },
-};
-
-export const MORPHOTYPE_DEFS: Record<
-  Morphotype,
-  { id: Morphotype; name: string; bonusPts: number; summary: string }
-> = {
-  standard: {
-    id: 'standard',
-    name: 'Standard',
-    bonusPts: 0,
-    summary: 'Freely mix physical and mental mutations with standard 12-point budget.',
-  },
-  chimera: {
-    id: 'chimera',
-    name: 'Chimera',
-    bonusPts: 2,
-    summary: '+2 Mutation Pts. Physical mutations only; manifesting new mutations sprouts extra equippable limbs.',
-  },
-  esper: {
-    id: 'esper',
-    name: 'Esper',
-    bonusPts: 2,
-    summary: '+2 Mutation Pts, +2 EGO. Mental mutations only; radiates Psychic Glimmer as powers scale.',
-  },
-};
-
-export const CALLING_DEFS: Record<
-  CallingId,
-  {
-    id: CallingId;
-    name: string;
-    attrBonuses: Partial<Attributes>;
-    startingSkill?: SkillId;
-    gearSummary: string;
-    summary: string;
-  }
-> = {
-  marauder: {
-    id: 'marauder',
-    name: 'Marauder',
-    attrBonuses: { str: 2, tou: 1 },
-    startingSkill: 'axe_cleave',
-    gearSummary: 'Folded Carbide Battleaxe, Short Bow, Axe Cleave',
-    summary: 'Cleave armor and sever limbs straight out of the gate.',
-  },
-  gunslinger: {
-    id: 'gunslinger',
-    name: 'Gunslinger',
-    attrBonuses: { agi: 2, int: 1 },
-    startingSkill: 'short_blade_flurry',
-    gearSummary: 'Issachar Rifle (+14 slugs), Bronze Dagger, Short Blade Flurry',
-    summary: 'Rifle accuracy across open dunes backed by fast offhand steel.',
-  },
-  warden: {
-    id: 'warden',
-    name: 'Warden',
-    attrBonuses: { tou: 2, str: 1 },
-    startingSkill: 'long_blade_stance',
-    gearSummary: 'Carbide Longblade, Buckler of Ribs, Chitin Carapace, Long Blade Stances',
-    summary: 'Disciplined frontline duelist with heavy starting AV.',
-  },
-  pilgrim: {
-    id: 'pilgrim',
-    name: 'Pilgrim',
-    attrBonuses: { wil: 2, ego: 1 },
-    startingSkill: 'cudgel_slam',
-    gearSummary: 'Iron Cudgel, Oakhaven Recoiler, Glow-Cap Fungus, Cudgel Slam',
-    summary: 'Salt-road mystic carrying a town Recoiler and sturdy bludgeon.',
-  },
-  tinker: {
-    id: 'tinker',
-    name: 'Tinker',
-    attrBonuses: { int: 2, agi: 1 },
-    gearSummary: 'Laser Pistol (+8 cells), +6 Tinker Bits, Freeze & Acid Grenades',
-    summary: 'Eater salvage artisan ready to mod weapons and fabricate ordnance.',
-  },
-  nomad: {
-    id: 'nomad',
-    name: 'Dune Nomad',
-    attrBonuses: { agi: 2, tou: 1 },
-    gearSummary: 'Bone Cleaver, Short Bow, Stalker Wraps, +24 Water, Jerky & Brine Salt',
-    summary: 'Long-haul salt walker who travels light, fast, and never runs dry.',
-  },
-  apothecary: {
-    id: 'apothecary',
-    name: 'Apothecary',
-    attrBonuses: { int: 2, wil: 1 },
-    gearSummary: 'Bronze Dagger, Short Bow, 3 Salve Injectors, Glow-Cap, Witchwood Bark, extra Acid',
-    summary: 'Field healer who cooks, doses and bandages through every scrape.',
-  },
-};
-
-export const CASTE_DEFS: Record<
-  CasteId,
-  {
-    id: CasteId;
-    name: string;
-    attrBonuses: Partial<Attributes>;
-    startingSkill?: SkillId;
-    gearSummary: string;
-    summary: string;
-  }
-> = {
-  praetorian: {
-    id: 'praetorian',
-    name: 'Praetorian',
-    attrBonuses: { str: 2, tou: 1 },
-    startingSkill: 'long_blade_stance',
-    gearSummary: 'Carbide Longblade, Buckler of Ribs, Carbide Plate, Issachar Rifle',
-    summary: 'Arcology shock-trooper clad in heavy carbide plate.',
-  },
-  artifex: {
-    id: 'artifex',
-    name: 'Artifex',
-    attrBonuses: { int: 2, agi: 1 },
-    gearSummary: 'Laser Pistol (+10 cells), +8 Tinker Bits, Oakhaven Recoiler, Freeze Grenade',
-    summary: 'Master chrome-wright equipped with high-tier Eater hardware.',
-  },
-  syzygyrior: {
-    id: 'syzygyrior',
-    name: 'Syzygyrior',
-    attrBonuses: { agi: 2, str: 1 },
-    startingSkill: 'short_blade_flurry',
-    gearSummary: 'Twin Iron Short Swords, Stalker Wraps, Short Blade Flurry',
-    summary: 'Twin-bladed acrobat built to shred foes with high DV and bleeds.',
-  },
-  consul: {
-    id: 'consul',
-    name: 'Consul',
-    attrBonuses: { ego: 2, wil: 1 },
-    gearSummary: 'Carbide Longblade, +20 Water Drams, +100 Faction Rep across Tob',
-    summary: 'Silver-tongued arcology envoy welcomed by traders and wild clans alike.',
-  },
-  hydrarch: {
-    id: 'hydrarch',
-    name: 'Hydrarch',
-    attrBonuses: { wil: 2, tou: 1 },
-    startingSkill: 'cudgel_slam',
-    gearSummary: 'Iron Cudgel, Issachar Rifle, +30 Water Drams, +100 Merchant Rep, Cudgel Slam',
-    summary: 'Arcology water-regulator who knows what every dram is worth, and who owes them.',
-  },
-};
-
-export const MUTATION_COSTS: Record<MutationId, number> = {
-  multiple_arms: 4,
-  two_headed: 4,
-  carapace: 3,
-  regeneration: 4,
-  horns: 3,
-  wings: 4,
-  light_manipulation: 4,
-  teleportation: 4,
-  beguiling: 4,
-  electrical_generation: 4,
-  force_bubble: 4,
-  phasing: 4,
-  domination: 4,
-  temporal_fugue: 4,
-  brine_gills: 2,
-  prehensile_tail: 3,
-  ember_blood: 3,
-  mule_spine: 2,
-  lantern_eyes: 3,
-  spore_bellows: 4,
-  dowsing: 3,
-  kinetic_lash: 4,
-  dread_hymn: 4,
-  borrowed_years: 3,
-  afterimage: 4,
-  ancestral_recall: 3,
-  multiple_legs: 4,
-  photosynthetic_skin: 3,
-  cryo_glands: 4,
-  corrosive_gas: 4,
-  sunder_mind: 4,
-  clairvoyance: 3,
-  mental_mirror: 3,
-  force_wall: 4,
-};
-
-export const DEFECT_DEFS: Record<
-  DefectId,
-  { id: DefectId; name: string; refundPts: number; summary: string }
-> = {
-  amphibious: {
-    id: 'amphibious',
-    name: 'Amphibious',
-    refundPts: 3,
-    summary: '+3 Mutation Pts. Mucous skin dries fast — thirst builds 50% quicker.',
-  },
-  brittle_bones: {
-    id: 'brittle_bones',
-    name: 'Brittle Bones',
-    refundPts: 4,
-    summary: '+4 Mutation Pts. Hollow skeletal structure reduces effective AV by 2.',
-  },
-  blinking_tic: {
-    id: 'blinking_tic',
-    name: 'Blinking Tic',
-    refundPts: 3,
-    summary: '+3 Mutation Pts. Taking a hit has an 18% chance to involuntarily blink you nearby.',
-  },
-  sun_blind: {
-    id: 'sun_blind',
-    name: 'Sun-Blind',
-    refundPts: 3,
-    summary: '+3 Mutation Pts. Pale, light-starved eyes: -3 sight radius anywhere under the open sky.',
-  },
-  palsied_hands: {
-    id: 'palsied_hands',
-    name: 'Palsied Hands',
-    refundPts: 3,
-    summary: '+3 Mutation Pts. A tremor you cannot still: -2 to hit with missile weapons.',
-  },
-  thin_blood: {
-    id: 'thin_blood',
-    name: 'Thin Blood',
-    refundPts: 4,
-    summary: '+4 Mutation Pts. Your blood will not clot: bleeding costs 2 HP a turn instead of 1.',
-  },
-};
-
-export const STARTING_VILLAGE_DEFS: Record<
-  StartingVillageId,
-  { id: StartingVillageId; name: string; summary: string }
-> = {
-  oakhaven: {
-    id: 'oakhaven',
-    name: 'Oakhaven Cistern',
-    summary: 'Walled oasis town ("Jobbo" to locals) around a deep cistern. Elder Mehmed heals in the northwest house, Tinker-Adept Yael works the northeast shop, and a Becoming Nook serves True Kin.',
-  },
-  salt_well: {
-    id: 'salt_well',
-    name: 'Salt-Well Outpost',
-    summary: 'Western dune settlement perched beside the deep Salt Dunes.',
-  },
-  spindle_bazaar: {
-    id: 'spindle_bazaar',
-    name: 'Spindle Bazaar',
-    summary: 'Northeastern highland trade camp beneath the Spindle Mountains.',
-  },
-  random_frontier: {
-    id: 'random_frontier',
-    name: 'Random Frontier',
-    summary: 'Start in a seeded frontier hamlet perched in the dunes, kiln ruins, or fungal marshes with extra camp rations.',
-  },
-};
-
-export const CHARGEN_ATTR_KEYS: Array<keyof Attributes> = ['str', 'agi', 'tou', 'int', 'wil', 'ego'];
-export const CHARGEN_ATTR_POOL = 18;
-export const CHARGEN_ATTR_MAX = 24;
-
-export function getChargenAttrBase(genotype: Genotype): number {
-  return genotype === 'truekin' ? 18 : 16;
-}
-
-export function getChargenAttrSpent(genotype: Genotype, attrs: Attributes): number {
-  const base = getChargenAttrBase(genotype);
-  let spent = 0;
-  for (const k of CHARGEN_ATTR_KEYS) {
-    const val = Math.max(base, Math.min(CHARGEN_ATTR_MAX, attrs[k]));
-    for (let v = base + 1; v <= val; v++) {
-      spent += v > base + 4 ? 2 : 1;
-    }
-  }
-  return spent;
-}
-
-export function getChargenStepCost(genotype: Genotype, currentVal: number): number {
-  const base = getChargenAttrBase(genotype);
-  return currentVal + 1 > base + 4 ? 2 : 1;
-}
-
-export function getMutationBudget(morphotype: Morphotype, defects: DefectId[]): number {
-  const base = 12 + (MORPHOTYPE_DEFS[morphotype]?.bonusPts ?? 0);
-  const refund = defects.reduce((acc, d) => acc + (DEFECT_DEFS[d]?.refundPts ?? 0), 0);
-  return base + refund;
-}
-
-export function getMutationSpend(mutations: MutationId[], unstableGenome: number): number {
-  const mCost = mutations.reduce((acc, m) => acc + (MUTATION_COSTS[m] ?? 4), 0);
-  return mCost + Math.max(0, unstableGenome) * 3;
-}
-
-export function getDailyTobSeed(): string {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `TOB-DAILY-${y}-${m}-${d}`;
-}
-
-export function getPsychicGlimmer(actor: TobActor): number {
-  return computeRecursivePsychicGlimmer<MutationId, TobItem, BodyPart>(
-    actor,
-    (m) => getMutationRank(actor, m),
-    (m) => MUTATION_DEFS[m]?.category === 'mental'
-  );
-}
-
-export function makeBaseAttrs(genotype: Genotype, offsets?: Partial<Attributes>): Attributes {
-  const b = getChargenAttrBase(genotype);
-  return {
-    str: b + (offsets?.str ?? 0),
-    agi: b + (offsets?.agi ?? 0),
-    tou: b + (offsets?.tou ?? 0),
-    int: b + (offsets?.int ?? 0),
-    wil: b + (offsets?.wil ?? 0),
-    ego: b + (offsets?.ego ?? 0),
-  };
-}
-
-export const DEFAULT_BUILD: CharacterBuildConfig = {
-  name: 'Pilgrim of Tob',
-  playMode: 'classic',
-  genotype: 'mutant',
-  morphotype: 'standard',
-  calling: 'warden',
-  caste: 'praetorian',
-  attrs: makeBaseAttrs('mutant', { str: 3, agi: 3, tou: 4, int: 2, wil: 2, ego: 4 }),
-  mutations: ['carapace', 'light_manipulation', 'regeneration'],
-  defects: [],
-  unstableGenome: 0,
-  cybernetic: null,
-  startingVillage: 'oakhaven',
-  customSeed: '',
-};
-
-export interface CharacterPreset {
-  id: string;
-  title: string;
-  subtitle: string;
-  build: CharacterBuildConfig;
-}
-
-export const CHARACTER_PRESETS: CharacterPreset[] = [
-  {
-    id: 'salt_taur',
-    title: 'Salt Taur',
-    subtitle: 'Chimera Marauder · Multi-Arm Axe Bruiser',
-    build: {
-      name: 'Khor the Salt Taur',
-      playMode: 'classic',
-      genotype: 'mutant',
-      morphotype: 'chimera',
-      calling: 'marauder',
-      caste: 'praetorian',
-      attrs: makeBaseAttrs('mutant', { str: 5, agi: 3, tou: 5, int: 1, wil: 2, ego: 0 }),
-      mutations: ['multiple_arms', 'horns', 'carapace', 'regeneration'],
-      defects: ['amphibious'],
-      unstableGenome: 0,
-      cybernetic: null,
-      startingVillage: 'oakhaven',
-    },
-  },
-  {
-    id: 'gunwing',
-    title: 'Gunwing',
-    subtitle: 'Winged Gunslinger · High-DV Skirmisher',
-    build: {
-      name: 'Sera Gunwing',
-      playMode: 'classic',
-      genotype: 'mutant',
-      morphotype: 'standard',
-      calling: 'gunslinger',
-      caste: 'artifex',
-      attrs: makeBaseAttrs('mutant', { str: 1, agi: 5, tou: 3, int: 3, wil: 2, ego: 3 }),
-      mutations: ['wings', 'light_manipulation', 'teleportation'],
-      defects: ['brittle_bones'],
-      unstableGenome: 1,
-      cybernetic: null,
-      startingVillage: 'salt_well',
-    },
-  },
-  {
-    id: 'mind_scribe',
-    title: 'Mind-Scribe',
-    subtitle: 'Esper Pilgrim · High-Glimmer Psychic',
-    build: {
-      name: 'Vespera the Scribe',
-      playMode: 'classic',
-      genotype: 'mutant',
-      morphotype: 'esper',
-      calling: 'pilgrim',
-      caste: 'consul',
-      attrs: makeBaseAttrs('mutant', { str: 1, agi: 2, tou: 3, int: 2, wil: 4, ego: 5 }),
-      mutations: ['light_manipulation', 'beguiling', 'force_bubble'],
-      defects: ['blinking_tic'],
-      unstableGenome: 1,
-      cybernetic: null,
-      startingVillage: 'oakhaven',
-    },
-  },
-  {
-    id: 'praetorian',
-    title: 'Praetorian',
-    subtitle: 'True Kin · Carbide Plate & Hand Bones',
-    build: {
-      name: 'Cassian of Ibul',
-      playMode: 'classic',
-      genotype: 'truekin',
-      morphotype: 'standard',
-      calling: 'warden',
-      caste: 'praetorian',
-      attrs: makeBaseAttrs('truekin', { str: 5, agi: 3, tou: 4, int: 2, wil: 2, ego: 1 }),
-      mutations: [],
-      defects: [],
-      unstableGenome: 0,
-      cybernetic: 'carbide_hand_bones',
-      startingVillage: 'oakhaven',
-    },
-  },
-  {
-    id: 'artifex',
-    title: 'Artifex',
-    subtitle: 'True Kin · Bioscanner Laser Tinker',
-    build: {
-      name: 'Nadia the Artifex',
-      playMode: 'classic',
-      genotype: 'truekin',
-      morphotype: 'standard',
-      calling: 'tinker',
-      caste: 'artifex',
-      attrs: makeBaseAttrs('truekin', { str: 1, agi: 4, tou: 3, int: 5, wil: 2, ego: 2 }),
-      mutations: [],
-      defects: [],
-      unstableGenome: 0,
-      cybernetic: 'optical_bioscanner',
-      startingVillage: 'spindle_bazaar',
-    },
-  },
-  {
-    id: 'apostle_static',
-    title: 'Static Apostle',
-    subtitle: 'Mutant Tinker · Volts & Force Bubble',
-    build: {
-      name: 'Orin Spark-Tongue',
-      playMode: 'classic',
-      genotype: 'mutant',
-      morphotype: 'standard',
-      calling: 'tinker',
-      caste: 'artifex',
-      attrs: makeBaseAttrs('mutant', { str: 2, agi: 3, tou: 3, int: 4, wil: 3, ego: 3 }),
-      mutations: ['electrical_generation', 'force_bubble', 'regeneration'],
-      defects: ['amphibious'],
-      unstableGenome: 1,
-      cybernetic: null,
-      startingVillage: 'oakhaven',
-    },
-  },
-];
-
-
-// ============================================================================
-// Tier 4: Procedural Sultan History, Shrines, Engraved Relics, & Quests
-// ============================================================================
-const SULTAN_FIRST = ['Resheph', 'Eshmun', 'Khepri', 'Ozymar', 'Tebah', 'Uzziel', 'Nergal', 'Saboth', 'Malkor', 'Vespera'];
-const SULTAN_EPITHET = [
-  'the Salt-Crowned',
-  'of the Glass Kilns',
-  'Who Spoke to Rust',
-  'the Cinder Pilgrim',
-  'of the Seven Cisterns',
-  'the Marrow-Scribe',
-  'Breaker of Spindles',
-  'the Brine-Eyed',
-];
-const SULTAN_ERAS = ['First Salt Epoch', 'Age of Vitreous Bone', 'Kiln Regency', 'Sunken Dusk'];
-const SULTAN_RELIC_NOUNS = ['Astrolabe', 'Censer', 'Signet', 'Chalice', 'Diadem', 'Reliquary', 'Prism', 'Scepter'];
-const SULTAN_RELIC_MATS = ['Crysteel', 'Vitreous', 'Ochre-Brass', 'Bone-Inlaid', 'Obsidian', 'Gilded'];
-const SULTAN_DEEDS_A = [
-  'forged a water-pact beneath the drying aquifers',
-  'shattered the obsidian bell atop the Spindle Mountains',
-  'mapped the whispering tunnels under the Kiln Ruins',
-  'fed the hungry with luminous spores from the eastern marshes',
-  'crowned a mechanical jackal to judge disputes of salt',
-  'sealed a plague-vault with seven layers of molten glass',
-];
-const SULTAN_DEEDS_B = [
-  'wept salt for forty nights until the Brine Mere rose',
-  'bartered half a dynasty for a single dram of living water',
-  'carved laws of chrome and bone into the living cavern walls',
-  'vanished into the lower strata seeking the chrome sleepers',
-  'raised twin cisterns that still hum with Eater machinery',
-  'taught the guild-keepers to read futures in rusted gears',
-];
-const SULTAN_CULT_FACTIONS: FactionId[] = ['cult_1', 'cult_2', 'cult_3'];
-const SULTAN_EXTRA_FACTIONS: FactionId[] = ['merchants', 'robots', 'zealots', 'chrome_zealots', 'apes'];
-
-/** Where the Deep Sump opens: wet low ground first, never a town, a landmark or a Sultan's site. */
-const DEEP_SUMP_BIOMES: readonly OverworldBiome[] = ['fungal_marshes', 'brine_reef', 'salt_canyons', 'river'];
-
-/**
- * Act III groundwork: the tile the Deep Sump would open on, or null. Pure (hash of the seed, no RNG, no
- * `nextId`). It refuses any tile whose ground has ever been cached at any depth, so the Sump is always
- * generated fresh on first entry and never written into a zone the pilgrim has seen; and the pilgrim's own
- * tile and those around it, so it never opens underfoot.
- */
-export function pickDeepSumpTile(state: TobGameState): { x: number; y: number } | null {
-  const placed = state.overworld.find((t) => t.landmarkId === 'deep_sump');
-  if (placed) return { x: placed.x, y: placed.y };
-  const seen = new Set<string>();
-  const keys = [...Object.keys(state.zoneCache ?? {}), ...Object.keys((state as { zoneCacheCompressed?: object }).zoneCacheCompressed ?? {})];
-  for (const k of keys) {
-    const p = k.split(':');
-    seen.add(`${p[0]},${p[1]}`);
-  }
-  const salt = hashSeed(`${state.seed || 'tob'}:deep-sump`);
-  const free = state.overworld.filter(
-    (t) =>
-      t.biome !== 'settlement' &&
-      !t.settlementId &&
-      !t.landmarkId &&
-      t.historicSiteSultanIdx === undefined &&
-      !seen.has(`${t.x},${t.y}`) &&
-      Math.max(Math.abs(t.x - state.owX), Math.abs(t.y - state.owY)) > 1
-  );
-  const wet = free.filter((t) => DEEP_SUMP_BIOMES.includes(t.originBiome ?? t.biome));
-  const pool = wet.length > 0 ? wet : free;
-  let best: OverworldTile | null = null;
-  let bestH = Infinity;
-  for (const t of pool) {
-    const h = hashTile(t.x, t.y, salt);
-    if (h < bestH) {
-      bestH = h;
-      best = t;
-    }
-  }
-  return best ? { x: best.x, y: best.y } : null;
-}
-
-/**
- * Act III groundwork: puts the Deep Sump on the map (copy-on-write on `overworld`; call it on a mutable
- * state). Charting names it on screen; the ground itself is only built when the pilgrim first enters.
- * Returns whether it is on the map afterwards.
- */
-export function chartDeepSump(state: TobGameState): boolean {
-  const at = pickDeepSumpTile(state);
-  if (!at) return false;
-  const i = owIdxOf(at.x, at.y);
-  const t = state.overworld[i];
-  if (t.landmarkId === 'deep_sump') return true;
-  state.overworld = state.overworld.slice();
-  state.overworld[i] = { ...t, landmarkId: 'deep_sump', originBiome: t.originBiome ?? t.biome, name: 'The Deep Sump' };
-  return true;
-}
-
-/**
- * Act III groundwork: lays the later deeds and the lease onto the run's Sultans, drawn from their own
- * stream (hashSeed(`${seed}:deeds`)), never the run's. A save without them, or drawn from older tables,
- * gains exactly what a fresh run of its seed would have.
- */
-export function layerLaterDeeds(state: TobGameState): void {
-  if (!Array.isArray(state.sultans) || state.sultans.length === 0) return;
-  if (state.lease?.version === DEEDS_VERSION && state.sultans.every((s) => Array.isArray(s.laterDeeds))) return;
-  const { deeds, lease } = drawLaterDeeds(state.sultans, { rngState: hashSeed(`${state.seed || 'tob'}:deeds`) });
-  state.sultans = state.sultans.map((s) => ({ ...s, laterDeeds: deeds.get(s.index) ?? [] }));
-  state.lease = lease;
-}
-
-function generateSultanHistory(rng: { rngState: number }): SultanRecord[] {
-  const usedNames = new Set<string>();
-  const list: SultanRecord[] = [];
-  for (let i = 0; i < 4; i++) {
-    let name = pickOne(rng, SULTAN_FIRST);
-    while (usedNames.has(name)) name = pickOne(rng, SULTAN_FIRST);
-    usedNames.add(name);
-    const epithet = pickOne(rng, SULTAN_EPITHET);
-    const faction =
-      i < SULTAN_CULT_FACTIONS.length
-        ? SULTAN_CULT_FACTIONS[i]
-        : pickOne(rng, SULTAN_EXTRA_FACTIONS);
-    const relicName = `${pickOne(rng, SULTAN_RELIC_MATS)} ${pickOne(rng, SULTAN_RELIC_NOUNS)} of ${name}`;
-    const deed1 = `In the ${SULTAN_ERAS[i]}, ${name} ${epithet} ${pickOne(rng, SULTAN_DEEDS_A)}.`;
-    const deed2 = `Chronicles record that ${name} ${pickOne(rng, SULTAN_DEEDS_B)}.`;
-    list.push({
-      index: i,
-      name,
-      epithet,
-      era: SULTAN_ERAS[i],
-      faction,
-      relicName,
-      deeds: [deed1, deed2],
-    });
-  }
-  return enrichSultanRecords(list, rng);
-}
-
-/**
- * Whether a stray stratum floor may hold this Sultan's relic. A Sultan with a tomb keeps the relic there
- * (the main quest, the errand and relic contracts all send you for it), and no relic is ever made twice.
- */
-export function isFloorRelicFree(state: TobGameState, sultan: SultanRecord | undefined): boolean {
-  return Boolean(sultan) && !sultan!.historicSiteCoords && !(state.relicsMinted ?? []).includes(sultan!.index);
-}
-
-export function createSultanRelic(
-  state: TobGameState,
-  sultan: SultanRecord,
-  x: number,
-  y: number
-): TobItem {
-  if (!(state.relicsMinted ?? []).includes(sultan.index)) state.relicsMinted = [...(state.relicsMinted ?? []), sultan.index];
-  return {
-    id: `item-${state.nextId++}`,
-    name: sultan.relicName,
-    kind: 'relic',
-    glyph: '*',
-    color: '#facc15',
-    valueDrams: 95,
-    description: `Engraved artifact of ${sultan.name} ${sultan.epithet}. ${sultan.deeds[0]}`,
-    sultanIdx: sultan.index,
-    loreText: sultan.deeds[0],
-    x,
-    y,
-  };
-}
-
-export function createCodexItem(state: TobGameState, x?: number, y?: number): TobItem {
-  const c = generateProceduralCodex(() => nextRand(state), state.sultans || [], state.depth);
-  return {
-    id: `codex-${state.nextId++}`,
-    name: c.name,
-    kind: 'consumable',
-    glyph: c.glyph,
-    color: c.color,
-    sultanIdx: c.sultanIdx,
-    loreText: c.bookExcerpt,
-    isBook: true,
-    bookRead: false,
-    bookTitle: c.bookTitle,
-    bookExcerpt: c.bookExcerpt,
-    bookEra: c.bookEra,
-    bookAuthor: c.bookAuthor,
-    valueDrams: c.valueDrams,
-    description: c.description,
-    weight: 1,
-    x,
-    y,
-  };
-}
-
-/** A Sultan's secrets as this run tells them (the tomb secret knows how deep the tomb lies). */
-export function getSultanSecretsIn(state: TobGameState, sultan: SultanRecord): SultanSecret[] {
-  return getSultanSecrets(sultan, {
-    tombDepth: sultan.historicSiteCoords ? getSultanTombDepth(state, sultan.index) : undefined,
-    sultans: state.sultans,
-    runSalt: getSecretSalt(state.seed),
-  });
-}
-
-export function revealHistoricSiteForSultan(state: TobGameState, sultanIdx: number): boolean {
-  const sultan = state.sultans?.[sultanIdx];
-  if (!sultan?.historicSiteCoords || !sultan.historicSiteName) return false;
-  const idx = owIdxOf(sultan.historicSiteCoords.x, sultan.historicSiteCoords.y);
-  const owTile = state.overworld[idx];
-  if (!owTile) return false;
-  if (owTile.historicSiteRevealed) return false;
-  // Copy on write: cloneForMutation shares the overworld with the previous state.
-  state.overworld = state.overworld.slice();
-  state.overworld[idx] = { ...owTile, historicSiteRevealed: true, glyph: 'Ω', color: '#facc15' };
-  pushLog(
-    state,
-    `Historic Site charted on your Overworld map: ${sultan.historicSiteName} (Ω at ${sultan.historicSiteCoords.x}, ${sultan.historicSiteCoords.y})!`,
-    'system'
-  );
-  state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'SITE CHARTED: Ω', color: '#fde047' });
-  return true;
-}
-
-function inspectShrine(state: TobGameState, tile: TileCell): void {
-  const sultans = state.sultans || [];
-  if (sultans.length === 0) return;
-  const sIdx = (tile.shrineSultanIdx ?? 0) % sultans.length;
-  const sultan = sultans[sIdx];
-  const loreKey0 = `sultan-${sIdx}-0`;
-  const loreKey1 = `sultan-${sIdx}-1`;
-  const alreadyHas0 = state.discoveredLoreIds.includes(loreKey0);
-  const loreKey = alreadyHas0 ? loreKey1 : loreKey0;
-  const deedText = alreadyHas0 ? sultan.deeds[1] : sultan.deeds[0];
-
-  if (tile.shrineInspected) {
-    pushLog(state, `Shrine of ${sultan.name} ${sultan.epithet}: "${deedText}"`, 'system');
-    revealHistoricSiteForSultan(state, sIdx);
-    return;
-  }
-
-  tile.shrineInspected = true;
-  state.shrinesInspected = (state.shrinesInspected ?? 0) + 1;
-  if (!state.discoveredLoreIds.includes(loreKey)) {
-    state.discoveredLoreIds = [...state.discoveredLoreIds, loreKey];
-  }
-  state.player.xp += 25;
-  state.factionRep[sultan.faction] = (state.factionRep[sultan.faction] ?? 0) + 50;
-
-  pushLog(
-    state,
-    `You read the Shrine of ${sultan.name} ${sultan.epithet}: "${deedText}" (+25 XP, +50 ${getFactionDisplayName(sultan.faction, state.sultans)} rep)`,
-    'mutation'
-  );
-  state.recentPopups.push({ x: state.player.x, y: state.player.y, text: '+25 XP LORE', color: '#fde047' });
-  revealHistoricSiteForSultan(state, sIdx);
-  state.pendingAudio.push('mutation');
-  checkQuestProgress(state);
-}
-
-/** Pays a quest out and returns it closed. The caller stores it. */
-function completeQuest(state: TobGameState, q: TobQuest): TobQuest {
-  let rep = q.rewardRep ?? 50;
-  let drams = q.rewardDrams;
-  if (q.sparedBonus && q.spared) {
-    const bonus = q.sparedBonus * q.spared;
-    drams += bonus;
-    pushLog(state, `${q.giver} counts the ones you brought round alive: +${bonus} drams.`, 'water');
-  }
-  if (q.kind === 'deliver' && q.parcelOpened && (PARCEL_CONTENTS[q.itemName ?? '']?.noticed ?? true)) {
-    drams = Math.floor(drams / 2);
-    rep = -CONTRACT_ABANDON_REP;
-    pushLog(state, `${q.toName ?? 'The recipient'} turns the ${q.itemName} over and sees it has been opened. Half pay, and the Guild hears of it.`, 'damage');
-  }
-  q = { ...q, rewardDrams: drams, rewardRep: rep };
-  getPilotBody(state).waterDrams += q.rewardDrams;
-  state.player.xp += q.rewardXp;
-  state.factionRep.merchants = (state.factionRep.merchants ?? 0) + rep;
-  pushLog(state, `QUEST COMPLETE: ${q.title}! Reward: +${q.rewardDrams} drams, +${q.rewardXp} XP, ${rep >= 0 ? '+' : ''}${rep} Water Guild rep.`, 'crit');
-  state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'QUEST COMPLETE!', color: '#4ade80' });
-  state.pendingAudio.push('mutation');
-  return { ...q, progress: q.targetCount, completed: true };
-}
-
-/** Unlocks the Fourth Sultan's override name during Act II if not yet known. */
-function unlockFourthName(state: TobGameState, sourceLine: string, path: FourthNamePath): void {
-  if (state.fourthNameKnown) return;
-  const act2 = state.quests?.find((q) => q.kind === 'act2' && !q.completed);
-  if (!act2 || act2.progress !== ACT2_STEP.NAME) return;
-  state.fourthNameKnown = true;
-  state.fourthNamePath = path;
-  pushLog(state, sourceLine, 'mutation');
-  state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'FOURTH NAME KNOWN', color: '#fde047' });
-}
-
-/** Where an identified Fourth-Reign Slate reads: beside (or on) a Sultan Shrine or a Becoming Nook. */
-export function isSlateReadingSpot(state: TobGameState): boolean {
-  if (state.viewMode !== 'local') return false;
-  const { x, y } = state.player;
-  for (let dy = -1; dy <= 1; dy++)
-    for (let dx = -1; dx <= 1; dx++) {
-      if (!inBounds(x + dx, y + dy)) continue;
-      const t = state.tiles[idxOf(x + dx, y + dy)];
-      if (t?.kind === 'shrine' || t?.isBecomingNook) return true;
-    }
-  return false;
-}
-
-/** The slate path to the Fourth Name: identified (by Examine) and brought to a shrine or Nook. */
-function decodeSlateNearby(state: TobGameState): void {
-  if (state.fourthNameKnown) return;
-  const slate = state.player.inventory.find((i) => i.id === 'act2-fourth-slate');
-  if (!slate || slate.unidentified) return;
-  if (isSlateReadingSpot(state)) {
-    unlockFourthName(state, 'In a Sultan’s presence the Fourth-Reign Slate wakes: its cipher unfolds, and the Fourth Sultan’s name is yours!', 'slate');
-  } else if (canReadSlateHere(state)) {
-    // Quirk batch 7: a sharp enough mind, or chrome that reads glyphs, needs no Sultan to wake it.
-    unlockFourthName(state, 'You need no Sultan to wake it: row by row you walk the cipher yourself, and the Fourth Sultan’s name is yours!', 'slate');
-  }
-}
-
-/** Quirk batch 7: Intelligence 24, or a coprocessor or bioscanner, reads the slate anywhere. Render-safe. */
-export function canReadSlateHere(state: TobGameState): boolean {
-  return canDecodeSlateAnywhere(getActorEffectiveInt(state.player), getPilgrimImplants(state.player));
-}
-
-function getPilgrimImplants(p: TobActor): CyberneticId[] {
-  return [...new Set([...(p.installedCybernetics ?? []), ...(p.cybernetic ? [p.cybernetic] : [])])];
-}
-
-/** Quirk batch 7: the body a stranger sees: the host's while dominating. */
-function getPilgrimBodyLike(state: TobGameState): BodyLike {
-  const p = state.player;
-  return {
-    mutations: p.mutations ?? [],
-    implants: getPilgrimImplants(p),
-    disguised: (p.bodyParts ?? []).some((bp) => !bp.severed && Boolean(bp.equipped?.disguiseFaction)),
-    trueKin: p.genotype === 'truekin',
-  };
-}
-
-/** What strangers see of the pilgrim's body. Render-safe. */
-export function getPilgrimMarks(state: TobGameState): BodyMark[] {
-  return getVisibleMarks(getPilgrimBodyLike(state));
-}
-
-/** How a faction's standing bends for the body in front of them, where they choose how to deal with you. Render-safe. */
-export function getBodyStandingWith(state: TobGameState, faction: FactionId): number {
-  const body = getPilgrimBodyLike(state);
-  return getBodyStanding(faction, getVisibleMarks(body), body.trueKin);
-}
-
-function withBodyStanding(state: TobGameState, rep: Record<FactionId, number>): Record<FactionId, number> {
-  const out = { ...rep };
-  for (const f of ['chrome_zealots', 'robots'] as FactionId[]) out[f] = (out[f] ?? 0) + getBodyStandingWith(state, f);
-  return out;
-}
-
-/** A remark on the pilgrim's body from this speaker, or null. Render-safe (a hash, never the RNG). */
-export function getBodyRemarkFor(state: TobGameState, npc: TobActor): string | null {
-  if (npc.isFollower || npc.isBoss || npc.provoked) return null;
-  if (npc.faction === 'zealots' && state.sump?.verdict === 'usurp') return ZEALOT_SIGNATORY_LINE;
-  const body = getPilgrimBodyLike(state);
-  return getBodyRemark(state.seed, npc, getVisibleMarks(body), body.trueKin);
-}
-
-/** A mental mutation that hears thoughts (beguiling, domination, sunder mind, clairvoyance, mental mirror). */
-export function pilgrimReadsMinds(state: TobGameState): boolean {
-  return readsMinds(state.player.mutations ?? []);
-}
-
-/** Anyone with a mind to read or a temper to cool: not a beast, insect, machine, hive or ooze. */
-function hasTalkingMind(npc: TobActor): boolean {
-  return !POCKETLESS.has(npc.faction) && npc.faction !== 'oozes' && !npc.isBoss && !npc.isGuardian && !npc.isFollower;
-}
-
-/**
- * Quirk batch 7: someone who turned on the pilgrim over a quarrel, not by nature, may be talked down,
- * once, before blood is drawn. A bump opens the card instead of a blow. Render-safe.
- */
-export function canTalkDown(state: TobGameState, npc: TobActor): boolean {
-  if (!npc.provoked || npc.talkDownTried || npc.hp < npc.maxHp || !hasTalkingMind(npc) || npc.isDormantBody) return false;
-  const calm = { ...npc, provoked: false, grudgeId: undefined };
-  return !areActorsHostile(state.player, calm, buildEffectiveFactionRep(state.factionRep, state.player, state.sultans));
-}
-
-/** Ego against their Willpower, and the levels between you. Render-safe. */
-export function getTalkDownOdds(state: TobGameState, npc: TobActor): number {
-  return getTalkDownChance(getActorEffectiveEgo(state.player), getActorEffectiveWil(npc), state.player.level, npc.level ?? 1);
-}
-
-export function performTalkDown(prev: TobGameState, npcId: string): TobGameState {
-  const before = prev.enemies.find((e) => e.id === npcId);
-  if (prev.gameOver || !before || !canTalkDown(prev, before)) return prev;
-  const state = cloneForMutation(prev);
-  const npc = state.enemies.find((e) => e.id === npcId)!;
-  const odds = getTalkDownOdds(state, npc);
-  const pct = Math.round(odds * 100);
-  npc.talkDownTried = true;
-  if (nextRand(state) < odds) {
-    npc.provoked = false;
-    npc.aiState = 'idle';
-    npc.lastSeenPlayer = null;
-    if (state.lockedTargetId === npc.id) state.lockedTargetId = null;
-    pushLog(state, `You hold ${npc.name}’s eye and talk them down (Ego, ${pct}%). "...Fine. Keep your hands where I can see them."`, 'water');
-    state.recentPopups.push({ x: npc.x, y: npc.y, text: 'TALKED DOWN', color: '#fde68a' });
-  } else {
-    state.activeTalkNpcId = null;
-    pushLog(state, `${npc.name} will not hear a word of it (Ego, ${pct}%).`, 'damage');
-    state.recentPopups.push({ x: npc.x, y: npc.y, text: 'UNMOVED', color: '#f87171' });
-  }
-  state.player.energy -= 100;
-  advanceScheduler(state);
-  return state;
-}
-
-/**
- * Quirk batch 7: a telepath may reach into anyone with a mind for the Fourth Name, once each, while Act II
- * asks for it. 'Not now' hides the choice. Render-safe.
- */
-export function getMindPullRefusal(state: TobGameState, npc: TobActor): string | null {
-  const act2 = state.quests?.find((q) => q.kind === 'act2' && !q.completed);
-  if (!act2 || act2.progress !== ACT2_STEP.NAME || state.fourthNameKnown) return 'Not now';
-  if (!pilgrimReadsMinds(state) || !hasTalkingMind(npc) || isHostileToPlayer(state, npc)) return 'Not now';
-  if (npc.mindPulled) return 'Their mind is shut to you';
-  return null;
-}
-
-/** Your Willpower against theirs. Render-safe. */
-export function getMindPullOdds(state: TobGameState, npc: TobActor): number {
-  return getMindPullChance(getActorEffectiveWil(state.player), getActorEffectiveWil(npc), state.player.level, npc.level ?? 1);
-}
-
-export function performPullFourthName(prev: TobGameState, npcId: string): TobGameState {
-  const before = prev.enemies.find((e) => e.id === npcId);
-  if (prev.gameOver || !before) return prev;
-  const refusal = getMindPullRefusal(prev, before);
-  if (refusal) {
-    if (refusal === 'Not now') return prev;
-    const s = cloneForMutation(prev);
-    pushLog(s, `${before.name}: ${refusal.toLowerCase()}.`, 'info');
-    return s;
-  }
-  const state = cloneForMutation(prev);
-  const npc = state.enemies.find((e) => e.id === npcId)!;
-  const odds = getMindPullOdds(state, npc);
-  const pct = Math.round(odds * 100);
-  npc.mindPulled = true;
-  if (nextRand(state) < odds) {
-    unlockFourthName(state, `You slip past ${npc.name}’s words into the quiet behind them (Will, ${pct}%). The Fourth Sultan’s name is lying there, unguarded, and now it is yours!`, 'pulled');
-    state.pendingAudio.push('mutation');
-  } else {
-    state.factionRep.zealots = (state.factionRep.zealots ?? 0) - FOURTH_NAME_PRICE.zealotRep;
-    provokeActor(state, npc);
-    pushLog(
-      state,
-      `${npc.name} feels you in their head and wrenches free (Will, ${pct}%). They turn on you, and somewhere the Zealots of the Spire hear of a mind forced (-${FOURTH_NAME_PRICE.zealotRep} Zealot rep).`,
-      'damage'
-    );
-    state.recentPopups.push({ x: npc.x, y: npc.y, text: 'MIND SHUT', color: '#f87171' });
-  }
   state.player.energy -= 100;
   advanceScheduler(state);
   return state;
@@ -4513,7 +3594,7 @@ function readLeaseMargin(state: TobGameState, sultanIdx: number | undefined): vo
   pushLog(state, `Read with the lease in mind, a later hand in the margin: “${d.text}”`, 'mutation');
 }
 
-function checkQuestProgress(state: TobGameState): void {
+export function checkQuestProgress(state: TobGameState): void {
   if (!state.quests) return;
   noteSultanNames(state);
   announceFeud(state);
@@ -4608,396 +3689,6 @@ function checkQuestProgress(state: TobGameState): void {
   if (changed) state.quests = nextQuests;
   // Runs every turn, so quest, shrine and codex XP (and older saves holding unspent XP) all level here.
   settleLevelUps(state);
-}
-
-export function createInitialTobState(
-  seed?: string,
-  build: CharacterBuildConfig = DEFAULT_BUILD
-): TobGameState {
-  const playMode: PlayMode = build.playMode ?? 'classic';
-  const actualSeed =
-    playMode === 'daily'
-      ? getDailyTobSeed()
-      : build.customSeed?.trim() || seed || `TOB-${Date.now().toString(36).toUpperCase()}`;
-  const rng = { rngState: hashSeed(actualSeed) };
-  const overworld = generateOverworld(rng);
-
-  const village: StartingVillageId = build.startingVillage ?? 'oakhaven';
-  let owX = 18;
-  let owY = 12;
-  if (village === 'salt_well') {
-    owX = 7;
-    owY = 17;
-  } else if (village === 'spindle_bazaar') {
-    owX = 31;
-    owY = 6;
-  } else if (village === 'random_frontier') {
-    const frontierTown = overworld.find((t) => t.settlementId === 'frontier_village');
-    if (frontierTown) {
-      owX = frontierTown.x;
-      owY = frontierTown.y;
-    } else {
-      const frontierCandidates: Array<{ x: number; y: number }> = [];
-      for (let y = 2; y < OW_H - 2; y++) {
-        for (let x = 2; x < OW_W - 2; x++) {
-          const t = overworld[owIdxOf(x, y)];
-          if (t.biome === 'salt_dunes' || t.biome === 'fungal_marshes' || t.biome === 'kiln_ruins') {
-            frontierCandidates.push({ x, y });
-          }
-        }
-      }
-      if (frontierCandidates.length > 0) {
-        const pick = pickOne(rng, frontierCandidates);
-        owX = pick.x;
-        owY = pick.y;
-      }
-    }
-  }
-
-  for (const t of overworld) {
-    if (Math.hypot(t.x - owX, t.y - owY) <= 2.2) t.visited = true;
-  }
-
-  const startTile = overworld[owIdxOf(owX, owY)];
-  const depth = 0;
-  const startZoneRng = { rngState: hashSeed(getSubScreenSeed(actualSeed, owX, owY, 1, 1, depth)) };
-  const map = generateStratumMap(
-    startZoneRng,
-    depth,
-    startTile.biome,
-    buildZoneGenContext(startTile, undefined, 1, 1)
-  );
-
-  const idGen = { nextId: 1 };
-  const isTrueKin = build.genotype === 'truekin';
-  const morphotype: Morphotype = isTrueKin ? 'standard' : build.morphotype ?? 'standard';
-  const calling: CallingId | undefined = isTrueKin ? undefined : build.calling ?? 'warden';
-  const caste: CasteId | undefined = isTrueKin ? build.caste ?? 'praetorian' : undefined;
-  const defects: DefectId[] = isTrueKin ? [] : [...(build.defects ?? [])].slice(0, 1);
-  const unstableGenome = isTrueKin ? 0 : Math.max(0, Math.min(3, build.unstableGenome ?? 0));
-
-  const rawMutations = isTrueKin ? [] : [...build.mutations];
-  const mutations = rawMutations.filter((m) => {
-    const def = MUTATION_DEFS[m];
-    if (!def) return false;
-    if (morphotype === 'chimera' && def.category !== 'physical') return false;
-    if (morphotype === 'esper' && def.category !== 'mental') return false;
-    return true;
-  });
-  const cybernetic = isTrueKin ? build.cybernetic || 'night_vision' : null;
-
-  const fallbackAttrs: Attributes = isTrueKin
-    ? { str: 20, agi: 20, tou: 20, int: 18, wil: 18, ego: 18 }
-    : { str: 18, agi: 18, tou: 18, int: 16, wil: 16, ego: 18 };
-  const baseAttrs: Attributes = build.attrs ? { ...build.attrs } : { ...fallbackAttrs };
-  const roleBonuses = isTrueKin
-    ? CASTE_DEFS[caste!].attrBonuses
-    : CALLING_DEFS[calling!].attrBonuses;
-  for (const k of CHARGEN_ATTR_KEYS) {
-    baseAttrs[k] += roleBonuses[k] ?? 0;
-  }
-  if (morphotype === 'esper') {
-    baseAttrs.ego += 2;
-  }
-
-  const findTpl = (name: string) => ITEM_TEMPLATES.find((t) => t.name === name)!;
-  const bodyParts = buildBodyParts(mutations, cybernetic ? [cybernetic] : []);
-  const rHand = bodyParts.find((bp) => bp.id === 'r_hand');
-  const lHand = bodyParts.find((bp) => bp.id === 'l_hand');
-  const torso = bodyParts.find((bp) => bp.id === 'body');
-  const feet = bodyParts.find((bp) => bp.id === 'feet');
-  const missileSlot = bodyParts.find((bp) => bp.id === 'missile');
-
-  const starterSkills: SkillId[] = [];
-  const inventory: TobItem[] = [
-    createItemFromTemplate(idGen, findTpl('Salve Injector')),
-  ];
-
-  let startingBits = 0;
-  let startingWater = 48;
-  const ammoPool: Record<AmmoKind, number> = { arrow: 0, slug: 0, cell: 0 };
-
-  // Calling / Caste tailored starting gear & unlocked skill
-  const roleId = isTrueKin ? caste! : calling!;
-  if (roleId === 'marauder') {
-    if (rHand) rHand.equipped = createItemFromTemplate(idGen, findTpl('Folded Carbide Battleaxe'));
-    if (torso) torso.equipped = createItemFromTemplate(idGen, findTpl('Salt-Cured Leather'));
-    if (missileSlot) missileSlot.equipped = createItemFromTemplate(idGen, findTpl('Short Bow'));
-    ammoPool.arrow += 18;
-    starterSkills.push('axe_cleave');
-  } else if (roleId === 'gunslinger') {
-    if (rHand) rHand.equipped = createItemFromTemplate(idGen, findTpl('Bronze Dagger'));
-    if (torso) torso.equipped = createItemFromTemplate(idGen, findTpl('Salt-Cured Leather'));
-    if (missileSlot) missileSlot.equipped = createItemFromTemplate(idGen, findTpl('Issachar Rifle'));
-    ammoPool.slug += 24;
-    starterSkills.push('short_blade_flurry');
-  } else if (roleId === 'warden') {
-    if (rHand) rHand.equipped = createItemFromTemplate(idGen, findTpl('Carbide Longblade'));
-    if (lHand) lHand.equipped = createItemFromTemplate(idGen, findTpl('Buckler of Ribs'));
-    if (torso) torso.equipped = createItemFromTemplate(idGen, findTpl('Chitin Carapace'));
-    if (missileSlot) missileSlot.equipped = createItemFromTemplate(idGen, findTpl('Short Bow'));
-    ammoPool.arrow += 18;
-    starterSkills.push('long_blade_stance');
-  } else if (roleId === 'pilgrim') {
-    if (rHand) rHand.equipped = createItemFromTemplate(idGen, findTpl('Iron Cudgel'));
-    if (torso) torso.equipped = createItemFromTemplate(idGen, findTpl('Salt-Cured Leather'));
-    if (missileSlot) missileSlot.equipped = createItemFromTemplate(idGen, findTpl('Short Bow'));
-    ammoPool.arrow += 16;
-    inventory.push(createItemFromTemplate(idGen, findTpl('Oakhaven Recoiler')));
-    inventory.push(createItemFromTemplate(idGen, findTpl('Glow-Cap Fungus')));
-    starterSkills.push('cudgel_slam');
-  } else if (roleId === 'tinker') {
-    if (rHand) rHand.equipped = createItemFromTemplate(idGen, findTpl('Iron Short Sword'));
-    if (torso) torso.equipped = createItemFromTemplate(idGen, findTpl('Salt-Cured Leather'));
-    if (missileSlot) missileSlot.equipped = createItemFromTemplate(idGen, findTpl('Laser Pistol'));
-    ammoPool.cell += 14;
-    startingBits = 6;
-    inventory.push(createItemFromTemplate(idGen, findTpl('Freeze Grenade')));
-    inventory.push(createItemFromTemplate(idGen, findTpl('Acid Flask')));
-  } else if (roleId === 'nomad') {
-    if (rHand) rHand.equipped = createItemFromTemplate(idGen, findTpl('Bone Cleaver'));
-    if (torso) torso.equipped = createItemFromTemplate(idGen, findTpl('Salt-Cured Leather'));
-    if (feet) feet.equipped = createItemFromTemplate(idGen, findTpl('Stalker Wraps'));
-    if (missileSlot) missileSlot.equipped = createItemFromTemplate(idGen, findTpl('Short Bow'));
-    ammoPool.arrow += 20;
-    startingWater += 24;
-    inventory.push(createItemFromTemplate(idGen, findTpl('Sun-Dried Jerky')));
-    inventory.push(createItemFromTemplate(idGen, findTpl('Cured Brine Salt')));
-  } else if (roleId === 'apothecary') {
-    if (rHand) rHand.equipped = createItemFromTemplate(idGen, findTpl('Bronze Dagger'));
-    if (torso) torso.equipped = createItemFromTemplate(idGen, findTpl('Salt-Cured Leather'));
-    if (missileSlot) missileSlot.equipped = createItemFromTemplate(idGen, findTpl('Short Bow'));
-    ammoPool.arrow += 14;
-    inventory.push(createItemFromTemplate(idGen, findTpl('Salve Injector')));
-    inventory.push(createItemFromTemplate(idGen, findTpl('Salve Injector')));
-    inventory.push(createItemFromTemplate(idGen, findTpl('Glow-Cap Fungus')));
-    inventory.push(createItemFromTemplate(idGen, findTpl('Witchwood Bark')));
-  } else if (roleId === 'hydrarch') {
-    if (rHand) rHand.equipped = createItemFromTemplate(idGen, findTpl('Iron Cudgel'));
-    if (torso) torso.equipped = createItemFromTemplate(idGen, findTpl('Salt-Cured Leather'));
-    if (missileSlot) missileSlot.equipped = createItemFromTemplate(idGen, findTpl('Issachar Rifle'));
-    ammoPool.slug += 12;
-    startingWater += 30;
-    starterSkills.push('cudgel_slam');
-  } else if (roleId === 'praetorian') {
-    if (rHand) rHand.equipped = createItemFromTemplate(idGen, findTpl('Carbide Longblade'));
-    if (lHand) lHand.equipped = createItemFromTemplate(idGen, findTpl('Buckler of Ribs'));
-    if (torso) torso.equipped = createItemFromTemplate(idGen, findTpl('Carbide Plate'));
-    if (missileSlot) missileSlot.equipped = createItemFromTemplate(idGen, findTpl('Issachar Rifle'));
-    ammoPool.slug += 16;
-    starterSkills.push('long_blade_stance');
-  } else if (roleId === 'artifex') {
-    if (rHand) rHand.equipped = createItemFromTemplate(idGen, findTpl('Iron Short Sword'));
-    if (torso) torso.equipped = createItemFromTemplate(idGen, findTpl('Salt-Cured Leather'));
-    if (missileSlot) missileSlot.equipped = createItemFromTemplate(idGen, findTpl('Laser Pistol'));
-    ammoPool.cell += 16;
-    startingBits = 8;
-    inventory.push(createItemFromTemplate(idGen, findTpl('Freeze Grenade')));
-    inventory.push(createItemFromTemplate(idGen, findTpl('Oakhaven Recoiler')));
-  } else if (roleId === 'syzygyrior') {
-    if (rHand) rHand.equipped = createItemFromTemplate(idGen, findTpl('Iron Short Sword'));
-    if (lHand) lHand.equipped = createItemFromTemplate(idGen, findTpl('Iron Short Sword'));
-    if (torso) torso.equipped = createItemFromTemplate(idGen, findTpl('Salt-Cured Leather'));
-    if (feet) feet.equipped = createItemFromTemplate(idGen, findTpl('Stalker Wraps'));
-    if (missileSlot) missileSlot.equipped = createItemFromTemplate(idGen, findTpl('Short Bow'));
-    ammoPool.arrow += 16;
-    starterSkills.push('short_blade_flurry');
-  } else if (roleId === 'consul') {
-    if (rHand) rHand.equipped = createItemFromTemplate(idGen, findTpl('Carbide Longblade'));
-    if (torso) torso.equipped = createItemFromTemplate(idGen, findTpl('Salt-Cured Leather'));
-    if (missileSlot) missileSlot.equipped = createItemFromTemplate(idGen, findTpl('Short Bow'));
-    ammoPool.arrow += 16;
-    startingWater += 20;
-  } else {
-    if (rHand) rHand.equipped = createItemFromTemplate(idGen, findTpl('Bone Cleaver'));
-    if (torso) torso.equipped = createItemFromTemplate(idGen, findTpl('Salt-Cured Leather'));
-    if (missileSlot) missileSlot.equipped = createItemFromTemplate(idGen, findTpl('Short Bow'));
-  }
-
-  if (village === 'random_frontier') {
-    inventory.push(createItemFromTemplate(idGen, findTpl('Sun-Dried Jerky')));
-    inventory.push(createItemFromTemplate(idGen, findTpl('Cured Brine Salt')));
-    startingWater += 12;
-  }
-
-  // Phase 13.2 starter vessels: same liquid totals as the old flask pool (4 oil, 2 acid / 4 apothecary).
-  inventory.push(makeVesselItem(idGen, 'waterskin'));
-  inventory.push(makeVesselItem(idGen, 'glass_phial', 'oil', 4));
-  inventory.push(makeVesselItem(idGen, 'glass_phial', 'acid', roleId === 'apothecary' ? 4 : 2));
-
-  const abilities: ActiveAbilityState[] = mutations
-    .filter((m) => MUTATION_DEFS[m].active)
-    .map((m) => {
-      const def = MUTATION_DEFS[m];
-      return {
-        id: m,
-        cooldownLeft: 0,
-        charges: def.maxCharges ?? 0,
-        maxCharges: def.maxCharges ?? 0,
-        rechargeCounter: 0,
-      };
-    });
-
-  const maxHp =
-    34 +
-    attrMod(baseAttrs.tou) * 3 +
-    (cybernetic === 'biodynamic_power_plant' ? 6 : 0) +
-    (mutations.includes('mule_spine') ? 4 : 0);
-
-  const player: TobActor = {
-    id: 'player',
-    name: build.name.trim() || 'Pilgrim of Tob',
-    isPlayer: true,
-    faction: 'player',
-    genotype: build.genotype,
-    morphotype,
-    calling,
-    caste,
-    defects,
-    unstableGenome,
-    mutations,
-    cybernetic,
-    abilities,
-    bodyParts,
-    x: map.spawn.x,
-    y: map.spawn.y,
-    hp: maxHp,
-    maxHp,
-    attrs: baseAttrs,
-    baseAV: 0,
-    baseDV: 6,
-    quickness: cybernetic === 'biodynamic_power_plant' ? 115 : 100,
-    energy: 100,
-    level: 1,
-    xp: 0,
-    xpReward: 0,
-    glyph: '@',
-    color: '#fef08a',
-    spriteSlug: 'stoat',
-    naturalWeapon: {
-      name: 'bare fists',
-      diceCount: 1,
-      diceSides: 3,
-      basePV: 3,
-      maxPV: 5,
-    },
-    inventory,
-    waterDrams: startingWater,
-    thirst: 0,
-    bleedTurns: 0,
-    ammo: ammoPool.arrow + ammoPool.slug + ammoPool.cell,
-    ammoPool,
-    skillPoints: 1,
-    skills: starterSkills,
-    knownTinkerRecipes:
-      roleId === 'tinker'
-        ? [...DEFAULT_KNOWN_TINKER_RECIPES, 'acid_grenade']
-        : roleId === 'artifex'
-          ? [...DEFAULT_KNOWN_TINKER_RECIPES, 'energy_cells']
-          : [...DEFAULT_KNOWN_TINKER_RECIPES],
-    stance: 'dueling',
-    // Phase 13.2: liquids live in vessels (seeded into the pack below); flasks stays as a legacy pool.
-    flasks: {},
-    mealBuff: null,
-    installedCybernetics: cybernetic ? [cybernetic] : [],
-    mutationPoints: isTrueKin ? 0 : 1,
-    mutationRanks: Object.fromEntries(mutations.map((m) => [m, 1])) as Partial<Record<MutationId, number>>,
-    sprintTurns: 0,
-    sprintCooldown: 0,
-    salveTurns: 0,
-    shadeTurns: 0,
-    temp: 25,
-    burnTurns: 0,
-    freezeTurns: 0,
-    poisonTurns: 0,
-    glotrot: false,
-    glowcrust: false,
-    bits: startingBits,
-    hitFlash: 0,
-    aiState: 'idle',
-    lastSeenPlayer: null,
-  };
-
-  const sultans = generateSultanHistory(rng);
-  stampHistoricSitesOnOverworld(overworld, sultans, owIdxOf);
-  const homeTown = startTile.biome === 'settlement' ? startTile : overworld.find((t) => t.biome === 'settlement') ?? startTile;
-  const quests = [createMainQuest(homeTown.x, homeTown.y)];
-
-  const consulBonus = caste === 'consul' ? 100 : 0;
-  const factionRep: Record<FactionId, number> = buildInitialFactionRep(playMode, consulBonus);
-  if (caste === 'hydrarch') factionRep.merchants = (factionRep.merchants ?? 0) + 100;
-  if (build.fugitive) {
-    Object.assign(factionRep, FUGITIVE_START_REP);
-    const beside = player.bodyParts.find((bp) => bp.slot === 'floating');
-    if (beside) beside.equipped = { ...UNINDEXED_SHARD };
-  }
-
-  const state: TobGameState = {
-    seed: actualSeed,
-    rngState: rng.rngState,
-    turn: 1,
-    playMode,
-    ...(build.fugitive ? { fugitive: true } : {}),
-    startingVillage: village,
-    visitedZoneKeys: [`${owX}:${owY}:${depth}`],
-    viewMode: 'local',
-    overworld,
-    zoneCache: {},
-    sultans,
-    quests,
-    discoveredLoreIds: [],
-    owX,
-    owY,
-    isLost: false,
-    lostTurns: 0,
-    repRules: REP_RULES,
-    depth,
-    zoneName: `${startTile.name} (Surface)`,
-    biomeTint: startTile.color,
-    factionRep,
-    activeTradeNpcId: null,
-    mapW: map.mapW,
-    mapH: map.mapH,
-    tiles: map.tiles,
-    visible: new Uint8Array(map.mapW * map.mapH),
-    explored: new Uint8Array(map.mapW * map.mapH),
-    player,
-    enemies: [],
-    groundItems: [],
-    logs: [],
-    nextId: idGen.nextId,
-    gameOver: false,
-    deathCause: null,
-    pendingAudio: [],
-    recentPopups: [],
-  };
-
-  populateStratum(state, map.floorCoords, map.spawn, startTile.biome);
-  computeFov(
-    state.tiles,
-    player.x,
-    player.y,
-    getPlayerFovRadius(player, depth),
-    state.visible,
-    state.explored
-  );
-
-  const roleLabel = isTrueKin ? CASTE_DEFS[caste!].name : CALLING_DEFS[calling!].name;
-  const modeLabel = PLAY_MODE_DEFS[playMode].name;
-  pushLog(
-    state,
-    `[${modeLabel}] ${player.name} (${isTrueKin ? 'True Kin' : MORPHOTYPE_DEFS[morphotype].name} ${roleLabel}) arrives at ${startTile.name}. Seed: ${actualSeed}.`,
-    'system'
-  );
-  if (playMode === 'roleplay') {
-    pushLog(state, 'Roleplay checkpoint recorded at your starting settlement.', 'water');
-  } else if (playMode === 'wander') {
-    pushLog(state, 'Wander mode active: wild factions hold peace and new discoveries award XP.', 'mutation');
-  }
-  if (state.fugitive) pushLog(state, FUGITIVE_ARRIVAL, 'damage');
-  offerFirstErrand(state);
-  layerLaterDeeds(state);
-  return state;
 }
 
 // ============================================================================
@@ -5724,7 +4415,7 @@ export function isPlayerOathbreaker(state: TobGameState): boolean {
 }
 
 /** Personally hostile to the player from now on; also slams the trade window shut on them. */
-function provokeActor(state: TobGameState, a: TobActor): void {
+export function provokeActor(state: TobGameState, a: TobActor): void {
   a.provoked = true;
   a.calmTurns = 0;
   a.aiState = 'hunting';
@@ -6167,94 +4858,6 @@ export function performLift(prev: TobGameState, dx: number, dy: number): TobGame
   state.player.energy -= 100;
   advanceScheduler(state);
   return state;
-}
-
-/**
- * Act I: each town's archive keeps a rubbing of one tomb Sultan's epitaph (dealArchiveRubbings: no two towns
- * share a name), set in the elder's chest (else any guarded chest, else a shelf) on arrival while the names
- * are still wanted. Taking it is theft like any guarded store. No RNG, no nextId.
- */
-function placeArchiveRubbing(state: TobGameState): void {
-  if (!isInSettlementTown(state)) return;
-  const main = getMainQuest(state);
-  if (main && (main.completed || main.progress > MAIN_STEP.NAMES)) return;
-  const towns = state.overworld.filter((t) => t.biome === 'settlement').map((t) => `${t.x},${t.y}`);
-  const tombs = state.sultans.filter((s) => s.historicSiteCoords).map((s) => s.index);
-  const idx = dealArchiveRubbings(state.seed, towns, tombs).get(`${state.owX},${state.owY}`);
-  if (idx === undefined || (state.sultanNames ?? []).includes(idx)) return;
-  const id = `rubbing-${idx}`;
-  if (isItemInWorld(state, id)) return;
-  const elder = state.enemies.find((e) => isTownElder(state, e));
-  const stores = state.tiles
-    .map((t, i) => ({ t, i }))
-    .filter(({ t }) => t.kind === 'furniture' && t.container?.owner && (t.feature === 'chest' || t.feature === 'shelf'));
-  const pick =
-    stores.find(({ t }) => t.feature === 'chest' && elder && t.container!.owner!.npcId === elder.id) ??
-    stores.find(({ t }) => t.feature === 'chest') ??
-    stores[0];
-  const sultan = state.sultans[idx];
-  if (!pick || !sultan) return;
-  const rubbing: TobItem = {
-    id,
-    name: `Rubbing of ${sultan.name}’s Epitaph`,
-    kind: 'relic',
-    glyph: '?',
-    color: '#e9d5ff',
-    weight: 0.2,
-    valueDrams: 0,
-    questId: MAIN_QUEST_ID,
-    rubbingOf: idx,
-    description: `Charcoal on brine-paper, taken from ${sultan.name}’s tomb long ago and kept in the town’s archive. Carry it and the name is yours to speak.`,
-  };
-  const c = pick.t.container!;
-  state.tiles[pick.i] = { ...pick.t, container: { ...c, loot: [...c.loot, rubbing] } };
-  if (main?.progress === MAIN_STEP.NAMES) {
-    pushLog(state, `The archive here keeps a rubbing of ${sultan.name}’s epitaph, in ${c.owner?.label ?? 'the town'}’s ${pick.t.feature}.`, 'info');
-  }
-}
-
-/**
- * The Cherub's stratum hides a conduit behind one chrome bulkhead (5 acid pours or a pickaxe), set once on
- * arrival in a sealed cell off the reachable floor, chosen by hash. Torn open, it halves the Reaping's cadence
- * (never its telegraph).
- */
-function placeCherubConduit(state: TobGameState): void {
-  if (state.conduitPlaced || state.cherubBroken || state.viewMode !== 'local' || state.depth !== 5) return;
-  if (state.overworld[owIdxOf(state.owX, state.owY)]?.landmarkId !== 'spindle_spire') return;
-  if (!state.enemies.some((e) => isCherub(e))) return;
-  const dirs: Array<[number, number]> = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-  const spots: Array<{ wall: number; cell: number }> = [];
-  for (const f of getReachableFloor(state, state.player, new Set())) {
-    const fx = f % MAP_W;
-    const fy = Math.floor(f / MAP_W);
-    for (const [dx, dy] of dirs) {
-      const cx = fx + 2 * dx;
-      const cy = fy + 2 * dy;
-      if (cx < 1 || cy < 1 || cx >= MAP_W - 1 || cy >= MAP_H - 1) continue;
-      const wall = idxOf(fx + dx, fy + dy);
-      const cell = idxOf(cx, cy);
-      if (state.tiles[wall].kind !== 'wall' || state.tiles[cell].kind !== 'wall') continue;
-      let sealed = true;
-      for (let ey = -1; ey <= 1 && sealed; ey++)
-        for (let ex = -1; ex <= 1; ex++) {
-          const n = idxOf(cx + ex, cy + ey);
-          if ((ex || ey) && n !== wall && state.tiles[n].kind !== 'wall') sealed = false;
-        }
-      if (sealed) spots.push({ wall, cell });
-    }
-  }
-  if (spots.length === 0) return;
-  spots.sort((a, b) => a.wall - b.wall || a.cell - b.cell);
-  const pick = spots[hashStealth(`${state.seed}|conduit`) % spots.length];
-  state.tiles[pick.wall] = { ...state.tiles[pick.wall], kind: 'wall', material: 'chrome', wallHp: undefined, maxWallHp: undefined };
-  state.tiles[pick.cell] = { ...state.tiles[pick.cell], kind: 'furniture', feature: 'conduit', liquid: null, container: undefined };
-  state.conduitPlaced = true;
-  const wx = pick.wall % MAP_W;
-  const wy = Math.floor(pick.wall / MAP_W);
-  const ns = wy < state.player.y - 2 ? 'north' : wy > state.player.y + 2 ? 'south' : '';
-  const ew = wx < state.player.x - 2 ? 'west' : wx > state.player.x + 2 ? 'east' : '';
-  const way = ns || ew ? `to the ${ns}${ns && ew ? '-' : ''}${ew}` : 'close by';
-  pushLog(state, `Behind a chrome bulkhead ${way}, something hums in time with the Cherub’s halberd.`, 'mutation');
 }
 
 interface CrimeSceneInput {
@@ -7768,7 +6371,7 @@ function pickEncounterSpots(
 // ============================================================================
 // Phase 17: Roadside sightings and cooling tempers
 // ============================================================================
-const REP_RULES = 17;
+export const REP_RULES = 17;
 
 /** Creatures native to this biome that may be met on its roads. */
 function getRoadNatives(biome: string, maxDepth: number): EnemyTemplate[] {
@@ -10102,7 +8705,7 @@ function releaseThrall(state: TobGameState, thrall: TobActor): void {
   state.recentPopups.push({ x: thrall.x, y: thrall.y, text: 'FREED', color: '#94a3b8' });
 }
 
-function advanceScheduler(state: TobGameState): void {
+export function advanceScheduler(state: TobGameState): void {
   state.player.hitFlash = Math.max(0, state.player.hitFlash - 0.5);
   for (const e of state.enemies) {
     e.hitFlash = Math.max(0, e.hitFlash - 0.5);
@@ -16535,7 +15138,7 @@ export function getOriginalBody(state: TobGameState): TobActor | null {
 }
 
 /** Whoever the player really is: their dormant body while dominating, otherwise the player actor. */
-function getPilotBody(state: TobGameState): TobActor {
+export function getPilotBody(state: TobGameState): TobActor {
   return getOriginalBody(state) ?? state.player;
 }
 

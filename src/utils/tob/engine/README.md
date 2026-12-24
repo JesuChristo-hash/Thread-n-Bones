@@ -35,3 +35,11 @@ These files are one engine, cut up by subject. Everything outside this folder im
 | `joinery.ts` | Walkable ground: what counts as reachable, and joining stairs and border pockets to it. |
 | `setPieces.ts` | Towns, vaults and landmarks laid over generated ground. |
 | `worldgen.ts` | The overworld and the zones: generation, and what an ending does to fresh ground. |
+
+## New runs and Sultans
+
+| File | What it holds |
+| --- | --- |
+| `chargen.ts` | Character creation: callings, castes, defects, costs and presets. |
+| `newGame.ts` | CreateInitialTobState: a new run from a seed and a build. |
+| `sultans.ts` | Sultans, relics, shrines, codices and secrets, and how people take to your body. |
