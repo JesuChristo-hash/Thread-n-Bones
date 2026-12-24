@@ -14369,14 +14369,17 @@ export function performPassAmmo(prev: TobGameState, npcId: string, kind: AmmoKin
 const DETOUR_REACH = 6;
 
 /**
- * The first step of the shortest way round to (tx, ty), at most DETOUR_REACH steps long, over open ground clear
- * of others and of acid and lava; null if there is none. No RNG.
+ * The first step of the shortest way round to (tx, ty), over open ground clear of others and of acid and lava.
+ * A target further off than DETOUR_REACH steps is headed for by way of the nearest ground to it within reach,
+ * so long as that is nearer than here; null if there is none. No RNG.
  */
 function findDetourStep(state: TobGameState, actor: TobActor, tx: number, ty: number): GridPoint | null {
   const goal = idxOf(tx, ty);
   const start = idxOf(actor.x, actor.y);
   const first = new Map<number, number>([[start, -1]]);
   let frontier = [start];
+  let nearest = -1;
+  let nearestDist = (tx - actor.x) ** 2 + (ty - actor.y) ** 2;
   for (let d = 0; d < DETOUR_REACH && frontier.length > 0; d++) {
     const next: number[] = [];
     for (const i of frontier) {
@@ -14392,11 +14395,16 @@ function findDetourStep(state: TobGameState, actor: TobActor, tx: number, ty: nu
         if (!isWalkableTile(t.kind) || (t.forceWallTurns ?? 0) > 0 || t.liquid?.kind === 'acid' || t.liquid?.kind === 'lava' || getActorAt(state, x, y)) continue;
         first.set(n, lead);
         next.push(n);
+        const dist = (tx - x) ** 2 + (ty - y) ** 2;
+        if (dist < nearestDist) {
+          nearestDist = dist;
+          nearest = lead;
+        }
       }
     }
     frontier = next;
   }
-  return null;
+  return nearest < 0 ? null : { x: nearest % MAP_W, y: Math.floor(nearest / MAP_W) };
 }
 
 function stepToward(state: TobGameState, actor: TobActor, tx: number, ty: number): void {

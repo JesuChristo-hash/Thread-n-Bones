@@ -757,8 +757,12 @@ export class Pilgrim {
       if (done()) return true;
       // Two tiles, back and forth: a foe seen from one and lost from the other (behind a wall corner).
       recent.push(`${this.s.player.x},${this.s.player.y}`);
-      if (recent.length > 12) recent.shift();
-      if (recent.length === 12 && new Set(recent).size <= 2) {
+      // A wider beat (up to five tiles) is the same thing, given longer to prove itself.
+      if (recent.length > 30) recent.shift();
+      if (
+        (recent.length >= 12 && new Set(recent.slice(-12)).size <= 2) ||
+        (recent.length === 30 && new Set(recent).size <= 5)
+      ) {
         recent.length = 0;
         this.breakBounce();
         continue;
@@ -828,7 +832,8 @@ export class Pilgrim {
       this.hunt(
         (e) => e.id === foe.id,
         () => !this.s.enemies.some((e) => e.id === foe.id),
-        80,
+        8,
+        40, // it may be sealed in a room of its own: do not grow old at the wall
       );
       if (!this.s.enemies.some((e) => e.id === foe.id)) return;
     }
@@ -934,6 +939,7 @@ export class Pilgrim {
     test: (a: E.TobActor) => boolean,
     done: () => boolean,
     limit = 600,
+    patience = 300,
   ): boolean {
     for (let i = 0; i < limit && !done(); i++) {
       const prey = this.s.enemies.find(test);
@@ -950,7 +956,7 @@ export class Pilgrim {
         this.fight(20);
         continue;
       }
-      if (!this.bump(prey.id)) this.act(E.performWait);
+      if (!this.bump(prey.id, patience)) this.act(E.performWait);
     }
     return done();
   }
@@ -1050,10 +1056,10 @@ export class Pilgrim {
     return true;
   }
 
-  bump(actorId: string): boolean {
+  bump(actorId: string, limit = 300): boolean {
     const triedDoors = new Set<number>();
     const triedSides = new Set<number>();
-    for (let i = 0; i < 300; i++) {
+    for (let i = 0; i < limit; i++) {
       const a = this.s.enemies.find((e) => e.id === actorId);
       if (!a) return false;
       if (this.dodge()) continue;

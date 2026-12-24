@@ -84,7 +84,7 @@ Before Act III, the same window landed the audit fixes `31d6ec1c` and `a693640e`
    ```bash
    for c in cleanup phase22 phase23 phase24a phase24b playtest-fixes skill-trees questline secrets contracts quirks act3-groundwork act3-weir act3-sump act3-verdict act3-flood act3-fugitive; do echo -n "$c: "; npx tsx scripts/check-tob-$c.ts 2>&1 | tail -1; done
    ```
-   Expected counts: 83, 48, 68, 94, 7/7, 35, 44, 57, 17, 24, 307, 33, 53, 63, 27, 59, 84.
+   Expected counts: 83, 48, 68, 94, 7/7, 36, 44, 57, 17, 24, 307, 33, 53, 63, 27, 59, 84.
    They are independent: `ls scripts/check-tob-*.ts | xargs -P 7 -I{} npx tsx {}` is much quicker.
 4. Playtests (long; run in the background):
    - `npx tsx scripts/playtest-tob-contract-routes.ts all CONTRACTS-8`: count `| ok |`, expect 8.

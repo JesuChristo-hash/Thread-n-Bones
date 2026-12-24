@@ -218,6 +218,20 @@ check('A tomb Sultan\'s relic only ever lies at its own tomb', made.every((m) =>
   for (let i = 0; i < 8; i++) s = E.performWait(s);
   const foe = s.enemies.find((e) => e.id === 'foe')!;
   check('A hunter walks round pillars that stand between', Math.max(Math.abs(foe.x - 20), Math.abs(foe.y - 20)) === 1, `at ${foe.x},${foe.y}`);
+  // Further off than the detour looks: a pillar or a short wall square in the way once held a hunter for good.
+  const held: string[] = [];
+  for (const far of [7, 8, 9]) {
+    for (const [ox, oy] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
+      for (const half of [0, 1, 2]) {
+        const wall = Array.from({ length: half * 2 + 1 }, (_, k): [number, number] => [20 + ox * (far - 1) + oy * (k - half), 20 + oy * (far - 1) + ox * (k - half)]);
+        let a = arena({ aiState: 'hunting', lastSeenPlayer: { x: 20, y: 20 } }, { x: 20 + ox * far, y: 20 + oy * far }, wall);
+        for (let i = 0; i < 24; i++) a = E.performWait({ ...a, enemies: a.enemies.map((e) => ({ ...e, aiState: 'hunting' as const, lastSeenPlayer: { x: 20, y: 20 } })) });
+        const f = a.enemies.find((e) => e.id === 'foe')!;
+        if (Math.max(Math.abs(f.x - 20), Math.abs(f.y - 20)) !== 1) held.push(`${far} off by ${ox},${oy}, wall ${wall.length}: ${f.x},${f.y}`);
+      }
+    }
+  }
+  check('...and sets out round them from further off, whatever the side', held.length === 0, held.slice(0, 4).join(' | '));
 
   const on = { onPilgrimSide: true, guarded: false, nanon: false };
   check('A creature severs a pilgrim on one deep wound in ten and one crit in three', getSeverChance({ ...on, crit: false, pens: 2 }) === 0.1 && getSeverChance({ ...on, crit: true, pens: 1 }) === 0.35 && getSeverChance({ ...on, crit: false, pens: 1 }) === 0);
