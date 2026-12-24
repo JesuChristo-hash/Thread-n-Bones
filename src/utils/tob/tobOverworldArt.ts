@@ -178,412 +178,285 @@ interface MotifInput {
 
 type Motif = (ctx: Ctx, m: MotifInput) => void;
 
-/** Dark negative-space ground per biome; motifs carry the colour. */
+/** Unified Qud-style deep slate-teal canvas; shared negative space stitches every biome together. */
+const QUD_MAP_GROUND = '#0f2428';
+
 export const BIOME_GROUND: Record<OverworldBiome, string> = {
-  salt_dunes: '#15120b',
-  salt_canyons: '#180d08',
-  glass_steppe: '#0f110f',
-  brine_reef: '#061719',
-  bone_jungle: '#08130d',
-  banana_grove: '#0d1507',
-  fungal_marshes: '#100a18',
-  kiln_ruins: '#160c0a',
-  mountains: '#0b0f12',
-  river: '#0a1418',
-  settlement: '#12100a',
+  salt_dunes: QUD_MAP_GROUND,
+  salt_canyons: QUD_MAP_GROUND,
+  glass_steppe: QUD_MAP_GROUND,
+  brine_reef: QUD_MAP_GROUND,
+  bone_jungle: QUD_MAP_GROUND,
+  banana_grove: QUD_MAP_GROUND,
+  fungal_marshes: QUD_MAP_GROUND,
+  kiln_ruins: QUD_MAP_GROUND,
+  mountains: QUD_MAP_GROUND,
+  river: QUD_MAP_GROUND,
+  settlement: QUD_MAP_GROUND,
 };
 
 function drawDunes(ctx: Ctx, { r }: MotifInput): void {
-  const dune = (cx: number, base: number, half: number, h: number) => {
-    ctx.fillStyle = '#6f6040';
+  // Endless wind-rippled salt waves staggered across the full cell so adjacent tiles weave seamlessly
+  const wave = (x: number, y: number, w: number, amp: number, bright: boolean) => {
+    ctx.strokeStyle = bright ? '#dce3d6' : '#8d9b8f';
+    ctx.lineWidth = bright ? 1.5 : 1.1;
     ctx.beginPath();
-    ctx.moveTo(cx - half, base);
-    ctx.quadraticCurveTo(cx - half * 0.2, base - h * 1.5, cx + half * 0.25, base - h);
-    ctx.quadraticCurveTo(cx + half * 0.6, base - h * 0.35, cx + half, base);
-    ctx.closePath();
-    ctx.fill();
-    poly(ctx, '#3b3322', [
-      [cx + half * 0.25, base - h],
-      [cx + half, base],
-      [cx + half * 0.1, base],
-    ]);
-    curve(ctx, '#d3c294', 1.1, [cx - half, base], [cx - half * 0.2, base - h * 1.5], [cx + half * 0.25, base - h]);
+    ctx.moveTo(x - w * 0.5, y);
+    ctx.quadraticCurveTo(x - w * 0.25, y - amp, x, y);
+    ctx.quadraticCurveTo(x + w * 0.25, y + amp, x + w * 0.5, y);
+    ctx.stroke();
   };
-  const s = r(0) * 4 - 2;
-  if (r(1) < 0.55) {
-    dune(15 + s, 11, 7, 4);
-    dune(9 - s * 0.6, 20, 8, 6);
-  } else {
-    dune(7 + s * 0.5, 9.5, 5.5, 3);
-    dune(16 - s * 0.5, 15, 6.5, 4);
-    dune(9 + s * 0.5, 21.5, 7.5, 4.5);
+  const jx = (r(0) - 0.5) * 3.2;
+  const jy = (r(1) - 0.5) * 1.8;
+  wave(6.5 + jx, 5.2 + jy, 9.2, 2.2, true);
+  wave(18.0 - jx * 0.6, 8.6 - jy * 0.5, 8.4, 2.0, false);
+  wave(11.5 - jx * 0.5, 14.0 + jy * 0.6, 10.4, 2.4, true);
+  wave(5.4 - jx * 0.4, 19.8 - jy * 0.5, 8.0, 1.9, false);
+  wave(18.2 + jx * 0.5, 20.6 + jy * 0.4, 8.8, 2.1, true);
+  for (let i = 0; i < 3; i++) {
+    box(ctx, '#b9c9be', 2 + r(10 + i) * 20, 2 + r(20 + i) * 20, 1.0, 1.0);
   }
-  for (let i = 0; i < 3; i++) box(ctx, '#efe6c8', 2 + r(10 + i) * 19, 3 + r(20 + i) * 18, 1, 1);
 }
 
 function drawCanyons(ctx: Ctx, { r }: MotifInput): void {
-  const mesa = (l: number, rt: number, top: number, base: number) => {
-    const at = (t: number): [number, number, number] => [l - t * 2.2, rt + t * 2.2, top + (base - top) * t];
-    const band = (color: string, a: number, b: number) => {
-      const [l0, r0, y0] = at(a);
-      const [l1, r1, y1] = at(b);
-      poly(ctx, color, [
-        [l0, y0],
-        [r0, y0],
-        [r1, y1],
-        [l1, y1],
-      ]);
-    };
-    band('#c97b4e', 0, 0.2);
-    band('#8f4529', 0.2, 0.5);
-    band('#a9593a', 0.5, 0.66);
-    band('#5a2717', 0.66, 1);
-    poly(ctx, 'rgba(20, 7, 3, 0.5)', [
-      [rt - (rt - l) * 0.28, top + 1.4],
-      [rt, top + 1.4],
-      [rt + 2.2, base],
-      [rt - (rt - l) * 0.2, base],
+  // Staggered Qud-style flat-topped mesa brackets (_/‾\_) floating directly on the slate ground
+  const mesa = (cx: number, y: number, w: number, h: number, lit: boolean) => {
+    const top = w * 0.46;
+    line(ctx, lit ? '#d98a56' : '#a86238', 1.4, [
+      [cx - w * 0.5, y],
+      [cx - top * 0.5, y - h],
+      [cx + top * 0.5, y - h],
+      [cx + w * 0.5, y],
+    ]);
+    line(ctx, lit ? '#f5c08e' : '#c97b4e', 0.9, [
+      [cx - top * 0.48, y - h],
+      [cx + top * 0.48, y - h],
+    ]);
+    line(ctx, '#5c2d19', 1.0, [
+      [cx - top * 0.35, y - h * 0.35],
+      [cx + top * 0.4, y - h * 0.35],
     ]);
   };
-  const s = r(0) * 3;
-  if (r(1) < 0.5) {
-    mesa(4, 11 + s, 5 + s * 0.5, 17);
-    mesa(17, 20.5, 11, 21);
-    line(ctx, '#0a0402', 1.8, [
-      [13.5 + s * 0.4, 8],
-      [12.5 + s * 0.5, 14],
-      [14.5, 18],
-      [13, 23],
-    ]);
-  } else {
-    mesa(12 - s, 19, 4, 14);
-    mesa(4, 9 + s, 12, 21);
-    line(ctx, '#0a0402', 1.8, [
-      [2, 10],
-      [7, 10.5],
-      [13 + s * 0.3, 17],
-      [22, 19.5],
-    ]);
-  }
+  const s = (r(0) - 0.5) * 3.0;
+  mesa(6.6 + s * 0.6, 7.6 + r(1) * 1.4, 9.6, 3.6, true);
+  mesa(17.8 - s * 0.5, 10.4 + r(2) * 1.4, 8.8, 3.4, false);
+  mesa(11.6 - s * 0.4, 16.4 + r(3) * 1.4, 10.6, 4.0, true);
+  mesa(5.6 - s * 0.4, 22.0, 8.4, 3.2, false);
+  mesa(18.4 + s * 0.5, 22.4, 8.8, 3.3, true);
 }
 
 function drawGlass(ctx: Ctx, { r }: MotifInput): void {
-  const shard = (x: number, base: number, w: number, h: number, lean: number) => {
-    poly(ctx, '#2c5f66', [
-      [x - w, base],
-      [x + lean, base - h],
-      [x + lean * 0.3, base],
+  // Directional crystalline prism streaks sweeping diagonally across tile borders
+  const slash = (x: number, y: number, len: number, color: string, core: string) => {
+    line(ctx, color, 2.0, [
+      [x - len * 0.5, y + len * 0.45],
+      [x + len * 0.5, y - len * 0.45],
     ]);
-    poly(ctx, '#b07a2c', [
-      [x + lean, base - h],
-      [x + w, base - h * 0.18],
-      [x + w * 0.7, base],
-      [x + lean * 0.3, base],
-    ]);
-    line(ctx, '#dff3ee', 0.7, [
-      [x + lean, base - h],
-      [x + lean * 0.3, base - 0.6],
+    line(ctx, core, 0.9, [
+      [x - len * 0.32, y + len * 0.28],
+      [x + len * 0.48, y - len * 0.43],
     ]);
   };
-  const s = r(0) * 3 - 1.5;
-  shard(6.5 + s * 0.6, 19 - r(2) * 2, 2.8, 8 + r(3) * 3, -1.5);
-  shard(17.5 + s * 0.5, 18 + r(4) * 2, 2.6, 9 + r(5) * 3, 1.8);
-  shard(12 + s, 21, 3.4, 13 + r(1) * 4, r(6) < 0.5 ? -1.2 : 1.6);
-  line(ctx, '#3a3421', 0.8, [
-    [2, 22],
-    [22, 22],
-  ]);
-  if (r(7) < 0.6) {
-    const gx = 4 + r(8) * 15;
-    const gy = 3 + r(9) * 4;
-    const tint = r(10) < 0.5 ? '#8eecf5' : '#f8d27a';
-    line(ctx, tint, 0.7, [
-      [gx - 1.8, gy],
-      [gx + 1.8, gy],
-    ]);
-    line(ctx, tint, 0.7, [
-      [gx, gy - 1.8],
-      [gx, gy + 1.8],
-    ]);
-  }
+  const s = (r(0) - 0.5) * 2.6;
+  slash(6.2 + s, 6.8 + r(1) * 2, 7.2, '#2d9da8', '#a5f3fc');
+  slash(17.4 - s * 0.6, 7.2 + r(2) * 2, 6.8, '#d99b38', '#fef08a');
+  slash(11.8 + s * 0.4, 14.2 + r(3) * 1.6, 8.8, '#38bdf8', '#f0fdfa');
+  slash(5.4 - s * 0.5, 19.6 + r(4) * 1.4, 6.4, '#c4832b', '#fde68a');
+  slash(18.6 + s * 0.5, 19.2 + r(5) * 1.4, 7.0, '#2d9da8', '#cffafe');
+  // Star glint
+  const gx = 4 + r(6) * 16;
+  const gy = 3 + r(7) * 16;
+  const tint = r(8) < 0.5 ? '#a5f3fc' : '#fde68a';
+  line(ctx, tint, 0.8, [[gx - 2.0, gy], [gx + 2.0, gy]]);
+  line(ctx, tint, 0.8, [[gx, gy - 2.0], [gx, gy + 2.0]]);
 }
 
 function drawReef(ctx: Ctx, { r }: MotifInput): void {
-  const px = 8.5 + r(0) * 7;
-  const py = 17.5 + (r(1) - 0.5) * 1.8;
-
-  // Irregular rocky reef mounds with organic coral heads (no flat horizontal dome cut)
-  const coralCluster = (cx: number, base: number, k: number) => {
-    poly(ctx, '#16353a', [
-      [cx - 5.4 * k, base + 0.8 * k],
-      [cx - 3.6 * k, base - 2.6 * k],
-      [cx + 0.4 * k, base - 3.2 * k],
-      [cx + 4.4 * k, base - 1.8 * k],
-      [cx + 5.2 * k, base + 1.0 * k],
-      [cx + 1.2 * k, base + 1.8 * k],
-      [cx - 2.8 * k, base + 1.5 * k],
-    ]);
-    blob(ctx, '#7d3a3a', cx, base - 1.6 * k, 4.4 * k, 2.8 * k);
-    blob(ctx, '#c46b5e', cx - 1.8 * k, base - 2.4 * k, 2.4 * k, 2.1 * k);
-    blob(ctx, '#c46b5e', cx + 1.9 * k, base - 2.0 * k, 2.2 * k, 1.8 * k);
-    blob(ctx, '#f2b8a2', cx - 2.0 * k, base - 3.1 * k, 1.3 * k, 1.0 * k);
-    blob(ctx, '#f2b8a2', cx + 1.7 * k, base - 2.6 * k, 1.1 * k, 0.9 * k);
-    poly(ctx, '#c8faf2', [
-      [cx - 3.8 * k, base - 0.2 * k],
-      [cx - 4.8 * k, base - 5.0 * k],
-      [cx - 2.4 * k, base - 0.6 * k],
-    ]);
-    poly(ctx, '#7ce8da', [
-      [cx + 3.0 * k, base - 0.2 * k],
-      [cx + 4.4 * k, base - 4.2 * k],
-      [cx + 1.8 * k, base - 0.6 * k],
-    ]);
+  // Distributed tide ripples and branching coral polyps spanning the whole cell
+  const ripple = (cx: number, cy: number, rx: number, ry: number) => {
+    ring(ctx, '#2dd4bf', 1.1, cx, cy, rx, ry);
+    ring(ctx, '#99f6e4', 0.7, cx - 0.3, cy - 0.1, rx * 0.52, ry * 0.5);
   };
-
-  const flip = px > 12 ? 1 : -1;
-  coralCluster(flip > 0 ? 7.5 : 16.5, 11.8 + r(2) * 1.6, 1.0);
-  if (r(3) < 0.65) {
-    coralCluster(flip > 0 ? 17.2 : 6.8, 9.2 + r(4) * 1.8, 0.7);
-  }
-
-  // Terraced brine basin seated in front of the coral shelf
-  blob(ctx, '#092e36', px, py, 8.2, 4.1);
-  ring(ctx, '#4fd6c4', 1.0, px, py, 8.0, 3.9);
-  blob(ctx, '#114d56', px - 0.5, py + 0.2, 5.4, 2.3);
-  ring(ctx, '#8ef5e8', 0.65, px - 0.7, py - 0.2, 3.1, 1.2);
-  box(ctx, '#dffcf7', px - 5.0, py - 2.0, 1.2, 1.0);
-  box(ctx, '#dffcf7', px + 4.2, py + 1.3, 1.1, 1.0);
+  const polyp = (x: number, y: number, h: number, flip: number) => {
+    line(ctx, '#e07a68', 1.5, [[x, y], [x + flip * 0.6, y - h]]);
+    line(ctx, '#e07a68', 1.2, [[x + flip * 0.2, y - h * 0.4], [x + flip * 2.8, y - h * 0.78]]);
+    line(ctx, '#b8544b', 1.1, [[x + flip * 0.1, y - h * 0.5], [x - flip * 2.4, y - h * 0.82]]);
+    box(ctx, '#ffd2c4', x + flip * 0.6 - 0.7, y - h - 0.7, 1.4, 1.3);
+    box(ctx, '#ffd2c4', x + flip * 2.8 - 0.6, y - h * 0.78 - 0.6, 1.2, 1.2);
+  };
+  const s = (r(0) - 0.5) * 3.0;
+  const flip = r(1) < 0.5 ? 1 : -1;
+  ripple(7.0 + s * 0.5, 18.2, 5.4, 2.5);
+  ripple(17.8 - s * 0.5, 9.2 + r(2) * 1.6, 4.6, 2.2);
+  polyp(6.6 - s * 0.4, 10.6 + r(3) * 1.5, 6.6, flip);
+  polyp(17.2 + s * 0.4, 21.4, 6.2, -flip);
+  box(ctx, '#99f6e4', 11.4 + s * 0.5, 13.4, 1.3, 1.1);
+  box(ctx, '#5eead4', 3.2 + r(4) * 3, 13.6, 1.2, 1.0);
 }
 
 function drawBoneJungle(ctx: Ctx, { r }: MotifInput): void {
-  const s = r(0) * 4 - 2;
-  const flip = r(1) < 0.5 ? 1 : -1;
-
-  // Layered sunlit foliage canopy (high enough value to separate cleanly from dark ground)
-  blob(ctx, '#123b26', 12 + s * 0.6, 9.5, 9.6, 5.8);
-  blob(ctx, '#1f5e3b', 7.5 + s * 0.5, 8.2, 5.6, 4.0);
-  blob(ctx, '#1f5e3b', 16.5 + s * 0.4, 9.4, 5.2, 3.8);
-  blob(ctx, '#2f7f51', 12 + s * 0.5, 6.4, 5.8, 3.0);
-  curve(ctx, '#68c788', 1.0, [5.5 + s * 0.4, 7.2], [11.5 + s * 0.5, 3.2], [17.5 + s * 0.4, 6.8]);
-  curve(ctx, '#68c788', 0.8, [4 + s * 0.3, 10.6], [7.5 + s * 0.4, 8.4], [11 + s * 0.4, 9.6]);
-
-  // Curved ossuary rib-arches and ivory boughs rising through the canopy
-  const ribTree = (cx: number, base: number, k: number, dir: number) => {
-    const ivory = '#d6dac4';
-    const bright = '#f3f4e6';
-    curve(ctx, ivory, 2.0 * k, [cx, base], [cx - dir * 2.2 * k, base - 5.5 * k], [cx + dir * 0.8 * k, base - 10.5 * k]);
-    curve(ctx, bright, 1.1 * k, [cx - dir * 0.4 * k, base - 1.5 * k], [cx - dir * 1.9 * k, base - 5.8 * k], [cx + dir * 0.6 * k, base - 10.2 * k]);
-    // Rib-arch spurs piercing the crown
-    curve(ctx, ivory, 1.3 * k, [cx - dir * 0.8 * k, base - 6.2 * k], [cx + dir * 3.8 * k, base - 7.8 * k], [cx + dir * 5.2 * k, base - 12.2 * k]);
-    curve(ctx, bright, 1.1 * k, [cx + dir * 0.4 * k, base - 8.8 * k], [cx - dir * 3.4 * k, base - 10.4 * k], [cx - dir * 4.8 * k, base - 13.6 * k]);
-    curve(ctx, bright, 0.9 * k, [cx + dir * 0.8 * k, base - 10.5 * k], [cx + dir * 1.6 * k, base - 13.2 * k], [cx - dir * 0.4 * k, base - 15.2 * k]);
+  // Dense interlocking Qud-style jungle canopy clusters pierced by ivory bone-boughs
+  const canopy = (cx: number, cy: number, k: number, bright: boolean) => {
+    blob(ctx, '#12542b', cx, cy + 1.0 * k, 4.8 * k, 3.0 * k);
+    blob(ctx, bright ? '#2aa34c' : '#1e823b', cx - 1.2 * k, cy - 0.4 * k, 3.4 * k, 2.4 * k);
+    blob(ctx, bright ? '#2aa34c' : '#1e823b', cx + 1.6 * k, cy - 0.1 * k, 3.0 * k, 2.1 * k);
+    curve(ctx, bright ? '#6ee787' : '#40bf65', 1.0, [cx - 3.0 * k, cy - 1.2 * k], [cx, cy - 3.2 * k], [cx + 3.0 * k, cy - 0.8 * k]);
   };
-
-  if (r(2) < 0.55) {
-    ribTree(12 + s * 0.7, 22, 1.08, flip);
-  } else {
-    ribTree(8 + s * 0.5, 21.5, 0.86, flip);
-    ribTree(16.8 + s * 0.4, 22.5, 0.76, -flip);
-  }
-
-  // Undergrowth fern chevrons at the base
-  line(ctx, '#3b9661', 0.9, [[3, 21.5], [5.2, 19.6], [7.2, 21.5]]);
-  line(ctx, '#3b9661', 0.9, [[16.8, 21.8], [19, 19.8], [21.2, 21.8]]);
+  const rib = (x: number, y: number, k: number, flip: number) => {
+    curve(ctx, '#e2e8d5', 1.4 * k, [x, y], [x - flip * 1.4 * k, y - 3.4 * k], [x + flip * 0.8 * k, y - 6.2 * k]);
+    curve(ctx, '#c4ccb6', 1.0 * k, [x - flip * 0.4 * k, y - 3.2 * k], [x + flip * 2.2 * k, y - 4.4 * k], [x + flip * 3.4 * k, y - 6.8 * k]);
+  };
+  const s = (r(0) - 0.5) * 2.8;
+  const flip = r(1) < 0.5 ? 1 : -1;
+  canopy(5.6 + s * 0.5, 5.6 + r(2) * 1.4, 0.92, true);
+  canopy(17.8 - s * 0.5, 6.8 + r(3) * 1.4, 0.86, false);
+  canopy(12.2 + s * 0.4, 13.4 + r(4) * 1.4, 1.02, true);
+  canopy(5.4 - s * 0.4, 19.6, 0.86, false);
+  canopy(18.4 + s * 0.4, 20.0, 0.9, true);
+  rib(11.8 + s * 0.4, 17.0, 0.95, flip);
+  if (r(5) < 0.65) rib(18.0 - s * 0.4, 11.4, 0.72, -flip);
 }
 
 function drawBananas(ctx: Ctx, { r }: MotifInput): void {
-  const palm = (x: number, base: number, k: number, flip: number) => {
-    const tx = x + flip * 2 * k;
-    const ty = base - 11 * k;
-    curve(ctx, '#6b5426', 1.7 * k, [x, base], [x - flip * 0.8 * k, base - 6 * k], [tx, ty]);
-    const fronds: Array<[number, number, string]> = [
-      [-8, 2.5, '#4f7a22'],
-      [8, 2.5, '#3f651c'],
-      [-6.5, -3.5, '#79a832'],
-      [6.5, -3.5, '#4f7a22'],
-      [0.5, -5.5, '#79a832'],
+  // Overlapping sunlit palm-frond crowns with bright golden fruit clusters across tile edges
+  const crown = (cx: number, cy: number, k: number, flip: number) => {
+    curve(ctx, '#735a28', 1.3 * k, [cx - flip * 1.0 * k, cy + 5.2 * k], [cx - flip * 0.4 * k, cy + 2.4 * k], [cx, cy]);
+    const fronds: ReadonlyArray<readonly [number, number, string]> = [
+      [-6.2, 1.8, '#58941e'],
+      [6.2, 1.8, '#467a17'],
+      [-5.0, -3.0, '#92cc2b'],
+      [5.0, -3.0, '#6aa822'],
+      [0.4 * flip, -4.4, '#bef264'],
     ];
-    for (const [dx, dy, color] of fronds) {
-      curve(ctx, color, 2 * k, [tx, ty], [tx + dx * 0.55 * k, ty + (dy - 4) * k], [tx + dx * k, ty + dy * k]);
+    for (const [dx, dy, col] of fronds) {
+      curve(ctx, col, 1.6 * k, [cx, cy], [cx + dx * 0.55 * k, cy + (dy - 2.6) * k], [cx + dx * k, cy + dy * k]);
     }
-    box(ctx, '#f3cf3a', tx - 1.2 * k, ty + 0.8 * k, 1.4 * k, 2.6 * k);
-    box(ctx, '#c79a1c', tx + 0.4 * k, ty + 1 * k, 1.1 * k, 2 * k);
+    box(ctx, '#fde047', cx - 1.0 * k, cy + 0.6 * k, 1.4 * k, 2.2 * k);
+    box(ctx, '#eab308', cx + 0.5 * k, cy + 0.9 * k, 1.1 * k, 1.8 * k);
   };
-  const s = r(0) * 3 - 1.5;
+  const s = (r(0) - 0.5) * 2.6;
   const flip = r(1) < 0.5 ? 1 : -1;
-  if (r(2) < 0.45) palm(11.5 + s, 22.5, 1.1, flip);
-  else {
-    palm(16.5 + s * 0.4, 17, 0.72, -flip);
-    palm(8 + s * 0.6, 22.5, 0.82, flip);
-  }
+  crown(6.4 + s * 0.5, 6.2 + r(2) * 1.4, 0.84, flip);
+  crown(18.0 - s * 0.5, 8.6 + r(3) * 1.4, 0.8, -flip);
+  crown(11.4 + s * 0.4, 16.8 + r(4) * 1.2, 0.94, flip);
 }
 
 function drawMarsh(ctx: Ctx, { r }: MotifInput): void {
-  const px = 8 + r(0) * 8;
-  blob(ctx, '#05040a', px, 19.5, 7, 2.8);
-  curve(ctx, '#3b2a55', 0.8, [px - 6.6, 19.2], [px, 15.4], [px + 6.6, 19.2]);
-  const cap = (x: number, base: number, k: number) => {
-    box(ctx, '#8d7fa0', x - 0.9 * k, base - 5 * k, 1.8 * k, 5 * k);
-    dome(ctx, '#70449b', x, base - 4.4 * k, 5 * k, 5 * k);
-    dome(ctx, '#9a68c8', x - 1 * k, base - 5.2 * k, 3.2 * k, 3.3 * k);
-    box(ctx, '#42265f', x - 5 * k, base - 4.8 * k, 10 * k, 0.9 * k);
-    box(ctx, '#e3c9f7', x - 2.4 * k, base - 7 * k, 1.1 * k, 1.1 * k);
-    box(ctx, '#e3c9f7', x + 1.3 * k, base - 6.3 * k, 0.9 * k, 0.9 * k);
+  // Staggered luminous fungal caps on bare slate ground (no dark puddle ovals)
+  const cap = (cx: number, base: number, k: number, hue: 'violet' | 'magenta' | 'teal') => {
+    const body = hue === 'violet' ? '#8b5cf6' : hue === 'magenta' ? '#d946ef' : '#2dd4bf';
+    const hi = hue === 'violet' ? '#c4b5fd' : hue === 'magenta' ? '#f5d0fe' : '#99f6e4';
+    box(ctx, '#b8aec7', cx - 0.8 * k, base - 3.8 * k, 1.6 * k, 3.8 * k);
+    dome(ctx, body, cx, base - 3.3 * k, 4.2 * k, 3.8 * k);
+    dome(ctx, hi, cx - 0.8 * k, base - 4.0 * k, 2.3 * k, 2.1 * k);
+    box(ctx, '#faf5ff', cx + 1.2 * k, base - 5.1 * k, 1.0 * k, 1.0 * k);
   };
-  const s = r(1) * 3;
-  cap(17.5 - s * 0.6, 14.5, 0.72);
-  cap(8 + s, 19, 1.08);
-  if (r(2) < 0.55) cap(18.5, 21.5, 0.56);
+  const s = (r(0) - 0.5) * 2.6;
+  cap(6.2 + s * 0.5, 8.8 + r(1) * 1.6, 0.82, 'violet');
+  cap(17.8 - s * 0.5, 10.2 + r(2) * 1.6, 0.78, 'magenta');
+  cap(11.6 + s * 0.4, 17.8 + r(3) * 1.2, 0.96, r(4) < 0.7 ? 'violet' : 'magenta');
+  cap(19.0 + s * 0.3, 21.8, 0.66, r(5) < 0.4 ? 'teal' : 'violet');
+  box(ctx, '#e879f9', 3.4 + r(6) * 3, 18.8, 1.2, 1.2);
 }
 
 function drawKilns(ctx: Ctx, { r }: MotifInput): void {
-  const brick = '#8a4a3c';
-  const lit = '#c07a62';
-  const dark = '#4a2019';
-  const v = r(0);
-  if (v < 0.34) {
-    // Broken arch
-    box(ctx, brick, 4, 8, 3.6, 13);
-    box(ctx, brick, 15.5, 11, 3.6, 10);
-    box(ctx, lit, 4, 8, 1.1, 13);
-    box(ctx, lit, 15.5, 11, 1.1, 10);
-    ctx.strokeStyle = brick;
-    ctx.lineWidth = 2.6;
-    ctx.beginPath();
-    ctx.arc(11.6, 10, 5.9, Math.PI, Math.PI * 1.62);
-    ctx.stroke();
-    box(ctx, dark, 4, 13, 3.6, 0.8);
-    box(ctx, dark, 15.5, 15.5, 3.6, 0.8);
-  } else if (v < 0.68) {
-    // Fractured pillars
-    const tops = [6 + r(1) * 4, 11 + r(2) * 4, 8 + r(3) * 5];
-    for (let i = 0; i < 3; i++) {
-      const x = 3.5 + i * 6.4;
-      box(ctx, brick, x, tops[i], 3.4, 21 - tops[i]);
-      box(ctx, lit, x, tops[i], 1, 21 - tops[i]);
-      poly(ctx, lit, [
-        [x, tops[i]],
-        [x + 3.4, tops[i]],
-        [x + 1.2, tops[i] - 2],
-      ]);
-      for (let b = tops[i] + 3; b < 20; b += 3.4) box(ctx, dark, x, b, 3.4, 0.7);
-    }
+  // Sprawling shattered masonry stubs, broken arches, and live cinder sparks across the tile
+  const pillar = (x: number, base: number, h: number) => {
+    box(ctx, '#9e533e', x, base - h, 2.6, h);
+    box(ctx, '#df9374', x, base - h, 0.9, h);
+    box(ctx, '#471d16', x, base - h * 0.5, 2.6, 0.7);
+  };
+  const kiln = (cx: number, base: number, k: number) => {
+    dome(ctx, '#9e533e', cx, base, 4.4 * k, 6.2 * k);
+    dome(ctx, '#df9374', cx - 1.0 * k, base, 2.0 * k, 4.8 * k);
+    dome(ctx, '#0f2428', cx + 0.2 * k, base, 1.6 * k, 2.8 * k);
+    dome(ctx, '#fb923c', cx + 0.2 * k, base, 0.9 * k, 1.5 * k);
+  };
+  const s = (r(0) - 0.5) * 2.4;
+  if (r(1) < 0.5) {
+    kiln(7.4 + s * 0.5, 10.4 + r(2) * 1.4, 0.95);
+    pillar(16.2 - s * 0.4, 10.6, 6.6);
+    pillar(19.8 - s * 0.4, 10.6, 4.4);
+    pillar(4.2 + s * 0.3, 21.4, 6.8);
+    line(ctx, '#c97458', 1.6, [[4.2 + s * 0.3, 15.2], [10.4 + s * 0.3, 15.2]]);
+    kiln(17.2 + s * 0.4, 22.0, 0.84);
   } else {
-    // Beehive kiln with a live ember throat
-    dome(ctx, brick, 11.5, 20.5, 7.5, 12);
-    dome(ctx, lit, 9.5, 20.5, 4, 9.5);
-    dome(ctx, brick, 11, 20.5, 4, 8.5);
-    line(ctx, dark, 0.7, [
-      [5.5, 14],
-      [17.5, 14],
-    ]);
-    dome(ctx, '#140605', 12, 20.5, 2.8, 4.6);
-    dome(ctx, '#d9622b', 12, 20.5, 1.5, 2.2);
+    pillar(4.6 + s * 0.4, 10.2, 7.2);
+    pillar(8.6 + s * 0.4, 10.2, 4.8);
+    kiln(17.4 - s * 0.5, 11.2, 0.9);
+    kiln(7.2 - s * 0.4, 21.8, 0.95);
+    pillar(16.0 + s * 0.4, 21.6, 6.0);
+    line(ctx, '#df9374', 1.3, [[14.6 + s * 0.4, 21.4], [21.6, 21.4]]);
   }
-  // Slag heap
-  const sx = 14 + r(4) * 5;
-  poly(ctx, '#3a2723', [
-    [sx - 4, 22.5],
-    [sx - 1, 19.5],
-    [sx + 1.6, 20.6],
-    [sx + 4, 22.5],
-  ]);
-  box(ctx, '#e07a3c', sx - 1 + r(5) * 2, 21, 0.9, 0.9);
+  box(ctx, '#fde047', 11.8 + r(3) * 4, 13.0 + r(4) * 4, 1.1, 1.1);
 }
 
-/**
- * Ridge height where two mountain tiles meet. Keyed on the shared vertical edge, so the tile on either
- * side computes the same number and the ridgeline never breaks.
- */
-export function ridgeEdgeHeight(edgeX: number, y: number, seed: number): number {
-  return 11 + hashUnit(edgeX, y, seed ^ 0x51d6) * 5;
-}
-
-const MOUNTAIN_SLOPE = '#141b21';
-
-function drawMountains(ctx: Ctx, { x, y, seed, mask, r }: MotifInput): void {
+function drawMountains(ctx: Ctx, { mask, r }: MotifInput): void {
+  // Qud-style interlocking stark snow-capped chevron peaks directly on the shared slate ground
   const mN = (mask & DIR_N) !== 0;
   const mE = (mask & DIR_E) !== 0;
   const mS = (mask & DIR_S) !== 0;
   const mW = (mask & DIR_W) !== 0;
 
-  if (mN) {
-    box(ctx, MOUNTAIN_SLOPE, 0, 0, 24, 24);
-    // Distant secondary range shoulders peeking behind the main ridge
-    const b1x = 4 + r(3) * 5;
-    const b2x = 15 + r(4) * 5;
-    poly(ctx, '#26323b', [[0, 12], [b1x, 2 + r(5) * 2.5], [b1x + 7, 13], [0, 13]]);
-    poly(ctx, '#1b242c', [[b1x, 2 + r(5) * 2.5], [b1x + 7, 13], [b1x + 1, 13]]);
-    poly(ctx, '#26323b', [[b2x - 7, 13], [b2x, 2.5 + r(6) * 2.5], [24, 12], [24, 13]]);
-    poly(ctx, '#1b242c', [[b2x, 2.5 + r(6) * 2.5], [24, 12], [b2x + 0.5, 13]]);
-  }
+  const peak = (cx: number, base: number, half: number, h: number, high: boolean) => {
+    const top = base - h;
+    // Subtle dark slate interior flank fading smoothly into the shared canvas
+    poly(ctx, '#1b343b', [
+      [cx - half, base],
+      [cx, top],
+      [cx + half, base],
+    ]);
+    poly(ctx, '#47626e', [
+      [cx - half, base],
+      [cx, top],
+      [cx - half * 0.08, base],
+    ]);
+    // Stark crisp snow chevron (bright white on high range peaks, cool pale grey on foothills)
+    const capH = h * (high ? 0.58 : 0.42);
+    const capW = half * (high ? 0.58 : 0.46);
+    poly(ctx, high ? '#f1f5f9' : '#b8cad4', [
+      [cx, top],
+      [cx - capW, top + capH],
+      [cx - capW * 0.35, top + capH * 0.72],
+      [cx + capW * 0.08, top + capH * 1.12],
+      [cx + capW * 0.62, top + capH * 0.72],
+      [cx + capW, top + capH],
+    ]);
+    line(ctx, high ? '#ffffff' : '#d5e3eb', high ? 1.1 : 0.9, [
+      [cx - half, base],
+      [cx, top],
+      [cx + half, base],
+    ]);
+  };
 
-  const base = mS ? 24 : 21.5;
-  const eW = mW ? ridgeEdgeHeight(x, y, seed) : base;
-  const eE = mE ? ridgeEdgeHeight(x + 1, y, seed) : base;
-  const px = 8.5 + r(0) * 7;
-  const py = (mS ? 2.2 : 3.2) + r(1) * 4.2;
-  const lw: Pt = [px * 0.48, (eW + py) * 0.5 + 1.2];
-  const re: Pt = [px + (24 - px) * 0.48, (eE + py) * 0.5 + 0.9];
-  const spine: Pt = [px - 0.5, (py + base) * 0.52];
-  const foot: Pt = [px + 1.6, base];
-
-  // Main faceted peak (lit west face / dark east face)
-  poly(ctx, '#4f606e', [[0, eW], lw, [px, py], spine, foot, [0, base]]);
-  poly(ctx, '#202a33', [[px, py], re, [24, eE], [24, base], foot, spine]);
-  // Angular facet shadow on the lit flank
-  poly(ctx, '#323f4a', [
-    [px * 0.28, base],
-    [px * 0.58, (py + base) * 0.5 + 1.8],
-    [px * 0.86, base],
-  ]);
-
-  // Stark Qud-style jagged snow crown
-  const cap = 2.8 + r(2) * 1.9;
-  poly(ctx, '#e2ebf0', [
-    [px, py],
-    [px - cap * 0.85, py + cap],
-    [px - cap * 0.25, py + cap * 0.72],
-    [px + cap * 0.08, py + cap * 1.3],
-    [px + cap * 0.65, py + cap * 0.82],
-  ]);
-  poly(ctx, '#9bb0bf', [
-    [px, py],
-    [px + cap * 0.65, py + cap * 0.82],
-    [px + cap * 0.08, py + cap * 1.3],
-  ]);
-
-  // Continuous shared-edge ridgeline
-  line(ctx, '#a4b5c2', 0.9, [[0, eW], lw, [px, py], re, [24, eE]]);
-
-  if (mS) {
-    // Foreground foothill spur overlapping the lower edge into the southern tile
-    const sx = px > 12 ? 4.5 + r(7) * 4.5 : 15 + r(7) * 4.5;
-    const sy = 14.5 + r(8) * 2.5;
-    poly(ctx, '#384652', [[sx - 6, 24], [sx, sy], [sx + 1, 24]]);
-    poly(ctx, MOUNTAIN_SLOPE, [[sx, sy], [sx + 6.5, 24], [sx + 0.6, 24]]);
-    line(ctx, '#738594', 0.7, [[sx - 6, 24], [sx, sy], [sx + 6.5, 24]]);
-  } else {
-    for (let i = 0; i < 4; i++) {
-      box(ctx, '#3f4d59', 2 + i * 5.4 + r(5 + i) * 2.4, 22 + r(9 + i) * 1.0, 1.8, 0.9);
-    }
-  }
+  const s = (r(0) - 0.5) * 2.2;
+  const inner = (mN || mS) && (mE || mW);
+  // Top row peaks (crowd the northern edge when continuing north)
+  peak(6.4 + s * 0.5, mN ? 9.8 : 11.4, 6.2, mN ? 8.2 : 6.6, mN || mW);
+  peak(17.8 - s * 0.5, mN ? 10.2 : 11.8, 6.2, mN ? 8.4 : 6.4, mN || mE);
+  // Mid-center interlocking peak
+  peak(12.0 + s * 0.4, 16.4, 7.0, inner ? 9.6 : 8.4, true);
+  // Lower shoulder peaks (crowd southern edge when continuing south, taper to foothills at range edge)
+  peak(5.8 - s * 0.4, mS ? 23.4 : 21.8, 5.8, mS ? 7.8 : 5.4, mS || mW);
+  peak(18.2 + s * 0.4, mS ? 23.4 : 21.6, 5.8, mS ? 7.6 : 5.4, mS || mE);
 }
 
 function drawRiverbank(ctx: Ctx, { r }: MotifInput): void {
-  // The channel is a separate pass (see drawWaterways); a tile on its own only contributes reeds.
+  // Subtle reed strokes along open banks (waterways draw over the shared canvas in pass 2)
   for (let i = 0; i < 4; i++) {
-    const rx = r(i) < 0.5 ? 1.2 + r(10 + i) * 3 : 19.5 + r(10 + i) * 3;
-    const ry = 4 + r(20 + i) * 17;
-    line(ctx, '#3c5238', 0.7, [
-      [rx, ry + 2],
-      [rx + (r(30 + i) - 0.5), ry - 0.8],
+    const rx = r(i) < 0.5 ? 1.2 + r(10 + i) * 3 : 19.6 + r(10 + i) * 3;
+    const ry = 3 + r(20 + i) * 18;
+    line(ctx, '#387d56', 0.9, [
+      [rx, ry + 2.2],
+      [rx + (r(30 + i) - 0.5) * 1.4, ry - 0.8],
     ]);
   }
 }
 
 function drawSettlementGround(ctx: Ctx, { r }: MotifInput): void {
-  for (let i = 0; i < 5; i++) box(ctx, '#3a3322', 1.5 + r(i) * 20, 19.5 + r(10 + i) * 3, 1.6, 0.8);
+  for (let i = 0; i < 4; i++) {
+    box(ctx, '#5c6b61', 2 + r(i) * 20, 19.5 + r(10 + i) * 3, 1.4, 0.8);
+  }
 }
 
 export const BIOME_MOTIFS: Record<OverworldBiome, Motif> = {
@@ -928,7 +801,7 @@ export interface OverworldArtView {
 }
 
 /** Shade laid over overworld tiles the pilgrim has not walked. Terrain shows through; nothing secret is drawn. */
-export const UNWALKED_WASH = 'rgba(4, 7, 9, 0.26)';
+export const UNWALKED_WASH = 'rgba(7, 17, 21, 0.18)';
 
 /** True once a Sultan site has been charted or walked; until then it must not show on the map. */
 export function isSiteCharted(t: OverworldTile): boolean {
@@ -977,10 +850,11 @@ function drawCornerTicks(ctx: Ctx, color: string, width: number, len: number): v
 }
 
 function drawEmblem(ctx: Ctx, emblem: Emblem, charted: boolean): void {
-  box(ctx, '#05090b', 0, 0, ART_UNITS, ART_UNITS);
-  ctx.globalAlpha = charted ? 1 : 0.78;
+  // Soft inset halo matching the shared slate canvas instead of a harsh black square cutout
+  blob(ctx, 'rgba(7, 18, 22, 0.86)', 12, 12.2, 10.6, 10.6);
+  ctx.globalAlpha = charted ? 1 : 0.84;
   emblem.draw(ctx);
-  drawCornerTicks(ctx, emblem.accent, 1.1, 4);
+  drawCornerTicks(ctx, emblem.accent, 1.2, 4.2);
   ctx.globalAlpha = 1;
 }
 
@@ -1019,7 +893,6 @@ function drawWaterways(ctx: Ctx, v: OverworldArtView): void {
       for (const d of [DIR_N, DIR_E, DIR_S, DIR_W]) if (card & d) ports.push(channelPort(t.x, t.y, d, v.seed));
       const links = cornerLinks(card, diag);
       for (const [bit, , cx, cy] of CORNERS) if (links & bit) ports.push([cx, cy]);
-      // Run off the chart at its top and bottom rather than stubbing out.
       if (t.y === 0) ports.push([12, 0]);
       if (t.y === v.rows - 1) ports.push([12, 24]);
       const hub: Pt = [
@@ -1031,11 +904,11 @@ function drawWaterways(ctx: Ctx, v: OverworldArtView): void {
 
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  // Whole passes over every cell, so a bank never paints across a neighbour's water.
+  // Qud-grade cobalt-cerulean waterways that cut vibrantly across the slate canvas
   for (const [color, width] of [
-    ['#14343d', 14],
-    ['#17536e', 10.5],
-    ['#1d6787', 6],
+    ['#0d4278', 15],
+    ['#1564b8', 11.2],
+    ['#2185e6', 6.4],
   ] as const) {
     for (const c of cells) {
       enterTile(ctx, v, c.t.x, c.t.y);
@@ -1053,9 +926,9 @@ function drawWaterways(ctx: Ctx, v: OverworldArtView): void {
     const r = (n: number) => hashUnit(c.t.x * 31 + n, c.t.y * 17 + n, v.seed ^ 0x55);
     const open = c.solid === 15;
     for (let i = 0; i < (open ? 3 : 2); i++) {
-      const wx = open ? 4 + r(i) * 13 : c.hub[0] - 2 + (r(i) - 0.5) * 2;
-      const wy = open ? 4 + i * 7 + r(10 + i) * 3 : c.hub[1] - 1.5 + i * 3;
-      curve(ctx, i === 0 ? '#8fd6ee' : '#4a9fbe', 0.8, [wx - 2.2, wy], [wx, wy - 1.8], [wx + 2.2, wy]);
+      const wx = open ? 4 + r(i) * 14 : c.hub[0] - 1.5 + (r(i) - 0.5) * 2.4;
+      const wy = open ? 4 + i * 7 + r(10 + i) * 3 : c.hub[1] - 1.5 + i * 3.2;
+      curve(ctx, i === 0 ? '#bae6fd' : '#60b6f7', 0.9, [wx - 2.4, wy], [wx, wy - 1.8], [wx + 2.4, wy]);
     }
   }
 }
@@ -1070,7 +943,7 @@ function drawCaravanTracks(ctx: Ctx, v: OverworldArtView): void {
         const f = s / 5;
         if (!walkable(f < 0.5 ? a : b)) continue;
         enterTile(ctx, v, a.x, a.y);
-        box(ctx, '#a8935f', 11.2 + (b.x - a.x) * 24 * f, 11.2 + (b.y - a.y) * 24 * f, 1.6, 1.6);
+        box(ctx, '#e0c780', 11.1 + (b.x - a.x) * 24 * f, 11.1 + (b.y - a.y) * 24 * f, 1.8, 1.8);
       }
     }
   }
@@ -1083,24 +956,13 @@ export function drawOverworldTerrain(ctx: Ctx, v: OverworldArtView): void {
   ctx.lineJoin = 'miter';
   const at = (x: number, y: number) => v.tiles[y * v.cols + x];
 
-  // Phase 22: the lie of the land is known from the start; only where you have walked is drawn at full value.
+  // Unified slate-teal backing fills the entire map so zero rectangular biome seams ever appear
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = QUD_MAP_GROUND;
+  ctx.fillRect(0, 0, v.width, v.height);
+
   for (const t of v.tiles) {
     enterTile(ctx, v, t.x, t.y);
-    let ground = BIOME_GROUND[t.biome];
-    if (t.biome === 'river') {
-      // Banks take the colour of whatever the water runs through.
-      const shore = [
-        [t.x - 1, t.y],
-        [t.x + 1, t.y],
-        [t.x, t.y - 1],
-        [t.x, t.y + 1],
-      ].find(([x, y]) => x >= 0 && y >= 0 && x < v.cols && y < v.rows && at(x, y).biome !== 'river');
-      if (shore) {
-        const bank = at(shore[0], shore[1]).biome;
-        ground = bank === 'mountains' ? MOUNTAIN_SLOPE : BIOME_GROUND[bank];
-      }
-    }
-    box(ctx, ground, 0, 0, ART_UNITS, ART_UNITS);
     BIOME_MOTIFS[t.biome](ctx, {
       x: t.x,
       y: t.y,
@@ -1113,14 +975,10 @@ export function drawOverworldTerrain(ctx: Ctx, v: OverworldArtView): void {
   drawWaterways(ctx, v);
   ctx.lineCap = 'butt';
   ctx.lineJoin = 'miter';
-  // Knock terrain back one value step so roads, towns, landmarks and sites read first.
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.fillStyle = 'rgba(4, 7, 9, 0.22)';
-  ctx.fillRect(0, 0, v.width, v.height);
   drawCaravanTracks(ctx, v);
 
-  // Ground not yet walked sits a further step back. Sultan sites stay off the map until charted (isSiteCharted).
-  ctx.setTransform(1, 0, 0, 1, 0, 0); // the tracks leave the canvas moved to their last tile
+  // Subtle wash over unwalked ground so the full continent remains legible while walked space pops
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = UNWALKED_WASH;
   for (const t of v.tiles) {
     if (t.visited) continue;
@@ -1141,10 +999,10 @@ export function drawOverworldTerrain(ctx: Ctx, v: OverworldArtView): void {
     drawEmblem(ctx, emblem, t.visited);
   }
 
-  // Survey line wherever walked ground meets ground not yet walked.
+  // Crisp survey frontier line wherever walked ground meets unwalked ground
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   const lw = Math.max(1, Math.round(v.width / v.cols / 22));
-  ctx.fillStyle = '#3f5c63';
+  ctx.fillStyle = '#588994';
   for (const t of v.tiles) {
     if (!t.visited) continue;
     const [px, py, w, h] = tilePixelRect(v, t.x, t.y);
