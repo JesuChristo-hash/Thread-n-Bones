@@ -52,3 +52,12 @@ These files are one engine, cut up by subject. Everything outside this folder im
 | `contracts.ts` | Paid work: offers, hunts, parcels, fences. |
 | `errand.ts` | The first errand. |
 | `containers.ts` | Containers: furnishing, opening, taking and storing. |
+
+## Act III and the endings
+
+| File | What it holds |
+| --- | --- |
+| `act3.ts` | Act III above ground: the news, the shard, the lease, and advanceAct3. |
+| `sump.ts` | The Deep Sump: strata, hazards, seals, the Cistern-Mind and the verdict. |
+| `bosses.ts` | Boss rules and telegraphs: the Cherub, the Chrome Pyramid, the vault. |
+| `endings.ts` | The Pylon and its endings. |

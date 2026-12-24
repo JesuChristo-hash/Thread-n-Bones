@@ -6,7 +6,6 @@ import type { LiquidKind } from '../tobLiquids';
 import { getGlimmerHunterChance } from '../tobMind';
 import { SUMP_LAYOUT, SUMP_PLAN_H, SUMP_PLAN_W, SUMP_STRATA } from '../tobSump';
 import { buildSettlementLayout } from '../tobVillages';
-import { buildSumpStratum } from '../../tobEngine';
 import type { OverworldBiome, TileCell, TileFeature, TileKind, TobGameState, WallMaterial } from './model';
 import {
   LEGACY_MAP_H,
@@ -29,6 +28,7 @@ import { isZoneTileWalkable } from './joinery';
 import type { ZoneGenContext } from './worldgen';
 import { getPsychicGlimmer } from './chargen';
 import { getErrandHere } from './errand';
+import { buildSumpStratum } from './sump';
 
 // ============================================================================
 // Phase 2.4: Built-Out Oakhaven, Architectural Vaults, Ranged AI & Stratum -5 Boss

@@ -31,16 +31,11 @@ import { ACT3_STEP, VERDICT_SUMMARY, describeAct3Step } from '../tobSump';
 import { getSettlementBlueprint, resolveSettlementId } from '../tobVillages';
 import {
   LITURGY_ID,
-  advanceAct3,
   getArtDeedCount,
   getPilotBody,
-  getSumpSeals,
-  getVerdictOutcomeOf,
-  isCherub,
   isPlayerOathbreaker,
   settleLevelUps,
   settleRoutines,
-  spawnSultanVaultBoss,
 } from '../../tobEngine';
 import type {
   LandmarkId,
@@ -66,6 +61,9 @@ import {
 } from './sultans';
 import { announceReady, getContractWith, getOpenContracts, givesWork, placeContractThings } from './contracts';
 import { getOpenErrand, talkToErrandGiver } from './errand';
+import { advanceAct3, getSumpSeals } from './act3';
+import { getVerdictOutcomeOf } from './sump';
+import { isCherub, spawnSultanVaultBoss } from './bosses';
 
 // ============================================================================
 // Phase 20: the main quest, contracts and where they point
