@@ -6628,6 +6628,33 @@ function getErrandHere(state: TobGameState): TobQuest | undefined {
   return (state.subX ?? 1) === 1 && (state.subY ?? 1) === 1 ? q : undefined;
 }
 
+/**
+ * Ground a Blinking Tic may throw the pilgrim onto: whatever they could walk to from here, doors included. A
+ * stratum can hold pockets shut in by plain stone, and a pilgrim dropped into one without a pickaxe would never
+ * leave. Null (anywhere will do) when they are already shut away from every stair underground. No RNG.
+ */
+function getTicGround(state: TobGameState, from: { x: number; y: number }): Set<number> | null {
+  const order = [idxOf(from.x, from.y)];
+  const seen = new Set(order);
+  let stair = state.depth === 0;
+  for (let n = 0; n < order.length; n++) {
+    const x = order[n] % MAP_W;
+    const y = Math.floor(order[n] / MAP_W);
+    const here = state.tiles[order[n]].kind;
+    stair ||= here === 'stairs_up' || here === 'stairs_down';
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        if (!inBounds(x + dx, y + dy)) continue;
+        const i = idxOf(x + dx, y + dy);
+        if (seen.has(i) || (!isWalkableTile(state.tiles[i].kind) && state.tiles[i].kind !== 'door')) continue;
+        seen.add(i);
+        order.push(i);
+      }
+    }
+  }
+  return stair ? seen : null;
+}
+
 /** Dry, empty floor that can be walked to from here, nearest first. Anything put there is alone on its tile, so one G takes it. */
 function getReachableFloor(state: TobGameState, from: { x: number; y: number }, occupied: ReadonlySet<number>): number[] {
   const order = [idxOf(from.x, from.y)];
@@ -15796,6 +15823,7 @@ function tickChemistryAndStatuses(state: TobGameState): void {
     }
     if (a.isPlayer && a.hitFlash >= 0.9 && a.defects?.includes('blinking_tic') && nextRand(state) < 0.18) {
       const candidates: Array<{ x: number; y: number }> = [];
+      const joined = getTicGround(state, a);
       for (let dy = -4; dy <= 4; dy++) {
         for (let dx = -4; dx <= 4; dx++) {
           if (dx === 0 && dy === 0) continue;
@@ -15804,6 +15832,7 @@ function tickChemistryAndStatuses(state: TobGameState): void {
           if (!inBounds(nx, ny)) continue;
           if (!isWalkableTile(state.tiles[idxOf(nx, ny)].kind)) continue;
           if (getActorAt(state, nx, ny)) continue;
+          if (joined && !joined.has(idxOf(nx, ny))) continue;
           candidates.push({ x: nx, y: ny });
         }
       }

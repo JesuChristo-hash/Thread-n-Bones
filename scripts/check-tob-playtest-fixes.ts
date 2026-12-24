@@ -231,6 +231,27 @@ check('A tomb Sultan\'s relic only ever lies at its own tomb', made.every((m) =>
       }
     }
   }
+  // Blinking Tic: never into a pocket sealed in plain stone; out of one, anywhere.
+  const tic = (x: number, pocketHasPilgrim: boolean) => {
+    const cell = Array.from({ length: 5 }, (_, i) => [22, 18 + i] as [number, number]).concat([[23, 18], [24, 18], [23, 22], [24, 22], [25, 18], [25, 19], [25, 20], [25, 21], [25, 22]]);
+    let blinks = 0;
+    let crossed = 0;
+    let t = arena({ aiState: 'hunting', naturalWeapon: { name: 'fists', diceCount: 1, diceSides: 2, basePV: 30, maxPV: 40 } }, { x: x + 1, y: 20 }, cell);
+    t.depth = 1;
+    t.tiles[5 * E.getMapDims(t).w + 5].kind = 'stairs_up';
+    for (let i = 0; i < 400; i++) {
+      t = E.performWait({ ...t, player: { ...t.player, x, y: 20, hp: 900, defects: ['blinking_tic'] as E.TobActor['defects'] }, enemies: t.enemies.map((e) => ({ ...e, x: x + 1, y: 20 })) });
+      if (t.player.x === x && t.player.y === 20) continue;
+      blinks++;
+      const inside = t.player.x > 22 && t.player.x < 25 && t.player.y > 18 && t.player.y < 22;
+      if (inside !== pocketHasPilgrim) crossed++;
+    }
+    return { blinks, crossed };
+  };
+  const outside = tic(20, false);
+  const sealed = tic(23, true);
+  check('A Blinking Tic never throws the pilgrim into a sealed pocket', outside.blinks > 20 && outside.crossed === 0, JSON.stringify(outside));
+  check('...but can throw them out of one', sealed.crossed > 0, JSON.stringify(sealed));
   check('...and sets out round them from further off, whatever the side', held.length === 0, held.slice(0, 4).join(' | '));
 
   const on = { onPilgrimSide: true, guarded: false, nanon: false };

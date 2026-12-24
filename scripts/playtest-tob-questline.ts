@@ -190,6 +190,8 @@ export function runActTwo(bot: Pilgrim): void {
 }
 
 export function resolvePylon(bot: Pilgrim, ending: PylonChoice): void {
+  const missing = E.getPylonMissing(bot.s);
+  if (missing.length > 0) throw new PilgrimStuck(`the Pylon refuses: missing ${missing.join(", ")}`);
   bot.act((s) => E.performResolvePylon(s, ending));
   bot.mark(
     `pylon: ${bot.s.pylonEnding ?? "no ending"}; victory=${bot.s.victory}; act2 ${bot.quest("act2")?.completed ? "DONE" : "open"}`,

@@ -182,8 +182,18 @@ export class Pilgrim {
     return this.s.viewMode === "local";
   }
 
+  /** Foes seen but out of reach (sealed behind the Sump's plug), by the tile they stood on: let be until they move. */
+  private letBe = new Map<string, string>();
+  private isLetBe = (e: E.TobActor) => this.letBe.get(e.id) === `${e.x},${e.y}` && Math.max(Math.abs(e.x - this.s.player.x), Math.abs(e.y - this.s.player.y)) > 1;
+
   hostileInSight(): boolean {
-    return this.local && E.hasVisibleHostile(this.s);
+    if (!this.local || !E.hasVisibleHostile(this.s)) return false;
+    return this.letBe.size === 0 || this.visibleHostiles().some((e) => !this.isLetBe(e));
+  }
+
+  /** The state auto-explore is asked about: without the foes let be, or it would refuse for as long as they stand there. */
+  private exploreView(): E.TobGameState {
+    return this.letBe.size === 0 ? this.s : { ...this.s, enemies: this.s.enemies.filter((e) => !this.isLetBe(e)) };
   }
 
   /** Fights until nothing hostile is in sight. */
@@ -693,9 +703,11 @@ export class Pilgrim {
   readSlateAtShrine(): void {
     const town = this.nearestTown();
     this.goTo({ x: town.x, y: town.y });
-    const at = this.findTile(
-      (t) => t.kind === "shrine" || Boolean(t.isBecomingNook),
-    );
+    const spot = () =>
+      this.findTile((t) => t.kind === "shrine" || Boolean(t.isBecomingNook));
+    // Not in sight from the gate (night, or a house in the way): look round the town for it.
+    if (spot() < 0) this.explore(() => spot() >= 0, 1500);
+    const at = spot();
     if (at < 0) {
       this.note(`no shrine or Nook in ${town.name}`);
       return;
@@ -784,7 +796,12 @@ export class Pilgrim {
         this.act(E.performCloseContainer);
         continue;
       }
-      const step = E.getAutoExploreStep(this.s);
+      const view = this.exploreView();
+      const step = E.getAutoExploreStep(view);
+      if (step && view !== this.s && this.visibleHostiles().length > 0) {
+        this.act((s) => (step[0] || step[1] ? E.performMoveOrAttack(s, step[0], step[1]) : E.performPickup(s)));
+        continue;
+      }
       if (!step) {
         // What a player does when auto-explore stops short: wade the acid it will not, and step past
         // whoever peaceful stands in the only way on (bump, then "Step past them").
@@ -835,7 +852,9 @@ export class Pilgrim {
         8,
         40, // it may be sealed in a room of its own: do not grow old at the wall
       );
-      if (!this.s.enemies.some((e) => e.id === foe.id)) return;
+      const still = this.s.enemies.find((e) => e.id === foe.id);
+      if (!still) return;
+      if (this.visibleHostiles().includes(still) && near(still) > 1) this.letBe.set(still.id, `${still.x},${still.y}`);
     }
     for (let k = 0; k < 6; k++) {
       const step = E.getAutoExploreStep(this.s, true);
