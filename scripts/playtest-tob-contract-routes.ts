@@ -99,7 +99,7 @@ function trueStep(bot: Pilgrim, tx: number, ty: number): { x: number; y: number 
 }
 
 /** Closes in on an actor and beguiles it, recasting as the cooldown allows. True once it follows. */
-function beguile(bot: Pilgrim, id: string, limit = 500): boolean {
+function beguile(bot: Pilgrim, id: string, spare: (e: E.TobActor) => boolean = () => false, limit = 500): boolean {
   for (let i = 0; i < limit; i++) {
     const a = bot.s.enemies.find((e) => e.id === id);
     if (!a) {
@@ -112,9 +112,9 @@ function beguile(bot: Pilgrim, id: string, limit = 500): boolean {
       bot.act((s) => E.performUseAbility(s, "beguiling", a.x, a.y));
       continue;
     }
-    // Anything else that bars the way is fought; the creature to be spared never is.
+    // Anything else that bars the way is fought; the creature to be spared, and any others like it, never are.
     const pest = bot.s.enemies.find(
-      (e) => e.id !== id && !e.isFollower && E.isHostileToPlayer(bot.s, e) && Math.max(Math.abs(e.x - bot.s.player.x), Math.abs(e.y - bot.s.player.y)) <= 1,
+      (e) => e.id !== id && !spare(e) && !e.isFollower && E.isHostileToPlayer(bot.s, e) && Math.max(Math.abs(e.x - bot.s.player.x), Math.abs(e.y - bot.s.player.y)) <= 1,
     );
     if (pest) {
       bot.act((s) => E.performMoveOrAttack(s, pest.x - s.player.x, pest.y - s.player.y));
@@ -161,6 +161,11 @@ const ROUTES: Record<string, (seed: string) => Outcome> = {
     patch(bot, q.id, { sparedBonus: 10 });
     giveMutation(bot, "beguiling", 10);
     bot.goTo({ x: q.placeX!, y: q.placeY!, depth: q.placeDepth ?? 0 });
+    // Any others of the kind count too, so an ambush on the way can finish the hunt before the den is reached.
+    if (E.isQuestReady(live(bot, q.id)) && !live(bot, q.id).spared) {
+      collect(bot, q.id);
+      return live(bot, q.id).completed ? null : "finished on the road, but not paid";
+    }
     bot.act(E.performWait);
     for (let pass = 0; pass < 8 && !E.isQuestReady(live(bot, q.id)); pass++) {
       const prey = bot.s.enemies.find((e) => isQuarry(q)(e) && !e.isFollower);
@@ -168,7 +173,7 @@ const ROUTES: Record<string, (seed: string) => Outcome> = {
         bot.explore(() => bot.s.enemies.some((e) => isQuarry(q)(e) && !e.isFollower), 3000);
         continue;
       }
-      if (!beguile(bot, prey.id)) bot.hunt((e) => e.id === prey.id, () => !bot.s.enemies.some((e) => e.id === prey.id && !e.isFollower));
+      if (!beguile(bot, prey.id, (e) => isQuarry(q)(e) && !live(bot, q.id).spared)) bot.hunt((e) => e.id === prey.id, () => !bot.s.enemies.some((e) => e.id === prey.id && !e.isFollower));
     }
     const spared = live(bot, q.id).spared ?? 0;
     if (!E.isQuestReady(live(bot, q.id))) return `not ready (${live(bot, q.id).progress}/${q.targetCount}, ${spared} spared)`;
@@ -216,7 +221,13 @@ const ROUTES: Record<string, (seed: string) => Outcome> = {
     const carrier = bot.s.enemies.find((e) => e.inventory.some((it) => it.questId === q.id));
     if (!carrier) return "no carrier";
     if (carrier.isMerchant) return "carrier is a merchant";
-    if (!beguile(bot, carrier.id)) return `${carrier.name} would not be beguiled`;
+    if (!beguile(bot, carrier.id)) {
+      if (bot.s.enemies.some((e) => e.id === carrier.id)) return `${carrier.name} would not be beguiled`;
+      // Something else got to it first: what it carried must still be there to pick up.
+      if (!bot.fetchHere((it) => it.questId === q.id, q.itemName ?? "it")) return `${carrier.name} was killed and nothing spilled`;
+      collect(bot, q.id);
+      return live(bot, q.id).completed ? null : "not paid";
+    }
     const item = bot.s.enemies.find((e) => e.id === carrier.id)!.inventory.find((it) => it.questId === q.id);
     if (!item) return "the companion no longer has it";
     // A companion steps off after anything hostile, so close on where it is now until it is in reach.
@@ -242,9 +253,13 @@ const ROUTES: Record<string, (seed: string) => Outcome> = {
       .sort((a, b) => Math.hypot(a.x - home.x, a.y - home.y) - Math.hypot(b.x - home.x, b.y - home.y))[0];
     if (q.whereLost !== "stall") patch(bot, q.id, { whereLost: "stall", stallPrice: 30, placeX: stallTown.x, placeY: stallTown.y, placeDepth: 0 });
     const at = live(bot, q.id);
-    const start = drams(bot);
+    let start = drams(bot);
     bot.goTo({ x: at.placeX!, y: at.placeY!, depth: 0 });
     bot.act(E.performWait);
+    // The route tests the stall, not the purse: a long road can leave less water than the price.
+    const short = Math.max(0, (at.stallPrice ?? 30) + 20 - drams(bot));
+    start += short;
+    bot.s = { ...bot.s, player: { ...bot.s.player, waterDrams: drams(bot) + short } };
     const stall = bot.s.enemies.find((e) => e.shopStock?.some((it) => it.questId === q.id));
     if (!stall) return "no stall has it";
     const item = stall.shopStock!.find((it) => it.questId === q.id)!;

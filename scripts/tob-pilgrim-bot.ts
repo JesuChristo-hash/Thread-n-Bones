@@ -1010,8 +1010,49 @@ export class Pilgrim {
     return null;
   }
 
+  /**
+   * A path to the next untried corner or side of the house someone sleeps in: the charted, reachable tile
+   * nearest each of eight points about 6 tiles out. Null once every side has been looked at.
+   */
+  roundHouse(x: number, y: number, tried: Set<number>): Array<{ x: number; y: number }> | null {
+    const { w } = E.getMapDims(this.s);
+    const p = this.s.player;
+    for (let side = 0; side < DIRS.length; side++) {
+      if (tried.has(side)) continue;
+      const gx = x + DIRS[side][0] * 6;
+      const gy = y + DIRS[side][1] * 6;
+      const near = this.s.tiles
+        .map((t, i) => ({ t, i, x: i % w, y: Math.floor(i / w) }))
+        .filter((c) => this.s.explored[c.i] === 1 && E.isWalkableTile(c.t.kind) && Math.max(Math.abs(c.x - gx), Math.abs(c.y - gy)) <= 3)
+        .sort((a, b) => Math.hypot(a.x - gx, a.y - gy) - Math.hypot(b.x - gx, b.y - gy));
+      for (const c of near) {
+        if (c.x === p.x && c.y === p.y) break;
+        const path = E.getClickWalkPath(this.s, c.x, c.y);
+        if (path.length > 0) return path;
+      }
+      tried.add(side);
+    }
+    return null;
+  }
+
+  /**
+   * Someone peaceful on the next tile, other than the one we came to see: a bump would only greet them, at no
+   * cost, for ever. Step past them, or, for a merchant or elder (who cannot be stepped past), give them a turn
+   * to move on. False when nobody is in the way.
+   */
+  private passPeaceful(next: { x: number; y: number }, goalId: string): boolean {
+    const inWay = this.s.enemies.find((e) => e.x === next.x && e.y === next.y);
+    if (!inWay || inWay.id === goalId || E.isHostileToPlayer(this.s, inWay)) return false;
+    if (E.canStepPast(this.s, inWay)) this.act((s) => E.performStepPast(s, inWay.id));
+    // Followers trade places when bumped.
+    else if (inWay.isFollower) return false;
+    else this.act(E.performWait);
+    return true;
+  }
+
   bump(actorId: string): boolean {
     const triedDoors = new Set<number>();
+    const triedSides = new Set<number>();
     for (let i = 0; i < 300; i++) {
       const a = this.s.enemies.find((e) => e.id === actorId);
       if (!a) return false;
@@ -1042,9 +1083,17 @@ export class Pilgrim {
         // Someone abed behind a door: go through the door (standing in it charts the room).
         const door = a.asleep ? this.doorPathNear(a.x, a.y, triedDoors) : null;
         const dn = door ? (door[0].x === this.s.player.x && door[0].y === this.s.player.y ? door[1] : door[0]) : undefined;
+        if (dn && this.passPeaceful(dn, actorId)) continue;
         if (dn && this.act((s) => E.performMoveOrAttack(s, dn.x - s.player.x, dn.y - s.player.y))) {
           if (this.s.activeTalkNpcId) this.act(E.performEndTalk);
           continue;
+        }
+        // No door charted yet: walk round the house to find one before searching the rest of the town.
+        const round = a.asleep ? this.roundHouse(a.x, a.y, triedSides) : null;
+        const rn = round ? (round[0].x === this.s.player.x && round[0].y === this.s.player.y ? round[1] : round[0]) : undefined;
+        if (rn) {
+          if (this.passPeaceful(rn, actorId)) continue;
+          if (this.act((s) => E.performMoveOrAttack(s, rn.x - s.player.x, rn.y - s.player.y))) continue;
         }
         // Not yet seen a way there: look around a little first.
         const { state, stuck } = E.performAutoExploreStep(this.s);
@@ -1060,6 +1109,7 @@ export class Pilgrim {
             ? near[1]
             : near[0]
           : undefined;
+        if (n && this.passPeaceful(n, actorId)) continue;
         if (
           !n ||
           !this.act((s) =>
@@ -1070,12 +1120,7 @@ export class Pilgrim {
         if (this.s.activeTalkNpcId) this.act(E.performEndTalk);
         continue;
       }
-      // Someone peaceful in the way: a bump would only greet them, at no cost, for ever.
-      const inWay = this.s.enemies.find((e) => e.x === next.x && e.y === next.y);
-      if (inWay && inWay.id !== actorId && E.canStepPast(this.s, inWay)) {
-        this.act((s) => E.performStepPast(s, inWay.id));
-        continue;
-      }
+      if (this.passPeaceful(next, actorId)) continue;
       this.act((s) =>
         E.performMoveOrAttack(s, next.x - s.player.x, next.y - s.player.y),
       );
