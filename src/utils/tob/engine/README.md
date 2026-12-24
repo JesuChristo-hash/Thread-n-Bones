@@ -61,3 +61,13 @@ These files are one engine, cut up by subject. Everything outside this folder im
 | `sump.ts` | The Deep Sump: strata, hazards, seals, the Cistern-Mind and the verdict. |
 | `bosses.ts` | Boss rules and telegraphs: the Cherub, the Chrome Pyramid, the vault. |
 | `endings.ts` | The Pylon and its endings. |
+
+## Towns, crime and trade
+
+| File | What it holds |
+| --- | --- |
+| `towns.ts` | Townsfolk: provocation, talking, routines and services. |
+| `stealth.ts` | Being noticed: shadow, spotting, noise, and lifting from pockets. |
+| `crime.ts` | Witnesses, reports and theft. |
+| `trade.ts` | The water ritual and barter. |
+| `rituals.ts` | What a water-sib gives: lore, secrets, lessons, arts, recruitment. |

@@ -2,10 +2,10 @@
  * Caverns of Tob engine: wall materials, digging, smashing and breaching.
  * Import it from outside through ../../tobEngine, which re-exports the public names.
  */
-import { settleOnArrival } from '../../tobEngine';
 import type { OverworldBiome, TileCell, TobGameState, WallMaterial } from './model';
 import { MAP_H, MAP_W, attrMod, idxOf, pushLog } from './core';
 import { getActorEffectiveStr, getActorWeapons, getStrengthBreachDamage } from './stats';
+import { settleOnArrival } from './towns';
 
 // ============================================================================
 // Phase 3.2: Physical Wall Durability, Materials & Breaching

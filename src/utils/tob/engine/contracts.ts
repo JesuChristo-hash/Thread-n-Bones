@@ -27,7 +27,6 @@ import {
   getAmbushPool,
   getPilotBody,
   getThreatRating,
-  isInSettlementTown,
   settleLevelUps,
 } from '../../tobEngine';
 import type { TobActor, TobGameState, TobItem, TobQuest } from './model';
@@ -41,6 +40,7 @@ import { getReachableFloor } from './joinery';
 import { getSultanSecretsIn, revealHistoricSiteForSultan } from './sultans';
 import { carriesQuestItem, getTownFolk, isTownElder, updateQuest } from './quests';
 import { isShunnedByTowns } from './act3';
+import { isInSettlementTown } from './towns';
 
 export const getOpenContracts = (state: TobGameState): TobQuest[] => (state.quests ?? []).filter((q) => q.contract && !q.completed);
 

@@ -97,15 +97,12 @@ import {
   advanceScheduler,
   checkShot,
   getCostBar,
-  getNpcSpotRange,
   getPilotBody,
   handleEnemyDeath,
   killPlayer,
   payTinkerCost,
-  provokeActor,
   raiseSteam,
   settleLevelUps,
-  walkTowardTile,
 } from '../../tobEngine';
 import type { OverworldBiome, SumpState, TileCell, TobActor, TobGameState, WallMaterial } from './model';
 import {
@@ -149,6 +146,8 @@ import {
   sumpAt,
 } from './act3';
 import { getStrikeTurn } from './bosses';
+import { provokeActor, walkTowardTile } from './towns';
+import { getNpcSpotRange } from './stealth';
 
 // ============================================================================
 // Act III, step 3: the strata under the Sump (plans, hazards and numbers in tobSump)

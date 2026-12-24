@@ -31,7 +31,6 @@ import {
   rollArtifactExamine,
   settleModdedItem,
 } from './tob/tobArtifacts';
-import { type ArtDef, type ArtId, getArt, getArtStandingBar, getArtsTaughtBy } from './tob/tobArts';
 import { buildSeveredFaceMeta, seatFloatingGear, syncActorDynamicAnatomy } from './tob/tobBuilds';
 import { type CatalogGrenadeKind, PHASE12_RECIPE_TEMPLATE_NAMES, type Phase12TinkerRecipeId } from './tob/tobCatalog';
 import {
@@ -46,12 +45,10 @@ import {
 import {
   ACID_WALL_DAMAGE,
   CALMED_BY_WATER,
-  KIN_TRADE_REP,
   STEAM_TURNS,
   WATER_CALM_TURNS,
   WATER_INDIFFERENT,
   WATER_INSULT_REP,
-  isKnownStolen,
   survivesAcid,
 } from './tob/tobCollisions';
 import {
@@ -102,10 +99,7 @@ import {
   leavesCorpse,
 } from './tob/tobCorpses';
 import {
-  type CrimeKind,
-  type CrimeRecord,
   HAZARD_TIER_LABELS,
-  OATHBREAKER_TRADE_PENALTY,
   type OverworldEncounter,
   PATROL_HATRED_THRESHOLD,
   ROAD_CALM_AFTER_SIGHTING,
@@ -113,29 +107,20 @@ import {
   type RoadPressure,
   type RoadSighting,
   SAND_EDGE_LOST_MULT,
-  WITNESS_RADIUS,
   computeOverworldLostChance,
-  describeAccusation,
   easeEncounterForLevel,
-  emptyCrimeRecord,
   getCrimeHeat,
-  getCrimeRepPenalty,
   getKillRepCost,
   getOverworldHazardTier,
-  isWardenLike,
   rollOverworldEncounter,
   rollRoadSighting,
-  selectCrimeWitnesses,
 } from './tob/tobCrime';
 import type { ShotStyle } from './tob/tobEffects';
 import { canPierceForceBubble, isChromePyramid } from './tob/tobEndgame';
 import { compassWord } from './tob/tobErrand';
 import {
   ALL_NON_PLAYER_FACTIONS,
-  FACTION_LABELS,
-  FACTION_RITUAL_PROTOCOLS,
   type FactionId,
-  type NonPlayerFactionId,
   areActorsHostile,
   fadeFactionGrudges,
   getFactionDisplayName,
@@ -146,7 +131,7 @@ import {
 } from './tob/tobFactions';
 import { FEUD_WAKE_RANGE, getFeudAid } from './tob/tobFeuds';
 import { FIRE_SPREAD_AT, UNDERGROWTH_BIOMES, burnOut, getFuel, survivesFire } from './tob/tobFire';
-import { BOUND_LINE, FUGITIVE_START_REP, MASK_LINE, PURGE_HEARD } from './tob/tobFugitive';
+import { BOUND_LINE, FUGITIVE_START_REP, MASK_LINE } from './tob/tobFugitive';
 import { buildHologramDecoyActor } from './tob/tobGadgets';
 import { getHabitatWeight, isRoadNative } from './tob/tobHabitats';
 import { buildEffectiveFactionRep, enrichSultanRecords, stampHistoricSitesOnOverworld } from './tob/tobHistory';
@@ -214,8 +199,8 @@ import {
   getTetherPainThreshold,
 } from './tob/tobMutations';
 import { type GridPoint, findHazardAwarePath } from './tob/tobPathfinding';
-import { ACT2_QUEST_ID, ACT2_STEP, FOURTH_NAME_PRICE, describeTownGrudge } from './tob/tobQuests';
-import { MIND_TRADE_NUDGE, SLATE_DECODE_INT, SLATE_NOTE_INT } from './tob/tobReactions';
+import { describeTownGrudge } from './tob/tobQuests';
+import { SLATE_DECODE_INT, SLATE_NOTE_INT } from './tob/tobReactions';
 import {
   RUST_CHANCE,
   RUST_REPAIR_COST,
@@ -224,27 +209,7 @@ import {
   getRustServiceCost,
   getRustTouchChance,
 } from './tob/tobRust';
-import { getNextSecret } from './tob/tobSecrets';
-import {
-  BOND_BREAK_REP,
-  EYELESS,
-  FIGHT_NOISE,
-  LIFT_NOISE,
-  OOZE_REACH_BURN,
-  OOZE_REACH_RUST,
-  POCKETLESS,
-  type Routine,
-  SHOT_NOISE,
-  SPOT_RANGE,
-  dealSleepSpots,
-  getLiftChance,
-  getPurseTake,
-  getRoutine,
-  getSpotRange,
-  isDarkAt,
-  isQuietMissile,
-  spreadNoise,
-} from './tob/tobStealth';
+import { FIGHT_NOISE, SHOT_NOISE, SPOT_RANGE, isQuietMissile } from './tob/tobStealth';
 import {
   TOB_META_KEY,
   type TobCloudSyncResult,
@@ -256,7 +221,6 @@ import {
   pushTobSaveToSupabase,
 } from './tob/tobStorage';
 import { ACT3_STEP, GOVERNOR_ACID_DAMAGE, SUMP_CHIME_TURNS, SUMP_STRATA, SUMP_STRATUM_NAMES } from './tob/tobSump';
-import { type Lesson, type TeachSchematic, type Teacher, getCurriculum, getTeachLine } from './tob/tobTeaching';
 import {
   type ClockPhase,
   NEUTRAL_TEMP,
@@ -274,14 +238,6 @@ import {
   isAridBiome,
   turnsUntilPhase,
 } from './tob/tobTime';
-import {
-  type BarterQuote,
-  type TradeTerms,
-  computeBarterQuote,
-  computeTradeTerms,
-  getTradeStock,
-} from './tob/tobTrade';
-import { type NpcServiceKind, resolveSettlementId } from './tob/tobVillages';
 import {
   type CompressedZoneRecord,
   compressZoneRecord,
@@ -407,7 +363,6 @@ import {
   getPlayerBodyTempTarget,
   getPlayerHeatThirstMultiplier,
   getPlayerThermalProtection,
-  getRitualRecruitCost,
   getShotsLeft,
   getStateFovRadius,
   hasCybernetic,
@@ -417,7 +372,6 @@ import {
   hasThermalGear,
   isOverburdened,
   isPlayerChilled,
-  isPlayerLit,
   refuseWhenOverburdened,
   resolveMentalContest,
   rollStrengthKnockbackResist,
@@ -455,16 +409,9 @@ import {
   canTalkDown,
   decodeSlateNearby,
   generateSultanHistory,
-  getBodyStandingWith,
-  getSultanSecretsIn,
   inspectShrine,
   layerLaterDeeds,
-  pilgrimReadsMinds,
-  placeArchiveRubbing,
-  placeCherubConduit,
   revealHistoricSiteForSultan,
-  unlockFourthName,
-  withBodyStanding,
 } from './tob/engine/sultans';
 import {
   BODY_TEMP_MAX,
@@ -473,27 +420,16 @@ import {
   getQuestInterest,
   getQuestMarkers,
   getTownGrudgeDays,
-  isItemInWorld,
-  isTownElder,
   migrateQuests,
   noteSoundingByMind,
-  seatNewElder,
   talkToQuestFolk,
 } from './tob/engine/quests';
 import { getOpenContracts, noteQuarryKill, noteQuarryLostToWild, noteQuarrySpared } from './tob/engine/contracts';
-import {
-  getZoneKeyHere,
-  isContainerForbidden,
-  isStoreGuarded,
-  openDungeonContainer,
-  receiveItem,
-  spillStore,
-} from './tob/engine/containers';
-import { getAct3Quest, isEvicted, isInDeepSump, isShunnedByTowns, patchSump } from './tob/engine/act3';
+import { isContainerForbidden, isStoreGuarded, openDungeonContainer, spillStore } from './tob/engine/containers';
+import { isEvicted, isInDeepSump, isShunnedByTowns, patchSump } from './tob/engine/act3';
 import {
   checkSumpCordon,
   damageGovernor,
-  getNextLaterDeed,
   getSumpStratumHere,
   keepHeldPlace,
   readLeaseMargin,
@@ -510,6 +446,23 @@ import {
   isCherub,
   runCherubReaping,
 } from './tob/engine/bosses';
+import {
+  followRoutine,
+  getCrimeRecord,
+  isInSettlementTown,
+  isPlayerOathbreaker,
+  provokeActor,
+  settleOnArrival,
+  walkTowardTile,
+} from './tob/engine/towns';
+import { WAKE_TURNS, getNpcSpotRange, makeNoise } from './tob/engine/stealth';
+import {
+  type CrimeSceneInput,
+  judgeStolenBreakup,
+  registerAssault,
+  reportCrime,
+  warnBeforeTheft,
+} from './tob/engine/crime';
 export type { CrimeKind, CrimeRecord } from './tob/tobCrime';
 export type { FactionId, NonPlayerFactionId, RitualProtocol } from './tob/tobFactions';
 export {
@@ -871,6 +824,54 @@ export {
   performDismissVictory,
   performResolvePylon,
 } from './tob/engine/endings';
+export {
+  canStepPast,
+  canTradeWith,
+  getCrimeRecord,
+  getNpcProfile,
+  getRoutineOf,
+  isAtWork,
+  isInSettlementTown,
+  isPlayerOathbreaker,
+  performEndTalk,
+  performLeaveTrade,
+  performNpcService,
+  performOpenTrade,
+  performStepPast,
+} from './tob/engine/towns';
+export type { NpcProfile } from './tob/engine/towns';
+export {
+  getLiftOdds,
+  getLiftRefusal,
+  getNpcSpotRange,
+  getSleepersInEarshot,
+  isPilgrimInShadow,
+  performLift,
+} from './tob/engine/stealth';
+export {
+  canBarterWith,
+  getTradeTerms,
+  performBarterTrade,
+  performWaterRitual,
+  quoteBarterTrade,
+} from './tob/engine/trade';
+export {
+  getArtOffersFrom,
+  getFourthNameRefusal,
+  getLessonsFrom,
+  getNextSecretFrom,
+  getTeachLineFor,
+  isHostKin,
+  performAskForTrial,
+  performLearnArt,
+  performRitualBuyFourthName,
+  performRitualBuySecret,
+  performRitualLearnSchematic,
+  performRitualLearnSkill,
+  performRitualRecruit,
+  performRitualShareLore,
+} from './tob/engine/rituals';
+export type { ArtOffer } from './tob/engine/rituals';
 
 // ============================================================================
 // Combat & Dismemberment
@@ -1386,7 +1387,7 @@ export function findOpenTileNear(state: TobGameState, fromX: number, fromY: numb
  * Player and `other` trade tiles. A phased player may be standing in solid rock, where an in-phase
  * creature cannot go: it steps aside to the nearest open tile instead of being entombed.
  */
-function swapPlacesWithPlayer(state: TobGameState, other: TobActor): void {
+export function swapPlacesWithPlayer(state: TobGameState, other: TobActor): void {
   const { x: fromX, y: fromY } = state.player;
   state.player.x = other.x;
   state.player.y = other.y;
@@ -1575,586 +1576,6 @@ function applyPlayerLevelUp(state: TobGameState): boolean {
   return true;
 }
 
-// ============================================================================
-// Phase 12.3: Crime, Witnesses & Provocation
-// ============================================================================
-/** The town screen of a settlement (center parasang, surface). */
-export function isInSettlementTown(state: TobGameState): boolean {
-  if (state.viewMode !== 'local' || state.depth !== 0) return false;
-  if ((state.subX ?? 1) !== 1 || (state.subY ?? 1) !== 1) return false;
-  return state.overworld[owIdxOf(state.owX, state.owY)]?.biome === 'settlement';
-}
-
-/** Crime tally for the pilot body (never the dominated host). */
-export function getCrimeRecord(state: TobGameState): CrimeRecord {
-  return getPilotBody(state).crimes ?? emptyCrimeRecord();
-}
-
-/** Oathbreaking is a stain on the pilot body, not on whatever host it currently wears. */
-export function isPlayerOathbreaker(state: TobGameState): boolean {
-  return Boolean(getPilotBody(state).oathbreaker);
-}
-
-/** Personally hostile to the player from now on; also slams the trade window shut on them. */
-export function provokeActor(state: TobGameState, a: TobActor): void {
-  a.provoked = true;
-  a.calmTurns = 0;
-  a.aiState = 'hunting';
-  a.lastSeenPlayer = { x: state.player.x, y: state.player.y };
-  if (state.activeTradeNpcId === a.id) state.activeTradeNpcId = null;
-  if (state.activeTalkNpcId === a.id) state.activeTalkNpcId = null;
-}
-
-/** Phase 23: only those who keep goods to sell will barter. Everyone else just talks. */
-export function canTradeWith(state: TobGameState, npc: TobActor): boolean {
-  return Boolean(npc.isMerchant) && !npc.isFollower && !npc.provoked && !isHostileToPlayer(state, npc);
-}
-
-/** Phase 23: the dialogue card's Trade choice. Refuses (and says why) for anyone who does not trade. */
-export function performOpenTrade(prev: TobGameState, npcId: string): TobGameState {
-  const npc = prev.enemies.find((e) => e.id === npcId);
-  if (prev.gameOver || !npc) return prev;
-  if (!canTradeWith(prev, npc)) {
-    const state = cloneForMutation(prev);
-    pushLog(state, `${npc.name} has nothing to sell you.`, 'info');
-    return state;
-  }
-  return { ...prev, activeTradeNpcId: npc.id, activeTalkNpcId: null };
-}
-
-/** Phase 23: leave the barter table and go back to the conversation. */
-export function performLeaveTrade(prev: TobGameState): TobGameState {
-  const id = prev.activeTradeNpcId;
-  if (!id) return prev;
-  const still = prev.enemies.some((e) => e.id === id && e.hp > 0 && !isHostileToPlayer(prev, e));
-  return { ...prev, activeTradeNpcId: null, activeTalkNpcId: still ? id : null };
-}
-
-export function performEndTalk(prev: TobGameState): TobGameState {
-  return prev.activeTalkNpcId || prev.activeTradeNpcId ? { ...prev, activeTalkNpcId: null, activeTradeNpcId: null } : prev;
-}
-
-/** Whether the pilgrim may squeeze past this peaceful soul: beside them, and not someone who keeps a stall. */
-export function canStepPast(state: TobGameState, npc: TobActor): boolean {
-  if (state.gameOver || state.viewMode !== 'local' || npc.isMerchant || npc.isFollower || npc.isBoss) return false;
-  if (isHostileToPlayer(state, npc) || isTownElder(state, npc)) return false;
-  return Math.max(Math.abs(npc.x - state.player.x), Math.abs(npc.y - state.player.y)) === 1;
-}
-
-/**
- * Trades places with a peaceful creature, for one step's time. A bump on anyone peaceful opens the talk card,
- * so without this a docile baboon in a one-tile corridor could stand between the pilgrim and the stairs for
- * good, with only a force-attack (and the grudge it earns) to get by.
- */
-export function performStepPast(prev: TobGameState, npcId: string): TobGameState {
-  const npc = prev.enemies.find((e) => e.id === npcId);
-  if (!npc || !canStepPast(prev, npc)) return prev;
-  const state = cloneForMutation(prev);
-  const live = state.enemies.find((e) => e.id === npcId)!;
-  swapPlacesWithPlayer(state, live);
-  state.activeTalkNpcId = null;
-  state.activeTradeNpcId = null;
-  pushLog(state, `You squeeze past the ${live.name}.`, 'info');
-  state.player.energy -= getActorMoveCost(state.player);
-  state.pendingAudio.push('step');
-  advanceScheduler(state);
-  return state;
-}
-
-// ----------------------------------------------------------------------------
-// Quirk batch 6: noticing, routines, noise and lifting (rules in tob/tobStealth.ts).
-// ----------------------------------------------------------------------------
-const WAKE_TURNS = 100;
-export const LITURGY_ID = 'act2-liturgy-strip';
-
-/** The pilgrim stands in the dark (night above, anywhere below) with no light carried and no fire near. */
-export function isPilgrimInShadow(state: TobGameState): boolean {
-  return state.viewMode === 'local' && isDarkAt(state.depth, getClockPhase(state.turn)) && !isPlayerLit(state);
-}
-
-function hasDarkSight(a: TobActor): boolean {
-  return Boolean(a.mutations?.includes('lantern_eyes')) || hasCybernetic(a, 'night_vision') || hasCybernetic(a, 'nocturnal_thermograph');
-}
-
-function isDarkFor(state: TobGameState, observer: TobActor): boolean {
-  return state.viewMode === 'local' && isDarkAt(state.depth, getClockPhase(state.turn)) && !hasDarkSight(observer);
-}
-
-/**
- * How far `npc` first picks out the pilgrim's side right now. Stealth only decides the first sighting: a
- * creature already hunting, or hurt by anything, sees at its full range. Render-safe.
- */
-export function getNpcSpotRange(state: TobGameState, npc: TobActor): number {
-  if (npc.aiState === 'hunting' || npc.hp < npc.maxHp) return SPOT_RANGE;
-  return getSpotRange({ faction: npc.faction, dark: isDarkFor(state, npc), lit: isPlayerLit(state), distracted: isAtWork(state, npc) });
-}
-
-function getWitnessRadius(state: TobGameState, a: TobActor): number {
-  return getSpotRange({
-    faction: a.faction,
-    dark: isDarkFor(state, a),
-    lit: isPlayerLit(state),
-    distracted: isAtWork(state, a),
-    base: WITNESS_RADIUS,
-  });
-}
-
-/** Townsfolk who keep a routine: the traders and residents of the town you stand in, at peace. Wardens keep the watch. */
-function keepsRoutine(state: TobGameState, npc: TobActor): boolean {
-  return (
-    npc.hp > 0 &&
-    Boolean(npc.isMerchant) &&
-    !npc.isFollower &&
-    !npc.isDormantBody &&
-    !npc.isTemporalClone &&
-    !npc.provoked &&
-    isInSettlementTown(state) &&
-    !isHostileToPlayer(state, npc)
-  );
-}
-
-/** What this townsperson is about now ('idle' for anyone without a routine, or just woken). Render-safe. */
-export function getRoutineOf(state: TobGameState, npc: TobActor): Routine {
-  if (!keepsRoutine(state, npc) || (npc.wokeUntil ?? 0) > state.turn) return 'idle';
-  return getRoutine(state.seed, npc.name, state.turn);
-}
-
-/** Bent over their work at their post: they see only what is under their nose. Render-safe. */
-export function isAtWork(state: TobGameState, npc: TobActor): boolean {
-  return npc.post !== undefined && npc.post === idxOf(npc.x, npc.y) && getRoutineOf(state, npc) === 'work';
-}
-
-const sleepSpotCache = new Map<string, Map<string, number>>();
-
-/** The walkable tile beside each bed (or hearth), one per fitting, dealt to residents by town index. */
-function getSleepSpot(state: TobGameState, npc: TobActor): number | undefined {
-  const residents = state.enemies
-    .filter((e) => e.isMerchant && !e.isFollower && !e.isDormantBody && !e.isTemporalClone)
-    .map((e) => e.id);
-  const key = `${state.seed}|${getZoneKeyHere(state)}|${MAP_W}x${MAP_H}|${[...residents].sort().join(',')}`;
-  let deal = sleepSpotCache.get(key);
-  if (!deal) {
-    const ring: Array<[number, number]> = [[0, -1], [1, 0], [0, 1], [-1, 0], [1, -1], [1, 1], [-1, 1], [-1, -1]];
-    const beside = (feat: TileFeature, taken: Set<number>) => {
-      const out: number[] = [];
-      for (let i = 0; i < state.tiles.length; i++) {
-        const t = state.tiles[i];
-        if (t.kind !== 'furniture' || t.feature !== feat) continue;
-        for (const [dx, dy] of ring) {
-          const x = (i % MAP_W) + dx;
-          const y = Math.floor(i / MAP_W) + dy;
-          if (!inBounds(x, y)) continue;
-          const n = idxOf(x, y);
-          const nt = state.tiles[n];
-          if (nt.kind !== 'floor' || nt.liquid || nt.openDoor || nt.feature === 'hut_door' || taken.has(n) || out.includes(n)) continue;
-          out.push(n);
-          break;
-        }
-      }
-      return out;
-    };
-    const beds = dealSleepSpots(beside('bed', new Set()), residents);
-    const used = new Set(beds.values());
-    const hearths = dealSleepSpots(beside('hearth', used), residents.filter((id) => !beds.has(id)));
-    deal = new Map([...beds, ...hearths]);
-    if (sleepSpotCache.size > 64) sleepSpotCache.clear();
-    sleepSpotCache.set(key, deal);
-  }
-  return deal.get(npc.id);
-}
-
-/** Where this townsperson should be now: their sleeping spot by night (or their post, if they have none), their post by day. */
-function getRoutineGoal(state: TobGameState, npc: TobActor, r: Routine): number {
-  return r === 'sleep' ? (getSleepSpot(state, npc) ?? npc.post!) : npc.post!;
-}
-
-/** One step along the shortest walk to `goal`; a shut door on the way is opened. */
-export function walkTowardTile(state: TobGameState, npc: TobActor, goal: number): void {
-  const start = idxOf(npc.x, npc.y);
-  if (start === goal) return;
-  const passable = (i: number) => isWalkableTile(state.tiles[i].kind) || state.tiles[i].kind === 'door';
-  const dist = new Map<number, number>([[goal, 0]]);
-  let frontier = [goal];
-  while (frontier.length > 0 && !dist.has(start)) {
-    const next: number[] = [];
-    for (const i of frontier) {
-      const d = dist.get(i)!;
-      for (let dy = -1; dy <= 1; dy++)
-        for (let dx = -1; dx <= 1; dx++) {
-          if (!dx && !dy) continue;
-          const x = (i % MAP_W) + dx;
-          const y = Math.floor(i / MAP_W) + dy;
-          if (!inBounds(x, y)) continue;
-          const n = idxOf(x, y);
-          if (dist.has(n) || (n !== start && !passable(n))) continue;
-          dist.set(n, d + 1);
-          next.push(n);
-        }
-    }
-    frontier = next;
-  }
-  if (!dist.has(start)) return;
-  let best = -1;
-  let bestD = dist.get(start)!;
-  for (let dy = -1; dy <= 1; dy++)
-    for (let dx = -1; dx <= 1; dx++) {
-      if (!dx && !dy) continue;
-      const x = npc.x + dx;
-      const y = npc.y + dy;
-      if (!inBounds(x, y)) continue;
-      const d = dist.get(idxOf(x, y));
-      if (d === undefined || d >= bestD || getActorAt(state, x, y)) continue;
-      best = idxOf(x, y);
-      bestD = d;
-    }
-  if (best < 0) return;
-  const bx = best % MAP_W;
-  const by = Math.floor(best / MAP_W);
-  if (state.tiles[best].kind === 'door') {
-    workDoor(state, npc, bx, by);
-    return;
-  }
-  npc.x = bx;
-  npc.y = by;
-}
-
-/** A townsperson's turn at peace: walk to bed by night and back to work by day; asleep once there. */
-function followRoutine(state: TobGameState, npc: TobActor): void {
-  if (!keepsRoutine(state, npc)) {
-    npc.asleep = false;
-    return;
-  }
-  const here = idxOf(npc.x, npc.y);
-  if (npc.post === undefined) npc.post = here;
-  if (state.activeTalkNpcId === npc.id || state.activeTradeNpcId === npc.id || (npc.wokeUntil ?? 0) > state.turn) {
-    npc.asleep = false;
-    return;
-  }
-  const r = getRoutineOf(state, npc);
-  const goal = getRoutineGoal(state, npc, r);
-  if (here === goal) {
-    npc.asleep = r === 'sleep';
-    return;
-  }
-  npc.asleep = false;
-  walkTowardTile(state, npc, goal);
-}
-
-/**
- * On arrival in a town, everyone is already where the hour puts them (the clock ran while you were away).
- * Arrival-only work (the archive rubbing) runs here too. Once per zone entry (installZoneMap clears the key).
- */
-/** Arrival work for the zone just entered: townsfolk where the hour puts them, the Cherub's conduit. Idempotent. */
-export function settleOnArrival(state: TobGameState): void {
-  seatNewElder(state);
-  settleRoutines(state);
-  placeCherubConduit(state);
-  if (state.enemies.some((e) => e.purge === 'new')) {
-    for (const e of state.enemies) if (e.purge === 'new') e.purge = 'heard';
-    pushLog(state, PURGE_HEARD, 'damage');
-  }
-}
-
-export function settleRoutines(state: TobGameState): void {
-  if (state.viewMode !== 'local') return;
-  const key = getZoneKeyHere(state);
-  if (state.routineZoneKey === key) return;
-  state.routineZoneKey = key;
-  if (!isInSettlementTown(state)) return;
-  for (const npc of state.enemies) {
-    if (!keepsRoutine(state, npc)) continue;
-    if (npc.post === undefined) npc.post = idxOf(npc.x, npc.y);
-    if ((npc.wokeUntil ?? 0) > state.turn) continue;
-    const r = getRoutineOf(state, npc);
-    const goal = getRoutineGoal(state, npc, r);
-    const gx = goal % MAP_W;
-    const gy = Math.floor(goal / MAP_W);
-    if (goal !== idxOf(npc.x, npc.y) && !getActorAt(state, gx, gy)) {
-      npc.x = gx;
-      npc.y = gy;
-    }
-    npc.asleep = r === 'sleep' && idxOf(npc.x, npc.y) === goal;
-  }
-  placeArchiveRubbing(state);
-}
-
-/**
- * A noise carried by walking distance through open ground (walls and shut doors stop it). Sleepers it
- * reaches wake; with `alertHostiles`, hostiles that had not noticed the pilgrim come to look. A feud's
- * standoff keeps to its own earshot rule.
- */
-/** Post-audit: sleepers a noise this many steps from (x, y) would wake. Changes nothing; render-safe. */
-export function getSleepersInEarshot(state: TobGameState, x: number, y: number, steps: number): TobActor[] {
-  if (state.viewMode !== 'local' || !state.enemies.some((a) => a.asleep && a.hp > 0)) return [];
-  const reach = spreadNoise(MAP_W, MAP_H, x, y, steps, (i) => isWalkableTile(state.tiles[i].kind));
-  return state.enemies.filter((a) => a.asleep && a.hp > 0 && reach.has(idxOf(a.x, a.y)));
-}
-
-export function makeNoise(state: TobGameState, x: number, y: number, steps: number, alertHostiles: boolean): void {
-  if (state.viewMode !== 'local') return;
-  const reach = spreadNoise(MAP_W, MAP_H, x, y, steps, (i) => isWalkableTile(state.tiles[i].kind));
-  let woke = 0;
-  for (const a of state.enemies) {
-    if (a.hp <= 0 || !reach.has(idxOf(a.x, a.y))) continue;
-    if (a.asleep) {
-      a.asleep = false;
-      a.wokeUntil = state.turn + WAKE_TURNS;
-      woke++;
-      if (state.visible[idxOf(a.x, a.y)] === 1) state.recentPopups.push({ x: a.x, y: a.y, text: 'AWAKE', color: '#fde68a' });
-    }
-    if (alertHostiles && a.aiState !== 'hunting' && !a.feud?.waiting && !a.isFollower && !a.isDormantBody && isHostileToPlayer(state, a)) {
-      a.aiState = 'hunting';
-      a.lastSeenPlayer = { x, y };
-    }
-  }
-  if (woke > 0) pushLog(state, woke === 1 ? 'Someone nearby wakes with a start.' : `${woke} sleepers nearby wake with a start.`, 'info');
-}
-
-/** Why the pilgrim cannot lift from this one (null = they can try). Render-safe. */
-export function getLiftRefusal(state: TobGameState, npc: TobActor): string | null {
-  if (npc.hp <= 0) return 'There is no one there to lift from.';
-  if (npc.isFollower) return 'You do not pick a companion’s pocket: ask for what you want.';
-  if (npc.isDormantBody || state.domination?.originalBodyId === npc.id) return 'That is your own body.';
-  if (npc.isBoss) return `Nothing on ${npc.name} is within a thief’s reach.`;
-  if (POCKETLESS.has(npc.faction)) {
-    return npc.inventory.some((it) => it.questId)
-      ? `The ${npc.name} carries it in its jaws: there is no pocket to pick.`
-      : `The ${npc.name} has nothing a hand could lift.`;
-  }
-  if (state.activeTalkNpcId === npc.id || state.activeTradeNpcId === npc.id) return 'Not while they are looking you in the eye.';
-  if (isHostileToPlayer(state, npc) && (npc.aiState === 'hunting' || npc.hp < npc.maxHp)) {
-    return `The ${npc.name} has seen you: there is no lifting from it now.`;
-  }
-  return null;
-}
-
-/** The odds of a clean lift from `npc` right now (after getLiftRefusal). Render-safe. */
-export function getLiftOdds(state: TobGameState, npc: TobActor): number {
-  const hands = state.player.bodyParts.filter((bp) => bp.slot === 'hand' && !bp.severed).length;
-  return getLiftChance({
-    agi: getActorEffectiveAgi(state.player),
-    wil: npc.attrs?.wil ?? 10,
-    level: npc.level ?? 1,
-    asleep: npc.asleep,
-    distracted: isAtWork(state, npc),
-    dark: !EYELESS.has(npc.faction) && isPilgrimInShadow(state),
-    extraHands: hands - 2,
-  });
-}
-
-/** A water-sib who would sell the Fourth Name keeps it written on a liturgy strip, while Act II asks for it. */
-function carriesLiturgy(state: TobGameState, npc: TobActor): boolean {
-  if (state.fourthNameKnown || !npc.waterRitualDone || npc.bondBroken) return false;
-  const act2 = state.quests?.find((q) => q.kind === 'act2' && !q.completed);
-  return act2?.progress === ACT2_STEP.NAME;
-}
-
-/**
- * Lift from the person (or the unaware creature) beside you. One roll: a clean lift takes one thing from
- * their own pocket (never a stall's shelves), or a slice of their purse once; goods lifted from the peaceful
- * are stolen goods. A botch is a theft in plain sight: the mark turns, the room hears it, and a water-sib's
- * bond breaks for good (waterBondCount keeps its tally). Reaching into an ooze burns, clean or not.
- */
-export function performLift(prev: TobGameState, dx: number, dy: number): TobGameState {
-  if (prev.gameOver || prev.viewMode !== 'local' || (!dx && !dy) || Math.abs(dx) > 1 || Math.abs(dy) > 1) return prev;
-  const markPrev = prev.enemies.find((e) => e.x === prev.player.x + dx && e.y === prev.player.y + dy && e.hp > 0);
-  const why = markPrev ? getLiftRefusal(prev, markPrev) : 'There is no one there to lift from.';
-  if (why || !markPrev) {
-    const s = cloneForMutation(prev);
-    pushLog(s, why ?? 'There is no one there to lift from.', 'info');
-    return s;
-  }
-  const state = cloneForMutation(prev);
-  const npc = state.enemies.find((e) => e.id === markPrev.id)!;
-  const hostile = isHostileToPlayer(state, npc);
-  const chance = getLiftOdds(state, npc);
-  if (carriesLiturgy(state, npc) && !isItemInWorld(state, LITURGY_ID)) {
-    npc.inventory = [
-      ...npc.inventory,
-      {
-        id: LITURGY_ID,
-        name: 'Liturgy Strip of the Fourth Reign',
-        kind: 'relic',
-        glyph: '~',
-        color: '#fde047',
-        weight: 0.1,
-        valueDrams: 0,
-        questId: ACT2_QUEST_ID,
-        description: 'A strip of oiled linen lettered for the faithful, wound tight. The Fourth Sultan’s override name is on it.',
-      },
-    ];
-  }
-  const clean = nextRand(state) < chance;
-  if (EYELESS.has(npc.faction)) {
-    const burn = randInt(state, OOZE_REACH_BURN[0], OOZE_REACH_BURN[1]);
-    state.player.hp -= burn;
-    state.recentPopups.push({ x: state.player.x, y: state.player.y, text: `-${burn} ACID`, color: '#a3e635' });
-    pushLog(state, `You reach into the ${npc.name} to the elbow; its acid bites (-${burn} HP).`, 'damage');
-    rustActorGear(state, state.player, OOZE_REACH_RUST, ['hand', 'arm'], `the ${npc.name}`);
-    if (state.player.hp <= 0 && killPlayer(state, `Dissolved reaching into ${npc.name}`)) return state;
-  }
-  if (clean) {
-    const take = npc.purseLifted ? 0 : getPurseTake(npc.waterDrams ?? 0);
-    const options = npc.inventory.length + (take > 0 ? 1 : 0);
-    if (options === 0) {
-      pushLog(state, `${npc.name}’s pockets are empty.`, 'info');
-    } else {
-      const k = randInt(state, 0, options - 1);
-      if (k === npc.inventory.length) {
-        npc.waterDrams = (npc.waterDrams ?? 0) - take;
-        npc.purseLifted = true;
-        state.player.waterDrams += take;
-        pushLog(state, `You lift ${take} drams from ${npc.name}’s purse${npc.asleep ? ' as they sleep' : ''}, unnoticed.`, 'loot');
-      } else {
-        const item = npc.inventory[k];
-        npc.inventory = npc.inventory.filter((_, j) => j !== k);
-        const mark = !item.questId && !hostile && npc.faction !== 'player' ? npc.faction : undefined;
-        const got = receiveItem(state, item, mark);
-        pushLog(state, `You lift ${got} off ${npc.name}${npc.asleep ? ' as they sleep' : ''}, unnoticed.`, 'loot');
-      }
-      state.recentPopups.push({ x: npc.x, y: npc.y, text: 'LIFTED', color: '#a5f3fc' });
-    }
-  } else {
-    pushLog(state, `${npc.name} catches your hand${npc.asleep ? ' as they wake' : ''}!`, 'damage');
-    state.recentPopups.push({ x: npc.x, y: npc.y, text: 'CAUGHT', color: '#f87171' });
-    npc.asleep = false;
-    npc.wokeUntil = state.turn + WAKE_TURNS;
-    if (hostile) {
-      npc.aiState = 'hunting';
-      npc.lastSeenPlayer = { x: state.player.x, y: state.player.y };
-    } else {
-      const sib = Boolean(npc.waterRitualDone) && !state.domination;
-      provokeActor(state, npc);
-      reportCrime(state, 'theft', { x: npc.x, y: npc.y, victimFaction: npc.faction, victimId: npc.id, thing: 'purse' }, true);
-      if (sib) {
-        // The oldest taboo: the bond ends for good. What they told you stays told (waterBondCount keeps its tally).
-        npc.waterRitualDone = false;
-        npc.bondBroken = true;
-        if (npc.faction !== 'player') state.factionRep[npc.faction] = (state.factionRep[npc.faction] ?? 0) - BOND_BREAK_REP;
-        pushLog(state, `"We shared water, and you put your hand in my purse." ${npc.name} will never pour for you again (-${BOND_BREAK_REP} ${getFactionDisplayName(npc.faction, state.sultans)}).`, 'damage');
-      }
-    }
-    makeNoise(state, npc.x, npc.y, LIFT_NOISE, true);
-  }
-  state.player.energy -= 100;
-  advanceScheduler(state);
-  return state;
-}
-
-export interface CrimeSceneInput {
-  x: number;
-  y: number;
-  victimFaction: FactionId;
-  victimId?: string;
-  /** Victim or stolen thing, for the accusation line. */
-  thing: string;
-}
-
-export function findCrimeWitnesses(state: TobGameState, scene: CrimeSceneInput, kind?: CrimeKind) {
-  return selectCrimeWitnesses(
-    state.enemies.filter((a) => !a.asleep),
-    {
-      x: scene.x,
-      y: scene.y,
-      offenderX: state.player.x,
-      offenderY: state.player.y,
-      victimFaction: scene.victimFaction,
-      victimId: scene.victimId,
-      inSettlement: isInSettlementTown(state),
-      rallyWholeTown: kind === 'oathbreaking',
-    },
-    (a) => isHostileToPlayer(state, a),
-    (ax, ay, bx, by) => hasTileLineOfSight(state.tiles, MAP_W, MAP_H, ax, ay, bx, by, isSightBlocked),
-    (a) => getWitnessRadius(state, a)
-  );
-}
-
-/**
- * Records a crime, provokes every witness (plus wardens answering a settlement alarm) and docks
- * the wronged faction's standing when anyone saw it. Witnesses are judged BEFORE any standing
- * changes. Returns how many actors were turned against the player.
- */
-export function reportCrime(state: TobGameState, kind: CrimeKind, scene: CrimeSceneInput, victimSawIt = false): number {
-  const { witnesses, alarmed } = findCrimeWitnesses(state, scene, kind);
-  const witnessed = witnesses.length > 0 || victimSawIt;
-  const isTheft = kind === 'theft' || kind === 'water_theft';
-  // Quirk batch 5: done in a dominated host's body, it is the host they saw, and the host they blame.
-  const host = state.domination ? state.player : null;
-
-  if (!host && (!isTheft || witnessed)) {
-    const body = getPilotBody(state);
-    const rec: CrimeRecord = { ...(body.crimes ?? emptyCrimeRecord()) };
-    if (kind === 'assault') rec.assaults += 1;
-    else if (isTheft) rec.thefts += 1;
-    else rec.murders += 1;
-    rec.lastCrimeTurn = state.turn;
-    body.crimes = rec;
-  }
-
-  const penalty = host ? 0 : getCrimeRepPenalty(kind, witnessed);
-  if (penalty > 0 && scene.victimFaction !== 'player') {
-    state.factionRep[scene.victimFaction] = (state.factionRep[scene.victimFaction] ?? 0) - penalty;
-  }
-
-  for (const a of [...witnesses, ...alarmed]) {
-    provokeActor(state, a);
-    if (host) a.blamesHost = host.id;
-  }
-  if (host && witnesses.length > 0) pushLog(state, `They know the ${host.name}'s face, not yours.`, 'mutation');
-
-  if (witnesses.length > 0) {
-    const lead = witnesses[0];
-    const repNote =
-      penalty > 0 && scene.victimFaction !== 'player'
-        ? ` (-${penalty} ${getFactionDisplayName(scene.victimFaction, state.sultans)})`
-        : '';
-    pushLog(state, `${describeAccusation(kind, lead.name, scene.thing)}${repNote}`, 'damage');
-    const others = witnesses.length - 1;
-    if (others > 0) pushLog(state, `${others} other witness${others > 1 ? 'es turn' : ' turns'} on you.`, 'damage');
-    state.recentPopups.push({
-      x: lead.x,
-      y: lead.y,
-      text: isTheft ? 'THIEF!' : kind === 'oathbreaking' ? 'OATHBREAKER!' : 'ALARM!',
-      color: '#f87171',
-    });
-  }
-  if (alarmed.length > 0) {
-    pushLog(
-      state,
-      `${alarmed[0].name} answers the alarm${alarmed.length > 1 ? ` with ${alarmed.length - 1} more` : ''}: "Halt, lawbreaker!"`,
-      'damage'
-    );
-    state.recentPopups.push({
-      x: alarmed[0].x,
-      y: alarmed[0].y,
-      text: isWardenLike(alarmed[0]) ? 'WARDEN AGGRO!' : 'RALLY!',
-      color: '#f87171',
-    });
-  }
-  return witnesses.length + alarmed.length;
-}
-
-/** The player struck a non-hostile actor: the victim and every witness turn on them. */
-function registerAssault(state: TobGameState, victim: TobActor): void {
-  if (victim.provoked) return;
-  // A beast that drank your water and was struck for it is no victim of a crime, only of a lesson.
-  if ((victim.calmTurns ?? 0) > 0) {
-    provokeActor(state, victim);
-    pushLog(state, `The ${victim.name} remembers what your water was worth, and turns on you.`, 'damage');
-    return;
-  }
-  const scene: CrimeSceneInput = {
-    x: victim.x,
-    y: victim.y,
-    victimFaction: victim.faction,
-    victimId: victim.id,
-    thing: victim.name,
-  };
-  provokeActor(state, victim);
-  pushLog(state, `${victim.name} turns on you!`, 'damage');
-  reportCrime(state, 'assault', scene, true);
-}
-
 /** Phase 13.3: routes kills to handleEnemyDeath (murder) and surviving peaceful victims to registerAssault. */
 function finalizePlayerOffensiveHit(state: TobGameState, victim: TobActor, wasHostileBefore: boolean): void {
   if (victim.hp <= 0) {
@@ -2243,42 +1664,6 @@ export function resolveHostileMentalAttack(
     handleEnemyDeath(state, defender, attacker);
   }
   return { landed: true, reflected: refDmg > 0, damage: dmg, reflectedDamage: refDmg };
-}
-
-/**
- * Theft guard: with witnesses watching, the first attempt only warns (no time passes); the same
- * attempt repeated on the same turn goes through. Returns true when the pickup should stop here.
- */
-function warnBeforeTheft(
-  state: TobGameState,
-  what: string,
-  scene: CrimeSceneInput,
-  ownerLabel: string,
-  retry = 'Take it again to steal it anyway.'
-): boolean {
-  const { witnesses } = findCrimeWitnesses(state, scene);
-  if (witnesses.length === 0) return false;
-  const key = `${state.turn}:${scene.x}:${scene.y}:${what}`;
-  if (state.theftWarnKey === key) return false;
-  state.theftWarnKey = key;
-  pushLog(
-    state,
-    `${/^[a-z]/.test(scene.thing) ? `The ${scene.thing}` : scene.thing} belongs to ${ownerLabel}, and ${witnesses[0].name} is watching. ${retry}`,
-    'damage'
-  );
-  return true;
-}
-
-/**
- * Quirk batch 5: breaking up stolen goods where their owners can see is theft all over again; out of sight it
- * is only a waste. Warns first. Returns true when the act should stop here.
- */
-function judgeStolenBreakup(state: TobGameState, item: TobItem, retry: string): boolean {
-  if (!item.stolenFrom) return false;
-  const scene: CrimeSceneInput = { x: state.player.x, y: state.player.y, victimFaction: item.stolenFrom, thing: item.name };
-  if (warnBeforeTheft(state, `breakup:${item.id}`, scene, getFactionDisplayName(item.stolenFrom, state.sultans), retry)) return true;
-  reportCrime(state, 'theft', scene);
-  return false;
 }
 
 /** Everything a fallen companion wore, carried and had to shoot. Echoes and holograms leave nothing. */
@@ -3241,228 +2626,6 @@ export function performUseAbility(
 }
 
 // ============================================================================
-// Water Ritual & Trading
-// ============================================================================
-export function performWaterRitual(prev: TobGameState, npcId: string): TobGameState {
-  const npcPrev = prev.enemies.find((e) => e.id === npcId);
-  if (!npcPrev || npcPrev.waterRitualDone) return prev;
-  if (npcPrev.bondBroken) {
-    const s = cloneForMutation(prev);
-    pushLog(s, `${npcPrev.name} turns the cup over and lets it run into the sand. They will never pour for you again.`, 'damage');
-    return s;
-  }
-  if (isHostileToPlayer(prev, npcPrev)) {
-    const s = cloneForMutation(prev);
-    pushLog(s, `${npcPrev.name} spits on the ground. There will be no water shared between you.`, 'damage');
-    return s;
-  }
-  if (getPilotBody(prev).oathbreaker) {
-    const s = cloneForMutation(prev);
-    pushLog(
-      s,
-      `${npcPrev.name} covers the cup with a palm: "Your last water-sib is still drying in the sand, Oathbreaker. No one in Tob will drink with you."`,
-      'damage'
-    );
-    return s;
-  }
-
-  const factionKey = (npcPrev.faction === 'player' ? 'merchants' : npcPrev.faction) as Exclude<FactionId, 'player'>;
-  const proto = FACTION_RITUAL_PROTOCOLS[factionKey] || FACTION_RITUAL_PROTOCOLS.merchants;
-
-  if (proto.liquid === 'water') {
-    if (prev.player.waterDrams < 1) {
-      const s = cloneForMutation(prev);
-      pushLog(s, 'You need at least 1 dram of fresh water to share the Water Ritual.', 'water');
-      return s;
-    }
-  } else {
-    const flaskAmt = getCarriedLiquidDrams(prev.player, proto.liquid);
-    if (flaskAmt < 1) {
-      const s = cloneForMutation(prev);
-      pushLog(
-        s,
-        `The ${FACTION_LABELS[factionKey]} observe the ritual in ${proto.liquid} — you need 1 dram of ${proto.liquid} in a vessel.`,
-        'water'
-      );
-      return s;
-    }
-  }
-
-  const state = cloneForMutation(prev);
-  const npc = state.enemies.find((e) => e.id === npcId)!;
-  if (proto.liquid === 'water') {
-    state.player.waterDrams -= 1;
-  } else {
-    drawCarriedLiquid(state, proto.liquid, 1);
-  }
-
-  npc.waterRitualDone = true;
-  npc.waterBonded = true;
-  const socialCheck = resolveMentalContest(state.player, npc, () => nextRand(state));
-  const persuasionBonus = socialCheck.success ? Math.min(40, 10 + Math.max(0, socialCheck.margin) * 5) : 0;
-  const repGain = (state.player.oathbreaker ? 50 : 100) + persuasionBonus;
-  state.factionRep[npc.faction] = (state.factionRep[npc.faction] ?? 0) + repGain;
-  if (persuasionBonus > 0) {
-    pushLog(state, `Your poise impresses ${npc.name} (+${persuasionBonus} persuasion rep).`, 'water');
-  }
-  state.player.maxHp += 2;
-  state.player.hp = Math.min(state.player.maxHp, state.player.hp + 4);
-  state.waterBondCount = (state.waterBondCount ?? 0) + 1;
-  if (state.waterBondCount >= 2) {
-    unlockFourthName(state, `Across shared water-bonds, ${npc.name} pieces together the Fourth Sultan’s override name for you!`, 'water');
-  }
-
-  const ripples: string[] = [];
-  if (npc.isLegendary) {
-    for (const lf of npc.lovedBy ?? []) {
-      state.factionRep[lf] = (state.factionRep[lf] ?? 0) + 75;
-      ripples.push(`+75 ${FACTION_LABELS[lf as Exclude<FactionId, 'player'>] || lf}`);
-    }
-    for (const hf of npc.hatedBy ?? []) {
-      state.factionRep[hf] = (state.factionRep[hf] ?? 0) - 75;
-      ripples.push(`-75 ${FACTION_LABELS[hf as Exclude<FactionId, 'player'>] || hf}`);
-    }
-  }
-
-  pushLog(
-    state,
-    `"${proto.greeting}" You bond with ${npc.name} (+${repGain} ${getFactionDisplayName(npc.faction, state.sultans)} rep, +2 Max HP${ripples.length ? `; ${ripples.join(', ')}` : ''}).`,
-    'water'
-  );
-  state.recentPopups.push({ x: npc.x, y: npc.y, text: 'WATER-SIB', color: '#38bdf8' });
-  state.pendingAudio.push('drink');
-  return state;
-}
-
-/** Price terms between the player and this NPC: Ego, effective faction standing, Water-Sib bond. */
-export function getTradeTerms(state: TobGameState, npc: TobActor): TradeTerms {
-  const effRep = buildEffectiveFactionRep(state.factionRep, state.player, state.sultans);
-  const faction: FactionId = npc.faction === 'player' ? 'merchants' : npc.faction;
-  // Quirk batch 5: speaking through a host, its own kind deal with one of their own, not with the pilgrim.
-  const kin = Boolean(state.domination) && isKinOfHost(state.player, npc);
-  // Quirk batch 7: what they make of the body in front of them, and a telepath hearing their real floor.
-  const seen = (effRep[faction] ?? 0) + getBodyStandingWith(state, faction);
-  return computeTradeTerms(
-    attrMod(getActorEffectiveEgo(state.player)),
-    kin ? Math.max(seen, KIN_TRADE_REP) : seen,
-    Boolean(npc.waterRitualDone),
-    !kin && getPilotBody(state).oathbreaker ? OATHBREAKER_TRADE_PENALTY : 0,
-    pilgrimReadsMinds(state) ? MIND_TRADE_NUDGE : 0
-  );
-}
-
-/**
- * Non-hostile dedicated merchants always barter; any other non-hostile NPC does while carrying
- * something. Provoked or faction-hostile traders refuse outright (Phase 12.3).
- */
-export function canBarterWith(state: TobGameState, npc: TobActor): boolean {
-  if (npc.hp <= 0 || npc.isFollower || npc.isDormantBody) return false;
-  if (npc.provoked || isHostileToPlayer(state, npc)) return false;
-  if (npc.isMerchant) return true;
-  return !isHostileToPlayer(state, npc) && getTradeStock<TobItem>(npc).length > 0;
-}
-
-export function quoteBarterTrade(
-  state: TobGameState,
-  npc: TobActor,
-  buyIds: string[],
-  sellIds: string[]
-): BarterQuote<TobItem> {
-  return computeBarterQuote<TobItem>({
-    stock: getTradeStock<TobItem>(npc),
-    satchel: state.player.inventory.filter((it) => !it.questId && !isKnownStolen(it, npc.faction)),
-    buyIds,
-    sellIds,
-    terms: getTradeTerms(state, npc),
-    playerDrams: state.player.waterDrams,
-    traderDrams: npc.waterDrams ?? 0,
-  });
-}
-
-/**
- * Swaps every staged item and the net water balance in one step, or changes nothing but the log.
- */
-export function performBarterTrade(
-  prev: TobGameState,
-  npcId: string,
-  buyIds: string[],
-  sellIds: string[]
-): TobGameState {
-  if (prev.gameOver) return prev;
-  const npcPrev = prev.enemies.find((e) => e.id === npcId);
-  if (!npcPrev || !canBarterWith(prev, npcPrev)) return prev;
-  const quote = quoteBarterTrade(prev, npcPrev, buyIds, sellIds);
-  if (quote.status === 'empty' || quote.status === 'stale') return prev;
-
-  const state = cloneForMutation(prev);
-  if (quote.status === 'player_short') {
-    pushLog(state, `Not enough fresh water (${quote.net} drams required).`, 'water');
-    return state;
-  }
-  if (quote.status === 'merchant_short') {
-    pushLog(
-      state,
-      `${npcPrev.name} has only ${npcPrev.waterDrams ?? 0} drams and cannot cover ${-quote.net}. Take goods in exchange.`,
-      'water'
-    );
-    return state;
-  }
-
-  const npc = state.enemies.find((e) => e.id === npcId)!;
-  const bought = new Set(quote.buys.map((it) => it.id));
-  const sold = new Set(quote.sells.map((it) => it.id));
-
-  npc.shopStock = npc.shopStock?.filter((it) => !bought.has(it.id));
-  npc.inventory = (npc.inventory ?? []).filter((it) => !bought.has(it.id));
-  for (const bp of npc.bodyParts) {
-    if (bp.equipped && bought.has(bp.equipped.id)) bp.equipped = null;
-  }
-  state.player.inventory = state.player.inventory.filter((it) => !sold.has(it.id));
-
-  const received = quote.sells.map((it) => ({ ...it, x: undefined, y: undefined }));
-  if (npc.isMerchant) npc.shopStock = [...(npc.shopStock ?? []), ...received];
-  else npc.inventory = [...npc.inventory, ...received];
-
-  for (const it of quote.buys) {
-    if (it.kind === 'ammo' && it.ammoKind && it.ammoCount) {
-      const pool = { ...(state.player.ammoPool ?? { arrow: state.player.ammo, slug: 0, cell: 0 }) };
-      pool[it.ammoKind] = (pool[it.ammoKind] ?? 0) + it.ammoCount;
-      state.player.ammoPool = pool;
-      state.player.ammo = pool.arrow + pool.slug + pool.cell;
-    } else {
-      // Poured Cloning Draught twins share item ids with their source.
-      const id = state.player.inventory.some((own) => own.id === it.id) ? `item-${state.nextId++}` : it.id;
-      state.player.inventory.push({ ...it, id, x: undefined, y: undefined });
-    }
-  }
-
-  state.player.waterDrams -= quote.net;
-  npc.waterDrams = (npc.waterDrams ?? 0) + quote.net;
-
-  const soldNames = quote.sells.map((it) => (it.unidentified ? it.unidentifiedName || 'Strange Artifact' : it.name));
-  const boughtNames = quote.buys.map((it) =>
-    it.kind === 'ammo' && it.ammoKind && it.ammoCount ? `${it.ammoCount} ${AMMO_LABELS[it.ammoKind]}` : it.name
-  );
-  const deal =
-    boughtNames.length > 0 && soldNames.length > 0
-      ? `You barter ${soldNames.join(', ')} for ${boughtNames.join(', ')}`
-      : boughtNames.length > 0
-        ? `Purchased ${boughtNames.join(', ')}`
-        : `Sold ${soldNames.join(', ')}`;
-  const balance =
-    quote.net > 0
-      ? `paying ${quote.net} drams of fresh water`
-      : quote.net < 0
-        ? `receiving ${-quote.net} drams of fresh water`
-        : 'an even trade';
-  pushLog(state, `${deal}, ${balance}.`, 'water');
-  state.pendingAudio.push('drink');
-  // A contract's lost thing bought off a stall counts at once, not a turn later.
-  if (quote.buys.some((it) => it.questId)) checkQuestProgress(state);
-  return state;
-}
-
-// ============================================================================
 // Overworld Travel
 // ============================================================================
 /** Per-step odds of getting lost in this biome for the current pilgrim (Phase 12.3). */
@@ -4053,7 +3216,7 @@ export function performCloseDoor(prev: TobGameState): TobGameState {
 }
 
 /** A pursuer spends its turn on a shut door: hands work the latch, claws take it apart. */
-function workDoor(state: TobGameState, actor: TobActor, x: number, y: number): void {
+export function workDoor(state: TobGameState, actor: TobActor, x: number, y: number): void {
   const tile = state.tiles[idxOf(x, y)];
   const noticed = state.visible[idxOf(x, y)] === 1;
   const who = state.visible[idxOf(actor.x, actor.y)] === 1 ? `The ${actor.name}` : 'Something';
@@ -10913,133 +10076,6 @@ export function performCraftTinkerItem(prev: TobGameState, recipeId: TinkerRecip
   return state;
 }
 
-export interface NpcProfile {
-  quote: string;
-  serviceLabel?: string;
-  serviceCost?: number;
-}
-
-export function getNpcProfile(npc: TobActor): NpcProfile {
-  const service: NpcServiceKind | undefined =
-    npc.npcService ??
-    (npc.name === 'Elder Mehmed'
-      ? 'purgation'
-      : npc.name === 'Tinker-Adept Yael'
-        ? 'tinker'
-        : undefined);
-
-  if (service === 'purgation') {
-    const label = npc.name === 'Elder Mehmed' ? 'Cistern Purgation' : 'Purge & Heal';
-    return {
-      quote:
-        npc.npcQuote ||
-        "The cistern keeps our blood cool and the salt keeps the Sultans' ghosts quiet. Live and drink, pilgrim.",
-      serviceLabel: npc.waterRitualDone ? `${label} (Free)` : `${label} (6$)`,
-      serviceCost: npc.waterRitualDone ? 0 : 6,
-    };
-  }
-  if (service === 'tinker') {
-    return {
-      quote:
-        npc.npcQuote ||
-        'Bring me dead chrome and unlabelled relics. Half the things down there bite if you press the wrong stud.',
-      serviceLabel: npc.waterRitualDone ? 'Identify All / +3 Bits (Free / 8$)' : 'Identify All (5$)',
-      serviceCost: npc.waterRitualDone ? 0 : 5,
-    };
-  }
-  if (npc.npcQuote) {
-    return { quote: npc.npcQuote };
-  }
-  if (npc.name === 'Dromader Water-Keeper') {
-    return {
-      quote: 'Fresh drams only — no brackish well-slop. My caravan pulls steel straight off the salt flats.',
-    };
-  }
-  if (npc.name === 'Cistern Factor') {
-    return {
-      quote: 'Munitions, injectors, and recoilers. Keep your cells topped off before you take the stairs down.',
-    };
-  }
-  return {
-    quote: 'Water is coin in the strata. Trade fair and keep your skin intact.',
-  };
-}
-
-export function performNpcService(prev: TobGameState, npcId: string): TobGameState {
-  if (prev.gameOver) return prev;
-  const npcPrev = prev.enemies.find((e) => e.id === npcId);
-  if (!npcPrev) return prev;
-
-  const service: NpcServiceKind | undefined =
-    npcPrev.npcService ??
-    (npcPrev.name === 'Elder Mehmed'
-      ? 'purgation'
-      : npcPrev.name === 'Tinker-Adept Yael'
-        ? 'tinker'
-        : undefined);
-  if (!service) return prev;
-
-  const state = cloneForMutation(prev);
-  if (npcPrev.provoked || isHostileToPlayer(prev, npcPrev)) {
-    pushLog(state, `${npcPrev.name} will not lift a finger for you.`, 'damage');
-    return state;
-  }
-
-  if (service === 'purgation') {
-    const cost = npcPrev.waterRitualDone ? 0 : 6;
-    if (state.player.waterDrams < cost) {
-      pushLog(state, `${npcPrev.name} asks for ${cost} drams of fresh water (or share the Water Ritual first).`, 'water');
-      return state;
-    }
-    state.player.waterDrams -= cost;
-    state.player.hp = state.player.maxHp;
-    state.player.glotrot = false;
-    state.player.glowcrust = false;
-    state.player.poisonTurns = 0;
-    state.player.bleedTurns = 0;
-    state.player.burnTurns = 0;
-    state.player.freezeTurns = 0;
-    state.player.temp = 25;
-    pushLog(
-      state,
-      `${npcPrev.name} washes your wounds with pure water — full HP restored and all maladies purged!`,
-      'water'
-    );
-    state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'PURIFIED', color: '#38bdf8' });
-    state.pendingAudio.push('drink');
-    return state;
-  }
-
-  if (service === 'tinker') {
-    const unidCount = state.player.inventory.filter((i) => i.unidentified).length;
-    if (unidCount > 0) {
-      const cost = npcPrev.waterRitualDone ? 0 : 5;
-      if (state.player.waterDrams < cost) {
-        pushLog(state, `${npcPrev.name} charges ${cost} drams to calibrate and identify your artifacts (free after Water Ritual).`, 'water');
-        return state;
-      }
-      state.player.waterDrams -= cost;
-      state.player.inventory = state.player.inventory.map((i) => (i.unidentified ? { ...i, unidentified: false } : i));
-      pushLog(state, `${npcPrev.name} identifies all ${unidCount} mysterious artifact${unidCount > 1 ? 's' : ''} in your satchel!`, 'system');
-      state.pendingAudio.push('mutation');
-      return state;
-    }
-
-    const bitsCost = 8;
-    if (state.player.waterDrams < bitsCost) {
-      pushLog(state, `All carried gear is already identified. Bring 8 drams if you want ${npcPrev.name} to sell +3 Tinker Bits.`, 'info');
-      return state;
-    }
-    state.player.waterDrams -= bitsCost;
-    state.player.bits = (state.player.bits ?? 0) + 3;
-    pushLog(state, `${npcPrev.name} swaps 8 drams for +3 salvaged Tinker Bits (Total: ${state.player.bits}).`, 'loot');
-    state.pendingAudio.push('pickup');
-    return state;
-  }
-
-  return prev;
-}
-
 // ============================================================================
 // Phase 3.1: Roleplay Checkpoints, Chimera Limbs & Unstable Genome Helpers
 // ============================================================================
@@ -11166,339 +10202,6 @@ function triggerUnstableGenomeMutation(state: TobGameState): void {
   }
   state.recentPopups.push({ x: state.player.x, y: state.player.y, text: `UNSTABLE: ${def.name.toUpperCase()}`, color: '#f0abfc' });
   state.pendingAudio.push('mutation');
-}
-
-export function performRitualShareLore(prev: TobGameState, npcId: string): TobGameState {
-  if (prev.gameOver) return prev;
-  const npcPrev = prev.enemies.find((e) => e.id === npcId);
-  if (!npcPrev || !npcPrev.waterRitualDone || npcPrev.ritualLoreTraded || isHostileToPlayer(prev, npcPrev)) return prev;
-  if (prev.discoveredLoreIds.length === 0) {
-    const s = cloneForMutation(prev);
-    pushLog(s, 'You have no discovered Sultan lore to share yet. Inspect a Sultan Shrine first.', 'info');
-    return s;
-  }
-
-  const state = cloneForMutation(prev);
-  const npc = state.enemies.find((e) => e.id === npcId)!;
-  npc.ritualLoreTraded = true;
-  state.factionRep[npc.faction] = (state.factionRep[npc.faction] ?? 0) + 75;
-  pushLog(
-    state,
-    `You share whispered Sultan history with ${npc.name} (+75 ${getFactionDisplayName(npc.faction, state.sultans)} rep).`,
-    'water'
-  );
-  state.pendingAudio.push('pickup');
-  return state;
-}
-
-/** What this water-sibling would whisper next (their own cult's Sultan first), or null once all is known. Pure. */
-export function getNextSecretFrom(state: TobGameState, npc: TobActor) {
-  // Act III: while the Sump asks who signed the lease, the lease's own lines come first, and once every older
-  // secret is told the Sultans' favours follow.
-  const act3 = Boolean(getAct3Quest(state));
-  const lease = act3 ? getNextLaterDeed(state, npc, 'lease') : null;
-  if (lease) return lease;
-  const next = getNextSecret(state.sultans, state.discoveredLoreIds, npc.faction, (sul) => getSultanSecretsIn(state, sul));
-  return next ?? (act3 ? getNextLaterDeed(state, npc, 'favour') : null);
-}
-
-export function performRitualBuySecret(prev: TobGameState, npcId: string): TobGameState {
-  if (prev.gameOver) return prev;
-  const npcPrev = prev.enemies.find((e) => e.id === npcId);
-  if (!npcPrev || !npcPrev.waterRitualDone || isHostileToPlayer(prev, npcPrev)) return prev;
-  const rep = prev.factionRep[npcPrev.faction] ?? 0;
-  if (rep < 50) {
-    const s = cloneForMutation(prev);
-    pushLog(s, 'Need at least +50 faction reputation to trade for a Sultan secret.', 'info');
-    return s;
-  }
-
-  const state = cloneForMutation(prev);
-  const unseen = getNextSecretFrom(state, npcPrev);
-  if (!unseen) {
-    pushLog(state, 'You already know every secret the Sultans left behind.', 'info');
-    return state;
-  }
-
-  state.factionRep[npcPrev.faction] = rep - 50;
-  state.discoveredLoreIds = [...state.discoveredLoreIds, unseen.key];
-  state.player.xp += 20;
-  pushLog(state, `${npcPrev.name} whispers a secret (-50 rep, +20 XP): ${unseen.text}`, 'mutation');
-  // The tomb secret is a map: it charts the Sultan's site, as a shrine would.
-  if (unseen.kind === 'tomb') revealHistoricSiteForSultan(state, unseen.sultanIdx);
-  settleLevelUps(state);
-  state.pendingAudio.push('mutation');
-  return state;
-}
-
-/** Whether the Fourth Name is for sale from this water-sibling, and if not, why not (null = they will sell). */
-export function getFourthNameRefusal(state: TobGameState, npc: TobActor): string | null {
-  const act2 = state.quests?.find((q) => q.kind === 'act2' && !q.completed);
-  if (!act2 || act2.progress !== ACT2_STEP.NAME || state.fourthNameKnown) return 'Not now';
-  if (!npc.waterRitualDone && !isHostKin(state, npc)) return 'Not now';
-  if (getSellerStanding(state, npc) < FOURTH_NAME_PRICE.sellerRep) return `Needs ${FOURTH_NAME_PRICE.sellerRep} rep`;
-  if (getPilotBody(state).waterDrams < FOURTH_NAME_PRICE.drams) return `Needs ${FOURTH_NAME_PRICE.drams} drams`;
-  return null;
-}
-
-/**
- * Quirk batch 6: the pilgrim wears a host of this person's own kind (a warden among townsfolk). They answer
- * the host's face: a seller of the Fourth Name sells to one of their own, water-bond or no. Render-safe.
- */
-export function isHostKin(state: TobGameState, npc: TobActor): boolean {
-  return Boolean(state.domination) && isKinOfHost(state.player, npc);
-}
-
-/** The standing a seller weighs: the pilgrim's, or kin standing for a host of their own kind. */
-function getSellerStanding(state: TobGameState, npc: TobActor): number {
-  const rep = (state.factionRep[npc.faction] ?? 0) + getBodyStandingWith(state, npc.faction);
-  return isHostKin(state, npc) ? Math.max(rep, KIN_TRADE_REP) : rep;
-}
-
-/**
- * The third path to the Fourth Name: buy it from someone you share water with. It costs drams and the
- * Zealots' standing (the name is theirs to keep sealed, and they hear of the sale), not the seller's.
- */
-export function performRitualBuyFourthName(prev: TobGameState, npcId: string): TobGameState {
-  if (prev.gameOver) return prev;
-  const npcPrev = prev.enemies.find((e) => e.id === npcId);
-  if (!npcPrev || (!npcPrev.waterRitualDone && !isHostKin(prev, npcPrev)) || isHostileToPlayer(prev, npcPrev)) return prev;
-  const refusal = getFourthNameRefusal(prev, npcPrev);
-  if (refusal) {
-    const s = cloneForMutation(prev);
-    pushLog(s, `${npcPrev.name} will not part with that name. (${refusal}.)`, 'info');
-    return s;
-  }
-  const state = cloneForMutation(prev);
-  // Bought through a host's face, the water is still the pilgrim's own.
-  getPilotBody(state).waterDrams -= FOURTH_NAME_PRICE.drams;
-  state.factionRep.zealots = (state.factionRep.zealots ?? 0) - FOURTH_NAME_PRICE.zealotRep;
-  pushLog(
-    state,
-    `You pour out ${FOURTH_NAME_PRICE.drams} drams, and ${npcPrev.name} leans close. Somewhere, the Zealots of the Spire hear it spoken (-${FOURTH_NAME_PRICE.zealotRep} Zealot rep).`,
-    'water'
-  );
-  unlockFourthName(state, `${npcPrev.name} whispers the Fourth Sultan’s suppressed override name!`, 'bought');
-  state.pendingAudio.push('mutation');
-  return state;
-}
-
-/** Deeds a trial counts, done anywhere in the run (the trial counts from its baseline). */
-export function getArtDeedCount(state: TobGameState, q: Pick<TobQuest, 'artId' | 'homeX' | 'homeY'>): number {
-  const art = getArt(q.artId ?? '');
-  if (!art) return 0;
-  const done = state.quests.filter((x) => x.contract && x.completed);
-  switch (art.trial.deed) {
-    case 'town_contracts':
-      return done.filter((x) => x.homeX === q.homeX && x.homeY === q.homeY).length;
-    case 'deliveries':
-      return done.filter((x) => x.kind === 'deliver').length;
-    case 'water_bonds':
-      return state.waterBondCount ?? 0;
-    case 'feud_aid':
-      return Object.values(state.feudAid ?? {}).reduce((a, b) => a + b, 0);
-  }
-}
-
-export interface ArtOffer {
-  art: ArtDef;
-  /** ask: set the trial; trial: under way; learn: trial done, can be taught; known: already taught. */
-  status: 'ask' | 'trial' | 'learn' | 'known';
-  /** Why it cannot be chosen now, or null. */
-  bar: string | null;
-  trial?: TobQuest;
-}
-
-/** The arts this person teaches and where the pilgrim stands with each. Render-safe: no RNG, no `nextId`. */
-export function getArtOffersFrom(state: TobGameState, npc: TobActor): ArtOffer[] {
-  if (state.viewMode !== 'local' || state.depth !== 0) return [];
-  const town = state.overworld[owIdxOf(state.owX, state.owY)];
-  if (town?.biome !== 'settlement') return [];
-  const arts = getArtsTaughtBy(resolveSettlementId(town), npc.name, isTownElder(state, npc));
-  return arts.map((art) => {
-    if (hasArt(state.player, art.id)) return { art, status: 'known', bar: 'You know it' };
-    const trial = state.quests.find((q) => q.kind === 'trial' && q.artId === art.id);
-    const standingBar = getArtStandingBar(art, withBodyStanding(state, state.factionRep), (f) => getFactionDisplayName(f, state.sultans));
-    const notSib = !npc.waterRitualDone ? 'Share water first' : isHostileToPlayer(state, npc) ? 'They will not teach you' : null;
-    if (!trial) return { art, status: 'ask', bar: notSib ?? standingBar };
-    if (!trial.completed) return { art, status: 'trial', bar: `Trial ${trial.progress}/${trial.targetCount}`, trial };
-    const cannotPay = (state.factionRep[npc.faction] ?? 0) < art.price ? `Needs ${art.price} rep` : null;
-    return { art, status: 'learn', bar: notSib ?? standingBar ?? cannotPay, trial };
-  });
-}
-
-/** A master sets the trial for their art. */
-export function performAskForTrial(prev: TobGameState, npcId: string, artId: ArtId): TobGameState {
-  if (prev.gameOver) return prev;
-  const npcPrev = prev.enemies.find((e) => e.id === npcId);
-  const offer = npcPrev ? getArtOffersFrom(prev, npcPrev).find((o) => o.art.id === artId) : undefined;
-  if (!npcPrev || !offer || offer.status !== 'ask' || offer.bar) return prev;
-  const state = cloneForMutation(prev);
-  const npc = state.enemies.find((e) => e.id === npcId)!;
-  const { art } = offer;
-  const base: Pick<TobQuest, 'artId' | 'homeX' | 'homeY'> = { artId: art.id, homeX: state.owX, homeY: state.owY };
-  state.quests = [
-    ...state.quests,
-    {
-      id: `trial-${art.id}`,
-      title: `Trial: ${art.name}`,
-      giver: npc.name,
-      description: art.trial.ask,
-      kind: 'trial',
-      artId: art.id,
-      targetCount: art.trial.count,
-      progress: 0,
-      baseline: getArtDeedCount(state, base),
-      rewardDrams: 0,
-      rewardXp: 100,
-      rewardRep: 0,
-      completed: false,
-      homeX: state.owX,
-      homeY: state.owY,
-    } as TobQuest,
-  ];
-  npc.npcQuote = `${art.quote} ${art.trial.ask}`;
-  pushLog(state, `${npc.name} sets you a trial before teaching ${art.name}: ${art.trial.ask}`, 'mutation');
-  return state;
-}
-
-/** A master teaches their art, once the trial is done. Paid in their people's standing. */
-export function performLearnArt(prev: TobGameState, npcId: string, artId: ArtId): TobGameState {
-  if (prev.gameOver) return prev;
-  const npcPrev = prev.enemies.find((e) => e.id === npcId);
-  const offer = npcPrev ? getArtOffersFrom(prev, npcPrev).find((o) => o.art.id === artId) : undefined;
-  if (!npcPrev || !offer || offer.status !== 'learn' || offer.bar) return prev;
-  const state = cloneForMutation(prev);
-  const { art } = offer;
-  state.factionRep[npcPrev.faction] = (state.factionRep[npcPrev.faction] ?? 0) - art.price;
-  state.player.arts = [...(state.player.arts ?? []), art.id];
-  if (art.id === 'stanching') {
-    state.player.maxHp += 10;
-    state.player.hp += 10;
-  }
-  pushLog(state, `${npcPrev.name} teaches you ${art.name}. ${art.rule} (-${art.price} standing)`, 'mutation');
-  state.recentPopups.push({ x: state.player.x, y: state.player.y, text: `ART: ${art.name.toUpperCase()}`, color: '#fde047' });
-  state.pendingAudio.push('mutation');
-  return state;
-}
-
-/** Who this water-sib is as a teacher (tobTeaching). */
-function getTeacher(state: TobGameState, npc: TobActor): Teacher {
-  return {
-    id: npc.id,
-    faction: (npc.faction === 'player' ? 'merchants' : npc.faction) as NonPlayerFactionId,
-    isElder: isTownElder(state, npc),
-    isLegendary: npc.isLegendary,
-    service: npc.npcService ?? (npc.name === 'Elder Mehmed' ? 'purgation' : npc.name === 'Tinker-Adept Yael' ? 'tinker' : undefined),
-    specialty: npc.isMerchant ? npc.merchantSpecialty : undefined,
-  };
-}
-
-let teachSchematicsCache: TeachSchematic[] | null = null;
-/** Every weapon and armour that can be taught as a schematic. */
-function getTeachSchematics(): TeachSchematic[] {
-  if (!teachSchematicsCache) {
-    teachSchematicsCache = ITEM_TEMPLATES.filter((t) => t.kind === 'weapon' || t.kind === 'armor').map((t) => ({
-      name: t.name,
-      kind: t.kind as 'weapon' | 'armor',
-      slot: t.slot,
-      weaponClass: t.weaponClass,
-      isRanged: t.isRanged,
-      tier: getBlueprintCost(t.valueDrams).tier,
-    }));
-  }
-  return teachSchematicsCache;
-}
-
-/**
- * What a water-sib can teach the pilgrim now (tobTeaching). Runs on every render of the talk card: no RNG,
- * no `nextId`. Empty unless the water is shared and they are not hostile.
- */
-export function getLessonsFrom(state: TobGameState, npc: TobActor): Lesson[] {
-  if (!npc.waterRitualDone || isHostileToPlayer(state, npc)) return [];
-  return getCurriculum(
-    state.seed,
-    getTeacher(state, npc),
-    Object.values(SKILL_DEFS),
-    state.player.skills ?? [],
-    getTeachSchematics(),
-    getLearnedBlueprints(state.player).map((bp) => bp.name)
-  );
-}
-
-/** How this water-sib's lessons are described on the talk card. */
-export function getTeachLineFor(state: TobGameState, npc: TobActor): string {
-  return getTeachLine(getTeacher(state, npc));
-}
-
-/** A lesson from a water-sib, paid in their faction's standing: a skill or a schematic. */
-function learnFrom(prev: TobGameState, npcId: string, kind: Lesson['kind'], lessonId: string): TobGameState {
-  if (prev.gameOver) return prev;
-  const npcPrev = prev.enemies.find((e) => e.id === npcId);
-  if (!npcPrev) return prev;
-  const lesson = getLessonsFrom(prev, npcPrev).find((l) => l.kind === kind && l.id === lessonId);
-  if (!lesson) return prev;
-  const rep = prev.factionRep[npcPrev.faction] ?? 0;
-  if (rep < lesson.price) {
-    const s = cloneForMutation(prev);
-    pushLog(s, `${npcPrev.name} will teach ${lesson.name} to a closer friend of their kind (needs +${lesson.price} standing).`, 'info');
-    return s;
-  }
-  const state = cloneForMutation(prev);
-  state.factionRep[npcPrev.faction] = rep - lesson.price;
-  if (kind === 'skill') grantSkill(state.player, lessonId as SkillId);
-  else state.player.learnedBlueprints = [...(state.player.learnedBlueprints ?? []), lessonId];
-  pushLog(
-    state,
-    kind === 'skill'
-      ? `${npcPrev.name} teaches you ${lesson.name} through the water-bond (-${lesson.price} standing).`
-      : `${npcPrev.name} shows you how a ${lesson.name} is made: the schematic is yours (-${lesson.price} standing).`,
-    'mutation'
-  );
-  state.recentPopups.push({ x: state.player.x, y: state.player.y, text: `LEARNED: ${lesson.name.toUpperCase()}`, color: '#fde047' });
-  state.pendingAudio.push('mutation');
-  return state;
-}
-
-export function performRitualLearnSkill(prev: TobGameState, npcId: string, skillId: SkillId): TobGameState {
-  return learnFrom(prev, npcId, 'skill', skillId);
-}
-
-export function performRitualLearnSchematic(prev: TobGameState, npcId: string, templateName: string): TobGameState {
-  return learnFrom(prev, npcId, 'schematic', templateName);
-}
-
-export function performRitualRecruit(prev: TobGameState, npcId: string): TobGameState {
-  if (prev.gameOver) return prev;
-  const npcPrev = prev.enemies.find((e) => e.id === npcId);
-  if (!npcPrev || !npcPrev.waterRitualDone || npcPrev.isMerchant || npcPrev.isFollower || npcPrev.isBoss) return prev;
-  if (isHostileToPlayer(prev, npcPrev)) return prev;
-  if (npcPrev.animated?.rooted) {
-    const s = cloneForMutation(prev);
-    pushLog(s, `${npcPrev.name} would walk with you if it could. It cannot: it is rooted where it woke.`, 'info');
-    return s;
-  }
-
-  const rep = prev.factionRep[npcPrev.faction] ?? 0;
-  const cost = getRitualRecruitCost(prev.player, npcPrev);
-  if (rep < cost) {
-    const s = cloneForMutation(prev);
-    pushLog(s, `Need at least +${cost} faction reputation to invite ${npcPrev.name} into your retinue.`, 'info');
-    return s;
-  }
-
-  const state = cloneForMutation(prev);
-  const npc = state.enemies.find((e) => e.id === npcId)!;
-  state.factionRep[npc.faction] = rep - cost;
-  noteQuarrySpared(state, npc);
-  npc.isFollower = true;
-  npc.faction = 'player';
-  state.activeTradeNpcId = null;
-  state.activeTalkNpcId = null;
-  pushLog(state, `${npc.name} swears the road-oath and joins your retinue (-${cost} rep)! Press ' to see to their gear.`, 'water');
-  state.recentPopups.push({ x: npc.x, y: npc.y, text: 'JOINED RETINUE', color: '#38bdf8' });
-  state.pendingAudio.push('mutation');
-  return state;
 }
 
 // Phase 24B: 1-to-1 Surface Overworld Edge-Stepping

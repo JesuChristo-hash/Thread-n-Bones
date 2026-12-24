@@ -30,7 +30,7 @@ import {
 } from '../tobReactions';
 import { type SultanSecret, getSecretSalt, getSultanSecrets } from '../tobSecrets';
 import { POCKETLESS, dealArchiveRubbings, hashText as hashStealth } from '../tobStealth';
-import { advanceScheduler, getPilotBody, isInSettlementTown, provokeActor } from '../../tobEngine';
+import { advanceScheduler, getPilotBody } from '../../tobEngine';
 import type {
   CyberneticId,
   OverworldBiome,
@@ -59,6 +59,7 @@ import { getActorEffectiveEgo, getActorEffectiveInt, getActorEffectiveWil } from
 import { getReachableFloor } from './joinery';
 import { checkQuestProgress, getMainQuest, getSultanTombDepth, isItemInWorld, isTownElder } from './quests';
 import { isCherub } from './bosses';
+import { isInSettlementTown, provokeActor } from './towns';
 
 // ============================================================================
 // Tier 4: Procedural Sultan History, Shrines, Engraved Relics, & Quests

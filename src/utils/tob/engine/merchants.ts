@@ -17,7 +17,6 @@ import {
 import { SHUN_LINE } from '../tobSump';
 import { MERCHANT_RESTOCK_TURNS, getTradeBuyPrice } from '../tobTrade';
 import { MERCHANT_SPECIALTY_TAG_BOOSTS, type MerchantSpecialty } from '../tobVillages';
-import { canBarterWith, getTradeTerms, isInSettlementTown } from '../../tobEngine';
 import type { TobActor, TobGameState, TobItem } from './model';
 import { nextRand, owIdxOf, pickOne, pushLog } from './core';
 import { ITEM_TEMPLATES } from './itemTemplates';
@@ -25,6 +24,8 @@ import { buildBodyParts, getActorAV, getMissileAmmoKind, getShotsLeft, hasCybern
 import { createItemFromTemplate, pickWeightedItemTemplate } from './items';
 import { createCodexItem } from './sultans';
 import { isShunnedByTowns } from './act3';
+import { isInSettlementTown } from './towns';
+import { canBarterWith, getTradeTerms } from './trade';
 
 function buildCaravanStock(
   state: TobGameState,
