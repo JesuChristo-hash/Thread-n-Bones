@@ -43,3 +43,12 @@ These files are one engine, cut up by subject. Everything outside this folder im
 | `chargen.ts` | Character creation: callings, castes, defects, costs and presets. |
 | `newGame.ts` | CreateInitialTobState: a new run from a seed and a build. |
 | `sultans.ts` | Sultans, relics, shrines, codices and secrets, and how people take to your body. |
+
+## Quests
+
+| File | What it holds |
+| --- | --- |
+| `quests.ts` | The main quest and Act II: steps, elders, places, markers, checkQuestProgress. |
+| `contracts.ts` | Paid work: offers, hunts, parcels, fences. |
+| `errand.ts` | The first errand. |
+| `containers.ts` | Containers: furnishing, opening, taking and storing. |

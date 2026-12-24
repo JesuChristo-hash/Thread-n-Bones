@@ -41,17 +41,12 @@ import {
   resolveSettlementId,
 } from '../tobVillages';
 import {
-  furnishHomes,
   furnishSumpStratum,
-  getErrandHere,
   getSpawnDepth,
-  getSultanTombDepth,
-  getSultanTombRank,
   getSumpStratumHere,
   getThreatRating,
   isEvicted,
   isFloodRun,
-  placeErrandItem,
   spawnSultanVaultBoss,
 } from '../../tobEngine';
 import type { IngredientKind, LandmarkId, OverworldBiome, TileCell, TobActor, TobGameState, TobItem } from './model';
@@ -80,6 +75,9 @@ import { getReachableFloor } from './joinery';
 import { applyLandmarkAndAbyssHooks, getSetPieceFrame } from './setPieces';
 import { applyEndingToFreshZone } from './worldgen';
 import { createCodexItem, createSultanRelic, isFloorRelicFree, revealHistoricSiteForSultan } from './sultans';
+import { getSultanTombDepth, getSultanTombRank } from './quests';
+import { getErrandHere, placeErrandItem } from './errand';
+import { furnishHomes } from './containers';
 
 /** One template creature, physically kitted out. Shared by stratum population and road encounters. */
 export function buildTemplateEnemy(state: TobGameState, tpl: EnemyTemplate, x: number, y: number, depthScale: number): TobActor {

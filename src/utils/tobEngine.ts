@@ -51,10 +51,7 @@ import {
   WATER_CALM_TURNS,
   WATER_INDIFFERENT,
   WATER_INSULT_REP,
-  getFencePrice,
-  isFenceNever,
   isKnownStolen,
-  pickTownFence,
   survivesAcid,
 } from './tob/tobCollisions';
 import {
@@ -134,13 +131,12 @@ import { getCounterSignatory, getKnownLeaseFragments, getLaterDeeds } from './to
 import type { ShotStyle } from './tob/tobEffects';
 import { canPierceForceBubble, isChromePyramid } from './tob/tobEndgame';
 import { type EpitaphInput, buildAscensionEpitaph } from './tob/tobEndings';
-import { FIRST_ERRANDS, compassWord } from './tob/tobErrand';
+import { compassWord } from './tob/tobErrand';
 import {
   ALL_NON_PLAYER_FACTIONS,
   FACTION_LABELS,
   FACTION_RITUAL_PROTOCOLS,
   type FactionId,
-  GRUDGE_FADE_PER_DAY,
   type NonPlayerFactionId,
   areActorsHostile,
   fadeFactionGrudges,
@@ -240,40 +236,7 @@ import {
 } from './tob/tobMutations';
 import { isSiteCharted } from './tob/tobOverworldArt';
 import { type GridPoint, findHazardAwarePath } from './tob/tobPathfinding';
-import {
-  ACT2_QUEST_ID,
-  ACT2_QUEST_TITLE,
-  ACT2_STEP,
-  ACT2_WORDS,
-  CONTRACT_ABANDON_REP,
-  CONTRACT_OFFER_TURNS,
-  CONTRACT_REP,
-  type ContractDraft,
-  type ContractPlace,
-  FOURTH_NAME_PRICE,
-  MAIN_NAMES_DRAMS,
-  MAIN_NAMES_XP,
-  MAIN_QUEST_ID,
-  MAIN_QUEST_TITLE,
-  MAIN_REWARD_DRAMS,
-  MAIN_REWARD_XP,
-  MAIN_STEP,
-  MAIN_WORDS,
-  MAX_OPEN_CONTRACTS,
-  NAMES_NEEDED,
-  NAME_AV_LOSS,
-  NAME_HP_LOSS,
-  PARCEL_CONTENTS,
-  PARCEL_OPENED_SUFFIX,
-  type PylonEnding,
-  describeAct2Step,
-  describeMainStep,
-  describeTownGrudge,
-  describeWay,
-  draftContract,
-  getContractReach,
-  getContractTier,
-} from './tob/tobQuests';
+import { ACT2_QUEST_ID, ACT2_STEP, FOURTH_NAME_PRICE, type PylonEnding, describeTownGrudge } from './tob/tobQuests';
 import { MIND_TRADE_NUDGE, SLATE_DECODE_INT, SLATE_NOTE_INT, readsMinds } from './tob/tobReactions';
 import {
   RUST_CHANCE,
@@ -289,7 +252,6 @@ import {
   CONDUIT_REAP_FACTOR,
   EYELESS,
   FIGHT_NOISE,
-  LID_NOISE,
   LIFT_NOISE,
   OOZE_REACH_BURN,
   OOZE_REACH_RUST,
@@ -429,7 +391,7 @@ import {
   computeTradeTerms,
   getTradeStock,
 } from './tob/tobTrade';
-import { type NpcServiceKind, getSettlementBlueprint, resolveSettlementId } from './tob/tobVillages';
+import { type NpcServiceKind, resolveSettlementId } from './tob/tobVillages';
 import {
   type CompressedZoneRecord,
   compressZoneRecord,
@@ -453,7 +415,6 @@ import type {
   CachedZone,
   ContainerOwner,
   CyberneticId,
-  LandmarkId,
   LogTone,
   LongBladeStance,
   MealBuffId,
@@ -463,7 +424,6 @@ import type {
   OverworldTile,
   RoadOffer,
   SkillId,
-  SultanRecord,
   SumpState,
   TileCell,
   TileFeature,
@@ -582,7 +542,7 @@ import {
   updateHeldItem,
 } from './tob/engine/stats';
 import { createItemFromTemplate, pickWeightedItemTemplate } from './tob/engine/items';
-import { createBrinefatLamp, createMerchantActor, restockMerchantIfDue, sellsProduce } from './tob/engine/merchants';
+import { createMerchantActor, restockMerchantIfDue } from './tob/engine/merchants';
 import {
   HARVEST_DEFS,
   announceFeud,
@@ -624,6 +584,30 @@ import {
   unlockFourthName,
   withBodyStanding,
 } from './tob/engine/sultans';
+import {
+  BODY_TEMP_MAX,
+  BODY_TEMP_MIN,
+  checkQuestProgress,
+  getQuestInterest,
+  getQuestMarkers,
+  getTownGrudgeDays,
+  isItemInWorld,
+  isTownElder,
+  migrateQuests,
+  noteSoundingByMind,
+  seatNewElder,
+  talkToQuestFolk,
+  updateQuest,
+} from './tob/engine/quests';
+import { getOpenContracts, noteQuarryKill, noteQuarryLostToWild, noteQuarrySpared } from './tob/engine/contracts';
+import {
+  getZoneKeyHere,
+  isContainerForbidden,
+  isStoreGuarded,
+  openDungeonContainer,
+  receiveItem,
+  spillStore,
+} from './tob/engine/containers';
 export type { CrimeKind, CrimeRecord } from './tob/tobCrime';
 export type { FactionId, NonPlayerFactionId, RitualProtocol } from './tob/tobFactions';
 export {
@@ -895,1484 +879,50 @@ export {
   pickDeepSumpTile,
   pilgrimReadsMinds,
 } from './tob/engine/sultans';
-
-function getOpenErrand(state: TobGameState): TobQuest | undefined {
-  return (state.quests ?? []).find((q) => q.kind === 'errand' && !q.completed);
-}
-
-/** The open errand, while its item still waits in this very stratum: the first one under its town's centre. */
-export function getErrandHere(state: TobGameState): TobQuest | undefined {
-  const q = getOpenErrand(state);
-  if (!q || q.progress >= 2 || state.depth !== 1 || q.homeX !== state.owX || q.homeY !== state.owY) return undefined;
-  return (state.subX ?? 1) === 1 && (state.subY ?? 1) === 1 ? q : undefined;
-}
-
-/** Leaves the first errand's item a fair walk from the stair. */
-export function placeErrandItem(state: TobGameState, spawn: { x: number; y: number }, occupied: Set<number>): void {
-  const q = getErrandHere(state);
-  if (!q?.settlementId) return;
-  const spots = getReachableFloor(state, spawn, occupied);
-  if (spots.length === 0) return;
-  // Breadth-first order is walking distance, so this lands well away from the stair.
-  const at = spots[Math.floor((spots.length - 1) * 0.8)];
-  const def = FIRST_ERRANDS[q.settlementId];
-  state.groundItems.push({
-    id: `item-${state.nextId++}`,
-    name: def.itemName,
-    kind: 'relic',
-    glyph: '*',
-    color: '#5eead4',
-    valueDrams: 0,
-    weight: 1,
-    questId: q.id,
-    description: def.itemDescription,
-    x: at % MAP_W,
-    y: Math.floor(at / MAP_W),
-  });
-}
-
-/** The starting town's elder wants a word. Nothing happens if the pilgrim wakes somewhere without one. */
-export function offerFirstErrand(state: TobGameState): void {
-  const giver =
-    state.enemies.find((e) => e.id.startsWith('mayor-')) ??
-    state.enemies.find((e) => e.isMerchant && e.npcService === 'purgation');
-  const town = state.overworld[owIdxOf(state.owX, state.owY)];
-  if (!giver || town?.biome !== 'settlement') return;
-  const settlementId = resolveSettlementId(town);
-  const def = FIRST_ERRANDS[settlementId];
-  const way = compassWord(giver.x - state.player.x, giver.y - state.player.y);
-  const steps = [
-    `${giver.name} wants a word. Look ${way} of where you arrived in ${town.name}, and bump into them to talk.`,
-    `Take the stair down (>) from ${town.name} and search the first stratum for the ${def.itemName}.`,
-    `You have the ${def.itemName}. Carry it back to ${giver.name} in ${town.name}.`,
-    `${giver.name} has the ${def.itemName} back.`,
-  ];
-  state.quests = [
-    {
-      id: 'errand-first',
-      title: def.title,
-      giver: giver.name,
-      description: steps[0],
-      kind: 'errand',
-      steps,
-      homeX: state.owX,
-      homeY: state.owY,
-      settlementId,
-      targetCount: 3,
-      progress: 0,
-      rewardDrams: 30,
-      rewardXp: 120,
-      completed: false,
-    },
-    ...state.quests,
-  ];
-  pushLog(state, `${giver.name}, ${way} of you, is asking after a pair of willing hands. (J for your journal)`, 'loot');
-}
-
-/** Talking to an errand's giver moves it along. Their words land in npcQuote, where the talk window shows them. */
-function talkToErrandGiver(state: TobGameState, npc: TobActor): boolean {
-  const q = getOpenErrand(state);
-  if (!q?.settlementId || q.giver !== npc.name || q.homeX !== state.owX || q.homeY !== state.owY) return false;
-  const def = FIRST_ERRANDS[q.settlementId];
-  const setProgress = (progress: number) => {
-    state.quests = state.quests.map((o) => (o.id === q.id ? { ...o, progress, description: o.steps?.[progress] ?? o.description } : o));
-  };
-  if (state.player.inventory.some((it) => it.questId === q.id)) {
-    state.player.inventory = state.player.inventory.filter((it) => it.questId !== q.id);
-    state.player.inventory.push(createBrinefatLamp(state));
-    setProgress(3);
-    npc.npcQuote = def.thanks;
-    pushLog(state, `${npc.name} takes the ${def.itemName} and presses a Brinefat Lamp into your hands.`, 'loot');
-    checkQuestProgress(state);
-    return true;
-  }
-  if (q.progress === 0) pushLog(state, `Errand accepted: ${def.title}. One stratum down the stair.`, 'loot');
-  npc.npcQuote = q.progress === 0 ? def.ask : def.nag;
-  setProgress(1);
-  return true;
-}
-
-// ============================================================================
-// Phase 20: the main quest, contracts and where they point
-// ============================================================================
-export function createMainQuest(homeX: number, homeY: number): TobQuest {
-  return {
-    id: MAIN_QUEST_ID,
-    title: MAIN_QUEST_TITLE,
-    giver: 'Any town elder',
-    description: describeMainStep(MAIN_STEP.ASK, 0),
-    kind: 'main',
-    homeX,
-    homeY,
-    targetCount: MAIN_STEP.DONE,
-    progress: MAIN_STEP.ASK,
-    rewardDrams: MAIN_REWARD_DRAMS,
-    rewardXp: MAIN_REWARD_XP,
-    rewardRep: 100,
-    completed: false,
-  };
-}
-
-export function getMainQuest(state: TobGameState): TobQuest | undefined {
-  return (state.quests ?? []).find((q) => q.kind === 'main');
-}
-
-function updateQuest(state: TobGameState, id: string, change: Partial<TobQuest>): void {
-  state.quests = state.quests.map((q) => (q.id === id ? { ...q, ...change } : q));
-}
-
-/** 0-based order of a Sultan's tomb among the 3 historic sites on the overworld. */
-export function getSultanTombRank(state: TobGameState, sultanIdx: number): number {
-  return state.sultans.filter((s) => s.historicSiteCoords).findIndex((s) => s.index === sultanIdx);
-}
-
-/** Stratum depth where this Sultan's tomb relic rests (1 for the 1st tomb, 2 for the 2nd & 3rd). */
-export function getSultanTombDepth(state: TobGameState, sultanIdx: number): number {
-  return getSultanTombRank(state, sultanIdx) >= 1 ? 2 : 1;
-}
-
-/** Names the pilgrim can speak, counting only Sultans who have a tomb. */
-export function getKnownNames(state: TobGameState): number[] {
-  return (state.sultanNames ?? []).filter((i) => Boolean(state.sultans[i]?.historicSiteCoords));
-}
-
-/** Tombs whose name is still unread, nearest first. */
-function getUnreadTombs(state: TobGameState): SultanRecord[] {
-  const known = getKnownNames(state);
-  const far = (s: SultanRecord) =>
-    Math.max(Math.abs(s.historicSiteCoords!.x - state.owX), Math.abs(s.historicSiteCoords!.y - state.owY));
-  return state.sultans.filter((s) => s.historicSiteCoords && !known.includes(s.index)).sort((a, b) => far(a) - far(b));
-}
-
-const isTombCharted = (state: TobGameState, s: SultanRecord): boolean => {
-  const t = s.historicSiteCoords && state.overworld[owIdxOf(s.historicSiteCoords.x, s.historicSiteCoords.y)];
-  return Boolean(t && (t.historicSiteRevealed || t.visited));
-};
-
-/** Makes sure the pilgrim knows where one unread tomb is, and returns it. */
-function chartNextTomb(state: TobGameState): SultanRecord | undefined {
-  const tombs = getUnreadTombs(state);
-  const charted = tombs.find((s) => isTombCharted(state, s));
-  if (charted || tombs.length === 0) return charted;
-  revealHistoricSiteForSultan(state, tombs[0].index);
-  return tombs[0];
-}
-
-/** Whoever speaks for a town: its mayor, or Elder Mehmed in Oakhaven. */
-export function isTownElder(state: TobGameState, npc: TobActor): boolean {
-  if (state.viewMode !== 'local' || state.depth !== 0) return false;
-  if (state.overworld[owIdxOf(state.owX, state.owY)]?.biome !== 'settlement') return false;
-  return npc.id.startsWith('mayor-') || npc.name === 'Elder Mehmed' || Boolean(npc.tookElderSeat);
-}
-
-/**
- * A town whose elder is dead has chosen another by the time the pilgrim walks back in; one with nobody left is
- * settled by someone off the road. Only an elder can open or close Act I, so without this four murders ended the
- * main quest. Touches the RNG only for the stranger.
- */
-function seatNewElder(state: TobGameState): void {
-  if (state.viewMode !== 'local' || state.depth !== 0 || (state.subX ?? 1) !== 1 || (state.subY ?? 1) !== 1) return;
-  const town = state.overworld[owIdxOf(state.owX, state.owY)];
-  if (town?.biome !== 'settlement' || state.enemies.some((e) => e.hp > 0 && isTownElder(state, e))) return;
-  const folk = state.enemies.filter(
-    (e) => e.hp > 0 && e.faction === 'merchants' && e.isMerchant && !e.isFollower && !e.isDormantBody && !e.isTemporalClone && !e.animated && !isWardenLike(e)
-  );
-  // Someone with no quarrel with the pilgrim, if there is anyone.
-  let heir = folk.find((e) => !e.provoked && !e.bondBroken) ?? folk[0];
-  if (heir) {
-    heir.tookElderSeat = true;
-    pushLog(state, `${town.name} has buried its elder. ${heir.name} speaks for the town now.`, 'info');
-    return;
-  }
-  const at = getReachableFloor(state, state.player, new Set(state.enemies.map((e) => idxOf(e.x, e.y))))[8];
-  if (at === undefined) return;
-  heir = createMerchantActor(state, at % MAP_W, Math.floor(at / MAP_W), 'Reeve Tamsin of the Empty House');
-  heir.tookElderSeat = true;
-  heir.npcQuote = 'Nobody left to ask, so I moved in. If you did this, do not tell me.';
-  state.enemies.push(heir);
-  pushLog(state, `${town.name} stood empty, and someone off the road has swept a doorstep and called it an office: ${heir.name}.`, 'info');
-}
-
-/** Post-Cherub Act II main quest: The Souring Tide. */
-export const ENDGAME_PYLON_QUEST_ID = ACT2_QUEST_ID;
-
-/** True when this elder still wants their starter errand finished before starting the main quest. */
-export function isElderWaitingOnErrand(state: TobGameState, npc: TobActor): boolean {
-  const q = getMainQuest(state);
-  const errand = getOpenErrand(state);
-  return Boolean(
-    q &&
-      q.progress === MAIN_STEP.ASK &&
-      errand &&
-      errand.giver === npc.name &&
-      isQuestHome(state, errand)
-  );
-}
-
-/** The main quest's answer to an elder. True if it moved. */
-function talkToElder(state: TobGameState, npc: TobActor): boolean {
-  const q = getMainQuest(state);
-  if (!q || !isTownElder(state, npc)) return false;
-  const say = (words: string) => {
-    npc.npcQuote = words;
-  };
-  const step = (progress: number) => updateQuest(state, q.id, { progress, homeX: state.owX, homeY: state.owY });
-  const finish = () => {
-    say(MAIN_WORDS.word);
-    const done = completeQuest(state, { ...q, progress: MAIN_STEP.DONE });
-    updateQuest(state, q.id, done);
-    if (!state.quests.some((o) => o.id === ACT2_QUEST_ID)) {
-      const rust = state.overworld.find((t) => t.landmarkId === 'rust_wells');
-      state.quests = [
-        ...state.quests,
-        {
-          id: ACT2_QUEST_ID,
-          title: ACT2_QUEST_TITLE,
-          giver: npc.name,
-          description: describeAct2Step(ACT2_STEP.PARTS, false, false),
-          kind: 'act2',
-          placeX: rust?.x,
-          placeY: rust?.y,
-          placeDepth: 2,
-          targetCount: ACT2_STEP.DONE,
-          progress: ACT2_STEP.PARTS,
-          rewardDrams: 0,
-          rewardXp: 600,
-          completed: false,
-        },
-      ];
-      pushLog(state, ACT2_WORDS.start, 'water');
-      pushLog(state, `Act II begun: ${ACT2_QUEST_TITLE} (J for your journal).`, 'loot');
-    }
-    settleLevelUps(state);
-  };
-  const tellNames = (before = '') => {
-    getPilotBody(state).waterDrams += MAIN_NAMES_DRAMS;
-    state.player.xp += MAIN_NAMES_XP;
-    pushLog(state, `${npc.name} pays the town's thanks for the three names (+${MAIN_NAMES_DRAMS} drams, +${MAIN_NAMES_XP} XP).`, 'loot');
-    if (state.cherubBroken) return finish();
-    say(before + MAIN_WORDS.names);
-    step(MAIN_STEP.CHERUB);
-    settleLevelUps(state);
-  };
-
-  if (q.progress === MAIN_STEP.ASK) {
-    if (isElderWaitingOnErrand(state, npc)) {
-      say('Bring me what I asked for from the first stratum first, pilgrim — then I will tell you why the wells are falling.');
-      return false;
-    }
-    pushLog(state, `Main quest begun: ${MAIN_QUEST_TITLE}. (J for your journal)`, 'loot');
-    if (state.cherubBroken) {
-      finish();
-      say(MAIN_WORDS.brokenFirst);
-      return true;
-    }
-    const tomb = chartNextTomb(state);
-    if (!tomb) {
-      tellNames(`${MAIN_WORDS.askAllKnown} `);
-      return true;
-    }
-    step(MAIN_STEP.NAMES);
-    say(MAIN_WORDS.ask(tomb.historicSiteName!, `${tomb.name} ${tomb.epithet}`, describeWay({ x: state.owX, y: state.owY }, tomb.historicSiteCoords!)));
-    return true;
-  }
-  if (q.progress === MAIN_STEP.REPORT) {
-    tellNames();
-    return true;
-  }
-  if (q.progress === MAIN_STEP.WORD) {
-    finish();
-    return true;
-  }
-  say(
-    q.progress === MAIN_STEP.NAMES
-      ? MAIN_WORDS.nag(getKnownNames(state).length)
-      : q.progress === MAIN_STEP.CHERUB
-        ? MAIN_WORDS.nagCherub
-        : MAIN_WORDS.after
-  );
-  return false;
-}
-
-/** The pilgrim stands in this quest's home town. */
-const isQuestHome = (state: TobGameState, q: TobQuest): boolean => q.homeX === state.owX && q.homeY === state.owY && state.depth === 0;
-
-const carriesQuestItem = (state: TobGameState, q: TobQuest): boolean => state.player.inventory.some((it) => it.questId === q.id);
-
-/** The work is finished and only the telling is left. */
-export function isQuestReady(q: TobQuest): boolean {
-  return !q.completed && q.homeX !== undefined && q.kind !== 'main' && q.kind !== 'errand' && q.kind !== 'deliver' && q.progress >= q.targetCount;
-}
-
-/** Quests this person would close if spoken to now. */
-function getQuestsToClose(state: TobGameState, npc: TobActor): TobQuest[] {
-  return state.quests.filter((q) => {
-    if (q.completed) return false;
-    if (q.kind === 'deliver') {
-      return q.toName === npc.name && q.placeX === state.owX && q.placeY === state.owY && state.depth === 0 && carriesQuestItem(state, q);
-    }
-    return isQuestReady(q) && q.giver === npc.name && isQuestHome(state, q);
-  });
-}
-
-/** Everything a conversation can do for a quest. The most important thing said ends up in npcQuote. */
-function talkToQuestFolk(state: TobGameState, npc: TobActor): void {
-  // Whatever changed since the last turn (a trade, a companion's pack) is counted before anyone pays.
-  checkQuestProgress(state);
-  if (npc.homeQuote === undefined) npc.homeQuote = npc.npcQuote ?? '';
-  npc.npcQuote = npc.homeQuote || undefined;
-  const closing = getQuestsToClose(state, npc);
-  const errandBefore = getOpenErrand(state);
-  const errandWasNag = Boolean(errandBefore && errandBefore.progress > 0 && !carriesQuestItem(state, errandBefore));
-  const onErrand = talkToErrandGiver(state, npc);
-  const errandWords = npc.npcQuote;
-  // An elder who also gave the first errand still answers the main quest; both are said, errand first,
-  // unless the errand was only nagging ("Still dropping") while the main quest moved or finished.
-  const mainMoved = talkToElder(state, npc);
-  if (onErrand) {
-    if (mainMoved && npc.npcQuote) {
-      npc.npcQuote = errandWasNag ? npc.npcQuote : `${errandWords ?? ''} ${npc.npcQuote}`.trim();
-    } else {
-      npc.npcQuote = errandWords;
-    }
-  }
-  for (const q of closing) {
-    if (q.kind === 'fetch' || q.kind === 'deliver') {
-      state.player.inventory = state.player.inventory.filter((it) => it.questId !== q.id);
-      pushLog(state, `${npc.name} takes the ${q.itemName}.`, 'loot');
-    }
-    updateQuest(state, q.id, completeQuest(state, q));
-    if (mainMoved || onErrand) continue;
-    npc.npcQuote =
-      q.thanks ?? (q.kind === 'relic' ? 'Hold it to the light. There, where the edge is worn. I have what I need. Keep it, pilgrim, it was never ours.' : npc.npcQuote);
-  }
-  if (closing.length > 0) settleLevelUps(state);
-}
-
-/** People with a fixed home in a settlement who can take in a parcel or hand out work. */
-function getTownFolk(state: TobGameState, tile: OverworldTile | undefined): string[] {
-  if (tile?.biome !== 'settlement') return [];
-  return getSettlementBlueprint({
-    settlementId: resolveSettlementId(tile),
-    settlementName: tile.name,
-    originBiome: tile.originBiome,
-    seed: state.seed,
-    owX: tile.x,
-    owY: tile.y,
-    sultans: state.sultans,
-  })
-    .npcs.filter((n) => (n.role === 'merchant' || n.role === 'resident') && n.name !== 'Elder Mehmed')
-    .map((n) => n.name);
-}
-
-export const getOpenContracts = (state: TobGameState): TobQuest[] => (state.quests ?? []).filter((q) => q.contract && !q.completed);
-
-/** Whether this person is the sort who hands out work, here and now. Elders ask for other things. */
-function givesWork(state: TobGameState, npc: TobActor): boolean {
-  if (state.viewMode !== 'local' || state.depth !== 0 || !npc.isMerchant || npc.isFollower || npc.provoked) return false;
-  if (isHostileToPlayer(state, npc) || isShunnedByTowns(state)) return false;
-  return getTownFolk(state, state.overworld[owIdxOf(state.owX, state.owY)]).includes(npc.name);
-}
-
-/** The contract this person already has open with the pilgrim. */
-export function getContractWith(state: TobGameState, npc: TobActor): TobQuest | undefined {
-  return getOpenContracts(state).find((q) => q.giver === npc.name && q.homeX === state.owX && q.homeY === state.owY);
-}
-
-/** Creatures of this wild that are hostile to the pilgrim and a fair fight for them at full health. */
-function getQuarry(state: TobGameState, place: ContractPlace): Array<{ name: string; depth: number; faction: string }> {
-  const biome = state.overworld[owIdxOf(place.x, place.y)].biome;
-  const tooMuch = new Set(['Risky', 'Deadly', 'Hopeless']);
-  // A shallow copy, so sizing up a creature moves neither the sim RNG nor the id counter.
-  const probe: TobGameState = { ...state, player: { ...state.player, hp: state.player.maxHp } };
-  return getAmbushPool(state, biome, getContractTier(state.player.level) - 1)
-    .filter((t) => !tooMuch.has(getThreatRating(probe, buildTemplateEnemy(probe, t, 0, 0, 0))?.label ?? ''))
-    .map((t) => ({ name: t.name, depth: t.minDepth, faction: t.faction }));
-}
-
-/** The work this townsperson has for the pilgrim, or null if they have none to give. Changes nothing. */
-export function getContractOffer(state: TobGameState, npc: TobActor): ContractDraft | null {
-  if (!givesWork(state, npc) || getContractWith(state, npc)) return null;
-  const town = state.overworld[owIdxOf(state.owX, state.owY)];
-  const tier = getContractTier(state.player.level);
-  const reach = getContractReach(tier);
-  const taken = new Set(getOpenContracts(state).map((q) => `${q.placeX}:${q.placeY}`));
-  const wilds = state.overworld.filter((t) => {
-    const d = Math.max(Math.abs(t.x - town.x), Math.abs(t.y - town.y));
-    return (
-      d >= 2 && d <= reach &&
-      t.biome !== 'settlement' && t.biome !== 'river' &&
-      !t.landmarkId && t.historicSiteSultanIdx === undefined &&
-      getOverworldHazardTier(t.biome) <= 1 + tier &&
-      !taken.has(`${t.x}:${t.y}`)
-    );
-  });
-  const done = state.quests.filter((q) => q.contract && q.completed && q.giver === npc.name).length;
-  const date = Math.floor(state.turn / CONTRACT_OFFER_TURNS);
-  return draftContract({
-    seedText: `${state.seed}:contract:${town.x}:${town.y}:${npc.name}:${done}:${date}`,
-    deckText: `${state.seed}:deck:${town.x}:${town.y}:${date}`,
-    seat: getTownFolk(state, town).indexOf(npc.name) + done,
-    level: state.player.level,
-    town,
-    wilds,
-    getQuarry: (place) => getQuarry(state, place),
-    otherTowns: state.overworld
-      .filter((t) => t.biome === 'settlement' && t !== town)
-      .map((t) => ({ x: t.x, y: t.y, name: t.name, people: getTownFolk(state, t) })),
-  });
-}
-
-/** Take the work a townsperson is offering. */
-/** The talk card's "ask about the main quest" choice: the elder answers (and moves the quest) without a fresh bump. */
-export function performAskElder(prev: TobGameState, npcId: string): TobGameState {
-  const npc = prev.enemies.find((e) => e.id === npcId);
-  if (prev.gameOver || !npc || !isTownElder(prev, npc)) return prev;
-  const state = cloneForMutation(prev);
-  const live = state.enemies.find((e) => e.id === npcId)!;
-  talkToElder(state, live);
-  return state;
-}
-
-export function performRequestQuest(prev: TobGameState, npcId: string): TobGameState {
-  const npc = prev.enemies.find((e) => e.id === npcId);
-  if (prev.gameOver || !npc) return prev;
-  const offer = getContractOffer(prev, npc);
-  if (!offer) return prev;
-  const state = cloneForMutation(prev);
-  if (getOpenContracts(state).length >= MAX_OPEN_CONTRACTS) {
-    pushLog(state, `You already carry ${MAX_OPEN_CONTRACTS} contracts. Finish one, or give one up in your journal (J).`, 'info');
-    return state;
-  }
-  const q: TobQuest = {
-    id: `contract-${state.nextId++}`,
-    title: offer.title,
-    giver: npc.name,
-    description: offer.task,
-    kind: offer.kind,
-    contract: true,
-    homeX: state.owX,
-    homeY: state.owY,
-    placeX: offer.place?.x,
-    placeY: offer.place?.y,
-    placeDepth: offer.placeDepth,
-    quarry: offer.quarry,
-    itemName: offer.item?.name,
-    itemDescription: offer.item?.description,
-    toName: offer.toName,
-    thanks: offer.thanks,
-    baseline: offer.kind === 'shrines' ? (state.shrinesInspected ?? 0) + (state.codicesRead ?? 0) : undefined,
-    sparedBonus: offer.sparedBonus,
-    whereLost: offer.whereLost,
-    stallPrice: offer.stallPrice,
-    fence: offer.fence,
-    targetCount: offer.targetCount,
-    progress: 0,
-    rewardDrams: offer.rewardDrams,
-    rewardXp: offer.rewardXp,
-    rewardRep: CONTRACT_REP,
-    completed: false,
-  };
-  if (q.kind === 'deliver') state.player.inventory = [...state.player.inventory, createQuestItem(state, q)];
-  state.quests = [...state.quests, q];
-  pushLog(state, `Contract taken: ${q.title}. ${q.description}`, 'water');
-  state.pendingAudio.push('drink');
-  return state;
-}
-
-/** Hand back a contract. Costs a little standing, and whatever was carried for it. */
-export function performAbandonQuest(prev: TobGameState, questId: string): TobGameState {
-  const q = prev.quests.find((o) => o.id === questId);
-  if (prev.gameOver || !q?.contract || q.completed) return prev;
-  const state = cloneForMutation(prev);
-  const keep = (it: TobItem) => it.questId !== questId;
-  state.quests = state.quests.filter((o) => o.id !== questId);
-  state.player.inventory = state.player.inventory.filter(keep);
-  state.groundItems = state.groundItems.filter(keep);
-  state.zoneCache = Object.fromEntries(
-    Object.entries(state.zoneCache).map(([k, z]) => [k, z.groundItems.every(keep) ? z : { ...z, groundItems: z.groundItems.filter(keep) }])
-  );
-  state.factionRep.merchants = (state.factionRep.merchants ?? 0) - CONTRACT_ABANDON_REP;
-  pushLog(state, `You give up on "${q.title}". The Water Guild makes a note of it (-${CONTRACT_ABANDON_REP} rep).`, 'info');
-  return state;
-}
-
-/** Puts a quest's pennant on the map, or takes it off. */
-export function performToggleQuestMarker(prev: TobGameState, questId: string): TobGameState {
-  return { ...prev, quests: prev.quests.map((q) => (q.id === questId ? { ...q, unmarked: !q.unmarked } : q)) };
-}
-
-function createQuestItem(state: TobGameState, q: TobQuest, at?: { x: number; y: number }): TobItem {
-  return {
-    id: `item-${state.nextId++}`,
-    name: q.itemName ?? 'Sealed Parcel',
-    kind: 'relic',
-    glyph: '*',
-    color: '#5eead4',
-    valueDrams: 0,
-    weight: 1,
-    questId: q.id,
-    description: q.itemDescription ?? '',
-    ...at,
-  };
-}
-
-/**
- * The first time the pilgrim stands on a contract's stratum, the lost thing or the pack is put there, out
- * of sight. Done on arrival, not at worldgen, so it also works in places visited before.
- */
-function placeContractThings(state: TobGameState): void {
-  if (state.viewMode !== 'local' || (state.subX ?? 1) !== 1 || (state.subY ?? 1) !== 1) return;
-  for (const q of getOpenContracts(state)) {
-    if (q.placed || (q.kind !== 'fetch' && q.kind !== 'hunt')) continue;
-    if (q.placeX !== state.owX || q.placeY !== state.owY || q.placeDepth !== state.depth) continue;
-    const busy = new Set(state.enemies.map((e) => idxOf(e.x, e.y)));
-    let spots = getReachableFloor(state, state.player, busy).filter((i) => state.visible[i] !== 1);
-    if (spots.length === 0) continue;
-    if (q.kind === 'hunt') {
-      // Nothing that cannot be driven off (a legendary, a boss, a guardian) may be camped by the den: a
-      // Legendary Silverback ate a whole pack of hounds before the pilgrim found them.
-      const tpl = ENEMY_TEMPLATES.find((t) => t.name === q.quarry);
-      const pack = { id: 'contract-pack', faction: tpl?.faction ?? 'beasts' } as TobActor;
-      const strong = state.enemies.filter(
-        (e) => (e.isLegendary || e.isBoss || e.isGuardian) && e.name !== q.quarry && areActorsHostile(pack, e, state.factionRep)
-      );
-      const clear = spots.filter((i) => strong.every((e) => Math.hypot(e.x - (i % MAP_W), e.y - Math.floor(i / MAP_W)) >= 10));
-      if (clear.length > 0) spots = clear;
-    }
-    const at = spots[Math.floor(spots.length * (0.6 + nextRand(state) * 0.35))];
-    const ax = at % MAP_W;
-    const ay = Math.floor(at / MAP_W);
-    if (q.kind === 'fetch' && q.whereLost === 'stall') {
-      // Sold on: it sits on a trader's stall here, priced like anything else (the pay covers it).
-      const stall = state.enemies.find((e) => e.isMerchant && !e.isFollower && !sellsProduce(e) && !isHostileToPlayer(state, e))
-        ?? state.enemies.find((e) => e.isMerchant && !e.isFollower && !isHostileToPlayer(state, e));
-      if (!stall) continue;
-      const item = { ...createQuestItem(state, q), valueDrams: q.stallPrice ?? 20 };
-      stall.shopStock = [...(stall.shopStock ?? []), item];
-      pushLog(state, `Word in the square: ${stall.name} has a ${q.itemName} on the stall.`, 'loot');
-    } else if (q.kind === 'fetch' && q.whereLost === 'carried') {
-      // Something down here picked it up and carries it still; it spills when the carrier dies, and a carrier
-      // made a companion hands it over like any of its gear.
-      // Only something the work is fair for picks it up: never the stratum's apex (a Cavern Silverback
-      // carried one at level 5), judged as hunts judge their quarry.
-      const tooMuch = new Set(['Risky', 'Deadly', 'Hopeless']);
-      const probe: TobGameState = { ...state, player: { ...state.player, hp: state.player.maxHp } };
-      // ...and only something standing where the pilgrim can walk to (a Mantis Stalker sealed in a side
-      // pocket carried one out of reach).
-      const walkable = new Set(getReachableFloor(state, state.player, new Set()));
-      const carriers = state.enemies.filter(
-        (e) => !e.isMerchant && !e.isFollower && !e.isBoss && !e.isGuardian && !e.isLegendary && !e.isDormantBody && e.hp > 0 &&
-          walkable.has(idxOf(e.x, e.y)) && state.visible[idxOf(e.x, e.y)] !== 1 && !tooMuch.has(getThreatRating(probe, e)?.label ?? '')
-      );
-      // ...and, as a den is, kept 10+ tiles from anything that would prey on it and cannot be driven off: in the
-      // dark a legendary Mantis Stalker that could not see the pilgrim ate the carrier instead.
-      const preyedOn = (c: TobActor) =>
-        state.enemies.some(
-          (e) => (e.isLegendary || e.isBoss || e.isGuardian) && e.id !== c.id && areActorsHostile(c, e, state.factionRep) && Math.hypot(e.x - c.x, e.y - c.y) < 10
-        );
-      // Best of all, nothing hostile within 8 at all: a Hulking Baboon beside it ate the carrier in three turns.
-      const alone = (c: TobActor) => !state.enemies.some((e) => e.id !== c.id && areActorsHostile(c, e, state.factionRep) && Math.hypot(e.x - c.x, e.y - c.y) < 8);
-      const safe = carriers.filter((c) => !preyedOn(c));
-      const quiet = safe.filter(alone);
-      const carrier = (quiet.length > 0 ? quiet : safe.length > 0 ? safe : carriers).sort((a, b) => Math.hypot(a.x - ax, a.y - ay) - Math.hypot(b.x - ax, b.y - ay))[0];
-      if (carrier) {
-        carrier.inventory = [...carrier.inventory, createQuestItem(state, q)];
-        updateQuest(state, q.id, { carrierName: carrier.name });
-      } else {
-        state.groundItems = [...state.groundItems, createQuestItem(state, q, { x: ax, y: ay })];
-      }
-    } else if (q.kind === 'fetch') {
-      state.groundItems = [...state.groundItems, createQuestItem(state, q, { x: ax, y: ay })];
-    } else {
-      const tpl = ENEMY_TEMPLATES.find((t) => t.name === q.quarry);
-      if (!tpl) continue;
-      // A restock tops the den up to what is still owed, counting the quarry still about.
-      const about = q.refills ? state.enemies.filter((e) => e.name === q.quarry).length : 0;
-      const need = Math.max(0, q.targetCount - q.progress - about);
-      // The pack has driven off as many of the usual creatures, so the place is no more crowded for it.
-      const ordinary = state.enemies.filter(
-        (e) => !e.isMerchant && !e.isFollower && !e.isLegendary && !e.isBoss && !e.isDormantBody && e.name !== q.quarry &&
-          isHostileToPlayer(state, e) && state.visible[idxOf(e.x, e.y)] !== 1
-      );
-      // A pack that has taken a den has cleared it: anything near that would prey on it goes first (Banana
-      // Groves' roaming Sunder-Banana Trees ate whole packs of rats before the pilgrim arrived), then the
-      // nearest of the rest, as many as the pack is strong.
-      const pack = { id: 'contract-pack', faction: tpl.faction } as TobActor;
-      const fromDen = (e: TobActor) => Math.hypot(e.x - ax, e.y - ay);
-      const preys = (e: TobActor) => areActorsHostile(pack, e, state.factionRep);
-      const predators = ordinary.filter((e) => preys(e) && fromDen(e) <= 12);
-      const rest = ordinary.filter((e) => !predators.includes(e)).sort((a, b) => fromDen(a) - fromDen(b));
-      const driven = new Set([...predators, ...rest.slice(0, Math.max(0, need - predators.length))].map((e) => e.id));
-      state.enemies = state.enemies.filter((e) => !driven.has(e.id));
-      const den = [...spots].sort(
-        (a, b) => Math.hypot((a % MAP_W) - ax, Math.floor(a / MAP_W) - ay) - Math.hypot((b % MAP_W) - ax, Math.floor(b / MAP_W) - ay)
-      );
-      for (const i of den.slice(0, need)) {
-        state.enemies.push(buildTemplateEnemy(state, tpl, i % MAP_W, Math.floor(i / MAP_W), Math.max(0, state.depth - tpl.minDepth)));
-      }
-    }
-    updateQuest(state, q.id, { placed: true });
-  }
-}
-
-const ACT2_PARTS = [
-  {
-    id: 'act2-regulator',
-    landmark: 'rust_wells' as LandmarkId,
-    depth: 2,
-    name: 'Chrome-Lined Regulator',
-    color: '#38bdf8',
-    weight: 4,
-    description: 'Corrosion-proof chrome valve assembly tuned to stabilize Tob’s deep weir.',
-    line: 'A Chrome-Lined Regulator hums somewhere on Stratum -2 of The Rust Wells.',
-    guardianBase: 'Caustic Ooze',
-    guardianName: 'Oxblood the Rust-Warden',
-    guardianColor: '#fb923c',
-    guardianLine:
-      'Something on this stratum has swallowed the Chrome-Lined Regulator whole: Oxblood the Rust-Warden, a slow red tide that rusts whatever it touches.',
-  },
-  {
-    id: 'act2-filter-heart',
-    landmark: 'golgotha_pit' as LandmarkId,
-    depth: 3,
-    name: 'Mycelial Filter-Heart',
-    color: '#4ade80',
-    weight: 3,
-    description: 'Living fungal bio-core that purges iron-salt brine from deep aquifers.',
-    line: 'A Mycelial Filter-Heart pulses somewhere in the sludge of Golgotha Pit Stratum -3.',
-    guardianBase: 'Ossuary Hound',
-    guardianName: 'Marrowgrin the Chute-Stalker',
-    guardianColor: '#e2e8f0',
-    guardianLine:
-      'Something quick is carrying the Mycelial Filter-Heart through the chutes of this stratum: Marrowgrin the Chute-Stalker, and it will not stand still to be caught.',
-  },
-];
-
-/** Whether an item with this id is anywhere in the run: carried, worn, lying, boxed or in a cached zone. */
-export function isItemInWorld(state: TobGameState, id: string): boolean {
-  const has = (list?: TobItem[] | null) => Boolean(list?.some((it) => it.id === id));
-  const carried = (a: TobActor) => has(a.inventory) || Boolean(a.bodyParts?.some((bp) => bp.equipped?.id === id));
-  const boxed = (tiles: TileCell[]) => tiles.some((t) => has(t.container?.loot));
-  if (carried(state.player) || has(state.groundItems) || state.enemies.some(carried) || boxed(state.tiles)) return true;
-  if ((state.retinue ?? []).some(carried)) return true;
-  return Object.values(state.zoneCache ?? {}).some((z) => has(z.groundItems) || z.enemies.some(carried) || boxed(z.tiles));
-}
-
-/**
- * Act II's two parts wait on their strata whenever the pilgrim arrives there and the part is nowhere else in
- * the world, so ground explored before Act II began (and cached without them) still yields them. Each is
- * carried by a named guardian (`isGuardian`: always hostile, never a boss), placed out of sight on the far
- * side of the reachable floor; killing it spills the part like any pack. Placement itself draws no RNG.
- */
-function placeAct2Parts(state: TobGameState): void {
-  if (state.viewMode !== 'local' || state.depth < 2) return;
-  // At every step, not only while they are being gathered: a part lost later (in a borrowed body a Vortex took) must
-  // still have somewhere to be found, or the Pylon could never be answered.
-  const act2 = state.quests.find((q) => q.kind === 'act2' && !q.completed);
-  if (!act2) return;
-  const lm = state.overworld[owIdxOf(state.owX, state.owY)]?.landmarkId;
-  const part = ACT2_PARTS.find((p) => p.landmark === lm && p.depth === state.depth);
-  if (!part || isItemInWorld(state, part.id)) return;
-  const busy = new Set(state.enemies.map((e) => idxOf(e.x, e.y)));
-  const spots = getReachableFloor(state, state.player, busy);
-  const unseen = spots.filter((i) => state.visible[i] !== 1);
-  const pool = unseen.length > 0 ? unseen : spots;
-  const at = pool[Math.floor(pool.length * 0.75)];
-  if (at === undefined) return;
-  const thing: TobItem = {
-    id: part.id,
-    name: part.name,
-    kind: 'relic',
-    glyph: '*',
-    color: part.color,
-    weight: part.weight,
-    valueDrams: 0,
-    questId: ACT2_QUEST_ID,
-    description: part.description,
-  };
-  const x = at % MAP_W;
-  const y = Math.floor(at / MAP_W);
-  const tpl = ENEMY_TEMPLATES.find((t) => t.name === part.guardianBase);
-  if (!tpl) {
-    state.groundItems = [...state.groundItems, { ...thing, x, y }];
-    pushLog(state, part.line, 'loot');
-    return;
-  }
-  state.enemies.push(buildAct2Guardian(state, tpl, part, x, y, thing));
-  pushLog(state, part.guardianLine, 'crit');
-}
-
-/** A named guardian for an Act II part: the base creature, made tougher, carrying the part. */
-function buildAct2Guardian(state: TobGameState, tpl: EnemyTemplate, part: (typeof ACT2_PARTS)[number], x: number, y: number, thing: TobItem): TobActor {
-  const g = buildTemplateEnemy(state, tpl, x, y, Math.max(0, state.depth - tpl.minDepth));
-  g.id = `guardian-${part.id}`;
-  g.name = `${part.guardianName} (Legendary ${tpl.name})`;
-  g.isGuardian = true;
-  g.color = part.guardianColor;
-  g.maxHp = Math.round(g.maxHp * 2.4) + 30;
-  g.hp = g.maxHp;
-  g.baseAV += 2;
-  g.baseDV += 1;
-  g.quickness += 10;
-  g.xpReward = Math.round(g.xpReward * 3);
-  g.inventory = [...(g.inventory ?? []), thing];
-  return g;
-}
-
-/**
- * Before deaths from the elements went through handleEnemyDeath, a Cherub that bled or burned out vanished
- * unbroken and its Sanctum was cached without it. A pilgrim standing in such a Sanctum finds it guarded again.
- */
-function restoreLostCherub(state: TobGameState): void {
-  if (state.cherubBroken || state.viewMode !== 'local' || state.depth !== 5) return;
-  if (state.overworld[owIdxOf(state.owX, state.owY)]?.landmarkId !== 'spindle_spire') return;
-  if (state.enemies.some((e) => isCherub(e))) return;
-  const occupied = new Set(state.enemies.map((e) => idxOf(e.x, e.y)));
-  const floor = getReachableFloor(state, state.player, occupied).map((i) => ({ x: i % MAP_W, y: Math.floor(i / MAP_W) }));
-  if (floor.length === 0) return;
-  spawnSultanVaultBoss(state, floor, occupied);
-  pushLog(state, 'Something gilded unfolds from the Sanctum wall. The Cherub was never broken; it was only waiting.', 'combat');
-}
-
-/** The hottest and coldest a body gets: about 18 turns of burning, or 13 of freezing, once the source is gone. */
-export const BODY_TEMP_MAX = 240;
-export const BODY_TEMP_MIN = -120;
-
-/** How often a hunt's den restocks after something else killed the quarry. */
-const HUNT_DEN_REFILLS = 2;
-
-/**
- * The quarry died at its den by another hand (a carnivorous tree, a rival pack): that kill is not the
- * pilgrim's, so the den restocks out of sight, a couple of times at most, rather than leave the job
- * unfinishable.
- */
-function noteQuarryLostToWild(state: TobGameState, dead: TobActor): void {
-  if (state.viewMode !== 'local') return;
-  for (const q of getOpenContracts(state)) {
-    if (q.kind !== 'hunt' || !q.placed || q.progress >= q.targetCount || (q.refills ?? 0) >= HUNT_DEN_REFILLS) continue;
-    if (dead.name !== q.quarry) continue;
-    if (q.placeX !== state.owX || q.placeY !== state.owY || q.placeDepth !== state.depth) continue;
-    updateQuest(state, q.id, { placed: false, refills: (q.refills ?? 0) + 1 });
-  }
-}
-
-/** A hunt's quarry beguiled or recruited instead of killed: it is off the land all the same, and counts. */
-function noteQuarrySpared(state: TobGameState, spared: TobActor): void {
-  if (spared.isFollower) return;
-  for (const q of getOpenContracts(state)) {
-    if (q.kind !== 'hunt' || q.progress >= q.targetCount) continue;
-    if (spared.name !== q.quarry && !spared.name.endsWith(`(Legendary ${q.quarry})`)) continue;
-    const progress = q.progress + 1;
-    updateQuest(state, q.id, { progress, spared: (q.spared ?? 0) + 1 });
-    pushLog(state, `${q.title}: ${progress} of ${q.targetCount} (spared).`, 'loot');
-    if (progress >= q.targetCount) announceReady(state, q);
-    return;
-  }
-}
-
-/** Counts a kill toward every hunt for that creature, wherever it fell. */
-function noteQuarryKill(state: TobGameState, dead: TobActor): void {
-  for (const q of getOpenContracts(state)) {
-    if (q.kind !== 'hunt' || q.progress >= q.targetCount) continue;
-    if (dead.name !== q.quarry && !dead.name.endsWith(`(Legendary ${q.quarry})`)) continue;
-    const progress = q.progress + 1;
-    updateQuest(state, q.id, { progress });
-    pushLog(state, `${q.title}: ${progress} of ${q.targetCount}.`, 'loot');
-    if (progress >= q.targetCount) announceReady(state, q);
-  }
-}
-
-function announceReady(state: TobGameState, q: TobQuest): void {
-  const home = q.homeX === undefined || q.homeY === undefined ? null : state.overworld[owIdxOf(q.homeX, q.homeY)];
-  pushLog(state, `"${q.title}" is done. ${q.giver}${home ? ` in ${home.name}` : ''} will pay when you return.`, 'loot');
-  state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'JOB DONE', color: '#fde047' });
-}
-
-export interface QuestPlace {
-  x: number;
-  y: number;
-  name: string;
-  /** Stratum to go down to; 0 or absent is the surface. */
-  depth?: number;
-}
-
-/** Where the next step of a quest is, or null if it can be done anywhere. Never names a tomb the pilgrim has not heard of. */
-export function getQuestPlace(state: TobGameState, q: TobQuest): QuestPlace | null {
-  if (q.completed) return null;
-  const at = (x: number | undefined, y: number | undefined, depth?: number): QuestPlace | null => {
-    const t = x === undefined || y === undefined ? undefined : state.overworld[owIdxOf(x, y)];
-    return t ? { x: t.x, y: t.y, name: t.name, depth } : null;
-  };
-  if (q.kind === 'act3') {
-    const sump = state.overworld.find((o) => o.landmarkId === 'deep_sump');
-    return sump ? at(sump.x, sump.y, q.progress >= ACT3_STEP.DESCEND ? 3 : 0) : null;
-  }
-  if (q.kind === 'act2') {
-    const hasReg = state.player.inventory.some((i) => i.id === 'act2-regulator');
-    const hasHeart = state.player.inventory.some((i) => i.id === 'act2-filter-heart');
-    if (q.progress === ACT2_STEP.PARTS) {
-      const lm = hasReg ? 'golgotha_pit' : 'rust_wells';
-      const t = state.overworld.find((o) => o.landmarkId === lm);
-      return t ? at(t.x, t.y, hasReg ? 3 : 2) : null;
-    }
-    if (q.progress === ACT2_STEP.NAME) {
-      const far = (t: OverworldTile) => Math.max(Math.abs(t.x - state.owX), Math.abs(t.y - state.owY));
-      const town = state.overworld.filter((t) => t.biome === 'settlement').sort((a, b) => far(a) - far(b))[0];
-      return town ? at(town.x, town.y) : null;
-    }
-    if (q.progress === ACT2_STEP.PYLON) {
-      const spire = state.overworld.find((o) => o.landmarkId === 'spindle_spire');
-      return spire ? at(spire.x, spire.y, 6) : null;
-    }
-    void hasHeart;
-    return null;
-  }
-  if (q.kind === 'main') {
-    if (q.progress === MAIN_STEP.CHERUB) {
-      const spire = state.overworld.find((t) => t.landmarkId === 'spindle_spire');
-      return spire ? at(spire.x, spire.y, 5) : null;
-    }
-    if (q.progress === MAIN_STEP.NAMES) {
-      const tomb = getUnreadTombs(state).find((s) => isTombCharted(state, s));
-      return tomb ? at(tomb.historicSiteCoords!.x, tomb.historicSiteCoords!.y, getSultanTombDepth(state, tomb.index)) : null;
-    }
-    const far = (t: OverworldTile) => Math.max(Math.abs(t.x - state.owX), Math.abs(t.y - state.owY));
-    const town = state.overworld.filter((t) => t.biome === 'settlement').sort((a, b) => far(a) - far(b))[0];
-    return town ? at(town.x, town.y) : null;
-  }
-  if (q.kind === 'errand') return at(q.homeX, q.homeY, q.progress === 1 ? 1 : undefined);
-  if (isQuestReady(q)) return at(q.homeX, q.homeY);
-  if (q.kind === 'relic' && q.homeX !== undefined) {
-    const s = state.sultans[q.targetSultanIdx ?? 0];
-    return s?.historicSiteCoords && isTombCharted(state, s) ? at(s.historicSiteCoords.x, s.historicSiteCoords.y, getSultanTombDepth(state, s.index)) : null;
-  }
-  return at(q.placeX, q.placeY, q.placeDepth);
-}
-
-/** What the journal says is to be done now. */
-/** Strata a scrying mind reaches below the pilgrim when sounding a contract's depth. */
-export const SCRY_SOUNDING_REACH = 2;
-
-/**
- * Clairvoyance cast above a sounding contract's place, within SCRY_SOUNDING_REACH strata of the depth asked
- * for, counts as having been there: the mind went down even if the feet did not.
- */
-function noteSoundingByMind(state: TobGameState): void {
-  if (state.viewMode !== 'local') return;
-  for (const q of getOpenContracts(state)) {
-    if (q.kind !== 'depth' || q.progress >= q.targetCount) continue;
-    if (q.placeX !== state.owX || q.placeY !== state.owY) continue;
-    if (state.depth + SCRY_SOUNDING_REACH < (q.placeDepth ?? 1)) continue;
-    updateQuest(state, q.id, { progress: q.targetCount });
-    pushLog(state, `Your mind sinks through the stone to Stratum -${q.placeDepth}, and comes back able to describe it.`, 'mutation');
-    announceReady(state, { ...q, progress: q.targetCount });
-  }
-}
-
-/** The delivery whose parcel this is, while it is still open work. */
-function getParcelQuest(state: TobGameState, item: TobItem): TobQuest | null {
-  if (!item.questId) return null;
-  const q = state.quests.find((o) => o.id === item.questId);
-  return q && q.kind === 'deliver' && !q.completed ? q : null;
-}
-
-/** Whether a carried item is an unopened parcel that can be opened. Pure. */
-export function canOpenParcel(state: TobGameState, item: TobItem): boolean {
-  const q = getParcelQuest(state, item);
-  return Boolean(q && !q.parcelOpened && PARCEL_CONTENTS[q.itemName ?? '']);
-}
-
-/**
- * Opens a parcel on the way. What comes out depends on the parcel (PARCEL_CONTENTS); the recipient pays
- * half for one they can tell was opened, and the Guild hears of it (completeQuest).
- */
-export function performOpenParcel(prev: TobGameState, itemId: string): TobGameState {
-  if (prev.gameOver) return prev;
-  const itemPrev = prev.player.inventory.find((it) => it.id === itemId);
-  if (!itemPrev || !canOpenParcel(prev, itemPrev)) return prev;
-  const state = cloneForMutation(prev);
-  const q = getParcelQuest(state, itemPrev)!;
-  const contents = PARCEL_CONTENTS[q.itemName ?? '']!;
-  state.player.inventory = state.player.inventory.map((it) =>
-    it.id === itemId ? { ...it, name: `${q.itemName}${PARCEL_OPENED_SUFFIX}` } : it
-  );
-  updateQuest(state, q.id, { parcelOpened: true });
-  pushLog(state, contents.line, 'loot');
-  const gives = contents.gives;
-  if (gives && 'item' in gives) {
-    const tpl = ITEM_TEMPLATES.find((t) => t.name === gives.item);
-    if (tpl) {
-      const found = createItemFromTemplate(state, tpl);
-      state.player.inventory = [...state.player.inventory, found];
-      pushLog(state, `You keep the ${found.name}.`, 'loot');
-    }
-  } else if (gives && 'secret' in gives) {
-    const secret = getNextSecret(state.sultans, state.discoveredLoreIds, undefined, (sul) => getSultanSecretsIn(state, sul));
-    if (secret) {
-      state.discoveredLoreIds = [...state.discoveredLoreIds, secret.key];
-      state.player.xp += 20;
-      pushLog(state, `The letter says: ${secret.text}`, 'mutation');
-      if (secret.kind === 'tomb') revealHistoricSiteForSultan(state, secret.sultanIdx);
-      settleLevelUps(state);
-    } else {
-      pushLog(state, 'It tells you nothing you did not already know.', 'info');
-    }
-  } else if (gives && 'creature' in gives) {
-    const tpl = ENEMY_TEMPLATES.find((t) => t.name === gives.creature);
-    const at = state.viewMode === 'local' ? findOpenTileNear(state, state.player.x, state.player.y) : null;
-    if (tpl && at) {
-      const it = buildTemplateEnemy(state, tpl, at.x, at.y, Math.max(0, state.depth - tpl.minDepth));
-      state.enemies.push(it);
-      state.recentPopups.push({ x: at.x, y: at.y, text: 'UNFOLDS', color: '#f87171' });
-    } else {
-      pushLog(state, 'Out here under the sky it has nowhere to unfold, and goes back in.', 'info');
-    }
-  }
-  if (contents.noticed) pushLog(state, `${q.toName ?? 'Whoever signs for it'} will be able to tell.`, 'info');
-  state.player.energy -= 100;
-  advanceScheduler(state);
-  return state;
-}
-
-/** What this townsperson pays for a parcel that never reaches its recipient, or null. Pure. */
-export function getFenceOffer(state: TobGameState, npc: TobActor): { questId: string; itemName: string; drams: number } | null {
-  if (state.depth !== 0) return null;
-  for (const q of getOpenContracts(state)) {
-    if (q.kind !== 'deliver' || !q.fence || q.fence.name !== npc.name) continue;
-    if (q.fence.x !== state.owX || q.fence.y !== state.owY || !carriesQuestItem(state, q)) continue;
-    return { questId: q.id, itemName: q.itemName ?? 'parcel', drams: q.fence.drams };
-  }
-  return null;
-}
-
-/**
- * Quirk batch 5: the one stallholder in this town who also buys what should not be sold, or null. Picked by hash
- * among ordinary townsfolk (never an elder, warden, healer, tinker, master of an art or keeper of the town's
- * water), so it is stable for a seed. Render-safe: no RNG, no nextId.
- */
-export function getTownFence(state: TobGameState): TobActor | null {
-  if (!isInSettlementTown(state)) return null;
-  const town = state.overworld[owIdxOf(state.owX, state.owY)];
-  const settlement = resolveSettlementId(town);
-  const people = state.enemies.filter(
-    (e) =>
-      e.hp > 0 &&
-      e.faction === 'merchants' &&
-      !e.npcService &&
-      !isFenceNever(e.name) &&
-      getArtsTaughtBy(settlement, e.name, false).length === 0 &&
-      !e.isFollower &&
-      !e.isDormantBody &&
-      !e.isBoss &&
-      !e.isGuardian &&
-      !e.id.startsWith('bounty-') &&
-      !isWardenLike(e) &&
-      !isTownElder(state, e)
-  );
-  return pickTownFence(people, state.seed, state.zoneName);
-}
-
-export interface StolenGoodsOffer {
-  items: TobItem[];
-  drams: number;
-}
-
-/** What the town fence would give for the stolen goods in the pack, or null. Render-safe. */
-export function getStolenGoodsOffer(state: TobGameState, npc: TobActor): StolenGoodsOffer | null {
-  if (state.gameOver || npc.provoked || isHostileToPlayer(state, npc)) return null;
-  if (getTownFence(state)?.id !== npc.id) return null;
-  const items = state.player.inventory.filter((it) => it.stolenFrom && !it.questId);
-  if (items.length === 0) return null;
-  return { items, drams: items.reduce((n, it) => n + getFencePrice(it.valueDrams), 0) };
-}
-
-/** Sells every stolen thing in the pack to the town fence, at half its worth, with no questions and no record. */
-export function performFenceStolenGoods(prev: TobGameState, npcId: string): TobGameState {
-  const npcPrev = prev.enemies.find((e) => e.id === npcId);
-  const offer = npcPrev ? getStolenGoodsOffer(prev, npcPrev) : null;
-  if (!npcPrev || !offer) return prev;
-  const state = cloneForMutation(prev);
-  const ids = new Set(offer.items.map((it) => it.id));
-  state.player.inventory = state.player.inventory.filter((it) => !ids.has(it.id));
-  getPilotBody(state).waterDrams += offer.drams;
-  const names = offer.items.map((it) => it.name);
-  pushLog(
-    state,
-    `${npcPrev.name} turns over ${names.length > 3 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : names.join(', ')} and pays ${offer.drams} drams. Whatever they were, they are nobody's now.`,
-    'water'
-  );
-  state.enemies.find((e) => e.id === npcId)!.npcQuote = 'Never saw them. Never saw you.';
-  state.pendingAudio.push('drink');
-  return state;
-}
-
-/** Standing lost with the Water Guild when a parcel is fenced. */
-export const FENCED_PARCEL_REP = CONTRACT_ABANDON_REP * 3;
-
-/**
- * Sells a parcel to the fence instead of delivering it: paid at once, the contract is dropped, and the
- * Water Guild remembers it (FENCED_PARCEL_REP) as theft from those who trusted it to you.
- */
-export function performSellToFence(prev: TobGameState, npcId: string): TobGameState {
-  if (prev.gameOver) return prev;
-  const npcPrev = prev.enemies.find((e) => e.id === npcId);
-  const offer = npcPrev ? getFenceOffer(prev, npcPrev) : null;
-  if (!npcPrev || !offer || isHostileToPlayer(prev, npcPrev)) return prev;
-  const state = cloneForMutation(prev);
-  const q = state.quests.find((o) => o.id === offer.questId)!;
-  state.player.inventory = state.player.inventory.filter((it) => it.questId !== q.id);
-  state.quests = state.quests.filter((o) => o.id !== q.id);
-  getPilotBody(state).waterDrams += offer.drams;
-  state.factionRep.merchants = (state.factionRep.merchants ?? 0) - FENCED_PARCEL_REP;
-  const body = getPilotBody(state);
-  body.crimes = { ...(body.crimes ?? emptyCrimeRecord()), thefts: (body.crimes?.thefts ?? 0) + 1, lastCrimeTurn: state.turn };
-  pushLog(
-    state,
-    `${npcPrev.name} weighs the ${offer.itemName} and pays ${offer.drams} drams without a word. ${q.toName} will wait in vain, and the Water Guild hears of it (-${FENCED_PARCEL_REP} rep).`,
-    'water'
-  );
-  const npc = state.enemies.find((e) => e.id === npcId)!;
-  npc.npcQuote = 'Never saw you. Never saw it.';
-  return state;
-}
-
-/**
- * Days until the towns stop striking the pilgrim on sight, or null while they are at peace. Every elder,
- * merchant and warden is Water Guild, so one low standing shuts every town at once. Infinity for an
- * Oathbreaker, whose grudges never fade. Render-safe.
- */
-export function getTownGrudgeDays(state: TobGameState): number | null {
-  const standing = buildEffectiveFactionRep(state.factionRep, state.player, state.sultans).merchants;
-  if (standing >= 0) return null;
-  return isPlayerOathbreaker(state) ? Infinity : Math.ceil(-standing / GRUDGE_FADE_PER_DAY);
-}
-
-export function getQuestTask(state: TobGameState, q: TobQuest): string {
-  if (q.kind === 'main') {
-    const words = describeMainStep(q.progress, getKnownNames(state).length);
-    const needsElder = q.progress === MAIN_STEP.ASK || q.progress === MAIN_STEP.REPORT || q.progress === MAIN_STEP.WORD;
-    const days = needsElder ? getTownGrudgeDays(state) : null;
-    return days === null ? words : `${words} ${describeTownGrudge(days)}`;
-  }
-  if (q.kind === 'act3') {
-    const v = state.sump?.verdict;
-    if (q.completed && v) return VERDICT_SUMMARY[getVerdictOutcomeOf(state, v)];
-    return describeAct3Step(q.progress, getSumpSeals(state));
-  }
-  if (q.kind === 'act2') {
-    const hasReg = state.player.inventory.some((i) => i.id === 'act2-regulator');
-    const hasHeart = state.player.inventory.some((i) => i.id === 'act2-filter-heart');
-    return describeAct2Step(q.progress, hasReg, hasHeart);
-  }
-  if (q.completed || q.homeX === undefined || q.homeY === undefined || q.kind === 'errand') return q.description;
-  const home = state.overworld[owIdxOf(q.homeX, q.homeY)]?.name ?? 'town';
-  if (isQuestReady(q)) {
-    if (q.kind === 'fetch') return `You have the ${q.itemName}. Take it back to ${q.giver} in ${home}.`;
-    if (q.kind === 'relic') return `You have the relic. Show it to ${q.giver} in ${home}. It stays yours.`;
-    return `Done. Tell ${q.giver} in ${home} and be paid.`;
-  }
-  if (q.kind === 'relic') {
-    const s = state.sultans[q.targetSultanIdx ?? 0];
-    return `Bring up the ${s?.relicName ?? 'lost relic'} from under the ${s?.historicSiteName ?? 'old tomb'}, and show it to ${q.giver} in ${home}.`;
-  }
-  if (q.kind === 'deliver' && !carriesQuestItem(state, q)) return `${q.description} You are not carrying it.`;
-  if (q.kind === 'trial') return `${q.description} (${q.progress}/${q.targetCount}), then return to ${q.giver} in ${home}.`;
-  if (q.kind === 'fetch' && q.carrierName) {
-    return `${q.description} It is a ${q.carrierName} that has it: kill it, or make it a companion and take it.`;
-  }
-  return q.description;
-}
-
-export interface QuestMarker extends QuestPlace {
-  questId: string;
-  title: string;
-  isMain: boolean;
-  /** Going there finishes the quest. */
-  ready: boolean;
-}
-
-/** Pennants for the overworld: the next place of every open quest the pilgrim wants to see. */
-export function getQuestMarkers(state: TobGameState): QuestMarker[] {
-  const out: QuestMarker[] = [];
-  for (const q of state.quests ?? []) {
-    const place = q.unmarked ? null : getQuestPlace(state, q);
-    if (!place) continue;
-    out.push({ ...place, questId: q.id, title: q.title, isMain: q.kind === 'main', ready: isQuestReady(q) });
-  }
-  return out;
-}
-
-/** Whether speaking to this person would move a quest ('act') or they have fresh work ('offer'). */
-export function getQuestInterest(state: TobGameState, npc: TobActor): 'act' | 'offer' | null {
-  if (!npc.isMerchant || npc.isFollower || isHostileToPlayer(state, npc)) return null;
-  if (getQuestsToClose(state, npc).length > 0) return 'act';
-  const errand = getOpenErrand(state);
-  const errandIsTheirs = errand?.giver === npc.name && isQuestHome(state, errand);
-  if (errandIsTheirs && (errand!.progress === 0 || carriesQuestItem(state, errand!))) return 'act';
-  if (isTownElder(state, npc)) {
-    const step = getMainQuest(state)?.progress;
-    if (step === MAIN_STEP.ASK || step === MAIN_STEP.REPORT || step === MAIN_STEP.WORD) return 'act';
-    return null;
-  }
-  return getOpenContracts(state).length < MAX_OPEN_CONTRACTS && givesWork(state, npc) && !getContractWith(state, npc) ? 'offer' : null;
-}
-
-/** Remembers every name read off a relic, and charts the next tomb while the main quest wants one. */
-function noteSultanNames(state: TobGameState): void {
-  // An archive rubbing gives the name as surely as the relic does (quirk batch 6), without the relic's pull.
-  const held = state.player.inventory.filter(
-    (it) => (it.kind === 'relic' && typeof it.sultanIdx === 'number') || typeof it.rubbingOf === 'number'
-  );
-  for (const it of held) {
-    const idx = (typeof it.sultanIdx === 'number' ? it.sultanIdx : it.rubbingOf) as number;
-    if ((state.sultanNames ?? []).includes(idx)) continue;
-    state.sultanNames = [...(state.sultanNames ?? []), idx];
-    if (!state.sultans[idx]?.historicSiteCoords) continue;
-    const have = getKnownNames(state).length;
-    pushLog(state, `A name is cut into the ${it.name}, where a thumb would cover it. You will not forget it. (${have} of ${NAMES_NEEDED})`, 'mutation');
-    state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'NAME READ', color: '#fde047' });
-    if (getMainQuest(state)?.progress !== MAIN_STEP.NAMES) continue;
-    const next = chartNextTomb(state);
-    if (next) {
-      const way = describeWay({ x: state.owX, y: state.owY }, next.historicSiteCoords!);
-      const nextDepth = getSultanTombDepth(state, next.index);
-      pushLog(state, `The next name lies on Stratum -${nextDepth} under the ${next.historicSiteName}, ${way}.`, 'loot');
-    }
-  }
-}
-
-/** Once an elder has explained them, each name spoken in the Cherub's sight costs it a plate. */
-function speakNamesAtCherub(state: TobGameState): void {
-  if ((getMainQuest(state)?.progress ?? 0) < MAIN_STEP.CHERUB) return;
-  const names = getKnownNames(state);
-  for (const boss of state.enemies) {
-    if (!isCherub(boss) || boss.isFollower || state.visible[idxOf(boss.x, boss.y)] !== 1) continue;
-    const spoken = boss.namesSpoken ?? 0;
-    if (spoken >= names.length) continue;
-    for (const idx of names.slice(spoken)) {
-      pushLog(state, `You say the name that ${state.sultans[idx].name} kept. A plate drops off the Cherub and rings on the floor (-${NAME_AV_LOSS} AV, -${NAME_HP_LOSS} HP).`, 'crit');
-    }
-    const fresh = names.length - spoken;
-    boss.baseAV -= NAME_AV_LOSS * fresh;
-    boss.maxHp -= NAME_HP_LOSS * fresh;
-    boss.hp = Math.max(1, boss.hp - NAME_HP_LOSS * fresh);
-    boss.namesSpoken = names.length;
-    state.recentPopups.push({ x: boss.x, y: boss.y, text: `${fresh} PLATE${fresh === 1 ? '' : 'S'} FALL${fresh === 1 ? 'S' : ''}`, color: '#fde047' });
-  }
-}
-
-/** Saves from before Phase 20: give them the main quest, and their open work a fair goal and a home. */
-function migrateQuests(state: TobGameState): void {
-  if (state.waterBondCount === undefined) {
-    // Saves from before: count every water-bonded soul the save still holds.
-    const zonesB = [...Object.values(state.zoneCache ?? {}), ...Object.values((state as any).zoneCacheCompressed ?? {})] as Array<{ enemies?: TobActor[] }>;
-    state.waterBondCount = [...state.enemies, ...zonesB.flatMap((z) => z.enemies ?? [])].filter((a) => a?.waterRitualDone).length;
-  }
-  if (state.relicsMinted === undefined) {
-    // Saves from before relics were unique: every Sultan relic already in the world counts as made.
-    const seen = new Set<number>(state.sultanNames ?? []);
-    const note = (it: TobItem | null | undefined) => {
-      if (it?.kind === 'relic' && typeof it.sultanIdx === 'number') seen.add(it.sultanIdx);
-    };
-    const noteActor = (a: TobActor) => {
-      (a.inventory ?? []).forEach(note);
-      (a.bodyParts ?? []).forEach((bp) => note(bp.equipped));
-    };
-    noteActor(state.player);
-    state.enemies.forEach(noteActor);
-    state.groundItems.forEach(note);
-    // Runs on the raw save, so the cached zones may still be in their compressed form.
-    const zones = [...Object.values(state.zoneCache ?? {}), ...Object.values((state as any).zoneCacheCompressed ?? {})] as Array<{
-      groundItems?: TobItem[];
-      enemies?: TobActor[];
-    }>;
-    for (const z of zones) {
-      (z.groundItems ?? []).forEach(note);
-      (z.enemies ?? []).forEach(noteActor);
-    }
-    state.relicsMinted = [...seen].sort((a, b) => a - b);
-  }
-  if (state.cherubBroken === undefined && (state.victorySummary ?? '').startsWith('You shattered')) state.cherubBroken = true;
-  state.quests = state.quests.map((q) => {
-    if (q.completed) return q;
-    // The old shrine contract asked for lore known + 2, but counted shrines read.
-    if (q.kind === 'shrines' && !q.contract && q.baseline === undefined && q.id !== 'quest-shrines-1') {
-      return { ...q, baseline: state.shrinesInspected ?? 0, targetCount: 2, progress: 0, description: 'Read 2 Sultan Shrines (&) you have not read before.' };
-    }
-    if (q.kind === 'relic' && q.homeX === undefined && q.id.startsWith('errand-')) {
-      const town = state.overworld.find((t) => t.biome === 'settlement' && q.title === `Errand of ${t.name}`);
-      if (town) return { ...q, homeX: town.x, homeY: town.y };
-    }
-    return q;
-  });
-  if (!getMainQuest(state)) {
-    const near = state.overworld.find((t) => t.biome === 'settlement');
-    state.quests = [createMainQuest(near?.x ?? state.owX, near?.y ?? state.owY), ...state.quests];
-  }
-}
-
-/** Bedside chests per town; the rest of a town's goods sit on its shelves. */
-const TOWN_CHEST_MAX = 2;
-
-/**
- * Stocks the huts of a surface zone: a shelf holds a household's food and simples (ammunition beside a
- * workbench), and up to TOWN_CHEST_MAX sleeping rooms get a chest in a corner that blocks no one's way.
- * With a `town` the stores belong to whoever lives in that room, else to the town; with null the hut is
- * abandoned and free to search. Call after the residents are placed.
- */
-export function furnishHomes(state: TobGameState, occupied: Set<number>, town: ContainerOwner | null): void {
-  const steps: Array<[number, number]> = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-  const seen = new Set<number>();
-  const sleepingRooms: Array<{ floor: number[]; beds: number[]; owner?: ContainerOwner }> = [];
-  const pantry = ITEM_TEMPLATES.filter((t) => Boolean(t.ingredientKind));
-  const canteen = ITEM_TEMPLATES.find((t) => t.kind === 'waterskin' && t.waterDrams);
-  const munitions = ITEM_TEMPLATES.filter((t) => t.kind === 'ammo');
-  const stock = (i: number, feature: 'shelf' | 'chest', tpls: Array<ItemTemplate | undefined>, owner?: ContainerOwner) => {
-    const loot = tpls
-      .filter((t): t is ItemTemplate => Boolean(t))
-      .map((t) => createItemFromTemplate(state, t, i % MAP_W, Math.floor(i / MAP_W)));
-    state.tiles[i] = { ...state.tiles[i], kind: 'furniture', feature, liquid: null, container: { loot, opened: false, owner } };
-  };
-
-  for (let start = 0; start < state.tiles.length; start++) {
-    if (seen.has(start) || state.tiles[start].kind !== 'floor' || state.tiles[start].feature !== 'hut_floor') continue;
-    const floor = [start];
-    const fittings = new Set<number>();
-    seen.add(start);
-    for (let q = 0; q < floor.length; q++) {
-      for (const [dx, dy] of steps) {
-        const nx = (floor[q] % MAP_W) + dx;
-        const ny = Math.floor(floor[q] / MAP_W) + dy;
-        if (!inBounds(nx, ny)) continue;
-        const ni = idxOf(nx, ny);
-        const t = state.tiles[ni];
-        if (t.kind === 'furniture') fittings.add(ni);
-        else if (t.kind === 'floor' && t.feature === 'hut_floor' && !seen.has(ni)) {
-          seen.add(ni);
-          floor.push(ni);
-        }
-      }
-    }
-    const resident = town
-      ? state.enemies.find((e) => e.isMerchant && !e.isFollower && floor.includes(idxOf(e.x, e.y)))
-      : undefined;
-    const owner = town && resident ? { ...town, label: resident.name, npcId: resident.id } : (town ?? undefined);
-    const has = (f: TileFeature) => [...fittings].filter((i) => state.tiles[i].feature === f);
-    const shelfPool = has('workbench').length > 0 ? munitions : pantry;
-    for (const i of has('shelf')) {
-      if (state.tiles[i].container) continue;
-      const tpls = Array.from({ length: randInt(state, 1, 2) }, () => pickOne(state, shelfPool));
-      if (shelfPool === pantry && canteen && nextRand(state) < 0.2) tpls[0] = canteen;
-      stock(i, 'shelf', tpls, owner);
-    }
-    if (town && has('bed').length > 0) sleepingRooms.push({ floor, beds: has('bed'), owner });
-  }
-
-  const biome = state.overworld[owIdxOf(state.owX, state.owY)]?.originBiome;
-  const ring: Array<[number, number]> = [[0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1]];
-  for (let placed = 0; placed < TOWN_CHEST_MAX && sleepingRooms.length > 0; ) {
-    const room = sleepingRooms.splice(randInt(state, 0, sleepingRooms.length - 1), 1)[0];
-    const spots = room.floor.filter((i) => {
-      const x = i % MAP_W;
-      const y = Math.floor(i / MAP_W);
-      const t = state.tiles[i];
-      if (occupied.has(i) || t.liquid || t.isBecomingNook || getActorAt(state, x, y)) return false;
-      if (state.groundItems.some((it) => it.x === x && it.y === y)) return false;
-      const around = ring.map(([dx, dy]) => state.tiles[idxOf(x + dx, y + dy)]);
-      if (around.some((a) => a.kind === 'door')) return false;
-      // One unbroken run of open ground around the spot: filling it cannot cut the room in two.
-      const open = around.map((a) => isWalkableTile(a.kind));
-      return open.filter((o, k) => o && !open[(k + 7) % 8]).length === 1;
-    });
-    if (spots.length === 0) continue;
-    const bedside = (i: number) =>
-      Math.min(...room.beds.map((b) => Math.abs((b % MAP_W) - (i % MAP_W)) + Math.abs(Math.floor(b / MAP_W) - Math.floor(i / MAP_W))));
-    const spot = spots.reduce((best, i) => (bedside(i) < bedside(best) ? i : best));
-    const tpls = Array.from({ length: randInt(state, 1, 2) }, () =>
-      pickWeightedItemTemplate(state, { depth: 0, biome, mode: 'floor' })
-    );
-    stock(spot, 'chest', tpls, room.owner);
-    occupied.add(spot);
-    placed++;
-  }
-}
-
-/** Opening someone's stores is theft unless its owner shares a water-bond with you and is still friendly. */
-export function isContainerForbidden(state: TobGameState, tile: TileCell): boolean {
-  const owner = tile.container?.owner;
-  if (!owner || tile.container?.opened) return false;
-  return isStoreGuarded(state, owner);
-}
-
-/** Whether these stores' keeper would call taking from them theft: anyone but a water-sib still at peace with you. */
-function isStoreGuarded(state: TobGameState, owner: ContainerOwner): boolean {
-  const keeper = owner.npcId ? state.enemies.find((e) => e.id === owner.npcId && e.hp > 0) : undefined;
-  return !(keeper?.waterRitualDone && !isHostileToPlayer(state, keeper));
-}
-
-/** Quirk batch 5: what a store spills when it is burned or melted. Guarded goods stay their owners' on the floor. */
-function spillStore(state: TobGameState, x: number, y: number, owner: ContainerOwner | undefined, items: TobItem[]): void {
-  const owned = owner && isStoreGuarded(state, owner) ? owner : undefined;
-  for (const it of items) {
-    state.groundItems.push(owned ? { ...it, x, y, ownerFaction: owned.faction, ownerLabel: owned.label } : { ...it, x, y });
-  }
-}
-
-/**
- * Phase 13.1 / 23: bump-open a container. Its contents stay inside and its window opens
- * (state.openContainer); returns true if time passes. Copy-on-write tile. Owned stores warn on the
- * first bump (no time passes) and are broken into on the second; reopening a searched one is free.
- */
-function openDungeonContainer(state: TobGameState, cx: number, cy: number): boolean {
-  const i = idxOf(cx, cy);
-  const tile = state.tiles[i];
-  const box = tile.container;
-  if (!box) return false;
-  const kind = (tile.feature ?? 'chest') as DungeonContainerKind;
-  const meta = DUNGEON_CONTAINER_META[kind] ?? DUNGEON_CONTAINER_META.chest;
-  if (box.opened) {
-    state.openContainer = { x: cx, y: cy, zoneKey: getZoneKeyHere(state) };
-    return false;
-  }
-  let forced = false;
-  if (box.owner && isContainerForbidden(state, tile)) {
-    const thing = 'household goods';
-    const scene: CrimeSceneInput = { x: cx, y: cy, victimFaction: box.owner.faction, thing };
-    const key = `${state.turn}:${cx}:${cy}:open`;
-    if (state.theftWarnKey !== key) {
-      state.theftWarnKey = key;
-      const watcher = findCrimeWitnesses(state, scene).witnesses[0];
-      const sleepers = getSleepersInEarshot(state, cx, cy, LID_NOISE);
-      const earshot = sleepers.length === 0 ? '' : sleepers.length === 1 ? ` ${sleepers[0].name} sleeps within earshot of the lid.` : ` ${sleepers.length} sleepers lie within earshot of the lid.`;
-      pushLog(
-        state,
-        `This ${meta.name} belongs to ${box.owner.label}${watcher ? `, and ${watcher.name} is watching` : '. No one is watching'}.${earshot} Bump it again to steal from it.`,
-        watcher || sleepers.length > 0 ? 'damage' : 'info'
-      );
-      return false;
-    }
-    forced = true;
-    // Post-audit: a forced lid is loud. It wakes the household first, and whoever wakes in sight of it is a witness.
-    if (getSleepersInEarshot(state, cx, cy, LID_NOISE).length > 0) {
-      pushLog(state, `The ${meta.name}'s lid gives with a groan of old hinges.`, 'damage');
-      makeNoise(state, cx, cy, LID_NOISE, false);
-    }
-    if (reportCrime(state, 'theft', scene) === 0) pushLog(state, 'No one sees you at it.', 'info');
-  } else if (box.owner) {
-    pushLog(state, `${box.owner.label} has shared water with you, and opens the household stores to a friend.`, 'water');
-  }
-  state.tiles = state.tiles.slice();
-  state.tiles[i] = { ...tile, container: { ...box, loot: [...box.loot], opened: true, ...(forced ? { forced: true } : {}) } };
-  state.openContainer = { x: cx, y: cy, zoneKey: getZoneKeyHere(state) };
-  if (box.loot.length === 0) {
-    pushLog(state, `${meta.openLine} ${meta.emptyLine}`, 'info');
-  } else {
-    pushLog(state, `${meta.openLine} Inside: ${box.loot.length} thing${box.loot.length === 1 ? '' : 's'}.`, 'loot');
-  }
-  state.pendingAudio.push('pickup');
-  return true;
-}
-
-/** Phase 23: which zone the pilgrim stands in, so a container window never outlives its zone. */
-function getZoneKeyHere(state: TobGameState): string {
-  return `${state.owX},${state.owY},${state.depth},${state.zoneName}`;
-}
-
-export interface OpenContainerView {
-  x: number;
-  y: number;
-  kind: DungeonContainerKind;
-  name: string;
-  loot: TobItem[];
-  owner?: ContainerOwner;
-}
-
-/** Phase 23: the container whose window is open, if it is still within reach. Changes nothing. */
-export function getOpenContainer(state: TobGameState): OpenContainerView | null {
-  const oc = state.openContainer;
-  if (!oc || state.viewMode !== 'local' || state.gameOver || oc.zoneKey !== getZoneKeyHere(state)) return null;
-  if (Math.max(Math.abs(oc.x - state.player.x), Math.abs(oc.y - state.player.y)) > 1) return null;
-  const tile = state.tiles[idxOf(oc.x, oc.y)];
-  if (!tile?.container) return null;
-  const kind = (tile.feature ?? 'chest') as DungeonContainerKind;
-  const meta = DUNGEON_CONTAINER_META[kind] ?? DUNGEON_CONTAINER_META.chest;
-  return { x: oc.x, y: oc.y, kind, name: meta.name, loot: tile.container.loot, owner: tile.container.owner };
-}
-
-export function performCloseContainer(prev: TobGameState): TobGameState {
-  return prev.openContainer ? { ...prev, openContainer: null } : prev;
-}
-
-/** Puts a found item where it belongs: water into the reserve, ammunition into the pouch, the rest into the pack. */
-function receiveItem(state: TobGameState, found: TobItem, stolenFrom?: FactionId): string {
-  const p = state.player;
-  if (found.kind === 'waterskin' && found.waterDrams) {
-    p.waterDrams += found.waterDrams;
-    return `${found.waterDrams} drams of fresh water`;
-  }
-  if (found.kind === 'ammo' && found.ammoKind && found.ammoCount) {
-    const pool = p.ammoPool ?? { arrow: p.ammo, slug: 0, cell: 0 };
-    pool[found.ammoKind] = (pool[found.ammoKind] ?? 0) + found.ammoCount;
-    p.ammoPool = pool;
-    p.ammo = pool.arrow + pool.slug + pool.cell;
-    return `${found.ammoCount} ${AMMO_LABELS[found.ammoKind]}`;
-  }
-  p.inventory.push({ ...found, x: undefined, y: undefined, ownerFaction: undefined, ownerLabel: undefined, stolenFrom: stolenFrom ?? found.stolenFrom });
-  return found.unidentified ? found.unidentifiedName || 'a strange artifact' : found.name;
-}
-
-/** Phase 23: take one thing (or 'all') out of the open container. One action, whatever the count. */
-export function performTakeFromContainer(prev: TobGameState, itemId: string | 'all'): TobGameState {
-  const box = getOpenContainer(prev);
-  if (!box) return prev;
-  const taking = itemId === 'all' ? box.loot : box.loot.filter((it) => it.id === itemId);
-  if (taking.length === 0) return prev;
-  const state = cloneForMutation(prev);
-  const i = idxOf(box.x, box.y);
-  const tile = state.tiles[i];
-  const ids = new Set(taking.map((it) => it.id));
-  state.tiles[i] = { ...tile, container: { ...tile.container!, loot: tile.container!.loot.filter((it) => !ids.has(it.id)) } };
-  // Goods taken from a store that was broken into are stolen goods, wherever they go next.
-  const owner = tile.container!.owner;
-  const stolenFrom = owner && tile.container!.forced ? owner.faction : undefined;
-  const got = taking.map((it) => receiveItem(state, it, stolenFrom));
-  pushLog(state, `From the ${box.name} you take ${got.join(', ')}.`, 'loot');
-  state.pendingAudio.push('pickup');
-  state.player.energy -= 100;
-  advanceScheduler(state);
-  return state;
-}
-
-/** Phase 23: put something from the pack into the open container. Quest goods stay with you. */
-export function performStoreInContainer(prev: TobGameState, itemId: string): TobGameState {
-  const box = getOpenContainer(prev);
-  const item = prev.player.inventory.find((it) => it.id === itemId);
-  if (!box || !item) return prev;
-  const state = cloneForMutation(prev);
-  if (item.questId) {
-    pushLog(state, `You keep the ${item.name} on you. Someone is waiting for it.`, 'info');
-    return state;
-  }
-  const i = idxOf(box.x, box.y);
-  const tile = state.tiles[i];
-  state.player.inventory = state.player.inventory.filter((it) => it.id !== itemId);
-  // Stolen goods put back in their owners' own store are theirs again.
-  const returned = Boolean(item.stolenFrom) && item.stolenFrom === tile.container!.owner?.faction;
-  const stored: TobItem = { ...item, x: undefined, y: undefined, stolenFrom: returned ? undefined : item.stolenFrom };
-  state.tiles[i] = { ...tile, container: { ...tile.container!, loot: [...tile.container!.loot, stored] } };
-  pushLog(
-    state,
-    returned
-      ? `You put the ${item.name} back where it belongs.`
-      : `You stow ${item.unidentified ? item.unidentifiedName || 'a strange artifact' : item.name} in the ${box.name}.`,
-    'info'
-  );
-  state.pendingAudio.push('pickup');
-  state.player.energy -= 100;
-  advanceScheduler(state);
-  return state;
-}
+export {
+  BODY_TEMP_MAX,
+  BODY_TEMP_MIN,
+  ENDGAME_PYLON_QUEST_ID,
+  SCRY_SOUNDING_REACH,
+  getKnownNames,
+  getQuestInterest,
+  getQuestMarkers,
+  getQuestPlace,
+  getQuestTask,
+  getSultanTombDepth,
+  getSultanTombRank,
+  getTownGrudgeDays,
+  isElderWaitingOnErrand,
+  isQuestReady,
+  isTownElder,
+  performAskElder,
+} from './tob/engine/quests';
+export type { QuestMarker, QuestPlace } from './tob/engine/quests';
+export {
+  FENCED_PARCEL_REP,
+  canOpenParcel,
+  getContractOffer,
+  getContractWith,
+  getFenceOffer,
+  getOpenContracts,
+  getStolenGoodsOffer,
+  getTownFence,
+  performAbandonQuest,
+  performFenceStolenGoods,
+  performOpenParcel,
+  performRequestQuest,
+  performSellToFence,
+  performToggleQuestMarker,
+} from './tob/engine/contracts';
+export type { StolenGoodsOffer } from './tob/engine/contracts';
+export {
+  getOpenContainer,
+  isContainerForbidden,
+  performCloseContainer,
+  performStoreInContainer,
+  performTakeFromContainer,
+} from './tob/engine/containers';
+export type { OpenContainerView } from './tob/engine/containers';
 
 // ============================================================================
 // Act III: the Aquifer's Reply (Weir slice). Words and numbers live in tobSump.
@@ -2542,7 +1092,7 @@ export function getKnownCounterSignatory(state: TobGameState): string | null {
 }
 
 /** The chime, the quest, the audit on arrival, the name and the seals. Runs with every quest check. */
-function advanceAct3(state: TobGameState): void {
+export function advanceAct3(state: TobGameState): void {
   keepLedgerTerms(state);
   if (!state.sump) return;
   if (!state.sump.charted && state.turn >= state.sump.chimeAt) {
@@ -3594,103 +2144,6 @@ function readLeaseMargin(state: TobGameState, sultanIdx: number | undefined): vo
   pushLog(state, `Read with the lease in mind, a later hand in the margin: “${d.text}”`, 'mutation');
 }
 
-export function checkQuestProgress(state: TobGameState): void {
-  if (!state.quests) return;
-  noteSultanNames(state);
-  announceFeud(state);
-  placeContractThings(state);
-  placeAct2Parts(state);
-  advanceAct3(state);
-  restoreLostCherub(state);
-  placeCherubConduit(state);
-  settleRoutines(state);
-  speakNamesAtCherub(state);
-  // Two water-bonds, made anywhere and at any time, give the Fourth Name once Act II asks for it.
-  if ((state.waterBondCount ?? 0) >= 2 && !state.fourthNameKnown) {
-    unlockFourthName(state, 'Those you share water with piece the Fourth Sultan’s override name together for you!', 'water');
-  }
-  // Quirk batch 6: a liturgy strip lifted off a water-sib carries the name, written out for the faithful.
-  if (!state.fourthNameKnown && state.player.inventory.some((it) => it.id === LITURGY_ID)) {
-    unlockFourthName(state, 'You unroll the stolen liturgy strip: the Fourth Sultan’s override name is written out for the faithful, and now for you.', 'stolen');
-  }
-  decodeSlateNearby(state);
-  // Shrines: only physically inspected Sultan Shrines count (books and lore trades add the same
-  // sultan-* lore keys, so the lore list is not a shrine tally).
-  const shrineCount = state.shrinesInspected ?? 0;
-  // Relics: only an engraved Sultan Relic counts, and only the quest's own Sultan when it names one.
-  // Starting gear such as the Oakhaven Recoiler and implant kits are also kind 'relic'.
-  const relicCountFor = (q: TobQuest) =>
-    state.player.inventory.filter(
-      (i) =>
-        i.kind === 'relic' &&
-        typeof i.sultanIdx === 'number' &&
-        (q.targetSultanIdx === undefined || i.sultanIdx === q.targetSultanIdx)
-    ).length;
-
-  let changed = false;
-  const nextQuests = state.quests.map((q) => {
-    if (q.completed) return q;
-    let progress = q.progress;
-    if (q.kind === 'main') {
-      // Broken without every name (or without any): the names are moot, and word is all that is left.
-      if ((progress === MAIN_STEP.NAMES || progress === MAIN_STEP.CHERUB) && state.cherubBroken) progress = MAIN_STEP.WORD;
-      else if (progress === MAIN_STEP.NAMES && getUnreadTombs(state).length === 0) progress = MAIN_STEP.REPORT;
-    } else if (q.kind === 'act2') {
-      const hasReg = state.player.inventory.some((i) => i.id === 'act2-regulator');
-      const hasHeart = state.player.inventory.some((i) => i.id === 'act2-filter-heart');
-      if (progress === ACT2_STEP.PARTS && hasReg && hasHeart) {
-        progress = ACT2_STEP.NAME;
-        if (!state.player.inventory.some((i) => i.id === 'act2-fourth-slate') && !state.fourthNameKnown) {
-          state.player.inventory.push({
-            id: 'act2-fourth-slate',
-            name: 'Fourth-Reign Override Slate',
-            kind: 'relic',
-            glyph: '*',
-            color: '#c084fc',
-            weight: 1,
-            valueDrams: 35,
-            unidentified: true,
-            unidentifiedName: 'Corrupted Fourth-Reign Slate',
-            questId: ACT2_QUEST_ID,
-            description: 'A salt-corroded slate etched with the Fourth Sultan’s override cipher.',
-          });
-        }
-        pushLog(state, ACT2_WORDS.needName, 'mutation');
-      } else if (progress === ACT2_STEP.NAME && state.fourthNameKnown) {
-        progress = ACT2_STEP.PYLON;
-        pushLog(state, ACT2_WORDS.pylon, 'loot');
-      }
-    } else if (q.kind === 'shrines') progress = shrineCount + (q.contract ? state.codicesRead ?? 0 : 0) - (q.baseline ?? 0);
-    else if (q.kind === 'relic') progress = relicCountFor(q);
-    else if (q.kind === 'trial') progress = getArtDeedCount(state, q) - (q.baseline ?? 0);
-    else if (q.kind === 'depth') {
-      if (q.id === ENDGAME_PYLON_QUEST_ID) return q;
-      if (!q.contract) progress = Math.max(q.progress, state.depth);
-      else if (state.owX === q.placeX && state.owY === q.placeY && state.viewMode === 'local' && state.depth >= (q.placeDepth ?? 1)) progress = q.targetCount;
-    } else if (q.kind === 'fetch') progress = carriesQuestItem(state, q) ? 1 : 0;
-    else if (q.kind === 'errand' && q.progress < 2 && carriesQuestItem(state, q)) progress = 2;
-    progress = Math.min(progress, q.targetCount);
-
-    if (progress === q.progress && progress < q.targetCount) return q;
-    // Work with a giver is paid in person (talkToQuestFolk). Only the first errand, whose giver has just
-    // taken the thing, and contracts from older saves pay out here.
-    if (progress >= q.targetCount && (q.kind === 'errand' || q.homeX === undefined)) {
-      changed = true;
-      return completeQuest(state, q);
-    }
-    if (progress === q.progress) return q;
-    changed = true;
-    const next = { ...q, progress, description: q.steps?.[progress] ?? q.description };
-    if (isQuestReady(next)) announceReady(state, next);
-    if (q.kind === 'main') pushLog(state, `${q.title}: ${describeMainStep(progress, getKnownNames(state).length)}`, 'loot');
-    return next;
-  });
-
-  if (changed) state.quests = nextQuests;
-  // Runs every turn, so quest, shrine and codex XP (and older saves holding unspent XP) all level here.
-  settleLevelUps(state);
-}
-
 // ============================================================================
 // Combat & Dismemberment
 // ============================================================================
@@ -4187,7 +2640,7 @@ function endPhaseOnStrike(state: TobGameState, attacker: TobActor): void {
   settlePhaseExit(state, attacker);
 }
 
-function findOpenTileNear(state: TobGameState, fromX: number, fromY: number): { x: number; y: number } | null {
+export function findOpenTileNear(state: TobGameState, fromX: number, fromY: number): { x: number; y: number } | null {
   return findPhaseExit(
     fromX,
     fromY,
@@ -4336,7 +2789,7 @@ function awardKillXp(state: TobGameState, xp: number): number {
 }
 
 /** Cashes in every level the pilgrim's XP covers. Call after any XP award, once its own log line is out. */
-function settleLevelUps(state: TobGameState): void {
+export function settleLevelUps(state: TobGameState): void {
   while (applyPlayerLevelUp(state)) {
     // Each pass spends one level's worth of XP.
   }
@@ -4484,7 +2937,7 @@ export function performStepPast(prev: TobGameState, npcId: string): TobGameState
 // Quirk batch 6: noticing, routines, noise and lifting (rules in tob/tobStealth.ts).
 // ----------------------------------------------------------------------------
 const WAKE_TURNS = 100;
-const LITURGY_ID = 'act2-liturgy-strip';
+export const LITURGY_ID = 'act2-liturgy-strip';
 
 /** The pilgrim stands in the dark (night above, anywhere below) with no light carried and no fire near. */
 export function isPilgrimInShadow(state: TobGameState): boolean {
@@ -4674,7 +3127,7 @@ export function settleOnArrival(state: TobGameState): void {
   }
 }
 
-function settleRoutines(state: TobGameState): void {
+export function settleRoutines(state: TobGameState): void {
   if (state.viewMode !== 'local') return;
   const key = getZoneKeyHere(state);
   if (state.routineZoneKey === key) return;
@@ -4709,7 +3162,7 @@ export function getSleepersInEarshot(state: TobGameState, x: number, y: number, 
   return state.enemies.filter((a) => a.asleep && a.hp > 0 && reach.has(idxOf(a.x, a.y)));
 }
 
-function makeNoise(state: TobGameState, x: number, y: number, steps: number, alertHostiles: boolean): void {
+export function makeNoise(state: TobGameState, x: number, y: number, steps: number, alertHostiles: boolean): void {
   if (state.viewMode !== 'local') return;
   const reach = spreadNoise(MAP_W, MAP_H, x, y, steps, (i) => isWalkableTile(state.tiles[i].kind));
   let woke = 0;
@@ -4860,7 +3313,7 @@ export function performLift(prev: TobGameState, dx: number, dy: number): TobGame
   return state;
 }
 
-interface CrimeSceneInput {
+export interface CrimeSceneInput {
   x: number;
   y: number;
   victimFaction: FactionId;
@@ -4869,7 +3322,7 @@ interface CrimeSceneInput {
   thing: string;
 }
 
-function findCrimeWitnesses(state: TobGameState, scene: CrimeSceneInput, kind?: CrimeKind) {
+export function findCrimeWitnesses(state: TobGameState, scene: CrimeSceneInput, kind?: CrimeKind) {
   return selectCrimeWitnesses(
     state.enemies.filter((a) => !a.asleep),
     {
@@ -4893,7 +3346,7 @@ function findCrimeWitnesses(state: TobGameState, scene: CrimeSceneInput, kind?: 
  * the wronged faction's standing when anyone saw it. Witnesses are judged BEFORE any standing
  * changes. Returns how many actors were turned against the player.
  */
-function reportCrime(state: TobGameState, kind: CrimeKind, scene: CrimeSceneInput, victimSawIt = false): number {
+export function reportCrime(state: TobGameState, kind: CrimeKind, scene: CrimeSceneInput, victimSawIt = false): number {
   const { witnesses, alarmed } = findCrimeWitnesses(state, scene, kind);
   const witnessed = witnesses.length > 0 || victimSawIt;
   const isTheft = kind === 'theft' || kind === 'water_theft';
@@ -6379,7 +4832,7 @@ function getRoadNatives(biome: string, maxDepth: number): EnemyTemplate[] {
 }
 
 /** Natives that would attack this pilgrim on sight. Empty in Wander mode, where the roads keep the peace. */
-function getAmbushPool(state: TobGameState, biome: string, maxDepth: number): EnemyTemplate[] {
+export function getAmbushPool(state: TobGameState, biome: string, maxDepth: number): EnemyTemplate[] {
   const effRep = buildEffectiveFactionRep(state.factionRep, state.player, state.sultans);
   return getRoadNatives(biome, maxDepth).filter((t) => (effRep[t.faction] ?? -100) < 0);
 }
@@ -14423,7 +12876,7 @@ export function performRitualBuyFourthName(prev: TobGameState, npcId: string): T
 }
 
 /** Deeds a trial counts, done anywhere in the run (the trial counts from its baseline). */
-function getArtDeedCount(state: TobGameState, q: Pick<TobQuest, 'artId' | 'homeX' | 'homeY'>): number {
+export function getArtDeedCount(state: TobGameState, q: Pick<TobQuest, 'artId' | 'homeX' | 'homeY'>): number {
   const art = getArt(q.artId ?? '');
   if (!art) return 0;
   const done = state.quests.filter((x) => x.contract && x.completed);
