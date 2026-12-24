@@ -810,6 +810,20 @@ const upToSurface = (s: E.TobGameState): E.TobGameState => {
   );
 }
 
+// ── 6b. A Water Guild grudge shuts every town: the journal has to say so ──────────
+{
+  const s = E.createInitialTobState("QUESTLINE-GRUDGE", { ...E.DEFAULT_BUILD, playMode: "roleplay" });
+  const main = s.quests.find((q) => q.kind === "main")!;
+  const at = (merchants: number, progress: number, oathbreaker = false) => {
+    const t = { ...s, player: { ...s.player, oathbreaker }, factionRep: { ...s.factionRep, merchants } };
+    return { days: E.getTownGrudgeDays(t), task: E.getQuestTask(t, { ...main, progress }) };
+  };
+  const { WORD, CHERUB } = MAIN_STEP;
+  check("Towns at peace: no grudge, plain journal", at(0, WORD).days === null && !/grudge/.test(at(0, WORD).task));
+  check("Below zero: counted in days, on the steps that need an elder", at(-25, WORD).days === 2 && /about 2 days/.test(at(-25, WORD).task) && !/grudge/.test(at(-25, CHERUB).task), at(-25, WORD).task);
+  check("An Oathbreaker is promised nothing", at(-25, WORD, true).days === Infinity && !/cools/.test(at(-25, WORD, true).task));
+}
+
 // ── 7. One whole run, start to finish, with real actions ─────────────────────────
 {
   const bot = new Pilgrim(

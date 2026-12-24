@@ -63,6 +63,13 @@ export function describeMainStep(step: number, names: number): string {
   }
 }
 
+/** Said when the Water Guild's standing has turned every town hostile. `days` until it cools; Infinity if it never will. */
+export function describeTownGrudge(days: number): string {
+  const threat = 'The Water Guild holds a grudge: in every town the wardens will strike you on sight, and no elder will hear you.';
+  if (!Number.isFinite(days)) return threat;
+  return `${threat} Stay clear and it cools in about ${days === 1 ? 'a day' : `${days} days`}.`;
+}
+
 /** What the journal remembers of the steps already behind the pilgrim. */
 export const MAIN_STEP_DONE = [
   'An elder told you why the wells are falling.',

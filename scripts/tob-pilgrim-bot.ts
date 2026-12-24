@@ -1267,6 +1267,39 @@ export class Pilgrim {
     return this.s.enemies.find((e) => E.isTownElder(this.s, e));
   }
 
+  /** Running dry with the towns shut: search the nearest unwalked open ground for fresh water. */
+  forageWater(): void {
+    const far = (t: E.OverworldTile) =>
+      Math.max(Math.abs(t.x - this.s.owX), Math.abs(t.y - this.s.owY));
+    const next = this.s.overworld
+      .filter((t) => !t.visited && !t.landmarkId && t.biome !== "settlement")
+      .sort((a, b) => Number(b.biome === "river") - Number(a.biome === "river") || far(a) - far(b))
+      .filter((t) => far(t) <= 6)[0];
+    if (!next) return;
+    this.goTo({ x: next.x, y: next.y });
+    this.explore(() => this.s.player.waterDrams >= 20, 900);
+  }
+
+  /** Every town is Water Guild: while they hold a grudge, rest out here until it cools, as the journal advises. */
+  waitOutTownGrudge(): void {
+    const days = E.getTownGrudgeDays(this.s);
+    if (days === null) return;
+    if (!Number.isFinite(days)) throw new PilgrimStuck("the towns will never forgive an Oathbreaker");
+    const since = this.s.turn;
+    if (!this.local) this.act(E.performEnterHere);
+    for (let i = 0; i < 400 && E.getTownGrudgeDays(this.s) !== null; i++) {
+      this.fight();
+      this.keepWatered();
+      if (this.s.player.waterDrams < 5) this.forageWater();
+      const before = this.s.turn;
+      this.act((s) => E.performRest(s, { kind: "turns", turns: 200 }));
+      if (this.s.turn === before) this.act(E.performWait);
+    }
+    this.mark(`waited out the towns' grudge (${this.s.turn - since} turns)`);
+    if (E.getTownGrudgeDays(this.s) !== null)
+      throw new PilgrimStuck("the towns' grudge never cooled");
+  }
+
   /** Bumps the town elder (which talks to every quest at once) and asks about the main quest. */
   askElder(): void {
     let elder = this.elder();
@@ -1275,6 +1308,8 @@ export class Pilgrim {
       elder = this.elder();
     }
     if (!elder) throw new PilgrimStuck(`no elder found in ${this.s.zoneName}`);
+    if (E.isHostileToPlayer(this.s, elder))
+      throw new PilgrimStuck(`${elder.name} is hostile and will not talk`);
     this.bump(elder.id);
     this.act(E.performEndTalk);
     const again = this.elder();

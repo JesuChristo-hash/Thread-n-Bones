@@ -4,7 +4,7 @@ Read this, then `CLAUDE.md` (the rules) and the last sections of `docs/TOB_ROADM
 
 ## The next task: test the main quest, one act at a time
 
-The user asked for this and stopped it before it began: **test the main quest from start to finish, finishing one act at a time.** Nothing has been run for it yet. Finish an act (played, problems traced and fixed or ruled out, reported) before starting the next.
+The user asked for this and stopped it before it began: **test the main quest from start to finish, finishing one act at a time.** Act I has been played by the bot (results below); **Act II is next**. Finish an act (played, problems traced and fixed or ruled out, reported) before starting the next.
 
 **The acts**
 
@@ -19,8 +19,26 @@ The user asked for this and stopped it before it began: **test the main quest fr
 - `scripts/playtest-tob-questline.ts [seed] [preset|default] [honest|assisted] [fugitive]` plays Acts I and II. `bench [runs] [preset] [fugitive]` plays honest runs and prints one line per seed.
 - `scripts/playtest-tob-act3.ts [seed] [honest|assisted] [fugitive] [preset=id] [branch...]` plays Acts I and II once, then each Act III branch from that moment. `PILGRIM_SNAP=dir` keeps the moment at the Pylon, so later runs skip the first two acts; `PILGRIM_LOG=n` prints the last n log lines of a branch that fails.
 - `scripts/playtest-tob-routes.ts all [seed]` plays Acts I and II out of order.
-- **There is no way yet to stop after Act I.** `runToPylon` in the questline script plays both acts; split it at its `// ── Act II` comment if the acts are to be run and kept apart.
+- Add `act1` to `playtest-tob-questline.ts` (single run or `bench`) to stop once Act I is closed. `runToPylon` is `runActOne` then `runActTwo`.
 - `assisted` heals the bot before each action, so it tests only the quest logic. `honest` tests the balance too. A `STUCK` is a bug in the game or the bot; a `DIED` is a fight.
+
+**Act I: result** (honest, seeds BENCH-1 to 12, seven builds, plain and Fugitive: 168 runs)
+
+139 finish, 29 die, none `STUCK`.
+
+| Build | Plain | Fugitive |
+| --- | --- | --- |
+| default | 11/12 | 12/12 |
+| salt_taur | 11/12 | 12/12 |
+| gunwing | 6/12 | 11/12 |
+| mind_scribe | 4/12 | 6/12 |
+| praetorian | 12/12 | 12/12 |
+| artifex | 10/12 | 11/12 |
+| apostle_static | 11/12 | 10/12 |
+
+- **Fixed: the towns' grudge.** Every elder is Water Guild. Killing one legendary the Guild loves costs 100 standing; a Fugitive has about 75 after the errand, so every town turned hostile at once with no word why. The log and the journal (on the steps that need an elder) now say so and how long it lasts (`getTownGrudgeDays`, `describeTownGrudge`). The rule itself is unchanged. The bot now waits it out (`waitOutTownGrudge`) instead of killing the elder.
+- **Open, for the user: Glimmer Assassins.** 10 of the 29 deaths, 9 of them Mind Scribes. The bot never retreats, so judge by hand before tuning.
+- Not looked at in the browser.
 
 **Known going in**
 
@@ -66,7 +84,7 @@ Before Act III, the same window landed the audit fixes `31d6ec1c` and `a693640e`
    ```bash
    for c in cleanup phase22 phase23 phase24a phase24b playtest-fixes skill-trees questline secrets contracts quirks act3-groundwork act3-weir act3-sump act3-verdict act3-flood act3-fugitive; do echo -n "$c: "; npx tsx scripts/check-tob-$c.ts 2>&1 | tail -1; done
    ```
-   Expected counts: 83, 48, 68, 94, 7/7, 35, 44, 54, 17, 24, 307, 33, 53, 63, 27, 59, 84.
+   Expected counts: 83, 48, 68, 94, 7/7, 35, 44, 57, 17, 24, 307, 33, 53, 63, 27, 59, 84.
    They are independent: `ls scripts/check-tob-*.ts | xargs -P 7 -I{} npx tsx {}` is much quicker.
 4. Playtests (long; run in the background):
    - `npx tsx scripts/playtest-tob-contract-routes.ts all CONTRACTS-8`: count `| ok |`, expect 8.

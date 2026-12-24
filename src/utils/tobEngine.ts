@@ -38,6 +38,7 @@ import {
   buildInitialFactionRep,
   hydrateFactionRep,
   fadeFactionGrudges,
+  GRUDGE_FADE_PER_DAY,
   getFactionDisplayName,
   getFactionStanding,
   areActorsHostile,
@@ -440,6 +441,7 @@ import {
   NAME_AV_LOSS,
   NAME_HP_LOSS,
   describeMainStep,
+  describeTownGrudge,
   describeWay,
   draftContract,
   getContractReach,
@@ -7781,8 +7783,24 @@ export function performSellToFence(prev: TobGameState, npcId: string): TobGameSt
   return state;
 }
 
+/**
+ * Days until the towns stop striking the pilgrim on sight, or null while they are at peace. Every elder,
+ * merchant and warden is Water Guild, so one low standing shuts every town at once. Infinity for an
+ * Oathbreaker, whose grudges never fade. Render-safe.
+ */
+export function getTownGrudgeDays(state: TobGameState): number | null {
+  const standing = buildEffectiveFactionRep(state.factionRep, state.player, state.sultans).merchants;
+  if (standing >= 0) return null;
+  return isPlayerOathbreaker(state) ? Infinity : Math.ceil(-standing / GRUDGE_FADE_PER_DAY);
+}
+
 export function getQuestTask(state: TobGameState, q: TobQuest): string {
-  if (q.kind === 'main') return describeMainStep(q.progress, getKnownNames(state).length);
+  if (q.kind === 'main') {
+    const words = describeMainStep(q.progress, getKnownNames(state).length);
+    const needsElder = q.progress === MAIN_STEP.ASK || q.progress === MAIN_STEP.REPORT || q.progress === MAIN_STEP.WORD;
+    const days = needsElder ? getTownGrudgeDays(state) : null;
+    return days === null ? words : `${words} ${describeTownGrudge(days)}`;
+  }
   if (q.kind === 'act3') {
     const v = state.sump?.verdict;
     if (q.completed && v) return VERDICT_SUMMARY[getVerdictOutcomeOf(state, v)];
@@ -12464,6 +12482,7 @@ function handleEnemyDeath(state: TobGameState, enemy: TobActor, killer?: TobActo
   }
 
   if (creditedToPlayer && enemy.isLegendary && !enemy.isFollower) {
+    const townsWereOpen = getTownGrudgeDays(state) === null;
     const ripples: string[] = [];
     for (const lf of enemy.lovedBy ?? []) {
       state.factionRep[lf] = (state.factionRep[lf] ?? 0) - 100;
@@ -12476,6 +12495,8 @@ function handleEnemyDeath(state: TobGameState, enemy: TobActor, killer?: TobActo
     if (ripples.length > 0) {
       pushLog(state, `Word of ${enemy.name}'s fall spreads: ${ripples.join(', ')}.`, 'system');
     }
+    const grudge = getTownGrudgeDays(state);
+    if (townsWereOpen && grudge !== null) pushLog(state, describeTownGrudge(grudge), 'damage');
   }
 
   const droppedPhysicalGear: TobItem[] = [];

@@ -1,6 +1,7 @@
 /**
  * Plays the main questline end to end with the engine-level pilgrim (scripts/tob-pilgrim-bot.ts).
- * Run: npx tsx scripts/playtest-tob-questline.ts [seed] [preset|default] [honest|assisted] [fugitive]
+ * Run: npx tsx scripts/playtest-tob-questline.ts [seed] [preset|default] [honest|assisted] [fugitive] [act1]
+ * `act1` stops once Act I is closed: word carried back to an elder.
  */
 import * as E from "../src/utils/tobEngine";
 import { ACT2_STEP, MAIN_STEP } from "../src/utils/tob/tobQuests";
@@ -15,6 +16,12 @@ export function runMainline(bot: Pilgrim, ending: PylonChoice = "weir"): void {
 
 /** Everything up to the Pylon's prompt: Act I, Act II and the climb down Spindle Spire. */
 export function runToPylon(bot: Pilgrim): void {
+  runActOne(bot);
+  runActTwo(bot);
+}
+
+/** The errand and Act I: three names, the Cherub, and word carried back to an elder (which opens Act II). */
+export function runActOne(bot: Pilgrim): void {
   const main = () => bot.quest("main")!;
   const act2 = () => bot.quest("act2");
 
@@ -46,6 +53,7 @@ export function runToPylon(bot: Pilgrim): void {
     bot.s.depth > 0 ||
     !bot.elder()
   ) {
+    bot.waitOutTownGrudge();
     const town = bot.nearestTown();
     bot.goTo({ x: town.x, y: town.y });
   }
@@ -72,6 +80,7 @@ export function runToPylon(bot: Pilgrim): void {
     );
   }
   if (main().progress === MAIN_STEP.REPORT) {
+    bot.waitOutTownGrudge();
     const town = bot.nearestTown();
     bot.goTo({ x: town.x, y: town.y });
     bot.askElder();
@@ -92,6 +101,7 @@ export function runToPylon(bot: Pilgrim): void {
     bot.act(E.performWait);
   }
   if (main().progress === MAIN_STEP.WORD) {
+    bot.waitOutTownGrudge();
     const town = bot.nearestTown();
     bot.goTo({ x: town.x, y: town.y });
     bot.askElder();
@@ -100,7 +110,11 @@ export function runToPylon(bot: Pilgrim): void {
     );
   }
 
-  // ── Act II
+}
+
+/** Act II up to the Pylon's prompt: both parts, the Fourth Name, and the climb down Spindle Spire. */
+export function runActTwo(bot: Pilgrim): void {
+  const act2 = () => bot.quest("act2");
   for (
     let guard = 0;
     guard < 4 && act2() && act2()!.progress === ACT2_STEP.PARTS;
@@ -230,6 +244,7 @@ function playOnce(
   presetId: string | undefined,
   honest: boolean,
   fugitive = false,
+  actOneOnly = false,
 ): { bot: Pilgrim; outcome: string } {
   const preset = presetId
     ? E.CHARACTER_PRESETS.find((p) => p.id === presetId)?.build
@@ -245,7 +260,11 @@ function playOnce(
   );
   let outcome = "complete";
   try {
-    runMainline(bot, fugitive ? "breach" : "weir");
+    if (actOneOnly) {
+      runActOne(bot);
+      if (!bot.quest("main")?.completed || !bot.quest("act2"))
+        throw new PilgrimStuck(`Act I did not close (main step ${bot.quest("main")?.progress}, act2 ${bot.quest("act2") ? "begun" : "missing"})`);
+    } else runMainline(bot, fugitive ? "breach" : "weir");
   } catch (err) {
     outcome =
       err instanceof PilgrimDied
@@ -265,7 +284,7 @@ if (isMain && process.argv[2] === "bench") {
   console.log("seed | preset | result | turns | level | AV/DV | cause");
   for (let i = 1; i <= runs; i++) {
     const seed = `BENCH-${i}`;
-    const { bot, outcome } = playOnce(seed, presetId, true, process.argv[5] === "fugitive");
+    const { bot, outcome } = playOnce(seed, presetId, true, process.argv.includes("fugitive"), process.argv.includes("act1"));
     console.log(benchLine(bot, seed, presetId ?? "default", outcome));
   }
 } else if (isMain) {
@@ -273,7 +292,7 @@ if (isMain && process.argv[2] === "bench") {
   const presetId = process.argv[3] === "default" ? undefined : process.argv[3];
   const honest = process.argv[4] === "honest";
   const fugitive = process.argv.includes("fugitive");
-  const { bot, outcome } = playOnce(seed, presetId, honest, fugitive);
+  const { bot, outcome } = playOnce(seed, presetId, honest, fugitive, process.argv.includes("act1"));
   console.log(
     `seed ${seed} preset ${presetId ?? "default"} ${honest ? "honest" : "assisted"}`,
   );
