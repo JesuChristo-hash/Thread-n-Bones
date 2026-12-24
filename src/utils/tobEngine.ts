@@ -26,7 +26,6 @@ import {
   getModClash,
   getUnmoddedName,
   getUsedLicensePoints,
-  hasItemMod,
   hydrateBitLocker,
   paySalvage,
   rollArtifactExamine,
@@ -34,12 +33,8 @@ import {
 } from './tob/tobArtifacts';
 import { type ArtDef, type ArtId, getArt, getArtStandingBar, getArtsTaughtBy } from './tob/tobArts';
 import {
-  buildAnatomyParts,
   buildSeveredFaceMeta,
-  computeEffectiveEgo,
   computeRecursivePsychicGlimmer,
-  computeUncappedMentalRank,
-  physicalizeEnemyLoadout,
   seatFloatingGear,
   syncActorDynamicAnatomy,
 } from './tob/tobBuilds';
@@ -72,9 +67,6 @@ import {
   LIMB_GUARD_TURNS,
   type ThreatRating,
   chebyshevDist,
-  computeEffectiveMoveSpeed,
-  computeEffectiveQuickness,
-  computeMoveEnergyCost,
   cycleLockedTargetId,
   expectedQudPenetrations,
   findChargeLandingTile,
@@ -154,7 +146,6 @@ import type { ShotStyle } from './tob/tobEffects';
 import { canPierceForceBubble, isChromePyramid } from './tob/tobEndgame';
 import {
   type EpitaphInput,
-  FLOOD_SPAWN_FACTOR,
   type FourthNamePath,
   buildAscensionEpitaph,
   floodZoneSeed,
@@ -177,15 +168,7 @@ import {
   isKinOfHost,
   selectNpcTarget,
 } from './tob/tobFactions';
-import {
-  FEUD_WAKE_RANGE,
-  type FeudDef,
-  feudRoll,
-  getFeudAid,
-  getFeudBandSize,
-  getFeudLine,
-  pickFeud,
-} from './tob/tobFeuds';
+import { FEUD_WAKE_RANGE, getFeudAid } from './tob/tobFeuds';
 import { FIRE_SPREAD_AT, UNDERGROWTH_BIOMES, burnOut, getFuel, survivesFire } from './tob/tobFire';
 import {
   BAILIFF_NAME,
@@ -197,16 +180,11 @@ import {
   CORDON_DRONE,
   EVICTED_ROBOT_CAP,
   FUGITIVE_ARRIVAL,
-  FUGITIVE_SHUN_LINE,
-  FUGITIVE_SPILLWAY_FEUD,
   FUGITIVE_START_REP,
   FUGITIVE_VERDICT_PROMPT,
   MASK_LINE,
-  PURGE_AUTOMATON_NAME,
   PURGE_DRONE_NAME,
   PURGE_HEARD,
-  SENTRIES_PER_ZONE,
-  SENTRY_NAME,
   SIGNATORY_SEAL,
   SPENT_SHARD_TEXT,
   UNINDEXED_SHARD,
@@ -214,7 +192,6 @@ import {
   USURP_ROBOT_REP,
   ZEALOT_SIGNATORY_LINE,
   getFugitiveVerdictRep,
-  getPurgePatrol,
 } from './tob/tobFugitive';
 import { buildHologramDecoyActor } from './tob/tobGadgets';
 import { getHabitatWeight, isRoadNative } from './tob/tobHabitats';
@@ -222,7 +199,6 @@ import {
   type SultanDomain,
   buildEffectiveFactionRep,
   enrichSultanRecords,
-  getDomainHazardLiquid,
   stampHistoricSitesOnOverworld,
 } from './tob/tobHistory';
 import { traceShot } from './tob/tobLineOfFire';
@@ -253,19 +229,7 @@ import {
   repairVesselValue,
   takeLiquidFromPool,
 } from './tob/tobLiquids';
-import {
-  DUNGEON_CONTAINER_META,
-  type DungeonContainerKind,
-  FLOOR_LOOT_BUDGETS,
-  type FloorLootProfile,
-  type LootSpawnMode,
-  type LootTag,
-  computeLootWeight,
-  getFloorLootProfile,
-  pickDungeonContainerKind,
-  rollContainerSpillCount,
-  weightedPick,
-} from './tob/tobLoot';
+import { DUNGEON_CONTAINER_META, type DungeonContainerKind, weightedPick } from './tob/tobLoot';
 import { generateProceduralCodex } from './tob/tobLore';
 import { buildAnimatedActor, getGlimmerHunterChance, swapActorBodies } from './tob/tobMind';
 import {
@@ -291,7 +255,6 @@ import {
   getForceWallProfile,
   getFugueCooldownFloor,
   getFugueProfile,
-  getHornsProfile,
   getMentalMirrorCooldownFloor,
   getMentalMirrorProfile,
   getMultipleLegsProfile,
@@ -302,7 +265,6 @@ import {
   getSunderMindProfile,
   getTetherPainThreshold,
 } from './tob/tobMutations';
-import { BALANCED_OFFHAND_SWING_CHANCE, OFFHAND_HIT_PENALTY, OFFHAND_SWING_CHANCE } from './tob/tobOutfit';
 import { hashTile, isSiteCharted } from './tob/tobOverworldArt';
 import { type GridPoint, findHazardAwarePath } from './tob/tobPathfinding';
 import {
@@ -354,27 +316,12 @@ import {
   readsMinds,
 } from './tob/tobReactions';
 import {
-  type KitOffer,
-  ROAD_KIT_MAX_LEVEL,
-  type RoadKitId,
-  type RoadKitStep,
-  TOWN_ESSENTIALS,
-  getMissingEssentials,
-  getRoadAdvice,
-  getRoadKitSteps,
-  pickEssentialSeller,
-} from './tob/tobRoadKit';
-import {
   RUST_CHANCE,
   RUST_REPAIR_COST,
   canScourRust,
-  describeRustPenalty,
   getRustPenalty,
   getRustServiceCost,
   getRustTouchChance,
-  hasRustableGear,
-  isRustProne,
-  pickRustTarget,
 } from './tob/tobRust';
 import { type SultanSecret, getNextSecret, getSecretSalt, getSultanSecrets } from './tob/tobSecrets';
 import {
@@ -433,7 +380,6 @@ import {
   FLOOD_LAYOUT,
   FLOOD_LEAD_NAME,
   FLOOD_LEASE_FOLIO,
-  FLOOD_SPILLWAY_FEUD,
   FRAGMENTS_NEEDED,
   FRAGMENTS_WITH_INSIGHT,
   GATE_TINKER_BITS,
@@ -469,10 +415,7 @@ import {
   PLUG_SPORE_DAMAGE,
   PLUG_SPORE_POISON,
   SHUN_GUILD_REP,
-  SHUN_LINE,
-  SPILLWAY_FEUD,
   SUMP_CHIME_TURNS,
-  SUMP_CROWD_FACTOR,
   SUMP_DEPTH_OFFSET,
   SUMP_LAYOUT,
   SUMP_PLAN_H,
@@ -510,8 +453,6 @@ import {
   type ClockPhase,
   NEUTRAL_TEMP,
   TURNS_PER_DAY,
-  type ThermalProtection,
-  describePhaseArrival,
   didClockPhaseChange,
   formatClockReadout,
   getClockPhase,
@@ -521,31 +462,23 @@ import {
   getNightTravelLostMultiplier,
   getOverworldStepTurns,
   getSurfaceAmbientTemp,
-  getSurfaceVisionModifier,
   getTobTime,
   isAridBiome,
-  isChilledAmbient,
   turnsUntilPhase,
 } from './tob/tobTime';
 import {
   type BarterQuote,
-  MERCHANT_RESTOCK_TURNS,
   type TradeTerms,
   computeBarterQuote,
   computeTradeTerms,
-  getTradeBuyPrice,
   getTradeStock,
 } from './tob/tobTrade';
 import {
   type FrontierOriginBiome,
-  MERCHANT_SPECIALTY_TAG_BOOSTS,
-  type MerchantSpecialty,
   type NpcServiceKind,
   type SettlementId,
-  type SettlementNpcSpec,
   buildSettlementLayout,
   generateFrontierVillageName,
-  getSatelliteVillageProfile,
   getSettlementBlueprint,
   resolveSettlementId,
 } from './tob/tobVillages';
@@ -577,7 +510,6 @@ import type {
   CyberneticId,
   DefectId,
   Genotype,
-  IngredientKind,
   LandmarkId,
   LiquidPool,
   LogTone,
@@ -597,14 +529,12 @@ import type {
   TileCell,
   TileFeature,
   TileKind,
-  TinkerRecipe,
   TinkerRecipeId,
   TobActor,
   TobGameState,
   TobItem,
   TobQuest,
   WallMaterial,
-  WeaponClass,
 } from './tob/engine/model';
 import {
   LEGACY_MAP_H,
@@ -654,6 +584,84 @@ import {
 } from './tob/engine/defs';
 import { ITEM_TEMPLATES, type ItemTemplate, SPRAY_A_BRAIN_TEXT } from './tob/engine/itemTemplates';
 import { ENEMY_TEMPLATES, type EnemyTemplate } from './tob/engine/enemyTemplates';
+import {
+  DEFAULT_KNOWN_TINKER_RECIPES,
+  type WeaponProfile,
+  announceClockPhase,
+  applyClairvoyanceToFov,
+  applyWillpowerCooldown,
+  buildBodyParts,
+  canCraftTinkerRecipe,
+  canHoldPowerCell,
+  computeFov,
+  computeLevelUpSpGain,
+  findHeldItem,
+  firesCells,
+  getActorAV,
+  getActorAmmoCount,
+  getActorCarryCap,
+  getActorCarryWeight,
+  getActorDV,
+  getActorEffectiveAgi,
+  getActorEffectiveEgo,
+  getActorEffectiveInt,
+  getActorEffectiveQuickness,
+  getActorEffectiveStr,
+  getActorEffectiveWil,
+  getActorMoveCost,
+  getActorWeapons,
+  getBaseMutationRank,
+  getBrainBrineBacklashChance,
+  getCurrentZoneBiome,
+  getDiseaseExposureChance,
+  getEffectiveMutationRank,
+  getHazardAvoidanceChance,
+  getInstalledCybernetics,
+  getItemWeight,
+  getKnownTinkerRecipes,
+  getMissileAmmoKind,
+  getMutationRank,
+  getOffhandTerms,
+  getPassiveRegenInterval,
+  getPlayerBodyTempTarget,
+  getPlayerFovRadius,
+  getPlayerHeatThirstMultiplier,
+  getPlayerThermalProtection,
+  getRitualRecruitCost,
+  getShotsLeft,
+  getStateFovRadius,
+  getStrengthBreachDamage,
+  hasCybernetic,
+  hasEquippedWeaponClass,
+  hasLearnedTinkerRecipe,
+  hasRespiratorGear,
+  hasThermalGear,
+  isOverburdened,
+  isPlayerChilled,
+  isPlayerLit,
+  refuseWhenOverburdened,
+  resolveMentalContest,
+  rollStrengthKnockbackResist,
+  rollToughnessSave,
+  rollWillpowerSave,
+  rustActorGear,
+  rustWieldedWeapon,
+  scanIntPassiveDetection,
+  spendShot,
+  updateHeldItem,
+} from './tob/engine/stats';
+import { createItemFromTemplate, pickWeightedItemTemplate } from './tob/engine/items';
+import { createBrinefatLamp, createMerchantActor, restockMerchantIfDue, sellsProduce } from './tob/engine/merchants';
+import {
+  HARVEST_DEFS,
+  announceFeud,
+  buildHashedEnemy,
+  buildTemplateEnemy,
+  createWardenActor,
+  getHarvest,
+  placeDungeonContainers,
+  populateStratum,
+} from './tob/engine/population';
 export type { CrimeKind, CrimeRecord } from './tob/tobCrime';
 export type { FactionId, NonPlayerFactionId, RitualProtocol } from './tob/tobFactions';
 export {
@@ -799,21 +807,80 @@ export {
   isSkillUnlockable,
 } from './tob/engine/defs';
 export { ITEM_TEMPLATES, SPRAY_A_BRAIN_TEXT } from './tob/engine/itemTemplates';
-
-// ============================================================================
-// Body Parts Builder
-// ============================================================================
-export function buildBodyParts(
-  hasMultipleArmsOrMutations: boolean | MutationId[],
-  cybernetics: readonly CyberneticId[] = []
-): BodyPart[] {
-  const muts = Array.isArray(hasMultipleArmsOrMutations)
-    ? hasMultipleArmsOrMutations
-    : hasMultipleArmsOrMutations
-      ? (['multiple_arms'] as MutationId[])
-      : [];
-  return buildAnatomyParts(muts, cybernetics) as BodyPart[];
-}
+export {
+  DEFAULT_KNOWN_TINKER_RECIPES,
+  applyClairvoyanceToFov,
+  buildBodyParts,
+  canCraftTinkerRecipe,
+  canHoldPowerCell,
+  computeFov,
+  computeLevelUpSpGain,
+  getActorAV,
+  getActorAmmoCount,
+  getActorCarryCap,
+  getActorCarryWeight,
+  getActorDV,
+  getActorEffectiveAgi,
+  getActorEffectiveEgo,
+  getActorEffectiveInt,
+  getActorEffectiveQuickness,
+  getActorEffectiveStr,
+  getActorEffectiveTou,
+  getActorEffectiveWil,
+  getActorMoveCost,
+  getActorMoveSpeed,
+  getActorTinkerTier,
+  getActorWeapon,
+  getActorWeapons,
+  getBaseMutationRank,
+  getBrainBrineBacklashChance,
+  getCurrentZoneBiome,
+  getDiseaseExposureChance,
+  getEffectiveMutationRank,
+  getHazardAvoidanceChance,
+  getInstalledCybernetics,
+  getIntDetectionRadius,
+  getItemWeight,
+  getKnownTinkerRecipes,
+  getMentalArmor,
+  getMissileAmmoKind,
+  getMutationRank,
+  getOffhandTerms,
+  getPassiveRegenInterval,
+  getPlayerAmbientTemp,
+  getPlayerBodyTempTarget,
+  getPlayerFovRadius,
+  getPlayerHeatThirstMultiplier,
+  getPlayerThermalProtection,
+  getRitualRecruitCost,
+  getShotsLeft,
+  getStateFovRadius,
+  getStrengthBreachDamage,
+  getSurfaceVisionModForState,
+  hasCybernetic,
+  hasEquippedWeaponClass,
+  hasLearnedTinkerRecipe,
+  hasRespiratorGear,
+  hasThermalGear,
+  inferWeaponClass,
+  isActorThermallyDetected,
+  isArmless,
+  isOverburdened,
+  isPlayerChilled,
+  isPlayerLit,
+  noteBurdenChange,
+  resolveMentalContest,
+  rollStrengthKnockbackResist,
+  rollToughnessSave,
+  rollWillpowerSave,
+  scanIntPassiveDetection,
+} from './tob/engine/stats';
+export type { MentalContestResult, StatSaveResult, WeaponProfile } from './tob/engine/stats';
+export { createItemFromTemplate, pickWeightedItemTemplate } from './tob/engine/items';
+export { createBrinefatLamp, getMerchantRestockIn, getRoadKit, getTownAdvice } from './tob/engine/merchants';
+export type { RoadKitLine } from './tob/engine/merchants';
+export { HARVEST_DEFS, getHarvest, scaleForZoneSize } from './tob/engine/population';
+export type { HarvestFeature } from './tob/engine/population';
 
 /**
  * Phase 22: the name an overworld tile goes by on the map. An uncharted Sultan site answers to its plain
@@ -837,963 +904,6 @@ const BIOME_META: Record<OverworldBiome, { name: string; glyph: string; color: s
   glass_steppe: { name: 'Vitrified Steppe', glyph: '≡', color: '#f59e0b' },
   salt_canyons: { name: 'Red-Salt Canyons', glyph: '∩', color: '#e07a45' },
 };
-
-// ============================================================================
-// Derived Combat Stats
-// ============================================================================
-type GearNumericStatKey =
-  | 'maBonus'
-  | 'intBonus'
-  | 'wilBonus'
-  | 'touBonus'
-  | 'agiBonus'
-  | 'strBonus'
-  | 'fovBonus';
-
-function sumEquippedStatBonus(actor: TobActor, key: GearNumericStatKey): number {
-  let total = 0;
-  for (const bp of actor.bodyParts ?? []) {
-    if (bp.severed || !bp.equipped) continue;
-    const val = bp.equipped[key];
-    if (typeof val === 'number' && Number.isFinite(val)) total += val;
-  }
-  return total;
-}
-
-export function getActorEffectiveEgo(actor: TobActor): number {
-  return computeEffectiveEgo(actor);
-}
-
-export function getActorEffectiveInt(actor: TobActor): number {
-  const cyberInt = hasCybernetic(actor, 'neural_coprocessor') ? 3 : 0;
-  return Math.max(1, actor.attrs.int + sumEquippedStatBonus(actor, 'intBonus') + cyberInt);
-}
-
-export function getActorEffectiveWil(actor: TobActor): number {
-  return Math.max(1, actor.attrs.wil + sumEquippedStatBonus(actor, 'wilBonus'));
-}
-
-export function getActorEffectiveTou(actor: TobActor): number {
-  return Math.max(1, actor.attrs.tou + sumEquippedStatBonus(actor, 'touBonus'));
-}
-
-export function getActorEffectiveAgi(actor: TobActor): number {
-  return Math.max(1, actor.attrs.agi + sumEquippedStatBonus(actor, 'agiBonus'));
-}
-
-export function getActorEffectiveStr(actor: TobActor): number {
-  return Math.max(1, actor.attrs.str + sumEquippedStatBonus(actor, 'strBonus'));
-}
-
-export function hasRespiratorGear(actor: TobActor): boolean {
-  return (actor.bodyParts ?? []).some((bp) => !bp.severed && Boolean(bp.equipped?.respirator));
-}
-
-export function hasThermalGear(actor: TobActor): boolean {
-  return (actor.bodyParts ?? []).some((bp) => !bp.severed && Boolean(bp.equipped?.thermalResist));
-}
-
-/** Rank as bought with Mutation Points (1-5), before Ego bends mental mutations. */
-export function getBaseMutationRank(actor: TobActor, id: MutationId): number {
-  if (!actor.mutations.includes(id)) return 0;
-  return Math.max(1, actor.mutationRanks?.[id] ?? 1);
-}
-
-export function getEffectiveMutationRank(actor: TobActor, id: MutationId): number {
-  if (!actor.mutations.includes(id)) return 0;
-  const base = Math.max(1, actor.mutationRanks?.[id] ?? 1);
-  const isMental = MUTATION_DEFS[id]?.category === 'mental';
-  if (!isMental) return base;
-  const egoMod = attrMod(getActorEffectiveEgo(actor));
-  if (egoMod < 0) return Math.max(1, base + egoMod);
-  return computeUncappedMentalRank(base, getActorEffectiveEgo(actor), attrMod);
-}
-
-export function getMutationRank(actor: TobActor, id: MutationId): number {
-  return getEffectiveMutationRank(actor, id);
-}
-
-export function getMentalArmor(actor: TobActor): number {
-  let ma = 4 + attrMod(getActorEffectiveWil(actor));
-  if (actor.morphotype === 'esper') ma += 1;
-  if (actor.mutations.includes('two_headed')) ma += 1;
-  if (actor.mutations.includes('mental_mirror')) {
-    const mm = getMentalMirrorProfile(getEffectiveMutationRank(actor, 'mental_mirror'));
-    ma += mm.passiveMA;
-    if ((actor.mentalMirrorTurns ?? 0) > 0) ma += mm.activeMA;
-  }
-  if (hasCybernetic(actor, 'cranial_faraday_lattice')) ma += 4;
-  if ((actor.forceBubbleTurns ?? 0) > 0) ma += 2;
-  ma += sumEquippedStatBonus(actor, 'maBonus');
-  if ((actor.maPenaltyTurns ?? 0) > 0 && (actor.maPenalty ?? 0) > 0) {
-    ma -= actor.maPenalty!;
-  }
-  return Math.max(1, ma);
-}
-
-export interface MentalContestResult {
-  success: boolean;
-  roll: number;
-  attackScore: number;
-  defenseMA: number;
-  margin: number;
-}
-
-export function resolveMentalContest(
-  attacker: TobActor,
-  defender: TobActor,
-  rng: () => number = Math.random,
-  opts?: { bonus?: number; defenseBonus?: number }
-): MentalContestResult {
-  const roll = Math.floor(rng() * 8) + 1;
-  const attackScore =
-    (attacker.level ?? 1) +
-    attrMod(getActorEffectiveEgo(attacker)) +
-    (opts?.bonus ?? 0) +
-    roll;
-  const defenseMA = getMentalArmor(defender) + (opts?.defenseBonus ?? 0);
-  const margin = attackScore - defenseMA;
-  return { success: attackScore >= defenseMA, roll, attackScore, defenseMA, margin };
-}
-
-export interface StatSaveResult {
-  success: boolean;
-  roll: number;
-  total: number;
-  dc: number;
-}
-
-export function rollWillpowerSave(
-  actor: TobActor,
-  dc: number,
-  rng: () => number = Math.random
-): StatSaveResult {
-  const roll = Math.floor(rng() * 20) + 1;
-  const total = roll + attrMod(getActorEffectiveWil(actor));
-  return { success: total >= dc, roll, total, dc };
-}
-
-export function rollToughnessSave(
-  actor: TobActor,
-  dc: number,
-  rng: () => number = Math.random
-): StatSaveResult {
-  const roll = Math.floor(rng() * 20) + 1;
-  const total = roll + attrMod(getActorEffectiveTou(actor));
-  return { success: total >= dc, roll, total, dc };
-}
-
-export function getBrainBrineBacklashChance(actor: TobActor): number {
-  let chance = Math.max(0.05, Math.min(0.65, 0.3 - attrMod(getActorEffectiveWil(actor)) * 0.06));
-  if (actor.mutations.includes('mental_mirror') || hasCybernetic(actor, 'cranial_faraday_lattice')) {
-    chance *= 0.5;
-  }
-  return Math.max(0.02, chance);
-}
-
-export function getDiseaseExposureChance(actor: TobActor, baseChance: number): number {
-  const mult = Math.max(0.25, Math.min(1.75, 1 - attrMod(getActorEffectiveTou(actor)) * 0.15));
-  return Math.max(0.005, Math.min(0.65, baseChance * mult));
-}
-
-export function getPassiveRegenInterval(actor: TobActor): number {
-  const touMod = attrMod(getActorEffectiveTou(actor));
-  const wilHalf = Math.floor(attrMod(getActorEffectiveWil(actor)) / 2);
-  return Math.max(3, Math.min(14, 10 - touMod - wilHalf));
-}
-
-export function computeLevelUpSpGain(
-  intScore: number,
-  currentRemainder = 0
-): { spGain: number; nextRemainder: number } {
-  const rate = Math.max(1, 1 + (intScore - 14) * 0.125);
-  const total = currentRemainder + rate;
-  const spGain = Math.max(1, Math.floor(total + 1e-9));
-  const nextRemainder = Number(Math.max(0, total - spGain).toFixed(4));
-  return { spGain, nextRemainder };
-}
-
-export function getActorTinkerTier(actor: TobActor): 0 | 1 | 2 | 3 {
-  const effInt = getActorEffectiveInt(actor);
-  if (effInt >= 20) return 3;
-  if (effInt >= 16) return 2;
-  if (effInt >= 12) return 1;
-  return 0;
-}
-
-export const DEFAULT_KNOWN_TINKER_RECIPES: TinkerRecipeId[] = [
-  'thermal_grenade',
-  'freeze_grenade',
-  'lead_slugs',
-  'mining_pickaxe',
-];
-
-export function getKnownTinkerRecipes(actor: TobActor): TinkerRecipeId[] {
-  if (!actor.knownTinkerRecipes) return [...DEFAULT_KNOWN_TINKER_RECIPES];
-  return actor.knownTinkerRecipes;
-}
-
-export function hasLearnedTinkerRecipe(actor: TobActor, recipeId: TinkerRecipeId): boolean {
-  const recipe = TINKER_RECIPES.find((r) => r.id === recipeId);
-  if (recipe && recipe.tinkerTier <= 1) return true;
-  return getKnownTinkerRecipes(actor).includes(recipeId);
-}
-
-export function canCraftTinkerRecipe(
-  actor: TobActor,
-  recipe: TinkerRecipe
-): { ok: boolean; reason?: 'schematic' | 'int' | 'bits'; requiredInt: number; requiredBits: number; schematicKnown: boolean } {
-  const schematicKnown = hasLearnedTinkerRecipe(actor, recipe.id);
-  if (!schematicKnown) {
-    return { ok: false, reason: 'schematic', requiredInt: recipe.minInt, requiredBits: recipe.bitsCost, schematicKnown: false };
-  }
-  if (getActorEffectiveInt(actor) < recipe.minInt) {
-    return { ok: false, reason: 'int', requiredInt: recipe.minInt, requiredBits: recipe.bitsCost, schematicKnown: true };
-  }
-  if ((actor.bits ?? 0) < recipe.bitsCost) {
-    return { ok: false, reason: 'bits', requiredInt: recipe.minInt, requiredBits: recipe.bitsCost, schematicKnown: true };
-  }
-  return { ok: true, requiredInt: recipe.minInt, requiredBits: recipe.bitsCost, schematicKnown: true };
-}
-
-export function getIntDetectionRadius(actor: TobActor): number {
-  const effInt = getActorEffectiveInt(actor);
-  if (effInt < 14) return 0;
-  return Math.min(8, Math.floor((effInt - 12) / 2) + 1);
-}
-
-export function scanIntPassiveDetection(state: TobGameState): number {
-  const radius = getIntDetectionRadius(state.player);
-  if (radius <= 0) return 0;
-  let found = 0;
-  const px = state.player.x;
-  const py = state.player.y;
-  for (let y = Math.max(1, py - radius); y <= Math.min(MAP_H - 2, py + radius); y++) {
-    for (let x = Math.max(1, px - radius); x <= Math.min(MAP_W - 2, px + radius); x++) {
-      const idx = idxOf(x, y);
-      const t = state.tiles[idx];
-      if (!t?.isHiddenCache || state.explored[idx] === 1) continue;
-      state.explored[idx] = 1;
-      for (let dy = -1; dy <= 1; dy++) {
-        for (let dx = -1; dx <= 1; dx++) {
-          const ax = x + dx;
-          const ay = y + dy;
-          if (!inBounds(ax, ay)) continue;
-          const ai = idxOf(ax, ay);
-          if (state.tiles[ai]?.kind === 'vault_door') state.explored[ai] = 1;
-        }
-      }
-      found++;
-      state.recentPopups.push({ x, y, text: 'CACHE SENSED', color: '#38bdf8' });
-    }
-  }
-  if (found > 0) {
-    pushLog(
-      state,
-      `Your sharp intellect catches a hollow seam — ${found} hidden Chrome Cache${found > 1 ? 's' : ''} mapped nearby!`,
-      'system'
-    );
-  }
-  return found;
-}
-
-export function rollStrengthKnockbackResist(
-  defender: TobActor,
-  attacker: TobActor,
-  rng: () => number = Math.random,
-  attackerBonus = 0
-): { resisted: boolean; defScore: number; atkScore: number } {
-  const treadBrace = hasCybernetic(defender, 'hydraulic_treads') ? 4 : 0;
-  const defScore = Math.floor(rng() * 10) + 1 + attrMod(getActorEffectiveStr(defender)) + treadBrace;
-  const atkScore = Math.floor(rng() * 10) + 1 + attrMod(getActorEffectiveStr(attacker)) + attackerBonus;
-  return { resisted: defScore >= atkScore + 2, defScore, atkScore };
-}
-
-export function getStrengthBreachDamage(
-  actor: TobActor,
-  tileKind: TileKind,
-  hasPickaxe: boolean,
-  bestPV: number,
-  material?: WallMaterial
-): number {
-  const strBonus = Math.max(0, attrMod(getActorEffectiveStr(actor)));
-  let dmg = hasPickaxe
-    ? 14 + strBonus * 2
-    : bestPV >= 8
-      ? 6 + strBonus * 2
-      : strBonus >= 2
-        ? 4 + strBonus * 2
-        : 2 + strBonus;
-  if ((material === 'chrome' || tileKind === 'vault_door') && !hasPickaxe) {
-    dmg = Math.max(strBonus >= 2 ? 3 + strBonus : 1, Math.floor(dmg / 2));
-  }
-  return Math.max(1, dmg);
-}
-
-export function getHazardAvoidanceChance(actor: TobActor): number {
-  const agiMod = attrMod(getActorEffectiveAgi(actor));
-  let chance = agiMod > 0 ? Math.min(0.45, agiMod * 0.08) : 0;
-  if (actor.mutations.includes('multiple_legs')) {
-    chance = Math.min(0.65, chance + getMultipleLegsProfile(getBaseMutationRank(actor, 'multiple_legs')).hazardAvoidBonus);
-  }
-  if (isOverburdened(actor)) chance *= 0.5;
-  return chance;
-}
-
-export function getRitualRecruitCost(player: TobActor, npc: TobActor): number {
-  const delta = attrMod(getActorEffectiveEgo(player)) - attrMod(getActorEffectiveWil(npc));
-  return Math.max(100, Math.min(175, 150 - delta * 10));
-}
-
-export function getInstalledCybernetics(actor: TobActor): CyberneticId[] {
-  const list: CyberneticId[] = [];
-  if (actor.cybernetic) list.push(actor.cybernetic);
-  if (Array.isArray(actor.installedCybernetics)) {
-    for (const c of actor.installedCybernetics) {
-      if (!list.includes(c)) list.push(c);
-    }
-  }
-  return list;
-}
-
-export function hasCybernetic(actor: TobActor, id: CyberneticId): boolean {
-  return actor.cybernetic === id || Boolean(actor.installedCybernetics?.includes(id));
-}
-
-export function getPlayerFovRadius(player: TobActor, depth?: number): number {
-  let r = hasCybernetic(player, 'night_vision') ? 13 : 9;
-  if (hasCybernetic(player, 'nocturnal_thermograph')) r += 2;
-  if (player.mutations.includes('lantern_eyes')) r += 3;
-  r += sumEquippedStatBonus(player, 'fovBonus');
-  if (depth === 0 && player.defects?.includes('sun_blind')) r -= 3;
-  return Math.max(3, r);
-}
-
-/** Phase 13.3: Nocturnal Thermograph detects warm living/non-robot creatures through walls within 8 tiles. */
-export function isActorThermallyDetected(state: TobGameState, actor: TobActor): boolean {
-  if (!hasCybernetic(state.player, 'nocturnal_thermograph')) return false;
-  if (actor.hp <= 0 || actor.isPlayer) return false;
-  if (actor.faction === 'robots' || actor.faction === 'newly_sentient' || actor.aiRole === 'turret') return false;
-  const dist = Math.hypot(actor.x - state.player.x, actor.y - state.player.y);
-  return dist <= 8.5;
-}
-
-/** Phase 13.3: Applies active Clairvoyance scrying window into visible & explored arrays. */
-export function applyClairvoyanceToFov(state: TobGameState): void {
-  const cv = state.clairvoyance;
-  if (!cv || cv.turnsLeft <= 0) return;
-  const r2 = cv.radius * cv.radius + 0.5;
-  for (let y = Math.max(0, cv.y - cv.radius); y <= Math.min(MAP_H - 1, cv.y + cv.radius); y++) {
-    for (let x = Math.max(0, cv.x - cv.radius); x <= Math.min(MAP_W - 1, cv.x + cv.radius); x++) {
-      const dx = x - cv.x;
-      const dy = y - cv.y;
-      if (dx * dx + dy * dy <= r2) {
-        const i = idxOf(x, y);
-        state.visible[i] = 1;
-        state.explored[i] = 1;
-      }
-    }
-  }
-}
-
-/** Phase 13.1: biome of the zone the pilgrim stands in (settlement outskirts resolve to their origin biome). */
-export function getCurrentZoneBiome(state: TobGameState): OverworldBiome | undefined {
-  const ow = state.overworld[owIdxOf(state.owX, state.owY)];
-  if (!ow) return undefined;
-  if (state.viewMode === 'overworld') return ow.biome;
-  return getSubScreenBiome(ow.biome, state.subX ?? 1, state.subY ?? 1, ow.originBiome);
-}
-
-/** Phase 13.1: a torch post, hearth or open flame within 4 tiles, or carried flare-light. */
-export function isPlayerLit(state: TobGameState): boolean {
-  const p = state.player;
-  if ((p.lightTurns ?? 0) > 0) return true;
-  if (p.bodyParts.some((bp) => !bp.severed && bp.equipped?.lightSource)) return true;
-  if (state.viewMode !== 'local' || !state.tiles?.length) return false;
-  for (let dy = -4; dy <= 4; dy++) {
-    for (let dx = -4; dx <= 4; dx++) {
-      const x = p.x + dx;
-      const y = p.y + dy;
-      if (!inBounds(x, y)) continue;
-      const t = state.tiles[idxOf(x, y)];
-      if (t && (t.feature === 'torch' || t.feature === 'hearth' || (t.fireTurns ?? 0) > 0)) return true;
-    }
-  }
-  return false;
-}
-
-/** Phase 13.1: open-sky radius modifier from the clock (night, heat-shimmer); 0 underground. */
-export function getSurfaceVisionModForState(state: TobGameState): number {
-  if (state.depth !== 0) return 0;
-  const p = state.player;
-  return getSurfaceVisionModifier({
-    phase: getClockPhase(state.turn),
-    depth: state.depth,
-    biome: getCurrentZoneBiome(state),
-    hasNightVision: hasCybernetic(p, 'night_vision') || hasCybernetic(p, 'nocturnal_thermograph'),
-    hasLightMutation: p.mutations.includes('lantern_eyes'),
-    fovBonus: sumEquippedStatBonus(p, 'fovBonus'),
-    lit: isPlayerLit(state),
-  });
-}
-
-/** Phase 13.1: the pilgrim's sight radius in this state (base radius + clock/biome surface modifier). */
-export function getStateFovRadius(state: TobGameState): number {
-  return Math.max(3, getPlayerFovRadius(state.player, state.depth) + getSurfaceVisionModForState(state));
-}
-
-export function getPlayerThermalProtection(p: TobActor): ThermalProtection {
-  if (hasCybernetic(p, 'dermal_insulation') || p.mealBuff?.id === 'thermal_carapace') return 'insulated';
-  if (hasThermalGear(p) || p.mutations.includes('cryo_glands')) return 'gear';
-  return 'none';
-}
-
-/** Phase 13.1: surface ambient (°) where the pilgrim stands; null underground. */
-export function getPlayerAmbientTemp(state: TobGameState): number | null {
-  if (state.depth !== 0) return null;
-  return getSurfaceAmbientTemp(getCurrentZoneBiome(state), state.turn);
-}
-
-export function isPlayerChilled(state: TobGameState): boolean {
-  const ambient = getPlayerAmbientTemp(state);
-  return ambient !== null && isChilledAmbient(ambient, getPlayerThermalProtection(state.player));
-}
-
-export function getPlayerHeatThirstMultiplier(state: TobGameState): number {
-  const ambient = getPlayerAmbientTemp(state);
-  return ambient === null ? 1 : getHeatThirstMultiplier(ambient, getPlayerThermalProtection(state.player));
-}
-
-/** Body temperature the pilgrim drifts toward: surface ambient (softened by thermal gear) or a neutral 25. */
-export function getPlayerBodyTempTarget(state: TobGameState): number {
-  const ambient = getPlayerAmbientTemp(state);
-  return ambient === null ? NEUTRAL_TEMP : getExposedBodyTarget(ambient, getPlayerThermalProtection(state.player));
-}
-
-function announceClockPhase(state: TobGameState, biome: string | undefined, placeName: string): void {
-  const t = getTobTime(state.turn);
-  pushLog(state, `${t.icon} ${formatClockReadout(t)} — ${describePhaseArrival(t.phase, biome, placeName)}`, 'system');
-}
-
-export function inferWeaponClass(item: Pick<TobItem, 'name' | 'weaponClass'>): WeaponClass {
-  if (item.weaponClass) return item.weaponClass;
-  const n = item.name.toLowerCase();
-  if (n.includes('dagger') || n.includes('short sword') || n.includes('knife')) return 'short_blade';
-  if (n.includes('axe') || n.includes('cleaver')) return 'axe';
-  if (n.includes('cudgel') || n.includes('hammer') || n.includes('maul') || n.includes('mace') || n.includes('club') || n.includes('staff')) {
-    return 'cudgel';
-  }
-  return 'long_blade';
-}
-
-export function getMissileAmmoKind(missile: TobItem | null): AmmoKind {
-  if (!missile) return 'arrow';
-  if (missile.ammoKind) return missile.ammoKind;
-  const n = missile.name.toLowerCase();
-  if (n.includes('rifle') || n.includes('musket') || n.includes('revolver')) return 'slug';
-  if (n.includes('laser') || n.includes('electro') || n.includes('freezing') || n.includes('phase') || n.includes('plasma')) {
-    return 'cell';
-  }
-  return 'arrow';
-}
-
-export function getActorAmmoCount(actor: TobActor, kind: AmmoKind): number {
-  if (actor.ammoPool) return actor.ammoPool[kind] ?? 0;
-  return actor.ammo ?? 0;
-}
-
-/** Guns that burn Energy Cells, the Recoiler and the bracelets all take a socketed power cell. */
-export function canHoldPowerCell(item: TobItem): boolean {
-  return (
-    Boolean(item.recoilerKind) ||
-    item.gadgetKind === 'hologram_bracelet' ||
-    item.gadgetKind === 'force_bracelet' ||
-    firesCells(item)
-  );
-}
-
-function firesCells(item: TobItem): boolean {
-  return item.kind === 'weapon' && item.slot === 'missile' && getMissileAmmoKind(item) === 'cell';
-}
-
-/** Shots this shooter can still fire: body current if the gun is Jacked, then its socketed cell, then loose ammunition. */
-export function getShotsLeft(actor: TobActor, missile: TobItem | null): number {
-  const kind = getMissileAmmoKind(missile);
-  const loose = getActorAmmoCount(actor, kind);
-  if (!missile || kind !== 'cell') return loose;
-  const body = !hasItemMod(missile, 'jacked')
-    ? 0
-    : hasCybernetic(actor, 'biodynamic_power_plant')
-      ? Infinity
-      : actor.abilities?.find((a) => a.id === 'electrical_generation')?.charges ?? 0;
-  return body + (missile.powerCell ? missile.cellCharge ?? 0 : 0) + loose;
-}
-
-/** Takes one shot from wherever `getShotsLeft` found it, in the same order. */
-function spendShot(actor: TobActor, missile: TobItem): void {
-  const kind = getMissileAmmoKind(missile);
-  if (kind === 'cell') {
-    if (hasItemMod(missile, 'jacked')) {
-      if (hasCybernetic(actor, 'biodynamic_power_plant')) return;
-      if ((actor.abilities?.find((a) => a.id === 'electrical_generation')?.charges ?? 0) > 0) {
-        actor.abilities = actor.abilities.map((a) =>
-          a.id === 'electrical_generation' ? { ...a, charges: a.charges - 1 } : a
-        );
-        return;
-      }
-    }
-    if (missile.powerCell && (missile.cellCharge ?? 0) > 0) {
-      updateHeldItem(actor, missile.id, (it) => ({ ...it, cellCharge: (it.cellCharge ?? 0) - 1 }));
-      return;
-    }
-  }
-  const pool = { ...(actor.ammoPool ?? { arrow: actor.ammo ?? 0, slug: 0, cell: 0 }) };
-  pool[kind] = Math.max(0, (pool[kind] ?? 0) - 1);
-  actor.ammoPool = pool;
-  if (actor.isPlayer) actor.ammo = pool.arrow + pool.slug + pool.cell;
-}
-
-/** Phase 23: rusts the item on this limb and says so. The limb must belong to a cloned actor. */
-function rustPart(state: TobGameState, actor: TobActor, part: BodyPart, cause: string): void {
-  if (!part.equipped) return;
-  const it: TobItem = { ...part.equipped, rusted: true };
-  part.equipped = it;
-  if (actor.isPlayer) {
-    pushLog(state, `${cause} eats into your ${it.name}: it rusts (${describeRustPenalty(it)}). A tinker can scour it.`, 'damage');
-    state.recentPopups.push({ x: actor.x, y: actor.y, text: 'RUSTED', color: '#c2410c' });
-  } else if (actor.isFollower || state.visible[idxOf(actor.x, actor.y)] === 1) {
-    pushLog(state, `${cause} rusts ${actor.name}'s ${it.name}.`, actor.isFollower ? 'damage' : 'info');
-  }
-}
-
-/**
- * Phase 23: may rust one piece of exposed metal on this actor (preferring the given slots).
- * Draws from the sim RNG only when something on them could rust, so bare or chrome-clad actors
- * leave every roll where it was.
- */
-function rustActorGear(state: TobGameState, actor: TobActor, chance: number, prefer: BodyPartSlot[], cause: string): boolean {
-  if (hasArt(actor, 'rustless_hand')) return false;
-  if (chance <= 0 || actor.hp <= 0 || !hasRustableGear(actor.bodyParts)) return false;
-  if (nextRand(state) >= chance) return false;
-  const partId = pickRustTarget(actor.bodyParts, prefer, nextRand(state));
-  const part = partId ? actor.bodyParts.find((bp) => bp.id === partId) : undefined;
-  if (!part) return false;
-  rustPart(state, actor, part, cause);
-  return true;
-}
-
-/** Phase 23: the weapon that struck a rusting hide may rust in turn. */
-function rustWieldedWeapon(state: TobGameState, actor: TobActor, weaponName: string, chance: number, cause: string): void {
-  if (hasArt(actor, 'rustless_hand')) return;
-  const part = actor.bodyParts.find(
-    (bp) => !bp.severed && bp.slot === 'hand' && bp.equipped?.kind === 'weapon' && bp.equipped.name === weaponName
-  );
-  if (!part?.equipped || part.equipped.rusted || !isRustProne(part.equipped) || chance <= 0) return;
-  if (nextRand(state) >= chance) return;
-  rustPart(state, actor, part, cause);
-}
-
-/** Replaces an item in the pack or in hand with a changed copy. */
-function updateHeldItem(actor: TobActor, itemId: string, change: (item: TobItem) => TobItem): void {
-  actor.inventory = actor.inventory.map((it) => (it.id === itemId ? change(it) : it));
-  for (const bp of actor.bodyParts) if (bp.equipped?.id === itemId) bp.equipped = change(bp.equipped);
-}
-
-function findHeldItem(actor: TobActor, itemId: string): TobItem | undefined {
-  return (
-    actor.inventory.find((it) => it.id === itemId) ??
-    actor.bodyParts.find((bp) => bp.equipped?.id === itemId)?.equipped ??
-    undefined
-  );
-}
-
-export function hasEquippedWeaponClass(actor: TobActor, cls: WeaponClass): boolean {
-  return actor.bodyParts.some(
-    (bp) => !bp.severed && bp.slot === 'hand' && bp.equipped?.kind === 'weapon' && inferWeaponClass(bp.equipped) === cls
-  );
-}
-
-export function getActorAV(actor: TobActor): number {
-  let av = actor.baseAV + (actor.glowcrust ? 1 : 0) - (actor.cleavePenalty ?? 0);
-  av += actor.naturalAV ?? 0;
-  if (actor.mutations.includes('carapace')) av += 2 + getMutationRank(actor, 'carapace');
-  if (actor.defects?.includes('brittle_bones')) av = Math.max(0, av - 2);
-  if (hasCybernetic(actor, 'dermal_insulation')) av += 1;
-  if (hasCybernetic(actor, 'subdermal_aegis_weave')) av += 2;
-  if (actor.mealBuff?.id === 'thermal_carapace' || actor.mealBuff?.id === 'vitality_brew') av += 2;
-  if (
-    actor.isPlayer &&
-    actor.skills?.includes('long_blade_stance') &&
-    (actor.stance ?? 'dueling') === 'defensive' &&
-    hasEquippedWeaponClass(actor, 'long_blade')
-  ) {
-    av += 1;
-  }
-  if (hasSkill(actor, 'tac_steel_skin')) av += 1;
-  if (hasSkill(actor, 'tac_veteran')) av += 1;
-  if (hasSkill(actor, 'sv_last_stand') && isBelowHpFraction(actor, 0.25)) av += 2;
-  if (hasArt(actor, 'brine_ward')) av += 2;
-  for (const part of actor.bodyParts) {
-    if (!part.severed && part.equipped?.av) {
-      av += Math.max(0, part.equipped.av - getRustPenalty(part.equipped).av);
-    }
-  }
-  return Math.max(0, av);
-}
-
-export function getActorDV(actor: TobActor): number {
-  let dv = actor.baseDV + attrMod(getActorEffectiveAgi(actor)) + (actor.shadeTurns > 0 ? 10 : 0) - (actor.glowcrust ? 1 : 0);
-  if (hasCybernetic(actor, 'optical_bioscanner')) dv += 1;
-  if (hasCybernetic(actor, 'subdermal_aegis_weave')) dv += 1;
-  if (actor.mutations.includes('wings')) dv += 1 + getMutationRank(actor, 'wings');
-  if (actor.mutations.includes('prehensile_tail')) dv += 1;
-  if (actor.mealBuff?.id === 'vitality_brew') dv += 2;
-  else if (actor.mealBuff?.id === 'hearth_warmed') dv += 1;
-  if (actor.isPlayer && actor.skills?.includes('long_blade_stance') && hasEquippedWeaponClass(actor, 'long_blade')) {
-    const st = actor.stance ?? 'dueling';
-    if (st === 'defensive') dv += 2;
-    else if (st === 'aggressive') dv -= 2;
-  }
-  if (hasSkill(actor, 'tac_footwork')) dv += 1;
-  if (hasSkill(actor, 'tac_veteran')) dv += 1;
-  if (hasSkill(actor, 'sv_last_stand') && isBelowHpFraction(actor, 0.25)) dv += 3;
-  if (hasArt(actor, 'brine_ward')) dv += 2;
-  for (const part of actor.bodyParts) {
-    if (!part.severed && part.equipped?.dv) {
-      dv += part.equipped.dv - getRustPenalty(part.equipped).dv;
-    }
-  }
-  return Math.max(1, dv);
-}
-
-export interface WeaponProfile {
-  name: string;
-  diceCount: number;
-  diceSides: number;
-  dmgBonus: number;
-  pv: number;
-  maxPV?: number;
-  uncappedPV?: number;
-  isVibro?: boolean;
-  hitBonus: number;
-  canDismember: boolean;
-  weaponClass?: WeaponClass;
-  /** Fired from a bow or gun (archery skills apply). */
-  isMissile?: boolean;
-  /** Crits on a natural 19-20. */
-  expandedCrit?: boolean;
-  /** Every mod on the weapon. PV, damage and hit bonuses are already in the numbers above. */
-  mods?: WeaponModKind[];
-  /** Made for the off hand: no accuracy penalty there, and it finds its opening more often. */
-  offhand?: boolean;
-  /** Chance for a penetrating hit to open a bleed, and how long it runs. */
-  bleedChance?: number;
-  bleedTurns?: number;
-  /** Extra penetration when charging. Weapons with this never skip their swing on a charge. */
-  chargePV?: number;
-}
-
-export function getActorEffectiveQuickness(
-  actor: TobActor,
-  clockCtx?: { turn: number; depth: number }
-): number {
-  let gearQn = 0;
-  for (const bp of actor.bodyParts) {
-    if (!bp.severed && bp.equipped?.quicknessBonus) {
-      gearQn += bp.equipped.quicknessBonus;
-    }
-  }
-  let solarQn = 0;
-  if (clockCtx && actor.mutations.includes('photosynthetic_skin')) {
-    const photo = getPhotosyntheticProfile(
-      getBaseMutationRank(actor, 'photosynthetic_skin'),
-      getClockPhase(clockCtx.turn),
-      clockCtx.depth
-    );
-    solarQn = photo.quicknessBonus;
-  }
-  return computeEffectiveQuickness(actor.quickness, gearQn + solarQn, 0);
-}
-
-export function getActorMoveSpeed(actor: TobActor): number {
-  let gearMs =
-    (hasCybernetic(actor, 'spring_tendons') ? 20 : 0) +
-    (hasCybernetic(actor, 'hydraulic_treads') ? 15 : 0) +
-    (hasSkill(actor, 'tac_fleet') ? 10 : 0) +
-    (hasArt(actor, 'salt_road') ? 15 : 0);
-  if (actor.mutations.includes('multiple_legs')) {
-    gearMs += getMultipleLegsProfile(getBaseMutationRank(actor, 'multiple_legs')).moveSpeedBonus;
-  }
-  for (const bp of actor.bodyParts) {
-    if (!bp.severed && bp.equipped?.moveSpeedBonus) {
-      gearMs += bp.equipped.moveSpeedBonus;
-    }
-  }
-  return computeEffectiveMoveSpeed(
-    actor.moveSpeed ?? 100,
-    gearMs,
-    actor.sprintTurns > 0,
-    actor.isPlayer && isOverburdened(actor)
-  );
-}
-
-export function getActorMoveCost(actor: TobActor): number {
-  return computeMoveEnergyCost(getActorMoveSpeed(actor));
-}
-
-/** How often an extra hand swings, and the to-hit it gives up when it does. */
-export function getOffhandTerms(attacker: TobActor, weapon: WeaponProfile): { chance: number; penalty: number } {
-  const flurry = attacker.isPlayer && Boolean(attacker.skills?.includes('short_blade_flurry')) && weapon.weaponClass === 'short_blade';
-  return {
-    chance: flurry ? 0.9 : weapon.offhand ? BALANCED_OFFHAND_SWING_CHANCE : OFFHAND_SWING_CHANCE,
-    penalty: weapon.offhand ? 0 : OFFHAND_HIT_PENALTY,
-  };
-}
-
-/** Flat bonuses the skill trees give a melee weapon of this class (player only). */
-function getWeaponSkillBonus(actor: TobActor, wClass: WeaponClass | undefined): { hit: number; pv: number; dmg: number; expandedCrit: boolean } {
-  const out = { hit: 0, pv: 0, dmg: 0, expandedCrit: false };
-  if (!actor.isPlayer) return out;
-  if (hasArt(actor, 'rustless_hand')) { out.hit += 1; out.pv += 1; }
-  if (!wClass) return out;
-  if (wClass === 'long_blade') {
-    if (hasSkill(actor, 'lb_discipline')) { out.hit += 1; out.pv += 1; }
-    if (hasSkill(actor, 'lb_master')) { out.dmg += 2; out.expandedCrit = true; }
-  } else if (wClass === 'axe') {
-    if (hasSkill(actor, 'axe_hew')) out.dmg += 2;
-    if (hasSkill(actor, 'axe_berserk') && isBelowHpFraction(actor, 0.5)) { out.pv += 2; out.dmg += 2; }
-  } else if (wClass === 'short_blade') {
-    if (hasSkill(actor, 'sb_quick_hands')) out.hit += 2;
-    if (hasSkill(actor, 'sb_rapid_jab')) out.expandedCrit = true;
-  } else if (wClass === 'cudgel') {
-    if (hasSkill(actor, 'cg_bonecrusher')) out.pv += 1;
-    if (hasSkill(actor, 'cg_shatterer')) out.expandedCrit = true;
-  }
-  return out;
-}
-
-/** A body that has hands, and every one of them severed. Beasts without hands are never armless. */
-export function isArmless(actor: TobActor): boolean {
-  const hands = actor.bodyParts.filter((bp) => bp.slot === 'hand');
-  return hands.length > 0 && hands.every((bp) => bp.severed);
-}
-
-export function getActorWeapons(actor: TobActor): WeaponProfile[] {
-  const strBonus = attrMod(getActorEffectiveStr(actor));
-  const carbideBonus = hasCybernetic(actor, 'carbide_hand_bones') ? 2 : 0;
-  const weapons: WeaponProfile[] = [];
-
-  for (const part of actor.bodyParts) {
-    if (part.severed || part.slot !== 'hand') continue;
-    const eq = part.equipped;
-    if (eq && eq.kind === 'weapon') {
-      const wClass = inferWeaponClass(eq);
-      const lbActive =
-        actor.isPlayer &&
-        actor.skills?.includes('long_blade_stance') &&
-        wClass === 'long_blade';
-      const st = actor.stance ?? 'dueling';
-      const stancePV = lbActive ? (st === 'aggressive' ? 2 : st === 'dueling' ? 1 : 0) : 0;
-      const stanceHit = lbActive && st === 'dueling' ? 2 : 0;
-      const stanceDmg = lbActive && st === 'aggressive' ? 2 : 0;
-      const sk = getWeaponSkillBonus(actor, wClass);
-      const mealPV = (actor.mealBuff?.id === 'sand_strider' ? 1 : 0) + sk.pv;
-      const mealHit = (actor.mealBuff?.id === 'sand_strider' ? 2 : 0) + (hasCybernetic(actor, 'optical_bioscanner') ? 2 : 0) + sk.hit;
-      const rust = getRustPenalty(eq);
-      const sharpPV = (eq.basePV ?? 4) + carbideBonus + stancePV + mealPV;
-      const basePV = sharpPV - rust.pv;
-      const maxPV = (eq.maxPV ?? sharpPV + 2) + carbideBonus + stancePV + mealPV - rust.pv;
-      weapons.push({
-        name: eq.name,
-        diceCount: eq.diceCount ?? 1,
-        diceSides: eq.diceSides ?? 4,
-        dmgBonus: (eq.dmgBonus ?? 0) + stanceDmg + sk.dmg - rust.dmg,
-        expandedCrit: sk.expandedCrit,
-        pv: Math.max(1, Math.min(maxPV, basePV + strBonus)),
-        maxPV,
-        uncappedPV: Math.max(1, basePV + strBonus),
-        isVibro: Boolean(eq.isVibro),
-        hitBonus: (eq.hitBonus ?? 0) + stanceHit + mealHit,
-        canDismember: Boolean(eq.canDismember) || (wClass === 'axe' && Boolean(actor.skills?.includes('axe_cleave'))),
-        weaponClass: wClass,
-        offhand: Boolean(eq.offhand),
-        mods: getItemMods(eq),
-      });
-    }
-  }
-
-  if (weapons.length === 0) {
-    if (hasCybernetic(actor, 'carbide_hand_bones') && !isArmless(actor)) {
-      weapons.push({
-        name: 'carbide fists',
-        diceCount: 1,
-        diceSides: 8,
-        dmgBonus: 1,
-        pv: Math.max(1, Math.min(10, 7 + strBonus)),
-        maxPV: 10,
-        uncappedPV: Math.max(1, 7 + strBonus),
-        hitBonus: 1,
-        canDismember: false,
-      });
-    } else if (isArmless(actor) && /fist/i.test(actor.naturalWeapon.name)) {
-      // No hand left to make a fist: a kick while there are feet, else the forehead. A torso once went on
-      // punching "with bare fists" after a Mantis Stalker took both arms.
-      const feet = actor.bodyParts.some((bp) => bp.slot === 'feet' && !bp.severed);
-      weapons.push({
-        name: feet ? 'a desperate kick' : 'a headbutt',
-        diceCount: 1,
-        diceSides: feet ? 3 : 2,
-        dmgBonus: 0,
-        pv: Math.max(1, Math.min(feet ? 4 : 3, (feet ? 2 : 1) + strBonus)),
-        maxPV: feet ? 4 : 3,
-        uncappedPV: Math.max(1, (feet ? 2 : 1) + strBonus),
-        hitBonus: -2,
-        canDismember: false,
-      });
-    } else {
-      const nw = actor.naturalWeapon;
-      weapons.push({
-        name: nw.name,
-        diceCount: nw.diceCount,
-        diceSides: nw.diceSides,
-        dmgBonus: 0,
-        pv: Math.max(1, Math.min(nw.maxPV, nw.basePV + strBonus)),
-        maxPV: nw.maxPV,
-        uncappedPV: Math.max(1, nw.basePV + strBonus),
-        hitBonus: 0,
-        canDismember: nw.name.includes('cleaver') || nw.name.includes('scythe') || nw.name.includes('maul'),
-      });
-    }
-  }
-
-  if (actor.mutations.includes('prehensile_tail')) {
-    weapons.push({
-      name: 'tail-lash',
-      diceCount: 1,
-      diceSides: 4,
-      dmgBonus: 0,
-      pv: Math.max(1, Math.min(7, 5 + strBonus)),
-      hitBonus: 0,
-      canDismember: false,
-    });
-  }
-
-  if (actor.mutations.includes('horns')) {
-    const head = actor.bodyParts.find((bp) => bp.slot === 'head');
-    if (!head || !head.severed) {
-      const horns = getHornsProfile(getMutationRank(actor, 'horns'));
-      weapons.push({
-        name: 'jagged horns',
-        diceCount: 1,
-        diceSides: horns.diceSides,
-        dmgBonus: horns.dmgBonus,
-        pv: Math.max(1, Math.min(horns.maxPV, horns.basePV + strBonus)),
-        maxPV: horns.maxPV,
-        uncappedPV: Math.max(1, horns.basePV + strBonus),
-        hitBonus: horns.hitBonus,
-        canDismember: false,
-        bleedChance: horns.bleedChance,
-        bleedTurns: horns.bleedTurns,
-        chargePV: horns.chargePV,
-      });
-    }
-  }
-
-  return weapons;
-}
-
-export function getActorWeapon(actor: TobActor): WeaponProfile {
-  return getActorWeapons(actor)[0];
-}
-
-// ============================================================================
-// Recursive Shadowcasting FOV
-// ============================================================================
-const OCTANT_TRANSFORMS: readonly [number, number, number, number][] = [
-  [1, 0, 0, 1],
-  [0, 1, 1, 0],
-  [0, -1, 1, 0],
-  [-1, 0, 0, 1],
-  [-1, 0, 0, -1],
-  [0, -1, -1, 0],
-  [0, 1, -1, 0],
-  [1, 0, 0, -1],
-];
-
-export function computeFov(
-  tiles: TileCell[],
-  originX: number,
-  originY: number,
-  radius: number,
-  visible: Uint8Array,
-  explored: Uint8Array
-): void {
-  visible.fill(0);
-  if (inBounds(originX, originY)) {
-    const oIdx = idxOf(originX, originY);
-    visible[oIdx] = 1;
-    explored[oIdx] = 1;
-  }
-
-  const r2 = radius * radius;
-
-  const castLight = (
-    row: number,
-    startSlope: number,
-    endSlope: number,
-    xx: number,
-    xy: number,
-    yx: number,
-    yy: number
-  ) => {
-    if (startSlope < endSlope) return;
-    let nextStart = startSlope;
-
-    for (let j = row; j <= radius; j++) {
-      let dx = -j - 1;
-      const dy = -j;
-      let blocked = false;
-
-      while (dx <= 0) {
-        dx += 1;
-        const mapX = originX + dx * xx + dy * xy;
-        const mapY = originY + dx * yx + dy * yy;
-        const lSlope = (dx - 0.5) / (dy + 0.5);
-        const rSlope = (dx + 0.5) / (dy - 0.5);
-
-        if (startSlope < rSlope) continue;
-        if (endSlope > lSlope) break;
-
-        if (inBounds(mapX, mapY)) {
-          if (dx * dx + dy * dy <= r2) {
-            const i = idxOf(mapX, mapY);
-            visible[i] = 1;
-            explored[i] = 1;
-          }
-
-          const opaque = isSightBlocked(tiles[idxOf(mapX, mapY)]);
-          if (blocked) {
-            if (opaque) {
-              nextStart = rSlope;
-            } else {
-              blocked = false;
-              startSlope = nextStart;
-            }
-          } else if (opaque && j < radius) {
-            blocked = true;
-            castLight(j + 1, startSlope, lSlope, xx, xy, yx, yy);
-            nextStart = rSlope;
-          }
-        }
-      }
-      if (blocked) break;
-    }
-  };
-
-  for (const [xx, xy, yx, yy] of OCTANT_TRANSFORMS) {
-    castLight(1, 1.0, 0.0, xx, xy, yx, yy);
-  }
-}
 
 // ============================================================================
 // 7x7 Overworld Generator
@@ -2059,7 +1169,7 @@ export function drinksBrineClean(state: TobGameState): boolean {
  * its cache). Weir: wild brackish pools run fresh. Flood: hash-picked brackish basins on open floor.
  * Draws no RNG, so the zone's spawns and loot roll exactly as they would have.
  */
-function applyEndingToFreshZone(state: TobGameState, spawn: { x: number; y: number }): void {
+export function applyEndingToFreshZone(state: TobGameState, spawn: { x: number; y: number }): void {
   if (state.depth !== 0 || !state.pylonEnding) return;
   // The breach turned no water; only Usurp does, and it runs clear like the Weir's.
   if (state.pylonEnding === 'weir' || (state.pylonEnding === 'breach' && state.sump?.verdict === 'usurp')) {
@@ -2403,1050 +1513,12 @@ function generateStratumMap(
   };
 }
 
-// ============================================================================
-// Game Initialization & Zone Population
-// ============================================================================
-export function createItemFromTemplate(
-  state: { nextId: number },
-  tpl: ItemTemplate,
-  x?: number,
-  y?: number
-): TobItem {
-  return {
-    id: `item-${state.nextId++}`,
-    name: tpl.name,
-    kind: tpl.kind,
-    slot: tpl.slot,
-    glyph: tpl.glyph,
-    color: tpl.color,
-    spriteSlug: tpl.spriteSlug,
-    diceCount: tpl.diceCount,
-    diceSides: tpl.diceSides,
-    dmgBonus: tpl.dmgBonus,
-    basePV: tpl.basePV,
-    maxPV: tpl.maxPV,
-    isVibro: tpl.isVibro,
-    volley: tpl.volley,
-    offhand: tpl.offhand,
-    aimBonus: tpl.aimBonus,
-    wayfinding: tpl.wayfinding,
-    quicknessBonus: tpl.quicknessBonus,
-    moveSpeedBonus: tpl.moveSpeedBonus,
-    egoBonus: tpl.egoBonus,
-    maBonus: tpl.maBonus,
-    intBonus: tpl.intBonus,
-    wilBonus: tpl.wilBonus,
-    touBonus: tpl.touBonus,
-    agiBonus: tpl.agiBonus,
-    strBonus: tpl.strBonus,
-    fovBonus: tpl.fovBonus,
-    respirator: tpl.respirator,
-    thermalResist: tpl.thermalResist,
-    consumableEffect: tpl.consumableEffect,
-    grantsExtraHands: tpl.grantsExtraHands,
-    hitBonus: tpl.hitBonus,
-    canDismember: tpl.canDismember,
-    isPickaxe: tpl.isPickaxe,
-    weight: tpl.weight,
-    isTradeGood: tpl.isTradeGood,
-    exoticPhial: tpl.exoticPhial,
-    isSprayABrain: tpl.isSprayABrain,
-    av: tpl.av,
-    dv: tpl.dv,
-    healHp: tpl.healHp,
-    waterDrams: tpl.waterDrams,
-    vesselKind: tpl.vesselKind,
-    liquidKind: tpl.vesselKind ? tpl.liquidKind ?? null : undefined,
-    liquidDrams: tpl.vesselKind ? tpl.liquidDrams ?? 0 : undefined,
-    liquidCapacity: tpl.liquidCapacity,
-    isRanged: tpl.isRanged,
-    weaponClass: tpl.weaponClass,
-    ammoKind: tpl.ammoKind,
-    ammoCount: tpl.ammoCount,
-    ingredientKind: tpl.ingredientKind,
-    recoilerKind: tpl.recoilerKind,
-    cyberneticId: tpl.cyberneticId,
-    tonicKind: tpl.tonicKind,
-    grenadeKind: tpl.grenadeKind,
-    isOntologicalAnchor: tpl.isOntologicalAnchor,
-    isCloningDraught: tpl.isCloningDraught,
-    isMetamorphicPolygel: tpl.isMetamorphicPolygel,
-    isEatersNectar: tpl.isEatersNectar,
-    isBrainBrine: tpl.isBrainBrine,
-    unidentified: tpl.unidentified,
-    unidentifiedName: tpl.unidentifiedName,
-    mod: tpl.mod,
-    mods: tpl.mods ? [...tpl.mods] : tpl.mod ? [tpl.mod] : undefined,
-    powerCell: tpl.powerCell,
-    cellCharge: tpl.cellCharge,
-    isCreditWedge: tpl.isCreditWedge,
-    gadgetKind: tpl.gadgetKind,
-    disguiseFaction: tpl.disguiseFaction,
-    dataDiskRecipeId: tpl.dataDiskRecipeId,
-    valueDrams: tpl.valueDrams,
-    description: tpl.description,
-    x,
-    y,
-  };
-}
-
-export function pickWeightedItemTemplate(
-  rng: { rngState: number },
-  opts: {
-    depth: number;
-    biome?: string;
-    landmarkId?: string;
-    tagBoosts?: Partial<Record<LootTag, number>>;
-    mode: LootSpawnMode;
-  }
-): ItemTemplate | undefined {
-  return weightedPick(ITEM_TEMPLATES, (tpl) => computeLootWeight(tpl, opts), () => nextRand(rng));
-}
-
-function buildCaravanStock(
-  state: TobGameState,
-  merchantName?: string,
-  specialty?: MerchantSpecialty
-): TobItem[] {
-  const stock: TobItem[] = [];
-  const owTile = state.overworld[owIdxOf(state.owX, state.owY)];
-  const tagBoosts = specialty ? MERCHANT_SPECIALTY_TAG_BOOSTS[specialty] : undefined;
-  const effectiveBiome = owTile?.originBiome ?? owTile?.biome;
-  for (let i = 0; i < 5; i++) {
-    const tpl = pickWeightedItemTemplate(state, {
-      depth: state.depth + (specialty === 'tinker' || specialty === 'arms' ? 2 : 1),
-      biome: effectiveBiome,
-      landmarkId: owTile?.landmarkId,
-      tagBoosts,
-      mode: 'merchant',
-    });
-    if (tpl) stock.push(createItemFromTemplate(state, tpl));
-  }
-  const ammoPoolTpls = ITEM_TEMPLATES.filter((it) => it.kind === 'ammo');
-  for (const aTpl of ammoPoolTpls) {
-    stock.push(createItemFromTemplate(state, aTpl));
-  }
-  const recoilerTpl = ITEM_TEMPLATES.find((it) => it.recoilerKind === 'oakhaven');
-  if (recoilerTpl) stock.push(createItemFromTemplate(state, recoilerTpl));
-  const ingTpls = ITEM_TEMPLATES.filter((it) => Boolean(it.ingredientKind));
-  if (ingTpls.length > 0) {
-    stock.push(createItemFromTemplate(state, pickOne(state, ingTpls)));
-  }
-  stock.push(createCodexItem(state));
-
-  // Specialty signature stock (distinct merchant identity per settlement)
-  if (specialty === 'provisions') {
-    const canteenTpl = ITEM_TEMPLATES.find((it) => it.kind === 'waterskin' && it.waterDrams);
-    if (canteenTpl) stock.push(createItemFromTemplate(state, canteenTpl));
-    const skinTpl = ITEM_TEMPLATES.find((it) => it.vesselKind === 'waterskin' && !it.liquidKind);
-    if (skinTpl) stock.push(createItemFromTemplate(state, skinTpl));
-    stock.push(createBrinefatLamp(state));
-    if (ingTpls.length > 0) stock.push(createItemFromTemplate(state, pickOne(state, ingTpls)));
-  } else if (specialty === 'arms') {
-    const wepTpl = pickWeightedItemTemplate(state, {
-      depth: state.depth + 2,
-      biome: effectiveBiome,
-      tagBoosts: { weapon: 4.0, tech: 1.8 },
-      mode: 'merchant',
-    });
-    if (wepTpl) stock.push(createItemFromTemplate(state, wepTpl));
-  } else if (specialty === 'armor') {
-    const armTpl = pickWeightedItemTemplate(state, {
-      depth: state.depth + 2,
-      biome: effectiveBiome,
-      tagBoosts: { armor: 4.0, salvage: 1.6 },
-      mode: 'merchant',
-    });
-    if (armTpl) stock.push(createItemFromTemplate(state, armTpl));
-  } else if (specialty === 'apothecary') {
-    const tonicTpl = pickWeightedItemTemplate(state, {
-      depth: state.depth + 2,
-      biome: effectiveBiome,
-      tagBoosts: { tonic: 4.0, organic: 2.5 },
-      mode: 'merchant',
-    });
-    if (tonicTpl) stock.push(createItemFromTemplate(state, tonicTpl));
-    if (ingTpls.length > 0) stock.push(createItemFromTemplate(state, pickOne(state, ingTpls)));
-  }
-
-  // Tinker Data Disks: tinker specialists always stock schematics; caravans occasionally carry one.
-  const diskTpls = ITEM_TEMPLATES.filter((it) => Boolean(it.dataDiskRecipeId));
-  if (diskTpls.length > 0) {
-    const isTinkerSpecialist =
-      specialty === 'tinker' || Boolean(merchantName && /Yael|Vex|Tinker/i.test(merchantName));
-    if (isTinkerSpecialist) {
-      const t2Disks = diskTpls.filter((d) => d.minDepth <= 2);
-      const first = t2Disks.length > 0 ? pickOne(state, t2Disks) : pickOne(state, diskTpls);
-      stock.push(createItemFromTemplate(state, first));
-      const others = diskTpls.filter((d) => d.name !== first.name);
-      if (others.length > 0) stock.push(createItemFromTemplate(state, pickOne(state, others)));
-    } else if (nextRand(state) < 0.45) {
-      const eligibleDisks = diskTpls.filter((d) => d.minDepth <= state.depth + 2);
-      if (eligibleDisks.length > 0) stock.push(createItemFromTemplate(state, pickOne(state, eligibleDisks)));
-    }
-  }
-  return stock;
-}
-
-/**
- * Phase 21: whatever else its caravans bring, a settlement never runs out of the road kit: cheap plate for
- * four places, a gun, a salve and a light. With `only`, that trader alone takes on what is missing.
- */
-function stockTownEssentials(state: TobGameState, only?: TobActor): void {
-  if (state.depth !== 0 || state.overworld[owIdxOf(state.owX, state.owY)]?.biome !== 'settlement') return;
-  const traders = state.enemies.filter((e) => e.isMerchant && e.hp > 0 && !e.isFollower && !e.isTemporalClone && e.shopStock && !sellsProduce(e));
-  for (const need of getMissingEssentials(traders.flatMap((t) => t.shopStock ?? []))) {
-    const seller = only ?? pickEssentialSeller(need, traders);
-    const tpl = ITEM_TEMPLATES.find((t) => t.name === need.stock);
-    if (!seller) continue;
-    const ware = need.kit === 'light' ? createBrinefatLamp(state) : tpl && createItemFromTemplate(state, tpl);
-    if (ware) seller.shopStock = [...(seller.shopStock ?? []), ware];
-  }
-}
-
-export type RoadKitLine = RoadKitStep & { offer?: KitOffer };
-
-/** The cheapest ware in this town that closes a gap in the kit, by the pilgrim's own prices. */
-function findKitOffer(state: TobGameState, kit: RoadKitId, gun: TobItem | undefined): KitOffer | undefined {
-  const p = state.player;
-  const worn = (slot?: string) => {
-    const parts = p.bodyParts.filter((bp) => !bp.severed && bp.slot === slot);
-    return parts.length === 0 ? Infinity : Math.min(...parts.map((bp) => bp.equipped?.av ?? 0));
-  };
-  const fits = (w: TobItem): boolean => {
-    if (kit === 'recall') return Boolean(w.recoilerKind);
-    if (kit === 'gun' && gun) return w.kind === 'ammo' && w.ammoKind === getMissileAmmoKind(gun);
-    return TOWN_ESSENTIALS.some((e) => e.kit === kit && e.fits(w)) && (kit !== 'armor' || (w.av ?? 0) > worn(w.slot));
-  };
-  let best: KitOffer | undefined;
-  for (const npc of state.enemies) {
-    if (!npc.isMerchant || !npc.shopStock?.length || !canBarterWith(state, npc)) continue;
-    const terms = getTradeTerms(state, npc);
-    for (const w of npc.shopStock) {
-      if (!fits(w)) continue;
-      const cost = getTradeBuyPrice(w, terms);
-      if (!best || cost < best.cost) best = { seller: npc.name, item: w.name, cost };
-    }
-  }
-  return best;
-}
-
-/** What a new pilgrim should own before a long road, and who here sells what is missing. Changes nothing. */
-export function getRoadKit(state: TobGameState): RoadKitLine[] {
-  const p = state.player;
-  const guns = [...p.inventory, ...p.bodyParts.flatMap((bp) => (!bp.severed && bp.equipped ? [bp.equipped] : []))].filter(
-    (it) => it.kind === 'weapon' && it.slot === 'missile' && getMissileAmmoKind(it) !== 'arrow'
-  );
-  const gun = [...guns].sort((a, b) => getShotsLeft(p, b) - getShotsLeft(p, a))[0];
-  const steps = getRoadKitSteps({
-    av: getActorAV(p),
-    gunShots: gun ? getShotsLeft(p, gun) : -1,
-    heals: p.inventory.filter((it) => it.tonicKind === 'salve' || it.tonicKind === 'ubernostrum' || it.ingredientKind === 'witchwood').length,
-    hasLight:
-      p.mutations.includes('lantern_eyes') ||
-      hasCybernetic(p, 'night_vision') ||
-      hasCybernetic(p, 'nocturnal_thermograph') ||
-      p.inventory.some((it) => it.lightSource) ||
-      p.bodyParts.some((bp) => !bp.severed && bp.equipped?.lightSource),
-    hasRecall: p.inventory.some((it) => it.recoilerKind),
-  });
-  return steps.map((s) => (s.done ? s : { ...s, offer: findKitOffer(state, s.id, gun) }));
-}
-
-/** Townsfolk who live by their own produce have time to advise a new pilgrim. Null once the kit is outgrown. */
-export function getTownAdvice(state: TobGameState, npc: TobActor): string | null {
-  // Act III under the Flood: what an anathematised pilgrim hears instead, whatever their level.
-  if (npc.isMerchant && !npc.isFollower && state.depth === 0 && npc.faction === 'merchants' && isInSettlementTown(state) && isShunnedByTowns(state)) return state.fugitive ? FUGITIVE_SHUN_LINE : SHUN_LINE;
-  if (state.player.level > ROAD_KIT_MAX_LEVEL || state.depth !== 0 || !npc.isMerchant || !sellsProduce(npc) || npc.isFollower) return null;
-  const turn = state.enemies.filter((e) => e.isMerchant && sellsProduce(e)).findIndex((e) => e.id === npc.id);
-  if (turn < 0) return null;
-  const kit = getRoadKit(state);
-  return getRoadAdvice(kit, Object.fromEntries(kit.map((s) => [s.id, s.offer])), turn);
-}
-
-/** Residents sell what they grow or make, not the caravan's general stock. */
-const PRODUCE_SELLERS = new Set(['Farmer Odile', 'Goatherd Pell', 'Sefa the Basket-Weaver']);
-
-function sellsProduce(npc: TobActor): boolean {
-  return npc.merchantSpecialty === 'produce' || PRODUCE_SELLERS.has(npc.name.replace(/^Clone of /, ''));
-}
-
-function buildProduceStock(state: TobGameState): TobItem[] {
-  const produce = ITEM_TEMPLATES.filter((t) => Boolean(t.ingredientKind));
-  return [0, 1, 2].map(() => createItemFromTemplate(state, pickOne(state, produce)));
-}
-
-/** Sold by every provisioner and given for the first errand; kept out of ITEM_TEMPLATES so loot rolls are untouched. */
-export function createBrinefatLamp(state: { nextId: number }): TobItem {
-  return {
-    id: `item-${state.nextId++}`,
-    name: 'Brinefat Lamp',
-    kind: 'armor',
-    slot: 'arm',
-    glyph: '(',
-    color: '#fbbf24',
-    fovBonus: 1,
-    lightSource: true,
-    valueDrams: 14,
-    weight: 2,
-    description: 'Tin lamp fed on rendered brine-fat, strapped to the forearm. Worn, it burns away the sight penalty of night. FOV +1.',
-  };
-}
-
-function getMerchantPurse(npc: TobActor): number {
-  if (sellsProduce(npc)) return 25;
-  return npc.id.startsWith('mayor-') ? 50 : 70;
-}
-
-/** Turns until this merchant's next restock; 0 means it happens the next time you talk. */
-export function getMerchantRestockIn(state: TobGameState, npc: TobActor): number {
-  if (!npc.isMerchant || npc.lastRestockTurn === undefined) return 0;
-  return Math.max(0, npc.lastRestockTurn + MERCHANT_RESTOCK_TURNS - state.turn);
-}
-
-/**
- * Evaluated lazily when the player opens a conversation, so merchants in cached zones and old
- * saves catch up without a per-turn tick. Mutates `npc`; call only on a cloned state.
- */
-function restockMerchantIfDue(state: TobGameState, npc: TobActor): void {
-  if (!npc.isMerchant || getMerchantRestockIn(state, npc) > 0) return;
-  const hadStock = npc.shopStock !== undefined;
-  // A contract's lost thing on this stall stays on it through a restock.
-  const questGoods = (npc.shopStock ?? []).filter((it) => it.questId);
-  npc.shopStock = sellsProduce(npc)
-    ? buildProduceStock(state)
-    : buildCaravanStock(state, npc.name, npc.merchantSpecialty);
-  npc.shopStock = [...npc.shopStock, ...questGoods];
-  if (!sellsProduce(npc)) stockTownEssentials(state, npc);
-  // Never confiscate water the player already spent here.
-  npc.waterDrams = Math.max(npc.waterDrams ?? 0, getMerchantPurse(npc));
-  npc.lastRestockTurn = state.turn;
-  if (hadStock) pushLog(state, `${npc.name} has taken on fresh wares and water.`, 'info');
-}
-
-function createMerchantActor(
-  state: TobGameState,
-  x: number,
-  y: number,
-  name: string,
-  specialty?: MerchantSpecialty
-): TobActor {
-  const stock = buildCaravanStock(state, name, specialty);
-  return {
-    id: `merchant-${state.nextId++}`,
-    name,
-    isPlayer: false,
-    isMerchant: true,
-    waterRitualDone: false,
-    shopStock: stock,
-    lastRestockTurn: state.turn,
-    faction: 'merchants',
-    mutations: [],
-    cybernetic: null,
-    abilities: [],
-    bodyParts: buildBodyParts(false),
-    x,
-    y,
-    hp: 45,
-    maxHp: 45,
-    attrs: { str: 16, agi: 16, tou: 18, int: 18, wil: 18, ego: 20 },
-    baseAV: 4,
-    baseDV: 8,
-    quickness: 100,
-    energy: 0,
-    level: 3,
-    xp: 0,
-    xpReward: 40,
-    glyph: 'D',
-    color: '#38bdf8',
-    spriteSlug: 'dromedary',
-    naturalWeapon: {
-      name: 'caravan staff',
-      diceCount: 1,
-      diceSides: 6,
-      basePV: 5,
-      maxPV: 7,
-    },
-    inventory: [],
-    waterDrams: 70,
-    thirst: 0,
-    bleedTurns: 0,
-    ammo: 12,
-    sprintTurns: 0,
-    sprintCooldown: 0,
-    salveTurns: 0,
-    shadeTurns: 0,
-    temp: 25,
-    burnTurns: 0,
-    freezeTurns: 0,
-    poisonTurns: 0,
-    glotrot: false,
-    glowcrust: false,
-    bits: 0,
-    hitFlash: 0,
-    aiState: 'idle',
-    lastSeenPlayer: null,
-  };
-}
-
-/** One template creature, physically kitted out. Shared by stratum population and road encounters. */
-function buildTemplateEnemy(state: TobGameState, tpl: EnemyTemplate, x: number, y: number, depthScale: number): TobActor {
-  const pt = { x, y };
-  const maxHp = tpl.hp + depthScale * 4;
-  const spawnedEnemy: TobActor = {
-    id: `enemy-${state.nextId++}`,
-    name: tpl.name,
-    isPlayer: false,
-    isFollower: false,
-    aiRole: tpl.aiRole ?? 'melee',
-    rangedRange: tpl.rangedRange,
-    bolt: tpl.bolt,
-    isBoss: tpl.isBoss,
-    specialCooldown: isChromePyramid(tpl) ? 1 : 0,
-    forceBubbleTurns: isChromePyramid(tpl) ? 99 : 0,
-    faction: tpl.faction,
-    mutations: [],
-    cybernetic: null,
-    abilities: [],
-    bodyParts: buildBodyParts(false),
-    x: pt.x,
-    y: pt.y,
-    hp: maxHp,
-    maxHp,
-    attrs: { str: tpl.str, agi: tpl.agi, tou: 16, int: 12, wil: 14, ego: 12 },
-    baseAV: tpl.av + Math.floor(depthScale / 2),
-    baseDV: tpl.dv,
-    quickness: tpl.quickness,
-    energy: randInt(state, 0, 75),
-    level: Math.max(1, getSpawnDepth(state)),
-    xp: 0,
-    xpReward: tpl.xp + depthScale * 10,
-    glyph: tpl.glyph,
-    color: tpl.color,
-    spriteSlug: tpl.spriteSlug,
-    naturalWeapon: {
-      name: tpl.weaponName,
-      diceCount: tpl.diceCount,
-      diceSides: tpl.diceSides,
-      basePV: tpl.basePV + Math.floor(depthScale / 2),
-      maxPV: tpl.maxPV + Math.floor(depthScale / 2),
-    },
-    inventory: [],
-    waterDrams: randInt(state, 1, 5),
-    thirst: 0,
-    bleedTurns: 0,
-    ammo: 0,
-    sprintTurns: 0,
-    sprintCooldown: 0,
-    salveTurns: 0,
-    shadeTurns: 0,
-    temp: 25,
-    burnTurns: 0,
-    freezeTurns: 0,
-    poisonTurns: 0,
-    glotrot: false,
-    glowcrust: false,
-    bits: 0,
-    hitFlash: 0,
-    aiState: 'idle',
-    lastSeenPlayer: null,
-  };
-  physicalizeEnemyLoadout(spawnedEnemy, tpl, depthScale, () => state.nextId++, isManufacturedWeaponName);
-  return spawnedEnemy;
-}
-
-/** A settlement warden (or a bounty warden riding the salt roads, idPrefix 'bounty'). */
-function createWardenActor(
-  state: TobGameState,
-  x: number,
-  y: number,
-  spec: Pick<SettlementNpcSpec, 'name' | 'glyph' | 'color' | 'quote' | 'hp' | 'baseAV' | 'baseDV'>,
-  idPrefix: 'warden' | 'bounty' = 'warden'
-): TobActor {
-  return {
-    id: `${idPrefix}-${state.nextId++}`,
-    name: spec.name,
-    isPlayer: false,
-    isFollower: false,
-    aiRole: 'melee',
-    faction: 'merchants',
-    mutations: [],
-    cybernetic: null,
-    abilities: [],
-    bodyParts: buildBodyParts(false),
-    x,
-    y,
-    hp: spec.hp ?? 75,
-    maxHp: spec.hp ?? 75,
-    attrs: { str: 20, agi: 18, tou: 20, int: 14, wil: 18, ego: 16 },
-    baseAV: spec.baseAV ?? 8,
-    baseDV: spec.baseDV ?? 7,
-    quickness: 108,
-    energy: 0,
-    level: 6,
-    xp: 0,
-    xpReward: 120,
-    glyph: spec.glyph,
-    color: spec.color,
-    npcQuote: spec.quote,
-    naturalWeapon: { name: 'warden halberd', diceCount: 2, diceSides: 6, basePV: 9, maxPV: 12 },
-    inventory: [],
-    waterDrams: 25,
-    thirst: 0,
-    bleedTurns: 0,
-    ammo: 0,
-    bits: 0,
-    sprintTurns: 0,
-    sprintCooldown: 0,
-    salveTurns: 0,
-    shadeTurns: 0,
-    temp: 25,
-    burnTurns: 0,
-    freezeTurns: 0,
-    poisonTurns: 0,
-    glotrot: false,
-    glowcrust: false,
-    hitFlash: 0,
-    aiState: 'idle',
-    lastSeenPlayer: null,
-  };
-}
-
-/**
- * Phase 24A: a count tuned for a 40x25 zone, for the live map. Grows with the square root of the area
- * (about 1.6x on the surface, 1.4x in strata) so bigger zones are livelier without every one becoming a swarm.
- * Exactly the old count on a 40x25 map.
- */
-export function scaleForZoneSize(count: number): number {
-  const k = Math.sqrt((MAP_W * MAP_H) / (LEGACY_MAP_W * LEGACY_MAP_H));
-  return Math.round(count * k);
-}
-
-function populateStratum(
-  state: TobGameState,
-  floorCoords: Array<{ x: number; y: number }>,
-  spawn: { x: number; y: number },
-  biome: OverworldBiome
-): void {
-  applyEndingToFreshZone(state, spawn);
-  const occupied = new Set<number>([idxOf(spawn.x, spawn.y)]);
-  // Every caller brings its own followers along (placeRetinueNearPlayer). Keeping them here as well doubled the
-  // retinue on each arrival in fresh ground.
-  state.enemies = [];
-  state.groundItems = [];
-
-  // Settlement surface: unique town roster, themed merchants, warden, and local errand
-  if (state.depth === 0 && biome === 'settlement') {
-    const owTileNow = state.overworld[owIdxOf(state.owX, state.owY)];
-    const settlementId = resolveSettlementId(owTileNow);
-    const bp = getSettlementBlueprint({
-      settlementId,
-      settlementName: owTileNow?.name || 'Oakhaven Cistern',
-      originBiome: owTileNow?.originBiome,
-      seed: state.seed,
-      owX: state.owX,
-      owY: state.owY,
-      sultans: state.sultans || [],
-    });
-
-    // Bind any shrine placed inside this settlement to its revered Sultan
-    if (state.sultans && state.sultans.length > 0) {
-      const sIdx = (bp.errand?.reveredSultanIdx ?? 0) % state.sultans.length;
-      for (const t of state.tiles) {
-        if (t.kind === 'shrine' && t.shrineSultanIdx === undefined) {
-          t.shrineSultanIdx = sIdx;
-          t.shrineInspected = false;
-        }
-      }
-    }
-
-    const pickNearestDryFloor = (tx: number, ty: number) =>
-      floorCoords
-        .filter(
-          (c) =>
-            !occupied.has(idxOf(c.x, c.y)) &&
-            !state.tiles[idxOf(c.x, c.y)].liquid &&
-            !state.tiles[idxOf(c.x, c.y)].isBecomingNook &&
-            state.tiles[idxOf(c.x, c.y)].kind === 'floor'
-        )
-        .sort((a, b) => Math.hypot(a.x - tx, a.y - ty) - Math.hypot(b.x - tx, b.y - ty))[0];
-
-    const frame = getSetPieceFrame();
-    for (const spec of bp.npcs) {
-      const pt = pickNearestDryFloor(spec.tx + frame.ox, spec.ty + frame.oy);
-      if (!pt) continue;
-      occupied.add(idxOf(pt.x, pt.y));
-
-      if (spec.role === 'warden') {
-        state.enemies.push(createWardenActor(state, pt.x, pt.y, spec));
-        continue;
-      }
-
-      const npc = createMerchantActor(state, pt.x, pt.y, spec.name, spec.specialty);
-      npc.glyph = spec.glyph;
-      npc.color = spec.color;
-      npc.spriteSlug = spec.spriteSlug;
-      npc.merchantSpecialty = spec.specialty;
-      npc.npcService = spec.service;
-      npc.npcQuote = spec.quote;
-
-      if (spec.role === 'mayor') {
-        npc.id = `mayor-${state.nextId++}`;
-        npc.hp = npc.maxHp = spec.hp ?? 55;
-        npc.baseAV = spec.baseAV ?? 4;
-        npc.baseDV = spec.baseDV ?? 6;
-        npc.level = 4;
-        npc.xpReward = 0;
-        npc.waterDrams = 50;
-        npc.naturalWeapon = { name: 'ceremonial staff', diceCount: 1, diceSides: 6, basePV: 5, maxPV: 7 };
-      } else if (spec.role === 'resident') {
-        npc.shopStock = buildProduceStock(state);
-        npc.waterDrams = getMerchantPurse(npc);
-        npc.hp = npc.maxHp = spec.hp ?? 24;
-      }
-      state.enemies.push(npc);
-    }
-
-    stockTownEssentials(state);
-
-    const pickTpl = ITEM_TEMPLATES.find((t) => t.isPickaxe);
-    if (pickTpl && bp.pickaxeSpot) {
-      const spot = { x: bp.pickaxeSpot.x + frame.ox, y: bp.pickaxeSpot.y + frame.oy };
-      const pickPt = pickNearestDryFloor(spot.x, spot.y) || spot;
-      state.groundItems.push(createItemFromTemplate(state, pickTpl, pickPt.x, pickPt.y));
-    }
-    const canteenTpl = ITEM_TEMPLATES.find((t) => t.kind === 'waterskin' && t.waterDrams) || ITEM_TEMPLATES[0];
-    for (let i = 0; i < 2; i++) {
-      const pt = pickOne(state, floorCoords);
-      if (!state.tiles[idxOf(pt.x, pt.y)].liquid) {
-        const canteen = createItemFromTemplate(state, canteenTpl, pt.x, pt.y);
-        canteen.ownerFaction = 'merchants';
-        canteen.ownerLabel = bp.settlementName;
-        canteen.description = `${canteen.description} Town stores: property of ${bp.settlementName}.`;
-        state.groundItems.push(canteen);
-      }
-    }
-
-    if (bp.errand) {
-      pushLog(state, `${bp.errand.mayorName} greets you: "${bp.errand.errandNote}"`, 'system');
-      const errandId = `errand-${bp.errand.settlementName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
-      if (state.quests && !state.quests.some((q) => q.id === errandId)) {
-        const targetSultan = state.sultans[bp.errand.reveredSultanIdx];
-        state.quests = [
-          ...state.quests,
-          {
-            id: errandId,
-            title: `Errand of ${bp.errand.settlementName}`,
-            giver: bp.errand.mayorName,
-            description: bp.errand.errandNote,
-            kind: 'relic',
-            homeX: state.owX,
-            homeY: state.owY,
-            targetCount: 1,
-            progress: 0,
-            rewardDrams: 60,
-            rewardXp: 150,
-            completed: false,
-            targetSultanIdx: targetSultan?.index ?? 0,
-          },
-        ];
-        revealHistoricSiteForSultan(state, targetSultan?.index ?? 0);
-        pushLog(state, `New Village Errand logged in Journal [J]: Errand of ${bp.errand.settlementName}.`, 'loot');
-      }
-    }
-    furnishHomes(state, occupied, { faction: 'merchants', label: bp.settlementName });
-    growWildPlants(state, floorCoords, occupied, ['witchwood_tree'], 2);
-    return;
-  }
-
-  // Occasional wandering merchant in subterranean strata
-  if (state.depth >= 1 && nextRand(state) < 0.35) {
-    const pt = pickOne(state, floorCoords);
-    if (!occupied.has(idxOf(pt.x, pt.y))) {
-      occupied.add(idxOf(pt.x, pt.y));
-      state.enemies.push(createMerchantActor(state, pt.x, pt.y, 'Wandering Salt Peddler'));
-    }
-  }
-
-  // Tier 4: Spawn an inspectable Sultan Shrine (&) in wild zones & ruins
-  const shrineChance = biome === 'kiln_ruins' || state.depth >= 1 ? 0.9 : 0.65;
-  if (state.sultans && state.sultans.length > 0 && nextRand(state) < shrineChance) {
-    const shrineSpot = (c: { x: number; y: number }) =>
-      !occupied.has(idxOf(c.x, c.y)) &&
-      Math.hypot(c.x - spawn.x, c.y - spawn.y) >= 4 &&
-      state.tiles[idxOf(c.x, c.y)].kind === 'floor';
-    // Open ground all round, so a shrine never plugs a corridor or the way to the stairs.
-    const inTheOpen = (c: { x: number; y: number }) => {
-      for (let dy = -1; dy <= 1; dy++) {
-        for (let dx = -1; dx <= 1; dx++) {
-          if (dx === 0 && dy === 0) continue;
-          if (!inBounds(c.x + dx, c.y + dy)) return false;
-          const nt = state.tiles[idxOf(c.x + dx, c.y + dy)];
-          if (!isWalkableTile(nt.kind) || nt.kind === 'stairs_down' || nt.kind === 'stairs_up') return false;
-        }
-      }
-      return true;
-    };
-    const sPt = floorCoords.find((c) => shrineSpot(c) && inTheOpen(c)) ?? floorCoords.find(shrineSpot);
-    if (sPt) {
-      const si = idxOf(sPt.x, sPt.y);
-      occupied.add(si);
-      state.tiles[si].kind = 'shrine';
-      state.tiles[si].liquid = null;
-      state.tiles[si].shrineSultanIdx = randInt(state, 0, state.sultans.length - 1);
-      state.tiles[si].shrineInspected = false;
-    }
-  }
-
-  // Phase 6.3: Historic Site domain hazards, cult garrison, & guaranteed Sultan Relic
-  const owTileNow = state.overworld[owIdxOf(state.owX, state.owY)];
-  const siteSultan =
-    typeof owTileNow?.historicSiteSultanIdx === 'number'
-      ? state.sultans[owTileNow.historicSiteSultanIdx]
-      : undefined;
-  const tombRank = siteSultan ? getSultanTombRank(state, siteSultan.index) : -1;
-  const tombDepth = siteSultan ? getSultanTombDepth(state, siteSultan.index) : 1;
-
-  if (siteSultan) {
-    const hazardLiquid = getDomainHazardLiquid(siteSultan.domains?.[0]);
-    const poolCount = tombRank === 1 && state.depth === tombDepth ? 12 : 6;
-    for (let h = 0; h < poolCount; h++) {
-      const hPt = pickOne(state, floorCoords);
-      if (hPt && state.tiles[idxOf(hPt.x, hPt.y)].kind === 'floor') {
-        state.tiles[idxOf(hPt.x, hPt.y)].liquid = { kind: hazardLiquid, drams: 5 };
-      }
-    }
-    if (state.depth >= 1 && state.depth < tombDepth) {
-      pushLog(state, `The inner vault of ${siteSultan.name} lies deeper — descend to Stratum -${tombDepth} for the relic.`, 'info');
-    }
-  } else {
-    // Tier 4: Spawn an engraved Sultan Relic in Stratum 1+ or Kiln Ruins
-    const relicChance = state.depth >= 1 ? 0.65 : biome === 'kiln_ruins' ? 0.35 : 0;
-    if (state.sultans && state.sultans.length > 0 && nextRand(state) < relicChance) {
-      const rPt = pickOne(state, floorCoords);
-      if (rPt && !occupied.has(idxOf(rPt.x, rPt.y))) {
-        // Same draws as ever, so seeds keep their rolls; a taken or tomb-bound Sultan yields to a free one.
-        const rolled = state.sultans[randInt(state, 0, state.sultans.length - 1)];
-        const sultan = isFloorRelicFree(state, rolled) ? rolled : state.sultans.find((s) => isFloorRelicFree(state, s));
-        if (sultan) state.groundItems.push(createSultanRelic(state, sultan, rPt.x, rPt.y));
-        else {
-          // Every relic is spoken for: the find is an ordinary cache piece instead, so strata stay as rich.
-          const tpl = pickWeightedItemTemplate(state, { depth: state.depth, biome, landmarkId: owTileNow?.landmarkId, mode: 'cache' });
-          if (tpl) state.groundItems.push(createItemFromTemplate(state, tpl, rPt.x, rPt.y));
-        }
-      }
-    }
-  }
-
-  // Phase 8.2: Spawn procedural Codex / Eater Data-Slate
-  const codexChance = siteSultan ? 1 : state.depth >= 1 ? 0.85 : 0.45;
-  if (nextRand(state) < codexChance) {
-    const cPt = pickOne(state, floorCoords);
-    if (cPt && !occupied.has(idxOf(cPt.x, cPt.y))) {
-      state.groundItems.push(createCodexItem(state, cPt.x, cPt.y));
-    }
-  }
-
-  // Keep getSatelliteVillageProfile referenced for backward compatibility; settlement casts spawn above.
-  void getSatelliteVillageProfile;
-
-  // Phase 17: creatures favour their own country. Under a town, that is the country the town was built in.
-  const place = {
-    biome: (biome === 'settlement' ? owTileNow?.originBiome : undefined) ?? biome,
-    depth: state.depth,
-    landmarkId: owTileNow?.landmarkId,
-  };
-  // Act III: under the Sump, creatures are drawn as if several strata deeper (the same depth everywhere else).
-  const sumpKind = getSumpStratumHere(state);
-  const spawnDepth = getSpawnDepth(state);
-  // In the deadliest country, natives of the first stratum also hunt under the open sky.
-  const climbsUp = (e: EnemyTemplate) =>
-    state.depth === 0 && e.minDepth === 1 && getOverworldHazardTier(place.biome) >= 4 && isRoadNative(e, place.biome);
-  const eligibleEnemies = ENEMY_TEMPLATES.filter(
-    (e) => (spawnDepth >= e.minDepth && spawnDepth <= e.maxDepth) || climbsUp(e)
-  );
-  const pool = eligibleEnemies.length > 0 ? eligibleEnemies : ENEMY_TEMPLATES;
-  const floodWild = state.depth === 0 && state.pylonEnding === 'flood' && state.sump?.verdict !== 'shatter' ? FLOOD_SPAWN_FACTOR : 1;
-  // Act III: the sanctum holds the Cistern-Mind alone.
-  // Act III: the sanctum holds the Cistern-Mind alone; the strata above it are deep-hard but not packed.
-  const enemyCount =
-    sumpKind === 'sanctum'
-      ? 0
-      : scaleForZoneSize(Math.round(Math.min(18, 6 + spawnDepth * 2) * floodWild * (sumpKind ? SUMP_CROWD_FACTOR : 1)));
-  // The Chrome Pyramid is the deep's nightmare, not its rank and file: it spawns shielded for 99 turns and
-  // only EMP, Normality or a Phase Cannon touch it. Uncapped, Spindle Spire -6 held three on average (up to
-  // seven). One beside the Cherub in its Sanctum, two anywhere else; the rest roll again among the others.
-  // Act III: once the ledger is shattered, no Sultanate machine of this kind wakes again.
-  const pyramidCap =
-    sumpKind === 'spillway' || state.sump?.verdict === 'shatter'
-      ? 0
-      : sumpKind === 'manifold'
-        ? 1
-        : state.depth === 5 && owTileNow?.landmarkId === 'spindle_spire'
-          ? 1
-          : 2;
-  let pyramids = 0;
-  const notPyramid = pool.filter((t) => !isChromePyramid(t));
-
-  for (let i = 0; i < enemyCount; i++) {
-    let placed = false;
-    for (let tries = 0; tries < 30 && !placed; tries++) {
-      const pt = pickOne(state, floorCoords);
-      const dist = Math.hypot(pt.x - spawn.x, pt.y - spawn.y);
-      const ti = idxOf(pt.x, pt.y);
-      if (dist < 5 || occupied.has(ti)) continue;
-      occupied.add(ti);
-      const weigh = (t: EnemyTemplate) => getHabitatWeight(t, place) * (climbsUp(t) ? 0.5 : 1);
-      let tpl = weightedPick(pool, weigh, () => nextRand(state))!;
-      if (isChromePyramid(tpl) && pyramids >= pyramidCap && notPyramid.length > 0) {
-        tpl = weightedPick(notPyramid, weigh, () => nextRand(state)) ?? tpl;
-      }
-      if (isChromePyramid(tpl)) pyramids++;
-      const depthScale = Math.max(0, spawnDepth - tpl.minDepth);
-      const spawnedEnemy = buildTemplateEnemy(state, tpl, pt.x, pt.y, depthScale);
-      state.enemies.push(spawnedEnemy);
-      placed = true;
-    }
-  }
-
-  const owTile = state.overworld[owIdxOf(state.owX, state.owY)];
-  const landmarkId = owTile?.landmarkId;
-  // Phase 13.1: calibrated loose-floor density; most of the old flat 5-8 budget now sits in containers.
-  const lootProfile = getFloorLootProfile({
-    depth: state.depth,
-    biome,
-    landmarkId,
-    isHistoricSite: Boolean(siteSultan),
-  });
-  const lootBudget = FLOOR_LOOT_BUDGETS[lootProfile];
-  const itemCount = scaleForZoneSize(randInt(state, lootBudget.looseMin, lootBudget.looseMax));
-  for (let i = 0; i < itemCount; i++) {
-    const pt = pickOne(state, floorCoords);
-    const tpl = pickWeightedItemTemplate(state, {
-      depth: state.depth,
-      biome,
-      landmarkId,
-      mode: 'floor',
-    });
-    if (tpl) state.groundItems.push(createItemFromTemplate(state, tpl, pt.x, pt.y));
-  }
-  if (lootBudget.containerMax > 0) {
-    const containerCount = scaleForZoneSize(randInt(state, lootBudget.containerMin, lootBudget.containerMax));
-    placeDungeonContainers(state, floorCoords, spawn, occupied, containerCount, {
-      biome,
-      landmarkId,
-      profile: lootProfile,
-    });
-  }
-
-  for (let y = 1; y < MAP_H - 1; y++) {
-    for (let x = 1; x < MAP_W - 1; x++) {
-      const tile = state.tiles[idxOf(x, y)];
-      if (tile.isHiddenCache) {
-        const cacheTpl = pickWeightedItemTemplate(state, {
-          depth: state.depth,
-          biome,
-          landmarkId,
-          mode: 'cache',
-        });
-        if (cacheTpl) {
-          const reward = createItemFromTemplate(state, cacheTpl, x, y);
-          reward.unidentified = false;
-          state.groundItems.push(reward);
-        }
-        const cellTpl = ITEM_TEMPLATES.find((t) => t.ammoKind === 'cell');
-        if (cellTpl) state.groundItems.push(createItemFromTemplate(state, cellTpl, x, y));
-      }
-    }
-  }
-
-  const isSpireSanctum = state.depth === 5 && landmarkId === 'spindle_spire';
-  if (getErrandHere(state)) {
-    // A first errand should be winnable: nothing down here is worse than Fair against this very pilgrim.
-    const tooMuch = new Set(['Risky', 'Deadly', 'Hopeless']);
-    state.enemies = state.enemies.filter(
-      (e) => !isHostileToPlayer(state, e) || !tooMuch.has(getThreatRating(state, e)?.label ?? '')
-    );
-  } else if (state.depth >= 1 && !isSpireSanctum && sumpKind !== 'sanctum') {
-    maybePromoteLegendaryEnemy(state);
-    // Act III: the Spillway's feud is always fought.
-    placeFeud(state, spawn, occupied, sumpKind === 'spillway' ? (isFloodRun(state) ? FLOOD_SPILLWAY_FEUD : state.fugitive ? FUGITIVE_SPILLWAY_FEUD : SPILLWAY_FEUD) : undefined);
-    if (!sumpKind) placePurgePatrol(state, spawn, occupied);
-  }
-
-  if (isSpireSanctum) {
-    if (state.cherubBroken) pushLog(state, 'The Sanctum stands open. Somewhere under the floor, water is running.', 'water');
-    else spawnSultanVaultBoss(state, floorCoords, occupied);
-  }
-  if (state.depth === 0 && !landmarkId) placeSentries(state, spawn, occupied);
-  if (state.depth === 0) furnishHomes(state, occupied, null);
-  growWildPlants(
-    state,
-    floorCoords,
-    occupied,
-    state.depth > 0 ? ['glowcap_patch'] : BIOME_GROWTH[biome] ?? [],
-    randInt(state, 0, state.depth > 0 ? 1 : 3)
-  );
-  placeErrandItem(state, spawn, occupied);
-  // An old save may already hold this tomb's relic from a stray floor; once its name is read, no second copy.
-  const tombRelicSpent =
-    Boolean(siteSultan) && (state.relicsMinted ?? []).includes(siteSultan!.index) && (state.sultanNames ?? []).includes(siteSultan!.index);
-  if (siteSultan && state.depth === tombDepth && !tombRelicSpent) {
-    // The main quest hangs on this relic, so it always lies somewhere the pilgrim can walk to.
-    const spots = getReachableFloor(state, spawn, occupied);
-    const at = spots[Math.floor(spots.length * (0.5 + nextRand(state) * 0.5))];
-    if (at !== undefined) {
-      const rx = at % MAP_W;
-      const ry = Math.floor(at / MAP_W);
-      state.groundItems.push(createSultanRelic(state, siteSultan, rx, ry));
-      if (tombRank >= 2) {
-        const bonusTpl = pickWeightedItemTemplate(state, { depth: state.depth, biome, landmarkId, mode: 'cache' });
-        if (bonusTpl) {
-          const bonusItem = createItemFromTemplate(state, bonusTpl, rx, ry);
-          bonusItem.unidentified = false;
-          state.groundItems.push(bonusItem);
-        }
-      }
-      const guardSpot = floorCoords.find(
-        (c) => !occupied.has(idxOf(c.x, c.y)) && Math.hypot(c.x - rx, c.y - ry) <= 3 && Math.hypot(c.x - spawn.x, c.y - spawn.y) >= 4
-      );
-      const guardTpl = pool[0];
-      if (guardSpot && guardTpl) {
-        occupied.add(idxOf(guardSpot.x, guardSpot.y));
-        const guard = buildTemplateEnemy(state, guardTpl, guardSpot.x, guardSpot.y, Math.max(0, state.depth - guardTpl.minDepth));
-        const titles = [`${siteSultan.name}'s Vault-Warden`, `${siteSultan.name}'s Reliquary-Keeper`, `${siteSultan.name}'s Chrome-Sworn Sentinel`];
-        const hpBoost = [15, 30, 45][Math.min(2, Math.max(0, tombRank))];
-        const avBoost = [1, 2, 3][Math.min(2, Math.max(0, tombRank))];
-        const dvBoost = [0, 1, 2][Math.min(2, Math.max(0, tombRank))];
-        guard.name = titles[Math.min(2, Math.max(0, tombRank))];
-        guard.isLegendary = true;
-        guard.maxHp += hpBoost;
-        guard.hp = guard.maxHp;
-        guard.baseAV += avBoost;
-        guard.baseDV += dvBoost;
-        guard.color = '#fde047';
-        state.enemies.push(guard);
-      }
-    }
-  }
-  applyLandmarkAndAbyssHooks(state, floorCoords, occupied);
-  if (sumpKind) furnishSumpStratum(state, sumpKind, occupied);
-}
-
-/**
- * Phase 13.1: drop searchable containers on open floor. Every neighbour must stay walkable, so a
- * container never seals a corridor, choke point or stair. Contents are pre-rolled in 'floor' mode,
- * keeping tobLoot depth curves and rarity ratios identical to loose drops.
- */
-function placeDungeonContainers(
-  state: TobGameState,
-  floorCoords: Array<{ x: number; y: number }>,
-  spawn: { x: number; y: number },
-  occupied: Set<number>,
-  count: number,
-  ctx: { biome: OverworldBiome; landmarkId?: LandmarkId; profile: FloorLootProfile }
-): number {
-  if (count <= 0) return 0;
-  const itemSpots = new Set(state.groundItems.map((it) => idxOf(it.x ?? -1, it.y ?? -1)));
-  const candidates = floorCoords.filter((pt) => {
-    if (pt.x < 2 || pt.y < 2 || pt.x > MAP_W - 3 || pt.y > MAP_H - 3) return false;
-    const i = idxOf(pt.x, pt.y);
-    const t = state.tiles[i];
-    if (!t || t.kind !== 'floor' || t.liquid || t.feature || t.isHiddenCache || t.isBecomingNook || t.isAscensionPylon) {
-      return false;
-    }
-    if (occupied.has(i) || itemSpots.has(i)) return false;
-    return Math.hypot(pt.x - spawn.x, pt.y - spawn.y) >= 4;
-  });
-  const clearAround = (x: number, y: number): boolean => {
-    for (let dy = -1; dy <= 1; dy++) {
-      for (let dx = -1; dx <= 1; dx++) {
-        if (dx === 0 && dy === 0) continue;
-        const nt = state.tiles[idxOf(x + dx, y + dy)];
-        if (!nt || !isWalkableTile(nt.kind) || nt.kind === 'stairs_down' || nt.kind === 'stairs_up') return false;
-      }
-    }
-    return true;
-  };
-  let placed = 0;
-  while (placed < count && candidates.length > 0) {
-    const pt = candidates.splice(randInt(state, 0, candidates.length - 1), 1)[0];
-    if (!clearAround(pt.x, pt.y)) continue;
-    const kind = pickDungeonContainerKind(() => nextRand(state), {
-      depth: state.depth,
-      biome: ctx.biome,
-      profile: ctx.profile,
-    });
-    const spill = rollContainerSpillCount(() => nextRand(state));
-    const loot: TobItem[] = [];
-    for (let s = 0; s < spill; s++) {
-      const tpl = pickWeightedItemTemplate(state, {
-        depth: state.depth,
-        biome: ctx.biome,
-        landmarkId: ctx.landmarkId,
-        mode: 'floor',
-      });
-      if (tpl) loot.push(createItemFromTemplate(state, tpl, pt.x, pt.y));
-    }
-    const i = idxOf(pt.x, pt.y);
-    state.tiles[i] = { ...state.tiles[i], kind: 'furniture', feature: kind, liquid: null, container: { loot, opened: false } };
-    occupied.add(i);
-    placed++;
-  }
-  return placed;
-}
-
-export type HarvestFeature = 'witchwood_tree' | 'glowcap_patch' | 'brine_crust';
-
-export const HARVEST_DEFS: Record<HarvestFeature, { label: string; ingredient: IngredientKind; line: string }> = {
-  witchwood_tree: { label: 'Ripe Witchwood', ingredient: 'witchwood', line: 'You work a strip of ripe bark off the witchwood.' },
-  glowcap_patch: { label: 'Glow-Cap Patch', ingredient: 'glowcap', line: 'You twist a fat glow-cap loose from its patch.' },
-  brine_crust: { label: 'Brine Crust', ingredient: 'brine_salt', line: 'You crack a clean plate of salt off the crust.' },
-};
-
-export function getHarvest(tile: TileCell | undefined): (typeof HARVEST_DEFS)[HarvestFeature] | null {
-  return tile?.kind === 'floor' && tile.feature ? HARVEST_DEFS[tile.feature as HarvestFeature] ?? null : null;
-}
-
-const BIOME_GROWTH: Partial<Record<string, HarvestFeature[]>> = {
-  river: ['witchwood_tree'],
-  bone_jungle: ['witchwood_tree', 'glowcap_patch'],
-  banana_grove: ['witchwood_tree'],
-  fungal_marshes: ['glowcap_patch'],
-  salt_dunes: ['brine_crust'],
-  salt_canyons: ['brine_crust'],
-  brine_reef: ['brine_crust'],
-  glass_steppe: ['brine_crust'],
-  mountains: ['witchwood_tree'],
-};
-
-/** Scatters harvestable growth on bare open ground. */
-function growWildPlants(
-  state: TobGameState,
-  floorCoords: Array<{ x: number; y: number }>,
-  occupied: Set<number>,
-  kinds: HarvestFeature[],
-  count: number
-): void {
-  if (kinds.length === 0 || count <= 0) return;
-  const spots = floorCoords.filter((pt) => {
-    const i = idxOf(pt.x, pt.y);
-    const t = state.tiles[i];
-    return t.kind === 'floor' && !t.feature && !t.liquid && !t.isHiddenCache && !t.isBecomingNook && !t.isAscensionPylon && !occupied.has(i);
-  });
-  for (let k = 0; k < count && spots.length > 0; k++) {
-    const pt = spots.splice(randInt(state, 0, spots.length - 1), 1)[0];
-    const i = idxOf(pt.x, pt.y);
-    state.tiles[i] = { ...state.tiles[i], feature: pickOne(state, kinds) };
-  }
-}
-
 function getOpenErrand(state: TobGameState): TobQuest | undefined {
   return (state.quests ?? []).find((q) => q.kind === 'errand' && !q.completed);
 }
 
 /** The open errand, while its item still waits in this very stratum: the first one under its town's centre. */
-function getErrandHere(state: TobGameState): TobQuest | undefined {
+export function getErrandHere(state: TobGameState): TobQuest | undefined {
   const q = getOpenErrand(state);
   if (!q || q.progress >= 2 || state.depth !== 1 || q.homeX !== state.owX || q.homeY !== state.owY) return undefined;
   return (state.subX ?? 1) === 1 && (state.subY ?? 1) === 1 ? q : undefined;
@@ -3480,7 +1552,7 @@ function getTicGround(state: TobGameState, from: { x: number; y: number }): Set<
 }
 
 /** Dry, empty floor that can be walked to from here, nearest first. Anything put there is alone on its tile, so one G takes it. */
-function getReachableFloor(state: TobGameState, from: { x: number; y: number }, occupied: ReadonlySet<number>): number[] {
+export function getReachableFloor(state: TobGameState, from: { x: number; y: number }, occupied: ReadonlySet<number>): number[] {
   const order = [idxOf(from.x, from.y)];
   const seen = new Set(order);
   for (let n = 0; n < order.length; n++) {
@@ -3503,7 +1575,7 @@ function getReachableFloor(state: TobGameState, from: { x: number; y: number }, 
 }
 
 /** Leaves the first errand's item a fair walk from the stair. */
-function placeErrandItem(state: TobGameState, spawn: { x: number; y: number }, occupied: Set<number>): void {
+export function placeErrandItem(state: TobGameState, spawn: { x: number; y: number }, occupied: Set<number>): void {
   const q = getErrandHere(state);
   if (!q?.settlementId) return;
   const spots = getReachableFloor(state, spawn, occupied);
@@ -4010,138 +2082,6 @@ function createQuestItem(state: TobGameState, q: TobQuest, at?: { x: number; y: 
     description: q.itemDescription ?? '',
     ...at,
   };
-}
-
-/**
- * Two rival bands already at war on this stratum (tobFeuds), set within sight of each other and well away
- * from the pilgrim's arrival. Hash-chosen: no RNG, so the rest of the zone is as it would have been.
- */
-function placeFeud(state: TobGameState, spawn: { x: number; y: number }, occupied: Set<number>, forced?: FeudDef): void {
-  const depth = getSpawnDepth(state);
-  const fighters = (f: FactionId) =>
-    ENEMY_TEMPLATES.filter(
-      (t) => t.faction === f && !t.isBoss && t.aiRole !== 'turret' && !isChromePyramid(t) && depth >= t.minDepth && depth <= t.maxDepth
-    );
-  const feud = forced ?? pickFeud(state.seed, state.owX, state.owY, state.depth, (f) => fighters(f).length > 0);
-  if (!feud) return;
-  const roll = (salt: string) => feudRoll(state.seed, state.owX, state.owY, state.depth, salt);
-  const reach = getReachableFloor(state, spawn, occupied).filter(
-    (i) => Math.max(Math.abs((i % MAP_W) - spawn.x), Math.abs(Math.floor(i / MAP_W) - spawn.y)) >= 14
-  );
-  if (reach.length < 12) return;
-  const at = (i: number) => ({ x: i % MAP_W, y: Math.floor(i / MAP_W) });
-  const cheb = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
-  // Two camps six to eight tiles apart with a clear line between them, so each side sees the other at once.
-  let camps: [number, number] | null = null;
-  const start = roll('camp') % reach.length;
-  for (let n = 0; n < Math.min(80, reach.length) && !camps; n++) {
-    const ia = reach[(start + n * 37) % reach.length];
-    const a = at(ia);
-    const ib = reach.find((j) => {
-      const d = cheb(a, at(j));
-      return d >= 6 && d <= 8 && hasTileLineOfSight(state.tiles, MAP_W, MAP_H, a.x, a.y, at(j).x, at(j).y, (t) => isOpaqueTile(t.kind));
-    });
-    if (ib !== undefined) camps = [ia, ib];
-  }
-  if (!camps) return;
-  const key = `${state.owX},${state.owY},${state.depth}`;
-  const free = new Set(reach.filter((i) => !occupied.has(i)));
-  // The fighting has scattered whatever usually lives by the camps.
-  const centres = camps.map(at);
-  state.enemies = state.enemies.filter(
-    (e) => e.isFollower || e.isMerchant || e.isLegendary || e.isBoss || e.isGuardian || centres.every((c) => cheb(c, e) > 5)
-  );
-  for (const [side, campIdx, rival, facing] of [
-    ['a', camps[0], feud.b, centres[1]],
-    ['b', camps[1], feud.a, centres[0]],
-  ] as const) {
-    const faction = side === 'a' ? feud.a : feud.b;
-    const pool = fighters(faction);
-    const c = at(campIdx);
-    const spots = [...free]
-      .filter((i) => cheb(c, at(i)) <= 2 && !state.enemies.some((e) => e.x === at(i).x && e.y === at(i).y))
-      .sort((i, j) => cheb(c, at(i)) - cheb(c, at(j)) || i - j);
-    const size = getFeudBandSize(state.seed, state.owX, state.owY, state.depth, side);
-    for (let k = 0; k < Math.min(size, spots.length); k++) {
-      const tpl = pool[roll(`member-${side}-${k}`) % pool.length];
-      const p = at(spots[k]);
-      const fighter = buildTemplateEnemy(state, tpl, p.x, p.y, Math.max(0, depth - tpl.minDepth));
-      fighter.aiState = 'hunting';
-      fighter.lastSeenPlayer = { x: facing.x, y: facing.y };
-      fighter.feud = { rival, key, waiting: true };
-      state.enemies.push(fighter);
-      occupied.add(spots[k]);
-      free.delete(spots[k]);
-    }
-  }
-  // Told once the pilgrim has arrived (announceFeud), not in the middle of the descent.
-  const first = state.enemies.find((e) => e.feud?.key === key);
-  if (first?.feud) first.feud.heard = getFeudLine(feud, (f) => getFactionDisplayName(f, state.sultans));
-}
-
-/** buildTemplateEnemy with its small rolls (energy, drams) taken from the seed and place, so the run's RNG never moves. */
-function buildHashedEnemy(state: TobGameState, tpl: EnemyTemplate, i: number, depthScale: number): TobActor {
-  const kept = state.rngState;
-  state.rngState = feudRoll(state.seed, state.owX, state.owY, state.depth, `machine-${i}`);
-  const m = buildTemplateEnemy(state, tpl, i % MAP_W, Math.floor(i / MAP_W), depthScale);
-  state.rngState = kept;
-  return m;
-}
-
-/** Free reachable floor at least `gap` tiles from the arrival, starting from a hashed place. No RNG. */
-function pickHashedSpots(state: TobGameState, spawn: { x: number; y: number }, occupied: Set<number>, gap: number, salt: string, count: number): number[] {
-  const reach = getReachableFloor(state, spawn, occupied).filter(
-    (i) =>
-      !occupied.has(i) &&
-      state.tiles[i].kind === 'floor' &&
-      !state.tiles[i].liquid &&
-      !state.enemies.some((e) => idxOf(e.x, e.y) === i) &&
-      Math.max(Math.abs((i % MAP_W) - spawn.x), Math.abs(Math.floor(i / MAP_W) - spawn.y)) >= gap
-  );
-  if (reach.length === 0) return [];
-  const start = reach[feudRoll(state.seed, state.owX, state.owY, state.depth, salt) % reach.length];
-  const from = (i: number) => Math.max(Math.abs((i % MAP_W) - (start % MAP_W)), Math.abs(Math.floor(i / MAP_W) - Math.floor(start / MAP_W)));
-  const spots = [...reach].sort((a, b) => from(a) - from(b) || a - b).slice(0, count);
-  for (const i of spots) occupied.add(i);
-  return spots;
-}
-
-/** The Fugitive's eviction, on one new stratum in PURGE_ODDS: Eater machines already looking for them. */
-function placePurgePatrol(state: TobGameState, spawn: { x: number; y: number }, occupied: Set<number>): void {
-  if (!isEvicted(state)) return;
-  const names = getPurgePatrol(state.seed, state.owX, state.owY, state.depth);
-  const spots = pickHashedSpots(state, spawn, occupied, 12, 'purge-camp', names.length);
-  spots.forEach((i, n) => {
-    const tpl = ENEMY_TEMPLATES.find((t) => t.name === names[n]);
-    if (!tpl) return;
-    const m = buildHashedEnemy(state, tpl, i, Math.max(0, state.depth - tpl.minDepth));
-    m.name = tpl.name === 'Salvage Automaton' ? PURGE_AUTOMATON_NAME : PURGE_DRONE_NAME;
-    m.aiState = 'hunting';
-    m.purge = 'new';
-    state.enemies.push(m);
-  });
-}
-
-/** Usurp: fresh surface ground has its machine sentries, at peace with the signatory. */
-function placeSentries(state: TobGameState, spawn: { x: number; y: number }, occupied: Set<number>): void {
-  if (state.sump?.verdict !== 'usurp') return;
-  const tpl = ENEMY_TEMPLATES.find((t) => t.name === 'Cracked Survey Drone');
-  if (!tpl) return;
-  for (const i of pickHashedSpots(state, spawn, occupied, 6, 'sentry', SENTRIES_PER_ZONE)) {
-    const m = buildHashedEnemy(state, tpl, i, 6);
-    m.name = SENTRY_NAME;
-    m.ledgerSworn = true;
-    state.enemies.push(m);
-  }
-}
-
-/** What the pilgrim hears of a feud on arriving: said once, after the arrival line. */
-function announceFeud(state: TobGameState): void {
-  for (const e of state.enemies) {
-    if (!e.feud?.heard) continue;
-    pushLog(state, e.feud.heard, 'combat');
-    e.feud = { ...e.feud, heard: undefined };
-  }
 }
 
 /**
@@ -4848,7 +2788,7 @@ const TOWN_CHEST_MAX = 2;
  * With a `town` the stores belong to whoever lives in that room, else to the town; with null the hut is
  * abandoned and free to search. Call after the residents are placed.
  */
-function furnishHomes(state: TobGameState, occupied: Set<number>, town: ContainerOwner | null): void {
+export function furnishHomes(state: TobGameState, occupied: Set<number>, town: ContainerOwner | null): void {
   const steps: Array<[number, number]> = [[1, 0], [-1, 0], [0, 1], [0, -1]];
   const seen = new Set<number>();
   const sleepingRooms: Array<{ floor: number[]; beds: number[]; owner?: ContainerOwner }> = [];
@@ -5725,7 +3665,7 @@ export function isFloorRelicFree(state: TobGameState, sultan: SultanRecord | und
   return Boolean(sultan) && !sultan!.historicSiteCoords && !(state.relicsMinted ?? []).includes(sultan!.index);
 }
 
-function createSultanRelic(
+export function createSultanRelic(
   state: TobGameState,
   sultan: SultanRecord,
   x: number,
@@ -5747,7 +3687,7 @@ function createSultanRelic(
   };
 }
 
-function createCodexItem(state: TobGameState, x?: number, y?: number): TobItem {
+export function createCodexItem(state: TobGameState, x?: number, y?: number): TobItem {
   const c = generateProceduralCodex(() => nextRand(state), state.sultans || [], state.depth);
   return {
     id: `codex-${state.nextId++}`,
@@ -5780,7 +3720,7 @@ export function getSultanSecretsIn(state: TobGameState, sultan: SultanRecord): S
   });
 }
 
-function revealHistoricSiteForSultan(state: TobGameState, sultanIdx: number): boolean {
+export function revealHistoricSiteForSultan(state: TobGameState, sultanIdx: number): boolean {
   const sultan = state.sultans?.[sultanIdx];
   if (!sultan?.historicSiteCoords || !sultan.historicSiteName) return false;
   const idx = owIdxOf(sultan.historicSiteCoords.x, sultan.historicSiteCoords.y);
@@ -6323,7 +4263,7 @@ export function getSumpStratumHere(state: TobGameState): SumpStratum | null {
 }
 
 /** The depth creatures are drawn for: deeper under the Sump, the stratum itself everywhere else. */
-function getSpawnDepth(state: TobGameState): number {
+export function getSpawnDepth(state: TobGameState): number {
   return getSumpStratumHere(state) ? state.depth + SUMP_DEPTH_OFFSET : state.depth;
 }
 
@@ -6374,7 +4314,7 @@ function buildSumpStratum(
 }
 
 /** What each Sump stratum holds beyond its creatures: the Governor's cache, and the Cistern-Mind. */
-function furnishSumpStratum(state: TobGameState, kind: SumpStratum, occupied: Set<number>): void {
+export function furnishSumpStratum(state: TobGameState, kind: SumpStratum, occupied: Set<number>): void {
   const plan = getSumpPlan(kind);
   if (kind === 'manifold') {
     // The Governor's room is sealed: whatever wandered into it at generation was never there.
@@ -18534,7 +16474,7 @@ function fireEnemyBolt(
   }
 }
 
-function spawnSultanVaultBoss(
+export function spawnSultanVaultBoss(
   state: TobGameState,
   floorCoords: Array<{ x: number; y: number }>,
   occupied: Set<number>
@@ -19244,44 +17184,6 @@ function damageWallTile(
   }
 }
 
-// ============================================================================
-// Phase 3.3: Water Ritual Exchange Economy & Seeded Legendaries
-// ============================================================================
-const LEGENDARY_PREFIXES = ['Khor-Vek', 'Sable-Eye', 'Ochre-Maw', 'Vesh', 'Tallow-King', 'Nadir', 'Ash-Tongue', 'Riven'];
-const LEGENDARY_EPITHETS = ['the Salt-Sovereign', 'of the Deep Cistern', 'the Chrome-Bitten', 'Who Drinks Last', 'the Brine-Crowned'];
-
-function maybePromoteLegendaryEnemy(state: TobGameState): void {
-  if (nextRand(state) > 0.48) return;
-  const candidates = state.enemies.filter((e) => !e.isMerchant && !e.isFollower && !e.isBoss && !e.isLegendary);
-  if (candidates.length === 0) return;
-
-  const target = pickOne(state, candidates);
-  const allFactions = ALL_NON_PLAYER_FACTIONS;
-  const otherFactions = allFactions.filter((f) => f !== target.faction);
-  const loved = pickOne(state, otherFactions);
-  const remaining = otherFactions.filter((f) => f !== loved);
-  const hated = pickOne(state, remaining);
-
-  const prefix = pickOne(state, LEGENDARY_PREFIXES);
-  const epithet = pickOne(state, LEGENDARY_EPITHETS);
-  target.isLegendary = true;
-  target.name = `${prefix} ${epithet} (Legendary ${target.name})`;
-  target.maxHp = Math.round(target.maxHp * 1.65) + 10;
-  target.hp = target.maxHp;
-  target.baseAV += 2;
-  target.baseDV += 2;
-  target.xpReward = Math.round(target.xpReward * 2.2);
-  target.color = '#f0abfc';
-  target.lovedBy = [loved];
-  target.hatedBy = [hated];
-
-  pushLog(
-    state,
-    `You sense a storied presence on this stratum: ${target.name} (Loved by ${FACTION_LABELS[loved]}, Hated by ${FACTION_LABELS[hated]}).`,
-    'mutation'
-  );
-}
-
 export function performRitualShareLore(prev: TobGameState, npcId: string): TobGameState {
   if (prev.gameOver) return prev;
   const npcPrev = prev.enemies.find((e) => e.id === npcId);
@@ -19618,7 +17520,7 @@ export function performRitualRecruit(prev: TobGameState, npcId: string): TobGame
 // ============================================================================
 // Phase 3.4: Named Landmarks, Endless Abyss (-6+) & Psychic Glimmer Hunters
 // ============================================================================
-function applyLandmarkAndAbyssHooks(
+export function applyLandmarkAndAbyssHooks(
   state: TobGameState,
   floorCoords: Array<{ x: number; y: number }>,
   occupied: Set<number>
@@ -19800,100 +17702,6 @@ function applyLandmarkAndAbyssHooks(
       state.recentPopups.push({ x: state.player.x, y: state.player.y, text: 'GLIMMER HUNTER!', color: '#e879f9' });
     }
   }
-}
-
-// ============================================================================
-// Phase 3.5: Encumbrance (Weight), Trade Goods & Qud Stat Parity Helpers
-// ============================================================================
-export function getItemWeight(item: TobItem): number {
-  if (isVesselItem(item)) {
-    const tare = VESSEL_DEFS[item.vesselKind].tare;
-    return Math.round((tare + getVesselDrams(item) * 0.25) * 100) / 100;
-  }
-  if (typeof item.weight === 'number') return item.weight;
-  if (item.isTradeGood) return 0.5;
-  if (item.kind === 'armor') return item.slot === 'body' ? 14 : 4;
-  if (item.kind === 'weapon') {
-    if (item.isPickaxe) return 8;
-    if (item.slot === 'missile') return 6;
-    if (item.weaponClass === 'axe' || item.weaponClass === 'cudgel') return 7;
-    if (item.weaponClass === 'short_blade') return 2;
-    return 5;
-  }
-  if (item.grenadeKind) return 1;
-  if (item.kind === 'consumable') return 0.5;
-  if (item.kind === 'limb') return 2;
-  if (item.kind === 'relic') return 1.5;
-  if (item.kind === 'ammo') return 2;
-  if (item.kind === 'waterskin') return 4;
-  return 1.5;
-}
-
-export function getActorCarryCap(actor: TobActor): number {
-  let cap = Math.max(60, getActorEffectiveStr(actor) * 15);
-  if (actor.mutations.includes('mule_spine')) cap += 75;
-  if (actor.mutations.includes('multiple_legs')) {
-    cap += getMultipleLegsProfile(getBaseMutationRank(actor, 'multiple_legs')).carryCapBonus;
-  }
-  if (hasCybernetic(actor, 'equipment_rack')) cap += 40;
-  return cap;
-}
-
-export function getActorCarryWeight(actor: TobActor): number {
-  let total = 0;
-  for (const bp of actor.bodyParts) {
-    if (bp.equipped) total += getItemWeight(bp.equipped);
-  }
-  for (const it of actor.inventory) {
-    total += getItemWeight(it);
-  }
-  // Every dram of fresh water & flask liquid weighs 0.25 lbs (Qud standard)
-  total += Math.max(0, actor.waterDrams) * 0.25;
-  if (actor.flasks) {
-    const flaskDrams = Object.values(actor.flasks).reduce((s, v) => s + (v ?? 0), 0);
-    total += flaskDrams * 0.25;
-  }
-  return Math.round(total * 10) / 10;
-}
-
-export function isOverburdened(actor: TobActor): boolean {
-  return getActorCarryWeight(actor) > getActorCarryCap(actor);
-}
-
-/** Logs the moment the pilgrim goes over, or back under, their carry limit. Call on every committed update. */
-export function noteBurdenChange(prev: TobGameState, next: TobGameState): TobGameState {
-  if (next === prev || next.gameOver || prev.player.id !== next.player.id) return next;
-  const now = isOverburdened(next.player);
-  if (now === isOverburdened(prev.player)) return next;
-  const state = { ...next, logs: [...next.logs] };
-  const load = `${getActorCarryWeight(state.player)}/${getActorCarryCap(state.player)} lbs`;
-  pushLog(
-    state,
-    now
-      ? `You are OVERBURDENED (${load}): every step takes twice as long, and you cannot Sprint, Charge or Juke.`
-      : `You shed enough weight to move freely again (${load}).`,
-    now ? 'damage' : 'system'
-  );
-  return state;
-}
-
-/** Overburdened pilgrims cannot burst into motion. Returns the refusal, or null when they can. */
-function refuseWhenOverburdened(prev: TobGameState, verb: string): TobGameState | null {
-  if (!isOverburdened(prev.player)) return null;
-  const s = cloneForMutation(prev);
-  pushLog(
-    s,
-    `You carry too much to ${verb} (${getActorCarryWeight(prev.player)}/${getActorCarryCap(prev.player)} lbs). Drop, sell or scrap something.`,
-    'info'
-  );
-  return s;
-}
-
-function applyWillpowerCooldown(actor: TobActor, baseCooldown: number): number {
-  const wilOver = Math.max(0, actor.attrs.wil - 16);
-  const headMult = actor.mutations.includes('two_headed') ? 0.8 : 1;
-  const mult = Math.max(0.35, (1 - wilOver * 0.05) * headMult);
-  return Math.max(2, Math.round(baseCooldown * mult));
 }
 
 // ============================================================================

@@ -17,3 +17,12 @@ These files are one engine, cut up by subject. Everything outside this folder im
 | `defs.ts` | Definition tables: skills, mutations, cybernetics, recipes, ammunition. |
 | `itemTemplates.ts` | Every item template. |
 | `enemyTemplates.ts` | Every creature template, and the biome table. |
+
+## Stats, items and stock
+
+| File | What it holds |
+| --- | --- |
+| `stats.ts` | What a body adds up to: attributes, AV, DV, speed, weapons, carrying weight, sight and field of view. |
+| `items.ts` | An item made from its template, and weighted picks. |
+| `merchants.ts` | Merchants: stock, purses, restocking, town essentials and the road kit. |
+| `population.ts` | Who and what is put in a zone: creatures, legendaries, feuds, patrols, containers, growing things. |
