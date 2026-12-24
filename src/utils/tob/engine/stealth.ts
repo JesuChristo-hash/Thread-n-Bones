@@ -20,7 +20,7 @@ import {
   spreadNoise,
 } from '../tobStealth';
 import { getClockPhase } from '../tobTime';
-import { advanceScheduler, killPlayer } from '../../tobEngine';
+import { advanceScheduler } from '../../tobEngine';
 import type { TobActor, TobGameState } from './model';
 import {
   MAP_H,
@@ -38,6 +38,7 @@ import { isItemInWorld } from './quests';
 import { receiveItem } from './containers';
 import { isAtWork, provokeActor } from './towns';
 import { reportCrime } from './crime';
+import { killPlayer } from './domination';
 
 // ----------------------------------------------------------------------------
 // Quirk batch 6: noticing, routines, noise and lifting (rules in tob/tobStealth.ts).

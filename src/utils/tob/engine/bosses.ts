@@ -3,10 +3,11 @@
  * Import it from outside through ../../tobEngine, which re-exports the public names.
  */
 import { CONDUIT_REAP_FACTOR } from '../tobStealth';
-import { handleEnemyDeath, killPlayer } from '../../tobEngine';
 import type { BossId, TobActor, TobGameState } from './model';
 import { MAP_H, MAP_W, idxOf, inBounds, pushLog, randInt } from './core';
 import { buildBodyParts, getActorAV } from './stats';
+import { handleEnemyDeath } from './combat';
+import { killPlayer } from './domination';
 
 /** Raw damage of the Gilded Reaping, before the victim's AV: telegraphed, so it may hit as hard as the old spike. */
 export const CHERUB_REAP_DAMAGE: readonly [number, number] = [40, 60];

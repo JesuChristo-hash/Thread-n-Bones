@@ -29,7 +29,6 @@ import {
 } from '../tobQuests';
 import { ACT3_STEP, VERDICT_SUMMARY, describeAct3Step } from '../tobSump';
 import { getSettlementBlueprint, resolveSettlementId } from '../tobVillages';
-import { getPilotBody, settleLevelUps } from '../../tobEngine';
 import type {
   LandmarkId,
   OverworldTile,
@@ -60,6 +59,8 @@ import { isCherub, spawnSultanVaultBoss } from './bosses';
 import { isPlayerOathbreaker, settleRoutines } from './towns';
 import { LITURGY_ID } from './stealth';
 import { getArtDeedCount } from './rituals';
+import { settleLevelUps } from './combat';
+import { getPilotBody } from './domination';
 
 // ============================================================================
 // Phase 20: the main quest, contracts and where they point

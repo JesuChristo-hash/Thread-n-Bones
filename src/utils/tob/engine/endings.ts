@@ -7,12 +7,12 @@ import { BREACH_SUMMARY } from '../tobFugitive';
 import { isSiteCharted } from '../tobOverworldArt';
 import { ACT2_STEP, type PylonEnding } from '../tobQuests';
 import { SUMP_CHIME_TURNS } from '../tobSump';
-import { settleLevelUps } from '../../tobEngine';
 import type { TobGameState } from './model';
 import { cloneForMutation, pushLog } from './core';
 import { CYBERNETIC_DEFS, MUTATION_DEFS } from './defs';
 import { completeQuest } from './sultans';
 import { advanceAct3 } from './act3';
+import { settleLevelUps } from './combat';
 
 export function performDismissVictory(prev: TobGameState): TobGameState {
   // The Ascension ends the run: there is no Tob left to delve.

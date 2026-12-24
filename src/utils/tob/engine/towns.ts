@@ -6,7 +6,7 @@ import { type CrimeRecord, emptyCrimeRecord } from '../tobCrime';
 import { PURGE_HEARD } from '../tobFugitive';
 import { type Routine, dealSleepSpots, getRoutine } from '../tobStealth';
 import type { NpcServiceKind } from '../tobVillages';
-import { advanceScheduler, getPilotBody, swapPlacesWithPlayer, workDoor } from '../../tobEngine';
+import { advanceScheduler, workDoor } from '../../tobEngine';
 import type { TileFeature, TobActor, TobGameState } from './model';
 import {
   MAP_H,
@@ -24,6 +24,8 @@ import { getActorMoveCost } from './stats';
 import { placeArchiveRubbing, placeCherubConduit } from './sultans';
 import { isTownElder, seatNewElder } from './quests';
 import { getZoneKeyHere } from './containers';
+import { swapPlacesWithPlayer } from './combat';
+import { getPilotBody } from './domination';
 
 // ============================================================================
 // Phase 12.3: Crime, Witnesses & Provocation

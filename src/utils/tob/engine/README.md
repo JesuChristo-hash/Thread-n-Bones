@@ -71,3 +71,17 @@ These files are one engine, cut up by subject. Everything outside this folder im
 | `crime.ts` | Witnesses, reports and theft. |
 | `trade.ts` | The water ritual and barter. |
 | `rituals.ts` | What a water-sib gives: lore, secrets, lessons, arts, recruitment. |
+
+## Combat, creatures and companions
+
+| File | What it holds |
+| --- | --- |
+| `combat.ts` | Melee, penetration, dismemberment, experience, and every death (handleEnemyDeath). |
+| `missiles.ts` | Missile weapons and the one line-of-fire rule (checkShot). |
+| `grenades.ts` | Thrown grenades and what they do. |
+| `powers.ts` | Active mutations: performUseAbility. |
+| `domination.ts` | Wearing another body, and coming home from it. |
+| `tactics.ts` | Targeting and the combat verbs: charge, juke, disarm. |
+| `creatures.ts` | How a creature takes its turn. |
+| `companions.ts` | Companion orders and gear. |
+| `corpses.ts` | Corpses, carrion, and Spray-a-Brain. |

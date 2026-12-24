@@ -14,13 +14,14 @@ import {
 import { buildEffectiveFactionRep } from '../tobHistory';
 import { MIND_TRADE_NUDGE } from '../tobReactions';
 import { type BarterQuote, type TradeTerms, computeBarterQuote, computeTradeTerms, getTradeStock } from '../tobTrade';
-import { drawCarriedLiquid, getCarriedLiquidDrams, getPilotBody } from '../../tobEngine';
+import { drawCarriedLiquid, getCarriedLiquidDrams } from '../../tobEngine';
 import type { TobActor, TobGameState, TobItem } from './model';
 import { attrMod, cloneForMutation, isHostileToPlayer, nextRand, pushLog } from './core';
 import { AMMO_LABELS } from './defs';
 import { getActorEffectiveEgo, resolveMentalContest } from './stats';
 import { getBodyStandingWith, pilgrimReadsMinds, unlockFourthName } from './sultans';
 import { checkQuestProgress } from './quests';
+import { getPilotBody } from './domination';
 
 // ============================================================================
 // Water Ritual & Trading

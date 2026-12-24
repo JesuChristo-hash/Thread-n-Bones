@@ -12,11 +12,11 @@ import {
   selectCrimeWitnesses,
 } from '../tobCrime';
 import { type FactionId, getFactionDisplayName, hasTileLineOfSight } from '../tobFactions';
-import { getPilotBody } from '../../tobEngine';
 import type { TobActor, TobGameState, TobItem } from './model';
 import { MAP_H, MAP_W, isHostileToPlayer, isSightBlocked, pushLog } from './core';
 import { isInSettlementTown, provokeActor } from './towns';
 import { getWitnessRadius } from './stealth';
+import { getPilotBody } from './domination';
 
 export interface CrimeSceneInput {
   x: number;
