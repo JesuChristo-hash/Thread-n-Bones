@@ -30,7 +30,6 @@ import {
   getSunderMindCooldown,
   getSunderMindProfile,
 } from '../tobMutations';
-import { advanceScheduler, releaseThrall } from '../../tobEngine';
 import type { MutationId, TobGameState } from './model';
 import {
   MAP_W,
@@ -72,6 +71,7 @@ import {
 } from './combat';
 import { checkShot } from './missiles';
 import { detachNestedRefs } from './domination';
+import { advanceScheduler, releaseThrall } from './scheduler';
 
 // ============================================================================
 // Active Mental Mutations

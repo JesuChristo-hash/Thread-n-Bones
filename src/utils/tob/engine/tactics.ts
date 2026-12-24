@@ -12,7 +12,6 @@ import {
   isManufacturedWeaponName,
   pickApproachStep,
 } from '../tobCombat';
-import { advanceScheduler, getClickWalkPath, performMoveOrAttack } from '../../tobEngine';
 import type { TobActor, TobGameState, TobItem } from './model';
 import { attrMod, cloneForMutation, idxOf, inBounds, isHostileToPlayer, pushLog, randInt } from './core';
 import {
@@ -27,6 +26,9 @@ import {
 } from './stats';
 import { isZoneTileWalkable } from './joinery';
 import { handleEnemyDeath, resolveMeleeAttack, swapPlacesWithPlayer } from './combat';
+import { advanceScheduler } from './scheduler';
+import { performMoveOrAttack } from './actions';
+import { getClickWalkPath } from './explore';
 
 // ============================================================================
 // Phase 5.1: Tactical Ergonomics & Spatial Melee Verbs

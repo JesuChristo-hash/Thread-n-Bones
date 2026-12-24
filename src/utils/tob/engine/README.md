@@ -85,3 +85,15 @@ These files are one engine, cut up by subject. Everything outside this folder im
 | `creatures.ts` | How a creature takes its turn. |
 | `companions.ts` | Companion orders and gear. |
 | `corpses.ts` | Corpses, carrion, and Spray-a-Brain. |
+
+## The turn, the pilgrim and the way about
+
+| File | What it holds |
+| --- | --- |
+| `chemistry.ts` | Fire, acid, steam, electricity, and statuses. |
+| `scheduler.ts` | AdvanceScheduler: time passing. |
+| `doors.ts` | Doors: shutting, opening and breaking them. |
+| `actions.ts` | The pilgrim’s basic acts: move, wait, rest, drop, pick up. |
+| `travel.ts` | Leaving a zone: the overworld, stairs, screen edges, vortices and recoilers. |
+| `explore.ts` | Auto-explore and pathfinding for the pilgrim. |
+| `look.ts` | What the Look card says. |

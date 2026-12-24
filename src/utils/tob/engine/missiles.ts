@@ -11,7 +11,7 @@ import { getMultipleLegsProfile } from '../tobMutations';
 import type { GridPoint } from '../tobPathfinding';
 import { getRustPenalty } from '../tobRust';
 import { SHOT_NOISE, isQuietMissile } from '../tobStealth';
-import { advanceScheduler, triggerCustomMealEffect } from '../../tobEngine';
+import { triggerCustomMealEffect } from '../../tobEngine';
 import type { AmmoKind, TileKind, TobActor, TobGameState, TobItem } from './model';
 import {
   MAP_H,
@@ -45,6 +45,7 @@ import { makeNoise } from './stealth';
 import { registerAssault } from './crime';
 import { endPhaseOnStrike, handleEnemyDeath, isOutOfPhaseWith, resolveSingleWeaponSwing } from './combat';
 import { killPlayer } from './domination';
+import { advanceScheduler } from './scheduler';
 
 // ============================================================================
 // Sprint & Missile Weapon Firing (Tier 1)

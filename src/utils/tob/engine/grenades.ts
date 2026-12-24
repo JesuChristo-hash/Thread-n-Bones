@@ -8,7 +8,6 @@ import { STEAM_TURNS } from '../tobCollisions';
 import { isChromePyramid } from '../tobEndgame';
 import { isWaterLike } from '../tobLiquids';
 import { RUST_CHANCE } from '../tobRust';
-import { advanceScheduler } from '../../tobEngine';
 import type { TobActor, TobGameState } from './model';
 import {
   MAP_H,
@@ -27,6 +26,7 @@ import { damageWallTile } from './walls';
 import { clearBlastDead, handleEnemyDeath, settlePhaseExit } from './combat';
 import { checkShot, noteShot } from './missiles';
 import { killPlayer, resolveOriginalBodyDeath } from './domination';
+import { advanceScheduler } from './scheduler';
 
 export function detonateCatalogGrenade(
   state: TobGameState,

@@ -93,7 +93,7 @@ import {
   isMistTurn,
   isVentTurn,
 } from '../tobSump';
-import { advanceScheduler, getCostBar, payTinkerCost, raiseSteam } from '../../tobEngine';
+import { getCostBar, payTinkerCost } from '../../tobEngine';
 import type { OverworldBiome, SumpState, TileCell, TobActor, TobGameState, WallMaterial } from './model';
 import {
   MAP_H,
@@ -141,6 +141,8 @@ import { getNpcSpotRange } from './stealth';
 import { handleEnemyDeath, settleLevelUps } from './combat';
 import { checkShot } from './missiles';
 import { getPilotBody, killPlayer } from './domination';
+import { raiseSteam } from './chemistry';
+import { advanceScheduler } from './scheduler';
 
 // ============================================================================
 // Act III, step 3: the strata under the Sump (plans, hazards and numbers in tobSump)

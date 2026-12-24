@@ -5,7 +5,6 @@
 import type { FactionId } from '../tobFactions';
 import { DUNGEON_CONTAINER_META, type DungeonContainerKind } from '../tobLoot';
 import { LID_NOISE } from '../tobStealth';
-import { advanceScheduler } from '../../tobEngine';
 import type { ContainerOwner, TileCell, TileFeature, TobGameState, TobItem } from './model';
 import {
   MAP_W,
@@ -26,6 +25,7 @@ import { ITEM_TEMPLATES, type ItemTemplate } from './itemTemplates';
 import { createItemFromTemplate, pickWeightedItemTemplate } from './items';
 import { getSleepersInEarshot, makeNoise } from './stealth';
 import { type CrimeSceneInput, findCrimeWitnesses, reportCrime } from './crime';
+import { advanceScheduler } from './scheduler';
 
 /** Bedside chests per town; the rest of a town's goods sit on its shelves. */
 const TOWN_CHEST_MAX = 2;

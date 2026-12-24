@@ -21,7 +21,6 @@ import {
 } from '../tobQuests';
 import { getNextSecret } from '../tobSecrets';
 import { resolveSettlementId } from '../tobVillages';
-import { advanceScheduler, getAmbushPool, getThreatRating } from '../../tobEngine';
 import type { TobActor, TobGameState, TobItem, TobQuest } from './model';
 import { MAP_W, cloneForMutation, idxOf, isHostileToPlayer, nextRand, owIdxOf, pushLog } from './core';
 import { ITEM_TEMPLATES } from './itemTemplates';
@@ -36,6 +35,9 @@ import { isShunnedByTowns } from './act3';
 import { isInSettlementTown } from './towns';
 import { findOpenTileNear, settleLevelUps } from './combat';
 import { getPilotBody } from './domination';
+import { advanceScheduler } from './scheduler';
+import { getAmbushPool } from './travel';
+import { getThreatRating } from './look';
 
 export const getOpenContracts = (state: TobGameState): TobQuest[] => (state.quests ?? []).filter((q) => q.contract && !q.completed);
 

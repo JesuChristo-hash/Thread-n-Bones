@@ -31,7 +31,6 @@ import {
 import { type FactionId, getFactionDisplayName, hasTileLineOfSight } from '../tobFactions';
 import { getFuel } from '../tobFire';
 import { buildAnimatedActor } from '../tobMind';
-import { advanceScheduler, hasVisibleHostile, isUndergrowthHere } from '../../tobEngine';
 import type { ContainerOwner, TobActor, TobGameState, TobItem } from './model';
 import {
   MAP_H,
@@ -66,6 +65,8 @@ import { handleEnemyDeath } from './combat';
 import { checkShot, noteShot } from './missiles';
 import { performThrowGrenade } from './grenades';
 import { stepToward } from './creatures';
+import { isUndergrowthHere } from './chemistry';
+import { advanceScheduler, hasVisibleHostile } from './scheduler';
 
 // ============================================================================
 // Quirk batch 8: corpses, carrion and Spray-a-Brain (rules in tobCorpses / tobAnimate)

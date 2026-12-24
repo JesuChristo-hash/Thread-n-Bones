@@ -18,7 +18,6 @@ import {
   describeAct3Step,
   getAnathemaGuildRep,
 } from '../tobSump';
-import { advanceScheduler } from '../../tobEngine';
 import type { BodyPart, SumpState, TobActor, TobGameState, TobQuest } from './model';
 import { cloneForMutation, isHostileToPlayer, nextRand, owIdxOf, pushLog } from './core';
 import { getSetPieceFrame } from './setPieces';
@@ -35,6 +34,7 @@ import {
 import { provokeActor } from './towns';
 import { settleLevelUps } from './combat';
 import { getPilotBody } from './domination';
+import { advanceScheduler } from './scheduler';
 
 // ============================================================================
 // Act III: the Aquifer's Reply (Weir slice). Words and numbers live in tobSump.

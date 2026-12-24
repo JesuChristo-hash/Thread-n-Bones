@@ -10,7 +10,6 @@ import { FEUD_WAKE_RANGE } from '../tobFeuds';
 import { buildEffectiveFactionRep } from '../tobHistory';
 import type { GridPoint } from '../tobPathfinding';
 import { SPOT_RANGE } from '../tobStealth';
-import { useEchoAbility, workDoor } from '../../tobEngine';
 import type { TobActor, TobGameState } from './model';
 import {
   MAP_H,
@@ -59,6 +58,8 @@ import {
 import { getOriginalBody, killPlayer } from './domination';
 import { getSparedQuarryNames } from './companions';
 import { crumbleRisen, feedOnCarrion, trailFire } from './corpses';
+import { useEchoAbility } from './scheduler';
+import { workDoor } from './doors';
 
 /** How far round an obstacle a creature will look when the straight way is shut: a pillar, a wall's corner. */
 const DETOUR_REACH = 6;

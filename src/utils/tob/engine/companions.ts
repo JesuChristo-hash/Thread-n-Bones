@@ -10,12 +10,12 @@ import {
   hasHands,
   refitCompanion,
 } from '../tobCompanions';
-import { advanceScheduler } from '../../tobEngine';
 import type { AmmoKind, BodyPart, TobActor, TobGameState, TobItem } from './model';
 import { cloneForMutation, idxOf, pushLog } from './core';
 import { AMMO_LABELS } from './defs';
 import { getActorCarryCap, getActorCarryWeight, getItemWeight, getShotsLeft } from './stats';
 import { getOpenContracts } from './contracts';
+import { advanceScheduler } from './scheduler';
 
 /** Orders every companion here to hold or, if all of them already are, to follow again. Takes no time. */
 export type CompanionOrder = 'follow' | 'hold' | 'stand_down';
